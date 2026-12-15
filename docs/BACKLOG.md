@@ -2214,3 +2214,16 @@ Recipes and music for the far coral chain.
   out there). Everything else at home is as before (trace IDENTICAL; home-same, encounters and the home table hash unchanged).
 - Left: compass.js still shows only a home waypoint (the map and its edge marker show the others); the player guide's section 13
   (the planner, the chart, the coconuts) for task 4.1; the voyage seen and judged on Colin's PC.
+
+## Phase 12 task 1.6
+The reef outrigger (outrigger.js): a 7.5 m dugout-style canoe with one float on two booms to port, a slatted platform over
+the booms, a low boomed sprit sail and a steering paddle over the starboard quarter. ship.js draws her through hooks like the
+junk's (a small open boat, `SMALL.outrigger`); shipyard.js appends her with `TIERS.push` and finds her with `tierOf('outrigger')`;
+she carries `regionYard: 'coral'`, so task 2.4 sells her at the Brightwater canoe shed only. Rowing.js works her paddles
+(`OUTRIGGER.row`), parts2.js stows two casks on her platform, mangroves.js gives her 5.8 m of canal room (her float), and her
+rows are in voyage-polars.json and regatta.js POLARS. Handling uses existing tune keys only; ocean.js has no float term.
+- Seen at 7 m/s: 10.3 kn on a beam reach, 4.9 kn at TWA 45, 180 degrees in 4.6 s, heel 6.0 degrees close-hauled.
+- She fits White arch and Shell passage by the cave rule (low mast, 0.3 m draught); tests/caves/fit.mjs now expects her there.
+- Left: a look on Colin's PC at the float end-on (it reads as a dark blade from astern), and the paddles, which are drawn with
+  the oar code and stow inside the hull rather than on the platform as the plan describes.
+- Gaps: the float is drawn only, it adds no righting moment or drag; she can heel to starboard as any monohull does.

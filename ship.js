@@ -12,6 +12,7 @@ import * as YACHT from './yacht.js';               // the racing yacht's hull, k
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
+import * as OUTRIG from './outrigger.js';   // the reef outrigger: her hull, float, booms, sprit sail and steering paddle (Phase 12 task 1.6)
 import * as BARQUES from './barque.js';   // the four-masted barque: her numbers and her gear (boat 14, docs/LINEUP.md section 4)   // the brigantine: her numbers, bowsprit, gear and square sails (boat 13, docs/LINEUP.md section 4)
 import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
@@ -1610,11 +1611,13 @@ const SMALL = {
     // lie on the well's thwart and the foredeck, blades forward, their blades ending aft of the foredeck's rope coil
   },
 };
+SMALL.outrigger = OUTRIG.SMALL_ENTRY;   // the reef outrigger (outrigger.js): a small open boat with her own lines
 const smallLines = (L) => ({ Z: L.Z, B: L.B, S: L.S, K: L.K, P: L.P, stern: L.Z[0], bow: L.Z[L.Z.length - 1], bul: L.bul, map: null, k: 1, dk: 1 });
 
 // The deck crew.js walks on. Dinghy: the floorboards between the stern sheets and the centre thwart. Skiff: the after deck,
 // down into the well, up onto the foredeck; right aft, the top of the poling platform.
 function smallDeck(G) {
+  if (G.small === 'outrigger') return OUTRIG.deck(G);
   if (G.small === 'dinghy') { const S = SMALL.dinghy; return { Z: [-3.3, 0.2], Y: [S.floor, S.floor], W: [0.3, 0.3], zmin: -1.85, zmax: -1.55, boxes: [], bench: false }; }
   const S = SMALL.skiff, P = S.plat, a = +deckHeight(-2.5).toFixed(3), f = +deckHeight(1.6).toFixed(3);
   return { Z: [-3.3, P.z1 - 0.1, P.z1 + 0.02, S.wellAft - 0.02, S.wellAft + 0.1, S.wellFwd - 0.1, S.wellFwd + 0.02, 1.8, 2.4, 2.7], Y: [P.y, P.y, a, a, S.sole, S.sole, f, f, f + 0.03, f + 0.05],
@@ -1696,6 +1699,8 @@ RIG.push({ ...BRIGS.BRIG.rig, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] =
 // The four-masted barque, 55 m (barque.js): three square-rigged masts and a gaff spanker on her jigger, built with the brigantine's
 // machinery; her deck stands G.lift higher still.
 RIG.push({ ...BARQUES.BARQUE.rig, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] = BARQUES.BARQUE.hull; HULLS.SHAPES[RIG.length - 1] = BARQUES.BARQUE.shape; BARQUES.setBarqueTier(RIG.length - 1);
+// The reef outrigger, 7.5 m (outrigger.js): a small open boat with a float to port and a sprit sail; her paint is hulls.js's under her tier.
+RIG.push({ ...OUTRIG.RIG_ENTRY, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] = OUTRIG.HULL; OUTRIG.setOutriggerTier(RIG.length - 1);
 RIG.forEach((G, i) => { if (G.tier == null) G.tier = i; });   // (a boat appended without her number: her place in the list is her tier)
 const TAFF = [0.56, 0.56, 0.22, 0.22, 0.56, 0.56, 0.22, 0.22, 0.22, 0.22, 0.05];
 for (const G of RIG) if (TAFF[G.tier] == null) TAFF[G.tier] = G.taff ?? 0.22;
@@ -1812,7 +1817,7 @@ function headPlan(G) {
 // (x is the magnitude: mirror it for the other side): 0.9 m aft of the clew with the sheet at angle `phi`, at the deck edge. With
 // phi 0.5 it is where the lead car stands on its track (sheetLeads), the block the sheet drawExtraRig draws runs through. crew.js puts the hands of a player trimming the headsails there.
 const _lead = new Map();
-const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16 };
+const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16, outrigger: 0.03 };   // (the outrigger's narrow hull: he hardly moves off her centre line)
 // The depth sounder of the keelboats, on the starboard coaming. It stands forward of the helmsman: aft of the winches he
 // sits with a thigh against the coaming and leans out over it to windward as she heels (ocean.js capX and the lean), so a
 // screen beside him is in his way. Its place is the gap between the sheet winches (z -0.95) and the best winches' second
@@ -3096,6 +3101,7 @@ function smallBase(up) { return { ...up, keel: Math.min(up.keel | 0, 2), rods: M
 /** The good and the best parts on a small open boat, added to what buildDinghy / buildSkiff draw (only the parts that fit her:
  *  RIG[tier].parts). Placed from the same numbers those builders use, so each stands where the basic one does. */
 function buildSmallTiers(B, D, G, up) {
+  if (G.small === 'outrigger') return;   // (outrigger.js draws her parts at every level)
   const lv = (k) => up[k] | 0, dinghy = G.small === 'dinghy', S = SMALL[G.small], m = G.masts[0], dy = deckHeight;
   if (lv('keel') > 2) { B.tag('keel');   // the best keel: the lead in a bulb at the foot of the board
     if (dinghy) B.geo(new THREE.SphereGeometry(1, 9, 6), LEAD, B.at(0, -0.8 - 0.03, -0.79, 0, 0, 0, 0.075, 0.085, 0.22));
@@ -3135,6 +3141,7 @@ function buildSmallTiers(B, D, G, up) {
 
 // What refitBoatModel does differently for a small boat: the rudder and tiller, the lights, the flags, her name.
 function smallTiller(TB, G, up) {
+  if (G.small === 'outrigger') return OUTRIG.buildSteering(TB, G, up, OKIT);   // her steering paddle over the starboard quarter
   const rl = up.rudder | 0, rw = [1, 1.4, 1.5, 1.6][rl], dinghy = G.small === 'dinghy', STRAP = rl > 2 ? BRONZE : C.brass;   // (good: brass straps on the blade; best: a longer blade in bronze)
   TB.rod(V(0, 0.085, -0.1), V(0, 0.097, 1.02), 0.024, 0.018, C.trim, 6, true);                              // the tiller, over the transom
   TB.box(0.05, 0.07, 0.07, C.trim, 0, 0.08, -0.1);
@@ -3161,6 +3168,8 @@ function smallTiller(TB, G, up) {
 // part. Everything is placed from the hull's own lines and rig (G, HL), so a part fits any hull by its shape, and nothing
 // stands where a boom sweeps (boomCeiling). The better parts show their metal: iron and brass, then bronze.
 const BRONZE = '#b17b3d', STEEL = '#e6ecef', BAMBOO = '#b98a4a';
+// What outrigger.js builds with: KIT (its getters stay live) and the small boats' own builders.
+const OKIT = Object.assign(Object.create(KIT), { buildSmallSkin, slab, DRY, BRONZE, buildParts2 });
 /** What buildUpgradeParts should draw of spec.up when buildPartTiers draws the rest. */
 function tierBase(up) {
   const b = { ...up };
@@ -3438,7 +3447,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   ROLLER.x = G.gaff ? G.rollerX || 0.2 : 0.13; ROLLER.y = tier ? sheerAt(G.bow - 0.05) + 0.02 : 0.93; ROLLER.z = tier ? G.bow + 0.2 : 3.88;
   if (G.small) { ROLLER.x = 0.05; ROLLER.y = sheerAt(G.bow - 0.05) + 0.03; ROLLER.z = G.bow + 0.1; }
   if (G.roller) [ROLLER.x, ROLLER.y, ROLLER.z] = G.roller;
-  model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL.skiff.sole) + FOOT_DOWN : 0.78 + (G.lift || 0);   // (G.lift: the brigantine's higher deck)   // her feet on the sole
+  model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL[G.small].sole) + FOOT_DOWN : 0.78 + (G.lift || 0);   // (G.lift: the brigantine's higher deck)   // her feet on the sole
   model.capFoot = G.small ? [0.16, FOOT_DOWN, model.captain.position.y] : null;   // (ocean.js: the foot spread and the sole's drop below the group, for the lean's pivot)
   // Whether he ducks as the boom comes across (ocean.js): only where the aftermost boom's end swings over his head. Where it
   // ends ahead of him (the sloop's), bending forward put his head under it.
@@ -3448,7 +3457,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   let far = 0, near = 0;
   try {
     const HB_ = makeBatch(), DB = makeBatch(), RB = makeBatch();
-    if (G.small) { (G.small === 'dinghy' ? buildDinghy : buildSkiff)(HB_, DB, RB, smallBase(up), glass, G); buildSmallTiers(HB_, DB, G, up); }
+    if (G.small === 'outrigger') OUTRIG.buildOutrigger(HB_, DB, RB, up, glass, G, OKIT);   // (outrigger.js)
+    else if (G.small) { (G.small === 'dinghy' ? buildDinghy : buildSkiff)(HB_, DB, RB, smallBase(up), glass, G); buildSmallTiers(HB_, DB, G, up); }
     else if (G.cat) FLEET.buildCatHulls(HB_, G, KIT, (L) => { const s = HL; HL = L; buildBigHull(HB_); HL = s; });   // (each of her hulls is drawn as a keelboat's)
     else if (G.yacht) YACHT.buildHull(HB_, G, KIT);   // (her overhangs: her paint bands follow the water, not her keel)
     else buildHull(HB_);
@@ -3524,9 +3534,9 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       G.masts.forEach((m, i) => { if (!m.square) X.booms.push(mkGaffBoom(m, i)); });   // (a square mast's yards and sails: X.square below)
       X.gaff = true; X.ensignBoom = X.booms[0]; X.ensignOff = G.ensignOff; X.ensignStaff = V(0, sheerAt(-3.14 + sternD()) + TAFF[tier] + 1.3 - 0.2 * 1.4, -3.3 + sternD());
     } else {
-      if (G.small === 'dinghy') {   // the lug: boom, yard and sail swing round the mast together
+      if (G.small === 'dinghy' || G.small === 'outrigger') {   // the lug: boom, yard and sail swing round the mast together (the outrigger's sprit sail the same way: outrigger.js)
         const m = G.masts[0], pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); add(pivot);
-        const lug = buildLug(M.rig); pivot.add(lug.boom, lug.yard); far += lug.triangles;
+        const lug = G.small === 'dinghy' ? buildLug(M.rig) : OUTRIG.buildSprit(M.rig, OKIT); pivot.add(lug.boom, lug.yard); far += lug.triangles;
         const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, 6, 7); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
         sail.userData.quad = lug.quad; sail.userData.bundleR = 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
         core = { pivot, sail }; X.lug = lug;
@@ -3595,7 +3605,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
         model.burgee.position.copy(mastPt(f.m, f.m.h + 0.62 + 0.15, f.zT));   // hoisted just clear of the head of the fore staff
       } else {
       model.pennant.position.set(0, G.small ? m.top + 0.5 - 0.27 * ps : m.top + (0.88 - 0.02) * m.sy - 0.27 * ps, m.z);
-      if (G.small) { const [lx, , lz] = lanternAt(G); if (X.lug) model.ensign.position.set(-lx, 1.08 - 0.2 * es, lz); else model.ensign.position.set(0.8, 1.12 - 0.2 * es, -3.56); }   // from the head of her ensign staff
+      if (G.small) { const [lx, , lz] = lanternAt(G); if (X.lug && X.lug.ensignAt) model.ensign.position.copy(X.lug.ensignAt); else if (X.lug) model.ensign.position.set(-lx, 1.08 - 0.2 * es, lz); else model.ensign.position.set(0.8, 1.12 - 0.2 * es, -3.56); }   // from the head of her ensign staff
       else if (X.ensignAt && tier >= 2) model.ensign.position.copy(X.ensignAt); else model.ensign.position.copy(V(0, 3.25, -2.25).applyMatrix4(U));
       model.burgee.position.copy(V(-0.52, 4.75, MAST_Z - 0.06).applyMatrix4(U));
       }
@@ -3606,7 +3616,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const kk = G.rudderK || G.keelK || 1, rw = up.rudder ? 1.45 : 1;   // (rudderK: a blade that stops at the foot of her long keel)
     model.tiller.position.set(0, 0.9 + (G.lift || 0), STERN_Z + 0.1);
     const TB = makeBatch();
-    if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : 0.52, STERN_Z); smallTiller(TB, G, up); }
+    if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : SMALL[G.small].tillerY ?? 0.52, STERN_Z); smallTiller(TB, G, up); }
     else {
     TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
     TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
@@ -3661,7 +3671,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
         const top = sheerAt(HL.stern) - 0.13 * HL.dk; k = Math.min(k, 0.85 * 2 * halfBreadth(HL.stern, top - 0.22 * k) / 0.88); py = top - 0.11 * k;
       }
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * k, 0.22 * k), M.plate);
-      if (G.small) plate.position.set(X.lug ? -0.27 : -0.4, X.lug ? 0.31 : 0.25, STERN_Z - 0.006);   // to starboard of the rudder
+      if (G.namePlate) { plate.position.set(G.namePlate[0], G.namePlate[1], G.namePlate[2]); plate.scale.setScalar(G.namePlate[3] / k); }   // (a boat that says where her name goes: the outrigger's little flat end aft)
+      else if (G.small) plate.position.set(X.lug ? -0.27 : -0.4, X.lug ? 0.31 : 0.25, STERN_Z - 0.006);   // to starboard of the rudder
       else plate.position.set(tier ? 0 : -0.16, py, transomZ(py) - 0.006);
       plate.rotation.set(HL.ctr ? -Math.atan(HL.ctr.rake) : 0, Math.PI, 0); add(plate); far += 2;   // (on a counter's raked transom it leans with it)
     }
@@ -3830,8 +3841,9 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
       P.quaternion.setFromRotationMatrix(penM.makeBasis(penX, penY, penZ));
       P.position.copy(Q.flagAt).applyMatrix4(pv.matrix).addScaledVector(penZ, 0.016);
     }
+    if (X.lug.sprit) OUTRIG.drawSprit(X.lug, Q);   // the outrigger's sprit, from its snotter to the peak
     if (!far && Q.headA) {
-      qV.copy(X.lug.sheetBoom).applyMatrix4(pv.matrix); R.seg(qV.x, qV.y, qV.z, 0, SMALL.dinghy.seat + 0.07, -1.08, 0.009);
+      const sT = X.lug.sheetTo; qV.copy(X.lug.sheetBoom).applyMatrix4(pv.matrix); R.seg(qV.x, qV.y, qV.z, sT ? sT.x : 0, sT ? sT.y : SMALL.dinghy.seat + 0.07, sT ? sT.z : -1.08, 0.009);
       qV.copy(Q.headA).lerp(Q.headB, 0.3).applyMatrix4(pv.matrix); qV.y += 0.03; if (qV.y < m.top - 0.1) R.seg(qV.x, qV.y, qV.z, 0, m.top - 0.02, m.z, 0.007);
     }
   }

@@ -319,6 +319,8 @@ export const MODULES = {
   'regions/coral/reefs.js': ['global', 'the far coral chain\'s reef dressing plan (data): cells and bands of the Long Reef, the Blue Edge and Ringwater, dive sites; corals.js section 11 builds it in the region only'],
   // Phase 12 task 2.3
   'regions/coral/village.js': ['global', 'Brightwater, the far coral chain\'s lagoon village: its plan, buildings (ringatoll.js dressing hooks), far model and the people system (systems.js); global kits only'],
+  // Phase 12 task 1.6
+  'outrigger.js': ['global', 'the reef outrigger: her numbers, hull, float, booms and sprit rig, drawn by ship.js; reads nothing of any region'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

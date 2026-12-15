@@ -72,7 +72,7 @@ export const PARTS2 = {
     levels: [{ name: 'Bait tub', price: 450, text: 'A tub of live bait. Bites come 12% sooner while she lies still.' },
       { name: 'Bait tank and chum bucket', price: 1350, text: 'A tank with an aerator pipe, and chum to scatter. Bites come 20% sooner while she lies still.' },
       { name: 'Teak bait tank', price: 4000, text: 'Teak-clad, with a hand pump and a chum box. Bites come 28% sooner while she lies still.' }] },
-  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque'],
+  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'outrigger'],
     does: 'Fresh water casks lashed on deck: more water aboard for long passages in Survival.',
     levels: [{ name: 'Water cask', price: 300, text: 'One cask in a chock. 15 litres more water aboard.' },
       { name: 'Two water casks', price: 900, text: 'Two casks in a rack. 35 litres more water aboard.' },
@@ -152,6 +152,7 @@ export const PLACE = {
   yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0, 0.21, 0.62, 'fwd'] },
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
   barque:    { chair: [0, -0.75, 0, 0.6 + 1.9], hauler: [25.9, -1], storm: [2.4, 20.6, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.4, 26.6], casks: [-2.4, 21.0, Math.PI / 2] },   // (the barque: her waist, about the boat's hatch abaft the mainmast)
+  outrigger: { casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
   brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.6, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.7, 5.6], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
 };
 

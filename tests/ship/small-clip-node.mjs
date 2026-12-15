@@ -1,4 +1,4 @@
-// Headless clip check for the small boats, for quick turns while building them: node tests/ship/small-clip-node.mjs [4,5] [--quick]
+// Headless clip check for the small boats, for quick turns while building them: node tests/ship/small-clip-node.mjs [4,5,outrigger] [--quick]
 // It runs the geometry code of tests/ship/clip.mjs itself (the block from MOUNTS to the islands function is read from that
 // file, so there is one set of rules) on models built in node. The browser test clip.mjs stays the one that counts.
 import { register } from 'node:module';
@@ -9,7 +9,8 @@ const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat } = await import('../../ocean.js');
 const { RIG, refitBoatModel, drawExtraRig, sailNormals } = await import('../../ship.js');
 const Y = await import('../../shipyard.js');
-const args = process.argv.slice(2), tiers = (args.find((a) => /^[0-5](,[0-5])*$/.test(a)) || '4,5').split(',').map(Number), QUICK = args.includes('--quick');
+// tiers: numbers, or boat ids for the boats appended after the first six (e.g. outrigger: shipyard.js tierOf)
+const args = process.argv.slice(2), tiers = (args.find((a) => /^\w+(,\w+)*$/.test(a)) || '4,5').split(',').map((a) => (/^\d+$/.test(a) ? Number(a) : Y.tierOf(a))), QUICK = args.includes('--quick');
 const src = readFileSync(new URL('./clip.mjs', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('  // Parts fixed to one another on purpose'), src.indexOf('  const out = [];'));
 const lib = new Function('THREE', block + '\nreturn { mounted, trisOf, partsOf, grid, clash, where, islands, overlap, box, boxOf, inv, segTri, setAt: (v) => { clash.at = v; } };')(THREE);

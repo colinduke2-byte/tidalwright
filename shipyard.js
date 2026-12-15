@@ -35,6 +35,7 @@ import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (
 import { KETCH, KETCH_NOW, tenderNear } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
 import { BRIG, squareDrive, squareSails } from './brig.js';   // the brigantine's shipyard entry, slots and square sails (boat 13)
 import { BARQUE } from './barque.js';   // the four-masted barque's shipyard entry and slots (boat 14)
+import { OUTRIGGER } from './outrigger.js';   // the reef outrigger (Phase 12 task 1.6): her numbers, slots and handling
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
@@ -99,6 +100,7 @@ export const TIERS = [
 TIERS.push(JUNK_TIER);
 TIERS.push({ ...BRIG.yard });   // the brigantine (brig.js): the first ship, square sails on her foremast
 TIERS.push({ ...BARQUE.yard });   // the four-masted barque (barque.js): the flagship, square sails on three masts
+TIERS.push({ ...OUTRIGGER.yard });   // the reef outrigger (outrigger.js): the far coral chain's sailing canoe (regionYard: 'coral')
 /** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
  *  so boats built side by side merge in any order. */
 export const tierOf = (id) => TIERS.findIndex((t) => t.id === id);
@@ -164,6 +166,7 @@ SLOTS[tierOf('junk')] = JUNK_SLOTS;
 SLOTS[tierOf('brig')] = BRIG.slots;   // the brigantine
 SLOTS[tierOf('barque')] = BARQUE.slots;   // the four-masted barque
 SLOTS[tierOf('yacht')] = [3, 3, 2, 1, 1];   // the racing yacht
+SLOTS[tierOf('outrigger')] = OUTRIGGER.slots;   // the reef outrigger
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : VP_KIND[k] ? vpFits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
@@ -192,7 +195,7 @@ TIERS.forEach((T, i) => {
   T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3][i] ?? (G.ketch ? KETCH.mastH : G.yacht ? 17.45 : T.mastH);          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
   T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5][i] ?? (G.ketch ? KETCH.draught : G.yacht ? 2.65 : T.draught);   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
-  if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
+  if (G.small) T.beam = T.wide || +(2.4 * G.beamK + 0.06).toFixed(2);   // (wide: her whole width, the outrigger's float and booms)
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });
 // The shipyard panel of the running game, for other places that have a shipwright (a town's harbour):

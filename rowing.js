@@ -19,7 +19,8 @@ import { makeToonMaterial } from './shared.js';
 import { JUNK_ROW, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine: no sweeps (pairs 0), her own word for it
 import { BARQUE, onBarqueTier } from './barque.js';   // the four-masted barque: no sweeps either
-import { KETCH } from './ketch.js';   // the expedition ketch's sweeps (appended to ROW_TIERS)
+import { KETCH } from './ketch.js';
+import { OUTRIGGER, onOutriggerTier } from './outrigger.js';   // the reef outrigger's paddles (Phase 12 task 1.6)   // the expedition ketch's sweeps (appended to ROW_TIERS)
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const sstep = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -83,6 +84,7 @@ export const ROW_TIERS = [
 onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's three pairs of sweeps (junk.js)
 onBrigTier((t) => { ROW_TIERS[t] = BRIG.row; });   // the brigantine: too big to row (brig.js)
 onBarqueTier((t) => { ROW_TIERS[t] = BARQUE.row; });   // the barque: too big to row (barque.js)
+onOutriggerTier((t) => { ROW_TIERS[t] = OUTRIGGER.row; });   // the reef outrigger: a pair of paddles over her gunwales (outrigger.js)
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {
   const tt = boat && boat.tune ? boat.tune.tier : undefined; if (Number.isInteger(tt) && tt >= 0 && tt < ROW_TIERS.length) return tt;

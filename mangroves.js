@@ -28,6 +28,7 @@ import { JUNK_CANAL, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine: wider than any canal
 import { BARQUE, onBarqueTier } from './barque.js';   // the barque: wider still
 import { KETCH } from './ketch.js';   // the expedition ketch's beam and canal room
+import { OUTRIGGER, onOutriggerTier } from './outrigger.js';   // Phase 12 task 1.6: the reef outrigger, her float out to port
 
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
@@ -46,6 +47,7 @@ export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter'
 onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: her room with her sweeps out is in junk.js
 onBrigTier((t) => { BOATS[t] = BRIG.canal; });   // the brigantine (brig.js): stopped at every canal mouth
 onBarqueTier((t) => { BOATS[t] = BARQUE.canal; });   // the four-masted barque (barque.js): stopped at every canal mouth
+onOutriggerTier((t) => { BOATS[t] = OUTRIGGER.canal; });   // the reef outrigger (outrigger.js)
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or

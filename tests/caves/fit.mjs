@@ -2,7 +2,8 @@
 //   node tests/caves/fit.mjs [--table]
 // For every cave and every tier in shipyard.js TIERS (by tierOf, never a number):
 //   1. the rule (seacaves.js fitOf): the dinghy, and only the dinghy, fits White arch and Shell passage; no boat fits Black seam or
-//      Deep sill (the lead's note); every refusal names its reason in a plain sentence.
+//      Deep sill (the lead's note); every refusal names its reason in a plain sentence. (Phase 12 task 1.6: the reef outrigger, low
+//      rigged and drawing 0.3 m, fits the two boat caves as well, by the same rule.)
 //   2. the rock you see agrees with the rule for a boat that fits: anywhere her centre line is let go (boatGround null), her hull
 //      and oar blades at the water and her mast heeled to CAVES_TUNING.heelDeg either way are clear of the rock, and her keel has
 //      water under it; her mast also clears the profile at the top of the tide window plus the swell allowance.
@@ -21,7 +22,7 @@ const { field } = await loadField();
 const TABLE = process.argv.includes('--table');
 let fails = 0, checks = 0;
 const ok = (cond, text) => { checks++; if (!cond) { fails++; console.log('FAIL ' + text); } else if (TABLE) console.log('ok   ' + text); };
-const K = SC.CAVES_TUNING, DINGHY = tierOf('dinghy'), SKIFF = tierOf('skiff');
+const K = SC.CAVES_TUNING, DINGHY = tierOf('dinghy'), SKIFF = tierOf('skiff'), OUTRIG = tierOf('outrigger');
 ok(DINGHY >= 0 && SKIFF >= 0, 'the dinghy and the skiff are shipyard tiers');
 
 // a game state and a shipyard stand-in for the runtime's gates (no scene is drawn)
@@ -32,7 +33,7 @@ const caves = SC.createSeaCaves({ scene, world: field, state, yard: { shown } })
 const lagoons = LG.createLagoons({ scene, world: field, state, yard: { shown }, caves });
 
 // 1. the rule, every cave, every tier
-const expectFit = { 'white-arch': [DINGHY], 'shell-passage': [DINGHY], 'black-seam': [], 'deep-sill': [] };
+const expectFit = { 'white-arch': [DINGHY, OUTRIG].filter((t) => t >= 0).sort((a, b) => a - b), 'shell-passage': [DINGHY, OUTRIG].filter((t) => t >= 0).sort((a, b) => a - b), 'black-seam': [], 'deep-sill': [] };
 for (const C of SC.CAVES) {
   const fitted = [];
   for (let t = 0; t < TIERS.length; t++) {

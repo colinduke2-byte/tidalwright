@@ -186,9 +186,9 @@ function game({ coop = null, net = null } = {}) {
 
   const standIn = { id: 'standin', name: 'Stand-in canoe', price: 900, regionYard: 'coral' };
   const tiers = [...Y.TIERS, standIn], at = tiers.length - 1;
-  ok('the shed lists the tiers marked for the coral yard (a stand-in for the outrigger)', JSON.stringify(T.yardTiers(tiers, 'coral')) === JSON.stringify([at]) && Y.listedAt(standIn, 'coral'));
+  ok('the shed lists the tiers marked for the coral yard (a stand-in for the outrigger)', JSON.stringify(T.yardTiers(tiers, 'coral')) === JSON.stringify([...(Y.tierOf('outrigger') >= 0 ? [Y.tierOf('outrigger')] : []), at]) && Y.listedAt(standIn, 'coral'));
   ok('the home yard does not list it', !Y.listedAt(standIn, null) && !Y.listedAt(standIn, undefined));
-  ok('the shed does not sell the home boats', Y.TIERS.every((Tt) => !Y.listedAt(Tt, 'coral')));
+  ok('the shed does not sell the home boats', Y.TIERS.filter((Tt) => !Tt.regionYard).every((Tt) => !Y.listedAt(Tt, 'coral')) && Y.TIERS.every((Tt) => !Tt.regionYard || Tt.id === 'outrigger'));
   const real = T.yardTiers(Y.TIERS, 'coral');
   ok('with or without the outrigger on this branch, the shed finds what is marked', real.every((i) => Y.TIERS[i].regionYard === 'coral'), real.join());
   ok('the place handed to the yard names it and the region', T.shedWhere({ slip: { x: 1, z: 2 } }).yard === 'coral' && T.shedWhere(null) === null);
