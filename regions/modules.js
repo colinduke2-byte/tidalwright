@@ -311,8 +311,6 @@ export const MODULES = {
   'regions/coral/islands/highisle.js': ['global', 'the far coral chain\'s Shearwater Isle generator: a worn high island, its spring and seabird colony'],
   'regions/coral/islands/plan.js': ['global', 'the far coral chain\'s island plans (pure): where the generators put the Gate, Manta Rock, the motu and the spring; layout.js SITES read them'],
 
-  'regions/coral/islands/ringatoll.js': ['global', 'Ringwater\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
-  'regions/coral/islands/highisle.js': ['global', 'Shearwater Isle\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
 
 // Phase 12 task 1.3
   'photocam.js': ['generic', 'split in 1.3: its landscape places are the current region\'s (placesFor: photo-home.js at home; a package\'s atlas islands, wrecks and sights elsewhere), refilled on a region change; the viewfinder works through wildlife.js (home-bound), whose camera.tick index.html runs away from home'],
