@@ -21,6 +21,7 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
+import { dressVillage, villageFar, villageClear, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
 
 export { WIND, GATE, ringPlan as plan } from './plan.js';
 
@@ -29,6 +30,8 @@ const wallW = profile([[0, -0.9], [12, -5], [45, -18], [90, -48], [150, -125], [
 const wallL = profile([[0, -0.9], [20, -5], [70, -16], [160, -38], [300, -95], [500, -185], [800, -285], [1100, -345]]);
 // Lagoon side from the flat's inner edge, down to the lagoon floor.
 const inner = profile([[0, -0.9], [10, -3.5], [35, -9], [90, -15.5], [180, -19]]);
+
+setShape(shape);   // village.js works out Brightwater's plan from this island's own ground (no import cycle)
 
 export function shape(I) {
   const P = ringPlan(I), Rmax = I.r * 1.6, floor = I.floor ?? -450, sd = (I.seed || 1) * 0.61;
@@ -111,21 +114,22 @@ export function* build(I, ctx) {
   // (the counts go by area, thinned when the motu are larger than the default three, so the near group keeps to its budget)
   const palms = [], grove = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
   const thin = Math.min(1, 28000 / P.motu.reduce((a, m) => a + m.len * m.w, 0));
+  const vClear = villageClear(I, H);   // Brightwater's footprint: no palms or scrub where the village stands (task 2.3)
   for (const m of P.motu) {
-    const ext = m.len + 10, box = { x0: m.x - ext, x1: m.x + ext, z0: m.z - ext, z1: m.z + ext }, area = m.len * m.w * thin;
+    const ext = m.len + 10, box = { x0: m.x - ext, x1: m.x + ext, z0: m.z - ext, z1: m.z + ext }, area = m.len * m.w * thin * (m.i === 0 && vClear.on ? 0.78 : 1);   // less to scatter where the village stands
     const sea = (x, z) => ((x - m.x) * m.nx + (z - m.z) * m.nz) / m.w;   // across the motu: > 0 toward the ocean
     const palmBias = (x, z) => sm(-0.45, 0.15, grove(x, z)) * sm(0.75, 0.2, sea(x, z)) * mix(0.6, 1, m.wind);
     const scrubBias = (x, z) => Math.max(sm(0.0, 0.6, sea(x, z)), 0.35 * sm(0.1, -0.4, grove(x, z)));
     const clearBias = (x, z) => 0.25 + 0.75 * sm(0.1, -0.35, grove(x, z));
     yield* S.scatterLand(sc, rng, box, Math.round(area / 200), 6000, H, (x, z, h) => {
-      if (h < 0.8 || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
+      if (h < 0.8 || vClear(x, z) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
       const gx = H(x + 1.5, z) - H(x - 1.5, z), gz = H(x, z + 1.5) - H(x, z - 1.5);
       const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
     }, undefined, { bias: palmBias, under: false });   // bare sand under the palms (and the triangles for the village to come)
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 280), 4000, H, (x, z, h) => (h < 1.4 ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }), undefined, { bias: scrubBias });
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 240), 3000, H, (x, z, h) => (h < 1.6 ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 110), 5000, H, (x, z, h) => (h < 1.1 ? null : { key: rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: clearBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 280), 4000, H, (x, z, h) => (h < 1.4 || vClear(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }), undefined, { bias: scrubBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 240), 3000, H, (x, z, h) => (h < 1.6 || vClear(x, z) ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 110), 5000, H, (x, z, h) => (h < 1.1 || vClear(x, z) ? null : { key: rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: clearBias });
     yield 'motu';
   }
   // fallen coconuts under the palms (their own random sequence, so nothing else moves)
@@ -139,6 +143,7 @@ export function* build(I, ctx) {
     if ((i & 31) === 31 && K.pace.due()) { yield; K.pace.resume(); }
   }
   yield 'litter';
+  yield* dressVillage(K, I);   // Brightwater on the largest motu (task 2.3; only for the record whose first motu is 'brightwater')
   // anchors for the tasks that dress the atoll: the village (2.3), the station and the whale sharks (2.2), the reef (2.1)
   const v = P.motu[0], vin = { x: v.x - v.nx * (v.w + 6), z: v.z - v.nz * (v.w + 6) };   // the village motu's lagoon shore
   K.anchors.lagoon = { x: I.x, z: I.z, r: P.R0 - 160 };
@@ -169,5 +174,6 @@ function* farOnly(I) {
     const f = S.farFur({ id: `${I.id}-motu${m.i}`, x: m.x, z: m.z, r: m.len, seed: (I.seed || 1) * 7 + m.i }, shp, { kind: 'palm', count: Math.round(m.len * 0.5), lines: motuLines, rim: 0.5 });
     if (f) fur.push(f);
   }
+  const vf = villageFar(I, H); if (vf) fur.push(vf);   // Brightwater's far model (task 2.3)
   return yield* S.farIsland(I, shp, { lines, surfDs: 14, fur: false, extra: fur });
 }

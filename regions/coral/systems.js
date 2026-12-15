@@ -1,12 +1,24 @@
 // Tidewright: the far coral chain's systems (Phase 12, task 1.1). The package contract, install(ctx) -> { update, hide, dispose }.
-// The chain has no systems of its own yet: the generic and global modules (regions/modules.js) serve it. Later tasks add theirs
-// here (the village, the boats), reading what task 1.3's ctx gives them. It counts its calls so the tests can see it run.
+// The generic and global modules (regions/modules.js) serve most of the chain; the chain's own systems install here, each in its
+// own function, reading what task 1.3's ctx gives them (regions/loader.js header). It counts its calls so the tests can see it run.
+//   village  Brightwater's people (task 2.3, village.js installVillage): drawn near the camera, talk (E), barks
+import { installVillage } from './village.js';
+import './islands/ringatoll.js';   // Ringwater's shape: village.js works out Brightwater's plan from it
+
+/** Brightwater's people (task 2.3). */
+function village(ctx) { return installVillage(ctx); }
+
 export function install(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
+  const parts = {};
+  for (const [name, fn] of [['village', village]]) {
+    try { parts[name] = fn(ctx); } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
+  }
+  const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };
   return {
-    stats,
-    update() { if (!stats.disposed) stats.updates++; },
-    hide(on = true) { stats.hidden = !!on; },
-    dispose() { stats.disposed = true; },
+    stats, parts,
+    update(dt) { if (stats.disposed) return; stats.updates++; each((p) => p.update(dt)); },
+    hide(on = true) { stats.hidden = !!on; each((p) => p.hide(on)); },
+    dispose() { if (stats.disposed) return; stats.disposed = true; each((p) => p.dispose()); },
   };
 }
