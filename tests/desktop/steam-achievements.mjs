@@ -14,18 +14,18 @@ const { createPresence } = await import('../../steam-presence.js');
 let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  [${info}]` : ''}`); };
 
-function fakeClient({ achievements = true, stats = true, rp = 'richPresence' } = {}) {
+function fakeClient({ achievements = true, stats = true, rp = 'localplayer', steamHas = {} } = {}) {
   const log = { activate: [], setInt: [], store: 0, rp: [] };
-  const done = new Set(), vals = new Map();
+  const done = new Set(), vals = new Map(Object.entries(steamHas));
   const c = {
     localplayer: { getSteamId: () => ({ steamId64: 76561198000000001n }), getName: () => 'Tester' },
     matchmaking: {}, networking: { isP2PPacketAvailable: () => 0 },
     callback: { register: () => ({ disconnect() {} }) },
   };
   if (achievements) c.achievement = { activate: (n) => { log.activate.push(n); done.add(n); return true; }, isActivated: (n) => done.has(n) };
-  if (stats) c.stats = { setInt: (n, v) => { log.setInt.push([n, v]); vals.set(n, v); return true; }, store: () => { log.store++; return true; } };
-  if (rp === 'richPresence') c.richPresence = { set: (k, v) => { log.rp.push([k, v]); } };
-  if (rp === 'localplayer') c.localplayer.setRichPresence = (k, v) => { log.rp.push([k, v]); };
+  if (stats) c.stats = { getInt: (n) => (vals.has(n) ? vals.get(n) : null), setInt: (n, v) => { log.setInt.push([n, v]); vals.set(n, v); return true; }, store: () => { log.store++; return c._storeOk !== false; } };
+  // steamworks.js 0.4.0 has client.localplayer.setRichPresence(key, value) -> boolean, and no client.richPresence
+  if (rp === 'localplayer') c.localplayer.setRichPresence = (k, v) => { log.rp.push([k, v]); return c._rpOk !== false; };
   return { c, log };
 }
 const manual = () => { const t = { fn: null }; return { t, timers: { setInterval: (f) => { t.fn = f; return 1; }, clearInterval() {} } }; };
@@ -36,15 +36,16 @@ const manual = () => { const t = { fn: null }; return { t, timers: { setInterval
   const ctl = S.createSteamController({ client: c, timers: m.timers, now: () => clock });
   ok('a game name is unlocked through the binding', ctl.unlockAchievement('TW_FIRST_FISH_ABOARD') === true && log.activate.join() === 'TW_FIRST_FISH_ABOARD');
   ok('one already unlocked is not sent again', ctl.unlockAchievement('TW_FIRST_FISH_ABOARD') === true && log.activate.length === 1);
-  const bad = ['', 'first-fish-aboard', 'ACH_FIRST', 'TW_', 'tw_lower', 'TW_A B', 'TW_' + 'A'.repeat(101), null, 7, { x: 1 }, 'TW_A\n'];
+  const bad = ['', 'first-fish-aboard', 'ACH_FIRST', 'TW_', 'tw_lower', 'TW_A B', 'TW_' + 'A'.repeat(101), null, 7, { x: 1 }, 'TW_A\n', 'TW_NOT_AN_ACHIEVEMENT', 'TW_STAT_FISH_CAUGHT'];
   ok('anything that is not one of the game\'s names is refused', bad.every((n) => ctl.unlockAchievement(n) === false) && log.activate.length === 1);
-  ok('every name in the game\'s table passes the check', Object.values(STEAM_NAMES).every((n) => S.STEAM_NAME_RE.test(n)));
+  ok('every achievement in the game\'s table is on the allowlist, and nothing else is', Object.values(STEAM_NAMES).every((n) => S.ACHIEVEMENT_NAMES.includes(n)) && S.ACHIEVEMENT_NAMES.length === 50);
 
   // ---- stats ----
   ok('a stat is set as a whole number', ctl.setStat('TW_STAT_FISH_CAUGHT', 12) === true && log.setInt[0].join() === 'TW_STAT_FISH_CAUGHT,12');
   ok('the same value is not set again', ctl.setStat('TW_STAT_FISH_CAUGHT', 12) === true && log.setInt.length === 1);
-  ok('bad names and values are refused', [['fish', 1], ['TW_STAT_X', -1], ['TW_STAT_X', 1.5], ['TW_STAT_X', 2 ** 31], ['TW_STAT_X', NaN], ['TW_STAT_X', '3'], [7, 1]].every(([n, v]) => ctl.setStat(n, v) === false) && log.setInt.length === 1);
+  ok('bad names and values are refused', [['fish', 1], ['TW_STAT_X', 1], ['TW_BACK_TO_WATER', 1], ['TW_STAT_FISH_SOLD', -1], ['TW_STAT_FISH_SOLD', 1.5], ['TW_STAT_FISH_SOLD', 2 ** 31], ['TW_STAT_FISH_SOLD', NaN], ['TW_STAT_FISH_SOLD', '3'], [7, 1]].every(([n, v]) => ctl.setStat(n, v) === false) && log.setInt.length === 1);
   ctl.setStat('TW_STAT_FISH_SOLD', 3);
+  ok('a stat value below what Steam already holds is not sent, and never lowers it', ctl.setStat('TW_STAT_FISH_CAUGHT', 5) === true && log.setInt.every(([n, v]) => !(n === 'TW_STAT_FISH_CAUGHT' && v === 5)));
   m.t.fn();
   ok('stats are stored with Steam, once for the batch', log.store === 1, String(log.store));
   clock = 5000; ctl.setStat('TW_STAT_FISH_CAUGHT', 13); m.t.fn();
@@ -61,15 +62,33 @@ const manual = () => { const t = { fn: null }; return { t, timers: { setInterval
 // ---- rich presence ----
 {
   const { c, log } = fakeClient(); const ctl = S.createSteamController({ client: c, timers: manual().timers });
-  ok('presence sets the status text and the display token', ctl.setPresence('Sailing the brigantine off Gullhaven') === true && JSON.stringify(log.rp) === JSON.stringify([['status', 'Sailing the brigantine off Gullhaven'], ['steam_display', '#Status']]));
+  ok('presence sets the status text and the display token (localplayer.setRichPresence)', ctl.setPresence('Sailing the brigantine off Gullhaven') === true && JSON.stringify(log.rp) === JSON.stringify([['status', 'Sailing the brigantine off Gullhaven'], ['steam_display', '#Status']]));
   ctl.setPresence('Sailing the brigantine off Gullhaven');
   ok('the same line is not sent twice', log.rp.length === 2);
   ok('empty, huge, non-text lines are refused; control characters are blanked', ctl.setPresence('') === false && ctl.setPresence('x'.repeat(121)) === false && ctl.setPresence(5) === false && ctl.setPresence('Diving\u0000at\nPalm Ring') === true && log.rp.at(-2)[1] === 'Diving at Palm Ring');
   ctl.dispose();
 }
 {
-  const { c, log } = fakeClient({ rp: 'localplayer' }); const ctl = S.createSteamController({ client: c, timers: manual().timers });
-  ok('a binding with the setter on localplayer is used too', ctl.setPresence('Diving at Palm Ring') === true && log.rp.length === 2);
+  // a refusal (false) from Steam is a failure, and the line is tried again
+  const { c, log } = fakeClient(); const ctl = S.createSteamController({ client: c, timers: manual().timers, log: () => {} });
+  c._rpOk = false; const bad = ctl.setPresence('Diving at Palm Ring'); c._rpOk = true; const good = ctl.setPresence('Diving at Palm Ring');
+  ok('Steam refusing the presence line returns false and does not mark it as sent', bad === false && good === true && log.rp.length >= 3);
+  ctl.dispose();
+}
+{
+  // Steam stats belong to the account: a second save, or a new game, with smaller numbers never lowers them
+  const { c, log } = fakeClient({ steamHas: { TW_STAT_FISH_CAUGHT: 40 } }); const ctl = S.createSteamController({ client: c, timers: manual().timers });
+  ok('a smaller save does not lower a stat Steam already holds', ctl.setStat('TW_STAT_FISH_CAUGHT', 3) === true && log.setInt.length === 0);
+  ok('a larger one raises it', ctl.setStat('TW_STAT_FISH_CAUGHT', 41) === true && log.setInt.at(-1).join() === 'TW_STAT_FISH_CAUGHT,41');
+  ok('and then a smaller one again changes nothing', ctl.setStat('TW_STAT_FISH_CAUGHT', 2) === true && log.setInt.length === 1);
+  ctl.dispose();
+}
+{
+  // Steam not taking the stats (store returns false): kept for the next try
+  const { c, log } = fakeClient(); const m = manual(); let clock = 0; const ctl = S.createSteamController({ client: c, timers: m.timers, now: () => clock, log: () => {} });
+  c._storeOk = false; ctl.setStat('TW_STAT_FISH_SOLD', 2); m.t.fn(); clock = 16000; m.t.fn();
+  c._storeOk = true; clock = 32000; m.t.fn(); clock = 48000; m.t.fn();
+  ok('a store() that fails is tried again until Steam takes it, then not again', log.store === 3, String(log.store));
   ctl.dispose();
 }
 {
@@ -78,12 +97,12 @@ const manual = () => { const t = { fn: null }; return { t, timers: { setInterval
   const ctl = S.createSteamController({ client: c, timers: manual().timers, log: (l) => lines.push(l) });
   let threw = null; let r = [];
   try { r = [ctl.unlockAchievement('TW_BACK_TO_WATER'), ctl.unlockAchievement('TW_BACK_TO_WATER'), ctl.setStat('TW_STAT_FISH_CAUGHT', 1), ctl.setPresence('Hello')]; } catch (e) { threw = e; }
-  ok('missing achievement, stats and presence calls give false and one log line each, no throw', !threw && r.every((x) => x === false) && lines.length === 3, JSON.stringify(lines));
+  ok('missing achievement, stats and presence calls (rich presence lives on localplayer in 0.4.0) give false and one log line each, no throw', !threw && r.every((x) => x === false) && lines.length === 3, JSON.stringify(lines));
   ctl.dispose();
 }
 {
   // a binding whose calls throw
-  const { c } = fakeClient(); c.achievement.activate = () => { throw new Error('refused'); }; c.stats.setInt = () => { throw new Error('refused'); }; c.richPresence.set = () => { throw new Error('refused'); };
+  const { c } = fakeClient(); c.achievement.activate = () => { throw new Error('refused'); }; c.stats.setInt = () => { throw new Error('refused'); }; c.localplayer.setRichPresence = () => { throw new Error('refused'); };
   const ctl = S.createSteamController({ client: c, timers: manual().timers });
   let threw = null, r = []; try { r = [ctl.unlockAchievement('TW_BACK_TO_WATER'), ctl.setStat('TW_STAT_FISH_CAUGHT', 1), ctl.setPresence('Hi')]; } catch (e) { threw = e; }
   ok('a throwing binding is caught', !threw && r.every((x) => x === false));

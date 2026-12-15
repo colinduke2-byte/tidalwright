@@ -51,8 +51,26 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
   // ---- the web link: localStorage, unchanged ------------------------------------------------------------------------------
   if (!desktop) {
     const lastBackup = new Map();   // save key -> when this page last backed it up (the first save of each page load always does)
-    const dropBackups = (local, key) => { for (let i = BACKUP_KEEP; i >= 1; i--) { try { local.removeItem(backupKey(key, i)); } catch (e) { /* blocked */ } } };
-    // Shift .2 -> .3, .1 -> .2 and keep the text now stored under `key` as .1. Never throws: a failed backup never stops a save.
+    // Room for a write: when the browser says storage is full (for any key, photo albums too), backups are given up one at a
+    // time, oldest first, trying the write again after each, so only as many go as it takes. The rolling backups go before the
+    // before-update copies, which are the last thing to go (and are never taken to make room for themselves).
+    const rolling = () => { const out = []; for (let i = BACKUP_KEEP; i >= 1; i--) for (const k of BACKUP_KEYS) out.push(backupKey(k, i)); return out; };
+    const spares = () => BACKUP_KEYS.map(BEFORE_UPDATE_KEY);
+    function writeMakingRoom(local, key, text, { sparesToo = true } = {}) {
+      let full = null;
+      try { local.setItem(key, text); return; } catch (e) { if (!isQuota(e)) throw e; full = e; }
+      for (const k of sparesToo ? [...rolling(), ...spares()] : rolling()) {
+        if (k === key) continue;
+        let has = false; try { has = local.getItem(k) != null; } catch (e) { has = false; }
+        if (!has) continue;
+        try { local.removeItem(k); } catch (e) { continue; }
+        try { local.setItem(key, text); return; } catch (e) { if (!isQuota(e)) throw e; full = e; }
+      }
+      throw full;
+    }
+    // Shift .2 -> .3, .1 -> .2 and keep the text now stored under `key` as .1. Never throws, and never deletes: a write that
+    // does not fit just stops the rotation where it is (each step leaves every backup whole), and the save itself takes room
+    // from the backups later if it needs it.
     function rollBackup(local, key, force) {
       if (!BACKUP_KEYS.includes(key)) return;
       const t = now(), last = lastBackup.get(key);
@@ -63,7 +81,7 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
         lastBackup.set(key, t);
         for (let i = BACKUP_KEEP; i >= 2; i--) { const older = local.getItem(backupKey(key, i - 1)); if (older != null) local.setItem(backupKey(key, i), older); }
         local.setItem(backupKey(key, 1), cur);
-      } catch (e) { dropBackups(local, key); }   // no room (or storage blocked): the save matters more than its backups
+      } catch (e) { /* no room (or storage blocked): the save matters more than its backups */ }
     }
     return {
       kind: 'local',
@@ -71,15 +89,12 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       setItem: (key, text) => {
         const local = L(); if (!local) throw Object.assign(new Error('no storage'), { name: 'SecurityError' });
         rollBackup(local, key, false);
-        try { local.setItem(key, text); } catch (e) {
-          if (!isQuota(e) || !BACKUP_KEYS.includes(key)) throw e;
-          dropBackups(local, key); try { local.removeItem(BEFORE_UPDATE_KEY(key)); } catch (e2) { /* blocked */ }   // make room, then once more
-          local.setItem(key, text);
-        }
+        writeMakingRoom(local, key, text);
       },
       removeItem: (key) => { const local = L(); try { if (local) { rollBackup(local, key, true); local.removeItem(key); } } catch (e) { /* storage blocked */ } },
-      /** The text of an older-format save as it was, before the first save over it in the new format. One copy per save key. */
-      keepOriginal: (key, text) => { const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false; try { local.setItem(BEFORE_UPDATE_KEY(key), text); return true; } catch (e) { return false; } },
+      /** The text of an older-format save as it was, before the first save over it in the new format. One copy per save key.
+       *  Returns false when it could not be kept (no room even after giving up the rolling backups, or storage blocked). */
+      keepOriginal: (key, text) => { const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false; try { writeMakingRoom(local, BEFORE_UPDATE_KEY(key), text, { sparesToo: false }); return true; } catch (e) { return false; } },
       /** The kept backups of a save, newest first (null where there is none). */
       backups: (key) => { const local = L(); const out = []; for (let i = 1; i <= BACKUP_KEEP; i++) { let v = null; try { v = local ? local.getItem(backupKey(key, i)) : null; } catch (e) { v = null; } out.push(v); } return out; },
       flush: () => true,

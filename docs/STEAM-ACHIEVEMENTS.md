@@ -15,6 +15,9 @@ the unlocks and the log says so).
   before Steam) sends them all when it is loaded; Steam ignores repeats.
 - On the web link there is no bridge, so none of this runs. In the desktop app with no app ID (today) or with Steam closed,
   the calls are ignored and the game plays on.
+- Only the normal game counts: the Creative sandbox and the Survival and Wayfinder modes record achievements in the game but tell Steam nothing, for achievements and stats alike.
+- A stat belongs to the Steam account, so it is never lowered: the desktop app sends the larger of the save's number and the one Steam already holds.
+- A call counts as done only when Steam took it; a refused one is sent again at the next save or load.
 - Stats are whole numbers kept in the save and sent when they change (at most when the game saves); the desktop app sends them
   to Steam's servers at most every 15 seconds and when the game closes.
 

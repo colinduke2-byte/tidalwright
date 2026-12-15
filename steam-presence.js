@@ -38,12 +38,16 @@ export function presenceText(s) {
 export function createPresence({ read, bridge, every = PRESENCE_EVERY_S }) {
   const has = !!bridge && typeof bridge.setPresence === 'function';
   let active = false, started = false, since = every, last = null;   // the first update after Steam answers sends at once
+  let flying = false;
   const send = () => {
     let text = '';
     try { text = presenceText(read()); } catch (e) { return; }
-    if (!text || text === last) return;
-    last = text;
-    try { const r = bridge.setPresence(text); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e) { /* Steam trouble never stops the game */ }
+    if (!text || text === last || flying) return;
+    flying = true;
+    let r;
+    try { r = bridge.setPresence(text); } catch (e) { flying = false; return; }
+    // the line counts as sent only when Steam took it; otherwise it is tried again at the next look
+    Promise.resolve(r).then((v) => { if (v === true) last = text; }, () => {}).finally(() => { flying = false; });
   };
   return {
     async start() {
