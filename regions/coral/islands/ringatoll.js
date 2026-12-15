@@ -21,7 +21,7 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
-import { dressVillage, villageFar, villageClear, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
+import { prepareVillage, dressVillage, villageFar, villageClear, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
 
 export { WIND, GATE, ringPlan as plan } from './plan.js';
 
@@ -114,6 +114,7 @@ export function* build(I, ctx) {
   // (the counts go by area, thinned when the motu are larger than the default three, so the near group keeps to its budget)
   const palms = [], grove = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
   const thin = Math.min(1, 28000 / P.motu.reduce((a, m) => a + m.len * m.w, 0));
+  yield* prepareVillage(I, H, K.pace);   // Brightwater's plan, measured in slices
   const vClear = villageClear(I, H);   // Brightwater's footprint: no palms or scrub where the village stands (task 2.3)
   for (const m of P.motu) {
     const ext = m.len + 10, box = { x0: m.x - ext, x1: m.x + ext, z0: m.z - ext, z1: m.z + ext }, area = m.len * m.w * thin * (m.i === 0 && vClear.on ? 0.78 : 1);   // less to scatter where the village stands

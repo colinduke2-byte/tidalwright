@@ -2093,3 +2093,46 @@ Recipes and music for the far coral chain.
 - **Home changes:** none intended: RECIPES, the starting cookbook and the Discs page's ten are as before; two PANTRY rows at 'coral' and two
   prices are the only additions that exist at home. Not verified: the three tunes by ear (headless Chromium has no speakers), the village
   disc against the finished village, and tests/audio/discs.mjs (browser, not run on this machine).
+
+## Phase 12 task 2.3: Brightwater, the lagoon village (wip/p12-village, 15 December 2026)
+- Files: `regions/coral/village.js` (new), `regions/coral/people.js` (the stub filled), `regions/coral/systems.js` (the village
+  installs in a function of its own, `village(ctx)`, in a list task 2.6's stones can join), dressing hooks in
+  `regions/coral/islands/ringatoll.js` (a few lines), a `// Phase 12 task 2.3` row in regions/modules.js.
+- The plan (`villagePlan(I, H)`, pure, only for the ringatoll record whose first motu is `brightwater`): on the lagoon shore of
+  the largest motu, measured from the waterline the island's own ground gives. Five shore houses on short stilts facing the
+  lagoon; three stilt houses over the reef flat (about 0.8 m of water under them at mean level) on walkways square to the axes so their walk
+  rectangles are exact; an open-sided meeting house with a hipped thatch roof behind the green; a canoe shed on the beach with two
+  outriggers on chocks and one drawn up by its slip; an earth oven under a lean-to, fish racks, a net-drying frame, a taro patch.
+  The jetty: a coral-rubble causeway across the flat, then a 24 m timber jetty (shore.js addDock: its walk, piles and berth, so
+  docking.js moors at it) to 3.1 m of water at the lowest spring tide beside its head, as the home atoll's dock.
+- Built into the island's own merged props mesh (mats().solid: no new material, no new draw call), in the island's slices (the
+  near group of Ringwater is 234.5 k triangles, down from 239.2 k: the motu scatters less where the village stands); a far model
+  of 192 triangles joins buildFar. The waterline the plan stands on is measured in the island's
+  own paced steps (`prepareVillage`), so no village step is longer than the shore kit's own. Walk, boxes, obstacles, docks,
+  anchors (`brightwater`) and a landmark go into the island record.
+- For task 2.4: `KEEPER = 'akesin'` (people.js); village.js `STALL { x, z, ry, r }` (a clear gravel pad by the green, r 3.5 m)
+  and `CANOE_SHED { x, z, ry, w, d, door, slip }`. Both are read on first use from the package's Ringwater. The village system's
+  `person(id)` and `talk(id)` are on `regionLoader.regions.get('coral').sys.parts.village`; a talk emits `state.emit('villagerTalk',
+  { region, who, n })` for task 2.5's teaching.
+- The people: twelve (people.js), names of the village's own (two or three syllables, most ending in a consonant, so none sound
+  like the Tavari). Each has a home, a day of four to eight parts at the village's places, barks by bark-rules.js situation and
+  three talk lines, the first a real piece of help that matches what other tasks built (Manta Rock, the whale sharks off the Gate
+  in the afternoon, the trevally in the pass, dogtooth tuna past the Long Reef, the Shearwater spring, the stall's list).
+- Where a person is is a pure function of the game hour (`whereAt`): they walk the village path at 1.2 m/s (an old person 0.8 of
+  it) along their route and stop at their place; co-op guests follow the host's clock, so every player sees the same person in the
+  same place. Talking stops a person for four seconds (a local difference only).
+- The system: people are built one at a time (a character.js rig, about 70 ms each on this machine) once the camera is within
+  900 m of the green, as a taker of the frame-build ledger; drawn within 220 m, posed within 90 m (folk-acts.js villager acts:
+  mend, coil, saw, hoe, haul, gut, knead, watch, carry, hammer, listen), indoors at night. E talks; barks show over their heads.
+- Tests: `tests/region/coral-village.mjs` (node, a few seconds): the people and their text, the plan (houses on land or over shallow
+  water, walkways within a step, the jetty's depth, the stall clear, the shed's slip), the island built with the village and the far
+  model, every person on land or a deck every game minute of the day and within their pace, the system with and without a scene.
+  `tests/region/coral-village-walk.mjs` (one browser, about 100 s): ?region=coral with the boat put off the jetty (the dev start
+  puts her off the Gate), ashore on the green at 10:00, the people built and drawn, the jetty and a veranda walkable, the keeper's
+  line; two pictures in p3shots/dive/.
+- Found on main, not fixed here: in the coral chain terrain.js's ground shader fails to link once (`vTwShoreK` and `twWetK`
+  defined twice: the shore and wet patches applied twice to one material). The walk test prints it as KNOWN.
+- Home changes: none. Nothing here runs at home.
+- Left: a look on Colin's PC (the village at noon and dusk, the people at work, the jetty from a boat); the 70 ms rig builds are
+  twelve hitches while sailing in (each booked to the ledger, a third of a second apart): worth a cheaper rig for far people or a
+  build during the crossing warm if 3.4 finds them.

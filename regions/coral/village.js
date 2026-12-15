@@ -9,6 +9,7 @@
 // Three parts, each a pure function of the island record (layout.js) and its height function, so every player sees the same:
 //   villagePlan(I, H) -> plan     where everything is: houses, meeting, shed, oven, racks, taro, stall, jetty, walk rectangles,
 //                                 colliders, PLACES (the spots people go to) and routes between them. Pure; no three.js scene.
+//   prepareVillage(I, H, pace)    the island build's first hook: measures the waterline in the build's paced steps, then plans
 //   dressVillage(K, I)            the island build's hook (ringatoll.js build, before finishIsland): the buildings go into the
 //                                 island's own merged props mesh (K.builder, shore.js mats().solid: no new material, no new call),
 //                                 the walkways and the jetty into K.walk, the walls into K.boxes, the posts into K.obstacles, the jetty
@@ -19,7 +20,7 @@
 //                                 place is a function of the time of day alone (co-op guests follow the host's clock, so everyone
 //                                 sees the same person in the same place).
 //   installVillage(ctx)           the region system (systems.js): draws the people near the camera (built one at a time, as the
-//                                 camera comes within BUILD_R), poses them with folk-acts.js, lets you talk to them (E), and shows
+//                                 camera comes within TUNE.buildR, each a taker of the frame-build ledger), poses them with folk-acts.js, lets you talk to them (E), and shows
 //                                 their barks over their heads (bark-rules.js). ctx is the loader's (regions/loader.js header).
 //
 // Exports for task 2.4 (the stall and the canoe shed as a region yard): STALL { x, z, ry, r } is a clear spot by the green kept
@@ -35,6 +36,7 @@ import { PEOPLE } from './people.js';
 import { buildCharacter, createAnimator } from '../../character.js';
 import { folkActs } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
+import { frameBudget } from '../../lod.js';
 
 export const TUNE = {
   walk: 1.2,        // m/s, a villager's walking pace (an old person: 0.8 of it)
@@ -82,6 +84,26 @@ const LAYOUT = {
  * Brightwater's plan on island record I (a ringatoll whose first motu is Brightwater's) with ground height H(x, z).
  * Returns null for any other record. Every position is in region-local metres.
  */
+const SHORES = new WeakMap();   // island record -> { H, fn }: the lagoon waterline across the motu, every 2 m along it
+function shoreOf(I, H, m, F) {
+  const hit = SHORES.get(I); if (hit && hit.H === H) return hit.fn;
+  const tab = new Map();
+  const fn = (s) => {
+    const k = Math.round(s / 2) * 2; if (tab.has(k)) return tab.get(k);
+    const wet = (c) => { const p = F.at(k, c); return H(p.x, p.z) < 0.3; };
+    let c = 0; while (c > -m.w * 2.5 && !wet(c - 4)) c -= 4;   // 4 m steps to the first water, then halve the step to 0.25 m
+    for (let st = 2; st >= 0.25; st /= 2) if (!wet(c - st)) c -= st;
+    tab.set(k, c); return c;
+  };
+  SHORES.set(I, { H, fn }); return fn;
+}
+/** The island build's first village step: measures the waterline in slices (pace: shore.js makePace), then works out the plan. */
+export function* prepareVillage(I, H, pace) {
+  if (!I || !Array.isArray(I.motu) || I.motu[0]?.id !== 'brightwater') return null;
+  const m = ringPlan(I).motu[0], shoreC = shoreOf(I, H, m, frameOf(m));
+  for (let s = -140; s <= 140; s += 2) { shoreC(s); if (pace && pace.due()) { yield 'village plan'; pace.resume(); } }
+  return villagePlan(I, H);
+}
 const PLANS = new WeakMap();   // island record -> { H, plan }: the build, its clear test and the far model share one plan
 export function villagePlan(I, H) {
   if (!I || !Array.isArray(I.motu) || I.motu[0]?.id !== 'brightwater') return null;
@@ -91,14 +113,7 @@ export function villagePlan(I, H) {
 function makePlan(I, H) {
   const P = ringPlan(I), m = P.motu[0], F = frameOf(m);
   // the lagoon shore: for each s, the last c (from the motu's crown toward the lagoon) where the ground is above 0.3 m
-  const shoreTab = new Map();
-  const shoreC = (s) => {
-    const k = Math.round(s / 2) * 2; if (shoreTab.has(k)) return shoreTab.get(k);
-    const wet = (c) => { const p = F.at(k, c); return H(p.x, p.z) < 0.3; };
-    let c = 0; while (c > -m.w * 2.5 && !wet(c - 4)) c -= 4;   // 4 m steps to the first water, then halve the step to 0.25 m
-    for (let st = 2; st >= 0.25; st /= 2) if (!wet(c - st)) c -= st;
-    shoreTab.set(k, c); return c;
-  };
+  const shoreC = shoreOf(I, H, m, F);
   const pt = (s, d) => F.at(s, shoreC(s) + d);
   const L = { x: -m.nx, z: -m.nz }, faceL = Math.atan2(L.x, L.z), faceSea = faceL + Math.PI;
   const dir = axisOf(L.x, L.z), A = AX[dir], across = { x: -A[1], z: A[0] };
@@ -470,7 +485,7 @@ export const CANOE_SHED = lazy((p) => ({ x: p.shed.x, z: p.shed.z, ry: p.shed.ry
  * without a scene) it only answers where people are.
  *   update(dt)  hide(on)  dispose()
  *   people      [{ id, name, x, z, built, visible, inside, doing }]   (tests)
- *   talk(id)    talk to a person now (what E does near them); returns the line said
+ *   talk(id)    talk to a person now (what E does near them); returns the line said; a teacher (people.js teach) also calls cooking.teach(id)
  *   bark(id)    tests: make a person bark now (the cooldown still holds); returns { sit, line } or null
  */
 export function installVillage(ctx = {}) {
@@ -479,6 +494,7 @@ export function installVillage(ctx = {}) {
   const clockT = () => (ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : tNow);
   let tNow = 0, hidden = false, disposed = false, buildWait = 0;
   const hour = () => (state && typeof state.hour === 'function' ? state.hour() : 12);
+  const cooking = () => ctx.cooking || (typeof window !== 'undefined' && window.__tw && window.__tw.cooking) || null;
   const FA = scene ? folkActs(scene) : null;
   const barker = createBarker({ rng: mulberry(20230), data: Object.fromEntries(PEOPLE.map((P) => [P.id, P.barks])) });
   const people = PEOPLE.map((P, i) => ({ P, i, x: 0, z: 0, yaw: 0, built: false, visible: false, inside: false, doing: null, moving: false,
@@ -529,6 +545,9 @@ export function installVillage(ctx = {}) {
     V.talkT = TUNE.talkS; V.hold = { x: V.x, z: V.z };
     sayToast(V, line);
     if (state && state.emit) state.emit('villagerTalk', { region: 'coral', who: id, n: V.talks });
+    // task 2.5: a teacher gives their dish (cooking.js api.teach: free, once; it says the dish itself). The region ctx has no cooking
+    // key, so the game's handle (window.__tw.cooking) answers unless a ctx passes one.
+    if (V.P.teach) { const cook = cooking(); if (cook && typeof cook.teach === 'function') try { cook.teach(id); } catch (e) { console.warn('[coral] teach', id, e); } }
     return line;
   }
 
@@ -563,7 +582,11 @@ export function installVillage(ctx = {}) {
     const dVill = cam ? Math.hypot(cam.x - plan.centre.x, cam.z - plan.centre.z) : 1e9;
     // build one person at a time once the camera is near (each rig is a heavy build)
     buildWait -= dt;
-    if (!hidden && scene && FA && dVill < TUNE.buildR && buildWait <= 0) { const V = people.find((q) => !q.built); if (V) { build(V); buildWait = TUNE.buildGap; } }
+    // (a taker of the frame-build ledger, lod.js frameBudget: a rig cannot be cut in two, so the ledger books what it really took)
+    if (!hidden && scene && FA && dVill < TUNE.buildR && buildWait <= 0) {
+      const V = people.find((q) => !q.built);
+      if (V) frameBudget.run('brightwater', 1, () => { build(V); buildWait = TUNE.buildGap; }, { d: Math.max(0, dVill - 150) });
+    }
     const t = clockT();
     for (const V of people) {
       const w = whereAt(V.P, h, plan, V.i, V.w);
