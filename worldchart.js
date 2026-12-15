@@ -10,6 +10,7 @@
 import { UI, UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { ENCOUNTERS, SEA_ENCOUNTERS } from './encounters.js';
 import { isAction } from './controls-settings.js';
+import { isHome } from './region.js';
 import {
   STEP, CRUISE_MS, ensureChart, noteRegion as noteRegionRule, regionState, listRegions, destinations, globalPos, decodePts, plan as planRule,
   beginLeg as beginLegRule, addPoint, noteEncounter, forecastVoyage, forecastLine, endLeg as endLegRule, openLeg, fmtKm, fmtHours, fmtMin, gameSecond, logHTML,
@@ -102,8 +103,8 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   const wpRegionHome = (d) => d.region === 'home';
   function setWaypoint() {
     const p = lastPlan; if (!p) return;
-    if (wpRegionHome(p.dest) && map) map.setWaypoint(p.dest.local.x, p.dest.local.z);
-    else state.g.waypoint = { x: Math.round(p.dest.local.x), z: Math.round(p.dest.local.z), region: p.dest.region };   // the compass points at it once the origin makes it local (3.x)
+    if (wpRegionHome(p.dest) && map && isHome()) map.setWaypoint(p.dest.local.x, p.dest.local.z);
+    else state.g.waypoint = { x: Math.round(p.dest.local.x), z: Math.round(p.dest.local.z), region: p.dest.region, gx: Math.round(p.dest.x), gz: Math.round(p.dest.z) };   // the compass points at it once the origin makes it local (3.x); gx, gz: its global place, the voyage's destination (voyage.js)
     state.emit('message', `Waypoint set: ${p.dest.name}.`);
   }
   function clearWaypoint() { if (map) map.clearWaypoint(); else state.g.waypoint = null; }

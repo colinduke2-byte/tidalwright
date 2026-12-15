@@ -15,8 +15,11 @@
 //   voyage.polarNow()      { speed, lee, twa } for the boat as she is now;  voyage.key(code) a key press while on watch
 //   Weather (task 3.2): a watch with a destination (g.voyage.dest, global metres, or a waypoint in the current region) gives the
 //   weather its route (weather.setVoyage): route fronts and the ocean swell. g.voyage.route keeps that route for the voyage. With no
-//   destination, or a waypoint in another region (its `at` is not known here yet), nothing is set. A front arriving ends the watch
+//   destination, or a waypoint in another region without the global place the planner gives it (gx, gz), nothing is set. A front arriving ends the watch
 //   through the weather check below (the sea worsening by PASSAGE.sigmaRise), as any change in the weather does.
+// The voyage (the Phase 11 fix before Phase 12): g.voyage is made when she sails out of a region onto the open sea (lifecycle()
+// below; from: the region she left, to and dest: the planner's waypoint in another region), or a watch carrying her over the ring
+// turns its own record into it. It lasts across watches, sleep and saves until landfall. Solo and the host only.
 // The stores (task 3.3, stores-rules.js): createStores below keeps g.voyage.stores = { water, food } in crew-days on a voyage between
 // regions, and the morale and the dead reckoning beside them. createVoyage makes one unless it is given `stores`; its storesLow()
 // is then real: a watch ends when the stores fall from enough to low, or from low to out. A watch's own short-lived g.voyage (one
@@ -27,7 +30,7 @@
 // is closed and named for the landfall; the stores stop (g.voyage = null); the log is kept. The watches of one voyage are one leg in
 // the route log: a watch stood again on the same voyage (a tack, a squall) carries on the leg the last one closed.
 // Save: the watch lives in state.g.voyage.watch (voyage-rules.js cleanWatch). With no voyage between regions under way, a watch makes
-// g.voyage for its own time and puts it back to null when it ends. Off watch nothing here touches the boat: the trace is unchanged.
+// g.voyage for its own time and puts it back to null when it ends, unless she crossed onto the open sea on it (see above). Off watch nothing here touches the boat: the trace is unchanged.
 // The fleet (task 4.1; docs/PHASE11.md section 6). One region, or one voyage, per co-op session: the host's.
 //   Only the host stands a watch. With friends aboard or within FLEET.near (1 km) it first asks them (host presence w.wt = { a: id }):
 //   each presses E to agree (net.request('watch', { i })), and one swimming is brought aboard; when all have agreed the watch starts
@@ -117,7 +120,8 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     const v = V();
     if (v && isXZ(v.dest)) return { x: v.dest.x, z: v.dest.z };
     const wp = state.g.waypoint;
-    if (!isXZ(wp) || (wp.region && wp.region !== REGION.id)) return null;   // another region's harbour: skipped (see above)
+    if (!isXZ(wp)) return null;
+    if (wp.region && wp.region !== REGION.id) return Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;   // another region's harbour: its global place (the planner's gx, gz), else skipped
     const at = (REGION.pkg && REGION.pkg.at) || { x: 0, z: 0 };
     return { x: at.x + wp.x, z: at.z + wp.z };
   }
@@ -218,6 +222,36 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     syncMenu(); showBanner(false);
     if (text !== null) say(text || 'You take the helm. The watch is over.');
     return { ok: true, why, text };
+  }
+
+  // ---- the voyage's lifecycle: it starts when she leaves a region for the open sea ----
+  // A voyage is made (or a watch's own record becomes one) on the step the region goes from a content region (home included) to
+  // the open sea: from is the region she left, to and dest the planner's waypoint when it is in another region. It lasts across
+  // watches, sleep and saves until landfall (landfallCheck below), in any content region, the one she left included. Only on the
+  // crossing itself: a load that puts her on the open sea brings its own g.voyage, and a guest never makes one (the host's
+  // voyage is the fleet's, as only the host stands a watch and makes landfall).
+  let lastRg = REGION.id, madeNow = false;
+  function lifecycle() {
+    const rg = REGION.id, was = lastRg; lastRg = rg;
+    if (rg !== 'open' || was === 'open' || isGuest()) return;
+    const g = state.g, wp = g.waypoint, v0 = V();
+    const toRg = isXZ(wp) && wp.region && wp.region !== was ? wp.region : null, dest = toRg && Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;
+    if (v0 && typeof v0 === 'object' && !(v0.watch && v0.watch.made)) return;   // a voyage under way already (a hand-set one, a test)
+    let v = v0;
+    if (v && typeof v === 'object') {   // the watch that carried her over the ring: its own record is the voyage now
+      v.watch.made = false; v.from = was;
+      const L = openLeg(ensureChart(g)); if (L && run.on && run.W.leg && L.vid == null) L.vid = voyageId(v);   // (its leg is the voyage's)
+    } else {
+      v = g.voyage = { from: was, to: null, seed: (g.day * 7919 + Math.floor(g.time)) >>> 0, day0: g.day, stores: null, legKm: 0 };
+    }
+    if (toRg) v.to = toRg;
+    if (dest && !isXZ(v.dest)) v.dest = dest;
+    v.sea = 1; madeNow = true;
+  }
+  function lifecycleAfterStores() {   // a watch under way when its record became a voyage: the leg's log counts the stores from now
+    if (!madeNow) return; madeNow = false;
+    if (run.on) { run.stores0 = S.level(); const w = S.view(); run.st0 = w ? { food: w.food, water: w.water } : null; }
+    syncWeather();
   }
 
   // ---- landfall: the end of a voyage between regions ----
@@ -422,7 +456,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { S.update(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
     join, joinable, agree, get asking() { return ask ? { id: ask.id, left: ask.left, ok: [...ask.ok] } : null; }, get fleet() { return { crew: [...run.crew], pending: G.pending, hostOn: G.hostOn }; },
     syncWeather, destination, landfall,

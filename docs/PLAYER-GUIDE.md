@@ -186,9 +186,11 @@ with the quay, the chandlery, the job board and the shipwright.
   With low stores a watch ends. With water or food out, morale falls (Normal mode only); under 50 you swim slower and hold
   less breath, and it comes back once the stores are made up. The boat is never slowed. In Survival the hands eat from the
   stores and you eat a ration when your food meter is low.
-- **Not confirmed in play:** the stores, the cook and morale run on a voyage between regions. In the code, a watch stood
-  alone makes only a short record with no stores, and nothing else starts a voyage yet, so the HUD line, the planner's
-  "Stores aboard" row and landfall below may not appear from a watch alone.
+- **When a voyage starts.** A voyage starts as your boat sails out of a region onto the open sea, on watch or not, and
+  the stores are put aboard then. It lasts through watches, sleep and saves until landfall, back home included. A watch
+  stood inside a region is not a voyage: it carries no stores until it takes you out over the region's edge. The HUD line
+  and the planner's "Stores aboard" row show only while a voyage is under way. In co-op only the host's boat has a
+  voyage. Checked in node and browser tests; not yet on a real PC.
 - **The four voyage parts.** Shipwright, Upgrades tab (key 2), each in three levels: **Sea anchor** (deck slot, 350,
   1,050, 3,150 coins): Z after 18:00 more than 3 km from land with no anchor down puts you to sleep at sea, and it saves.
   **Log line** (deck, 300, 900, 2,700): counts the distance run and makes the dead reckoning drift less.
@@ -216,4 +218,4 @@ with the quay, the chandlery, the job board and the shipwright.
   along on the watch") within 30 seconds, or there is no watch. A friend arriving later ends it. A guest can only cross
   toward the host's region; one heading out alone is turned back with "Your host is still in the home sea. Voyages start
   from the host's boat." A guest left behind once the host has made landfall gets "Join the fleet" in the pause menu: they
-  cross, come aboard the host's boat, and the stores pay for the days the passage would take.
+  cross and come aboard the host's boat. The voyage and its stores are the host's: a guest has none of their own.
