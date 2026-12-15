@@ -14,7 +14,7 @@
 // Every number you might want to tune is in TUNE below. Prices of finds are in FINDS (coins) and reach the market through
 // FIND_PRICES (catch.js adds them to LOOT_PRICES). Text of finds and stories is from docs/drafts/campfire-beachcombing.md.
 import SPECIES_DATA from './species/index.js';
-import { ISLANDS, zoneAt, islandNear } from './atlas.js';
+import { islands as regionIslands, zoneAt, islandNear } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { DAY_SECONDS } from './state.js';
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -528,7 +528,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const shores = new Map();      // island id -> { points, k (rays done), done }
   const stormSt = new Map();     // island id -> storm tracker
   let stormT = 0, nearFinds = [], findsT = 0, lastAbs = null;
-  const islandOf = (id) => ISLANDS.find((I) => I.id === id);
+  const islandOf = (id) => regionIslands().find((I) => I.id === id);
   const genOf = (I) => G().beach.gen[I.id] | 0;
   /** A storm has passed this island: its beaches are renewed. power 0..1. */
   api.stormEnded = (id, power = 0.5) => {
@@ -604,7 +604,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     if (weather && (stormT -= dt) <= 0) {
       stormT = TUNE.stormCheck;
       const now = absTime(state.g), from = lastAbs == null || now < lastAbs || now - lastAbs > 4 * DAY_SECONDS ? now : lastAbs;
-      for (const I of ISLANDS) {
+      for (const I of regionIslands()) {
         let st = stormSt.get(I.id); if (!st) { st = { on: false, max: 0 }; stormSt.set(I.id, st); }
         let p = 0; for (let T = from; ; T += 100) { const w = Math.min(T, now), q = stormStep(st, weather.at(I.x, I.z, w).sigma); if (q > p) p = q; if (w >= now) break; }
         if (p > 0) api.stormEnded(I.id, p);
@@ -612,10 +612,10 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       lastAbs = now;
     }
     // beaches near you: survey the shore (a few rays a frame), then show what is there
-    for (const I of ISLANDS) if (hyp(I.x - focus.x, I.z - focus.z) < I.r * 1.15 + TUNE.findNear) survey(I);
+    for (const I of regionIslands()) if (hyp(I.x - focus.x, I.z - focus.z) < I.r * 1.15 + TUNE.findNear) survey(I);
     if ((findsT -= dt) <= 0) {
       findsT = 0.4; nearFinds = [];
-      for (const I of ISLANDS) if (shores.get(I.id) && shores.get(I.id).done && hyp(I.x - focus.x, I.z - focus.z) < I.r * 1.15 + 150) for (const f of api.findsOn(I)) if (hyp(f.x - focus.x, f.z - focus.z) < 150) { f.island = I; nearFinds.push(f); }
+      for (const I of regionIslands()) if (shores.get(I.id) && shores.get(I.id).done && hyp(I.x - focus.x, I.z - focus.z) < I.r * 1.15 + 150) for (const f of api.findsOn(I)) if (hyp(f.x - focus.x, f.z - focus.z) < 150) { f.island = I; nearFinds.push(f); }
       view && view.setFinds && view.setFinds(nearFinds);
     }
   });

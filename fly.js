@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh, weightOf } from './sealife.js';
-import { zoneAt } from './atlas.js';
+import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { here } from './regiongate.js';   // Phase 11 (2.2): only this region's interactables count as "something else near"
 import { newFight, stepFight, startJump, profileOf, FIGHT, TUNE, castSolve, ruleOf, hazardOf, HAZARD } from './fight.js';
 import { held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys

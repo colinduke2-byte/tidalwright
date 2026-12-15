@@ -3,7 +3,7 @@
 // islands-extra/ changes. The content tables are null because the home modules (people, story, discs, recipes, the look of
 // the sea) still read their own files; later tasks fill them in for new regions only.
 import { WORLD_HALF, ISLANDS, ZONES, CLIMATE } from '../../atlas.js';
-import { WRECKS } from '../../zones.js';
+import { WRECKS } from './wrecks.js';   // (zones.js re-exports the same array)
 
 const KIND_IDS = ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone'];   // index.html isleKinds
 const kinds = Object.fromEntries(KIND_IDS.map((k) => [k, () => import(`../../islands/${k}.js`)]));

@@ -637,7 +637,7 @@ const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, sta
   canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });
 menu.extras.push({ label: 'Photo mode', sub: 'Stop the game and fly the camera to make a picture.', show: (v) => v === 'pause', run: () => { menu.close(); photoMode.enter('menu'); } });
 gamepad.setPhotoMode(photoMode);   // a controller flies the free camera while photo mode is open (gamepad.js)
-const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: () => net.mode === 'solo' });
+const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: () => net.mode === 'solo', shared: () => [() => { land.warm(renderer, camera); return null; }] });   // (shared: what the generic modules draw in every region, 2.5)
 const beta = createBeta({ state, menu, renderer, settings, get: () => window.__tw });   // "Send feedback" on the title and pause menus, the beta label (beta.js)
 const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
 const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only

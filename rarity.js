@@ -15,7 +15,7 @@
 // Time of day: sp.time 'day' | 'night' | 'dusk' | 'any' (default 'any'). Day reef fish do not leave at night, they
 // sleep on the reef (sealife slows them and keeps them near the bottom); deep fish rise toward the surface at night.
 // Pure module: no three.js, safe to import from node (tests/school/rarity-sim.mjs).
-import { ISLANDS, ZONES, zoneAt } from './atlas.js';
+import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 
 export const TIER_NAMES = ['common', 'uncommon', 'rare', 'legendary'];
 // Spawn chance per placement. RARE is per zone and split among that zone's rare species (see rareShare).
@@ -31,14 +31,16 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ramp = (a, b, x) => clamp((x - a) / (b - a), 0, 1);
 
 // ---------------------------------------------------------------- places (for legend conditions)
-const WZ = ZONES.find((z) => z.kind === 'wreck') ?? { x: 3100, z: -3200 };
-const WB = ISLANDS.find((i) => i.id === 'whalebone') ?? { x: 700, z: 5700 };
+// (the home sea's: these places answer only at home)
+const WZ = homeRegion().atlas.zones.find((z) => z.kind === 'wreck') ?? { x: 3100, z: -3200 };
+const WB = homeRegion().atlas.islands.find((i) => i.id === 'whalebone') ?? { x: 700, z: 5700 };
 // Named places a legend can be tied to. The galleon matches zones.js WRECKS (sealife syncs it from SITES.wreck).
 export const PLACES = [
   { id: 'galleon', x: WZ.x + 150, z: WZ.z - 40, r: 140 },
   { id: 'whalebone', x: WB.x, z: WB.z, r: 2600 },
 ];
 export function placeAt(x, z) {
+  if (!isHome()) return null;   // Phase 11 (2.5): the legends' places are the home sea's
   for (const P of PLACES) { const dx = x - P.x, dz = z - P.z; if (dx * dx + dz * dz < P.r * P.r) return P.id; }
   return null;
 }

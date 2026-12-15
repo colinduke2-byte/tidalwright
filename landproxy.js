@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { SHARED, LAYER } from './shared.js';
 import { HAZE } from './horizon.js';
-import { ISLANDS } from './atlas.js';
+import { islands as regionIslands, REGION, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's islands
 import { frameBudget } from './lod.js';
 import { groundDirtySince } from './terrain.js';
 
@@ -41,7 +41,8 @@ const FRAG = /* glsl */`
   }`;
 
 export function createLandProxies({ world, sun, hemi, look }) {
-  const field = world && world.field;
+  // world.field is the current region's field (a getter since 2.1): read it each time, not once.
+  const fieldOf = () => world && world.field;
   const scene = new THREE.Scene(); scene.name = 'tw-land-proxies'; scene.matrixWorldAutoUpdate = false;
   const group = scene;
   const uniforms = {
@@ -50,13 +51,17 @@ export function createLandProxies({ world, sun, hemi, look }) {
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: false });
   material.name = 'tw-land-proxy';
-  const list = ISLANDS.map((I) => ({ I, mesh: null, gen: null, state: 'none' }));
+  // One list per region (2.5): the home sea's is kept while the boat is away (its meshes hidden, built again for nothing), another
+  // region's is freed when the boat leaves it.
+  const listFor = (IL) => IL.map((I) => ({ I, mesh: null, gen: null, state: 'none' }));
+  let list = listFor(regionIslands()), listRegion = REGION.id;
+  const homeList = listRegion === 'home' ? list : null;
   const stats = { built: 0, tris: 0, buildMs: 0, pending: 0 };
   const col = new THREE.Color();
   let building = null, groundSeen = groundDirtySince(Infinity).seq;
 
   function* build(E) {
-    const I = E.I, H = field.meshHeight;
+    const I = E.I, field = fieldOf(), H = field.meshHeight;
     // 1. where is the land? a coarse scan of the island's reach
     const R = I.r * 1.1, c0 = Math.max(8, R / 40); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let z = I.z - R; z <= I.z + R; z += c0) {
@@ -109,15 +114,36 @@ export function createLandProxies({ world, sun, hemi, look }) {
     stats.version++;
   }
   stats.version = 0;
+  const offRegion = onRegionChange((pkg) => {
+    if (building) { building.gen = null; if (building.state !== 'built') building.state = 'none'; building = null; }
+    for (const E of list) if (E.mesh) {
+      if (listRegion === 'home') E.mesh.visible = false;
+      else { group.remove(E.mesh); E.mesh.geometry.dispose(); stats.tris -= E.mesh.userData.tris; stats.built--; E.mesh = null; E.state = 'none'; }
+    }
+    listRegion = pkg.id;
+    list = pkg.id === 'home' && homeList ? homeList : listFor(regionIslands());
+    for (const E of list) if (E.mesh) E.mesh.visible = true;
+    stats.version++;
+  });
 
   return {
-    scene, material, stats, list,
+    scene, material, stats, offRegion,
+    get list() { return list; },
+    /** Link the proxies' program as their passes draw it (in land.scene: no lights, no shadow), without drawing: the region
+     *  loader warms it at sea (index.html's shared warm list, 2.5), as another region may be the first place one is drawn. */
+    warm(renderer, camera) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3));
+      const m = new THREE.Mesh(g, material); m.layers.set(LAYER.reflect);
+      try { renderer.compile(m, camera, scene); } finally { g.dispose(); }
+    },
     /** Mark the proxies touching a box stale (the ground changed there): they rebuild in the background. */
     dirty(x0, z0, x1, z1) { for (const E of list) { const r = E.I.r * 1.1; if (E.state === 'built' && E.I.x + r > x0 && E.I.x - r < x1 && E.I.z + r > z0 && E.I.z - r < z1) E.state = 'stale'; } },
     /** Build everything within reach now (blocking): for tests and after a teleport. */
     prime(focus) { for (let k = 0; k < 4000; k++) { this.update(focus, 50); if (!stats.pending) break; } },
     update(focus, budgetMs) {
-      if (!field) return;
+      if (!fieldOf()) return;
       const g = groundDirtySince(groundSeen);
       if (g.seq !== groundSeen) { groundSeen = g.seq; for (const D of g.boxes) if (D.x1 - D.x0 > 8 || D.z1 - D.z0 > 8) this.dirty(D.x0, D.z0, D.x1, D.z1); }
       // the lights, as the toon land takes them

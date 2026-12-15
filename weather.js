@@ -29,8 +29,7 @@ import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
-import { CLIMATE, WORLD_HALF, islandNear } from './atlas.js';
-import { climate as regionClimate } from './region.js';
+import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
 import { createRogue } from './rogue.js';
 import { createWaterspouts } from './waterspouts.js';
 
@@ -44,11 +43,19 @@ const DAY_SECONDS = 20 * 60;   // state.js DAY_SECONDS (not imported: weather mu
 const KINDS = ['calm', 'breezy', 'squall', 'storm', 'fog'];
 const FORCE = { calm: [0, 0], breezy: [0.18, 0], squall: [0.42, 0], storm: [0.85, 0], fog: [0, 1] };   // [sigma, fog]
 const WET_CELLS = 9, FOG_CELLS = 2, CELLS = WET_CELLS + FOG_CELLS;
-const TRACK = 2 * (WORLD_HALF + 3000);          // a cell's run across the map, m
+// The current region's climate (2.5): read at load (the home atlas's) and again on a region change. The open sea has no square
+// of its own (half 0): its cells keep the home sea's size of run.
+const HOME_HALF = worldHalf();
+let CLIMATE = regionClimate(), WORLD_HALF = HOME_HALF;
+let TRACK = 2 * (WORLD_HALF + 3000);          // a cell's run across the map, m
 // Wind directions. ocean.js is the truth: wind.dir is the direction the wind blows TOWARD (its vector is sin, cos of dir, and
 // the waves run along it). atlas CLIMATE.prevailingDir is documented as FROM, so it is turned by PI here.
-const PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI;
-const DRIFT_X = Math.sin(PREVAILING_TOWARD), DRIFT_Z = Math.cos(PREVAILING_TOWARD);   // the fronts drift downwind
+let PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI;
+let DRIFT_X = Math.sin(PREVAILING_TOWARD), DRIFT_Z = Math.cos(PREVAILING_TOWARD);   // the fronts drift downwind
+onRegionChange(() => {
+  CLIMATE = regionClimate(); WORLD_HALF = worldHalf() || HOME_HALF; TRACK = 2 * (WORLD_HALF + 3000);
+  PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI; DRIFT_X = Math.sin(PREVAILING_TOWARD); DRIFT_Z = Math.cos(PREVAILING_TOWARD);
+});
 const hash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 
 /** Storminess of a place, 0 calm .. 1 often stormy (atlas CLIMATE). */
@@ -562,7 +569,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   // ---- rogue waves (rogue.js) and waterspouts (waterspouts.js): made here, stepped in update, shared in snapshot
   const rogue = createRogue({ scene, ocean, boat, player, net, rnd,
     sea: { sigma: () => cur.sigma, wave: () => cur.wave, shelter: () => shelter, windDir: () => W.wind.dir, time: () => T } });
-  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sampleHere, cellAt: cellLocal, cells: WET_CELLS, drift: PREVAILING_TOWARD,
+  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sampleHere, cellAt: cellLocal, cells: WET_CELLS, drift: () => PREVAILING_TOWARD,
     quiet: () => forced != null && forced !== 'storm' && forced !== 'squall' });   // forced fair weather (Creative, tests): no spouts of its own
   function rogues(dt, t) {
     if (!isGuest() && hostForced) { hostForced = false; forced = null; forcedVeer = 0; }   // the host left: back to the drifting fronts

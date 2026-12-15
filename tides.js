@@ -15,7 +15,7 @@
 //     out at sea. It has the shape of fishing.js BITE_HOOKS.speed, so the fishing agents can chain it.
 // The moon phase comes from rarity.js (state.g.moon wins when set), so spring and neap tides follow the same moon.
 import { moonPhase } from './rarity.js';
-import { islandNear } from './atlas.js';
+import { islandNear } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 
 export const TIDE_PERIOD = 12.42;          // hours from one high water to the next: two tides a day, about 50 minutes later each day
 const TIDE_T0 = 3.1;                       // the first low water of day 1 is at about 03:06

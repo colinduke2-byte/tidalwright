@@ -1327,8 +1327,9 @@ function createZoneTint(uniforms) {
   });
   uniforms.uZoneRect = { value: new THREE.Vector3(0, 0, 1 / ZONE_SIZE) };
   uniforms.uOrgZone = { value: new THREE.Vector2() };   // (the moving origin: createOcean keeps it)
-  return (fn) => {
+  return (fn, centre = null) => {   // centre {x, z}: bake round this local place (a region change, Phase 11 2.5); else where R is
     const keys = ['shallow', 'mid', 'deep'], data = keys.map(() => new Uint16Array(ZONE_N * ZONE_N * 4)), R = uniforms.uZoneRect.value;
+    if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.z)) { R.x = centre.x; R.y = centre.z; }
     for (let j = 0, o = 0; j < ZONE_N; j++) for (let i = 0; i < ZONE_N; i++, o += 4) {
       const t = fn(R.x + ((i + 0.5) / ZONE_N - 0.5) * ZONE_SIZE, R.y + ((j + 0.5) / ZONE_N - 0.5) * ZONE_SIZE);   // (R: home, or where a shift left it)
       for (let k = 0; k < 3; k++) {
@@ -1558,7 +1559,8 @@ export function createOcean(scene, world = null) {
     windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
     attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
     // setZoneTint(fn): zones.js hands over its tint function, fn(x, z) -> { shallow, mid, deep } colour multipliers; the
-    // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea.
+    // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea. setZoneTint(fn, { x, z })
+    // bakes it round that local place (zones.js on a region change: the new region's zones round local zero).
     setZoneTint: bakeZoneTint,
     // setWarmCloudy(k): 0..1, the sea around the focus turned warm and cloudy (after an eruption). Look only; the whole
     // visible sea takes it, so feed it a value that changes slowly with the place.

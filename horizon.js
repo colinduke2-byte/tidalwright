@@ -7,7 +7,7 @@
 //   clouds: { mesh, uniforms } painted cumulus on a second pass of the same sphere (see createClouds below)
 // The dome is one small sphere that follows the camera's rotation only, drawn first, no depth: nothing allocates per frame.
 import * as THREE from 'three';
-import { ISLANDS } from './atlas.js';
+import { islands as regionIslands, look as regionLook, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's islands and look
 
 // The air between the camera and everything far off (one set of uniform objects, read by the sky dome, the water and every toon
 // material, so they all haze to the very same colour):
@@ -35,9 +35,21 @@ export const ISLE_AIR = {
   whalebone: { tint: '#dde4ea', mist: 0.42, height: 22 },   // Whalebone: grey sea fog
 };
 export const ISLE_AIR_RANGE = [300, 1600], ISLE_AIR_REACH = 1.5;
+const ISLANDS = regionIslands();   // (the home atlas at load)
 HAZE.isle = { value: ISLANDS.slice(0, 8).map((I) => new THREE.Vector4(I.x, I.z, I.r * ISLE_AIR_REACH, (ISLE_AIR[I.id] || ISLE_AIR.home).mist)) };
 HAZE.isleTint = { value: ISLANDS.slice(0, 8).map((I) => { const A = ISLE_AIR[I.id] || ISLE_AIR.home, c = new THREE.Color(A.tint); return new THREE.Vector4(c.r, c.g, c.b, A.height); }) };
 while (HAZE.isle.value.length < 8) { HAZE.isle.value.push(new THREE.Vector4(0, 0, 0, 0)); HAZE.isleTint.value.push(new THREE.Vector4(1, 1, 1, 10)); }
+// Another region (2.5): its first 8 islands, with the air of its look.haze (by island id, the ISLE_AIR shape; plain air where it
+// names none); the rest of the slots empty. At home the table is ISLE_AIR, as at load. The vectors are rewritten in place.
+const _ac = new THREE.Color();
+onRegionChange(() => {
+  const L = regionIslands().slice(0, 8), table = isHome() ? ISLE_AIR : ((regionLook() && regionLook().haze) || {}), plain = ISLE_AIR.home;
+  for (let i = 0; i < 8; i++) {
+    const I = L[i], A = I ? table[I.id] || plain : null;
+    if (!I) { HAZE.isle.value[i].set(0, 0, 0, 0); HAZE.isleTint.value[i].set(1, 1, 1, 10); continue; }
+    HAZE.isle.value[i].set(I.x, I.z, I.r * ISLE_AIR_REACH, A.mist); _ac.set(A.tint); HAZE.isleTint.value[i].set(_ac.r, _ac.g, _ac.b, A.height);
+  }
+});
 /** The same in JS (tests): { r, g, b, a } for a thing at (x, y, z), dist m from the eye. */
 export function isleAir(x, y, z, dist) {
   const o = { r: 1, g: 1, b: 1, a: 0 }, far = ssAir(ISLE_AIR_RANGE[0], ISLE_AIR_RANGE[1], dist);

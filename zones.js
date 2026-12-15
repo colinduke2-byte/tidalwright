@@ -20,7 +20,9 @@
 // once a cell is built; far cells are dropped and wrecks beyond 900 m are disposed.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { ZONES, ISLANDS, inShape } from './atlas.js';
+import { zones as regionZones, wrecks as regionWrecks, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's zones and wrecks
+import { onShift } from './origin.js';
+import { WRECKS as HOME_WRECKS } from './regions/home/wrecks.js';
 import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
 
@@ -45,7 +47,9 @@ function N(x, y) {   // 2D gradient noise, about -1..1
 // 1. Zone geometry: signed distance and smooth weights
 // =====================================================================================================
 export const KINDS = ['open', 'reef', 'kelp', 'deep', 'wreck', 'flats'];
-const ZG = ZONES.map((Z) => ({ Z, c: Math.cos(Z.rot || 0), s: Math.sin(Z.rot || 0), edge: Z.kind === 'deep' ? 260 : Z.kind === 'flats' ? 120 : 170 }));
+// ZG: the current region's zones with their rotation and edge, rebuilt on a region change (2.5; the atlas ZONES at home).
+const zoneGeo = (list) => list.map((Z) => ({ Z, c: Math.cos(Z.rot || 0), s: Math.sin(Z.rot || 0), edge: Z.kind === 'deep' ? 260 : Z.kind === 'flats' ? 120 : 170 }));
+let ZG = zoneGeo(regionZones());
 /** Signed distance to a zone's edge in metres (negative inside). Ellipses use a scaled approximation. */
 export function zoneDist(Z, x, z, g) {
   const dx = x - Z.x, dz = z - Z.z;
@@ -112,15 +116,12 @@ export function tintAt(x, z, out = newTint(), edgeK = 1) {
 // =====================================================================================================
 // 3. Wreck layout (pure, from the atlas): sealife homes groupers, amberjacks and morays on these.
 // =====================================================================================================
-const WZ = ZONES.find((z) => z.kind === 'wreck') ?? { x: 3100, z: -3200, r: 700 };
-export const WRECKS = [
-  { id: 'galleon',  type: 'galleon',  name: 'The galleon',      x: WZ.x + 150,  z: WZ.z - 40,  heading: 0.7,  roll: 0.2,  r: 18, seed: 11 },
-  { id: 'schooner', type: 'schooner', name: 'The schooner',     x: WZ.x - 60,   z: WZ.z - 250, heading: 2.4,  roll: 0.5,  r: 13, seed: 22 },
-  { id: 'steamer',  type: 'steamer',  name: 'The steamer',      x: WZ.x - 230,  z: WZ.z + 110, heading: -0.4, roll: 0.12, r: 26, seed: 33 },
-  { id: 'trawler',  type: 'trawler',  name: 'The fishing boat', x: WZ.x + 290,  z: WZ.z + 230, heading: 1.9,  roll: Math.PI - 0.15, r: 8, seed: 44 },
-];
-SITES.wreck.length = 0;
-for (const W of WRECKS) SITES.wreck.push({ x: W.x, z: W.z, r: W.r, id: W.id });
+export const WRECKS = HOME_WRECKS;   // the home sea's wrecks (moved to regions/home/wrecks.js in 2.5; the same array)
+// The current region's wrecks (its package's atlas.wrecks; the home list at home) are what zones.js builds and sealife homes
+// fish on: SITES.wreck is refilled on a region change (below).
+function fillWreckSites() { SITES.wreck.length = 0; for (const W of regionWrecks()) SITES.wreck.push({ x: W.x, z: W.z, r: W.r, id: W.id }); }
+fillWreckSites();
+onRegionChange(() => { ZG = zoneGeo(regionZones()); fillWreckSites(); });   // (before createZones' own listener: modules load first)
 
 // =====================================================================================================
 // 4. Geometry builder: flat-shaded triangles with vertex colours (+ optional reef attributes)
@@ -246,7 +247,23 @@ class CellStream {
   constructor(size, radius, build, salt) {
     Object.assign(this, { size, radius, build, salt }); this.cells = new Map(); this.version = 0; this.pending = []; this.order = [];
     this.lastActive = null; this.more = false; this.lx = 1e9; this.lz = 1e9;
+    this.ox = 0; this.oz = 0;   // Phase 11: the grid's offset from local metres (the shifts of the moving origin so far; 0 at home)
   }
+  /** The moving origin moved by (dx, dz): the cells keep their place in the sea (and their seeds); their records move. */
+  shift(dx, dz) {
+    this.ox += dx; this.oz += dz; this.lx -= dx; this.lz -= dz;
+    for (const c of this.cells.values()) {
+      c.cx -= dx; c.cz -= dz;
+      if (c.data) for (const k in c.data) {
+        const L = c.data[k]; if (!Array.isArray(L)) continue;
+        for (let o = 0; o + 2 < L.length; o += REC) { L[o] -= dx; L[o + 2] -= dz; }
+        const B = BAKED.get(L); if (B) for (let i = 0; i < B.n; i++) { B.m[i * 16 + 12] -= dx; B.m[i * 16 + 14] -= dz; }
+      }
+    }
+    this.version++;
+  }
+  /** Another region (2.5): every cell goes; the next update builds the new sea's from scratch. */
+  reset() { this.cells.clear(); this.pending.length = 0; this.lastActive = null; this.more = false; this.lx = 1e9; this.lz = 1e9; this.ox = 0; this.oz = 0; this.version++; }
   update(fx, fz, budgetMs, active = true) {   // budgetMs: ms, or a function asked once, only when a cell is waiting (lod.js ledger)
     const S = this.size, R = this.radius;
     let t0 = performance.now();
@@ -260,10 +277,11 @@ class CellStream {
       if (!active || dx * dx + dz * dz > drop) { this.cells.delete(c.key); changed = true; }
     }
     if (active) {
-      const i0 = Math.floor((fx - R) / S), i1 = Math.floor((fx + R) / S), j0 = Math.floor((fz - R) / S), j1 = Math.floor((fz + R) / S);
+      const ox = this.ox, oz = this.oz;   // (cell i's centre is (i + 0.5) * S - ox in local metres)
+      const i0 = Math.floor((fx + ox - R) / S), i1 = Math.floor((fx + ox + R) / S), j0 = Math.floor((fz + oz - R) / S), j1 = Math.floor((fz + oz + R) / S);
       this.pending.length = 0;
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-        const cx = (i + 0.5) * S, cz = (j + 0.5) * S, dx = cx - fx, dz = cz - fz, d2 = dx * dx + dz * dz;
+        const cx = (i + 0.5) * S - ox, cz = (j + 0.5) * S - oz, dx = cx - fx, dz = cz - fz, d2 = dx * dx + dz * dz;
         if (d2 > R * R) continue;
         const key = i * 100003 + j;
         if (!this.cells.has(key)) this.pending.push(d2, i, j);
@@ -275,7 +293,7 @@ class CellStream {
       if (order.length && typeof budgetMs === 'function') { budgetMs = budgetMs(); t0 = performance.now(); }
       for (const k of order) {
         if (performance.now() - t0 > budgetMs) { this.more = true; break; }
-        const i = this.pending[k + 1], j = this.pending[k + 2], cx = (i + 0.5) * S, cz = (j + 0.5) * S;
+        const i = this.pending[k + 1], j = this.pending[k + 2], cx = (i + 0.5) * S - ox, cz = (j + 0.5) * S - oz;
         const tb = performance.now(), data = this.build(i, j, cx, cz, mulberry(cellSeed(i, j, this.salt)));
         if (data) for (const k in data) if (Array.isArray(data[k]) && data[k].length) bake(data[k]);   // matrices now, inside the budget
         const bm = performance.now() - tb; if (bm > CELL_MAX.ms) CELL_MAX.ms = bm;
@@ -839,6 +857,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   }, 1);
   let kelpVer = -1, kelpFX = 1e9, kelpFZ = 1e9, kelpT = 0;
   let kelpOff = false;   // kelpforest.js draws the forest instead (it calls disableKelp)
+  const kelpHidden = () => kelpOff && isHome();   // (2.5) kelpforest.js is the home sea's: away from home the zones draw their own kelp
   const KN2 = KELP_NEAR * KELP_NEAR;
   const pickPlants = (d) => d && d.plants, pickRocks = (d) => d && d.rocks;   // hoisted: no closures per refresh
   function kelpRefresh(fx, fz) {
@@ -921,7 +940,9 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // zone's edge, adds the object under its root, calls update every frame while loaded, and drops it (dispose) past
   // 900 m. The home reef (reef-home) is skipped: world.js builds it. Without the hook the outer reefs get no dressing.
   const REEF_LOAD = 600, REEF_DROP = 900;
-  const outerReefs = buildReefFor ? ZG.filter((g) => g.Z.kind === 'reef' && g.Z.id !== 'reef-home').map((g) => ({ g, obj: null, upd: null, disp: null })) : [];
+  const reefList = () => (buildReefFor ? ZG.filter((g) => g.Z.kind === 'reef' && g.Z.id !== 'reef-home').map((g) => ({ g, obj: null, upd: null, disp: null })) : []);
+  const outerReefs = reefList();   // (the current region's: refilled in place on a region change)
+  function dropReef(R) { if (R.obj) root.remove(R.obj); if (R.disp) R.disp(); R.obj = null; R.upd = null; R.disp = null; }
   function reefStep(dt, t, fx, fz) {
     for (const R of outerReefs) {
       const d = zoneDist(R.g.Z, fx, fz, R.g);
@@ -1025,7 +1046,8 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   const WRECK_LOAD = 600, WRECK_DROP = 900;
   const growth = { fan: fanGeo(112, 1.5, 1.45), sponge: spongeGeo(132, 3), encrust: encrustGeo(141) };
   const wreckFns = [];   // onWreck listeners: fn(w, 'in' | 'out') when a wreck finishes streaming in, or before it is dropped
-  const wrecks = WRECKS.map((L) => ({ ...L, state: 'out', group: null, gen: null, b: null, colliders: [], tris: 0, y: 0, cos: 1, sin: 0, buildMs: 0 }));
+  const wreckRec = (L) => ({ ...L, state: 'out', group: null, gen: null, b: null, colliders: [], tris: 0, y: 0, cos: 1, sin: 0, buildMs: 0 });
+  const wrecks = regionWrecks().map(wreckRec);   // the current region's wrecks (2.5; the home WRECKS at home), refilled in place
   function startWreck(w) {
     const g = ground(w.x, w.z);
     w.y = g; w.b = new Mesher(w.seed); w.colliders = [];
@@ -1135,10 +1157,37 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     cc.copy(num.caustic.base).multiplyScalar(tint.caustic); num.caustic.wrote.copy(cc);
   }
 
+  // ---------- regions and the moving origin (Phase 11, 2.5) ----------
+  // Another region: its zones (ZG, rebuilt by the module's own listener), its wrecks and outer reefs; every streamed cell goes,
+  // the water tint is baked again from its zones (centred on local zero, where the region stands), and the next update snaps
+  // the weights and tint as on the first frame. At home nothing here runs.
+  const streams = [kelpStream, flatsStream, trenchStream, weedStream];
+  const offRegion = onRegionChange(() => {
+    for (const w of wrecks) dropWreck(w);
+    wrecks.length = 0; for (const L of regionWrecks()) wrecks.push(wreckRec(L));
+    wreckIdx = 0;
+    for (const R of outerReefs) dropReef(R);
+    outerReefs.length = 0; outerReefs.push(...reefList());
+    for (const S of streams) S.reset();
+    kelpRefresh(1e9, 1e9); flatsRefresh(1e9, 1e9); trenchRefresh(); weedRefresh(); weedVer = weedStream.version;
+    if (spatial) ocean.setZoneTint((x, z) => tintAt(x, z, bakeT, 1.5), { x: 0, z: 0 });
+    first = true;
+  });
+  // The moving origin moved (the open sea; a content region keeps its origin on its `at`): the cells keep their place in the
+  // sea and their records and drawn instances move with the shift; a wreck or an outer reef that is built is dropped (it is
+  // remade where it belongs when the focus comes back to it).
+  const offShift = onShift((dx, dz) => {
+    for (const S of streams) S.shift(dx, dz);
+    kelpRefresh(kelpFX - dx, kelpFZ - dz); flatsRefresh(flatsFX - dx, flatsFZ - dz); trenchRefresh(); weedRefresh(); weedVer = weedStream.version;
+    for (const w of wrecks) { if (w.state !== 'out') dropWreck(w); w.x -= dx; w.z -= dz; }
+    for (const R of outerReefs) dropReef(R);
+    lastFX -= dx; lastFZ -= dz; focus.x -= dx; focus.z -= dz;
+  }, 'zones');
+
   // ---------- update ----------
   let lastFX = 0, lastFZ = 0, wreckIdx = 0;
   const api = {
-    root, weights: W, tint, wrecks, stats, tintAt, KINDS, cellMax: CELL_MAX,
+    root, weights: W, tint, wrecks, stats, offShift, tintAt, KINDS, cellMax: CELL_MAX,
     /** kelpforest.js owns the kelp forest: the old kelp plants, rocks and shafts here stop (the zone tint stays). */
     disableKelp() { kelpOff = true; kelpRefresh(1e9, 1e9); },
     /** fn(w, 'in' | 'out'): a wreck finished streaming in (w.parts: [{ mesh, H, half }]) or is about to be disposed. */
@@ -1166,7 +1215,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       const lz = frameBudget.lazy('zones', total, jump), budget = () => lz.left();
       const fx = focus.x, fz = focus.z;
       kelpT += dt; flatsT += dt;
-      kelpStream.update(fx, fz, budget, !kelpOff && (W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R)));
+      kelpStream.update(fx, fz, budget, !kelpHidden() && (W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R)));
       if ((kelpVer !== kelpStream.version && (kelpT > 0.25 || !kelpStream.more || jump)) || Math.hypot(fx - kelpFX, fz - kelpFZ) > 12) kelpRefresh(fx, fz);
       flatsStream.update(fx, fz, budget, nearZone('flats', fx, fz, FLAT_R));
       if ((flatsVer !== flatsStream.version && (flatsT > 0.25 || !flatsStream.more || jump)) || Math.hypot(fx - flatsFX, fz - flatsFZ) > 10) flatsRefresh(fx, fz);
@@ -1213,7 +1262,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       // underwater extras
       const dive = SHARED.diveMix.value, sunUp = sm(0.1, 0.45, SHARED.sunDir.value.y), night = SHARED.night.value;
       const under = mode === 'dive' || mode === 'swim' ? 1 : 0;
-      shafts.U.uInt.value = kelpOff ? 0 : 0.24 * W.kelp * sunUp * (1 - night) * sm(0.3, 0.9, dive);
+      shafts.U.uInt.value = kelpHidden() ? 0 : 0.24 * W.kelp * sunUp * (1 - night) * sm(0.3, 0.9, dive);
       shafts.mesh.visible = shafts.U.uInt.value > 0.004;
       if (shafts.mesh.visible) { shafts.U.uCenter.value.set(fx, 0, fz); shafts.U.uLen.value = clamp(-ground(fx, fz) * 0.9, 6, 22); }
       snow.U.uK.value = (W.deep + W.open * 0.6 + W.wreck * 0.5 + W.kelp * 0.3) * sm(0.3, 0.9, dive) * (0.4 + 0.6 * under);
@@ -1266,7 +1315,8 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     },
     dispose() {
       for (const w of wrecks) dropWreck(w);
-      for (const R of outerReefs) { if (R.obj) root.remove(R.obj); if (R.disp) R.disp(); R.obj = null; R.upd = null; R.disp = null; }   // the reef owner disposes its own
+      for (const R of outerReefs) dropReef(R);   // the reef owner disposes its own
+      offRegion(); offShift();
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       scene.remove(root);
     },

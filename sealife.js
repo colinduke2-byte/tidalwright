@@ -4,7 +4,7 @@
 // Local model space: nose toward +z, y up, x to the animal's left. Spine coordinate s: 0 nose -> 1 tail tip.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
-import { ZONES, inShape } from './atlas.js';
+import { zones as regionZones, inShape, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
@@ -89,12 +89,22 @@ const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independen
 // Zone kind at a point without allocating (same rule as atlas zoneAt: later zones win, 'open' elsewhere).
 export function zoneKindAt(x, z) {
   let kind = 'open';
+  const ZONES = regionZones();
   for (let i = 0; i < ZONES.length; i++) if (inShape(ZONES[i], x, z)) kind = ZONES[i].kind;
   return kind;
 }
 // Homes that zones.js registers for species with beh.site (e.g. 'wreck': [{x, z, r}]); zones.js fills these.
 // 'baitball': live bait balls, kept up to date by schools.js ({x, z, r, y}).
 export const SITES = { wreck: [], kelp: [], baitball: [], bommie: [] };   // bommie: coral heads on sand (corals.spearSpots(), filled by index.html)
+// Phase 11 (2.5): the kelp clearings (kelpforest.js) and the coral heads (corals.js) are the home sea's: away from home the lists
+// are emptied in place (whoever holds them sees the change) and filled again from the kept copy back home. The wrecks are the
+// current region's (zones.js refills SITES.wreck); the bait balls follow the focus (schools.js).
+const HOME_ONLY_SITES = ['kelp', 'bommie'], keptSites = {};
+onRegionChange((pkg, prev) => {
+  const home = pkg.id === 'home', was = !prev || prev.id === 'home';
+  if (was && !home) for (const k of HOME_ONLY_SITES) { keptSites[k] = SITES[k].slice(); SITES[k].length = 0; }
+  else if (home && !was) for (const k of HOME_ONLY_SITES) if (keptSites[k]) { SITES[k].length = 0; SITES[k].push(...keptSites[k]); delete keptSites[k]; }
+});
 // Sharks that sharks.js runs (stalking, warnings, bites): they stay in the species table but never swim as ambient life.
 const NO_AMBIENT = new Set(['caribreef', 'tigershark', 'hammerhead', 'greatwhite']);
 function siteNear(list, x, z, maxD, id = null) {
@@ -958,8 +968,12 @@ export function createSeaLife(scene, world, opts = {}) {
     }
     F.x -= dx; F.z -= dz; F.lx -= dx; F.lz -= dz; HULL.x -= dx; HULL.z -= dz;
   }, 'sealife');
-  return {
-    populations: pops, offShift,
+  // A region change (2.5): the zones round the focus are another sea's, so every group starts afresh at the next update
+  // (as after a teleport: reset), in the zones that suit it there.
+  let regionReset = false;
+  const offRegion = onRegionChange(() => { regionReset = true; });
+  const api = {
+    populations: pops, offShift, offRegion,
     /** Zone kinds near the focus (from the last check) and the species currently awake, for debugging and HUDs. */
     get zoneKinds() { return [...F.kinds]; },
     get awakeSpecies() { return pops.filter((p) => p.awake).map((p) => p.sp.id); },
@@ -1090,6 +1104,7 @@ export function createSeaLife(scene, world, opts = {}) {
     /** focus: {x, z, y?}: the boat or the player. y < -1 means a diver is underwater. */
     update(dt, t, focus) {
       dt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+      if (regionReset && started && focus && Number.isFinite(focus.x) && Number.isFinite(focus.z)) { regionReset = false; api.reset(focus); }
       if (focus && Number.isFinite(focus.x) && Number.isFinite(focus.z)) {
         F.y = Number.isFinite(focus.y) ? focus.y : 0;
         if (started && dt > 0) {
@@ -1122,4 +1137,5 @@ export function createSeaLife(scene, world, opts = {}) {
       for (const p of pops) if (p.awake) p.update(dt, t, F);
     },
   };
+  return api;
 }

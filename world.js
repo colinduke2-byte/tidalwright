@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
-import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
@@ -15,6 +14,7 @@ import { here, atHome, gateWorld } from './regiongate.js';   // Phase 11 (2.2): 
 import { REGION, setRegion as switchRegion, onRegionChange } from './region.js';   // Phase 11 (2.1): world.setRegion
 import { ORIGIN, onShift } from './origin.js';
 import HOME_PKG from './regions/home/region.js';
+const ISLANDS = HOME_PKG.atlas.islands;   // the home sea's islands (the very atlas.js array): the Key and the home records (2.5)
 import { seabed as openSeabed } from './regions/open/region.js';
 import { createDisposeQueue, treeSteps } from './regions/dispose.js';
 import { watchSceneAdds } from './regions/home-hide.js';

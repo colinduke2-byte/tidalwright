@@ -23,7 +23,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { buildReefFor } from './reef.js';
 import { frameBudget } from './lod.js';
-import { ZONES } from './atlas.js';
+import { zones as regionZones } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and colours
 
 // ---------------------------------------------------------------------------------------------
@@ -2155,7 +2155,7 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     stats,
     buildReefFor: forZone,
     update(dt, t, focus) {
-      for (const Zn of ZONES) {
+      for (const Zn of regionZones()) {
         if (Zn.kind !== 'reef' || Zn.id === 'reef-home') continue;
         const d = Math.hypot(focus.x - Zn.x, focus.z - Zn.z) - (Zn.r ?? Math.max(Zn.rx, Zn.rz));
         let o = own.find((q) => q.id === Zn.id);

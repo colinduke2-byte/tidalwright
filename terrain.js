@@ -8,7 +8,11 @@
 //          otherwise the fallback shapes below.
 // createTerrainTiles({ field, material, parent }) -> { update(focus, budgetMs), prime(focus), stats, dispose() }
 import * as THREE from 'three';
-import { ISLANDS, ZONES } from './atlas.js';
+import { home as homeRegion } from './region.js';
+// Phase 11 (2.5): the home sea's layout, from the home package (the very atlas.js arrays). The default field and ZONES_FLOOR are
+// the home sea's; world.setRegion builds a region's own field with createField({ islands, seabed, zones }), whose zone floor
+// list is made per field (zoneFloor, cached per zones array).
+const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 
@@ -44,7 +48,8 @@ export const zoneFloor = (zones) => zones.filter((Z) => Z.id !== 'reef-home' && 
   const c = Math.cos(Z.rot || 0), s = Math.sin(Z.rot || 0), F = ZONE_FLOOR[Z.kind];
   return { Z, kind: Z.kind, x: Z.x, z: Z.z, rx: Z.r ?? Z.rx, rz: Z.r ?? Z.rz, c, s, F, reach: Math.max(Z.r ?? 0, Z.rx ?? 0, Z.rz ?? 0) * F.outer };
 });
-const ZONES_FLOOR = zoneFloor(ZONES);
+const ZONES_FLOOR = zoneFloor(ZONES), FLOORS = new WeakMap([[ZONES, ZONES_FLOOR]]);
+const floorFor = (zones) => { let L = FLOORS.get(zones); if (!L) { L = zoneFloor(zones); FLOORS.set(zones, L); } return L; };
 function zoneQ(E, x, z) {
   const dx = x - E.x, dz = z - E.z, u = (dx * E.c + dz * E.s) / E.rx, v = (-dx * E.s + dz * E.c) / E.rz;
   return Math.sqrt(u * u + v * v);
@@ -246,7 +251,7 @@ function paintGlobal(x, z, h, ny, kind, out, zl = ZONES_FLOOR) {
 // zones: its atlas zones for the floor colours (default: the home ones); mods: false leaves out the home sea's ground mods
 // (addGroundMod is module-wide and in home coordinates). With all defaults the field is the home one, exactly as before.
 export function createField({ home = null, kinds = {}, islands = ISLANDS, seabed: floor = seabed, zones = null, mods = true } = {}) {
-  const zl = zones ? zoneFloor(zones) : ZONES_FLOOR, MODS = mods ? GROUND_MODS : [];
+  const zl = zones ? floorFor(zones) : ZONES_FLOOR, MODS = mods ? GROUND_MODS : [];
   const shapes = islands.filter((I) => I.kind !== 'home').map((I) => {
     const mod = kinds[I.kind];
     let sh = null;

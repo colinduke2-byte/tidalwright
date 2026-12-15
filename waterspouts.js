@@ -19,7 +19,7 @@
 // nothing extra sent. Each player's game moves its own boat. Nothing here touches the sea, the wind or the boat while no
 // spout is near (the sailing trace stays identical).
 import * as THREE from 'three';
-import { CLIMATE, islandNear } from './atlas.js';
+import { climate as regionClimate, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate and islands (the atlas itself at home)
 import { audio as sharedAudio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { holdsScreen } from './rogue.js';   // the newest held warning owns the screen
@@ -84,7 +84,9 @@ export function setSpoutSeason(fn) { warmthAt = typeof fn === 'function' ? fn : 
 export const spoutChance = (T) => lerp(SPOUT.chance.cool, SPOUT.chance.warm, clamp(+warmthAt(T) || 0, 0, 1));
 
 // ───────────────────────── When and where (pure: tests/wx/spout-rules.mjs) ─────────────────────────
-const SITES = CLIMATE.storminess.filter((s) => s.k >= SPOUT.site.k);
+const sitesOf = (C) => (C && C.storminess ? C.storminess : []).filter((s) => s.k >= SPOUT.site.k);
+let SITES = sitesOf(regionClimate());   // the current region's stormy places (region-local, as its climate is); rebuilt on a change
+onRegionChange(() => { SITES = sitesOf(regionClimate()); });
 /** How many places can grow a spout: the weather's wet cells, then the stormy places. */
 export const spoutParents = (cells) => cells + SITES.length;
 
@@ -126,6 +128,7 @@ const _q = { x: 0, z: 0 };
 export function spoutOf(P, i, T, out) {
   const S = SPOUT, h = hash(i, 11, 0), m = Math.floor(T / S.slot + h), t0 = (m - h) * S.slot + hash(i, m, 13) * (S.slot - S.life), age = T - t0;
   if (age < 0 || age >= S.life) return null;
+  if (i >= P.cells && !SITES[i - P.cells]) return null;   // (a stormy place of another region's climate)
   if (hash(i, m, 12) >= spoutChance(t0)) return null;
   placeOf(P, i, m, T, t0, out);
   const k = sstep(S.minSigma, S.fullSigma, P.weatherAt(out.x, out.z, T, _w).sigma) * sstep(S.land[0], S.land[1], islandNear(out.x, out.z).dist);
@@ -311,13 +314,16 @@ function createRoar() {
 
 // ───────────────────────── The spouts ─────────────────────────
 export function createWaterspouts({ scene = null, camera = null, ocean, boat = null, player = null, net = null, time, weatherAt, cellAt, cells = 0, drift = 0, quiet = null }) {
-  const P = { cells, cellAt, weatherAt, drift }, NP = spoutParents(cells), MAX = 6;
+  // drift: a number, or a function read each time (weather.js: the current region's prevailing wind, 2.5)
+  const P = { cells, cellAt, weatherAt, get drift() { return typeof drift === 'function' ? drift() : drift; } }, MAX = 6;
+  let NP = spoutParents(cells);
+  const offRegion = onRegionChange(() => { NP = spoutParents(cells); });   // (the region's stormy places: after the module's own listener)
   // The weather's own spouts form only while auto is on and the weather is not forced fair (quiet(), weather.js); hand-made ones always.
   let auto = true;
   const own = () => auto && !(quiet && quiet()) && !(guided() && noteHeld('spout'));   // (not while the guided first hour runs: hour-flag.js)
   const blank = () => ({ id: 0, x: 0, z: 0, vx: 0, vz: 0, age: 0, k: 0, life: SPOUT.life, spin: 1, phase: 0, dark: 0, streaks: 0, ring: 0, grow: 0, power: 0, cloud: 0, dist: 1e9 });
   const pool = Array.from({ length: MAX }, blank), list = [], tmp = blank();
-  const hand = { on: false, remote: false, id: 0, x: 0, z: 0, T0: 0, dir: drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];
+  const hand = { on: false, remote: false, id: 0, x: 0, z: 0, T0: 0, dir: P.drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];
   const said = { ring: 0, sighted: 0 }, thr = { t: 0, x: 0, z: 0, yaw: 0, cool: 0, n: 0 }, _push = {};
   let nearest = null, marked = false, buffet = 0, simT = 0, lastThrow = null, lastT = NaN;
 
@@ -462,7 +468,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     /** Make one by hand at (x, z) (default: 400 m ahead of the boat), drifting along dir (rad, default downwind). */
     spawn(o = {}) {
       const T = time(), ahead = boat ? { x: boat.position.x + Math.sin(boat.heading) * 400, z: boat.position.z + Math.cos(boat.heading) * 400 } : { x: 0, z: 0 };
-      hand.on = true; hand.remote = false; hand.id = (hand.id % 9999) + 1; hand.x = o.x ?? ahead.x; hand.z = o.z ?? ahead.z; hand.dir = o.dir ?? drift;
+      hand.on = true; hand.remote = false; hand.id = (hand.id % 9999) + 1; hand.x = o.x ?? ahead.x; hand.z = o.z ?? ahead.z; hand.dir = o.dir ?? P.drift;
       hand.speed = o.speed ?? SPOUT.hand.speed; hand.life = o.life ?? SPOUT.hand.life; hand.T0 = T - (o.age ?? 0);
       return hand.id;
     },
