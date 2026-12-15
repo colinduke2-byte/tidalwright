@@ -338,8 +338,11 @@ export function applyWaterTint(mat, onShader, key = '') {
           float d = 1.0 - exp(-twPath / (11.0 * uTwClarity));
           // Drop-off veil: looking out over a step in the seabed at a low angle, the bottom near the step fades into the
           // water colour of the deep side, so the bright rim and the deep floor behind it do not meet in a line.
+          // Not while the water refracts: the seabed is drawn bare then and the water tints it by the water really crossed,
+          // easing a step over the blurred depth itself (ocean.js), so a veil laid on here was a second tint on top: a band
+          // along the reef wall a tenth darker than the water round it (tests/water/seam.mjs).
           float twVeil = 0.0, twDepthC = depth;
-          if (uTwVeilRect.z > 0.0) {
+          if (uTwVeilRect.z > 0.0 && uTwRefr < 0.5) {
             vec2 twVuv = (vTwWorld.xz - uTwVeilRect.xy) / uTwVeilRect.z + 0.5;
             vec2 twVe = abs(twVuv - 0.5);
             vec4 twV = textureLod(uTwVeilTex, twVuv, 0.0);
