@@ -20,7 +20,7 @@
 // runs only near the player, nothing allocates per frame.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { ISLANDS, CLIMATE, islandNear } from './atlas.js';
+import { islands as regionIslands, climate as regionClimate, islandNear, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, PAL_SLOTS } from './island-life.js';
 import { BIRD_NOTES } from './bird-notes.js';
 import { SURFACE } from './surfacelife-rules.js';   // Phase 9 G: water rings round wading birds
@@ -752,7 +752,7 @@ function wheeler(a, dt, E) {
     case 'sit':
       a.tm -= dt; a.y = E.sea(a.x, a.z) - 0.08 * a.s; a.fold += (1 - a.fold) * lerpK(4, dt); a.amp *= 0.9; a.rx += (0.05 - a.rx) * lerpK(3, dt); a.roll = 0.06 * Math.sin(E.t * 1.2 + a.oa);
       a.tuck = 0; a.flare *= 0.9; a.fan *= 0.9; a.hp += (0.1 - a.hp) * lerpK(3, dt); a.yaw += dt * 0.05;
-      if (a.tm <= 0 || a.dp < 30 * E.fearK) { if (a.dp >= 30 * E.fearK) a.yaw = (CLIMATE.prevailingDir ?? 0) + Math.PI + (R() - 0.5) * 0.8; startTakeoff(a, E, a.dp < 30 * E.fearK, 'fly', 30 + R() * 40); }
+      if (a.tm <= 0 || a.dp < 30 * E.fearK) { if (a.dp >= 30 * E.fearK) a.yaw = (regionClimate().prevailingDir ?? 0) + Math.PI + (R() - 0.5) * 0.8; startTakeoff(a, E, a.dp < 30 * E.fearK, 'fly', 30 + R() * 40); }
       return;
     case 'stoop': {   // the peregrine folds and drops on the flock
       const T = P.prey; a.tm -= dt;
@@ -1371,7 +1371,7 @@ const RECIPES = {
     const shore = S.wet.concat(S.rock.filter((p) => p.h < 1.2));
     for (const c of pickSpread(rng, shore, 1, 60)) Bc.groundFlock('turnstone', 5, c, { spots: shore, shy: 6, speed: 1.4, spread: 5, call: 'rattle', peck: 10 });
     for (const c of pickSpread(rng, shore, 1, 60)) Bc.groundFlock('oystercatcher', 2, c, { spots: shore, shy: 10, speed: 1.2, spread: 3, call: 'piper', peck: 9 });
-    const off = seaward(g, I.x, I.z, Math.sin(CLIMATE.prevailingDir), Math.cos(CLIMATE.prevailingDir), -12, 400) || { x: I.x + I.r * 1.4, z: I.z };
+    const off = seaward(g, I.x, I.z, Math.sin(regionClimate().prevailingDir), Math.cos(regionClimate().prevailingDir), -12, 400) || { x: I.x + I.r * 1.4, z: I.z };
     Bc.flyers('booby', diver, 6, { orbit: { x: off.x, z: off.z, r: 50, y: 18, spread: 5, dy: 3 }, every: 6, shy: 8 });
   },
   *cliffs(Bc, S, ctx) {
@@ -1404,7 +1404,7 @@ const RECIPES = {
   },
   *whalebone(Bc, S, ctx) {
     const { I, rng } = Bc, A = ctx.anchors || {};
-    const wd = CLIMATE.prevailingDir, wx = Math.sin(wd), wz = Math.cos(wd);
+    const wd = regionClimate().prevailingDir, wx = Math.sin(wd), wz = Math.cos(wd);
     // Audubon's shearwaters gliding low over the waves on the windward side, settling on the sea now and then (the field notes)
     Bc.flyers('audubon', wheeler, 5, { orbit: { x: I.x + wx * I.r * 1.2, z: I.z + wz * I.r * 1.2, r: 160, y: 4, spread: 2, dy: 3 }, mode: 'soar', sit: true });
     // masked boobies nesting on the open moor near the skeleton, brown boobies fishing on the seaward side, tropicbirds off the sea cliffs
@@ -1607,7 +1607,7 @@ const MIX = {
 };
 /** The mix of birds that works a bait ball: inshore fry draw pelicans, open-sea balls the region's birds. */
 export const workMixFor = (b) => (b && b.inshore ? 'inshore' : regionAt(b.x, b.z));
-const regionAt = (x, z) => (z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' : x < -1000 && z < -300 ? 'west' : 'warm');
+const regionAt = (x, z) => (!isHome() ? 'warm' : z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' : x < -1000 && z < -300 ? 'west' : 'warm');   // (the home sea's areas; elsewhere warm water, 2.5)
 const DIP = new Set(['noddy', 'sooty', 'gull', 'kittiwake', 'skua', 'laughing', 'bridled']);
 const HOME_FLIGHT = { home: ['laughing'], atoll: ['frigate', 'pelican', 'royaltern'], volcano: ['wcpigeon'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['tropicbird', 'laughing'], cays: ['noddy', 'laughing', 'royaltern'], kelprock: ['booby', 'noddy'], whalebone: ['audubon', 'masked'] };
 
@@ -1642,11 +1642,15 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
       const recipe = RECIPES[I.kind];
       if (recipe) yield* recipe(Bc, S, ctx);
       for (const f of ISLAND_HOOKS) { try { f(Bc, I); } catch (e) { console.error(e); } }   // nestclimb.js: the marked nest sites
+      Bc.away = !regionIslands().includes(I);
       islandCols.add(Bc);
       return Bc;
     },
     drop(Bc) { islandCols.delete(Bc); },
   };
+  // Phase 11 (2.5): a colony belongs to its island's region. island-life.js (home-bound) does not drop the home colonies when
+  // the boat leaves, so away from home they rest: not stepped, drawn or found, until their region is current again.
+  const offRegion = onRegionChange(() => { const IL = regionIslands(); for (const Bc of islandCols) Bc.away = !IL.includes(Bc.I); });
   if (islandLife && islandLife.setBirds) islandLife.setBirds(hook);
 
   // ---- sea birds in groups around the player
@@ -1877,6 +1881,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     far.begin(); nests.begin(); nNear = 0; nFar = 0;
     let agents = 0;
     for (const Bc of islandCols) {
+      if (Bc.away) continue;
       E.rep = Bc.rep;
       for (const F of Bc.air) airFlockTick(F, dt, E);
       for (const F of Bc.ground) groundFlockTick(F, dt);
@@ -1937,7 +1942,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   function nearest(x, z, r) {
     let best = null, bd = r * r;
     const scan = (A) => { for (let i = 0; i < A.length; i++) { const a = A[i], dx = a.x - x, dz = a.z - z, d2 = dx * dx + dz * dz; if (d2 < bd && a.y < 40) { bd = d2; best = a; } } };
-    for (const Bc of islandCols) scan(Bc.agents);
+    for (const Bc of islandCols) if (!Bc.away) scan(Bc.agents);
     for (const G of groups) scan(G.members);
     if (!best) return null;
     _near.d = Math.sqrt(bd); _near.x = best.x; _near.y = best.y; _near.z = best.z; _near.id = best.B ? best.B.id : ''; _near.st = best.st || ''; _near.air = AIRBORNE.test(best.st || 'fly');
@@ -1946,7 +1951,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   /** Every bird now in the world, drawn or not, as the brain's own record (read only): fn(a) for each. a.B is the species,
    *  a.st the state, a.vis false while under water; a.dc is the camera distance when it was last drawn. No allocation. */
   function each(fn) {
-    for (const Bc of islandCols) { const A = Bc.agents; for (let i = 0; i < A.length; i++) fn(A[i], Bc); }
+    for (const Bc of islandCols) { if (Bc.away) continue; const A = Bc.agents; for (let i = 0; i < A.length; i++) fn(A[i], Bc); }
     for (let g = 0; g < groups.length; g++) { const A = groups[g].members; for (let i = 0; i < A.length; i++) fn(A[i], null); }
   }
   return {
@@ -1972,7 +1977,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     dispose() {
       if (islandLife && islandLife.setBirds) islandLife.setBirds(null);
       if (pelagic && pelagic.setBirds) pelagic.setBirds(true);
-      for (const k in kits) kits[k].dispose(); far.dispose(); nests.dispose(); root.removeFromParent(); groups.length = 0; islandCols.clear();
+      for (const k in kits) kits[k].dispose(); far.dispose(); nests.dispose(); root.removeFromParent(); groups.length = 0; islandCols.clear(); offRegion();
     },
     // tests
     _test: { wadeRings, groups, islandCols, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },

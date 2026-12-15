@@ -1552,3 +1552,26 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   crossing (4.1).
 - Browser checks owed on Colin's PC: a real sail out of home with AUTO_SHIFT on to the proving ground and back, watching
   for hitches at the rings and for anything of the home sea drawn away.
+
+## Phase 11 task 2.5: generic modules read region.js (wip/p11-generic, 15 December 2026)
+- The 24 generic modules (regions/modules.js) read the current region through region.js (`islands()`, `zones()`, `wrecks()`,
+  `climate()`, `look()`, `life()`, `islandNear()`); none imports atlas.js (atlas-imports.mjs checks it; 35 importers left).
+  Home reads the same arrays, so home is bit for bit unchanged (home-same, trace IDENTICAL, zones hash b669a6ac as on main).
+- zones.js: the zone geometry and wreck sites are rebuilt on `onRegionChange`; the streamed cells take an origin offset and
+  move in place on a shift (shift-scene.mjs no longer exempts them); wrecks and outer reefs are rebuilt per region; the home
+  wrecks moved to regions/home/wrecks.js (no import cycle). terrain.js keeps one floor per zone list. ocean.js bakes the zone
+  tint round a given centre.
+- sealife, schools, birds, waterspouts, weather, horizon (island air from `look.haze`), landproxy (one list per region),
+  map (a chart per region: fog and found places saved per region, nothing saved on the open sea, waypoints carry their
+  region), encounters, sharks, rarity, activities, wayfinder and travel follow the same rule; wayfinder and travel stay
+  home only for now (their star paths and places are the home sea's).
+- photocam.js stays home-bound: its places are the home islands, landmarks, tower and wrecks, and it rides wildlife.camera.
+- The region loader takes a `shared` warm list (index.html: landproxy.js's program, linked as its passes draw it): the
+  proving ground is the first place a land proxy may be drawn, and without it arriving there linked one new program.
+- Audit of regions/home-hide.js: crossing.mjs now fails on any drawn top-level scene object a home-bound module added, on
+  the open sea (both legs) and at the cay; none in this run, for all gated modules. Not covered: a home-bound module
+  drawing into a shared module's group rather than the scene.
+- Left: content regions still assume ORIGIN equals their `at` (zones drops its wrecks and reefs on a shift); the map's fog
+  grid is a fixed 16 km; the zones weed instances are placed again one frame after a shift.
+- Browser checks owed on Colin's PC: sail to the proving ground and look at its reef, kelp and wreck, the map there and
+  back home, and the island air over Tern Cay.

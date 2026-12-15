@@ -17,7 +17,7 @@
 // Save: state.g.dmg = { boats: { tier: { water, holes, fray } }, kits: { patch, sail, rope } }. Co-op: the host publishes w.dmg
 // (hull, sail, water, fray, holes, tier); a guest sees that and may pump or fit a kit to the host's boat by net.request('dmg', ...).
 import * as THREE from 'three';
-import { zoneAt } from './atlas.js';
+import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { sfx } from './sfx.js';
 import { oncePerStep } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { TIERS, repairHooks } from './shipyard.js';

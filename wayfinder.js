@@ -20,7 +20,10 @@
 //   carvings.js says when a stone is read (state.emit('carving', { id, name, from, to, star })), a one-line hook.
 //   Phase 9 milestones: miles { sun, swell, notch, agree: day earned } (MILESTONES: Home by the sun, Swell under cloud, Stack in
 //   the notch, Two signs agree). Absent until one is earned; the tries under way are kept in memory only.
-import { ISLANDS, CLIMATE } from './atlas.js';
+import { islands as regionIslands, climate as regionClimate, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5)
+// The signs read the current region's islands and climate; the star paths, the milestones and the landfalls are the home sea's
+// (stones on the Key, paths between home islands, saved by home island id): they run only at home.
+const ISLANDS = homeRegion().atlas.islands;
 import { keyDirAt, nightAt, SUNRISE, SUNSET } from './sky.js';
 import { LATITUDE_DEG } from './stars.js';
 import { getStarVoyage } from './starvoyage.js';
@@ -92,7 +95,7 @@ export const pointOf = (b) => CARD16[Math.round(deg360(b) / 22.5) % 16];
  *  Returns [{ kind: 'sun' | 'moon' | 'stars' | 'swell' | 'birds' | 'land', text }]. No sentence names a compass point except the
  *  star line, which says where north is because Polaris shows it. */
 export function readSigns(ctx) {
-  const { x, z, heading, hour, windDir = 0, wave = 1, cloud = 0, fog = 0, light = null, known = () => false, islands = ISLANDS } = ctx;
+  const { x, z, heading, hour, windDir = 0, wave = 1, cloud = 0, fog = 0, light = null, known = () => false, islands = regionIslands() } = ctx;
   const W = WAYFINDER, bow = bowBearing(heading), out = [];
   const night = nightAt(hour) > 0.5, h = deg360(hour * 15) / 15;
   // the sun (or the moon) through the cloud
@@ -143,7 +146,7 @@ export function wayfindingFacts() {
   keyDirAt(SUNRISE + 0.25, v); const rise = bearingOf(v.x, v.z);
   keyDirAt(SUNSET - 0.25, v); const set = bearingOf(v.x, v.z);
   keyDirAt(13, v); const noon = bearingOf(v.x, v.z);
-  const d = CLIMATE.prevailingDir + Math.PI;   // weather.js: the prevailing wind blows toward this (ocean.wind.dir convention)
+  const d = regionClimate().prevailingDir + Math.PI;   // weather.js: the prevailing wind blows toward this (ocean.wind.dir convention)
   const swellFrom = bearingOf(-Math.sin(d), -Math.cos(d));
   return { rise: pointOf(rise), set: pointOf(set), noon: pointOf(noon), swell: pointOf(swellFrom), polaris: Math.round(LATITUDE_DEG) };
 }
@@ -381,7 +384,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
     journal.toast(h, 12);
   }
   function update() {
-    if (!on() || !boat || state.paused) return;
+    if (!on() || !boat || state.paused || !isHome()) return;   // (the star paths and milestones are the home sea's, 2.5)
     const p = player && player.mode !== 'helm' && player.mode !== 'crew' ? player.position : boat.position, g = W();
     const r = pathStep(g, { x: p.x, z: p.z, hour: state.hour(), now: nowDays() });
     if (r && r.kind === 'sailed') { sailed(r); state.emit('change'); }

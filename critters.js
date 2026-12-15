@@ -36,7 +36,7 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
-import { zoneAt } from './atlas.js';
+import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { frameBudget } from './lod.js';
 import { resolveSpecies } from './fishrig.js';
 import { turnRef } from './swimbend.js';   // bodies curve into turns

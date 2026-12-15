@@ -1,13 +1,19 @@
 // Tidewright: the current region (Phase 11, task 1.2; docs/PHASE11.md sections 1 and 2).
 //
-// One region is current at a time. Today it is always the home sea, region 0, and nothing imports this file yet: task 2.5 moves
-// the generic modules (regions/modules.js) from atlas.js to the functions below, and the loader (2.1) calls setRegion().
+// One region is current at a time: the home sea (region 0), the open sea or a content region. The loader (2.1) calls setRegion()
+// through world.setRegion; the generic modules (regions/modules.js) read the sea's layout through the functions below (2.5), so
+// at home they read the very atlas.js arrays and away they read the current package's.
 //
 //   REGION.id           the current package's id ('home' now); REGION.pkg is the package itself
 //   isHome()            true while the current region is the home sea
 //   onRegionChange(fn)  fn(pkg, previous) after a change; returns the function that unsubscribes
 //   islands(), zones(), climate(), worldHalf()   the current region's layout, the very arrays of its package's atlas
 //   zoneAt(x, z)        { kind, id } at a point: the same rule as atlas.js zoneAt (later zones win, 'open' elsewhere)
+//   islandNear(x, z, pad)  { island, dist }: the same rule as atlas.js islandNear over the current islands (island null, dist
+//                       Infinity where the region has none: the open sea)
+//   wrecks(), look(), life()   the package's wrecks list, look and life tables (look and life are null at home)
+//   home()              the home package (for home content a generic module keeps, such as names by island id)
+//   inShape(S, x, z)    atlas.js inShape, re-exported (a pure shape test)
 //   setRegion(pkg)      switch the current region and tell the listeners (the loader's call; not used yet)
 //
 // Package contract (regions/<id>/region.js, default export; the home wrapper is regions/home/region.js):
@@ -24,6 +30,7 @@
 //                                                    dry-draws a few at a frame while the boat is still at sea. An empty array
 //                                                    means there is nothing the page has not already drawn.
 import { inShape } from './atlas.js';
+export { inShape };
 import HOME from './regions/home/region.js';
 
 export const REGION = { id: HOME.id, pkg: HOME };
@@ -35,6 +42,10 @@ export const islands = () => REGION.pkg.atlas.islands;
 export const zones = () => REGION.pkg.atlas.zones;
 export const climate = () => REGION.pkg.atlas.climate;
 export const worldHalf = () => REGION.pkg.half;
+export const wrecks = () => REGION.pkg.atlas.wrecks || [];
+export const look = () => REGION.pkg.look || null;
+export const life = () => REGION.pkg.life || null;
+export const home = () => HOME;
 
 /** Zone kind at a point ('open' if none). Same rule as atlas.js zoneAt, over the current region's zones. */
 export function zoneAt(x, z) {
@@ -42,6 +53,13 @@ export function zoneAt(x, z) {
   let kind = 'open', id = null;
   for (const S of Z) if (inShape(S, x, z)) { kind = S.kind; id = S.id; }
   return { kind, id };
+}
+
+/** Nearest island to a point (its rough radius and `pad` taken off). Same rule as atlas.js islandNear. */
+export function islandNear(x, z, pad = 0) {
+  let best = null, bd = Infinity;
+  for (const I of REGION.pkg.atlas.islands) { const d = Math.hypot(x - I.x, z - I.z) - I.r - pad; if (d < bd) { bd = d; best = I; } }
+  return { island: best, dist: bd };
 }
 
 export function onRegionChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }

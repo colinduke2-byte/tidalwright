@@ -19,7 +19,7 @@
 // Waypoint: state.g.waypoint = { x, z } or null. Charts bought at the market (charts.js, state.g.charts) are re-applied on load.
 import { PALETTES } from './character.js';
 import { createEdgeMarker } from './boat-marker.js';
-import { ISLANDS, ZONES, WORLD_HALF, zoneAt, inShape } from './atlas.js';
+import { islands as regionIslands, zones as regionZones, worldHalf, zoneAt, inShape, REGION, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's chart
 import { CHARTS, chartById } from './charts.js';
 import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the hint on the flats)
 import * as THREE from 'three';
@@ -28,7 +28,10 @@ import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared s
 import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): the home pins and places show only in the home sea
 import { frameBudget } from './lod.js';   // the frame's one build ledger
 
-const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
+// The fog grid is the same size in every region (the home sea's 16 km square; a package's `half` is 8000 too). Each region has a
+// grid, found islands and seen zones of its own (2.5): the home sea's are saved in state.g.explored as before, another region's in
+// state.g.chart.regions[id].explored (save v3), the open sea's nowhere (it has no chart).
+const HALF = worldHalf(), CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
 const REVEAL_SEA = 300, REVEAL_FOOT = 130;                       // metres revealed around the boat and around you on foot
 const SIGHT = 2500;                                              // an island this close to its shore is found
 const HEAD = `e2:${CELL}:${HALF}:`;
@@ -187,8 +190,13 @@ const CSS = `
 `;
 
 export function createMap({ world, state, boat, player, market, net, camera, canOpen = () => true, onOpen, onClose, buttonParent } = {}) {
-  const grid = createGrid();
-  const found = new Set(['home']), seen = new Set(['reef-home']);
+  let grid = createGrid();
+  let found = new Set(['home']), seen = new Set(['reef-home']);
+  // the chart of each region visited this session: id -> { grid, found, seen }; the current one is in grid, found and seen
+  const charts = new Map([[REGION.id, { grid, found, seen }]]);
+  let chartRegion = REGION.id;
+  const ISLANDS_ = () => regionIslands(), ZONES_ = () => regionZones();
+  const openSea = () => !!(REGION.pkg && REGION.pkg.open);
   let placesList = derivePlaces(world, market), placesSig = sigOf(placesList), lastSigCheck = 0;
   const places = () => placesList;
   const listeners = [];
@@ -382,8 +390,8 @@ export function createMap({ world, state, boat, player, market, net, camera, can
 
   // ---------- waypoint ----------
   let waypoint = null;
-  const readWaypoint = () => { const w = state.g && state.g.waypoint; waypoint = w && (!w.region || w.region === 'home') && Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null; };
-  function setWaypoint(x, z) { if (blind) return; waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; state.g.waypoint = { x: waypoint.x, z: waypoint.z }; }
+  const readWaypoint = () => { const w = state.g && state.g.waypoint; waypoint = w && (w.region || 'home') === REGION.id && Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null; };
+  function setWaypoint(x, z) { if (blind) return; waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; state.g.waypoint = isHome() ? { x: waypoint.x, z: waypoint.z } : { x: waypoint.x, z: waypoint.z, region: REGION.id }; }   // (another region's is marked with its id, 2.5)
   function clearWaypoint() { waypoint = null; state.g.waypoint = null; }
 
   // ---------- discovery and saving ----------
@@ -404,19 +412,26 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   }
   /** Reveal a chart's area, and name its islands and zones (no toasts). */
   function applyChart(c) {
-    if (!c) return;
+    if (!c || !isHome()) return;   // (the charts sold at the market are of the home sea)
     grid.reveal(c.area.x, c.area.z, c.area.r);
-    for (const id of c.islands) { const I = ISLANDS.find((i) => i.id === id); if (I) discoverIsland(I, true); }
-    for (const id of c.zones) { const Z = ZONES.find((z) => z.id === id); if (Z) discoverZone(Z, true); }
+    for (const id of c.islands) { const I = ISLANDS_().find((i) => i.id === id); if (I) discoverIsland(I, true); }
+    for (const id of c.zones) { const Z = ZONES_().find((z) => z.id === id); if (Z) discoverZone(Z, true); }
     dirtySave = true;
   }
   let dirtySave = false;
   const mark = () => {
+    dirtySave = false;
+    if (chartRegion !== REGION.id || openSea()) return;   // (the open sea keeps no chart)
     const s = `${HEAD}${grid.encodeRuns()};i=${[...found].filter((x) => x !== 'home').join('.')};z=${[...seen].filter((x) => x !== 'reef-home').join('.')}`;
-    if (state.g.explored !== s) state.g.explored = s; dirtySave = false;
+    if (isHome()) { if (state.g.explored !== s) state.g.explored = s; return; }
+    const C = state.g.chart || (state.g.chart = { regions: {}, log: [] }), R = C.regions || (C.regions = {});
+    const e = R[REGION.id] || (R[REGION.id] = {});
+    if (e.explored !== s) e.explored = s;
   };
+  /** The saved fog of the current region (home: state.g.explored; another: state.g.chart.regions[id].explored). */
+  const savedFog = () => (isHome() ? state.g && state.g.explored : state.g && state.g.chart && state.g.chart.regions && state.g.chart.regions[REGION.id] && state.g.chart.regions[REGION.id].explored);
   function decode(str) {
-    grid.clear(); found.clear(); seen.clear(); found.add('home'); seen.add('reef-home');
+    grid.clear(); found.clear(); seen.clear(); if (isHome()) { found.add('home'); seen.add('reef-home'); }
     if (typeof str !== 'string' || !str) return false;
     try {
       if (str.startsWith('e2:')) {
@@ -424,8 +439,8 @@ export function createMap({ world, state, boat, player, market, net, camera, can
         if (Number(head[1]) !== CELL || Number(head[2]) !== HALF || !grid.decodeRuns(head[3] ?? '')) return false;
         for (const p of parts.slice(1)) {
           const [key, val] = p.split('=');
-          if (key === 'i') for (const id of (val || '').split('.')) { if (ISLANDS.some((i) => i.id === id)) found.add(id); }
-          if (key === 'z') for (const id of (val || '').split('.')) { if (ZONES.some((z) => z.id === id)) seen.add(id); }
+          if (key === 'i') for (const id of (val || '').split('.')) { if (ISLANDS_().some((i) => i.id === id)) found.add(id); }
+          if (key === 'z') for (const id of (val || '').split('.')) { if (ZONES_().some((z) => z.id === id)) seen.add(id); }
         }
         return true;
       }
@@ -442,32 +457,51 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   }
   function homeReveal() {
     if (!atHome()) return;   // the fog grid is the home sea's (one per region is task 2.5)
-    const H0 = ISLANDS[0]; grid.reveal(H0.x, H0.z, H0.r * 1.6);
+    const H0 = ISLANDS_()[0]; grid.reveal(H0.x, H0.z, H0.r * 1.6);
     for (const p of places()) {
       if (p.kind === 'wreck' || p.kind === 'fire') continue;
       grid.reveal(p.x, p.z, 60); if (p.x2 != null) { grid.reveal(p.x2, p.z2, 60); grid.reveal((p.x + p.x2) / 2, (p.z + p.z2) / 2, 60); }
     }
   }
   function revealNow() {
+    if (openSea()) return 0;
     let n = grid.reveal(boat.position.x, boat.position.z, REVEAL_SEA);
     if (player.mode !== 'helm' && player.mode !== 'crew') n += grid.reveal(player.position.x, player.position.z, REVEAL_FOOT);
     return n;
   }
   function loadFromState() {
-    decode(state.g && state.g.explored);
+    for (const k of [...charts.keys()]) if (k !== REGION.id) charts.delete(k);   // (another save: the other regions' charts are read again when visited)
+    decode(savedFog());
     homeReveal();
     for (const id of (state.g && state.g.charts) || []) applyChart(chartById(id));
     revealNow(); readWaypoint();
-    for (const id of found) startRec(recFor(ISLANDS.find((i) => i.id === id)));
+    for (const id of found) { const I = ISLANDS_().find((i) => i.id === id); if (I) startRec(recFor(I)); }
     mark();
   }
   if (state.on) { state.on('load', () => loadFromState()); state.on('chart', (id) => { applyChart(chartById(id)); mark(); }); }
   loadFromState();
+  // Another region (2.5): this region's chart is saved and put aside, the new region's is taken up (read from the save the first
+  // time); island outlines being sampled stop (the ground under them is another region's now) and start again when found there.
+  const offRegion = onRegionChange((pkg) => {
+    if (chartRegion === REGION.id) return;
+    const prev = charts.get(chartRegion); if (prev) { prev.grid = grid; prev.found = found; prev.seen = seen; }
+    let C = charts.get(pkg.id);
+    const fresh = !C;
+    if (fresh) { C = { grid: createGrid(), found: new Set(), seen: new Set() }; charts.set(pkg.id, C); }
+    grid = C.grid; found = C.found; seen = C.seen; chartRegion = pkg.id;
+    for (const r of queue) if (r.mode === 'sampling') { r.mode = 'new'; r.h = null; }
+    queue.length = 0;
+    if (fresh && !openSea()) { decode(savedFog()); homeReveal(); }
+    for (const id of found) { const I = ISLANDS_().find((i) => i.id === id); if (I) startRec(recFor(I)); }
+    grid.dirty = true; fog.at = -1; readWaypoint();
+    if (!openSea()) mark();
+  });
   const sightDist = (I, x, z) => Math.hypot(x - I.x, z - I.z) - I.r;
   function scan() {
+    if (openSea()) return;
     const bx = boat.position.x, bz = boat.position.z, px = player.position.x, pz = player.position.z;
-    for (const I of ISLANDS) if (!found.has(I.id) && Math.min(sightDist(I, bx, bz), sightDist(I, px, pz)) <= SIGHT) discoverIsland(I, false);
-    for (const [x, z] of [[bx, bz], [px, pz]]) { const zn = zoneAt(x, z); if (zn.id && !seen.has(zn.id)) discoverZone(ZONES.find((q) => q.id === zn.id), false); }
+    for (const I of ISLANDS_()) if (!found.has(I.id) && Math.min(sightDist(I, bx, bz), sightDist(I, px, pz)) <= SIGHT) discoverIsland(I, false);
+    for (const [x, z] of [[bx, bz], [px, pz]]) { const zn = zoneAt(x, z); if (zn.id && !seen.has(zn.id)) discoverZone(ZONES_().find((q) => q.id === zn.id), false); }
   }
 
   // ---------- drawing ----------
@@ -614,16 +648,16 @@ export function createMap({ world, state, boat, player, market, net, camera, can
 
     // sea zones you have been in (clipped to the world), then islands that are found
     ctx.save(); ctx.beginPath(); ctx.rect(wx0, wy0, ws, ws); ctx.clip();
-    for (const Z of ZONES) {
+    for (const Z of ZONES_()) {
       if (!seen.has(Z.id)) continue;
       const st = ZSTYLE[Z.kind] ?? ZSTYLE.reef; zonePath(Z); ctx.fillStyle = st.fill; ctx.fill();
       ctx.setLineDash([7, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = st.line; ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.restore();
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    for (const I of ISLANDS) if (found.has(I.id)) { const r = recs.get(I.id); if (r) drawIsland(r); }
+    for (const I of ISLANDS_()) if (found.has(I.id)) { const r = recs.get(I.id); if (r) drawIsland(r); }
     // the shallows you can wade on a seagrass flat you have seen: over the islands' own shelf, under the fog
-    for (const Z of ZONES) if (Z.kind === 'flats' && seen.has(Z.id)) { const L = wadeLayer(Z); if (L) { ctx.imageSmoothingEnabled = true; ctx.drawImage(L.cv, toX(Z.x - L.r), toY(Z.z - L.r), L.r * 2 * view.s, L.r * 2 * view.s); } }
+    for (const Z of ZONES_()) if (Z.kind === 'flats' && seen.has(Z.id)) { const L = wadeLayer(Z); if (L) { ctx.imageSmoothingEnabled = true; ctx.drawImage(L.cv, toX(Z.x - L.r), toY(Z.z - L.r), L.r * 2 * view.s, L.r * 2 * view.s); } }
     ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(234,247,255,0.28)'; ctx.strokeRect(wx0, wy0, ws, ws);
     for (const p of places()) if (p.kind === 'dock' && p.x2 != null && view.s > 0.5) {
       ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(toX(p.x), toY(p.z)); ctx.lineTo(toX(p.x2), toY(p.z2));
@@ -635,14 +669,14 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     ctx.drawImage(fog.canvas, wx0, wy0, ws, ws);
 
     // zone names, island names and pins (a name shows once found)
-    for (const Z of ZONES) {
+    for (const Z of ZONES_()) {
       if (!seen.has(Z.id)) continue;
       const rr = (Z.r ?? Math.min(Z.rx, Z.rz)) * view.s; if (rr < 26) continue;
       const zr = Z.r ?? Z.rz; let ly = toY(Z.z - zr * 0.78);
       if (inShape(Z, fromX(W / 2), fromZ(H / 2))) ly = clamp(ly, 96 * k, H - 70 * k);       // a big zone you are looking into keeps its name on screen
       label(Z.kind === 'flats' && wade.get(Z.id)?.n > 0 ? `${zoneName(Z)}, pale shallows to wade` : zoneTitle(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
     }
-    for (const I of ISLANDS) {
+    for (const I of ISLANDS_()) {
       if (!found.has(I.id)) continue;
       const x = toX(I.x), y = toY(I.z), pr = I.r * 0.55 * view.s;
       if (pr < 7 * k) { ctx.beginPath(); ctx.arc(x, y, 6 * k, 0, TAU); ctx.fillStyle = (KSTYLE[I.kind] ?? KSTYLE.home)[1]; ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = DARK; ctx.stroke(); }
@@ -773,7 +807,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   // ---------- public ----------
   let revealT = 0, hidden = false, wpRd = -1, wpLabel = '', statT = 0, scanT = 0;
   const pct = () => Math.max(grid.count ? 1 : 0, Math.round(grid.count / (NC * NC) * 100));
-  function updateStat() { statEl.textContent = blind ? (blindText || 'Night voyage: your position is not shown. Steer by the stars.') : `${pct()}% explored · ${found.size} of ${ISLANDS.length} islands found`; }
+  function updateStat() { statEl.textContent = blind ? (blindText || 'Night voyage: your position is not shown. Steer by the stars.') : `${pct()}% explored · ${found.size} of ${ISLANDS_().length} islands found`; }
   const api = {
     get isOpen() { return isOpen; },
     open() {
@@ -831,12 +865,12 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     setBlind(on, text = '') { blind = !!on; blindText = blind && typeof text === 'string' ? text : ''; if (isOpen) { if (blind) fitWorld(); updateStat(); } },
     get blind() { return blind; },
     get bounds() { return { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF }; },
-    get features() { return { islands: ISLANDS, places: placesList, bounds: api.bounds }; },
+    get features() { return { islands: ISLANDS_(), places: placesList, bounds: api.bounds }; },
     exploredAt: (x, z) => grid.has(x, z),
     exploredCount: () => grid.count,
     isFound: (id) => found.has(id), isSeen: (id) => seen.has(id),
-    get foundIslands() { return ISLANDS.filter((i) => found.has(i.id)); },
-    get seenZones() { return ZONES.filter((z) => seen.has(z.id)); },
+    get foundIslands() { return ISLANDS_().filter((i) => found.has(i.id)); },
+    get seenZones() { return ZONES_().filter((z) => seen.has(z.id)); },
     islandMode: (id) => recs.get(id)?.mode ?? null,
     islandSegments: (id) => recs.get(id)?.nseg ?? 0,
     onDiscover(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; },

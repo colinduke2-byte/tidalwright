@@ -5,7 +5,7 @@
 //
 //   presenceText(snap) -> text      snap: { onTitle, mode ('helm'|'crew'|'walk'|'swim'|'dive'), boatName, x, z, moored, photo, coop }
 //   createPresence({ read, bridge }) -> { start(), update(dt), last }     read() -> snap (index.html builds it from the live game)
-import { islandNear } from './atlas.js';
+import { islandNear } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 
 export const PRESENCE_EVERY_S = 5;
 export const NEAR_ISLAND_M = 500;     // "off Gullhaven": within this far of an island's shelf; further out it is open water

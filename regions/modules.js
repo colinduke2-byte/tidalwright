@@ -1,5 +1,7 @@
 // Tidewright: the module table (Phase 11 task 1.2). Every runtime module is sorted into one class by what it reads:
-//   generic     reads the sea's layout (islands, zones, climate) the same way for any region. Task 2.5 moves these to region.js.
+//   generic     reads the sea's layout (islands, zones, climate) the same way for any region, through region.js (task 2.5): none
+//               imports atlas.js. Home content a generic module keeps (a named island, a legend's place) comes from region.js home()
+//               and answers only at home.
 //   home-bound  holds content of the home sea: Driftwood Key, or a named island, ship, story or place. Gated by region (2.1, 2.2):
 //               the loop skips update() away from home. These keep importing atlas.js.
 //   global      does not care which region it is in (state, ui, audio, boats, characters, pure rules and kits), or takes everything
@@ -12,30 +14,30 @@
 export const MODULES = {
 
 // generic
-  'activities.js': ['generic', 'zoneAt and islandNear, and island kinds for finds (:224); the Key palms (:693) and "home" ids are home'],
-  'birds.js': ['generic', 'ISLANDS for native flocks, CLIMATE.prevailingDir, islandNear; no island ids. Perches on the Key dock and hut (:1176, :1205) are home'],
-  'critters.js': ['generic', 'zoneAt only (:1468, :1521, :1795)'],
-  'damage.js': ['generic', 'zoneAt for reef grounding (:83); Key dock reads (:80)'],
-  'encounters.js': ['generic', 'ISLANDS and zoneAt; STILLWATER fallback (kelprock) and the "home" skip (:1037) are home; Key fire, hut and dock (:742)'],
-  'fishing.js': ['generic', 'zoneAt only (the "home" string is a market id); Key dock bite spots (:775, :844)'],
-  'fly.js': ['generic', 'zoneAt only: fishable on "flats"'],
-  'horizon.js': ['generic', 'HAZE per island from ISLANDS.slice(0, 8) (:38), with the ISLE_AIR table keyed by home island ids; falls back to the home entry'],
-  'landproxy.js': ['generic', 'one cheap shape per ISLANDS entry (:53), REACH 6500'],
-  'map.js': ['generic', 'fog grid over WORLD_HALF (:29); charts by island and zone id; the dock and hut pins (:119) and the "home" found-set (:185) are home'],
-  'rarity.js': ['generic', 'ISLANDS, ZONES and zoneAt; WZ (wreck zone) and WB (whalebone) legends (:34-39, :94) are home'],
-  'reef-life.js': ['generic', 'ZONES loop for outer reef sites (:2154); the "home" profile is the Key reef'],
-  'schools.js': ['generic', 'ZONES loop and zoneAt for spawn zones (:288)'],
-  'sealife.js': ['generic', 'ZONES and inShape for the zone kind (:91); no island ids'],
-  'sharks.js': ['generic', 'zoneAt and ISLANDS; the reef-home, reef-cays and reef-atoll area names and the WHALEBONE constant (:316-324) are home'],
-  'steam-presence.js': ['generic', 'islandNear only: the status text'],
-  'terrain.js': ['generic', 'ISLANDS and ZONES read at load: ZONES_FLOOR (:42), zoneWeights (:84), createField shapes (:244). Rebuilt per region (2.5)'],
-  'tides.js': ['generic', 'islandNear only (:92): tide effect fades away from land'],
-  'travel.js': ['generic', 'PLACES from ISLANDS (:144); route legs by home island ids (:253-257); sleep at the Key dock (:374)'],
-  'waterspouts.js': ['generic', 'SITES from CLIMATE.storminess (:85); islandNear (:129)'],
-  'wayfinder.js': ['generic', 'ISLANDS and CLIMATE passed as ctx defaults (:95, :146); the ISLE name map by id (:150) is home'],
-  'weather.js': ['generic', 'CLIMATE and WORLD_HALF at load (:38, :41); islandNear for the lee of land'],
-  'world.js': ['generic', 'Islands.list and createField from ISLANDS (:610); also builds the Key (keyplan, camp, carvings): a split module (setRegion, 2.2)'],
-  'zones.js': ['generic', 'ZG (:47) and WZ (:114) cached at load; zoneDist/tintAt read ZONES. The wreck list (WRECKS) is home content'],
+  'activities.js': ['generic', 'region.js zoneAt, islandNear and islands() (beaches, storms, finds by island kind); the Key palms (:693) and "home" ids are home'],
+  'birds.js': ['generic', 'region.js islands(), climate() and islandNear; island colonies rest away from their region (island-life does not drop them); regionAt\'s cold and west areas are home only; perches on the Key dock and hut are home'],
+  'critters.js': ['generic', 'region.js zoneAt only'],
+  'damage.js': ['generic', 'region.js zoneAt for reef grounding; Key dock reads'],
+  'encounters.js': ['generic', 'region.js islands() and zoneAt; the Stillwater sea lion rock (home package) answers only at home; Key fire, hut and dock'],
+  'fishing.js': ['generic', 'region.js zoneAt only (the "home" string is a market id); Key dock bite spots'],
+  'fly.js': ['generic', 'region.js zoneAt only: fishable on "flats"'],
+  'horizon.js': ['generic', 'the island air from region.js islands() (first 8) with ISLE_AIR at home and the package\'s look.haze elsewhere, rewritten on a region change'],
+  'landproxy.js': ['generic', 'one cheap shape per region.js islands() entry, a list per region (home\'s kept hidden away, another\'s freed), REACH 6500; reads world.field each build'],
+  'map.js': ['generic', 'region.js islands(), zones(), zoneAt; a fog grid, found islands and seen zones per region (home: state.g.explored; another: state.g.chart.regions[id]); the dock and hut pins, charts and the "home" found-set are home'],
+  'rarity.js': ['generic', 'region.js zoneAt; the galleon and Whalebone legend places (home package) answer only at home'],
+  'reef-life.js': ['generic', 'region.js zones() loop for outer reef sites (standalone pages); the "home" profile is the Key reef'],
+  'schools.js': ['generic', 'region.js zones() and zoneAt; reef funnels by home zone id at home and by kind elsewhere, rebuilt on a region change'],
+  'sealife.js': ['generic', 'region.js zones() for the zone kind; every group starts afresh on a region change; the kelp and coral-head sites are emptied away from home'],
+  'sharks.js': ['generic', 'region.js zoneAt; the reef-home, reef-cays and reef-atoll area ids and the Whalebone ground (home package, home only) are home'],
+  'steam-presence.js': ['generic', 'region.js islandNear only: the status text'],
+  'terrain.js': ['generic', 'the home field from the home package (region.js home()); a region\'s field is built by world.setRegion with its own islands, seabed and zones (zone floors cached per zones array)'],
+  'tides.js': ['generic', 'region.js islandNear only: tide effect fades away from land'],
+  'travel.js': ['generic', 'fast-travel places are the home sea\'s islands (home package); away from home you are at none; route legs by home island ids; sleep at the Key dock'],
+  'waterspouts.js': ['generic', 'region.js climate() stormy places and islandNear, rebuilt on a region change; the drift is read live from weather.js'],
+  'wayfinder.js': ['generic', 'readSigns reads region.js islands() and climate(); the star paths, milestones and landfalls are the home sea\'s (home package) and run only at home'],
+  'weather.js': ['generic', 'region.js climate() and worldHalf() (the open sea keeps the home run), re-read on a region change; islandNear for the lee of land'],
+  'world.js': ['generic', 'the home records and the Key from the home package\'s islands; setRegion builds another region\'s field and records (2.1, 2.2)'],
+  'zones.js': ['generic', 'region.js zones() and wrecks(): ZG, the wrecks, the outer reefs, the cells and the water tint rebuilt on a region change; cells keep their place in the sea on a shift; the home WRECKS live in regions/home/wrecks.js'],
 
 // home-bound
   'trails.js': ['home-bound', 'ISL by id (:531) and the Key plots (keyplan, home.js PLOTS): walkable trails of the named islands'],
@@ -80,7 +82,7 @@ export const MODULES = {
   'missions.js': ['home-bound', 'boards at Gullhaven and the Key; ISLANDS by id'],
   'nestclimb.js': ['home-bound', 'eight marked nests, one per island'],
   'outposts.js': ['home-bound', 'outposts by island id (:344); uses CLIMATE.prevailingDir for the shelter side'],
-  'photocam.js': ['home-bound', 'ISLANDS as photo subjects (:63), WRECKS and landmarks'],
+  'photocam.js': ['home-bound', 'checked in 2.5: its landscape places are the home islands, LANDMARKS, the Lantern Cays TOWER, the home WRECKS and the Key wreck, and it works through wildlife.js (home-bound) for the viewfinder; the camera tool itself is generic, but moving it needs wildlife.camera split out first'],
   'quests.js': ['home-bound', 'ISL by id (:23)'],
   'reef.js': ['home-bound', 'REEFZONE and the home reef plan; ISLANDS_REF for outer reefs'],
   'regatta-ghosts.js': ['home-bound', 'recorded runs over the home course'],
@@ -281,6 +283,7 @@ export const MODULES = {
   'origin.js': ['global', 'the moving origin (task 1.1): ORIGIN, onShift, shift in whole 4096 m steps; no atlas read'],
   'regiongate.js': ['global', 'the region gate (task 2.2): here(), homeBound(), homeLayer(), gateWorld(); away from home the home-bound modules rest'],
   'regions/home/region.js': ['global', 'the home package: the same atlas arrays; region.js reads it'],
+  'regions/home/wrecks.js': ['global', 'the home sea\'s four wrecks (zones.js WRECKS moved here in 2.5, so the home package needs no zones.js); reads atlas.js ZONES by design'],
   'regions/home/systems.js': ['global', 'the home package systems entry (a stub: index.html still creates the home modules)'],
   'regions/loader.js': ['global', 'the region loader (task 2.1): leave, fetch, warm, arrive; reads each package it loads, no atlas'],
   'regions/dispose.js': ['global', 'the dispose queue (task 2.1): steps run 1 ms a frame'],

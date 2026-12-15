@@ -25,7 +25,7 @@ import { audio } from './audio.js';
 import { sfx } from './sfx.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
-import { zoneAt as atlasZoneAt } from './atlas.js';
+import { zoneAt as atlasZoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { TACKLE as TK_LIST, TACKLE_BY as TK_BY, LINE_ITEMS, familyAffinity, tackleAffinity, biteWeight, trollK as tkTrollK, trollSpeedFactor,
   waitFactor, sizeRange, retrieveK, RETRIEVE_TEXT, biteOffChance, snagChance, BAIT_STEAL, normalizeTackle, tackleOk, countOf, addItem, useItem,
   isConsumable, GROUPS as TK_GROUPS, knots } from './tackle.js';

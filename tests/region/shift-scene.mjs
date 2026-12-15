@@ -13,18 +13,16 @@
 // A failure names the module (the window.__tw handle or the drawn object), so a position-holding module without a subscriber
 // fails here. Also: the subscriber list names every system of PHASE11.md's world-coordinate table, the camera's step in the
 // frame of the shift is the step before it (no velocity spike), and the page logs no error.
-// Left out, with the reason (another task's): the zones' streamed cells (zones.js sargassum rafts: a generic module, region-aware
-// in 2.5). The terrain tiles are checked like everything else since task 2.1 (world.js moves them with a shift, then remakes them).
+// Nothing is left out: the zones' streamed cells (zones.js, region-aware in 2.5) keep their place in the sea on a shift, and the
+// terrain tiles are checked like everything else since task 2.1 (world.js moves them with a shift, then remakes them).
 // Prints `ALL PASS` or FAIL lines (exit 1).
 import { open } from '../zone/harness.mjs';
 
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
 
-const EXEMPT = [
-  [/^tw-zones\/zones-sargassum\b/, "zones.js streamed cells: region-aware in 2.5"],
-];
-const REQUIRED = ['ocean', 'ocean waves', 'boat', 'gusts', 'weather', 'rogue', 'waterspouts', 'ripples', 'fishing', 'sky', 'camera', 'player',
+const EXEMPT = [];   // (2.5: the zones.js cells were the last exemption)
+const REQUIRED = ['zones', 'ocean', 'ocean waves', 'boat', 'gusts', 'weather', 'rogue', 'waterspouts', 'ripples', 'fishing', 'sky', 'camera', 'player',
   'crew', 'shipsboat', 'tow', 'avoid', 'sharks', 'critters', 'encounters', 'birds', 'schools', 'sealife', 'pelagic', 'remote players', 'activities', 'travel', 'fly'];
 
 const h = await open('index.html', 'play=1&hour=12', { width: 640, height: 360 });

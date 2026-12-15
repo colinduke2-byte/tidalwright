@@ -1,7 +1,9 @@
 // Tidewright: the region loader (Phase 11, task 2.1; docs/PHASE11.md section 2). It decides which region the world is in, from
 // where the boat (or the swimmer) is in the global sea, and runs the crossings:
 //
-//   const loader = createRegionLoader({ world, warmer, canCross });
+//   const loader = createRegionLoader({ world, warmer, canCross, shared });
+//                              shared() lists what the generic modules draw in every region (landproxy.js's program, 2.5):
+//                              added to each region's warm list, so a region that first draws them links no program on arrival
 //   loader.update(dt, focus)   once a frame, at the top of the step (before the moving origin's maybeShift); focus is local
 //   loader.want(id)            a planned destination: fetched first when several are in reach
 //   loader.state               'home', 'sea', 'fetching', 'warming', 'arriving', a region's id, or 'held' (region.js was switched
@@ -41,7 +43,7 @@ export function ringOf(pkg) {
   return e + RING_MARGIN;
 }
 
-export function createRegionLoader({ world, warmer = null, canCross = () => true, known = KNOWN, ctx = {} } = {}) {
+export function createRegionLoader({ world, warmer = null, canCross = () => true, known = KNOWN, ctx = {}, shared = () => [] } = {}) {
   const regs = new Map(known.map((K) => [K.id, { ...K, pkg: K.id === 'home' ? HOME : null, kinds: null, sysMod: null, sys: null, status: K.id === 'home' ? 'ready' : 'far', ring: K.id === 'home' ? ringOf(HOME) : null, warmed: K.id === 'home' }]));
   let cur = REGION.pkg, state = cur === HOME ? 'home' : cur === OPEN ? 'sea' : cur.id, wanted = null;
   const stats = { leaves: 0, arrivals: 0, fetches: 0, failed: 0, events: [], sliceMs: 0, lastSlice: 0 };
@@ -57,7 +59,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
       for (const [k, f] of Object.entries(pkg.kinds || {})) kinds[k] = await f();
       R.sysMod = pkg.systems ? await pkg.systems() : null;
       R.pkg = pkg; R.kinds = kinds; R.ring = ringOf(pkg); R.status = 'ready';
-      const list = typeof pkg.warm === 'function' ? pkg.warm() : [];
+      const list = [...(typeof pkg.warm === 'function' ? pkg.warm() : []), ...shared()];
       if (warmer && list.length) warmer.add(list); else R.warmed = true;
       R.warmItems = list.length;
       return pkg;

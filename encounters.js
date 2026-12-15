@@ -47,7 +47,7 @@ import { bearingOf, bowBearing, relWords } from './wayfinder.js';            // 
 import { LIFT_BAG, SALVAGE } from './wrecks.js';                             // the derelict's salvage
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
-import { ISLANDS, zoneAt } from './atlas.js';
+import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
 import { PoseFilter } from './swimpose.js';
 import { onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // drawn pose: capped turn, pitch and roll rates, banking, arch, a beat that follows speed
@@ -342,7 +342,7 @@ function createSound() {
 // ---------------------------------------------------------------------------------------------
 const CHECK = 4, GAP = 150;
 const FAR_FROM_HOST = 500;   // m: a co-op guest further than this from the host also gets encounters of its own
-const STILLWATER = ISLANDS.find((I) => I.id === 'kelprock') ?? { x: -4300, z: -1900, r: 200 };
+const STILLWATER = homeRegion().atlas.islands.find((I) => I.id === 'kelprock') ?? { x: -4300, z: -1900, r: 200 };   // the home sea's sea lion rock (home only)
 const day = (h) => h > 6.5 && h < 18.5;
 const KINDS = {
   whale: { chance: 0.012, cooldown: 1500, cond: (c) => (c.zone === 'open' || c.zone === 'deep') && c.water > 25 && day(c.hour) && c.storm < 0.6 && (c.onBoat || c.inWater) },
@@ -350,7 +350,7 @@ const KINDS = {
   mantas: { chance: 0.05, cooldown: 1200, cond: (c) => (c.zone === 'reef' || c.zone === 'open') && c.hour > 17.6 && c.hour < 20.6 && c.water > 7 && c.storm < 0.5 && (c.inWater || (c.onBoat && c.boatSpeed < 1.5)) },
   nesting: { chance: 0.06, cooldown: 1800, cond: (c) => c.mode === 'walk' && (c.hour > 21 || c.hour < 4.5) && c.storm < 0.6 },
   whaleshark: { chance: 0.02, cooldown: 1500, cond: (c) => c.diving && (c.zone === 'open' || c.zone === 'deep' || c.zone === 'reef') && c.water > 14 && c.hour > 7 && c.hour < 18 },
-  sealions: { chance: 1, cooldown: 60, colony: true, cond: (c) => Math.hypot(c.x - STILLWATER.x, c.z - STILLWATER.z) < STILLWATER.r + 220 && c.hour > 5.5 && c.hour < 20.5 },
+  sealions: { chance: 1, cooldown: 60, colony: true, cond: (c) => isHome() && Math.hypot(c.x - STILLWATER.x, c.z - STILLWATER.z) < STILLWATER.r + 220 && c.hour > 5.5 && c.hour < 20.5 },
   barnacle: { chance: 0.006, cooldown: 2400, cond: (c) => c.inWater && c.water > 5 && Math.hypot(c.x, c.z) > 260 && c.storm < 0.6 },
 };
 
@@ -1221,8 +1221,10 @@ function barnacleTarget(K, x, z) {
   // Point the way toward the nearest island you have not found (from the map's save string), else the nearest island.
   const found = new Set(['home']); const ex = String(K.state.g.explored || ''); const m = ex.match(/;i=([^;]*)/); if (m) for (const id of m[1].split('.')) found.add(id);
   let isl = null; bd = Infinity;
-  for (const I of ISLANDS) { const d = Math.hypot(I.x - x, I.z - z) + (found.has(I.id) ? 4000 : 0); if (I.id !== 'home' && d < bd) { bd = d; isl = I; } }
-  if (!isl) isl = ISLANDS[1];
+  const IL = regionIslands();
+  for (const I of IL) { const d = Math.hypot(I.x - x, I.z - z) + (found.has(I.id) ? 4000 : 0); if (I.id !== 'home' && d < bd) { bd = d; isl = I; } }
+  if (!isl) isl = IL[1] ?? IL[0];
+  if (!isl) return { x, z: z - 320, y: null, name: 'the open sea', kind: 'sea' };   // a region with no islands (the open sea)
   const d = Math.hypot(isl.x - x, isl.z - z) || 1, go = Math.min(320, Math.max(0, d - isl.r * 1.1));
   return { x: x + (isl.x - x) / d * go, z: z + (isl.z - z) / d * go, y: null, name: isl.name, kind: 'island', id: isl.id };
 }

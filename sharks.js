@@ -32,7 +32,7 @@
 import { audio } from './audio.js';
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
-import { ISLANDS, zoneAt } from './atlas.js';
+import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import * as SEALIFE from './sealife.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
 import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
@@ -314,7 +314,7 @@ function hash2(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imu
 // Where sharks live. census(x, z, clock seconds, groundAt, out) -> wanted count per species at that spot.
 // The "sometimes" areas roll once per time slot from the game clock, so a quiet spell and a visit both last a while.
 // ---------------------------------------------------------------------------------------------
-const WHALEBONE = ISLANDS.find((I) => I.id === 'whalebone');
+const WHALEBONE = homeRegion().atlas.islands.find((I) => I.id === 'whalebone');   // the home sea's great white ground (home only)
 export const HOME_VISIT = { period: 300, chance: 0.05 };       // a lone, timid grey reef shark is near home 5% of the time
 export function census(x, z, clock, groundAt, out) {
   out.greyreef = 0; out.tiger = 0; out.hammerhead = 0; out.greatwhite = 0; out.timid = false; out.area = '';
@@ -329,7 +329,7 @@ export function census(x, z, clock, groundAt, out) {
     if (near || roll(23, 240, 0.4)) out.tiger = 1;
   }
   if (Z.id === 'deep-north' && g < -45) { out.area = 'trench'; if (roll(37, 600, 0.75)) out.hammerhead = 7; }
-  if (WHALEBONE) {
+  if (WHALEBONE && isHome()) {
     const d = Math.hypot(x - WHALEBONE.x, z - WHALEBONE.z);
     if (d > WHALEBONE.r + 120 && d < 2400 && g < -14) { if (!out.area) out.area = 'whalebone'; if (roll(53, 300, 0.3)) out.greatwhite = 1; }
   }

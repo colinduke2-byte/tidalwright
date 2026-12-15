@@ -36,14 +36,16 @@
 // The hands themselves are on the roster (state.g.roster). An older save that kept them in state.g.travel.hands [{ id, type,
 // job }] is moved onto the roster when it loads (migrateHands). A save without state.g.travel starts with no routes and no hands.
 import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel rules
-import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
 import { getRoster, MAST_STATIONS } from './roster.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): sleeping at a dock is a home place
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
-import { islands as regionIslands } from './region.js';   // Phase 11 (3.3): how far land is, for the sea anchor
+import { islands as regionIslands, isHome, home as homeRegion } from './region.js';   // Phase 11 (3.3): how far land is, for the sea anchor
+// Phase 11 (2.5): the fast-travel places are the home sea's islands (routes, jetties and outposts are saved by their ids), read
+// from the home package; away from home you are at none of them.
+const ISLANDS = homeRegion().atlas.islands;
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -150,6 +152,7 @@ export const placeById = (id) => PLACES.find((p) => p.id === id) || null;
 export const routeKey = (a, b) => (a < b ? `${a}~${b}` : `${b}~${a}`);
 /** The place you are at, with a margin to leave it (hysteresis): the one you were at counts until you are well clear. */
 export function placeAt(x, z, current = null) {
+  if (!isHome()) return null;
   if (current) { const p = placeById(current); if (p && Math.hypot(x - p.x, z - p.z) < p.r + TRAVEL.route.leave) return current; }
   for (const p of PLACES) if (Math.hypot(x - p.x, z - p.z) < p.r) return p.id;
   return null;
