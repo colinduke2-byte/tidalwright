@@ -17,9 +17,33 @@
 // Nothing is allocated per frame. Co-op: the host's encounters are shared (share() into the presence world block, follow()
 // on guests): same kind, seed, start conditions and age, so everyone sees the same whale breach at the same place.
 // Conventions: y up, sea level 0, metres, forward = (sin a, 0, cos a). Model nose toward +z.
+//
+// Phase 11 (3.4), the open sea. Away from home (regiongate.js atHome() false: a voyage's open water or another region), or on a
+// voyage (state.g.voyage) outside the home square, the checks roll SEA_KINDS instead of KINDS: a whale pod, a becalmed trader
+// selling water, a derelict with salvage, a castaway raft, a squall line (sometimes with a waterspout), land birds pointing to
+// land, a bottle with a note. At home nothing changes: the same table, the same random numbers, the same odds. The guided
+// first hour holds these too. Each table entry answers only where regiongate.js here() says (KINDS untagged: the home sea's;
+// SEA_KINDS region '*'). E and the prompt (buy water, take a castaway aboard, lift the salvage, fish out the bottle) are one
+// layer in front of player.onInteract / onNear that answers only while one of these applies.
+//   encounters.seaActive()       ids of the running open-sea encounters. voyage.js (task 3.1) polls this each frame: passage
+//                                mode ends when it is not empty (or listen to onSea / state event 'seaEncounter')
+//   encounters.onSea(fn)         fn({ id, name, phase: 'start' | 'act' | 'end', outcome, x, z }); returns the unsubscribe
+//   encounters.isAway()          true while the open-sea table is the one rolled
+//   encounters.seaSeed(n)        seed the open-sea rolls (default: g.voyage.seed, else a random one): same seed, same
+//                                conditions and steps, same encounters with the same animals, places and outcomes
+//   encounters.setLand(fn)       fn(x, z) -> { x, z, name } | null: where land lies, for the birds (default: the nearest island
+//                                of region.js within 30 km). voyage.js can point it at the destination's approach.
+// The voyage's stores (g.voyage.stores = { water, food } in crew-days, task 3.3) are read and written only through
+// voyageStores() and addStores() below, which tolerate a voyage with no stores yet; with no voyage the trader has nothing to sell.
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
+import { atHome, here, EVERYWHERE } from './regiongate.js';   // Phase 11 (3.4): the open-sea table only away from home
+import { onRegionChange, islands as regionIslands, worldHalf } from './region.js';
+import { buildTrader, becalmTrader, dismastTrader } from './trader-boat.js';   // the voyage trader and the derelict
+import { buildPerson, pickCastaway, takeCastaway } from './rescues.js';      // the castaway on the raft
+import { bearingOf, bowBearing, relWords } from './wayfinder.js';            // the birds' line said against the bow
+import { LIFT_BAG, SALVAGE } from './wrecks.js';                             // the derelict's salvage
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { ISLANDS, zoneAt } from './atlas.js';
@@ -322,6 +346,67 @@ const KINDS = {
 };
 
 // ---------------------------------------------------------------------------------------------
+// Phase 11 (3.4): the open-sea table, rolled instead of KINDS away from home (see the header). The conditions add
+// c.land (metres to the nearest shore of the current region, Infinity when none) and c.voyage (a voyage is under way).
+// Odds are per check, as above: together about one encounter per 100 km leg sailed in real time, more in passage mode,
+// where the clock (and so the checks) run faster.
+// ---------------------------------------------------------------------------------------------
+export const SEA_ENCOUNTERS = [
+  { id: 'pod', name: 'A whale pod on the open sea', species: 'humpback',
+    hint: 'Far from land, whales travel together.',
+    first: 'A pod of whales is crossing ahead of you. Ease her off and let them pass.' },
+  { id: 'seatrader', name: 'A becalmed trader', species: null,
+    hint: 'Ships lie becalmed out on the open sea, and some will sell what they carry.',
+    first: 'A trading ketch lies becalmed with her sails hanging. Come alongside slowly and she will sell you water.' },
+  { id: 'derelict', name: 'A derelict', species: null,
+    hint: 'Not every ship out there still has a crew.',
+    first: 'A dismasted hull is drifting with nobody aboard. Come alongside to see what is left on her.' },
+  { id: 'castaway', name: 'A castaway raft', species: null,
+    hint: 'Look out for a rag on a pole far from any land.',
+    first: 'Someone on a raft is waving a shirt at you. Come alongside slowly to take them aboard.' },
+  { id: 'squall', name: 'A squall line', species: null,
+    hint: 'A dark line on the horizon moves faster than you think.',
+    first: 'A squall line is coming down on you. Shorten sail or run off before it.' },
+  { id: 'landbirds', name: 'Birds pointing to land', species: null,
+    hint: 'Birds that sleep ashore fly a straight line home at dusk and out at dawn.',
+    first: '' },   // the birds say their own line: where they are going, against the bow
+  { id: 'bottle', name: 'A bottle with a note', species: null,
+    hint: 'Something glints on the swell now and then.',
+    first: 'A corked bottle is bobbing on the swell. Bring her alongside and fish it out.' },
+];
+export const SEA_KINDS = {
+  pod: { region: EVERYWHERE, chance: 0.006, cooldown: 2400, cond: (c) => day(c.hour) && c.storm < 0.6 && c.water > 40 && (c.onBoat || c.inWater) },
+  seatrader: { region: EVERYWHERE, chance: 0.003, cooldown: 6000, cond: (c) => c.hour > 6 && c.hour < 19 && c.storm < 0.3 && c.onBoat && c.land > 3000 },
+  derelict: { region: EVERYWHERE, chance: 0.003, cooldown: 6000, cond: (c) => day(c.hour) && c.storm < 0.5 && c.onBoat && c.land > 3000 },
+  castaway: { region: EVERYWHERE, chance: 0.003, cooldown: 7200, cond: (c) => c.hour > 6 && c.hour < 19 && c.storm < 0.5 && c.onBoat && c.land > 3000 },
+  squall: { region: EVERYWHERE, chance: 0.004, cooldown: 3000, cond: (c) => c.storm < 0.8 && c.onBoat },
+  landbirds: { region: EVERYWHERE, chance: 0.01, cooldown: 1800, cond: (c) => ((c.hour > 5.5 && c.hour < 9) || (c.hour > 16.5 && c.hour < 19.5)) && c.storm < 0.6 && c.land > 3000 && c.land < 30000 },
+  bottle: { region: EVERYWHERE, chance: 0.004, cooldown: 3600, cond: (c) => c.storm < 0.7 && (c.onBoat || c.inWater) },
+};
+const kindOf = (id) => KINDS[id] || SEA_KINDS[id];
+const encDef = (id) => ENCOUNTERS.find((d) => d.id === id) || SEA_ENCOUNTERS.find((d) => d.id === id);
+const SEA_WATER = { lot: 4, price: 60, lots: 2 };   // the becalmed trader: crew-days of water a lot, coins a lot, lots she can spare
+
+/** The voyage's stores, g.voyage.stores = { water, food } in crew-days (voyage.js, task 3.3, owns them). Tolerant: fills in a
+ *  missing stores object or field with 0; null when no voyage is under way. */
+export function voyageStores(g) {
+  const v = g && g.voyage; if (!v || typeof v !== 'object') return null;
+  if (!v.stores || typeof v.stores !== 'object') v.stores = { water: 0, food: 0 };
+  for (const k of ['water', 'food']) if (!Number.isFinite(v.stores[k])) v.stores[k] = 0;
+  return v.stores;
+}
+/** Add n crew-days of 'water' or 'food' to the voyage's stores. False (and nothing changes) with no voyage. */
+export function addStores(g, kind, n) {
+  const st = voyageStores(g); if (!st || (kind !== 'water' && kind !== 'food') || !Number.isFinite(n)) return false;
+  st[kind] = Math.max(0, Math.round((st[kind] + n) * 100) / 100); return true;
+}
+/** Metres from (x, z) to the nearest shore of the current region (region.js islands), Infinity with none. */
+export function landDistance(x, z) {
+  let d = Infinity; for (const I of regionIslands()) d = Math.min(d, Math.hypot(x - I.x, z - I.z) - (I.r || 0));
+  return Math.max(0, d);
+}
+
+// ---------------------------------------------------------------------------------------------
 // createEncounters
 // ---------------------------------------------------------------------------------------------
 export function createEncounters({ scene, world, ocean, camera, player, boat, state, life = null }) {
@@ -361,20 +446,20 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   let current = null;   // the encounter being updated (makers call K.witness() from inside their update)
   function witness(E = current) {
     if (!E || E.witnessed) return; E.witnessed = true;
-    const D = ENCOUNTERS.find((d) => d.id === E.id);
+    const D = encDef(E.id);
     const first = !seenFirst(E.id);
-    if (first && D) player.say(D.first, simT);
+    if (first && D && D.first) player.say(D.first, simT);
     for (const s of E.species) state.emit('sighting', s);
     state.emit('encounter', E.id);
   }
 
   /** Start `id` here and now; or, with `replay` ({ s seed, c start conditions, f forced }), the host's one (co-op guest). */
-  function start(id, forced = false, replay = null) {
+  function start(id, forced = false, replay = null, seedIn = null) {
     if (active.has(id)) return active.get(id);
     const make = MAKERS[id]; if (!make) return null;
     const c = snapshot();
     if (replay) { for (const k of START_KEYS) c[k] = replay.c[k]; c.onBoat = !!replay.c.ob; c.inWater = !!replay.c.iw; c.mode = String(replay.c.m || 'helm'); forced = !!replay.f; }
-    const seed = replay ? replay.s >>> 0 : Math.floor(Math.random() * 1e6), rng = seeded(seed);   // under 1e6: it travels in presence
+    const seed = replay ? replay.s >>> 0 : seedIn != null ? seedIn >>> 0 : Math.floor(Math.random() * 1e6), rng = seeded(seed);   // under 1e6: it travels in presence
     let E = null;
     RAND = rng;
     try { E = make(K, c, forced); } catch (e) { console.error(e); E = null; }
@@ -384,7 +469,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     E.seed = seed; E.rng = rng; E.t0 = simT; E.forced = !!forced; E.replay = !!replay; E.target = 0; E.targetAt = simT;
     E.c0 = { x: c.x, z: c.z, px: c.px, py: c.py, pz: c.pz, fx: c.fx, fz: c.fz, h: c.h, ob: c.onBoat ? 1 : 0, iw: c.inWater ? 1 : 0, m: c.mode };
     current = E;
-    active.set(id, E); last[id] = simT; if (!KINDS[id].colony) lastAny = simT;
+    active.set(id, E); last[id] = simT; if (!kindOf(id).colony) lastAny = simT;
+    if (SEA_KINDS[id]) seaStarted(id, E);
     return E;
   }
   /** One step of a running encounter, with its own random numbers and its own clock (start time + age). */
@@ -425,6 +511,12 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     force(kind) { if (!MAKERS[kind]) return false; end(kind); return !!start(kind, true); },
     stop(kind) { if (kind) end(kind); else for (const id of [...active.keys()]) end(id); },
     conditions() { return snapshot(); },
+    // Phase 11 (3.4), the open sea (see the header)
+    seaActive() { const o = []; for (const [id, E] of active) if (E.sea) o.push(id); return o; },
+    onSea(fn) { seaFns.add(fn); return () => seaFns.delete(fn); },
+    isAway() { updFocus(); return seaTable(focus); },
+    seaSeed(n) { seaRng = seeded(n >>> 0); seaFrom = 'x'; },
+    setLand(fn) { landAt = typeof fn === 'function' ? fn : null; },
     /** Co-op, host: the running encounters for the presence world block, w.enc (a few hundred bytes at most):
      *  { x, z (where the host is), e: [{ k kind, s seed, f forced, t0 start time, a age (s), c start conditions }] }. */
     share() {   // reuses its objects: called every frame
@@ -486,19 +578,95 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
       const c = snapshot();
       // A co-op guest sees the host's encounters; its own only when it is far from the host (the host does not see those).
       if (simT - followAt < 3 && (!hostAt || Math.hypot(c.x - hostAt[0], c.z - hostAt[1]) < FAR_FROM_HOST)) return;
-      for (const id of Object.keys(KINDS)) {
-        const k = KINDS[id];
+      const away = seaTable(c);   // Phase 11 (3.4): the open-sea table away from home; at home exactly as before
+      if (away) { c.land = landDistance(c.x, c.z); c.voyage = !!(state.g.voyage && typeof state.g.voyage === 'object'); }
+      const table = away ? SEA_KINDS : KINDS, roll = away ? seaRoll : rand;
+      for (const id of Object.keys(table)) {
+        const k = table[id];
+        if (!here(k)) continue;
         if (active.has(id) || (last[id] != null && t - last[id] < k.cooldown)) continue;
-        if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !KINDS[a].colony))) continue;
-        if (!k.cond(c) || rand() >= k.chance) continue;
-        start(id);
+        if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !kindOf(a).colony))) continue;
+        if (!k.cond(c) || roll() >= k.chance) continue;
+        if (away) start(id, false, null, Math.floor(seaRoll() * 1e6)); else start(id);
       }
     },
-    dispose() { api.stop(); },
+    dispose() { api.stop(); offRegion(); },
   };
+
+  // ---- Phase 11 (3.4): the open sea ------------------------------------------------------------------------------------------
+  const seaFns = new Set();
+  let seaRng = null, seaFrom = '', landAt = null, seaN = 0, seaAct = null;
+  /** Roll the open-sea table? Away from home; or on a voyage outside the home square (before a loader switches the region). */
+  function seaTable(c) {
+    if (!atHome()) return true;
+    const v = state.g && state.g.voyage, h = worldHalf();
+    return !!(v && typeof v === 'object') && (Math.abs(c.x) > h || Math.abs(c.z) > h);
+  }
+  /** The open-sea rolls: seeded by seaSeed(n), else by the voyage's seed (re-seeded when the voyage changes), else at random. */
+  function seaRoll() {
+    if (seaFrom !== 'x') {
+      const v = state.g && state.g.voyage, vs = v && typeof v === 'object' && Number.isFinite(v.seed) ? v.seed >>> 0 : null;
+      if (vs != null && seaFrom !== 'v' + vs) { seaRng = seeded((vs ^ 0x5ea11) >>> 0); seaFrom = 'v' + vs; }
+      else if (!seaRng) { seaRng = seeded(Math.floor(Math.random() * 4294967296)); seaFrom = 'r'; }
+    }
+    return seaRng();
+  }
+  function seaNote(id, phase, E) {
+    const D = encDef(id), at = E.at || focus;
+    const ev = { id, name: D ? D.name : id, phase, outcome: E.outcome || null, x: r2(at.x), z: r2(at.z) };
+    for (const fn of [...seaFns]) { try { fn(ev); } catch (e) { console.error(e); } }
+    state.emit('seaEncounter', ev);
+  }
+  function seaStarted(id, E) {
+    E.sea = true; seaN++;
+    const d = E.dispose;
+    E.dispose = () => { seaN--; if (seaAct && seaAct.E === E) seaAct = null; try { d.call(E); } finally { seaNote(id, 'end', E); } };
+    seaNote(id, 'start', E);
+  }
+  K.seaNote = (E, phase) => seaNote(E.id, phase, E);
+  K.landAt = (x, z) => {
+    if (landAt) return landAt(x, z);
+    let best = null, bd = 30000;
+    for (const I of regionIslands()) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id }; } }
+    return best;
+  };
+  // E and the prompt: one layer in front of the others, answering only while an open-sea encounter offers something here.
+  hookE(player, {
+    interact: (t) => {
+      if (!seaAct || player.prompt !== seaAct.prompt || !active.has(seaAct.E.id)) return false;
+      const a = seaAct; seaAct = null; a.run(Number.isFinite(t) ? t : simT); return true;
+    },
+    near: () => {
+      seaAct = null; if (!seaN) return;
+      for (const E of active.values()) {
+        if (!E.sea || !E.act) continue;
+        const a = E.act(); if (!a) continue;
+        const p = player.prompt;
+        if (!p || p === 'E jump overboard' || p === 'E leave the helm' || p === a.prompt) { player.prompt = a.prompt; seaAct = { ...a, E }; }
+        break;
+      }
+    },
+  });
+  // Leaving home: what was tied to the home sea (the beach, the sea lions' rock, a guide to a home place) ends.
+  const offRegion = onRegionChange((pkg) => { if (pkg.id !== 'home') for (const id of [...active.keys()]) if (!SEA_KINDS[id]) end(id); });
   return api;
 }
 const _v = new THREE.Vector3();
+
+/** player.onInteract / onNear, chained in front of whatever answers already (critters.js hookInteract, copied so this module
+ *  needs no island module). interact(t) -> true when it used the key; near() runs after the layers under it. */
+function hookE(player, { interact, near }) {
+  if (!player) return;
+  for (const [key, mine] of [['onInteract', interact], ['onNear', near]]) {
+    const prev = Object.getOwnPropertyDescriptor(player, key);
+    let other = prev && !prev.get ? prev.value : null;
+    const inner = () => (prev && prev.get ? prev.get() : other);
+    const fn = key === 'onInteract'
+      ? (t) => mine(t) || (inner() ? inner()(t) : false)
+      : () => { const f = inner(); if (f) f(); mine(); };
+    Object.defineProperty(player, key, { configurable: true, get: () => fn, set: (f) => { if (prev && prev.set) prev.set(f); else other = f; } });
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 // The encounters themselves. Each maker returns { species, update(dt, t) -> alive, dispose() } or null if it cannot
@@ -1111,3 +1279,311 @@ function makeBarnacle(K, c, forced) {
   };
   return E0;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 11 (3.4): the open-sea encounters. Same contract as the makers above ({ species, update, dispose }), plus:
+//   at { x, z }      where it is (the onSea events carry it)
+//   act()            -> { prompt, run(t) } while E does something here, else null (the E layer in createEncounters)
+//   outcome          what came of it: set as it happens, read when it ends ('watched', 'bought', 'salvaged', 'aboard' ...)
+//   shift(dx, dz)    the moving origin (origin.js): every place it holds moves by -dx, -dz
+// Placement and every choice use rand() (the encounter's own seeded generator), so a seed replays the same encounter.
+// ---------------------------------------------------------------------------------------------
+const nearBoat = (K, x, z, r, slow = 1.5) => K.onBoat() && Math.hypot(K.boat.position.x - x, K.boat.position.z - z) < r && Math.abs(K.boat.speed || 0) < slow;
+const nearSwim = (K, x, z, r) => (K.player.mode === 'swim' || K.player.mode === 'dive') && Math.hypot(K.player.position.x - x, K.player.position.z - z) < r;
+const fromFocus = (K, x, z) => Math.hypot(K.focus.x - x, K.focus.z - z);
+const headingOf = (c) => (c.onBoat ? c.h ?? 0 : Math.atan2(c.fx ?? 0, c.fz ?? 1));
+/** A point `ahead` metres along the heading and `lat` to one side of the start focus. */
+function seaPoint(c, ahead, lat) { const h = headingOf(c), fx = Math.sin(h), fz = Math.cos(h); return { x: c.x + fx * ahead + fz * lat, z: c.z + fz * ahead - fx * lat }; }
+const say = (K, text) => K.player.say(text, K.t);
+const gOf = (K) => K.state.g;
+function disposeTree(root) { root.traverse((o) => { if (o.isMesh || o.isInstancedMesh) { o.geometry.dispose(); } }); if (root.parent) root.parent.remove(root); }
+
+// ---- a whale pod crossing ahead: three to five humpbacks (a calf with the bigger pods), surfacing and blowing in turn ----
+function makePod(K, c, forced) {
+  const sp = specOf('humpback'); if (!sp) return null;
+  const n = 3 + Math.floor(rand() * 3), herd = new Herd(K.scene, sp, n, { beat: true });
+  const h = headingOf(c), side = rand() < 0.5 ? 1 : -1, ahead = rnd(110, 190);
+  const fx = Math.sin(h), fz = Math.cos(h), dx = fz * side, dz = -fx * side, yaw = Math.atan2(dx, dz);
+  const P = { x: c.x + fx * ahead - dx * 240, z: c.z + fz * ahead - dz * 240 }, v = rnd(2.0, 2.8);
+  const W = Array.from({ length: n }, (_, i) => ({ lat: (i - (n - 1) / 2) * rnd(9, 14), lag: rnd(-12, 12), ph: rand(), per: rnd(22, 30),
+    s: n > 3 && i === n - 1 ? 0.55 : rnd(0.85, 1.05), x: 0, y: -8, z: 0, pitch: 0, blew: false }));
+  const fxk = K.getFx();
+  let run = 0;
+  const E = {
+    species: ['humpback'], at: P, outcome: null,
+    update(dt) {
+      run += v * dt; P.x += dx * v * dt; P.z += dz * v * dt;
+      let seen = false;
+      for (let i = 0; i < n; i++) {
+        const w = W[i], u = (E.t / w.per + w.ph) % 1;
+        const y = lerp(-8, -0.6, sstep(0, 0.22, u) * (1 - sstep(0.5, 0.72, u)));
+        w.pitch = lerp(w.pitch, clamp((y - w.y) / Math.max(dt, 1e-3) * 0.12, -0.4, 0.4), damp(2, dt)); w.y = y;
+        w.x = P.x + dx * w.lag + dz * w.lat; w.z = P.z + dz * w.lag - dx * w.lat;
+        if (u > 0.14 && u < 0.4 && !w.blew) {
+          w.blew = true; const sy = K.surf(w.x, w.z);
+          fxk.parts.burst(28, w.x, sy + 0.4, w.z, 9, 1.0, 0.42, 1.8, WHITE, 3.5, 1.5, 0.25);
+          K.sound.blow(K.vol(w.x, w.z));
+        }
+        if (u > 0.5) w.blew = false;
+        herd.stroke(i, dt, 0.8); herd.set(i, w.x, w.y, w.z, yaw, w.pitch, 0, w.s);
+        if (w.y > -2.5 && fromFocus(K, w.x, w.z) < 260) seen = true;
+      }
+      herd.flush();
+      if (seen) { K.witness(); E.outcome = 'watched'; }
+      return run < 520 && E.t < 240;
+    },
+    shift(sx, sz) { P.x -= sx; P.z -= sz; for (const w of W) { w.x -= sx; w.z -= sz; } if (herd.shift) herd.shift(sx, sz); },
+    dispose() { herd.dispose(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+// ---- a becalmed trader: a ketch with her sails hanging, who sells water to a ship on a voyage (two lots at most) ----
+function makeSeaTrader(K, c, forced) {
+  const T = buildTrader('#e9dfc6', rand() < 0.5 ? '#7a4a32' : '#3f5a6e', 1 + Math.floor(rand() * 999));
+  T.root.name = 'encounter-seatrader'; K.scene.add(T.root);
+  const at = seaPoint(c, rnd(170, 240), (rand() < 0.5 ? 1 : -1) * rnd(40, 90)), yaw = rand() * TAU, ph = rand() * TAU;
+  let lots = SEA_WATER.lots, hailed = false;
+  const E = {
+    species: [], at, outcome: null,
+    act() {
+      if (lots <= 0 || !voyageStores(gOf(K))) return null;
+      if (!nearBoat(K, at.x, at.z, 20) && !nearSwim(K, at.x, at.z, 8)) return null;
+      return { prompt: `E buy ${SEA_WATER.lot} days of water for ${SEA_WATER.price} coins`, run() {
+        const g = gOf(K);
+        if ((g.money | 0) < SEA_WATER.price) { say(K, `Not enough money: the water costs ${SEA_WATER.price} coins and you have ${g.money | 0}.`); return; }
+        if (typeof K.state.addMoney === 'function') K.state.addMoney(-SEA_WATER.price); else g.money -= SEA_WATER.price;
+        addStores(g, 'water', SEA_WATER.lot); lots--;
+        E.outcome = 'bought';
+        say(K, `You buy ${SEA_WATER.lot} days of water for ${SEA_WATER.price} coins. You now carry ${voyageStores(g).water} days of water.`);
+        K.seaNote(E, 'act');
+      } };
+    },
+    update(dt, t) {
+      const d = fromFocus(K, at.x, at.z);
+      if (d < 400) {
+        K.witness();
+        if (!hailed && d < 120) { hailed = true; if (!voyageStores(gOf(K))) say(K, 'Her skipper calls across that they have water to spare for a ship on a voyage.'); }
+      }
+      T.root.position.set(at.x, K.surf(at.x, at.z) - 0.12, at.z);
+      T.root.rotation.set(0.02 * Math.sin(E.t * 0.8 + ph), yaw, 0.06 * Math.sin(E.t * 0.6 + ph));
+      becalmTrader(T, E.t, K.state.isNight && K.state.isNight() ? 1 : 0);
+      if (!E.outcome && E.witnessed) E.outcome = 'passed';
+      return !(E.t > 30 && d > 700) && E.t < 900;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() { disposeTree(T.root); T.lampMat.dispose(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+// ---- a derelict: a dismasted hull drifting, heeled and low, with a strongbox and a heavy piece to lift (wrecks.js lift bags) ----
+function makeDerelict(K, c, forced) {
+  const T = buildTrader('#8a8070', '#4b3d31', 1 + Math.floor(rand() * 999)); dismastTrader(T);
+  T.root.name = 'encounter-derelict'; K.scene.add(T.root);
+  const at = seaPoint(c, rnd(180, 260), (rand() < 0.5 ? 1 : -1) * rnd(30, 80)), yaw = rand() * TAU, drift = rand() * TAU;
+  const kind = rand() < 0.6 ? 'swivel' : 'cannon', coins = 40 + Math.floor(rand() * 80);
+  let searched = false, lifted = false;
+  const W = () => { const g = gOf(K); if (!g.wrecks || typeof g.wrecks !== 'object') g.wrecks = { bags: 0, salvage: {} }; if (!g.wrecks.salvage) g.wrecks.salvage = {}; return g.wrecks; };
+  const piece = SALVAGE[kind].name.toLowerCase();
+  const E = {
+    species: [], at, outcome: null,
+    act() {
+      if (lifted || !(nearBoat(K, at.x, at.z, 20) || nearSwim(K, at.x, at.z, 8))) return null;
+      const bags = W().bags | 0;
+      if (bags > 0) return { prompt: `E fix a lift bag to her ${piece}`, run() {
+        const w = W(); w.bags = Math.max(0, (w.bags | 0) - 1);
+        const p = K.onBoat() ? K.boat.position : K.player.position;
+        w.salvage['sea-' + E.seed] = { s: 'tow', kind, x: Math.round(p.x), z: Math.round(p.z) };
+        lifted = true; E.outcome = 'salvaged';
+        let text = `The lift bag floats her ${piece} clear and you take it in tow. Sell it at the market's Salvage tab when you are home.`;
+        if (!searched) { searched = true; K.state.addMoney(coins); text += ` Her strongbox held ${coins} coins.`; }
+        say(K, text); K.state.emit('salvage', { id: 'sea-' + E.seed, kind }); K.state.emit('change');
+        K.seaNote(E, 'act');
+      } };
+      if (searched) return null;
+      return { prompt: 'E search the derelict', run() {
+        searched = true; K.state.addMoney(coins); E.outcome = 'searched';
+        say(K, `Her strongbox held ${coins} coins. Her ${piece} is too heavy to lift without a lift bag (${LIFT_BAG.price} coins at the market).`);
+        K.seaNote(E, 'act');
+      } };
+    },
+    update(dt) {
+      at.x += Math.sin(drift) * 0.15 * dt; at.z += Math.cos(drift) * 0.15 * dt;
+      const d = fromFocus(K, at.x, at.z);
+      if (d < 400) K.witness();
+      T.root.position.set(at.x, K.surf(at.x, at.z) - 0.55, at.z);
+      T.root.rotation.set(0.04 + 0.02 * Math.sin(E.t * 0.5), yaw, 0.32 + 0.04 * Math.sin(E.t * 0.4));
+      if (!E.outcome && E.witnessed) E.outcome = 'passed';
+      return !(E.t > 30 && d > 700) && E.t < 900;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() { disposeTree(T.root); T.lampMat.dispose(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+// ---- a castaway raft: lashed planks, a pole with a rag, and someone waving (rescues.js CASTAWAYS) ----
+function makeCastaway(K, c, forced) {
+  const who = pickCastaway(rand, gOf(K));
+  const root = new THREE.Group(); root.name = 'encounter-castaway';
+  const wood = makeToonMaterial({ color: '#8a6a44', key: 'enc-raft' }), rag = makeToonMaterial({ color: '#c8b8a0', key: 'enc-rag', side: THREE.DoubleSide });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.28, 2.0), wood); deck.position.y = 0.05; root.add(deck);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), wood); pole.position.set(0.9, 1.25, -0.6); root.add(pole);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), rag); flag.position.set(1.3, 2.1, -0.6); root.add(flag);
+  const person = buildPerson(who.look); person.rig.root.position.set(-0.3, 0.2, 0.2); person.rig.root.scale.setScalar(0.95); root.add(person.rig.root);
+  K.scene.add(root);
+  const at = seaPoint(c, rnd(160, 260), (rand() < 0.5 ? 1 : -1) * rnd(20, 70)), yaw = rand() * TAU, ph = rand() * TAU;
+  let aboardT = -1;
+  const E = {
+    species: [], at, outcome: null, who: who.id,
+    act() {
+      if (aboardT >= 0 || !(nearBoat(K, at.x, at.z, 14) || nearSwim(K, at.x, at.z, 5))) return null;
+      return { prompt: `E take ${who.name} aboard`, run() {
+        const r = takeCastaway(K.state, who.id); if (!r) return;
+        aboardT = E.t; person.rig.root.visible = false; E.outcome = 'aboard';
+        say(K, `${r.name} comes aboard. "${r.story}" ${r.thanks} (${r.reward} coins)`);
+        K.seaNote(E, 'act');
+      } };
+    },
+    update(dt) {
+      const d = fromFocus(K, at.x, at.z);
+      if (d < 450) K.witness();
+      root.position.set(at.x, K.surf(at.x, at.z) - 0.05, at.z);
+      root.rotation.set(0.05 * Math.sin(E.t * 0.9 + ph), yaw, 0.07 * Math.sin(E.t * 0.7 + ph));
+      flag.rotation.y = 0.4 * Math.sin(E.t * 2.1); person.rig.root.rotation.y = 0.5 * Math.sin(E.t * 1.4);
+      if (aboardT >= 0) return E.t - aboardT < 20;
+      if (!E.outcome && E.witnessed) E.outcome = 'passed';
+      return !(E.t > 30 && d > 900) && E.t < 1200;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() {
+      if (person.rig.root.parent) person.rig.root.parent.remove(person.rig.root);
+      for (const m of [deck, pole, flag]) m.geometry.dispose(); wood.dispose(); rag.dispose();
+      if (root.parent) root.parent.remove(root);
+      if (!E.outcome) E.outcome = 'missed';
+    },
+  };
+  return E;
+}
+
+// ---- a squall line: a dark band of cloud and a curtain of rain running down on you, sometimes with a waterspout under it ----
+function makeSquall(K, c, forced) {
+  const h = headingOf(c) + Math.PI + rnd(-1.1, 1.1);   // its course: toward the boat, so it comes from forward of the beam
+  const ux = Math.sin(h), uz = Math.cos(h);
+  const yaw = Math.atan2(ux, uz), v = rnd(9, 12), wantSpout = rand() < 0.35, len = 3000;
+  const S = { x: c.x - ux * 1400, z: c.z - uz * 1400 };
+  const root = new THREE.Group(); root.name = 'encounter-squall'; root.rotation.y = yaw;
+  const cloudM = makeToonMaterial({ color: '#4a535c', key: 'enc-squall' });
+  const rainM = new THREE.MeshBasicMaterial({ color: '#7c8790', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const cloud = new THREE.Mesh(new THREE.BoxGeometry(len, 140, 420), cloudM); cloud.position.y = 380; root.add(cloud);
+  const rain = new THREE.Mesh(new THREE.PlaneGeometry(len, 440), rainM); rain.position.y = 180; root.add(rain);
+  K.scene.add(root);
+  let spouted = false, onUs = false;
+  const E = {
+    species: [], at: S, outcome: null,
+    update(dt) {
+      S.x += ux * v * dt; S.z += uz * v * dt;
+      const along = (S.x - K.focus.x) * ux + (S.z - K.focus.z) * uz;   // < 0: still coming; > 0: gone past
+      if (along > -1300) K.witness();
+      if (!onUs && along > -40) { onUs = true; say(K, 'The squall is on you: driving rain and a hard gust. Hold on.'); }
+      if (wantSpout && !spouted && along > -600) {
+        const sp = typeof window !== 'undefined' && window.__tw && window.__tw.weather && window.__tw.weather.spouts;
+        if (sp && typeof sp.spawn === 'function') { sp.spawn({ x: S.x + ux * 80, z: S.z + uz * 80, dir: yaw, speed: v, life: 170 }); spouted = true; E.outcome = 'spout'; }
+      }
+      root.position.set(S.x, 0, S.z);
+      if (!E.outcome && onUs) E.outcome = 'passed';
+      return along < 1500 && E.t < 600;
+    },
+    shift(sx, sz) { S.x -= sx; S.z -= sz; },
+    dispose() { disposeTree(root); cloudM.dispose(); rainM.dispose(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+// ---- birds pointing to land: a line of land birds flying low and straight past the boat toward the nearest shore ----
+// Said against the bow (wayfinder.js relWords), never as a compass point, so it is a fair sign in Wayfinder mode too.
+const _bird = (() => { const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, -0.55, 0.06, -0.08, 0, 0, -0.12, 0, 0, 0.18, 0, 0, -0.12, 0.55, 0.06, -0.08], 3));
+  g.computeVertexNormals(); return g; });
+function makeLandBirds(K, c, forced) {
+  const land = K.landAt(c.x, c.z); if (!land) return null;
+  const vx = land.x - c.x, vz = land.z - c.z, l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l, yaw = Math.atan2(ux, uz);
+  const brg = bearingOf(ux, uz), n = 6 + Math.floor(rand() * 5);
+  const geo = _bird(), mat = new THREE.MeshBasicMaterial({ color: '#2d2b2a', side: THREE.DoubleSide });
+  const mesh = new THREE.InstancedMesh(geo, mat, n); mesh.name = 'encounter-landbirds'; mesh.frustumCulled = false; K.scene.add(mesh);
+  const C0 = { x: c.x - ux * 90 + uz * rnd(-30, 30), z: c.z - uz * 90 - ux * rnd(-30, 30) }, v = rnd(11, 14);
+  const B = Array.from({ length: n }, (_, i) => ({ dl: -i * rnd(3, 5), lat: rnd(-6, 6), y: rnd(6, 14), ph: rand() * TAU, f: rnd(5, 7) }));
+  let said = false;
+  const E = {
+    species: [], at: C0, outcome: null, bearing: Math.round(brg), land: land.name || null,
+    update(dt) {
+      C0.x += ux * v * dt; C0.z += uz * v * dt;
+      const a = mesh.instanceMatrix.array;
+      for (let i = 0; i < n; i++) {
+        const b = B[i], x = C0.x + ux * b.dl + uz * b.lat, z = C0.z + uz * b.dl - ux * b.lat, y = b.y + Math.sin(E.t * 0.7 + b.ph) * 0.8;
+        writeTRS(a, i * 16, x, y, z, yaw, 0, 0.5 * Math.sin(E.t * b.f + b.ph), 1.4);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (!said) {
+        said = true; K.witness();
+        say(K, `Land birds are flying low and straight ${relWords(brg, bowBearing(K.boat.heading || 0))}. Land lies that way.`);
+        E.outcome = 'pointed';
+      }
+      return fromFocus(K, C0.x, C0.z) < 700 && E.t < 90;
+    },
+    shift(sx, sz) { C0.x -= sx; C0.z -= sz; },
+    dispose() { K.scene.remove(mesh); geo.dispose(); mat.dispose(); mesh.dispose?.(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+// ---- a bottle with a note: fished out alongside, read, and kept (state.g.bottles { noteId: day }) ----
+export const BOTTLE_NOTES = [
+  { id: 'b-chart', text: 'Whoever finds this: the reef north of the twin hills dries at low water. We learned it the hard way. Keep east of it.' },
+  { id: 'b-promise', text: 'Day forty out. I promised Ada I would write every week, so here is the week. The sea is very large and I miss her.' },
+  { id: 'b-wager', text: 'This bottle is a wager. If you find it, write where on the back and send it to the harbour master. I bet it went south.' },
+  { id: 'b-recipe', text: 'Salt the fish the day you catch it, dry it in the wind, never in the sun. That is all my grandmother knew and she lived to ninety.' },
+  { id: 'b-sorry', text: 'To the crew of the brig that pulled us out last spring: we never thanked you properly. Thank you.' },
+  { id: 'b-stars', text: 'When the two bright stars of the Twins stand one above the other, you are on the line home. Trust them over the swell.' },
+];
+function makeBottle(K, c, forced) {
+  const found = gOf(K).bottles && typeof gOf(K).bottles === 'object' ? gOf(K).bottles : {};
+  const left = BOTTLE_NOTES.filter((b) => !found[b.id]), from = left.length ? left : BOTTLE_NOTES;
+  const note = from[Math.min(from.length - 1, Math.floor(rand() * from.length))];
+  const glass = makeToonMaterial({ color: '#3f7a52', key: 'enc-bottle' }), cork = makeToonMaterial({ color: '#b08a5a', key: 'enc-cork' });
+  const root = new THREE.Group(); root.name = 'encounter-bottle';
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.24, 8), glass); body.rotation.z = Math.PI / 2 - 0.25; root.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 6), cork); neck.position.set(0.16, 0.04, 0); neck.rotation.z = Math.PI / 2 - 0.25; root.add(neck);
+  root.scale.setScalar(1.6); K.scene.add(root);
+  const at = seaPoint(c, rnd(50, 90), rnd(-12, 12)), drift = rand() * TAU, ph = rand() * TAU;
+  let got = false;
+  const E = {
+    species: [], at, outcome: null, note: note.id,
+    act() {
+      if (got || !(nearBoat(K, at.x, at.z, 8, 2.5) || nearSwim(K, at.x, at.z, 2.5))) return null;
+      return { prompt: 'E fish out the bottle', run() {
+        got = true; E.outcome = 'found';
+        const g = gOf(K); if (!g.bottles || typeof g.bottles !== 'object') g.bottles = {}; g.bottles[note.id] = g.day | 0 || 1;
+        say(K, `There is a note in the bottle: "${note.text}"`);
+        K.state.emit('bottleNote', { id: note.id, text: note.text }); K.state.emit('change');
+        K.seaNote(E, 'act');
+      } };
+    },
+    update(dt) {
+      at.x += Math.sin(drift) * 0.2 * dt; at.z += Math.cos(drift) * 0.2 * dt;
+      const d = fromFocus(K, at.x, at.z);
+      if (d < 120) K.witness();
+      root.position.set(at.x, K.surf(at.x, at.z) + 0.03, at.z); root.rotation.set(0.2 * Math.sin(E.t * 1.3 + ph), E.t * 0.1, 0.15 * Math.sin(E.t * 1.1));
+      if (got) return false;
+      if (!E.outcome && E.witnessed) E.outcome = 'passed';
+      return !(E.t > 20 && d > 500) && E.t < 900;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() { disposeTree(root); glass.dispose(); cork.dispose(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+Object.assign(MAKERS, { pod: makePod, seatrader: makeSeaTrader, derelict: makeDerelict, castaway: makeCastaway, squall: makeSquall,
+  landbirds: makeLandBirds, bottle: makeBottle });
