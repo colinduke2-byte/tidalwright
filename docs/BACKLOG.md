@@ -945,3 +945,7 @@ Left, for Colin to decide:
 - tests/audio/music.mjs counted every logged event as a note, including the hand percussion the Phase 9 cues log (drum, sticks, clap, triangle, rasp: no scale degree). That gave the "out of key" counts for fair, squall, quay, tavern, ruins, bigfish and festival. The check now holds only pitched voices (strings, pads, fiddle, flute, clarinet, trombone, voice, chorus, rumba) to the mood's key; the count of zero is unchanged. No cue changes key: each has one mode.
 - The tavern cue ran at -19.1 dBFS RMS; its bus trim went from 0.29 to 0.23 (measured -21.0 dBFS; a first try at 0.25 gave -20.3, too close to the ceiling).
 - The 296 px tool bar got a third slot (camera, 3716618) and "Not bought yet" wrapped, making the bar 75 px tall instead of 60, so it overlapped the gear row (-7 px). hud.js now fixes each slot at 48 px, one line, 10.5 px sub-text. Not checked: touch layout (the rule is in the min-width 981 block).
+
+## Demo-check: yard smoke judge and custom.mjs panel race
+- yard smoke judge now derives the expected tier runs (bare and full, per boat) from the boat table: smoke.mjs prints `{"boats":N}` first. The name no longer says tiers 0-5 (smoke.mjs has covered every tier since the dinghy and skiff were appended).
+- tests/yard/custom.mjs panel checks run with the sim frozen so a boat still carrying way cannot sail 6 m from where the shipyard opened (which closes it) during a slow screenshot.

@@ -143,14 +143,17 @@ add({ name: 'part tiers (node)', cmd: node('tests/yard/custom-node.mjs'), judge:
 add({ name: 'refit every part (node)', cmd: node('tests/ship/refit-node.mjs'), judge: (o) => generic(o, { need: [/every build ran/] }) });
 suite('yard part tiers and looks', 'tests/yard/custom.mjs', [/ALL PASS/]);
 suite('yard panel, every boat', 'tests/yard/panel-all.mjs', [/ALL PASS/], { args: ['--noshots'], timeout: 25 * MIN });
-add({ name: 'yard smoke (tiers 0-5)', cmd: hooked('tests/yard/smoke.mjs'),
+add({ name: 'yard smoke (every tier)', cmd: hooked('tests/yard/smoke.mjs'),
   judge: (o) => { const r = generic(o, { need: [/errors: 0/] });
     const rows = lines(o).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const tiers = rows.filter((x) => 'tier' in x);
-    if (tiers.length !== 12) r.problems.push(`${tiers.length} of 12 tier runs reported`);
+    // every boat in the table, bare and with every upgrade (smoke.mjs reports the table's size first, so new boats need no edit here)
+    const boats = rows.find((x) => 'boats' in x)?.boats, want = boats * 2;
+    if (!(boats > 0)) r.problems.push('smoke.mjs did not report how many boats there are');
+    else if (tiers.length !== want) r.problems.push(`${tiers.length} of ${want} tier runs reported`);
     for (const x of rows) if (x.err) r.problems.push(`tier ${x.tier}${x.full ? ' full' : ''}: ${x.err.split('\n')[0]}`);
     if (tiers.some((x) => !(x.kn > 0))) r.problems.push('a tier did not move under sail');
-    r.key = `${tiers.length}/12 tier runs${tiers.length ? `, max ${Math.max(...tiers.map((x) => x.near))} tris` : ''}`; return r; } });
+    r.key = `${tiers.length}/${want} tier runs${tiers.length ? `, max ${Math.max(...tiers.map((x) => x.near))} tris` : ''}`; return r; } });
 
 // ---- running ---------------------------------------------------------------------------------------------------------
 const selected = checks.filter((c) => (!QUICK || c.quick) && (!ONLY.length || ONLY.some((t) => c.name.includes(t))));
