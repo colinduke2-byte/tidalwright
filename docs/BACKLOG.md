@@ -2387,3 +2387,30 @@ The fleet's clip clean-up with the reef outrigger on main (tier 14, `tierOf('out
   but does not clear it). A node scan of every drawn mesh finds no NaN or zero normal, NaN position, NaN matrix or colour, or flat
   instance axis. The likely cause is a non-finite value in the coral material's shading on this software renderer, which bloom
   blows up into a square, but that is not proven. Left open: it needs a check on a real GPU and a float readback of the scene.
+
+## Bright squares under water (wip/squares)
+
+**Seen.** Solid green or blue squares, 30 to 60 px at 960x540, over deep coral: at the far coral chain's wall and at home
+(Twilight plates: 27,199 saturated pixels in four frames; The needles: 12). With the bloom on they showed as dotted glowing grids.
+
+**Cause, proven with marker shaders.** With antialiasing on (4 samples), a sample just off the edge of a thin coral triangle
+gets its vertex colour carried past the triangle, sometimes below zero, so the fragment's colour has a negative channel.
+The underwater wash in `shared.js` divided by the largest channel to get a saturation, which then came out far above 1, and
+the wash pushed the colour out to hundreds (a scene buffer value of 921 was measured, normal is 0 to 1). The bloom's bright
+pass raised that past what a half float holds; infinity over infinity is not a number, and the blur spread it over a
+15 by 15 block of the quarter-size bloom buffer: a 60 px square. Bloom off did not help, because the grade still adds the
+stale bloom buffer times zero. Every runaway pixel carried the marker for a negative vertex colour (18, 21, 22 and 28 of
+18, 21, 22 and 28 in four frames); with antialiasing off there were none.
+
+**Fix.** `shared.js`: the wash starts from the colour held at zero or above, and its saturation is held to 0..1 (the same
+numbers as before for any real colour). `post.js`: the bright pass output is held inside a half float, so no single pixel
+can become a block again. `post.sceneTarget` is new, for the test.
+
+**Test.** `node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region]` (one browser at a time, about
+5 minutes for both): two deep home reefs and the coral chain's wall, four frames each; fails on any scene value that is
+not finite or above 4, and on any saturated pure-colour pixel. Fails on the old shaders in all three views.
+
+**Not verified.** Only software GL (swiftshader) was run. The carried-over vertex colour is standard multisampling
+behaviour, so real GPUs should make negative colours too, but how often and how large is not measured: check on Colin's PC.
+Other vertex-coloured toon surfaces under water had the same risk and take the same guard. The coral shader still receives
+the carried-over colour itself (a dark or odd single sample at a triangle edge, averaged with three good ones).

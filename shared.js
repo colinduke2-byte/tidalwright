@@ -307,9 +307,13 @@ export function applyWaterTint(mat, onShader, key = '') {
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           // (the water between washes the surface's own colour toward its brightness before the water tints it: SEA_LOOK)
-          float twBMx = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
-          float twBSat = (twBMx - min(gl_FragColor.r, min(gl_FragColor.g, gl_FragColor.b))) / max(twBMx, 0.001);
-          vec3 twBase = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))),
+          // (never from a negative colour: with antialiasing on, a sample just off the edge of a thin triangle gets its
+          //  vertex colour carried past the triangle, sometimes below zero. The saturation below then came out far above 1
+          //  and the wash pushed the colour out to hundreds: one such pixel overflowed the bloom into a solid bright square.)
+          vec3 twPre = max(gl_FragColor.rgb, 0.0);
+          float twBMx = max(twPre.r, max(twPre.g, twPre.b));
+          float twBSat = clamp((twBMx - min(twPre.r, min(twPre.g, twPre.b))) / max(twBMx, 0.001), 0.0, 1.0);
+          vec3 twBase = mix(twPre, vec3(dot(twPre, vec3(0.2126, 0.7152, 0.0722))),
             ${glf(SEA_LOOK.washUw)} * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
             * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));
           vec3 lit = twBase * att + uCaustic * caus * 0.6 * att.g;

@@ -32,7 +32,9 @@ const BRIGHT_FRAG = /* glsl */`uniform sampler2D tSrc; uniform vec2 uTexel; unif
     float s = clamp(l - uThresh + 0.25, 0.0, 0.5); s = s * s * 2.0;          // soft knee
     return c * max(s, l - uThresh) / max(l, 1e-4);
   }
-  void main() { gl_FragColor = vec4(0.25 * (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))), 1.0); }`;
+  // (kept inside what a half float holds: one runaway scene pixel that overflowed here was spread by the blur into a
+  //  solid square, and stayed one with the bloom off, since infinity times zero is not zero)
+  void main() { gl_FragColor = vec4(min(0.25 * (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))), 6.0e4), 1.0); }`;
 
 // Separable Gaussian, 9 taps folded into 5 bilinear fetches.
 const BLUR_FRAG = /* glsl */`uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
@@ -155,6 +157,8 @@ export function createPost(renderer) {
     use(sky) { src = sky; if (sky) sky.post = post; },
     /** Grade values for this frame from the sky palette (also handy for tests). */
     grade: G,
+    /** The scene buffer before the bloom and the grade (tests read it back: tests/coral/squares.mjs). */
+    sceneTarget: rtScene,
     render(scene, camera) {
       frame++; grabCam = camera; GR.info.value.x = 0;   // (the water reads the copy only once this frame's grab has been made)
       const PH = post.photo && post.photo.on ? post.photo : null;
