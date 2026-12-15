@@ -1662,3 +1662,13 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - The sea floor of the home sea moves with the game clock (a hash of groundAt on a grid changes with `g.day` and `g.time`), so
   home-same checks in a long run must hash at the same clock.
 
+
+## Phase 11 task 4.3: per-region budgets and memory (wip/p11-regperf, 15 December 2026)
+- tests/perf/views.mjs `--regions`: five region views (open sea noon and dusk, proving ground at arrival, Tern Cay, Grey Skerry), a
+  REGION_BUDGET table (open and test 0.85 M tris; 160 and 210 calls) on top of the 1.7 M / 400 limit. demo-check: "perf budget (regions)".
+- tests/perf/region-memory.mjs: five round trips with geometries, textures, programs and JS heap after each stop; demo-check:
+  "perf memory (five crossings)".
+- Found: the open sea is about half of home's helm view (0.65 M against 1.33 M triangles) but no cheaper than home's mid-sea (0.64 M):
+  water (134 k) and the open-water shoals and bait (about 300 k) are the same there. Not "far cheaper" without thinning the sealife in the open region.
+- Found: textures creep by about one a trip over the first four trips (29 home, 33 to 34 after five) and then hold; not a leak that grows
+  with trips in this run, but five trips is too few to rule out a slow one. Geometries and programs come back; the heap flattens at about 86 MB.

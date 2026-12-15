@@ -16,7 +16,13 @@ const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4));
 const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
 const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
+const REGIONS = args.includes('--regions');   // Phase 11 (4.3): measure the region views (open sea, proving ground) instead of the home ones
 const BUDGET = { tris: 1.7e6, calls: 400 };
+// Per-region budgets (docs/PHASE11.md 4.3): the limit above holds for every view; a region may carry a tighter one. Measured first run (SwiftShader):
+// home-helm 1.33 M tris / 349 calls; open sea 0.64-0.67 M / 114-120; proving ground 0.59-0.62 M / 112-161. The open sea is half of home's helm but not
+// far below home's mid-sea view (0.64 M): water (134 k) and the open-water shoals and bait (about 300 k) dominate it, and they are the same there.
+// Limits sit about 25% over the measured worst, so a regression shows; they are not a target.
+const REGION_BUDGET = { open: { tris: 0.85e6, calls: 160 }, test: { tris: 0.85e6, calls: 210 } };
 const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
 let h = null, hq = null;
@@ -86,13 +92,43 @@ const VIEWS = [
   ['pale-basin-helm', 'helm', { x: 2101, z: -1152, lookX: 2085, lookZ: -1170, q: 'yard=dinghy' }],
   ['black-seam-dive', 'dive', { x: -2916.8, z: 1406.2, y: -0.8, yaw: 3.1 }],
   ['stick-lagoon-helm', 'helm', { x: 4513, z: -195, lookX: 4505, lookZ: -215 }],
-].filter((v) => !only || only.split(',').includes(v[0]));
+  // Phase 11 (4.3): the regions. Run with --regions (the home views are skipped then, the region ones otherwise). A view with `region` first
+  // crosses to it as the game does (the boat is carried over the rings, one step a frame, the loader and the moving origin doing the rest).
+  // Order matters: arrival is measured the frame after the loader arrives, before the islands have streamed in.
+  ['open-noon-helm', 'helm', { region: 'open', x: 0, z: 0, yaw: 1.57, q: 'hour=12' }],
+  ['test-arrival-helm', 'helm', { region: 'test', arrival: true, q: 'hour=12' }],
+  ['tern-cay-helm', 'helm', { region: 'test', x: -1950, z: -1100, lookX: -1500, lookZ: -1100, q: 'hour=12' }],
+  ['grey-skerry-helm', 'helm', { region: 'test', x: 1510, z: 1110, lookX: 1800, lookZ: 1400, q: 'hour=12' }],
+  ['open-dusk-helm', 'helm', { region: 'open', x: 0, z: 0, yaw: 1.57, q: 'hour=19' }],
+].filter((v) => !!v[2].region === REGIONS).filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
   const a = { ...a0, detailN: NTOP, byCalls: BYCALLS };
   await pageFor(a0.q);
   const r = await h.ev(async ([kind, a]) => {
     const tw = window.__tw, W = tw.world, B = tw.boat, P = tw.player;
+    if (a.region) {   // cross to the region as tests/region/crossing.mjs does: carried over the rings, one 1/30 s step a frame
+      const O = await import('/origin.js'), Rg = await import('/region.js'), { ringOf } = await import('/regions/loader.js');
+      const TEST = (await import('/regions/test/region.js')).default, HOME = (await import('/regions/home/region.js')).default, hring = ringOf(HOME);
+      const tick = () => new Promise((res) => setTimeout(res, 0));
+      const g = () => [B.position.x + O.ORIGIN.x, B.position.z + O.ORIGIN.z];
+      const frame = () => tw.advance(1 / 30);
+      const carry = async (gx, gz, stepM, until, max) => { for (let i = 0; i < max && !until(); i++) { const [x, z] = g(), d = Math.hypot(gx - x, gz - z), k = Math.min(1, stepM / d); B.position.x += (gx - x) * k; B.position.z += (gz - z) * k; B.speed = 4; frame(); await tick(); } return until(); };
+      tw.weather.force('calm', { instant: true }); P.setMode('helm'); B.heading = 1.57;
+      if (Rg.REGION.id === 'home' && a.region !== 'home') {
+        B.position.set(hring - 900, 0, -1500); await carry(hring + 1500, -1500, 100, () => Rg.REGION.id === 'open', 60);
+        for (let i = 0; i < 20; i++) frame();
+        for (let i = 0; i < 400 && W.disposer.pending; i++) { frame(); await tick(); }
+      }
+      if (a.region === 'test' && Rg.REGION.id !== 'test') {
+        await carry(TEST.at.x - 15000, TEST.at.z, 2000, () => Math.hypot(g()[0] - TEST.at.x, g()[1] - TEST.at.z) < 15500, 200);
+        for (let i = 0; i < 40; i++) { frame(); await tick(); }   // the warm list finishes at sea
+        await carry(TEST.at.x, TEST.at.z, 300, () => Rg.REGION.id === 'test', 80);
+        if (!a.arrival) for (let i = 0; i < 5; i++) { frame(); await tick(); }
+      }
+      if (Rg.REGION.id !== a.region) throw new Error(`The boat did not reach the ${a.region} region (it is in ${Rg.REGION.id}).`);
+      if (a.arrival) { B.speed = 0; tw.cam.reset(B.heading); tw.cam.settle(); }
+    }
 
     const { ISLANDS } = await import('/atlas.js');
     let x, z, yaw;
@@ -105,7 +141,8 @@ for (const [name, kind, a0] of VIEWS) {
       x = I.x + dx / l * d; z = I.z + dz / l * d; yaw = Math.atan2(I.x - x, I.z - z);
     } else if (a.lookX != null) { x = a.x; z = a.z; yaw = Math.atan2(a.lookX - x, a.lookZ - z); }
     else { x = a.x; z = a.z; yaw = a.yaw; }
-    if (kind === 'helm') {
+    if (a.arrival) { /* measured where the loader put the boat, the frame after arriving */ }
+    else if (kind === 'helm') {
       if (x != null) { B.position.set(x, 0, z); if (yaw != null) B.heading = yaw; }
       B.speed = 0; P.setMode('helm');
       tw.advance(4); tw.cam.reset(B.heading); tw.cam.settle();
@@ -120,16 +157,16 @@ for (const [name, kind, a0] of VIEWS) {
       P.setMode('dive', { x, z, y: a.y ?? undefined, facing: yaw });
       tw.advance(1); tw.cam.reset(yaw); tw.cam.settle();
     }
-    tw.advance(kind === 'dive' ? 0.2 : 1);
+    if (!a.arrival) tw.advance(kind === 'dive' ? 0.2 : 1);
     // let streaming settle (terrain tiles and islands build inside a per-step time budget) so step() is timed steady.
     // Dive views keep the diver where they are while waiting: freeze the player by re-placing it each second.
-    for (let k = 0, calm = 0; k < 60 && calm < 4; k++) {
+    for (let k = 0, calm = 0; !a.arrival && k < 60 && calm < 4; k++) {
       calm = W.stats.tiles.queued > 0 || W.stats.tiles.buildMs > 0.05 || W.stats.islands.loading ? 0 : calm + 1;
       const px = P.position.x, py = P.position.y, pz = P.position.z, m = P.mode;
       tw.advance(0.5);
       if (kind === 'dive' && m === 'dive') { P.position.set(px, py, pz); }
     }
-    tw.advance(0.1);
+    if (!a.arrival) tw.advance(0.1);
     const R = tw.renderer, S = tw.scene, C = tw.camera, DETAILN = a.detailN || 14;
     const pre = (force) => { if (tw.fx && tw.fx.prepass) tw.fx.prepass(force); };   // the mirrored pass and the far shadow layer, as the frame loop draws them before the scene
     pre(true); R.render(S, C); window.__perfAcc = {}; pre(true); R.render(S, C);
@@ -152,6 +189,7 @@ for (const [name, kind, a0] of VIEWS) {
     for (let k = 0; k < 3; k++) { const t0 = performance.now(); tw.advance(20 / 30); runs.push((performance.now() - t0) / 20); }
     return runs.sort((p, q) => p - q)[1];
   });
+  r.region = a0.region || 'home'; r.budget = { ...BUDGET, ...(REGION_BUDGET[r.region] || {}) };
   rows.push({ name, ...r });
   console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, mirror ${Math.round(r.reflTris / 1000)}k/${r.reflCalls}c, far shadow ${Math.round(r.farTris / 1000)}k/${r.farCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);
   if (DETAIL) for (const l of r.top) console.log('     ' + l);
@@ -159,8 +197,9 @@ for (const [name, kind, a0] of VIEWS) {
 mkdirSync(`${ROOT}tests/perf/out`, { recursive: true });
 writeFileSync(`${ROOT}tests/perf/out/${label}.json`, JSON.stringify(rows, null, 1));
 if (h) { errors.push(...h.errors); await h.close(); }
-const over = rows.filter((r) => r.tris > BUDGET.tris || r.calls > BUDGET.calls);
-console.log(over.length ? `budget: OVER in ${over.map((r) => `${r.name} (${(r.tris / 1e6).toFixed(3)} M tris, ${r.calls} calls)`).join(', ')}`
+const over = rows.filter((r) => r.tris > (r.budget || BUDGET).tris || r.calls > (r.budget || BUDGET).calls);
+if (REGIONS) console.log('region budgets:', JSON.stringify({ all: BUDGET, ...REGION_BUDGET }));
+console.log(over.length ? `budget: OVER in ${over.map((r) => `${r.name} (${(r.tris / 1e6).toFixed(3)} M tris, ${r.calls} calls; limit ${((r.budget || BUDGET).tris / 1e6)} M, ${(r.budget || BUDGET).calls})`).join(', ')}`
   : `budget: every view within ${BUDGET.tris / 1e6} M triangles and ${BUDGET.calls} calls`);
 if (over.length) process.exitCode = 1;
 console.log(errors.length ? errors.slice(0, 20).join('\n') : 'no console errors');
