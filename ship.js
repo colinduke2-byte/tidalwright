@@ -1634,7 +1634,7 @@ export const RIG = [
     // mast) and a topsail over every topmast; drawn only, the sail plan reads the area of the cut above (see "draw" below)
     masts: [{ z: 1.35, y: 2.5, boom: 4.1, luff: 5.2, gaff: 2.7, gam: 0.7, hounds: 6.5, h: 10.4, rake: 0.115, r: 0.1, name: 'Mizzen', draw: { gaff: 3.25, gam: 0.92, topsail: { tack: 0.1 } } },
       { z: 5.0, y: 2.55, boom: 3.25, luff: 5.6, gaff: 2.35, gam: 0.84, hounds: 7.0, h: 11.6, rake: 0.09, r: 0.115, name: 'Mainsail', draw: { gaff: 3.0, gam: 1.02, topsail: { tack: 0.1, drop: 0.6, off: 0.05 } } },
-      { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail', draw: { gaff: 2.8, gam: 1.0, topsail: { tack: 0.1, drop: 0.6, off: 0.05 } } }],
+      { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail', draw: { gaff: 2.8, gam: 1.0, topsail: { tack: 0.1, drop: 0.6, off: 0.05, clew: 0.85 } } }],
     heads: ['Staysail', 'Jib', 'Flying jib'], hullPorts: [0.2, 2.4, 3.8, 5.9, 7.6],
     // cabin: the house the walk-in cabin is under (cabins.js): the saloon under the deckhouse, down its own companionway
     // (the doghouse aft is the shelter by the helm: no door, a pane in its aft face). flueZ: where the cabin stove's pipe comes up through its roof.
@@ -2227,7 +2227,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
   }
   if (up.platform) { B.tag('platform'); D.tag('platform');   // dive platform across the transom on brackets, a swim ladder to port of the name
     const lx = plateR + 0.22, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
-    const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > 0.08);
+    const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
     for (const [a, b] of cuts) { B.box(b - a, 0.05, 0.62, C.deck, (a + b) / 2, y, z); B.box(b - a + (a <= -w / 2 + 1e-6 ? 0.02 : 0) + (b >= w / 2 - 1e-6 ? 0.02 : 0), 0.035, 0.05, C.trim, (a + b) / 2, y + 0.01, z - 0.31); }
     // Brackets under each piece: a bearer fore and aft, and a strut to the transom where it is wide enough to take it.
     for (const [a, b] of cuts) for (const xb of (b - a < 0.6 ? [(a + b) / 2] : [a + 0.18, b - 0.18])) {
@@ -2512,6 +2512,7 @@ function gaffCorners(m, hoist, out) {
   out[3].set(0, ty + m.gaff * Math.cos(gam), out[1].z - m.gaff * Math.sin(gam));
   return out;
 }
+const TOP_CLEW = 0.45, ENSIGN_TOP = 0.5;
 // The topsail's tack and head on the topmast (boat frame at rest): the tack just over the iron cap, the head under the topmast's truck,
 // both on the aft face of the topmast so the luff is laced to it.
 function topsailPts(m, P) {
@@ -3254,7 +3255,7 @@ function buildPartTiers(B, D, G, up, glass) {
 
   if (lv('platform') > 1) { B.tag('platform'); D.tag('platform');   // teak platform: a grating and a hand rail by the ladder; diver's platform: a longer ladder and a lamp under the boards
     const bq = beamAt(-3.05 + sternD()), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
-    const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > 0.08);
+    const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
     for (const [a, b] of cuts) for (let k = 0; k < 5; k++) D.box(b - a - 0.05, 0.014, 0.062, C.margin, (a + b) / 2, y + 0.03, z - 0.24 + k * 0.118);   // the grating
     const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - 0.1), zt = transomZ(yh) + 0.012;
     if (halfBreadth(HL.stern, yh) > rx + 0.03) {   // a hand rail outboard of the ladder: up from the boards and in to the transom
@@ -3682,7 +3683,8 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
         gQ.copy(gP).addScaledVector(gD, 0.06).applyMatrix4(gM); qV.copy(gP).addScaledVector(gD, 1.06).applyMatrix4(gM).sub(gQ); qV.y = 0;
         const hl = Math.hypot(qV.x, qV.z) || 1, ek = clamp((0.2 - (wxl * qV.x + wzl * qV.z) / hl) / 0.7, 0, 1);   // ek: how much the wind streams the flag back at the gaff (a dead run, the sheet hard in)
         const eo = X.ensignOff || 0.25;   // (eo: how far aft of the block its luff hangs; further on the brigantine's big peak)
-        model.ensign.position.set(gQ.x + qV.x / hl * eo * (1 - ek), gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh + 0.25 * ek) * ek, gQ.z + qV.z / hl * eo * (1 - ek));   // then it rides above the peak, over the gaff and the sail
+        const ea = eo * (1 - ek) + (b.top ? ENSIGN_TOP * ek : 0);   // (ea: aft of the block; a topsail's clew rides over the peak, so the flag run up above it stands aft of the clew)
+        model.ensign.position.set(gQ.x + qV.x / hl * ea, gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh + 0.25 * ek) * ek, gQ.z + qV.z / hl * ea);   // then it rides above the peak, over the gaff and the sail
         if (m.lug) model.ensign.position.copy(gQ.copy(gP).addScaledVector(gD, 0.14 + eh).applyMatrix4(gM));   // (a lug: on the staff at the yard's peak, above the yard)
       } else model.ensign.position.copy(X.ensignStaff);
       if (up && !far && !m.lug) { const e = model.ensign.position; R.seg(gQ.x, gQ.y - 0.02, gQ.z, e.x, e.y + eh, e.z, 0.006); R.seg(e.x, e.y - eh, e.z, e.x, e.y - eh - 0.35, e.z, 0.006); }   // the halyard: block to the head, on from the foot
@@ -3692,7 +3694,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
       const T = b.top, setK = (b.reefF < 0.04 ? 1 : 0) * hoist;
       T.k += clamp(setK - T.k, -dt * 0.45, dt * 0.45);
       xA.copy(T.A); xB.copy(T.B);
-      gQ.copy(gP).addScaledVector(gD, 0.1).addScaledVector(gN, 0.1).applyMatrix4(gM); xC.copy(gQ);
+      gQ.copy(gP).addScaledVector(gD, 0.1).addScaledVector(gN, 0.1).applyMatrix4(gM); xC.copy(gQ); xC.y += m.topsail.clew ?? TOP_CLEW;   // (the clew rides TOP_CLEW above the gaff's tip: the foot of a sail sheeted in over the boat's middle clears the stay between the caps)
       if (T.k < 1) { xC.x = xA.x + (xC.x - xA.x) * T.k; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * T.k); xC.z = xA.z + (xC.z - xA.z) * T.k; }
       { const d = T.mesh.userData.furlR * Math.sqrt(1 - Math.max(0, T.k)) + 0.05, sr = Math.sin(m.rake), cr = Math.cos(m.rake);   // the roll lies aft of the topmast, not round it
         gQ.set(xA.x, xA.y - d * sr, xA.z - d * cr); gT.set(xB.x, xB.y - d * sr, xB.z - d * cr); }

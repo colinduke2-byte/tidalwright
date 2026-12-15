@@ -1201,3 +1201,11 @@ exercised anywhere (no WebGPU in the build machine).
 - Home behaviour: nothing records or draws until the chart is opened or a voyage calls `beginLeg`/`recordPoint`/`endLeg`. map.js and compass.js ignore a waypoint with a region other than home (one condition each).
 - Hooks: `cruiseSpeed(boat)` (3.1: passage polars; today the plan's 6 kn), `storesAboard()` (3.3: today null, shown as not tracked), `noteRegion(pkg, 'heard'|'charted')` for rumours and charts, and the three leg calls for the voyage.
 - Plan versus code: the plan says 100 km at 6 kn is about 16 real minutes; at 30x it is 9 h / 30 = 18 min. The chart shows 18.
+
+## Schooner and smack clip fixes (wip/p11-clip36)
+- `tests/ship/big-clip-node.mjs 3` failed with "topsail1 x stays", "topsail2 x stays" and "ensign x topsail0"; tier 6 with "vane x platform" and "ensign x topsail0". All drawn geometry, measured from the clashing triangles:
+- Topsails x stays (ship.js `TOP_CLEW`, `topsail.clew`): the cap-to-cap stay (triatic) runs a few cm above the gaff peak's height, on the boat's middle line. A topsail sheeted hard in lies on that line with its clew at the gaff's tip, so its foot cut through the stay. The clew now rides 0.45 m above the gaff tip (0.85 m on the foresail, whose stay rises toward the mainmast), so the whole foot stays above the wire. The sheet just starts higher.
+- Ensign x topsail (ship.js `ENSIGN_TOP`): on a dead run the ensign is run up over the gaff's peak, which is where the raised clew now is. With a topsail set it stands 0.5 m further aft along the gaff, clear of the leech.
+- Vane x platform (tier 6, the smack): a 15 cm stub of the dive platform beyond the vane's servo oar was held by a strut that crossed the oar to reach her narrow counter. Stubs narrower than 20 cm beside a vane are no longer drawn (both platform builders).
+- Drawn only; her sailing is unchanged (trace IDENTICAL).
+- Still failing, not touched: `big-clip-node.mjs 0` "burgee x nest" (reef 3, twa 120), the same on main aa06619.
