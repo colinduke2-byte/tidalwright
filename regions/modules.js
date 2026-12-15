@@ -182,6 +182,8 @@ export const MODULES = {
   'islands/landform.js': ['global', 'shape helpers'],
   'islands/mangrove.js': ['global', 'a generator: reusable at new seeds'],
   'islands/whalebone.js': ['global', 'a generator: reusable at new seeds'],
+  'worldchart.js': ['global', 'the world chart in global metres; reads only region packages and state.g.chart (Phase 11 3.5)'],
+  'worldchart-rules.js': ['global', 'pure rules of the world chart and route log'],
   'journal.js': ['global', 'reads ISLANDS and ZONES to count found places (:426-458); the plan makes it global. Counts stay home until chart data is per region'],
   'junk.js': ['global'],
   'ketch.js': ['global'],
