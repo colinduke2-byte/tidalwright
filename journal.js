@@ -23,7 +23,7 @@ import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
 import { SHARED } from './shared.js';
 import { ISLANDS, ZONES } from './atlas.js';
-import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
+import { ENCOUNTERS, EXTRA_SPECIES, SEA_ENCOUNTERS } from './encounters.js';
 import * as THREE from 'three';
 import { UI, UI_VARS } from './ui-style.js';
 import { ruleOf, rodCatchable, netCatchable, isEndangered } from './fight.js';
@@ -517,7 +517,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   state.on('sighting', (id) => { if (!noteSpecies(id, 'seen')) bumpSeen(id); });
   state.on('encounter', (id) => {
     const e = J().e, first = !e[id]; e[id] = Math.min(999, (e[id] || 0) + 1);
-    if (first) { const E = ENCOUNTERS.find((x) => x.id === id); fresh.add('e:' + id); if (E) toast(`New encounter in your journal: <b>${esc(E.name)}</b>.`, 5); }
+    if (first) { const E = ENCOUNTERS.find((x) => x.id === id) || SEA_ENCOUNTERS.find((x) => x.id === id); fresh.add('e:' + id); if (E) toast(`New encounter in your journal: <b>${esc(E.name)}</b>.`, 5); }
     dirty = true; rewardCheckT = 0.3;
   });
   state.on('load', () => { for (const a of Object.values(J().p)) if (Array.isArray(a) && a.length > 6) a.length = 6; rebuildKnown(); fresh.clear(); applyHat(); dirty = true; });
@@ -798,6 +798,14 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     const e = J().e;
     let h = `<h2>Encounters<span>${ENCOUNTERS.filter((E) => e[E.id]).length} of ${ENCOUNTERS.length}</span></h2><div class="twj-grid big">`;
     for (const E of ENCOUNTERS) {
+      const n = e[E.id] || 0, sp = spById.get(E.species);
+      const svg = sp ? silhouetteSVG(sp, n > 0, 'j' + (uid++)) : '<div class="twj-glyph"></div>';
+      h += card(svg, n ? esc(E.name) : 'Not yet witnessed', esc(n ? (n === 1 ? 'Seen once.' : `Seen ${n} times.`) : E.hint), (n ? '' : 'unk') + (fresh.has('e:' + E.id) ? ' new' : ''));
+    }
+    h += '</div>';
+    // the open-sea encounters (encounters.js SEA_ENCOUNTERS): shown after the home ones, with their own count, so the home totals and the Rare moments set stay as they were
+    h += `<h2>On the open sea<span>${SEA_ENCOUNTERS.filter((E) => e[E.id]).length} of ${SEA_ENCOUNTERS.length}</span></h2><div class="twj-grid big">`;
+    for (const E of SEA_ENCOUNTERS) {
       const n = e[E.id] || 0, sp = spById.get(E.species);
       const svg = sp ? silhouetteSVG(sp, n > 0, 'j' + (uid++)) : '<div class="twj-glyph"></div>';
       h += card(svg, n ? esc(E.name) : 'Not yet witnessed', esc(n ? (n === 1 ? 'Seen once.' : `Seen ${n} times.`) : E.hint), (n ? '' : 'unk') + (fresh.has('e:' + E.id) ? ' new' : ''));

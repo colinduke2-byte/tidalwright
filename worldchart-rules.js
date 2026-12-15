@@ -13,6 +13,7 @@ export const STEP = 4096;                 // regions sit at multiples of this (g
 export const UNIT = 64;                   // log points are stored in units of this many metres
 export const LOG_EVERY = 500;             // a point every this many metres at sea
 export const LOG_CAP = 4000;              // points kept in the whole log
+export const LEG_CAP = 1000;              // points kept in one finished leg: a longer one is thinned (every other point) when it ends
 export const KNOT = 1852 / 3600;          // m/s
 export const CRUISE_MS = 6 * KNOT;        // HOOK 3.1: the planner's boat speed until passage-mode polars exist (the plan's "6 kn")
 export const PASSAGE_FACTOR = 30;         // HOOK 3.1: a stand-a-watch passage runs the boat and the clock 30 times faster (PHASE11 section 4)
@@ -61,6 +62,13 @@ export function trimLog(log, cap = LOG_CAP) {
   return log;
 }
 
+/** Thin a leg to at most `cap` points by dropping every other point, again if need be. The first and the last point stay. */
+export function thinLeg(L, cap = LEG_CAP) {
+  let pts = decodePts(L.pts);
+  while (pts.length > cap && pts.length > 2) { const last = pts[pts.length - 1]; pts = pts.filter((_, i) => i % 2 === 0); if (pts[pts.length - 1] !== last) pts.push(last); }
+  L.pts = encodePts(pts); return L;
+}
+
 /** The leg being sailed, if any: the last entry while it has `open`. */
 export const openLeg = (chart) => { const L = chart.log[chart.log.length - 1]; return L && L.open ? L : null; };
 
@@ -86,10 +94,16 @@ export function addPoint(chart, x, z) {
 /** Close the open leg. `hrs` is the time under way in hours, `stores` { food, water } used in crew-days, `enc` the encounter ids met. */
 export function endLeg(chart, { day1, hrs, stores = null, enc = null } = {}) {
   const L = openLeg(chart); if (!L) return null;
-  delete L.open; L.day1 = num(day1, L.day0); L.hrs = Math.round(num(hrs) * 10) / 10;
+  thinLeg(L); delete L.open; L.day1 = num(day1, L.day0); L.hrs = Math.round(num(hrs) * 10) / 10;
   if (stores) L.stores = { food: num(stores.food), water: num(stores.water) };
   if (Array.isArray(enc)) L.enc = enc.slice(0, 40).map(String);
   return L;
+}
+
+/** Note an encounter id on the open leg (at most 40 a leg). Returns true when it was written. */
+export function noteEncounter(chart, id) {
+  const L = openLeg(chart); if (!L || typeof id !== 'string' || L.enc.length >= 40) return false;
+  L.enc.push(id); return true;
 }
 
 // ---- regions ----
@@ -153,6 +167,17 @@ export function plan(from, dest, { speed = CRUISE_MS, aboard = null, crew = 1 } 
   return { metres: m, km: m / 1000, bearing: bearing(from, dest), ...e, need, aboard, short, enough: short ? short.food === 0 && short.water === 0 : null };
 }
 
+/** The voyage the weather forecasts for a planned passage: from here to the harbour, as a watch begun now would set it (voyage.js). */
+export function forecastVoyage(g, from, dest) {
+  const v = g.voyage, seed = v && Number.isFinite(v.seed) ? v.seed : ((num(g.day) * 7919 + Math.floor(num(g.time))) >>> 0);
+  return { seed, from: { x: Math.round(from.x), z: Math.round(from.z) }, to: { x: Math.round(dest.x), z: Math.round(dest.z) }, day: num(g.day), time: Math.floor(num(g.time)) };
+}
+/** The planner's forecast row text from weather.forecast()'s answer, or null when there is no forecast to give. */
+export function forecastLine(fc) {
+  if (!fc || typeof fc !== 'object') return null;
+  return typeof fc.text === 'string' && fc.text ? fc.text : 'No fronts expected on the way.';
+}
+
 // ---- words ----
 export const fmtKm = (m) => (m >= 100000 ? `${Math.round(m / 1000)} km` : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 5) * 5} m`);
 export const fmtHours = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${h.toFixed(h < 10 ? 1 : 0)} h` : `${(h / 24).toFixed(1)} days`);
@@ -160,10 +185,10 @@ export const fmtMin = (m) => (m < 1 ? 'under a minute' : m < 90 ? `about ${Math.
 export const gameSecond = (g) => num(g.day) * DAY_SECONDS + num(g.time);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** The journal's Voyages page: one line per leg, newest first. */
-export function logHTML(chart) {
+export function logHTML(chart, names = {}) {
   const legs = chart.log.filter((L) => !L.open);
   const open = openLeg(chart);
   if (!legs.length && !open) return '<p class="twj-empty">No voyages yet. When you sail between seas, each passage is written here.</p>';
-  const row = (L) => `<li><b>${esc(L.from)} to ${esc(L.to)}</b> · day ${L.day0}${L.day1 != null && L.day1 !== L.day0 ? ` to ${L.day1}` : ''} · ${L.km.toFixed(L.km >= 10 ? 0 : 1)} km${L.hrs ? ` · ${fmtHours(L.hrs)} under way` : ''}${L.stores ? ` · ${L.stores.food} food, ${L.stores.water} water crew-days used` : ''}${L.enc && L.enc.length ? ` · ${L.enc.length} encounter${L.enc.length === 1 ? '' : 's'}` : ''}</li>`;
+  const row = (L) => `<li><b>${esc(L.from)} to ${esc(L.to)}</b> · day ${L.day0}${L.day1 != null && L.day1 !== L.day0 ? ` to ${L.day1}` : ''} · ${L.km.toFixed(L.km >= 10 ? 0 : 1)} km${L.hrs ? ` · ${fmtHours(L.hrs)} under way` : ''}${L.stores ? ` · ${L.stores.food} food, ${L.stores.water} water crew-days used` : ''}${L.enc && L.enc.length ? ` · ${[...new Set(L.enc)].map((id) => esc(names[id] || id)).join(', ')}` : ''}</li>`;
   return `<ul>${open ? `<li><b>${esc(open.from)} to ${esc(open.to)}</b> · under way since day ${open.day0} · ${open.km.toFixed(1)} km</li>` : ''}${legs.slice().reverse().map(row).join('')}</ul>`;
 }

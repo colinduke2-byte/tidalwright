@@ -339,7 +339,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
-window.__twChart = createWorldChart({ state, map, boat, journal, cruiseSpeed: () => voyage.cruiseSpeed() });   // the world chart: a World button on the map, the Voyages journal page (worldchart.js)
+window.__twChart = createWorldChart({ state, map, boat, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v) });   // the world chart: a World button on the map, the Voyages journal page (worldchart.js)
 addChartsTab(market, state);   // Charts tab in the market (charts.js)
 createStarNav({ state, stars, journal, camera, uiOpen: panelOpen });   // star charts in the journal, constellation overlay and sextant reading (K)
 const compass = createCompass({ camera, boat, player, ocean, state, map,

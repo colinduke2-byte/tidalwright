@@ -8,13 +8,15 @@
 //   HOOKS: cruiseSpeed() is m/s of the current boat (3.1: passage polars; today the plan's 6 kn); storesAboard() is { food, water } in
 //   crew-days (3.3: stores; today null, which the planner shows as "not tracked yet").
 import { UI, UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
+import { ENCOUNTERS, SEA_ENCOUNTERS } from './encounters.js';
 import { isAction } from './controls-settings.js';
 import {
   STEP, CRUISE_MS, ensureChart, noteRegion as noteRegionRule, regionState, listRegions, destinations, globalPos, decodePts, plan as planRule,
-  beginLeg as beginLegRule, addPoint, endLeg as endLegRule, openLeg, fmtKm, fmtHours, fmtMin, gameSecond, logHTML,
+  beginLeg as beginLegRule, addPoint, noteEncounter, forecastVoyage, forecastLine, endLeg as endLegRule, openLeg, fmtKm, fmtHours, fmtMin, gameSecond, logHTML,
 } from './worldchart-rules.js';
 
 const ROOT = '.twwc';
+const encounterNames = Object.fromEntries([...ENCOUNTERS, ...SEA_ENCOUNTERS].map((E) => [E.id, E.name]));
 const CSS = `
 ${ROOT} { ${UI_VARS} position: fixed; inset: 0; z-index: 46; display: none; background: #071a28; color: var(--ui-ink); font: ${UI.fontSizeMenu}px/${UI.lineHeight} ${UI.fontFamily};
   user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -34,7 +36,7 @@ ${ROOT} .twwc-log { overflow-y: auto; min-height: 3em; }
 ${UI_BASE_CSS(ROOT)}
 `;
 
-export function createWorldChart({ state, map = null, boat = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, storesAboard = () => null, canOpen = () => true } = {}) {
+export function createWorldChart({ state, map = null, boat = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, forecast = null, storesAboard = () => null, canOpen = () => true } = {}) {
   // Region 0 is described from the map (its bounds and the islands you have found), so this module need not import the home package or atlas.js.
   const homePkg = () => ({ id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: map && map.bounds ? map.bounds.maxX : 8000,
     approaches: (map && map.foundIslands ? map.foundIslands : []).map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) });
@@ -44,7 +46,8 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   const regions = () => listRegions(C(), [homePkg(), ...others]);
 
   // ---- journal page: the voyages (journal.js addPage) ----
-  if (journal && journal.addPage) journal.addPage({ id: 'voyages', label: 'Voyages', count: () => { const n = C().log.filter((L) => !L.open).length; return n ? [n, n] : null; }, html: () => logHTML(C()) });
+  if (journal && journal.addPage) journal.addPage({ id: 'voyages', label: 'Voyages', count: () => { const n = C().log.filter((L) => !L.open).length; return n ? [n, n] : null; }, html: () => logHTML(C(), encounterNames) });
+  if (state.on) state.on('encounter', (id) => { noteEncounter(C(), id); });   // the open leg keeps the encounters met on it
 
   // ---- DOM ----
   const style = document.createElement('style'); style.textContent = UI_SCALE_CSS + scalePx(CSS); document.head.appendChild(style);
@@ -60,7 +63,7 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   document.body.appendChild(root);
   const cv = root.querySelector('canvas'), cx = cv.getContext('2d'), sel = root.querySelector('select'), planEl = root.querySelector('.twwc-plan');
   const logEl = root.querySelector('.twwc-log'), stEl = root.querySelector('.twwc-st');
-  let isOpen = false, W = 0, H = 0, dpr = 1, dests = [], destKey = null, lastPlan = null;
+  let fcCache = { k: '', t: null }, isOpen = false, W = 0, H = 0, dpr = 1, dests = [], destKey = null, lastPlan = null;
   const view = { cx: 0, cz: 0, s: 0.005 };   // pixels per metre
   const toX = (x) => W / 2 + (x - view.cx) * view.s, toY = (z) => H / 2 + (z - view.cz) * view.s;
 
@@ -85,10 +88,16 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
     const p = lastPlan = planFor(destKey);
     if (!p) { planEl.innerHTML = '<p>Nothing to plan yet. Tavern talk and charts tell you where other seas lie.</p>'; return; }
     const st = p.aboard ? (p.enough ? `<dd class="good">Enough aboard (${p.aboard.food} food, ${p.aboard.water} water)</dd>` : `<dd class="warn">Short by ${p.short.food} food and ${p.short.water} water crew-days</dd>`) : '<dd>What you carry is not tracked yet</dd>';
+    let fc = null;
+    if (typeof forecast === 'function') {   // the fronts are a pure function of the voyage: worked out again only when the place, the harbour or the hour changes
+      const m = me(), k = `${p.dest.key}|${Math.round(m.x / 500)}|${Math.round(m.z / 500)}|${state.g.day}|${Math.floor((state.g.time || 0) / 600)}`;
+      if (fcCache.k !== k) { let t = null; try { t = forecastLine(forecast(forecastVoyage(state.g, m, p.dest))); } catch (e) { t = null; } fcCache = { k, t }; }
+      fc = fcCache.t;
+    }
     planEl.innerHTML = `<p class="twwc-big">${p.dest.name}</p><dl>
       <dt>Distance</dt><dd>${fmtKm(p.metres)}</dd><dt>Bearing</dt><dd>${String(Math.round(p.bearing) % 360).padStart(3, '0')}°</dd>
       <dt>At sea</dt><dd>about ${fmtHours(p.hours)} at this boat's cruising speed</dd><dt>On watch</dt><dd>${fmtMin(p.passageMin)} of play</dd>
-      <dt>Stores needed</dt><dd>${p.need.food} food and ${p.need.water} water crew-days</dd><dt>Stores aboard</dt>${st}</dl>`;
+      <dt>Stores needed</dt><dd>${p.need.food} food and ${p.need.water} water crew-days</dd><dt>Stores aboard</dt>${st}${fc ? `<dt>Forecast</dt><dd>${fc}</dd>` : ''}</dl>`;
   }
   const wpRegionHome = (d) => d.region === 'home';
   function setWaypoint() {
@@ -166,7 +175,7 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
       if (isOpen || state.paused || !canOpen()) return false;
       if (map && !map.isOpen && !map.open()) return false;
       isOpen = true; root.classList.add('on'); resize(); fit(); fillDestinations(); renderPlan();
-      logEl.innerHTML = logHTML(C()); stEl.textContent = ''; frame(); return true;
+      logEl.innerHTML = logHTML(C(), encounterNames); stEl.textContent = ''; frame(); return true;
     },
     close() { if (!isOpen) return; isOpen = false; root.classList.remove('on'); cancelAnimationFrame(raf); },
     update() { if (!isOpen) return; if (state.paused) { api.close(); return; } renderPlan(); draw(); },   // the chart runs its own frame loop while open, so the page's loop needs no change

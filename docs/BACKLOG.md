@@ -1411,3 +1411,11 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   and a load re-syncs it. A waypoint in another region is skipped (its `at` is not known to voyage.js yet). A front arriving ends the
   watch through the existing weather check (the sea worsening by `PASSAGE.sigmaRise`), tested in fronts.mjs.
 
+
+## Phase 11 task 3.5 (finish): forecast row, route log thinning, open-sea journal entries (wip/p11-chart35, 15 December 2026)
+- Forecast: `createWorldChart({ forecast })` takes `(voyage) => { fronts, text }`; index.html passes `(v) => weather.forecast(v)` (a closure, the weather is made after the chart). `renderPlan` adds a Forecast row: the weather's sentence, or "No fronts expected on the way."; no row when the option is missing or throws. The voyage is `forecastVoyage(g, here, harbour)`: seeded as voyage.js seeds a watch begun now, or by `g.voyage.seed`. Worked out again only when the place (500 m), harbour, day or 10 game minutes change.
+- Route log: a finished leg is thinned to `LEG_CAP` (1000) points, every other point, first and last kept; the whole log still holds 4000. The world chart also writes `encounter` events into the open leg (40 a leg) and the Voyages page names them.
+- Journal: the Encounters page gains an "On the open sea" section (the seven `SEA_ENCOUNTERS`, own count); a first sighting toasts and highlights as the home ones do. Home totals, the summary line and the Rare moments set are unchanged.
+- ETA: the planner uses `voyage.cruiseSpeed()`; tests simulate a watch with `advance()` at 30x: at one reach it matches to 2%, and the cruise ETA is within 15% of the mean over 60 to 150 degrees.
+- Found, not changed: the game clock under a watch runs 30x, a game day is 1200 s, so 100 km at 6 kn is 18 real minutes but about 27 game days of clock, not "one game day" (PHASE11 section 4) and not the 100 km per game day the route fronts assume (weather.js FRONTS.pace). The planner's "sea days" and stores are boat hours / 24. Colin or 3.2/3.3 should settle which.
+- Outside my files: index.html (the forecast closure), docs/TESTING.md.
