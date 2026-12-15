@@ -40,3 +40,20 @@ export const GROUP_OF = Object.fromEntries(sorted.map((x) => [x.e.id, x.group]))
 export const FAR_CORAL = attachJournal(farcoral);
 // Phase 8: attachJournal puts each species' field journal entry (recognise, behaviour, Dr Quayle's note) on it as `journal`.
 export default attachJournal(sorted.filter((x) => x.group !== 'farcoral').map((x) => x.e));
+
+// Phase 12 (task 1.4): species by region. A region package's `life.species` is null (the home rules: the default list above,
+// FAR_CORAL left out) or a list of names, each a group of GROUPS ('farcoral', 'reef', 'batch2' ...) or one species id. The list
+// decides what spawns, bites, sells and is listed there (sealife.js listedHere). Group names win over a species id of the same
+// name. Names that match nothing are kept in `unknown` so the caller can say so.
+/** Region species list -> Set of species ids (with `.unknown`: names that matched nothing), or null for the home rules. */
+export function speciesSet(list) {
+  if (list == null) return null;
+  const out = new Set(), unknown = [], names = Array.isArray(list) ? list : [list];
+  for (const name of names) {
+    if (typeof name !== 'string') { unknown.push(String(name)); continue; }
+    if (Object.prototype.hasOwnProperty.call(GROUPS, name)) { for (const e of GROUPS[name]) out.add(e.id); continue; }
+    if (GROUP_OF[name]) out.add(name); else unknown.push(name);
+  }
+  out.unknown = unknown;
+  return out;
+}

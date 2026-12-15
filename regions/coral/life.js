@@ -9,4 +9,27 @@
 //   schools       null, or the schools table (schools.js)
 // Task 2.2 may add its own keys beside these (for example stations: [{ id, x, z, depth }] for Manta Rock, and the whale shark
 // ground's hours); layout.js SITES names the places.
-export const LIFE = { species: null, birds: null, pelagicSpots: [], schools: null };
+// The far coral chain's species (task 1.4): the whole far coral group (species/farcoral.js, whatever it holds) and the home
+// sea's species that also live on Indo-Pacific reefs and in the open ocean round them. Caribbean, Atlantic, kelp and temperate
+// species are left out, so they do not spawn, bite or sell here. Species ids and group names: species/index.js speciesSet.
+export const SPECIES = [
+  'farcoral',
+  // reef fish
+  'clownfish', 'bluetang', 'moorishidol', 'lionfish', 'raccoonbutterfly', 'greenchromis', 'coraltrout', 'cleanerwrasse', 'sweetlips',
+  'yellowtang', 'unicornfish', 'foxface', 'longnosehawk', 'porcupinefish', 'longhorncowfish', 'cornetfish', 'guineafowlpuffer',
+  'mandarinfish', 'reef-puffer', 'reef-boxfish', 'flashlightfish', 'soldierfish', 'flyinggurnard', 'gardeneel', 'seamoth',
+  'shrimpfish', 'ghostpipefish', 'batfish', 'glassfish', 'snowflakemoray', 'giantmoray', 'ribboneel', 'seakrait',
+  // sharks and rays
+  'whitetip', 'tigershark', 'hammerhead', 'zebrashark', 'wobbegong', 'ribbontail', 'guitarfish', 'manta', 'whaleshark',
+  // the open ocean and the deep beyond the Edge
+  'yellowfin', 'skipjack', 'bigeye', 'narrowbarred', 'gianttrevally', 'bluefintrevally', 'rainbowrunner', 'pilotfish', 'remora',
+  'stripedmarlin', 'marlin', 'sailfish', 'spearfish', 'mahi', 'wahoo', 'flyingfish', 'cobia', 'almaco', 'mola', 'oarfish',
+  'escolar', 'lancetfish', 'hatchetfish', 'anglerfish', 'viperfish', 'fangtooth', 'nautilus', 'seasnake',
+  // invertebrates
+  'paintedcrayfish', 'bandedshrimp', 'peacockmantis', 'giantclam', 'tigercowrie', 'geographycone', 'tritontrumpet', 'spanishdancer',
+  'chromodoris', 'crownofthorns', 'bluelinckia', 'featherstar', 'pineapplecucumber', 'slatepencil', 'blueringed', 'reefsquid',
+  'moonjelly', 'bluedragon', 'tigerprawn',
+  // mammals and turtles (watched, never taken)
+  'dolphin', 'spinner', 'humpback', 'spermwhale', 'dugong', 'turtle', 'hawksbill', 'loggerhead', 'oliveridley', 'leatherback',
+];
+export const LIFE = { species: SPECIES, birds: null, pelagicSpots: [], schools: null };

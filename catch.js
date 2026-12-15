@@ -4,7 +4,7 @@
 // add() hands the fish to state.addCatch, shows a toast saying where it went, and returns where.
 // `entries` keeps every catch landed this session (including ones later sold).
 // The inventory panel lives in inventory-ui.js.
-import SPECIES_DATA from './species/index.js';
+import SPECIES_DATA, { FAR_CORAL } from './species/index.js';
 import { FIND_PRICES } from './activities.js';   // world: beach finds, coconuts (prices live in the table at the top of activities.js)
 import { ruleOf } from './fight.js';
 
@@ -181,10 +181,11 @@ export const LOOT_PRICES = {
 };
 
 // Prices from the species data (species/README.md: price { base, perKg }, or a number = perKg). A `like` variant without
-// a price of its own sells like its base species; protected species have none.
+// a price of its own sells like its base species; protected species have none. Phase 12 (1.4): the far coral species (FAR_CORAL,
+// out of the home list) are priced too, so one caught in the far coral chain sells at its own price wherever it is sold.
 function dataPrices() {
-  const out = {}, byId = new Map(SPECIES_DATA.map((e) => [e.id, e]));
-  for (const e of SPECIES_DATA) {
+  const all = [...SPECIES_DATA, ...FAR_CORAL], out = {}, byId = new Map(all.map((e) => [e.id, e]));
+  for (const e of all) {
     let p = e.price, b = e;
     while (p === undefined && b.like && byId.has(b.like)) { b = byId.get(b.like); p = b.price; }
     if (p == null || e.protected) continue;

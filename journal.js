@@ -417,8 +417,12 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const known = new Set();
   const fresh = new Set();   // entries found since the journal was last opened (highlighted)
   function rebuildKnown() { known.clear(); for (const id of J().s) known.add(id); for (const id of Object.keys(caught())) known.add(id); }
-  const species = ALL_SPECIES();
-  const spById = new Map(species.map((s) => [s.id, s]));
+  const species = ALL_SPECIES();   // the home book: the sets and their rewards count these
+  // Phase 12 (1.4): the far coral species (sealife.js FAR_SPECIES) have pages too. The encyclopedia lists one where the region lists
+  // it (sealife.js listedHere) or once it is in this journal, so at home a new game's book is the home book as it always was.
+  const FAR = (SL.FAR_SPECIES || []).filter((s) => !species.some((h) => h.id === s.id));
+  const spById = new Map([...species, ...FAR].map((s) => [s.id, s]));
+  const book = () => { const x = FAR.filter((s) => known.has(s.id) || (SL.listedHere && SL.listedHere(s))); return x.length ? [...species, ...x] : species; };
 
   function foundIslands() {
     const out = new Set(['home']), m = String(state.g.explored || '').match(/;i=([^;]*)/);
@@ -591,7 +595,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function counts() {
     const isl = foundIslands(), zs = seenZones(), up = underwaterPlaces(), e = J().e;
     return {
-      creatures: [species.filter((s) => known.has(s.id)).length, species.length],
+      creatures: (() => { const b = book(); return [b.filter((s) => known.has(s.id)).length, b.length]; })(),
       encounters: [ENCOUNTERS.filter((E) => e[E.id]).length, ENCOUNTERS.length],
       places: (() => { const sl = seaLandmarks(); return [ISLANDS.filter((I) => isl.has(I.id)).length + ZONES.filter((Z) => zs.has(Z.id)).length + up.filter((p) => p.found).length + sl.filter((p) => p.found).length, ISLANDS.length + ZONES.length + up.length + sl.length]; })(),
       rewards: (() => { const s = sets(); return [s.filter((x) => x.paid).length, s.length]; })(),
@@ -601,7 +605,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   // ---------- the encyclopedia (Creatures page) ----------
   const ui = { q: '', zone: '', rarity: '', status: '', sort: 'habitat', desc: false, sel: null };
   const SORTS = [['habitat', 'Habitat'], ['name', 'Name'], ['rarity', 'Rarity'], ['size', 'Size'], ['depth', 'Depth'], ['price', 'Price']];
-  const GUIDE = new Map(species.map((s, i) => [s.id, i]));
+  const GUIDE = new Map([...species, ...FAR].map((s, i) => [s.id, i]));
   const zoneLabel = (z) => (ZONE_KINDS.find(([k]) => k === z) || [z, z.charAt(0).toUpperCase() + z.slice(1)])[1];
   const zonesText = (sp) => (sp.zones || []).map(zoneLabel).join(', ');
   const statusOf = (sp) => { const a = recOf(sp.id); return caught()[sp.id] != null || (a && a[0] > 0) ? 'caught' : known.has(sp.id) ? 'seen' : 'unknown'; };
@@ -620,7 +624,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     return true;
   }
   function computeShown() {
-    const list = species.filter(matches), cmp = (x, y) => GUIDE.get(x.id) - GUIDE.get(y.id);
+    const list = book().filter(matches), cmp = (x, y) => GUIDE.get(x.id) - GUIDE.get(y.id);
     const I = speciesInfo;
     const price = (s) => I(s).typicalPrice || Infinity;
     const keyed = {
@@ -661,7 +665,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       const groups = [...ZONE_KINDS.map(([k, label]) => [k, label]), [null, 'Rare and elsewhere']];
       for (const [k, label] of groups) {
         const L = shown.filter((s) => groupOf(s) === k); if (!L.length) continue;
-        const all = species.filter((s) => groupOf(s) === k);
+        const all = book().filter((s) => groupOf(s) === k);
         h += `<h2>${esc(label)}<span>${all.filter((s) => known.has(s.id)).length} of ${all.length} found</span></h2><div class="twj-grid sp">${L.map(cardHTML).join('')}</div>`;
       }
     } else h = `<div class="twj-grid sp">${shown.map(cardHTML).join('')}</div>`;
@@ -673,9 +677,9 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     else for (const s of shown.slice(0, 60)) if (known.has(s.id)) wantPortrait(s.id);
   }
   function updateTools() {
-    const f = species.filter((s) => known.has(s.id)).length, c = species.filter((s) => statusOf(s) === 'caught').length;
+    const b = book(), f = b.filter((s) => known.has(s.id)).length, c = b.filter((s) => statusOf(s) === 'caught').length;
     const filtered = ui.q || ui.zone || ui.rarity || ui.status;
-    countEl.innerHTML = `<b>${f} of ${species.length} found</b> · ${c} caught${filtered ? ` · showing ${shown.length}` : ''}`;
+    countEl.innerHTML = `<b>${f} of ${b.length} found</b> · ${c} caught${filtered ? ` · showing ${shown.length}` : ''}`;
     qEl.value = ui.q; for (const k of ['zone', 'rarity', 'status', 'sort']) selEls[k].value = ui[k];
     dirBtn.disabled = ui.sort === 'habitat'; dirBtn.textContent = ui.desc && ui.sort !== 'habitat' ? 'Reversed' : 'Reverse';
     dirBtn.setAttribute('aria-pressed', ui.desc && ui.sort !== 'habitat');

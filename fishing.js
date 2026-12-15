@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { sfx } from './sfx.js';
 import { makeToonMaterial, SHARED } from './shared.js';
-import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
+import { SPECIES, ALL_SPECIES, FAR_SPECIES, buildSpeciesMesh, weightOf, listedHere, regionSpecies, regionSpeciesKey } from './sealife.js';   // (1.4: the region's species)
 import { zoneAt as atlasZoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { TACKLE as TK_LIST, TACKLE_BY as TK_BY, LINE_ITEMS, familyAffinity, tackleAffinity, biteWeight, trollK as tkTrollK, trollSpeedFactor,
   waitFactor, sizeRange, retrieveK, RETRIEVE_TEXT, biteOffChance, snagChance, BAIT_STEAL, normalizeTackle, tackleOk, countOf, addItem, useItem,
@@ -64,20 +64,22 @@ const DEFAULT_ZONES = { sardine: ['flats', 'reef', 'open', 'kelp'], clownfish: [
 // weight (rarity tier, time of day, legends); speed(x, z) multiplies the mean wait (below 1 near a bait ball).
 export const BITE_HOOKS = { weight: null, speed: null };
 const INCIDENTAL = 0.06;   // share of bites an incidental species (fight.js) gets
-let _rodList = [], _rodN = -1;
+let _rodList = [], _rodN = -1, _rodKey = -1;
 /** Species that can be caught on a rod: every species in the data (sealife's own swimmers and the ones other modules draw: cuttlefish,
  *  flatfish, reef-life fish, sharks and rays) that fight.js rodCatchable() allows. Never mammals, turtles or the crater lake fish.
- *  Follows the species list as it grows (legends are added to SPECIES after load). */
+ *  Follows the species list as it grows (legends are added to SPECIES after load). Phase 12 (1.4): only the current region's species
+ *  (sealife.js listedHere); at home that is the list as it always was, and the far coral species join where a region lists them. */
 export function rodSpecies() {
-  if (_rodN !== SPECIES.length) {
-    _rodN = SPECIES.length;
+  if (_rodN !== SPECIES.length || _rodKey !== regionSpeciesKey()) {
+    _rodN = SPECIES.length; _rodKey = regionSpeciesKey();
     const seen = new Set(); _rodList = [];
-    for (const sp of ALL_SPECIES) if (!seen.has(sp.id) && rodCatchable(sp)) { seen.add(sp.id); _rodList.push(sp); }
-    for (const sp of SPECIES) if (!seen.has(sp.id) && rodCatchable(sp)) { seen.add(sp.id); _rodList.push(sp); }
+    for (const sp of ALL_SPECIES) if (!seen.has(sp.id) && rodCatchable(sp) && listedHere(sp)) { seen.add(sp.id); _rodList.push(sp); }
+    for (const sp of SPECIES) if (!seen.has(sp.id) && rodCatchable(sp) && listedHere(sp)) { seen.add(sp.id); _rodList.push(sp); }
+    for (const sp of FAR_SPECIES) if (!seen.has(sp.id) && rodCatchable(sp) && listedHere(sp)) { seen.add(sp.id); _rodList.push(sp); }
   }
   return _rodList;
 }
-const byId = (id) => rodSpecies().find((s) => s.id === id) ?? null;
+const byId = (id) => rodSpecies().find((s) => s.id === id) ?? null;   // (a fish already on the line keeps its species object: see fish.sp)
 export function isJumper(sp) { return sp ? (sp.jumps ?? (JUMPERS.has(sp.id) || profileOf(sp).jump >= 0.4)) : false; }
 export function speciesZones(sp) {
   if (Array.isArray(sp.zones) && sp.zones.length) return sp.zones;
@@ -439,7 +441,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
 
   // ------------------------------------------------------------------ fish meshes (real species meshes, one instance each)
   const fishMeshes = new Map(); let fishMesh = null;
-  let warmQueue = rodSpecies().slice(), warmN = SPECIES.length;
+  let warmQueue = rodSpecies().slice(), warmN = SPECIES.length, warmKey = regionSpeciesKey();
   function meshFor(sp) {
     let f = fishMeshes.get(sp.id);
     if (!f) { const mesh = buildSpeciesMesh(sp, 1); mesh.visible = false; scene.add(mesh); f = { mesh, swim: mesh.geometry.getAttribute('aSwim') }; fishMeshes.set(sp.id, f); }
@@ -735,7 +737,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
 
   // ------------------------------------------------------------------ nets held in place of the rod (nets.js)
   const nets = createNets({ scene, ocean, world, life, camera, host: {
-    isWater, depthAt, zoneAt: (x, z) => zoneAt(x, z), surfaceY, say, note, splash, ring: spawnRing, meshFor, placeFish, species: () => ALL_SPECIES,
+    isWater, depthAt, zoneAt: (x, z) => zoneAt(x, z), surfaceY, say, note, splash, ring: spawnRing, meshFor, placeFish, species: () => regionSpecies(),
     sfx: (name, a) => { try { sfx[name]?.(a); } catch (e) { /* sound is a nicety */ } },
     present: (catches, how) => presentNet(catches, how),
   } });
@@ -1433,7 +1435,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     aboard = !!ctx.aboard && !!B; boatSpeed = aboard ? B.speed : 0;
     if (state === 'idle' && lureId !== tackle.current) setItem(tackle.current);
     if (item.id !== lureId) setItem(lureId);
-    if (warmN !== SPECIES.length) { warmN = SPECIES.length; warmQueue = rodSpecies().filter((s) => !fishMeshes.has(s.id)); }
+    if (warmN !== SPECIES.length || warmKey !== regionSpeciesKey()) { warmN = SPECIES.length; warmKey = regionSpeciesKey(); warmQueue = rodSpecies().filter((s) => !fishMeshes.has(s.id)); }
     if (warmQueue.length && state === 'idle') meshFor(warmQueue.pop());   // build species meshes one per frame
     const held = ctx.held; heldTime = held ? heldTime + dt : 0; twitch = Math.max(0, twitch - dt * 3);
     // T: a tap puts the next bait or lure on; held, it opens the tackle box until it is let go

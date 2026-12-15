@@ -11,7 +11,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const THREE_URL = pathToFileURL(join(ROOT, 'vendor/three.module.js')).href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { if (s === 'three') return { url: ${JSON.stringify(THREE_URL)}, shortCircuit: true }; return n(s, c); }`));
 const R = await import(pathToFileURL(join(ROOT, 'fishrig.js')).href);
-const { default: DATA, GROUP_OF, GROUPS } = await import(pathToFileURL(join(ROOT, 'species/index.js')).href);
+const { default: HOME_DATA, FAR_CORAL, GROUP_OF, GROUPS } = await import(pathToFileURL(join(ROOT, 'species/index.js')).href);
+// Phase 12 (1.4): the far coral species (out of the home list) are checked too. They live in another sea, so they are left out of
+// the home zone loads below.
+const DATA = [...HOME_DATA, ...FAR_CORAL], FAR_IDS = new Set(FAR_CORAL.map((e) => e.id));
 
 const args = process.argv.slice(2), LIST = args.includes('--list'), QUIET = args.includes('--quiet');
 const files = args.filter((a) => !a.startsWith('--')).map((f) => basename(f, '.js'));
@@ -98,7 +101,7 @@ for (const sp of runtime) {
     const sim = R.SEALIFE_BEHAVIOURS.includes(sp.behaviour), n = sim ? sp.beh.groups * sp.beh.count : 0;
     const load = n * (det === 0 ? tf : tn) * (sp.length >= 1 ? 2 : 1);   // big animals also draw in the shadow pass
     if (load > LOAD_MAX) err(id, `${n} animals x ${det === 0 ? tf : tn} triangles = ${load} per view; keep it under ${LOAD_MAX} (smaller groups or school).`);
-    if (sim) for (const z of sp.zones) zoneLoad[z] = (zoneLoad[z] ?? 0) + load * (sp.rarity === 'common' ? 1 : sp.rarity === 'uncommon' ? 0.5 : 0.15);
+    if (sim && !FAR_IDS.has(id)) for (const z of sp.zones) zoneLoad[z] = (zoneLoad[z] ?? 0) + load * (sp.rarity === 'common' ? 1 : sp.rarity === 'uncommon' ? 0.5 : 0.15);
     rows.push([id, GROUP_OF[id], sp.body.plan ?? DATA.find((d) => d.id === id)?.body?.plan, det, tn, tf, n, load, sp.behaviour]);
     const key = JSON.stringify([DATA.find((d) => d.id === id)?.body?.plan, sp.color.dorsal, sp.color.flank, Object.keys(sp.color).sort()]);
     if (looks.has(key)) warn(id, `looks the same as "${looks.get(key)}" (same plan, colours and patterns). Change the palette or pattern so players can tell them apart.`);
@@ -114,7 +117,7 @@ if (LIST) {
 const sim = runtime.filter((s) => R.SEALIFE_BEHAVIOURS.includes(s.behaviour)).length;
 if (!QUIET) for (const w of warns) console.log('warning ' + w);
 for (const e of errors) console.log('ERROR   ' + e);
-console.log(`${runtime.length} species (${sim} swum by sealife, ${runtime.length - sim} handled elsewhere) in ${new Set(Object.values(GROUP_OF)).size} files; `
-  + `zone load ${Object.entries(zoneLoad).map(([z, l]) => z + ' ' + Math.round(l / 1000) + 'k').join(', ')}. `
+console.log(`${runtime.length} species (${sim} swum by sealife, ${runtime.length - sim} handled elsewhere) in ${new Set(Object.values(GROUP_OF)).size} files, ${FAR_IDS.size} of them the far coral chain's; `
+  + `home zone load ${Object.entries(zoneLoad).map(([z, l]) => z + ' ' + Math.round(l / 1000) + 'k').join(', ')}. `
   + (errors.length ? `${errors.length} error(s).` : 'No errors.') + (warns.length ? ` ${warns.length} warning(s).` : ''));
 process.exit(errors.length ? 1 : 0);

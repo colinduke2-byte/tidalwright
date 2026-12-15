@@ -4,11 +4,11 @@
 // Local model space: nose toward +z, y up, x to the animal's left. Spine coordinate s: 0 nose -> 1 tail tip.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
-import { zones as regionZones, inShape, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
+import { zones as regionZones, inShape, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
-import SPECIES_DATA from './species/index.js';
+import SPECIES_DATA, { FAR_CORAL, speciesSet } from './species/index.js';
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
@@ -24,6 +24,32 @@ export const SPECIES = ALL_SPECIES.filter((sp) => SEALIFE_BEHAVIOURS.includes(sp
 const BY_ID = new Map(ALL_SPECIES.map((sp) => [sp.id, sp]));
 /** Any species by id (sealife's own, reef-life visitors, invertebrates), or null. */
 export function speciesById(id) { return BY_ID.get(id) ?? null; }
+// Phase 12 (task 1.4): species by region. FAR_SPECIES are the far coral chain's (species/farcoral.js), resolved like the rest (a `like`
+// may name a home species) but kept out of SPECIES and ALL_SPECIES, so every home list stays as it was. speciesById finds them
+// everywhere, so a far coral fish in a save, the journal or the market is known at home too.
+export const FAR_SPECIES = resolveAll([...SPECIES_DATA, ...FAR_CORAL]).slice(SPECIES_DATA.length);
+for (const sp of FAR_SPECIES) if (!BY_ID.has(sp.id)) BY_ID.set(sp.id, sp);
+const FAR_IDS = new Set(FAR_SPECIES.map((sp) => sp.id));
+// The current region's species (its package's life.species, species/index.js speciesSet): null is the home rules (every species
+// but the far coral ones). key counts the changes, for the caches of other modules (fishing.js rodSpecies).
+const HERE = { set: null, key: 0, list: null };
+function readRegionSpecies() {
+  const L = regionLife(), set = speciesSet(L && L.species != null ? L.species : null);
+  if (set && set.unknown.length) console.warn(`Sea life: this region lists species that do not exist (${set.unknown.join(', ')}); they are left out.`);
+  HERE.set = set; HERE.list = null; HERE.key++;
+}
+onRegionChange(() => readRegionSpecies());
+readRegionSpecies();
+/** True when a species (or id) lives in the current region: it spawns, bites, sells and is listed here. */
+export function listedHere(sp) { const id = typeof sp === 'string' ? sp : sp && sp.id; return HERE.set ? HERE.set.has(id) : !FAR_IDS.has(id); }
+/** Changes whenever the region's species list does (for caches). */
+export const regionSpeciesKey = () => HERE.key;
+/** Every species of the current region: ALL_SPECIES itself at home, else the listed ones of ALL_SPECIES and FAR_SPECIES. */
+export function regionSpecies() {
+  if (!HERE.set) return ALL_SPECIES;
+  if (!HERE.list) HERE.list = [...ALL_SPECIES, ...FAR_SPECIES].filter((sp) => HERE.set.has(sp.id));
+  return HERE.list;
+}
 export { buildSpeciesGeometry, buildSpeciesMesh };
 
 // ---------------------------------------------------------------------------------------------
@@ -897,13 +923,24 @@ export function createSeaLife(scene, world, opts = {}) {
   indexSpecies(SPECIES);
   for (const w of SITES.wreck) if (w.id) setPlace(w.id, w.x, w.z);
   const pops = SPECIES.map((sp, i) => new Population(scene, world, sp, 1000 + i * 7919, F));
+  // Phase 12 (1.4): the far coral swimmers get populations of their own after every home one (so the home seeds stay as they
+  // were); applyRegion() gives a species its zones only where the region lists it, so the rest never wake, build or draw.
+  for (const sp of FAR_SPECIES) if (SEALIFE_BEHAVIOURS.includes(sp.behaviour)) pops.push(new Population(scene, world, sp, 1000 + pops.length * 7919, F));
   Population.all = pops; Population.bigAll = pops.filter((p) => p.sp.length >= BIG_SPAWN_L);
   Population.bigAll.forEach((p, k) => { p.bigBody = true; p.bigIdx = k; });
-  for (const p of pops) if (NO_AMBIENT.has(p.sp.id)) p.zones = new Set();   // no zone wants them: they never wake, build or draw
+  const NO_ZONES = new Set();
+  function applyRegion() {
+    for (const p of pops) {
+      p.listed = listedHere(p.sp);
+      p.zones = p.listed && !NO_AMBIENT.has(p.sp.id) ? new Set(p.sp.zones ?? ['reef', 'open']) : NO_ZONES;   // NO_AMBIENT: no zone wants them: they never wake, build or draw
+    }
+    indexSpecies(HERE.set ? pops.filter((p) => p.listed).map((p) => p.sp) : SPECIES);   // rarity's rare counts: the region's own species (home: SPECIES, as before)
+  }
+  applyRegion();
   // Mesh streaming: a species gets its mesh when one of its zones is near the focus (a few per frame within a time
   // budget), and loses it after keepS seconds out of range. Its groups are placed when the mesh is ready.
   const BUILD_MS = opts.buildMs ?? 4, KEEP_S = opts.keepS ?? 60, queue = [];
-  const stats = { species: pops.length, built: 0, builds: 0, disposals: 0, buildMs: 0, maxFrameMs: 0, startMs: 0, queued: 0, bytes: 0 };
+  const stats = { species: pops.filter((p) => p.listed).length, built: 0, builds: 0, disposals: 0, buildMs: 0, maxFrameMs: 0, startMs: 0, queued: 0, bytes: 0 };
   const countBuilt = () => { let n = 0, b = 0; for (const p of pops) if (p.mesh) { n++; b += p.bytes(); } stats.built = n; stats.bytes = b; };
   function buildNow(p, initial) {
     const ms = p.build(); stats.builds++; stats.buildMs += ms;
@@ -912,7 +949,7 @@ export function createSeaLife(scene, world, opts = {}) {
     return ms;
   }
   function want(p) { return p.wants(F.kinds); }
-  if (opts.eager) for (const p of pops) p.build();  let envHour = null;
+  if (opts.eager) for (const p of pops) if (p.listed) p.build();  let envHour = null;
   const readEnv = () => { if (envHour) { const h = envHour(); if (Number.isFinite(h)) ENV.hour = h; } ENV.night = 1 - dayness(ENV.hour); ENV.sleep = clamp((ENV.night - 0.2) / 0.6, 0, 1); };
   let started = false, zoneT = 0;
   stats.ctorMs = performance.now() - t0;
@@ -925,7 +962,7 @@ export function createSeaLife(scene, world, opts = {}) {
   const TIER_K = { common: 1, uncommon: 0.6 };
   const always = (p) => { const t = tierOf(p.sp); return t === 'rare' || t === 'legendary'; };
   function roster(dt) {
-    if ((rosterT -= dt) <= 0) { rosterT = ROSTER_S; for (const p of pops) p.key = Math.pow(rrng(), 1 / (TIER_K[tierOf(p.sp)] ?? 1)); }
+    if ((rosterT -= dt) <= 0) { rosterT = ROSTER_S; for (const p of pops) if (p.listed) p.key = Math.pow(rrng(), 1 / (TIER_K[tierOf(p.sp)] ?? 1)); }   // (only the region's species draw: home draws as before)
     cand.length = 0;
     for (const p of pops) { p.benched = false; if (want(p) && !always(p)) cand.push(p); }
     cand.sort((a, b) => (b.key + (b.present > 0 ? 0.35 : 0)) - (a.key + (a.present > 0 ? 0.35 : 0)));
@@ -971,7 +1008,7 @@ export function createSeaLife(scene, world, opts = {}) {
   // A region change (2.5): the zones round the focus are another sea's, so every group starts afresh at the next update
   // (as after a teleport: reset), in the zones that suit it there.
   let regionReset = false;
-  const offRegion = onRegionChange(() => { regionReset = true; });
+  const offRegion = onRegionChange(() => { applyRegion(); regionReset = true; });   // (1.4: the region's species first; readRegionSpecies ran before, at import)
   const api = {
     populations: pops, offShift, offRegion,
     /** Zone kinds near the focus (from the last check) and the species currently awake, for debugging and HUDs. */
