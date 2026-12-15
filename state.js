@@ -57,6 +57,11 @@ const SAVE_SLOTS = FILE_KEYS.filter((k) => k.startsWith('tidewright.save.'));   
 export function createGameState() {
   const listeners = new Map();
   const seen = new Map();      // save key -> the text this page last loaded or wrote under it (null: none was there at New game)
+  // A load holds the world until the lead has put the boat where the save says (worldApplied(), index.html applyWorld): a load
+  // handler that saves (an achievement earned by the 'change' event) would otherwise write the new game's spawn over the loaded
+  // place. A save asked for by the load's own events is owed and written once the world is applied; any other save meanwhile
+  // (closing the window while a region loads) writes the loaded world as it is, never writeWorld().
+  const loadHold = { on: false, inLoad: false, owed: false };
   const interactables = [];
   const S = {
     g: emptyGame(),
@@ -178,7 +183,9 @@ export function createGameState() {
     store: saveStore,
     /** now: write to the disk before returning (manual save, Quit, closing the window), so a failure shows at once. */
     save({ now = false } = {}) {
-      try { if (S.writeWorld) S.g.world = S.writeWorld(); S.g.savedAt = Date.now();   // (the wall-clock time of this save: Restore a backup shows it, backup-restore.js; no game rule reads it)
+      if (loadHold.inLoad && !now) { loadHold.owed = true; return true; }
+      loadHold.owed = false;
+      try { if (S.writeWorld && !loadHold.on) S.g.world = S.writeWorld(); S.g.savedAt = Date.now();   // (the wall-clock time of this save: Restore a backup shows it, backup-restore.js; no game rule reads it)
       const text = JSON.stringify(S.g); S.store.setItem(S.saveKey, text, { now }); seen.set(S.saveKey, text); S.emit('saved'); return true; }
       catch (e) { return false; }
     },
@@ -199,12 +206,19 @@ export function createGameState() {
         const parsed = JSON.parse(raw), g = migrate(parsed); if (!g) return false;
         if (versionOf(parsed) < SAVE_VERSION && S.store.keepOriginal) { try { S.store.keepOriginal(S.saveKey, raw); } catch (e) { /* a failed spare copy never stops the load */ } }   // an older save: keep its text as it was, once, before the first save over it
         const id = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));   // before S.g changes: a bad save fails without leaving half of itself loaded
-        S.g = g; nextId = id;
+        S.g = g; nextId = id; loadHold.on = !!S.writeWorld; loadHold.owed = false;
         for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // (creative.js may move a loaded game to its own slot)
-        S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
+        loadHold.inLoad = loadHold.on;
+        try { S.emit('load', g); S.emit('money', g.money); S.emit('change'); } finally { loadHold.inLoad = false; }
+        return true;
       } catch (e) { return false; }
     },
+    /** The lead calls this once the loaded world is in place (index.html applyWorld): saves run again, and an owed one is written now. */
+    worldApplied() { const owed = loadHold.on && loadHold.owed; loadHold.on = false; loadHold.owed = false; if (owed) S.save(); },
+    /** True from a load until worldApplied(): a save keeps the loaded world. */
+    get worldHeld() { return loadHold.on; },
     newGame() {
+      loadHold.on = false; loadHold.owed = false;
       for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // New game was confirmed over these
       S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
     deleteSave() { try { S.store.removeItem(S.saveKey); } catch (e) { /* storage blocked */ } },

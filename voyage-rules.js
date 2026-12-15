@@ -179,3 +179,15 @@ export function cleanWatch(w) {
   const n = (v, d = 0) => (Number.isFinite(v) ? v : d);
   return { on: true, compass: !!w.compass, twa: wrapPi(n(w.twa)), hdg: wrapPi(n(w.hdg)), v: clamp(n(w.v), 0, 30), km: Math.max(0, n(w.km)), t0: n(w.t0), leg: !!w.leg, made: !!w.made };
 }
+
+/** Landfall (it closes a voyage between regions, voyage.js): a voyage that has been out on the open sea (`v.sea`) makes landfall
+ *  in a content region (inside its ring: the region loader has arrived, so the region is not the open sea) once the boat is
+ *  anchored, moored or beached (stopped where the water is shallower than her draught) within LANDFALL.near metres of the
+ *  edge of one of its islands. */
+export const LANDFALL = { near: 2000, beachedSpeed: 0.5 };
+/** c: { sea, region, anchored, moored, depth, draught, speed, land } (land: metres to the nearest island edge). */
+export function isLandfall(c) {
+  if (!c || !c.sea || !c.region || c.region === 'open') return false;
+  const beached = Number.isFinite(c.depth) && c.depth < c.draught && Math.abs(c.speed || 0) < LANDFALL.beachedSpeed;
+  return (!!c.anchored || !!c.moored || beached) && c.land < LANDFALL.near;
+}

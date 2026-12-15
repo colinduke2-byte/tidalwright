@@ -3,7 +3,9 @@
 //
 //   chart.regions[id] = { name, at: {x, z}, half, state: 'heard' | 'charted' }   regions the player knows of (home is always charted;
 //                       a region with a saved fog string `explored` counts as charted too)
-//   chart.log         = legs, oldest first: { id, from, to, day0, day1, km, hrs, stores, enc, open?, pts }
+//   chart.log         = legs, oldest first: { id, from, to, day0, day1, km, hrs, stores, enc, open?, pts, vid? }
+//                       vid: the voyage the leg belongs to (voyage.js); the watches of one voyage carry on one leg (reopenLeg), so
+//                       hrs and stores add up over its watches
 //                       pts is flat integers in 64 m units: the first point absolute (x, z), then one delta (dx, dz) per point. A point is
 //                       added every 500 m under way; the log keeps at most 4000 points in all, dropping the oldest first.
 //   Positions are global metres: the region's origin (ix, iz in 4096 m steps) plus the local position.
@@ -73,10 +75,16 @@ export function thinLeg(L, cap = LEG_CAP) {
 export const openLeg = (chart) => { const L = chart.log[chart.log.length - 1]; return L && L.open ? L : null; };
 
 /** Start a leg. `t0` is the absolute game second (day * DAY_SECONDS + time). */
-export function beginLeg(chart, { from, to, day0 = 0, id = null }) {
+export function beginLeg(chart, { from, to, day0 = 0, id = null, vid = null }) {
   const old = openLeg(chart); if (old) endLeg(chart, { day1: old.day0 });
   const L = { id: id ?? `leg${chart.log.length + 1}-${day0}`, from: String(from), to: String(to), day0: num(day0), day1: null, km: 0, hrs: 0, stores: null, enc: [], open: true, pts: [] };
+  if (vid != null) L.vid = String(vid);
   chart.log.push(L); return L;
+}
+/** Open the last leg again (the next watch of the same voyage carries on it). Only the last leg, and only a closed one. */
+export function reopenLeg(chart, L) {
+  if (!L || L.open || chart.log[chart.log.length - 1] !== L) return false;
+  L.open = true; return true;
 }
 /** Add a global position to the open leg if it is 500 m or more from the last point. Returns true when a point was added. */
 export function addPoint(chart, x, z) {
@@ -94,8 +102,8 @@ export function addPoint(chart, x, z) {
 /** Close the open leg. `hrs` is the time under way in hours, `stores` { food, water } used in crew-days, `enc` the encounter ids met. */
 export function endLeg(chart, { day1, hrs, stores = null, enc = null } = {}) {
   const L = openLeg(chart); if (!L) return null;
-  thinLeg(L); delete L.open; L.day1 = num(day1, L.day0); L.hrs = Math.round(num(hrs) * 10) / 10;
-  if (stores) L.stores = { food: num(stores.food), water: num(stores.water) };
+  thinLeg(L); delete L.open; L.day1 = num(day1, L.day0); L.hrs = Math.round((num(L.hrs) + num(hrs)) * 10) / 10;   // (adds: a reopened leg)
+  if (stores) { const p = L.stores, add = (a, b) => Math.round((num(a) + num(b)) * 10) / 10; L.stores = p ? { food: add(p.food, stores.food), water: add(p.water, stores.water) } : { food: num(stores.food), water: num(stores.water) }; }
   if (Array.isArray(enc)) L.enc = enc.slice(0, 40).map(String);
   return L;
 }

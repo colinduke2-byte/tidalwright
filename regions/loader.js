@@ -12,6 +12,13 @@
 //   loader.state               'home', 'sea', 'fetching', 'warming', 'arriving', a region's id, or 'held' (region.js was switched
 //                              by someone else, a test: the loader waits until it is back on the region it set)
 //   loader.jump(id)            dev and tests: fetch, then cross at once (home -> open sea -> id); resolves to the package
+//   loader.ready(id)           a loaded save (index.html applyWorld): true when enter(id) can run at once (the package is here, or
+//                              none is needed: home, the open sea, a region this build does not know)
+//   loader.prefetch(id)        fetch the package of region id (no crossing); resolves when ready(id) is true
+//   loader.enter(id, ox, oz)   a loaded save: put the world in region id at once, before the boat is placed. ox, oz: the saved origin
+//                              (global metres, whole 4096 m steps), used on the open sea; a content region stands on its own `at`.
+//                              A region this build cannot load: the open sea at the saved origin. Returns null, or the sentence
+//                              to show the player when the save could not be put where it was made.
 //
 // The crossings:
 //   Leave   past a region's ring (its furthest island edge from its centre plus RING_MARGIN, 7500 m: clear of landproxy.js
@@ -132,6 +139,23 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     get state() { return state; },
     get current() { return cur; },
     want(id) { if (!regs.has(id)) return false; wanted = id; return true; },
+    ready(id) { const R = regs.get(id); return !R || R.status === 'ready' || R.status === 'failed'; },
+    prefetch(id) { const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },
+    enter(id, ox = 0, oz = 0) {
+      const R = regs.get(id), text = R || id === OPEN.id || id === 'open-sea' ? null : `This save was made in ${id}, which this build cannot load. Your boat is on the open sea where it was saved.`;   // ('open-sea': the first v3 saves' name for it)
+      if (R && R.status === 'ready' && R.pkg) {
+        if (cur !== R.pkg) {
+          if (cur !== OPEN) leave(regs.get(cur.id));
+          if (warmer) while (warmer.pending) warmer.step();
+          arrive(R); note('load ' + id);
+        }
+        state = R.id; return null;   // (home's state is 'home', as its id)
+      }
+      if (cur !== OPEN) leave(regs.get(cur.id));
+      shiftTo(ox, oz);   // (the weather keeps the frame it has, as on leaving a region)
+      state = 'sea'; note('load ' + id, [ox, oz]);
+      return R ? `The ${id} region could not be loaded. Your boat is on the open sea where it was saved.` : text;
+    },
     /** Dev and tests: cross to region `id` at once (leaving the current one for the open sea first). Resolves to its package. */
     async jump(id) {
       const R = regs.get(id); if (!R) throw new Error(`There is no region called ${id}.`);
