@@ -422,13 +422,9 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { S.update(); guestStep(); hostAsk(dt || 0); publishWatch(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { S.update(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
     join, joinable, agree, get asking() { return ask ? { id: ask.id, left: ask.left, ok: [...ask.ok] } : null; }, get fleet() { return { crew: [...run.crew], pending: G.pending, hostOn: G.hostOn }; },
-    syncWeather, destination,
-
-    update(dt, t) { S.update(); landfallCheck(dt); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
-    start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
     syncWeather, destination, landfall,
     get on() { return run.on; }, get watch() { return run.on ? run.W : null; }, get lastWhy() { return run.why; },
     debug: { run, conditions },
