@@ -32,6 +32,7 @@ import { SITES as BAIT_SITES } from './sealife.js';
 import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
+import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where the far seas lie, for Tam's talk of them
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -44,6 +45,13 @@ const RUMOUR_PRICE = 8, BUCKET_PRICE = 40;
 const CARD8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const bearingWord = (fx, fz, tx, tz) => CARD8[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` : `${Math.round(m / 50) * 50} m`);
+// Phase 12 (3.1): far seas Old Tam has heard of. Hearing one puts its region on the world chart as heard of (state 'heardOf',
+// worldchart.js). From day FAR_DAY he tells it first, until it is heard or the region is known some other way (its chart, a visit).
+const FAR_DAY = 7;
+export const FAR_RUMOURS = [
+  { region: 'coral', name: 'The far coral chain',
+    text: (dir, km) => `"A trader's mate swore to me there are coral islands about ${km} km ${dir} of here: a great ring of reef round a lagoon, and water so clear you can see your anchor on the bottom. Carry water and food for two days if you go."` },
+];
 
 // The people of Gullhaven. stops: named spots (see layout.spots) they walk between by day. home: the door they go in at (layout.doors),
 // bed: the hour they go indoors (they set off early enough to arrive then), rise: the hour they come out; late: they stand about at the
@@ -1134,6 +1142,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (extra.bench) { const Bn = extra.bench; const bx = Bn.x ?? Bn.cx, bz = Bn.z ?? Bn.cz; if (Number.isFinite(bx) && Number.isFinite(bz)) out.push({ id: 'eruption', src: 'seafloor', name: 'The Pillow Fields', x: bx, z: bz, text: `Off Emberpeak the sea floor still grows. Dive the lava fields ${bearingWord(GULL.x, GULL.z, bx, bz)} of here at night and you may see it glow, if you are lucky and careful. Keep your distance when it does.` }); }
     if (extra.stories) for (const St of extra.stories) if (STORY_HOOKS[St.id]) { const H = STORY_HOOKS[St.id]; out.push({ id: 'wreck-' + St.id, src: 'wrecks', name: St.name, x: H.x, z: H.z, text: H.text.replace('{dir}', Number.isFinite(H.x) && Number.isFinite(H.z) ? bearingWord(GULL.x, GULL.z, H.x, H.z) : 'out')}); }
     for (const list of extra.rumourMods) for (const r of list) if (r && r.id && r.text) out.push({ src: 'module', x: NaN, z: NaN, ...r, id: 'mod-' + r.id });
+    for (const F of FAR_RUMOURS) {   // Phase 12 (3.1): the far seas, until the region is on the world chart
+      const K = KNOWN.find((k) => k.id === F.region), known = state.g.chart && state.g.chart.regions && state.g.chart.regions[F.region];
+      if (!K || (known && (known.state || known.explored))) continue;
+      out.push({ id: 'far-' + F.region, src: 'farsea', region: F.region, name: F.name, x: NaN, z: NaN, timely: (state.g.day | 0) >= FAR_DAY,
+        text: F.text(bearingWord(GULL.x, GULL.z, K.at.x, K.at.z), Math.round(Math.hypot(K.at.x - GULL.x, K.at.z - GULL.z) / 10000) * 10) });
+    }
     // rumour sources registered by other modules: town.addRumours({ source, list() -> [{ id, text, where?: {x, z}, heard? }], hear(id) })
     for (const P of providers) {
       let list = null; try { list = P.list(); } catch (e) { list = null; }
@@ -1161,11 +1175,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (state.g.money < RUMOUR_PRICE) return { ok: false, reason: `A drink costs ${RUMOUR_PRICE} coins and you have ${state.g.money}.` };
     const pool = rumourPool(); if (!pool.length) return { ok: false, reason: 'Nobody has anything new to tell tonight.' };
     const fresh = pool.filter((r) => !R.heard.includes(r.id) && !(r.key && state.g.found && state.g.found[r.key]));
-    const timely = fresh.filter((r) => r.timely), list = timely.length ? timely : fresh.length ? fresh : pool, rng = mulberry(hash(`${state.g.day}|${(missions && missions.data().seed) || 0}`));
+    const far = fresh.filter((r) => r.region && r.timely), timely = fresh.filter((r) => r.timely), list = far.length ? far : timely.length ? timely : fresh.length ? fresh : pool, rng = mulberry(hash(`${state.g.day}|${(missions && missions.data().seed) || 0}`));
     const r = list[Math.floor(rng() * list.length)];
     state.addMoney(-RUMOUR_PRICE); R.day = state.g.day;
     if (r.prov && typeof r.prov.hear === 'function') { try { r.prov.hear(r.orig); } catch (e) { /* ignore */ } }
-    if (r.ev) { const E = get('events'); try { E && E.hear && E.hear(r.ev); } catch (e) { /* ignore */ } } R.heard.push(r.id); if (R.heard.length > 60) R.heard.shift(); R.last = String(r.text).slice(0, 400);
+    if (r.ev) { const E = get('events'); try { E && E.hear && E.hear(r.ev); } catch (e) { /* ignore */ } }
+    if (r.region) state.emit('heardOf', r.region, 'heard');   // Phase 12 (3.1): the world chart puts the far sea on (worldchart.js)
+    R.heard.push(r.id); if (R.heard.length > 60) R.heard.shift(); R.last = String(r.text).slice(0, 400);
     if (Number.isFinite(r.x) && Number.isFinite(r.z)) addMapMark('rumour-' + r.id, `Rumour: ${r.name}`, r.x, r.z, 'landmark-rumour');
     state.emit('change'); state.save && state.save();
     return { ok: true, rumour: r };
@@ -1205,7 +1221,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function closePanel() { if (!open) return; open = null; root.remove(); state.paused = wasPaused; }
   function act(a, d) {
     if (a === 'close') return closePanel();
-    if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
+    if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = r.rumour.region ? 'The far sea is on your world chart now (M, then World).' : Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
     if (a === 'bucket') {
       if (missions && missions.bucket) { note = 'You already have a bait bucket.'; noteBad = true; }
       else if (state.g.money < BUCKET_PRICE) { note = `A bait bucket costs ${BUCKET_PRICE} coins and you have ${state.g.money}.`; noteBad = true; }

@@ -2,7 +2,12 @@
 // the regions you have charted or heard of, your route log and a voyage planner. map.js stays the chart of the region you are in.
 //
 //   createWorldChart({ state, map, boat, journal?, packages?, cruiseSpeed?, storesAboard?, canOpen? }) -> { open(), close(), isOpen, update(dt),
-//     noteRegion(pkg, state), beginLeg(meta), recordPoint(), endLeg(meta), plan(destKey) }
+//     noteRegion(pkg, state), learn(id, state), beginLeg(meta), recordPoint(), endLeg(meta), plan(destKey) }
+//   Phase 12 (3.1): how a far region gets on the chart. Old Tam's rumour (town.js, state 'heardOf' (id, 'heard')) and the region's chart
+//   from the market (charts.js `region`, state 'chart') put it on, and so does coming into it (charted). learn(id) writes what the
+//   loader knows (regions/loader.js KNOWN: its place) at once, then its name, size and approaches from its package, so the planner
+//   offers its harbours. Each player's knowledge is their own save's: in co-op a guest hears and buys for themselves, and a guest who
+//   crosses with the fleet has the region charted on arrival like the host.
 //   Opens from a button the chart adds to the map's panel (map.root). Nothing is drawn or recorded unless the player opens it or a voyage
 //   calls beginLeg/recordPoint/endLeg (task 3.x), so the home sea behaves as before. Everything it saves goes to state.g.chart.
 //   HOOKS: cruiseSpeed() is m/s of the current boat (3.1: passage polars; today the plan's 6 kn); storesAboard() is { food, water } in
@@ -10,7 +15,9 @@
 import { UI, UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { ENCOUNTERS, SEA_ENCOUNTERS } from './encounters.js';
 import { isAction } from './controls-settings.js';
-import { isHome } from './region.js';
+import { isHome, onRegionChange } from './region.js';
+import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): the regions a voyage can reach
+import { chartById } from './charts.js';
 import {
   STEP, CRUISE_MS, ensureChart, noteRegion as noteRegionRule, regionState, listRegions, destinations, globalPos, decodePts, plan as planRule,
   beginLeg as beginLegRule, addPoint, noteEncounter, forecastVoyage, forecastLine, endLeg as endLegRule, openLeg, fmtKm, fmtHours, fmtMin, gameSecond, logHTML,
@@ -50,6 +57,24 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   if (journal && journal.addPage) journal.addPage({ id: 'voyages', label: 'Voyages', count: () => { const n = C().log.filter((L) => !L.open).length; return n ? [n, n] : null; }, html: () => logHTML(C(), encounterNames) });
   if (state.on) state.on('encounter', (id) => { noteEncounter(C(), id); });   // the open leg keeps the encounters met on it
 
+  // ---- far regions: heard of, charted (Phase 12 3.1; see the header) ----
+  const known = (id) => KNOWN.find((k) => k.id === id && !k.dev && id !== 'home') || null;
+  let refill = null;   // the planner's list is filled again once a package arrives
+  function learn(id, st = 'heard') {
+    const K = known(id); if (!K) return Promise.resolve(false);
+    const r = C().regions[id];
+    noteRegionRule(C(), { id, name: (r && r.name) || id, at: K.at, half: (r && r.half) || 8000, approaches: r && r.approaches }, st);
+    return Promise.resolve(K.load()).then((pkg) => { if (pkg) noteRegionRule(C(), pkg, st); if (refill) refill(); return true; }, () => true);
+  }
+  const syncCharts = () => { for (const id of (state.g && state.g.charts) || []) { const c = chartById(id); if (c && c.region && regionState(C(), c.region) !== 'charted') learn(c.region, 'charted'); } };
+  if (state.on) {
+    state.on('heardOf', (id, st) => { learn(id, st === 'charted' ? 'charted' : 'heard'); });
+    state.on('chart', (id) => { const c = chartById(id); if (c && c.region) learn(c.region, 'charted'); });
+    state.on('load', syncCharts);
+  }
+  syncCharts();
+  onRegionChange((pkg) => { if (pkg && known(pkg.id) && !pkg.open) noteRegionRule(C(), pkg, 'charted'); });   // coming into a far region charts it
+
   // ---- DOM ----
   const style = document.createElement('style'); style.textContent = UI_SCALE_CSS + scalePx(CSS); document.head.appendChild(style);
   const root = document.createElement('div'); root.className = 'twwc'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'World chart');
@@ -76,6 +101,7 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
 
   // ---- the planner ----
+  refill = () => { if (isOpen) { fillDestinations(); renderPlan(); } };
   function fillDestinations() {
     dests = destinations(regions()); const keep = destKey;
     sel.innerHTML = dests.length ? dests.map((d) => `<option value="${d.key}">${d.name}</option>`).join('') : '<option value="">No harbour known yet</option>';
@@ -182,6 +208,8 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
     update() { if (!isOpen) return; if (state.paused) { api.close(); return; } renderPlan(); draw(); },   // the chart runs its own frame loop while open, so the page's loop needs no change
     /** Put a region on the chart: 'heard' (a rumour) or 'charted'. For the loader, the tavern and the chart shop (3.x). */
     noteRegion(pkg, st = 'heard') { return noteRegionRule(C(), pkg, st); },
+    /** Put a known region (regions/loader.js KNOWN) on the chart by id: 'heard' or 'charted'. Resolves once its package filled it in. */
+    learn,
     /** Voyage hooks (3.x): begin a leg, call recordPoint() each frame at sea (it adds a point every 500 m), end the leg. Positions are global. */
     beginLeg(meta) { return beginLegRule(C(), { day0: state.g.day, ...meta }); },
     /** For tests and replays: add an explicit global position to the open leg. */

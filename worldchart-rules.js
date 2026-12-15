@@ -155,6 +155,33 @@ export function destinations(regions) {
   return out;
 }
 
+// ---- the waypoint's origin mark (Phase 12 task 3.1) ----
+// A waypoint is saved in the local metres of where it was set. At home that is { x, z } as before (the home origin never moves).
+// Anywhere else it carries its region, the origin it was set under in 4096 m steps (ox, oz) and its global place (gx, gz), so one
+// set on the open sea, where the origin follows the boat, still marks the same water after a shift. The world chart's planner
+// writes { x, z, region, gx, gz } for a harbour of another region (worldchart.js); voyage.js reads gx, gz as the destination.
+/** The waypoint to save for local (x, z) set in region `rg` while the origin stands at `origin` ({ x, z } metres). */
+export function markWaypoint(x, z, rg, origin) {
+  if (!rg || rg === 'home') return { x, z };
+  const ox = Math.round(num(origin && origin.x) / STEP), oz = Math.round(num(origin && origin.z) / STEP);
+  return { x, z, region: rg, ox, oz, gx: Math.round(ox * STEP + x), gz: Math.round(oz * STEP + z) };
+}
+/** Where a saved waypoint lies now, in local metres, for region `rg` with the origin at `origin`; null when it is not on this chart.
+ *  Its own region's: x, z, moved by the origin's shift since it was set (a waypoint with no mark: as saved, the region's origin is
+ *  its own `at`). Another region's place with a global place (gx, gz), or a home one: that place, so the map and its edge marker point
+ *  at it from wherever you are. */
+export function waypointHere(w, rg, origin) {
+  if (!w || !Number.isFinite(w.x) || !Number.isFinite(w.z)) return null;
+  const ox = num(origin && origin.x), oz = num(origin && origin.z);
+  if ((w.region || 'home') === (rg || 'home')) {
+    if (!Number.isFinite(w.ox) || !Number.isFinite(w.oz)) return { x: w.x, z: w.z };
+    return { x: w.x + w.ox * STEP - ox, z: w.z + w.oz * STEP - oz };
+  }
+  if (Number.isFinite(w.gx) && Number.isFinite(w.gz)) return { x: w.gx - ox, z: w.gz - oz };
+  if ((w.region || 'home') === 'home') return { x: w.x - ox, z: w.z - oz };   // a home waypoint: the home sea stands at (0, 0)
+  return null;
+}
+
 // ---- the planner ----
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 /** Compass bearing in degrees, 0 = north (north is -z, as on the map). */

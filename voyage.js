@@ -121,6 +121,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (v && isXZ(v.dest)) return { x: v.dest.x, z: v.dest.z };
     const wp = state.g.waypoint;
     if (!isXZ(wp)) return null;
+    if (Number.isFinite(wp.gx) && Number.isFinite(wp.gz)) return { x: wp.gx, z: wp.gz };   // its global place (the planner's, or the origin mark of one set away from home, Phase 12 3.1)
     if (wp.region && wp.region !== REGION.id) return Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;   // another region's harbour: its global place (the planner's gx, gz), else skipped
     const at = (REGION.pkg && REGION.pkg.at) || { x: 0, z: 0 };
     return { x: at.x + wp.x, z: at.z + wp.z };
@@ -235,7 +236,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     const rg = REGION.id, was = lastRg; lastRg = rg;
     if (rg !== 'open' || was === 'open' || isGuest()) return;
     const g = state.g, wp = g.waypoint, v0 = V();
-    const toRg = isXZ(wp) && wp.region && wp.region !== was ? wp.region : null, dest = toRg && Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;
+    const toRg = isXZ(wp) && wp.region && wp.region !== was && wp.region !== 'open' ? wp.region : null, dest = toRg && Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;
     if (v0 && typeof v0 === 'object' && !(v0.watch && v0.watch.made)) return;   // a voyage under way already (a hand-set one, a test)
     let v = v0;
     if (v && typeof v === 'object') {   // the watch that carried her over the ring: its own record is the voyage now

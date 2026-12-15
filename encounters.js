@@ -33,6 +33,10 @@
 //                                conditions and steps, same encounters with the same animals, places and outcomes
 //   encounters.setLand(fn)       fn(x, z) -> { x, z, name } | null: where land lies, for the birds (default: the nearest island
 //                                of region.js within 30 km). voyage.js can point it at the destination's approach.
+// Phase 12 (3.1), signs of land at the end of a passage: the open sea's package has no islands, so out there the land is the known
+// regions' (regions/loader.js KNOWN, not the dev ones), their islands put in local metres through the origin (landIslands below).
+// Within LAND_SIGNS of a shore, the last few hours of a watch, land birds (at dawn and dusk) and drifting coconuts (by day, on a
+// voyage) point the way. Mid-ocean there is no land within reach and neither comes.
 // The voyage's stores (g.voyage.stores = { water, food } in crew-days, task 3.3) are read and written only through
 // voyageStores() and addStores() below, which tolerate a voyage with no stores yet; with no voyage the trader has nothing to sell.
 import * as THREE from 'three';
@@ -50,7 +54,8 @@ import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
 import { PoseFilter } from './swimpose.js';
-import { onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // drawn pose: capped turn, pitch and roll rates, banking, arch, a beat that follows speed
+import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): the regions whose land a voyage can sight
+import { ORIGIN, onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // drawn pose: capped turn, pitch and roll rates, banking, arch, a beat that follows speed
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -379,6 +384,9 @@ export const SEA_ENCOUNTERS = [
   { id: 'landbirds', name: 'Birds pointing to land', species: null,
     hint: 'Birds that sleep ashore fly a straight line home at dusk and out at dawn.',
     first: '' },   // the birds say their own line: where they are going, against the bow
+  { id: 'coconuts', name: 'Coconuts drifting from land', species: null,
+    hint: 'A coconut floats for months, but a green one has not been long off the tree.',
+    first: '' },   // they say their own line, against the bow, as the birds do (Phase 12 3.1)
   { id: 'bottle', name: 'A bottle with a note', species: null,
     hint: 'Something glints on the swell now and then.',
     first: 'A corked bottle is bobbing on the swell. Bring her alongside and fish it out.' },
@@ -389,7 +397,8 @@ export const SEA_KINDS = {
   derelict: { region: EVERYWHERE, chance: 0.003, cooldown: 6000, cond: (c) => day(c.hour) && c.storm < 0.5 && c.onBoat && c.land > 3000 },
   castaway: { region: EVERYWHERE, chance: 0.003, cooldown: 7200, cond: (c) => c.hour > 6 && c.hour < 19 && c.storm < 0.5 && c.onBoat && c.land > 3000 },
   squall: { region: EVERYWHERE, chance: 0.004, cooldown: 3000, cond: (c) => c.storm < 0.8 && c.onBoat },
-  landbirds: { region: EVERYWHERE, chance: 0.01, cooldown: 1800, cond: (c) => ((c.hour > 5.5 && c.hour < 9) || (c.hour > 16.5 && c.hour < 19.5)) && c.storm < 0.6 && c.land > 3000 && c.land < 30000 },
+  landbirds: { region: EVERYWHERE, chance: 0.01, cooldown: 1800, cond: (c) => ((c.hour > 5.5 && c.hour < 9) || (c.hour > 16.5 && c.hour < 19.5)) && c.storm < 0.6 && c.land > 3000 && c.land < LAND_SIGNS },
+  coconuts: { region: EVERYWHERE, chance: 0.04, cooldown: 2400, cond: (c) => c.voyage && day(c.hour) && c.storm < 0.7 && c.onBoat && c.land > 3000 && c.land < LAND_SIGNS },
   bottle: { region: EVERYWHERE, chance: 0.004, cooldown: 3600, cond: (c) => c.storm < 0.7 && (c.onBoat || c.inWater) },
 };
 // ---------------------------------------------------------------------------------------------
@@ -423,10 +432,39 @@ const SEA_WATER = { lot: 4, price: 60, lots: 2 };   // the becalmed trader: crew
 // The voyage's stores, g.voyage.stores = { water, food } in crew-days: voyageStores(g) and addStores(g, kind, n) are stores-rules.js's
 // (task 3.3 owns them; voyage.js createStores keeps them), re-exported here as before.
 export { voyageStores, addStores };
-/** Metres from (x, z) to the nearest shore of the current region (region.js islands), Infinity with none. */
+/** Metres from (x, z) to the nearest shore of the current region (region.js islands), Infinity with none; on the open sea, of the
+ *  known regions (landIslands). */
 export function landDistance(x, z) {
-  let d = Infinity; for (const I of regionIslands()) d = Math.min(d, Math.hypot(x - I.x, z - I.z) - (I.r || 0));
+  let d = Infinity; for (const I of landIslands(x, z)) d = Math.min(d, Math.hypot(x - I.x, z - I.z) - (I.r || 0));
   return Math.max(0, d);
+}
+// ---- Phase 12 (3.1): land seen from the open sea (see the header) ----
+export const LAND_SIGNS = 30000;   // metres from a shore within which birds and coconuts point to it
+const FAR_ASK = 60000;             // a known region's package is asked for (import(), no frame cost) once its centre is this close
+const farPkgs = new Map();         // id -> package, or null while it is on its way
+const farRegions = () => KNOWN.filter((K) => !K.dev);
+function askFar(K) {
+  if (farPkgs.has(K.id)) return;
+  farPkgs.set(K.id, null);
+  Promise.resolve(K.load()).then((p) => { farPkgs.set(K.id, p || null); }, () => {});
+}
+/** Every known region's package, fetched now (for tests and a loaded save). */
+export const loadFarLand = () => Promise.all(farRegions().map((K) => { askFar(K); return Promise.resolve(K.load()).then((p) => { farPkgs.set(K.id, p || null); }); }));
+/** The islands that count as land at local (x, z): the current region's, or on the open sea the known regions' within reach, in
+ *  local metres ({ x, z, r, name }). */
+export function landIslands(x, z) {
+  const P = regionPkg();
+  if (!P || !P.open) return regionIslands();
+  const out = [];
+  for (const K of farRegions()) {
+    const cx = K.at.x - ORIGIN.x, cz = K.at.z - ORIGIN.z;
+    if (Math.hypot(cx - x, cz - z) > FAR_ASK + 8000) continue;
+    const p = farPkgs.get(K.id);
+    if (p === undefined) { askFar(K); continue; }
+    if (!p || !p.atlas) continue;
+    for (const I of p.atlas.islands) out.push({ x: cx + I.x, z: cz + I.z, r: I.r || 0, name: I.name || I.id });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -666,8 +704,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   K.seaNote = (E, phase) => seaNote(E.id, phase, E);
   K.landAt = (x, z) => {
     if (landAt) return landAt(x, z);
-    let best = null, bd = 30000;
-    for (const I of regionIslands()) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id }; } }
+    let best = null, bd = LAND_SIGNS;
+    for (const I of landIslands(x, z)) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id }; } }
     return best;
   };
   // E and the prompt: one layer in front of the others, answering only while an open-sea encounter offers something here.
@@ -1588,6 +1626,41 @@ function makeLandBirds(K, c, forced) {
   return E;
 }
 
+// ---- coconuts drifting from land (Phase 12 3.1): a loose raft of green nuts across the bow, carried out from the nearest shore ----
+// Said against the bow, as the birds are. A few nuts in one draw; they bob past and are left astern.
+function makeCoconuts(K, c, forced) {
+  const land = K.landAt(c.x, c.z); if (!land) return null;
+  const vx = land.x - c.x, vz = land.z - c.z, l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l;
+  const brg = bearingOf(ux, uz), n = 4 + Math.floor(rand() * 4);
+  const geo = new THREE.IcosahedronGeometry(0.16, 1), mat = makeToonMaterial({ color: '#6f8a3a', key: 'enc-coconut' });
+  const mesh = new THREE.InstancedMesh(geo, mat, n); mesh.name = 'encounter-coconuts'; mesh.frustumCulled = false; K.scene.add(mesh);
+  const at = seaPoint(c, rnd(35, 70), rnd(-10, 10));
+  const N = Array.from({ length: n }, () => ({ dx: rnd(-9, 9), dz: rnd(-9, 9), ph: rand() * TAU, s: rnd(0.85, 1.15) }));
+  let said = false;
+  const E = {
+    species: [], at, outcome: null, bearing: Math.round(brg), land: land.name || null,
+    update(dt) {
+      at.x -= ux * 0.25 * dt; at.z -= uz * 0.25 * dt;   // carried out from the land
+      const a = mesh.instanceMatrix.array;
+      for (let i = 0; i < n; i++) {
+        const q = N[i], x = at.x + q.dx, z = at.z + q.dz;
+        writeTRS(a, i * 16, x, K.surf(x, z) + 0.05, z, q.ph + E.t * 0.05, 0.3 * Math.sin(E.t * 1.2 + q.ph), 0.25 * Math.sin(E.t * 0.9 + q.ph), q.s);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      const d = fromFocus(K, at.x, at.z);
+      if (!said && d < 160) {
+        said = true; K.witness();
+        say(K, `Green coconuts are drifting past, not long in the water. Land lies ${relWords(brg, bowBearing(K.boat.heading || 0))}.`);
+        E.outcome = 'pointed';
+      }
+      return !(E.t > 20 && d > 400) && E.t < 240;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() { K.scene.remove(mesh); geo.dispose(); mat.dispose(); mesh.dispose?.(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
 // ---- a bottle with a note: fished out alongside, read, and kept (state.g.bottles { noteId: day }) ----
 export const BOTTLE_NOTES = [
   { id: 'b-chart', text: 'Whoever finds this: the reef north of the twin hills dries at low water. We learned it the hard way. Keep east of it.' },
@@ -1636,4 +1709,4 @@ function makeBottle(K, c, forced) {
 }
 
 Object.assign(MAKERS, { pod: makePod, seatrader: makeSeaTrader, derelict: makeDerelict, castaway: makeCastaway, squall: makeSquall,
-  landbirds: makeLandBirds, bottle: makeBottle });
+  landbirds: makeLandBirds, coconuts: makeCoconuts, bottle: makeBottle });

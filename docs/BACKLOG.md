@@ -2175,3 +2175,42 @@ Recipes and music for the far coral chain.
 - Left: the save of the stall (task 3.2: state.g.regionTrade is saved with the game and cleaned on read, no version step needed); four
   players at the stall (3.3); a look at the panel on Colin's PC. A player's own dried fish (preserved bag fish) is not bought, only salt fish
   cargo; the livewell bonus is not paid here.
+
+## Phase 12 task 3.1: the first real voyage to the far coral chain
+- Hearing of it (town.js, rumour only): `FAR_RUMOURS` adds Old Tam's talk of the chain to the tavern's pool ("about 120 km
+  south-west of here", worked out from regions/loader.js `KNOWN` and Gullhaven). From day 7 he tells it first, until it is heard
+  or the chain is known some other way. Hearing it emits state `heardOf` ('coral', 'heard').
+- Its chart (charts.js): "Chart of the far coral chain", 450 coins, in the market's Charts tab. A chart may now carry `region` (a
+  `KNOWN` id) with its `area` in that region's metres. map.js applies a chart only in its own region (home charts: at home, as
+  before) and applies a far chart's area and islands the first time you come into the region.
+- The world chart (worldchart.js): `learn(id, state)` writes what the loader knows (the place) at once, then the name, size and
+  approaches from the package, so the planner offers the chain's three approaches. It listens to `heardOf`, to `chart` (a far
+  chart: charted) and to `load` (a save that owns the chart), and charts a known, non-dev region on arrival. Dev regions (the
+  proving ground) and unknown ids are never written.
+- The waypoint's origin mark (closes the BACKLOG gap "The waypoint has no origin mark"): worldchart-rules.js `markWaypoint` and
+  `waypointHere`. Home still saves `{ x, z }`. Away a waypoint carries `region`, `ox`, `oz` (the origin in 4096 m steps) and
+  `gx`, `gz`; map.js reads it again when the save's waypoint or the origin changes, so one clicked on the open sea marks the
+  same water after a shift. The map (and its edge marker) also shows another region's waypoint and a home one from away, at
+  their global place. voyage.js (outside the row, two conditions): the destination reads `gx`, `gz` first, and a waypoint of
+  the open sea is not a voyage's region.
+- Signs of land (encounters.js open-sea table): on the open sea the land is the known regions' islands, put in local metres
+  through the origin (`landIslands`; a package is imported when its centre is within 60 km). Within 30 km of a shore (the last
+  few hours of a passage on watch) a new kind, **Coconuts drifting from land** (by day, on a voyage, 4% a check), and the land
+  birds (dawn and dusk) point at it, said against the bow. Mid-ocean there is no land within reach and neither comes. Like the
+  other open-sea meetings they end a watch. The journal's open-sea list has eight entries.
+- Co-op: what you know is your own save's. A guest hears the rumour and buys the chart for themselves; a guest who crosses with
+  the fleet has the chain charted on arrival, as the host has. The waypoint and its mark are per player, as before.
+- Tests: `tests/voyage/farsea.mjs` (node, about 8 s): the rumour on the real town and game state, the chart, arrival, the
+  waypoint mark across shifts, the landfall cue near the chain and not mid-ocean (seeded runs of 3000 checks).
+  `tests/region/voyage-coral.mjs` (one browser, about 4 min): the rumour by a real click, the World chart's Destination list
+  and "Set waypoint" by real clicks, a watch out over the home ring and 30 km on with five origin shifts, the map's waypoint on
+  the Gate through each, a map waypoint set at sea kept through a shift, no console errors. `--full` (about 3.5 min) sails on
+  across the chain's ring (the region loads and is charted), puts her at the Gate's approach (34 m), anchors, and landfall closes
+  the voyage with its leg named "The far coral chain". The return voyage is not in this test (voyage-e2e covers one home).
+  tests/voyage/chart.mjs: the open-sea table check now names the coconuts (eight kinds) and the Encounters page count reads the
+  table's length.
+- Home changes: the rumour pool has one more entry (a different pick on some days); from day 7 Tam tells of the chain once. The
+  Charts tab lists one more chart. On the open sea near home the birds and coconuts can now point home (before, no land counted
+  out there). Everything else at home is as before (trace IDENTICAL; home-same, encounters and the home table hash unchanged).
+- Left: compass.js still shows only a home waypoint (the map and its edge marker show the others); the player guide's section 13
+  (the planner, the chart, the coconuts) for task 4.1; the voyage seen and judged on Colin's PC.

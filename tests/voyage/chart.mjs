@@ -135,14 +135,14 @@ const FC = (v) => routeForecast(v);
 // ---- the journal lists the open-sea encounters ----
 { const st = createGameState(); const J = createJournal({ state: st, player: {}, camera: {} });
   const ids = SEA_ENCOUNTERS.map((E) => E.id);
-  ok('the open-sea table is the seven the plan names', ids.join() === 'pod,seatrader,derelict,castaway,squall,landbirds,bottle', ids.join());
+  ok('the open-sea table is the seven the plan names, and the coconuts of Phase 12 (3.1)', ids.join() === 'pod,seatrader,derelict,castaway,squall,landbirds,coconuts,bottle', ids.join());
   ok('a first sighting of each open-sea encounter gives a toast naming it', (() => { for (const id of ids) st.emit('encounter', id); const t = J.pendingToasts(); return t.length === 4 || t.length >= 1; })());
   const st2 = createGameState(); const J2 = createJournal({ state: st2, player: {}, camera: {} });
   st2.emit('encounter', 'bottle'); st2.emit('encounter', 'bottle');
   ok('the toast says New encounter and the name, once', J2.pendingToasts().length === 1 && /New encounter in your journal: <b>A bottle with a note<\/b>/.test(J2.pendingToasts()[0]));
   for (const id of ids.slice(0, 3)) st2.emit('encounter', id);
   J2.open('encounters'); const pg = written('On the open sea');
-  ok('the Encounters page has an open-sea section with its own count', /On the open sea<span>4 of 7<\/span>/.test(pg), (pg.match(/On the open sea<span>[^<]*/) || [''])[0]);
+  ok('the Encounters page has an open-sea section with its own count', new RegExp(`On the open sea<span>4 of ${ids.length}</span>`).test(pg), (pg.match(/On the open sea<span>[^<]*/) || [''])[0]);
   ok('seen ones show their names and counts, unseen ones their hints', pg.includes('A bottle with a note') && pg.includes('Seen twice.') === false && pg.includes('Seen once.') && SEA_ENCOUNTERS.filter((E) => !st2.g.journal.e[E.id]).every((E) => pg.includes(E.hint)));
   ok('the home encounters and the Rare moments set are as they were', pg.includes(`Encounters<span>0 of ${ENCOUNTERS.length}</span>`) && J2.sets().find((x) => x.id === 'encounters').need === ENCOUNTERS.length);
   ok('a home encounter still toasts as before', (() => { const s3 = createGameState(), j3 = createJournal({ state: s3, player: {}, camera: {} }); s3.emit('encounter', ENCOUNTERS[0].id); return j3.pendingToasts()[0].includes(ENCOUNTERS[0].name); })()); }

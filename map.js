@@ -16,7 +16,9 @@
 //
 // Saving: state.g.explored = "e2:50:8000:<runs>;i=<found islands>;z=<seen zones>" where runs are run lengths (base 36) of the
 // 50 m fog grid, so a long voyage is a few hundred bytes. The old "e1" format (3.2 km grid) still loads.
-// Waypoint: state.g.waypoint = { x, z } or null. Charts bought at the market (charts.js, state.g.charts) are re-applied on load.
+// Waypoint: state.g.waypoint = { x, z } or null at home; away it carries its region and an origin mark (worldchart-rules.js
+// markWaypoint, Phase 12 3.1), so one set on the open sea marks the same water after the origin shifts. Charts bought at the market
+// (charts.js, state.g.charts) are re-applied on load; a far region's chart when you first come into that region.
 import { PALETTES } from './character.js';
 import { createEdgeMarker } from './boat-marker.js';
 import { islands as regionIslands, zones as regionZones, worldHalf, zoneAt, inShape, REGION, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's chart
@@ -27,6 +29,8 @@ import { isAction, kbd } from './controls-settings.js';   // the player's chosen
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): the home pins and places show only in the home sea
 import { frameBudget } from './lod.js';   // the frame's one build ledger
+import { ORIGIN } from './origin.js';   // Phase 12 (3.1): the waypoint's origin mark
+import { markWaypoint, waypointHere } from './worldchart-rules.js';
 
 // The fog grid is the same size in every region (the home sea's 16 km square; a package's `half` is 8000 too). Each region has a
 // grid, found islands and seen zones of its own (2.5): the home sea's are saved in state.g.explored as before, another region's in
@@ -389,10 +393,12 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   function setView(cx, cz, s) { goal = null; view.cx = cx; view.cz = cz; view.s = s; clampView(); }
 
   // ---------- waypoint ----------
-  let waypoint = null;
-  const readWaypoint = () => { const w = state.g && state.g.waypoint; waypoint = w && (w.region || 'home') === REGION.id && Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null; };
-  function setWaypoint(x, z) { if (blind) return; waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; state.g.waypoint = isHome() ? { x: waypoint.x, z: waypoint.z } : { x: waypoint.x, z: waypoint.z, region: REGION.id }; }   // (another region's is marked with its id, 2.5)
-  function clearWaypoint() { waypoint = null; state.g.waypoint = null; }
+  let waypoint = null, wpObj = null, wpSeq = -1;
+  // Where the saved waypoint lies in this region's local metres (worldchart-rules.js waypointHere): read again when the save's
+  // waypoint changes (the world chart sets one) or the origin shifts (update below).
+  const readWaypoint = () => { const w = state.g && state.g.waypoint; wpObj = w; wpSeq = ORIGIN.seq; const p = waypointHere(w, REGION.id, ORIGIN); waypoint = p ? { x: p.x, z: p.z } : null; };
+  function setWaypoint(x, z) { if (blind) return; waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; wpObj = state.g.waypoint = markWaypoint(waypoint.x, waypoint.z, isHome() ? 'home' : REGION.id, ORIGIN); }   // (home: { x, z }; away: its region and origin mark, 2.5 and Phase 12 3.1)
+  function clearWaypoint() { waypoint = null; wpObj = state.g.waypoint = null; }
 
   // ---------- discovery and saving ----------
   const toasts = []; let toastT = 0;
@@ -412,8 +418,9 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   }
   /** Reveal a chart's area, and name its islands and zones (no toasts). */
   function applyChart(c) {
-    if (!c || !isHome()) return;   // (the charts sold at the market are of the home sea)
+    if (!c || (c.region || 'home') !== REGION.id) return;   // a chart is of one region's waters: the home sea's, or a far region's (charts.js `region`)
     grid.reveal(c.area.x, c.area.z, c.area.r);
+    if (c.region) for (const I of ISLANDS_()) if (Math.hypot(I.x - c.area.x, I.z - c.area.z) <= c.area.r) discoverIsland(I, true);   // a far chart names every island it covers
     for (const id of c.islands) { const I = ISLANDS_().find((i) => i.id === id); if (I) discoverIsland(I, true); }
     for (const id of c.zones) { const Z = ZONES_().find((z) => z.id === id); if (Z) discoverZone(Z, true); }
     dirtySave = true;
@@ -491,7 +498,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     grid = C.grid; found = C.found; seen = C.seen; chartRegion = pkg.id;
     for (const r of queue) if (r.mode === 'sampling') { r.mode = 'new'; r.h = null; }
     queue.length = 0;
-    if (fresh && !openSea()) { decode(savedFog()); homeReveal(); }
+    if (fresh && !openSea()) { decode(savedFog()); homeReveal(); for (const id of (state.g && state.g.charts) || []) { const c = chartById(id); if (c && c.region === pkg.id) applyChart(c); } }   // (a far region's chart, Phase 12 3.1)
     for (const id of found) { const I = ISLANDS_().find((i) => i.id === id); if (I) startRec(recFor(I)); }
     grid.dirty = true; fog.at = -1; readWaypoint();
     if (!openSea()) mark();
@@ -823,6 +830,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     },
     update(dt) {
       time += dt;
+      if ((state.g && state.g.waypoint) !== wpObj || ORIGIN.seq !== wpSeq) readWaypoint();   // a waypoint set elsewhere, or the origin moved under it
       if (!state.paused) {
         revealT -= dt; scanT -= dt;
         let changed = false;
