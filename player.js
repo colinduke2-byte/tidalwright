@@ -1393,6 +1393,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       tillerObj.updateWorldMatrix(true, false);
       HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
+    HS.duck = boat.duck ?? 0;   // ocean.js: he ducks while the boom comes across in a tack or a gybe
     HS.heel = helmLean(boat); HS.tillerLean = HELMSEAT.tillerLean;   // he sits on the seat as she heels, leans his back against it and over to the tiller
     helmAnim.update(dt, t, HS);
   }

@@ -3156,6 +3156,14 @@ function plate(B, pts, w, color, x = 0) {
 }
 // The tallest mast (the crow's nest, the pennant).
 const tallestMast = (G) => { let m = G.masts[0]; for (const q of G.masts) if (q.top > m.top) m = q; return m; };
+/** The z (boat frame) of the axis of the spar that stands at boat height y on mast m of G: a gaff mast's topmast is fidded zT
+ * before the lower mast's line, and stands alone above the iron cap; elsewhere the mast's own raked line (mastZAt). */
+export function sparAxisZ(G, m, y) {
+  if (!G.gaff || m.pole) return mastZAt(m, y);
+  const P = gaffPlan(G)[G.masts.indexOf(m)], c = Math.cos(m.rake), s = Math.sin(m.rake), h = (y - m.y) / c;
+  if (h <= P.cap) return mastZAt(m, y);
+  return m.z - ((y - m.y - P.zT * s) / c) * s + P.zT * c;   // (mastPt(m, h, zT) solved for the height y)
+}
 // The transom as buildUpgradeParts lays it out: the ends of the name plate, the wind vane's tower, the swim ladder.
 function transomPlan(G) {
   const t = G.like ?? G.tier, plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;
@@ -3315,8 +3323,11 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('nest') > 1) { B.tag('nest'); D.tag('nest');   // the lookout's top: a deeper barrel with a guard rail; the best is brass-bound, on braces, with a spyglass on the rail
-    const best = lv('nest') > 2, m = tallestMast(G), sq = G.barque && m.square, r = sq ? 0.44 : 0.36, h = best ? 0.64 : 0.58, yf = sq ? mastPt(m, sq.doubling + 0.2).y : m.top - 1.0 * m.sy - 0.25, y = yf + h / 2, yr = yf + h + 0.3;
-    const mz = sq ? mastZAt(m, y) : m.z;   // (sq: the barque's, at her main topmast crosstrees round the raked topgallant mast; she is climbed by her ratlines)
+    const best = lv('nest') > 2, m = tallestMast(G), sq = G.barque && m.square, r = sq ? 0.44 : 0.36, h = best ? 0.64 : 0.58, yf = sq ? mastPt(m, sq.yards[sq.yards.length - 1].h + 0.9).y : m.top - 1.0 * m.sy - 0.25, y = yf + h / 2, yr = yf + h + 0.3;
+    // Round the spar that stands there, on its rake (sparAxisZ): a gaff rig's topmast stands before the lower mast's line, and the
+    // ketch's nest stood half a metre before hers when it was placed on the mast's foot line (sq: the barque's, at her main royal masthead
+    // over the royal yard, a whaler's lookout: at the doubling her topsails hung through it; she is climbed by her ratlines).
+    const mz = sparAxisZ(G, m, y);
     const arcs = [[Math.PI * 0.1, Math.PI * 0.32], [-Math.PI * 0.42, Math.PI * 0.32]], P = (u, rr, yy) => V(rr * Math.sin(u), yy, mz + rr * Math.cos(u));
     for (const [a0, len] of arcs) {
       B.geo(new THREE.CylinderGeometry(r, r * 0.8, h, 5, 1, true, a0, len), C.trim, B.at(0, y, mz));
@@ -3326,14 +3337,17 @@ function buildPartTiers(B, D, G, up, glass) {
         if (best) B.rod(P(u0, r * 0.9 + 0.006, y), P(u1, r * 0.9 + 0.006, y), 0.014, 0.014, C.brass, 4);       // a brass hoop round the middle
         B.rod(P(u0, r, yr), P(u1, r, yr), 0.014, 0.014, C.metal, 4); }                                          // the guard rail
       for (let k = 0; k <= 2; k++) { const u = a0 + len * k / 2; B.rod(P(u, r, yf + h - 0.01), P(u, r, yr), 0.012, 0.012, C.metal, 4); }
-      if (best) { const u = a0 + len / 2, yb = sq ? yf - 0.45 : Math.max(m.top - 1.34 * m.sy, yf - 0.45); B.rod(P(u, mastR(m, yb) * 0.6, yb), P(u, r * 0.74, yf - 0.01), 0.018, 0.018, C.trim, 4); }   // a brace under the floor
+      if (best) { const u = a0 + len / 2, yb = sq ? yf - 0.45 : Math.max(m.top - 1.34 * m.sy, yf - 0.45), f = P(u, mastR(m, yb) * 0.6, yb); f.z += sparAxisZ(G, m, yb) - mz;   // (its foot on the spar at its own height)
+        B.rod(f, P(u, r * 0.74, yf - 0.01), 0.018, 0.018, C.trim, 4); }   // a brace under the floor
     }
     if (best) { const u = Math.PI * 0.27, p = P(u, r, yr), q = p.clone().add(V(Math.sin(u) * 0.3, 0.04, Math.cos(u) * 0.3)), e = p.clone().add(V(-Math.sin(u) * 0.14, -0.02, -Math.cos(u) * 0.14));
       D.rod(e, q, 0.026, 0.034, C.brass, 6, true); D.geo(new THREE.SphereGeometry(0.024, 6, 4), C.dark, D.at(p.x, p.y + 0.012, p.z)); }   // the spyglass on its swivel
-    const lo = G.gaff ? 0.03 : 0.07, y0 = houseTop(G, m.z) + 0.3, zl = m.z + mastR(m, y0) + lo;   // (a bermudan mast's ladder stands 7 cm off it: the burgee, blown aft and inboard, brushed its rungs)
-    if (!sq) for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, yf, m.z + mastR(m, y) + lo), 0.012, 0.012, C.rope, 3);
+    // The ladder up the fore face of the mast, on its rake, to the fore face of the spar under the floor (a topmast: m.r * 0.5 thick there).
+    const lo = G.gaff ? 0.03 : 0.07, y0 = houseTop(G, m.z) + 0.3, zl = mastZAt(m, y0) + mastR(m, y0) + lo;   // (a bermudan mast's ladder stands 7 cm off it: the burgee, blown aft and inboard, brushed its rungs)
+    const zu = sparAxisZ(G, m, yf) + (G.gaff && (yf - m.y) / Math.cos(m.rake) > m.hounds + CAP_UP ? m.r * 0.5 : mastR(m, y)) + lo;
+    if (!sq) for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, yf, zu), 0.012, 0.012, C.rope, 3);
     for (let k = 1; k < 9 && !sq; k++) { const u = k / 9; if (Math.abs(lerp(y0, yf, u) - m.y) < 0.12) continue;   // (no rung where the boom's jaws swing: the deck rises, the boom does not)
-      D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, m.z + mastR(m, y) + lo, u)); }
+      D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, zu, u)); }
   }
 }
 // The better rudders (in the tiller's own frame, added to the broad blade and end plate that refitBoatModel builds): the racing
@@ -3402,6 +3416,9 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   if (G.roller) [ROLLER.x, ROLLER.y, ROLLER.z] = G.roller;
   model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL.skiff.sole) + FOOT_DOWN : 0.78 + (G.lift || 0);   // (G.lift: the brigantine's higher deck)   // her feet on the sole
   model.capFoot = G.small ? [0.16, FOOT_DOWN, model.captain.position.y] : null;   // (ocean.js: the foot spread and the sole's drop below the group, for the lean's pivot)
+  // Whether he ducks as the boom comes across (ocean.js): only where the aftermost boom's end swings over his head. Where it
+  // ends ahead of him (the sloop's), bending forward put his head under it.
+  { const ma = G.masts[0], bl = ma.gaff0 ? ma.boom : BOOM_LEN * (ma.s || 1); model.capDuck = !G.small && ma.z - bl < model.captain.position.z + 0.3; }
   model.capMax = G.small ? CAP_MAX_SMALL[G.small] : 0.38;   // how far up to windward the sailor slides (ocean.js), clear of the hull's sides
   const glass = [], X = { tier, G, booms: [], topsails: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null, leads: G.small ? [] : sheetLeads(G) };
   let far = 0, near = 0;
@@ -3817,9 +3834,13 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     const phi = Math.min(1.3, Math.max(clamp(0.1 + 0.8 * Math.min(sheet, A), 0.2, 1.2), k ? (X.heads[k - 1].phi || 0) + 0.14 : 0)), ease = phi / 1.2; h.phi = phi;
     xA.copy(h.A); xB.copy(h.B);
     xC.set(h.side * h.R * Math.sin(phi), h.A.y + h.cy, h.A.z - h.R * Math.cos(phi));
-    if (k) {   // crossing in a tack or gybe the outer sail's clew comes forward round the stay inside it, as the cloth is dragged across
-      const I = X.heads[k - 1], zs = lerp(I.A.z, I.B.z, (xC.y - I.A.y) / (I.B.y - I.A.y)) + 0.35, f = clamp(1 - Math.abs(h.side) / 0.9, 0, 1);
-      if (zs > xC.z) xC.z += (zs - xC.z) * f * f * (3 - 2 * f);
+    {   // crossing in a tack or gybe the clew comes forward round what is inside it, as the cloth is dragged across: the outer sail's
+      // round the stay inside it, the innermost one's round the foremost mast, far enough that its leech's flog (up to 0.15 of the
+      // foot aft) stays off it (the racing yacht's jib, luffing head to wind, was drawn through her mast)
+      const I = k ? X.heads[k - 1] : null, fm = X.G.masts[X.G.masts.length - 1];
+      const zs = I ? lerp(I.A.z, I.B.z, (xC.y - I.A.y) / (I.B.y - I.A.y)) + 0.35 : X.G.small ? -Infinity : mastZAt(fm, xC.y) + 0.55 + 0.15 * h.R, f = clamp(1 - Math.abs(h.side) / 0.9, 0, 1);
+      const w = Math.max(f * f * (3 - 2 * f), I ? 0 : clamp(luff, 0, 1));   // (the innermost also while it luffs: the flogging leech of an overlapping jib swept the mast)
+      if (zs > xC.z) xC.z += (zs - xC.z) * w;
     }
     if (out < 1) { xC.x = xA.x + (xC.x - xA.x) * out; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * out); xC.z = xA.z + (xC.z - xA.z) * out; }
     const jx = (xB.y - xA.y) * (xC.z - xA.z) - (xB.z - xA.z) * (xC.y - xA.y), jz = -(xB.y - xA.y) * (xC.x - xA.x);

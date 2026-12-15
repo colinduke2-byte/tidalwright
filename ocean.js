@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL, SEA_LOOK, glf } from './shared.js';
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
-import { buildBoatModel, flagGlow, flogBoom, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+import { DUCK } from './character.js';   // the helmsman's duck under the boom (his seated pose)
+import { buildBoatModel, flagGlow, flogBoom, BOOM_HELD, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
@@ -2279,6 +2280,7 @@ export function createBoat(scene, ocean, world) {
     reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
+  let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
   const sh = { on: false, x: 0, z: 0, yaw: 0 };   // boat.shove: an outside force for the next step (waterspouts.js)
   const F = { drive: 0, side: 0, luff: 0 }, G = { drive: 0, side: 0, luff: 0 }, bow = new THREE.Vector3();
   const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3();
@@ -2427,6 +2429,7 @@ export function createBoat(scene, ocean, world) {
     // (finite) the host's apparent wind, so the booms and sails swing exactly as the host's (NaN: worked out here).
     puppet: null,
     get yawRate() { return st.yawRate; },         // rad/s, for the host's snapshot of the boat
+    get duck() { return duck; },                  // 0..1: the helmsman ducks while the boom comes across (player.js passes it to his seated pose)
     get sheet() { return st.sheet; }, set sheet(v) { st.sheet = clamp(+v || 0, SHEET_MIN, SHEET_MAX); },   // boom limit, rad
     get heel() { return st.heel; },     // the lean the wind draws on her (rad): heel.js makes it from the pressure
     get press() { return st.press; },   // the wind's pressure on her rig as an angle (rad): what the broach rule, the reef hint and the sound read
@@ -2806,6 +2809,14 @@ export function createBoat(scene, ocean, world) {
       model.captain.position.x = st.capX; model.captain.rotation.z = -st.roll * (model.capLean ?? 0.7);   // (helmseats.js: capMin, capLean)
       if (model.capFoot) { const th = model.captain.rotation.z, [fx, fd, y0] = model.capFoot, px = th > 0 ? -fx : fx, c1 = 1 - Math.cos(th), s1 = Math.sin(th);   // a small boat: the lean pivots on the outboard foot (on the sole), not the group origin, so the foot stays on the floor
         model.captain.position.x += px * c1 - fd * s1; model.captain.position.y = y0 - fd * c1 - px * s1; }
+      // In a tack or a gybe the boom comes across over the cockpit while he moves across under it: he ducks, bending forward
+      // over his knees, from the moment it is on the wrong side (the wind has crossed) or inside the hardest sheet, and sits up
+      // once it is out on its new side. The bend is the seated pose's (character.js seat: S.duck; DUCK here, for when no animator
+      // poses him: the node clip tests), never the boom's swing or the sail.
+      { const across = model.capDuck && hoist > 0.3 && (Math.sign(st.boom) !== windward || Math.abs(st.boom) < BOOM_HELD * 0.9 * hoist);
+        duck += ((across ? 1 : 0) - duck) * Math.min(1, dt * (across ? 14 : 3));
+        const rig = model.captain.children[0]?.userData?.rig;
+        if (rig && rig.chest && (duck > 1e-3 || rig.ducked)) { rig.chest.rotation.x = DUCK.chest0 + duck * DUCK.chest; rig.neck.rotation.x = duck * DUCK.neck; rig.ducked = duck > 1e-3; } }
       // Side lights and portholes follow the stern lantern, which sky.js lights at dusk.
       const lampL = clamp((model.lanternMat.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1);
       model.navMat.color.setScalar(0.22 + 0.78 * lampL);
