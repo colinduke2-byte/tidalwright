@@ -279,6 +279,10 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   }
 
   const api = {
+    /** The origin moved (origin.js, called by fishing.js): the throw, the lamp and the nets move by (-dx, -dz). */
+    shift(dx, dz) {
+      for (const v of [tgt, from, dip, pole.position, lamp.position, pool.position, castNet.position]) { v.x -= dx; v.z -= dz; }
+    },
     get state() { return state; },
     get busy() { return state !== 'idle'; },
     get power() { return power; },

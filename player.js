@@ -20,7 +20,8 @@ import { createBedSettle } from './seabed.js';
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
-import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
+import { createSpearKit, SHAFT_TAIL } from './spear.js';
+import { onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -566,6 +567,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // The kit (spear.js, agent Y) holds the gear numbers and everything around the throw; this section is the state machine.
   const kit = createSpearKit({ scene, state, life, world, ocean, camera, player, bubbles, spear });
   player.spearKit = kit;
+  // The origin moved (origin.js, Phase 11): the body and everything it keeps at a place (a scripted move's ends, the spear in
+  // flight, a released fish, the aim, the rings, bubbles and drops in the water), and what is drawn of them now.
+  player.shift = (dx, dz) => {
+    shiftXZ(dx, dz, position, spearSt.pos, spearSt.start, spearSt.prev, rel.pos, A.target, A.raw, A.lockPos, aimPt, _jab, GS.left);
+    const T = st.transit; if (T) { T.fx -= dx; T.fz -= dz; T.x -= dx; T.z -= dz; }
+    shiftArray(bub.p, dx, dz); shiftArray(drop.p, dx, dz); shiftInstances(bubMesh, dx, dz); shiftInstances(dropMesh, dx, dz);
+    for (const m of fishMeshes.values()) shiftInstances(m, dx, dz, 1);
+    shiftObjects(dx, dz, ch.root, spear, tether, keyHint, hitFlash, aimG.children, rings.map((r) => r.m));
+    ch.root.updateMatrixWorld(true);
+    kit.shift?.(dx, dz);
+  };
+  player.offShift = onShift(player.shift, 'player');
   // The spear's public face for other modules (sharks.js): read these instead of player.debug.
   const jabFns = [], _lastHit = { speciesId: null, name: '', weight: 0, place: null, t: -99, x: 0, y: 0, z: 0 };
   const strung = { count: 0, kg: 0 };

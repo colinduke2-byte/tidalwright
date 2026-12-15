@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { createSkyDome, HAZE } from './horizon.js';
+import { onShift, shiftXZ, shiftArray, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lanterns light only the home sea
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -300,6 +301,16 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
 
   const lastFocus = new THREE.Vector3(), diverPos = new THREE.Vector3();
   let firstFrame = true, focusSpeed = 0;
+  // The origin moved (origin.js, Phase 11): the last focus (or the focus speed would see a 4 km jump and spray sparks), the
+  // sparks, the glows and the shared lamp slots (a holder rewrites its own each frame), the bioluminescence points. The Key's
+  // own lamps (hut, dock, fire) stay: they belong to the home sea, which the region gate handles.
+  const offShift = onShift((dx, dz) => {
+    shiftXZ(dx, dz, lastFocus, diverPos, boatPos);
+    shiftArray(spPos, dx, dz); spGeo.attributes.position.needsUpdate = true;
+    shiftObjects(dx, dz, boatGlow, shipGlow);
+    for (const p of SHARED.lampPos.value) if (p.w > 0) { p.x -= dx; p.z -= dz; }
+    if (look) for (const b of look.bioPts.value) { b.x -= dx; b.y -= dz; }
+  }, 'sky');
 
   function setLamp(slot, pos, reach, col, k) {
     if (SHARED.lampHold && SHARED.lampHold[slot]) return;   // a module that has taken the slot (activities-view.js: a beach fire)
@@ -309,6 +320,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
   }
 
   const sky = {
+    offShift,
     moonLit: 1,   // 0..1 lit fraction of the moon (stars.js), dims the night glow round a thin moon
     hour: 0, night: 0, isNight: false, lamp: 0, palette: P,
     weather: wx,

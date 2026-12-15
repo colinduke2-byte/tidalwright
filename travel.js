@@ -41,6 +41,7 @@ import { getRoster, MAST_STATIONS } from './roster.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): sleeping at a dock is a home place
+import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -554,6 +555,8 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
 
   // ── per frame ──
   const mem = { x: null, z: null };
+  // The origin moved (origin.js): the boat's last place moves with it, so the route log sees no jump.
+  onShift((dx, dz) => { if (mem.x != null) { mem.x -= dx; mem.z -= dz; } }, 'travel');
   let clock = 0, slow = 0, shoalT = -99, lookT = -99, lastSigma = 0;
   function update(dt, t) {
     clock += dt;

@@ -36,6 +36,7 @@ import { ISLANDS, zoneAt } from './atlas.js';
 import * as SEALIFE from './sealife.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
 import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
+import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 const SITES = SEALIFE.SITES;
 
 const TAU = Math.PI * 2;
@@ -367,6 +368,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     let next = 0, alive = 0;
     return {
       pts,
+      shift(dx, dz) { shiftArray(P, dx, dz); geo.attributes.position.needsUpdate = true; },
       puff(x, y, z, n, spread) {
         for (let k = 0; k < n; k++) {
           const i = next; next = (next + 1) % BLOOD_N;
@@ -910,7 +912,16 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   if (danger?.onBlackout) danger.onBlackout(() => { clear(); G.lull = 30; });
   if (state?.on) state.on('load', () => clear());
 
+  // The origin moved (origin.js, Phase 11): every shark (place, patrol centre, last deep water), the blood and scent in the
+  // water, the hammerheads' school, and the drawn matrices.
+  const offShift = onShift((dx, dz) => {
+    for (const s of list) { s.x -= dx; s.z -= dz; s.hx -= dx; s.hz -= dz; s.deepX -= dx; s.deepZ -= dz; }
+    G.bx -= dx; G.bz -= dz; G.school.x -= dx; G.school.z -= dz;
+    blood.shift(dx, dz);
+    for (const k in meshes) if (meshes[k]?.isInstancedMesh) shiftInstances(meshes[k], dx, dz);
+  }, 'sharks');
   return {
+    offShift,
     setDrawnOffset(fn) { drawnOff = fn; },
     update, list, counts, want, KINDS, sound: snd, blood: blood.pts,
     /** Scent in the water at (x, z), strength k 0..1 (chum from tackle.js): it draws sharks like blood does. */

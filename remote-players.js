@@ -49,7 +49,8 @@ import { buildCharacter, createAnimator, PALETTES } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { isLookCode, rigOptsFor, shirtOf } from './looks-char.js';   // char: a player's own look (lk in their presence)
 import { buildCameraModel } from './camera-model.js';   // photocam.js: a friend's camera
-import { buildSpeciesMesh, speciesById } from './sealife.js';   // a friend's stringer: the fish as spear.js hangs them
+import { buildSpeciesMesh, speciesById } from './sealife.js';
+import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // a friend's stringer: the fish as spear.js hangs them
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -911,5 +912,23 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     stringerMeshes() { const out = {}; for (const [id, mesh] of strMeshes) if (mesh.visible && mesh.count) out[id] = mesh.count; return out; },
     toastText() { const out = []; for (const s of toasts) if (s.on) out.push(s.el.textContent); return out; },
   };
+  // The origin moved (origin.js): every friend's buffered samples, the shown position and their gear move by (-dx, -dz),
+  // so the next frame is not a jump (no snap). What arrives on the wire is still in the sender's own frame: one presence
+  // origin converted in net.js is task 4.1 (PHASE11.md section 6).
+  api.shift = (dx, dz) => {
+    for (const e of entries) {
+      for (const B of [e.buf, e.cur]) for (let o = 0; o + STR <= B.length; o += STR) {
+        B[o + X] -= dx; B[o + Z] -= dz;
+        if (B[o + BX] !== 0 || B[o + BZ] !== 0) { B[o + BX] -= dx; B[o + BZ] -= dz; }
+      }
+      e.px -= dx; e.pz -= dz; e.dx -= dx; e.dz -= dz;
+      e.sp.pos.x -= dx; e.sp.pos.z -= dz;
+      for (const A of [e.fl, e.flT]) { A[0] -= dx; A[1] -= dz; A[2] -= dx; A[4] -= dz; }
+      for (const o of [e.rig?.root, e.spearMesh, e.rodMesh, e.bobMesh, e.camMesh, e.gunMesh, e.floatMesh, e.floatLine]) {
+        if (o && o.parent === scene) { o.position.x -= dx; o.position.z -= dz; }
+      }
+    }
+  };
+  api.offShift = onShift(api.shift, 'remote players');
   return api;
 }

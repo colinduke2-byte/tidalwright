@@ -26,6 +26,7 @@ import { libGeo, mats as shoreMats } from './shore.js';
 import { turnRef, bendAttr } from './swimbend.js';   // bodies curve into turns
 import { SURFACE, span, glideY, glidePitch, leapY, leapPitch, shallowKind, eagleDepth, breathY } from './surfacelife-rules.js';
 import { createRipples } from './ripples.js';
+import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places local; the cells hashed by global place)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -423,9 +424,11 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   }
 
   // ---- background life in cells
-  function cellKey(ix, iz) { return (ix + 512) * 4096 + (iz + 512); }
+  // Cells are numbered by global place (origin.js: local + ORIGIN; at home + 0), so a shift of the origin moves no cell's life.
+  function cellKey(ix, iz) { return (ix + 32768) * 65536 + (iz + 32768); }
+  const keyIx = (key) => Math.floor(key / 65536) - 32768, keyIz = (key) => (key % 65536) - 32768;
   function spawnCell(ix, iz, night) {
-    const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 1)) * CELL, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 2)) * CELL;
+    const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 1)) * CELL - ORIGIN.x, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 2)) * CELL - ORIGIN.z;
     const gy = G(cx, cz); if (gy > -9) return null;   // shallows and islands have their own life
     if (landmarks) for (const s of landmarks.lifeSpots()) if (Math.abs(cx - s.x) < s.r + 160 && Math.abs(cz - s.z) < s.r + 160) return null;
     const h = hash(ix, iz, 3);
@@ -447,7 +450,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   let shallowTurtles = 0;
   function spawnShallow(ix, iz) {
     const S = SURFACE.shallow;
-    const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 11)) * S.cell, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 12)) * S.cell;
+    const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 11)) * S.cell - ORIGIN.x, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 12)) * S.cell - ORIGIN.z;
     const gy = G(cx, cz), kind = shallowKind(gy, hash(ix, iz, 13));
     if (!kind) return null;
     if (landmarks) for (const s of landmarks.lifeSpots()) if (Math.abs(cx - s.x) < s.r + 40 && Math.abs(cz - s.z) < s.r + 40) return null;
@@ -542,23 +545,23 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     cellT -= dt;
     if (cellT <= 0 || Math.abs(fx - lastFx) > CELL * 0.5 || Math.abs(fz - lastFz) > CELL * 0.5) {
       cellT = 1; lastFx = fx; lastFz = fz;
-      const cx = Math.floor(fx / CELL), cz = Math.floor(fz / CELL), stamp = (t * 1000) | 0;
+      const cx = Math.floor((fx + ORIGIN.x) / CELL), cz = Math.floor((fz + ORIGIN.z) / CELL), stamp = (t * 1000) | 0;   // (global cells)
       for (let ix = cx - CELL_R; ix <= cx + CELL_R; ix++) for (let iz = cz - CELL_R; iz <= cz + CELL_R; iz++) {
         const key = cellKey(ix, iz); let g = cells.get(key);
         if (g === undefined) { g = spawnCell(ix, iz, night > 0.5); cells.set(key, g); }
         if (g) g.stamp = stamp; else cells.set(key, 0);
       }
       for (const [key, g] of cells) {
-        const ix = Math.floor(key / 4096) - 512, iz = (key % 4096) - 512;
+        const ix = keyIx(key), iz = keyIz(key);
         if (Math.abs(ix - cx) > CELL_R + 1 || Math.abs(iz - cz) > CELL_R + 1) { if (g) freeGroup(g); cells.delete(key); }
       }
       // the shallows near the islands, in their own smaller cells
-      const S = SURFACE.shallow, qx = Math.floor(fx / S.cell), qz = Math.floor(fz / S.cell);
+      const S = SURFACE.shallow, qx = Math.floor((fx + ORIGIN.x) / S.cell), qz = Math.floor((fz + ORIGIN.z) / S.cell);
       for (let ix = qx - S.r; ix <= qx + S.r; ix++) for (let iz = qz - S.r; iz <= qz + S.r; iz++) {
         const key = cellKey(ix, iz); if (!shallow.has(key)) shallow.set(key, spawnShallow(ix, iz) || 0);
       }
       for (const [key, g] of shallow) {
-        const ix = Math.floor(key / 4096) - 512, iz = (key % 4096) - 512;
+        const ix = keyIx(key), iz = keyIz(key);
         if (Math.abs(ix - qx) > S.r + 1 || Math.abs(iz - qz) > S.r + 1) { if (g) freeShallow(g); shallow.delete(key); }
       }
     }
@@ -776,8 +779,17 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
 
   const _ff = [];
   if (state && state.on) state.on('load', () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); shallow.clear(); shallowTurtles = 0; boatG = null; });
+  // The origin moved (origin.js, Phase 11): every group (centre, ball, circle) and agent (place and start of a leap), the
+  // drawn matrices of every pool (hidden slots stay hidden), the last focus the cells were checked at. Landmark groups follow
+  // their spot, which is the region's (the loader rebuilds those). The ripples move themselves.
+  const offShift = onShift((dx, dz) => {
+    for (const g of groups) { g.x -= dx; g.z -= dz; g.bx -= dx; g.bz -= dz; g.cx -= dx; g.cz -= dz; }
+    for (const a of live) { a.x -= dx; a.z -= dz; a.sx -= dx; a.sz -= dz; }
+    for (const k in pools) { const P = pools[k], A = P.arr; for (let i = 0; i < P.cap; i++) if (A[i * 16 + 13] > -5000) { A[i * 16 + 12] -= dx; A[i * 16 + 14] -= dz; } P.mesh.instanceMatrix.needsUpdate = true; }
+    lastFx -= dx; lastFz -= dz;
+  }, 'pelagic');
   return {
-    update, stats, pools, root, ripples,
+    update, stats, pools, root, ripples, offShift,
     get birds() { return birdsOn; },
     /** Seabirds on or off (birds.js takes them over by turning them off). */
     setBirds(on) {

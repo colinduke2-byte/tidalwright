@@ -86,7 +86,7 @@ export function createGusts() {
     uniforms.uGustQ.value.set(nzWrap(Math.fround(a) * (ORIGIN.x * uz - ORIGIN.z * ux), nzPeriod(a)), nzWrap(Math.fround(b) * (ORIGIN.x * ux + ORIGIN.z * uz), nzPeriod(b)));
   }
   // The origin moved (origin.js): the paws stay where they are in the world; the window the water reads moves by (-dx, -dz).
-  const offShift = onShift((dx, dz) => { uniforms.uGustWin.value.x -= dx; uniforms.uGustWin.value.y -= dz; originQ(); });
+  const offShift = onShift((dx, dz) => { uniforms.uGustWin.value.x -= dx; uniforms.uGustWin.value.y -= dz; originQ(); }, 'gusts');
   const G = {
     uniforms, offShift,
     get strength() { return W.strength; },

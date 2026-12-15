@@ -58,7 +58,8 @@ import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
 import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
-import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // a friend at the helm sits on the same seat and leans as the local helmsman does
+import { helmLean, HELM as HELMSEAT } from './helmseats.js';
+import { onShift, shiftXZ, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -527,6 +528,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const P = { x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yawRate: 0, reef: -1, anchor: -1, kick: 0, awa: NaN, aws: NaN,
     gn: 0, go: new Float64Array(NG), gr: new Int8Array(NG) }, cur = { rud: 0 };
   let lastCall = -1, sawReef = '';
+  // The origin moved (origin.js, Phase 11): the host's boat as a guest has buffered and draws her (every snapshot and the
+  // puppet), and the far ends of remote fishers' lines. Seats and stations are in the boat's own frame and stay. (The wire
+  // itself carries one origin for everyone: task 4.1 converts it in net.js.)
+  const offShift = onShift((dx, dz) => {
+    shiftXZ(dx, dz, P, ...buf);
+    for (const e of rigs.values()) if (e.line) { shiftArray(e.line.geometry.attributes.position.array, dx, dz); e.line.geometry.attributes.position.needsUpdate = true; }
+  }, 'crew');
   function resetGuest() { G.n = 0; G.head = -1; G.lastRaw = -1; G.offN = 0; G.offI = 0; G.has = false; G.held = false; G.ex = G.ez = G.eh = 0; }
   function readHost() {
     const hp = net.hostPresence ? net.hostPresence() : null, b = hp && hp.w && typeof hp.w === 'object' ? hp.w.boat : null;
@@ -909,6 +917,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
 
   const crew = {
+    offShift,
     update, seatOf, placeOf, seats, boatInput, prompt: '', yawDelta: 0, world: W, stations, stationHint,
     get mode() { return mode; },
     get mySeat() { return (player.mode === 'helm' || player.mode === 'crew') ? (mode === 'solo' ? (player.mode === 'helm' ? 'helm' : null) : my.seat) : null; },

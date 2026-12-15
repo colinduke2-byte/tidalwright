@@ -24,6 +24,7 @@ import { ISLANDS, CLIMATE, islandNear } from './atlas.js';
 import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, PAL_SLOTS } from './island-life.js';
 import { BIRD_NOTES } from './bird-notes.js';
 import { SURFACE } from './surfacelife-rules.js';   // Phase 9 G: water rings round wading birds
+import { onShift } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -1737,6 +1738,26 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     if (pelagic && pelagic.baitBalls) { const L = pelagic.baitBalls(_pb); for (let i = 0; i < L.length && _balls.length < 12; i++) { const b = L[i]; if (hyp(b.x - fx, b.z - fz) < 1700) _balls.push(b); } }
     return _balls;
   }
+  // The origin moved (origin.js, Phase 11): the sea birds (each group's centre, rest spot, orbits and the lure's last place;
+  // each bird, its target, its orbit point and its last place on the ground), the player's place and the test bait balls.
+  // Island colonies belong to their islands (the region loader drops them before the open sea shifts); the bait balls, fish
+  // and lures the birds follow are other modules' records, which move themselves.
+  const offShift = onShift((dx, dz) => {
+    const done = new Set();
+    const mv = (o, kx = 'x', kz = 'z') => { if (o && !done.has(o) && typeof o[kx] === 'number') { o[kx] -= dx; o[kz] -= dz; } };
+    for (const G of groups) {
+      mv(G); if (typeof G.nx === 'number') { G.nx -= dx; G.nz -= dz; }
+      mv(G.lureP); mv(G.orbit); done.add(G.orbit); mv(G.high); done.add(G.high);
+      for (const a of G.members) {
+        a.x -= dx; a.z -= dz; a.tx -= dx; a.tz -= dz;
+        if (typeof a.thx === 'number') { a.thx -= dx; a.thz -= dz; }
+        if (typeof a.rpx === 'number') { a.rpx -= dx; a.rpz -= dz; }
+        const O = a.P && a.P.orbit; if (O && !done.has(O)) { mv(O); done.add(O); }
+      }
+    }
+    E.px -= dx; E.pz -= dz; lastP.x -= dx; lastP.z -= dz;
+    for (const b of testBalls) mv(b);
+  }, 'birds');
   function manageSea(fx, fz, aboard) {
     const day = E.hour > 5.5 && E.hour < 19.6;
     const nearL = islandNear(fx, fz), reg = regionAt(fx, fz), openSea = world.groundAt(fx, fz) < -12 && nearL.dist > 350;
@@ -1929,7 +1950,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     for (let g = 0; g < groups.length; g++) { const A = groups[g].members; for (let i = 0; i < A.length; i++) fn(A[i], null); }
   }
   return {
-    update, stats, group: root, journalPage, nearest, each, spawnVisitor,
+    update, stats, group: root, journalPage, nearest, each, spawnVisitor, offShift,
     /** birding.js: hooks.call(kind, x, y, z) on every call, hooks.page() -> the Birds page html. */
     setHooks(o = {}) { if ('call' in o) hooks.call = o.call; if ('page' in o) hooks.page = o.page; },
     /** Record a species as seen now (birding.js: a long look through the binoculars). */

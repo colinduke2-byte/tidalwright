@@ -19,6 +19,7 @@ import { DAY_SECONDS } from './state.js';
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
+import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -623,7 +624,14 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   // ---- 3. debris, 4. frenzies, 5. the bird on the rail
   const absNow = () => absTime(state.g);
   let debrisT = 0, debris = [], seenNow = new Set(), frenzyT = 0, frenzy = null, frenzyAt = new Map(), joined = new Set();
-  api.debrisNear = (x, z, r) => debrisNear(gnd, x, z, r, absNow());
+  // Debris is hashed by global place (local + ORIGIN; exactly the same at ORIGIN 0), so a shift of the origin changes no log.
+  const gndG = (x, z) => world.groundAt(x - ORIGIN.x, z - ORIGIN.z);
+  const debrisLocal = (x, z, r, abs) => {
+    const out = debrisNear(gndG, x + ORIGIN.x, z + ORIGIN.z, r, abs);
+    if (ORIGIN.x || ORIGIN.z) for (const d of out) { d.x -= ORIGIN.x; d.z -= ORIGIN.z; }
+    return out;
+  };
+  api.debrisNear = (x, z, r) => debrisLocal(x, z, r, absNow());
   /** Multiplier on the mean wait for a bite at (x, z) from debris and frenzies, 1 = none (fishing may multiply its wait by it). */
   api.biteBoost = (x, z) => {
     let k = 1;
@@ -633,6 +641,13 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   };
   const bird = { on: false, side: 1, z: 0, ph: 'perch', t: 0, until: 0 };
   api.bird = bird;
+  // The origin moved (origin.js): the logs in sight and the frenzy move by (-dx, -dz) (the view draws them from this list each
+  // frame). Pots stay: they are saved in the home sea's frame and are set near its islands.
+  api.offShift = onShift((dx, dz) => {
+    for (const d of debris) { d.x -= dx; d.z -= dz; }
+    if (frenzy) { frenzy.x -= dx; frenzy.z -= dz; }
+    focusX -= dx; focusZ -= dz;
+  }, 'activities');
   const aboard = () => player && (player.mode === 'helm' || player.mode === 'crew');
   api.landBird = (side = 1, z = -0.8, stay = null) => {
     Object.assign(bird, { on: true, side, z, ph: 'arrive', t: 0, until: stay ?? birdStay(0.5) }); G().stats.birds++;
@@ -643,7 +658,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const abs = absNow();
     // debris
     if (!(guided() && noteHeld('debris')) && (debrisT -= dt) <= 0) {
-      debrisT = 0.5; debris = debrisNear(gnd, focus.x, focus.z, 320, abs).slice();
+      debrisT = 0.5; debris = debrisLocal(focus.x, focus.z, 320, abs).slice();
       view && view.setDebris && view.setDebris(debris);
       for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee * SKILL_FX.spot && d.fade > 0.9) {
         seenNow.add(d.id); const A = G(); if (!A.seen.debris[d.id]) { A.seen.debris[d.id] = 1; const ks = Object.keys(A.seen.debris); if (ks.length > 40) delete A.seen.debris[ks[0]]; A.stats.debris++; }

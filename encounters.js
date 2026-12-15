@@ -48,7 +48,8 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { ISLANDS, zoneAt } from './atlas.js';
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
-import { PoseFilter } from './swimpose.js';   // drawn pose: capped turn, pitch and roll rates, banking, arch, a beat that follows speed
+import { PoseFilter } from './swimpose.js';
+import { onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // drawn pose: capped turn, pitch and roll rates, banking, arch, a beat that follows speed
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -157,6 +158,11 @@ class Herd {
     writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); this.bendAttr.array[i] = this.bt.step(i, yaw, this.dt[i], this.ref);
   }
   hide(i) { writeHidden(this.m, i * 16); this.bt.reset(i); this.pose?.reset(i); }
+  /** The origin moved (origin.js): the drawn instances and the pose filter's last positions. */
+  shift(dx, dz) {
+    shiftInstances(this.mesh, dx, dz, this.n);
+    if (this.pose) for (let i = 0; i < this.n; i++) { this.pose.px[i] -= dx; this.pose.pz[i] -= dz; }
+  }
   stroke(i, dt, rate = 1) { this.dt[i] = dt; this.rate[i] = rate; this.ph[i] = (this.ph[i] + dt * TAU * this.sp.swim.freq * rate) % 6283.1853; }
   flush() {
     const a = this.swim.array, P = this.autoBeat ? this.pose : null;
@@ -225,6 +231,7 @@ class Particles {
     this.live = live;
     if (cnt) this.mesh.instanceMatrix.needsUpdate = true;
   }
+  shift(dx, dz) { shiftArray(this.p, dx, dz, 3, this.mesh.count); shiftInstances(this.mesh, dx, dz); }
   dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mat.dispose(); this.mesh.dispose?.(); }
 }
 const _c = new THREE.Color();
@@ -253,6 +260,7 @@ class Rings {
       it.mat.opacity = 0.6 * (1 - u) * Math.min(1, u * 8);
     }
   }
+  shift(dx, dz) { for (const it of this.items) shiftXZ(dx, dz, it.m.position); }
   dispose() { for (const it of this.items) { this.scene.remove(it.m); it.mat.dispose(); } this.geo.dispose(); }
 }
 
@@ -498,6 +506,20 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     try { E.dispose(); } catch (e) { console.error(e); }
     if (!active.size && fx.parts) { fx.parts.dispose(); fx.rings.dispose(); fx.parts = fx.rings = null; }
   }
+
+  // The origin moved (origin.js): every running encounter moves its own places (its maker's shift); one without
+  // a shift (the nesting turtle on a beach, the sea lions at Stillwater: tied to the land, never on the open sea
+  // where the origin moves) ends instead.
+  const offShift = onShift((dx, dz) => {
+    shiftXZ(dx, dz, focus, shareOut);
+    if (hostAt) { hostAt[0] -= dx; hostAt[1] -= dz; }
+    if (fx.parts) { fx.parts.shift(dx, dz); fx.rings.shift(dx, dz); }
+    for (const [id, E] of [...active]) {
+      if (typeof E.shift !== 'function') { end(id); continue; }
+      E.shift(dx, dz);
+      if (E.c0) { E.c0.x -= dx; E.c0.z -= dz; E.c0.px -= dx; E.c0.pz -= dz; }
+    }
+  }, 'encounters');
 
   // Everything an encounter maker needs.
   const K = { scene, world, ocean, camera, player, boat, state, life, sound, ground, surf, vol, getFx, focus, camFwd, witness,
@@ -773,6 +795,7 @@ function makeWhale(K, c, forced) {
       if (pt >= dur) { pi++; pt = 0; blew = false; W.fy = W.y; if (pi >= plan.length) return false; }
       return true;
     },
+    shift(dx, dz) { shiftXZ(dx, dz, W, calf); herd.shift(dx, dz); },
     dispose() { herd.dispose(); },
   };
 }
@@ -851,6 +874,7 @@ function makeDolphins(K, c, forced) {
       herd.flush();
       return !(leaving && (!anyNear || E.t > RIDE + 14));
     },
+    shift(dx, dz) { shiftXZ(dx, dz, ...D); herd.shift(dx, dz); },
     dispose() { herd.dispose(); },
   };
 }
@@ -901,6 +925,7 @@ function makeMantas(K, c, forced) {
       herd.flush();
       return !(leave && (away === N || E.t > FEED + 30));
     },
+    shift(dx, dz) { cx -= dx; cz -= dz; shiftXZ(dx, dz, ...M); shiftObjects(dx, dz, pts); herd.shift(dx, dz); },
     dispose() { herd.dispose(); K.scene.remove(pts); pg.dispose(); pm.dispose(); },
   };
 }
@@ -1053,6 +1078,7 @@ function makeWhaleShark(K, c, forced) {
       if (!E.witnessed && Math.hypot(S.x - P.x, S.z - P.z) < 26) K.witness();
       return E.t < 84 / v;
     },
+    shift(dx, dz) { shiftXZ(dx, dz, S); herd.shift(dx, dz); pilots?.shift(dx, dz); },
     dispose() { herd.dispose(); pilots?.dispose(); },
   };
 }
@@ -1273,6 +1299,10 @@ function makeBarnacle(K, c, forced) {
       // the barnacle crust rides the shell (same transform as the instance)
       writeTRS(crust.matrix.elements, 0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); crust.matrixWorldNeedsUpdate = true;
       return E.t < 900;
+    },
+    shift(dx, dz) {
+      shiftXZ(dx, dz, T, tgt); herd.shift(dx, dz);
+      const e = crust.matrix.elements; e[12] -= dx; e[14] -= dz; crust.matrixWorldNeedsUpdate = true;
     },
     dispose() { herd.dispose(); K.scene.remove(crust); bg.dispose(); bm.dispose(); },
     get position() { return T; },

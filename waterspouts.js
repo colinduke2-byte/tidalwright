@@ -23,6 +23,7 @@ import { CLIMATE, islandNear } from './atlas.js';
 import { audio as sharedAudio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { holdsScreen } from './rogue.js';   // the newest held warning owns the screen
+import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -331,6 +332,12 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     draw[0].funnel.onBeforeRender = (renderer, sc, cam) => { renderer.getDrawingBufferSize(size); shared.uScale.value = size.y * 0.5 * cam.projectionMatrix.elements[5]; };
   }
   const roar = shared ? createRoar() : null;
+  // The origin moved (origin.js, Phase 11): the hand-made spout's start, the spouts found this frame and where they are drawn.
+  // (The weather's own spouts are worked out afresh from its cells, which weather.js hands over in local metres; thr is a speed.)
+  const offShift = onShift((dx, dz) => {
+    shiftXZ(dx, dz, hand, ...list);
+    for (const L of draw) { L.U.uBase.value.x -= dx; L.U.uBase.value.z -= dz; }
+  }, 'waterspouts');
   function show(t) {
     if (!shared) return;
     roar.update(nearest ? Math.max(nearest.ring * 0.4, nearest.power) * (1 - sstep(SPOUT.roar.near, SPOUT.roar.far, nearest.dist)) ** 2 : 0, t);
@@ -431,7 +438,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   }
 
   return {
-    list, hand,
+    list, hand, offShift,
     get auto() { return auto; }, set auto(v) { auto = !!v; },   // tests may switch the weather's own spouts off
     get nearest() { return nearest; },
     get lastThrow() { return lastThrow; },
