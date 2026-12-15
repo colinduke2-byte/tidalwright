@@ -7,8 +7,11 @@
 // bulwark, rails, hull, and a small boat's own rowlocks): a loom bears on the rail there.
 // Prints the nearest approach per oar station and part, and one line per contact. Exit code 1 on any contact.
 // ROWZ=z,z,.. tries other oarlock stations for the (single) tier given, without changing rowing.js.
+// ROWUP=voyage fits the voyage gear (parts2.js VOYAGE_PARTS) at its best, ROWUP=all every part that fits her at its best, so deck
+// gear is checked against the oars too (by default she rows bare, as before).
 import { open } from '../zone/harness.mjs';
 const ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
+const ROWUP = process.env.ROWUP || '';
 const h = await open('index-yard.html', 'play=1', { width: 480, height: 300 });
 // by default every tier in rowing.js ROW_TIERS that ships oars or sweeps (the brigantine and the barque have none: too big to row)
 const tiers = process.argv[2] ? process.argv[2].split(',').map(Number)
@@ -16,12 +19,15 @@ const tiers = process.argv[2] ? process.argv[2].split(',').map(Number)
 console.log(`tiers ${tiers.join(', ')}`);
 let fails = 0;
 for (const tier of tiers) {
-  const r = await h.page.evaluate(async ([tier, ROWZ]) => {
+  const r = await h.page.evaluate(async ([tier, ROWZ, ROWUP]) => {
     const tw = window.__tw, THREE = await import('three'), R = await import('./rowing.js');
     if (ROWZ) R.ROW_TIERS[tier].z = ROWZ;
     const { boat, advance, player, yard, state } = tw;
     tw.freeze = true; tw.noRender = true;
-    yard.preview({ tier, owned: [0, tier], up: {}, look: {}, paid: {}, name: '', cloth: 0 });
+    const up = {};
+    if (ROWUP) { const Y = await import('./shipyard.js'), P2 = await import('./parts2.js');
+      for (const k of Y.UP_KEYS) if (Y.partFits(tier, k) && (ROWUP === 'all' || P2.VOYAGE_PARTS[k])) up[k] = P2.VOYAGE_PARTS[k] ? P2.VOYAGE_PARTS[k].levels.length : Y.UPGRADES[k].levels.length; }
+    yard.preview({ tier, owned: [0, tier], up, look: {}, paid: {}, name: '', cloth: 0 });
     state.g.time = 11 * 50; player.setMode('helm'); boat.position.set(160, 0, -260); boat.heading = 0; boat.speed = 0; advance(0.5);
     if (!tw.rowing.out) tw.rowing.toggle(0);
     tw.keys.clear(); tw.keys.add('KeyW'); advance(4);
@@ -105,7 +111,7 @@ for (const tier of tiers) {
     tw.rowing.toggle(0); for (const dt of [0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.5]) { advance(dt); sample('shipping'); }
     advance(3); sample('stowed');
     return { stations: Array.from({ length: P.pairs }, (_, k) => +D.locks[2 * k].z.toFixed(2)), near: Object.fromEntries(Object.entries(near).sort((a, b) => a[1] - b[1]).slice(0, 12).map(([k, d]) => [k, +(d * 100).toFixed(1)])), hits: [...new Set(hits)].slice(0, 30), nHits: hits.length };
-  }, [tier, ROWZ]);
+  }, [tier, ROWZ, ROWUP]);
   console.log(`tier ${tier} (stations ${r.stations.join(', ')}): nearest approaches, cm: ${JSON.stringify(r.near)}`);
   for (const l of r.hits) console.log('  CONTACT ' + l);
   if (r.nHits) { fails++; console.log(`  FAIL tier ${tier}: ${r.nHits} contact samples`); } else console.log(`  ok   tier ${tier}: every oar clear of the boat`);

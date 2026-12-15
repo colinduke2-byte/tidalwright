@@ -1561,3 +1561,16 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   went to chance. The test is right.
 - Fix: islands/home.js `pools: 2` (was 1), giving 7 pools. The rng coupling in shore.js was left alone because changing it
   would reshuffle every island's rocks; a pool roll on its own rng would remove the coupling for good.
+
+## Phase 11 task 3.3 (models): the voyage gear on the boat (wip/p11-voyparts, 15 December 2026)
+- parts2.js draws the four voyage parts at the spot `VPLACE` gives for each boat, like the casks. Each level looks better made.
+  Sea anchor: a canvas drogue with its hemp rode; a nylon bag in chocks; then a bag on a teak grating with a swivel, a chafe guard
+  and a trip-line buoy. Log line (at the taffrail): a chip-log reel, chip and sand glass; a brass register on a post with the
+  spinner; then a bronze register with a mile bell, plus a sounding machine and lead. Chronometer (a shelf on the house face by
+  the chart, the nav station): a deck watch in a box; a brass-bound gimballed box; then a two-dial teak case. Hold: two barrels
+  lashed on a chock; casks lying in a rack; then a second tier, copper hoops and a bundle of spare staves.
+- Not drawn: the sloop's log line (the cockpit runs to her transom) and the yacht's chronometer (no clear house face away from
+  her door). The parts still work there. The hold's texts speak of tanks under the sole; the model shows casks on deck.
+- Placement is clip-free at levels 1, 2 and 3 with figureheads 0 to 3 (big-clip-node, clip.mjs with the cabins, and a
+  level-capped run). tests/row/clear.mjs takes `ROWUP=voyage` or `ROWUP=all`. All oars clear.
+- Left for Colin's PC: how the parts look in play, and whether the chronometer should move into the cabins' interiors.
