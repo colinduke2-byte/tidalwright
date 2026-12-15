@@ -1462,3 +1462,6 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Left: drawing the four parts on each boat (and the clip tests); the world chart showing the reckoned position; a sea anchor
   drift while asleep; skippers buying stores; Colin's PC: the HUD chip's look and a voyage played through.
 
+
+## Yard tests picked the wrong save (wip/p11-yardsave, 15 December 2026)
+- tests/yard/ui.mjs ("old save loads into the sloop with its upgrades") and tests/yard/fleet.mjs (crash: reading 'up') found the save with `Object.keys(localStorage).find(k => JSON.parse(localStorage[k])?.upgrades)`. Since the rolling and before-update backups (save-store.js, `tidewright.backup.*`) also hold `upgrades`, the test sometimes edited a backup, and the real save loaded unchanged. The game is fine: save-migrate.js keeps `upgrades` through every step, and a save with no `yard` loads as the sloop. The tests now use `state.saveKey`. Same fix in tests/yard/holdwear.mjs. Other tests with a similar lookup (tests/geo/run.mjs) were left alone.

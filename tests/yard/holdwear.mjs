@@ -30,7 +30,7 @@ const r = await h.ev(async () => {
   state.g.bag.length = 0; const where = state.addCatch({ speciesId: 'snapper', name: 'Snapper', length: 30, weight: 1, method: 'rod' }, {});
   o.newId = Math.max(...state.g.bag.map((f) => f.id));
   // old save: one hold, no fleet: it stays on the boat sailed
-  const key = Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades), g = JSON.parse(localStorage[key]);
+  const key = state.saveKey, g = JSON.parse(localStorage[key]);
   g.hold = [fish(7, 80)]; g.yard = { tier: 1, owned: [0, 1], up: { keel: 1 }, look: {}, paid: {}, name: 'Old' }; localStorage[key] = JSON.stringify(g);
   state.load(); tw.advance(0.1); o.old = { tier: rec().tier, kg: kg(), sloop: rec().fleet[0].hold.length, cap: state.stat('holdKg') };
   // ---- wear

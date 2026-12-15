@@ -66,7 +66,8 @@ const again = await h.ev(() => { const { yard, state, boat } = __tw; state.load(
 ok('saved boat comes back after a reload', again.rec.tier === 1 && again.shown === 1 && again.rec.up.keel === 3 && again.rec.look.hull === 2 && again.rec.name === 'Sea bOtterb', JSON.stringify(again));
 // an old save without a shipyard record: the sloop with what you had
 const old = await h.ev(() => {
-  const key = Object.keys(localStorage).find((k) => { try { return JSON.parse(localStorage[k])?.upgrades; } catch (e) { return false; } });
+  const key = __tw.state.saveKey;   // (not the first key with upgrades: the rolling backups and before-update copies have them too, and editing one of those leaves the real save alone)
+  if (!localStorage[key]) return { key: null };
   return { key }; });
 if (old.key) {
   await h.ev((key) => { const g = JSON.parse(localStorage[key]); delete g.yard; g.upgrades.sails = 2; localStorage[key] = JSON.stringify(g); }, old.key);

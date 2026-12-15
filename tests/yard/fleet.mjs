@@ -71,7 +71,7 @@ const r = await h.ev(async () => {
   const bp = boat.position.clone(); boat.position.set(bp.x + 500, 0, bp.z - 500);
   o.awayMove = yard.movePart('keel', 'store', 0, 2); o.awaySell = yard.sellBoat(3); boat.position.copy(bp);
   // ---- the saved record round-trips
-  state.save(); const raw = JSON.parse(localStorage[Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades)]).yard;
+  state.save(); const raw = JSON.parse(localStorage[state.saveKey]).yard;
   o.rawKeys = Object.keys(raw).sort().join(','); state.load(); tw.advance(0.1);
   const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
   o.roundtrip = canon(rec().fleet) === canon(raw.fleet) && canon(rec().store) === canon(raw.store) && rec().tier === raw.tier && canon(raw.up) === canon(raw.fleet[raw.tier].up);
@@ -81,7 +81,7 @@ const r = await h.ev(async () => {
   o.wireFmt = new RegExp(`^1[0-9a-z][0-9a-z]{${M.UP_KEYS.length}}\\.[0-9a-z]{11}\\.[0-9a-z]\\.`).test(o.wire) && M.UP_KEYS.length === 25;
   { const old = M.decodeYard('12' + '3'.repeat(15) + '.0000000.0.Old'); o.oldWire = !!old && old.tier === 2 && M.UP_KEYS.slice(0, 15).every((k) => (old.up[k] | 0) <= 3) && M.UP_KEYS.slice(15).every((k) => !(old.up[k] | 0)); }
   // ---- an old save: one shared set of parts and looks, no fleet
-  const key = Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades);
+  const key = state.saveKey;   // (the real save: backups also hold upgrades, and editing one of those leaves the loaded save alone)
   // (the parts of that time: parts2.js's six came after the fleet, so no old save has them)
   const { PARTS2, VOYAGE_PARTS } = await import('./parts2.js'), oldKeys = M.UP_KEYS.filter((k) => !(k in PARTS2) && !(k in VOYAGE_PARTS));
   const all = {}; for (const k of oldKeys) all[k] = M.UPGRADES[k].levels.length;
@@ -137,7 +137,7 @@ const pt = await h.ev(async () => {
   o.shared = JSON.stringify(yard.record.paid); o.perBoat = Object.values(yard.record.fleet).some((b) => 'paid' in b);
   yard.buyTier(0); tw.advance(0.05); o.sloopStill = yard.record.look.hull;
   // a save where colours were paid per boat: one shared set
-  const key = Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades), g = JSON.parse(localStorage[key]);
+  const key = state.saveKey, g = JSON.parse(localStorage[key]);
   g.yard = { tier: 1, owned: [0, 1], fleet: { 0: { up: {}, look: { hull: 2 }, paid: { hull: [2], flag: [1] }, name: '' }, 1: { up: {}, look: {}, paid: { hull: [3, 2], sail: [4] }, name: '' } }, store: [] };
   localStorage[key] = JSON.stringify(g); state.load(); tw.advance(0.1);
   o.merged = JSON.stringify(yard.record.paid); const m2 = state.g.money; o.free = yard.setLook('flag', 1); o.freeCost = m2 - state.g.money;
