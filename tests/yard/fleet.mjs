@@ -78,12 +78,12 @@ const r = await h.ev(async () => {
   // ---- co-op wire string: unchanged format, decodes to the boat
   const d = M.decodeYard(yard.wire()); o.wire = yard.wire(); o.decoded = d && { tier: d.tier, up: d.up, name: d.name };
   // one character per part in UP_KEYS order (parts added later go at the end, so an older, shorter string still reads), the eleven looks, the cloth
-  o.wireFmt = new RegExp(`^1[0-9a-z][0-9a-z]{${M.UP_KEYS.length}}\\.[0-9a-z]{11}\\.[0-9a-z]\\.`).test(o.wire) && M.UP_KEYS.length === 21;
+  o.wireFmt = new RegExp(`^1[0-9a-z][0-9a-z]{${M.UP_KEYS.length}}\\.[0-9a-z]{11}\\.[0-9a-z]\\.`).test(o.wire) && M.UP_KEYS.length === 25;
   { const old = M.decodeYard('12' + '3'.repeat(15) + '.0000000.0.Old'); o.oldWire = !!old && old.tier === 2 && M.UP_KEYS.slice(0, 15).every((k) => (old.up[k] | 0) <= 3) && M.UP_KEYS.slice(15).every((k) => !(old.up[k] | 0)); }
   // ---- an old save: one shared set of parts and looks, no fleet
   const key = Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades);
   // (the parts of that time: parts2.js's six came after the fleet, so no old save has them)
-  const { PARTS2 } = await import('./parts2.js'), oldKeys = M.UP_KEYS.filter((k) => !(k in PARTS2));
+  const { PARTS2, VOYAGE_PARTS } = await import('./parts2.js'), oldKeys = M.UP_KEYS.filter((k) => !(k in PARTS2) && !(k in VOYAGE_PARTS));
   const all = {}; for (const k of oldKeys) all[k] = M.UPGRADES[k].levels.length;
   const g = JSON.parse(localStorage[key]);
   g.yard = { tier: 2, owned: [0, 1, 2], up: all, look: { hull: 2, flag: 1 }, paid: { hull: [2], flag: [1] }, name: 'Old Salt' };
@@ -100,7 +100,7 @@ const r = await h.ev(async () => {
 ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2 | 5/3/4/4/5 | 3/3/2/1/1 | 4/3/4/4/5 | 6/5/6/6/6 | 8/6/8/10/8', r.table);   // (the last five: the expedition ketch, the racing yacht, the junk-rigged trader, the brigantine, the barque)
 ok('the small boats are offered only the parts made for them', r.small.crane && /too small/.test(r.small.crane) && r.small.bunk && /too small|no cabin/.test(r.small.bunk) && r.small.rods === '' && r.small.skiffSonar === '', r.small);
 ok('a save with a part the small boat cannot carry puts it in storage', r.small.moved, r.small);
-ok('all 21 upgrades map to a slot kind (15, and parts2.js\'s six)', r.mapped && r.nKeys === 21, r.perKind);
+ok('all 25 upgrades map to a slot kind (15, parts2.js\'s six and its four voyage parts)', r.mapped && r.nKeys === 25, r.perKind);
 ok('buy the three-master first, out of order', r.b3.ok && r.tier1 === 3 && r.owned1.join() === '0,3', r.b3.text || r.b3.reason);
 ok('an unknown boat is refused', !r.bad.ok, r.bad.reason);
 ok('the boat I switch to starts bare, with her own paint and name', r.b0.ok && r.sloopBare);

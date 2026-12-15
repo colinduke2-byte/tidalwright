@@ -5,7 +5,8 @@
 //   create it after shipyard.js, cabins.js and outposts.js: it wraps boat.update (outermost) and fills two shipyard hooks.
 //   travel.update(dt, t)      once per frame while playing (not while paused)
 //   travel.open(tab?, site?)  the travel panel: 'here' (the outpost where you are), 'skipper', 'fast', 'hands', 'supplies'
-//   travel.sleep(opts)        sleep until morning (the bunk, Z, or an outpost hut): only anchored, tied up or ashore
+//   travel.sleep(opts)        sleep until morning (the bunk, Z, or an outpost hut): only anchored, tied up or ashore, or (Phase 11) lying
+//                             to a sea anchor (parts2.js VOYAGE_PARTS.seaanchor) on the open sea, more than TRAVEL.sleep.seaKm from land
 //   travel.roster             the crew aboard, as this module works them (below); window.__tw.roster is roster.js itself
 //   travel.routes()           the routes you have sailed: [{ a, b, km, sec, n }]
 //   travel.crewCap()          places for crew at the stations besides you on the boat you sail (shipyard tiers: crew - 1)
@@ -42,6 +43,7 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): sleeping at a dock is a home place
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
+import { islands as regionIslands } from './region.js';   // Phase 11 (3.3): how far land is, for the sea anchor
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -57,7 +59,7 @@ export const TRAVEL = {
   skipper: { perKm: 20, minFee: 40, slow: 1.15, speed: 2.6, storm: 0.55, squall: 0.27, squallDelay: 0.25, stormDelay: 0.6 },
   fast: { base: 30, perKm: 25, speed: 3.3, beacon: 0.75, storm: 0.55, reach: 150 },
   hands: { hire: 150, share: 0.1 },
-  sleep: { from: 18, until: 5, wake: 6, storm: 0.55, dockR: 12, dockSpeed: 0.5 },
+  sleep: { from: 18, until: 5, wake: 6, storm: 0.55, dockR: 12, dockSpeed: 0.5, seaKm: 3, seaStorm: [0, 0.55, 0.62, 0.7] },   // Phase 11 (3.3): the sea anchor needs seaKm of sea room (voyage-rules.js PASSAGE.landKm); seaStorm: the weather that wakes you lying to it, by its level
   supplies: { lot: 5 },
 };
 export const JOBS = ['helm', 'sails', 'look'];
@@ -381,10 +383,17 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     return !!(outposts && outposts.berthNear(p.x, p.z, R));
   }
   const night = () => { const h = state.hour(); return h >= TRAVEL.sleep.from || h < TRAVEL.sleep.until; };
+  // the sea anchor (Phase 11 3.3): her own boat's level of it, and whether there is sea room for it
+  const seaAnchor = () => (yard && yard.record && yard.shown === yard.record && yard.record.up ? yard.record.up.seaanchor | 0 : 0);
+  const landKm = () => { let d = Infinity; const p = boat.position; for (const I of regionIslands()) d = Math.min(d, Math.hypot(p.x - I.x, p.z - I.z) - (I.r || 0)); return Math.max(0, d) / 1000; };
   function sleepRule({ ashore = false } = {}) {
     if (!night()) return { ok: false, text: `Too early to sleep. ${ashore ? 'The hut' : 'The bunk'} is for after dark (from ${TRAVEL.sleep.from}:00).` };
     if (ashore) return { ok: true };
     if (boat.anchorState === 'set' || docked()) return { ok: true };
+    if (seaAnchor() && !boat.anchored) {
+      if (landKm() > TRAVEL.sleep.seaKm) return { ok: true, sea: true };
+      return { ok: false, text: `The sea anchor needs open water, more than ${TRAVEL.sleep.seaKm} km from land. Here, drop the anchor (X) or tie up at a dock.` };
+    }
     if (boat.anchored) return { ok: false, text: 'Let the anchor settle first.' };
     return { ok: false, text: 'Drop the anchor (X) or tie up at a dock before you turn in. A drifting boat is no place to sleep.' };
   }
@@ -402,7 +411,9 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   function sleep(opts = {}) {
     const r = sleepRule(opts); if (!r.ok) { say(r.text); return r; }
     { const C = coopHub.inst; if (C && C.sleepGate(opts.ashore ? 'hut' : 'bunk', () => sleep(opts))) return { ok: true, waiting: true }; }
-    const safe = opts.ashore || docked();
+    const safe = opts.ashore || docked(), sea = !!r.sea;
+    const stormAt = Math.max(shownStores() ? shownStores().sleepStorm : TRAVEL.sleep.storm, sea ? TRAVEL.sleep.seaStorm[seaAnchor()] || 0 : 0);   // (lying to a sea anchor: its own limit)
+    if (sea) boat.speed = 0;   // the sails handed and the sea anchor streamed: she lies head to sea where she is
     const cur = state.g.time, wake = TRAVEL.sleep.wake * HOUR_S, target = cur < wake ? wake - cur : DAY_SECONDS - cur + wake;
     let woke = false;
     card.show(() => {
@@ -410,15 +421,15 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       if (modes && modes.sleeping) modes.sleeping(true);
       skipClock(target, (left) => {
         if (safe || target - left < HOUR_S) return true;   // (the first hour you sleep through anything)
-        if (weatherAt(boat.position.x, boat.position.z, nowW()) > (shownStores() ? shownStores().sleepStorm : TRAVEL.sleep.storm)) { woke = true; return false; }   // a blow at anchor wakes you (the ketch rides out more)
+        if (weatherAt(boat.position.x, boat.position.z, nowW()) > stormAt) { woke = true; return false; }   // a blow at anchor wakes you (the ketch rides out more)
         return true;
       });
       if (modes && modes.sleeping) modes.sleeping(null);
       settleWeather(); state.emit('change'); state.save();
       const pool = woke ? LINES.sleepStorm : LINES.sleep, line = pool[(state.g.day * 7 + Math.floor(state.hour())) % pool.length];
-      return { title: `Day ${state.g.day}`, lines: [line, woke ? `You woke at ${state.clockText().split(', ')[1]}. Game saved.` : `You slept until ${state.clockText().split(', ')[1]}. Game saved.`] };
+      return { title: `Day ${state.g.day}`, lines: [line, ...(sea ? ['She lay head to sea on the sea anchor.'] : []), woke ? `You woke at ${state.clockText().split(', ')[1]}. Game saved.` : `You slept until ${state.clockText().split(', ')[1]}. Game saved.`] };
     });
-    return { ok: true, woke };
+    return { ok: true, woke, sea };
   }
   if (yard) yard.sleepHook = () => sleep({});
   if (outposts) outposts.onSleep = (o) => sleep(o);

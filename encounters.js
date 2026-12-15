@@ -38,6 +38,7 @@
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
+import { voyageStores, addStores } from './stores-rules.js';   // the voyage's stores (Phase 11 3.3)
 import { atHome, here, EVERYWHERE } from './regiongate.js';   // Phase 11 (3.4): the open-sea table only away from home
 import { onRegionChange, islands as regionIslands, worldHalf } from './region.js';
 import { buildTrader, becalmTrader, dismastTrader } from './trader-boat.js';   // the voyage trader and the derelict
@@ -395,19 +396,9 @@ const kindOf = (id) => KINDS[id] || SEA_KINDS[id];
 const encDef = (id) => ENCOUNTERS.find((d) => d.id === id) || SEA_ENCOUNTERS.find((d) => d.id === id);
 const SEA_WATER = { lot: 4, price: 60, lots: 2 };   // the becalmed trader: crew-days of water a lot, coins a lot, lots she can spare
 
-/** The voyage's stores, g.voyage.stores = { water, food } in crew-days (voyage.js, task 3.3, owns them). Tolerant: fills in a
- *  missing stores object or field with 0; null when no voyage is under way. */
-export function voyageStores(g) {
-  const v = g && g.voyage; if (!v || typeof v !== 'object') return null;
-  if (!v.stores || typeof v.stores !== 'object') v.stores = { water: 0, food: 0 };
-  for (const k of ['water', 'food']) if (!Number.isFinite(v.stores[k])) v.stores[k] = 0;
-  return v.stores;
-}
-/** Add n crew-days of 'water' or 'food' to the voyage's stores. False (and nothing changes) with no voyage. */
-export function addStores(g, kind, n) {
-  const st = voyageStores(g); if (!st || (kind !== 'water' && kind !== 'food') || !Number.isFinite(n)) return false;
-  st[kind] = Math.max(0, Math.round((st[kind] + n) * 100) / 100); return true;
-}
+// The voyage's stores, g.voyage.stores = { water, food } in crew-days: voyageStores(g) and addStores(g, kind, n) are stores-rules.js's
+// (task 3.3 owns them; voyage.js createStores keeps them), re-exported here as before.
+export { voyageStores, addStores };
 /** Metres from (x, z) to the nearest shore of the current region (region.js islands), Infinity with none. */
 export function landDistance(x, z) {
   let d = Infinity; for (const I of regionIslands()) d = Math.min(d, Math.hypot(x - I.x, z - I.z) - (I.r || 0));

@@ -1429,3 +1429,26 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   lists) was taller than the body it scrolls in, so its end could not be reached past the body padding. Its parts now sit in two columns
   (`.twy-rare`, one column under 760 px wide), which makes the card about 60% shorter.
 - Left alone: the two `<small>` lines in a rare part run together without a space ("Whalebone.Sheets laid...").
+
+## Phase 11 task 3.3: stores, sea anchor, log line, chronometer, hold (wip/p11-stores, 15 December 2026)
+- Done: stores-rules.js (pure) and voyage.js `createStores`: `g.voyage.stores = { water, food, full }` in crew-days, `g.voyage.morale`
+  (Normal) and `g.voyage.dr` (dead reckoning). Water capacity is the cask (modes.js `capacity`: litresFor plus caskExtra, so parts2.js
+  casks and the story cask count) at 4 litres a crew-day; food is per boat (STORES.food); the long-voyage hold multiplies both.
+- Food is the catch: when food falls under a day for the crew the cook takes fish from the hold, fresh first, then salted, smoked and
+  dried, until two days. Normal starts with two days of biscuit; Survival with the cask and no food.
+- Normal: the whole crew eats; out of water or food the morale falls, the last meal's buffs are spent and low morale slows swimming
+  and breath. Never the boat. Survival: the hands eat from the stores, the player's water is the cask (kept in step with the store),
+  a ration is eaten when the food meter is under 40; with the stores out modes.js thirst and hunger run as always.
+- voyage.js `storesLow()` is real and edge-triggered: a watch ends when the stores go from enough to low or from low to out (a
+  watch may still start on low stores). encounters.js `voyageStores`/`addStores` now come from stores-rules.js.
+- Parts (parts2.js VOYAGE_PARTS, after PARTS2 in UP_KEYS): sea anchor (deck, 350/1050/3150), log line (deck, 300/900/2700),
+  chronometer (cabin, 1500/4500/13500), long-voyage hold (work, 1200/3600/10800; not on the yacht). Not drawn on the boat yet.
+- Sea anchor: travel.js sleepRule lets you sleep with no anchor down more than 3 km from land; she lies where she is; its level
+  sets the weather that wakes you (0.55/0.62/0.7). shipyard.js's Z speed check lets travel.js decide when one is fitted.
+- Log line and chronometer: the reckoning drifts 12% of the run with no log, 6/3/1.5% with one; a star in the sextant's ring
+  (starnav.js `reading`) fixes the latitude, with a chronometer the longitude too (1.5 km/600 m/200 m). A HUD chip shows the
+  stores, and with a log line the distance run and the reckoning. `voyage.stores.reckoned()` is there for the world chart.
+- Home play: with no g.voyage (or only a watch's own record) nothing runs; tests/voyage/watch.mjs checks bit for bit.
+- Left: drawing the four parts on each boat (and the clip tests); the world chart showing the reckoned position; a sea anchor
+  drift while asleep; skippers buying stores; Colin's PC: the HUD chip's look and a voyage played through.
+

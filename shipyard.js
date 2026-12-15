@@ -30,7 +30,7 @@ import { FLEET, stepFlaps, catProfile } from './fleet.js';
 import { isAction, kbd, hintKey } from './controls-settings.js';   // the player's chosen keys
 const trimKeys = () => { const w = hintKey('W'), s = hintKey('S'); return w === s ? w : `${w} and ${s}`; };   // one stick on a controller
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
-import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
+import { PARTS2, P2_KIND, p2Fits, p2Tune, VOYAGE_PARTS, VP_KIND, vpFits } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling; the voyage gear (Phase 11)
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
 import { KETCH, KETCH_NOW, tenderNear } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
 import { BRIG, squareDrive, squareSails } from './brig.js';   // the brigantine's shipyard entry, slots and square sails (boat 13)
@@ -151,6 +151,7 @@ export const UPGRADES = {
     levels: [{ name: 'Crow\'s nest', price: 1600, text: 'On the tallest mast.' }, { name: 'Railed crow\'s nest', price: 4800, text: 'A taller tub with a guard rail. The lookout sees half as far again.' },
       { name: 'Great top', price: 12000, text: 'A brass-bound top on braces, with a spyglass on the rail. The lookout sees more than twice as far.' }] },
   ...PARTS2,   // parts2.js: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks (new keys stay at the end)
+  ...VOYAGE_PARTS,   // parts2.js (Phase 11): sea anchor, log line, chronometer, long-voyage hold
 };
 rareLevelsInto(UPGRADES);   // rareparts.js: the found and earned versions get the level numbers after each part's levels (never for sale; read with levelOf)
 export const UP_KEYS = Object.keys(UPGRADES);
@@ -164,10 +165,10 @@ SLOTS[tierOf('brig')] = BRIG.slots;   // the brigantine
 SLOTS[tierOf('barque')] = BARQUE.slots;   // the four-masted barque
 SLOTS[tierOf('yacht')] = [3, 3, 2, 1, 1];   // the racing yacht
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
-export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
+export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : VP_KIND[k] ? vpFits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
   rods: 'deck', platform: 'deck', crane: 'deck', lights: 'deck', signal: 'deck', nest: 'deck',
-  bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work', ...P2_KIND };
+  bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work', ...P2_KIND, ...VP_KIND };
 export const slotCap = (tier, kind) => SLOTS[tier][SLOT_KINDS.indexOf(kind)];
 /** The labour fee for fitting a part on a boat: 25 coins and 4% of the part's price. Taking a part off is free. */
 export const partLabour = (k, lv) => 25 + Math.round(levelOf(k, lv).price * 0.04);
@@ -614,7 +615,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!S.up.bunk || (S !== Y && !gst)) { if (!S.up.bunk) say('No bunk aboard. The shipyard fits one.'); else say('This is not your boat. Sleep on your own.'); return; }
     const h = state.hour();
     if (!(h >= 18 || h < 5)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
-    if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set') { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }
+    if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set' && !(S.up.seaanchor | 0)) { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }   // (a sea anchor: travel.js decides, at sea only)
     if (api.sleepHook) { api.sleepHook(); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night; a guest too (coophome.js holds the night until everyone has turned in)
     if (gst) { say('Sleeping aboard is not available here.'); return; }
     if (market && market.sleep) market.sleep(); else { state.sleep(); say('You slept aboard until morning. Game saved.'); }

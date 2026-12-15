@@ -186,6 +186,7 @@ export const MODULES = {
   'worldchart-rules.js': ['global', 'pure rules of the world chart and route log'],
   'voyage.js': ['global', 'standing a watch: reads the current region through region.js islands() and the boat it is handed (Phase 11 3.1)'],
   'voyage-rules.js': ['global', 'pure rules of passage mode and the polar table'],
+  'stores-rules.js': ['global', 'pure rules of the voyage stores, morale and dead reckoning (Phase 11 3.3)'],
   'journal.js': ['global', 'reads ISLANDS and ZONES to count found places (:426-458); the plan makes it global. Counts stay home until chart data is per region'],
   'junk.js': ['global'],
   'ketch.js': ['global'],

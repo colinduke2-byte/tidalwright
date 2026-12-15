@@ -80,6 +80,42 @@ export const PARTS2 = {
 };
 export const P2_KEYS = Object.keys(PARTS2);
 export const P2_KIND = Object.fromEntries(P2_KEYS.map((k) => [k, PARTS2[k].kind]));
+
+// ───────────────────────────── The voyage gear (Phase 11 task 3.3) ─────────────────────────────
+// Four parts for long passages between regions, on the same ladder (basic, good and best, about three times apart). They are stowed
+// gear, not drawn on the boat yet: each is used through a system that already exists.
+//   seaanchor  Sea anchor (deck)          sleep at sea, more than 3 km from land, with no anchor down (travel.js sleepRule, TRAVEL.sleep.seaStorm)
+//   logline    Log line (deck)            dead reckoning: the log reads the distance run, the estimate drifts less (stores-rules.js DR.rate)
+//   chrono     Chronometer (cabin)        a star sight in the sextant's ring fixes the longitude as well as the latitude (DR.chrono)
+//   hold       Long-voyage hold (work)    more water and food aboard on a voyage (stores-rules.js STORES.hold)
+// shipyard.js puts them in UPGRADES after PARTS2 (new keys at the end of the co-op string) and asks vpFits for which boats take them.
+const BIG_BOATS = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'yacht', 'junk', 'brig', 'barque'];
+export const VOYAGE_PARTS = {
+  seaanchor: { name: 'Sea anchor', kind: 'deck', boats: BIG_BOATS,
+    does: 'A cone of canvas streamed from the bow holds her head to the sea: sleep aboard on the open sea, more than 3 km from land, with no anchor down.',
+    levels: [{ name: 'Canvas drogue', price: 350, text: 'A canvas cone on a long warp. Sleep at sea; a blow that would wake you at anchor wakes you here too.' },
+      { name: 'Parachute sea anchor', price: 1050, text: 'A nylon parachute on a bridle. Sleep at sea through a fresh gale.' },
+      { name: 'Storm sea anchor', price: 3150, text: 'A big parachute with a swivel, a trip line and a chafe guard. Sleep at sea through all but a storm.' }] },
+  logline: { name: 'Log line', kind: 'deck', boats: BIG_BOATS,
+    does: 'A line streamed astern that counts the distance run: on a voyage you know how far you have come, and your reckoning drifts less.',
+    levels: [{ name: 'Chip log', price: 300, text: 'A wooden chip, a knotted line and a sand glass. The reckoning drifts half as much.' },
+      { name: 'Taffrail log', price: 900, text: 'A spinner on a line and a brass dial on the rail. The reckoning drifts a quarter as much.' },
+      { name: 'Patent log and sounding machine', price: 2700, text: 'A bronze patent log that rings each mile, with a sounding machine. The reckoning drifts an eighth as much.' }] },
+  chrono: { name: 'Chronometer', kind: 'cabin', boats: BIG_BOATS,
+    does: 'Home time kept below: a star sight in the sextant\'s ring then fixes your longitude as well as your latitude.',
+    levels: [{ name: 'Deck watch', price: 1500, text: 'A good watch in a padded box. A star sight fixes your position to within 1.5 km.' },
+      { name: 'Marine chronometer', price: 4500, text: 'A chronometer in gimbals in a brass-bound box. A star sight fixes your position to within 600 metres.' },
+      { name: 'Two chronometers', price: 13500, text: 'Two chronometers checked against each other in a teak case. A star sight fixes your position to within 200 metres.' }] },
+  hold: { name: 'Long-voyage hold', kind: 'work', boats: BIG_BOATS.filter((id) => id !== 'yacht'),
+    does: 'Tanks and lockers below for a long passage: more water and food aboard on a voyage.',
+    levels: [{ name: 'Water tank and locker', price: 1200, text: 'A tank under the sole and a dry locker. Half as much water and food again on a voyage.' },
+      { name: 'Tanks and stores room', price: 3600, text: 'Two tanks and a stores room with bins. Water and food for more than twice as long.' },
+      { name: 'Long-voyage hold', price: 10800, text: 'Tanks along both sides and a stores room with a cooper\'s spare staves. Water and food for three and a half times as long.' }] },
+};
+export const VP_KEYS = Object.keys(VOYAGE_PARTS);
+export const VP_KIND = Object.fromEntries(VP_KEYS.map((k) => [k, VOYAGE_PARTS[k].kind]));
+/** Does voyage part k fit the boat with this id? */
+export const vpFits = (id, k) => !!VOYAGE_PARTS[k] && VOYAGE_PARTS[k].boats.includes(id);
 /** Does part k fit the boat with this id? */
 export const p2Fits = (id, k) => !!PARTS2[k] && PARTS2[k].boats.includes(id);
 /** The highest level of part k that is for sale. */

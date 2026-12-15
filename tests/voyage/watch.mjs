@@ -65,6 +65,7 @@ const r = V.start();
 ok('a watch starts', r.ok && V.on && /30 times faster/.test(r.text), r.text);
 ok('the watch is saved in g.voyage, which it made', S.g.voyage && S.g.voyage.watch && S.g.voyage.watch.on && S.g.voyage.watch.made);
 ok('travel.js counts the route in game seconds', travel.pace === PASSAGE.factor);
+ok('a watch in the home sea, with no voyage under way, carries no stores (task 3.3)', S.g.voyage.stores === null && !V.stores.active && V.stores.level() === 0);
 const f0 = frozen();
 run(10);
 const moved = Math.hypot(boat.position.x - x0, boat.position.z - z0), pl = V.polarNow();
@@ -174,6 +175,19 @@ ok('then she sails on steadily under the vane: heading held, heel normal, the ta
     if (A.boat.position.x !== B.boat.position.x || A.boat.position.z !== B.boat.position.z || A.boat.heading !== B.boat.heading || A.boat.speed !== B.boat.speed || A.boat.heel !== B.boat.heel) same = false;
   }
   ok('a boat never put on watch sails bit for bit as one without voyage.js', same);
+}
+// ---- and with the stores kept every step (task 3.3): no voyage under way, nothing in the boat or the save moves ----
+{
+  const A = await rig(0, 7, 80), B = await rig(0, 7, 80), SA = createGameState(), g0 = JSON.stringify(SA.g), sw = SA.stat('swimSpeed');
+  const VB = createVoyage({ state: SA, boat: B.boat, ocean: B.ocean, player: { mode: 'helm' }, yard: null, world, tierId: () => 'sloop', islands: () => [] });
+  let same = true, tt = 0;
+  for (let i = 0; i < 40 * 30; i++) {
+    tt += 1 / 30; const u = { rudder: i > 300 && i < 420 ? 1 : 0, trim: i > 600 && i < 700 ? -1 : 0, crewed: true };
+    SHARED.time.value = tt; A.ocean.update(tt, A.boat.position); A.boat.update(1 / 30, tt, { ...u });
+    SHARED.time.value = tt; B.ocean.update(tt, B.boat.position); B.boat.update(1 / 30, tt, { ...u }); VB.update(1 / 30, tt);
+    if (A.boat.position.x !== B.boat.position.x || A.boat.position.z !== B.boat.position.z || A.boat.heading !== B.boat.heading || A.boat.speed !== B.boat.speed || A.boat.heel !== B.boat.heel) same = false;
+  }
+  ok('with voyage.update (and its stores) every step and no voyage, she sails bit for bit and the save is untouched', same && JSON.stringify(SA.g) === g0 && SA.stat('swimSpeed') === sw && SA.g.voyage === null);
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exitCode = fails ? 1 : 0;
