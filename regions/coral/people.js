@@ -16,7 +16,8 @@
 //             barks: { situation: [line, ...] }   bark-rules.js situations (dawn, midday, dusk, night, rain, storm, breeze, calm,
 //                                          any): said as you walk past, one line per person per 90 s
 //             talk: [line, ...]             what they say when you talk to them, in turn (the first is their real piece of help)
-//             teach?: recipe id (task 2.5) }]
+//             teach?: the recipe id this person teaches (task 2.5, regions/coral/recipes.js RECIPES names the same person);
+//                     talking to them calls cooking.js api.teach(person id), which gives the dish free once }]
 //   KEEPER  the stall keeper's person id. Task 2.4's stall (trade.js `stall.keeper`) reads it.
 export const KEEPER = 'akesin';
 
@@ -69,7 +70,7 @@ export const PEOPLE = [
       'A torn net is a story. A mended one is a meal.',
       'My mother mended the same net for twenty years. Very little of the first one was left.',
     ] },
-  { id: 'okelan', name: 'Okelan', role: 'Fisher', sex: 'm', age: 'adult', home: 'h1',
+  { id: 'okelan', name: 'Okelan', role: 'Fisher', sex: 'm', age: 'adult', home: 'h1', teach: 'dogtoothcream',
     look: { palette: pal('d', '#141012', '#2e6fa8', '#e3a23c', '#e8553d'), hair: 'shaved', hat: false, top: 'vest', sleeve: 'none', legs: 'shorts', feet: 'bare', build: 'broad', height: 1.04, pieces: [] },
     day: day([3.5, 'jettyEnd', 'haul'], [11, 'racks', 'gut'], [14, 'jetty', 'watch'], [18.5, 'green', 'listen'], [21, 'home', 'inside']),
     barks: {
@@ -83,7 +84,7 @@ export const PEOPLE = [
       'Outside the Long Reef the water goes blue and very deep. Dogtooth tuna, if you have the line for it.',
       'I lost a good lure to something in the Gate last week. I have not stopped thinking about it.',
     ] },
-  { id: 'halisen', name: 'Old Halisen', role: 'Keeper of the meeting house', sex: 'f', age: 'old', home: 'h6',
+  { id: 'halisen', name: 'Old Halisen', role: 'Keeper of the meeting house', sex: 'f', age: 'old', home: 'h6', teach: 'triggerpandanus',
     look: { palette: pal('e', '#e9e4dc', '#7a55b0', '#3b3f52', '#f2d9ff'), hair: 'bun', hat: false, top: 'smock', legs: 'slops', feet: 'bare', build: 'slight', height: 0.94, pieces: ['shawl', 'cane'] },
     day: day([6, 'meeting', 'mend'], [9, 'green', 'watch'], [11, 'meeting', 'mend'], [16, 'green', 'watch'], [18, 'meeting', 'listen'], [20.5, 'home', 'inside']),
     barks: {
@@ -110,7 +111,7 @@ export const PEOPLE = [
       'The big crabs climb the palms at night. Their claws can open a coconut, so keep your fingers away.',
       'Akesin pays me in taro. Okelan pays me in fish. Nobody pays me in rest.',
     ] },
-  { id: 'nauren', name: 'Nauren', role: 'Cook', sex: 'f', age: 'adult', home: 'h4',
+  { id: 'nauren', name: 'Nauren', role: 'Cook', sex: 'f', age: 'adult', home: 'h4', teach: 'snappercoconut',
     look: { palette: pal('b', '#2a1a12', '#f0705a', '#2c4f73', '#ffe9d6'), hair: 'headscarf', hat: false, top: 'camp', sleeve: 'short', legs: 'slops', feet: 'bare', apron: '#e9e2d0', build: 'stout', height: 0.97, pieces: ['apron'] },
     day: day([5, 'oven', 'knead'], [9, 'taro', 'hoe'], [10.5, 'oven', 'knead'], [14, 'stall'], [15, 'oven', 'knead'], [18.5, 'green', 'listen'], [21, 'home', 'inside']),
     barks: {
@@ -124,7 +125,7 @@ export const PEOPLE = [
       'Taro takes a year in the pit. You cannot hurry it, so we never run short of patience.',
       'Paivan says his dried fish keeps a month. I say it keeps until I find it.',
     ] },
-  { id: 'kesol', name: 'Kesol', role: 'Taro grower', sex: 'm', age: 'adult', home: 'h4',
+  { id: 'kesol', name: 'Kesol', role: 'Taro grower', sex: 'm', age: 'adult', home: 'h4', teach: 'trevallytaro',
     look: { palette: pal('c', '#1a1412', '#5a7a3a', '#6a4a3a', '#f2c14e'), hair: 'crop', hat: false, top: 'camp', sleeve: 'short', legs: 'shorts', feet: 'bare', build: 'sturdy', height: 1.0, pieces: [] },
     day: day([5.5, 'home'], [6, 'taro', 'hoe'], [11, 'oven'], [12.5, 'taro', 'hoe'], [16.5, 'beach'], [18.5, 'green', 'listen'], [21, 'home', 'inside']),
     barks: {
@@ -150,7 +151,7 @@ export const PEOPLE = [
       'Every lashing on Old Boruan\'s canoes is my cord. He still checks every one.',
       'One day I will sail to where the trader comes from. Then I will come back.',
     ] },
-  { id: 'paivan', name: 'Paivan', role: 'Fish drier', sex: 'm', age: 'adult', home: 'h1',
+  { id: 'paivan', name: 'Paivan', role: 'Fish drier', sex: 'm', age: 'adult', home: 'h1', teach: 'smokedtitan',
     look: { palette: pal('d', '#141012', '#c96f4a', '#2e3a4a', '#f6efe0'), hair: 'tousle', hat: false, top: 'vest', sleeve: 'none', legs: 'shorts', feet: 'bare', face: { beard: 'full' }, build: 'stout', height: 0.99, pieces: ['apron'] },
     day: day([5.5, 'racks', 'gut'], [12, 'oven'], [14, 'racks', 'gut'], [16, 'jetty', 'haul'], [18.5, 'green', 'listen'], [21, 'home', 'inside']),
     barks: {
