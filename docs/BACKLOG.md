@@ -2136,6 +2136,10 @@ Recipes and music for the far coral chain.
 - Found on main, not fixed here: in the coral chain terrain.js's ground shader fails to link once (`vTwShoreK` and `twWetK`
   defined twice: the shore and wet patches applied twice to one material). The walk test prints it as KNOWN.
 - Home changes: none. Nothing here runs at home.
+- Teaching (task 2.5): five people carry `teach` (nauren snappercoconut, halisen triggerpandanus, kesol trevallytaro, paivan smokedtitan,
+  okelan dogtoothcream); talking to them calls `cooking.teach(person id)` (ctx.cooking, else window.__tw.cooking: the region ctx has no
+  cooking key). regions/coral/recipes.js TEACHERS was remapped from the bw-* ids to these people (outside this task's files). The village
+  disc (12 m east of SITES.brightwater) is on clear land, but about 39 m from the meeting house and 60 m from the nearest house.
 - Left: a look on Colin's PC (the village at noon and dusk, the people at work, the jetty from a boat); the 70 ms rig builds are
   twelve hitches while sailing in (each booked to the ledger, a third of a second apart): worth a cheaper rig for far people or a
   build during the crossing warm if 3.4 finds them.
