@@ -1185,3 +1185,9 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
 - Done: `region.js` (current region, `isHome`, `onRegionChange`, `islands/zones/climate/zoneAt`, `setRegion`), `regions/home/region.js` (a wrapper over the same atlas arrays, with `warm()`), `regions/home/systems.js` (a stub), `regions/modules.js` (the table), tests under `tests/region/`. Nothing imports region.js yet, so the game is unchanged (trace IDENTICAL).
 - The table: 270 runtime modules, 24 generic, 67 home-bound, 179 global. Details and the changes to the plan's first sort are in docs/PHASE11.md section 1.
 - Left for 2.x: the home package's `look`, `life`, `people`, `story`, `discs` and `recipes` are null (the home modules keep their own); `approaches` lists only the Key and Gullhaven and is provisional; `warm()` returns an empty array at home. The 29 Key-anchor readers need a region gate (2.2). The split generic modules need their home constants moved out (2.5).
+
+## Phase 11 task 1.5: WebGPU spike page
+`tools/webgpu-spike/` (README inside) draws toon meshes, a Gerstner sea with fish and a region crossing on WebGL r160
+and on a pinned newer WebGPU build, and checks the PHASE11 section 8 bar. Run on Colin's desktop and the MacBook; save
+the JSON to `tests/perf/out/webgpu-*.json` and write the verdict into TECH.md section 5. The WebGPU path is not yet
+exercised anywhere (no WebGPU in the build machine).
