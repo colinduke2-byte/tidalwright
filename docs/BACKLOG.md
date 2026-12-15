@@ -1,5 +1,93 @@
 # Tidewright backlog for the next phase
 
+## Phase 11: state at close (15 December 2026)
+
+Every task of docs/PHASE11.md has merged (the commits are in its table). The sailing trace prints IDENTICAL and the home sea
+behaves as before, apart from the few home changes listed at the end of this section. The per-agent sections below stay as the detail.
+
+### What shipped
+- **A bigger world.** Region packages (`region.js`, `regions/home/` as region 0, `regions/test/` as the proving ground with Tern
+  Cay and Grey Skerry, `regions/open/` for the sea between) with a module table and lints; a region loader with a dispose queue and
+  a warm-up list; the region gate for everything home-bound; the 24 generic modules reading region.js.
+- **A moving origin.** `origin.js` in 4096 m steps, the waves' phase and every look-only pattern made exact at home, and a shift
+  subscriber for every system that keeps a world position.
+- **One frame-build ledger** (`lod.js frameBudget`) for every time-sliced builder, and Gullhaven's near build split into shorter steps.
+- **The open-sea voyage.** Stand a watch (`voyage.js`, polars in `voyage-polars.json`, the game clock at normal speed), route
+  fronts and the ocean swell, the barometer's front warning, stores, the sea anchor, log line, chronometer and long-voyage hold
+  (drawn on the boats), seven open-sea encounters and the voyage trader, the World chart with the route log, the planner and its
+  forecast row, landfall that closes a voyage.
+- **Co-op across regions.** One presence origin converted in net.js for every world-metre key, the fleet rule, a watch that friends
+  agree to, Join the fleet.
+- **Save version 3.** Region and origin in a save, a save at sea that loads where it was made, the load order fix, the ship's boat
+  saved with its region and origin.
+- **Measured.** Per-region frame budgets and a memory run of five crossings; a headless voyage end to end; the WebGPU spike page.
+- **Also.** `tests/lint/modules-lint.mjs` (duplicate bindings), market tabs that unlock as earned, a quiet guided first hour,
+  moored-helm E (tap stands up, hold casts off), moored hulls held off the dock, the clip sweep at twa 38 and 45, the crow's
+  nest on a raked mast and the tack phase of the clip test, panel fit fixes, the player guide page and the test map.
+
+### Known open issues
+- **Co-op fleet is broken on main (found while writing the test map).** `tests/coop/fleet-node.mjs` fails 13 checks since 615f156.
+  Cause: `createVoyage` in voyage.js returns an object literal with two `update` keys (and two copies of the `start, stop, ...`
+  and `join, joinable, agree` lines); the later `update`, which runs `landfallCheck`, replaces the one that runs `guestStep`,
+  `hostAsk` and `publishWatch`, so the host never asks friends and a guest never hears the question. Merging the two `update`
+  bodies into one makes `fleet-node`, `landfall` and `watch` pass. Not fixed here (docs only). Neither lint sees a duplicate
+  key in an object literal; a check for it would have caught this.
+- **`tests/region/module-table.mjs` fails:** `shipsboat-rules.js` (added by p11-shipsboat) is not in `regions/modules.js`. It is
+  a global module; the test also throws after the failing row.
+- **The desktop build misses four region files.** `node tests/desktop/check.mjs` fails one check: `desktop/game-files.js` copies
+  `regions/home` and `regions/test` only, so `regions/loader.js`, `regions/dispose.js`, `regions/home-hide.js` and
+  `regions/open/region.js` (imported by index.html and world.js) are not shipped, and the packaged game would fail to start. Add them
+  (or the whole `regions/` folder minus `modules.js`) to the list. Found while writing the test map; not fixed here.
+- **Four tack and gybe clashes remain (five rows), found with `tests/ship/big-clip-node.mjs --turns --fine`** (all 14 tiers, 15 minutes):
+  the classic's and the smack's ensign against the topsail at 43 % of a gybe; the dinghy's boom against the masthead light ("glass")
+  at 75 % of a tack; the ketch's main sail and boom against the stay between her masts at 55 to 57 % of a tack (two rows, one
+  clash). Each is one or two moments of one to three cases. The plain, `--quick` and `--turns` runs do not reach them.
+- **Texture creep to check over 20 trips.** `tests/perf/region-memory.mjs` showed textures rising by about one a trip over the
+  first four trips (29 at home, 33 to 34 after five) and then holding; geometries and programs come back and the heap flattens near
+  86 MB. Five trips are too few to rule out a slow leak: run it with 20 (`region-memory.mjs 20`).
+- **The waypoint has no origin mark.** `waypoint` carries a region (so one set away from home reads as that region) but no origin,
+  so a waypoint set at sea is not carried across an origin shift. map.js `setWaypoint` still writes local `{ x, z }`.
+- **The open sea is not far cheaper than home.** About 0.65 M triangles at the helm against home's 1.33 M, but no cheaper than
+  home's mid-sea (0.64 M): the water (134 k) and the open-water shoals and bait (about 300 k) are the same there.
+- **Regions.** A content region assumes ORIGIN equals its `at` (zones.js drops its wrecks and reefs on a shift); the map's fog
+  grid is a fixed 16 km; the zones' weed instances are placed again one frame after a shift; the home field to open floor step at the
+  ring (about -60 m to -1500 m) would jump a sounding; a `?region=` dev start is not wired; photocam.js stays home-bound.
+- **Voyage.** `travel.js` `pace` counts a route stood on watch in boat seconds (30 a real second), so a skipper prices it like a
+  route sailed by hand (to confirm). A guest has no voyage record, so Join the fleet charges nothing when no stores are under way.
+  Not drawn: the sloop's log line and the yacht's chronometer (the parts still work). Not done: the world chart showing the
+  reckoned position, a sea anchor drift while asleep, skippers buying stores. The keel's pointing below 50 degrees and the
+  wind's slow swings are not in the polars. Above 13 m/s a watch does not run.
+- **Encounters.** Co-op guests replay the host's sea encounters but buy and take aboard for themselves.
+- **Small.** Two `<small>` lines of a rare part in the shipyard run together without a space ("Whalebone.Sheets laid...");
+  the dock.mjs clearance checks still depend on the swell's phase in principle (the moored-hull fix removed the known failures);
+  the lava delta now runs to within 5 to 10 m of the Ember Drop's lip.
+
+### Left for Colin's PC (all Phase 11 sections, once each)
+**Hardware and feel**
+- The WebGPU spike (`tools/webgpu-spike/`) on the desktop and the MacBook; save the JSON to `tests/perf/out/webgpu-*.json` and write the verdict into TECH.md section 5.
+- A real sail out of home with AUTO_SHIFT on to the proving ground and back, watching for hitches at the rings and for anything of the home sea drawn away; on the MacBook, a crossing with no hitch at arrival (1% low above 45).
+- Trolling, a fly cast and dolphins riding the bow across an origin shift.
+- Frame hitches at arrival (the ledger's hitch path).
+- The feel of a watch, its banner and the pause-menu entry; the HUD chip's look and a voyage played through.
+- How the four voyage parts look in play, and whether the chronometer should move into the cabins' interiors.
+- Two-PC co-op through a voyage: out of home with a friend aboard, a watch they agree to, Join the fleet.
+
+**Looks**
+- At the proving ground: its reef, kelp and wreck, the map there and back home, and the island air over Tern Cay.
+- Save at Tern Cay, quit, Continue (the cover shows briefly and the cay is there); lower the ship's boat at sea in the test region, save, quit, Continue; and Continue from a save made at home with the boat left at sea.
+- The nest ladder (sloop) and the barque's deck tanks after the clip fixes; the Organ Pipes at their new place and the Ember Drop's short drop from dry land.
+- Moored-helm E: the look of the fill on a real screen and the feel of the 0.6 s hold on a controller.
+
+**Choices (docs/PHASE11.md, Needs Colin)**
+- The fleet rule as built (the host leads; a guest crosses only toward the host); fast travel between regions after a first crossing (proposed: no); the passage speed (30 times); where Phase 12's coral chain sits on the world chart.
+
+### Home changes beyond the plan
+The plan says the home sea behaves exactly as today. These changed on purpose, each with its own section below: the Organ Pipes moved
+(dd2c40d) and the Ember Drop's push-out repeats until clear; one more rock pool on the home island (9dccc9d, the rock kit had thinned
+them); the humpback depth check now starts from `-Infinity`, so a seeded 5 x 30,000 s run at home has 70 whale starts where it had none
+(9d97205); moored hulls are held off the dock by their drawn shape (074dc59); market tabs unlock as earned (1647e2a); the guided
+first hour holds random events (e23dd9e).
+
 ## From the player (after Demo 3)
 - **Swimming needs work.** Surface swimming and diving should feel as good as sailing: stroke rhythm, speed and turning,
   getting in and out of the water, and the swim camera.
