@@ -44,7 +44,7 @@ export const ROW = {
 // stroke, a weaker pull for the weight, little drag so she carries her way between strokes (momentum), and a slow turn.
 // Tier 0 is exactly ROW above (the sloop's rowing is unchanged, bit for bit). Per tier:
 //   pairs   oars a side            Lo       oar length (m)       inb  how far the handle is inboard of the lock (m)
-//   blade   blade and loom size    z        oarlock stations along the hull (m from the boat's origin; the helm is at -2.15)
+//   blade   blade and loom size    z        oarlock stations along the hull (m from the boat's origin; the helm is at -2.15; the helm pair's is -1.43 on most)
 //   period  s per stroke           reach    fore-and-aft travel of the handle (m)      eff  1/s: how fast an oar answers the helm
 //   hull, acc, turn   the TU numbers of the tier (shipyard.js TIERS tune): the rudder and copper upgrades are applied as a ratio
 //   helm    (optional) how far aft of its station the helm pair's oarlock sits (m); the handles keep the station's stroke path,
@@ -75,8 +75,10 @@ export const ROW_TIERS = [
   { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, -0.35],            period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.75, acc: 0.62, turn: 0.5 },
   KETCH.row,   // the expedition ketch (ketch.js): three pairs of sweeps
   // the racing yacht (yacht.js): two pairs of sweeps over her low rail, abreast of the helm and of her skylight, aft of her shrouds
-  // (tests/row/clear.mjs); a light, easy hull to pull, quick to answer
-  { name: 'sweeps', pairs: 2, Lo: 5.2, inb: 1.0,  blade: 1.5,  z: [-1.43, 1.9],             period: 3.3, reach: 0.65, eff: 4.5, thrust: 1.15, c1: 0.16, c2: 0.12, inertia: 0.95, yaw: 0.2,  yawDamp: 0.5,  hull: 1.45, acc: 0.95, turn: 0.98 },
+  // (tests/row/clear.mjs). Her helm pair stands 0.33 forward of the others' (-1.43): from her low rail its handles come back low
+  // on the recovery, and from -1.43 they swept the front of the helm seat (helmseats.js, z -2.30 to -2.09) whenever she rolled
+  // toward them. A light, easy hull to pull, quick to answer.
+  { name: 'sweeps', pairs: 2, Lo: 5.2, inb: 1.0,  blade: 1.5,  z: [-1.1, 1.9],             period: 3.3, reach: 0.65, eff: 4.5, thrust: 1.15, c1: 0.16, c2: 0.12, inertia: 0.95, yaw: 0.2,  yawDamp: 0.5,  hull: 1.45, acc: 0.95, turn: 0.98 },
 ];
 onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's three pairs of sweeps (junk.js)
 onBrigTier((t) => { ROW_TIERS[t] = BRIG.row; });   // the brigantine: too big to row (brig.js)
@@ -290,7 +292,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     for (let i = 0; i < nO; i++) {
       const s = (i & 1) === 0 ? 1 : -1, e = (i & 1) === 0 ? effP : effS, back = e < -0.05, pr = i >> 1;
       const o = oars[i], rad = 0.034 * o.userData.th;
-      let lz = cz + 0.72 + (P.z[pr] - P.z[0]);              // this oarlock's station
+      let lz = cz + 0.72 + (P.z[pr] + 1.43);                // this oarlock's station (z is from the boat's origin with the helm at -2.15)
       const sz = lz;                                         // the handles' station (the stroke path is laid out from it)
       if (pr === 0 && P.helm) lz -= P.helm;                  // the helm pair's lock sits aft of it (ROW_TIERS helm)
       let lx = s * (hb - 0.02), ly = cy + 0.27, raised = 0;
