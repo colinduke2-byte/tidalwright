@@ -12,6 +12,10 @@ if (src === 'old') {
 } else {
   const m = await import('../../sealife.js'), d = await import('../../species/index.js');
   list = m.ALL_SPECIES; build = m.buildSpeciesMesh; groupOf = d.GROUP_OF;
+  if (Q.get('far')) {   // Phase 12: far=1 adds the far coral species and the critters (not in the home list), for ids=... shots
+    const R = await import('../../fishrig.js'), cr = (await import('../../critters-species.js')).default;
+    list = [...list, ...R.resolveAll(d.FAR_CORAL), ...R.resolveAll(cr)];
+  }
 }
 if (Q.get('plans')) { groupOf = {};   // every body plan with its defaults (silver palette, no pattern): a gallery of starting points
   const R = await import('../../fishrig.js');

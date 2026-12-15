@@ -1861,3 +1861,23 @@ entry and the module table's rows; trace IDENTICAL, home-same.mjs passes.
   replaces both files. tests/region/coral-region.mjs runs its drawing checks once a generator no longer exports `PLACEHOLDER`.
 - Left: `pkg.trade` and `pkg.sites` are new package keys outside region.js's contract comment (nothing reads them yet), and
   nothing reads `look.tint` yet.
+
+## Phase 12 task 1.5
+New far coral species, data only (docs/PHASE12.md section 4). Nothing at home changes: the home species list hashes the same
+(272 species, sha256 3b74d03b78b0f2fa, before and after) and the trace prints IDENTICAL.
+- `species/farcoral.js` grows from 6 to 16: bumphead parrotfish (protected, herd), bigeye trevally, titan triggerfish, redtooth
+  triggerfish, pennant bannerfish, Clark's anemonefish, red bass, sea goldie (schooling anthias), grey reef shark (rod catch
+  and release like every shark) and dogtooth tuna. All use existing plans, fin sets and patterns (the shark and the anemonefish
+  use the low-level form of their home look-alikes, because `like` cannot reach across lists).
+- `critters-species.js` gains the coconut crab and the fluted giant clam (both protected, look only).
+- Home already has the giant trevally, the Moorish idol, the giant clam and a parrotfish, so their look-alikes are here under
+  their own ids instead: `bigeyetrevally`, `pennantbanner`, `flutedclam`, `bumpheadparrot`.
+- Journal rows are in `FAR_JOURNAL_NOTES` (species/journal-notes.js), not `JOURNAL_NOTES`: tests/species/caribbean.mjs requires
+  every `JOURNAL_NOTES` row to be a home species. `attachJournal` reads both. The two critters are not passed through
+  `attachJournal` (no encyclopedia lists them yet); their rows wait there for the module that does.
+- docs/drafts/fieldguide.md has ten new sections (tests/species/fieldguide-node.mjs wants one for every far coral species).
+- `tests/species/lineup.js`: `far=1` adds the far coral species and the critters to the lineup, so `ids=` can draw them.
+- Gap found: `node species/validate.mjs` only reads the home list, so `farcoral.js` was never checked by it. Checked with a
+  copy of the validator that reads `[...default, ...FAR_CORAL]`: No errors. Worth making `validate.mjs` do this (not done: not in task).
+- Left for task 1.4 / region: none of the new species spawn anywhere until the region's `life.species` lists them; fight.js
+  uses its generic profile for them (fight-model.mjs passes).

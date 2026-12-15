@@ -77,10 +77,39 @@ export const JOURNAL_NOTES = {
     'Alone or in pairs, it pauses to pick at reef growth and turns back to a ledge if approached directly.', 'I saw the blue ring only when it turned its forehead towards the light.'],
 };
 
+// Phase 12 task 1.5: rows for the far coral chain species (species/farcoral.js) and its two critters (critters-species.js).
+// Kept apart from JOURNAL_NOTES, which is the home sea's list (tests/species/caribbean.mjs checks every row there is a home species).
+export const FAR_JOURNAL_NOTES = {
+  bumpheadparrot: ['A steep, bony forehead rises above a blunt, beaked mouth on a heavy green-grey body. The head is paler than the back.',
+    'A herd grazes together and bites living coral off the reef.', 'The forehead came into view long before the eye. I counted five heads before the first tail.'],
+  bigeyetrevally: ['The eye is large and the body deep and silver, with a dark spot on the gill cover. The tail is deeply forked.',
+    'It hangs in a slow school by day and spreads over the reef to hunt at night.', 'The school shifted as one when the first fish saw me, and the eye was the last thing I saw of it.'],
+  titantrigger: ['A dark olive body with scale edges drawn in black, and a yellow patch around the small mouth. A strong spine stands on the back.',
+    'It guards a patch of reef, clears sand with jets of water and charges intruders in nesting season.', 'It faced me for a long moment before I backed away. The yellow mouth was easy to see.'],
+  redtoothtrigger: ['A deep blue-purple body with a deeply forked tail that has pale blue-green tips. The teeth are red.',
+    'It feeds in loose clouds above the reef face, facing the current.', 'The teeth showed red only when it opened its mouth to feed.'],
+  pennantbanner: ['Two broad black bands cross a white body, and a long white streamer trails from the back fin. The snout is short and the tail is white.',
+    'It forms schools above the reef and picks plankton from the water.', 'I took it for a Moorish idol until it turned and the tail came round white.'],
+  clarkanemone: ['A dark brown body with two white bars and a yellow tail. The fins are yellow.',
+    'It stays in the tentacles of its anemone and bites at anything that comes close.', 'It rushed the camera and turned back at the last moment.'],
+  redbasssnapper: ['The body is a heavy red-brown and the head is long. A small fish may show two pale spots on the back.',
+    'It hunts alone near the edge of the drop-off and often hangs over deep water.', 'It watched from the edge of the drop and did not come closer.'],
+  lyretailanthias: ['Orange females form dense clouds. A male is larger, more purple and has a long ray on the back fin.',
+    'A school feeds above the coral and drops into the reef at the first alarm.', 'They vanished into the coral all at once. Only the male waited a moment longer.'],
+  greyreefshark: ['The back is plain grey and the tail has a broad black edge on its rear. The pectoral fins are dark on the underside.',
+    'It patrols the outer face and the pass, and arches its back and drops its fins when it feels pressed.', 'It swung wide of me. I held my place and it passed.'],
+  dogtoothtuna: ['A long blue-grey body, silver below, with a big mouth full of conical teeth. Small finlets run to the tail.',
+    'It hunts alone or in pairs along the reef wall and rushes at prey in a straight line.', 'It came along the wall in a straight line and was gone before I could count the finlets.'],
+  coconutcrab: ['A huge purple-blue crab with heavy claws, a thick body and strong legs. Young crabs carry a shell.',
+    'It climbs a palm by night and tears open coconuts with its claws.', 'It seemed slow until it turned. The claw was bigger than my hand.'],
+  flutedclam: ['Deep scaly ridges run across the shell. The wavy mantle shows in blue, green or gold between the shell edges.',
+    'It stays in one place and closes its shell when a shadow passes.', 'The lips were still showing when I put my hand over it, and then the shell closed.'],
+};
+
 /** Put each species' journal entry on it as `journal: { recognise, does, note }` (mutates and returns the list). */
 export function attachJournal(list) {
   for (const e of list) {
-    const r = JOURNAL_NOTES[e.id];
+    const r = JOURNAL_NOTES[e.id] ?? FAR_JOURNAL_NOTES[e.id];
     if (r && !e.journal) e.journal = { recognise: r[0], does: r[1], note: r[2] };
   }
   return list;

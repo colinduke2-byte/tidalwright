@@ -1,6 +1,6 @@
 # Field guide
 
-One section per species, in the species-file order (`species/index.js`: the first 26 species keep their old order, the rest follow the group files). Written so far: 278 species. Batches 1 to 8 come from the drafts (batch 8 redone on 14 December from the draft's own new sections, with its sources). Batch 9's draft never reached the repository, so those 32 sections are the ones written on 8 December without it. The 14 Caribbean species added on 9 December are written from the game's species facts and field journal. The full guide is 278 species (6 of them kept for the far coral chain).
+One section per species, in the species-file order (`species/index.js`: the first 26 species keep their old order, the rest follow the group files). Written so far: 288 species. Batches 1 to 8 come from the drafts (batch 8 redone on 14 December from the draft's own new sections, with its sources). Batch 9's draft never reached the repository, so those 32 sections are the ones written on 8 December without it. The 14 Caribbean species added on 9 December are written from the game's species facts and field journal. The full guide is 288 species (6 of them kept for the far coral chain).
 
 How each section was checked:
 - The name is the game's name for the species (`name` in the species files).
@@ -2643,6 +2643,106 @@ Safety: None.
 In the islands: Only in the Emberpeak crater lake, at night, caught on the lake hand line. The story that big ones bite on glowing nights is the game's own.
 Check: The species file names only the genus, Monopterus. The real species was not identified.
 Sources: none given.
+
+### Bumphead parrotfish
+In the game: reefs; 1 to 30 m; day; rare; 0.8 to 1.3 m long; protected, cannot be caught.
+
+Field note: The largest parrotfish has a steep, bony forehead above a beaked mouth and a heavy green-grey body. It lives on Indo-Pacific reefs in herds that graze on living coral and sleep together in caves at night.
+Photo tip: Hold still on the reef face and let the herd come to you; the forehead is clearest from the side.
+Remark: "The forehead came into view long before the eye did."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Bigeye trevally
+In the game: reefs, open water; 2 to 40 m; common; 0.5 to 0.9 m long; rod and spear; about 40 coins.
+
+Field note: A deep silver body, a large eye and a deeply forked tail mark this jack. It ranges across the Indo-Pacific, holding in slow schools by day over reefs and hunting more widely at night.
+Photo tip: Wait at the edge of the school and frame the eye against the open blue.
+Remark: "The school shifted as one, and the eye was the last thing I saw."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Titan triggerfish
+In the game: reefs; 2 to 50 m; day; uncommon; 0.45 to 0.7 m long; rod and spear; about 47 coins.
+
+Field note: The largest triggerfish has an olive body with each scale edged in black and a yellow patch round the small mouth. It lives on Indo-Pacific reefs and defends a nest site against much larger animals.
+Photo tip: Shoot from well back with a long lens; a nesting fish may charge anything that comes near its patch.
+Remark: "It faced me for a long moment before I backed away."
+Safety: A guarding fish can charge and bite a diver. Swim away sideways, not straight up, and keep clear of its patch.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Redtooth triggerfish
+In the game: reefs; 3 to 40 m; day; common; 0.2 to 0.4 m long; rod and spear; about 13 coins.
+
+Field note: A deep blue-purple body, red teeth and a deeply forked tail with pale tips mark this triggerfish. It gathers in loose clouds above Indo-Pacific reef faces where the current brings plankton.
+Photo tip: Frame the cloud against the reef wall and wait for one fish to turn side-on.
+Remark: "The teeth showed red only when it opened its mouth to feed."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Pennant bannerfish
+In the game: reefs; 3 to 70 m; day; common; 0.12 to 0.2 m long; spear and cast net; about 7 coins.
+
+Field note: Two broad black bands cross a white body, and a long white streamer trails from the back fin. It looks like the Moorish idol but has a short snout and a white tail. It forms schools above Indo-Pacific reefs.
+Photo tip: Place a school beside a Moorish idol if you can, and let the tail show which is which.
+Remark: "I took it for a Moorish idol until the tail came round white."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Clark's anemonefish
+In the game: reefs; 1 to 25 m; day; common; 0.1 to 0.15 m long; rod, spear and cast net; about 8 coins.
+
+Field note: A dark brown body with two white bars and a yellow tail marks this anemonefish, the most widespread of its family. Each fish lives in the tentacles of one host anemone and defends it against much larger fish.
+Photo tip: Stay back from the anemone and let the fish come out to look at the lens.
+Remark: "It rushed the camera and turned back at the last moment."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Red bass
+In the game: reefs, wrecks; 4 to 80 m; uncommon; 0.4 to 0.75 m long; rod and spear; about 30 coins.
+
+Field note: A heavy red-brown snapper with a long head, this fish hunts alone near the edge of Indo-Pacific drop-offs. Young fish may show two pale spots on the back.
+Photo tip: Look along the edge of the drop and frame the fish against the blue beyond.
+Remark: "It watched from the edge of the drop and did not come closer."
+Safety: In the real sea the flesh of large adults can carry reef poison, so the fish is better left alone at the table.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Sea goldie
+In the game: reefs; 2 to 35 m; day; common; 0.07 to 0.12 m long; spear and cast net; about 3 coins.
+
+Field note: Orange females form dense clouds above the coral while a few larger, more purple males hold above them. The school drops into the reef at the first alarm. When the male dies, the biggest female changes sex.
+Photo tip: Shoot from below the cloud so the orange stands out against the blue.
+Remark: "They vanished into the coral all at once."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Grey reef shark
+In the game: reefs, open water; 3 to 60 m; uncommon; 1.5 to 2.4 m long; rod and spear; release only: measured, photographed and let go.
+
+Field note: A plain grey back and a broad black edge on the tail mark this shark. It patrols the outer face of Indo-Pacific reefs and the mouths of passes, where the current brings fish.
+Photo tip: Face the shark and keep it in view; a side-on frame gives the black tail edge.
+Remark: "It swung wide of me, and I held my place."
+Safety: A threatened shark arches its back, drops its fins and swims stiffly. Back away slowly and give it room.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
+
+### Dogtooth tuna
+In the game: reefs, deep water; 8 to 80 m; day; rare; 1 to 1.7 m long; rod and spear; about 227 coins.
+
+Field note: A long blue-grey body, silver below, with large conical teeth and small finlets towards the tail. This tuna hunts along Indo-Pacific reef walls, alone or in pairs.
+Photo tip: Wait on the wall edge and frame the fish against open blue as it comes along.
+Remark: "It came along the wall in a straight line and was gone."
+Safety: None.
+In the islands: Not in the home sea. It is kept in the data for the far coral chain (Phase 12 task 1.5), so nothing spawns, fishes, sells or lists it until that region is on the map.
+Sources: none given; written for this guide from the species facts and the field journal entry.
 
 ## Danger claims and what the game models
 

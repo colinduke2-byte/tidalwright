@@ -95,4 +95,28 @@ export default [
     body: { plan: 'deep', deep: 0.85, colors: { dorsal: '#7a6450', flank: '#b49a7c', belly: '#e4d6c0', fin: '#8a7258' },
       pattern: [{ type: 'bars', from: 0.2, to: 0.85, n: 5, width: 0.35, colour: '#5a4636' }] },
   },
+  // Phase 12 task 1.5: two animals for the far coral chain. Nothing at home spawns them (they are not in the home species list).
+  {
+    id: 'coconutcrab', name: 'Coconut crab', latin: 'Birgus latro',
+    zones: ['flats'], depth: [0.3, 3], time: 'night', rarity: 'rare',
+    size: [0.25, 0.4], price: null, catch: NO_CATCH, school: null, behaviour: 'crawl', protected: 'Coconut crabs are protected here. Leave it to climb its palm.',
+    facts: [
+      'The coconut crab is the largest land crab and can live for sixty years. It climbs palms at night.',
+      'It tears open fallen coconuts with its claws, and it can lift a heavy weight.',
+      'Young crabs live in small shells and hide in the sand until they grow too big for them.',
+    ],
+    body: { plan: 'crab', colors: { dorsal: '#5a3a82', flank: '#7a4a9a', belly: '#c8a0b8', fin: '#8a5aa4' },
+      pattern: [{ type: 'spots', size: 0.05, fill: 0.3, from: 0.2, to: 0.9, bottom: 0.2, colour: '#d6784a' }] },
+  },
+  {
+    id: 'flutedclam', name: 'Fluted giant clam', latin: 'Tridacna squamosa',
+    zones: ['reef'], depth: [1, 15], time: 'day', rarity: 'uncommon',
+    size: [0.25, 0.4], price: null, catch: NO_CATCH, school: null, behaviour: 'sessile', protected: 'Giant clams are protected. Admire the colours of its wavy lips.',
+    facts: [
+      'The fluted giant clam has deep, scaly ridges on its shell and a wavy mantle in blue, green or gold.',
+      'It sits in one place for life. Its mantle holds tiny algae that make food from sunlight.',
+    ],
+    body: { plan: 'shell', deep: 0.8, wide: 1.2, colors: { dorsal: '#e2d8c0', flank: '#ece4d0', belly: '#2fa890', fin: '#3aa0c8' },
+      pattern: [{ type: 'bands', at: [0.25, 0.4, 0.55, 0.7], width: 0.05, curve: 0.2, colour: '#bcb298' }, { type: 'gradient', from: 0.1, to: 0.5, colour: '#3a70d0', strength: 0.5 }] },
+  },
 ];
