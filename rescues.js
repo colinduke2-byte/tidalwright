@@ -31,6 +31,7 @@ import { getRoster } from './roster.js';
 import { buildCharacter, createAnimator } from './character.js';
 import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
@@ -541,7 +542,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (wasGuest) { wasGuest = false; drop(); unmark(); gInc = null; gMarked = false; }   // back to my own game
       hostCoop(dt);
       const r = save();
-      const hk = Math.floor(hourAbs()); if (hk !== lastHour) { lastHour = hk; hourly(); }
+      const hk = Math.floor(hourAbs()); if (hk !== lastHour && !(guided() && noteHeld('rescue'))) { lastHour = hk; hourly(); }   // (the guided first hour holds new incidents, hour-flag.js; the hour's check is then made as soon as it is over)
       const inc = r.inc; if (!inc) { if (built) drop(); return; }
       const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z);
       if (!built && d < TUNE.buildDist) build(inc);

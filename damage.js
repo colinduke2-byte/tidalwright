@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { zoneAt } from './atlas.js';
 import { sfx } from './sfx.js';
+import { oncePerStep } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -99,7 +100,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (!world.groundAt || !aboard()) return;
     const c = clearance(); lastClear = c.clear;
     const w = shallowWarning(c.clear, boat.speed);
-    if (w && warnCool <= 0) { say(w.text, clock); warnCool = w.level === 2 ? 8 : 20; }
+    if (w && warnCool <= 0 && oncePerStep('shallow' + w.level)) { say(w.text, clock); warnCool = w.level === 2 ? 8 : 20; }
     const pl = c.clear < 0 ? placeOf() : '', give = pl === 'aground' ? SAND_GIVE : 0;   // soft sand forgives a light touch; reef and dock do not
     if (c.clear < -give && touchCool <= 0 && Math.abs(boat.speed) >= BUMP_MIN) {
       const kind = pl === 'reef' ? 'reef' : 'bottom', h = groundHit(boat.speed, kind);   // on a reef zone's shallows it is the reef

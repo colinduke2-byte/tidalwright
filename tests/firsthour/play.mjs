@@ -54,6 +54,8 @@ async function watch(maxS) {
     if (r.changed) return;
   }
 }
+const EVENT_WORDS = /in trouble|Fishing spot|contest|Talk on the dock|waterspout|big wave|steep crest|surface is boiling|frenzy/i;
+let lastToast = ''; const toastLog = [];
 const held = new Set();
 async function keys(want) {   // hold exactly these keys
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
@@ -103,6 +105,8 @@ async function playStep(id, policy, maxS = STEP_GAME_S) {
     if (want !== 'ran') { await keys(want || []); await tick(0.25); }   // 'ran': the policy ran the game itself
     L = await look();
     if (L.t - lastLog >= 60) { lastLog = L.t; console.log(`  ${id}: ${(L.t - cur.t0).toFixed(0)} game s, fishing ${L.fish}, ${L.kn.toFixed(1)} kn, wind ${L.twa.toFixed(2)}, (${L.x.toFixed(0)}, ${L.z.toFixed(0)})`); }
+    const tq = await ev(() => window.__tw.journal.pendingToasts().join(' | '));   // toasts (a boat in trouble, a fishing spot, a contest) as well as the line at the top
+    if (tq && tq !== lastToast) { lastToast = tq; console.log(`  toast: ${tq.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 120)}`); toastLog.push(tq); }
     if (L.msg && L.msg !== cur.said && !/^[A-Z][a-z]+( [A-Z][a-z]+)?: "/.test(L.msg)) note('game said: ' + L.msg);
   }
   await keys([]);
@@ -320,6 +324,10 @@ try {
   });
   ok('sell: the first sale is recorded', await ev(() => (window.__tw.state.g.stats.sold | 0) > 0));
   await picture(String(rec.length + 1).padStart(2, '0') + '-after-sale');
+  const HELD = await ev(async () => { const m = await import('./hour-flag.js'); return { held: { ...m.held }, rescue: window.__tw.people?.rescues?.incident?.ref ?? null }; });
+  console.log(`held while guided: ${JSON.stringify(HELD.held)}`);
+  ok('no boat in trouble, encounter, event announcement or contest during the guided hour', !HELD.rescue && !toastLog.some((t) => EVENT_WORDS.test(t)) && !rec.some((r) => r.notes.some((x) => EVENT_WORDS.test(x))), `${HELD.rescue || ''} ${toastLog.filter((t) => /in trouble|Fishing spot|contest|waterspout/i.test(t)).slice(0, 2).join(' | ')}`);
+  ok('the shallow-water warning came at most once per step', rec.every((r) => r.notes.filter((x) => /The water is shallow/.test(x)).length <= 1), rec.filter((r) => r.notes.filter((x) => /The water is shallow/.test(x)).length > 1).map((r) => r.id).join());
   ok('no console errors', h.errors.length === 0, h.errors.slice(0, 3).join(' | '));
 } catch (e) { ok('the run finished without an exception', false, e.message); }
 finally {

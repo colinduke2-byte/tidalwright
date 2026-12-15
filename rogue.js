@@ -15,6 +15,7 @@
 // The wave's shape lives in ocean.js (ocean.setRogue: the surface every boat and swimmer rides); nothing here touches the
 // sea while no wave is running.
 import * as THREE from 'three';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -232,9 +233,9 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
     risk = rogueRisk(s, w, sh);
     // The first signs: rough, confused water. Said once each time the sea gets that way.
     if (risk < ROGUE.risk.quiet) roughSaid = false;
-    else if (!roughSaid && risk >= ROGUE.risk.say && auto && aboard() && !R.on) { roughSaid = true; say(ROGUE_TEXT.rough, t); }
+    else if (!roughSaid && risk >= ROGUE.risk.say && auto && !guided() && aboard() && !R.on) { roughSaid = true; say(ROGUE_TEXT.rough, t); }
     if (!isGuest()) {
-      if (!R.on && auto && s > W.sigma && w > W.wave && sh > W.shelter) {
+      if (!R.on && auto && !(guided() && noteHeld('rogue')) && s > W.sigma && w > W.wave && sh > W.shelter) {
         next.sea -= dt; if (s > W.wallSigma && w > W.wallWave) next.wall -= dt;
         if (next.wall <= 0) { next.wall = rogueGap('wall', s) * (0.5 + rnd()); next.sea = Math.max(next.sea, 25); spawn(t, { kind: 'wall' }); }
         else if (next.sea <= 0) { next.sea = rogueGap('sea', s) * (0.7 + 0.6 * rnd()); spawn(t); }
