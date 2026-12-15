@@ -1662,3 +1662,6 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - The sea floor of the home sea moves with the game clock (a hash of groundAt on a grid changes with `g.day` and `g.time`), so
   home-same checks in a long run must hash at the same clock.
 
+
+## Module duplicate-binding check (p11-duplint)
+Done: `tests/lint/modules-lint.mjs`, run from `tests-lint.mjs`. Parses all game modules and inline module scripts and fails on duplicate imports or top-level declarations and on syntax errors, naming file, line and the duplicate. Caught the incident on a copy of `index.html` with a doubled `REGION` import. Left: nothing known; it does not check that an imported name exists in the target module.
