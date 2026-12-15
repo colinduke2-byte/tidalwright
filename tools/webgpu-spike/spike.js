@@ -42,7 +42,7 @@ function heapMB() { const m = performance.memory; return m ? r2(m.usedJSHeapSize
 
 async function runLoop(h, seconds, warm, onFrame) {
   const frames = [], cpu = [], gpu = [];
-  let last = await raf(), t0 = last, started = false, tStart = 0;
+  let last = await raf(), t0 = last, started = false, tStart = 0, n = 0;
   h.timer?.take();
   for (;;) {
     const now = await raf();
@@ -50,15 +50,20 @@ async function runLoop(h, seconds, warm, onFrame) {
     const t = (now - t0) / 1000;
     onFrame?.(t, Math.min(dt / 1000, 0.1));
     const c0 = performance.now();
-    h.timer?.begin(); h.renderer.render(h.sc.scene, h.sc.camera); h.timer?.end();
+    // WebGPU: every 8th frame goes through renderAsync, which resolves the GPU timestamp; the next frame reads it.
+    if (h.asyncGpu && n % 8 === 1 && started) { const ts = h.renderer.info.render.timestamp; if (ts > 0) gpu.push(ts); }
+    const probe = h.asyncGpu && n % 8 === 0;
+    h.timer?.begin();
+    if (probe) await h.renderer.renderAsync(h.sc.scene, h.sc.camera); else h.renderer.render(h.sc.scene, h.sc.camera);
+    h.timer?.end();
     const c1 = performance.now();
     h.timer?.poll();
-    if (t >= warm) { if (!started) { started = true; tStart = t; h.timer?.take(); } frames.push(dt); cpu.push(c1 - c0); }
+    n++;
+    if (t >= warm) { if (!started) { started = true; tStart = t; h.timer?.take(); } frames.push(dt); if (!probe) cpu.push(c1 - c0); }
     if (started && t - tStart >= seconds) break;
     if (t > warm + seconds + 5) break;
   }
   if (h.timer) { await sleep(60); h.timer.poll(); gpu.push(...h.timer.take()); }
-  else if (h.gpuMs) gpu.push(...h.gpuMs());
   return { frames, cpu, gpu };
 }
 
@@ -82,15 +87,17 @@ async function makeBackend(kind) {
     const dbg = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
     return { kind, T: GL, tsl: null, canvas, renderer, timer: glTimer(renderer), adapter: dbg ? renderer.getContext().getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown', programs: () => renderer.info.programs?.length ?? null };
   }
-  const [W, TSL] = await Promise.all([import(CDN + 'three.webgpu.js'), import(CDN + 'three.tsl.js')]);
+  // three.tsl.js imports the bare name 'three/webgpu', which needs an import map; W.TSL is the same set of nodes.
+  const W = await import(CDN + 'three.webgpu.js');
   const canvas = $('cv-webgpu');
   const renderer = new W.WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance', trackTimestamp: true });
   await renderer.init();
   if (!renderer.backend?.isWebGPUBackend) throw new Error('three.js fell back to its WebGL 2 backend, so this is not a WebGPU result');
+  renderer.backend.device?.lost?.then((i) => log(`WebGPU device lost: ${i.reason}: ${i.message}`));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = W.PCFSoftShadowMap;
-  const tsl = { ...TSL, MeshBasicNodeMaterial: W.MeshBasicNodeMaterial, MeshStandardNodeMaterial: W.MeshStandardNodeMaterial, renderer };
-  const h = { kind, T: W, tsl, canvas, renderer, timer: null, adapter: renderer.backend.adapter?.info?.description || renderer.backend.adapter?.info?.vendor || 'webgpu', programs: () => null };
-  h.gpuMs = () => { const t = renderer.info?.render?.timestamp; return typeof t === 'number' && t > 0 ? [t] : []; };
+  const tsl = { ...W.TSL, MeshBasicNodeMaterial: W.MeshBasicNodeMaterial, MeshStandardNodeMaterial: W.MeshStandardNodeMaterial, renderer };
+  const h = { kind, T: W, tsl, canvas, renderer, timer: null, adapter: [renderer.backend.device?.adapterInfo?.vendor, renderer.backend.device?.adapterInfo?.architecture, renderer.backend.device?.adapterInfo?.description].filter(Boolean).join(' ') || 'webgpu', programs: () => null };
+  h.asyncGpu = true; // three.js only resolves GPU timestamps in renderAsync(); see runLoop
   return h;
 }
 
@@ -118,7 +125,7 @@ async function measureScene(h, name, build, refreshMs) {
     const s = summarize(l, refreshMs);
     return { ok: true, ...s, firstDrawStallMs: r2(Math.max(...first)), pipelinesCompiled: h.programs() == null ? null : h.programs() - (progBefore ?? 0), drawCalls: info.render.calls, triangles: info.render.triangles, heapMB: heapMB() };
   } catch (e) {
-    return { ok: false, error: String(e && e.message || e) };
+    return { ok: false, error: String(e && e.message || e), stack: String(e && e.stack || '').split('\n').slice(0, 6).join(' | ') };
   } finally {
     try { sc?.dispose(); } catch { /* ignore */ }
     h.renderer.renderLists?.dispose?.();
