@@ -1180,3 +1180,8 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
   `g.world` whole with the old save's, which now also carries region and origin; they compare boat and player and check the marks.
 - Left for later: map.js `setWaypoint` still writes `{ x, z }` (a waypoint with no region reads as home); the "this build cannot load
   that region" line on screen (1.2 / wave 2).
+
+## Phase 11 task 1.2: region.js, the home package and the module table (wip/p11-region, 15 December 2026)
+- Done: `region.js` (current region, `isHome`, `onRegionChange`, `islands/zones/climate/zoneAt`, `setRegion`), `regions/home/region.js` (a wrapper over the same atlas arrays, with `warm()`), `regions/home/systems.js` (a stub), `regions/modules.js` (the table), tests under `tests/region/`. Nothing imports region.js yet, so the game is unchanged (trace IDENTICAL).
+- The table: 270 runtime modules, 24 generic, 67 home-bound, 179 global. Details and the changes to the plan's first sort are in docs/PHASE11.md section 1.
+- Left for 2.x: the home package's `look`, `life`, `people`, `story`, `discs` and `recipes` are null (the home modules keep their own); `approaches` lists only the Key and Gullhaven and is provisional; `warm()` returns an empty array at home. The 29 Key-anchor readers need a region gate (2.2). The split generic modules need their home constants moved out (2.5).
