@@ -106,9 +106,9 @@ ok('every line of dialogue is there', T.SHIPS.every((D) => D.greet && D.tip && D
     let meshes = 0; far.root.traverse((o) => { if (o.isMesh) meshes++; });
     const box = new (await import('three')).Box3().setFromObject(far.root), G = RIG[Y.tierOf(D.boat)];
     rows.push(`${D.name} ${far.triangles}`);
-    if (meshes !== 3 || far.triangles > 1500 || far.triangles < 200 || Math.abs(box.min.z - -3.3) > 0.6 || box.max.z < G.bow - 0.2 || box.max.y < 5) fine = false;
+    if (meshes !== 2 || far.triangles > 1500 || far.triangles < 200 || Math.abs(box.min.z - -3.3) > 0.6 || box.max.z < G.bow - 0.2 || box.max.y < 5) fine = false;
   }
-  ok('each far model is three meshes, under 1,500 triangles, as long as her real hull and as tall as her masts', fine, rows.join(', '));
+  ok('each far model is two meshes (hull and sails, lights), under 1,500 triangles, as long as her real hull and as tall as her masts', fine, rows.join(', '));
 }
 console.log(bad ? `${bad} FAILED` : 'ALL PASS');
 process.exit(bad ? 1 : 0);

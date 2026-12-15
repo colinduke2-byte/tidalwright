@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
 import { getRoster } from './roster.js';
 import { buildCharacter, createAnimator } from './character.js';
-import { buildTrader } from './trader-boat.js';
+import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
 
@@ -269,6 +269,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const root = new THREE.Group(); root.name = 'rescue-' + inc.ref;
     T.root.scale.setScalar(sc); root.add(T.root);
     for (const p of T.pivots) p.g.visible = !!s.sails;
+    swingSync(T.hull);   // her hull and sails are one mesh (trader-boat.js)
     const flag = new THREE.Group(); flag.position.set(0.3, 0.95, -2.9); root.add(flag);   // a red cloth on an oar at the stern
     flag.add(new THREE.Mesh(poleGeo, poleMat));
     const cloth = new THREE.Mesh(flagGeo, flagMat); cloth.position.y = 2.2; flag.add(cloth);

@@ -707,7 +707,7 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
       if (v.hull) { v.hull.on = v.d < LOD.hull; v.hull.speed = S.v; v.hull.heel = roll + heel; }
       const awa = Math.atan2(ws * Math.sin(twa), ws * Math.cos(twa) + S.v);
       if (want) driveNear(v, clamp(dt, 0, 0.05), t, awa, Math.hypot(ws * Math.sin(twa), ws * Math.cos(twa) + S.v), lampL);
-      else { const sx = twa >= 0 ? 1 : -1; if (v.far.sails.scale.x !== sx) v.far.sails.scale.x = sx; const up = S.mode !== 'port'; if (v.far.sails.visible !== up) v.far.sails.visible = up; }
+      else { const sx = twa >= 0 ? 1 : -1; if (v.far.sails.scale.x !== sx) v.far.sails.scale.x = sx; const up = S.mode !== 'port'; if (v.far.sails.visible !== up) v.far.sails.visible = up; FARM.swingSync(v.far.hull); }   // (her hull and sails are one mesh: trader-boat.js)
     }
     stats.near = nNear; stats.far = V.length - nNear;
   }

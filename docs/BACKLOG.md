@@ -945,3 +945,22 @@ Left, for Colin to decide:
 - tests/audio/music.mjs counted every logged event as a note, including the hand percussion the Phase 9 cues log (drum, sticks, clap, triangle, rasp: no scale degree). That gave the "out of key" counts for fair, squall, quay, tavern, ruins, bigfish and festival. The check now holds only pitched voices (strings, pads, fiddle, flute, clarinet, trombone, voice, chorus, rumba) to the mood's key; the count of zero is unchanged. No cue changes key: each has one mode.
 - The tavern cue ran at -19.1 dBFS RMS; its bus trim went from 0.29 to 0.23 (measured -21.0 dBFS; a first try at 0.25 gave -20.3, too close to the ceiling).
 - The 296 px tool bar got a third slot (camera, 3716618) and "Not bought yet" wrapped, making the bar 75 px tall instead of 60, so it overlapped the gear row (-7 px). hud.js now fixes each slot at 48 px, one line, 10.5 px sub-text. Not checked: touch layout (the rule is in the min-width 981 block).
+
+## Trader ships drawn as one mesh (wip/p10-tradercalls, 15 December 2026)
+- Why: the town's two stand-in ketches (town.js, trader-boat.js buildTrader) were five meshes each (hull, two sails with their
+  booms, the jib, the lamps): 20 draw calls at home-helm in the main pass and the mirror. Their sails swing on pivots. The far
+  trading ships (buildFarTrader, traders.js) were three meshes: hull, sails (flipped with scale.x for the tack), lights.
+- Done: trader-boat.js swingBatch / swingSync. The hull, fittings, masts, sails and booms are one vertex-coloured mesh (same
+  material, isle solid2). Each pivot stays an empty Group that is swung, flipped and hidden as before; swingSync copies a part
+  into the batch only when its pivot changed, turning the winding on a mirrored pivot so the cloth is lit on the same side. It
+  runs from the update path (trimTrader; traders.js after the far sails' tack and hoist; rescues.js after hiding the sails) and
+  once after building, never from a render hook. The bounding sphere holds every swing; the batch has no raycast. The lamps
+  stay their own mesh (an unlit material whose colour follows the night).
+- Result: home-helm 356 calls (main 281, mirror 18) before, 344 (main 275, mirror 12) after; the town ketches 20 calls to 8.
+  tests/traders/perf.mjs, ships' own calls: mid-sea 64 to 52 (view 323 to 311), at night 70 to 58 (337 to 324), Gullhaven
+  harbour 64 to 52 (304 to 295). Triangles unchanged. Screenshots before and after (two ketches on opposite tacks and a far
+  ship) match.
+- Note: at home-helm the town ketches only show until traders.js has loaded (it puts them away); views.mjs measures before
+  that, so the in-game saving at home is mostly in the first seconds and in the far ships everywhere.
+- Tests: new tests/traders/swing-node.mjs. tests/traders/rules.mjs now expects two meshes per far model (was three): the
+  hull and sails are one mesh by design; the other conditions are unchanged.
