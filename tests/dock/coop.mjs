@@ -1,5 +1,5 @@
 // Docking in co-op (two pages over the local transport): the host moors, the guest sees the same lines and fenders on
-// the host's boat; the guest asks to cast off and to moor, and the host does it.
+// the host's boat; the guest taps E to stand up, holds it to cast off, and asks to moor, and the host does it.
 //   node --import ./tests/zone/on-index.mjs tests/dock/coop.mjs
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -46,9 +46,14 @@ ok('20 s on: clear of the jetty on both screens', low > 0, `least clearance ${lo
 await A.evaluate(() => { if (__tw.player.mode === 'helm') __tw.pressed.add('KeyE'); }); await adv(1);
 await B.evaluate(() => __tw.net.request('seat', { seat: 'helm' })); await adv(2);
 const bp = await B.evaluate(() => { __tw.advance(0.2); return { prompt: __tw.player.prompt, pm: __tw.player.mode, seat: __tw.crew.mySeat }; });
-await B.evaluate(() => { __tw.pressed.add('KeyE'); }); await adv(6);
+// a tap stands the guest up and she stays moored; sit again, then hold E to cast off
+await B.evaluate(() => { __tw.pressed.add('KeyE'); }); await adv(3);
+const tap = await B.evaluate(() => ({ pm: __tw.player.mode, seat: __tw.crew.mySeat })); a = await snap(A);
+ok('guest at the helm: a tap of E stands up and she stays moored', tap.pm === 'crew' && a.moored, `${tap.pm} (${tap.seat}), host moored ${a.moored}`);
+await B.evaluate(() => __tw.net.request('seat', { seat: 'helm' })); await adv(2);
+await B.evaluate(() => { __tw.advance(0.2); __tw.pressed.add('KeyE'); __tw.keys.add('KeyE'); }); await adv(1); await B.evaluate(() => __tw.keys.delete('KeyE')); await adv(5);
 a = await snap(A); b = await snap(B);
-ok('guest at the helm: E casts off, the host does it', bp.prompt === 'E cast off' && !a.moored && !b.moored && a.w == null && !b.drawn, `guest prompt "${bp.prompt}" (${bp.pm}, ${bp.seat})`);
+ok('guest at the helm: holding E casts off, the host does it', bp.prompt === 'E stand up · hold E cast off' && !a.moored && !b.moored && a.w == null && !b.drawn, `guest prompt "${bp.prompt}" (${bp.pm}, ${bp.seat})`);
 // the guest asks for the lines again
 await alongside(A); await adv(1.5);
 const bp2 = await B.evaluate(() => { __tw.advance(0.2); return __tw.player.prompt; });

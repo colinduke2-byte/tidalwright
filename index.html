@@ -25,6 +25,8 @@
     font-size: 12.5px; color: var(--quiet); max-width: calc(100vw - 306px); }   /* stops short of the tool bar (bottom right) and wraps */
   .hint kbd { background: rgba(255,255,255,0.12); color: var(--ink); border-radius: 4px; padding: 1px 5px; font: inherit; }
   .hint .warn { color: #ffb4a0; }
+  .hint .holdfill { display: inline-block; width: 2.4em; height: 0.4em; margin-left: 0.5em; vertical-align: middle; border-radius: 0.2em; background: rgba(255,255,255,0.22); overflow: hidden; }
+  .hint .holdfill i { display: block; height: 100%; background: #ffd27a; }
   .tool { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 6px; padding: 6px; background: var(--panel); border-radius: 10px; }
   .tool div { padding: 5px 10px; border-radius: 7px; color: var(--quiet); font-size: 12.5px; }
   .tool div.on { background: rgba(255, 210, 122, 0.22); color: var(--ink); }
@@ -673,6 +675,7 @@ const TOOLS = () => pad() ? `<kbd>${padLabel('tool')}</kbd>` : `${K('1')} ${K('2
 const MOVE = () => pad() ? K('W') : `${K('W')}${K('A')}${K('S')}${K('D')}`;          // the move keys (the left stick)
 const LOOK = (esc = true) => pad() ? `right stick look around · ${K('Esc')} pause` : cam.captured ? (esc ? K('Esc') + ' free the mouse' : 'mouse to look around') : 'click to look around' + (esc ? ' · ' + K('Esc') + ' menu' : '');   // esc false: the fishing line already names Esc
 const STEER = () => pad() ? `${K('A')} steer and trim` : `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim`;
+const promptHtml = () => player.prompt.replace(/^E /, K('E') + ' ').replace(/ hold E /, ' hold ' + K('E') + ' ') + (docking.holdFrac > 0 ? `<span class="holdfill"><i style="width:${Math.round(docking.holdFrac * 10) * 10}%"></i></span>` : '');   // the cast-off fill while E is held
 const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
@@ -684,14 +687,14 @@ function hintFor() {
   const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
   if (sh) return `${sh} · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
   if (m === 'helm') {
-    const e = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + sbHint();   // E leaves the helm and stands you up on deck
+    const e = (player.prompt ? ` · ${promptHtml()}` : '') + sbHint();   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
     const look = LOOK(!fish.includes(K('Esc')));
     if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${look}`;
     return `${STEER()} · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${look}`;
   }
   const board = '';
-  const use = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + (m === 'crew' ? sbHint() : '');
+  const use = (player.prompt ? ` · ${promptHtml()}` : '') + (m === 'crew' ? sbHint() : '');
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
     if (m === 'walk' && fly && fly.on) return `Fly fishing: ${fly.hint(K) || 'watch the flat'}`;
@@ -766,7 +769,7 @@ function step(dt) {
   tow.update(dt, t);         // the tug moves her (boat.puppet), after crew.update
   shipsBoat.update(dt, t);   // after the yard (the refit) and the boat's move: the anchored ship, the boat kept off her side
   damage.update(dt, t);
-  docking.update(dt, t);   // after the boat has moved: the mooring lines and fenders
+  docking.update(dt, t, keys);   // (keys: the hold of E at a moored helm) after the boat has moved: the mooring lines and fenders
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
 
   player.aimRay = cam.aimRay;   // crosshair ray while the mouse is captured, else null (the cursor aims)

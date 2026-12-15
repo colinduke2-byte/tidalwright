@@ -1207,3 +1207,11 @@ exercised anywhere (no WebGPU in the build machine).
 - Shallow water (damage.js): the warning is said at most once per guided step per level (`oncePerStep`); outside the hour nothing changes.
 - Not held: ordinary weather fronts and squalls (they are the sea the player sails, not an event), job boards (jobs only appear when you open a board; no job is offered unasked), the player's own contest calls.
 - Test: `tests/firsthour/quiet-node.mjs` (node). `play.mjs` now prints each toast and the held counts and fails if a boat in trouble, a fishing spot or a contest showed during the hour or the shallow warning came twice in a step.
+
+## Moored helm: tap E to stand up, hold E to cast off (p10-helmE)
+At the helm of a moored boat E used to cast off, so a seated player could not stand up without letting go of the lines. Now a tap of E
+stands you up (she stays made fast) and holding E for 0.6 s casts off; the prompt reads "E stand up · hold E cast off" with a small fill
+that grows while E is held, naming the player's bound key or the controller button (hintKey). E reaches docking.js as an edge press, so
+`docking.update(dt, t, keys)` now takes the held keys and times the hold; a guest does the same and the host does the cast-off.
+Tests: tests/dock/dock.mjs (tap, short hold, 0.4 s mid-hold, full hold), tests/dock/coop.mjs, tests/firsthour/steps.mjs (holds E).
+Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6 s on a controller.
