@@ -2322,15 +2322,16 @@ overnight, sails back next day).
   `boat.carries = { n, name }`. The host gives places to n players at most (itself included); one more hears "The reef outrigger
   takes two, and both places are taken. There is no room aboard for you." and stays in the water, or goes over the side to
   starboard if it was standing on her deck without a place (Join the fleet). A boat changed under a larger crew lets the last
-  places go. No tier on main has `carries`, so nothing changes for any boat today: task 1.6 adds `carries: 2` to the outrigger's
-  TIERS entry. Tested with a stand-in limit on the sloop (the outrigger is not on main).
+  places go. The reef outrigger (task 1.6, which landed on main while this task ran) has `carries: 2` in outrigger.js YARD (one key,
+  outside the row); every other tier has none, so nothing changes for them. The browser test makes her the host's boat with three
+  guests aboard.
 - Tests: `tests/region/coral-coop-node.mjs` (node, about 6 s): the fleet rule for three guests, the host's places read alike from
   home, the open sea and the chain, Join the fleet for three guests, the stall with four players on days 9, 2, 40 and 300, the
   villagers, the patrol (worst 0.01 m with the fix, 116 m without), Manta Rock at four frame rates, the whale shark for three guests
   (one late), the wreck finds per player (a stand-in point on the steamer), the room words. `tests/region/coral-coop4.mjs` (one
   browser, four pages, about 4 min, run alone): the host starts in the chain; one guest is carried across aboard, two Join the fleet;
-  no desync over 0.05 m either way (worst 0.0001 m); villagers alike; the stall; the whale shark and the patrol clock; the stand-in
-  limit; no console errors. (The plan's row names it tests/coop/region-four.mjs; the lead asked for this name.)
+  no desync over 0.05 m either way (worst 0.0001 m); villagers alike; the stall; the whale shark and the patrol clock; the reef
+  outrigger with four aboard; no console errors. (The plan's row names it tests/coop/region-four.mjs; the lead asked for this name.)
 - Home changes: none. crew.js's new rules run only on a boat with `carries`; the patrol clock and the stall are region-only; trace
   IDENTICAL; fleet-node, fleet-voyage, hold-node, wire-frame, coral-trade, coral-life and the shark node tests pass unchanged.
   tests/region/coral-trade.mjs reads the stall under its new key (two lines).

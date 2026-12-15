@@ -72,7 +72,8 @@ export const HULL = { name: 'outrigger', paint: { hull: '#7a5434', stripe: '#d8c
 // tune: existing keys only. hull and acc: a long light hull, quick to get going and fast; point and lee: she points poorly and
 // slips (no keel, the float's drag); heel: the float holds her up; punch: a head sea checks her hard (wet, slow); ground: 0.3 m.
 // wide: her whole width with the float (shipyard.js beam: arches, canals, berths). regionYard: the yard that will sell her (task 2.4).
-export const YARD = { id: 'outrigger', name: 'Reef outrigger', price: 3500, crew: 2, holdK: 0.45, lengthM: 7.5, regionYard: 'coral', mastH: 4.7, draught: 0.3, wide: 3.0,
+// carries: she takes two people in co-op (crew.js room aboard, Phase 12 task 3.3); a third is refused politely.
+export const YARD = { id: 'outrigger', name: 'Reef outrigger', price: 3500, crew: 2, carries: 2, holdK: 0.45, lengthM: 7.5, regionYard: 'coral', mastH: 4.7, draught: 0.3, wide: 3.0,
   text: 'A 7.5 metre sailing canoe from the far coral chain: a slim hull with a single float to port on two long booms, a small platform over the booms, and one low, wide sprit sail. She floats in 0.3 metres of water and is very fast on a reach in flat water. She points poorly, and in a head sea she is wet and slow. She is steered with a paddle, carries two paddles, two crew and a small hold.',
   tune: { hull: 1.32, acc: 1.25, turn: 1.1, turnLag: 1.1, flow: 2.2, heel: 0.5, lee: 1.45, knock: 0.9, gale: -1, point: -0.12, ground: 0.3, punch: 2.4 }, K: 0.9,
   stats: { speed: 10.3, turn: 4.6, accel: 4.6, heel: 8 } };

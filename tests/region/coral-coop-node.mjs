@@ -18,7 +18,7 @@
 //   7. the whale shark at the Gate: three guests near the host see the host's whale shark in the same place, one joining late.
 //   8. the wreck finds are each player's own: the steamer on the wall (a stand-in pick point while task 2.6 is not on main) gives
 //      the host's find to the host and is still there for a guest, who takes it for itself; neither takes it twice.
-//   9. room aboard (crew.js roomText): the words a fifth hand hears on a boat that takes two; no boat on main has a limit.
+//   9. room aboard (crew.js roomText): the words a third hand hears on the reef outrigger, the only boat with a limit (she takes two).
 // Prints ALL PASS.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -334,7 +334,7 @@ globalThis.document = DOC;
 
 // ---- 9. room aboard -------------------------------------------------------------------------------------------------------------------
 ok('the words for a boat that takes two', roomText({ n: 2, name: 'Reef outrigger' }) === 'The reef outrigger takes two, and both places are taken. There is no room aboard for you.', roomText({ n: 2, name: 'Reef outrigger' }));
-ok('no boat on main has a limit yet (home unchanged: every boat takes as many as she has places)', TIERS.every((t) => !t.carries), TIERS.filter((t) => t.carries).map((t) => t.id));
+ok('the reef outrigger takes two; every other boat as many as she has places, as before (home unchanged)', TIERS.find((t) => t.id === 'outrigger')?.carries === 2 && TIERS.filter((t) => t.carries).map((t) => t.id).join() === 'outrigger', TIERS.filter((t) => t.carries).map((t) => t.id));
 
 R.setRegion(HOME);
 console.error = cerr;

@@ -12,9 +12,9 @@
 //      sees the same stock, each pays from its own purse, and the host's presence is never refused by the room;
 //   5. the whale shark the host meets is the one every guest sees (same seed, same place), and the Blue Edge patrol runs on the same
 //      clock on every page (the host's day, net.js sharedDay);
-//   6. room aboard, with a stand-in (the reef outrigger is not on main): the host's boat is given a limit of two while the three
-//      guests are on her deck; the host lets the last two places go, those two are told politely there is no room and go over the
-//      side, and one put on her deck again (as Join the fleet does) is refused again;
+//   6. room aboard the reef outrigger (task 1.6; she takes two): the host takes her (the tier with regionYard 'coral') while the
+//      three guests are on deck; every page fits her; the host lets the last two places go, those two are told politely there is no
+//      room and go over the side, and one put on her deck again (as Join the fleet does) is refused again;
 //   7. no console errors on any page. Prints ALL PASS.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -137,17 +137,19 @@ const pcApart = Math.max(...pc.slice(1).map((q) => Math.hypot(q.at[0] - pc[0].at
 ok('the Blue Edge patrol runs on the host\'s clock on every page (a shark\'s place within 1 m)', pcApart < 1, { apart: +pcApart.toFixed(3), clocks: pc.map((q) => Math.round(q.clock)), ownDayClocks: pc.map((q) => Math.round(q.own)) });
 console.log(`stall and animals (${secs()} s)`);
 
-// ---- 6. room aboard: a stand-in limit of two on the host's sloop ----
-await Promise.all(ALL.map((p) => p.evaluate(async () => { __said.length = 0; const Y = await import('/shipyard.js'); for (const T of Y.TIERS) T.carries = 2; })));   // (every tier: whichever the host sails)
-await A.evaluate(() => { __tw.yard.record.name = 'Stand In'; });   // a new yard record (her name): every page fits her again, now with the limit
+// ---- 6. room aboard the reef outrigger: she takes two ----
+await Promise.all(ALL.map((p) => p.evaluate(() => { __said.length = 0; })));
+const reefTier = await A.evaluate(async () => { const t = (await import('/shipyard.js')).TIERS.findIndex((T) => T.regionYard === 'coral');
+  if (t >= 0) { const Y = JSON.parse(JSON.stringify(__tw.yard.record)); Y.owned = [...new Set([...(Y.owned || [0]), t])]; Y.tier = t; __tw.state.g.yard = Y; }   // (as tests/region/coral-saves.mjs makes her the player's own)
+  return t; });
 await adv(40);
-const lim = await Promise.all(ALL.map((p) => p.evaluate(() => __tw.boat.carries)));
-ok('every page knows the boat takes two', lim.every((c) => c && c.n === 2), lim);
+const lim = await Promise.all(ALL.map((p) => p.evaluate(() => ({ tier: __tw.yard.shown.tier, carries: __tw.boat.carries }))));
+ok('every page sails the host\'s reef outrigger and knows she takes two', reefTier >= 0 && lim.every((c) => c.tier === reefTier && c.carries && c.carries.n === 2 && c.carries.name === 'Reef outrigger'), lim);
 await adv(90);   // the host lets the last two places go; those two ask again, are refused and go over the side
 await D.evaluate(() => { __said.push('(put aboard again)'); __tw.crew.standAt(0, 0.5); });   // one of them is put on her deck again (as Join the fleet does)
 await adv(60);
 const room = await Promise.all(G.map((p) => p.evaluate(() => ({ mode: __tw.player.mode, seat: __tw.crew.mySeat, said: __said.slice() }))));
-const NO_ROOM = 'The sloop takes two, and both places are taken. There is no room aboard for you.';
+const NO_ROOM = 'The reef outrigger takes two, and both places are taken. There is no room aboard for you.';
 const hostRoom = await A.evaluate(() => ({ n: __tw.crew.debug.aboardCount(), seats: Object.entries(__tw.crew.seats).filter(([, v]) => v).map(([k]) => k) }));
 ok('the host and one guest have the two places', hostRoom.n === 2 && room[0].mode === 'crew' && /^deck/.test(room[0].seat || ''), { host: hostRoom, first: room[0] });
 ok('the other two are told politely there is no room, and are in the water beside her (one twice: put on her deck again, it is refused again)', room.slice(1).every((r) => r.mode === 'swim' && r.said.includes(NO_ROOM)) && room[2].said.slice(room[2].said.indexOf('(put aboard again)')).includes(NO_ROOM), room.slice(1));
