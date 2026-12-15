@@ -26,18 +26,10 @@ behaves as before, apart from the few home changes listed at the end of this sec
   nest on a raked mast and the tack phase of the clip test, panel fit fixes, the player guide page and the test map.
 
 ### Known open issues
-- **Co-op fleet is broken on main (found while writing the test map).** `tests/coop/fleet-node.mjs` fails 13 checks since 615f156.
-  Cause: `createVoyage` in voyage.js returns an object literal with two `update` keys (and two copies of the `start, stop, ...`
-  and `join, joinable, agree` lines); the later `update`, which runs `landfallCheck`, replaces the one that runs `guestStep`,
-  `hostAsk` and `publishWatch`, so the host never asks friends and a guest never hears the question. Merging the two `update`
-  bodies into one makes `fleet-node`, `landfall` and `watch` pass. Not fixed here (docs only). Neither lint sees a duplicate
-  key in an object literal; a check for it would have caught this.
-- **`tests/region/module-table.mjs` fails:** `shipsboat-rules.js` (added by p11-shipsboat) is not in `regions/modules.js`. It is
-  a global module; the test also throws after the failing row.
-- **The desktop build misses four region files.** `node tests/desktop/check.mjs` fails one check: `desktop/game-files.js` copies
-  `regions/home` and `regions/test` only, so `regions/loader.js`, `regions/dispose.js`, `regions/home-hide.js` and
-  `regions/open/region.js` (imported by index.html and world.js) are not shipped, and the packaged game would fail to start. Add them
-  (or the whole `regions/` folder minus `modules.js`) to the list. Found while writing the test map; not fixed here.
+- **Fixed after the test map was written** (a3a37a9, e7ac205): the co-op fleet's `update` lost to a duplicate key in
+  voyage.js `createVoyage` (fleet-node failed 13 checks), `shipsboat-rules.js` missing from `regions/modules.js`, and the
+  desktop build not shipping `regions/loader.js`, `dispose.js`, `home-hide.js` and `regions/open/`. modules-lint now fails on
+  duplicate object keys, which would have caught the first.
 - **Four tack and gybe clashes remain (five rows), found with `tests/ship/big-clip-node.mjs --turns --fine`** (all 14 tiers, 15 minutes):
   the classic's and the smack's ensign against the topsail at 43 % of a gybe; the dinghy's boom against the masthead light ("glass")
   at 75 % of a tack; the ketch's main sail and boom against the stay between her masts at 55 to 57 % of a tack (two rows, one
