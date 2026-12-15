@@ -197,7 +197,7 @@ const S = createGameState(); S.g.day = 3; S.g.time = 300;
   let t = 0; const frame = (dt = 1 / 30) => { t += dt; T.advanceTime(dt); ocean.update(t, boat.position); boat.update(dt, t, { rudder: 0, trim: 0, crewed: true }); V.update(dt, t); };
   for (let i = 0; i < 300; i++) frame();
   yard.pilot.twa = boat.twa;
-  T.g.voyage = realVoyage({ stores: { water: 1.3, food: 6, full: { water: 5, food: 6 } } });
+  T.g.voyage = realVoyage({ stores: { water: 1.02, food: 6, full: { water: 5, food: 6 } } });   // (the clock runs at normal speed on watch: 0.02 of a day is 24 s)
   V.update(0, t);
   ok('with enough stores a watch starts on a voyage', V.start().ok && V.on && V.stores.level() === 0);
   let n = 0; while (V.on && n < 30 * 60) { frame(); n++; }

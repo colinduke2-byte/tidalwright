@@ -6,7 +6,7 @@
 //   Opens from a button the chart adds to the map's panel (map.root). Nothing is drawn or recorded unless the player opens it or a voyage
 //   calls beginLeg/recordPoint/endLeg (task 3.x), so the home sea behaves as before. Everything it saves goes to state.g.chart.
 //   HOOKS: cruiseSpeed() is m/s of the current boat (3.1: passage polars; today the plan's 6 kn); storesAboard() is { food, water } in
-//   crew-days (3.3: stores; today null, which the planner shows as "not tracked yet").
+//   crew-days, with crew (3.3: voyage.stores.view(); null off a voyage, which the planner shows as "not tracked yet").
 import { UI, UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { ENCOUNTERS, SEA_ENCOUNTERS } from './encounters.js';
 import { isAction } from './controls-settings.js';
@@ -82,7 +82,7 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   }
   function planFor(key) {
     const d = dests.find((x) => x.key === key); if (!d) return null;
-    return { dest: d, ...planRule(me(), d, { speed: cruiseSpeed(boat), aboard: storesAboard() }) };
+    return { dest: d, ...planRule(me(), d, { speed: cruiseSpeed(boat), aboard: storesAboard(), crew: (storesAboard() || {}).crew || 1 }) };
   }
   function renderPlan() {
     const p = lastPlan = planFor(destKey);

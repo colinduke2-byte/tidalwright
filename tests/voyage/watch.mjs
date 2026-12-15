@@ -2,7 +2,7 @@
 //   node --import ./tests/zone/on-index.mjs tests/voyage/watch.mjs
 // The real boat (ocean.js, shipyard.js tune) under voyage.js with a wind vane steering as shipyard.js does (travel.js vaneRudder), the
 // real state.js save, and stand-ins for the weather, encounters, damage and co-op: the rules for starting, the passage itself (no
-// physics step, the boat and the clock 30 times faster at the table's speed, the route log), a save and load in the middle of a watch,
+// physics step, the boat 30 times faster at the table's speed while the game clock runs at its normal speed, the route log), a save and load in the middle of a watch,
 // every interrupt, the hand-back to the physics in a steady state, and that a boat never put on watch sails bit for bit as without it.
 import { rig } from './make-polars.mjs';
 import { createGameState, DAY_SECONDS } from '../../state.js';
@@ -70,7 +70,7 @@ const f0 = frozen();
 run(10);
 const moved = Math.hypot(boat.position.x - x0, boat.position.z - z0), pl = V.polarNow();
 ok('the physics is not stepped while on watch', frozen() === f0);
-ok('the game clock runs 30 times faster', Math.abs((gameSec() - g0) - 10 * PASSAGE.factor) < 0.5, `${(gameSec() - g0).toFixed(2)} game s in 10 s`);
+ok('the game clock runs at its normal speed on watch (lead decision, task 3.3; it ran 30 times faster)', Math.abs((gameSec() - g0) - 10) < 0.5, `${(gameSec() - g0).toFixed(2)} game s in 10 s`);
 const expect = PASSAGE.factor * 10 * Math.hypot(pl.speed, pl.lee);
 ok('she moves at the table speed times 30 (after easing from her own speed)', Math.abs(moved / expect - 1) < 0.04, `${moved.toFixed(0)} m, table ${expect.toFixed(0)} m (speed ${pl.speed.toFixed(3)} m/s, she had ${v0.toFixed(3)})`);
 ok('her heading is the vane\'s angle to the wind', Math.abs(wrapPi(boat.twa - yard.pilot.twa)) < 1e-9 || Math.abs(wrapPi(ocean.windAt(t).dir + Math.PI - boat.heading - yard.pilot.twa)) < 1e-9);

@@ -196,13 +196,14 @@ region's id.
   - **Autopilot:** the existing wind vane and course keeper (travel.js `vaneRudder`).
   - **Stand a watch (voyage.js):** passage mode. It needs the autopilot on, land more than 3 km off and no storm. While
     it runs, `boat.update` is not called. The boat advances along her heading at `polar(tier, twa, tws) × 30`, and the
-    game clock runs 30×. An encounter, a front, land within 3 km, low stores or a player pressing E ends it.
+    game clock runs at normal speed (lead decision, task 3.3: a 100 km leg is about 0.9 of a game day; stores, sea days, the
+    forecast's days and weather.js `FRONTS.pace` all count game days of `DAY_SECONDS`). An encounter, a front, land within 3 km, low stores or a player pressing E ends it.
   - **Polars:** `voyage-polars.json` is measured by `tests/voyage/polars.mjs`, which runs `createBoat` headless like
     trace.mjs. It fails if the table is more than 3% off the physics.
     The physics also depends on `driveMult` (index.html:726, up to 1.22), the reef, damage and sea state, which a
     tier/TWA/TWS table does not hold. Either the table gains those dimensions, or passage scales the speed at run time
     by a drive, a damage and a sea-state factor; the test covers an upgraded and a damaged boat.
-  - **Pace:** 100 km at 6 kn is about 16 real minutes and one game day.
+  - **Pace:** 100 km at 6 kn is about 18 real minutes and, with the clock at normal speed, about 0.9 of a game day.
   - **Sleep at sea:** a new sea anchor lets `travel.sleep` work at sea; today it needs the anchor down, a mooring or
     land.
   - **Skippers:** they may stand watches on a voyage already sailed, because `travel.routes()` gains region legs.

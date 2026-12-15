@@ -67,16 +67,18 @@ ok('bad numbers are ignored', (() => { const c = { regions: {}, log: [] }; R.beg
 
 // ---- ETA and stores ----
 const e100 = R.eta(100000);
-ok('100 km at 6 kn is about 9 hours', near(e100.hours, 100000 / (6 * 1852 / 3600) / 3600, 1e-9) && Math.abs(e100.hours - 9) < 0.05, String(e100.hours));
+// (lead decision in task 3.3: on watch the game clock runs at its normal speed, so the ETA is game time: 100 km at 6 kn is 18 real minutes,
+//  which is 0.9 of a game day of DAY_SECONDS, 21.6 game hours. Before, these checks read 9 boat hours and 9/24 of a day.)
+ok('100 km at 6 kn on watch is about 0.9 of a game day (21.6 game hours)', near(e100.days, 100000 / (6 * 1852 / 3600) / R.PASSAGE_FACTOR / 1200, 1e-9) && Math.abs(e100.days - 0.9) < 0.01 && near(e100.hours, e100.days * 24, 1e-9), String(e100.days));
 ok('a stand-a-watch passage at 30x is about 18 real minutes for 100 km (the plan says about 16)', Math.abs(e100.passageMin - 18) < 0.1, String(e100.passageMin));
 ok('twice the speed halves the time', near(R.eta(100000, 2 * R.CRUISE_MS).hours * 2, e100.hours));
 ok('a bad speed falls back to the cruising speed', near(R.eta(1000, 0).hours, R.eta(1000).hours) && near(R.eta(1000, NaN).hours, R.eta(1000).hours));
 ok('zero distance is zero time', R.eta(0).hours === 0 && R.eta(-5).hours === 0);
-ok('stores: 9 h is one day, with the margin still one whole day', R.storesNeeded(e100.days).days === 1);
+ok('stores: 0.9 of a day with the margin is two whole days', R.storesNeeded(e100.days).days === 2);
 ok('stores: 3.2 days needs 4 with the margin, for two people 8 each', (() => { const s = R.storesNeeded(3.2, 2); return s.days === 4 && s.food === 8 && s.water === 8; })());
 ok('stores: never less than one day', R.storesNeeded(0).days === 1);
 const P = R.plan({ x: 0, z: 0 }, { x: 0, z: -100000 }, { aboard: { food: 0, water: 2 } });
-ok('the planner reports distance, bearing, time and the shortfall', near(P.km, 100) && near(P.bearing, 0) && P.need.food === 1 && P.short.food === 1 && P.short.water === 0 && P.enough === false);
+ok('the planner reports distance, bearing, time and the shortfall', near(P.km, 100) && near(P.bearing, 0) && P.need.food === 2 && P.short.food === 2 && P.short.water === 0 && P.enough === false);
 ok('with nothing known aboard, the planner does not guess', R.plan({ x: 0, z: 0 }, { x: 1000, z: 0 }).enough === null && R.plan({ x: 0, z: 0 }, { x: 1000, z: 0 }).short === null);
 ok('bearings: east 090, south 180, west 270', near(R.bearing({ x: 0, z: 0 }, { x: 5, z: 0 }), 90) && near(R.bearing({ x: 0, z: 0 }, { x: 0, z: 5 }), 180) && near(R.bearing({ x: 0, z: 0 }, { x: -5, z: 0 }), 270));
 

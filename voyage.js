@@ -2,14 +2,14 @@
 // With the wind vane or the course keeper steering, more than 3 km from land, deep water ahead and no storm, the player can stand
 // a watch (the pause menu, or voyage.start()). While it runs the boat's physics is not stepped: she moves along the heading the vane
 // holds at her measured passage speed (voyage-polars.json through voyage-rules.js, scaled for her sails, reefs, hull, bilge and the
-// sea), and she and the game clock run 30 times faster. Land or shallow water ahead, a rogue sea, a waterspout or an encounter, a
-// change in the weather, damage, low stores, a friend arriving or a key ends it, and the physics takes over from a steady state.
+// sea), and she sails 30 times faster while the game clock runs at its normal speed (a 100 km leg is about one game day). Land or
+// shallow water ahead, a rogue sea, a waterspout or an encounter, a change in the weather, damage, low stores, a friend arriving or a key ends it, and the physics takes over from a steady state.
 //
 // const voyage = createVoyage({ state, boat, ocean, player, yard, world, weather, net, damage, encounters, chart, travel, menu,
 //                               tierId, draught, islands, storesLow, polars })
 //   Create it after travel.js: it wraps boat.update outermost. Hooks a node test (or another task) may pass:
 //     tierId() -> 'sloop' ...      draught() -> m      islands() -> [{ x, z, r }] of the current region      storesLow() -> bool (task 3.3)
-//   voyage.update(dt, t)   once per step after the boat has moved: the clock, the checks, the route log
+//   voyage.update(dt, t)   once per step after the boat has moved: the checks, the route log
 //   voyage.start() / stop(why?, text?)   -> { ok, text };  voyage.canStart() -> { ok, text }; voyage.on; voyage.watch (the saved state)
 //   voyage.cruiseSpeed()   m/s for the world chart's planner (worldchart.js cruiseSpeed hook): the polar over the reaching angles
 //   voyage.polarNow()      { speed, lee, twa } for the boat as she is now;  voyage.key(code) a key press while on watch
@@ -125,7 +125,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (!state.g.voyage) { state.g.voyage = { from: REGION.id, to: null, seed: (state.g.day * 7919 + Math.floor(state.g.time)) >>> 0, day0: state.g.day, stores: null, legKm: 0 }; W.made = true; }
     state.g.voyage.watch = W;
     syncWeather();   // route fronts and the swell, when the voyage has a destination
-    run.stores0 = S.level();
+    run.stores0 = S.level(); { const w = S.view(); run.st0 = w ? { food: w.food, water: w.water } : null; }   // the leg's log notes the stores used
     if (!resumed && chart && chart.beginLeg && !openLeg(ensureChart(state.g))) { try { chart.beginLeg({ from: REGION.pkg ? REGION.pkg.name : REGION.id, to: 'the open sea' }); W.leg = true; } catch (e) { W.leg = false; } }
     if (chart && chart.recordPoint) chart.recordPoint();
     if (travel) travel.pace = factor;   // travel.js counts a route sailed under a watch in game seconds
@@ -136,7 +136,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     const P = pilot(), w = windNow(clockT);
     const W = { on: true, compass: !!P.compass, twa: P.compass ? wrapPi(w.dir + Math.PI - P.hdg) : P.twa, hdg: P.compass ? P.hdg : watchHeading(P, w.dir), v: Math.max(0, boat.speed), km: 0, t0: gameSecond(state.g), leg: false, made: false };
     begin(W);
-    const text = `You stand a watch. Time runs ${factor} times faster. Any key takes the helm back.`;
+    const text = `You stand a watch. She sails ${factor} times faster. Any key takes the helm back.`;
     say(text); return { ok: true, text };
   }
   /** End the watch and hand her back to the physics in a steady state. */
@@ -154,7 +154,8 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (boat.group) boat.group.rotation.y = W.hdg;
     const P = pilot(); if (P && P.on && !P.compass) P.twa = W.twa;
     if (travel) { travel.pace = 1; if (travel.debug && travel.debug.vane) travel.debug.vane.h0 = W.hdg; }   // the vane's shift warning starts afresh
-    if (W.leg && chart && chart.endLeg) { try { chart.endLeg({ hrs: Math.round((gameSecond(state.g) - W.t0) / (DAY_SECONDS / 24) * 10) / 10 }); } catch (e) { /* the log is a record only */ } }
+    if (W.leg && chart && chart.endLeg) { try { const w = run.st0 && S.view(), used = w ? { food: Math.max(0, Math.round((run.st0.food - w.food) * 10) / 10), water: Math.max(0, Math.round((run.st0.water - w.water) * 10) / 10) } : null;
+      chart.endLeg({ hrs: Math.round((gameSecond(state.g) - W.t0) / (DAY_SECONDS / 24) * 10) / 10, stores: used }); } catch (e) { /* the log is a record only */ } }
     const v = V();
     if (v) { v.legKm = Math.round(((v.legKm || 0) + W.km) * 100) / 100; if (W.made) state.g.voyage = null; else v.watch = null; }
     syncWeather();   // a voyage made for this watch is over: no fronts, no swell
@@ -184,12 +185,11 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   // the moving origin (origin.js): the passage position moves with everything else (the boat shifts herself)
   onShift((dx, dz) => { run.p.x -= dx; run.p.z -= dz; }, 'voyage');
 
-  // ---- per step: the clock, the checks, the log ----
+  // ---- per step: the checks, the log (the game clock runs at its normal speed on watch: index.html moves it) ----
   function update(dt, t) {
     clockT = t;
     if (!run.on) return;
     if (state.paused) return;
-    state.advanceTime(dt * (factor - 1));   // index.html has moved the clock on by dt already
     if ((run.checkT -= dt) > 0) return;
     run.checkT = PASSAGE.check;
     if (chart && chart.recordPoint) chart.recordPoint();
@@ -217,7 +217,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   if (state.on) state.on('load', () => { resume(); syncWeather(); });   // (a voyage under way between watches keeps its fronts)
 
   // ---- the pause menu entry and the banner ----
-  const extra = { label: 'Stand a watch', sub: `The vane holds her course and time runs ${factor} times faster`, run: () => { if (menu && menu.close) menu.close(); setTimeout(() => (run.on ? stop('key') : start()), 0); } };
+  const extra = { label: 'Stand a watch', sub: `The vane holds her course and she sails ${factor} times faster`, run: () => { if (menu && menu.close) menu.close(); setTimeout(() => (run.on ? stop('key') : start()), 0); } };
   function syncMenu() {
     if (!menu || !Array.isArray(menu.extras)) return;
     extra.label = run.on ? 'End the watch' : 'Stand a watch';
@@ -234,7 +234,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
       banner.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);padding:6px 14px;border-radius:6px;background:rgba(10,24,40,.72);color:#e8f0f8;font:14px/1.3 system-ui,sans-serif;pointer-events:none;z-index:30;display:none';
       document.body.appendChild(banner);
     }
-    banner.textContent = `On watch: time runs ${factor} times faster. Any key takes the helm.`;
+    banner.textContent = `On watch: she sails ${factor} times faster. Any key takes the helm.`;
     banner.style.display = on ? 'block' : 'none';
   }
   // a one-time tip: the first time the vane steers her on open water

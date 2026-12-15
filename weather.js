@@ -129,7 +129,8 @@ const WAVE_K = curve([[0, 1], [0.2, 1.4], [0.45, 2.0], [0.8, 3.1], [1, 3.7]]);
 // theirs (no shift subscriber needed). The cells stay region-local, as task 1.1 made them.
 export const FRONTS = {
   leg: 100000,                     // m: a leg of the route; each leg gets 1..3 fronts
-  pace: 100000 / DAY_SECONDS,      // m per weather second: where the boat is expected along the route (on watch, 100 km a game day)
+  pace: 30 * 6 * 1852 / 3600,      // m per weather second: where the boat is expected along the route: on watch she sails 30 times faster
+                                   // (voyage-rules.js PASSAGE.factor) at the planner's 6 kn (worldchart-rules.js CRUISE_MS), and the clock runs at its normal speed
   late: 0.35 * DAY_SECONDS,        // weather s: a front meets the route up to this much after the boat is due there on watch
   drift: [4, 8],                   // m per weather second, downwind
   depth: [1800, 3200],             // m: half-depth of the band along its drift

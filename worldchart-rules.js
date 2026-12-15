@@ -16,7 +16,7 @@ export const LOG_CAP = 4000;              // points kept in the whole log
 export const LEG_CAP = 1000;              // points kept in one finished leg: a longer one is thinned (every other point) when it ends
 export const KNOT = 1852 / 3600;          // m/s
 export const CRUISE_MS = 6 * KNOT;        // HOOK 3.1: the planner's boat speed until passage-mode polars exist (the plan's "6 kn")
-export const PASSAGE_FACTOR = 30;         // HOOK 3.1: a stand-a-watch passage runs the boat and the clock 30 times faster (PHASE11 section 4)
+export const PASSAGE_FACTOR = 30;         // a stand-a-watch passage runs the boat 30 times faster; the game clock runs at its normal speed (PHASE11 section 4)
 export const MARGIN = 1.25;               // stores carried over the estimate, for a headwind
 
 const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
@@ -151,10 +151,12 @@ export function destinations(regions) {
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 /** Compass bearing in degrees, 0 = north (north is -z, as on the map). */
 export const bearing = (a, b) => (Math.atan2(b.x - a.x, -(b.z - a.z)) * 180 / Math.PI + 360) % 360;
-/** Rough time for `metres` at `speed` m/s: hours under way, sea days, and the real minutes of a stand-a-watch passage at 30x. */
+/** Rough time for `metres` at `speed` m/s on watch: the real minutes of the passage (the boat sails `factor` times faster), and the
+ *  game time it takes, in game hours and sea days of DAY_SECONDS (the game clock runs at its normal speed on watch, so 100 km at
+ *  6 kn is about 0.9 of a game day). The stores are reckoned on those days. */
 export function eta(metres, speed = CRUISE_MS, factor = PASSAGE_FACTOR) {
-  const s = Number.isFinite(speed) && speed > 0 ? speed : CRUISE_MS, sec = Math.max(0, metres) / s;
-  return { hours: sec / 3600, days: sec / 86400, passageMin: sec / factor / 60 };
+  const s = Number.isFinite(speed) && speed > 0 ? speed : CRUISE_MS, real = Math.max(0, metres) / s / factor;   // real seconds = game seconds
+  return { hours: real / (DAY_SECONDS / 24), days: real / DAY_SECONDS, passageMin: real / 60 };
 }
 /** Stores for a passage of `days` sea days with a margin, whole crew-days of food and of water for `crew` people. */
 export function storesNeeded(days, crew = 1) {

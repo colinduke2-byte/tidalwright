@@ -1449,6 +1449,16 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   (starnav.js `reading`) fixes the latitude, with a chronometer the longitude too (1.5 km/600 m/200 m). A HUD chip shows the
   stores, and with a log line the distance run and the reckoning. `voyage.stores.reckoned()` is there for the world chart.
 - Home play: with no g.voyage (or only a watch's own record) nothing runs; tests/voyage/watch.mjs checks bit for bit.
+- Lead decision folded in: on a watch the boat sails 30 times faster but the game clock runs at its normal speed (voyage.js no
+  longer adds 29 dt a step), so 100 km at 6 kn is 18 real minutes and about 0.9 of a game day. Stores, worldchart-rules.js `eta`
+  (sea days and game hours: real seconds / DAY_SECONDS; the stores needed follow), the forecast's day and weather.js
+  `FRONTS.pace` (30 x 6 kn, about 93 m a game second; was 100 km a game day) all count game days. Changed expectations:
+  watch.mjs (the clock runs at normal speed: 10 game s in 10 s, was 300), chart.mjs (100 km is 0.9 game day / 21.6 game hours,
+  was 9 boat hours; with the 1.25 margin that needs 2 crew-days, was 1, and the planner's shortfall follows). fronts.mjs reads
+  `FRONTS.pace`, so it is unchanged. travel.js `pace` still counts a route stood on watch in boat seconds (30 a real second), so
+  a skipper prices and times it like a route sailed by hand: left as it was, for the lead to confirm.
+- Wired: index.html passes worldchart.js `storesAboard` (food, water, crew; the planner reckons the need for that crew), and a
+  watch's log leg records the stores used.
 - Left: drawing the four parts on each boat (and the clip tests); the world chart showing the reckoned position; a sea anchor
   drift while asleep; skippers buying stores; Colin's PC: the HUD chip's look and a voyage played through.
 
