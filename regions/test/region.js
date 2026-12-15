@@ -33,9 +33,21 @@ export const ZONES = [
   { id: 'test-wreck', name: 'Schooner ground', kind: 'wreck', x: 300, z: -2600, r: 260, note: 'One schooner on a sandy plain at 24 m.' },
 ];
 
-// zones.js WRECKS shape: { id, type, name, x, z, heading, roll, r, seed }
+// zones.js WRECKS shape: { id, type, name, x, z, heading, roll, r, seed }, plus wrecks.js's own loot, era, pages and pick
+// points (Phase 12, task 1.7; the contract is at the top of wrecks.js). The schooner's interior is the home schooner's hold;
+// the points are in her frame (bow toward +z, y up from the keel; the hold floor is at 0.85 m). tests/wreck/region-node.mjs
+// streams her, takes both points and checks what is saved.
 export const WRECKS = [
-  { id: 'test-schooner', type: 'schooner', name: 'The proving schooner', x: 330, z: -2580, heading: 1.1, roll: 0.3, r: 13, seed: 55 },
+  { id: 'test-schooner', type: 'schooner', name: 'The proving schooner', x: 330, z: -2580, heading: 1.1, roll: 0.3, r: 13, seed: 55,
+    loot: { 'test-compass': { name: 'Brass boat compass', weight: 1.3, length: 0.2, price: 90 } },
+    era: 'A coasting schooner, about a hundred and fifty years ago',
+    pages: [
+      { id: 'log', title: 'A damp logbook', text: 'Sounded twenty-four metres on clean sand. Anchored for the night. The compass is the only thing aboard that never lies.' },
+    ],
+    pick: [
+      { id: 'compass', kind: 'loot', loot: 'test-compass', x: 0.3, y: 0.9, z: -1.8, ry: 0.6, look: 'astrolabe' },
+      { id: 'log', kind: 'page', page: 'log', x: -0.5, y: 0.9, z: 2.9, ry: -0.3 },
+    ] },
 ];
 
 // atlas.js CLIMATE shape. The wind blows from 2.4 rad here (home: 1.2), so the region's weather and the atoll-style lee tests

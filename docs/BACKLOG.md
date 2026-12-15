@@ -1915,3 +1915,24 @@ New far coral species, data only (docs/PHASE12.md section 4). Nothing at home ch
   that no placeholder is left and that both islands get the wind and the shelf.
 - Left: a look on Colin's PC (the motu's palms, the Gate's surf gap, the cliffs and colony from the sea); a line for the tests
   in docs/TESTING.md goes with task 4.1's Phase 12 test map.
+
+## Phase 12 task 1.7: wrecks.js reads region wrecks (wip/p12-wrecks)
+- A region package's `atlas.wrecks` entry may now carry `loot` (bag items of its own, with a price), `era`, `pages` (its story)
+  and `pick` points (loot, chest, money or page, in the hull's frame). The contract is in the header of wrecks.js; task 2.6
+  writes the coral steamer against it. A galleon, schooner or steamer gets that type's interior with none of the home wreck's
+  pickups, pages or salvage; another type gets the hull's colliders only, when it has pick points.
+- Saved under `<wreck id>/<point id>` in `state.g.found`, so region wreck ids must be unique across regions. New loot is added
+  to catch.js `LOOT_PRICES` when the wreck is first read this session; `api.stories` lists a region wreck's story after the
+  home six once it has been read this session.
+- How it runs away from home: wrecks.js stays home-bound and index.html still gates `update`. wrecks.js keeps the gate's
+  wrapper (an accessor on `api.update`) and, away from home, runs its own region step after it: the region's wrecks stream,
+  build, show their pickups and answer E (through the home E layer's "under" slot, so the gate still counts the step-aside).
+  Region interiors hang in their own group (`wrecks-region`), since the gate hides `api.root` away; `measure()` counts both.
+- The proving schooner (regions/test/region.js) has a loot point (a brass boat compass, new loot) and a one-page log.
+  New node test: tests/wreck/region-node.mjs (streams her through the real zones.js, checks the compass is in open water in
+  her hold with a clear way out, takes it, checks the bag, `state.g.found` and the save, reads the page, reloads).
+- Home changes: none in behaviour. tests/wreck/check.mjs and stream.mjs give the same results as main.
+- Left: region interiors have no fish, silt or exit motes (their meshes are in the hidden home group), and no salvage. A region
+  story shows in the journal only once its package has been loaded this session, and new region loot sells at the fallback
+  price after a reload until the region is loaded again (task 3.2 could save or preload it). No browser run in a region yet:
+  that needs task 1.3's `?region=test` start.

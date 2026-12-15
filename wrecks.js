@@ -23,6 +23,36 @@
 // flood-fill from open water through the holes, so holds are dark, hatches throw light, and the dive light lifts the dark.
 // Everything streams: a section builds over frames (a time budget per frame) when its wreck comes near, and is disposed
 // when far. Pickups and read pages are saved in state.g.found (no respawn); lift bags and raised salvage in state.g.wrecks.
+//
+// Region wrecks (Phase 12, task 1.7). Away from home the wrecks are the current package's `atlas.wrecks`, which zones.js
+// draws (the hull) and hands to us through zones.onWreck as at home. Their interiors and their own pickups are built here.
+// The contract for one entry of a package's atlas.wrecks (the zones.js fields first, then ours, all optional):
+//   { id, type, name, x, z, heading, roll, r, seed      zones.js: the hull. type 'galleon' | 'schooner' | 'steamer' gets that
+//                                                       type's interior (holds, bulkheads, rooms, light) without any of the
+//                                                       home wreck's pickups, pages or salvage; any other type ('trawler')
+//                                                       gets the hull's colliders only, and only when it has pick points.
+//     loot:  { <lootId>: { name, weight, length, price } }   bag items of this wreck's own, beside the home WRECK_LOOT ids
+//                                                       (which a pick may also use). price is in coins; it is added to
+//                                                       catch.js LOOT_PRICES as 'loot-<lootId>' when the wreck is first read.
+//     era:   'A cargo steamer, about ninety years ago'  shown under each page and in the journal (default: none)
+//     pages: [{ id, title, text }]                      the wreck's story, a page at a time, in reading order
+//     pick:  [{ id, kind, x, y, z, ry?, part?, loot?, amount?, page?, label?, look? }]   the pickup points:
+//              kind    'loot' (loot id), 'chest' (loot id and amount coins), 'money' (amount coins), 'page' (page id)
+//              x y z   metres in the hull's frame: bow toward +z, y up from the keel, as the home wrecks' own points;
+//                      ry turns the drawn object about y
+//              part    'bow' | 'stern' on a steamer (the hull is in two halves), else left out
+//              label   the E prompt; default 'take the <loot name>', 'open the chest', 'pick up the coins',
+//                      'read the <page title>'
+//              look    how it is drawn: 'chest', 'coins', 'amphora', 'bell', 'paper', 'crate', 'cask', 'bale' or a home
+//                      loot's drawer ('astrolabe', 'spyglass', 'sextant' ...); default by kind (a loot uses its own
+//                      id's drawer when there is one, else a crate)
+//   }
+// Saved state: a region pick or page is found under `<wreck id>/<point id>` (or `<wreck id>/<page id>`) in state.g.found, so
+// wreck ids must be unique across regions (prefix them with the region id, as 'test-schooner'). The journal's
+// api.stories lists the home stories first, then each region wreck with pages read this session (its pages' ids are the
+// saved keys). Region wrecks have no salvage and no fish; a falling beam in a region interior saves under the wreck id too.
+// The module is home-bound (regions/modules.js): the region gate skips its home step away from home, and wrecks.js runs
+// its region step after the gated one (see `api.update` below). At home nothing of this runs.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { hullW, sheerY, wreckMaterial, GALLEON } from './zones.js';
@@ -30,7 +60,8 @@ import { sdCapsule, pushOut, noise3 } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
-import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { LOOT_PRICES } from './catch.js';   // Phase 12 (1.7): a region wreck's own loot gets its price there
 
 const TAU = Math.PI * 2, BIG = 1e9;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -102,6 +133,51 @@ export const STORIES = [
   ] },
 ];
 const PAGE = {}; for (const S of STORIES) S.pages.forEach((p, i) => { PAGE[p.id] = { story: S, page: p, n: i + 1 }; });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Region wrecks (Phase 12, task 1.7; the contract is in the header)
+// ---------------------------------------------------------------------------------------------------------------------
+const REGION_WRECKS = new Map();   // wreck id -> { id, name, story, picks } read from its atlas entry (once per session)
+const PICK_KINDS = new Set(['loot', 'chest', 'money', 'page']);
+const unArticle = (s) => s.replace(/^(A|An|The) /, '').toLowerCase();
+/** Read a region wreck's own loot, pages and pick points (an atlas.wrecks entry, or zones.js's copy of one). */
+export function readRegionWreck(w) {
+  const have = REGION_WRECKS.get(w.id); if (have) return have;
+  const key = (id) => `${w.id}/${id}`;
+  const own = w.loot && typeof w.loot === 'object' ? w.loot : {};
+  for (const [id, L] of Object.entries(own)) if (Number.isFinite(L.price) && !LOOT_PRICES['loot-' + id]) LOOT_PRICES['loot-' + id] = { base: L.price, perKg: 0 };
+  const lootOf = (id) => own[id] || WRECK_LOOT[id] || null;
+  const pages = Array.isArray(w.pages) ? w.pages : [];
+  const story = pages.length ? { id: w.id, name: w.name || 'A wreck', era: w.era || '', region: true, pages: pages.map((p) => ({ ...p, id: key(p.id), own: p.id })) } : null;
+  const pageRef = {}; if (story) story.pages.forEach((p, i) => { pageRef[p.own] = { story, page: p, n: i + 1 }; });
+  const picks = [];
+  for (const q of Array.isArray(w.pick) ? w.pick : []) {
+    const bad = (why) => console.error(`Wrecks: ${w.id} pick ${q && q.id}: ${why}; it is left out.`);
+    if (!q || !q.id || !PICK_KINDS.has(q.kind) || ![q.x, q.y, q.z].every(Number.isFinite)) { bad('it needs an id, a kind (loot, chest, money or page) and x, y, z'); continue; }
+    const item = q.kind === 'loot' || q.kind === 'chest' ? lootOf(q.loot) : null;
+    if ((q.kind === 'loot' || q.kind === 'chest') && !item) { bad(`no loot called "${q.loot}" in its own loot or WRECK_LOOT`); continue; }
+    if ((q.kind === 'chest' || q.kind === 'money') && !(q.amount > 0)) { bad('a chest or money point needs an amount of coins'); continue; }
+    const ref = q.kind === 'page' ? pageRef[q.page] : null;
+    if (q.kind === 'page' && !ref) { bad(`no page called "${q.page}" in its pages`); continue; }
+    const label = q.label || (q.kind === 'loot' ? 'take the ' + item.name.toLowerCase() : q.kind === 'chest' ? 'open the chest' : q.kind === 'money' ? 'pick up the coins' : 'read the ' + unArticle(ref.page.title));
+    const look = q.look || (q.kind === 'page' ? 'paper' : q.kind === 'chest' ? 'chest' : q.kind === 'money' ? 'coins' : q.loot);
+    const x = q.x, y = q.y, z = q.z, ry = q.ry || 0, seed = picks.length * 13 + 7;
+    picks.push({ id: key(q.id), x, y, z, kind: q.kind, loot: q.loot ?? undefined, amount: q.amount, label, part: q.part || null,
+      item: item || undefined, pageRef: ref || undefined, draw: (b) => drawLook(b, look, x, y, z, ry, seed) });
+  }
+  const R = { id: w.id, name: w.name || 'A wreck', story, picks };
+  REGION_WRECKS.set(w.id, R);
+  return R;
+}
+function drawLook(b, look, x, y, z, ry, seed) {
+  if (look === 'chest') P.chest(b, x, y, z, ry, 0.8);
+  else if (look === 'coins') P.coins(b, x, y, z, 8, 0.3, mulberry(seed));
+  else if (look === 'amphora') P.amphora(b, x, y, z, ry, true, 0.95);
+  else if (look === 'bell') D.bell(b, x, y, z, 1);
+  else if (look === 'goblet' || look === 'watch' || look === 'avwatch') (look === 'goblet' ? D.goblet : D.watch)(b, x, y, z);
+  else if (look !== 'cannon' && look !== 'swivel' && look !== 'statue' && typeof D[look] === 'function') D[look](b, x, y, z, ry);
+  else D.crate(b, x, y, z, ry, 0.8);
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Signed distance primitives in a section's local frame
@@ -775,6 +851,16 @@ function siltPoints() {
 const LOAD_R = 420, DROP_R = 600, SHOW_R = 230, REACH = 2.1, TOW_HOOK = 9;
 export function createWrecks({ scene, world, zones, state, player = null, ocean = null, camera = null, market = null, boat = null, danger = null } = {}) {
   const root = new THREE.Group(); root.name = 'wrecks'; scene.add(root);
+  // Phase 12 (1.7): region wreck interiors hang here, not in root, which the region gate hides away from home
+  const aroot = new THREE.Group(); aroot.name = 'wrecks-region'; scene.add(aroot);
+  const rootOf = (s) => (s.region ? aroot : root);
+  /** A region wreck's section: the type's interior, with this wreck's own picks in place of the home wreck's. */
+  function regionKit(K, s) {
+    const R = s.region, half = s.part ? s.part.half || null : null;
+    K.pk = R.picks.filter((q) => q.part === half);
+    K.salvage = [];
+    for (const B of K.beams) B.id = R.id + '/' + B.id;
+  }
   const G = (x, z) => { const g = world.groundAt(x, z); return Number.isFinite(g) ? g : -30; };
   const foundMap = () => { if (!state.g.found || typeof state.g.found !== 'object') state.g.found = {}; return state.g.found; };
   const found = (id) => !!foundMap()[id];
@@ -798,6 +884,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     ancient: { make: makeAncient, story: 'ancient', name: 'The ancient trader' },
     plane: { make: makePlane, story: 'plane', name: 'The seaplane' },
     sub: { make: makeSub, story: 'sub', name: 'The submarine' },
+    bare: { make: (K, H) => K.hullFrom(H), story: null, name: 'A wreck' },   // Phase 12 (1.7): a region wreck of a type with no interior
   };
   function addSection(id, type, frameFn, extra = {}) {
     const s = { id, type, def: defs[type], frameFn, state: 'far', M: new THREE.Matrix4(), Mi: new THREE.Matrix4(), cx: 0, cy: 0, cz: 0, R: 30, ...extra };
@@ -834,16 +921,18 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       addSection('sub', 'sub', placed(S.x, S.z, down + Math.PI / 2, -0.05, 0.18, 0.4), { R: 28 });
     }
   }
-  // the zones.js wrecks: one section per enterable part
+  // the zones.js wrecks: one section per enterable part. Away from home they are the region's (Phase 12, 1.7): their own picks.
   if (zones && zones.onWreck) zones.onWreck((w, ev) => {
     if (ev === 'in') {
       if (!w.parts) return;
       const type = w.type === 'steamer' ? null : w.type;
+      const reg = atHome() ? null : readRegionWreck(w);
       for (const p of w.parts) {
-        const t = w.type === 'steamer' ? 'steamer-' + p.half : type;
+        let t = w.type === 'steamer' ? 'steamer-' + p.half : type;
+        if (reg && !defs[t] && reg.picks.some((q) => q.part === p.half)) t = 'bare';
         if (!defs[t]) continue;
         p.mesh.updateMatrixWorld(true);
-        const s = addSection(w.id + (p.half ? '-' + p.half : ''), t, (M) => M.copy(p.mesh.matrixWorld), { zw: w, part: p, H: p.H, R: p.H.L * 0.6 });
+        const s = addSection(w.id + (p.half ? '-' + p.half : ''), t, (M) => M.copy(p.mesh.matrixWorld), { zw: w, part: p, H: p.H, R: p.H.L * 0.6, region: reg });
         s.state = 'far';
       }
     } else {
@@ -857,6 +946,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
   function* buildSection(s) {
     const K = new Kit(s.id);
     s.phase = 'make'; s.def.make(K, s.H);
+    if (s.region) regionKit(K, s);
     s.phase = 'grid'; yield;
     // primitives into a bucket grid (2 m cells) for fast distance queries
     const lo = K.lo, hi = K.hi, CS = 2, gx = Math.max(1, Math.ceil((hi.x - lo.x) / CS)), gy = Math.max(1, Math.ceil((hi.y - lo.y) / CS)), gz = Math.max(1, Math.ceil((hi.z - lo.z) / CS));
@@ -914,7 +1004,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       let top = -1e9; for (const x of [A.x0, A.x1]) for (const z of [A.z0, A.z1]) top = Math.max(top, _a.set(x, A.y1, z).applyMatrix4(s.M).y);
       const airY = top - 0.6, c = _a.set((A.x0 + A.x1) / 2, A.y1, (A.z0 + A.z1) / 2).applyMatrix4(s.M);
       const surf = new THREE.Mesh(new THREE.PlaneGeometry((A.x1 - A.x0) * 0.8, (A.z1 - A.z0) * 0.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#bfe8f2', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
-      surf.position.set(c.x, airY, c.z); surf.rotation.y = Math.atan2(s.M.elements[8], s.M.elements[10]); surf.renderOrder = 3; surf.name = 'wrecks-air'; root.add(surf);
+      surf.position.set(c.x, airY, c.z); surf.rotation.y = Math.atan2(s.M.elements[8], s.M.elements[10]); surf.renderOrder = 3; surf.name = 'wrecks-air'; rootOf(s).add(surf);
       return { ...A, airY, top, surf };
     });
     s.group = group;
@@ -957,19 +1047,19 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     B.mesh.matrix.compose(_a.set(B.a[0], B.a[1], B.a[2]), _q, _s.set(1, L / B.L, 1)); B.mesh.matrixWorldNeedsUpdate = true;
   }
   function finishSection(s, group) {
-    root.add(group);
+    rootOf(s).add(group);
     s.state = 'live'; stats.live++;
     const t0 = performance.now(); refreshPickups(s); const t1 = performance.now();
     if (s.zw) s.zw.interior = true;   // zones.js stops using its rough shell spheres for this wreck
     for (const sd of s.salvageDefs) salvageSeabed(s, sd); const t2 = performance.now();
-    spawnFish(s); stats.finishParts = [t1 - t0, t2 - t1, performance.now() - t2].map((v) => +v.toFixed(1)).join('/');
+    if (!s.region) spawnFish(s); stats.finishParts = [t1 - t0, t2 - t1, performance.now() - t2].map((v) => +v.toFixed(1)).join('/');
   }
   function disposeSection(s) {
     if (s.state === 'building') { building = null; s.gen = null; }
     if (s.state === 'live') {
-      root.remove(s.group);
+      rootOf(s).remove(s.group);
       s.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== wreckMaterial()) o.material.dispose(); });
-      for (const a of s.air) { root.remove(a.surf); a.surf.geometry.dispose(); a.surf.material.dispose(); }
+      for (const a of s.air) { rootOf(s).remove(a.surf); a.surf.geometry.dispose(); a.surf.material.dispose(); }
       stats.live--;
       removeFish(s);
       for (const it of salv) if (it.sec === s && it.state === 'seabed') dropSalvageMesh(it);
@@ -1314,14 +1404,14 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
 
   // ---------- pickups and E ----------
   let nearP = null;
-  function nearest(pos) {
+  function nearest(pos, regionOnly = false) {
     let best = null, bd = Infinity;
     for (const s of sections) {
-      if (s.state !== 'live' || !near(s, pos, 3)) continue;
+      if (s.state !== 'live' || !near(s, pos, 3) || (regionOnly && !s.region)) continue;
       _a.copy(pos).applyMatrix4(s.Mi);
       for (const p of s.pickups) { if (found(p.id)) continue; const d = Math.hypot(_a.x - p.x, (_a.y - p.y) * 0.8, _a.z - p.z); if (d < REACH && d < bd) { bd = d; best = { s, p, d }; } }
     }
-    for (const it of salv) if (it.state === 'seabed') { const d = Math.hypot(pos.x - it.x, (pos.y - it.y) * 0.8, pos.z - it.z); if (d < 2.6 && d < bd) { bd = d; best = { it, d }; } }
+    if (!regionOnly) for (const it of salv) if (it.state === 'seabed') { const d = Math.hypot(pos.x - it.x, (pos.y - it.y) * 0.8, pos.z - it.z); if (d < 2.6 && d < bd) { bd = d; best = { it, d }; } }
     return best;
   }
   const labelOf = (n) => (n.it ? ((W().bags | 0) > 0 ? `fix a lift bag to the ${SALVAGE[n.it.kind].name.toLowerCase()}` : `the ${SALVAGE[n.it.kind].name.toLowerCase()} is too heavy: you need a lift bag`) : n.p.label);
@@ -1329,7 +1419,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     if (n.it) { attachBag(n.it); return; }
     const { s, p } = n;
     if (p.kind === 'loot' || p.kind === 'chest') {
-      const L = WRECK_LOOT[p.loot];
+      const L = p.item || WRECK_LOOT[p.loot];   // p.item: a region wreck's pick (its own loot or a home one)
       const item = { speciesId: 'loot-' + p.loot, name: L.name, length: L.length, weight: L.weight, loot: p.loot };
       const where = state.bagFull && state.bagFull() ? null : state.addLoot ? state.addLoot(item) : null;
       if (!where) { ui.toast('Your bag is full', `Sell or drop something to make room for the ${L.name.toLowerCase()}.`, true); return; }
@@ -1337,7 +1427,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       else ui.toast(`Found: ${L.name}`, 'It is in your bag. The market buys it.');
     } else if (p.kind === 'money') { state.addMoney(p.amount); ui.toast(`Found ${p.amount} coins`, 'They are in your purse.'); }
     else if (p.kind === 'page') {
-      const P0 = PAGE[p.id];
+      const P0 = p.pageRef || PAGE[p.id];
       ui.note(P0.page.title, P0.page.text, `${P0.story.name}: page ${P0.n} of ${P0.story.pages.length}. ${P0.story.era}.`);
       if (!found(p.id)) for (const fn of pageFns) { try { fn(P0.story, P0.page); } catch (e) { console.error(e); } }
     }
@@ -1350,7 +1440,11 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     let otherI = player.onInteract || null, otherN = player.onNear || null, otherAir = player.airAt || null;
     const mineI = (t) => { const m = player.mode; if ((m === 'dive' || m === 'swim') && nearP) { take(nearP); nearP = nearest(player.position); return true; } return otherI ? otherI(t) : false; };
     const mineN = () => { if (otherN) otherN(); const m = player.mode; if ((m === 'dive' || m === 'swim') && nearP) player.prompt = 'E ' + labelOf(nearP); };
-    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    // Phase 12 (1.7): away from home a region wreck's pickup in reach answers first, then the layers under ours
+    const awayHere = () => { const m = player.mode; return (m === 'dive' || m === 'swim') && nearP && nearP.s && nearP.s.region; };
+    const awayI = (t) => { if (awayHere()) { take(nearP); nearP = nearest(player.position, true); return true; } return otherI ? otherI(t) : false; };
+    const awayN = () => { if (otherN) otherN(); if (awayHere()) player.prompt = 'E ' + labelOf(nearP); };
+    const homeI = homeLayer(mineI, () => awayI), homeN = homeLayer(mineN, () => awayN);   // Phase 11 (2.2): away from home the layers under ours answer
     Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
     Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
     const mineAir = (p) => airAt(p) || (otherAir ? otherAir(p) : false);
@@ -1438,23 +1532,75 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     /** Triangles and draw calls this module shows right now. */
     measure() {
       let tris = 0, calls = 0;
-      root.traverse((o) => {
+      const count = (o) => {
         if (!o.isMesh && !o.isPoints && !o.isLine) return;
         let vis = o.visible; for (let q = o.parent; q && vis; q = q.parent) vis = q.visible; if (!vis) return;
         if (o.isInstancedMesh && o.count === 0) return;
         const g = o.geometry, base = (g.index ? g.index.count : g.attributes.position.count) / 3;
         tris += o.isPoints || o.isLine ? 0 : o.isInstancedMesh ? base * o.count : base; calls++;
-      });
+      };
+      root.traverse(count); aroot.traverse(count);   // aroot: the region wrecks (empty at home)
       return { tris, drawCalls: calls };
     },
     dispose() {
       for (const s of sections) disposeSection(s);
       for (const it of salv.slice()) dropSalvageMesh(it);
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      scene.remove(root); ui.dispose();
+      scene.remove(root); scene.remove(aroot); ui.dispose();
     },
   };
-  Object.defineProperty(api, 'stories', { get: () => STORIES.map((S) => ({ id: S.id, name: S.name, era: S.era, pages: S.pages.map((p) => ({ id: p.id, title: p.title, text: p.text, found: found(p.id) })) })) });
+  const storyView = (S) => ({ id: S.id, name: S.name, era: S.era, pages: S.pages.map((p) => ({ id: p.id, title: p.title, text: p.text, found: found(p.id) })) });
+  Object.defineProperty(api, 'stories', { get: () => {
+    const out = STORIES.map(storyView);
+    for (const R of REGION_WRECKS.values()) if (R.story) out.push(storyView(R.story));   // Phase 12 (1.7): region wrecks read this session
+    return out;
+  } });
+
+  // ---------- Phase 12 (1.7): the region step ----------
+  // index.html gates `update` as a home-bound module's (regiongate.homeBound): the gate reads api.update, wraps it so that it
+  // runs only at home, and assigns the wrapper back. We keep that wrapper and, away from home, run the region step after it:
+  // the region's own wrecks stream, build, show their pickups and answer E. At home the update is exactly the home step.
+  const homeStep = api.update;
+  function regionStep(dt, t, focus) {
+    dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
+    if (building && !building.region) disposeSection(building);   // a home build cut short by the crossing
+    for (const s of sections) {
+      if (!s.region) continue;
+      const d = Math.hypot(focus.x - s.cx, focus.z - s.cz);
+      if (s.state !== 'far' && d > DROP_R + s.R) { disposeSection(s); continue; }
+      if (s.state === 'far' && !building && d < LOAD_R + s.R) { s.gen = buildSection(s); s.state = 'building'; building = s; }
+    }
+    if (building) {
+      clock.t0 = performance.now();
+      let st;
+      try { st = building.gen.next(); }
+      catch (e) { console.error(`Wrecks: building ${building.id} failed:`, e); building.state = 'failed'; building = null; st = null; }
+      const ms = performance.now() - clock.t0; stats.lastStepMs = ms; stats.lastStepAt = building ? building.phase : 'finish'; if (ms > stats.maxStepMs) { stats.maxStepMs = ms; stats.maxStepAt = (st && st.done ? 'finish' : building ? building.phase : '?') + ' ' + (building ? building.id : ''); }
+      if (building && st && st.done) { const s = building; building = null; s.gen = null; finishSection(s, st.value); }
+    }
+    stats.building = building ? building.id : null;
+    const cp = camera ? camera.position : focus;
+    for (const s of sections) if (s.region && s.state === 'live') {
+      const vis = Math.hypot(cp.x - s.cx, cp.z - s.cz) < SHOW_R + s.R; if (s.group.visible !== vis) s.group.visible = vis;
+      if (vis) { const day = sstep(0.05, 0.4, SHARED.sunDir.value.y) * (1 - SHARED.night.value); for (const m of s.shafts) { m.userData.tick(t); m.material.uniforms.uK.value = 0.3 * day; m.visible = day > 0.02; } if (s.glints) s.glints.userData.tick(t); }
+      for (const a of s.air) a.surf.visible = vis;
+    }
+    stepBeams(dt);
+    if (!player) return;
+    const pos = player.position, m = player.mode;
+    api.darkness = m === 'dive' ? 1 - lightAtWorld(pos) : 0;
+    nearT -= dt;
+    if (nearT <= 0) { nearT = 0.1; nearP = m === 'dive' || m === 'swim' ? nearest(pos, true) : null; }
+    if (nearP && camera) {
+      _pp.set(nearP.p.x, nearP.p.y + 0.6, nearP.p.z).applyMatrix4(nearP.s.M);
+      _pp.project(camera); ui.prompt(_pp.z < 1 ? labelOf(nearP) : null, (_pp.x + 1) / 2 * innerWidth, (1 - _pp.y) / 2 * innerHeight);
+    } else ui.prompt(null);
+  }
+  const plain = (dt, t, focus) => (atHome() ? homeStep(dt, t, focus) : regionStep(dt, t, focus));   // no gate (a test page)
+  let gated = null;
+  const both = (dt, t, focus) => { gated(dt, t, focus); if (!atHome()) regionStep(dt, t, focus); };
+  Object.defineProperty(api, 'update', { configurable: true, enumerable: true, get: () => (gated ? both : plain), set: (f) => { gated = f; } });
+  api.regionStep = regionStep;   // tests
   return api;
 }
 
