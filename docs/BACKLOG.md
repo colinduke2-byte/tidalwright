@@ -1267,3 +1267,21 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   edge is taken low on it). They stand 4 cm further in on the barque only; galley.js reach points are within their 0.6 m radius.
 - Drawn only; sailing physics untouched. big-clip-node.mjs 0-13: no clashes; trace IDENTICAL.
 - Not done: screenshots (no browser on this machine); look at the nest ladder and the barque's deck tanks on Colin's PC.
+
+## Phase 11 task 2.4: the proving ground (wip/p11-testregion, 15 December 2026)
+- Done: `regions/test/` is a real region package in the shape of `regions/home/`: `region.js` (id `test`, at {98304, -40960},
+  half 8000, its own atlas of two islands, four zones, one wreck and a climate with the wind from 2.4 rad; its own `seabed`; `look`
+  with tint, haze per island and a landfall cloud per island; a pelagic spot; two approaches; `warm()`), `systems.js` (a stub that
+  counts its calls) and two small generators of its own, `islands/cay.js` (Tern Cay, a sand cay on a reef flat) and
+  `islands/skerry.js` (Grey Skerry, a granite ridge in a kelp bed). Nothing in the game imports it yet; trace IDENTICAL.
+- Not the plan's atoll and kelprock at new seeds: their coastlines come from the bearing alone, so they keep the home outline
+  anywhere, and kelprock.js imports streams.js (home-bound). The new generators read only shore.js, islands/common.js and
+  ground-paint.js.
+- `tests/region/test-region.mjs` builds both islands in node and checks the field. The field there is composed with
+  createField's blend rule, because terrain.js `createField` still reads atlas.js ISLANDS and its own seabed.
+- For 2.1: `createField` needs to take the package's islands and `seabed`; the loader imports `regions/test/region.js` (and the
+  kinds and systems through the package); the new files then join the module table (global). The shift tests on wip/p11-shift
+  can use this package in place of their inline dummy region (the same `at` and `half`); its islands are kilometres from
+  their boat positions.
+- Unchecked: the islands in the browser (no loader yet), and whether trails.js and flora.js finishing hooks, which run on every
+  island built in the page, leave a test island alone (2.2's gate).
