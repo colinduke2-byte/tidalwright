@@ -18,6 +18,7 @@
 // Options: --list-rules, --json, and any number of paths (files or folders) to lint instead of all of tests/.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const RULES = ['swallowed-code', 'disabled-check', 'always-true', 'no-exit-code', 'tight-wait'];
@@ -157,5 +158,13 @@ for (const [f, rules] of Object.entries(ALLOW)) for (const [r, why] of Object.en
 for (const f of files) findings.push(...lintSource(relative(ROOT, f), readFileSync(f, 'utf8')));
 if (args.includes('--json')) console.log(JSON.stringify(findings, null, 1));
 else for (const x of findings) console.log(`${x.file}:${x.line}  ${x.rule}  ${x.text}`);
+// the module check (tests/lint/modules-lint.mjs): duplicate imports or declarations and syntax errors in the game modules and the
+// inline module scripts of the html pages. Only on a full run (no path arguments), about half a second.
+let modulesBad = 0;
+if (!targets.length) {
+  const r = spawnSync(process.execPath, ['--experimental-vm-modules', '--no-warnings', join(ROOT, 'tests/lint/modules-lint.mjs')], { encoding: 'utf8' });
+  process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
+  if (r.status !== 0) modulesBad = 1;
+}
 console.log(findings.length ? `FAIL tests-lint: ${findings.length} finding(s) in ${files.length} files` : `PASS tests-lint: ${files.length} files, no findings`);
-process.exit(findings.length ? 1 : 0);
+process.exit(findings.length || modulesBad ? 1 : 0);

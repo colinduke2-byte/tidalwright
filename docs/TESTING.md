@@ -127,6 +127,10 @@ never deeper into anything than its own script put it. Browser tests run with th
 | `steps.mjs` | browser, long | all fifteen steps with the game's keys; long sails are placed as tests/dock/dock.mjs does |
 | `play.mjs` | browser, long | a play-through from New game to the first sale, played from what a player sees (the wind, the sail hint, the float, the prompt line); prints each step's prompt with game and wall seconds, writes `record.json` and one picture per step to the folder given (`TW_NO_SHOTS=1` for timings only). The bite wait is shortened with `fishing.debug.fastBite` unless `TW_REAL_BITE=1`; if its helmsman cannot bring her alongside the jetty it says FAIL and places her, so the sale is still checked. |
 
+## Module check (`tests/lint/modules-lint.mjs`)
+
+Run by `node tests/lint/tests-lint.mjs` on a full run (about half a second), or alone with `node --experimental-vm-modules --no-warnings tests/lint/modules-lint.mjs [files]`. It parses every game `.js` file (outside `tests/`, `vendor/`) and every inline `<script type="module">` in the `.html` pages with the engine's module parser, without running them. It fails on a syntax error and on any name imported or declared twice at the top level (the merge that doubled `import { REGION }` in `index.html`), and prints `file:line  message` naming the duplicate.
+
 ## Lint for the tests themselves (`tests/lint/tests-lint.mjs`)
 
 `node tests/lint/tests-lint.mjs` (node only, no browser, no hook, about a second) scans every `.mjs` and `.js` file under `tests/` for the patterns that hide a real failure, prints `file:line  rule  text` for each, and exits 1 if there is any. Run it before committing a test. It also checks itself against small samples on every run.

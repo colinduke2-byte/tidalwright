@@ -1,0 +1,108 @@
+// Static module check: node --experimental-vm-modules tests/lint/modules-lint.mjs [files...]   (tests-lint.mjs runs it for you)
+// Why: a merge auto-resolved two branches that each added `import { REGION } from './region.js'` to index.html's module script.
+// The page died with "Identifier 'REGION' has already been declared", and only a browser test noticed, after a 120 s timeout.
+// This parses every game module (every .js outside tests/, vendor/, node_modules/) and every inline <script type="module"> in the
+// .html pages, with the engine's own module parser, without running any code. A duplicate import or top-level declaration and
+// any syntax error are early errors, so they fail here in about a second. A message names the file (and the line) and the cause.
+// Files that are CommonJS (they use require or module.exports, like the Electron main process) are parsed as scripts instead.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import vm from 'node:vm';
+
+const ROOT = new URL('../../', import.meta.url).pathname;
+const SKIP = new Set(['node_modules', 'vendor', 'tests', '.git', 'docs']);
+
+function walk(dir, acc = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (e.name.startsWith('.') || SKIP.has(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walk(p, acc); else if (/\.(js|mjs|html)$/.test(e.name)) acc.push(p);
+  }
+  return acc;
+}
+
+// inline <script type="module"> blocks of an html page, with the 1-based line each body starts on
+export function moduleScripts(html) {
+  const out = [];
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  for (let m; (m = re.exec(html));) {
+    if (!/\btype\s*=\s*["']?module["']?/i.test(m[1]) || /\bsrc\s*=/i.test(m[1])) continue;
+    const bodyAt = m.index + m[0].indexOf('>') + 1;
+    out.push({ code: m[2], line: html.slice(0, bodyAt).split('\n').length });
+  }
+  return out;
+}
+
+// one parse; returns null if clean, else { line, msg }. The engine gives no line for an early error, so on a failure only:
+// a duplicate name is located by the lines that import or declare it, anything else by `node --check` on a temp .mjs.
+export function parseProblem(code, label, cjs = false) {
+  try {
+    if (cjs) new vm.Script('(function (exports, require, module, __filename, __dirname) {' + code + '\n})', { filename: label });
+    else new vm.SourceTextModule(code, { identifier: label });
+    return null;
+  } catch (e) {
+    const msg = `${e.name}: ${e.message}`;
+    const dup = /Identifier '([^']+)' has already been declared/.exec(e.message);
+    if (dup) {
+      const name = dup[1].replace(/[$]/g, '\\$&');
+      const re = new RegExp('^\\s*(import|export|const|let|var|function|async\\s+function|class)\\b.*(?<![\\w$])' + name + '(?![\\w$])');
+      const lines = []; code.split('\n').forEach((ln, k) => { if (re.test(ln)) lines.push(k + 1); });
+      return { line: lines[1] || lines[0] || 0, msg: msg + (lines.length > 1 ? ` (${dup[1]} is imported or declared on lines ${lines.join(' and ')} of the script)` : '') };
+    }
+    let line = 0;
+    try {
+      const dir = mkdtempSync(join(tmpdir(), 'modlint-')); const f = join(dir, 'm.mjs');
+      writeFileSync(f, code);
+      const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
+      const m = /m\.mjs:(\d+)/.exec(r.stderr || ''); if (m) line = +m[1];
+      rmSync(dir, { recursive: true, force: true });
+    } catch { /* line stays 0 */ }
+    return { line, msg };
+  }
+}
+
+export function checkFile(file, src, rel = file) {
+  const found = [];
+  const add = (line, msg) => found.push(`${rel}:${line}  ${msg}`);
+  if (/\.html$/.test(file)) {
+    moduleScripts(src).forEach((s, k) => {
+      const p = parseProblem(s.code, `${rel}#module${k + 1}`);
+      if (p) add(s.line + Math.max(0, p.line - 1), `inline module script ${k + 1}: ${p.msg}`);
+    });
+  } else {
+    const cjs = /\bmodule\.exports\b|\brequire\s*\(/.test(src) && !/^\s*(import|export)\b/m.test(src);
+    const p = parseProblem(src, rel, cjs);
+    if (p) add(p.line, p.msg);
+  }
+  return found;
+}
+
+// self-test: must catch the incident, must stay quiet on a clean page (a few ms)
+function selfTest() {
+  const bad = [];
+  const page = (body) => `<html><script type="importmap">{}</script>\n<script type="module">\n${body}\n</script></html>`;
+  const clean = "import { REGION } from './region.js';\nimport { A } from './a.js';\nconst x = 1;";
+  const dup = "import { REGION } from './region.js';\nimport { A } from './a.js';\nimport { REGION } from './region.js';";
+  if (checkFile('t.html', page(clean)).length) bad.push('clean page was flagged');
+  const d = checkFile('t.html', page(dup));
+  if (!d.some((x) => /REGION/.test(x) && /already been declared/.test(x))) bad.push('duplicate import was not caught');
+  if (!checkFile('t.html', page('const = ;')).length) bad.push('syntax error was not caught');
+  if (!checkFile('t.js', 'const a = 1;\nlet a = 2;').length) bad.push('duplicate declaration in a .js file was not caught');
+  return bad;
+}
+
+if (typeof vm.SourceTextModule !== 'function') { console.log('FAIL modules-lint: run with node --experimental-vm-modules'); process.exit(1); }
+const bad = selfTest();
+if (bad.length) { for (const b of bad) console.log('FAIL modules-lint self-test: ' + b); process.exit(1); }
+
+const t0 = Date.now();
+const args = process.argv.slice(2);
+const files = args.length ? args : walk(ROOT);
+const findings = [];
+for (const f of files) findings.push(...checkFile(f, readFileSync(f, 'utf8'), relative(ROOT, resolve(f))));
+for (const x of findings) console.log(x);
+console.log(findings.length ? `FAIL modules-lint: ${findings.length} problem(s) in ${files.length} files` : `PASS modules-lint: ${files.length} files parsed (${Date.now() - t0} ms), no duplicate bindings or syntax errors`);
+process.exit(findings.length ? 1 : 0);

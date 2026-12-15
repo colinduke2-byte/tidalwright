@@ -1685,3 +1685,6 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   the fitted-boat achievement before the save, so the load earns it and the load-order fix is exercised in the browser.
 - Left: shipsboat.js still saves the ship's boat with region 'home' whatever the region (task 1.3's file). Browser check owed on
   Colin's PC: save at Tern Cay, quit, Continue; the cover shows briefly and the cay is there.
+
+## Module duplicate-binding check (p11-duplint)
+Done: `tests/lint/modules-lint.mjs`, run from `tests-lint.mjs`. Parses all game modules and inline module scripts and fails on duplicate imports or top-level declarations and on syntax errors, naming file, line and the duplicate. Caught the incident on a copy of `index.html` with a doubled `REGION` import. Left: nothing known; it does not check that an imported name exists in the target module.
