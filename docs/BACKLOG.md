@@ -939,6 +939,7 @@ Left, for Colin to decide:
   a moving origin in 4096 m steps (sailing trace still IDENTICAL), the open-sea voyage with passage mode, the world chart,
   co-op in one region per session, save version 2, the WebGPU spike, and four waves of tasks.
 - Open for Colin: the fleet rule, fast travel between regions, the passage speed, and where Phase 12 sits on the chart.
+- Revised after a review against the code (15 December 2026): save v3 on Phase 10's ladder (Phase 10 merges first), co-op converts every world-metre key, region gating of the hidden home, more shift-table rows, wave-noise and ledger fixes; see "Review changes" at the end of docs/PHASE11.md.
 
 ## Music key check and the tool bar height (wip/p9-musichud, 15 December 2026)
 - tests/audio/music.mjs counted every logged event as a note, including the hand percussion the Phase 9 cues log (drum, sticks, clap, triangle, rasp: no scale degree). That gave the "out of key" counts for fair, squall, quay, tavern, ruins, bigfish and festival. The check now holds only pitched voices (strings, pads, fiddle, flute, clarinet, trombone, voice, chorus, rumba) to the mood's key; the count of zero is unchanged. No cue changes key: each has one mode.
