@@ -307,8 +307,9 @@ export const MODULES = {
   'regions/coral/discs.js': ['global', 'the far coral chain\'s discs (a stub for task 2.5)'],
   'regions/coral/story.js': ['global', 'the far coral chain\'s story thread (a stub for task 2.6)'],
   'regions/coral/wreck.js': ['global', 'the far coral chain\'s steamer, merged over layout.js WRECKS (a stub for task 2.6)'],
-  'regions/coral/islands/ringatoll.js': ['global', 'Ringwater\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
-  'regions/coral/islands/highisle.js': ['global', 'Shearwater Isle\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
+  // Phase 12 task 1.2
+  'regions/coral/islands/ringatoll.js': ['global', 'the far coral chain\'s Ringwater generator: the reef ring, three motu, the lagoon and the Gate'],
+  'regions/coral/islands/highisle.js': ['global', 'the far coral chain\'s Shearwater Isle generator: a worn high island, its spring and seabird colony'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

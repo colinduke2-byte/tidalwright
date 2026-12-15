@@ -1881,3 +1881,29 @@ New far coral species, data only (docs/PHASE12.md section 4). Nothing at home ch
   copy of the validator that reads `[...default, ...FAR_CORAL]`: No errors. Worth making `validate.mjs` do this (not done: not in task).
 - Left for task 1.4 / region: none of the new species spawn anywhere until the region's `life.species` lists them; fight.js
   uses its generic profile for them (fight-model.mjs passes).
+
+## Phase 12 task 1.2: the coral chain's island generators (wip/p12-islands, 15 December 2026)
+- Two new kinds in `regions/coral/islands/`, in the islands/ contract (`shape`, `build`, `buildFar`), global kits only:
+  - `ringatoll.js` (Ringwater): a reef ring 3.5 km across (the flat's centre line at 0.8 r; give r = 2200), three motu on the
+    rim (the largest, beside the Gate, is the village motu), a lagoon 15 to 30 m deep with coral heads that keep 4.5 m over them,
+    and the Gate: one pass on the lee side, flat-floored, about 150 m wide and 20 m deep from the lagoon to the open sea. Manta
+    Rock is a bommie on the pass's flank, 50 m off its axis, its top about 9 m down. The windward outer face drops past 300 m
+    within 400 m of the reef crest (the Blue Edge); the lee face is gentler. The rest of the flat is awash, so the Gate is the only
+    way in for a keel boat.
+  - `highisle.js` (Shearwater Isle): a worn high island about 0.2 km2 and 145 m high at r = 450, radial valleys, sea cliffs to
+    windward with the seabird colony on the cliff top (a flock of gulls wheels over it), a beach and reef flat in the lee, and a
+    spring: a still pool on a level terrace at the head of a lee valley.
+- The island record may carry `wind` (the FROM bearing, as atlas CLIMATE.prevailingDir; default 2.0): the Gate, the cliffs and
+  the colony follow it. Task 1.1's layout should pass `wind: CLIMATE.prevailingDir` on both records.
+- Anchors for later tasks: Ringwater `lagoon`, `gate` (heading is the way in), `mantaRock`, `motu` (three), `village` (the lagoon
+  shore of the largest motu); Shearwater `summit`, `spring`, `colony`.
+- Size and the ledger: the near build traces the waterline only round each motu, and the far build draws the crest's surf from
+  the plan, so nothing walks the 7 km square at fine cells. Both builds step in the kit's pace (shore.js makePace, stops on
+  frameBudget.over()); stepped as world.js does (3 ms a frame), median step about 3 ms, worst under 35 ms here, better than the
+  home Palm Ring on the same machine. Near: about 237 000 and 231 000 triangles (under the 250 000 near budget); far: 6 400 and
+  8 000 triangles, about 20 to 120 ms each, in line with the home far builds.
+- Test: `tests/region/coral-islands.mjs` (node, about 4 s) builds both from inline records and checks the lagoon depth, the
+  closed ring and the Gate, Manta Rock, the Blue Edge, the spring and colony, the steps, the budgets and the far models.
+- Left: a look on Colin's PC (the motu's palms, the Gate's surf gap, the cliffs and colony from the sea); the field blend with
+  task 1.1's seabed (the shape falls to -450 m at 1.25 to 1.6 r) is checked in coral-region.mjs, not here; a line for the
+  test in docs/TESTING.md goes with task 4.1's Phase 12 test map.
