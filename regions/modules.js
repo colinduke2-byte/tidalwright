@@ -275,6 +275,7 @@ export const MODULES = {
 // global: data folders and the region files themselves
   'species/*': ['global', 'the species catalogue: entries name zone kinds, never an island; a region picks from it (life.species)'],
   'region.js': ['global', 'the current region (task 1.2); regiongate.js reads it'],
+  'origin.js': ['global', 'the moving origin (task 1.1): ORIGIN, onShift, shift in whole 4096 m steps; no atlas read'],
   'regiongate.js': ['global', 'the region gate (task 2.2): here(), homeBound(), homeLayer(), gateWorld(); away from home the home-bound modules rest'],
   'regions/home/region.js': ['global', 'the home package: the same atlas arrays; region.js reads it'],
   'regions/home/systems.js': ['global', 'the home package systems entry (a stub: index.html still creates the home modules)'],

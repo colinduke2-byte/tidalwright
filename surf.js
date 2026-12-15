@@ -153,7 +153,7 @@ function ribbonGeometry(lines) {
 //   x = 0.16 .. 0.3 the lip pitches over and explodes in white across the crest
 //   x = 0.25 .. 1   a bore of whitewater runs in over the reef flat, thinning to lace, and fades
 const SURF_GLSL = /* glsl */`
-  uniform vec4 uWaveA[NWS]; uniform vec2 uWaveB[NWS]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;
+  uniform vec4 uWaveA[NWS]; uniform vec2 uWaveB[NWS]; uniform float uWavePh[NWS]; uniform int uWaveN; uniform float uT; uniform vec3 uFocus;
   uniform vec4 uSurfA;   // breakK0, breakK1, depthMin, exposure
   uniform vec4 uSurfB;   // set periods, setLow, jitter, boreRun
   float twSurfHs() {   // swell height (m) from the waves running: 2.8 x the rms amplitude of the set
@@ -165,7 +165,7 @@ const SURF_GLSL = /* glsl */`
   vec2 twSurfCycle(vec2 pc, vec2 n, float along, float k, float depth) {
     vec4 A = uWaveA[0]; vec2 B = uWaveB[0];
     float j = sin(along * 0.031) * 0.6 + sin(along * 0.0127 + 1.7) * 0.4;
-    float ph = (A.z * dot(A.xy, pc) - B.x * uT) / 6.2831853 - j * uSurfB.z;
+    float ph = (A.z * dot(A.xy, pc) - B.x * uT + uWavePh[0]) / 6.2831853 - j * uSurfB.z;   // (uWavePh: the moving origin, ocean.js)
     float x = fract(0.25 - ph);
     float hs = twSurfHs();
     float br = smoothstep(uSurfA.x, uSurfA.y, hs / max(depth, uSurfA.z));
@@ -184,7 +184,7 @@ function surfMaterial(ocean) {
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uSurfA, uSurfB, uSurfC, uSurfD,
+    Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWavePh: U.uWavePh ?? { value: new Array(NWS).fill(0) }, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uSurfA, uSurfB, uSurfC, uSurfD,
       uFoamS: ocean.look?.foam ?? { value: new THREE.Color('#f4fbff') }, uDiveS: SHARED.diveMix,
       uNightS: SHARED.night });
     const head = `#define NWS ${NWS}\n${SURF_GLSL}\nuniform vec4 uSurfC, uSurfD;\nvarying vec4 vSurf;\nvarying float vSurfX;\nvarying float vSurfHs;\n`;
@@ -202,7 +202,7 @@ function surfMaterial(ocean) {
             vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
             float dist = length(p0 - uFocus.xz);   // (the water's own fade: short waves leave its coarse far grid)
             float fade = (1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832)) * (1.0 - smoothstep(2600.0, 4200.0, dist));
-            float f = a.z * dot(a.xy, p0) - b.x * uT;
+            float f = a.z * dot(a.xy, p0) - b.x * uT + uWavePh[i];
             d.xz += a.xy * (b.y * cos(f) * fade); d.y += a.w * sin(f) * fade;
           }
           // the lip stands up on the seaward rows as the crest arrives, then pitches over
@@ -282,7 +282,7 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
       let along = lines[l].along0 ?? 0;
       for (let r = 1; r <= i; r++) along += Math.hypot(lines[l].pts[r].x - lines[l].pts[r - 1].x, lines[l].pts[r].z - lines[l].pts[r - 1].z);
       const j = Math.sin(along * 0.031) * 0.6 + Math.sin(along * 0.0127 + 1.7) * 0.4;
-      const ph = (A[0].z * (A[0].x * p.x + A[0].y * p.z) - B[0].x * t) / TAU - j * SURF.jitter;
+      const ph = (A[0].z * (A[0].x * p.x + A[0].y * p.z) - B[0].x * t + (ocean.uniforms.uWavePh?.value[0] ?? 0)) / TAU - j * SURF.jitter;
       const x = ((0.25 - ph) % 1 + 1) % 1;
       const br = sstep(SURF.breakK[0], SURF.breakK[1], hs / Math.max(p.depth, SURF.depthMin));
       const expo = SURF.exposure + (1 - SURF.exposure) * sstep(-0.2, 0.6, -(A[0].x * p.nx + A[0].y * p.nz));

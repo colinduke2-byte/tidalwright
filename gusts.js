@@ -14,7 +14,11 @@
 //   G.uniforms                                           { uGustTex, uGustWin, uGustDir, uGustT } for the water shader (GUST_GLSL)
 // The water draws the cells of a GUST_N x GUST_N window round the focus from a small float texture the CPU refills each
 // frame from the same function (no allocation).
+// The moving origin (origin.js, Phase 11): places given and returned here are local metres, but the field is hashed by
+// global place (local + ORIGIN; 4096 is not a whole number of cells), so a shift of the origin moves no paw. At the home
+// origin every + ORIGIN is an exact + 0: the field is what it always was.
 import * as THREE from 'three';
+import { ORIGIN, SHIFT_STEP, wrapMod, onShift } from './origin.js';
 
 export const GUST = {
   cell: 200,      // m: cell size
@@ -50,6 +54,7 @@ export function createGusts() {
     uGustWin: { value: new THREE.Vector4(0, 0, S, GUST_N) },   // window origin x, z (m), cell size, cells across
     uGustDir: { value: new THREE.Vector3(W.dx, W.dz, 0) },     // the wind (blowing toward), how strongly the paws show
     uGustT: { value: 0 },                                      // the field's clock (the t of the last update)
+    uGustQ: { value: new THREE.Vector2() },                    // the origin across and down uGustDir, mod 4096 m (the water's streaks inside a paw)
   };
   // The paw of cell (i, j) at time t, into P (P.a = 0: none now).
   function paw(i, j, t) {
@@ -71,26 +76,37 @@ export function createGusts() {
     const q = 1 - (al * al + ac * ac);
     return q > 0 ? q * q : 0;
   }
+  // The origin across and down the paws' wind, mod 4096 m (uGustQ): the water's streaks inside a paw are read in that frame.
+  function originQ() {
+    if (ORIGIN.x === 0 && ORIGIN.z === 0) { uniforms.uGustQ.value.set(0, 0); return; }
+    const ux = Math.fround(uniforms.uGustDir.value.x), uz = Math.fround(uniforms.uGustDir.value.y);   // (as the shader has uGustDir)
+    uniforms.uGustQ.value.set(wrapMod(ORIGIN.x * uz - ORIGIN.z * ux, SHIFT_STEP), wrapMod(ORIGIN.x * ux + ORIGIN.z * uz, SHIFT_STEP));
+  }
+  // The origin moved (origin.js): the paws stay where they are in the world; the window the water reads moves by (-dx, -dz).
+  const offShift = onShift((dx, dz) => { uniforms.uGustWin.value.x -= dx; uniforms.uGustWin.value.y -= dz; originQ(); });
   const G = {
-    uniforms,
+    uniforms, offShift,
     get strength() { return W.strength; },
     update(t, windDir, windSpeed, strength, fx, fz) {
       W.dx = Math.sin(windDir); W.dz = Math.cos(windDir);
       const el = t - W.lastT;
       W.speed = el > 0 && el < 1 ? W.speed + (windSpeed - W.speed) * Math.min(1, el / GUST.smooth) : windSpeed;
       W.lastT = t; W.strength = Math.max(0, strength);
-      const i0 = Math.floor(fx / S) - GUST_N / 2, j0 = Math.floor(fz / S) - GUST_N / 2, ox = i0 * S, oz = j0 * S;
+      const gx = fx + ORIGIN.x, gz = fz + ORIGIN.z;   // (global)
+      const i0 = Math.floor(gx / S) - GUST_N / 2, j0 = Math.floor(gz / S) - GUST_N / 2, ox = i0 * S, oz = j0 * S;
       for (let b = 0, o = 0; b < GUST_N; b++) for (let a = 0; a < GUST_N; a++, o += 4) {
         paw(i0 + a, j0 + b, t);
         data[o] = P.x - ox; data[o + 1] = P.z - oz; data[o + 2] = P.r; data[o + 3] = P.a * W.strength;
       }
       tex.needsUpdate = true;
-      uniforms.uGustWin.value.set(ox, oz, S, GUST_N);
+      uniforms.uGustWin.value.set(ox - ORIGIN.x, oz - ORIGIN.z, S, GUST_N);   // the window's corner, local
       uniforms.uGustDir.value.set(W.dx, W.dz, GUST.dark); uniforms.uGustT.value = t;
+      originQ();
     },
-    /** Relative extra wind at a world point (0 = none). Exactly 0 wherever no paw is, and everywhere at strength 0. */
+    /** Relative extra wind at a (local) point (0 = none). Exactly 0 wherever no paw is, and everywhere at strength 0. */
     at(x, z, t) {
       if (W.strength <= 0) return 0;
+      x += ORIGIN.x; z += ORIGIN.z;   // (global)
       const ci = Math.floor(x / S), cj = Math.floor(z / S);
       let g = 0;
       for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
@@ -109,6 +125,7 @@ export const GUST_GLSL = /* glsl */`
   uniform vec4 uGustWin;
   uniform vec3 uGustDir;
   uniform float uGustT;
+  uniform vec2 uGustQ;
   float twGust(vec2 w) {
     vec2 q = (w - uGustWin.xy) / uGustWin.z, c = floor(q), rel = w - uGustWin.xy;
     float g = 0.0, stretch = ${GUST.stretch.toFixed(3)};
