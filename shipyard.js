@@ -1321,6 +1321,8 @@ function injectCss() {
 .twy-slot .pips{display:flex;flex-wrap:wrap;gap:.2em}.twy-slot .pips i{width:.7em;height:.7em;border-radius:50%;border:1px solid rgba(190,230,255,.6);display:block}
 .twy-slot .pips i.on{background:#9cf0b4;border-color:#9cf0b4}.twy-slot.full .pips i.on{background:#ffd27a;border-color:#ffd27a}.twy-slot.full small{color:#ffd27a}
 @media (max-width:760px){.twy-slots,.twy-card .twy-slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.twy-rare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.4em}   /* the rare parts list in two columns, so the card is shorter than the list it scrolls in */
+@media (max-width:760px){.twy-rare{grid-template-columns:1fr}}
 .twy-part{display:flex;flex-wrap:wrap;align-items:center;gap:.45em .6em;padding:.45em 0;border-top:1px solid rgba(190,230,255,.1)}
 .twy-part .nm{flex:1 1 9em;min-width:0}.twy-part .nm b{display:block;font-size:.95em}.twy-part .nm small{color:#a9cbe0;font-size:.82em}
 .twy-part select{font:inherit;font-size:.9em;color:#eaf7ff;background:rgba(0,0,0,.3);border:1px solid rgba(190,230,255,.3);border-radius:.5em;padding:.3em .4em;max-width:100%;flex:1 1 10em;min-width:0}

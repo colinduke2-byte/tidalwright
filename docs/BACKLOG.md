@@ -1419,3 +1419,13 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - ETA: the planner uses `voyage.cruiseSpeed()`; tests simulate a watch with `advance()` at 30x: at one reach it matches to 2%, and the cruise ETA is within 15% of the mean over 60 to 150 degrees.
 - Found, not changed: the game clock under a watch runs 30x, a game day is 1200 s, so 100 km at 6 kn is 18 real minutes but about 27 game days of clock, not "one game day" (PHASE11 section 4) and not the 100 km per game day the route fronts assume (weather.js FRONTS.pace). The planner's "sea days" and stores are boat hours / 24. Colin or 3.2/3.3 should settle which.
 - Outside my files: index.html (the forecast closure), docs/TESTING.md.
+
+## Panel fit fixes (wip/p11-panelfit)
+- `tests/ui/panels-fit.mjs` failed 9 checks on main; all are layout bugs, the test is unchanged.
+- Pause menu, 1280x720 to 1536x864: the pause column grew taller than the screen and Resume, near its top, scrolled out of view at the
+  end of the list. Introduced by 482259b (Send feedback button; the column was one button short of fitting before it). Resume is now
+  `position: sticky` in the pause view (menu.js), so it stays on screen at any scroll position and any extra button.
+- Shipyard Fitting tab, every size: the Rare parts card (1bd6a3f, first tested failing at 59e0c4d; later boats lengthened the "Fits the"
+  lists) was taller than the body it scrolls in, so its end could not be reached past the body padding. Its parts now sit in two columns
+  (`.twy-rare`, one column under 760 px wide), which makes the card about 60% shorter.
+- Left alone: the two `<small>` lines in a rare part run together without a space ("Whalebone.Sheets laid...").

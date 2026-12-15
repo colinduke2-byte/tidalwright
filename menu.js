@@ -47,6 +47,7 @@ const CSS = `
 .twm-btn small { font-size: .78em; font-weight: 400; opacity: .8; font-variant-numeric: tabular-nums; }
 .twm-btn.primary { background: #ffd27a; color: #10293a; font-weight: 600; }
 .twm-btn.primary:hover { background: #ffdd96; }
+.twm[data-view="pause"] .twm-menu-panel > .twm-btn.primary { position: sticky; top: max(16px, env(safe-area-inset-top)); z-index: 2; box-shadow: 0 2px 10px rgba(0,0,0,.35); }   /* Resume stays in view when the list of buttons is taller than the screen */
 .twm-btn.danger { color: #ffc9bd; box-shadow: inset 0 0 0 1px rgba(255,160,140,0.45); }
 .twm-btn.slim { width: auto; flex: none; min-width: 6em; }
 .twm-btn:focus-visible, .twm.kb .twm-btn:focus { outline: 3px solid #ffd27a; outline-offset: 2px; }
