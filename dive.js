@@ -22,17 +22,25 @@
 //   dive light    cone lighting in every toon material (shared.js spot uniforms) plus a faint visible beam
 // The look by depth (shared.js toon shader, `SHARED.uw`): sunlight is absorbed with depth, reds first, so the reef is
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
+// How far you see is VIS (105 m) at home; a region package may set look.water.vis (metres) for its own water (waterVis below).
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial } from './shared.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL, nz, nzAt } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
+import { look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water.vis
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
 
 const VIS = 105;                      // metres until things are lost in the water (clear day, clear zone)
+/** Underwater visibility in metres for a region's look: its `look.water.vis` (Phase 12, task 1.3), else VIS (home, the open
+ *  sea and any region that does not set it). Read every frame under water, so a region change takes effect at once. */
+export function waterVis(look) {
+  const v = look && look.water ? look.water.vis : null;
+  return Number.isFinite(v) && v > 0 ? v : VIS;
+}
 const SPOT_REACH = 24, SPOT_CONE = Math.cos(0.62);   // dive light: reach in m, outer edge of the cone (about 35 degrees, wide so the soft edge sits well outside the bright core)
 const SNOW_N = 700, BUB_N = 96, RAY_N = 40;
 
@@ -667,7 +675,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       fogUp.r *= Math.exp(-d * ab.x * f0); fogUp.g *= Math.exp(-d * ab.y * f0); fogUp.b *= Math.exp(-d * ab.z * f0);
       fogDn.r *= Math.exp(-d * ab.x * f2); fogDn.g *= Math.exp(-d * ab.y * f2); fogDn.b *= Math.exp(-d * ab.z * f2);
       // clear shallows: you see far; with depth (less light to see by) and in murky water the water closes in
-      const dens = 3 / (VIS * clarity) * lerp(0.72, 1.5, sstep(3, 45, d));
+      const dens = 3 / (waterVis(regionLook()) * clarity) * lerp(0.72, 1.5, sstep(3, 45, d));
       SHARED.uw.value.y = dens; SHARED.uw.value.z = 0.0028; SHARED.uw.value.w = 1.15;
       if (scene.fog) { scene.fog.color.copy(fogMid); scene.fog.near = 1; scene.fog.far = 2.4 / dens; }   // for the few things that are not toon materials
       if (scene.background?.isColor) scene.background.copy(fogMid);

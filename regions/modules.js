@@ -82,7 +82,6 @@ export const MODULES = {
   'missions.js': ['home-bound', 'boards at Gullhaven and the Key; ISLANDS by id'],
   'nestclimb.js': ['home-bound', 'eight marked nests, one per island'],
   'outposts.js': ['home-bound', 'outposts by island id (:344); uses CLIMATE.prevailingDir for the shelter side'],
-  'photocam.js': ['home-bound', 'checked in 2.5: its landscape places are the home islands, LANDMARKS, the Lantern Cays TOWER, the home WRECKS and the Key wreck, and it works through wildlife.js (home-bound) for the viewfinder; the camera tool itself is generic, but moving it needs wildlife.camera split out first'],
   'quests.js': ['home-bound', 'ISL by id (:23)'],
   'reef.js': ['home-bound', 'REEFZONE and the home reef plan; ISLANDS_REF for outer reefs'],
   'regatta-ghosts.js': ['home-bound', 'recorded runs over the home course'],
@@ -311,6 +310,13 @@ export const MODULES = {
   'regions/coral/islands/ringatoll.js': ['global', 'the far coral chain\'s Ringwater generator: the reef ring, three motu, the lagoon and the Gate'],
   'regions/coral/islands/highisle.js': ['global', 'the far coral chain\'s Shearwater Isle generator: a worn high island, its spring and seabird colony'],
   'regions/coral/islands/plan.js': ['global', 'the far coral chain\'s island plans (pure): where the generators put the Gate, Manta Rock, the motu and the spring; layout.js SITES read them'],
+
+  'regions/coral/islands/ringatoll.js': ['global', 'Ringwater\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
+  'regions/coral/islands/highisle.js': ['global', 'Shearwater Isle\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
+
+// Phase 12 task 1.3
+  'photocam.js': ['generic', 'split in 1.3: its landscape places are the current region\'s (placesFor: photo-home.js at home; a package\'s atlas islands, wrecks and sights elsewhere), refilled on a region change; the viewfinder works through wildlife.js (home-bound), whose camera.tick index.html runs away from home'],
+  'photo-home.js': ['home-bound', 'the home sea\'s landscape places for photocam.js (split out in 1.3): the home islands, LANDMARKS, the Lantern Cays TOWER, the home WRECKS and the Key wreck'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

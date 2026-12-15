@@ -1936,3 +1936,23 @@ New far coral species, data only (docs/PHASE12.md section 4). Nothing at home ch
   story shows in the journal only once its package has been loaded this session, and new region loot sells at the fallback
   price after a reload until the region is loaded again (task 3.2 could save or preload it). No browser run in a region yet:
   that needs task 1.3's `?region=test` start.
+
+## Phase 12 task 1.3
+The systems ctx, a dev start, the water's visibility and the camera by region (wip/p12-ctx).
+- **ctx for region systems.** index.html builds `regionCtx` and hands it to the loader (`ctx: regionCtx`); a package's
+  `install(ctx)` gets `world`, `pkg` and: scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew,
+  menu, journal, map, inv, photo, dive, sfx, clock (a getter: read at install). The list is in regions/loader.js's header; no
+  loader logic changed. tests/region/systems-ctx.mjs (node) checks the page's keys, the header's and what a system receives.
+- **`?region=<id>` dev start.** Skips the title, `regionLoader.jump(id)`, the boat at anchor at the package's first approach,
+  bow toward its first island (`?x=&z=&h=` in the region's metres override). tests/region/dev-start.mjs (one browser run).
+- **`look.water.vis`.** dive.js `waterVis(look)`: a package's underwater visibility in metres, else `VIS` (105 m). Home, the
+  open sea and the proving ground set none, so their fog is the same number as before.
+- **photocam.js split.** The home places moved verbatim to photo-home.js (home-bound); photocam.js is now generic: its places
+  are the current region's (`placesFor`: home's at home; a package's atlas islands, wrecks and its new optional `sights`
+  `[{ id, name, x, z, y?, r, under? }]` elsewhere; none on the open sea), refilled on a region change, ids `<region>.<place>`.
+  A photographed region place's name is kept in `state.g.photo.names`. wildlife.js gains `camera.tick` (its `updateCamera`),
+  which index.html runs away from home where `wildlife.update` is gated, and its camera skips landlife.js's (home) animals away.
+- **Home changes:** none intended. photocam.js is no longer registered with `homeBound`, so at home nothing differs; the home
+  place list is identical (checked against the old module); dive fog at home is the same expression with VIS.
+- Left: the region's own photo requests and pay (wildlife.js REQUESTS are home species); `sights` is not yet in region.js's
+  contract comment (region.js is not this task's file).
