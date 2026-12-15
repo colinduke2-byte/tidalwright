@@ -23,7 +23,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { buildReefFor } from './reef.js';
 import { frameBudget } from './lod.js';
-import { zones as regionZones } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
+import { zones as regionZones, life as regionLife, inShape } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home); Phase 12 (2.2): its life table
 import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and colours
 
 // ---------------------------------------------------------------------------------------------
@@ -1967,6 +1967,10 @@ const PROFILES = {
   ledges: { puffers: 1, boxfish: 2, turtles: 1, rays: 1, parrot: 3, octopus: true, nurse: true, spawn: 0.8 },
   heart: { puffers: 1, boxfish: 1, turtles: 1, rays: 1, parrot: 2, octopus: false, spawn: 2 },
   anchor: { puffers: 2, boxfish: 1, turtles: 1, rays: 1, parrot: 2, octopus: true, spawn: 0.8 },
+  // Phase 12 (2.2): a region's own sites (region.js life(): stations and lagoons). bigOnly: only the big animals, none of the
+  // home reef's small fish and critters (the Caribbean schools, eels, crabs ...), which a far region does not have.
+  'region-station': { mantas: 3, bigOnly: true },
+  'region-lagoon': { turtles: 3, bigOnly: true },
 };
 // The diver as seen by every reef (the home reef's update records it; outer sites read it).
 const DIVER = { x: 0, y: -999, z: 0, mode: 'helm', set: false };
@@ -2001,14 +2005,15 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
   const particles = createParticles(root, A, world, rng);
   fx.puff = particles.puff; fx.ink = particles.ink; fx.bubbles = particles.bubbles; fx.ripple = particles.ripple; fx.bundle = particles.bundle;
   yield;
-  const swarms = createSchools(root, A, world, rng); yield;   // the named schools (REEF_FISH)
+  const small = !PR.bigOnly;   // (Phase 12: a region site's big animals alone; every other profile builds exactly as before)
+  const swarms = small ? createSchools(root, A, world, rng) : null; yield;   // the named schools (REEF_FISH)
   // Clownfish are Indo-Pacific; every reef here is Caribbean, so none live in the anemones unless a profile says clown: true
   const clown = PR.clown ? createClownfish(root, A, rng) : null; yield;
-  const eels = createGardenEels(root, A, world, rng, features.eelField ?? null); yield;
-  const morays = createMorays(root, A, world, rng); yield;
-  const crabs = createCrabs(root, A, world, rng, fx); yield;
-  const bottom = createBottom(root, A, world, rng); yield;
-  const shrimp = createShrimp(root, A, rng); yield;
+  const eels = small ? createGardenEels(root, A, world, rng, features.eelField ?? null) : null; yield;
+  const morays = small ? createMorays(root, A, world, rng) : null; yield;
+  const crabs = small ? createCrabs(root, A, world, rng, fx) : null; yield;
+  const bottom = small ? createBottom(root, A, world, rng) : null; yield;
+  const shrimp = small ? createShrimp(root, A, rng) : null; yield;
   const puffers = PR.puffers ? createBumblers(root, A, world, rng, SP_PUFFER, PR.puffers, true) : null; yield;
   const boxfish = PR.boxfish ? createBumblers(root, A, world, rng, SP_BOXFISH, PR.boxfish, false) : null; yield;
   const octopus = PR.octopus ? createOctopus(root, A, world, rng, fx) : null; yield;
@@ -2018,7 +2023,7 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
   const mantas = PR.mantas && features.station ? createMantas(root, features.station, world, rng, fx, PR.mantas) : null;
   const cleaners = mantas ? createCleaners(root, features.station, rng) : null; yield;
   const nurse = PR.nurse && features.rest?.length ? createNurseSharks(root, features.rest, world, rng, fx) : null; yield;
-  const spawning = createSpawning(A, fx, mulberry(seed + 5), PR.spawn ?? 1, (seed % 97) * 0.37);
+  const spawning = small ? createSpawning(A, fx, mulberry(seed + 5), PR.spawn ?? 1, (seed % 97) * 0.37) : null;
   const plankton = PR.atmosphere ? createPlankton(root, rng) : null;
   const shafts = PR.atmosphere ? createLightShafts(root, rng) : null;
   const passers = [];   // things that make garden eels duck: rays and turtles (refilled per frame, fixed size)
@@ -2030,8 +2035,8 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
 
   let lastX = 0, lastY = 0, lastZ = 0, started = false, kickT = 0, cpuAvg = 0;
   const stats = { cpuMs: 0, cpuAvg: 0, anchors: A.source, profile, counts: {} };
-  stats.counts = { swarmFish: swarms.count, schools: swarms.tally(), clownfish: clown?.count ?? 0, gardenEels: eels.count, morays: morays.count, crabs: crabs.count,
-    bottom: bottom.count, shrimp: shrimp.count, puffers: puffers?.count ?? 0, boxfish: boxfish?.count ?? 0, octopus: octopus ? 1 : 0, turtles: PR.turtles ?? 0, rays: PR.rays ?? 0,
+  stats.counts = { swarmFish: swarms?.count ?? 0, schools: swarms?.tally() ?? {}, clownfish: clown?.count ?? 0, gardenEels: eels?.count ?? 0, morays: morays?.count ?? 0, crabs: crabs?.count ?? 0,
+    bottom: bottom?.count ?? 0, shrimp: shrimp?.count ?? 0, puffers: puffers?.count ?? 0, boxfish: boxfish?.count ?? 0, octopus: octopus ? 1 : 0, turtles: PR.turtles ?? 0, rays: PR.rays ?? 0,
     parrotfish: parrot?.count ?? 0, mantas: mantas?.count ?? 0, cleaners: cleaners?.count ?? 0, nurseSharks: nurse?.count ?? 0 };
 
   const api = {
@@ -2078,9 +2083,9 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
         if (py - gy < 1.3) { kickT -= dt * F.dsp; if (kickT <= 0) { kickT = 0.5; particles.puff(px - F.dvx * 0.3, gy + 0.05, pz - F.dvz * 0.3, 0.6, 2); } }
       }
       for (let i = 0; i < list.length; i++) list[i].update(F, rnd);
-      eels.update(F, rnd, passers);
-      bottom.update(F);
-      spawning.update(F);
+      if (eels) eels.update(F, rnd, passers);
+      if (bottom) bottom.update(F);
+      if (spawning) spawning.update(F);
       particles.update(F);
       if (plankton) plankton.update(F);
       if (shafts) shafts.update(F);
@@ -2114,7 +2119,7 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     if (zonesLive.has(zone.id)) return zonesLive.get(zone.id).handle;
     const group = new THREE.Group(); group.name = 'reefs-' + zone.id;
     const R = buildReefFor(zone, { groundAt: (x, z) => world.groundAt(x, z), parent: group, budgetMs });
-    if (!R) return null;
+    if (!R) return regionLifeFor(zone);   // Phase 12 (2.2): a region zone reef.js does not dress may hold the region's own sites
     const Z = { R, group, lives: new Map(), pending: [], dress: new Map() };
     R.onLoad((site) => {
       Z.pending.push({ site, gen: createReefLifeGen({ scene: group, world, ocean, camera, anchors: site.anchors, profile: site.theme, features: site.features, centre: site, seed: 1000 + (Math.abs(site.x * 13 + site.z * 7) | 0) % 9000 }) });
@@ -2149,6 +2154,35 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     corals.onLoad((site) => { coralPending.push({ site, gen: createReefLifeGen({ scene: site.group, world, ocean, camera, anchors: site.lifeAnchors ?? site.anchors, profile: site.life ?? 'spurs', features: site.features, centre: site, seed: 3000 + site.seed }) }); });
     corals.onUnload((site) => { const L = coralLives.get(site); if (L) { L.dispose(); coralLives.delete(site); } const i = coralPending.findIndex((p) => p.site === site); if (i >= 0) coralPending.splice(i, 1); });
   }
+  // Phase 12 (2.2): a region's own life sites (region.js life(): stations, lagoons) inside a zone reef.js has no plan for. Each
+  // site's life is built a step at a time (the frame ledger) within LOAD m of the focus and disposed past DROP m. Seeded by the
+  // site's own seed, so every player's station and turtles start the same.
+  const regionLives = new Map();   // zone id -> handle
+  function regionLifeFor(zone) {
+    if (regionLives.has(zone.id)) return regionLives.get(zone.id);
+    const plan = regionLifeSites(zone);
+    if (!plan.length) return null;
+    const group = new THREE.Group(); group.name = 'reeflife-region-' + zone.id;
+    const LOAD = 360, DROP = 520, sites = plan.map((P) => ({ P, life: null, gen: null }));
+    const handle = {
+      object: group, sites,
+      update(dt, t, focus) {
+        for (const S of sites) {
+          const d = Math.hypot(S.P.x - focus.x, S.P.z - focus.z);
+          if (!S.life && !S.gen && d < LOAD) S.gen = createReefLifeGen(regionLifeArgs(S.P, group, world, ocean, camera));
+          else if ((S.life || S.gen) && d > DROP) { if (S.life) S.life.dispose(); S.life = null; S.gen = null; }
+          if (S.gen) frameBudget.run('reef-life:' + S.P.id, budgetMs, (ms) => {
+            const t0 = performance.now();
+            while (S.gen && performance.now() - t0 < ms) { const r = S.gen.next(); if (r.done) { S.life = r.value; S.gen = null; stats.lifeBuilds++; } }
+          }, { d });
+          if (S.life) S.life.update(dt, t, null, null);
+        }
+      },
+      dispose() { for (const S of sites) { if (S.life) S.life.dispose(); S.life = null; S.gen = null; } group.parent?.remove(group); regionLives.delete(zone.id); },
+    };
+    regionLives.set(zone.id, handle);
+    return handle;
+  }
   // standalone streaming (pages without zones.js)
   const own = [];
   return {
@@ -2176,7 +2210,51 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     },
     collide(p, r = 0.45) { let hit = false; for (const Z of zonesLive.values()) if (Z.R.collide(p, r)) hit = true; return hit; },
     solidTop(x, z, h) { for (const Z of zonesLive.values()) h = Z.R.solidTop(x, z, h); return h; },
+    /** Phase 12 (2.2): the region's own life sites now loaded: [{ id, kind, x, z, counts }] */
+    regionSites() { const out = []; for (const H of regionLives.values()) for (const S of H.sites) if (S.life) out.push({ id: S.P.id, kind: S.P.kind, x: S.P.x, z: S.P.z, counts: S.life.stats.counts, life: S.life }); return out; },
     sites() { const out = []; for (const Z of zonesLive.values()) for (const s of Z.R.sites) out.push({ id: s.id, name: s.name, theme: s.theme, x: s.x, z: s.z, y: s.y, r: s.r, state: s.state, features: s.features ? Object.keys(s.features) : [], life: Z.lives.has(s) ? Z.lives.get(s).stats.counts : null }); return out; },
     measure() { let tris = 0, full = 0; for (const Z of zonesLive.values()) { const m = Z.R.measure(); tris += m.tris; full += m.full; } return { tris, full }; },
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 12 (2.2): a region's own life sites, from its package's life table (region.js life()):
+//   stations [{ id, name, x, z, r, mantas, seed }]   a cleaning station on a bommie: mantas circle it and take turns to hang
+//                                                    over it while the cleaners work (createMantas, createCleaners)
+//   lagoons  [{ id, name, x, z, r, heads, turtles, seed, lagoon: { x, z, r } }]   turtles grazing between `heads` bommies
+// At home the life table has neither, so nothing here is ever built there.
+// ---------------------------------------------------------------------------------------------
+/** The region life sites inside `zone` (a zones record) for the current region: [{ kind: 'station' | 'lagoon', id, x, z, ... }]. */
+export function regionLifeSites(zone) {
+  const L = regionLife(), out = [];
+  if (!L || !zone) return out;
+  const inZone = (p) => (zone.r != null ? Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.r : inShape(zone, p.x, p.z));
+  for (const S of L.stations || []) if (Number.isFinite(S.x) && Number.isFinite(S.z) && inZone(S)) out.push({ kind: 'station', ...S });
+  for (const S of L.lagoons || []) if (Number.isFinite(S.x) && Number.isFinite(S.z) && inZone(S)) out.push({ kind: 'lagoon', ...S });
+  return out;
+}
+/** createReefLifeGen's arguments for one region site: its anchors and features on the ground as built, its profile and seed. */
+export function regionLifeArgs(P, scene, world, ocean, camera) {
+  const g = (x, z) => world.groundAt(x, z), rng = mulberry((P.seed || 1) * 7919 + 17);
+  const heads = [], sand = [];
+  let features = {}, profile = 'region-lagoon';
+  if (P.kind === 'station') {
+    // the bommie's crown, a ring of smaller heads round its foot and sand between them
+    const y = g(P.x, P.z);
+    heads.push({ x: P.x, y: y + 0.5, z: P.z, r: P.r || 4 });
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + rng() * 0.5, d = 10 + rng() * 6, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; heads.push({ x, y: g(x, z) + 1, z, r: 2 }); }
+    for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU, d = 14, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; sand.push({ x, z, r: 3 }); }
+    features = { station: { x: P.x, y, z: P.z, r: P.r || 4 } };
+    profile = 'region-station';
+  } else {
+    // bommies scattered over the lagoon floor round the site's centre (the first one at the centre)
+    const n = Math.max(3, P.heads || 8), R = P.r || 25;
+    heads.push({ x: P.x, y: g(P.x, P.z) + 1.2, z: P.z, r: 2.5 });
+    for (let i = 1; i < n; i++) { const a = rng() * TAU, d = R * (0.35 + 0.65 * Math.sqrt(rng())), x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; heads.push({ x, y: g(x, z) + 1.2, z, r: 1.8 + rng() * 1.2 }); }
+    for (let i = 0; i < 4; i++) { const a = rng() * TAU, d = R * rng(), x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; sand.push({ x, z, r: 4 }); }
+  }
+  const PR = PROFILES[profile];
+  const prof = P.kind === 'station' ? Object.assign({}, PR, { mantas: P.mantas ?? PR.mantas }) : Object.assign({}, PR, { turtles: P.turtles ?? PR.turtles });
+  PROFILES[profile + ':' + P.id] = prof;   // (the site's own counts; the generator reads its profile by key)
+  return { scene, world, ocean, camera, anchors: { heads, sand, source: 'region' }, profile: profile + ':' + P.id, features, centre: { x: P.x, z: P.z }, seed: P.seed || 1 };
 }

@@ -40,7 +40,7 @@ import { audio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { voyageStores, addStores } from './stores-rules.js';   // the voyage's stores (Phase 11 3.3)
 import { atHome, here, EVERYWHERE } from './regiongate.js';   // Phase 11 (3.4): the open-sea table only away from home
-import { onRegionChange, islands as regionIslands, worldHalf } from './region.js';
+import { onRegionChange, islands as regionIslands, worldHalf, current as regionPkg } from './region.js';   // (current: Phase 12 2.2, a region's own kinds)
 import { buildTrader, becalmTrader, dismastTrader } from './trader-boat.js';   // the voyage trader and the derelict
 import { buildPerson, pickCastaway, takeCastaway } from './rescues.js';      // the castaway on the raft
 import { bearingOf, bowBearing, relWords } from './wayfinder.js';            // the birds' line said against the bow
@@ -392,7 +392,31 @@ export const SEA_KINDS = {
   landbirds: { region: EVERYWHERE, chance: 0.01, cooldown: 1800, cond: (c) => ((c.hour > 5.5 && c.hour < 9) || (c.hour > 16.5 && c.hour < 19.5)) && c.storm < 0.6 && c.land > 3000 && c.land < 30000 },
   bottle: { region: EVERYWHERE, chance: 0.004, cooldown: 3600, cond: (c) => c.storm < 0.7 && (c.onBoat || c.inWater) },
 };
-const kindOf = (id) => KINDS[id] || SEA_KINDS[id];
+// ---------------------------------------------------------------------------------------------
+// Phase 12 (2.2): a region's own kinds, from its package's life table, rolled beside SEA_KINDS while that region is current
+// (each entry is tagged with the region's id, so here() answers only there; at home nothing here is ever rolled).
+//   life.whaleSharks = { hours: [from, to] (game hours), chance (per check), cooldown (s), grounds: [{ id, name, x, z, r }] }
+//   -> a whale shark for a diver or swimmer inside a ground in those hours (the whale shark maker, shared in co-op as any other)
+// ---------------------------------------------------------------------------------------------
+/** The ground of a region's whale shark table that holds (x, z), or null. */
+export function whaleSharkGround(W, x, z) {
+  if (!W || !Array.isArray(W.grounds)) return null;
+  for (const G of W.grounds) if (Math.hypot(x - G.x, z - G.z) <= G.r) return G;
+  return null;
+}
+/** The kinds table a region package adds ({} for a package with none, and for home). */
+export function regionKindsOf(pkg) {
+  const out = {}, W = pkg && pkg.id !== 'home' && pkg.life ? pkg.life.whaleSharks : null;
+  if (W && Array.isArray(W.hours) && W.grounds && W.grounds.length) {
+    const [h0, h1] = W.hours;
+    out.whaleshark = { region: pkg.id, chance: W.chance ?? 0.05, cooldown: W.cooldown ?? 900, ground: W,
+      cond: (c) => (c.diving || c.inWater) && c.hour >= h0 && c.hour < h1 && c.storm < 0.6 && c.water > 6 && !!whaleSharkGround(W, c.x, c.z) };
+  }
+  return out;
+}
+let regionKindsFor = null, regionKindsCache = {};
+const regionKinds = () => { const p = regionPkg(); if (p !== regionKindsFor) { regionKindsFor = p; regionKindsCache = regionKindsOf(p); } return regionKindsCache; };
+const kindOf = (id) => KINDS[id] || SEA_KINDS[id] || regionKinds()[id];
 const encDef = (id) => ENCOUNTERS.find((d) => d.id === id) || SEA_ENCOUNTERS.find((d) => d.id === id);
 const SEA_WATER = { lot: 4, price: 60, lots: 2 };   // the becalmed trader: crew-days of water a lot, coins a lot, lots she can spare
 
@@ -518,6 +542,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
 
   const api = {
     list: ENCOUNTERS, kinds: KINDS,
+    /** Phase 12 (2.2): the current region's own kinds (rolled beside the open-sea table there; {} at home). */
+    get regionKinds() { return regionKinds(); },
     get active() { return [...active.keys()]; },
     get(id) { return active.get(id) ?? null; },
     /** Debug: start `kind` now near the player whatever the conditions. Returns true if it started. */
@@ -594,8 +620,9 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
       const away = seaTable(c);   // Phase 11 (3.4): the open-sea table away from home; at home exactly as before
       if (away) { c.land = landDistance(c.x, c.z); c.voyage = !!(state.g.voyage && typeof state.g.voyage === 'object'); }
       const table = away ? SEA_KINDS : KINDS, roll = away ? seaRoll : rand;
-      for (const id of Object.keys(table)) {
-        const k = table[id];
+      const RK = away ? regionKinds() : null, ids = RK ? Object.keys(table).concat(Object.keys(RK)) : Object.keys(table);   // Phase 12 (2.2)
+      for (const id of ids) {
+        const k = table[id] || RK[id];
         if (!here(k)) continue;
         if (active.has(id) || (last[id] != null && t - last[id] < k.cooldown)) continue;
         if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !kindOf(a).colony))) continue;

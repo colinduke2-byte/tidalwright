@@ -2007,3 +2007,34 @@ The systems ctx, a dev start, the water's visibility and the camera by region (w
 - Not done here: Brightwater's stall list (task 2.4: market.js still lists the home BONY board; a far coral fish sells at its own
   price anywhere), reef-life.js, critters.js, encounters.js, schools.js and missions.js still read the home lists (2.2 and later).
   The journal's "The whole sea" set does not include far coral species.
+## Phase 12 task 2.2: the big animals of the far coral chain
+- Data: `regions/coral/life.js`, a block of its own below task 1.4's `LIFE` line (`LIFE.stations`, `lagoons`, `whaleSharks`,
+  `sharkPatrols`, `colonies`), every place from layout.js SITES or the generators' plans (islands/plan.js).
+- Manta Rock (reef-life.js): `createReefSites` answers the zones.js outer-reef hook for a region zone reef.js has no plan for with
+  the region's own life sites (`regionLifeSites(zone)`), streamed within 360 m and dropped past 520 m. The station is the
+  bommie at SITES.mantaRock (top 8.9 m): three mantas circle it and take turns to hang over it while cleaner wrasse work it (the
+  outer-reef station code). New profiles `region-station` and `region-lagoon` are `bigOnly`: none of the home reef's Caribbean
+  schools, eels, crabs or critters. Every other profile builds exactly as before (the same calls in the same order).
+- Turtles (reef-life.js): three green turtles graze nine bommies on the lagoon floor 350 m inside Brightwater motu (21.7 m deep),
+  breathe by day and sleep by night, and stay in lagoon water.
+- Whale sharks (encounters.js): a region's own kinds (`regionKindsOf(pkg)`), tagged with its id and rolled beside the open-sea
+  table there; at home nothing changes (KINDS hash `ee49b966685cce39`). In coral, a diver or swimmer at the Gate or the ground
+  off it from 12:30 to 17:30: 6% a check (every 4 s, after the usual gaps), so about 4 in 5 three-minute afternoon dives meet
+  one. Shared in co-op as every encounter (share / follow).
+- Grey reef sharks (sharks.js): a new kind `greyreefshark` (the far coral species, its model from species/farcoral.js; the
+  reef shark's nervous numbers), placed only by a region's patrols, never by the census. The Blue Edge patrol: 11 sharks, each
+  with a 700 m beat on the line 240 m out from the crest; where each is on its beat is a function of the game clock, so every
+  player sees each patrolling shark in the same place. They leave the beat only to come and look at a diver.
+- Seabirds (birds.js, outside the row's files: a minimal edit, no other wave 2 task owns it): island-life.js places no birds
+  away from home, so a region's `life.colonies` are placed by birds.js itself from the ground when the focus comes within
+  1500 m and dropped on a region change. Shearwater Isle: masked boobies nesting on the cliff top, white-tailed tropicbirds on
+  the ledges, brown noddies, a sooty tern crowd over the colony and brown boobies fishing off the point. Seeded per colony.
+- Test: `tests/region/coral-life.mjs` (node, about 2 s): home unchanged (no site, kind, patrol or colony; the encounters pin),
+  the station at Manta Rock and its turns, the turtles in lagoon water through day and night, the whale shark's odds by place
+  and hour and the co-op replay, the sharks along the Edge and alike for two players, the colony's nests on the windward cliffs.
+- Home changes: none in behaviour. Code that runs at home: a `small` flag in createReefLifeGen (true for every home profile),
+  `out.greyreefshark = 0` in the shark census, a skip of the patrol kind in the census loop and in `prewarm` at home, an empty
+  region-colony check in birds.js every half second.
+- Left: a look on Colin's PC (mantas over Manta Rock, the turtles, a whale shark at the Gate, the sharks on the wall, the colony
+  from the sea). The reef-life sites and the sharks still react to each player's own diver, as at home, so in co-op a station's
+  manta turns and a shark that comes to look can differ between players; the encounters and the patrol beats are shared.

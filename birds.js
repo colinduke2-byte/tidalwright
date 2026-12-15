@@ -20,7 +20,7 @@
 // runs only near the player, nothing allocates per frame.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { islands as regionIslands, climate as regionClimate, islandNear, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
+import { islands as regionIslands, climate as regionClimate, islandNear, isHome, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, PAL_SLOTS } from './island-life.js';
 import { BIRD_NOTES } from './bird-notes.js';
 import { SURFACE } from './surfacelife-rules.js';   // Phase 9 G: water rings round wading birds
@@ -1650,7 +1650,42 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   };
   // Phase 11 (2.5): a colony belongs to its island's region. island-life.js (home-bound) does not drop the home colonies when
   // the boat leaves, so away from home they rest: not stepped, drawn or found, until their region is current again.
-  const offRegion = onRegionChange(() => { const IL = regionIslands(); for (const Bc of islandCols) Bc.away = !IL.includes(Bc.I); });
+  const offRegion = onRegionChange(() => { const IL = regionIslands(); for (const Bc of islandCols) Bc.away = !IL.includes(Bc.I); dropRegionColonies(); });
+
+  // ---- Phase 12 (2.2): a region's seabird colonies (region.js life().colonies: [{ id, island, x, z, th, cx, cz, seed, birds:
+  // [{ id, how: 'nest' | 'ledge' | 'perch' | 'flock' | 'fish', n, chick, call }] }]). island-life.js (home-bound) places no
+  // birds away from home, so these are placed here from the ground itself when the focus comes within 1500 m, and dropped when
+  // the region changes. Seeded by the colony's seed: the same nests for every player.
+  const regionCols = new Map();   // colony id -> BirdColony
+  function dropRegionColonies() { for (const Bc of regionCols.values()) islandCols.delete(Bc); regionCols.clear(); }
+  function regionColonies(fx, fz) {
+    const L = isHome() ? null : regionLife();
+    if (!L || !Array.isArray(L.colonies)) return;
+    for (const C of L.colonies) {
+      if (regionCols.has(C.id) || hyp(fx - C.x, fz - C.z) > 1500) continue;
+      const I = regionIslands().find((q) => q.id === C.island); if (!I) continue;
+      const Bc = new BirdColony(I, world, mulberry((C.seed || 1) * 7919 + 13), null), g = (x, z) => world.groundAt(x, z);
+      const rng = Bc.rng, cand = [];
+      for (let i = 0; i < 260; i++) {   // the ground round the colony: height, slope and the way the slope faces
+        const a = rng() * TAU, r = 75 * Math.sqrt(rng()), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r, h = g(x, z);
+        if (!(h > 2)) continue;
+        const gx = (g(x + 1, z) - g(x - 1, z)) / 2, gz = (g(x, z + 1) - g(x, z - 1)) / 2, sl = Math.hypot(gx, gz);
+        cand.push({ x, y: h, z, sl, yaw: sl > 0.01 ? Math.atan2(-gx, -gz) : rng() * TAU });
+      }
+      const out = { x: C.x + Math.sin(C.th) * 45, z: C.z + Math.cos(C.th) * 45 }, top = cand.reduce((m, p) => Math.max(m, p.y), 0);
+      for (const b of C.birds || []) {
+        if (!BY[b.id]) continue;
+        const n = b.n || 6, opt = { chick: b.chick ?? 0.4, nest: null, shy: 9, restless: 1 / 70, call: b.call, callEvery: 20, orbit: { x: out.x, z: out.z, r: 30, y: top + 6, dy: 4 } };
+        if (b.how === 'nest') Bc.colony(b.id, pickSpread(rng, cand.filter((p) => p.sl < 0.45 && p.y > 6), n, 2.5), opt);
+        else if (b.how === 'ledge') Bc.colony(b.id, pickSpread(rng, cand.filter((p) => p.sl > 0.6 && p.y > 8), n, 1.5), opt);
+        else if (b.how === 'perch') Bc.perchers(b.id, cand.filter((p) => p.y > 3), n, { ...opt, gap: 1.5 });
+        else if (b.how === 'flock') Bc.airFlock(b.id, n, { orbit: { x: out.x, z: out.z, r: 35, y: top + 10, dy: 5 }, speed: 9, spread: 14, shy: 0, call: b.call, callEvery: 6 });
+        else if (b.how === 'fish') Bc.flyers(b.id, diver, n, { orbit: { x: C.x + Math.sin(C.th) * 260, z: C.z + Math.cos(C.th) * 260, r: 70, y: 16, spread: 4, dy: 3 }, every: 7, shy: 8 });
+      }
+      Bc.away = false; Bc.region = C.id;
+      regionCols.set(C.id, Bc); islandCols.add(Bc);
+    }
+  }
   if (islandLife && islandLife.setBirds) islandLife.setBirds(hook);
 
   // ---- sea birds in groups around the player
@@ -1874,7 +1909,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     E.night = SHARED.night ? SHARED.night.value : 0; E.hour = state && state.hour ? state.hour() : 12;
     E.under = camera.position.y < -0.2;
     seaT -= dt;
-    if (seaT <= 0) { seaT = 0.5; manageSea(fx, fz, E.boat); }
+    if (seaT <= 0) { seaT = 0.5; manageSea(fx, fz, E.boat); regionColonies(fx, fz); }
     camera.updateMatrixWorld(); _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_m);
     const cp = camera.position;
     for (const k in kits) kits[k].begin();
@@ -1980,6 +2015,6 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
       for (const k in kits) kits[k].dispose(); far.dispose(); nests.dispose(); root.removeFromParent(); groups.length = 0; islandCols.clear(); offRegion();
     },
     // tests
-    _test: { wadeRings, groups, islandCols, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },
+    _test: { wadeRings, groups, islandCols, regionCols, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },
   };
 }

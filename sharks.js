@@ -32,7 +32,9 @@
 import { audio } from './audio.js';
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
-import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
+import { zoneAt, isHome, home as homeRegion, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home); Phase 12 (2.2): its patrols
+import { FAR_CORAL } from './species/index.js';   // Phase 12 (2.2): the far coral grey reef shark's model (until sealife resolves FAR_CORAL)
+import { resolveAll } from './fishrig.js';
 import * as SEALIFE from './sealife.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
 import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
@@ -100,6 +102,14 @@ export const KINDS = {
     color: { dorsal: '#5a626a', flank: '#646d76', belly: '#f4f3ee', line: [-0.16, -0.06], tip: ['#1c1f24', 0.85, 0.3], bars: 0 },
   },
 };
+
+// Phase 12 (2.2): the Indo-Pacific grey reef shark of the far coral chain. The reef shark's nervous ways and numbers; it is never
+// placed by the census at random, only by a region's patrols (region.js life().sharkPatrols, see patrolPlace below), so it is
+// never met at home.
+KINDS.greyreefshark = { ...KINDS.greyreef,
+  id: 'greyreefshark', sid: 'greyreefshark', name: 'Grey reef shark', a: 'a grey reef shark', the: 'the grey reef shark', max: 8, patrolOnly: true,
+  facts: ['Patrols the Blue Edge in the far coral chain, up and down the lip of the wall.', 'Nervous: it arches its back and drops its fins before it charges, and breaks off if you look straight at it.'],
+  depth: [-8, -22], minWater: 6 };
 
 // ---------------------------------------------------------------------------------------------
 // Geometry: a lofted body, flat fins, heterocercal tail. Nose toward +z, y up. aRig = (s along the spine 0 nose .. 1
@@ -317,7 +327,7 @@ function hash2(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imu
 const WHALEBONE = homeRegion().atlas.islands.find((I) => I.id === 'whalebone');   // the home sea's great white ground (home only)
 export const HOME_VISIT = { period: 300, chance: 0.05 };       // a lone, timid grey reef shark is near home 5% of the time
 export function census(x, z, clock, groundAt, out) {
-  out.greyreef = 0; out.tiger = 0; out.hammerhead = 0; out.greatwhite = 0; out.timid = false; out.area = '';
+  out.greyreef = 0; out.tiger = 0; out.hammerhead = 0; out.greatwhite = 0; out.greyreefshark = 0; out.timid = false; out.area = '';
   const Z = zoneAt(x, z), g = groundAt(x, z);
   const roll = (key, period, chance) => hash2(Math.floor(clock / period), key) < chance;
   if (Z.id === 'reef-cays') { out.greyreef = 3; out.area = 'cays'; }
@@ -334,6 +344,55 @@ export function census(x, z, clock, groundAt, out) {
     if (d > WHALEBONE.r + 120 && d < 2400 && g < -14) { if (!out.area) out.area = 'whalebone'; if (roll(53, 300, 0.3)) out.greatwhite = 1; }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 12 (2.2): patrols. A region's life table may name sharks that patrol a line (life.sharkPatrols: [{ id, kind, line: [{ x,
+// z }], n, beat (m), speed (m/s), sway (m), depth: [top, bottom], seed }]). Shark i of n keeps a beat of `beat` metres centred
+// at (i + 0.5) / n of the line and swims it up and down at `speed`; where it is on its beat is a function of the game clock
+// alone, so every player in co-op sees each patrolling shark at the same place (it leaves its beat only to come and look at a
+// diver, and goes back to it after). The census puts a shark in the water when its place is within PATROL_NEAR of the player.
+// ---------------------------------------------------------------------------------------------
+export const PATROL_NEAR = 110;
+const lines = new WeakMap();
+function lineOf(P) {
+  let L = lines.get(P);
+  if (!L) {
+    const pts = P.line || [], cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+    L = { pts, cum, len: cum[cum.length - 1] || 0 }; lines.set(P, L);
+  }
+  return L;
+}
+/** Where shark i of patrol P is at game clock `clock` (s): out { x, z, y, yaw, along }. */
+export function patrolPlace(P, i, clock, out = {}) {
+  const L = lineOf(P), n = Math.max(1, P.n | 0), B = Math.min((P.beat || 600) / 2, L.len / 2), v = P.speed || 1;
+  const h = hash2((P.seed | 0) + 101, i), c = clamp(L.len * (i + 0.5) / n, B, L.len - B);
+  const u = (((clock * v) / (4 * Math.max(B, 1)) + h) % 1 + 1) % 1, tri = u < 0.5 ? 4 * u - 1 : 3 - 4 * u, dir = u < 0.5 ? 1 : -1;
+  let along = clamp(c + B * tri, 0, L.len), k = 1;
+  while (k < L.cum.length - 1 && L.cum[k] < along) k++;
+  const a = L.pts[k - 1] || { x: 0, z: 0 }, b = L.pts[k] || a, seg = Math.max(1e-6, (L.cum[k] ?? 0) - (L.cum[k - 1] ?? 0)), f = clamp((along - (L.cum[k - 1] ?? 0)) / seg, 0, 1);
+  const tx = (b.x - a.x) / seg, tz = (b.z - a.z) / seg, sw = (P.sway || 0) * Math.sin(clock * 0.011 + h * TAU);
+  out.x = lerp(a.x, b.x, f) + tz * sw; out.z = lerp(a.z, b.z, f) - tx * sw;
+  const D = P.depth || [-8, -20]; out.y = lerp(D[0], D[1], hash2((P.seed | 0) + 211, i));
+  out.yaw = Math.atan2(tx * dir, tz * dir); out.along = along;
+  return out;
+}
+const _pp = {};
+/** The slots of the current region's patrols whose place is within `near` m of (x, z) at `clock`: [[P, i], ...]. */
+export function patrolsNear(x, z, clock, near = PATROL_NEAR) {
+  const L = regionLife(), out = [];
+  if (!L || !Array.isArray(L.sharkPatrols)) return out;
+  for (const P of L.sharkPatrols) {
+    if (!KINDS[P.kind] || !Array.isArray(P.line) || P.line.length < 2) continue;
+    for (let i = 0; i < (P.n | 0); i++) { patrolPlace(P, i, clock, _pp); if (Math.hypot(_pp.x - x, _pp.z - z) < near) out.push([P, i]); }
+  }
+  return out;
+}
+let farResolved = null;
+function farSpecies(id) {
+  try { farResolved ??= new Map(resolveAll(FAR_CORAL).map((sp) => [sp.id, sp])); } catch (e) { farResolved = new Map(); }
+  return farResolved.get(id) ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -477,7 +536,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   // ---------------- sharks ----------------
   function meshFor(K) {
     if (!meshes[K.id]) {
-      const sp = SEALIFE.speciesById?.(K.sid) ?? null;   // the species data; the built-in model stands in when it is missing
+      const sp = SEALIFE.speciesById?.(K.sid) ?? farSpecies(K.sid);   // the species data; the built-in model stands in when it is missing
       let m = null;
       if (sp && SEALIFE.buildSpeciesMesh) { try { m = buildDataMesh(K, sp); K.name = sp.name ?? K.name; } catch (e) { console.warn(`Shark model for ${K.sid} failed (${e.message}); using the built-in one.`); } }
       meshes[K.id] = m ?? buildSharkMesh(K); root.add(meshes[K.id]);
@@ -505,6 +564,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     s.scale = 0.9 + rnd() * 0.2; s.state = 'patrol'; s.st = 0; s.hx = x; s.hz = z; s.hr = 12 + rnd() * 10; s.dir = rnd() < 0.5 ? -1 : 1; s.rad = 14; s.radOff = 0; s.yOff = (rnd() - 0.5) * 2;
     s.interest = 0; s.esc = 0; s.bumps = 0; s.wary = 0; s.jabs = 0; s.nerveT = 0; s.dispT = 0; s.leaveT = 0; s.watchedT = 0; s.dist = dist0; s.deepX = x; s.deepZ = z;
     s.timid = timid; s.huntT = 0; s.flinch = 0; s.watched = false; s.gone = false; s.facedDowns = 0; s.slot = 0; s.pyaw = NaN; s.bend = 0;
+    s.patrol = null; s.pslot = -1;   // (Phase 12: set by the census for a patrolling shark)
     s.draw = undefined; s.ppitch = undefined; s.archP = 0;   // drawn pose (render only) starts from the spawn pose
     const g = world.groundAt(x, z);
     s.y = clamp(lerp(K.depth[0], K.depth[1], rnd()), g + 1 + K.L * 0.15, -0.6 - K.L * 0.08);
@@ -595,6 +655,10 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
         let tx = S.x + Math.sin(a + 0.35) * R, tz = S.z + Math.cos(a + 0.35) * R;
         if (P.wet && dist < 7) { tx += (dx / (hd || 1)) * 8; tz += (dz / (hd || 1)) * 8; }   // shy: the column opens around a diver
         swim(s, tx, S.y + ((s.slot * 7) % 5 - 2) * 0.9, tz, K.cruise * (1 + 0.25 * Math.sin(s.slot * 1.7)) * (hd > 60 ? 1.5 : 1), K.turn, dt);
+      } else if (s.patrol) {   // Phase 12 (2.2): along its beat, a few seconds behind where the clock has it, hurrying if it fell behind
+        patrolPlace(s.patrol, s.pslot, G.clock + 4, PT);
+        const lag = Math.hypot(PT.x - s.x, PT.z - s.z);
+        swim(s, PT.x, PT.y + s.yOff, PT.z, K.cruise * (lag > 14 ? 1.8 : lag < 3 ? 0.7 : 1), K.turn, dt);
       } else {
         if (Math.hypot(s.hx - P.x, s.hz - P.z) > 75 || s.st > 50) {   // drift after the player, never straight at them
           const a = rnd() * TAU, d = 34 + rnd() * 16, nx = P.x + Math.sin(a) * d, nz = P.z + Math.cos(a) * d;
@@ -727,7 +791,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   // ---------------- per frame ----------------
   const P = { x: 0, y: 0, z: 0, wet: false, surf: false, mult: 1, shallowSafe: false };
   function update(dt, t) {
-    G.t = t;
+    G.t = t; G.clock = state ? state.g.day * DAY + state.g.time : t;   // the game clock (the census and the patrols, Phase 12)
     if (!G.enabled || !(dt > 0)) return;
     dt = Math.min(dt, 0.1);
     const pp = player.position, mode = player.mode;
@@ -752,11 +816,12 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     G.censusT -= dt;
     if (G.censusT <= 0) {
       G.censusT = 2;
-      census(pp.x, pp.z, state ? state.g.day * DAY + state.g.time : t, world.groundAt, want);
+      census(pp.x, pp.z, G.clock, world.groundAt, want);
       if (want.area === 'home' && want.greyreef > 0) G.homeSeen += 2;
       const truce = danger && (danger.grace > 0 || danger.blackedOut);
       for (const id in KINDS) {
-        const K = KINDS[id]; let have = 0; for (const s of list) if (s.K === K) have++;
+        const K = KINDS[id]; if (K.patrolOnly) continue;   // (Phase 12: placed by the patrols below)
+        let have = 0; for (const s of list) if (s.K === K) have++;
         const need = Math.min(K.max, want[id]);
         if (have < need && !truce) {
           if (K.school) {
@@ -765,6 +830,23 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
             for (let k = have; k < need; k++) { const s = spawn(K, S.x + Math.sin(S.a - k * 0.2) * 22, S.z + Math.cos(S.a - k * 0.2) * 22, 0.01, 0); if (s) { s.dir = 1; s.yaw = S.a + Math.PI / 2; } }
           } else spawn(K, pp.x, pp.z, 48, null, want.timid && id === 'greyreef');
         }
+      }
+      // Phase 12 (2.2): the region's patrols. A shark for each slot whose place is near; one whose patrol is not the current
+      // region's (or whose place has moved on) and is only patrolling leaves.
+      const PN = patrolsNear(pp.x, pp.z, G.clock);
+      for (const [Pt, i] of PN) {
+        const K = KINDS[Pt.kind]; want[Pt.kind] = (want[Pt.kind] || 0) + 1;
+        if (truce || list.some((o) => o.patrol === Pt && o.pslot === i)) continue;
+        patrolPlace(Pt, i, G.clock, _pp);
+        if (!waterOK(K, _pp.x, _pp.z) || Math.hypot(_pp.x - pp.x, _pp.z - pp.z) < 24) continue;   // never out of nothing beside you
+        const s = spawn(K, _pp.x, _pp.z, 0.01, 0);
+        if (s) { s.patrol = Pt; s.pslot = i; s.yaw = _pp.yaw; s.y = clamp(_pp.y, world.groundAt(s.x, s.z) + 1 + K.L * 0.15, -0.6 - K.L * 0.08); }
+      }
+      const PL = regionLife()?.sharkPatrols;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const s = list[i]; if (!s.patrol) continue;
+        if (!PL || !PL.includes(s.patrol)) { remove(s); continue; }
+        if (s.state === 'patrol' && !PN.some(([Pt, k]) => Pt === s.patrol && k === s.pslot) && Math.hypot(s.x - pp.x, s.z - pp.z) > 62) remove(s);
       }
       for (let i = list.length - 1; i >= 0; i--) {
         const s = list[i]; let have = 0; for (const o of list) if (o.K === s.K) have++;
@@ -934,7 +1016,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     /** Build every species' mesh and compile its shaders now, so the first shark does not cost a hitch (optional). */
     prewarm(renderer) {
       const was = [];
-      for (const id in KINDS) { const m = meshFor(KINDS[id]); was.push([m, m.visible, m.count]); m.visible = true; m.count = 1; }
+      for (const id in KINDS) { if (KINDS[id].patrolOnly && isHome()) continue; const m = meshFor(KINDS[id]); was.push([m, m.visible, m.count]); m.visible = true; m.count = 1; }
       try { renderer.compile(root, camera, scene); } catch (e) { console.warn(`Shark prewarm failed (${e.message})`); }
       for (const [m, v, c] of was) { m.visible = v; m.count = c; }
     },
