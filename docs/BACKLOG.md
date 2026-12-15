@@ -1839,3 +1839,25 @@ Left: classes with duplicate methods and destructuring patterns are not checked.
   full-mode demo-check entry, "boat clipping (turns, fine)".
 - Left: a look on Colin's PC at the dinghy (lights fitted) on the bad tack, the ketch's rig without the cap stay, and the
   classic's ensign in a gybe.
+
+## Phase 12 task 1.1
+The far coral chain's package, `regions/coral/` (region id `coral`, at {-90112, 77824}, half 8000), loaded by the region loader
+(`KNOWN`, not dev) and shipped in the desktop build (`DIRS`). Home unchanged: no home file changed but the `KNOWN` row, the `DIRS`
+entry and the module table's rows; trace IDENTICAL, home-same.mjs passes.
+- Files: region.js (the contract; not to be edited again), layout.js (islands, zones, the steamer, climate, the named `SITES`
+  with their depths, approaches), seabed.js (the shelf at about 34 m, the seamount flanks, the Long Reef and the Blue Edge, the
+  blend to the open floor between 9.5 and 12.5 km), systems.js (a counting stub), and the empty data files with their shapes
+  documented: life.js (1.4, 2.2), people.js and trade.js (2.3, 2.4), recipes.js and discs.js (2.5), story.js and wreck.js (2.6).
+- The wind blows from about +x (`prevailingDir` 1.6). Ringwater is centred at (-1500, 300) with its rim 1750 m out, the Gate
+  on the lee (-x) side; the Long Reef runs along x = 3000, z -4700 to 4700; Shearwater Isle is at (-4000, 4800).
+- Ringwater's record carries the layout's word to the generator: `rim`, `rimW`, `lagoon`, `gate`, `gateW`, `gateDepth`, `motu`
+  (the first, Brightwater's, the largest); Shearwater's carries `top`, `spring` and `colony`. The island shapes should blend to the
+  shelf (seabed.js `SHELF`, -34 m) at their edge.
+- `look.water.vis` is 140 m (dive.js VIS at home is 105 m); dive.js reads it from task 1.3.
+- Deviation: the Blue Edge's zone (`coral-wall`) has kind `reef`, not `wall`. zones.js `KINDS` has no `wall` channel, so a `wall`
+  zone would bake the water tint to black over it and spawn nothing. A task that gives zones.js a `wall` kind can change it.
+- Placeholders: regions/coral/islands/ringatoll.js and highisle.js are stand-ins (a plain ring and cone from the layout's
+  numbers, nothing drawn) so that the kinds resolve; tests/desktop/check.mjs fails on an import that finds no file. Task 1.2
+  replaces both files. tests/region/coral-region.mjs runs its drawing checks once a generator no longer exports `PLACEHOLDER`.
+- Left: `pkg.trade` and `pkg.sites` are new package keys outside region.js's contract comment (nothing reads them yet), and
+  nothing reads `look.tint` yet.

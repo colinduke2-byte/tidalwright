@@ -295,6 +295,20 @@ export const MODULES = {
   'regions/test/systems.js': ['global', 'the proving-ground systems entry (a stub that counts its calls)'],
   'regions/test/islands/cay.js': ['global', 'the proving ground\'s Tern Cay generator (its own atlas island)'],
   'regions/test/islands/skerry.js': ['global', 'the proving ground\'s Grey Skerry generator (its own atlas island)'],
+  // Phase 12 task 1.1
+  'regions/coral/region.js': ['global', 'the far coral chain package (Phase 12, task 1.1), loaded by the region loader'],
+  'regions/coral/layout.js': ['global', 'the far coral chain\'s islands, zones, wreck, climate, sites and approaches (data)'],
+  'regions/coral/seabed.js': ['global', 'the far coral chain\'s floor: the shelf, the Long Reef, the Blue Edge, the blend to the open floor'],
+  'regions/coral/systems.js': ['global', 'the far coral chain\'s systems entry (a stub that counts its calls)'],
+  'regions/coral/life.js': ['global', 'the far coral chain\'s life table (a stub for tasks 1.4 and 2.2)'],
+  'regions/coral/people.js': ['global', 'Brightwater\'s people (a stub for task 2.3)'],
+  'regions/coral/trade.js': ['global', 'Brightwater\'s stall and canoe shed (a stub for task 2.4)'],
+  'regions/coral/recipes.js': ['global', 'the far coral chain\'s recipes (a stub for task 2.5)'],
+  'regions/coral/discs.js': ['global', 'the far coral chain\'s discs (a stub for task 2.5)'],
+  'regions/coral/story.js': ['global', 'the far coral chain\'s story thread (a stub for task 2.6)'],
+  'regions/coral/wreck.js': ['global', 'the far coral chain\'s steamer, merged over layout.js WRECKS (a stub for task 2.6)'],
+  'regions/coral/islands/ringatoll.js': ['global', 'Ringwater\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
+  'regions/coral/islands/highisle.js': ['global', 'Shearwater Isle\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

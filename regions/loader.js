@@ -44,6 +44,7 @@ export const RING_MARGIN = 7500, LEAVE_HYST = 500, FETCH_AT = 40000, SLICE_MS = 
 export const KNOWN = [
   { id: 'home', at: HOME.at, load: async () => HOME },
   { id: 'test', at: { x: 98304, z: -40960 }, dev: true, load: () => import('./test/region.js').then((m) => m.default) },
+  { id: 'coral', at: { x: -90112, z: 77824 }, load: () => import('./coral/region.js').then((m) => m.default) },   // Phase 12: the far coral chain
 ];
 
 /** A region's ring: its furthest island edge from its centre plus RING_MARGIN (home: Whalebone's edge, 6203 m, + 7500). */

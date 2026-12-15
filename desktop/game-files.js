@@ -9,7 +9,7 @@ const path = require('path');
 
 const ROOT_FILES = ['index.html', 'voyage-polars.json', 'regions/loader.js', 'regions/dispose.js', 'regions/home-hide.js'];   // plus the region loader's own modules   // the page, and the passage table voyage.js imports
 const ROOT_EXT = ['.js'];                                   // every game module at the top level
-const DIRS = ['islands', 'islands-extra', 'species', 'vendor', 'sounds', 'regions/home', 'regions/test', 'regions/open'];   // copied whole, minus the skipped files below
+const DIRS = ['islands', 'islands-extra', 'species', 'vendor', 'sounds', 'regions/home', 'regions/test', 'regions/open', 'regions/coral'];   // copied whole, minus the skipped files below
 // (regions/: the region packages region.js imports; regions/modules.js is the tests' module table, data only, and stays out)
 const SKIP = (name) => name.endsWith('.md') || name.startsWith('.');        // folder READMEs and dot files stay out
 
