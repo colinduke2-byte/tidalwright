@@ -50,15 +50,33 @@ regions/<id>/region.js  export default {
   creates. None of those files change.
 - **region.js (new):** the current region. It exposes `REGION.id`, `isHome()`, `onRegionChange(fn)`, `islands()`,
   `zones()` and `zoneAt()`.
-- **Module classes:** every module is one of three kinds.
-  - *Generic* modules read region.js: ocean, weather, birds, sealife, schools, pelagic, fishing, map, travel, encounters,
-    sharks, critters, zones and terrain. Eleven generic modules import atlas.js today, and zones.js caches at load
-    (`ZG` zones.js:47, `WZ` zones.js:114).
-  - *Home-bound* modules are gated by region: the main loop skips their `update` and calls `hide()` away from home, but
-    `hide()` alone is not enough (see "The hidden home" below). They keep atlas.js. They include town, villagers, guides,
-    quests, tavaren, lighthouse, kelpforest and glowbays.
-  - *Global* modules ignore regions: state, journal, achievements, settings and net.
-  Task 1.2 writes the full table and adds the lint `tests/region/atlas-imports.mjs`.
+- **Module classes (audited in task 1.2):** every runtime module is one of three kinds. The table is `regions/modules.js`
+  (270 modules the page loads: 24 generic, 67 home-bound, 179 global). Each was sorted by what it imports from atlas.js, which
+  island ids and coordinates it names, and which `world.*` anchors it reads, not by its name.
+  - *Generic* modules read the sea's layout the same way for any region, and move to region.js in 2.5. The audit found 24:
+    terrain, zones, world (split: it also builds the Key), landproxy, map, weather, waterspouts, tides, horizon, schools,
+    sealife, birds, sharks, encounters, critters, fishing, fly, damage, steam-presence, reef-life, rarity, activities, travel
+    and wayfinder. Several are split: the generic loop is region-neutral, but a constant inside it names a home island
+    (sharks' `WHALEBONE`, rarity's whalebone legend, encounters' Stillwater fallback); the notes in the table name each one.
+  - *Home-bound* modules hold the home sea's content (Driftwood Key, or a named island, ship, story or place) and are gated
+    by region: the main loop skips their `update` and calls `hide()` away from home, but `hide()` alone is not enough (see
+    "The hidden home" below). They keep atlas.js. The audit found 67: the plan's first eight (town, villagers, guides,
+    quests, tavaren, lighthouse, kelpforest, glowbays) plus the Key's own modules (home, home-look, keyplan, market, crafting,
+    coophome, integrate, settlers), every module that looks islands up by id (ruins, story, streams, carvings, discoveries,
+    discs, charts, trails, outposts, island-life, landlife, corals, reef, lagoons, seacaves, seafloor), the economy and ships
+    (economy, econ-wire, trade-ui, traders, regatta, seasons), and the island generators with extras (islands/home, cliffs,
+    volcano, cays, islands-extra/*).
+  - *Global* modules ignore regions: state, journal, achievements, settings, net, and everything that is a boat, a person,
+    a sound, a menu or a pure rule. 179 modules, including the 19 species files. Three globals read atlas.js on purpose
+    (journal and achievements for tallies, ownership for names), and the lint names them.
+  - **What the audit changed from the plan's first sort:** ocean and pelagic read no atlas data (the ocean's zone tint arrives
+    through `setZoneTint` from zones.js), so they are global, not generic. The plan counted 53 importers of atlas.js and 11
+    generic ones; the count today is 56 importers (54 in the root, two in islands-extra/), 24 of them generic and 29
+    home-bound. And 29 modules read the Key's anchors (`world.dock`, `dockDeck`, `hut`, `fire`, `palms`, `boxes`) whatever
+    their class: sky, player, docking, fishing, birds, damage, shipyard and modes among them. Away from home those are the Key's
+    local coordinates, so 2.2 gates them as well; the list is `KEY_ANCHOR_READERS` in the table file, and the lint keeps it exact.
+  - **The lint:** `tests/region/module-table.mjs` fails when a module the page loads is missing from the table;
+    `tests/region/atlas-imports.mjs` lists the importers of atlas.js by class and fails on a new one that nobody sorted.
 - **Proving ground (`regions/test/`):** a dev-only region (`?region=test`) at `at {98304, −40960}`, about 106 km out.
   It has two islands from existing generators (`atoll`, `kelprock`) at new seeds. Phase 11 ships no content region.
 
@@ -276,7 +294,7 @@ has merged before wave 1 starts.
 | 2.2 ⚠ | L | Region gate: main loop, hidden-home test, `groundAt`, about 20 home interactables and 13 place/obstacle sites | index.html, world.js, those modules | tests/region/gate.mjs: no home-bound module answers away from home |
 | 2.3 | M | Shift subscribers (every row of the table) | player.js, camera.js, crew.js, shipsboat.js, tow.js, avoid.js, birds.js, schools.js, sealife.js, pelagic.js, sharks.js, critters.js, encounters.js, rogue.js, waterspouts.js, weather.js, ripples.js, fishing.js, sky.js, remote-players.js | tests/region/shift-scene.mjs: every stored position moves by exactly −4096, and it fails on any position-holding module not registered; camera velocity does not spike |
 | 2.4 | M | Proving-ground region | regions/test/ | tests/region/test-region.mjs builds both islands headless |
-| 2.5 ⚠ | L | Generic modules read region.js (eleven import atlas.js; zones.js and terrain.js caches rebuilt per region) | zones.js, terrain.js, map.js, sealife.js, ocean.js tint, and the other generic modules | the 1.2 lint; `home-same.mjs` still passes |
+| 2.5 ⚠ | L | Generic modules read region.js (24 import atlas.js, see the table; zones.js and terrain.js caches rebuilt per region) | zones.js, terrain.js, map.js, sealife.js, ocean.js tint, and the other generic modules | the 1.2 lint; `home-same.mjs` still passes |
 
 2.5 follows 2.1, which also edits terrain.js. 2.2 follows 2.1 for world.js.
 
@@ -302,7 +320,7 @@ has merged before wave 1 starts.
   rerun the trace before anything builds on it.
 - **2.1** breaks world.js's one-region assumptions.
 - **2.2** edits the shared index.html and about 20 modules; a missed home interactable answers from the wrong place.
-- **2.5** touches eleven generic modules and the zones.js and terrain.js caches.
+- **2.5** touches the 24 generic modules of the 1.2 table (about a third are split with home constants) and the zones.js and terrain.js caches.
 - **4.1** needs real two-machine co-op, and touches every module that sends world metres.
 
 ## Needs Colin

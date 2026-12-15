@@ -237,3 +237,10 @@ Phase 7, `traders.js` and `trader-boat.js`. Not part of `demo-check.mjs` yet.
 | `node --import ./tests/zone/on-index.mjs tests/store/store-node.mjs` | Node only. The "What's new" notes shown once per version, the first-launch preset from frame times, pause on lost focus only when solo, the trailer move table and its smoothness, and the shot list against docs/STEAM-ART.md. Prints `ALL PASS`. |
 | `node --import ./tests/zone/on-index.mjs tests/store/panel-browser.mjs` | One short browser run (about 2 minutes): the panel opens after the title, stops the game, is remembered, is in the pause menu; losing focus pauses solo and not in co-op; the forced benchmark picks a preset. |
 | `node --import ./tests/zone/on-index.mjs tests/store/shots.mjs [--only=01,05]` | Screenshots only, no verdict: the store shots into `p10shots/store/`. `FULL=1` for 1920 x 1080 on a PC. Not run on purpose in demo-check. |
+
+## Regions (Phase 11, `tests/region/`)
+| Test | What it checks |
+|---|---|
+| `node --import ./tests/zone/on-index.mjs tests/region/home-same.mjs` | Node only. Region 0 is the home sea unchanged: the package holds the same atlas objects as atlas.js and zones.js, its kinds are the generators index.html loads, region.js answers `zoneAt` like atlas.js on 21025 points and switches and notifies on `setRegion`, and `field.groundAt` on a 64 x 64 grid hashes to the pinned value, from the game's kinds and from the package's kinds. Prints `ALL PASS`. |
+| `node --import ./tests/zone/on-index.mjs tests/region/atlas-imports.mjs` | Node only. Lists every runtime module that imports atlas.js, by class (56 today), and fails on a new importer that is not in the module table or a global that is not a named exception. |
+| `node --import ./tests/zone/on-index.mjs tests/region/module-table.mjs` | Node only. Lint: every module the page loads is in `regions/modules.js` with a class, every entry is a real file, and the list of modules that read the Key's anchors is exact. `graph.mjs` in the same folder is the shared import-graph helper, not a test. |
