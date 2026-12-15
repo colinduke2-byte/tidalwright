@@ -914,3 +914,7 @@ Left, for Colin to decide:
 
 ## Spear test picks a spearable fish (wip/p9-spearfix, 15 December 2026)
 - tests/dive/spear-main.mjs picked the first bony fish, which could be an aquarium fish that only the hand net takes. Since c66f55b the spear ignores those, so the crosshair never locked. The test now skips `handNetOnly` species. The game was right; nothing in the check was loosened.
+
+## Dive light check measured the HUD (wip/p9-lightfix, 15 December 2026)
+- tests/dive/divelight.mjs "deep night, from behind" failed on main (p99 step 0.0338 against 0.03). The beam had not changed: the same view on d83a49c and on main gives mean 0.026 and, with the HUD hidden, a p99 step of 0.0164 / 0.0167. The measured region (x 240 to 1040, y 190 to 490) also holds the boat edge marker ("Boat · 85 m") and the season toast, whose letters are hard edges; they put the step at 0.028 on d83a49c and 0.029 to 0.034 on main, right at the threshold, so any HUD text tipped it.
+- The check now hides the HUD (body.tw-nohud) while it measures the beam. The threshold (0.03) and the "beam shows" mean (0.004) are unchanged. Sea colour passes (295546d, 1ee007c) did not change the beam.

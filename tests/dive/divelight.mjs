@@ -67,7 +67,7 @@ ok('after the diver turns the lamp has gone round with the head (same offset, tu
 
 // ---- 4. the beam is soft: no hard edge from any side
 // analysis in the page: smooth the screenshot (a 7x7 box, so marine snow and bubbles go) then the biggest step between
-// neighbouring smoothed pixels (99th percentile, so the odd bright speck or glow orb does not count; a hard edge is a long line) in the region of the picture that holds the beam (away from the HUD and the diver)
+// neighbouring smoothed pixels (99th percentile, so the odd bright speck or glow orb does not count; a hard edge is a long line) in the region of the picture that holds the beam (the HUD is hidden while it is measured, see below)
 const MAXSTEP = +(process.env.MAXSTEP || 0.03);
 const analyse = async (name, clip) => {
   const buf = await h.page.screenshot({ clip });
@@ -95,6 +95,8 @@ const camAt = (polar, azim, dist) => h.ev(([polar, azim, dist]) => {
 }, [polar, azim, dist]);
 const frame = async () => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); };
 // open water at 45 m at night (nothing but the beam) and the Blue Hole; the diver is hidden so only the light is measured
+// the HUD is DOM text over the canvas (edge marker, toasts, cards): its letters are hard edges too, so hide it while the beam is measured (body.tw-nohud, hud.js)
+await h.ev(() => document.body.classList.add('tw-nohud'));
 const spots = { 'deep night': [-1200, -45, 5585], 'blue hole': [-1900, -50, -500] };
 const views = [['behind', 172, 0, 9], ['left', 90, 0, 8], ['right', 90, 180, 8], ['above', 90, 90, 8], ['below', 90, 270, 8], ['front-ish', 62, 40, 9], ['behind-low', 150, 270, 8]];
 for (const [sn, [x, y, z]] of Object.entries(spots)) {
@@ -116,7 +118,7 @@ const inside = await h.ev(() => ({ side: __tw.dive.debug.beam.mat.side, depthTes
 await h.page.screenshot({ path: SHOTS + 'test-camera-inside.png' });
 const ri = await analyse('inside', { x: 240, y: 190, width: 800, height: 300 });
 ok('camera inside the cone: far side drawn, soft, lit', inside.side === 1 && inside.depthTest === false && ri.maxStep < MAXSTEP && ri.mean > 0.004, JSON.stringify({ inside, ri }));
-await h.ev(() => { __tw.noRender = true; __tw.player.model.visible = true; });
+await h.ev(() => { __tw.noRender = true; __tw.player.model.visible = true; document.body.classList.remove('tw-nohud'); });
 
 // ---- 5. the beam starts at the lamp and ends softly; off when the light is off
 await h.go(-1200, -45, 5585, 0.1, 0.3, 1.5, 'dive'); await h.adv(0.5);
