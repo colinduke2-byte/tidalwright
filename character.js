@@ -1423,6 +1423,9 @@ export function buildCharacter(opts = {}) {
 
 // A seated pose for the helm: sitting, right hand back on the tiller, left hand on the knee.
 // Lower the root by about 0.42 m so the seat of the shorts rests on the thwart.
+// The helmsman's duck under a boom coming across (ocean.js boat.duck; seat() below as S.duck): his chest bends forward by chest
+// and his neck by neck (rad) at a full duck, from the seated pose's chest0 (poseSeated). His head comes down about 0.2 m.
+export const DUCK = { chest0: 0.14, chest: 0.62, neck: 0.3 };
 export function poseSeated(rig) {
   rig.pelvis.position.set(0, 0.84, 0); rig.pelvis.rotation.set(-0.1, 0, 0);
   if (rig.chest) rig.chest.rotation.set(0.14, 0, 0);
@@ -1873,6 +1876,7 @@ export function createAnimator(rig) {
       const sd = (S.tillerSide ?? -1) > 0 ? 1 : -1, ln = S.tillerLean ?? 0.26;
       P.chZ += -sd * ln; P.chX += 0.1; P.nkZ = sd * ln * 0.85; P.roll += -sd * 0.05;
     }
+    if (S.duck > 0) { P.chX += S.duck * DUCK.chest; P.nkX += S.duck * DUCK.neck; }   // ducking under the boom as it comes across
     if (!sails && (S.tillerSide ?? -1) > 0) {    // the tiller is on the left: mirror the arms
       let a = P.aLx; P.aLx = P.aRx; P.aRx = a; a = P.eL; P.eL = P.eR; P.eR = a; a = P.aLz; P.aLz = -P.aRz; P.aRz = -a; a = P.gL; P.gL = P.gR; P.gR = a;
     }

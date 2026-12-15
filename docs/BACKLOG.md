@@ -1602,3 +1602,31 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   on the ketch it stands about 0.7 m before her topmast, held by its ladder (a static look bug, not a clash the test sees).
   The boom still crosses the helmsman's head in the middle of a tack (both move across together). Each case is sampled once,
   4 s after the boat is put on it, so what a sweep finds still depends on the moment it looks.
+
+## The crow's nest on a raked mast, and the boom over the helmsman in a tack
+- The level 2 and 3 nest is placed round the spar that stands at its height, on that spar's rake (`sparAxisZ` in ship.js: on a
+  gaff rig, above the iron cap, the topmast fidded before the lower mast's line; elsewhere the mast's own raked line). Its
+  ladder runs up the mast's fore face on the rake to the spar's fore face under the floor, and the best nest's brace foot sits
+  on the spar at its own height. On the ketch the nest stood 0.45 m before her topmast at its floor (0.7 m as the backlog had
+  it, at its rail); now it is round it. Bermudan masts have no rake: their nest is where it was. The basic nest was already on
+  the rake (6 cm before the lower masthead, round the topmast's heel).
+- The barque's better nest moved up from her main topmast's doubling to her main royal masthead, over the royal yard (a
+  whaler's lookout): centred on her topgallant mast at the doubling, her upper topsails and topgallants hung through it (her
+  square sails are not in the clip tests: this was checked by hand, adding them to big-clip-node for one run).
+- New test: `node tests/ship/nest-node.mjs` (node, seconds). For every boat the nest fits and every level, it reads the floor's
+  centre from the drawn triangles and checks it against the spar's axis (within 7 cm), and that axis against the spar as drawn.
+- The tack: big-clip-node now puts each boat through a tack (twa 45 to 45) and a gybe (150 to 150), both ways, at reef 0 and 3
+  (quick: reef 0), turned at a steady rate over 4 s, and checks 7 moments of each (quick 4). The helmsman and the tiller are
+  read where they are at each case (before, they were read once at the start). `--turns` runs only the turns, `--fine` samples
+  them every 2.5 %.
+- The fixes, all drawing only (trace IDENTICAL):
+  - The helmsman ducks (character.js `DUCK`, `seat` S.duck; ocean.js `boat.duck`, which poses him itself when no animator
+    does): from the moment the boom is on the wrong side or inside the hardest sheet until it is out on its new side, his
+    chest and neck bend forward. Only where the aftermost boom ends over his head (`model.capDuck`): on the sloop, whose boom
+    ends ahead of him, the bend put his head under its end.
+  - A luffing or crossing innermost headsail's clew is drawn forward of the foremost mast by 0.55 m and 0.15 of its foot (as an
+    outer sail's already came forward round the stay inside it): the racing yacht's jib flogged through her mast in a tack and
+    the cutter's staysail through the nest's ladder.
+- Still found by `--fine` (not fixed; each a moment of one or two cases): the ensign at the mizzen gaff's peak (classic) and
+  the smack's ensign brush the topsail at 43 % of a gybe; the dinghy's lug yard touches the masthead light at 75 % of a tack;
+  the ketch's main gaff and its peak touch the stay between her masts at 55 to 57 % of a tack.

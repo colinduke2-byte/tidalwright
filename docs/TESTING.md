@@ -89,6 +89,9 @@ Part tiers and customising (in demo-check full mode as "part tiers (node)", "ref
 brings everything back; screenshots in `p4shots/panel/`), `tests/yard/shots-custom.mjs [filter,filter]` (model screenshots in
 `p4shots/custom/`), `tests/yard/custom-node.mjs` and `tests/ship/refit-node.mjs` (node only). `tests/ship/clip.mjs 0,1,2,3 --quick --look=finish:1,cloth:2,rope:3,boot:2`
 checks the clash rules with the looks on.
+`node tests/ship/nest-node.mjs` (node only, seconds): on every boat the crow's nest fits, at each of its three levels, the nest's floor
+is centred on the spar it stands round (on that spar's rake; a gaff rig's topmast above the cap), within 7 cm; prints `ALL PASS`.
+`tests/ship/big-clip-node.mjs` also puts each boat through a tack and a gybe (`--turns` for only those, `--fine` to sample them densely).
 
 Sails drawn as one mesh (ship.js makeSailBatch): `node --import ./tests/zone/on-index.mjs tests/ship/sailbatch-node.mjs` (node only, about
 10 seconds): on every boat with more than one sail, one batch holds them all, no sail is drawn itself, and each sail's cloth is copied
