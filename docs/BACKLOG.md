@@ -1249,3 +1249,12 @@ exercised anywhere (no WebGPU in the build machine).
   speckle on the deck under the helm camera and the water beside the hull (float32 rounding of the boat and camera, which
   move from 6300 m to 1900 m out); at 3x zoom before and after cannot be told apart. A real pop (the phase or the wind-frame
   offsets held back) is 55-78%. Left failing on purpose rather than loosening the rule after seeing the number.
+
+## Clip fixes: sloop burgee and barque tanks (p11-clip013)
+- Sloop (tier 0): with the crow's nest fitted, the burgee blown aft and inboard (stbd tack, twa 120, reef 3) touched a rung of the
+  nest ladder. The ladder of a bermudan mast now stands 7 cm off the mast (was 3); gaff boats keep 3 cm (their burgee flies from the
+  fore staff, and a deeper ladder put the staysail through it on tiers 6 and 9).
+- Barque (tier 13): the upgraded livewell and ice chest brushed the bulwark's inner face at z -1.97 (it leans outward, and the deck
+  edge is taken low on it). They stand 4 cm further in on the barque only; galley.js reach points are within their 0.6 m radius.
+- Drawn only; sailing physics untouched. big-clip-node.mjs 0-13: no clashes; trace IDENTICAL.
+- Not done: screenshots (no browser on this machine); look at the nest ladder and the barque's deck tanks on Colin's PC.
