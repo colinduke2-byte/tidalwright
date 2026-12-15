@@ -911,3 +911,6 @@ Left, for Colin to decide:
   home); their sails swing on pivots, so merging them needs the same kind of copy. Not done here.
 - Check owed on Colin's PC: the full `tests/perf/views.mjs demo-check-yard3full --query=yard=3full` run; sail damage
   (tears, wear) still shows on the sails of a bigger boat; the sails fading when the camera comes close.
+
+## Spear test picks a spearable fish (wip/p9-spearfix, 15 December 2026)
+- tests/dive/spear-main.mjs picked the first bony fish, which could be an aquarium fish that only the hand net takes. Since c66f55b the spear ignores those, so the crosshair never locked. The test now skips `handNetOnly` species. The game was right; nothing in the check was loosened.
