@@ -23,7 +23,7 @@ import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
-  groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
+  groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, jettyTouch, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -76,8 +76,10 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   // ───────── the boat's handling: a leak makes her heavy, a frayed sheet trims slowly (only while there is damage) ─────────
   const baseUpdate = boat.update, baseKnock = boat.knock;
   function placeOf() {
-    const D = world.dock;
-    if (D && Math.hypot(boat.position.x - D.x, boat.position.z - (D.zroot + D.zend) / 2) < 28) return 'dock';
+    // the jetty only when her side is against it; a touch beside it is the sand of the landing (soft, see bottomTick)
+    const D = world.dock, T = TIERS[myTier()] || TIERS[0], h = boat.heading, p = boat.position, pts = [];
+    if (D) for (const o of [T.bow * 0.85, T.mid, -T.stern * 0.7]) pts.push({ x: p.x + Math.sin(h) * o, z: p.z + Math.cos(h) * o });
+    if (D && jettyTouch(D, pts, T.beam * 0.5 + 0.3)) return 'dock';
     const z = zoneAt(boat.position.x, boat.position.z);   // the reef zones of the atlas (the home reef is the beach of Driftwood Key: that is plain grounding)
     if (z.kind === 'reef' && z.id !== 'reef-home') return 'reef';
     return 'aground';

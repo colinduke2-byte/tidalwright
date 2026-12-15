@@ -1140,19 +1140,30 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
 - Step timings (picture run of 15 December, game seconds / wall seconds with a picture per step; the run without
   pictures takes about 107 s in all): steer 2.3/25, trim 2.4/25, tack 3.7/29, anchor 2.2/26, rod 0.4/24, cast 1/24,
   catch 22.3/38 (the bite wait shortened by fastBite), weigh 8.9/26, dock 102/78, sell 14.1/38.
-- Known, not fixed here:
-  - Game: at the helm of a moored boat E can only cast off, so a seated player cannot stand up without casting off.
-    (After E moors her the game stands you up itself, so the play-through does not meet it.)
-  - Docking at Driftwood Key in the new game's wind (off the sea, onto the west face): a let-out sail still drives her at
-    4 to 7 knots before the wind, and only the face's outer 6 m has water to round up in, so the helmsman bumps twice
-    (the game says "You hit the dock hard at 7 knots", the hull leaks) before the lines go ashore. Several gentler
-    approaches were tried in probes (a perpendicular run, a stop head to wind, a slow close-reach leg) and none stopped
-    her alongside without a bump or a miss. The guide's line "She carries on a little after you ease the sail" does not
-    hold on this approach; a new player is likely to bump too.
-  - Game: any touch within 28 m of the jetty is reported as hitting the dock (damage.js placeOf), also a touch of the
-    sand beside it, and sand's give is not applied there.
-  - Game: the crates and the red barrel at the jetty's root (world.js addDock) close the walkway; a player has to step
-    off into the shallows to get ashore.
-  - `tests/firsthour/steps.mjs` fails from the cast on (the guide stays on "cast", so every later step fails too). Stubbing
-    pointer lock as play.mjs does was tried and did not fix it; not investigated further.
-- Pictures: the scratchpad's p10first folder (00-character to 11-after-sale).
+- Fixed in wip/p10-firsthour2 (what the play-through found):
+  - Dock: the guide now teaches the way that works in the new game's onshore wind: "Sail close, then take the sail off
+    her and row in. She stops soon after you stop rowing." / "Row in with the oars (O), then press E to moor." (firsthour.js;
+    the oars key comes from the Controls table). The helmsman in play.mjs does just that (sails to 20 m off the face,
+    rounds up, O, rows square in, turns along the face 7 m off, comes alongside under 1.5 knots) and moors with no bump; a
+    new check fails the run on any "hit the dock", grounding or scrape message in the dock step. Sailing physics untouched
+    (trace IDENTICAL).
+  - damage.js placeOf: "the dock" only when a point of her hull lies within half her beam plus 0.3 m of the jetty's plan
+    (damage-rules.js jettyTouch, node-tested); a touch beside it is the seabed there, so sand's give now applies.
+  - world.js addDock: the crates and the red barrel stand in a row along the jetty's west edge; the walkway east of them is
+    1.5 m clear to the beach. The music disc on the big crate moves with it (discs.js resolver).
+  - UI: the offer card waits until the opening messages at the top have gone (at most 9 s of play); the tips toasts and the
+    morning card wait while the guided first hour runs (tips.js guiding); the helm key bar no longer lists Esc twice while
+    fishing (index.html LOOK); the character's line wraps balanced (text-wrap: balance), so no word is left alone.
+    The "guide covers E take the helm" report was the morning tip card fading behind the line; no element overlaps the line
+    now (checked with a probe of every fixed element).
+  - tests/firsthour/steps.mjs: ALL PASS. It failed on main too (23 FAILED there: the offer never came while drawing). The
+    causes were all in the test: pointer lock ate the cast's hold (now stubbed, and the press repeated until the game sees
+    the button, as play.mjs), the map glided between the two calibration clicks (now 0 first), and the dive spot 4 m off
+    the Gullhaven quay is dry land (now the first spot with 3 m of water).
+- Known, not fixed:
+  - Game: at the helm of a moored boat E can only cast off, so a seated player cannot stand up without casting off. Not
+    small: "E cast off" is asserted by tests/dock/dock.mjs, tests/dock/coop.mjs and steps.mjs, and a hold or second key
+    needs input docking.js does not get today. Proposal: tap E stands up, hold E casts off.
+  - The first market visit shows 18 tabs; a simpler first view (Sell only until the first sale) is left for market.js.
+  - The oars stay out after mooring; casting off then rows rather than sails until O.
+- Pictures: the scratchpad's p10first folder (00-character to 11-after-sale); before and after the fixes in p10first3/before and p10first3/after.

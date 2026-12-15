@@ -35,7 +35,8 @@ export const TUNING = {
   tackKnots: 1,           // she must still be moving after the turn
   gullR: 950,             // m from Gullhaven's centre: a waypoint this close marks it
   nudgeS: 150,            // s of play on one step before its one extra line
-  offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)
+  offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)...
+  offerMaxS: 9,           // ...and after the opening messages at the top have gone (the sailor's line, "Click to look around"), at most this long
   hintBottomPx: 24,       // the hint sits this far above the bottom edge...
   keysGapPx: 8,           // ...or this far above the key strip (index.html #hint, bottom left) where the two would overlap
   syncS: 0.5,             // s between Settings checkbox refreshes
@@ -63,8 +64,10 @@ export const STEPS = [
     prompt: 'Click {strike} as the float goes under. Hold to reel.', nudge: 'Let the float go right under before you strike.' },
   { id: 'weigh', flag: 'weighed', who: 'Demelza', say: 'Anchor up before you fill the sail.',
     prompt: 'Press {anchor} to raise the anchor.', nudge: 'The anchor has to come up before she will sail.' },
-  { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Bring her in to the jetty slowly. She carries on a little after you ease the sail.',
-    prompt: 'Come alongside the jetty slowly and press {moor} to moor.', nudge: 'Ease the sail early and come in nearly parallel to the jetty.' },
+  // (the dock: under sail in the new game's wind, onshore at the jetty, she still runs at 4 to 7 knots with the sail let right
+  // out and bumps; the oars take the sail off her and row at about 2 knots, and she stops soon after the rowing does)
+  { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Sail close, then take the sail off her and row in. She stops soon after you stop rowing.',
+    prompt: 'Row in with the oars ({oars}), then press {moor} to moor.', nudge: 'Slow down off the jetty, put the oars out and row in beside it.' },
   { id: 'sell', flag: 'sold', who: 'Demelza', say: 'Step away from the tiller, then go ashore. The fish stall by the dock pays for anything fresh.',
     prompt: 'Step ashore with {use}, then press {use} at the fish stall.', nudge: 'Walk forward from the tiller first. Beside it you take the helm again.' },
   { id: 'mark', flag: 'marked', who: 'Demelza', say: 'Mark Gullhaven before you take the boat out.',
@@ -86,7 +89,7 @@ export const FINISH_LINE = { who: 'Demelza', say: 'That is your first hour done.
 /** Where each prompt's key is found in menu.js CONTROLS: a test on the row's description. */
 export const KEY_ROWS = {
   steer: /^Steer$/, trim: /^Trim the sails$/, anchor: /^Drop or raise the anchor$/, rod: /^Take the rod in hand$/,
-  cast: /^Hold to cast/, strike: /^Float bait: click when the float goes under/, moor: /throw the lines and moor/,
+  cast: /^Hold to cast/, oars: /^Oars out or in/, strike: /^Float bait: click when the float goes under/, moor: /throw the lines and moor/,
   use: /^Use what is nearby/, map: /^Map:/, dive: /^Dive, and keep going down$/, journal: /^Journal:/,
 };
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -237,7 +240,7 @@ const CSS = `
 .twfh-hint.on { opacity: 1; }
 .twfh-hint kbd { background: rgba(255,255,255,0.14); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 6px; font: inherit; color: #ffd27a; }
 .twfh-hint small { color: #a9cbe0; margin-right: 8px; font-variant-numeric: tabular-nums; }
-.twfh-hint .twfh-say { display: block; white-space: normal; color: #cfe6f2; margin-bottom: 4px; }
+.twfh-hint .twfh-say { display: block; white-space: normal; text-wrap: balance; color: #cfe6f2; margin-bottom: 4px; }
 .twfh-hint .twfh-say b { color: #ffd27a; font-weight: 600; margin-right: 2px; }
 .twfh-offer { position: fixed; left: 50%; bottom: calc(${TUNING.hintBottomPx}px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 32;
   display: none; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 10px; background: rgba(8, 30, 46, 0.86); color: #eaf7ff;
@@ -345,6 +348,12 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     const bottom = lift ? `${lift}px` : '';
     hintEl.style.bottom = bottom; offerEl.style.bottom = bottom;
   }
+  /** No passing message at the top of the screen (index.html #msg, camera.js's "Click to look around"): the offer waits for them. */
+  function quiet() {
+    if (!doc || !doc.querySelector) return true;
+    for (const el of doc.querySelectorAll('#msg.show, .twc-hint.show')) if (el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden') return false;
+    return true;
+  }
   function show(html) {
     if (!hintEl || html === shown) return;
     shown = html;
@@ -363,7 +372,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     record(f, sampleFlags({ boat, player, fishing: T.fishing, docking, journal, yard, g: state.g }, run, state.paused ? 0 : dt));
     const hold = busy();
     if (!hold) playT += dt;
-    if (f.choice === null) { show(''); showOffer(!hold && !f.off && playT >= TUNING.offerS); return; }
+    if (f.choice === null) { show(''); showOffer(!hold && !f.off && playT >= TUNING.offerS && (quiet() || playT >= TUNING.offerMaxS)); return; }
     showOffer(false);
     if (f.choice !== 'guided') return;
     const was = f.at, doneNow = advance(state.g);

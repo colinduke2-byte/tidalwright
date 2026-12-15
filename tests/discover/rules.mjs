@@ -44,4 +44,16 @@ ok('texts are plain sentences', texts.every((x) => /^[A-Z]/.test(x) && !/[!]/.te
     ok('a site you have been near is marked, always shown', marks().length === 1 && marks()[0].always === true);
   }
 }
+// the guided first hour (firsthour.js) runs alone: no morning card or toast while it is on, the card as soon as it is over
+{
+  const { createTips, guiding } = await import('../../tips.js');
+  const G = createGameState(); G.hour = () => 7;
+  G.g.firstHour = { choice: 'guided', done: false, off: false };
+  const T = createTips({ state: G, player: { mode: 'helm', position: { x: 0, z: 0 } }, boat: { position: { x: 0, z: 0 } } });
+  for (let i = 0; i < 40; i++) T.update(0.5);
+  ok('no morning card while the guided first hour runs', guiding(G) && tipsOf(G).cardDay === 0 && !Object.keys(tipsOf(G).card).length);
+  G.g.firstHour.done = true; for (let i = 0; i < 4; i++) T.update(0.5);
+  ok('the card shows once the first hour is over', !guiding(G) && tipsOf(G).cardDay === G.g.day && Object.keys(tipsOf(G).card).length === 1);
+  ok('skipped, turned off or an old save: never held', !guiding({ g: { firstHour: { choice: 'skipped' } } }) && !guiding({ g: { firstHour: { choice: 'guided', off: true } } }) && !guiding({ g: {} }));
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

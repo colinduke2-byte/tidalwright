@@ -275,10 +275,11 @@ function addDock(b, rng, x0, zroot, len, obs, boxes) {
   const g = Math.min(groundAt(x0 + 2.2, zend), 0.4) - 0.25; // end posts, mooring cleat, rope coil
   cyl(b, x0 + 2.35, g, zend - 0.1, 0.16, y + 0.9 - g, WOOD_D); cyl(b, x0 - 1.1, Math.min(groundAt(x0 - 1.1, zend), 0.4) - 0.25, zend - 0.1, 0.16, y + 0.9 - Math.min(groundAt(x0 - 1.1, zend), 0.4) + 0.25, WOOD_D);
   b.add(new THREE.TorusGeometry(0.34, 0.09, 4, 8).rotateX(Math.PI / 2), mat(x0 + 1.4, y + 0.13, zend + 1.0), ROPE);
-  box(b, x0 - 0.6, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.3); box(b, x0 - 0.5, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.2); // crates
-  cyl(b, x0 + 0.7, y + 0.06, zroot - 2.4, 0.32, 0.8, C('#c2553d')); cyl(b, x0 + 0.7, y + 0.86, zroot - 2.4, 0.33, 0.06, C('#7d2f24'));
-  obs.push({ x: x0 + 0.7, z: zroot - 2.4, r: 0.4 }, { x: x0 + 2.35, z: zend - 0.1, r: 0.24 }, { x: x0 - 1.1, z: zend - 0.1, r: 0.24 });
-  boxes.push({ x: x0 - 0.6, z: zroot - 3, hw: 0.35, hd: 0.3, rot: 0.3 }, { x: x0 - 0.5, z: zroot - 3.7, hw: 0.28, hd: 0.25, rot: -0.2 });
+  // crates and a red barrel stand in a row along the west edge, so the walkway east of them (1.5 m) is clear to the beach
+  box(b, x0 - 0.72, y + 0.3, zroot - 3, 0.7, 0.5, 0.6, WOOD_L, 0.08); box(b, x0 - 0.78, y + 0.25, zroot - 3.7, 0.55, 0.4, 0.5, WOOD, -0.05); // crates
+  cyl(b, x0 - 0.75, y + 0.06, zroot - 2.0, 0.32, 0.8, C('#c2553d')); cyl(b, x0 - 0.75, y + 0.86, zroot - 2.0, 0.33, 0.06, C('#7d2f24'));
+  obs.push({ x: x0 - 0.75, z: zroot - 2.0, r: 0.4 }, { x: x0 + 2.35, z: zend - 0.1, r: 0.24 }, { x: x0 - 1.1, z: zend - 0.1, r: 0.24 });
+  boxes.push({ x: x0 - 0.72, z: zroot - 3, hw: 0.35, hd: 0.3, rot: 0.08 }, { x: x0 - 0.78, z: zroot - 3.7, hw: 0.28, hd: 0.25, rot: -0.05 });
   // exact deck: the walkway, then the wider head at the far end. Top surface = box centre y plus half its 0.12 thickness.
   return { y: y + 0.06, x0: x0 - 1.15, x1: x0 + 2.75, z0: zlo, z1: zhi,
     segments: [{ x0: x0 - 1.15, x1: x0 + 1.15, z0: zlo, z1: zhi }, { x0: x0 - 1.15, x1: x0 + 2.75, z0: zlo, z1: zhead }] };
