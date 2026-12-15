@@ -137,7 +137,7 @@ const idx = read('index.html'), pj = read('post.js'), cs = read('controls-settin
 ok('index.html: imported right after the key remap layer', /controls-settings\.js';[^\n]*\nimport \{ createPhotoMode \} from '\.\/photomode\.js';/.test(idx));
 ok('index.html: the step and view hooks, the pause menu button, and no pause menu while open',
   /function step\(dt\) \{\n(  gamepad\.update\(dt\);[^\n]*\n)?  if \(photoMode\.on\) dt = photoMode\.step\(dt\);/.test(idx) && /photo\.update\(dt\);[^\n]*\n  photoMode\.place\(dt\);/.test(idx)
-  && /menu\.extras\.push\(\{ label: 'Photo mode'/.test(idx) && /!window\.__tw\?\.photoMode\?\.on \}\);/.test(idx) && /window\.__tw = \{[^\n]*\n[^\n]*\bphotoMode\b/.test(idx));
+  && /menu\.extras\.push\(\{ label: 'Photo mode'/.test(idx) && /!window\.__tw\?\.photoMode\?\.on \}\);/.test(idx) && /window\.__tw = \{[^}]*\bphotoMode\b/.test(idx));
 ok('post.js: nothing changes while photo mode is off (post.photo null)', /const PH = post\.photo && post\.photo\.on \? post\.photo : null;/.test(pj) && /pass\(mGrade, PH && PH\.target \? PH\.target : null\);/.test(pj) && /photo: null,/.test(pj));
 ok('controls-settings.js: one new action, F2', (cs.match(/id: 'photoMode'/g) || []).length === 1);
 ok('the controls screen tells you about F2', /kbd\('F2'\), 'Photo mode/.test(mn));
