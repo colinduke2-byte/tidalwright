@@ -10,7 +10,8 @@ await h.ev(() => { if (__tw.player.spearKit) __tw.player.spearKit.rng = () => 0.
 await h.page.mouse.move(640, 300); await h.page.mouse.down(); await h.page.mouse.up(); await h.adv(0.2);   // one throwaway click
 const R = await h.ev(() => ({ x: __tw.world.reef.x, z: __tw.world.reef.z }));
 await h.go(R.x, -3, R.z - 6, 0, 0.2, 3);
-const find = () => h.ev(() => { const p = __tw.player.position; const hs = __tw.life.fishNear(p.x, p.y, p.z, 60).filter((f) => f.species.family === 'bony' && f.y < -1.5 && f.species.beh.kind !== 'school'); const f = hs[0]; return f ? { x: f.x, y: f.y, z: f.z, name: f.species.name } : null; });
+// (hand-net-only aquarium fish are not spear targets, so the spear test must not pick one)
+const find = () => h.ev(async () => { const { handNetOnly } = await import('./fight.js'); const p = __tw.player.position; const hs = __tw.life.fishNear(p.x, p.y, p.z, 60).filter((f) => f.species.family === 'bony' && f.y < -1.5 && f.species.beh.kind !== 'school' && !handNetOnly(f.species)); const f = hs[0]; return f ? { x: f.x, y: f.y, z: f.z, name: f.species.name } : null; });
 const S = () => h.ev(() => { const d = __tw.player.debug; return { s: d.spear.state, hit: !!d.spear.hit, locked: d.aim.locked, reach: d.aim.inReach, dirY: +d.aim.dir.y.toFixed(2), charge: +__tw.player.charge.toFixed(2), entries: __tw.log.entries.length, mode: __tw.player.mode, cam: __tw.cam.mode }; });
 const proj = (p) => h.ev((p) => { const v = __tw.camera.position.clone().set(p.x, p.y, p.z).project(__tw.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, z: v.z }; }, p);
 const place = (f, back, up) => h.ev(([f, back, up]) => { const T = __tw; T.player.breath = 1; T.player.setMode('dive', { x: f.x, z: f.z - back, y: f.y + up, facing: 0 }); T.player.velocity.set(0, 0, 0); T.cam.reset(0, 0.2); T.cam.settle(); T.advance(0.8); }, [f, back, up]);
