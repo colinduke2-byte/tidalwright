@@ -1167,3 +1167,9 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
   - The first market visit shows 18 tabs; a simpler first view (Sell only until the first sale) is left for market.js.
   - The oars stay out after mooring; casting off then rows rather than sails until O.
 - Pictures: the scratchpad's p10first folder (00-character to 11-after-sale); before and after the fixes in p10first3/before and p10first3/after.
+
+## Phase 11 task 1.5: WebGPU spike page
+`tools/webgpu-spike/` (README inside) draws toon meshes, a Gerstner sea with fish and a region crossing on WebGL r160
+and on a pinned newer WebGPU build, and checks the PHASE11 section 8 bar. Run on Colin's desktop and the MacBook; save
+the JSON to `tests/perf/out/webgpu-*.json` and write the verdict into TECH.md section 5. The WebGPU path is not yet
+exercised anywhere (no WebGPU in the build machine).

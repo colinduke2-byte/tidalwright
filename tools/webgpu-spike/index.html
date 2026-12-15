@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebGPU spike</title>
+<style>
+:root{--bg:#10171c;--fg:#e6eef2;--dim:#8da0aa;--line:#2a3a44;--ok:#4fbf7a;--bad:#e5645a;--warn:#e0b341}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;max-width:1100px}
+h1{font-size:20px;margin:0 0 4px}p{margin:6px 0}.dim{color:var(--dim)}
+button,input{font:inherit;padding:6px 12px;background:#1b2831;color:var(--fg);border:1px solid var(--line);border-radius:4px}
+button:disabled{opacity:.5}canvas{display:none;width:100%;max-width:960px;border:1px solid var(--line);background:#000}
+.verdict{display:inline-block;font-size:28px;font-weight:700;padding:6px 16px;border-radius:6px;border:2px solid var(--line);margin:8px 0}
+.verdict.pass{color:var(--ok);border-color:var(--ok)}.verdict.fail{color:var(--bad);border-color:var(--bad)}
+.verdict.inconclusive,.verdict.no-webgpu,.verdict.no-data{color:var(--warn);border-color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:12px;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:3px 6px;text-align:right;white-space:nowrap}th:first-child{text-align:left}
+.err{color:var(--bad);text-align:left;white-space:normal}pre,textarea{width:100%;box-sizing:border-box;background:#0b1013;color:var(--fg);border:1px solid var(--line);font:12px monospace}
+pre{height:110px;overflow:auto;margin:6px 0}textarea{height:180px}
+</style></head><body>
+<h1>WebGPU spike</h1>
+<p class="dim">A test page, not the game. It draws the same scenes with WebGL and with WebGPU and checks the Phase 11 bar: on the MacBook the heaviest scene must be a third faster on WebGPU. <span id="support"></span></p>
+<p><label>Machine label <input id="label" placeholder="macbook-air-m5" size="22"></label> <button id="run">Run all scenes</button>
+<span id="status" class="dim">Idle</span></p>
+<div id="verdict" class="verdict">Not run</div><p id="verdict-text"></p>
+<canvas id="cv-webgl"></canvas><canvas id="cv-webgpu"></canvas>
+<table id="table"></table>
+<pre id="log"></pre>
+<p><button id="copy">Copy JSON</button> <button id="save">Download JSON</button></p>
+<textarea id="json" readonly placeholder="The result JSON appears here when the run starts."></textarea>
+<script type="module" src="./spike.js"></script>
+</body></html>
