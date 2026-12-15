@@ -66,6 +66,9 @@ const SNAP_DIST = 8;            // m
 const CAP = 32, STR = 30;       // ring buffer: samples per peer, floats per sample
 const FADE_IN = 2.5, FADE_OUT = 1.8, FADE_SEAT = 7;
 const NAME_MAX = 16, FISH_NAME_MAX = 24;
+// Places on the wire are in our own frame (net.js converts them, task 4.1), so they reach as far as the sea does: net.js clamps
+// every number to 1e6 m before converting, and a friend a whole voyage away is still a finite place.
+const REACH = 2e6;
 /** How far (m) a drawn spear is held out from the head, to the friend's right and a little down, and how far (rad, at full power) a rod winding up is splayed out to the right
  *  and how far (m) its grip moves out, so neither goes up through the hat brim: tests/coop/hold-node.mjs measured them (the straw hats were 0.1 to 0.3 cm into the shaft before). */
 export const HOLD_SIDE = 0.09, HOLD_DOWN = 0.04, HOLD_SPLAY = 0.7, HOLD_ROD_SIDE = 0.03;
@@ -320,7 +323,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   // ---------------------------------------------------------------- entries
   function makeEntry(id) {
     const e = {
-      id, name: '', pal: '', stamp: 0, leaving: false, alpha: 0, rate: FADE_IN, hidden: false,
+      id, name: '', pal: '', stamp: 0, leaving: false, alpha: 0, rate: FADE_IN, hidden: false, away: false,
       buf: new Float64Array(CAP * STR), head: 0, n: 0, lastSent: -1, lastT: 0,
       hasOff: false, off: 0, ivl: 0.05, dev: 0.01, delay: BASE_DELAY, rt: 0, haveRt: false,
       cur: new Float64Array(STR), curValid: false, extrap: false, wasExtrap: false, gap: 0,
@@ -400,13 +403,13 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     const B = e.buf, o = e.head * STR;
     const a = pl.a && typeof pl.a === 'object' ? pl.a : null;
     B[o + T] = t;
-    B[o + X] = num(pl.x, -20000, 20000); B[o + Y] = num(pl.y, -300, 100); B[o + Z] = num(pl.z, -20000, 20000);
+    B[o + X] = num(pl.x, -REACH, REACH); B[o + Y] = num(pl.y, -300, 100); B[o + Z] = num(pl.z, -REACH, REACH);
     B[o + F] = num(pl.f, -1e4, 1e4); B[o + VX] = num(pl.vx, -40, 40); B[o + VZ] = num(pl.vz, -40, 40);
     B[o + M] = MODES[pl.m] ?? 0; B[o + TOOL] = TOOLS[pl.tool] ?? 1;
     B[o + SEAT] = typeof pl.seat === 'string' && pl.seat ? 1 : 0;
     if (a) {
       B[o + C] = num(a.c, 0, 1); B[o + RT] = num(a.rt, 0, 1.3);
-      B[o + BX] = num(a.bx, -20000, 20000); B[o + BY] = num(a.by, -300, 100); B[o + BZ] = num(a.bz, -20000, 20000);
+      B[o + BX] = num(a.bx, -REACH, REACH); B[o + BY] = num(a.by, -300, 100); B[o + BZ] = num(a.bz, -REACH, REACH);
       B[o + SN] = Math.floor(num(a.sn, 0, 1e9)); B[o + SX] = num(a.sx, -1, 1); B[o + SY] = num(a.sy, -1, 1); B[o + SZ] = num(a.sz, -1, 1, 1);
       B[o + SV] = num(a.sv, 0, 80); B[o + SR] = num(a.sr, 0, 60);
       B[o + RS] = Math.floor(num(a.rs, 0, 8)); B[o + RF] = Math.floor(num(a.rf, 0, 2));
@@ -457,6 +460,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     const pal = isLookCode(p.lk) ? p.lk : typeof (pe.pal ?? p.pal) === 'string' ? (pe.pal ?? p.pal).slice(0, 16) : 'islander';   // a look code, else the lobby palette
     if (pal !== e.pal) { e.pal = pal; if (e.rig) buildRig(e); }
     handleEvents(e, p.ev);
+    e.away = !!pe.away;   // in another region (net.js): only the world chart shows them (PHASE11.md section 6)
     const pl = p.pl;
     if (!pl || typeof pl !== 'object') { e.firstView = false; return; }
     // the sender's clock stamp: net.js keeps it on the peer record (`pe.sent`); the copy inside the sanitised presence is clamped
@@ -483,8 +487,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   function readGear(e, a) {
     const fl = a && Array.isArray(a.fl) && a.fl.length >= 5 ? a.fl : null;
     if (fl) {
-      e.flT[0] = num(fl[0], -20000, 20000); e.flT[1] = num(fl[1], -20000, 20000);
-      e.flT[2] = num(fl[2], -20000, 20000); e.flT[3] = num(fl[3], -300, 100); e.flT[4] = num(fl[4], -20000, 20000);
+      e.flT[0] = num(fl[0], -REACH, REACH); e.flT[1] = num(fl[1], -REACH, REACH);
+      e.flT[2] = num(fl[2], -REACH, REACH); e.flT[3] = num(fl[3], -300, 100); e.flT[4] = num(fl[4], -REACH, REACH);
       if (!e.flOn) { e.fl.set(e.flT); e.flHas = false; }
       e.flOn = true;
     } else e.flOn = false;
@@ -793,8 +797,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     e.wade += (wadeT - e.wade) * damp(6, dt);
     if (jumped && e.anim) e.anim.snap();
 
-    // seat: crew.js draws this player, so hide ours
-    e.hidden = cur[SEAT] > 0;
+    // seat: crew.js draws this player, so hide ours; a friend in another region is not drawn at all
+    e.hidden = cur[SEAT] > 0 || !!e.away;
     const want = e.leaving ? 0 : e.hidden ? 0 : 1;
     e.rate = e.leaving ? FADE_OUT : e.hidden ? FADE_SEAT : FADE_IN;
     e.alpha += clamp(want - e.alpha, -e.rate * dt, e.rate * dt);
@@ -913,8 +917,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     toastText() { const out = []; for (const s of toasts) if (s.on) out.push(s.el.textContent); return out; },
   };
   // The origin moved (origin.js): every friend's buffered samples, the shown position and their gear move by (-dx, -dz),
-  // so the next frame is not a jump (no snap). What arrives on the wire is still in the sender's own frame: one presence
-  // origin converted in net.js is task 4.1 (PHASE11.md section 6).
+  // so the next frame is not a jump (no snap). What arrives on the wire is already in our frame (net.js, task 4.1), and net.js
+  // moves what it holds on a shift too.
   api.shift = (dx, dz) => {
     for (const e of entries) {
       for (const B of [e.buf, e.cur]) for (let o = 0; o + STR <= B.length; o += STR) {

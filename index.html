@@ -140,7 +140,7 @@ import { createEncounters } from './encounters.js';
 import { createIslandLife } from './island-life.js';
 import { createJournal } from './journal.js';
 import { createWorldChart } from './worldchart.js';   // the world chart (Phase 11 3.5)
-import { createVoyage } from './voyage.js';   // standing a watch: passage mode on the open sea (Phase 11 3.1)
+import { createVoyage, fleetCross, fleetBackText } from './voyage.js';   // standing a watch: passage mode on the open sea (Phase 11 3.1)
 import { createAchievements } from './achievements.js';
 import { createSteamAchievements, showNoSteamNotice } from './achievements-steam.js';
 import { createPresence } from './steam-presence.js';
@@ -190,8 +190,9 @@ import { createModes } from './modes.js';
 import { createCarvings } from './carvings.js';                                                // Wayfinder: the six Tavari star-path stones
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
-import { AUTO_SHIFT, maybeShift } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
-import { createRegionLoader } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
+import { AUTO_SHIFT, ORIGIN, maybeShift } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
+import { createRegionLoader, LEAVE_HYST } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
+import { REGION } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
 import { createContests } from './contests.js';   // contests: friendly co-op contests
@@ -349,7 +350,7 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
 
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
-const net = await createNet({ state });
+const net = await createNet({ state, region: () => REGION.id });   // (4.1: every presence carries our region and origin; net.js converts places)
 const lobby = createLobbyUI({ net, state, menu });
 // Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
 menu.extras.push({
@@ -359,6 +360,7 @@ menu.extras.push({
 });
 menu.refresh();
 const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
+const NO_ENC = Object.freeze({ e: Object.freeze([]) });   // a guest in another region from the host follows no encounter of the host's (4.1)
 const coophome = createCoopHome({ state, net, sharedW, player, boat });   // coophome: the shared home rules (gifts, grants, sleep, travel)
 const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => window.__tw?.charLooks?.code || net.myPal || 'islander' });   // char: your own look at the helm when crewed
 // K: boat tiers and upgrades. After crew.js: it wraps boat.update. Keys: G next sail group (helm), V wind vane, B flare, Z sleep aboard.
@@ -449,6 +451,8 @@ const outposts = createOutposts({ scene, world, state, player, boat, market, cam
 const travel = createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers: BOAT_TIERS, schools });
 // Standing a watch (voyage.js): after travel, so it wraps boat.update outermost; off watch it passes every call straight through.
 const voyage = window.__twVoyage = createVoyage({ state, boat, ocean, player, yard, world, weather, net, damage, encounters, chart: window.__twChart, travel, menu,
+  w: sharedW,   // 4.1: the fleet's watch question (w.wt); Join the fleet crosses with the region loader and comes aboard the host's boat
+  fleet: { jump: (id) => regionLoader.jump(id), aboard: () => crew.standAt(0, 0), name: (id) => { const R = regionLoader.regions.get(id); return (R && R.pkg && R.pkg.name) || id; } },
   tierId: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).id, draught: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught ?? 1.2 });
 const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop', fishPrice: (it) => market.price(it), partPrice: (k, lv) => UPGRADES[k]?.levels[lv - 1]?.price });   // market: the trade economy (one API)
 const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts });   // market: the trade counters
@@ -637,7 +641,21 @@ const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, sta
   canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });
 menu.extras.push({ label: 'Photo mode', sub: 'Stop the game and fly the camera to make a picture.', show: (v) => v === 'pause', run: () => { menu.close(); photoMode.enter('menu'); } });
 gamepad.setPhotoMode(photoMode);   // a controller flies the free camera while photo mode is open (gamepad.js)
-const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: () => net.mode === 'solo', shared: () => [() => { land.warm(renderer, camera); return null; }] });   // (shared: what the generic modules draw in every region, 2.5)
+// The fleet rule (voyage.js fleetCross, task 4.1): solo and the host cross; a guest only toward the host's region. A guest heading
+// out alone (not aboard the host's boat) is put back inside the ring and told why.
+let fleetBackAt = -99;
+function fleetTurnBack(R) {
+  const aboardNow = player.mode === 'helm' || player.mode === 'crew';
+  if (!aboardNow && R && R.ring) {
+    const cx = R.at.x - ORIGIN.x, cz = R.at.z - ORIGIN.z, dx = player.position.x - cx, dz = player.position.z - cz, d = Math.hypot(dx, dz) || 1, k = (R.ring + LEAVE_HYST - 40) / d;
+    if (k < 1) { player.position.x = cx + dx * k; player.position.z = cz + dz * k; if (player.velocity) { player.velocity.x = 0; player.velocity.z = 0; } }
+  }
+  if (clock.t - fleetBackAt > 4) { fleetBackAt = clock.t; const hf = net.hostFrame(); player.say(fleetBackText(hf ? hf.rg : 'home', R && R.pkg ? R.pkg.name : ''), clock.t); }
+}
+const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
+  const hf = net.mode === 'guest' ? net.hostFrame() : null, ok = fleetCross(kind, R, net.mode, hf ? hf.rg : 'home');
+  if (!ok && kind === 'leave') fleetTurnBack(R);
+  return ok; }, shared: () => [() => { land.warm(renderer, camera); return null; }] });   // (shared: what the generic modules draw in every region, 2.5)
 const beta = createBeta({ state, menu, renderer, settings, get: () => window.__tw });   // "Send feedback" on the title and pause menus, the beta label (beta.js)
 const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
 const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only
@@ -790,10 +808,11 @@ function step(dt) {
   else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; }
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // The moving origin (origin.js): on the open sea away from home, solo, not moored, the origin follows the boat (or the swimmer) in
-  // 4096 m steps before anything moves this step. Off until the region loader (2.1) sets AUTO_SHIFT.on; co-op waits for task 4.1.
+  // 4096 m steps before anything moves this step. Off until the region loader (2.1) sets AUTO_SHIFT.on. Co-op too (4.1): every
+  // presence carries its origin and net.js reads each friend's places in ours.
   { const F = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
     regionLoader.update(dt, F);   // regions/loader.js: leave, fetch, warm, arrive; it turns AUTO_SHIFT on for the open sea
-    if (AUTO_SHIFT.on && !atHome() && net.mode === 'solo' && !docking.moored) maybeShift(F.x, F.z, true); }
+    if (AUTO_SHIFT.on && !atHome() && !docking.moored) maybeShift(F.x, F.z, true); }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
   if (held(pressed, 'oars') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
@@ -877,7 +896,7 @@ function step(dt) {
   critters.update(dt, t, player.position, player.mode);
   guides.update(dt, t, focus, player.mode);
   if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
-  else if (net.mode === 'guest') encounters.follow(net.hostPresence()?.w?.enc);
+  else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);

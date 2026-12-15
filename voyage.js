@@ -24,6 +24,17 @@
 //   stores.update()  once per step (createVoyage.update calls it)    stores.active / view() / level() / reckoned() / fix()
 // Save: the watch lives in state.g.voyage.watch (voyage-rules.js cleanWatch). With no voyage between regions under way, a watch makes
 // g.voyage for its own time and puts it back to null when it ends. Off watch nothing here touches the boat: the trace is unchanged.
+// The fleet (task 4.1; docs/PHASE11.md section 6). One region, or one voyage, per co-op session: the host's.
+//   Only the host stands a watch. With friends aboard or within FLEET.near (1 km) it first asks them (host presence w.wt = { a: id }):
+//   each presses E to agree (net.request('watch', { i })), and one swimming is brought aboard; when all have agreed the watch starts
+//   (w.wt = { on: 1 }). They ride the host's boat, so they move with her. Nobody answering in FLEET.askFor seconds: no watch. A friend
+//   not with the fleet who comes within 1 km while it runs ends it (the 'guest' interrupt), as a friend arriving always did.
+//   fleetCross(kind, R, mode, hostRg) is the rule index.html gives the region loader: a guest crosses only toward the host's region,
+//   and one heading out alone is turned back at the ring (fleetBackText).
+//   Join the fleet: a guest left in another region once the host has made landfall gets "Join the fleet" in the pause menu. It
+//   crosses to the host's region (the hook fleet.jump), puts the guest aboard the host's boat (fleet.aboard) and charges the
+//   guest's voyage stores for the days the passage would take (joinDays, at the cruising speed under a watch).
+//   createVoyage({ ..., w, fleet: { jump(id) -> Promise, aboard(), name(id) } })   w: the host's world block (index.html sharedW)
 import POLARS from './voyage-polars.json' with { type: 'json' };
 import { PASSAGE, polar, cruise, watchHeading, advance, landDistance, shoalAlong, interrupt, cleanWatch, wrapPi } from './voyage-rules.js';
 import { islands as regionIslands, REGION } from './region.js';
@@ -37,16 +48,46 @@ import { nowOf } from './cooking.js';
 import { getStarNav } from './starnav.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour: the stores say nothing while it runs
 
+// ───────────────────────────── the fleet (task 4.1) ─────────────────────────────
+export const FLEET = { near: 1000, askFor: 30, backEvery: 4 };
+const wireRg = (id) => (id === 'open' ? 'sea' : id || 'home');
+/** The fleet rule for a crossing (regions/loader.js canCross): kind 'leave' or 'arrive', R the region ({ id }), mode the net mode,
+ *  hostRg the host's region ('sea' on the open sea). Solo and the host cross as before; a guest leaves a region only once the host
+ *  has left it, and arrives only in the region the host is in. */
+export function fleetCross(kind, R, mode, hostRg) {
+  if (mode !== 'guest') return true;
+  const h = hostRg || 'home';
+  if (!R) return false;
+  return kind === 'arrive' ? R.id === h : R.id !== h;
+}
+/** What a guest heading out alone hears at the ring. */
+export const fleetBackText = (rg, name = '') => `Your host is still ${rg === 'home' ? 'in the home sea' : rg === 'sea' ? 'on the open sea' : `at ${name || 'the islands'}`}. Voyages start from the host's boat.`;
+/** Join the fleet: the game days a passage of dist metres takes at speed m/s under a watch (factor times faster). */
+export function joinDays(dist, speed, factor = PASSAGE.factor) {
+  if (!(dist > 0)) return 0;
+  return dist / (Math.max(0.5, speed || 0) * factor) / DAY_SECONDS;
+}
+
 const MENU_KEYS = new Set(['Escape', 'KeyP', 'KeyM', 'KeyJ', 'KeyI', 'Tab', 'KeyH', 'F2', 'F3', 'F9', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);
 
 export function createVoyage({ state, boat, ocean, player = null, yard = null, world = null, weather = null, net = null, damage = null, encounters = null,
   chart = null, travel = null, menu = null, tierId = () => 'sloop', draught = () => 1.2, islands = regionIslands, storesLow = null, polars = POLARS, factor = PASSAGE.factor,
-  modes = null, stores = null } = {}) {
+  modes = null, stores = null, w = null, fleet = null } = {}) {
   const say = (text) => { if (!text) return; if (player && player.say) player.say(text); else if (state.emit) state.emit('message', text); };
   const pilot = () => (yard && yard.pilot) || null;
   const aboard = () => !player || player.mode === 'helm' || player.mode === 'crew';
   const mine = () => !yard || !yard.shown || !yard.record || yard.shown === yard.record;
-  const peerCount = () => (net && net.peers ? net.peers().length : 0);
+  const peersNow = () => (net && net.peers ? net.peers() : []);
+  const isHost = () => !!net && net.mode === 'host', isGuest = () => !!net && net.mode === 'guest';
+  /** A friend with the fleet: aboard, or within FLEET.near of the boat, and in our region. One with no place yet counts as near. */
+  function friendNear(pe) {
+    if (!pe || pe.away) return false;
+    const pl = pe.p && pe.p.pl;
+    if (!pl || typeof pl !== 'object') return true;
+    if (pl.m === 'crew' || pl.m === 'helm') return true;
+    return !(Number.isFinite(pl.x) && Number.isFinite(pl.z)) || Math.hypot(pl.x - boat.position.x, pl.z - boat.position.z) <= FLEET.near;
+  }
+  const nearPeers = () => peersNow().filter(friendNear).map((pe) => pe.peer);
   const windNow = (t) => (ocean.windAt ? ocean.windAt(t) : ocean.wind);
   const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) : -60);
   const sigmaAt = (x, z) => { try { return weather && weather.at ? weather.at(x, z).sigma || 0 : 0; } catch (e) { return 0; } };
@@ -91,7 +132,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   // ---- the stores (task 3.3): a watch ends when they get worse than they were when it began ----
   const S = stores || createStores({ state, boat, player, yard, modes, travel, tierId });
   // ---- the watch ----
-  const run = { on: false, W: null, p: { x: 0, z: 0, v: 0 }, sigma0: 0, peers0: 0, hit0: null, enc0: new Set(), checkT: 0, key: false, made: false, why: null, stores0: 0 };
+  const run = { on: false, W: null, p: { x: 0, z: 0, v: 0 }, sigma0: 0, crew: new Set(), hit0: null, enc0: new Set(), checkT: 0, key: false, made: false, why: null, stores0: 0 };
   const lowNow = storesLow || (() => run.on && S.level() > run.stores0);
   const V = () => state.g.voyage;
   /** Everything interrupt() reads, gathered now. */
@@ -103,7 +144,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     const w = windNow(clockT), hd = run.on ? run.W.hdg : P && P.on ? watchHeading(P, w.dir) : boat.heading;
     return {
       key: run.key, aboard: aboard() && mine() && !boat.puppet && !(boat.oars && boat.oars.out) && !(boat.moor && boat.moor.on) && !(yard && yard.tender),
-      vane: !!(P && P.on), anchored: !!boat.anchored, guestJoined: !start && peerCount() > run.peers0,
+      vane: !!(P && P.on), anchored: !!boat.anchored, guestJoined: !start && peersNow().some((pe) => !run.crew.has(pe.peer) && friendNear(pe)),
       land: landDistance(islands(), x, z), shoal: shoalAlong(groundAt, x, z, hd, PASSAGE.shoalM, draught() + 0.6),
       rogue: !!(weather && weather.rogueActive), spout: sp && Number.isFinite(sp.dist) ? sp.dist : sp ? Math.hypot(sp.x - x, sp.z - z) : Infinity,
       encounter: sea.length > 0 || (start ? enc.length > 0 : enc.some((id) => !run.enc0.has(id))), sigma: sigmaAt(x, z), sigma0: run.sigma0, wind: w.speed,
@@ -120,7 +161,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   function begin(W, { resumed = false } = {}) {
     run.on = true; run.W = W; run.key = false; run.why = null; run.checkT = 0;
     run.p.x = boat.position.x; run.p.z = boat.position.z; run.p.v = W.v || Math.max(0, boat.speed);
-    run.sigma0 = sigmaAt(run.p.x, run.p.z); run.peers0 = peerCount(); run.hit0 = damage ? damage.lastHit : null;
+    run.sigma0 = sigmaAt(run.p.x, run.p.z); run.crew = new Set(nearPeers()); run.hit0 = damage ? damage.lastHit : null;   // the fleet: who sails with her
     run.enc0 = new Set(encounters && encounters.active ? encounters.active : []);   // a new one ends the watch
     if (!state.g.voyage) { state.g.voyage = { from: REGION.id, to: null, seed: (state.g.day * 7919 + Math.floor(state.g.time)) >>> 0, day0: state.g.day, stores: null, legKm: 0 }; W.made = true; }
     state.g.voyage.watch = W;
@@ -133,6 +174,11 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
   function start() {
     const c = canStart(); if (!c.ok) { say(c.text); return c; }
+    if (ask) return { ok: false, text: 'Your crew are still answering.' };
+    if (isHost()) { const need = nearPeers(); if (need.length) return propose(need); }   // the fleet agrees first
+    return startNow();
+  }
+  function startNow() {
     const P = pilot(), w = windNow(clockT);
     const W = { on: true, compass: !!P.compass, twa: P.compass ? wrapPi(w.dir + Math.PI - P.hdg) : P.twa, hdg: P.compass ? P.hdg : watchHeading(P, w.dir), v: Math.max(0, boat.speed), km: 0, t0: gameSecond(state.g), leg: false, made: false };
     begin(W);
@@ -182,6 +228,93 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     W.km += m / 1000; W.v = p.v;
   };
 
+  // ---- the fleet (task 4.1): the host asks the friends with her, a guest answers ----
+  let ask = null, askSeq = 0;
+  const nameOf = (peer) => { const pe = peersNow().find((q) => q.peer === peer); return (pe && pe.name) || 'Your friend'; };
+  const names = (ids) => { const n = ids.map(nameOf); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
+  function propose(need) {
+    ask = { id: ++askSeq, left: FLEET.askFor, ok: new Set() };
+    const text = `You ask your crew to stand a watch. Waiting for ${names(need)} to agree.`;
+    say(text); publishWatch(); return { ok: true, text, asked: true };
+  }
+  function cancelAsk(text) { ask = null; publishWatch(); if (text) say(text); }
+  if (net && net.onRequest) net.onRequest((peer, req) => { if (req && req.k === 'watch' && ask && isHost() && req.i === ask.id) ask.ok.add(peer); });
+  function hostAsk(dt) {
+    if (!ask) return;
+    if (!isHost()) { cancelAsk(''); return; }
+    const c = canStart(); if (!c.ok) { cancelAsk(`The watch did not start: ${c.text.charAt(0).toLowerCase()}${c.text.slice(1)}`); return; }
+    const need = nearPeers(), wait = need.filter((p) => !ask.ok.has(p));
+    if (!wait.length) { ask = null; startNow(); return; }
+    if ((ask.left -= dt) <= 0) cancelAsk(`${names(wait)} did not agree in time. The watch did not start.`);
+  }
+  const WT_ON = { on: 1 };
+  function publishWatch() {
+    if (!w || typeof w !== 'object') return;
+    if (isHost() && run.on) w.wt = WT_ON; else if (isHost() && ask) { if (!w.wt || w.wt.a !== ask.id) w.wt = { a: ask.id }; } else if (w.wt) delete w.wt;
+  }
+  // a guest: the host's question, E to agree, and Join the fleet
+  const G = { asked: 0, agreed: 0, pending: 0, hostOn: false, joinTold: '', joining: false };
+  const myRg = () => wireRg(REGION.id);
+  const nearHost = () => aboard() || (!!player && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= FLEET.near);
+  function guestStep() {
+    if (!isGuest()) { G.pending = 0; G.hostOn = false; return; }
+    const hp = net.hostPresence ? net.hostPresence() : null, wt = hp && hp.w && typeof hp.w === 'object' ? hp.w.wt : null;
+    const hf = net.hostFrame ? net.hostFrame() : null, here = !hf || hf.rg === myRg();
+    const a = wt && Number.isInteger(wt.a) ? wt.a : 0;
+    G.hostOn = !!(wt && wt.on === 1);
+    if (a && here && nearHost() && a !== G.agreed) {
+      if (G.asked !== a) { G.asked = a; say(`Your host wants to stand a watch: the boat sails ${factor} times faster. Press E to come along.`); }
+      G.pending = a;
+    } else G.pending = 0;
+    const rg = joinable();
+    if (rg && G.joinTold !== rg) { G.joinTold = rg; say(`Your host has made landfall ${rg === 'home' ? 'in the home sea' : `at ${regionName(rg)}`}. Join the fleet from the pause menu.`); }
+    if (!rg) G.joinTold = '';
+  }
+  function agree() {
+    const a = G.pending; if (!a) return false;
+    G.agreed = a; G.pending = 0;
+    net.request('watch', { i: a });
+    if (!aboard() && fleet && fleet.aboard) fleet.aboard();
+    say('You agree to the watch. You sail with your host.');
+    return true;
+  }
+  // E and its prompt: a layer over whatever handles them now. Hooks installed as accessors (cabins.js, rescues.js) keep working:
+  // what is set later still goes under them, through their own setter.
+  function layer(key, wrap) {
+    const D = Object.getOwnPropertyDescriptor(player, key);
+    if (D && D.get) {
+      const mine = wrap(() => D.get.call(player));
+      Object.defineProperty(player, key, { configurable: true, get: () => mine, set: (f) => { if (D.set) D.set.call(player, f); } });
+    } else { let under = player[key] || null; const mine = wrap(() => under); Object.defineProperty(player, key, { configurable: true, get: () => mine, set: (f) => { under = f; } }); }
+  }
+  if (player) {
+    layer('onInteract', (under) => (t) => { if (G.pending) return agree(); const f = under(); return f ? f(t) : false; });
+    layer('onNear', (under) => () => { const f = under(); if (f) f(); if (G.pending) player.prompt = 'E come along on the watch'; });
+  }
+  const regionName = (id) => { try { return (fleet && fleet.name && fleet.name(id)) || id; } catch (e) { return id; } };
+  /** The region a guest left behind can join (the host's, once the host has made landfall there), or null. */
+  function joinable() {
+    if (!isGuest() || !fleet || !fleet.jump || !net.hostFrame || G.joining) return null;
+    const hf = net.hostFrame();
+    return hf && hf.rg !== 'sea' && hf.rg !== myRg() ? hf.rg : null;
+  }
+  /** Join the fleet: cross to the host's region, come aboard her, and the stores pay for the passage. */
+  async function join() {
+    const rg = joinable(); if (!rg) { const text = 'There is no fleet to join just now.'; say(text); return { ok: false, text }; }
+    const me = player ? player.position : boat.position;
+    const dist = Math.hypot(boat.position.x - me.x, boat.position.z - me.z);   // the host's boat (crew.js puppet), in our frame (net.js)
+    const days = joinDays(Number.isFinite(dist) ? dist : 0, cruiseSpeed());
+    G.joining = true;
+    try { await fleet.jump(rg); } catch (e) { G.joining = false; const text = `You could not join the fleet: ${e.message}`; say(text); return { ok: false, text }; }
+    G.joining = false;
+    if (fleet.aboard) fleet.aboard();
+    const st = voyageStores(state.g);
+    if (st && days > 0) consume(st, days, S.crew());
+    const d = Math.max(0.1, Math.round(days * 10) / 10);
+    const text = `You join the fleet ${rg === 'home' ? 'in the home sea' : `at ${regionName(rg)}`}, aboard your host's boat. The passage took about ${d} ${d === 1 ? 'day' : 'days'}${st ? ', and the stores paid for it' : ''}.`;
+    say(text); return { ok: true, text, days };
+  }
+
   // the moving origin (origin.js): the passage position moves with everything else (the boat shifts herself)
   onShift((dx, dz) => { run.p.x -= dx; run.p.z -= dz; }, 'voyage');
 
@@ -218,8 +351,11 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
 
   // ---- the pause menu entry and the banner ----
   const extra = { label: 'Stand a watch', sub: `The vane holds her course and she sails ${factor} times faster`, run: () => { if (menu && menu.close) menu.close(); setTimeout(() => (run.on ? stop('key') : start()), 0); } };
+  const joinExtra = { label: 'Join the fleet', sub: 'Sail to your host and come aboard. Your stores pay for the passage', run: () => { if (menu && menu.close) menu.close(); setTimeout(() => { join(); }, 0); } };
   function syncMenu() {
     if (!menu || !Array.isArray(menu.extras)) return;
+    { const j = menu.extras.indexOf(joinExtra), want = !menu.onTitle && !!joinable();
+      if (want && j < 0) { menu.extras.push(joinExtra); if (menu.refresh) menu.refresh(); } else if (!want && j >= 0) { menu.extras.splice(j, 1); if (menu.refresh) menu.refresh(); } }
     extra.label = run.on ? 'End the watch' : 'Stand a watch';
     const i = menu.extras.indexOf(extra), want = !menu.onTitle && (run.on || (aboard() && !!pilot()));
     if (want && i < 0) { menu.extras.push(extra); if (menu.refresh) menu.refresh(); } else if (!want && i >= 0) { menu.extras.splice(i, 1); if (menu.refresh) menu.refresh(); }
@@ -245,8 +381,9 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { S.update(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { S.update(); guestStep(); hostAsk(dt || 0); publishWatch(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
+    join, joinable, agree, get asking() { return ask ? { id: ask.id, left: ask.left, ok: [...ask.ok] } : null; }, get fleet() { return { crew: [...run.crew], pending: G.pending, hostOn: G.hostOn }; },
     syncWeather, destination,
     get on() { return run.on; }, get watch() { return run.on ? run.W : null; }, get lastWhy() { return run.why; },
     debug: { run, conditions },

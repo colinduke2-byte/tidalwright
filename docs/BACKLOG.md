@@ -1575,3 +1575,24 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   grid is a fixed 16 km; the zones weed instances are placed again one frame after a shift.
 - Browser checks owed on Colin's PC: sail to the proving ground and look at its reef, kelp and wreck, the map there and
   back home, and the island air over Tern Cay.
+
+## Phase 11 task 4.1: co-op across regions (wip/p11-coopreg, 15 December 2026)
+- One presence origin: every presence carries `rg` (region id, 'sea' on the open sea) and `ox`, `oz` (ORIGIN in 4096 m steps).
+  net.js converts every world-metre place in one place on receipt (`WIRE_METRES`, 18 paths: pl, the bobber, the spear float,
+  flares, rare birds, pots and the fire, and the host's boat, lookout call, rogue wave, waterspout, lightning, encounters,
+  forced fish event, rescue, traders and the voyage mark), and the 'call' request. Exact: theirLocal + (theirO - myO) x 4096.
+  What net.js holds follows our own shifts; our values set before a shift are published in the new frame. The voyage route
+  (w.wx.v) is global and never converted. Old clients send no frame and read as home, 0, 0.
+- remote-players.js no longer clamps places to +-20 km; a friend in another region (`info.away`) is drawn by neither it nor
+  crew.js, and a guest away from the host follows none of the host's encounters.
+- The fleet rule (voyage.js `fleetCross`, index.html canCross, regions/loader.js passes the kind): the host crosses with
+  guests; a guest crosses only toward the host's region and one heading out alone is put back at the ring with "Your host is
+  still in the home sea. Voyages start from the host's boat." The moving origin runs in co-op too.
+- The watch: only the host stands one; friends aboard or within 1 km are asked first (w.wt) and agree with E (one swimming is
+  brought aboard); 30 s without an answer, no watch. A friend arriving within 1 km still ends it; one far off does not.
+- Join the fleet (pause menu): a guest left in another region after the host's landfall crosses there, comes aboard and its
+  voyage stores pay for the days (`joinDays`). Nothing creates a voyage record for a guest yet, so with no stores under way
+  nothing is charged.
+- Tests: tests/coop/wire-frame.mjs, fleet-node.mjs, fleet-voyage.mjs.
+- Owed on Colin's two PCs: see the 4.1 report (a voyage out of home with a friend aboard, a watch, Join the fleet).
+
