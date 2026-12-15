@@ -55,7 +55,7 @@ setRegion(HOME);
   const R = rig();
   const K = R.enc.kinds, desc = Object.keys(K).map((id) => [id, K[id].chance, K[id].cooldown, !!K[id].colony, K[id].region ?? null, String(K[id].cond)]);
   const hash = createHash('sha256').update(JSON.stringify(desc)).digest('hex').slice(0, 16);
-  ok('the home table is the same kinds, odds, cooldowns and conditions as before', hash === '0627ad3c23f68eb6', hash);
+  ok('the home table is the same kinds, odds, cooldowns and conditions as before', hash === 'ee49b966685cce39', hash);   // ee49b966: 2.5 added isHome() && to the sea lions' condition (always true at home); was 0627ad3c
   ok('no home kind is tagged with a region (each answers only at home)', Object.values(K).every((k) => k.region === undefined));
   ok('every open-sea kind answers anywhere it is rolled, and has a journal entry', SEA_IDS.every((id) => SEA_KINDS[id].region === '*' && SEA_ENCOUNTERS.some((d) => d.id === id)));
   ok('at home the open-sea table is not the one rolled', R.enc.isAway() === false);
