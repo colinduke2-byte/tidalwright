@@ -2518,7 +2518,7 @@ function gaffCorners(m, hoist, out) {
   out[3].set(0, ty + m.gaff * Math.cos(gam), out[1].z - m.gaff * Math.sin(gam));
   return out;
 }
-const TOP_CLEW = 0.45, ENSIGN_TOP = 0.5, TOP_SWING = 1.0, PEN_CLEAR = 0.5;   // TOP_SWING: how far round from aft a topsail's clew may go (rad, from its tack); PEN_CLEAR: the lugger's pennant streams this far (m) clear of her main masthead
+const TOP_CLEW = 0.45, ENSIGN_TOP = 0.5, TOP_SWING = 1.0, PEN_CLEAR = 0.5, ENSIGN_CLEAR = 0.35;   // TOP_SWING: how far round from aft a topsail's clew may go (rad, from its tack); PEN_CLEAR: the lugger's pennant streams this far (m) clear of her main masthead; ENSIGN_CLEAR: the ensign this far clear of a topsail's clew
 // The topsail's tack and head on the topmast (boat frame at rest): the tack just over the iron cap, the head under the topmast's truck,
 // both on the aft face of the topmast so the luff is laced to it.
 function topsailPts(m, P) {
@@ -2535,10 +2535,23 @@ function buildGaffStanding(RB, DB, G) {
   RB.tag('stays');
   for (let i = 0; i + 1 < P.length; i++) {
     const a = P[i], b = P[i + 1]; if (a.m.lug || b.m.lug) continue;   // (a lug's yard peaks above its masthead: no stay can cross between the masts)
-    RB.rod(mastPt(a.m, a.cap + 0.02, a.rH * 0.6), mastPt(b.m, b.cap + 0.02, -b.rH * 0.6), 0.011 * wk, 0.011 * wk, C.wire, 4);            // triatic stay, cap to cap
+    const sA = mastPt(a.m, a.cap + 0.02, a.rH * 0.6), sB = mastPt(b.m, b.cap + 0.02, -b.rH * 0.6);
+    if (!capStayClear(sA, sB, b.m)) continue;   // (the ketch: her mizzen's cap is so low that the stay crossed her main gaff, and the sail under it, as they came over the middle in a tack; the topmast stay above stays)
+    RB.rod(sA, sB, 0.011 * wk, 0.011 * wk, C.wire, 4);            // triatic stay, cap to cap
     RB.rod(mastPt(a.m, a.m.h - 0.3, a.zT), mastPt(b.m, b.m.h - 0.3, b.zT), 0.008 * wk, 0.008 * wk, C.wire, 4);                         // topmast stay
   }
   for (const h of headPlan(G)) RB.rod(h.foot, h.top, 0.012 * wk, 0.012 * wk, C.wire, 4);
+}
+// Whether a stay from cap to cap (sA aft, sB forward, boat frame) passes over the gaff of the forward mast m, as drawn, with it
+// fore and aft over the middle (in a tack or a gybe it comes across there): a stay that crossed it would run through the spar
+// and the sail under it.
+function capStayClear(sA, sB, m) {
+  const r0 = gaffMastR(m, m.luff) + 0.03, F = mastFrame(m), t = V(0, m.luff, -r0).applyMatrix4(F), p = V(0, m.luff + m.gaff * Math.cos(m.gam), -(r0 + m.gaff * Math.sin(m.gam))).applyMatrix4(F);
+  for (let k = 0; k <= 20; k++) {
+    const q = t.clone().lerp(p, k / 20), u = (q.z - sA.z) / (sB.z - sA.z);
+    if (u >= 0 && u <= 1 && lerp(sA.y, sB.y, u) - q.y < 0.2) return false;
+  }
+  return true;
 }
 // z of the stem (the keel line where it rises through height y at the bow).
 function stemZ(G, y) { let a = G.bow - 2.6, b = G.bow; for (let k = 0; k < 30; k++) { const c = (a + b) / 2; if (keelAt(c) < y) a = c; else b = c; } return (a + b) / 2; }
@@ -2808,7 +2821,10 @@ function buildDinghy(B, D, R, up, glass) {
   if (up.lights) { B.tag('lights'); D.tag('lights');   // a hurricane lamp hung from the mast under the yard, a masthead light
     const y = S.boomY - 0.42, z = mz - 0.14; B.rod(V(0, y + 0.2, mz - 0.03), V(0, y + 0.17, z), 0.008, 0.008, C.metal, 3); B.rod(V(0, y + 0.17, z), V(0, y + 0.09, z), 0.006, 0.006, C.metal, 3);
     B.geo(new THREE.CylinderGeometry(0.02, 0.07, 0.05, 6), C.dark, B.at(0, y + 0.09, z)); B.geo(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 6), C.dark, B.at(0, y - 0.085, z));
-    glass.push([0, y, z, 10]); glass.push([0, S.mastTop + 0.075, mz, 11]); }
+    // the masthead light stands on a short stalk above the truck: the yard crosses the mast just under the truck in a tack,
+    // and with the light sat on the truck the yard brushed it (big-clip-node --turns --fine)
+    B.rod(V(0, S.mastTop + 0.03, mz), V(0, S.mastTop + 0.09, mz), 0.008, 0.008, C.metal, 4);
+    glass.push([0, y, z, 10]); glass.push([0, S.mastTop + 0.12, mz, 11]); }
   void skin;
 }
 
@@ -3042,6 +3058,14 @@ export function shapeQuadSail(mesh, B, belly, luff, t, phase, twist = 0, reef = 
   const Q = mesh.userData.quad, pos = mesh.geometry.attributes.position, arr = pos.array, K = Q.keep || null;
   const full = Q.full || MAST_TOP - BOOM_Y - 0.3, h = clamp((B.y - 0.32) / (full - 0.32), 0, 1);
   qT.lerpVectors(Q.stowThroat, Q.throat, h); qP.lerpVectors(Q.stowPeak, Q.peak, h);
+  // The yard is slung on its side of the mast (K.side): twisted off the other way (the peak blown across), it bears on the
+  // mast there instead of passing through it and the masthead light. The head runs from the throat along the chord turned by
+  // the twist; the twist is held where that line passes the mast's axis at K.r out on its side.
+  if (K && twist) {
+    const cx0 = qP.x - qT.x, cz0 = qP.z - qT.z, side = (a) => { const ca = Math.cos(a), sa = Math.sin(a), cz = -cx0 * sa + cz0 * ca;
+      const r0 = cz ? -qT.z / cz : -1; return r0 > 0 && r0 < 1 ? K.side * (qT.x + r0 * (cx0 * ca + cz0 * sa)) - K.r : 1; };
+    if (side(twist) < 0 && side(0) >= 0) { let lo = 0, hi = twist; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (side(mid) >= 0) lo = mid; else hi = mid; } twist = lo; }
+  }
   const defer = mesh.userData.deferNormals; mesh.userData.deferNormals = true;
   shapeFour(mesh, Q.tack, qT, Q.clew, qP, belly, luff, t, phase, twist, reef, Q.roach || 0);
   mesh.userData.deferNormals = defer;
@@ -3735,6 +3759,14 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
       { const dx = xC.x - xA.x, dz = xC.z - xA.z, ph = Math.atan2(Math.abs(dx), -dz);   // the clew is held aft of the lee topmast shroud: with the gaff
         if (ph > TOP_SWING) { const r = Math.hypot(dx, dz); xC.x = xA.x + (dx < 0 ? -r : r) * Math.sin(TOP_SWING); xC.z = xA.z - r * Math.cos(TOP_SWING); } }   // squared off to its stop the belly blew forward through the shroud (its sheet still runs to the peak)
       if (T.k < 1) { xC.x = xA.x + (xC.x - xA.x) * T.k; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * T.k); xC.z = xA.z + (xC.z - xA.z) * T.k; }
+      if (X.ensignBoom === b && hoist > 0.5 && T.k > 0.05) {   // the ensign, run up above the peak, streams clear of this topsail's clew: in a gybe, the gaff
+        const E = model.ensign, L = E.userData.len * E.scale.x, eh = E.userData.hoist * E.scale.y;   // fore and aft, it flew from just aft of the clew straight forward into it
+        const dx = xC.x - E.position.x, dz = xC.z - E.position.z, d = Math.hypot(dx, dz);
+        if (d > 0.02 && d < L + ENSIGN_CLEAR && Math.abs(xC.y - E.position.y) < eh + ENSIGN_CLEAR) {
+          const a = Math.atan2(dx, dz), need = Math.asin(Math.min(1, ENSIGN_CLEAR / d)), off = Math.atan2(Math.sin(E.rotation.y - a), Math.cos(E.rotation.y - a));
+          if (Math.abs(off) < need) E.rotation.y = a + (off >= 0 ? need : -need);   // turned aside, to whichever side it already leans
+        }
+      }
       { const d = T.mesh.userData.furlR * Math.sqrt(1 - Math.max(0, T.k)) + 0.05, sr = Math.sin(m.rake), cr = Math.cos(m.rake);   // the roll lies aft of the topmast, not round it
         gQ.set(xA.x, xA.y - d * sr, xA.z - d * cr); gT.set(xB.x, xB.y - d * sr, xB.z - d * cr); }
       T.mesh.visible = stayFurl(model.bundles, T.mesh, gQ, gT, T.k, T.mesh.userData.furlR, 2, 4.1);

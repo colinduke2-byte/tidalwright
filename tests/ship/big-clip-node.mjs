@@ -68,7 +68,7 @@ for (const tier of tiers) {
   if (STOWED) cases.push([0, 90, null, 0, 0]);
   // Through a tack and a gybe (both ways, full and reefed): the boat put on the first tack, then turned at a steady rate
   // (TURN s for the whole turn, the speed held) and sampled at several moments on the way, while the boom crosses.
-  // --fine: every 2.5 % from 20 % to the end (33 moments a turn; slow, and it still finds a few clashes: docs/BACKLOG.md)
+  // --fine: every 2.5 % from 20 % to the end (33 moments a turn; slow: demo-check runs it in full mode, docs/TESTING.md)
   const TURN = 4, moments = FINE ? Array.from({ length: 33 }, (_, i) => 0.2 + i * 0.025) : QUICK ? [0.4, 0.5, 0.6, 0.75] : [0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1];
   const turns = []; if (!twaArg) for (const [kind, twa] of [['tack', 45], ['gybe', 150]]) for (const side of [1, -1]) for (const reef of QUICK ? [0] : [0, 3]) turns.push([kind, twa, side, reef]);
   for (const [side, twa, sheet, off, reef] of cases) {

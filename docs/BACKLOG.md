@@ -1815,3 +1815,27 @@ Done: `state.g.shipsBoat` carries `region` (REGION.id) and `origin` ({ ix, iz } 
 Second merge incident: an automatic merge left two `update` keys (and duplicated shorthand keys) in `createVoyage`'s return object; JS kept the last, so the co-op fleet's `update` was silently dropped and only `tests/coop/fleet-node.mjs` noticed. `tests/lint/modules-lint.mjs` now also parses every game file and inline module script with acorn (the copy bundled in node, via `--expose-internals`; no package.json for tests exists, so nothing was added) and fails on duplicate keys in an object literal. A get/set pair and computed keys are allowed. `desktop/build` is no longer scanned. Self-test covers duplicate method, shorthand, plain, getter and inline-script cases and the allowed ones.
 Real duplicates found and fixed: voyage.js (merged both `update`s: fleet steps plus `landfallCheck`), docking.js (`berths` twice, identical; removed one), home.js (a dead `building(id)` function shadowed by the `building` getter that tests read; removed the dead one, fixed the header comment; wildlife.js already falls back to `plot`/`has`).
 Left: classes with duplicate methods and destructuring patterns are not checked.
+
+## The last clashes of the fine tack and gybe (wip/p11-finetack)
+- `big-clip-node --turns --fine` (every 2.5 % of a tack and a gybe) is clean on every boat. The four it still found, fixed in
+  the drawing only (trace IDENTICAL):
+  - The classic's and the smack's ensign at 43 % of a gybe: with the gaff fore and aft and the wind from astern the flag,
+    run up above the peak, hung just aft of the topsail's clew and streamed straight forward into it. Now, when the clew lies
+    in its way, the flag is turned aside until it streams 0.35 m clear of the clew (ship.js `ENSIGN_CLEAR`), to the side its
+    flutter already leans; its flutter is held while it is turned. Seen: for a moment in a gybe the ensign streams a little
+    off the wind, past the topsail's clew.
+  - The dinghy's lug yard at 75 % of a tack: twisted off to the wrong side, the yard's line ran through the mast, and the
+    halyard's strop came up under the masthead light. The drawn twist of her lug is now held where the yard passes the mast
+    on its own side (ship.js `shapeQuadSail`), and the masthead light (with the lights fitted) stands 4.5 cm higher on a short
+    metal stalk above the truck. Seen: on the bad tack the yard lies against the mast instead of through it, and the top of
+    the sail twists off a little less; the light sits on a stalk.
+  - The ketch's main gaff and sail at 55 to 57 % of a tack: her mizzen is short, so the stay between the two caps ran below
+    the main gaff's peak and crossed the gaff and the sail whenever they came over the middle. She no longer has that stay;
+    the topmast stay between the mastheads stays. The rule is general (ship.js `capStayClear`: no cap-to-cap stay that
+    would pass within 0.2 m of the forward mast's drawn gaff, centred); only the ketch loses one. Seen: one wire fewer
+    between her masts.
+- Timing on the shared machine: the standard full run (0 to 13, no `--fine`) took 18 min (partly alongside a browser test);
+  `--turns --fine` alone 15 min. Together about 30 min, over the 25 min aim, so `--fine` stays out of the standard run and is a
+  full-mode demo-check entry, "boat clipping (turns, fine)".
+- Left: a look on Colin's PC at the dinghy (lights fitted) on the bad tack, the ketch's rig without the cap stay, and the
+  classic's ensign in a gybe.
