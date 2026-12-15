@@ -672,15 +672,20 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
 // All of a boat's sails in one draw call in each pass (the main pass, the shadow map and the water's mirror), where each sail
 // was a draw call of its own in all three: nine on the fully rigged three-master. Each sail stays its own mesh and is shaped,
 // reefed, furled and hidden exactly as before (shapeSail, footBundle, stayFurl, reefPoints), but it is taken off every layer
-// so it is never drawn itself. Just before the batch is drawn (onBeforeRender, onBeforeShadow) it copies each sail's cloth
-// into its own buffers, in the boat's frame; a hidden sail's points all go to one spot, so it draws nothing. makeSail's
-// uniforms (cloth colour, band colour, seams, ties, reef marks, cloth, pattern) ride along as vertex attributes, and the
-// fragment shader is the same (SAIL_FRAG_GLSL, reading them as varyings). sails: makeSail meshes with the standard grid.
+// so it is never drawn itself. syncSailBatch copies each sail's cloth into the batch's buffers, in the boat's frame; a hidden
+// sail's points all go to one spot, so it draws nothing. Whoever shapes the sails calls it once a frame after them:
+// drawExtraRig does (every driver of a refitted model calls it last: shipyard.js, traders.js, shipsboat.js), and so does
+// refitBoatModel. (It is not done in onBeforeRender: three uploads a mesh's buffers before that hook runs, so the copy would
+// reach the screen a frame late.) makeSail's uniforms (cloth colour, band colour, seams, ties, reef marks, cloth, pattern)
+// ride along as vertex attributes, and the fragment shader is the same (SAIL_FRAG_GLSL, reading them as varyings).
+// sails: makeSail meshes with the standard grid, in the order they are drawn (with the rig faded, the later ones blend over
+// the earlier: refitBoatModel puts the headsails last). aSailMain (varying vSailMain) is 1 on one sail (markSailBatchMain:
+// flags.js draws the sail emblem there). The batch is never hit by a raycaster (the sails are, as before).
 export function makeSailBatch(sails, LOOK) {
   let nv = 0, ni = 0;
   for (const s of sails) { nv += s.geometry.attributes.position.count; ni += s.geometry.index.count; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), tint = new Float32Array(nv * 3), band = new Float32Array(nv * 3);
-  const K = new Float32Array(nv * 4), pat = new Float32Array(nv), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), parts = [];
+  const K = new Float32Array(nv * 4), pat = new Float32Array(nv), main = new Float32Array(nv), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), parts = [];
   let v0 = 0, i0 = 0;
   for (const s of sails) {
     const sg = s.geometry, n = sg.attributes.position.count, I = sg.index.array, c = s.material.color, b = s.userData.band || c, k = s.userData.sailK;
@@ -690,7 +695,7 @@ export function makeSailBatch(sails, LOOK) {
       tint[q * 3] = c.r; tint[q * 3 + 1] = c.g; tint[q * 3 + 2] = c.b; band[q * 3] = b.r; band[q * 3 + 1] = b.g; band[q * 3 + 2] = b.b;
       K[q * 4] = k[0]; K[q * 4 + 1] = k[1]; K[q * 4 + 2] = k[2]; K[q * 4 + 3] = k[3]; pat[q] = k[4];
     }
-    parts.push({ s, geo: sg, v0, n }); v0 += n; i0 += I.length;
+    parts.push({ s, geo: sg, v0, n, shown: null }); v0 += n; i0 += I.length;
     s.layers.disableAll();   // drawn by the batch from now on
   }
   const g = new THREE.BufferGeometry();
@@ -698,46 +703,65 @@ export function makeSailBatch(sails, LOOK) {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('aSail', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('aSailTint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('aSailBand', new THREE.BufferAttribute(band, 3));
-  g.setAttribute('aSailK', new THREE.BufferAttribute(K, 4)); g.setAttribute('aSailPat', new THREE.BufferAttribute(pat, 1));
+  g.setAttribute('aSailK', new THREE.BufferAttribute(K, 4)); g.setAttribute('aSailPat', new THREE.BufferAttribute(pat, 1)); g.setAttribute('aSailMain', new THREE.BufferAttribute(main, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   const mesh = new THREE.Mesh(g, makeToonMaterial({ side: THREE.DoubleSide, key: 'ship-sails', onShader(sh) {
     sh.uniforms.uSailGlow = LOOK.sailGlow;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSail;\nattribute vec3 aSailTint, aSailBand;\nattribute vec4 aSailK;\nattribute float aSailPat;\n'
-      + 'varying vec2 vSail;\nvarying vec3 vSailTint, uBand;\nvarying float uReefMarks, uSailPat, uSeamN, uTieN, uCloth;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSail = aSail; vSailTint = aSailTint; uBand = aSailBand; uSeamN = aSailK.x; uTieN = aSailK.y; uReefMarks = aSailK.z; uCloth = aSailK.w; uSailPat = aSailPat;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSailTint, uBand;\nvarying float uReefMarks, uSailPat, uSeamN, uTieN, uCloth;\nuniform float uSailGlow;\nvarying vec2 vSail;\n' + TW_HASH_GLSL)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSail;\nattribute vec3 aSailTint, aSailBand;\nattribute vec4 aSailK;\nattribute float aSailPat, aSailMain;\n'
+      + 'varying vec2 vSail;\nvarying vec3 vSailTint, uBand;\nvarying float uReefMarks, uSailPat, uSeamN, uTieN, uCloth, vSailMain;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSail = aSail; vSailTint = aSailTint; uBand = aSailBand; uSeamN = aSailK.x; uTieN = aSailK.y; uReefMarks = aSailK.z; uCloth = aSailK.w; uSailPat = aSailPat; vSailMain = aSailMain;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSailTint, uBand;\nvarying float uReefMarks, uSailPat, uSeamN, uTieN, uCloth, vSailMain;\nuniform float uSailGlow;\nvarying vec2 vSail;\n' + TW_HASH_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vSailTint;' + SAIL_FRAG_GLSL);
   } }));
   mesh.name = 'ship-sails'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.material.forceSinglePass = true;   // (one pass, as each sail: makeSail)
   mesh.layers.enable(LAYER.reflect);
-  mesh.userData.sailParts = parts;
-  mesh.onBeforeRender = mesh.onBeforeShadow = function () { syncSailBatch(this); };
+  mesh.raycast = () => {};   // (a copy of the sails: rays hit the sails themselves, or nothing, as before)
+  mesh.userData.sailParts = parts; mesh.userData.mainSail = null;
   return mesh;
 }
-const _sbM = new THREE.Matrix4(), _sbN = new THREE.Matrix3();
-/** Copy every sail of a batch (makeSailBatch) into it, in its parent's frame (the boat's). */
+/** Mark which sail of a batch is the one its aSailMain is 1 on (flags.js: the sail emblem); null for none. */
+export function markSailBatchMain(mesh, sail) {
+  if (mesh.userData.mainSail === sail) return;
+  const a = mesh.geometry.attributes.aSailMain; a.array.fill(0);
+  for (const p of mesh.userData.sailParts) if (p.s === sail) a.array.fill(1, p.v0, p.v0 + p.n);
+  mesh.userData.mainSail = sail; a.needsUpdate = true;
+}
+const _sbM = new THREE.Matrix4(), _sbN = new THREE.Matrix3(), f32 = Math.fround;
+/**
+ * Copy every sail of a batch (makeSailBatch) into it, in its parent's frame (the boat's): once a frame, after the sails are
+ * shaped. The batch is hidden while every sail is (furled or stowed), and nothing is uploaded when nothing moved.
+ * Returns true when the batch changed.
+ */
 export function syncSailBatch(mesh) {
   const root = mesh.parent, pa = mesh.geometry.attributes.position, na = mesh.geometry.attributes.normal, P = pa.array, N = na.array;
+  let any = false, changed = false;
   for (const p of mesh.userData.sailParts) {
     const s = p.s, sg = s.geometry; let o = s, shown = sg === p.geo;
     _sbM.identity();
     for (; shown && o && o !== root; o = o.parent) { if (!o.visible) shown = false; else { if (o.matrixAutoUpdate) o.updateMatrix(); _sbM.premultiply(o.matrix); } }
     const a = p.v0 * 3;
-    if (!shown || o !== root) { P.fill(0, a, a + p.n * 3); continue; }   // hidden (or no longer on the boat): a point, nothing drawn
+    if (!shown || o !== root) {   // hidden (or no longer on the boat): a point, nothing drawn
+      if (p.shown !== false) { P.fill(0, a, a + p.n * 3); p.shown = false; changed = true; }
+      continue;
+    }
+    any = true; if (!p.shown) { p.shown = true; changed = true; }
     const sp = sg.attributes.position.array, sn = sg.attributes.normal ? sg.attributes.normal.array : null, e = _sbM.elements;
     _sbN.getNormalMatrix(_sbM); const m = _sbN.elements;
     // the reef points' ribbons (after the grid) are drawn only when the sail's draw range takes them in (reefPoints)
     const nShow = sg.index && sg.drawRange.count < sg.index.count && sg.userData.gridV ? sg.userData.gridV : p.n;
     for (let q = 0; q < p.n; q++) {
       const i = q * 3, j = a + i, r = q < nShow ? i : 0, x = sp[r], y = sp[r + 1], z = sp[r + 2];
-      P[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-      if (!sn) { N[j] = 0; N[j + 1] = 1; N[j + 2] = 0; continue; }
-      const u = sn[r], v = sn[r + 1], w = sn[r + 2];
-      let nx = m[0] * u + m[3] * v + m[6] * w, ny = m[1] * u + m[4] * v + m[7] * w, nz = m[2] * u + m[5] * v + m[8] * w;
-      const l = Math.hypot(nx, ny, nz) || 1; N[j] = nx / l; N[j + 1] = ny / l; N[j + 2] = nz / l;
+      const X = f32(e[0] * x + e[4] * y + e[8] * z + e[12]), Y = f32(e[1] * x + e[5] * y + e[9] * z + e[13]), Z = f32(e[2] * x + e[6] * y + e[10] * z + e[14]);
+      if (P[j] !== X || P[j + 1] !== Y || P[j + 2] !== Z) { P[j] = X; P[j + 1] = Y; P[j + 2] = Z; changed = true; }
+      let nx = 0, ny = 1, nz = 0;
+      if (sn) { const u = sn[r], v = sn[r + 1], w = sn[r + 2]; nx = m[0] * u + m[3] * v + m[6] * w; ny = m[1] * u + m[4] * v + m[7] * w; nz = m[2] * u + m[5] * v + m[8] * w;
+        const l = Math.hypot(nx, ny, nz) || 1; nx = f32(nx / l); ny = f32(ny / l); nz = f32(nz / l); }
+      if (N[j] !== nx || N[j + 1] !== ny || N[j + 2] !== nz) { N[j] = nx; N[j + 1] = ny; N[j + 2] = nz; changed = true; }
     }
   }
-  pa.needsUpdate = true; na.needsUpdate = true;
+  mesh.visible = any;
+  if (changed) { pa.needsUpdate = true; na.needsUpdate = true; }
+  return changed;
 }
 // Shapes the cloth between its three corners.
 //   belly: signed camber as a fraction of the chord, along the sail's own normal (B-A) × (C-A).
@@ -3488,6 +3512,10 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       root.traverse((o) => { if (!o.isMesh || !o.userData.sailK || o.geometry.userData.gridV !== NG) return;
         for (let q = o; q; q = q.parent) if (q === model.hidden) return;
         sails.push(o); });
+      // drawn in this order (with the rig faded the later blend over the earlier): the sails on the masts' pivots, then those
+      // hung in the boat's frame (topsails), the headsails last, as three sorted them one by one from the camera aft of her
+      const rank = (o) => (o === jib || X.heads.some((q) => q.mesh === o) ? 2 : o.parent === root ? 1 : 0);
+      sails.sort((a, b) => rank(a) - rank(b));
       model.sailBatch = null;
       if (sails.length > 1) { const B = makeSailBatch(sails, LOOK); B.material.transparent = true; fadeMats.push(B.material); add(B); model.sailBatch = B; } }
     M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
@@ -3579,6 +3607,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     }
     Object.assign(model, { hull, detail, rig, boomPivot: core.pivot, main: core.sail, jib, ropes, tellMain, tellJibP, tellJibS, extra: X, geom: G });
     model.triangles = { far, near: far + near };
+    if (model.sailBatch) syncSailBatch(model.sailBatch);   // (drawExtraRig copies them again once they are shaped)
   } finally { HL = LINES0; Object.assign(C, keepC); FIN.wood = FIN.metal = 0; }
   return model;
 }
@@ -3678,6 +3707,10 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
   }
 }
 export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear = null) {
+  shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear);
+  if (model.sailBatch) syncSailBatch(model.sailBatch);   // every sail is shaped by now (ocean.js or traders.js before, here the rest)
+}
+function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
   const X = model.extra; if (!X) return;
   if (X.flagEm) model.ensign.material.emissive.copy(X.flagEm).multiplyScalar(flagGlow(glow));
   if (!X.tier) return;

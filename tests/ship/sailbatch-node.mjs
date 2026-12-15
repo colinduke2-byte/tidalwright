@@ -3,8 +3,11 @@
 // Per boat (shipyard.js TIERS), fully upgraded, sailing with her sails up, then reefed (near, and from the helm camera, where the
 // reef points are left out), then lowering them and with them down:
 //   batch    a boat with more than one sail has one batch holding all of them; each sail is on no layer (never drawn itself)
-//   copy     after syncSailBatch each sail's points in the batch are its own points in the boat's frame (as the renderer would
-//            draw the sail), its reef points' ribbons only while its draw range takes them in, and a hidden sail is all one point
+//   copy     after drawExtraRig (which syncs the batch, once a frame, after every sail is shaped: no render hook, so nothing is a
+//            frame late) each sail's points in the batch are its own points in the boat's frame (as the renderer would draw the
+//            sail), its reef points' ribbons only while its draw range takes them in, and a hidden sail is all one point; the
+//            batch is hidden when every sail is, a second sync in the same frame changes nothing (no upload), refitBoatModel
+//            syncs it once, the headsails come last (the order the faded rig blends in) and no ray hits the batch
 //   shader   the batch's shader declares every per-sail value it reads (as varyings) and keeps the cloth shader damage.js patches
 // Exit code 1 on any failure.
 import { register } from 'node:module';
@@ -14,6 +17,7 @@ const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat, createMainClearance } = await import('../../ocean.js');
 const Y = await import('../../shipyard.js');
 const { refitBoatModel, drawExtraRig, syncSailBatch, SAIL_ROWS, SAIL_COLS } = await import('../../ship.js');
+let batchHidden = 0;
 
 const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -12, spawn: { x: 0, z: 0, heading: 0.7 } });
@@ -24,8 +28,8 @@ const advance = (sec, crewed) => { for (let i = 0, n = Math.round(sec / h); i < 
   boat.crewed = crewed; boat.update(h, t, { rudder: 0, trim: 0, crewed }); drawExtraRig(model, st, boat.debug.mainClear, plan, h, t, 0.62, createMainClearance); } };
 const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), v = new THREE.Vector3();
 function check(id, when) {
-  const B = model.sailBatch, root = model.root;
-  syncSailBatch(B);
+  const B = model.sailBatch, root = model.root;   // (drawExtraRig synced it at the end of the last step)
+  let anyShown = false;
   root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert();
   const P = B.geometry.attributes.position.array;
   for (const p of B.userData.sailParts) {
@@ -34,7 +38,7 @@ function check(id, when) {
     if (o !== root) shown = false;
     const nShow = g.drawRange.count < g.index.count ? g.userData.gridV : p.n;
     if (shown && g.userData.reefPts && g.userData.reefPts.length) { if (nShow < p.n) noRibbons++; else ribbons++; }
-    if (!shown) hidden++;
+    if (!shown) hidden++; else anyShown = true;
     rel.multiplyMatrices(inv, s.matrixWorld);
     const S = g.attributes.position.array;
     let worst = 0;
@@ -46,6 +50,10 @@ function check(id, when) {
     checked++;
     if (worst > 1e-4) fail(id, `${when}: a sail in the batch is ${worst.toFixed(4)} m from where it is drawn (${shown ? 'shown' : 'hidden'})`);
   }
+  if (B.visible !== anyShown) fail(id, `${when}: the batch is ${B.visible ? 'drawn' : 'hidden'} with ${anyShown ? 'a sail' : 'no sail'} showing`);
+  if (!B.visible) batchHidden++;
+  const v0 = B.geometry.attributes.position.version;
+  if (syncSailBatch(B) || B.geometry.attributes.position.version !== v0) fail(id, `${when}: a second sync in the same frame uploaded the sails again`);
 }
 for (const T of Y.TIERS) {
   const tier = Y.tierOf(T.id), id = T.id, up = {};
@@ -59,6 +67,10 @@ for (const T of Y.TIERS) {
   if (B.userData.sailParts.length !== sails.length) fail(id, `the batch holds ${B.userData.sailParts.length} of her ${sails.length} sails`);
   for (const s of sails) if (s.layers.mask !== 0) fail(id, 'a sail is still on a layer: it would be drawn twice');
   if (!B.layers.isEnabled(0) || !B.castShadow) fail(id, 'the batch is not drawn in the main pass or casts no shadow');
+  if (B.userData.sailParts.some((p) => p.shown === null)) fail(id, 'refitBoatModel did not sync the batch');
+  { const heads = model.extra.heads.map((q) => q.mesh), at = B.userData.sailParts.map((p) => heads.includes(p.s));
+    if (at.some((h, i) => h && at.slice(i).some((q) => !q))) fail(id, 'a headsail is drawn before another sail in the batch'); }
+  { const hits = []; B.raycast(new THREE.Raycaster(new THREE.Vector3(0, 5, 20), new THREE.Vector3(0, 0, -1)), hits); if (hits.length) fail(id, 'a ray hits the batch'); }
   advance(3, true); check(id, 'sails up');
   boat.reef = 2; if (plan) plan.followReef(2); advance(4, true); check(id, 'reefed');
   st.fine = false; advance(0.5, true); check(id, 'reefed, seen from the helm camera (no reef points)'); st.fine = true;   // (ocean.js viewFade sets it by the camera's distance)
@@ -77,8 +89,9 @@ for (const T of Y.TIERS) {
   for (const k of ['diffuseColor.rgb *= vSailTint;', 'diffuseColor.rgb *= 0.55;', 'twCloth', 'uSailGlow']) if (!sh.fragmentShader.includes(k)) fail('shader', `missing ${k}`);
   if (!sh.uniforms.uSailGlow) fail('shader', 'no uSailGlow uniform');
 }
-console.log(`${checked} sail copies checked (reef points drawn on ${ribbons}, left out on ${noRibbons}; ${hidden} hidden)`);
+console.log(`${checked} sail copies checked (reef points drawn on ${ribbons}, left out on ${noRibbons}; ${hidden} hidden; the whole batch hidden ${batchHidden} times)`);
 if (!ribbons || !noRibbons) fail('cover', 'the reef points\' ribbons were not both drawn and left out');
 if (!hidden) fail('cover', 'no case hid a sail');
+if (!batchHidden) fail('cover', 'no case hid the whole batch (every sail furled)');
 console.log(fails ? `${fails} failures` : 'every boat: one batch for her sails, each sail copied where it is drawn');
 process.exit(fails ? 1 : 0);
