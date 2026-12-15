@@ -11,7 +11,8 @@ const { createSaveFiles } = createRequire(import.meta.url)('../../desktop/saves.
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 const KEY = 'tidewright.save.v1';
-const save = (day) => JSON.stringify({ day, money: day * 10 });
+let stamp = 1_700_000_000_000;
+const save = (day) => JSON.stringify({ day, money: day * 10, savedAt: stamp + day * 60_000 });
 const fakeLocal = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, m }; };
 
 // ---- browser storage ----
@@ -22,7 +23,7 @@ const fakeLocal = () => { const m = new Map(); return { getItem: (k) => (m.has(k
   for (const d of [1, 2, 3, 4]) { t += 60_000; S.setItem(KEY, save(d)); }
   const list = listBackups(S);
   ok('three backups, newest first, each with its in-game day', list.length === 3 && list.map((e) => e.day).join() === '3,2,1', list.map((e) => e.day).join());
-  ok('each backup carries the date it was taken', list.every((e) => Number.isFinite(e.at)) && list[0].at > list[2].at && dateText(list[0].at) !== 'date not kept');
+  ok('each backup carries the date it was saved', list.every((e) => Number.isFinite(e.at)) && list[0].at > list[2].at && dateText(list[0].at) !== 'date not kept');
   ok('the list reads in plain sentence case', list[0].label === 'Day 3' && list[0].usable);
   const before = list.length;
   const r = restoreEntry(S, list[2]);   // go back to day 1 (the oldest)
@@ -37,7 +38,7 @@ const fakeLocal = () => { const m = new Map(); return { getItem: (k) => (m.has(k
   const CK = 'tidewright.save.creative.v1';
   for (const d of [7, 8]) { t += 60_000; S.setItem(CK, save(d)); }
   ok('a creative-sandbox backup is labelled as such', listBackups(S).some((e) => e.key === CK && e.label === 'Creative sandbox, Day 7'));
-  ok('a backup without a kept date says so', (() => { local.removeItem('tidewright.backup.at.' + KEY + '.2'); const e = listBackups(S).find((x) => x.slot === 2); return e && e.at === null && e.sub === 'date not kept'; })());
+  ok('a backup from before saves were stamped says the date is not kept', (() => { local.setItem(backupKey(KEY, 2), JSON.stringify({ day: 5 })); const e = listBackups(S).find((x) => x.slot === 2); return e && e.at === null && e.sub === 'date not kept' && e.label === 'Day 5'; })());
 }
 // ---- the desktop app's files ----
 {

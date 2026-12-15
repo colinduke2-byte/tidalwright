@@ -1017,8 +1017,7 @@ Left out of this brief (PHASE10.md wave 1, item 3): the graphics preset from a f
 Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto main), then:
 - **Restore a backup** (title screen, shown when there is a backup): lists each kept backup with its date and in-game day, asks to confirm, then
   loads it; the current save becomes the newest backup first. `backup-restore.js`, `menu.js` (views `restore`, `confirm-restore`),
-  `save-store.js` (`backupList`, `restoreBackup`; browser storage now keeps a date per backup in `tidewright.backup.at.<key>.<n>`; backups made
-  before this change show "date not kept"), desktop bridge `saves.backups` / `saves.restoreBackup` (ipc `saves:backups`, `saves:restore`).
+  `save-store.js` (`backupList`, `restoreBackup`; every save is now stamped with `savedAt` (state.js save; the date shown), older ones show "date not kept"), desktop bridge `saves.backups` / `saves.restoreBackup` (ipc `saves:backups`, `saves:restore`).
   Test: tests/saves/restore-node.mjs. The menu view itself is not driven by a test (no browser run).
 - **Hired hands at the barque's Fore** (`m3`): `MAST_JOBS` (crew.js) and `MAST_STATIONS` (roster.js). Hired hands only: the co-op seats (`SEATS`)
   still stop at `m2`, so a co-op crewmate cannot take `m3` (that needs a wire change). Check: tests/gear/rules-node.mjs.

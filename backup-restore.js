@@ -1,5 +1,6 @@
 // "Restore a backup" on the title screen (menu.js): which backups there are, how each is described, and the restore itself.
 // The store (save-store.js) keeps the rolling backups; this only reads them and asks it to restore one.
+// A backup's date is the `savedAt` that state.js stamps on every save (the desktop app's files also carry their modified time).
 import { BACKUP_KEYS } from './save-store.js';
 
 const KEY_NAMES = { 'tidewright.save.v1': '', 'tidewright.save.creative.v1': 'Creative sandbox, ' };
@@ -18,10 +19,10 @@ export function listBackups(store, keys = BACKUP_KEYS) {
   for (const key of keys) {
     let list = []; try { list = store.backupList(key) || []; } catch (e) { list = []; }
     for (const b of list) {
-      let day = null, usable = false;
-      try { const g = JSON.parse(b.text); usable = !!g && typeof g === 'object' && !Array.isArray(g); day = usable && Number.isFinite(g.day) ? g.day : null; } catch (e) { usable = false; }
+      let day = null, usable = false, at = Number.isFinite(b.at) ? b.at : null;
+      try { const g = JSON.parse(b.text); usable = !!g && typeof g === 'object' && !Array.isArray(g); day = usable && Number.isFinite(g.day) ? g.day : null; if (usable && Number.isFinite(g.savedAt) && g.savedAt > 0) at = g.savedAt; } catch (e) { usable = false; }
       const what = !usable ? 'Damaged backup' : day != null ? `Day ${day}` : 'Saved game';
-      out.push({ id: `${out.length}`, key, slot: b.slot, at: Number.isFinite(b.at) ? b.at : null, day, usable, label: `${KEY_NAMES[key] || ''}${what}`, sub: dateText(b.at) });
+      out.push({ id: `${out.length}`, key, slot: b.slot, at, day, usable, label: `${KEY_NAMES[key] || ''}${what}`, sub: dateText(at) });
     }
   }
   return out;
