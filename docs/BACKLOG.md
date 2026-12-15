@@ -1491,15 +1491,23 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   shore.js `makePace` and island-life's pace also stop at their next yield once the running taker's grant is used.
 - Rules: the ledger books actual spend (an overrunning step leaves the later takers less). Priority follows what the
   player will see: each take gives the distance of what it builds (in view counts half). A near taker (within 400 m: the
-  town you arrive at, the island you stand on, a reef you dive) is never refused (at least 1 ms, as every slicer before)
-  and keeps its whole ask reserved from the far ones until it has taken; far takers (the veil, distant reefs, the cell
+  town you arrive at, the island you stand on, a reef you dive) is not refused (at least 1 ms, as every slicer before)
+  until the frame is 6 ms over budget; past that only the nearest near taker starts and the others wait a frame. A near taker
+  keeps its whole ask reserved from the far ones until it has taken; far takers (the veil, distant reefs, the cell
   decoration, the map) share what is left, nearest first, and one refused 30 frames in a row goes first, then every 4th
   frame. world.js keeps its own tiles/islands rule and its 3 ms build chunks and takes free (booked, not cut), as with
   the old FRAME_WORK; teleports, priming and the open map take free too.
-- Gullhaven quay probe (3 runs each, main e6281b4 and branch alternating, load 9 to 12; medians): town built in 26
-  frames on both (first ledger: 127); island loaded 139 frames main, 154 branch; frame p50 64.0 / 64.2 ms, p95 142.8 /
-  181.7 ms, worst 521 / 780 ms. Island and p95 are inside the run-to-run spread (main's island 127 to 155 over six
-  runs) but not shown to be no worse; re-measure on a quiet PC.
+- Gullhaven quay probe, 5 runs each, main 646a11e and branch alternating, one browser at a time; load 11 to 15.6 on a
+  4-core box shared with other agents (no run was under 8, none discarded). Medians, main / branch: town built 26 / 26
+  frames (first ledger: 127); island loaded 157 / 160; frame p50 70.2 / 74.7 ms, p95 182.1 / 166.5 ms, worst 623 /
+  716 ms. Worst is one frame per run and spreads 589 to 719 (main) and 440 to 842 (branch).
+- Slowest 2% of frames (self time of every `__tw` update, and the ledger's per-taker spend): the same frames on both
+  sides, arrival (frames 0 to 2) and the town finishing (about 25). The biggest ledger taker in them is the town's own generator
+  step, one step of 126 to 507 ms in frame 1 (main 153 to 315 ms) that no slice can cut; world.js islands 5 to 17 ms
+  (main 9 to 28), the terrain tiles (free, as on main) up to 14 ms, every other
+  taker under 10 ms, no island-life or shore pacing. About two thirds of those frames is
+  outside every update() (render and GC). The over-spend cap found nothing to cut here. To lower the worst frame, split
+  the town's first build step (town.js, both branches).
 - Fixed on the way: reef.js and critters.js started their slice clock before taking, so a tiny budget (sites-node's
   0.001 ms) could build nothing; the clock now starts after the take.
 - Test: tests/region/ledger-node.mjs (spend, near before far, starvation, lazy, free, and the source of every slicer).

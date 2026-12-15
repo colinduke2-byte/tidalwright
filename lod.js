@@ -87,8 +87,9 @@ export function instancesOf(im) {
 // - Actual spend, not the grant: a generator step cannot be interrupted (world.js island steps, corals.js steps of up to
 //   5 ms), so the ledger books what each taker really used, and the takers after it get that much less.
 // - Priority by what the player will see: take(name, own, { d, seen }) says how far (m) from the focus the thing being
-//   built is, and whether it is in view (a view halves the distance). A NEAR taker (within 400 m) is never refused (it
-//   gets at least the 1 ms floor, as every slicer did before the ledger) and, if it built last frame, its whole ask stays
+//   built is, and whether it is in view (a view halves the distance). A NEAR taker (within 400 m) is not refused (it
+//   gets at least the 1 ms floor, as every slicer did before the ledger) until the frame is `capMs` (6) over budget: then
+//   only the nearest near taker still starts, the others wait a frame. If it built last frame, its whole ask stays
 //   reserved from the far takers until it has taken, wherever it runs in the frame. Far takers (the veil, distant reefs,
 //   decoration, the map) share what is left, nearest first: one that built last frame keeps its floor reserved from the
 //   further ones. A taker that gives no distance gets its usual one (REACH: terrain 0, decoration 1000 m, the map 5000 m).
@@ -107,7 +108,7 @@ export function instancesOf(im) {
 export const REACH = { terrain: 0, islands: 0, town: 0, 'island-life': 0, guides: 300, reef: 300, 'reef-life': 300, wrecks: 400, 'kelp-props': 400,
   corals: 300, 'coral-life': 300, zones: 1000, kelp: 1000, critters: 1000, 'guides-site': 1500, landproxy: 2000, veil: 3000, map: 5000 };
 export const NEAR_M = 400;
-export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refeed = 3, nearM = NEAR_M, reach = REACH, now = () => performance.now() } = {}) {
+export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refeed = 3, nearM = NEAR_M, capMs = frameMs, reach = REACH, now = () => performance.now() } = {}) {
   const takers = new Map(), stack = [];
   let frame = 1, spent = 0, budget = frameMs;
   const stats = { frame: 1, spent: 0, budget: frameMs, frames: 0, over: 0, worst: 0, takers: {} };
@@ -115,7 +116,7 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     let T = takers.get(name);
     if (!T) {
       const base = name.split(':')[0];
-      T = { name, base: reach[base] ?? 1000, key: 0, near: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0 };
+      T = { name, base: reach[base] ?? 1000, key: 0, near: false, free: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0 };
       takers.set(name, T); stats.takers[name] = T;
     }
     return T;
@@ -131,6 +132,11 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
       else if (U.hungry >= starve || U.key < T.key) r += Math.min(floorMs, U.own);
     }
     return r;
+  }
+  // the nearest near taker with work (this frame or last): the one the over-spend cap never stops
+  function nearest(T) {
+    for (const U of takers.values()) if (U !== T && U.near && !U.free && U.frame >= frame - 1 && U.key < T.key) return false;   // free ones are not capped
+    return true;
   }
   const L = {
     stats, nearM,
@@ -148,14 +154,18 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
       const T = get(name), o = typeof opt === 'object' && opt ? opt : { free: !!opt };
       if (T.frame === frame) L.begin(budget);   // a second take in one frame: there was no begin(), so this is a new frame
       if (T.frame < frame - 1) T.hungry = 0;    // it had no work for a while: a fresh start
-      T.frame = frame; T.own = own;
+      T.frame = frame; T.own = own; T.free = !!o.free;
       T.key = (Number.isFinite(o.d) ? Math.max(0, o.d) : T.base) * (o.seen ? 0.5 : 1); T.near = T.key <= nearM;
       let g;
       if (o.free) g = own;
       else {
-        const least = Math.min(floorMs, own), first = !T.near && T.hungry >= starve;
+        const least = Math.min(floorMs, own), first = T.hungry >= starve;
+        // over-spend cap: once the frame is `capMs` past its budget, only the nearest near taker (and a starved one) still
+        // starts; the other near takers wait for the next frame, so near work spreads over frames instead of piling up
+        const capped = T.near && !first && spent - budget >= capMs && !nearest(T);
         g = Math.min(own, budget - spent - (first ? 0 : reserved(T)));
-        if (T.near || first) g = Math.max(least, g);
+        if (capped) g = 0;
+        else if (T.near || first) g = Math.max(least, g);
         else if (g < least) g = 0;
         if (first) T.firsts++;
         // fed: hunger resets, except after going first, when it drops back only REFEED frames: a far taker shut out by a
