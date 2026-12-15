@@ -1904,6 +1904,14 @@ New far coral species, data only (docs/PHASE12.md section 4). Nothing at home ch
   8 000 triangles, about 20 to 120 ms each, in line with the home far builds.
 - Test: `tests/region/coral-islands.mjs` (node, about 4 s) builds both from inline records and checks the lagoon depth, the
   closed ring and the Gate, Manta Rock, the Blue Edge, the spring and colony, the steps, the budgets and the far models.
-- Left: a look on Colin's PC (the motu's palms, the Gate's surf gap, the cliffs and colony from the sea); the field blend with
-  task 1.1's seabed (the shape falls to -450 m at 1.25 to 1.6 r) is checked in coral-region.mjs, not here; a line for the
-  test in docs/TESTING.md goes with task 4.1's Phase 12 test map.
+- Integration with task 1.1 (after its merge): the placeholders are replaced. A new pure file, `regions/coral/islands/plan.js`
+  (ringPlan, highPlan; islands/common.js only), says where the generators put things, and both the generators and layout.js read
+  it, so the island SITES (the Gate, Manta Rock, Brightwater at the middle of the largest motu, the spring) are where the shapes
+  are. The generators take the layout's `rim`, `gate`, `motu` (bearing and whole length; counts thinned so the near group stays
+  under 250 000 triangles), `top`, `spring` and `colony`. layout.js: Ringwater r 2100 to 2200, Shearwater r 500 to 450, both
+  `wind: CLIMATE.prevailingDir` and `floor: -34` (seabed.js SHELF: the outer slopes level out on the shelf, so there is no moat
+  between 1.25 and 1.6 r; the Blue Edge is the Long Reef's, as 1.1 has it). The Gate faces the dead lee (1.6 + PI). Ringwater's
+  1.6 r clears the Long Reef's back slope. tests/region/coral-region.mjs: the two WAIT branches are real checks now, plus a check
+  that no placeholder is left and that both islands get the wind and the shelf.
+- Left: a look on Colin's PC (the motu's palms, the Gate's surf gap, the cliffs and colony from the sea); a line for the tests
+  in docs/TESTING.md goes with task 4.1's Phase 12 test map.

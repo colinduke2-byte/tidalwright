@@ -310,6 +310,7 @@ export const MODULES = {
   // Phase 12 task 1.2
   'regions/coral/islands/ringatoll.js': ['global', 'the far coral chain\'s Ringwater generator: the reef ring, three motu, the lagoon and the Gate'],
   'regions/coral/islands/highisle.js': ['global', 'the far coral chain\'s Shearwater Isle generator: a worn high island, its spring and seabird colony'],
+  'regions/coral/islands/plan.js': ['global', 'the far coral chain\'s island plans (pure): where the generators put the Gate, Manta Rock, the motu and the spring; layout.js SITES read them'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

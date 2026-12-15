@@ -6,28 +6,23 @@
 // The islands/ contract: shape(I), build(I, ctx) (a generator), buildFar(I, ctx). Global kits only (shore.js, islands/common.js,
 // ground-paint.js): no home-bound module.
 //
-// The island record: { id, name, kind: 'highisle', x, z, r, seed, wind?, peak? }. wind is the bearing the prevailing wind blows
-// FROM (atlas CLIMATE.prevailingDir; default WIND below); peak the summit height (default 0.26 r). The shape is null past 1.6 r.
+// The island record: { id, name, kind: 'highisle', x, z, r, seed, wind?, top?, spring?, colony?, floor? }. wind is the bearing the
+// prevailing wind blows FROM (atlas CLIMATE.prevailingDir; default WIND in plan.js); top the summit height (default 0.26 r); spring
+// and colony the bearings to them (plan.js highPlan); floor the sea floor the slopes level out on (default -70; layout.js gives
+// the shelf, -34). The shape is null past 1.6 r.
 import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
+import { highPlan } from './plan.js';
 
-export const WIND = 2.0;   // default FROM bearing (rad) when the record gives none
+export { highPlan as plan } from './plan.js';
 
 const slopeLee = profile([[0, -1.4], [10, -5], [40, -14], [100, -30], [220, -52]]);
 const slopeWind = profile([[0, -1.4], [6, -9], [30, -24], [90, -42], [220, -62]]);
 
-/** The plan: coast radius by bearing, wind, the spring and the colony sites (x = sin(th), z = cos(th) as everywhere). */
-export function plan(I) {
-  const Rc0 = I.r * 0.58, W = I.wind ?? WIND, P = I.peak ?? I.r * 0.26, sd = (I.seed || 1) * 0.43;
-  const coastR = (th) => { const c = Math.cos(th), s = Math.sin(th); return Rc0 * (1 + 0.14 * N(c * 1.4 + sd, s * 1.4 - 2) + 0.07 * N(c * 3.3 - 1, s * 3.3 + sd)); };
-  const windward = (th) => 0.5 + 0.5 * Math.cos(th - W);
-  const site = (th, t) => { const R = coastR(th) * (1 - t); return { th, x: I.x + Math.sin(th) * R, z: I.z + Math.cos(th) * R }; };
-  return { Rc0, W, P, coastR, windward, sd, spring: site(W + Math.PI + 0.5, 0.5), colony: site(W + 0.25, 0.1) };
-}
-
 export function shape(I) {
-  const PL = plan(I), Rmax = I.r * 1.6, { P, sd } = PL;
+  const PL = highPlan(I), Rmax = I.r * 1.6, { P, sd } = PL, floor = I.floor ?? -70;
+  const shelf = (h) => (h < floor + 6 ? floor + 6 * Math.exp((h - floor) / 6 - 1) : h);   // the slopes level out on the floor
   function raw(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, th = Math.atan2(dx, dz), Rc = PL.coastR(th), t = 1 - d / Rc, ww = PL.windward(th);
     if (t > 0) {
@@ -42,7 +37,7 @@ export function shape(I) {
     const s = -t * Rc, flat = mix(0.22 * I.r, 8, Math.pow(ww, 1.2));   // metres out from the coast; the fringing flat
     if (s < flat) return mix(-0.5, -1.4, sm(0, 12, s)) + 0.2 * N(x * 0.08, z * 0.08);
     const e = s - flat;
-    return mix(slopeLee(e), slopeWind(e), ww) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e);
+    return shelf(mix(slopeLee(e), slopeWind(e), ww) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e));
   }
   // the spring: a level terrace in the lee valley with a shallow dip for the pool
   const SP = PL.spring, hs = raw(SP.x, SP.z);
@@ -51,7 +46,7 @@ export function shape(I) {
     let h = raw(x, z);
     const ds = Math.hypot(x - SP.x, z - SP.z);
     if (ds < 10) { h = mix(h, hs, 1 - sm(5, 10, ds)); h -= 0.5 * (1 - sm(1.5, 3.4, ds)); }
-    return edgeBlend(h, Math.hypot(dx, dz), I.r, -70);
+    return edgeBlend(h, Math.hypot(dx, dz), I.r, floor);
   }
   const paint = makeGroundPainter({ sand: '#e8d6ac', sandHi: '#f2e4c2', wet: '#bfa57c', shallow: '#e0cfa6', reef: '#cdb88f', deep: '#8f8c7a',
     rock: '#6f6a62', rockDark: '#57534d', beach: 10, beachMax: 2.4, grass: '#6fae5a', grassDark: '#4a8c48', grassLight: '#93c56e', rockSlope: 0.7 });

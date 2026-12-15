@@ -7,9 +7,8 @@
 //    has no NaN out to past the ring, land only at the islands, water deeper than 5 m away from them except on the Long Reef's
 //    crest, every named site (layout.js SITES) at its depth, the Blue Edge past 300 m within 400 m of the crest all along the reef,
 //    the approaches in keel water, and the seabed within 50 m of the open floor at the ring with no step on the way out.
-// 3. Both islands build headless through their kinds (build and buildFar, as world.js Islands drives them). Until task 1.2's
-//    generators land, regions/coral/islands/ holds placeholders (they export PLACEHOLDER): their ground is checked, and the
-//    drawing checks print WAIT instead of running.
+// 3. Both islands build headless through their kinds (build and buildFar, as world.js Islands drives them): task 1.2's real
+//    generators (no placeholder left), every drawing check running.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
@@ -104,8 +103,8 @@ ok('no package file names atlas.js, zones.js, islands-extra/ or a home generator
 const mods = {};
 for (const I of IS) mods[I.kind] = await P.kinds[I.kind]();
 ok('every kind resolves to a module with shape, build and buildFar', IS.every((I) => ['shape', 'build', 'buildFar'].every((f) => typeof mods[I.kind][f] === 'function')));
-const placeholder = (k) => mods[k].PLACEHOLDER === true;
-for (const k of Object.keys(mods)) if (placeholder(k)) console.log(`NOTE  ${k}: the placeholder generator (task 1.2 replaces regions/coral/islands/${k}.js)`);
+ok('the generators are task 1.2\'s, not the placeholders', Object.values(mods).every((m) => m.PLACEHOLDER !== true));
+ok('both islands are told the climate\'s wind and level out on the shelf (seabed.js SHELF)', IS.every((I) => I.wind === CL.prevailingDir && I.floor === SB.SHELF));
 // the field as world.setRegion builds it for a package with a seabed (world.js adopt)
 const F = createField({ kinds: mods, islands: IS, seabed: P.seabed, zones: ZS, mods: false });
 const groundAt = F.groundAt;
@@ -139,7 +138,7 @@ ok('the Blue Edge drops past 300 m within 400 m of the crest (z -3.6 to 3.6 km)'
 // the sites, at their depths
 const depthAt = (x, z) => -groundAt(x, z);
 for (const [id, S] of Object.entries(P.sites)) {
-  const d = depthAt(S.x, S.z), by = S.island ? (placeholder(IS.find((I) => I.id === S.island).kind) ? ' (placeholder shape)' : ' (the generator)') : '';
+  const d = depthAt(S.x, S.z), by = S.island ? ' (the generator)' : '';
   if (S.land) ok(`site ${id}, ${S.name}: land${by}`, d < 0, `${f1(-d)} m`);
   else ok(`site ${id}, ${S.name}: ${S.depth[0]} to ${S.depth[1]} m deep${by}`, d >= S.depth[0] && d <= S.depth[1], `${f1(d)} m`);
 }
@@ -180,7 +179,6 @@ for (const I of IS) {
   for (;;) { const c0 = performance.now(), s = it.next(); worstStep = Math.max(worstStep, performance.now() - c0); steps++; if (s.done) { r = s.value; break; } if (steps > 50000) break; }
   ok(`${I.id}: build() runs to the end (${steps} steps, ${(performance.now() - t0).toFixed(0)} ms, worst step ${worstStep.toFixed(1)} ms)`, !!r && !!r.group && typeof r.update === 'function' && typeof r.dispose === 'function');
   if (!r) continue;
-  if (placeholder(I.kind)) { console.log(`WAIT  ${I.id}: drawing checks (meshes, triangles, NaN, obstacles, buildFar, materials) run once task 1.2's ${I.kind} generator lands`); r.dispose(); continue; }
   let meshes = 0, tris = 0, badPos = 0, far = 0; const mats = new Set();
   r.group.traverse((o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;

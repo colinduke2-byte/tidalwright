@@ -11,6 +11,7 @@
 //
 // Every test reads these from the package (regions/coral/region.js), never as copied numbers.
 import { WRECK } from './wreck.js';
+import { ringPlan, highPlan } from './islands/plan.js';
 
 /** The chain's centre, in global metres (-22 and 19 times 4096: about 119 km from home). Colin's choice; one constant. */
 export const AT = { x: -90112, z: 77824 };
@@ -39,8 +40,13 @@ const LEE = CLIMATE.prevailingDir + Math.PI;   // the way the wind blows toward:
 //              motu: [{ id, name, at (bearing), len (m along the rim) }]; the first is the largest, Brightwater's.
 //   highisle:  top (m, the summit), spring (bearing from the centre to the freshwater spring), colony (bearing to the
 //              seabird cliffs, on the windward side).
+//   both:      wind (the climate's FROM bearing: the Gate, the cliffs and the colony follow it) and floor (the depth the island's
+//              outer slopes level out on: the shelf, seabed.js SHELF, which cannot be imported here as seabed.js imports this file).
+// Task 1.2: the generators read rim, gate, motu (at and len), top, spring and colony through islands/plan.js, which the sites
+// below read too, so every island site is where the generator put it. rimW, gateW and gateDepth are the layout's word only:
+// the generator's flat is 140 to 300 m wide (wider to windward), the Gate 110 m across its floor and about 20 m deep.
 export const ISLANDS = [
-  { id: 'coral-ringwater', name: 'Ringwater', kind: 'ringatoll', x: -1500, z: 300, r: 2100, seed: 1201,
+  { id: 'coral-ringwater', name: 'Ringwater', kind: 'ringatoll', x: -1500, z: 300, r: 2200, seed: 1201, wind: CLIMATE.prevailingDir, floor: -34,
     note: 'A great atoll, a reef ring about 3.5 km across round a clear lagoon, with one deep pass on the lee side and three motu on the rim',
     rim: 1750, rimW: 160, lagoon: [15, 30], gate: LEE, gateW: 120, gateDepth: [10, 22],
     motu: [
@@ -48,7 +54,7 @@ export const ISLANDS = [
       { id: 'little-motu', name: 'The little motu', at: LEE + 1.7, len: 520 },
       { id: 'windward-motu', name: 'The windward motu', at: LEE + 2.95, len: 420 },
     ] },
-  { id: 'coral-shearwater', name: 'Shearwater Isle', kind: 'highisle', x: -4000, z: 4800, r: 500, seed: 1202,
+  { id: 'coral-shearwater', name: 'Shearwater Isle', kind: 'highisle', x: -4000, z: 4800, r: 450, seed: 1202, wind: CLIMATE.prevailingDir, floor: -34,
     note: 'A small, worn high island with a seabird colony on its windward cliffs and a freshwater spring',
     top: 130, spring: LEE + 0.4, colony: CLIMATE.prevailingDir },
 ];
@@ -92,10 +98,13 @@ ZONES.push({ id: 'coral-wreck', name: 'The steamer ground', kind: 'wreck', x: WR
 // Named places the later tasks build on (2.2 the animals, 2.3 the village, 2.6 the wreck), with the depth each should have:
 // depth [min, max] in metres below the surface, or land: true. island: the site lies inside that island's reach, so its ground is
 // the generator's (task 1.2); the others are the seabed's (seabed.js). tests/region/coral-region.mjs checks every one.
-const gate = off(RW, RW.gate, RW.rim), manta = off(RW, RW.gate, RW.rim - 260), bright = off(RW, RW.motu[0].at, RW.rim);
+// The island sites come from the generators' own plans (islands/plan.js): the Gate on its axis at the rim, Manta Rock on the
+// pass's flank, Brightwater at the middle of the largest motu, the spring on its terrace.
+const RP = ringPlan(RW), HP = highPlan(SW);
+const gate = { x: RP.gate.x, z: RP.gate.z }, manta = { x: RP.mantaRock.x, z: RP.mantaRock.z }, bright = { x: RP.motu[0].x, z: RP.motu[0].z };
 export const SITES = {
   gate: { name: 'The Gate', ...gate, depth: RW.gateDepth, island: RW.id },
-  mantaRock: { name: 'Manta Rock', ...manta, depth: [4, 18], island: RW.id },   // a bommie just inside the pass: its top at 4 to 18 m
+  mantaRock: { name: 'Manta Rock', ...manta, depth: [4, 18], island: RW.id },   // a bommie on the pass's flank: its top at 4 to 18 m
   lagoon: { name: 'Ringwater lagoon', x: RW.x, z: RW.z, depth: RW.lagoon, island: RW.id },
   brightwater: { name: 'Brightwater', ...bright, land: true, island: RW.id },
   whaleSharks: { name: 'Off the Gate', ...off(RW, RW.gate, RW.r * 1.6 + 700), r: 600, depth: [20, 60] },   // afternoons (2.2)
@@ -103,7 +112,7 @@ export const SITES = {
   wall: { name: 'The Blue Edge', x: crestX(800) + 320, z: 800, depth: [120, 330] },
   wreck: { name: 'The inter-island steamer', x: WRECKS[0].x, z: WRECKS[0].z, depth: [28, 40] },
   blue: { name: 'The deep blue', x: 5800, z: 0, depth: [500, 2200] },
-  spring: { name: 'Shearwater spring', ...off(SW, SW.spring, SW.r * 0.35), land: true, island: SW.id },
+  spring: { name: 'Shearwater spring', x: HP.spring.x, z: HP.spring.z, land: true, island: SW.id },
 };
 
 // ---- the approaches ------------------------------------------------------------------------------------------------------------
