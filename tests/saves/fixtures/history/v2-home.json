@@ -1,0 +1,110 @@
+{
+ "version": 2,
+ "money": 5200,
+ "time": 350,
+ "day": 31,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [
+  {
+   "id": 7,
+   "speciesId": "blueparrot",
+   "name": "Blue parrotfish",
+   "length": 110,
+   "weight": 14,
+   "method": "rod",
+   "caughtDay": 30,
+   "caughtTime": 400
+  }
+ ],
+ "hold": [
+  {
+   "id": 8,
+   "speciesId": "bluestripedgrunt",
+   "name": "Bluestriped grunt",
+   "length": 30,
+   "weight": 0.9,
+   "method": "rod",
+   "caughtDay": 30,
+   "caughtTime": 400
+  }
+ ],
+ "stats": {
+  "caught": 120,
+  "sold": 95,
+  "earned": 8800,
+  "best": {
+   "greysnapper": 3,
+   "blueparrot": 14
+  }
+ },
+ "explored": "",
+ "waypoint": {
+  "x": 1200,
+  "z": -800
+ },
+ "found": {
+  "place:temple": 5,
+  "place:seacave": 12,
+  "place:bell": 20
+ },
+ "world": {
+  "boat": {
+   "x": 300,
+   "z": 220,
+   "heading": 3,
+   "anchor": 1,
+   "reef": 2
+  },
+  "player": {
+   "mode": "helm",
+   "x": 300,
+   "z": 220
+  }
+ },
+ "journal": {
+  "s": [
+   "blueparrot",
+   "greysnapper"
+  ],
+  "e": {},
+  "r": [],
+  "p": {
+   "blueparrot": [
+    3,
+    5,
+    4,
+    14000,
+    110,
+    30
+   ]
+  },
+  "h": null
+ },
+ "shipsBoat": {
+  "out": 1,
+  "x": 310,
+  "z": 225,
+  "h": 1.1,
+  "tier": 3
+ },
+ "trails": {
+  "found": {
+   "key-loop": 9
+  },
+  "finds": {},
+  "photos": {},
+  "pos": {
+   "key-loop": [
+    120,
+    -45
+   ]
+  }
+ }
+}
