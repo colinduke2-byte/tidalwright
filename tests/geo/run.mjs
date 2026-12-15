@@ -124,7 +124,7 @@ if (on('dunes')) {
     for (let k = 0; k < 80; k++) { tw.advance(0.05); await new Promise((r) => setTimeout(r, 25)); }
     const m1 = meshY(q.x, q.z); tw.advance(0.3); const prompt1 = tw.player.prompt, bag0 = tw.state.g.bag.length;
     tw.pressed.add('KeyE'); tw.advance(1 / 30); tw.pressed.delete('KeyE');
-    const got = tw.state.g.found[q.id], bag1 = tw.state.g.bag.length, saved = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => (localStorage.getItem(k) || '').includes('"found"'))) || '{}');
+    const got = tw.state.g.found[q.id], bag1 = tw.state.g.bag.length, saved = JSON.parse(localStorage.getItem(tw.state.saveKey) || '{}');
     // next day the pit is gone (the dunes moved on)
     tw.state.g.day = day + 1; tw.advance(0.1); const pitNext = q.pit;
     return { day, type: q.type, cover0, g0, m0, g0b, m0b, prompt0, dug, st1, g1, m1, toast1, prompt1, got, bag0, bag1, savedDig: saved.found && saved.found['geo:dig:' + q.k], savedGot: saved.found && saved.found[q.id], pitNext, phase: s.dyn.phase };
@@ -158,7 +158,7 @@ if (on('erupt')) {
     while (s.eruption.state !== 'idle' && t < 160) { tw.advance(0.5); t += 0.5; hold(); }
     out.totalS = t; out.saved = tw.state.g.found['geo:lobe:0']; out.g0 = g0; out.g1 = tw.world.groundAt(S.x, S.z); out.lobes = s.dyn.lobes.length; out.toast1 = s.ui.last.title;
     out.loot = s.volc.set.list.filter((p) => p.id.startsWith('geo:lobe-0-')).map((p) => p.loot);
-    const key = Object.keys(localStorage).find((k) => (localStorage.getItem(k) || '').includes('"found"')); out.inFile = JSON.parse(localStorage.getItem(key)).found['geo:lobe:0'];
+    const key = tw.state.saveKey;   // the real save, not a backup that also holds "found" out.inFile = JSON.parse(localStorage.getItem(key)).found['geo:lobe:0'];
     for (let k = 0; k < 100; k++) { tw.advance(0.05); await new Promise((r) => setTimeout(r, 25)); }
     out.mesh1 = meshY(S.x, S.z); out.mesh2 = meshY(S.x + 4, S.z + 3); out.g2 = tw.world.groundAt(S.x + 4, S.z + 3);
     // the diver in the hot zone during a second eruption: held at the vent by force, how often is he burned?
