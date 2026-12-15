@@ -1104,3 +1104,23 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
   that, so the in-game saving at home is mostly in the first seconds and in the far ships everywhere.
 - Tests: new tests/traders/swing-node.mjs. tests/traders/rules.mjs now expects two meshes per far model (was three): the
   hull and sails are one mesh by design; the other conditions are unchanged.
+
+## Closed beta 0.9.4 published (artifact version 26, 15 December 2026)
+- The Phase 9 demo went out as artifact version 26, "Closed beta 0.9.4", built from main at 8308406. It holds the Phase 9
+  merges listed above: the sail batch with the emblems and numbers painted on it again (wip/p9-calls, wip/p9-sailbatch2),
+  the music key check and the tool bar height (wip/p9-musichud), oars and sweeps clear on every boat that rows
+  (wip/p9-oars, wip/p9-ketchoars), the water seam and seabed lines checks (wip/p9-waterfix), and the yard checks
+  (the smoke judge counts tiers from the boat table; custom.mjs panel checks run frozen). That ended the hold on Phase 10.
+
+## Phase 10 integrated (wip/p10-integrate, 15 December 2026)
+- Landed on one branch from main 8308406, by cherry-pick, in this order: wip/p10-steamready (Steam achievements and stats,
+  rich presence, SAVE_VERSION 2 with save-migrate.js), wip/p10-looseends (restore a backup, hired hands at the barque's
+  Fore m3, index-crew.html made at test time, traders steer clear of spouts; its own copies of the two steamready commits
+  were skipped), wip/p10-padgaps (padbinds.js, padtext.js, photo mode on a pad), wip/p10-store (store shots, ?trailer=1,
+  "What's new", docs/EARLY-ACCESS.md, bench.js, focuspause.js), wip/p10-coopsync (m3 as a co-op seat, a friend's float and
+  stringer), wip/p10-tradercalls (each trader's hull and swinging sails as one mesh). wip/p10-firsthour is not in it.
+- Only docs/BACKLOG.md conflicted (appended sections; both sides kept). index.html merged on its own and keeps
+  whatsnew-ui.js and trailer.js imported before menu.js.
+- Together: m3 is now both a hired hand's mast job (looseends) and a co-op seat (coopsync). The crew.js comment that called
+  m3 "hired hands only" was brought up to date. The "Still open" items in the coop-sync section about hired hands at the
+  Fore and the missing index-crew.html are closed by the loose-ends commits.
