@@ -2227,3 +2227,18 @@ rows are in voyage-polars.json and regatta.js POLARS. Handling uses existing tun
 - Left: a look on Colin's PC at the float end-on (it reads as a dark blade from astern), and the paddles, which are drawn with
   the oar code and stow inside the hull rather than on the platform as the plan describes.
 - Gaps: the float is drawn only, it adds no righting moment or drag; she can heel to starboard as any monohull does.
+
+## Phase 12 task 2.3 follow-up: the coral chain's ground shader link error
+
+- Cause: world.js setRegion (`newTiles`) makes a fresh set of terrain tiles on the one terrain material at every region switch, and
+  terrain.js `createTerrainTiles` called `patchWetSand` each time, so the wet-sand and far-shore code went into the shader once per
+  switch (`vTwShoreK`, `twWetK` and the rest declared twice: the program fails to link). The program cache key (`tw-tw-terrain-...`)
+  does not change with the patch, so a program already built at home was reused and nothing showed; starting straight in a region
+  (`?region=coral`) built the program from the doubled patch. Nothing coral-specific (look, seabed, origin) was involved.
+- Fix: `patchWetSand` patches a material once (a WeakSet). Home and the proving ground get the same single patch as before.
+- Tests: tests/shore/far-shore.mjs checks three sets of tiles on one material patch it once (fails on main: twWetK 3).
+  tests/region/coral-village-walk.mjs no longer allows the error as KNOWN: no console errors at all.
+- The Blue Edge at 25 m (crestX(800) + 245, looking west and down, 11:00): the terrain now draws there, but the view still reads as
+  nearly empty blue: the floor and terrace take the water's own blue, low-poly coral heads show only as dark shapes, and bluewater.js
+  (sea depth 48 m under the diver, k about 0.55) lays its veil 4 m over the highest nearby seabed. The wall-dive look is not
+  explained by the shader error; it needs a look at the deep-water tint and the veil over a wall.

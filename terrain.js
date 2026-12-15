@@ -588,7 +588,13 @@ export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
   out[o] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.r))) * 255); out[o + 1] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.g))) * 255); out[o + 2] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.b))) * 255);
   out[o + 3] = Math.round(beach * 63) * 4 + Math.round(Math.min(1, surf) * 3);
 }
+// Once per material: world.js makes a fresh set of tiles on the one terrain material at every region switch (setRegion), and
+// a second patch would declare vTwShoreK, twWetK and the rest twice. The program cache key does not change with the patch, so
+// that only showed when a region was entered before the home ground's program was built (index.html?region=coral).
+const wetPatched = new WeakSet();
 function patchWetSand(material) {
+  if (wetPatched.has(material)) return;
+  wetPatched.add(material);
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev.call(material, shader, renderer);

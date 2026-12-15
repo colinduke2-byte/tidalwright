@@ -114,6 +114,14 @@ ok(rows.volcano.surf > 0.5 && rows.whalebone.surf > 0.5 && rows.kelprock.surf > 
   ok(sh.vertexShader.includes('aShore') && sh.fragmentShader.includes('twFsNoise') && sh.fragmentShader.includes('uFsPx') && sh.uniforms.uFsNear && sh.uniforms.uWet, 'the terrain shader draws the far shore (and still the wet sand)');
   ok(T.FAR_SHORE.near[0] >= 100, 'nothing is added close by (the real beach is there)');
   tiles.dispose();
+  // a region switch makes fresh tiles on the same material (world.js setRegion): the patch goes in once, or the program fails to link
+  const again = T.createTerrainTiles({ field, material: mat, parent }), again2 = T.createTerrainTiles({ field, material: mat, parent });
+  const sh2 = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <opaque_fragment>' };
+  mat.onBeforeCompile(sh2, null);
+  const count = (s, w) => s.split(w).length - 1;
+  ok(count(sh2.fragmentShader, 'float twWetK') === 1 && count(sh2.fragmentShader, 'varying vec2 vTwShoreK') === 1 && count(sh2.vertexShader, 'attribute vec4 aShore') === 1,
+    `three sets of tiles on one material patch its shader once (twWetK ${count(sh2.fragmentShader, 'float twWetK')}, vTwShoreK ${count(sh2.fragmentShader, 'varying vec2 vTwShoreK')})`);
+  again.dispose(); again2.dispose();
 }
 console.log(fails ? `${fails} check(s) failed` : 'far shore: all checks pass');
 process.exit(fails ? 1 : 0);
