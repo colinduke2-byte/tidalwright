@@ -67,7 +67,7 @@ if (only.includes('beg')) {
 if (only.includes('market')) {
   await ev(() => {
     const tw = window.__tw; tw.state.newGame(); tw.state.g.money = 120; tw.pet.debug.setOverride('noBirds', true);
-    tw.player.setMode('walk', { x: tw.market.stall.front.x, z: tw.market.stall.front.z }); tw.advance(0.5); tw.market.open();
+    tw.player.setMode('walk', { x: tw.market.stall.front.x, z: tw.market.stall.front.z }); tw.advance(0.5); tw.market.unlockAll(); tw.market.open();
     tw.camera.fov = 38; tw.camera.updateProjectionMatrix();
   });
   await h.page.click('.twm-tabs button[data-tab="pet"]');

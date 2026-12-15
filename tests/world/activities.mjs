@@ -87,7 +87,7 @@ if (want('beach')) {
     out.left = A.findsOn(home).length;
     // sell the pocket on the market's Shore tab
     S.g.activities.pocket = { corknetfloat: 3, lead: 0 }; const m0 = S.g.money;
-    tw.market.open(); const tabs = [...document.querySelectorAll('.twm-tabs button')].map((b) => b.textContent); out.tabs = tabs;
+    tw.market.unlockAll(); tw.market.open(); const tabs = [...document.querySelectorAll('.twm-tabs button')].map((b) => b.textContent); out.tabs = tabs;
     document.querySelector('.twm-tabs button[data-tab="shore"]').click(); const html = document.querySelector('.twm-body').innerHTML; out.shoreHasPocket = /Cork net float/.test(html);
     document.querySelector('[data-act="shore-sellall"]').click(); out.sold = S.g.money - m0; tw.market.close();
     out.reload = (() => { const g = JSON.parse(JSON.stringify(S.g)); return g.activities.beach.gen.home; })();

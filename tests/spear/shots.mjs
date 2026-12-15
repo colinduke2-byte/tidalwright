@@ -39,6 +39,6 @@ await h.adv(3); await setup(2, 5, 22, { float: true, tip: 'slip', seed: 0 }); aw
 if (f) { await h.ev(() => { for (let i = 0; i < 75; i++) { __tw.player.breath = 1; __tw.advance(1 / 30); } const T = __tw, S = T.player.debug.spear, P = T.player.position; T.cam.reset(Math.atan2(S.pos.x - P.x, S.pos.z - P.z), -0.25); T.cam.settle(); T.advance(1 / 30); }); await shot('6-big-fish-float-line'); await until(['hand', 'lost'], 900); await shot('6b-after-the-fight'); }
 else console.log('no fight this time', await h.ev(() => JSON.stringify(__tw.player.debug.spear.shot)));
 // 7 the market tab
-await h.ev(() => { const T = __tw; T.life._kg = 0; T.state.g.money = 400; T.market.open?.(); });
+await h.ev(() => { const T = __tw; T.life._kg = 0; T.state.g.money = 400; T.market.unlockAll?.(); T.market.open?.(); });
 const tab = await h.page.$('[data-tab="spear"]'); if (tab) { await tab.click(); await shot('7-market-spear-gear'); } else console.log('market tab not found (market.open missing?)');
 await h.close();
