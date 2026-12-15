@@ -14,6 +14,7 @@ export const NOTES = [
     items: [
       { head: 'Voyages', text: 'Open the world chart from the map, pick a harbour and set a waypoint. The planner shows the distance, the time at sea and a forecast of the weather fronts on the way.' },
       { head: 'Standing a watch', text: 'On open water, with the wind vane or course keeper set, stand a watch from the pause menu. She holds her course and sails 30 times faster, and any key takes the helm back.' },
+      { head: 'Stores', text: 'Water and food run down once you sail out of a region onto the open sea, and the cook takes fish from the hold when the food runs low.' },
       { head: 'Gear and weather', text: 'The shipwright sells a sea anchor, a log line, a chronometer and a long-voyage hold. With a sea anchor you can sleep on the open sea, more than 3 km from land. A barometer warns of fronts ahead.' },
       { head: 'Meetings at sea', text: 'Away from home you may meet becalmed traders, dismasted boats and castaways, as well as whales, squalls and bottles with notes.' },
       { head: 'Co-op voyages', text: 'Friends can cross with you. A friend left behind when you make landfall can choose Join the fleet from the pause menu.' },

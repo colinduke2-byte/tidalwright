@@ -1881,3 +1881,27 @@ New far coral species, data only (docs/PHASE12.md section 4). Nothing at home ch
   copy of the validator that reads `[...default, ...FAR_CORAL]`: No errors. Worth making `validate.mjs` do this (not done: not in task).
 - Left for task 1.4 / region: none of the new species spawn anywhere until the region's `life.species` lists them; fight.js
   uses its generic profile for them (fight-model.mjs passes).
+
+## The voyage starts in play (wip/p11-voyfix, before Phase 12 task 3.1)
+- The bug: in play `state.g.voyage` only existed during a watch. voyage.js made it when a watch started (`W.made`) and cleared
+  it when the watch ended, and nothing else made one, so the stores, morale, the cook, landfall, the becalmed trader's water,
+  the log line, chronometer and hold, and the planner's "Stores aboard" row never ran outside tests. voyage-e2e.mjs set
+  `g.voyage` by hand, which hid it.
+- The fix (voyage.js `lifecycle`): a voyage is made on the step the region goes from a content region (home included) to the
+  open sea. A watch that carries her over the ring turns its own record into the voyage (its leg of the route log keeps going,
+  now marked with the voyage). `from` is the region she left; `to` and `dest` come from the planner's waypoint when it is in
+  another region. The stores are provisioned then (createStores, as before). It lasts across watches, sleep and saves until
+  landfall (unchanged), back in the region she left included. Solo and the host only: a co-op guest never makes one.
+- The planner's waypoint for another region now carries its global place (`gx, gz`, worldchart.js); voyage.js `destination()`
+  uses it, so a cross-region voyage gets its route fronts (before, it got none in play). A home harbour picked from another
+  region is no longer stored as a waypoint local to that region (map.js `setWaypoint` marks the current region).
+- The wayfinder clash in the brief is not real: wayfinder.js's star path is `state.g.wayfind.voyage` (its `g` is
+  `state.g.wayfind`), a different object from `state.g.voyage`, and save-migrate.js only touches the top-level one. Nothing
+  was renamed and no save step was added; tests/voyage/lifecycle.mjs checks that a star path starts and lapses without
+  touching `g.voyage`.
+- Tests: tests/voyage/lifecycle.mjs (new, node, no hand-set record); tests/region/voyage-e2e.mjs now sets the planner's
+  waypoint instead of `g.voyage` for both passages and counts the stores from the ring crossing. docs/PLAYER-GUIDE.md section
+  13 and the 0.9.5 What's new notes say how a voyage starts and that the stores run down.
+- Left: a guest has no voyage of its own, so "Join the fleet" charges no stores (it never did in play); the voyage-less sea save
+  of an older build (none was released) gets no voyage until she next crosses a ring. Colin's PC: a crossing to the proving
+  ground and back with the HUD stores line and the planner's "Stores aboard" row.

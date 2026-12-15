@@ -3,13 +3,13 @@
 // game runs them, and a save at sea with a reload from it in the middle. One headless browser, a few minutes:
 //   node --import ./tests/zone/on-index.mjs tests/region/voyage-e2e.mjs
 // The flow: a new game at home; the boat is put at the helm 900 m inside the home ring with the course keeper holding the bearing of
-// Tern Cay; g.voyage = { from, to, seed, day0, stores, legKm, dest } (dest in global metres, as voyage.js destination() reads it); the
-// watch is started through voyage.start() (the call the pause menu's "Stand a watch" makes); the boat sails the watch's own passage
+// Tern Cay; the waypoint set as the world chart's planner sets it (g.waypoint = { region, x, z, gx, gz }; no g.voyage is set by hand:
+// voyage.js makes the voyage when the watch carries her over the home ring, and provisions its stores there); the watch is started through voyage.start() (the call the pause menu's "Stand a watch" makes); the boat sails the watch's own passage
 // step (boat.update is the passage, 30 x the polar) one 1/30 s step a frame near a ring and one 0.1 s step (the largest the passage
 // takes) between, drawing off. At sea 42 km out, the game is saved, the page reloaded and Continue clicked (a real click): the save
 // holds the region and the origin, and the page loads straight into the open sea; then the voyage goes on to the cay's ring, and Tern
-// Cay loads. She anchors off the cay and landfall closes the voyage by itself (g.voyage = null); a second voyage with the cay's
-// harbour as its start and home as its dest sails back (tacking), anchors off the atoll, and home is checked against how it was.
+// Cay loads. She anchors off the cay and landfall closes the voyage by itself (g.voyage = null); a second voyage, made the same way
+// when she leaves the cay's ring with a waypoint at home, sails back (tacking), anchors off the atoll, and home is checked against how it was.
 // Checks: no console errors; the region at each stage; the save's region and origin (origin + local = her global place); no frame at
 // home after Continue; the stores went down by the crew-days the game clock says; the route log has the legs, one per voyage however
 // often the watch is stood again; after the reload the place, the region, the origin, the watch, the stores, the route log and the
@@ -113,18 +113,19 @@ const r0 = await h.ev(async () => {
   E.t0 = out.t0 = { day: g.day, time: g.time }; out.field0 = E.fieldHash();   // (the sea floor moves with the game clock, so the end is hashed at the same clock)
   out.ids0 = { islands: Rg.islands() === HOME.atlas.islands, zones: Rg.zones() === HOME.atlas.zones };
   out.homeRing = ringOf(HOME); out.testRing = ringOf(TEST);
-  // set sail: the helm 900 m inside the home ring, the cay is the destination (global metres, as voyage.js reads g.voyage.dest)
+  // set sail: the helm 900 m inside the home ring, the cay is the destination (the planner's waypoint: local to its region, and gx, gz global)
   const cay = TEST.atlas.islands[0], to = { x: TEST.at.x + cay.x - 450, z: TEST.at.z + cay.z };   // 450 m west of the cay, the way crossing.mjs arrives
   E.to = to; out.to = to;
   B.position.set(out.homeRing - 900, 0, -1500); B.speed = 3;
   E.hdg = E.setCourse(to);
   tw.cam.reset(E.hdg); tw.cam.settle();
   for (let i = 0; i < 90; i++) E.frame();   // the vane settles her on the course, under sail
-  g.voyage = { from: 'home', to: 'test', seed: 4242, day0: g.day, stores: { water: 5, food: 6 }, legKm: 0, dest: to };   // (a fixed seed: the fronts and the open-sea encounters are the same every run)
+  g.waypoint = { x: to.x - TEST.at.x, z: to.z - TEST.at.z, region: 'test', gx: to.x, gz: to.z };   // (worldchart.js setWaypoint; the seed comes from the game clock, the same every run)
+  out.noVoyage = g.voyage == null;
   out.can = E.V.canStart();
   return out;
 });
-ok('a new game starts at home with no voyage', r0.newGame);
+ok('a new game starts at home with no voyage', r0.newGame && r0.noVoyage);
 ok('the home atlas arrays are the home package\'s', r0.ids0.islands && r0.ids0.zones);
 ok('the watch can be stood: the cay is the destination, the vane holds her, open water, no storm', r0.can.ok, r0.can.text);
 
@@ -134,21 +135,25 @@ const L1 = await h.ev(async () => {
   E.leg = 'on watch at home';
   const r = V.start(); out.started = r.ok && V.on; out.startText = r.text;
   out.watch0 = V.watch && { hdg: V.watch.hdg, compass: V.watch.compass };
-  out.gameSecStart = E.gsec(); E.gameSecSum = 0;
-  out.stores0 = { ...g.voyage.stores };
+  out.gameSecStart = E.gsec();
+  out.madeAtHome = !!(g.voyage && g.voyage.watch && g.voyage.watch.made && !g.voyage.stores);   // at home the watch has only its own record
   for (let i = 0; i < 15; i++) E.frame();
-  out.stores1 = { ...g.voyage.stores, full: undefined };
   out.fronts = tw.weather.fronts.length; out.wxVoyage = !!tw.weather.voyage;
   out.route = g.voyage.route || null;
   // out of home across its ring: one 1/30 s step a frame
   E.leg = 'leave home'; out.left = await E.sail(() => Rg.REGION.id === 'open', 6000, { h: 1 / 30 });
   out.regionAfterLeave = Rg.REGION.id; out.autoShift = O.AUTO_SHIFT.on; out.hidden = E.HH.hiddenAway().length;
+  E.gameSecSum = 0;   // the stores count from here: the voyage was made and provisioned on the step she crossed
+  const v = g.voyage; out.voyage = v && { from: v.from, to: v.to, made: !!(v.watch && v.watch.made), sea: v.sea, dest: v.dest, stores: v.stores && { ...v.stores } };
   out.onWatch = V.on; out.at = E.gl();
   return out;
 });
 ok('standing a watch from voyage.start() (the pause menu\'s call) put her on watch', L1.started, L1.startText);
-ok('the voyage has its weather: route fronts set from g.voyage.dest', L1.wxVoyage, `${L1.fronts} fronts`);
-ok('the stores are as provisioned at the start', L1.stores0.water === 5 && L1.stores0.food === 6, JSON.stringify(L1.stores0));
+ok('the watch at home has its own record only (no voyage yet, no stores)', L1.madeAtHome);
+ok('the voyage has its weather: route fronts set from the planner\'s waypoint', L1.wxVoyage, `${L1.fronts} fronts`);
+{ const v = L1.voyage, st = v && v.stores;
+  ok('over the ring the watch\'s record became the voyage: from home to the proving ground, out at sea, bound for the waypoint', v && !v.made && v.from === 'home' && v.to === 'test' && v.sea === 1 && v.dest && v.dest.x === r0.to.x && v.dest.z === r0.to.z, JSON.stringify(v));
+  ok('the stores were provisioned as she crossed (the cask full, food aboard)', st && st.full && st.water === st.full.water && st.food > 0, JSON.stringify(st)); }
 ok('region at sea: crossed home\'s ring into the open sea on watch, AUTO_SHIFT on, home\'s meshes hidden', L1.left && L1.regionAfterLeave === 'open' && L1.autoShift && L1.hidden >= 15, `${L1.regionAfterLeave} hidden ${L1.hidden}`);
 ok('still on watch across the ring', L1.onWatch, JSON.stringify(L1.at));
 
@@ -273,7 +278,7 @@ const M1 = await h.ev(async () => {
 });
 // the page was reloaded once: the game days counted in E before the reload are in `frames1.sum`, those after the reload in M1.gameDays
 const totalDays = (frames1.sum) / 1200 + M1.gameDays;
-const used = M1.stores ? 5 - M1.stores.water : NaN, usedFood = M1.stores ? 6 - M1.stores.food : NaN;
+const st0 = L1.voyage.stores, used = M1.stores ? st0.water - M1.stores.water : NaN, usedFood = M1.stores ? st0.food - M1.stores.food : NaN;
 console.log(`  game days sailed ${totalDays.toFixed(3)} (${frames1.sum.toFixed(0)} s before the reload, then ${(M1.gameDays * 1200).toFixed(0)} s); crew ${M1.crew}; stores used: water ${used.toFixed(3)}, food ${usedFood.toFixed(3)}; legKm ${M1.legKm}`);
 ok('the stores went down by the expected crew-days (game days x crew), water and food', M1.crew >= 1 && Math.abs(used - totalDays * M1.crew) < 0.03 * Math.max(1, totalDays) + 0.02 && Math.abs(usedFood - totalDays * M1.crew) < 0.03 * Math.max(1, totalDays) + 0.02, `${used.toFixed(3)} / ${usedFood.toFixed(3)} vs ${(totalDays * M1.crew).toFixed(3)}`);
 ok('a day-long passage: about one game day for the 106 km, not seconds', totalDays > 0.6 && totalDays < 1.6, `${totalDays.toFixed(3)} days`);
@@ -307,32 +312,35 @@ ok('no console errors at the cay', h.errors.length === 0, h.errors.slice(0, 4).j
 const H1 = await h.ev(async () => {
   const E = window.__e2e, { V, Rg, O, tw, B, TEST, W, L, HOME, STO } = E, g = tw.state.g, out = {};
   const to = { x: 4000, z: -1500 };   // home waters, inside the ring on the east side (global = local at home)
-  E.to = to; E.gameSecSum = 0; const before = E.gsec();
+  E.to = to; const before = E.gsec();
   // leave the cay's neighbourhood westward at 1/30 s steps to the cay's ring; the keeper holds the bearing of home
   B.setAnchor(false); B.position.set(-E.ringOf(TEST) + 900, 0, 0); B.speed = 3;   // (the anchor comes up: she anchored for the landfall)
   const hdg = E.setCourse(to); tw.cam.reset(hdg); tw.cam.settle();
-  g.voyage = { from: 'test', to: 'home', seed: 2424, day0: g.day, stores: { water: 5, food: 6 }, legKm: 0, dest: to };
+  out.noVoyage = g.voyage == null;
+  g.waypoint = { x: to.x, z: to.z, region: 'home', gx: to.x, gz: to.z };   // the planner's waypoint at home, set from another region (worldchart.js)
   for (let i = 0; i < 30; i++) E.frame();
   out.enc = JSON.stringify(tw.encounters.active); out.sea = JSON.stringify(tw.encounters.seaActive ? tw.encounters.seaActive() : null);
   for (let i = 0; i < 6000 && !V.on; i++) { E.steer(to); if (E.ensureWatch()) break; E.frame(0.1); if (i % 10 === 0) await E.tick(); }   // (an encounter near the boat holds a watch back until it is over)
   out.can = V.on ? { ok: true, text: '' } : V.canStart(); out.started = V.on; out.waited = E.n;
-  E.gameSecSum = 0; out.stores0 = { ...g.voyage.stores };
   E.leg = 'leave test'; out.left = await E.sail(() => Rg.REGION.id === 'open', 6000, { h: 1 / 30, to });
   out.regionLeave = Rg.REGION.id; out.autoShiftLeave = O.AUTO_SHIFT.on;
+  E.gameSecSum = 0; { const v = g.voyage; out.stores0 = v && v.stores ? { ...v.stores } : null; out.voyage = v && { from: v.from, to: v.to, made: !!(v.watch && v.watch.made), dest: v.dest }; out.vid = v ? `${v.seed >>> 0}/${v.day0 | 0}/${v.from}` : ''; }
   for (let i = 0; i < 20; i++) { E.frame(); if (i % 5 === 0) await E.tick(); }
   E.leg = 'open sea home'; out.homeBound = await E.sail(() => Math.hypot(...E.gl()) < E.ringOf(HOME) + 2500, 30000, { h: 0.1, batch: 10, to });
   E.leg = 'arrive home'; out.home = await E.sail(() => Rg.isHome(), 6000, { h: 1 / 30, to }); out.tacks = E.tacks || 0;
   out.region = Rg.REGION.id; out.origin = [O.ORIGIN.x, O.ORIGIN.z]; out.autoShift = O.AUTO_SHIFT.on; out.hidden = E.HH.hiddenAway().length;
   out.onWatch = V.on; out.at = E.gl();
   out.days = E.gameSecSum / STO.DAY; out.stores = g.voyage && g.voyage.stores ? { water: g.voyage.stores.water, food: g.voyage.stores.food } : null; out.crew = V.stores.view() ? V.stores.view().crew : 1;
-  out.legs = g.chart.log.length; out.voyLegs = g.chart.log.filter((l) => l.vid && l.vid.startsWith('2424/')).length;
+  out.legs = g.chart.log.length; out.voyLegs = g.chart.log.filter((l) => l.vid && l.vid === out.vid).length;
   return out;
 });
 console.log(`  return: ${H1.days.toFixed(3)} game days, stores ${JSON.stringify(H1.stores0)} -> ${JSON.stringify(H1.stores)}`);
 ok('the return voyage started on watch from the proving ground', H1.can.ok && H1.started, `${H1.can.text} (encounters ${H1.enc} sea ${H1.sea})`);
 ok('region at each stage: left the proving ground into the open sea, AUTO_SHIFT on', H1.left && H1.regionLeave === 'open' && H1.autoShiftLeave);
+ok('the return voyage was made as she left the proving ground: from it, bound home, provisioned (none set by hand)', H1.noVoyage && H1.voyage && !H1.voyage.made && H1.voyage.from === 'test' && H1.voyage.to === 'home' && H1.voyage.dest && H1.voyage.dest.x === 4000 && H1.stores0 && H1.stores0.full, JSON.stringify([H1.voyage, H1.stores0]));
 ok('region at each stage: back at home: region home, origin 0, AUTO_SHIFT off, nothing hidden', H1.home && H1.region === 'home' && H1.origin[0] === 0 && H1.origin[1] === 0 && !H1.autoShift && H1.hidden === 0, `${H1.region} origin ${H1.origin} hidden ${H1.hidden}`);
-ok('the stores went down on the way home by game days x crew', H1.stores && Math.abs((5 - H1.stores.water) - H1.days * H1.crew) < 0.03 * Math.max(1, H1.days) + 0.02 && Math.abs((6 - H1.stores.food) - H1.days * H1.crew) < 0.03 * Math.max(1, H1.days) + 0.02, `water -${(5 - H1.stores.water).toFixed(3)} food -${(6 - H1.stores.food).toFixed(3)} vs ${(H1.days * H1.crew).toFixed(3)}`);
+{ const s0 = H1.stores0 || { water: NaN, food: NaN };
+  ok('the stores went down on the way home by game days x crew', H1.stores && Math.abs((s0.water - H1.stores.water) - H1.days * H1.crew) < 0.03 * Math.max(1, H1.days) + 0.02 && Math.abs((s0.food - H1.stores.food) - H1.days * H1.crew) < 0.03 * Math.max(1, H1.days) + 0.02, `water -${(s0.water - H1.stores.water).toFixed(3)} food -${(s0.food - H1.stores.food).toFixed(3)} vs ${(H1.days * H1.crew).toFixed(3)}`); }
 ok('the route log has the legs of both passages', H1.legs >= 2, `${H1.legs} legs`);
 ok('a tacked passage is one leg in the route log (the watches of one voyage carry on one leg)', H1.voyLegs === 1, `${H1.voyLegs} legs for the return voyage, ${H1.tacks} tacks, ${H1.legs} legs in all`);
 
