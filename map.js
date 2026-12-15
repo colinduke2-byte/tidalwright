@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): the home pins and places show only in the home sea
+import { frameBudget } from './lod.js';   // the frame's one build ledger
 
 const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
 const REVEAL_SEA = 300, REVEAL_FOOT = 130;                       // metres revealed around the boat and around you on foot
@@ -249,10 +250,16 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     if (probeLand(r)) { r.mode = 'sampling'; r.row = 0; r.h = new Float32Array(r.N * r.N); if (!queue.includes(r)) queue.push(r); }
     else { r.mode = 'fallback'; r.probeT = 5; }
   }
-  /** Spend about `budget` ms sampling groundAt and painting the island canvases. */
-  function buildSome(budget, dt) {
-    const t0 = performance.now();
+  /** Spend about `budget` ms sampling groundAt and painting the island canvases: a slice of the frame's build ledger
+   *  (lod.js), or the whole `budget` when free (the map is open). */
+  function buildSome(budget, dt, free = false) {
     for (const r of recs.values()) if (r.mode === 'fallback') { r.probeT -= dt; if (r.probeT <= 0) { r.mode = 'new'; startRec(r); } }
+    if (!queue.length) return;
+    budget = frameBudget.take('map', budget, free);
+    try { buildIn(budget); } finally { frameBudget.spend('map'); }
+  }
+  function buildIn(budget) {
+    const t0 = performance.now();
     while (queue.length && performance.now() - t0 < budget) {
       const r = queue[0], { N, h } = r;
       if (r.mode === 'sampling') {
@@ -791,7 +798,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
         toastT -= dt;
         if (toasts.length && toastT <= 0 && time > 2.5) { state.emit('message', toasts.shift()); toastT = 3.4; }
       }
-      buildSome(isOpen ? 20 : 3, dt);
+      buildSome(isOpen ? 20 : 3, dt, isOpen);
       lastSigCheck += dt;
       if (lastSigCheck > 5) { lastSigCheck = 0; const p = derivePlaces(world, market), s = sigOf(p); if (s !== placesSig) { placesList = p; placesSig = s; homeReveal(); mark(); } }
       if (isOpen && state.paused) api.close();

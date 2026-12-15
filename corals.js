@@ -20,7 +20,7 @@
 // the swell, anemone tentacles writhe) and their polyps open at night and fluoresce in the dive light's beam.
 // Conventions: y up, sea level y = 0, metres. No allocation per frame.
 import * as THREE from 'three';
-import { sliceMs } from './lod.js';
+import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 
 // Real sizes for the coral kit (Phase 9, wave 2): the tallest and widest a colony grows on these reefs, in metres.
@@ -1485,11 +1485,11 @@ export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, isl
         if (s.state !== 'out' && d > dropR) drop(s);
         else if (s.state === 'out' && d < loadR) {
           s.state = 'building';
-          const job = { id: s.id, gen: buildSiteGen(s, { groundAt }), done(reef) { s.job = null; install(s, reef); } };
+          const job = { id: s.id, x: s.x, z: s.z, gen: buildSiteGen(s, { groundAt }), done(reef) { s.job = null; install(s, reef); } };
           s.job = job; jobs.push(job);
         }
       }
-      runJobs(sliceMs(budgetMs * 0.67));   // performance: one step can take 5 ms, so new ones start only in the first 2 ms; less still when world.js built this frame
+      if (jobs.length) frameBudget.run('corals', budgetMs * 0.67, runJobs, { d: jobs[0].x != null ? Math.hypot(jobs[0].x - focus.x, jobs[0].z - focus.z) : undefined });   // performance: one step can take 5 ms, so new ones start only in the first 2 ms; less (or none) when the frame's ledger (lod.js) is spent
       let n = 0; for (const s of sites) if (s.state === 'in') n++; stats.loaded = n;
       pools.refresh(camera, dt);
       stats.items = pools.count();

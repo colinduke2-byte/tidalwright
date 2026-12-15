@@ -7,7 +7,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
-import { createChunkedInstances, sunShadowHalf, shadowNear, FRAME_WORK } from './lod.js';
+import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
 import * as KEY from './keyplan.js';   // Driftwood Key's shape, terraces, paths and plant zones (layout wave W2)
@@ -656,9 +656,11 @@ export function createWorld(scene, opts = {}) {
       tiles.lowSea = SHARED.diveMix.value < 0.01 && SHARED.uw.value.x < 0.5 && _focus.y > -0.6;   // performance: seen from above the water (not the clear dive view) the sea floor is drawn at half resolution
       tiles.underwater = SHARED.uw.value.x > 0.5;
       if (!sunSet) { sunSet = true; tiles.setSun(SHARED.sunDir.value, sunShadowHalf(root)); }
-      tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs);   // while an island builds, the two budgets share the frame (they used to add up to 10 ms)
+      // While an island builds, the two budgets share the frame (they used to add up to 10 ms). They come first in the frame's
+      // build ledger (lod.js frameBudget): booked there as free takers on this rule of their own, so the builders after them
+      // share what is left, as with the old FRAME_WORK.
+      tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
       islands.update(dt, t, _focus);
-      FRAME_WORK.ms = tiles.stats.buildMs + islands.stats.stepMs;
       if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
@@ -770,7 +772,7 @@ class Islands {
     }
     const L = this.list.find((E) => E.state === 'loading');
     this.stats.stepMs = 0;
-    if (L) { const t0 = performance.now(); this.step(L, budget); this.stats.stepMs = performance.now() - t0; }
+    if (L) { const ms = frameBudget.take('islands', budget, true); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
   }
   start(E) {
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;

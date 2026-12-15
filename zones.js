@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, ISLANDS, inShape } from './atlas.js';
 import { SITES } from './sealife.js';
+import { frameBudget } from './lod.js';
 
 const TAU = Math.PI * 2, V3 = THREE.Vector3;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -246,8 +247,9 @@ class CellStream {
     Object.assign(this, { size, radius, build, salt }); this.cells = new Map(); this.version = 0; this.pending = []; this.order = [];
     this.lastActive = null; this.more = false; this.lx = 1e9; this.lz = 1e9;
   }
-  update(fx, fz, budgetMs, active = true) {
-    const S = this.size, R = this.radius, t0 = performance.now();
+  update(fx, fz, budgetMs, active = true) {   // budgetMs: ms, or a function asked once, only when a cell is waiting (lod.js ledger)
+    const S = this.size, R = this.radius;
+    let t0 = performance.now();
     // nothing to do unless the focus moved a few metres, cells are still pending or the zone switched on or off
     if (active === this.lastActive && !this.more && Math.abs(fx - this.lx) < 4 && Math.abs(fz - this.lz) < 4) return false;
     this.lastActive = active; this.lx = fx; this.lz = fz; this.more = false;
@@ -270,6 +272,7 @@ class CellStream {
       const order = this.order, pend = this.pending; order.length = 0;   // reused arrays
       for (let k = 0; k < pend.length; k += 3) order.push(k);
       order.sort(this.byDist || (this.byDist = (a, b) => pend[a] - pend[b]));
+      if (order.length && typeof budgetMs === 'function') { budgetMs = budgetMs(); t0 = performance.now(); }
       for (const k of order) {
         if (performance.now() - t0 > budgetMs) { this.more = true; break; }
         const i = this.pending[k + 1], j = this.pending[k + 2], cx = (i + 0.5) * S, cz = (j + 0.5) * S;
@@ -1158,23 +1161,22 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
 
       // streaming (each system has a small time budget per frame; the first frame may build more)
       // one shared budget per frame for all the cell streams (each gets what the earlier ones left)
+      // taken from the frame's build ledger (lod.js) only when a stream has a cell waiting; a jump builds outside its rules
       const total = jump ? 8 : 1.2;   // ms per frame for all the cell streams (a single cell build may overrun it)
-      let budget = Math.max(0, total - (performance.now() - t0));
+      const lz = frameBudget.lazy('zones', total, jump), budget = () => lz.left();
       const fx = focus.x, fz = focus.z;
       kelpT += dt; flatsT += dt;
       kelpStream.update(fx, fz, budget, !kelpOff && (W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R)));
       if ((kelpVer !== kelpStream.version && (kelpT > 0.25 || !kelpStream.more || jump)) || Math.hypot(fx - kelpFX, fz - kelpFZ) > 12) kelpRefresh(fx, fz);
-      budget = Math.max(0, total - (performance.now() - t0));
       flatsStream.update(fx, fz, budget, nearZone('flats', fx, fz, FLAT_R));
       if ((flatsVer !== flatsStream.version && (flatsT > 0.25 || !flatsStream.more || jump)) || Math.hypot(fx - flatsFX, fz - flatsFZ) > 10) flatsRefresh(fx, fz);
       const tr = performance.now();
       reefStep(dt, t, fx, fz);
       const reefMs = performance.now() - tr;
       let nearDeep = false; for (const g of ZG) if (g.Z.kind === 'deep' && zoneDist(g.Z, fx, fz, g) < TRENCH_R + 320) nearDeep = true;
-      budget = Math.max(0, total - (performance.now() - t0));
       if (trenchStream.update(fx, fz, budget, nearDeep) || trenchVer !== trenchStream.version) trenchRefresh();
-      budget = Math.max(0, total - (performance.now() - t0));
       if (weedStream.update(fx, fz, budget, true) || weedVer !== weedStream.version) { weedRefresh(); weedVer = weedStream.version; }
+      lz.done();
       const tw = performance.now();
       // wrecks: one builds at a time, a few ms per frame; far ones are disposed
       for (let i = 0; i < wrecks.length; i++) {
@@ -1183,12 +1185,12 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       }
       let building = null; for (const w of wrecks) if (w.state === 'building') building = w;
       const wb = jump ? 12 : Math.max(0.6, 1.5 - (performance.now() - t0));
-      if (building) stepWreck(building, wb);
-      else {
+      if (!building) {
         let best = null, bd = WRECK_LOAD;
         for (const w of wrecks) { if (w.state !== 'out') continue; const d = Math.hypot(w.x - fx, w.z - fz); if (d < bd) { bd = d; best = w; } }
-        if (best) { startWreck(best); stepWreck(best, wb); }
+        if (best) { startWreck(best); building = best; }
       }
+      if (building) frameBudget.run('wrecks', wb, (ms) => stepWreck(building, ms), { free: jump, d: Math.hypot(building.x - fx, building.z - fz) });   // lod.js: the frame's one build ledger
       wreckIdx = (wreckIdx + 1) % wrecks.length;
 
       const tb = performance.now();

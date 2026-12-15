@@ -9,7 +9,7 @@
 // createTerrainTiles({ field, material, parent }) -> { update(focus, budgetMs), prime(focus), stats, dispose() }
 import * as THREE from 'three';
 import { ISLANDS, ZONES } from './atlas.js';
-import { shadowOnly } from './lod.js';
+import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 
 const TAU = Math.PI * 2;
@@ -392,14 +392,16 @@ export function createDropoffVeil(heightAt) {
   const snap = (v) => Math.round(v / VEIL_CELL) * VEIL_CELL;
   return { tex, stats,
     /** Once a frame: keeps the map centred on the focus, baking inside budgetMs. */
-    update(focus, budgetMs = 0.5) {
+    update(focus, budgetMs = 0.5, free = false) {
       if (!gen && baked && Math.abs(focus.x - stats.cx) <= VEIL_REBAKE && Math.abs(focus.z - stats.cz) <= VEIL_REBAKE) { stats.busy = false; stats.ms = 0; return; }
+      budgetMs = frameBudget.take('veil', budgetMs, free);   // lod.js: the frame's one build ledger
+      if (!budgetMs) { frameBudget.spend('veil', 0); stats.busy = true; stats.ms = 0; return; }
       if (!gen) gen = bake(snap(focus.x), snap(focus.z));
       const t0 = performance.now();
       let done = false, ms = 0;
       do { const s0 = performance.now(); done = gen.next().done; const s1 = performance.now(), d = s1 - s0; if (d > stats.maxMs) stats.maxMs = d; stats.steps++; stats.stepMs += d; if (d > 2) stats.slowSteps++; ms = s1 - t0; } while (!done && ms < budgetMs);
       if (done) { gen = null; baked = true; }
-      stats.busy = !done; stats.ms = ms;
+      stats.busy = !done; stats.ms = ms; frameBudget.spend('veil');
     },
     /** Bake the whole map for this focus now (blocking: start-up, or after a teleport when a hitch is fine). */
     prime(focus) { const g = bake(snap(focus.x), snap(focus.z)); while (!g.next().done); gen = null; baked = true; stats.busy = false; },
@@ -753,7 +755,10 @@ export function createTerrainTiles({ field, material, parent }) {
     if (n.mesh) { n.d = d; drawn.push(n); if (n.stale) request(n, d); } else request(n, d);
   }
 
-  function stepBuilds(budgetMs) {
+  function stepBuilds(budgetMs, free) {
+    stats.buildMs = 0;
+    if (!current && !want.some((n) => (!n.mesh || n.stale) && n.req === frame)) return;   // nothing to build: no slice taken
+    budgetMs = frameBudget.take('terrain', budgetMs, free);   // lod.js: the frame's one build ledger
     const t0 = performance.now();
     while (performance.now() - t0 < budgetMs) {
       if (!current) {
@@ -769,7 +774,7 @@ export function createTerrainTiles({ field, material, parent }) {
       current.ms = (current.ms || 0) + dtS;
       if (r.done) { stats.tileMs = stats.tileMs * 0.9 + current.ms * 0.1; current.gen = null; current.ms = 0; current.stale = (current.dirtySeq || 0) > current.seq0; built.add(current); current = null; }
     }
-    stats.buildMs = performance.now() - t0;
+    stats.buildMs = frameBudget.spend('terrain');
   }
   function disposeNode(n) {
     if (n.children) { for (const c of n.children) disposeNode(c); n.children = null; }
@@ -793,26 +798,26 @@ export function createTerrainTiles({ field, material, parent }) {
     if (n.mesh || n === current) { n.stale = true; n.dirtySeq = D.seq; }
     if (n.children) for (const c of n.children) markStale(c, D);
   }
-  function update(focus, budgetMs = 4) {
+  function update(focus, budgetMs = 4, free = false) {
     if (dirtySeen !== GROUND_SEQ) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }
     frame++; now = performance.now() / 1000;
     fx = focus.x; fy = focus.y ?? 0; fz = focus.z;
     want.length = 0; drawn.length = 0;
     for (const r of roots) select(r);
-    stepBuilds(budgetMs);
+    stepBuilds(budgetMs, free);
     for (const n of lastDrawn) { if (n.mesh) n.mesh.visible = false; if (n.sh) n.sh.visible = false; }
     lastDrawn.length = 0;
     if (sun) { _sx.crossVectors(_up, sun); if (_sx.lengthSq() < 1e-8) _sx.set(1, 0, 0); _sx.normalize(); _sy.crossVectors(sun, _sx); }   // the shadow camera's axes (three's lookAt)
     for (const n of drawn) if (n.mesh) { n.mesh.visible = true; refine(n); lastDrawn.push(n); }
     stats.drawn = drawn.length; stats.queued = want.length;
     if ((frame & 31) === 0) sweep();
-    veil.update(focus, stats.buildMs > 2 ? 0.25 : 0.6);   // its own small budget, smaller in a frame that built tiles
+    veil.update(focus, stats.buildMs > 2 ? 0.25 : 0.6, free);   // its own small budget, smaller in a frame that built tiles (and booked in the ledger)
   }
   /** Build everything the focus needs right now (blocking): call once at start or after a teleport if a hitch is fine. */
   function prime(focus, maxMs = 4000) {
     const t0 = performance.now();
     for (const r of roots) if (!r.mesh) { const g = build(r); while (!g.next().done); built.add(r); }
-    for (let k = 0; k < 400 && performance.now() - t0 < maxMs; k++) { update(focus, 50); if (!want.length && !current) break; }
+    for (let k = 0; k < 400 && performance.now() - t0 < maxMs; k++) { update(focus, 50, true); if (!want.length && !current) break; }
     veil.prime(focus);
   }
   return { group, update, prime, stats, roots,

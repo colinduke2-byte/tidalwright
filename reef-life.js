@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { buildReefFor } from './reef.js';
+import { frameBudget } from './lod.js';
 import { ZONES } from './atlas.js';
 import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and colours
 
@@ -2127,11 +2128,14 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
         _f.x = focus.x; _f.z = focus.z;
         const t0 = performance.now();
         R.update(dt, _f, camera, DIVER.set && (DIVER.mode === 'dive' || DIVER.mode === 'swim') ? DIVER : null);
-        // finish any reef life waiting to be built, within what is left of the budget
-        while (Z.pending.length && performance.now() - t0 < budgetMs) {
-          const p = Z.pending[0], ts = performance.now(), r = p.gen.next(); stats.stepMs = Math.max(stats.stepMs, performance.now() - ts);
-          if (r.done) { Z.lives.set(p.site, r.value); Z.pending.shift(); stats.lifeBuilds++; }
-        }
+        // finish any reef life waiting to be built, within what is left of the budget (taken from the frame's ledger, lod.js)
+        if (Z.pending.length) frameBudget.run('reef-life:' + zone.id, Math.max(0, budgetMs - (performance.now() - t0)), (ms) => {
+          const t1 = performance.now();
+          while (Z.pending.length && performance.now() - t1 < ms) {
+            const p = Z.pending[0], ts = performance.now(), r = p.gen.next(); stats.stepMs = Math.max(stats.stepMs, performance.now() - ts);
+            if (r.done) { Z.lives.set(p.site, r.value); Z.pending.shift(); stats.lifeBuilds++; }
+          }
+        }, { d: Math.hypot(Z.pending[0].site.x - _f.x, Z.pending[0].site.z - _f.z) });
         for (const L of Z.lives.values()) L.update(dt, t, null, null);
       },
       dispose() { for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; for (const d of Z.dress.values()) d.dispose(); Z.dress.clear(); R.dispose(); zonesLive.delete(zone.id); },
@@ -2164,8 +2168,10 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     updateCorals(dt, t, focus) {
       if (!corals) return;
       corals.update(dt, t, focus);
-      const t0 = performance.now();
-      while (coralPending.length && performance.now() - t0 < budgetMs) { const p = coralPending[0], r = p.gen.next(); if (r.done) { coralLives.set(p.site, r.value); coralPending.shift(); stats.lifeBuilds++; } }
+      if (coralPending.length) frameBudget.run('coral-life', budgetMs, (ms) => {   // lod.js: the frame's one build ledger
+        const t0 = performance.now();
+        while (coralPending.length && performance.now() - t0 < ms) { const p = coralPending[0], r = p.gen.next(); if (r.done) { coralLives.set(p.site, r.value); coralPending.shift(); stats.lifeBuilds++; } }
+      }, { d: Math.hypot(coralPending[0].site.x - focus.x, coralPending[0].site.z - focus.z) });
       for (const L of coralLives.values()) L.update(dt, t, null, null);
     },
     collide(p, r = 0.45) { let hit = false; for (const Z of zonesLive.values()) if (Z.R.collide(p, r)) hit = true; return hit; },

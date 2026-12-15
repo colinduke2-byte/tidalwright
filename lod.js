@@ -74,13 +74,136 @@ export function instancesOf(im) {
   return { matrices, colors };
 }
 
-// ───────────────────────── one frame's building time, shared (Phase 4 performance pass) ─────────────────────────
-// Several modules build in time slices (terrain tiles, islands, the town, the coral reefs), each with its own few
-// milliseconds per frame; when they all had work in the same frame the slices added up to a hitch. world.js writes here
-// how long its own building took this frame, and the modules that run after it take that off their own slice.
-export const FRAME_WORK = { ms: 0 };
-/** A module's slice this frame: its usual budget, less what world.js already spent (never under 1 ms, so it always advances). */
-export const sliceMs = (own, frame = 6) => Math.max(1, Math.min(own, frame - FRAME_WORK.ms));
+// ───────────────────────── one frame's building time, shared: the build ledger (Phase 11, task 1.4) ─────────────────────────
+// Many modules build in time slices (terrain tiles, islands, the town, the reefs, the kelp, the map...). Each used to keep
+// its own few milliseconds a frame, so when several had work in the same frame the slices added up to a hitch. Now they all
+// take their slice from this one ledger:
+//   frameBudget.begin()                 top of the frame (index.html frame() and advance())
+//   const ms = frameBudget.take(name, own)   ms of building this taker may START this frame (0: skip this frame)
+//   ...build in steps while the elapsed time is under ms...
+//   frameBudget.spend(name)             records what it really spent (measured since take, less any taker run inside it)
+// or frameBudget.run(name, own, (ms) => ...), or frameBudget.lazy(name, own) for a taker that only learns part-way through
+// its update whether it has work (it takes on the first .ms()).
+// - Actual spend, not the grant: a generator step cannot be interrupted (world.js island steps, corals.js steps of up to
+//   5 ms), so the ledger books what each taker really used, and the takers after it get that much less.
+// - Priority by what the player will see: take(name, own, { d, seen }) says how far (m) from the focus the thing being
+//   built is, and whether it is in view (a view halves the distance). A NEAR taker (within 400 m) is never refused (it
+//   gets at least the 1 ms floor, as every slicer did before the ledger) and, if it built last frame, its whole ask stays
+//   reserved from the far takers until it has taken, wherever it runs in the frame. Far takers (the veil, distant reefs,
+//   decoration, the map) share what is left, nearest first: one that built last frame keeps its floor reserved from the
+//   further ones. A taker that gives no distance gets its usual one (REACH: terrain 0, decoration 1000 m, the map 5000 m).
+// - Starvation: a taker refused for `starve` (30) frames in a row goes first: its floor is reserved from everyone else until it
+//   has taken (its floor: a starved taker must not shut out the near ones in turn), and it gets at least the floor
+//   even in a frame that is already over. While the busy run lasts it goes first
+//   again every `refeed` + 1 (4) frames; any ordinary grant resets it.
+// - world.js (terrain tiles, then the island being built) runs first and keeps its own rule (the tiles get 2 ms while an
+//   island builds): it takes as a free taker, booked but not cut, so it builds exactly as fast as before and everyone after
+//   it shares what it left, as with the old FRAME_WORK. A teleport or a loading screen takes free too.
+// - Generators with their own clocks (shore.js makePace, island-life.js newPace, guides.js clockFor) also stop at their
+//   next yield once frameBudget.over() says the running taker used its grant (never for a free taker: world.js island
+//   builds keep their own 3 ms chunks, so an island loads exactly as on main).
+// - A taker that takes twice with no begin() between (a test calling update() in a loop) starts a new frame itself.
+/** Distance (m) a taker counts as when it gives none: what it builds is usually that far from the player. */
+export const REACH = { terrain: 0, islands: 0, town: 0, 'island-life': 0, guides: 300, reef: 300, 'reef-life': 300, wrecks: 400, 'kelp-props': 400,
+  corals: 300, 'coral-life': 300, zones: 1000, kelp: 1000, critters: 1000, 'guides-site': 1500, landproxy: 2000, veil: 3000, map: 5000 };
+export const NEAR_M = 400;
+export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refeed = 3, nearM = NEAR_M, reach = REACH, now = () => performance.now() } = {}) {
+  const takers = new Map(), stack = [];
+  let frame = 1, spent = 0, budget = frameMs;
+  const stats = { frame: 1, spent: 0, budget: frameMs, frames: 0, over: 0, worst: 0, takers: {} };
+  function get(name) {
+    let T = takers.get(name);
+    if (!T) {
+      const base = name.split(':')[0];
+      T = { name, base: reach[base] ?? 1000, key: 0, near: false, frame: 0, own: 0, grant: 0, hungry: 0, spent: 0, total: 0, max: 0, granted: 0, refused: 0, firsts: 0 };
+      takers.set(name, T); stats.takers[name] = T;
+    }
+    return T;
+  }
+  // what others have reserved this frame, as seen by taker T: near takers still to come keep their whole ask from the far
+  // ones (and from near ones further off); far ones keep their floor from those further off; a starved one keeps its floor
+  function reserved(T) {
+    let r = 0;
+    for (const U of takers.values()) {
+      if (U === T || U.frame === frame || U.frame !== frame - 1) continue;   // took already this frame, or had no work last frame
+      if (U.near) { if (!T.near || U.key < T.key) r += U.own; }
+      else if (T.near) continue;                                            // a near taker does not wait for far ones
+      else if (U.hungry >= starve || U.key < T.key) r += Math.min(floorMs, U.own);
+    }
+    return r;
+  }
+  const L = {
+    stats, nearM,
+    /** Start a frame: `ms` of building for every taker together. */
+    begin(ms = frameMs) {
+      if (spent > budget) stats.over++;
+      if (spent > stats.worst) stats.worst = spent;
+      stats.frames++;
+      frame++; spent = 0; budget = ms; stack.length = 0;
+      stats.frame = frame; stats.spent = 0; stats.budget = ms;
+    },
+    /** ms this taker may start building for now (0: none this frame). Pair with spend(name). opt: { d, seen, free } or
+     *  true for free: a teleport or a loading screen (the caller's own big budget), booked but outside the rules. */
+    take(name, own, opt = false) {
+      const T = get(name), o = typeof opt === 'object' && opt ? opt : { free: !!opt };
+      if (T.frame === frame) L.begin(budget);   // a second take in one frame: there was no begin(), so this is a new frame
+      if (T.frame < frame - 1) T.hungry = 0;    // it had no work for a while: a fresh start
+      T.frame = frame; T.own = own;
+      T.key = (Number.isFinite(o.d) ? Math.max(0, o.d) : T.base) * (o.seen ? 0.5 : 1); T.near = T.key <= nearM;
+      let g;
+      if (o.free) g = own;
+      else {
+        const least = Math.min(floorMs, own), first = !T.near && T.hungry >= starve;
+        g = Math.min(own, budget - spent - (first ? 0 : reserved(T)));
+        if (T.near || first) g = Math.max(least, g);
+        else if (g < least) g = 0;
+        if (first) T.firsts++;
+        // fed: hunger resets, except after going first, when it drops back only REFEED frames: a far taker shut out by a
+        // long run of busy frames then builds every REFEED + 1 frames, not every 31
+        if (first) T.hungry = Math.max(0, starve - refeed); else if (g > 0) T.hungry = 0; else { T.hungry++; T.refused++; }
+      }
+      T.grant = g; if (g > 0) T.granted++;
+      stack.push({ T, t0: now(), g, inner: 0, free: !!o.free });
+      return g;
+    },
+    /** Book what the taker really spent: `ms`, or the time since its take() less the takers that ran inside it. */
+    spend(name, ms) {
+      const T = get(name);
+      let k = stack.length - 1; while (k >= 0 && stack[k].T !== T) k--;
+      if (k >= 0) { const e = stack[k]; if (ms == null) ms = now() - e.t0 - e.inner; stack.splice(k, 1); }
+      if (!(ms > 0)) ms = 0;
+      for (const e of stack) e.inner += ms;   // takers this one ran inside do not count it twice
+      spent += ms; stats.spent = spent;
+      T.spent = ms; T.total += ms; if (ms > T.max) T.max = ms;
+      return ms;
+    },
+    /** take, fn(ms) when there is a grant, spend. Returns the grant. */
+    run(name, own, fn, opt = false) {
+      const g = L.take(name, own, opt);
+      try { if (g > 0) fn(g); } finally { L.spend(name); }
+      return g;
+    },
+    /** A taker that takes on first use: ms() is the grant, left() what is left of it, done() books the spend (if it took). */
+    lazy(name, own, opt = false) {
+      let g = null, t0 = 0;
+      return {
+        ms() { if (g === null) { g = L.take(name, own, opt); t0 = now(); } return g; },
+        left() { return Math.max(0, this.ms() - (now() - t0)); },
+        get taken() { return g !== null; },
+        done() { if (g !== null) L.spend(name); },
+      };
+    },
+    /** true when the taker now running has used up its grant (for generators that pace themselves). */
+    over() { const e = stack[stack.length - 1]; return !!e && !e.free && now() - e.t0 - e.inner > e.g; },   // a free taker keeps its own pace
+    /** ms left in this frame for everyone. */
+    left() { return Math.max(0, budget - spent); },
+    get frame() { return frame; },
+    get spent() { return spent; },
+  };
+  return L;
+}
+/** The game's one ledger. */
+export const frameBudget = createBuildLedger();
 
 // ───────────────────────── shadows only near the focus (Phase 4 performance pass) ─────────────────────────
 // One InstancedMesh for a whole island (all its gorse, all its rocks) is one draw call, but its bounding sphere covers the

@@ -15,7 +15,7 @@
 // Streaming: the town builds over a few frames when the focus comes within 1.6 km of Gullhaven and is disposed beyond 2 km.
 // The trading sails and the home board are always there (a few hundred triangles).
 import * as THREE from 'three';
-import { sliceMs } from './lod.js';
+import { frameBudget } from './lod.js';
 import { SHARED, LAYER } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
@@ -1432,8 +1432,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     dist = Math.hypot(f.x - GULL.x, f.z - GULL.z);
     if (!built && !building && dist < LOAD_R && (L || !farBuilding)) startBuild();
     if (!far && !farBuilding && !building && !built && dist < FAR_R) startFar();
-    if (building) stepBuild(sliceMs(3));   // less when the island or the terrain built in this frame too (lod.js)
-    else if (farBuilding) stepFar(sliceMs(3));
+    // lod.js ledger: the town is in view as you come in, so within about 1.1 km of its centre it is a near taker (never
+    // refused, ahead of the far builders); further off it shares what is left
+    const tk = { d: Math.max(0, dist - 300), seen: true };
+    if (building) frameBudget.run('town', 3, stepBuild, tk);
+    else if (farBuilding) frameBudget.run('town', 3, stepFar, tk);
     if (built && !its) its = addTownInteractables();
     if (built && dist > UNLOAD_R) disposeTown();
     if (far && dist > FAR_UNLOAD) disposeFar();

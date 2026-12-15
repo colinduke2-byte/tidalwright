@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
-import { shadowNear, lodSplit } from './lod.js';
+import { shadowNear, lodSplit, frameBudget } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
@@ -589,8 +589,9 @@ export function makePainter(P = {}) {
 
 // ───────────────────────── coast tools ─────────────────────────
 const NOPACE = { due: () => false, resume() {} };
-/** A time budget for build generators: if (pace.due()) { yield; pace.resume(); } keeps each chunk under ms. */
-export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms, resume() { t = performance.now(); } }; }
+/** A time budget for build generators: if (pace.due()) { yield; pace.resume(); } keeps each chunk under ms, and ends it
+ *  sooner when the taker running it (world.js islands) has used its slice of the frame's build ledger (lod.js). */
+export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms || frameBudget.over(), resume() { t = performance.now(); } }; }
 /** Coast points at spacing ds with inland normals: flat array [x, z, nx, nz, ...]. */
 export function coastPoints(lines, H, ds, minLen = 6) {
   const out = [], n = [0, 0];

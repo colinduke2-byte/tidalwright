@@ -36,6 +36,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
+import { frameBudget } from './lod.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
@@ -442,8 +443,9 @@ function tinGeo() {
 // =====================================================================================================
 class Cells {
   constructor(size, radius, build, salt) { Object.assign(this, { size, radius, build, salt }); this.cells = new Map(); this.version = 0; this.more = false; this.lx = 1e9; this.lz = 1e9; this.pend = []; this.maxMs = 0; }
-  update(fx, fz, budgetMs, active) {
-    const S = this.size, R = this.radius, t0 = performance.now();
+  update(fx, fz, budgetMs, active) {   // budgetMs: ms, or a function asked once, only when a cell is waiting (lod.js ledger)
+    const S = this.size, R = this.radius;
+    let t0 = performance.now();
     if (active === this.lastActive && !this.more && Math.abs(fx - this.lx) < 4 && Math.abs(fz - this.lz) < 4) return false;
     this.lastActive = active; this.lx = fx; this.lz = fz; this.more = false;
     let changed = false;
@@ -458,6 +460,7 @@ class Cells {
         O.push(P.length); P.push(d2, i, j);
       }
       O.sort(this.byD || (this.byD = (a, b) => this.pend[a] - this.pend[b]));   // nearest first
+      if (O.length && typeof budgetMs === 'function') { budgetMs = budgetMs(); t0 = performance.now(); }
       for (const k of O) {
         if (performance.now() - t0 > budgetMs) { this.more = true; break; }
         const i = P[k + 1], j = P[k + 2], cx = (i + 0.5) * S, cz = (j + 0.5) * S, tb = performance.now();
@@ -999,8 +1002,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
   function streamProps(fx, fz) {
     for (const P of props) { const d = Math.hypot(P.x - fx, P.z - fz); if (P.state === 'live' && d > PROP_OUT) dropProp(P); }
     if (building) {
-      const t0 = performance.now();
-      while (performance.now() - t0 < 1.5) { const s = building.gen.next(); if (s.done) { building = null; break; } }
+      frameBudget.run('kelp-props', 1.5, (ms) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { const s = building.gen.next(); if (s.done) { building = null; break; } } }, { d: Math.hypot(building.P.x - fx, building.P.z - fz) });   // lod.js ledger
       return;
     }
     let best = null, bd = PROP_IN;
@@ -1162,7 +1164,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       const inZone = Math.hypot(fx - KZ.x, fz - KZ.z) - KZ.r < KELP.far + 40;
       const jump = Math.hypot(fx - lastP.x, fz - lastP.z) > 200; lastP.set(fx, 0, fz);
       // streaming
-      cells.update(fx, fz, jump ? 12 : 1.2, inZone);
+      { const lz = frameBudget.lazy('kelp', jump ? 12 : 1.2, jump); cells.update(fx, fz, () => lz.ms(), inZone); lz.done(); }   // lod.js: the frame's one build ledger, taken only when a cell is waiting
       stats.cellMaxMs = cells.maxMs; stats.cellsBuilt = cells.n || 0;
       farR = (dive ? dive.under : SHARED.uw.value.x > 0.5) ? 130 : KELP.far;
       if (fillVer !== cells.version || farR !== fillFarR || Math.hypot(fx - fillX, fz - fillZ) > 5) refill(fx, fz);

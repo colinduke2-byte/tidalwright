@@ -37,6 +37,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { zoneAt } from './atlas.js';
+import { frameBudget } from './lod.js';
 import { resolveSpecies } from './fishrig.js';
 import { turnRef } from './swimbend.js';   // bodies curve into turns
 import CRITTER_DATA from './critters-species.js';
@@ -1704,13 +1705,18 @@ export function createCritters({ scene, world, camera, state = null, player = nu
     c.taken[g.key] = 1; if (state.save) state.save();
   }
   function streamCells(fx, fz) {
-    const t0 = performance.now();
+    const lz = frameBudget.lazy('critters', 1.2);   // lod.js: the frame's one build ledger, taken when a cell is waiting
+    try { return streamCellsIn(fx, fz, lz); } finally { lz.done(); }
+  }
+  function streamCellsIn(fx, fz, lz) {
+    let t0 = 0;
     const i0 = Math.floor((fx - CELL_R) / CELL), i1 = Math.floor((fx + CELL_R) / CELL), j0 = Math.floor((fz - CELL_R) / CELL), j1 = Math.floor((fz + CELL_R) / CELL);
     for (const [key, c] of cells) if (Math.abs(c.cx - fx) > CELL_R + CELL * 1.5 || Math.abs(c.cz - fz) > CELL_R + CELL * 1.5) { if (!c.sites.some((s) => s.slot)) { cells.delete(key); genDirty = true; } }
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const key = i * 100003 + j; if (cells.has(key)) continue;
       const cx = (i + 0.5) * CELL, cz = (j + 0.5) * CELL; if ((cx - fx) ** 2 + (cz - fz) ** 2 > (CELL_R + CELL) ** 2) continue;
-      if (performance.now() - t0 > 1.2) return true;
+      if (!lz.taken) { lz.ms(); t0 = performance.now(); }   // the clock starts after the take
+      if (performance.now() - t0 > lz.ms()) return true;
       const gen = buildGenCell(world, i, j), tk = takenToday(); if (tk) for (const g of gen) if (tk[g.key]) g.taken = state.g.day || 1;   // picked up or speared earlier today (saved)
       cells.set(key, { cx, cz, sites: buildCell(world, i, j), gen }); genDirty = true;
     }

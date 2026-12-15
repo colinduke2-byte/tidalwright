@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { ISLANDS as ISLANDS_REF } from './atlas.js';
+import { frameBudget } from './lod.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -1729,11 +1730,12 @@ export function buildReefFor(zone, ctx) {
       for (const s of sites) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.state !== 'out' && d > dropR) drop(s); }
       if (!building) { let best = null, bd = loadR; for (const s of sites) { if (s.state !== 'out') continue; const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (d < bd) { bd = d; best = s; } } if (best) { building = best; best.state = 'building'; best.gen = buildSiteGen(best, P, ctx); best.t0 = 0; } }
       if (building) {
-        const s = building, t0 = performance.now();
-        while (performance.now() - t0 < budget) {
+        const s = building, ms = frameBudget.take('reef:' + zone.id, budget, { d: Math.hypot(building.x - focus.x, building.z - focus.z) }), t0 = performance.now();   // the clock starts after the take   // lod.js: the frame's one build ledger
+        while (performance.now() - t0 < ms) {
           const ts = performance.now(), r = s.gen.next(), dtS = performance.now() - ts; if (dtS > stats.stepMs) { stats.stepMs = dtS; stats.stepAt = s.lastYield; } s.lastYield = r.value;
           if (r.done) { s.reef = r.value; s.gen = null; s.state = 'in'; s.loaded = true; s.group = s.reef.group; s.anchors = s.reef.anchors; s.features = s.reef.features; parent.add(s.group); building = null; stats.buildMs = s.reef.stats.buildMs; for (const f of loadFns) f(s); break; }
         }
+        frameBudget.spend('reef:' + zone.id);
         stats.building = building ? building.id : null;
       }
       let n = 0;
