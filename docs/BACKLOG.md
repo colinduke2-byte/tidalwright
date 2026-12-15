@@ -949,3 +949,16 @@ Left, for Colin to decide:
 ## Demo-check: yard smoke judge and custom.mjs panel race
 - yard smoke judge now derives the expected tier runs (bare and full, per boat) from the boat table: smoke.mjs prints `{"boats":N}` first. The name no longer says tiers 0-5 (smoke.mjs has covered every tier since the dinghy and skiff were appended).
 - tests/yard/custom.mjs panel checks run with the sim frozen so a boat still carrying way cannot sail 6 m from where the shipyard opened (which closes it) during a slow screenshot.
+
+
+## Oars and sweeps clear again (wip/p9-oars, 15 December 2026)
+- tests/row/clear.mjs passed on every boat at 653c7c3 and failed on main on tiers 1, 2, 3, 4, 6 and 8. Causes: 17852c6 (helm
+  seats) put the dinghy's cushion where her shipped oars lie and the seat board in the bigger boats' helm looms; b084c73 (freeboard
+  and sheer) raised the keelboats' cap rails, bulwarks, lifelines and fenders, but rowing.js kept the oarlocks at the old rail
+  height (git bisect on tier 1 names b084c73; tiers 2, 3 and 6 go from 4, 85 and 26 contacts to 133, 176 and 28 there); 2c3d642
+  (catamaran rebuild) put a cabin trunk and cleats under the forward pair's looms (station 2.57: 0 contacts before, 1052 after).
+- Fixes: ship.js deck.cap (the cap rail's top along her side) and rowing.js stands each lock on it where the bulwark has grown
+  above the old lock height (the shipped oar keeps its old height); a shipped oar is lifted over the cutter's raised lifelines;
+  the cutter's aft fender hangs at -0.85 (fenderAft); the schooner's helm pair sits 0.15 aft of its station (helm) and her
+  forward pair at 5.35, aft of the foremast's shroud feet; the catamaran's forward pair at -0.35, aft of the trunks; the
+  dinghy's stowed oars rest on the helm cushion and the centre thwart, sloping down forward (stow.dip). No tolerance changed.
