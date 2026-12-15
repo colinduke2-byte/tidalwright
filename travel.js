@@ -172,10 +172,10 @@ export function cleanTravel(t) {
  * A route counts when you leave one place and sail into another one yourself; a jump (a skipper, fast travel, a load)
  * clears the leg, so only voyages you sailed are known to a skipper.
  */
-export function stepRoute(T, x, z, sec, sailing, mem) {
+export function stepRoute(T, x, z, sec, sailing, mem, jumpK = 1) {   // jumpK: a standing watch (voyage.js) moves her jumpK times faster
   const R = TRAVEL.route;
   let jumped = false;
-  if (mem.x != null) { const j = Math.hypot(x - mem.x, z - mem.z); if (j > R.jump) jumped = true; else if (T.leg && sailing) T.leg.d += j; }
+  if (mem.x != null) { const j = Math.hypot(x - mem.x, z - mem.z); if (j > R.jump * jumpK) jumped = true; else if (T.leg && sailing) T.leg.d += j; }
   mem.x = x; mem.z = z;
   if (jumped) { T.leg = null; T.from = null; T.at = placeAt(x, z, null); return null; }
   const here = placeAt(x, z, T.at);
@@ -557,7 +557,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   const mem = { x: null, z: null };
   // The origin moved (origin.js): the boat's last place moves with it, so the route log sees no jump.
   onShift((dx, dz) => { if (mem.x != null) { mem.x -= dx; mem.z -= dz; } }, 'travel');
-  let clock = 0, slow = 0, shoalT = -99, lookT = -99, lastSigma = 0;
+  let clock = 0, slow = 0, shoalT = -99, lookT = -99, lastSigma = 0, pace = 1;   // pace: voyage.js sets the passage factor while a watch runs
   function update(dt, t) {
     clock += dt;
     // the vane while it steers: shifts, slack air
@@ -575,7 +575,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     refreshHands();
     // routes: only voyages you sail yourself, in your own boat, solo or as the host
     const sailing = aboard() && mine() && !boat.puppet && !card.busy;
-    const ev = stepRoute(T(), boat.position.x, boat.position.z, 1, sailing, mem);
+    const ev = stepRoute(T(), boat.position.x, boat.position.z, pace, sailing, mem, pace);   // under a watch a second counts as pace game seconds
     if (ev && ev.arrived) state.emit('arrived', { to: ev.arrived, route: ev.route ? ev.route.key : null, tier: state.g.yard ? state.g.yard.tier | 0 : 0 });   // achievements.js
     if (ev && ev.route && ev.route.first) say(`Route sailed: ${placeById(ev.route.key.split('~')[0]).name} and ${placeById(ev.route.key.split('~')[1]).name}. A hired skipper can take you along it now.`);
     // shallow water ahead while the vane, a hand or a lookout has the watch
@@ -771,6 +771,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   return {
     update, open, close, sleep, sleepRule, roster, routes, crewCap: () => handCap(tier(), tiers), skipperTo, fastTo, fastQuoteTo, fastPoints, hire, letGo, docked, skipClock,
     get isOpen() { return isOpen; }, get busy() { return card.busy; }, get hands() { return hands; },
+    get pace() { return pace; }, set pace(v) { pace = Number.isFinite(v) && v >= 1 ? v : 1; },
     debug: { vane, helmHand, mem, payShare, anchorageAt, herePlace },
   };
 }
