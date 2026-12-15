@@ -4,9 +4,11 @@
 //   village  Brightwater's people (task 2.3, village.js installVillage): drawn near the camera, talk (E), barks
 //   boats    Ringwater's village outriggers (task 2.7, boats.js installBoats): two fish the lagoon, two sail between the motu; far models
 //   trade    Brightwater's stall and canoe shed (task 2.4, trade.js installTrade): the keeper's talk opens the stall, E at the shed
+//   stones   the reef stones of Ringwater (task 2.6, stones.js createStones): placed on the rim, read by E, saved; also api.stones
 import { installVillage, STALL, CANOE_SHED } from './village.js';
 import { installTrade } from './trade.js';
 import { installBoats } from './boats.js';
+import { createStones } from './stones.js';
 import './islands/ringatoll.js';   // Ringwater's shape: village.js works out Brightwater's plan from it
 
 /** Brightwater's people (task 2.3). */
@@ -15,17 +17,19 @@ function village(ctx) { return installVillage(ctx); }
 function boats(ctx) { return installBoats(ctx); }
 /** Brightwater's stall and canoe shed (task 2.4). */
 function trade(ctx) { return installTrade(ctx, { stall: STALL, shed: CANOE_SHED }); }
+/** The reef stones of Ringwater (task 2.6). */
+function stones(ctx) { return createStones(ctx); }
 
 export function install(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
-  for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats]]) {
+  for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats], ['stones', stones]]) {
     try { parts[name] = fn(ctx); } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };
   return {
-    stats, parts,
-    update(dt) { if (stats.disposed) return; stats.updates++; each((p) => p.update(dt)); },
+    stats, parts, stones: parts.stones || null,
+    update(dt, t, focus) { if (stats.disposed) return; stats.updates++; each((p) => p.update(dt, t, focus)); },
     hide(on = true) { stats.hidden = !!on; each((p) => p.hide(on)); },
     dispose() { if (stats.disposed) return; stats.disposed = true; each((p) => p.dispose()); },
   };
