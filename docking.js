@@ -718,7 +718,6 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     get candidate() { return cand; },
     get slowHint() { return slowHint; },
     get holdFrac() { return hold ? Math.min(1, hold.t / HOLD_T) : 0; },   // the cast-off fill on the prompt
-    berths() { scan(); return list; },
     addDock(spec) { extra.push(spec); sig = ''; return () => { const i = extra.indexOf(spec); if (i >= 0) { extra.splice(i, 1); sig = ''; } }; },
     info() {
       if (!M) return { moored: false };
