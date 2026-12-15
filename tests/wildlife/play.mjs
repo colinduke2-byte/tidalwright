@@ -24,7 +24,7 @@ await ev(() => { localStorage.clear(); const tw = window.__tw; tw.freeze = true;
 {
   const r0 = await ev(() => { const W = window.__tw.wildlife; return { open: W.camera.open(), owned: W.camera.owned, msg: window.__tw.player.message }; });
   ok('camera: without one it will not open, and says where to buy it', r0.open === false && !r0.owned && /market stall/.test(r0.msg), r0.msg);
-  await ev(() => { const tw = window.__tw; tw.player.setMode('walk', { x: tw.market.stall.front.x, z: tw.market.stall.front.z }); tw.advance(0.3); tw.market.open(); });
+  await ev(() => { const tw = window.__tw; tw.player.setMode('walk', { x: tw.market.stall.front.x, z: tw.market.stall.front.z }); tw.advance(0.3); tw.market.unlockAll(); tw.market.open(); });
   await h.page.click('.twm-tabs button[data-tab="camera"]');
   await h.page.click('button[data-act="cam-buy"]');
   const b = await ev(() => { const tw = window.__tw; const r = { owned: tw.wildlife.camera.owned, money: tw.state.g.money, req: tw.wildlife.research.open.length }; tw.market.close(); return r; });

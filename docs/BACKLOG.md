@@ -1285,3 +1285,18 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   their boat positions.
 - Unchecked: the islands in the browser (no loader yet), and whether trails.js and flora.js finishing hooks, which run on every
   island built in the page, leave a test island alone (2.2's gate).
+
+## Market tabs unlock as the player earns them (wip/p11-markettabs)
+- The Driftwood Key fish market (`market.js`) listed all 18 tabs on a new player's first visit. It now shows 5 (Sell, Upgrades,
+  Price list, Tackle, Shipyard) and the rest appear as they are earned. The rule is `market-tabs-rules.js` (pure, no DOM):
+  a tab appears when the player owns or has under way something in it (gear, a quest started, a pending order or contract),
+  after enough visits or catches (stage 1: 2 visits or 5 fish, stage 2: 3 or 12, stage 3: 4 or 25), or when the save is
+  already advanced (25+ fish, 600+ coins earned, a boat above the first, 3+ upgrade levels, day 8 or later). A tab that has
+  appeared stays: `state.g.market = { v: 1, visits, seen: { tabId: 1 } }`. Saves without it are read as a first visit; an older
+  save with progress sees every tab at once.
+- A tab id the rules do not know (a new module's) is never hidden. To stage a new tab add it to `STAGE_OF` and, if it holds
+  something the player can own, to `OWNED`; `tests/market/tabs-node.mjs` fails until each tab has a probe.
+- `market.unlockAll()` and `market.tabIds()` exist for tests. Browser tests that click a tab on a fresh game now call
+  `unlockAll()` first (spear/shots, world/activities, damage/shop, pet/pet, pet/shots, wildlife/play, econ/trade-browser,
+  gear/browser, ui/panels-fit). Not run here: those browser tests.
+- The Gullhaven quay market (`cooking.js`, 7 tabs) is a separate panel and was left alone.

@@ -59,7 +59,7 @@ ok(!p.on && !p.paused && !p.open, 'Esc closes it and the game runs again', p);
 
 // ---- home: the fish market's Trade goods tab
 await q(() => { const T = window.__tw, d = T.world.dock, f = T.market.stall.front; __twTeleport(f.x, f.z, 'walk');
-  T.boat.position.set(d.x + 4, 0, (d.zroot + d.zend) / 2); T.state.g.day = 4; T.advance(0.3); T.market.open(); });
+  T.boat.position.set(d.x + 4, 0, (d.zroot + d.zend) / 2); T.state.g.day = 4; T.advance(0.3); T.market.unlockAll(); T.market.open(); });
 ok(await q(() => window.__tw.trade.boatNear('home')), 'the boat alongside the Driftwood Key dock counts as at the landing');
 await q(() => document.querySelector('.twm-panel [data-act="tab"][data-tab="trade"]')?.click());
 let txt = await q(() => document.querySelector('.twm-panel').innerText.replace(/\s+/g, ' '));

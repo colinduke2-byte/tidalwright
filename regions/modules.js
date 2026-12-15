@@ -259,6 +259,7 @@ export const MODULES = {
   'tide-pools.js': ['global'],
   'tide-wet.js': ['global'],
   'hour-flag.js': ['global'],
+  'market-tabs-rules.js': ['global'],
   'tips.js': ['global'],
   'tow.js': ['global'],
   'trader-boat.js': ['global', 'a boat model only'],

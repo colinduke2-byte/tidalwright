@@ -5,6 +5,7 @@ import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { LIVE_BONUS } from './galley.js';
+import { visibleTabs, noteVisit, unlockAllTabs } from './market-tabs-rules.js';   // which tabs a new player sees
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
@@ -175,7 +176,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function open() {
     if (isOpen || sleeping) return;
     isOpen = true; tab = 'sell'; note = ''; confirmAll = false;
-    document.body.appendChild(root); render();
+    noteVisit(state.g);   // market-tabs-rules.js: visits help unlock the later tabs
+    document.body.appendChild(root); render(); state.save();
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
   function close() {
@@ -234,7 +236,10 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function render() {
     const focusKey = document.activeElement?.dataset?.key;
     const fromHold = boatAtDock();
-    const tabs = [['sell', 'Sell'], ['upgrades', 'Upgrades'], ['prices', 'Price list'], ...extraTabs.map((x) => [x.id, x.label])];
+    const allTabs = [['sell', 'Sell'], ['upgrades', 'Upgrades'], ['prices', 'Price list'], ...extraTabs.map((x) => [x.id, x.label])];
+    // A new player sees the essentials only; the rest appear as they are earned and then stay (market-tabs-rules.js).
+    const shown = new Set(visibleTabs(allTabs.map((t) => t[0]), state.g, tab).ids);
+    const tabs = allTabs.filter((t) => shown.has(t[0]));
     const xt = extraTabs.find((x) => x.id === tab);
     let body = '';
     if (tab === 'sell') body = renderSell(fromHold); else if (tab === 'upgrades') body = renderUpgrades(); else if (xt) body = xt.render(); else body = renderPrices();
@@ -319,6 +324,10 @@ export function createMarket({ scene, world, state, camera, boat }) {
 
   return { update, open, close, sleep, get isOpen() { return isOpen; }, get sleeping() { return sleeping; }, stall: { x: stall.x, z: stall.z, ry: stall.ry, front },
     price: priceOf, todayMult, groups,
+    /** The ids of the tabs showing now (the rest are still to be earned). */
+    tabIds() { return visibleTabs(['sell', 'upgrades', 'prices', ...extraTabs.map((x) => x.id)], state.g, tab).ids; },
+    /** Show every tab from now on (tests, and anyone who wants them all). */
+    unlockAll() { unlockAllTabs(state.g, extraTabs.map((x) => x.id)); if (isOpen) render(); },
     addTab(x) { if (x && x.id && !extraTabs.some((e) => e.id === x.id)) { extraTabs.push(x); if (isOpen) render(); } } };
 }
 

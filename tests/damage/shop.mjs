@@ -28,7 +28,7 @@ const a = await h.ev(() => ({ kits: { ...__tw.damage.kits }, money: __tw.state.g
 ok('chandlery: each kit bought once, 100 coins paid', a.kits.patch === 1 && a.kits.sail === 1 && a.kits.rope === 1 && a.money === 300, a);
 await click('.twt-x'); await raf();
 // the market tab at home
-await h.ev(async () => { const tw = __tw; tw.state.g.money = 400; __twTeleport(0, -30, 'walk', null, 0); for (let i = 0; i < 5; i++) tw.advance(0.1); tw.market.open(); });
+await h.ev(async () => { const tw = __tw; tw.state.g.money = 400; __twTeleport(0, -30, 'walk', null, 0); for (let i = 0; i < 5; i++) tw.advance(0.1); tw.market.unlockAll(); tw.market.open(); });
 await raf(); await click('[data-key="t-boatstores"]'); await raf();
 ok('Kits tab lists three kits', (await h.page.locator('.twm-row [data-kit]').count()) === 3);
 await h.page.screenshot({ path: `${ROOT}p4shots/damage/${label}-market-0.png` });
