@@ -21,7 +21,7 @@ let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  [${info}]` : ''}`); };
 
 // ---- 1. the shell's own files parse, and what main.js requires is packed -----------------------------------------------
-const SHELL = ['main.js', 'preload.js', 'protocol.js', 'ipc.js', 'steam.js', 'saves.js', 'reports.js', 'stage.js', 'game-files.js'];
+const SHELL = ['main.js', 'preload.js', 'protocol.js', 'ipc.js', 'steam.js', 'steam-names.js', 'saves.js', 'reports.js', 'stage.js', 'game-files.js'];
 for (const f of SHELL) {
   const r = spawnSync(process.execPath, ['--check', join(DESK, f)], { encoding: 'utf8' });
   ok(`desktop/${f} parses`, r.status === 0, (r.stderr || '').split('\n')[0]);

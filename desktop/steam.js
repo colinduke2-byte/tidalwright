@@ -38,7 +38,8 @@ const PENDING_MS = 120000;           // an accepted invite the page never takes 
 const LOBBY_FRIENDS_ONLY = 1;        // matchmaking.LobbyType.FriendsOnly
 const SEND_RELIABLE = 2;             // networking.SendType.Reliable (in order, up to 1 MB)
 // steamworks.js callback numbers (client.d.ts, SteamCallback); the binding's own enum is used when it is there.
-const STEAM_NAME_RE = /^TW_[A-Z0-9_]{1,100}$/;   // achievement and stat API names (achievements-steam.js); anything else from the page is refused
+const { ACHIEVEMENT_NAMES, STAT_NAMES } = require('./steam-names.js');   // the allowlist (a copy of achievements-steam.js's tables); anything else from the page is refused
+const ACH_SET = new Set(ACHIEVEMENT_NAMES), STAT_SET = new Set(STAT_NAMES);
 const MAX_STAT = 2147483647;
 const PRESENCE_MAX = 120;                       // characters; Steam allows 256 bytes
 const STORE_STATS_EVERY_MS = 15000;             // stats are sent to Steam's servers at most this often (and when the game closes)
@@ -245,7 +246,7 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   // The binding's calls are used as steamworks.js 0.4.0 names them (client.achievement.activate, client.stats.setInt and store,
   // the rich-presence setter); if one is missing the call is logged once and ignored, never thrown.
   function unlockAchievement(name) {
-    if (disposed || typeof name !== 'string' || !STEAM_NAME_RE.test(name)) return false;
+    if (disposed || typeof name !== 'string' || !ACH_SET.has(name)) return false;
     const a = client.achievement;
     if (!a || typeof a.activate !== 'function') { warnOnce('ach', 'this binding has no achievement API'); return false; }
     try {
@@ -255,30 +256,37 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
       return ok;
     } catch (e) { log(`steam: achievement ${name} not unlocked: ${errMsg(e)}`); return false; }
   }
+  // A Steam stat belongs to the Steam account, not to one save: it is never lowered. The value sent is the larger of the save's
+  // and what Steam holds now (getInt), so a new game or a second save cannot take progress away.
   function setStat(name, value) {
-    if (disposed || typeof name !== 'string' || !STEAM_NAME_RE.test(name) || !Number.isSafeInteger(value) || value < 0 || value > MAX_STAT) return false;
+    if (disposed || typeof name !== 'string' || !STAT_SET.has(name) || !Number.isSafeInteger(value) || value < 0 || value > MAX_STAT) return false;
     const st = client.stats;
     if (!st || typeof st.setInt !== 'function') { warnOnce('stats', 'this binding has no stats API'); return false; }
-    if (statNow.get(name) === value) return true;
-    try { if (!st.setInt(name, value)) return false; statNow.set(name, value); statsDirty = true; return true; } catch (e) { log(`steam: stat ${name} not set: ${errMsg(e)}`); return false; }
+    try {
+      let have = statNow.get(name) || 0;
+      if (typeof st.getInt === 'function') { const g = st.getInt(name); if (Number.isSafeInteger(g) && g > have) have = g; }
+      if (value <= have) { statNow.set(name, have); return true; }   // Steam already holds at least this much: never lower it
+      if (!st.setInt(name, value)) return false;
+      statNow.set(name, value); statsDirty = true; return true;
+    } catch (e) { log(`steam: stat ${name} not set: ${errMsg(e)}`); return false; }
   }
   function storeStats() {
-    if (!statsDirty) return;
+    if (!statsDirty) return true;
     statsDirty = false;
-    try { if (client.stats && typeof client.stats.store === 'function') client.stats.store(); } catch (e) { log(`steam: stats not stored: ${errMsg(e)}`); }
+    try { if (client.stats && typeof client.stats.store === 'function' && client.stats.store() === false) { statsDirty = true; log('steam: Steam did not take the stats; will try again'); return false; } return true; }
+    catch (e) { statsDirty = true; log(`steam: stats not stored: ${errMsg(e)}`); return false; }
   }
+  // steamworks.js 0.4.0: client.localplayer.setRichPresence(key, value) (value undefined clears it); returns a boolean.
   function richPresence(key, value) {
-    const rp = client.richPresence;
-    if (rp && typeof rp.set === 'function') return rp.set(key, value);
     const lp = client.localplayer;
-    if (lp && typeof lp.setRichPresence === 'function') return lp.setRichPresence(key, value);
-    throw new Error('this binding has no rich presence API');
+    if (!lp || typeof lp.setRichPresence !== 'function') throw new Error('this binding has no rich presence API');
+    if (lp.setRichPresence(key, value) === false) throw new Error(`Steam refused the ${key} line`);
   }
   // The friends list line. 'steam_display' names the localisation token that shows %status% (set up once on the Steamworks site,
   // docs/STEAM-ACHIEVEMENTS.md); 'status' carries the text.
   function setPresence(text) {
     if (disposed || typeof text !== 'string') return false;
-    const t = text.replace(/[ -]/g, ' ').trim();
+    const t = text.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
     if (!t || t.length > PRESENCE_MAX) return false;
     if (t === presenceNow) return true;
     try { richPresence('status', t); richPresence('steam_display', '#Status'); presenceNow = t; return true; } catch (e) { warnOnce('rp', `rich presence not set: ${errMsg(e)}`); return false; }
@@ -316,4 +324,4 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   };
 }
 
-module.exports = { STEAM_NAME_RE, STEAM_APP_ID, TEST_APP_ID, LOBBY_PROTO, appIdFor, initSteam, enableOverlay, lobbyFromArgv, createSteamController };
+module.exports = { ACHIEVEMENT_NAMES, STAT_NAMES, STEAM_APP_ID, TEST_APP_ID, LOBBY_PROTO, appIdFor, initSteam, enableOverlay, lobbyFromArgv, createSteamController };

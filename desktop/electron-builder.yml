@@ -12,6 +12,7 @@ files:                                # the shell itself, packed into resources/
   - protocol.js
   - ipc.js
   - steam.js
+  - steam-names.js
   - saves.js
   - reports.js
   - package.json

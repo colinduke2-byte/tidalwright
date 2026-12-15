@@ -46,15 +46,22 @@ export const STEPS = [
   },
 ];
 
-/** The save's format number: 0 for a save with no usable `version`. */
+/** The save's format number: 0 for a save with no version at all (or a zero or negative one). */
 export const versionOf = (g) => (Number.isSafeInteger(g && g.version) && g.version > 0 ? g.version : 0);
 
+/** True for a save that must not be loaded: a version that is there but not a whole number (a damaged or foreign file), or one
+ *  newer than this build knows. Refusing is safer than guessing: Steam Cloud can bring a newer game's save to an older build. */
+export function refusedVersion(g) {
+  const v = g && g.version;
+  if (v === undefined || v === null) return false;
+  return !Number.isInteger(v) || v > SAVE_VERSION;
+}
+
 /** Brings a parsed save up to SAVE_VERSION. base: a new game's data (state.js emptyGame()). Returns the migrated save, or null
- *  when it is not a save or comes from a newer build. */
+ *  when it is not a save, or its version is refused (refusedVersion). */
 export function migrateSave(g, base) {
-  if (!isObj(g)) return null;
+  if (!isObj(g) || refusedVersion(g)) return null;
   let v = versionOf(g);
-  if (v > SAVE_VERSION) return null;
   let cur = g;
   for (; v < SAVE_VERSION; v++) cur = { ...STEPS[v](cur, base), version: v + 1 };
   return migrateSpeciesIds({ ...cur, version: SAVE_VERSION });   // (Phase 8's species moves run on every load: they are idempotent)

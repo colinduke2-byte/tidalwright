@@ -99,7 +99,7 @@ import { createSoundWire } from './soundwire.js';                     // Phase 9
 import { loadRecordings, mountCredits } from './recordings.js';         // Phase 9: licensed recordings and their credits (recordings.js)
 const soundWire = createSoundWire(() => window.__tw); loadRecordings();
 import { createDiscs } from './discs.js';                              // music discs to find in the world and play from the journal
-import { createGameState, DAY_SECONDS } from './state.js';
+import { createGameState, DAY_SECONDS, SAVE_KEY } from './state.js';
 import { createSky } from './sky.js';
 import { createLandProxies } from './landproxy.js';                      // each island as one cheap shape, for the two passes below
 import { createFarShadow } from './farshadow.js';                        // soft shadows that reach far: the islands' shadows over the sea
@@ -456,7 +456,7 @@ const tavaren = createTavaren({ scene, world, state, player, camera, journal, st
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 // Phase 10: Steam achievements, stats and the friends-list status in the desktop app (achievements-steam.js, steam-presence.js). On the web link there is no bridge and these do nothing.
 const desktopSteam = window.tidewrightDesktop?.steam ?? null;
-const steamAch = createSteamAchievements({ state, bridge: desktopSteam });
+const steamAch = createSteamAchievements({ state, bridge: desktopSteam, eligible: () => modes.id === 'normal' && state.saveKey === SAVE_KEY });   // Steam counts the normal game only: not Creative, Survival or Wayfinder
 const achievements = createAchievements({ state, journal, boat, docking, onUnlock: (entry) => steamAch.unlock(entry.id) });
 state.on('load', () => steamAch.onLoad()); state.on('saved', () => steamAch.syncStats());
 const steamPresence = createPresence({ bridge: desktopSteam, read: () => ({ onTitle: menu.onTitle, mode: player.mode, boatName: BOAT_TIERS[yard.shown?.tier | 0]?.name, moored: docking.moored,
@@ -700,6 +700,7 @@ function stepWeather(dt, t) {
 function step(dt) {
   gamepad.update(dt);   // first: a controller's presses land like key presses, before anything reads keys this step
   if (photoMode.on) dt = photoMode.step(dt);   // photomode.js: the free camera moves on the real time; the world gets a sliver while the sea is still
+  steamPresence.update(dt);   // paused or not (the title and photo mode are paused): the friends-list line follows the menu too
   firstHour.update(dt);   // paused or not: the journal and the market pause the game, and their steps still count
   if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
     if (menu.onTitle) cam.orbit += dt * 0.08;
@@ -838,7 +839,6 @@ function step(dt) {
   landlife.update(dt, t);   // land animals (photos only)
   birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
   achievements.update(dt);
-  steamPresence.update(dt);
   remote.update(dt);   // after the camera so name tags line up
 }
 
