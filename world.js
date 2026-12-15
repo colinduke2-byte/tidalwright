@@ -11,6 +11,7 @@ import { createChunkedInstances, sunShadowHalf, shadowNear, FRAME_WORK } from '.
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
 import * as KEY from './keyplan.js';   // Driftwood Key's shape, terraces, paths and plant zones (layout wave W2)
+import { here, atHome, gateWorld } from './regiongate.js';   // Phase 11 (2.2): away from home the Key neither shows nor answers
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -637,9 +638,10 @@ export function createWorld(scene, opts = {}) {
   const _focus = { x: spawn.x, y: 0, z: spawn.z };
   const api = {
     spawn, groundAt: field.groundAt, update(t, focus) {
-      const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2; spots.camp.glass.visible = SHARED.night.value > 0.35;
-      const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t; reef.update(dt, focus);   // focus = the diver when on foot
-      { // a bush someone walks through: the leaves part (a damped spring, so they wobble back when the walker leaves)
+      const home = atHome();   // Phase 11 (2.2): away from home the Key's props, reef and scenery stand still and stay hidden
+      if (home) { const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2; spots.camp.glass.visible = SHARED.night.value > 0.35; }
+      const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t; if (home) reef.update(dt, focus);   // focus = the diver when on foot
+      if (home) { // a bush someone walks through: the leaves part (a damped spring, so they wobble back when the walker leaves)
         const B = bushState, P = BUSH_PUSH.value, w = 9, target = B.want * 0.42;
         if (B.want > 0) { P.x = B.x; P.y = B.z; }
         B.v += ((target - B.k) * w * w - 2 * 0.3 * w * B.v) * dt; B.k += B.v * dt;
@@ -647,17 +649,17 @@ export function createWorld(scene, opts = {}) {
         P.z = B.k; B.want = 0;
       }
       if (focus) { _focus.x = focus.x; _focus.y = focus.y ?? 0; _focus.z = focus.z; }
-      { const far = _focus.x * _focus.x + _focus.z * _focus.z > (homeHidden ? HOME_HIDE - 60 : HOME_HIDE) ** 2;
+      { const far = !home || _focus.x * _focus.x + _focus.z * _focus.z > (homeHidden ? HOME_HIDE - 60 : HOME_HIDE) ** 2;   // hidden: away from home, or far from the Key
         if (far !== homeHidden) { homeHidden = far; for (let i = 0; i < homeObjs.length; i++) homeObjs[i].visible = !far; } }
-      for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
-      for (let i = 0; i < rockShadows.length; i++) rockShadows[i].update(_focus, SHARED.sunDir.value);
+      if (home) for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
+      if (home) for (let i = 0; i < rockShadows.length; i++) rockShadows[i].update(_focus, SHARED.sunDir.value);
       tiles.lowSea = SHARED.diveMix.value < 0.01 && SHARED.uw.value.x < 0.5 && _focus.y > -0.6;   // performance: seen from above the water (not the clear dive view) the sea floor is drawn at half resolution
       tiles.underwater = SHARED.uw.value.x > 0.5;
       if (!sunSet) { sunSet = true; tiles.setSun(SHARED.sunDir.value, sunShadowHalf(root)); }
       tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs);   // while an island builds, the two budgets share the frame (they used to add up to 10 ms)
       islands.update(dt, t, _focus);
       FRAME_WORK.ms = tiles.stats.buildMs + islands.stats.stepMs;
-      if (islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
+      if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },
@@ -704,7 +706,14 @@ export function createWorld(scene, opts = {}) {
     _tiles: tiles, _islands: islands,
   };
   islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs);
-  return api;
+  // Phase 11 (2.2), regiongate.js: away from home the Key's anchors read null, its lists read empty, groundAt answers the
+  // region's floor, and walking and colliders answer from the current region's loaded islands only (none of the home chain).
+  const NONE = [];
+  return gateWorld(api, {
+    walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z); },
+    obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, NONE),
+    boxesNear: (x, z, r) => islands.near('boxes', x, z, r, NONE),
+  });
 }
 
 // ---------- view distance above water ----------
@@ -744,7 +753,7 @@ class Islands {
   update(dt, t, f) {
     const budget = this.budget();
     for (const E of this.list) {
-      const de = Math.hypot(f.x - E.I.x, f.z - E.I.z) - E.I.r;
+      const de = here(E) ? Math.hypot(f.x - E.I.x, f.z - E.I.z) - E.I.r : Infinity;   // another region's island (2.2): unloads, never loads
       if (E.state === 'far' && de < LOAD_AT && E.mod && typeof E.mod.build === 'function' && !this.stats.loading) this.start(E);
       else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E);
       // far version: B's optional buildFar(I, ctx), made once when the island first comes within view
@@ -752,7 +761,7 @@ class Islands {
         try { E.far = E.mod.buildFar(E.I, this.ctx(E.I)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
-      if (farObj) farObj.visible = !showNear;
+      if (farObj) farObj.visible = !showNear && de < Infinity;
       if (E.state === 'loaded') {
         if (E.res.group) E.res.group.visible = showNear || !(farObj || E.res.far);
         if (E.res.far) E.res.far.visible = !showNear && !farObj;
@@ -806,7 +815,7 @@ class Islands {
   }
   walkAt(x, z) {
     for (const E of this.list) {
-      if (!E.walk || !E.walk.length) continue;
+      if (!E.walk || !E.walk.length || !here(E)) continue;
       for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
     }
     return null;
@@ -815,7 +824,7 @@ class Islands {
     const out = this.out[key]; out.length = 0;
     for (let i = 0; i < home.length; i++) { const o = home[i], rr = r + (o.r ?? Math.hypot(o.hw, o.hd)); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); }
     for (const E of this.list) {
-      const G = E.grid && E.grid[key]; if (!G || !G.count) continue;
+      const G = E.grid && E.grid[key]; if (!G || !G.count || !here(E)) continue;
       const reach = r + G.maxR;
       if (x + reach < G.x0 || x - reach > G.x1 || z + reach < G.z0 || z - reach > G.z1) continue;
       const i0 = Math.floor((x - reach) / CELL), i1 = Math.floor((x + reach) / CELL), j0 = Math.floor((z - reach) / CELL), j1 = Math.floor((z + reach) / CELL);

@@ -30,6 +30,7 @@ import { sdCapsule, pushOut, noise3 } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const TAU = Math.PI * 2, BIG = 1e9;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1349,8 +1350,9 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     let otherI = player.onInteract || null, otherN = player.onNear || null, otherAir = player.airAt || null;
     const mineI = (t) => { const m = player.mode; if ((m === 'dive' || m === 'swim') && nearP) { take(nearP); nearP = nearest(player.position); return true; } return otherI ? otherI(t) : false; };
     const mineN = () => { if (otherN) otherN(); const m = player.mode; if ((m === 'dive' || m === 'swim') && nearP) player.prompt = 'E ' + labelOf(nearP); };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
     const mineAir = (p) => airAt(p) || (otherAir ? otherAir(p) : false);
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => mineAir, set: (f) => { otherAir = f; } });
   }

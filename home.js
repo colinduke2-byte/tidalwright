@@ -50,6 +50,7 @@ import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-l
 import { coopHub } from './coophome.js';
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 /** The prevailing wind blows TOWARD this bearing (ocean.js WIND_DIR, radians, x = sin, z = cos): from the north-west. */
@@ -468,8 +469,9 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const can = () => player.mode === 'dive' && Math.hypot(player.position.x - wreck.x, player.position.z - wreck.z) < GATHER.salvage.reach + 6 && G().salvageDay !== state.g.day;
     const mineI = (t) => { if (nearWreck && can()) { salvage(); return true; } return otherI ? otherI(t) : false; };
     const mineN = () => { if (otherN) otherN(); nearWreck = can(); if (nearWreck && !player.prompt) player.prompt = 'E ' + GATHER.salvage.label; };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
   function salvage() {
     const h = G(); if (h.salvageDay === state.g.day) return; h.salvageDay = state.g.day;

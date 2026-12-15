@@ -24,6 +24,7 @@ import { ISLANDS } from './atlas.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 const TAU = Math.PI * 2;
@@ -923,8 +924,9 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
       const m = player.mode;
       if (m !== 'helm' && m !== 'crew' && near && !player.near?.boat && !player.near?.dock) player.prompt = 'E ' + labelOf(near.p);
     };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
 
   // ---- market tab: dive gear

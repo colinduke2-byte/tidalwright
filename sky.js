@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { createSkyDome, HAZE } from './horizon.js';
+import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lanterns light only the home sea
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -229,7 +230,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
     const cap = new THREE.Mesh(capGeo, mDark); cap.position.y = 0.46; cap.castShadow = true;
     const base = new THREE.Mesh(baseGeo, mDark); base.position.y = 0.03; base.castShadow = true;
     const gl = new THREE.Mesh(glassGeo, glass); gl.position.y = 0.21;
-    g.add(cap, base, gl); group.add(g);
+    g.add(cap, base, gl); group.add(g); keyProps.push(g);
     return new THREE.Vector3(x, y + 0.22, z);
   }
   // The lantern halos below (hut, dock, fire, your boat) were never on screen: the line that added them to the scene had
@@ -246,6 +247,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
 
   const gnd = (x, z) => (world?.groundAt ? world.groundAt(x, z) : 0);
   const lamps = {};   // name -> { pos: Vector3, glow: Sprite, size }
+  const keyProps = [];   // the Key's lanterns and lit windows: hidden away from home
   if (world?.hut && world?.dock) {
     // Same layout maths as world.js addHut: the hut faces the dock root; floor 1.5 m above the highest ground around it.
     const hx = world.hut.x, hz = world.hut.z, ry = Math.atan2(world.dock.x - hx, world.dock.zroot - hz);
@@ -258,7 +260,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
     const winGeo = new THREE.PlaneGeometry(0.78, 0.66).rotateY(Math.PI / 2);
     for (const sx of [-1.84, 1.84]) {
       const [wx, wz] = R(sx, 0); const w = new THREE.Mesh(winGeo, winMat);
-      w.position.set(wx, fl + 1.4, wz); w.rotation.y = ry; w.material.side = THREE.DoubleSide; group.add(w);
+      w.position.set(wx, fl + 1.4, wz); w.rotation.y = ry; w.material.side = THREE.DoubleSide; group.add(w); keyProps.push(w);
     }
     // Dock end: on the outer end post (world.js addDock: x0 + 2.35, zend - 0.1, top at deck top + 0.84).
     const deckY = world.dockDeck?.y ?? world.dock.y + 0.06;
@@ -370,14 +372,16 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
 
       // Lanterns: glass glows, a halo sprite, and a fake light pool (SHARED lamps) on everything nearby.
       const L = P.lamp, flick = 0.92 + 0.05 * Math.sin(t * 9.1) + 0.03 * Math.sin(t * 23.7);
+      const keyOn = atHome(), KL = keyOn ? L : 0;   // the Key's lamps (hut, dock, fire): dark and hidden away from home
+      if (keyProps.length && keyProps[0].visible !== keyOn) for (const o of keyProps) o.visible = keyOn;
       for (const m of lanternMats) m.color.copy(GLASS_OFF).lerp(GLASS_ON, L);
       for (const s of sprites) s.material.opacity = L * 0.85;
-      if (lamps.hut) setLamp(SLOT.hut, lamps.hut.pos, lamps.hut.reach, WARM, lamps.hut.k * L * flick), lamps.hut.glow.position.copy(lamps.hut.pos);
-      if (lamps.dock) setLamp(SLOT.dock, lamps.dock.pos, lamps.dock.reach, WARM, lamps.dock.k * L * flick), lamps.dock.glow.position.copy(lamps.dock.pos);
+      if (lamps.hut) setLamp(SLOT.hut, lamps.hut.pos, lamps.hut.reach, WARM, lamps.hut.k * KL * flick), lamps.hut.glow.position.copy(lamps.hut.pos);
+      if (lamps.dock) setLamp(SLOT.dock, lamps.dock.pos, lamps.dock.reach, WARM, lamps.dock.k * KL * flick), lamps.dock.glow.position.copy(lamps.dock.pos);
       if (lamps.fire) {
         const ff = 0.8 + 0.12 * Math.sin(t * 13) + 0.08 * Math.sin(t * 7.3 + 1.0);
-        setLamp(SLOT.fire, lamps.fire.pos, lamps.fire.reach, FIRE, lamps.fire.k * L * ff);
-        lamps.fire.glow.position.copy(lamps.fire.pos); lamps.fire.glow.material.opacity = L * 0.7 * ff;
+        setLamp(SLOT.fire, lamps.fire.pos, lamps.fire.reach, FIRE, lamps.fire.k * KL * ff);
+        lamps.fire.glow.position.copy(lamps.fire.pos); lamps.fire.glow.material.opacity = KL * 0.7 * ff;
       }
       if (boat?.lantern) {
         boat.lantern.anchor.getWorldPosition(boatPos);

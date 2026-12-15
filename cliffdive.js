@@ -25,6 +25,7 @@ import { hookInteract } from './nightfish.js';
 import { addGroundMod } from './terrain.js';
 import { CLEARINGS } from './mangroves.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { homeHooks } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -282,7 +283,7 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
     if (what === 'dive') { openPicker(M); return true; }
     return false;
   }
-  if (player) hookInteract(player, { interact, near });
+  if (player) hookInteract(player, homeHooks({ interact, near }));
   function climbTo(M, up) {
     const k = M.dk, f = M.s.foot;
     if (up) {

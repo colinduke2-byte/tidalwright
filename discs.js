@@ -24,6 +24,7 @@ import * as P from './poi-props.js';
 import { audio } from './audio.js';
 import { music, createMusicEngine } from './music.js';
 import { ISLANDS } from './atlas.js';
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -152,7 +153,7 @@ function hookInteract(player, { interact, near }) {
     const prev = Object.getOwnPropertyDescriptor(player, key);
     let other = prev && !prev.get ? prev.value : null;
     const inner = () => (prev && prev.get ? prev.get() : other);
-    const fn = key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); };
+    const fn = homeLayer(key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); }, inner);   // Phase 11 (2.2): away from home the layers under ours answer
     Object.defineProperty(player, key, { configurable: true, get: () => fn, set: (f) => { if (prev && prev.set) prev.set(f); else other = f; } });
   }
 }

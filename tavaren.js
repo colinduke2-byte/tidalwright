@@ -31,6 +31,7 @@ import * as P from './poi-props.js';
 import { sdBox, pushOut } from './poi-sdf.js';
 import { gameHours } from './tides.js';
 import { TOWER, BELL_NOTE, OIL_JUG } from './lighthouse.js';
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 const TAU = Math.PI * 2;
@@ -310,8 +311,9 @@ export function createTavaren({ scene, world, state, player = null, camera = nul
       return otherI ? otherI(t) : false;
     };
     const mineN = () => { if (otherN) otherN(); if (ok() && near && !player.near?.boat) player.prompt = 'E ' + near.label(); };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
   function syncMap() {
     if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];

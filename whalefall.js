@@ -23,6 +23,7 @@ import * as P from './poi-props.js';
 import { coopHub } from './coophome.js';
 import { hookInteract } from './critters.js';
 import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
+import { homeHooks } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ═════════════════════════════ THE TABLE (every number in one place) ═════════════════════════════
 export const FALL = {
@@ -480,7 +481,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
     floatAt(a, _fp); const d = Math.hypot(boat.position.x - _fp.x, boat.position.z - _fp.z);
     return d >= FALL.countR[0] && d <= FALL.countR[1];
   };
-  hookInteract(player, {
+  hookInteract(player, homeHooks({
     interact: () => {
       if (C2.on) return false;
       if (canLower()) return lower();
@@ -492,7 +493,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
       return false;
     },
     near: () => { if (canLower()) player.prompt = 'E lower the camera to the whale fall'; else if (countable()) player.prompt = 'E count the gulls resting downwind of the whale'; },
-  });
+  }));
 
   // Old Tam and Jory: a line about her while she is there (people.townLine is wrapped once villagers.js is loaded)
   let wrapped = null;

@@ -36,6 +36,7 @@ import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
 import { isAction, held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
+import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
 const ROD_L = 2.25, BUTT = 0.42, BLANK0 = 0.24, RAD = 7, FREE_N = 40, WATER_N = 8, GUIDE_N = 6, ARC_N = 16;
@@ -202,7 +203,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   const stat = (name, def) => { try { const v = game && game.stat ? game.stat(name) : def; return Number.isFinite(v) ? v : def; } catch (e) { return def; } };
   const depthAt = (x, z) => -world.groundAt(x, z);
   const deckSegs = world.dockDeck?.segments ?? [];
-  const onDeck = (x, z) => { for (const s of deckSegs) if (x >= s.x0 - 0.4 && x <= s.x1 + 0.4 && z >= s.z0 - 0.4 && z <= s.z1 + 0.4) return true; return false; };
+  const onDeck = (x, z) => { if (!atHome()) return false; for (const s of deckSegs) if (x >= s.x0 - 0.4 && x <= s.x1 + 0.4 && z >= s.z0 - 0.4 && z <= s.z1 + 0.4) return true; return false; };
   const isWater = (x, z) => depthAt(x, z) > WATER_DEPTH && !onDeck(x, z);
   const standY = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z));
 

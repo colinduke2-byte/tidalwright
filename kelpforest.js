@@ -37,6 +37,7 @@ import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1095,9 +1096,9 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       const desc = Object.getOwnPropertyDescriptor(player, key);
       let plain = desc && !desc.get ? desc.value : null;
       const prev = () => (desc && desc.get ? desc.get.call(player) : plain);
-      const mine = key === 'onInteract'
+      const mine = homeLayer(key === 'onInteract'   // Phase 11 (2.2): away from home the layers under ours answer
         ? (t) => { const m = player.mode; if ((m === 'swim' || m === 'dive' || m === 'walk') && near) { take(near); return true; } const f = prev(); return f ? f(t) : false; }
-        : () => { const f = prev(); if (f) f(); };
+        : () => { const f = prev(); if (f) f(); }, prev);
       Object.defineProperty(player, key, { configurable: true, get: () => mine, set: (f) => { if (desc && desc.set) desc.set.call(player, f); else plain = f; } });
     }
   }

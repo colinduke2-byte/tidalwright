@@ -28,6 +28,7 @@ import * as P from './poi-props.js';
 import { traceLines, swashMesh, runToEnd } from './shore.js';
 import { resample } from './islands/common.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -979,8 +980,9 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
     let otherI = player.onInteract || null, otherN = player.onNear || null;
     const mineI = (t) => { const m = player.mode; if (m !== 'helm' && m !== 'crew' && near) { take(near); near = nearestPickup(player.position); return true; } return otherI ? otherI(t) : false; };
     const mineN = () => { if (otherN) otherN(); const m = player.mode; if (m !== 'helm' && m !== 'crew' && near && !player.near?.boat && !player.near?.dock) player.prompt = 'E ' + near.p.label; };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
   if (state.on) state.on('load', () => { for (const r of recs) dispose(r); near = null; });
   // world.mapPlaces is the shared list map.js draws (guides.js and ruins.js add to it too): keep our entries ('lm-<id>') in step.

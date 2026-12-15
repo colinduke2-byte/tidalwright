@@ -32,6 +32,7 @@ import { addGroundMod, groundModsChanged, N, fbm, sm, mix, mulberry } from './te
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1286,7 +1287,7 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
     const wrap = (key, make) => {
       const prev = Object.getOwnPropertyDescriptor(player, key);
       const prevGet = () => (prev && prev.get ? prev.get.call(player) : holder.v), holder = { v: prev && !prev.get ? prev.value : null };
-      const mine = make(prevGet);
+      const mine = homeLayer(make(prevGet), prevGet);   // Phase 11 (2.2): away from home the layers under ours answer
       Object.defineProperty(player, key, { configurable: true, enumerable: true, get: () => mine, set: (f) => { if (prev && prev.set) prev.set.call(player, f); else holder.v = f; } });
     };
     wrap('onInteract', (prev) => (t) => {

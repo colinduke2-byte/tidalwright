@@ -29,6 +29,7 @@ import { SHARED, makeToonMaterial, LAYER } from './shared.js';
 import * as CAYS from './islands/cays.js';
 import { WRECKS } from './zones.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 CAYS.hooks.tower = true;   // this module draws the tower (see the header)
 
@@ -580,8 +581,9 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
     const ok = () => player.mode !== 'helm' && player.mode !== 'crew';
     const mineI = (t) => { if (ok() && nearI) { nearI.use(); nearI = nearest(); return true; } return otherI ? otherI(t) : false; };
     const mineN = () => { if (otherN) otherN(); if (ok() && nearI && !player.near?.boat) player.prompt = 'E ' + nearI.label(); };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
   function nearest() {
     if (!player) return null;

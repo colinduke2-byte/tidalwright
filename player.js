@@ -19,6 +19,7 @@ import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // the helmsman's seat: the lean of his back
+import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
@@ -134,13 +135,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const deckRects = world.dockDeck?.segments ?? (dock ? [
     { x0: dock.x - 1.15, x1: dock.x + 1.15, z0: dock.zend - 0.2, z1: dock.zroot + 0.25 },
     { x0: dock.x - 1.15, x1: dock.x + 2.75, z0: dock.zend - 0.2, z1: dock.zend + 3.6 }] : []);
+  const NO_DECK = [], decks = () => (atHome() ? deckRects : NO_DECK);   // the Key's dock: away from home there is none
   function onDeck(x, z) {
+    const deckRects = decks();
     for (let i = 0; i < deckRects.length; i++) { const s = deckRects[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return true; }
     return false;
   }
   // Nearest point on the deck, kept `inset` in from the edge. Returns the xz distance to it.
   function nearestDeck(x, z, inset, out) {
-    let best = 1e9;
+    let best = 1e9; const deckRects = decks();
     for (let i = 0; i < deckRects.length; i++) {
       const s = deckRects[i];
       const cx = clamp(x, Math.min(s.x0 + inset, s.x1 - inset), Math.max(s.x0 + inset, s.x1 - inset));
@@ -553,7 +556,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     N.shore = N.shoreFast = false;
     N.boat = boatDist(position.x, position.z) < (boat.boardReach ?? 3.5) && position.y > -1.6 && m !== 'dive' && !(m === 'walk' && position.y > 2.6);
-    if (m === 'swim' && deckRects.length) N.dock = nearestDeck(position.x, position.z, 0.5, _d) < 2.4;   // within about 1.9 m of any deck edge
+    if (m === 'swim' && decks().length) N.dock = nearestDeck(position.x, position.z, 0.5, _d) < 2.4;   // within about 1.9 m of any deck edge
     if (!N.boat && !N.dock && m !== 'dive' && state?.nearestInteractable) N.use = state.nearestInteractable(position.x, position.z) ?? null;
     player.prompt = N.boat ? 'E board the boat' : N.dock ? 'E climb onto the dock' : N.use ? (N.use.label ?? 'E use') : '';
     if (player.onNear) player.onNear();

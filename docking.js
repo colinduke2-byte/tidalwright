@@ -35,6 +35,7 @@ import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { makeRopes, hullMaskProfile, HULL_MASK_N, RIG } from './ship.js';
 import { NO_MOOR } from './barque.js';   // a ship too big for any quay (the barque): what E says
+import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): berths answer only in their own region
 
 // ───────────────────────────── Data (every number of the feature) ─────────────────────────────
 export const DOCK = {
@@ -403,17 +404,18 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
   const gk = ['', 0, 0, 0, 0, ''];   // the host's mooring as a guest last drew it
   const extra = [];
   function scan() {
-    let s = '';
-    const T = townOf(), Q = T && T.layout && T.layout.quay;
+    const home = atHome();   // Phase 11 (2.2): away from home only the current region's islands and berths (regiongate.js here)
+    let s = home ? '' : 'away:';
+    const T = home ? townOf() : null, Q = T && T.layout && T.layout.quay;
     if (Q) s += 'q';
-    for (const r of world.islands || []) if (r.loaded) for (const d of r.docks || []) if (d.berth) s += r.id + d.berth.len;
+    for (const r of world.islands || []) if (r.loaded && here(r)) for (const d of r.docks || []) if (d.berth) s += r.id + d.berth.len;
     s += ':' + extra.length;
     if (s === sig) return;
     sig = s; list = [];
     if (world.dock) list.push(...dockBerths(homeDockSpec(world.dock, world.dockDeck), seabed));
-    for (const r of world.islands || []) if (r.loaded) { let i = 0; for (const d of r.docks || []) if (d.berth) list.push(...dockBerths(shoreDockSpec(`${r.id}${i++ || ''}`, `${r.name} jetty`, d.berth), seabed)); }
+    for (const r of world.islands || []) if (r.loaded && here(r)) { let i = 0; for (const d of r.docks || []) if (d.berth) list.push(...dockBerths(shoreDockSpec(`${r.id}${i++ || ''}`, `${r.name} jetty`, d.berth), seabed)); }
     if (Q) list.push(...dockBerths(quaySpec(Q), seabed));
-    for (const e of extra) list.push(...dockBerths(e, seabed));
+    for (const e of extra) if (here(e)) list.push(...dockBerths(e, seabed));
   }
   const berthById = (id) => { for (const b of list) if (b.id === id) return b; return null; };
 
