@@ -85,6 +85,11 @@ import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, g
 import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
 import { createAssist } from './assist.js';   // difficulty helpers (Phase 9)
 import { createBeta } from './beta.js';   // the closed beta: version label, error log, Send feedback (docs/BETA.md); early, so its error log starts early
+import { createWhatsNew } from './whatsnew-ui.js';   // "What's new", once per version (early: its key layer runs before the menu's Esc)
+import { createTrailer } from './trailer.js';   // hidden ?trailer=1: set camera moves for recording (early: Esc stops it before the menu sees it)
+import { trailerWanted } from './trailer-rules.js';
+import { createFocusPause } from './focuspause.js';   // pause when the window loses focus (solo only)
+import { createBench } from './bench.js';   // first launch: the graphics preset from a few seconds of frame times
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
@@ -600,6 +605,10 @@ const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, sta
 menu.extras.push({ label: 'Photo mode', sub: 'Stop the game and fly the camera to make a picture.', show: (v) => v === 'pause', run: () => { menu.close(); photoMode.enter('menu'); } });
 gamepad.setPhotoMode(photoMode);   // a controller flies the free camera while photo mode is open (gamepad.js)
 const beta = createBeta({ state, menu, renderer, settings, get: () => window.__tw });   // "Send feedback" on the title and pause menus, the beta label (beta.js)
+const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
+const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only
+const focusPause = createFocusPause({ menu, net, state, photoMode, panelOpen, busy: () => !!(fishing && fishing.active) || !!(fly && fly.active) || player.charge > 0 || whatsNew.isOpen || beta.isOpen });
+const bench = createBench({ settings, state });   // first launch only (bench.js)
 const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];   // key-ok: tokens whose browser default (scrolling) is kept off
 const down = (k) => { if (k === 'Space' /* key-ok: the jump token */ && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
 window.addEventListener('keydown', (e) => { const ts = actionCodes(e.code); if (ts.some((k) => GAME_KEYS.includes(k))) e.preventDefault(); if (!e.repeat) for (const k of ts) down(k); });
@@ -847,6 +856,7 @@ function view(dt) {
   cam.update(dt);
   photo.update(dt);   // photocam.js: the camera in your hand, or at your eye (the view at the player's eyes)
   photoMode.place(dt);   // photomode.js: while open, the view is the free camera's
+  trailer.place(dt);   // trailer.js: only with ?trailer=1
 
   { const age = MOON_AGE_AT_START + (state.g.day - 1) + state.hour() / 24; sky.moonLit = (1 - Math.cos(2 * Math.PI * age / SYNODIC_MONTH)) / 2; }   // the moon's lit fraction dims the night glow round a thin moon
   sky.update(dt, focus);
@@ -901,6 +911,7 @@ function updateUI(dt) {
 }
 
 function frame(now) {
+  bench.sample(now);   // bench.js: first launch only
   if (settings.skipFrame(now)) { requestAnimationFrame(frame); return; }   // settings.js: the frame limiter
   const dt = Math.max(0, Math.min((now - last) / 1000, 1 / 20)); last = now;
   if (!window.__tw?.freeze) step(dt);   // tests set __tw.freeze to drive the sim only through advance()
@@ -919,6 +930,7 @@ function frame(now) {
   net.update(dt);
   lobby.update(dt);
   beta.update(dt);
+  whatsNew.update(dt);
   menu.update(dt);
   journal.update(dt);
   if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
@@ -939,7 +951,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
