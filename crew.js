@@ -925,12 +925,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
 // ───────── Hands per mast (Phase 7, agent gear) ─────────
 // On a boat with more than one sail group (the schooner, the three-master, the lugger, the ketch, the junk; and the headsails of
 // every cutter-rigged boat) a member of your crew (roster.js: hired hands and rescued crew) can be stationed at one mast's sheet:
-// 'm1', 'm2' (the second and third mast's sail, the same stations a co-op crewmate takes) or 'head' (the headsails). A hand at a
+// 'm1', 'm2', 'm3' (the second, third and fourth mast's sail: m1 and m2 are the same stations a co-op crewmate takes, m3 is the barque's Fore and hired hands only) or 'head' (the headsails). A hand at a
 // mast trims that sail to the wind while you sail, as a self-tailing winch does, and keeps that sail on the reef you set at the
 // helm. The 'sails' hand (travel.js) still trims every sail at once. The helm's own mainsail (the first mast) stays yours.
 // Solo and host only, and never a group a player holds (plan.hands). With no hand at a mast nothing here touches the boat, so
 // the sailing trace is unchanged.
-export const MAST_JOBS = ['m1', 'm2', 'head'];
+export const MAST_JOBS = ['m1', 'm2', 'm3', 'head'];
 export const MAST_TUNE = { rate: 0.4 };   // how fast a hand brings the sheet to its best, rad/s (the self-tailing winches' rate)
 /** The mast stations of a sail plan (shipyard.js createSailPlan): [{ id, name }] in the order of its groups; [] for one sail group or none. */
 export function mastJobs(plan) {

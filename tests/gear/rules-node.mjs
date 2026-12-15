@@ -75,6 +75,22 @@ for (const id of ['ketch', 'junk', 'schooner', 'classic', 'lugger', 'cutter', 's
     lugger: ['m1:Mainsail', 'head:Jib'], cutter: ['head:Headsails'], sloop: [], dinghy: [] }[id];
   ok(JSON.stringify(jobs) === JSON.stringify(want), `mast stations on the ${id}`, jobs);
 }
+// the barque's fourth sail group (m3, the Fore) can be given to a hired hand, and works like m1 and m2
+{ const b = { tune: {} }, plan = Y.createSailPlan(b, T('barque')), jobs = CR.mastJobs(plan).map((j) => j.id + ':' + j.name);
+  ok(JSON.stringify(jobs) === JSON.stringify(['m1:Mizzen', 'm2:Main', 'm3:Fore', 'head:Headsails']), 'mast stations on the barque', jobs);
+  const { getRoster, MAST_STATIONS } = await import('../../roster.js');
+  ok(MAST_STATIONS.includes('m3') && CR.MAST_JOBS.includes('m3'), 'm3 is a mast station in roster.js and a mast job in crew.js');
+  const ev = {}, S = { g: { day: 3 }, on: (k, f) => (ev[k] ||= []).push(f), emit: (k, ...a) => (ev[k] || []).forEach((f) => f(...a)) }, RO = getRoster(S);
+  RO.add({ id: 'tam', name: 'Tam', source: 'hired' }); RO.setStatus('tam', 'crew');
+  ok(RO.assign('tam', 'm3').ok && RO.at('m3').id === 'tam', 'a hired hand can be stationed at m3');
+  ok(RO.assign('tam', 'm4').ok === false, 'a station that is not on any boat is still refused');
+  plan.groups.forEach((g) => { g.ideal = 0.9; });
+  const st = { sheet: 0.5 }, boat = { debug: { st }, plan, update: () => {} }, player = { mode: 'helm' };
+  const hands = CR.createMastHands({ boat, yard: null, player, roster: RO });
+  for (let i = 0; i < 100; i++) boat.update(0.1, 0, {});
+  const g3 = plan.groups.find((g) => g.id === 'm3'), g1 = plan.groups.find((g) => g.id === 'm1');
+  ok(hands.active() && hands.at(plan.groups.indexOf(g3)) && g3.off > 0.3 && g1.off === 0, 'the hand at m3 trims the Fore toward its best, and the other sails stay as they were', { fore: g3.off, mizzen: g1.off });
+}
 { const g = { off: 0, ideal: 0.9 }; CR.handTrim(g, 0.5, 0.1); ok(near(g.off, 0.04), 'a hand eases the sheet at 0.4 rad/s', g.off);
   for (let i = 0; i < 200; i++) CR.handTrim(g, 0.5, 0.1); ok(near(g.off, 0.4), 'and stops at the best trim', g.off); }
 

@@ -28,7 +28,7 @@
 // with an empty roster. Member fields as read: { id, name, source, status, station, job, home, joinedDay, wage, data }.
 
 export const ROSTER_STATIONS = ['helm', 'sails', 'look'];
-export const MAST_STATIONS = ['m1', 'm2', 'head'];   // Phase 7 gear: a hand at one mast's sheet (crew.js createMastHands); travel.js offers them where the boat has that mast
+export const MAST_STATIONS = ['m1', 'm2', 'm3', 'head'];   // Phase 7 gear: a hand at one mast's sheet (crew.js createMastHands); travel.js offers them where the boat has that mast
 const isStation = (s) => ROSTER_STATIONS.includes(s) || MAST_STATIONS.includes(s);
 export const ROSTER_STATUS = ['crew', 'villager', 'ashore'];
 const SOURCES = ['rescue', 'hired'];
