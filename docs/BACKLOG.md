@@ -1729,3 +1729,9 @@ Done: `state.g.shipsBoat` carries `region` (REGION.id) and `origin` ({ ix, iz } 
   water (134 k) and the open-water shoals and bait (about 300 k) are the same there. Not "far cheaper" without thinning the sealife in the open region.
 - Found: textures creep by about one a trip over the first four trips (29 home, 33 to 34 after five) and then hold; not a leak that grows
   with trips in this run, but five trips is too few to rule out a slow one. Geometries and programs come back; the heap flattens at about 86 MB.
+
+## Duplicate object keys in modules-lint (wip/p11-dupkeys)
+
+Second merge incident: an automatic merge left two `update` keys (and duplicated shorthand keys) in `createVoyage`'s return object; JS kept the last, so the co-op fleet's `update` was silently dropped and only `tests/coop/fleet-node.mjs` noticed. `tests/lint/modules-lint.mjs` now also parses every game file and inline module script with acorn (the copy bundled in node, via `--expose-internals`; no package.json for tests exists, so nothing was added) and fails on duplicate keys in an object literal. A get/set pair and computed keys are allowed. `desktop/build` is no longer scanned. Self-test covers duplicate method, shorthand, plain, getter and inline-script cases and the allowed ones.
+Real duplicates found and fixed: voyage.js (merged both `update`s: fleet steps plus `landfallCheck`), docking.js (`berths` twice, identical; removed one), home.js (a dead `building(id)` function shadowed by the `building` getter that tests read; removed the dead one, fixed the header comment; wildlife.js already falls back to `plot`/`has`).
+Left: classes with duplicate methods and destructuring patterns are not checked.

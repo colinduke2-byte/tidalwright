@@ -134,7 +134,7 @@ never deeper into anything than its own script put it. Browser tests run with th
 
 ## Module check (`tests/lint/modules-lint.mjs`)
 
-Run by `node tests/lint/tests-lint.mjs` on a full run (about half a second), or alone with `node --experimental-vm-modules --no-warnings tests/lint/modules-lint.mjs [files]`. It parses every game `.js` file (outside `tests/`, `vendor/`) and every inline `<script type="module">` in the `.html` pages with the engine's module parser, without running them. It fails on a syntax error and on any name imported or declared twice at the top level (the merge that doubled `import { REGION }` in `index.html`), and prints `file:line  message` naming the duplicate.
+Run by `node tests/lint/tests-lint.mjs` on a full run (about half a second), or alone with `node --experimental-vm-modules --no-warnings tests/lint/modules-lint.mjs [files]`. It parses every game `.js` file (outside `tests/`, `vendor/`) and every inline `<script type="module">` in the `.html` pages with the engine's module parser, without running them. It also fails on a duplicate property name in any object literal (plain, shorthand, method, a doubled getter or setter; a get and set pair and computed keys are fine), which the engine silently resolves by keeping the last one. That check uses the acorn bundled inside node (`--expose-internals`; the script re-runs itself with it), so there is no dependency to install. `desktop/build` (a staged copy) is not scanned. It fails on a syntax error and on any name imported or declared twice at the top level (the merge that doubled `import { REGION }` in `index.html`), and prints `file:line  message` naming the duplicate.
 
 ## Lint for the tests themselves (`tests/lint/tests-lint.mjs`)
 

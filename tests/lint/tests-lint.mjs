@@ -162,7 +162,7 @@ else for (const x of findings) console.log(`${x.file}:${x.line}  ${x.rule}  ${x.
 // inline module scripts of the html pages. Only on a full run (no path arguments), about half a second.
 let modulesBad = 0;
 if (!targets.length) {
-  const r = spawnSync(process.execPath, ['--experimental-vm-modules', '--no-warnings', join(ROOT, 'tests/lint/modules-lint.mjs')], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--expose-internals', '--experimental-vm-modules', '--no-warnings', join(ROOT, 'tests/lint/modules-lint.mjs')], { encoding: 'utf8' });
   process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
   if (r.status !== 0) modulesBad = 1;
 }

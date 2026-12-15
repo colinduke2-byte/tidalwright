@@ -15,7 +15,7 @@
 //                                       boatshed: door, slip, winch · docks: root, end, steps, berthZ · garden: gate, beds
 //                                       aquarium: door, pool, view · carepen: door, pen, gate, tidal · trophy: door, wall
 //                                       lookout: door, ladder, top · icehouse: door, bench (level 3) · netloft: door, rack
-//   home.building(id)                 { x, z, r, built } of a plot, for wildlife.js (care pen and aquarium)
+//   home.building                     the build going up { id, level, t } or null (a getter; wildlife.js reads a plot with plot(id) and has(id))
 //   home.plot(id)                     the plot { id, x, z, ry, y, w, d } (where it stands or will stand)
 //   home.berths()                     docks: [{ x, z, y, heading, side }] where a boat lies alongside the jetty (agent dock)
 //   home.jetty()                      the jetty deck as world rectangles in its frame { root: {x,z}, heading, len, hw, y } or null
@@ -795,7 +795,6 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     spot(id, name) { const I = placed.info[id]; return (I && lvOf(id) && I.spots[name]) ? { ...I.spots[name] } : null; },
     plot: (id) => (plots[id] ? { ...plots[id] } : null),
     /** For wildlife.js: { x, z, r, built } of a building's plot (the care pen and the aquarium), or null. */
-    building: (id) => (plots[id] ? { x: plots[id].x, z: plots[id].z, r: Math.max(plots[id].w || 6, plots[id].d || 6) / 2, built: lvOf(id) > 0 } : null),
     berths() { const I = placed.info.docks; return I && lvOf('docks') ? I.berths.map((b) => ({ ...b })) : []; },
     jetty() { const I = placed.info.docks, p = plots.docks; if (!I || !lvOf('docks')) return null; return { root: { x: p.x, z: p.z }, heading: p.ry, len: I.len, hw: 1.1, y: p.y }; },
     homes() { const lv = lvOf('house'); return lv ? [{ building: 'house', beds: CAPACITY.house.beds[lv - 1] - 1 }] : []; },
