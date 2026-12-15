@@ -244,3 +244,9 @@ Phase 7, `traders.js` and `trader-boat.js`. Not part of `demo-check.mjs` yet.
 | `node --import ./tests/zone/on-index.mjs tests/region/home-same.mjs` | Node only. Region 0 is the home sea unchanged: the package holds the same atlas objects as atlas.js and zones.js, its kinds are the generators index.html loads, region.js answers `zoneAt` like atlas.js on 21025 points and switches and notifies on `setRegion`, and `field.groundAt` on a 64 x 64 grid hashes to the pinned value, from the game's kinds and from the package's kinds. Prints `ALL PASS`. |
 | `node --import ./tests/zone/on-index.mjs tests/region/atlas-imports.mjs` | Node only. Lists every runtime module that imports atlas.js, by class (56 today), and fails on a new importer that is not in the module table or a global that is not a named exception. |
 | `node --import ./tests/zone/on-index.mjs tests/region/module-table.mjs` | Node only. Lint: every module the page loads is in `regions/modules.js` with a class, every entry is a real file, and the list of modules that read the Key's anchors is exact. `graph.mjs` in the same folder is the shared import-graph helper, not a test. |
+
+## Voyages (Phase 11, `tests/voyage/`)
+| Command | What it checks |
+|---|---|
+| `node --import ./tests/zone/on-index.mjs tests/voyage/chart.mjs` | Node only. The world chart's rules (worldchart-rules.js): the route log delta-coded in 64 m units, one point per 500 m, a round trip through the real state.js save and load, the 4000-point cap, ETA and stores maths, bearings, region states (home charted, heard of, unknown), destinations and global positions. Prints `ALL PASS`. |
+| `node --import ./tests/zone/on-index.mjs tests/voyage/chart-shot.mjs [out-dir]` | Browser. Opens the map, the World button, and the chart with a heard-of region, a charted region and a leg; checks the planner, the route log, that Esc returns to the map with the pause menu shut, and saves `world-chart.png`. |

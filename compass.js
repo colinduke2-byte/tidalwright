@@ -191,7 +191,7 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
       debug.heading = view;
       const me = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
       const wind = (ocean && ocean.wind) || { dir: 0, speed: 0 };
-      const w = state && state.g && state.g.waypoint, wp = w && Number.isFinite(w.x) && Number.isFinite(w.z) ? w : null;
+      const w = state && state.g && state.g.waypoint, wp = w && (!w.region || w.region === 'home') && Number.isFinite(w.x) && Number.isFinite(w.z) ? w : null;
       const wkey = wp ? `${Math.round(wp.x)},${Math.round(wp.z)}` : '', aboard = player.mode === 'helm' || player.mode === 'crew' ? 1 : 0;
       let n = map && map.foundIslands ? map.foundIslands.length : 0;
       for (const fn of extraFns) { const l = fn(me); n += l ? l.length * 100 : 0; }

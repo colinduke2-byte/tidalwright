@@ -370,7 +370,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
 
   // ---------- waypoint ----------
   let waypoint = null;
-  const readWaypoint = () => { const w = state.g && state.g.waypoint; waypoint = w && Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null; };
+  const readWaypoint = () => { const w = state.g && state.g.waypoint; waypoint = w && (!w.region || w.region === 'home') && Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null; };
   function setWaypoint(x, z) { if (blind) return; waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; state.g.waypoint = { x: waypoint.x, z: waypoint.z }; }
   function clearWaypoint() { waypoint = null; state.g.waypoint = null; }
 
