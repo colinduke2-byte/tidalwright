@@ -24,7 +24,9 @@ import * as P from './poi-props.js';
 import { audio } from './audio.js';
 import { music, createMusicEngine } from './music.js';
 import { ISLANDS } from './atlas.js';
-import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { REGION } from './region.js';   // Phase 12 (2.5): a region package's `discs` are placed while it is the current region
+import { DISCS as CORAL_DISCS } from './regions/coral/discs.js';   // Phase 12 (2.5): data only
+import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -64,6 +66,13 @@ export const DISCS = [
   { id: 'glass', name: 'Glass falling', mood: 'storm', bpm: 68, seed: 2760, phrases: 10, col: '#6c7684', ink: '#e6edf4',
     where: 'from the harbour office, for five jobs done', hint: 'The harbour office keeps one back for a hand who has done five jobs.', site: { kind: 'jobs', jobs: 5 } },
 ];
+/**
+ * Phase 12 (2.5): the discs of the content regions, by package id (regions/<id>/discs.js, the package's `discs`). The ten above stay the home
+ * sea's; a region's are placed only while that region is current (REGION.pkg.discs), but once found they are in the collection and play
+ * anywhere. Each has the same fields as a home disc, and site: { kind: 'spot', at: 'village' | 'wreck' | 'wall', x, z, depth?, land? }
+ * (region-local metres, which are world metres once the loader has shifted the origin to the package's `at`).
+ */
+export const REGION_DISCS = { coral: CORAL_DISCS || [] };
 export const MOOD_TEXT = { day: 'A warm guitar piece', town: 'A lively ukulele piece', night: 'A slow, sparse night piece', storm: 'A low, brooding piece', under: 'A muted, airy piece' };
 const stepOf = (d) => 30 / d.bpm;                        // seconds per eighth note
 /** A disc's length in seconds (the notes; the last ones ring a few seconds longer). */
@@ -153,7 +162,9 @@ function hookInteract(player, { interact, near }) {
     const prev = Object.getOwnPropertyDescriptor(player, key);
     let other = prev && !prev.get ? prev.value : null;
     const inner = () => (prev && prev.get ? prev.get() : other);
-    const fn = homeLayer(key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); }, inner);   // Phase 11 (2.2): away from home the layers under ours answer
+    const home = homeLayer(key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); }, inner);
+    // Phase 12 (2.5): away from home the home layer steps aside as before, but a region disc in reach (only those have a mesh away) is still ours
+    const fn = key === 'onInteract' ? (t) => (!atHome() && mine(t)) || home(t) : () => { home(); if (!atHome()) mine(); };
     Object.defineProperty(player, key, { configurable: true, get: () => fn, set: (f) => { if (prev && prev.set) prev.set(f); else other = f; } });
   }
 }
@@ -191,12 +202,17 @@ const CSS = `.twd-intro{margin:0 0 .7em;color:var(--ui-quiet,#a9cbe0)}.twd-warn{
 
 export function createDiscs({ scene, world, state, player = null, journal = null, wrecks = null, ruins = null, town = null, solidAt = null, discs = DISCS } = {}) {
   const root = new THREE.Group(); root.name = 'discs'; scene.add(root);
+  // Phase 12 (2.5): the region discs. They hang in their own group (root is hidden away from home with the rest of this module).
+  const aroot = new THREE.Group(); aroot.name = 'discs-region'; scene.add(aroot);
+  const extra = discs === DISCS ? Object.values(REGION_DISCS).flat() : [];
+  const every = [...discs, ...extra];
+  const inRegion = (d) => !!(REGION.pkg && Array.isArray(REGION.pkg.discs) && REGION.pkg.discs.some((q) => q.id === d.id));
   const G = (x, z) => { const g = world.groundAt(x, z); return Number.isFinite(g) ? g : -30; };
   const fmap = () => { const g = state.g; if (!g.discs || typeof g.discs !== 'object' || Array.isArray(g.discs)) g.discs = {}; return g.discs; };
   const has = (id) => !!fmap()[id];
   const findFns = [];
   let note = '', pageDirty = false;
-  const deck = createDiscPlayer({ discs, onChange: () => { pageDirty = true; } });
+  const deck = createDiscPlayer({ discs: every, onChange: () => { pageDirty = true; } });
   const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const focus = () => (player ? player.position : _p.set(0, 0, 0));
   const within = (x, z, r) => { const f = focus(); return Math.abs(f.x - x) < r && Math.abs(f.z - z) < r; };
@@ -308,17 +324,17 @@ export function createDiscs({ scene, world, state, player = null, journal = null
       return pl;
     },
     seabed(S, d) {   // on the sand: a flat spot at a diver's depth near the named place, clear of coral and rock; it leans a little, one edge in the sand
-      const I = ISL[S.island]; if (!I) return null;
-      const cx = I.x + Math.sin(S.bearing) * S.dist, cz = I.z + Math.cos(S.bearing) * S.dist;
+      const I = S.at ? null : ISL[S.island]; if (!I && !S.at) return null;
+      const cx = S.at ? S.at.x : I.x + Math.sin(S.bearing) * S.dist, cz = S.at ? S.at.z : I.z + Math.cos(S.bearing) * S.dist;   // S.at: a region's place, in world metres
       if (!within(cx, cz, 420)) return null;
       let C = seabedCache.get(d.id);
       if (!C) {   // candidate spots, best first (the ground is a pure function, so this is the same list every time)
         const list = [];
         for (let ring = 0; ring <= 8; ring++) for (let k = 0; k < (ring ? 10 : 1); k++) {
-          const a = k / 10 * Math.PI * 2 + ring * 0.37, x = cx + Math.sin(a) * ring * 14, z = cz + Math.cos(a) * ring * 14, g = G(x, z);
+          const a = k / 10 * Math.PI * 2 + ring * 0.37, x = cx + Math.sin(a) * ring * (S.step || 14), z = cz + Math.cos(a) * ring * (S.step || 14), g = G(x, z);
           const slope = Math.hypot(G(x + 0.6, z) - G(x - 0.6, z), G(x, z + 0.6) - G(x, z - 0.6)) / 1.2;
           const off = g < S.depth[0] ? S.depth[0] - g : g > S.depth[1] ? g - S.depth[1] : 0;
-          list.push({ x, z, g, score: off * 3 + slope * 20 + ring * 0.6 });
+          list.push({ x, z, g, score: off * 3 + slope * 20 + ring * (S.pull || 0.6) });
         }
         list.sort((a, b) => a.score - b.score);
         C = { list: list.slice(0, 10), pick: -1 }; seabedCache.set(d.id, C);
@@ -334,13 +350,24 @@ export function createDiscs({ scene, world, state, player = null, journal = null
       _n.set(-gx, 1, -gz).normalize();
       return { key: `seabed:${C.pick}`, frame: null, x: c.x, y: c.g + 0.012, z: c.z, ry: 0.9, tilt: 0.14, normal: _n.clone(), light: 1, how: 'the seabed (world.groundAt)' };
     },
+    // Phase 12 (2.5): a region disc on the ground at a fixed place: the seabed resolver for a spot under water (S.depth), else on land
+    // (a spot on the sand or the ground a few metres from the village), lying flat on what groundAt answers.
+    spot(S, d) {   // S.pull: how strongly the seabed search keeps to the named place (a spot is a place, not an area)
+      if (!inRegion(d)) return null;
+      if (S.depth) return resolvers.seabed({ ...S, at: { x: S.x, z: S.z }, step: S.step || 4 }, d);
+      if (!within(S.x, S.z, 420)) return null;
+      const y = G(S.x, S.z); if (!(y > 0.05)) return null;   // not under water: the ground is not ready or the place is not land
+      const gx = (G(S.x + 0.4, S.z) - G(S.x - 0.4, S.z)) / 0.8, gz = (G(S.x, S.z + 0.4) - G(S.x, S.z - 0.4)) / 0.8;
+      return { key: 'spot:' + d.id, frame: null, x: S.x, y: y + 0.012, z: S.z, ry: S.ry || 0.6, tilt: 0, normal: _n.set(-gx, 1, -gz).normalize().clone(), light: 1, how: 'the ground at ' + S.at };
+    },
   };
 
   // ---------- the meshes ----------
-  const recs = discs.filter((d) => d.site && resolvers[d.site.kind]).map((d) => ({ d, key: '', mesh: null, glint: null, pos: new THREE.Vector3(), how: '' }));
+  const recs = every.filter((d) => d.site && resolvers[d.site.kind]).map((d) => ({ d, region: extra.includes(d), key: '', mesh: null, glint: null, pos: new THREE.Vector3(), how: '' }));
   function clear(r) {
-    if (r.mesh) { root.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh = null; }
-    if (r.glint) { root.remove(r.glint); r.glint.geometry.dispose(); r.glint.material.dispose(); r.glint = null; }
+    const home = r.region ? aroot : root;
+    if (r.mesh) { home.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh = null; }
+    if (r.glint) { home.remove(r.glint); r.glint.geometry.dispose(); r.glint.material.dispose(); r.glint = null; }
     r.key = '';
   }
   function show(r, pl) {
@@ -350,14 +377,14 @@ export function createDiscs({ scene, world, state, player = null, journal = null
     _q.setFromEuler(_e.set(pl.tilt, pl.ry, 0, 'YXZ'));
     if (pl.normal) { _q2.setFromUnitVectors(UP, pl.normal); _q.premultiply(_q2); }
     m.matrix.compose(_p.set(pl.x, pl.y, pl.z), _q, _s); if (pl.frame) m.matrix.premultiply(pl.frame);
-    m.matrixWorldNeedsUpdate = true; root.add(m);
+    m.matrixWorldNeedsUpdate = true; (r.region ? aroot : root).add(m);
     r.pos.set(0, 0.02, 0).applyMatrix4(m.matrix);
-    const gl = P.glowPoints([r.pos.x, r.pos.y + 0.28, r.pos.z], '#ffe9a8', 0.26, 1); gl.name = 'disc-glint-' + r.d.id; root.add(gl);
+    const gl = P.glowPoints([r.pos.x, r.pos.y + 0.28, r.pos.z], '#ffe9a8', 0.26, 1); gl.name = 'disc-glint-' + r.d.id; (r.region ? aroot : root).add(gl);
     r.mesh = m; r.glint = gl; r.key = pl.key; r.how = pl.how;
   }
   function place() {
     for (const r of recs) {
-      if (has(r.d.id)) { if (r.mesh) clear(r); continue; }
+      if (has(r.d.id) || (r.region && !inRegion(r.d))) { if (r.mesh) clear(r); continue; }
       let pl = null; try { pl = resolvers[r.d.site.kind](r.d.site, r.d); } catch (e) { pl = null; }
       if (!pl) { if (r.mesh) clear(r); continue; }
       if (pl.key !== r.key) show(r, pl);
@@ -366,7 +393,7 @@ export function createDiscs({ scene, world, state, player = null, journal = null
 
   // ---------- finding ----------
   function give(id, how = 'found') {
-    const d = discs.find((q) => q.id === id); if (!d || has(id)) return false;
+    const d = every.find((q) => q.id === id); if (!d || has(id)) return false;
     fmap()[id] = state.g.day || 1;
     const r = recs.find((q) => q.d.id === id); if (r) clear(r);
     const lead = how === 'job' ? 'The harbour office gives you a music disc' : 'Music disc found';
@@ -406,14 +433,16 @@ export function createDiscs({ scene, world, state, player = null, journal = null
       : `<button type="button" data-disc="${d.id}" data-act="play">Play</button><button type="button" data-disc="${d.id}" data-act="loop" aria-pressed="false">Loop</button>`;
     return `<li class="twd-row${on ? ' on' : ''}"><span class="twd-art" style="--c:${d.col};--k:${d.ink}"></span><div class="twd-txt"><b>${esc(d.name)}</b><span>${esc(what)}</span>${line2}</div><div class="twd-btns">${btns}</div></li>`;
   }
-  const count = () => [discs.filter((d) => has(d.id)).length, discs.length];
+  // the Discs page lists the home ten, and a region's discs once found or while that region is current (at home: just the ten)
+  const listed = () => [...discs, ...extra.filter((d) => has(d.id) || inRegion(d))];
+  const count = () => { const L = listed(); return [L.filter((d) => has(d.id)).length, L.length]; };
   function pageHTML() {
     const [n, all] = count(), now = deck.playing, why = n ? deck.blocked() : '';
     const msg = note || why;
-    return `<style>${CSS}</style><div class="twd"><p class="twd-intro">${n} of ${all} music discs found. They lie about the world: in wrecks and ruins, at the tavern, on the seabed, and the harbour office gives some for jobs. `
+    return `<style>${CSS}</style><div class="twd"><p class="twd-intro">${n} of ${all} music discs found. They lie about the world: in wrecks and ruins, at the tavern, on the seabed, and the harbour office gives some for jobs.${extra.some((d) => has(d.id) || inRegion(d)) ? ' A few lie far away, among the coral islands.' : ''} `
       + `Play one and it takes the place of the sea's own music until it ends or you stop it. Loop plays it again each time it ends.</p>`
       + (msg ? `<p class="twd-warn" role="status">${esc(msg)}</p>` : '')
-      + `<ul class="twd-list">${discs.map((d) => rowHTML(d, now)).join('')}</ul></div>`;
+      + `<ul class="twd-list">${listed().map((d) => rowHTML(d, now)).join('')}</ul></div>`;
   }
   function refreshPage(focusSel = null) {
     pageDirty = false;
@@ -443,9 +472,9 @@ export function createDiscs({ scene, world, state, player = null, journal = null
 
   let placeT = 0, timeT = 0, clockT = 0;
   const api = {
-    DISCS: discs, deck, root,
+    DISCS: discs, REGION_DISCS: extra, deck, root, regionRoot: aroot,
     has, give, count,
-    get found() { return discs.filter((d) => has(d.id)).map((d) => d.id); },
+    get found() { return every.filter((d) => has(d.id)).map((d) => d.id); },
     play: (id, o) => (has(id) ? deck.play(id, o) : { ok: false, reason: 'You have not found that disc yet.' }),
     stop: () => deck.stop(), setLoop: (b) => deck.setLoop(b),
     get playing() { return deck.playing; },
@@ -465,7 +494,12 @@ export function createDiscs({ scene, world, state, player = null, journal = null
         const el = journal && journal.isOpen && journal.root ? journal.root.querySelector('[data-disc-time]') : null; if (el) el.textContent = mmss(deck.playing.pos);
       }
     },
-    dispose() { deck.stop(); for (const r of recs) clear(r); scene.remove(root); },
+    dispose() { deck.stop(); for (const r of recs) clear(r); scene.remove(root); scene.remove(aroot); },
   };
+  // Phase 12 (2.5): index.html gates `update` as a home-bound module's (regiongate.homeBound), which assigns its wrapper back here. Keep it, and
+  // away from home run the ungated update after it, so the region's discs are placed and glint (at home nothing changes: the update is the gated one).
+  const homeStep = api.update; let gated = null;
+  Object.defineProperty(api, 'update', { configurable: true, enumerable: true,
+    get: () => (gated ? (dt) => { gated(dt); if (!atHome()) homeStep(dt); } : homeStep), set: (f) => { gated = f; } });
   return api;
 }

@@ -21,7 +21,8 @@
 // meters instead through state.emit('eat', mealOf(recipe, quality)), which modes.js listens for.
 // Smokehouse, drying rack, kitchen and workshop come from agent home (home.has(id)). Until home.js exists, HOME_STUB
 // below answers instead, so the features can be played: see homeHas().
-import SPECIES_DATA from './species/index.js';
+import SPECIES_DATA, { FAR_CORAL } from './species/index.js';   // Phase 12 (2.5): the far coral fish name their dishes here (they stay out of the home list)
+import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -34,6 +35,7 @@ export const COOK = {
   pantry: {
     lime: 3, coconut: 4, breadfruit: 6, herbs: 2, seaweed: 1, salt: 2, pepper: 2,
     onion: 2, chilli: 3, biscuit: 3, ice: 4, tomato: 3, ginger: 3, mango: 5,
+    taro: 4, pandanus: 3,   // Phase 12 (2.5): the far coral chain's village goods (sold at Brightwater)
   },
   // Dishes: the Gull and Anchor (through the quay market) pays base by strength plus the fish's value times fishK, times
   // the cooking quality (0.5 to 1.15) and the market's supply factor.
@@ -114,6 +116,8 @@ export const PANTRY = [
   // bought in town or from the traders
   { id: 'salt', name: 'Sea salt', at: 'both' }, { id: 'onion', name: 'Onion', at: 'gull' }, { id: 'chilli', name: 'Chilli', at: 'gull' },
   { id: 'biscuit', name: 'Ship\'s biscuit', at: 'gull' }, { id: 'ice', name: 'Ice', at: 'gull' },
+  // Phase 12 (2.5): village goods of the far coral chain. at 'coral': neither home market lists them; the Brightwater stall (2.4) sells them
+  { id: 'taro', name: 'Taro', at: 'coral' }, { id: 'pandanus', name: 'Pandanus', at: 'coral' },
 ];
 export const PANTRY_BY = Object.fromEntries(PANTRY.map((p) => [p.id, p]));
 export const GOODS = [
@@ -168,7 +172,7 @@ zebrashark:r:-:-:-cratercichlid:f:i:-:fish embereel:f:ik:bait:smoke sulphurmolly
 export const RELEASE_ONLY = new Set(['sulphurmolly', 'arrowcichlid']);
 
 const ALL = SPECIES_DATA;   // (species/index.js includes the crater lake fish)
-const BY_ID = new Map(ALL.map((e) => [e.id, e]));
+const BY_ID = new Map([...ALL, ...FAR_CORAL].map((e) => [e.id, e]));   // (Phase 12: the far coral fish too, for the names and food groups of their dishes)
 const planOf = (e) => { let b = e, k = 0; while (b && !(b.body && b.body.plan) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.body && b.body.plan) || 'fusiform'; };
 const sizeOf = (e) => { let b = e, k = 0; while (b && !Array.isArray(b.size) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.size) || [0.3, 0.6]; };
 const kOf = (e) => { let b = e, k = 0; while (b && !(b.weightK > 0) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.weightK) || 13; };
@@ -264,7 +268,14 @@ export const RECIPES = [
   // a story reward (integrate.js): Maud's recipe from the old bread tins
   { id: 'tinbread', name: 'Maud\'s tin bread with white fish', fish: ['commonsole', 'mojarra'], group: 'white', extras: { breadfruit: 1, biscuit: 1 }, where: 'stove', buff: 'healing', str: 'small', min: 11, teach: ['Maud, on Driftwood Key', 0], desc: 'Press crumbled biscuit and mashed breadfruit into the warm tin and lay the fish on top. It is done when the bottom sounds hollow.' },
 ];
-export const RECIPE_BY = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
+// Phase 12 (2.5): the far coral chain's dishes (regions/coral/recipes.js DISHES, each with region 'coral'). RECIPES stays the home sea's
+// list exactly (the home tests and the Gullhaven teaching list read it); the region's dishes join it in RECIPES_ALL, which the cook
+// lists, the experiment and the cookbook read, and in RECIPE_BY, so a dish learnt there is cooked, kept and sold anywhere.
+export const REGION_RECIPES = CORAL_DISHES;
+export const RECIPES_ALL = [...RECIPES, ...REGION_RECIPES];
+/** Who teaches what in the region: [{ id: recipe id, teach: person id (the package's people.js) }]. */
+export const REGION_TEACH = CORAL_TEACH || [];
+export const RECIPE_BY = Object.fromEntries(RECIPES_ALL.map((r) => [r.id, r]));
 export const BUFF_NAME = { breath: 'Longer breath', warmth: 'Warmth in cold water', healing: 'Faster healing', luck: 'Luck with rare fish', all: 'A little of everything' };
 // What each cooking place can make. 'home' is the home kitchen on Driftwood Key: every recipe.
 export const STATIONS = {
@@ -273,6 +284,14 @@ export const STATIONS = {
   campfire: { name: 'Campfire', makes: ['campfire', 'grill'] },
   home: { name: 'Home kitchen', makes: ['grill', 'campfire', 'stove'] },
 };
+/** The region's dishes a person teaches: [recipe]. */
+export const taughtBy = (personId) => REGION_TEACH.filter((t) => t.teach === personId).map((t) => RECIPE_BY[t.id]).filter(Boolean);
+/** Teach a person's dishes to a cookbook record (state.g.cook, in place). Returns the dishes that were new to it. */
+export function learnFrom(c, personId) {
+  const out = [];
+  for (const r of taughtBy(personId)) if (!c.known.includes(r.id)) { c.known.push(r.id); out.push(r); }
+  return out;
+}
 export const canCookAt = (recipe, station) => !!STATIONS[station] && STATIONS[station].makes.includes(recipe.where);
 
 // ═════════════════════════════ the order posters (phase6-home-market.md section B) ═════════════════════════════
@@ -467,7 +486,7 @@ export const dishValue = (recipe, q, fishValue) => Math.max(1, Math.round((COOK.
 /** Experiment: the recipe this combination makes (fish species, sorted extras), or null. */
 export function matchRecipe(speciesId, extras, pres = null, second = null) {
   const set = [...extras].sort().join(',');
-  for (const r of RECIPES) {
+  for (const r of RECIPES_ALL) {
     if (r.any) continue;
     if (Object.keys(r.extras).sort().join(',') !== set) continue;
     const it = { speciesId, pres, weight: 1 };
@@ -788,7 +807,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const c = C(); if (!sel || sel.fish == null) { setNote('Pick a fish to try something new.', true); return render(); }
     const f = items().find((x) => x.id === sel.fish); if (!f) return render();
     for (const k of sel.extras) if (!(c.pantry[k] > 0)) { setNote(`You have no ${lowerName(pname(k))}.`, true); return render(); }
-    const r = matchRecipe(f.speciesId, sel.extras, f.pres || null, items().find((x) => x !== f && x.speciesId && RECIPES.some((R) => R.fish2 && R.fish2.includes(x.speciesId)))?.speciesId);
+    const r = matchRecipe(f.speciesId, sel.extras, f.pres || null, items().find((x) => x !== f && x.speciesId && RECIPES_ALL.some((R) => R.fish2 && R.fish2.includes(x.speciesId)))?.speciesId);
     if (r && canCookAt(r, ctx.station)) { const pick = pickFish(r, [f, ...items().filter((x) => x !== f)], fresh); if (pick) { sel = null; beginBar({ r, pick, learn: !c.known.includes(r.id) }); return; } }
     if (r) { setNote(`That might work, but not here: it wants ${r.where === 'stove' ? 'a stove' : 'a fire'}.`, true); return render(); }
     setNote('That does not come together as a dish. Try other ingredients with it.', true); render();
@@ -903,7 +922,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   function renderCook(c) {
     const its = items(), st = ctx.station;
     let h = pantryLine(c) + '<div class="twm-rows">';
-    const list = RECIPES.filter((r) => c.known.includes(r.id) && canCookAt(r, st));
+    const list = RECIPES_ALL.filter((r) => c.known.includes(r.id) && canCookAt(r, st));
     if (!list.length) h += '<p class="twm-empty">Nothing in your cookbook is cooked here.</p>';
     for (const r of list) {
       const m = missingFor(r, c.pantry, its), ok = !m.fish && !m.fish2 && !m.extras.length;
@@ -957,8 +976,9 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
   function renderBook(c, learn) {
     const tier = repTier(c.rep.gull || 0);
-    let h = `<p class="twm-hint top">${learn ? `Cooks and townsfolk teach their dishes to people the market knows. You are a ${esc(REP_NAMES[tier].toLowerCase())}.` : `${c.known.length} of ${RECIPES.length} dishes in your cookbook. Others are taught at the quay market in Gullhaven, or found by trying.`}</p><div class="twm-rows">`;
-    for (const r of RECIPES) {
+    let h = `<p class="twm-hint top">${learn ? `Cooks and townsfolk teach their dishes to people the market knows. You are a ${esc(REP_NAMES[tier].toLowerCase())}.` : `${c.known.length} of ${RECIPES.length + REGION_RECIPES.filter((r) => c.known.includes(r.id)).length} dishes in your cookbook. Others are taught at the quay market in Gullhaven, or found by trying.`}</p><div class="twm-rows">`;
+    for (const r of RECIPES_ALL) {
+      if (r.region && (learn || !c.known.includes(r.id))) continue;   // a region's dishes are taught in the region, and show once learnt
       const k = c.known.includes(r.id), ingr = `${r.any ? 'any fish' : (r.pres ? PRES_WORD[r.pres] + ' ' : '') + speciesWords(r.fish)}${r.fish2 ? ', ' + speciesWords(r.fish2) : ''}, ${plist(r.extras)}`;
       if (learn) { if (k) continue; const can = tier >= r.teach[1];
         h += row(esc(r.name), `${esc(ingr)}. ${esc(BUFF_NAME[r.buff])}, ${r.str}. Taught by ${esc(r.teach[0])}${can ? '' : `, once you are a ${esc(REP_NAMES[r.teach[1]].toLowerCase())}`}.`, `${COOK.teach[r.str]}<small> coins</small>`, `<button class="${can ? 'go' : ''}" data-act="learn" data-id="${r.id}"${can ? '' : ' disabled'}>Learn</button>`); }
@@ -1055,7 +1075,15 @@ export function createCooking({ state, player, world, market, town, danger, home
   const api = { update, open, close, takeOff, get isOpen() { return isOpen; }, get cooking() { return !!cookRun; }, get quay() { return quayIt; },
     homeHas, normalMode, hereMarket, quayPrice, dishPrice, goodPrice, buff: (k) => buffAmount(C(), k, now()), payResearch,
     addIngredient(id, n = 1) { if (!PANTRY_BY[id]) return false; const c = C(); c.pantry[id] = (c.pantry[id] || 0) + n; state.emit('change'); return true; },   // for gathering and gardens (agents world, home)
-    get goods() { return C().goods; }, get pantry() { return C().pantry; } };
+    get goods() { return C().goods; }, get pantry() { return C().pantry; },
+    /** Phase 12 (2.5): a villager teaches their dishes (regions/coral/recipes.js; the village's talk calls this with the person's id). Free: the
+     *  village gives the dish to a guest. Returns the new dishes (empty if they were known or the person teaches none). */
+    teach(personId) {
+      const c = C(), got = learnFrom(c, personId); if (!got.length) return got;
+      say(`${got.length > 1 ? 'New dishes' : 'A new dish'} in your cookbook: ${got.map((r) => lowerName(r.name)).join(', ')}.`);
+      state.emit('change'); if (state.save) state.save(); return got;
+    },
+    taughtBy, knows: (id) => C().known.includes(id) };
   return api;
 }
 

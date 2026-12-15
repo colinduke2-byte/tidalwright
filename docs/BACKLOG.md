@@ -2071,3 +2071,25 @@ The systems ctx, a dev start, the water's visibility and the camera by region (w
   (an Indo-Pacific reef-life profile, then REEF_LIFE on). Build steps are mostly under 1 ms, but this machine was loaded and a few
   steps a view measured 4 to 12 ms; the kit's own kinds (built at home in the first seconds) take up to 10 ms a step on a
   `?region=` start that skips home.
+## Phase 12 task 2.5
+Recipes and music for the far coral chain.
+- **Five dishes** (regions/coral/recipes.js `DISHES`, text by docs/WRITING.md): bluestripe snapper in coconut milk, triggerfish baked in pandanus,
+  trevally with taro and coconut, smoked titan triggerfish with taro, dogtooth tuna in coconut cream. Pantry goods `taro` and `pandanus`
+  (cooking.js PANTRY, at 'coral', 4 and 3 coins; the Brightwater stall of task 2.4 should sell them; neither home market lists them).
+- **cooking.js split.** `RECIPES` stays the home list exactly. The coral dishes are `REGION_RECIPES`; `RECIPES_ALL` (cook lists, the
+  experiment, the cookbook) and `RECIPE_BY` include them, so a learnt dish is kept in a save, cooked and sold anywhere. `BY_ID` also holds
+  FAR_CORAL (names, food groups). The Gullhaven teaching list skips them; the cookbook shows one once learnt.
+- **Teaching.** `cooking.api.teach(personId)` (pure: `learnFrom(c, personId)`, `taughtBy(personId)`) teaches the dishes the package's
+  `recipes` ([{ id, teach: person id }]) gives that person; free, says so, saves. **Task 2.3 needs to** give people.js these ids and call
+  `cooking.teach(id)` from their talk (and set `teach: recipe id`): bw-mere (snappercoconut), bw-losa (triggerpandanus), bw-tavita (trevallytaro),
+  bw-kofe (smokedtitan), bw-ioane (dogtoothcream). Names in `TEACHERS`.
+- **Three discs** (regions/coral/discs.js, original: Brightwater evening, a ukulele piece, mood town 98 bpm; The Helford's bell, mood night 52
+  bpm; Blue Edge drift, mood day 86 bpm). discs.js: `REGION_DISCS`, placed only while `REGION.pkg.discs` lists them (kind `spot`: on land, or the
+  seabed search round a fixed place with `pull`); they hang in their own group (`api.regionRoot`) and the module's `update` and E layer run
+  away from home for them only (the same wrapper as wrecks.js). Found discs are in state.g.discs, listed on the Discs page (13 once one is
+  found or while in the region) and play anywhere. The village disc lies on the sand 12 m east of SITES.brightwater (task 2.3 may move the
+  village a little: change `x` in coral/discs.js); the wreck disc is 16 m abeam of the steamer, a free pickup, not a pick point.
+- Tests: tests/cook/coral-cook-node.mjs (node, about 40 checks). cook-node.mjs, integrate/node.mjs and the home disc list are unchanged.
+- **Home changes:** none intended: RECIPES, the starting cookbook and the Discs page's ten are as before; two PANTRY rows at 'coral' and two
+  prices are the only additions that exist at home. Not verified: the three tunes by ear (headless Chromium has no speakers), the village
+  disc against the finished village, and tests/audio/discs.mjs (browser, not run on this machine).
