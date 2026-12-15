@@ -17,13 +17,15 @@
 // anchor (drawn as traders.js draws a ship, with ocean.hulls for the water round her), and the player's boat becomes the
 // ship's boat (shipyard.js useTender): it is the dinghy in the water alongside, oars out (rowing.js), sailed and rowed as
 // the dinghy is. Come back alongside, slow, and E hoists it: the boat is the ship again, at her anchor, and the boat on
-// its chocks. The saved game keeps both: state.g.shipsBoat { out, x, z, h, tier } is where the ship lies, and the
+// its chocks. The saved game keeps both: state.g.shipsBoat { out, x, z, h, tier, region, origin } is where the ship lies (local to the origin, in that region; shipsboat-rules.js), and the
 // player's boat (index.html writeWorld) is where the boat is. Co-op: solo games only for now (it says so).
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { SHARED } from './shared.js';
 import { hintKey } from './controls-settings.js';
-import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // the player's chosen keys (or the controller's buttons) in what the boat says
+import { onShift, shiftXZ, ORIGIN, SHIFT_STEP } from './origin.js';
+import { REGION } from './region.js';
+import { stamp, isHere, adopt } from './shipsboat-rules.js';   // Phase 11: the moving origin (places here are local metres)   // the player's chosen keys (or the controller's buttons) in what the boat says
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -52,11 +54,18 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   const _e = new THREE.Euler(0, 0, 0, 'YXZ');
   const anchorLamp = SHARED.anchorLamp || (SHARED.anchorLamp = { pos: new THREE.Vector3(), k: 0 });   // her lantern, for sky.js's light pool and halo
 
-  const rec = () => (state.g && state.g.shipsBoat && state.g.shipsBoat.out ? state.g.shipsBoat : null);
+  // The record counts only in the region it was left in (and it is brought into the current origin's frame, adopt); one left in
+  // another region stays in the save, untouched, and is here again when the player returns.
+  const rec = () => {
+    const r = state.g && state.g.shipsBoat;
+    if (!isHere(r, REGION.id)) return null;
+    if (r.region !== REGION.id || !r.origin || r.origin.ix !== Math.round(ORIGIN.x / SHIFT_STEP) || r.origin.iz !== Math.round(ORIGIN.z / SHIFT_STEP)) { r.region = REGION.id; adopt(r, ORIGIN.x, ORIGIN.z); }
+    return r;
+  };
   // The origin moved (origin.js, Phase 11): the ship at her anchor (her record is where she lies, in local metres like the
   // player's boat; the save keeps the origin beside it), her model and her lantern's place.
   const offShift = onShift((dx, dz) => {
-    const r = rec(); if (r) { r.x -= dx; r.z -= dz; }
+    rec();   // (the origin has moved: rec() brings the record into the new frame, x and z less the step, origin marked)
     if (ship) { shiftXZ(dx, dz, ship.root.position, anchorLamp.pos); ship.root.updateMatrixWorld(true); }
   }, 'shipsboat');
   const tenderRec = (q) => ({ tier: q.tier, up: {}, look: {}, name: '' });
@@ -171,7 +180,8 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   function lower(t = 0) {
     const c = canLower(); if (!c.ok) { say(c.text, t); return c; }
-    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier, region: 'home' };
+    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier };
+    stamp(r, REGION.id, ORIGIN.x, ORIGIN.z);   // (the real region and origin, as writeWorld saves them)
     state.g.shipsBoat = r;
     buildShip(r);
     boat.restoreRig({ anchor: 0 });   // (the anchor stays down under the ship: her model carries the cable; the boat has its own)

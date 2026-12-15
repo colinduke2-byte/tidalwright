@@ -1683,8 +1683,11 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Tests: tests/region/load-place.mjs, tests/voyage/landfall.mjs, tests/saves/load-hold-node.mjs (new); voyage-e2e.mjs's three
   XGAP checks are real checks now, its workaround (the global position written into the save) is gone, and it no longer earns
   the fitted-boat achievement before the save, so the load earns it and the load-order fix is exercised in the browser.
-- Left: shipsboat.js still saves the ship's boat with region 'home' whatever the region (task 1.3's file). Browser check owed on
+- Left (the ship's boat's region: done in p11-shipsboat). Browser check owed on
   Colin's PC: save at Tern Cay, quit, Continue; the cover shows briefly and the cay is there.
 
 ## Module duplicate-binding check (p11-duplint)
 Done: `tests/lint/modules-lint.mjs`, run from `tests-lint.mjs`. Parses all game modules and inline module scripts and fails on duplicate imports or top-level declarations and on syntax errors, naming file, line and the duplicate. Caught the incident on a copy of `index.html` with a doubled `REGION` import. Left: nothing known; it does not check that an imported name exists in the target module.
+
+## The ship's boat saves where it really is (p11-shipsboat)
+Done: `state.g.shipsBoat` carries `region` (REGION.id) and `origin` ({ ix, iz } in 4096 m steps) with x and z local to it, as `writeWorld` saves the player's boat, so origin + local is her global place (`shipsboat-rules.js`: `stamp`, `isHere`, `localIn`, `adopt`; shipsboat.js `lower` stamps it). The record counts only in the region being entered: `rec()` is null for a boat left in another region, which stays in the save untouched and appears when the player returns. A record here whose origin is not the current one (a load, an origin shift) is moved into the current frame. A v2 or early v3 record with no origin is the home sea at origin 0. The waypoint (map.js) marks its region when it is not home and reads no mark as home; trails.js `pos` holds home-atlas places (trails are built only from the home atlas), so its `region: 'home'` is right. Test: `tests/saves/shipsboat-node.mjs`. Left: a browser check owed on Colin's PC (lower the boat at sea in the test region, save, quit, Continue; and Continue from a save made at home with the boat left at sea). The waypoint keeps no origin, so one set at sea is not carried across an origin shift (not changed here).
