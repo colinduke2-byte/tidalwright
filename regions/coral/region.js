@@ -11,7 +11,7 @@
 //   islands/    the ringatoll and highisle generators (1.2)                  systems.js  install(ctx) (later tasks add theirs)
 // Nothing in regions/coral/ imports a home-bound module (regions/modules.js); tests/region/coral-region.mjs checks.
 import { mats } from '../../shore.js';
-import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, APPROACHES } from './layout.js';
+import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES } from './layout.js';
 import { seabed } from './seabed.js';
 import { LIFE } from './life.js';
 import { PEOPLE } from './people.js';
@@ -54,6 +54,7 @@ export default {
   people: PEOPLE, story: STORY, discs: DISCS, recipes: RECIPES,
   trade: TRADE,    // (not in region.js's contract yet: task 2.4 reads it)
   sites: SITES,    // named places with their depths (layout.js); later tasks and the tests read them
+  sights: SIGHTS,  // what the camera can picture besides the islands and the wreck (photocam.js regionPlaces; task 3.6)
   approaches: APPROACHES,
   systems: () => import('./systems.js'),
   // The generators share the shore kit's materials (shore.js mats()); a kind's own warm() adds what it draws besides.

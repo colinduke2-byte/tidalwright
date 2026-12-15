@@ -2414,3 +2414,32 @@ not finite or above 4, and on any saturated pure-colour pixel. Fails on the old 
 behaviour, so real GPUs should make negative colours too, but how often and how large is not measured: check on Colin's PC.
 Other vertex-coloured toon surfaces under water had the same risk and take the same guard. The coral shader still receives
 the carried-over colour itself (a dark or odd single sample at a triangle edge, averaged with three good ones).
+
+## Phase 12 task 3.6: the region gate and a clean tour of the far coral chain (wip/p12-tour)
+- tests/region/coral-gate.mjs (one browser, about 80 s): ?region=coral, the player put at Brightwater's green, stall, shed and jetty,
+  mid-lagoon, Manta Rock, the Blue Edge, the steamer, the deep blue, a 6 m sweep of Brightwater's motu, and the home sea's own
+  coordinates inside the chain's ring (16 home interactables' spots and the home wrecks' and seabed discs' places). Nothing home-bound
+  answers: no gated module runs; every interactable that answers is tagged `coral`, no prompt seen is a home label; every animal awake,
+  every bite and every reef-life site is the chain's, and fishing reads the chain's zones; no home market is "here" and E at Akesin
+  opens the Brightwater stall; the camera's places are the chain's; no home wreck streams in (the steamer does); no home disc is put
+  down (the village one is); the map lists none of home's. Not checked there: the map lists nothing at all in a fresh ?region= start
+  (no island found yet), so that line holds trivially; tests/region/gate.mjs keeps the full home side.
+- tests/region/coral-tour.mjs (one browser, about 90 s): walk the green (W), E at Nauren (she teaches her dish), E at Akesin and buy a
+  coconut, E at the canoe shed and buy the reef outrigger, sail her 20 s on a beam reach in the lagoon trimming as the game hints
+  (102 m, 11.8 kn in a 15 kn breeze), anchor in reef water and cast, strike and land a fish (species fixed to the bluestripe snapper and
+  the bite wait cut with fishing.js's own test switches), cook the snapper in coconut milk at the deck grill (the real bar), dive Manta
+  Rock (station out) and photograph the sight, dive over the Blue Edge, dive to the steamer. With task 2.6 merged it also reads a page of
+  the Helford with E and the first reef stone; without it those two steps print SKIP. Run on a local merge of wip/p12-story: ALL PASS.
+- Fixed on the way (small, in their owners):
+  - discs.js: away from home `update` runs ungated (2.5), and place() put the home sea's two seabed discs down in another region at
+    their home coordinates (hidden with the home root but in reach of E, on the chain's floor 34 m down). place() now puts a home disc
+    down only at home. A home wreck disc could have done the same in a region wreck of its type.
+  - fishing.js zoneAt: the home reef's "deep water off the reef is open" rule read world.reef, the Key's reef record, in every region,
+    so reef water deeper than 12 m in the chain fished as open water (the whole lagoon). It now applies only at home.
+  - regions/coral/layout.js SIGHTS and region.js `sights`: the chain had none, so only its two islands and the wreck could be
+    photographed (task 1.3 made room for them). The Gate, Manta Rock and the Blue Edge's lip are sights now.
+- Open: world.reef is not one of regiongate's gated anchors. birds.js (home terns and osprey orbit it, home build only), reef-life.js
+  (home profile) and sealife.js findShallow (reef fish home within 150 m of it) still read it away from home; only fishing.js's use
+  showed as wrong in the chain. Gating it in regiongate.js ANCHORS would be cleaner, but it changes KEY_ANCHOR_READERS and the lint.
+- Home changes: none. Both code fixes are behind atHome(); tests/cook/coral-cook-node.mjs (the home ten discs unchanged),
+  tests/species/region-species.mjs (home bite tables and run hashed), gate.mjs --static and the trace (IDENTICAL) pass.

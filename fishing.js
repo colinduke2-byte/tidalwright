@@ -772,7 +772,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   function zoneAt(x, z) {
     let kind = atlasZoneAt(x, z).kind;
     const dep = depthAt(x, z);
-    if (kind === 'reef' && world.reef && reefD(x, z) > 1.6 && dep > 12) kind = 'open';   // deep water off the home reef
+    if (kind === 'reef' && atHome() && world.reef && reefD(x, z) > 1.6 && dep > 12) kind = 'open';   // deep water off the home reef (only at home: world.reef is the Key's, Phase 12 3.6)
     return kind;
   }
   function placeLabel(x, z, kind) {

@@ -389,7 +389,9 @@ export function createDiscs({ scene, world, state, player = null, journal = null
   }
   function place() {
     for (const r of recs) {
-      if (has(r.d.id) || (r.region && !inRegion(r.d))) { if (r.mesh) clear(r); continue; }
+      // a region's discs only in that region, and the home sea's only at home (Phase 12, 3.6: away from home this runs ungated, and a
+      // home seabed disc's resolver would otherwise put it down, hidden but in reach of E, on another region's floor at its coordinates)
+      if (has(r.d.id) || (r.region ? !inRegion(r.d) : !atHome())) { if (r.mesh) clear(r); continue; }
       let pl = null; try { pl = resolvers[r.d.site.kind](r.d.site, r.d); } catch (e) { pl = null; }
       if (!pl) { if (r.mesh) clear(r); continue; }
       if (pl.key !== r.key) show(r, pl);

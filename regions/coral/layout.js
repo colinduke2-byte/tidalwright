@@ -115,6 +115,15 @@ export const SITES = {
   spring: { name: 'Shearwater spring', x: HP.spring.x, z: HP.spring.z, land: true, island: SW.id },
 };
 
+// ---- the sights ----------------------------------------------------------------------------------------------------------------
+// The package's `sights` for photocam.js (task 1.3, regionPlaces): what a landscape picture can be of besides the islands and the
+// wreck. { id, name, x, z, y?, r, under? }; an under-water sight without y is aimed 3 m above its ground. Added in task 3.6.
+export const SIGHTS = [
+  { id: 'gate', name: 'The Gate', x: gate.x, z: gate.z, y: 2, r: 60 },
+  { id: 'manta-rock', name: 'Manta Rock', x: manta.x, z: manta.z, r: 15, under: true },
+  { id: 'blue-edge', name: 'The Blue Edge', x: crestX(SITES.wall.z) + 240, z: SITES.wall.z, r: 40, under: true },   // the lip at about 45 m, where the wall drops
+];
+
 // ---- the approaches ------------------------------------------------------------------------------------------------------------
 // Harbours a voyage aims for, { id, x, z, name }, in water a keel boat can lie in (4 to 40 m), outside every island's reach so
 // they stand on the seabed whatever the generators do.
