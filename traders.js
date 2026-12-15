@@ -55,6 +55,10 @@ export const SAIL = {
   hoveSpeed: 0.5,       // m/s hove to after a hail
   holdSecs: 25,         // s she stays hove to after the last hail
   holdR: 170,           // m: the player farther off than this and she sails on
+  spoutClear: 320,      // m: she keeps her closest approach to a live spout (waterspouts.js: reach 120 m, foot 14 m) at least this far, a ship's length of margin for a spout that wanders
+  spoutLook: 1500,      // m: a spout farther off than this is no concern yet
+  spoutSecs: 120,       // s ahead: where the spout and she will be (each on her present course and speed) when she judges the closest approach
+  spoutTurn: 1.7,       // rad of course change at no distance (she turns at 0.16 rad/s, so she must start early)
 };
 export const LOD = {
   nearIn: 230, nearOut: 280,   // m from the camera: the full model is shown inside nearIn and dropped outside nearOut
@@ -285,6 +289,39 @@ export function standOffPoint(I, prev, next, depthAt = null) {
  *   step(dt, env) sail them. env: { windDir (rad, blowing toward), windSpeed, px, pz (the player's boat), hail (ship index or -1) }
  *   encode() / apply(list), guest(dt)   the host's ships for the guests, and a guest following them
  */
+/** The course change that keeps a ship clear of the live waterspouts, in rad (+ to port), and whether one worries her.
+ *  ship: { x, z, h, v }; spouts: [{ x, z, vx, vz }] (waterspouts.js list: only the live ones). Each spout and the ship are carried
+ *  on at their present course and speed for SAIL.spoutSecs; a spout whose closest approach in that time is inside SAIL.spoutClear
+ *  turns her away from the side it will pass on, the more the closer it will come. Pure. */
+export function spoutAvoid(ship, spouts, out = { turn: 0, near: false }) {
+  out.turn = 0; out.near = false;
+  if (!spouts || !spouts.length) return out;
+  const svx = Math.sin(ship.h) * ship.v, svz = Math.cos(ship.h) * ship.v, H = SAIL.spoutSecs;
+  for (const q of spouts) {
+    const px = q.x - ship.x, pz = q.z - ship.z, d = Math.hypot(px, pz);
+    if (d > SAIL.spoutLook) continue;
+    const ux = (q.vx || 0) - svx, uz = (q.vz || 0) - svz, uu = ux * ux + uz * uz;
+    const t = uu > 1e-6 ? clamp(-(px * ux + pz * uz) / uu, 0, H) : 0;
+    const cx = px + ux * t, cz = pz + uz * t, c = Math.hypot(cx, cz);
+    if (c >= SAIL.spoutClear) continue;
+    out.near = true;
+    // which side it passes her: side > 0 when it lies at a larger bearing than her heading (the same test as the player's boat above,
+    // rel >= 0), and she bears away from that side; dead on, she turns the other way
+    const side = cx * Math.cos(ship.h) - cz * Math.sin(ship.h), away = side > 0 ? -1 : 1;
+    out.turn += away * SAIL.spoutTurn * (1 - c / SAIL.spoutClear) * Math.max(0.35, 1 - d / SAIL.spoutLook);
+  }
+  out.turn = clamp(out.turn, -SAIL.spoutTurn, SAIL.spoutTurn);
+  return out;
+}
+
+/** The spouts a ship must keep clear of, from waterspouts.js's list (spouts.list): those with a dark spot on the water or a funnel,
+ *  the same ones the player is warned about, as { x, z, vx, vz } into `out` (emptied first). */
+export function liveSpouts(list, out = []) {
+  out.length = 0;
+  if (list) for (const q of list) if (q && (q.dark > 0.02 || q.power > 0)) out.push({ x: q.x, z: q.z, vx: q.vx || 0, vz: q.vz || 0 });
+  return out;
+}
+const _sa = { turn: 0, near: false };
 export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null } = {}) {
   const fleet = ships.map((D, i) => {
     const R = D.route.map((id) => islandOf(id, islands)), n = R.length;
@@ -335,6 +372,8 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
         const rel = wrap(Math.atan2(pdx, pdz) - S.h);
         if (Math.abs(rel) < SAIL.avoidCone || pd < SAIL.avoidNear) { want += (rel >= 0 ? -1 : 1) * SAIL.avoidTurn * (1 - pd / SAIL.avoidR); reach = SAIL.look; }
       }
+      // live waterspouts (waterspouts.js, the same list the player's warnings come from): keep clear of where they will be
+      if (env.spouts && env.spouts.length) { const sa = spoutAvoid(S, env.spouts, _sa); if (sa.near) { want += sa.turn; reach = SAIL.look; } }
       if (pd < SAIL.easeR) slow = Math.min(slow, SAIL.easeK);
       for (let j = 0; j < fleet.length; j++) {
         if (j === i) continue;
@@ -662,7 +701,8 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
   markJob();
 
   // ───────── every frame ─────────
-  const env = { windDir: 0, windSpeed: 8, px: NaN, pz: NaN, hail: -1 }, order = V.map((_, i) => i);
+  const _live = [], liveNow = () => { const w = get('weather'); return w && w.spouts ? liveSpouts(w.spouts.list, _live) : null; };
+  const env = { windDir: 0, windSpeed: 8, px: NaN, pz: NaN, hail: -1, spouts: null }, order = V.map((_, i) => i);
   let pubT = 0, buildT = 0;
   const byD = (a, b) => V[a].d - V[b].d;
   function update(dt, t) {
@@ -672,6 +712,7 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
     else if (simDt > 0) {
       env.windDir = wd; env.windSpeed = ws; env.px = boat ? boat.position.x : NaN; env.pz = boat ? boat.position.z : NaN;
       env.hail = open >= 0 ? open : guestHail; guestHail = -1;
+      env.spouts = liveNow();
       fleet.step(simDt, env);
       if (m === 'host' && C && (pubT -= dt) <= 0) { pubT = 0.25; C.publish('tr', fleet.encode()); }
     }
