@@ -149,6 +149,8 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
   ipcMain.on(CHANNELS.savesWriteNow, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.write(key, text), 'write', key) : { ok: false, error: 'refused' }; });
   ipcMain.handle(CHANNELS.savesDelete, (e, key) => (fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }));
   ipcMain.on(CHANNELS.savesDeleteNow, (e, key) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }; });
+  ipcMain.on(CHANNELS.savesBackups, (e, key) => { e.returnValue = fromGameFrame(e) ? saveFiles.backupList(key) : []; });
+  ipcMain.on(CHANNELS.savesRestore, (e, key, slot) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.restore(key, slot), 'restore', key) : { ok: false, error: 'refused' }; });
   ipcMain.on(CHANNELS.savesStash, (e, key, text, label) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.stash(key, text, label === undefined ? undefined : label), 'stash', key) : { ok: false, error: 'refused' }; });
 
   // Feedback reports for the closed beta (reports.js; beta.js "Send feedback" in the game): %APPDATA%\Tidewright\reports

@@ -10,7 +10,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const CHANNELS = {
   info: 'desktop:info', quit: 'desktop:quit',
   savesAll: 'saves:all', savesList: 'saves:list', savesRead: 'saves:read', savesWrite: 'saves:write', savesWriteNow: 'saves:write-now',
-  savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesStash: 'saves:stash',
+  savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesBackups: 'saves:backups', savesRestore: 'saves:restore', savesStash: 'saves:stash',
   steamStatus: 'steam:status', steamOpen: 'steam:lobby:open', steamLeave: 'steam:lobby:leave', steamInvite: 'steam:lobby:invite',
   steamSend: 'steam:p2p:send', steamTakeInvite: 'steam:invite:take', steamDecline: 'steam:invite:decline',
   steamMessage: 'steam:p2p:message', steamMembers: 'steam:lobby:members', steamInviteIn: 'steam:invite',
@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     writeNow: (key, text) => ipcRenderer.sendSync(CHANNELS.savesWriteNow, str(key), str(text)),   // { ok, error? } (blocks: manual save, closing)
     delete: (key) => ipcRenderer.invoke(CHANNELS.savesDelete, str(key)),                 // Promise<{ ok, error? }>
     deleteNow: (key) => ipcRenderer.sendSync(CHANNELS.savesDeleteNow, str(key)),        // { ok, error? } (blocks: closing)
+    backups: (key) => ipcRenderer.sendSync(CHANNELS.savesBackups, str(key)),             // [{ slot, text, at }] newest first
+    restoreBackup: (key, slot) => ipcRenderer.sendSync(CHANNELS.savesRestore, str(key), Number(slot)),   // { ok, text? | error }
     stash: (key, text, label) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text), label == null ? undefined : str(label)),  // { ok } first-run move only
   },
   // Co-op through Steam lobbies and invites: the 'steam' backend in net-transport.js. status() says whether Steam is

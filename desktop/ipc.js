@@ -16,6 +16,8 @@ const CHANNELS = {
   savesWriteNow: 'saves:write-now',   // sendSync (key, text) -> { ok, error? }   the same, before returning: manual save, Quit, closing the window
   savesDelete: 'saves:delete', // invoke (key) -> { ok, error? }   the old file goes to the backups first
   savesDeleteNow: 'saves:delete-now',   // sendSync (key) -> { ok, error? }   the same, before returning (closing the window)
+  savesBackups: 'saves:backups',   // sendSync (key) -> [{ slot, text, at }]   the rolling backups, newest first
+  savesRestore: 'saves:restore',   // sendSync (key, slot) -> { ok, text? | error }   a backup becomes the save; the current save is backed up first
   savesStash: 'saves:stash',   // sendSync (key, text, label?) -> { ok }   a copy kept only in saves/backups: first run ('from-browser-storage', default) or an older save before its migration ('before-update')
   // Co-op through Steam (steam.js; the page side is the 'steam' backend in net-transport.js)
   steamStatus: 'steam:status',            // invoke -> { available, self, name, connected } or { available: false, reason }

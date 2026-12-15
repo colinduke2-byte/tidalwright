@@ -118,6 +118,23 @@ function createSaveFiles(dir, { keep = KEEP, backupEveryMs = BACKUP_EVERY_MS, no
         return { ok: true };
       } catch (e) { return { ok: false, error: reason(e) }; }
     },
+    /** The kept rolling backups of a save, newest first: [{ slot, text, at }] (at: the file's modified time, ms). */
+    backupList(key) {
+      if (!validKey(key)) return [];
+      const out = [];
+      for (let i = 1; i <= keep; i++) {
+        const f = path.join(backups, `${key}.${i}.json`);
+        try { const st = fs.statSync(f); out.push({ slot: i, text: fs.readFileSync(f, 'utf8'), at: st.mtimeMs }); } catch (e) { /* no such backup */ }
+      }
+      return out;
+    },
+    /** Make backup `slot` the save. The save as it is now first becomes backup 1 (the older ones move down). */
+    restore(key, slot) {
+      if (!validKey(key) || !Number.isInteger(slot) || slot < 1 || slot > keep) return { ok: false, error: 'not a backup' };
+      let text;
+      try { text = fs.readFileSync(path.join(backups, `${key}.${slot}.json`), 'utf8'); } catch (e) { return { ok: false, error: 'that backup is no longer there' }; }
+      try { ensure(); backup(key); writeAtomic(fileOf(key), text); return { ok: true, text }; } catch (e) { return { ok: false, error: reason(e) }; }
+    },
     stash(key, text, label = 'from-browser-storage') {
       if (!validKey(key) || typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_BYTES || !STASH_LABELS.includes(label)) return { ok: false, error: 'not a save' };
       try {
