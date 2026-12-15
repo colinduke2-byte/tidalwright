@@ -1,12 +1,19 @@
 // Tidewright: the region loader (Phase 11, task 2.1; docs/PHASE11.md section 2). It decides which region the world is in, from
 // where the boat (or the swimmer) is in the global sea, and runs the crossings:
 //
-//   const loader = createRegionLoader({ world, warmer, canCross, shared });
+//   const loader = createRegionLoader({ world, warmer, canCross, shared, ctx });
 //                              canCross(kind, R) -> bool: kind 'leave' (asked only once the focus is past R's ring) or 'arrive'
 //                              (inside it); R is the region's record ({ id, at, pkg, ring }). Co-op (task 4.1): index.html answers
 //                              with the fleet rule (the host leads; a guest crosses only toward the host's region).
 //                              shared() lists what the generic modules draw in every region (landproxy.js's program, 2.5):
 //                              added to each region's warm list, so a region that first draws them links no program on arrival
+//                              ctx: what a region package's systems get. installSystems calls install({ world, pkg, ...ctx }) on
+//                              arrival; index.html passes regionCtx (Phase 12, task 1.3) with these keys:
+//                                scene, renderer, camera (the THREE camera), cam (camera.js), state, player, boat, ocean,
+//                                life (sealife.js), weather, sky, net, crew, menu, journal, map, inv (the bag), photo (photocam.js),
+//                                dive (dive.js), sfx (sfx.js), clock ({ t }: the page's game clock, seconds)
+//                              tests/region/systems-ctx.mjs checks that this list, index.html's regionCtx and what a system
+//                              receives are the same keys.
 //   loader.update(dt, focus)   once a frame, at the top of the step (before the moving origin's maybeShift); focus is local
 //   loader.want(id)            a planned destination: fetched first when several are in reach
 //   loader.state               'home', 'sea', 'fetching', 'warming', 'arriving', a region's id, or 'held' (region.js was switched

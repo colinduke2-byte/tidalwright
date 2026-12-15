@@ -192,6 +192,7 @@ import { createWayfinder } from './wayfinder.js';                               
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
 import { createRegionLoader, LEAVE_HYST } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
 import { REGION } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
+import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, handed to region systems (regionCtx)
 
 import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
@@ -654,7 +655,7 @@ homeBound('missions.js', missions); homeBound('wrecks.js', wrecks); homeBound('k
 homeBound('guides.js', guides); homeBound('island-life.js', islandLife); homeBound('coophome.js', coophome); homeBound('wildlife.js', wildlife);
 homeBound('landlife.js', landlife); homeBound('birding.js', birding); homeBound('events.js', events); homeBound('seasons.js', seasons);
 homeBound('carvings.js', carvings); homeBound('leadmarks.js', leadMarks); homeBound('discs.js', discs); homeBound('glowbays.js', glow);
-homeBound('cliffdive.js', cliffdive); homeBound('nestclimb.js', nests); homeBound('photocam.js', photo);
+homeBound('cliffdive.js', cliffdive); homeBound('nestclimb.js', nests);   // (photocam.js is generic since Phase 12 task 1.3: its places follow the region)
 
 // Input
 // keys and pressed hold action tokens (the action's default code, controls-settings.js actionCodes), so a moved key reads as its
@@ -676,10 +677,14 @@ function fleetTurnBack(R) {
   }
   if (clock.t - fleetBackAt > 4) { fleetBackAt = clock.t; const hf = net.hostFrame(); player.say(fleetBackText(hf ? hf.rg : 'home', R && R.pkg ? R.pkg.name : ''), clock.t); }
 }
+// Phase 12 (1.3): what a region package's systems get (regions/loader.js installSystems passes { world, pkg, ...ctx }; the keys are
+// listed in the loader's header). clock is made further down, so it is a getter: a system installs on arrival, long after.
+const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx,
+  get clock() { return clock; } };
 const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
   const hf = net.mode === 'guest' ? net.hostFrame() : null, ok = fleetCross(kind, R, net.mode, hf ? hf.rg : 'home');
   if (!ok && kind === 'leave') fleetTurnBack(R);
-  return ok; }, shared: () => [() => { land.warm(renderer, camera); return null; }] });   // (shared: what the generic modules draw in every region, 2.5)
+  return ok; }, shared: () => [() => { land.warm(renderer, camera); return null; }], ctx: regionCtx });   // (shared: what the generic modules draw in every region, 2.5)
 const beta = createBeta({ state, menu, renderer, settings, get: () => window.__tw });   // "Send feedback" on the title and pause menus, the beta label (beta.js)
 const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
 const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only
@@ -728,6 +733,21 @@ if (startMode && startMode !== 'helm') {
 }
 if (q.get('tool')) player.tool = q.get('tool');
 if (q.get('hour')) state.g.time = (Number(q.get('hour')) % 24) / 24 * DAY_SECONDS;
+// ?region=<id> (dev and tests): start in region id (regions/loader.js KNOWN, dev ones too), skipping the title: the loader jumps there
+// (home -> open sea -> id) and the boat lies at anchor at the package's first approach, bow toward its first island. With it,
+// ?x=&z= are the region's local metres. A region this build cannot load leaves the game at home and says why in the console.
+const devRegion = q.get('region');
+if (devRegion && devRegion !== 'home') {
+  menu.skipTitle();
+  regionLoader.jump(devRegion).then((pkg) => {
+    const a = (pkg.approaches || [])[0] || { x: 0, z: 0 }, I = (pkg.atlas.islands || [])[0];
+    const x = q.get('x') ? Number(q.get('x')) : a.x, z = q.get('z') ? Number(q.get('z')) : a.z;
+    boat.position.set(x, 0, z); boat.speed = 0;
+    boat.heading = q.get('h') ? Number(q.get('h')) : I ? Math.atan2(I.x - x, I.z - z) : 0;
+    boat.restoreRig({ reef: 0, anchor: 1 });
+    player.setMode('helm'); cam.reset(boat.heading);
+  }).catch((e) => console.warn(`The dev start could not open the ${devRegion} region (${e.message}). The game stays at home.`));
+}
 
 const focus = new THREE.Vector3();
 const windRot = document.getElementById('windRot');
@@ -813,6 +833,7 @@ function step(dt) {
     birds.update(dt, clock.t, focus, player.mode);
     avoid.update(dt, clock.t);
     wildlife.update(dt, clock.t);   // paused: it puts the camera away and keeps its pause-menu entry right
+    if (!atHome()) wildlife.camera.tick(dt);   // (away from home update() is gated; the camera alone still runs: Phase 12 1.3)
     birding.update(dt, clock.t);
     remote.update(dt);
     return;
@@ -932,6 +953,7 @@ function step(dt) {
   contests.update(dt);   // contests: the clock, scores and board
   avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
   wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
+  if (!atHome()) wildlife.camera.tick(dt);   // away from home: the camera alone (its lens, cooldown and subject line), so a region's sights can be photographed
   landlife.update(dt, t);   // land animals (photos only)
   birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
   achievements.update(dt);

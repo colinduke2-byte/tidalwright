@@ -24,13 +24,15 @@
 // or the wreck in the middle of the frame, else the sunset, the night sky, the open sea or the water round you. It goes in the
 // same album (state.g.wild.ph, key 'scene:<place>[@dawn|dusk|night]'), pays nothing, and old albums load as they were.
 // Co-op: player.cameraUp is sent with the tool (remote-players.js), so friends see the camera in your hand or at your eye.
-// Saved: state.g.photo = { n } (photoData fills it for an old save). Nothing allocates per frame.
+// Saved: state.g.photo = { n, names? } (photoData fills it for an old save; names: region places photographed, id -> name).
+// Nothing allocates per frame.
+// Regions (Phase 12, task 1.3): the places are the current region's, placesFor(pkg): at home photoPlaces (photo-home.js, the list
+// as before); in another region its atlas islands and wrecks and its own `sights` (regionPlaces below); none on the open sea.
+// The module is generic (regions/modules.js): it runs in every region, and index.html runs wildlife.js's camera.tick away from home.
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
-import { ISLANDS } from './atlas.js';
-import { LANDMARKS } from './landmarks.js';
-import { WRECKS } from './zones.js';
-import { TOWER } from './lighthouse.js';
+import { homePlaces } from './photo-home.js';   // the home sea's places (home-bound; split out in Phase 12 task 1.3)
+import { REGION, onRegionChange } from './region.js';
 import { PHOTO_HOOKS } from './wildlife.js';
 import { sfx } from './sfx.js';
 import { buildCameraModel } from './camera-model.js';
@@ -57,17 +59,27 @@ body.tw-photo > :not(canvas):not(script):not(style):not(#err):not(.twl-vf):not(.
 .twp-ovf .bo{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .12s}
 .twp-ovf .bo.on{opacity:1;transition:none}`;
 
-/** The places a landscape can be of: id, name, a point to aim at, a size (m) and whether it is under water. */
-export function photoPlaces(world = null) {
-  const out = [];
-  for (const I of ISLANDS) out.push({ id: 'isle-' + I.id, name: I.name, x: I.x, y: 18, z: I.z, r: I.r * 0.55, ground: I.r * 0.7, under: false });
-  for (const L of LANDMARKS) if (L.surface) out.push({ id: 'mark-' + L.id, name: L.name, x: L.x, y: 8, z: L.z, r: L.kind === 'lighthouse' || L.kind === 'stack' ? 26 : 18, under: false });
-  if (TOWER) out.push({ id: 'lighthouse', name: 'The Lantern Cays lighthouse', x: TOWER.X, y: TOWER.FLOOR + TOWER.H * 0.55, z: TOWER.Z, r: TOWER.H * 0.6, under: false });
-  for (const W of WRECKS) out.push({ id: 'wreck-' + W.id, name: W.name.replace(/^The /, 'The wrecked '), x: W.x, y: null, z: W.z, r: W.r * 0.5, under: true });
-  const hw = world && world.wreck;
-  if (hw && Number.isFinite(hw.x)) out.push({ id: 'wreck-home', name: 'The wreck off Driftwood Key', x: hw.x, y: Number.isFinite(hw.y) ? hw.y + 2 : null, z: hw.z, r: 8, under: true });
+/** The home sea's places a landscape can be of: id, name, a point to aim at, a size (m) and whether it is under water. */
+export function photoPlaces(world = null) { return homePlaces(world); }
+
+/**
+ * A region's places (Phase 12, task 1.3), in its local metres: each island of its atlas, each wreck of its atlas, and its own
+ * sights, `pkg.sights` (optional): [{ id, name, x, z, y?, r, under? }], for what an island or a wreck does not cover (a reef
+ * wall, a cleaning station, a pass). Ids are the region's id, a dot and the place's id, so they never meet home's in the album.
+ */
+export function regionPlaces(pkg) {
+  const out = [], A = (pkg && pkg.atlas) || {}, pre = (pkg && pkg.id) + '.';
+  for (const I of A.islands || []) out.push({ id: pre + 'isle-' + I.id, name: I.name, x: I.x, y: 18, z: I.z, r: (I.r || 100) * 0.55, ground: (I.r || 100) * 0.7, under: false });
+  for (const W of A.wrecks || []) out.push({ id: pre + 'wreck-' + W.id, name: String(W.name || 'A wreck').replace(/^The /, 'The wrecked '), x: W.x, y: null, z: W.z, r: (W.r || 10) * 0.5, under: true });
+  for (const S of (pkg && pkg.sights) || []) {
+    if (!S || !S.id || !S.name || !Number.isFinite(S.x) || !Number.isFinite(S.z)) continue;
+    out.push({ id: pre + S.id, name: S.name, x: S.x, y: Number.isFinite(S.y) ? S.y : S.under ? null : 8, z: S.z, r: Number.isFinite(S.r) ? S.r : 20, under: !!S.under });
+  }
   return out;
 }
+
+/** The places of region pkg: home's at home, the package's elsewhere (none on the open sea). */
+export const placesFor = (pkg, world = null) => (!pkg || pkg.id === 'home' ? photoPlaces(world) : regionPlaces(pkg));
 
 export function createPhotoCam({ camera, cam, player, boat, ocean, world, state, wildlife, birding = null, renderer = null, uiOpen = () => false, scene = null } = {}) {
   const W = wildlife.camera, el = renderer && renderer.domElement;
@@ -79,10 +91,21 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
   const held = () => player.tool === PHOTO.tool;
   const Dp = () => photoData(state.g);
 
-  // ---- the places a landscape can be of, and their names for the album
-  const PLACES = photoPlaces(world), NAMES = {};
-  for (const q of PLACES) NAMES[q.id] = q.name;
-  for (const q of PLACES) if (q.under && q.y == null && world && world.groundAt) q.y = world.groundAt(q.x, q.z) + 3;
+  // ---- the places a landscape can be of (the current region's: placesFor), and their names for the album. The list is refilled in
+  // place on a region change; NAMES keeps every name seen, and a region place's name is kept in the save once it is photographed
+  // (state.g.photo.names), so the album still names it at home after a reload.
+  const PLACES = [], NAMES = {};
+  const keptNames = () => { const D = Dp(); if (!D.names || typeof D.names !== 'object' || Array.isArray(D.names)) D.names = {}; return D.names; };
+  const nameOf = (id) => NAMES[id] || (typeof keptNames()[id] === 'string' ? keptNames()[id] : undefined);
+  function fillPlaces(pkg) {
+    PLACES.length = 0;
+    for (const q of placesFor(pkg, world)) { PLACES.push(q); NAMES[q.id] = q.name; }
+    for (const q of PLACES) if (q.under && q.y == null && world && world.groundAt) q.y = world.groundAt(q.x, q.z) + 3;
+  }
+  fillPlaces(REGION.pkg);
+  onRegionChange((pkg) => fillPlaces(pkg));   // (world.groundAt answers the new region's floor by then: world.setRegion builds it first)
+  state.on('photo', (rec) => { if (rec && rec.scene && typeof rec.key === 'string') { const id = rec.key.slice(6).split('@')[0]; if (id.includes('.') && NAMES[id]) keptNames()[id] = NAMES[id]; } });
+  const NAMED = new Proxy(NAMES, { get: (t, k) => (typeof k === 'string' ? nameOf(k) : undefined) });   // sceneName's lookup
 
   // ---- the camera in your hand
   const model = buildCameraModel(); model.scale.setScalar(1.25); model.visible = false;
@@ -236,10 +259,10 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
       if (sunIn) { _v.copy(cp).addScaledVector(sd, 1000).project(camera); cx = _v.x; cy = _v.y; }
       key = sceneKey(id); score = scoreLandscape({ cx, cy, size: 0, mood: under ? 'day' : mood, sun: sunIn, under });
     }
-    return { key, name: sceneName(key, NAMES), score, dist: bestD, place: best ? best.id : null, under };
+    return { key, name: sceneName(key, NAMED), score, dist: bestD, place: best ? best.id : null, under };
   }
   PHOTO_HOOKS.scene = sceneLook;
-  PHOTO_HOOKS.sceneName = (key) => sceneName(key, NAMES);
+  PHOTO_HOOKS.sceneName = (key) => sceneName(key, NAMED);
 
   const api = {
     update, raise, lower, toggle, sceneLook, places: PLACES, model,

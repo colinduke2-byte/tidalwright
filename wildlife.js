@@ -58,7 +58,7 @@ import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: 
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
-import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
@@ -898,7 +898,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       }
     }
     // land animals (landlife.js): photos only
-    if (PHOTO_HOOKS.extra && !under) PHOTO_HOOKS.extra(consider);
+    if (PHOTO_HOOKS.extra && !under && atHome()) PHOTO_HOOKS.extra(consider);   // (landlife.js's animals are the home islands': Phase 12 1.3)
     // the animal in trouble
     const A = D().res.active;
     if (A && rescueObj) {
@@ -1548,7 +1548,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     update,
     camera: { open: openCamera, close: closeCamera, toggle: () => (C.active ? (closeCamera(), false) : openCamera()), shoot, buy: buyCamera, look,
       get active() { return C.active; }, get zoom() { return C.zoom; }, set zoom(z) { C.zoom = clamp(+z || 1, WILD.camera.zoomMin, WILD.camera.zoomMax); },
-      get owned() { return !!D().cam; }, get last() { return C.last; }, thumbs },
+      get owned() { return !!D().cam; }, get last() { return C.last; }, thumbs,
+      tick: updateCamera },   // Phase 12 (1.3): the camera alone (lens, cooldown, subject line), which index.html runs away from home where update() is gated
     research: { get open() { return D().rq.open.map((id) => REQUESTS.find((q) => q.id === id)).filter(Boolean); }, get done() { return D().rq.done.slice(); }, all: REQUESTS, refill: refillRequests },
     rescue: { spawn: spawnRescue, clear() { const R = D().res; R.active = null; work = null; }, get active() { return D().res.active; }, act: actRescue, get working() { return !!work; }, get carrying() { return D().res.carry; },
       get pen() { return D().res.pen; }, get log() { return D().res.log; }, get carer() { return !!D().res.carer; }, penAction, penLabel, release: releaseFromPen,
