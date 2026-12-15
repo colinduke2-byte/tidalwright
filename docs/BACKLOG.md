@@ -891,3 +891,26 @@ Left, for Colin to decide:
 ## Small fixes (wip/p9-small2, 14 December 2026)
 - Done: thornback skate is release only in fight.js (as journal.js says); the spear ignores fish only the hand net takes (fight.js handNetOnly, player.js targetsNear); Gullhaven's pebbles and rocks are seated on the terrain (islands-extra/gullhaven.js seatProps, plus dropOverCuts), and float-node now checks Gullhaven (its sea arches are left out, their middle is open air); the trophies' band no longer covers the journal and the shortened walk still reaches it (ownership.js planCabin; own-node checks every standing cabin); a spout throw says "A waterspout knocked her down"; a guest who drops to solo loses the host's spout; two held warnings no longer take turns (rogue.js holdsScreen); the tug keeps its own place ahead of her bow while she swings; the tow says when the anchorage is too tight for her, not "Sail clear first". Node check: tests/wx/small-fixes-node.mjs.
 - Left: traders are not moved by a spout (needs traders.js and the weather's spouts wired together); season weighting (a design call); forcing calm still removes a live spout in one frame. The tug change is read, not run (tests/fleet/barque-tow.mjs is a browser test).
+
+## Controller and helper gaps (wip/p10-padgaps, Phase 10 wave 2, 15 December 2026)
+- Rebinding controller buttons: Settings, Controller now lists every action with its button (the three hands, then the key actions
+  but not the move keys). Click one, press the new button (hold LB for the second set); Esc cancels. An action moved onto a taken
+  button swaps with it (the other takes the button the first left, or goes unbound if it had none). LB, the sticks and the menu
+  buttons are fixed, and the pause menu cannot lose its button. Saved in localStorage `tidewright.padbinds.v1` (only the changed
+  slots), hints on screen follow it (padbinds.js, gamepad.js).
+- Photo mode on a controller: while it is open the pad flies the free camera: left stick moves, right stick looks, RT rises and LT
+  sinks (analogue), LB faster, D-pad up and down zoom, X focuses, Y hides the panel, A saves the picture, B or Menu leaves
+  (photomode-rules.js padPhotoFrame, photomode.js pad). A button held when it opened does not fire. The carried camera (photocam.js)
+  already worked with a pad (right stick looks, RT takes the picture, LT lowers); it is unchanged. Photo mode opens from the pause
+  menu, or from a button if the player gives "Photo mode" one in Settings.
+- Typing with a controller: A on a text field opens a letter picker (padtext.js): D-pad moves, A types, X or LB deletes, RB a space,
+  Y capitals, B cancels, Done keeps it. It covers the boat name (shipyard), the pet name, the co-op name and game code, and the
+  feedback box. There is no character name field in the game.
+- Easier fish fights now ease spear-line fights too (fight.js spearEase, read in spear.js kit.fight): the fish tires in 75% of the
+  time, a taut line tows you 1/1.2 as hard, a barb tears free less often (tear point times 0.6) and a monster must stay taut 1.3 times
+  as long. Fly fishing already shared the rod fight. With the helper off every factor is 1.
+- The Dive gear page's "Breath now" reads player.breathSeconds (the longer-breath helper wraps it), so it shows the helped time.
+- Tests: tests/ui/padgaps.mjs (node: binding table, saving, mapper with custom layout, capture, photo frame, letter picker, spear
+  ease, breath). tests/ui/padgaps-play.mjs (one browser run with a made-up pad: rebind, fly photo mode, type a name; all pass).
+- Known: tests/photo/mode-rules.mjs fails on main already (its index.html step regex expects photoMode.step as the first line of
+  step(), but gamepad.update comes first); not changed here. Real pads (Xbox, PlayStation) and a real spear-line fight are for Colin's PC.

@@ -77,6 +77,13 @@ export const FIGHT = { slackT: 0.2, warnT: 0.85, snapT: 0.95, snapHold: 0.5, sla
  *  line: the line acts this much stronger (lower tension from a pull, smaller surges, slower fraying); tire: a fish tires in this
  *  share of the time; hook: the hook works loose this much as fast; snap: this many times longer over the limit before it parts. */
 export const EASE = { line: 1, tire: 1, hook: 1, snap: 1 };
+/** The same helper for a big fish on the spear line (spear.js kit.fight): its stamina drains drain times as fast, a taut line tows
+ *  you tow times as hard, the barb works loose when it has tear times as much fight left (so it tears free less often), and a
+ *  monster must stay taut hold times as long before it takes the spear. All 1 with the helper off. */
+export function spearEase(E = EASE) {
+  const tire = E.tire > 0 ? E.tire : 1, line = E.line > 0 ? E.line : 1;
+  return { drain: 1 / tire, tow: 1 / line, tear: E.hook, hold: E.snap };
+}
 
 // One row per species. R(rule, methods, bite, [length of fight, run, jump, head shakes, sounding, cover], flags, landing, hazard, mouth, fight line)
 //   methods: r rod, h aquarium hand net, c cast net, d night dip net, s spear; after '+': i incidental (a rare bite on baits meant for

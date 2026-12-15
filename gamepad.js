@@ -15,10 +15,18 @@
 //   const pad = createGamepad({ cam, player, state, uiOpen, canvas, photo, photoZoom, lensZoom, controls });   index.html, once
 //   pad.update(dt)            every frame, paused or not (index.html step(), first thing)
 //   pad.connected / pad.name  the controller in use, if any
+//   pad.setPhotoMode(photoMode)   index.html, once photo mode exists: while it is open the pad flies the free camera (photomode-rules.js)
+//
+// Rebinding (padbinds.js): Settings, Controller lists every action with its button; click one and press the new button (hold LB for
+// the second set). The choices live in localStorage (PADBINDS_STORAGE). Menu buttons are fixed. Typing: A on a text field opens a
+// letter picker (padtext.js).
 //
 // The mapping is pure (createPadMapper: buttons and sticks in, events out) so node tests can drive it with a made-up pad.
 
-import { keyFor, keyValue, setDevice, getDevice, setPadLabels, onDeviceChange } from './controls-settings.js';
+import { keyFor, keyValue, setDevice, getDevice, setPadLabels, onDeviceChange, refreshKbd, ACTIONS } from './controls-settings.js';
+import { createPadBinds, capturePress } from './padbinds.js';
+import { padPhotoFrame } from './photomode-rules.js';
+import { openTextPicker, isTextField } from './padtext.js';
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Tuning
@@ -45,6 +53,9 @@ export const LAYOUT = {
   'D-pad up': ['anchor', 'stars'], 'D-pad down': ['reef', 'sleep'], 'D-pad left': ['bait', 'flare'], 'D-pad right': ['gaff', 'vane'],
 };
 export const LAYER_BUTTON = 'LB';
+/** The actions a button can be given in Settings: every key action but the four move keys (the left stick), and the three hands. */
+export const PAD_ACTIONS = ['tool', 'use', 'aim', ...ACTIONS.map((a) => a.id).filter((id) => !['forward', 'back', 'left', 'right'].includes(id))];
+export const PAD_ACTION_NAMES = { tool: 'Next tool (spear, rod, camera)', use: 'Use the tool: throw, cast, shoot, take a picture (left mouse)', aim: 'Aim the speargun, lower the camera (right mouse)' };
 // In a menu or panel.
 export const MENU_LAYOUT = { A: 'confirm', B: 'back', Menu: 'back', X: 'interact', Y: 'bag', LB: 'prev', RB: 'next',
   'D-pad up': 'ArrowUp', 'D-pad down': 'ArrowDown', 'D-pad left': 'ArrowLeft', 'D-pad right': 'ArrowRight' };
@@ -53,9 +64,9 @@ const MOVES = [['forward', 1, -1], ['back', 1, 1], ['left', 0, -1], ['right', 0,
 const MENU_MOVES = [['ArrowUp', 1, -1], ['ArrowDown', 1, 1], ['ArrowLeft', 0, -1], ['ArrowRight', 0, 1]];
 
 /** The labels hints show for each action ({ interact: 'X', release: 'LB+A', forward: 'Left stick', ... }). */
-export function padLabels() {
+export function padLabels(layout = LAYOUT) {
   const out = { forward: 'Left stick', back: 'Left stick', left: 'Left stick', right: 'Left stick' };
-  for (const [b, [one, two]] of Object.entries(LAYOUT)) { if (one && !out[one]) out[one] = b; if (two && !out[two]) out[two] = LAYER_BUTTON + '+' + b; }
+  for (const [b, [one, two]] of Object.entries(layout)) { if (one && !out[one]) out[one] = b; if (two && !out[two]) out[two] = LAYER_BUTTON + '+' + b; }
   return out;
 }
 
@@ -71,7 +82,8 @@ const curve = (v) => { const a = Math.abs(v); if (a <= PAD.dead) return 0; retur
  *    { t: 'look', yaw, pitch }    radians this step at sensitivity 1, mouse-like signs (pitch < 0 looks up)
  *    { t: 'wheel', dy }           one notch of the mouse wheel
  *  touched: true when the pad was picked up this step (a new press, or a stick leaving the dead zone). */
-export function createPadMapper() {
+export function createPadMapper({ layout = null } = {}) {
+  const layoutNow = () => (typeof layout === 'function' ? layout() : layout) || LAYOUT;   // the player's buttons (padbinds.js) or the defaults
   const down = new Map();          // button name -> what its press sent (so its release matches, even if LB was let go between)
   const moveOn = new Set();        // move actions held by the left stick
   const rep = new Map();           // menu direction -> seconds to its next repeat
@@ -128,7 +140,7 @@ export function createPadMapper() {
           else if (m === 'interact' || m === 'bag') sent = { t: 'action', id: m };
           else if (m) { sent = { t: 'key', code: m }; rep.set(name, PAD.repeatDelay); }
         } else if (name !== LAYER_BUTTON) {
-          const id = (LAYOUT[name] || [])[layer ? 1 : 0];
+          const id = (layoutNow()[name] || [])[layer ? 1 : 0];
           if (id === 'tool') out.push({ t: 'action', id: 'tool', down: true });
           else if (id === 'use' || id === 'aim') sent = { t: 'mouse', button: id === 'use' ? 0 : 2 };
           else if (id) sent = { t: 'action', id };
@@ -178,9 +190,15 @@ const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabi
  *  lensZoom: the binoculars' or wildlife camera's zoom (the stick looks finer through them; the mouse is left as it was). */
 export function createGamepad({ cam = null, player = null, state = null, uiOpen = () => false, canvas = null, photo = null, photoZoom = () => 1, lensZoom = () => 1, controls = null } = {}) {
   let has = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && typeof window !== 'undefined';
-  const mapper = createPadMapper();
+  let store = null; try { store = typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { store = null; }
+  const binds = createPadBinds({ defaults: LAYOUT, buttons: BUTTONS, layerButton: LAYER_BUTTON, ids: PAD_ACTIONS, storage: store });
+  const mapper = createPadMapper({ layout: () => binds.layout });
   let index = -1, name = '', mouseBits = 0, shown = null;
-  setPadLabels(padLabels());
+  let photoMode = null, wasPhoto = false, quiet = false, waitId = null, picker = null;
+  const photoPrev = {}, capDown = new Set();
+  const applyLabels = () => { setPadLabels(padLabels(binds.layout)); refreshKbd(); };
+  setPadLabels(padLabels(binds.layout));
+  binds.subscribe(applyLabels);
   if (cam) onDeviceChange((d) => { cam.padMode = d === 'pad'; });
 
   const target = () => { const a = document.activeElement; return a && a !== document.body ? a : (canvas || document.body); };
@@ -225,10 +243,12 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
   }
   function confirm() {
     const a = document.activeElement;
+    if (a && isTextField(a)) { picker = openTextPicker(a, { onClose: () => { picker = null; } }); return; }   // a name or a code: the letter picker
     if (a && a !== document.body && (a.tagName === 'BUTTON' || a.tagName === 'A' || a.getAttribute('role') === 'button' || (a.tagName === 'INPUT' && /^(checkbox|radio|button|submit)$/.test(a.type)) || a.tabIndex >= 0 && a.onclick)) { a.click(); return; }
     key('keydown', 'Enter'); key('keyup', 'Enter');
   }
   function run(ev) {
+    if (picker) { if (picker.handle(ev)) return; }   // the letter picker has the pad while it is open
     if (ev.t === 'action') {
       if (ev.id === 'tool') { if (ev.down) nextTool(); return; }
       const code = keyFor(ev.id); if (code) key(ev.down ? 'keydown' : 'keyup', code);
@@ -256,40 +276,115 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
     index = p ? p.index : -1; name = p ? p.id : '';
     return p;
   }
-  // Settings, Controller: which pad is in use and the layout
-  function showPad() {
-    if (shown === name) return;
-    const box = controls && controls.padBox; if (!box) return;
-    shown = name;
-    let st = box.querySelector('.twpad-st');
-    if (!st) {
-      st = document.createElement('p'); st.className = 'twg-note twpad-st'; box.appendChild(st);
-      const t = document.createElement('div'); t.className = 'twpad-map';
-      t.innerHTML = '<p class="twg-note">Buttons (hold LB for the second one):</p>' + Object.entries(LAYOUT).map(([b, [one, two]]) =>
-        `<div class="twset-key"><span>${b}</span><small>${[one, two].filter(Boolean).map(say).join(' · LB+' + b + ': ')}</small></div>`).join('')
-        + '<div class="twset-key"><span>Left stick</span><small>move, steer and trim</small></div><div class="twset-key"><span>Right stick</span><small>look round; with LB, zoom</small></div>'
-        + '<p class="twg-note">In menus: the D-pad or left stick moves, A presses, B goes back, LB and RB move between buttons.</p>';
-      box.appendChild(t);
+  // Settings, Controller: which pad is in use, and every action with its button (click one, then press the new button)
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const nameOf = (id) => PAD_ACTION_NAMES[id] || (ACTIONS.find((a) => a.id === id) || {}).name || id;
+  let ui = null;
+  function rowsHtml() {
+    let html = '', group = '';
+    const ordered = ['tool', 'use', 'aim', ...ACTIONS.filter((a) => PAD_ACTIONS.includes(a.id)).map((a) => a.id)];
+    for (const id of ordered) {
+      const g = id === 'tool' || id === 'use' || id === 'aim' ? 'Hands' : (ACTIONS.find((a) => a.id === id) || {}).group;
+      if (g !== group) { group = g; html += `<div class="twset-group">${esc(g)}</div>`; }
+      html += `<div class="twset-key" data-pid="${id}"><span>${esc(nameOf(id))}</span><button type="button" data-pid="${id}" aria-label="Change the controller button for: ${esc(nameOf(id))}"></button></div>`;
     }
-    st.textContent = name ? 'Controller in use: ' + name.replace(/\s*\(.*$/, '') + '.' : 'No controller found yet (press a button on it; a pad the browser does not map to the standard layout is not used).';
+    return html;
   }
-  function say(id) { return { tool: 'next tool', use: 'use (left mouse)', aim: 'aim (right mouse)' }[id] || id.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()); }
+  function syncBinds() {
+    if (!ui) return;
+    for (const row of ui.binds.querySelectorAll('.twset-key')) {
+      const id = row.dataset.pid, btn = row.querySelector('button');
+      if (waitId !== id) btn.textContent = binds.label(id) || 'None';
+      row.classList.toggle('twset-moved', binds.isMoved(id));
+    }
+  }
+  const sayPad = (t) => { if (ui) ui.msg.textContent = t; };
+  function stopWait(text) {
+    const id = waitId; waitId = null;
+    if (id && ui) { const b = ui.binds.querySelector(`button[data-pid="${id}"]`); if (b) b.classList.remove('twset-wait'); }
+    if (text != null) sayPad(text);
+    syncBinds();
+  }
+  function startWait(id) {
+    if (waitId) stopWait(null);
+    waitId = id; capDown.clear(); capturePress(capDown, lastPad, BUTTONS);   // buttons already down do not count
+    const b = ui.binds.querySelector(`button[data-pid="${id}"]`); if (b) { b.textContent = 'Press a button'; b.classList.add('twset-wait'); }
+    sayPad(`Press the new button for: ${nameOf(id).toLowerCase()}. Hold LB for the second set of buttons. Esc cancels.`);
+  }
+  function finishWait(c) {
+    const id = waitId, r = binds.set(id, c.button, c.layer), slot = (c.layer ? LAYER_BUTTON + '+' : '') + c.button;
+    if (!r.ok) { stopWait(`${r.reason} It stays on ${binds.label(id) || 'no button'}.`); return; }
+    stopWait(r.swapped ? `${slot} now does: ${nameOf(id).toLowerCase()}. What was there, ${nameOf(r.swapped).toLowerCase()}, moved to ${binds.label(r.swapped) || 'no button'}.` : `${slot} now does: ${nameOf(id).toLowerCase()}.`);
+  }
+  function buildUi() {
+    const box = controls && controls.padBox; if (!box || ui) return !!ui;
+    const st = document.createElement('p'); st.className = 'twg-note twpad-st'; box.appendChild(st);
+    const t = document.createElement('div'); t.className = 'twpad-map';
+    t.innerHTML = '<p class="twg-note">To change a button, click it, then press the new button on the controller (hold LB for the second set). Esc cancels. The sticks, the menus and LB itself cannot be changed. Hints on screen show the button you choose.</p>'
+      + '<div class="twset-key"><span>Left stick</span><small>move, steer and trim</small></div><div class="twset-key"><span>Right stick</span><small>look round; with LB, zoom</small></div>'
+      + '<div class="twpad-binds">' + rowsHtml() + '</div><p class="twset-msg twpad-msg" role="status" aria-live="polite"></p>'
+      + '<button type="button" class="twset-btn" id="twpadReset">Reset all buttons to the defaults</button>'
+      + '<p class="twg-note">In menus: the D-pad or left stick moves, A presses, B goes back, LB and RB move between buttons. On a text field, A opens a letter picker.</p>';
+    box.appendChild(t);
+    ui = { st, binds: t.querySelector('.twpad-binds'), msg: t.querySelector('.twpad-msg') };
+    ui.binds.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('button[data-pid]'); if (!b) return;
+      if (waitId === b.dataset.pid) stopWait('Kept ' + (binds.label(waitId) || 'no button') + '.'); else startWait(b.dataset.pid);
+    });
+    t.querySelector('#twpadReset').addEventListener('click', () => { if (waitId) stopWait(null); binds.resetAll(); sayPad('Every button is back to its default.'); });
+    binds.subscribe(syncBinds);
+    window.addEventListener('keydown', (e) => { if (waitId && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); stopWait('Kept ' + (binds.label(waitId) || 'no button') + '.'); } }, true);
+    window.addEventListener('pointerdown', (e) => { if (waitId && !(ui.binds.contains(e.target))) stopWait('Kept ' + (binds.label(waitId) || 'no button') + '.'); }, true);
+    syncBinds();
+    return true;
+  }
+  function showPad() {
+    if (!buildUi()) return;
+    if (shown === name) return;
+    shown = name;
+    ui.st.textContent = name ? 'Controller in use: ' + name.replace(/\s*\(.*$/, '') + '.' : 'No controller found yet (press a button on it; a pad the browser does not map to the standard layout is not used).';
+  }
   if (has) {
     window.addEventListener('gamepadconnected', () => { index = -1; pick(); });
     window.addEventListener('gamepaddisconnected', () => { for (const ev of mapper.release()) run(ev); index = -1; pick(); });
     window.addEventListener('blur', () => { for (const ev of mapper.release()) run(ev); });
   }
+  let lastPad = null;
+  const anyDown = (p) => !!p && BUTTONS.some((b, i) => { const x = p.buttons && p.buttons[i]; return !!x && (typeof x === 'object' ? x.pressed || (x.value ?? 0) > 0.5 : !!x); });
+  const letGo = () => { for (const ev of mapper.release()) run(ev); };
   return {
     update(dt) {
       if (!has) return;
-      const p = pick();
+      const p = pick(); lastPad = p;
       showPad();
-      const { events, touched } = mapper.step(dt, p, (state && state.paused) || uiOpen());
+      // photo mode: the game is paused, but the pad flies the free camera (photomode.js pad)
+      if (photoMode && photoMode.on) {
+        if (!wasPhoto) { wasPhoto = true; letGo(); padPhotoFrame(p, photoPrev); if (picker) picker.close(false); }   // the press that opened it does not count
+        else {
+          const f = padPhotoFrame(p, photoPrev);
+          if (f.active && getDevice() !== 'pad') setDevice('pad');
+          photoMode.pad(p ? f : null, dt);
+        }
+        return;
+      }
+      if (wasPhoto) { wasPhoto = false; photoMode && photoMode.pad && photoMode.pad(null); for (const k of Object.keys(photoPrev)) delete photoPrev[k]; quiet = true; }
+      // a button is being chosen in Settings: the pad does nothing else until it has been pressed
+      if (waitId) {
+        quiet = true; letGo();
+        const c = p ? capturePress(capDown, p, BUTTONS) : null;
+        if (c) { if (getDevice() !== 'pad') setDevice('pad'); finishWait(c); }
+        return;
+      }
+      if (quiet) { if (anyDown(p)) { letGo(); return; } quiet = false; }   // after photo mode or a rebind: wait until the buttons are let go
+      const { events, touched } = mapper.step(dt, p, (state && state.paused) || uiOpen() || !!picker);
       if (touched && getDevice() !== 'pad') setDevice('pad');
       for (const ev of events) run(ev);
     },
+    setPhotoMode(pm) { photoMode = pm || null; },
     get connected() { return index >= 0; },
     get name() { return name; },
+    get binds() { return binds; },
+    get picker() { return picker; },
     mapper,
   };
 }

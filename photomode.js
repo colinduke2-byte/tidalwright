@@ -23,6 +23,10 @@
 // Every other game key is held back while photo mode is open; a key with Ctrl, Alt or the system key, and the browser's
 // own function keys, go through.
 //
+// Controller (gamepad.js hands the pad over while this is open; photomode-rules.js padPhotoFrame): left stick flies, right stick
+// looks, RT rises and LT sinks, LB is faster, the D-pad up and down zoom, X focuses on the middle, Y hides the panel, A saves
+// the picture, B or Menu leaves.   photoMode.pad(frame, dt)
+//
 // Co-op (photomode-rules.js policyFor): photo mode pauses your game like the pause menu. The shared boat keeps sailing and
 // the sea, the weather and the host's clock keep going, so "still the sea" and the time of day are off there.
 // The picture: post.js draws the game's grade into our own target, then one pass here adds the depth of field and the filter
@@ -35,7 +39,7 @@ import { isAction, keyLabel } from './controls-settings.js';
 import { DAY_SECONDS } from './state.js';
 import {
   PHOTOMODE, FILTERS, FILTER_ORDER, policyFor, simDt, clampLook, wrapYaw, moveCam, clampCam, fovFromSlider, sliderFromFov,
-  focusFromSlider, sliderFromFocus, cocScale, maxBlurPx, autoFocus, pictureName, photoModeData, needsFinish,
+  focusFromSlider, sliderFromFocus, cocScale, maxBlurPx, autoFocus, pictureName, photoModeData, needsFinish, PHOTO_PAD,
 } from './photomode-rules.js';
 
 // ---- the key layer (window, capture phase, registered as this module is evaluated: before the game's other key listeners)
@@ -110,6 +114,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   const S = { hour: 12, still: true, fov: PHOTOMODE.fov.def, roll: 0, exposure: 0, fstop: 0, focus: PHOTOMODE.focus.def, filter: 'natural', vignette: 0 };
   const F = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, anchor: { x: 0, y: 0, z: 0 } };
   const held = new Set();
+  const padIn = { fwd: 0, side: 0, up: 0, fast: false };   // the controller's flying, added to the keys' in step()
   let on = false, from = '', policy = policyFor('solo'), save = false, tipT = 0;
   const mine = { fov: 0, near: 0 };   // what place() last set, to see when camera.js changes the lens under us
   const was = { paused: false, time: 0, fov: 60, near: 0.1, postOn: true, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), uw: 0, mix: 0 };
@@ -217,7 +222,8 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     panel.querySelector('.nofx').textContent = post && post.available ? '' : 'Depth of field and filters need the full graphics, which this computer cannot run.';
     const K = (id) => keyLabel(id);
     panel.querySelector('.help').textContent = `${K('forward')} ${K('left')} ${K('back')} ${K('right')} move, ${K('jump')} up, ${K('dive')} down, ${K('sprint')} faster. `
-      + `Drag to look, the wheel zooms, click to focus there. ${K('gaff')} focuses on the middle, ${K('hud')} hides this panel, Enter saves, Esc leaves.`;
+      + `Drag to look, the wheel zooms, click to focus there. ${K('gaff')} focuses on the middle, ${K('hud')} hides this panel, Enter saves, Esc leaves. `
+      + 'Controller: left stick moves, right stick looks, RT up, LT down, LB faster, D-pad up and down zoom, X focuses, Y hides this panel, A saves, B leaves.';
   }
   function set(k, v) {
     switch (k) {
@@ -299,7 +305,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     if (!(menu && menu.onTitle)) state.paused = was.paused;   // (the title, if something showed it meanwhile, keeps the game paused)
     camera.fov = was.fov; camera.near = was.near; camera.updateProjectionMatrix();
     camera.position.copy(was.pos); camera.quaternion.copy(was.quat); SHARED.uw.value.x = was.uw; SHARED.diveMix.value = was.mix;   // camera.js takes it from here next frame
-    held.clear(); if (keys) keys.clear(); if (pressed) pressed.clear(); drag.on = false;
+    held.clear(); if (keys) keys.clear(); if (pressed) pressed.clear(); drag.on = false; padIn.fwd = padIn.side = padIn.up = 0; padIn.fast = false;
     document.body.classList.remove('tw-pm'); panel.classList.remove('on'); tip.classList.remove('on');
     if (from === 'menu' && menu && menu.open && !menu.onTitle) menu.open();
     from = '';
@@ -375,7 +381,8 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     _in.fwd = (has('forward') ? 1 : 0) - (has('back') ? 1 : 0);
     _in.side = (has('left') ? 1 : 0) - (has('right') ? 1 : 0);
     _in.up = (has('jump') ? 1 : 0) - (has('dive') ? 1 : 0);
-    _in.fast = has('sprint');
+    _in.fast = has('sprint') || padIn.fast;
+    _in.fwd += padIn.fwd; _in.side += padIn.side; _in.up += padIn.up;   // (moveCam keeps each within -1..1)
     moveCam(F.pos, F.yaw, F.pitch, _in, dt, _out, F.vel);
     const t = SHARED.time.value;
     const { out: c, held: stopped } = clampCam(_out, F.anchor, world.groundAt(_out.x, _out.z), ocean.heightAt(_out.x, _out.z, t), F.pos);
@@ -404,6 +411,19 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   const api = {
     get on() { return on; }, get settings() { return S; }, get policy() { return policy; }, get camera() { return F; },
     enter, leave, step, place, set,
+    /** The controller for this frame (gamepad.js): a padPhotoFrame, or null to let go. dt: the real time step. */
+    pad(frame, dt = 0) {
+      if (!on || !frame) { padIn.fwd = padIn.side = padIn.up = 0; padIn.fast = false; return; }
+      padIn.fwd = frame.fwd; padIn.side = frame.side; padIn.up = frame.up; padIn.fast = !!frame.fast;
+      const d = Math.min(0.1, Math.max(0, dt)), k = PHOTO_PAD.look * d * (cam && Number.isFinite(cam.sensitivity) ? cam.sensitivity : 1) * (S.fov / PHOTOMODE.fov.def);
+      if (frame.yaw || frame.pitch) { F.yaw = wrapYaw(F.yaw - frame.yaw * k); F.pitch = clampLook(F.pitch - frame.pitch * k * (cam && cam.invertY ? -1 : 1)); }
+      if (frame.zoom) set('fov', S.fov * (1 + frame.zoom * PHOTO_PAD.zoomRate * d));
+      for (const what of frame.press || []) {
+        if (what === 'save') api.save(); else if (what === 'focus') focusAlong(null);
+        else if (what === 'hide') hidePanel(!panel.classList.contains('hide'));
+        else if (what === 'leave') { leave(); return; }
+      }
+    },
     save() { if (!on) return false; save = true; say('Saving the picture...'); return true; },
     toggle(how = '') { return on ? (leave(), false) : enter(how); },
   };

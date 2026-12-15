@@ -932,7 +932,7 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
   function lvl(k) { return k === 'fins' ? state.upgradeLevel('fins') : ((state.g.upgrades || {})[k] || 0); }
   function renderGear() {
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    let h = `<p class="twm-hint top">Breath now: <b>${Math.round(breathSeconds())} seconds</b> underwater. Deep places need more: the blue hole at Palm Ring goes down past 50 m.</p><div class="twm-rows">`;
+    let h = `<p class="twm-hint top">Breath now: <b>${Math.round(player && player.breathSeconds ? player.breathSeconds() : breathSeconds())} seconds</b> underwater. Deep places need more: the blue hole at Palm Ring goes down past 50 m.</p><div class="twm-rows">`;
     const row = (k, name, levels, price, what, extraLine = '') => {
       const lv = lvl(k), next = lv + 1 < levels.length ? lv + 1 : null, can = next != null && state.g.money >= price[next];
       const needs = k !== 'fins' && GEAR[k].needs, blocked = next != null && needs && Object.entries(needs).some(([nk, nv]) => lvl(nk) < nv);
