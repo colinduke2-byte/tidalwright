@@ -918,3 +918,9 @@ Left, for Colin to decide:
 ## Dive light check measured the HUD (wip/p9-lightfix, 15 December 2026)
 - tests/dive/divelight.mjs "deep night, from behind" failed on main (p99 step 0.0338 against 0.03). The beam had not changed: the same view on d83a49c and on main gives mean 0.026 and, with the HUD hidden, a p99 step of 0.0164 / 0.0167. The measured region (x 240 to 1040, y 190 to 490) also holds the boat edge marker ("Boat · 85 m") and the season toast, whose letters are hard edges; they put the step at 0.028 on d83a49c and 0.029 to 0.034 on main, right at the threshold, so any HUD text tipped it.
 - The check now hides the HUD (body.tw-nohud) while it measures the beam. The threshold (0.03) and the "beam shows" mean (0.004) are unchanged. Sea colour passes (295546d, 1ee007c) did not change the beam.
+
+## Phase 11 build plan (wip/p11-design, 15 December 2026)
+- docs/PHASE11.md: region packages (the home sea as region 0, unchanged), the region loader on one shared frame budget,
+  a moving origin in 4096 m steps (sailing trace still IDENTICAL), the open-sea voyage with passage mode, the world chart,
+  co-op in one region per session, save version 2, the WebGPU spike, and four waves of tasks.
+- Open for Colin: the fleet rule, fast travel between regions, the passage speed, and where Phase 12 sits on the chart.
