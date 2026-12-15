@@ -55,7 +55,7 @@ export const KETCH = {
     shape: { B: [0.85, 0.93, 1, 1.02, 1.02, 0.99, 0.94, 1], K: [0.3, 0.3, 0, 0, 0, 0, 0.02, 0.0] },
     // draw: each gaff sail cut fuller than the numbers she was tuned on (a longer gaff peaked lower); drawn only (ship.js "draw")
     masts: [{ z: 1.35, y: 2.5, boom: 3.1, luff: 4.0, gaff: 2.1, gam: 0.76, hounds: 5.3, h: 8.4, rake: 0.08, r: 0.1, name: 'Mizzen', draw: { gaff: 2.6, gam: 0.92 } },
-      { z: 5.9, y: 2.6, boom: 4.0, luff: 6.5, gaff: 3.6, gam: 0.8, hounds: 8.1, h: 12.6, rake: 0.06, r: 0.14, name: 'Mainsail', draw: { gaff: 4.0, gam: 0.95 } }],
+      { z: 5.9, y: 2.6, boom: 4.0, luff: 6.5, gaff: 3.6, gam: 0.8, hounds: 8.1, h: 12.6, rake: 0.06, r: 0.14, name: 'Mainsail', draw: { gaff: 3.8, gam: 1.1 } }],
     heads: ['Staysail', 'Jib'], hullPorts: [0.4, 2.6, 3.9, 7.0, 8.4],
     // the wheelhouse (dog: the shelter by the helm), the deckhouse with the saloon and the lab below (cabin: 1), the forehatch
     cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 0.95, h: 0.95, dog: true },
@@ -66,7 +66,7 @@ export const KETCH = {
     // bow can always step round it (one full-width box to z 9.95 trapped the player forward of it), and they overlap so no
     // seam between them runs through it. tests/fleet/ketch-tender.mjs walks round it and tries to walk through it.
     boxes: [{ x: 0.82, z0: 6.3, z1: 8.9 }, { x: 0.62, z0: 6.3, z1: 9.5 }, { x: 0.35, z0: 6.3, z1: 9.95 }],
-    smoker: { x: 1.22, z: -0.8 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
+    smoker: { x: 1.22, z: -0.7 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
     fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)
     post: 0.8, plateY: 0.62,   // her rudder stock shows under the counter; her name sits high on her short transom
     rudderK: 1.3,   // her rudder hangs on the heel of her long keel (hulls.js OWN_KEELS) and stops at its foot (drawn only; ship.js reads keelK for the blade elsewhere)

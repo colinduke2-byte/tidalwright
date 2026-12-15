@@ -1191,3 +1191,7 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
 and on a pinned newer WebGPU build, and checks the PHASE11 section 8 bar. Run on Colin's desktop and the MacBook; save
 the JSON to `tests/perf/out/webgpu-*.json` and write the verdict into TECH.md section 5. The WebGPU path is not yet
 exercised anywhere (no WebGPU in the build machine).
+
+## Ketch clip fixes (wip/p10-ketchclip)
+- `tests/ship/big-clip-node.mjs 9` failed with "cockpit x smoker" and "sail1 x stays". The smoker's firebox (behind its cabinet) reached back 0.1 m onto the end of the cockpit seat (seat ends at z -1.03): the smoker now stands at z -0.7 (ketch.js `smoker`), still clear of the wheelhouse and the stowed sweeps. The main's drawn gaff (peak at 2.2 m aft of the mast, the same height as the main-to-mizzen topmast stay) crossed that stay when sheeted hard in: the drawn gaff is now 3.8 m at 1.1 rad from the mast (was 4.0 at 0.95), so the peak sits lower and nearer the stay's lower end. Drawn only; her sailing is unchanged (trace IDENTICAL).
+- Still failing, not the ketch's and not touched: `big-clip-node.mjs 3` (topsail1 and topsail2 x stays, ensign x topsail0) and `6` (vane x platform, ensign x topsail0), the same on main ad08ee8.
