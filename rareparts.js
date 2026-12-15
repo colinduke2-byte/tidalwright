@@ -268,12 +268,12 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
   // ── the Fitting tab: every rare part, found or where to look ──
   if (yardPanels) yardPanels.push({ tab: 'fitting', render(ctx) {
     const G = D();
-    let h = '<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Rare parts</b><small>Found or earned, never sold. A rare part does one thing better than the best for sale, and costs a little for it.</small></div></div>';
+    let h = '<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Rare parts</b><small>Found or earned, never sold. A rare part does one thing better than the best for sale, and costs a little for it.</small></div></div><div class="twy-rare">';
     for (const R of RARE) {
       const got = G.got[R.rid], fits = R.fits.map((id) => (tiers.find((T) => T.id === id) || { name: id }).name.toLowerCase());
       h += `<div class="twy-part"><div class="nm"><b>${ctx.esc(R.name)}</b><small>${got ? `Found on day ${got}. ${ctx.esc(R.hist)}` : ctx.esc(whereText(R))}</small><small>${ctx.esc(R.text)} Fits the ${ctx.esc(listText(fits))}.</small></div></div>`;
     }
-    return h + '</div>';
+    return h + '</div></div>';
   }, act: () => null });
 
   function update(dt) {

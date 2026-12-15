@@ -1323,3 +1323,13 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Fixed since (wip/p11-whale): makeWhale started its depth check at `worst = 0`, so a humpback never started by chance at home. It now
   starts from `-Infinity`: the rule is that the water is deeper than 14 m at all five points along the 190 m path. This changes home
   odds on purpose (the KINDS hash is unchanged). Seeded 5 x 30,000 s at home: whale starts 0 -> 70 (about 14 each), dolphins 135 -> 133.
+
+## Panel fit fixes (wip/p11-panelfit)
+- `tests/ui/panels-fit.mjs` failed 9 checks on main; all are layout bugs, the test is unchanged.
+- Pause menu, 1280x720 to 1536x864: the pause column grew taller than the screen and Resume, near its top, scrolled out of view at the
+  end of the list. Introduced by 482259b (Send feedback button; the column was one button short of fitting before it). Resume is now
+  `position: sticky` in the pause view (menu.js), so it stays on screen at any scroll position and any extra button.
+- Shipyard Fitting tab, every size: the Rare parts card (1bd6a3f, first tested failing at 59e0c4d; later boats lengthened the "Fits the"
+  lists) was taller than the body it scrolls in, so its end could not be reached past the body padding. Its parts now sit in two columns
+  (`.twy-rare`, one column under 760 px wide), which makes the card about 60% shorter.
+- Left alone: the two `<small>` lines in a rare part run together without a space ("Whalebone.Sheets laid...").
