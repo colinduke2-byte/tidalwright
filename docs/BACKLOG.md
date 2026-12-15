@@ -1482,3 +1482,24 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   the `const key` line. The game saves the lobe; the read is back on its own line (in the save file: 3).
 - Left: the lava delta now runs to within 5 to 10 m of the Ember Drop's lip along u = -170 to 0 (the face works, it is just
   a short drop from dry land); worth a look on Colin's PC, and whether the Organ Pipes read well at their new place.
+
+## One frame-build ledger (wip/p11-ledger, Phase 11 task 1.4, 15 December 2026)
+- lod.js `frameBudget` (createBuildLedger) replaces `FRAME_WORK`/`sliceMs`; index.html calls `frameBudget.begin(6)` at the
+  top of `frame()` and of each `advance()` step. Takers: world.js (terrain tiles, the far veil, islands), town.js,
+  landproxy.js, zones.js (cell streams, wrecks), reef.js and reef-life.js (per reef zone), kelpforest.js (cells, props),
+  corals.js and its reef life, critters.js, guides.js (siting, `clockFor` builds), island-life.js (`newPace`) and map.js;
+  shore.js `makePace` and island-life's pace also stop at their next yield once the running taker's grant is used.
+- Rules: the ledger books actual spend (an overrunning step leaves the later takers less). Priority follows what the
+  player will see: each take gives the distance of what it builds (in view counts half). A near taker (within 400 m: the
+  town you arrive at, the island you stand on, a reef you dive) is never refused (at least 1 ms, as every slicer before)
+  and keeps its whole ask reserved from the far ones until it has taken; far takers (the veil, distant reefs, the cell
+  decoration, the map) share what is left, nearest first, and one refused 30 frames in a row goes first, then every 4th
+  frame. world.js keeps its own tiles/islands rule and its 3 ms build chunks and takes free (booked, not cut), as with
+  the old FRAME_WORK; teleports, priming and the open map take free too.
+- Gullhaven quay probe (3 runs each, main e6281b4 and branch alternating, load 9 to 12; medians): town built in 26
+  frames on both (first ledger: 127); island loaded 139 frames main, 154 branch; frame p50 64.0 / 64.2 ms, p95 142.8 /
+  181.7 ms, worst 521 / 780 ms. Island and p95 are inside the run-to-run spread (main's island 127 to 155 over six
+  runs) but not shown to be no worse; re-measure on a quiet PC.
+- Fixed on the way: reef.js and critters.js started their slice clock before taking, so a tiny budget (sites-node's
+  0.001 ms) could build nothing; the clock now starts after the take.
+- Test: tests/region/ledger-node.mjs (spend, near before far, starvation, lazy, free, and the source of every slicer).

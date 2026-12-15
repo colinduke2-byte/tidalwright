@@ -96,6 +96,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
 import { createWorld } from './world.js';
+import { frameBudget } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
 import { createCatchLog } from './catch.js';
@@ -954,6 +955,7 @@ function frame(now) {
   bench.sample(now);   // bench.js: first launch only
   if (settings.skipFrame(now)) { requestAnimationFrame(frame); return; }   // settings.js: the frame limiter
   const dt = Math.max(0, Math.min((now - last) / 1000, 1 / 20)); last = now;
+  frameBudget.begin(6);   // lod.js: 6 ms of building this frame, shared by world.js, the town, the reefs, the map and the rest
   if (!window.__tw?.freeze) step(dt);   // tests set __tw.freeze to drive the sim only through advance()
   updateUI(dt);
   settings.update(dt);
@@ -982,7 +984,7 @@ if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before
 if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, extra: [() => town.warm(renderer, camera)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
-function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
+function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) { frameBudget.begin(6); step(h); } updateUI(1); }
 // test helper: put the player somewhere (the boat waits 60 m off)
 window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => {
   boat.position.set(x + 60, 0, z + 60); boat.speed = 0;
@@ -991,7 +993,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
+  town, barks, frameBudget, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

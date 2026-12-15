@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { ISLANDS } from './atlas.js';
 import { WRECKS } from './zones.js';
+import { frameBudget } from './lod.js';
 import { meshSDF, pushOut, fbm3, sdEllipsoid, sdCapsule, sdBox, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { followPose, POSE, poseGroup } from './swimpose.js';   // drawn pose under per-species turn and pitch rate caps
@@ -213,7 +214,7 @@ function hideawaySDF(S) {
     return smin(smin(smin(l, r, 0.7), back, 0.7), slab, 0.6);
   };
 }
-export const clockFor = (budget) => { const c = { t0: 0, over: () => performance.now() - c.t0 > budget }; return c; };
+export const clockFor = (budget) => { const c = { t0: 0, budget, over: () => performance.now() - c.t0 > c.budget }; return c; };   // budget: set per step (lod.js ledger)
 
 /** Each place: siting generator, the build (a generator returning { group, sdf?, box?, pickups, tick? }) and texts. */
 export const PLACES = [
@@ -432,26 +433,33 @@ export function createGuides({ scene, world, state = null, player = null, boat =
     if (!world.mapPlaces.some((m) => m.id === 'guide-' + p.d.id)) world.mapPlaces.push({ id: 'guide-' + p.d.id, kind: 'landmark', name: p.d.name, x: p.S.x, z: p.S.z });
   }
   const anchorOf = (p) => (p.d.island ? ISL[p.d.island] : WRECKS[0]);
-  /** Run a place's siting a little at a time; force = finish now (tests and a starting trail). */
-  function site(p, force = false) {
+  /** Run a place's siting a little at a time; force = finish now (tests and a starting trail). lz: this frame's slice of
+   *  the build ledger (lod.js), shared by every place sited in the frame; without one, 1.5 ms. */
+  function site(p, force = false, lz = null) {
     if (p.S) return true;
+    const ms = force ? Infinity : lz ? lz.left() : 1.5;
+    if (!(ms > 0)) return false;
     if (!p.gen) p.gen = p.d.site(world);
     const t0 = performance.now();
-    for (;;) { const r = p.gen.next(); if (r.done) { p.S = r.value; p.gen = null; p.sitedMs += performance.now() - t0; mapMark(p); return true; } if (!force && performance.now() - t0 > 1.5) { p.sitedMs += performance.now() - t0; return false; } }
+    for (;;) { const r = p.gen.next(); if (r.done) { p.S = r.value; p.gen = null; p.sitedMs += performance.now() - t0; mapMark(p); return true; } if (!force && performance.now() - t0 > ms) { p.sitedMs += performance.now() - t0; return false; } }
   }
 
   // ---- building near places, disposing far ones
   const buildClock = clockFor(2.5);
-  function stream(fx, fz) {
+  function stream(fx, fz, lz) {
     for (const p of P_) {
-      const A = anchorOf(p); if (!p.S && Math.hypot(fx - A.x, fz - A.z) < p.d.near + (A.r || 0)) site(p);
+      const A = anchorOf(p); if (!p.S && Math.hypot(fx - A.x, fz - A.z) < p.d.near + (A.r || 0)) site(p, false, lz);
       if (!p.S) continue;
       const d = Math.hypot(fx - p.S.x, fz - p.S.z);
       if (!p.built && !p.building && d < 320) { p.building = p.d.build(p.S, buildClock); }
       if (p.building) {
-        buildClock.t0 = performance.now();
-        const r = p.building.next(); stats.buildMs = Math.max(stats.buildMs, performance.now() - buildClock.t0);
-        if (r.done) { p.built = r.value; p.building = null; p.built.group.name = 'guides-' + p.d.id; scene.add(p.built.group); stats.built++; }
+        buildClock.budget = frameBudget.take('guides', 2.5, { d });   // lod.js: the frame's one build ledger (none: wait a frame)
+        if (buildClock.budget > 0) {
+          buildClock.t0 = performance.now();
+          const r = p.building.next(); stats.buildMs = Math.max(stats.buildMs, performance.now() - buildClock.t0);
+          if (r.done) { p.built = r.value; p.building = null; p.built.group.name = 'guides-' + p.d.id; scene.add(p.built.group); stats.built++; }
+        }
+        frameBudget.spend('guides');
         break;   // one build step a frame
       }
       if (p.built && d > 520) { scene.remove(p.built.group); p.built.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== rockMaterial()) o.material.dispose(); }); p.built = null; }
@@ -640,7 +648,8 @@ export function createGuides({ scene, world, state = null, player = null, boat =
       if (mode === 'dive' || mode === 'swim') { focus.x = player.position.x; focus.y = player.position.y; focus.z = player.position.z; }
       if (dt > 0) { const sp = Number.isFinite(fLastX) ? Math.hypot(focus.x - fLastX, focus.z - fLastZ) / dt : 0; fSpeed += ((sp > 40 ? fSpeed : sp) - fSpeed) * lerpK(2, dt); }
       fLastX = focus.x; fLastZ = focus.z;
-      stream(focus.x, focus.z);
+      const siteLz = frameBudget.lazy('guides-site', 1.5);   // lod.js: places sited this frame share one slice
+      stream(focus.x, focus.z, siteLz);
       for (const p of P_) if (p.built && p.built.tick) p.built.tick(T.t);
       if (run.trail) { run.pt += dt; steer(dt); }
       else if ((checkT -= dt) <= 0) {
@@ -649,10 +658,11 @@ export function createGuides({ scene, world, state = null, player = null, boat =
         for (const tr of TRAILS) {
           if ((cool[tr.id] ?? 0) > T.t || found('place:guide-' + tr.place)) continue;
           if (!tr.when(c)) continue;
-          const p = P_.find((q) => q.d.id === tr.place); if (!site(p)) continue;
+          const p = P_.find((q) => q.d.id === tr.place); if (!site(p, false, siteLz)) continue;
           if (Math.random() < tr.chance) { start(tr); break; } else cool[tr.id] = T.t + 20;
         }
       }
+      siteLz.done();
       // a place found without a guide still counts when you swim right into it
       for (const p of P_) if (p.built && !found('place:guide-' + p.d.id) && Math.hypot(focus.x - p.S.x, focus.z - p.S.z) < p.d.findR * 0.6 && (p.d.id === 'beach' || mode === 'dive' || mode === 'swim')) discover(p);
     },

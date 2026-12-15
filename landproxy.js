@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { SHARED, LAYER } from './shared.js';
 import { HAZE } from './horizon.js';
 import { ISLANDS } from './atlas.js';
-import { sliceMs } from './lod.js';
+import { frameBudget } from './lod.js';
 import { groundDirtySince } from './terrain.js';
 
 const REACH = 6500;          // build an island's proxy when the focus is this near (m)
@@ -132,7 +132,8 @@ export function createLandProxies({ world, sun, hemi, look }) {
       }
       stats.pending = pending; stats.buildMs = 0;
       if (!building) return;
-      const t0 = performance.now(), ms = budgetMs ?? sliceMs(1.2);
+      const t0 = performance.now(), ms = budgetMs ?? frameBudget.take('landproxy', 1.2, { d: Math.max(0, Math.hypot(focus.x - building.I.x, focus.z - building.I.z) - building.I.r) });   // lod.js: the frame's one build ledger
+      if (budgetMs == null && !ms) { frameBudget.spend('landproxy', 0); return; }
       try {
         for (;;) {
           const s = building.gen.next();
@@ -140,7 +141,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
           if (performance.now() - t0 > ms) break;
         }
       } catch (e) { console.warn(`Land proxy ${building.I.id}: ${e.message}`); building.state = 'empty'; building.gen = null; building = null; }
-      stats.buildMs = performance.now() - t0;
+      stats.buildMs = budgetMs == null ? frameBudget.spend('landproxy') : performance.now() - t0;
     },
   };
 }

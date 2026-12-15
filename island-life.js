@@ -23,6 +23,7 @@ import { audio } from './audio.js';
 import { BendTracker, turnRef } from './swimbend.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
+import { frameBudget } from './lod.js';
 import { landHas } from './landlife.js';   // landlife.js's own iguanas, geckos and land hermit crabs: ours step aside where it has them
 
 // ---------------------------------------------------------------------------------------------
@@ -1645,7 +1646,8 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     call: (kind, x, y, z) => sound.call(kind, x, y, z, camera),
   };
 
-  const newPace = () => ({ t: performance.now(), due() { return performance.now() - this.t > 2.5; }, resume() { this.t = performance.now(); } });
+  // a chunk ends after 2.5 ms, or sooner when this frame's slice of the build ledger is used up (lod.js)
+  const newPace = () => ({ t: performance.now(), due() { return performance.now() - this.t > 2.5 || frameBudget.over(); }, resume() { this.t = performance.now(); } });
   function* buildColony(I, res, pace) {
     const t0 = performance.now(), rng = mulberry(I.seed * 1013 + 7);
     const S = yield* survey(I, world, res, rng, pace); yield 'survey-done';
@@ -1665,6 +1667,8 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
   }
   function stepJob() {
     if (!job) return;
+    const ms = frameBudget.take('island-life', 3, { d: Math.max(0, hyp(E.px - job.I.x, E.pz - job.I.z) - job.I.r) });   // lod.js: the frame's one build ledger (none: wait a frame)
+    if (!ms) { frameBudget.spend('island-life', 0); return; }
     const t0 = performance.now();
     try {
       for (;;) {
@@ -1673,10 +1677,11 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
         if (cm > 6) stats.slow.push(job.I.id + ':' + (r.value && typeof r.value === 'string' ? r.value : job.lab || '?') + ':' + cm.toFixed(1));
         if (!r.done && typeof r.value === 'string') job.lab = r.value;
         if (r.done) { colonies.set(job.I.id, r.value); stats.lastBuildMs = r.value.buildMs; job = null; break; }
-        if (performance.now() - t0 > 3) break;
+        if (performance.now() - t0 > ms) break;
       }
     } catch (e) { console.warn(`Island life for ${job.I.id} failed (${e.message})`); colonies.set(job.I.id, Object.assign(new Colony(job.I, world, kitFor, Math.random), { ready: true, failed: true })); job = null; }
     stats.maxStepMs = Math.max(stats.maxStepMs, performance.now() - t0);
+    frameBudget.spend('island-life');
   }
   function drop(id) {
     const C = colonies.get(id); if (!C) return;
