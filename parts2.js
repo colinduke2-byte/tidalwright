@@ -107,10 +107,10 @@ export const VOYAGE_PARTS = {
       { name: 'Marine chronometer', price: 4500, text: 'A chronometer in gimbals in a brass-bound box. A star sight fixes your position to within 600 metres.' },
       { name: 'Two chronometers', price: 13500, text: 'Two chronometers checked against each other in a teak case. A star sight fixes your position to within 200 metres.' }] },
   hold: { name: 'Long-voyage hold', kind: 'work', boats: BIG_BOATS.filter((id) => id !== 'yacht'),
-    does: 'Tanks and lockers below for a long passage: more water and food aboard on a voyage.',
-    levels: [{ name: 'Water tank and locker', price: 1200, text: 'A tank under the sole and a dry locker. Half as much water and food again on a voyage.' },
-      { name: 'Tanks and stores room', price: 3600, text: 'Two tanks and a stores room with bins. Water and food for more than twice as long.' },
-      { name: 'Long-voyage hold', price: 10800, text: 'Tanks along both sides and a stores room with a cooper\'s spare staves. Water and food for three and a half times as long.' }] },
+    does: 'Water casks and stores lashed on deck for a long passage: more water and food aboard on a voyage.',
+    levels: [{ name: 'Two water barrels', price: 1200, text: 'Two barrels lashed on a chock on deck. Half as much water and food again on a voyage.' },
+      { name: 'Cask rack', price: 3600, text: 'Casks lying in a rack on deck, lashed down. Water and food for more than twice as long.' },
+      { name: 'Long-voyage hold', price: 10800, text: 'Copper-hooped casks stacked two high where there is room, with a cooper\'s spare staves. Water and food for three and a half times as long.' }] },
 };
 export const VP_KEYS = Object.keys(VOYAGE_PARTS);
 export const VP_KIND = Object.fromEntries(VP_KEYS.map((k) => [k, VOYAGE_PARTS[k].kind]));
@@ -345,11 +345,12 @@ function drawCasks(B, D, G, K, [x, z, ry], L) {
 //   seaanchor [x, z, ry, on]      the drogue and its rode on the foredeck (ry: 0 the drogue lies fore and aft, its mouth aft)
 //   logline   [x, z, ry, on]      the log's gear by the taffrail (ry: 0 the dial faces forward, to the helm)
 //   chrono    [x, y, z, fwd]      a shelf on a house face with the box on it, as chart's board (y above the deck there; fwd: the forward face)
-//   hold      [x, z, ry, on, n]   casks in a rack (ry: 0 they lie fore and aft); n: 2 a narrow rack (two abreast), else three
+//   hold      [x, z, ry, on, n, low]   casks in a rack (ry: 0 they lie fore and aft); n: 2 a narrow rack (two abreast), else three;
+//                                 low: 'low' leaves out the best rack's upper tier where the boom sweeps low over it (the sloop, reefed)
 // on: 'roof' stands it on the house roof over z (a boat with no room on deck), else on deck.
 const H = Math.PI / 2;
 export const VPLACE = {
-  sloop:     { seaanchor: [0.55, 1.88, 0], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2] },   // (no room for the log at her stern: the cockpit runs to the transom)
+  sloop:     { seaanchor: [0.55, 1.88, 0], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'low'] },   // (no room for the log at her stern: the cockpit runs to the transom)
   cutter:    { seaanchor: [0.1, 0.4, 0, 'roof'], logline: [-0.4, -0.4, 0, 'roof'], chrono: [-0.48, 0.12, 2.15, 'fwd'], hold: [-0.6, 2.7, -H, '', 2] },
   schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.6, 6.1, H, '', 3] },
   classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-1, 5.3, H, '', 3] },
@@ -523,7 +524,7 @@ function drawChrono(B, D, G, K, [x, yU, z, fwd], L) {
 // The long-voyage hold, its casks lashed on deck in a rack on two bearers. basic: two water barrels standing in a chock, lashed
 // together; good: three casks (two on a narrow rack) lying in the rack; best: a tier of casks, two on the three below (one on two
 // on a narrow rack) with copper hoops, and a bundle of the cooper's spare staves lashed at its end.
-function drawHold(B, D, G, K, [x, z, ry, on, n], L) {
+function drawHold(B, D, G, K, [x, z, ry, on, n, low], L) {
   frame(B, D, x, baseY(G, K, z, on), z, ry);
   if (L === 1) {
     const r = 0.13, h = 0.42;
@@ -538,10 +539,9 @@ function drawHold(B, D, G, K, [x, z, ry, on, n], L) {
     for (const sz of [-len * 0.3, len * 0.3]) B.box(w, 0.09, 0.07, TEAK2, 0, 0.0, sz);   // the bearers, scored for the casks
     for (const cx of xs) { cask(B, D, cx, yc, 0, r, len, true, CASK, hoop); D.geo(cyl(0.022, 0.022, 0.03, 6), TEAK2, D.at(cx, yc + r * 0.97, 0.03)); }
     let ytop = yc + r;
-    if (best) {   // the tier above, in the hollows between the casks below
+    if (best) {   // the tier above, in the hollows between the casks below (not where the boom sweeps low over it: 'low')
       const dy = Math.sqrt(gap * gap - (gap / 2) * (gap / 2));
-      for (let i = 0; i < nb - 1; i++) { const cx = (xs[i] + xs[i + 1]) / 2; cask(B, D, cx, yc + dy, 0, r, len, true, CASK, hoop); }
-      ytop = yc + dy + r;
+      if (low !== 'low') { for (let i = 0; i < nb - 1; i++) { const cx = (xs[i] + xs[i + 1]) / 2; cask(B, D, cx, yc + dy, 0, r, len, true, CASK, hoop); } ytop = yc + dy + r; }
       for (const sx of [-1, 1]) B.box(0.05, 0.05, 0.09, TEAK2, sx * (w / 2 - 0.02), 0.07, 0);   // the end chocks
       const ex = w / 2 + 0.02;   // the spare staves, a bundle on end against the rack's end, lashed to it
       for (let i = 0; i < 5; i++) B.box(0.03, 0.56, 0.07, TEAK, ex + (i % 2) * 0.03, 0.26, -0.14 + i * 0.07, 0, 0.08 * (i - 2), 0);
