@@ -30,7 +30,7 @@ ok('a version with no notes shows nothing', W.notesToShow(null, '9.9.9') === nul
   ok('nothing is saved at first', W.readSeen(store) === null);
   ok('closing the panel saves the version', W.writeSeen(store) && W.readSeen(store) === R.VERSION);
   ok('so the next launch shows nothing', W.notesToShow(W.readSeen(store)) === null);
-  ok('a newer version brings the panel back once', W.notesToShow(W.readSeen(store), '0.9.5-beta.1', [{ version: '0.9.5-beta.1', title: 't', items: [] }])?.version === '0.9.5-beta.1');
+  ok('a newer version brings the panel back once', W.notesToShow(W.readSeen(store), '99.0.0-beta.1', [{ version: '99.0.0-beta.1', title: 't', items: [] }])?.version === '99.0.0-beta.1');
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   ok('blocked storage does not throw (the panel just shows each run)', W.readSeen(blocked) === null && W.writeSeen(blocked) === false);
 }

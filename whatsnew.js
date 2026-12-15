@@ -8,6 +8,19 @@ import { VERSION } from './beta-rules.js';
 
 export const NOTES = [
   {
+    version: '0.9.5-beta.1',
+    title: 'Closed beta 0.9.5',
+    lead: 'The sea is bigger now. Here is what is in this build.',
+    items: [
+      { head: 'Voyages', text: 'Plan a route on the world chart and sail beyond the home sea. Weather fronts move along your route, and the planner shows the forecast.' },
+      { head: 'Standing a watch', text: 'On a long crossing, stand a watch from the pause menu and the hours pass while the boat holds her course.' },
+      { head: 'Stores and gear', text: 'Water and food run down at sea, and fish from the hold feed the crew. A sea anchor, a log line, a chronometer and a long-voyage hold help on far passages.' },
+      { head: 'Meetings at sea', text: 'Becalmed traders, dismasted boats and castaways can turn up on the open sea.' },
+      { head: 'Co-op voyages', text: 'Friends can cross with you. A friend left behind when you make landfall can choose Join the fleet from the pause menu.' },
+      { head: 'Market', text: 'The market opens its tabs one by one as you trade, so a first visit is simpler.' },
+    ],
+  },
+  {
     version: '0.9.4-beta.1',
     title: 'Closed beta 0.9.4',
     lead: 'Thank you for sailing with us. Here is what is in this build.',
