@@ -20,11 +20,13 @@
 //   trade.stallAct(region, a, d)  its buttons (also for tests): st-buy / st-sell (data-line, data-n), st-fish (data-sp, data-n)
 //   trade.stallRecord(region)     the stall's record in use (the host's in co-op)
 //   trade.regionTick(dt, region)  the region system's update: co-op publishing (the host) and reading (a guest)
-// The stall's prices and stock are the host's in co-op: the host publishes its record (w['rstall.<id>']), a guest prices from it
-// and sends each trade to the host (net request 'rstall'). Money, cargo, pantry and bag are each player's own.
+// The stall's prices and stock are the host's in co-op: the host publishes its record (w['rstall_<id>']), a guest prices from it
+// and sends each trade to the host (net request 'rstall'). Money, cargo, pantry and bag are each player's own. A guest counts the
+// stall's day (its prices' swing and its stock's recovery) on the host's day (net.js sharedDay), not its own save's (task 3.3).
 import { ECON, GOOD, GOODS, MARKET_NAMES, ROUTES, stepsText, roleOf } from './economy.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { coopHub } from './coophome.js';
+import { sharedDay } from './net.js';   // Phase 12 (3.3): a guest prices the stall on the host's day
 import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall,
   isStallFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
 
@@ -238,14 +240,18 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   // ───────── Phase 12 (2.4): a content region's village stall ─────────
   const tw = () => (typeof window !== 'undefined' && window.__tw) || {};
   const cookApi = () => tw().cooking || null;
-  const stallNow = () => state.g.day + state.g.time / DAY_S;
+  // Phase 12 (3.3): the stall's day is the host's for a guest (sharedDay), so every player sees the same prices and stock
+  const stallDay = () => sharedDay(net || tw().net || null, state.g.day, state.g.time, DAY_S);
+  const stallNow = () => stallDay() + state.g.time / DAY_S;
+  // the host's record in the world block: the key must be an identifier (net-transport.js presenceProblem), so no dot in it
+  const wireKey = (r) => 'rstall_' + r;
   const cmode = () => { const C = coop(); return C ? C.mode : 'solo'; };
   const hostView = {}, pubSig = {};
   /** The stall's record in use: the host's (published) for a guest, else this save's (state.g.regionTrade[region]). */
   function stallRecord(r) {
     if (cmode() === 'guest') {
-      const C = coop(), s = C ? C.hostW('rstall.' + r) : null, sig = typeof s === 'string' ? s : '';
-      let v = hostView[r]; if (!v || v.sig !== sig) v = hostView[r] = { sig, rec: decodeStall(sig) };
+      const C = coop(), s = C ? C.hostW(wireKey(r)) : null, sig = typeof s === 'string' ? s : '';
+      let v = hostView[r]; if (!v || v.sig !== sig) { v = hostView[r] = { sig, rec: decodeStall(sig) }; const t = stallNow(); for (const k in v.rec.mk) v.rec.mk[k][1] = t; }   // (read at our own now, as economy.js decodeSupply)
       return v.rec;
     }
     const g = state.g; if (!g.regionTrade || typeof g.regionTrade !== 'object' || Array.isArray(g.regionTrade)) g.regionTrade = {};
@@ -254,7 +260,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   function publishStall(r, force = false) {
     if (cmode() !== 'host') return;
     const C = coop(), s = encodeStall(stallRecord(r), stallNow());
-    if (C && (force || s !== pubSig[r])) { pubSig[r] = s; C.publish('rstall.' + r, s || null); }
+    if (C && (force || s !== pubSig[r])) { pubSig[r] = s; C.publish(wireKey(r), s || null); }
   }
   /** n units of a line traded (n > 0: sold to the stall). A guest's goes to the host, who owns the stall; the guest's copy moves at once. */
   function recordStall(r, line, n) {
@@ -278,7 +284,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   function regionTick(dt, r) {
     hookNet();
     if ((tickT -= dt) > 0) return; tickT = ECON.coopEvery;
-    if (STALLS[r]) { publishStall(r); if (cmode() === 'guest' && isOpen && curStall === r && hostView[r] && hostView[r].sig !== (coop()?.hostW('rstall.' + r) || '')) render(); }
+    if (STALLS[r]) { publishStall(r); if (cmode() === 'guest' && isOpen && curStall === r && hostView[r] && hostView[r].sig !== (coop()?.hostW(wireKey(r)) || '')) render(); }
   }
   const boatAtStall = () => !!(stallAt && boat && boat.position && Math.hypot(boat.position.x - stallAt.x, boat.position.z - stallAt.z) <= STALL_RULES.reach);
   /** The far coral fish you carry, grouped: from the bag, and from the hold while the boat lies at the jetty. */
@@ -293,11 +299,11 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     return out;
   }
   const fresh = (f) => (state.freshness ? state.freshness(f) : 1);
-  const fishQuote = (r, g, n) => stallQuote(stallRecord(r), 'fish:' + g.id, n, state.g.day, stallNow(), g.items.slice(0, n).map((f) => fishBase(f, fresh(f))));
+  const fishQuote = (r, g, n) => stallQuote(stallRecord(r), 'fish:' + g.id, n, stallDay(), stallNow(), g.items.slice(0, n).map((f) => fishBase(f, fresh(f))));
   const many = (l, n) => `${n} ${n === 1 ? l.one : l.many}`;
 
   function stallBody(r) {
-    const S = STALLS[r], rec = stallRecord(r), day = state.g.day, now = stallNow(), near = boatAtStall(), who = S.stall.keeperName;
+    const S = STALLS[r], rec = stallRecord(r), day = stallDay(), now = stallNow(), near = boatAtStall(), who = S.stall.keeperName;
     let h = `<p class="twm-hint top">${near ? `The boat is at the jetty. Hold: ${Math.round(state.holdKgUsed())} of ${state.stat('holdKg')} kg used.` : 'Bring the boat to the jetty to unload cargo or sell fish from the hold.'}${cmode() === 'guest' ? ' Prices and stock are the host\'s.' : ''}</p>`;
     h += `<h3 class="twt-h">${esc(who)} sells</h3><div class="twm-rows">`;
     for (const l of S.lines.filter((x) => x.side === 'sell')) {
@@ -330,7 +336,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   /** A stall button: { note, bad } (shown on the panel). */
   function stallAct(r, a, d) {
     const S = STALLS[r]; if (!S) return { note: 'There is no stall here.', bad: true };
-    const rec = stallRecord(r), day = state.g.day, now = stallNow();
+    const rec = stallRecord(r), day = stallDay(), now = stallNow();
     if (a === 'st-buy') {
       const l = S.lineOf(d.line); if (!l || l.side !== 'sell') return { note: 'The stall does not sell that.', bad: true };
       const left = stockLeft(rec, l.id, now), n = Math.min(Math.max(1, Math.floor(+d.n || 1)), left);

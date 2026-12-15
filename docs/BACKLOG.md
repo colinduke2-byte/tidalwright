@@ -2304,3 +2304,41 @@ overnight, sails back next day).
   3.4 should look at it in hitch-path. The helmsman is the builder's default sailor (the player's look), not a villager. The boats follow
   fixed paths whatever the wind, so a sailing boat on a lane head to wind is drawn with her sail luffing.
 - Home changes: index.html imports boatkit.js and makes the kit (it builds nothing until a region system asks); nothing else at home.
+
+## Phase 12 task 3.3: four players in the far coral chain
+- Bugs found and fixed, each in the module that owns it:
+  - trade-ui.js: the host published the stall as `w['rstall.coral']`. A presence key must be an identifier (net-transport.js
+    `presenceProblem`), so the room (and the local fake) refused the host's whole presence after the first trade at the stall, and
+    the guests lost their host. The key is now `rstall_<region>` (the net request is still 'rstall').
+  - trade-ui.js: a guest priced the stall on its own save's day, so its prices swung differently and the stock it saw recovered on
+    its own clock (a guest on day 300 saw the host's day-9 stall full again). A guest now counts the stall on the host's day.
+  - sharks.js: the Blue Edge patrol ran on `day x DAY + time` of each player's own save, so a guest saw each patrolling shark more
+    than 100 m from where the host saw it. The patrols (only they; the census is as before) now run on the host's day for a guest.
+  - Both use the new net.js `sharedDay(net, day, time, daySec)`: the host's day (w.clock.day) as a guest should count it, the side of
+    midnight following our own time; solo, host, or an old host: our own day.
+  - voyage.js (outside the row, one line each): a region's name inside a sentence starts lower case ("at the far coral chain", not
+    "at The far coral chain") in the landfall notice, Join the fleet and the turn-back words (`nameInText`).
+- Room aboard (crew.js, with one line in shipyard.js): `TIERS[i].carries = n` gives a boat a limit; shipyard.js puts it on the boat as
+  `boat.carries = { n, name }`. The host gives places to n players at most (itself included); one more hears "The reef outrigger
+  takes two, and both places are taken. There is no room aboard for you." and stays in the water, or goes over the side to
+  starboard if it was standing on her deck without a place (Join the fleet). A boat changed under a larger crew lets the last
+  places go. No tier on main has `carries`, so nothing changes for any boat today: task 1.6 adds `carries: 2` to the outrigger's
+  TIERS entry. Tested with a stand-in limit on the sloop (the outrigger is not on main).
+- Tests: `tests/region/coral-coop-node.mjs` (node, about 6 s): the fleet rule for three guests, the host's places read alike from
+  home, the open sea and the chain, Join the fleet for three guests, the stall with four players on days 9, 2, 40 and 300, the
+  villagers, the patrol (worst 0.01 m with the fix, 116 m without), Manta Rock at four frame rates, the whale shark for three guests
+  (one late), the wreck finds per player (a stand-in point on the steamer), the room words. `tests/region/coral-coop4.mjs` (one
+  browser, four pages, about 4 min, run alone): the host starts in the chain; one guest is carried across aboard, two Join the fleet;
+  no desync over 0.05 m either way (worst 0.0001 m); villagers alike; the stall; the whale shark and the patrol clock; the stand-in
+  limit; no console errors. (The plan's row names it tests/coop/region-four.mjs; the lead asked for this name.)
+- Home changes: none. crew.js's new rules run only on a boat with `carries`; the patrol clock and the stall are region-only; trace
+  IDENTICAL; fleet-node, fleet-voyage, hold-node, wire-frame, coral-trade, coral-life and the shark node tests pass unchanged.
+  tests/region/coral-trade.mjs reads the stall under its new key (two lines).
+- Left, or not verified here: the reef stones (task 2.6 is not on main: its stones save in each player's own state.g.found, read by
+  E on each page, so nothing is networked; not run here); the coral steamer's real finds (2.6) were tested only through a stand-in
+  point; an hour of play with four pages (the browser test plays about a minute of game time). Mantas are each player's own, as
+  the home reef's life is: every page's station is the same (seed) and they keep to Manta Rock, but their paths are not synced.
+  A guest in a new save's guided first hour does not hear the landfall notice (hour-flag.js holds it); the pause menu still offers
+  Join the fleet. A guest put on a deck by Join the fleet on a boat without a limit still holds no place in the host's book (as in
+  Phase 11). A fleet watch on the outrigger with more than two players would leave the others in the water (voyage.js asks everyone
+  near): the outrigger task or the lead should decide whether the watch should refuse first.

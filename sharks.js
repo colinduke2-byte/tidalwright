@@ -26,7 +26,7 @@
 // thief; the wreck field), scalloped hammerhead (a school wheeling over the trench; one leaves the column to circle a diver
 // and is as nervous as the reef shark: it warns, breaks off when watched, and bites if ignored), great
 // white (rare, offshore of Whalebone). Nurse sharks live in reef-life.js and are harmless. Sharks are local to each
-// player in co-op (not synced).
+// player in co-op (not synced), but a region's patrols run on the game clock, a guest's on the host's day (Phase 12 task 3.3).
 // One InstancedMesh per species (built the first time one appears), one draw call each plus the shadow pass; nothing is
 // allocated per frame.
 import { audio } from './audio.js';
@@ -38,6 +38,7 @@ import { resolveAll } from './fishrig.js';
 import * as SEALIFE from './sealife.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
 import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
+import { sharedDay } from './net.js';   // Phase 12 (3.3): a co-op guest runs the patrols on the host's day
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 const SITES = SEALIFE.SITES;
 
@@ -54,6 +55,7 @@ const JAB_REACH = 3.5, JAB_CONE = Math.cos(1.0), JAB_COOL = 0.6;
 const WATCH_CONE = Math.cos(0.68), WATCH_DIST = 20;   // "looking at it": within 39 degrees of the view centre
 const BITE_LULL = 90;            // after any bite every shark keeps away this long
 const DAY = 20 * 60;
+const netOf = () => (typeof window !== 'undefined' && window.__tw && window.__tw.net) || null;   // the co-op session, when there is one
 // The nervous way of warning and biting, shared by the grey reef shark and the scalloped hammerhead (Colin, 14 December 2026:
 // the hammerhead bites too, the same way as the other biting sharks). Long display, two bumps before a bite, breaks off when
 // watched, a light bite. Tune here and both change.
@@ -656,7 +658,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
         if (P.wet && dist < 7) { tx += (dx / (hd || 1)) * 8; tz += (dz / (hd || 1)) * 8; }   // shy: the column opens around a diver
         swim(s, tx, S.y + ((s.slot * 7) % 5 - 2) * 0.9, tz, K.cruise * (1 + 0.25 * Math.sin(s.slot * 1.7)) * (hd > 60 ? 1.5 : 1), K.turn, dt);
       } else if (s.patrol) {   // Phase 12 (2.2): along its beat, a few seconds behind where the clock has it, hurrying if it fell behind
-        patrolPlace(s.patrol, s.pslot, G.clock + 4, PT);
+        patrolPlace(s.patrol, s.pslot, G.pclock + 4, PT);
         const lag = Math.hypot(PT.x - s.x, PT.z - s.z);
         swim(s, PT.x, PT.y + s.yOff, PT.z, K.cruise * (lag > 14 ? 1.8 : lag < 3 ? 0.7 : 1), K.turn, dt);
       } else {
@@ -792,6 +794,9 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   const P = { x: 0, y: 0, z: 0, wet: false, surf: false, mult: 1, shallowSafe: false };
   function update(dt, t) {
     G.t = t; G.clock = state ? state.g.day * DAY + state.g.time : t;   // the game clock (the census and the patrols, Phase 12)
+    // the patrols' clock (Phase 12 task 3.3): a co-op guest keeps its own save's day, so its patrols run on the host's day
+    // (net.js sharedDay) and every player sees each patrolling shark at the same place; solo and the host, G.clock itself
+    G.pclock = state ? sharedDay(netOf(), state.g.day, state.g.time, DAY) * DAY + state.g.time : t;
     if (!G.enabled || !(dt > 0)) return;
     dt = Math.min(dt, 0.1);
     const pp = player.position, mode = player.mode;
@@ -833,11 +838,11 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       }
       // Phase 12 (2.2): the region's patrols. A shark for each slot whose place is near; one whose patrol is not the current
       // region's (or whose place has moved on) and is only patrolling leaves.
-      const PN = patrolsNear(pp.x, pp.z, G.clock);
+      const PN = patrolsNear(pp.x, pp.z, G.pclock);
       for (const [Pt, i] of PN) {
         const K = KINDS[Pt.kind]; want[Pt.kind] = (want[Pt.kind] || 0) + 1;
         if (truce || list.some((o) => o.patrol === Pt && o.pslot === i)) continue;
-        patrolPlace(Pt, i, G.clock, _pp);
+        patrolPlace(Pt, i, G.pclock, _pp);
         if (!waterOK(K, _pp.x, _pp.z) || Math.hypot(_pp.x - pp.x, _pp.z - pp.z) < 24) continue;   // never out of nothing beside you
         const s = spawn(K, _pp.x, _pp.z, 0.01, 0);
         if (s) { s.patrol = Pt; s.pslot = i; s.yaw = _pp.yaw; s.y = clamp(_pp.y, world.groundAt(s.x, s.z) + 1 + K.L * 0.15, -0.6 - K.L * 0.08); }

@@ -148,7 +148,7 @@ function game({ coop = null, net = null } = {}) {
   const H = game({ coop: hub('host'), net: hostNet });
   H.ui.regionTick(0, 'coral');   // hooks the host's net
   H.ui.stallAct('coral', 'st-buy', { line: 'coconut', n: '5' });
-  ok('the host publishes its stall', typeof W['rstall.coral'] === 'string' && W['rstall.coral'].includes('coconut='), W['rstall.coral']);
+  ok('the host publishes its stall', typeof W['rstall_coral'] === 'string' && W['rstall_coral'].includes('coconut='), W['rstall_coral']);
   const Gst = game({ coop: hub('guest') });
   const tNow = (s) => s.g.day + s.g.time / 1200;
   ok('a guest sees the host\'s stock, not its own', T.stockLeft(Gst.ui.stallRecord('coral'), 'coconut', tNow(Gst.state)) === T.LINE.coconut.stock - 5);
@@ -157,7 +157,7 @@ function game({ coop = null, net = null } = {}) {
   ok('a guest\'s purchase is the guest\'s: its pantry and its money', !res.bad && Gst.pantry.coconut === 2 && Gst.state.g.money < gm && H.pantry.coconut === 5, res.note);
   ok('and it reaches the host\'s record', T.stockLeft(H.state.g.regionTrade.coral, 'coconut', tNow(H.state)) === T.LINE.coconut.stock - 7);
   ok('the guest\'s own save keeps no stall record', !Gst.state.g.regionTrade);
-  ok('the host republishes, so every guest sees the same stock', T.stockLeft(T.decodeStall(W['rstall.coral']), 'coconut', tNow(H.state)) === T.LINE.coconut.stock - 7);
+  ok('the host republishes, so every guest sees the same stock', T.stockLeft(T.decodeStall(W['rstall_coral']), 'coconut', tNow(H.state)) === T.LINE.coconut.stock - 7);
   let bad = 0; for (const fn of reqs) { fn('g', { k: 'rstall', r: 'coral', l: 'gold', n: 3 }); fn('g', { k: 'rstall', r: 'coral', l: 'salt', n: 1e6 }); fn('g', { k: 'rstall', r: 'mars', l: 'salt', n: 1 }); }
   bad = Object.keys(H.state.g.regionTrade.coral.mk).filter((k) => k !== 'coconut').length;
   ok('the host ignores a request it cannot trust', bad === 0, JSON.stringify(H.state.g.regionTrade.coral.mk));

@@ -68,7 +68,9 @@ export function fleetCross(kind, R, mode, hostRg) {
   return kind === 'arrive' ? R.id === h : R.id !== h;
 }
 /** What a guest heading out alone hears at the ring. */
-export const fleetBackText = (rg, name = '') => `Your host is still ${rg === 'home' ? 'in the home sea' : rg === 'sea' ? 'on the open sea' : `at ${name || 'the islands'}`}. Voyages start from the host's boat.`;
+/** A region's name inside a sentence: 'The far coral chain' reads 'the far coral chain' there (Phase 12 task 3.3). */
+export const nameInText = (name) => String(name || '').replace(/^The /, 'the ');
+export const fleetBackText = (rg, name = '') => `Your host is still ${rg === 'home' ? 'in the home sea' : rg === 'sea' ? 'on the open sea' : `at ${nameInText(name) || 'the islands'}`}. Voyages start from the host's boat.`;
 /** Join the fleet: the game days a passage of dist metres takes at speed m/s under a watch (factor times faster). */
 export function joinDays(dist, speed, factor = PASSAGE.factor) {
   if (!(dist > 0)) return 0;
@@ -362,7 +364,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     layer('onInteract', (under) => (t) => { if (G.pending) return agree(); const f = under(); return f ? f(t) : false; });
     layer('onNear', (under) => () => { const f = under(); if (f) f(); if (G.pending) player.prompt = 'E come along on the watch'; });
   }
-  const regionName = (id) => { try { return (fleet && fleet.name && fleet.name(id)) || id; } catch (e) { return id; } };
+  const regionName = (id) => { try { return nameInText((fleet && fleet.name && fleet.name(id)) || id); } catch (e) { return id; } };
   /** The region a guest left behind can join (the host's, once the host has made landfall there), or null. */
   function joinable() {
     if (!isGuest() || !fleet || !fleet.jump || !net.hostFrame || G.joining) return null;

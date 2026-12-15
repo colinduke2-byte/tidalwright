@@ -115,6 +115,21 @@ export function frameOf(p) {
 /** Our region for the wire: the open sea is 'sea'. */
 export const wireRegion = (id) => (id === 'open' || !id ? (id ? 'sea' : 'home') : String(id));
 
+/** The game day the host is on, as a guest should count it (Phase 12 task 3.3). A guest keeps its own save's day, but what the
+ *  host owns and everyone sees alike (a region stall's prices and stock, a shark patrol's beat) runs on the host's. net: this
+ *  page's session (or null); day, time: this page's state.g.day and state.g.time (index.html keeps a guest's time within 5 s of
+ *  the host's); daySec: state.js DAY_SECONDS. Solo, on the host, or under a host that sends no clock: `day` as it is. Near
+ *  midnight the host's day is taken on the side of midnight our own time is on, so the two never straddle it. */
+export function sharedDay(net, day, time, daySec) {
+  if (!net || net.mode !== 'guest' || typeof net.hostPresence !== 'function') return day;
+  const hp = net.hostPresence(), c = hp && hp.w && hp.w.clock;
+  if (!c || !Number.isInteger(c.day) || !Number.isFinite(c.time)) return day;
+  const q = daySec / 4;
+  if (time < q && c.time > daySec - q) return c.day + 1;
+  if (time > daySec - q && c.time < q) return c.day - 1;
+  return c.day;
+}
+
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I
 const MAX_PLAYERS = 4;
 const PUBLISH_MS = 55;          // about 18 Hz (scheduled, so a 50 ms timer and 60 fps frames both average out)

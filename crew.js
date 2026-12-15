@@ -50,6 +50,10 @@
 // Drawing rule shared with remote-players.js: a remote player whose presence has a seat (`cr.s`, the same value as
 // `pl.seat`) is drawn HERE, as a child of the boat, and remote-players.js hides its avatar for them.
 //
+// Room aboard (Phase 12 task 3.3). boat.carries = { n, name } | null (shipyard.js sets it from TIERS[tier].carries): a boat that
+// takes only n people (the reef outrigger takes two). The host then gives a place to n players at most, counting itself when
+// aboard; one more is refused politely (roomText), and one who stands on her deck without a place (Join the fleet, or a boat
+// changed under a crew larger than she takes: the host lets the last places go) goes over the side beside her. null, as on every boat before her: as many as she has places, exactly as before.
 // Solo (no net, or net.mode 'solo'): update() does exactly what index.html did in Demo 1 and nothing else.
 import * as THREE from 'three';
 import { buildCharacter, PALETTES } from './character.js';
@@ -131,6 +135,13 @@ function stationSpot(id, tier, out, hs = -1) {   // hs: -1..1, which side the he
   return constrain(out);
 }
 
+const NUM_WORDS = ['no one', 'one', 'two', 'three', 'four'];
+/** What a player hears when a boat with a limit (boat.carries { n, name }) has no room left for them (task 3.3). */
+export function roomText(c) {
+  const n = c && c.n > 0 ? c.n : 0, name = c && c.name ? String(c.name).toLowerCase() : 'boat';
+  return `The ${name} takes ${NUM_WORDS[n] || n}, and ${n === 1 ? 'that place is' : n === 2 ? 'both places are' : 'every place is'} taken. There is no room aboard for you.`;
+}
+
 export function createCrew({ net = null, boat, player, ocean = null, world = null, state = null, w = null, palette = null, loneHelmAutoTrim = true } = {}) {
   void ocean; void world; void state;
   const me = () => (net && net.selfPeer) || 'self';
@@ -200,8 +211,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   function anyAboard() { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]]) return true; return false; }
   function seatOf(peer) { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]] === peer) return SEATS[i]; return null; }
   function release(peer) { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]] === peer) seats[SEATS[i]] = null; }
+  // Room aboard (task 3.3): the players who hold a place, and whether a boat with a limit (boat.carries) has none left for peer.
+  function aboardCount() { const seen = []; for (let i = 0; i < SEATS.length; i++) { const p = seats[SEATS[i]]; if (p && !seen.includes(p)) seen.push(p); } return seen.length; }
+  const noRoomFor = (peer) => { const c = boat.carries; return !!(c && c.n > 0 && !seatOf(peer) && aboardCount() >= c.n); };
+  const fullWithout = (peer) => { const c = boat.carries; return !!(c && c.n > 0 && aboardCount() - (seatOf(peer) ? 1 : 0) >= c.n); };   // (a guest's copy of the book may still hold it)
   // First claim wins. 'deck' = any free place to stand (or the one already held). Returns the seat given, or null.
   function claim(peer, seat) {
+    if (noRoomFor(peer)) return null;   // (task 3.3: she takes no more)
     if (seat === 'deck') {
       const cur = seatOf(peer);
       if (cur && cur.startsWith('deck')) return cur;
@@ -267,6 +283,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       return;
     }
     // refused, or no answer
+    if (!timedOut && want && fullWithout(me())) { say(roomText(boat.carries)); overSide(); return; }   // (task 3.3: she is full)
     const holder = want && want !== 'deck' ? seats[want] : null;
     if (timedOut) say('No answer from the host. Try again.');
     else if (want === 'deck') say('The boat is full.');
@@ -277,6 +294,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     my.want = hv ? (hv.startsWith('deck') ? 'deck' : hv) : (player.mode === 'crew' || player.mode === 'helm' ? 'deck' : null);
     my.seat = hv ?? (my.want ? 'deck' : null);
     my.retryAt = clock + 1;
+  }
+  // Refused for want of room (task 3.3): stay where you are in the water or ashore; standing on her deck without a place, go over
+  // the side beside her. Nothing is asked again until you try to board.
+  function overSide() {
+    my.boarding = false; my.want = null; my.seat = null; my.retryAt = clock + 1;
+    if (player.mode === 'crew' || player.mode === 'helm') { place(-1.4, 0, _v); player.setMode('swim', { x: _v.x, z: _v.z, facing: boat.heading }); }   // (to starboard: the outrigger's float is to port)
   }
   // Ask for a seat ('helm' | 'sails' | 'deck') or to leave the boat (null).
   function ask(want) {
@@ -794,10 +817,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     // left the boat (over the side or ashore): give the place back
     const m = player.mode, tr = transitTo();
     if (my.want && !my.boarding && m !== 'helm' && m !== 'crew' && tr !== 'helm' && tr !== 'crew') { my.seat = null; ask(null); }
+    // (task 3.3) on a boat with a limit, nobody stands on her deck without a place: ask for one (she may have no room)
+    else if (boat.carries && m === 'crew' && !my.want && !my.pend && !my.boarding && clock > my.retryAt) { my.seat = 'deck'; ask('deck'); }
 
     if (mode === 'host') {
       // seats of players who are gone, and stations this boat no longer has (another boat was brought out)
       for (let i = 0; i < SEATS.length; i++) { const id = SEATS[i], p = seats[id]; if (p && ((p !== me() && !peerInfo(p)) || (!DECKS.includes(id) && !isStation(id)))) seats[id] = null; }
+      if (boat.carries && boat.carries.n > 0) for (let i = SEATS.length - 1; i >= 0 && aboardCount() > boat.carries.n; i--) { const p = seats[SEATS[i]]; if (p && p !== me()) release(p); }   // (task 3.3: a boat that takes fewer than are aboard, the last places first)
       if (my.seat && !my.pend && !my.seat.startsWith('deck') && !isStation(my.seat) && (m === 'helm' || m === 'crew')) { if (m === 'helm') standUp(); my.seat = 'deck'; ask('deck'); }
       const rudder = hostHands(dt, kr, kt, mine);
       // with nobody at the helm but someone aboard she sails on as she was left (tiller amidships, the sheet trimming itself)
@@ -925,8 +951,9 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     get pending() { return !!my.pend; },
     deckY, constrain,
     /** Stand on deck at (lx, lz) in boat space, facing forward (coming up from the cabin, cabins.js). */
-    standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); },
-    debug: { my, G, P, buf, snap, rigs, claim, release, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
+    standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); if (mode !== 'solo' && boat.carries) { my.seat = 'deck'; ask('deck'); } },   // (task 3.3: a boat with a limit gives a place first)
+    get carries() { return boat.carries || null; },
+    debug: { my, G, P, buf, snap, rigs, claim, release, aboardCount, noRoomFor, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
   };
   return crew;
 }
