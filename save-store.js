@@ -25,6 +25,7 @@ export const BACKUP_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1']
 export const BACKUP_KEEP = 3;
 export const BACKUP_EVERY_MS = 10 * 60 * 1000;
 export const backupKey = (key, i) => `tidewright.backup.${key}.${i}`;
+export const backupAtKey = (key, i) => `tidewright.backup.at.${key}.${i}`;   // when slot i was taken (ms since 1970, as text)
 export const BEFORE_UPDATE_KEY = (key) => `tidewright.backup.before-update.${key}`;
 const isQuota = (e) => !!e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014 || /quota/i.test(String(e.message)));
 
@@ -79,8 +80,12 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
         const cur = local.getItem(key);
         if (!cur) return;   // (nothing stored yet: the ten-minute clock starts with the first save there is to keep)
         lastBackup.set(key, t);
-        for (let i = BACKUP_KEEP; i >= 2; i--) { const older = local.getItem(backupKey(key, i - 1)); if (older != null) local.setItem(backupKey(key, i), older); }
+        for (let i = BACKUP_KEEP; i >= 2; i--) {
+          const older = local.getItem(backupKey(key, i - 1));
+          if (older != null) { local.setItem(backupKey(key, i), older); const at = local.getItem(backupAtKey(key, i - 1)); try { if (at != null) local.setItem(backupAtKey(key, i), at); else local.removeItem(backupAtKey(key, i)); } catch (e) { /* the date is a nicety */ } }
+        }
         local.setItem(backupKey(key, 1), cur);
+        try { local.setItem(backupAtKey(key, 1), String(t)); } catch (e) { /* the date is a nicety */ }
       } catch (e) { /* no room (or storage blocked): the save matters more than its backups */ }
     }
     return {
@@ -97,6 +102,18 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       keepOriginal: (key, text) => { const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false; try { writeMakingRoom(local, BEFORE_UPDATE_KEY(key), text, { sparesToo: false }); return true; } catch (e) { return false; } },
       /** The kept backups of a save, newest first (null where there is none). */
       backups: (key) => { const local = L(); const out = []; for (let i = 1; i <= BACKUP_KEEP; i++) { let v = null; try { v = local ? local.getItem(backupKey(key, i)) : null; } catch (e) { v = null; } out.push(v); } return out; },
+      /** The kept backups of a save as [{ slot, text, at }], newest first; `at` is null where the date was not kept. Empty slots are left out. */
+      backupList: (key) => { const local = L(); const out = []; if (!local) return out; for (let i = 1; i <= BACKUP_KEEP; i++) { try { const text = local.getItem(backupKey(key, i)); if (text == null) continue; const at = Number(local.getItem(backupAtKey(key, i))); out.push({ slot: i, text, at: Number.isFinite(at) && at > 0 ? at : null }); } catch (e) { /* blocked */ } } return out; },
+      /** Make backup `slot` the save. The save as it is now becomes the newest backup first (so nothing is lost), then the
+       *  chosen text is written over it. Returns { ok: true, text } or { ok: false, error } in plain words. */
+      restoreBackup: (key, slot) => {
+        const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return { ok: false, error: 'the browser is not letting the game reach its storage' };
+        let text = null; try { text = local.getItem(backupKey(key, slot)); } catch (e) { text = null; }
+        if (text == null) return { ok: false, error: 'that backup is no longer there' };
+        rollBackup(local, key, true);
+        try { writeMakingRoom(local, key, text); } catch (e) { return { ok: false, error: isQuota(e) ? 'the browser storage for this page is full' : 'the browser refused to store the save' }; }
+        return { ok: true, text };
+      },
       flush: () => true,
       problem: (probeText) => localProblem(L(), probeText),
       onError: (fn) => { errorFns.push(fn); },
@@ -193,6 +210,16 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
     },
     /** The text of an older-format save as it was, kept in saves/backups beside the rolling copies (saves/backups/<key>.before-update.json). */
     keepOriginal: (key, text) => { if (!isFileKey(key)) return false; try { const r = desktop.stash(key, String(text), 'before-update'); return !!(r && r.ok); } catch (e) { return false; } },
+    /** The kept backups of a save as [{ slot, text, at }], newest first (from saves/backups; `at` is the file's modified time). */
+    backupList: (key) => { if (!isFileKey(key)) return []; try { const r = desktop.backups ? desktop.backups(key) : []; return Array.isArray(r) ? r : []; } catch (e) { return []; } },
+    /** Make backup `slot` the save; the save as it is now becomes the newest backup first. Returns { ok, text } or { ok: false, error }. */
+    restoreBackup: (key, slot) => {
+      if (!isFileKey(key) || typeof desktop.restoreBackup !== 'function') return { ok: false, error: 'this version of the desktop app cannot restore backups' };
+      pending.delete(key);   // (a background write still waiting would land over the restored save)
+      let r; try { r = desktop.restoreBackup(key, slot); } catch (e) { r = { ok: false, error: `the desktop app did not answer (${e && e.message})` }; }
+      if (!r || !r.ok) return { ok: false, error: (r && r.error) || 'the backup could not be restored' };
+      cache[key] = r.text; lastError = ''; return { ok: true, text: r.text };
+    },
     problem: () => lastError,
     onError: (fn) => { errorFns.push(fn); },
     _pending: () => pending.size,
