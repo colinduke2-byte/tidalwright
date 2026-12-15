@@ -79,5 +79,9 @@ export function migrateSave(g, base) {
   let v = versionOf(g);
   let cur = g;
   for (; v < SAVE_VERSION; v++) cur = { ...STEPS[v](cur, base), version: v + 1 };
-  return migrateSpeciesIds({ ...cur, version: SAVE_VERSION });   // (Phase 8's species moves run on every load: they are idempotent)
+  // Phase 8's species moves run on saves older than version 3 only: every version 3 save was written by a build that had already
+  // moved them, and since Phase 12 (task 1.4) those ids are the far coral chain's own species again, so a far coral fish caught
+  // there must keep its id through a save and a load.
+  const out = { ...cur, version: SAVE_VERSION };
+  return versionOf(g) < 3 ? migrateSpeciesIds(out) : out;
 }

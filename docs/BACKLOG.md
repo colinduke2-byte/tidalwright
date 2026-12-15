@@ -1956,3 +1956,29 @@ The systems ctx, a dev start, the water's visibility and the camera by region (w
   place list is identical (checked against the old module); dive fog at home is the same expression with VIS.
 - Left: the region's own photo requests and pay (wildlife.js REQUESTS are home species); `sights` is not yet in region.js's
   contract comment (region.js is not this task's file).
+## Phase 12 task 1.4: species by region
+- A region package's `life.species` (null, or a list of group names from species/index.js `GROUPS` and species ids) decides
+  what spawns, bites, sells and is listed there. `speciesSet(list)` in species/index.js turns it into ids (names that match
+  nothing are reported once on the console). sealife.js keeps the current region's set: `listedHere(sp | id)`,
+  `regionSpecies()` (ALL_SPECIES itself at home), `regionSpeciesKey()` for caches, and `FAR_SPECIES` (FAR_CORAL resolved; a
+  `like` may name a home species). Home (life.species null) is the default list, exactly as before.
+- regions/coral/life.js lists `'farcoral'` (whatever species/farcoral.js exports) and about a hundred home species that also live
+  on Indo-Pacific reefs and in the ocean round them. No Caribbean, Atlantic, kelp or temperate species.
+- sealife.js: the far coral swimmers get populations after every home one (home seeds unchanged); a species gets its zones only
+  where the region lists it; the roster draws keys and rarity counts rare species only for the region's species.
+- fishing.js: `rodSpecies()` (bite tables, warm-up) follows the region; the nets get `regionSpecies()`. catch.js prices the far
+  coral species, so `speciesById`, the market's PRICES and the journal know them everywhere.
+- journal.js (listing only): a far coral species has a page; the encyclopedia lists it where the region lists it or once it is in
+  the journal. The sets and their rewards still count the home book only.
+- Home change, deliberately: save-migrate.js runs Phase 8's species moves (species/legacy.js) only on saves older than version 3.
+  Before, they ran on every load and would have turned a far coral humphead wrasse into a blue parrotfish on the next load. Every
+  version 3 save was written by a build that had already moved them; the v0 and v1 fixtures still move (saves-node, migrate-node).
+- species/validate.mjs now checks `[...default, ...FAR_CORAL]` (the gap task 1.5 found); far coral species are left out of the
+  home zone loads it prints.
+- Proof: tests/species/region-species.mjs pins hashes, from main before the change, of the home lists, the rod list, 180 bite
+  tables, the home prices and a seeded 200 s sealife run along a path through five home zones (which species woke and where
+  every animal is). Also: coral spawns far coral species and nothing unlisted, bites are listed species, back home is home, far
+  coral fish, records and journal pages survive a save and a load.
+- Not done here: Brightwater's stall list (task 2.4: market.js still lists the home BONY board; a far coral fish sells at its own
+  price anywhere), reef-life.js, critters.js, encounters.js, schools.js and missions.js still read the home lists (2.2 and later).
+  The journal's "The whole sea" set does not include far coral species.
