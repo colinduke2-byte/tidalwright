@@ -36,8 +36,10 @@ export const TUNING = {
   gullR: 950,             // m from Gullhaven's centre: a waypoint this close marks it
   nudgeS: 150,            // s of play on one step before its one extra line
   offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)
-  hintBottomPx: 24,       // the hint sits this far above the bottom edge
+  hintBottomPx: 24,       // the hint sits this far above the bottom edge...
+  keysGapPx: 8,           // ...or this far above the key strip (index.html #hint, bottom left) where the two would overlap
   syncS: 0.5,             // s between Settings checkbox refreshes
+  lineS: 4, lineWordS: 0.3, lineMaxS: 12,   // the character's line stays above the hint this long: 4 s + 0.3 s a word, at most 12 s
 };
 
 const GULL = ISLANDS.find((I) => I.id === 'cliffs');
@@ -63,8 +65,8 @@ export const STEPS = [
     prompt: 'Press {anchor} to raise the anchor.', nudge: 'The anchor has to come up before she will sail.' },
   { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Bring her in to the jetty slowly. She carries on a little after you ease the sail.',
     prompt: 'Come alongside the jetty slowly and press {moor} to moor.', nudge: 'Ease the sail early and come in nearly parallel to the jetty.' },
-  { id: 'sell', flag: 'sold', who: 'Demelza', say: 'The fish stall by the dock pays for anything fresh.',
-    prompt: 'Press {use} at the fish stall to sell your catch.', nudge: 'The fish stall stands at the root of the dock.' },
+  { id: 'sell', flag: 'sold', who: 'Demelza', say: 'Step away from the tiller, then go ashore. The fish stall by the dock pays for anything fresh.',
+    prompt: 'Step ashore with {use}, then press {use} at the fish stall.', nudge: 'Walk forward from the tiller first. Beside it you take the helm again.' },
   { id: 'mark', flag: 'marked', who: 'Demelza', say: 'Mark Gullhaven before you take the boat out.',
     prompt: 'Press {map}, then click Gullhaven to mark it.', nudge: 'Gullhaven is the big island to the north-west.' },
   { id: 'gull', flag: 'mooredGull', who: 'Morwenna', say: 'Ease the sail early on the way in. She will carry on a little.',
@@ -235,6 +237,8 @@ const CSS = `
 .twfh-hint.on { opacity: 1; }
 .twfh-hint kbd { background: rgba(255,255,255,0.14); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 6px; font: inherit; color: #ffd27a; }
 .twfh-hint small { color: #a9cbe0; margin-right: 8px; font-variant-numeric: tabular-nums; }
+.twfh-hint .twfh-say { display: block; white-space: normal; color: #cfe6f2; margin-bottom: 4px; }
+.twfh-hint .twfh-say b { color: #ffd27a; font-weight: 600; margin-right: 2px; }
 .twfh-offer { position: fixed; left: 50%; bottom: calc(${TUNING.hintBottomPx}px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 32;
   display: none; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 10px; background: rgba(8, 30, 46, 0.86); color: #eaf7ff;
   font: 13.5px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; box-shadow: 0 3px 14px rgba(0,0,0,0.25); }
@@ -250,6 +254,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   busy = () => false, onTitle = () => false }) {
   const doc = typeof document !== 'undefined' ? document : null;
   let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0;
+  let line = '', lineT = 0;   // the character's line for the step, shown above the hint while it is read (the message toast is gone in under 3 s)
   const run = {};
   const fh = () => firstHourOf(state.g);
   const say = (who, line) => { if (line) state.emit('message', `${who}: "${line}"`); };
@@ -278,7 +283,9 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     const f = fh(), s = STEP_BY[id]; stepT = 0;
     if (!s || f.said[id]) return;
     f.said[id] = 1;
-    say(s.who, s.gift ? giftLine(state.g.yard ? state.g.yard.tier | 0 : 0) : s.say);
+    const text = s.gift ? giftLine(state.g.yard ? state.g.yard.tier | 0 : 0) : s.say;
+    say(s.who, text);
+    if (text) { line = `<span class="twfh-say"><b>${esc(s.who)}</b> ${esc(text)}</span> `; lineT = Math.min(TUNING.lineMaxS, TUNING.lineS + TUNING.lineWordS * text.split(/\s+/).length); }
   }
   function choose(how) {
     const f = fh(); if (f.choice !== null) return;
@@ -320,17 +327,35 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   state.on('load', () => { playT = 0; stepT = 0; for (const k of Object.keys(run)) delete run[k]; firstHourOf(state.g); sync(true); });
   state.on('catch', () => { const f = fh(); if (!f.done) f.seen.caught = 1; });
 
+  // The line and the card sit clear of what else lives at the bottom of the screen: the key strip at the bottom left
+  // (index.html #hint, up to 100vw - 360px wide) and the morning tip card (tips.js), wherever they would cover them.
+  let liftPx = -1;
+  function place() {
+    if (!hintEl || !doc.querySelectorAll) return;
+    const vh = (typeof innerHeight === 'number' && innerHeight) || 0, mid = ((typeof innerWidth === 'number' && innerWidth) || 0) / 2;
+    const half = Math.max(hintEl.offsetWidth, offerEl.offsetWidth, 280) / 2;
+    let lift = 0;
+    for (const el of [doc.getElementById('hint'), doc.querySelector('.tw-tip-card.show')]) {
+      if (!el || !vh || !el.getClientRects().length) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.right > mid - half && r.left < mid + half) lift = Math.max(lift, Math.round(vh - r.top + TUNING.keysGapPx));
+    }
+    if (lift === liftPx) return;
+    liftPx = lift;
+    const bottom = lift ? `${lift}px` : '';
+    hintEl.style.bottom = bottom; offerEl.style.bottom = bottom;
+  }
   function show(html) {
     if (!hintEl || html === shown) return;
     shown = html;
-    if (html) { hintEl.innerHTML = html; hintEl.classList.add('on'); } else hintEl.classList.remove('on');
+    if (html) { hintEl.innerHTML = html; hintEl.classList.add('on'); place(); } else hintEl.classList.remove('on');
   }
-  function showOffer(on) { if (offerEl && on !== offerOn) { offerOn = on; offerEl.classList.toggle('on', on); } }
+  function showOffer(on) { if (offerEl && on !== offerOn) { if (on) place(); offerOn = on; offerEl.classList.toggle('on', on); } }
 
   function update(dt) {
     if (onTitle() || !state.g) { show(''); showOffer(false); return; }
     const f = fh();
-    if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); }
+    if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
     if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
     if (f.done) { show(''); showOffer(false); return; }
     // record what the player has done, on every step and before the choice (an action done early still counts)
@@ -348,7 +373,8 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     stepT += dt;
     const s = STEP_BY[f.at];
     if (stepT >= TUNING.nudgeS && !f.nudged[s.id]) { f.nudged[s.id] = 1; say(s.who, s.nudge); }
-    show(`<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true })}`);
+    if (lineT > 0 && (lineT -= dt) <= 0) line = '';
+    show(`${line}<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true })}`);
   }
 
   return {
