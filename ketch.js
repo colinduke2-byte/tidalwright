@@ -38,9 +38,11 @@ export const KETCH = {
   },
   slots: [5, 3, 4, 4, 5],
   // her sweeps for the canals (rowing.js ROW_TIERS): three pairs, abreast of the helm, abreast of the deckhouse's after end
-  // (between the mizzen's shrouds and the casks) and forward of the main's shrouds; she rows like the heavy boat she is.
+  // (between the mizzen's shrouds and the casks) and forward of the main's shrouds, aft of her tender: the dinghy sits right way
+  // up on its chocks with its transom at 6.3 (rig.shipsBoat), so a forward pair any further forward swings its handles into its
+  // transom at the finish, and any further aft puts its looms on the main's shrouds (tests/row/clear.mjs); she rows like the heavy boat she is.
   // hull, acc and turn are filled from yard.tune below (rowing.js applies the rudder and copper upgrades as a ratio of them).
-  row: { name: 'sweeps', pairs: 3, Lo: 7.8, inb: 1.45, blade: 2, z: [-1.43, 2.45, 7.1], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.62, c1: 0.12, c2: 0.1,
+  row: { name: 'sweeps', pairs: 3, Lo: 7.8, inb: 1.45, blade: 2, z: [-1.43, 2.45, 6.6], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.62, c1: 0.12, c2: 0.1,
     inertia: 0.7, yaw: 0.09, yawDamp: 0.35, helm: 0.25 },
   // the mangrove canals (mangroves.js BOATS): her beam and the room she needs between the roots to row (tests/row/canals)
   canal: { name: 'expedition ketch', beam: 4.03, room: 10.0 },

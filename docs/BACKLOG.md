@@ -983,3 +983,16 @@ Left, for Colin to decide:
 - Check owed on Colin's PC: the home reef wall from the helm at noon and dusk (the darker band along the wall is gone).
 - Left: the overhead view from 25 m shows little of the 15 m seabed besides the surface's own bands; that is the sea
   colour pass's look, not changed here.
+
+## Sweeps clear on the ketch and the yacht (wip/p9-ketchoars, 15 December 2026)
+- tests/row/clear.mjs ran tiers 0 to 8 only. Tier 9 (the ketch) had 107 contacts: 5cc40fd put her tender, the ship's boat, right
+  way up on chocks with its transom at z 6.3 (the old flat tender started at 6.6), and her forward pair's handles (station 7.1)
+  came back into that transom at the finish. Her forward pair now rows at 6.6, between the main's shrouds and the tender
+  (stations 6.5 to 6.6 clear both; 6.4 hits the shrouds, 6.8 the tender).
+- Tier 10 (the racing yacht) passed alone but failed in the full run: from her low rail her helm pair's handles come back low on
+  the recovery, and as she rolls on the swell they touched the front of the helm seat (0 to 8 cm from it, depending on the sea's
+  phase). rowing.js now reads the helm pair's station from ROW_TIERS z[0] (every other boat keeps -1.43, bit for bit), and the
+  yacht's is -1.1: 12 to 20 cm from the seat in every phase tried. Her helmsman still holds both looms.
+- Tiers 12 and 13 (brigantine, barque) have no sweeps by design (pairs 0, "too big to row"). clear.mjs with no tiers now runs
+  every ROW_TIERS entry that ships oars (0 to 11), so demo-check's "oars and sweeps clear (every boat)" covers them all.
+  No tolerance changed.
