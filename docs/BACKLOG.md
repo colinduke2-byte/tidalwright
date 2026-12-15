@@ -1576,3 +1576,29 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Placement is clip-free at levels 1, 2 and 3 with figureheads 0 to 3 (big-clip-node full, clip.mjs with the cabins, and a
   level-capped run). tests/row/clear.mjs takes `ROWUP=voyage` or `ROWUP=all`. All oars clear.
 - Left for Colin's PC: how the parts look in play, and whether the chronometer should move into the cabins' interiors.
+## Clip sweep at every point of sail (twa 38 and 45)
+- big-clip-node, small-clip-node and clip.mjs sweep the same angles: full 38, 45, 60, 90, 120, 150, 178; `--quick` 38, 45,
+  90, 150 (quick had no 38, full had no 45). big-clip-node also takes `--lv=N` (as clip.mjs) and `--twa=38,45` (a sweep of
+  your own).
+- What the wider sweep found (main 9dccc9d), each fixed in the drawing only (trace IDENTICAL):
+  - A luffing sail's foot flogged up to 15% past its boom end (shapeSail and shapeFour stretched every row): the schooner's
+    and the lugger's foresail reached the next mast aft and the main's nest ladder, a main reached the backstay. The leech's
+    flog now fades out over the lowest quarter of the sail (`lashed`): the clew stays on the boom end.
+  - A flogging boom swung inboard of its sheet, across the centreline, and dipped: the cutter's and the schooner's main boom
+    came down on the helmsman's head, the ketch's main met the stay between her masts. `flogBoom`: a drawn boom never
+    comes nearer the centreline than 0.13 rad (the hardest sheet) and only lifts as the leech flogs (it used to lift and dip).
+  - A topsail with the gaff squared off (sheet 1.5, broad reach) bellied forward through the lee topmast shroud (classic,
+    smack). Its clew now goes no further than 1.0 rad from aft of its tack (`TOP_SWING`); its sheet still runs to the gaff's
+    peak, so with the gaff right out the sheet shows a gap of up to about 1.5 m. That is the one visible change.
+  - The lugger's pennant on her main yard's peak staff streamed over the masthead light on a run, reefed (the yard comes
+    down). It is turned aside 0.5 m clear of the masthead (`PEN_CLEAR`).
+  - A luffing headsail on a big boat flogged into the shrouds (racing yacht), the ketch's nest ladder and her staysail, and
+    the lugger's main yard; near its head it flapped as if its cloth were a metre wide. On a stay (`onStay`) it now flogs 0.7
+    as wide as its own cloth, head included: a little less thrash, a visible change only while luffing. The lugger's jib head was 0.2 m before her mainmast, where the yard's fore end swings: it is hoisted
+    to 0.84 of its stay (was 0.93), 0.5 m lower (`headTop`), a visible change.
+  - The basic nest's ladder (sloop, level 1) stood 3 cm off the mast; the burgee, blown forward on a broad reach, flew through
+    its rungs. It stands 7 cm off, as the better nest's ladder does.
+- Not fixed: the level 2 and 3 nest is placed on the mast's foot line, not on the raked mast (`buildPartTiers`, `mz = m.z`):
+  on the ketch it stands about 0.7 m before her topmast, held by its ladder (a static look bug, not a clash the test sees).
+  The boom still crosses the helmsman's head in the middle of a tack (both move across together). Each case is sampled once,
+  4 s after the boat is put on it, so what a sweep finds still depends on the moment it looks.

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL, SEA_LOOK, glf } from './shared.js';
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
-import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+import { buildBoatModel, flagGlow, flogBoom, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
@@ -2737,8 +2737,8 @@ export function createBoat(scene, ocean, world) {
       st.side += (windward - st.side) * Math.min(1, dt * 4);
       st.boom += (windward * boomAngle * hoist - st.boom) * Math.min(1, dt * 5);
       const shake = st.luff * gust * (0.2 * Math.sin(t * 6.3) + 0.1 * Math.sin(t * 10.7 + 1.0) + 0.04 * Math.sin(t * 17.9));
-      model.boomPivot.rotation.y = mainClear.boom(st.boom + shake);   // drawn: the boom stops against the shrouds
-      model.boomPivot.rotation.x = st.luff * gust * 0.035 * Math.sin(t * 12.7)   // the boom lifts and drops as the leech flogs,
+      model.boomPivot.rotation.y = mainClear.boom(flogBoom(st.boom, shake));   // drawn: the boom stops against the shrouds (and its sheet: flogBoom)
+      model.boomPivot.rotation.x = st.luff * gust * 0.0175 * (1 + Math.sin(t * 12.7))   // the boom lifts as the leech flogs and drops back, never below its rest (it came down on the helmsman's head),
         + (model.main.parent === model.hidden ? 0 : TOPPED * (1 - hoist));       // and is topped up on its lift with the sail down
       const ease = Math.abs(st.boom) / SHEET_MAX;
       const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * st.luff) * hoist;

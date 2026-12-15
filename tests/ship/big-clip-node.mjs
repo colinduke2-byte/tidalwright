@@ -1,4 +1,4 @@
-// Headless clip check for any boat, the big ones included: node tests/ship/big-clip-node.mjs 9 [--quick] [--stowed]
+// Headless clip check for any boat, the big ones included: node tests/ship/big-clip-node.mjs 9 [--quick] [--stowed] [--lv=N] [--twa=38,45]
 // Like tests/ship/small-clip-node.mjs it runs the geometry code of tests/ship/clip.mjs itself (the block from MOUNTS to the
 // islands function is read from that file, so there is one set of rules) on models built in node; here every sail of a
 // big boat (the booms of the other masts, the headsails, the topsails, the furled bundles) is drawn by ship.js
@@ -13,6 +13,7 @@ const { createOcean, createBoat, createMainClearance } = await import('../../oce
 const { RIG, refitBoatModel, drawExtraRig, sailNormals } = await import('../../ship.js');
 const Y = await import('../../shipyard.js');
 const args = process.argv.slice(2), QUICK = args.includes('--quick'), STOWED = args.includes('--stowed');
+const LV = +(args.find((a) => a.startsWith('--lv='))?.slice(5) || 9);   // --lv=N: no part above level N, as in clip.mjs
 const tiers = (args.find((a) => /^\d+(,\d+)*$/.test(a)) || '9').split(',').map(Number);
 const src = readFileSync(new URL('./clip.mjs', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('  // Parts fixed to one another on purpose'), src.indexOf('  const out = [];'));
@@ -22,7 +23,7 @@ let bad = 0;
 for (const tier of tiers) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 7, wave: 0.3 });
   const boat = createBoat(scene, ocean, { groundAt: () => -60, spawn: { x: 0, z: 0, heading: 0 } }), model = boat.debug.model, root = model.root;
-  const up = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) up[k] = Y.UPGRADES[k].levels.length;
+  const up = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) up[k] = Math.min(LV, Y.UPGRADES[k].levels.length);
   refitBoatModel(model, ocean.look, { tier, up: { ...up, cloth: 3 }, look: { pattern: 2, name: 'Sea Otter' } });
   Y.applyTune(boat, tier, up); const plan = Y.createSailPlan(boat, tier);
   const mc = boat.debug.mainClear;
@@ -54,7 +55,8 @@ for (const tier of tiers) {
   for (const isl of islands(parts, names)) { bad++; console.log(`tier ${tier} float   ${isl.names.join('+')}: ${isl.n} triangles hang free near (${isl.at.map((q) => q.toFixed(2)).join(', ')})`); }
   // sailing: every sail and boom (and the furled bundles) over the points of sail, both tacks, the sheet range and the reefs
   const worst = new Map(), wdir = ocean.windAt(0).dir;
-  const twas = QUICK ? [45, 90, 150] : [38, 60, 90, 120, 150, 178], sheets = QUICK ? [null, 1.5] : [null, 0.13, 0.6, 1.0, 1.5], reefs = QUICK ? [0, 3] : [0, 1, 2, 3];
+  const twaArg = args.find((a) => a.startsWith('--twa='))?.slice(6).split(',').map(Number);
+  const twas = twaArg || (QUICK ? [38, 45, 90, 150] : [38, 45, 60, 90, 120, 150, 178]), sheets = QUICK ? [null, 1.5] : [null, 0.13, 0.6, 1.0, 1.5], reefs = QUICK ? [0, 3] : [0, 1, 2, 3];
   const offs = plan ? (QUICK ? [0, 0.9] : [0, -0.7, 0.9]) : [0];
   const cases = [];
   for (const side of [1, -1]) for (const twa of twas) for (const sheet of sheets) for (const off of offs) for (const reef of reefs) if (!(off !== 0 && (sheet === null || reef))) cases.push([side, twa, sheet, off, reef]);

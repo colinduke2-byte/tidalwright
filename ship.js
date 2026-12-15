@@ -763,6 +763,10 @@ export function syncSailBatch(mesh) {
   if (changed) { pa.needsUpdate = true; na.needsUpdate = true; }
   return changed;
 }
+// How much of the leech's flogging a row of cloth shows: none at the foot, whose clew is lashed to the boom end (or sheeted
+// to its spar), full from a quarter of the way up. The foot flogged past the boom's end and fetched the next mast aft,
+// a nest's ladder or the backstay with the sheet eased close-hauled.
+const lashed = (sl) => { const u = Math.min(1, sl / 0.25); return u * u * (3 - 2 * u); };
 // Shapes the cloth between its three corners.
 //   belly: signed camber as a fraction of the chord, along the sail's own normal (B-A) × (C-A).
 //   luff 0..1: how hard the cloth is flapping.  twist: radians the head falls off about the vertical, relative to the foot.
@@ -786,9 +790,11 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
     const c0x = lerp(Cw.x, B.x, s) - lerp(A.x, B.x, s), cy = lerp(Cw.y, B.y, s) - lerp(A.y, B.y, s), c0z = lerp(Cw.z, B.z, s) - lerp(A.z, B.z, s);
     const cx = c0x * ca + c0z * sa, cz = -c0x * sa + c0z * ca;
     const chord = Math.hypot(cx, cy, cz), rowFill = 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, sl * 1.15 + 0.1));
-    // The flapping needs some cloth to show: near the head it keeps the amplitude of a 1 m chord.
-    const flapAmp = luff * gustiness * Math.max(chord, Math.min(1, (1 - sl) * 6));
-    const flog = 1 + luff * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));   // the leech snakes in and out
+    // The flapping needs some cloth to show: near the head it keeps the amplitude of a 1 m chord. Not on a big boat's headsail
+    // (onStay): it flogs 0.7 as wide as its own cloth, its luff held on the stay. Wider, it reached the shrouds, the mast's
+    // nest, the next headsail and the lugger's yard with the sheet eased close-hauled.
+    const flapAmp = luff * gustiness * (mesh.userData.onStay ? 0.7 * chord : Math.max(chord, Math.min(1, (1 - sl) * 6)));
+    const flog = 1 + luff * lashed(sl) * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));   // the leech snakes in and out (not at the clew: lashed(sl))
     const round = 1 + roach * Math.sin(Math.PI * Math.min(1, sl * 0.92 + 0.04));
     for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
       const r = j / SAIL_COLS;
@@ -828,7 +834,7 @@ function shapeFour(mesh, A, B, Cw, D, belly, luff, t, phase, twist, reef, roach)
     const chord = Math.hypot(cx, cy, cz), hq = Math.max(0, sl - 0.68) / 0.32, head = 1 - hq * hq;      // 1 below, 0 on the gaff
     const rowFill = (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, sl * 0.9 + 0.1))) * head;
     const flapAmp = luff * gustiness * Math.max(chord, 1) * head;
-    const flog = 1 + luff * head * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));
+    const flog = 1 + luff * head * lashed(sl) * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));
     const round = 1 + roach * Math.sin(Math.PI * sl);
     for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
       const r = j / SAIL_COLS;
@@ -1659,7 +1665,7 @@ export const RIG = [
   // each setting a standing lug (lug: the share of the yard that lies ahead of the mast; the sail hangs to port of it), a jib on a short
   // bowsprit, a low cabin trunk between the masts, and her diving gear (fleet.js buildLuggerGear): a platform that folds down to the water
   // on each side, the divers' air pump, a helmet, shell baskets, an anchor catted at the bow ready to let go. Period-correct: no engine.
-  { tier: 7, L: 10.0, beamK: 1.42, bul: 0.16, rise: 0.14, keelK: 0.75, sprit: 1.8, gaff: true, lugger: true, like: 1, headFoot: [1], bowLamp: 0.5, noBurgee: true, deckLooks: { awning: false },   // (her mizzen's lowered yard lies where an awning would spread)
+  { tier: 7, L: 10.0, beamK: 1.42, bul: 0.16, rise: 0.14, keelK: 0.75, sprit: 1.8, gaff: true, lugger: true, like: 1, headFoot: [1], headTop: 0.84, bowLamp: 0.5, noBurgee: true, deckLooks: { awning: false },   // (her mizzen's lowered yard lies where an awning would spread)
     shape: { B: [0.96, 1.0, 1.02, 1.02, 1.05, 1.14, 1.22, 1.0], K: [0.05, 0.02, 0, 0, 0, 0, -0.1, 0] }, fenders: [-1.25, 0.55, 3.1], boxes: [{ x: 0.78, z0: 0.12, z1: 0.68 }],   // (boxes: the shell baskets abreast of the mizzen, for crew.js)
     masts: [{ z: 0.45, y: 2.45, boom: 2.7, luff: 3.0, gaff: 3.2, gam: 0.42, lug: 0.2, pole: true, pen: 'ensign', hounds: 3.72, h: 4.4, rake: 0.07, r: 0.1, name: 'Mizzen' },
       { z: 4.0, y: 2.4, boom: 3.15, luff: 3.6, gaff: 4.2, gam: 0.42, lug: 0.2, pole: true, pen: 'pennant', hounds: 4.52, h: 5.85, rake: 0.04, r: 0.115, name: 'Mainsail' }],   // (pen: a staff at the yard's peak for a flag: the ensign on the mizzen, the pennant on the main)
@@ -1796,7 +1802,7 @@ function headPlan(G) {
     const head = G.headAt && gp ? mastPt(f, G.headAt[k], gp.zT) : gp && f.pole ? mastPt(f, f.h - 0.14, gp.zT) : gp ? [mastPt(f, f.hounds - 0.27, gp.zT), mastPt(f, gp.cap + 0.1, gp.zT + f.r * 0.5), mastPt(f, f.h - 0.35, gp.zT + f.r * 0.3)][k]
       : n === 3 ? [V(0, lerp(f.y, hounds.y, 0.82), f.z), hounds, top][k] : k === 0 ? hounds.clone() : hounds.clone().lerp(top, 0.7);
     if (!gp) head.z = f.z + mastR(f, head.y) - 0.005;   // made fast on the fore side of the mast
-    const A = foot.clone().lerp(head, 0.035), B = foot.clone().lerp(head, 0.93);
+    const A = foot.clone().lerp(head, 0.035), B = foot.clone().lerp(head, G.headTop ?? 0.93);   // (headTop: the lugger's jib is hoisted short of her masthead, its leech clear of the main yard's fore end)
     const R = G.headR ? G.headR[k] : k === 0 ? A.z - f.z - (gp ? 0.8 : G.headGap ?? 0.45) : Math.min(A.z - f.z - 0.6, (A.z - out[k - 1].A.z) + 0.6 * out[k - 1].R);   // (headR: the brigantine's, short of her braced course)
     out.push({ name: G.heads[k], foot, top: head, A, B, R, cy: 0.45 + 0.3 * k });
   }
@@ -2339,7 +2345,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
       B.geo(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 0.04, 4, 1, false, a0, len), C.margin, B.at(0, y - 0.25, mz(y)));
       for (let k = 0; k < 4; k++) { const u0 = a0 + len * k / 4, u1 = a0 + len * (k + 1) / 4; B.rod(V(r * Math.sin(u0), y + 0.25, mz(y) + r * Math.cos(u0)), V(r * Math.sin(u1), y + 0.25, mz(y) + r * Math.cos(u1)), 0.022, 0.022, C.dark, 4); }
     }
-    const y0 = houseTop(G, m.z) + 0.3, zl = mastZAt(m, y0) + mastR(m, y0) + 0.03, y1 = gp ? y - 0.38 : y - 0.25, z1 = mastZAt(m, y1) + mastR(m, y1) + 0.03;
+    const y0 = houseTop(G, m.z) + 0.3, zl = mastZAt(m, y0) + mastR(m, y0) + 0.07, y1 = gp ? y - 0.38 : y - 0.25, z1 = mastZAt(m, y1) + mastR(m, y1) + 0.07;   // (7 cm off the mast, as the better nest's: the burgee, blown forward on a broad reach, brushed its rungs)
     if (!gp && !sq) for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, y1, z1), 0.012, 0.012, C.rope, 3);   // the ladder's side ropes (a gaff rig has ratlines in its shrouds)
     for (let k = 1; k < 9 && !gp && !sq; k++) { const u = k / 9; D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, y1, u), lerp(zl, z1, u)); }
   }
@@ -2512,7 +2518,7 @@ function gaffCorners(m, hoist, out) {
   out[3].set(0, ty + m.gaff * Math.cos(gam), out[1].z - m.gaff * Math.sin(gam));
   return out;
 }
-const TOP_CLEW = 0.45, ENSIGN_TOP = 0.5;
+const TOP_CLEW = 0.45, ENSIGN_TOP = 0.5, TOP_SWING = 1.0, PEN_CLEAR = 0.5;   // TOP_SWING: how far round from aft a topsail's clew may go (rad, from its tack); PEN_CLEAR: the lugger's pennant streams this far (m) clear of her main masthead
 // The topsail's tack and head on the topmast (boat frame at rest): the tack just over the iron cap, the head under the topmast's truck,
 // both on the aft face of the topmast so the luff is laced to it.
 function topsailPts(m, P) {
@@ -3505,6 +3511,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
         const n = Math.max(6, Math.round(8 * h.A.distanceTo(h.B) / 6.4));   // panels the sloop's jib's size
         const mesh = makeSail(jibCol, headBand, LOOK, false, pattern, n, 11, cloth); mesh.material.transparent = true; fadeMats.push(mesh.material); add(mesh);
         mesh.userData.furlR = 0.024 * Math.sqrt(0.45 * h.A.distanceTo(h.B) * h.R);   // rolled up: thickest at the foot, the longest row
+        mesh.userData.onStay = true;   // (shapeSail: it flogs less wide than a sail on a boom)
         X.heads.push({ ...h, mesh, fill: 0, phase: 1.7 + X.heads.length }); far += SAIL_ROWS * SAIL_COLS * 2;
       }
       if (G.junk) { if (!M.batten) M.batten = makeToonMaterial({ color: JUNKS.JUNK.bamboo, key: 'ship-batten' }); M.batten.transparent = true; fadeMats.push(M.batten);   // her battens: one mesh of rods, drawn at every distance
@@ -3633,6 +3640,11 @@ export function refitBoatModel(model, LOOK, spec = {}) {
 const xA = new THREE.Vector3(), xB = new THREE.Vector3(), xC = new THREE.Vector3();
 const HEAD_ROLL = [1, 1, 0.6, 0];
 export const TOPPED = 0.07;   // rad: a boom with its sail lowered is topped up on its topping lift, clear of heads in the cockpit
+// The drawn swing of a flogging boom (a: the sailing model's boom angle, shake: its flog): it stays on its own side and
+// never comes in nearer the centreline than the hardest sheet holds it (0.13 rad), or than a, if that is less (in a tack).
+// Swung inboard of that, a luffing boom came down over the helmsman's head and through the stays between the masts.
+export const BOOM_HELD = 0.13;
+export function flogBoom(a, shake) { const lim = Math.min(Math.abs(a), BOOM_HELD), b = a + shake; return a >= 0 ? Math.max(b, lim) : Math.min(b, -lim); }
 const penX = V(0, 0, 0), penY = V(0, 0, 0), penZ = V(0, 0, 0), penM = new THREE.Matrix4();   // the lug's pennant on its staff
 const gC = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], gM = new THREE.Matrix4(), gT = V(0, 0, 0), gP = V(0, 0, 0), gD = V(0, 0, 0), gN = V(0, 0, 0), gQ = V(0, 0, 0), UP_Y = V(0, 1, 0);
 const _proxy0 = { rotation: null, scale: null, position: { x: 0, y: 0, z: 0 } };
@@ -3651,10 +3663,10 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     }
     const ph = b.phase, shake = b.luff * gust * (0.2 * Math.sin(t * 6.3 + ph) + 0.1 * Math.sin(t * 10.7 + 1.0 + ph) + 0.04 * Math.sin(t * 17.9 + ph));
     // The boom eases into its stop: the shrouds' (the clearance), and the gaff's own a little short of them.
-    let ang = b.clear ? b.clear.boom(b.a + shake) : b.a + shake;
+    let ang = b.clear ? b.clear.boom(flogBoom(b.a, shake)) : flogBoom(b.a, shake);
     { const lim = b.stop - 0.05, s0 = lim - 0.16, aa = Math.abs(ang); if (aa > s0) ang = Math.sign(ang) * (s0 + 0.16 * Math.tanh((aa - s0) / 0.16)); }
     b.pivot.rotation.y = ang;
-    b.pivot.rotation.x = b.luff * gust * 0.03 * Math.sin(t * 12.7 + ph);
+    b.pivot.rotation.x = b.luff * gust * 0.015 * (1 + Math.sin(t * 12.7 + ph));   // lifted by the flogging leech, never dipped below its rest (as ocean.js)
     const twistMax = Math.max(0, b.stop - Math.abs(ang) - 0.01);   // the gaff sags off to leeward of the boom, as far as its own stop
     const ease = Math.abs(b.a) / 1.5, camber = (0.12 + 0.1 * ease) * clamp(st.aws / 5, 0.6, 1.2) * (1 - 0.8 * b.luff) * hoist;
     const cb = Math.cos(b.a), sb = Math.sin(b.a);
@@ -3690,11 +3702,21 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
       if (up && !far && !m.lug) { const e = model.ensign.position; R.seg(gQ.x, gQ.y - 0.02, gQ.z, e.x, e.y + eh, e.z, 0.006); R.seg(e.x, e.y - eh, e.z, e.x, e.y - eh - 0.35, e.z, 0.006); }   // the halyard: block to the head, on from the foot
     }
     if (X.pennantBoom === b) { if (hoist > 0.5) { gQ.copy(gP).addScaledVector(gD, 0.3).applyMatrix4(gM); model.pennant.position.copy(gQ); } else model.pennant.position.copy(X.pennantStaff); }   // the lugger's pennant: on the peak staff of her main yard
+    if (X.pennantBoom === b && hoist > 0.5) {   // streaming forward over the masthead (a run with the yard fore and aft, lowered by the reefs), it is turned aside, clear of the masthead light
+      const P = model.pennant, L = P.userData.len * P.scale.x, ty = m.y + m.h * Math.cos(m.rake) + 0.15, tz = m.z - m.h * Math.sin(m.rake);
+      const dx = -P.position.x, dz = tz - P.position.z, d = Math.hypot(dx, dz);
+      if (d > 0.05 && d < L + 0.3 && Math.abs(P.position.y - ty) < 1) {
+        const a = Math.atan2(dx, dz), need = Math.asin(Math.min(1, PEN_CLEAR / d)), off = Math.atan2(Math.sin(P.rotation.y - a), Math.cos(P.rotation.y - a));
+        if (Math.abs(off) < need) P.rotation.y = a + (off >= 0 ? need : -need);
+      }
+    }
     if (b.top) {   // the topsail: set while the main is not reefed, rolled along the topmast when it is, and when the sails are down
       const T = b.top, setK = (b.reefF < 0.04 ? 1 : 0) * hoist;
       T.k += clamp(setK - T.k, -dt * 0.45, dt * 0.45);
       xA.copy(T.A); xB.copy(T.B);
       gQ.copy(gP).addScaledVector(gD, 0.1).addScaledVector(gN, 0.1).applyMatrix4(gM); xC.copy(gQ); xC.y += m.topsail.clew ?? TOP_CLEW;   // (the clew rides TOP_CLEW above the gaff's tip: the foot of a sail sheeted in over the boat's middle clears the stay between the caps)
+      { const dx = xC.x - xA.x, dz = xC.z - xA.z, ph = Math.atan2(Math.abs(dx), -dz);   // the clew is held aft of the lee topmast shroud: with the gaff
+        if (ph > TOP_SWING) { const r = Math.hypot(dx, dz); xC.x = xA.x + (dx < 0 ? -r : r) * Math.sin(TOP_SWING); xC.z = xA.z - r * Math.cos(TOP_SWING); } }   // squared off to its stop the belly blew forward through the shroud (its sheet still runs to the peak)
       if (T.k < 1) { xC.x = xA.x + (xC.x - xA.x) * T.k; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * T.k); xC.z = xA.z + (xC.z - xA.z) * T.k; }
       { const d = T.mesh.userData.furlR * Math.sqrt(1 - Math.max(0, T.k)) + 0.05, sr = Math.sin(m.rake), cr = Math.cos(m.rake);   // the roll lies aft of the topmast, not round it
         gQ.set(xA.x, xA.y - d * sr, xA.z - d * cr); gT.set(xB.x, xB.y - d * sr, xB.z - d * cr); }
@@ -3770,8 +3792,8 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     b.a += (windward * Math.min(sheet, A) * hoist - b.a) * kf;
     b.reefF += clamp(REEF_LUFF[reef] - b.reefF, -dt * 0.16, dt * 0.16);
     const ph = b.phase, shake = b.luff * gust * (0.2 * Math.sin(t * 6.3 + ph) + 0.1 * Math.sin(t * 10.7 + 1.0 + ph) + 0.04 * Math.sin(t * 17.9 + ph));
-    b.pivot.rotation.y = clear ? clear.boom(b.a + shake) : b.a + shake;
-    b.pivot.rotation.x = b.luff * gust * 0.035 * Math.sin(t * 12.7 + ph) + TOPPED * (1 - hoist);   // topped up on its lift with the sail down
+    b.pivot.rotation.y = clear ? clear.boom(flogBoom(b.a, shake)) : flogBoom(b.a, shake);
+    b.pivot.rotation.x = b.luff * gust * 0.0175 * (1 + Math.sin(t * 12.7 + ph)) + TOPPED * (1 - hoist);   // topped up on its lift with the sail down
     const ease = Math.abs(b.a) / 1.5, camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * b.luff) * hoist;
     const cb = Math.cos(b.a), sb = Math.sin(b.a);
     b.fill += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - b.fill) * kf;

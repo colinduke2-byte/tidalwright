@@ -287,7 +287,7 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     // ── sailing: sails, booms and flags against the boat and each other ──
     const worst = new Map();
     const plan = yard.plan, wind = ocean.wind;
-    const twas = QUICK ? [45, 90, 150] : [38, 60, 90, 120, 150, 178];
+    const twas = QUICK ? [38, 45, 90, 150] : [38, 45, 60, 90, 120, 150, 178];
     const sheets = QUICK ? [null, 1.5] : [null, 0.13, 0.6, 1.0, 1.5];
     const offs = tier && !QUICK ? [0, -0.7, 0.9] : [0];
     const reefs = QUICK ? [0, 3] : [0, 1, 2, 3];

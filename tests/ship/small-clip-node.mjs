@@ -48,7 +48,7 @@ for (const tier of tiers) {
   for (const isl of islands(parts, names)) { bad++; console.log(`tier ${tier} float   ${isl.names.join('+')}: ${isl.n} triangles hang free near (${isl.at.map((q) => q.toFixed(2)).join(', ')})`); }
   // sailing
   const worst = new Map(), wdir = ocean.windAt(0).dir;
-  const twas = QUICK ? [45, 90, 150] : [38, 60, 90, 120, 150, 178], sheets = QUICK ? [null, 1.5] : [null, 0.13, 0.6, 1.0, 1.5], reefs = QUICK ? [0, 3] : [0, 1, 2, 3];
+  const twas = QUICK ? [38, 45, 90, 150] : [38, 45, 60, 90, 120, 150, 178], sheets = QUICK ? [null, 1.5] : [null, 0.13, 0.6, 1.0, 1.5], reefs = QUICK ? [0, 3] : [0, 1, 2, 3];
   for (const side of [1, -1]) for (const twa of twas) for (const sheet of sheets) for (const reef of reefs) {
     boat.position.set(0, 0, 0); boat.speed = 3; boat.heading = wdir + Math.PI + side * twa * Math.PI / 180;
     boat.autoTrim = sheet === null; if (sheet !== null) boat.sheet = sheet; boat.reef = reef; adv(4); if (sheet !== null) boat.sheet = sheet;
