@@ -1388,3 +1388,26 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Wired: worldchart.js `cruiseSpeed` (the polar averaged over 60 to 150 degrees in the wind now), `recordPoint` every check, a log leg per watch when none is open. travel.js gains `pace`: under a watch a route second counts as 30 game seconds and the jump that clears a leg scales with it; fast travel and the skipper are unchanged.
 - Outside my files: index.html (import, creation after travel, one update call, the chart hook), desktop/game-files.js (ships voyage-polars.json), regions/modules.js (two rows).
 - Left: the weather does not yet route fronts (3.2); the sea anchor and stores (3.3); the fleet rule for guests (4.1: today a guest arriving ends the watch). The keel's better pointing below 50 degrees and the wind's slow swings are not in the table. Not yet seen on Colin's PC: the feel of a watch, the banner, the pause-menu entry.
+
+## Phase 11 task 3.2: route fronts and ocean swell (wip/p11-fronts, 15 December 2026)
+- weather.js `routeFronts(voyage)`: one to three fronts per 100 km leg of `{ seed, from, to, day }`, seeded by the voyage and its
+  day. Each is a long band (four times longer across its drift than along it) that crosses the route up to 0.35 game day after the
+  boat is due there on watch (100 km a game day), drifts downwind with `climate().prevailingDir` (region.js; a voyage may give its
+  own), and lives 1.6 game days. It feeds the existing cell outputs (severity, so wind, rain and sea; a veer that swings as it passes).
+- Fronts are global metres: weather.js calls `useOrigin(ORIGIN)` (origin.js), a local place reads them at local + ORIGIN, and a
+  shift moves nothing of theirs (fronts.mjs checks it). The cells stay region-local as task 1.1 made them.
+- `weather.setVoyage(v)` / `null`; `weather.voyage`, `weather.fronts`. While a voyage is set the swell holds `state.wave` at
+  1.1..1.4 between fronts (seeded per day); with none set nothing changes (pinned hashes from main in the test), and forced weather
+  ignores the voyage.
+- The glass: `glassNote` adds a falling-glass warning up to 6 game hours before a front reaches the place (after the spout and
+  rogue notes, quiet once the front is overhead).
+- Planner: `routeForecast(voyage)` and `weather.forecast(v?)` give `{ fronts: [{ km, day, kind, veerDeg }], text }`. Not wired into
+  worldchart.js: it has no forecast line or hook yet. Wiring it needs a `forecast` option on `createWorldChart` and a row in
+  `renderPlan` (index.html makes the chart before the weather, so it would pass a closure).
+- Co-op: `snapshot()` carries `v` (7 numbers) only while a voyage is set, so the home snapshot is byte for byte as before; guests
+  rebuild the same fronts, and drop them when the host's snapshot has none.
+- voyage.js (3.1, minimal): a watch whose voyage has a destination (`g.voyage.dest` in global metres, or a waypoint in the current
+  region) calls `weather.setVoyage` with `g.voyage.route` (kept for the voyage); a voyage made for one watch clears it at the end,
+  and a load re-syncs it. A waypoint in another region is skipped (its `at` is not known to voyage.js yet). A front arriving ends the
+  watch through the existing weather check (the sea worsening by `PASSAGE.sigmaRise`), tested in fronts.mjs.
+

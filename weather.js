@@ -11,6 +11,10 @@
 //   weather.rogue(opts)            throw a rogue wave at the boat now (tests): { amp, lead, offset, kind: 'sea' | 'wall' }
 //   weather.rogues, weather.spouts the storm dangers themselves (rogue.js, waterspouts.js); weather.glassNote(x, z) for the barometer
 //   weather.at(x, z, T)            the weather a place has at weather time T: { sigma, fog, veer, kind }
+//   weather.setVoyage(v) / .voyage the open-sea voyage (Phase 11 task 3.2): v = { seed, from: {x, z}, to: {x, z} (global metres),
+//                                  day, time?, prevailingDir? } or null. While set, routeFronts(v) crosses the route and the swell
+//                                  holds state.wave at 1.1..1.4; with none set nothing here changes. weather.forecast() for the planner.
+//   routeFronts(v), routeForecast(v)   pure: the voyage's fronts (global metres, weather time) and the planner's forecast of them
 //
 // How it works. The pattern is a pure function of the game clock (day and time of day), so a save resumes in the same
 // weather and co-op guests only need the host's clock: a handful of cells cross the map downwind, each a patch of wet
@@ -26,6 +30,7 @@ import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { CLIMATE, WORLD_HALF, islandNear } from './atlas.js';
+import { climate as regionClimate } from './region.js';
 import { createRogue } from './rogue.js';
 import { createWaterspouts } from './waterspouts.js';
 
@@ -75,7 +80,7 @@ function sampleLocal(x, z, T, out) { return sample(x + regionDX(), z + regionDZ(
 /** A cell (as cellAt) in local metres. */
 function cellLocal(i, T) { const c = cellAt(i, T), dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
 /** Weather of a place at weather time T, before any easing: sigma (wet severity 0..1), fog 0..1, veer (rad). Region-local metres. */
-function sample(x, z, T, out) {
+function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
   const k = storminessAt(x, z), bite = lerp(0.42, 1.5, k);
   let sigma = 0, fog = 0, veer = 0;
   for (let i = 0; i < CELLS; i++) {
@@ -87,6 +92,8 @@ function sample(x, z, T, out) {
     // The wind backs or veers under a cell, and swings as its front passes over.
     veer += w * (c.veer + 0.4 * clamp((dx * DRIFT_X + dz * DRIFT_Z) / c.r, -1, 1));
   }
+  // A voyage's fronts (task 3.2): held in global metres, so they are read at the place's global (gx, gz). Only while a voyage is set.
+  if (fronts && fronts.length) { frontField(gx, gz, T, fronts, _ff); sigma = Math.max(sigma, _ff.sigma); veer += _ff.veer; }
   // Places with a stormy climate brew their own weather, in long pulses.
   const own = Math.pow(sstep(0.4, 0.85, k), 0.7);
   if (own > 0) {
@@ -112,6 +119,105 @@ const curve = (pts) => (s) => {
 };
 const WIND_K = curve([[0, 1], [0.2, 1.36], [0.45, 1.8], [0.8, 2.3], [1, 2.6]]);   // times the fair-weather 7 m/s
 const WAVE_K = curve([[0, 1], [0.2, 1.4], [0.45, 2.0], [0.8, 3.1], [1, 3.7]]);
+
+// ───────────────────────── Voyage fronts and the ocean swell (Phase 11 task 3.2; docs/PHASE11.md section 4) ─────────────────────────
+// A voyage { seed, from, to, day } gets one to three fronts per 100 km leg, seeded by the voyage and its day. Each front is a long
+// band of weather (an ellipse much longer across its drift than along it) that crosses the route at about the time the boat is due
+// there on watch, drifting downwind with the region's climate.prevailingDir (FROM, so it is turned by PI as for the cells). It brings
+// what a cell brings, through the same outputs: a wet severity (so wind, rain and sea state), and a veer that swings as it passes.
+// Fronts are held in GLOBAL metres (origin.js): a local place reads them at local + ORIGIN, so an origin shift moves nothing of
+// theirs (no shift subscriber needed). The cells stay region-local, as task 1.1 made them.
+export const FRONTS = {
+  leg: 100000,                     // m: a leg of the route; each leg gets 1..3 fronts
+  pace: 100000 / DAY_SECONDS,      // m per weather second: where the boat is expected along the route (on watch, 100 km a game day)
+  late: 0.35 * DAY_SECONDS,        // weather s: a front meets the route up to this much after the boat is due there on watch
+  drift: [4, 8],                   // m per weather second, downwind
+  depth: [1800, 3200],             // m: half-depth of the band along its drift
+  stretch: 4,                      // its half-length across the drift, in depths
+  life: 1.6 * DAY_SECONDS,         // weather s: from first stir to gone (it grows in and dies out like a cell)
+  e: [0.15, 0.75],                 // peak severity, skewed low (0.27 brings rain and squalls, 0.55 storms): about 3 in 10 are storms
+  veer: 0.65,                      // rad: the most a front backs or veers the wind
+  swell: [1.1, 1.4],               // state.wave on a voyage between fronts: the long ocean swell
+  glass: { ahead: 6 * DAY_SECONDS / 24, step: DAY_SECONDS / 48, sigma: 0.15 },   // the barometer looks 6 game hours ahead
+};
+const ZERO_ORIGIN = Object.freeze({ x: 0, z: 0 });
+let ORIGIN_REF = ZERO_ORIGIN;
+/** The origin the fronts are read against: global = local + ORIGIN (origin.js). null puts it at 0 (tests). */
+export function useOrigin(O) { ORIGIN_REF = O && Number.isFinite(O.x) && Number.isFinite(O.z) ? O : ZERO_ORIGIN; }
+useOrigin(ORIGIN);   // origin.js: the live object, so a shift moves local places and the fronts stay put in global metres
+export const toGlobalX = (x) => x + ORIGIN_REF.x, toGlobalZ = (z) => z + ORIGIN_REF.z;
+export const toLocalX = (x) => x - ORIGIN_REF.x, toLocalZ = (z) => z - ORIGIN_REF.z;
+
+const seedOf = (s) => {
+  if (Number.isFinite(s)) return Math.abs(Math.floor(s)) % 1000000;
+  let h = 2166136261; for (const ch of String(s ?? '')) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  return h % 1000000;
+};
+const isPt = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
+/** A voyage in one shape: { seed (integer under 1e6), from, to (global m), T0 (weather time of departure), day, dir (FROM, rad) }, or null. */
+export function normVoyage(v) {
+  if (!v || !isPt(v.from) || !isPt(v.to)) return null;
+  const T0 = Number.isFinite(v.T0) ? v.T0 : (Math.max(1, Math.floor(v.day) || 1) - 1) * DAY_SECONDS + (Number.isFinite(v.time) ? v.time : 0);
+  const dir = Number.isFinite(v.prevailingDir) ? v.prevailingDir : Number.isFinite(v.dir) ? v.dir : (regionClimate()?.prevailingDir ?? CLIMATE.prevailingDir);
+  return { seed: seedOf(v.seed ?? v.id), from: { x: v.from.x, z: v.from.z }, to: { x: v.to.x, z: v.to.z }, T0, day: Math.floor(T0 / DAY_SECONDS) + 1, dir };
+}
+
+/** The voyage's fronts, a pure function of the voyage and its day. Positions are global metres, times are weather time:
+ *  { id, leg, along (m from the start), x, z (where it crosses the route), Tc (when), Ta, Tb (its life), dx, dz (drift, toward),
+ *  speed, r (half-depth), len (half-length), e (peak severity), veer (rad) }. */
+export function routeFronts(voyage) {
+  const v = normVoyage(voyage);
+  if (!v) return [];
+  const F = FRONTS, ex = v.to.x - v.from.x, ez = v.to.z - v.from.z, dist = Math.hypot(ex, ez);
+  const legs = Math.max(1, Math.ceil(dist / F.leg - 1e-9)), toward = v.dir + Math.PI, dx = Math.sin(toward), dz = Math.cos(toward);
+  const h = (a, b) => hash(v.seed * 0.001 + 0.37, v.day * 1.3 + a * 7.1, b * 3.3 + 0.5);   // seeded by voyage and day
+  const out = [];
+  for (let L = 0; L < legs; L++) {
+    const legLen = Math.min(F.leg, dist - L * F.leg), n = 1 + Math.min(2, Math.floor(h(L, 1) * 3));
+    for (let k = 0; k < n; k++) {
+      const q = 10 * L + k, along = L * F.leg + legLen * (k + 0.15 + 0.7 * h(q, 2)) / n, u = dist > 0 ? along / dist : 0;
+      const Tc = v.T0 + along / F.pace + h(q, 3) * F.late, r = lerp(F.depth[0], F.depth[1], h(q, 4));
+      out.push({ id: out.length + 1, leg: L, along, x: v.from.x + ex * u, z: v.from.z + ez * u, Tc, Ta: Tc - F.life / 2, Tb: Tc + F.life / 2,
+        dx, dz, speed: lerp(F.drift[0], F.drift[1], h(q, 5)), r, len: r * F.stretch, e: lerp(F.e[0], F.e[1], Math.pow(h(q, 6), 1.3)), veer: (h(q, 7) * 2 - 1) * F.veer });
+    }
+  }
+  return out;
+}
+/** Where a front's middle is at weather time T (global metres). */
+export function frontCentre(f, T, out = { x: 0, z: 0 }) { const s = f.speed * (T - f.Tc); out.x = f.x + f.dx * s; out.z = f.z + f.dz * s; return out; }
+const _ff = { sigma: 0, veer: 0 };
+/** The fronts' own weather at a GLOBAL place: out.sigma (0..1), out.veer (rad). */
+export function frontField(gx, gz, T, fronts, out = { sigma: 0, veer: 0 }) {
+  let sigma = 0, veer = 0;
+  for (const f of fronts) {
+    if (T <= f.Ta || T >= f.Tb) continue;
+    const s = f.speed * (T - f.Tc), ox = gx - (f.x + f.dx * s), oz = gz - (f.z + f.dz * s);
+    const a = ox * f.dx + oz * f.dz, c = ox * f.dz - oz * f.dx, d = Math.hypot(a / f.r, c / f.len);
+    if (d >= 1) continue;
+    const w = (1 - sstep(0.35, 1, d)) * Math.sqrt(Math.sin(Math.PI * (T - f.Ta) / (f.Tb - f.Ta)));
+    sigma = Math.max(sigma, w * f.e);
+    veer += w * (f.veer + 0.4 * clamp(a / f.r, -1, 1));   // ahead of the front (a < 0) the wind backs, behind it veers
+  }
+  out.sigma = Math.min(1, sigma); out.veer = clamp(veer, -1.1, 1.1);
+  return out;
+}
+/** The swell on a voyage at weather time T: 1.1..1.4, changing slowly from day to day (seeded by the voyage). */
+export function swellAt(v, T) {
+  const d = T / DAY_SECONDS, n = Math.floor(d), u = d - n, s = u * u * (3 - 2 * u);
+  const a = hash(v.seed * 0.001, n, 11), b = hash(v.seed * 0.001, n + 1, 11);
+  return clamp(lerp(FRONTS.swell[0], FRONTS.swell[1], lerp(a, b, s)), FRONTS.swell[0], FRONTS.swell[1]);
+}
+const frontKind = (e) => kindOf(e, 0);
+const KIND_WORDS = { breezy: 'a freshening breeze', squall: 'squalls and rain', storm: 'a storm' };
+const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+/** The planner's forecast of a voyage: { fronts: [{ km, day, kind, veerDeg }], text } (text is one plain sentence). */
+export function routeForecast(voyage) {
+  const fr = routeFronts(voyage), list = fr.map((f) => ({ km: Math.round(f.along / 1000), day: Math.floor(f.Tc / DAY_SECONDS) + 1, kind: frontKind(f.e), veerDeg: Math.round(f.veer * 180 / Math.PI) }));
+  if (!list.length) return { fronts: list, text: '' };
+  const n = list.length, head = `${NUM_WORDS[n] || n} front${n === 1 ? '' : 's'} on the way`;
+  const parts = list.map((f) => `${KIND_WORDS[f.kind] || 'a front'} about ${f.km} km out on day ${f.day}`);
+  return { fronts: list, text: `${head}: ${parts.join(', ')}.` };
+}
 
 // ───────────────────────── Rain: streaks wrapped around the camera, all on the GPU ─────────────────────────
 const RAIN_N = 5200, RAIN_BOX = new THREE.Vector3(46, 28, 46);
@@ -391,6 +497,27 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
   const snap = { t: 0, f: 0, r: 0, p: 0 };   // reused snapshot object
   let seed = 20261203;
+  // The voyage (task 3.2): { v (normVoyage), fronts (routeFronts), remote (set by the host's snapshot) } or null for no voyage.
+  let voy = null;
+  // a local place: the cells read it region-local (task 1.1), the fronts globally
+  const sampleHere = (x, z, T, out) => sample(x + regionDX(), z + regionDZ(), T, out, voy ? voy.fronts : null, toGlobalX(x), toGlobalZ(z));
+  const _fg = { sigma: 0, veer: 0 };
+  /** The barometer's word about a voyage front coming to (x, z) within FRONTS.glass.ahead, or ''. Quiet once it is overhead. */
+  function frontNote(x, z) {
+    if (!voy || forced) return '';
+    const G = FRONTS.glass, gx = toGlobalX(x), gz = toGlobalZ(z);
+    if (frontField(gx, gz, T, voy.fronts, _fg).sigma >= G.sigma) return '';
+    for (let k = G.step; k <= G.ahead + 1e-9; k += G.step) {
+      const s = frontField(gx, gz, T + k, voy.fronts, _fg).sigma;
+      if (s < G.sigma) continue;
+      let peak = s;
+      for (let j = k; j <= k + 3 * DAY_SECONDS / 24; j += G.step) peak = Math.max(peak, frontField(gx, gz, T + j, voy.fronts, _fg).sigma);
+      const what = KIND_WORDS[kindOf(peak, 0)] || 'a freshening breeze', hrs = Math.round(k / (DAY_SECONDS / 24));
+      return hrs <= 1 ? `The glass is falling fast. A front is close: ${what} within the hour, and the wind will shift.`
+        : `The glass is falling. A front is due in about ${hrs} hours: ${what}, and the wind will shift.`;
+    }
+    return '';
+  }
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
   const isGuest = () => !!net && net.mode === 'guest';
@@ -434,7 +561,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   // ---- rogue waves (rogue.js) and waterspouts (waterspouts.js): made here, stepped in update, shared in snapshot
   const rogue = createRogue({ scene, ocean, boat, player, net, rnd,
     sea: { sigma: () => cur.sigma, wave: () => cur.wave, shelter: () => shelter, windDir: () => W.wind.dir, time: () => T } });
-  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sampleLocal, cellAt: cellLocal, cells: WET_CELLS, drift: PREVAILING_TOWARD,
+  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sampleHere, cellAt: cellLocal, cells: WET_CELLS, drift: PREVAILING_TOWARD,
     quiet: () => forced != null && forced !== 'storm' && forced !== 'squall' });   // forced fair weather (Creative, tests): no spouts of its own
   function rogues(dt, t) {
     if (!isGuest() && hostForced) { hostForced = false; forced = null; forcedVeer = 0; }   // the host left: back to the drifting fronts
@@ -446,17 +573,33 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   const offShift = onShift((dx, dz) => { L.x -= dx; L.z -= dz; bolt.shift(dx, dz); spindrift.shift(dx, dz); }, 'weather');
   group.userData.twOrigin = true;
 
+  /** Co-op, guest: the host's voyage (snapshot v), or none. Rebuilt only when it changes. */
+  function applyVoyage(a) {
+    if (!Array.isArray(a) || a.length < 7 || !a.every(Number.isFinite)) { if (voy && voy.remote) voy = null; return; }
+    const V = voy && voy.v;
+    if (V && V.seed === a[0] && Math.round(V.from.x) === a[1] && Math.round(V.from.z) === a[2] && Math.round(V.to.x) === a[3] && Math.round(V.to.z) === a[4]
+      && Math.round(V.T0 * 10) === a[5] && Math.round(V.dir * 1000) === a[6]) return;
+    const n = normVoyage({ seed: a[0], from: { x: a[1], z: a[2] }, to: { x: a[3], z: a[4] }, T0: a[5] / 10, prevailingDir: a[6] / 1000 });
+    voy = n ? { v: n, fronts: routeFronts(n), remote: true } : null;
+  }
+
   const weather = {
     state: W, group, audio, kinds: KINDS, offShift,
     rogues: rogue, spouts,             // rogue.js and waterspouts.js: the storm's two dangers
     get autoRogues() { return rogue.auto; }, set autoRogues(v) { rogue.auto = v; },   // tests may switch the storm's own rogue waves off
     /** What a barometer adds to its forecast about the storm dangers near (x, z), or '' (parts2.js: the glass). */
-    glassNote(x, z) { return spouts.glassNote(x, z) || rogue.glassNote(); },
+    glassNote(x, z) { return spouts.glassNote(x, z) || rogue.glassNote() || frontNote(x, z); },
+    /** The open-sea voyage (task 3.2): set it on leaving a region, null on landfall. Returns the fronts. */
+    setVoyage(v) { const n = normVoyage(v); voy = n ? { v: n, fronts: routeFronts(n), remote: false } : null; return voy ? voy.fronts : []; },
+    get voyage() { return voy ? voy.v : null; },
+    get fronts() { return voy ? voy.fronts : []; },
+    /** The planner's forecast for a voyage (default: the one under way). */
+    forecast(v) { return routeForecast(v || (voy && voy.v)); },
     get forced() { return forced; },
     get time() { return T; },
     get rogueActive() { return rogue.active; },
     get shelter() { return shelter; },
-    at(x, z, when = T) { const o = sampleLocal(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ()); return o; },
+    at(x, z, when = T) { const o = sampleHere(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ()); return o; },
     onWave(fn) { return rogue.onWave(fn); },
     force(kind, opts = {}) {
       forced = kind && FORCE[kind] ? kind : null;
@@ -479,13 +622,15 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // (region-local: origin.js; at home exactly the focus)
       const fx = (focus ? focus.x : 0) + regionDX(), fz = (focus ? focus.z : 0) + regionDZ();
       if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; }
-      else sample(fx, fz, T, tgt);
+      else sample(fx, fz, T, tgt, voy ? voy.fronts : null, toGlobalX(focus ? focus.x : 0), toGlobalZ(focus ? focus.z : 0));
 
       const s = tgt.sigma, f = tgt.fog;
       // Shelter: close in to an island the big seas lie down (docks and beaches are not swamped), the wind does not.
       shelter = s > 0 ? sstep(0, 350, islandNear(fx, fz).dist) : 1;
       const open = WAVE_K(s);
-      const speedK = WIND_K(s) * (1 - 0.5 * f), wave = (1 + (open - 1) * (0.18 + 0.82 * shelter)) * (1 - 0.3 * f), chop = 1 + 1.6 * s - 0.4 * f;
+      const speedK = WIND_K(s) * (1 - 0.5 * f), chop = 1 + 1.6 * s - 0.4 * f;
+      let wave = (1 + (open - 1) * (0.18 + 0.82 * shelter)) * (1 - 0.3 * f);
+      if (voy && !forced) wave = Math.max(wave, swellAt(voy.v, T));   // the ocean swell under way: at least 1.1..1.4 (no voyage: untouched)
       const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f), rainT = sstep(0.27, 0.6, s), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
       if (first) {
         first = false;
@@ -529,6 +674,12 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
         if (!Array.isArray(snap.l)) snap.l = [0, 0, 0, 0, 0];
         const l = snap.l; l[0] = L.id; l[1] = Math.round(L.x); l[2] = Math.round(L.z); l[3] = Math.round(L.T0 * 10); l[4] = L.seed;
       } else snap.l = 0;
+      // The voyage, so guests run the same fronts: [seed, from x, from z, to x, to z, departure weather time x10, prevailing x1000].
+      // Only while one is set (the home snapshot is byte for byte as before).
+      if (voy) {
+        const V = voy.v; if (!Array.isArray(snap.v)) snap.v = [0, 0, 0, 0, 0, 0, 0];
+        const a = snap.v; a[0] = V.seed; a[1] = Math.round(V.from.x); a[2] = Math.round(V.from.z); a[3] = Math.round(V.to.x); a[4] = Math.round(V.to.z); a[5] = Math.round(V.T0 * 10); a[6] = Math.round(V.dir * 1000);
+      } else if (snap.v !== undefined) delete snap.v;
       return snap;
     },
     /** Co-op, guest: follow the host's weather. Safe with anything (bad data is ignored). */
@@ -546,6 +697,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       hostForced = !!forced;
       const est = guest.t + (simT - guest.at);
       rogue.apply(s.r, est, simT); spouts.apply(s.p);
+      applyVoyage(s.v);
       const l = s.l;
       if (Array.isArray(l) && l.length >= 5 && l.every(Number.isFinite) && l[0] !== L.seen) {
         L.seen = l[0];

@@ -13,6 +13,10 @@
 //   voyage.start() / stop(why?, text?)   -> { ok, text };  voyage.canStart() -> { ok, text }; voyage.on; voyage.watch (the saved state)
 //   voyage.cruiseSpeed()   m/s for the world chart's planner (worldchart.js cruiseSpeed hook): the polar over the reaching angles
 //   voyage.polarNow()      { speed, lee, twa } for the boat as she is now;  voyage.key(code) a key press while on watch
+//   Weather (task 3.2): a watch with a destination (g.voyage.dest, global metres, or a waypoint in the current region) gives the
+//   weather its route (weather.setVoyage): route fronts and the ocean swell. g.voyage.route keeps that route for the voyage. With no
+//   destination, or a waypoint in another region (its `at` is not known here yet), nothing is set. A front arriving ends the watch
+//   through the weather check below (the sea worsening by PASSAGE.sigmaRise), as any change in the weather does.
 // Save: the watch lives in state.g.voyage.watch (voyage-rules.js cleanWatch). With no voyage between regions under way, a watch makes
 // g.voyage for its own time and puts it back to null when it ends. Off watch nothing here touches the boat: the trace is unchanged.
 import POLARS from './voyage-polars.json' with { type: 'json' };
@@ -20,7 +24,7 @@ import { PASSAGE, polar, cruise, watchHeading, advance, landDistance, shoalAlong
 import { islands as regionIslands, REGION } from './region.js';
 import { ensureChart, openLeg, gameSecond } from './worldchart-rules.js';
 import { DAY_SECONDS } from './state.js';
-import { onShift } from './origin.js';
+import { onShift, ORIGIN } from './origin.js';
 
 const MENU_KEYS = new Set(['Escape', 'KeyP', 'KeyM', 'KeyJ', 'KeyI', 'Tab', 'KeyH', 'F2', 'F3', 'F9', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);
 
@@ -46,6 +50,30 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   function cruiseSpeed() {
     const T = boat.tune || {}, w = windNow(clockT);
     return cruise(polars, tierId(), w.speed, { drive: boat.driveMult, reef: boat.reef, hull: (T.hull || 1) * waterK(), lee: T.lee });
+  }
+
+  // ---- the voyage's weather (task 3.2) ----
+  let wxSet = false;
+  const isXZ = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
+  /** Where the voyage is bound, in global metres, or null. */
+  function destination() {
+    const v = V();
+    if (v && isXZ(v.dest)) return { x: v.dest.x, z: v.dest.z };
+    const wp = state.g.waypoint;
+    if (!isXZ(wp) || (wp.region && wp.region !== REGION.id)) return null;   // another region's harbour: skipped (see above)
+    const at = (REGION.pkg && REGION.pkg.at) || { x: 0, z: 0 };
+    return { x: at.x + wp.x, z: at.z + wp.z };
+  }
+  function syncWeather() {
+    if (!weather || typeof weather.setVoyage !== 'function') return;
+    const v = V(), to = v ? destination() : null;
+    if (!v || !to) { if (wxSet) { weather.setVoyage(null); wxSet = false; } return; }
+    const r = v.route;
+    if (!r || !isXZ(r.from) || !isXZ(r.to) || r.to.x !== to.x || r.to.z !== to.z) {
+      v.route = { from: { x: Math.round(boat.position.x + ORIGIN.x), z: Math.round(boat.position.z + ORIGIN.z) }, to, day: state.g.day, time: Math.floor(state.g.time || 0) };
+    }
+    const R = v.route;
+    weather.setVoyage({ seed: v.seed, from: R.from, to: R.to, day: R.day, time: R.time }); wxSet = true;
   }
 
   // ---- the watch ----
@@ -81,6 +109,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     run.enc0 = new Set(encounters && encounters.active ? encounters.active : []);   // a new one ends the watch
     if (!state.g.voyage) { state.g.voyage = { from: REGION.id, to: null, seed: (state.g.day * 7919 + Math.floor(state.g.time)) >>> 0, day0: state.g.day, stores: null, legKm: 0 }; W.made = true; }
     state.g.voyage.watch = W;
+    syncWeather();   // route fronts and the swell, when the voyage has a destination
     if (!resumed && chart && chart.beginLeg && !openLeg(ensureChart(state.g))) { try { chart.beginLeg({ from: REGION.pkg ? REGION.pkg.name : REGION.id, to: 'the open sea' }); W.leg = true; } catch (e) { W.leg = false; } }
     if (chart && chart.recordPoint) chart.recordPoint();
     if (travel) travel.pace = factor;   // travel.js counts a route sailed under a watch in game seconds
@@ -112,6 +141,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (W.leg && chart && chart.endLeg) { try { chart.endLeg({ hrs: Math.round((gameSecond(state.g) - W.t0) / (DAY_SECONDS / 24) * 10) / 10 }); } catch (e) { /* the log is a record only */ } }
     const v = V();
     if (v) { v.legKm = Math.round(((v.legKm || 0) + W.km) * 100) / 100; if (W.made) state.g.voyage = null; else v.watch = null; }
+    syncWeather();   // a voyage made for this watch is over: no fronts, no swell
     syncMenu(); showBanner(false);
     if (text !== null) say(text || 'You take the helm. The watch is over.');
     return { ok: true, why, text };
@@ -168,7 +198,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     begin(W, { resumed: true });
     return true;
   }
-  if (state.on) state.on('load', () => resume());
+  if (state.on) state.on('load', () => { resume(); syncWeather(); });   // (a voyage under way between watches keeps its fronts)
 
   // ---- the pause menu entry and the banner ----
   const extra = { label: 'Stand a watch', sub: `The vane holds her course and time runs ${factor} times faster`, run: () => { if (menu && menu.close) menu.close(); setTimeout(() => (run.on ? stop('key') : start()), 0); } };
@@ -201,6 +231,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   return {
     update(dt, t) { if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume,
+    syncWeather, destination,
     get on() { return run.on; }, get watch() { return run.on ? run.W : null; }, get lastWhy() { return run.why; },
     debug: { run, conditions },
   };
