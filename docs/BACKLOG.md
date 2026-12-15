@@ -1552,3 +1552,12 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   crossing (4.1).
 - Browser checks owed on Colin's PC: a real sail out of home with AUTO_SHIFT on to the proving ground and back, watching
   for hitches at the rings and for anything of the home sea drawn away.
+
+## Home island rock pools (tide.mjs failing on main)
+- Symptom: tests/shore/tide.mjs failed 2 checks (only 2 rock pools on the home island, so "at least 3" and "most on a level bench" failed).
+- Cause: 90ffc72 (Rock kit) set the home shore's `rockSize` to 0.75. `dressShore` draws the pebble roll only when a rock is
+  under 1.2 m (`s < 1.2 && rng() < 0.3`), so smaller rocks draw more numbers from the island's rng and every later pool
+  candidate shifts. The home shore had 8 candidate sites at size 1.0 and 2 at size 0.75. Nothing was misplaced; the pools simply
+  went to chance. The test is right.
+- Fix: islands/home.js `pools: 2` (was 1), giving 7 pools. The rng coupling in shore.js was left alone because changing it
+  would reshuffle every island's rocks; a pool roll on its own rng would remove the coupling for good.
