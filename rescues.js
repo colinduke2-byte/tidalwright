@@ -172,7 +172,56 @@ export function cleanRescueSave(r) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k, d]) => WATCH.has(k) && Number.isFinite(d))) : {});
   let inc = o.inc && typeof o.inc === 'object' && WATCH.has(o.inc.ref) && Number.isFinite(o.inc.x) && Number.isFinite(o.inc.z) ? { ...o.inc } : null;
   if (inc) { inc.step = Math.max(0, Math.min(3, inc.step | 0)); if (!Number.isFinite(inc.sink)) inc.sink = TUNE.sinkSeconds; if (inc.towing) inc.towing = false; }
-  return { v: 1, inc, saved: obj(o.saved), ships: obj(o.ships), fail: obj(o.fail), lastCheck: Number.isFinite(o.lastCheck) ? o.lastCheck : -1, n: Number.isFinite(o.n) ? o.n : 0 };
+  const out = { v: 1, inc, saved: obj(o.saved), ships: obj(o.ships), fail: obj(o.fail), lastCheck: Number.isFinite(o.lastCheck) ? o.lastCheck : -1, n: Number.isFinite(o.n) ? o.n : 0 };
+  const cast = castOf(o.cast); if (Object.keys(cast).length) out.cast = cast;   // Phase 11 (3.4): castaways taken aboard on a voyage (absent until one is)
+  return out;
+}
+
+// ───────────────────────── Phase 11 (3.4): castaways on the open sea ─────────────────────────
+// encounters.js puts out a raft on a voyage, far from any home rescue site; these are who may be on it. Taking one aboard is
+// recorded in state.g.people.r.cast { id: day } (cleanRescueSave keeps it) and pays their thanks into your purse. They do not
+// join the roster: they are set ashore at your next landfall. Pure functions, no rescues instance needed (and none runs away
+// from home: this module is home-bound).
+export const CASTAWAYS = [
+  { id: 'orrin', name: 'Orrin Vale', days: 6, reward: 90,
+    look: { palette: { skin: '#e0a882', skinShade: '#c28a64', hair: '#6a4a2e', shirt: '#9a8a6a', stripe: '#e9e2d0', trim: '#e9e2d0', shorts: '#4a4038', accent: '#c96f4a' }, hair: 'tousle', hat: false, top: 'camp', sleeve: 'elbow', legs: 'trousers', feet: 'bare', face: { eyes: 'narrow', brows: 'thick', beard: 'full' } },
+    story: 'My cutter opened her seams in a cross sea six days ago. I lashed her hatch covers together and waited.',
+    thanks: 'He presses his last coins into your hand and asks to be set ashore wherever you make land.' },
+  { id: 'wenna', name: 'Wenna Tull', days: 3, reward: 70,
+    look: { palette: { skin: '#f0c4a0', skinShade: '#d8a07c', hair: '#c4572e', shirt: '#2f6f8c', stripe: '#f6efe0', trim: '#f6efe0', shorts: '#3b4a5c', accent: '#f2c14e' }, hair: 'pony', hat: 'bandana', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', face: { eyes: 'almond', brows: 'fine', freckles: true, lashes: true } },
+    story: 'A squall knocked our schooner flat and I went over with the dinghy grating. The others were picked up. I was not.',
+    thanks: 'She pays you from a purse sewn into her jacket and says she will stand a watch if you need one.' },
+  { id: 'jory', name: 'Jory Penhale', days: 9, reward: 120,
+    look: { palette: { skin: '#b97a50', skinShade: '#9c6040', hair: '#17161a', shirt: '#e6dcc4', stripe: '#8a6a4a', trim: '#8a6a4a', shorts: '#2e3a4a', accent: '#2e6fa8' }, hair: 'crop', hat: 'cap', top: 'vest', sleeve: 'none', legs: 'shorts', feet: 'bare', face: { eyes: 'round', brows: 'soft', beard: 'stubble' } },
+    story: 'Nine days on this raft. I caught rain in my shirt and a fish every second day. I counted the days on the mast.',
+    thanks: 'He gives you the coins he was saving for a new boat. He says the sea can keep the old one.' },
+  { id: 'mairi', name: 'Mairi Lusk', days: 2, reward: 60,
+    look: { palette: { skin: '#f6cfae', skinShade: '#e2a987', hair: '#d9b25f', shirt: '#b8433a', stripe: '#fff6dc', trim: '#fff6dc', shorts: '#6b4a32', accent: '#27b3a6' }, hair: 'bob', hat: true, top: 'camp', sleeve: 'short', legs: 'trousers', feet: 'sandal', face: { eyes: 'almond', brows: 'arched', lashes: true } },
+    story: 'Our mast came down in the night and the hull went with it by morning. I only had time to cut the raft free.',
+    thanks: 'She pays you for the passage and promises a hot meal at her sister\'s house if you ever put in there.' },
+  { id: 'teague', name: 'Teague Morrow', days: 5, reward: 80,
+    look: { palette: { skin: '#c98d62', skinShade: '#a8704a', hair: '#ece8e0', shirt: '#465c6e', stripe: '#c3d3dc', trim: '#c3d3dc', shorts: '#3a3028', accent: '#d8a83a' }, hair: 'crop', hat: 'cap', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', face: { eyes: 'narrow', brows: 'thick', nose: 'broad', beard: 'full' } },
+    story: 'I was fishing alone when fire took the cabin. I put out what I could and floated off on what would not burn.',
+    thanks: 'He pays you what he has and says the next fish you sell him at any market is at double the price.' },
+];
+const CAST_IDS = new Set(CASTAWAYS.map((c) => c.id));
+const castOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k, d]) => CAST_IDS.has(k) && Number.isFinite(d))) : {});
+/** The castaway on a raft: one not yet taken aboard (saved state g), chosen with rand(); all taken, any of them. */
+export function pickCastaway(rand, g = null) {
+  const taken = castOf(g && g.people && g.people.r && g.people.r.cast);
+  const left = CASTAWAYS.filter((c) => !taken[c.id]), from = left.length ? left : CASTAWAYS;
+  return from[Math.min(from.length - 1, Math.floor(rand() * from.length))];
+}
+/** Take the castaway `id` aboard: recorded in g.people.r.cast (the rescues save, mutated in place so a running rescues
+ *  instance keeps its object), and their thanks paid. Returns { name, story, thanks, reward } or null for an unknown id. */
+export function takeCastaway(state, id) {
+  const c = CASTAWAYS.find((o) => o.id === id); if (!c || !state || !state.g) return null;
+  const g = state.g;
+  if (!g.people || typeof g.people !== 'object') g.people = {};
+  if (!g.people.r || typeof g.people.r !== 'object') g.people.r = cleanRescueSave(null);
+  const r = g.people.r; r.cast = castOf(r.cast); r.cast[c.id] = g.day | 0 || 1;
+  if (c.reward > 0) { if (typeof state.addMoney === 'function') state.addMoney(c.reward); else g.money = Math.round((g.money || 0) + c.reward); }
+  return { name: c.name, story: c.story, thanks: c.thanks, reward: c.reward };
 }
 
 const CARD8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];

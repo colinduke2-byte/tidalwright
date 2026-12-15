@@ -1358,6 +1358,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
   }
   if (state.on) state.on('load', () => { for (const s of sections) if (s.state !== 'far') disposeSection(s); nearP = null; restoreFloating(); });
   restoreFloating();
+  if (state.on) state.on('salvage', restoreFloating);   // Phase 11 (3.4): a piece lifted from a derelict at sea (encounters.js) joins what is in tow
 
   // ---------- per frame ----------
   let nearT = 0;

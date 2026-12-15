@@ -196,6 +196,23 @@ export function trimTrader(T, twa, wind, night) {
   T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
 }
 
+// Phase 11 (3.4): the ketch met on a voyage (encounters.js, the open-sea table).
+/** Becalmed: no wind in her sails, so they hang amidships and slat slowly as she rolls on the swell. t: seconds. */
+export function becalmTrader(T, t, night = 0) {
+  for (let i = 0; i < T.pivots.length; i++) {
+    const p = T.pivots[i], a = 0.07 * Math.sin(t * 0.55 + i * 1.9) + 0.03 * Math.sin(t * 1.3 + i);
+    p.g.rotation.y = a; p.g.scale.x = 1;
+  }
+  swingSync(T.hull);
+  T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
+}
+/** A derelict: her sails and booms gone (each pivot hidden, so the batch draws none of them), lamps dark. */
+export function dismastTrader(T) {
+  for (const p of T.pivots) p.g.visible = false;
+  swingSync(T.hull);
+  T.lampMat.color.setRGB(0.03, 0.025, 0.02);
+}
+
 // ───────────────────────── Phase 7: the far version of a trading ship ─────────────────────────
 // Numbers of the far model, in one place.
 export const FAR = {

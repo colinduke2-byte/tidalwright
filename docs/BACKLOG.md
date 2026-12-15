@@ -1285,3 +1285,22 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   their boat positions.
 - Unchecked: the islands in the browser (no loader yet), and whether trails.js and flora.js finishing hooks, which run on every
   island built in the page, leave a test island alone (2.2's gate).
+
+## Phase 11 task 3.4: open-sea encounters and the voyage trader (wip/p11-seaenc, 15 December 2026)
+- encounters.js has a second table, `SEA_KINDS`, rolled instead of the home one away from home (regiongate.js `atHome()` false),
+  or on a voyage (`g.voyage`) outside the home square: a whale pod crossing ahead, a becalmed trader who sells water (two lots of
+  4 crew-days at 60 coins), a derelict (a strongbox; with a wrecks.js lift bag her swivel gun or cannon goes into tow in the
+  wrecks save, sold at home), a castaway raft (rescues.js `CASTAWAYS`, kept in `g.people.r.cast`, paid thanks, not on the roster),
+  a squall line (now and then with a hand-made waterspout from weather.spouts), land birds flying toward the nearest shore (said
+  against the bow with wayfinder.js `relWords`, so fair in Wayfinder mode) and a bottle with a note (`g.bottles`).
+- Home is unchanged: the same KINDS (pinned hash), the same random numbers. Checked side by side against main with one seeded
+  random stream over 30,000 s of play at home: the same 61 starts and ends and the same 4741 random calls.
+- For voyage.js (3.1): poll `encounters.seaActive()` (ids running) to end passage mode, or listen to `encounters.onSea(fn)` /
+  state event `seaEncounter` ({ id, name, phase start, act or end, outcome, x, z }). `encounters.setLand(fn)` points the birds at
+  the destination; `encounters.seaSeed(n)` seeds the rolls (default `g.voyage.seed`). The stores go through `voyageStores()` and
+  `addStores()`, which fill in a missing `stores`; with no voyage the trader sells nothing.
+- Each open-sea encounter has `shift(dx, dz)` for the moving origin (wip/p11-shift ends those without one).
+- Left out: the squall changes no wind or rain (weather.js is 3.2's), the journal's toast and list know only the home encounters
+  (journal.js still counts the new ids), co-op guests replay the host's sea encounters but buy and take aboard for themselves.
+- Found on main, not changed (home must stay as it is): makeWhale starts its depth check at `worst = 0`, so a humpback never
+  starts by chance, only when forced (encounters.js `let worst = 0` before `Math.max` over negative depths).
