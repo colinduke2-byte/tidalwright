@@ -1561,7 +1561,9 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   the chart, the nav station): a deck watch in a box; a brass-bound gimballed box; then a two-dial teak case. Hold: two barrels
   lashed on a chock; casks lying in a rack; then a second tier, copper hoops and a bundle of spare staves.
 - Not drawn: the sloop's log line (the cockpit runs to her transom) and the yacht's chronometer (no clear house face away from
-  her door). The parts still work there. The hold's texts speak of tanks under the sole; the model shows casks on deck.
-- Placement is clip-free at levels 1, 2 and 3 with figureheads 0 to 3 (big-clip-node, clip.mjs with the cabins, and a
+  her door). The parts still work there. The hold's names and texts now describe the casks on deck (they spoke of tanks below).
+- The sloop's best hold leaves out the upper tier ('low' in VPLACE): her boom sweeps low over the roof when reefed (full
+  big-clip-node found it; --quick does not try that case).
+- Placement is clip-free at levels 1, 2 and 3 with figureheads 0 to 3 (big-clip-node full, clip.mjs with the cabins, and a
   level-capped run). tests/row/clear.mjs takes `ROWUP=voyage` or `ROWUP=all`. All oars clear.
 - Left for Colin's PC: how the parts look in play, and whether the chronometer should move into the cabins' interiors.
