@@ -200,18 +200,21 @@ const met = (where, hour, mode, secs, id, day) => { const r = encRig({ day, hour
   let b = null, day = 3; for (; day < 30 && !b; day++) for (let k = 0; k < 7 && !b; k++) b = EN.bubbleBout(B, day, k); day--;
   const r = encRig({ day: b.day, hour: b.start - 0.02, x: b.x + 60, z: b.z, mode: 'helm' });
   const balls = []; let maxY = -99, maxOpen = 0, maxParts = 0, ring = false, ball = false, said = [];
+  const breach = [], slant = [];   // per whale: when its head first breaks the surface, and its pitch then
   r.player.say = (t) => said.push(t);
   for (let i = 0; i < 140; i++) {
     r.step(0.5, 0.5);
     const E = r.enc.get('bubblenet'); if (!E) continue;
     const D = E.debug; maxParts = Math.max(maxParts, D.parts);
     if (D.T > 9 && D.T < 14) ring = ring || D.parts > 40;
-    for (const w of D.whales) { maxY = Math.max(maxY, w.y); maxOpen = Math.max(maxOpen, w.open); }
+    D.whales.forEach((w, k) => { maxY = Math.max(maxY, w.y); maxOpen = Math.max(maxOpen, w.open); if (breach[k] == null && w.lunging && w.y > -2.5 && w.open > 0.5) { breach[k] = D.T; slant[k] = w.pitch; } });
     balls.length = 0; for (const f of BD.BALL_SOURCES) f(r.boat.position.x, r.boat.position.z, balls); if (balls.length) ball = true;
   }
   ok('the bubble net starts for a boat near the bout', r.starts.some(([id]) => id === 'bubblenet'), r.starts);
   ok('the ring of bubbles rises before the lunge (bubbles and foam drawn)', ring, { maxParts });
   ok('the whales lunge up through it with their jaws open', maxY > -1.5 && maxOpen > 0.9, { maxY, maxOpen });
+  ok('each lunges at a slant (30 to 60 degrees, a lateral one lower), not upright', slant.length >= 3 && slant.every((p) => p > 0.44 && p < 1.06), slant);
+  ok('they break the surface at different moments and angles, not as a row', breach.length >= 3 && Math.max(...breach) - Math.min(...breach) >= 0.9 && Math.max(...slant) - Math.min(...slant) > 0.08, { breach, slant });
   ok('the gulls get a bait ball over the net while it runs, and none after', ball && BD.BALL_SOURCES.size === 0 && !r.enc.active.includes('bubblenet'), { sources: BD.BALL_SOURCES.size, active: r.enc.active });
   ok('the player is told what it is the first time', said.some((s) => /ring of bubbles/.test(s)), said);
   r.enc.dispose();
