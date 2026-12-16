@@ -57,6 +57,10 @@ const FAR_DAY = 7;
 export const FAR_RUMOURS = [
   { region: 'coral', name: 'The far coral chain',
     text: (dir, km) => `"A trader's mate swore to me there are coral islands about ${km} km ${dir} of here: a great ring of reef round a lagoon, and water so clear you can see your anchor on the bottom. Carry water and food for two days if you go."` },
+  // Phase 13 (3.1): the cold north. `from`: Tam has not heard of it before that day, so the home rumours stay as they were until then;
+  // from it he tells it first (after the chain, when both are untold: the far rumours go in this order).
+  { region: 'north', name: 'The cold north', from: 10,
+    text: (dir, km) => `"When I was whaling we went ${dir} once, about ${km} km, to a cold coast: a long fjord between snowy walls, ice drifting out of it, and a fishing town at the mouth. Take stores for two days and something warm to wear."` },
 ];
 
 // The people of Gullhaven. stops: named spots (see layout.spots) they walk between by day. home: the door they go in at (layout.doors),
@@ -1150,8 +1154,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const list of extra.rumourMods) for (const r of list) if (r && r.id && r.text) out.push({ src: 'module', x: NaN, z: NaN, ...r, id: 'mod-' + r.id });
     for (const F of FAR_RUMOURS) {   // Phase 12 (3.1): the far seas, until the region is on the world chart
       const K = KNOWN.find((k) => k.id === F.region), known = state.g.chart && state.g.chart.regions && state.g.chart.regions[F.region];
-      if (!K || (known && (known.state || known.explored))) continue;
-      out.push({ id: 'far-' + F.region, src: 'farsea', region: F.region, name: F.name, x: NaN, z: NaN, timely: (state.g.day | 0) >= FAR_DAY,
+      if (!K || (known && (known.state || known.explored)) || (F.from && (state.g.day | 0) < F.from)) continue;
+      out.push({ id: 'far-' + F.region, src: 'farsea', region: F.region, name: F.name, x: NaN, z: NaN, timely: (state.g.day | 0) >= (F.from || FAR_DAY),
         text: F.text(bearingWord(GULL.x, GULL.z, K.at.x, K.at.z), Math.round(Math.hypot(K.at.x - GULL.x, K.at.z - GULL.z) / 10000) * 10) });
     }
     // rumour sources registered by other modules: town.addRumours({ source, list() -> [{ id, text, where?: {x, z}, heard? }], hear(id) })
@@ -1182,7 +1186,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const pool = rumourPool(); if (!pool.length) return { ok: false, reason: 'Nobody has anything new to tell tonight.' };
     const fresh = pool.filter((r) => !R.heard.includes(r.id) && !(r.key && state.g.found && state.g.found[r.key]));
     const far = fresh.filter((r) => r.region && r.timely), timely = fresh.filter((r) => r.timely), list = far.length ? far : timely.length ? timely : fresh.length ? fresh : pool, rng = mulberry(hash(`${state.g.day}|${(missions && missions.data().seed) || 0}`));
-    const r = list[Math.floor(rng() * list.length)];
+    const pick = Math.floor(rng() * list.length), r = far.length ? far[0] : list[pick];   // (the far seas in FAR_RUMOURS order, Phase 13 3.1; rng drawn as before)
     state.addMoney(-RUMOUR_PRICE); R.day = state.g.day;
     if (r.prov && typeof r.prov.hear === 'function') { try { r.prov.hear(r.orig); } catch (e) { /* ignore */ } }
     if (r.ev) { const E = get('events'); try { E && E.hear && E.hear(r.ev); } catch (e) { /* ignore */ } }

@@ -135,7 +135,7 @@ const FC = (v) => routeForecast(v);
 // ---- the journal lists the open-sea encounters ----
 { const st = createGameState(); const J = createJournal({ state: st, player: {}, camera: {} });
   const ids = SEA_ENCOUNTERS.map((E) => E.id);
-  ok('the open-sea table is the seven the plan names, and the coconuts of Phase 12 (3.1)', ids.join() === 'pod,seatrader,derelict,castaway,squall,landbirds,coconuts,bottle', ids.join());
+  ok('the open-sea table is the seven the plan names, the coconuts of Phase 12 (3.1) and the cold coast\'s ice and cold sea (Phase 13 3.1)', ids.join() === 'pod,seatrader,derelict,castaway,squall,landbirds,coconuts,bottle,bergybits,seacold', ids.join());
   ok('a first sighting of each open-sea encounter gives a toast naming it', (() => { for (const id of ids) st.emit('encounter', id); const t = J.pendingToasts(); return t.length === 4 || t.length >= 1; })());
   const st2 = createGameState(); const J2 = createJournal({ state: st2, player: {}, camera: {} });
   st2.emit('encounter', 'bottle'); st2.emit('encounter', 'bottle');

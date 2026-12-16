@@ -15,11 +15,12 @@
 import { UI, UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { ENCOUNTERS, SEA_ENCOUNTERS } from './encounters.js';
 import { isAction } from './controls-settings.js';
-import { isHome, onRegionChange } from './region.js';
+import { isHome, onRegionChange, home as homeRegion } from './region.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): the regions a voyage can reach
 import { chartById } from './charts.js';
+import { ORIGIN } from './origin.js';   // Phase 13 (3.1): where the boat is now, in global metres (the save's origin is written only on a save)
 import {
-  STEP, CRUISE_MS, ensureChart, noteRegion as noteRegionRule, regionState, listRegions, destinations, globalPos, decodePts, plan as planRule,
+  STEP, CRUISE_MS, ensureChart, noteRegion as noteRegionRule, regionState, listRegions, destinations, decodePts, plan as planRule,
   beginLeg as beginLegRule, addPoint, noteEncounter, forecastVoyage, forecastLine, endLeg as endLegRule, openLeg, fmtKm, fmtHours, fmtMin, gameSecond, logHTML,
 } from './worldchart-rules.js';
 
@@ -46,11 +47,26 @@ ${UI_BASE_CSS(ROOT)}
 
 export function createWorldChart({ state, map = null, boat = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, forecast = null, storesAboard = () => null, canOpen = () => true } = {}) {
   // Region 0 is described from the map (its bounds and the islands you have found), so this module need not import the home package or atlas.js.
-  const homePkg = () => ({ id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: map && map.bounds ? map.bounds.maxX : 8000,
-    approaches: (map && map.foundIslands ? map.foundIslands : []).map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) });
+  // Phase 13 (3.1): away from home the map is another region's chart, so its found islands are not home's. There the home harbours are
+  // the home package's harbours (its approaches: Driftwood Key and Gullhaven), then its other islands that the save's home fog
+  // (state.g.explored, map.js: ";i=" then ids joined by ".") lists as found; so the planner offers the way home from any sea, and a
+  // save loaded away has them too.
+  const homeFound = () => {
+    const H = homeRegion(), m = /;i=([^;]*)/.exec(String((state.g && state.g.explored) || '')), ids = new Set(m && m[1] ? m[1].split('.') : []);
+    const out = (H.approaches || []).slice(), have = new Set(out.map((a) => a.id));
+    for (const I of H.atlas.islands) if (ids.has(I.id) && !have.has(I.id)) out.push(I);
+    return out;
+  };
+  const homePkg = () => {
+    if (isHome() || !map) return { id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: map && map.bounds ? map.bounds.maxX : 8000,
+      approaches: (map && map.foundIslands ? map.foundIslands : []).map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) };
+    return { id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: homeRegion().half || 8000, approaches: homeFound().map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) };
+  };
   const others = packages.filter((p) => p && p.id !== 'home');
   const C = () => ensureChart(state.g);
-  const me = () => globalPos(state.g.world, boat ? boat.position.x : 0, boat ? boat.position.z : 0);
+  // The live origin, not state.g.world.origin: that is written only when the game saves, so between saves away from home it is stale
+  // and the planner's distance and the route log's points were off by the shifts since (Phase 13 3.1). At home both are 0.
+  const me = () => ({ x: ORIGIN.x + (boat ? boat.position.x : 0), z: ORIGIN.z + (boat ? boat.position.z : 0) });
   const regions = () => listRegions(C(), [homePkg(), ...others]);
 
   // ---- journal page: the voyages (journal.js addPage) ----
