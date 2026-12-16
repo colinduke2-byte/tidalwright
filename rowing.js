@@ -20,6 +20,7 @@ import { JUNK_ROW, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine: no sweeps (pairs 0), her own word for it
 import { BARQUE, onBarqueTier } from './barque.js';   // the four-masted barque: no sweeps either
 import { KETCH } from './ketch.js';
+import { FJORDBOAT, onFjordTier } from './fjordboat.js';   // the fjord boat's three pairs of oars (Phase 13 task 1.5)
 import { OUTRIGGER, onOutriggerTier } from './outrigger.js';   // the reef outrigger's paddles (Phase 12 task 1.6)   // the expedition ketch's sweeps (appended to ROW_TIERS)
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -85,6 +86,7 @@ onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's t
 onBrigTier((t) => { ROW_TIERS[t] = BRIG.row; });   // the brigantine: too big to row (brig.js)
 onBarqueTier((t) => { ROW_TIERS[t] = BARQUE.row; });   // the barque: too big to row (barque.js)
 onOutriggerTier((t) => { ROW_TIERS[t] = OUTRIGGER.row; });   // the reef outrigger: a pair of paddles over her gunwales (outrigger.js)
+onFjordTier((t) => { ROW_TIERS[t] = FJORDBOAT.row; });   // the fjord boat: three pairs of oars from tholes on her gunwale (fjordboat.js)
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {
   const tt = boat && boat.tune ? boat.tune.tier : undefined; if (Number.isInteger(tt) && tt >= 0 && tt < ROW_TIERS.length) return tt;
@@ -261,8 +263,9 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     for (let q = 1; q <= 8; q++) { const dz = out * q / 8; m = Math.max(m, (interp(D, D.W, lz + dz) - w0) / dz); }
     return m + 0.06;
   };
-  function stowPose(s, Lo, rad, RG, out, outDir) {
-    const st = RG.stow; out.set(s * st.x, st.y + rad, st.z); outDir.set(0, -(st.dip || 0), 1).normalize();   // dip: sloping down forward
+  function stowPose(s, Lo, rad, RG, out, outDir, pr = 0) {
+    const st = RG.stow, sx = st.at ? st.at[pr].x : st.x;   // (st.at: each pair's own place, the fjord boat's)
+    out.set(s * sx, st.y + rad, st.z); outDir.set(0, -(st.dip || 0), 1).normalize();   // dip: sloping down forward
   }
   const sH = new THREE.Vector3(), sD = new THREE.Vector3(), aD = new THREE.Vector3(), q4 = new THREE.Quaternion(), q0 = new THREE.Quaternion(), sc = new THREE.Vector3(), mI = new THREE.Matrix4(), mR = new THREE.Matrix4();
   let pinN = 0;
@@ -295,10 +298,10 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       const s = (i & 1) === 0 ? 1 : -1, e = (i & 1) === 0 ? effP : effS, back = e < -0.05, pr = i >> 1;
       const o = oars[i], rad = 0.034 * o.userData.th;
       let lz = cz + 0.72 + (P.z[pr] + 1.43);                // this oarlock's station (z is from the boat's origin with the helm at -2.15)
-      const sz = lz;                                         // the handles' station (the stroke path is laid out from it)
+      let sz = lz;                                           // the handles' station (the stroke path is laid out from it)
       if (pr === 0 && P.helm) lz -= P.helm;                  // the helm pair's lock sits aft of it (ROW_TIERS helm)
       let lx = s * (hb - 0.02), ly = cy + 0.27, raised = 0;
-      if (RG) { lx = s * RG.x; ly = RG.y; lz = RG.z; }
+      if (RG) { const Q = RG.at ? RG.at[pr] : RG; lx = s * Q.x; ly = Q.y; lz = Q.z; if (RG.at) sz = lz; }   // (RG.at: a lock for each pair, the fjord boat's; each pair's stroke is laid out from its own)
       if (tier && D) {
         lx = s * (interp(D, D.W, lz) - 0.02); ly = cy + 0.27 + interp(D, D.Y, lz) - interp(D, D.Y, cz + 0.72);
         // never below the cap rail: where a shaped hull's bulwark has grown up past that height (hulls.js SHAPES, ship.js
@@ -306,7 +309,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
         if (D.cap) { const up = capAt(D.cap, lz) + rad + 0.005 - ly; if (up > 0) { ly += up; raised = up; } }
       }
       locks[i].set(lx, ly, lz);
-      if (RG && RG.stow) stowPose(s, Lo, rad, RG, sH, sD);
+      if (RG && RG.stow) stowPose(s, Lo, rad, RG, sH, sD, pr);
       if (!o.out) {   // stowed
         handles[i].copy(sH); tips[i].copy(sH).addScaledVector(sD, Lo); o.feather = 0; S.lastIn[i] = false;
         continue;
@@ -355,7 +358,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       const ki = k * (1 - sstep(tuck[i]));
       if (ki < 1) {
         const lay = RG && RG.stow ? 0.45 : 0, a = sstep((1 - ki) / (1 - lay)), b = lay ? sstep((lay - Math.min(ki, k)) / lay) : 0;
-        aD.set(s * alongX(lz, Lo - locks[i].distanceTo(handles[i])), RG ? -0.03 : 0.02, 1).normalize();   // alongside, pivoted on the lock
+        aD.set(s * alongX(lz, Lo - locks[i].distanceTo(handles[i])), RG ? (RG.stow && RG.stow.rise != null ? RG.stow.rise : -0.03) : 0.02, 1).normalize();   // alongside, pivoted on the lock (stow.rise: the fjord boat's blades come in high, over her thwarts' ends)
         q4.setFromUnitVectors(dir, aD); q4.slerp(q0, 1 - a);
         handles[i].sub(locks[i]).applyQuaternion(q4).add(locks[i]); dir.applyQuaternion(q4);
         if (!RG) handles[i].y += shipLift(D, lz, ly, aD.y / Math.max(0.2, aD.z), rad, raised) * a;   // lifted out of the thole pins to lie over the rail and its stanchions

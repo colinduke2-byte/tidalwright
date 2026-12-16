@@ -33,7 +33,9 @@ async function real(tier, tws, twaDeg, o = {}) {
   return { R, v: R.mean(4) };
 }
 function check(kind, label, tier, tws, twa, realV, predV, tol) {
-  const e = predV / realV - 1; errs[kind].push(Math.abs(e));
+  // in irons (the fjord boat at 52 degrees, inside her square sail's no-go: Phase 13 task 1.5) she makes no way or drifts astern,
+  // and the table holds 0 there by design (make-polars.mjs keeps max(0, speed)): that is a match
+  const e = predV === 0 && realV < 0.05 ? 0 : predV / realV - 1; errs[kind].push(Math.abs(e));
   ok(`${kind}: ${TIERS[tier].id} at ${twa} deg in ${tws} m/s`, Math.abs(e) <= tol, `${label}real ${realV.toFixed(3)} m/s, table ${predV.toFixed(3)} m/s, ${(e * 100).toFixed(2)}%`);
 }
 const tiers = quick ? [0, 2, TIERS.findIndex((T) => T.id === 'yacht')] : TIERS.map((T, i) => i);

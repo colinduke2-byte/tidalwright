@@ -2849,3 +2849,25 @@ Cold water and the drysuit (docs/PHASE13.md section 5), branch wip/p13-1.6-cold.
   and clusters of big fallen blocks at the walls' foot instead. No tide pools on either island (the kit's pools hold anemones).
 - The notch up the fjord is not in the islands: world.js `extendView` sets camera.far to fog.far + 1500 (4.6 km here, fog.far
   3040 m), so the 7 km fjord's far water and walls are clipped and the clear colour shows below the horizon. Left for the lead.
+## Phase 13 task 1.5
+The fjord boat (fjordboat.js): an 8.5 m double-ended open boat, nine lapped strakes a side with a red sheer strake, a high sheer
+sweeping up to a curled stem and sternpost, ribs and floorboards, four thwarts, a lidded fish well amidships, an arched cuddy
+forward with a doorway, one square sail on a yard, a side rudder on the starboard quarter and three pairs of oars on tholes.
+ship.js draws her through the small-boat hooks (`SMALL.fjordboat`); shipyard.js appends her with `TIERS.push` (`regionYard:
+'north'`, `carries: 4`) and finds her with `tierOf('fjordboat')`; rowing.js, parts2.js, mangroves.js, flags.js and regatta.js
+POLARS carry her rows, voyage-polars.json her table. Existing tune keys only, ocean.js unchanged, trace IDENTICAL.
+- The square sail is drawn only: ocean.js sheets her like a lug (one boom angle); `quad.square` in fjordboat.js braces the yard
+  no closer than 53 degrees off the centre line, keeps it on its side while the boom flogs in irons, swings it round through
+  square in a tack or a gybe (a yard lies the same end for end, so it never passes through the forestay), and drops it to the
+  gunwale as she lowers. Her pointing (best to windward at 63 to 65 degrees true) is `tune.point` -0.42.
+- New inert hooks: ship.js `SMALL[..].tillerAt` (the tiller frame on her rudder stock) and `navUp`, the lug branch's
+  `lug.ropes` and `quad.square`, the dinghy's pennant now asks for `Q.flag`; rowing.js `rowGeom.at` / `stow.at` (a lock and a
+  stowed place per pair) and `stow.rise`. Every other boat takes the old path.
+- Seen at 7 m/s: 9.7 kn on a beam reach, 6.2 kn at TWA 60, in irons at 45; 180 degrees in 5.6 s; heel 9 degrees at TWA 65.
+- Tests changed: tests/region/coral-trade.mjs (another region's boat may exist if the coral shed does not list it);
+  tests/voyage/polars.mjs (in irons, a table 0 and a real speed under 0.05 m/s match). New: tests/fleet/fjordboat-shots.mjs,
+  tests/fleet/fjordboat-save-node.mjs.
+- Left for Colin's PC: a look at her under way at the helm, the yard swinging round in a tack and a gybe, and the oars.
+- Gaps: the yard is braced by ocean.js's boom angle, so on a run it comes round only as far as the sheet eases (SHEET_MAX, about
+  86 degrees), not quite square; the braces, tack and sheet are redrawn each frame straight from the cloth, with no slack. Task
+  2.7 builds her through `boatKit`, which shapes her sail through ship.js shapeSail, so the yard's bracing comes with it.

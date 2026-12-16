@@ -29,6 +29,7 @@ import { BRIG, onBrigTier } from './brig.js';   // the brigantine: wider than an
 import { BARQUE, onBarqueTier } from './barque.js';   // the barque: wider still
 import { KETCH } from './ketch.js';   // the expedition ketch's beam and canal room
 import { OUTRIGGER, onOutriggerTier } from './outrigger.js';   // Phase 12 task 1.6: the reef outrigger, her float out to port
+import { FJORDBOAT, onFjordTier } from './fjordboat.js';   // Phase 13 task 1.5: the fjord boat
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
@@ -50,6 +51,7 @@ onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: her 
 onBrigTier((t) => { BOATS[t] = BRIG.canal; });   // the brigantine (brig.js): stopped at every canal mouth
 onBarqueTier((t) => { BOATS[t] = BARQUE.canal; });   // the four-masted barque (barque.js): stopped at every canal mouth
 onOutriggerTier((t) => { BOATS[t] = OUTRIGGER.canal; });   // the reef outrigger (outrigger.js)
+onFjordTier((t) => { BOATS[t] = FJORDBOAT.canal; });   // the fjord boat (fjordboat.js)
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or

@@ -13,6 +13,7 @@ import { buildParts2 } from './parts2.js';          // the second set of parts: 
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
 import * as OUTRIG from './outrigger.js';   // the reef outrigger: her hull, float, booms, sprit sail and steering paddle (Phase 12 task 1.6)
+import * as FJORD from './fjordboat.js';   // the fjord boat: her lapstrake hull, cuddy, square sail on a yard and side rudder (Phase 13 task 1.5)
 import * as BARQUES from './barque.js';   // the four-masted barque: her numbers and her gear (boat 14, docs/LINEUP.md section 4)   // the brigantine: her numbers, bowsprit, gear and square sails (boat 13, docs/LINEUP.md section 4)
 import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
@@ -1629,12 +1630,14 @@ const SMALL = {
   },
 };
 SMALL.outrigger = OUTRIG.SMALL_ENTRY;   // the reef outrigger (outrigger.js): a small open boat with her own lines
+SMALL.fjordboat = FJORD.SMALL_ENTRY;   // the fjord boat (fjordboat.js): the same, double-ended and clinker built
 const smallLines = (L) => ({ Z: L.Z, B: L.B, S: L.S, K: L.K, P: L.P, stern: L.Z[0], bow: L.Z[L.Z.length - 1], bul: L.bul, map: null, k: 1, dk: 1 });
 
 // The deck crew.js walks on. Dinghy: the floorboards between the stern sheets and the centre thwart. Skiff: the after deck,
 // down into the well, up onto the foredeck; right aft, the top of the poling platform.
 function smallDeck(G) {
   if (G.small === 'outrigger') return OUTRIG.deck(G);
+  if (G.small === 'fjordboat') return FJORD.deck(G, { sheerAt, beamAt, halfBreadth });   // (her lines are in use: her tholes and rudder are placed from them)
   if (G.small === 'dinghy') { const S = SMALL.dinghy; return { Z: [-3.3, 0.2], Y: [S.floor, S.floor], W: [0.3, 0.3], zmin: -1.85, zmax: -1.55, boxes: [], bench: false }; }
   const S = SMALL.skiff, P = S.plat, a = +deckHeight(-2.5).toFixed(3), f = +deckHeight(1.6).toFixed(3);
   return { Z: [-3.3, P.z1 - 0.1, P.z1 + 0.02, S.wellAft - 0.02, S.wellAft + 0.1, S.wellFwd - 0.1, S.wellFwd + 0.02, 1.8, 2.4, 2.7], Y: [P.y, P.y, a, a, S.sole, S.sole, f, f, f + 0.03, f + 0.05],
@@ -1718,6 +1721,8 @@ RIG.push({ ...BRIGS.BRIG.rig, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] =
 RIG.push({ ...BARQUES.BARQUE.rig, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] = BARQUES.BARQUE.hull; HULLS.SHAPES[RIG.length - 1] = BARQUES.BARQUE.shape; BARQUES.setBarqueTier(RIG.length - 1);
 // The reef outrigger, 7.5 m (outrigger.js): a small open boat with a float to port and a sprit sail; her paint is hulls.js's under her tier.
 RIG.push({ ...OUTRIG.RIG_ENTRY, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] = OUTRIG.HULL; OUTRIG.setOutriggerTier(RIG.length - 1);
+// The fjord boat, 8.5 m (fjordboat.js): a small open boat, double-ended and clinker built, one square sail on a yard, a side rudder.
+RIG.push({ ...FJORD.RIG_ENTRY, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] = FJORD.HULL; FJORD.setFjordTier(RIG.length - 1);
 RIG.forEach((G, i) => { if (G.tier == null) G.tier = i; });   // (a boat appended without her number: her place in the list is her tier)
 const TAFF = [0.56, 0.56, 0.22, 0.22, 0.56, 0.56, 0.22, 0.22, 0.22, 0.22, 0.05];
 for (const G of RIG) if (TAFF[G.tier] == null) TAFF[G.tier] = G.taff ?? 0.22;
@@ -1834,7 +1839,7 @@ function headPlan(G) {
 // (x is the magnitude: mirror it for the other side): 0.9 m aft of the clew with the sheet at angle `phi`, at the deck edge. With
 // phi 0.5 it is where the lead car stands on its track (sheetLeads), the block the sheet drawExtraRig draws runs through. crew.js puts the hands of a player trimming the headsails there.
 const _lead = new Map();
-const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16, outrigger: 0.03 };   // (the outrigger's narrow hull: he hardly moves off her centre line)
+const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16, outrigger: 0.03, fjordboat: 0.1 };   // (the outrigger's narrow hull: he hardly moves off her centre line)
 // The depth sounder of the keelboats, on the starboard coaming. It stands forward of the helmsman: aft of the winches he
 // sits with a thigh against the coaming and leans out over it to windward as she heels (ocean.js capX and the lean), so a
 // screen beside him is in his way. Its place is the gap between the sheet winches (z -0.95) and the best winches' second
@@ -3077,9 +3082,14 @@ function buildLug(material) {
 // is not on the mast. Only what is the lug's own is done here: the hoist (the yard comes down onto the boom), keeping the
 // cloth off the mast it hangs to one side of, and laying the yard along the head.
 export function shapeQuadSail(mesh, B, belly, luff, t, phase, twist = 0, reef = 0) {
-  const Q = mesh.userData.quad, pos = mesh.geometry.attributes.position, arr = pos.array, K = Q.keep || null;
+  const Q = mesh.userData.quad, pos = mesh.geometry.attributes.position, arr = pos.array;
   const full = Q.full || MAST_TOP - BOOM_Y - 0.3, h = clamp((B.y - 0.32) / (full - 0.32), 0, 1);
   qT.lerpVectors(Q.stowThroat, Q.throat, h); qP.lerpVectors(Q.stowPeak, Q.peak, h);
+  let K = Q.keep || null, qA = Q.tack, qC = Q.clew;
+  // A square sail (fjordboat.js): its four corners, and the mast's side, from the yard's frame (mesh.parent) and the hoist.
+  // Its flogging is half a lug's: shapeFour flogs a sail as wide as its chord, and a square sail's chord is its whole breadth,
+  // held at both lower corners by the tack and the sheet.
+  if (Q.square) { const S = Q.square(mesh.parent, h); qA = S.tack; qT.copy(S.throat); qP.copy(S.peak); qC = S.clew; K = S.keep; twist = 0; luff *= 0.5; if (S.flip) belly = -belly; }
   // The yard is slung on its side of the mast (K.side): twisted off the other way (the peak blown across), it bears on the
   // mast there instead of passing through it and the masthead light. The head runs from the throat along the chord turned by
   // the twist; the twist is held where that line passes the mast's axis at K.r out on its side.
@@ -3089,7 +3099,7 @@ export function shapeQuadSail(mesh, B, belly, luff, t, phase, twist = 0, reef = 
     if (side(twist) < 0 && side(0) >= 0) { let lo = 0, hi = twist; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (side(mid) >= 0) lo = mid; else hi = mid; } twist = lo; }
   }
   const defer = mesh.userData.deferNormals; mesh.userData.deferNormals = true;
-  shapeFour(mesh, Q.tack, qT, Q.clew, qP, belly, luff, t, phase, twist, reef, Q.roach || 0);
+  shapeFour(mesh, qA, qT, qC, qP, belly, luff, t, phase, twist, reef, Q.roach || 0);
   mesh.userData.deferNormals = defer;
   // The head is laced to the yard: the top row runs from the throat to the peak (shapeFour gives the head no belly).
   { const o = SAIL_ROWS * (SAIL_COLS + 1) * 3, e = o + SAIL_COLS * 3;
@@ -3118,7 +3128,7 @@ function smallBase(up) { return { ...up, keel: Math.min(up.keel | 0, 2), rods: M
 /** The good and the best parts on a small open boat, added to what buildDinghy / buildSkiff draw (only the parts that fit her:
  *  RIG[tier].parts). Placed from the same numbers those builders use, so each stands where the basic one does. */
 function buildSmallTiers(B, D, G, up) {
-  if (G.small === 'outrigger') return;   // (outrigger.js draws her parts at every level)
+  if (G.small === 'outrigger' || G.small === 'fjordboat') return;   // (outrigger.js and fjordboat.js draw their parts at every level)
   const lv = (k) => up[k] | 0, dinghy = G.small === 'dinghy', S = SMALL[G.small], m = G.masts[0], dy = deckHeight;
   if (lv('keel') > 2) { B.tag('keel');   // the best keel: the lead in a bulb at the foot of the board
     if (dinghy) B.geo(new THREE.SphereGeometry(1, 9, 6), LEAD, B.at(0, -0.8 - 0.03, -0.79, 0, 0, 0, 0.075, 0.085, 0.22));
@@ -3159,6 +3169,7 @@ function buildSmallTiers(B, D, G, up) {
 // What refitBoatModel does differently for a small boat: the rudder and tiller, the lights, the flags, her name.
 function smallTiller(TB, G, up) {
   if (G.small === 'outrigger') return OUTRIG.buildSteering(TB, G, up, OKIT);   // her steering paddle over the starboard quarter
+  if (G.small === 'fjordboat') return FJORD.buildSteering(TB, G, up, OKIT);   // her side rudder on the starboard quarter
   const rl = up.rudder | 0, rw = [1, 1.4, 1.5, 1.6][rl], dinghy = G.small === 'dinghy', STRAP = rl > 2 ? BRONZE : C.brass;   // (good: brass straps on the blade; best: a longer blade in bronze)
   TB.rod(V(0, 0.085, -0.1), V(0, 0.097, 1.02), 0.024, 0.018, C.trim, 6, true);                              // the tiller, over the transom
   TB.box(0.05, 0.07, 0.07, C.trim, 0, 0.08, -0.1);
@@ -3186,7 +3197,7 @@ function smallTiller(TB, G, up) {
 // stands where a boom sweeps (boomCeiling). The better parts show their metal: iron and brass, then bronze.
 const BRONZE = '#b17b3d', STEEL = '#e6ecef', BAMBOO = '#b98a4a';
 // What outrigger.js builds with: KIT (its getters stay live) and the small boats' own builders.
-const OKIT = Object.assign(Object.create(KIT), { buildSmallSkin, slab, DRY, BRONZE, buildParts2 });
+const OKIT = Object.assign(Object.create(KIT), { buildSmallSkin, slab, DRY, BRONZE, buildParts2, girthRow });   // (girthRow: fjordboat.js's ribs)
 /** What buildUpgradeParts should draw of spec.up when buildPartTiers draws the rest. */
 function tierBase(up) {
   const b = { ...up };
@@ -3475,6 +3486,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   try {
     const HB_ = makeBatch(), DB = makeBatch(), RB = makeBatch();
     if (G.small === 'outrigger') OUTRIG.buildOutrigger(HB_, DB, RB, up, glass, G, OKIT);   // (outrigger.js)
+    else if (G.small === 'fjordboat') FJORD.buildFjordBoat(HB_, DB, RB, up, glass, G, OKIT);   // (fjordboat.js)
     else if (G.small) { (G.small === 'dinghy' ? buildDinghy : buildSkiff)(HB_, DB, RB, smallBase(up), glass, G); buildSmallTiers(HB_, DB, G, up); }
     else if (G.cat) FLEET.buildCatHulls(HB_, G, KIT, (L) => { const s = HL; HL = L; buildBigHull(HB_); HL = s; });   // (each of her hulls is drawn as a keelboat's)
     else if (G.yacht) YACHT.buildHull(HB_, G, KIT);   // (her overhangs: her paint bands follow the water, not her keel)
@@ -3551,11 +3563,11 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       G.masts.forEach((m, i) => { if (!m.square) X.booms.push(mkGaffBoom(m, i)); });   // (a square mast's yards and sails: X.square below)
       X.gaff = true; X.ensignBoom = X.booms[0]; X.ensignOff = G.ensignOff; X.ensignStaff = V(0, sheerAt(-3.14 + sternD()) + TAFF[tier] + 1.3 - 0.2 * 1.4, -3.3 + sternD());
     } else {
-      if (G.small === 'dinghy' || G.small === 'outrigger') {   // the lug: boom, yard and sail swing round the mast together (the outrigger's sprit sail the same way: outrigger.js)
+      if (G.small === 'dinghy' || G.small === 'outrigger' || G.small === 'fjordboat') {   // the lug: boom, yard and sail swing round the mast together (the outrigger's sprit sail the same way: outrigger.js; the fjord boat's square sail too: fjordboat.js)
         const m = G.masts[0], pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); add(pivot);
-        const lug = G.small === 'dinghy' ? buildLug(M.rig) : OUTRIG.buildSprit(M.rig, OKIT); pivot.add(lug.boom, lug.yard); far += lug.triangles;
+        const lug = G.small === 'dinghy' ? buildLug(M.rig) : G.small === 'fjordboat' ? FJORD.buildYard(M.rig, OKIT) : OUTRIG.buildSprit(M.rig, OKIT); pivot.add(lug.boom, lug.yard); far += lug.triangles;
         const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, 6, 7); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
-        sail.userData.quad = lug.quad; sail.userData.bundleR = 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
+        sail.userData.quad = lug.quad; sail.userData.bundleR = lug.square ? 0.1 : 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
         core = { pivot, sail }; X.lug = lug;
       } else core = mkBoom(G.masts[0]);
       tellMain = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], M.tellR); core.pivot.add(tellMain);
@@ -3633,7 +3645,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const kk = G.rudderK || G.keelK || 1, rw = up.rudder ? 1.45 : 1;   // (rudderK: a blade that stops at the foot of her long keel)
     model.tiller.position.set(0, 0.9 + (G.lift || 0), STERN_Z + 0.1);
     const TB = makeBatch();
-    if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : SMALL[G.small].tillerY ?? 0.52, STERN_Z); smallTiller(TB, G, up); }
+    if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : SMALL[G.small].tillerY ?? 0.52, STERN_Z); smallTiller(TB, G, up);
+      if (SMALL[G.small].tillerAt) { model.tiller.position.fromArray(SMALL[G.small].tillerAt); model.helmGrip = FJORD.HELM_GRIP; } }   // (the fjord boat's side rudder: the tiller's frame stands on its stock)
     else {
     TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
     TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
@@ -3674,7 +3687,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     }
     const gl = LB.mesh(model.lanternMat); gl.castShadow = gl.receiveShadow = false; gl.name = 'ship-glass'; add(gl); far += LB.triangles;
     const NB = makeBatch(), h0 = G.houses[0] || { z0: 0, z1: 0, h: 0, w: 0 }, nz = G.small ? G.bow - (G.small === 'dinghy' ? 0.3 : 0.42) : tier ? h0.z1 - 0.25 : 1.25;
-    const ny = G.small ? sheerAt(nz) + 0.035 : tier ? deckHeight((h0.z0 + h0.z1) / 2) + h0.h - 0.08 : 1.12, nx = G.small ? 0.055 : tier ? h0.w * 0.93 : 0.62, nr = G.small ? 0.03 : 0.05;
+    const ny = G.small ? sheerAt(nz) + 0.035 + (SMALL[G.small].navUp || 0) : tier ? deckHeight((h0.z0 + h0.z1) / 2) + h0.h - 0.08 : 1.12, nx = G.small ? 0.055 : tier ? h0.w * 0.93 : 0.62, nr = G.small ? 0.03 : 0.05;
     NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#ff3b30', NB.at(nx, ny, nz)); NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#30e070', NB.at(-nx, ny, nz));
     const nav = NB.mesh(model.navMat); nav.castShadow = nav.receiveShadow = false; add(nav); far += NB.triangles;
 
@@ -3851,7 +3864,7 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     // The pennant's luff lies along its staff, which stands square to the yard and so leans with it: hung upright (as ocean.js
     // turns it, to the wind about the vertical) the staff ran through the cloth by the luff. Its luff is turned onto the staff,
     // and it streams downwind square to it (ocean.js's flutter kept), its luff just downwind of the staff.
-    if (Q.flagAt && Q.yard) {
+    if (Q.flag && Q.flagAt && Q.yard) {   // (Q.flag: the dinghy's pennant flies from her yard)
       const P = model.pennant, ry = P.rotation.y;
       penY.set(0, 1, 0).applyQuaternion(Q.yard.quaternion).transformDirection(pv.matrix);
       penZ.set(Math.sin(ry), 0, Math.cos(ry)); penZ.addScaledVector(penY, -penZ.dot(penY)).normalize(); penX.crossVectors(penY, penZ);
@@ -3859,7 +3872,8 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
       P.position.copy(Q.flagAt).applyMatrix4(pv.matrix).addScaledVector(penZ, 0.016);
     }
     if (X.lug.sprit) OUTRIG.drawSprit(X.lug, Q);   // the outrigger's sprit, from its snotter to the peak
-    if (!far && Q.headA) {
+    if (X.lug.ropes) { if (!far && Q.headA) X.lug.ropes(R, pv, Q, model.main, X.G, KIT); }   // the fjord boat's halyard, braces, tack and sheet (fjordboat.js)
+    else if (!far && Q.headA) {
       const sT = X.lug.sheetTo; qV.copy(X.lug.sheetBoom).applyMatrix4(pv.matrix); R.seg(qV.x, qV.y, qV.z, sT ? sT.x : 0, sT ? sT.y : SMALL.dinghy.seat + 0.07, sT ? sT.z : -1.08, 0.009);
       qV.copy(Q.headA).lerp(Q.headB, 0.3).applyMatrix4(pv.matrix); qV.y += 0.03; if (qV.y < m.top - 0.1) R.seg(qV.x, qV.y, qV.z, 0, m.top - 0.02, m.z, 0.007);
     }

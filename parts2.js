@@ -67,12 +67,12 @@ export const PARTS2 = {
       { name: 'Barometer and ship\'s clock', price: 1800, text: 'With a ship\'s clock and a chart table below. The glass reads the weather 6 hours ahead.' },
       { name: 'Chart table and storm glass', price: 5400, text: 'With a storm glass as well. The glass reads the weather 12 hours ahead, with the wind it brings.' },
       { name: 'Admiral\'s weather station', price: 10000, rare: true, text: 'Found with a marine chronometer in a wreck: gilt brass instruments on a carved board. The glass reads the weather a full day ahead.' }] },
-  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque'],
+  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'fjordboat'],
     does: 'Live bait and chum aboard: fish bite sooner while she lies at anchor or drifts.',
     levels: [{ name: 'Bait tub', price: 450, text: 'A tub of live bait. Bites come 12% sooner while she lies still.' },
       { name: 'Bait tank and chum bucket', price: 1350, text: 'A tank with an aerator pipe, and chum to scatter. Bites come 20% sooner while she lies still.' },
       { name: 'Teak bait tank', price: 4000, text: 'Teak-clad, with a hand pump and a chum box. Bites come 28% sooner while she lies still.' }] },
-  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'outrigger'],
+  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk', 'brig', 'barque', 'outrigger', 'fjordboat'],
     does: 'Fresh water casks lashed on deck: more water aboard for long passages in Survival.',
     levels: [{ name: 'Water cask', price: 300, text: 'One cask in a chock. 15 litres more water aboard.' },
       { name: 'Two water casks', price: 900, text: 'Two casks in a rack. 35 litres more water aboard.' },
@@ -153,6 +153,7 @@ export const PLACE = {
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
   barque:    { chair: [0, -0.75, 0, 0.6 + 1.9], hauler: [25.9, -1], storm: [2.4, 20.6, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.4, 26.6], casks: [-2.4, 21.0, Math.PI / 2] },   // (the barque: her waist, about the boat's hatch abaft the mainmast)
   outrigger: { casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
+  fjordboat: { bait: [0, 1.52], casks: [0.1, 0.56, 0] },   // (the fjord boat: on her floorboards, the tub forward of the mast thwart, the casks between it and the rowers' thwart)
   brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.6, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.7, 5.6], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
 };
 

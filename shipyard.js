@@ -36,6 +36,7 @@ import { KETCH, KETCH_NOW, tenderNear } from './ketch.js';   // the expedition k
 import { BRIG, squareDrive, squareSails } from './brig.js';   // the brigantine's shipyard entry, slots and square sails (boat 13)
 import { BARQUE } from './barque.js';   // the four-masted barque's shipyard entry and slots (boat 14)
 import { OUTRIGGER } from './outrigger.js';   // the reef outrigger (Phase 12 task 1.6): her numbers, slots and handling
+import { FJORDBOAT } from './fjordboat.js';   // the fjord boat (Phase 13 task 1.5): the same
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
@@ -101,6 +102,7 @@ TIERS.push(JUNK_TIER);
 TIERS.push({ ...BRIG.yard });   // the brigantine (brig.js): the first ship, square sails on her foremast
 TIERS.push({ ...BARQUE.yard });   // the four-masted barque (barque.js): the flagship, square sails on three masts
 TIERS.push({ ...OUTRIGGER.yard });   // the reef outrigger (outrigger.js): the far coral chain's sailing canoe (regionYard: 'coral')
+TIERS.push({ ...FJORDBOAT.yard });   // the fjord boat (fjordboat.js): the north's open boat (regionYard: 'north')
 /** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
  *  so boats built side by side merge in any order. */
 export const tierOf = (id) => TIERS.findIndex((t) => t.id === id);
@@ -167,6 +169,7 @@ SLOTS[tierOf('brig')] = BRIG.slots;   // the brigantine
 SLOTS[tierOf('barque')] = BARQUE.slots;   // the four-masted barque
 SLOTS[tierOf('yacht')] = [3, 3, 2, 1, 1];   // the racing yacht
 SLOTS[tierOf('outrigger')] = OUTRIGGER.slots;   // the reef outrigger
+SLOTS[tierOf('fjordboat')] = FJORDBOAT.slots;   // the fjord boat
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : VP_KIND[k] ? vpFits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
