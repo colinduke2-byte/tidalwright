@@ -96,7 +96,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
 import { createWorld } from './world.js';
-import { frameBudget } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
+import { frameBudget, hookShadowPass } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
 import { createCatchLog } from './catch.js';
@@ -251,6 +251,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+hookShadowPass(renderer);   // lod.js: shadow-only stand-ins are drawn in the sun's shadow pass alone, not listed in the other passes
 document.body.prepend(renderer.domElement);
 const post = createPost(renderer);   // post.js: draws the scene off screen, then bloom and the grade (falls back to a plain draw)
 
