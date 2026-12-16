@@ -2758,3 +2758,26 @@ is 1.3 M triangles and 320 calls in tests/perf/views.mjs (task 3.6 measures it).
 - **Skeletons:** `hitch-path.mjs --north [--check]` (leave, sea, warm, cross, arrive; exits 1 until regions/north/region.js exists) and `region-memory.mjs` north trips (home, north, home, coral, home), on automatically once the package exists, `--no-north` leaves them out.
 - **Home changes:** none (the tests below). **Coral changes:** the warm list gains the kit's programs (outrigger, one village rig).
 - Tests: module-table, gate.mjs (anchors now 6), coral-gate.mjs, `hitch-path --coral --check`, `hitch-path --coral --check` PASS. A before and after hash of the home reef-life, sealife and birds groups was tried and is not repeatable here (two runs of main differ from each other), so home is argued instead: at home the `reef` getter returns the same object as before.
+
+## Phase 13 task 1.3
+Region-aware underwater colour (wip/p13-1.3-water). A region package's `look.water` now has four keys, documented in shared.js
+above `UW_ABS_HOME`:
+- `vis` (metres, Phase 12; dive.js `waterVis`, home 105);
+- `colour` ('#rrggbb', its water seen level, standing where home's is `PALETTE.mid` #1b8fb2): dive.js multiplies the three underwater
+  water colours (`SHARED.uwFog.vec[0..2]`, so the water volume, the fog every toon surface fades into, `scene.fog` and the background)
+  channel by channel by colour / PALETTE.mid (shared.js `waterTint`, capped at 8 a channel, the last colour parsed is kept), after
+  home's depth and absorption sums, so day, night, depth and clarity still move it;
+- `absorb` ([r, g, b] per metre): shared.js `waterAbsorb` gives it, else `UW_ABS_HOME` (0.14, 0.05, 0.016, the same numbers as
+  `SHARED.uwAbs`'s start). dive.js writes `SHARED.uwAbs` from it every frame under water, before its low-sun boost (it used to clone
+  the uniform's first value once);
+- `temp` (degrees C) for coldwater.js (task 1.6); nothing reads it yet.
+A missing or bad colour or absorb gives home's numbers exactly. `dive.debug.S.water = false` ignores the region's (for the hash).
+- Tests: `tests/region/water-look.mjs` (node: home, open, test and coral get home's absorption bit for bit and no tint, a package's
+  wins, bad values fall back, the tint's sums); `tests/dive/water-hash.mjs [home|region]` (browser: in one page each, three home dive
+  frames and the coral wall hashed with the region water on, off, on; a green-grey test water at 10 m must differ and restoring home's
+  look gives home's frame again; picture in p4shots/water/).
+- Home changes: none (hashes equal; the absorption is home's numbers, set each frame instead of cloned once).
+- Coral changes: none (it sets `vis` only).
+- Open: the north's own colour and absorb are 1.1's to set (`#2f6f5a` and 0.2, 0.06, 0.09 are only the test's numbers); judged by eye
+  on a real GPU (Needs Colin). The sea seen from below (its mirror and Snell's window) reads the tinted fog colours; the light shafts,
+  marine snow and caustics keep home's colours.

@@ -5,6 +5,39 @@ import * as THREE from 'three';
 import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
 export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
+// A region's water under the surface (Phase 13, task 1.3). A region package's `look.water` may set:
+//   vis     metres you see under water (dive.js waterVis, Phase 12 task 1.3; home 105)
+//   colour  '#rrggbb', its water seen level, standing where home's is PALETTE.mid. dive.js scales the three water colours under
+//           water (SHARED.uwFog: looking up, level, down; the water volume, the fog every toon surface fades into, scene.fog and
+//           the background) channel by channel by colour / PALETTE.mid (waterTint), so day, night, depth and the weather's
+//           clarity still change it as they do at home
+//   absorb  [r, g, b]: sunlight lost per metre of depth (SHARED.uwAbs; home UW_ABS_HOME). dive.js writes it every frame under
+//           water (waterAbsorb), before its own low-sun boost, so a region change takes effect at once
+//   temp    the water's temperature in degrees C, read by coldwater.js (task 1.6) and by nothing here; none means no chill
+// A missing or bad colour or absorb gives home's numbers exactly, so home, the open sea, the proving ground and the coral chain
+// (which sets vis only) look as before.
+export const UW_ABS_HOME = Object.freeze([0.14, 0.05, 0.016]);   // = SHARED.uwAbs's starting numbers (tests/region/water-look.mjs checks)
+/** out (a Vector3) = the look's look.water.absorb, else UW_ABS_HOME. Pure; nothing allocated. */
+export function waterAbsorb(look, out) {
+  const a = look && look.water ? look.water.absorb : null;
+  const ok = Array.isArray(a) && a.length === 3 && a.every((v) => Number.isFinite(v) && v >= 0 && v < 5);
+  const s = ok ? a : UW_ABS_HOME;
+  return out.set(s[0], s[1], s[2]);
+}
+const TINT_MAX = 8, TINT_RE = /^#[0-9a-f]{6}$/i, _tint = { key: null, c: null }, _tc = new THREE.Color(), _tm = new THREE.Color();
+/** The look's water colour as a multiplier on home's water colours (colour / PALETTE.mid, each channel at most TINT_MAX), written
+ *  to out (a Color); null when the look sets no valid colour (home: nothing is scaled). The last colour parsed is kept. */
+export function waterTint(look, out) {
+  const k = look && look.water ? look.water.colour : null;
+  if (typeof k !== 'string') return null;
+  if (k !== _tint.key) {
+    if (!TINT_RE.test(k)) return null;
+    _tc.set(k); _tm.set(PALETTE.mid);
+    _tint.key = k; _tint.c = [_tc.r / _tm.r, _tc.g / _tm.g, _tc.b / _tm.b].map((v) => Math.min(TINT_MAX, v));
+  }
+  return out.setRGB(_tint.c[0], _tint.c[1], _tint.c[2]);
+}
+
 export const PALETTE = {
   background: '#0d3550',
   shallow: '#38c9c0',
@@ -71,7 +104,7 @@ export const SHARED = {
   // sway a little as if seen through water, and take the dive light's cone.
   uw: { value: new THREE.Vector4(0, 0.03, 0, 1) },          // x: camera under water (0 or 1), y: fog density per metre, z: sway amount, w: caustic gain
   uwFog: flatUniform([new FlatColor(PALETTE.shallow), new FlatColor(PALETTE.mid), new FlatColor(PALETTE.deep)]),   // water colour looking up, level, down (.vec[i]; flat, as lampPos)
-  uwAbs: { value: new THREE.Vector3(0.14, 0.05, 0.016) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green
+  uwAbs: { value: new THREE.Vector3(0.14, 0.05, 0.016) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green (= UW_ABS_HOME; tests/water read these numbers as text)
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
   spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge
   spotCol: { value: new THREE.Vector3() },                  // dive light: linear colour times strength
