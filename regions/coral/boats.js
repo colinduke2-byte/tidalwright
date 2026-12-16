@@ -21,7 +21,9 @@
 // furled on her boom when she lies at night or fishes. At most TUNE.nearMax (2), the nearest, are full at once; the rest are far.
 // A full model is built when its boat comes within TUNE.prebuild (300 m), kept while the region is up, and never without a kit.
 // Building takes its slice of the frame-build ledger (lod.js frameBudget, taker 'coral-boats'): one boat's mesh at a time (a far
-// one, or one full model), only once the camera is within BUILD_R of the lagoon.
+// one, or one step of a full model), only once the camera is within BUILD_R of the lagoon. A full model is two steps a frame
+// apart (the kit's start: her hull model, then her fitting out), and a frame with no full-model step follows each finished one,
+// so two full models are never built in frames next to each other (performance package E).
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { frameBudget } from '../../lod.js';
@@ -224,8 +226,14 @@ export function installBoats(ctx = {}) {
   if (group) { group.name = 'coral-village-boats'; scene.add(group); }
   const need = (V) => (V.B.kind === 'sailing' ? [['up', true], ['down', false]] : [['down', false]]).find(([k]) => !V[k]);
   function build(V, key, sail) { const m = buildFarOutrigger(V.B.look, sail); m.name = `far-outrigger-${V.B.id}-${key}`; m.visible = false; group.add(m); V[key] = m; }
-  function buildNear(V) {
-    try { V.near = kit.build('outrigger', { ...V.B.look, name: '' }); } catch (e) { V.near = null; console.warn(`A village outrigger's full model could not be built (${e.message})`); }
+  let nearRest = 0;   // frames to wait after a full model is finished before the next one starts
+  function buildNear(V) {   // one step of boat V's full model (the whole model with a kit that has no start)
+    try {
+      if (typeof kit.start !== 'function') V.near = kit.build('outrigger', { ...V.B.look, name: '' });
+      else if (!V.job) { V.job = kit.start('outrigger', { ...V.B.look, name: '' }); if (V.job) { V.job.step(); return; } }   // her hull model
+      else { const job = V.job; V.job = null; V.near = job.step(); }                                                         // fitted out
+    } catch (e) { V.job = null; V.near = null; console.warn(`A village outrigger's full model could not be built (${e.message})`); }
+    nearRest = 1;
     if (!V.near) { V.noNear = true; return; }
     V.near.root.name = `near-outrigger-${V.B.id}`; V.near.show(false); group.add(V.near.root);
   }
@@ -237,7 +245,10 @@ export function installBoats(ctx = {}) {
     if (!hidden && group && cam && Math.hypot(cam.x - RW.x, cam.z - RW.z) < TUNE.buildR) {   // one mesh a frame: the far ones first, then a full model near the camera
       let job = null;
       for (const V of boats) { const k = need(V); if (k) { job = { d: Math.max(0, V.d - 150), fn: () => build(V, k[0], k[1]) }; break; } }
-      if (!job && kit) for (const V of boats) if (!V.near && !V.noNear && V.d < TUNE.prebuild) { job = { d: V.d, fn: () => buildNear(V), own: 6 }; break; }
+      if (!job && kit) {   // a full model already begun goes on first; else, after a rest frame, the first boat within prebuild
+        const V = boats.find((q) => q.job) || (nearRest > 0 ? (nearRest--, null) : boats.find((q) => !q.near && !q.noNear && q.d < TUNE.prebuild));
+        if (V) job = { d: V.d, fn: () => buildNear(V), own: 6 };
+      }
       if (job) frameBudget.run('coral-boats', job.own || 0.5, job.fn, { d: job.d });
     }
     // the nearest boats with a full model, at most nearMax of them, are shown full; the rest far
@@ -266,7 +277,7 @@ export function installBoats(ctx = {}) {
   function hide(on = true) { hidden = !!on; for (const V of boats) { for (const m of [V.up, V.down]) if (m) m.visible = false; if (V.near) V.near.show(false); V.nearOn = false; } }
   function dispose() {
     if (disposed) return; disposed = true;
-    for (const V of boats) if (V.near) { V.near.dispose(); V.near = null; }
+    for (const V of boats) { V.job = null; if (V.near) { V.near.dispose(); V.near = null; } }
     if (group) { for (const V of boats) for (const m of [V.up, V.down]) if (m) m.geometry.dispose(); scene.remove(group); }   // (the material is shore.js's, shared)
   }
   return {

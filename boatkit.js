@@ -14,6 +14,8 @@
 //     b.show(on)                               shows or hides her (and her wake, ocean.hulls)
 //     b.st                                     the sail's state (tests): boom (rad, + to starboard), hoist, side
 //     b.triangles, b.tier, b.dispose()
+//   const job = kit.start(id, look)            the same boat in two steps (null for an unknown id): job.step() builds the hull
+//                                              model and returns null, the next job.step() fits her out and returns her (b)
 // Building one costs about as much as a trader's near model (a few tens of ms): the caller builds through the frame ledger.
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
@@ -30,13 +32,38 @@ export function createBoatKit({ ocean = null } = {}) {
   const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3();
   const tierOf = (id) => { const t = yardTier(id); return Number.isInteger(t) && t >= 0 && t < SHIP.RIG.length ? t : -1; };
 
-  function build(id, look = {}) {
+  // In steps (performance package E): start(id, look) -> null for an unknown id, else a job whose step() builds the hull model
+  // (ship.js buildBoatModel) the first time and returns null, then fits her out (refitBoatModel) and returns the boat. A caller
+  // on the frame ledger runs one step a frame. build(id, look) runs both at once; the boat comes out the same either way.
+  function start(id, look = {}) {
     const tier = tierOf(id); if (tier < 0) return null;
-    // the builder's bow roller is the player's anchor's: put back after (traders.js buildNear)
-    const roller = { x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z }, wet = SHIP.makeHullWet();
-    const model = SHIP.buildBoatModel(LOOK, { wet });
-    try { SHIP.refitBoatModel(model, LOOK, { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } }); }
-    finally { Object.assign(SHIP.ROLLER, roller); }
+    // the builder's bow roller is the player's anchor's: put back after each step (traders.js buildNear), and the refit
+    // sees the roller as the hull build left it, as when the two ran back to back
+    const save = () => ({ x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z });
+    let model = null, wet = null, after = null, boat = null;
+    return {
+      step() {
+        if (boat) return boat;
+        const roller = save();
+        if (!model) {
+          wet = SHIP.makeHullWet();
+          try { model = SHIP.buildBoatModel(LOOK, { wet }); after = save(); }
+          finally { Object.assign(SHIP.ROLLER, roller); }
+          return null;
+        }
+        Object.assign(SHIP.ROLLER, after);
+        try { SHIP.refitBoatModel(model, LOOK, { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } }); }
+        finally { Object.assign(SHIP.ROLLER, roller); }
+        return (boat = finish(id, tier, model, wet));
+      },
+    };
+  }
+  function build(id, look = {}) {
+    const job = start(id, look); if (!job) return null;
+    let b = null; while (!(b = job.step()));
+    return b;
+  }
+  function finish(id, tier, model, wet) {
     model.root.name = `kit-${id}`;
     model.root.traverse((o) => { if (o.isMesh) o.castShadow = o === model.hull; });
     for (const k of ['burgee', 'tellMain', 'tellJibP', 'tellJibS']) if (model[k]) model[k].visible = false;
@@ -85,5 +112,5 @@ export function createBoatKit({ ocean = null } = {}) {
     }
     return { root, model, tier, triangles: tris, st, set, show, dispose, get hull() { return hull; } };
   }
-  return { tierOf, build };
+  return { tierOf, build, start };
 }
