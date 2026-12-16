@@ -29,6 +29,7 @@ import { coopHub } from './coophome.js';
 import { sharedDay } from './net.js';   // Phase 12 (3.3): a guest prices the stall on the host's day
 import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall,
   isStallFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
+import { TRADE as NORTH_TRADE, LINES as NORTH_LINES, lineOf as northLine, RULES as NORTH_RULES } from './regions/north/trade.js';   // Phase 13 (2.5): the same, for Ravenhithe's stall
 
 const TRADE_UI = {
   counterR: 2.4,        // m: E reach at a counter
@@ -39,7 +40,13 @@ const TRADE_UI = {
 };
 const OUTPOST_MARKETS = ['atoll', 'volcano', 'mangrove', 'cays', 'whalebone'];
 // Phase 12 (2.4): the content regions' stalls, by region id: { stall, lines, lineOf }
-const STALLS = { coral: { stall: CORAL_TRADE.stall, lines: CORAL_LINES, lineOf: coralLine } };
+// rules: each stall's own pure price rules (its lines, its fish); the same functions, the same numbers
+const CORAL_RULES = { stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall, isStallFish, fishBase };
+const STALLS = {
+  coral: { stall: CORAL_TRADE.stall, lines: CORAL_LINES, lineOf: coralLine, rules: CORAL_RULES },
+  north: { stall: NORTH_TRADE.stall, lines: NORTH_LINES, lineOf: northLine, rules: NORTH_RULES },   // Phase 13 (2.5)
+};
+const rulesOf = (r) => (STALLS[r] ? STALLS[r].rules : CORAL_RULES);
 const DAY_S = 20 * 60;   // state.js DAY_SECONDS
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -251,21 +258,21 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   function stallRecord(r) {
     if (cmode() === 'guest') {
       const C = coop(), s = C ? C.hostW(wireKey(r)) : null, sig = typeof s === 'string' ? s : '';
-      let v = hostView[r]; if (!v || v.sig !== sig) { v = hostView[r] = { sig, rec: decodeStall(sig) }; const t = stallNow(); for (const k in v.rec.mk) v.rec.mk[k][1] = t; }   // (read at our own now, as economy.js decodeSupply)
+      let v = hostView[r]; if (!v || v.sig !== sig) { v = hostView[r] = { sig, rec: rulesOf(r).decodeStall(sig) }; const t = stallNow(); for (const k in v.rec.mk) v.rec.mk[k][1] = t; }   // (read at our own now, as economy.js decodeSupply)
       return v.rec;
     }
     const g = state.g; if (!g.regionTrade || typeof g.regionTrade !== 'object' || Array.isArray(g.regionTrade)) g.regionTrade = {};
-    return (g.regionTrade[r] = cleanStall(g.regionTrade[r]));
+    return (g.regionTrade[r] = rulesOf(r).cleanStall(g.regionTrade[r]));
   }
   function publishStall(r, force = false) {
     if (cmode() !== 'host') return;
-    const C = coop(), s = encodeStall(stallRecord(r), stallNow());
+    const C = coop(), s = rulesOf(r).encodeStall(stallRecord(r), stallNow());
     if (C && (force || s !== pubSig[r])) { pubSig[r] = s; C.publish(wireKey(r), s || null); }
   }
   /** n units of a line traded (n > 0: sold to the stall). A guest's goes to the host, who owns the stall; the guest's copy moves at once. */
   function recordStall(r, line, n) {
     if (cmode() === 'guest') { const C = coop(); if (C) C.send('rstall', { r, l: line, n }); }
-    applyStall(stallRecord(r), line, n, stallNow());
+    rulesOf(r).applyStall(stallRecord(r), line, n, stallNow());
     publishStall(r, true);
   }
   let netHooked = false;
@@ -275,7 +282,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
       if (cmode() !== 'host' || !req || req.k !== 'rstall') return;
       const S = STALLS[req.r], n = Number(req.n);
       if (!S || !S.lineOf(req.l) || !Number.isInteger(n) || !n || Math.abs(n) > STALL_RULES.maxPerTrade) return;
-      applyStall(stallRecord(req.r), req.l, n, stallNow()); publishStall(req.r, true);
+      rulesOf(req.r).applyStall(stallRecord(req.r), req.l, n, stallNow()); publishStall(req.r, true);
       if (isOpen && curStall === req.r) render();
     });
   }
@@ -288,40 +295,49 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   }
   const boatAtStall = () => !!(stallAt && boat && boat.position && Math.hypot(boat.position.x - stallAt.x, boat.position.z - stallAt.z) <= STALL_RULES.reach);
   /** The far coral fish you carry, grouped: from the bag, and from the hold while the boat lies at the jetty. */
-  function stallFish() {
-    const out = [], by = new Map();
+  function stallFish(r) {
+    const R = rulesOf(r), out = [], by = new Map();
     for (const where of boatAtStall() ? ['bag', 'hold'] : ['bag']) for (const f of state.g[where] || []) {
-      if (!isStallFish(f.speciesId) || (state.unsellable && state.unsellable(f))) continue;
+      if (!R.isStallFish(f.speciesId) || (state.unsellable && state.unsellable(f))) continue;
       let g = by.get(f.speciesId); if (!g) { g = { id: f.speciesId, name: f.name, items: [] }; by.set(f.speciesId, g); out.push(g); }
       g.items.push(f);
     }
-    for (const g of out) g.items.sort((a, b) => fishBase(b, fresh(b)) - fishBase(a, fresh(a)));   // the best fish first
+    for (const g of out) g.items.sort((a, b) => R.fishBase(b, fresh(b)) - R.fishBase(a, fresh(a)));   // the best fish first
     return out;
   }
   const fresh = (f) => (state.freshness ? state.freshness(f) : 1);
-  const fishQuote = (r, g, n) => stallQuote(stallRecord(r), 'fish:' + g.id, n, stallDay(), stallNow(), g.items.slice(0, n).map((f) => fishBase(f, fresh(f))));
+  const fishQuote = (r, g, n) => rulesOf(r).stallQuote(stallRecord(r), 'fish:' + g.id, n, stallDay(), stallNow(), g.items.slice(0, n).map((f) => rulesOf(r).fishBase(f, fresh(f))));
+  const findsIn = (l) => (state.g.bag || []).filter((f) => f.speciesId === l.item && !(state.unsellable && state.unsellable(f)));   // Phase 13 (2.5)
   const many = (l, n) => `${n} ${n === 1 ? l.one : l.many}`;
 
   function stallBody(r) {
-    const S = STALLS[r], rec = stallRecord(r), day = stallDay(), now = stallNow(), near = boatAtStall(), who = S.stall.keeperName;
-    let h = `<p class="twm-hint top">${near ? `The boat is at the jetty. Hold: ${Math.round(state.holdKgUsed())} of ${state.stat('holdKg')} kg used.` : 'Bring the boat to the jetty to unload cargo or sell fish from the hold.'}${cmode() === 'guest' ? ' Prices and stock are the host\'s.' : ''}</p>`;
+    const S = STALLS[r], rec = stallRecord(r), day = stallDay(), now = stallNow(), near = boatAtStall(), who = S.stall.keeperName, quay = S.stall.landing || 'jetty';
+    const { stallQuote, stockLeft } = rulesOf(r);
+    let h = `<p class="twm-hint top">${near ? `The boat is at the ${quay}. Hold: ${Math.round(state.holdKgUsed())} of ${state.stat('holdKg')} kg used.` : `Bring the boat to the ${quay} to unload cargo or sell fish from the hold.`}${cmode() === 'guest' ? ' Prices and stock are the host\'s.' : ''}</p>`;
     h += `<h3 class="twt-h">${esc(who)} sells</h3><div class="twm-rows">`;
     for (const l of S.lines.filter((x) => x.side === 'sell')) {
-      const left = stockLeft(rec, l.id, now), one = stallQuote(rec, l.id, 1, day, now), five = stallQuote(rec, l.id, Math.min(5, left), day, now);
-      const where = l.kind === 'pantry' ? 'Goes to your pantry.' : 'Goes in your bag.';
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${left ? `${left} in stock` : 'Sold out for now'}</small><span>${esc(l.text)} ${where}</span></div>
+      const owned = l.kind === 'upgrade' && !!(state.g.upgrades && state.g.upgrades[l.upgrade]);   // Phase 13 (2.5): the drysuit is yours for good once bought
+      const left = owned ? 0 : stockLeft(rec, l.id, now), one = stallQuote(rec, l.id, 1, day, now), five = stallQuote(rec, l.id, Math.min(5, left), day, now);
+      const where = l.kind === 'pantry' ? 'Goes to your pantry.' : l.kind === 'upgrade' ? '' : 'Goes in your bag.';
+      h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${owned ? 'You have it' : l.kind === 'upgrade' ? 'One to a person' : left ? `${left} in stock` : 'Sold out for now'}</small><span>${esc(l.text)} ${where}</span></div>
         <button data-act="st-buy" data-line="${l.id}" data-n="1"${left ? '' : ' disabled'}>Buy 1 for ${one.units[0]}</button>
         ${l.kind === 'pantry' && left > 1 ? `<button data-act="st-buy" data-line="${l.id}" data-n="${Math.min(5, left)}">Buy ${Math.min(5, left)} for ${five.total}</button>` : ''}</div>`;
     }
     h += `</div><h3 class="twt-h">${esc(who)} wants</h3><div class="twm-rows">`;
-    for (const l of S.lines.filter((x) => x.side === 'buy')) {
+    for (const l of S.lines.filter((x) => x.side === 'buy' && x.kind === 'cargo')) {
       const have = economy.cargoCount ? economy.cargoCount(l.good) : 0, G = GOOD[l.good], one = stallQuote(rec, l.id, 1, day, now), all = stallQuote(rec, l.id, have, day, now);
       h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${G ? esc(G.name.toLowerCase()) : ''}, ${have} aboard</small><span>${esc(l.text)} Pays ${one.units[0]} coins a ${esc(G ? G.parcel : l.unit)} today.</span></div>
         <button data-act="st-sell" data-line="${l.id}" data-n="1"${near && have ? '' : ' disabled'}>Sell 1 for ${one.units[0]}</button>
         ${have > 1 ? `<button class="go" data-act="st-sell" data-line="${l.id}" data-n="${have}"${near ? '' : ' disabled'}>Sell ${have} for ${all.total}</button>` : ''}</div>`;
     }
+    for (const l of S.lines.filter((x) => x.side === 'buy' && x.kind === 'find')) {   // Phase 13 (2.5): finds in your bag that the stall wants (the coral chain's pearl shell)
+      const have = findsIn(l).length, one = stallQuote(rec, l.id, 1, day, now), all = stallQuote(rec, l.id, have, day, now);
+      h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${have} in your bag</small><span>${esc(l.text)} Pays ${one.units[0]} coins a ${esc(l.unit)} today.</span></div>
+        <button data-act="st-find" data-line="${l.id}" data-n="1"${have ? '' : ' disabled'}>Sell 1 for ${one.units[0]}</button>
+        ${have > 1 ? `<button class="go" data-act="st-find" data-line="${l.id}" data-n="${have}">Sell ${have} for ${all.total}</button>` : ''}</div>`;
+    }
     h += `</div><h3 class="twt-h">Fish of these waters</h3><div class="twm-rows">`;
-    const fish = stallFish();
+    const fish = stallFish(r);
     if (!fish.length) h += `<p class="twm-hint">${esc(who)} buys the fish of these waters at their own prices. You have none of them${near ? '' : ' in your bag'}.</p>`;
     for (const g of fish) {
       const n = g.items.length, one = fishQuote(r, g, 1), all = fishQuote(r, g, n);
@@ -337,15 +353,24 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   function stallAct(r, a, d) {
     const S = STALLS[r]; if (!S) return { note: 'There is no stall here.', bad: true };
     const rec = stallRecord(r), day = stallDay(), now = stallNow();
+    const { stallQuote, stockLeft } = rulesOf(r);
     if (a === 'st-buy') {
       const l = S.lineOf(d.line); if (!l || l.side !== 'sell') return { note: 'The stall does not sell that.', bad: true };
+      if (l.kind === 'upgrade') {   // Phase 13 (2.5): the drysuit: set in state.g.upgrades (coldwater.js reads it); no stock, no supply, one to a person
+        if (state.g.upgrades && state.g.upgrades[l.upgrade]) return { note: `You have the ${l.one} already.`, bad: true };
+        const price = stallQuote(rec, l.id, 1, day, now).total;
+        if (state.g.money < price) return { note: `Not enough money: the ${l.one} costs ${price} coins and you have ${state.g.money}.`, bad: true };
+        state.addMoney(-price); if (!state.g.upgrades || typeof state.g.upgrades !== 'object') state.g.upgrades = {}; state.g.upgrades[l.upgrade] = 1;
+        if (state.emit) state.emit('change'); if (state.save) state.save();
+        return { note: `Bought the ${l.one} for ${price} coins. It is yours from now on.`, bad: false };
+      }
       const left = stockLeft(rec, l.id, now), n = Math.min(Math.max(1, Math.floor(+d.n || 1)), left);
       if (!left) return { note: `${l.name} is sold out for now. The village makes more over the next few days.`, bad: true };
       const q = stallQuote(rec, l.id, n, day, now);
       if (state.g.money < q.total) return { note: `Not enough money: ${many(l, n)} cost ${q.total} coins and you have ${state.g.money}.`, bad: true };
       let got = 0;
       if (l.kind === 'pantry') { const C = cookApi(); if (!C || typeof C.addIngredient !== 'function' || !C.addIngredient(l.pantry, n)) return { note: 'Your pantry cannot take it: the cooking pantry is not ready.', bad: true }; got = n; }
-      else for (let i = 0; i < n; i++) { if (!state.addLoot || !state.addLoot({ speciesId: l.item, name: l.name, length: l.length, weight: l.weight, loot: 'coral' })) break; got++; }
+      else for (let i = 0; i < n; i++) { if (!state.addLoot || !state.addLoot({ speciesId: l.item, name: l.name, length: l.length, weight: l.weight, loot: r })) break; got++; }
       if (!got) return { note: 'Your bag is full. Sell or stow something first.', bad: true };
       const paid = got === n ? q.total : q.units.slice(0, got).reduce((x, y) => x + y, 0);
       state.addMoney(-paid); recordStall(r, l.id, -got); if (state.save) state.save();
@@ -353,7 +378,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     }
     if (a === 'st-sell') {
       const l = S.lineOf(d.line); if (!l || l.side !== 'buy' || l.kind !== 'cargo') return { note: 'The stall does not buy that.', bad: true };
-      if (!boatAtStall()) return { note: 'The boat is not at the jetty. Bring her alongside to unload cargo.', bad: true };
+      if (!boatAtStall()) return { note: `The boat is not at the ${S.stall.landing || 'jetty'}. Bring her alongside to unload cargo.`, bad: true };
       const have = economy.cargoCount(l.good), n = Math.min(have, Math.max(1, Math.floor(+d.n || 1)));
       if (!n) return { note: `You have no ${GOOD[l.good].name.toLowerCase()} in the hold.`, bad: true };
       const q = stallQuote(rec, l.id, n, day, now), took = economy.takeCargo(l.good, n);
@@ -361,8 +386,17 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
       state.addMoney(q.total); recordStall(r, l.id, n); if (state.save) state.save();
       return { note: `Sold ${n} ${n === 1 ? GOOD[l.good].parcel : GOOD[l.good].parcel + 's'} of ${GOOD[l.good].name.toLowerCase()} for ${q.total} coins.`, bad: false };
     }
+    if (a === 'st-find') {   // Phase 13 (2.5): a find in your bag the stall wants
+      const l = S.lineOf(d.line); if (!l || l.side !== 'buy' || l.kind !== 'find') return { note: 'The stall does not buy that.', bad: true };
+      const have = findsIn(l), n = Math.min(have.length, Math.max(1, Math.floor(+d.n || 1)));
+      if (!n) return { note: `You have no ${l.many} in your bag.`, bad: true };
+      const q = stallQuote(rec, l.id, n, day, now), k = state.removeFish(have.slice(0, n).map((f) => f.id));
+      if (k !== n) return { note: 'They could not be sold. Try again.', bad: true };
+      state.addMoney(q.total); recordStall(r, l.id, n); if (state.save) state.save();
+      return { note: `Sold ${many(l, n)} for ${q.total} coins.`, bad: false };
+    }
     if (a === 'st-fish') {
-      const g = stallFish().find((x) => x.id === d.sp); if (!g) return { note: 'You have none of those fish here.', bad: true };
+      const g = stallFish(r).find((x) => x.id === d.sp); if (!g) return { note: 'You have none of those fish here.', bad: true };
       const n = Math.min(g.items.length, Math.max(1, Math.floor(+d.n || 1))), q = fishQuote(r, g, n), items = g.items.slice(0, n);
       const k = state.removeFish(items.map((f) => f.id)); if (k !== n) return { note: 'The fish could not be sold. Try again.', bad: true };
       state.addMoney(q.total); recordStall(r, 'fish:' + g.id, n);

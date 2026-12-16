@@ -9,6 +9,7 @@ import { visibleTabs, noteVisit, unlockAllTabs } from './market-tabs-rules.js'; 
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { FIND_PRICES as CORAL_FINDS } from './regions/coral/trade.js';   // Phase 12 (2.4): what the far coral chain's stall sells (data only)
+import { FIND_PRICES as NORTH_FINDS } from './regions/north/trade.js';   // Phase 13 (2.5): what Ravenhithe's stall sells (data only)
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -25,6 +26,7 @@ export const PRICES = {
   ...ZONE_PRICES,   // Phase 3 zone species (catch.js)
   ...LOOT_PRICES,   // treasure found while diving (discoveries.js)
   ...CORAL_FINDS,   // Phase 12 (2.4): pandanus mats and pearl shell bought at Brightwater sell here (new ids only; nothing else changes)
+  ...NORTH_FINDS,   // Phase 13 (2.5): stockfish, wool and tar bought at Ravenhithe sell here (new ids only; nothing else changes)
 };
 const FALLBACK_PRICE = { base: 5, perKg: 1 };   // any species not listed above
 const SWING = 0.15;                              // daily price swing: +/- 15% per species

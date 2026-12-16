@@ -199,7 +199,8 @@ function game({ coop = null, net = null } = {}) {
   ok('the home yard lists every boat it listed before', Y.TIERS.filter((Tt) => !Tt.regionYard).every((Tt) => Y.listedAt(Tt, null)));
   const before = { ...ZONE_PRICES, ...LOOT_PRICES };
   const extra = Object.keys(M.PRICES).filter((k) => !(k in before) && !['sardine', 'clownfish', 'snapper', 'tuna'].includes(k));
-  ok('the home market only gains the two Brightwater finds', extra.sort().join() === Object.keys(T.FIND_PRICES).sort().join(), extra.join());
+  const NF = (await import('../../regions/north/trade.js')).FIND_PRICES;   // (Phase 13 task 2.5: Ravenhithe's three finds join the two of Brightwater)
+  ok('the home market only gains the two Brightwater finds (and Ravenhithe\'s three)', extra.sort().join() === [...Object.keys(T.FIND_PRICES), ...Object.keys(NF)].sort().join(), extra.join());
   ok('and every other price is as it was', Object.keys(before).every((k) => M.PRICES[k] === before[k] || JSON.stringify(M.PRICES[k]) === JSON.stringify(before[k])));
 }
 

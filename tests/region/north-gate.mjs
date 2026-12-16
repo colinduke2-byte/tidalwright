@@ -50,6 +50,8 @@ const PLACES = [
   ['Ravenhithe\'s quay', 'walk', P.town.quay.end.x - Math.sin(P.town.quay.heading) * 3, P.town.quay.end.z - Math.cos(P.town.quay.heading) * 3, null],
   ['by the hall fire', 'walk', P.town.hall.x + 2, P.town.hall.z, null],
   ['the boat shed', 'walk', P.town.shed.door.x, P.town.shed.door.z, null],
+  // Phase 13 task 2.5: the fish quay stall's ground
+  ['the fish quay stall', 'walk', P.town.stall.x, P.town.stall.z, null],
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
@@ -198,6 +200,11 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     const st = L.colonies.find((c) => c.id === 'puffin-stack'); window.__twTeleport(st.x + 300, st.z, 'swim', null, 0, 0.12); step(10, 0.2);
     A.colonies = [...tw.birds._test.regionCols.keys()];
     A.colonyBirds = [...new Set((tw.birds._test.regionCols.get('puffin-stack')?.agents || []).map((a) => a.B.id))]; }
+  // ---- Phase 13 task 2.5: the stall and the boat shed are the north's: installed, the shed's E is tagged north, the stall opens as the north's
+  { const sysT = tw.regionLoader.regions.get('north').sys, tr = sysT && sysT.parts && sysT.parts.trade, it = S.interactables.find((i) => i.id === 'ravenhithe-shed');
+    out.trade = { installed: !!tr, shed: !!it && it.region === 'north', coralShed: S.interactables.some((i) => i.id === 'brightwater-shed' && G.here(i)),
+      opens: !!tw.trade && typeof tw.trade.openStall === 'function' && tw.trade.openStall('north', pkg.town.stall) === true && tw.trade.stall === 'north' };
+    if (tw.trade && tw.trade.close) tw.trade.close(); }
   // ---- 1. the gated modules
   const ran1 = ranOf();
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
@@ -303,6 +310,7 @@ ok(`8. the north's weather: the air is set (${R.sky.air && R.sky.air.toFixed(1)}
   ok(`8. each plays in the north: the whales lunge with their jaws open (${A.bubblenet.open}), the pod (${A.orcas.pod}) and the seals (${A.seals.seals}) are drawn`,
     A.bubblenet.forced && A.bubblenet.live > 0.9 && A.bubblenet.open > 0.9 && A.orcas.forced && A.orcas.live > 0.9 && A.orcas.pod >= 4 && A.seals.forced && A.seals.live > 0.9 && A.seals.seals >= 3);
   ok(`8. Puffin Stack's colony is placed (${A.colonyBirds.join(' ')})`, A.colonies.includes('puffin-stack') && ['puffin', 'guillemot', 'kittiwake'].every((id) => A.colonyBirds.includes(id)), A.colonies.join(' ')); }
+ok(`8. the stall and the boat shed are installed and the north's: the shed's E is tagged north, no coral shed answers, the stall opens as the north's`, R.trade.installed && R.trade.shed && !R.trade.coralShed && R.trade.opens, JSON.stringify(R.trade));
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
