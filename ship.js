@@ -2644,6 +2644,8 @@ function splitY(poly, y) {
 }
 const PAINT_WL = 0.03, PAINT_BOOT = 0.07;   // bottom paint ends just above the water; a thin boot top over it
 // A piece of topside painted by height: bottom paint, boot top, then `color`.
+const _shade = new THREE.Color();
+const shadeOf = (c, k) => '#' + _shade.set(c).multiplyScalar(k).getHexString();   // a colour made darker (k < 1) or lighter
 function paintPoly(B, poly, color, flag = 0, strake = -1) {
   const [lo, hi] = splitY(poly, PAINT_WL), [boot, top] = splitY(hi, PAINT_BOOT);
   // (hullFlag: a metal bottom replaces the bottom paint; a varnished plank, strake >= 0, shows its wood in place of the paint)
@@ -2651,7 +2653,9 @@ function paintPoly(B, poly, color, flag = 0, strake = -1) {
 }
 // The skin of a small hull. o: { sub (stations between control stations), strakes, lap (m: clinker planks, each standing
 // this proud of the one below; 0 = a smooth skin), sheerN (top strakes in the stripe colour), inner (colour of the inside
-// of an open boat, or null), thick, transom (colour above the paint), cap: [out, in, up] of the gunwale }.
+// of an open boat, or null), thick, transom (colour above the paint), cap: [out, in, up] of the gunwale, lapShade (optional,
+// clinker planks only: { tone: each strake's shade varies by this much, band: the top part of a plank in its upper neighbour's
+// shadow, shadow: how dark that is, edge: how dark the lap's own lower edge is }) }.
 // Returns { zs, row(i) -> points, nor(i) -> normals } of the fair surface for what is built on it.
 function buildSmallSkin(B, o) {
   const zs = [];
@@ -2678,10 +2682,16 @@ function buildSmallSkin(B, o) {
         fl.normalize(); if (fl.dot(na) < 0) fl.negate(); na = nb = nc = nd = fl.clone();
       }
       const sk = col === C.stripe ? -1 : r;   // (the sheer strakes in the stripe colour stay painted)
-      paintPoly(B, [{ p: a, n: na }, { p: b, n: nb }, { p: c, n: nc }, { p: d, n: nd }], col, 0, sk);
+      const LS = o.lapShade;   // (fjordboat.js: each strake a shade of its own, and the shadow its upper neighbour's lap casts on it)
+      if (LS && lap) {
+        const pc = shadeOf(col, 1 + LS.tone * Math.sin(r * 2.4 + 0.7)), f = r < n - 1 ? 1 - LS.band : 1;
+        const b2 = f < 1 ? a.clone().lerp(b, f) : b, c2 = f < 1 ? d.clone().lerp(c, f) : c;
+        paintPoly(B, [{ p: a, n: na }, { p: b2, n: nb }, { p: c2, n: nc }, { p: d, n: nd }], pc, 0, sk);
+        if (f < 1) paintPoly(B, [{ p: b2, n: na }, { p: b, n: nb }, { p: c, n: nc }, { p: c2, n: nd }], shadeOf(pc, LS.shadow), 0, sk);   // in the shadow of the lap above
+      } else paintPoly(B, [{ p: a, n: na }, { p: b, n: nb }, { p: c, n: nc }, { p: d, n: nd }], col, 0, sk);
       if (lap && r > 0) {   // the plank's lower edge, standing proud of the plank below
         const dn = V(0, -1, 0).addScaledVector(na, 0.3).normalize();
-        paintPoly(B, [{ p: P(i, r, 0), n: dn }, { p: a, n: dn }, { p: d, n: dn }, { p: P(i + 1, r, 0), n: dn }], col, 0, sk);
+        paintPoly(B, [{ p: P(i, r, 0), n: dn }, { p: a, n: dn }, { p: d, n: dn }, { p: P(i + 1, r, 0), n: dn }], LS ? shadeOf(col, LS.edge) : col, 0, sk);
       }
     }
   }

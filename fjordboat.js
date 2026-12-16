@@ -26,8 +26,9 @@ const FOOT_DOWN = 0.07, SEAT_UP = 0.37;   // ship.js: the seated sailor's soles 
 
 // ───────────────────────────── Numbers (one table, for tuning) ─────────────────────────────
 const FLOOR = 0.04;
-const BRACE = 0.65;
-const SWAP = 0.2;     // rad: the boom angle past the middle that takes the yard over to the other side   // rad: the yard braces round at most this far from square (it lies at least PI/2 - BRACE off the centre line)
+const BRACE = 0.65;   // rad: the yard braces round at most this far from square (it lies at least PI/2 - BRACE off the centre line)
+const SWAP = 0.2;     // rad: the boom angle past the middle that takes the yard over to the other side
+const RUN0 = 1.2;    // rad: from this boom angle on, as she bears away to a run, the yard comes on round to square
 export const FJORDBOAT = {
   id: 'fjordboat',
   // Her lines (ship.js SMALL: stations from the stern to the stem; half beam, sheer, keel, section power). The sheer is low
@@ -129,7 +130,8 @@ export function buildFjordBoat(B, D, R, up, glass, G, K) {
   const bow = G.lines.bow, sh = K.sheerAt, up0 = V(0, 1, 0);
   // The skin: nine lapped strakes a side, the top one red; the inside oiled pine. (Her ends are pointed: the transom the skin
   // draws aft is a sliver the sternpost covers.)
-  const skin = K.buildSmallSkin(B, { sub: 4, strakes: 9, lap: 0.022, sheerN: 1, inner: O.inner, thick: 0.02, transom: C.trim, cap: [0.022, 0.045, 0.014], stemL: 0.9 });
+  const skin = K.buildSmallSkin(B, { sub: 4, strakes: 9, lap: 0.022, sheerN: 1, inner: O.inner, thick: 0.02, transom: C.trim, cap: [0.022, 0.045, 0.014], stemL: 0.9,
+    lapShade: { tone: 0.08, band: 0.3, shadow: 0.62, edge: 0.4 } });   // (each strake reads from the helm and the chase camera: ship.js buildSmallSkin)
   // The stem and the sternpost: each carried up from the keel past the sheer and curled over at its head (hulls.js counts the stem).
   B.tag('hullsstem');
   const post = (z0, dir, rise, curl, r) => {   // z0: the end of the lines; dir: +1 the bow, -1 the stern
@@ -264,6 +266,8 @@ export function buildYard(material, K) {
     // over only once the wind has clearly crossed (a tack or a gybe)
     if (!sq.side || a * sq.side < -SWAP) sq.side = a < 0 ? -1 : 1;
     a = sq.side * Math.max(lim, a * sq.side);
+    // before the wind ocean.js eases the boom to SHEET_MAX (1.5 rad) at most; the yard comes on round to square (PI / 2)
+    { const u = Math.min(1, Math.max(0, (Math.abs(a) - RUN0) / (1.5 - RUN0))); a += sq.side * (Math.PI / 2 - 1.5) * u * u * (3 - 2 * u); }
     // A yard lies the same along a and a + PI (its arms swapped, the old leech now the luff). Of the two, it goes round to the
     // nearer: in a tack or a gybe it swings through square, never through fore and aft, where the forestay is.
     if (sq.rot === null || !Number.isFinite(sq.rot)) sq.rot = a;
