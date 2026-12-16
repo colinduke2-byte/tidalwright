@@ -290,6 +290,7 @@ export const STATIONS = {
   stove: { name: 'Galley stove', makes: ['stove'] },
   campfire: { name: 'Campfire', makes: ['campfire', 'grill'] },
   home: { name: 'Home kitchen', makes: ['grill', 'campfire', 'stove'] },
+  hearth: { name: 'Hall hearth', makes: ['grill', 'campfire', 'stove'] },   // Phase 13 (2.5): the hall at Ravenhithe: a fire and a pot, so every kind of dish
 };
 /** The region's dishes a person teaches: [recipe]. */
 export const taughtBy = (personId) => REGION_TEACH.filter((t) => t.teach === personId).map((t) => RECIPE_BY[t.id]).filter(Boolean);
@@ -718,9 +719,11 @@ export function createCooking({ state, player, world, market, town, danger, home
   /** Open the panel. kind: 'station' (with station: grill | stove | campfire | home | smoker) or 'quay' (Gullhaven). */
   function open(kind, station) {
     if (isOpen) close();
-    ctx = { kind, station, smoker: station === 'smoker' || (station === 'home' && homeHas('smokehouse')), rack: station === 'home' && homeHas('rack') };
-    if (station === 'smoker') ctx.station = null;
-    tab = kind === 'quay' ? 'sell' : station === 'smoker' ? 'keep' : 'cook'; note = ''; noteBad = false; sel = null;
+    // Phase 13 (2.5): 'racks' (Ravenhithe's drying racks) is a station that only dries, as 'smoker' (the smokehouse there too) only smokes
+    ctx = { kind, station, smoker: station === 'smoker' || (station === 'home' && homeHas('smokehouse')), rack: station === 'racks' || (station === 'home' && homeHas('rack')) };
+    if (station === 'smoker' || station === 'racks') ctx.station = null;
+    if (station === 'racks') ctx.title = 'The drying racks';
+    tab = kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : 'cook'; note = ''; noteBad = false; sel = null;
     isOpen = true; wasPaused = state.paused; state.paused = true;
     shown = ''; document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen && !cookRun) render(); });
@@ -731,7 +734,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (unsub) { unsub(); unsub = null; }
   }
   const items = () => [...state.g.bag, ...(boatNear() ? state.g.hold : [])];
-  const boatNear = () => { if (!ctx) return false; if (ctx.kind === 'station' && ctx.station !== 'home' && ctx.station !== 'campfire') return true; const b = window.__tw?.boat, p = player && player.position; return !!(b && p && Math.hypot(b.position.x - p.x, b.position.z - p.z) < 40); };
+  const boatNear = () => { if (!ctx) return false; if (ctx.kind === 'station' && ctx.station !== 'home' && ctx.station !== 'campfire' && ctx.station !== 'hearth') return true; const b = window.__tw?.boat, p = player && player.position; return !!(b && p && Math.hypot(b.position.x - p.x, b.position.z - p.z) < 40); };
   const setNote = (t, bad = false) => { note = t; noteBad = bad; };
   const fmt = (n) => `${n} coin${n === 1 ? '' : 's'}`;
   const pname = (id) => (PANTRY_BY[id] ? PANTRY_BY[id].name : id);
@@ -909,7 +912,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const tabs = q ? [['sell', 'Sell'], ['buy', 'Buy'], ['orders', 'Orders'], ['barter', 'Barter'], ['register', 'Catch register'], ['recipes', 'Recipes'], ['dishes', 'Your dishes']]
       : [['cook', 'Cook'], ['dishes', 'Your dishes'], ['keep', 'Keep fresh'], ['trim', 'Other uses'], ['book', 'Cookbook']];
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
-    const title = q ? 'Quay market, Gullhaven' : ctx.station ? STATIONS[ctx.station].name : 'The smoker';
+    const title = q ? 'Quay market, Gullhaven' : ctx.station ? STATIONS[ctx.station].name : ctx.title || 'The smoker';
     let body = '';
     if (cookRun) body = renderBar();
     else if (tab === 'cook') body = renderCook(c); else if (tab === 'dishes') body = renderDishes(c, q); else if (tab === 'keep') body = renderKeep(c);

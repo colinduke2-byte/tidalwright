@@ -203,13 +203,13 @@ export const shedWhere = (shed) => {
  *   hours. E at the boat shed's door opens the shipyard panel as the shed (shipyard.js, through the game's yard: ctx.yard or
  *   window.__tw.yard). update(dt) lets trade-ui.js publish the host's stall in co-op (regionTick).
  */
-export function installTrade(ctx = {}, { stall = null, shed = null } = {}) {
+export function installTrade(ctx = {}, { stall = null, shed = null, hall = null, smokehouse = null, racks = null } = {}) {
   const { state = null, player = null, journal = null } = ctx;
   const tw = () => (typeof window !== 'undefined' && window.__tw) || {};
   const ui = () => ctx.trade || tw().trade || null;
   const yard = () => ctx.yard || tw().yard || null;
   const hour = () => (state && typeof state.hour === 'function' ? state.hour() : 12);
-  const stats = { opened: 0, refused: 0, shed: 0 };
+  const stats = { opened: 0, refused: 0, shed: 0, kitchen: 0 };
   let hidden = false, disposed = false;
   const say = (text) => { if (journal && journal.toast) journal.toast(text, 5); else if (player && player.say) player.say(text, player._t); };
   function openStall() {
@@ -234,10 +234,20 @@ export function installTrade(ctx = {}, { stall = null, shed = null } = {}) {
     rmShed = state.addInteractable({ id: 'ravenhithe-shed', region: 'north', x: door.x, z: door.z, r: 3, label: 'E see the boat shed',
       enabled: () => !hidden, use: () => openShed() });
   }
+  // the kitchens (cooking.js stations): the hall's hearth cooks anything, the smokehouse smokes fish, the racks dry them
+  const rmKitchen = [];
+  const kitchen = (id, at, label, station) => {
+    if (!(state && state.addInteractable && at && Number.isFinite(at.x))) return;
+    rmKitchen.push(state.addInteractable({ id, region: 'north', x: at.x, z: at.z, r: 3, label, enabled: () => !hidden,
+      use: () => { const C = ctx.cooking || tw().cooking; if (!C || typeof C.open !== 'function') return false; stats.kitchen++; return C.open('station', station); } }));
+  };
+  kitchen('ravenhithe-hearth', hall && (hall.hearth || hall), 'E cook at the hall hearth', 'hearth');
+  kitchen('ravenhithe-smokehouse', smokehouse && (smokehouse.door || smokehouse), 'E smoke fish in the smokehouse', 'smoker');
+  kitchen('ravenhithe-racks', racks && racks[0], 'E dry fish on the racks', 'racks');
   return {
     stats, openStall, openShed,
     update(dt = 0) { if (disposed || hidden) return; const T = ui(); if (T && typeof T.regionTick === 'function') T.regionTick(dt, 'north'); },
     hide(on = true) { hidden = !!on; },
-    dispose() { if (disposed) return; disposed = true; if (typeof off === 'function') off(); if (rmShed) rmShed(); },
+    dispose() { if (disposed) return; disposed = true; if (typeof off === 'function') off(); if (rmShed) rmShed(); for (const f of rmKitchen) f(); },
   };
 }
