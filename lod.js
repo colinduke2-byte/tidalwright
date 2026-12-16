@@ -231,6 +231,28 @@ function shadowHalf(obj) {   // half width of the sun's shadow box (the directio
 }
 /** The sun's shadow box half width, for callers that cull their own casters (terrain.js). */
 export const sunShadowHalf = shadowHalf;
+// Shadow stand-ins are kept out of every pass but the sun's shadow pass (performance package A). They sit on their own layer,
+// which no camera has; hookShadowPass(renderer) lets the shadow pass see that layer while it runs (three's shadow pass tests
+// each caster against the viewing camera's layers). The main pass then never lists them: no empty draw, and no switch of the
+// visible mesh's material to an instanced variant and back (three re-resolved its program every frame for that). The shadow
+// pass draws them exactly as before: same objects, same order, same depth materials. Without the hook (a page that never
+// calls it) they stay on layer 0 and hide themselves in the main pass with a count of zero, as before.
+export const SHADOW_ONLY_LAYER = 30;
+let _shadowHooked = false;
+/** Once, with the game's renderer, before anything builds a stand-in (index.html). */
+export function hookShadowPass(renderer) {
+  const sm = renderer && renderer.shadowMap;
+  if (!sm || sm.twShadowOnlyHook) { _shadowHooked = !!sm; return; }
+  const render = sm.render;
+  sm.render = function (lights, scene, camera) {
+    if (!camera || !camera.layers) return render.call(this, lights, scene, camera);
+    const mask = camera.layers.mask;
+    camera.layers.enable(SHADOW_ONLY_LAYER);
+    try { return render.call(this, lights, scene, camera); } finally { camera.layers.mask = mask; }
+  };
+  sm.twShadowOnlyHook = true; _shadowHooked = true;
+}
+function shadowPassOnly(m) { if (_shadowHooked) m.layers.set(SHADOW_ONLY_LAYER); }
 /**
  * A mesh that is drawn in the sun's shadow pass only: a cheaper stand-in caster for something whose own mesh stops casting.
  * It is an InstancedMesh with one instance whose count is zero while the main pass runs (no draw call, no triangles there).
@@ -240,6 +262,7 @@ export function shadowOnly(geometry, material) {
   m.setMatrixAt(0, new THREE.Matrix4()); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; m.matrixAutoUpdate = false;
   m.onBeforeRender = () => { m.count = 0; }; m.onAfterRender = () => { m.count = 1; };
   m.raycast = () => {};   // not a thing in the world: rays (aiming, picking) pass through
+  shadowPassOnly(m);
   return m;
 }
 /**
@@ -264,6 +287,7 @@ export function shadowNear(im, o = {}) {
   mesh.onBeforeRender = () => { mesh.count = 0; };          // main pass: draw nothing
   mesh.onAfterRender = () => { mesh.count = live; };
   mesh.raycast = () => {};
+  shadowPassOnly(mesh);
   const stats = { n, near: 0, refreshes: 0 };
   let lx = Infinity, lz = Infinity, sdx = 0, sdy = 0, sdz = 0;
   function update(focus, sunDir) {

@@ -82,5 +82,29 @@ const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   sc.finish(g);
   ok(!g.children.some((o) => o.name.endsWith('-far')), 'palms keep one mesh (activities.js reads their matrices)');
 }
+// ── shadow stand-ins in the sun's shadow pass alone (performance package A): hookShadowPass puts them on a layer only the
+//    shadow pass sees, so the main pass never lists them; without the hook they stay on layer 0 as before
+{
+  const { shadowOnly, hookShadowPass, SHADOW_ONLY_LAYER } = await import('../../lod.js');
+  const geo = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshBasicMaterial();
+  const before = shadowOnly(geo, mat);
+  ok(before.layers.mask === 1, 'without the hook a stand-in stays on layer 0 (it hides itself with a count of zero, as before)');
+  const seen = [];
+  const R = { shadowMap: { render(lights, scene, camera) { seen.push({ cam: camera.layers.mask, stand: this.stand.map((o) => o.layers.test(camera.layers)) }); if (this.boom) throw new Error('boom'); return 'r'; }, stand: [] } };
+  hookShadowPass(R); const wrapped = R.shadowMap.render; hookShadowPass(R);
+  ok(R.shadowMap.render === wrapped, 'hooking twice wraps the shadow pass once');
+  const im = new THREE.InstancedMesh(geo, mat, 3); for (let i = 0; i < 3; i++) im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i, 0, 0)); im.castShadow = true;
+  const so = shadowOnly(geo, mat), sn = shadowNear(im), plain = new THREE.Mesh(geo, mat);
+  R.shadowMap.stand = [so, sn.mesh, plain];
+  const cam = new THREE.PerspectiveCamera(); cam.layers.enable(3); const mask0 = cam.layers.mask;
+  ok(so.layers.mask === 1 << SHADOW_ONLY_LAYER && sn.mesh.layers.mask === 1 << SHADOW_ONLY_LAYER, 'with the hook both kinds of stand-in sit on the shadow-only layer alone');
+  ok(!so.layers.test(cam.layers) && !sn.mesh.layers.test(cam.layers) && plain.layers.test(cam.layers), 'the main pass camera does not see the stand-ins (and still sees everything else)');
+  const ret = R.shadowMap.render([], null, cam);
+  ok(ret === 'r' && seen.length === 1 && seen[0].stand.every(Boolean), 'the shadow pass sees the stand-ins and every ordinary caster');
+  ok(cam.layers.mask === mask0, 'the camera gets its own layers back after the shadow pass');
+  R.shadowMap.boom = true; let threw = false; try { R.shadowMap.render([], null, cam); } catch (e) { threw = true; }
+  ok(threw && cam.layers.mask === mask0, 'the camera gets its layers back when the shadow pass throws');
+  ok(so.layers.test(new THREE.Layers()) === false && before.layers.test(new THREE.Layers()), 'only stand-ins made after the hook move off layer 0');
+}
 console.log(bad ? `${bad} of ${checks} checks failed` : `all ${checks} checks pass`);
 process.exit(bad ? 1 : 0);
