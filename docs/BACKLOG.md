@@ -2894,3 +2894,7 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
   the first-build costs (60 and 120 ms cold) out of play.
 - Changes outside the north: none home or coral. `regions/north/systems.js` now registers the `boats` part (the first part there).
 - Left for Colin's PC: a look at the boats from the quay and from the water; whether a boat lying at sea overnight half way reads right.
+
+## Phase 13 far plane (north)
+
+- `regions/north/region.js` look.viewFar (9000 m): world.js `extendView` takes it as a minimum for camera.far. The default (fog far + 1500, about 4.6 km) clipped the far water of the 7 km Longfjord and left a U-shaped notch of sky below the horizon. Regions without `look.viewFar` (home, open sea, coral chain) keep camera.far exactly as before (4616 m, checked in a browser probe). No log depth buffer; near stays 0.5 m, and depth resolution is set by near, so a longer far plane costs nothing visible. The mirror pass copies camera.far; the sun shadow camera is separate.
