@@ -421,6 +421,9 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   }
   const api = {
     update, view, hit, mend, pump, buyKit, chandleryHtml, chandleryAct, addBoatSource,
+    /** The prewarm (performance package E): fit the worn-cloth shader to her sails now, as the first update would, and return her
+     *  group, so the loading card can link the sails' program (key '|dmg') instead of the first frame of play. */
+    warm() { scanSails(); return group; },
     get kits() { return kits; }, get mending() { return mendT > 0; }, get lastHit() { return lastHit; },
     debug: { get clearance() { return lastClear; }, get decals() { return decals.children.length; }, get sailMats() { return sailMats.size; }, hud, rebuild() { decalKey = ''; sailKey = ''; scanT = 0; }, reset() { touchCool = 0; warnCool = 0; }, get pumping() { return pumping; } },
   };

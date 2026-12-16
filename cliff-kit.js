@@ -15,11 +15,15 @@ import { N, mix, sm, resample } from './islands/common.js';
 const NOPACE = { due: () => false, resume() {} };
 const V3 = THREE.Vector3;
 
+const CHALK = { bands: ['#d9d4c6', '#efeadc', '#c8c2b2', '#f4f0e4'], foot: '#9a948a' };   // the default faces: Gullhaven's chalk
+/** The prewarm (performance package E): the chalk faces' material (Gullhaven's cliffs, near and far), for the loading card. */
+export function chalkMaterial() { return strataMaterial(CHALK.bands.map(C), C(CHALK.foot)); }
+
 export function* cliffFaces(lines, H, opts = {}) {
   const pace = opts.pace ?? NOPACE;
   const ds = opts.ds ?? 3, minTop = opts.minTop ?? 4, jag = opts.jag ?? 0.7, rows = opts.rows ?? 7, seed = opts.seed ?? 1;
   const minRun = opts.minRun ?? 5, gap = opts.gap ?? 3, taper = opts.taper ?? 4, ledge = opts.ledge ?? 0.55;
-  const bands = (opts.bands ?? ['#d9d4c6', '#efeadc', '#c8c2b2', '#f4f0e4']).map(C), lip = C(opts.lip ?? '#7aa85a'), foot = C(opts.foot ?? '#9a948a');
+  const bands = (opts.bands ?? CHALK.bands).map(C), lip = C(opts.lip ?? '#7aa85a'), foot = C(opts.foot ?? CHALK.foot);
   const b = new Builder(seed), n = [0, 0], tc = new THREE.Color();
   for (const L of lines) {
     const pts = resample(L.pts, ds, L.closed), np = pts.length;

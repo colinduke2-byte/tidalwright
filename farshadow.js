@@ -67,6 +67,15 @@ export function createFarShadow({ renderer, sun, land, ocean = null }) {
 
   const api = {
     enabled: true, stats, target: rt, camera: cam,
+    /** The prewarm (performance package E): link the depth program this pass draws the land proxies with (into its own linear
+     *  target, no lights), without drawing. land.scene is still empty behind the loading card, so the first far draw would. */
+    warm() {
+      const g = new THREE.BufferGeometry(), prev = renderer.getRenderTarget();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
+      const m = new THREE.Mesh(g, depthMat); m.layers.set(LAYER.farShadow);
+      renderer.setRenderTarget(rt);
+      try { renderer.compile(m, cam, land.scene); } finally { renderer.setRenderTarget(prev); g.dispose(); }
+    },
     /** Put the key light's own shadow box round the focus, on its texel grid. */
     placeNear(focus) {
       const dir = SHARED.sunDir.value, sc = sun.shadow.camera;

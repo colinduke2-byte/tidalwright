@@ -1669,9 +1669,14 @@ function createMantas(scene, S, world, rng, fx, count = 3) {
     },
   };
 }
-function createCleaners(scene, S, rng, n = 14) {
-  const mat = lifeMat('cleaner', { vert: `float rlPh = uTime * 22.0 + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
+const cleanerMat = () => lifeMat('cleaner', { vert: `float rlPh = uTime * 22.0 + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
       transformed.x += sin(rlPh - position.z * 5.0) * 0.16 * aP.x;` });
+/** The prewarm (performance package E): the cleaner wrasse as a reef site draws them (instanced, instance colours), so the
+ *  first dive at a cleaning station links nothing. Made once and kept (a disposed material would release its program). */
+let WARM = null;
+export function reefLifeWarm() { return WARM || (WARM = [makeInstanced(tinyFishGeo(), cleanerMat(), 1, 'warm-cleaner', { colors: true })]); }
+function createCleaners(scene, S, rng, n = 14) {
+  const mat = cleanerMat();
   const mesh = makeInstanced(tinyFishGeo(), mat, n, 'cleaner', { colors: true });
   scene.add(mesh);
   const arr = mesh.instanceMatrix.array, P = new Float32Array(n * 3), T = new Float32Array(n * 3), Y = new Float32Array(n), tm = new Float32Array(n);

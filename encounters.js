@@ -182,17 +182,30 @@ class Herd {
 }
 
 /** Spray, sand puffs and bubbles: low-poly blobs in one instanced mesh with per-instance colour. */
+// Spray glows a little so it reads white against the sea; less so at night. The glow takes each blob's own colour.
+function fxMaterial() {
+  const m = makeToonMaterial({ color: 0xffffff, key: 'encounter-fx', onShader: (sh) => {
+    sh.uniforms.uEncNight = SHARED.night;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEncNight;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ntotalEmissiveRadiance *= vColor.rgb * (1.0 - 0.75 * uEncNight);\n#endif');
+  } });
+  m.emissive.setRGB(0.55, 0.55, 0.55);
+  return m;
+}
+/** The prewarm (performance package E): the spray and splash blobs as Particles draws them (instanced, instance colours), so the
+ *  first encounter links nothing. Made once and kept (a disposed material would release its program). */
+let FX_WARM = null;
+export function encounterWarm() {
+  if (FX_WARM) return FX_WARM;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  const im = new THREE.InstancedMesh(g, fxMaterial(), 1); im.setColorAt(0, new THREE.Color(1, 1, 1)); im.castShadow = false; im.name = 'encounter-fx-warm';
+  return (FX_WARM = [im]);
+}
 class Particles {
   constructor(scene, n = 300) {
     this.n = n; this.scene = scene;
     const geo = new THREE.IcosahedronGeometry(1, 1);
-    // Spray glows a little so it reads white against the sea; less so at night. The glow takes each blob's own colour.
-    this.mat = makeToonMaterial({ color: 0xffffff, key: 'encounter-fx', onShader: (sh) => {
-      sh.uniforms.uEncNight = SHARED.night;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEncNight;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ntotalEmissiveRadiance *= vColor.rgb * (1.0 - 0.75 * uEncNight);\n#endif');
-    } });
-    this.mat.emissive.setRGB(0.55, 0.55, 0.55);
+    this.mat = fxMaterial();
     this.mesh = new THREE.InstancedMesh(geo, this.mat, n);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.name = 'encounter-fx';

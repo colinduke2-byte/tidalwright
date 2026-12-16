@@ -117,7 +117,7 @@ import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
 import { UI_PX } from './ui-style.js';
-import { prewarmGame, prewarmWanted, createWarmer } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
+import { prewarmGame, prewarmWanted, createWarmer, homeWarm } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
@@ -1050,7 +1050,7 @@ function frame(now) {
 }
 // the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1
 if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before the prewarm: it draws hidden things once, which links them
-if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, extra: [() => town.warm(renderer, camera)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
+if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, warm: homeWarm, extra: [() => town.warm(renderer, camera), () => land.warm(renderer, camera), () => farShadow.warm(), () => renderer.compile(damage.warm(), camera, scene)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) { frameBudget.begin(6); step(h); } updateUI(1); }

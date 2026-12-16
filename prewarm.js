@@ -12,6 +12,9 @@
 //   3. initTexture for the textures the materials carry, then one real frame of the mirrored water pass, the far shadow
 //      layer and the post passes (bloom, grade), so those programs are linked too.
 //   4. `extra`: functions other modules hand in for what is built on demand (they run last, each in a try block).
+// `warm`: objects (or a function, sync or async, that returns them) standing in for things built only after the card: they join
+// the scene as one group for steps 1 and 2 (so they are compiled and drawn, shadow pass included, exactly as the game draws them)
+// and leave it after. homeWarm() below is the home list (performance package E).
 // Skipped on its own for automated browsers (tests) unless the page address has prewarm=1; prewarm=0 skips it anywhere.
 import * as THREE from 'three';
 
@@ -36,7 +39,7 @@ export function prewarmWanted(search = typeof location !== 'undefined' ? locatio
   return !(typeof navigator !== 'undefined' && navigator.webdriver);
 }
 
-export async function prewarmGame({ renderer, scene, camera, post = null, fx = null, extra = [], card = true, log = null } = {}) {
+export async function prewarmGame({ renderer, scene, camera, post = null, fx = null, extra = [], warm = null, card = true, log = null } = {}) {
   const t0 = performance.now(), stats = { ms: 0, programs0: 0, programs1: 0, textures: 0, steps: [] };
   const programs = () => (renderer.info.programs ? renderer.info.programs.length : 0);
   stats.programs0 = programs();
@@ -50,9 +53,15 @@ export async function prewarmGame({ renderer, scene, camera, post = null, fx = n
   const progress = (k, text) => { if (fill) fill.style.width = Math.round(k * 100) + '%'; if (msg && text) msg.textContent = text; };
   const step = async (name, fn) => { const s = performance.now(); try { await fn(); } catch (e) { console.warn(`Prewarm step "${name}" failed (${e.message})`); } stats.steps.push([name, Math.round(performance.now() - s)]); await tick(); };
   const hold = { size: new THREE.Vector2(), autoClear: renderer.autoClear, target: renderer.getRenderTarget(), shadowAuto: renderer.shadowMap.autoUpdate };
+  const warmGroup = new THREE.Group(); warmGroup.name = 'tw-prewarm-warm';
   try {
     const f0 = performance.now(); await frame();   // let the card paint before the first long task
     stats.steps.push(['card', Math.round(performance.now() - f0)]);
+    if (warm) await step('warm list', async () => {
+      const items = await (typeof warm === 'function' ? warm() : warm);
+      for (const o of items || []) if (o && o.isObject3D) warmGroup.add(o);
+      if (warmGroup.children.length) scene.add(warmGroup);
+    });
     progress(0.05, 'Compiling shaders');
     await step('compile', async () => {
       if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
@@ -80,6 +89,7 @@ export async function prewarmGame({ renderer, scene, camera, post = null, fx = n
       }
       renderer.setRenderTarget(hold.target); rt.dispose(); saved.length = 0;
     });
+    scene.remove(warmGroup); warmGroup.clear();   // the stand-ins leave before anything else is drawn (their programs stay linked)
     progress(0.8, 'Warming the water and the sky');
     await step('textures', async () => {
       const seen = new Set();
@@ -98,12 +108,59 @@ export async function prewarmGame({ renderer, scene, camera, post = null, fx = n
     for (const f of extra) { await step('extra', async () => { await f(); }); }
     renderer.setRenderTarget(hold.target);
   } finally {
+    if (warmGroup.parent) { scene.remove(warmGroup); warmGroup.clear(); }
     stats.programs1 = programs(); stats.ms = Math.round(performance.now() - t0);
     progress(1, 'Ready');
     if (root) { root.classList.add('off'); setTimeout(() => root.remove(), 700); }
     if (log) log(stats);
   }
   return stats;
+}
+
+// ---------- the home warm list (performance package E) ----------
+// Programs the home path linked after the loading card (hitch-path --check), each matched to its material by the 3.4b method
+// (every frame that linked a program, the scene's materials whose program it was). The things that draw with them are built only
+// after the card (on New game, on the way, at a dive site, in town), so they get stand-ins here, drawn as those things are drawn:
+// the same material (or, where the material is a plain shared.js toon one with no shader of its own, a lookalike with its key, as
+// in task 3.4b) on a plain or instanced mesh, with an instance colour where the real one has one. Made once and kept: a disposed
+// material would release its program. The land proxies' two passes and the boat's worn sails are warmed by index.html's extra list.
+//   poi-sdf.js rockMaterial (the landmarks and discoveries, plain and instanced), zones.js wreckMaterial (the home wreck), corals.js
+//   coralWarm (the coral pools, instanced with instance colours), cliff-kit.js chalkMaterial (Gullhaven's cliffs), shore.js's leaf and its depth twin (palm crowns casting their
+//   shadows near an island: the shadow pass of an instanced, coloured set),
+//   lagoons.js 'lagoon-grass', encounters.js encounterWarm (spray), ruins.js's fish (a keyless toon), reef-life.js reefLifeWarm
+//   (the cleaner wrasse), folk-acts.js 'folk-props' (the town folk's satchels, aprons and spectacles).
+let HOME = null;
+export async function homeWarm() {
+  if (HOME) return HOME;
+  const [{ makeToonMaterial }, { rockMaterial }, { wreckMaterial }, { coralWarm }, { mats: shoreMats }, { encounterWarm }, { reefLifeWarm }] = await Promise.all([
+    import('./shared.js'), import('./poi-sdf.js'), import('./zones.js'), import('./corals.js'), import('./shore.js'), import('./encounters.js'), import('./reef-life.js')]);
+  const { chalkMaterial } = await import('./cliff-kit.js');
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9).fill(1), 3));
+  // a stand-in: o = { inst, icol, recv, cast, depth }
+  const stand = (mat, o = {}, name = '') => {
+    const m = o.inst ? new THREE.InstancedMesh(g, mat, 1) : new THREE.Mesh(g, mat);
+    if (o.icol) m.setColorAt(0, new THREE.Color(1, 1, 1));
+    m.receiveShadow = !!o.recv; m.castShadow = !!o.cast; if (o.depth) m.customDepthMaterial = o.depth;
+    m.name = 'prewarm-' + name; return m;
+  };
+  const corals = coralWarm(), leaf = shoreMats().leaf;
+  HOME = [
+    stand(rockMaterial(), { recv: true }, 'poi-rock'),
+    stand(rockMaterial(), { inst: true, recv: true }, 'poi-rock-set'),
+    stand(wreckMaterial(), { recv: true }, 'wreck-lit'),
+    stand(chalkMaterial(), { recv: true }, 'chalk-cliffs'),
+    ...corals,
+    stand(leaf, { inst: true, icol: true, recv: true, cast: true, depth: leaf.userData.depth }, 'leaf-cast'),
+    stand(makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'lagoon-grass' }), { inst: true }, 'lagoon-grass'),
+    ...encounterWarm(),
+    stand(makeToonMaterial({}), { inst: true, icol: true }, 'ruins-fish'),
+    ...reefLifeWarm(),
+    stand(makeToonMaterial({ vertexColors: true, key: 'folk-props' }), { inst: true }, 'folk-props'),
+  ];
+  return HOME;
 }
 
 // ---------- a region's materials, warmed at sea (Phase 11, task 2.1; docs/PHASE11.md section 2, "Warm") ----------
