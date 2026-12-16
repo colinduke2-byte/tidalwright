@@ -2570,3 +2570,20 @@ in tests. Nothing in it has been seen or heard on a real PC yet; everything belo
   program wherever they first roll, home included. The decal, folk props and coconuts are lookalikes; a change to damage.js's decal material or folk-acts.js's would need the warm item
   changed too (hitch-path --coral --check catches it). Home still links the decal program on the first scuff and the folk props at
   first sight, as before.
+
+## Performance package D (ship bundles and ties)
+
+- ship.js `makeBundles`: each roll of furled cloth keeps the exact numbers it was last built from (ends, up, radii, ties, flatness, both
+  colours, stripe, seed, where its ties start, whether ties are wanted), compared with `Object.is`, no tolerance. A roll called again
+  with the same numbers is not rebuilt and its position, normal, colour and tie-matrix buffers are not flagged for upload. When any
+  number differs the roll is rebuilt by the same code as before, so the geometry is bit for bit what it was.
+- The ties get their own rope material instance (same parameters, also faded with the rest) instead of the sheets' material, so the
+  plain and the instanced mesh no longer make one material resolve two programs each frame.
+- Test: `tests/ship/bundles-node.mjs` (node only, about 1 s): 400 random steps through one long-lived set against a fresh set each step,
+  byte-equal, and no upload flag on an unchanged step.
+- Measured (headless, sloop and ketch, sails down and settled, 120 steps): upload flags on the bundle buffers 960 and 1920 before, 0 after;
+  the bytes drawn (all three attributes, tie matrices, counts) hash the same before and after. The roll that eases toward its rest
+  place by a decaying spring changes in its last bits for thousands of steps (about 5 minutes) before it is exactly still, and is
+  rebuilt each step until then (exact compare, no tolerance).
+  hitch-shots could not be used as a pixel check: two runs of unchanged main differ on this machine (mean abs diff up to 1.1).
+- Note: `tests/ship/sailbatch-node.mjs` already fails on main at its shader check (line 84, `B.material` is null); not touched.

@@ -1107,6 +1107,9 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
   const ties = new THREE.InstancedMesh(ring, tieMaterial, maxTies); ties.name = 'ship-ties'; ties.frustumCulled = false; ties.castShadow = false;
   ties.count = 0; ties.visible = false;
   let n = 0, nt = 0, wantTies = true;
+  // Each roll's exact inputs (and where its ties start) as last written into its slot: when a roll is called again with the
+  // same numbers its slot already holds the same bytes, so it is neither rebuilt nor uploaded again.
+  const KN = 25, keys = new Float64Array(maxRolls * KN).fill(NaN), tieN = new Int32Array(maxRolls), key = new Float64Array(KN);
   const B = {
     mesh, ties, maxRolls, maxTies,
     fine: false,   // reef points hang from the sails (reefPoints, via footBundle): only near
@@ -1116,6 +1119,17 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
     // spiralling round it (a furled headsail's cover), 0 for none; seed varies the lumps.
     roll(A, Bp, up, rA, rB, nTie, flat, cloth, band, stripe, seed) {
       if (n >= maxRolls) return;
+      key[0] = A.x; key[1] = A.y; key[2] = A.z; key[3] = Bp.x; key[4] = Bp.y; key[5] = Bp.z; key[6] = up.x; key[7] = up.y; key[8] = up.z;
+      key[9] = rA; key[10] = rB; key[11] = nTie; key[12] = flat; key[13] = cloth.r; key[14] = cloth.g; key[15] = cloth.b;
+      key[16] = band.r; key[17] = band.g; key[18] = band.b; key[19] = stripe; key[20] = seed; key[21] = nt; key[22] = wantTies ? 1 : 0; key[23] = maxTies; key[24] = 0;
+      const ko = n * KN; let same = true;
+      for (let i = 0; i < KN; i++) if (!Object.is(keys[ko + i], key[i])) { same = false; break; }
+      if (same) {
+        n++; g.setDrawRange(0, n * (NR - 1) * S * 6); mesh.visible = true;
+        if (!wantTies) return;
+        nt += tieN[n - 1]; ties.count = nt; ties.visible = nt > 0;
+        return;
+      }
       _bT.subVectors(Bp, A); const len = _bT.length(); if (len < 1e-3) return; _bT.multiplyScalar(1 / len);
       _bU.copy(up).addScaledVector(_bT, -up.dot(_bT)); if (_bU.lengthSq() < 1e-8) _bU.set(0, 1, 0).addScaledVector(_bT, -_bT.y);
       _bU.normalize(); _bW.crossVectors(_bU, _bT);   // u x t: outward at θ = 0, so the triangles face out
@@ -1141,8 +1155,10 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
       g.setDrawRange(0, n * (NR - 1) * S * 6);
       g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.color.needsUpdate = true;
       mesh.visible = true;
+      keys.set(key, ko); tieN[n - 1] = 0;
       // The ties, where the roll is pinched: rings a little bigger than the cloth there.
       if (!wantTies) return;
+      const nt0 = nt;
       for (let k = 0; k < nTie && nt < maxTies; k++) {
         const u = (k + 0.5) / nTie, tq = Math.min(u, 1 - u) / end, r = lerp(rA, rB, u) * (1 + 0.4 * flat * Math.sin(Math.PI * u)) * 0.8 * 1.06 * (tq >= 1 ? 1 : Math.sqrt(Math.max(0, tq))), cx = A.x + _bT.x * len * u, cy = A.y + _bT.y * len * u, cz = A.z + _bT.z * len * u;
         const sx = ax * r, sy = ay * r, oy = lift * r;
@@ -1152,7 +1168,7 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
           0, 0, 0, 1);
         ties.setMatrixAt(nt++, _bM);
       }
-      ties.count = nt; ties.visible = nt > 0; ties.instanceMatrix.needsUpdate = true;
+      tieN[n - 1] = nt - nt0; ties.count = nt; ties.visible = nt > 0; ties.instanceMatrix.needsUpdate = true;
     },
   };
   return B;
@@ -1508,7 +1524,8 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   const ropes = makeRopes(28, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
   root.add(ropes.mesh);
   // Sails that are furled, lowered or reefed: rolls of cloth and the ties round them (every tier: refits keep them).
-  const bundles = makeBundles(8, 48, LOOK, ropes.mesh.material); fading(bundles.mesh.material); root.add(bundles.mesh, bundles.ties);
+  const bundles = makeBundles(8, 48, LOOK, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
+  fading(bundles.mesh.material); root.add(bundles.mesh, bundles.ties);   // (the ties have their own copy of the rope material: they are instanced, the ropes are not)
   main.userData.bundleR = 0.142; jib.userData.furlR = 0.066;   // with all the cloth rolled up (m): the mainsail's 11 m², the jib's 8 m²
 
   // Wind streamer at the masthead and an ensign on the backstay: both trail downwind (apparent wind).
