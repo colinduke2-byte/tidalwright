@@ -8,6 +8,16 @@ import { VERSION } from './beta-rules.js';
 
 export const NOTES = [
   {
+    version: '0.9.7-beta.1',
+    title: 'Closed beta 0.9.7',
+    lead: 'A faster build. The game looks exactly as it did; it just does less work to draw it.',
+    items: [
+      { head: 'Smoother frames', text: 'Each frame does less work: positions are worked out once instead of twice, empty draws and repeated uploads are gone, and things that never move are no longer recalculated.' },
+      { head: 'Fewer stutters', text: 'The shaders that used to compile mid-game are now prepared behind the loading card, so New game and arriving in Gullhaven no longer freeze for a moment. The loading card takes a few seconds longer.' },
+      { head: 'The far coral chain', text: 'Villagers and the village canoes are built in small steps, so walking into Brightwater no longer stutters.' },
+    ],
+  },
+  {
     version: '0.9.6-beta.1',
     title: 'Closed beta 0.9.6',
     lead: 'A new place to sail to. Here is what is in this build.',
