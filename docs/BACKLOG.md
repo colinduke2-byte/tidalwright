@@ -2549,3 +2549,24 @@ in tests. Nothing in it has been seen or heard on a real PC yet; everything belo
 - Left: no browser run yet (`?region=coral` from task 1.3 now makes one possible; not run here); the stones' E needs the player on foot or swimming near
   them (player.js skips interactables while diving or beside the boat); the closing note has no map mark; the card's look is
   plain and could share the wreck page's style when one is shared.
+
+## Phase 12 task 3.4b: no program compiled after the coral warm (wip/p12-warm)
+- Found by instrumenting hitch-path --coral: each frame that linked a program was matched to the scene's materials whose current
+  program it was. Three programs linked after the warm in one run (the 3.4 run saw two of them; which ones show depends on the path):
+  - the boat's damage decal (damage.js buildDecals): a stock transparent MeshLambertMaterial with a scuff map, made the first time the
+    hull is scuffed, here on the reef on the run in through the lagoon. Not the village's: the first scuff anywhere links it.
+  - the anemone coral material (corals.js `coral-anem`) as the reef pools draw it, instanced WITH an instance colour (a different
+    program from the material alone, so the region warmer's plain instanced triangle never linked it). The lagoon's anemones and sun
+    anemones are its first use; the home sea's warm never draws it.
+  - Brightwater's work props (folk-acts.js, toon key `folk-props`, instanced): the trestle, saw and apron at the village. Not the
+    outrigger, though it showed as the near outrigger appeared.
+  - on some runs (frame timing decides whether the encounter rolls): the green coconuts drifting off the chain's shore (encounters.js
+    makeCoconuts, toon key `enc-coconut`, instanced).
+- Fix: regions/coral/region.js warm() lists a lookalike decal mesh and `folk-props` and `enc-coconut` toon materials (no shader of their own, so the
+  lookalike links the very program; made once and kept). corals.js exports `coralWarm()`: the three coral materials on instanced
+  meshes with an instance colour, made once; index.html's shared warm list (every region) adds it, since a region package may not
+  import corals.js. Home: nothing drawn changes; only the region warm list grows (13 items in the chain's, 3 more in the shared one).
+- Open: the other voyage encounters (encounters.js raft, bottle, squall) have their own toon keys and are not warmed; they can link a
+  program wherever they first roll, home included. The decal, folk props and coconuts are lookalikes; a change to damage.js's decal material or folk-acts.js's would need the warm item
+  changed too (hitch-path --coral --check catches it). Home still links the decal program on the first scuff and the folk props at
+  first sight, as before.

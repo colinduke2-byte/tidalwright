@@ -592,6 +592,18 @@ function lib() {
   LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch' }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock' }) };
   return LIB;
 }
+/** What a region's warm list needs from the kit (task 3.4b): the three coral materials as the pools draw them (instanced, with an
+ *  instance colour: a different program from the plain material). The anemone one is the first a region reef can be the first to
+ *  draw (the far coral chain's lagoon). Made once and kept, so the programs stay linked. */
+let WARM = null;
+export function coralWarm() {
+  if (WARM) return WARM;
+  const L = lib(), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  WARM = Object.entries(L.MAT).map(([k, m]) => { const im = new THREE.InstancedMesh(g, m, 1); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); im.receiveShadow = true; im.name = 'coral-warm-' + k; return im; });
+  return WARM;
+}
 /** Geometry of one kind (all variants, full and cheap), built on first use. */
 function kindGeo(key) { const g = kindGeoGen(key); let r = g.next(); while (!r.done) r = g.next(); return lib().geo[key]; }
 /** The same a variant at a time (a generator, for streaming: each step builds one full or one cheap variant). */

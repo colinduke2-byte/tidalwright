@@ -10,7 +10,9 @@
 //   recipes.js and discs.js (2.5)                                           story.js and wreck.js (2.6)
 //   islands/    the ringatoll and highisle generators (1.2)                  systems.js  install(ctx) (later tasks add theirs)
 // Nothing in regions/coral/ imports a home-bound module (regions/modules.js); tests/region/coral-region.mjs checks.
+import * as THREE from 'three';
 import { mats } from '../../shore.js';
+import { makeToonMaterial } from '../../shared.js';
 import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES } from './layout.js';
 import { seabed } from './seabed.js';
 import { LIFE } from './life.js';
@@ -23,6 +25,23 @@ import { STORY } from './story.js';
 // The island generators (task 1.2), the islands/ contract: shape, build, buildFar. A generator module may also export
 // warm() -> [materials]: the loader fetches the kinds before it asks for warm(), so their own materials join the list below.
 const loaded = {};
+
+// Programs the chain is the first to draw that no package part lists (task 3.4b; hitch-path --coral --check found them): the
+// boat's damage decal (damage.js buildDecals: a stock transparent lambert with a map, drawn once the hull is scuffed on the
+// reef, as on the run in through the lagoon), Brightwater's work props (folk-acts.js: a toon material with key 'folk-props',
+// instanced, vertex-coloured) and the coconuts drifting off the chain's shores (encounters.js makeCoconuts: toon, key
+// 'enc-coconut', instanced). All are stock or shared.js materials with no shader of their own, so a lookalike links the very
+// program the real one uses. Made once and kept (a disposed material would release its program).
+let extra = null;
+function warmExtra() {
+  if (extra) return extra;
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat); tex.needsUpdate = true;
+  // a Mesh, not a bare material: the warmer would also link an instanced variant no decal uses (the decal receives no shadow)
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.44), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  decal.name = 'coral-warm-decal';
+  extra = [decal, makeToonMaterial({ vertexColors: true, key: 'folk-props' }), makeToonMaterial({ key: 'enc-coconut' })];
+  return extra;
+}
 const kind = (k, f) => () => f().then((m) => { loaded[k] = m; return m; });
 const KINDS = {
   ringatoll: kind('ringatoll', () => import('./islands/ringatoll.js')),
@@ -61,5 +80,6 @@ export default {
   warm: () => [
     ...Object.values(mats()).filter((m) => m && m.isMaterial),
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
+    ...warmExtra(),
   ],
 };
