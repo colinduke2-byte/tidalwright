@@ -152,6 +152,14 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
   out.homeMap = tw.map.features.places.filter((p) => p.region !== 'north' && !names.has(p.name)).map((p) => p.name || p.id);
   out.mapIslands = tw.map.foundIslands.map((I) => I.id);
   out.ownIslands = pkg.atlas.islands.map((I) => I.id);
+  // ---- Phase 13 task 2.7: the town boats are the north's, drawn off the quay and nowhere else
+  { const B = pkg.boats, sysB = tw.regionLoader.regions.get('north').sys, bs = sysB && sysB.parts && sysB.parts.boats;
+    out.boats = { n: B ? B.length : 0, installed: !!bs };
+    window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12); for (let k = 0; k < 40; k++) tw.advance(0.1);
+    const grp = tw.scene.getObjectByName('north-town-boats'), list = bs ? bs.boats : [];
+    out.boats.group = !!grp; out.boats.built = list.filter((b) => b.built).length; out.boats.visible = list.filter((b) => b.visible).length;
+    out.boats.homeGroups = ['coral-village-boats'].filter((n) => tw.scene.getObjectByName(n));
+    out.boats.far = list.filter((b) => Math.hypot(b.x - FIND.x, b.z - FIND.z) > 8000).map((b) => b.id); }
   // ---- 1. the gated modules
   const ran1 = ranOf();
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
@@ -183,6 +191,7 @@ ok(`6. the north's trawler streamed in when you dived to her (${R.northLive.join
 ok(`6. no home disc is put down in the north, not even at its own place (${R.homeSeabed.length} seabed ones tried)`, R.homeDiscsShown.length === 0, `home: ${R.homeDiscsShown.join(' ')}; shown: ${R.discsShown.join(' ')}`);
 ok(`6. the map found Longfjord first (${R.found.join(', ') || 'nothing'}), and lists only the north's islands`, R.found.includes('north-longfjord') && R.mapIslands.length > 0 && R.mapIslands.every((id) => R.ownIslands.includes(id)), R.mapIslands.join(', '));
 ok(`6. the map lists only the north's places (${R.mapPlaces.length} listed)`, R.homeMap.length === 0, R.homeMap.join(', '));
+ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n} boats, ${R.boats.built} built, ${R.boats.visible} in view), no coral boat group beside them`, R.boats.installed && R.boats.group && R.boats.n >= 2 && R.boats.built >= 2 && R.boats.visible >= 2 && R.boats.homeGroups.length === 0 && R.boats.far.length === 0, JSON.stringify(R.boats));
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

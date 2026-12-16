@@ -2871,3 +2871,26 @@ POLARS carry her rows, voyage-polars.json her table. Existing tune keys only, oc
 - Gaps: the yard is braced by ocean.js's boom angle, so on a run it comes round only as far as the sheet eases (SHEET_MAX, about
   86 degrees), not quite square; the braces, tack and sheet are redrawn each frame straight from the cloth, with no slack. Task
   2.7 builds her through `boatKit`, which shapes her sail through ship.js shapeSail, so the yard's bracing comes with it.
+
+## Phase 13 task 2.7
+Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north/systems.js`; test `tests/region/north-boats.mjs`).
+- Four fjord boats, all `tier: 'fjordboat'`: `fish-quay` (a 55 m circle off the quay) and `fish-reach` (an 80 m circle up the fjord) troll
+  from 5 to 19 h; `row-quay` rows a small loop along the town shore from 8 to 17 h on a calm day and lies at her berth on a rough one;
+  `sail-skerries` sails a leg a day, 5 to 19 h, on a four-day round: quay, a night stop half way (off the mouth), the Skerries, half
+  way, the quay (about 3.3 m/s; the whole route is 4.5 km, so no leg is over 2.3 km). By day two to four are always under way.
+- Placement is a pure function of the game clock (`boatAt(i, t)`; t = (day - 1) * 1200 + time, as the coral boats), so co-op players see
+  them alike. `calmDay(day)` (a hash of the day number, 70 % of days, never more than six rough in a row) decides rowing; it does not read
+  the weather, which is each player's own. Before her morning window a boat holds the place and heading her last day ended in.
+- Water (all checked over eight days): 4 m or more under every point and a 12 m ring, 45 m or more off any waterline, 150 m or more off
+  every skerry (least 555 m), nothing past 4.5 km from the mouth, so the pack ice (the inner 2 km) and the Ice Wall's blocks are over
+  4 km off. The bergs (2.2) drift down the middle of the fjord; only the sailing boat crosses it.
+- The far model (`buildFarFjordBoat`, one draw call, 366 to 580 triangles) from `fjordboat.js` lines: sail set, stowed, or oars out (the
+  rower). Up close the full boat comes from `ctx.boatKit.start('fjordboat')` in two steps through the frame ledger ('north-boats', 0.5 ms
+  far / 6 ms near), one step a frame, a rest frame after each boat, only for a boat inside 300 m; the nearest two are shown full inside
+  150 m (dropped past 170). Her sail is set from the page's wind (`windOn`, as coral).
+- Measured (node, real kit, shared machine): hull-model step 30 to 60 ms warm (ship.js buildBoatModel, one generic hull for every tier,
+  the reef outrigger's is the same), fitting-out step 15 to 28 ms. The hull step is over the 30 ms goal on this machine and is not this
+  task's file to split; `kitWarm({ boats: ['fjordboat'] })` in the north's `warm()` (regions/north/region.js, not edited here) keeps
+  the first-build costs (60 and 120 ms cold) out of play.
+- Changes outside the north: none home or coral. `regions/north/systems.js` now registers the `boats` part (the first part there).
+- Left for Colin's PC: a look at the boats from the quay and from the water; whether a boat lying at sea overnight half way reads right.
