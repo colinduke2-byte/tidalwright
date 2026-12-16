@@ -16,7 +16,7 @@
 // The trading sails and the home board are always there (a few hundred triangles).
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
-import { SHARED, LAYER } from './shared.js';
+import { SHARED, LAYER, twinMaterial } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
@@ -33,6 +33,9 @@ import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // th
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where the far seas lie, for Tam's talk of them
+// The shore kit's solid2 as drawn by this module's plain meshes: its own instance, so three does not switch programs between them and
+// the kit's instanced users (the doors here, rocks and finds elsewhere) in the draw list (shared.js twinMaterial). Same program, same look.
+const solid2Plain = () => twinMaterial(S.mats().solid2, 'plain');
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -657,7 +660,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'props';
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
-    const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);
+    const mesh = mkMesh(b, solid2Plain(), 'town-buildings', false);
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); Kit.buildFar(Ks, L, specs);
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
@@ -691,14 +694,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const v = vEdge - side * (kind === 'crabber' ? 9 : 6.5), w = L.W(u, v);
         if (L.Huv(u, v) > -1.7 || Math.hypot(w.x - Q.moor.x, w.z - Q.moor.z) < 14 || taken.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 9)) continue;
         if (buoyAtSafe(L, w)) continue;
-        const mgeo = Kit.boatGeo(kind, Kit.lin(col), seed), m = new THREE.Mesh(mgeo, S.mats().solid2); m.name = 'town-boat'; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
+        const mgeo = Kit.boatGeo(kind, Kit.lin(col), seed), m = new THREE.Mesh(mgeo, solid2Plain()); m.name = 'town-boat'; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
         m.position.set(w.x, 0, w.z); grp.add(m); taken.push(w);
         boats.push({ m, x: w.x, z: w.z, yaw0: hdg + (hashN(k, 5) - 0.5) * 0.5, ph: k * 2.3, len: kind === 'crabber' ? 6.2 : kind === 'gig' ? 5.2 : 3.5 });
       }
     }
     // buoys in the channel
     const buoyAt = []; for (let k = 0; k < 4; k++) { const w = L.W(30 + k * 26, (k % 2 ? 1 : -1) * 6); buoyAt.push({ x: w.x, z: w.z, red: k % 2 === 1, ph: k * 1.7 }); }
-    const buoys = buoyAt.map((q) => { const m = new THREE.Mesh(buoyGeo(q.red), S.mats().solid2); m.castShadow = false; m.position.set(q.x, 0, q.z); m.frustumCulled = false; grp.add(m); return { m, ...q }; });
+    const buoys = buoyAt.map((q) => { const m = new THREE.Mesh(buoyGeo(q.red), solid2Plain()); m.castShadow = false; m.position.set(q.x, 0, q.z); m.frustumCulled = false; grp.add(m); return { m, ...q }; });
     // gulls over the harbour and the lookout
     const gu = S.birds(grp, 12, { x: L.centre.x, z: L.centre.z, y: 22, r: 50, spread: 12 }, mulberry(7));
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
@@ -717,7 +720,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const H = (x, z) => world.groundAt(x, z), Kt = Kit.makeKit(H);
     const specs = houseSpecs(), hs = Kit.buildFar(Kt, L, specs);
     yield 'built';
-    const solid = new THREE.Mesh(Kt.solid.geometry(), S.mats().solid2); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
+    const solid = new THREE.Mesh(Kt.solid.geometry(), solid2Plain()); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(Kt.glow.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(Kt.glow.col, 3));
     const m = new THREE.Mesh(geo, glowMat); m.name = 'town-far-glow'; m.castShadow = false; m.renderOrder = 2;
     const grp = new THREE.Group(); grp.name = 'town-far'; grp.add(solid, m);
@@ -1064,7 +1067,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const A = ISLANDS.find((I) => I.id === s.from), B = ISLANDS.find((I) => I.id === s.to);
     const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
     const a0 = { x: A.x + ux * (A.r + 250) + uz * 150, z: A.z + uz * (A.r + 250) - ux * 150 }, b0 = { x: B.x - ux * (B.r + 250) + uz * 150, z: B.z - uz * (B.r + 250) - ux * 150 };
-    const T = buildTrader(s.col, s.hull, 31 + i); T.root.name = 'town-sail-' + s.name; T.root.traverse((o) => { if (o.isMesh) o.layers.enable(LAYER.reflect); }); seaGroup.add(T.root);   // the water mirrors them (reflect.js)
+    const T = buildTrader(s.col, s.hull, 31 + i); T.root.name = 'town-sail-' + s.name; T.root.traverse((o) => { if (o.isMesh) o.layers.enable(LAYER.reflect); if (o.isMesh && !o.isInstancedMesh && o.material === S.mats().solid2) o.material = solid2Plain(); }); seaGroup.add(T.root);   // the water mirrors them (reflect.js)
     return { s, a: a0, b: b0, len: Math.hypot(b0.x - a0.x, b0.z - a0.z), x: 0, z: 0, h: 0, ph: i * 0.37, T };
   });
   const _e = new THREE.Euler();

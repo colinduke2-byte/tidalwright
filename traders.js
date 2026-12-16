@@ -452,7 +452,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export async function createTraders({ scene, world, state, player, boat, ocean = null, camera = null, net = null,
   get = (k) => (typeof window !== 'undefined' && window.__tw ? window.__tw[k] ?? null : null) } = {}) {
-  const SHIP = await import('./ship.js'), YARD = await import('./shipyard.js'), FARM = await import('./trader-boat.js'), { SHARED, LAYER } = await import('./shared.js');
+  const SHIP = await import('./ship.js'), YARD = await import('./shipyard.js'), FARM = await import('./trader-boat.js'), { SHARED, LAYER, twinMaterial } = await import('./shared.js');
   let CHAR = null, coopHub = null;
   import('./character.js').then((m) => { CHAR = m; }).catch(() => {});
   import('./coophome.js').then((m) => { coopHub = m.coopHub; }).catch(() => {});
@@ -473,6 +473,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     const D = S.D, tier = Math.max(0, YARD.tierOf(D.boat)), G = SHIP.RIG[tier];
     const root = new THREE.Group(); root.name = 'trader-' + D.id; group.add(root);
     const far = FARM.buildFarTrader(G, D.look, 31 + S.i); root.add(far.root);
+    far.hull.material = twinMaterial(far.hull.material, 'plain');   // the shore kit's solid2 for plain meshes only: no program switch against its instanced users (shared.js twinMaterial)
     for (const m of [far.hull, far.sails]) m.layers.enable(LAYER.reflect);   // the water mirrors her (reflect.js)
     const hull = ocean && ocean.hulls ? ocean.hulls.add({ object: root, tier, wake: true }) : null;
     if (hull) hull.on = false;

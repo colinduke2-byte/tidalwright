@@ -374,3 +374,17 @@ export function applyWaterTint(mat, onShader, key = '') {
   };
   mat.customProgramCacheKey = () => 'tw-' + key + '-' + mat.type;
 }
+
+// One material drawn by plain meshes and by instanced ones (or by instanced ones with and without their own colours) makes three
+// choose its program again at every switch between the kinds in the draw list (getProgram: parameters and cache key rebuilt, a
+// few microseconds and some garbage each time). twinMaterial(m, kind) is a second instance of the same material for one kind of
+// user: the same settings, the same shader hook and cache key, so three's program cache hands it the very program m has (no new
+// compile, nothing drawn changes). One twin per (material, kind). Only for a material that is not changed after it is made and
+// whose onBeforeCompile hook keeps no state of its own (the toon materials' hook only binds the SHARED uniforms).
+const TWINS = new WeakMap();
+export function twinMaterial(m, kind) {
+  let byKind = TWINS.get(m); if (!byKind) TWINS.set(m, byKind = {});
+  if (byKind[kind]) return byKind[kind];
+  const t = m.clone(); t.onBeforeCompile = m.onBeforeCompile; t.customProgramCacheKey = m.customProgramCacheKey;
+  return (byKind[kind] = t);
+}
