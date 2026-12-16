@@ -1,17 +1,23 @@
 // Tidewright: the cold north's systems (Phase 13, task 1.1). The package contract, install(ctx) -> { update, hide, dispose }.
-// The north has no systems of its own yet: the generic and global modules (regions/modules.js) serve it. Later tasks add theirs
-// here, each in its own function and its own try (as regions/coral/systems.js does), reading what the loader's ctx gives them
-// (regions/loader.js header). It counts its calls so the tests can see it run.
+// The generic and global modules (regions/modules.js) serve most of the north; its own systems install here, each in its own
+// function and its own try (as regions/coral/systems.js does), reading what the loader's ctx gives them (regions/loader.js header).
+// It counts its calls so the tests can see it run.
 //   boats   Ravenhithe's town boats (task 2.7, boats.js installBoats): two fish off the quay, one rows, one sails to the Skerries; far models
+//   town    Ravenhithe's people (task 2.4, town.js installTown): drawn near the camera, talk (E), barks
+// The boats update first: both build near models through the frame-build ledger, and a boat's two steps keep to frames next to each
+// other while a townsperson's waits (the ledger lets only the nearest builder start in a frame that is already over).
+import { installTown } from './town.js';
 import { installBoats } from './boats.js';
 
+/** Ravenhithe's people (task 2.4). */
+function town(ctx) { return installTown(ctx); }
 /** Ravenhithe's town boats (task 2.7): placed by the game clock alone. */
 function boats(ctx) { return installBoats(ctx); }
 
 export function install(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
-  for (const [name, fn] of [['boats', boats]]) {
+  for (const [name, fn] of [['boats', boats], ['town', town]]) {
     try { parts[name] = fn(ctx); } catch (e) { console.warn(`The cold north's ${name} failed to start (${e.message})`); }
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };

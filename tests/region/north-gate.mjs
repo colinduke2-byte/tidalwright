@@ -46,6 +46,10 @@ const PLACES = [
   // Phase 13 task 2.3: the big animals' places
   ['off a seal ledge', 'swim', P.life.haulouts.ledges[0].x + Math.sin(P.life.haulouts.ledges[0].heading) * 40, P.life.haulouts.ledges[0].z + Math.cos(P.life.haulouts.ledges[0].heading) * 40, null],
   ['under the Herring Grounds', 'dive', S.herring.x + 200, S.herring.z, -15],
+  // Phase 13 task 2.4: Ravenhithe (the package's town: on the quay's head, by the hall fire, at the boat shed's door)
+  ['Ravenhithe\'s quay', 'walk', P.town.quay.end.x - Math.sin(P.town.quay.heading) * 3, P.town.quay.end.z - Math.cos(P.town.quay.heading) * 3, null],
+  ['by the hall fire', 'walk', P.town.hall.x + 2, P.town.hall.z, null],
+  ['the boat shed', 'walk', P.town.shed.door.x, P.town.shed.door.z, null],
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];

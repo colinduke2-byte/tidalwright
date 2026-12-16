@@ -32,12 +32,14 @@ import { makeGroundPainter } from '../../../ground-paint.js';
 import { strataMaterial } from '../../../cliff-kit.js';
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
+import { dressTown, townFar, townWarm } from '../town.js';   // Ravenhithe (task 2.4): its dressing hooks
 
 /** Ravenhithe's shelf: along-shore length, width from the waterline (m) and its height at the back (m). */
 export const SHELF = { len: 560, depth: 230, top: 6.2 };
 export const gneissMat = () => strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot));
-/** Programs this kind draws that the shore kit's own set does not hold (the region's warm list takes them). */
-export function warm() { return [gneissMat()]; }
+/** Programs this kind draws that the shore kit's own set does not hold (the region's warm list takes them), and a townsperson's rig
+ *  (task 2.4, town.js townWarm: the character program, linked at sea rather than on arrival). */
+export function warm() { return [gneissMat(), ...townWarm()]; }
 
 const smin = (a, b, e) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + e * e));
 const G0 = smin(0, 1, 0.25), GK = 1 / (smin(1e6, 1, 0.25) - G0);
@@ -588,6 +590,7 @@ export function* build(I, ctx) {
   const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) }));
   if (fb.tris) { const m = new THREE.Mesh(fb.geometry(), S.mats().solid); m.name = 'north-falls'; m.updateMatrix(); m.matrixAutoUpdate = false; K.group.add(m); }
   yield 'falls';
+  yield* dressTown(K, I);   // Ravenhithe on the shelf (task 2.4; only for a record with a `town`)
   // anchors: for Ravenhithe (2.4), the ice (2.2, 3.3), the big animals in the fjord (2.3), its boats (2.7)
   const ground = (x, z) => H(x, z) ?? seabed(x, z), heading = Math.atan2(P.d.x, P.d.z);
   const quay = (() => { for (let c = 0; c > -120; c -= 2) { const p = G.shore(G.tS, G.tSide, c), h = ground(p.x, p.z); if (h < -5) return { x: p.x, z: p.z, depth: -h, out: -c }; } return null; })();
@@ -614,5 +617,6 @@ function* farOnly(I) {
   const lines = yield* coastLines(G, 40), outer = lines.filter((L) => !L.fjord);
   const ice = iceWallMesh(G, H, { ds: 9, fine: false, rows: [0, 0.12, 0.4, 0.7, 0.9, 1], under: 1, cap: 2, seracs: 24, blocks: 6, brash: 0, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
   const fur = S.farFur(I, shp, { kind: 'wind', count: 320, minH: 2.5, maxH: 220, slope: 0.75, colors: ['#2c4632', '#55704a'], rim: 0.8, lines: lines.filter((L) => L.fjord) });
-  return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: fur ? [ice, fur] : [ice] });
+  const town = townFar(I, H);   // Ravenhithe's far model (task 2.4)
+  return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: [ice, fur, town].filter(Boolean) });
 }
