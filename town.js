@@ -33,8 +33,11 @@ import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // th
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where the far seas lie, for Tam's talk of them
-// The shore kit's solid2 as drawn by this module's plain meshes: its own instance, so three does not switch programs between them and
-// the kit's instanced users (the doors here, rocks and finds elsewhere) in the draw list (shared.js twinMaterial). Same program, same look.
+// The shore kit's solid2 as drawn by the moored boats, the buoys and the trading sails' hulls: an instance of its own, so three does
+// not switch programs between plain and instanced users of one material in the draw list (shared.js twinMaterial; shore.js makes
+// the twin right after solid2, so the draw order against other materials stays). Same program, same look. The houses, their doors
+// and the far shell keep solid2 itself: they touch, and moving one of them to another material changes which is drawn first where
+// their surfaces meet exactly (a few pixels).
 const solid2Plain = () => twinMaterial(S.mats().solid2, 'plain');
 
 const TAU = Math.PI * 2;
@@ -660,7 +663,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'props';
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
-    const mesh = mkMesh(b, solid2Plain(), 'town-buildings', false);
+    const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); Kit.buildFar(Ks, L, specs);
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
@@ -720,7 +723,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const H = (x, z) => world.groundAt(x, z), Kt = Kit.makeKit(H);
     const specs = houseSpecs(), hs = Kit.buildFar(Kt, L, specs);
     yield 'built';
-    const solid = new THREE.Mesh(Kt.solid.geometry(), solid2Plain()); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
+    const solid = new THREE.Mesh(Kt.solid.geometry(), S.mats().solid2); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(Kt.glow.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(Kt.glow.col, 3));
     const m = new THREE.Mesh(geo, glowMat); m.name = 'town-far-glow'; m.castShadow = false; m.renderOrder = 2;
     const grp = new THREE.Group(); grp.name = 'town-far'; grp.add(solid, m);

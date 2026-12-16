@@ -9,7 +9,7 @@
 // Shared geometries and materials live for the whole session (they are small); per-island meshes are disposed by the
 // island's dispose().
 import * as THREE from 'three';
-import { SHARED, makeToonMaterial } from './shared.js';
+import { SHARED, makeToonMaterial, twinMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear, lodSplit, frameBudget } from './lod.js';
@@ -130,6 +130,9 @@ export function mats() {
   if (MATS) return MATS;
   const solid = makeToonMaterial({ vertexColors: true, key: 'isle-solid' });
   const solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-solid2' });
+  // its twin for the traders' hulls and the town's boats and buoys (plain meshes; shared.js twinMaterial: no program switch in the
+  // draw list). Made here, right after it, so its id follows solid2's and the draw order against every other material is kept.
+  twinMaterial(solid2, 'plain');
   // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
