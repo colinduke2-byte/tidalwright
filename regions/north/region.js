@@ -43,6 +43,9 @@ export default {
   kinds: KINDS,
   seabed,
   look: {
+    // Far plane (metres) at least this: Longfjord is 7 km long and the default (fog far + 1500, about 4.6 km) clips the far water.
+    // world.js extendView reads it; depth precision is set by the near plane (0.5 m), so a longer far plane costs nothing visible.
+    viewFar: 9000,
     // Green-grey northern water: darker and greener than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2).
     tint: { shallow: '#4f8a80', open: '#2a5c63', deep: '#163942' },
     // Underwater: visibility in metres (dive.js; home keeps VIS, 105 m). colour and absorb are task 1.3's (dive.js's water volume

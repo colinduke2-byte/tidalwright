@@ -784,7 +784,10 @@ function extendView(scene, camera, look, k) {
   if (camera.position.y < 0.2 || SHARED.diveMix.value > 0.5) return;
   fog.far = fog.near + (fog.far - fog.near) * k;
   if (look) { look.fogNear.value = fog.near; look.fogFar.value = fog.far; }
-  if (camera.far < fog.far + 400) { camera.far = fog.far + 1500; camera.updateProjectionMatrix(); }
+  // A region with long sightlines (the north's fjord, 7 km) asks for a far plane of at least look.viewFar; none is asked at home,
+  // in the open sea or on the coral chain, so their far plane is exactly as before.
+  const minFar = REGION.pkg.look?.viewFar || 0;
+  if (camera.far < fog.far + 400 || camera.far < minFar) { camera.far = Math.max(fog.far + 1500, minFar); camera.updateProjectionMatrix(); }
 }
 
 // ---------- island streaming ----------

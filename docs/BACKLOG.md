@@ -2849,3 +2849,7 @@ Cold water and the drysuit (docs/PHASE13.md section 5), branch wip/p13-1.6-cold.
   and clusters of big fallen blocks at the walls' foot instead. No tide pools on either island (the kit's pools hold anemones).
 - The notch up the fjord is not in the islands: world.js `extendView` sets camera.far to fog.far + 1500 (4.6 km here, fog.far
   3040 m), so the 7 km fjord's far water and walls are clipped and the clear colour shows below the horizon. Left for the lead.
+
+## Phase 13 far plane (north)
+
+- `regions/north/region.js` look.viewFar (9000 m): world.js `extendView` takes it as a minimum for camera.far. The default (fog far + 1500, about 4.6 km) clipped the far water of the 7 km Longfjord and left a U-shaped notch of sky below the horizon. Regions without `look.viewFar` (home, open sea, coral chain) keep camera.far exactly as before (4616 m, checked in a browser probe). No log depth buffer; near stays 0.5 m, and depth resolution is set by near, so a longer far plane costs nothing visible. The mirror pass copies camera.far; the sun shadow camera is separate.
