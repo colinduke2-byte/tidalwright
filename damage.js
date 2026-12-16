@@ -9,6 +9,11 @@
 //   damage.mend(id?)           start the short repair action at sea (Shift+Q); damage.pump(on) holds the bilge pump (Q)
 //   damage.chandleryHtml() / damage.chandleryAct(a, d)    the stock list for a shop panel (town.js chandlery, market tab "Boat stores")
 //   damage.addBoatSource(fn)   fn() -> [{ id, name, x, z, r }] other boats a hull can scrape (town.js trading sails are added by index.html)
+//   addObstacleSource(fn)      (exported, Phase 13 task 2.2) fn() -> [{ id, name, x, z, r, vx, vz, text(hit) }]: solid things that move
+//                              (an iceberg, a floe), each a circle of r m moving at (vx, vz) m/s. A boat that meets one stops against it
+//                              and is put back outside it; at BUMP_MIN or more (closing speed) she takes a hit like a reef's (wear and a
+//                              sentence, never a sinking), the sentence text(hit) when the source gives one. Returns a remover. The
+//                              registry is the module's, so a region system with no handle on this object (ice.js) can add to it.
 // Where the damage comes from: a touch on rock, reef or the quay at speed (seen as the one-frame bounce in ocean.js, which this file
 // recognises without editing it), a breaking wave that knocks her down (boat.knock is wrapped), another boat alongside.
 // What it does: hull and sail wear (shipyard.js owns them and their gentle effect on speed), a slow leak that fills a bilge (a little
@@ -25,6 +30,10 @@ import { setHullWear } from './patina.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
   groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, jettyTouch, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
+
+/** Moving obstacles (Phase 13 task 2.2): sources added by region systems, read by every createDamage. Empty at home and on the open sea. */
+export const OBSTACLE_SOURCES = new Set();
+export function addObstacleSource(fn) { if (typeof fn !== 'function') return () => {}; OBSTACLE_SOURCES.add(fn); return () => OBSTACLE_SOURCES.delete(fn); }
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -58,14 +67,14 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
 
   // ───────── hits ─────────
   /** Apply a hit to the boat I sail. Returns the sentence said. */
-  function hit(h, place = 'aground', other = 'another boat') {
+  function hit(h, place = 'aground', other = 'another boat', said = '') {
     if (!h || mode() === 'guest') return '';
     const t = myTier(), r = recOf(t), was = { hull: yard.wear(t).hull, sail: yard.wear(t).sail };
     const a = applyHit(r, h);
     Object.assign(r, a.rec);
     if (a.hull > 0) yard.addWear('hull', a.hull);
     if (a.sail > 0) yard.addWear('sail', a.sail);
-    const text = hitText(h, place, other);
+    const text = said || hitText(h, place, other);
     say(text, clock);
     try { if (h.cause === 'storm') { sfx.hit(0.5); if (a.sail >= 4) sfx.rip(); } else sfx.hit(clamp(h.knots / 12, 0.15, 1)); } catch (e) { /* sound is a nicety */ }
     touchCool = 6;
@@ -140,6 +149,32 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     for (const src of sources) for (const o of src() || []) {
       if (cool.has(o.id)) continue;
       if (Math.hypot(boat.position.x - o.x, boat.position.z - o.z) < (o.r || 6) + T.beam * 0.5 + 1) { cool.set(o.id, BOAT_COOLDOWN); const h = boatHit(sp); if (h) hit(h, 'boat', o.name || 'another boat'); }
+    }
+  }
+
+  // ───────── moving obstacles (Phase 13 task 2.2): icebergs and floes ─────────
+  const obsCool = new Map();
+  let lastObstacle = null;
+  function obstacleTick(dt) {
+    for (const [k, v] of obsCool) { if (v - dt <= 0) obsCool.delete(k); else obsCool.set(k, v - dt); }
+    if (!OBSTACLE_SOURCES.size || boat.puppet) return;
+    const T = TIERS[myTier()] || TIERS[0], pad = T.beam * 0.5, h = boat.heading, fx = Math.sin(h), fz = Math.cos(h), p = boat.position;
+    for (const src of OBSTACLE_SOURCES) for (const o of src() || []) {
+      let best = null;
+      for (const off of [T.bow * 0.85, T.mid, -T.stern * 0.7]) {   // her bow, middle and stern, each a circle of half her beam
+        const x = p.x + fx * off, z = p.z + fz * off, dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), pen = (o.r || 5) + pad - d;
+        if (pen > 0 && (!best || pen > best.pen)) best = { pen, nx: d > 1e-6 ? dx / d : -fx, nz: d > 1e-6 ? dz / d : -fz };
+      }
+      if (!best) continue;
+      const along = fx * best.nx + fz * best.nz, closing = ((o.vx || 0) * best.nx + (o.vz || 0) * best.nz) - boat.speed * along;
+      p.x += best.nx * best.pen; p.z += best.nz * best.pen;   // put her back outside it
+      if (boat.speed * along < 0) boat.speed *= closing >= BUMP_MIN ? -0.35 : 0.3;   // she stops against it (bounces off a hard one)
+      lastObstacle = { id: o.id, closing, t: clock };
+      if (closing >= BUMP_MIN && mode() !== 'guest' && !obsCool.has(o.id)) {
+        obsCool.set(o.id, BOAT_COOLDOWN);
+        const g = groundHit(closing, 'reef');
+        if (g) hit(g, 'reef', o.name || 'the ice', typeof o.text === 'function' ? o.text(g) : `You hit ${o.name || 'the ice'} at ${g.knots} ${g.knots === 1 ? 'knot' : 'knots'}. ${g.holes ? 'The hull is scraped and taking a little water.' : 'The hull is scuffed.'}`);
+      }
     }
   }
 
@@ -407,6 +442,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       if (!aboard() || state.paused) { mendT = 0; mendId = null; } else { mendT -= dt; if (mendT <= 0) { mendT = 0; finishMend(); } }
     }
     boatTick(dt);
+    obstacleTick(dt);
     // the host tells guests what the boat looks like
     if (m === 'host' && sharedW) {
       const vv = view(), a = [Math.round(vv.hull), Math.round(vv.sail), Math.round(vv.water), Math.round(vv.fray), vv.holes, vv.tier], key = a.join(',');
@@ -420,11 +456,11 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     updateHud(v);
   }
   const api = {
-    update, view, hit, mend, pump, buyKit, chandleryHtml, chandleryAct, addBoatSource,
+    update, view, hit, mend, pump, buyKit, chandleryHtml, chandleryAct, addBoatSource, addObstacleSource,
     /** The prewarm (performance package E): fit the worn-cloth shader to her sails now, as the first update would, and return her
      *  group, so the loading card can link the sails' program (key '|dmg') instead of the first frame of play. */
     warm() { scanSails(); return group; },
-    get kits() { return kits; }, get mending() { return mendT > 0; }, get lastHit() { return lastHit; },
+    get kits() { return kits; }, get mending() { return mendT > 0; }, get lastHit() { return lastHit; }, get lastObstacle() { return lastObstacle; },
     debug: { get clearance() { return lastClear; }, get decals() { return decals.children.length; }, get sailMats() { return sailMats.size; }, hud, rebuild() { decalKey = ''; sailKey = ''; scanT = 0; }, reset() { touchCool = 0; warnCool = 0; }, get pumping() { return pumping; } },
   };
   return api;
