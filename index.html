@@ -329,7 +329,9 @@ post.use(sky);   // the grade follows the sky's time of day and weather (sky.pos
 const land = createLandProxies({ world, sun, hemi, look: ocean.look });
 const farShadow = createFarShadow({ renderer, sun, land, ocean });
 const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hemi });
-const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { farShadow.update(focus, force); mirror.render(); } };
+// The scene's matrices are brought up to date once here for the whole frame: the mirror (and the main pass, when told: post.render's
+// third argument) then draw without three walking the graph again. Nothing moves between prepass() and post.render().
+const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { scene.updateMatrixWorld(); farShadow.update(focus, force); mirror.render(true); } };
 settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
@@ -1045,7 +1047,7 @@ function frame(now) {
   menu.update(dt);
   journal.update(dt);
   if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
-  if (!window.__tw?.noRender) { fx.prepass(); post.render(scene, camera); }   // tests skip drawing so slow software frames don't stall the network
+  if (!window.__tw?.noRender) { fx.prepass(); post.render(scene, camera, true); }   // tests skip drawing so slow software frames don't stall the network (true: prepass updated the matrices)
   requestAnimationFrame(frame);
 }
 // the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1

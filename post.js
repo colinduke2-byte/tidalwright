@@ -1,6 +1,8 @@
 // Tidewright: the filmic look. One scene pass into an off-screen buffer, a small bloom (bright pass and a two-pass blur
 // at quarter size), then one full-screen pass that adds the bloom, rolls off the highlights and grades the colour.
 //   const post = createPost(renderer);   post.use(sky);   each frame: post.render(scene, camera)   (instead of renderer.render)
+//   post.render(scene, camera, true): the caller has already run scene.updateMatrixWorld() this frame (index.html's fx.prepass),
+//   so the scene pass skips three's own walk of the graph; without it three updates the matrices as usual.
 // The grade comes from sky.palette (sky.js: gLift, gGain, gSat, gCon, gExp, gBloom, gVig, per time of day and weather).
 // The scene buffer is marked as an "XR" target with an sRGB colour space: three then draws every material exactly as it
 // draws to the canvas (the same sRGB encoding in each shader, custom shaders included), so nothing in the scene changes
@@ -159,50 +161,55 @@ export function createPost(renderer) {
     grade: G,
     /** The scene buffer before the bloom and the grade (tests read it back: tests/coral/squares.mjs). */
     sceneTarget: rtScene,
-    render(scene, camera) {
-      frame++; grabCam = camera; GR.info.value.x = 0;   // (the water reads the copy only once this frame's grab has been made)
-      const PH = post.photo && post.photo.on ? post.photo : null;
-      if (!post.enabled) { renderer.setRenderTarget(null); renderer.render(scene, camera); if (PH) PH.finish(renderer, false); return; }
-      renderer.getDrawingBufferSize(size);
-      if (size.x !== w || size.y !== h) {
-        w = size.x; h = size.y;
-        rtScene.samples = aa ? (w * h > 3.7e6 ? 2 : 4) : 0;   // half float costs twice the canvas per sample: fewer samples above 2560x1440
-        rtScene.setSize(w, h);
-        const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
-        rtA.setSize(bw, bh); rtB.setSize(bw, bh);
-        rtGrab.setSize(w, h); GR.px.value.set(1 / w, 1 / h);
-        renderer.setRenderTarget(rtGrab); renderer.setRenderTarget(null);   // (makes its framebuffer now, not mid-pass)
-        mBright.uniforms.uTexel.value.set(1 / w, 1 / h);
-        G.uAspect.value = w / Math.max(1, h);
-      }
-      const P = src && src.palette;
-      if (P && P.gLift) {
-        const d = SHARED.diveMix.value;
-        G.uLift.value.copy(P.gLift); G.uGain.value.copy(P.gGain);
-        G.uSat.value = P.gSat + (UW.sat - P.gSat) * d; G.uCon.value = P.gCon + (UW.con - P.gCon) * d;
-        G.uExp.value = P.gExp; G.uBloom.value = P.gBloom + (UW.bloom - P.gBloom) * d; G.uVig.value = P.gVig + (UW.vig - P.gVig) * d;
-      }
-      // three converts the background and fog colours to linear for any off-screen target; this one holds sRGB values
-      const fog = scene.fog, bg = scene.background && scene.background.isColor ? scene.background : null;
-      if (fog) { fogSave.copy(fog.color); fog.color.convertLinearToSRGB(); }
-      if (bg) { bgSave.copy(bg); bg.convertLinearToSRGB(); }
-      renderer.setRenderTarget(rtScene);
-      GR.on.value = post.refract && SHARED.uw.value.x < 0.5 ? 1 : 0;   // (the toon surfaces under the sea then leave the water's tint to the water)
-      renderer.render(scene, camera);
-      GR.info.value.x = 0; GR.on.value = 0;   // (any other pass that draws the water or the seabed this frame sees no copy)
-      const depthOk = !!(PH && PH.depth && keepDepth());
-      if (fog) fog.color.copy(fogSave);
-      if (bg) bg.copy(bgSave);
-      if (!post.bloom) G.uBloom.value = 0;
-      const bloomOn = G.uBloom.value > 0.001;
-      if (bloomOn) {
-        pass(mBright, rtA);
-        mBlur.uniforms.tSrc.value = rtA.texture; mBlur.uniforms.uDir.value.set(1.6 / rtA.width, 0); pass(mBlur, rtB);
-        mBlur.uniforms.tSrc.value = rtB.texture; mBlur.uniforms.uDir.value.set(0, 1.6 / rtA.height); pass(mBlur, rtA);
-      }
-      pass(mGrade, PH && PH.target ? PH.target : null);
-      if (PH) PH.finish(renderer, depthOk);
+    render(scene, camera, matricesFresh = false) {
+      const mwa = scene.matrixWorldAutoUpdate;
+      if (matricesFresh) scene.matrixWorldAutoUpdate = false;
+      try { drawFrame(scene, camera); } finally { scene.matrixWorldAutoUpdate = mwa; }
     },
   };
+  function drawFrame(scene, camera) {
+    frame++; grabCam = camera; GR.info.value.x = 0;   // (the water reads the copy only once this frame's grab has been made)
+    const PH = post.photo && post.photo.on ? post.photo : null;
+    if (!post.enabled) { renderer.setRenderTarget(null); renderer.render(scene, camera); if (PH) PH.finish(renderer, false); return; }
+    renderer.getDrawingBufferSize(size);
+    if (size.x !== w || size.y !== h) {
+      w = size.x; h = size.y;
+      rtScene.samples = aa ? (w * h > 3.7e6 ? 2 : 4) : 0;   // half float costs twice the canvas per sample: fewer samples above 2560x1440
+      rtScene.setSize(w, h);
+      const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
+      rtA.setSize(bw, bh); rtB.setSize(bw, bh);
+      rtGrab.setSize(w, h); GR.px.value.set(1 / w, 1 / h);
+      renderer.setRenderTarget(rtGrab); renderer.setRenderTarget(null);   // (makes its framebuffer now, not mid-pass)
+      mBright.uniforms.uTexel.value.set(1 / w, 1 / h);
+      G.uAspect.value = w / Math.max(1, h);
+    }
+    const P = src && src.palette;
+    if (P && P.gLift) {
+      const d = SHARED.diveMix.value;
+      G.uLift.value.copy(P.gLift); G.uGain.value.copy(P.gGain);
+      G.uSat.value = P.gSat + (UW.sat - P.gSat) * d; G.uCon.value = P.gCon + (UW.con - P.gCon) * d;
+      G.uExp.value = P.gExp; G.uBloom.value = P.gBloom + (UW.bloom - P.gBloom) * d; G.uVig.value = P.gVig + (UW.vig - P.gVig) * d;
+    }
+    // three converts the background and fog colours to linear for any off-screen target; this one holds sRGB values
+    const fog = scene.fog, bg = scene.background && scene.background.isColor ? scene.background : null;
+    if (fog) { fogSave.copy(fog.color); fog.color.convertLinearToSRGB(); }
+    if (bg) { bgSave.copy(bg); bg.convertLinearToSRGB(); }
+    renderer.setRenderTarget(rtScene);
+    GR.on.value = post.refract && SHARED.uw.value.x < 0.5 ? 1 : 0;   // (the toon surfaces under the sea then leave the water's tint to the water)
+    renderer.render(scene, camera);
+    GR.info.value.x = 0; GR.on.value = 0;   // (any other pass that draws the water or the seabed this frame sees no copy)
+    const depthOk = !!(PH && PH.depth && keepDepth());
+    if (fog) fog.color.copy(fogSave);
+    if (bg) bg.copy(bgSave);
+    if (!post.bloom) G.uBloom.value = 0;
+    const bloomOn = G.uBloom.value > 0.001;
+    if (bloomOn) {
+      pass(mBright, rtA);
+      mBlur.uniforms.tSrc.value = rtA.texture; mBlur.uniforms.uDir.value.set(1.6 / rtA.width, 0); pass(mBlur, rtB);
+      mBlur.uniforms.tSrc.value = rtB.texture; mBlur.uniforms.uDir.value.set(0, 1.6 / rtA.height); pass(mBlur, rtA);
+    }
+    pass(mGrade, PH && PH.target ? PH.target : null);
+    if (PH) PH.finish(renderer, depthOk);
+  }
   return post;
 }
