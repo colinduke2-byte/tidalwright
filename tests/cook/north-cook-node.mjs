@@ -92,6 +92,16 @@ function game({ mode = null } = {}) {
   const dish = api.takeOff(0.7);
   ok('taking it off makes a drink in the dishes; it used a crowberry and a honey, and no fish', dish && dish.r === 'crowberrydrink' && g.cook.dishes.length === 1 && g.cook.pantry.crowberry === 1 && g.cook.pantry.honey === 1);
 
+  ok('every north dish can be cooked at the hall hearth (it makes grill, campfire and stove dishes)', dishes.every((r) => K.canCookAt(r, 'hearth')));
+  // Ravenhithe's racks dry and its smokehouse smokes
+  { g.cook.pantry = { salt: 3 }; g.bag.push({ id: 21, speciesId: 'atlanticcod', name: 'Atlantic cod', weight: 3, length: 0.6, caughtDay: g.day, caughtTime: g.time }, { id: 22, speciesId: 'herring', name: 'Atlantic herring', weight: 0.3, length: 0.27, caughtDay: g.day, caughtTime: g.time });
+    api.open('station', 'racks'); click('pres', { id: '21', how: 'dry' });
+    const cod = g.bag.find((f) => f.id === 21);
+    ok('at the racks a cod dries (stockfish fish for the dish)', cod && cod.pres === 'dry', JSON.stringify(cod));
+    api.open('station', 'smoker'); click('pres', { id: '22', how: 'smoke' });
+    ok('at the smokehouse a herring smokes', g.bag.find((f) => f.id === 22).pres === 'smoke');
+    ok('the dried cod and the smoked herring make their dishes', K.canMake(K.RECIPE_BY.stockfish, { butter: 1 }, [cod]) && K.canMake(K.RECIPE_BY.smokedherring, { potato: 1, butter: 1 }, [g.bag.find((f) => f.id === 22)]));
+    api.close(); g.cook.pantry = {}; g.bag.length = 0; api.open('station', 'hearth'); }
   // the cold meter
   const cold = createCold({ state: G.state, player: G.player, modes: null, tier: () => 0 });
   globalThis.__tw = { cold };

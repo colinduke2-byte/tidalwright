@@ -17,7 +17,7 @@ function town(ctx) { return installTown(ctx); }
 function boats(ctx) { return installBoats(ctx); }
 
 /** Ravenhithe's stall and boat shed (task 2.5): where they stand is town.js TOWN.stall and TOWN.shed. */
-function trade(ctx) { return installTrade(ctx, { stall: TOWN && TOWN.stall, shed: TOWN && TOWN.shed }); }
+function trade(ctx) { return installTrade(ctx, { stall: TOWN && TOWN.stall, shed: TOWN && TOWN.shed, hall: TOWN && TOWN.hall, smokehouse: TOWN && TOWN.smokehouse, racks: TOWN && TOWN.racks }); }
 
 export function install(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
