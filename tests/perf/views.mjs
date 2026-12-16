@@ -42,6 +42,12 @@ const CORAL = REGIONS ? await (async () => {
     gate: { x: G.x, z: G.z, y: -9, yaw: -Math.PI / 2 },
   };
 })() : null;
+// The cold north's places (Phase 13): task 2.1's dive among Kelp Sound's plants beside its big clearing, looking into it.
+const NORTH = REGIONS ? await (async () => {
+  const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url);
+  const { KELP } = await import('../../regions/north/kelp.js'), hall = KELP.clearings[0];
+  return { kelp: { x: hall.x + hall.r + 7, z: hall.z, y: -8.5, yaw: -Math.PI / 2 } };
+})() : null;
 const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
 let h = null, hq = null;
@@ -133,6 +139,8 @@ const VIEWS = [
     ['village-boats-near-helm', 'helm', { region: 'coral', ...CORAL.jetty, hour: 13, near2: true, q: 'hour=12&mute=1' }],
     ['outrigger-lagoon-helm', 'helm', { region: 'coral', ...CORAL.jetty, hour: 12, q: 'yard=outriggerfull&deck=full&hour=12&mute=1' }],
   ] : []),
+  // Phase 13 task 2.1: Kelp Sound, a dive among the oarweed and sugar kelp beside the big clearing (the north's own budget)
+  ...(NORTH ? [['kelp-sound-dive', 'dive', { region: 'north', ...NORTH.kelp, hour: 11, q: 'hour=11&mute=1' }]] : []),
 ].filter((v) => !!v[2].region === REGIONS).filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {

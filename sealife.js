@@ -127,11 +127,19 @@ export const SITES = { wreck: [], kelp: [], baitball: [], bommie: [] };   // bom
 // Phase 11 (2.5): the kelp clearings (kelpforest.js) and the coral heads (corals.js) are the home sea's: away from home the lists
 // are emptied in place (whoever holds them sees the change) and filled again from the kept copy back home. The wrecks are the
 // current region's (zones.js refills SITES.wreck); the bait balls follow the focus (schools.js).
+// Phase 13 (2.1): a region with a kelp forest of its own (its package's life.kelp, kelpforest.js section 6) lists that forest's
+// clearings as its kelp sites instead, from the package's data, so they are there from the region's first frame.
 const HOME_ONLY_SITES = ['kelp', 'bommie'], keptSites = {};
+/** The kelp sites of a region's own forest: its clearings ({ x, z, r, id }), none for home or a region without one. */
+export function regionKelpSites(pkg) {
+  const K = pkg && pkg.id !== 'home' && pkg.life ? pkg.life.kelp : null;
+  return K && Array.isArray(K.clearings) ? K.clearings.map((c) => ({ x: c.x, z: c.z, r: c.r, id: `kelp-${pkg.id}-${c.id}` })) : [];
+}
 onRegionChange((pkg, prev) => {
   const home = pkg.id === 'home', was = !prev || prev.id === 'home';
   if (was && !home) for (const k of HOME_ONLY_SITES) { keptSites[k] = SITES[k].slice(); SITES[k].length = 0; }
   else if (home && !was) for (const k of HOME_ONLY_SITES) if (keptSites[k]) { SITES[k].length = 0; SITES[k].push(...keptSites[k]); delete keptSites[k]; }
+  if (!home) { SITES.kelp.length = 0; SITES.kelp.push(...regionKelpSites(pkg)); }
 });
 // Sharks that sharks.js runs (stalking, warnings, bites): they stay in the species table but never swim as ambient life.
 const NO_AMBIENT = new Set(['caribreef', 'tigershark', 'hammerhead', 'greatwhite']);

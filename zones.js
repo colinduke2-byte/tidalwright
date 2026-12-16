@@ -20,7 +20,7 @@
 // once a cell is built; far cells are dropped and wrecks beyond 900 m are disposed.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { zones as regionZones, wrecks as regionWrecks, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's zones and wrecks
+import { zones as regionZones, wrecks as regionWrecks, isHome, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones and wrecks
 import { onShift } from './origin.js';
 import { WRECKS as HOME_WRECKS } from './regions/home/wrecks.js';
 import { SITES } from './sealife.js';
@@ -859,7 +859,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   }, 1);
   let kelpVer = -1, kelpFX = 1e9, kelpFZ = 1e9, kelpT = 0;
   let kelpOff = false;   // kelpforest.js draws the forest instead (it calls disableKelp)
-  const kelpHidden = () => kelpOff && isHome();   // (2.5) kelpforest.js is the home sea's: away from home the zones draw their own kelp
+  const kelpHidden = () => kelpOff && (isHome() || !!regionLife()?.kelp);   // (2.5) kelpforest.js is the home sea's: away from home the zones draw their own kelp, unless the region's package has a forest of its own (life.kelp: kelpforest.js section 6, Phase 13 task 2.1)
   const KN2 = KELP_NEAR * KELP_NEAR;
   const pickPlants = (d) => d && d.plants, pickRocks = (d) => d && d.rocks;   // hoisted: no closures per refresh
   function kelpRefresh(fx, fz) {

@@ -2904,3 +2904,37 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
   and the lap's lower edge darker (40%). Every other tier's model is bit-identical (positions and colours hashed, tiers 0 to 14).
 - On a run the yard comes on round to square: from a boom angle of 1.2 rad to ocean.js's SHEET_MAX (1.5) the drawn yard eases
   to PI / 2 (fjordboat.js `RUN0`). Drawing only; the trace is IDENTICAL.
+
+## Phase 13 task 2.1: Kelp Sound (wip/p13-2.1-kelp)
+- **kelpforest.js split (section 6).** A content region whose package has `life.kelp` gets its own forest from it:
+  `regionKelpField(groundAt, spec)` (the zones with their depth window, density and clumps, the clearings as data) and a region
+  forest built by the one kelpforest.js instance with the home forest's own materials, so it links no program the boot prewarm
+  has not. It is made on the region change (a shell), its six plant geometries, rocks, crabs, seals and sunbeams are built in
+  the frame ledger's 'kelp' slices once the focus is within 600 m of the zone (steps of 1 to 2 ms; no step over 30 ms), and its
+  cells stream as the home forest's do. The home update() stays gated by the region gate; the region forest runs from a wrapper
+  on dive.update (as divelights.js wraps it), after dive.js sets the water, so the darker light among the plants lands on top of
+  it as the home forest's does. Everything it draws is under `kelp.regionRoot`, shown only away from home. `kelp.region` is the
+  current region's forest (tests); leaving the region disposes it (geometry freed; the materials are the home forest's).
+- **Kelp Sound (regions/north/kelp.js, data):** the north-kelp zone, 6 to 20 m on the 11 to 13 m bank between the skerries,
+  thick in the middle and thinning over 140 m to the edge, five clearings, a plant slot every 2.1 m. Two cold north kelps, not
+  home's giant kelp: oarweed (a stiff stipe to 60% of the height with red weed on it and a fingered blade fanning out on top,
+  1.8 to 3.4 m) and sugar kelp (a short stipe and one long twisting ruffled blade lying over, 2.4 to 4.4 m), brown and golden;
+  every plant stands 2 m or more under the surface, so nothing reaches the top and the boat is not slowed. Life: spider crabs on
+  the oarweed stipes, green urchins on the stones (with pink coralline crust), a harbour seal or two through the stalks now and
+  then. Swimming through it slows a diver as the home forest does, and it rustles.
+- **sealife.js (kelp sites only):** in a region with life.kelp, SITES.kelp is its clearings (`regionKelpSites(pkg)`, ids
+  `kelp-north-*`) from the region's first frame; leaving it for the open sea empties the list; home's come back at home.
+- **zones.js (one line, outside the row's files):** its generic kelp steps aside in a region whose package has life.kelp
+  (`kelpHidden`), so Kelp Sound is not drawn twice. The proving ground (no life.kelp) keeps the zones' kelp bed as before.
+- **Home changes:** none in what is drawn or run. Inside kelpforest.js the home code was moved, not changed: the crabs are a
+  `crabSet` factory, the sunbeams `makeShafts`, the sea lions' pass `stepPass` (shared with the seals); `crabGeo` and
+  `urchinGeo` take an optional palette. The home forest hashes as on main (density grid 138c3db6, 78855 stipes f7f34979). The
+  only new work at home is one null check after each dive.update.
+- **Coral changes:** none (the chain has no life.kelp).
+- Tests: new tests/kelp/region-node.mjs (node, ALL PASS) and tests/kelp/north-shots.mjs (shots); tests/region/north-gate.mjs gains
+  a place among the plants and a 2.1 block (forest drawn, swum through, no zones kelp, the kelp sites); tests/perf/views.mjs
+  gains `kelp-sound-dive` (--regions): 784 k triangles, 135 calls (the north's budget is 1.3 M / 320), the forest about 55 k / 10.
+- Left for Colin's PC: a dive in Kelp Sound for the look. Under the north's green-grey water (red goes first) the plants read
+  olive-brown near and green further off, darker than home's forest; the colours in kelp.js are lighter than the plants' real
+  ones to make up for the low light 12 m down and may want tuning by eye. The forest has no colliders: its stones are small
+  (under 1.2 m), and the north has no hook in the diver's collision chain away from home.

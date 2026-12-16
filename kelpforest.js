@@ -10,6 +10,7 @@
 //     kelp.places, kelp.items           the hidden places (also listed in discoveries.places) and pickups
 //     kelp.field                        { clearings, density, cover }: pure layout functions
 //     kelp.stats, kelp.measure(), kelp.dispose()
+//     kelp.region, kelp.regionRoot     a content region's own forest from its package's life.kelp (section 6), or null
 //
 // What is in it:
 //   plants      giant kelp: several stipes from a holdfast up to the surface, gas bladders and blades all the way up,
@@ -39,6 +40,7 @@ import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { isHome, onRegionChange, current as currentRegion } from './region.js';   // Phase 13 (2.1): a region's own forest (section 6)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -296,8 +298,8 @@ function kelpGeo(seed, lod) {
 }
 const GREY = (k) => (v) => C('#8e8880').multiplyScalar(k * (0.8 + 0.3 * clamp(v.y + 0.5, 0, 1)));
 function rockGeo(seed) { return new KB(seed).add(blob(1, 0.32, seed, -0.35), mat(0, 0, 0, 0, 0, 0, 1.3, 0.55, 1.0), GREY(1)).geometry(false); }
-function urchinGeo() {   // purple urchins: a ball and spines
-  const b = new KB(5), col = C('#5a2a6a').multiplyScalar(1.3), tip = C('#8a4aa0').multiplyScalar(1.3);
+function urchinGeo(pal = null) {   // purple urchins: a ball and spines (pal: a region's, { body, tip })
+  const b = new KB(5), col = C(pal ? pal.body : '#5a2a6a').multiplyScalar(1.3), tip = C(pal ? pal.tip : '#8a4aa0').multiplyScalar(1.3);
   b.add(new THREE.IcosahedronGeometry(0.06, 0), mat(0, 0.03, 0, 0, 0, 0, 1, 0.7, 1), col);
   const r = b.rng;
   for (let i = 0; i < 14; i++) {
@@ -310,8 +312,8 @@ function urchinGeo() {   // purple urchins: a ball and spines
 // A kelp crab clinging flat to a stalk. Its own frame: x toward the nose (around the stalk), y along the stalk (the crab's width:
 // it scuttles sideways, so up and down the stalk), z out from the stalk. Per vertex aL = (role, side, leg phase), aH = the hip or
 // shoulder the part moves about; roles 0 shell, 1 leg, 3 claw. The leg stroke and claw lift are in the vertex shader (crabMat).
-function crabGeo() {
-  const b = new KB(9), shell = C('#7a7030').multiplyScalar(1.4), leg = C('#a08a40').multiplyScalar(1.3), claw = C('#b5a050').multiplyScalar(1.3), eye = C('#14100a');
+function crabGeo(pal = null) {   // pal (a region's crab, section 6): { shell, leg, claw } colours; none: the home kelp crab
+  const b = new KB(9), shell = C(pal ? pal.shell : '#7a7030').multiplyScalar(1.4), leg = C(pal ? pal.leg : '#a08a40').multiplyScalar(1.3), claw = C(pal ? pal.claw : '#b5a050').multiplyScalar(1.3), eye = C('#14100a');
   const AL = [], AH = [];
   const T = (a, bb, c, col, role = 0, side = 0, ph = 0, hip = [0, 0, 0]) => { b.tri(a, bb, c, col); for (let k = 0; k < 3; k++) { AL.push(role, side, ph, 0); AH.push(hip[0], hip[1], hip[2]); } };
   const n0 = b.tris; b.add(blob(0, 0.08, 3), mat(0, 0, 0.017, 0, 0, 0, 0.045, 0.062, 0.027), shell);
@@ -661,72 +663,81 @@ void crabAnim(inout vec3 p, inout vec3 n) {
   }
 
   // ---------- kelp crabs on the near stipes ----------
-  const CRAB_N = 24, crabIM = makeInstanced(crabGeo(), mCrab, CRAB_N, 'kelp-crabs');
-  const crabCr = new THREE.InstancedBufferAttribute(new Float32Array(CRAB_N * 4), 4); crabCr.setUsage(THREE.DynamicDrawUsage); crabIM.geometry.setAttribute('iCr', crabCr);
-  root.add(crabIM);
-  const crabs = Array.from({ length: CRAB_N }, () => ({ on: false, x: 0, y: 0, z: 0, yaw: 0, s: 1, ht: 10, line: 0, kh: 0.3, v: 0, flee: 0, ph: 0, amp: 0, claw: 0, go: false, bt: 1, rn: 1 }));
-  const crabRnd = (cr) => (cr.rn = (Math.imul(cr.rn, 1664525) + 1013904223) >>> 0) / 4294967296;
-  function pickCrabs(fx, fz) {
-    let n = 0;
-    for (const c of cells.cells.values()) {
-      const P = c.data && c.data.pl; if (!P) continue;
-      if (Math.hypot(c.cx - fx, c.cz - fz) - HALF_DIAG > KELP.near) continue;
-      for (let o = 0; o < P.length && n < CRAB_N; o += 6) {
-        const dx = P[o] - fx, dz = P[o + 2] - fz; if (dx * dx + dz * dz > KELP.near * KELP.near) continue;
-        const h = (Math.imul(Math.round(P[o] * 10), 2654435761) ^ Math.round(P[o + 2] * 10)) >>> 0;
-        if (h % 3) continue;
-        const cr = crabs[n++];
-        if (cr.on && Math.abs(cr.x - P[o]) < 0.01 && Math.abs(cr.z - P[o + 2]) < 0.01) continue;   // the same plant: keep its crab where it is
-        Object.assign(cr, { on: true, x: P[o], y: P[o + 1], z: P[o + 2], yaw: P[o + 3], s: P[o + 4], ht: P[o + 5], line: h % LINES.length, kh: 0.15 + ((h >>> 8) % 100) / 100 * 0.6, v: ((h >>> 4) & 1) ? 0.004 : -0.004, flee: 0, rn: h | 1, ph: (h % 628) / 100, bt: 0.5 + (h % 300) / 100 });
+  // A set of crabs on the stipes of one forest (home's, or a region's: section 6): lines() the near plant's stipe centre lines,
+  // cellMap() the forest's built cells, nearR how far from the focus they climb.
+  function crabSet(name, geo, lines, cellMap, nearR) {
+    const CRAB_N = 24, crabIM = makeInstanced(geo, mCrab, CRAB_N, name);
+    const crabCr = new THREE.InstancedBufferAttribute(new Float32Array(CRAB_N * 4), 4); crabCr.setUsage(THREE.DynamicDrawUsage); crabIM.geometry.setAttribute('iCr', crabCr);
+    const crabs = Array.from({ length: CRAB_N }, () => ({ on: false, x: 0, y: 0, z: 0, yaw: 0, s: 1, ht: 10, line: 0, kh: 0.3, v: 0, flee: 0, ph: 0, amp: 0, claw: 0, go: false, bt: 1, rn: 1 }));
+    const crabRnd = (cr) => (cr.rn = (Math.imul(cr.rn, 1664525) + 1013904223) >>> 0) / 4294967296;
+    function pickCrabs(fx, fz) {
+      let n = 0;
+      const LINES = lines();
+      for (const c of cellMap().values()) {
+        const P = c.data && c.data.pl; if (!P) continue;
+        if (Math.hypot(c.cx - fx, c.cz - fz) - HALF_DIAG > nearR) continue;
+        for (let o = 0; o < P.length && n < CRAB_N; o += 6) {
+          const dx = P[o] - fx, dz = P[o + 2] - fz; if (dx * dx + dz * dz > nearR * nearR) continue;
+          const h = (Math.imul(Math.round(P[o] * 10), 2654435761) ^ Math.round(P[o + 2] * 10)) >>> 0;
+          if (h % 3) continue;
+          const cr = crabs[n++];
+          if (cr.on && Math.abs(cr.x - P[o]) < 0.01 && Math.abs(cr.z - P[o + 2]) < 0.01) continue;   // the same plant: keep its crab where it is
+          Object.assign(cr, { on: true, x: P[o], y: P[o + 1], z: P[o + 2], yaw: P[o + 3], s: P[o + 4], ht: P[o + 5], line: h % LINES.length, kh: 0.15 + ((h >>> 8) % 100) / 100 * 0.6, v: ((h >>> 4) & 1) ? 0.004 : -0.004, flee: 0, rn: h | 1, ph: (h % 628) / 100, bt: 0.5 + (h % 300) / 100 });
+        }
       }
+      for (let k = n; k < CRAB_N; k++) crabs[k].on = false;
     }
-    for (let k = n; k < CRAB_N; k++) crabs[k].on = false;
-  }
-  function stipeAt(line, kh, out) {   // normalised centre line point at height kh
-    const L = LINES[line], f = clamp(kh / 0.92, 0, 1) * (L.length - 1), j = Math.min(L.length - 2, Math.floor(f)), u = f - j;
-    out.x = mix(L[j][0], L[j + 1][0], u); out.y = mix(L[j][1], L[j + 1][1], u); out.z = mix(L[j][2], L[j + 1][2], u);
-    return out;
-  }
-  const _sp = { x: 0, y: 0, z: 0 };
-  function updateCrabs(dt, t, px, py, pz) {
-    const a = crabIM.instanceMatrix.array; let n = 0;
-    for (const cr of crabs) {
-      if (!cr.on) continue;
-      stipeAt(cr.line, cr.kh, _sp);
-      const c = Math.cos(cr.yaw), s = Math.sin(cr.yaw);
-      let x = cr.x + (c * _sp.x + s * _sp.z) * cr.s, z = cr.z + (-s * _sp.x + c * _sp.z) * cr.s;
-      const y = cr.y - 0.05 + _sp.y * cr.ht;
-      kelpSway(cr.x, cr.z, cr.kh, cr.ht, t, U.surge.value, _o);
-      kelpPush(x + _o.x, y, z + _o.z, cr.kh, pushes, _o2);
-      x += _o.x + _o2.x; z += _o.z + _o2.z;
-      // crawl in short sideways scuttles with pauses between (about the same distance in the end); scuttle down fast when a diver comes close
-      const dd = Math.hypot(x - px, y - py, z - pz);
-      if (dd < 1.6) cr.flee = 2;
-      cr.flee = Math.max(0, cr.flee - dt);
-      cr.bt -= dt; if (cr.bt <= 0) { cr.go = !cr.go; cr.bt = cr.go ? 0.7 + crabRnd(cr) * 1.1 : 1.5 + crabRnd(cr) * 3.5; }
-      const kh0 = cr.kh;
-      cr.kh = clamp(cr.kh + (cr.flee > 0 ? -0.05 : cr.go ? cr.v * 3 : 0) * dt, 0.06, 0.85);
-      if (cr.kh <= 0.07 || cr.kh >= 0.84) cr.v = -cr.v;
-      // the feet follow the distance covered: one half stroke per 7 cm, reversed when the crab heads up the stalk
-      cr.ph = (cr.ph - (cr.kh - kh0) * cr.ht / 0.07 * Math.PI) % 6283.185;
-      const moving = cr.flee > 0 || cr.go;
-      cr.amp += ((cr.flee > 0 ? 1 : cr.go ? 0.55 : 0) - cr.amp) * Math.min(1, dt * 8);
-      cr.claw += ((moving ? 0 : 0.7 * Math.max(0, Math.sin(t * 0.8 + cr.line * 1.7)) ** 2) - cr.claw) * Math.min(1, dt * 5);   // in the pauses it raises a claw now and then
-      // the crab clings flat to the outside of the stalk (its frame: x around the stalk, y along it, z out; it scuttles along y)
-      const o = n * 16, ox = Math.sin(cr.yaw), oz = Math.cos(cr.yaw), k = 0.9;
-      a[o] = oz * k; a[o + 1] = 0; a[o + 2] = -ox * k; a[o + 3] = 0;
-      a[o + 4] = 0; a[o + 5] = k; a[o + 6] = 0; a[o + 7] = 0;
-      a[o + 8] = ox * k; a[o + 9] = 0; a[o + 10] = oz * k; a[o + 11] = 0;
-      a[o + 12] = x + ox * 0.03; a[o + 13] = y; a[o + 14] = z + oz * 0.03; a[o + 15] = 1;
-      const cc = crabCr.array, q = n * 4; cc[q] = cr.ph; cc[q + 1] = cr.amp; cc[q + 2] = cr.claw;
-      n++;
+    function stipeAt(line, kh, out) {   // normalised centre line point at height kh
+      const L = lines()[line], f = clamp(kh / 0.92, 0, 1) * (L.length - 1), j = Math.min(L.length - 2, Math.floor(f)), u = f - j;
+      out.x = mix(L[j][0], L[j + 1][0], u); out.y = mix(L[j][1], L[j + 1][1], u); out.z = mix(L[j][2], L[j + 1][2], u);
+      return out;
     }
-    crabIM.count = n; crabIM.visible = n > 0; if (n) { crabIM.instanceMatrix.needsUpdate = true; crabCr.needsUpdate = true; }
+    const _sp = { x: 0, y: 0, z: 0 };
+    function updateCrabs(dt, t, px, py, pz) {
+      const a = crabIM.instanceMatrix.array; let n = 0;
+      for (const cr of crabs) {
+        if (!cr.on) continue;
+        stipeAt(cr.line, cr.kh, _sp);
+        const c = Math.cos(cr.yaw), s = Math.sin(cr.yaw);
+        let x = cr.x + (c * _sp.x + s * _sp.z) * cr.s, z = cr.z + (-s * _sp.x + c * _sp.z) * cr.s;
+        const y = cr.y - 0.05 + _sp.y * cr.ht;
+        kelpSway(cr.x, cr.z, cr.kh, cr.ht, t, U.surge.value, _o);
+        kelpPush(x + _o.x, y, z + _o.z, cr.kh, pushes, _o2);
+        x += _o.x + _o2.x; z += _o.z + _o2.z;
+        // crawl in short sideways scuttles with pauses between (about the same distance in the end); scuttle down fast when a diver comes close
+        const dd = Math.hypot(x - px, y - py, z - pz);
+        if (dd < 1.6) cr.flee = 2;
+        cr.flee = Math.max(0, cr.flee - dt);
+        cr.bt -= dt; if (cr.bt <= 0) { cr.go = !cr.go; cr.bt = cr.go ? 0.7 + crabRnd(cr) * 1.1 : 1.5 + crabRnd(cr) * 3.5; }
+        const kh0 = cr.kh;
+        cr.kh = clamp(cr.kh + (cr.flee > 0 ? -0.05 : cr.go ? cr.v * 3 : 0) * dt, 0.06, 0.85);
+        if (cr.kh <= 0.07 || cr.kh >= 0.84) cr.v = -cr.v;
+        // the feet follow the distance covered: one half stroke per 7 cm, reversed when the crab heads up the stalk
+        cr.ph = (cr.ph - (cr.kh - kh0) * cr.ht / 0.07 * Math.PI) % 6283.185;
+        const moving = cr.flee > 0 || cr.go;
+        cr.amp += ((cr.flee > 0 ? 1 : cr.go ? 0.55 : 0) - cr.amp) * Math.min(1, dt * 8);
+        cr.claw += ((moving ? 0 : 0.7 * Math.max(0, Math.sin(t * 0.8 + cr.line * 1.7)) ** 2) - cr.claw) * Math.min(1, dt * 5);   // in the pauses it raises a claw now and then
+        // the crab clings flat to the outside of the stalk (its frame: x around the stalk, y along it, z out; it scuttles along y)
+        const o = n * 16, ox = Math.sin(cr.yaw), oz = Math.cos(cr.yaw), k = 0.9;
+        a[o] = oz * k; a[o + 1] = 0; a[o + 2] = -ox * k; a[o + 3] = 0;
+        a[o + 4] = 0; a[o + 5] = k; a[o + 6] = 0; a[o + 7] = 0;
+        a[o + 8] = ox * k; a[o + 9] = 0; a[o + 10] = oz * k; a[o + 11] = 0;
+        a[o + 12] = x + ox * 0.03; a[o + 13] = y; a[o + 14] = z + oz * 0.03; a[o + 15] = 1;
+        const cc = crabCr.array, q = n * 4; cc[q] = cr.ph; cc[q + 1] = cr.amp; cc[q + 2] = cr.claw;
+        n++;
+      }
+      crabIM.count = n; crabIM.visible = n > 0; if (n) { crabIM.instanceMatrix.needsUpdate = true; crabCr.needsUpdate = true; }
+    }
+    return { im: crabIM, crabs, pick: pickCrabs, update: updateCrabs };
   }
+  const homeCrabs = crabSet('kelp-crabs', crabGeo(), () => LINES, () => cells.cells, KELP.near);
+  const crabIM = homeCrabs.im, crabs = homeCrabs.crabs, pickCrabs = homeCrabs.pick, updateCrabs = homeCrabs.update;
+  root.add(crabIM);
 
   // ---------- sunbeams at the canopy gaps ----------
   const SH_N = 28, SH_GRID = 6;
-  const shafts = (() => {
+  // The sunbeams of one forest (home's, or a region's: section 6), placed at its gaps and clearings.
+  function makeShafts(parent, density, clearK, ground) {
     const ray = new Float32Array(SH_N * 4 * 4), uv = [], idx = [], pos = new Float32Array(SH_N * 4 * 3);
     for (let k = 0; k < SH_N; k++) { for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) uv.push(u, v); const b = k * 4; idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
     const geo = new THREE.BufferGeometry();
@@ -755,7 +766,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
           gl_FragColor = vec4(uCol * a * vF * uInt, 1.0); }`,
     });
     const mesh = new THREE.Mesh(geo, m); mesh.name = 'kelp-sunbeams'; mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
-    root.add(mesh);
+    parent.add(mesh);
     const cand = [];   // reused: [score, x, z, w, k] per candidate
     let lx = 1e9, lz = 1e9;
     function place(fx, fz) {
@@ -766,7 +777,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         const h = cellSeed(i, j, 77), r1 = (h & 1023) / 1023, r2 = ((h >>> 10) & 1023) / 1023, r3 = ((h >>> 20) & 1023) / 1023;
         const x = (i + r1) * SH_GRID, z = (j + r2) * SH_GRID, g = ground(x, z);
         if (g > -2) continue;
-        const cov = density(x, z, g), gap = 1 - sm(0.15, 0.6, cov), clear = 1 - field.clearK(x, z);
+        const cov = density(x, z, g), gap = 1 - sm(0.15, 0.6, cov), clear = 1 - clearK(x, z);
         if (gap < 0.25 && clear < 0.2) continue;
         if (r3 > 0.35 + 0.65 * clear && gap < 0.9) continue;
         const d = Math.hypot(x - fx, z - fz), w = clear > 0.2 ? -(1.6 + r3 * 2.6) : 0.5 + r3 * 1.3;   // negative width: a clearing beam (wider, longer)
@@ -786,7 +797,8 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       aRay.needsUpdate = true;
     }
     return { mesh, u, place };
-  })();
+  }
+  const shafts = makeShafts(root, density, field.clearK, ground);
 
   // ---------- sea otters on the canopy ----------
   const otter = (() => {
@@ -841,7 +853,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
   const lions = (() => {
     const im = makeInstanced(sealionGeo(), mLion, 2, 'kelp-sealions');
     root.add(im);
-    return { im, t: 0, next: 25, active: false, a: [{ p: new THREE.Vector3(), d: new THREE.Vector3() }, { p: new THREE.Vector3(), d: new THREE.Vector3() }], c: new THREE.Vector3(), side: 1, dur: 5, n: 2 };
+    return { im, mat: mLion, call: true, gap: [30, 40], t: 0, next: 25, active: false, a: [{ p: new THREE.Vector3(), d: new THREE.Vector3() }, { p: new THREE.Vector3(), d: new THREE.Vector3() }], c: new THREE.Vector3(), side: 1, dur: 5, n: 2 };
   })();
   const bass = (() => {
     const im = makeInstanced(bassGeo(), mBass, 1, 'kelp-bass');
@@ -855,19 +867,18 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     E.set(pitch, yaw, bank, 'YXZ'); _q.setFromEuler(E); _s.set(scale, scale, scale);
     _m.compose(p, _q, _s); _m.toArray(im.instanceMatrix.array, i * 16);
   }
-  function updateLife(dt, t, diving, px, py, pz, inKelp, camDir) {
-    // sea lions: a fast pass through the stalks every half minute or so (not near the rock: encounters.js has the colony)
-    const L = lions;
-    const colony = Math.hypot(px - ROCK.x, pz - ROCK.z) < COLONY;
+  // A fast pass of one or two swimmers through the stalks, across where the diver looks (home: the sea lions; a region's forest:
+  // its seals, section 6). L: { im, mat, call, ... } as `lions` below; go: whether a pass may start now.
+  function stepPass(L, dt, t, go, px, py, pz, camDir) {
     if (!L.active) {
       L.next -= dt;
-      if (L.next <= 0 && diving && inKelp && !colony && py < -2) {
+      if (L.next <= 0 && go) {
         L.active = true; L.t = 0; L.dur = 4.5 + Math.random() * 1.5; L.n = Math.random() < 0.6 ? 2 : 1; L.side = Math.random() < 0.5 ? -1 : 1;
         // across the view, from one side of where the diver looks to the other, passing 4 to 6 m in front
         const fx = camDir.x, fz = camDir.z, fl = Math.hypot(fx, fz) || 1, ax = fx / fl, az = fz / fl;
-        L.c.set(px + ax * (4 + Math.random() * 2), clamp(py + (Math.random() - 0.3) * 2, ground(px, pz) + 1.2, -1), pz + az * (4 + Math.random() * 2));
+        L.c.set(px + ax * (4 + Math.random() * 2), clamp(py + (Math.random() - 0.3) * 2, (L.ground || ground)(px, pz) + 1.2, -1), pz + az * (4 + Math.random() * 2));
         L.ax = -az * L.side; L.az = ax * L.side;
-        if (dive && dive.audio && dive.audio.call && Math.random() < 0.3) dive.audio.call();
+        if (L.call && dive && dive.audio && dive.audio.call && Math.random() < 0.3) dive.audio.call();
       }
       pushes[3].w = 0;
     }
@@ -885,9 +896,14 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         if (dive && dive.bubbles && Math.random() < dt * 4) dive.bubbles(1, A.p.x - A.d.x, A.p.y, A.p.z - A.d.z, 0.3, 0.6, 0.7);
       }
       L.im.count = n; L.im.visible = true; L.im.instanceMatrix.needsUpdate = true;
-      mLion.userData.phase.value = t;
-      if (u > 1.2) { L.active = false; L.im.visible = false; L.next = 30 + Math.random() * 40; pushes[3].w = 0; }
+      L.mat.userData.phase.value = t;
+      if (u > 1.2) { L.active = false; L.im.visible = false; L.next = L.gap[0] + Math.random() * L.gap[1]; pushes[3].w = 0; }
     }
+  }
+  function updateLife(dt, t, diving, px, py, pz, inKelp, camDir) {
+    // sea lions: a fast pass through the stalks every half minute or so (not near the rock: encounters.js has the colony)
+    const colony = Math.hypot(px - ROCK.x, pz - ROCK.z) < COLONY;
+    stepPass(lions, dt, t, diving && inKelp && !colony && py < -2, px, py, pz, camDir);
     // the giant sea bass: cruises slowly around the diver at the edge of sight, between the stalks; turns away if approached
     const B = bass;
     if (!B.active) {
@@ -1141,8 +1157,224 @@ void crabAnim(inout vec3 p, inout vec3 n) {
   // ---------- per frame ----------
   const camDir = new THREE.Vector3(), trail = new THREE.Vector3(), lastP = new THREE.Vector3(1e9, 0, 0);
   let trailT = 0, saidBoat = 0, saidSwim = false, kelpOn = true;
+
+  // ---------- a region's own forest (section 6) ----------
+  // Built from the current region's life.kelp on a region change (nothing at home, the open sea or a region without one) and
+  // run after dive.update (it darkens the water under its canopy on top of dive.js's look for the frame, as update() does at
+  // home); the home update() is the gate's and rests away from home. Its geometry and cells are built in the frame ledger's
+  // slices ('kelp'), so arriving costs no long frame. Everything sits under regionRoot, which is drawn only away from home.
+  const regionRoot = new THREE.Group(); regionRoot.name = 'tw-kelp-region'; regionRoot.visible = false; scene.add(regionRoot);
+  function regionForest(spec, groundFn = ground) {
+    const K = { near: spec.lod?.[0] ?? 18, mid: spec.lod?.[1] ?? 40, far: spec.lod?.[2] ?? 64 };
+    const grp = new THREE.Group(); grp.name = 'kelp-region-' + (spec.id || 'forest'); regionRoot.add(grp);
+    const F = regionKelpField(groundFn, spec), dens = F.density, look = spec.look || {}, cols = regionCols(look), life = new Set(spec.life || []);
+    const share = spec.plants?.oarweed ?? 0.7, HO = spec.plants?.height?.oarweed ?? [1.8, 3.4], HS = spec.plants?.height?.sugar ?? [2.4, 4.2], TALL = Math.max(HO[1], HS[1]);
+    const SN = Math.max(1, Math.round(KELP.cell / (spec.slot ?? 2.4))), SL = KELP.cell / SN;
+    const TINT = [C('#ffffff'), C('#f2e6cc'), C('#e8ecd0'), C('#fff0dc')];
+    const ROCK = C(look.rock || '#86887f'), CRUST = C(look.crust || '#b88690');
+    const stats = { ready: false, steps: 0, stepMax: 0, buildMs: 0, cells: 0, cellMaxMs: 0, plants: { near: 0, mid: 0, far: 0 }, slow: 0, density: 0, cover: 0, cpuMs: 0, tris: 0, drawCalls: 0 };
+    let gen = null, cells = null, crabs = null, shafts = null, seals = null, ims = null, lines = [[[0, 0, 0], [0, 0.6, 0]]];
+    let fillVer = -1, fillX = 1e9, fillZ = 1e9, lastX = 1e9, lastZ = 1e9, on = false;
+    function cellBuild(i, j, cx, cz, r) {
+      if (F.zoneDist(cx, cz) > 40) return null;
+      const oar = new List(), sug = new List(), pl = [], rocks = new List(), urch = new List();
+      for (let gx = 0; gx < SN; gx++) for (let gz = 0; gz < SN; gz++) {
+        const x = cx - KELP.cell / 2 + (gx + 0.15 + r() * 0.7) * SL, z = cz - KELP.cell / 2 + (gz + 0.15 + r() * 0.7) * SL, g = F.ground(x, z);
+        const d = dens(x, z, g), roll = r();
+        if (roll > d * 1.05) continue;
+        const isOar = r() < share, yaw = r() * TAU, s = 0.8 + r() * 0.45, H = isOar ? mix(HO[0], HO[1], r()) : mix(HS[0], HS[1], r());
+        _c.copy(TINT[(r() * 4) | 0]).multiplyScalar(0.86 + r() * 0.22);
+        (isOar ? oar : sug).push(x, g - 0.05, z, yaw, s, H, s, _c);
+        if (isOar) pl.push(x, g, z, yaw, s, H);
+      }
+      const nr = 2 + ((r() * 5) | 0);   // boulders and cobbles (small: a diver swims over them, so they need no collider)
+      for (let k = 0; k < nr; k++) {
+        const x = cx + (r() - 0.5) * KELP.cell, z = cz + (r() - 0.5) * KELP.cell, g = F.ground(x, z);
+        if (g > -3 || F.zoneK(x, z) < 0.3) continue;
+        const s = 0.3 + Math.pow(r(), 2) * 0.9, h = 0.45 + r() * 0.45;
+        rocks.push(x, g - 0.15 * s, z, r() * TAU, s, s * h, s, _c.copy(ROCK).multiplyScalar(0.8 + r() * 0.3).lerp(CRUST, r() * 0.45));
+        const nu = (r() * 5 * s) | 0;
+        for (let u = 0; u < nu; u++) { const a = r() * TAU, dd = s * (0.4 + r() * 0.6), ux = x + Math.sin(a) * dd, uz = z + Math.cos(a) * dd; urch.push(ux, F.ground(ux, uz) + 0.02, uz, r() * TAU, 0.8 + r() * 0.6, 0.8 + r() * 0.6, 0.8 + r() * 0.6); }
+      }
+      if (!oar.n && !sug.n && !rocks.n) return null;
+      return { oar: oar.bake(), sug: sug.bake(), pl, rocks: rocks.bake(), urch: urch.bake(), cols: [] };
+    }
+    function* build() {   // a step each: no step is more than one plant geometry
+      const oN = oarweedGeo(2101, 0, cols); lines = oN.lines; yield; const oM = oarweedGeo(2102, 1, cols); yield; const oF = oarweedGeo(2103, 2, cols); yield;
+      const sN = sugarGeo(2201, 0, cols); yield; const sM = sugarGeo(2202, 1, cols); yield; const sF = sugarGeo(2203, 2, cols); yield;
+      ims = { oN: makeInstanced(oN.geo, mKelp, 500, 'kelp-oarweed-near', true), oM: makeInstanced(oM.geo, mKelp, 1400, 'kelp-oarweed-mid', true), oF: makeInstanced(oF.geo, mKelp, 2400, 'kelp-oarweed-far', true),
+        sN: makeInstanced(sN.geo, mKelp, 300, 'kelp-sugar-near', true), sM: makeInstanced(sM.geo, mKelp, 800, 'kelp-sugar-mid', true), sF: makeInstanced(sF.geo, mKelp, 1300, 'kelp-sugar-far', true) };
+      yield;
+      ims.rocks = makeInstanced(rockGeo(29), mSolid, 700, 'kelp-region-rocks', true);
+      ims.urch = makeInstanced(urchinGeo(life.has('urchin') ? (look.urchin || { body: '#5e7434', tip: '#8a9c52' }) : null), mProp, life.has('urchin') ? 700 : 1, 'kelp-region-urchins');
+      for (const k in ims) grp.add(ims[k]);
+      yield;
+      if (life.has('crab')) { crabs = crabSet('kelp-region-crabs', crabGeo(look.crab || { shell: '#8a4e2c', leg: '#a8683e', claw: '#b4744a' }), () => lines, () => cells.cells, K.near); grp.add(crabs.im); }
+      yield;
+      shafts = makeShafts(grp, dens, F.clearK, F.ground);
+      if (life.has('seal')) {
+        const im = makeInstanced(sealGeo(look.seal), mLion, 2, 'kelp-region-seals'); grp.add(im);
+        seals = { im, mat: mLion, call: false, gap: [40, 50], ground: F.ground, t: 0, next: 30, active: false, a: [{ p: new THREE.Vector3(), d: new THREE.Vector3() }, { p: new THREE.Vector3(), d: new THREE.Vector3() }], c: new THREE.Vector3(), side: 1, dur: 5, n: 2 };
+      }
+      cells = new Cells(KELP.cell, K.far, cellBuild, spec.salt ?? 47);
+      stats.ready = true;
+    }
+    function buildSome(ms) {
+      const t0 = performance.now();
+      while (gen && performance.now() - t0 < ms) {
+        const s0 = performance.now(), done = gen.next().done, d = performance.now() - s0;
+        stats.steps++; stats.buildMs += d; if (d > stats.stepMax) stats.stepMax = d;
+        if (done) gen = null;
+      }
+    }
+    function refill(fx, fz) {
+      fillVer = cells.version; fillX = fx; fillZ = fz;
+      stats.plants.near = fillRing(ims.oN, cells.cells, 'oar', fx, fz, -1, K.near) + fillRing(ims.sN, cells.cells, 'sug', fx, fz, -1, K.near);
+      stats.plants.mid = fillRing(ims.oM, cells.cells, 'oar', fx, fz, K.near, K.mid) + fillRing(ims.sM, cells.cells, 'sug', fx, fz, K.near, K.mid);
+      stats.plants.far = fillRing(ims.oF, cells.cells, 'oar', fx, fz, K.mid, K.far) + fillRing(ims.sF, cells.cells, 'sug', fx, fz, K.mid, K.far);
+      fillRing(ims.rocks, cells.cells, 'rocks', fx, fz, -1, K.far);
+      fillRing(ims.urch, cells.cells, 'urch', fx, fz, -1, 26);
+      stats.cells = cells.cells.size;
+      if (crabs) crabs.pick(fx, fz);
+    }
+    function rest() {   // out of the forest's reach: nothing of its life drawn, the push slots free
+      if (!on) return; on = false;
+      if (shafts) shafts.mesh.visible = false; if (crabs) crabs.im.visible = false; if (seals) { seals.im.visible = false; seals.active = false; }
+      for (const P of pushes) P.w = 0;
+      if (rustle.g) rustle.g.gain.setTargetAtTime(0, rustle.ctx.currentTime, 0.2);
+      stats.slow = 0; stats.density = 0; stats.cover = 0;
+    }
+    const RF = {
+      root: grp, field: F, stats, spec, get cells() { return cells; }, get crabs() { return crabs ? crabs.crabs : null; }, get seals() { return seals; },
+      density: (x, z) => dens(x, z),
+      /** Run the build to its end and stream every cell near (x, z) now (tests and teleports). */
+      buildNow(x, z) { if (!stats.ready) { gen = gen || build(); buildSome(1e9); } cells.update(x, z, 1e9, true); refill(x, z); },
+      stipesNear(x, z, r, out = []) {
+        out.length = 0; if (!cells) return out;
+        for (const c of cells.cells.values()) {
+          if (!c.data || Math.hypot(c.cx - x, c.cz - z) - HALF_DIAG > r) continue;
+          for (const key of ['oar', 'sug']) { const M = c.data[key].m; for (let o = 0; o < M.length; o += 16) if (Math.hypot(M[o + 12] - x, M[o + 14] - z) <= r) out.push({ x: M[o + 12], y: M[o + 13] + 0.05, z: M[o + 14], top: M[o + 13] + M[o + 5], kind: key === 'oar' ? 'oarweed' : 'sugar' }); }
+        }
+        return out;
+      },
+      update(dt, t, f) {
+        const t0 = performance.now();
+        dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
+        if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.z)) return;
+        const fx = f.x, fz = f.z, zd = F.zoneDist(fx, fz), inZone = zd < K.far + 40;
+        if (!stats.ready) {
+          if (zd > 600) return;
+          gen = gen || build();
+          frameBudget.run('kelp', 2, buildSome, { d: Math.max(0, zd) });   // lod.js ledger
+          if (!stats.ready) return;
+        }
+        const jump = Math.hypot(fx - lastX, fz - lastZ) > 200; lastX = fx; lastZ = fz;
+        { const lz = frameBudget.lazy('kelp', jump ? 12 : 1.2, jump); cells.update(fx, fz, () => lz.ms(), inZone); lz.done(); }   // the frame's one build ledger
+        stats.cellMaxMs = cells.maxMs;
+        if (fillVer !== cells.version || Math.hypot(fx - fillX, fz - fillZ) > 4) refill(fx, fz);
+        if (!inZone) { rest(); stats.cpuMs = performance.now() - t0; return; }
+        on = true;
+        const wind = ocean && ocean.wind ? ocean.wind.speed : 5, wd = ocean && ocean.wind ? ocean.wind.dir : 0, amp = 0.3 + 0.35 * sm(2, 12, wind);   // a gentler surge 12 m down
+        U.surge.value.set(Math.sin(wd) * amp, Math.cos(wd) * amp, 0.5, 0.7 + 0.5 * sm(2, 12, wind));
+        // the diver pushes the kelp aside; nothing reaches the surface, so the boat parts nothing and is not slowed
+        const pp = player ? player.position : null, pm = player ? player.mode : 'helm', inWater = pm === 'swim' || pm === 'dive';
+        if (pp && inWater) {
+          pushes[0].set(pp.x, pp.y, pp.z, 1.5);
+          trailT -= dt; if (trailT <= 0) { trailT = 0.35; pushes[1].set(trail.x, trail.y, trail.z, 1.1); trail.copy(pp); }
+        } else { pushes[0].w = 0; pushes[1].w = 0; trail.set(0, -1e4, 0); }
+        pushes[2].w = 0;
+        // swimming through it (below the tops) is slower, and rustles
+        let dk = 0;
+        if (pp && inWater) {
+          const g = F.ground(pp.x, pp.z);
+          dk = dens(pp.x, pp.z, g) * sm(g + TALL + 0.8, g + TALL * 0.6, pp.y);
+          const k = 0.6 * dk;
+          if (k > 0) { const s = Math.exp(-k * dt); player.velocity.x *= s; player.velocity.z *= s; }
+          stats.slow = k;
+          if (dk > 0.5 && !saidSwim && player.say) { saidSwim = true; player.say('Thick kelp. It slows you down a little.', t); }
+        } else stats.slow = 0;
+        stats.density = dk;
+        ensureRustle();
+        if (rustle.g) {
+          const sp = pp ? Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z) : 0;
+          const want = inWater && dive && dive.under ? clamp(sp / 2.5, 0, 1) * dk * 0.16 : 0;
+          rustle.level += (want - rustle.level) * Math.min(1, dt * 6);
+          rustle.g.gain.setTargetAtTime(rustle.level * (state && state.paused ? 0 : 1), rustle.ctx.currentTime, 0.08);
+          rustle.f.frequency.setTargetAtTime(900 + 900 * clamp(sp / 3, 0, 1), rustle.ctx.currentTime, 0.1);
+        }
+        // the light: darker among the plants (on top of dive.js's look for this frame), and sunbeams down to the gaps and clearings
+        const under = !!(dive ? dive.under : SHARED.uw.value.x > 0.5), cam = camera ? camera.position : null;
+        const day = clamp(1 - SHARED.night.value, 0, 1) * sm(0.05, 0.4, SHARED.sunDir.value.y);
+        stats.cover = 0;
+        if (under && cam) {
+          const gc = F.ground(cam.x, cam.z), cov = F.cover(cam.x, cam.z) * sm(gc + TALL + 1, gc + TALL * 0.5, cam.y);
+          stats.cover = cov;
+          const k = 1 - 0.3 * cov;
+          for (const c of SHARED.uwFog.vec) c.multiplyScalar(k);
+          if (scene.background && scene.background.isColor) scene.background.multiplyScalar(k);
+          const sd = SHARED.sunDir.value;
+          shafts.u.uAxis.value.set(-sd.x * 0.75, -Math.sqrt(Math.max(0.05, 1 - 0.5625 * (1 - sd.y * sd.y))), -sd.z * 0.75).normalize();
+          shafts.place(cam.x, cam.z);
+          shafts.u.uLen.value = clamp(-gc * 1.05, 6, 30);
+          shafts.u.uInt.value = 0.26 * day * clamp(SHARED.caustic.value.g, 0.3, 1.2);
+          shafts.mesh.visible = shafts.u.uInt.value > 0.004;
+        } else shafts.mesh.visible = false;
+        // life: crabs on the oarweed stipes, a seal or two through the stalks now and then
+        if (camera) camera.getWorldDirection(camDir);
+        if (pp && crabs) crabs.update(dt, t, pp.x, pp.y, pp.z);
+        if (pp && seals) {
+          const inKelp = F.zoneK(pp.x, pp.z) > 0.5 && dens(pp.x, pp.z) + dens(pp.x + 8, pp.z) + dens(pp.x - 8, pp.z) > 0.6;
+          stepPass(seals, dt, t, pm === 'dive' && under && inKelp && pp.y < -2, pp.x, pp.y, pp.z, camDir);
+        }
+        stats.cpuMs = performance.now() - t0;
+      },
+      /** Triangles and draw calls this forest shows right now. */
+      measure() {
+        let tris = 0, calls = 0; const per = {};
+        grp.traverse((o) => {
+          if (!o.isMesh && !o.isPoints) return;
+          let vis = o.visible; for (let q = o.parent; q && vis; q = q.parent) vis = q.visible; if (!vis) return;
+          if (o.isInstancedMesh && o.count === 0) return;
+          const g = o.geometry, base = (g.index ? g.index.count : g.attributes.position.count) / 3, tr = o.isPoints ? 0 : o.isInstancedMesh ? base * o.count : base;
+          tris += tr; calls++; per[o.name] = (per[o.name] || 0) + tr;
+        });
+        stats.tris = tris; stats.drawCalls = calls;
+        return { tris, drawCalls: calls, per };
+      },
+      dispose() {   // its own geometries and the sunbeams' material; the materials are the home forest's and stay
+        rest();
+        grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        if (shafts) shafts.mesh.material.dispose();
+        regionRoot.remove(grp); gen = null; cells = null;
+      },
+    };
+    return RF;
+  }
+  let away = null;   // the current region's forest, or null
+  function regionChanged(pkg) {
+    if (away) { away.dispose(); away = null; }
+    const spec = pkg && pkg.id !== 'home' && pkg.life ? pkg.life.kelp : null;
+    if (spec && Array.isArray(spec.zones) && spec.zones.length) {
+      try { away = regionForest({ id: pkg.id, ...spec }); } catch (e) { console.warn(`The kelp forest of the ${pkg.id} region could not be set up (${e.message}), so it has none.`); away = null; }
+    }
+  }
+  const offRegion = onRegionChange((pkg) => regionChanged(pkg));
+  if (!isHome()) regionChanged(currentRegion());
+  function stepAway(dt) {
+    if (!away || isHome()) { if (regionRoot.visible) regionRoot.visible = false; return; }
+    regionRoot.visible = true;
+    const f = player ? (player.mode === 'helm' && boat ? boat.position : player.position) : boat ? boat.position : null;
+    away.update(dt, SHARED.time.value, f);
+  }
+  if (dive && typeof dive.update === 'function') {   // after dive.update, as update() runs at home (divelights.js wraps it the same way)
+    const du = dive.update;
+    dive.update = function (...a) { const r = du.apply(this, a); stepAway(a[0]); return r; };
+  }
+
   const api = {
     root, field, stats, items, places: placeRecs, clearings, otter, KELP_LOOT, lastTake,
+    /** The current region's own forest (section 6), or null; regionRoot holds what it draws. regionForest(spec, groundAt) makes one (tests). */
+    get region() { return away; }, regionRoot, regionForest,
     density: (x, z) => density(x, z),
     /** Swim slow-down factor per second at a point (what update applies to the diver's horizontal velocity). */
     dragAt(x, z) { return 0.6 * density(x, z); },
@@ -1310,6 +1542,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       return { tris, drawCalls: calls, per };
     },
     dispose() {
+      offRegion(); if (away) { away.dispose(); away = null; } scene.remove(regionRoot);
       for (const P of props) dropProp(P);
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const m of [mKelp, mSolid, mProp, mCrab, mLion, mBass, mOtter, shafts.mesh.material, glint.pts.material]) m.dispose();
@@ -1318,4 +1551,164 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     },
   };
   return api;
+}
+
+// =====================================================================================================
+// 6. Region forests (Phase 13, task 2.1). A content region's own kelp forest, from its package's `life.kelp` (the shape is in
+//    regions/north/kelp.js, Kelp Sound's): the zones it grows in with their depth window, how thick it is, its clearings (data,
+//    not searched for), its plants' look and its own animals. The home forest above is untouched by this section: it keeps
+//    makeKelpField and its giant kelp, and hashes as before (tests/kelp/region-node.mjs).
+//   regionKelpField(groundAt, spec)    the layout, the same shape as makeKelpField's, plus zoneDist(x, z) (m outside the nearest
+//                                      zone's edge, negative inside) and the zones
+//   createKelpForest(...).region       the current region's forest, built and run by the module (section 5, `away`)
+// The plants are the cold north's: oarweed (a stiff stipe with a fingered blade on top) and sugar kelp (a short stipe and one
+// long ruffled blade that lies over in the surge), brown and golden, 2 to 4.5 m tall, so a forest on a 12 m bank stands
+// well under the surface: nothing at the surface, no drag on a boat. They take the home forest's materials (one program each,
+// compiled with the home forest), so a region forest links no program of its own.
+// =====================================================================================================
+/** A region forest's layout from the seabed and its package's life.kelp (spec). */
+export function regionKelpField(groundAt, spec) {
+  const G = (x, z) => { const g = groundAt(x, z); return Number.isFinite(g) ? g : -40; };
+  const Z = (spec.zones || []).map((q) => ({ id: q.id, x: q.x, z: q.z, r: q.r, d0: q.depth ? q.depth[0] : 6, d1: q.depth ? q.depth[1] : 20 }));
+  const edge = spec.edge ?? 140, cl = spec.clump || {}, sc = cl.scale ?? 0.02, lo = cl.lo ?? 0.18, hi = cl.hi ?? 0.6, thick = clamp(spec.density ?? 1, 0, 1);
+  const zoneDist = (x, z) => { let d = Infinity; for (let i = 0; i < Z.length; i++) { const q = Z[i], e = Math.hypot(x - q.x, z - q.z) - q.r; if (e < d) d = e; } return d; };
+  const zoneK = (x, z) => 1 - sm(-edge, 0, zoneDist(x, z));
+  // by zone: inside its edge and in its depth window (soft at both ends)
+  function zoneDepthK(x, z, g) {
+    let k = 0;
+    for (let i = 0; i < Z.length; i++) {
+      const q = Z[i], zk = 1 - sm(-edge, 0, Math.hypot(x - q.x, z - q.z) - q.r); if (zk <= k) continue;
+      const v = zk * sm(-(q.d0 - 1.5), -(q.d0 + 1), g) * sm(-(q.d1 + 4), -q.d1, g); if (v > k) k = v;
+    }
+    return k;
+  }
+  const clumpK = (x, z) => sm(lo, hi, 0.5 + 0.5 * N(x * sc + 11, z * sc - 5) + 0.25 * N(x * 0.06 + 3, z * 0.06));
+  const clearings = (spec.clearings || []).map((c) => ({ id: c.id, x: c.x, z: c.z, r: c.r, g: G(c.x, c.z) }));
+  const clearK = (x, z) => {
+    let k = 1;
+    for (let i = 0; i < clearings.length; i++) {
+      const c = clearings[i], dx = x - c.x, dz = z - c.z, R = c.r * 1.3;
+      if (dx * dx + dz * dz > R * R) continue;
+      k *= sm(c.r * 0.75, R, Math.sqrt(dx * dx + dz * dz));
+    }
+    return k;
+  };
+  /** 0..1 how thick the forest is at (x, z). */
+  function density(x, z, g = null) {
+    if (zoneDist(x, z) >= 0) return 0;
+    const k = zoneDepthK(x, z, g ?? G(x, z)); if (k <= 0) return 0;
+    return thick * k * clumpK(x, z) * clearK(x, z);
+  }
+  function cover(x, z) { return (density(x, z) * 2 + density(x + 3, z) + density(x - 3, z) + density(x, z + 3) + density(x, z - 3)) / 6; }
+  return { clearings, density, cover, clearK, zoneK, zoneDist, ground: G, zones: Z };
+}
+
+// The north's kelp colours (a region's spec.look overrides any of them), brightened as the home kit's are for the toon light.
+// (brighter than the home kit's: 12 m down in green water the light is low and the red goes first, so these are warmer and lighter
+// than the plants' real colour to read brown at a few metres and olive further off)
+const REGION_KCOL = { stipeLo: '#5e3e1c', stipeHi: '#966430', bladeLo: '#7e5420', bladeHi: '#d8923a', sugarLo: '#8e5e24', sugarHi: '#e09c42',
+  sugarEdge: '#eab460', epiphyte: '#b04a52', epiphyte2: '#8a6a38', hold: '#40321e' };
+function regionCols(look = {}) { const o = {}; for (const k in REGION_KCOL) o[k] = C(look[k] || REGION_KCOL[k]).multiplyScalar(1.5); return o; }
+// Oarweed, normalised height 1 (the instance scales y to the plant's height), x/z in metres. lod 0 near, 1 mid, 2 far.
+// The stipe stands stiff to 60% of the height, red weed growing on it; the blade on top splits into fingers that fan up and out.
+// Returns the geometry and the stipe's centre line (normalised, for the crabs).
+function oarweedGeo(seed, lod, K) {
+  const b = new KB(seed), r = b.rng, HR = 3, tc = new THREE.Color(), tc2 = new THREE.Color(), lines = [];
+  const ST = 0.6, dir = r() * TAU;
+  if (lod === 0) {   // the holdfast: a squat claw of roots
+    const n = 7, top = [0, 0.2 / HR, 0];
+    for (let i = 0; i < n; i++) {
+      const a0 = i / n * TAU, a1 = (i + 1) / n * TAU, r0 = 0.13 + r() * 0.08, r1 = 0.13 + r() * 0.08;
+      b.tri([Math.sin(a0) * r0, -0.06 / HR, Math.cos(a0) * r0], [Math.sin(a1) * r1, -0.06 / HR, Math.cos(a1) * r1], top, tc.copy(K.hold).multiplyScalar(0.8 + r() * 0.35));
+    }
+  }
+  const NS = lod === 0 ? 7 : lod === 1 ? 4 : 2, la = r() * TAU, lean = 0.06 + r() * 0.16, lx = Math.sin(la) * lean, lz = Math.cos(la) * lean, wig = r() * 6, pts = [];
+  for (let j = 0; j <= NS; j++) { const s = j / NS; pts.push([lx * s * s + Math.sin(s * 3 + wig) * 0.03 * s, s * ST, lz * s * s + Math.cos(s * 2.5 + wig) * 0.03 * s]); }
+  lines.push(pts);
+  const hw0 = lod === 0 ? 0.03 : lod === 1 ? 0.045 : 0.1, ribbons = lod === 0 ? 2 : 1;
+  for (let rb = 0; rb < ribbons; rb++) for (let j = 0; j < NS; j++) {
+    const p0 = pts[j], p1 = pts[j + 1], s0 = j / NS, s1 = (j + 1) / NS, tw0 = dir + rb * Math.PI / 2 + j * 0.3, tw1 = tw0 + 0.3;
+    const h0 = hw0 * (1 - 0.35 * s0), h1 = hw0 * (1 - 0.35 * s1);
+    tc.copy(K.stipeLo).lerp(K.stipeHi, s0);
+    b.quad([p0[0] - Math.cos(tw0) * h0, p0[1], p0[2] + Math.sin(tw0) * h0], [p1[0] - Math.cos(tw1) * h1, p1[1], p1[2] + Math.sin(tw1) * h1],
+      [p1[0] + Math.cos(tw1) * h1, p1[1], p1[2] - Math.sin(tw1) * h1], [p0[0] + Math.cos(tw0) * h0, p0[1], p0[2] - Math.sin(tw0) * h0], tc);
+  }
+  if (lod === 0) for (let i = 0; i < 7; i++) {   // red weed and old growth on the stipe
+    const s = 0.12 + 0.72 * r(), f = s * NS, j = Math.min(NS - 1, Math.floor(f)), u = f - j, p0 = pts[j], p1 = pts[j + 1];
+    const px = mix(p0[0], p1[0], u), py = mix(p0[1], p1[1], u), pz = mix(p0[2], p1[2], u), a = r() * TAU, sz = 0.06 + r() * 0.06;
+    tc.copy(r() < 0.65 ? K.epiphyte : K.epiphyte2).multiplyScalar(0.8 + r() * 0.4);
+    for (let k = 0; k < 3; k++) {
+      const b0 = a + k * 2.1, b1 = b0 + 0.7;
+      b.tri([px, py, pz], [px + Math.sin(b0) * sz, py + sz * 0.6 / HR, pz + Math.cos(b0) * sz], [px + Math.sin(b1) * sz, py + sz * 1.4 / HR, pz + Math.cos(b1) * sz], tc, 0.05, 0.3, 0.3);
+    }
+  }
+  // the blade: a palm at the top of the stipe, splitting into fingers that rise and fan out to the plant's full height
+  const top = pts[NS], NF = lod === 0 ? 8 : lod === 1 ? 5 : 3, NG = lod === 0 ? 4 : lod === 1 ? 2 : 1, spread = 1.6;
+  if (lod < 2) {
+    const qx = Math.cos(dir) * 0.09, qz = -Math.sin(dir) * 0.09, up = 0.08 / HR;
+    tc.copy(K.bladeLo);
+    b.quad([top[0], top[1] - 0.02 / HR, top[2]], [top[0] + qx, top[1] + up, top[2] + qz], [top[0], top[1] + up * 1.6, top[2]], [top[0] - qx, top[1] + up, top[2] - qz], tc, 0.05, 0.1, 0.15, 0.1);
+  }
+  for (let f = 0; f < NF; f++) {
+    const u = f / (NF - 1) - 0.5, a = dir + u * spread + (r() - 0.5) * 0.2, ex = Math.sin(a), ez = Math.cos(a), wx = Math.cos(a), wz = -Math.sin(a);
+    const out = 0.15 + Math.abs(u) * 0.75 + r() * 0.2, Lf = (1 - ST) * (0.82 + r() * 0.18), w0 = (lod === 2 ? 0.16 : 0.075) + r() * 0.025;
+    const P = (s) => [top[0] + ex * out * Math.pow(s, 0.8), top[1] + 0.05 / HR + Lf * s, top[2] + ez * out * Math.pow(s, 0.8)];
+    for (let g = 0; g < NG; g++) {
+      const s0 = g / NG, s1 = (g + 1) / NG, A = P(s0), B = P(s1), wa = w0 * (1 - 0.55 * s0), wb = w0 * (1 - 0.55 * s1) * (g === NG - 1 ? 0.25 : 1);
+      tc.copy(K.bladeLo).lerp(K.bladeHi, clamp(0.25 + 0.75 * s1 + (r() - 0.5) * 0.15, 0, 1)); tc2.copy(tc).multiplyScalar(0.88);
+      const fa = 0.15 + 0.85 * s0, fb = 0.15 + 0.85 * s1;
+      b.tri([A[0] - wx * wa, A[1], A[2] - wz * wa], [B[0] - wx * wb, B[1], B[2] - wz * wb], [B[0] + wx * wb, B[1], B[2] + wz * wb], tc, fa, fb, fb);
+      b.tri([A[0] - wx * wa, A[1], A[2] - wz * wa], [B[0] + wx * wb, B[1], B[2] + wz * wb], [A[0] + wx * wa, A[1], A[2] + wz * wa], tc2, fa, fb, fa);
+    }
+  }
+  return { geo: b.geometry(), lines };
+}
+// Sugar kelp: a short stipe and one long blade, narrow at its foot, widest past the middle, rising and lying over to one side;
+// a smooth darker band down its middle and paler ruffled edges (near).
+function sugarGeo(seed, lod, K) {
+  const b = new KB(seed), r = b.rng, tc = new THREE.Color();
+  const SH = 0.1, dir = r() * TAU, NB = lod === 0 ? 14 : lod === 1 ? 6 : 3, arc = 0.6 + r() * 0.9, Wm = 0.075 + r() * 0.04, ruf = lod === 0 ? 0.022 : 0.014;
+  const dx = Math.sin(dir), dz = Math.cos(dir), sx = Math.cos(dir), sz = -Math.sin(dir), ph = r() * TAU;
+  if (lod < 2) {   // the stipe
+    const hw = 0.02;
+    tc.copy(K.stipeLo); b.quad([-sx * hw, 0, -sz * hw], [-sx * hw * 0.8, SH, -sz * hw * 0.8], [sx * hw * 0.8, SH, sz * hw * 0.8], [sx * hw, 0, sz * hw], tc);
+    tc.copy(K.stipeLo).lerp(K.stipeHi, 0.5); b.quad([-dx * hw, 0, -dz * hw], [-dx * hw * 0.8, SH, -dz * hw * 0.8], [dx * hw * 0.8, SH, dz * hw * 0.8], [dx * hw, 0, dz * hw], tc);
+  }
+  // the centre line rises and lies over (sideways by arc at the tip, its last third bending back down a little), the blade
+  // twisting about it by tw over its length
+  const tw = (r() - 0.5) * 2.4, sag = 0.06 + r() * 0.06;
+  const c = (s) => [dx * arc * s * s, SH + (1 - SH) * s - sag * sm(0.6, 1, s), dz * arc * s * s];
+  const w = (s) => Wm * Math.pow(Math.max(0, Math.sin(Math.PI * (0.08 + 0.9 * s))), 0.6);
+  const rf = (s, side) => ruf * Math.sin(s * NB * Math.PI + ph + side) * sm(0.05, 0.3, s);   // the ruffle, out of the blade's plane
+  const sv = (s) => { const a = dir + tw * s; return [Math.cos(a), -Math.sin(a), Math.sin(a), Math.cos(a)]; };   // side and out-of-plane axes at s
+  for (let j = 0; j < NB; j++) {
+    const s0 = j / NB, s1 = (j + 1) / NB, A = c(s0), B = c(s1), wa = w(s0), wb = w(s1), fa = 0.1 + 0.9 * s0, fb = 0.1 + 0.9 * s1, V0 = sv(s0), V1 = sv(s1);
+    for (const side of [-1, 1]) {
+      const band = lod === 0 ? 0.35 : 0;   // the smooth middle band (near only)
+      const e0 = [A[0] + V0[0] * side * wa + V0[2] * rf(s0, side), A[1], A[2] + V0[1] * side * wa + V0[3] * rf(s0, side)];
+      const e1 = [B[0] + V1[0] * side * wb + V1[2] * rf(s1, side), B[1], B[2] + V1[1] * side * wb + V1[3] * rf(s1, side)];
+      const i0 = [A[0] + V0[0] * side * wa * band, A[1], A[2] + V0[1] * side * wa * band], i1 = [B[0] + V1[0] * side * wb * band, B[1], B[2] + V1[1] * side * wb * band];
+      tc.copy(K.sugarLo).lerp(K.sugarHi, clamp(0.2 + 0.8 * s1 + (r() - 0.5) * 0.12, 0, 1));
+      if (band > 0) {
+        b.quad(A, B, i1, i0, tc, fa, fb, fb, fa);
+        tc.lerp(K.sugarEdge, 0.45);
+        b.quad(i0, i1, e1, e0, tc, fa, fb, fb + 0.1, fa + 0.1);
+      } else b.quad(A, B, e1, e0, tc, fa, fb, fb + 0.1, fa + 0.1);
+    }
+  }
+  return { geo: b.geometry(), lines: [] };
+}
+// A harbour seal (nose toward +z): spotted grey back, pale belly, short fore flippers, the hind flippers trailing as a fan.
+function sealGeo(pal = {}) {
+  const b = new KB(43), back = C(pal.back || '#7c7d78').multiplyScalar(1.3), belly = C(pal.belly || '#b2ada0').multiplyScalar(1.25), spot = C(pal.spot || '#3c3e3c').multiplyScalar(1.1), dark = C('#141414');
+  b.add(tube([P3(0, 0, -0.75), P3(0, 0.02, -0.5), P3(0, 0.04, -0.05), P3(0, 0.05, 0.35), P3(0, 0.06, 0.62), P3(0, 0.05, 0.8)], [0.07, 0.2, 0.27, 0.25, 0.15, 0.06], 8),
+    null, (v) => (v.y < -0.07 ? belly : N(v.x * 9 + 1, v.z * 7 + v.y * 5) > 0.42 ? spot : back));
+  for (const s of [-1, 1]) {
+    b.quad([s * 0.2, -0.08, 0.38], [s * 0.34, -0.16, 0.27], [s * 0.31, -0.18, 0.16], [s * 0.2, -0.1, 0.22], back);   // fore flippers
+    b.tri([s * 0.03, 0, -0.72], [s * 0.2, 0.01, -1.04], [s * 0.02, 0.02, -1.0], back);                               // hind flippers
+    b.tri([s * 0.03, 0, -0.72], [s * 0.11, -0.02, -1.06], [s * 0.2, 0.01, -1.04], spot);
+    b.add(new THREE.IcosahedronGeometry(1, 0), mat(s * 0.06, 0.1, 0.7, 0, 0, 0, 0.022), dark);   // eyes
+  }
+  b.add(new THREE.IcosahedronGeometry(1, 0), mat(0, 0.06, 0.82, 0, 0, 0, 0.025), dark);   // nose
+  return b.geometry(false);
 }

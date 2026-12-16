@@ -43,6 +43,8 @@ const PLACES = [
   ['Kelp Sound', 'dive', S.kelpSound.x, S.kelpSound.z, -5],
   ['the Herring Grounds', 'swim', S.herring.x, S.herring.z, null],
   ['off Puffin Stack', 'swim', ...Object.values(toward(SK.stack, SK.sound, SK.stack.rad * 2.4)), null],
+  // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
+  ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
 const HW = HOME_WRECKS.map((w) => ({ id: w.id, x: w.x, z: w.z }));
 const FIND = { x: S.harbour.x, z: S.harbour.z };   // where the player first finds Longfjord (within the map's 2.5 km sight of it)
@@ -192,6 +194,23 @@ ok(`6. no home disc is put down in the north, not even at its own place (${R.hom
 ok(`6. the map found Longfjord first (${R.found.join(', ') || 'nothing'}), and lists only the north's islands`, R.found.includes('north-longfjord') && R.mapIslands.length > 0 && R.mapIslands.every((id) => R.ownIslands.includes(id)), R.mapIslands.join(', '));
 ok(`6. the map lists only the north's places (${R.mapPlaces.length} listed)`, R.homeMap.length === 0, R.homeMap.join(', '));
 ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n} boats, ${R.boats.built} built, ${R.boats.visible} in view), no coral boat group beside them`, R.boats.installed && R.boats.group && R.boats.n >= 2 && R.boats.built >= 2 && R.boats.visible >= 2 && R.boats.homeGroups.length === 0 && R.boats.far.length === 0, JSON.stringify(R.boats));
+// Phase 13 task 2.1: Kelp Sound's forest is kelpforest.js's region forest (section 6), drawn and swum through in the north; the home
+// forest stays hidden and its update gated; zones.js draws no kelp of its own here; the kelp sites are Kelp Sound's clearings.
+{ const K = await h.ev(([x, z]) => {
+    const tw = window.__tw, k = tw.kelp, R = k.region;
+    window.__twTeleport(x, z, 'dive', -8.5, -Math.PI / 2, 0.05);
+    for (let i = 0; i < 40 && !(R && R.stats.ready && R.stats.plants.near > 0); i++) tw.advance(0.25);
+    tw.player.velocity.set(-2, 0, 0); const x0 = tw.player.position.x; tw.advance(1);
+    const zk = tw.zones.root.children.filter((o) => /^zones-kelp-(near|far)$/.test(o.name)).reduce((a, o) => a + (o.visible ? o.count : 0), 0);
+    return { has: !!R, id: R && R.spec.zones[0].id, ready: R && R.stats.ready, plants: R && R.stats.plants, root: k.regionRoot.visible, home: k.root.visible,
+      slow: R ? R.stats.slow : 0, moved: tw.player.position.x - x0, zonesKelp: zk };
+  }, [PLACES.at(-1)[2], PLACES.at(-1)[3]]);
+  const sites = await h.ev(async () => (await import('/sealife.js')).SITES.kelp.map((s) => s.id));
+  console.log(`Kelp Sound: ${JSON.stringify(K)}; kelp sites ${sites.join(' ')}`);
+  ok('2.1 Kelp Sound\'s forest is built and drawn in the north (oarweed and sugar kelp round the diver), the home forest hidden', K.has && K.id === 'north-kelp' && K.ready && K.plants.near > 50 && K.plants.mid > 200 && K.root && !K.home, JSON.stringify(K.plants));
+  ok('2.1 a diver swims through it (slowed a little in the thick of it, never stopped)', K.slow > 0 && K.moved < -0.3, `slow ${K.slow} moved ${K.moved}`);
+  ok('2.1 zones.js draws no kelp of its own in Kelp Sound', K.zonesKelp === 0, `${K.zonesKelp}`);
+  ok('2.1 the kelp sites are Kelp Sound\'s clearings', sites.length === P.life.kelp.clearings.length && sites.every((id) => id.startsWith('kelp-north-')), sites.join(' ')); }
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

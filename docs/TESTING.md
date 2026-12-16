@@ -429,3 +429,15 @@ and village browser tests, the squares test and every node test below are run by
 deep coral at two home reefs and at the far coral chain's wall, four frames each. It fails on any value in the scene buffer
 (`post.sceneTarget`, before bloom and grade) that is not finite or above 4, and on any saturated pure-colour pixel on screen.
 Prints `PASS` or `FAIL` per view, then `ALL PASS`; exits 1 on a failure. The cause it guards is in docs/BACKLOG.md. Not in `demo-check.mjs`.
+
+## Kelp Sound (Phase 13 task 2.1: `tests/kelp/region-node.mjs`, `tests/kelp/north-shots.mjs`)
+
+`node --import ./tests/zone/on-index.mjs tests/kelp/region-node.mjs` (node only, about 3 s): the home kelp forest built on the home
+world hashes as on main 5c8cd65 (density grid 138c3db6 over 303601 points, stipe list f7f34979 of 78855 plants) and again after a
+trip to the north; Kelp Sound's field on the north's ground (only in the zone, only 4.5 to 24 m, thick in the middle, five open
+clearings); the forest (oarweed and sugar kelp, every plant inside the zone and 2 m or more under the surface, no build step or cell
+over 30 ms, within 0.2 M triangles and 14 calls beside the big clearing, the same on a second build); the region change (the forest
+and sealife.js's kelp sites in the north, gone and freed back home). Prints `ALL PASS`.
+`flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/kelp/north-shots.mjs [hour]` (browser, about 5 minutes): four
+shots in Kelp Sound to p3shots/dive/kelpsound-*.png. The browser checks are `tests/region/north-gate.mjs` (its task 2.1 block) and
+`tests/perf/views.mjs --regions --only=kelp-sound-dive`.
