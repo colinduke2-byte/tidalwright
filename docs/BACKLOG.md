@@ -2778,6 +2778,6 @@ A missing or bad colour or absorb gives home's numbers exactly. `dive.debug.S.wa
   look gives home's frame again; picture in p4shots/water/).
 - Home changes: none (hashes equal; the absorption is home's numbers, set each frame instead of cloned once).
 - Coral changes: none (it sets `vis` only).
-- Open: the north's own colour and absorb are 1.1's to set (`#2f6f5a` and 0.2, 0.06, 0.09 are only the test's numbers); judged by eye
+- Open: the north's colour and absorb are 1.1's proposal (#2f5a55; 0.24, 0.07, 0.1), read in this shape unchanged; the hash test's #2f6f5a is its own; judged by eye
   on a real GPU (Needs Colin). The sea seen from below (its mirror and Snell's window) reads the tinted fog colours; the light shafts,
   marine snow and caustics keep home's colours.
