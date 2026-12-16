@@ -42,13 +42,20 @@ if (want('bergs-fjord')) {
   await hideIce(true); await h.go(x, 0, z, toward(x, z), 0.0, 0.2, 'swim'); await shot('bergs-fjord-off'); await hideIce(false);
 }
 if (want('calving')) {
-  const F = P.ice.fjord, front = F.at(F.len - 12, 0), x = front.x - F.d.x * 420, z = front.z - F.d.z * 420, yaw = Math.atan2(F.d.x, F.d.z);
+  // the next fall, seen from 320 m out in front of where it comes down (a little in toward the fjord's middle), looking at its foot
+  const F = P.ice.fjord;
   const c = await h.ev(() => { const tw = __tw, I = tw.regionLoader.regions.get('north').sys.ice, now = (tw.state.g.day - 1) * 1200 + tw.state.g.time; let j = Math.ceil(now / I.clock.every); while (I.clock.calving(j).t < now + 10) j++; return I.clock.calving(j); });
-  await settle(x, z, 'swim', 0, yaw + 0.25 * Math.sign(c.u || 1) * 0, 0.02);
+  const faceS = F.len - P.ice.front.out(c.u), foot = F.at(faceS - 2, c.u), cp = F.at(faceS - 320, c.u * 0.6), x = cp.x, z = cp.z, yaw = Math.atan2(foot.x - x, foot.z - z);
+  console.log('fall', JSON.stringify({ j: c.j, u: +c.u.toFixed(0), out: +P.ice.front.out(c.u).toFixed(1) }));
+  await settle(x, z, 'swim', 0, yaw, 0.02);
   await h.ev(([t]) => { const tw = __tw; tw.state.g.time = t - (tw.state.g.day - 1) * 1200; }, [c.t + 3.2]);
   await h.go(x, 0, z, yaw, 0.02, 0.4, 'swim'); await shot('calving-fall');
-  await h.ev(([t]) => { const tw = __tw; tw.state.g.time = t - (tw.state.g.day - 1) * 1200; }, [c.t + 5 + 12]);
+  await h.ev(([t]) => { const tw = __tw; tw.state.g.time = t - (tw.state.g.day - 1) * 1200; }, [c.t + 5 + 9]);
   await h.go(x, 0, z, yaw, 0.06, 0.2, 'swim'); await shot('calving-wave');
+  console.log('ring', JSON.stringify(await h.ev(() => { const tw = __tw, g = tw.regionLoader.regions.get('north').sys.ice.group, m = g.getObjectByName('north-ice-wave'), p = m.geometry.attributes.position, c = tw.camera;
+    let lo = 1e9, hi = -1e9, clip = 0, near = null; const v = new tw.camera.position.constructor();
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < -30) { clip++; continue; } lo = Math.min(lo, y); hi = Math.max(hi, y); v.set(p.getX(i), y, p.getZ(i)); const d = v.distanceTo(c.position); if (!near || d < near.d) { v.project(c); near = { d: Math.round(d), sx: Math.round((v.x + 1) * 640), sy: Math.round((1 - v.y) * 360), y: +y.toFixed(2) }; } }
+    return { visible: m.visible, parent: !!m.parent, groupVisible: g.visible, n: p.count, clip, lo: +lo.toFixed(2), hi: +hi.toFixed(2), near, mat: m.material.type, sea: tw.ocean && tw.ocean.heightAt ? +tw.ocean.heightAt(c.position.x, c.position.z, tw.clock ? tw.clock.t : 0).toFixed(2) : null }; })));
   await hideIce(true); await h.go(x, 0, z, yaw, 0.06, 0.05, 'swim'); await shot('calving-wave-off'); await hideIce(false);
 }
 await h.close();
