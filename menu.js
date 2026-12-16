@@ -223,15 +223,25 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     toastEl.textContent = text; toastEl.className = 'twm-toast on ' + kind; toastTtl = secs; toastNext = next;
     placeToast();
   }
-  /** Under the readout column, flush with its right edge (narrow windows: hud.js stacks it with the notices instead). Done every frame while
-   *  the toast shows: the column grows and shrinks (sail info, sounder) and the toast must not end up on top of a panel that appears later. */
+  /** Under the readout column, flush with its right edge (narrow windows: hud.js stacks it with the notices instead). Kept there while
+   *  the toast shows: the column grows and shrinks (sail info, sounder) and the toast must not end up on top of a panel that appears later.
+   *  The column is fixed to the window's top right corner, so its box changes only when its size or the window's size does: a
+   *  ResizeObserver on it and the window's resize event mark the place stale, and layout is read only then (not every frame).
+   *  The observer places the toast in its own callback, after layout and before paint: the same frame the column changed in.
+   *  Without ResizeObserver it is placed every frame, as before. */
+  const RO = typeof ResizeObserver === 'function' ? ResizeObserver : null;
+  let toastCol = null, toastStale = true;
+  const colWatch = RO ? new RO(() => { toastStale = true; if (toastTtl > 0) placeToast(); }) : null;
+  if (RO) window.addEventListener('resize', () => { toastStale = true; });
   function placeToast() {
-    const col = document.querySelector('.tw-col');
+    const col = toastCol && toastCol.isConnected ? toastCol : document.querySelector('.tw-col');
+    if (col !== toastCol) { if (colWatch) { colWatch.disconnect(); if (col) colWatch.observe(col); } toastCol = col; }
+    toastStale = !colWatch || !col;   // (no column yet: look for it again next frame, as before)
     if (col && window.innerWidth > 760) { const b = col.getBoundingClientRect(); if (b.height > 2) { const top = Math.round(b.bottom + 8) + 'px', right = Math.round(window.innerWidth - b.right) + 'px'; if (toastEl.style.top !== top) toastEl.style.top = top; if (toastEl.style.right !== right) toastEl.style.right = right; } }
   }
   function update(dt) {
     if (toastTtl > 0) {
-      placeToast();
+      if (toastStale || (toastCol && !toastCol.isConnected)) placeToast();
       toastTtl -= dt;
       if (toastTtl <= 0) { if (toastNext) { const n = toastNext; toast(n.text, n.kind, n.secs); } else toastEl.classList.remove('on'); }
     }
