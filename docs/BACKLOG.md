@@ -2587,3 +2587,36 @@ in tests. Nothing in it has been seen or heard on a real PC yet; everything belo
   rebuilt each step until then (exact compare, no tolerance).
   hitch-shots could not be used as a pixel check: two runs of unchanged main differ on this machine (mean abs diff up to 1.1).
 - Note: `tests/ship/sailbatch-node.mjs` already fails on main at its shader check (line 84, `B.material` is null); not touched.
+
+## Performance package E: build and compile hitches (wip/perf-e)
+Items 4, 5 and 6 of the performance audit. Nothing drawn changes: the geometry is bit for bit the same and no triangle, LOD or
+distance changed.
+- Item 4, character rigs: character.js `Geo.build` buckets vertices by integer keys in an open-addressed table (it was a string
+  key per vertex), keeps each bucket in ascending order (so every sum adds in the same order) and works out each face normal's
+  length once; the vertex streams are typed arrays grown by doubling. `buildCharacterSteps(look)` makes the full model, then
+  `finish()` the far, crowd and suit models and the rest of the rig. Brightwater's villagers (regions/coral/village.js) build in
+  those two ledger steps. Proof: every attribute array of every model of 38 rigs (the 12 villagers, the default looks, every
+  palette, build, hair style and three suits) hashed on main and on the branch: identical, one call or two steps. Node, a
+  villager's rig and animator: median 35.5 ms in one call on main, 18 ms on the branch, as two steps of about 11 and 5.5 ms.
+- Item 5, the near outrigger: boatkit.js `start(id, look)` builds the hull model in one step and fits her out in the next (the
+  bow roller is put back after each); regions/coral/boats.js runs one step a frame and rests a frame after each finished boat,
+  so two full models are never built in frames next to each other. Same meshes, materials and triangles (17,987; b.triangles
+  5,920) for all four village boats. Node: one call median 57 to 91 ms (machine load); steps of 39 ms (hull) and 8 ms (fit out).
+  The hull step is still one block; cutting it further needs steps inside ship.js.
+- Item 6, late programs at home: each program the home path linked after the card was matched to its material (the 3.4b
+  method). prewarm.js `homeWarm()` lists stand-ins drawn during the card's compile and dry draw (shadow pass included) and then
+  taken out: the landmarks' rock (plain and instanced), the home wreck, Gullhaven's chalk cliffs, the coral pools, palm crowns
+  casting their shadows, lagoon grass, encounter spray, the ruins' fish, the cleaner wrasse, the town folk's props. index.html's
+  extra list also links the land proxies' mirror and far-shadow programs (land.scene is empty behind the card) and the boat's
+  worn-sail shader (damage.js fits it on the first update). Lookalikes are used only for plain shared.js toon materials with no
+  shader of their own; a change to lagoons.js grass, ruins.js fish or folk-acts.js props materials needs the stand-in changed too
+  (hitch-path --check catches it).
+- Home path (hitch-path, 480 x 270, the same busy machine, same session), main then branch: programs compiled after the card 12
+  then 0 (`--check` FAIL then PASS); worst frame 421 then 247 ms (New game: compile 123 ms then 0; what is left is the sea-life
+  burst and work outside the wrapped updates); Gullhaven 196 then 83 ms (compile 97 then 4); frames over 100 ms 3 then 1; p99 120
+  then 77 ms; p50 29.2 then 29.9; frames over 50 ms 14 then 18 (most of them 50 to 60 ms on a loaded machine: noise at that line).
+  The loading card is about 3 to 4 s longer here (the dry draw links 36 more programs: 258 then 294), the cost moved behind it.
+- Open: frame 0 (before the title leg, not counted by --check) still links the instanced terrain and a far-surf program; other
+  strata (Whalebone, Emberpeak) and the other reef-life systems are not in the warm list and may link on other paths; the coral
+  crossing (`hitch-path --coral`) was not re-run; hitch-shots is not deterministic on this machine (main against main differs).
+- New node test: tests/perf/build-steps-node.mjs.
