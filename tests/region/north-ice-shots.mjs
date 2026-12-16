@@ -28,7 +28,14 @@ let b = await pick();
 console.log('berg', JSON.stringify(b));
 const toward = (x, z) => Math.atan2(b.x - x, b.z - z);
 const settle = async (x, z, mode, y, yaw, pitch) => { for (let i = 0; i < 6; i++) await h.go(x, y, z, yaw, pitch, 1.2, mode); };   // (its near model builds over a few frames)
-if (want('berg-near')) { const x = b.x + 90, z = b.z + 25; await settle(x, z, 'swim', 0, toward(x, z), 0.02); await shot('berg-near'); }
+if (want('berg-near')) {   // 60 m off its side, at about 11:00, the next berg up or down the fjord standing beyond it a little to one side
+  const o2 = await h.ev(([k]) => { const I = __tw.regionLoader.regions.get('north').sys.ice; return I.bergs.filter((q) => q.k !== k && q.m > 0.3).map((q) => ({ x: q.x, z: q.z, k: q.k })); }, [b.k]);
+  const other = o2.sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0];
+  const ux = b.x - other.x, uz = b.z - other.z, ul = Math.hypot(ux, uz), a = 0.3, dx = (ux * Math.cos(a) - uz * Math.sin(a)) / ul, dz = (ux * Math.sin(a) + uz * Math.cos(a)) / ul, d = 60 + b.L * b.m * 0.5;
+  const x = b.x + dx * d, z = b.z + dz * d;
+  console.log('near', JSON.stringify({ k: b.k, type: await h.ev(([k]) => __tw.regionLoader.regions.get('north').sys.ice.clock.spec(k).type, [b.k]), other: other.k, otherD: Math.round(ul), d: Math.round(d) }));
+  await settle(x, z, 'swim', 0, toward(x, z), 0.0); await shot('berg-near');
+}
 if (want('berg-under')) { b = await pick(); const x = b.x - 26 - b.L * b.m * 0.6, z = b.z + 8; await settle(x, z, 'dive', -14, toward(x, z), -0.32); await shot('berg-under'); }
 if (want('berg-boat')) {
   b = await pick();
