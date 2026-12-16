@@ -79,9 +79,9 @@ add({ name: 'boat clipping (clip)', group: 'standing', quick: true, timeout: 40 
 add({ name: 'boat clipping (turns, fine)', group: 'standing', quick: false, timeout: 40 * MIN, cmd: hooked('tests/ship/big-clip-node.mjs', '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14', '--turns', '--fine'),
   judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-14'; return r; } });
 // Standing rule: performance budget
-function perf(label, extra, quick, title = null) {
+function perf(label, extra, quick, title = null, need = [], timeout = 30 * MIN) {
   const file = join(ROOT, 'tests/perf/out', `${label}.json`);
-  add({ name: title || `perf budget${extra.length ? ` (yard ${extra[0].replace(/\D/g, '')} full)` : ''}`, group: 'standing', quick, timeout: 30 * MIN,
+  add({ name: title || `perf budget${extra.length ? ` (yard ${extra[0].replace(/\D/g, '')} full)` : ''}`, group: 'standing', quick, timeout,
     cmd: node('tests/perf/views.mjs', label, ...extra), before: () => rmSync(file, { force: true }), after: () => { /* read in judge */ },
     judge: (o) => {
       const r = generic(o, { need: [/no console errors/] });
@@ -92,6 +92,7 @@ function perf(label, extra, quick, title = null) {
         if (v.tris > lim.tris) r.problems.push(`${v.name}: ${(v.tris / 1e6).toFixed(2)} M triangles (limit ${lim.tris / 1e6} M)`);
         if (v.calls > lim.calls) r.problems.push(`${v.name}: ${v.calls} draw calls (limit ${lim.calls})`);
       }
+      for (const n of need) if (!rows.some((v) => v.name === n)) r.problems.push(`${n}: not measured`);   // a view this run must have (Phase 12 3.4: the coral views)
       if (rows.length) { const t = rows.reduce((a, v) => (v.tris > a.tris ? v : a)), c = Math.max(...rows.map((v) => v.calls));
         r.key = `${rows.length} views, max ${(t.tris / 1e6).toFixed(2)} M tris (${t.name}), max ${c} calls`; }
       rmSync(file, { force: true });   // the file is this runner's own output; keep tests/perf/out free of demo-check clutter
@@ -102,9 +103,12 @@ perf('demo-check', [], true);
 perf('demo-check-yard3full', ['--query=yard=3full'], false);
 perf('demo-check-yard4full', ['--query=yard=4full'], false);
 perf('demo-check-yard5full', ['--query=yard=5full'], false);
-perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)');   // Phase 11 4.3: open sea at noon and dusk, the proving ground's arrival, Tern Cay, Grey Skerry
+// Phase 11 4.3: open sea at noon and dusk, the proving ground's arrival, Tern Cay, Grey Skerry. Phase 12 3.4: the far coral chain's eight views
+// (views.mjs --regions, within REGION_BUDGET.coral 1.2 M / 300 and the 1.7 M / 400 of every view), two more crossings of 119 km: 60 minutes.
+const CORAL_VIEWS = ['coral-arrival-helm', 'brightwater-noon-walk', 'brightwater-dusk-walk', 'blue-edge-wall-dive', 'manta-rock-dive', 'gate-whaleshark-dive', 'village-boats-near-helm', 'outrigger-lagoon-helm'];
+perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)', CORAL_VIEWS, 60 * MIN);
 add({ name: 'perf memory (five crossings)', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/perf/region-memory.mjs'),
-  judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'five round trips, counts return home' }) });
+  judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'five round trips (the proving ground and the far coral chain), counts return home' }) });
 
 // Standing rule: co-op
 add({ name: 'co-op: host and guest', group: 'standing', quick: true, cmd: node('tests/water/coop-routed.mjs'),

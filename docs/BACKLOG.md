@@ -2443,3 +2443,31 @@ the carried-over colour itself (a dark or odd single sample at a triangle edge, 
   showed as wrong in the chain. Gating it in regiongate.js ANCHORS would be cleaner, but it changes KEY_ANCHOR_READERS and the lint.
 - Home changes: none. Both code fixes are behind atHome(); tests/cook/coral-cook-node.mjs (the home ten discs unchanged),
   tests/species/region-species.mjs (home bite tables and run hashed), gate.mjs --static and the trace (IDENTICAL) pass.
+
+## Phase 12 task 3.4: budgets and memory for the far coral chain (wip/p12-perf)
+- `REGION_BUDGET.coral` = 1.2 M triangles and 300 calls (tests/perf/views.mjs), with eight views under `--regions`. They cross from home
+  toward the chain as a voyage does (out over the home ring on the chain's side, the package fetched and warmed at sea, in over the ring),
+  then are placed in the region. Measured on this machine (SwiftShader), all within both budgets:
+  coral-arrival-helm 0.48 M / 121; brightwater-noon-walk 0.76 M / 176; brightwater-dusk-walk 0.84 M / 186; blue-edge-wall-dive
+  (30 m out from the face at 50 m) 0.83 M / 150; manta-rock-dive 0.64 M / 155; gate-whaleshark-dive (a forced whale shark in view)
+  0.66 M / 160; village-boats-near-helm (two full outriggers drawn) 0.72 M / 193; outrigger-lagoon-helm (`yard=outriggerfull&deck=full`,
+  off the jetty) 0.89 M / 217. The terrain tiles and the water lead every view; no part needed a fix.
+- demo-check `perf budget (regions)` now requires the eight coral views and has 60 minutes; `perf memory` crosses to the chain too.
+- tests/perf/region-memory.mjs: each trip now also goes home -> open sea -> the chain -> off Brightwater's jetty -> open sea -> home
+  (`--no-coral`: the old path). Baseline: the first return home from the chain (the first visit makes the chain's programs and shared
+  geometry once, as home's are). 20 trips here (about 7 minutes): textures flat at 31 at home, geometries 344 to 372, programs 223 to
+  224, heap 89 to 96 MB, ALL PASS.
+- The texture creep is fixed (terrain.js, one line): a disposed terrain field's veil map stayed in the shared `uTwVeilTex` uniform, so
+  the next draw uploaded it again and nothing freed it: one 256 x 256 texture per region change (29 to 40 over three trips before; flat
+  after). Dispose now gives the uniform back shared.js's 1 x 1 stand-in. Home: the same frames draw (veilRect z was already 0 there).
+- tests/perf/hitch-path.mjs `--coral`: the crossing with the real frame loop (leave, sea, warm, cross, lagoon, boats), each frame with
+  the build ledger's takers (`led`), frames over 100 ms with causes, the near outrigger builds and the programs after the warm. Also a fix
+  for every mode: it no longer wraps an accessor `update` (discs.js keeps one round index.html's gate), which recursed forever and froze
+  the frame loop at the title.
+- Hitch results (480 x 270, this machine): 998 frames, p50 13 ms, p99 60 ms. Over 100 ms: two at New game (home, toon programs
+  compiled, as before) and one in the chain: 111 ms, the second near village outrigger's full build (coral-boats taker 89 ms; the first
+  65 ms; task 2.7 measured about 280 ms cold in node). Brightwater's villager rigs take 30 to 55 ms each, one every few frames, for
+  about 80 frames after arrival (the `brightwater` taker; a rig cannot be split).
+- Open: two programs compile after the coral warm (a lambert with a map, in the lagoon leg near Brightwater, and a toon one when the
+  first near outrigger shows); `hitch-path --coral --check` fails on them. They belong in the package's warm list (region.js, task 1.1)
+  once their materials are found. On Colin's PC: the 20-trip run on a real GPU, the arrival hitch, the near outrigger build time.

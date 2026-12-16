@@ -22,7 +22,26 @@ const BUDGET = { tris: 1.7e6, calls: 400 };
 // home-helm 1.33 M tris / 349 calls; open sea 0.64-0.67 M / 114-120; proving ground 0.59-0.62 M / 112-161. The open sea is half of home's helm but not
 // far below home's mid-sea view (0.64 M): water (134 k) and the open-water shoals and bait (about 300 k) dominate it, and they are the same there.
 // Limits sit about 25% over the measured worst, so a regression shows; they are not a target.
-const REGION_BUDGET = { open: { tris: 0.85e6, calls: 160 }, test: { tris: 0.85e6, calls: 210 } };
+// The far coral chain (Phase 12 task 3.4): 1.2 M triangles and 300 calls a view, the plan's proposed budget (docs/PHASE12.md, Colin's choice),
+// tighter than the 1.7 M / 400 every view keeps and looser than the open sea's: an atoll with a dressed reef ring, a village and the wall.
+const REGION_BUDGET = { open: { tris: 0.85e6, calls: 160 }, test: { tris: 0.85e6, calls: 210 }, coral: { tris: 1.2e6, calls: 300 } };
+// The far coral chain's places for its views (Phase 12 task 3.4), in region-local metres, read from the package and the plans (node side, as
+// tests/region/coral-village-walk.mjs does): Brightwater's green looking at the meeting house, the lagoon off the jetty's end, the Blue Edge
+// 30 m out from the face at 50 m (tests/coral/region-node.mjs's wall dive), Manta Rock's bommie and the Gate.
+const CORAL = REGIONS ? await (async () => {
+  const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url);
+  const { default: P } = await import('../../regions/coral/region.js'), L = await import('../../regions/coral/layout.js');
+  const RA = await import('../../regions/coral/islands/ringatoll.js'), V = await import('../../regions/coral/village.js');
+  const RW = P.atlas.islands.find((I) => I.kind === 'ringatoll'), plan = V.villagePlan(RW, RA.shape(RW).height), MR = RA.plan(RW).mantaRock;
+  const g = plan.centre, M = plan.meeting, J = plan.jetty.end, wx = L.crestX(800), G = L.SITES.gate;
+  return {
+    green: { x: g.x, z: g.z, yaw: Math.atan2(M.x - g.x, M.z - g.z) },
+    jetty: { x: J.x + 12, z: J.z, lookX: g.x, lookZ: g.z },
+    wall: { x: wx + 300, z: 800, y: -50, yaw: Math.atan2(-50, 12) },
+    manta: { x: MR.x + 16, z: MR.z + 6, y: MR.top - 2, yaw: Math.atan2(-16, -6) },
+    gate: { x: G.x, z: G.z, y: -9, yaw: -Math.PI / 2 },
+  };
+})() : null;
 const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
 let h = null, hq = null;
@@ -100,6 +119,20 @@ const VIEWS = [
   ['tern-cay-helm', 'helm', { region: 'test', x: -1950, z: -1100, lookX: -1500, lookZ: -1100, q: 'hour=12' }],
   ['grey-skerry-helm', 'helm', { region: 'test', x: 1510, z: 1110, lookX: 1800, lookZ: 1400, q: 'hour=12' }],
   ['open-dusk-helm', 'helm', { region: 'open', x: 0, z: 0, yaw: 1.57, q: 'hour=19' }],
+  // Phase 12 (3.4): the far coral chain, on a page of its own (crossed to from home toward the chain, as a voyage comes), then the outrigger's.
+  // hour sets the game clock in the page (state.g.time) before the view is placed, so noon and dusk share one crossing. near2: re-placed at
+  // the helm 60 m off the two nearest village outriggers once the view has settled, until both are drawn as full models (boats.js nearMax).
+  // shark: a whale shark forced (encounters.force) and the diver turned to face it.
+  ...(CORAL ? [
+    ['coral-arrival-helm', 'helm', { region: 'coral', arrival: true, q: 'hour=12&mute=1' }],
+    ['brightwater-noon-walk', 'walk', { region: 'coral', ...CORAL.green, hour: 12, q: 'hour=12&mute=1' }],
+    ['brightwater-dusk-walk', 'walk', { region: 'coral', ...CORAL.green, hour: 19, q: 'hour=12&mute=1' }],
+    ['blue-edge-wall-dive', 'dive', { region: 'coral', ...CORAL.wall, hour: 12, q: 'hour=12&mute=1' }],
+    ['manta-rock-dive', 'dive', { region: 'coral', ...CORAL.manta, hour: 12, q: 'hour=12&mute=1' }],
+    ['gate-whaleshark-dive', 'dive', { region: 'coral', ...CORAL.gate, hour: 15, shark: true, q: 'hour=12&mute=1' }],
+    ['village-boats-near-helm', 'helm', { region: 'coral', ...CORAL.jetty, hour: 13, near2: true, q: 'hour=12&mute=1' }],
+    ['outrigger-lagoon-helm', 'helm', { region: 'coral', ...CORAL.jetty, hour: 12, q: 'yard=outriggerfull&deck=full&hour=12&mute=1' }],
+  ] : []),
 ].filter((v) => !!v[2].region === REGIONS).filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
@@ -126,11 +159,26 @@ for (const [name, kind, a0] of VIEWS) {
         await carry(TEST.at.x, TEST.at.z, 300, () => Rg.REGION.id === 'test', 80);
         if (!a.arrival) for (let i = 0; i < 5; i++) { frame(); await tick(); }
       }
+      if (a.region !== 'test' && a.region !== 'open' && Rg.REGION.id !== a.region) {   // Phase 12 (3.4): any other region, e.g. the far coral chain
+        const PK = (await import(`/regions/${a.region}/region.js`)).default, ring = ringOf(PK), L = tw.regionLoader, near = (r) => Math.hypot(g()[0] - PK.at.x, g()[1] - PK.at.z) < r;
+        const l = Math.hypot(PK.at.x, PK.at.z), ux = PK.at.x / l, uz = PK.at.z / l, stage = ring + 3500;
+        B.heading = Math.atan2(ux, uz);
+        if (Rg.REGION.id === 'home') {   // out over the home ring on the side facing the region, so the voyage never crosses home again
+          B.position.set(ux * (hring - 900), 0, uz * (hring - 900)); await carry(ux * (hring + 1500), uz * (hring + 1500), 100, () => Rg.REGION.id === 'open', 60);
+          for (let i = 0; i < 20; i++) frame();
+          for (let i = 0; i < 400 && W.disposer.pending; i++) { frame(); await tick(); }
+        }
+        await carry(PK.at.x - ux * stage, PK.at.z - uz * stage, 2000, () => near(stage + 500), 200);
+        for (let i = 0; i < 40 || (i < 1500 && !(L.regions.get(a.region).status === 'ready' && L.state === 'sea')); i++) { frame(); await tick(); }   // fetched and warmed at sea
+        await carry(PK.at.x, PK.at.z, 300, () => Rg.REGION.id === a.region, 80);
+        if (!a.arrival) for (let i = 0; i < 5; i++) { frame(); await tick(); }
+      }
       if (Rg.REGION.id !== a.region) throw new Error(`The boat did not reach the ${a.region} region (it is in ${Rg.REGION.id}).`);
       if (a.arrival) { B.speed = 0; tw.cam.reset(B.heading); tw.cam.settle(); }
     }
 
     const { ISLANDS } = await import('/atlas.js');
+    if (a.hour != null) tw.state.g.time = (a.hour % 24) / 24 * 1200;   // state.js: a day is 1200 s
     let x, z, yaw;
     if (a.spawn) { x = W.spawn?.x ?? B.position.x; z = W.spawn?.z ?? B.position.z; yaw = null; }
     else if (a.town) {   // a spot in Gullhaven (town.js layout); with off, that far out along the quay line, looking back at it
@@ -166,6 +214,22 @@ for (const [name, kind, a0] of VIEWS) {
       tw.advance(0.5);
       if (kind === 'dive' && m === 'dive') { P.position.set(px, py, pz); }
     }
+    if (a.near2) {   // Phase 12 (3.4): at the helm 60 m off the two village outriggers nearest each other now, until both are full models
+      const sys = tw.regionLoader.regions.get(a.region).sys.parts.boats;
+      let pr = null;
+      const bs = sys.boats; for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const d = Math.hypot(bs[i].x - bs[j].x, bs[i].z - bs[j].z); if (!pr || d < pr.d) pr = { d, p: bs[i], q: bs[j] }; }
+      const mx = (pr.p.x + pr.q.x) / 2, mz = (pr.p.z + pr.q.z) / 2, dx = pr.q.x - pr.p.x, dz = pr.q.z - pr.p.z, l = Math.hypot(dx, dz) || 1;
+      B.position.set(mx - dz / l * 60, 0, mz + dx / l * 60); B.heading = Math.atan2(mx - B.position.x, mz - B.position.z); B.speed = 0;
+      tw.cam.reset(B.heading); tw.cam.settle();
+      for (let k = 0; k < 120 && sys.boats.filter((b) => b.near).length < 2; k++) { tw.advance(1 / 30); B.position.set(mx - dz / l * 60, 0, mz + dx / l * 60); tw.cam.reset(B.heading); tw.cam.settle(); }
+      window.__perfNear = sys.boats.filter((b) => b.near).length;
+    }
+    if (a.shark) {   // Phase 12 (3.4): a whale shark at the Gate, the diver turned to face it
+      tw.encounters.force('whaleshark'); tw.advance(3);
+      let m = null; tw.scene.traverse((q) => { if (!m && q.isInstancedMesh && q.name.startsWith('encounter') && q.count >= 1 && q.visible !== false) m = q; });
+      if (m) { const e = m.instanceMatrix.array, w = Math.atan2(e[12] - P.position.x, e[14] - P.position.z); tw.cam.reset(w); tw.cam.settle(); }
+      window.__perfShark = !!m && !!tw.encounters.get('whaleshark');
+    }
     if (!a.arrival) tw.advance(0.1);
     const R = tw.renderer, S = tw.scene, C = tw.camera, DETAILN = a.detailN || 14;
     const pre = (force) => { if (tw.fx && tw.fx.prepass) tw.fx.prepass(force); };   // the mirrored pass and the far shadow layer, as the frame loop draws them before the scene
@@ -180,7 +244,8 @@ for (const [name, kind, a0] of VIEWS) {
       else if (k.startsWith('far')) { farCalls += v[0]; farTris += v[1]; }
     }
     // three r160 resets renderer.info AFTER the shadow map pass, so info.render holds the main pass only; add the shadow pass, the mirrored pass and the far shadow layer.
-    return { calls: info.calls + shadowCalls + reflCalls + farCalls, tris: info.tris + shadowTris + reflTris + farTris, mainCalls: info.calls, mainTris: info.tris, shadowCalls, shadowTris, reflCalls, reflTris, farCalls, farTris, mode, pos, top };
+    const extra = a.near2 ? { nearBoats: window.__perfNear } : a.shark ? { whaleShark: window.__perfShark } : {};
+    return { ...extra, calls: info.calls + shadowCalls + reflCalls + farCalls, tris: info.tris + shadowTris + reflTris + farTris, mainCalls: info.calls, mainTris: info.tris, shadowCalls, shadowTris, reflCalls, reflTris, farCalls, farTris, mode, pos, top };
   }, [kind, a]);
   // screenshot of exactly the measured state (the frame loop is frozen), then time step(): median of 3 runs of 20 steps
   if (SHOTS) await h.page.screenshot({ path: `${ROOT}p3shots/perf/${label}-${name}.png` });

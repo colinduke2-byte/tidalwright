@@ -329,6 +329,7 @@ export function createField({ home = null, kinds = {}, islands = ISLANDS, seabed
 // rows per frame inside a small time budget, and swapped in whole when done.
 const VEIL_N = 256, VEIL_CELL = 6, VEIL_SIZE = VEIL_N * VEIL_CELL, VEIL_REBAKE = 120, VEIL_DMAX = 40, VEIL_TAU = 11, VEIL_R = 4;
 const VEIL_SLOPE0 = 0.16, VEIL_SLOPE1 = 0.4, VEIL_LO = 0.07, VEIL_HI = 0.2;
+const VEIL_NONE = SHARED.veilTex.value;   // shared.js's stand-in (no map), given back when a map is disposed
 export function createDropoffVeil(heightAt) {
   const N = VEIL_N, n2 = N * N, R = VEIL_R;
   const D = new Float32Array(n2), T = new Float32Array(n2), A = new Float32Array(n2), B = new Float32Array(n2), tmp = new Float32Array(n2), dst2 = new Float32Array(n2);   // depth (m), t, two work fields, scratch
@@ -418,7 +419,9 @@ export function createDropoffVeil(heightAt) {
     prime(focus) { const g = bake(snap(focus.x), snap(focus.z)); while (!g.next().done); gen = null; baked = true; stats.busy = false; },
     /** The moving origin (2.1): the map stays where it is in the sea; a bake under way starts again in the new frame. */
     shift(dx, dz) { if (SHARED.veilTex.value === tex) { SHARED.veilRect.value.x -= dx; SHARED.veilRect.value.y -= dz; } stats.cx -= dx; stats.cz -= dz; if (gen) { gen = null; baked = false; } },
-    dispose() { if (SHARED.veilTex.value === tex) SHARED.veilRect.value.z = 0; tex.dispose(); } };
+    // (Phase 12 task 3.4) the shared uniform goes back to its 1 x 1 stand-in: left pointing at a disposed map, the next frame's draw
+    // uploaded it again and nothing freed it, one 256 x 256 texture per region change (the texture creep of region-memory.mjs)
+    dispose() { if (SHARED.veilTex.value === tex) { SHARED.veilRect.value.z = 0; SHARED.veilTex.value = VEIL_NONE; } tex.dispose(); } };
 }
 
 // ---------- streamed tiles ----------

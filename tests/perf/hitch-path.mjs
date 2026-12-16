@@ -10,6 +10,13 @@
 // --check: exit 1 if any shader program is compiled after the loading card (the warm-up guard; prewarm.js).
 // --shots: screenshots at fixed points (seeded, frozen) to tests/perf/out/path-<label>-<n>.png, for before/after comparison.
 // Writes tests/perf/out/path-<label>.json.
+// Each frame also carries `led`: the frame-build ledger's takers (lod.js frameBudget) that built in it and their ms.
+// --coral (Phase 12 task 3.4): the crossing into the far coral chain instead of the home path: after New game and Set sail the boat is carried
+// out over the home ring on the chain's side (leave), across the open sea in 2 km steps (sea), held at sea while the package is fetched and
+// warmed (warm), carried in over the chain's ring (cross), sailed STEP m a frame round the Long Reef's south end to Brightwater's jetty while
+// the region streams in (lagoon), then held 60 m off the two village outriggers nearest each other at 13 h until both are full models (boats).
+// Prints every frame over 100 ms with its causes, the near outrigger builds (the 'coral-boats' taker) and the programs compiled after the warm
+// (--check fails on those).
 import { createRequire } from 'module';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join, extname } from 'path';
@@ -17,7 +24,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url).pathname;
 const args = process.argv.slice(2), arg = (k, d) => (args.find((a) => a.startsWith(`--${k}=`)) || '').slice(k.length + 3) || d;
 const label = args.find((a) => !a.startsWith('--')) || 'now';
-const [VW, VH] = arg('size', '480x270').split('x').map(Number), STEP = +arg('step', 20), SHOTS = args.includes('--shots'), CHECK = args.includes('--check');
+const [VW, VH] = arg('size', '480x270').split('x').map(Number), STEP = +arg('step', 20), SHOTS = args.includes('--shots'), CHECK = args.includes('--check'), CORAL = args.includes('--coral');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
 mkdirSync(join(ROOT, 'tests/perf/out'), { recursive: true });
 
@@ -55,8 +62,10 @@ await page.addInitScript(() => {
       const d = performance.now() - a, h1 = performance.memory ? performance.memory.usedJSHeapSize : 0;
       const p1 = i && i.programs ? i.programs.length : 0;
       const top = Object.entries(acc.sys).sort((x, y) => y[1] - x[1]).slice(0, 4).filter((e) => e[1] > 1).map(([k, v]) => k + ':' + v.toFixed(1));
+      const fb = window.__fb, led = fb ? Object.values(fb.stats.takers).filter((T) => T.frame === fb.stats.frame && T.spent > 0.5).sort((x, y) => y.spent - x.spent).slice(0, 5).map((T) => T.name + ':' + T.spent.toFixed(1)) : [];
       window.__ft.push({ n: n++, at: a, d, leg: window.__leg || '', prog: p1, newProg: p1 > p0 ? i.programs.slice(p0).map((p) => (p.name || '') + ':' + String(p.cacheKey || '').slice(0, 60)) : null,
-        tex: i ? i.memory.textures : 0, geo: i ? i.memory.geometries : 0, calls: i ? i.render.calls : 0, glc: acc.glc, glt: acc.glt, glb: acc.glb, kb: acc.bytes >> 10, heap: h1 - h0, top });
+        tex: i ? i.memory.textures : 0, geo: i ? i.memory.geometries : 0, calls: i ? i.render.calls : 0, glc: acc.glc, glt: acc.glt, glb: acc.glb, kb: acc.bytes >> 10, heap: h1 - h0, top, led,
+        region: window.__tw && window.__tw.regionLoader ? window.__tw.regionLoader.state : '' });
     }
   });
 });
@@ -68,7 +77,8 @@ console.log(`title ready after ${((Date.now() - t0) / 1000).toFixed(1)} s; prewa
 // time each subsystem's update() (wrapped in place; the frame calls them through the object)
 await page.evaluate(() => {
   const tw = window.__tw, acc = window.__acc;
-  const wrap = (o, k, m) => { const f = o[m]; if (typeof f !== 'function' || f.__w) return; const g = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { acc.sys[k] = (acc.sys[k] || 0) + performance.now() - t; } }; g.__w = 1; o[m] = g; };
+  // (an accessor is left alone: discs.js keeps `update` as a getter/setter pair round index.html's gate, and wrapping it recursed forever)
+  const wrap = (o, k, m) => { const pd = Object.getOwnPropertyDescriptor(o, m); if (pd && !('value' in pd)) return; const f = o[m]; if (typeof f !== 'function' || f.__w) return; const g = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { acc.sys[k] = (acc.sys[k] || 0) + performance.now() - t; } }; g.__w = 1; o[m] = g; };
   for (const k of Object.keys(tw)) {
     const d = Object.getOwnPropertyDescriptor(tw, k); if (!d || !('value' in d)) continue;
     const o = d.value; if (!o || typeof o !== 'object') continue;
@@ -76,9 +86,10 @@ await page.evaluate(() => {
   }
   try { wrap(tw.post, 'post.render', 'render'); } catch (e) { /* none */ }
 });
+await page.evaluate(async () => { window.__fb = (await import('/lod.js')).frameBudget; window.__O = await import('/origin.js'); });   // the page's own ledger and origin (same modules)
 // legs are counted in game frames, not seconds, so a slow machine runs the same path (frames here can take seconds each)
 const wait = async (n) => { const f0 = await page.evaluate(() => window.__ft.length); await page.waitForFunction((f) => window.__ft.length >= f, f0 + n, { polling: 250 }); };
-const leg = (name) => page.evaluate((n) => { window.__leg = n; }, name);
+const leg = async (name) => { const n = await page.evaluate((n) => { window.__leg = n; return window.__ft.length; }, name); if (CORAL) console.log(`leg ${name} from frame ${n} (${((Date.now() - t0) / 1000).toFixed(0)} s)`); };
 const framesUntil = (fn, arg, maxS) => page.waitForFunction(fn, arg, { timeout: maxS * 1000, polling: 500 }).catch(() => console.log('  (leg timed out)'));
 
 // 1. the title screen
@@ -93,6 +104,7 @@ console.log('set sail click', await click('.twk-panel [data-act="done"]'));
 await framesUntil(() => !window.__tw.state.paused, null, 60);
 await wait(12);
 // 3. sail out of the harbour and on to Palm Ring: the boat is moved STEP metres a frame along the course (she sails herself too)
+let LEGS = ['title', 'newgame', 'harbour', 'passage', 'dive', 'town', 'night'];
 const sail = async (name, pts) => {
   await leg(name);
   await page.evaluate(([pts, STEP]) => {
@@ -110,6 +122,67 @@ const sail = async (name, pts) => {
   await framesUntil(() => window.__arrived, null, 3600);
   await page.evaluate(() => { window.__drive = null; });
 };
+// The coral path (--coral): the course is in global metres (the origin shifts under the boat at each region change), `step` m a frame
+const carryG = async (name, pts, step, until = null) => {
+  if (name) await leg(name);
+  await page.evaluate(([pts, step, until]) => {
+    const tw = window.__tw, b = tw.boat, O = window.__O.ORIGIN; let i = 0;
+    if (tw.player.mode !== 'helm') tw.player.setMode('helm');
+    b.anchorState = 'up'; if (tw.docking && tw.docking.castOff) try { tw.docking.castOff(); } catch (e) { /* not moored */ }
+    window.__arrived = false;
+    window.__drive = () => {
+      if (until && (until === 'coral' ? tw.regionLoader.state === 'coral' : until === 'open' ? tw.regionLoader.state === 'sea' : false)) { window.__drive = null; window.__arrived = true; return; }
+      const x = b.position.x + O.x, z = b.position.z + O.z, [tx, tz] = pts[i], dx = tx - x, dz = tz - z, L = Math.hypot(dx, dz);
+      if (L < step) { b.position.x = tx - O.x; b.position.z = tz - O.z; if (++i >= pts.length) { window.__drive = null; window.__arrived = true; } return; }
+      b.position.x += dx / L * step; b.position.z += dz / L * step; b.heading = Math.atan2(dx, dz); b.speed = 6;
+    };
+  }, [pts, step, until]);
+  await framesUntil(() => window.__arrived, null, 3600);
+  await page.evaluate(() => { window.__drive = null; });
+};
+if (CORAL) {
+  LEGS = ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
+  const C = await page.evaluate(async () => {
+    const tw = window.__tw, CO = (await import('/regions/coral/region.js')).default, { ringOf } = await import('/regions/loader.js'), HOME = (await import('/regions/home/region.js')).default;
+    tw.weather.force('calm', { instant: true }); tw.state.g.time = 12.9 / 24 * 1200;   // the village boats pass each other off Brightwater at about 13 h
+    const l = Math.hypot(CO.at.x, CO.at.z);
+    return { at: CO.at, ring: ringOf(CO), hring: ringOf(HOME), ux: CO.at.x / l, uz: CO.at.z / l };
+  });
+  const { at, ring, hring, ux, uz } = C, stage = ring + 3500;
+  await page.evaluate(([x, z]) => { const tw = window.__tw, O = window.__O.ORIGIN; tw.boat.position.set(x - O.x, 0, z - O.z); }, [ux * (hring - 900), uz * (hring - 900)]);
+  await wait(10);
+  await carryG('leave', [[ux * (hring + 1500), uz * (hring + 1500)]], 100);
+  await wait(30);
+  await carryG('sea', [[at.x - ux * stage, at.z - uz * stage]], 2000);
+  await leg('warm');
+  await page.evaluate(([ux, uz]) => { const b = window.__tw.boat; window.__drive = () => { b.position.x += ux * 0.2; b.position.z += uz * 0.2; b.speed = 6; }; }, [ux, uz]);   // on at 6 m/s
+  await framesUntil(() => { const L = window.__tw.regionLoader, R = L.regions.get('coral'); return R && R.status === 'ready' && L.state === 'sea'; }, null, 3600);
+  await wait(20);
+  await page.evaluate(() => { window.__drive = null; });
+  const warmEnd = await page.evaluate(() => window.__ft.length);
+  await carryG('cross', [[at.x, at.z]], 300, 'coral');
+  const J = await page.evaluate(() => { const v = window.__tw.regionLoader.regions.get('coral').sys.parts.village; return v && v.plan ? [v.plan.jetty.end.x + 12, v.plan.jetty.end.z] : [-548, -940]; });
+  await carryG('lagoon', [[at.x + 3300, at.z - 5600], [at.x + J[0], at.z + J[1]]], STEP);
+  await leg('boats');
+  const B = await page.evaluate(() => {
+    // the clock ran on while the boat came in (slow frames here are each up to a tenth of a game second): back to 13.2 h, when
+    // two of them pass each other off Brightwater, and the boat kept 60 m off that pair as they move
+    const tw = window.__tw, sys = tw.regionLoader.regions.get('coral').sys.parts.boats, b = tw.boat; tw.state.g.time = 13.2 / 24 * 1200;
+    const pair = () => { const bs = sys.boats; let pr = null; for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const d = Math.hypot(bs[i].x - bs[j].x, bs[i].z - bs[j].z); if (!pr || d < pr.d) pr = { d, i, j }; } return pr; };
+    const pr = pair();
+    window.__drive = () => {
+      const bs = sys.boats, p = bs[pr.i], q = bs[pr.j], mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      b.position.x = mx - dz / l * 60; b.position.z = mz + dx / l * 60; b.heading = Math.atan2(mx - b.position.x, mz - b.position.z); b.speed = 0;
+    };
+    return { pair: [sys.boats[pr.i].id, sys.boats[pr.j].id], d: +pr.d.toFixed(0) };
+  });
+  await framesUntil(() => window.__tw.regionLoader.regions.get('coral').sys.parts.boats.boats.filter((b) => b.near).length >= 2, null, 900);
+  await wait(30);
+  const nb = await page.evaluate(() => { window.__drive = null; return window.__tw.regionLoader.regions.get('coral').sys.parts.boats.boats.map((b) => `${b.id}${b.near ? ' (full)' : ''}${b.nearBuilt ? ' built' : ''}`); });
+  console.log('village boats: the pair', B.pair.join(' and '), `${B.d} m apart;`, nb.join(', '));
+  await leg('end');
+  await page.evaluate((n) => { window.__warmEnd = n; }, warmEnd);
+} else {
 const home = await page.evaluate(() => { const b = window.__tw.boat.position; return [b.x, b.z]; });
 console.log('start at', home.map((v) => v.toFixed(0)).join(','));
 await sail('harbour', [[home[0], home[1] - 60], [home[0] + 60, home[1] - 220]]);
@@ -133,6 +206,7 @@ await wait(20);
 await page.evaluate(() => { window.__tw.state.g.time = 22 / 24 * 1200; });
 await wait(15);
 await leg('end');
+}
 
 const ft = await page.evaluate(() => window.__ft), lt = await page.evaluate(() => window.__lt);
 const pct = (a, p) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : 0;
@@ -140,12 +214,23 @@ const play = ft.filter((r) => r.leg && r.leg !== 'title');
 const sum = (rows) => { const d = rows.map((r) => r.d); return { frames: d.length, p50: +pct(d, 0.5).toFixed(1), p99: +pct(d, 0.99).toFixed(1), worst: +Math.max(0, ...d).toFixed(1), over25: d.filter((x) => x > 25).length, over50: d.filter((x) => x > 50).length,
   programs: rows.length ? rows[rows.length - 1].prog - (rows[0].prog - (rows[0].newProg ? rows[0].newProg.length : 0)) : 0, gc: rows.filter((r) => r.heap < -2e6).length }; };
 const out = { label, size: [VW, VH], prewarm: pw, legs: {}, all: sum(play) };
-for (const L of ['title', 'newgame', 'harbour', 'passage', 'dive', 'town', 'night']) { out.legs[L] = sum(ft.filter((r) => r.leg === L)); console.log(L.padEnd(8), JSON.stringify(out.legs[L])); }
+for (const L of LEGS) { out.legs[L] = sum(ft.filter((r) => r.leg === L)); console.log(L.padEnd(8), JSON.stringify(out.legs[L])); }
 console.log('ALL     ', JSON.stringify(out.all));
 const med = pct(play.map((r) => r.d), 0.5);
-out.worst = play.slice().sort((a, b) => b.d - a.d).slice(0, 25).map((r) => ({ n: r.n, leg: r.leg, ms: +r.d.toFixed(0), over: +(r.d - med).toFixed(0), compile: +r.glc.toFixed(0), tex: +r.glt.toFixed(0), buf: +r.glb.toFixed(0), kb: r.kb, gc: r.heap < -2e6, newProg: r.newProg, top: r.top }));
+const brief = (r) => ({ n: r.n, leg: r.leg, ms: +r.d.toFixed(0), over: +(r.d - med).toFixed(0), compile: +r.glc.toFixed(0), tex: +r.glt.toFixed(0), buf: +r.glb.toFixed(0), kb: r.kb, gc: r.heap < -2e6, newProg: r.newProg, top: r.top, led: r.led });
+out.worst = play.slice().sort((a, b) => b.d - a.d).slice(0, 25).map(brief);
 console.log('worst frames (ms over the median; compile/tex/buf = WebGL time in the frame; top = update() times):');
 for (const w of out.worst) console.log(' ', JSON.stringify(w));
+if (CORAL) {
+  out.over100 = play.filter((r) => r.d > 100).map(brief);
+  console.log(`frames over 100 ms: ${out.over100.length} of ${play.length} (compile/tex/buf = WebGL ms; top = update() ms; led = the build ledger's takers, ms)`);
+  for (const w of out.over100) console.log(' ', JSON.stringify(w));
+  out.boatBuilds = play.filter((r) => r.led.some((e) => e.startsWith('coral-boats:') && parseFloat(e.split(':')[1]) > 20)).map((r) => ({ n: r.n, leg: r.leg, ms: +r.d.toFixed(0), boats: parseFloat(r.led.find((e) => e.startsWith('coral-boats:')).split(':')[1]) }));
+  console.log('near village outrigger builds (coral-boats over 20 ms in a frame):', JSON.stringify(out.boatBuilds));
+  const we = await page.evaluate(() => window.__warmEnd || 0), late = play.filter((r) => r.n >= we && r.newProg);
+  out.afterWarm = late.map((r) => ({ leg: r.leg, n: r.n, names: r.newProg }));
+  console.log('programs compiled after the warm:', late.reduce((a, r) => a + r.newProg.length, 0), JSON.stringify(out.afterWarm).slice(0, 1500));
+}
 out.newPrograms = play.filter((r) => r.newProg).map((r) => ({ leg: r.leg, n: r.n, names: r.newProg }));
 console.log('programs compiled after the card:', out.newPrograms.reduce((a, r) => a + r.names.length, 0), JSON.stringify(out.newPrograms).slice(0, 1500));
 out.longTasksOutsideFrames = lt.filter((t) => !ft.some((r) => r.at >= t.at - 1 && r.at <= t.at + t.d)).filter((t) => t.d > 50).map((t) => +t.d.toFixed(0));
@@ -153,4 +238,5 @@ console.log('long tasks (> 50 ms) with no game frame in them:', out.longTasksOut
 writeFileSync(join(ROOT, `tests/perf/out/path-${label}.json`), JSON.stringify({ ...out, frames: ft }, null, 0));
 console.log(errors.length ? 'CONSOLE:\n' + errors.slice(0, 10).join('\n') : 'no console errors');
 await browser.close();
+if (CHECK && CORAL) { const n = out.afterWarm.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled after the coral warm` : 'PASS no shader program compiled after the coral warm'); process.exit(n ? 1 : 0); }
 if (CHECK) { const n = out.newPrograms.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled in play after the warm-up` : 'PASS no shader program compiled in play after the warm-up'); process.exit(n ? 1 : 0); }
