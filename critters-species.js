@@ -129,8 +129,10 @@ export default [
       'It was brought to the Barents Sea in the 1960s, and it has spread along the coast of Norway since then.',
       'Spines cover its shell and legs, and it is red-brown only until it is cooked, when it turns bright red.',
     ],
-    body: { plan: 'crab', deep: 1.05, colors: { dorsal: '#a8402e', flank: '#c4604a', belly: '#f0d8c4', fin: '#a8402e' }, eyeColour: '#14161a',
-      parts: { legs: { len: 1.3, w: 0.06 } },
-      pattern: [{ type: 'spots', size: 0.05, fill: 0.5, bottom: 0.2, colour: '#f0d4b0' }, { type: 'tips', colour: '#f2e2c8', from: 0.8 }] },
+    body: { plan: 'crab', deep: 1.2, colors: { dorsal: '#8a3a2a', flank: '#a8503a', belly: '#e8d0b8', fin: '#8a3a2a' }, eyeColour: '#14161a',
+      shape: { at: [0, 0.15, 0.4, 0.7, 1], depth: [0.1, 0.26, 0.31, 0.26, 0.09], width: [0.55, 1.15, 1.35, 1.05, 0.45], belly: 0.35, sq: 2.0 },
+      parts: { legs: { len: 0.5, w: 0.1 }, claws: { len: 0.36, size: 0.3, w: 0.09 } },
+      addFins: [{ t: 'spines', n: 16, len: 0.045, w: 0.02, from: 0.2, to: 0.85, top: true }],
+      pattern: [{ type: 'spots', size: 0.05, fill: 0.5, bottom: 0.2, colour: '#d8a888' }, { type: 'tips', colour: '#e8d4b8', from: 0.85 }] },
   },
 ];
