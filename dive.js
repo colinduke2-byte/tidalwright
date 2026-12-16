@@ -22,13 +22,14 @@
 //   dive light    cone lighting in every toon material (shared.js spot uniforms) plus a faint visible beam
 // The look by depth (shared.js toon shader, `SHARED.uw`): sunlight is absorbed with depth, reds first, so the reef is
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
-// How far you see is VIS (105 m) at home; a region package may set look.water.vis (metres) for its own water (waterVis below).
+// How far you see is VIS (105 m) at home; a region package may set look.water.vis (metres) for its own water (waterVis below),
+// and look.water.colour and absorb for its colour and how fast sunlight goes with depth (shared.js waterAbsorb, waterTint; Phase 13, 1.3).
 import * as THREE from 'three';
-import { SHARED, SEA_LOOK, makeToonMaterial } from './shared.js';
+import { SHARED, SEA_LOOK, makeToonMaterial, waterAbsorb, waterTint } from './shared.js';   // waterAbsorb, waterTint: a region's look.water colour and absorb (Phase 13, 1.3)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL, nz, nzAt } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
-import { look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water.vis
+import { look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water (vis; colour and absorb from Phase 13, 1.3)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -615,10 +616,12 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
   });
 
   // ───────────── per frame ─────────────
-  const S = { under: false, k: 0, depth: 0, first: true, wet: 0, wash: 0, lastBubT: 0, heartT: 0, callT: 40, trailT: 0, hintT: 0, oceanMat: ocean?.mesh?.material ?? null, reefShafts: undefined };
+  // S.water false: the region's colour and absorb are ignored (home's numbers), for the on/off pixel hash in tests/dive/water-hash.mjs
+  const S = { water: true, under: false, k: 0, depth: 0, first: true, wet: 0, wash: 0, lastBubT: 0, heartT: 0, callT: 40, trailT: 0, hintT: 0, oceanMat: ocean?.mesh?.material ?? null, reefShafts: undefined };
   const stats = { calls: 0, triangles: 0 };
   player.breathBubbles = false;   // player.js: this module draws (and sounds) the breath bubbles instead
   const fogUp = SHARED.uwFog.vec[0], fogMid = SHARED.uwFog.vec[1], fogDn = SHARED.uwFog.vec[2];
+  const _abs0 = new THREE.Vector3(), _tint = new THREE.Color();   // the region's absorption per metre and water colour multiplier, this frame
 
   function setVisible(on) {
     backdrop.visible = on; snow.pts.visible = on;
@@ -655,12 +658,12 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     const day = clamp(1 - SHARED.night.value, 0, 1) * sstep(0.02, 0.35, SHARED.sunDir.value.y);
     U.uDay.value = lerp(0.12, 1, day);
     if (under) {
-      const clarity = clamp(SHARED.clarity.value, 0.25, 1.3), d = S.depth, ab = SHARED.uwAbs.value;
+      const clarity = clamp(SHARED.clarity.value, 0.25, 1.3), d = S.depth, ab = SHARED.uwAbs.value, wl = S.water ? regionLook() : null;
       // low sun (dawn, dusk): its warm light crosses far more water on the slant, so the red goes sooner and the reef,
       // kelp and sand stay sea-coloured instead of turning brown
       const lowSun = (1 - sstep(0.1, 0.5, SHARED.sunDir.value.y)) * clamp(1 - SHARED.night.value, 0, 1);
-      if (!S.abs0) S.abs0 = ab.clone();
-      ab.set(S.abs0.x * (1 + 2.4 * lowSun), S.abs0.y * (1 + 0.5 * lowSun), S.abs0.z);
+      const a0 = waterAbsorb(wl, _abs0);   // the region's look.water.absorb, else home's (shared.js UW_ABS_HOME)
+      ab.set(a0.x * (1 + 2.4 * lowSun), a0.y * (1 + 0.5 * lowSun), a0.z);
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
@@ -674,6 +677,9 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       fogMid.r *= Math.exp(-d * ab.x * f1); fogMid.g *= Math.exp(-d * ab.y * f1); fogMid.b *= Math.exp(-d * ab.z * f1);
       fogUp.r *= Math.exp(-d * ab.x * f0); fogUp.g *= Math.exp(-d * ab.y * f0); fogUp.b *= Math.exp(-d * ab.z * f0);
       fogDn.r *= Math.exp(-d * ab.x * f2); fogDn.g *= Math.exp(-d * ab.y * f2); fogDn.b *= Math.exp(-d * ab.z * f2);
+      // the region's own water colour (look.water.colour, relative to home's level water): none at home, so nothing changes there
+      const tint = waterTint(wl, _tint);
+      if (tint) { fogUp.multiply(tint); fogMid.multiply(tint); fogDn.multiply(tint); }
       // clear shallows: you see far; with depth (less light to see by) and in murky water the water closes in
       const dens = 3 / (waterVis(regionLook()) * clarity) * lerp(0.72, 1.5, sstep(3, 45, d));
       SHARED.uw.value.y = dens; SHARED.uw.value.z = 0.0028; SHARED.uw.value.w = 1.15;
