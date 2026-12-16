@@ -46,7 +46,7 @@ const until = (id, T, maxS = 80) => h.ev(([id, T, maxS]) => {
 
 /** What is drawn now: draw calls and triangles of one frame, and the programs linked so far. */
 // (a frame is several passes: the counters are left to add up over one whole frame, two frames in)
-const frameInfo = () => h.page.evaluate(() => new Promise((res) => { const i = window.__tw.renderer.info; requestAnimationFrame(() => requestAnimationFrame(() => { i.autoReset = false; i.reset(); requestAnimationFrame(() => { const o = { calls: i.render.calls, tris: i.render.triangles, programs: i.programs.length, names: i.programs.map((q) => (q.name || '') + '|' + ((String(q.cacheKey || '').match(/tw-[A-Za-z0-9_-]+/) || [String(q.cacheKey || '').slice(0, 24)])[0])) }; i.autoReset = true; res(o); }); })); }));
+const frameInfo = () => h.page.evaluate(() => new Promise((res) => { const i = window.__tw.renderer.info; requestAnimationFrame(() => requestAnimationFrame(() => { i.autoReset = false; i.reset(); requestAnimationFrame(() => { const o = { calls: i.render.calls, tris: i.render.triangles, programs: i.programs.length, names: i.programs.map((q) => (q.name || '') + '|' + ((String(q.cacheKey || '').match(/tw-[A-Za-z0-9_-]+/) || [String(q.cacheKey || '').slice(0, 24) + ' :: ' + (() => { try { const gl = window.__tw.renderer.getContext(), src = gl.getShaderSource(q.fragmentShader) || ''; return src.slice(-420).replace(/\s+/g, ' '); } catch (e) { return String(e); } })()])[0])) }; i.autoReset = true; res(o); }); })); }));
 /** The show's own cost: the frame with its meshes (names starting with one of `names`) shown, less the same frame with them hidden. */
 const costOf = async (names) => {
   const on = await frameInfo();
@@ -58,6 +58,10 @@ const costOf = async (names) => {
 
 // 1. the bubble net from a boat
 if (want('lunge')) {
+  // first a minute at the grounds with no bout, so what links there anyway (the far shadow map's depth pass, farshadow.js, when it
+  // first redraws) is told apart from what the bout links
+  { await aboard(S.herring.x, S.herring.z, 0.6, null, 0.05); const q0 = await frameInfo(); await h.ev(() => { for (let k = 0; k < 300; k++) window.__tw.advance(0.2); }); const q1 = await frameInfo();
+    console.log(`  programs linked in a minute at the grounds before any bout: ${q1.programs - q0.programs} ${JSON.stringify(q1.names.slice(q0.names.length).map((n) => n.slice(0, 40) + ' ... ' + n.slice(-60)))}`); }
   console.log('forced:', await aboard(S.herring.x, S.herring.z, 0.6, 'bubblenet', 0.05));
   const p0 = await frameInfo();
   for (const [T, name, d0, y0] of [[9.5, 'bubblenet-1-ring', 45, 9], [13.8, 'bubblenet-2-herring', 40, 7]]) {
