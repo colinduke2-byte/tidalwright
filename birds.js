@@ -1189,7 +1189,7 @@ const RECIPES = {
     for (const p of pickSpread(rng, shallows, 1, 30)) Bc.add('littleblue', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 14, speed: 0.22, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, stride: 0.45, legAmp: 0.5 });
     yield 'birds-home';
     // terns fishing over the reef
-    const reef = world.reef || { x: 30, z: 60 };
+    const reef = world.reef || { x: 30, z: 60 };   // the home recipe runs at home, where world.reef answers; null away (regiongate.js)
     Bc.flyers('tern', diver, 3, { orbit: { x: reef.x, z: reef.z, r: 40, y: 10, spread: 3, dy: 2 }, hover: true, every: 10, call: 'tern', shy: 6 });
     yield 'birds-home-2';
     // birds of Driftwood Key from the field notes (agent birding): a green heron in the pools, an osprey over the bay, a kiskadee on the dock

@@ -230,8 +230,9 @@ function normaliseAnchors(a, world, centre = null) {
  * Fallback anchors from the current world.js scenery: coral instances clustered into heads, anemone instances,
  * big rocks for holes and caves, steep spots for ledges, open flat spots for sand patches.
  */
-function fallbackAnchors(scene, world) {
-  const R = world.reef ?? { x: 60, z: -84, rx: 58, rz: 44 };
+function fallbackAnchors(scene, world, centre = null) {
+  // world.reef reads null away from home (regiongate.js), so a region's own centre stands in; the Key's numbers only at home
+  const R = world.reef ?? (centre ? { x: centre.x, z: centre.z, rx: 58, rz: 44 } : { x: 60, z: -84, rx: 58, rz: 44 });
   const inReef = (x, z, k) => ((x - R.x) / (R.rx * k)) ** 2 + ((z - R.z) / (R.rz * k)) ** 2 < 1;
   const coral = [], anem = [], rocks = [], grass = [];
   const root = scene.getObjectByName('world') ?? scene, m = new THREE.Matrix4(), col = new THREE.Color();
@@ -1997,9 +1998,9 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
   void ocean;
   const PR = PROFILES[profile] ?? PROFILES.home, home = profile === 'home';
   const given = validAnchors(anchors) ? anchors : home && validAnchors(world.reefAnchors) ? world.reefAnchors : null;
-  const A = normaliseAnchors(given ?? fallbackAnchors(scene, world), world, centre);
+  const A = normaliseAnchors(given ?? fallbackAnchors(scene, world, centre), world, centre);
   if (home) world.reefApi?.setView?.(camera);   // the home reef's coral LOD follows this camera (reef.js)
-  if (!A.heads.length) A.heads.push({ x: world.reef?.x ?? 60, y: world.groundAt(world.reef?.x ?? 60, world.reef?.z ?? -84) + 1, z: world.reef?.z ?? -84, r: 2 });
+  if (!A.heads.length) { const R0 = world.reef ?? centre ?? { x: 60, z: -84 }; A.heads.push({ x: R0.x, y: world.groundAt(R0.x, R0.z) + 1, z: R0.z, r: 2 }); }   // world.reef is null away from home
   const root = new THREE.Group(); root.name = 'reeflife' + (home ? '' : '-' + profile); scene.add(root);
   const rng = mulberry(seed), rnd = mulberry(seed * 7 + 777);
   const F = makeFrame();

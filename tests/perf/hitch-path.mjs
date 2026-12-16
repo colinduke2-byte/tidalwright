@@ -17,6 +17,10 @@
 // the region streams in (lagoon), then held 60 m off the two village outriggers nearest each other at 13 h until both are full models (boats).
 // Prints every frame over 100 ms with its causes, the near outrigger builds (the 'coral-boats' taker) and the programs compiled after the warm
 // (--check fails on those).
+// --north (Phase 13 task 1.7, a skeleton): the same crossing into the cold north (regions/north/): leave, sea, warm, cross, then 'arrive', 60
+// frames held at the ring with the fjord streaming in. Later tasks add their legs after 'arrive' (the town and its boats, the ice, the kelp
+// sound; task 3.6). --check fails on a program compiled after the warm. Until regions/north/region.js exists (task 1.1), --north says so and
+// exits 1: it never passes by default.
 import { createRequire } from 'module';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join, extname } from 'path';
@@ -24,9 +28,10 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url).pathname;
 const args = process.argv.slice(2), arg = (k, d) => (args.find((a) => a.startsWith(`--${k}=`)) || '').slice(k.length + 3) || d;
 const label = args.find((a) => !a.startsWith('--')) || 'now';
-const [VW, VH] = arg('size', '480x270').split('x').map(Number), STEP = +arg('step', 20), SHOTS = args.includes('--shots'), CHECK = args.includes('--check'), CORAL = args.includes('--coral');
+const [VW, VH] = arg('size', '480x270').split('x').map(Number), STEP = +arg('step', 20), SHOTS = args.includes('--shots'), CHECK = args.includes('--check'), NORTH = args.includes('--north'), CORAL = args.includes('--coral') || NORTH, RID = NORTH ? 'north' : 'coral';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
 mkdirSync(join(ROOT, 'tests/perf/out'), { recursive: true });
+if (NORTH && !existsSync(join(ROOT, 'regions/north/region.js'))) { console.log('FAIL --north: regions/north/region.js does not exist yet (Phase 13 task 1.1), so there is nothing to cross into'); process.exit(1); }
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const page = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 });
@@ -131,7 +136,7 @@ const carryG = async (name, pts, step, until = null) => {
     b.anchorState = 'up'; if (tw.docking && tw.docking.castOff) try { tw.docking.castOff(); } catch (e) { /* not moored */ }
     window.__arrived = false;
     window.__drive = () => {
-      if (until && (until === 'coral' ? tw.regionLoader.state === 'coral' : until === 'open' ? tw.regionLoader.state === 'sea' : false)) { window.__drive = null; window.__arrived = true; return; }
+      if (until && (until === 'region' ? tw.regionLoader.state === window.__rid : until === 'open' ? tw.regionLoader.state === 'sea' : false)) { window.__drive = null; window.__arrived = true; return; }
       const x = b.position.x + O.x, z = b.position.z + O.z, [tx, tz] = pts[i], dx = tx - x, dz = tz - z, L = Math.hypot(dx, dz);
       if (L < step) { b.position.x = tx - O.x; b.position.z = tz - O.z; if (++i >= pts.length) { window.__drive = null; window.__arrived = true; } return; }
       b.position.x += dx / L * step; b.position.z += dz / L * step; b.heading = Math.atan2(dx, dz); b.speed = 6;
@@ -141,13 +146,14 @@ const carryG = async (name, pts, step, until = null) => {
   await page.evaluate(() => { window.__drive = null; });
 };
 if (CORAL) {
-  LEGS = ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
-  const C = await page.evaluate(async () => {
-    const tw = window.__tw, CO = (await import('/regions/coral/region.js')).default, { ringOf } = await import('/regions/loader.js'), HOME = (await import('/regions/home/region.js')).default;
+  LEGS = NORTH ? ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'arrive'] : ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
+  const C = await page.evaluate(async (rid) => {
+    window.__rid = rid;
+    const tw = window.__tw, CO = (await import(`/regions/${rid}/region.js`)).default, { ringOf } = await import('/regions/loader.js'), HOME = (await import('/regions/home/region.js')).default;
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12.9 / 24 * 1200;   // the village boats pass each other off Brightwater at about 13 h
     const l = Math.hypot(CO.at.x, CO.at.z);
     return { at: CO.at, ring: ringOf(CO), hring: ringOf(HOME), ux: CO.at.x / l, uz: CO.at.z / l };
-  });
+  }, RID);
   const { at, ring, hring, ux, uz } = C, stage = ring + 3500;
   await page.evaluate(([x, z]) => { const tw = window.__tw, O = window.__O.ORIGIN; tw.boat.position.set(x - O.x, 0, z - O.z); }, [ux * (hring - 900), uz * (hring - 900)]);
   await wait(10);
@@ -156,11 +162,12 @@ if (CORAL) {
   await carryG('sea', [[at.x - ux * stage, at.z - uz * stage]], 2000);
   await leg('warm');
   await page.evaluate(([ux, uz]) => { const b = window.__tw.boat; window.__drive = () => { b.position.x += ux * 0.2; b.position.z += uz * 0.2; b.speed = 6; }; }, [ux, uz]);   // on at 6 m/s
-  await framesUntil(() => { const L = window.__tw.regionLoader, R = L.regions.get('coral'); return R && R.status === 'ready' && L.state === 'sea'; }, null, 3600);
+  await framesUntil(() => { const L = window.__tw.regionLoader, R = L.regions.get(window.__rid); return R && R.status === 'ready' && L.state === 'sea'; }, null, 3600);
   await wait(20);
   await page.evaluate(() => { window.__drive = null; });
   const warmEnd = await page.evaluate(() => window.__ft.length);
-  await carryG('cross', [[at.x, at.z]], 300, 'coral');
+  await carryG('cross', [[at.x, at.z]], 300, 'region');
+  if (NORTH) { await leg('arrive'); await wait(60); } else {
   const J = await page.evaluate(() => { const v = window.__tw.regionLoader.regions.get('coral').sys.parts.village; return v && v.plan ? [v.plan.jetty.end.x + 12, v.plan.jetty.end.z] : [-548, -940]; });
   await carryG('lagoon', [[at.x + 3300, at.z - 5600], [at.x + J[0], at.z + J[1]]], STEP);
   await leg('boats');
@@ -180,6 +187,7 @@ if (CORAL) {
   await wait(30);
   const nb = await page.evaluate(() => { window.__drive = null; return window.__tw.regionLoader.regions.get('coral').sys.parts.boats.boats.map((b) => `${b.id}${b.near ? ' (full)' : ''}${b.nearBuilt ? ' built' : ''}`); });
   console.log('village boats: the pair', B.pair.join(' and '), `${B.d} m apart;`, nb.join(', '));
+  }
   await leg('end');
   await page.evaluate((n) => { window.__warmEnd = n; }, warmEnd);
 } else {
@@ -238,5 +246,5 @@ console.log('long tasks (> 50 ms) with no game frame in them:', out.longTasksOut
 writeFileSync(join(ROOT, `tests/perf/out/path-${label}.json`), JSON.stringify({ ...out, frames: ft }, null, 0));
 console.log(errors.length ? 'CONSOLE:\n' + errors.slice(0, 10).join('\n') : 'no console errors');
 await browser.close();
-if (CHECK && CORAL) { const n = out.afterWarm.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled after the coral warm` : 'PASS no shader program compiled after the coral warm'); process.exit(n ? 1 : 0); }
+if (CHECK && CORAL) { const n = out.afterWarm.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled after the ${RID} warm` : `PASS no shader program compiled after the ${RID} warm`); process.exit(n ? 1 : 0); }
 if (CHECK) { const n = out.newPrograms.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled in play after the warm-up` : 'PASS no shader program compiled in play after the warm-up'); process.exit(n ? 1 : 0); }

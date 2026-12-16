@@ -27,8 +27,8 @@ const counts = { generic: 0, 'home-bound': 0, global: 0 };
 for (const f of rt) counts[lookup(f)[0]]++;
 console.log(`counts over the ${rt.length} runtime modules: generic ${counts.generic}, home-bound ${counts['home-bound']}, global ${counts.global}`);
 
-// Key anchors: a module that reads world.dock, dockDeck, hut, fire, palms or boxes holds the Key's local coordinates.
-const KEYRE = /\bworld\.(dock|dockDeck|hut|fire|palms|boxes)\b/;
+// Key anchors: a module that reads world.dock, dockDeck, hut, fire, palms, boxes or reef holds the Key's local coordinates.
+const KEYRE = /\bworld\.(dock|dockDeck|hut|fire|palms|boxes|reef)\b/;
 const readers = rt.filter((f) => KEYRE.test(readFileSync(join(ROOT, f), 'utf8'))).sort();
 const listed = [...KEY_ANCHOR_READERS].sort();
 ok('KEY_ANCHOR_READERS matches the modules that read the Key anchors (' + readers.length + ')', readers.join() === listed.join(),

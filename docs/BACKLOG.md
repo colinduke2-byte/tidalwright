@@ -2749,3 +2749,12 @@ is 1.3 M triangles and 320 calls in tests/perf/views.mjs (task 3.6 measures it).
 - Home changes: none in behaviour (the `KNOWN` row, the `DIRS` entry, the module table's rows and the views budget row); trace
   IDENTICAL, home-same.mjs passes. Coral changes: none (coral-region.mjs passes). On the open sea, encounters.js now also sights
   the north's islands on a voyage there (it reads every non-dev `KNOWN` region), as it does the coral chain's.
+
+## Phase 13 task 1.7: home leaks and the warm
+
+- **`reef` is a gated Key anchor.** regiongate.js `ANCHORS` gains `reef`, so `world.reef` reads null away from home (a counted anchor read, like `dock`). Its readers were found by the lint's regex (now `world.(dock|dockDeck|hut|fire|palms|boxes|reef)`), and `KEY_ANCHOR_READERS` in regions/modules.js gained the five new files: reef-life.js, sealife.js, corals.js, guides.js, rescues.js (the last three are home-bound, so they were already silent away). birds.js was listed already.
+- **Readers fixed:** reef-life.js `fallbackAnchors` and the empty-heads fallback use the caller's `centre` away from home instead of the Key reef's numbers; birds.js (the home recipe) and sealife.js `findShallow` already took null, now commented. corals.js, guides.js and rescues.js already had a fallback or a home guard.
+- **The warm helper:** boatkit.js `kitWarm({ boats: [yard ids], rigs: [character looks] })` returns warm items (two per boat and two per rig: the hull model, then the fit-out, so no frame builds more than one step) for a package's `warm()`. regions/coral/region.js lists the outrigger and a village person's rig. The north's package (task 1.1 and later) calls it with the fjord boat, the town boats and its people's looks.
+- **Skeletons:** `hitch-path.mjs --north [--check]` (leave, sea, warm, cross, arrive; exits 1 until regions/north/region.js exists) and `region-memory.mjs` north trips (home, north, home, coral, home), on automatically once the package exists, `--no-north` leaves them out.
+- **Home changes:** none (the tests below). **Coral changes:** the warm list gains the kit's programs (outrigger, one village rig).
+- Tests: module-table, gate.mjs (anchors now 6), coral-gate.mjs, `hitch-path --coral --check`, `hitch-path --coral --check` PASS. A before and after hash of the home reef-life, sealife and birds groups was tried and is not repeatable here (two runs of main differ from each other), so home is argued instead: at home the `reef` getter returns the same object as before.

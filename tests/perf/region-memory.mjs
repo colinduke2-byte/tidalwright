@@ -6,12 +6,16 @@
 // Phase 12 (task 3.4): each trip then goes on to the far coral chain: home -> open sea (out over the home ring on the chain's side) -> the
 // chain's arrival -> off Brightwater's jetty (Ringwater and the village built, the village boats out) -> open sea -> home. The returns
 // home from the chain are checked with the others; the chain's stops must not grow trip on trip either. --no-coral: the Phase 11 path only.
-//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--json]
+// Phase 13 (task 1.7, a skeleton): once regions/north/region.js exists each trip also goes home -> open sea -> the north's arrival (the ring) -> open
+// sea -> home, before the coral leg (home, north, home, coral, home). Its stops are 'openN', 'north', 'openN2' and 'homeN'; the returns home from the
+// north join the others and the north stop must not grow trip on trip. Later tasks add stops inside the region (the town, the fjord; task 3.6).
+// --no-north: leave the north out even when it exists. Without the package nothing changes.
+//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--json]
 import { open } from '../zone/harness.mjs';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync, existsSync } from 'fs';
 import { ROOT } from '../zone/harness.mjs';
 const TRIPS = Number((process.argv.slice(2).find((a) => !a.startsWith('--')) || '5').replace(/\D/g, '')) || 5;
-const CORAL = !process.argv.includes('--no-coral');
+const CORAL = !process.argv.includes('--no-coral'), NORTH = !process.argv.includes('--no-north') && existsSync(`${ROOT}regions/north/region.js`);
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
 const h = await open('index.html', 'play=1&hour=12', { width: 640, height: 360 });
@@ -22,6 +26,7 @@ await cdp.send('Performance.enable');
 const rows = [];
 const read = async (k, trip) => { const m = await h.ev((k) => { const tw = window.__tw; tw.fx.prepass(); tw.post.render(tw.scene, tw.camera); const i = tw.renderer.info; return { geo: i.memory.geometries, tex: i.memory.textures, prog: i.programs.length, queue: tw.world.disposer.pending }; }, k);
   m.heapMb = await heap(); m.stop = k; m.trip = trip; rows.push(m); console.log(`trip ${trip} ${k.padEnd(8)} geometries ${String(m.geo).padStart(5)}  textures ${String(m.tex).padStart(4)}  programs ${String(m.prog).padStart(3)}  heap ${String(m.heapMb).padStart(7)} MB  dispose queue ${m.queue}`); };
+await h.ev((n) => { window.__north = n; }, NORTH);
 await h.ev(async () => {
   const tw = window.__tw, B = tw.boat, P = tw.player, W = tw.world;
   const O = await import('/origin.js'), Rg = await import('/region.js'), { ringOf } = await import('/regions/loader.js');
@@ -34,6 +39,10 @@ await h.ev(async () => {
   // the far coral chain (Phase 12 task 3.4): u is the way from home toward it; the jetty's end from the region's own village system
   const CO = (await import('/regions/coral/region.js')).default, cring = ringOf(CO), cl = Math.hypot(CO.at.x, CO.at.z), ux = CO.at.x / cl, uz = CO.at.z / cl, stage = cring + 3500;
   const L = tw.regionLoader, nearC = (r) => Math.hypot(g()[0] - CO.at.x, g()[1] - CO.at.z) < r;
+  // the cold north (Phase 13 task 1.7): the same crossing as the chain's, to the north's ring
+  let NO = null, nring = 0, nx = 0, nz = 0, nstage = 0;
+  if (window.__north) { NO = (await import('/regions/north/region.js')).default; nring = ringOf(NO); const nl = Math.hypot(NO.at.x, NO.at.z); nx = NO.at.x / nl; nz = NO.at.z / nl; nstage = nring + 3500; }
+  const nearN = (r) => NO && Math.hypot(g()[0] - NO.at.x, g()[1] - NO.at.z) < r;
   window.__trip = {
     async out() { B.position.set(hring - 900, 0, -1500); const a = await carry(hring + 1500, -1500, 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
     async toTest() { await carry(TEST.at.x - 15000, TEST.at.z, 2000, () => Math.hypot(g()[0] - TEST.at.x, g()[1] - TEST.at.z) < 15500, 200); for (let i = 0; i < 40; i++) { frame(); await tick(); }
@@ -50,6 +59,12 @@ await h.ev(async () => {
       const a = await wait(() => W._islands.list.some((E) => E.region === 'coral' && E.I.id === 'coral-ringwater' && E.state === 'loaded'), 1500); for (let i = 0; i < 60; i++) frame(); return a; },
     async backOpenC() { B.position.set(-ux * (cring - 600), 0, -uz * (cring - 600)); const a = await carry(CO.at.x - ux * (cring + 1500), CO.at.z - uz * (cring + 1500), 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
     async homeC() { await carry(ux * (hring + 3000), uz * (hring + 3000), 2000, () => Math.hypot(...g()) < hring + 3500, 200); const a = await carry(0, -1500, 100, () => Rg.isHome(), 80); for (let i = 0; i < 60; i++) frame(); await wait(() => !W.disposer.pending, 200); return a; },
+    async outN() { B.heading = Math.atan2(nx, nz); B.position.set(nx * (hring - 900), 0, nz * (hring - 900)); const a = await carry(nx * (hring + 1500), nz * (hring + 1500), 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
+    async toNorth() { await carry(NO.at.x - nx * nstage, NO.at.z - nz * nstage, 2000, () => nearN(nstage + 500), 200);
+      for (let i = 0; i < 40 || (i < 1500 && !(L.regions.get('north').status === 'ready' && L.state === 'sea')); i++) { frame(); await tick(); }
+      await carry(NO.at.x, NO.at.z, 300, () => Rg.REGION.id === 'north', 80); for (let i = 0; i < 60; i++) { frame(); await tick(); } return Rg.REGION.id === 'north'; },
+    async backOpenN() { B.position.set(-nx * (nring - 600), 0, -nz * (nring - 600)); const a = await carry(NO.at.x - nx * (nring + 1500), NO.at.z - nz * (nring + 1500), 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
+    async homeN() { await carry(nx * (hring + 3000), nz * (hring + 3000), 2000, () => Math.hypot(...g()) < hring + 3500, 200); const a = await carry(0, -1500, 100, () => Rg.isHome(), 80); for (let i = 0; i < 60; i++) frame(); await wait(() => !W.disposer.pending, 600); return a && Rg.isHome(); },
   };
   for (let i = 0; i < 30; i++) frame();
 });
@@ -61,6 +76,12 @@ for (let t = 1; t <= TRIPS; t++) {
   reached.push(await h.ev(() => window.__trip.atCay())); await read('cay', t);
   reached.push(await h.ev(() => window.__trip.backOpen())); await read('open2', t);
   reached.push(await h.ev(() => window.__trip.home())); await read('home', t);
+  if (NORTH) {
+    reached.push(await h.ev(() => window.__trip.outN())); await read('openN', t);
+    reached.push(await h.ev(() => window.__trip.toNorth())); await read('north', t);
+    reached.push(await h.ev(() => window.__trip.backOpenN())); await read('openN2', t);
+    reached.push(await h.ev(() => window.__trip.homeN())); await read('homeN', t);
+  }
   if (!CORAL) continue;
   reached.push(await h.ev(() => window.__trip.outC())); await read('openC', t);
   reached.push(await h.ev(() => window.__trip.toCoral())); await read('coral', t);
@@ -74,13 +95,13 @@ ok(`every one of ${reached.length} crossings was made`, reached.every(Boolean), 
 // shared geometry are made on the first visit and kept, as home's are), so the baseline is the first return home from the chain, and the
 // stops are compared from the second trip on (the first trip's stops after the chain all rose by about 40 geometries once, then held).
 const FROM = CORAL ? 2 : 1;
-const homes = rows.filter((r) => (r.stop === 'home' || r.stop === 'homeC') && (r.trip >= FROM || (CORAL && r.trip === 1 && r.stop === 'homeC'))), first = homes[0];
+const homes = rows.filter((r) => (r.stop === 'home' || r.stop === 'homeC' || r.stop === 'homeN') && (r.trip >= FROM || (CORAL && r.trip === 1 && r.stop === 'homeC'))), first = homes[0];
 // The geometry count moves with the home streaming and the sea's life (tiles, shoals, birds): 283 to 319 across five returns in the first run, falling not rising,
 // so 40; textures crept 30 -> 33 over five trips (limit 5); programs and heap are flat.
 const TOL = { geo: 40, tex: 5, prog: 3, heapMb: 30 };
 for (const k of ['geo', 'tex', 'prog']) ok(`${k === 'geo' ? 'geometries' : k === 'tex' ? 'textures' : 'programs'}: every return home within ${TOL[k]} of the first (${homes.map((r) => r[k]).join(', ')})`, homes.every((r) => Math.abs(r[k] - first[k]) <= TOL[k]));
 ok(`JS heap: every return home within ${TOL.heapMb} MB of the first (${homes.map((r) => r.heapMb).join(', ')} MB)`, homes.every((r) => Math.abs(r.heapMb - first.heapMb) <= TOL.heapMb));
-for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
+for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
 ok('the dispose queue was empty at every stop', rows.every((r) => !r.queue));
 ok('no page errors', !h.errors.length, h.errors.slice(0, 4).join(' | '));
 await h.close();

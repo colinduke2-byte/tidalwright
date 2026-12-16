@@ -350,10 +350,10 @@ export const MODULES = {
   'regions/north/islands/skerries.js': ['global', 'the Skerries\' generator (a placeholder from task 1.1 until task 1.2 lands)'],
 };
 
-// Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's
+// Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes, reef). Away from home those are the Key's
 // local coordinates, so each of these needs a region gate (2.2) whatever its class. The lint finds the readers with a grep
 // and fails if one is missing here or listed here without reading them.
 export const KEY_ANCHOR_READERS = [
-  'activities-view.js', 'activities.js', 'birds.js', 'carvings.js', 'char-ui.js', 'cooking.js', 'damage.js', 'discs.js', 'docking.js', 'encounters.js', 'fishing.js', 'home.js', 'island-life.js', 'leadmarks.js', 'map.js', 'market.js', 'missions.js', 'modes.js', 'player.js', 'seasons.js', 'settlers.js', 'shipyard.js', 'sky.js', 'town.js', 'trade-ui.js', 'travel.js', 'villagers.js', 'wildlife.js', 'wrecks.js',
+  'activities-view.js', 'activities.js', 'birds.js', 'carvings.js', 'char-ui.js', 'cooking.js', 'corals.js', 'damage.js', 'discs.js', 'docking.js', 'encounters.js', 'fishing.js', 'guides.js', 'home.js', 'island-life.js', 'leadmarks.js', 'map.js', 'market.js', 'missions.js', 'modes.js', 'player.js', 'reef-life.js', 'rescues.js', 'seasons.js', 'settlers.js', 'shipyard.js', 'sealife.js', 'sky.js', 'town.js', 'trade-ui.js', 'travel.js', 'villagers.js', 'wildlife.js', 'wrecks.js',
 ];
 export const CLASSES = ['generic', 'home-bound', 'global'];

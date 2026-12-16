@@ -83,7 +83,7 @@ export const homeHooks = (h) => ({ ...h,
   near: h.near && ((...a) => { if (home) return h.near(...a); stats.layersSteppedAside++; return undefined; }) });
 
 // ---- the world's home parts ---------------------------------------------------------------------------------------------
-const ANCHORS = ['dock', 'dockDeck', 'hut', 'fire', 'palms'];
+const ANCHORS = ['dock', 'dockDeck', 'hut', 'fire', 'palms', 'reef'];   // 'reef': the Key's reef (Phase 13 task 1.7)
 const LISTS = ['obstacles', 'boxes'];
 const CHAINS = ['walkHeight', 'obstaclesNear', 'boxesNear'];
 const OPEN_FLOOR = -120;   // a region with no seabed of its own (and no field yet, task 2.1): deep open sea

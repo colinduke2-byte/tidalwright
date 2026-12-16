@@ -78,7 +78,7 @@ const R = await h.ev(async () => {
     obstacles: W.obstaclesNear(P.ob.x, P.ob.z, 1).length, boxes: W.boxesNear(P.bx.x, P.bx.z, 1).length,
     ground: W.groundAt(P.hut.x, P.hut.z), walk: W.walkHeight(P.deck.x, P.deck.z),
     homeBerth: tw.docking.berths().some((b) => /^home/.test(b.id) || /Driftwood/.test(b.name || '')),
-    anchors: ['dock', 'dockDeck', 'hut', 'fire', 'palms'].filter((k) => W[k] != null).length,
+    anchors: ['dock', 'dockDeck', 'hut', 'fire', 'palms', 'reef'].filter((k) => W[k] != null).length,
     lists: W.obstacles.length + W.boxes.length,
     loadedIslands: W._islands.list.filter((E) => E.state === 'loaded' || E.state === 'loading').length,
     solid: solid ? tw.cam.solidAt(solid.x, solid.y, solid.z) : null,
@@ -129,7 +129,7 @@ console.log('away  ', JSON.stringify(R.away));
 console.log('back  ', JSON.stringify(R.homeAfter));
 const A = R.away, H0 = R.homeBefore, H1 = R.homeAfter;
 ok('the game started (not paused)', R.paused === false);
-ok('at home the probes answer (market, map, obstacle, box, berth, anchors, Key land)', H0.interact === 'market' && H0.mapPlaces > 0 && H0.obstacles > 0 && H0.boxes > 0 && H0.homeBerth && H0.anchors === 5 && H0.ground > 0 && H0.walk > 0.5);
+ok('at home the probes answer (market, map, obstacle, box, berth, anchors, Key land)', H0.interact === 'market' && H0.mapPlaces > 0 && H0.obstacles > 0 && H0.boxes > 0 && H0.homeBerth && H0.anchors === 6 && H0.ground > 0 && H0.walk > 0.5);
 ok('regiongate.atHome() is false in the dummy region', R.atHomeAway === false);
 ok('away: no home-bound module method ran', R.ranAway.length === 0, R.ranAway.join(', '));
 ok(`away: the loop's calls were skipped (${R.skippedAway} of ${R.modules} modules; the rest are frame()-only: ${[...frameOnly].filter((f) => homeBoundFile(f)).join(' ')})`, R.skippedNone.every((f) => frameOnly.has(f)), `never called away: ${R.skippedNone.filter((f) => !frameOnly.has(f)).join(', ')}`);

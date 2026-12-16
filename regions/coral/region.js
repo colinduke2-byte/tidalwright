@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { mats } from '../../shore.js';
 import { makeToonMaterial } from '../../shared.js';
+import { kitWarm } from '../../boatkit.js';   // global: the boat kit's and the character rigs' programs (task 1.7)
 import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES } from './layout.js';
 import { seabed } from './seabed.js';
 import { LIFE } from './life.js';
@@ -81,5 +82,6 @@ export default {
     ...Object.values(mats()).filter((m) => m && m.isMaterial),
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
     ...warmExtra(),
+    ...kitWarm({ boats: ['outrigger'], rigs: [{ ...PEOPLE[0].look, age: PEOPLE[0].age, kit: false }] }),   // the near outrigger and a village person's rig
   ],
 };

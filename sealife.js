@@ -868,7 +868,7 @@ class Population {
   }
 }
 
-// Reef fish home: world.reef ({x, z} or an array) when one is in range, else the nearest shallow seabed.
+// Reef fish home: world.reef ({x, z} or an array; null away from home, regiongate.js) when one is in range, else the nearest shallow seabed.
 function findShallow(world, x, z, r, floor) {
   const f0 = floor ? floor[0] : -2.2, f1 = floor ? floor[1] : -12;
   const reefs = world.reef ? (Array.isArray(world.reef) ? world.reef : [world.reef]) : [];

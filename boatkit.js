@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { tierOf as yardTier } from './shipyard.js';
 import { SHARED } from './shared.js';
+import { buildCharacterSteps } from './character.js';
 
 export const ROPES_M = 70;   // m: sheets and halyards are drawn inside this (traders.js LOD.ropes)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -113,4 +114,32 @@ export function createBoatKit({ ocean = null } = {}) {
     return { root, model, tier, triangles: tris, st, set, show, dispose, get hull() { return hull; } };
   }
   return { tierOf, build, start };
+}
+
+/**
+ * Warm items for a region package's warm() list: the programs the boat kit's boats and the character rigs draw with, which the
+ * package's own materials do not cover (task 1.7; Phase 12's hitch-path --coral --check found two such programs compiled after
+ * the warm). Returns functions for the warmer (prewarm.js createWarmer), which runs ONE a frame; each boat and each rig is built
+ * in two items (the same two steps the frame ledger takes), so no frame builds more than one step.
+ *   boats: yard ids ('outrigger', 'fjordboat'), each built as ctx.boatKit builds her
+ *   rigs:  character.js looks (the same object a village person is built from), each built as a person is
+ * The built models are dropped after they are drawn once; their programs stay linked. If the page has no ocean (a test page), the boats
+ * are skipped and only the rigs are warmed.
+ */
+export function kitWarm({ boats = [], rigs = [], look = {} } = {}) {
+  // ship.js shares the sea's look uniforms (sailGlow ...) with every boat it builds, so the kit is made when the first item runs (the page
+  // is up by then) from the page's ocean look alone: no `hulls`, so a warm boat joins no wake and leaves nothing behind.
+  const items = []; let kit = null;
+  const kitOf = () => kit || (kit = (globalThis.__tw && globalThis.__tw.ocean && globalThis.__tw.ocean.look) ? createBoatKit({ ocean: { look: globalThis.__tw.ocean.look } }) : false);
+  for (const id of boats) {
+    let job = null;
+    items.push(() => { const k = kitOf(); job = k ? k.start(id, look) : null; if (job) job.step(); return null; });   // the hull model
+    items.push(() => { const b = job && job.step(); job = null; return b ? b.root : null; });   // the fit-out, drawn once
+  }
+  for (const opts of rigs) {
+    let job = null;
+    items.push(() => { job = buildCharacterSteps(opts); return null; });   // the full model
+    items.push(() => { const rig = job && job.finish(); job = null; if (!rig) return null; rig.root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return rig.root; });
+  }
+  return items;
 }
