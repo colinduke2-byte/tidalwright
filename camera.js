@@ -29,7 +29,12 @@ const SENS = 0.0023;                  // radians per pixel of mouse travel at se
 const TOUCH_SENS = 0.0055, DRAG_SENS = 0.005;
 const EDGE = 0.12;                    // edge-pan zone: outer 12% of the screen on each side
 const EDGE_YAW = 1.7, EDGE_PITCH = 0.9;   // radians per second at the very edge
-const HELM_PITCH = [0.08, 1.53], FOOT_PITCH = [0.06, 1.4], DIVE_PITCH = [-1.3, 1.38];   // dive: negative = the camera is below the diver, looking up
+// Looking up (pitch < 0): at the helm, on foot, on deck and at the surface the view tilts up to UP_MIN (about 64 degrees above
+// the horizon). The boom swings under the look point but the camera stays above the sea, the ground and the deck (UP_*
+// below); it comes in toward the player as it drops and the look point rises, and the view keeps the pitch the player asked
+// for (the look point is lifted with the camera), so it tilts up past the player's head to the sky and the rig.
+const UP_MIN = -1.12;
+const HELM_PITCH = [UP_MIN, 1.53], FOOT_PITCH = [UP_MIN, 1.4], DIVE_PITCH = [-1.3, 1.38];   // dive: negative = the camera is below the diver, looking up
 // Dive rig (metres unless noted)
 const DIVE_DIST = 5.8, DIVE_MIN = 1.25;       // boom length in open water (times the wheel zoom), and the shortest it gets
 const DIVE_SIDE = 0.9, DIVE_RISE = 0.8;     // the camera sits right of and above the line through the diver, so the crosshair is clear
@@ -46,6 +51,12 @@ const HELM_DIVE_PITCH = 1.5, HELM_DIVE_DIST = 28, HELM_DIVE_MIN = 22, HELM_DIVE_
 const helmPitchBase = (m) => lerp(HELM_SAIL_PITCH, HELM_DIVE_PITCH, m);
 const HELM_IDLE = 2.0, HELM_SAILING = 0.8;   // drift back behind the boat after 2 s without looking, when moving faster than 0.8 m/s
 const GROUND_CLEAR = 0.55, WATER_CLEAR = 0.6, MIN_BOOM = 2.2;
+// Looking up: the boom's scale at UP_MIN on foot and swimming; at the helm the boom comes in until the camera is UP_HULL m
+// past her ends (never nearer) plus UP_HELM_BACK, so her masts and sails tower over it. How far the look point rises at
+// UP_MIN (m; the helm's times the boat's scale), the camera's height over the deck or the dock under the player's feet, and
+// the hard floors under the eased one (m over the sea and the ground).
+const UP_PULL_FOOT = 0.32, UP_PULL_SWIM = 0.26, UP_HULL = 3, UP_HELM_BACK = 2, UP_RISE_HELM = 4, UP_RISE_FOOT = 0.5;
+const UP_DECK = 0.45, UP_SEA_MIN = 0.3, UP_GROUND_MIN = 0.25;
 const ESC_GUARD = 300;                // ms after the mouse is released by Esc during which that same Esc is still swallowed
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -456,7 +467,16 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const footDist = footDistS * (castBack > 0 ? lerp(footZoom, Math.max(footZoom, castCfg.zoom), castBack) : footZoom) * swimBoom;
     const dist = lerp(helmDist, footDist, footMix);
     const pitch = lerp(clamp(helmPitchBase(diveMix) + (sk > 0 ? sk * shipCam.up : 0) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
-    pitchNow = pitch; distNow = dist;
+    // looking up: u is how far below level (0..1 at UP_MIN); the boom comes in early (pullT), the look point rises
+    const u = pitch < 0 ? clamp(pitch / UP_MIN, 0, 1) : 0, pullT = smooth01(u * 1.6), up = smooth01(u);
+    let boom = dist;
+    if (u > 0) {
+      const H = boat.hullShape, r = (H ? H.a + Math.abs(H.c) : 4.1) + UP_HULL, c = Math.cos(pitch);   // r: clear of her hull (hullShape: shipyard.js)
+      const helmBoom = Math.max(lerp(dist, (r + UP_HELM_BACK) / c, pullT), Math.min(dist, r / c));
+      boom = lerp(helmBoom, dist * lerp(1, mode === 'swim' ? UP_PULL_SWIM : UP_PULL_FOOT, pullT), footMix);
+    }
+    const deckY = u > 0 && onFoot && (mode === 'walk' || mode === 'crew') ? player.position.y + UP_DECK : -1e9;   // aboard or on a dock: not through the planking
+    pitchNow = pitch; distNow = boom;
 
     // pivot: the point the camera looks at
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
@@ -475,12 +495,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       swimLead.x += (player.velocity.x * sl - swimLead.x) * Math.min(1, dt * 1.6); swimLead.z += (player.velocity.z * sl - swimLead.z) * Math.min(1, dt * 1.6);
       want.add(swimLead);
       lead.copy(want);
-    } else lead.set(fx, 0, fz).multiplyScalar(lerp(helmLead, HELM_DIVE_LEAD, diveMix) * dist);   // sailing: look well ahead of the bow
+    } else lead.set(fx, 0, fz).multiplyScalar(lerp(helmLead, HELM_DIVE_LEAD, diveMix) * dist * (1 - pullT));   // sailing: look well ahead of the bow (looking up: at her)
     // swimming: the look point follows the swell under the swimmer, slowly and only part of the way: a long gentle heave
     swimSea += ((mode === 'swim' ? (player.position.y + 0.1) * 0.7 : 0) - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' ? 0.8 : 3));
     const footY = mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? 0.9 + swimSea : player.position.y + 1.5;
     lookY += (lerp(lerp(0, -6, diveMix) + (sk > 0 ? sk * shipCam.look : 0), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
-    pivot.set(focus.x + lead.x, lookY, focus.z + lead.z);
+    pivot.set(focus.x + lead.x, u > 0 ? lookY + up * lerp(UP_RISE_HELM * boatScale, UP_RISE_FOOT, footMix) : lookY, focus.z + lead.z);
     if (onFoot && mode !== 'dive') pivot.y = Math.max(pivot.y, world.groundAt(pivot.x, pivot.z) + 0.4);
     // On foot the pivot follows softly and the view turns rigidly about it, so mouse look is crisp. At the helm the
     // camera position itself trails (the sailing feel), and catches up faster while the player is looking around.
@@ -489,21 +509,31 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     // boom, shortened where the ground is in the way
     const yaw = camYaw + Math.PI, cp = Math.cos(pitch), sp = Math.sin(pitch);
-    camPos.set(pivotS.x + Math.sin(yaw) * cp * dist, pivotS.y + sp * dist, pivotS.z + Math.cos(yaw) * cp * dist);
-    let clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / dist));
+    if (u > 0) {   // looking up: the boom's end is kept above the sea, the ground and the deck before the collision test
+      camPos.set(pivotS.x + Math.sin(yaw) * cp * boom, pivotS.y + sp * boom, pivotS.z + Math.cos(yaw) * cp * boom);
+      camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z) + GROUND_CLEAR + 0.05, ocean.heightAt(camPos.x, camPos.z, SHARED.time.value) + WATER_CLEAR, deckY);
+    } else camPos.set(pivotS.x + Math.sin(yaw) * cp * dist, pivotS.y + sp * dist, pivotS.z + Math.cos(yaw) * cp * dist);
+    let clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / boom));
     if (onFoot && mode !== 'dive') {   // a wall behind you: the boom comes in as far as 0.8 m rather than ending inside the house
       boxBoom = true; const cb = clearFraction(pivotS, camPos, 12); boxBoom = false;
-      if (cb < clear) clear = Math.max(cb, Math.min(1, 0.8 / dist));
+      if (cb < clear) clear = Math.max(cb, Math.min(1, 0.8 / boom));
     }
     if (first) pull = clear; else pull += (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5));
-    if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
+    if (u > 0) { if (pull < 0.999) camPos.sub(pivotS).multiplyScalar(pull).add(pivotS); }
+    else if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
     if (first) { base.copy(camPos); first = false; }
     else if (footMix > 0.999) base.copy(camPos);
     else base.lerp(camPos, Math.min(1, dt * lerp(lerp(2.5, 9, lookAct), 14, footMix)));
     // never under the terrain or the waves
-    const floor = Math.max(world.groundAt(base.x, base.z) + GROUND_CLEAR - 0.1, ocean.heightAt(base.x, base.z, SHARED.time.value) + WATER_CLEAR);
-    // (swimming: the floor is followed quickly up and slowly down, so a crest lifts the view once instead of jogging it)
-    swimFloor = mode !== 'swim' || swimFloor < floor - 0.35 ? floor : swimFloor + (floor - swimFloor) * Math.min(1, dt * (floor > swimFloor ? 9 : 0.9));
+    const gB = world.groundAt(base.x, base.z), sB = ocean.heightAt(base.x, base.z, SHARED.time.value);
+    const floor = Math.max(gB + GROUND_CLEAR - 0.1, sB + WATER_CLEAR, deckY);
+    // (swimming, or looking up: the floor is followed quickly up and slowly down, so a crest lifts the view once instead of
+    // jogging it. Looking up it is never left more than 3 m off, never snaps, and never comes nearer the sea, the ground or
+    // the deck than UP_SEA_MIN, UP_GROUND_MIN or 0.15 m less than UP_DECK: those floors follow the swell itself, so no jump.)
+    if (u > 0) {
+      swimFloor = Math.abs(floor - swimFloor) > 3 ? floor : swimFloor + (floor - swimFloor) * Math.min(1, dt * (floor > swimFloor ? 9 : 0.9));
+      swimFloor = Math.max(swimFloor, gB + UP_GROUND_MIN, sB + UP_SEA_MIN, deckY - 0.15);
+    } else swimFloor = mode !== 'swim' || swimFloor < floor - 0.35 ? floor : swimFloor + (floor - swimFloor) * Math.min(1, dt * (floor > swimFloor ? 9 : 0.9));
     // lifted over a crest while swimming, the look point rises with the camera: the view heaves, the horizon stays put
     const lift = mode === 'swim' && base.y < swimFloor ? swimFloor - base.y : 0;
     if (base.y < swimFloor) base.y = swimFloor;
@@ -518,8 +548,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
         const sy = ocean.heightAt(p.x, p.z, SHARED.time.value), h = p.y - sy, ah = Math.abs(h);
         p.y += (h * (ah + 0.55) / (ah + 0.2) - h) * Math.sin(Math.PI * e);
       }
-      if (e < 1) { dTmp.copy(pivotS); dTmp.y += swimLift; dTmp.lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
-    } else { p.copy(base); if (swimLift > 1e-4) { dTmp.copy(pivotS); dTmp.y += swimLift; camera.lookAt(dTmp); } else camera.lookAt(pivotS); dFirst = true; }
+      if (e < 1) { lookPoint(p, pitch, u); dTmp.lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
+    } else { p.copy(base); if (u > 0 || swimLift > 1e-4) { lookPoint(p, pitch, u); camera.lookAt(dTmp); } else camera.lookAt(pivotS); dFirst = true; }
     // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
     const model = player.model;
     if (model) {
@@ -539,6 +569,15 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     aim.origin.copy(p);
     camera.getWorldDirection(aim.direction);
+  }
+
+  // The point the surface camera at p looks at, into dTmp: the pivot (lifted with the camera over a crest while swimming).
+  // Looking up, the camera may have been lifted off its boom by the sea, the ground or the deck: the look point is lifted
+  // with it, so the view still points up at the pitch the player asked for (eased in over the first 0.12 rad below level).
+  function lookPoint(p, pitch, u) {
+    dTmp.copy(pivotS); dTmp.y += swimLift;
+    if (u > 0) { const hd = Math.hypot(pivotS.x - p.x, pivotS.z - p.z); dTmp.y = lerp(dTmp.y, Math.max(dTmp.y, p.y + Math.tan(-pitch) * hd), clamp(-pitch / 0.12, 0, 1)); }
+    return dTmp;
   }
 
   // The origin moved (origin.js, Phase 11): every place the rig keeps (the eased boom end, the pivot, the dive rig's origin,
