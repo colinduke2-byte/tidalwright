@@ -2714,3 +2714,38 @@ Item 7 of the performance audit; item 11 dropped (below). Nothing drawn changes.
   atan2/sin/cos/exp per call, which cannot be cut without changing the last bit.
 - Open: nothing measured on a real GPU; a future change that moves one of these objects must call `updateMatrix()` (the node
   test catches it on its tour).
+
+## Phase 13 task 1.1
+The cold north's package, `regions/north/` (region id `north`, "The cold north", at {16384, -131072}, half 8000, about 132 km
+north of home), loaded by the region loader (`KNOWN`, not dev) and shipped in the desktop build (`DIRS`). `REGION_BUDGET.north`
+is 1.3 M triangles and 320 calls in tests/perf/views.mjs (task 3.6 measures it).
+- Files: region.js (the contract; not to be edited again), layout.js (Longfjord and the Skerries, the zones, the steam trawler,
+  climate, the named `SITES` with their depths, `SIGHTS`, approaches; it exports `FJORD` and `SKERRIES`, the plans below),
+  seabed.js (the coast shelf, the fjord's trough with the Sill and the basin, the harbour shelf off Ravenhithe, Kelp Sound's bank,
+  the blend to the open floor between 12.5 and 15.8 km; the ring is about 16.7 km), islands/plan.js (pure: `fjordPlan` gives the
+  fjord's frame `frame(x, z) -> { s, u, t }`, `at(s, u)`, `halfW(s)`, `coast(x, z)` and the town, harbour, Sill, Ice Wall and head;
+  `skerryPlan` gives Puffin Stack, the rocks, Kelp Sound and the seal ledges), systems.js (a counting stub), and the stubs with
+  their shapes documented: life.js (1.4, 2.3; hands kelp.js on as `life.kelp`), kelp.js (2.1), ice.js (2.2, 3.3), people.js
+  and town.js (2.4; `town.fires` are the warm-up places for 1.6), trade.js and recipes.js (2.5), story.js, wreck.js and discs.js
+  (2.6), boats.js (2.7). region.js exposes them as `life`, `people`, `town`, `trade`, `recipes`, `story`, `discs`, `ice`, `boats`.
+- Layout: Longfjord (kind `fjordland`, r 4600) at (500, -500), an 8.6 by 6 km capsule along the bearing 2.356 (south-west to
+  north-east); the fjord runs 7 km up it from the mouth at about (-2540, 2540), 1200 m across there and 600 m at the head, the Sill
+  25 m deep at s 220, the basin 200 to 260 m, the Ice Wall 40 m high at s 7000. Ravenhithe on the north-west shore at s 900, the
+  lee shore for the wind (from about west-south-west, `prevailingDir` 4.98). The Skerries (kind `skerries`, r 900) at
+  (-5900, 5900), 4.8 km off the mouth toward home; the Herring Grounds between them and the mouth.
+- Who owns the water: seabed.js owns every depth, the fjord's channel and Kelp Sound included. A generator draws land over it and
+  returns null (or the seabed's own height) where it has no land, so the Sill, the basin and the sites keep their depths whatever
+  task 1.2 does with the walls. Two approaches lie in Longfjord's reach, in the channel, for that reason.
+- `look`: tint darker and greener than home's, `water { vis: 25, colour, absorb, temp: 4 }` (colour and absorb are proposed
+  numbers for task 1.3; temp for task 1.6), a cold pale haze per island, a snowy landfall cloud over Longfjord only (the skerries
+  are too low), `sky: { aurora: 0.6 }` for task 3.2. Nothing reads `tint`, `landfall`, `sky`, `colour`, `absorb` or `temp` yet.
+- Placeholders: regions/north/islands/fjordland.js and skerries.js are stand-ins (the plan's capsule with plain walls at about
+  56 degrees, the town's shelf, a 40 m ice front; domes for the rocks; nothing drawn) so that the kinds resolve. Task 1.2 replaces
+  both files; tests/region/north-region.mjs runs its drawing checks once a generator no longer exports `PLACEHOLDER`.
+- Tests: tests/region/north-region.mjs (node: the contract, the ground, the Sill, the basin, the walls, every site, the trawler,
+  the approaches, the blend at the ring) and tests/region/north-gate.mjs (browser, run alone: `?region=north`, finds Longfjord
+  first so the map check lists an island, then the gate's six checks at each place of its `PLACES` table; later tasks append rows
+  there in their own block).
+- Home changes: none in behaviour (the `KNOWN` row, the `DIRS` entry, the module table's rows and the views budget row); trace
+  IDENTICAL, home-same.mjs passes. Coral changes: none (coral-region.mjs passes). On the open sea, encounters.js now also sights
+  the north's islands on a voyage there (it reads every non-dev `KNOWN` region), as it does the coral chain's.

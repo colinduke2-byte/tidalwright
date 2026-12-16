@@ -24,7 +24,7 @@ const BUDGET = { tris: 1.7e6, calls: 400 };
 // Limits sit about 25% over the measured worst, so a regression shows; they are not a target.
 // The far coral chain (Phase 12 task 3.4): 1.2 M triangles and 300 calls a view, the plan's proposed budget (docs/PHASE12.md, Colin's choice),
 // tighter than the 1.7 M / 400 every view keeps and looser than the open sea's: an atoll with a dressed reef ring, a village and the wall.
-const REGION_BUDGET = { open: { tris: 0.85e6, calls: 160 }, test: { tris: 0.85e6, calls: 210 }, coral: { tris: 1.2e6, calls: 300 } };
+const REGION_BUDGET = { open: { tris: 0.85e6, calls: 160 }, test: { tris: 0.85e6, calls: 210 }, coral: { tris: 1.2e6, calls: 300 }, north: { tris: 1.3e6, calls: 320 } };   // north: Phase 13 task 1.1 (3.6 measures it)
 // The far coral chain's places for its views (Phase 12 task 3.4), in region-local metres, read from the package and the plans (node side, as
 // tests/region/coral-village-walk.mjs does): Brightwater's green looking at the meeting house, the lagoon off the jetty's end, the Blue Edge
 // 30 m out from the face at 50 m (tests/coral/region-node.mjs's wall dive), Manta Rock's bommie and the Gate.

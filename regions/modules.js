@@ -328,6 +328,26 @@ export const MODULES = {
 
   // Phase 12 task 2.6
   'regions/coral/stones.js': ['global', 'the reef stones of Ringwater: places the story thread\'s stones on the rim, reads and saves them (systems.js installs it)'],
+
+  // Phase 13 task 1.1
+  'regions/north/region.js': ['global', 'the cold north package (Phase 13, task 1.1), loaded by the region loader'],
+  'regions/north/layout.js': ['global', 'the cold north\'s islands, zones, wreck, climate, sites, sights and approaches (data)'],
+  'regions/north/seabed.js': ['global', 'the cold north\'s floor: the coast shelf, the fjord\'s trough and the Sill, Kelp Sound\'s bank, the blend to the open floor'],
+  'regions/north/systems.js': ['global', 'the cold north\'s systems entry (a stub that counts its calls)'],
+  'regions/north/life.js': ['global', 'the cold north\'s life table (a stub for tasks 1.4 and 2.3)'],
+  'regions/north/kelp.js': ['global', 'Kelp Sound\'s forest, handed on as life.kelp (a stub for task 2.1)'],
+  'regions/north/ice.js': ['global', 'the cold north\'s bergs, Ice Wall and pack ice (a stub for tasks 2.2 and 3.3)'],
+  'regions/north/people.js': ['global', 'Ravenhithe\'s people (a stub for task 2.4)'],
+  'regions/north/town.js': ['global', 'Ravenhithe\'s buildings and fires (a stub for task 2.4)'],
+  'regions/north/trade.js': ['global', 'Ravenhithe\'s stall and boat shed (a stub for task 2.5)'],
+  'regions/north/recipes.js': ['global', 'the cold north\'s recipes (a stub for task 2.5)'],
+  'regions/north/story.js': ['global', 'the cold north\'s story thread (a stub for task 2.6)'],
+  'regions/north/discs.js': ['global', 'the cold north\'s discs (a stub for task 2.6)'],
+  'regions/north/wreck.js': ['global', 'the cold north\'s steam trawler, merged over layout.js WRECKS (a stub for task 2.6)'],
+  'regions/north/boats.js': ['global', 'Ravenhithe\'s town boats (a stub for task 2.7)'],
+  'regions/north/islands/plan.js': ['global', 'the cold north\'s island plans (pure): the fjord\'s frame, Ravenhithe\'s shelf, the Ice Wall, the skerries; layout.js and seabed.js read them'],
+  'regions/north/islands/fjordland.js': ['global', 'Longfjord\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
+  'regions/north/islands/skerries.js': ['global', 'the Skerries\' generator (a placeholder from task 1.1 until task 1.2 lands)'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

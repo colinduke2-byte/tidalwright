@@ -1,0 +1,190 @@
+// The region gate in the cold north (Phase 13; regiongate.js, regions/modules.js). Written by task 1.1 on the empty region and grown
+// by every later task (docs/PHASE13.md sections 2 and 6): each task appends its places to PLACES in its own block, headed
+// `// Phase 13 task N.M`, and its own checks after the ones here. One headless browser, a few minutes on software GL, run alone:
+//   flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/region/north-gate.mjs
+// The page starts at ?region=north (the loader arrives, the region's systems install). The player first finds Longfjord, so the
+// map check below has an island to list, then is put at each place of PLACES in turn, then at the home sea's own coordinates (where
+// the home interactables, wrecks and discs are; the origin has moved, so those are the north's water or land now). Nothing of the
+// home sea may answer there:
+//   1. no home-bound module (regions/modules.js) runs a gated method in the north (regiongate gateStats);
+//   2. home interactables: every interactable that answers here is tagged with the north's region (or '*'); the home ones answer
+//      nowhere, not at their own coordinates, not anywhere on the walk, and no prompt seen is a home interactable's label;
+//   3. home animals: every animal awake in sealife.js, every bite and every reef-life site is the north's (sealife.js
+//      regionSpecies(), which is the package's life.species once task 1.4 sets it; the package zones), and fishing.js reads the
+//      north's zones;
+//   4. home prices: no home market is "here" (cooking.hereMarket) anywhere on the walk;
+//   5. home photos: the camera's places are the north's only, and what it sees at each place is the north's or open sea;
+//   6. home wrecks and discs: no home wreck streams in, the trawler does when you dive to her, no home disc is put down; the map
+//      has found Longfjord and lists only the north's islands and places.
+// No console errors.
+import { open } from '../dive/harness.mjs';
+
+let fails = 0;
+const ok = (name, cond, info = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
+const t0 = performance.now();
+const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url);
+const { default: P } = await import('../../regions/north/region.js');
+const LY = await import('../../regions/north/layout.js');
+const { WRECKS: HOME_WRECKS } = await import('../../regions/home/wrecks.js');
+const S = P.sites, FJ = LY.FJORD, SK = LY.SKERRIES;
+const toward = (p, q, d) => { const k = d / Math.hypot(q.x - p.x, q.z - p.z); return { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }; };
+
+// The places the player is put, region-local metres: [name, mode, x, z, depth below the surface for a diver (null: on the surface
+// or ashore)]. Each task appends its own rows in its own block.
+const PLACES = [
+  // Phase 13 task 1.1: the package's sites
+  ['Ravenhithe\'s shelf', 'walk', FJ.town.x, FJ.town.z, null],
+  ['the anchorage', 'swim', S.harbour.x, S.harbour.z, null],
+  ['the Sill', 'dive', S.sill.x, S.sill.z, -12],
+  ['the trawler', 'dive', S.wreck.x + 10, S.wreck.z, -20],
+  ['the fjord basin', 'swim', S.basin.x, S.basin.z, null],
+  ['the pack ice', 'swim', S.packIce.x, S.packIce.z, null],
+  ['under the Ice Wall', 'dive', S.iceWall.x, S.iceWall.z, -15],
+  ['Kelp Sound', 'dive', S.kelpSound.x, S.kelpSound.z, -5],
+  ['the Herring Grounds', 'swim', S.herring.x, S.herring.z, null],
+  ['off Puffin Stack', 'swim', ...Object.values(toward(SK.stack, SK.sound, SK.stack.rad * 2.4)), null],
+];
+const HW = HOME_WRECKS.map((w) => ({ id: w.id, x: w.x, z: w.z }));
+const FIND = { x: S.harbour.x, z: S.harbour.z };   // where the player first finds Longfjord (within the map's 2.5 km sight of it)
+
+const h = await open('index.html', `region=north&hour=10&mute=1&x=${S.harbour.x.toFixed(1)}&z=${S.harbour.z.toFixed(1)}`, { width: 640, height: 360 });
+await h.page.waitForFunction(() => window.__tw.regionLoader.state === 'north', null, { timeout: 180000 }).catch(() => {});
+await h.ev(() => { window.__tw.noRender = true; });
+await h.adv(1);
+
+const R = await h.ev(async ([PLACES, HW, FIND]) => {
+  const tw = window.__tw, G = await import('/regiongate.js'), Rg = await import('/region.js'), SL = await import('/sealife.js'), D = await import('/discs.js');
+  const S = tw.state, W = tw.world, out = { region: Rg.REGION.id, atHome: G.atHome() };
+  const ranOf = () => Object.fromEntries(Object.entries(G.gateStats().modules).map(([f, s]) => [f, s.ran]));
+  const ran0 = ranOf(), lay0 = G.gateStats().layersSteppedAside;
+  const pkg = tw.regionLoader.regions.get('north').pkg;
+  const mine = (i) => i && (i.region === 'north' || i.region === G.EVERYWHERE);
+  const step = (n, dt = 0.1) => { for (let k = 0; k < n; k++) tw.advance(dt); };
+  // ---- 6 (first): find Longfjord, so the map has an island to list
+  window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12); step(10, 0.2); tw.map.scanNow(); step(2);
+  out.found = tw.map.foundIslands.map((I) => I.id);
+  // ---- 2. the interactables, and the home ones' labels
+  const homeIts = S.interactables.filter((i) => !mine(i));
+  out.homeIts = homeIts.length; out.northIts = S.interactables.filter(mine).map((i) => i.id);
+  out.answering = S.interactables.filter((i) => G.here(i) && !mine(i)).map((i) => `${i.id} (${i.region || 'home'})`);
+  out.atHomeSpots = homeIts.map((i) => { const n = S.nearestInteractable(i.x, i.z); return n && !mine(n) ? `${i.id} -> ${n.id}` : null; }).filter(Boolean);
+  const homeLabels = new Set(homeIts.map((i) => i.label).filter(Boolean));
+  const listed = new Set(SL.regionSpecies().map((sp) => sp.id));
+  const prompts = new Set(), uses = new Set(), awake = new Set(), notListed = new Set(), markets = new Set(), looks = [], modes = [];
+  const siteMap = new Map();
+  const wantPlaces = new Set(tw.photo.places.map((q) => q.id));
+  const at = (mode, x, z, depth) => {
+    window.__twTeleport(x, z, mode, depth, 0, 0.12); step(6);
+    if (tw.player.prompt) prompts.add(tw.player.prompt);
+    const u = tw.player.near && tw.player.near.use; if (u) uses.add(`${u.id}:${u.region || 'home'}`);
+    for (const id of tw.life.awakeSpecies) { awake.add(id); if (!listed.has(id)) notListed.add(id); }
+    markets.add(tw.cooking.hereMarket());
+  };
+  // a place by the ground under it: ashore on land, a diver a little above the floor in shallow water, else swimming
+  const anywhere = (x, z) => { const g = W.groundAt(x, z); if (g > 0.3) at('walk', x, z, null); else at('dive', x, z, Math.max(g + 3, -10)); };
+  // ---- the walk round the north's places, with a look through the camera at each
+  tw.wildlife.data().cam = 1;
+  for (const [name, mode, x, z, depth] of PLACES) {
+    at(mode, x, z, depth); modes.push(`${name}: ${tw.player.mode}`);
+    for (const q of tw.reefSites.sites()) siteMap.set(q.id, q);
+    const l = tw.photo.sceneLook(); looks.push(`${name}: ${l.place || '-'} (${l.name})`);
+    if (l.place && !wantPlaces.has(l.place)) looks.push(`  NOT THE NORTH'S: ${l.place}`);
+  }
+  // a sweep over Ravenhithe's shelf on foot, 12 m apart (every prompt and interactable there)
+  { const T = PLACES[0]; out.sweep = 0;
+    for (let x = T[2] - 72; x <= T[2] + 72; x += 12) for (let z = T[3] - 72; z <= T[3] + 72; z += 12) {
+      if (W.walkHeight(x, z) < 0.3) continue;
+      window.__twTeleport(x, z, 'walk', null, 0, 0.12); tw.advance(0.05); out.sweep++;
+      if (tw.player.prompt) prompts.add(tw.player.prompt);
+      const u = tw.player.near && tw.player.near.use; if (u) uses.add(`${u.id}:${u.region || 'home'}`);
+    } }
+  // the home sea's own coordinates (the north's water or land now): each home interactable's spot and each home wreck (only those
+  // inside the north's ring: past it the loader leaves the north for the open sea)
+  const { ringOf } = await import('/regions/loader.js'), inRing = (p) => Math.hypot(p.x, p.z) < ringOf(pkg) - 1500;
+  const near = homeIts.filter(inRing), sample = near.filter((_, k) => k % Math.max(1, Math.floor(near.length / 16)) === 0);
+  out.homeSpots = sample.length;
+  for (const i of sample) anywhere(i.x, i.z);
+  for (const w of HW.filter(inRing)) { anywhere(w.x, w.z); step(10, 0.2); }
+  out.prompts = [...prompts]; out.uses = [...uses];
+  out.homePrompts = out.prompts.filter((p) => homeLabels.has(p));
+  out.homeUses = out.uses.filter((u) => /:home$/.test(u));
+  // ---- 3. animals
+  out.awake = [...awake]; out.notListed = [...notListed];
+  const F = tw.fishing && tw.fishing.debug, bites = new Set();
+  if (F && F.biteTable) for (const k of ['reef', 'kelp', 'wreck', 'open', 'sand', 'deep']) for (const l of ['worm', 'jig', 'plug', 'shrimp', 'fly']) for (const w of [4, 30, 200]) {
+    try { for (const id of F.biteTable(k, l, w, { alsoOpen: k === 'reef', trolling: k === 'open', speed: k === 'open' ? 3 : 0, hour: 10 }).ids) bites.add(id); } catch (e) { /* a kind or lure this table does not know */ }
+  }
+  out.zoneOdd = F ? [['the basin', 'basin'], ['Kelp Sound', 'kelpSound'], ['the trawler', 'wreck'], ['the Sill', 'sill']].map(([n, k]) => { const q = pkg.sites[k]; const a = F.zoneAt(q.x, q.z), b = Rg.zoneAt(q.x, q.z).kind; return a === b ? null : `${n}: ${a} for ${b}`; }).filter(Boolean) : ['no fishing'];
+  out.bites = bites.size; out.badBites = [...bites].filter((id) => !listed.has(id));
+  const zones = pkg.atlas.zones;
+  const inNorth = (s) => zones.some((Z) => Math.hypot(s.x - Z.x, s.z - Z.z) < Math.max(Z.r || 0, Z.rx || 0) + 300) || pkg.atlas.islands.some((I) => Math.hypot(s.x - I.x, s.z - I.z) < I.r * 1.6 + 200);
+  const sites = [...siteMap.values()];
+  out.reefSites = sites.length; out.foreignSites = sites.filter((s) => !inNorth(s)).map((s) => s.id);
+  // ---- 4. prices
+  out.markets = [...markets];
+  // ---- 5. photos
+  out.places = [...wantPlaces]; out.looks = looks; out.modes = modes;
+  // ---- 6. wrecks, discs, the map
+  out.sections = tw.wrecks.sections.map((s) => `${s.id}:${s.region ? 'region' : 'home'}:${s.state}`);
+  out.homeLive = tw.wrecks.sections.filter((s) => !s.region && s.state === 'live').map((s) => s.id);
+  { const sw = pkg.atlas.wrecks[0]; window.__twTeleport(sw.x + 6, sw.z + 6, 'dive', -20, 0, 0.12);
+    for (let k = 0; k < 120 && !tw.wrecks.sections.some((s) => s.region && s.state === 'live'); k++) tw.advance(0.25);
+    out.northLive = tw.wrecks.sections.filter((s) => s.region && s.state === 'live').map((s) => s.id);
+    out.homeLive2 = tw.wrecks.sections.filter((s) => !s.region && s.state === 'live').map((s) => s.id); }
+  const homeShown = new Set(), northDiscs = new Set((D.REGION_DISCS.north || []).map((d) => d.id));
+  { const { ISLANDS } = await import('/atlas.js'); out.homeSeabed = [];
+    for (const d of D.DISCS.filter((q) => q.site && q.site.kind === 'seabed')) {
+      const I = ISLANDS.find((q) => q.id === d.site.island); if (!I) continue;
+      const x = I.x + Math.sin(d.site.bearing) * d.site.dist, z = I.z + Math.cos(d.site.bearing) * d.site.dist; if (!inRing({ x, z })) continue;
+      anywhere(x, z); step(3);
+      await new Promise((r) => setTimeout(r, 1500));   // discs.js places in frame() (the page's own frames), not in advance()
+      const rec = tw.discs.sites().find((q) => q.id === d.id);
+      out.homeSeabed.push(`${d.id}:${rec && rec.shown ? 'put down' : 'none'}`);
+      if (rec && rec.shown) homeShown.add(d.id);
+    } }
+  await new Promise((r) => setTimeout(r, 2500));
+  const ds = tw.discs ? tw.discs.sites() : [];
+  out.discsShown = ds.filter((d) => d.shown).map((d) => d.id);
+  out.homeDiscsShown = [...new Set([...homeShown, ...out.discsShown.filter((id) => !northDiscs.has(id))])];
+  for (let i = 0; i < 4; i++) { tw.advance(0.2); tw.map.update(1.6); }
+  const names = new Set([...pkg.atlas.islands.map((I) => I.name), ...pkg.atlas.zones.map((Z) => Z.name), ...pkg.atlas.wrecks.map((w) => w.name), ...Object.values(pkg.sites || {}).map((s) => s.name)]);
+  out.mapPlaces = tw.map.features.places.map((p) => p.name || p.id || '?');
+  out.homeMap = tw.map.features.places.filter((p) => p.region !== 'north' && !names.has(p.name)).map((p) => p.name || p.id);
+  out.mapIslands = tw.map.foundIslands.map((I) => I.id);
+  out.ownIslands = pkg.atlas.islands.map((I) => I.id);
+  // ---- 1. the gated modules
+  const ran1 = ranOf();
+  out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
+  out.gated = Object.keys(ran1).length; out.layers = G.gateStats().layersSteppedAside - lay0;
+  out.regionEnd = Rg.REGION.id;
+  return out;
+}, [PLACES, HW, FIND]);
+
+console.log(`places: ${R.looks.join(' | ')}`);
+console.log(`modes: ${R.modes.join(' | ')}`);
+console.log(`prompts seen: ${R.prompts.join(' | ') || 'none'}`);
+console.log(`interactables used: ${R.uses.join(' ') || 'none'}`);
+console.log(`awake species: ${R.awake.join(' ') || 'none'}`);
+console.log(`wreck sections: ${R.sections.join(' ')}; home seabed discs at their places: ${R.homeSeabed.join(' ') || 'none in the ring'}; discs put down: ${R.discsShown.join(' ') || 'none'}; map islands: ${R.mapIslands.join(', ')}; map places: ${R.mapPlaces.join(', ') || 'none'}`);
+ok('the page is in the cold north throughout, and the gate says away from home', R.region === 'north' && R.regionEnd === 'north' && R.atHome === false, `${R.region} ${R.regionEnd} ${R.atHome}`);
+ok(`1. no home-bound module ran a gated method in the north (${R.gated} gated modules; home E layers stepped aside ${R.layers} times)`, R.ranAway.length === 0, R.ranAway.join(', '));
+ok(`2. every interactable that answers here is the north's (${R.northIts.length} of the north's, ${R.homeIts} of the home sea's)`, R.answering.length === 0 && R.homeIts > 0, R.answering.slice(0, 8).join(', '));
+ok('2. no home interactable answers at its own coordinates', R.atHomeSpots.length === 0, R.atHomeSpots.slice(0, 8).join(', '));
+ok(`2. no home interactable and no home label answered on the walk (${R.sweep} spots on Ravenhithe's shelf, ${R.homeSpots} home spots, ${R.uses.length} interactables met)`, R.homeUses.length === 0 && R.homePrompts.length === 0 && R.sweep > 20 && R.homeSpots > 0, `${R.homeUses.join(' ')} ${R.homePrompts.join(' | ')}`);
+ok(`3. every animal awake is on the north's list (${R.awake.length} species)`, R.notListed.length === 0, R.notListed.join(', '));
+ok('3. fishing reads the north\'s zones at the basin, Kelp Sound, the trawler and the Sill', R.zoneOdd.length === 0, R.zoneOdd.join(', '));
+ok(`3. every bite is on the north's list (${R.bites} species)`, R.badBites.length === 0 && R.bites > 0, R.badBites.join(', '));
+ok(`3. every reef-life site is in the north (${R.reefSites})`, R.foreignSites.length === 0, R.foreignSites.join(', '));
+ok(`4. no home market is here anywhere on the walk (${R.markets.join(', ')})`, R.markets.every((m) => m === 'sea'), R.markets.join(', '));
+ok(`5. the camera's places are the north's only (${R.places.length})`, R.places.length > 0 && R.places.every((id) => id.startsWith('north.')), R.places.join(' '));
+ok('5. what the camera sees at each place is the north\'s or the open sea', !R.looks.some((l) => /NOT THE NORTH'S/.test(l)), R.looks.filter((l) => /NOT/.test(l)).join(' '));
+ok('6. no home wreck streamed in, at the north\'s places or at the home wrecks\' coordinates', R.homeLive.length === 0 && R.homeLive2.length === 0, `${R.homeLive.join(' ')} ${R.homeLive2.join(' ')}`);
+ok(`6. the north's trawler streamed in when you dived to her (${R.northLive.join(' ') || 'none'})`, R.northLive.length > 0);
+ok(`6. no home disc is put down in the north, not even at its own place (${R.homeSeabed.length} seabed ones tried)`, R.homeDiscsShown.length === 0, `home: ${R.homeDiscsShown.join(' ')}; shown: ${R.discsShown.join(' ')}`);
+ok(`6. the map found Longfjord first (${R.found.join(', ') || 'nothing'}), and lists only the north's islands`, R.found.includes('north-longfjord') && R.mapIslands.length > 0 && R.mapIslands.every((id) => R.ownIslands.includes(id)), R.mapIslands.join(', '));
+ok(`6. the map lists only the north's places (${R.mapPlaces.length} listed)`, R.homeMap.length === 0, R.homeMap.join(', '));
+ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
+await h.close();
+console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+process.exit(fails ? 1 : 0);
