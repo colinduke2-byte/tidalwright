@@ -2620,3 +2620,29 @@ distance changed.
   strata (Whalebone, Emberpeak) and the other reef-life systems are not in the warm list and may link on other paths; the coral
   crossing (`hitch-path --coral`) was not re-run; hitch-shots is not deterministic on this machine (main against main differs).
 - New node test: tests/perf/build-steps-node.mjs.
+## Performance package A: the render loop (wip/perf-a)
+Items 1, 2 and 12 of the performance audit. Nothing drawn changes.
+- 1. The scene's matrices are updated once a frame: index.html's `fx.prepass` runs `scene.updateMatrixWorld()` first, then the
+  mirror (`mirror.render(true)`) and the main pass (`post.render(scene, camera, true)`) draw with `scene.matrixWorldAutoUpdate`
+  off and put it back afterwards (also when a pass throws). Every other caller (prewarm, the wildlife camera's thumbnail, tests)
+  passes no flag and updates as before. Birding's sight pass already worked this way.
+- 2. lod.js `shadowOnly` and `shadowNear` stand-ins sit on layer 30, which no camera has; `hookShadowPass(renderer)` (index.html,
+  once) lets three's shadow pass see that layer while it runs. The main, mirror and birding passes no longer list them: no empty
+  draw and no flip of the visible mesh's material to an instanced variant and back (three re-resolved its program each time).
+  The separate material instance of the audit's first step was not needed: nothing draws the stand-ins outside the shadow pass.
+  Pages that never call the hook keep the old count-of-zero trick.
+- 12. menu.js places the toast when it is shown, when the readout column changes size (ResizeObserver, which places it in its
+  own callback, before paint) or when the window resizes; no layout read every frame while a toast shows.
+- Measured (probe, 640 x 360, per frame of one step plus fx.prepass and post.render, main -> branch):
+  `updateMatrix` home helm 2645 -> 1371, home night 2739 -> 1413, Gullhaven quay 4820 -> 2809, home reef 3034 -> 1672;
+  `getProgram` re-entries 40 -> 16, 40 -> 16, 38 -> 12, 28 -> 11; main-pass draws of nothing 31 -> 15, 36 -> 20, 44 -> 20, 31 -> 16;
+  shadow pass GL draws and triangles unchanged at the helm, at night and in town (56 / 224003, 54 / 217545, 42 / 130147; the
+  reef view's sim state differs between the two page loads, so its counts are not comparable across runs). Toast (1280 x 720):
+  1.04 column layout reads a frame -> 0.04 (one, when "Saving..." turns to "Saved"); its place equal on main and the branch
+  (162 px, 227 px after the column grew 57 px, 162 px after it shrank).
+- Proof: `tests/perf/hitch-shots.mjs` is not repeatable here (two runs of main differ by birds, fish glints and messages), so
+  the pixel proof is in-page: on one frozen state, the canvas and the sun's 2048 x 2048 shadow map are read back and hashed
+  for the new frame, the old matrix path and the stand-ins back in the main list. All hashes equal in all four views.
+  Node: `tests/perf/render-loop-node.mjs` (new), `tests/perf/lod-node.mjs` (hook checks added).
+- Open: nothing measured on a real GPU. A column that moves without changing size (only a pointer-type media change does
+  that) would move the toast at the next toast, not at once.
