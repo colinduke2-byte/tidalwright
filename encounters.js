@@ -50,7 +50,9 @@ import { buildPerson, pickCastaway, takeCastaway } from './rescues.js';      // 
 import { bearingOf, bowBearing, relWords } from './wayfinder.js';            // the birds' line said against the bow
 import { LIFT_BAG, SALVAGE } from './wrecks.js';                             // the derelict's salvage
 import { SHARED, makeToonMaterial } from './shared.js';
-import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
+import { SPECIES, SITES, buildSpeciesMesh, speciesById } from './sealife.js';
+import { sharedDay } from './net.js';           // Phase 13 (2.3): the north's schedules run on the host's day in co-op
+import { BALL_SOURCES } from './birds.js';      // Phase 13 (2.3): a bubble net is a bait ball for the sea birds
 import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
 import { PoseFilter } from './swimpose.js';
@@ -120,6 +122,7 @@ export const EXTRA_SPECIES = [
     swim: { mode: 'flipper', freq: 0.38, amp: 0, waves: 0, head: 0, start: 0, pow: 1, flap: [0.7, 0.25, 1.4, 1] } }),
 ].filter(Boolean);
 const specOf = (id) => SPECIES.find((s) => s.id === id) ?? EXTRA_SPECIES.find((s) => s.id === id) ?? null;
+const anySpec = (id) => specOf(id) ?? speciesById(id);   // Phase 13 (2.3): also a region's own species (the grey seal)
 
 // ---------------------------------------------------------------------------------------------
 // Small kit: matrix writer, a herd of animals in one instanced mesh, particles, splash rings, sound
@@ -434,12 +437,106 @@ export function regionKindsOf(pkg) {
     out.whaleshark = { region: pkg.id, chance: W.chance ?? 0.05, cooldown: W.cooldown ?? 900, ground: W,
       cond: (c) => (c.diving || c.inWater) && c.hour >= h0 && c.hour < h1 && c.storm < 0.6 && c.water > 6 && !!whaleSharkGround(W, c.x, c.z) };
   }
+  // Phase 13 (2.3): the north's big animals (see the block below)
+  const L = pkg && pkg.id !== 'home' && pkg.life ? pkg.life : null, B = L && L.bubbleNet, O = L && L.orcaPass, H = L && L.haulouts;
+  if (B && Array.isArray(B.hours)) {
+    out.bubblenet = { region: pkg.id, chance: 1, cooldown: 100, ground: B,
+      cond: (c) => (c.onBoat || c.inWater) && c.storm < 0.7 && !!bubbleNear(B, c), seedOf: (c) => bubbleNear(B, c).seed };
+  }
+  if (O && Array.isArray(O.path) && O.path.length > 1) {
+    out.orcas = { region: pkg.id, chance: 1, cooldown: 60, pass: O,
+      cond: (c) => c.storm < 0.85 && !!orcasNear(O, c), seedOf: (c) => orcasNear(O, c).seed };
+  }
+  if (H && Array.isArray(H.ledges) && H.ledges.length) {
+    out.seals = { region: pkg.id, chance: 1, cooldown: 30, colony: true, haulouts: H,
+      cond: (c) => c.hour >= H.hours[0] && c.hour < H.hours[1] && c.storm < 0.8 && !!ledgeNear(H, c.x, c.z, H.reach ?? 380),
+      seedOf: (c) => 7001 + H.ledges.indexOf(ledgeNear(H, c.x, c.z, H.reach ?? 380)) };
+  }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 13 (2.3): the cold north's big animals, from its life table (regions/north/life.js has the shapes):
+//   life.bubbleNet  humpbacks bubble-net feeding on a seeded timetable of bouts at the Herring Grounds by day
+//   life.orcaPass   an orca pod passing through the fjord on some days, where it is a function of the clock
+//   life.haulouts   harbour and grey seals hauled out on the seal ledges by day
+// The timetables are pure functions of the game day and hour (the day is the host's in co-op, net.js sharedDay), and each sight's
+// seed comes from its bout, pass or ledge, so two players far apart who each start their own see the same animals; a guest near
+// the host follows the host's as for every encounter (share / follow). Drawn positions come from the clock (K.clock()), so a
+// late joiner sees the show where it has got to.
+// ---------------------------------------------------------------------------------------------
+const DAY_S = 20 * 60;   // state.js DAY_SECONDS (tests check they agree)
+const netOf = () => (typeof window !== 'undefined' && window.__tw && window.__tw.net) || null;
+/** A number in [0, 1) from small integers (the timetables' dice: the same for every player). */
+export function hash01(...n) {
+  let h = 0x2545f491;
+  for (const v of n) { h = Math.imul(h ^ (v | 0), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; }
+  return (h >>> 0) / 4294967296;
+}
+const SLOT = 16;   // bouts a day at most (the bout's seed carries its slot)
+/** The bubble-net bout of slot k on `day`, or null when none: { day, k, start (game hour), x, z, yaw, n (whales), seed }. */
+export function bubbleBout(B, day, k) {
+  if (!B || !Array.isArray(B.hours) || !(k >= 0) || k >= SLOT) return null;
+  const every = B.every ?? 1.5, start = B.hours[0] + (k + hash01(day, k, B.seed, 1) * (B.jitter ?? 0.3)) * every;
+  if (start >= B.hours[1] || hash01(day, k, B.seed, 2) >= (B.chance ?? 0.7)) return null;
+  const a = hash01(day, k, B.seed, 3) * TAU, r = B.r * (B.spot ?? 0.75) * Math.sqrt(hash01(day, k, B.seed, 4)), W = B.whales || [3, 5];
+  return { day, k, start, x: B.x + Math.sin(a) * r, z: B.z + Math.cos(a) * r, yaw: hash01(day, k, B.seed, 5) * TAU,
+    n: W[0] + Math.floor(hash01(day, k, B.seed, 6) * (W[1] - W[0] + 1)), seed: ((day % 50000) + 50000) % 50000 * SLOT + k };
+}
+/** The bout starting near `hour` (from `lead` hours before its start to `late` after), or null. */
+export function bubbleBoutAt(B, day, hour, lead = 0.05, late = 0.45) {
+  if (!B || !Array.isArray(B.hours)) return null;
+  const k = Math.floor((hour - B.hours[0]) / (B.every ?? 1.5));
+  for (const kk of [k, k - 1, k + 1]) { const b = bubbleBout(B, day, kk); if (b && hour >= b.start - lead && hour <= b.start + late) return b; }
+  return null;
+}
+const bubbleNear = (B, c) => { const b = bubbleBoutAt(B, c.day, c.hour); return b && Math.hypot(c.x - b.x, c.z - b.z) <= (B.reach ?? 700) ? b : null; };
+const clockOf = (c) => c.day * DAY_S + c.hour / 24 * DAY_S;
+const pathCache = new WeakMap();
+/** A path's cumulative lengths (cached on the path array). */
+function pathLens(P) {
+  let L = pathCache.get(P); if (L) return L;
+  L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
+  pathCache.set(P, L); return L;
+}
+/** The point `u` metres along a path (clamped to its ends), with the way along it: { x, z, dx, dz }. */
+export function pathPoint(P, u) {
+  const L = pathLens(P), n = P.length; u = clamp(u, 0, L[n - 1]);
+  let i = 1; while (i < n - 1 && L[i] < u) i++;
+  const a = P[i - 1], b = P[i], seg = L[i] - L[i - 1] || 1, f = (u - L[i - 1]) / seg;
+  return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, dx: (b.x - a.x) / seg, dz: (b.z - a.z) / seg };
+}
+/** The orca pass of `day`, or null: { day, start (clock seconds), inward, len (m), seed }. */
+export function orcaPassOn(O, day) {
+  if (!O || !Array.isArray(O.path) || hash01(day, O.seed, 1) >= (O.chance ?? 0.6)) return null;
+  const H = O.hours || [5, 19], h = H[0] + hash01(day, O.seed, 2) * (H[1] - H[0]), L = pathLens(O.path);
+  return { day, start: (day + h / 24) * DAY_S, inward: hash01(day, O.seed, 3) < 0.5, len: L[L.length - 1], seed: ((day % 50000) + 50000) % 50000 * SLOT + 1 };
+}
+/** Where a passing pod is at `clock` (game seconds: day * DAY_SECONDS + time), or null: { pass, u (m along the path from the mouth
+ *  end), x, z, dx, dz (the way the pod swims), seed }. A pass may run past midnight, so the two days before are asked too. */
+export function orcaPassAt(O, clock) {
+  const d0 = Math.floor(clock / DAY_S);
+  for (const d of [d0, d0 - 1, d0 - 2]) {
+    const P = orcaPassOn(O, d); if (!P) continue;
+    const run = (clock - P.start) * (O.speed ?? 3.4); if (run < 0 || run > P.len) continue;
+    const u = P.inward ? run : P.len - run, q = pathPoint(O.path, u), sg = P.inward ? 1 : -1;
+    return { pass: P, u, x: q.x, z: q.z, dx: q.dx * sg, dz: q.dz * sg, seed: P.seed };
+  }
+  return null;
+}
+const orcasNear = (O, c) => { const p = orcaPassAt(O, clockOf(c)); return p && Math.hypot(c.x - p.x, c.z - p.z) <= (O.reach ?? 650) ? p : null; };
+/** The nearest seal ledge within `r` m of (x, z), or null. */
+export function ledgeNear(H, x, z, r) {
+  let best = null, bd = r;
+  for (const L of (H && H.ledges) || []) { const d = Math.hypot(x - L.x, z - L.z); if (d <= bd) { bd = d; best = L; } }
+  return best;
+}
+/** The region's own encounter records (names and first lines, life.encounters), or null. */
+const regionEncDef = (id) => { const p = regionPkg(), L = p && p.id !== 'home' && p.life && Array.isArray(p.life.encounters) ? p.life.encounters : null; return L ? L.find((d) => d.id === id) || null : null; };
 let regionKindsFor = null, regionKindsCache = {};
 const regionKinds = () => { const p = regionPkg(); if (p !== regionKindsFor) { regionKindsFor = p; regionKindsCache = regionKindsOf(p); } return regionKindsCache; };
 const kindOf = (id) => KINDS[id] || SEA_KINDS[id] || regionKinds()[id];
-const encDef = (id) => ENCOUNTERS.find((d) => d.id === id) || SEA_ENCOUNTERS.find((d) => d.id === id);
+const encDef = (id) => ENCOUNTERS.find((d) => d.id === id) || SEA_ENCOUNTERS.find((d) => d.id === id) || regionEncDef(id);
 const SEA_WATER = { lot: 4, price: 60, lots: 2 };   // the becalmed trader: crew-days of water a lot, coins a lot, lots she can spare
 
 // The voyage's stores, g.voyage.stores = { water, food } in crew-days: voyageStores(g) and addStores(g, kind, n) are stores-rules.js's
@@ -508,6 +605,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     return {
       x: r2(F.x), z: r2(F.z), mode: m, onBoat: onBoat(), inWater: m === 'swim' || m === 'dive', diving: m === 'dive' || (m === 'swim' && P.y < -0.5),
       water: -ground(F.x, F.z), hour: state.hour(), zone: zoneAt(F.x, F.z).kind,
+      day: sharedDay(netOf(), state.g.day, state.g.time, DAY_S),   // Phase 13 (2.3): the host's day in co-op (the north's timetables)
       storm: wx && wx.state && Number.isFinite(wx.state.storm) ? wx.state.storm : 0,
       boatSpeed: Math.abs(boat.speed || 0), playerY: P.y,
       px: r2(P.x), py: r2(P.y), pz: r2(P.z), fx: r2(camFwd.x), fz: r2(camFwd.z), h: r2(boat.heading || 0),
@@ -535,7 +633,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     if (replay) { for (const k of START_KEYS) c[k] = replay.c[k]; c.onBoat = !!replay.c.ob; c.inWater = !!replay.c.iw; c.mode = String(replay.c.m || 'helm'); forced = !!replay.f; }
     const seed = replay ? replay.s >>> 0 : seedIn != null ? seedIn >>> 0 : Math.floor(Math.random() * 1e6), rng = seeded(seed);   // under 1e6: it travels in presence
     let E = null;
-    RAND = rng;
+    RAND = rng; c.seed = seed;
     try { E = make(K, c, forced); } catch (e) { console.error(e); E = null; }
     RAND = Math.random;
     if (!E) return null;
@@ -589,7 +687,9 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
 
   // Everything an encounter maker needs.
   const K = { scene, world, ocean, camera, player, boat, state, life, sound, ground, surf, vol, getFx, focus, camFwd, witness,
-    get t() { return simT; }, onBoat };
+    get t() { return simT; }, onBoat,
+    /** Phase 13 (2.3): the game clock in seconds (day * DAY_SECONDS + time), on the host's day for a co-op guest. */
+    clock: () => sharedDay(netOf(), state.g.day, state.g.time, DAY_S) * DAY_S + state.g.time };
 
   const api = {
     list: ENCOUNTERS, kinds: KINDS,
@@ -678,7 +778,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
         if (active.has(id) || (last[id] != null && t - last[id] < k.cooldown)) continue;
         if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !kindOf(a).colony))) continue;
         if (!k.cond(c) || roll() >= k.chance) continue;
-        if (away) start(id, false, null, Math.floor(seaRoll() * 1e6)); else start(id);
+        if (away) start(id, false, null, k.seedOf ? k.seedOf(c) : Math.floor(seaRoll() * 1e6)); else start(id);   // (seedOf: Phase 13 2.3, the timetable's seed)
       }
     },
     dispose() { api.stop(); offRegion(); },
@@ -764,7 +864,7 @@ function hookE(player, { interact, near }) {
 // happen here (no water, no beach). K is the kit above; c the conditions snapshot.
 // ---------------------------------------------------------------------------------------------
 const MAKERS = { whale: makeWhale, dolphins: makeDolphins, mantas: makeMantas, nesting: makeNesting, whaleshark: makeWhaleShark,
-  sealions: makeSeaLions, barnacle: makeBarnacle };
+  sealions: makeSeaLions, barnacle: makeBarnacle };   // (the open-sea makers and the north's join below)
 
 // ---- humpback whale and calf: pass the boat, blow, breach once, show the flukes and sound ----
 function makeWhale(K, c, forced) {
@@ -1723,3 +1823,290 @@ function makeBottle(K, c, forced) {
 
 Object.assign(MAKERS, { pod: makePod, seatrader: makeSeaTrader, derelict: makeDerelict, castaway: makeCastaway, squall: makeSquall,
   landbirds: makeLandBirds, coconuts: makeCoconuts, bottle: makeBottle });
+
+// ---------------------------------------------------------------------------------------------
+// Phase 13 (2.3): the cold north's makers (the timetables and kinds are above, by regionKindsOf)
+// ---------------------------------------------------------------------------------------------
+const SILVER = new THREE.Color('#d6e0e8'), MOUTH = new THREE.Color('#3a2a2e'), THROAT = new THREE.Color('#a8968f');
+const nlife = () => { const p = regionPkg(); return p && p.id !== 'home' && p.life ? p.life : null; };
+/** The humpback's open lower jaw and its swollen pleated throat, in the jaw's own frame (the hinge at the origin, the jaw along +z),
+ *  made to the whale's length. Drawn only while a whale lunges; everything else of the whale is the species model. */
+function mouthGeometry(L) {
+  // the mouth: a dark oval (the inside of the lower jaw) over a pale balloon (the throat pleats, swollen with water and fish)
+  const jaw = new THREE.SphereGeometry(1, 14, 6); jaw.scale(0.062 * L, 0.012 * L, 0.17 * L); jaw.translate(0, -0.004 * L, 0.19 * L);
+  const pouch = new THREE.SphereGeometry(1, 14, 8); pouch.scale(0.07 * L, 0.055 * L, 0.18 * L); pouch.translate(0, -0.05 * L, 0.17 * L);
+  return { jaw, pouch };
+}
+const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _arr16 = new Float32Array(16);
+
+// ---- humpbacks bubble-net feeding: a ring of bubbles rises, the herring boil inside it, the whales lunge up through it with their
+// mouths open, gulls and kittiwakes pour in, then the whales blow, rest at the surface and sound. About 52 s from the bout's start.
+const BN = { spiral: [0.5, 11.5], rise: 11.5, lunge: 14.8, open: [14.6, 17.4], fall: 18.6, rest: 22, dive: 40, end: 52, birds: [6, 38] };
+function makeBubbleNet(K, c, forced) {
+  const sp = anySpec('humpback'); if (!sp) return null;
+  const L0 = nlife(), B = L0 && L0.bubbleNet;
+  let bout = B ? bubbleBout(B, c.day, (c.seed >>> 0) % SLOT) : null, startClock;
+  if (bout && !forced) startClock = (bout.day + bout.start / 24) * DAY_S;
+  else {   // forced (debug, tests): a bout here and now, 70 m ahead
+    const dx = c.onBoat ? Math.sin(c.h) : c.fx, dz = c.onBoat ? Math.cos(c.h) : c.fz;
+    bout = { x: c.x + dx * 70, z: c.z + dz * 70, yaw: rand() * TAU, n: 4, start: c.hour }; startClock = K.clock() - 0.5;
+  }
+  const C = { x: bout.x, z: bout.z }, RR = rnd(9, 12), n = bout.n, L = sp.length;
+  const herd = new Herd(K.scene, sp, n, { pose: false });
+  const parts = new Particles(K.scene, 700), rings = new Rings(K.scene, 3);
+  const geo = mouthGeometry(L), mat = fxMaterial();
+  const jaw = new THREE.InstancedMesh(geo.jaw, mat, n), pouch = new THREE.InstancedMesh(geo.pouch, mat, n);
+  for (const m of [jaw, pouch]) { m.name = 'encounter-mouth'; m.frustumCulled = false; m.castShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) { writeHidden(m.instanceMatrix.array, i * 16); m.setColorAt(i, m === jaw ? MOUTH : THROAT); } K.scene.add(m); }
+  // each whale: where it breaks the surface, which way it faces, upright or on its side, and where it rests after
+  const W = [];
+  for (let i = 0; i < n; i++) {
+    const a = bout.yaw + i / n * TAU + rnd(-0.4, 0.4), d = i === 0 ? 1.2 : rnd(1.5, RR * 0.35);
+    const side = rand() < 0.3;   // a lateral lunge: on its side, the jaw sweeping across the surface
+    W.push({ lx: C.x + Math.sin(a) * d, lz: C.z + Math.cos(a) * d, yaw: rand() * TAU, side, rs: rand() < 0.5 ? 1 : -1, peak: side ? -1.2 : rnd(-0.9, 0.3),
+      delay: i === 0 ? 0 : rnd(0.05, 0.5), away: a, blowAt: rnd(1, 4), x: C.x + Math.sin(bout.yaw) * RR, y: -24, z: C.z + Math.cos(bout.yaw) * RR, pitch: 0, roll: 0, open: 0, puff: 0, splashed: false, fell: false });
+  }
+  const queue = [];   // bubbles on their way up: [x, z, clock they reach the surface]
+  let lastT = -1e9, emitT = 0, called = 0, lungeHeard = false, ballOn = false;
+  const ball = { x: C.x, z: C.z, formed: true, boil: 1 };
+  const ballSrc = (fx, fz, out) => { if (ballOn && out.length < 12) out.push(ball); };
+  BALL_SOURCES.add(ballSrc);
+  const blow = (x, z) => { const y = K.surf(x, z); parts.burst(30, x, y + 0.4, z, 10, 1, 0.42, 1.8, WHITE, 3.5, 1.5, 0.25); parts.burst(12, x, y + 0.3, z, 5, 2, 0.6, 2.4, FOAM, 1.2, 1.8, 0.6); K.sound.blow(K.vol(x, z, 400)); };
+  const splash = (x, z, big) => { const y = K.surf(x, z); parts.burst(big ? 80 : 36, x, y + 0.2, z, big ? 9 : 6, big ? 5 : 3, big ? 0.45 : 0.32, 1.6, WHITE, 9.8, 0.8, big ? 3.5 : 2); parts.burst(big ? 24 : 10, x, y + 0.1, z, 2.5, big ? 6 : 4, 0.7, 2.2, FOAM, 4, 1.4, big ? 4 : 2); K.sound.splash(K.vol(x, z, 500) * (big ? 1 : 0.6)); };
+  const E = {
+    species: ['humpback', 'herring'], at: C,
+    update(dt, t) {
+      const T = K.clock() - startClock, first = T > lastT;
+      if (T > BN.end) return false;
+      ballOn = T > BN.birds[0] && T < BN.birds[1];
+      const fd = Math.hypot(K.focus.x - C.x, K.focus.z - C.z);
+      if (fd > 1600) return false;
+      // the bubbler swims one turn of a rising spiral round the shoal, breathing out bubbles as it goes
+      if (T > BN.spiral[0] && T < BN.spiral[1] + 0.2) {
+        const u = clamp((T - BN.spiral[0]) / (BN.spiral[1] - BN.spiral[0]), 0, 1), a = bout.yaw + u * TAU * 1.05, y = lerp(-15, -7, u);
+        const w = W[0]; w.x = C.x + Math.sin(a) * RR; w.z = C.z + Math.cos(a) * RR; w.y = y; w.yaw = a + Math.PI / 2; w.pitch = 0.08; w.roll = -0.5;
+        if (first && (emitT -= dt) <= 0 && T < BN.spiral[1]) {
+          emitT = 0.09;
+          parts.burst(3, w.x, w.y + 1, w.z, 3, 0.25, 0.22, -w.y / 3.2, BUBBLE, 0, 0.05, 1.2);
+          queue.push([w.x, w.z, K.clock() + -w.y / 3.2]);
+        }
+      }
+      // bubbles reaching the surface: a boil of foam along the ring
+      const now = K.clock();
+      while (queue.length && queue[0][2] <= now) { const [x, z] = queue.shift(); const y = K.surf(x, z); parts.burst(4, x, y + 0.05, z, 0.8, 0.9, 0.7, 7, FOAM, 0.6, 2.5, 1.2); parts.burst(2, x, y + 0.05, z, 2.4, 0.4, 0.4, 1.2, WHITE, 6, 1, 0.4); }
+      // then the whole ring boils white at once, the moment before the lunge
+      if (first && T > 10.5 && T < BN.lunge && rand() < dt * 30) { const a = rnd(0, TAU), r = RR + rnd(-0.8, 0.8), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; parts.burst(2, x, K.surf(x, z) + 0.05, z, 0.9, 0.8, 0.8, 2.6, FOAM, 1.5, 1.5, 0.8); }
+      if (first && T > 9 && lastT <= 9) rings.spawn(C.x, K.surf(C.x, C.z), C.z, RR - 0.6, RR + 1.8, 7);
+      if (first && T > 12 && lastT <= 12) rings.spawn(C.x, K.surf(C.x, C.z), C.z, RR - 1, RR + 1, 5);
+      // the herring, trapped, flick at the surface inside the ring
+      if (first && T > 8 && T < BN.lunge + 0.3 && rand() < dt * 18) { const a = rnd(0, TAU), r = RR * 0.75 * Math.sqrt(rand()), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; parts.burst(3, x, K.surf(x, z), z, 2.6, 0.8, 0.12, 0.7, SILVER, 9.8, 0.2, 0.4); }
+      if (first && called < 2 && T > (called ? 10 : 4)) { called++; K.sound.whaleCall(K.vol(C.x, C.z, 600)); }   // the feeding call
+      for (let i = 0; i < n; i++) {
+        const w = W[i], Ti = T - w.delay;
+        if (i > 0 && Ti < BN.rise) {   // the others wait under the shoal
+          const a = t * 0.15 + i * 2.1; w.x = C.x + Math.sin(a) * 6; w.z = C.z + Math.cos(a) * 6; w.y = -24; w.yaw = a + Math.PI / 2; w.pitch = 0; w.roll = 0;
+        } else if (Ti >= BN.rise && Ti < BN.lunge) {   // straight up from below, mouths opening as they come
+          const u = (Ti - BN.rise) / (BN.lunge - BN.rise), k = u * u;
+          w.x = lerp(w.x, w.lx, damp(3, dt)); w.z = lerp(w.z, w.lz, damp(3, dt)); w.y = lerp(-24, w.peak - 5, k);
+          w.pitch = lerp(w.pitch, w.side ? 0.7 : 1.4, damp(3, dt)); w.roll = lerp(w.roll, w.side ? w.rs * 1.45 : 0, damp(3, dt));
+        } else if (Ti >= BN.lunge && Ti < BN.fall) {   // the lunge: head and jaws out of the water, the throat filling
+          const u = (Ti - BN.lunge) / (BN.fall - BN.lunge);
+          w.y = w.peak - 5 * (1 - sstep(0, 0.25, u)) - 1.6 * sstep(0.55, 1, u); w.x = w.lx; w.z = w.lz;
+          if (!w.splashed) { w.splashed = true; const nx = w.x + Math.sin(w.yaw) * Math.cos(w.pitch) * L * 0.3, nz = w.z + Math.cos(w.yaw) * Math.cos(w.pitch) * L * 0.3; if (first) splash(nx, nz, true); if (first) rings.spawn(w.x, K.surf(w.x, w.z), w.z, 2, 14, 3); K.witness(E); }
+        } else if (Ti >= BN.fall && Ti < BN.rest) {   // falling back, often onto a flank
+          const u = (Ti - BN.fall) / (BN.rest - BN.fall);
+          w.y = lerp(w.y, -2.6, damp(2.5, dt)); w.pitch = lerp(w.pitch, 0.1, damp(2.2, dt)); w.roll = lerp(w.roll, w.rs * 0.9 * Math.sin(Math.PI * u), damp(3, dt));
+          if (!w.fell && u > 0.15) { w.fell = true; if (first) splash(w.x, w.z, false); }
+        } else if (Ti >= BN.rest && Ti < BN.dive) {   // resting at the surface, drifting apart, blowing
+          const u = (Ti - BN.rest) / (BN.dive - BN.rest), bt = (Ti - BN.rest - w.blowAt) % 7.5;
+          w.x += Math.sin(w.away) * 0.9 * dt; w.z += Math.cos(w.away) * 0.9 * dt; w.yaw = turnTo(w.yaw, w.away, dt * 0.4);
+          w.y = lerp(w.y, -1.7 + 0.7 * Math.sin(Ti * 0.5 + i), damp(1.5, dt)); w.pitch = lerp(w.pitch, 0.05 * Math.cos(Ti * 0.5 + i), damp(2, dt)); w.roll = lerp(w.roll, 0, damp(1.5, dt));
+          if (first && bt >= 0 && bt < dt * 1.01 && Ti - BN.rest > w.blowAt) blow(w.x + Math.sin(w.yaw) * L * 0.3, w.z + Math.cos(w.yaw) * L * 0.3);
+          if (!E.witnessed && u < 0.9) K.witness(E);   // a late arrival still sees them at the surface
+        } else if (Ti >= BN.dive) {   // flukes up and down, one by one
+          const u = clamp((Ti - BN.dive - i * 1.2) / 7, 0, 1);
+          w.x += Math.sin(w.yaw) * 1.6 * dt; w.z += Math.cos(w.yaw) * 1.6 * dt;
+          w.y = lerp(-1.5, -26, u * u); w.pitch = -1.1 * sstep(0.05, 0.45, u);
+        }
+        const fl = K.ground(w.x, w.z) + 3; if (w.y < fl) w.y = fl;
+        // the jaw and throat: open from the rise to the end of the lunge, the throat swelling as the jaw closes on the catch
+        const tO = clamp((Ti - BN.open[0]) / 0.6, 0, 1) * (1 - clamp((Ti - BN.open[1]) / 1.2, 0, 1));
+        w.open = tO; w.puff = clamp((Ti - BN.lunge) / 1.6, 0, 1) * (1 - clamp((Ti - BN.rest) / 10, 0, 1));
+        herd.amp[i] = Ti >= BN.rise && Ti < BN.rest ? 0.15 : 1;
+        herd.stroke(i, dt, Ti >= BN.rise && Ti < BN.rest ? 0.3 : 0.8);
+        herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
+        const o = i * 16;
+        if (w.open > 0.01 || w.puff > 0.05) {
+          writeTRS(_arr16, 0, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1); _mA.fromArray(_arr16);
+          _mB.makeTranslation(0, -0.035 * L, 0.06 * L); _mC.makeRotationX(0.75 * w.open); _mA.multiply(_mB).multiply(_mC);
+          _mA.toArray(jaw.instanceMatrix.array, o);
+          _mB.makeScale(1, 0.35 + 1.1 * w.puff, 1 + 0.25 * w.puff); _mA.multiply(_mB); _mA.toArray(pouch.instanceMatrix.array, o);
+        } else { writeHidden(jaw.instanceMatrix.array, o); writeHidden(pouch.instanceMatrix.array, o); }
+      }
+      if (T >= BN.lunge && !lungeHeard) { lungeHeard = true; K.sound.whaleCall(K.vol(C.x, C.z, 500) * 0.6); }
+      jaw.instanceMatrix.needsUpdate = true; pouch.instanceMatrix.needsUpdate = true;
+      herd.flush(); parts.update(dt); rings.update(dt, K.ocean, t);
+      if (first) lastT = T;
+      return true;
+    },
+    dispose() {
+      BALL_SOURCES.delete(ballSrc); herd.dispose(); parts.dispose(); rings.dispose();
+      for (const m of [jaw, pouch]) { K.scene.remove(m); m.dispose?.(); } geo.jaw.dispose(); geo.pouch.dispose(); mat.dispose();
+    },
+    /** Tests and the north gate: where the show is, how far on, and each whale's height and jaw. */
+    get debug() { return { x: C.x, z: C.z, RR, n, T: K.clock() - startClock, ball: ballOn, whales: W.map((w) => ({ y: +w.y.toFixed(2), open: +w.open.toFixed(2), puff: +w.puff.toFixed(2) })), parts: parts.live }; },
+  };
+  return E;
+}
+
+// ---- an orca pod passing through the fjord: the bull's tall fin, the cows and a calf, surfacing in turns to breathe, where the
+// timetable says the pod is (the clock), so everyone sees them at the same place.
+function makeOrcas(K, c, forced) {
+  const sp = anySpec('orca'); if (!sp) return null;
+  const L0 = nlife(), O = L0 && L0.orcaPass;
+  let at = O ? orcaPassAt(O, K.clock()) : null, fake = null;
+  if (!at || forced) {   // forced: a short pass from 250 m off, across the view
+    const dx = c.onBoat ? Math.sin(c.h) : c.fx, dz = c.onBoat ? Math.cos(c.h) : c.fz, a = { x: c.x + dx * 120 - dz * 250, z: c.z + dz * 120 + dx * 250 };
+    fake = { path: [a, { x: a.x + dz * 1400, z: a.z - dx * 1400 }], t0: K.clock() };
+  }
+  const where = () => {
+    if (fake) { const u = (K.clock() - fake.t0) * 3.4; if (u > 1400) return null; const q = pathPoint(fake.path, u); return { x: q.x, z: q.z, dx: q.dx, dz: q.dz }; }
+    return orcaPassAt(O, K.clock());
+  };
+  const N = (O && O.pod) || 5, herd = new Herd(K.scene, sp, N), parts = new Particles(K.scene, 200);
+  const A = [];
+  for (let i = 0; i < N; i++) {
+    const calf = i === N - 1, bull = i === 0;
+    A.push({ s: bull ? 1.25 : calf ? 0.55 : rnd(0.9, 1.0), lat: calf ? 0 : rnd(-28, 28), back: bull ? rnd(0, 8) : calf ? -6 : rnd(-30, 6),
+      off: calf ? 0.02 : rnd(0, 1), period: rnd(34, 42), x: 0, y: -6, z: 0, yaw: 0, pitch: 0, blown: -1 });
+  }
+  if (N > 2) A[N - 1].lat = A[1].lat + 3.5;   // the calf keeps to its mother's flank
+  let gone = 0;
+  return {
+    species: ['orca'], at: { x: c.x, z: c.z },
+    update(dt, t) {
+      const p = where(); if (!p) return false;
+      const clk = K.clock(), fd = Math.hypot(K.focus.x - p.x, K.focus.z - p.z);
+      if (fd > ((O && O.reach) || 650) * 1.8) { if ((gone += dt) > 3) return false; } else gone = 0;
+      this.at.x = p.x; this.at.z = p.z;
+      const nx = p.dz, nz = -p.dx, yaw = Math.atan2(p.dx, p.dz);
+      let up = 0;
+      for (let i = 0; i < N; i++) {
+        const a = A[i], ph = (clk / a.period + a.off) % 1, sway = 3 * Math.sin(clk * 0.05 + i * 1.7);
+        const tx = p.x + p.dx * a.back + nx * (a.lat + sway), tz = p.z + p.dz * a.back + nz * (a.lat + sway);
+        a.x = lerp(a.x || tx, tx, damp(2, dt)); a.z = lerp(a.z || tz, tz, damp(2, dt)); a.yaw = yaw + 0.05 * Math.sin(clk * 0.2 + i);
+        if (ph < 0.42) {   // three breaths in a row, back and fin out, then a long dive
+          const sub = ph / 0.42 * 3, f = sub % 1, k = Math.floor(sub);
+          a.y = lerp(-3.4, -0.5 * a.s - 0.05, Math.sin(Math.PI * f)); a.pitch = 0.42 * Math.cos(Math.PI * f);
+          if (f > 0.35 && a.blown !== k + Math.floor(clk / a.period) * 3) { a.blown = k + Math.floor(clk / a.period) * 3; const y = K.surf(a.x, a.z); parts.burst(12, a.x + Math.sin(a.yaw) * 2 * a.s, y + 0.3, a.z + Math.cos(a.yaw) * 2 * a.s, 6 * a.s, 0.6, 0.3, 1.2, WHITE, 3, 1.5, 0.2); K.sound.blow(K.vol(a.x, a.z, 350) * 0.5); }
+          if (a.y > -1.3) up++;
+        } else { a.y = lerp(a.y, -6, damp(1, dt)); a.pitch = lerp(a.pitch, 0, damp(2, dt)); }
+        const fl = K.ground(a.x, a.z) + 2; if (a.y < fl) a.y = fl;
+        herd.stroke(i, dt, 1 + (a.s < 0.7 ? 0.5 : 0)); herd.set(i, a.x, a.y, a.z, a.yaw, a.pitch, 0, a.s);
+      }
+      if (up && fd < 400) K.witness();
+      if (K.camera.position.y < -1 && fd < 120 && rand() < dt / 6) K.sound.whistle(0.5);
+      herd.flush(); parts.update(dt);
+      return true;
+    },
+    dispose() { herd.dispose(); parts.dispose(); },
+    get debug() { const p = where(); return { pod: p ? { x: p.x, z: p.z } : null, animals: A.map((a) => ({ x: +a.x.toFixed(1), y: +a.y.toFixed(2), z: +a.z.toFixed(1), s: a.s })) }; },
+  };
+}
+
+// ---- harbour and grey seals hauled out on the Skerries' ledges: lying on the rock, heads up now and then; they slip into the water
+// when someone comes close, bob upright watching from the water ("bottling"), circle a diver, and haul out again when left alone.
+function makeSeals(K, c, forced) {
+  const L0 = nlife(), H = L0 && L0.haulouts; if (!H) return null;
+  const reach = (H.reach ?? 380) + 250;
+  let ledges = H.ledges.filter((q) => Math.hypot(q.x - c.x, q.z - c.z) < reach);
+  if (!ledges.length && forced) { const q = ledgeNear(H, c.x, c.z, 1e9); if (q) ledges = [q]; }
+  if (!ledges.length) return null;
+  const hs = anySpec('seal'), gs = anySpec('greyseal') || hs; if (!hs) return null;
+  const seals = [];
+  for (const q of ledges) {
+    // haul-out spots: low dry rock on and round the ledge, nearest the ledge first
+    const spots = [];
+    for (let k = 0; k < 400 && spots.length < 10; k++) {
+      const a = k * 2.39996, r = Math.sqrt(k) * 1.1; if (r > q.r + 10) break;
+      const x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r, g = K.ground(x, z);
+      if (g < 0.25 || g > 3.2) continue;
+      const sl = Math.hypot(K.ground(x + 1, z) - K.ground(x - 1, z), K.ground(x, z + 1) - K.ground(x, z - 1)) / 2;
+      if (sl < 0.6 && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 2.6)) spots.push({ x, y: g, z });
+    }
+    const kinds = [...Array(q.harbour || 0).fill(0), ...Array(q.grey || 0).fill(1)];
+    kinds.forEach((g, j) => {
+      const s = spots[j] || null, a = q.heading + rnd(-0.9, 0.9), off = { x: q.x + Math.sin(a) * (q.r + rnd(10, 22)), z: q.z + Math.cos(a) * (q.r + rnd(10, 22)) };
+      seals.push({ grey: !!g, q, home: s, water: off, st: s ? 'out' : 'bottle', x: s ? s.x : off.x, y: s ? s.y + 0.15 : -0.5, z: s ? s.z : off.z,
+        yaw: s ? q.heading + Math.PI + rnd(-0.8, 0.8) : rnd(0, TAU), pitch: 0, roll: 0, ph: rnd(0, TAU), tm: rnd(4, 12), calm: 0, path: null });
+    });
+  }
+  const nH = seals.filter((s) => !s.grey).length, nG = seals.length - nH;
+  const herdH = nH ? new Herd(K.scene, hs, nH) : null, herdG = nG ? new Herd(K.scene, gs, nG) : null;
+  seals.forEach((s) => { s.herd = s.grey ? herdG : herdH; });
+  { let ih = 0, ig = 0; for (const s of seals) s.i = s.grey ? ig++ : ih++; }
+  const parts = new Particles(K.scene, 120);
+  let barkT = 4;
+  /** The way from a spot down to the water: along the ledge's lee bearing until the ground is under water (or 25 m). */
+  const toWater = (s) => { for (let d = 2; d < 25; d += 1) { const x = s.x + Math.sin(s.q.heading) * d, z = s.z + Math.cos(s.q.heading) * d; if (K.ground(x, z) < -0.6) return { x, z }; } return { x: s.water.x, z: s.water.z }; };
+  return {
+    species: nG ? ['seal', 'greyseal'] : ['seal'], at: { x: ledges[0].x, z: ledges[0].z },
+    update(dt, t) {
+      const P = K.player.position, aboard = K.onBoat(), F = aboard ? K.boat.position : P, inW = K.player.mode === 'swim' || K.player.mode === 'dive';
+      let dMin = Infinity; for (const q of ledges) dMin = Math.min(dMin, Math.hypot(K.focus.x - q.x, K.focus.z - q.z));
+      if (dMin > reach + 150) return false;
+      if (dMin < 170) K.witness();
+      const scare = aboard ? 30 : inW ? 18 : 15;   // a boat, a swimmer, someone walking on the rocks
+      for (const s of seals) {
+        const dP = Math.hypot(F.x - s.x, F.z - s.z);
+        s.tm -= dt;
+        if (s.st === 'out') {
+          const up = sstep(0.3, 0.9, Math.sin(t * 0.19 + s.ph));
+          s.y = s.home.y + 0.15; s.pitch = 0.08 + 0.32 * up; s.roll = 0.15 * Math.sin(s.ph);
+          s.herd.amp[s.i] = 0.12; s.herd.stroke(s.i, dt, 0.12);
+          if (dP < scare) { s.st = 'slide'; s.path = toWater(s); s.calm = 0; }
+        } else if (s.st === 'slide') {   // galumph down to the water and slip in
+          const ex = s.path.x - s.x, ez = s.path.z - s.z, d = Math.hypot(ex, ez);
+          s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 3); s.x += ex / (d || 1) * 1.7 * dt; s.z += ez / (d || 1) * 1.7 * dt;
+          s.y = Math.max(K.ground(s.x, s.z), -0.4) + 0.2 + 0.12 * Math.abs(Math.sin(t * 6 + s.ph)); s.pitch = -0.15; s.roll = 0;
+          s.herd.amp[s.i] = 0.5; s.herd.stroke(s.i, dt, 1.5);
+          if (d < 1 || K.ground(s.x, s.z) < -0.8) { s.st = 'swim'; s.tm = rnd(3, 6); const y = K.surf(s.x, s.z); parts.burst(18, s.x, y + 0.1, s.z, 3, 1.6, 0.25, 1, WHITE, 9.8, 0.8, 0.6); K.sound.splash(K.vol(s.x, s.z, 160) * 0.6); }
+        } else if (s.st === 'swim' || s.st === 'bottle' || s.st === 'home') {
+          const near = inW && dP < 30;
+          let tx = s.water.x, tz = s.water.z, ty = -1.2, sp = 1.6;
+          if (s.st === 'home') { const w = toWater({ ...s.home, q: s.q, water: s.water }); tx = w.x; tz = w.z; ty = -0.4; }
+          if (near) { const a = t * 0.35 * (s.i % 2 ? 1 : -1) + s.ph; tx = P.x + Math.sin(a) * 5; tz = P.z + Math.cos(a) * 5; ty = clamp(P.y, -10, -0.8); sp = 2.2; }
+          const ex = tx - s.x, ez = tz - s.z, d = Math.hypot(ex, ez);
+          if (s.st === 'bottle' && !near && d < 3) {   // upright at the surface, head out, turned to whoever it is watching
+            s.y = lerp(s.y, -0.5 + 0.07 * Math.sin(t * 1.3 + s.ph), damp(2, dt)); s.pitch = lerp(s.pitch, 1.3, damp(2, dt)); s.yaw = turnTo(s.yaw, Math.atan2(F.x - s.x, F.z - s.z), dt * 0.8);
+            s.herd.amp[s.i] = 0.2; s.herd.stroke(s.i, dt, 0.3);
+            if (s.tm <= 0) { s.tm = rnd(8, 16); const a = rnd(0, TAU); s.water = { x: s.q.x + Math.sin(a) * (s.q.r + rnd(10, 24)), z: s.q.z + Math.cos(a) * (s.q.r + rnd(10, 24)) }; if (K.ground(s.water.x, s.water.z) > -1.5) s.water = { x: tx, z: tz }; s.st = 'swim'; }
+          } else {
+            if (d > 0.5) { s.x += ex / d * sp * dt; s.z += ez / d * sp * dt; s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.5); }
+            s.y = lerp(s.y, ty, damp(1.5, dt)); s.pitch = lerp(s.pitch, 0, damp(3, dt));
+            s.herd.amp[s.i] = 1; s.herd.stroke(s.i, dt, 1);
+            if (s.st === 'swim' && d < 3) { s.st = 'bottle'; s.tm = rnd(8, 16); }
+            if (s.st === 'home' && d < 1.5) { s.st = 'climb'; }
+          }
+          s.calm = dP > 70 ? s.calm + dt : 0;
+          if (s.home && (s.st === 'swim' || s.st === 'bottle') && s.calm > 25 && !near) s.st = 'home';
+          if (s.y > -0.3) s.y = -0.3;
+          const fl = K.ground(s.x, s.z) + 0.4; if (s.y < fl && s.st !== 'climb') s.y = fl;
+        } else if (s.st === 'climb') {   // hauling out: up the rock to its own spot
+          const ex = s.home.x - s.x, ez = s.home.z - s.z, d = Math.hypot(ex, ez);
+          s.yaw = turnTo(s.yaw, Math.atan2(ex, ez), dt * 2.5); s.x += ex / (d || 1) * 0.9 * dt; s.z += ez / (d || 1) * 0.9 * dt;
+          s.y = Math.max(K.ground(s.x, s.z), -0.4) + 0.2 + 0.1 * Math.abs(Math.sin(t * 5 + s.ph)); s.pitch = 0.2;
+          s.herd.amp[s.i] = 0.5; s.herd.stroke(s.i, dt, 1.2);
+          if (d < 0.6) { s.st = 'out'; s.yaw = s.q.heading + Math.PI + rnd(-0.6, 0.6); }
+          if (dP < scare) { s.st = 'slide'; s.path = toWater(s); }
+        }
+        s.herd.set(s.i, s.x, s.y, s.z, s.yaw, s.pitch, s.roll, 1);
+      }
+      if ((barkT -= dt) <= 0) { barkT = vrnd(5, 12); const s = seals[(Math.random() * seals.length) | 0]; K.sound.bark(K.vol(s.x, s.z, 160) * 0.45); }
+      herdH?.flush(); herdG?.flush(); parts.update(dt);
+      return true;
+    },
+    dispose() { herdH?.dispose(); herdG?.dispose(); parts.dispose(); },
+    get debug() { return { ledges: ledges.map((q) => q.id), seals: seals.map((s) => ({ grey: s.grey, st: s.st, x: +s.x.toFixed(1), y: +s.y.toFixed(2), z: +s.z.toFixed(1) })) }; },
+  };
+}
+Object.assign(MAKERS, { bubblenet: makeBubbleNet, orcas: makeOrcas, seals: makeSeals });

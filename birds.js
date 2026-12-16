@@ -244,6 +244,17 @@ export const BIRDS = [
   // not listed in the encyclopedia
   { id: 'chick', kit: 'dive', hidden: true, name: 'Chick', latin: '', call: null, pal: ['#c8c4bc', '#b8b4ac', '#a8a49c', '#3a3a3a', '#d4d0c8', '#6a6660'],
     sh: { s: 0.34, span: 0.35, fat: 1.5, neck: 0.6, beak: 0.7, tail: 0.3 }, F: FL(4, 4, 0.5, 0, 0, 1), stand: -0.4, where: '', facts: [] },
+  // ---- Phase 13 task 2.3: birds of the cold north only (`region`: placed by that region's life table, regions/north/life.js; kept
+  // off BIRD_LIST, so the home encyclopedia, the birding sets and the field notes are as before; seen ones are still recorded).
+  // Appended after the chick so every other bird keeps its index (g) in the kits.
+  { id: 'eider', kit: 'dive', region: 'north', name: 'Common eider', latin: 'Somateria mollissima', call: null, pal: ['#1e1f22', '#f0ede4', '#1a1a1c', '#8f9a7e', '#ece8dc', '#6e6c58'],
+    sh: { s: 0.85, span: 0.72, chord: 0.95, beak: 0.95, depth: 1.7, fat: 1.45, leg: 0.42, neck: 0.72, tail: 0.7 }, F: FL(17, 5, 0.65, 0.05, 0.05, 1.1, 1.2), stand: -0.6,
+    where: 'Rafting on the sea round the Skerries and off the fjord mouth in the cold north.',
+    facts: ['The drake is black and white with a pale green nape; the duck is brown, barred like the weed.', 'Eiders dive for mussels and crabs and swallow them whole, shell and all.'] },
+  { id: 'seaeagle', kit: 'land', region: 'north', name: 'White-tailed eagle', latin: 'Haliaeetus albicilla', call: null, pal: ['#5e4a36', '#4a3a2a', '#1e1a16', '#e8c040', '#c8b898', '#e8c040'],
+    sh: { s: 2.0, span: 1.45, chord: 1.25, beak: 1.1, depth: 1.5, neck: 0.9, tail: 0.75, fork: -0.3 }, F: FL(10, 1.6, 0.5, 0.85, 0.3, 0.6, 1.5), stand: -0.5,
+    where: 'Soaring over the walls of Longfjord in the cold north.',
+    facts: ['Its broad, square wings are over two metres across; sailors call it the flying barn door.', 'It takes fish from the surface with its feet and will rob an otter or a gull of its catch.'] },
 ];
 // The field notes (bird-notes.js, agent birding) give each species its name, Latin name, facts, where it lives and its rarity.
 // The rare visitors (journal group 'rare') are storm-blown or escaped birds: never part of the regular island and sea flocks.
@@ -255,7 +266,7 @@ for (const b of BIRDS) {
 const BY = Object.fromEntries(BIRDS.map((b, i) => [b.id, Object.assign(b, { g: i })]));
 export const BIRD_BY_ID = BY;
 /** Species shown in the encyclopedia. */
-export const BIRD_LIST = BIRDS.filter((b) => !b.hidden);
+export const BIRD_LIST = BIRDS.filter((b) => !b.hidden && !b.region);   // (a region's own birds are not listed yet: Phase 13 task 2.3)
 
 // ---------------------------------------------------------------------------------------------
 // 3. Bodies, shader and kits
@@ -1608,13 +1619,22 @@ const MIX = {
   inshore: { work: ['pelican', 'laughing', 'pelican', 'laughing', 'pelican', 'royaltern'], high: 'frigate' },
 };
 /** The mix of birds that works a bait ball: inshore fry draw pelicans, open-sea balls the region's birds. */
-export const workMixFor = (b) => (b && b.inshore ? 'inshore' : regionAt(b.x, b.z));
-const regionAt = (x, z) => (!isHome() ? 'warm' : z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' : x < -1000 && z < -300 ? 'west' : 'warm');   // (the home sea's areas; elsewhere warm water, 2.5)
+export const workMixFor = (b) => (regionMix() ? 'region' : b && b.inshore ? 'inshore' : regionAt(b.x, b.z));
+const regionAt = (x, z) => (!isHome() ? (regionMix() ? 'region' : 'warm') : z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' : x < -1000 && z < -300 ? 'west' : 'warm');   // (the home sea's areas; elsewhere warm water, 2.5)
+// Phase 13 task 2.3: a region's own sea birds (region.js life().seaBirds, MIX's shape plus near: the followers near land, skim: the
+// skimmers' bird or null for none, commute: the dusk and dawn flights), so the cold north has no boobies or frigatebirds. A region
+// without one (the far coral chain) keeps the warm mix as before; at home this is never read.
+const regionMix = () => { if (isHome()) return null; const L = regionLife(); return L && L.seaBirds && typeof L.seaBirds === 'object' ? L.seaBirds : null; };
+const mixOf = (k) => (k === 'region' ? regionMix() || MIX.warm : MIX[k]);
 const DIP = new Set(['noddy', 'sooty', 'gull', 'kittiwake', 'skua', 'laughing', 'bridled']);
 const HOME_FLIGHT = { home: ['laughing'], atoll: ['frigate', 'pelican', 'royaltern'], volcano: ['wcpigeon'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['tropicbird', 'laughing'], cays: ['noddy', 'laughing', 'royaltern'], kelprock: ['booby', 'noddy'], whalebone: ['audubon', 'masked'] };
 
 /** More birds for an island once its own are placed: fn(Bc, I) with Bc.colony(id, sites, opts) and friends (nestclimb.js adds its nest sites). */
 export const ISLAND_HOOKS = [];
+/** Phase 13 task 2.3: more bait balls for the sea birds to work: fn(fx, fz, out) pushes { x, z, formed: true } records into out
+ *  (encounters.js adds one for a humpbacks' bubble net while it runs, so gulls and kittiwakes come to dive on the herring). Empty
+ *  unless an encounter runs; read with the other sources every half second. */
+export const BALL_SOURCES = new Set();
 export function createBirds({ scene, world, ocean = null, camera, state = null, weather = null, boat = null, player = null, islandLife = null, getFishing = null, schools = null, pelagic = null } = {}) {
   const root = new THREE.Group(); root.name = 'birds'; scene.add(root);
   const kits = {};
@@ -1683,6 +1703,9 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
         else if (b.how === 'perch') Bc.perchers(b.id, cand.filter((p) => p.y > 3), n, { ...opt, gap: 1.5 });
         else if (b.how === 'flock') Bc.airFlock(b.id, n, { orbit: { x: out.x, z: out.z, r: 35, y: top + 10, dy: 5 }, speed: 9, spread: 14, shy: 0, call: b.call, callEvery: 6 });
         else if (b.how === 'fish') Bc.flyers(b.id, diver, n, { orbit: { x: C.x + Math.sin(C.th) * 260, z: C.z + Math.cos(C.th) * 260, r: 70, y: 16, spread: 4, dy: 3 }, every: 7, shy: 8 });
+        // Phase 13 task 2.3: a bird of prey soaring over high ground, circling up in thermals from `above` m over the ground at the
+        // colony's point and gliding on to the next within `r` m (the north's white-tailed eagles along Longfjord's walls)
+        else if (b.how === 'soar') Bc.flyers(b.id, wheeler, n, { orbit: { x: C.x, z: C.z, r: b.r ?? 260, y: Math.max(0, g(C.x, C.z)) + (b.above ?? 80), spread: 10, dy: 6 }, mode: 'thermal', call: b.call, callEvery: 40, shy: 0 });
       }
       Bc.away = false; Bc.region = C.id;
       regionCols.set(C.id, Bc); islandCols.add(Bc);
@@ -1703,7 +1726,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   const count = (kind) => { let n = 0; for (const G of groups) if (G.kind === kind) n++; return n; };
   const countWork = (inshore) => { let n = 0; for (const G of groups) if (G.kind === 'work' && !!G.inshore === inshore) n++; return n; };
   function spawnFollow(reg, nearLand) {
-    const h = boat.heading, list = nearLand ? [['laughing', 'stern'], ['laughing', 'stern'], ['laughing', 'stern']] : MIX[reg].follow;
+    const M = mixOf(reg), h = boat.heading, list = nearLand ? (reg === 'region' ? M.near || M.follow : [['laughing', 'stern'], ['laughing', 'stern'], ['laughing', 'stern']]) : M.follow;
     const G = newGroup('follow', { x: boat.position.x, z: boat.position.z, h, speed: 0, lure: null, lureP: { x: 0, z: 0 }, leaveT: 0, fish: null, fishL: [] });
     list.forEach(([id, role], i) => {
       const th = h + Math.PI + (R() - 0.5) * 1.2, d = 70 + R() * 60;
@@ -1712,7 +1735,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     });
   }
   function spawnWork(b) {
-    const mix = workMixFor(b), M = MIX[mix], n = mix === 'inshore' ? 6 + ((R() * 3) | 0) : 8 + ((R() * 5) | 0);
+    const mix = workMixFor(b), M = mixOf(mix), n = mix === 'inshore' ? 6 + ((R() * 3) | 0) : 8 + ((R() * 5) | 0);
     const G = newGroup('work', { inshore: mix === 'inshore', x: b.x, z: b.z, orbit: { x: b.x, z: b.z, r: 14, y: 13, dy: 3 }, high: { x: b.x, z: b.z, r: 35, y: 34, dy: 5 }, lostT: 0, ldx: 0, ldz: 0 });
     for (let k = 0; k < n; k++) {
       const id = M.work[k % M.work.length], B = BY[id], th = R() * TAU, d = 120 + R() * 220, orR = 8 + R() * 12, dir = R() < 0.5 ? -1 : 1;
@@ -1728,13 +1751,14 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     stats.workSpawned = (stats.workSpawned || 0) + 1;
     return G;
   }
-  function spawnSkim(fx, fz) {
+  function spawnSkim(fx, fz, reg) {
+    const sk = reg === 'region' ? mixOf(reg).skim : 'audubon'; if (!sk || !BY[sk]) return;
     const th = R() * TAU, d = 250 + R() * 350, h = R() * TAU, n = 5 + ((R() * 5) | 0);
     const G = newGroup('skim', { x: fx + Math.sin(th) * d, z: fz + Math.cos(th) * d, hx: Math.sin(h), hz: Math.cos(h), v: 10 });
-    for (let k = 0; k < n; k++) { const ox = (R() - 0.5) * 30, oz = -k * 7 - R() * 6; addSea(G, 'audubon', skimmer, G.x + G.hz * ox + G.hx * oz, 2, G.z - G.hx * ox + G.hz * oz, { ox, oz, yaw: h, oa: R() * TAU }); }
+    for (let k = 0; k < n; k++) { const ox = (R() - 0.5) * 30, oz = -k * 7 - R() * 6; addSea(G, sk, skimmer, G.x + G.hz * ox + G.hx * oz, 2, G.z - G.hx * ox + G.hz * oz, { ox, oz, yaw: h, oa: R() * TAU }); }
   }
   function spawnRaft(x, z, reg, src) {
-    const M = MIX[reg], n = 6 + ((R() * 7) | 0);
+    const M = mixOf(reg), n = 6 + ((R() * 7) | 0);
     const G = newGroup('rest', { x, z, nx: x, nz: z, shy: 32, flushT: 0, src });
     for (let k = 0; k < n; k++) { const th = R() * TAU, r = 2 + R() * 12; addSea(G, M.raft[k % M.raft.length], rester, x + Math.sin(th) * r, 0, z + Math.cos(th) * r, { st: 'sit', fold: 1, ox: Math.sin(th) * r, oz: Math.cos(th) * r }); }
   }
@@ -1746,7 +1770,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     let sx, sz, h;
     if (dusk) { sx = fx + ux * out + uz * lat; sz = fz + uz * out - ux * lat; h = Math.atan2(I.x - sx, I.z - sz); }
     else { sx = I.x + ux * (I.r * 0.8) + uz * lat * 0.5; sz = I.z + uz * (I.r * 0.8) - ux * lat * 0.5; if (hyp(sx - fx, sz - fz) > 900) { sx = fx - ux * out + uz * lat; sz = fz - uz * out - ux * lat; } h = Math.atan2(sx - I.x, sz - I.z) + (R() - 0.5) * 0.5; }
-    const ids = HOME_FLIGHT[I.id] || ['laughing'], id = ids[(R() * ids.length) | 0], B = BY[id], n = 5 + ((R() * 5) | 0);
+    const RM = regionMix(), ids = (RM && RM.commute) || HOME_FLIGHT[I.id] || ['laughing'], id = ids[(R() * ids.length) | 0], B = BY[id], n = 5 + ((R() * 5) | 0);
     const G = newGroup('commute', { x: sx, y: 18 + R() * 14, z: sz, h, v: B.F.speed, I, dusk, start: hyp(sx - I.x, sz - I.z) });
     for (let k = 0; k < n; k++) { const rank = (k + 1) >> 1, side = k % 2 ? 1 : -1; addSea(G, id, commuter, sx - Math.sin(h) * rank * 3.4, G.y, sz - Math.cos(h) * rank * 3.4, { rank, side, yaw: h, fold: 0 }); }
     stats.commuteSpawned = (stats.commuteSpawned || 0) + 1;
@@ -1775,6 +1799,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   function readBalls(fx, fz) {
     _balls.length = 0;
     for (const b of testBalls) _balls.push(b);
+    for (const f of BALL_SOURCES) { try { f(fx, fz, _balls); } catch (e) { console.error(e); } }   // Phase 13 task 2.3
     if (schools && schools.baitBalls) { const L = schools.baitBalls(fx, fz, 1700, _sb); for (let i = 0; i < L.length && _balls.length < 8; i++) { const b = L[i]; if ((b.boil ?? (b.formed ? 1 : 0)) > 0.3) _balls.push(b); } }   // schools.js: birds work a ball while it boils (> 0.3)
     if (pelagic && pelagic.baitBalls) { const L = pelagic.baitBalls(_pb); for (let i = 0; i < L.length && _balls.length < 12; i++) { const b = L[i]; if (hyp(b.x - fx, b.z - fz) < 1700) _balls.push(b); } }
     return _balls;
@@ -1814,7 +1839,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     }
     // open water: shearwaters skimming, storm petrels pattering, rafts resting
     if (openSea && day) {
-      if (count('skim') < 2 && R() < 0.2) spawnSkim(fx, fz);
+      if (count('skim') < 2 && R() < 0.2) spawnSkim(fx, fz, reg);
       // (Wilson's storm petrels patter only as a rare visitor now: birding.js spawns one with spawnVisitor)
       if (count('rest') < 1 && R() < 0.04) { const th = R() * TAU, d = 200 + R() * 300, x = fx + Math.sin(th) * d, z = fz + Math.cos(th) * d; if (world.groundAt(x, z) < -10) spawnRaft(x, z, reg, null); }
     }

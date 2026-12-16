@@ -43,6 +43,9 @@ const PLACES = [
   ['Kelp Sound', 'dive', S.kelpSound.x, S.kelpSound.z, -5],
   ['the Herring Grounds', 'swim', S.herring.x, S.herring.z, null],
   ['off Puffin Stack', 'swim', ...Object.values(toward(SK.stack, SK.sound, SK.stack.rad * 2.4)), null],
+  // Phase 13 task 2.3: the big animals' places
+  ['off a seal ledge', 'swim', P.life.haulouts.ledges[0].x + Math.sin(P.life.haulouts.ledges[0].heading) * 40, P.life.haulouts.ledges[0].z + Math.cos(P.life.haulouts.ledges[0].heading) * 40, null],
+  ['under the Herring Grounds', 'dive', S.herring.x + 200, S.herring.z, -15],
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
@@ -175,6 +178,22 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     const rain = tw.scene.getObjectByName('tw-rain');
     out.sky.snow = +tw.weather.state.snow.toFixed(2); out.sky.uSnow = +rain.material.uniforms.uSnow.value.toFixed(2); out.sky.rain = rain.visible;
     tw.weather.force(null); S.g.day = was.day; S.g.time = was.time; for (let k = 0; k < 5; k++) tw.advance(0.1); }
+  // ---- Phase 13 task 2.3: the big animals are the north's own kinds and play where they belong; Puffin Stack's colony is placed
+  { const E = tw.encounters, L = pkg.life, q = L.haulouts.ledges[0], A = out.animals = {}, PS = pkg.sites;
+    A.kinds = Object.keys(E.regionKinds);
+    const play = (id, x, z, mode, secs) => {
+      window.__twTeleport(x, z, mode, null, 0, 0.12); step(3); E.stop();
+      const forced = E.force(id); let live = 0, dbg = null;
+      for (let k = 0; k < secs * 4; k++) { tw.advance(0.25); if (E.active.includes(id)) { live++; const e = E.get(id); if (e && e.debug) { const d = e.debug; if (id !== 'bubblenet' || !dbg || d.whales.some((w, i) => w.open > dbg.whales[i].open)) dbg = d; } } }
+      const st = E.stats; E.stop(id);
+      return { forced, live: live / (secs * 4), tris: st.tris, draws: st.draws, open: dbg && dbg.whales ? Math.max(...dbg.whales.map((w) => w.open)) : null, seals: dbg && dbg.seals ? dbg.seals.length : null, pod: dbg && dbg.animals ? dbg.animals.length : null };
+    };
+    A.bubblenet = play('bubblenet', PS.herring.x, PS.herring.z, 'swim', 20);
+    A.orcas = play('orcas', PS.basin.x, PS.basin.z, 'swim', 10);
+    A.seals = play('seals', q.x + Math.sin(q.heading) * 120, q.z + Math.cos(q.heading) * 120, 'swim', 6);
+    const st = L.colonies.find((c) => c.id === 'puffin-stack'); window.__twTeleport(st.x + 300, st.z, 'swim', null, 0, 0.12); step(10, 0.2);
+    A.colonies = [...tw.birds._test.regionCols.keys()];
+    A.colonyBirds = [...new Set((tw.birds._test.regionCols.get('puffin-stack')?.agents || []).map((a) => a.B.id))]; }
   // ---- 1. the gated modules
   const ran1 = ranOf();
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
@@ -273,6 +292,13 @@ ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n}
 // Phase 13 task 3.2
 ok(`8. the sky part runs in the north on a night of its own lights, with its own curtains (night ${R.sky.day}: aurora ${R.sky.aurora}, dome ${R.sky.dome}, reflection ${R.sky.refl})`, R.sky.aurora > 0.3 && R.sky.north === 1 && R.sky.dome, JSON.stringify(R.sky));
 ok(`8. the north's weather: the air is set (${R.sky.air && R.sky.air.toFixed(1)} degrees) and a night squall falls as snow`, Number.isFinite(R.sky.air) && R.sky.snow > 0.9 && R.sky.uSnow > 0.9 && R.sky.rain, JSON.stringify(R.sky));
+// Phase 13 task 2.3
+{ const A = R.animals;
+  console.log(`big animals: ${JSON.stringify(A)}`);
+  ok('8. the bubble net, the orcas and the seals are the north\'s encounter kinds', ['bubblenet', 'orcas', 'seals'].every((id) => A.kinds.includes(id)), A.kinds.join(' '));
+  ok(`8. each plays in the north: the whales lunge with their jaws open (${A.bubblenet.open}), the pod (${A.orcas.pod}) and the seals (${A.seals.seals}) are drawn`,
+    A.bubblenet.forced && A.bubblenet.live > 0.9 && A.bubblenet.open > 0.9 && A.orcas.forced && A.orcas.live > 0.9 && A.orcas.pod >= 4 && A.seals.forced && A.seals.live > 0.9 && A.seals.seals >= 3);
+  ok(`8. Puffin Stack's colony is placed (${A.colonyBirds.join(' ')})`, A.colonies.includes('puffin-stack') && ['puffin', 'guillemot', 'kittiwake'].every((id) => A.colonyBirds.includes(id)), A.colonies.join(' ')); }
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
