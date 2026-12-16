@@ -8,6 +8,9 @@
 // ones off the strip are pinned to its edge within 3 km), and a wind arrow with direction and speed in knots on the right.
 // The wind arrow points where the wind blows to, relative to the view, so it reads like a masthead vane; the label says which way
 // it blows from. ocean.wind.dir is used the way ocean.js uses it (the wind vector is (sin dir, cos dir)).
+// Phase 13 (3.1): the waypoint is the map's (map.waypoint: the saved waypoint in this region's local metres, worldchart-rules.js
+// waypointHere), so one in another region (the planner's harbour of a far sea) or a home one seen from away is shown at its
+// global place, through every origin shift, with its distance. Without a map, a home waypoint only, as before.
 // Hidden while any menu, the market, the bag or the map is open (the `hidden` callback), and while the game is paused.
 // Bearings: 0 = north (-z), 90 = east (+x). Size follows the window up to a cap, so it stays small at 4K. Respects safe areas.
 import * as THREE from 'three';
@@ -106,7 +109,7 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
     if (wp) {
       const d = Math.hypot(wp.x - me.x, wp.z - me.z), b = deg(Math.atan2(wp.x - me.x, -(wp.z - me.z)));
       cands.push({ id: 'waypoint', name: fmtDist(d), b, d, color: WAYPOINT, kind: 'wp' });
-      debug.waypoint = { bearing: b, dist: d, rel: wrap(b - view) };
+      debug.waypoint = { bearing: b, dist: d, rel: wrap(b - view), region: (state && state.g && state.g.waypoint && state.g.waypoint.region) || 'home' };
     }
     if (map && map.foundIslands) {
       const isl = [];
@@ -191,7 +194,8 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
       debug.heading = view;
       const me = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
       const wind = (ocean && ocean.wind) || { dir: 0, speed: 0 };
-      const w = state && state.g && state.g.waypoint, wp = w && (!w.region || w.region === 'home') && Number.isFinite(w.x) && Number.isFinite(w.z) ? w : null;
+      const w = state && state.g && state.g.waypoint;
+      const wp = map && 'waypoint' in map ? map.waypoint : w && (!w.region || w.region === 'home') && Number.isFinite(w.x) && Number.isFinite(w.z) ? w : null;   // (Phase 13 3.1: the map's, any region)
       const wkey = wp ? `${Math.round(wp.x)},${Math.round(wp.z)}` : '', aboard = player.mode === 'helm' || player.mode === 'crew' ? 1 : 0;
       let n = map && map.foundIslands ? map.foundIslands.length : 0;
       for (const fn of extraFns) { const l = fn(me); n += l ? l.length * 100 : 0; }

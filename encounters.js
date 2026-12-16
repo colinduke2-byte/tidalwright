@@ -37,6 +37,10 @@
 // regions' (regions/loader.js KNOWN, not the dev ones), their islands put in local metres through the origin (landIslands below).
 // Within LAND_SIGNS of a shore, the last few hours of a watch, land birds (at dawn and dusk) and drifting coconuts (by day, on a
 // voyage) point the way. Mid-ocean there is no land within reach and neither comes.
+// Phase 13 (3.1), a cold coast's signs: land whose package sets a cold sea (look.water.temp under COLD_LAND, the cold north) sends no
+// coconuts. Its birds are puffins carrying fish home; bergy bits drift out from it by day; and once, on a voyage bound for it, the
+// water over the side turns cold. The new kinds answer only within LAND_SIGNS of a cold shore, so near any other land and mid-ocean
+// they roll no number and the open-sea rolls are as they were.
 // The voyage's stores (g.voyage.stores = { water, food } in crew-days, task 3.3) are read and written only through
 // voyageStores() and addStores() below, which tolerate a voyage with no stores yet; with no voyage the trader has nothing to sell.
 import * as THREE from 'three';
@@ -406,6 +410,13 @@ export const SEA_ENCOUNTERS = [
   { id: 'bottle', name: 'A bottle with a note', species: null,
     hint: 'Something glints on the swell now and then.',
     first: 'A corked bottle is bobbing on the swell. Bring her alongside and fish it out.' },
+  // Phase 13 (3.1): the signs of a cold coast (see the header); they say their own lines
+  { id: 'bergybits', name: 'Ice drifting from land', species: null,
+    hint: 'Ice that breaks off a glacier drifts out to sea and melts as it goes.',
+    first: '' },
+  { id: 'seacold', name: 'The sea turning cold', species: null,
+    hint: 'Near a cold coast the water over the side chills your hand.',
+    first: '' },
 ];
 export const SEA_KINDS = {
   pod: { region: EVERYWHERE, chance: 0.006, cooldown: 2400, cond: (c) => day(c.hour) && c.storm < 0.6 && c.water > 40 && (c.onBoat || c.inWater) },
@@ -414,8 +425,11 @@ export const SEA_KINDS = {
   castaway: { region: EVERYWHERE, chance: 0.003, cooldown: 7200, cond: (c) => c.hour > 6 && c.hour < 19 && c.storm < 0.5 && c.onBoat && c.land > 3000 },
   squall: { region: EVERYWHERE, chance: 0.004, cooldown: 3000, cond: (c) => c.storm < 0.8 && c.onBoat },
   landbirds: { region: EVERYWHERE, chance: 0.01, cooldown: 1800, cond: (c) => ((c.hour > 5.5 && c.hour < 9) || (c.hour > 16.5 && c.hour < 19.5)) && c.storm < 0.6 && c.land > 3000 && c.land < LAND_SIGNS },
-  coconuts: { region: EVERYWHERE, chance: 0.04, cooldown: 2400, cond: (c) => c.voyage && day(c.hour) && c.storm < 0.7 && c.onBoat && c.land > 3000 && c.land < LAND_SIGNS },
+  coconuts: { region: EVERYWHERE, chance: 0.04, cooldown: 2400, cond: (c) => c.voyage && day(c.hour) && c.storm < 0.7 && c.onBoat && c.land > 3000 && c.land < LAND_SIGNS && !c.landCold },
   bottle: { region: EVERYWHERE, chance: 0.004, cooldown: 3600, cond: (c) => c.storm < 0.7 && (c.onBoat || c.inWater) },
+  // Phase 13 (3.1): only near a cold shore (c.landCold), so elsewhere they roll nothing
+  bergybits: { region: EVERYWHERE, chance: 0.04, cooldown: 2400, cond: (c) => c.landCold && c.voyage && day(c.hour) && c.storm < 0.7 && c.onBoat && c.land > 3000 && c.land < LAND_SIGNS },
+  seacold: { region: EVERYWHERE, chance: 0.05, cooldown: 20000, cond: (c) => c.landCold && c.voyage && c.bound === c.landRegion && c.storm < 0.8 && c.onBoat && c.land > 6000 && c.land < LAND_SIGNS },
 };
 // ---------------------------------------------------------------------------------------------
 // Phase 12 (2.2): a region's own kinds, from its package's life table, rolled beside SEA_KINDS while that region is current
@@ -553,6 +567,9 @@ export const LAND_SIGNS = 30000;   // metres from a shore within which birds and
 const FAR_ASK = 60000;             // a known region's package is asked for (import(), no frame cost) once its centre is this close
 const farPkgs = new Map();         // id -> package, or null while it is on its way
 const farRegions = () => KNOWN.filter((K) => !K.dev);
+export const COLD_LAND = 8;        // degrees C: a package whose look.water.temp is under this is a cold coast (Phase 13 3.1)
+/** Does this package set a cold sea (the cold north)? Home, the open sea and the coral chain set no temperature. */
+export const coldPkg = (p) => !!(p && p.look && p.look.water && Number.isFinite(p.look.water.temp) && p.look.water.temp < COLD_LAND);
 function askFar(K) {
   if (farPkgs.has(K.id)) return;
   farPkgs.set(K.id, null);
@@ -572,9 +589,18 @@ export function landIslands(x, z) {
     const p = farPkgs.get(K.id);
     if (p === undefined) { askFar(K); continue; }
     if (!p || !p.atlas) continue;
-    for (const I of p.atlas.islands) out.push({ x: cx + I.x, z: cz + I.z, r: I.r || 0, name: I.name || I.id });
+    const cold = coldPkg(p);
+    for (const I of p.atlas.islands) out.push({ x: cx + I.x, z: cz + I.z, r: I.r || 0, name: I.name || I.id, cold, region: K.id });
   }
   return out;
+}
+/** The nearest shore from local (x, z): { d } metres (as landDistance), whether it is a cold coast and the region it belongs to. */
+export function landNear(x, z) {
+  const P = regionPkg(), inRegion = !P || !P.open;
+  let d = Infinity, best = null;
+  for (const I of landIslands(x, z)) { const e = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (e < d) { d = e; best = I; } }
+  if (!best) return { d: Infinity, cold: false, region: null };
+  return { d: Math.max(0, d), cold: inRegion ? coldPkg(P) : !!best.cold, region: inRegion ? (P ? P.id : null) : best.region || null };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -769,7 +795,10 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
       // A co-op guest sees the host's encounters; its own only when it is far from the host (the host does not see those).
       if (simT - followAt < 3 && (!hostAt || Math.hypot(c.x - hostAt[0], c.z - hostAt[1]) < FAR_FROM_HOST)) return;
       const away = seaTable(c);   // Phase 11 (3.4): the open-sea table away from home; at home exactly as before
-      if (away) { c.land = landDistance(c.x, c.z); c.voyage = !!(state.g.voyage && typeof state.g.voyage === 'object'); }
+      if (away) {
+        const L = landNear(c.x, c.z), v = state.g.voyage;
+        c.land = L.d; c.landCold = L.cold; c.landRegion = L.region; c.voyage = !!(v && typeof v === 'object'); c.bound = c.voyage ? v.to || null : null;   // (landCold, landRegion, bound: Phase 13 3.1)
+      }
       const table = away ? SEA_KINDS : KINDS, roll = away ? seaRoll : rand;
       const RK = away ? regionKinds() : null, ids = RK ? Object.keys(table).concat(Object.keys(RK)) : Object.keys(table);   // Phase 12 (2.2)
       for (const id of ids) {
@@ -818,7 +847,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   K.landAt = (x, z) => {
     if (landAt) return landAt(x, z);
     let best = null, bd = LAND_SIGNS;
-    for (const I of landIslands(x, z)) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id }; } }
+    const P = regionPkg(), here = !P || !P.open ? coldPkg(P) : null;   // (in a region its own sea says; on the open sea each island's)
+    for (const I of landIslands(x, z)) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id, cold: here ?? !!I.cold }; } }
     return best;
   };
   // E and the prompt: one layer in front of the others, answering only while an open-sea encounter offers something here.
@@ -1728,7 +1758,8 @@ function makeLandBirds(K, c, forced) {
       mesh.instanceMatrix.needsUpdate = true;
       if (!said) {
         said = true; K.witness();
-        say(K, `Land birds are flying low and straight ${relWords(brg, bowBearing(K.boat.heading || 0))}. Land lies that way.`);
+        const rel = relWords(brg, bowBearing(K.boat.heading || 0));
+        say(K, land.cold ? `Puffins are flying low and straight ${rel}, their beaks full of fish. Land lies that way.` : `Land birds are flying low and straight ${rel}. Land lies that way.`);
         E.outcome = 'pointed';
       }
       return fromFocus(K, C0.x, C0.z) < 700 && E.t < 90;
@@ -1821,8 +1852,60 @@ function makeBottle(K, c, forced) {
   return E;
 }
 
+// ---- ice drifting from a cold coast (Phase 13 3.1): a few lumps of glacier ice across the bow, carried out from the nearest shore ----
+// Said against the bow, as the coconuts are. Most of each lump is under the water; one draw for all of them.
+function makeBergyBits(K, c, forced) {
+  const land = K.landAt(c.x, c.z); if (!land) return null;
+  const vx = land.x - c.x, vz = land.z - c.z, l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l;
+  const brg = bearingOf(ux, uz), n = 3 + Math.floor(rand() * 4);
+  const geo = new THREE.IcosahedronGeometry(1, 0); geo.scale(1.3, 0.8, 1); geo.computeVertexNormals();
+  const mat = makeToonMaterial({ color: '#dceef2', key: 'enc-bergybits' });
+  const mesh = new THREE.InstancedMesh(geo, mat, n); mesh.name = 'encounter-bergybits'; mesh.frustumCulled = false; K.scene.add(mesh);
+  const at = seaPoint(c, rnd(45, 90), rnd(-14, 14));
+  const N = Array.from({ length: n }, () => ({ dx: rnd(-14, 14), dz: rnd(-14, 14), ph: rand() * TAU, s: rnd(0.8, 2.2), yaw: rand() * TAU }));
+  let said = false;
+  const E = {
+    species: [], at, outcome: null, bearing: Math.round(brg), land: land.name || null,
+    update(dt) {
+      at.x -= ux * 0.15 * dt; at.z -= uz * 0.15 * dt;   // carried out from the land
+      const a = mesh.instanceMatrix.array;
+      for (let i = 0; i < n; i++) {
+        const q = N[i], x = at.x + q.dx, z = at.z + q.dz;
+        writeTRS(a, i * 16, x, K.surf(x, z) - 0.35 * q.s, z, q.yaw, 0.12 * Math.sin(E.t * 0.5 + q.ph), 0.1 * Math.sin(E.t * 0.4 + q.ph), q.s);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      const d = fromFocus(K, at.x, at.z);
+      if (!said && d < 200) {
+        said = true; K.witness();
+        say(K, `Bergy bits are drifting past, lumps of glacier ice riding low in the water. Land lies ${relWords(brg, bowBearing(K.boat.heading || 0))}.`);
+        E.outcome = 'pointed';
+      }
+      return !(E.t > 20 && d > 450) && E.t < 240;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() { K.scene.remove(mesh); geo.dispose(); mat.dispose(); mesh.dispose?.(); if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
+// ---- the sea turning cold (Phase 13 3.1): once, on a voyage bound for a cold coast. Nothing to see; a line to read ----
+function makeSeaCold(K, c, forced) {
+  const at = { x: c.x, z: c.z };
+  let said = false;
+  const E = {
+    species: [], at, outcome: null,
+    update() {
+      if (!said) { said = true; K.witness(); say(K, 'The water over the side has turned cold enough to ache, and the air with it. A cold coast is not far off.'); E.outcome = 'felt'; }
+      return E.t < 3;
+    },
+    shift(sx, sz) { at.x -= sx; at.z -= sz; },
+    dispose() { if (!E.outcome) E.outcome = 'missed'; },
+  };
+  return E;
+}
+
 Object.assign(MAKERS, { pod: makePod, seatrader: makeSeaTrader, derelict: makeDerelict, castaway: makeCastaway, squall: makeSquall,
-  landbirds: makeLandBirds, coconuts: makeCoconuts, bottle: makeBottle });
+  landbirds: makeLandBirds, coconuts: makeCoconuts, bottle: makeBottle, bergybits: makeBergyBits, seacold: makeSeaCold });
 
 // ---------------------------------------------------------------------------------------------
 // Phase 13 (2.3): the cold north's makers (the timetables and kinds are above, by regionKindsOf)

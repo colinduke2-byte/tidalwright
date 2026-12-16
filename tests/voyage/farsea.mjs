@@ -85,7 +85,7 @@ const approachKeys = CORAL.approaches.map((a) => `coral:${a.id}`);
   ok('a save that owns the chart puts the chain on a chart made after it (creative mode, an old save)', (() => {
     const s3 = createGameState(); s3.newGame(); s3.g.charts = ['farcoral']; createWorldChart({ state: s3, boat: { position: { x: 0, z: 0 } } });
     return R.regionState(s3.g.chart, 'coral') === 'charted'; })());
-  ok('the home charts are as they were (no region)', CHARTS.filter((x) => x.id !== 'farcoral').every((x) => !x.region));
+  ok('the home charts are as they were (no region)', CHARTS.filter((x) => x.id !== 'farcoral' && x.id !== 'farnorth').every((x) => !x.region));   // (farnorth: Phase 13 3.1, the cold north's chart)
 }
 
 // ---- 3. coming into a region ------------------------------------------------------------------------------------------------------

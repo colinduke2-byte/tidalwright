@@ -3277,3 +3277,46 @@ splash, and a wave ring that runs down the fjord clipped to the water and knocks
   rows in their own block. New tests: tests/region/north-ice.mjs (node), tests/region/north-ice-shots.mjs (browser shots).
 - Left out: the fallen blocks at the front are not solid; swimmers and divers are not blocked by ice; the slab appears out of
   the static wall (the wall mesh does not lose it); pack ice is task 3.3 (`ICE.pack` is null, `addObstacleSource` is reusable).
+
+## Phase 13 task 3.1
+The voyage north and back: hearing of the north, its chart, the planner both ways, the signs of a cold coast, the compass's
+region waypoints, and the first tested return voyage.
+- **Hearing of it (town.js, rumour only):** `FAR_RUMOURS` gains the cold north. A rumour may now carry `from` (a day): Tam has not
+  heard of the north before day 10, so the home rumour pool is as it was until then; from that day he tells it first. When both far
+  seas are untold he tells them in list order (the chain, then the north the next day); the random number is drawn as before, so a
+  day with one far rumour picks as before. Hearing it emits `heardOf` ('north', 'heard').
+- **Its chart (charts.js):** "Chart of the cold north", 480 coins, `region: 'north'`. A far chart may carry `whole` (what the
+  market's line says it puts on the world chart); the chain's line is unchanged.
+- **The planner (worldchart.js):** the north's three approaches come from its package as the chain's do (no change was needed).
+  The way home was broken: away from home the planner described the home sea from the map's found islands, which there are the
+  current region's, so from the north it offered the north's own islands at home coordinates under the home sea's name. Away from
+  home it now offers the home package's harbours (Driftwood Key, Gullhaven) and then the home islands the save's home fog
+  (`state.g.explored`, its `;i=` list) has found. At home it is unchanged.
+- **Where the planner thinks she is (worldchart.js):** its "me" read `state.g.world.origin`, which is written only when the game
+  saves, so away from home between saves the planner's distance and bearing and the route log's points were off by the shifts
+  since the last save (the browser test caught 106 km for a 127 km passage). It now reads the live origin (origin.js `ORIGIN`).
+  At home both are 0, so nothing changes there; the route log of a voyage is now drawn where she sailed.
+- **Signs of a cold coast (encounters.js, open-sea table):** a package whose `look.water.temp` is under `COLD_LAND` (8 °C; the
+  north's is 4) is a cold coast. `landNear(x, z)` gives the nearest shore's distance (the same number as `landDistance`), whether
+  it is cold and its region; each check away from home adds `c.landCold`, `c.landRegion` and `c.bound` (the voyage's `to`). Near a
+  cold coast: no coconuts; the land birds are puffins carrying fish; two new kinds, **Ice drifting from land** (`bergybits`, by
+  day, on a voyage, a few lumps of glacier ice in one draw, said against the bow and pointing at the land) and **The sea turning
+  cold** (`seacold`, once on a voyage bound for that coast, a line and nothing drawn). Both conditions test `c.landCold` first, so
+  anywhere else they roll no number: the seeded open-sea runs near the chain and mid-ocean in tests/voyage/farsea.mjs give the
+  same counts as on main. The journal's open-sea list has ten entries.
+- **The compass (compass.js):** shows the map's waypoint (`map.waypoint`, already the save's waypoint in this region's local
+  metres through `waypointHere`), so the planner's harbour in a far sea, and a home waypoint seen from away, show on the strip
+  with their distance through every origin shift (the Phase 12 gap). Without a map it shows a home waypoint only, as before.
+- **Home changes:** from day 10 Tam tells of the north once (the pool has one more entry from then on). The Charts tab lists one
+  more chart. A far waypoint now shows on the compass at home (it was left off). Nothing else: trace IDENTICAL, the home encounter
+  table hash unchanged (tests/voyage/encounters.mjs), home-same ALL PASS.
+- **Coral changes:** none in play. The coral rumour, chart text, coconuts, land birds and the seeded open-sea counts near the chain
+  are as on main (farsea.mjs). Two existing test lines name the new entries (said here as the rules ask): farsea.mjs's "the home
+  charts are as they were" leaves out `farnorth` beside `farcoral`; chart.mjs's open-sea table list adds `bergybits,seacold`.
+- Tests: new tests/voyage/farsea-north.mjs (node, about 4 s): the rumour on the real town, the chart, arrival, the planner's way
+  home from the north, the compass, the cold signs (forced and over 3000 seeded checks near the north, bound there and bound home,
+  near the chain and mid-ocean). New tests/region/voyage-north.mjs (one browser, long): home to Ravenhithe on a watch and back
+  home, by real clicks at the tavern and on the World chart, with the compass checked at each end and half way.
+- Left for Colin's PC: the passage north and back in real time, with the signs seen on the last day; the bergy bits' look (white
+  toon lumps, 1 to 3 m, most of each under the water) judged by eye. The planner still lists home harbours by island centre (as at
+  home), so "Set waypoint" on Gullhaven points at the town, not an anchorage.
