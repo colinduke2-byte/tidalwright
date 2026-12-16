@@ -3253,3 +3253,20 @@ held for Colin: not to merge before he reads it).
   fish prepared elsewhere; the hot drink and the other dishes need a fire or a stove, and Ravenhithe has no cooking station of its own
   (the hall fire warms but does not cook). Both for Colin. The halibut dish and the halibut line wait on task 1.4's species ids
   (`halibut`, `greenlandhalibut`, `haddock`, `saithe`); cooking.js reads `species/index.js` NORTH when it exists.
+
+## Phase 13 task 2.2
+Icebergs and the Ice Wall (ice.js, global; regions/north/ice.js holds the `ICE` record). Bergs are a closed-form function of the
+game clock: one calving at the front every 300 s, every third one makes a berg that drifts out on the ebb (slower on the flood),
+grounds on the Sill's inner slope for 5 to 14 hours when it is too deep for the water ahead, melts and fades after about a week.
+Two players see each berg in the same place at any frame rate. Shapes are unions of faceted convex pieces (blocky, dome, tabular,
+wedge, pinnacle) with a lumpy keel 1.5 to 2.8 times the height above water: white above, blue in the cracks and fresh breaks, a
+wet turquoise notch at the waterline, a pale turquoise glow below. Near models (up to 3 within 700 m) are built in frame-ledger
+slices (taker `north-ice`), far models are about 200 triangles. The calving show: a slab topples off the front and sinks, a
+splash, and a wave ring that runs down the fjord clipped to the water and knocks a boat once as it passes.
+- Home changes: damage.js gains `OBSTACLE_SOURCES` / `addObstacleSource(fn)` and an `obstacleTick` after `boatTick`; with no
+  source registered (home, coral) it returns at once. `hit()` takes an optional sentence. Trace IDENTICAL, damage tests unchanged.
+- Coral changes: none.
+- Outside the listed files: regions/north/systems.js (installs the `ice` part), regions/modules.js (`ice.js` row), north-gate
+  rows in their own block. New tests: tests/region/north-ice.mjs (node), tests/region/north-ice-shots.mjs (browser shots).
+- Left out: the fallen blocks at the front are not solid; swimmers and divers are not blocked by ice; the slab appears out of
+  the static wall (the wall mesh does not lose it); pack ice is task 3.3 (`ICE.pack` is null, `addObstacleSource` is reusable).

@@ -27,6 +27,7 @@ const { default: P } = await import('../../regions/north/region.js');
 const LY = await import('../../regions/north/layout.js');
 const { WRECKS: HOME_WRECKS } = await import('../../regions/home/wrecks.js');
 const S = P.sites, FJ = LY.FJORD, SK = LY.SKERRIES;
+const { createIceClock } = await import('../../ice.js');   // Phase 13 task 2.2
 const toward = (p, q, d) => { const k = d / Math.hypot(q.x - p.x, q.z - p.z); return { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }; };
 
 // The places the player is put, region-local metres: [name, mode, x, z, depth below the surface for a diver (null: on the surface
@@ -52,6 +53,9 @@ const PLACES = [
   ['the boat shed', 'walk', P.town.shed.door.x, P.town.shed.door.z, null],
   // Phase 13 task 2.5: the fish quay stall's ground
   ['the fish quay stall', 'walk', P.town.stall.x, P.town.stall.z, null],
+  // Phase 13 task 2.2: beside an iceberg out in the fjord and down by its keel (where one is at 10:00 on day 1, from the game clock)
+  ...(() => { const C = createIceClock(P.ice, P.seabed), t = 10 * 50, k = C.alive(t).find((j) => { const w = C.at(j, t); return !w.grounded && w.s > 1500 && w.s < 5000; }), w = C.at(k, t), q = C.spec(k), d = q.a * w.m * 1.3 + 25;
+    return [['beside an iceberg', 'swim', w.x + d, w.z, null], ['by an iceberg\'s keel', 'dive', w.x - d, w.z, -12]]; })(),
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
@@ -210,6 +214,8 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
   out.gated = Object.keys(ran1).length; out.layers = G.gateStats().layersSteppedAside - lay0;
   out.regionEnd = Rg.REGION.id;
+  // Phase 13 task 2.2: the ice runs in the north (bergs in the fjord, far models drawn, the near one by the keel built)
+  { const I = tw.regionLoader.regions.get('north').sys?.ice; out.ice = I ? { bergs: I.bergs.length, far: I.bergs.filter((b) => b.far).length, built: I.bergs.filter((b) => b.built).length } : null; }
   return out;
 }, [PLACES, HW, FIND]);
 
@@ -311,6 +317,8 @@ ok(`8. the north's weather: the air is set (${R.sky.air && R.sky.air.toFixed(1)}
     A.bubblenet.forced && A.bubblenet.live > 0.9 && A.bubblenet.open > 0.9 && A.orcas.forced && A.orcas.live > 0.9 && A.orcas.pod >= 4 && A.seals.forced && A.seals.live > 0.9 && A.seals.seals >= 3);
   ok(`8. Puffin Stack's colony is placed (${A.colonyBirds.join(' ')})`, A.colonies.includes('puffin-stack') && ['puffin', 'guillemot', 'kittiwake'].every((id) => A.colonyBirds.includes(id)), A.colonies.join(' ')); }
 ok(`8. the stall and the boat shed are installed and the north's: the shed's E is tagged north, no coral shed answers, the stall opens as the north's`, R.trade.installed && R.trade.shed && !R.trade.coralShed && R.trade.opens, JSON.stringify(R.trade));
+// Phase 13 task 2.2
+ok(`the ice runs in the north: ${R.ice ? `${R.ice.bergs} bergs, ${R.ice.far} far models, ${R.ice.built} near` : 'no ice system'}`, !!R.ice && R.ice.bergs >= 5 && R.ice.far >= 3 && R.ice.built >= 1);
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
