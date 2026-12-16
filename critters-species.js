@@ -119,4 +119,18 @@ export default [
     body: { plan: 'shell', deep: 0.8, wide: 1.2, colors: { dorsal: '#e2d8c0', flank: '#ece4d0', belly: '#2fa890', fin: '#3aa0c8' },
       pattern: [{ type: 'bands', at: [0.25, 0.4, 0.55, 0.7], width: 0.05, curve: 0.2, colour: '#bcb298' }, { type: 'gradient', from: 0.1, to: 0.5, colour: '#3a70d0', strength: 0.5 }] },
   },
+  // Phase 13 task 1.4: an animal for the cold north. Nothing at home spawns it (it is not in the home species list).
+  {
+    id: 'kingcrab', name: 'Red king crab', latin: 'Paralithodes camtschaticus',
+    zones: ['deep', 'kelp'], depth: [8, 200], time: 'any', rarity: 'uncommon',
+    size: [0.15, 0.24], price: null, catch: NO_CATCH, school: null, behaviour: 'crawl', protected: 'Red king crabs are protected here. Leave it to walk on.',
+    facts: [
+      'The red king crab is a giant of the cold sea: its legs can span well over a metre.',
+      'It was brought to the Barents Sea in the 1960s, and it has spread along the coast of Norway since then.',
+      'Spines cover its shell and legs, and it is red-brown only until it is cooked, when it turns bright red.',
+    ],
+    body: { plan: 'crab', deep: 1.05, colors: { dorsal: '#a8402e', flank: '#c4604a', belly: '#f0d8c4', fin: '#a8402e' }, eyeColour: '#14161a',
+      parts: { legs: { len: 1.3, w: 0.06 } },
+      pattern: [{ type: 'spots', size: 0.05, fill: 0.5, bottom: 0.2, colour: '#f0d4b0' }, { type: 'tips', colour: '#f2e2c8', from: 0.8 }] },
+  },
 ];

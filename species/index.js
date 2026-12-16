@@ -18,10 +18,11 @@ import batch5 from './batch5.js';
 import batch6 from './batch6.js';
 import caribbean from './caribbean.js';   // Phase 8: the Caribbean batch (the species the home sea was missing)
 import farcoral from './farcoral.js';   // Phase 8: Indo-Pacific species, kept in the data but out of the home sea (see FAR_CORAL below)
+import north from './north.js';   // Phase 13: northern species, kept in the data but out of the home sea and the far coral chain (see NORTH below)
 import { attachJournal } from './journal-notes.js';   // Phase 8: field journal entries (recognise, Dr Quayle's note) merged into the species they describe
 import crater from '../islands-extra/crater-species.js';   // the Emberpeak crater lake (agent T): caught on the lake's hand line, never in the sea
 
-export const GROUPS = { reef, kelp, open, deep, wreck, flats, 'sharks-rays': sharksRays, misc, batch1, batch2, batch3, batch4, batch5, batch6, caribbean, crater, farcoral };
+export const GROUPS = { reef, kelp, open, deep, wreck, flats, 'sharks-rays': sharksRays, misc, batch1, batch2, batch3, batch4, batch5, batch6, caribbean, crater, farcoral, north };
 
 // The Phase 3 species keep their old order at the front of the list: sealife.js seeds each population from its index,
 // so this keeps their sizes and starting places as they were. Everything else follows in file order.
@@ -39,7 +40,10 @@ export const GROUP_OF = Object.fromEntries(sorted.map((x) => [x.e.id, x.group]))
  *  spawns, fishes or lists them in the home sea. Phase 11 puts them in the far coral chain region. Old ids: species/legacy.js. */
 export const FAR_CORAL = attachJournal(farcoral);
 // Phase 8: attachJournal puts each species' field journal entry (recognise, behaviour, Dr Quayle's note) on it as `journal`.
-export default attachJournal(sorted.filter((x) => x.group !== 'farcoral').map((x) => x.e));
+/** The northern species (Phase 13: the fjord, the skerries, the kelp sound): in the data and checked by the validator, but not in the default
+ *  list, so they never spawn, fish or list at home or in the far coral chain. The north package's life.species names them. */
+export const NORTH = attachJournal(north);
+export default attachJournal(sorted.filter((x) => x.group !== 'farcoral' && x.group !== 'north').map((x) => x.e));
 
 // Phase 12 (task 1.4): species by region. A region package's `life.species` is null (the home rules: the default list above,
 // FAR_CORAL left out) or a list of names, each a group of GROUPS ('farcoral', 'reef', 'batch2' ...) or one species id. The list

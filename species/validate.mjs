@@ -11,10 +11,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const THREE_URL = pathToFileURL(join(ROOT, 'vendor/three.module.js')).href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { if (s === 'three') return { url: ${JSON.stringify(THREE_URL)}, shortCircuit: true }; return n(s, c); }`));
 const R = await import(pathToFileURL(join(ROOT, 'fishrig.js')).href);
-const { default: HOME_DATA, FAR_CORAL, GROUP_OF, GROUPS } = await import(pathToFileURL(join(ROOT, 'species/index.js')).href);
+const { default: HOME_DATA, FAR_CORAL, NORTH, GROUP_OF, GROUPS } = await import(pathToFileURL(join(ROOT, 'species/index.js')).href);
 // Phase 12 (1.4): the far coral species (out of the home list) are checked too. They live in another sea, so they are left out of
 // the home zone loads below.
-const DATA = [...HOME_DATA, ...FAR_CORAL], FAR_IDS = new Set(FAR_CORAL.map((e) => e.id));
+const DATA = [...HOME_DATA, ...FAR_CORAL, ...NORTH], FAR_IDS = new Set([...FAR_CORAL, ...NORTH].map((e) => e.id));
 
 const args = process.argv.slice(2), LIST = args.includes('--list'), QUIET = args.includes('--quiet');
 const files = args.filter((a) => !a.startsWith('--')).map((f) => basename(f, '.js'));
