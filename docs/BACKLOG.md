@@ -2868,6 +2868,12 @@ POLARS carry her rows, voyage-polars.json her table. Existing tune keys only, oc
   tests/voyage/polars.mjs (in irons, a table 0 and a real speed under 0.05 m/s match). New: tests/fleet/fjordboat-shots.mjs,
   tests/fleet/fjordboat-save-node.mjs.
 - Left for Colin's PC: a look at her under way at the helm, the yard swinging round in a tack and a gybe, and the oars.
-- Gaps: the yard is braced by ocean.js's boom angle, so on a run it comes round only as far as the sheet eases (SHEET_MAX, about
-  86 degrees), not quite square; the braces, tack and sheet are redrawn each frame straight from the cloth, with no slack. Task
+- Gaps: the braces, tack and sheet are redrawn each frame straight from the cloth, with no slack. Task
   2.7 builds her through `boatKit`, which shapes her sail through ship.js shapeSail, so the yard's bracing comes with it.
+
+## Phase 13 task 1.5b: the fjord boat's look
+- Her lapstrake planking reads at the helm and chase-camera distance: ship.js buildSmallSkin takes an optional `lapShade`
+  (only fjordboat.js passes it): each strake its own shade (8%), the top 30% of a plank in the shadow of the lap above it (62%),
+  and the lap's lower edge darker (40%). Every other tier's model is bit-identical (positions and colours hashed, tiers 0 to 14).
+- On a run the yard comes on round to square: from a boom angle of 1.2 rad to ocean.js's SHEET_MAX (1.5) the drawn yard eases
+  to PI / 2 (fjordboat.js `RUN0`). Drawing only; the trace is IDENTICAL.
