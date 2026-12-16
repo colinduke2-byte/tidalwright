@@ -232,7 +232,7 @@ const n3 = (x, y, z) => (N(x + z * 0.71, y - z * 0.37) + N(y + 5.1, z - x * 0.53
  */
 export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
-  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv);
+  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv), cutA = new Float32Array(nv);
   const { a, b, H, D, type } = q, size = Math.max(a, b), nDn = 2.3, o = r() * 50;
   const pn = (th, f, s = 0) => 1.6 * n3(Math.cos(th) * f + o + s, Math.sin(th) * f - o * 0.7, s * 0.37 + o * 0.13);   // noise round the berg
   const wrap = (x) => x - TAU * Math.floor((x + Math.PI) / TAU);
@@ -319,6 +319,21 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
     if ((i & 511) === 511) yield* step();
   }
   yield* step();
+  // 3b. fracture planes: where it broke, clean flat faces with hard edges among the worn parts. One or two near-vertical walls (a
+  // fresh blue face) and one or two steeper cuts through a shoulder of the top; each shaves off what stands beyond it, above the
+  // waterline only (the notch and the keel keep their shape)
+  { const nCut = 2 + Math.floor(r() * 3), sup = (n) => { let m = -1e9; for (let i = 0; i < nv; i++) if (pos[i * 3 + 1] > 0.5) m = Math.max(m, pos[i * 3] * n.x + pos[i * 3 + 1] * n.y + pos[i * 3 + 2] * n.z); return m; };
+    for (let c = 0; c < nCut; c++) {
+      const wall = c < 1 + (r() < 0.5 ? 1 : 0), th = r() * TAU, ny = wall ? mix(-0.08, 0.12, r()) : mix(0.35, 0.6, r()), h = Math.sqrt(1 - ny * ny);
+      const n = { x: Math.cos(th) * h, y: ny, z: Math.sin(th) * h }, lim = sup(n) * (wall ? mix(0.8, 0.9, r()) : mix(0.88, 0.95, r()));
+      for (let i = 0; i < nv; i++) {
+        const y = pos[i * 3 + 1]; if (y < 0.4 || sp.v[i * 3 + 1] < 0) continue;
+        const d = pos[i * 3] * n.x + y * n.y + pos[i * 3 + 2] * n.z - lim; if (d <= 0) continue;
+        const k = sm(0.4, 2.6, y);
+        pos[i * 3] -= n.x * d * k; pos[i * 3 + 1] -= n.y * d * k; pos[i * 3 + 2] -= n.z * d * k; cutA[i] = Math.max(cutA[i], wall ? 1 : 0.5);
+      }
+      yield* step();
+    } }
   // 4. how hollow each corner is (the mean of its neighbours, outward of it, in metres), and its smoothed normal
   const sn = new Float32Array(nv * 3);
   { const sum = new Float32Array(nv * 3), cnt = new Float32Array(nv);
@@ -342,6 +357,7 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
     ta.lerp(COL.shade, 0.3 * sm(H * 0.45, 0.5, y) * (1 - sm(0.3, 0.8, ny)));               // the lower walls a little bluer
     const dry = sm(0.6, 2.2, y);                                                           // (no crack blue in the wet notch)
     ta.lerp(COL.crack, 0.85 * sm(0.35, 0.8, hol) * dry).lerp(COL.deep, 0.6 * sm(0.8, 1.6, hol) * dry);   // cracks and hollows
+    ta.lerp(COL.fresh, 0.75 * cutA[i] * (1 - sm(0.45, 0.85, ny)));                        // fresh breaks: a cleaner blue
     ta.lerp(COL.wet, 0.45 * sm(2.4, 0.4, y));                                              // the wet sheen near the water
     ta.lerp(COL.wet, 0.6 * sm(0.9, -0.2, y) * (1 - sm(-0.6, -2.4, y)));                    // the notch, soft turquoise
     const dd = clamp(-y / D, 0, 1);
@@ -359,7 +375,7 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
     if (aboveOnly && Math.max(y0, y1, y2) < -2) continue;
     e1.set(pos[i1 * 3] - pos[i0 * 3], y1 - y0, pos[i1 * 3 + 2] - pos[i0 * 3 + 2]); e2.set(pos[i2 * 3] - pos[i0 * 3], y2 - y0, pos[i2 * 3 + 2] - pos[i0 * 3 + 2]);
     nn.crossVectors(e1, e2).normalize();
-    const j = 1 + 0.03 * N(Math.round(nn.x * 6) * 1.7 + Math.round(nn.z * 6) * 0.9, Math.round(nn.y * 6) * 1.3 + o);
+    const j = 1 + 0.08 * N(Math.round(nn.x * 5) * 1.7 + Math.round(nn.z * 5) * 0.9, Math.round(nn.y * 5) * 1.3 + o) + 0.04 * N(f * 0.618, o);   // facet to facet
     for (const i of [i0, i1, i2]) { P2.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); C2.push(vc[i * 3] * j, vc[i * 3 + 1] * j, vc[i * 3 + 2] * j); }
     if ((f & 511) === 511) yield* step();
   }
