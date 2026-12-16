@@ -2665,3 +2665,27 @@ Items 1, 2 and 12 of the performance audit. Nothing drawn changes.
   Node: `tests/perf/render-loop-node.mjs` (new), `tests/perf/lod-node.mjs` (hook checks added).
 - Open: nothing measured on a real GPU. A column that moves without changing size (only a pointer-type media change does
   that) would move the toast at the next toast, not at once.
+## Performance package B: flat array uniforms and material twins (wip/perf-b)
+- Item 3 (audit REPORT.md): the shared array uniforms `lampPos`, `lampCol`, `uwFog`, `HAZE.isle` and `HAZE.isleTint` hold a
+  Float32Array as their value; three sends it as it is instead of copying every element into a new flat array at each material
+  bind. Each element has a view in `.vec` (horizon.js FlatVector4, FlatVector3, FlatColor, flatUniform) that keeps its own double
+  values and writes each change through to the array (rounded to float32 there, as three's copy rounded it). Write through `.vec`,
+  never `.value[i]`. Every writer (sky.js, town.js, dive.js, bluewater.js, kelpforest.js, wrecks.js, whalefall.js, boatlooks.js,
+  shipyard.js, divelights.js, activities-view.js) and test was moved to `.vec`.
+- Item 10: shared.js `twinMaterial(m, kind)` is a second instance of a material (same settings, hook and cache key, so the same
+  program) for one kind of user. shore.js makes solid2's plain twin right after solid2, so its id (the draw-list sort key) follows
+  solid2's and the order against every other material is kept. Used by the far trader hulls (traders.js) and the town's moored
+  boats, buoys and trading sails' hulls (town.js). The houses, their doors and the far shell stay on solid2: with the houses on the
+  twin, the same-page A/B showed 2 pixels changed at the Gullhaven quay (doors flush on walls: the draw order decided the tie).
+  The far village outrigger (regions/coral/boats.js, package E) and ship-ties (ship.js, package D) were left out.
+- Proof of no visual change: tests/perf/hitch-shots.mjs is not deterministic on this machine (two runs of main differ, mean abs
+  difference up to 1.08 a channel), so the proof is a same-page A/B: per view, the frame is drawn, drawn again (control: same),
+  drawn with the old representation put back (arrays of plain vectors, the twins swapped for solid2), and compared by PNG bytes.
+  IDENTICAL in all 8 views (home helm, open sea, Gullhaven quay, home reef dive, home at night with 4 lamps lit, Gullhaven at night,
+  Gullhaven from the sea, reef dive at night). Node: tests/perf/flat-uniforms-node.mjs (4000 random writes per kind: the array's
+  bytes equal three's flatten of plain vectors after every write) and tests/perf/twin-material-node.mjs.
+- Measured (SwiftShader, shared machine): `toArray` calls a frame in the draw (three's flatten) at the home helm 3613 Vector4,
+  890 Vector3, 772 Color before; 367, 0, 326 after (the rest are other uniforms). Draw JS a frame, same page alternating old and new
+  (median of 12 rounds of 10): home helm 4.06 to 3.83 ms, Gullhaven quay 9.56 to 9.39 ms, home at night 4.77 to 4.37 ms.
+  getProgram re-entries of solid2 a frame: Gullhaven quay 7.2 to 4.8; home helm and open sea unchanged (8.4, 6.0): the flips left
+  there are between the instanced users with and without colours elsewhere (activities.js, home-key, world), outside this package.
