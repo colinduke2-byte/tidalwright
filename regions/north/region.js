@@ -25,6 +25,7 @@ import { DISCS } from './discs.js';
 import { STORY } from './story.js';
 import { ICE } from './ice.js';
 import { BOATS } from './boats.js';
+import { kitWarm } from '../../boatkit.js';   // global: the boat kit's programs (task 1.7), for the town's fjord boats (2.7)
 
 // The island generators (task 1.2), the islands/ contract: shape, build, buildFar. A generator module may also export
 // warm() -> [materials]: the loader fetches the kinds before it asks for warm(), so their own materials join the list below.
@@ -73,5 +74,6 @@ export default {
   warm: () => [
     ...Object.values(mats()).filter((m) => m && m.isMaterial),
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
+    ...kitWarm({ boats: ['fjordboat'] }),   // the town boats' near fjord boat (2.7)
   ],
 };
