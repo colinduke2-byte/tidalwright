@@ -12,11 +12,22 @@
 // Task 3.6 (first pass): a stop 'fjord' after 'north', in Ravenhithe's anchorage with Longfjord streamed in and a town boat's full model
 // built; it must not grow trip on trip either. The town, the bergs and the humpbacks join in the second pass, once they are on main.
 // --no-north: leave the north out even when it exists. Without the package nothing changes.
-//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--json]
+// The clock (memcreep): every trip starts at the same time of day (the clock is put back to the run's start, noon), so the stops are
+// compared at the same game time. With the clock running, twenty trips (about 800 game seconds) go from noon into the night, and every
+// stop gained 23 to 30 geometries and 2 to 3 textures from about trip 10 (19:00) on: things that are only drawn after dark, all of them
+// built once and kept or streamed in and out by the clock (traced to their creation stacks: the sea life's night risers and roster,
+// sealife.js Population.build; the traders' far models first coming into view, traders.js; the evening folk acts' lantern, mug and
+// ladder kinds, folk-acts.js kindMesh; the night sky's spheres and planes), not a leak: with the clock put back each trip the same
+// twenty trips hold every stop within 6 geometries. The clock's own cost is the day leg instead: after the trips the boat is held in
+// home's harbour, where the run started, while the clock is stepped through the hours of two days (15:00 to noon, nine steps of 45 s a day); the noon after each day must come
+// back within the geometry and texture tolerance of the noon before the first, and the second day must not end above the first.
+// --clock: let the clock run through the trips as before (the old measure). --no-day: leave the day leg out.
+//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--clock] [--no-day] [--json]
 import { open } from '../zone/harness.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'fs';
 import { ROOT } from '../zone/harness.mjs';
 const TRIPS = Number((process.argv.slice(2).find((a) => !a.startsWith('--')) || '5').replace(/\D/g, '')) || 5;
+const CLOCK = process.argv.includes('--clock'), DAY = !process.argv.includes('--no-day');
 const CORAL = !process.argv.includes('--no-coral'), NORTH = !process.argv.includes('--no-north') && existsSync(`${ROOT}regions/north/region.js`);
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
@@ -75,8 +86,10 @@ await h.ev(async () => {
   for (let i = 0; i < 30; i++) frame();
 });
 await read('home', 0);
-const reached = [];
+const START = await h.ev(async () => { const O = (await import('/origin.js')).ORIGIN, B = window.__tw.boat; return { x: B.position.x + O.x, z: B.position.z + O.z }; });   // where the run starts: home's harbour (the day leg's spot)
+const reached = [], T0 = await h.ev(() => window.__tw.state.g.time);   // the run's time of day (noon): every trip starts at it unless --clock
 for (let t = 1; t <= TRIPS; t++) {
+  if (!CLOCK) await h.ev((t0) => { window.__tw.state.g.time = t0; }, T0);
   reached.push(await h.ev(() => window.__trip.out())); await read('open', t);
   reached.push(await h.ev(() => window.__trip.toTest())); await read('arrive', t);
   reached.push(await h.ev(() => window.__trip.atCay())); await read('cay', t);
@@ -96,6 +109,23 @@ for (let t = 1; t <= TRIPS; t++) {
   reached.push(await h.ev(() => window.__trip.backOpenC())); await read('openC2', t);
   reached.push(await h.ev(() => window.__trip.homeC())); await read('homeC', t);
 }
+// The day leg: the boat held still in home's harbour (where the run started) while the clock goes through two whole days, a reading at each step.
+const days = [];
+if (DAY) {
+  const hold = (hr) => h.ev(async (hr) => {
+    const tw = window.__tw, B = tw.boat, x = B.position.x, z = B.position.z;
+    tw.state.g.time = hr / 24 * 1200;
+    for (let i = 0; i < 1350; i++) { B.position.x = x; B.position.z = z; B.speed = 0; tw.advance(1 / 30); if (i % 30 === 29) await new Promise((r) => setTimeout(r, 0)); }
+    tw.state.g.time = hr / 24 * 1200; for (let i = 0; i < 30; i++) { B.position.x = x; B.position.z = z; B.speed = 0; tw.advance(1 / 30); }
+  }, hr);
+  const noonHr = Math.round(T0 / 1200 * 24);
+  await h.ev(async (P) => { const O = (await import('/origin.js')).ORIGIN; window.__tw.boat.position.set(P.x - O.x, 0, P.z - O.z); }, START);   // back to where the run started, the harbour
+  await hold(noonHr); await hold(noonHr); await read('noon', 0); days.push(rows[rows.length - 1]);
+  for (let d = 1; d <= 2; d++) {
+    for (const hr of [15, 18, 20, 22, 0, 3, 5, 8]) { await hold(hr); await read(`day${d}-${String(hr).padStart(2, '0')}`, d); }
+    await hold(noonHr); await read('noon', d); days.push(rows[rows.length - 1]);
+  }
+}
 if (process.argv.includes('--json')) { mkdirSync(`${ROOT}tests/perf/out`, { recursive: true }); writeFileSync(`${ROOT}tests/perf/out/region-memory.json`, JSON.stringify(rows, null, 1)); }
 ok(`every one of ${reached.length} crossings was made`, reached.every(Boolean), reached.map((r) => (r ? 1 : 0)).join(''));
 // With the chain, the first trip's return home from the test region comes before the chain was ever seen (its kit's programs, materials and
@@ -109,6 +139,11 @@ const TOL = { geo: 40, tex: 5, prog: 3, heapMb: 30 };
 for (const k of ['geo', 'tex', 'prog']) ok(`${k === 'geo' ? 'geometries' : k === 'tex' ? 'textures' : 'programs'}: every return home within ${TOL[k]} of the first (${homes.map((r) => r[k]).join(', ')})`, homes.every((r) => Math.abs(r[k] - first[k]) <= TOL[k]));
 ok(`JS heap: every return home within ${TOL.heapMb} MB of the first (${homes.map((r) => r.heapMb).join(', ')} MB)`, homes.every((r) => Math.abs(r.heapMb - first.heapMb) <= TOL.heapMb));
 for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north', 'fjord'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
+if (DAY) {
+  const peak = (d) => Math.max(...rows.filter((r) => r.trip === d && r.stop.startsWith('day')).map((r) => r.geo));
+  ok(`the day leg: each noon within ${TOL.geo} geometries and ${TOL.tex} textures of the first (${days.map((r) => r.geo).join(', ')}; textures ${days.map((r) => r.tex).join(', ')}; the night's peak ${peak(1)}, ${peak(2)})`, days.every((r) => Math.abs(r.geo - days[0].geo) <= TOL.geo && Math.abs(r.tex - days[0].tex) <= TOL.tex));
+  ok(`the day leg: the second day ends no higher than the first (geometries ${days[1].geo} then ${days[2].geo}, at most 20 more; textures ${days[1].tex} then ${days[2].tex}, at most 5 more)`, days[2].geo - days[1].geo <= 20 && days[2].tex - days[1].tex <= 5);
+}
 ok('the dispose queue was empty at every stop', rows.every((r) => !r.queue));
 ok('no page errors', !h.errors.length, h.errors.slice(0, 4).join(' | '));
 await h.close();

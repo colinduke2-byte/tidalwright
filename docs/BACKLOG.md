@@ -3127,3 +3127,24 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 - Left for Colin's PC: the feel by mouse. Between level and -0.6 rad the view tilts up more slowly than the mouse moves at the
   helm and swimming (about 13 and 12 degrees of view at -0.6), faster past it; on deck at the lowest pitch the camera is 2 to 3 m
   behind you at knee height and may pass through a deckhouse or a rail (no deck-box collision on board, as before).
+
+## Phase 13 task 3.6 follow-up: the geometry creep in region-memory (memcreep)
+- Cause: the game clock, not a leak. Twenty trips with the clock running go from noon (day 1, game second 601 of 1200) past
+  midnight (day 2, 03:30), and every stop rose from about trip 10 (19:00) on. Traced with a registry on BufferGeometry (creation
+  stack per geometry, live while the renderer holds it), trip 2 against trip 20 at the open sea and the cay: +25 sea life species
+  meshes (sealife.js Population.build: night risers and the roster coming into view; the number of built populations stayed 99 to
+  106 throughout), +8 traders' far models first drawn as their routes bring them into view (traders.js, built once at start),
+  +4 evening folk acts (folk-acts.js kindMesh: the lantern, mug and ladder kinds, made once and kept), +4 night sky spheres and
+  planes made at load and first drawn after dark. Terrain tiles and their shadow stand-ins come and go with the sun's angle.
+- Proof: the same twenty trips with the clock put back to noon at the start of each trip held every stop within 6 geometries
+  (open 340 to 342, cay 373 to 375, fjord 364 to 363) and textures flat at 34 to 35; with the clock running the same stops went
+  339 to 367, 372 to 399, 367 to 396 and textures 34 to 37.
+- Test change (tests/perf/region-memory.mjs): every trip now starts at the run's time of day, so the stops are compared at the same
+  game time (`--clock` keeps the old measure). The clock's own cost moved to a new day leg: the boat held in home's harbour while the
+  clock steps through two days (15:00 to noon, nine steps of 45 s); each noon must be within the existing tolerance (40 geometries,
+  5 textures) of the first, and the second day must not end more than 20 geometries above the first (the per-stop limit). No
+  threshold was loosened. Twenty trips with the north and the chain: ALL PASS, the stops within +5 to +11 over 19 trips, the day leg
+  392, 421, 416 at noon (night peaks 428 and 432).
+- Left open: the JS heap still rises slowly with the clock held, 92 to 98.5 MB over 19 trips at the open sea (about 0.3 MB a trip,
+  well inside the 30 MB tolerance); not traced.
+- Home changes: none. Coral changes: none (only the test changed).
