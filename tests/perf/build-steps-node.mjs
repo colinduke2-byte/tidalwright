@@ -1,0 +1,91 @@
+// Performance package E: builds spread over frames give the same models. Node only:
+//   node --import ./tests/zone/on-index.mjs tests/perf/build-steps-node.mjs
+// 1. character.js: buildCharacterSteps(look) then finish() gives the very rig buildCharacter(look) gives, every attribute array
+//    of every model (full, far, crowd, and the suit's) byte for byte, for Brightwater's twelve people and a few looks, also with
+//    another rig built between the two steps. The default rig is the same twice over (Geo.build is deterministic).
+// 2. boatkit.js: start(id, look) then step() twice gives the boat build(id, look) gives (every mesh's attributes, materials'
+//    colours, the triangle count); the player's bow roller is unchanged after each step; an unknown id gives null.
+// 3. regions/coral/boats.js with a stand-in kit that has start(): one step of a full model a frame at most, the two steps of a
+//    boat in frames next to each other, and never two boats finished in frames next to each other.
+// 4. prewarm.js homeWarm(): the home warm list is objects only, made once and kept (the same array the second time).
+import { createHash } from 'node:crypto';
+const THREE = await import('three');
+const CH = await import('../../character.js');
+const { PEOPLE } = await import('../../regions/coral/people.js');
+const LK = await import('../../looks-char.js');
+
+let fails = 0;
+const ok = (name, cond, why = '') => { if (!cond) fails++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond ? '' : '  ' + why}`); };
+const hashAttrs = (h, g) => { for (const k of Object.keys(g.attributes).sort()) { const a = g.attributes[k].array; h.update(k + a.constructor.name + a.length); h.update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)); } if (g.index) { const a = g.index.array; h.update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)); } };
+
+// ---- 1. character rigs
+const rigHash = (rig) => {
+  const h = createHash('sha256');
+  for (const suit of [false, true]) { rig.setSuit(suit); for (const L of [0, 1, 2]) { rig.setLOD(L); hashAttrs(h, rig.mesh.geometry); } }
+  rig.setSuit(false); rig.setLOD(0); h.update(JSON.stringify(rig.stats));
+  return h.digest('hex');
+};
+const looks = PEOPLE.map((p) => [p.id, { ...p.look, age: p.age, kit: false }]);
+looks.push(['default', {}], ['stout', { build: 'stout', hat: 'cap', hair: 'long' }], ['suit', LK.lookOpts({ ...LK.defaultLook(), dive: LK.WARDROBE.find((w) => w.look && w.look.suit).id })]);
+let same = 0; const differ = [];
+for (const [name, o] of looks) {
+  const a = rigHash(CH.buildCharacter(o));
+  const job = CH.buildCharacterSteps(o);
+  CH.buildCharacter({ palette: 'islander', hair: 'curls', build: 'sturdy' });   // another build between the two steps
+  const b = rigHash(job.finish());
+  if (a === b) same++; else differ.push(name);
+}
+ok(`two steps give the same rig as one call, byte for byte (${same} of ${looks.length} looks)`, same === looks.length, differ.join(', '));
+ok('the default rig is the same built twice', rigHash(CH.buildCharacter()) === rigHash(CH.buildCharacter()));
+{ const job = CH.buildCharacterSteps({}), r1 = job.finish(); ok('finish() twice returns the one rig', job.finish() === r1); }
+
+// ---- 2. the boat kit
+const { createOcean } = await import('../../ocean.js'), { createBoatKit } = await import('../../boatkit.js'), SHIP = await import('../../ship.js');
+const kit = createBoatKit({ ocean: createOcean(new THREE.Scene()) });
+const boatHash = (b) => {
+  const h = createHash('sha256'); let tris = 0;
+  b.root.updateMatrixWorld(true);
+  b.root.traverse((o) => { h.update(o.name + o.type + o.visible + o.matrixWorld.elements.join(',')); if (!o.geometry) return; hashAttrs(h, o.geometry); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) h.update(m.type + (m.color ? m.color.getHexString() : '')); });
+  return { h: h.digest('hex'), tris };
+};
+const look = { hull: '#c84a2a', stripe: '#f2e6c8', canvas: '#e8dcc0', name: '' };
+const r0 = { ...SHIP.ROLLER };
+const one = boatHash(kit.build('outrigger', look));
+const job = kit.start('outrigger', look);
+const s1 = job.step(), rAfter1 = { ...SHIP.ROLLER }, boat = job.step(), two = boatHash(boat);
+ok('start: the first step returns null (the hull model), the second the boat', s1 === null && !!boat && !!boat.root);
+ok(`two steps give the same boat as build (${two.tris.toFixed(0)} triangles, b.triangles ${boat.triangles})`, one.h === two.h && one.tris === two.tris);
+ok('the bow roller is put back after each step', JSON.stringify(rAfter1) === JSON.stringify(r0) && JSON.stringify({ ...SHIP.ROLLER }) === JSON.stringify(r0));
+ok('start of an unknown boat is null', kit.start('no-such-boat') === null);
+
+// ---- 3. the village boats' near builds, step by step
+const B = await import('../../regions/coral/boats.js');
+const sysMod = await import('../../regions/coral/systems.js');
+{
+  let frame = 0; const steps = [];
+  const fake = { tierOf: () => 14, build() { throw new Error('build is not used when start is there'); },
+    start(id) { let n = 0; const root = new THREE.Group();
+      const b = { id, root, set() {}, show(on) { root.visible = !!on; }, dispose() { root.removeFromParent(); } };
+      return { step() { n++; steps.push({ frame, done: n === 2 }); return n === 2 ? b : null; } }; } };
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), state = { g: { day: 1, time: 10 * 50 } };
+  const sys = sysMod.install({ scene, camera, state, clock: { t: 0 }, boatKit: fake }), bt = sys.parts.boats;
+  const keep = { ...B.TUNE }; Object.assign(B.TUNE, { prebuild: 1e5, nearIn: 1e5, nearOut: 1e5 });
+  const w = B.boatAt(2, 500, {}); camera.position.set(w.x + 50, 3, w.z);
+  for (; frame < 40; frame++) sys.update(0.1);
+  Object.assign(B.TUNE, keep);
+  const perFrame = {}; for (const s of steps) perFrame[s.frame] = (perFrame[s.frame] || 0) + 1;
+  const done = steps.filter((s) => s.done).map((s) => s.frame);
+  ok(`four full models, two steps each (${steps.length} steps, finished in frames ${done.join(' ')})`, done.length === 4 && steps.length === 8 && bt.boats.every((b) => b.nearBuilt));
+  ok('at most one step of a full model a frame', Object.values(perFrame).every((n) => n === 1));
+  ok('a boat\'s two steps come in frames next to each other', steps.every((s, i) => !s.done || (i > 0 && steps[i - 1].frame === s.frame - 1 && !steps[i - 1].done)));
+  ok('never two boats finished in frames next to each other', done.every((f, i) => i === 0 || f - done[i - 1] > 2));
+  sys.dispose();
+}
+
+// ---- 4. the home warm list
+{ const P = await import('../../prewarm.js'), a = await P.homeWarm(), b = await P.homeWarm();
+  ok(`homeWarm: ${a.length} objects, made once and kept`, a.length >= 10 && a.every((o) => o && o.isObject3D) && a === b); }
+
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+process.exit(fails ? 1 : 0);
