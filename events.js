@@ -613,7 +613,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, transparent: false,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), domeMat);
-  dome.frustumCulled = false; dome.renderOrder = -1000; dome.visible = false; dome.name = 'tw-events-sky'; skyGroup.add(dome);
+  dome.frustumCulled = false; dome.renderOrder = -100.7; dome.visible = false; dome.name = 'tw-events-sky'; skyGroup.add(dome);
   const reflMat = new THREE.ShaderMaterial({
     uniforms: { uT: domeMat.uniforms.uT, uSeed: domeMat.uniforms.uSeed, uNorth: domeMat.uniforms.uNorth, uAur: { value: 0 }, uRough: { value: 0.05 }, uCam: { value: new THREE.Vector3() } },
     vertexShader: REFL_VERT, fragmentShader: REFL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -885,8 +885,9 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     U.uT.value = gameSec() % 20000; U.uSeed.value = N ? N.auroraSeed : 0;
     U.uNorth.value = away && auroraOdds() !== null ? 1 : 0;   // the region's own curtains (task 3.2); home and the rest keep twAurora
     // Drawn just after horizon.js's sky dome (renderOrder -101, opaque, which paints over anything drawn before it) and before its
-    // clouds (-100.5), in a region with its own lights; home keeps its own order (-1000) exactly as before (task 3.2 report).
-    dome.renderOrder = U.uNorth.value ? -100.7 : -1000;
+    // clouds (-100.5), at home and away alike. Home used -1000 (before the sky dome), so the sky dome painted over it and the
+    // aurora, meteors and eclipsed moon were never seen there; the dome is hidden on ordinary nights, so those are unchanged.
+    dome.renderOrder = -100.7;
     let aur = 0, met = 0, moon = 0, ecl = 0, stars = 0;
     if (N && night > 0.05) {
       if (N.aurora) aur = sstep(N.auroraStart, N.auroraStart + 1, hn) * (1 - sstep(N.auroraEnd - 1, N.auroraEnd, hn));

@@ -2969,3 +2969,13 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
   its order and its shader path). Coral changes: none (hashed).
 - Tests: tests/wx/north-weather.mjs (node), tests/region/north-gate.mjs (block 8), tests/wx/north-shots.mjs (pictures).
 - Left for Colin's PC: the lights on a clear night in the fjord, snow showers and sea smoke by eye; the fall wind's feel at the helm.
+
+## Home sky events were hidden by the sky dome (fix)
+- Proved first at home (open sea north of the isles, forced aurora, meteor and eclipse nights, in-page hash of the final frame): with the
+  events dome hidden the frame hashed exactly as with it shown, in all three. The dome drew at renderOrder -1000, before horizon.js's
+  opaque sky dome (-101), which painted over it.
+- Fix (events.js, one value): the events dome draws at -100.7 at home too, as in the north (after the sky dome, before its clouds at
+  -100.5). Now the frame changes with the dome shown (aurora, fireball, eclipsed moon are in the shots).
+- Ordinary skies: the dome is hidden on nights with no event, so a normal day, dusk, dawn and night render identically before and after
+  (one page, same frame, the dome's order switched between -1000 and -100.7: equal hashes; the three event nights differ, as meant).
+
