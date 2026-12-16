@@ -11,6 +11,7 @@
 // With the camera under water, or looking straight down in the dive view, the pass is skipped and the water shows none.
 //   const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hemi });
 //   each frame, before the scene is drawn: mirror.render()          mirror.enabled = false: off (settings.js)
+//   mirror.render(true): the caller has just run scene.updateMatrixWorld(), so the pass draws without updating the scene's matrices
 // Cost: the land proxies in view plus the tagged boat parts, typically 5 to 20 draw calls and under 60k triangles.
 import * as THREE from 'three';
 import { SHARED, LAYER, PASS } from './shared.js';
@@ -34,7 +35,7 @@ export function createReflection({ renderer, scene, camera, ocean, land, sun = n
   const api = {
     enabled: true, stats, target: rt, camera: vcam,
     /** Draw the mirrored pass for this frame's camera (or switch the water's reflection off when it cannot show). Returns true if it drew. */
-    render() {
+    render(matricesFresh = false) {
       frames++;
       camera.updateMatrixWorld();
       const cy = camera.matrixWorld.elements[13];
@@ -68,7 +69,10 @@ export function createReflection({ renderer, scene, camera, ocean, land, sun = n
       renderer.clear(true, true, true);
       renderer.render(land.scene, vcam);            // the islands
       scene.background = null;
-      renderer.render(scene, vcam);                 // hulls, rigs and sails (LAYER.reflect)
+      const prevMwa = scene.matrixWorldAutoUpdate;
+      if (matricesFresh) scene.matrixWorldAutoUpdate = false;   // (updated by the caller this frame: no second walk of the graph)
+      try { renderer.render(scene, vcam); }         // hulls, rigs and sails (LAYER.reflect)
+      finally { scene.matrixWorldAutoUpdate = prevMwa; }
       scene.background = prevBg;
       if (fog) fog.color.copy(_fog);
       SHARED.reflPass.value = 0; PASS.name = prevPass;
