@@ -3087,7 +3087,14 @@ Big animals in the north. Branch wip/p13-2.3-animals, on top of task 1.4.
 - Home changes: none in behaviour. The seeded home encounter run is pinned and matches the code before this task; the home bird list
   is the same 64; the encounter snapshot carries a `day` field; birds.js loops an empty `BALL_SOURCES` set each bait-ball read.
 - Coral changes: none (seeded coral run pinned and identical; coral-life and coral-gate pass).
-- Left for Colin's PC: the show by eye (the jaws are simple shapes), the puffins at the stack from the water, the eagles' height,
+- The lunge (second pass): from the rise to the fall each whale is its own model (`lungeGeometry` in encounters.js, seven
+  instanced pieces on one two-sided material): the flat rostrum with rows of knobs, the long pale flippers, the dark palate with the
+  pale baleen comb, the lower jaw as a curved scoop (dark outside, dark red inside) dropping up to 60 degrees, and the pale throat
+  with its pleat grooves ballooning as it fills. Each breaks the surface at its own moment and slant (30 to 60 degrees, a lateral
+  lunge lower), heads out round the net, the front third out of the water; water sheets off the head and spills from the jaw, and
+  herring spray from the gape. The species model swims the spiral, rests and dives. The material is two-sided as the species models
+  are, so its program links when the first bout starts (not prewarmed: the prewarm runs at home).
+- Left for Colin's PC: the show by eye, the puffins at the stack from the water, the eagles' height,
   whether seals slip off at the right distance, the frame rate during a bout.
 - Not done: the eider and eagle have no encyclopedia or field-notes pages beyond their bird facts; the region encounters are not on
   the journal's encounter list.

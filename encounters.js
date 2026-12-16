@@ -1827,17 +1827,108 @@ Object.assign(MAKERS, { pod: makePod, seatrader: makeSeaTrader, derelict: makeDe
 // ---------------------------------------------------------------------------------------------
 // Phase 13 (2.3): the cold north's makers (the timetables and kinds are above, by regionKindsOf)
 // ---------------------------------------------------------------------------------------------
-const SILVER = new THREE.Color('#d6e0e8'), MOUTH = new THREE.Color('#3a2a2e'), THROAT = new THREE.Color('#a8968f');
+const SILVER = new THREE.Color('#d6e0e8');
+const LUNGE_COL = { body: new THREE.Color('#262a32'), pale: new THREE.Color('#ddd8c8'), mouth: new THREE.Color('#251619'), jawOut: new THREE.Color('#2c3038'),
+  jawIn: new THREE.Color('#3b1f25'), pouch: new THREE.Color('#d6d4ce'), groove: new THREE.Color('#767a82') };
 const nlife = () => { const p = regionPkg(); return p && p.id !== 'home' && p.life ? p.life : null; };
-/** The humpback's open lower jaw and its swollen pleated throat, in the jaw's own frame (the hinge at the origin, the jaw along +z),
- *  made to the whale's length. Drawn only while a whale lunges; everything else of the whale is the species model. */
-function mouthGeometry(L) {
-  // the mouth: a dark oval (the inside of the lower jaw) over a pale balloon (the throat pleats, swollen with water and fish)
-  const jaw = new THREE.SphereGeometry(1, 14, 6); jaw.scale(0.062 * L, 0.012 * L, 0.17 * L); jaw.translate(0, -0.004 * L, 0.19 * L);
-  const pouch = new THREE.SphereGeometry(1, 14, 8); pouch.scale(0.07 * L, 0.055 * L, 0.18 * L); pouch.translate(0, -0.05 * L, 0.17 * L);
-  return { jaw, pouch };
+
+/** A small mesh builder for the lunging humpback: triangles are turned to face away from (or, `inward`, toward) a reference point
+ *  given per triangle, so the normals light the outside of each shell; a sheet (no reference) is one face. The material is
+ *  two-sided (the species models are too), so a jaw or flipper seen from behind still draws. */
+function meshBits() {
+  const P = [], I = [];
+  const add = (x, y, z) => { P.push(x, y, z); return P.length / 3 - 1; };
+  const tri = (a, b, c, ref, inward = false) => {
+    const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+    const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (!ref) { I.push(a, b, c); return; }
+    const cx = (ax + P[b * 3] + P[c * 3]) / 3 - ref[0], cy = (ay + P[b * 3 + 1] + P[c * 3 + 1]) / 3 - ref[1], cz = (az + P[b * 3 + 2] + P[c * 3 + 2]) / 3 - ref[2];
+    const out = nx * cx + ny * cy + nz * cz >= 0;
+    if (out !== inward) I.push(a, b, c); else I.push(a, c, b);
+  };
+  /** a grid of points rows x cols (pt(i, j) -> [x, y, z]), its quads made into triangles; ref(i) the reference point for row i */
+  const grid = (rows, cols, pt, ref, inward = false, wrap = false) => {
+    const id = [];
+    for (let i = 0; i < rows; i++) { const r = []; for (let j = 0; j < cols; j++) r.push(add(...pt(i, j))); id.push(r); }
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < (wrap ? cols : cols - 1); j++) {
+      const j1 = (j + 1) % cols, a = id[i][j], b = id[i + 1][j], c = id[i + 1][j1], d = id[i][j1], R = ref ? ref(i) : null;
+      tri(a, b, c, R, inward); tri(a, c, d, R, inward);
+    }
+  };
+  const blob = (x, y, z, r) => { const g = new THREE.IcosahedronGeometry(r, 0), p = g.getAttribute('position').array, b = P.length / 3; for (let k = 0; k < p.length; k += 3) add(p[k] + x, p[k + 1] + y, p[k + 2] + z); for (let k = 0; k < p.length / 3; k += 3) tri(b + k, b + k + 1, b + k + 2, [x, y, z]); g.dispose(); };
+  const done = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
+  return { add, tri, grid, blob, done };
 }
-const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _arr16 = new Float32Array(16);
+
+/** The humpback as it lunges, made to its length L in the species model's frame (nose +z at 0.42 L): a dark body with the flat,
+ *  knobbly rostrum; the long pale flippers and the pale baleen fringe under the upper jaw; the dark palate; the lower jaw (a curved
+ *  scoop, dark outside, dark red inside); the pale throat with its pleat grooves. The jaw, throat and grooves turn about the hinge
+ *  (z = HINGE L, y = 0) and the throat balloons as it fills. Seven pieces, one colour each, so one material serves them all. */
+const HINGE = 0.42 - 0.3;
+function lungeGeometry(L) {
+  const AT = [0, 0.05, 0.12, 0.25, 0.45, 0.65, 0.85, 1], DEP = [0.04, 0.1, 0.15, 0.19, 0.19, 0.14, 0.06, 0.035], WID = [0.05, 0.12, 0.16, 0.18, 0.17, 0.11, 0.045, 0.03];
+  const prof = (A, u) => { for (let k = 1; k < AT.length; k++) if (u <= AT[k]) return lerp(A[k - 1], A[k], (u - AT[k - 1]) / (AT[k] - AT[k - 1])); return A[A.length - 1]; };
+  const tip = (u) => Math.sqrt(clamp(u / 0.06, 0.05, 1));
+    // a little stouter than the species' swimming model: the lunging whale is seen close, head-on, its throat full
+  const W = (u) => prof(WID, u) * 0.66 * L * tip(u), T = (u) => prof(DEP, u) * 0.56 * L * tip(u), Bt = (u) => -prof(DEP, u) * 0.66 * L * tip(u);
+  const Z = (u) => (0.42 - u) * L, ym = (u) => u < 0.3 ? T(u) * 0.62 * (1 - u / 0.3) : 0;
+  const Dj = (u) => L * (0.016 + 0.026 * clamp(u / 0.3, 0, 1)) * tip(u);   // the lower jaw's depth below the mouth line
+  const NU = 22, NT = 14;
+  // the body: the upper jaw and head (u < 0.3: the shell above the mouth line), the rest a closed ring, the flukes a sheet
+  const body = meshBits();
+  body.grid(NU, NT, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / (NT - 1); return [W(u) * Math.sin(t), ym(u) + (T(u) - ym(u)) * Math.cos(t), Z(u)]; },
+    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u), Z(u)]; });
+  const NB = 26, NR = 18;
+  body.grid(NB, NR, (i, j) => { const u = 0.28 + 0.66 * i / (NB - 1), t = TAU * j / NR, c = Math.cos(t); return [W(u) * Math.sin(t), c > 0 ? T(u) * c : -Bt(u) * c, Z(u)]; },
+    (i) => { const u = 0.28 + 0.66 * i / (NB - 1); return [0, (T(u) + Bt(u)) / 2, Z(u)]; }, false, true);
+  body.grid(9, 2, (i, j) => { const s = -1 + 2 * i / 8, le = Z(0.9) - 0.035 * L * s * s, te = lerp(Z(1.0) + 0.02 * L * (1 - Math.abs(s)) - 0.012 * L * (Math.abs(s) < 0.15 ? -1 : 0), le, Math.abs(s) ** 4); return [s * 0.16 * L, 0, j ? te : le]; }, null);
+  // the tubercles: knobs in rows along the flat rostrum and a cluster at the chin
+  for (let u = 0.025; u < 0.26; u += 0.032) for (const f of [0, -0.45, 0.45, -0.78, 0.78]) {
+    const x = W(u) * f, y = ym(u) + (T(u) - ym(u)) * Math.sqrt(Math.max(0, 1 - f * f)); body.blob(x, y, Z(u + (f ? 0.012 : 0)), L * (0.0065 + 0.002 * Math.abs(f)));
+  }
+  // the pale pieces: the flippers (near a third of the length, splayed out and a little down) and the baleen
+  const pale = meshBits();
+  for (const sd of [-1, 1]) {
+    const u0 = 0.27, r = [sd * W(u0) * 0.85, -0.035 * L, Z(u0)];
+    const d = new THREE.Vector3(sd, -0.3, 0.12).normalize(), c = new THREE.Vector3(0, 0.12, -1); c.addScaledVector(d, -c.dot(d)).normalize();
+    pale.grid(41, 2, (i, j) => {
+      const s = i / 40, ch = 0.055 * L * (1 - 0.7 * s) * Math.min(1, 0.4 + s * 6), k = j ? 0.68 : -0.32;
+      const sw = 0.05 * L * s * s;   // the falcate sweep back toward the tip
+      return [r[0] + d.x * s * 0.29 * L + c.x * (ch * k + sw), r[1] + d.y * s * 0.29 * L + c.y * (ch * k + sw), r[2] + d.z * s * 0.29 * L + c.z * (ch * k + sw)];
+    }, null);
+    // the baleen: a pale comb hanging inside the upper jaw's edge, longer toward the back
+    pale.grid(24, 2, (i, j) => { const u = 0.03 + 0.26 * i / 23, h = L * (0.012 + 0.04 * u / 0.3) * (i % 2 ? 0.86 : 1), w = W(u); return [sd * w * (j ? 0.9 : 0.96), ym(u) - (j ? h : 0), Z(u)]; }, null);
+  }
+  // the palate (the dark roof of the mouth, arched up inside the upper jaw) and the back of the mouth
+  const mouth = meshBits();
+  mouth.grid(NU, 9, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / 8; return [W(u) * 0.97 * Math.sin(t), ym(u) + (T(u) - ym(u)) * 0.45 * Math.cos(t), Z(u)]; },
+    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u) + L, Z(u)]; });   // faces down, into the mouth
+  mouth.grid(2, 17, (i, j) => { const u = 0.3, t = TAU * j / 16, c = Math.cos(t), s = i ? 1 : 0.02; return [W(u) * 0.97 * s * Math.sin(t), s * (c > 0 ? 0.45 * T(u) * c : 0.72 * Dj(u) * c), Z(u) - 0.002 * L]; }, () => [0, 0, Z(0.3) - L]);
+  // the lower jaw: a curved scoop (dark outside, dark red inside, sharing its rim), bowed out a little wider than the upper jaw
+  const NJ = 12, jw = (u) => W(u) * 1.04;
+  const jawOut = meshBits(), jawIn = meshBits();
+  jawOut.grid(NU, NJ, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / (NJ - 1); return [jw(u) * Math.sin(t), ym(u) - Dj(u) * Math.cos(t), Z(u)]; },
+    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u), Z(u)]; });
+  jawIn.grid(NU, NJ, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / (NJ - 1), s = Math.sin(t); return [jw(u) * s * (0.9 + 0.1 * s * s), ym(u) - Dj(u) * 0.72 * Math.cos(t), Z(u)]; },
+    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u) - L, Z(u)]; });   // faces up, into the mouth
+  for (const f of [-0.5, 0, 0.5]) jawOut.blob(jw(0.03) * f, ym(0.03) - Dj(0.03) * (1 - f * f * 0.5), Z(0.03), L * 0.007);
+  // the throat: a pale shell under the jaw and chest, out to the navel, with dark grooves between the pleats
+  const pt = (u) => ym(u), pd = (u) => (pt(u) - Bt(u)) * 0.98 * Math.sqrt(clamp(u / 0.1, 0.05, 1)) * (u > 0.4 ? 1 - 0.9 * ((u - 0.4) / 0.15) ** 2 : 1);
+  const NP = 20, pw = (u) => W(u) * 0.97;
+  const pouch = meshBits(), groove = meshBits();
+  const PU = (i) => 0.03 + 0.52 * i / (NP - 1);
+  pouch.grid(NP, 16, (i, j) => { const u = PU(i), t = -Math.PI / 2 + Math.PI * j / 15; return [pw(u) * Math.sin(t), pt(u) - pd(u) * Math.cos(t), Z(u)]; }, (i) => [0, pt(PU(i)), Z(PU(i))]);
+  for (let k = -5; k <= 5; k++) {
+    const t0 = k * 0.2;
+    groove.grid(NP, 2, (i, j) => { const u = PU(i), t = t0 + (j ? 0.022 : -0.022); return [pw(u) * 1.012 * Math.sin(t), pt(u) - pd(u) * 1.012 * Math.cos(t), Z(u)]; }, (i) => [0, pt(PU(i)), Z(PU(i))]);
+  }
+  return { body: body.done(), pale: pale.done(), mouth: mouth.done(), jawOut: jawOut.done(), jawIn: jawIn.done(), pouch: pouch.done(), groove: groove.done(),
+    /** points in the model frame for the water and the fish: along the head's top, the jaw's rim, the mouth */
+    head: (u, f) => [W(u) * f, ym(u) + (T(u) - ym(u)) * Math.sqrt(Math.max(0, 1 - f * f)), Z(u)], rim: (u, sd) => [sd * jw(u), ym(u), Z(u)], gape: [0, ym(0.15) - Dj(0.15) * 0.3, Z(0.15)] };
+}
+const LUNGE_PARTS = ['body', 'pale', 'mouth', 'jawOut', 'jawIn', 'pouch', 'groove'];
+const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _mD = new THREE.Matrix4(), _mE = new THREE.Matrix4(), _arr16 = new Float32Array(16), _v3 = new THREE.Vector3();
 
 // ---- humpbacks bubble-net feeding: a ring of bubbles rises, the herring boil inside it, the whales lunge up through it with their
 // mouths open, gulls and kittiwakes pour in, then the whales blow, rest at the surface and sound. About 52 s from the bout's start.
@@ -1853,17 +1944,25 @@ function makeBubbleNet(K, c, forced) {
   }
   const C = { x: bout.x, z: bout.z }, RR = rnd(9, 12), n = bout.n, L = sp.length;
   const herd = new Herd(K.scene, sp, n, { pose: false });
-  const parts = new Particles(K.scene, 700), rings = new Rings(K.scene, 3);
-  const geo = mouthGeometry(L), mat = fxMaterial();
-  const jaw = new THREE.InstancedMesh(geo.jaw, mat, n), pouch = new THREE.InstancedMesh(geo.pouch, mat, n);
-  for (const m of [jaw, pouch]) { m.name = 'encounter-mouth'; m.frustumCulled = false; m.castShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) { writeHidden(m.instanceMatrix.array, i * 16); m.setColorAt(i, m === jaw ? MOUTH : THROAT); } K.scene.add(m); }
+  const parts = new Particles(K.scene, 900), rings = new Rings(K.scene, 3);
+  // the lunging whale is its own model (lungeGeometry) from the rise to the fall; the species model swims the spiral, rests and dives
+  const geo = lungeGeometry(L), mat = fxMaterial(), M = {};
+  mat.side = THREE.DoubleSide;
+  for (const k of LUNGE_PARTS) {
+    const m = M[k] = new THREE.InstancedMesh(geo[k], mat, n);
+    m.name = 'encounter-lunge-' + k; m.frustumCulled = false; m.castShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < n; i++) { writeHidden(m.instanceMatrix.array, i * 16); m.setColorAt(i, LUNGE_COL[k]); }
+    K.scene.add(m);
+  }
   // each whale: where it breaks the surface, which way it faces, upright or on its side, and where it rests after
   const W = [];
   for (let i = 0; i < n; i++) {
-    const a = bout.yaw + i / n * TAU + rnd(-0.4, 0.4), d = i === 0 ? 1.2 : rnd(1.5, RR * 0.35);
-    const side = rand() < 0.3;   // a lateral lunge: on its side, the jaw sweeping across the surface
-    W.push({ lx: C.x + Math.sin(a) * d, lz: C.z + Math.cos(a) * d, yaw: rand() * TAU, side, rs: rand() < 0.5 ? 1 : -1, peak: side ? -1.2 : rnd(-0.9, 0.3),
-      delay: i === 0 ? 0 : rnd(0.05, 0.5), away: a, blowAt: rnd(1, 4), x: C.x + Math.sin(bout.yaw) * RR, y: -24, z: C.z + Math.cos(bout.yaw) * RR, pitch: 0, roll: 0, open: 0, puff: 0, splashed: false, fell: false });
+    const a = bout.yaw + i / n * TAU + rnd(-0.4, 0.4), d = RR * rnd(0.25, 0.5);   // round the net, heads out like a flower
+    const side = i > 0 && rand() < 0.3;   // a lateral lunge: on its side, the jaw sweeping across the surface
+    // each breaks the surface at its own moment and angle (30 to 60 degrees; a lateral one lower), its front third out of the water
+    const pa = side ? rnd(0.5, 0.62) : rnd(0.55, 1.02), out = rnd(0.36, 0.44);   // the jaw's hinge clear of the water
+    W.push({ lx: C.x + Math.sin(a) * d, lz: C.z + Math.cos(a) * d, yaw: a + rnd(-0.5, 0.5), side, rs: rand() < 0.5 ? 1 : -1, pa, peak: -Math.sin(pa) * (0.42 - out) * L,
+      delay: i === 0 ? 0 : 0.3 + (i - 1) * 0.55 + rnd(0, 0.45), away: a, blowAt: rnd(1, 4), x: C.x + Math.sin(bout.yaw) * RR, y: -24, z: C.z + Math.cos(bout.yaw) * RR, pitch: 0, roll: 0, open: 0, puff: 0, splashed: false, fell: false, lunging: false });
   }
   const queue = [];   // bubbles on their way up: [x, z, clock they reach the surface]
   let lastT = -1e9, emitT = 0, called = 0, lungeHeard = false, ballOn = false;
@@ -1871,7 +1970,7 @@ function makeBubbleNet(K, c, forced) {
   const ballSrc = (fx, fz, out) => { if (ballOn && out.length < 12) out.push(ball); };
   BALL_SOURCES.add(ballSrc);
   const blow = (x, z) => { const y = K.surf(x, z); parts.burst(30, x, y + 0.4, z, 10, 1, 0.42, 1.8, WHITE, 3.5, 1.5, 0.25); parts.burst(12, x, y + 0.3, z, 5, 2, 0.6, 2.4, FOAM, 1.2, 1.8, 0.6); K.sound.blow(K.vol(x, z, 400)); };
-  const splash = (x, z, big) => { const y = K.surf(x, z); parts.burst(big ? 80 : 36, x, y + 0.2, z, big ? 9 : 6, big ? 5 : 3, big ? 0.45 : 0.32, 1.6, WHITE, 9.8, 0.8, big ? 3.5 : 2); parts.burst(big ? 24 : 10, x, y + 0.1, z, 2.5, big ? 6 : 4, 0.7, 2.2, FOAM, 4, 1.4, big ? 4 : 2); K.sound.splash(K.vol(x, z, 500) * (big ? 1 : 0.6)); };
+  const splash = (x, z, big) => { const y = K.surf(x, z); parts.burst(big ? 60 : 36, x, y + 0.2, z, big ? 7 : 6, big ? 4 : 3, big ? 0.2 : 0.2, 1.5, WHITE, 9.8, 0.8, big ? 3 : 2); parts.burst(big ? 18 : 10, x, y + 0.1, z, 2, big ? 4 : 3.5, 0.36, 2, FOAM, 4, 1.4, big ? 3.5 : 2); K.sound.splash(K.vol(x, z, 500) * (big ? 1 : 0.6)); };
   const E = {
     species: ['humpback', 'herring'], at: C,
     update(dt, t) {
@@ -1892,9 +1991,9 @@ function makeBubbleNet(K, c, forced) {
       }
       // bubbles reaching the surface: a boil of foam along the ring
       const now = K.clock();
-      while (queue.length && queue[0][2] <= now) { const [x, z] = queue.shift(); const y = K.surf(x, z); parts.burst(4, x, y + 0.05, z, 0.8, 0.9, 0.7, 7, FOAM, 0.6, 2.5, 1.2); parts.burst(2, x, y + 0.05, z, 2.4, 0.4, 0.4, 1.2, WHITE, 6, 1, 0.4); }
+      while (queue.length && queue[0][2] <= now) { const [x, z] = queue.shift(); const y = K.surf(x, z); parts.burst(5, x, y + 0.05, z, 0.8, 0.9, 0.45, 7, FOAM, 0.6, 2.5, 1.2); parts.burst(2, x, y + 0.05, z, 2.4, 0.4, 0.4, 1.2, WHITE, 6, 1, 0.4); }
       // then the whole ring boils white at once, the moment before the lunge
-      if (first && T > 10.5 && T < BN.lunge && rand() < dt * 30) { const a = rnd(0, TAU), r = RR + rnd(-0.8, 0.8), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; parts.burst(2, x, K.surf(x, z) + 0.05, z, 0.9, 0.8, 0.8, 2.6, FOAM, 1.5, 1.5, 0.8); }
+      if (first && T > 10.5 && T < BN.lunge && rand() < dt * 30) { const a = rnd(0, TAU), r = RR + rnd(-0.8, 0.8), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; parts.burst(2, x, K.surf(x, z) + 0.05, z, 0.9, 0.8, 0.5, 2.6, FOAM, 1.5, 1.5, 0.8); }
       if (first && T > 9 && lastT <= 9) rings.spawn(C.x, K.surf(C.x, C.z), C.z, RR - 0.6, RR + 1.8, 7);
       if (first && T > 12 && lastT <= 12) rings.spawn(C.x, K.surf(C.x, C.z), C.z, RR - 1, RR + 1, 5);
       // the herring, trapped, flick at the surface inside the ring
@@ -1904,17 +2003,19 @@ function makeBubbleNet(K, c, forced) {
         const w = W[i], Ti = T - w.delay;
         if (i > 0 && Ti < BN.rise) {   // the others wait under the shoal
           const a = t * 0.15 + i * 2.1; w.x = C.x + Math.sin(a) * 6; w.z = C.z + Math.cos(a) * 6; w.y = -24; w.yaw = a + Math.PI / 2; w.pitch = 0; w.roll = 0;
-        } else if (Ti >= BN.rise && Ti < BN.lunge) {   // straight up from below, mouths opening as they come
+        } else if (Ti >= BN.rise && Ti < BN.lunge) {   // up from below at its slant, mouth opening as it comes
           const u = (Ti - BN.rise) / (BN.lunge - BN.rise), k = u * u;
-          w.x = lerp(w.x, w.lx, damp(3, dt)); w.z = lerp(w.z, w.lz, damp(3, dt)); w.y = lerp(-24, w.peak - 5, k);
-          w.pitch = lerp(w.pitch, w.side ? 0.7 : 1.4, damp(3, dt)); w.roll = lerp(w.roll, w.side ? w.rs * 1.45 : 0, damp(3, dt));
-        } else if (Ti >= BN.lunge && Ti < BN.fall) {   // the lunge: head and jaws out of the water, the throat filling
-          const u = (Ti - BN.lunge) / (BN.fall - BN.lunge);
-          w.y = w.peak - 5 * (1 - sstep(0, 0.25, u)) - 1.6 * sstep(0.55, 1, u); w.x = w.lx; w.z = w.lz;
+          const bx = w.lx - Math.sin(w.yaw) * 6, bz = w.lz - Math.cos(w.yaw) * 6;   // it comes up along its heading
+          w.x = lerp(w.x, lerp(bx, w.lx, k), damp(3, dt)); w.z = lerp(w.z, lerp(bz, w.lz, k), damp(3, dt)); w.y = lerp(-24, w.peak - 6, k);
+          w.pitch = lerp(w.pitch, w.pa, damp(3, dt)); w.roll = lerp(w.roll, w.side ? w.rs * 1.35 : 0, damp(3, dt));
+        } else if (Ti >= BN.lunge && Ti < BN.fall) {   // the lunge: the head and front third out, the jaw hanging open, the throat filling
+          const u = (Ti - BN.lunge) / (BN.fall - BN.lunge), v = (Ti - BN.lunge) * 1.6 * Math.cos(w.pa);
+          w.y = w.peak - 6 * (1 - sstep(0, 0.22, u)) - 3.5 * sstep(0.6, 1, u); w.x = w.lx + Math.sin(w.yaw) * v; w.z = w.lz + Math.cos(w.yaw) * v;
+          w.pitch = w.pa * (1 - 0.35 * sstep(0.6, 1, u)); w.roll = w.side ? w.rs * 1.35 : 0;
           if (!w.splashed) { w.splashed = true; const nx = w.x + Math.sin(w.yaw) * Math.cos(w.pitch) * L * 0.3, nz = w.z + Math.cos(w.yaw) * Math.cos(w.pitch) * L * 0.3; if (first) splash(nx, nz, true); if (first) rings.spawn(w.x, K.surf(w.x, w.z), w.z, 2, 14, 3); K.witness(E); }
-        } else if (Ti >= BN.fall && Ti < BN.rest) {   // falling back, often onto a flank
+        } else if (Ti >= BN.fall && Ti < BN.rest) {   // falling back, often onto a flank, under the foam
           const u = (Ti - BN.fall) / (BN.rest - BN.fall);
-          w.y = lerp(w.y, -2.6, damp(2.5, dt)); w.pitch = lerp(w.pitch, 0.1, damp(2.2, dt)); w.roll = lerp(w.roll, w.rs * 0.9 * Math.sin(Math.PI * u), damp(3, dt));
+          w.y = lerp(w.y, -4.5, damp(2.5, dt)); w.pitch = lerp(w.pitch, 0.05, damp(2.2, dt)); w.roll = lerp(w.roll, w.rs * 0.9 * Math.sin(Math.PI * u), damp(3, dt));
           if (!w.fell && u > 0.15) { w.fell = true; if (first) splash(w.x, w.z, false); }
         } else if (Ti >= BN.rest && Ti < BN.dive) {   // resting at the surface, drifting apart, blowing
           const u = (Ti - BN.rest) / (BN.dive - BN.rest), bt = (Ti - BN.rest - w.blowAt) % 7.5;
@@ -1933,27 +2034,41 @@ function makeBubbleNet(K, c, forced) {
         w.open = tO; w.puff = clamp((Ti - BN.lunge) / 1.6, 0, 1) * (1 - clamp((Ti - BN.rest) / 10, 0, 1));
         herd.amp[i] = Ti >= BN.rise && Ti < BN.rest ? 0.15 : 1;
         herd.stroke(i, dt, Ti >= BN.rise && Ti < BN.rest ? 0.3 : 0.8);
-        herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
         const o = i * 16;
-        if (w.open > 0.01 || w.puff > 0.05) {
-          writeTRS(_arr16, 0, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1); _mA.fromArray(_arr16);
-          _mB.makeTranslation(0, -0.035 * L, 0.06 * L); _mC.makeRotationX(0.75 * w.open); _mA.multiply(_mB).multiply(_mC);
-          _mA.toArray(jaw.instanceMatrix.array, o);
-          _mB.makeScale(1, 0.35 + 1.1 * w.puff, 1 + 0.25 * w.puff); _mA.multiply(_mB); _mA.toArray(pouch.instanceMatrix.array, o);
-        } else { writeHidden(jaw.instanceMatrix.array, o); writeHidden(pouch.instanceMatrix.array, o); }
+        w.lunging = Ti >= BN.rise && Ti < BN.rest;
+        if (w.lunging) {
+          herd.hide(i);
+          writeTRS(_arr16, 0, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1); _mA.fromArray(_arr16); _mA.toArray(M.body.instanceMatrix.array, o);
+          _mA.toArray(M.pale.instanceMatrix.array, o); _mA.toArray(M.mouth.instanceMatrix.array, o);
+          // the jaw drops about its hinge (up to 60 degrees); the throat follows it and balloons as it fills
+          _mB.makeTranslation(0, 0, HINGE * L); _mC.makeRotationX(1.05 * w.open); _mD.makeTranslation(0, 0, -HINGE * L);
+          _mB.multiply(_mC); _mC.copy(_mA).multiply(_mB).multiply(_mD); _mC.toArray(M.jawOut.instanceMatrix.array, o); _mC.toArray(M.jawIn.instanceMatrix.array, o); _mE.copy(_mC);
+          _mB.makeTranslation(0, 0, HINGE * L); _mC.makeRotationX(0.8 * w.open); _mB.multiply(_mC); _mC.makeScale(1 + 0.32 * w.puff, 1 + 1.5 * w.puff, 1 + 0.08 * w.puff); _mB.multiply(_mC).multiply(_mD);
+          _mC.copy(_mA).multiply(_mB); _mC.toArray(M.pouch.instanceMatrix.array, o); _mC.toArray(M.groove.instanceMatrix.array, o);
+          // water sheeting off the head and out of the jaw, and herring spraying from the gape
+          if (first && Ti > BN.lunge && Ti < BN.fall) {
+            const sea = K.surf(w.x, w.z);
+            if (rand() < dt * 45) { const p = _v3.fromArray(geo.head(rnd(0.02, 0.3), rnd(-0.95, 0.95))).applyMatrix4(_mA); if (p.y > sea + 0.2) parts.burst(2, p.x, p.y, p.z, 0.2, 0.7, 0.1, 1.3, WHITE, 9.8, 0.25, 0.15); }
+            if (rand() < dt * 30 && w.open > 0.2) { const p = _v3.fromArray(geo.rim(rnd(0.03, 0.28), rand() < 0.5 ? -1 : 1)).applyMatrix4(_mE); if (p.y > sea) parts.burst(3, p.x, p.y, p.z, 0.4, 1.2, 0.13, 1.2, FOAM, 9.8, 0.3, 0.2); }
+            if (rand() < dt * 22 && w.open > 0.3) { const p = _v3.fromArray(geo.gape).applyMatrix4(_mA); if (p.y > sea - 0.5) parts.burst(4, p.x, Math.max(p.y, sea + 0.1), p.z, 4.5, 2.6, 0.09, 1.2, SILVER, 9.8, 0.15, 0.8); }
+          }
+        } else {
+          herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
+          for (const k of LUNGE_PARTS) writeHidden(M[k].instanceMatrix.array, o);
+        }
       }
       if (T >= BN.lunge && !lungeHeard) { lungeHeard = true; K.sound.whaleCall(K.vol(C.x, C.z, 500) * 0.6); }
-      jaw.instanceMatrix.needsUpdate = true; pouch.instanceMatrix.needsUpdate = true;
+      for (const k of LUNGE_PARTS) M[k].instanceMatrix.needsUpdate = true;
       herd.flush(); parts.update(dt); rings.update(dt, K.ocean, t);
       if (first) lastT = T;
       return true;
     },
     dispose() {
       BALL_SOURCES.delete(ballSrc); herd.dispose(); parts.dispose(); rings.dispose();
-      for (const m of [jaw, pouch]) { K.scene.remove(m); m.dispose?.(); } geo.jaw.dispose(); geo.pouch.dispose(); mat.dispose();
+      for (const k of LUNGE_PARTS) { K.scene.remove(M[k]); M[k].dispose?.(); geo[k].dispose(); } mat.dispose();
     },
     /** Tests and the north gate: where the show is, how far on, and each whale's height and jaw. */
-    get debug() { return { x: C.x, z: C.z, RR, n, T: K.clock() - startClock, ball: ballOn, whales: W.map((w) => ({ y: +w.y.toFixed(2), open: +w.open.toFixed(2), puff: +w.puff.toFixed(2) })), parts: parts.live }; },
+    get debug() { return { x: C.x, z: C.z, RR, n, T: K.clock() - startClock, ball: ballOn, whales: W.map((w) => ({ x: +w.x.toFixed(2), z: +w.z.toFixed(2), yaw: +w.yaw.toFixed(3), y: +w.y.toFixed(2), open: +w.open.toFixed(2), puff: +w.puff.toFixed(2), pitch: +w.pitch.toFixed(3), pa: +w.pa.toFixed(3), delay: +w.delay.toFixed(2), lunging: w.lunging })), parts: parts.live }; },
   };
   return E;
 }
