@@ -45,6 +45,10 @@ import { tidePhase, TIDE_PERIOD } from './tides.js';
 export const DAY = 1200, HOUR = 50;   // s of game time in a day and an hour (state.js DAY_SECONDS)
 export const FALL = 5;                // s a calving slab takes to topple into the water
 export const STEP = 20;               // s between the samples of a berg's schedule
+/** The calving slab's own size (before it is scaled by its fall's size / 12), and how far its middle stands out from the face's foot
+ * when it starts to fall: its half-thickness with room for its lumps (1.35), and 2.5 m more for the face's lip and flutes. */
+export const SLAB = { a: 6, b: 4.5, H: 9, D: 9, L: 12, W: 9 };
+export const slabOff = (size) => SLAB.b * 1.35 * size / 12 + 2.5;
 const PER = TIDE_PERIOD * HOUR;       // s from one high water to the next
 
 /**
@@ -177,7 +181,13 @@ export function createIceClock(ice, ground) {
     for (let k = Math.floor((t - longest - FALL) / (every * perBerg)) - 1; k <= Math.floor(t / (every * perBerg)) + 1; k++) { const z = sched(k); if (t >= z.born && t < z.end) out.push(k); }
     return out;
   }
-  return { spec, sched, at, alive, calving, calvingsAt, laneU, placeAt, perBerg, every };
+  // the Ice Wall's face: s of the face at u (the record's out(u), or its front.s), and the foot of a fall there (just in front of it)
+  const outAt = typeof ice.front.out === 'function' ? ice.front.out : () => F.len - (ice.front.s ?? F.len - 12);
+  const face = (u) => F.len - outAt(u);
+  // (the face's nearest point over a slab's whole width, so the face's bays and buttresses never stand into a slab: 14 m each way is
+  // the widest slab, SLAB.a * 1.35 at the largest fall, with 2 m to spare)
+  const foot = (u, gap = 1.5, half = 14) => { let s = 1e9; for (let v = u - half; v <= u + half; v += 1) s = Math.min(s, face(v)); return F.at(s - gap, u); };
+  return { spec, sched, at, alive, calving, calvingsAt, laneU, placeAt, perBerg, every, face, foot };
 }
 
 // ---- the model --------------------------------------------------------------------------------------------------------------------
@@ -378,13 +388,13 @@ function splashGeometry() {
   }
   return b.geometry();
 }
-const RING_N = 128, RING_P = [[-1, -0.25, 0], [-0.35, 0.55, 1], [-0.1, 1, 1], [0.12, 0.92, 1], [0.32, 0.35, 1], [1, -0.25, 0]];   // the wave's cross-section: [share of its half-width, share of its height, foam]
+const RING_N = 128, RING_P = [[-1, -0.2, 0], [-0.4, 0.5, 1], [-0.12, 1, 1], [0.1, 0.94, 1], [0.3, 0.45, 2], [0.62, -0.18, 2], [1, -0.05, 0]];   // the wave's cross-section, inner side first: [share of its half-width, share of its height, 0 sea, 1 foam, 2 the dark steep face and trough ahead of it]
 function ringGeometry() {
   const g = new THREE.BufferGeometry(), per = (RING_P.length - 1) * 6, n = RING_N * per;
   g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  const c = new Float32Array(n * 3), foam = S.C('#f6fbfd'), sea = S.C('#a9cfd8');
+  const c = new Float32Array(n * 3), foam = S.C('#ffffff').multiplyScalar(1.3), sea = S.C('#7fa9b8'), dark = S.C('#2c5a6c'), cols = [sea, foam, dark];
   let k = 0;   // one colour a vertex, in the order the update writes them
-  for (let i = 0; i < RING_N; i++) for (let s = 0; s < RING_P.length - 1; s++) for (const v of [0, 1, 2, 2, 1, 3]) { const C = RING_P[s + (v === 1 || v === 3 ? 1 : 0)][2] ? foam : sea; c.set([C.r * 1.15, C.g * 1.15, C.b * 1.15], k * 3); k++; }
+  for (let i = 0; i < RING_N; i++) for (let s = 0; s < RING_P.length - 1; s++) for (const v of [0, 1, 2, 2, 1, 3]) { const C = cols[RING_P[s + (v === 1 || v === 3 ? 1 : 0)][2]]; c.set([C.r, C.g, C.b], k * 3); k++; }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
@@ -402,10 +412,9 @@ export function installIce(ctx = {}) {
   const pkg = ctx.pkg || {}, ice = pkg.ice || ctx.ice;
   const none = { update() {}, hide() {}, dispose() {}, bergs: [], at: () => null, calvings: () => [], obstacles: () => [] };
   if (!ice || !ice.bergs || !ice.fjord) return none;
-  const { scene = null, camera = null, state = null, ocean = null, world = null, player = null, boat = null } = ctx;
+  const { scene = null, camera = null, state = null, ocean = null, player = null, boat = null } = ctx;
   const seabed = typeof pkg.seabed === 'function' ? pkg.seabed : () => -100;
   const clk = createIceClock(ice, seabed), B = ice.bergs, F = ice.fjord, W = ice.front.calving.wave;
-  const groundAt = (x, z) => (world && typeof world.groundAt === 'function' ? world.groundAt(x, z) : seabed(x, z));
   let tNow = 0, hidden = false, disposed = false;
   const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (state.g.day - 1) * DAY + state.g.time
     : ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : tNow);
@@ -413,12 +422,12 @@ export function installIce(ctx = {}) {
   const group = scene ? new THREE.Group() : null;
   if (group) { group.name = 'north-ice'; scene.add(group); }
   const live = new Map();   // k -> { k, q, w (its place), far, near, job, d, nearOn }
-  const frontAt = (u) => F.at(F.len - 12, u);
+  const frontAt = (u) => clk.foot(u);   // the face's foot: the new Ice Wall stands 6 to 45 m out over the water
 
   // the calving show's meshes, built once (one at a time, through the ledger)
   const show = { slab: null, slabQ: null, splash: null, ring: null, built: false, seen: new Set(), knocked: new Set(), ringR: 0 };
   function buildShow() {
-    if (!show.slab) { show.slabQ = { seed: 991, type: 'blocky', a: 6, b: 4.5, H: 9, D: 9, L: 12, W: 9 }; show.slab = bergMesh(show.slabQ, 2, false); show.slab.name = 'north-ice-slab'; show.slab.visible = false; group.add(show.slab); return; }
+    if (!show.slab) { show.slabQ = { seed: 991, type: 'blocky', ...SLAB }; show.slab = bergMesh(show.slabQ, 2, false); show.slab.name = 'north-ice-slab'; show.slab.visible = false; group.add(show.slab); return; }
     if (!show.splash) { show.splash = new THREE.Mesh(splashGeometry(), S.mats().solid); show.splash.name = 'north-ice-splash'; show.splash.visible = false; group.add(show.splash); return; }
     show.ring = new THREE.Mesh(ringGeometry(), S.mats().solid2); show.ring.name = 'north-ice-wave'; show.ring.visible = false; show.ring.frustumCulled = false; group.add(show.ring);
     show.built = true;
@@ -499,23 +508,27 @@ export function installIce(ctx = {}) {
       const dn = F.d, out = { x: -dn.x, z: -dn.z };   // out of the front, down the fjord
       if (age < FALL + 30 && !slabOn) {   // the slab topples forward off the face, plunges and sinks
         slabOn = true; const m = show.slab, f = Math.min(1, age / FALL), h = 30 + c.size * 0.4, sc = c.size / 12;
-        const th = (Math.PI / 2) * f * f, push = 3 + 10 * f, sink = age > FALL ? -12 * sm(FALL, FALL + 30, age) : 0;
+        const th = (Math.PI / 2) * f * f, push = slabOff(c.size) + 10 * f, sink = age > FALL ? -12 * sm(FALL, FALL + 30, age) : 0;
         m.visible = true; m.scale.setScalar(sc);
         m.position.set(fp.x + out.x * push, Math.max(-6, h * (1 - f * f) - 4 * f) + sink, fp.z + out.z * push);
         m.rotation.set(0, Math.atan2(out.x, out.z), 0, 'YXZ'); m.rotateX(th);
       }
       if (age > FALL - 0.4 && age < FALL + 8 && !splashOn) {   // the splash where it hit
         splashOn = true; const m = show.splash, f = age - FALL + 0.4, grow = sm(0, 1.4, f), fall = sm(2.5, 8, f);
-        m.visible = true; m.position.set(fp.x + out.x * 14, -1.5 * fall, fp.z + out.z * 14);
+        const so = slabOff(c.size) + 10 + SLAB.H * c.size / 12 * 0.6;   // (where the toppled slab's top comes down)
+        m.visible = true; m.position.set(fp.x + out.x * so, -1.5 * fall, fp.z + out.z * so);
         m.scale.set(16 * grow * (1 + 0.4 * fall), 26 * grow * (1 - fall * 0.95) + 0.01, 16 * grow * (1 + 0.4 * fall));
       }
       if (age > FALL && R < W.reach && !ringOn && cam && dCam < 5000) {   // the wave: a ring of white water clipped to the water
         ringOn = true; show.ringR = R;
         // drawn as a raised, moving foam line: taller than the swell for its first few hundred metres, then fading (the knock
         // above keeps to W.amp and W.decay; this is only its look)
-        const A = W.amp * Math.exp(-R / W.decay), p = ringPos(), half = 6 + R * 0.02, lift = 0.3 + 3.5 * Math.exp(-R / 380);
+        const A = W.amp * Math.exp(-R / W.decay), p = ringPos(), half = 6 + R * 0.02, lift = 0.4 + 4.2 * Math.exp(-R / 380);
         let k = 0;
-        const put = (x, z, l) => { const g = groundAt(x, z), y = g > -0.6 ? -40 : (ocean && ocean.heightAt ? ocean.heightAt(x, z, wt) : 0) + l; p.setXYZ(k++, x, y, z); };
+        // clipped to the fjord's water by its own frame: in the channel and in front of the Ice Wall's face (world.groundAt reads the
+        // ice and the fallen blocks at the front as ground, which hid the wave there)
+        const wet = (x, z) => { const fr = F.frame(x, z); return fr.t < 0.97 && fr.s < clk.face(fr.u) - 1; };
+        const put = (x, z, l) => { const y = !wet(x, z) ? -40 : (ocean && ocean.heightAt ? ocean.heightAt(x, z, wt) : 0) + l; p.setXYZ(k++, x, y, z); };
         for (let i = 0; i < RING_N; i++) {
           const a0 = (i / RING_N) * TAU, a1 = ((i + 1) / RING_N) * TAU, s0 = Math.sin(a0), c0 = Math.cos(a0), s1 = Math.sin(a1), c1 = Math.cos(a1);
           for (let j = 0; j < RING_P.length - 1; j++) {

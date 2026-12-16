@@ -41,7 +41,7 @@ const homeImp = importsOf('ice.js').filter((t) => MODULES[t]?.[0] === 'home-boun
 ok('ice.js imports no home-bound module and no region\'s files', !homeImp.length, homeImp.join(', '));
 
 // ---- 2. the paths ---------------------------------------------------------------------------------------------------------------
-const LF = ISLANDS.find((I) => I.kind === 'fjordland'), H = FL.shape(LF).height, ground = (x, z) => H(x, z) ?? seabed(x, z);
+const LF = ISLANDS.find((I) => I.kind === 'fjordland'), LS = FL.shape(LF), H = LS.height, ground = (x, z) => H(x, z) ?? seabed(x, z);
 const clk = IC.createIceClock(ICE, seabed), B = ICE.bergs, Pth = B.path, F = FJORD;
 const NB = 80, bad = [], walls = [], grounds = [], badGround = [], ends = [], o = {};
 let ebbWay = 0, ebbT = 0, floodWay = 0, floodT = 0;
@@ -66,6 +66,30 @@ ok('each berg starts off the Ice Wall and is gone outside the mouth', ends.every
 ok(`some big bergs ground, all on the Sill's inner slope (${grounds.length} of ${NB}: s ${Math.min(...grounds.map((g) => g.s)).toFixed(0)} to ${Math.max(...grounds.map((g) => g.s)).toFixed(0)}; the crest is at ${F.sill.s.toFixed(0)})`, grounds.length >= 5 && grounds.length < NB * 0.7 && !badGround.length, badGround.join(', '));
 ok('a grounded berg sits for some hours and floats off smaller', grounds.every((g) => g.hours >= Pth.ground.hours[0] - 0.01 && g.hours <= Pth.ground.hours[1] + 0.01 && g.mR <= g.mG), grounds.slice(0, 3).map((g) => `${g.hours.toFixed(1)} h ${g.mG.toFixed(2)}->${g.mR.toFixed(2)}`).join(', '));
 ok(`out on the ebb: ${(ebbWay / ebbT).toFixed(2)} m/s on a strong ebb, ${(floodWay / floodT).toFixed(2)} m/s on the flood`, ebbWay / ebbT > 2.5 * floodWay / floodT && floodWay / floodT > 0.2);
+{ // the Ice Wall's face (fjordland.js, one continuous cliff standing 6 to 45 m out over the water): the falls start at its foot and
+  // the slabs fall clear of it, and every berg is born clear of it
+  const W = FL.iceWallPlan(LS.plan, LF.seed || 7), us = []; for (let u = -F.halfW(F.len) + 60; u < F.halfW(F.len) - 60; u += 7) us.push(u);
+  const same = us.every((u) => Math.abs(W.out(u) - ICE.front.out(u)) < 1e-9), outs = us.map((u) => ICE.front.out(u));
+  ok(`the face line is the islands' own (fjordland.js iceWallPlan): ${Math.min(...outs).toFixed(0)} to ${Math.max(...outs).toFixed(0)} m out over the water`, same && Math.max(...outs) > 20);
+  const faceMin = (u0, half) => { let m = 1e9; for (let u = u0 - half; u <= u0 + half; u += 1) m = Math.min(m, clk.face(u)); return m; };
+  const slabs = [], splash = [];
+  for (let j = 0; j < 400; j++) {
+    const c = clk.calving(j), sc = c.size / 12, ft = clk.foot(c.u), st = { x: ft.x - F.d.x * IC.slabOff(c.size), z: ft.z - F.d.z * IC.slabOff(c.size) }, fr = F.frame(st.x, st.z);
+    const back = fr.s + IC.SLAB.b * 1.35 * sc, room = faceMin(fr.u, IC.SLAB.a * 1.35 * sc + 2) - back;   // (s runs up the fjord: the face is up-fjord of the slab)
+    if (room < 1) slabs.push(`fall ${j} at u ${c.u.toFixed(0)}: ${room.toFixed(1)} m`);
+    const so = IC.slabOff(c.size) + 10 + IC.SLAB.H * sc * 0.6, sp = { x: ft.x - F.d.x * so, z: ft.z - F.d.z * so };
+    if (ground(sp.x, sp.z) > -8) splash.push(`fall ${j}: ${ground(sp.x, sp.z).toFixed(1)} m`);
+  }
+  ok('400 falls: each slab starts with its back at least 1 m in front of the face, all along its width', !slabs.length, slabs.slice(0, 4).join('; '));
+  ok('each splash and wave starts over 8 m of water or more in front of the face', !splash.length, splash.slice(0, 4).join('; '));
+  const born = [];
+  for (let k = 0; k < NB; k++) {
+    const q = clk.spec(k), z = clk.sched(k); clk.at(k, z.born, o);
+    const ext = Math.max(q.a, q.b) * o.m * 1.25, room = faceMin(o.u, ext) - (o.s + ext);
+    if (room < 2) born.push(`berg ${k}: ${room.toFixed(1)} m`);
+  }
+  ok(`${NB} bergs: each is born clear of the face (2 m or more from its widest reach to the face)`, !born.length, born.slice(0, 4).join('; '));
+}
 { // one or more past Ravenhithe every game day, for twenty days
   const days = []; for (let d = 2; d < 22; d++) { let n = 0; for (let k = -12; k < 40; k++) { const a = clk.at(k, (d - 1) * 1200, {}), b = clk.at(k, d * 1200, {}); if (a.s > F.town.s && b.s <= F.town.s && b.alive !== false) n++; } days.push(n); }
   ok(`a berg drifts past Ravenhithe every game day (days 2 to 21: ${days.join(' ')})`, days.every((n) => n >= 1));
@@ -200,7 +224,7 @@ ok('dispose() takes the bergs out of damage.js again', D.OBSTACLE_SOURCES.size =
 
 // ---- 6. the calving wave --------------------------------------------------------------------------------------------------------
 {
-  const c = clk.calving(301), fp = F.at(F.len - 12, c.u), out = { x: -F.d.x, z: -F.d.z };
+  const c = clk.calving(301), fp = clk.foot(c.u), out = { x: -F.d.x, z: -F.d.z };
   const res = [];
   for (const d of [80, 2000]) {
     const r = rig(15), st = stubState(1, 0); st.g.time = c.t - 2;

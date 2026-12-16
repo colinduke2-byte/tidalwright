@@ -3258,14 +3258,21 @@ held for Colin: not to merge before he reads it).
 Icebergs and the Ice Wall (ice.js, global; regions/north/ice.js holds the `ICE` record). Bergs are a closed-form function of the
 game clock: one calving at the front every 300 s, every third one makes a berg that drifts out on the ebb (slower on the flood),
 grounds on the Sill's inner slope for 5 to 14 hours when it is too deep for the water ahead, melts and fades after about a week.
-Two players see each berg in the same place at any frame rate. Shapes are unions of faceted convex pieces (blocky, dome, tabular,
-wedge, pinnacle) with a lumpy keel 1.5 to 2.8 times the height above water: white above, blue in the cracks and fresh breaks, a
-wet turquoise notch at the waterline, a pale turquoise glow below. Near models (up to 3 within 700 m) are built in frame-ledger
+Two players see each berg in the same place at any frame rate. Shapes: an icosphere laid over a lopsided waterline outline with
+bays, walls undercut by a wave-cut notch that lean and taper to a worn rim, and a top that is a stepped tabular plateau, a dome, a
+sloping wedge, a block with a shoulder or a shelf with pinnacles; a lumpy keel 1.5 to 2.8 times the height above water. White to
+pale blue by facing and height, blue in the shade, undercuts and crevasses, a wet sheen and soft turquoise notch at the waterline,
+a pale turquoise glow below, the colour blended per corner (no zigzag band). Checked: no straight top edge over a fifth of the
+width (the old box bergs had several). Near models (up to 3 within 700 m) are built in frame-ledger
 slices (taker `north-ice`), far models are about 200 triangles. The calving show: a slab topples off the front and sinks, a
 splash, and a wave ring that runs down the fjord clipped to the water and knocks a boat once as it passes.
 - Home changes: damage.js gains `OBSTACLE_SOURCES` / `addObstacleSource(fn)` and an `obstacleTick` after `boatTick`; with no
   source registered (home, coral) it returns at once. `hit()` takes an optional sentence. Trace IDENTICAL, damage tests unchanged.
 - Coral changes: none.
+- The Ice Wall look pass (261343b): the falls start at the face's foot from fjordland.js iceWallPlan's own line (`ICE.front.out`,
+  12 to 35 m out where the falls come), taken at its nearest over the slab's width; bergs start at len - 100. Tested: 400 slabs
+  start with their backs 1 m or more in front of the face, splashes over 8 m of water, 80 bergs born 2 m or more clear of it.
+  The wave ring is clipped by the fjord's frame and the face, not world.groundAt (which reads the front's ice as ground).
 - Outside the listed files: regions/north/systems.js (installs the `ice` part), regions/modules.js (`ice.js` row), north-gate
   rows in their own block. New tests: tests/region/north-ice.mjs (node), tests/region/north-ice-shots.mjs (browser shots).
 - Left out: the fallen blocks at the front are not solid; swimmers and divers are not blocked by ice; the slab appears out of
