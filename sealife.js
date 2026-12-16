@@ -11,6 +11,8 @@ import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch ra
 import SPECIES_DATA, { FAR_CORAL, speciesSet } from './species/index.js';
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
+// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
+const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
 // ---------------------------------------------------------------------------------------------
 // 1-3. Species data, mesh generator and shaders. The species live in species/*.js (format: species/README.md) and
@@ -828,6 +830,7 @@ class Population {
       if (here) { const x = _p.x, y = _p.y, z = _p.z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     }
     this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
+    if (!this.mesh.visible) return;   // nobody present: not drawn, so nothing to upload (the arrays above stay current for avoid.js)
     this.mesh.instanceMatrix.needsUpdate = true;
     this.swimAttr.needsUpdate = true; this.bendAttr.needsUpdate = true; if (this.archAttr) this.archAttr.needsUpdate = true;
   }
@@ -860,8 +863,8 @@ class Population {
     const shown = near.visible;   // update() set it: anyone present
     near.count = a; far.count = b; far.visible = shown && b > 0; near.visible = shown && a > 0;   // no empty draw calls
     this.bound(near, x0, y0, z0, x1, y1, z1); this.bound(far, x0, y0, z0, x1, y1, z1);
-    near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
-    this.swimAttr.needsUpdate = this.farSwim.needsUpdate = this.bendAttr.needsUpdate = this.farBend.needsUpdate = true;
+    upTo(near.instanceMatrix, a); upTo(this.swimAttr, a); upTo(this.bendAttr, a);   // only the packed part
+    upTo(far.instanceMatrix, b); upTo(this.farSwim, b); upTo(this.farBend, b);
   }
 }
 

@@ -21,6 +21,8 @@
 // flattens and turns an eye. No per-frame allocation: every animal's state is made once at spawn.
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
+// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
+const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these). Payment is wildlife.js's own (WILD.pay by rarity and stars).
@@ -254,7 +256,7 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
   const solid = makeToonMaterial({ vertexColors: true }), two = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mats.set('solid', solid); mats.set('two', two);
   const propMesh = { post: null, stone: null };
-  function mk(geo, mat, n) { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); geos.push(geo); group.add(m); return m; }
+  function mk(geo, mat, n) { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.visible = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); geos.push(geo); group.add(m); return m; }
   for (const A of ANIMALS) {
     meshes.set(A.id, mk(MODELS[A.id](A.pal), solid, cap(A)));
     if (A.wings) wingMeshes.set(A.id, mk(wing(WING_PAL[A.id], WING_KIND[A.id]), two, cap(A) * 2));
@@ -421,8 +423,8 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
     }
     let calls = 0, tris = 0;
     for (const A of ANIMALS) {
-      const m = meshes.get(A.id), n = counts.get(A.id); m.count = n; if (n) { m.instanceMatrix.needsUpdate = true; calls++; tris += n * (m.geometry.index.count / 3); }
-      const w = wingMeshes.get(A.id); if (w) { const wn = wcounts.get(A.id); w.count = wn; if (wn) { w.instanceMatrix.needsUpdate = true; calls++; tris += wn * (w.geometry.index.count / 3); } }
+      const m = meshes.get(A.id), n = counts.get(A.id); m.count = n; m.visible = n > 0; if (n) { upTo(m.instanceMatrix, n); calls++; tris += n * (m.geometry.index.count / 3); }
+      const w = wingMeshes.get(A.id); if (w) { const wn = wcounts.get(A.id); w.count = wn; w.visible = wn > 0; if (wn) { upTo(w.instanceMatrix, wn); calls++; tris += wn * (w.geometry.index.count / 3); } }
     }
     // the posts and stones the gecko and the frog sit on
     const pm = propMesh.post, sm = propMesh.stone; let np = 0, ns = 0;
@@ -431,7 +433,7 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
       if (p.kind === 'post') { if (np < 24) put(pm.instanceMatrix.array, np++ * 16, p.x, p.y, p.z, p.ry, 0, 0, 1, 1, 1); }
       else if (ns < 24) put(sm.instanceMatrix.array, ns++ * 16, p.x, p.y - 0.02, p.z, p.ry, 0, 0, 1, 1, 1);
     }
-    pm.count = np; sm.count = ns; if (np) { pm.instanceMatrix.needsUpdate = true; calls++; tris += np * pm.geometry.index.count / 3; } if (ns) { sm.instanceMatrix.needsUpdate = true; calls++; tris += ns * sm.geometry.index.count / 3; }
+    pm.count = np; sm.count = ns; pm.visible = np > 0; sm.visible = ns > 0; if (np) { upTo(pm.instanceMatrix, np); calls++; tris += np * pm.geometry.index.count / 3; } if (ns) { upTo(sm.instanceMatrix, ns); calls++; tris += ns * sm.geometry.index.count / 3; }
     stats.drawn = drawn; stats.drawCalls = calls; stats.tris = Math.round(tris);
   }
 
