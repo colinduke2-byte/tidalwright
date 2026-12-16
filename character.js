@@ -140,7 +140,7 @@ function TRS(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1
 }
 
 class Geo {
-  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.grp = []; this.m = null; this.flip = false; this.skin = null; this.g = 0; this.crease = []; this._o = [0, 0, 0]; this.lo = false; this.base = null; this.wid = null; this.px = []; this.pxCur = null; this.kd = []; this.kindOf = null; this.shade = null; this._k = 0; this.warp = null; this._w = [0, 0, 0]; }
+  constructor() { this.n = 0; this.cap = 0; this._grow(4096); this.m = null; this.flip = false; this.skin = null; this.g = 0; this.crease = []; this._o = [0, 0, 0]; this.lo = false; this.base = null; this.wid = null; this.px = []; this.pxCur = null; this.kindOf = null; this.shade = null; this._k = 0; this.warp = null; this._w = [0, 0, 0]; }
   // low detail (the far LOD): tubes and balls get about half the segments, and det(fn) parts are left out
   det(fn) { if (!this.lo) fn(); return this; }
   at(m) { if (this.base) m = m ? this.base.clone().multiply(m) : this.base; this.m = m; this.flip = m ? m.determinant() < 0 : false; return this; }
@@ -152,17 +152,27 @@ class Geo {
   // that ellipsoid (in final model space), blended in by w(u) (u = height on the ellipsoid, -1 chin to 1 crown). Under the
   // hard toon step the light then falls across a face or a hair cap as one clean shape instead of breaking on its rings.
   proxy(p) { this.pxCur = p; return this; }
+  // The vertex streams (performance package E): typed arrays grown by doubling instead of plain arrays. Positions, colours and
+  // weights stay doubles (Float64Array) until build() writes them out, exactly as the plain arrays held them.
+  _grow(cap) {
+    const n = this.n, f64 = (a, k) => { const b = new Float64Array(cap * k); if (a) b.set(a.subarray(0, n * k)); return b; }, i32 = (a) => { const b = new Int32Array(cap); if (a) b.set(a.subarray(0, n)); return b; };
+    this.p = f64(this.p, 3); this.c = f64(this.c, 3); this.si = f64(this.si, 2); this.sw = f64(this.sw, 2); this.grp = i32(this.grp); this.kd = i32(this.kd); this.cap = cap;
+  }
   _push(x, y, z, c) {
     if (this.m) { _v.set(x, y, z).applyMatrix4(this.m); x = _v.x; y = _v.y; z = _v.z; }
     const o = this._o; this.skin(x, y, z, o);
-    if (this.hk && this.hk[o[0]]) { x *= HK; y = HPY + (y - HPY) * HK; z *= HK; this.kd.push(0); }     // the head and all on it, drawn bigger (A1)
-    else this.kd.push(this._k);
+    if (this.n === this.cap) this._grow(this.cap * 2);
+    const v = this.n++;
+    if (this.hk && this.hk[o[0]]) { x *= HK; y = HPY + (y - HPY) * HK; z *= HK; this.kd[v] = 0; }     // the head and all on it, drawn bigger (A1)
+    else this.kd[v] = this._k;
     if (this.wid) {   // the body build: widen about each bone's own axis (wid[bone] = [factor, axis x], or null to leave it)
       const A = this.wid[o[0]], B = this.wid[o[1]], t = o[2];
       if (A || B) { const ka = A ? A[0] : 1, kb = B ? B[0] : 1, xa = A ? A[1] : 0, xb = B ? B[1] : 0, k = ka + (kb - ka) * t, ax = xa + (xb - xa) * t; x = ax + (x - ax) * k; z *= k; }
     }
     if (this.warp) { const w = this._w; w[0] = x; w[1] = y; w[2] = z; this.warp(w, o); x = w[0]; y = w[1]; z = w[2]; }   // the build's shape (A1)
-    this.p.push(x, y, z); this.c.push(c.r, c.g, c.b); this.si.push(o[0], o[1]); this.sw.push(1 - o[2], o[2]); this.grp.push(this.g);
+    const j = v * 3, k = v * 2, P = this.p, Cc = this.c;
+    P[j] = x; P[j + 1] = y; P[j + 2] = z; Cc[j] = c.r; Cc[j + 1] = c.g; Cc[j + 2] = c.b;
+    this.si[k] = o[0]; this.si[k + 1] = o[1]; this.sw[k] = 1 - o[2]; this.sw[k + 1] = o[2]; this.grp[v] = this.g;
   }
   tri(a, b, c, hex) {
     const k = col(hex); this._k = this.kindOf ? this.kindOf(hex) : 0;
@@ -248,26 +258,45 @@ class Geo {
   // A squashed sphere (a lens): eyes, cheeks, ears, puffs of hair.
   blob(x, y, z, sx, sy, sz, hex, rx = 0, ry = 0, rz = 0, w = 8, h = 6) { if (this.lo) { w = Math.max(5, w - 3); h = Math.max(3, h - 2); } return this.add(new THREE.SphereGeometry(1, w, h), TRS(x, y, z, rx, ry, rz, sx, sy, sz), hex); }
   build() {
-    const n = this.p.length / 3, P = this.p, nor = new Float32Array(n * 3), fn = new Float32Array(n * 3);
+    const n = this.n, P = this.p, nor = new Float32Array(n * 3), fn = new Float32Array(n * 3), G = this.grp;
     // face normals (area weighted)
     for (let i = 0; i < n; i += 3) {
       const a = i * 3, ux = P[a + 3] - P[a], uy = P[a + 4] - P[a + 1], uz = P[a + 5] - P[a + 2], vx = P[a + 6] - P[a], vy = P[a + 7] - P[a + 1], vz = P[a + 8] - P[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       for (let k = 0; k < 3; k++) { fn[a + k * 3] = nx; fn[a + k * 3 + 1] = ny; fn[a + k * 3 + 2] = nz; }
     }
-    // smooth: average the faces around each position (same smoothing group) that are within the crease angle
-    const buckets = new Map();
+    // smooth: average the faces around each position (same smoothing group) that are within the crease angle.
+    // Buckets are keyed by (group, position rounded to 1/4000 m) as integers in an open-addressed table (performance package E:
+    // it was a string key per vertex); each bucket keeps its vertices in ascending order, so every sum adds in the same order.
+    const Q = new Int32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) Q[i] = Math.round(P[i] * 4000);
+    let size = 1024; while (size < n * 2) size *= 2;
+    const mask = size - 1, slot = new Int32Array(size).fill(-1), bid = new Int32Array(n), first = [];
     for (let i = 0; i < n; i++) {
-      const key = this.grp[i] + ':' + Math.round(P[i * 3] * 4000) + ':' + Math.round(P[i * 3 + 1] * 4000) + ':' + Math.round(P[i * 3 + 2] * 4000);
-      let b = buckets.get(key); if (!b) buckets.set(key, b = []); b.push(i);
+      const gi = G[i], qx = Q[i * 3], qy = Q[i * 3 + 1], qz = Q[i * 3 + 2];
+      let h = (Math.imul(gi, 0x9e3779b1) ^ Math.imul(qx, 0x85ebca6b) ^ Math.imul(qy, 0xc2b2ae35) ^ Math.imul(qz, 0x27d4eb2f)) >>> 0;
+      h = (h ^ (h >>> 15)) & mask;
+      for (;;) {
+        const s = slot[h];
+        if (s < 0) { slot[h] = first.length; bid[i] = first.length; first.push(i); break; }
+        const f = first[s];
+        if (G[f] === gi && Q[f * 3] === qx && Q[f * 3 + 1] === qy && Q[f * 3 + 2] === qz) { bid[i] = s; break; }
+        h = (h + 1) & mask;
+      }
     }
-    for (const b of buckets.values()) {
-      const cr = this.crease[this.grp[b[0]]];
-      for (let x = 0; x < b.length; x++) {
-        const i = b[x] * 3, li = Math.hypot(fn[i], fn[i + 1], fn[i + 2]) || 1;
+    const nb = first.length, start = new Int32Array(nb + 1), fill = new Int32Array(nb), order = new Int32Array(n);
+    for (let i = 0; i < n; i++) start[bid[i] + 1]++;
+    for (let b = 0; b < nb; b++) start[b + 1] += start[b];
+    for (let i = 0; i < n; i++) { const b = bid[i]; order[start[b] + fill[b]++] = i; }
+    const len = new Float64Array(n);     // each face normal's length, the same Math.hypot as before, once per vertex
+    for (let i = 0; i < n; i++) { const j = i * 3; len[i] = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1; }
+    for (let b = 0; b < nb; b++) {
+      const b0 = start[b], b1 = start[b + 1], cr = this.crease[G[order[b0]]];
+      for (let x = b0; x < b1; x++) {
+        const vi = order[x], i = vi * 3, li = len[vi];
         let sx = 0, sy = 0, sz = 0;
-        for (let y = 0; y < b.length; y++) {
-          const j = b[y] * 3, lj = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1;
+        for (let y = b0; y < b1; y++) {
+          const vj = order[y], j = vj * 3, lj = len[vj];
           if ((fn[i] * fn[j] + fn[i + 1] * fn[j + 1] + fn[i + 2] * fn[j + 2]) / (li * lj) >= cr) { sx += fn[j]; sy += fn[j + 1]; sz += fn[j + 2]; }
         }
         const l = Math.hypot(sx, sy, sz) || 1;
@@ -275,7 +304,7 @@ class Geo {
       }
     }
     for (let i = 0; i < n; i++) {
-      const X = this.px[this.grp[i]]; if (!X) continue;
+      const X = this.px[G[i]]; if (!X) continue;
       const j = i * 3, dx = (P[j] - X.c[0]) / X.r[0], dy = (P[j + 1] - X.c[1]) / X.r[1], dz = (P[j + 2] - X.c[2]) / X.r[2];
       let ex = dx / X.r[0], ey = dy / X.r[1], ez = dz / X.r[2];
       const el = Math.hypot(ex, ey, ez); if (el < 1e-9) continue;
@@ -287,9 +316,9 @@ class Geo {
     if (this.shade) { const rgb = [0, 0, 0], Cc = this.c; for (let i = 0; i < n; i++) { const k = this.kd[i]; if (!k) continue; const j = i * 3;
       rgb[0] = Cc[j]; rgb[1] = Cc[j + 1]; rgb[2] = Cc[j + 2]; this.shade(P[j], P[j + 1], P[j + 2], nor[j], nor[j + 1], nor[j + 2], k, rgb); Cc[j] = rgb[0]; Cc[j + 1] = rgb[1]; Cc[j + 2] = rgb[2]; } }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P.subarray(0, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c.subarray(0, n * 3), 3));
     const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { si[i * 4] = this.si[i * 2]; si[i * 4 + 1] = this.si[i * 2 + 1]; sw[i * 4] = this.sw[i * 2]; sw[i * 4 + 1] = this.sw[i * 2 + 1]; }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
@@ -364,7 +393,16 @@ function lookOf(opts) {
   const h = +(opts.height ?? C0.height ?? 1), height = h >= 0.9 && h <= 1.08 ? h : 1;      // the whole figure scaled (A1): 0.92 to 1.06 in the maker
   return { C, F, hairStyle, hasHat, hatKind, build, height };
 }
-export function buildCharacter(opts = {}) {
+// buildCharacter(opts): the rig in one call. buildCharacterSteps(opts) makes the same rig in two steps for a caller that spreads
+// builds over frames (the frame-build ledger, lod.js): the full model now, then finish() makes the far, crowd and suit models
+// and the rest of the rig and returns it. Nothing may touch the skeleton between the two steps; the result is the same rig,
+// bit for bit (performance package E).
+export function buildCharacter(opts = {}) { return makeCharacter(opts, false); }
+export function buildCharacterSteps(opts = {}) {
+  let rig = null; const finish = makeCharacter(opts, true);
+  return { finish() { if (!rig) rig = finish(); return rig; } };
+}
+function makeCharacter(opts, steps) {
   let { C, F, hairStyle, hasHat, hatKind, build, height } = lookOf(opts);
   // ---- skeleton ----
   const root = new THREE.Group(); root.name = 'player'; root.rotation.order = 'YXZ';
@@ -1165,7 +1203,11 @@ export function buildCharacter(opts = {}) {
     return pair;
   };
   let suitCrowd = null;
-  let geometry = makeGeo(false), geometryFar = makeGeo(true), geometryCrowd = makeGeo(2), suitGeo = suitPair(opts), suitOn = false, far = 0;   // far: 0 near, 1 far, 2 crowd
+  const geometry0 = makeGeo(false);
+  if (steps) return () => finishRig(geometry0);
+  return finishRig(geometry0);
+  function finishRig(g0) {
+  let geometry = g0, geometryFar = makeGeo(true), geometryCrowd = makeGeo(2), suitGeo = suitPair(opts), suitOn = false, far = 0;   // far: 0 near, 1 far, 2 crowd
   const pickGeo = () => (suitOn && suitGeo ? (far === 2 ? suitCrowd : suitGeo[far]) : far === 2 ? geometryCrowd : far ? geometryFar : geometry);
   const mesh = new THREE.SkinnedMesh(geometry, material());
   mesh.name = 'character'; mesh.castShadow = true; mesh.receiveShadow = false;   // shadow-map texels are bigger than a face
@@ -1419,6 +1461,7 @@ export function buildCharacter(opts = {}) {
     parts: { eyes, iris, lids, mouth, brows, hatPivot, ribbon, pony1, pony2, scarf, creel, hair: hairB }, ...lookFields() };
   root.userData.rig = rig;
   return rig;
+  }
 }
 
 // A seated pose for the helm: sitting, right hand back on the tiller, left hand on the knee.

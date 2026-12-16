@@ -33,7 +33,7 @@ import { mulberry } from '../../islands/common.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
-import { buildCharacter, createAnimator } from '../../character.js';
+import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
@@ -552,9 +552,12 @@ export function installVillage(ctx = {}) {
   }
 
   // ---- building one person (character.js rig, animator, folk-acts record, the E interactable)
+  // (in two ledger steps, performance package E: start() makes the full model, build() the far, crowd and suit models and the rest)
+  const lookFor = (V) => ({ ...V.P.look, age: V.P.age, kit: false });
+  function start(V) { V.job = buildCharacterSteps(lookFor(V)); }
   function build(V) {
-    const look = { ...V.P.look, age: V.P.age, kit: false };
-    const rig = buildCharacter(look);
+    const look = lookFor(V);
+    const rig = V.job.finish(); V.job = null;
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     rig.root.name = 'brightwater-' + V.P.id; rig.root.visible = false;
     V.rig = rig; V.anim = createAnimator(rig); V.S = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 };
@@ -571,7 +574,7 @@ export function installVillage(ctx = {}) {
     if (V.rm) V.rm(); V.rm = null; V.it = null;
     if (V.fa && FA) FA.remove(V.fa); V.fa = null;
     if (V.rig) { V.rig.root.removeFromParent(); V.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    V.rig = null; V.built = false; V.visible = false;
+    V.rig = null; V.job = null; V.built = false; V.visible = false;
     if (V.bubble) { V.bubble.el.remove(); V.bubble = null; }
   }
 
@@ -582,10 +585,10 @@ export function installVillage(ctx = {}) {
     const dVill = cam ? Math.hypot(cam.x - plan.centre.x, cam.z - plan.centre.z) : 1e9;
     // build one person at a time once the camera is near (each rig is a heavy build)
     buildWait -= dt;
-    // (a taker of the frame-build ledger, lod.js frameBudget: a rig cannot be cut in two, so the ledger books what it really took)
+    // (a taker of the frame-build ledger, lod.js frameBudget: a rig is built in two steps, each booked at what it really took)
     if (!hidden && scene && FA && dVill < TUNE.buildR && buildWait <= 0) {
       const V = people.find((q) => !q.built);
-      if (V) frameBudget.run('brightwater', 1, () => { build(V); buildWait = TUNE.buildGap; }, { d: Math.max(0, dVill - 150) });
+      if (V) frameBudget.run('brightwater', 1, () => { if (!V.job) start(V); else { build(V); buildWait = TUNE.buildGap; } }, { d: Math.max(0, dVill - 150) });
     }
     const t = clockT();
     for (const V of people) {
