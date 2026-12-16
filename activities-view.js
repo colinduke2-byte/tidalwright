@@ -9,6 +9,8 @@ import { flameMesh, beachFireGeometry } from './islands-extra/camp.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { RIG } from './ship.js';
 import { SHARED } from './shared.js';
+// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
+const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
 const C = (h) => new THREE.Color(h);
 const mat = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
@@ -62,7 +64,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   const findMesh = (kind) => {
     if (findMeshes[kind]) return findMeshes[kind];
     const geo = kind === 'lump' ? lump() : S.libGeo(kind).geo, im = new THREE.InstancedMesh(geo, S.mats().solid2, FINDS_MAX);
-    im.name = 'activity-finds-' + kind; im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; root.add(im); return (findMeshes[kind] = im);
+    im.name = 'activity-finds-' + kind; im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; root.add(im); return (findMeshes[kind] = im);
   };
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   view.setFinds = (list) => {
@@ -73,7 +75,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
       _e.set(0, f.ry || 0, 0); _q.setFromEuler(_e); _p.set(f.x, y + (kind === 'lump' ? 0.05 : 0.0), f.z); _s.set(sc, kind === 'lump' ? sc * 0.6 : sc, sc * (kind === 'lump' ? 1.3 : 1));
       _m.compose(_p, _q, _s); im.setMatrixAt(i, _m); im.setColorAt(i, _c.set(kind === 'lump' ? look[1] : '#ffffff'));
     }
-    for (const k of Object.keys(counts)) { const im = findMesh(k); im.count = counts[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    for (const k of Object.keys(counts)) { const im = findMesh(k); im.count = counts[k]; im.visible = counts[k] > 0; upTo(im.instanceMatrix, counts[k]); if (im.instanceColor) upTo(im.instanceColor, counts[k]); }
   };
 
   // ---- 3. floating logs: a log, a mat of weed and what lives under them (pilotfish, mahi-mahi, a turtle; sealife's own meshes)
@@ -107,7 +109,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     const m = mesh.instanceMatrix.array; for (let i = 0; i < per * DEB_MAX; i++) { m.fill(0, i * 16, i * 16 + 16); m[i * 16 + 15] = 1; m[i * 16 + 13] = -9999; }
     root.add(mesh); return (herds[kind] = { mesh, per, swim: mesh.geometry.getAttribute('aSwim'), sp, free: [] });
   };
-  let deb = [], lastDeb = 0;
+  let deb = [], lastDeb = 0, herdWas = true;
   view.setDebris = (list) => { deb = list; lastDeb = 0; };
   const hideSlot = (a, i) => { a.fill(0, i * 16, i * 16 + 16); a[i * 16 + 15] = 1; a[i * 16 + 13] = -9999; };
   const drawDebris = (dt, t, focus) => {
@@ -131,7 +133,8 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
       n++;
     }
     for (let i = n; i < DEB_MAX; i++) debris[i].visible = debris[i].children[0].visible = false;
-    for (const k of Object.keys(herds)) { const H = herds[k]; if (H) { H.mesh.instanceMatrix.needsUpdate = true; H.swim.needsUpdate = true; } }
+    if (n > 0 || herdWas) for (const k of Object.keys(herds)) { const H = herds[k]; if (H) { H.mesh.instanceMatrix.needsUpdate = true; H.swim.needsUpdate = true; } }   // all hidden twice running: the GPU copy is already that
+    herdWas = n > 0;
   };
   updates.push(drawDebris);
 
@@ -189,13 +192,15 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
 
   // ---- 6. coconuts falling from a shaken palm (shore.js's coconut, one instanced mesh, a short fall)
   const NUTS = 8, nutGeo = S.libGeo('coconut').geo, nuts = new THREE.InstancedMesh(nutGeo, S.mats().solid2, NUTS); nuts.name = 'activity-nuts'; nuts.frustumCulled = false; nuts.count = 0; root.add(nuts);
-  const fall = [];   // { x, z, y0, y1, t, k }
+  const fall = []; let nutsHid = false;   // { x, z, y0, y1, t, k }
   view.dropFruit = (x, groundY, z, n) => { for (let k = 0; k < n && fall.length < NUTS; k++) fall.push({ x: x + (k - (n - 1) / 2) * 0.5 + 0.25, z: z + 0.4 * (k % 2) - 0.2, y0: groundY + 5.8 + k * 0.3, y1: groundY + 0.06, t: -k * 0.12 }); };
   const drawNuts = (dt) => {
     for (let i = fall.length - 1; i >= 0; i--) { const f = fall[i]; f.t += dt; if (f.t > 0.9) fall.splice(i, 1); }
     nuts.count = fall.length;
+    // empty: not drawn. Only the hide done here is undone here (coophome.js may have hidden the nuts for good).
+    if (!fall.length) { if (nuts.visible) { nuts.visible = false; nutsHid = true; } } else if (nutsHid) { nuts.visible = true; nutsHid = false; }
     fall.forEach((f, i) => { const u = Math.max(0, Math.min(1, f.t / 0.75)), y = f.y1 + (f.y0 - f.y1) * (1 - u * u) + (f.t > 0.75 ? Math.abs(Math.sin((f.t - 0.75) * 20)) * 0.12 : 0); _p.set(f.x, y, f.z); _q.identity(); _s.setScalar(1.1); _m.compose(_p, _q, _s); nuts.setMatrixAt(i, _m); });
-    nuts.instanceMatrix.needsUpdate = true;
+    upTo(nuts.instanceMatrix, fall.length);
   };
   updates.push(drawNuts);
 

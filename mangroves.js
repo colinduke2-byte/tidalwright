@@ -29,6 +29,8 @@ import { BRIG, onBrigTier } from './brig.js';   // the brigantine: wider than an
 import { BARQUE, onBarqueTier } from './barque.js';   // the barque: wider still
 import { KETCH } from './ketch.js';   // the expedition ketch's beam and canal room
 import { OUTRIGGER, onOutriggerTier } from './outrigger.js';   // Phase 12 task 1.6: the reef outrigger, her float out to port
+// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
+const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
@@ -436,7 +438,7 @@ export function* dressForest(K, shp) {
   if (pace.due()) { yield; pace.resume(); }
   // near roots: one instanced mesh holding the stands within NEAR_R of the focus, refilled as the focus moves
   const NEAR_R = 84, hiM = new THREE.InstancedMesh(G.hi, MT.bark, Math.max(1, rootsAll.length));
-  hiM.name = 'mangrove-roots-near'; hiM.castShadow = false; hiM.receiveShadow = true; hiM.count = 0; hiM.frustumCulled = false; group.add(hiM);
+  hiM.name = 'mangrove-roots-near'; hiM.castShadow = false; hiM.receiveShadow = true; hiM.count = 0; hiM.visible = false; hiM.frustumCulled = false; group.add(hiM);
   const hiMats = new Float32Array(rootsAll.length * 16);
   rootsAll.forEach((r, i) => matOf(r, _m).toArray(hiMats, i * 16));
   const hiState = { x: 1e9, z: 1e9 };
@@ -474,7 +476,7 @@ export function* dressForest(K, shp) {
   // crabs and fish: pools of instances handed to whatever is near the focus
   const CRAB_MAX = 160, FISH_MAX = 360;
   const crabM = new THREE.InstancedMesh(G.crab, MT.crab, CRAB_MAX), clawM = new THREE.InstancedMesh(G.claw, MT.crab, CRAB_MAX), fishM = new THREE.InstancedMesh(G.fish, MT.fish, FISH_MAX);
-  for (const m of [crabM, clawM, fishM]) { m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; group.add(m); }
+  for (const m of [crabM, clawM, fishM]) { m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; group.add(m); }
   crabM.name = 'mangrove-crabs'; clawM.name = 'mangrove-claws'; fishM.name = 'mangrove-nursery';
   const FISH_COL = [C('#d8e2e4'), C('#e2cf7a'), C('#8fa28a')];
   for (let i = 0; i < FISH_MAX; i++) fishM.setColorAt(i, FISH_COL[i % 3]);
@@ -510,7 +512,7 @@ export function* dressForest(K, shp) {
     if ((f.x - hiState.x) ** 2 + (f.z - hiState.z) ** 2 > 10 * 10) {
       hiState.x = f.x; hiState.z = f.z; let n = 0; const arr = hiM.instanceMatrix.array;
       for (let i = 0; i < rootsAll.length; i++) { const r = rootsAll[i]; if ((r.x - f.x) ** 2 + (r.z - f.z) ** 2 < NEAR_R * NEAR_R) { for (let k = 0; k < 16; k++) arr[n * 16 + k] = hiMats[i * 16 + k]; n++; } }
-      hiM.count = n; hiM.instanceMatrix.needsUpdate = true; forest.stats.nearRoots = n;
+      hiM.count = n; hiM.visible = n > 0; upTo(hiM.instanceMatrix, n); forest.stats.nearRoots = n;
     }
     pickT -= dt;
     if (pickT <= 0 || (f.x - px.x) ** 2 + (f.z - px.z) ** 2 > 8 * 8) { pickT = 0.7; pick(f); }
@@ -526,7 +528,7 @@ export function* dressForest(K, shp) {
       m2.compose(p2, q2, s2.setScalar(sc > 0.02 ? 1.7 : 0)); crabM.setMatrixAt(i, m2);
       e2.set(0, 0, 0.2 + wave * 1.1); q2.setFromEuler(e2); m3.compose(off, q2, s2.setScalar(1)); m2.multiply(m3); clawM.setMatrixAt(i, m2);
     }
-    crabM.count = clawM.count = nCrab; crabM.instanceMatrix.needsUpdate = clawM.instanceMatrix.needsUpdate = true; forest.stats.activeCrabs = nCrab;
+    crabM.count = clawM.count = nCrab; crabM.visible = clawM.visible = nCrab > 0; upTo(crabM.instanceMatrix, nCrab); upTo(clawM.instanceMatrix, nCrab); forest.stats.activeCrabs = nCrab;
     // nursery shoals: hang in the roots, circle slowly, dart away from the boat or a swimmer and drift back
     let nf = 0;
     for (let si = 0; si < nShoal; si++) {
@@ -542,7 +544,7 @@ export function* dressForest(K, shp) {
         m2.compose(p2.set(x, y, z), q2, s2.setScalar(1.5 + ((k * 0.37) % 0.8))); fishM.setMatrixAt(nf, m2);
       }
     }
-    fishM.count = nf; fishM.instanceMatrix.needsUpdate = true; forest.stats.activeFish = nf;
+    fishM.count = nf; fishM.visible = nf > 0; upTo(fishM.instanceMatrix, nf); forest.stats.activeFish = nf;
     // the Still Pool: a big shadow circles under the surface; now and then a boil of rings where it takes something
     if (still && big) {
       const near = (still.x - f.x) ** 2 + (still.z - f.z) ** 2 < 160 * 160;

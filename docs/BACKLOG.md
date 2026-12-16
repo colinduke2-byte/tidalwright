@@ -2620,3 +2620,21 @@ distance changed.
   strata (Whalebone, Emberpeak) and the other reef-life systems are not in the warm list and may link on other paths; the coral
   crossing (`hitch-path --coral`) was not re-run; hitch-shots is not deterministic on this machine (main against main differs).
 - New node test: tests/perf/build-steps-node.mjs.
+## Performance package C: instance sets (wip/perf-c)
+Audit item 9 (`perfaudit/REPORT.md`). Nothing the player sees changes: no transform, colour or instance order is touched.
+- A set with a count of 0 is hidden (`visible = count > 0`) where its count is set: landlife.js (animals, wings, posts, stones),
+  zones.js (`makeInstanced` starts hidden, `fillFrom` and the sargassum), mangroves.js (near roots, crabs, claws, nursery fish),
+  activities-view.js (the beach finds and the falling coconuts). The coconuts only undo a hide that this code did itself, so
+  coophome.js hiding them for good still holds. Only the meshes' own `visible` flags are set, never a parent's.
+- No `needsUpdate` at a count of 0, and for partly used buffers only the used range goes up: `addUpdateRange(0, count * itemSize)`
+  after `clearUpdateRanges()` (three r160 API; the ranges are cleared when three has uploaded them and again before each new one, so
+  they cannot pile up while a set is not drawn). Sets: birds (matrix, iA..iD, nests), sealife LOD fish (near and far packs),
+  landlife, zones, mangroves, pelagic pools, activity finds and nuts.
+- pelagic.js pools keep a high-water slot: a slot freed since the last upload was written hidden, and that write goes up with the
+  range so its old animal cannot stay on the GPU. A shift of the origin still sends the whole buffer.
+- sealife.js `write()` of a set nobody is present in (hidden) no longer flags the buffers; the arrays are still written, so avoid.js
+  reads the same values.
+- activities-view.js: the debris fish herds are not uploaded when no debris was drawn this frame or the one before.
+- Left alone: reef-life.js (its meshes keep a fixed count and are hidden by `visible`; a hidden mesh is never uploaded, and its
+  `dirty` flags already gate the rest) and activities.js (it makes no instance sets; the empty draws listed under it in the audit are
+  activities-view.js's).

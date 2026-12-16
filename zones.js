@@ -25,6 +25,8 @@ import { onShift } from './origin.js';
 import { WRECKS as HOME_WRECKS } from './regions/home/wrecks.js';
 import { SITES } from './sealife.js';
 import { frameBudget } from './lod.js';
+// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
+const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
 const TAU = Math.PI * 2, V3 = THREE.Vector3;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -309,7 +311,7 @@ class CellStream {
 // Instanced mesh with a growable item list; items are {x, y, z, yaw, sx, sy, sz, tx?, tz?, c?} in plain arrays.
 function makeInstanced(geo, material, cap, name, { cast = false, colors = false } = {}) {
   const im = new THREE.InstancedMesh(geo, material, cap);
-  im.count = 0; im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = true; im.name = name;
+  im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = true; im.name = name;
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   if (colors) { im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); }
   im.userData.tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
@@ -351,8 +353,8 @@ function fillFrom(im, cells, pick, fx = 0, fz = 0, r2 = -1, inside = true) {
       n++;
     }
   }
-  im.count = n; im.instanceMatrix.needsUpdate = true; if (col) im.instanceColor.needsUpdate = true;
-  im.visible = n > 0;
+  im.count = n; im.visible = n > 0;
+  upTo(im.instanceMatrix, n); if (col) upTo(im.instanceColor, n);
   return n;
 }
 const pushRec = (L, x, y, z, yaw, sx, sy, sz, tx = 0, tz = 0, c = null) => L.push(x, y, z, yaw, sx, sy, sz, tx, tz, c ? c.r : 1, c ? c.g : 1, c ? c.b : 1);
@@ -1254,7 +1256,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
           writeInst(a, n * 16, x, h - 0.04, z, weedList[o + 2] + Math.sin(t * 0.1 + x) * 0.05, s, 1, s);
           n++;
         }
-        weed.count = n; weed.visible = n > 0; if (n) weed.instanceMatrix.needsUpdate = true;
+        weed.count = n; weed.visible = n > 0; upTo(weed.instanceMatrix, n);
       }
 
       const te = performance.now(), sy = stats.sys, ek = 0.05;

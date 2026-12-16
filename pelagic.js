@@ -27,6 +27,8 @@ import { turnRef, bendAttr } from './swimbend.js';   // bodies curve into turns
 import { SURFACE, span, glideY, glidePitch, leapY, leapPitch, shallowKind, eagleDepth, breathY } from './surfacelife-rules.js';
 import { createRipples } from './ripples.js';
 import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places local; the cells hashed by global place)
+// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
+const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -51,7 +53,7 @@ class Pool {
     this.swim = mesh.geometry.getAttribute('aSwim') || null; this.sw = this.swim ? this.swim.array : null;
     this.bendA = mesh.geometry.getAttribute('aBend') || null; this.bend = this.bendA ? this.bendA.array : null; this.ref = 1;   // turn bend per animal (swimbend.js)
     this.u = new Uint8Array(this.cap); for (let i = 0; i < this.cap; i++) writeHidden(this.arr, i * 16);
-    this.used = 0; this.shown = 0; this.tri = trisOf(mesh.geometry);
+    this.used = 0; this.shown = 0; this.tri = trisOf(mesh.geometry); this.hw = this.cap; this.hiPrev = this.cap;   // hw: the highest slot written since the last upload (the first one is whole)
     mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.visible = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.needsUpdate = true;
     root.add(mesh);
@@ -62,7 +64,10 @@ class Pool {
     // draw only up to the highest slot in use: hidden slots below it cost a few vertices, the empty tail costs nothing
     let hi = this.cap; while (hi > 0 && !this.u[hi - 1]) hi--;
     this.mesh.count = hi; this.mesh.visible = this.shown > 0;
-    if (this.mesh.visible) { this.mesh.instanceMatrix.needsUpdate = true; if (this.swim) this.swim.needsUpdate = true; if (this.bendA) this.bendA.needsUpdate = true; }
+    // hw: the highest slot written since the last upload. A slot released since the last frame (above the new `hi`) was written
+    // hidden, and that goes up too, or its old animal stays on the GPU.
+    this.hw = Math.max(this.hw, hi, this.hiPrev); this.hiPrev = hi;
+    if (this.mesh.visible) { const n = this.hw; this.hw = 0; upTo(this.mesh.instanceMatrix, n); if (this.swim) upTo(this.swim, n); if (this.bendA) upTo(this.bendA, n); }
   }
 }
 
@@ -785,7 +790,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   const offShift = onShift((dx, dz) => {
     for (const g of groups) { g.x -= dx; g.z -= dz; g.bx -= dx; g.bz -= dz; g.cx -= dx; g.cz -= dz; }
     for (const a of live) { a.x -= dx; a.z -= dz; a.sx -= dx; a.sz -= dz; }
-    for (const k in pools) { const P = pools[k], A = P.arr; for (let i = 0; i < P.cap; i++) if (A[i * 16 + 13] > -5000) { A[i * 16 + 12] -= dx; A[i * 16 + 14] -= dz; } P.mesh.instanceMatrix.needsUpdate = true; }
+    for (const k in pools) { const P = pools[k], A = P.arr; for (let i = 0; i < P.cap; i++) if (A[i * 16 + 13] > -5000) { A[i * 16 + 12] -= dx; A[i * 16 + 14] -= dz; } P.hw = P.cap; P.mesh.instanceMatrix.clearUpdateRanges(); P.mesh.instanceMatrix.needsUpdate = true; }
     lastFx -= dx; lastFz -= dz;
   }, 'pelagic');
   return {
