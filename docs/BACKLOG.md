@@ -2520,3 +2520,8 @@ in tests. Nothing in it has been seen or heard on a real PC yet; everything belo
 - The 20-trip memory run on a real GPU, and the arrival hitch.
 - Four-player co-op for an hour (the test plays about a minute of game time); two real PCs into the chain and back.
 - Save at the village, on the wall and aboard the outrigger, quit and Continue on the desktop build.
+
+## Phase 13 plan (wip/p13-plan, 16 December 2026)
+- docs/PHASE13.md: the plan for the cold north, modelled on docs/PHASE12.md and its lessons (the region gate from wave 1, a warm list that
+  covers every material, per-region budgets, memory trips, the world.reef home leak, region-aware underwater colour, story text to Colin
+  first). 22 tasks in four waves. No code changed.
