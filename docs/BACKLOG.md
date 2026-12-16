@@ -2904,3 +2904,25 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
   and the lap's lower edge darker (40%). Every other tier's model is bit-identical (positions and colours hashed, tiers 0 to 14).
 - On a run the yard comes on round to square: from a boom angle of 1.2 rad to ocean.js's SHEET_MAX (1.5) the drawn yard eases
   to PI / 2 (fjordboat.js `RUN0`). Drawing only; the trace is IDENTICAL.
+## Phase 13 task 2.4
+Ravenhithe (regions/north/town.js, people.js): on Longfjord's shelf, about 180 m along the shore and 80 m deep, a stone quay 30 m
+out to 7.5 m of water (a docking.js berth on its outer 14 m), a street along the shore, twelve houses of red ochre or tarred boards
+(one pale) under turf or slate, the tarred hall with an open doorway, benches and a hearth, the smokehouse, the boat shed with a fjord
+boat on the stocks and its slip, three racks of drying cod, a net yard, a tar pot, a lookout cairn toward the mouth and boats drawn up
+on the beach. All in the island's merged props mesh (mats().solid, no new material or draw call); a far model of about 400 triangles.
+Fourteen people with days, barks and talk (the text is held for Colin: not to merge before he reads it).
+- Hooks: fjordland.js build calls `dressTown(K, I)`, buildFar adds `townFar(I, H)`, warm() adds `townWarm()` (one rig through
+  boatkit.js kitWarm). systems.js installs `installTown` as its first part (`parts.town`).
+- The package's `town` (TOWN) is plain data: quay, houses, racks, smokehouse, shed (`id: 'ravenhithe'`, door, slip), hall, stall's
+  ground, and `fires` for coldwater.js: the hall (r 8.5 m, 30 s full to empty) and the smokehouse door (r 3.5 m, 45 s).
+- For task 2.5: people.js `KEEPER` 'brenna', `BOATWRIGHT` 'haskel', `TEACHERS` (recipe ids proposed: fishsoup ragna, stockfish eskil,
+  smokedherring tove, crowberrydrink margit, butteredhalibut jorund). TOWN.stall is a clear spot by the quay for the stall.
+- Rigs: one ledger step a frame (buildCharacterSteps, then finish), a person every 0.3 s once the camera is within 900 m, each
+  step booked at that person's distance; systems.js updates the town boats (2.7) first, so a boat's two steps stay together. In node
+  the steps take 10 to 25 ms (one first step at 33 to 45 ms in some runs; 12 to 15 ms when timed again); in the page the longest
+  was 23.7 to 28.5 ms (software GL, a busy machine).
+- Walking is 60 m a game hour, so the town is compact and the days are built round few, long parts.
+- Tests: new tests/region/north-town.mjs (node) and north-town-walk.mjs (browser, about 80 s); north-gate.mjs gains three places.
+- Home changes: none. Coral changes: none.
+- Left: the quay is only walkable and a berth; a boat can sail through it (boats meet only the ground). The modules.js rows for
+  town.js and people.js still say "a stub". The town at dusk, the people's look and the barks in play are for Colin's PC.

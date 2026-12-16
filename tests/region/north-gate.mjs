@@ -43,6 +43,10 @@ const PLACES = [
   ['Kelp Sound', 'dive', S.kelpSound.x, S.kelpSound.z, -5],
   ['the Herring Grounds', 'swim', S.herring.x, S.herring.z, null],
   ['off Puffin Stack', 'swim', ...Object.values(toward(SK.stack, SK.sound, SK.stack.rad * 2.4)), null],
+  // Phase 13 task 2.4: Ravenhithe (the package's town: on the quay's head, by the hall fire, at the boat shed's door)
+  ['Ravenhithe\'s quay', 'walk', P.town.quay.end.x - Math.sin(P.town.quay.heading) * 3, P.town.quay.end.z - Math.cos(P.town.quay.heading) * 3, null],
+  ['by the hall fire', 'walk', P.town.hall.x + 2, P.town.hall.z, null],
+  ['the boat shed', 'walk', P.town.shed.door.x, P.town.shed.door.z, null],
 ];
 const HW = HOME_WRECKS.map((w) => ({ id: w.id, x: w.x, z: w.z }));
 const FIND = { x: S.harbour.x, z: S.harbour.z };   // where the player first finds Longfjord (within the map's 2.5 km sight of it)
