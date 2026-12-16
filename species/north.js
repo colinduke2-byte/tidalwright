@@ -19,7 +19,7 @@ export default [
       colors: { dorsal: '#585a68', flank: '#8c8e98', belly: '#eceae4', fin: '#5e606e' },
       pattern: [
         { type: 'stripes', at: [0.08], width: 0.03, colour: '#16161c', to: 0.95 },
-        { type: 'patch', at: 0.22, around: 0.3, size: [0.045, 0.06], colour: '#16161c' },
+        { type: 'patch', at: 0.3, around: 0.1, size: [0.035, 0.05], colour: '#0c0c10' },
       ],
     },
   },
