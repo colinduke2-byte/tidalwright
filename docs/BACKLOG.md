@@ -2781,3 +2781,32 @@ A missing or bad colour or absorb gives home's numbers exactly. `dive.debug.S.wa
 - Open: the north's colour and absorb are 1.1's proposal (#2f5a55; 0.24, 0.07, 0.1), read in this shape unchanged; the hash test's #2f6f5a is its own; judged by eye
   on a real GPU (Needs Colin). The sea seen from below (its mirror and Snell's window) reads the tinted fog colours; the light shafts,
   marine snow and caustics keep home's colours.
+
+## Phase 13 task 1.6
+Cold water and the drysuit (docs/PHASE13.md section 5), branch wip/p13-1.6-cold.
+- coldwater.js (new, generic): `createCold({ state, player, modes, tier })`, made once in index.html after modes.js and updated
+  each running frame after danger.js; regionCtx key `cold` (and `window.__tw.cold`). The meter (0..1) fills only in the water
+  (swim, dive) where the current package's `look.water.temp` is a number below 20 degrees: 180 s at 4 degrees without the suit,
+  1500 s with `state.g.upgrades.drysuit` (any truthy level), linear in (20 - temp), colder than -2 counts as -2. Survival mode
+  fills it 1.5 times faster. Out of the water it empties in 150 s, in 30 s below deck on a boat with a stove (galley.js
+  `stationsOf(tier)` has 'stove') or at a fire: the package's `town.fires` [{ x, z, r, rate }] (task 2.4 fills them; `rate` per
+  second, else 1/30) and any `ctx.cold.addWarmth({ x, z, r, rate } | (x, z) => bool)` (counts only in the region that added it;
+  returns its remover). `cold.warm(amount)` is the hot drink's hook for task 2.5. All numbers are in `COLD`.
+- What it does: `player.chill` is null unless the meter is above 0; then { meter, breath, swim, full }. player.js multiplies breath
+  seconds and swim speed by `chill.breath` / `chill.swim` (down to 0.6 and 0.75 at full, in the water only), and a full meter sets
+  forceUp (the diver is turned for the surface) and blocks the duck-dive. The player is told once: "You are too cold to stay in.
+  Get out of the water and warm up." (said again only after the meter falls below 0.8). It never hurts and touches nothing else.
+- The bar: its own element `#cold` ("Cold" and a bar) to the right of the breath bar, shown while the meter is above 0.5 %,
+  pulsing when full; it fits at 375 px wide. index.html's breath bar is untouched.
+- Save: `state.g.cold = { meter }`, written only once the meter has moved; a missing or broken record reads as 0 and no suit
+  (`cleanCold`, `hasDrysuit`). No save version step: save-migrate.js keeps unknown upgrade keys and fields.
+- Co-op: per player. Each client runs its own meter for its own player on its own save; nothing is sent over the network.
+- Tests: tests/cold/cold-node.mjs (node, under a second: home, open sea and coral never move in 40 minutes and write nothing; 4
+  degrees in the test region and in the north's own package: 3 and 25 minutes; warm-up rates; town.fires; survival; two players;
+  a save round trip and the v2/v3 fixtures) and tests/cold/cold-swim.mjs (browser, about a minute: ?region=test at 4 degrees, the
+  real player.js turns a diver up after 180 s in the water with breath to spare, the sentence, the bar beside the breath bar at
+  640 and 375 px, aboard it empties, water without temp moves nothing). tests/region/systems-ctx.mjs checks the `cold` key.
+- Home changes: none in behaviour. player.js multiplies by 1 (exact) while `player.chill` is null, which is always at home, on the
+  open sea and in the coral chain; the bar stays display:none there. Trace IDENTICAL. Coral changes: none.
+- Left for later: the drysuit's sale and the hot drink (2.5), Ravenhithe's fires (2.4), whether 3 and 25 minutes feel right and the
+  bar reads clearly (Colin's PC). Not done: no shiver animation or sound, nothing shown of a friend's cold.
