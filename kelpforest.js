@@ -540,7 +540,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   const { density, clearings } = field;
   const stats = { cells: 0, plants: { near: 0, mid: 0, far: 0 }, cellMaxMs: 0, propMs: 0, cpuMs: 0, cpuAvg: 0, tris: 0, drawCalls: 0, slow: 0, boatSlow: 0, density: 0, cover: 0 };
   const focus = { x: 0, y: 0, z: 0 };
-  const _o = { x: 0, z: 0 }, _o2 = { x: 0, z: 0 }, _v = new THREE.Vector3(), _c = new THREE.Color();
+  const _o = { x: 0, z: 0 }, _o2 = { x: 0, z: 0 }, _v = new THREE.Vector3(), _c = new THREE.Color(), _wm = new THREE.Color();   // _wm: a region forest's water multiplier this frame
 
   // the old kelp in zones.js steps aside (this module draws the forest now)
   if (zones && zones.disableKelp) zones.disableKelp();
@@ -1244,6 +1244,19 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       if (rustle.g) rustle.g.gain.setTargetAtTime(0, rustle.ctx.currentTime, 0.2);
       stats.slow = 0; stats.density = 0; stats.cover = 0;
     }
+    // The water in the forest (kelp.js `water`, [r, g, b]): zones.js's kelp kind tints the water for home's warm kelp; a
+    // region's forest may scale the water seen there (dive.js's three water colours and the background) channel by channel
+    // toward its own, as far as the kelp zone's weight reaches the lens. Under water only, after dive.update; none: unchanged.
+    function waterIn() {
+      const w = spec.water;
+      if (!Array.isArray(w) || w.length !== 3 || !w.every((v) => Number.isFinite(v) && v > 0 && v < 4)) return;
+      if (!(dive ? dive.under : SHARED.uw.value.x > 0.5)) return;
+      const zk = zones && zones.weights ? clamp(zones.weights.kelp || 0, 0, 1) : camera ? F.zoneK(camera.position.x, camera.position.z) : 0;
+      if (zk <= 0) return;
+      _wm.setRGB(mix(1, w[0], zk), mix(1, w[1], zk), mix(1, w[2], zk));
+      for (const c of SHARED.uwFog.vec) c.multiply(_wm);
+      if (scene.background && scene.background.isColor) scene.background.multiply(_wm);
+    }
     const RF = {
       root: grp, field: F, stats, spec, get cells() { return cells; }, get crabs() { return crabs ? crabs.crabs : null; }, get seals() { return seals; },
       density: (x, z) => dens(x, z),
@@ -1262,6 +1275,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
         if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.z)) return;
         const fx = f.x, fz = f.z, zd = F.zoneDist(fx, fz), inZone = zd < K.far + 40;
+        waterIn();
         if (!stats.ready) {
           if (zd > 600) return;
           gen = gen || build();
@@ -1309,7 +1323,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         if (under && cam) {
           const gc = F.ground(cam.x, cam.z), cov = F.cover(cam.x, cam.z) * sm(gc + TALL + 1, gc + TALL * 0.5, cam.y);
           stats.cover = cov;
-          const k = 1 - 0.3 * cov;
+          const k = 1 - (Number.isFinite(spec.shade) ? clamp(spec.shade, 0, 0.9) : 0.3) * cov;   // (kelp.js shade; 0.3 as at home)
           for (const c of SHARED.uwFog.vec) c.multiplyScalar(k);
           if (scene.background && scene.background.isColor) scene.background.multiplyScalar(k);
           const sd = SHARED.sunDir.value;

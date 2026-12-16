@@ -48,11 +48,17 @@ export default {
     // world.js extendView reads it; depth precision is set by the near plane (0.5 m), so a longer far plane costs nothing visible.
     viewFar: 9000,
     // Green-grey northern water: darker and greener than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2).
+    // (No module reads look.tint yet: the surface takes zones.js's tint by zone kind. Kept as the package's stated look.)
     tint: { shallow: '#4f8a80', open: '#2a5c63', deep: '#163942' },
-    // Underwater: visibility in metres (dive.js; home keeps VIS, 105 m). colour and absorb are task 1.3's (dive.js's water volume
-    // and shared.js uwAbs, absorption per metre in red, green and blue; home's are 0.14, 0.05, 0.016): proposed numbers that task
-    // 1.3 may tune. temp (degrees C) is task 1.6's: coldwater.js chills a swimmer by it (home, the open sea and the coral chain set none).
-    water: { vis: 25, colour: '#2f5a55', absorb: [0.24, 0.07, 0.1], temp: 4 },
+    // Underwater: visibility in metres (dive.js; home keeps VIS, 105 m). colour and absorb (task 1.3: dive.js's water volume
+    // and shared.js uwAbs, absorption per metre in red, green and blue; home's are 0.14, 0.05, 0.016). temp (degrees C) is task
+    // 1.6's: coldwater.js chills a swimmer by it (home, the open sea and the coral chain set none).
+    // The visual pass (Phase 13): cold and green-grey but clear in daylight, a sunny dive in a northern kelp forest. colour is a
+    // multiplier on home's blue water (colour / PALETTE.mid), so it reads greener as a hex than the water looks: in the fjord basin
+    // at 15 m (zones.js 'deep') it gives a dark teal-grey, and Kelp Sound's own `water` (kelp.js) takes out the extra green that
+    // zones.js's kelp kind adds there. absorb keeps some red to 10 m (home 0.14), so the kelp reads brown and gold, not olive;
+    // blue goes a little faster than green (green-grey, not blue, with depth). vis 35: the forest 8 m down reads from 3 m.
+    water: { vis: 35, colour: '#6ab87e', absorb: [0.1, 0.05, 0.06], temp: 4 },
     haze: {   // horizon.js ISLE_AIR shape, by island id
       'north-longfjord': { tint: '#e4eaee', mist: 0.34, height: 140 },   // cold pale air along the walls
       'north-skerries': { tint: '#dde5e9', mist: 0.3, height: 18 },      // spray and sea smoke over the low rocks

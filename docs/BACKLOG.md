@@ -2999,3 +2999,29 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 - Tests: tests/region/north-islands.mjs (four new checks on the face and the crevasses).
 - Home changes: none. Coral changes: none (only fjordland.js changed, which only the north's package imports; trace IDENTICAL).
 - Left for Colin's PC: the face and the glacier by eye at speed, in sun from low angles (the toon bands on the bays and grooves).
+
+## Phase 13 visual pass: the north under water (wip/p13-uwlook)
+- **The problem.** Diving Kelp Sound at 8 to 10 m at 11:00 on a clear day was very dark, murky and olive; the kelp read olive,
+  not brown, and the water looked like 5 m of visibility. Two causes: look.water.colour ('#2f5a55') is a multiplier on home's
+  blue water (colour / PALETTE.mid), so it cut green to 0.37 and blue to 0.2 of home's and blacked the water out; and absorb red
+  0.24 left a tenth of the red at 10 m, so the brown plants went green. On top, zones.js's 'kelp' kind (tuned for home's warm
+  green kelp water) made the sound pea green, and the fjord basin ('deep' kind) dark navy.
+- **regions/north/region.js look.water:** vis 35 (was 25), colour '#6ab87e' (a multiplier: in the basin at 15 m it gives a dark
+  teal-grey), absorb [0.1, 0.05, 0.06] (some red to 10 m; blue a little faster than green). look.tint is unchanged and is read by
+  no module (the surface takes zones.js's tint by zone kind); noted in the file.
+- **regions/north/kelp.js:** browner plant colours (redder than the real plants so they read golden brown at 10 m); new keys
+  `water` [0.46, 0.6, 2.75] (the sound's water brought back from zones.js's kelp green to the north's blue-green-grey) and `shade`
+  0.18 (home 0.3: the plants are 2 to 4 m tall, there is no canopy overhead).
+- **kelpforest.js (region forest only):** `waterIn()` scales dive.js's three water colours and the background by the spec's
+  `water`, as far as zones.js's kelp weight reaches the lens, under water only; the canopy darkening reads the spec's `shade`
+  (0.3 when not given). Neither runs at home (home's forest is a separate path; the home kelp package has neither key).
+- **The 'up' shot:** the large grey blob is the surface seen from below (the sky through the window overhead; outside it the
+  water reflects the dark bottom), as designed. The green plank-like slabs are the boat's own anchor chain (ship.js
+  makeAnchorGear): the test anchored her at the start spot, so the chain runs down beside the diver 1.4 m from the lens, and each
+  plain box link, stretched to 0.27 m, reads as a slab that close. Not changed (ship.js is outside this pass); a rounder link or
+  no chain near the lens would read better.
+- **Home changes:** none (tests/dive/water-hash.mjs and tests/kelp/region-node.mjs pass). **Coral changes:** none.
+- Tests: new tests/kelp/water-node.mjs (node). Shots before and after: tests/kelp/north-shots.mjs and a 15 m dive in the fjord basin.
+- Left for Colin's PC: judge the colour by eye (a real GPU, a real sky); the basin's level water is still a darkish teal at 15 m
+  (its look comes mostly from zones.js's 'deep' kind; a brighter one would need a per-zone colour, which no region has yet).
+  Seen in passing: a "Nassau grouper" journal entry and "a curious grouper has decided to follow you" in Kelp Sound.

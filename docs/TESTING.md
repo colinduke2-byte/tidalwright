@@ -443,3 +443,7 @@ and sealife.js's kelp sites in the north, gone and freed back home). Prints `ALL
 `flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/kelp/north-shots.mjs [hour]` (browser, about 5 minutes): four
 shots in Kelp Sound to p3shots/dive/kelpsound-*.png. The browser checks are `tests/region/north-gate.mjs` (its task 2.1 block) and
 `tests/perf/views.mjs --regions --only=kelp-sound-dive`.
+`node --import ./tests/zone/on-index.mjs tests/kelp/water-node.mjs` (node only, a few seconds; the Phase 13 visual pass): the north's
+look.water reads in daylight (vis 30 to 60 m, some red left at 10 m, blue going faster than green), Kelp Sound's `water` and `shade`
+are in range and its plant colours brown; a region forest scales dive.js's water colours by its `water` in full in the kelp zone,
+half way at weight 0.5, not at all outside it, above the surface or without one; home has no `water` or `shade`. Prints `ALL PASS`.
