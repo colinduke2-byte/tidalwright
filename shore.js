@@ -25,6 +25,9 @@ export const night = () => SHARED.night.value;
 export function* traceLines(H, I, ext, cell = 4, pace = null, level = 0) { return yield* traceContours(H, I.x - ext, I.z - ext, I.x + ext, I.z + ext, cell, level, pace); }
 
 const V3 = THREE.Vector3;
+// Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
+// every frame. Every one is marked; tests/perf/static-matrix.mjs recomposes each marked object on a tour and checks it still matches.
+function freezeMatrix(o) { o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.staticMatrix = true; return o; }
 export const C = (h) => new THREE.Color(h);
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3();
 export function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); }
@@ -536,7 +539,7 @@ export class Scatter {
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       if (im.material.userData.depth) im.customDepthMaterial = im.material.userData.depth;
       im.castShadow = e.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'isle-' + key;
-      group.add(im); this.meshes.push(im); this.tris += e.tris * n;
+      group.add(freezeMatrix(im)); this.meshes.push(im); this.tris += e.tris * n;
       // performance: low ground cover that is all on dry land (grass, stranded weed, shells, flowers) is not drawn while the
       // camera is under water: from there the land only shows faintly at the rim of the window in the surface
       if (!e.geo.boundingBox) e.geo.computeBoundingBox();
@@ -654,7 +657,7 @@ export function* swashMesh(lines, H, opts = {}) {
   g.setAttribute('aSw', new THREE.Float32BufferAttribute(sw, 3));
   g.setIndex(idx); g.computeBoundingSphere();
   const m = new THREE.Mesh(g, mats().swash); m.renderOrder = 2; m.name = 'isle-swash';
-  return m;
+  return freezeMatrix(m);
 }
 
 /**
@@ -706,7 +709,7 @@ export function* cliffMesh(lines, H, opts = {}) {
   if (!b.tris) return null;
   const g = softenNormals(b.geometry(), opts.soft ?? 0.55); fixWinding(g);
   const m = new THREE.Mesh(g, strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
-  return m;
+  return freezeMatrix(m);
 }
 function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
 
@@ -793,7 +796,7 @@ libAdd('gull', () => { // body, head, tail and two wings whose tips flap (aSway)
  * o: { x, z, y (mean height), r (mean circle radius), spread }
  */
 export function birds(group, n, o, rng = Math.random) {
-  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; im.frustumCulled = false;
+  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; im.frustumCulled = false; freezeMatrix(im);
   const B = []; for (let i = 0; i < n; i++) B.push({ r: o.r * (0.5 + rng()), y: o.y + (rng() - 0.5) * (o.spread ?? 10), ph: rng() * TAU, w: (0.12 + rng() * 0.12) * (rng() < 0.5 ? -1 : 1), cx: o.x + (rng() - 0.5) * o.r * 0.6, cz: o.z + (rng() - 0.5) * o.r * 0.6, s: 0.9 + rng() * 0.4 });
   group.add(im);
   const update = (dt, t) => {
@@ -996,11 +999,11 @@ export function heightMesh(H, paint, cx, cz, half, cell, cut = -3, floor = -3.5)
 }
 /** The far (distant) version: coarse land, a surf ring and any extra low-poly silhouettes. Returns a Group. */
 export function* farIsland(I, shape, opts = {}) {
-  const grp = new THREE.Group(); grp.name = 'isle-far-' + I.id;
+  const grp = freezeMatrix(new THREE.Group()); grp.name = 'isle-far-' + I.id;
   const cell = opts.cell ?? Math.max(10, I.r / 26), half = opts.half ?? I.r * 1.05;
   if (opts.land) { // the streamed terrain normally draws the land at every distance; only for pages without it
     const g = heightMesh(shape.height, shape.color, I.x, I.z, half, cell, -1.5, -2);
-    const m = new THREE.Mesh(g, mats().solid); m.name = 'far-land'; grp.add(m);
+    const m = new THREE.Mesh(g, mats().solid); m.name = 'far-land'; grp.add(freezeMatrix(m));
     yield;
   }
   if (opts.lines) { // surf: a thin white ring just outside the waterline
@@ -1014,7 +1017,7 @@ export function* farIsland(I, shape, opts = {}) {
     }
     if (idx.length) {
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx);
-      const surf = new THREE.Mesh(sg, farSurfMat()); surf.name = 'far-surf'; grp.add(surf);
+      const surf = new THREE.Mesh(sg, farSurfMat()); surf.name = 'far-surf'; grp.add(freezeMatrix(surf));
     }
   }
   if (opts.extra) for (const e of opts.extra) grp.add(e);
@@ -1096,7 +1099,7 @@ export function farFur(I, shape, o = {}) {
     n++;
   }
   if (!b.tris) return null;
-  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-fur'; m.userData.trees = n; return m;
+  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-fur'; m.userData.trees = n; return freezeMatrix(m);
 }
 const farTrunk = new THREE.ConeGeometry(1, 1, 4).translate(0, 0.5, 0), farCrownPalm = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI).translate(0, 0.35, 0);
 
@@ -1112,7 +1115,7 @@ export function farProps(points, kind = 'palm') {
       b.add(unitIco, mat(p.x, p.y + 3 * s, p.z, 0, p.x, 0, 2.2 * s, 1.6 * s, 2.2 * s), leaf2);
     }
   }
-  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-props'; return m;
+  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-props'; return freezeMatrix(m);
 }
 
 /** Dispose every geometry under root that is not a shared library geometry. */
@@ -1168,7 +1171,7 @@ export function plume(x, y, z, o = {}) {
  */
 export function* beginIsland(I, shape, ctx, o = {}) {
   yield;
-  const group = new THREE.Group(); group.name = 'isle-' + I.id;
+  const group = freezeMatrix(new THREE.Group()); group.name = 'isle-' + I.id;
   const H = shape.height, ext = o.extent ?? I.r * 1.15, pace = makePace(ctx?.budget?.ms ? ctx.budget.ms * 0.5 : 3);
   const { lines, grid } = yield* traceContours(H, I.x - ext, I.z - ext, I.x + ext, I.z + ext, o.cell ?? 2.5, o.level ?? 0, pace);
   for (const key in LIB) if (!LIB[key].geo) { libGeo(key); if (pace.due()) { yield; pace.resume(); } }   // shared props, built once
@@ -1192,8 +1195,8 @@ export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
-  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(m); }
-  if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(m); }
+  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
+  if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
   if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });
   const cover = K.sc.cover; let coverOff = false;

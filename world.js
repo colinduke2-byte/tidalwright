@@ -20,6 +20,11 @@ import { createDisposeQueue, treeSteps } from './regions/dispose.js';
 import { watchSceneAdds } from './regions/home-hide.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
+// Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
+// every frame. Every one is marked; tests/perf/static-matrix.mjs recomposes each marked object on a tour and checks it still matches.
+function freezeMatrix(o) { o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.staticMatrix = true; return o; }
+/** freezeMatrix on o and every object under it that still composes its own matrix (lod.js's stand-ins already hold theirs). */
+function freezeTree(o) { o.traverse((q) => { if (q.matrixAutoUpdate) freezeMatrix(q); }); return o; }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 
@@ -544,7 +549,7 @@ const pick = (rng, arr) => arr[(rng() * arr.length) | 0];
 // fallback shapes and no dressing), shore = shore.js helpers handed to island builders.
 export function createWorld(scene, opts = {}) {
   watchSceneAdds(scene);   // Phase 11 (2.1): which module added what, so the home modules' meshes can be hidden away from home
-  const rng = mulberry(2024), root = new THREE.Group(); root.name = 'world'; scene.add(root);
+  const rng = mulberry(2024), root = freezeMatrix(new THREE.Group()); root.name = 'world'; scene.add(root);
   const kinds = opts.kinds || {};
   REEF_PLAN = null;
   // wreck site: walk out from the reef centre until the drop-off reaches ~13.5 m, then lay the hull along the contour
@@ -570,7 +575,7 @@ export function createWorld(scene, opts = {}) {
   boat.ry = Math.PI + 0.45;
   const spots = [{ x: dock.x, z: dock.zroot - 12, r: 8 }, { x: hut.x, z: hut.z, r: 6 }, { x: fire.x, z: fire.z, r: 6.5 }, { x: boat.x, z: boat.z, r: 4 }, { x: hut.x + Math.sin(hut.ry) * 4, z: hut.z + Math.cos(hut.ry) * 4, r: 5 }];
   spots.dock = dock; spots.hut = hut; spots.fire = fire; spots.boat = boat;
-  root.add(buildProps(spots)); root.add(spots.camp.glass);
+  root.add(freezeMatrix(buildProps(spots))); root.add(freezeMatrix(spots.camp.glass));
   const deck = spots.deck;
   const flame = new THREE.Group();   // crossed flame cards (islands-extra/camp.js)
   { flame.add(flameMesh()); flame.position.set(fire.x, groundAt(fire.x, fire.z) + 0.12, fire.z); root.add(flame); }
@@ -584,7 +589,7 @@ export function createWorld(scene, opts = {}) {
   const scenery = [];   // chunked instanced scenery (lod.js): updated with the focus every frame
   // the reef: rock heads, arch, cave, wall ledges and ~20 kinds of coral and reef dwellers (reef.js)
   const reef = buildReef(REEF_PLAN, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx });
-  root.add(reef.group);
+  root.add(freezeTree(reef.group));   // reef.js places its meshes once and never moves them (its update only swaps what is shown)
   const rockCols = ['#8a8f99', '#9a9488', '#767f8c', '#a89c8a', '#6e7a80'].map(C);
   const rocks = scatter(380, rng, wide, (x, z, h) => { const d = -h, m = reefMask(x, z); if (d < 0.4 || d > 24 || nearDock(x, z) || rng() > 0.12 + m * 0.25) return null; return { ry: rng() * 6, s: 0.4 + Math.pow(rng(), 3) * 2.4 * (0.6 + m), sy: 0.6 + rng() * 0.5, c: pick(rng, rockCols), sink: 0.3 }; }, 140)
     .concat(scatter(100, rng, wr, (x, z) => ({ ry: rng() * 6, s: 0.3 + rng() * 0.8, sy: 0.7, c: pick(rng, rockCols), sink: 0.3 })));
@@ -606,9 +611,9 @@ export function createWorld(scene, opts = {}) {
     { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 64, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
   // no kelp on the tropical home reef (kelp lives in the cold far zones); the scatter still runs so the random stream is unchanged
   scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
-  for (const sc of scenery) add(sc.group);
+  for (const sc of scenery) add(freezeTree(sc.group));   // lod.js chunks: update changes counts, visibility and geometry, never a place
 
-  const wm = new THREE.Mesh(buildWreck(), solid2); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(wm);
+  const wm = new THREE.Mesh(buildWreck(), solid2); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(freezeMatrix(wm));
 
   // spawn: ~45 m off the end of the dock, heading along the island (east)
   const spawn = { x: dock.x - 3, z: dock.zend - 45, heading: 1.15 };
@@ -787,7 +792,7 @@ const LOAD_AT = 1200, UNLOAD_AT = 1500, CELL = 16;
 class Islands {
   constructor({ root, records, kinds, field, shore, queue = null }) {
     this.root = root; this.kinds = kinds; this.field = field; this.shore = shore; this.queue = queue;
-    this.group = new THREE.Group(); this.group.name = 'islands'; root.add(this.group);
+    this.group = freezeMatrix(new THREE.Group()); this.group.name = 'islands'; root.add(this.group);
     this.loadFns = []; this.unloadFns = []; this.budget = () => 6;
     this.stats = { loaded: 0, loading: null, maxChunkMs: 0, lastLoadMs: 0, chunks: 0, stepMs: 0 };
     this.list = ISLANDS.filter((I) => I.kind !== 'home').map((I) => ({ I, rec: records.find((r) => r.id === I.id), mod: kinds[I.kind] || null, state: 'far', gen: null, res: null, far: null, grid: null, t0: 0 }));

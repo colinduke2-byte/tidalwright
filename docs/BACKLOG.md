@@ -2689,3 +2689,28 @@ Items 1, 2 and 12 of the performance audit. Nothing drawn changes.
   (median of 12 rounds of 10): home helm 4.06 to 3.83 ms, Gullhaven quay 9.56 to 9.39 ms, home at night 4.77 to 4.37 ms.
   getProgram re-entries of solid2 a frame: Gullhaven quay 7.2 to 4.8; home helm and open sea unchanged (8.4, 6.0): the flips left
   there are between the instanced users with and without colours elsewhere (activities.js, home-key, world), outside this package.
+
+## Performance package F: static matrices (wip/perf-f)
+Item 7 of the performance audit; item 11 dropped (below). Nothing drawn changes.
+- 7. world.js, corals.js and shore.js freeze what they build once and never move (`freezeMatrix`: one `updateMatrix()`, then
+  `matrixAutoUpdate` off, marked `userData.staticMatrix`): the world root, the islands group, the camp props and lantern glass,
+  the wreck, the home reef (reef.js) and the scenery chunks (lod.js) as whole subtrees; the corals root, the pooled coral sets,
+  each reef site's group and rock and patch meshes, the region reef groups; every island's group, its scatter sets, props, sway,
+  swash, cliffs and gulls (the set; the birds move inside it by instance), and the far versions (group, land, surf, fur, props).
+  Not frozen: the campfire flame (it flickers), anything another module adds under these groups (reef life, island modules'
+  own meshes, the volcano's plume), the terrain tiles (the origin shift moves them by their matrices).
+  Writers checked by grep: nothing in the repository sets a position, rotation, scale or quaternion of any of these; no origin
+  shift subscriber touches them (world.js shifts only the terrain tiles); the region loader and home-hide only hide them.
+- Measured (`updateMatrix` per frame of one step plus `fx.prepass` and `post.render`, 480 x 270, main -> branch): home helm
+  1382 -> 1106, home night 1318 -> 1042, open sea by the Tangle Isles 1519 -> 1238, Gullhaven quay 3088 -> 2801, home reef
+  1944 -> 1668, coral chain approach 1371 -> 1095, coral lagoon 1430 -> 1146 (276 to 289 objects frozen).
+- Proof: `tests/perf/hitch-shots.mjs` is not repeatable here, so in-page as package A: on one frozen state the canvas and the
+  sun's 2048 x 2048 shadow map hashed frozen, with every frozen object composing again, and frozen again: equal in all seven
+  views. The same browser run recomposed every frozen object at each view: none differed. Node:
+  `tests/perf/static-matrix-node.mjs` (new) over a tour of the Key, the reef, every atlas island and an origin shift.
+- 11 (ground height) dropped: skipping the weather noise where its factor is exactly 0, the bumps' 2 w^2 worked out once and an
+  indexed loop in keyplan.js `coast` gave the same `groundAt` on 1.2 M points (Object.is, all equal) but only about 3 to 4% of
+  `groundAt` time (1.31 -> 1.26 us a call, best of four, interleaved), under the 5% bar. The cost there is the six
+  atan2/sin/cos/exp per call, which cannot be cut without changing the last bit.
+- Open: nothing measured on a real GPU; a future change that moves one of these objects must call `updateMatrix()` (the node
+  test catches it on its tour).

@@ -23,6 +23,9 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
+// Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
+// every frame. Every one is marked; tests/perf/static-matrix.mjs recomposes each marked object on a tour and checks it still matches.
+function freezeMatrix(o) { o.updateMatrix(); o.matrixAutoUpdate = false; o.userData.staticMatrix = true; return o; }
 
 // Real sizes for the coral kit (Phase 9, wave 2): the tallest and widest a colony grows on these reefs, in metres.
 // Every kind's scale is capped so its real shape (stretch included) stays inside these; KIT_BIG is for the one-off
@@ -637,7 +640,7 @@ class Pool {
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
       im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.name = 'coral-' + this.key + '-' + this.v + '-' + tag;
-      this.root.add(im); return im;
+      freezeMatrix(im); this.root.add(im); return im;
     };
     for (const im of [this.hi, this.lo]) if (im) { this.root.remove(im); im.dispose(); }
     this.cap = cap; this.hi = mk(this.hiGeo, 'hi'); this.lo = mk(this.loGeo, 'lo');
@@ -1029,7 +1032,7 @@ function* buildSiteGen(site, ctx) {
   const t0 = performance.now(), R = site.recipe, rng = mulberry(site.seed * 31 + 7), r = () => rng();
   const pick = (a) => a[(rng() * a.length) | 0], ri = (a, b) => a + ((rng() * (b - a + 1)) | 0);
   const ground = ctx.groundAt, rocks = makeRocks(ground, rng), top = (x, z) => rocks.top(x, z, ground(x, z));
-  const group = new THREE.Group(); group.name = 'coral-' + site.id;
+  const group = freezeMatrix(new THREE.Group()); group.name = 'coral-' + site.id;
   const anchors = { heads: [], holes: [], anemones: [], sand: [], ledges: [], caves: [] }, features = {}, blobs = [], big = [], patches = [], items = {}, bleach = [];
   const nx = site.nx, nz = site.nz, tx = nz, tz = -nx, sx = site.x, sz = site.z, type = site.type, dens = R.density;
   const at = (s, u) => ({ x: sx + nx * s + tx * u, z: sz + nz * s + tz * u });
@@ -1327,7 +1330,7 @@ function* buildSiteGen(site, ctx) {
 
   // ---------------- meshes: rock (chunks of 16 domes), blobs, far colour patches ----------------
   const P0 = ROCKS[type] ?? ROCKS.patch, L = lib(), meshes = []; let rockTris = 0;
-  const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry(false), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(mm); meshes.push(mm); rockTris += b.tris; };
+  const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry(false), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); rocks.mesh(b, P0, i, i + 8); yield 8; flush(b, 'coral-rock'); }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
@@ -1352,7 +1355,7 @@ function* buildSiteGen(site, ctx) {
       }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, o), 3)); g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, o), 3)); g.computeVertexNormals(); g.computeBoundingSphere();
-    const pm = new THREE.Mesh(g, L.patchMat); pm.name = 'coral-patches'; pm.receiveShadow = true; group.add(pm); meshes.push(pm);
+    const pm = new THREE.Mesh(g, L.patchMat); pm.name = 'coral-patches'; pm.receiveShadow = true; group.add(freezeMatrix(pm)); meshes.push(pm);
   }
   yield 10;
 
@@ -1445,7 +1448,7 @@ const LIFE_HEADS = 5, LIFE_ANEM = 10;
 const thin = (list, n) => list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor(i * list.length / n)]);
 function lifeAnchors(A) { return { ...A, heads: thin(A.heads, LIFE_HEADS), anemones: thin(A.anemones, LIFE_ANEM) }; }
 export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, islands = null, budgetMs = 3, loadR = 330, dropR = 480, home = true, triBudget = 75000 } = {}) {
-  const root = new THREE.Group(); root.name = 'corals'; scene.add(root);
+  const root = freezeMatrix(new THREE.Group()); root.name = 'corals'; scene.add(root);
   const pools = new PoolSet(root, triBudget), groundAt = (x, z) => world.groundAt(x, z);
   let sites = null; const loadFns = [], unloadFns = [], dressed = new Map(), jobs = [];
   const stats = { loaded: 0, building: null, jobs: 0, stepMs: 0, buildMs: 0, items: 0, dressed: 0, cpuMs: 0, cpuAvg: 0, kitReady: false, lod: pools.stats };
@@ -1729,7 +1732,7 @@ export function createRegionReef(zone, ctx, plan) {
   const getPlan = typeof plan === 'function' ? plan : () => plan;
   const groundAt = ctx.groundAt, budget = ctx.budgetMs ?? 3;
   const nearR = ctx.nearR ?? 95, farR = ctx.farR ?? 460, loadR = ctx.loadR ?? 110, dropR = ctx.dropR ?? 220;
-  const group = new THREE.Group(); group.name = 'region-reef-' + zone.id; ctx.parent?.add(group);
+  const group = freezeMatrix(new THREE.Group()); group.name = 'region-reef-' + zone.id; ctx.parent?.add(group);
   const G = regionGeo();
   const coral = new PoolSet(group, ctx.triBudget ?? 380000), rocks = new PoolSet(group, Infinity, { rock: G.rock, lump: G.lump });
   const stats = { cells: 0, far: 0, near: 0, pending: 0, building: null, steps: 0, stepMs: 0, buildMs: 0, sites: 0, kitReady: false, cpuMs: 0, cpuAvg: 0, lod: coral.stats, rock: rocks.stats };
