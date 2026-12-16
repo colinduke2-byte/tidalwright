@@ -3044,17 +3044,20 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
     the water when nothing had happened (their counters started undefined); they now start at 0.
   - sharks.js: a wreck zone's tiger shark only where the region lists 'tigershark' (the north's trawler ground had one).
   - schools.js: no bait ball or bait tornado where the bait fish (sardine) is not listed, and no listed-out predator in a ball.
+  - sealife.js: `livesHere` (listedHere, or the package's life.critters) for the three modules above.
   - regions/north/life.js: `species` lists the cold species already in the catalogue (cod, pollack, herring, Atlantic mackerel,
     redfish, lingcod, seal, porpoise, orca, humpback) until task 1.4's list (which adds the northern group) replaces the line.
 - **Home changes:** none in what spawns (tests/region/region-leaks.mjs pins a seeded critters run and the shark census on
   cec246d; tests/species/region-species.mjs's home hashes pass). The three false first-frame lines are gone.
-- **Coral changes:** the chain now shows only its listed critters: the follower is a batfish (listed), never a grouper; no
-  morays, octopus, hermit crabs, seahorses, buried rays or cleaning stations (Pederson shrimp is Caribbean), and no home data
-  species (spiny and slipper lobsters, conchs, sea cucumbers, cushion stars, long-spined urchins, stone crabs, comb jellies). The
-  far coral data species stay. Sardine bait balls and tornados are gone from the chain (sardine is not on its list); its sealife,
-  bites and prices are unchanged (region-species.mjs, coral-life.mjs).
-- Tests: new tests/region/region-leaks.mjs (node, about 2 s: home pinned; in the north and the chain every critter, sighting,
-  line, sealife species, shark and encounter is listed); a leak block in tests/region/north-gate.mjs and coral-gate.mjs
+- **Coral changes:** none in what spawns. The chain keeps its reef animals by listing them: a new key `life.critters` in
+  regions/coral/life.js names the species only critters.js, schools.js and the shark census may show there (the hand-made kinds,
+  the curious grouper among them, the home bottom species of its reef, wreck and open water, and the sardine bait balls with
+  amberjack and tuna); sealife.js `livesHere` is listedHere or life.critters. It is kept out of life.species, so the chain's
+  sealife.js spawns, rod list, bites and prices do not change. Seeded coral runs of critters, schools and the shark census, its
+  sealife run and its rod list hash as on main (tests/region/region-leaks.mjs). The only coral change is the three false
+  first-frame lines.
+- Tests: new tests/region/region-leaks.mjs (node, a few seconds: home and the chain pinned; in the north and the chain every
+  critter, sighting, line, school, sealife species, shark and encounter is listed); a leak block in tests/region/north-gate.mjs and coral-gate.mjs
   (critters, sightings, schools, sharks in the real page, and a forced bait ball).
 - Not covered: birds.js still reads the home seabird table in the north (life.birds is null until task 1.4 / 2.3, which edit
   birds.js); kelpforest.js's region forest draws its own urchins, crabs and seals from the package's kelp spec (no species ids,

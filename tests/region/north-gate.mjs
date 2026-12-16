@@ -225,11 +225,12 @@ ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n}
   ok('2.1 zones.js draws no kelp of its own in Kelp Sound', K.zonesKelp === 0, `${K.zonesKelp}`);
   ok('2.1 the kelp sites are Kelp Sound\'s clearings', sites.length === P.life.kelp.clearings.length && sites.every((id) => id.startsWith('kelp-north-')), sites.join(' ')); }
 // Phase 13 leak fix: no home species in the north from the other spawn paths (critters.js, schools.js, the shark census): a diver at
-// each place, then 2 m from every follower that is out, sees only species on the north's list (species/index.js speciesSet of the
+// each place, then 2 m from every follower that is out, sees only species (life.species and life.critters) on the north's list (species/index.js speciesSet of the
 // package's life.species); no line about an animal it does not list; a bait ball forced here forms only if the bait fish is listed.
 { const L = await h.ev(async ([places, rid]) => {
     const tw = window.__tw, D = await import('/species/index.js'), CR = await import('/critters.js'), SH = await import('/sharks.js'), SL = await import('/sealife.js');
     const pkg = tw.regionLoader.regions.get(rid).pkg, list = D.speciesSet(pkg.life.species);
+    for (const name of pkg.life.critters || []) { for (const id of D.speciesSet([name])) list.add(id); if (CR.CRITTER_SPECIES.some((e) => e.id === name)) list.add(name); }   // and its life.critters
     const bait = ['sardine', 'anchovy', 'scad'].find((id) => SL.SPECIES.some((s) => s.id === id));   // schools.js's bait fish
     const sights = new Set(), says = new Set(), shown = new Set(), schools = new Set(), sharks = new Set(), cen = {};
     const offS = tw.state.on('sighting', (id) => sights.add(id));
@@ -267,7 +268,7 @@ ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n}
   console.log(`leak check: critters ${L.shown.join(' ') || 'none'}; sightings ${L.sights.join(' ') || 'none'}; schools ${L.schools.join(' ') || 'none'}; sharks ${L.sharks.join(' ') || 'none'}; kinds away ${L.away.join(' ') || 'none'}`);
   ok(`leak: every critter, school and shark seen is on the north's list (${L.shown.length + L.schools.length + L.sharks.length} species)`, L.badShown.length + L.badSchools.length + L.badSharks.length === 0, [...L.badShown, ...L.badSchools, ...L.badSharks].join(' '));
   ok(`leak: every journal sighting is on the north's list (${L.sights.length})`, L.badSights.length === 0, L.badSights.join(' '));
-  ok('leak: no curious grouper follows the diver, and no line about an animal not listed here', !L.shown.includes('nassaugrouper') && L.lines.length === 0, L.lines.join(' | '));
+  ok('leak: no line about an animal not listed here (no curious grouper unless it is listed)', L.lines.length === 0, L.lines.join(' | '));
   ok(`leak: a bait ball forced here forms only if its fish (${L.bait}) is listed (${L.forced} formed)`, L.baitListed ? L.forced > 0 : L.forced === 0, `${L.forced}`); }
 // Phase 13 task 3.2
 ok(`8. the sky part runs in the north on a night of its own lights, with its own curtains (night ${R.sky.day}: aurora ${R.sky.aurora}, dome ${R.sky.dome}, reflection ${R.sky.refl})`, R.sky.aurora > 0.3 && R.sky.north === 1 && R.sky.dome, JSON.stringify(R.sky));

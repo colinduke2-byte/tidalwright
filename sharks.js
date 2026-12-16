@@ -335,7 +335,7 @@ export function census(x, z, clock, groundAt, out) {
   if (Z.id === 'reef-cays') { out.greyreef = 3; out.area = 'cays'; }
   else if (Z.id === 'reef-atoll') { out.greyreef = 2; out.area = 'atoll'; }
   else if (Z.id === 'reef-home') { out.area = 'home'; if (roll(11, HOME_VISIT.period, HOME_VISIT.chance)) { out.greyreef = 1; out.timid = true; } }
-  if (Z.kind === 'wreck' && SEALIFE.listedHere(KINDS.tiger.sid)) {   // (Phase 13 fix: a wreck zone's tiger shark only where the region lists it)
+  if (Z.kind === 'wreck' && SEALIFE.livesHere(KINDS.tiger.sid)) {   // (Phase 13 fix: a wreck zone's tiger shark only where the region lists it)
     out.area = 'wrecks';
     let near = false; for (const W of SITES.wreck) if (Math.hypot(W.x - x, W.z - z) < 150) near = true;
     if (near || roll(23, 240, 0.4)) out.tiger = 1;

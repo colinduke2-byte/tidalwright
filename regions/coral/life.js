@@ -86,3 +86,15 @@ LIFE.colonies = [
       { id: 'booby', how: 'fish', n: 4 },
     ] },
 ];
+
+// ---- Phase 13 leak fix: the reef's bottom animals and schools ------------------------------------------------------------------
+// critters.js, schools.js and the shark census show only species the region lists (sealife.js livesHere). These are the ones the
+// chain has always had from them and keeps: the hand-made kinds (hermit crabs, the octopus, seahorses, the morays, buried rays,
+// the cleaning stations, the curious grouper), the bottom species of its reef, wreck and open water, and the sardine bait balls
+// with their amberjack and tuna. Listed here and not in SPECIES, so sealife.js, fishing and the prices are as before.
+LIFE.critters = [
+  'hermitcrab', 'dayoctopus', 'seahorse', 'greenmoray', 'moray', 'stingray', 'cleanershrimp', 'nassaugrouper',
+  'spinylobster', 'slipperlobster', 'queenconch', 'longspineurchin', 'cushionstar', 'octopus', 'seacucumber', 'stonecrab',
+  'sallylightfoot', 'spidercrab', 'bluelegged', 'combjelly',
+  'sardine', 'amberjack', 'tuna',
+];

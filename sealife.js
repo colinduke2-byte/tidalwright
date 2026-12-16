@@ -9,6 +9,8 @@ import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS 
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
 import SPECIES_DATA, { FAR_CORAL, speciesSet } from './species/index.js';
+import CRITTER_DATA from './critters-species.js';   // (Phase 13: life.critters may name critters.js's own animals)
+const CRITTER_IDS = new Set(CRITTER_DATA.map((e) => e.id));
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
@@ -34,16 +36,23 @@ for (const sp of FAR_SPECIES) if (!BY_ID.has(sp.id)) BY_ID.set(sp.id, sp);
 const FAR_IDS = new Set(FAR_SPECIES.map((sp) => sp.id));
 // The current region's species (its package's life.species, species/index.js speciesSet): null is the home rules (every species
 // but the far coral ones). key counts the changes, for the caches of other modules (fishing.js rodSpecies).
-const HERE = { set: null, key: 0, list: null };
+// Phase 13 leak fix: `extra` is the package's life.critters, more species that only the bottom animals, the schools and the shark
+// census show there (critters.js, schools.js, sharks.js: livesHere); sealife.js, fishing and the prices never read it.
+const HERE = { set: null, extra: null, key: 0, list: null };
 function readRegionSpecies() {
-  const L = regionLife(), set = speciesSet(L && L.species != null ? L.species : null);
+  const L = regionLife(), set = speciesSet(L && L.species != null ? L.species : null), extra = set && L.critters ? speciesSet(L.critters) : null;
+  if (extra) extra.unknown = extra.unknown.filter((id) => !(CRITTER_IDS.has(id) && extra.add(id)));   // critters.js's own animals (critters-species.js) count too
   if (set && set.unknown.length) console.warn(`Sea life: this region lists species that do not exist (${set.unknown.join(', ')}); they are left out.`);
-  HERE.set = set; HERE.list = null; HERE.key++;
+  if (extra && extra.unknown.length) console.warn(`Sea life: this region lists bottom animals that do not exist (${extra.unknown.join(', ')}); they are left out.`);
+  HERE.set = set; HERE.extra = extra; HERE.list = null; HERE.key++;
 }
 onRegionChange(() => readRegionSpecies());
 readRegionSpecies();
 /** True when a species (or id) lives in the current region: it spawns, bites, sells and is listed here. */
 export function listedHere(sp) { const id = typeof sp === 'string' ? sp : sp && sp.id; return HERE.set ? HERE.set.has(id) : !FAR_IDS.has(id); }
+/** True when the bottom animals, the schools or the shark census may show a species (or id) here: listedHere, or the package's
+ *  life.critters (Phase 13: a reef's critters that are not in its fish list). */
+export function livesHere(sp) { if (listedHere(sp)) return true; const id = typeof sp === 'string' ? sp : sp && sp.id; return !!(HERE.extra && HERE.extra.has(id)); }
 /** Changes whenever the region's species list does (for caches). */
 export const regionSpeciesKey = () => HERE.key;
 /** Every species of the current region: ALL_SPECIES itself at home, else the listed ones of ALL_SPECIES and FAR_SPECIES. */

@@ -35,7 +35,7 @@
 // Conventions: y up, sea level 0, metres. Model space faces +z. Headings: forward = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, listedHere, regionSpeciesKey } from './sealife.js';   // (listedHere: the region's species, Phase 13 leak fix)
+import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, livesHere, regionSpeciesKey } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { frameBudget } from './lod.js';
 import { resolveSpecies } from './fishrig.js';
@@ -1454,13 +1454,13 @@ function createFollowers(root, world, stats, memory, onEvent, cap = { grouper: 2
 // ---------------------------------------------------------------------------------------------
 export const KINDS = ['hermit', 'octopus', 'seahorse', 'moray', 'ray', 'cleaner', 'grouper', 'batfish'];
 // Species by region (Phase 13 fix): the species each kind shows (its journal ids). A kind lives in a region only when every one
-// of them is on the region's list (sealife.js listedHere: at home every species but the far coral ones, so home is as before;
-// elsewhere the package's life.species), and a data species (5b) only when it is listed itself. The sites stay as they are;
+// of them is on the region's list (sealife.js livesHere: at home every species but the far coral ones, so home is as before;
+// elsewhere the package's life.species and life.critters), and a data species (5b) only when it is listed itself. The sites stay as they are;
 // assign() and the generic list skip what the region does not list, so a curious grouper never follows a diver in the north.
 export const KIND_SPECIES = { hermit: ['hermitcrab'], octopus: ['dayoctopus'], seahorse: ['seahorse'], moray: MORAY_KINDS.map((k) => k.id), ray: ['stingray'],
   cleaner: ['cleanershrimp', 'cleanerwrasse'], grouper: ['nassaugrouper'], batfish: ['batfish'] };
 /** True when a kind of KINDS lives in the current region. */
-export const kindHere = (kind) => KIND_SPECIES[kind].every((id) => listedHere(id));
+export const kindHere = (kind) => KIND_SPECIES[kind].every((id) => livesHere(id));
 export const CELL = 36;
 const CELL_R = 80, R_ACT = 52, R_DROP = 68;
 const ROCKY = new Set(['reef', 'kelp', 'wreck']);
@@ -1899,7 +1899,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
       rocks.begin();
       hermits.update(F, rnd); octopus.update(F, rnd); seahorses.update(F, rnd); morays.update(F, rnd); rays.update(F, rnd); cleaners.update(F, rnd); followers.update(F, rnd);
       if (genKey !== regionSpeciesKey()) { genKey = regionSpeciesKey(); genDirty = true; assignT = 0; }   // the region's species changed
-      if (genDirty) { genDirty = false; genSites.length = 0; for (const c of cells.values()) for (const g of c.gen) if (listedHere(g.sp)) genSites.push(g); }
+      if (genDirty) { genDirty = false; genSites.length = 0; for (const c of cells.values()) for (const g of c.gen) if (livesHere(g.sp)) genSites.push(g); }
       generic.update(F, genSites, rnd);
       rocks.end();
       puffs.update(F);
