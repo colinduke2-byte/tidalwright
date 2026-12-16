@@ -106,10 +106,35 @@ export const FAR_JOURNAL_NOTES = {
     'It stays in one place and closes its shell when a shadow passes.', 'The lips were still showing when I put my hand over it, and then the shell closed.'],
 };
 
+// Phase 13 task 1.4: rows for the northern species (species/north.js) and its critter, the red king crab (critters-species.js).
+// Kept apart from JOURNAL_NOTES (the home sea's list) and FAR_JOURNAL_NOTES. Same shape: [recognise, what it does, Dr Quayle's note].
+export const NORTH_JOURNAL_NOTES = {
+  haddock: ['A black line runs the length of a silver-grey side, and a dark thumbprint sits just above the pectoral fin. The first back fin is tall and pointed.',
+    'A school works along the seabed and turns over the gravel for worms and shellfish.', 'I took it for a cod until it turned and I saw the thumbprint.'],
+  saithe: ['The back is almost black and the sides fade to green-grey. A pale, straight line runs along each side, and the lower jaw is no longer than the upper.',
+    'It hunts in tight schools near the surface and drives young herring up under the gulls.', 'The school turned and the whole water went dark, then silver.'],
+  lumpfish: ['A round body covered in rows of bumps, blue-grey above and sometimes orange below. A round sucker disc sits under the chest.',
+    'It clings to kelp and rock with its sucker and rows slowly, with little fin flicks.', 'It let go of the kelp, drifted a metre and took hold again, as if nothing had happened.'],
+  wolffish: ['A heavy grey head with a blunt face and big front teeth. Dark bars cross the body, and one long fin runs from the head to the tail.',
+    'It waits alone in a rocky den, and it comes out to crack crabs, whelks and urchins.', 'I kept my hands to myself. It watched me from the dark of the den.'],
+  arcticchar: ['A dark green back, pale cream spots on the sides and an orange to red belly. The lower fins have white leading edges.',
+    'A few swim together near the shore and snap at small fish and shrimp at the surface.', 'The white fin edges showed first, a long way off, like small flags.'],
+  halibut: ['A huge flat fish, dark olive on the upper side and white below, with both eyes on the upper side. The tail is wide and nearly straight.',
+    'It lies on sand and gravel, almost hidden, and it rushes up to snatch fish that pass over.', 'I had swum over it twice before the eye blinked.'],
+  greenlandhalibut: ['A long, dark flatfish, dark on both sides, with the upper eye set near the edge of the head. The mouth is large and the tail is rounded.',
+    'It cruises just above the floor in cold deep water and sometimes swims upright.', 'The upper eye looked straight at me over the edge of its head.'],
+  greenlandshark: ['A thick, grey-brown shark with a short blunt snout and very small fins. The back fin is low and rounded, and the tail is long and slow to beat.',
+    'It glides along the bottom of the fjord at a walking pace and does not turn aside for a diver.', 'It never hurried. I turned my light away and it was gone.'],
+  greyseal: ['A long, straight nose runs down from the forehead like a horse\'s, and the back is grey with dark blotches.',
+    'It watches from the water with its head up and dives in a long curve when approached.', 'It came close, looked, and rolled away. I noted the nose before anything else.'],
+  kingcrab: ['A wide red-brown shell covered in spines, with long, spiny legs. The two claws are unequal.',
+    'It walks over the cold seabed in slow groups and picks at worms, urchins and dead fish.', 'Every spine on the shell was topped with a pale tip, and so were the legs.'],
+};
+
 /** Put each species' journal entry on it as `journal: { recognise, does, note }` (mutates and returns the list). */
 export function attachJournal(list) {
   for (const e of list) {
-    const r = JOURNAL_NOTES[e.id] ?? FAR_JOURNAL_NOTES[e.id];
+    const r = JOURNAL_NOTES[e.id] ?? FAR_JOURNAL_NOTES[e.id] ?? NORTH_JOURNAL_NOTES[e.id];
     if (r && !e.journal) e.journal = { recognise: r[0], does: r[1], note: r[2] };
   }
   return list;

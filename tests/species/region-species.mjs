@@ -125,5 +125,37 @@ const { migrateSave } = await imp('save-migrate.js');
 const v1 = migrateSave({ version: 1, money: 5, bag: [{ id: 1, speciesId: 'napoleonwrasse', name: 'Humphead wrasse' }], hold: [] }, JSON.parse(store.values().next().value));
 ok('an old save (version 1) still has its old species moved to their stand-ins', v1 && v1.bag[0].speciesId === 'blueparrot');
 
+// ---------------------------------------------------------------- 4. the cold north (Phase 13 task 1.4)
+// The north's species list (regions/north/life.js) on a stand-in package: the real regions/north/region.js when task 1.1 has landed, else
+// the coral package's atlas with the north's life, which is all this part reads (the zone kinds and the species list).
+const NL = await imp('regions/north/life.js');
+let NORTHPKG = null; try { NORTHPKG = (await imp('regions/north/region.js')).default; } catch (e) { /* task 1.1 not merged yet */ }
+NORTHPKG ??= { ...CORAL, id: 'north', life: { ...CORAL.life, ...NL.LIFE } };
+const northIds = D.NORTH.map((e) => e.id), northSet = D.speciesSet(NORTHPKG.life.species);
+ok('the north lists its species and every name resolves', northSet.unknown.length === 0, northSet.unknown.join());
+ok(`NORTH holds ${northIds.length} new species, none in a home list`, northIds.length >= 9 && !D.default.some((e) => northIds.includes(e.id)) && !D.FAR_CORAL.some((e) => northIds.includes(e.id)));
+ok('every NORTH species is in the north list; no far coral species is', northIds.every((id) => northSet.has(id)) && !farIds.some((id) => northSet.has(id)));
+ok('the north list has no reef or Caribbean species', !['clownfish', 'queenangel', 'blueparrot', 'snapper', 'moray', 'manta', 'whaleshark'].some((id) => northSet.has(id)) && !CARIB.some((id) => northSet.has(id)));
+ok('speciesById resolves every NORTH species at home', northIds.every((id) => SL.speciesById(id)?.id === id), northIds.filter((id) => !SL.speciesById(id)).join());
+ok('home: no northern species woke on the home path, none is listed or bites', !home.woke.some((id) => northIds.includes(id)) && northIds.every((id) => !SL.listedHere(id)) && KINDS.every((k) => LURES.every((l) => !F.biteTable(k, l, 30).ids.some((id) => northIds.includes(id)))));
+ok('every caught NORTH fish has its own price', D.NORTH.filter((e) => e.price != null && !e.protected).every((e) => C.ZONE_PRICES[e.id]));
+ok('every NORTH species has a journal entry', D.NORTH.every((e) => e.journal && e.journal.recognise && e.journal.does && e.journal.note), D.NORTH.filter((e) => !e.journal).map((e) => e.id).join());
+const CR = (await imp('critters-species.js')).default, JN = await imp('species/journal-notes.js');
+ok('the red king crab (critters) resolves and has a journal row', CR.some((e) => e.id === 'kingcrab') && !!JN.NORTH_JOURNAL_NOTES.kingcrab && Object.keys(JN.NORTH_JOURNAL_NOTES).every((id) => northIds.includes(id) || id === 'kingcrab'));
+R.setRegion(NORTHPKG);
+ok('in the north: listedHere follows the package', SL.listedHere('haddock') && SL.listedHere('greenlandshark') && SL.listedHere('atlanticcod') && !SL.listedHere('queenangel') && !SL.listedHere('napoleonwrasse') && !SL.listedHere('clownfish'));
+ok('in the north: the region list holds the north species and only listed ones', SL.regionSpecies().every((s) => northSet.has(s.id)) && northIds.every((id) => SL.regionSpecies().some((s) => s.id === id)));
+const nbites = new Set();
+for (const k of ['kelp', 'open', 'deep']) for (const l of LURES) for (const w of [8, 40, 150]) for (const id of F.biteTable(k, l, w, { alsoOpen: k === 'kelp' }).ids) nbites.add(id);
+ok(`in the north: northern fish bite (${[...nbites].filter((id) => northIds.includes(id)).join(', ')})`, [...nbites].filter((id) => northIds.includes(id)).length >= 5);
+ok('in the north: every bite is a listed species, never a reef fish', [...nbites].every((id) => northSet.has(id)), [...nbites].filter((id) => !northSet.has(id)).join());
+const nz = (NORTHPKG.atlas.zones.find((z) => z.kind === 'kelp') || NORTHPKG.atlas.zones[0]);
+const nx = nz.x + (nz.r ? nz.r * 0.5 : 0), nzz = nz.z, nkind = SL.zoneKindAt(nx, nzz);
+const north = runLife([[nx, nzz], [nx + 40, nzz + 20]], 900);
+ok(`in the north: only listed species wake (${north.woke.length} woke, zone ${nkind})`, north.woke.every((id) => northSet.has(id)), north.woke.filter((id) => !northSet.has(id)).join());
+ok('in the north: a northern species spawns (or the stand-in zone is not a fish zone)', north.woke.some((id) => northIds.includes(id) || northSet.has(id)) || !['kelp', 'open', 'deep'].includes(nkind), north.woke.join());
+R.setRegion(R.home());
+ok('back home: the lists and the home run are as before the north', hash(F.rodSpecies().map((s) => s.id)) === rodHome && SL.regionSpecies() === SL.ALL_SPECIES && northIds.every((id) => !SL.listedHere(id)));
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);
