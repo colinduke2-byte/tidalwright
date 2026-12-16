@@ -23,10 +23,19 @@ export const HALF = 8000;   // the 16 km fog grid of map.js still fits
 // atlas.js CLIMATE shape. prevailingDir is where the wind blows FROM (weather.js turns it by PI): about west-south-west, up the
 // fjord. Harder than anywhere else in the game: the outer coast and the skerries are the stormy corner; the fjord is sheltered
 // from the sea but task 3.2 adds its night gusts off the walls.
+// Task 3.2's rows (weather.js "Cold climates" names their shapes): more gales (a stormier base, the skerries and a gale corner off
+// the outer coast brew their own weather above 0.4 as Whalebone does at home: squalls about twice as often as over home; the fjord
+// itself stays sheltered from the sea's weather), the air (about 4.5 degrees on an afternoon,
+// -1.5 before dawn, colder toward the Ice Wall: `cold` is set below, once the fjord's plan exists), so showers fall as snow at night
+// and up the fjord; sea smoke over the 4 degree water when the air is much colder and still; and the fall wind down the fjord at
+// night (`falls`, below).
 export const CLIMATE = {
   prevailingDir: 4.98,
-  storminess: [{ x: -5900, z: 5900, r: 3400, k: 0.4 }, { x: -2500, z: 2500, r: 2500, k: 0.25 }],
-  baseStorminess: 0.42,
+  storminess: [{ x: -9000, z: 1500, r: 4200, k: 0.8 }, { x: -5900, z: 5900, r: 3400, k: 0.62 }, { x: -2500, z: 2500, r: 2500, k: 0.4 }],
+  baseStorminess: 0.55,
+  air: { mean: 1.5, swing: 3, warmest: 14, rain: 3, snow: 0.5, cold: [] },
+  smoke: { water: 4, from: 3.5, full: 8, fog: 0.4 },
+  falls: [],
 };
 /** A bearing (rad, the climate's convention: x = sin, z = cos) as a unit step. */
 export const dirOf = (a) => ({ x: Math.sin(a), z: Math.cos(a) });
@@ -63,6 +72,12 @@ export const off = (I, a, d) => ({ x: I.x + Math.sin(a) * d, z: I.z + Math.cos(a
 /** The fjord's frame and places (islands/plan.js fjordPlan), and the skerries' (skerryPlan): the same objects the generators read. */
 export const FJORD = fjordPlan(LF);
 export const SKERRIES = skerryPlan(SK);
+// CLIMATE rows that need the fjord's plan (task 3.2): the fjord itself sheltered from the sea's weather (it lies inside the outer
+// coast's stormy rings, so it comes last and wins), the cold air off the glacier, and the fall wind from the Ice Wall down past the
+// Sill and a kilometre out, about 2.3 times the fair wind in a full surge, from 21:00 to 07:00.
+for (const s of [1800, 5400]) { const c = FJORD.at(s, 0); CLIMATE.storminess.push({ x: c.x, z: c.z, r: 2800, k: 0.32 }); }
+CLIMATE.air.cold.push({ x: FJORD.iceFront.x, z: FJORD.iceFront.z, r: 4200, k: -4 });
+CLIMATE.falls.push({ a: { x: FJORD.iceFront.x, z: FJORD.iceFront.z }, b: { x: FJORD.M.x, z: FJORD.M.z }, width: 950, reach: 1200, k: 1.3, period: 190, hours: [21, 7] });
 const at = (s, u) => { const p = FJORD.at(s, u); return { x: p.x, z: p.z }; };
 
 // ---- the wreck -----------------------------------------------------------------------------------------------------------------

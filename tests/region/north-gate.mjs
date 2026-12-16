@@ -162,6 +162,19 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     out.boats.group = !!grp; out.boats.built = list.filter((b) => b.built).length; out.boats.visible = list.filter((b) => b.visible).length;
     out.boats.homeGroups = ['coral-village-boats'].filter((n) => tw.scene.getObjectByName(n));
     out.boats.far = list.filter((b) => Math.hypot(b.x - FIND.x, b.z - FIND.z) > 8000).map((b) => b.id); }
+  // ---- Phase 13 task 3.2: the sky part of events.js runs here (its gated update does not, check 1), on a night of the north's own
+  // lights with its own curtains; the weather is the north's (air, snow in a night squall). The clock and weather are put back.
+  { const E = await import('/events.js'), was = { day: S.g.day, time: S.g.time };
+    let d = 3; while (!(E.regionSkyNight(d, pkg.look.sky.aurora) || {}).aurora) d++;
+    S.g.day = d; S.g.time = 23.5 / 24 * 1200; tw.weather.force('calm', { instant: true });
+    window.__twTeleport(FIND.x, FIND.z, 'swim', null, 0, 0.12);
+    for (let k = 0; k < 60; k++) tw.advance(0.1);
+    const dome = tw.scene.getObjectByName('tw-events-sky'), U = dome.material.uniforms, sk = tw.events.debug.skyNow;
+    out.sky = { day: d, aurora: +sk.aurora.toFixed(3), north: U.uNorth.value, dome: dome.visible, refl: tw.scene.getObjectByName('tw-events-reflection').visible, air: tw.weather.state.air };
+    tw.weather.force('squall', { instant: true }); for (let k = 0; k < 40; k++) tw.advance(0.1);
+    const rain = tw.scene.getObjectByName('tw-rain');
+    out.sky.snow = +tw.weather.state.snow.toFixed(2); out.sky.uSnow = +rain.material.uniforms.uSnow.value.toFixed(2); out.sky.rain = rain.visible;
+    tw.weather.force(null); S.g.day = was.day; S.g.time = was.time; for (let k = 0; k < 5; k++) tw.advance(0.1); }
   // ---- 1. the gated modules
   const ran1 = ranOf();
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
@@ -211,6 +224,9 @@ ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n}
   ok('2.1 a diver swims through it (slowed a little in the thick of it, never stopped)', K.slow > 0 && K.moved < -0.3, `slow ${K.slow} moved ${K.moved}`);
   ok('2.1 zones.js draws no kelp of its own in Kelp Sound', K.zonesKelp === 0, `${K.zonesKelp}`);
   ok('2.1 the kelp sites are Kelp Sound\'s clearings', sites.length === P.life.kelp.clearings.length && sites.every((id) => id.startsWith('kelp-north-')), sites.join(' ')); }
+// Phase 13 task 3.2
+ok(`8. the sky part runs in the north on a night of its own lights, with its own curtains (night ${R.sky.day}: aurora ${R.sky.aurora}, dome ${R.sky.dome}, reflection ${R.sky.refl})`, R.sky.aurora > 0.3 && R.sky.north === 1 && R.sky.dome, JSON.stringify(R.sky));
+ok(`8. the north's weather: the air is set (${R.sky.air && R.sky.air.toFixed(1)} degrees) and a night squall falls as snow`, Number.isFinite(R.sky.air) && R.sky.snow > 0.9 && R.sky.uSnow > 0.9 && R.sky.rain, JSON.stringify(R.sky));
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

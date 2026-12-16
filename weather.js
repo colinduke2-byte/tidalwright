@@ -10,7 +10,10 @@
 //   weather.shelter                0 close in to an island (big seas lie down) .. 1 open sea
 //   weather.rogue(opts)            throw a rogue wave at the boat now (tests): { amp, lead, offset, kind: 'sea' | 'wall' }
 //   weather.rogues, weather.spouts the storm dangers themselves (rogue.js, waterspouts.js); weather.glassNote(x, z) for the barometer
-//   weather.at(x, z, T)            the weather a place has at weather time T: { sigma, fog, veer, kind }
+//   weather.at(x, z, T)            the weather a place has at weather time T: { sigma, fog, veer, kind, storminess, gust, wind,
+//                                  air, snow, smoke } (Phase 13 task 3.2: gust 0..1 is the fall wind down a fjord at night, which
+//                                  also turns veer toward its run; wind m/s before the eased gusts; air (degrees C, or null where the
+//                                  climate sets none), snow (0..1, the share of rain falling as snow) and smoke (0..1, sea smoke))
 //   weather.setVoyage(v) / .voyage the open-sea voyage (Phase 11 task 3.2): v = { seed, from: {x, z}, to: {x, z} (global metres),
 //                                  day, time?, prevailingDir? } or null. While set, routeFronts(v) crosses the route and the swell
 //                                  holds state.wave at 1.1..1.4; with none set nothing here changes. weather.forecast() for the planner.
@@ -22,6 +25,11 @@
 // place (atlas CLIMATE): mild around home, fierce near Whalebone, which also brews its own storms. The local values are
 // then eased over tens of seconds, the sea building slowest, and handed to ocean.setWeather and sky.setWeather.
 // With no cell overhead every output is exactly the fair-weather default, so a calm day is untouched.
+// Cold climates (Phase 13 task 3.2; docs/PHASE13.md section 5), all from the climate's own rows, so a climate without them (home,
+// the open sea, the coral chain) runs exactly as before: `air` (the air temperature by hour and place) turns rain to snow showers
+// (the rain mesh, slower and white) and, over water warmer than the air in still air, raises sea smoke (low wisps, and some fog);
+// `falls` are the cold winds that fall down a fjord from its ice at night, in surges (weather.at: veer and strength by place).
+// Everything is a pure function of the weather clock and the place, so co-op guests get it through the existing snapshot's clock.
 // The moving origin (origin.js, Phase 11): the cells run in the region's own frame (region-local, as atlas CLIMATE is), so
 // this module reads a local place as local + ORIGIN - REGION_FRAME, and hands cells to waterspouts.js in local metres. At
 // home both are 0 and every + 0 is exact. Only the voyage's route fronts (task 3.2) will be global.
@@ -108,7 +116,56 @@ function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
     veer += own * 0.45 * Math.sin(T * TAU / 620);
   }
   if (WEATHER_HOOKS.adjust) { _adj.sigma = sigma; _adj.fog = fog; _adj.veer = veer; WEATHER_HOOKS.adjust(x, z, T, _adj); sigma = _adj.sigma; fog = _adj.fog; veer = _adj.veer; }
+  // A cold climate (task 3.2): the fall wind down a fjord at night, and sea smoke in still cold air. Neither row: nothing here runs.
+  out.fall = 0; out.smoke = 0;
+  if (CLIMATE.falls) { fallAt(x, z, T, Math.min(1, sigma), _fl); out.fall = _fl.k; out.fallDir = _fl.dir; }
+  if (CLIMATE.air && CLIMATE.smoke) {
+    const S = CLIMATE.smoke, diff = S.water - airAt(x, z, T);
+    out.smoke = sstep(S.from, S.full, diff) * (1 - sstep(0.08, 0.3, sigma)) * (1 - 0.5 * Math.min(1, out.fall));
+    if (out.smoke > 0) fog = Math.max(fog, out.smoke * S.fog);
+  }
   out.sigma = Math.min(1, sigma); out.fog = fog * (1 - 0.8 * sstep(0.2, 0.6, sigma)); out.veer = clamp(veer, -1.1, 1.1);
+  return out;
+}
+
+// ───────────────────────── Cold climates: the air, snow, sea smoke and the fall winds (Phase 13 task 3.2) ─────────────────────────
+// The climate's rows (regions/north/layout.js is the first to set them):
+//   air:   { mean, swing (degrees C), warmest (hour), rain, snow (degrees C: all rain at or above `rain`, all snow at or below `snow`),
+//            cold: [{ x, z, r, k }] (degrees C added near a place, e.g. by the ice) }
+//   smoke: { water (degrees C), from, full (how much warmer the water is than the air: none at `from`, thickest at `full`), fog (the
+//            fog it adds at its thickest) }
+//   falls: [{ a, b (region-local {x, z}: where the fall starts, by the ice, and where it leaves the fjord), width (m either side),
+//            reach (m it carries on past b), k (strength: the wind is 1 + k times as strong in a full surge), period (s of weather time
+//            between surges), hours: [from, to] (it blows between these hours, over midnight) }]
+const hourOf = (T) => (((T % DAY_SECONDS) + DAY_SECONDS) % DAY_SECONDS) / DAY_SECONDS * 24;
+/** The air temperature (degrees C) at a region-local place at weather time T, or null where the climate sets none. */
+export function airAt(x, z, T) {
+  const A = CLIMATE.air;
+  if (!A) return null;
+  let t = A.mean + A.swing * Math.cos(TAU * (hourOf(T) - A.warmest) / 24);
+  if (A.cold) for (const C of A.cold) t += C.k * (1 - sstep(0.4 * C.r, C.r, Math.hypot(x - C.x, z - C.z)));
+  return t;
+}
+/** The share of rain falling as snow (0..1) at air temperature t (degrees C); 0 where the climate sets no air. */
+export function snowShare(t) { const A = CLIMATE.air; return A && t !== null ? sstep(A.rain, A.snow, t) : 0; }
+const _fl = { k: 0, dir: 0 };
+/** The fall wind at a region-local place: out.k (0..about 1.3, its strength now) and out.dir (rad, the way it blows TOWARD). */
+function fallAt(x, z, T, sigma, out) {
+  out.k = 0; out.dir = 0;
+  const h = hourOf(T), night = Math.floor(T / DAY_SECONDS + 0.5);   // a night keeps one number from noon to noon
+  for (let i = 0; i < CLIMATE.falls.length; i++) {
+    const F = CLIMATE.falls[i], ux = F.b.x - F.a.x, uz = F.b.z - F.a.z, len = Math.hypot(ux, uz) || 1;
+    const px = x - F.a.x, pz = z - F.a.z, s = (px * ux + pz * uz) / (len * len), across = Math.abs(px * uz - pz * ux) / len;
+    const place = sstep(-0.05, 0.08, s) * (1 - sstep(1, 1 + F.reach / len, s)) * (0.6 + 0.4 * clamp(s, 0, 1)) * (1 - sstep(0.6 * F.width, F.width, across));
+    if (place <= 0) continue;
+    const [h0, h1] = F.hours, dark = h >= 12 ? sstep(h0 - 1, h0 + 1, h) : 1 - sstep(h1 - 1, h1 + 1, h);
+    if (dark <= 0) continue;
+    const ph = hash(i, night, 91) * TAU, P = F.period;
+    const surge = sstep(0.12, 0.85, 0.5 + 0.38 * Math.sin(T * TAU / P + ph) + 0.22 * Math.sin(T * TAU / (P * 0.37) + 2 * ph));
+    const tonight = 0.55 + 0.45 * hash(i, night, 92);   // some nights harder than others
+    const k = F.k * place * dark * tonight * (0.25 + 0.75 * surge) * (1 - 0.6 * sstep(0.3, 0.7, sigma));   // a gale over it drowns it
+    if (k > out.k) { out.k = k; out.dir = Math.atan2(ux, uz); }
+  }
   return out;
 }
 // seasons.js (Phase 8): the season's fronts and the storm season. adjust(x, z, T, o) changes o = { sigma, fog, veer } in place
@@ -250,18 +307,40 @@ function createRain(look) {
     uBox: { value: RAIN_BOX }, uCentre: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3() },
     uStreak: { value: new THREE.Vector3(0, 1, 0) }, uAmount: { value: 0 }, uRes: { value: new THREE.Vector2(1280, 720) },
     uCol: { value: new THREE.Color('#dfeaf2') }, uAlpha: { value: 0.4 },
+    // Snow (Phase 13 task 3.2): the share of drops drawn as flakes, their own fall offset, a clock for their flutter, their colour.
+    // uSnow 0 (any climate without air) draws every drop exactly as before.
+    uSnow: { value: 0 }, uOffS: { value: new THREE.Vector3() }, uTime: { value: 0 }, uColS: { value: new THREE.Color('#f4f8fb') }, uAlphaS: { value: 0.85 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      uniform vec3 uBox, uCentre, uOff, uStreak;
-      uniform float uAmount;
+      uniform vec3 uBox, uCentre, uOff, uStreak, uOffS;
+      uniform float uAmount, uSnow, uTime;
       uniform vec2 uRes;
       attribute vec3 aInfo;
       varying float vA;
       varying float vSide;
+      varying float vEnd;
+      varying float vFlake;
       void main() {
         float k = 1.0 + 0.25 * floor(aInfo.z * 2.999);                 // three fall speeds (uOff wraps at 4 boxes)
+        vFlake = uSnow > 0.0 ? step(fract(aInfo.z * 3.77), uSnow) : 0.0;
+        vEnd = aInfo.x * 2.0 - 1.0;
+        if (vFlake > 0.5) {
+          // A snowflake: a soft round dot falling slowly with its own offset, fluttering as it goes.
+          vec3 q = position * uBox + uOffS * k;
+          q.x += 0.4 * sin(uTime * (0.9 + aInfo.z) + aInfo.z * 61.0);
+          q.z += 0.4 * cos(uTime * (0.7 + aInfo.z) + aInfo.z * 37.0);
+          q = mod(q - uCentre + uBox * 0.5, uBox) + uCentre - uBox * 0.5;
+          vec4 fa = projectionMatrix * viewMatrix * vec4(q, 1.0);
+          float fshow = step(fract(aInfo.z * 7.31), uAmount) * step(0.6, fa.w) * step(0.0, q.y);
+          float fpx = clamp(0.03 * (0.6 + 0.8 * fract(aInfo.z * 5.3)) * uRes.y * projectionMatrix[1][1] * 0.5 / fa.w, 1.0, 4.5) * (uRes.y / 1080.0 > 1.5 ? 1.5 : 1.0);
+          fa.xy += vec2(aInfo.y, vEnd) * fpx / uRes * fa.w;
+          vSide = aInfo.y;
+          vA = fshow * (0.55 + 0.45 * fract(aInfo.z * 13.7)) * smoothstep(0.6, 2.0, fa.w) * (1.0 - smoothstep(22.0, 40.0, fa.w));
+          gl_Position = fshow > 0.0 ? fa : vec4(2.0, 2.0, 2.0, 0.0);
+          return;
+        }
         vec3 p = position * uBox + uOff * k;
         p = mod(p - uCentre + uBox * 0.5, uBox) + uCentre - uBox * 0.5;   // the box follows the camera, drops stay put
         vec3 tail = p + uStreak * k;
@@ -277,10 +356,11 @@ function createRain(look) {
         gl_Position = show > 0.0 ? c : vec4(2.0, 2.0, 2.0, 0.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; uniform float uAlpha;
-      varying float vA; varying float vSide;
+      uniform vec3 uCol, uColS; uniform float uAlpha, uAlphaS;
+      varying float vA; varying float vSide; varying float vEnd; varying float vFlake;
       void main() {
         gl_FragColor = vec4(uCol, vA * uAlpha * (1.0 - vSide * vSide * 0.6));
+        if (vFlake > 0.5) gl_FragColor = vec4(uColS, vA * uAlphaS * max(0.0, 1.0 - 0.5 * (vSide * vSide + vEnd * vEnd)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -292,10 +372,18 @@ function createRain(look) {
   const fwd = new THREE.Vector3(), wrap = new THREE.Vector3(RAIN_BOX.x * 4, RAIN_BOX.y * 4, RAIN_BOX.z * 4);
   return {
     mesh,
-    update(dt, camera, amount, windDir, windSpeed) {
+    update(dt, camera, amount, windDir, windSpeed, snow = 0) {
       const on = amount > 0.01 && camera.position.y > 0.1;
       mesh.visible = on;
       if (!on) return;
+      if (snow > 0 || uniforms.uSnow.value > 0) {
+        // Snow (task 3.2): flakes fall at about 1.1 m/s and ride the wind more than rain does.
+        const sx = Math.sin(windDir) * windSpeed * 0.8, sz = Math.cos(windDir) * windSpeed * 0.8, o = uniforms.uOffS.value;
+        o.x = (o.x + sx * dt) % wrap.x; o.y = (o.y - 1.1 * dt) % wrap.y; o.z = (o.z + sz * dt) % wrap.z;
+        uniforms.uTime.value = (uniforms.uTime.value + dt) % 1000;
+        uniforms.uSnow.value = snow;
+        if (look) uniforms.uColS.value.copy(look.foam.value).lerp(look.fogCol.value, 0.15).multiplyScalar(1.15);
+      }
       // Rain falls at about 13 m/s and is carried downwind; the streak is the path of about 1/14 s.
       const vx = Math.sin(windDir) * windSpeed * 0.55, vz = Math.cos(windDir) * windSpeed * 0.55, vy = -13;   // windDir: blowing toward
       const off = uniforms.uOff.value;
@@ -305,6 +393,84 @@ function createRain(look) {
       uniforms.uCentre.value.copy(camera.position).addScaledVector(fwd, RAIN_BOX.x * 0.42);
       uniforms.uAmount.value = amount;
       if (look) uniforms.uCol.value.copy(look.foam.value).lerp(look.fogCol.value, 0.35);
+    },
+  };
+}
+
+// ───────────────────────── Sea smoke: low wisps over cold water in still air (Phase 13 task 3.2) ─────────────────────────
+// Soft flat billboards wrapped round the camera, as the rain is, a few metres over the sea: they drift with the wind, rise a little
+// and breathe in and out. Hidden (and never drawn) where the climate makes no smoke.
+const SMOKE_N = 220, SMOKE_BOX = new THREE.Vector3(150, 5, 150);
+function createSmoke(look) {
+  const seed = new Float32Array(SMOKE_N * 4 * 3), info = new Float32Array(SMOKE_N * 4 * 3), idx = new Uint16Array(SMOKE_N * 6);
+  let s = 7331;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < SMOKE_N; i++) {
+    const x = rnd(), y = rnd(), z = rnd(), r = rnd();
+    for (let v = 0; v < 4; v++) {
+      const o = (i * 4 + v) * 3;
+      seed[o] = x; seed[o + 1] = y; seed[o + 2] = z;
+      info[o] = (v & 1) * 2 - 1; info[o + 1] = (v >> 1) * 2 - 1; info[o + 2] = r;   // corner x, corner y, random
+    }
+    idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(seed, 3));
+  geo.setAttribute('aInfo', new THREE.BufferAttribute(info, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  const uniforms = { uBox: { value: SMOKE_BOX }, uCentre: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3() }, uAmount: { value: 0 },
+    uTime: { value: 0 }, uCol: { value: new THREE.Color('#dfe6ea') } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      uniform vec3 uBox, uCentre, uOff; uniform float uAmount, uTime;
+      attribute vec3 aInfo;
+      varying vec2 vUv; varying float vA; varying float vR;
+      void main() {
+        vec3 p = position * uBox + uOff * (0.8 + 0.4 * aInfo.z);
+        p.xz = mod(p.xz - uCentre.xz + uBox.xz * 0.5, uBox.xz) + uCentre.xz - uBox.xz * 0.5;
+        float life = fract(uTime / (40.0 + 30.0 * aInfo.z) + aInfo.z * 9.1);     // each wisp rises and thins over its life
+        p.y = 0.4 + 0.8 * position.y + 3.2 * life;
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        float w = 7.0 + 9.0 * fract(aInfo.z * 3.3), h = 1.6 + 1.8 * fract(aInfo.z * 5.7);
+        mv.xy += vec2(aInfo.x * w, aInfo.y * h) * 0.5;
+        gl_Position = projectionMatrix * mv;
+        vUv = aInfo.xy; vR = aInfo.z;
+        float d = length(mv.xyz);
+        vA = step(fract(aInfo.z * 7.31), uAmount) * sin(3.1416 * life) * smoothstep(5.0, 16.0, d) * (1.0 - smoothstep(55.0, 74.0, d));
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uCol; uniform float uTime, uAmount;
+      varying vec2 vUv; varying float vA; varying float vR;
+      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main() {
+        float r = dot(vUv, vUv);
+        if (r > 1.0 || vA <= 0.0) discard;
+        vec2 q = vUv * vec2(2.2, 1.3) + vec2(vR * 17.0 + uTime * 0.05, vR * 5.0);
+        float wisp = n2(q) * 0.65 + n2(q * 2.3 + 3.1) * 0.35;
+        float a = (1.0 - r) * (1.0 - r) * smoothstep(0.3, 0.75, wisp) * smoothstep(-1.0, -0.4, vUv.y) * vA;
+        gl_FragColor = vec4(uCol, a * (0.16 + 0.12 * uAmount));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; mesh.name = 'tw-seasmoke';
+  const wrap = SMOKE_BOX.x * 8;
+  return {
+    mesh,
+    update(dt, camera, amount, windDir, windSpeed) {
+      const on = amount > 0.01 && camera.position.y > 0.1 && camera.position.y < 60;
+      mesh.visible = on;
+      if (!on) return;
+      const o = uniforms.uOff.value, k = 0.12 * windSpeed;   // the smoke creeps with the light air
+      o.x = (o.x + Math.sin(windDir) * k * dt) % wrap; o.z = (o.z + Math.cos(windDir) * k * dt) % wrap;
+      uniforms.uTime.value = (uniforms.uTime.value + dt) % 100000;
+      uniforms.uCentre.value.copy(camera.position);
+      uniforms.uAmount.value = amount;
+      if (look) uniforms.uCol.value.copy(look.fogCol.value).lerp(look.foam.value, 0.35);
     },
   };
 }
@@ -491,15 +657,19 @@ function createAudio() {
 export function createWeather({ scene, camera, ocean, sky = null, state = null, boat = null, player = null, net = null }) {
   const BASE_DIR = ocean.weather ? ocean.weather.windDir : 0.8, BASE_SPEED = ocean.weather ? ocean.weather.windSpeed : 7;
   const look = ocean.look || null;
-  const rain = createRain(look), spindrift = createSpindrift(look, ocean), bolt = createBolt(), audio = createAudio();
+  const rain = createRain(look), spindrift = createSpindrift(look, ocean), bolt = createBolt(), audio = createAudio(), smoke = createSmoke(look);
   const group = new THREE.Group(); group.name = 'tw-weather';
-  group.add(rain.mesh, spindrift.points, bolt.mesh); scene.add(group);
+  group.add(rain.mesh, spindrift.points, bolt.mesh, smoke.mesh); scene.add(group);
 
   // Eased local values. They start at fair weather and stay bit-exact there until a cell arrives.
-  const cur = { sigma: 0, fog: 0, veer: 0, speedK: 1, wave: 1, chop: 1, cloud: 0, rain: 0, cap: 0 };
-  const tgt = { sigma: 0, fog: 0, veer: 0 };
+  const cur = { sigma: 0, fog: 0, veer: 0, speedK: 1, wave: 1, chop: 1, cloud: 0, rain: 0, cap: 0, fall: 0, snow: 0, smoke: 0 };
+  const tgt = { sigma: 0, fog: 0, veer: 0, fall: 0, fallDir: 0, smoke: 0 };
+  let fallDir = 0, air = null;
+  /** The fall wind's turn of the wind (rad, added to the veer): toward its run as it strengthens. */
+  const fallTurn = (fall, dir, veer) => (fall > 0 ? wrapPi(dir - (BASE_DIR + veer)) * sstep(0, 0.45, fall) : 0);
   const W = {
     wind: { dir: BASE_DIR, speed: BASE_SPEED }, rain: 0, fog: 0, storm: 0, lightning: 0, cloud: 0, wave: 1, chop: 1, kind: 'calm',
+    snow: 0, smoke: 0, gust: 0, air: null,   // task 3.2: snow share, sea smoke, the fall wind (0..1) and the air (degrees C, or null)
   };
   let forced = null, forcedVeer = 0, T = 0, first = true, simT = 0, shelter = 1, hostForced = false;
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
@@ -607,7 +777,15 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     get time() { return T; },
     get rogueActive() { return rogue.active; },
     get shelter() { return shelter; },
-    at(x, z, when = T) { const o = sampleHere(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ()); return o; },
+    at(x, z, when = T) {
+      const o = sampleHere(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ());
+      // Task 3.2: the fall wind turns the veer toward its run and strengthens the wind; the air, the snow share and the sea smoke.
+      o.gust = o.fall; if (o.fall > 0) o.veer += fallTurn(o.fall, o.fallDir, o.veer);
+      o.wind = BASE_SPEED * WIND_K(o.sigma) * (1 - 0.5 * o.fog) * (1 + o.fall);
+      o.air = airAt(x + regionDX(), z + regionDZ(), when); o.snow = snowShare(o.air);
+      delete o.fall; delete o.fallDir;
+      return o;
+    },
     onWave(fn) { return rogue.onWave(fn); },
     force(kind, opts = {}) {
       forced = kind && FORCE[kind] ? kind : null;
@@ -629,8 +807,10 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // Where the weather is read: the boat or the player, whichever the game is following.
       // (region-local: origin.js; at home exactly the focus)
       const fx = (focus ? focus.x : 0) + regionDX(), fz = (focus ? focus.z : 0) + regionDZ();
-      if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; }
+      if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; tgt.fall = 0; tgt.smoke = 0; }
       else sample(fx, fz, T, tgt, voy ? voy.fronts : null, toGlobalX(focus ? focus.x : 0), toGlobalZ(focus ? focus.z : 0));
+      if (tgt.fall > 0) fallDir = tgt.fallDir;
+      air = airAt(fx, fz, T);
 
       const s = tgt.sigma, f = tgt.fog;
       // Shelter: close in to an island the big seas lie down (docks and beaches are not swamped), the wind does not.
@@ -640,10 +820,14 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       let wave = (1 + (open - 1) * (0.18 + 0.82 * shelter)) * (1 - 0.3 * f);
       if (voy && !forced) wave = Math.max(wave, swellAt(voy.v, T));   // the ocean swell under way: at least 1.1..1.4 (no voyage: untouched)
       const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f), rainT = sstep(0.27, 0.6, s), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
+      const snowT = snowShare(air);
       if (first) {
         first = false;
-        Object.assign(cur, { sigma: s, fog: f, veer: tgt.veer, speedK, wave, chop, cloud, rain: rainT, cap });
+        Object.assign(cur, { sigma: s, fog: f, veer: tgt.veer, speedK, wave, chop, cloud, rain: rainT, cap, fall: tgt.fall, snow: snowT, smoke: tgt.smoke });
       } else {
+        if (tgt.fall > 0 || cur.fall > 0) ease('fall', tgt.fall, dt, tgt.fall > cur.fall ? 5 : 12);   // a surge comes down fast and dies more slowly
+        if (snowT > 0 || cur.snow > 0) ease('snow', snowT, dt, 20);
+        if (tgt.smoke > 0 || cur.smoke > 0) ease('smoke', tgt.smoke, dt, 30);
         ease('sigma', s, dt, 25); ease('fog', f, dt, 40); ease('veer', tgt.veer, dt, 28); ease('speedK', speedK, dt, 20);
         ease('wave', wave, dt, wave > cur.wave ? 55 : 80);     // the sea builds slowly and lies down more slowly still
         ease('chop', chop, dt, 15); ease('cloud', cloud, dt, 30); ease('rain', rainT, dt, 12); ease('cap', cap, dt, 20);
@@ -651,8 +835,13 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
 
       // Squalls and storms are gusty on top of the ocean's own gusts; fair weather adds nothing.
       const gust = cur.sigma > 0 ? 1 + cur.sigma * (0.11 * Math.sin(t * TAU / 9.3 + 1) + 0.05 * Math.sin(t * TAU / 5.1) + 0.06 * Math.sin(t * TAU / 23)) : 1;
-      const dir = cur.veer === 0 ? BASE_DIR : BASE_DIR + cur.veer;
-      ocean.setWeather?.({ windDir: dir, windSpeed: BASE_SPEED * cur.speedK * gust, wave: cur.wave, chop: cur.chop, rain: cur.rain, cap: cur.cap,
+      let dir = cur.veer === 0 ? BASE_DIR : BASE_DIR + cur.veer;
+      let speed = BASE_SPEED * cur.speedK * gust, chopNow = cur.chop, capNow = cur.cap;
+      if (cur.fall > 0) {   // task 3.2: the fall wind off the walls (never at home: cur.fall stays exactly 0)
+        const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);
+        dir += fallTurn(cur.fall, fallDir, cur.veer); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
+      }
+      ocean.setWeather?.({ windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain, cap: capNow,
         murk: 0.8 * cur.cloud * cur.cloud });
 
       lightning(dt, t);
@@ -664,11 +853,13 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       W.wind.dir = wind.dir; W.wind.speed = wind.speed;
       W.rain = cur.rain; W.fog = Math.min(1, cur.fog + 0.3 * cur.rain); W.storm = cur.sigma; W.lightning = L.flash;
       W.cloud = cur.cloud; W.wave = cur.wave; W.chop = cur.chop; W.kind = kindOf(cur.sigma, cur.fog);
+      W.snow = cur.snow; W.smoke = cur.smoke; W.gust = cur.fall; W.air = air;   // task 3.2 (0, 0, 0 and null where the climate has no air)
 
       const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
-      rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed);
+      rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed, cur.snow);
+      smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
-      audio.update(cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);
+      audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);   // snow falls quietly
     },
 
     /** Co-op, host: a small object for the presence field w.wx (reused; about 60 bytes as JSON). */

@@ -2941,3 +2941,31 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 ## Phase 13 coop test fix
 
 `tests/region/coral-coop-node.mjs` failed three checks on main. Two (the steamer's money find) were already failing at 4216be8: the test took `W0.pick[0]`, which is the pearl shell crate since task 2.6 landed the real finds, not money. It now picks the money find (the stoker's tin) by kind. The third came from Phase 13 task 1.5: the fjord boat (north yard) legitimately carries four, so the check now says the outrigger is the only home or coral boat with a limit and the fjord boat is the only north one. The game code is unchanged.
+
+## Phase 13 task 3.2: harder weather and the northern lights
+- The climate's own rows drive it (weather.js "Cold climates"; the north's in regions/north/layout.js CLIMATE): `air` (1.5 degrees mean,
+  3 either side, warmest at 14:00, 4 colder toward the Ice Wall), `smoke` (4 degree water), `falls` (the Ice Wall to the mouth and a
+  kilometre out, 21:00 to 07:00). A climate without them (home, the open sea, the coral chain) runs exactly as before.
+- Snow showers: the rain mesh draws a share of its drops (`snowShare(air)`: all rain at 3 degrees and up, all snow at 0.5 and under)
+  as soft flakes falling at 1.1 m/s, fluttering and riding the wind; snow is quiet (the rain sound drops). `weather.state.snow`, `.air`.
+- Sea smoke: where the water is 3.5 to 8 degrees warmer than the air, in light weather, low wisps round the camera (one new mesh,
+  `tw-seasmoke`, drawn only then) and up to 0.4 of fog. `weather.state.smoke`.
+- The fall wind: at night, in surges (about 190 s apart, some nights harder), the wind falls down the fjord: up to about 2.3 times the
+  fair wind, turned toward the mouth, more chop and whitecaps; a gale over it drowns it. `weather.at(x, z, T)` now also gives `gust`,
+  `wind`, `air`, `snow` and `smoke`, and its `veer` includes the fall's turn. `weather.state.gust`.
+- More gales (data): base storminess 0.55, a storm corner off the outer coast (0.8) and the skerries (0.62) brew their own weather;
+  the fjord stays sheltered (0.32). Over the region squalls are about twice as common as over home, storms a little more.
+- Co-op: all of it is a pure function of the weather clock and the place, so guests get it from the existing snapshot (no new field).
+- The sky split (events.js): the dome and the reflection are in their own group (`tw-events-skygroup`, marked so regions/home-hide.js
+  leaves it drawn) and away from home the sky alone steps right after sky.update (events.js wraps the sky's update; `events.stepSky`).
+  `regionSkyNight(day, odds)`: a region whose `look.sky.aurora` is set has its own aurora nights (the north: 0.6, about 6 in 10, from
+  19:30 to 04:00 or so) and home's moon, meteors and eclipses; without odds it is `skyNight` exactly. The north's curtains
+  (`twAuroraN`): a sheet hanging from a slowly folding line, a sharp violet hem, green rays rising and fading to violet, brightest in
+  its folds, reflected faintly in calm water (the existing reflection disc).
+- Found, not fixed (home): the events dome draws at renderOrder -1000, before horizon.js's opaque sky dome (-101), which paints over
+  it, so at home the aurora, the meteors and the eclipsed moon look invisible (code reading and the north's first shots, not shot at
+  home). In the north the dome draws at -100.7. Setting it there at home too is a one-line home change left for Colin.
+- Home changes: none (weather outputs, weather.at, the rain mesh's uniforms and the aurora nights hash as on main; the home sky keeps
+  its order and its shader path). Coral changes: none (hashed).
+- Tests: tests/wx/north-weather.mjs (node), tests/region/north-gate.mjs (block 8), tests/wx/north-shots.mjs (pictures).
+- Left for Colin's PC: the lights on a clear night in the fjord, snow showers and sea smoke by eye; the fall wind's feel at the helm.
