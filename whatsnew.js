@@ -16,7 +16,7 @@ export const NOTES = [
       { head: 'Ringwater and Brightwater', text: 'Sail in by the Gate, the one pass into the lagoon, and tie up at Brightwater. The village has a dozen people, a stall that trades local goods and a canoe shed.' },
       { head: 'The reef outrigger', text: 'A slim canoe with a float on long booms, sold only at the Brightwater canoe shed. She takes two, floats in a third of a metre of water and is very fast on a reach.' },
       { head: 'Diving', text: 'Dive Manta Rock, where mantas wait their turn to be cleaned, and the Blue Edge, a wall that drops past 300 m. A whale shark may pass the Gate in the afternoon.' },
-      { head: 'A wreck and the reef stones', text: 'The steamer Helford lies broken on the Long Reef with her papers still aboard, and six carved stones on the reef rim point the way to an older story.' },
+      { head: 'A wreck and the reef stones', text: 'The steamer Helford lies broken in two on the Blue Edge at about 33 m, with her papers still aboard, and six carved stones on the reef rim point the way to an older story.' },
       { head: 'Food and music', text: 'Villagers teach five new dishes, and three new music discs are hidden in the chain.' },
       { head: 'Co-op and saving', text: 'Up to four friends can sail to the chain together. You can save anywhere there and Continue puts you back in the same place.' },
       { head: 'Fixes', text: 'The bright coloured squares seen over deep coral under water are gone.' },
