@@ -35,7 +35,7 @@
 // Conventions: y up, sea level 0, metres. Model space faces +z. Headings: forward = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
+import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, listedHere, regionSpeciesKey } from './sealife.js';   // (listedHere: the region's species, Phase 13 leak fix)
 import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { frameBudget } from './lod.js';
 import { resolveSpecies } from './fishrig.js';
@@ -1453,6 +1453,14 @@ function createFollowers(root, world, stats, memory, onEvent, cap = { grouper: 2
 // 5. Habitat: cells of candidate sites around the focus
 // ---------------------------------------------------------------------------------------------
 export const KINDS = ['hermit', 'octopus', 'seahorse', 'moray', 'ray', 'cleaner', 'grouper', 'batfish'];
+// Species by region (Phase 13 fix): the species each kind shows (its journal ids). A kind lives in a region only when every one
+// of them is on the region's list (sealife.js listedHere: at home every species but the far coral ones, so home is as before;
+// elsewhere the package's life.species), and a data species (5b) only when it is listed itself. The sites stay as they are;
+// assign() and the generic list skip what the region does not list, so a curious grouper never follows a diver in the north.
+export const KIND_SPECIES = { hermit: ['hermitcrab'], octopus: ['dayoctopus'], seahorse: ['seahorse'], moray: MORAY_KINDS.map((k) => k.id), ray: ['stingray'],
+  cleaner: ['cleanershrimp', 'cleanerwrasse'], grouper: ['nassaugrouper'], batfish: ['batfish'] };
+/** True when a kind of KINDS lives in the current region. */
+export const kindHere = (kind) => KIND_SPECIES[kind].every((id) => listedHere(id));
 export const CELL = 36;
 const CELL_R = 80, R_ACT = 52, R_DROP = 68;
 const ROCKY = new Set(['reef', 'kelp', 'wreck']);
@@ -1662,7 +1670,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   const say = (text) => { if (text && player && player.say) player.say(text, F.t); };
   const sightAt = {};
   function sighting(id) { if (!state || !state.emit) return; if (F.t - (sightAt[id] ?? -1e9) < 90) return; sightAt[id] = F.t; state.emit('sighting', id); }
-  const lastSaid = {};
+  const lastSaid = { inks: 0, bursts: 0, chains: 0 };   // (the counts start at 0: no ink or burst line on the first frame in the water, when nothing has happened)
   const sayOnce = (key, text, gap = 60) => { if (F.t - (lastSaid[key] ?? -1e9) > gap) { lastSaid[key] = F.t; say(text); } };
   function onEvent(kind, o) {
     const text = SAY[kind] ? SAY[kind](o) : '';
@@ -1681,7 +1689,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   const cleaners = createCleaners(root, world, stats, rocks, onEvent);
   const followers = createFollowers(root, world, stats, memory, onEvent);
   const generic = createGeneric(root, world, puffs, stats);
-  const genSites = []; let genDirty = true;
+  const genSites = []; let genDirty = true, genKey = regionSpeciesKey();
   const SYS = {
     hermit: [hermits, hermits.slots], octopus: [octopus, octopus.slots], seahorse: [seahorses, seahorses.slots], moray: [morays, morays.slots], ray: [rays, rays.slots],
     cleaner: [cleaners, cleaners.slots], grouper: [followers, followers.slots.filter((o) => o.kind === 'grouper')], batfish: [followers, followers.slots.filter((o) => o.kind === 'batfish')],
@@ -1727,13 +1735,14 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   const byD = (a, b) => a.d - b.d;
   function assign(fx, fz) {
     for (const kind of KINDS) {
-      const [sys, slots] = SYS[kind];
-      // drop far ones
+      const [sys, slots] = SYS[kind], here = kindHere(kind);
+      // drop far ones (and every one of a kind the region does not list)
       for (const o of slots) {
         if (!o.on || o.borrowed) continue;
-        const s = o.site; if (Math.hypot(s.x - fx, s.z - fz) > R_DROP + (s.friend ? 30 : 0)) { sys.deactivate(o); s.slot = null; }
+        const s = o.site; if (!here || Math.hypot(s.x - fx, s.z - fz) > R_DROP + (s.friend ? 30 : 0)) { sys.deactivate(o); s.slot = null; }
       }
       cands.length = 0;
+      if (!here) { stats.active[kind] = slots.filter((o) => o.on).length; continue; }
       const consider = (s) => { if (s.kind !== kind || s.slot) return; const d = Math.hypot(s.x - fx, s.z - fz) - (s.friend ? 30 : 0); if (d < R_ACT) cands.push({ s, d }); };
       for (const c of cells.values()) for (const s of c.sites) consider(s);
       for (const s of fixed) consider(s);
@@ -1889,7 +1898,8 @@ export function createCritters({ scene, world, camera, state = null, player = nu
       // simulate and draw
       rocks.begin();
       hermits.update(F, rnd); octopus.update(F, rnd); seahorses.update(F, rnd); morays.update(F, rnd); rays.update(F, rnd); cleaners.update(F, rnd); followers.update(F, rnd);
-      if (genDirty) { genDirty = false; genSites.length = 0; for (const c of cells.values()) for (const g of c.gen) genSites.push(g); }
+      if (genKey !== regionSpeciesKey()) { genKey = regionSpeciesKey(); genDirty = true; assignT = 0; }   // the region's species changed
+      if (genDirty) { genDirty = false; genSites.length = 0; for (const c of cells.values()) for (const g of c.gen) if (listedHere(g.sp)) genSites.push(g); }
       generic.update(F, genSites, rnd);
       rocks.end();
       puffs.update(F);

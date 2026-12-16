@@ -12,4 +12,8 @@
 // seal ledges and the colony on Puffin Stack); layout.js SITES and SKERRIES name the places.
 import { KELP } from './kelp.js';
 
-export const LIFE = { species: null, birds: null, pelagicSpots: [], schools: null, kelp: KELP };
+// Phase 13 leak fix: until task 1.4 adds the northern group (species/north.js), the north lists the cold species the catalogue
+// already has, so no warm-water home species spawns, bites or is listed here (null would be the home catalogue). Task 1.4's list
+// replaces this line.
+export const SPECIES = ['atlanticcod', 'pollack', 'herring', 'atlmackerel', 'deepredfish', 'lingcod', 'seal', 'porpoise', 'orca', 'humpback'];
+export const LIFE = { species: SPECIES, birds: null, pelagicSpots: [], schools: null, kelp: KELP };

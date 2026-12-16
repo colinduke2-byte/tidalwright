@@ -17,7 +17,7 @@
 // the diver and each predator): no neighbour search, a few hundred multiply-adds per fish. Only schools within about
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
 import * as THREE from 'three';
-import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
+import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry, listedHere } from './sealife.js';   // (listedHere: the region's species, Phase 13 leak fix)
 import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
 import { zones as regionZones, zoneAt, inShape, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
@@ -243,6 +243,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
   }
   function schedule(fx, fz, G) {
     live.length = 0;
+    if (pools.bait && !listedHere(pools.bait.sp)) { balls.clear(); return; }   // Phase 13 fix: no bait balls where the region does not list the bait fish
     const s = Math.floor(G / SLOT), cx0 = Math.floor((fx + ORIGIN.x) / CELL), cz0 = Math.floor((fz + ORIGIN.z) / CELL);   // (global cells)
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let k = -1; k <= 0; k++) {
       const b = candidate(cx0 + dx, cz0 + dz, s + k, G);
@@ -267,7 +268,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
   function makeActors(b) {
     const r = mulberry(b.seed ^ 0x9e3779b9), out = [];
     for (const k in b.mix) {
-      const pool = pred[k]; if (!pool) continue;
+      const pool = pred[k]; if (!pool || !listedHere(pool.sp)) continue;   // (a predator the region does not list stays away)
       for (let i = 0; i < b.mix[k]; i++) {
         const K = PRED[k], a = r() * TAU, R = b.r + 5 + r() * 4;
         out.push({ k, K, pool, x: b.x + Math.sin(a) * R, y: b.y + K.slot[0] + r() * (K.slot[1] - K.slot[0]), z: b.z + Math.cos(a) * R,
@@ -573,6 +574,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         const d = Math.hypot(T.x - cam.x, T.z - cam.z);
         if (d > SIM_R || (!under && d > DRAW_ABOVE) || nT >= 3) continue;
         if (!siteReady(T)) continue;
+        if (pools[T.pool] && !listedHere(pools[T.pool].sp)) continue;   // Phase 13 fix: only a fish the region lists turns in a tornado here
         if (!inView(T.x, (T.yBot + T.yTop) * 0.5, T.z, T.R * 3 + T.H)) continue;
         T.active = true; nT++; drawTornado(T, t, dv);
         if (dv) sight(pools[T.pool].sp.id, T.x, (T.yBot + T.yTop) * 0.5, T.z, P);

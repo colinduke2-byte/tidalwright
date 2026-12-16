@@ -192,6 +192,51 @@ ok('6. no home wreck streamed in, at the chain\'s places or at the home wrecks\'
 ok(`6. the chain's steamer streamed in when you dived to her (${R.coralLive.join(' ') || 'none'})`, R.coralLive.length > 0);
 ok(`6. no home disc is put down in the chain, not even at its own place (${R.homeSeabed.length} seabed ones tried), and the village disc is`, R.homeDiscsShown.length === 0 && R.discsShown.includes('brightwater'), `home: ${R.homeDiscsShown.join(' ')}; shown: ${R.discsShown.join(' ')}`);
 ok(`6. the map lists only the chain's places (${R.mapPlaces.length} listed)`, R.homeMap.length === 0, R.homeMap.join(', '));
+// Phase 13 leak fix: no home species in the far coral chain from the other spawn paths (critters.js, schools.js, the shark census): a diver at
+// each place, then 2 m from every follower that is out, sees only species on the chain's list (species/index.js speciesSet of the
+// package's life.species); no line about an animal it does not list; a bait ball forced here forms only if the bait fish is listed.
+{ const L = await h.ev(async ([places, rid]) => {
+    const tw = window.__tw, D = await import('/species/index.js'), CR = await import('/critters.js'), SH = await import('/sharks.js'), SL = await import('/sealife.js');
+    const pkg = tw.regionLoader.regions.get(rid).pkg, list = D.speciesSet(pkg.life.species);
+    const bait = ['sardine', 'anchovy', 'scad'].find((id) => SL.SPECIES.some((s) => s.id === id));   // schools.js's bait fish
+    const sights = new Set(), says = new Set(), shown = new Set(), schools = new Set(), sharks = new Set(), cen = {};
+    const offS = tw.state.on('sighting', (id) => sights.add(id));
+    const say0 = tw.player.say; tw.player.say = function (t, ...a) { says.add(t); return say0.call(this, t, ...a); };
+    const look = () => {
+      const S = tw.critters.systems, p = tw.player.position;
+      for (const [sys, id] of [[S.hermits, 'hermitcrab'], [S.octopus, 'dayoctopus'], [S.seahorses, 'seahorse'], [S.rays, 'stingray']]) if (sys.slots.some((o) => o.on)) shown.add(id);
+      for (const o of S.morays.slots) if (o.on) shown.add(o.kind.id);
+      if (S.cleaners.slots.some((o) => o.on)) { shown.add('cleanershrimp'); shown.add('cleanerwrasse'); }
+      for (const o of S.followers.slots) if (o.on) shown.add(o.kind === 'grouper' ? 'nassaugrouper' : 'batfish');
+      for (const g of S.generic.near) shown.add(g.sp.id);
+      for (const s of tw.schools.schoolsNear(p.x, p.y, p.z, 300)) if (s.species) schools.add(s.species);
+      SH.census(p.x, p.z, 0, (x, z) => tw.world.groundAt(x, z), cen);
+      for (const k of ['greyreef', 'tiger', 'hammerhead', 'greatwhite', 'greyreefshark']) if (cen[k] > 0) sharks.add(SH.KINDS[k].sid);
+    };
+    for (const [, mode, x, z, depth] of places) {
+      if (mode !== 'dive' && mode !== 'swim') continue;
+      window.__twTeleport(x, z, 'dive', depth ?? -4, 0, 0.12);
+      for (let k = 0; k < 30; k++) { tw.advance(0.1); if (k === 9 || k === 19 || k === 29) look(); }
+      for (const o of tw.critters.systems.followers.slots.filter((q) => q.on && !q.friend)) {
+        window.__twTeleport(o.x + 2, o.z, 'dive', o.y, 0, 0.12); for (let k = 0; k < 30; k++) tw.advance(0.1); look();
+      }
+    }
+    const p = places.find((q) => q[1] === 'dive');
+    tw.schools.force({ x: p[2], z: p[3], age: 60, preds: { tuna: 4, dolphin: 3, sailfish: 2 } });
+    window.__twTeleport(p[2] + 6, p[3], 'dive', -6, 0, 0.12); for (let k = 0; k < 30; k++) tw.advance(0.1); look();
+    const forced = tw.schools.status().live.length;
+    tw.schools.force(null); if (typeof offS === 'function') offS(); tw.player.say = say0;
+    const away = CR.KINDS.filter((k) => !CR.KIND_SPECIES[k].every((id) => list.has(id)));
+    const LINES = { grouper: /grouper/, batfish: /batfish/, octopus: /octopus/, seahorse: /seahorse/, moray: /moray/, ray: /A ray /, cleaner: /cleaner shrimp|cleaning station/, hermit: /hermit crab/ };
+    const bad = (s) => [...s].filter((id) => !list.has(id));
+    return { shown: [...shown], sights: [...sights], schools: [...schools], sharks: [...sharks], badShown: bad(shown), badSights: bad(sights), badSchools: bad(schools),
+      badSharks: bad(sharks), lines: [...says].filter((t) => away.some((k) => LINES[k].test(t))), away, forced, bait, baitListed: list.has(bait) };
+  }, [PLACES, 'coral']);
+  console.log(`leak check: critters ${L.shown.join(' ') || 'none'}; sightings ${L.sights.join(' ') || 'none'}; schools ${L.schools.join(' ') || 'none'}; sharks ${L.sharks.join(' ') || 'none'}; kinds away ${L.away.join(' ') || 'none'}`);
+  ok(`leak: every critter, school and shark seen is on the chain's list (${L.shown.length + L.schools.length + L.sharks.length} species)`, L.badShown.length + L.badSchools.length + L.badSharks.length === 0, [...L.badShown, ...L.badSchools, ...L.badSharks].join(' '));
+  ok(`leak: every journal sighting is on the chain's list (${L.sights.length})`, L.badSights.length === 0, L.badSights.join(' '));
+  ok('leak: no curious grouper follows the diver, and no line about an animal not listed here', !L.shown.includes('nassaugrouper') && L.lines.length === 0, L.lines.join(' | '));
+  ok(`leak: a bait ball forced here forms only if its fish (${L.bait}) is listed (${L.forced} formed)`, L.baitListed ? L.forced > 0 : L.forced === 0, `${L.forced}`); }
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

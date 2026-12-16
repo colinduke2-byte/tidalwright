@@ -3025,3 +3025,37 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 - Left for Colin's PC: judge the colour by eye (a real GPU, a real sky); the basin's level water is still a darkish teal at 15 m
   (its look comes mostly from zones.js's 'deep' kind; a brighter one would need a per-zone colour, which no region has yet).
   Seen in passing: a "Nassau grouper" journal entry and "a curious grouper has decided to follow you" in Kelp Sound.
+
+## Phase 13: home species in the north (wip/p13-leak)
+- **The bug.** Diving Kelp Sound, the journal logged a Nassau grouper and the diver heard "A curious grouper has decided to follow
+  you." Two causes. (1) critters.js placed its hand-made kinds (hermit crabs, octopus, seahorses, morays, rays, cleaning
+  stations, the grouper and batfish followers, guides.js's friends) and its data species (crabs, urchins, flatfish ...) by zone
+  kind and depth only; it never read the region's species list, so every region with a 'kelp', 'reef' or 'wreck' zone got the
+  home sea's animals. The far coral chain had the same leak (a curious grouper, morays, hermit crabs, spiny lobsters, conchs).
+  (2) The north's life.species was still null (task 1.4, which lists the north's species, is not on main), and null means the
+  home catalogue, so sealife.js and fishing.js spawned and hooked every home fish there too: the kelp fish, and at the surface
+  of Longfjord the pods ("New in your journal: Spinner dolphin." by the Ice Wall: the spinner is a sealife.js pod of 'open'
+  water). The home encounter kinds (dolphins on the bow and the rest) were already home only (regiongate here()).
+- **The fix** uses the Phase 12 mechanism, sealife.js `listedHere` (the package's life.species; at home every species but the
+  far coral ones, so home is unchanged):
+  - critters.js: `KIND_SPECIES` names each kind's species; a kind lives in a region only when all of them are listed
+    (`kindHere`), and a data species only when it is listed. assign() and the generic list skip the rest (their sites stay as
+    built, so home's seeded sites are the same). Also: the ink, ray-burst and shell-swap lines were said on the first frame in
+    the water when nothing had happened (their counters started undefined); they now start at 0.
+  - sharks.js: a wreck zone's tiger shark only where the region lists 'tigershark' (the north's trawler ground had one).
+  - schools.js: no bait ball or bait tornado where the bait fish (sardine) is not listed, and no listed-out predator in a ball.
+  - regions/north/life.js: `species` lists the cold species already in the catalogue (cod, pollack, herring, Atlantic mackerel,
+    redfish, lingcod, seal, porpoise, orca, humpback) until task 1.4's list (which adds the northern group) replaces the line.
+- **Home changes:** none in what spawns (tests/region/region-leaks.mjs pins a seeded critters run and the shark census on
+  cec246d; tests/species/region-species.mjs's home hashes pass). The three false first-frame lines are gone.
+- **Coral changes:** the chain now shows only its listed critters: the follower is a batfish (listed), never a grouper; no
+  morays, octopus, hermit crabs, seahorses, buried rays or cleaning stations (Pederson shrimp is Caribbean), and no home data
+  species (spiny and slipper lobsters, conchs, sea cucumbers, cushion stars, long-spined urchins, stone crabs, comb jellies). The
+  far coral data species stay. Sardine bait balls and tornados are gone from the chain (sardine is not on its list); its sealife,
+  bites and prices are unchanged (region-species.mjs, coral-life.mjs).
+- Tests: new tests/region/region-leaks.mjs (node, about 2 s: home pinned; in the north and the chain every critter, sighting,
+  line, sealife species, shark and encounter is listed); a leak block in tests/region/north-gate.mjs and coral-gate.mjs
+  (critters, sightings, schools, sharks in the real page, and a forced bait ball).
+- Not covered: birds.js still reads the home seabird table in the north (life.birds is null until task 1.4 / 2.3, which edit
+  birds.js); kelpforest.js's region forest draws its own urchins, crabs and seals from the package's kelp spec (no species ids,
+  no journal rows).
