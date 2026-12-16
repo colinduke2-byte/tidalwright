@@ -3070,3 +3070,24 @@ Northern species and birds, data only. Branch wip/p13-1.4-species.
 - `regions/north/life.js`: the north's species list (`north`, the cold species the home catalogue has, the cold mammals) and its birds. The eider and the white-tailed eagle (`seaeagle`) are not in birds.js yet; task 2.3 adds them.
 - Tests: `tests/species/region-species.mjs` section 4 (home and coral hashes unchanged; the north spawns and bites its list and not the reef fish).
 - Home changes: none (the five home hashes are as pinned). Coral changes: none.
+
+## Phase 13 task 2.3
+Big animals in the north. Branch wip/p13-2.3-animals, on top of task 1.4.
+- `regions/north/life.js`: `bubbleNet` (the Herring Grounds, 06:30 to 17:30, a bout every 1.5 h at 70%), `orcaPass` (a path up
+  Longfjord, 05:00 to 19:00, a pass most days), `haulouts` (the three Skerries seal ledges, harbour and grey seals), the text in
+  `encounters`, `colonies` (Puffin Stack with puffins, guillemots, kittiwakes and gannets; two white-tailed eagle pairs soaring over
+  the fjord walls), `seaBirds` (the north's sea mix: kittiwakes, gulls, gannets, skuas, eider rafts).
+- `encounters.js`: region kinds `bubblenet`, `orcas`, `seals`, rolled from the day and the clock through `sharedDay`, so co-op
+  players see the same show. Pure helpers exported for tests: `bubbleBout`, `bubbleBoutAt`, `orcaPassOn`, `orcaPassAt`, `ledgeNear`,
+  `pathPoint`, `hash01`. The bubble net: a spiral of bubbles, the ring boiling with herring, three to five humpbacks lunging up
+  through it with open jaws and swollen throats, gulls and kittiwakes diving on the ball (a `BALL_SOURCES` bait ball).
+- `birds.js`: `eider` and `seaeagle` (region north, appended after the last bird); `BIRD_LIST` leaves region birds out; colony how
+  `soar`; `BALL_SOURCES`; the region sea mix from `life.seaBirds`.
+- Tests: `tests/region/north-life.mjs` (node), a Phase 13 task 2.3 block in `north-gate.mjs`, `north-animals-shots.mjs` (pictures).
+- Home changes: none in behaviour. The seeded home encounter run is pinned and matches the code before this task; the home bird list
+  is the same 64; the encounter snapshot carries a `day` field; birds.js loops an empty `BALL_SOURCES` set each bait-ball read.
+- Coral changes: none (seeded coral run pinned and identical; coral-life and coral-gate pass).
+- Left for Colin's PC: the show by eye (the jaws are simple shapes), the puffins at the stack from the water, the eagles' height,
+  whether seals slip off at the right distance, the frame rate during a bout.
+- Not done: the eider and eagle have no encyclopedia or field-notes pages beyond their bird facts; the region encounters are not on
+  the journal's encounter list.
