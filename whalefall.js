@@ -411,7 +411,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
     if (!C2.on) return; C2.on = false; state.paused = C2.wasPaused;
     if (camUI) camUI.remove();
     const hold = SHARED.lampHold || (SHARED.lampHold = []);
-    if (hold[FALL.lampSlot]) { hold[FALL.lampSlot] = false; SHARED.lampPos.value[FALL.lampSlot].w = 0; SHARED.lampCol.value[FALL.lampSlot].set(0, 0, 0); }
+    if (hold[FALL.lampSlot]) { hold[FALL.lampSlot] = false; SHARED.lampPos.vec[FALL.lampSlot].w = 0; SHARED.lampCol.vec[FALL.lampSlot].set(0, 0, 0); }
   }
   function renderInfo() {
     if (!camUI) return;
@@ -468,8 +468,8 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
     camera.lookAt(_look.set(SITE.x, by + 0.8, SITE.z));
     SHARED.uw.value.x = 1;   // the lens is under water: dive.js builds the deep look on this
     const hold = SHARED.lampHold || (SHARED.lampHold = []); hold[FALL.lampSlot] = true;
-    const lp = SHARED.lampPos.value[FALL.lampSlot]; camera.getWorldDirection(_v);
-    lp.set(camera.position.x + _v.x * 2, camera.position.y + _v.y * 2 + 0.5, camera.position.z + _v.z * 2, FALL.lampReach); SHARED.lampCol.value[FALL.lampSlot].set(1.5, 1.45, 1.3);
+    const lp = SHARED.lampPos.vec[FALL.lampSlot]; camera.getWorldDirection(_v);
+    lp.set(camera.position.x + _v.x * 2, camera.position.y + _v.y * 2 + 0.5, camera.position.z + _v.z * 2, FALL.lampReach); SHARED.lampCol.vec[FALL.lampSlot].set(1.5, 1.45, 1.3);
     if ((C2.t = (C2.t || 0) - dt) <= 0) { C2.t = 0.5; renderInfo(); }
   }
   if (cam && typeof cam.update === 'function') { const u = cam.update; cam.update = (dt) => { u(dt); if (C2.on) applyCam(dt); }; }

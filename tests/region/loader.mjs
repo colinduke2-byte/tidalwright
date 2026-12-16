@@ -72,14 +72,14 @@ const zhash = () => {   // the zone tint, weights and kinds over the home square
   return h.toString(16);
 };
 const ZHASH = 'b669a6ac';   // main before task 2.5 (tests/region/loader.mjs zhash)
-const hazeNow = () => JSON.stringify([HAZE.isle.value.map((v) => v.toArray()), HAZE.isleTint.value.map((v) => v.toArray())]);
+const hazeNow = () => JSON.stringify([HAZE.isle.vec.map((v) => v.toArray()), HAZE.isleTint.vec.map((v) => v.toArray())]);
 const HAZE0 = hazeNow();
 SL.SITES.kelp.push({ x: -2000, z: -3000, r: 30, id: 'kelp-probe' });   // (kelpforest.js fills it in the game: a home clearing)
 const generic = () => {   // what the generic modules hold now
   const t = Z.newTint(), at = (x, z) => { Z.tintAt(x, z, t); return t; };
   return {
     wrecks: zones.wrecks.map((w) => w.id).join(), sites: SL.SITES.wreck.map((w) => w.id).join(), kelpSites: SL.SITES.kelp.length,
-    land: land.list.map((E) => E.I.id).join(), haze: HAZE.isle.value.filter((v) => v.z > 0).length,
+    land: land.list.map((E) => E.I.id).join(), haze: HAZE.isle.vec.filter((v) => v.z > 0).length,
     storm: +WX.storminessAt(700, 5700).toFixed(3), spouts: SP.spoutParents(0), legend: RA.placeAt(RA.PLACES[0].x, RA.PLACES[0].z), travel: TR.placeAt(0, -80),
     whalebone: SH.census(700 + 600, 5700, 0, () => -40, {}).area,
   };
@@ -180,7 +180,7 @@ ok('the world has the package\'s field and island records (tagged test); its sys
 const cay = TEST.atlas.islands[0];
 ok('the field is the package\'s: land at Tern Cay, the drop deeper than 150 m', W.groundAt(cay.x, cay.z) > 1 && W.groundAt(5200, -4200) < -150, `${W.groundAt(cay.x, cay.z)} ${W.groundAt(5200, -4200)}`);
 { const g = generic(), b = bakes[bakes.length - 1], reef = TEST.atlas.zones.find((q) => q.kind === 'reef'), kelpZ = TEST.atlas.zones.find((q) => q.kind === 'kelp'), t = b.fn(reef.x, reef.z);
-  const hazeCay = HAZE.isleTint.value[0], want = new THREE.Color(TEST.look.haze['test-cay'].tint);
+  const hazeCay = HAZE.isleTint.vec[0], want = new THREE.Color(TEST.look.haze['test-cay'].tint);
   ok('test region: zones.js holds its wreck, sealife its wreck site; no home kelp site', g.wrecks === 'test-schooner' && g.sites === 'test-schooner' && g.kelpSites === 0, JSON.stringify(g));
   ok('test region: the tint is baked from its zones (the reef at Tern Cay), its kinds read there (reef, kelp)', b.region === 'test' && t.w.reef > 0.9 && SL.zoneKindAt(reef.x, reef.z) === 'reef' && SL.zoneKindAt(kelpZ.x, kelpZ.z) === 'kelp' && Rg.zoneAt(kelpZ.x, kelpZ.z).id === 'test-kelp');
   ok('test region: land proxies and island air for its two islands only (the cay\'s tint from its look.haze)', g.land === 'test-cay,test-skerry' && g.haze === 2 && Math.abs(hazeCay.x - want.r) < 1e-6 && Math.abs(hazeCay.y - want.g) < 1e-6, `${g.land} ${g.haze}`);

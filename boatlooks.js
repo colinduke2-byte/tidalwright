@@ -346,7 +346,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       if (typeof window !== 'undefined' && window.innerHeight !== viewH) viewH = window.innerHeight;
       glowU.uH.value = viewH * 0.9;
     }
-    const P = SHARED.lampPos.value[5], Cc = SHARED.lampCol.value[5];
+    const P = SHARED.lampPos.vec[5], Cc = SHARED.lampCol.vec[5];
     const xl = api.lampExtra ? api.lampExtra() : null;   // ownership.js: its string lights add to the pool, and the lantern colour tints it
     const k = (shownLook.string ? 0.7 : 0) + (shownLook.glow ? 0.45 : 0) + (xl ? xl.k : 0);
     const free = !(SHARED.lampHold && SHARED.lampHold[5]) && (lampMine || P.w === 0);   // (the shipyard's lanterns hold it while they burn)

@@ -40,7 +40,7 @@ ok(seaBand(100, 0.001) === 0, 'no melt close by');
 {
   const { isleAir, ISLE_AIR, HAZE, HAZE_GLSL } = await import('../../horizon.js');
   ok(ISLANDS.every((I) => ISLE_AIR[I.id]), 'every island has its own air in the table');
-  ok(HAZE.isle.value.length === 8 && HAZE.isleTint.value.length === 8 && /uniform vec4 uIsleAir\[8\]/.test(HAZE_GLSL), 'the shader gets eight islands');
+  ok(HAZE.isle.vec.length === 8 && HAZE.isleTint.vec.length === 8 && HAZE.isle.value instanceof Float32Array && HAZE.isle.value.length === 32 && HAZE.isleTint.value.length === 32 && /uniform vec4 uIsleAir\[8\]/.test(HAZE_GLSL), 'the shader gets eight islands');
   const seen = new Set();
   for (const I of ISLANDS) {
     const near = isleAir(I.x, 3, I.z, 250), far = isleAir(I.x, 0, I.z, 3000), high = isleAir(I.x, 150, I.z, 3000), off = isleAir(I.x + I.r * 1.6, 3, I.z, 3000);

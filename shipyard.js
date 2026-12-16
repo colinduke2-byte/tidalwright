@@ -831,7 +831,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
     // (a refit at night) and keeping it.
     if (shared) {
-      const P = shared.lampPos.value[5], Cc = shared.lampCol.value[5], hold = shared.lampHold || (shared.lampHold = []);
+      const P = shared.lampPos.vec[5], Cc = shared.lampCol.vec[5], hold = shared.lampHold || (shared.lampHold = []);
       const lv = up('lights'), L = lv ? clamp((model.lanternMat.color.r - GLASS_OFF_R) / (GLASS_ON_R - GLASS_OFF_R), 0, 1) : 0;
       if (L > 0.01) {
         const G = RIG[S.tier]; lampPos.set(0, 3.2, G.cz + 0.5).applyEuler(boat.group.rotation).add(boat.position);

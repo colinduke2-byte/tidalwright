@@ -121,7 +121,7 @@ export function createDiveLights({ state, dive, player, market = null, world = n
     const L = G(), own = !!L.own.head, night = clamp(SHARED.night.value, 0, 1);
     const want = own && S.headOn && !under() ? 1 : 0;
     S.headK += (want - S.headK) * Math.min(1, dt * 8);
-    const hold = SHARED.lampHold || (SHARED.lampHold = []), P = SHARED.lampPos.value[HEAD_SLOT], C = SHARED.lampCol.value[HEAD_SLOT];
+    const hold = SHARED.lampHold || (SHARED.lampHold = []), P = SHARED.lampPos.vec[HEAD_SLOT], C = SHARED.lampCol.vec[HEAD_SLOT];
     if (S.headK > 0.01 && night > 0.02) {
       const H = LAMP_BY.head, f = player.facing || 0, pp = player.position;
       _p.x = pp.x + Math.sin(f) * 1.1; _p.y = pp.y + 1.7; _p.z = pp.z + Math.cos(f) * 1.1;

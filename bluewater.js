@@ -244,7 +244,7 @@ export function createBlueWater({ scene, camera, player, world, ocean = null, st
   }
 
   // ───────────── per frame ─────────────
-  const fogUp = SHARED.uwFog.value[0], fogMid = SHARED.uwFog.value[1], fogDn = SHARED.uwFog.value[2];
+  const fogUp = SHARED.uwFog.vec[0], fogMid = SHARED.uwFog.vec[1], fogDn = SHARED.uwFog.vec[2];
   const silver = new THREE.Color(0.62, 0.8, 0.94), blue = new THREE.Color(0.03, 0.2, 0.46), abyss = new THREE.Color(0.002, 0.012, 0.05);
   const _c = new THREE.Color(), VS = [25, 0, -25, 0, 0, 25, 0, -25];
   const api = {

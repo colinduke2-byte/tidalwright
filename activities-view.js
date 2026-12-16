@@ -211,7 +211,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   // takes the slot (SHARED.lampHold keeps sky.js from rewriting it); otherwise sky.js has it back. Gone when the fire goes out.
   const FIRE_SLOT = 3, FIRE_REACH = 7, FIRE_COL = new THREE.Color('#ff8a3a');
   const fireLamp = (on, t = 0) => {
-    const P = SHARED.lampPos.value[FIRE_SLOT], Cc = SHARED.lampCol.value[FIRE_SLOT], hold = SHARED.lampHold || (SHARED.lampHold = []);
+    const P = SHARED.lampPos.vec[FIRE_SLOT], Cc = SHARED.lampCol.vec[FIRE_SLOT], hold = SHARED.lampHold || (SHARED.lampHold = []);
     if (on && fireGroup) {
       const c = camera ? camera.position : null, hf = world.fire, g = fireGroup.position;
       if (!c || !hf || (g.x - c.x) ** 2 + (g.z - c.z) ** 2 <= (hf.x - c.x) ** 2 + (hf.z - c.z) ** 2) {

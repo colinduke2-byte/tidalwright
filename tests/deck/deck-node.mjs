@@ -78,19 +78,19 @@ for (const tier of [0, 1, 2, 3, 4, 5, 6, Y.tierOf('yacht')]) {   // (the racing 
 // the lamp slot: lit at night by the rail lamps and the cabin glow, given back by day
 rec = Y.cleanYard({ tier: 3, owned: [0, 1, 2, 3] }); refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
 looks.giveAll(full); SHARED.lamp.value = 1; yard.update(0, 0);
-const P = SHARED.lampPos.value[5];
-ok('at night the rail lamps light the free lamp slot', P.w > 0 && SHARED.lampCol.value[5].x > 0, [P.w, SHARED.lampCol.value[5].x]);
+const P = SHARED.lampPos.vec[5];
+ok('at night the rail lamps light the free lamp slot', P.w > 0 && SHARED.lampCol.vec[5].x > 0, [P.w, SHARED.lampCol.vec[5].x]);
 SHARED.lamp.value = 0; yard.update(0, 0);
 ok('by day it is given back', P.w === 0);
-P.w = 30; SHARED.lampCol.value[5].set(1, 1, 1); SHARED.lamp.value = 1; yard.update(0, 0);
-ok('a slot the shipyard\'s lanterns hold is left alone', P.w === 30 && SHARED.lampCol.value[5].x === 1);
+P.w = 30; SHARED.lampCol.vec[5].set(1, 1, 1); SHARED.lamp.value = 1; yard.update(0, 0);
+ok('a slot the shipyard\'s lanterns hold is left alone', P.w === 30 && SHARED.lampCol.vec[5].x === 1);
 // the deck lamps took the slot while the lanterns' glass was dark for a moment (a refit at night): once the lanterns burn
 // again and hold it (SHARED.lampHold), the deck lamps give it up and leave the lanterns' light alone
 P.w = 0; yard.update(0, 0);
 const mine = P.w > 0 && P.w !== 30;
-(SHARED.lampHold || (SHARED.lampHold = []))[5] = true; P.w = 30; SHARED.lampCol.value[5].set(1, 1, 1); yard.update(0, 0); yard.update(0, 0);
-ok('the deck lamps give the slot back to the shipyard\'s lanterns when they hold it', mine && P.w === 30 && SHARED.lampCol.value[5].x === 1, [mine, P.w]);
-SHARED.lampHold[5] = false; P.w = 0; SHARED.lampCol.value[5].set(0, 0, 0);
+(SHARED.lampHold || (SHARED.lampHold = []))[5] = true; P.w = 30; SHARED.lampCol.vec[5].set(1, 1, 1); yard.update(0, 0); yard.update(0, 0);
+ok('the deck lamps give the slot back to the shipyard\'s lanterns when they hold it', mine && P.w === 30 && SHARED.lampCol.vec[5].x === 1, [mine, P.w]);
+SHARED.lampHold[5] = false; P.w = 0; SHARED.lampCol.vec[5].set(0, 0, 0);
 // below deck: the furniture is built into the cabin (cabins.js CABIN_HOOKS), and a change rebuilds it
 const CAB = await import('../../cabins.js');
 for (const tier of [0, 1, 2, 3, 6, 7, 8, Y.tierOf('junk'), Y.tierOf('yacht'), Y.tierOf('ketch')]) {

@@ -115,12 +115,12 @@ ok(Std.cur === 'std' && Std.reach === 24 && Math.abs(Std.cos - Math.cos(0.62)) <
 const HL = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw, it = T.state.interactables.find((i) => i.id === 'craft-bench');
   T.dive.light.on = false; __twTeleport(it.x + 2, it.z + 2, 'walk'); T.state.g.time = 23 / 24 * 1200; T.advance(0.5); return { mode: T.player.mode }; });
 await h.page.keyboard.press('KeyL'); await h.ev(() => window.__tw.advance(0.6));
-const HL2 = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw, P = SHARED.lampPos.value[4], p = T.player.position;
-  return { on: T.lamps.headOn, k: +T.lamps.headK.toFixed(2), hold: !!SHARED.lampHold[4], reach: +P.w.toFixed(1), d: +Math.hypot(P.x - p.x, P.z - p.z).toFixed(2), col: SHARED.lampCol.value[4].toArray().map((v) => +v.toFixed(2)), dive: T.dive.light.on }; });
+const HL2 = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw, P = SHARED.lampPos.vec[4], p = T.player.position;
+  return { on: T.lamps.headOn, k: +T.lamps.headK.toFixed(2), hold: !!SHARED.lampHold[4], reach: +P.w.toFixed(1), d: +Math.hypot(P.x - p.x, P.z - p.z).toFixed(2), col: SHARED.lampCol.vec[4].toArray().map((v) => +v.toFixed(2)), dive: T.dive.light.on }; });
 ok(HL.mode === 'walk' && HL2.on && HL2.hold && HL2.reach === 8.5 && HL2.d < 1.6 && HL2.col[0] > 0.5 && !HL2.dive, 'L on land at night lights the head lamp: a warm pool just ahead, not the dive light', HL2);
 await shot('head-lamp');
 const HL3 = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw, it = T.state.interactables.find((i) => i.id === 'craft-bench'); T.state.g.time = 11 / 24 * 1200; T.advance(0.5);
-  const day = { hold: !!SHARED.lampHold[4], w: SHARED.lampPos.value[4].w }; return { day }; });
+  const day = { hold: !!SHARED.lampHold[4], w: SHARED.lampPos.vec[4].w }; return { day }; });
 ok(!HL3.day.hold && HL3.day.w === 0, 'by day the head lamp gives no light and lets the slot go', HL3);
 const HL4 = await goDive(0.3);
 const HL5 = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw; T.advance(0.5); return { headK: T.lamps.headK, hold: !!SHARED.lampHold[4], under: T.dive.under }; });

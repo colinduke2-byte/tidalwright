@@ -15,7 +15,7 @@ await h.page.waitForFunction(() => window.__tw.lamps && window.__tw.nightfish, n
 await h.ev(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true; tw.advance(1); });
 const R = await h.ev(async () => {
   const tw = window.__tw, NF = tw.nightfish, DL = tw.lamps, B = tw.boat, P = tw.player, st = tw.state, { SHARED } = await import('/shared.js');
-  const snap = () => ({ slots: SHARED.lampPos.value.map((p, i) => [+p.w.toFixed(2), +SHARED.lampCol.value[i].x.toFixed(2), !!(SHARED.lampHold && SHARED.lampHold[i])]),
+  const snap = () => ({ slots: SHARED.lampPos.vec.map((p, i) => [+p.w.toFixed(2), +SHARED.lampCol.vec[i].x.toFixed(2), !!(SHARED.lampHold && SHARED.lampHold[i])]),
     spot: [+SHARED.spotPos.value.w.toFixed(1), +SHARED.spotDir.value.w.toFixed(3), +SHARED.spotCol.value.z.toFixed(2), +SHARED.spotFl.value.toFixed(2)], hung: NF.hung, root: tw.scene.getObjectByName('nightfish')?.visible, mode: P.mode });
   st.g.tackle = st.g.tackle || {}; st.g.tackle.gear = st.g.tackle.gear || {}; st.g.tackle.gear['dip-net'] = true;
   st.g.upgrades.diveLight = 1; st.g.money = 20000;
@@ -50,7 +50,7 @@ const U = await h.ev(async () => {
   P.setMode('crew'); tw.advance(1.5); tw.crew.standAt(-1.0, 2.0); tw.advance(0.5);
   DL.toggleHead(); tw.advance(1);
   const c = tw.camera; c.position.set(B.position.x + 7, 3.5, B.position.z - 6); c.lookAt(NF.debug.L.px, 0.5, NF.debug.L.pz); c.updateMatrixWorld();
-  return { hung: NF.hung, mode: P.mode, slot4: [+SHARED.lampPos.value[4].w.toFixed(2), !!SHARED.lampHold[4]], spotFl: SHARED.spotFl.value };
+  return { hung: NF.hung, mode: P.mode, slot4: [+SHARED.lampPos.vec[4].w.toFixed(2), !!SHARED.lampHold[4]], spotFl: SHARED.spotFl.value };
 });
 ok('on deck again: the head lamp has slot 4, the hung lamp is still lit, no fluorescence above water', U.hung && U.slot4[0] > 0 && U.slot4[1] && U.spotFl === 0, JSON.stringify(U));
 await shot('lamps-together-deck');

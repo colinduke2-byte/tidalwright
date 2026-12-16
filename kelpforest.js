@@ -1225,7 +1225,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
         const cov = field.cover(cam.x, cam.z) * sm(1.0, 5, -cam.y);
         stats.cover = cov;
         const k = 1 - 0.42 * cov;
-        for (const c of SHARED.uwFog.value) c.multiplyScalar(k);
+        for (const c of SHARED.uwFog.vec) c.multiplyScalar(k);
         if (scene.background && scene.background.isColor) scene.background.multiplyScalar(k);
         if (dive && dive.debug && dive.debug.rays) dive.debug.rays.u.uInt.value *= 1 - 0.85 * sm(0.1, 0.6, field.cover(cam.x, cam.z));
         // our sunbeams: down through the gaps and into the clearings

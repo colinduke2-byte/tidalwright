@@ -33,7 +33,7 @@ for (const tier of tiers) {
       tw.camera.lookAt(bx + f.x * 3, 1.0, bz + f.z * 3); tw.camera.updateMatrixWorld(); }
     else { tw.camera.position.set(bx - f.x * d * 0.75 + px * d * 0.65, 4.5 + G.L * 0.2, bz - f.z * d * 0.75 + pz * d * 0.65);
     tw.camera.lookAt(bx + f.x * G.L * 0.15, 1.4, bz + f.z * G.L * 0.15); tw.camera.updateMatrixWorld(); }
-    const r = (v) => +v.toFixed(2), slots = SHARED.lampPos.value.map((p, i) => p.w > 0 ? { i, at: [r(p.x - bx), r(p.y), r(p.z - bz)], reach: r(p.w), col: SHARED.lampCol.value[i].toArray().map(r) } : null).filter(Boolean);
+    const r = (v) => +v.toFixed(2), slots = SHARED.lampPos.vec.map((p, i) => p.w > 0 ? { i, at: [r(p.x - bx), r(p.y), r(p.z - bz)], reach: r(p.w), col: SHARED.lampCol.vec[i].toArray().map(r) } : null).filter(Boolean);
     return { tier, name: Y.TIERS[tier].name, slots };
   }, [tier, view]);
   await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));

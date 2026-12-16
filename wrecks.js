@@ -1211,7 +1211,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     siltLive = live; stats.silt = live;
     silt.visible = live > 0;
     if (live) { SA.position.needsUpdate = true; SA.aA.needsUpdate = true; SA.aS.needsUpdate = true; SA.aL.needsUpdate = true; }
-    if (SHARED.uwFog && SHARED.uwFog.value && SHARED.uwFog.value[1]) silt.material.uniforms.uAmb.value.copy(SHARED.uwFog.value[1]);
+    if (SHARED.uwFog && SHARED.uwFog.vec && SHARED.uwFog.vec[1]) silt.material.uniforms.uAmb.value.copy(SHARED.uwFog.vec[1]);
   }
   const _down = new THREE.Vector3();
   function kickSilt(dt) {

@@ -113,7 +113,7 @@ ok('the rowboat is solid for the diver and the camera', col && col.moved && col.
 const bw = await h.ev(() => {
   const tw = __tw, B = tw.bluewater, S = tw.state;
   __twTeleport(-5600, -1900, 'dive', -14, 0.4, 0.2); tw.advance(6);
-  const f1 = B.factor, sea = B.seaDepth, veil = B.debug.veil.visible, vy = B.stats.veilY, fogDn = tw.dive.debug.backdrop.material.uniforms.uFog.value[2].toArray();
+  const f1 = B.factor, sea = B.seaDepth, veil = B.debug.veil.visible, vy = B.stats.veilY, fogDn = tw.dive.debug.backdrop.material.uniforms.uFog.vec[2].toArray();
   __twTeleport(c0().x, c0().z, 'dive', -8, 0, 0.2); tw.advance(6);
   const f2 = B.factor;
   function c0() { return tw.kelp.clearings[0]; }

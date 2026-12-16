@@ -14,6 +14,35 @@ import { islands as regionIslands, look as regionLook, isHome, onRegionChange } 
 //   hz     horizon colour (also scene.fog's colour)      zen    colour overhead              glow, glowK   the glow round the sun or moon
 //   bandK  the lighter band just above the horizon       near, far   where the haze starts and where it is full (m from the camera)
 //   p      (thickness, scale height m, most an object is hazed, 0): sky.js sets these from the time, weather and the washed air after rain
+// Flat array uniforms. three sends an array uniform whose value is already a Float32Array as it is; for an array of vectors it
+// copies every element into a flat array again each time a material that uses it is bound (hundreds of times a frame for the
+// shared lamp, island air and underwater fog arrays). So those uniforms hold the Float32Array as `value`, and `vec[i]` is a
+// Vector4, Vector3 or Color standing for element i: it keeps its own numbers (reads give back exactly what was written) and
+// writes every change through to its place in the array, rounded to float32 there just as three's copy rounded it. The bytes
+// sent are the same; only the copy is gone. Write through `vec`, never `value[i]`.
+//   flatUniform([new FlatVector4(...), ...]) -> { value: Float32Array, vec: [...] }
+export class FlatVector4 extends THREE.Vector4 {
+  get x() { return this._x; } set x(v) { this._x = v; if (this._f !== undefined) this._f[this._o] = v; }
+  get y() { return this._y; } set y(v) { this._y = v; if (this._f !== undefined) this._f[this._o + 1] = v; }
+  get z() { return this._z; } set z(v) { this._z = v; if (this._f !== undefined) this._f[this._o + 2] = v; }
+  get w() { return this._w; } set w(v) { this._w = v; if (this._f !== undefined) this._f[this._o + 3] = v; }
+}
+export class FlatVector3 extends THREE.Vector3 {
+  get x() { return this._x; } set x(v) { this._x = v; if (this._f !== undefined) this._f[this._o] = v; }
+  get y() { return this._y; } set y(v) { this._y = v; if (this._f !== undefined) this._f[this._o + 1] = v; }
+  get z() { return this._z; } set z(v) { this._z = v; if (this._f !== undefined) this._f[this._o + 2] = v; }
+}
+export class FlatColor extends THREE.Color {
+  get r() { return this._r; } set r(v) { this._r = v; if (this._f !== undefined) this._f[this._o] = v; }
+  get g() { return this._g; } set g(v) { this._g = v; if (this._f !== undefined) this._f[this._o + 1] = v; }
+  get b() { return this._b; } set b(v) { this._b = v; if (this._f !== undefined) this._f[this._o + 2] = v; }
+}
+export function flatUniform(vec) {
+  const size = vec[0].isVector4 ? 4 : 3, f = new Float32Array(vec.length * size);
+  vec.forEach((v, i) => { v._o = i * size; v._f = f; v.toArray(f, i * size); });
+  return { value: f, vec };
+}
+
 export const HAZE = {
   hz: { value: new THREE.Color('#8cc8dc') }, zen: { value: new THREE.Color('#4a9cc8') }, glow: { value: new THREE.Color('#fff1d6') },
   glowK: { value: 0.2 }, bandK: { value: 0.2 }, near: { value: 1e5 }, far: { value: 2e5 }, p: { value: new THREE.Vector4(1, 150, 0.9, 0) },
@@ -36,9 +65,12 @@ export const ISLE_AIR = {
 };
 export const ISLE_AIR_RANGE = [300, 1600], ISLE_AIR_REACH = 1.5;
 const ISLANDS = regionIslands();   // (the home atlas at load)
-HAZE.isle = { value: ISLANDS.slice(0, 8).map((I) => new THREE.Vector4(I.x, I.z, I.r * ISLE_AIR_REACH, (ISLE_AIR[I.id] || ISLE_AIR.home).mist)) };
-HAZE.isleTint = { value: ISLANDS.slice(0, 8).map((I) => { const A = ISLE_AIR[I.id] || ISLE_AIR.home, c = new THREE.Color(A.tint); return new THREE.Vector4(c.r, c.g, c.b, A.height); }) };
-while (HAZE.isle.value.length < 8) { HAZE.isle.value.push(new THREE.Vector4(0, 0, 0, 0)); HAZE.isleTint.value.push(new THREE.Vector4(1, 1, 1, 10)); }
+{
+  const isle = ISLANDS.slice(0, 8).map((I) => new FlatVector4(I.x, I.z, I.r * ISLE_AIR_REACH, (ISLE_AIR[I.id] || ISLE_AIR.home).mist));
+  const tint = ISLANDS.slice(0, 8).map((I) => { const A = ISLE_AIR[I.id] || ISLE_AIR.home, c = new THREE.Color(A.tint); return new FlatVector4(c.r, c.g, c.b, A.height); });
+  while (isle.length < 8) { isle.push(new FlatVector4(0, 0, 0, 0)); tint.push(new FlatVector4(1, 1, 1, 10)); }
+  HAZE.isle = flatUniform(isle); HAZE.isleTint = flatUniform(tint);   // vec4 uIsleAir[8], uIsleTint[8] (flat: see flatUniform)
+}
 // Another region (2.5): its first 8 islands, with the air of its look.haze (by island id, the ISLE_AIR shape; plain air where it
 // names none); the rest of the slots empty. At home the table is ISLE_AIR, as at load. The vectors are rewritten in place.
 const _ac = new THREE.Color();
@@ -46,8 +78,8 @@ onRegionChange(() => {
   const L = regionIslands().slice(0, 8), table = isHome() ? ISLE_AIR : ((regionLook() && regionLook().haze) || {}), plain = ISLE_AIR.home;
   for (let i = 0; i < 8; i++) {
     const I = L[i], A = I ? table[I.id] || plain : null;
-    if (!I) { HAZE.isle.value[i].set(0, 0, 0, 0); HAZE.isleTint.value[i].set(1, 1, 1, 10); continue; }
-    HAZE.isle.value[i].set(I.x, I.z, I.r * ISLE_AIR_REACH, A.mist); _ac.set(A.tint); HAZE.isleTint.value[i].set(_ac.r, _ac.g, _ac.b, A.height);
+    if (!I) { HAZE.isle.vec[i].set(0, 0, 0, 0); HAZE.isleTint.vec[i].set(1, 1, 1, 10); continue; }
+    HAZE.isle.vec[i].set(I.x, I.z, I.r * ISLE_AIR_REACH, A.mist); _ac.set(A.tint); HAZE.isleTint.vec[i].set(_ac.r, _ac.g, _ac.b, A.height);
   }
 });
 /** The same in JS (tests): { r, g, b, a } for a thing at (x, y, z), dist m from the eye. */
@@ -55,7 +87,7 @@ export function isleAir(x, y, z, dist) {
   const o = { r: 1, g: 1, b: 1, a: 0 }, far = ssAir(ISLE_AIR_RANGE[0], ISLE_AIR_RANGE[1], dist);
   if (far <= 0) return o;
   for (let i = 0; i < 8; i++) {
-    const A = HAZE.isle.value[i], T = HAZE.isleTint.value[i], q = Math.hypot(x - A.x, z - A.y); if (q >= A.z) continue;
+    const A = HAZE.isle.vec[i], T = HAZE.isleTint.vec[i], q = Math.hypot(x - A.x, z - A.y); if (q >= A.z) continue;
     const w = (1 - ssAir(0.55, 1, q / A.z)) * far;
     o.r += (T.x - o.r) * w; o.g += (T.y - o.g) * w; o.b += (T.z - o.b) * w; o.a = Math.max(o.a, A.w * w * Math.exp(-Math.max(y, 0) / T.w));
   }

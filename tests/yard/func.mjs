@@ -67,8 +67,8 @@ const r = await h.ev(async () => {
   atDock(() => { yard.movePart('rods', yard.record.tier, 'store'); yard.movePart('nest', yard.record.tier, 'store'); });
   // lanterns: light in lamp slot 5 at night
   const { SHARED } = await import('./shared.js');
-  buy('lights'); state.g.time = 23 / 24 * 1200; tw.advance(4); o.lampNight = +SHARED.lampPos.value[5].w.toFixed(1);
-  state.g.time = 12 / 24 * 1200; tw.advance(4); o.lampDay = +SHARED.lampPos.value[5].w.toFixed(1);
+  buy('lights'); state.g.time = 23 / 24 * 1200; tw.advance(4); o.lampNight = +SHARED.lampPos.vec[5].w.toFixed(1);
+  state.g.time = 12 / 24 * 1200; tw.advance(4); o.lampDay = +SHARED.lampPos.vec[5].w.toFixed(1);
   // bunk
   press('KeyZ'); const d0 = state.g.day; buy('bunk');
   state.g.time = 12 / 24 * 1200; o.sleepNoon = (yard.sleepAboard(), state.paused);

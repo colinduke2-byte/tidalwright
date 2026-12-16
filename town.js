@@ -1051,7 +1051,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const l of L.lamps) lampOrder.push(l);
     lampOrder.sort((p, q) => ((p.x - f.x) ** 2 + (p.z - f.z) ** 2) - ((q.x - f.x) ** 2 + (q.z - f.z) ** 2));
     for (let s = 0; s < 3 && s < lampOrder.length; s++) {
-      const l = lampOrder[s], P = SHARED.lampPos.value[1 + s], Cc = SHARED.lampCol.value[1 + s];
+      const l = lampOrder[s], P = SHARED.lampPos.vec[1 + s], Cc = SHARED.lampCol.vec[1 + s];
       if ((l.x - f.x) ** 2 + (l.z - f.z) ** 2 > 260 * 260) { P.w = 0; Cc.set(0, 0, 0); continue; }
       _lp.set(l.x, l.y + 2.8, l.z); P.set(_lp.x, _lp.y, _lp.z, 9); Cc.set(LAMP_COL.r * 1.6 * glow, LAMP_COL.g * 1.6 * glow, LAMP_COL.b * 1.6 * glow);
     }

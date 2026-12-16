@@ -2,7 +2,8 @@
 // Conventions: y is up, sea level is y = 0, 1 unit = 1 metre.
 // Headings and directions use forward = (sin(a), 0, cos(a)).
 import * as THREE from 'three';
-import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
+import { HAZE, SKY_GLSL, HAZE_GLSL, FlatVector4, FlatVector3, FlatColor, flatUniform } from './horizon.js';
+export { FlatVector4, FlatVector3, FlatColor, flatUniform };
 
 export const PALETTE = {
   background: '#0d3550',
@@ -57,9 +58,10 @@ export const SHARED = {
   caustic: { value: new THREE.Color(PALETTE.caustic) },      // caustic colour times strength
   clarity: { value: 1 },                                    // underwater visibility scale (1 by day, less at night)
   // Cheap fake lamps (lanterns, campfire, the diver's lamp) shared by every toon material and the water.
-  // lampPos[i] = (x, y, z, reach in m; 0 = off), lampCol[i] = linear colour times strength.
-  lampPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0)) },
-  lampCol: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+  // lampPos.vec[i] = (x, y, z, reach in m; 0 = off), lampCol.vec[i] = linear colour times strength. Flat array uniforms: write
+  // through .vec, .value is the Float32Array three sends (horizon.js flatUniform).
+  lampPos: flatUniform(Array.from({ length: 6 }, () => new FlatVector4(0, -999, 0, 0))),
+  lampCol: flatUniform(Array.from({ length: 6 }, () => new FlatVector3())),
   lampHold: [],                                             // lampHold[i] true: a module other than sky.js owns slot i right now (activities-view.js: a beach fire takes slot 3) and sky.js leaves it alone
   anchorLamp: null,                                         // the anchored ship's lantern while you row her boat: { pos, k } (shipsboat.js writes it, sky.js lights slot 5 from it)
   lamp: { value: 0 },                                       // how lit the lanterns are, 0 by day to 1 at night (sky.js: the palette's lamp), for modules that drive a slot themselves
@@ -68,7 +70,7 @@ export const SHARED = {
   // surface: toon surfaces then lose sunlight with depth (reds first), fade into the water by distance from the camera,
   // sway a little as if seen through water, and take the dive light's cone.
   uw: { value: new THREE.Vector4(0, 0.03, 0, 1) },          // x: camera under water (0 or 1), y: fog density per metre, z: sway amount, w: caustic gain
-  uwFog: { value: [new THREE.Color(PALETTE.shallow), new THREE.Color(PALETTE.mid), new THREE.Color(PALETTE.deep)] },   // water colour looking up, level, down
+  uwFog: flatUniform([new FlatColor(PALETTE.shallow), new FlatColor(PALETTE.mid), new FlatColor(PALETTE.deep)]),   // water colour looking up, level, down (.vec[i]; flat, as lampPos)
   uwAbs: { value: new THREE.Vector3(0.14, 0.05, 0.016) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
   spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge

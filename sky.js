@@ -308,13 +308,13 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
     shiftXZ(dx, dz, lastFocus, diverPos, boatPos);
     shiftArray(spPos, dx, dz); spGeo.attributes.position.needsUpdate = true;
     shiftObjects(dx, dz, boatGlow, shipGlow);
-    for (const p of SHARED.lampPos.value) if (p.w > 0) { p.x -= dx; p.z -= dz; }
+    for (const p of SHARED.lampPos.vec) if (p.w > 0) { p.x -= dx; p.z -= dz; }
     if (look) for (const b of look.bioPts.value) { b.x -= dx; b.y -= dz; }
   }, 'sky');
 
   function setLamp(slot, pos, reach, col, k) {
     if (SHARED.lampHold && SHARED.lampHold[slot]) return;   // a module that has taken the slot (activities-view.js: a beach fire)
-    const p = SHARED.lampPos.value[slot], c = SHARED.lampCol.value[slot];
+    const p = SHARED.lampPos.vec[slot], c = SHARED.lampCol.vec[slot];
     if (k <= 0.001) { p.w = 0; c.set(0, 0, 0); return; }
     p.set(pos.x, pos.y, pos.z, reach); c.set(col.r * k, col.g * k, col.b * k);
   }
@@ -402,7 +402,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         boatGlow.position.copy(boatPos);
       }
       {
-        const A = SHARED.anchorLamp, k = A && A.k > 0.01 ? A.k : 0, P5 = SHARED.lampPos.value[SLOT.ship];
+        const A = SHARED.anchorLamp, k = A && A.k > 0.01 ? A.k : 0, P5 = SHARED.lampPos.vec[SLOT.ship];
         shipGlow.material.opacity = k * 0.85;
         if (k) shipGlow.position.copy(A.pos);
         const free = !(SHARED.lampHold && SHARED.lampHold[SLOT.ship]) && (shipMine || P5.w === 0);

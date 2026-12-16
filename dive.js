@@ -618,7 +618,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
   const S = { under: false, k: 0, depth: 0, first: true, wet: 0, wash: 0, lastBubT: 0, heartT: 0, callT: 40, trailT: 0, hintT: 0, oceanMat: ocean?.mesh?.material ?? null, reefShafts: undefined };
   const stats = { calls: 0, triangles: 0 };
   player.breathBubbles = false;   // player.js: this module draws (and sounds) the breath bubbles instead
-  const fogUp = SHARED.uwFog.value[0], fogMid = SHARED.uwFog.value[1], fogDn = SHARED.uwFog.value[2];
+  const fogUp = SHARED.uwFog.vec[0], fogMid = SHARED.uwFog.vec[1], fogDn = SHARED.uwFog.vec[2];
 
   function setVisible(on) {
     backdrop.visible = on; snow.pts.visible = on;

@@ -45,8 +45,8 @@ const r = await h.ev(async () => {
   // the deck parts: swap the work parts out for room is not needed (deck slots are their own kind)
   for (const k of ['platform', 'lights', 'signal', 'nest', 'rods']) { buy(k, 3); o.levels[k] = yard.record.up[k]; }
   tw.advance(0.2); o.board = boat.boardReach;
-  state.g.time = 23 / 24 * 1200; tw.advance(4); o.lamp3 = +SHARED.lampPos.value[5].w.toFixed(2); o.glow3 = +SHARED.lampCol.value[5].x.toFixed(3);
-  yard.preview({ ...JSON.parse(JSON.stringify(yard.record)), up: { ...yard.record.up, lights: 1 }, fleet: undefined }); tw.advance(4); o.lamp1 = +SHARED.lampPos.value[5].w.toFixed(2); o.glow1 = +SHARED.lampCol.value[5].x.toFixed(3);
+  state.g.time = 23 / 24 * 1200; tw.advance(4); o.lamp3 = +SHARED.lampPos.vec[5].w.toFixed(2); o.glow3 = +SHARED.lampCol.vec[5].x.toFixed(3);
+  yard.preview({ ...JSON.parse(JSON.stringify(yard.record)), up: { ...yard.record.up, lights: 1 }, fleet: undefined }); tw.advance(4); o.lamp1 = +SHARED.lampPos.vec[5].w.toFixed(2); o.glow1 = +SHARED.lampCol.vec[5].x.toFixed(3);
   yard.preview(null); tw.advance(0.2); state.g.time = 12 / 24 * 1200; tw.advance(1);
   press('KeyB'); o.flare = yard.debug.flares.filter((f) => f.t > 0).map((f) => [+f.t.toFixed(1), +f.vy.toFixed(0)]);
   tw.advance(0.2); o.lookRange = M.NEST_RANGE[yard.shown.up.nest]; o.lines = (tw.advance(1), yard.debug.lines.length); o.rodsLv = yard.debug.linesReady.rods;

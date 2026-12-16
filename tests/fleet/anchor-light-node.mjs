@@ -16,7 +16,7 @@ const boat = { lantern: { anchor: lantern, glass: { color: new THREE.Color() } }
 const renderer = { toneMappingExposure: 1, setClearColor() {}, domElement: {} };
 const sky = createSky({ scene, renderer, camera: new THREE.PerspectiveCamera(), sun: new THREE.DirectionalLight(), hemi: new THREE.HemisphereLight(), ocean: null, world: null, state: { hour: () => hour }, boat });
 const group = scene.getObjectByName('tw-sky'), halos = () => group.children.filter((o) => o.isSprite);
-const P5 = SHARED.lampPos.value[5], C5 = SHARED.lampCol.value[5];
+const P5 = SHARED.lampPos.vec[5], C5 = SHARED.lampCol.vec[5];
 const at = new THREE.Vector3(40, 4.2, 25);
 const run = (h, k, n = 2) => { hour = h; SHARED.anchorLamp = k == null ? null : { pos: at.clone(), k }; for (let i = 0; i < n; i++) sky.update(1 / 30, new THREE.Vector3()); };
 

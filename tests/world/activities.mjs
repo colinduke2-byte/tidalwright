@@ -216,7 +216,7 @@ if (want('camp')) {
     S.g.activities.pocket = { forkeddriftwood: 1, cedarslat: 1, corknetfloat: 2 }; (P.prompt = '', P.onNear()); out.promptWood = P.prompt;
     P.onInteract(0); out.litMsg = P.message; out.fire = !!S.g.activities.fire; out.fireDist = S.g.activities.fire ? Math.hypot(S.g.activities.fire.x - P.position.x, S.g.activities.fire.z - P.position.z) : -1; out.pocketLeft = { ...S.g.activities.pocket };
     tw.advance(0.5); out.drawn = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawn.push(o.name); });
-    { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.value[3], C3 = SHARED.lampCol.value[3], fx = S.g.activities.fire, cols = []; out.lampX = fx.x; out.lampZ = fx.z;
+    { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.vec[3], C3 = SHARED.lampCol.vec[3], fx = S.g.activities.fire, cols = []; out.lampX = fx.x; out.lampZ = fx.z;
       for (let i = 0; i < 6; i++) { tw.sky.update(0.01, tw.camera.position); tw.advance(0.17); cols.push(+C3.x.toFixed(3)); }
       out.lamp = { w: +P3.w.toFixed(1), hold: !!(SHARED.lampHold && SHARED.lampHold[3]), d: +Math.hypot(P3.x - fx.x, P3.z - fx.z).toFixed(2), up: +(P3.y - W.groundAt(fx.x, fx.z)).toFixed(2), cols, lit: +SHARED.lamp.value.toFixed(2) }; }
     (P.prompt = '', P.onNear()); out.promptStory = P.prompt;
@@ -226,7 +226,7 @@ if (want('camp')) {
     (P.prompt = '', P.onNear()); out.promptSleep = P.prompt;
     const day0 = S.g.day; P.onInteract(0); out.sleepMsg = P.message; out.day = [day0, S.g.day, +S.hour().toFixed(1)]; out.fireAfter = S.g.activities.fire; out.nights = S.g.activities.stats.nights;
     out.heard = S.g.activities.heard.length; out.fireAt = null;
-    tw.advance(0.5); { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.value[3]; out.lampAfter = { hold: !!(SHARED.lampHold && SHARED.lampHold[3]), w: +P3.w.toFixed(1), x: +P3.x.toFixed(1), z: +P3.z.toFixed(1) }; }
+    tw.advance(0.5); { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.vec[3]; out.lampAfter = { hold: !!(SHARED.lampHold && SHARED.lampHold[3]), w: +P3.w.toFixed(1), x: +P3.x.toFixed(1), z: +P3.z.toFixed(1) }; }
     out.drawnAfter = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawnAfter.push(o.name); });
     // the next night a different story, by the camp fire of the home island
     S.g.time = 20 / 24 * 1200; P.setMode('walk', { x: W.fire.x + 1.5, z: W.fire.z, facing: 0 }); tw.advance(1); (P.prompt = '', P.onNear()); out.promptHome = P.prompt;
