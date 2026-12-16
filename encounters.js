@@ -186,8 +186,8 @@ class Herd {
 
 /** Spray, sand puffs and bubbles: low-poly blobs in one instanced mesh with per-instance colour. */
 // Spray glows a little so it reads white against the sea; less so at night. The glow takes each blob's own colour.
-function fxMaterial() {
-  const m = makeToonMaterial({ color: 0xffffff, key: 'encounter-fx', onShader: (sh) => {
+function fxMaterial(opts = null) {
+  const m = makeToonMaterial({ color: 0xffffff, key: 'encounter-fx', ...opts, onShader: (sh) => {
     sh.uniforms.uEncNight = SHARED.night;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEncNight;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ntotalEmissiveRadiance *= vColor.rgb * (1.0 - 0.75 * uEncNight);\n#endif');
@@ -1828,16 +1828,16 @@ Object.assign(MAKERS, { pod: makePod, seatrader: makeSeaTrader, derelict: makeDe
 // Phase 13 (2.3): the cold north's makers (the timetables and kinds are above, by regionKindsOf)
 // ---------------------------------------------------------------------------------------------
 const SILVER = new THREE.Color('#d6e0e8');
-const LUNGE_COL = { body: new THREE.Color('#262a32'), pale: new THREE.Color('#ddd8c8'), mouth: new THREE.Color('#251619'), jawOut: new THREE.Color('#2c3038'),
-  jawIn: new THREE.Color('#3b1f25'), pouch: new THREE.Color('#d6d4ce'), groove: new THREE.Color('#767a82') };
 const nlife = () => { const p = regionPkg(); return p && p.id !== 'home' && p.life ? p.life : null; };
 
-/** A small mesh builder for the lunging humpback: triangles are turned to face away from (or, `inward`, toward) a reference point
- *  given per triangle, so the normals light the outside of each shell; a sheet (no reference) is one face. The material is
- *  two-sided (the species models are too), so a jaw or flipper seen from behind still draws. */
+/** A small mesh builder for the lunging humpback, with a colour per vertex (col(hex) sets it for the points added after; a grid's
+ *  pt(i, j) may set it as it goes): triangles are turned to face away from (or, `inward`, toward) a reference point given per
+ *  triangle, so the normals light the outside of each shell; a sheet (no reference) is one face. The material is two-sided (the
+ *  species models are too), so a jaw or flipper seen from behind still draws. */
 function meshBits() {
-  const P = [], I = [];
-  const add = (x, y, z) => { P.push(x, y, z); return P.length / 3 - 1; };
+  const P = [], Q = [], I = []; let cr = 1, cg = 1, cb = 1;
+  const col = (c, d = null, k = 0) => { _c.set(c); if (d) _c.lerp(_c2.set(d), k); cr = _c.r; cg = _c.g; cb = _c.b; };
+  const add = (x, y, z) => { P.push(x, y, z); Q.push(cr, cg, cb); return P.length / 3 - 1; };
   const tri = (a, b, c, ref, inward = false) => {
     const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
@@ -1850,89 +1850,253 @@ function meshBits() {
   /** a grid of points rows x cols (pt(i, j) -> [x, y, z]), its quads made into triangles; ref(i) the reference point for row i */
   const grid = (rows, cols, pt, ref, inward = false, wrap = false) => {
     const id = [];
-    for (let i = 0; i < rows; i++) { const r = []; for (let j = 0; j < cols; j++) r.push(add(...pt(i, j))); id.push(r); }
+    for (let i = 0; i < rows; i++) { const r = []; for (let j = 0; j < cols; j++) { const p = pt(i, j); r.push(add(p[0], p[1], p[2])); } id.push(r); }
     for (let i = 0; i < rows - 1; i++) for (let j = 0; j < (wrap ? cols : cols - 1); j++) {
       const j1 = (j + 1) % cols, a = id[i][j], b = id[i + 1][j], c = id[i + 1][j1], d = id[i][j1], R = ref ? ref(i) : null;
       tri(a, b, c, R, inward); tri(a, c, d, R, inward);
     }
   };
-  const blob = (x, y, z, r) => { const g = new THREE.IcosahedronGeometry(r, 0), p = g.getAttribute('position').array, b = P.length / 3; for (let k = 0; k < p.length; k += 3) add(p[k] + x, p[k + 1] + y, p[k + 2] + z); for (let k = 0; k < p.length / 3; k += 3) tri(b + k, b + k + 1, b + k + 2, [x, y, z]); g.dispose(); };
-  const done = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
-  return { add, tri, grid, blob, done };
+  const blob = (x, y, z, r, sy = 1) => { const g = new THREE.IcosahedronGeometry(r, 0), p = g.getAttribute('position').array, b = P.length / 3; for (let k = 0; k < p.length; k += 3) add(p[k] + x, p[k + 1] * sy + y, p[k + 2] + z); for (let k = 0; k < p.length / 3; k += 3) tri(b + k, b + k + 1, b + k + 2, [x, y, z]); g.dispose(); };
+  const done = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
+  return { add, tri, grid, blob, done, col, get verts() { return P.length / 3; }, get tris() { return I.length / 3; } };
+}
+const _c2 = new THREE.Color(), _c3 = new THREE.Color();
+
+/** The humpback as it lunges, made to its length L in the species model's frame (nose +z at 0.42 L, back +y; u is the way along it,
+ *  0 at the nose and 1 at the flukes; the mouth line is y = 0). Three rigid pieces, coloured per vertex, one material:
+ *    body     the upper jaw (a flat, tapering plank with its knobs, the pink palate and the dark baleen hanging from its edge), the
+ *             dark back and tail, the chest under it ballooned and pale with its pleat grooves, the gullet closing the mouth's back
+ *    jaw      the lower jaw: a wide bowed scoop wider than the upper jaw, dark along its lip, the pale pleated throat ballooned
+ *             under it, pink inside. It turns about the hinge (z = HINGE L, y = 0) and deepens as the throat fills.
+ *    flipper  one long pale flipper (near a third of the length) with its knobbly leading edge, made along +x from its root at
+ *             the origin; each whale draws two, set at `shoulder(side)` (inside the body's skin, so they are attached)
+ *  Also the points the water and the fish come from, in the model's frame. */
+const UH = 0.30, HINGE = 0.42 - UH;
+const LCOL = { dark: '#1d2128', dark2: '#2a2f37', belly: '#474c55', pale: '#d6d8d6', groove: '#8a8e96', pink: '#b37378', gullet: '#45202a',
+  baleen: '#37342e', baleen2: '#6b6555', flip: '#ebe9e0', flipEdge: '#b9bcbc', sea: '#9fc6cf', froth: '#e6f0ef', fish: '#6e7f8e' };
+export function lungeGeometry(L) {
+  const prof = (X, Y, u) => { for (let k = 1; k < X.length; k++) if (u <= X[k]) return lerp(Y[k - 1], Y[k], clamp((u - X[k - 1]) / (X[k] - X[k - 1]), 0, 1)); return Y[Y.length - 1]; };
+  const Z = (u) => (0.42 - u) * L, sU = (u) => clamp(u / UH, 0, 1);
+  // the upper jaw from above: a long taper to a rounded tip, flat (low) all the way
+  const Wr = (u) => { const s = sU(u); return 0.09 * L * (0.15 * s ** 0.4 + 0.85 * s ** 0.85); };
+  const Tr = (u) => L * (0.011 + 0.054 * sU(u) ** 1.15);
+  // the body behind the hinge: half width, height above the mouth line, depth below it (the chest ballooned out to u = 0.58)
+  const BU = [0.30, 0.4, 0.5, 0.58, 0.7, 0.85, 0.95];
+  const Wb = (u) => L * prof(BU, [0.09, 0.1, 0.098, 0.09, 0.068, 0.032, 0.014], u);
+  const Tb = (u) => L * prof(BU, [0.065, 0.08, 0.082, 0.078, 0.06, 0.03, 0.012], u);
+  const Bb = (u) => L * prof(BU, [0.172, 0.165, 0.13, 0.09, 0.062, 0.03, 0.012], u);
+  const bal = (u) => 0.3 * (1 - sstep(0.3, 0.58, u));
+  const ring = (u, t, k = 1) => { const c = Math.cos(t), s = Math.sin(t); return c >= 0 ? [Wb(u) * s * k, Tb(u) * c * k, Z(u)] : [Wb(u) * s * (1 + bal(u) * 2 * -c * Math.abs(s)) * k, Bb(u) * c * k, Z(u)]; };
+  // the lower jaw: its rim a blunt U a little past the nose and wider than the upper jaw, the throat's depth under it
+  const sJ = (u) => clamp((u + 0.012) / (UH + 0.012), 0, 1);
+  const Wj = (u) => 0.112 * L * (1 - (1 - sJ(u)) ** 2.2) ** 0.55;
+  const Dj = (u) => L * (0.05 + 0.108 * Math.sin(Math.PI / 2 * sJ(u)) ** 0.55);
+  const pj = (u, t, k = 1) => [Wj(u) * (Math.sin(t) + 0.36 * Math.sin(2 * t)) * k, -Dj(u) * Math.cos(t) * k, Z(u)];
+  /** pleats: `n` pale ribs between t0 and t1 with a dark groove between each pair (crisp: each is its own strip) */
+  const pleats = (B, rows, uOf, t0, t1, n, pt, dark = () => 0) => {
+    const ref = (i) => [0, 0, Z(uOf(i))];
+    for (let k = 0; k < n; k++) {
+      const a = t0 + (t1 - t0) * k / n, b = t0 + (t1 - t0) * (k + 1) / n, g = (b - a) * 0.13, tm = (a + b) / 2;
+      B.grid(rows, 3, (i, j) => { const u = uOf(i); B.col(LCOL.pale, LCOL.dark2, dark(tm, u)); return pt(u, j === 0 ? a + g / 2 : j === 1 ? (a + b) / 2 : b - g / 2, j === 1 ? 1.012 : 1); }, ref);
+      if (k < n - 1) B.grid(rows, 2, (i, j) => { const u = uOf(i); B.col(LCOL.groove, LCOL.dark, dark(tm, u)); return pt(u, j ? b + g / 2 : b - g / 2, 0.992); }, ref);
+    }
+  };
+  const body = meshBits();
+  // the upper jaw's top: flat across, steep at the edges, rounding to the body's section at the hinge
+  const NU = 18, NT = 11, uU = (i) => 0.003 + (UH - 0.003) * i / (NU - 1);
+  body.grid(NU, NT, (i, j) => { const u = uU(i), t = -Math.PI / 2 + Math.PI * j / (NT - 1), e = lerp(0.5, 1, sU(u) ** 3); body.col(LCOL.dark, LCOL.dark2, Math.abs(Math.sin(t)) ** 4 * 0.8); return [Wr(u) * Math.sin(t), Tr(u) * Math.max(0, Math.cos(t)) ** e, Z(u)]; }, (i) => [0, -L, Z(uU(i))]);
+  // the palate, arched up inside it (pink), and the baleen hanging from its edge, longer toward the back
+  body.grid(NU, 7, (i, j) => { const u = uU(i), t = -Math.PI / 2 + Math.PI * j / 6; body.col(LCOL.pink, LCOL.gullet, sU(u) ** 2 * 0.7); return [Wr(u) * 0.96 * Math.sin(t), Tr(u) * 0.38 * Math.cos(t), Z(u)]; }, (i) => [0, L, Z(uU(i))]);
+  for (const sd of [-1, 1]) body.grid(22, 2, (i, j) => { const u = 0.03 + 0.265 * i / 21, h = L * (0.012 + 0.05 * Math.sin(Math.PI * Math.min(1, sU(u) * 0.8)) ); body.col(i % 2 ? LCOL.baleen : LCOL.baleen2); return [sd * Wr(u) * (j ? 0.86 : 0.97), j ? -h : 0.002 * L, Z(u)]; }, null);
+  // the knobs (tubercles): a row down the middle of the rostrum and one along each edge, and the blowholes' low mound
+  body.col(LCOL.dark2);
+  for (let u = 0.03; u < 0.27; u += 0.042) for (const f of [0, -0.9, 0.9]) {
+    const e = lerp(0.5, 1, sU(u) ** 3), t = Math.asin(f); body.blob(Wr(u) * f, Tr(u) * Math.cos(t) ** e, Z(u + (f ? 0.017 : 0)), L * (0.0075 + 0.0015 * Math.abs(f)), 0.75);
+  }
+  body.col(LCOL.dark); body.blob(0, Tr(0.24), Z(0.24), L * 0.02, 0.45);
+  // the back and sides over the ballooned chest, then the whole trunk to the tail; the small fin; the flukes
+  const NA = 9, uA = (i) => UH + (0.58 - UH) * i / (NA - 1), TS = 1.78;
+  body.grid(NA, 13, (i, j) => { const t = -TS + 2 * TS * j / 12; body.col(LCOL.dark, LCOL.dark2, Math.abs(Math.sin(t / 2)) * 0.9); return ring(uA(i), t); }, (i) => [0, 0, Z(uA(i))]);
+  const NB = 10, NR = 18, uB = (i) => 0.58 + 0.37 * i / (NB - 1);
+  body.grid(NB, NR, (i, j) => { const t = TAU * j / NR; body.col(LCOL.dark, LCOL.belly, sstep(0.1, -0.7, Math.cos(t))); return ring(uB(i), t); }, (i) => [0, 0, Z(uB(i))], false, true);
+  body.col(LCOL.dark);
+  body.grid(2, 3, (i, j) => [0, Tb(0.66 + 0.03 * j) + (i && j === 1 ? 0.028 * L : i ? 0.004 * L : -0.01 * L), Z(0.66 + 0.03 * j + (i && j === 1 ? 0.018 : 0))], null);
+  body.grid(9, 2, (i, j) => { const s = -1 + 2 * i / 8, le = Z(0.9) - 0.035 * L * s * s, te = lerp(Z(1.0) + 0.02 * L * (1 - Math.abs(s)), le, Math.abs(s) ** 4); return [s * 0.16 * L, 0, j ? te : le]; }, null);
+  // the chest: pale pleats under the trunk from the hinge to the navel, ballooned
+  pleats(body, NA, uA, TS, TAU - TS, 22, ring);
+  // the gullet: the back of the mouth, closing the trunk's front (the lower jaw's throat tucks in under it as the jaw drops)
+  body.grid(2, 19, (i, j) => { const t = TAU * j / 18; body.col(i ? LCOL.pink : LCOL.gullet, LCOL.gullet, i ? 0.35 : 0); return i ? ring(UH, t, 0.985) : [0, -0.03 * L, Z(UH) - 0.03 * L]; }, () => [0, 0, Z(UH) - L]);
+
+  // the lower jaw (closed; the instance turns it about the hinge)
+  const jaw = meshBits(), NJ = 15, uJ = (i) => -0.012 + (UH + 0.012) * (1 - (1 - i / (NJ - 1)) ** 1.5);
+  // (dark like the back along the lip and round the chin, paling down the sides to the white throat under it)
+  pleats(jaw, NJ, uJ, -Math.PI / 2, Math.PI / 2, 24, pj, (t, u) => Math.max(sstep(0.8, 1.3, Math.abs(t)), 0.9 * (1 - sstep(0.1, 0.5, sJ(u)))));
+  // inside: a pink band under the lip, then the scoop brim-full of the sea it has taken, frothing, with herring in it
+  jaw.grid(NJ, 9, (i, j) => { const u = uJ(i), t = -Math.PI / 2 + Math.PI * j / 8, c = Math.cos(t), wet = sstep(0.2, 0.5, c);
+    _c2.set(LCOL.pink).lerp(_c3.set((i + j) % 2 ? LCOL.froth : LCOL.sea), wet).lerp(_c3.set(LCOL.gullet), 0.6 * sstep(0.8, 1, sJ(u))); jaw.col(_c2);
+    return [Wj(u) * 0.95 * (Math.sin(t) + 0.2 * Math.sin(2 * t)), -Dj(u) * Math.min(0.82 * c, 0.24 + 0.03 * ((i * 7 + j * 3) % 3)), Z(u)]; }, (i) => [0, -L, Z(uJ(i))], true);
+  jaw.col(LCOL.fish);
+  for (let k = 0; k < 14; k++) { const u = 0.03 + 0.2 * ((k * 0.618) % 1), f = ((k * 0.381) % 1) * 1.3 - 0.65; jaw.blob(Wj(u) * f, -Dj(u) * 0.2, Z(u), L * 0.011, 0.4); }
+  // the lip: a rounded dark roll along the rim, so the jaw's edge has thickness
+  for (const sd of [-1, 1]) jaw.grid(NJ, 6, (i, j) => { const u = uJ(i), a = TAU * j / 6, r = L * 0.011 * Math.min(1, 0.35 + sJ(u) * 3); jaw.col(LCOL.dark, LCOL.dark2, 0.5 + 0.5 * Math.sin(a)); return [sd * (Wj(u) * 0.985 + r * Math.cos(a)), r * Math.sin(a), Z(u)]; }, (i) => [0, 0, Z(uJ(i))], false, true);
+  jaw.col(LCOL.dark2);
+  for (let u = 0.0; u < 0.28; u += 0.055) for (const sd of [-1, 1]) jaw.blob(sd * Wj(u) * 1.01, -0.004 * L, Z(u), L * 0.007, 0.8);
+  for (const f of [-0.5, 0, 0.5]) jaw.blob(Wj(-0.004) * f, -Dj(-0.004) * 0.6, Z(-0.008), L * 0.007);
+
+  // one flipper, along +x from its root: a long paddle, widest a third of the way out, knobbly along its leading (+z) edge
+  const flip = meshBits(), FL = 0.31 * L, NS = 24, NC = 8;
+  const fs = (i) => Math.max(0, -0.06 + 1.06 * i / (NS - 1)), fzc = (s) => -0.055 * L * s * s;
+  flip.grid(NS, NC, (i, j) => {
+    const s = fs(i), x = (-0.06 + 1.06 * i / (NS - 1)) * FL, k = Math.sqrt(Math.max(0, 1 - s ** 5)), ph = TAU * j / NC, cp = Math.cos(ph);
+    const ch = 0.027 * L * (0.8 + 1.0 * s * (1 - s)) * k + 0.0015 * L, th = 0.0065 * L * (1 - 0.5 * s) * k + 0.0008 * L;
+    flip.col(cp > 0.5 ? LCOL.flipEdge : LCOL.flip, LCOL.dark2, 1 - sstep(0.0, 0.12, s));
+    return [x, th * Math.sin(ph), fzc(s) + ch * cp * (cp > 0 ? 1 + 0.13 * Math.sin(s * 24) : 1)];
+  }, (i) => [(-0.06 + 1.06 * i / (NS - 1)) * FL, 0, fzc(fs(i))], false, true);
+
+  const shoulder = (sd) => { const p = ring(0.335, sd * 1.86); return [p[0] * 0.86, p[1], p[2]]; };
+  return { body: body.done(), jaw: jaw.done(), flipper: flip.done(), flipLen: FL, shoulder,
+    /** the body's half width, height and depth at u (tests), and its surface */
+    section: (u) => (u < UH ? { w: Wr(u), up: Tr(u), down: 0 } : { w: Wb(u) * (1 + bal(u)), up: Tb(u), down: Bb(u) }), ring,
+    /** points in the model frame for the water and the fish: the upper jaw's edge and top, the lower jaw's rim, the mouth */
+    edge: (u, sd) => [sd * Wr(u), 0.004 * L, Z(u)], top: (u, f) => [Wr(u) * f, Tr(u) * Math.sqrt(Math.max(0, 1 - f * f)), Z(u)],
+    rim: (u, sd) => [sd * Wj(u), 0, Z(u)], mouth: (u, f) => [Wj(u) * 0.7 * f, -Dj(u) * 0.3, Z(u)] };
+}
+/** The lunge model's material (vertex colours, two-sided) and the water's; made once and kept (a disposed material would release
+ *  its program), so the region's warm list (encounterNorthWarm) links the very programs a bout draws with. */
+let LUNGE_MAT = null, WATER_MAT = null;
+function lungeMaterial() { if (!LUNGE_MAT) { LUNGE_MAT = fxMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'encounter-lunge' }); LUNGE_MAT.emissive.setRGB(0.26, 0.26, 0.26); } return LUNGE_MAT; }
+function lungeMesh(geo, n, name) {
+  const m = new THREE.InstancedMesh(geo, lungeMaterial(), n);
+  m.name = name; m.frustumCulled = false; m.castShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < n; i++) writeHidden(m.instanceMatrix.array, i * 16);
+  return m;
 }
 
-/** The humpback as it lunges, made to its length L in the species model's frame (nose +z at 0.42 L): a dark body with the flat,
- *  knobbly rostrum; the long pale flippers and the pale baleen fringe under the upper jaw; the dark palate; the lower jaw (a curved
- *  scoop, dark outside, dark red inside); the pale throat with its pleat grooves. The jaw, throat and grooves turn about the hinge
- *  (z = HINGE L, y = 0) and the throat balloons as it fills. Seven pieces, one colour each, so one material serves them all. */
-const HINGE = 0.42 - 0.3;
-function lungeGeometry(L) {
-  const AT = [0, 0.05, 0.12, 0.25, 0.45, 0.65, 0.85, 1], DEP = [0.04, 0.1, 0.15, 0.19, 0.19, 0.14, 0.06, 0.035], WID = [0.05, 0.12, 0.16, 0.18, 0.17, 0.11, 0.045, 0.03];
-  const prof = (A, u) => { for (let k = 1; k < AT.length; k++) if (u <= AT[k]) return lerp(A[k - 1], A[k], (u - AT[k - 1]) / (AT[k] - AT[k - 1])); return A[A.length - 1]; };
-  const tip = (u) => Math.sqrt(clamp(u / 0.06, 0.05, 1));
-    // a little stouter than the species' swimming model: the lunging whale is seen close, head-on, its throat full
-  const W = (u) => prof(WID, u) * 0.66 * L * tip(u), T = (u) => prof(DEP, u) * 0.56 * L * tip(u), Bt = (u) => -prof(DEP, u) * 0.66 * L * tip(u);
-  const Z = (u) => (0.42 - u) * L, ym = (u) => u < 0.3 ? T(u) * 0.62 * (1 - u / 0.3) : 0;
-  const Dj = (u) => L * (0.016 + 0.026 * clamp(u / 0.3, 0, 1)) * tip(u);   // the lower jaw's depth below the mouth line
-  const NU = 22, NT = 14;
-  // the body: the upper jaw and head (u < 0.3: the shell above the mouth line), the rest a closed ring, the flukes a sheet
-  const body = meshBits();
-  body.grid(NU, NT, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / (NT - 1); return [W(u) * Math.sin(t), ym(u) + (T(u) - ym(u)) * Math.cos(t), Z(u)]; },
-    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u), Z(u)]; });
-  const NB = 26, NR = 18;
-  body.grid(NB, NR, (i, j) => { const u = 0.28 + 0.66 * i / (NB - 1), t = TAU * j / NR, c = Math.cos(t); return [W(u) * Math.sin(t), c > 0 ? T(u) * c : -Bt(u) * c, Z(u)]; },
-    (i) => { const u = 0.28 + 0.66 * i / (NB - 1); return [0, (T(u) + Bt(u)) / 2, Z(u)]; }, false, true);
-  body.grid(9, 2, (i, j) => { const s = -1 + 2 * i / 8, le = Z(0.9) - 0.035 * L * s * s, te = lerp(Z(1.0) + 0.02 * L * (1 - Math.abs(s)) - 0.012 * L * (Math.abs(s) < 0.15 ? -1 : 0), le, Math.abs(s) ** 4); return [s * 0.16 * L, 0, j ? te : le]; }, null);
-  // the tubercles: knobs in rows along the flat rostrum and a cluster at the chin
-  for (let u = 0.025; u < 0.26; u += 0.032) for (const f of [0, -0.45, 0.45, -0.78, 0.78]) {
-    const x = W(u) * f, y = ym(u) + (T(u) - ym(u)) * Math.sqrt(Math.max(0, 1 - f * f)); body.blob(x, y, Z(u + (f ? 0.012 : 0)), L * (0.0065 + 0.002 * Math.abs(f)));
-  }
-  // the pale pieces: the flippers (near a third of the length, splayed out and a little down) and the baleen
-  const pale = meshBits();
-  for (const sd of [-1, 1]) {
-    const u0 = 0.27, r = [sd * W(u0) * 0.85, -0.035 * L, Z(u0)];
-    const d = new THREE.Vector3(sd, -0.3, 0.12).normalize(), c = new THREE.Vector3(0, 0.12, -1); c.addScaledVector(d, -c.dot(d)).normalize();
-    pale.grid(41, 2, (i, j) => {
-      const s = i / 40, ch = 0.055 * L * (1 - 0.7 * s) * Math.min(1, 0.4 + s * 6), k = j ? 0.68 : -0.32;
-      const sw = 0.05 * L * s * s;   // the falcate sweep back toward the tip
-      return [r[0] + d.x * s * 0.29 * L + c.x * (ch * k + sw), r[1] + d.y * s * 0.29 * L + c.y * (ch * k + sw), r[2] + d.z * s * 0.29 * L + c.z * (ch * k + sw)];
-    }, null);
-    // the baleen: a pale comb hanging inside the upper jaw's edge, longer toward the back
-    pale.grid(24, 2, (i, j) => { const u = 0.03 + 0.26 * i / 23, h = L * (0.012 + 0.04 * u / 0.3) * (i % 2 ? 0.86 : 1), w = W(u); return [sd * w * (j ? 0.9 : 0.96), ym(u) - (j ? h : 0), Z(u)]; }, null);
-  }
-  // the palate (the dark roof of the mouth, arched up inside the upper jaw) and the back of the mouth
-  const mouth = meshBits();
-  mouth.grid(NU, 9, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / 8; return [W(u) * 0.97 * Math.sin(t), ym(u) + (T(u) - ym(u)) * 0.45 * Math.cos(t), Z(u)]; },
-    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u) + L, Z(u)]; });   // faces down, into the mouth
-  mouth.grid(2, 17, (i, j) => { const u = 0.3, t = TAU * j / 16, c = Math.cos(t), s = i ? 1 : 0.02; return [W(u) * 0.97 * s * Math.sin(t), s * (c > 0 ? 0.45 * T(u) * c : 0.72 * Dj(u) * c), Z(u) - 0.002 * L]; }, () => [0, 0, Z(0.3) - L]);
-  // the lower jaw: a curved scoop (dark outside, dark red inside, sharing its rim), bowed out a little wider than the upper jaw
-  const NJ = 12, jw = (u) => W(u) * 1.04;
-  const jawOut = meshBits(), jawIn = meshBits();
-  jawOut.grid(NU, NJ, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / (NJ - 1); return [jw(u) * Math.sin(t), ym(u) - Dj(u) * Math.cos(t), Z(u)]; },
-    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u), Z(u)]; });
-  jawIn.grid(NU, NJ, (i, j) => { const u = 0.004 + 0.3 * i / (NU - 1), t = -Math.PI / 2 + Math.PI * j / (NJ - 1), s = Math.sin(t); return [jw(u) * s * (0.9 + 0.1 * s * s), ym(u) - Dj(u) * 0.72 * Math.cos(t), Z(u)]; },
-    (i) => { const u = 0.004 + 0.3 * i / (NU - 1); return [0, ym(u) - L, Z(u)]; });   // faces up, into the mouth
-  for (const f of [-0.5, 0, 0.5]) jawOut.blob(jw(0.03) * f, ym(0.03) - Dj(0.03) * (1 - f * f * 0.5), Z(0.03), L * 0.007);
-  // the throat: a pale shell under the jaw and chest, out to the navel, with dark grooves between the pleats
-  const pt = (u) => ym(u), pd = (u) => (pt(u) - Bt(u)) * 0.98 * Math.sqrt(clamp(u / 0.1, 0.05, 1)) * (u > 0.4 ? 1 - 0.9 * ((u - 0.4) / 0.15) ** 2 : 1);
-  const NP = 20, pw = (u) => W(u) * 0.97;
-  const pouch = meshBits(), groove = meshBits();
-  const PU = (i) => 0.03 + 0.52 * i / (NP - 1);
-  pouch.grid(NP, 16, (i, j) => { const u = PU(i), t = -Math.PI / 2 + Math.PI * j / 15; return [pw(u) * Math.sin(t), pt(u) - pd(u) * Math.cos(t), Z(u)]; }, (i) => [0, pt(PU(i)), Z(PU(i))]);
-  for (let k = -5; k <= 5; k++) {
-    const t0 = k * 0.2;
-    groove.grid(NP, 2, (i, j) => { const u = PU(i), t = t0 + (j ? 0.022 : -0.022); return [pw(u) * 1.012 * Math.sin(t), pt(u) - pd(u) * 1.012 * Math.cos(t), Z(u)]; }, (i) => [0, pt(PU(i)), Z(PU(i))]);
-  }
-  return { body: body.done(), pale: pale.done(), mouth: mouth.done(), jawOut: jawOut.done(), jawIn: jawIn.done(), pouch: pouch.done(), groove: groove.done(),
-    /** points in the model frame for the water and the fish: along the head's top, the jaw's rim, the mouth */
-    head: (u, f) => [W(u) * f, ym(u) + (T(u) - ym(u)) * Math.sqrt(Math.max(0, 1 - f * f)), Z(u)], rim: (u, sd) => [sd * jw(u), ym(u), Z(u)], gape: [0, ym(0.15) - Dj(0.15) * 0.3, Z(0.15)] };
+/** The water of a bubble net: spray, foam lying on the sea, mist, herring and bubbles, as one pooled, instanced mesh of quads (one
+ *  draw call however much there is; nothing allocated per frame). Kinds:
+ *    0 drop    a small translucent drop, drawn out along its path, falling under gravity: spray and the sheets off a jaw
+ *    1 foam    a lacy patch lying on the water (it rides the sea), spreading and thinning as it ages: the white water where a
+ *              body breaks through, and the ring of bubbles reaching the surface
+ *    2 fish    a herring in the air: a small silver sliver along its path
+ *    3 mist    a soft puff: a blow, the haze over a splash
+ *    4 bubble  a bubble under water, rising */
+const WK = { drop: 0, foam: 1, fish: 2, mist: 3, bubble: 4 };
+function waterMaterial() {
+  if (WATER_MAT) return WATER_MAT;
+  WATER_MAT = new THREE.ShaderMaterial({
+    uniforms: { uNight: SHARED.night },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      attribute vec4 aA, aB, aC; varying vec2 vUv; varying vec4 vK; varying float vFar;
+      void main() {
+        float kind = aC.x, u = aB.w; vec4 c; vFar = 1.0;
+        if (kind > 0.5 && kind < 1.5) {                       // foam: flat on the water, turned by its seed, spreading
+          float a = aC.y * 6.2832, cs = cos(a), sn = sin(a), r = aA.w * (0.5 + 0.5 * sqrt(u));
+          vec2 q = vec2(position.x * cs - position.y * sn, position.x * sn + position.y * cs) * r;
+          c = viewMatrix * vec4(aA.x + q.x, aA.y, aA.z + q.y, 1.0);
+        } else {                                              // the rest face the camera
+          c = viewMatrix * vec4(aA.xyz, 1.0);
+          float far = smoothstep(25.0, 170.0, -c.z), r = aA.w * (1.0 + 1.8 * far);
+          if (kind > 2.5 && kind < 3.5) r = aA.w * (0.55 + 1.1 * u);
+          vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
+          vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
+          float st = kind < 0.5 ? min(sp * 0.022, r * 2.6) : (kind > 1.5 && kind < 2.5 ? r * 1.5 : 0.0);
+          c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
+          vFar = kind > 3.5 ? exp(0.035 * c.z) : 1.0;
+        }
+        vUv = position.xy; vK = vec4(u, kind, aC.z, aC.y);
+        gl_Position = projectionMatrix * c;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uNight; varying vec2 vUv; varying vec4 vK; varying float vFar;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main() {
+        float r2 = dot(vUv, vUv); if (r2 > 1.0) discard;
+        float u = vK.x, kind = vK.y, a; vec3 col = vec3(0.95, 0.98, 1.0);
+        float fade = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.6, 1.0, u));
+        if (kind < 0.5) { a = (1.0 - smoothstep(0.15, 1.0, r2)) * 0.8 * fade; }
+        else if (kind < 1.5) {
+          vec2 p = vUv * 2.3 + vK.w * 37.0;
+          float n = vn(p) * 0.6 + vn(p * 2.7 + 11.0) * 0.4, th = mix(0.2, 0.62, u);
+          a = smoothstep(th, th + 0.16, n * (1.0 - r2 * r2) * 1.45) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.75, 1.0, u)) * 0.9;
+          col = vec3(0.9, 0.96, 0.97);
+        } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = mix(vec3(0.42, 0.5, 0.58), vec3(0.93, 0.96, 1.0), smoothstep(-0.5, 0.4, vUv.x)); }
+        else if (kind < 3.5) { a = exp(-r2 * 3.2) * (1.0 - r2) * 0.5 * fade; }
+        else { a = (0.25 + 0.6 * smoothstep(0.45, 0.95, r2)) * (1.0 - smoothstep(0.9, 1.0, r2)) * fade * vFar; col = vec3(0.72, 0.9, 0.95); }
+        a *= vK.z; if (a <= 0.012) discard;
+        gl_FragColor = vec4(col * (1.0 - 0.78 * uNight), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  WATER_MAT.name = 'encounter-water';
+  return WATER_MAT;
 }
-const LUNGE_PARTS = ['body', 'pale', 'mouth', 'jawOut', 'jawIn', 'pouch', 'groove'];
-const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _mD = new THREE.Matrix4(), _mE = new THREE.Matrix4(), _arr16 = new Float32Array(16), _v3 = new THREE.Vector3();
+class WaterFx {
+  constructor(scene, n = 2600) {
+    this.n = n; this.scene = scene;
+    const g = this.geo = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const at = (name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+    this.aA = at('aA'); this.aB = at('aB'); this.aC = at('aC'); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    this.mesh = new THREE.Mesh(g, waterMaterial()); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.mesh.name = 'encounter-water'; this.mesh.castShadow = false;
+    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3); this.age = new Float32Array(n); this.life = new Float32Array(n);
+    this.size = new Float32Array(n); this.kind = new Uint8Array(n); this.seed = new Float32Array(n); this.alpha = new Float32Array(n);
+    this.grav = new Float32Array(n); this.drag = new Float32Array(n); this.floor = new Float32Array(n);
+    this.next = 0; this.hi = 0; this.live = 0; this.foam = 0; this.frame = 0;
+    scene.add(this.mesh);
+  }
+  /** One quad of `kind` at (x, y, z) moving at (vx, vy, vz): size (m, its radius), life (s), alpha; a drop or a fish ends at `floor` (the sea). */
+  spawn(kind, x, y, z, vx, vy, vz, size, life, alpha = 1, grav = 9.8, drag = 0.4, floor = -1e9) {
+    let i = this.next, tries = 0;
+    while (this.life[i] > 0 && tries++ < 8) i = (i + 1) % this.n;   // a free slot near the cursor, else the oldest there is overwritten
+    this.next = (i + 1) % this.n; if (i + 1 > this.hi) this.hi = i + 1;
+    const k = i * 3; this.p[k] = x; this.p[k + 1] = y; this.p[k + 2] = z; this.v[k] = vx; this.v[k + 1] = vy; this.v[k + 2] = vz;
+    this.age[i] = 0; this.life[i] = life; this.size[i] = size; this.kind[i] = kind; this.seed[i] = (i * 0.61803398875) % 1; this.alpha[i] = alpha;
+    this.grav[i] = grav; this.drag[i] = drag; this.floor[i] = floor;
+  }
+  /** Step and draw. surf(x, z): the sea's height (foam rides it; a third of the patches are re-read each frame). */
+  update(dt, surf) {
+    const A = this.aA.array, B = this.aB.array, C = this.aC.array, f3 = this.frame++ % 3;
+    let j = 0, foam = 0, hi = 0;
+    for (let i = 0; i < this.hi; i++) {
+      if (this.life[i] <= 0) continue;
+      const age = (this.age[i] += dt), u = age / this.life[i], k = i * 3, kd = this.kind[i];
+      if (u >= 1) { this.life[i] = 0; continue; }
+      const dr = Math.exp(-this.drag[i] * dt);
+      this.v[k] *= dr; this.v[k + 2] *= dr; this.v[k + 1] = this.v[k + 1] * dr - this.grav[i] * dt;
+      this.p[k] += this.v[k] * dt; this.p[k + 1] += this.v[k + 1] * dt; this.p[k + 2] += this.v[k + 2] * dt;
+      if (kd === WK.foam) { foam++; if (i % 3 === f3) this.p[k + 1] = surf(this.p[k], this.p[k + 2]) + 0.07; }
+      else if (this.p[k + 1] < this.floor[i]) { this.life[i] = 0; continue; }
+      hi = i + 1;
+      const o = j * 4; j++;
+      A[o] = this.p[k]; A[o + 1] = this.p[k + 1]; A[o + 2] = this.p[k + 2]; A[o + 3] = this.size[i];
+      B[o] = this.v[k]; B[o + 1] = this.v[k + 1]; B[o + 2] = this.v[k + 2]; B[o + 3] = u;
+      C[o] = kd; C[o + 1] = this.seed[i]; C[o + 2] = this.alpha[i]; C[o + 3] = 0;
+    }
+    this.hi = hi; this.live = j; this.foam = foam; this.geo.instanceCount = j; this.mesh.visible = j > 0;
+    if (j) { this.aA.needsUpdate = this.aB.needsUpdate = this.aC.needsUpdate = true; for (const a of [this.aA, this.aB, this.aC]) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, j * 4); } }
+  }
+  shift(dx, dz) { shiftArray(this.p, dx, dz, 3, this.hi); }
+  dispose() { this.scene.remove(this.mesh); this.geo.dispose(); }
+}
+/** The north's warm list (regions/north/region.js): the lunge model's program and the water's, drawn as a bout draws them. */
+let NORTH_WARM = null;
+export function encounterNorthWarm() {
+  if (NORTH_WARM) return NORTH_WARM;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9).fill(1), 3));
+  const body = lungeMesh(g, 1, 'encounter-lunge-warm'), W = new WaterFx({ add() {}, remove() {} }, 1); W.mesh.name = 'encounter-water-warm';
+  // (and the splash ring's, as Rings makes it, so the first lunge's ring links nothing either)
+  const ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false })); ring.renderOrder = 2; ring.name = 'encounter-ring-warm';
+  return (NORTH_WARM = [body, W.mesh, ring]);
+}
+const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _mD = new THREE.Matrix4(), _mE = new THREE.Matrix4(), _arr16 = new Float32Array(16), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
 
 // ---- humpbacks bubble-net feeding: a ring of bubbles rises, the herring boil inside it, the whales lunge up through it with their
 // mouths open, gulls and kittiwakes pour in, then the whales blow, rest at the surface and sound. About 52 s from the bout's start.
-const BN = { spiral: [0.5, 11.5], rise: 11.5, lunge: 14.8, open: [14.6, 17.4], fall: 18.6, rest: 22, dive: 40, end: 52, birds: [6, 38] };
+const BN = { spiral: [0.5, 11.5], rise: 11.5, lunge: 14.8, open: [14.5, 17.5], fall: 18.6, rest: 22, dive: 40, end: 52, birds: [6, 38] };
 function makeBubbleNet(K, c, forced) {
   const sp = anySpec('humpback'); if (!sp) return null;
   const L0 = nlife(), B = L0 && L0.bubbleNet;
@@ -1944,33 +2108,72 @@ function makeBubbleNet(K, c, forced) {
   }
   const C = { x: bout.x, z: bout.z }, RR = rnd(9, 12), n = bout.n, L = sp.length;
   const herd = new Herd(K.scene, sp, n, { pose: false });
-  const parts = new Particles(K.scene, 900), rings = new Rings(K.scene, 3);
+  const fx = new WaterFx(K.scene, 2600), rings = new Rings(K.scene, 3);
   // the lunging whale is its own model (lungeGeometry) from the rise to the fall; the species model swims the spiral, rests and dives
-  const geo = lungeGeometry(L), mat = fxMaterial(), M = {};
-  mat.side = THREE.DoubleSide;
-  for (const k of LUNGE_PARTS) {
-    const m = M[k] = new THREE.InstancedMesh(geo[k], mat, n);
-    m.name = 'encounter-lunge-' + k; m.frustumCulled = false; m.castShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < n; i++) { writeHidden(m.instanceMatrix.array, i * 16); m.setColorAt(i, LUNGE_COL[k]); }
-    K.scene.add(m);
-  }
-  // each whale: where it breaks the surface, which way it faces, upright or on its side, and where it rests after
+  const geo = lungeGeometry(L);
+  const M = { body: lungeMesh(geo.body, n, 'encounter-lunge-body'), jaw: lungeMesh(geo.jaw, n, 'encounter-lunge-jaw'), flip: lungeMesh(geo.flipper, n * 2, 'encounter-lunge-flippers') };
+  for (const k in M) K.scene.add(M[k]);
+  const SH = [geo.shoulder(-1), geo.shoulder(1)];
+  // each whale: where it breaks the surface, which way it faces, upright or on its side, how it holds its flippers, where it rests
   const W = [];
   for (let i = 0; i < n; i++) {
-    const a = bout.yaw + i / n * TAU + rnd(-0.4, 0.4), d = RR * rnd(0.25, 0.5);   // round the net, heads out like a flower
-    const side = i > 0 && rand() < 0.3;   // a lateral lunge: on its side, the jaw sweeping across the surface
+    const a = bout.yaw + i / n * TAU + rnd(-0.4, 0.4), d = RR * rnd(0.28, 0.52);   // round the net, heads out like a flower
+    const side = i > 0 && rand() < 0.3;   // a lateral lunge: leaning well over on one flank as it comes up
     // each breaks the surface at its own moment and angle (30 to 60 degrees; a lateral one lower), its front third out of the water
-    const pa = side ? rnd(0.5, 0.62) : rnd(0.55, 1.02), out = rnd(0.36, 0.44);   // the jaw's hinge clear of the water
-    W.push({ lx: C.x + Math.sin(a) * d, lz: C.z + Math.cos(a) * d, yaw: a + rnd(-0.5, 0.5), side, rs: rand() < 0.5 ? 1 : -1, pa, peak: -Math.sin(pa) * (0.42 - out) * L,
-      delay: i === 0 ? 0 : 0.3 + (i - 1) * 0.55 + rnd(0, 0.45), away: a, blowAt: rnd(1, 4), x: C.x + Math.sin(bout.yaw) * RR, y: -24, z: C.z + Math.cos(bout.yaw) * RR, pitch: 0, roll: 0, open: 0, puff: 0, splashed: false, fell: false, lunging: false });
+    const pa = side ? rnd(0.72, 0.9) : rnd(0.8, 1.04), out = side ? rnd(0.44, 0.5) : rnd(0.46, 0.54);   // the jaw's hinge and the throat clear of the water
+    const hi = rand() < 0.5 ? 0 : 1;   // the flipper held higher: one is raised clear of the water, the other held out low
+    W.push({ lx: C.x + Math.sin(a) * d, lz: C.z + Math.cos(a) * d, yaw: a + rnd(-0.5, 0.5), side, rs: rand() < 0.5 ? 1 : -1, lean: rnd(0.45, 0.75), gape: rnd(0.54, 0.68), pa, peak: -Math.sin(pa) * (0.42 - out) * L,
+      delay: i === 0 ? 0 : 0.25 + (i - 1) * 0.42 + rnd(0, 0.3), away: a, blowAt: rnd(1, 4), x: C.x + Math.sin(bout.yaw) * RR, y: -24, z: C.z + Math.cos(bout.yaw) * RR, pitch: 0, roll: 0, open: 0, puff: 0,
+      raise: [0, 1].map((k) => (k === hi ? rnd(0.55, 1.05) : rnd(0.05, 0.4))), sweep: [rnd(0.05, 0.45), rnd(0.05, 0.45)], fr: [-0.3, -0.3], sh: [[0, 0, 0], [0, 0, 0]], tip: [[0, 0, 0], [0, 0, 0]],
+      acc: new Float32Array(8), splashed: false, fell: false, lunging: false });
   }
   const queue = [];   // bubbles on their way up: [x, z, clock they reach the surface]
-  let lastT = -1e9, emitT = 0, called = 0, lungeHeard = false, ballOn = false;
+  let lastT = -1e9, emitT = 0, called = 0, lungeHeard = false, ballOn = false, accR = 0, accH = 0;
   const ball = { x: C.x, z: C.z, formed: true, boil: 1 };
-  const ballSrc = (fx, fz, out) => { if (ballOn && out.length < 12) out.push(ball); };
+  const ballSrc = (fx0, fz0, out) => { if (ballOn && out.length < 12) out.push(ball); };
   BALL_SOURCES.add(ballSrc);
-  const blow = (x, z) => { const y = K.surf(x, z); parts.burst(30, x, y + 0.4, z, 10, 1, 0.42, 1.8, WHITE, 3.5, 1.5, 0.25); parts.burst(12, x, y + 0.3, z, 5, 2, 0.6, 2.4, FOAM, 1.2, 1.8, 0.6); K.sound.blow(K.vol(x, z, 400)); };
-  const splash = (x, z, big) => { const y = K.surf(x, z); parts.burst(big ? 60 : 36, x, y + 0.2, z, big ? 7 : 6, big ? 4 : 3, big ? 0.2 : 0.2, 1.5, WHITE, 9.8, 0.8, big ? 3 : 2); parts.burst(big ? 18 : 10, x, y + 0.1, z, 2, big ? 4 : 3.5, 0.36, 2, FOAM, 4, 1.4, big ? 3.5 : 2); K.sound.splash(K.vol(x, z, 500) * (big ? 1 : 0.6)); };
+  // the water's own random numbers (looks only; never the whales' paths, which stay on the bout's seeded generator)
+  let cs = ((Math.round(C.x * 31) ^ Math.round(C.z * 17) ^ 0x9e3779b9) >>> 0) || 1;
+  const cr = () => { cs = (cs * 1664525 + 1013904223) >>> 0; return cs / 4294967296; }, crr = (a, b) => a + cr() * (b - a);
+  /** how many to make this frame at `rate` a second (the fraction is carried in the whale's or the net's counter) */
+  const due = (A, k, rate, dt) => { A[k] += rate * dt; const m = Math.floor(A[k]); A[k] -= m; return m; };
+  const NA = new Float32Array(4);
+  const foamAt = (x, z, r, size, life, alpha = 0.85, drift = 0.5) => { const a = crr(0, TAU), q = r * Math.sqrt(cr()), px = x + Math.sin(a) * q, pz = z + Math.cos(a) * q; fx.spawn(WK.foam, px, K.surf(px, pz) + 0.07, pz, Math.sin(a) * drift * cr(), 0, Math.cos(a) * drift * cr(), size * crr(0.7, 1.25), life * crr(0.75, 1.2), alpha, 0, 0.7); };
+  /** drops thrown up and out from round (x, z) */
+  const crown = (m, x, y, z, r, up, outV, size = 0.06, fx0 = 0, fz0 = 0) => { for (let k = 0; k < m; k++) { const a = crr(0, TAU), o = outV * crr(0.3, 1), q = r * crr(0.6, 1.1); fx.spawn(WK.drop, x + Math.sin(a) * q, y + 0.1, z + Math.cos(a) * q, Math.sin(a) * o + fx0, up * crr(0.45, 1.1), Math.cos(a) * o + fz0, size * crr(0.6, 1.3), crr(0.7, 1.2), crr(0.5, 0.85), 9.8, 0.5, y - 0.15); } };
+  const mist = (m, x, y, z, r, up, size, life, alpha = 0.5) => { for (let k = 0; k < m; k++) { const a = crr(0, TAU), q = r * cr(); fx.spawn(WK.mist, x + Math.sin(a) * q, y + crr(0, 0.6), z + Math.cos(a) * q, Math.sin(a) * crr(0, 0.8), up * crr(0.5, 1.1), Math.cos(a) * crr(0, 0.8), size * crr(0.7, 1.3), life * crr(0.7, 1.2), alpha, 1.6, 1.4); } };
+  const blow = (x, z) => { const y = K.surf(x, z); mist(16, x, y + 0.5, z, 0.3, 9, 0.75, 1.7, 0.55); crown(26, x, y + 0.4, z, 0.25, 9, 0.9, 0.06); K.sound.blow(K.vol(x, z, 400)); };
+  const splash = (x, z, big) => { const y = K.surf(x, z); crown(big ? 90 : 50, x, y, z, big ? 2.2 : 1.6, big ? 7 : 5, big ? 4 : 3); for (let k = 0; k < (big ? 16 : 10); k++) foamAt(x, z, big ? 3.2 : 2.4, 1.5, 3.4, 0.85, 1.2); mist(big ? 8 : 4, x, y + 0.3, z, 1.5, 2.2, 1.3, 1.5, 0.3); K.sound.splash(K.vol(x, z, 500) * (big ? 1 : 0.6)); };
+  /** the water a lunging whale makes this frame: white water where its body breaks the surface, the crown of spray as it bursts
+   *  up, the sheets pouring off the upper jaw's edges and the lower jaw's rim, herring spilling out of the gape */
+  const water = (w, Ti, dt) => {
+    const e = _mA.elements, fxx = e[8], fy = e[9], fzz = e[10], sea = K.surf(w.x, w.z);
+    const zc = clamp(fy > 0.12 ? (sea - w.y) / fy : 0, -0.25 * L, 0.42 * L), wx = w.x + fxx * zc, wz = w.z + fzz * zc, outLen = 0.42 * L - zc;
+    const u = (Ti - BN.lunge) / (BN.fall - BN.lunge), rising = u >= 0 && u < 0.24, up = outLen > 0.4, R = 0.11 * L;
+    if (Ti < BN.lunge) { for (let m = due(w.acc, 0, 10, dt); m > 0; m--) foamAt(w.lx, w.lz, R * 1.4, 1.2, 2.6, 0.6, 0.3); return; }   // the water humps and whitens over it
+    if (Ti >= BN.fall) { if (Ti < BN.fall + 1.6) for (let m = due(w.acc, 0, 14, dt); m > 0; m--) foamAt(w.x, w.z, R * 2, 1.5, 3.2, 0.75, 0.8); return; }
+    for (let m = due(w.acc, 0, rising ? 36 : u < 0.6 ? 13 : 26, dt); m > 0; m--) foamAt(wx, wz, R * (rising ? 1.5 : 1.9), rising ? 1.2 : 1.5, 3, 0.85, rising ? 1.4 : 0.6);
+    if (rising) { crown(due(w.acc, 1, 320, dt), wx, sea, wz, R, 8, 3.6, 0.06, fxx * 2.5, fzz * 2.5); mist(due(w.acc, 2, 22, dt), wx, sea + 0.3, wz, R * 1.2, 4.2, 1.7, 1.7, 0.34); }
+    if (!up) return;
+    // the sheets: off the upper jaw's two edges and its top, and off the lower jaw's rim
+    const wet = 1 - sstep(0.35, 0.95, u);
+    for (let m = due(w.acc, 3, 220 * wet + 14, dt); m > 0; m--) {
+      const top = cr() < 0.25, uu = crr(0.02, 0.3), sd = cr() < 0.5 ? -1 : 1, p = _v3.fromArray(top ? geo.top(uu, crr(-0.9, 0.9)) : geo.edge(uu, sd)).applyMatrix4(_mA);
+      if (p.y > sea + 0.25) fx.spawn(WK.drop, p.x, p.y, p.z, e[0] * sd * crr(0.1, 0.9) + crr(-0.2, 0.2), crr(-0.8, 0.3), e[2] * sd * crr(0.1, 0.9) + crr(-0.2, 0.2), crr(0.03, 0.06), crr(0.6, 1.1), crr(0.4, 0.75), 9.8, 0.25, sea - 0.1);
+    }
+    if (w.open > 0.15) {
+      const j = _mE.elements;
+      for (let m = due(w.acc, 4, 200 * wet + 16, dt); m > 0; m--) {
+        const sd = cr() < 0.5 ? -1 : 1, p = _v3.fromArray(geo.rim(crr(0.0, 0.29), sd)).applyMatrix4(_mE);
+        if (p.y > sea + 0.2) fx.spawn(WK.drop, p.x, p.y, p.z, j[0] * sd * crr(0.2, 1.1) + crr(-0.2, 0.2), crr(-0.6, 0.4), j[2] * sd * crr(0.2, 1.1) + crr(-0.2, 0.2), crr(0.03, 0.06), crr(0.6, 1.1), crr(0.4, 0.75), 9.8, 0.25, sea - 0.1);
+      }
+      // herring flicking out of the mouth
+      for (let m = due(w.acc, 5, w.open > 0.4 ? 34 : 10, dt); m > 0; m--) {
+        const p = _v3.fromArray(geo.mouth(crr(0.03, 0.26), crr(-1, 1))).applyMatrix4(_mE), a = crr(0, TAU), o = crr(0.8, 3.6);
+        if (p.y > sea - 0.3) fx.spawn(WK.fish, p.x, Math.max(p.y, sea + 0.15), p.z, Math.sin(a) * o + fxx * 1.5, crr(2.4, 6), Math.cos(a) * o + fzz * 1.5, crr(0.04, 0.055), crr(0.8, 1.15), 1, 9.8, 0.12, sea - 0.05);
+      }
+    }
+  };
   const E = {
     species: ['humpback', 'herring'], at: C,
     update(dt, t) {
@@ -1985,19 +2188,17 @@ function makeBubbleNet(K, c, forced) {
         const w = W[0]; w.x = C.x + Math.sin(a) * RR; w.z = C.z + Math.cos(a) * RR; w.y = y; w.yaw = a + Math.PI / 2; w.pitch = 0.08; w.roll = -0.5;
         if (first && (emitT -= dt) <= 0 && T < BN.spiral[1]) {
           emitT = 0.09;
-          parts.burst(3, w.x, w.y + 1, w.z, 3, 0.25, 0.22, -w.y / 3.2, BUBBLE, 0, 0.05, 1.2);
+          for (let k = 0; k < 4; k++) fx.spawn(WK.bubble, w.x + crr(-1.1, 1.1), w.y + 1 + crr(-0.4, 0.4), w.z + crr(-1.1, 1.1), crr(-0.15, 0.15), 3.2 * crr(0.85, 1.1), crr(-0.15, 0.15), crr(0.09, 0.2), -w.y / 3.2, 0.8, 0, 0.02);
           queue.push([w.x, w.z, K.clock() + -w.y / 3.2]);
         }
       }
-      // bubbles reaching the surface: a boil of foam along the ring
+      // bubbles reaching the surface: a lacy line of foam along the ring, with a little fizz
       const now = K.clock();
-      while (queue.length && queue[0][2] <= now) { const [x, z] = queue.shift(); const y = K.surf(x, z); parts.burst(5, x, y + 0.05, z, 0.8, 0.9, 0.45, 7, FOAM, 0.6, 2.5, 1.2); parts.burst(2, x, y + 0.05, z, 2.4, 0.4, 0.4, 1.2, WHITE, 6, 1, 0.4); }
+      while (queue.length && queue[0][2] <= now) { const [x, z] = queue.shift(); for (let k = 0; k < 3; k++) foamAt(x, z, 1.3, 0.85, 7, 0.8, 0.25); crown(3, x, K.surf(x, z), z, 0.8, 1.6, 0.5, 0.05); }
       // then the whole ring boils white at once, the moment before the lunge
-      if (first && T > 10.5 && T < BN.lunge && rand() < dt * 30) { const a = rnd(0, TAU), r = RR + rnd(-0.8, 0.8), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; parts.burst(2, x, K.surf(x, z) + 0.05, z, 0.9, 0.8, 0.5, 2.6, FOAM, 1.5, 1.5, 0.8); }
-      if (first && T > 9 && lastT <= 9) rings.spawn(C.x, K.surf(C.x, C.z), C.z, RR - 0.6, RR + 1.8, 7);
-      if (first && T > 12 && lastT <= 12) rings.spawn(C.x, K.surf(C.x, C.z), C.z, RR - 1, RR + 1, 5);
+      if (first && T > 10.5 && T < BN.lunge) for (let m = due(NA, 0, 34, dt); m > 0; m--) { const a = crr(0, TAU), r = RR + crr(-0.9, 0.9), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; foamAt(x, z, 0.5, 0.9, 2.8, 0.85, 0.4); if (m % 2) crown(2, x, K.surf(x, z), z, 0.5, 2.2, 0.6, 0.05); }
       // the herring, trapped, flick at the surface inside the ring
-      if (first && T > 8 && T < BN.lunge + 0.3 && rand() < dt * 18) { const a = rnd(0, TAU), r = RR * 0.75 * Math.sqrt(rand()), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; parts.burst(3, x, K.surf(x, z), z, 2.6, 0.8, 0.12, 0.7, SILVER, 9.8, 0.2, 0.4); }
+      if (first && T > 8 && T < BN.lunge + 0.3) for (let m = due(NA, 1, 40, dt); m > 0; m--) { const a = crr(0, TAU), r = RR * 0.78 * Math.sqrt(cr()), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r, y = K.surf(x, z), b = crr(0, TAU); fx.spawn(WK.fish, x, y + 0.05, z, Math.sin(b) * crr(0.4, 1.6), crr(1.4, 3.2), Math.cos(b) * crr(0.4, 1.6), crr(0.04, 0.055), crr(0.35, 0.65), 1, 9.8, 0.1, y - 0.05); }
       if (first && called < 2 && T > (called ? 10 : 4)) { called++; K.sound.whaleCall(K.vol(C.x, C.z, 600)); }   // the feeding call
       for (let i = 0; i < n; i++) {
         const w = W[i], Ti = T - w.delay;
@@ -2007,16 +2208,16 @@ function makeBubbleNet(K, c, forced) {
           const u = (Ti - BN.rise) / (BN.lunge - BN.rise), k = u * u;
           const bx = w.lx - Math.sin(w.yaw) * 6, bz = w.lz - Math.cos(w.yaw) * 6;   // it comes up along its heading
           w.x = lerp(w.x, lerp(bx, w.lx, k), damp(3, dt)); w.z = lerp(w.z, lerp(bz, w.lz, k), damp(3, dt)); w.y = lerp(-24, w.peak - 6, k);
-          w.pitch = lerp(w.pitch, w.pa, damp(3, dt)); w.roll = lerp(w.roll, w.side ? w.rs * 1.35 : 0, damp(3, dt));
+          w.pitch = lerp(w.pitch, w.pa, damp(3, dt)); w.roll = lerp(w.roll, w.side ? w.rs * w.lean : 0, damp(3, dt));
         } else if (Ti >= BN.lunge && Ti < BN.fall) {   // the lunge: the head and front third out, the jaw hanging open, the throat filling
           const u = (Ti - BN.lunge) / (BN.fall - BN.lunge), v = (Ti - BN.lunge) * 1.6 * Math.cos(w.pa);
-          w.y = w.peak - 6 * (1 - sstep(0, 0.22, u)) - 3.5 * sstep(0.6, 1, u); w.x = w.lx + Math.sin(w.yaw) * v; w.z = w.lz + Math.cos(w.yaw) * v;
-          w.pitch = w.pa * (1 - 0.35 * sstep(0.6, 1, u)); w.roll = w.side ? w.rs * 1.35 : 0;
-          if (!w.splashed) { w.splashed = true; const nx = w.x + Math.sin(w.yaw) * Math.cos(w.pitch) * L * 0.3, nz = w.z + Math.cos(w.yaw) * Math.cos(w.pitch) * L * 0.3; if (first) splash(nx, nz, true); if (first) rings.spawn(w.x, K.surf(w.x, w.z), w.z, 2, 14, 3); K.witness(E); }
+          w.y = w.peak - 6 * (1 - sstep(0, 0.22, u)) - 3.5 * sstep(0.62, 1, u); w.x = w.lx + Math.sin(w.yaw) * v; w.z = w.lz + Math.cos(w.yaw) * v;
+          w.pitch = w.pa * (1 - 0.35 * sstep(0.62, 1, u)); w.roll = w.side ? w.rs * w.lean : 0;
+          if (!w.splashed) { w.splashed = true; if (first) rings.spawn(w.x, K.surf(w.x, w.z), w.z, 2, 11, 2.4); if (first) K.sound.splash(K.vol(w.x, w.z, 500)); K.witness(E); }
         } else if (Ti >= BN.fall && Ti < BN.rest) {   // falling back, often onto a flank, under the foam
           const u = (Ti - BN.fall) / (BN.rest - BN.fall);
           w.y = lerp(w.y, -4.5, damp(2.5, dt)); w.pitch = lerp(w.pitch, 0.05, damp(2.2, dt)); w.roll = lerp(w.roll, w.rs * 0.9 * Math.sin(Math.PI * u), damp(3, dt));
-          if (!w.fell && u > 0.15) { w.fell = true; if (first) splash(w.x, w.z, false); }
+          if (!w.fell && u > 0.15) { w.fell = true; if (first) splash(w.x + Math.sin(w.yaw) * L * 0.15, w.z + Math.cos(w.yaw) * L * 0.15, false); }
         } else if (Ti >= BN.rest && Ti < BN.dive) {   // resting at the surface, drifting apart, blowing
           const u = (Ti - BN.rest) / (BN.dive - BN.rest), bt = (Ti - BN.rest - w.blowAt) % 7.5;
           w.x += Math.sin(w.away) * 0.9 * dt; w.z += Math.cos(w.away) * 0.9 * dt; w.yaw = turnTo(w.yaw, w.away, dt * 0.4);
@@ -2029,9 +2230,9 @@ function makeBubbleNet(K, c, forced) {
           w.y = lerp(-1.5, -26, u * u); w.pitch = -1.1 * sstep(0.05, 0.45, u);
         }
         const fl = K.ground(w.x, w.z) + 3; if (w.y < fl) w.y = fl;
-        // the jaw and throat: open from the rise to the end of the lunge, the throat swelling as the jaw closes on the catch
-        const tO = clamp((Ti - BN.open[0]) / 0.6, 0, 1) * (1 - clamp((Ti - BN.open[1]) / 1.2, 0, 1));
-        w.open = tO; w.puff = clamp((Ti - BN.lunge) / 1.6, 0, 1) * (1 - clamp((Ti - BN.rest) / 10, 0, 1));
+        // the jaw and throat: open from just before it breaks the surface to the end of the lunge, the throat filling as it hangs
+        const tO = clamp((Ti - BN.open[0]) / 0.6, 0, 1) * (1 - clamp((Ti - BN.open[1]) / 1.1, 0, 1));
+        w.open = tO; w.puff = clamp((Ti - BN.lunge + 0.3) / 1.4, 0, 1) * (1 - clamp((Ti - BN.rest) / 10, 0, 1));
         herd.amp[i] = Ti >= BN.rise && Ti < BN.rest ? 0.15 : 1;
         herd.stroke(i, dt, Ti >= BN.rise && Ti < BN.rest ? 0.3 : 0.8);
         const o = i * 16;
@@ -2039,36 +2240,39 @@ function makeBubbleNet(K, c, forced) {
         if (w.lunging) {
           herd.hide(i);
           writeTRS(_arr16, 0, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1); _mA.fromArray(_arr16); _mA.toArray(M.body.instanceMatrix.array, o);
-          _mA.toArray(M.pale.instanceMatrix.array, o); _mA.toArray(M.mouth.instanceMatrix.array, o);
-          // the jaw drops about its hinge (up to 60 degrees); the throat follows it and balloons as it fills
-          _mB.makeTranslation(0, 0, HINGE * L); _mC.makeRotationX(1.05 * w.open); _mD.makeTranslation(0, 0, -HINGE * L);
-          _mB.multiply(_mC); _mC.copy(_mA).multiply(_mB).multiply(_mD); _mC.toArray(M.jawOut.instanceMatrix.array, o); _mC.toArray(M.jawIn.instanceMatrix.array, o); _mE.copy(_mC);
-          _mB.makeTranslation(0, 0, HINGE * L); _mC.makeRotationX(0.8 * w.open); _mB.multiply(_mC); _mC.makeScale(1 + 0.32 * w.puff, 1 + 1.5 * w.puff, 1 + 0.08 * w.puff); _mB.multiply(_mC).multiply(_mD);
-          _mC.copy(_mA).multiply(_mB); _mC.toArray(M.pouch.instanceMatrix.array, o); _mC.toArray(M.groove.instanceMatrix.array, o);
-          // water sheeting off the head and out of the jaw, and herring spraying from the gape
-          if (first && Ti > BN.lunge && Ti < BN.fall) {
-            const sea = K.surf(w.x, w.z);
-            if (rand() < dt * 45) { const p = _v3.fromArray(geo.head(rnd(0.02, 0.3), rnd(-0.95, 0.95))).applyMatrix4(_mA); if (p.y > sea + 0.2) parts.burst(2, p.x, p.y, p.z, 0.2, 0.7, 0.1, 1.3, WHITE, 9.8, 0.25, 0.15); }
-            if (rand() < dt * 30 && w.open > 0.2) { const p = _v3.fromArray(geo.rim(rnd(0.03, 0.28), rand() < 0.5 ? -1 : 1)).applyMatrix4(_mE); if (p.y > sea) parts.burst(3, p.x, p.y, p.z, 0.4, 1.2, 0.13, 1.2, FOAM, 9.8, 0.3, 0.2); }
-            if (rand() < dt * 22 && w.open > 0.3) { const p = _v3.fromArray(geo.gape).applyMatrix4(_mA); if (p.y > sea - 0.5) parts.burst(4, p.x, Math.max(p.y, sea + 0.1), p.z, 4.5, 2.6, 0.09, 1.2, SILVER, 9.8, 0.15, 0.8); }
+          // the jaw drops about its hinge (31 to 39 degrees: both jaws still point up out of the water) and the throat under it deepens and widens as it fills
+          _mB.makeTranslation(0, 0, HINGE * L); _mC.makeRotationX(w.gape * w.open); _mB.multiply(_mC); _mC.makeScale(0.86 + 0.14 * w.puff, 0.5 + 0.5 * w.puff, 1); _mB.multiply(_mC);
+          _mD.makeTranslation(0, 0, -HINGE * L); _mE.copy(_mA).multiply(_mB).multiply(_mD); _mE.toArray(M.jaw.instanceMatrix.array, o);
+          // the flippers: from hanging by the flanks, out and up as it breaks the surface (one raised clear, one held out), waving a little
+          const lift = sstep(BN.lunge - 0.5, BN.lunge + 0.7, Ti) * (1 - sstep(BN.fall - 0.4, BN.fall + 1.2, Ti));
+          for (let s = 0; s < 2; s++) {
+            const sd = s ? 1 : -1, ra = lerp(-0.35, w.raise[s] + 0.1 * Math.sin(Ti * 1.7 + s * 2 + i), lift), sw = lerp(0.9, w.sweep[s], lift); w.fr[s] = ra;
+            const X = _v4.set(sd * Math.cos(ra) * Math.cos(sw), Math.sin(ra) * Math.cos(sw), -Math.sin(sw)), Zc = _v5.set(0, 0, 1); Zc.addScaledVector(X, -Zc.dot(X)).normalize();
+            const Y = _v6.crossVectors(Zc, X), q = SH[s];
+            _mC.set(X.x, Y.x, Zc.x, q[0], X.y, Y.y, Zc.y, q[1], X.z, Y.z, Zc.z, q[2], 0, 0, 0, 1); _mD.copy(_mA).multiply(_mC); _mD.toArray(M.flip.instanceMatrix.array, (i * 2 + s) * 16);
+            const d = _mD.elements; w.sh[s][0] = d[12]; w.sh[s][1] = d[13]; w.sh[s][2] = d[14];
+            w.tip[s][0] = d[12] + d[0] * geo.flipLen; w.tip[s][1] = d[13] + d[1] * geo.flipLen; w.tip[s][2] = d[14] + d[2] * geo.flipLen;
           }
+          if (first && Ti > BN.lunge - 1.1 && Ti < BN.fall + 1.6) water(w, Ti, dt);
         } else {
           herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
-          for (const k of LUNGE_PARTS) writeHidden(M[k].instanceMatrix.array, o);
+          writeHidden(M.body.instanceMatrix.array, o); writeHidden(M.jaw.instanceMatrix.array, o); writeHidden(M.flip.instanceMatrix.array, i * 32); writeHidden(M.flip.instanceMatrix.array, i * 32 + 16);
         }
       }
       if (T >= BN.lunge && !lungeHeard) { lungeHeard = true; K.sound.whaleCall(K.vol(C.x, C.z, 500) * 0.6); }
-      for (const k of LUNGE_PARTS) M[k].instanceMatrix.needsUpdate = true;
-      herd.flush(); parts.update(dt); rings.update(dt, K.ocean, t);
+      for (const k in M) M[k].instanceMatrix.needsUpdate = true;
+      herd.flush(); fx.update(dt, K.surf); rings.update(dt, K.ocean, t);
       if (first) lastT = T;
       return true;
     },
     dispose() {
-      BALL_SOURCES.delete(ballSrc); herd.dispose(); parts.dispose(); rings.dispose();
-      for (const k of LUNGE_PARTS) { K.scene.remove(M[k]); M[k].dispose?.(); geo[k].dispose(); } mat.dispose();
+      BALL_SOURCES.delete(ballSrc); herd.dispose(); fx.dispose(); rings.dispose();
+      for (const k in M) { K.scene.remove(M[k]); M[k].dispose?.(); } geo.body.dispose(); geo.jaw.dispose(); geo.flipper.dispose();
     },
-    /** Tests and the north gate: where the show is, how far on, and each whale's height and jaw. */
-    get debug() { return { x: C.x, z: C.z, RR, n, T: K.clock() - startClock, ball: ballOn, whales: W.map((w) => ({ x: +w.x.toFixed(2), z: +w.z.toFixed(2), yaw: +w.yaw.toFixed(3), y: +w.y.toFixed(2), open: +w.open.toFixed(2), puff: +w.puff.toFixed(2), pitch: +w.pitch.toFixed(3), pa: +w.pa.toFixed(3), delay: +w.delay.toFixed(2), lunging: w.lunging })), parts: parts.live }; },
+    /** Tests and the north gate: where the show is, how far on, and each whale's height, jaw and flippers (sh: each flipper's root,
+     *  tip: its tip, in the world), and how much water is drawn (parts: every quad; foam: the patches lying on the sea). */
+    get debug() { return { x: C.x, z: C.z, RR, n, L, T: K.clock() - startClock, ball: ballOn, whales: W.map((w) => ({ x: +w.x.toFixed(2), z: +w.z.toFixed(2), yaw: +w.yaw.toFixed(3), y: +w.y.toFixed(2), open: +w.open.toFixed(2), puff: +w.puff.toFixed(2), pitch: +w.pitch.toFixed(3), roll: +w.roll.toFixed(3), pa: +w.pa.toFixed(3), delay: +w.delay.toFixed(2), lunging: w.lunging, side: w.side,
+      sh: w.sh.map((p) => p.map((v) => +v.toFixed(2))), tip: w.tip.map((p) => p.map((v) => +v.toFixed(2))) })), parts: fx.live, foam: fx.foam }; },
   };
   return E;
 }

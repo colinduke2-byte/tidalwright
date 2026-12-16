@@ -3098,3 +3098,14 @@ Big animals in the north. Branch wip/p13-2.3-animals, on top of task 1.4.
   whether seals slip off at the right distance, the frame rate during a bout.
 - Not done: the eider and eagle have no encyclopedia or field-notes pages beyond their bird facts; the region encounters are not on
   the journal's encounter list.
+- The lunge and the colony (third pass). The lunge model is three vertex-coloured pieces on one material (`lungeGeometry`: body with
+  the flat knobbed upper jaw, palate and baleen; the lower jaw as a pleated pouch, dark along the lip, brim-full inside; one flipper
+  drawn twice, rooted at `shoulder(side)`), about 6,500 triangles a whale. The white water is `WaterFx`: one mesh of quads (foam
+  patches lying on the sea, spray, mist, herring), no spheres; the net's flat rings are gone, each whale keeps one splash ring. A bout
+  at the lunge draws 9 calls and about 40,000 triangles. Puffin Stack's crowd (`colonyCrowd` in birds.js, `crowd` on the colony in
+  life.js) is rock shelves at eight heights with their whitewash, 554 guillemots in rows, 170 kittiwakes on nests, 70 puffins by
+  burrows on the turf rim (one mesh, built over about ten frames, the slowest under 16 ms in node) and 260 birds in the air flown by
+  a shader (a second mesh): 2 calls, about 41,500 triangles. Both sets of programs are on the north's warm list
+  (`encounterNorthWarm`, `colonyWarm`). The colony's ledge birds are drawn 1.8 times life size so they show from a boat.
+- Still weak there: a lower jaw lying flat can read as a clinker hull from some sides; at 150 m the lunge is a dark cluster with
+  spray; the whitewash under the shelves is partly inside the cliff's face mesh; few puffins show on the turf from close.

@@ -201,6 +201,7 @@ const met = (where, hour, mode, secs, id, day) => { const r = encRig({ day, hour
   const r = encRig({ day: b.day, hour: b.start - 0.02, x: b.x + 60, z: b.z, mode: 'helm' });
   const balls = []; let maxY = -99, maxOpen = 0, maxParts = 0, ring = false, ball = false, said = [];
   const breach = [], slant = [];   // per whale: when its head first breaks the surface, and its pitch then
+  const root = [], span = []; let foamMax = 0, lungeParts = 0, bodyLen = 0;   // per whale: how far each flipper's root is from the whale's own middle, and each flipper's length
   r.player.say = (t) => said.push(t);
   for (let i = 0; i < 140; i++) {
     r.step(0.5, 0.5);
@@ -208,6 +209,11 @@ const met = (where, hour, mode, secs, id, day) => { const r = encRig({ day, hour
     const D = E.debug; maxParts = Math.max(maxParts, D.parts);
     if (D.T > 9 && D.T < 14) ring = ring || D.parts > 40;
     D.whales.forEach((w, k) => { maxY = Math.max(maxY, w.y); maxOpen = Math.max(maxOpen, w.open); if (breach[k] == null && w.lunging && w.y > -2.5 && w.open > 0.5) { breach[k] = D.T; slant[k] = w.pitch; } });
+    bodyLen = D.L;
+    if (D.T > 14.5 && D.T < 18.5) { foamMax = Math.max(foamMax, D.foam); lungeParts = Math.max(lungeParts, D.parts); }
+    D.whales.forEach((w, k) => { if (!w.lunging || w.open < 0.5) return; for (let sd = 0; sd < 2; sd++) {
+      root.push(Math.hypot(w.sh[sd][0] - w.x, w.sh[sd][1] - w.y, w.sh[sd][2] - w.z) / D.L);
+      span.push(Math.hypot(w.tip[sd][0] - w.sh[sd][0], w.tip[sd][1] - w.sh[sd][1], w.tip[sd][2] - w.sh[sd][2]) / D.L); } });
     balls.length = 0; for (const f of BD.BALL_SOURCES) f(r.boat.position.x, r.boat.position.z, balls); if (balls.length) ball = true;
   }
   ok('the bubble net starts for a boat near the bout', r.starts.some(([id]) => id === 'bubblenet'), r.starts);
@@ -215,6 +221,17 @@ const met = (where, hour, mode, secs, id, day) => { const r = encRig({ day, hour
   ok('the whales lunge up through it with their jaws open', maxY > -1.5 && maxOpen > 0.9, { maxY, maxOpen });
   ok('each lunges at a slant (30 to 60 degrees, a lateral one lower), not upright', slant.length >= 3 && slant.every((p) => p > 0.44 && p < 1.06), slant);
   ok('they break the surface at different moments and angles, not as a row', breach.length >= 3 && Math.max(...breach) - Math.min(...breach) >= 0.9 && Math.max(...slant) - Math.min(...slant) > 0.08, { breach, slant });
+  ok('they all break the surface within about two seconds of the first', Math.max(...breach) - Math.min(...breach) <= 2.6, breach);
+  ok('each flipper is rooted on its whale\'s side behind the jaw (within the body\'s girth of its middle), never adrift', root.length >= 12 && Math.max(...root) < 0.2, { n: root.length, max: Math.max(...root) });
+  ok('each flipper is long, about a third of the body', span.every((v) => v > 0.27 && v < 0.36), { min: Math.min(...span), max: Math.max(...span) });
+  {
+    const G = EN.lungeGeometry(bodyLen), bp = G.body.getAttribute('position'); let worst = 0;
+    for (const sd of [-1, 1]) { const q = G.shoulder(sd); let near = 1e9; for (let i = 0; i < bp.count; i++) near = Math.min(near, Math.hypot(bp.getX(i) - q[0], bp.getY(i) - q[1], bp.getZ(i) - q[2])); worst = Math.max(worst, near / bodyLen); }
+    ok('the model: the flipper\'s root sits at the body\'s skin, a third of the way back', worst < 0.03, { worst });
+    const tris = (g) => (g.index ? g.index.count : g.getAttribute('position').count) / 3, t3 = tris(G.body) + tris(G.jaw) + 2 * tris(G.flipper);
+    ok('the model: a lunging whale is under 7,000 triangles, each part vertex-coloured (one material)', t3 < 7000 && [G.body, G.jaw, G.flipper].every((g) => !!g.getAttribute('color')), { t3 });
+  }
+  ok('the white water is flat patches and thin spray, drawn as one mesh of quads within its pool', foamMax > 20 && lungeParts > 200 && lungeParts <= 2600, { foamMax, lungeParts });
   ok('the gulls get a bait ball over the net while it runs, and none after', ball && BD.BALL_SOURCES.size === 0 && !r.enc.active.includes('bubblenet'), { sources: BD.BALL_SOURCES.size, active: r.enc.active });
   ok('the player is told what it is the first time', said.some((s) => /ring of bubbles/.test(s)), said);
   r.enc.dispose();
@@ -272,11 +289,39 @@ const met = (where, hour, mode, secs, id, day) => { const r = encRig({ day, hour
   const state = createGameState(); state.newGame(); state.g.time = DAY_SECONDS * 0.5;
   const birds = BD.createBirds({ scene, world, ocean, camera, state });
   birds.update(0.6, 1, { x: C.x + 300, y: 0, z: C.z }, 'helm');
+  // (the visual pass: a colony with a crowd is placed over a few frames, in slices of a few milliseconds, not in the one it comes
+  // near in; the slices are timed here so no frame carries the whole build)
+  let frames = 1, slowest = 0;
+  for (; frames < 400 && !(birds._test.regionCols.get(C.id)?.crowd); frames++) { const f0 = performance.now(); birds.update(0.016, 1 + frames * 0.016, { x: C.x + 300, y: 0, z: C.z }, 'helm'); slowest = Math.max(slowest, performance.now() - f0); }
   const Bc = birds._test.regionCols.get(C.id), nests = Bc ? Bc.nests : [];
   const SKs = LY.SKERRIES.stack;
   ok('the colony is placed when you come near Puffin Stack', !!Bc && Bc.agents.length > 40, { agents: Bc?.agents.length });
   ok('its nests are on the stack (land, within its radius)', nests.length >= 20 && nests.every((N) => world.groundAt(N.x, N.z) > 2 && Math.hypot(N.x - SKs.x, N.z - SKs.z) < SKs.rad + 10), { nests: nests.length });
   ok('puffins on the turf cap, guillemots and kittiwakes on the cliffs', !!Bc && ['puffin', 'guillemot', 'kittiwake'].every((id) => Bc.agents.some((a) => a.B.id === id)));
+  // the crowd: the ledges are real rock shelves on the cliff, the birds stand on them, and they are in view from a boat
+  const W = Bc && Bc.crowd, g = world.groundAt;
+  ok('the colony\'s crowd is placed over several frames, none carrying the whole build (under 30 ms each)', !!W && frames > 3 && slowest < 30, { frames, slowestMs: +slowest.toFixed(1) });
+  if (W) {
+    const by = {}; for (const q of W.sites) by[q.id] = (by[q.id] || 0) + 1;
+    ok('hundreds of birds on the stack: lines of guillemots, kittiwakes on nests, puffins on the turf', by.guillemot >= 400 && by.kittiwake >= 120 && by.puffin >= 50, by);
+    const tiers = new Set(W.ledges.map((q) => Math.round(q.y / 5)));
+    ok('the ledges are rock shelves on the cliff face at many heights, all round the stack', W.ledges.length >= 80 && tiers.size >= 6 && W.ledges.every((q) => q.y > 5 && q.y < SKs.top && q.pts.every(([a, r]) => Math.abs(g(C.x + Math.sin(a) * r, C.z + Math.cos(a) * r) - q.y) < 1.2)), { ledges: W.ledges.length, tiers: tiers.size });
+    // every ledge bird stands on its shelf: within the shelf's depth of the cliff at its height, above the rock (never inside it)
+    const onShelf = W.sites.filter((q) => q.ledge >= 0).map((q) => { const L = W.ledges[q.ledge], d = q.r - W.surfR(q.a, q.y, q.r - W.out); return { d, y: q.y - L.y, in: g(q.x, q.z) > q.y + 0.05, w: L.w }; });
+    ok('every ledge bird stands on its shelf on solid cliff (on the shelf\'s top, within its depth of the rock, not inside it)', onShelf.length > 600 && onShelf.every((o) => o.y === 0 && !o.in && o.d > 0.2 && o.d < W.out + o.w + 0.35), { birds: onShelf.length, off: onShelf.filter((o) => !(o.y === 0 && !o.in && o.d > 0.2 && o.d < W.out + o.w + 0.35)).length, depth: [Math.min(...onShelf.map((o) => o.d)).toFixed(2), Math.max(...onShelf.map((o) => o.d)).toFixed(2)] });
+    ok('the puffins stand on the turf at the cap\'s rim (on the ground, near the top)', W.sites.filter((q) => q.id === 'puffin').every((q) => Math.abs(g(q.x, q.z) - q.y) < 0.05 && q.y > SKs.top - 6));
+    // in view from the sea: from a boat 80 m and 150 m off the rock on the bird's own side, nothing of the stack is in the way
+    const foot = SKs.rad * 0.8, clear = (q, off) => { const bx = C.x + Math.sin(q.a) * (foot + off), bz = C.z + Math.cos(q.a) * (foot + off); for (let k = 1; k < 48; k++) { const f = k / 48; if (g(q.x + (bx - q.x) * f, q.z + (bz - q.z) * f) > q.y + 0.3 + (3 - q.y - 0.3) * f) return false; } return true; };
+    const seen = [80, 150].map((off) => W.sites.filter((q) => clear(q, off)).length / W.sites.length);
+    ok('the crowd is in view from a boat 80 m and 150 m off (over 95% of it, each bird from its own side)', seen.every((v) => v > 0.95), seen.map((v) => +v.toFixed(3)));
+    // one bearing: a boat off the seaward side sees a good part of the colony at once
+    const front = W.sites.filter((q) => Math.cos(q.a - C.th) > 0.3).length;
+    ok('a boat off one side has hundreds of birds facing it', front > 200, { front });
+    ok('the colony\'s own birds stand on the crowd\'s places (the ledges and the turf rim), not doubled by it', W.used.size >= 30 && Bc.nests.every((N) => [...W.used].some((q) => q.x === N.x && q.z === N.z)), { own: W.used.size });
+    const tris = W.mesh.geometry.index.count / 3, air = W.airMesh ? W.airMesh.geometry.index.count / 3 : 0;
+    ok('the crowd is two meshes (the cliff, the air), within its budget', W.mesh.isMesh && !!W.airMesh && tris < 60000 && air < 2000 && scene.getObjectByName('colony-crowd') === W.mesh, { cliffTris: tris, airTris: air });
+    ok('birds in the air round the stack and out to sea and back', W.air().length >= 100 && W.air().some((q) => q[0] === 1) && W.air().some((q) => q[0] === 0));
+  }
   for (let i = 0; i < 200; i++) birds.update(0.1, 1 + i * 0.1, { x: C.x + 300, y: 0, z: C.z }, 'helm');
   ok('the colony lives (stepped, no errors)', birds.stats.agents >= Bc.agents.length && errors.length === 0, { agents: birds.stats.agents });
   const Eg = L.colonies.find((c) => c.id === 'fjord-eagles-mouth');
