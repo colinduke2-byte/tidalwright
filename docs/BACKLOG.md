@@ -2938,3 +2938,6 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
   olive-brown near and green further off, darker than home's forest; the colours in kelp.js are lighter than the plants' real
   ones to make up for the low light 12 m down and may want tuning by eye. The forest has no colliders: its stones are small
   (under 1.2 m), and the north has no hook in the diver's collision chain away from home.
+## Phase 13 coop test fix
+
+`tests/region/coral-coop-node.mjs` failed three checks on main. Two (the steamer's money find) were already failing at 4216be8: the test took `W0.pick[0]`, which is the pearl shell crate since task 2.6 landed the real finds, not money. It now picks the money find (the stoker's tin) by kind. The third came from Phase 13 task 1.5: the fjord boat (north yard) legitimately carries four, so the check now says the outrigger is the only home or coral boat with a limit and the fjord boat is the only north one. The game code is unchanged.

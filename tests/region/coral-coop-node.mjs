@@ -296,9 +296,9 @@ globalThis.document = DOC;
 {
   // a stand-in pick point on the steamer (task 2.6's stoker's tin, in the stern half's shaft tunnel) while 2.6 is not on main
   const W0 = P.atlas.wrecks.find((w) => w.id === 'coral-steamer');
-  const had = W0.pick;
-  if (!had) W0.pick = [{ id: 'standin-tin', kind: 'money', amount: 40, part: 'stern', x: -0.3, y: 1.95, z: -16.5, label: 'open the stoker\'s tin' }];
-  const pickId = `coral-steamer/${W0.pick[0].id}`;
+  const had = W0.pick && W0.pick.some((q) => q.kind === 'money');
+  if (!had) (W0.pick = W0.pick || []).push({ id: 'standin-tin', kind: 'money', amount: 40, part: 'stern', x: -0.3, y: 1.95, z: -16.5, label: 'open the stoker\'s tin' });
+  const pickId = `coral-steamer/${W0.pick.find((q) => q.kind === 'money').id}`; // the money find (the stoker's tin), whichever place it sits in the list
   const pageOf = (day) => {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 5000);
     const state = { g: { day }, bag: [], money: 0, saves: 0, addLoot(item) { this.bag.push(item); return 'bag'; }, bagFull() { return false; }, addMoney(n) { this.money += n; }, save() { this.saves++; }, emit() {}, on() {} };
@@ -329,12 +329,14 @@ globalThis.document = DOC;
   const g1 = Gp.take(), g2 = Gp.take();
   ok('a guest finds it still there and takes it for itself, once', g1 && !g2 && Gp.state.money === 40 && Gp.state.g.found[pickId] === DAYS[2], { g1, g2, money: Gp.state.money });
   Gp.dispose();
-  if (!had) delete W0.pick;
+  if (!had) W0.pick = W0.pick.filter((q) => q.id !== 'standin-tin');
 }
 
 // ---- 9. room aboard -------------------------------------------------------------------------------------------------------------------
 ok('the words for a boat that takes two', roomText({ n: 2, name: 'Reef outrigger' }) === 'The reef outrigger takes two, and both places are taken. There is no room aboard for you.', roomText({ n: 2, name: 'Reef outrigger' }));
-ok('the reef outrigger takes two; every other boat as many as she has places, as before (home unchanged)', TIERS.find((t) => t.id === 'outrigger')?.carries === 2 && TIERS.filter((t) => t.carries).map((t) => t.id).join() === 'outrigger', TIERS.filter((t) => t.carries).map((t) => t.id));
+ok('the reef outrigger takes two; every other boat as many as she has places, as before (home unchanged)', TIERS.find((t) => t.id === 'outrigger')?.carries === 2 && TIERS.filter((t) => t.carries && t.regionYard !== 'north').map((t) => t.id).join() === 'outrigger', TIERS.filter((t) => t.carries && t.regionYard !== 'north').map((t) => t.id));
+// Phase 13 task 1.5: the north yard's fjord boat is the only other boat with a limit (four), and no home-sold or coral-sold boat other than the outrigger has one
+ok('the fjord boat (the north yard\'s) takes four; no other boat has a carry limit', TIERS.find((t) => t.id === 'fjordboat')?.carries === 4 && TIERS.find((t) => t.id === 'fjordboat')?.regionYard === 'north' && TIERS.filter((t) => t.carries).map((t) => t.id).join() === 'outrigger,fjordboat', TIERS.filter((t) => t.carries).map((t) => [t.id, t.carries, t.regionYard]));
 
 R.setRegion(HOME);
 console.error = cerr;
