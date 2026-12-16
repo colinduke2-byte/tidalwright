@@ -400,6 +400,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     animState,                                          // { transit: kind or null, u, fromSeat, toSeat, grounded, knocked, vy, clip }
     fishing: null,                                      // index.html may set this to the fishing module so the arms follow the rod (else window.__tw.fishing)
     knockOverboard,                                     // (dx, dz) => true if a wave threw us off the boat (only from 'helm' or 'crew')
+    chill: null,                                        // coldwater.js: { meter, breath, swim, full } while cold, else null (breath and swim multipliers)
     indoors: false,                                     // cabins.js: below deck in a cabin (mode 'crew'): no spear, no jumping over the side, no waves
     puppet: null,                                       // cliffdive.js: { move(dt, t, st) -> true while it flies the body itself, pose(root) after the pose }
     setMode, update,
@@ -1177,7 +1178,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
 
   function updateSwim(dt, t, input, want) {
-    const k = input.keys ?? NO_KEYS, mult = stat('swimSpeed', 1), has = want.lengthSq() > 0.01;
+    const k = input.keys ?? NO_KEYS, mult = stat('swimSpeed', 1) * (player.chill ? player.chill.swim : 1), has = want.lengthSq() > 0.01;   // (chill: cold water, coldwater.js; null where the water does not chill)
     let dive = player.mode === 'dive';
     const sea = ocean.heightAt(position.x, position.z, t);
     // how fast the surface under us is rising or falling (reset after a teleport)
@@ -1216,7 +1217,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       velocity.x = fx * vf + fz * vs; velocity.z = fz * vf - fx * vs;
     }
     if (!dive) {
-      if (down && player.breath > 0.25) { startDuck(t); dive = true; }
+      if (down && player.breath > 0.25 && !(player.chill && player.chill.full)) { startDuck(t); dive = true; }   // (too cold: no going under again, coldwater.js)
       else {
         if (down && player.message !== CATCH_BREATH) player.say(CATCH_BREATH, t);
         // waves: you slide a little down the face of each one, so a swell carries you to and fro
@@ -1247,7 +1248,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     SW.g = g;
     if (dive) {
       SW.slF = SW.slS = 0;
-      if (player.breath <= 0) st.forceUp = true;
+      if (player.breath <= 0 || (player.chill && player.chill.full)) st.forceUp = true;   // (chill.full: too cold to stay in, coldwater.js turns you for the surface)
       const depth = sea - position.y, vk = Math.sqrt(mult);
       if (SW.sinkT > 0) SW.sinkT -= dt;
       if (SW.duckT > 0) {
@@ -1537,7 +1538,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // breath: lasts state.stat('breathSeconds'); sprinting underwater burns it half again as fast
     if (mode === 'dive' && position.y < -0.45 && !(player.airAt && player.airAt(position))) {   // airAt: an air pocket (the diving bell)
       const burn = (isFast(input) && want.lengthSq() > 0.01 ? 1.5 : 1) * (player.burnK ? player.burnK() : 1);   // (burnK: deep gear, dive.js)
-      player.breath = Math.max(0, player.breath - dt * burn / (player.breathSeconds ? player.breathSeconds() : stat('breathSeconds', 45)));
+      player.breath = Math.max(0, player.breath - dt * burn / ((player.breathSeconds ? player.breathSeconds() : stat('breathSeconds', 45)) * (player.chill ? player.chill.breath : 1)));   // (chill: cold water shortens it)
       if (player.breath <= 0 && !st.forceUp) { st.forceUp = true; player.say('Out of breath. Kicking for the surface.', t); }
       if (player.breath < 0.3 && !st.lowAirSaid) { st.lowAirSaid = true; player.say('Low on air. Head up for a breath.', t); }
       // a few bubbles from the mouth now and then; more often when the air runs low
