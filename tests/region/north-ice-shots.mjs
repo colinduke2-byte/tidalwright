@@ -1,7 +1,8 @@
 // Pictures of the cold north's ice (Phase 13 task 2.2) -> p13shots/ice/. One headless browser, a few minutes on software GL, run alone:
 //   flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/region/north-ice-shots.mjs [names,comma]
 // berg-near (a big berg from the water, 90 m off), berg-under (its keel from a diver at 14 m), berg-boat (from the helm of a boat
-// lying off it), bergs-fjord (up the fjord from Ravenhithe's anchorage), calving-fall and calving-wave (at the Ice Wall).
+// lying off it), bergs-fjord (up the fjord from 700 m below a berg, with bergs-fjord-off: the same with the ice hidden),
+// calving-fall, calving-wave and calving-wave-off (at the Ice Wall, the wave 12 s on, then the same with the ice hidden).
 // Prints each picture's draw calls and triangles, the near models built, and any console errors.
 import { open } from '../dive/harness.mjs';
 import { mkdirSync } from 'fs';
@@ -34,14 +35,20 @@ if (want('berg-boat')) {
   await h.ev(([bx, bz, L]) => { const tw = __tw, x = bx - 70 - L * 0.5, z = bz - 40; __twTeleport(x, z, 'helm', null, Math.atan2(bx - x, bz - z), 0.05); tw.boat.position.set(x, 0, z); tw.boat.heading = Math.atan2(bx - x, bz - z) - 0.5; tw.boat.speed = 0; for (let i = 0; i < 8; i++) tw.advance(0.5); }, [b.x, b.z, b.L]);
   await shot('berg-boat');
 }
-if (want('bergs-fjord')) { const F = P.ice.fjord, x = S.harbour.x, z = S.harbour.z; await settle(x, z, 'swim', 0, Math.atan2(F.d.x, F.d.z), 0.0); await shot('bergs-fjord'); }
+const hideIce = (on) => h.ev((on) => __tw.regionLoader.regions.get('north').sys.ice.hide(on), on);
+if (want('bergs-fjord')) {
+  b = await pick(); const F = P.ice.fjord, at = F.at(Math.max(300, b.s - 700), 0), x = at.x, z = at.z;
+  await settle(x, z, 'swim', 0, toward(x, z), 0.0); await shot('bergs-fjord');
+  await hideIce(true); await h.go(x, 0, z, toward(x, z), 0.0, 0.2, 'swim'); await shot('bergs-fjord-off'); await hideIce(false);
+}
 if (want('calving')) {
   const F = P.ice.fjord, front = F.at(F.len - 12, 0), x = front.x - F.d.x * 420, z = front.z - F.d.z * 420, yaw = Math.atan2(F.d.x, F.d.z);
   const c = await h.ev(() => { const tw = __tw, I = tw.regionLoader.regions.get('north').sys.ice, now = (tw.state.g.day - 1) * 1200 + tw.state.g.time; let j = Math.ceil(now / I.clock.every); while (I.clock.calving(j).t < now + 10) j++; return I.clock.calving(j); });
   await settle(x, z, 'swim', 0, yaw + 0.25 * Math.sign(c.u || 1) * 0, 0.02);
   await h.ev(([t]) => { const tw = __tw; tw.state.g.time = t - (tw.state.g.day - 1) * 1200; }, [c.t + 3.2]);
   await h.go(x, 0, z, yaw, 0.02, 0.4, 'swim'); await shot('calving-fall');
-  await h.ev(([t]) => { const tw = __tw; tw.state.g.time = t - (tw.state.g.day - 1) * 1200; }, [c.t + 5 + 22]);
-  await h.go(x, 0, z, yaw, 0.12, 0.4, 'swim'); await shot('calving-wave');
+  await h.ev(([t]) => { const tw = __tw; tw.state.g.time = t - (tw.state.g.day - 1) * 1200; }, [c.t + 5 + 12]);
+  await h.go(x, 0, z, yaw, 0.06, 0.2, 'swim'); await shot('calving-wave');
+  await hideIce(true); await h.go(x, 0, z, yaw, 0.06, 0.05, 'swim'); await shot('calving-wave-off'); await hideIce(false);
 }
 await h.close();

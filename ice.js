@@ -15,11 +15,13 @@
 //   the schedule  for each berg (its spec and the times it grounds, floats off and is gone) is worked out once by marching its
 //                 path in 20 s steps against the seabed, then cached: the same numbers for everyone.
 //
-// The look: a real berg, not a regular shape. Each is an icosphere pushed into a boxy, dome, tabular, wedge or pinnacled body
-// above water and a larger, rounder, melted keel below it (several times deeper than it stands), cut by flat planes where it broke
-// (fresh blue facets), grooved with crevasses that show blue in their cracks, banded with blue streaks of refrozen meltwater, with
-// a notch worn at the waterline and a pale turquoise glow below it. Flat-shaded triangles in the shore kit's vertex-coloured
-// materials, so no new program. Near (within nearIn, at most nearMax at once): the full berg, about 1300 to 5000 triangles, built
+// The look: a real berg, not a regular shape. Each is an icosphere laid over a plan and a height field: a lopsided waterline outline
+// with bays bitten out of it, walls undercut by a wave-cut notch at the waterline that lean and taper to a worn, rounded rim, and a
+// top that is a tabular berg's stepped plateau, a dome, a sloping wedge, a block with a shoulder or a shelf with pinnacles. Below it a
+// larger, lumpy keel (several times deeper than it stands) broken by flat planes. White to pale blue by facing and height, blue in
+// the shade, the undercuts and the crevasses, a wet sheen and a soft turquoise notch at the waterline, a pale turquoise glow below:
+// the colour is worked out at each corner and blended across each flat-shaded facet. The shore kit's vertex-coloured materials, so
+// no new program. Near (within nearIn, at most nearMax at once): the full berg, about 1300 to 5000 triangles, built
 // over several frames through the frame-build ledger (lod.js frameBudget, taker 'north-ice'), never 30 ms in one. Far: the part
 // above water at a lower detail (about 160 triangles), one draw call each.
 //
@@ -202,65 +204,80 @@ const SPHERES = new Map();
 const sphere = (d) => { let s = SPHERES.get(d); if (!s) { s = icosphere(d); SPHERES.set(d, s); } return s; };
 /** How much brighter than lit ice the keel is drawn: the light it gathers under water (vertex colours above 1 in the same material). */
 export const GLOW = 2.3;
+/** How much brighter the far model's ice is drawn, so a berg 300 m to 1.5 km off reads pale against the fjord's dark walls. */
+export const FAR_LIFT = 1.18;
 const n3 = (x, y, z) => (N(x + z * 0.71, y - z * 0.37) + N(y + 5.1, z - x * 0.53) + N(z - 9.2, x + y * 0.29)) / 3;
 
 /**
  * Berg q's body as a generator: yields between its steps (shape, faces, geometry) when `pace` says the slice is spent. detail:
  * the icosphere's (2 far, 3 or 4 near). aboveOnly: drop the triangles wholly under 2 m of water (the far model). Returns
  * { geometry, tris }. In the berg's own frame: x along its length, y up from the waterline, metres at its new size.
+ *
+ * The shape is an icosphere laid over a plan and a height field, not a box: each corner's bearing finds the waterline outline
+ * there (a lopsided, squarish or rounded curve with bays bitten out of it), the band round the sphere's middle becomes the walls
+ * (undercut by a wave-cut notch at the waterline, bulging a little above it, leaning and tapering to the rim) and the cap
+ * becomes the top (a height field: a tabular berg's stepped top with its rim worn round, a dome, a sloping wedge, a block with
+ * a shoulder, or a low shelf with one to three pinnacles). Below water a lumpy keel, wider than the waterline and broken by a few
+ * flat planes. The colour is worked out at each corner and blended across each facet (flat-shaded facets, smooth colour).
  */
 export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
   const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
-  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cutA = new Float32Array(nv), cav = new Float32Array(nv);
-  const { a, b, H, D, type } = q, size = Math.max(a, b), nDn = 2.3;
-  // Above water the berg is broken ice: one or two convex blocks, each the meet of a dozen and more planes (flat facets with sharp
-  // edges), the second a tower or shoulder standing up off the first; where they meet is a hollow that shows blue. The planes
-  // reach a random share of a lopsided box (its own reach on each side), so no two are alike. Below water it is a wider keel,
-  // rounder and lumpy where the sea has melted it, broken by a few planes of its own.
-  const kx = [mix(0.7, 1, r()), mix(0.7, 1, r())], kz = [mix(0.7, 1, r()), mix(0.7, 1, r())]; kx[r() < 0.5 ? 0 : 1] = 1; kz[r() < 0.5 ? 0 : 1] = 1;
-  const boxSup = (n, sx, sy, sz, cx = 0, cz = 0) => (n.x > 0 ? kx[0] : kx[1]) * sx * Math.abs(n.x) + Math.max(0, n.y) * sy + (n.z > 0 ? kz[0] : kz[1]) * sz * Math.abs(n.z) + cx * n.x + cz * n.z;
-  const unit = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
-  const piece = (sx, sy, sz, cx, cz, nPl, fLo, fHi) => {
-    const pl = [];
-    for (let i = 0; i < nPl; i++) {
-      const th = r() * TAU, ny = i < 3 ? mix(0.5, 0.92, r()) : mix(-0.25, 0.65, r()), h = Math.sqrt(Math.max(0, 1 - ny * ny)), n = unit(Math.cos(th) * h, ny, Math.sin(th) * h);
-      pl.push({ ...n, d: Math.max(0.12 * Math.min(sx, sz), mix(fLo, fHi, r()) * boxSup(n, sx, sy, sz, cx, cz)), fresh: r() < 0.25 });
-    }
-    const t0 = r() * TAU;   // walls all round, so no ray runs out far: six at about the box's reach, leaning in or out a little
-    for (let i = 0; i < 6; i++) { const th = t0 + i * TAU / 6 + (r() - 0.5) * 0.5, n = unit(Math.cos(th), mix(-0.12, 0.32, r()), Math.sin(th)); pl.push({ ...n, d: Math.max(0.12 * Math.min(sx, sz), mix(0.82, 1, r()) * boxSup(n, sx, sy, sz, cx, cz)), fresh: false }); }
-    pl.push({ x: 0, y: 1, z: 0, d: sy * mix(1.0, 1.12, r()), fresh: false });   // nothing stands higher than the piece
-    return pl;
+  const sp = sphere(detail), nv = sp.v.length / 3, nf = sp.f.length / 3, r = mulberry(q.seed + 17), pos = new Float32Array(nv * 3), cav = new Float32Array(nv);
+  const { a, b, H, D, type } = q, size = Math.max(a, b), nDn = 2.3, o = r() * 50;
+  const pn = (th, f, s = 0) => 1.6 * n3(Math.cos(th) * f + o + s, Math.sin(th) * f - o * 0.7, s * 0.37 + o * 0.13);   // noise round the berg
+  const wrap = (x) => x - TAU * Math.floor((x + Math.PI) / TAU);
+  // the plan: the waterline's outline, lopsided (its own reach on each side), squarer for a tabular berg, with bays bitten out
+  const kx = [mix(0.72, 1, r()), mix(0.72, 1, r())], kz = [mix(0.72, 1, r()), mix(0.72, 1, r())]; kx[r() < 0.5 ? 0 : 1] = 1; kz[r() < 0.5 ? 0 : 1] = 1;
+  const pe = type === 'tabular' ? 3 : type === 'blocky' ? 2.5 : 2.05, rough = mix(0.1, 0.18, r());
+  const bays = [0, 1, 2].slice(0, 1 + Math.floor(r() * 3)).map(() => ({ th: r() * TAU, w: mix(0.25, 0.5, r()), d: mix(0.1, 0.22, r()) }));
+  const plan = (th) => {
+    const c = Math.cos(th), s = Math.sin(th), ax = (c >= 0 ? kx[0] : kx[1]) * a, bz = (s >= 0 ? kz[0] : kz[1]) * b;
+    let R = 1 / Math.pow(Math.pow(Math.abs(c) / ax, pe) + Math.pow(Math.abs(s) / bz, pe), 1 / pe);
+    R *= 1 + rough * pn(th, 1.2) + 0.05 * pn(th, 4.5, 7);
+    for (const B of bays) R *= 1 - B.d * Math.pow(Math.max(0, 1 - Math.abs(wrap(th - B.th)) / B.w), 2);
+    return R;
   };
-  const pieces = [];
-  if (type === 'tabular') { const pl = piece(a, H, b, 0, 0, 14, 0.78, 0.97); pl.push({ x: 0, y: 1, z: 0, d: H * 0.9, fresh: false }); pieces.push(pl.filter((P) => P.y < 0.55 || P.y > 0.99)); }
-  else if (type === 'dome') pieces.push(piece(a, H, b, 0, 0, 26, 0.84, 1.0));
-  else if (type === 'wedge') { const pl = piece(a, H, b, 0, 0, 16, 0.7, 0.95), th = r() * TAU; pl.push({ ...unit(Math.cos(th) * 0.9, 1, Math.sin(th) * 0.9), d: H * 0.55, fresh: true }); pieces.push(pl); }
-  else pieces.push(piece(a, H * (type === 'pinnacle' ? 0.55 : 0.8), b, 0, 0, 17, 0.62, 0.95));
-  if (type === 'pinnacle' || type === 'blocky') for (let i = 0, n = type === 'pinnacle' ? 1 + (r() < 0.5 ? 1 : 0) : 1 + (r() < 0.35 ? 1 : 0); i < n; i++) {   // a tower or a shoulder off the main block
-    const th = r() * TAU, off = mix(0.15, 0.4, r()), cx = Math.cos(th) * a * off, cz = Math.sin(th) * b * off;
-    pieces.push(piece(a * mix(0.3, 0.5, r()), H * (type === 'pinnacle' ? mix(0.85, 1.05, r()) : mix(0.9, 1.05, r())), b * mix(0.3, 0.5, r()), cx, cz, 12, 0.7, 1.0));
-  }
-  const reachOf = (pl, dx, dy, dz) => { let t = 1e9, f = null; for (const P of pl) { const c = dx * P.x + dy * P.y + dz * P.z; if (c > 1e-4) { const u = P.d / c; if (u < t) { t = u; f = P; } } } return [t, f]; };
+  // the walls: their reach at height share u (0 the waterline, 1 the rim), as a share of the outline; the notch, a bulge, a taper
+  const notchD = mix(0.1, 0.16, r()), lean = { x: (r() - 0.5) * 0.22, z: (r() - 0.5) * 0.22 };
+  const prof = (u) => 1 - notchD * (1 - sm(0, 0.18, u)) + 0.04 * sm(0.1, 0.35, u) - 0.09 * sm(0.45, 1, u);
+  // the top: a height field over the plan (rho 0 the middle, 1 the rim), as a share of H
+  const tdir = r() * TAU, tilt = { x: (r() - 0.5) * 0.3, z: (r() - 0.5) * 0.3 }, terr = { c: mix(-0.15, 0.35, r()), h: mix(0.72, 0.86, r()) };
+  const rim = type === 'dome' ? 0 : mix(0.18, 0.32, r());
+  const peaks = [];
+  if (type === 'pinnacle') { const n = 1 + Math.floor(r() * 3); for (let i = 0; i < n; i++) { const th = r() * TAU, d = i ? mix(0.3, 0.6, r()) : mix(0, 0.3, r()); peaks.push({ x: Math.cos(th) * d, z: Math.sin(th) * d, r: i ? mix(0.3, 0.5, r()) : mix(0.5, 0.75, r()), h: i ? mix(0.5, 0.78, r()) : mix(0.92, 1, r()), p: mix(1.1, 1.6, r()) }); } }
+  if (type === 'blocky') { const th = r() * TAU, d = mix(0.15, 0.4, r()); peaks.push({ x: Math.cos(th) * d, z: Math.sin(th) * d, r: mix(0.45, 0.65, r()), h: 1, p: 0.45 }); }
+  const top = (rho, th) => {
+    const px = rho * Math.cos(th), pz = rho * Math.sin(th), along = px * Math.cos(tdir) + pz * Math.sin(tdir);
+    const bump = 0.065 * n3(px * 2.6 + o, pz * 2.6, o * 0.5) * 1.6 + 0.03 * n3(px * 6.5 + o, pz * 6.5, 3) * 1.6;   // (a worn top, never a level line)
+    let h;
+    if (type === 'dome') h = Math.pow(Math.max(0, 1 - rho * rho), 0.5) * (0.92 + 0.08 * Math.cos(rho * 3)) + bump * 1.6;
+    else {
+      let base = type === 'wedge' ? 0.4 + 0.6 * clamp(0.5 + 0.65 * along, 0, 1) : type === 'pinnacle' ? 0.38 : type === 'blocky' ? 0.86 : 1;
+      base *= 1 + tilt.x * px + tilt.z * pz;
+      if (type === 'tabular' || type === 'blocky') base *= mix(1, terr.h, sm(terr.c - 0.07, terr.c + 0.07, along));   // the step down
+      for (const P of peaks) { const d = Math.hypot(px - P.x, pz - P.z) / P.r; if (d < 1) base = Math.max(base, P.h * Math.pow(1 - d * d, P.p)); }
+      h = base * (1 - rim * Math.pow(sm(0.6, 1, rho), 1.3)) + bump;
+    }
+    return Math.max(0.1, h) * H;
+  };
   const under = [];
   for (let i = 0; i < 7; i++) { const th = r() * TAU, ny = -(0.15 + r() * 0.6), l = Math.hypot(1, ny); under.push({ x: Math.cos(th) / l, y: ny / l, z: Math.sin(th) / l, f: mix(0.72, 0.92, r()) }); }
-  const bands = [0, 1].map(() => { const th = r() * TAU, tilt = mix(0.2, 0.7, r()); return { x: Math.cos(th) * tilt, y: 1, z: Math.sin(th) * tilt, o: mix(-0.1, 0.6, r()) * H, w: mix(0.25, 0.6, r()) }; });
-  const notch = mix(0.6, 1.5, r()), o = r() * 50, grooveF = mix(4, 8, r()), grooveD = mix(0.8, 1.8, r());
-  const lean = { x: (r() - 0.5) * 0.3, z: (r() - 0.5) * 0.3 };
+  const grooveF = mix(4, 8, r()), grooveD = mix(0.6, 1.4, r()), eS = 0.62;
   // 1. the body
   for (let i = 0; i < nv; i++) {
-    const dx = sp.v[i * 3], dy = sp.v[i * 3 + 1], dz = sp.v[i * 3 + 2];
+    const dx = sp.v[i * 3], dy = sp.v[i * 3 + 1], dz = sp.v[i * 3 + 2], th = Math.atan2(dz, dx), Rp = plan(th);
     let x, y, z;
-    if (dy >= 0) {   // above: the farthest of the blocks along this ray
-      let t = 0, fr = false; for (const pl of pieces) { const [u, P] = reachOf(pl, dx, dy, dz); if (u > t) { t = u; fr = !!(P && P.fresh); } }
-      t = Math.min(t, 1.15 * Math.max(a, b, H));
-      x = dx * t; y = dy * t; z = dz * t; if (fr) cutA[i] = 1;
-      x += lean.x * a * y / H; z += lean.z * b * y / H;
-    } else {         // below: the keel, wider than the waterline and lumpy
+    if (dy >= 0) {
+      const e = Math.asin(Math.min(1, dy));
+      let R;
+      if (e < eS) { const u = e / eS; y = u * top(1, th); R = Rp * prof(u); }                         // the walls
+      else { const rho = 1 - (e - eS) / (Math.PI / 2 - eS); y = top(rho, th); R = rho * Rp * prof(1); }   // the top
+      x = Math.cos(th) * R + lean.x * y; z = Math.sin(th) * R + lean.z * y;
+    } else {         // below: the keel, wider than the waterline and lumpy, meeting the notch just under the surface
       const s0 = Math.pow(Math.pow(Math.abs(dx), nDn) + Math.pow(Math.abs(dy), nDn) + Math.pow(Math.abs(dz), nDn), 1 / nDn);
       const bulge = 1 + 0.3 * Math.sin(Math.PI * Math.min(1, -dy / s0 * 1.15)), lump = 1 + 0.16 * n3(dx * 1.7 + o, dy * 1.7, dz * 1.7) + 0.07 * n3(dx * 4.1, dy * 4.1 + o, dz * 4.1);
       x = dx / s0 * a * (dx >= 0 ? kx[0] : kx[1]) * bulge * lump; y = dy / s0 * D; z = dz / s0 * b * (dz >= 0 ? kz[0] : kz[1]) * bulge * lump;
-      // the waterline: the keel meets the blocks' outline just under the surface
-      if (dy > -0.12) { const [t] = pieces.map((pl) => reachOf(pl, dx, 0.001, dz)).reduce((m, v) => (v[0] > m[0] ? v : m)); const k = sm(-0.12, -0.02, dy); x = mix(x, dx * t * 1.05, k); z = mix(z, dz * t * 1.05, k); }
+      if (dy > -0.14) { const k = sm(-0.14, -0.02, dy), R = Rp * prof(0); x = mix(x, Math.cos(th) * R, k); z = mix(z, Math.sin(th) * R, k); }
     }
     pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
     if ((i & 255) === 255) yield* step();
@@ -279,53 +296,61 @@ export function* bergGen(q, detail = 3, aboveOnly = false, pace = null) {
     yield* step();
   }
   yield* step();
-  // 3. crevasses (clefts down the faces above water), the notch the waves have worn at the waterline, a little roughness
+  // 3. crevasses down the walls, and the walls' and top's lumps (bigger than the facets, so the facets sit at many angles)
   for (let i = 0; i < nv; i++) {
     let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-    const hr = Math.hypot(x / a, z / b) || 1, ux = x / a / hr, uz = z / b / hr, th = Math.atan2(uz, ux), dy = sp.v[i * 3 + 1];
-    let push = 0.005 * size * n3(sp.v[i * 3] * 7.3, dy * 7.3 - o, sp.v[i * 3 + 2] * 7.3);
-    if (y > 0.8) { const g = 1 - Math.abs(N(th * grooveF + o, y * 0.05 + o * 0.3)); push -= grooveD * Math.pow(g, 34) * sm(0.8, 3, y) * (1 - sm(0.8, 1, Math.abs(dy))); }
-    if (y > -2 && y < 1.8) push -= notch * (1 - Math.pow((y + 0.1) / 1.9, 2));
+    const hr = Math.hypot(x, z) || 1, ux = x / hr, uz = z / hr, th = Math.atan2(uz, ux), dy = sp.v[i * 3 + 1], wall = dy >= 0 && Math.asin(Math.min(1, dy)) < eS;
+    let push = 0.004 * size * n3(sp.v[i * 3] * 7.3, dy * 7.3 - o, sp.v[i * 3 + 2] * 7.3);
+    if (dy >= 0) push += 0.03 * size * n3(sp.v[i * 3] * 2.6 + o, dy * 2.6, sp.v[i * 3 + 2] * 2.6 - o) * 1.6;
+    if (wall && y > 0.8) { const g = 1 - Math.abs(N(th * grooveF + o, y * 0.05 + o * 0.3)); push -= grooveD * Math.pow(g, 30) * sm(0.8, 3, y); }
     x += ux * push; z += uz * push;
+    if (dy >= 0 && !wall) pos[i * 3 + 1] = y + 0.012 * size * n3(x * 0.3 + o, z * 0.3, 9);
     pos[i * 3] = x; pos[i * 3 + 2] = z;
     if ((i & 511) === 511) yield* step();
   }
   yield* step();
-  // 4. how hollow each corner is (the mean of its neighbours, outward of it, in metres): the cracks and hollows show blue
+  // 4. how hollow each corner is (the mean of its neighbours, outward of it, in metres), and its smoothed normal
+  const sn = new Float32Array(nv * 3);
   { const sum = new Float32Array(nv * 3), cnt = new Float32Array(nv);
     for (let f = 0; f < nf; f++) for (let e = 0; e < 3; e++) { const i = sp.f[f * 3 + e], j = sp.f[f * 3 + (e + 1) % 3]; for (const [u, w] of [[i, j], [j, i]]) { sum[u * 3] += pos[w * 3]; sum[u * 3 + 1] += pos[w * 3 + 1]; sum[u * 3 + 2] += pos[w * 3 + 2]; cnt[u]++; } }
-    for (let i = 0; i < nv; i++) { const ox = sp.v[i * 3], oy = sp.v[i * 3 + 1], oz = sp.v[i * 3 + 2]; cav[i] = (sum[i * 3] / cnt[i] - pos[i * 3]) * ox + (sum[i * 3 + 1] / cnt[i] - pos[i * 3 + 1]) * oy + (sum[i * 3 + 2] / cnt[i] - pos[i * 3 + 2]) * oz; } }
+    for (let i = 0; i < nv; i++) { const ox = sp.v[i * 3], oy = sp.v[i * 3 + 1], oz = sp.v[i * 3 + 2]; cav[i] = (sum[i * 3] / cnt[i] - pos[i * 3]) * ox + (sum[i * 3 + 1] / cnt[i] - pos[i * 3 + 1]) * oy + (sum[i * 3 + 2] / cnt[i] - pos[i * 3 + 2]) * oz; }
+    for (let f = 0; f < nf; f++) {
+      const i0 = sp.f[f * 3] * 3, i1 = sp.f[f * 3 + 1] * 3, i2 = sp.f[f * 3 + 2] * 3;
+      const ax = pos[i1] - pos[i0], ay = pos[i1 + 1] - pos[i0 + 1], az = pos[i1 + 2] - pos[i0 + 2], bx = pos[i2] - pos[i0], by = pos[i2 + 1] - pos[i0 + 1], bz = pos[i2 + 2] - pos[i0 + 2];
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      for (const i of [i0, i1, i2]) { sn[i] += nx; sn[i + 1] += ny; sn[i + 2] += nz; }
+    }
+    for (let i = 0; i < nv; i++) { const l = Math.hypot(sn[i * 3], sn[i * 3 + 1], sn[i * 3 + 2]) || 1; sn[i * 3] /= l; sn[i * 3 + 1] /= l; sn[i * 3 + 2] /= l; } }
   yield* step();
-  // the faces, coloured by where they are, which way they face (one tone a facet) and how hollow they lie
-  const P2 = [], C2 = [], tc = new THREE.Color();
-  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), cs = size / 20;
+  // 5. the colour at each corner: white to pale blue by facing and height, blue in the shade and the cracks, a wet sheen and a
+  // soft turquoise notch at the waterline, the turquoise glow below. Every change is a smooth function, so no zigzag at a facet.
+  const vc = new Float32Array(nv * 3), ta = new THREE.Color(), tb = new THREE.Color(), cs = size / 20;
+  for (let i = 0; i < nv; i++) {
+    const y = pos[i * 3 + 1], ny = sn[i * 3 + 1], hol = cav[i] / cs;
+    ta.copy(COL.face).lerp(COL.snow, sm(0.3, 0.85, ny));                                  // tops and ledges snow-white
+    ta.lerp(COL.shade, 0.8 * sm(0.0, -0.55, ny));                                          // undercuts, facing down: blue shade
+    ta.lerp(COL.shade, 0.3 * sm(H * 0.45, 0.5, y) * (1 - sm(0.3, 0.8, ny)));               // the lower walls a little bluer
+    const dry = sm(0.6, 2.2, y);                                                           // (no crack blue in the wet notch)
+    ta.lerp(COL.crack, 0.85 * sm(0.35, 0.8, hol) * dry).lerp(COL.deep, 0.6 * sm(0.8, 1.6, hol) * dry);   // cracks and hollows
+    ta.lerp(COL.wet, 0.45 * sm(2.4, 0.4, y));                                              // the wet sheen near the water
+    ta.lerp(COL.wet, 0.6 * sm(0.9, -0.2, y) * (1 - sm(-0.6, -2.4, y)));                    // the notch, soft turquoise
+    const dd = clamp(-y / D, 0, 1);
+    tb.copy(COL.glow).lerp(COL.under, sm(0.03, 0.4, dd)).lerp(COL.keel, sm(0.4, 1, dd)).lerp(COL.glow, 0.35 * sm(0.3, 0.7, ny));
+    const w = sm(-0.6, -2.6, y), k = mix(aboveOnly ? FAR_LIFT : 1, GLOW, w);   // (the far model a shade brighter: it stays a pale shape in the haze)
+    ta.lerp(tb, w);
+    vc[i * 3] = ta.r * k; vc[i * 3 + 1] = ta.g * k; vc[i * 3 + 2] = ta.b * k;
+  }
+  yield* step();
+  // the faces: not indexed, so each keeps its own flat normal (the facets); a faint tone of its own by which way it faces
+  const P2 = [], C2 = [], e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
   for (let f = 0; f < nf; f++) {
     const i0 = sp.f[f * 3], i1 = sp.f[f * 3 + 1], i2 = sp.f[f * 3 + 2];
-    const y0 = pos[i0 * 3 + 1], y1 = pos[i1 * 3 + 1], y2 = pos[i2 * 3 + 1], cy = (y0 + y1 + y2) / 3;
+    const y0 = pos[i0 * 3 + 1], y1 = pos[i1 * 3 + 1], y2 = pos[i2 * 3 + 1];
     if (aboveOnly && Math.max(y0, y1, y2) < -2) continue;
     e1.set(pos[i1 * 3] - pos[i0 * 3], y1 - y0, pos[i1 * 3 + 2] - pos[i0 * 3 + 2]); e2.set(pos[i2 * 3] - pos[i0 * 3], y2 - y0, pos[i2 * 3 + 2] - pos[i0 * 3 + 2]);
-    nn.crossVectors(e1, e2).normalize(); const ny = nn.y;
-    const cut = (cutA[i0] + cutA[i1] + cutA[i2]) / 3, hol = (cav[i0] + cav[i1] + cav[i2]) / 3 / cs;
-    const j = 1 + 0.035 * N(Math.round(nn.x * 6) * 1.7 + Math.round(nn.z * 6) * 0.9, Math.round(ny * 6) * 1.3 + o);   // one tone a facet
-    const cx = (pos[i0 * 3] + pos[i1 * 3] + pos[i2 * 3]) / 3, cz = (pos[i0 * 3 + 2] + pos[i1 * 3 + 2] + pos[i2 * 3 + 2]) / 3;
-    let k = 1;
-    if (cy > 1.2) {
-      tc.copy(COL.face);
-      if (ny > 0.55) tc.lerp(COL.snow, sm(0.55, 0.9, ny));                              // tops: snow-white
-      if (ny < -0.2) tc.lerp(COL.shade, sm(-0.2, -0.7, ny) * 0.7);                       // overhangs: in their own blue shade
-      tc.lerp(COL.fresh, cut * 0.6 * (1 - sm(0.6, 0.9, ny)));                            // fresh breaks: bluer
-      for (const Bd of bands) { const d = Math.abs(cx * Bd.x * 0.02 + cy * Bd.y + cz * Bd.z * 0.02 - Bd.o); if (d < Bd.w && ny < 0.6) tc.lerp(COL.band, 0.55 * (1 - d / Bd.w)); }
-      if (hol > 0.22) tc.lerp(hol > 0.6 ? COL.deep : COL.crack, sm(0.22, 0.6, hol) * 0.9);   // blue in the cracks and hollows
-    } else if (cy > -2.2) {
-      tc.copy(COL.wet).lerp(COL.shade, 0.25 * sm(1.2, -0.5, cy));                        // the worn notch at the waterline
-      if (hol > 0.22) tc.lerp(COL.crack, 0.5);
-    } else {
-      const dd = clamp(-cy / D, 0, 1);                                                    // under water: a pale turquoise glow
-      tc.copy(COL.glow).lerp(COL.under, sm(0.03, 0.4, dd)).lerp(COL.keel, sm(0.4, 1, dd));
-      if (ny > 0.3) tc.lerp(COL.glow, 0.35);
-      k = GLOW;
-    }
-    for (const i of [i0, i1, i2]) { P2.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); C2.push(tc.r * j * k, tc.g * j * k, tc.b * j * k); }
+    nn.crossVectors(e1, e2).normalize();
+    const j = 1 + 0.03 * N(Math.round(nn.x * 6) * 1.7 + Math.round(nn.z * 6) * 0.9, Math.round(nn.y * 6) * 1.3 + o);
+    for (const i of [i0, i1, i2]) { P2.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); C2.push(vc[i * 3] * j, vc[i * 3 + 1] * j, vc[i * 3 + 2] * j); }
     if ((f & 511) === 511) yield* step();
   }
   yield* step();
@@ -353,12 +378,13 @@ function splashGeometry() {
   }
   return b.geometry();
 }
-const RING_N = 96;
+const RING_N = 128, RING_P = [[-1, -0.25, 0], [-0.35, 0.55, 1], [-0.1, 1, 1], [0.12, 0.92, 1], [0.32, 0.35, 1], [1, -0.25, 0]];   // the wave's cross-section: [share of its half-width, share of its height, foam]
 function ringGeometry() {
-  const g = new THREE.BufferGeometry(), n = RING_N * 12;
+  const g = new THREE.BufferGeometry(), per = (RING_P.length - 1) * 6, n = RING_N * per;
   g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  const c = new Float32Array(n * 3), foam = S.C('#eef7fa'), sea = S.C('#9fc4cf');
-  for (let i = 0; i < RING_N; i++) for (let k = 0; k < 12; k++) { const C = [1, 4, 5, 6, 9, 10].includes(k) ? foam : sea; c.set([C.r, C.g, C.b], (i * 12 + k) * 3); }   // (the crest white, its feet grey-blue)
+  const c = new Float32Array(n * 3), foam = S.C('#f6fbfd'), sea = S.C('#a9cfd8');
+  let k = 0;   // one colour a vertex, in the order the update writes them
+  for (let i = 0; i < RING_N; i++) for (let s = 0; s < RING_P.length - 1; s++) for (const v of [0, 1, 2, 2, 1, 3]) { const C = RING_P[s + (v === 1 || v === 3 ? 1 : 0)][2] ? foam : sea; c.set([C.r * 1.15, C.g * 1.15, C.b * 1.15], k * 3); k++; }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
@@ -485,16 +511,20 @@ export function installIce(ctx = {}) {
       }
       if (age > FALL && R < W.reach && !ringOn && cam && dCam < 5000) {   // the wave: a ring of white water clipped to the water
         ringOn = true; show.ringR = R;
-        const A = W.amp * Math.exp(-R / W.decay), p = ringPos(), half = 4 + R * 0.015;
+        // drawn as a raised, moving foam line: taller than the swell for its first few hundred metres, then fading (the knock
+        // above keeps to W.amp and W.decay; this is only its look)
+        const A = W.amp * Math.exp(-R / W.decay), p = ringPos(), half = 6 + R * 0.02, lift = 0.3 + 3.5 * Math.exp(-R / 380);
         let k = 0;
-        const put = (x, z, lift) => { const g = groundAt(x, z), y = g > -0.6 ? -40 : (ocean && ocean.heightAt ? ocean.heightAt(x, z, wt) : 0) + lift; p.setXYZ(k++, x, y, z); };
+        const put = (x, z, l) => { const g = groundAt(x, z), y = g > -0.6 ? -40 : (ocean && ocean.heightAt ? ocean.heightAt(x, z, wt) : 0) + l; p.setXYZ(k++, x, y, z); };
         for (let i = 0; i < RING_N; i++) {
-          const a0 = (i / RING_N) * TAU, a1 = ((i + 1) / RING_N) * TAU, pts = [];
-          for (const a of [a0, a1]) for (const [dr, lift] of [[-half, -0.15], [0, 0.25 + A * 1.3], [half, -0.15]]) pts.push([fp.x + Math.sin(a) * (R + dr), fp.z + Math.cos(a) * (R + dr), lift]);
-          // two quads: inner foot to crest, crest to outer foot (a0: pts 0..2, a1: pts 3..5)
-          for (const [q0, q1, q2, q3] of [[0, 1, 3, 4], [1, 2, 4, 5]]) for (const v of [q0, q1, q2, q2, q1, q3]) put(pts[v][0], pts[v][1], pts[v][2]);
+          const a0 = (i / RING_N) * TAU, a1 = ((i + 1) / RING_N) * TAU, s0 = Math.sin(a0), c0 = Math.cos(a0), s1 = Math.sin(a1), c1 = Math.cos(a1);
+          for (let j = 0; j < RING_P.length - 1; j++) {
+            const P0 = RING_P[j], P1 = RING_P[j + 1], r0 = R + P0[0] * half, r1 = R + P1[0] * half, l0 = P0[1] * lift, l1 = P1[1] * lift;
+            const v = [[fp.x + s0 * r0, fp.z + c0 * r0, l0], [fp.x + s0 * r1, fp.z + c0 * r1, l1], [fp.x + s1 * r0, fp.z + c1 * r0, l0], [fp.x + s1 * r1, fp.z + c1 * r1, l1]];
+            for (const q of [0, 1, 2, 2, 1, 3]) put(v[q][0], v[q][1], v[q][2]);
+          }
         }
-        p.needsUpdate = true; show.ring.visible = A > 0.12;
+        p.needsUpdate = true; show.ring.visible = A > 0.05;
       }
     }
     if (show.built) { show.slab.visible = show.slab.visible && slabOn; show.splash.visible = show.splash.visible && splashOn; show.ring.visible = show.ring.visible && ringOn; }
