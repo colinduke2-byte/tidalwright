@@ -2979,3 +2979,23 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 - Ordinary skies: the dome is hidden on nights with no event, so a normal day, dusk, dawn and night render identically before and after
   (one page, same frame, the dome's order switched between -1000 and -100.7: equal hashes; the three event nights differ, as meant).
 
+## Phase 13: the Ice Wall look pass
+- The Ice Wall (regions/north/islands/fjordland.js `iceWallGen`, `iceWallPlan`) is one continuous tidewater cliff across the head of
+  Longfjord, no longer a row of slabs each with its own height and tint. Its line wanders 6 to 35 m out in front of the ice's ramp in
+  bays and buttresses; its top is 38 to 60 m, ragged with serac teeth, and seracs 5 to 14 m tall stand on the lip; 30 crevasse
+  grooves 5 to 51 m apart, 1 to 7.5 m deep, most only part way down, a quarter to the water; nine calving scars set back and deep blue.
+  Colour: white to pale blue, bluer low down, deep blue in the grooves and scars; the medial moraines run down it in grey-brown
+  streaks and the lateral ones at its ends; a dark wet band with an uneven top at the waterline; brash ice thickest at the foot.
+  The face is one smooth-shaded grid (the old one's flat-shaded columns read as slats under the toon light); it is merged with the
+  kit's flat blocks into the one mesh, in the kit's solid material (no new program).
+- The glacier's surface (the painter and the shape's `glacier`): crevasse fields across the flow in arcs bowed toward the front,
+  spaced by noise and in patches, densest over the last 300 m, slanting at the margins (`iceSurface`); from afar a field reads as a
+  bluer, greyer patch; snow bridges them up the valley (350 to 950 m behind the front); the medial moraines (`moraineAt`, the same
+  lines as on the face) wander and break up. The regular sine stripes are gone. The shape carves shallow troughs along the crevasses
+  and hummocks between them.
+- Boats: the face now stands up to 35 m out over the water, so it puts obstacles along its foot (`mesh.userData.face`).
+- Triangles: the near Ice Wall 20,444 (was 11,992), the island's near group 239,622 (was 231,170; under its 250,000); the far Ice
+  Wall 1,584 (was 1,616). Build: 30 to 75 ms of work in all, paced in 3 ms steps, the worst step 13 to 15 ms on a cold first run.
+- Tests: tests/region/north-islands.mjs (four new checks on the face and the crevasses).
+- Home changes: none. Coral changes: none (only fjordland.js changed, which only the north's package imports; trace IDENTICAL).
+- Left for Colin's PC: the face and the glacier by eye at speed, in sun from low angles (the toon bands on the bays and grooves).

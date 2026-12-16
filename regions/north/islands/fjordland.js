@@ -111,7 +111,9 @@ export function shape(I) {
   // the ice: from the water at the front's foot up to its top in 6 m (the Ice Wall mesh stands over that ramp), then the tongue's convex back
   function glacier(x, z, gg) {
     const a = gg.g, q = Math.min(1, Math.abs(gg.u) / Math.max(1, gg.hw));
-    const top = G.iceAt(a) + 11 * (1 - q * q) * sm(0, 220, a) + 1.4 * N(x * 0.07, z * 0.07) * sm(10, 60, a);
+    // the convex back, hummocks and the crevasses' troughs (iceSurface), smoothed over up the valley where snow bridges them
+    const I = iceSurface(x, z, a, gg.u / Math.max(1, gg.hw), gg.hw, G.sd);
+    const top = G.iceAt(a) + 11 * (1 - q * q) * sm(0, 220, a) + (1.4 * N(x * 0.07, z * 0.07) + 2.2 * N(x * 0.022 - 4, z * 0.022) * (1 - 0.7 * I.snow) - 2.4 * I.crev) * sm(10, 60, a);
     return a < 6 ? mix(seabed(x, z), top, sm(0, 6, a)) : top;
   }
   // the land: the lower of the outer coast's rise and the wall's rise from the channel (or from the ice beside the tongue)
@@ -157,7 +159,7 @@ function painter(G) {
   const K = {
     r1: S.C('#4a5057'), r2: S.C('#5a6169'), r3: S.C('#3b4148'), seam: S.C('#262b30'), wet: S.C('#22272b'), weed: S.C('#3d3a25'), stain: S.C('#2e3338'),
     warm: S.C('#5a5852'), scrub: S.C('#3f5a31'), grass: S.C('#5f7c43'), birch: S.C('#6b7f45'),
-    snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#4f88ad'), moraine: S.C('#55524e'),
+    snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#3f7aa3'), broken: S.C('#9fbccd'), moraine: S.C('#55524e'),
     heath: S.C('#5a4c3e'),
   };
   const tc = new THREE.Color(), P = G.P;
@@ -191,13 +193,16 @@ function painter(G) {
     let sk = sm(sl - 90, sl + 60, h + 50 * N(x * 0.012, z * 0.012)) * sm(1.25 + 0.2 * nB, 0.7, t);
     if (f.s > -200 && f.s < G.len + 200) sk = Math.max(sk, sm(0.6, 0.9, G.gully(f.s, side) + 0.12 * nB) * sm(130, 230, h + 40 * nA) * sm(1.9, 1.1, t) * sm(-0.2, 0.3, N(f.s * 0.04 + side, h * 0.012)));
     if (sk > 0) out.lerp(tc.copy(K.snowShade).lerp(K.snow, sm(0.3, 0.9, ny)), Math.min(1, sk * 1.15));
-    // the glacier tongue: white on its back, blue toward the front, crevasses across the flow, moraine stripes along its edges
+    // the glacier tongue: a broken, crevassed ice field, blue toward the front, rising up the valley into snow; crevasse fields across
+    // the flow in arcs (iceSurface), the medial moraines down it in broken grey-brown streaks (moraineAt), the lateral ones at its edges
     if (f.s > G.len - 30) {
       const a = f.s - G.len, hw = Math.max(1, G.hwG(Math.max(0, a))), cV = Math.abs(f.u) - hw;
       if (cV < 25) {
-        const crev = sm(0.82, 0.95, 0.5 + 0.5 * Math.sin(a * 0.33 + 3 * N(x * 0.01, z * 0.01))) * sm(0, 40, a) * (1 - sm(500, 900, a));
-        tc.copy(K.ice).lerp(K.iceBlue, (1 - sm(0, 260, a)) * 0.6).lerp(K.crev, crev * 0.75);
-        tc.lerp(K.moraine, sm(-60, -12, cV) * 0.8 + sm(0.06, 0.0, Math.abs(Math.abs(f.u) - hw * 0.35) / hw) * 0.35);
+        const q = f.u / hw, I = iceSurface(x, z, a, q, hw, G.sd);
+        // (a crevasse field reads from afar as a bluer, greyer patch; the crevasses themselves are drawn by the fine tiles near by)
+        tc.copy(K.ice).lerp(K.iceBlue, clamp((1 - sm(0, 300, a)) * 0.45 + 0.22 * I.tone, 0, 1)).lerp(K.broken, I.field * 0.35).lerp(K.crev, I.crev * 0.7);
+        tc.lerp(K.snow, I.snow * (1 - 0.6 * I.crev));
+        tc.lerp(K.moraine, Math.max(sm(-60, -12, cV) * 0.8 * (0.75 + 0.25 * nA), moraineAt(q, a, G.sd) * 0.7 * (1 - 0.6 * I.snow)));
         out.lerp(tc, sm(25, -15, cV));
       }
     }
@@ -257,82 +262,196 @@ export function splitShores(G, lines, len) {
 
 // ---- the Ice Wall -----------------------------------------------------------------------------------------------------------------
 const ICE_COL = {
-  deep: S.C('#1f5d86'), dirty: S.C('#7d857f'), grime: S.C('#5f6461'), face: S.C('#d3e6ef'), blue: S.C('#6aa6cf'), crev: S.C('#2c6d9c'),
-  top: S.C('#f4f8fb'), serac: S.C('#e6f1f7'), seracBlue: S.C('#9fcbe3'), brash: S.C('#eef5f8'),
+  under: S.C('#1f5d86'), wet: S.C('#4c616b'), wetDark: S.C('#3a4b53'), white: S.C('#e8f2f7'), pale: S.C('#bcdbea'), blue: S.C('#86bbdb'),
+  crev: S.C('#23608e'), scar: S.C('#4b94c6'), moraine: S.C('#776d61'), moraineDark: S.C('#5c554d'), top: S.C('#f4f8fb'),
+  serac: S.C('#e6f1f7'), seracBlue: S.C('#9fcbe3'), brash: S.C('#eef5f8'),
 };
+/** The medial moraines: where the ice from the side valleys joins, as fractions of the tongue's half width (q = u / hw), each with
+ *  its strength. The glacier's paint (the painter) and the Ice Wall's face read the same lines, so a streak on the surface runs on
+ *  down the face. */
+const MORAINES = [{ q: -0.36, k: 0.85, w: 0.085 }, { q: 0.34, k: 0.8, w: 0.075 }, { q: 0.07, k: 0.45, w: 0.045 }];
+/** How much of the medial moraines is at (q across the tongue, a m behind the front): 0..1, broken and wandering down the flow. */
+export function moraineAt(q, a, sd = 0) {
+  let m = 0;
+  for (const M of MORAINES) {
+    const c = M.q + 0.04 * N(a * 0.004 + M.q * 9, sd) + 0.015 * N(a * 0.02, M.q * 5 + sd);
+    m = Math.max(m, M.k * sm(M.w, M.w * 0.2, Math.abs(q - c)) * (0.6 + 0.4 * N(a * 0.012 + M.q * 3, 2.7 + sd)) * sm(-0.5, 0.05, N(a * 0.006 + M.q * 4, sd + 1.3)));
+  }
+  return m;
+}
 /**
- * The ice front: a broken tidewater face standing in front of the ice's ramp in the height field. It is cut into slabs 12 to 40 m
- * wide, each its own height (30 to 48 m), set back where a slab has calved or jutting out over a step above; deep blue clefts open at
- * irregular places between slabs; it is deep blue under the water, grimy grey at the tide, white and blue above, and its top runs
- * back into the ice. Seracs stand on the tongue behind it, fallen blocks and brash ice float at its foot. A Builder's geometry in
- * the kit's solid material (no program of its own). o: { ds (m between columns), rows, seracs, blocks, brash (how many), seed }.
- * Returns the mesh; mesh.userData.blocks lists the fallen blocks ({ x, z, r }) for the obstacles.
+ * The glacier's surface at (x, z), a m behind the front and q (u / hw) across the tongue: { crev (0..1, open crevasses), snow (0..1,
+ * up-valley into the snow), tone (-1..1, a slow blue-white shade) }. Crevasse fields lie across the flow in arcs bowed toward the front
+ * (the middle of the tongue runs fastest), spaced by noise, never in a regular rhythm; they come in patches and are densest over the
+ * last few hundred metres; at the margins they slant up-glacier. Up the valley snow bridges them over.
+ */
+export function iceSurface(x, z, a, q, hw, sd = 0) {
+  const w1 = N(x * 0.0035 + sd, z * 0.0035 - 1.7), aq = Math.min(1, Math.abs(q));
+  const aa = a + 0.55 * hw * (1 - aq * aq) + 55 * w1;   // the arcs
+  const field = Math.max(sm(-0.12, 0.3, N(aa * 0.005 + 7.1, q * 1.1 + sd)), sm(320, 100, a));
+  const wp = N(x * 0.012, z * 0.012);
+  const lines = Math.max(sm(0.84, 0.97, ridged(aa * 0.045 + 0.9 * wp, q * 0.9 + sd * 1.7)), sm(0.86, 0.97, ridged(aa * 0.1 + 1.6 * wp + 5, q * 1.7 - sd)) * sm(420, 120, a));
+  const marg = sm(0.6, 0.95, aq) * sm(0.85, 0.97, ridged((a - (1 - aq) * hw) * 0.05 + 0.5 * N(x * 0.02, z * 0.02), sd + 3 * q));
+  const snow = sm(350, 950, a + 140 * w1), open = sm(0, 30, a) * (1 - 0.8 * snow);
+  return { crev: Math.max(lines * field, marg) * open, field: field * open, snow, tone: N(x * 0.012 + 3.3, z * 0.012 - sd) };
+}
+
+/**
+ * The ice front: one continuous tidewater cliff across the head of the fjord, 38 to 60 m high (the seracs on its lip stand higher). In plan it
+ * wanders 6 to 35 m out in front of the ice's ramp in the height field, in bays and buttresses; its top is ragged with serac teeth; vertical crevasse
+ * grooves of uneven depth, width and spacing cut it, some from the top to the water, some only part way down; fresh calving scars are
+ * set back and deep blue. It is white and pale blue, bluer low down and in the grooves; the medial moraines (MORAINES) run down it in
+ * grey-brown streaks, the lateral ones at its ends; a dark wet band at the waterline; deep blue under the water. A cap runs back from
+ * its lip into the ice. Seracs stand on the lip and the tongue behind; fallen blocks and brash ice float at its foot, thickest close in.
+ * The face is one smooth-shaded grid (no slats between columns), the blocks the kit's flat-shaded ones; one mesh in the kit's solid
+ * material (no program of its own). o: { ds (m between columns), fine (insert the grooves' own columns), cap (rows of the cap),
+ * seracs, blocks, brash (how many), seed }.
+ * Returns the mesh; mesh.userData.blocks lists the fallen blocks and mesh.userData.face the face's foot ({ x, z, r }) for the obstacles.
  */
 export function iceWallMesh(G, H, o = {}) { return S.runToEnd(iceWallGen(G, H, o, null)); }
+/** The Ice Wall's plan (pure: no three.js): the front's line, its grooves, scars and top. Shared by the mesh and the tests. */
+export function iceWallPlan(G, seed = 7) {
+  const rng = mulberry(seed * 131 + 5), P = G.P, F = G.front, hw = G.hwH + 10, sd = seed * 0.37;
+  // the front's line: m out in front of the ramp (s = len - out), in bays and buttresses; it comes in to meet the rock at each end
+  const out = (v) => {
+    const e = sm(hw, hw - 70, Math.abs(v));
+    return 6 + e * Math.max(0, 15 + 16 * N(v * 0.0062 + sd, 2.1) + 6 * N(v * 0.021 - sd, 7.3) + 1.2 * N(v * 0.08, 1.9));
+  };
+  // grooves: crevasses down the face, spaced 5 to 55 m apart with no rhythm; c (m along), w (half width), d (depth), lo (how far
+  // down, as a fraction of the height: 0 to the water)
+  const grooves = [];
+  for (let v = -hw + 6 + rng() * 10; v < hw - 6;) {
+    grooves.push({ c: v, w: 0.9 + Math.pow(rng(), 1.4) * 3.6, d: 1 + Math.pow(rng(), 1.6) * 7, lo: rng() < 0.25 ? 0 : 0.25 + rng() * 0.6, ph: rng() * 9 });
+    v += 5 + Math.pow(rng(), 1.5) * 50;
+  }
+  // calving scars: fresh faces, set back and blue, some from the top down, some from the water up
+  const scars = [];
+  for (let i = 0; i < 9; i++) {
+    const c = (rng() - 0.5) * 2 * (hw - 40), w = 12 + rng() * 45, fromTop = rng() < 0.6;
+    scars.push({ c, w, y0: fromTop ? 8 + rng() * 25 : -2, y1: fromTop ? 99 : 14 + rng() * 22, d: 1.5 + rng() * 3.5, ph: rng() * 7 });   // (d: drawn, not yet read; the face sets each scar back 3 m)
+  }
+  const groove = (v, fy) => {
+    let g = 0;
+    for (const q of grooves) {
+      const w = q.w * (0.45 + 0.75 * fy), dv = Math.abs(v - q.c - 0.4 * q.w * N(fy * 2.2, q.ph));
+      if (dv < w) g = Math.max(g, q.d * sm(w, w * 0.15, dv) * sm(q.lo - 0.08, q.lo + 0.06, fy));
+    }
+    return g;
+  };
+  const scar = (v, y) => {
+    let k = 0;
+    for (const q of scars) {
+      const dv = Math.abs(v - q.c) + 4 * N(y * 0.06, q.ph);
+      if (dv < q.w / 2) k = Math.max(k, sm(q.w / 2, q.w / 2 - 6, dv) * sm(q.y0 - 3, q.y0 + 2, y) * sm(q.y1 + 3, q.y1 - 2, y));
+    }
+    return k;
+  };
+  // the top: 38 to about 65 m, ragged with serac teeth; a groove notches it
+  const top = (v) => {
+    const teeth = 14 * Math.pow(ridged(v * 0.06 + sd, 3.3), 2.5) * (0.25 + 0.75 * sm(-0.35, 0.4, N(v * 0.017, 9.1 + sd))) + 4 * Math.pow(ridged(v * 0.19 - sd, 1.7), 3);
+    return clamp(F + 3 + 8 * N(v * 0.007 + sd, 4.4) + 3 * N(v * 0.035, 6.2) + teeth - 0.8 * groove(v, 1), F - 2, F + 28);
+  };
+  return { P, F, hw, sd, out, grooves, scars, groove, scar, top };
+}
 /** iceWallMesh as a generator that yields through the kit's pace (the near build's). */
 export function* iceWallGen(G, H, o = {}, pace = null) {
-  const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
-  const ds = o.ds ?? 3, rows = o.rows ?? 7, rng = mulberry((o.seed ?? 7) * 131 + 5), b = new S.Builder(o.seed ?? 7), P = G.P, L = G.len, F = G.front;
-  const V3 = THREE.Vector3, tc = new THREE.Color(), hw = G.hwH + 10, cols = [];
-  const ground = (x, z) => H(x, z) ?? seabed(x, z);
-  // the slabs along the front, and the clefts between some of them
-  const slabs = [];
-  for (let v = -hw - 5; v < hw + 5;) {
-    const w = 8 + Math.pow(rng(), 1.3) * 48, h0 = clamp(F + (rng() - 0.45) * 17, F - 10, F + 8), h1 = clamp(h0 + (rng() - 0.5) * 12, F - 10, F + 8);
-    slabs.push({ v0: v, v1: v + w, h0, h1, top: Math.max(h0, h1), back: rng() < 0.4 ? 2 + rng() * 5 : rng() * 1.2, jut: rng() < 0.45 ? 2 + rng() * 5 : 0,
-      jutAt: 0.35 + rng() * 0.45, drop: rng() < 0.35 ? { at: 0.2 + rng() * 0.6, by: 4 + rng() * 8 } : null, tint: rng(),
-      cleft: slabs.length > 0 && rng() < 0.6, cw: 3 + rng() * 5, cd: 5 + rng() * 6 });
-    v += w;
-  }
-  const slabAt = (v) => slabs.find((q) => v < q.v1) || slabs[slabs.length - 1];
-  for (let v = -hw; v <= hw + 0.01; v += ds) {
-    const q = slabAt(v), e = Math.min(v - q.v0, q.v1 - v), u = (v - q.v0) / (q.v1 - q.v0), cl = q.cleft ? sm(q.cw, 0, v - q.v0) : 0;   // cl: in the cleft at the slab's start
-    const jag = 1.4 * N(v * 0.13, 5.5) + 0.6 * N(v * 0.5, 1.1), drop = q.drop && u > q.drop.at ? q.drop.by : 0;
-    const yTop = mix(q.h0, q.h1, u) - drop - 2 * sm(3, 0, e) + jag - cl * 8, foot = P.at(L - 8, v), yb = Math.max(ground(foot.x, foot.z), -95) - 2;
-    const col = [], wob = 1.2 * N(v * 0.09, 8.8);   // smooth along the front: no slat from one column to the next
-    for (let r = 0; r <= rows; r++) {
-      const f = r / rows, y = mix(yb, yTop, f);
-      let out = 8 + wob - q.back * sm(0.25, 0.9, f) + q.jut * sm(q.jutAt, q.jutAt + 0.06, f) - (drop ? 2.5 * sm(0.6, 1, f) : 0) - cl * q.cd + 0.8 * N(v * 0.25 + r * 1.7, y * 0.08) + (y < 0 ? 1.5 * (1 - f) : 0);
-      if (r === rows) out -= 2 + 1.2 * N(v * 0.2, 3.3);
-      const p = P.at(L - out, v); col.push(new V3(p.x, y, p.z));
+  const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } }, brk = function* () { if (pace) { yield; pace.resume(); } };   // brk: before a lump of work
+  const seed = o.seed ?? 7, ds = o.ds ?? 3, capN = o.cap ?? 4, rng = mulberry(seed * 977 + 3), b = new S.Builder(seed), L = G.len;
+  const W = iceWallPlan(G, seed), { P, hw, sd } = W, tc = new THREE.Color(), ground = (x, z) => H(x, z) ?? seabed(x, z);
+  // the columns: an even spacing, and each groove's own edges and middle when fine (so no groove falls between two columns)
+  let vs = []; for (let v = -hw; v <= hw + 0.01; v += ds) vs.push(v);
+  if (o.fine ?? true) for (const q of W.grooves) for (const k of [-1.15, -0.5, 0, 0.5, 1.15]) vs.push(q.c + k * q.w);
+  vs = vs.filter((v) => v >= -hw && v <= hw).sort((p, q) => p - q).filter((v, i, a) => !i || v - a[i - 1] > 0.35);
+  // the rows: under water, then up the face (closer at the waterline and the lip), then the cap back into the ice
+  const UP = o.rows ?? [0, 0.03, 0.08, 0.16, 0.27, 0.4, 0.53, 0.66, 0.78, 0.88, 0.95, 1], DOWN = o.under ?? 3;
+  const nr = DOWN + UP.length + capN, nc = vs.length, pos = new Float32Array(nc * nr * 3), col = new Float32Array(nc * nr * 3);
+  const capY = (v, t, yTop, yBack) => mix(yTop + 0.6, yBack, sm(0, 1, t)) + 1.6 * (1 - t) * N(v * 0.11 + t * 3, 5.1 + sd);
+  const lips = [], face = [];
+  for (let c = 0; c < nc; c++) {
+    const v = vs[c], o0 = W.out(v), yTop = W.top(v), foot = P.at(L - o0 - 2, v), yb = Math.max(ground(foot.x, foot.z), -95) - 2;
+    const back = 22 + 10 * N(v * 0.02, 3.7 + sd), bp = P.at(L + back, v), yBack = ground(bp.x, bp.z) - 0.8;
+    const lat = sm(hw - 45, hw - 5, Math.abs(v)), q0 = v / Math.max(1, G.hwH);
+    let i = c * nr;
+    const put = (s, y, cl) => { const p = P.at(s, v); pos[i * 3] = p.x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = p.z; col[i * 3] = cl.r; col[i * 3 + 1] = cl.g; col[i * 3 + 2] = cl.b; i++; };
+    // under water: deep blue, the face a little further out at its toe
+    for (let r = 0; r < DOWN; r++) { const y = mix(yb, -1.5, r / DOWN); put(L - o0 - 1.5 * (1 - r / DOWN) - 0.6 * N(v * 0.1, y * 0.1), y, tc.copy(ICE_COL.under).lerp(ICE_COL.wetDark, sm(-25, -1.5, y) * 0.5)); }
+    // the face
+    const wetTop = 3.4 + 1.6 * N(v * 0.045, 1.3) + 0.8 * N(v * 0.19, 4.2);
+    for (const g of UP) {
+      const y = mix(-1.5, yTop, g), fy = clamp(y / yTop, 0, 1), gr = W.groove(v, fy), sk = W.scar(v, y);
+      const rough = 1.1 * N(v * 0.12 + sd, y * 0.012) + 0.7 * N(v * 0.05, y * 0.02 - sd) + 0.3 * N(v * 0.5, y * 0.15);   // fluted: long down the face, short along it
+      const hang = 1.6 * sm(0.8, 0.97, fy) * sm(-0.1, 0.5, N(v * 0.03 + 4, 2.2));   // the lip overhangs a little in places
+      put(L - o0 - rough + gr + 3 * sk - hang + (g === 1 ? 1.2 : 0), y, faceColour(v, y, fy, gr, sk, wetTop, lat, q0));
     }
-    const back = P.at(L + 7, v); col.push(new V3(back.x, yTop - 1, back.z));   // the top runs back into the ice
-    cols.push({ col, q, cl });
+    // the cap: from the lip back into the ice, ragged
+    const lipS = L - o0 + 1.2;
+    for (let k = 1; k <= capN; k++) {
+      const t = k / capN;
+      put(mix(lipS, L + back, Math.pow(t, 1.3)), capY(v, t, yTop, yBack), tc.copy(ICE_COL.top).lerp(ICE_COL.pale, 0.25 * (1 - t) + 0.2 * Math.max(0, N(v * 0.05, t * 2))).lerp(ICE_COL.moraine, Math.max(moraineAt(q0, 0, sd), lat * 0.7) * 0.6));
+    }
+    lips.push({ v, o0, yTop, back, yBack });
+    if (c % 3 === 0) { const f = P.at(L - o0 + 3, v); face.push({ x: f.x, z: f.z, r: 5 }); }
     yield* step();
   }
-  const colAt = (q, cl) => (p) => {
-    if (p.y < -1) return tc.copy(ICE_COL.deep).lerp(ICE_COL.dirty, sm(-20, -1, p.y) * 0.4);
-    const band = 2.5 + 1.8 * N(p.x * 0.08, p.z * 0.08);   // the grimy band at the tide: uneven, not a level stripe
-    if (p.y < band) return tc.copy(ICE_COL.grime).lerp(ICE_COL.dirty, sm(-1, band, p.y));
-    tc.copy(ICE_COL.face).lerp(ICE_COL.blue, 0.1 + 0.6 * q.tint * sm(q.top, 6, p.y) + 0.3 * sm(0.15, 0.7, N(p.x * 0.11, p.y * 0.05 + q.tint * 9)));
-    tc.lerp(ICE_COL.crev, cl * 0.9);
-    return tc.lerp(ICE_COL.top, sm(q.top - 5, q.top + 0.5, p.y) * (1 - cl) * 0.8);
-  };
-  for (let i = 1; i < cols.length; i++) {
-    const A = cols[i - 1].col, B = cols[i].col, q = cols[i].q, cl = Math.max(cols[i - 1].cl, cols[i].cl);
-    for (let r = 0; r < A.length - 1; r++) { const g = new THREE.BufferGeometry().setFromPoints([A[r], A[r + 1], B[r], B[r], A[r + 1], B[r + 1]]); b.add(g, null, colAt(q, cl), { double: true }); g.dispose(); }
-    yield* step();
+  function faceColour(v, y, fy, gr, sk, wetTop, lat, q0) {
+    if (y < 0) return tc.copy(ICE_COL.wetDark).lerp(ICE_COL.under, sm(0, -6, y));
+    // white to pale blue, bluer low down; a slow shade that moves with height too (no column of its own colour)
+    tc.copy(ICE_COL.white).lerp(ICE_COL.pale, clamp(0.2 + 0.45 * sm(-0.35, 0.55, N(v * 0.011 + sd, y * 0.018)) + 0.3 * (1 - fy), 0, 1));
+    tc.lerp(ICE_COL.blue, 0.35 * sm(0.2, 0.7, N(v * 0.03 - sd, y * 0.04 + 2)));
+    tc.lerp(ICE_COL.scar, sk * 0.85);
+    tc.lerp(ICE_COL.crev, sm(0.3, 5.5, gr) * 0.9);   // a shallow groove only a shade bluer, a deep one deep blue
+    // the moraines down the face (wandering a little as they go down), the lateral ones at its ends
+    const m = Math.max(moraineAt(q0 + 0.01 * N(y * 0.04, v * 0.01), 0, sd) * (0.8 + 0.2 * N(y * 0.03, q0 * 7)), lat * (0.6 + 0.3 * N(y * 0.05, v * 0.05)));
+    tc.lerp(m > 0.5 ? ICE_COL.moraineDark : ICE_COL.moraine, m * (1 - 0.5 * sk) * 0.85);
+    tc.lerp(ICE_COL.top, sm(0.94, 1, fy) * 0.5 * (1 - sk));
+    // the wet band at the waterline, an uneven top
+    return tc.lerp(y < wetTop * 0.5 ? ICE_COL.wetDark : ICE_COL.wet, sm(wetTop, wetTop - 1.5, y) * 0.95);
   }
-  // seracs: big broken blocks on the tongue's back, most just behind the front, thinning out up the glacier
+  yield* brk();
+  const idx = [];
+  for (let c = 0; c < nc - 1; c++) for (let r = 0; r < nr - 1; r++) {
+    const a = c * nr + r, bb = (c + 1) * nr + r, c1 = a + 1, d = bb + 1;
+    idx.push(a, c1, bb, bb, c1, d);   // facing down the fjord (and up, on the cap)
+  }
+  yield* brk();
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); fg.setAttribute('color', new THREE.BufferAttribute(col, 3)); fg.setIndex(idx);
+  fg.computeVertexNormals();
+  yield* step();
+  // seracs: towers and broken blocks along the lip, and more on the tongue's back, thinning out up the glacier
   const n = o.seracs ?? 80;
   for (let i = 0; i < n; i++) {
-    const a = 3 + Math.pow(rng(), 2) * 220, v = (rng() - 0.5) * 2 * G.hwG(a) * 0.9, p = P.at(L + a, v), y = ground(p.x, p.z);
-    const w = 4 + rng() * 10 * (1 - a / 400), h = 4 + rng() * 9 * (1 - a / 300);
+    const onLip = i < n * 0.3, a = onLip ? rng() * 16 : 20 + Math.pow(rng(), 2) * 220, v = (rng() - 0.5) * 2 * G.hwG(Math.max(0, a)) * 0.92;
+    const l = lips[Math.min(lips.length - 1, Math.max(0, vs.findIndex((q) => q >= v)))];
+    const s = onLip ? L - l.o0 + 3 + a : L + a, p = P.at(s, v);
+    const t = clamp((s - (L - l.o0 + 1.2)) / (L + l.back - (L - l.o0 + 1.2)), 0, 1), y = s < L + l.back ? capY(v, t, l.yTop, l.yBack) : ground(p.x, p.z);
+    const w = (onLip ? 2.5 + rng() * 4.5 : 3 + rng() * 8) * (1 - Math.min(a, 380) / 400), h = (onLip ? 5 + rng() * 9 : 4 + rng() * 9) * (1 - Math.min(a, 280) / 300);
+    b.add(onLip || rng() < 0.35 ? S.unitIco : S.unitBox, S.mat(p.x, y + h * (onLip ? 0.05 : 0.2), p.z, (rng() - 0.5) * 0.5, rng() * TAU, (rng() - 0.5) * 0.5, w, h, w * (0.5 + rng() * 0.7)), tc.copy(ICE_COL.serac).lerp(ICE_COL.seracBlue, rng() * 0.7).lerp(ICE_COL.moraine, moraineAt(v / G.hwH, a, sd) * 0.5).clone());
     yield* step();
-    b.add(rng() < 0.3 ? S.unitIco : S.unitBox, S.mat(p.x, y + h * 0.25, p.z, (rng() - 0.5) * 0.6, rng() * TAU, (rng() - 0.5) * 0.6, w, h, w * (0.5 + rng() * 0.7)), tc.copy(ICE_COL.serac).lerp(ICE_COL.seracBlue, rng() * 0.7).clone());
   }
-  // fallen blocks and brash ice on the water at the foot, thinning out down the fjord
-  const blocks = [], nb = o.blocks ?? 18, nr = o.brash ?? 220;
-  for (let i = 0; i < nb + nr; i++) {
-    const big = i < nb, d = 10 + Math.pow(rng(), big ? 1.3 : 1.8) * (big ? 70 : 240), v = (rng() - 0.5) * 2 * (G.hwH - 15), p = P.at(L - d, v);
-    const w = big ? 4 + rng() * 7 : 0.6 + Math.pow(rng(), 2) * 3, h = big ? w * (0.5 + rng() * 0.5) : w * (0.3 + rng() * 0.3);
+  // fallen blocks and brash ice on the water at the foot, thickest close in and thinning out down the fjord
+  const blocks = [], nb = o.blocks ?? 18, nbr = o.brash ?? 220;
+  for (let i = 0; i < nb + nbr; i++) {
+    const big = i < nb, v = (rng() - 0.5) * 2 * (G.hwH - 15), d = (big ? 4 + Math.pow(rng(), 1.3) * 70 : 1 + Math.pow(rng(), 2.2) * 240), p = P.at(L - W.out(v) - d, v);
+    const w = big ? 4 + rng() * 7 : 0.5 + Math.pow(rng(), 2) * 3, h = big ? w * (0.5 + rng() * 0.5) : w * (0.3 + rng() * 0.3);
     b.add(big || rng() < 0.5 ? S.unitIco : S.unitBox, S.mat(p.x, h * (big ? 0.15 : 0.05), p.z, (rng() - 0.5) * 0.5, rng() * TAU, (rng() - 0.5) * 0.5, w, h, w * (0.6 + rng() * 0.5)),
       tc.copy(ICE_COL.brash).lerp(ICE_COL.seracBlue, rng() * (big ? 0.7 : 0.35)).clone());
     if (big) blocks.push({ x: p.x, z: p.z, r: w * 0.8 });
     yield* step();
   }
-  const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'north-ice-wall'; m.castShadow = true; m.receiveShadow = true;
-  m.userData.blocks = blocks; m.updateMatrix(); m.matrixAutoUpdate = false;
+  // one mesh: the smooth face and the kit's flat blocks
+  yield* brk();
+  const bg = b.geometry();
+  yield* brk();
+  const fn = fg.toNonIndexed(), geo = new THREE.BufferGeometry();
+  for (const k of ['position', 'color', 'normal']) {
+    const A = fn.attributes[k].array, B = bg.attributes[k].array, C = new Float32Array(A.length + B.length);
+    C.set(A); C.set(B, A.length); geo.setAttribute(k, new THREE.BufferAttribute(C, 3));
+  }
+  fg.dispose(); fn.dispose(); bg.dispose();
+  geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, S.mats().solid); m.name = 'north-ice-wall'; m.castShadow = true; m.receiveShadow = true;
+  m.userData.blocks = blocks; m.userData.face = face; m.updateMatrix(); m.matrixAutoUpdate = false;
   return m;
 }
 
@@ -461,8 +580,9 @@ export function* build(I, ctx) {
   }
   yield 'slopes';
   // the Ice Wall and the seracs on the tongue
-  const ice = yield* iceWallGen(G, H, { ds: 3, rows: 7, seracs: 110, blocks: 18, brash: 220, seed: I.seed || 7 }, pace); K.group.add(ice);
+  const ice = yield* iceWallGen(G, H, { ds: 3, seracs: 150, blocks: 18, brash: 360, seed: I.seed || 7 }, pace); K.group.add(ice);
   for (const q of ice.userData.blocks) obstacles.push(q);
+  for (const q of ice.userData.face) obstacles.push(q);   // the face, where it stands out over the water in front of the ice's ramp
   yield 'ice';
   // waterfalls down the deepest gullies
   const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) }));
@@ -492,7 +612,7 @@ export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, G = shp.plan;
   const lines = yield* coastLines(G, 40), outer = lines.filter((L) => !L.fjord);
-  const ice = iceWallMesh(G, H, { ds: 8, rows: 3, seracs: 18, blocks: 6, brash: 0, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
+  const ice = iceWallMesh(G, H, { ds: 9, fine: false, rows: [0, 0.12, 0.4, 0.7, 0.9, 1], under: 1, cap: 2, seracs: 24, blocks: 6, brash: 0, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
   const fur = S.farFur(I, shp, { kind: 'wind', count: 320, minH: 2.5, maxH: 220, slope: 0.75, colors: ['#2c4632', '#55704a'], rim: 0.8, lines: lines.filter((L) => L.fjord) });
   return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: fur ? [ice, fur] : [ice] });
 }

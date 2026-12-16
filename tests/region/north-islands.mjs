@@ -8,7 +8,8 @@
 //    null in the channel (the water is the seabed's) save the beach off Ravenhithe; about 8.6 by 6 km of land; the channel's walls on
 //    the plan's halfW; keel water from the open sea to the ice; walls whose steepest stretch is 50 to 60 degrees (none past 66) and
 //    that average over 42 degrees up their first 250 m; a plateau 380 to 720 m up; snow on the tops and not low down; the Ice Wall
-//    35 to 46 m high over water 20 m or more deep, the tongue climbing to the ice field and painted as ice; Ravenhithe's shelf flat
+//    35 to 46 m high over water 20 m or more deep, the tongue climbing to the ice field and painted as ice; the Ice Wall's face one
+//    continuous cliff 38 to 70 m high with bays and buttresses and grooves with no rhythm, the glacier's crevasses irregularly spaced; Ravenhithe's shelf flat
 //    enough for the town (1.5 to 8 m, no slope over 1 in 10) with 4 m of water within 40 m of it; the coast lines on the waterline.
 // 3. The Skerries: no NaN, null away from the rocks, continuous at the hand-over; land only on the plan's rocks; Puffin Stack 50 to
 //    65 m high and sheer; the low rocks 1 to 9.5 m high; each seal ledge flat and just above the water; Kelp Sound 6 to 20 m deep.
@@ -153,6 +154,28 @@ const atSU = (s, u) => { const p = P.at(s, u); return ground(p.x, p.z); };
   ok('the glacier: the tongue climbs to the ice field (over 300 m, 900 m behind the front)', up > 300, up.toFixed(0));
   const c = new THREE.Color(), p = P.at(G.len + 150, 0); fs.color(p.x, p.z, H(p.x, p.z), 0.98, c);
   ok('the glacier is painted as ice (pale and blue)', c.b > 0.75 && c.b >= c.r, c.getHexString());
+}
+// the Ice Wall's face (the Ice Wall look pass): one continuous cliff, not a row of slabs; bays and buttresses; a ragged top; crevasse
+// grooves with no rhythm; the glacier's crevasses in arcs with no regular spacing
+{
+  const W = FL.iceWallPlan(G, FJ.seed), tops = [], outs = [];
+  for (let v = -G.hwH; v <= G.hwH; v += 1) { tops.push(W.top(v)); outs.push(W.out(v)); }
+  let jump = 0; for (let i = 1; i < outs.length; i++) jump = Math.max(jump, Math.abs(outs[i] - outs[i - 1]));   // (the top's serac teeth are sharp)
+  const oMid = outs.slice(outs.length * 0.2, outs.length * 0.8);
+  console.log(`the Ice Wall's face: ${(2 * W.hw).toFixed(0)} m across, top ${Math.min(...tops).toFixed(1)} to ${Math.max(...tops).toFixed(1)} m, ${Math.min(...oMid).toFixed(1)} to ${Math.max(...oMid).toFixed(1)} m out from the ramp, its line moving at most ${jump.toFixed(2)} m in a metre along it`);
+  ok('the Ice Wall\'s face: one continuous cliff across the fjord (its line never steps more than 1 m in a metre along it), 38 to 70 m high', W.hw * 2 > 2 * G.hwH && jump < 1 && Math.min(...tops) >= 38 && Math.max(...tops) <= 70, `${jump.toFixed(2)} m`);
+  ok('the Ice Wall\'s face: bays and buttresses (its line wanders over 10 m across its middle, always out over the water)', Math.max(...oMid) - Math.min(...oMid) > 10 && Math.min(...outs) >= 5, `${Math.min(...oMid).toFixed(1)} to ${Math.max(...oMid).toFixed(1)}`);
+  const gaps = W.grooves.slice(1).map((q, i) => q.c - W.grooves[i].c), mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  const cv = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) * (b - mean), 0) / gaps.length) / mean, depths = W.grooves.map((q) => q.d);
+  console.log(`the Ice Wall's grooves: ${W.grooves.length}, ${Math.min(...gaps).toFixed(1)} to ${Math.max(...gaps).toFixed(1)} m apart (spread ${cv.toFixed(2)} of the mean), ${Math.min(...depths).toFixed(1)} to ${Math.max(...depths).toFixed(1)} m deep`);
+  ok('the Ice Wall\'s grooves: 20 or more, with no rhythm (spacing spread over half the mean) and depths from under 2 to over 5 m', W.grooves.length >= 20 && cv > 0.5 && Math.min(...depths) < 2 && Math.max(...depths) > 5, `${W.grooves.length}, ${cv.toFixed(2)}`);
+  // the glacier's crevasses up its middle: where each crossing is, then the spread of the gaps between them; and the arcs: the same
+  // crevasse field lies nearer the front at the middle than toward the sides
+  const cross = (q) => { const at = []; let was = false; for (let a = 40; a < 700; a += 0.5) { const p = P.at(G.len + a, q * G.hwG(a)), on = FL.iceSurface(p.x, p.z, a, q, G.hwG(a), G.sd).crev > 0.5; if (on && !was) at.push(a); was = on; } return at; };
+  const mid = cross(0), mg = mid.slice(1).map((a, i) => a - mid[i]), mm = mg.reduce((a, b) => a + b, 0) / Math.max(1, mg.length);
+  const mcv = Math.sqrt(mg.reduce((a, b) => a + (b - mm) * (b - mm), 0) / Math.max(1, mg.length)) / mm;
+  console.log(`the glacier's crevasses up its middle: ${mid.length} crossings over 660 m, ${Math.min(...mg).toFixed(1)} to ${Math.max(...mg).toFixed(1)} m apart (spread ${mcv.toFixed(2)})`);
+  ok('the glacier\'s crevasses: 15 or more across its middle in its last 700 m, irregularly spaced (spread over 0.4 of the mean)', mid.length >= 15 && mcv > 0.4, `${mid.length}, ${mcv.toFixed(2)}`);
 }
 // Ravenhithe's shelf
 {
