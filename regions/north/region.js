@@ -26,6 +26,8 @@ import { STORY } from './story.js';
 import { ICE } from './ice.js';
 import { BOATS } from './boats.js';
 import { kitWarm } from '../../boatkit.js';   // global: the boat kit's programs (task 1.7), for the town's fjord boats (2.7)
+import { encounterNorthWarm } from '../../encounters.js';   // generic: the lunging humpbacks' model and the bubble net's water (2.3)
+import { colonyWarm } from '../../birds.js';                 // generic: Puffin Stack's crowd on the ledges and in the air (2.3)
 
 // The island generators (task 1.2), the islands/ contract: shape, build, buildFar. A generator module may also export
 // warm() -> [materials]: the loader fetches the kinds before it asks for warm(), so their own materials join the list below.
@@ -84,5 +86,6 @@ export default {
     ...Object.values(mats()).filter((m) => m && m.isMaterial),
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
     ...kitWarm({ boats: ['fjordboat'], fine: true }),   // the town boats' near fjord boat (2.7), in the kit's fine steps as the boats build her (3.6)
+    ...encounterNorthWarm(), ...colonyWarm(),   // the big animals (2.3): nothing is compiled when a bout starts or the stack comes near
   ],
 };

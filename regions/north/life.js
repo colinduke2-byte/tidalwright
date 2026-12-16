@@ -87,10 +87,15 @@ export const COLONY_HOW = {
   kittiwake: [{ how: 'ledge', n: 10, chick: 0.5, call: 'kittiwake' }],
   gannet: [{ how: 'fish', n: 4 }],
 };
+// The crowd that makes the stack read as a seabird cliff from a boat (birds.js colonyCrowd): rock ledges on `tiers` (metres up the
+// cliff) with lines of guillemots and kittiwakes on nests, white-washed rock under them, puffins on the turf rim by their burrows,
+// and `air` birds wheeling round the stack and flying out to sea and back. One mesh for the cliff, one for the air.
+const CROWD = { rad: SKERRIES.stack.rad, top: SKERRIES.stack.top, tiers: [9, 14, 19, 24, 29, 34, 39, 44], shelf: 1.4, out: 0.5, scale: 1.8,
+  guillemot: 560, kittiwake: 170, puffin: 70, kittiwakeShare: 0.3, air: 260 };
 const ST = SKERRIES.stack, wallAt = (s, side) => FJORD.at(s, side * (FJORD.halfW(s) + 60));
 LIFE.colonies = [
   { id: 'puffin-stack', island: SK.id, x: ST.x, z: ST.z, th: Math.atan2(ST.x - SK.x, ST.z - SK.z), cx: SK.x, cz: SK.z, seed: 1333,
-    birds: BIRDS.flatMap((id) => (COLONY_HOW[id] || []).map((b) => ({ id, ...b }))) },
+    birds: BIRDS.flatMap((id) => (COLONY_HOW[id] || []).map((b) => ({ id, ...b }))), crowd: CROWD },
   // white-tailed eagles over the walls: one pair over the wall across from Ravenhithe, one bird over the middle reach
   { id: 'fjord-eagles-mouth', island: LF.id, ...wallAt(1100, -1), th: 0, cx: LF.x, cz: LF.z, seed: 1334,
     birds: [{ id: 'seaeagle', how: 'soar', n: 2, r: 320, above: 90 }] },

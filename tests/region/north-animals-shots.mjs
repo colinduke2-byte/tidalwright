@@ -3,7 +3,10 @@
 // Writes p4shots/north-animals/*.png: the humpbacks' bubble net from a boat (the ring rising, the herring boiling, the lunge with
 // the jaws open, the whales resting with the gulls over them), the bubble spiral from under the water, the orca pod in the fjord,
 // the seals on their ledge and Puffin Stack's colony (from off the stack, and close at the ledges and the puffins' turf). Each sight is forced (encounters.force) where it belongs, in calm weather at
-// 10:00. Prints what each picture holds (draw calls, triangles) and exits 1 on a console error.
+// 10:00. The lunge is taken from the boat's deck 40, 80 and 150 m off, close from the side and at the jaws, from above, sinking
+// back, and from the water while swimming; the colony from a boat 150 and 80 m off its sunlit side and 110 m off its shadow side.
+// --only=lunge,colony,others takes a part. Prints each show's cost (draw calls, triangles of its own meshes), the programs linked
+// since the bout began, and exits 1 on a console error.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, ROOT } from '../dive/harness.mjs';
@@ -12,6 +15,7 @@ const { register } = await import('node:module'); register('../ship/hooks.mjs', 
 const { default: P } = await import('../../regions/north/region.js');
 const OUT = join(ROOT, 'p4shots/north-animals/'); mkdirSync(OUT, { recursive: true });
 const S = P.sites, L = P.life;
+const ONLY = (process.argv.find((q) => q.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean), want = (k) => !ONLY.length || ONLY.includes(k);   // --only=lunge,colony,others
 const { SKERRIES: { stack: ST } } = await import('../../regions/north/layout.js');
 const h = await open('index.html', `region=north&hour=10&mute=1&x=${S.herring.x.toFixed(1)}&z=${S.herring.z.toFixed(1)}`, { width: 960, height: 540 });
 await h.page.waitForFunction(() => window.__tw.regionLoader.state === 'north', null, { timeout: 180000 }).catch(() => {});
@@ -40,24 +44,51 @@ const until = (id, T, maxS = 80) => h.ev(([id, T, maxS]) => {
   const e = tw.encounters.get(id); return e ? e.debug : null;
 }, [id, T, maxS]);
 
+/** What is drawn now: draw calls and triangles of one frame, and the programs linked so far. */
+// (a frame is several passes: the counters are left to add up over one whole frame, two frames in)
+const frameInfo = () => h.page.evaluate(() => new Promise((res) => { const i = window.__tw.renderer.info; requestAnimationFrame(() => requestAnimationFrame(() => { i.autoReset = false; i.reset(); requestAnimationFrame(() => { const o = { calls: i.render.calls, tris: i.render.triangles, programs: i.programs.length, names: i.programs.map((q) => (q.name || '') + '|' + ((String(q.cacheKey || '').match(/tw-[A-Za-z0-9_-]+/) || [String(q.cacheKey || '').slice(0, 24)])[0])) }; i.autoReset = true; res(o); }); })); }));
+/** The show's own cost: the frame with its meshes (names starting with one of `names`) shown, less the same frame with them hidden. */
+const costOf = async (names) => {
+  const on = await frameInfo();
+  await h.ev((names) => { const tw = window.__tw; tw.__hid = []; tw.scene.traverse((o) => { if (o.visible && names.some((n) => (o.name || '').startsWith(n))) { o.visible = false; tw.__hid.push(o); } }); }, names);
+  const off = await frameInfo();
+  const list = await h.ev(() => { const tw = window.__tw, l = tw.__hid.map((o) => `${o.name}${o.isInstancedMesh ? ' x' + o.count : ''}`); for (const o of tw.__hid) o.visible = true; tw.__hid = null; return l; });
+  return { calls: on.calls - off.calls, tris: on.tris - off.tris, meshes: list };
+};
+
 // 1. the bubble net from a boat
-console.log('forced:', await aboard(S.herring.x, S.herring.z, 0.6, 'bubblenet', 0.05));
-for (const [T, name, d0, y0] of [[9.5, 'bubblenet-1-ring', 45, 9], [13.8, 'bubblenet-2-herring', 40, 7]]) {
-  const d = await until('bubblenet', T); console.log(`  T ${d && d.T.toFixed(1)}: whales ${d && JSON.stringify(d.whales)}`);
-  if (d) await look(d.x, d.z, Math.PI + 0.6, d0, y0, 1); await shot(name);
+if (want('lunge')) {
+  console.log('forced:', await aboard(S.herring.x, S.herring.z, 0.6, 'bubblenet', 0.05));
+  const p0 = await frameInfo();
+  for (const [T, name, d0, y0] of [[9.5, 'bubblenet-1-ring', 45, 9], [13.8, 'bubblenet-2-herring', 40, 7]]) {
+    const d = await until('bubblenet', T); console.log(`  T ${d && d.T.toFixed(1)}: parts ${d && d.parts}, foam ${d && d.foam}`);
+    if (d) await look(d.x, d.z, Math.PI + 0.6, d0, y0, 1); await shot(name);
+  }
+  /** The whale most out of the water just now (the lunge model is drawn while `lunging`). */
+  const topWhale = (d) => d && d.whales.filter((w) => w.lunging).reduce((m, w) => (!m || w.y > m.y ? w : m), null);
+  // the lunge at its height, from the boat's deck 40, 80 and 150 m off; then close from the side and at the jaws
+  { const d = await until('bubblenet', 16.5); const w = topWhale(d); console.log(`  T ${d && d.T.toFixed(1)}: parts ${d && d.parts}, foam ${d && d.foam}, whales ${d && JSON.stringify(d.whales.map((q) => [q.y, q.pitch, q.open, q.side]))}`);
+    for (const dist of [40, 80, 150]) { if (d) await look(d.x, d.z, Math.PI + 0.6 + (dist > 60 ? 0.3 : 0), dist, 3, 1.5); await shot(`lunge-boat-${dist}m`); }   // (the 80 and 150 m ones from beside her own boat, which lies 70 m off)
+    if (d) { await look(d.x, d.z, Math.PI + 0.6, 40, 3, 1.5); const c = await costOf(['encounter-']); console.log(`  the show at the lunge: ${c.calls} draw calls, ${c.tris} triangles (${c.meshes.join(', ')}); `); const p1 = await frameInfo(), had = p0.names.slice(); const fresh = p1.names.filter((q) => { const k = had.indexOf(q); if (k < 0) return true; had.splice(k, 1); return false; }); console.log(`  programs linked since the bout began: ${p1.programs - p0.programs} ${JSON.stringify(fresh)}`); }
+    if (w) { await look(w.x + Math.sin(w.yaw) * 3, w.z + Math.cos(w.yaw) * 3, w.yaw + Math.PI / 2, 17, 2.2, 1.8); } await shot('lunge-side-close');
+    if (w) { const hx = w.x + Math.sin(w.yaw) * 4, hz = w.z + Math.cos(w.yaw) * 4; await look(hx, hz, w.yaw + 0.7, 15, 2.4, 2.2); } await shot('lunge-jaws-close');
+    if (d) await look(d.x, d.z, Math.PI + 0.6 + 2.2, 30, 9, 1); await shot('lunge-from-above'); }
+  { const d = await until('bubblenet', 18.9); if (d) await look(d.x, d.z, Math.PI + 0.6, 40, 3, 1.5); await shot('lunge-sinking-back'); }
+  { const d = await until('bubblenet', 27); if (d) await look(d.x, d.z, Math.PI + 0.6, 55, 3, 1); await shot('bubblenet-5-gulls'); }
+  // 1b. mid-lunge from the surface, swimming: a swimmer 24 m from the net, the game's own swimming camera turned to the whales
+  await h.ev(([x, z]) => { const tw = window.__tw; tw.encounters.stop(); window.__twTeleport(x, z, 'swim', null, 0.6, 0.02); tw.advance(1); return tw.encounters.force('bubblenet'); }, [S.herring.x + 300, S.herring.z + 200]);
+  { const d = await h.ev(() => { const tw = window.__tw, P = tw.player.position; let e = tw.encounters.get('bubblenet'); if (!e) return null; const D0 = e.debug, a = 0.6 + Math.PI + 0.9, x = D0.x + Math.sin(a) * 24, z = D0.z + Math.cos(a) * 24, yaw = Math.atan2(D0.x - x, D0.z - z);
+      window.__twTeleport(x, z, 'swim', null, yaw, 0.02);
+      for (let k = 0; k < 400; k++) { e = tw.encounters.get('bubblenet'); if (!e || e.debug.T >= 16.4) break; tw.advance(0.1); P.x = x; P.z = z; }
+      tw.cam.reset(yaw, 0.02); tw.cam.settle(); tw.advance(0.05); P.x = x; P.z = z; return { mode: tw.player.mode, T: e && e.debug.T, cam: tw.camera.position.toArray().map((v) => +v.toFixed(1)) }; });
+    console.log('  swimming:', JSON.stringify(d)); await shot('lunge-swimming'); }
+  // 2. the spiral from under the water: a diver 30 m off the ring, 10 m down, looking at it
+  await h.ev(([x, z]) => { const tw = window.__tw; tw.encounters.stop(); window.__twTeleport(x, z, 'dive', -10, 0.6, -0.05); tw.advance(1); tw.cam.reset(0.6, -0.05); tw.cam.settle(); return tw.encounters.force('bubblenet'); }, [S.herring.x - 40, S.herring.z - 40]);
+  { const d = await h.ev(() => { const tw = window.__tw, P = tw.player.position, x = P.x, y = P.y, z = P.z; for (let k = 0; k < 80; k++) { tw.advance(0.1); P.set(x, y, z); } return tw.encounters.get('bubblenet')?.debug; });
+    if (d) await look(d.x, d.z, Math.PI + 0.6, d.RR + 9, -9, -9); await shot('bubblenet-6-underwater-spiral'); }
+  await h.ev(() => window.__tw.encounters.stop());
 }
-/** The whale most out of the water just now (the lunge model is drawn while `lunging`). */
-const topWhale = (d) => d && d.whales.filter((w) => w.lunging).reduce((m, w) => (!m || w.y > m.y ? w : m), null);
-// the lunge from the boat's deck, about 40 m off, and the jaws close to, from in front and a little to one side
-{ const d = await until('bubblenet', 15.9); const w = topWhale(d); console.log(`  T ${d && d.T.toFixed(1)}: whales ${d && JSON.stringify(d.whales)}`);
-  if (d) await look(d.x, d.z, Math.PI + 0.6, 40, 3, 1.5); await shot('bubblenet-3-lunge');
-  if (w) { const hx = w.x + Math.sin(w.yaw) * 4, hz = w.z + Math.cos(w.yaw) * 4; await look(hx, hz, w.yaw + 0.75, 15, 2.2, 2.2); } await shot('bubblenet-4-jaws');
-  if (w) { await look(w.x + Math.sin(w.yaw) * 3, w.z + Math.cos(w.yaw) * 3, w.yaw + Math.PI / 2, 16, 2, 1.5); } await shot('bubblenet-4b-side'); }
-{ const d = await until('bubblenet', 27); if (d) await look(d.x, d.z, Math.PI + 0.6, 55, 3, 1); await shot('bubblenet-5-gulls'); }
-// 2. the spiral from under the water: a diver 30 m off the ring, 10 m down, looking at it
-await h.ev(([x, z]) => { const tw = window.__tw; tw.encounters.stop(); window.__twTeleport(x, z, 'dive', -10, 0.6, -0.05); tw.advance(1); tw.cam.reset(0.6, -0.05); tw.cam.settle(); return tw.encounters.force('bubblenet'); }, [S.herring.x - 40, S.herring.z - 40]);
-{ const d = await h.ev(() => { const tw = window.__tw, P = tw.player.position, x = P.x, y = P.y, z = P.z; for (let k = 0; k < 80; k++) { tw.advance(0.1); P.set(x, y, z); } return tw.encounters.get('bubblenet')?.debug; });
-  if (d) await look(d.x, d.z, Math.PI + 0.6, d.RR + 9, -9, -9); await shot('bubblenet-6-underwater-spiral'); }
+if (want('others')) {
 // 3. the orca pod in the fjord basin
 await aboard(S.basin.x, S.basin.z, 2.3, 'orcas', 0.08);
 await h.ev(() => { const tw = window.__tw, B = tw.boat, x = B.position.x, z = B.position.z; for (let k = 0; k < 400; k++) { tw.advance(0.1); B.position.x = x; B.position.z = z; B.speed = 0; const e = tw.encounters.get('orcas'); if (k > 60 && e && e.debug.animals.filter((a) => a.y > -1.2).length >= 2) break; } });
@@ -68,38 +99,20 @@ await h.ev(() => { const tw = window.__tw, B = tw.boat, x = B.position.x, z = B.
 { const q = L.haulouts.ledges[0], x = q.x + Math.sin(q.heading) * 48, z = q.z + Math.cos(q.heading) * 48;
   await aboard(x, z, q.heading + Math.PI, 'seals', 0.1); const d = await h.ev(() => { for (let k = 0; k < 30; k++) window.__tw.advance(0.1); return window.__tw.encounters.get('seals')?.debug; });
   console.log('  seals:', JSON.stringify(d)); await look(q.x, q.z, q.heading, 26, 5, 0.5); await shot('seals-ledge'); }
+}
 // 5. Puffin Stack's colony: from a boat off the stack, then the camera close at the ledges (guillemots and kittiwakes) and the
 // turf cap (puffins), looking in at the birds
-{ const C = L.colonies.find((c) => c.id === 'puffin-stack'), a = C.th, x = C.x + Math.sin(a) * 220, z = C.z + Math.cos(a) * 220;
-  await aboard(x, z, a + Math.PI, null, -0.05); await look(C.x, C.z, a, 110, 12, 40); await shot('puffin-stack');
-  // close in (the colony draws its birds near the player), then the long lens
-  await aboard(C.x + Math.sin(a) * (ST.rad + 45), C.z + Math.cos(a) * (ST.rad + 45), a + Math.PI, null, -0.05); await h.ev(() => { for (let k = 0; k < 60; k++) window.__tw.advance(0.2); });
-  const B = await h.ev(() => (window.__tw.birds._test.regionCols.get('puffin-stack')?.agents || []).map((q) => ({ id: q.B.id, x: q.x, y: q.y, z: q.z, v: q.v })));
-  console.log('  colony birds:', B.length);
-  /** the sitting bird of kind `ids` with the most sitting birds within 8 m, seen through a long lens (as through binoculars) from
-   *  `d` m out from the stack's middle and `up` m above it, the camera moved out until its line to the bird is clear of the rock */
-  const at = (ids, d, up, fov, name, fromBoat = false) => h.ev(([B, ids, d, up, fov, Cx, Cz, fromBoat]) => {
-    const TAU24 = Math.PI / 12, tw = window.__tw, g = (x, z) => tw.world.groundAt(x, z);
-    const P0 = tw.boat.position, own = B.filter((q) => ids.includes(q.id) && q.y > 2 && q.v < 0.5 && (!fromBoat || Math.hypot(q.x - P0.x, q.z - P0.z) < Math.hypot(Cx - P0.x, Cz - P0.z))); if (!own.length) return null;
-    const best = own.map((q) => [q, own.filter((r) => Math.hypot(r.x - q.x, r.y - q.y, r.z - q.z) < 8).length]).sort((p, q) => q[1] - p[1])[0][0];
-    // the bearing (of 24, starting out from the stack's middle) whose line of sight to the bird is clear of the rock nearest in
-    const a0 = Math.atan2(best.x - Cx, best.z - Cz), c = tw.camera;
-    const clear = (a, r) => { for (let k = 1; k <= 20; k++) if (g(best.x + Math.sin(a) * r * k / 20, best.z + Math.cos(a) * r * k / 20) > best.y + up * k / 20 - 0.25) return false; return true; };
-    let a = a0, r = 1e9;
-    for (let j = 0; j < 24; j++) { const b = a0 + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * TAU24; for (let q = d; q < Math.min(r, 70); q += 2) if (clear(b, q)) { a = b; r = q; break; } }
-    if (r > 1e8) r = d;
-    if (fromBoat) { const P = tw.boat.position; a = Math.atan2(P.x - best.x, P.z - best.z); r = Math.hypot(P.x - best.x, P.z - best.z); up = 4 - best.y; }
-    // the birds pick near or far drawing (and the frustum) from the camera in their own update: place it, step once, place it again
-    const put = () => { c.position.set(best.x + Math.sin(a) * r, best.y + up, best.z + Math.cos(a) * r); c.lookAt(best.x, best.y + 0.2, best.z); c.fov = fov; c.updateProjectionMatrix(); c.updateMatrixWorld(true); };
-    // (the game's camera moves first in a step), so after a step the birds are updated once more with this camera
-    c.userData.fov0 = c.fov; put(); tw.advance(0.05); put(); tw.birds.update(0.001, tw.birds._test.E.t + 0.001, tw.player.position, tw.player.mode); put();
-    return { id: best.id, r: Math.round(r), bearing: +(a - a0).toFixed(2), near: own.filter((q) => Math.hypot(q.x - best.x, q.y - best.y, q.z - best.z) < 8).length };
-  }, [B, ids, d, up, fov, C.x, C.z, fromBoat]).then(async (r) => {
-    console.log('  ', name, JSON.stringify(r)); await shot(name);
-    await h.ev(() => { const c = window.__tw.camera; if (c.userData.fov0) { c.fov = c.userData.fov0; c.updateProjectionMatrix(); } });
-  });
-  await at(['guillemot', 'kittiwake'], 12, 2, 7, 'puffin-stack-ledges', true);   // from the boat's deck, through binoculars
-  await at(['puffin'], 9, 4, 12, 'puffin-stack-puffins');
+if (want('colony')) { const C = L.colonies.find((c) => c.id === 'puffin-stack'), a = C.th + Math.PI, foot = ST.rad * 0.8;   // (a: the side the morning sun is on)
+  // from a boat 80 m and 150 m off the rock's foot (the camera on her deck, 3 m up), then the long lens on the ledges and the turf
+  for (const off of [150, 80]) {
+    await aboard(C.x + Math.sin(a) * (foot + off), C.z + Math.cos(a) * (foot + off), a + Math.PI, null, -0.05); await h.ev(() => { for (let k = 0; k < 30; k++) window.__tw.advance(0.2); });
+    await look(C.x, C.z, a + 0.16, foot + off, 3, 24); await shot(`colony-boat-${off}m`);   // (from beside her, clear of her sail)
+  }
+  { const c = await costOf(['colony-crowd']); const st = await h.ev(() => { const s = window.__tw.birds.stats; return { crowd: s.crowd, agents: s.agents, birdDraws: s.drawCalls, birdTris: s.tris }; }); console.log(`  the colony's crowd: ${c.calls} draw calls, ${c.tris} triangles (${c.meshes.join(', ')}); ${JSON.stringify(st)}`); }
+  await look(C.x, C.z, a + 0.5, foot + 28, 14, 27); await shot('colony-ledges-close');
+  await look(C.x, C.z, a - 0.4, foot + 14, 30, 34); await shot('colony-ledges-closer');
+  await look(C.x, C.z, a + 1.2, foot + 6, ST.top + 4, ST.top - 3); await shot('colony-turf-puffins');
+  await look(C.x, C.z, a + Math.PI, foot + 110, 3, 24); await shot('colony-boat-110m-shadow-side');
 }
 const bad = h.errors.length;
 await h.close();

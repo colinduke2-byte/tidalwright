@@ -1629,6 +1629,222 @@ const mixOf = (k) => (k === 'region' ? regionMix() || MIX.warm : MIX[k]);
 const DIP = new Set(['noddy', 'sooty', 'gull', 'kittiwake', 'skua', 'laughing', 'bridled']);
 const HOME_FLIGHT = { home: ['laughing'], atoll: ['frigate', 'pelican', 'royaltern'], volcano: ['wcpigeon'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['tropicbird', 'laughing'], cays: ['noddy', 'laughing', 'royaltern'], kelprock: ['booby', 'noddy'], whalebone: ['audubon', 'masked'] };
 
+// ---- Phase 13 task 2.3 (visual pass): a seabird colony's crowd -------------------------------------------------------------------
+// The colony's own birds above (BirdColony) are a few dozen, drawn close to. A seabird cliff reads from the sea by its numbers: lines
+// of dark-backed, white-fronted auks along every ledge, white kittiwakes on their nests, white-washed rock under them, puffins on
+// the turf by their burrows, and birds wheeling round the rock and whirring out to sea and back. A colony with `crowd` (region
+// life: colonies[].crowd = { rad, top, tiers: [heights], shelf, out, guillemot, kittiwake, puffin, air }) gets:
+//   colony-crowd      ONE mesh, vertex colours, built once: the ledges themselves (a rock shelf where the birds stand, a
+//                     white-streaked face under it), the sitting birds on them and the puffins and burrow mouths on the turf rim
+//   colony-crowd-air  ONE mesh: the birds in the air, flown in its vertex shader (nothing to do each frame but the clock)
+// The places come from the ground itself (g(x, z)) and the colony's seed, so they are the same for every player. colonyCrowd is
+// plain data and geometry (no scene), so the tests can ask where every bird stands.
+const CROWD = { rock: '#6f7274', rock2: '#55585b', guano: '#e9e7dd', guano2: '#cfcdc2', auk: '#27221f', white: '#f2f1ea', grey: '#98a2ac', black: '#17171a',
+  straw: '#b3a273', beakY: '#d9c24a', beakO: '#e8702a', hole: '#15120f', turf: '#4d6b3a', face: '#dcdad0' };
+for (const k in CROWD) CROWD[k] = new THREE.Color(CROWD[k]);   // (linear, as vertex colours are)
+/** Where the colony's crowd stands. Returns { sites, ledges, build(skip) -> BufferGeometry, air() -> rows }: sites [{ id, x, y, z,
+ *  yaw, a (bearing from the middle), r, ledge (index, or -1 on the turf) }], ledges [{ y, a0, a1, id, pts: [[a, r]] }]. */
+export function colonyCrowd(C, g) { const it = colonyCrowdSteps(C, g); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+/** The same in steps (a generator that yields between ledges, so the caller can spread it over frames); returns the crowd. */
+export function* colonyCrowdSteps(C, g) {
+  const K = C.crowd, rng = mulberry((C.seed || 1) * 104729 + 71), rnd = (a, b) => a + (b - a) * rng();
+  const OUT = K.out ?? 0.5, SH = K.shelf ?? 1.4, S = K.scale ?? 1.25;
+  const at = (a, r) => g(C.x + Math.sin(a) * r, C.z + Math.cos(a) * r);
+  /** the rock's radius at height y on bearing a (the ground falls outward): bisection, from the last answer when there is one */
+  const surfR = (a, y, r0) => {
+    let lo = K.rad * 0.3, hi = K.rad * 0.95;
+    if (r0 != null && at(a, r0 - 3) > y && at(a, r0 + 3) <= y) { lo = r0 - 3; hi = r0 + 3; }
+    for (let k = 0; k < (r0 != null ? 6 : 9); k++) { const m = (lo + hi) / 2; if (at(a, m) > y) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  const ledges = [], sites = [];
+  const want = { guillemot: K.guillemot ?? 0, kittiwake: K.kittiwake ?? 0 };
+  // the ledges: on each tier, runs of shelf with gaps between, most of them the guillemots', some the kittiwakes'
+  const plan = [];
+  for (const y of K.tiers) {
+    let a = rnd(0, 0.5);
+    while (a < TAU - 0.12) {
+      const len = rnd(7, 19), r = K.rad * 0.62, da = len / r, id = rng() < (K.kittiwakeShare ?? 0.3) ? 'kittiwake' : 'guillemot';
+      if (a + da > TAU) break;
+      plan.push({ y: y + rnd(-1.2, 1.2), a0: a, a1: a + da, id, len }); a += da + rnd(2.5, 8) / r;
+    }
+  }
+  const total = { guillemot: 0, kittiwake: 0 }; for (const P of plan) total[P.id] += P.len;
+  for (const P of plan) {
+    const n = Math.max(3, Math.round((P.a1 - P.a0) * K.rad * 0.62 / 2)), pts = []; let r0 = null;
+    for (let k = 0; k <= n; k++) { const a = P.a0 + (P.a1 - P.a0) * k / n; r0 = surfR(a, P.y, r0); pts.push([a, r0]); }
+    const L = { y: P.y, a0: P.a0, a1: P.a1, id: P.id, pts, w: SH * rnd(0.85, 1.15) }, li = ledges.length; ledges.push(L);
+    yield;
+    // the birds along it: guillemots shoulder to shoulder in clumps near the lip, kittiwakes a nest's width apart
+    const gap = (P.id === 'kittiwake' ? 1.05 : 0.4) * S, m = Math.round(want[P.id] * P.len / Math.max(1, total[P.id]));
+    const slots = Math.floor(P.len / gap), pick = Math.min(m, slots); let s0 = rnd(0, 1);
+    for (let k = 0; k < slots; k++) {
+      if ((k + 0.5) / slots * pick < sites.length - (L.first ?? (L.first = sites.length))) continue;   // spread the tier's share along it
+      const f = (k + 0.5 + rnd(-0.25, 0.25)) / slots, q = f * n, i = Math.min(n - 1, Math.floor(q)), t = q - i;
+      const a = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, rr = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t;
+      const r = rr + OUT + L.w * (P.id === 'kittiwake' ? rnd(0.45, 0.7) : rnd(0.5, 0.86)), out = rng() < 0.7;
+      sites.push({ id: P.id, x: C.x + Math.sin(a) * r, y: L.y, z: C.z + Math.cos(a) * r, yaw: a + (out ? rnd(-0.5, 0.5) : Math.PI + rnd(-0.8, 0.8)), a, r, ledge: li, s: S * rnd(0.9, 1.1), s0 });
+    }
+  }
+  // the puffins: on the turf where the cap rolls over into the cliff (the skyline from a boat), each by a burrow's mouth
+  const burrows = [];
+  for (let k = 0; k < (K.puffin ?? 0); k++) {
+    const a = rnd(0, TAU), y = K.top - rnd(0.3, 4.5), r = surfR(a, y, null), h = at(a, r);
+    sites.push({ id: 'puffin', x: C.x + Math.sin(a) * r, y: h, z: C.z + Math.cos(a) * r, yaw: a + rnd(-1.1, 1.1), a, r, ledge: -1, s: S * rnd(0.9, 1.1) });
+    if (rng() < 0.7) { const b = a + rnd(-0.02, 0.02), rb = r + rnd(0.5, 1.1); burrows.push({ a: b, r: rb, y: at(b, rb) }); }
+    if (k % 8 === 7) yield;
+  }
+  /** One mesh of it all; `skip` (a Set of sites) are left out (the colony's own animated birds stand there). In steps, as above. */
+  const build = (skip = null) => { const it = buildSteps(skip); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function* buildSteps(skip = null) {
+    const P = [], Q = [], I = [];
+    let cr = 1, cg = 1, cb = 1, made = 0;
+    const col = (h, h2 = null, k = 0) => { cr = h.r; cg = h.g; cb = h.b; if (h2) { cr += (h2.r - cr) * k; cg += (h2.g - cg) * k; cb += (h2.b - cb) * k; } };
+    const v = (x, y, z) => { P.push(x, y, z); Q.push(cr, cg, cb); return P.length / 3 - 1; };
+    const pol = (a, r, y) => v(C.x + Math.sin(a) * r, y, C.z + Math.cos(a) * r);
+    const quad = (a, b, d, e) => { I.push(a, b, d, a, d, e); };
+    for (const L of ledges) {
+      const n = L.pts.length - 1;
+      for (let k = 0; k < n; k++) {
+        const [a0, r0] = L.pts[k], [a1, r1] = L.pts[k + 1], e0 = k === 0 ? 0.35 : 1, e1 = k === n - 1 ? 0.35 : 1;   // the ends taper into the rock
+        const w0 = L.w * e0, w1 = L.w * e1, g0 = rng(), streak = g0 < 0.62, drop = streak ? 2.6 + 3.4 * rng() : 2.2;   // (a streak: the whitewash running well down the cliff)
+        // the shelf's top: rock, white with droppings toward the lip
+        col(CROWD.rock, CROWD.guano, 0.35); const i0 = pol(a0, r0 + OUT - 0.7, L.y), i1 = pol(a1, r1 + OUT - 0.7, L.y);
+        col(CROWD.guano, CROWD.rock, 0.25 * g0); const o1 = pol(a1, r1 + OUT + w1, L.y), o0 = pol(a0, r0 + OUT + w0, L.y); quad(i0, o0, o1, i1);
+        // the face under it: white-washed below the lip, streaked, darkening to bare rock where it meets the cliff
+        col(streak ? CROWD.guano : CROWD.guano2, CROWD.rock, streak ? 0.05 : 0.5); const t0 = pol(a0, r0 + OUT + w0, L.y), t1 = pol(a1, r1 + OUT + w1, L.y);
+        const yu = L.y - 1.1, u0 = surfR(a0, yu, r0) + 0.5, u1 = surfR(a1, yu, r1) + 0.5;   // the shelf's underside meets the cliff here
+        col(streak ? CROWD.guano : CROWD.guano2, CROWD.rock, streak ? 0.15 : 0.6); const m0 = pol(a0, u0, yu), m1 = pol(a1, u1, yu); quad(t0, m0, m1, t1);
+        if (streak) {   // and the wash runs on down the rock, lying on it, thinning to a ragged end
+          const y0 = L.y - drop * (0.75 + 0.5 * rng()), y1 = L.y - drop * (0.75 + 0.5 * rng()), ym = (yu + Math.min(y0, y1)) / 2;
+          const c0 = pol(a0, surfR(a0, ym, u0) + 0.5, ym), c1 = pol(a1, surfR(a1, ym, u1) + 0.5, ym); quad(m0, c0, c1, m1);
+          col(CROWD.guano2, CROWD.rock, 0.35); const b0 = pol(a0, surfR(a0, y0, u0) + 0.42, y0), b1 = pol(a1, surfR(a1, y1, u1) + 0.42, y1); quad(c0, b0, b1, c1);
+        }
+      }
+      if (++made % 12 === 0) yield;
+    }
+    // a bird: a lathe of 5 sides up its body (rows of [height, radius]), coloured by which way each side faces, with a beak
+    const SIDES = 5, lathe = (x, y, z, yaw, s, rows, paint, lz = 1) => {
+      const base = P.length / 3, cy = Math.cos(yaw), sy = Math.sin(yaw);
+      for (let i = 0; i < rows.length; i++) for (let j = 0; j < SIDES; j++) {
+        const ph = TAU * j / SIDES, fz = Math.cos(ph) * rows[i][1] * lz * s + (rows[i][2] || 0) * s, fx = Math.sin(ph) * rows[i][1] * s;   // fz: toward its front
+        paint(i, Math.cos(ph)); v(x + fx * cy + fz * sy, y + rows[i][0] * s, z - fx * sy + fz * cy);
+      }
+      for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < SIDES; j++) { const j1 = (j + 1) % SIDES, a = base + i * SIDES + j, b = base + i * SIDES + j1, d = base + (i + 1) * SIDES + j1, e = base + (i + 1) * SIDES + j; I.push(a, b, d, a, d, e); }
+    };
+    const beak = (x, y, z, yaw, s, h, f, len, w, hex) => {   // a small wedge pointing forward from (f ahead, h up)
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), px = (fx, fy, fz) => v(x + fx * s * cy + fz * s * sy, y + fy * s, z - fx * s * sy + fz * s * cy);
+      col(hex); const a = px(0, h + w, f), b = px(-w * 0.6, h - w, f), d = px(w * 0.6, h - w, f), t = px(0, h - w * 0.3, f + len); I.push(a, b, t, a, t, d, b, d, t);
+    };
+    const AUK = [[0, 0.055], [0.11, 0.092], [0.26, 0.07], [0.35, 0.052, 0.015], [0.42, 0.012, 0.02]];
+    const KIT = [[0.03, 0.08], [0.1, 0.125], [0.2, 0.1, 0.02], [0.27, 0.05, 0.07], [0.31, 0.01, 0.08]];
+    const PUF = [[0, 0.05], [0.09, 0.088], [0.2, 0.072], [0.27, 0.062, 0.012], [0.32, 0.012, 0.015]];
+    for (const q of sites) {
+      if (skip && skip.has(q)) continue;
+      if (++made % 24 === 0) yield;
+      if (q.id === 'guillemot') {
+        lathe(q.x, q.y, q.z, q.yaw, q.s, AUK, (i, f) => { if (i <= 2 && f > 0.2) col(CROWD.white); else col(CROWD.auk); });
+        beak(q.x, q.y, q.z, q.yaw, q.s, 0.385, 0.05, 0.075, 0.014, CROWD.black);
+      } else if (q.id === 'kittiwake') {
+        lathe(q.x, q.y, q.z, q.yaw, q.s * 1.5, [[-0.03, 0.2], [0.035, 0.13]], () => col(CROWD.straw, CROWD.guano, 0.35));   // the nest
+        lathe(q.x, q.y, q.z, q.yaw, q.s, KIT, (i, f) => { if (i >= 1 && i <= 2 && f < 0.35) col(i === 1 && f < -0.7 ? CROWD.black : CROWD.grey); else col(CROWD.white); }, 1.45);
+        beak(q.x, q.y, q.z, q.yaw, q.s, 0.285, 0.13, 0.05, 0.012, CROWD.beakY);
+      } else {
+        lathe(q.x, q.y, q.z, q.yaw, q.s, PUF, (i, f) => { if (f > 0.2 && i <= 3) col(i === 3 ? CROWD.face : CROWD.white); else col(CROWD.black); });
+        beak(q.x, q.y, q.z, q.yaw, q.s, 0.265, 0.055, 0.075, 0.034, CROWD.beakO);
+      }
+    }
+    // the burrows' mouths: dark half rounds in the turf just under the rim, facing out
+    for (const b of burrows) {
+      const x = C.x + Math.sin(b.a) * b.r, z = C.z + Math.cos(b.a) * b.r, tx = Math.cos(b.a), tz = -Math.sin(b.a), ox = Math.sin(b.a) * 0.05, oz = Math.cos(b.a) * 0.05, R = 0.2 * S;
+      col(CROWD.hole); const m = v(x + ox, b.y + 0.02, z + oz); let last = null;
+      for (let k = 0; k <= 4; k++) { const t = Math.PI * k / 4, p = v(x + ox + tx * Math.cos(t) * R, b.y + 0.02 + Math.sin(t) * R * 0.9, z + oz + tz * Math.cos(t) * R); if (last != null) I.push(m, last, p); last = p; }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); geo.setIndex(I);
+    yield; geo.computeVertexNormals(); geo.computeBoundingSphere();
+    return geo;
+  }
+  /** The birds in the air, one row each: [kind (0 wheeling, 1 to sea and back), radius or reach, height, phase, rad/s, size, bearing, dark (0 white, 1 auk)]. */
+  function air() {
+    const rows = [], n = K.air ?? 0;
+    for (let k = 0; k < n; k++) {
+      const far = rng() < 0.34, dark = far ? (rng() < 0.75 ? 1 : 0) : (rng() < 0.3 ? 1 : 0);
+      if (far) rows.push([1, rnd(120, 300), rnd(10, K.top - 8), rnd(0, TAU), rnd(0.16, 0.3) * (rng() < 0.5 ? 1 : -1), S * rnd(0.3, 0.38), C.th + rnd(-1.5, 1.5), dark]);
+      else { const high = rng() < 0.3, r = high ? rnd(15, K.rad * 0.75) : rnd(K.rad * 0.92, K.rad * 1.5); rows.push([0, r, high ? K.top + rnd(5, 24) : rnd(6, K.top + 4), rnd(0, TAU), rnd(8, 11) / r * (rng() < 0.5 ? 1 : -1), S * rnd(0.42, 0.52), 0, dark]); }
+    }
+    return rows;
+  }
+  return { sites, ledges, burrows, build, buildSteps, air, surfR, out: OUT };
+}
+/** The crowd's two materials, made once and kept (so a region's warm list links the programs the colony draws with). */
+let CROWD_MAT = null, CROWD_AIR_MAT = null;
+function crowdMaterial() { return CROWD_MAT || (CROWD_MAT = makeToonMaterial({ vertexColors: true, key: 'isle-solid' })); }
+function crowdAirMaterial() {
+  if (CROWD_AIR_MAT) return CROWD_AIR_MAT;
+  CROWD_AIR_MAT = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Vector3() }, uNight: SHARED.night || { value: 0 } },
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      attribute vec4 aO, aK; attribute vec3 color; uniform float uT, uNight; uniform vec3 uC; varying vec3 vCol; varying float vUp;
+      vec3 path(float th) {
+        if (aK.x < 0.5) { float r = aO.x * (1.0 + 0.16 * sin(th * 2.0 + aO.z * 5.0)); return vec3(sin(th) * r, aO.y + 2.5 * sin(th * 1.7 + aO.z * 3.0), cos(th) * r); }
+        // out to sea low and fast, back up to the ledge: a long thin loop on its own bearing
+        float u = 0.5 - 0.5 * cos(th), along = 52.0 + u * aO.x, across = sin(th) * aO.x * 0.13, h = mix(aO.y, 2.5 + 2.0 * aK.z, smoothstep(0.08, 0.55, u));
+        float sb = sin(aK.w), cb = cos(aK.w);
+        return vec3(sb * along + cb * across, h, cb * along - sb * across);
+      }
+      void main() {
+        float th = aO.z + uT * aO.w, sg = sign(aO.w);
+        vec3 p = path(th), f = normalize(path(th + 0.02 * sg) - p + vec3(0.0, 0.0, 1e-5)), r = normalize(cross(vec3(0.0, 1.0, 0.0), f)), up = cross(f, r);
+        float bank = aK.x < 0.5 ? 0.45 * sg : 0.0; r = normalize(r * cos(bank) + up * sin(bank)); up = cross(f, r);
+        float flapRate = aK.x < 0.5 ? mix(4.5, 9.0, aK.z) : 10.0, glide = aK.x < 0.5 ? smoothstep(-0.2, 0.5, sin(uT * 0.6 + aO.z * 7.0)) : 1.0;
+        float flap = sin(uT * flapRate + aO.z * 11.0) * mix(0.25, 0.75, glide), s = aK.y * (1.0 - smoothstep(0.55, 0.8, uNight));
+        vec3 w = uC + p + (r * position.x + f * position.z + up * (position.y + abs(position.x) * flap)) * s;
+        vCol = color; vUp = up.y;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uNight; varying vec3 vCol; varying float vUp;
+      void main() {
+        gl_FragColor = vec4(vCol * (gl_FrontFacing == (vUp > 0.0) ? 1.0 : 0.72) * (1.0 - 0.8 * uNight), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  CROWD_AIR_MAT.name = 'colony-crowd-air';
+  return CROWD_AIR_MAT;
+}
+/** The mesh of the birds in the air from colonyCrowd(...).air(): each a body and two wings (6 triangles), flown by the shader. */
+function crowdAirMesh(C, rows) {
+  const P = [], Q = [], O = [], Kk = [], I = [], c = new THREE.Color();
+  const WHITE = CROWD.white, GREY = CROWD.grey, BLACK = CROWD.black, AUK = CROWD.auk;
+  for (const [kind, r, y, ph, w, s, bear, dark] of rows) {
+    const b = P.length / 3, body = dark ? AUK : WHITE, wing = dark ? AUK : GREY, tip = dark ? AUK : BLACK, span = dark ? 0.8 : 1.15, ch = dark ? 0.2 : 0.24;
+    const V = [[0, 0, 0.42, body], [0.1, 0, 0, body], [0, 0, -0.5, dark ? AUK : WHITE], [-0.1, 0, 0, body],     // the body: a slim diamond, nose to tail
+      [0.08, 0, 0.16, wing], [span * 0.55, 0, 0.2, wing], [span, 0, -0.04, tip], [0.08, 0, -ch, wing],          // the right wing
+      [-0.08, 0, 0.16, wing], [-span * 0.55, 0, 0.2, wing], [-span, 0, -0.04, tip], [-0.08, 0, -ch, wing]];     // the left
+    for (const q of V) { P.push(q[0], q[1], q[2]); c.copy(q[3]); Q.push(c.r, c.g, c.b); O.push(r, y, ph, w); Kk.push(kind, s, dark, bear); }
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3, b + 4, b + 5, b + 6, b + 4, b + 6, b + 7, b + 8, b + 10, b + 9, b + 8, b + 11, b + 10);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3));
+  geo.setAttribute('aO', new THREE.Float32BufferAttribute(O, 4)); geo.setAttribute('aK', new THREE.Float32BufferAttribute(Kk, 4)); geo.setIndex(I);
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(C.x, 20, C.z), 500);
+  const m = new THREE.Mesh(geo, crowdAirMaterial()); m.name = 'colony-crowd-air'; m.frustumCulled = false; m.castShadow = false;
+  m.onBeforeRender = () => { m.material.uniforms.uC.value.set(m.userData.cx, 0, m.userData.cz); };
+  m.userData.cx = C.x; m.userData.cz = C.z;
+  return m;
+}
+/** A region's warm list (regions/north/region.js): the crowd's materials as the colony draws them. */
+let COLONY_WARM = null;
+export function colonyWarm() {
+  if (COLONY_WARM) return COLONY_WARM;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9).fill(1), 3));
+  const a = new THREE.Mesh(g, crowdMaterial()); a.receiveShadow = true; a.name = 'colony-crowd-warm';
+  const b = crowdAirMesh({ x: 0, z: 0 }, [[0, 10, 5, 0, 1, 0.4, 0, 0]]); b.name = 'colony-crowd-air-warm';
+  return (COLONY_WARM = [a, b]);
+}
+
 /** More birds for an island once its own are placed: fn(Bc, I) with Bc.colony(id, sites, opts) and friends (nestclimb.js adds its nest sites). */
 export const ISLAND_HOOKS = [];
 /** Phase 13 task 2.3: more bait balls for the sea birds to work: fn(fx, fz, out) pushes { x, z, formed: true } records into out
@@ -1679,14 +1895,34 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   // birds away from home, so these are placed here from the ground itself when the focus comes within 1500 m, and dropped when
   // the region changes. Seeded by the colony's seed: the same nests for every player.
   const regionCols = new Map();   // colony id -> BirdColony
-  function dropRegionColonies() { for (const Bc of regionCols.values()) islandCols.delete(Bc); regionCols.clear(); }
+  const dropCrowd = (Bc) => { const W = Bc.crowd; if (!W) return; Bc.crowd = null; for (const m of [W.mesh, W.airMesh]) if (m) { m.removeFromParent(); m.geometry.dispose(); } };
+  function dropRegionColonies() { for (const Bc of regionCols.values()) { islandCols.delete(Bc); dropCrowd(Bc); } regionCols.clear(); crowdJobs.clear(); }
+  // A colony with a crowd is placed over a few frames (crowdJobs: its ledges are found from the ground, then its mesh is made, in
+  // slices of a few milliseconds from update); one without is placed at once, as before.
+  const crowdJobs = new Map();   // colony id -> generator
+  function runCrowdJobs(ms = 4) {
+    if (!crowdJobs.size) return;
+    const t0 = performance.now();
+    for (const [id, job] of crowdJobs) {
+      for (;;) { let r; try { r = job.next(); } catch (e) { console.warn(`The ${id} colony could not be placed (${e.message})`); r = { done: true }; } if (r.done) { crowdJobs.delete(id); break; } if (performance.now() - t0 > ms) return; }
+    }
+  }
   function regionColonies(fx, fz) {
     const L = isHome() ? null : regionLife();
     if (!L || !Array.isArray(L.colonies)) return;
     for (const C of L.colonies) {
-      if (regionCols.has(C.id) || hyp(fx - C.x, fz - C.z) > 1500) continue;
+      if (regionCols.has(C.id) || crowdJobs.has(C.id) || hyp(fx - C.x, fz - C.z) > 1500) continue;
       const I = regionIslands().find((q) => q.id === C.island); if (!I) continue;
-      const Bc = new BirdColony(I, world, mulberry((C.seed || 1) * 7919 + 13), null), g = (x, z) => world.groundAt(x, z);
+      const job = placeColony(C, I);
+      if (C.crowd) crowdJobs.set(C.id, job); else for (;;) if (job.next().done) break;
+    }
+  }
+  function* placeColony(C, I) {
+      const g = (x, z) => world.groundAt(x, z), pkg0 = regionLife();
+      // the crowd (Phase 13 visual pass): its ledges are where the colony's own ledge birds stand, its turf rim where the puffins do
+      const W = C.crowd ? yield* colonyCrowdSteps(C, g) : null, used = new Set();
+      if (regionLife() !== pkg0 || regionCols.has(C.id)) return;   // the region changed while the ledges were being found
+      const Bc = new BirdColony(I, world, mulberry((C.seed || 1) * 7919 + 13), null);
       const rng = Bc.rng, cand = [];
       for (let i = 0; i < 260; i++) {   // the ground round the colony: height, slope and the way the slope faces
         const a = rng() * TAU, r = 75 * Math.sqrt(rng()), x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r, h = g(x, z);
@@ -1695,10 +1931,12 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
         cand.push({ x, y: h, z, sl, yaw: sl > 0.01 ? Math.atan2(-gx, -gz) : rng() * TAU });
       }
       const out = { x: C.x + Math.sin(C.th) * 45, z: C.z + Math.cos(C.th) * 45 }, top = cand.reduce((m, p) => Math.max(m, p.y), 0);
+      const own = (id, n, gap) => { const list = pickSpread(rng, W.sites.filter((q) => q.id === id), n, gap); for (const q of list) used.add(q); return list; };
       for (const b of C.birds || []) {
         if (!BY[b.id]) continue;
         const n = b.n || 6, opt = { chick: b.chick ?? 0.4, nest: null, shy: 9, restless: 1 / 70, call: b.call, callEvery: 20, orbit: { x: out.x, z: out.z, r: 30, y: top + 6, dy: 4 } };
-        if (b.how === 'nest') Bc.colony(b.id, pickSpread(rng, cand.filter((p) => p.sl < 0.45 && p.y > 6), n, 2.5), opt);
+        if (W && (b.how === 'nest' || b.how === 'ledge') && W.sites.some((q) => q.id === b.id)) Bc.colony(b.id, own(b.id, n, b.how === 'nest' ? 2.5 : 1.5), opt);
+        else if (b.how === 'nest') Bc.colony(b.id, pickSpread(rng, cand.filter((p) => p.sl < 0.45 && p.y > 6), n, 2.5), opt);
         else if (b.how === 'ledge') Bc.colony(b.id, pickSpread(rng, cand.filter((p) => p.sl > 0.6 && p.y > 8), n, 1.5), opt);
         else if (b.how === 'perch') Bc.perchers(b.id, cand.filter((p) => p.y > 3), n, { ...opt, gap: 1.5 });
         else if (b.how === 'flock') Bc.airFlock(b.id, n, { orbit: { x: out.x, z: out.z, r: 35, y: top + 10, dy: 5 }, speed: 9, spread: 14, shy: 0, call: b.call, callEvery: 6 });
@@ -1709,7 +1947,13 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
       }
       Bc.away = false; Bc.region = C.id;
       regionCols.set(C.id, Bc); islandCols.add(Bc);
-    }
+      if (W) {
+        const geo = yield* W.buildSteps(used);
+        if (regionCols.get(C.id) !== Bc) { geo.dispose(); return; }   // dropped meanwhile
+        const mesh = new THREE.Mesh(geo, crowdMaterial()); mesh.name = 'colony-crowd'; mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; root.add(mesh);
+        const rows = W.air(), airMesh = rows.length ? crowdAirMesh(C, rows) : null; if (airMesh) root.add(airMesh);
+        Bc.crowd = { ...W, mesh, airMesh, used, C };
+      }
   }
   if (islandLife && islandLife.setBirds) islandLife.setBirds(hook);
 
@@ -1937,6 +2181,11 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     E.under = camera.position.y < -0.2;
     seaT -= dt;
     if (seaT <= 0) { seaT = 0.5; manageSea(fx, fz, E.boat); regionColonies(fx, fz); }
+    runCrowdJobs();
+    for (const Bc of regionCols.values()) if (Bc.crowd) {   // the crowd: drawn within 1.2 km; the birds in the air fly on the clock
+      const W = Bc.crowd, near = hyp(fx - W.C.x, fz - W.C.z) < 1200; W.mesh.visible = near; stats.crowd = near ? W.sites.length - W.used.size : 0;
+      if (W.airMesh) { W.airMesh.visible = near; W.airMesh.material.uniforms.uT.value = t % 3600; }
+    }
     camera.updateMatrixWorld(); _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_m);
     const cp = camera.position;
     for (const k in kits) kits[k].begin();
@@ -2039,9 +2288,9 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     dispose() {
       if (islandLife && islandLife.setBirds) islandLife.setBirds(null);
       if (pelagic && pelagic.setBirds) pelagic.setBirds(true);
-      for (const k in kits) kits[k].dispose(); far.dispose(); nests.dispose(); root.removeFromParent(); groups.length = 0; islandCols.clear(); offRegion();
+      dropRegionColonies(); for (const k in kits) kits[k].dispose(); far.dispose(); nests.dispose(); root.removeFromParent(); groups.length = 0; islandCols.clear(); offRegion();
     },
     // tests
-    _test: { wadeRings, groups, islandCols, regionCols, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },
+    _test: { wadeRings, groups, islandCols, regionCols, crowdJobs, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },
   };
 }
