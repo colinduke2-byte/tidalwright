@@ -21,7 +21,7 @@
 // meters instead through state.emit('eat', mealOf(recipe, quality)), which modes.js listens for.
 // Smokehouse, drying rack, kitchen and workshop come from agent home (home.has(id)). Until home.js exists, HOME_STUB
 // below answers instead, so the features can be played: see homeHas().
-import SPECIES_DATA, { FAR_CORAL } from './species/index.js';   // Phase 12 (2.5): the far coral fish name their dishes here (they stay out of the home list)
+import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';   // Phase 12 (2.5): the far coral fish name their dishes here (they stay out of the home list)
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
@@ -172,7 +172,7 @@ zebrashark:r:-:-:-cratercichlid:f:i:-:fish embereel:f:ik:bait:smoke sulphurmolly
 export const RELEASE_ONLY = new Set(['sulphurmolly', 'arrowcichlid']);
 
 const ALL = SPECIES_DATA;   // (species/index.js includes the crater lake fish)
-const BY_ID = new Map([...ALL, ...FAR_CORAL].map((e) => [e.id, e]));   // (Phase 12: the far coral fish too, for the names and food groups of their dishes)
+const BY_ID = new Map([...ALL, ...FAR_CORAL, ...NORTH].map((e) => [e.id, e]));   // (Phase 12: the far coral fish too, for the names and food groups of their dishes)
 const planOf = (e) => { let b = e, k = 0; while (b && !(b.body && b.body.plan) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.body && b.body.plan) || 'fusiform'; };
 const sizeOf = (e) => { let b = e, k = 0; while (b && !Array.isArray(b.size) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.size) || [0.3, 0.6]; };
 const kOf = (e) => { let b = e, k = 0; while (b && !(b.weightK > 0) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.weightK) || 13; };

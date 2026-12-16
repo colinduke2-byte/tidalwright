@@ -8,7 +8,7 @@ import { zones as regionZones, inShape, onRegionChange, life as regionLife } fro
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
-import SPECIES_DATA, { FAR_CORAL, speciesSet } from './species/index.js';
+import SPECIES_DATA, { FAR_CORAL, NORTH, speciesSet } from './species/index.js';
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
@@ -29,7 +29,7 @@ export function speciesById(id) { return BY_ID.get(id) ?? null; }
 // Phase 12 (task 1.4): species by region. FAR_SPECIES are the far coral chain's (species/farcoral.js), resolved like the rest (a `like`
 // may name a home species) but kept out of SPECIES and ALL_SPECIES, so every home list stays as it was. speciesById finds them
 // everywhere, so a far coral fish in a save, the journal or the market is known at home too.
-export const FAR_SPECIES = resolveAll([...SPECIES_DATA, ...FAR_CORAL]).slice(SPECIES_DATA.length);
+export const FAR_SPECIES = resolveAll([...SPECIES_DATA, ...FAR_CORAL, ...NORTH]).slice(SPECIES_DATA.length);   // Phase 13 (1.4): the northern species (species/north.js) are kept out the same way, after the far coral ones
 for (const sp of FAR_SPECIES) if (!BY_ID.has(sp.id)) BY_ID.set(sp.id, sp);
 const FAR_IDS = new Set(FAR_SPECIES.map((sp) => sp.id));
 // The current region's species (its package's life.species, species/index.js speciesSet): null is the home rules (every species

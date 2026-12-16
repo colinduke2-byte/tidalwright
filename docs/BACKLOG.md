@@ -2749,3 +2749,11 @@ is 1.3 M triangles and 320 calls in tests/perf/views.mjs (task 3.6 measures it).
 - Home changes: none in behaviour (the `KNOWN` row, the `DIRS` entry, the module table's rows and the views budget row); trace
   IDENTICAL, home-same.mjs passes. Coral changes: none (coral-region.mjs passes). On the open sea, encounters.js now also sights
   the north's islands on a voyage there (it reads every non-dev `KNOWN` region), as it does the coral chain's.
+
+## Phase 13 task 1.4
+Northern species and birds, data only. Branch wip/p13-1.4-species.
+- `species/north.js`: nine new species in a `NORTH` group, kept out of the default list as `FAR_CORAL` is (haddock, saithe, lumpfish, Atlantic wolffish, Arctic char, Atlantic halibut, Greenland halibut, Greenland shark, grey seal). The red king crab is in `critters-species.js`. Journal rows are `NORTH_JOURNAL_NOTES` in `species/journal-notes.js`.
+- `species/index.js` exports `NORTH`. `sealife.js` (FAR_SPECIES), `catch.js` (prices), `cooking.js` (names), `species/validate.mjs` and `tests/species/lineup.js` read it beside `FAR_CORAL`, one import and one spread each, so `speciesById` and prices know the northern species everywhere and none is listed at home or in the far coral chain.
+- `regions/north/life.js`: the north's species list (`north`, the cold species the home catalogue has, the cold mammals) and its birds. The eider and the white-tailed eagle (`seaeagle`) are not in birds.js yet; task 2.3 adds them.
+- Tests: `tests/species/region-species.mjs` section 4 (home and coral hashes unchanged; the north spawns and bites its list and not the reef fish).
+- Home changes: none (the five home hashes are as pinned). Coral changes: none.
