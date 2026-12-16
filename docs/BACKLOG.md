@@ -3099,3 +3099,27 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 - Left for the second pass: Ravenhithe at noon and dusk, under a berg, the Herring Grounds with humpbacks, the voyage, their legs in
   hitch-path and their stops in region-memory. The warm at sea has one 50 ms frame (the loader's warm list, one item).
 - Home changes: none (buildBoatModel builds the same boat; the two knobs are unset at home; trace IDENTICAL). Coral changes: none.
+
+
+## Free look: the camera can look up (wip/freecam)
+- **The problem.** "Make it so the camera can freely move, currently you can't look up." camera.js held the orbit pitch at or
+  above level (helm 0.08, on foot 0.06 rad), so the view could never tilt up to the sky, the masts, the cliffs or the aurora.
+- **camera.js.** New lowest pitch UP_MIN -1.12 rad (about 64 degrees up) at the helm, on foot, on deck and swimming at the surface;
+  the top limits (helm 1.53, on foot 1.4), the dive's limits, the default pitches, yaw (still a full turn), the helm's drift back
+  behind the boat and the snap back after a dive are unchanged. Below level the boom swings under the look point and:
+  the camera is kept above the sea (0.6 m, eased, never under 0.3 m), the ground (0.45 m, never under 0.25 m), and aboard or on a
+  dock 0.45 m above the player's feet; on foot it comes in to 0.32 of the boom (swimming 0.26), at the helm to 2 m past a circle
+  3 m clear of her ends (hullShape), never nearer; the look point rises (0.5 m on foot, 4 m times the boat's scale at the helm)
+  and the helm's look-ahead goes to zero; the view keeps the pitch asked for (the look point is lifted with the camera, so the
+  horizon does not tilt when the camera rides the swell). The lens never counts as under water (SHARED.uw stays 0), so no fog or tint.
+  At pitch 0 and above nothing changes (the code takes the old path; the default views hash identically to main).
+- **cabins.js.** The below-deck eyes view looks up to -1.1 rad (was -0.75, and -0.24 in practice), the cuddy seat to -1.0 (was -0.5).
+  The ladder view (-0.35) and the town scope (town.js, -0.35 to 0.25, a telescope) are unchanged. Photo mode already looks +-1.5.
+  The gamepad's right stick goes through cam.turn, so it has the new limits.
+- **Tests.** New tests/cam/freelook.mjs (browser): the limits; at the helm, on deck, swimming and ashore, by day and on an aurora
+  night, at 30 degrees and at the lowest pitch: the view's elevation, the lens over the sea, the ground and the feet, never under
+  water; a storm swell swimming and at the helm. Screenshots in p4shots/freelook/. No existing test pinned the old limits
+  (tests/cam/numbers.mjs only prints pitch_min_foot; it now prints -1.12).
+- Left for Colin's PC: the feel by mouse at speed; looking up while swimming shows the sky (the swimmer's head is below the lens,
+  which cannot go under water); on deck at the lowest pitch the camera is 2 to 3 m behind you at knee height and may pass through a
+  deckhouse or a rail (no deck-box collision on board, as before).

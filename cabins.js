@@ -1233,7 +1233,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     roomCam.fp += ((ladder ? 0 : 1) - roomCam.fp) * damp(ladder ? 8 : 3.5, dt);
     if (roomCam.fp > 0.995) roomCam.fp = 1;
     const fp = roomCam.fp, ly = camYaw - boat.heading;
-    const pitch = lerp(clamp(pitchFoot - 0.3, -0.35, 0.85), clamp(pitchFoot - 0.3, -0.75, 0.9), fp), cp = Math.cos(pitch);
+    const pitch = lerp(clamp(pitchFoot - 0.3, -0.35, 0.85), clamp(pitchFoot - 0.3, -1.1, 0.9), fp), cp = Math.cos(pitch);   // your own eyes: up to about 63 degrees up (camera.js FOOT_PITCH)
     // the look point: the head (sitting: the head on the berth), boat space
     const headY = P.sit ? P.seat.y + 0.95 : (ladder ? lerpHead() : P.sole + 1.5);
     _target.set(my.lx, headY, my.lz);
@@ -1261,7 +1261,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   }
   // The cuddy: you sit on the berth; the view is your own eyes (head height when seated), looking about with the mouse.
   function seatView(dt, camYaw, pitchFoot, cameraObj) {
-    const P = built.plan, ly = camYaw - boat.heading, pitch = clamp(pitchFoot - 0.45, -0.5, 0.9), cp = Math.cos(pitch);
+    const P = built.plan, ly = camYaw - boat.heading, pitch = clamp(pitchFoot - 0.45, -1.0, 0.9), cp = Math.cos(pitch);
     _want.set(P.seat.x, P.seat.y + 0.74, P.seat.z);
     if (roomCam.first) { roomCam.pos.copy(_want); roomCam.first = false; } else roomCam.pos.lerp(_want, damp(6, dt));
     _lw.copy(roomCam.pos).add(_v.set(Math.sin(ly) * cp, -Math.sin(pitch), Math.cos(ly) * cp));
