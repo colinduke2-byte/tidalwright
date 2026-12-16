@@ -1872,8 +1872,8 @@ const _c2 = new THREE.Color(), _c3 = new THREE.Color();
  *             the origin; each whale draws two, set at `shoulder(side)` (inside the body's skin, so they are attached)
  *  Also the points the water and the fish come from, in the model's frame. */
 const UH = 0.30, HINGE = 0.42 - UH;
-const LCOL = { dark: '#1d2128', dark2: '#2a2f37', belly: '#474c55', pale: '#d6d8d6', groove: '#8a8e96', pink: '#b37378', gullet: '#45202a',
-  baleen: '#37342e', baleen2: '#6b6555', flip: '#ebe9e0', flipEdge: '#b9bcbc', sea: '#9fc6cf', froth: '#e6f0ef', fish: '#6e7f8e' };
+const LCOL = { dark: '#1d2128', dark2: '#2a2f37', belly: '#474c55', pale: '#e6e2d4', mottle: '#b4b6b4', pink: '#b37378', gullet: '#45202a',
+  baleen: '#d2c9a6', baleen2: '#a89f80', flip: '#ebe9e0', flipEdge: '#b9bcbc', sea: '#5f97a6', froth: '#d5e6e6', fish: '#dfe6ea', gape: '#2a1218' };
 export function lungeGeometry(L) {
   const prof = (X, Y, u) => { for (let k = 1; k < X.length; k++) if (u <= X[k]) return lerp(Y[k - 1], Y[k], clamp((u - X[k - 1]) / (X[k] - X[k - 1]), 0, 1)); return Y[Y.length - 1]; };
   const Z = (u) => (0.42 - u) * L, sU = (u) => clamp(u / UH, 0, 1);
@@ -1892,21 +1892,25 @@ export function lungeGeometry(L) {
   const Wj = (u) => 0.112 * L * (1 - (1 - sJ(u)) ** 2.2) ** 0.55;
   const Dj = (u) => L * (0.05 + 0.108 * Math.sin(Math.PI / 2 * sJ(u)) ** 0.55);
   const pj = (u, t, k = 1) => [Wj(u) * (Math.sin(t) + 0.36 * Math.sin(2 * t)) * k, -Dj(u) * Math.cos(t) * k, Z(u)];
-  /** pleats: `n` pale ribs between t0 and t1 with a dark groove between each pair (crisp: each is its own strip) */
-  const pleats = (B, rows, uOf, t0, t1, n, pt, dark = () => 0) => {
-    const ref = (i) => [0, 0, Z(uOf(i))];
-    for (let k = 0; k < n; k++) {
-      const a = t0 + (t1 - t0) * k / n, b = t0 + (t1 - t0) * (k + 1) / n, g = (b - a) * 0.13, tm = (a + b) / 2;
-      B.grid(rows, 3, (i, j) => { const u = uOf(i); B.col(LCOL.pale, LCOL.dark2, dark(tm, u)); return pt(u, j === 0 ? a + g / 2 : j === 1 ? (a + b) / 2 : b - g / 2, j === 1 ? 1.012 : 1); }, ref);
-      if (k < n - 1) B.grid(rows, 2, (i, j) => { const u = uOf(i); B.col(LCOL.groove, LCOL.dark, dark(tm, u)); return pt(u, j ? b + g / 2 : b - g / 2, 0.992); }, ref);
-    }
+  /** pleats: one smooth skin between t0 and t1, pale cream with a little grey mottling, the `n` grooves fine lines a shade darker
+   *  (`fine(u)` thins them out, toward the jaw's tip); `dark(t, u)` blends it into the back's dark skin */
+  const pleats = (B, rows, uOf, t0, t1, n, pt, dark = () => 0, fine = () => 1) => {
+    const cols = 3 * n + 1, w = (t1 - t0) / n;
+    B.grid(rows, cols, (i, j) => {
+      const u = uOf(i), k = Math.floor(j / 3), m = j % 3, t = t0 + w * (k + (m === 0 ? 0 : m === 1 ? 0.09 : 0.91));
+      const h = Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, d = dark(t, u);
+      _c2.set(LCOL.pale).lerp(_c3.set(LCOL.mottle), h * h * 0.55);
+      if (m === 0 && j > 0 && j < cols - 1) _c2.lerp(_c3.set(LCOL.dark), 0.14 * fine(u));
+      _c2.lerp(_c3.set(m === 0 ? LCOL.dark : LCOL.dark2), d); B.col(_c2);
+      return pt(u, t, 1);
+    }, (i) => [0, 0, Z(uOf(i))]);
   };
   const body = meshBits();
   // the upper jaw's top: flat across, steep at the edges, rounding to the body's section at the hinge
   const NU = 18, NT = 11, uU = (i) => 0.003 + (UH - 0.003) * i / (NU - 1);
   body.grid(NU, NT, (i, j) => { const u = uU(i), t = -Math.PI / 2 + Math.PI * j / (NT - 1), e = lerp(0.5, 1, sU(u) ** 3); body.col(LCOL.dark, LCOL.dark2, Math.abs(Math.sin(t)) ** 4 * 0.8); return [Wr(u) * Math.sin(t), Tr(u) * Math.max(0, Math.cos(t)) ** e, Z(u)]; }, (i) => [0, -L, Z(uU(i))]);
   // the palate, arched up inside it (pink), and the baleen hanging from its edge, longer toward the back
-  body.grid(NU, 7, (i, j) => { const u = uU(i), t = -Math.PI / 2 + Math.PI * j / 6; body.col(LCOL.pink, LCOL.gullet, sU(u) ** 2 * 0.7); return [Wr(u) * 0.96 * Math.sin(t), Tr(u) * 0.38 * Math.cos(t), Z(u)]; }, (i) => [0, L, Z(uU(i))]);
+  body.grid(NU, 7, (i, j) => { const u = uU(i), t = -Math.PI / 2 + Math.PI * j / 6; body.col(LCOL.pink, LCOL.gape, clamp(0.35 + sU(u) ** 1.5 * 0.65, 0, 1)); return [Wr(u) * 0.96 * Math.sin(t), Tr(u) * 0.38 * Math.cos(t), Z(u)]; }, (i) => [0, L, Z(uU(i))]);
   for (const sd of [-1, 1]) body.grid(22, 2, (i, j) => { const u = 0.03 + 0.265 * i / 21, h = L * (0.012 + 0.05 * Math.sin(Math.PI * Math.min(1, sU(u) * 0.8)) ); body.col(i % 2 ? LCOL.baleen : LCOL.baleen2); return [sd * Wr(u) * (j ? 0.86 : 0.97), j ? -h : 0.002 * L, Z(u)]; }, null);
   // the knobs (tubercles): a row down the middle of the rostrum and one along each edge, and the blowholes' low mound
   body.col(LCOL.dark2);
@@ -1930,13 +1934,13 @@ export function lungeGeometry(L) {
   // the lower jaw (closed; the instance turns it about the hinge)
   const jaw = meshBits(), NJ = 15, uJ = (i) => -0.012 + (UH + 0.012) * (1 - (1 - i / (NJ - 1)) ** 1.5);
   // (dark like the back along the lip and round the chin, paling down the sides to the white throat under it)
-  pleats(jaw, NJ, uJ, -Math.PI / 2, Math.PI / 2, 24, pj, (t, u) => Math.max(sstep(0.8, 1.3, Math.abs(t)), 0.9 * (1 - sstep(0.1, 0.5, sJ(u)))));
+  pleats(jaw, NJ, uJ, -Math.PI / 2, Math.PI / 2, 26, pj, (t, u) => Math.max(sstep(1.05, 1.42, Math.abs(t)), 0.85 * (1 - sstep(0.04, 0.3, sJ(u)))), (u) => sstep(0.05, 0.5, sJ(u)));
   // inside: a pink band under the lip, then the scoop brim-full of the sea it has taken, frothing, with herring in it
-  jaw.grid(NJ, 9, (i, j) => { const u = uJ(i), t = -Math.PI / 2 + Math.PI * j / 8, c = Math.cos(t), wet = sstep(0.2, 0.5, c);
-    _c2.set(LCOL.pink).lerp(_c3.set((i + j) % 2 ? LCOL.froth : LCOL.sea), wet).lerp(_c3.set(LCOL.gullet), 0.6 * sstep(0.8, 1, sJ(u))); jaw.col(_c2);
+  jaw.grid(NJ, 9, (i, j) => { const u = uJ(i), t = -Math.PI / 2 + Math.PI * j / 8, c = Math.cos(t), wet = sstep(0.3, 0.6, c);
+    _c2.set(LCOL.pink).lerp(_c3.set(LCOL.gape), 0.7).lerp(_c3.set((i * 5 + j * 3) % 4 === 0 ? LCOL.froth : LCOL.sea), wet * (1 - sstep(0.62, 0.9, sJ(u)))).lerp(_c3.set(LCOL.gape), sstep(0.7, 1, sJ(u))); jaw.col(_c2);
     return [Wj(u) * 0.95 * (Math.sin(t) + 0.2 * Math.sin(2 * t)), -Dj(u) * Math.min(0.82 * c, 0.24 + 0.03 * ((i * 7 + j * 3) % 3)), Z(u)]; }, (i) => [0, -L, Z(uJ(i))], true);
   jaw.col(LCOL.fish);
-  for (let k = 0; k < 14; k++) { const u = 0.03 + 0.2 * ((k * 0.618) % 1), f = ((k * 0.381) % 1) * 1.3 - 0.65; jaw.blob(Wj(u) * f, -Dj(u) * 0.2, Z(u), L * 0.011, 0.4); }
+  for (let k = 0; k < 18; k++) { const u = 0.03 + 0.17 * ((k * 0.618) % 1), f = ((k * 0.381) % 1) * 1.2 - 0.6; jaw.blob(Wj(u) * f, -Dj(u) * 0.2, Z(u), L * 0.012, 0.45); }
   // the lip: a rounded dark roll along the rim, so the jaw's edge has thickness
   for (const sd of [-1, 1]) jaw.grid(NJ, 6, (i, j) => { const u = uJ(i), a = TAU * j / 6, r = L * 0.011 * Math.min(1, 0.35 + sJ(u) * 3); jaw.col(LCOL.dark, LCOL.dark2, 0.5 + 0.5 * Math.sin(a)); return [sd * (Wj(u) * 0.985 + r * Math.cos(a)), r * Math.sin(a), Z(u)]; }, (i) => [0, 0, Z(uJ(i))], false, true);
   jaw.col(LCOL.dark2);

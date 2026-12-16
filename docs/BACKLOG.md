@@ -3196,3 +3196,6 @@ Big animals in the north. Branch wip/p13-2.3-animals, on top of task 1.4.
   (`encounterNorthWarm`, `colonyWarm`). The colony's ledge birds are drawn 1.8 times life size so they show from a boat.
 - Still weak there: a lower jaw lying flat can read as a clinker hull from some sides; at 150 m the lunge is a dark cluster with
   spray; the whitewash under the shelves is partly inside the cliff's face mesh; few puffins show on the turf from close.
+- Fourth pass: the throat is one smooth pale cream skin with grey mottling and fine grooves a shade darker (no separate strips);
+  the gape is dark, the baleen pale, the scoop holds sea and silver herring. With a minute at the grounds before the bout, the bout
+  links no program; what linked in that window before was the far shadow map's depth pass and the ripples' program on first use.
