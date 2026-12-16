@@ -2926,3 +2926,34 @@ Fourteen people with days, barks and talk (the text is held for Colin: not to me
 - Home changes: none. Coral changes: none.
 - Left: the quay is only walkable and a berth; a boat can sail through it (boats meet only the ground). The modules.js rows for
   town.js and people.js still say "a stub". The town at dusk, the people's look and the barks in play are for Colin's PC.
+
+## Phase 13 task 2.5: trade and food in the north
+Ravenhithe's fish quay stall, the boat shed as the north's region yard, and five dishes (regions/north/trade.js, recipes.js; the text is
+held for Colin: not to merge before he reads it).
+- The stall (`TRADE.stall`, at TOWN.stall, keeper Brenna): sells stockfish, wool and tar (finds in the bag, which the home market buys at
+  more: `FIND_PRICES`, merged into market.js PRICES as the coral chain's two are), the drysuit (kind `upgrade`: 1800 coins, a fixed price
+  with no swing and no stock, sets `state.g.upgrades.drysuit = 1`, one to a person), and potato, milk, honey, butter and crowberries
+  (cooking.js PANTRY, at `north`). Buys cod, halibut and herring by weight at the home market's prices (halibut at its own table until
+  species/north.js, task 1.4, prices it) and the coral chain's pearl shell (56 coins, a find in the bag). Prices move as at home: the
+  same daily swing, 3 % a unit supply pressure that fades 45 % a day, stock that comes back. The keeper is at the stall 6:30 to noon and
+  1:00 to 6:30 in the evening (people.js); at other hours her talk says so.
+- trade-ui.js: the stall panel keeps its coral code and gains a per-region `rules` (each stall's pure functions: the north's are
+  trade.js `RULES`), the line kinds `upgrade` (sell) and `find` (buy: `st-find`), and the word the stall's landing goes by (quay, not
+  jetty). Coral's panel text and prices are byte for byte as they were (coral-trade.mjs passes; its one assertion on the home market's
+  new ids now counts Ravenhithe's three too).
+- The boat shed: `installTrade` puts an E at TOWN.shed.door (`ravenhithe-shed`, region north); it opens the shipyard with
+  `{ yard: 'north', name: 'the Ravenhithe boat shed' }` at the slip. shipyard.js needed no change: `regionYard: 'north'` (the fjord boat)
+  is listed there and nowhere else, and home and the coral shed do not list her.
+- Recipes (cooking.js REGION_RECIPES now holds the coral five and the north's five; RECIPES, the Gullhaven list and the starting
+  cookbook are exactly as before): fishsoup (Ragna), stockfish (Eskil, wants dried fish), smokedherring (Tove, wants smoked herring),
+  crowberrydrink (Margit) and butteredhalibut (Jorund). The drink takes no fish (`drink: true`), is never found by the experiment, and
+  drinking it calls `cold.warm(1)` (window.__tw.cold) in any mode. cooking.js `inCold` is also true wherever `cold.temp` is set, so the
+  warmth buff works in the north's water (it keyed on home coordinates and depth only).
+- systems.js gains the `trade` part. tests/cook/coral-cook-node.mjs counts the coral dishes by region now (REGION_RECIPES holds ten).
+- Tests: new tests/region/north-trade.mjs and tests/cook/north-cook-node.mjs (node); north-gate.mjs gains a place (the stall) and check 8.
+- Home changes: market.js PRICES gains three new ids (loot-stockfish, loot-wool, loot-tar); every existing price is unchanged.
+  Coral changes: none to its stall or recipes.
+- Left: dried and smoked fish need the home racks and a schooner's smoker (cooking.js), so stockfish and smoked herring are cooked from
+  fish prepared elsewhere; the hot drink and the other dishes need a fire or a stove, and Ravenhithe has no cooking station of its own
+  (the hall fire warms but does not cook). Both for Colin. The halibut dish and the halibut line wait on task 1.4's species ids
+  (`halibut`, `greenlandhalibut`, `haddock`, `saithe`); cooking.js reads `species/index.js` NORTH when it exists.

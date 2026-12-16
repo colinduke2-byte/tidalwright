@@ -23,6 +23,8 @@
 // below answers instead, so the features can be played: see homeHas().
 import SPECIES_DATA, { FAR_CORAL } from './species/index.js';   // Phase 12 (2.5): the far coral fish name their dishes here (they stay out of the home list)
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
+import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
+import * as SPECIES_NS from './species/index.js';   // Phase 13 (2.5): NORTH (the northern fish, out of the default list) names the north's dishes
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -36,6 +38,7 @@ export const COOK = {
     lime: 3, coconut: 4, breadfruit: 6, herbs: 2, seaweed: 1, salt: 2, pepper: 2,
     onion: 2, chilli: 3, biscuit: 3, ice: 4, tomato: 3, ginger: 3, mango: 5,
     taro: 4, pandanus: 3,   // Phase 12 (2.5): the far coral chain's village goods (sold at Brightwater)
+    potato: 2, milk: 2, honey: 5, butter: 4, crowberry: 3,   // Phase 13 (2.5): the cold north's goods (sold at the Ravenhithe stall)
   },
   // Dishes: the Gull and Anchor (through the quay market) pays base by strength plus the fish's value times fishK, times
   // the cooking quality (0.5 to 1.15) and the market's supply factor.
@@ -118,6 +121,9 @@ export const PANTRY = [
   { id: 'biscuit', name: 'Ship\'s biscuit', at: 'gull' }, { id: 'ice', name: 'Ice', at: 'gull' },
   // Phase 12 (2.5): village goods of the far coral chain. at 'coral': neither home market lists them; the Brightwater stall (2.4) sells them
   { id: 'taro', name: 'Taro', at: 'coral' }, { id: 'pandanus', name: 'Pandanus', at: 'coral' },
+  // Phase 13 (2.5): village goods of the cold north. at 'north': neither home market lists them; the Ravenhithe stall (regions/north/trade.js) sells them
+  { id: 'potato', name: 'Potato', at: 'north' }, { id: 'milk', name: 'Milk', at: 'north' }, { id: 'honey', name: 'Honey', at: 'north' },
+  { id: 'butter', name: 'Butter', at: 'north' }, { id: 'crowberry', name: 'Crowberries', at: 'north' },
 ];
 export const PANTRY_BY = Object.fromEntries(PANTRY.map((p) => [p.id, p]));
 export const GOODS = [
@@ -172,7 +178,7 @@ zebrashark:r:-:-:-cratercichlid:f:i:-:fish embereel:f:ik:bait:smoke sulphurmolly
 export const RELEASE_ONLY = new Set(['sulphurmolly', 'arrowcichlid']);
 
 const ALL = SPECIES_DATA;   // (species/index.js includes the crater lake fish)
-const BY_ID = new Map([...ALL, ...FAR_CORAL].map((e) => [e.id, e]));   // (Phase 12: the far coral fish too, for the names and food groups of their dishes)
+const BY_ID = new Map([...ALL, ...FAR_CORAL, ...(SPECIES_NS.NORTH || [])].map((e) => [e.id, e]));   // (Phase 12: the far coral fish too, Phase 13: the northern fish, for the names and food groups of their dishes)
 const planOf = (e) => { let b = e, k = 0; while (b && !(b.body && b.body.plan) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.body && b.body.plan) || 'fusiform'; };
 const sizeOf = (e) => { let b = e, k = 0; while (b && !Array.isArray(b.size) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.size) || [0.3, 0.6]; };
 const kOf = (e) => { let b = e, k = 0; while (b && !(b.weightK > 0) && b.like && k++ < 6) b = BY_ID.get(b.like); return (b && b.weightK) || 13; };
@@ -271,10 +277,11 @@ export const RECIPES = [
 // Phase 12 (2.5): the far coral chain's dishes (regions/coral/recipes.js DISHES, each with region 'coral'). RECIPES stays the home sea's
 // list exactly (the home tests and the Gullhaven teaching list read it); the region's dishes join it in RECIPES_ALL, which the cook
 // lists, the experiment and the cookbook read, and in RECIPE_BY, so a dish learnt there is cooked, kept and sold anywhere.
-export const REGION_RECIPES = CORAL_DISHES;
+// Phase 13 (2.5): the cold north's five join them (regions/north/recipes.js DISHES, each with region 'north').
+export const REGION_RECIPES = [...CORAL_DISHES, ...NORTH_DISHES];
 export const RECIPES_ALL = [...RECIPES, ...REGION_RECIPES];
 /** Who teaches what in the region: [{ id: recipe id, teach: person id (the package's people.js) }]. */
-export const REGION_TEACH = CORAL_TEACH || [];
+export const REGION_TEACH = [...(CORAL_TEACH || []), ...(NORTH_TEACH || [])];
 export const RECIPE_BY = Object.fromEntries(RECIPES_ALL.map((r) => [r.id, r]));
 export const BUFF_NAME = { breath: 'Longer breath', warmth: 'Warmth in cold water', healing: 'Faster healing', luck: 'Luck with rare fish', all: 'A little of everything' };
 // What each cooking place can make. 'home' is the home kitchen on Driftwood Key: every recipe.
@@ -467,13 +474,14 @@ export function fishFit(recipe, item, slot = 'fish') {
 }
 /** What a recipe needs that is missing: { fish, fish2, extras: [[id, short]] } (empty when it can be cooked). */
 export function missingFor(recipe, pantry, items) {
-  const out = { fish: !items.some((f) => fishFit(recipe, f, 'fish') > 0), fish2: !!recipe.fish2 && !items.some((f) => fishFit(recipe, f, 'fish2') > 0), extras: [] };
+  const out = { fish: !recipe.drink && !items.some((f) => fishFit(recipe, f, 'fish') > 0), fish2: !!recipe.fish2 && !items.some((f) => fishFit(recipe, f, 'fish2') > 0), extras: [] };
   for (const [id, n] of Object.entries(recipe.extras)) if ((pantry[id] || 0) < n) out.extras.push([id, n - (pantry[id] || 0)]);
   return out;
 }
 export const canMake = (recipe, pantry, items) => { const m = missingFor(recipe, pantry, items); return !m.fish && !m.fish2 && !m.extras.length; };
 /** Pick the fish for a recipe from items: the best fit, then the freshest. Returns { a, b, fit } or null. */
 export function pickFish(recipe, items, freshOf) {
+  if (recipe.drink) return { a: null, b: null, fit: 1 };   // Phase 13 (2.5): a hot drink takes no fish
   const best = (slot, skip) => { let o = null, ok = 0, of = -1; for (const f of items) { if (f === skip) continue; const k = fishFit(recipe, f, slot), fr = freshOf(f); if (k > ok || (k === ok && k > 0 && fr > of)) { o = f; ok = k; of = fr; } } return o ? { f: o, k: ok } : null; };
   const a = best('fish'); if (!a) return null;
   const b = recipe.fish2 ? best('fish2', a.f) : null; if (recipe.fish2 && !b) return null;
@@ -482,12 +490,12 @@ export function pickFish(recipe, items, freshOf) {
 /** How a dish of quality q came out, in words. */
 export const cookedWord = (q) => (q >= 1.1 ? 'just right' : q >= 0.9 ? 'well' : q >= 0.7 ? 'not quite right' : 'burnt at the edges');
 /** Value in coins of a dish of quality q made with fish worth fishValue coins. */
-export const dishValue = (recipe, q, fishValue) => Math.max(1, Math.round((COOK.dish.base[recipe.str] + COOK.dish.fishK * fishValue) * q));
+export const dishValue = (recipe, q, fishValue) => Math.max(1, Math.round((recipe.drink ? 4 : COOK.dish.base[recipe.str] + COOK.dish.fishK * fishValue) * q));   // (a hot drink is worth about its berries)
 /** Experiment: the recipe this combination makes (fish species, sorted extras), or null. */
 export function matchRecipe(speciesId, extras, pres = null, second = null) {
   const set = [...extras].sort().join(',');
   for (const r of RECIPES_ALL) {
-    if (r.any) continue;
+    if (r.any || r.drink) continue;
     if (Object.keys(r.extras).sort().join(',') !== set) continue;
     const it = { speciesId, pres, weight: 1 };
     if (!r.fish.includes(speciesId) || fishFit(r, it) !== 1) continue;
@@ -641,7 +649,8 @@ export function createCooking({ state, player, world, market, town, danger, home
 
   // ---- buffs in the game ----
   const baseStat = state.stat;
-  const inCold = () => { const p = player && player.position; if (!p) return false; return p.z > 3600 || Math.hypot(p.x - 700, p.z - 5700) < 2400 || p.y < -COOK.buff.coldDepth; };
+  const inCold = () => { const p = player && player.position; if (!p) return false; { const w = window.__tw && window.__tw.cold; if (w && w.temp !== null && w.temp !== undefined) return true; }   // Phase 13: a region with cold water (coldwater.js temp) is cold anywhere in it
+     return p.z > 3600 || Math.hypot(p.x - 700, p.z - 5700) < 2400 || p.y < -COOK.buff.coldDepth; };
   state.stat = (name) => {
     const v = baseStat(name);
     if (!normalMode()) return v;
@@ -796,9 +805,11 @@ export function createCooking({ state, player, world, market, town, danger, home
   function eat(D) {
     const r = RECIPE_BY[D.r], c = C();
     state.emit('eat', mealOf(r, D.q));   // modes.js fills the survival meters from this
-    if (!normalMode()) { setNote(`You eat the ${lowerName(r.name)}.`); return; }
+    const verb = r.drink ? 'drink' : 'eat', cold = window.__tw && window.__tw.cold;
+    if (r.warm && cold && typeof cold.warm === 'function') cold.warm(r.warm);   // Phase 13 (2.5): a hot drink empties the cold meter (coldwater.js), in any mode
+    if (!normalMode()) { setNote(`You ${verb} the ${lowerName(r.name)}.${r.warm ? ' It warms you through.' : ''}`); return; }
     eatDish(c, r, D.q, now());
-    setNote(`You eat the ${lowerName(r.name)}. ${BUFF_NAME[r.buff]} for about ${Math.round(r.min * clamp(D.q, 0.5, 1.2))} minutes.`);
+    setNote(`You ${verb} the ${lowerName(r.name)}.${r.warm ? ' It warms you through.' : ''} ${BUFF_NAME[r.buff]} for about ${Math.round(r.min * clamp(D.q, 0.5, 1.2))} minutes.`);
     say(`${BUFF_NAME[r.buff]}: ${lowerName(r.name)}.`); state.save(); chip();
   }
   // experiment: a fish and up to three extras
@@ -945,7 +956,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   function renderDishes(c, q) {
     if (!c.dishes.length) return `<p class="twm-empty">You have no dishes. Cook one at the deck grill, the galley stove or the campfire.</p>${buffText(c)}`;
     let h = buffText(c) + '<div class="twm-rows">';
-    c.dishes.forEach((D, i) => { const r = RECIPE_BY[D.r]; h += row(esc(r.name), `${esc(BUFF_NAME[r.buff])}, ${r.str}. Cooked ${cookedWord(D.q)}.`, q ? `${dishPrice(D)}<small> coins</small>` : null, `<button class="go" data-act="eat" data-i="${i}">Eat</button>${q ? `<button data-act="sell-dish" data-i="${i}">Sell</button>` : ''}`); });
+    c.dishes.forEach((D, i) => { const r = RECIPE_BY[D.r]; h += row(esc(r.name), `${esc(BUFF_NAME[r.buff])}, ${r.str}. Cooked ${cookedWord(D.q)}.`, q ? `${dishPrice(D)}<small> coins</small>` : null, `<button class="go" data-act="eat" data-i="${i}">${r.drink ? 'Drink' : 'Eat'}</button>${q ? `<button data-act="sell-dish" data-i="${i}">Sell</button>` : ''}`); });
     return h + '</div>';
   }
   function buffText(c) {
@@ -979,7 +990,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     let h = `<p class="twm-hint top">${learn ? `Cooks and townsfolk teach their dishes to people the market knows. You are a ${esc(REP_NAMES[tier].toLowerCase())}.` : `${c.known.length} of ${RECIPES.length + REGION_RECIPES.filter((r) => c.known.includes(r.id)).length} dishes in your cookbook. Others are taught at the quay market in Gullhaven, or found by trying.`}</p><div class="twm-rows">`;
     for (const r of RECIPES_ALL) {
       if (r.region && (learn || !c.known.includes(r.id))) continue;   // a region's dishes are taught in the region, and show once learnt
-      const k = c.known.includes(r.id), ingr = `${r.any ? 'any fish' : (r.pres ? PRES_WORD[r.pres] + ' ' : '') + speciesWords(r.fish)}${r.fish2 ? ', ' + speciesWords(r.fish2) : ''}, ${plist(r.extras)}`;
+      const k = c.known.includes(r.id), ingr = `${r.drink ? '' : (r.any ? 'any fish' : (r.pres ? PRES_WORD[r.pres] + ' ' : '') + speciesWords(r.fish)) + (r.fish2 ? ', ' + speciesWords(r.fish2) : '') + ', '}${plist(r.extras)}`;
       if (learn) { if (k) continue; const can = tier >= r.teach[1];
         h += row(esc(r.name), `${esc(ingr)}. ${esc(BUFF_NAME[r.buff])}, ${r.str}. Taught by ${esc(r.teach[0])}${can ? '' : `, once you are a ${esc(REP_NAMES[r.teach[1]].toLowerCase())}`}.`, `${COOK.teach[r.str]}<small> coins</small>`, `<button class="${can ? 'go' : ''}" data-act="learn" data-id="${r.id}"${can ? '' : ' disabled'}>Learn</button>`); }
       else h += row(esc(k ? r.name : 'Not in your cookbook yet'), k ? `${esc(ingr)}. ${esc(r.desc)} ${esc(BUFF_NAME[r.buff])}, ${r.str}.` : `Taught by ${esc(r.teach[0])}.`, null, '');

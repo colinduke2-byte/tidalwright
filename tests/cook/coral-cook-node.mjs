@@ -30,7 +30,7 @@ const ok = (name, cond, why = '') => { if (!cond) fails++; console.log(`${cond ?
 const far = new Map(FAR_CORAL.map((s) => [s.id, s]));
 
 // ---- 1. recipes ----
-const dishes = K.REGION_RECIPES;
+const dishes = K.REGION_RECIPES.filter((r) => r.region === 'coral');   // (Phase 13 task 2.5: REGION_RECIPES also holds the cold north's five; this test is about the coral ones)
 ok('five coral dishes, each flagged region coral and found by RECIPE_BY', dishes.length === 5 && dishes.every((r) => r.region === 'coral' && K.RECIPE_BY[r.id] === r));
 ok('the package names them: recipes is the data file\'s list, one teacher per dish, each a known teacher', P.recipes === RC.RECIPES && P.recipes.length === 5 && P.recipes.every((t) => K.RECIPE_BY[t.id] && RC.TEACHERS[t.teach]));
 ok('each dish uses far coral fish that are eaten and that can be caught', dishes.every((r) => r.fish.length && r.fish.every((f) => far.has(f) && K.isFood(f) && !far.get(f).protected && (far.get(f).catch.rod || far.get(f).catch.spear))));
@@ -53,7 +53,7 @@ ok('a villager teaches their dish: it joins the cookbook once, again teaches not
 const saved = JSON.parse(JSON.stringify(c)), back = K.cleanCook(saved);
 ok('saved and loaded, the learnt dish is still known (a coral dish carried home is not dropped)', taught.every((r) => back.known.includes(r.id)));
 ok('every dish can be taught by someone: the teachers together teach all five', new Set(P.recipes.flatMap((t) => K.taughtBy(t.teach).map((r) => r.id))).size === 5);
-ok('at home RECIPES is the home list: no coral dish, the starting cookbook unchanged', K.RECIPES.every((r) => !r.region) && K.RECIPES.length === K.RECIPES_ALL.length - 5 && home0.every((id) => K.RECIPES.find((r) => r.id === id && r.start)) && K.RECIPES.filter((r) => r.start).length === home0.length);
+ok('at home RECIPES is the home list: no coral dish, the starting cookbook unchanged', K.RECIPES.every((r) => !r.region) && K.RECIPES.length === K.RECIPES_ALL.length - K.REGION_RECIPES.length && K.REGION_RECIPES.length === dishes.length + K.REGION_RECIPES.filter((r) => r.region !== 'coral').length && home0.every((id) => K.RECIPES.find((r) => r.id === id && r.start)) && K.RECIPES.filter((r) => r.start).length === home0.length);
 { // the api: a villager's talk calls teach
   const g = { cook: K.emptyCook(), money: 0 }, said = []; let saves = 0;
   const state = { g, paused: false, emit() {}, save() { saves++; }, on() {}, stat: () => 0, freshness: () => 1, addMoney() {}, removeFish: () => 0, bag: [] }; g.bag = []; g.hold = [];

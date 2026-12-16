@@ -47,6 +47,8 @@ const PLACES = [
   ['Ravenhithe\'s quay', 'walk', P.town.quay.end.x - Math.sin(P.town.quay.heading) * 3, P.town.quay.end.z - Math.cos(P.town.quay.heading) * 3, null],
   ['by the hall fire', 'walk', P.town.hall.x + 2, P.town.hall.z, null],
   ['the boat shed', 'walk', P.town.shed.door.x, P.town.shed.door.z, null],
+  // Phase 13 task 2.5: the fish quay stall's ground
+  ['the fish quay stall', 'walk', P.town.stall.x, P.town.stall.z, null],
 ];
 const HW = HOME_WRECKS.map((w) => ({ id: w.id, x: w.x, z: w.z }));
 const FIND = { x: S.harbour.x, z: S.harbour.z };   // where the player first finds Longfjord (within the map's 2.5 km sight of it)
@@ -164,6 +166,11 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     out.boats.group = !!grp; out.boats.built = list.filter((b) => b.built).length; out.boats.visible = list.filter((b) => b.visible).length;
     out.boats.homeGroups = ['coral-village-boats'].filter((n) => tw.scene.getObjectByName(n));
     out.boats.far = list.filter((b) => Math.hypot(b.x - FIND.x, b.z - FIND.z) > 8000).map((b) => b.id); }
+  // ---- Phase 13 task 2.5: the stall and the boat shed are the north's: installed, the shed's E is tagged north, the stall opens as the north's
+  { const sysT = tw.regionLoader.regions.get('north').sys, tr = sysT && sysT.parts && sysT.parts.trade, it = S.interactables.find((i) => i.id === 'ravenhithe-shed');
+    out.trade = { installed: !!tr, shed: !!it && it.region === 'north', coralShed: S.interactables.some((i) => i.id === 'brightwater-shed' && G.here(i)),
+      opens: !!tw.trade && typeof tw.trade.openStall === 'function' && tw.trade.openStall('north', pkg.town.stall) === true && tw.trade.stall === 'north' };
+    if (tw.trade && tw.trade.close) tw.trade.close(); }
   // ---- 1. the gated modules
   const ran1 = ranOf();
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
@@ -196,6 +203,7 @@ ok(`6. no home disc is put down in the north, not even at its own place (${R.hom
 ok(`6. the map found Longfjord first (${R.found.join(', ') || 'nothing'}), and lists only the north's islands`, R.found.includes('north-longfjord') && R.mapIslands.length > 0 && R.mapIslands.every((id) => R.ownIslands.includes(id)), R.mapIslands.join(', '));
 ok(`6. the map lists only the north's places (${R.mapPlaces.length} listed)`, R.homeMap.length === 0, R.homeMap.join(', '));
 ok(`7. the north's town boats are installed and drawn off the quay (${R.boats.n} boats, ${R.boats.built} built, ${R.boats.visible} in view), no coral boat group beside them`, R.boats.installed && R.boats.group && R.boats.n >= 2 && R.boats.built >= 2 && R.boats.visible >= 2 && R.boats.homeGroups.length === 0 && R.boats.far.length === 0, JSON.stringify(R.boats));
+ok(`8. the stall and the boat shed are installed and the north's: the shed's E is tagged north, no coral shed answers, the stall opens as the north's`, R.trade.installed && R.trade.shed && !R.trade.coralShed && R.trade.opens, JSON.stringify(R.trade));
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
