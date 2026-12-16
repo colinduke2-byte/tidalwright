@@ -121,6 +121,25 @@ ok('only the shore kit\'s vertex-coloured material (no new program to warm)', ne
   ok(`blue in the cracks and fresh breaks (${blue} of ${n} faces above water)`, blue > n * 0.03 && blue < n * 0.6);
   m.geometry.dispose();
 }
+{ // the silhouette: seen side-on along both axes, no stretch of the top line over a fifth of the width is straight (a box's
+  // top is one straight edge), and the mix of shapes holds tabular bergs and pinnacles or domes
+  const worst = [], types = new Set();
+  for (let k = 0; k < 40; k++) types.add(clk.spec(k).type);
+  for (let k = 0; k < 12; k++) {
+    const q = clk.spec(k), m = IC.bergMesh(q, IC.nearDetail(q), false), p = m.geometry.attributes.position;
+    for (const ax of [0, 2]) {
+      const NB = 50, top = Array(NB).fill(-1e9); let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.3) { const v = ax ? p.getZ(i) : p.getX(i); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.3) { const v = ax ? p.getZ(i) : p.getX(i), j = Math.min(NB - 1, Math.floor((v - lo) / (hi - lo) * NB)); top[j] = Math.max(top[j], p.getY(i)); }
+      let minDev = 1e9; const w = NB / 5;
+      for (let j = 0; j + w < NB; j++) { let dev = 0; for (let i = 1; i < w; i++) dev = Math.max(dev, Math.abs(top[j + i] - (top[j] + (top[j + w] - top[j]) * i / w))); minDev = Math.min(minDev, dev / q.H); }
+      worst.push(minDev);
+    }
+    m.geometry.dispose();
+  }
+  ok(`no straight top edge longer than a fifth of the width, side-on both ways (least bend in any fifth: ${Math.min(...worst).toFixed(3)} of the height)`, worst.every((d) => d > 0.008), worst.map((d) => d.toFixed(3)).join(' '));
+  ok(`shapes: tabular and pinnacle or dome among the first forty (${[...types].join(' ')})`, types.has('tabular') && (types.has('pinnacle') || types.has('dome')));
+}
 { // the ledger build: the near model in slices as the page builds it, the far model in one
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), st = stubState(26, 0), sys = IC.installIce({ pkg: P, state: st, scene, camera });
   sys.update(0); const b = sys.bergs.reduce((a, c) => (c.m > a.m ? c : a));
