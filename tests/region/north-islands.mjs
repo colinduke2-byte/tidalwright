@@ -245,8 +245,9 @@ for (const [I, M, sh] of [[FJ, FL, fs], [SKR, SK, ks]]) {
   ok(`${I.id}: the near group has triangles under the near budget (${ctx.budget.nearTris})`, meshes > 0 && tris > 0 && tris < ctx.budget.nearTris, `${Math.round(tris)}`);
   ok(`${I.id}: no NaN in any vertex or instance`, badPos === 0, `${badPos} buffers`);
   const onIsle = (o) => { const h = groundAt(o.x, o.z); if (h > 0) return true; if (h < -4) return false; for (let a = 0; a < 6.3; a += 0.5) if (groundAt(o.x + Math.sin(a) * 12, o.z + Math.cos(a) * 12) > 0) return true; return false; };
-  const off = r.obstacles.filter((o) => !onIsle(o));
-  ok(`${I.id}: obstacles lie on the island (ashore, or rocks in the shallows within 4 m of the surface)`, r.obstacles.length > 20 && !off.length, `${off.length} off: ${off.slice(0, 3).map((o) => `${o.x.toFixed(0)},${o.z.toFixed(0)} ${groundAt(o.x, o.z).toFixed(1)} m`).join(' ')}`);
+  const floe = (o) => I === FJ && P.frame(o.x, o.z).s > G.len - 120 && P.frame(o.x, o.z).s < G.len;   // fallen ice at the Ice Wall's foot floats
+  const off = r.obstacles.filter((o) => !onIsle(o) && !floe(o));
+  ok(`${I.id}: obstacles lie on the island (ashore, rocks in the shallows within 4 m of the surface, or fallen ice at the Ice Wall)`, r.obstacles.length > 20 && !off.length, `${off.length} off: ${off.slice(0, 3).map((o) => `${o.x.toFixed(0)},${o.z.toFixed(0)} ${groundAt(o.x, o.z).toFixed(1)} m`).join(' ')}`);
   if (I === FJ) {
     const A = r.anchors;
     ok('fjordland: anchors for the town and its quay, the mouth, the Sill, the Ice Wall, the glacier, the fjord and the falls', ['town', 'mouth', 'sill', 'iceWall', 'glacier', 'fjord', 'falls'].every((k) => A[k]) && A.town.quay && A.town.quay.depth >= 4 && A.fjord.length >= 25 && A.falls.length >= 3 && A.iceWall.y === P.iceFront.height);

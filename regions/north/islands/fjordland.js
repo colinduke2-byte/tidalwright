@@ -15,20 +15,21 @@
 // default [400, 700]), snow (the snow line, m), glacier (m: the tongue's length behind the front, default 1250).
 //
 // The steepest ground the heightfield has drawn. The streamed tiles draw it with vertex colours, so a 50 degree wall smears whatever
-// varies across it. What hides that: (1) the painter varies the rock with height as well as place, in level beds with dark seams, so
-// nothing in it runs straight down the wall; (2) the shore kit's cliff faces (cliff-kit.js, a gneiss strata material) skin the lowest
-// 30 m of the walls, the part seen close from a boat; (3) talus and scree of the shore kit's rocks at the wall's foot and under each
-// gully, and outcrops (the rock kit's blocks, scaled up and sunk) on the walls, whose facets break up a far tile's long triangles;
-// (4) the gullies and benches in the shape itself.
+// varies across it. What hides that: (1) the painter varies the rock with height as well as place, in level beds with dark seams, and
+// stains it down the fall line, so nothing smears evenly; (2) a dark wet band and a weed line at the water with uneven tops, and
+// clusters of big fallen blocks along the walls' foot (the kit's rocks; a cliff-face skin there read as a level grey stripe);
+// (3) scree under each gully and outcrops (the rock kit's blocks, scaled up and sunk) on the walls, whose facets break up a far
+// tile's long triangles;
+// (4) gullies, ribs, buttresses and benches in the shape itself.
 //
 // The frame ledger: nothing here traces a contour over the island (it is 30 times the area of a home island). The coast lines come
-// from the shape's own coast distances (the waterline is exactly where one is 0), every loop yields through the kit's pace, the cliff
-// faces and the shore dressing are made in pieces under 1 km, and the far model is built from the plan alone, in a few milliseconds.
+// from the shape's own coast distances (the waterline is exactly where one is 0), every loop yields through the kit's pace, the
+// shore dressing is made in pieces under 1 km, the Ice Wall is paced, and the far model is built from the plan alone, in a few milliseconds.
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, clamp, ridged, mulberry, profile } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
-import { cliffFaces, strataMaterial } from '../../../cliff-kit.js';
+import { strataMaterial } from '../../../cliff-kit.js';
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
 
@@ -120,7 +121,9 @@ export function shape(I) {
     if (cV > 0 || !gg.ice) {
       let base = 0;
       if (gg.ice) { const a = gg.g; base = G.iceAt(a) * mix(sm(0, 6, a), sm(0, 90, a), sm(0, 60, cV)); }
-      const c2 = cV - 26 * G.gully(s, side) * sm(10, 120, cV), Tl = Math.max(T - base, 60);
+      // gullies cut back into the wall; buttresses and ribs stand out from it between them, slanting a little as they climb
+      const rib = ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3), Tl = Math.max(T - base, 60);
+      const c2 = cV - 26 * G.gully(s, side) * sm(10, 120, cV) + 16 * (rib - 0.45) * sm(6, 60, cV) * (1 - sm(Tl * 0.55, Tl * 0.9, cV * G.kWall(s, side)));
       hV = base + wallRise(c2, Tl, G.kWall(s, side));
       // benches: soft steps up the wall in places (steeper risers, gentler treads)
       const tk = 0.22 * sm(-0.15, 0.35, N(s * 0.0013 + side * 2.7, G.sd + 4)) * sm(15, 40, hV) * (1 - sm(T * 0.75, T * 0.95, hV));
@@ -134,46 +137,61 @@ export function shape(I) {
     let h = Math.min(hE, hV);
     const c = Math.min(cE, cV < 0 ? cE : cV), tt = h / Math.max(T, 1);
     // the rough of the wall (buttresses, slabs) and the plateau's peaks and hollows; none at the waterline, none on the shelf
-    h += (5 * fbm(x * 0.028 + h * 0.01, z * 0.028 - h * 0.012, 2) * sm(8, 40, c) + sm(0.82, 0.99, tt) * (85 * ridged(x * 0.0017 + G.sd, z * 0.0017 - 3) + 22 * N(x * 0.006, z * 0.006) - 6)) * (1 - flat);
+    // (the rough is drawn out down the fall line: streaks along the shore, slower with height, not even lumps)
+    h += ((3.6 * fbm(s * 0.045 + side * 3.3, h * 0.011 + c * 0.004, 2) + 1.6 * N(x * 0.03, z * 0.03)) * sm(8, 40, c) + sm(0.82, 0.99, tt) * (85 * ridged(x * 0.0017 + G.sd, z * 0.0017 - 3) + 22 * N(x * 0.006, z * 0.006) - 6)) * (1 - flat);
     return Math.max(h, 0.02 * Math.min(c, 10));
   }
   return { height, color: painter(G), plan: G, geo: (x, z, o = {}) => G.geo(x, z, o), fur: null, landR: I.r * 1.25 };
 }
 
 // ---- the painter ------------------------------------------------------------------------------------------------------------------
-// The ground painter for the shingle shores, the grass and heath of the shelf and the lower slopes, and the sea floor; over it, the
-// gneiss of the walls in level beds (they wander with place and never run down the wall), snow above the snow line (patchy below it,
-// gone from faces too steep to hold it, lying in the gullies), and the glacier's ice with its crevasses and moraine stripes.
+// The ground painter for the shores, the grass of the shelf and the sea floor; over it, the walls' gneiss: dark cool grey in level beds
+// that wander with place (never running straight down the wall), darker in water stains down the fall line, a little lighter with
+// height and warmer on the sunny shore; birch scrub and grass ledges on the gentler lower slopes; a dark wet band at the water with
+// an uneven weed line; snow, the brightest thing, from the snow line up, patchy below it, shed by steep faces and lying in the gullies;
+// the glacier's ice with its crevasses and moraine stripes.
 function painter(G) {
-  const base = makeGroundPainter({ sand: '#8f8a7e', sandHi: '#a39e92', wet: '#57544c', shallow: '#6f6c60', reef: '#5f5d53', deep: '#3f403e',
-    rock: '#6a6e72', rockDark: '#4a4f54', grass: '#5f7f46', grassDark: '#3f5e36', grassLight: '#879c58', soil: '#5e5040', dry: '#8c8658', wrack: '#3f3a2e',
-    beach: 6, beachMax: 1.6, rockSlope: 0.8 });
+  const base = makeGroundPainter({ sand: '#6f6b62', sandHi: '#837f74', wet: '#3c3b36', shallow: '#5d5b51', reef: '#4f4e46', deep: '#3a3b39',
+    rock: '#575c62', rockDark: '#3d4248', grass: '#4f6e3c', grassDark: '#36522e', grassLight: '#6f8a4a', soil: '#4e4436', dry: '#7c7850', wrack: '#3a3527',
+    beach: 3, beachMax: 0.8, rockSlope: 0.8 });
   const K = {
-    r1: S.C('#5d6268'), r2: S.C('#757a80'), r3: S.C('#4a4f56'), seam: S.C('#33373c'), wet: S.C('#3a3f44'),
-    snow: S.C('#eef3f8'), snowShade: S.C('#c9d6e4'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#4f88ad'), moraine: S.C('#55524e'),
-    heath: S.C('#6b5a48'),
+    r1: S.C('#4a5057'), r2: S.C('#5a6169'), r3: S.C('#3b4148'), seam: S.C('#262b30'), wet: S.C('#22272b'), weed: S.C('#3d3a25'), stain: S.C('#2e3338'),
+    warm: S.C('#5a5852'), scrub: S.C('#3f5a31'), grass: S.C('#5f7c43'), birch: S.C('#6b7f45'),
+    snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#4f88ad'), moraine: S.C('#55524e'),
+    heath: S.C('#5a4c3e'),
   };
   const tc = new THREE.Color(), P = G.P;
   return (x, z, h, ny, out) => {
     base(x, z, h, ny, out);
     if (h < 0.3) return out;
+    const f = P.frame(x, z), side = f.u >= 0 ? 1 : -1;
     const t = Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(ny, 0.05);   // slope: rise over run
     const nA = N(x * 0.011 + h * 0.017, z * 0.011 - h * 0.013), nB = N(x * 0.05 + h * 0.06, z * 0.05 - h * 0.05);   // noise that moves with height too
-    if (h > 60) out.lerp(K.heath, sm(60, 200, h) * 0.45 * sm(0.9, 0.3, t));   // heath browns the higher slopes
-    // the gneiss: beds about 11 m thick that wander with place, each its own shade, a dark seam at each bed's foot
+    if (h > 60) out.lerp(K.heath, sm(60, 200, h) * 0.4 * sm(0.9, 0.3, t));   // heath browns the higher slopes
+    // the gneiss: beds about 11 m thick, each its own shade, a dark seam at each bed's foot
     const rk = sm(0.62, 1.0, t + 0.12 * nA);
     if (rk > 0) {
-      const q = (h + 7 * N(x * 0.0035 + 1, z * 0.0035 - 2) + 2 * nB) / 11, k = Math.floor(q), f = q - k, hb = (Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
-      tc.copy(K.r1).lerp(hb > 0 ? K.r2 : K.r3, Math.abs(hb)).multiplyScalar(0.92 + 0.12 * nA);
-      tc.lerp(K.seam, (1 - sm(0.0, 0.14, f)) * 0.55);
-      tc.lerp(K.wet, sm(8, 0.5, h) * 0.6);   // wet and dark at the foot
-      out.lerp(tc, rk * sm(0.3, 2.5, h));
+      const q = (h + 7 * N(x * 0.0035 + 1, z * 0.0035 - 2) + 2 * nB) / 11, k = Math.floor(q), fq = q - k, hb = (Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
+      tc.copy(K.r1).lerp(hb > 0 ? K.r2 : K.r3, Math.abs(hb)).multiplyScalar(0.9 + 0.14 * nA);
+      tc.lerp(K.seam, (1 - sm(0.0, 0.14, fq)) * 0.5);
+      tc.lerp(K.stain, sm(0.25, 0.75, N(f.s * 0.07 + side * 9.1, h * 0.0035 + x * 0.0004)) * 0.55);   // water stains down the fall line
+      if (side > 0) tc.lerp(K.warm, 0.25);                                                           // the sunny shore a little warmer
+      tc.multiplyScalar(0.92 + 0.16 * sm(0, 500, h));                                                // a little paler with height (lichen)
+      out.lerp(tc, rk);
     }
-    // snow: from the snow line up, patchy for 90 m below it; steep faces shed it, gullies and benches hold it
-    const sl = G.snow + 55 * N(x * 0.0021 + 5, z * 0.0021) + 25 * nA, sk = sm(sl - 90, sl + 60, h + 50 * N(x * 0.012, z * 0.012)) * sm(1.25 + 0.2 * nB, 0.7, t);
+    // the lower slopes: birch scrub and grass on whatever ground is gentle enough to hold it
+    const green = sm(1.15, 0.6, t + 0.15 * nB) * sm(190, 70, h + 40 * nA) * sm(0.8, 3, h);
+    if (green > 0) out.lerp(tc.copy(K.scrub).lerp(nA > 0 ? K.grass : K.birch, Math.abs(nA) * 1.4), green * 0.9);
+    // the water's edge: dark wet rock up to an uneven line, the weed below it
+    const wetTop = 1.6 + 1.4 * N(x * 0.045, z * 0.045) + 0.8 * N(x * 0.21, z * 0.21), weedTop = 0.6 + 0.5 * N(x * 0.09 + 3, z * 0.09);
+    out.lerp(K.wet, sm(wetTop, wetTop - 0.8, h) * 0.75 * sm(0.3, 0.8, t + 0.4));
+    out.lerp(K.weed, sm(weedTop, weedTop - 0.25, h) * 0.8);
+    // snow: from the snow line up, patchy for 90 m below it; steep faces shed it, gullies hold it down to 120 m
+    const sl = G.snow + 55 * N(x * 0.0021 + 5, z * 0.0021) + 25 * nA;
+    let sk = sm(sl - 90, sl + 60, h + 50 * N(x * 0.012, z * 0.012)) * sm(1.25 + 0.2 * nB, 0.7, t);
+    if (f.s > -200 && f.s < G.len + 200) sk = Math.max(sk, sm(0.6, 0.9, G.gully(f.s, side) + 0.12 * nB) * sm(130, 230, h + 40 * nA) * sm(1.9, 1.1, t) * sm(-0.2, 0.3, N(f.s * 0.04 + side, h * 0.012)));
     if (sk > 0) out.lerp(tc.copy(K.snowShade).lerp(K.snow, sm(0.3, 0.9, ny)), Math.min(1, sk * 1.15));
     // the glacier tongue: white on its back, blue toward the front, crevasses across the flow, moraine stripes along its edges
-    const f = P.frame(x, z);
     if (f.s > G.len - 30) {
       const a = f.s - G.len, hw = Math.max(1, G.hwG(Math.max(0, a))), cV = Math.abs(f.u) - hw;
       if (cV < 25) {
@@ -238,45 +256,83 @@ export function splitShores(G, lines, len) {
 }
 
 // ---- the Ice Wall -----------------------------------------------------------------------------------------------------------------
-const ICE_COL = { deep: S.C('#2f6f95'), dirty: S.C('#8fa6ad'), face: S.C('#cfe5ef'), rib: S.C('#78b6d9'), top: S.C('#f1f6f9'), serac: S.C('#e4f0f6'), seracBlue: S.C('#a9d2e6') };
+const ICE_COL = {
+  deep: S.C('#1f5d86'), dirty: S.C('#7d857f'), grime: S.C('#5f6461'), face: S.C('#d3e6ef'), blue: S.C('#6aa6cf'), crev: S.C('#2c6d9c'),
+  top: S.C('#f4f8fb'), serac: S.C('#e6f1f7'), seracBlue: S.C('#9fcbe3'), brash: S.C('#eef5f8'),
+};
 /**
- * The ice front: a fluted face standing just in front of the ice's ramp in the height field, from under the water to its broken top,
- * deep blue below the water, grey-white at the tide, white and blue in its ribs above, with seracs on the tongue behind it. A Builder's
- * geometry in the kit's solid material (no program of its own). o: { ds (m between columns), rows, seracs (how many), seed }.
+ * The ice front: a broken tidewater face standing in front of the ice's ramp in the height field. It is cut into slabs 12 to 40 m
+ * wide, each its own height (30 to 48 m), set back where a slab has calved or jutting out over a step above; deep blue clefts open at
+ * irregular places between slabs; it is deep blue under the water, grimy grey at the tide, white and blue above, and its top runs
+ * back into the ice. Seracs stand on the tongue behind it, fallen blocks and brash ice float at its foot. A Builder's geometry in
+ * the kit's solid material (no program of its own). o: { ds (m between columns), rows, seracs, blocks, brash (how many), seed }.
+ * Returns the mesh; mesh.userData.blocks lists the fallen blocks ({ x, z, r }) for the obstacles.
  */
-export function iceWallMesh(G, H, o = {}) {
+export function iceWallMesh(G, H, o = {}) { return S.runToEnd(iceWallGen(G, H, o, null)); }
+/** iceWallMesh as a generator that yields through the kit's pace (the near build's). */
+export function* iceWallGen(G, H, o = {}, pace = null) {
+  const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
   const ds = o.ds ?? 3, rows = o.rows ?? 7, rng = mulberry((o.seed ?? 7) * 131 + 5), b = new S.Builder(o.seed ?? 7), P = G.P, L = G.len, F = G.front;
   const V3 = THREE.Vector3, tc = new THREE.Color(), hw = G.hwH + 10, cols = [];
   const ground = (x, z) => H(x, z) ?? seabed(x, z);
+  // the slabs along the front, and the clefts between some of them
+  const slabs = [];
+  for (let v = -hw - 5; v < hw + 5;) {
+    const w = 8 + Math.pow(rng(), 1.3) * 48, h0 = clamp(F + (rng() - 0.45) * 17, F - 10, F + 8), h1 = clamp(h0 + (rng() - 0.5) * 12, F - 10, F + 8);
+    slabs.push({ v0: v, v1: v + w, h0, h1, top: Math.max(h0, h1), back: rng() < 0.4 ? 2 + rng() * 5 : rng() * 1.2, jut: rng() < 0.45 ? 2 + rng() * 5 : 0,
+      jutAt: 0.35 + rng() * 0.45, drop: rng() < 0.35 ? { at: 0.2 + rng() * 0.6, by: 4 + rng() * 8 } : null, tint: rng(),
+      cleft: slabs.length > 0 && rng() < 0.6, cw: 3 + rng() * 5, cd: 5 + rng() * 6 });
+    v += w;
+  }
+  const slabAt = (v) => slabs.find((q) => v < q.v1) || slabs[slabs.length - 1];
   for (let v = -hw; v <= hw + 0.01; v += ds) {
-    const flute = Math.abs(Math.sin(v * 0.31 + 2.2 * N(v * 0.05, 3.1))), lean = 1.5 + 1.2 * N(v * 0.03, 7.7);
-    const yTop = F + 2.2 * N(v * 0.04, 1.3) + 5 * Math.pow(ridged(v * 0.06, 2.9), 3);
-    const foot = P.at(L - 4, v), yb = Math.max(ground(foot.x, foot.z), -95) - 2;
-    const col = [];
+    const q = slabAt(v), e = Math.min(v - q.v0, q.v1 - v), u = (v - q.v0) / (q.v1 - q.v0), cl = q.cleft ? sm(q.cw, 0, v - q.v0) : 0;   // cl: in the cleft at the slab's start
+    const jag = 1.4 * N(v * 0.13, 5.5) + 0.6 * N(v * 0.5, 1.1), drop = q.drop && u > q.drop.at ? q.drop.by : 0;
+    const yTop = mix(q.h0, q.h1, u) - drop - 2 * sm(3, 0, e) + jag - cl * 8, foot = P.at(L - 8, v), yb = Math.max(ground(foot.x, foot.z), -95) - 2;
+    const col = [], wob = 1.2 * N(v * 0.09, 8.8);   // smooth along the front: no slat from one column to the next
     for (let r = 0; r <= rows; r++) {
-      const f = r / rows, y = mix(yb, yTop, f), out = lean + 1.4 * flute + 0.6 * N(v * 0.2 + r, y * 0.1) - (r === rows ? 2.5 : 0) + (y < 0 ? 1.2 * (1 - f) : 0);
+      const f = r / rows, y = mix(yb, yTop, f);
+      let out = 8 + wob - q.back * sm(0.25, 0.9, f) + q.jut * sm(q.jutAt, q.jutAt + 0.06, f) - (drop ? 2.5 * sm(0.6, 1, f) : 0) - cl * q.cd + 0.8 * N(v * 0.25 + r * 1.7, y * 0.08) + (y < 0 ? 1.5 * (1 - f) : 0);
+      if (r === rows) out -= 2 + 1.2 * N(v * 0.2, 3.3);
       const p = P.at(L - out, v); col.push(new V3(p.x, y, p.z));
     }
-    cols.push({ col, flute });
+    const back = P.at(L + 7, v); col.push(new V3(back.x, yTop - 1, back.z));   // the top runs back into the ice
+    cols.push({ col, q, cl });
+    yield* step();
   }
-  const colAt = (fl) => (v) => {
-    if (v.y < -1) return tc.copy(ICE_COL.deep).lerp(ICE_COL.dirty, sm(-25, -1, v.y) * 0.5);
-    if (v.y < 3) return tc.copy(ICE_COL.dirty);
-    return tc.copy(ICE_COL.face).lerp(ICE_COL.rib, (1 - fl) * 0.7 * sm(F, 6, v.y)).lerp(ICE_COL.top, sm(F - 6, F + 1, v.y));
+  const colAt = (q, cl) => (p) => {
+    if (p.y < -1) return tc.copy(ICE_COL.deep).lerp(ICE_COL.dirty, sm(-20, -1, p.y) * 0.4);
+    const band = 2.5 + 1.8 * N(p.x * 0.08, p.z * 0.08);   // the grimy band at the tide: uneven, not a level stripe
+    if (p.y < band) return tc.copy(ICE_COL.grime).lerp(ICE_COL.dirty, sm(-1, band, p.y));
+    tc.copy(ICE_COL.face).lerp(ICE_COL.blue, 0.1 + 0.6 * q.tint * sm(q.top, 6, p.y) + 0.3 * sm(0.15, 0.7, N(p.x * 0.11, p.y * 0.05 + q.tint * 9)));
+    tc.lerp(ICE_COL.crev, cl * 0.9);
+    return tc.lerp(ICE_COL.top, sm(q.top - 5, q.top + 0.5, p.y) * (1 - cl) * 0.8);
   };
   for (let i = 1; i < cols.length; i++) {
-    const A = cols[i - 1].col, B = cols[i].col, fl = Math.min(cols[i - 1].flute, cols[i].flute);
-    for (let r = 0; r < rows; r++) { const g = new THREE.BufferGeometry().setFromPoints([A[r], A[r + 1], B[r], B[r], A[r + 1], B[r + 1]]); b.add(g, null, colAt(fl), { double: true }); g.dispose(); }
+    const A = cols[i - 1].col, B = cols[i].col, q = cols[i].q, cl = Math.max(cols[i - 1].cl, cols[i].cl);
+    for (let r = 0; r < A.length - 1; r++) { const g = new THREE.BufferGeometry().setFromPoints([A[r], A[r + 1], B[r], B[r], A[r + 1], B[r + 1]]); b.add(g, null, colAt(q, cl), { double: true }); g.dispose(); }
+    yield* step();
   }
-  // seracs: broken blocks on the tongue's back behind the front, thinning out up the glacier
+  // seracs: big broken blocks on the tongue's back, most just behind the front, thinning out up the glacier
   const n = o.seracs ?? 80;
   for (let i = 0; i < n; i++) {
-    const a = 5 + Math.pow(rng(), 1.6) * 170, v = (rng() - 0.5) * 2 * G.hwG(a) * 0.85, p = P.at(L + a, v), y = ground(p.x, p.z);
-    const w = 3 + rng() * 6, h = 3 + rng() * 7 * (1 - a / 260);
-    b.add(S.unitBox, S.mat(p.x, y + h * 0.3, p.z, (rng() - 0.5) * 0.5, rng() * TAU, (rng() - 0.5) * 0.5, w, h, w * (0.6 + rng() * 0.6)), tc.copy(ICE_COL.serac).lerp(ICE_COL.seracBlue, rng() * 0.6).clone());
+    const a = 3 + Math.pow(rng(), 2) * 220, v = (rng() - 0.5) * 2 * G.hwG(a) * 0.9, p = P.at(L + a, v), y = ground(p.x, p.z);
+    const w = 4 + rng() * 10 * (1 - a / 400), h = 4 + rng() * 9 * (1 - a / 300);
+    yield* step();
+    b.add(rng() < 0.3 ? S.unitIco : S.unitBox, S.mat(p.x, y + h * 0.25, p.z, (rng() - 0.5) * 0.6, rng() * TAU, (rng() - 0.5) * 0.6, w, h, w * (0.5 + rng() * 0.7)), tc.copy(ICE_COL.serac).lerp(ICE_COL.seracBlue, rng() * 0.7).clone());
+  }
+  // fallen blocks and brash ice on the water at the foot, thinning out down the fjord
+  const blocks = [], nb = o.blocks ?? 18, nr = o.brash ?? 220;
+  for (let i = 0; i < nb + nr; i++) {
+    const big = i < nb, d = 10 + Math.pow(rng(), big ? 1.3 : 1.8) * (big ? 70 : 240), v = (rng() - 0.5) * 2 * (G.hwH - 15), p = P.at(L - d, v);
+    const w = big ? 4 + rng() * 7 : 0.6 + Math.pow(rng(), 2) * 3, h = big ? w * (0.5 + rng() * 0.5) : w * (0.3 + rng() * 0.3);
+    b.add(big || rng() < 0.5 ? S.unitIco : S.unitBox, S.mat(p.x, h * (big ? 0.15 : 0.05), p.z, (rng() - 0.5) * 0.5, rng() * TAU, (rng() - 0.5) * 0.5, w, h, w * (0.6 + rng() * 0.5)),
+      tc.copy(ICE_COL.brash).lerp(ICE_COL.seracBlue, rng() * (big ? 0.7 : 0.35)).clone());
+    if (big) blocks.push({ x: p.x, z: p.z, r: w * 0.8 });
+    yield* step();
   }
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'north-ice-wall'; m.castShadow = true; m.receiveShadow = true;
-  m.updateMatrix(); m.matrixAutoUpdate = false;
+  m.userData.blocks = blocks; m.updateMatrix(); m.matrixAutoUpdate = false;
   return m;
 }
 
@@ -329,26 +385,33 @@ export function* build(I, ctx) {
   // Ravenhithe's footprint (task 2.4 builds the town): no rocks, trees or cliff faces on the shelf or its waterfront
   const inTown = (x, z, pad = 0) => { G.geo(x, z, g); return g.side === G.tSide && !g.ice && Math.abs(g.s - G.tS) < SHELF.len / 2 + pad && g.cV > -40 && g.cV < SHELF.depth - 15 + pad; };
   const nearFront = (x, z) => P.frame(x, z).s > G.len - 25;
-  // the cliff faces: the lowest 30 m of the walls in gneiss beds, the outer coast's in fewer, coarser columns (in pieces: cliffFaces
-  // merges and smooths its whole mesh in one step, so each call gets under 800 m of shore, the outer coast's 1.6 km)
-  const faceOpts = { bands: GNEISS.bands, foot: GNEISS.foot, lip: GNEISS.lip, steep: 0.6, maxRun: 24, maxTop: 34, ledge: 0.55, gap: 3, taper: 4, seed: 13 };
+  // (the shores in pieces: dressShore resamples its lines in one step)
   const fjordP = splitShores(G, fjordL, 500), outerP = splitShores(G, outerL, 1600);
-  for (const piece of fjordP) {
-    const m = yield* cliffFaces([piece], H, { ...faceOpts, pace, minTop: 8, ds: 3.6, rows: 6, jag: 0.9, minRun: 5, skip: (x, z) => inTown(x, z, 60) || nearFront(x, z) });
-    if (m) { m.name = 'north-fjord-faces'; K.group.add(m); }
-    yield 'faces';
+  // the walls' foot: an uneven apron of big fallen blocks, some awash, some standing in the water, in clusters with gaps between
+  // (no cliff-face skin here: from out on the water a skin of level strata read as a grey stripe along the whole shore)
+  let apron = 0;
+  for (const L of fjordP) {
+    const p = L.pts;
+    for (let i = 0; i < p.length; i += 6) {
+      const x = p[i], z = p[i + 1], dens = sm(-0.3, 0.5, N(x * 0.013 + 2.2, z * 0.013 - 0.7));
+      if (rng() > dens * 0.7 || inTown(x, z, 30) || nearFront(x, z)) continue;
+      const f = P.frame(x, z), side = f.u >= 0 ? 1 : -1, k = 1 + ((rng() * 2.4) | 0);
+      for (let j = 0; j < k; j++) {
+        const c = -5 + Math.pow(rng(), 1.4) * 14, q = G.shore(f.s + (rng() - 0.5) * 8, side, c), sz = 1.3 + Math.pow(rng(), 1.6) * 4.5;
+        const key = rng() < 0.45 ? 'graniteA' : 'rockB';
+        const y = wallRock(sc, H, key, q.x, q.z, sz, rng() * TAU, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.7 + rng() * 0.2).clone(), 0.3);
+        if (y != null) { apron++; if (y + sz * 0.5 > -0.3 && sz > 1.2) obstacles.push({ x: q.x, z: q.z, r: sz * 0.9 }); }
+      }
+    }
+    if (pace.due()) { yield; pace.resume(); }
   }
-  for (const piece of outerP) {
-    const m = yield* cliffFaces([piece], H, { ...faceOpts, pace, minTop: 8, ds: 7, rows: 3, jag: 0.7, minRun: 4, maxTop: 26, seed: 17 });
-    if (m) { m.name = 'north-outer-faces'; K.group.add(m); }
-    yield 'outer faces';
-  }
+  yield 'apron';
   // Ravenhithe's beach: the only swash (the walls drop straight into deep water)
   const townLines = lines.map((L) => { const pts = []; for (let i = 0; i < L.pts.length; i += 2) if (inTown(L.pts[i], L.pts[i + 1], 120)) pts.push(L.pts[i], L.pts[i + 1]); return { pts: new Float32Array(pts), closed: false }; }).filter((L) => L.pts.length >= 8);
   const sw = yield* S.swashMesh(townLines, H, { pace }); if (sw) K.group.add(sw);
   yield 'swash';
   // talus along the walls' foot, weed and wrack on the few gentle stretches; fewer rocks on the long outer coast
-  const shoreOpts = { pace, rng, H, obstacles, anchors: K.anchors, rockKit: ['rockA', 'rockB', 'graniteA'], rockCols: GN_COLS, rockSink: 0.3, wrack: 0.2, pools: 0.4, grass: 'tussock', grassH: 2, grassK: 0.2, seed: 31 };
+  const shoreOpts = { pace, rng, H, obstacles, anchors: K.anchors, rockKit: ['rockA', 'rockB', 'graniteA'], rockCols: GN_COLS, rockSink: 0.3, wrack: 0.35, pools: 0, grass: 'tussock', grassH: 2, grassK: 0.2, seed: 31 };
   // (piece by piece: dressShore resamples its lines in one step)
   for (const piece of fjordP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: 0.75, rockK: 0.09, rockBias: 0.3, rockSize: 1.4, skip: (x, z) => inTown(x, z, 10) || nearFront(x, z) }); yield 'shore'; }
   for (const piece of outerP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: 0.5, rockK: 0.05, rockBias: 0.1, rockSize: 1.3 }); yield 'shore'; }
@@ -380,10 +443,10 @@ export function* build(I, ctx) {
   yield 'outcrops';
   // birch and pine on the lower slopes and the benches, thicker toward the milder mouth; tussock and fern higher up
   let trees = 0;
-  for (let i = 0; i < 2600 && trees < 170; i++) {
-    const side = rng() < 0.5 ? -1 : 1, s = mix(G.len - 400, -200, Math.sqrt(rng())), c = 6 + rng() * 260, p = G.shore(s, side, c), h = H(p.x, p.z);
-    if (h == null || h < 2.5 || h > 230 || inTown(p.x, p.z, 8)) continue;
-    if (S.slopeAt(H, p.x, p.z, 1.5) > 0.75) continue;
+  for (let i = 0; i < 6000 && trees < 250; i++) {
+    const side = rng() < 0.5 ? -1 : 1, s = mix(G.len - 400, -200, Math.sqrt(rng())), c = 6 + rng() * 300, p = G.shore(s, side, c), h = H(p.x, p.z);
+    if (h == null || h < 2.5 || h > 260 || inTown(p.x, p.z, 8)) continue;
+    if (S.slopeAt(H, p.x, p.z, 1.5) > 0.85) continue;
     const pine = rng() < 0.45 + 0.3 * sm(60, 200, h);
     if (sc.addOn(H, pine ? 'pine' : 'windtree', p.x, p.z, { ry: rng() * TAU, s: (pine ? 0.8 : 0.65) + rng() * 0.4, c: tc.setRGB(0.85 + rng() * 0.2, 0.9 + rng() * 0.15, 0.85 + rng() * 0.15).clone() }) != null) { trees++; obstacles.push({ x: p.x, z: p.z, r: 0.5 }); }
     if ((i & 31) === 31 && pace.due()) { yield; pace.resume(); }
@@ -398,7 +461,8 @@ export function* build(I, ctx) {
   }
   yield 'slopes';
   // the Ice Wall and the seracs on the tongue
-  K.group.add(iceWallMesh(G, H, { ds: 3, rows: 7, seracs: 90, seed: I.seed || 7 }));
+  const ice = yield* iceWallGen(G, H, { ds: 3, rows: 7, seracs: 110, blocks: 18, brash: 220, seed: I.seed || 7 }, pace); K.group.add(ice);
+  for (const q of ice.userData.blocks) obstacles.push(q);
   yield 'ice';
   // waterfalls down the deepest gullies
   const fb = new S.Builder((I.seed || 1) * 3 + 1), falls = fallsPlan(G).map((f) => ({ ...f, ...fallMesh(fb, G, H, f) }));
@@ -414,7 +478,7 @@ export function* build(I, ctx) {
   const gl = P.at(G.len + 600, 0); K.anchors.glacier = { x: gl.x, z: gl.z, y: ground(gl.x, gl.z) };
   K.anchors.fjord = []; for (let s = 0; s <= G.len; s += 250) { const c = P.at(s, 0); K.anchors.fjord.push({ x: c.x, z: c.z, s, hw: P.halfW(s), depth: -ground(c.x, c.z) }); }
   K.anchors.falls = falls.map((f) => ({ x: f.x, z: f.z, y: f.y, side: f.side }));
-  K.stats = { scree, outcrops, trees, cover };
+  K.stats = { apron, scree, outcrops, trees, cover };
   const mid = P.at(G.tS, 0);
   K.landmarks.push({ name: 'The Ice Wall', x: P.head.x, y: G.front, z: P.head.z }, { name: I.name || 'The fjord', x: mid.x, y: 0, z: mid.z });
   yield 'anchors';
@@ -428,7 +492,7 @@ export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, G = shp.plan;
   const lines = yield* coastLines(G, 40), outer = lines.filter((L) => !L.fjord);
-  const ice = iceWallMesh(G, H, { ds: 14, rows: 3, seracs: 14, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
+  const ice = iceWallMesh(G, H, { ds: 8, rows: 3, seracs: 18, blocks: 6, brash: 0, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
   const fur = S.farFur(I, shp, { kind: 'wind', count: 320, minH: 2.5, maxH: 220, slope: 0.75, colors: ['#2c4632', '#55704a'], rim: 0.8, lines: lines.filter((L) => L.fjord) });
   return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: fur ? [ice, fur] : [ice] });
 }

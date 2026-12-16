@@ -2836,3 +2836,16 @@ Cold water and the drysuit (docs/PHASE13.md section 5), branch wip/p13-1.6-cold.
 - Home changes: none (trace IDENTICAL, home-same.mjs passes). Coral changes: none (coral-region.mjs, coral-islands.mjs pass).
 - Left for Colin's PC: the look of the walls, snow and Ice Wall in the real renderer (the views budget is task 3.6). Shots here
   showed the waterline cliff faces as a plain grey band from 600 m out, and the walls' toon highlights reading whiter than snow.
+
+## Phase 13 task 1.2b: the north's look
+
+- The Ice Wall (fjordland.js `iceWallGen`, paced; `iceWallMesh` runs it to the end): slabs 8 to 56 m wide at 30 to 48 m, sloping
+  and stepped tops, calved set-backs and jutting overhangs, deep blue clefts at irregular places, an uneven grimy band at the tide,
+  bigger seracs, 18 fallen blocks (obstacles) and about 220 pieces of brash at its foot.
+- The walls: darker cool gneiss with water stains down the fall line, warmer on the sunny shore, paler with height; snow is the
+  brightest colour and lies in the deep gullies; ribs and buttresses in the shape, rough drawn out down the fall line; scrub and
+  grass on gentler lower ground, 250 trees (was 170).
+- The waterline: no cliff-face skin on Longfjord (it read as a level grey stripe); a dark wet band with an uneven top, a weed line,
+  and clusters of big fallen blocks at the walls' foot instead. No tide pools on either island (the kit's pools hold anemones).
+- The notch up the fjord is not in the islands: world.js `extendView` sets camera.far to fog.far + 1500 (4.6 km here, fog.far
+  3040 m), so the 7 km fjord's far water and walls are clipped and the clear colour shows below the horizon. Left for the lead.
