@@ -3106,20 +3106,24 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
   above level (helm 0.08, on foot 0.06 rad), so the view could never tilt up to the sky, the masts, the cliffs or the aurora.
 - **camera.js.** New lowest pitch UP_MIN -1.12 rad (about 64 degrees up) at the helm, on foot, on deck and swimming at the surface;
   the top limits (helm 1.53, on foot 1.4), the dive's limits, the default pitches, yaw (still a full turn), the helm's drift back
-  behind the boat and the snap back after a dive are unchanged. Below level the boom swings under the look point and:
-  the camera is kept above the sea (0.6 m, eased, never under 0.3 m), the ground (0.45 m, never under 0.25 m), and aboard or on a
-  dock 0.45 m above the player's feet; on foot it comes in to 0.32 of the boom (swimming 0.26), at the helm to 2 m past a circle
-  3 m clear of her ends (hullShape), never nearer; the look point rises (0.5 m on foot, 4 m times the boat's scale at the helm)
-  and the helm's look-ahead goes to zero; the view keeps the pitch asked for (the look point is lifted with the camera, so the
-  horizon does not tilt when the camera rides the swell). The lens never counts as under water (SHARED.uw stays 0), so no fog or tint.
-  At pitch 0 and above nothing changes (the code takes the old path; the default views hash identically to main).
+  behind the boat and the snap back after a dive are unchanged. Below level the boom swings under the look point:
+  - the camera is kept above the sea (0.6 m, eased with the swell, never under 0.3 m), the ground (0.45 m, never under 0.25 m),
+    and aboard or on a dock 0.45 m above the player's feet. The lens never counts as under water (SHARED.uw stays 0), so no fog or tint.
+  - the boom: at the helm it comes in to 0.3 of its length (about 40 m behind her at -0.5 rad on the sloop at the default zoom,
+    never nearer than 3 m past her ends), so the camera sits low at the water behind her and the hull and rig rise over it; the look-ahead eases toward her. On foot it comes in
+    to 0.32, swimming to 0.6. The look point rises (0.5 m on foot, 4 m times the boat's scale at the helm).
+  - framing (lookPoint): the view turns toward the look point and is tilted from the subject's elevation seen from the lens (the
+    deck's centre at the helm, the head on foot and swimming). Down to -0.6 rad (UP_FRAME) the subject goes from where the plain
+    view puts it to 12 degrees below the centre, so it stays in the lower part of the frame however low the camera sits; past -0.6
+    the view tilts on up to 64 degrees and the subject slides out of the bottom (the sky, the aurora).
+  - At pitch 0 and above nothing changes (the old code path; the default views hash identically to main, in one page).
 - **cabins.js.** The below-deck eyes view looks up to -1.1 rad (was -0.75, and -0.24 in practice), the cuddy seat to -1.0 (was -0.5).
   The ladder view (-0.35) and the town scope (town.js, -0.35 to 0.25, a telescope) are unchanged. Photo mode already looks +-1.5.
   The gamepad's right stick goes through cam.turn, so it has the new limits.
 - **Tests.** New tests/cam/freelook.mjs (browser): the limits; at the helm, on deck, swimming and ashore, by day and on an aurora
-  night, at 30 degrees and at the lowest pitch: the view's elevation, the lens over the sea, the ground and the feet, never under
-  water; a storm swell swimming and at the helm. Screenshots in p4shots/freelook/. No existing test pinned the old limits
-  (tests/cam/numbers.mjs only prints pitch_min_foot; it now prints -1.12).
-- Left for Colin's PC: the feel by mouse at speed; looking up while swimming shows the sky (the swimmer's head is below the lens,
-  which cannot go under water); on deck at the lowest pitch the camera is 2 to 3 m behind you at knee height and may pass through a
-  deckhouse or a rail (no deck-box collision on board, as before).
+  night, at 30 degrees and at the lowest pitch: the lens over the sea, the ground and the feet, never under water; a storm swell
+  swimming and at the helm; and at pitch 0, -0.3 and -0.6, by day and in a storm, the subject projects at NDC y -0.85 to +0.3.
+  Screenshots in p4shots/freelook/. No existing test pinned the old limits (tests/cam/numbers.mjs only prints pitch_min_foot).
+- Left for Colin's PC: the feel by mouse. Between level and -0.6 rad the view tilts up more slowly than the mouse moves at the
+  helm and swimming (about 13 and 12 degrees of view at -0.6), faster past it; on deck at the lowest pitch the camera is 2 to 3 m
+  behind you at knee height and may pass through a deckhouse or a rail (no deck-box collision on board, as before).
