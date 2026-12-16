@@ -3062,3 +3062,40 @@ Ravenhithe's town boats (`regions/north/boats.js`, installed from `regions/north
 - Not covered: birds.js still reads the home seabird table in the north (life.birds is null until task 1.4 / 2.3, which edit
   birds.js); kelpforest.js's region forest draws its own urchins, crabs and seals from the package's kelp spec (no species ids,
   no journal rows).
+## Phase 13 task 3.6 (first pass): budgets, memory and hitches for what is on main
+- Measured what is on main now: the north package, Longfjord and the Skerries with the Ice Wall, Kelp Sound, the town boats (their
+  models), cold water, the weather and the aurora. The town and its people, the bergs, the humpbacks and the voyage are on other
+  branches: their views and legs are left for the second pass (named as pending in tests/perf/views.mjs).
+- Views (tests/perf/views.mjs --regions): the north's arrival, Kelp Sound, the fjord under the walls, the Ice Wall, the town boats near
+  (two full models), an aurora night (events.forceSky), a snow squall before dawn up the fjord (weather.force), and the fjord boat fully
+  fitted out in the anchorage. Each row now prints its texture count too.
+- Fix (landproxy.js, gated): Longfjord's land proxy was 386,000 triangles (14 m cells over 8 km of land), drawn twice in every fjord
+  view (the mirror and the far shadow). An island may now set `proxyCell`; Longfjord's is 25 m (122,000). No home, test or coral island
+  sets it, so their proxies are built exactly as before (tests/region/north-region.mjs checks).
+- Fix (zones.js, gated): the fjord basin is a 'deep' zone, and zones.js dressed its walls with outcrops and whips all the way down to
+  260 m: 234,000 triangles nobody can see in 25 m water. A deep zone may now set `decorFloor`; the basin's is 60 m. No home or coral
+  zone sets it (checked), and without it the stream draws the same random numbers as before.
+- Fix (ship.js, boatkit.js, regions/north/boats.js): the fjord boat's hull model (ship.js buildBoatModel) cost 30 to 120 ms in one frame.
+  `buildBoatModelSteps` builds the same model in four steps (the hull, the rig and sails, the sailor's full model, his pose with the
+  lights), and `kit.start(id, look, { fine: true })` takes them before the fit-out; the town boats and their warm (kitWarm `fine`) use
+  it. buildBoatModel runs the same parts in the same order, so home's boat is unchanged; the fine boat hashes the same as the whole one
+  (tests/perf/build-steps-node.mjs, with other boats built between the steps). Node, warm: 6 6 13 7 17 ms a step (was 45 to 60 ms
+  for the hull model). In the browser the most the town boats took of one frame fell from 60 ms to 27 ms (the fit-out step).
+- hitch-path --north --check is real: after the arrival it sails into the anchorage, holds off two town boats until both are full
+  models, and goes up the fjord to the Ice Wall; it fails on a program compiled after the warm or on a frame over 100 ms of which the
+  north's own builds took more than 30 ms. Passes.
+- region-memory: a stop inside the north ('fjord': the anchorage, Longfjord loaded, a town boat built up close). Twenty trips (home,
+  the proving ground, home, the north, home, the coral chain, home; 300 crossings): textures at the returns home 34 to 36 (flat),
+  programs 231 to 232 (level), heap 92 to 99 MB. The per-stop "no steady growth" checks fail at twenty trips: every stop, the proving
+  ground's too, gains 23 to 30 geometries over the 19 trips, most of it after trip 9. Main without the north (--no-north, twenty trips)
+  creeps the same way (the open sea 324 to 348 after trip 2, the village 354 to 384) but passes, as its first trip is high. Not yet
+  traced: it looks like growth with the game clock (it starts later when trips are shorter), not a north leak. One trip passes (the
+  default five was not run).
+- Budgets, measured on main with the home species fix (736de77): every north view is within REGION_BUDGET.north (1.3 M, 320 calls).
+  Triangles / calls / textures: arrival 249k/86/31, Kelp Sound 759k/114/33, the fjord walls 1.107 M/154/33, the Ice Wall 941k/122/33,
+  the town boats near 951k/168/37, aurora night 560k/106/38, snow squall 938k/130/38, the fjord boat fitted out 1.161 M/159/32. Before
+  that fix the walls (1.36 M) and the fjord boat (1.40 M) were over, from home's warm-water fish in the fjord. No budget change asked.
+  Task 1.4's cold species will add their own fish: re-measure then.
+- Left for the second pass: Ravenhithe at noon and dusk, under a berg, the Herring Grounds with humpbacks, the voyage, their legs in
+  hitch-path and their stops in region-memory. The warm at sea has one 50 ms frame (the loader's warm list, one item).
+- Home changes: none (buildBoatModel builds the same boat; the two knobs are unset at home; trace IDENTICAL). Coral changes: none.

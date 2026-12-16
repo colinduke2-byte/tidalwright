@@ -5,6 +5,8 @@
 //    another rig built between the two steps. The default rig is the same twice over (Geo.build is deterministic).
 // 2. boatkit.js: start(id, look) then step() twice gives the boat build(id, look) gives (every mesh's attributes, materials'
 //    colours, the triangle count); the player's bow roller is unchanged after each step; an unknown id gives null.
+//    2b (Phase 13 task 3.6): ship.js buildBoatModelSteps gives buildBoatModel's model, and start(id, look, { fine: true }) the boat
+//    build gives, the fjord boat and the outrigger, with other boats built (and the roller moved) between the steps.
 // 3. regions/coral/boats.js with a stand-in kit that has start(): one step of a full model a frame at most, the two steps of a
 //    boat in frames next to each other, and never two boats finished in frames next to each other.
 // 4. prewarm.js homeWarm(): the home warm list is objects only, made once and kept (the same array the second time).
@@ -58,6 +60,27 @@ ok('start: the first step returns null (the hull model), the second the boat', s
 ok(`two steps give the same boat as build (${two.tris.toFixed(0)} triangles, b.triangles ${boat.triangles})`, one.h === two.h && one.tris === two.tris);
 ok('the bow roller is put back after each step', JSON.stringify(rAfter1) === JSON.stringify(r0) && JSON.stringify({ ...SHIP.ROLLER }) === JSON.stringify(r0));
 ok('start of an unknown boat is null', kit.start('no-such-boat') === null);
+
+// ---- 2b. the boat kit's fine steps (Phase 13 task 3.6): the hull model in ship.js buildBoatModelSteps' steps, then the fit-out
+{
+  const wetA = SHIP.makeHullWet(), wetB = SHIP.makeHullWet();
+  const base = boatHash({ root: SHIP.buildBoatModel(null, { wet: wetA }).root });
+  const job = SHIP.buildBoatModelSteps(null, { wet: wetB }); let m = null, n = 0;
+  while (!(m = job.step())) { n++; kit.build('outrigger', look); }   // another boat built between every two steps
+  ok(`buildBoatModelSteps: ${job.steps} steps (BOAT_MODEL_STEPS ${SHIP.BOAT_MODEL_STEPS}) give the model buildBoatModel gives, with other boats built between them`,
+    job.steps === SHIP.BOAT_MODEL_STEPS && n + 1 === job.steps && boatHash({ root: m.root }).h === base.h && job.step() === m, `${n + 1} steps`);
+  for (const [id, lk] of [['fjordboat', { hull: '#3f5a66', stripe: '#a8483a', canvas: '#e2d6b8', name: '' }], ['outrigger', look]]) {
+    const whole = boatHash(kit.build(id, lk));
+    const fj = kit.start(id, lk, { fine: true }); let b = null, k = 0, roller = true;
+    while (!(b = fj.step())) { k++; roller = roller && JSON.stringify({ ...SHIP.ROLLER }) === JSON.stringify(r0); SHIP.ROLLER.x += 0.5; kit.build('outrigger', look); SHIP.ROLLER.x -= 0.5; }
+    roller = roller && JSON.stringify({ ...SHIP.ROLLER }) === JSON.stringify(r0);
+    const fine = boatHash(b);
+    ok(`fine steps: the ${id} in ${k + 1} steps is the boat build gives (${fine.tris.toFixed(0)} triangles), the bow roller put back after each`,
+      k + 1 === SHIP.BOAT_MODEL_STEPS + 1 && fine.h === whole.h && fine.tris === whole.tris && roller, `${k + 1} steps`);
+  }
+  const { kitWarm } = await import('../../boatkit.js');
+  ok(`kitWarm: two items a boat, ${SHIP.BOAT_MODEL_STEPS + 1} with fine`, kitWarm({ boats: ['outrigger'] }).length === 2 && kitWarm({ boats: ['fjordboat'], fine: true }).length === SHIP.BOAT_MODEL_STEPS + 1);
+}
 
 // ---- 3. the village boats' near builds, step by step
 const B = await import('../../regions/coral/boats.js');

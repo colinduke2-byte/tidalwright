@@ -59,7 +59,8 @@ export const ISLANDS = [
     note: 'A long snowy coast cut by a deep fjord, with a glacier at its head and the fishing town of Ravenhithe inside its mouth',
     axis: 2.356, half: 4300, wide: 3000,
     fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220 },
-    town: { s: 900, side: 1, back: 150 }, ice: { height: 40 }, top: [400, 700], snow: 220 },
+    town: { s: 900, side: 1, back: 150 }, ice: { height: 40 }, top: [400, 700], snow: 220,
+    proxyCell: 25 },   // task 3.6: the land proxy's cell (landproxy.js; m): 122,000 triangles in the mirror and the far shadow, not 386,000 at 14 m
   { id: 'north-skerries', name: 'The Skerries', kind: 'skerries', x: -5900, z: 5900, r: 900, seed: 1302, wind: CLIMATE.prevailingDir, floor: -14,
     note: 'Low bare rocks round a kelp sound, with a puffin colony on the stack and seals on the ledges',
     stack: { at: CLIMATE.prevailingDir, dist: 560, rad: 85, top: 55 }, rocks: 8, ring: [380, 760] },
@@ -94,7 +95,8 @@ export const WRECKS = [
 const B = at(3800, 0), K = SKERRIES.sound;
 export const ZONES = [
   { id: 'north-basin', name: 'The fjord basin', kind: 'deep', x: B.x, z: B.z, rx: 2700, rz: 260, rot: Math.atan2(FJORD.d.z, FJORD.d.x),
-    note: 'Inside the Sill the fjord is 200 to 260 m deep, dark and cold.' },
+    note: 'Inside the Sill the fjord is 200 to 260 m deep, dark and cold.',
+    decorFloor: 60 },   // task 3.6: zones.js dresses its steep walls with outcrops and whips down to 60 m only (a diver's reach and the 25 m visibility)
   { id: 'north-kelp', name: 'Kelp Sound', kind: 'kelp', x: K.x, z: K.z, r: 420,
     note: 'A kelp forest in the sound between the skerries, 6 to 20 m.' },
   { id: 'north-wreck', name: 'The trawler ground', kind: 'wreck', x: WRECKS[0].x, z: WRECKS[0].z, r: 120,

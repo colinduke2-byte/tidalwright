@@ -968,13 +968,15 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   const whips = makeInstanced(trenchWhipGeo, rmSway, 1600, 'zones-trench-whips', { colors: true });
   root.add(outcrops, whips);
   const trenchStream = new CellStream(40, TRENCH_R, (i, j, cx, cz, r) => {
-    let near = false;
-    for (const g of ZG) if (g.Z.kind === 'deep' && Math.abs(zoneDist(g.Z, cx, cz, g)) < 320) near = true;
+    // floor: the deepest ground dressed (m, below 0). A deep zone may set decorFloor (m; Phase 13 task 3.6: the north's fjord basin, 200 m
+    // deep in 25 m water, drew 234,000 triangles of outcrops and whips no one could see); no home or coral chain zone sets it (no floor).
+    let near = false, floor = 0;
+    for (const g of ZG) if (g.Z.kind === 'deep' && Math.abs(zoneDist(g.Z, cx, cz, g)) < 320) { near = true; floor = Math.min(floor, Number.isFinite(g.Z.decorFloor) ? -g.Z.decorFloor : -Infinity); }
     if (!near) return null;
     const rocks = [], wl = [], tc = new THREE.Color();
     for (let k = 0; k < 35; k++) {
       const x = cx + (r() - 0.5) * 40, z = cz + (r() - 0.5) * 40, g = ground(x, z);
-      if (g > -12) continue;
+      if (g > -12 || g < floor) continue;
       const e = 3, gx = ground(x + e, z) - ground(x - e, z), gz = ground(x, z + e) - ground(x, z - e), slope = Math.hypot(gx, gz) / (2 * e);
       if (slope < 0.6) continue;
       const nx = -gx / (2 * e), nz = -gz / (2 * e), yaw = Math.atan2(nx, nz);

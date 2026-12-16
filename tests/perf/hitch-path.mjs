@@ -21,6 +21,11 @@
 // frames held at the ring with the fjord streaming in. Later tasks add their legs after 'arrive' (the town and its boats, the ice, the kelp
 // sound; task 3.6). --check fails on a program compiled after the warm. Until regions/north/region.js exists (task 1.1), --north says so and
 // exits 1: it never passes by default.
+// Task 3.6 (first pass): after 'arrive', across the open water to 2.5 km off the mouth at 150 m a frame, then in through the mouth at STEP
+// m a frame to Ravenhithe's anchorage (fjord), held 60 m off the two town boats nearest each other on day 2 at 10.4 h until both are full models
+// (boats), then up the fjord at 50 m a frame to 350 m off the Ice Wall (ice). --check
+// also fails on a frame over 100 ms of which the north's own builds took more than 30 ms (the ledger's 'north...' and 'region' takers,
+// or the region loader's update, where the north's systems run). The town, the bergs and the humpbacks join in the second pass.
 import { createRequire } from 'module';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join, extname } from 'path';
@@ -146,7 +151,7 @@ const carryG = async (name, pts, step, until = null) => {
   await page.evaluate(() => { window.__drive = null; });
 };
 if (CORAL) {
-  LEGS = NORTH ? ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'arrive'] : ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
+  LEGS = NORTH ? ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'arrive', 'fjord', 'boats', 'ice'] : ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
   const C = await page.evaluate(async (rid) => {
     window.__rid = rid;
     const tw = window.__tw, CO = (await import(`/regions/${rid}/region.js`)).default, { ringOf } = await import('/regions/loader.js'), HOME = (await import('/regions/home/region.js')).default;
@@ -167,7 +172,32 @@ if (CORAL) {
   await page.evaluate(() => { window.__drive = null; });
   const warmEnd = await page.evaluate(() => window.__ft.length);
   await carryG('cross', [[at.x, at.z]], 300, 'region');
-  if (NORTH) { await leg('arrive'); await wait(60); } else {
+  if (NORTH) {
+    await leg('arrive'); await wait(60);
+    // Task 3.6 (first pass): in through the mouth to Ravenhithe's anchorage (fjord), held 60 m off the two town boats nearest each other
+    // until both are full models (boats, as the coral chain's), then up the fjord to 350 m off the Ice Wall (ice). Global metres.
+    const NF = await page.evaluate(async () => { const F = (await import('/regions/north/layout.js')).FJORD, p = (s) => { const q = F.at(s, 0); return [q.x, q.z]; };
+      return { off: p(-2500), mouth: [p(-900), p(0)], harbour: [F.harbour.x, F.harbour.z], up: [p(2000), p(4000), p(6000), p(F.iceFront.s - 350)] }; });
+    const G = (p) => [at.x + p[0], at.z + p[1]];
+    await leg('fjord');
+    await carryG(null, [G(NF.off)], 150);   // the open water from the ring (16.7 km out) to 2.5 km off the mouth, 150 m a frame
+    await carryG(null, [...NF.mouth.map(G), G(NF.harbour)], STEP);
+    await leg('boats');
+    await page.evaluate(() => {
+      const tw = window.__tw, sys = tw.regionLoader.regions.get('north').sys.parts.boats, b = tw.boat; tw.state.g.day = 2; tw.state.g.time = 10.4 / 24 * 1200;   // (day 2 is calm: the rower is out, and passes the quay's fishing boat about 100 m off at 10.5 h)
+      let pr = null; const bs = sys.boats; for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const d = Math.hypot(bs[i].x - bs[j].x, bs[i].z - bs[j].z); if (!pr || d < pr.d) pr = { d, i, j }; }
+      window.__drive = () => {
+        const q = sys.boats, p = q[pr.i], r = q[pr.j], mx = (p.x + r.x) / 2, mz = (p.z + r.z) / 2, dx = r.x - p.x, dz = r.z - p.z, l = Math.hypot(dx, dz) || 1;
+        b.position.x = mx - dz / l * 60; b.position.z = mz + dx / l * 60; b.heading = Math.atan2(mx - b.position.x, mz - b.position.z); b.speed = 0;
+      };
+    });
+    await framesUntil(() => window.__tw.regionLoader.regions.get('north').sys.parts.boats.boats.filter((b) => b.near).length >= 2, null, 900);
+    await wait(30);
+    const nb = await page.evaluate(() => { window.__drive = null; return window.__tw.regionLoader.regions.get('north').sys.parts.boats.boats.map((b) => `${b.id}${b.near ? ' (full)' : ''}${b.nearBuilt ? ' built' : ''}`); });
+    console.log('town boats:', nb.join(', '));
+    await carryG('ice', NF.up.map(G), 50);   // up the fjord 50 m a frame (7 km: a slow frame here can take seconds)
+    await wait(30);
+  } else {
   const J = await page.evaluate(() => { const v = window.__tw.regionLoader.regions.get('coral').sys.parts.village; return v && v.plan ? [v.plan.jetty.end.x + 12, v.plan.jetty.end.z] : [-548, -940]; });
   await carryG('lagoon', [[at.x + 3300, at.z - 5600], [at.x + J[0], at.z + J[1]]], STEP);
   await leg('boats');
@@ -233,11 +263,21 @@ if (CORAL) {
   out.over100 = play.filter((r) => r.d > 100).map(brief);
   console.log(`frames over 100 ms: ${out.over100.length} of ${play.length} (compile/tex/buf = WebGL ms; top = update() ms; led = the build ledger's takers, ms)`);
   for (const w of out.over100) console.log(' ', JSON.stringify(w));
-  out.boatBuilds = play.filter((r) => r.led.some((e) => e.startsWith('coral-boats:') && parseFloat(e.split(':')[1]) > 20)).map((r) => ({ n: r.n, leg: r.leg, ms: +r.d.toFixed(0), boats: parseFloat(r.led.find((e) => e.startsWith('coral-boats:')).split(':')[1]) }));
-  console.log('near village outrigger builds (coral-boats over 20 ms in a frame):', JSON.stringify(out.boatBuilds));
+  const BT = `${RID}-boats:`;   // the region's boats' taker on the ledger: coral-boats (the village outriggers), north-boats (the town boats)
+  out.boatBuilds = play.filter((r) => r.led.some((e) => e.startsWith(BT) && parseFloat(e.split(':')[1]) > 20)).map((r) => ({ n: r.n, leg: r.leg, ms: +r.d.toFixed(0), boats: parseFloat(r.led.find((e) => e.startsWith(BT)).split(':')[1]) }));
+  console.log(`near ${NORTH ? 'town boat' : 'village outrigger'} builds (${BT.slice(0, -1)} over 20 ms in a frame):`, JSON.stringify(out.boatBuilds));
   const we = await page.evaluate(() => window.__warmEnd || 0), late = play.filter((r) => r.n >= we && r.newProg);
   out.afterWarm = late.map((r) => ({ leg: r.leg, n: r.n, names: r.newProg }));
   console.log('programs compiled after the warm:', late.reduce((a, r) => a + r.newProg.length, 0), JSON.stringify(out.afterWarm).slice(0, 1500));
+  if (NORTH) {   // Task 3.6: a frame over 100 ms is the north's own when its builds took more than 30 ms of it: the ledger's north takers and the
+    // loader's warm ('north...', 'region'), or the region loader's update (the north's systems, its town boats among them, run inside it)
+    const ms = (e) => parseFloat(e.slice(e.lastIndexOf(':') + 1)) || 0;
+    const own = (r) => Math.max(r.led.filter((e) => /^(north|region)/.test(e)).reduce((a, e) => a + ms(e), 0), ms(r.top.find((e) => e.startsWith('regionLoader:')) || ':0'));
+    out.northHitches = play.filter((r) => r.d > 100 && own(r) > 30).map((r) => ({ ...brief(r), north: +own(r).toFixed(0) }));
+    const worstOwn = play.reduce((m, r) => (own(r) > m.v ? { v: own(r), r } : m), { v: 0, r: null });
+    console.log(`frames over 100 ms caused by the north's own builds (more than 30 ms of the frame): ${out.northHitches.length}; the most the north's builds took of one frame: ${worstOwn.v.toFixed(0)} ms${worstOwn.r ? ` (frame ${worstOwn.r.n}, ${worstOwn.r.leg}, ${worstOwn.r.d.toFixed(0)} ms: ${worstOwn.r.led.join(' ')})` : ''}`);
+    for (const w of out.northHitches) console.log(' ', JSON.stringify(w));
+  }
 }
 out.newPrograms = play.filter((r) => r.newProg).map((r) => ({ leg: r.leg, n: r.n, names: r.newProg }));
 console.log('programs compiled after the card:', out.newPrograms.reduce((a, r) => a + r.names.length, 0), JSON.stringify(out.newPrograms).slice(0, 1500));
@@ -246,5 +286,10 @@ console.log('long tasks (> 50 ms) with no game frame in them:', out.longTasksOut
 writeFileSync(join(ROOT, `tests/perf/out/path-${label}.json`), JSON.stringify({ ...out, frames: ft }, null, 0));
 console.log(errors.length ? 'CONSOLE:\n' + errors.slice(0, 10).join('\n') : 'no console errors');
 await browser.close();
-if (CHECK && CORAL) { const n = out.afterWarm.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled after the ${RID} warm` : `PASS no shader program compiled after the ${RID} warm`); process.exit(n ? 1 : 0); }
+if (CHECK && CORAL) {
+  const n = out.afterWarm.reduce((a, r) => a + r.names.length, 0), hn = NORTH ? out.northHitches.length : 0;
+  console.log(n ? `FAIL ${n} shader programs compiled after the ${RID} warm` : `PASS no shader program compiled after the ${RID} warm`);
+  if (NORTH) console.log(hn ? `FAIL ${hn} frames over 100 ms caused by the north's own builds` : 'PASS no frame over 100 ms caused by the north\'s own builds');
+  process.exit(n || hn ? 1 : 0);
+}
 if (CHECK) { const n = out.newPrograms.reduce((a, r) => a + r.names.length, 0); console.log(n ? `FAIL ${n} shader programs compiled in play after the warm-up` : 'PASS no shader program compiled in play after the warm-up'); process.exit(n ? 1 : 0); }

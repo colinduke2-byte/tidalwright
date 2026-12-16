@@ -19,8 +19,9 @@
 // The package's `boats` (BOATS, first below) is data: [{ id, tier: 'fjordboat', doing: 'fish' | 'row' | 'sail', hours: [from, to],
 // path: [{ x, z }], closed, ... }]. The rest of the file is the system (systems.js installs it): the cheap far model (one vertex-
 // coloured mesh a boat) and, up close, the full fjord boat from the page's boat kit (ctx.boatKit: boatkit.js), built through the
-// frame-build ledger ('north-boats'): one step a frame (her hull model, then her fitting out, two frames apart), a rest frame after
-// each finished boat so two full models are never built in frames next to each other, and only for a boat within TUNE.prebuild.
+// frame-build ledger ('north-boats'): one step a frame (her hull model in the kit's fine steps, then her fitting out: task 3.6 split
+// the hull model, which cost 30 to 120 ms in one frame), a rest frame after each finished boat so two full models are never built in
+// frames next to each other, and only for a boat within TUNE.prebuild.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { frameBudget } from '../../lod.js';
@@ -234,8 +235,12 @@ export function installBoats(ctx = {}) {
   function buildNear(V) {   // one step of boat V's full model (the whole model with a kit that has no start)
     try {
       if (typeof kit.start !== 'function') V.near = kit.build('fjordboat', { ...V.B.look, name: '' });
-      else if (!V.job) { V.job = kit.start('fjordboat', { ...V.B.look, name: '' }); if (V.job) { V.job.step(); return; } }   // her hull model
-      else { const job = V.job; V.job = null; V.near = job.step(); }                                                      // fitted out
+      else {   // her hull model in small steps (the kit's fine steps, task 3.6), then her fitting out, which returns her
+        if (!V.job) V.job = kit.start('fjordboat', { ...V.B.look, name: '' }, { fine: true });
+        const b = V.job ? V.job.step() : null;
+        if (V.job && !b) return;
+        V.job = null; V.near = b;
+      }
     } catch (e) { V.job = null; V.near = null; console.warn(`A fjord boat's full model could not be built (${e.message})`); }
     nearRest = 1;
     if (!V.near) { V.noNear = true; return; }

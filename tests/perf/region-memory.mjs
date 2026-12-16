@@ -9,6 +9,8 @@
 // Phase 13 (task 1.7, a skeleton): once regions/north/region.js exists each trip also goes home -> open sea -> the north's arrival (the ring) -> open
 // sea -> home, before the coral leg (home, north, home, coral, home). Its stops are 'openN', 'north', 'openN2' and 'homeN'; the returns home from the
 // north join the others and the north stop must not grow trip on trip. Later tasks add stops inside the region (the town, the fjord; task 3.6).
+// Task 3.6 (first pass): a stop 'fjord' after 'north', in Ravenhithe's anchorage with Longfjord streamed in and a town boat's full model
+// built; it must not grow trip on trip either. The town, the bergs and the humpbacks join in the second pass, once they are on main.
 // --no-north: leave the north out even when it exists. Without the package nothing changes.
 //   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--json]
 import { open } from '../zone/harness.mjs';
@@ -40,8 +42,8 @@ await h.ev(async () => {
   const CO = (await import('/regions/coral/region.js')).default, cring = ringOf(CO), cl = Math.hypot(CO.at.x, CO.at.z), ux = CO.at.x / cl, uz = CO.at.z / cl, stage = cring + 3500;
   const L = tw.regionLoader, nearC = (r) => Math.hypot(g()[0] - CO.at.x, g()[1] - CO.at.z) < r;
   // the cold north (Phase 13 task 1.7): the same crossing as the chain's, to the north's ring
-  let NO = null, nring = 0, nx = 0, nz = 0, nstage = 0;
-  if (window.__north) { NO = (await import('/regions/north/region.js')).default; nring = ringOf(NO); const nl = Math.hypot(NO.at.x, NO.at.z); nx = NO.at.x / nl; nz = NO.at.z / nl; nstage = nring + 3500; }
+  let NO = null, nring = 0, nx = 0, nz = 0, nstage = 0, NF = null;
+  if (window.__north) { NO = (await import('/regions/north/region.js')).default; nring = ringOf(NO); const nl = Math.hypot(NO.at.x, NO.at.z); nx = NO.at.x / nl; nz = NO.at.z / nl; nstage = nring + 3500; NF = (await import('/regions/north/layout.js')).FJORD; }
   const nearN = (r) => NO && Math.hypot(g()[0] - NO.at.x, g()[1] - NO.at.z) < r;
   window.__trip = {
     async out() { B.position.set(hring - 900, 0, -1500); const a = await carry(hring + 1500, -1500, 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
@@ -63,6 +65,10 @@ await h.ev(async () => {
     async toNorth() { await carry(NO.at.x - nx * nstage, NO.at.z - nz * nstage, 2000, () => nearN(nstage + 500), 200);
       for (let i = 0; i < 40 || (i < 1500 && !(L.regions.get('north').status === 'ready' && L.state === 'sea')); i++) { frame(); await tick(); }
       await carry(NO.at.x, NO.at.z, 300, () => Rg.REGION.id === 'north', 80); for (let i = 0; i < 60; i++) { frame(); await tick(); } return Rg.REGION.id === 'north'; },
+    // Phase 13 task 3.6: inside the north, in Ravenhithe's anchorage: Longfjord streamed in and a town boat built up close (the kit's full model)
+    async atFjord() { B.position.set(NF.harbour.x, 0, NF.harbour.z); B.speed = 0; const nb = () => L.regions.get('north').sys.parts.boats;
+      const a = await wait(() => W._islands.list.some((E) => E.region === 'north' && E.I.id === 'north-longfjord' && E.state === 'loaded') && nb() && nb().boats.some((b) => b.nearBuilt), 1500);
+      for (let i = 0; i < 60; i++) frame(); return a; },
     async backOpenN() { B.position.set(-nx * (nring - 600), 0, -nz * (nring - 600)); const a = await carry(NO.at.x - nx * (nring + 1500), NO.at.z - nz * (nring + 1500), 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
     async homeN() { await carry(nx * (hring + 3000), nz * (hring + 3000), 2000, () => Math.hypot(...g()) < hring + 3500, 200); const a = await carry(0, -1500, 100, () => Rg.isHome(), 80); for (let i = 0; i < 60; i++) frame(); await wait(() => !W.disposer.pending, 600); return a && Rg.isHome(); },
   };
@@ -79,6 +85,7 @@ for (let t = 1; t <= TRIPS; t++) {
   if (NORTH) {
     reached.push(await h.ev(() => window.__trip.outN())); await read('openN', t);
     reached.push(await h.ev(() => window.__trip.toNorth())); await read('north', t);
+    reached.push(await h.ev(() => window.__trip.atFjord())); await read('fjord', t);
     reached.push(await h.ev(() => window.__trip.backOpenN())); await read('openN2', t);
     reached.push(await h.ev(() => window.__trip.homeN())); await read('homeN', t);
   }
@@ -101,7 +108,7 @@ const homes = rows.filter((r) => (r.stop === 'home' || r.stop === 'homeC' || r.s
 const TOL = { geo: 40, tex: 5, prog: 3, heapMb: 30 };
 for (const k of ['geo', 'tex', 'prog']) ok(`${k === 'geo' ? 'geometries' : k === 'tex' ? 'textures' : 'programs'}: every return home within ${TOL[k]} of the first (${homes.map((r) => r[k]).join(', ')})`, homes.every((r) => Math.abs(r[k] - first[k]) <= TOL[k]));
 ok(`JS heap: every return home within ${TOL.heapMb} MB of the first (${homes.map((r) => r.heapMb).join(', ')} MB)`, homes.every((r) => Math.abs(r.heapMb - first.heapMb) <= TOL.heapMb));
-for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
+for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north', 'fjord'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
 ok('the dispose queue was empty at every stop', rows.every((r) => !r.queue));
 ok('no page errors', !h.errors.length, h.errors.slice(0, 4).join(' | '));
 await h.close();

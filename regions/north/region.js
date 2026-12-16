@@ -83,6 +83,6 @@ export default {
   warm: () => [
     ...Object.values(mats()).filter((m) => m && m.isMaterial),
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
-    ...kitWarm({ boats: ['fjordboat'] }),   // the town boats' near fjord boat (2.7)
+    ...kitWarm({ boats: ['fjordboat'], fine: true }),   // the town boats' near fjord boat (2.7), in the kit's fine steps as the boats build her (3.6)
   ],
 };

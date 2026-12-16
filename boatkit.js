@@ -16,6 +16,9 @@
 //     b.triangles, b.tier, b.dispose()
 //   const job = kit.start(id, look)            the same boat in two steps (null for an unknown id): job.step() builds the hull
 //                                              model and returns null, the next job.step() fits her out and returns her (b)
+//   kit.start(id, look, { fine: true })        the same boat in more, smaller steps (Phase 13 task 3.6): the hull model in the
+//                                              steps of ship.js buildBoatModelSteps (each returns null), then the fit-out
+//                                              returns her; a caller steps until it gets the boat
 // Building one costs about as much as a trader's near model (a few tens of ms): the caller builds through the frame ledger.
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
@@ -36,23 +39,23 @@ export function createBoatKit({ ocean = null } = {}) {
   // In steps (performance package E): start(id, look) -> null for an unknown id, else a job whose step() builds the hull model
   // (ship.js buildBoatModel) the first time and returns null, then fits her out (refitBoatModel) and returns the boat. A caller
   // on the frame ledger runs one step a frame. build(id, look) runs both at once; the boat comes out the same either way.
-  function start(id, look = {}) {
+  function start(id, look = {}, { fine = false } = {}) {
     const tier = tierOf(id); if (tier < 0) return null;
-    // the builder's bow roller is the player's anchor's: put back after each step (traders.js buildNear), and the refit
-    // sees the roller as the hull build left it, as when the two ran back to back
+    // the builder's bow roller is the player's anchor's: put back after each step (traders.js buildNear), and each later step
+    // sees the roller as the step before it left it, as when they all ran back to back
     const save = () => ({ x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z });
-    let model = null, wet = null, after = null, boat = null;
+    let model = null, wet = null, after = null, boat = null, hullJob = null;
     return {
       step() {
         if (boat) return boat;
         const roller = save();
+        if (after) Object.assign(SHIP.ROLLER, after);
         if (!model) {
-          wet = SHIP.makeHullWet();
-          try { model = SHIP.buildBoatModel(LOOK, { wet }); after = save(); }
+          if (!hullJob) { wet = SHIP.makeHullWet(); hullJob = fine ? SHIP.buildBoatModelSteps(LOOK, { wet }) : { step: () => SHIP.buildBoatModel(LOOK, { wet }) }; }
+          try { model = hullJob.step(); after = save(); }
           finally { Object.assign(SHIP.ROLLER, roller); }
           return null;
         }
-        Object.assign(SHIP.ROLLER, after);
         try { SHIP.refitBoatModel(model, LOOK, { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } }); }
         finally { Object.assign(SHIP.ROLLER, roller); }
         return (boat = finish(id, tier, model, wet));
@@ -123,18 +126,21 @@ export function createBoatKit({ ocean = null } = {}) {
  * in two items (the same two steps the frame ledger takes), so no frame builds more than one step.
  *   boats: yard ids ('outrigger', 'fjordboat'), each built as ctx.boatKit builds her
  *   rigs:  character.js looks (the same object a village person is built from), each built as a person is
+ * fine: each boat in the kit's fine steps (start(id, look, { fine: true }): BOAT_MODEL_STEPS items for the hull model, one for the
+ *       fit-out), so no warm frame builds more than one small step (task 3.6, the north's fjord boats); without it, two items as before.
  * The built models are dropped after they are drawn once; their programs stay linked. If the page has no ocean (a test page), the boats
  * are skipped and only the rigs are warmed.
  */
-export function kitWarm({ boats = [], rigs = [], look = {} } = {}) {
+export function kitWarm({ boats = [], rigs = [], look = {}, fine = false } = {}) {
   // ship.js shares the sea's look uniforms (sailGlow ...) with every boat it builds, so the kit is made when the first item runs (the page
   // is up by then) from the page's ocean look alone: no `hulls`, so a warm boat joins no wake and leaves nothing behind.
   const items = []; let kit = null;
   const kitOf = () => kit || (kit = (globalThis.__tw && globalThis.__tw.ocean && globalThis.__tw.ocean.look) ? createBoatKit({ ocean: { look: globalThis.__tw.ocean.look } }) : false);
   for (const id of boats) {
     let job = null;
-    items.push(() => { const k = kitOf(); job = k ? k.start(id, look) : null; if (job) job.step(); return null; });   // the hull model
-    items.push(() => { const b = job && job.step(); job = null; return b ? b.root : null; });   // the fit-out, drawn once
+    items.push(() => { const k = kitOf(); job = k ? k.start(id, look, { fine }) : null; if (job) job.step(); return null; });   // the hull model (its first step, fine)
+    if (fine) for (let i = 1; i < SHIP.BOAT_MODEL_STEPS; i++) items.push(() => { if (job) job.step(); return null; });   // the rest of it, a step an item
+    items.push(() => { let b = null; for (let i = 0; job && !b && i < 16; i++) b = job.step(); job = null; return b ? b.root : null; });   // the fit-out, drawn once
   }
   for (const opts of rigs) {
     let job = null;

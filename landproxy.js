@@ -70,8 +70,10 @@ export function createLandProxies({ world, sun, hemi, look }) {
     }
     if (!(x1 >= x0)) return null;
     x0 -= c0 * 1.5; x1 += c0 * 1.5; z0 -= c0 * 1.5; z1 += c0 * 1.5;
-    // 2. a grid over it: fine for a small island, never more than about 100 cells a side
-    const cell = Math.min(14, Math.max(2.5, Math.max(x1 - x0, z1 - z0) / 96));
+    // 2. a grid over it: fine for a small island, never more than about 100 cells a side up to 1.3 km across (14 m cells beyond).
+    // An island may ask for coarser cells (I.proxyCell, m; Phase 13 task 3.6: Longfjord, 8 km of land, made 386,000 triangles at 14 m
+    // and drew them twice in every view of the fjord, in the mirror and the far shadow). No home or coral chain island sets it.
+    const cell = Math.max(I.proxyCell || 0, Math.min(14, Math.max(2.5, Math.max(x1 - x0, z1 - z0) / 96)));
     const nx = Math.ceil((x1 - x0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1;
     const hs = new Float32Array(nx * nz), pos = new Float32Array(nx * nz * 3);
     for (let j = 0, p = 0; j < nz; j++) {

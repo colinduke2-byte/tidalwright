@@ -42,11 +42,24 @@ const CORAL = REGIONS ? await (async () => {
     gate: { x: G.x, z: G.z, y: -9, yaw: -Math.PI / 2 },
   };
 })() : null;
-// The cold north's places (Phase 13): task 2.1's dive among Kelp Sound's plants beside its big clearing, looking into it.
+// The cold north's places (Phase 13): task 2.1's dive among Kelp Sound's plants beside its big clearing, looking into it. Task 3.6 (first
+// pass), from the fjord's plan (layout.js FJORD, region-local metres): at the helm 130 m off the wall across the fjord from the town, 2.6 km
+// up, looking on up the fjord along the wall; 350 m off the Ice Wall's face, looking at it; in Ravenhithe's anchorage looking at the
+// town (the fjord boat's view); out on the Herring Grounds looking north over the coast (the aurora night); 4 km up the fjord, where a
+// squall's showers fall as snow before dawn.
 const NORTH = REGIONS ? await (async () => {
   const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url);
-  const { KELP } = await import('../../regions/north/kelp.js'), hall = KELP.clearings[0];
-  return { kelp: { x: hall.x + hall.r + 7, z: hall.z, y: -8.5, yaw: -Math.PI / 2 } };
+  const { KELP } = await import('../../regions/north/kelp.js'), hall = KELP.clearings[0], { FJORD: F, SITES } = await import('../../regions/north/layout.js');
+  const wallU = (s) => -F.town.side * (F.halfW(s) - 130), at = (s, u) => { const p = F.at(s, u); return { x: p.x, z: p.z }; };
+  const w0 = at(2600, wallU(2600)), w1 = at(3600, wallU(3600)), i0 = at(F.iceFront.s - 350, 0), q0 = at(5000, 0), q1 = at(6000, 0);
+  return {
+    kelp: { x: hall.x + hall.r + 7, z: hall.z, y: -8.5, yaw: -Math.PI / 2 },
+    walls: { x: w0.x, z: w0.z, lookX: w1.x, lookZ: w1.z },
+    ice: { x: i0.x, z: i0.z, lookX: F.iceFront.x, lookZ: F.iceFront.z },
+    harbour: { x: F.harbour.x, z: F.harbour.z, lookX: F.town.x, lookZ: F.town.z },
+    herring: { x: SITES.herring.x, z: SITES.herring.z, yaw: Math.PI },
+    squall: { x: q0.x, z: q0.z, lookX: q1.x, lookZ: q1.z },
+  };
 })() : null;
 const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
@@ -140,7 +153,21 @@ const VIEWS = [
     ['outrigger-lagoon-helm', 'helm', { region: 'coral', ...CORAL.jetty, hour: 12, q: 'yard=outriggerfull&deck=full&hour=12&mute=1' }],
   ] : []),
   // Phase 13 task 2.1: Kelp Sound, a dive among the oarweed and sugar kelp beside the big clearing (the north's own budget)
-  ...(NORTH ? [['kelp-sound-dive', 'dive', { region: 'north', ...NORTH.kelp, hour: 11, q: 'hour=11&mute=1' }]] : []),
+  // Task 3.6 (first pass, what is on main): the arrival, the fjord under the walls, the Ice Wall, the town boats near (near2, as the
+  // coral chain's), an aurora night (sky: events.forceSky) and a snow squall (wx: weather.force, before dawn up the fjord), all on one
+  // page and one crossing; then the fjord boat fully fitted out in the anchorage, on a page of her own. A north view sets its own weather
+  // and sky (calm and none unless it names them), so the order does not matter. Pending until their tasks are on main (the second pass):
+  // Ravenhithe at noon and dusk (2.4), under a berg (2.2), the Herring Grounds with humpbacks (2.3).
+  ...(NORTH ? [
+    ['north-arrival-helm', 'helm', { region: 'north', arrival: true, q: 'hour=11&mute=1' }],
+    ['kelp-sound-dive', 'dive', { region: 'north', ...NORTH.kelp, hour: 11, q: 'hour=11&mute=1' }],
+    ['fjord-walls-helm', 'helm', { region: 'north', ...NORTH.walls, hour: 11, q: 'hour=11&mute=1' }],
+    ['ice-wall-helm', 'helm', { region: 'north', ...NORTH.ice, hour: 11, q: 'hour=11&mute=1' }],
+    ['town-boats-near-helm', 'helm', { region: 'north', ...NORTH.harbour, day: 2, hour: 10.5, near2: true, q: 'hour=11&mute=1' }],
+    ['aurora-night-helm', 'helm', { region: 'north', ...NORTH.herring, hour: 23, sky: 'aurora', q: 'hour=11&mute=1' }],
+    ['snow-squall-helm', 'helm', { region: 'north', ...NORTH.squall, hour: 4.5, wx: 'squall', q: 'hour=11&mute=1' }],
+    ['fjordboat-helm-full', 'helm', { region: 'north', ...NORTH.harbour, hour: 11, q: 'yard=fjordboatfull&deck=full&hour=11&mute=1' }],
+  ] : []),
 ].filter((v) => !!v[2].region === REGIONS).filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
@@ -186,7 +213,9 @@ for (const [name, kind, a0] of VIEWS) {
     }
 
     const { ISLANDS } = await import('/atlas.js');
+    if (a.day != null) tw.state.g.day = a.day;   // Phase 13 (3.6): the game day, for the town boats near (day 2 is calm, so the rower is out)
     if (a.hour != null) tw.state.g.time = (a.hour % 24) / 24 * 1200;   // state.js: a day is 1200 s
+    if (a.region === 'north') { tw.weather.force(a.wx || 'calm', { instant: true }); tw.events.forceSky(a.sky || null); }   // Phase 13 (3.6): each north view's own weather and sky
     let x, z, yaw;
     if (a.spawn) { x = W.spawn?.x ?? B.position.x; z = W.spawn?.z ?? B.position.z; yaw = null; }
     else if (a.town) {   // a spot in Gullhaven (town.js layout); with off, that far out along the quay line, looking back at it
@@ -253,6 +282,9 @@ for (const [name, kind, a0] of VIEWS) {
     }
     // three r160 resets renderer.info AFTER the shadow map pass, so info.render holds the main pass only; add the shadow pass, the mirrored pass and the far shadow layer.
     const extra = a.near2 ? { nearBoats: window.__perfNear } : a.shark ? { whaleShark: window.__perfShark } : {};
+    if (a.sky) extra.aurora = +(tw.events.debug && tw.events.debug.skyNow ? tw.events.debug.skyNow.aurora : NaN).toFixed(2);   // Phase 13 (3.6): the lights are up
+    if (a.wx) { const w = tw.weather.state; extra.snow = +(+w.snow).toFixed(2); extra.rain = +(+(w.rain ?? NaN)).toFixed(2); }   // and the squall falls as snow
+    extra.textures = R.info.memory.textures; extra.geometries = R.info.memory.geometries;
     return { ...extra, calls: info.calls + shadowCalls + reflCalls + farCalls, tris: info.tris + shadowTris + reflTris + farTris, mainCalls: info.calls, mainTris: info.tris, shadowCalls, shadowTris, reflCalls, reflTris, farCalls, farTris, mode, pos, top };
   }, [kind, a]);
   // screenshot of exactly the measured state (the frame loop is frozen), then time step(): median of 3 runs of 20 steps
@@ -264,7 +296,7 @@ for (const [name, kind, a0] of VIEWS) {
   });
   r.region = a0.region || 'home'; r.budget = { ...BUDGET, ...(REGION_BUDGET[r.region] || {}) };
   rows.push({ name, ...r });
-  console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, mirror ${Math.round(r.reflTris / 1000)}k/${r.reflCalls}c, far shadow ${Math.round(r.farTris / 1000)}k/${r.farCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);
+  console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls ${String(r.textures).padStart(3)} tex (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, mirror ${Math.round(r.reflTris / 1000)}k/${r.reflCalls}c, far shadow ${Math.round(r.farTris / 1000)}k/${r.farCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);
   if (DETAIL) for (const l of r.top) console.log('     ' + l);
 }
 mkdirSync(`${ROOT}tests/perf/out`, { recursive: true });

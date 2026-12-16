@@ -3,7 +3,7 @@
 // Boat space: +z bow, +x port, y up, waterline y = 0. Nothing here changes how she sails.
 import * as THREE from 'three';
 import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
-import { buildCharacter, poseSeated } from './character.js';
+import { buildCharacter, buildCharacterSteps, poseSeated } from './character.js';
 import { audio } from './audio.js';
 import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
@@ -1490,69 +1490,87 @@ export function makeHullWet() {   // a wet line for one more boat: pass it to bu
   return { uWet: { value: Array.from({ length: HULL_WET_N }, () => new THREE.Vector4(-9, -9, -9, -9)) }, uWetZ: { value: new THREE.Vector4(0, 1, 0, 0.25) } };
 }
 export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
+  const job = buildBoatModelSteps(LOOK, { wet }, false);
+  let model = null; while (!(model = job.step()));
+  return model;
+}
+// The same model in steps (job.steps of them; Phase 13 task 3.6: a fjord boat's hull model cost 30 to 120 ms in one frame on arrival in the
+// north): step() does one part and returns null, the last returns the model. The parts run in the order buildBoatModel runs them,
+// with the same module state between them (nothing a step reads is left changed by another boat's build: refitBoatModel puts C, HL
+// and FIN back; the bow roller is the caller's to keep, as boatkit.js does), so the model comes out the same, byte for byte
+// (tests/perf/build-steps-node.mjs). fine: the sailor in two steps too (character.js buildCharacterSteps, the same rig);
+// buildBoatModel builds him in one call, as it always has.
+export const BOAT_MODEL_STEPS = 4;   // the steps of buildBoatModelSteps (job.steps)
+export function buildBoatModelSteps(LOOK, { wet = HULL_WET } = {}, fine = true) {
   const root = new THREE.Group();
   const toon = (color, extra = {}) => makeToonMaterial({ color, key: 'boat', ...extra });
-
-  const HB_ = makeBatch(); buildHull(HB_); buildFittings(HB_); buildHelmSeat(HB_, RIG[0], KIT);
-  const mHull = hullMaterial(wet);
-  const hull = HB_.mesh(mHull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); root.add(hull);   // the water mirrors the hull and the rig (reflect.js), not the small deck detail
-  const DB = makeBatch(); buildDetails(DB);
-  const detail = DB.mesh(mHull); detail.name = 'ship-detail'; detail.castShadow = false; root.add(detail);
+  let HB_, mHull, hull, DB, detail, fadeMats, RB, rig, boomPivot, BB, main, jib, tellMain, tellJibP, tellJibS, ropes, bundles,
+    pennant, ensign, burgee, tiller, TB, captain, sailorJob = null, model = null, n = 0;
+  const parts = [() => {
+  HB_ = makeBatch(); buildHull(HB_); buildFittings(HB_); buildHelmSeat(HB_, RIG[0], KIT);
+  mHull = hullMaterial(wet);
+  hull = HB_.mesh(mHull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); root.add(hull);   // the water mirrors the hull and the rig (reflect.js), not the small deck detail
+  }, () => {
+  DB = makeBatch(); buildDetails(DB);
+  detail = DB.mesh(mHull); detail.name = 'ship-detail'; detail.castShadow = false; root.add(detail);
 
   // Standing rig and everything else that fades when it hides a swimmer from the camera.
-  const fadeMats = [];
+  fadeMats = [];
   const fading = (m) => { m.transparent = true; m.forceSinglePass = true; fadeMats.push(m); return m; };   // one pass, as the sails (makeSail)
   const mRig = fading(makeToonMaterial({ vertexColors: true, key: 'boat' }));
-  const RB = makeBatch(); buildRig(RB);
-  const rig = RB.mesh(mRig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); root.add(rig);
+  RB = makeBatch(); buildRig(RB);
+  rig = RB.mesh(mRig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); root.add(rig);
 
   // Boom and mainsail swing together about the mast.
-  const boomPivot = new THREE.Group(); boomPivot.position.set(0, BOOM_Y, MAST_Z); root.add(boomPivot);
-  const BB = makeBatch(); buildBoom(BB);
+  boomPivot = new THREE.Group(); boomPivot.position.set(0, BOOM_Y, MAST_Z); root.add(boomPivot);
+  BB = makeBatch(); buildBoom(BB);
   boomPivot.add(BB.mesh(mRig));
-  const main = makeSail(C.main, C.stripe, LOOK, true); boomPivot.add(main);
-  const jib = makeSail(C.jib, C.main, LOOK, false); root.add(jib);
+  main = makeSail(C.main, C.stripe, LOOK, true); boomPivot.add(main);
+  jib = makeSail(C.jib, C.main, LOOK, false); root.add(jib);
   fading(main.material); fading(jib.material);
   jib.userData.jibRig = { main, boomPivot };   // shapeSail keeps the jib clear of this mainsail
 
   // Telltales: three off the mainsail leech, three pairs on the jib luff (red to port, green to starboard).
   const mTellR = fading(new THREE.MeshBasicMaterial({ color: '#d8362a', side: THREE.DoubleSide })), mTellG = fading(new THREE.MeshBasicMaterial({ color: '#27a05a', side: THREE.DoubleSide }));
-  const tellMain = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], mTellR); boomPivot.add(tellMain);
-  const tellJibP = makeTelltales([[3, 2, 1], [6, 2, 1], [9, 2, 1]], mTellR), tellJibS = makeTelltales([[3, 2, -1], [6, 2, -1], [9, 2, -1]], mTellG);
+  tellMain = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], mTellR); boomPivot.add(tellMain);
+  tellJibP = makeTelltales([[3, 2, 1], [6, 2, 1], [9, 2, 1]], mTellR); tellJibS = makeTelltales([[3, 2, -1], [6, 2, -1], [9, 2, -1]], mTellG);
   root.add(tellJibP, tellJibS);
 
   // Sheets and the topping lift.
-  const ropes = makeRopes(28, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
+  ropes = makeRopes(28, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
   root.add(ropes.mesh);
   // Sails that are furled, lowered or reefed: rolls of cloth and the ties round them (every tier: refits keep them).
-  const bundles = makeBundles(8, 48, LOOK, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
+  bundles = makeBundles(8, 48, LOOK, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
   fading(bundles.mesh.material); root.add(bundles.mesh, bundles.ties);   // (the ties have their own copy of the rope material: they are instanced, the ropes are not)
   main.userData.bundleR = 0.142; jib.userData.furlR = 0.066;   // with all the cloth rolled up (m): the mainsail's 11 m², the jib's 8 m²
 
   // Wind streamer at the masthead and an ensign on the backstay: both trail downwind (apparent wind).
-  const pennant = makeStreamer(fading(toon(C.pennant, { side: THREE.DoubleSide })));
+  pennant = makeStreamer(fading(toon(C.pennant, { side: THREE.DoubleSide })));
   pennant.material.emissive.set(C.pennant).multiplyScalar(0.45);
   pennant.position.set(0, MAST_TOP + 0.59, MAST_Z); root.add(pennant);   // hoisted to the staff's head, clear of the masthead light
-  const ensign = makeStreamer(fading(toon(C.stripe, { side: THREE.DoubleSide })), 0.75, 0.2, 0.15);
+  ensign = makeStreamer(fading(toon(C.stripe, { side: THREE.DoubleSide })), 0.75, 0.2, 0.15);
   ensign.material.emissive.set(C.stripe).multiplyScalar(0.4);
   ensign.position.set(0, 3.25, -2.25); root.add(ensign);
   // A burgee on a flag halyard under the starboard spreader.
-  const burgee = makeStreamer(fading(toon('#2a8fa8', { side: THREE.DoubleSide })), 0.42, 0.12, 1.0);   // short enough to fly clear of the mast
+  burgee = makeStreamer(fading(toon('#2a8fa8', { side: THREE.DoubleSide })), 0.42, 0.12, 1.0);   // short enough to fly clear of the mast
   burgee.material.emissive.set('#2a8fa8').multiplyScalar(0.4); burgee.castShadow = false;
   burgee.position.set(-0.52, 4.75, MAST_Z - 0.06); root.add(burgee);
 
   // Tiller + rudder blade share one pivot at the transom.
-  const tiller = new THREE.Group(); tiller.position.set(0, 0.9, STERN_Z + 0.1); root.add(tiller);
-  const TB = makeBatch();
+  tiller = new THREE.Group(); tiller.position.set(0, 0.9, STERN_Z + 0.1); root.add(tiller);
+  TB = makeBatch();
   TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
   TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
   HULLS.buildRudderBlade(TB, C.bottom, 0.3, -1.68, 0.95, 0.4);   // rudder blade, under the counter (its post comes up through the deck)
   tiller.add(TB.mesh(toon(0xffffff, { vertexColors: true })));
 
+  }, () => {
   // The sailor at the helm is the same character as on foot, in a seated pose with a hand on the tiller.
   // player.js finds this group by its place (0, 0.78, -2.15): do not move it.
-  const captain = new THREE.Group(); captain.position.set(0, 0.78, -2.15); root.add(captain);
-  const sailor = poseSeated(buildCharacter());
+  captain = new THREE.Group(); captain.position.set(0, 0.78, -2.15); root.add(captain);
+  if (fine) sailorJob = buildCharacterSteps();   // (his full model; finished in the next step)
+  }, () => {
+  const sailor = poseSeated(sailorJob ? sailorJob.finish() : buildCharacter()); sailorJob = null;
   sailor.root.position.y = -0.42;
   sailor.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   captain.add(sailor.root);
@@ -1582,8 +1600,10 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   const far = HB_.triangles + RB.triangles + BB.triangles + TB.triangles + LB.triangles + NB.triangles
     + 2 * SAIL_ROWS * SAIL_COLS * 2 + STREAM_SEG * 4 + (tex ? 2 : 0);
   const triangles = { far, near: far + DB.triangles + STREAM_SEG * 4 + 9 * 4 + 28 * 6 };   // near adds the detail mesh, burgee, telltales, sheets
-  return fitHelm({ root, hull, detail, burgee, rig, boomPivot, main, jib, pennant, ensign, tiller, captain, lantern, lanternMat, navMat, ropes,
+  model = fitHelm({ root, hull, detail, burgee, rig, boomPivot, main, jib, pennant, ensign, tiller, captain, lantern, lanternMat, navMat, ropes,
     tellMain, tellJibP, tellJibS, fadeMats, triangles, bundles }, RIG[0]);
+  }];
+  return { steps: parts.length, step() { if (!model && n < parts.length) parts[n++](); return model; } };
 }
 
 // ───────────────────────────── Larger hulls, refits and upgrade parts (shipyard.js) ─────────────────────────────

@@ -233,5 +233,14 @@ ok('region.js takes the package: REGION.id is "north", isHome() false, islands()
 R.setRegion(HOME); off();
 ok('and back home', R.isHome() && R.islands() === HOME.atlas.islands && R.look() === null);
 
+// ---- Phase 13 task 3.6: the two budget knobs the north sets are the north's alone (so home and the coral chain draw as before):
+// landproxy.js reads an island's proxyCell, zones.js a deep zone's decorFloor; no home, test or coral chain island or zone sets them.
+{ const A = await import('../../atlas.js'), others = [['home', A.ISLANDS, A.ZONES]];
+  for (const id of ['coral', 'test']) { const Q = (await import(`../../regions/${id}/region.js`)).default; others.push([id, Q.atlas.islands, Q.atlas.zones]); }
+  const set = others.flatMap(([id, il, zl]) => [...il.filter((I) => 'proxyCell' in I).map((I) => `${id} ${I.id}`), ...zl.filter((Z) => 'decorFloor' in Z).map((Z) => `${id} ${Z.id}`)]);
+  ok('task 3.6: no home, test or coral chain island sets proxyCell and no zone sets decorFloor', !set.length, set.join(', '));
+  const LF = IS.find((I) => I.kind === 'fjordland'), basin = ZS.find((Z) => Z.kind === 'deep');
+  ok(`task 3.6: Longfjord's land proxy has ${LF.proxyCell} m cells and the fjord basin is dressed down to ${basin.decorFloor} m`, LF.proxyCell >= 14 && basin.decorFloor >= 40 && basin.decorFloor < 200); }
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

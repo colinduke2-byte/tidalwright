@@ -11,7 +11,8 @@
 // 5. The system: no ctx, then with a scene: built one mesh a frame, where boatAt says, two installs stepped differently agree.
 // 6. Up close: with a stand-in kit that has start() the steps are one a frame, a boat's two steps in frames next to each other, never two
 //    boats finished in frames next to each other; with the real kit (boatkit.js, the page's ocean) the fjord boat is built through the
-//    ledger and EACH STEP is timed (under 30 ms), the sail set on the tack her course gives.
+//    ledger and EACH STEP is timed (under 30 ms), the sail set on the tack her course gives. Task 3.6: the system takes the kit's fine
+//    steps (the hull model split as ship.js buildBoatModelSteps splits it), each timed under 30 ms.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { MODULES } from '../../regions/modules.js';
@@ -175,6 +176,12 @@ Bb.sys.dispose();
   // The hull-model step is ship.js buildBoatModel, one generic hull for every tier (the reef outrigger's is the same, about 30 to 38 ms warm
   // on this shared machine, 60 to 115 cold); splitting it is ship.js's, not this task's. The bound here (100 ms) only guards against a regression: the figure is printed above, and is over 30.
   ok(`real kit: the hull-model step is the ledger's own, no worse than the outrigger's (${hullStep.toFixed(0)} ms warm; worst frame in the system ${worst.toFixed(0)} ms, cold)`, hullStep < 100);
+  // Phase 13 task 3.6: the system builds her in the kit's fine steps (the hull model in ship.js buildBoatModelSteps' steps, then the
+  // fit-out). Each step, the best of two builds (the box is shared), is under 30 ms.
+  { const fine = []; for (const id of [0, 1]) { const j = kit.start('fjordboat', B.BOATS[id].look, { fine: true }), c = []; let b = null; while (!b) { const t0 = performance.now(); b = j.step(); c.push(performance.now() - t0); } fine.push(c); b.dispose(); }
+    const best = fine[0].map((v, i) => Math.min(v, fine[1][i]));
+    console.log(`near build in fine steps, warm: ${fine.map((c) => c.map((v) => v.toFixed(0)).join(' ')).join(' / ')} ms`);
+    ok(`real kit, fine steps: ${best.length} steps, each under 30 ms (best of two builds: ${best.map((v) => v.toFixed(0)).join(' ')} ms)`, best.length >= 3 && best.every((v) => v < 30)); }
   if (n) {
     const w = B.boatAt(3, T10, {}), sea = ocean.heightAt(w.x, w.z, clock.t);
     ok(`real kit: on the swell where boatAt says (y ${n.root.position.y.toFixed(2)}, sea ${sea.toFixed(2)})`, Math.abs(n.root.position.x - w.x) < 1e-6 && Math.abs(n.root.position.y - sea) < 0.12 && Math.abs(n.root.rotation.y - w.yaw) < 1e-9);
