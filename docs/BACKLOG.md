@@ -2471,3 +2471,52 @@ the carried-over colour itself (a dark or odd single sample at a triangle edge, 
 - Open: two programs compile after the coral warm (a lambert with a map, in the lagoon leg near Brightwater, and a toon one when the
   first near outrigger shows); `hitch-path --coral --check` fails on them. They belong in the package's warm list (region.js, task 1.1)
   once their materials are found. On Colin's PC: the 20-trip run on a real GPU, the arrival hitch, the near outrigger build time.
+
+## Phase 12: state at close
+
+Written at main 790df8c (16 December 2026), from the Phase 12 task sections above. The far coral chain is on main and playable end to end
+in tests. Nothing in it has been seen or heard on a real PC yet; everything below was run headless on software GL.
+
+**Done**
+- The package `regions/coral/` (id `coral`, at {-90112, 77824}, half 8000): Ringwater, Shearwater Isle, the Long Reef and the Blue Edge,
+  with their own seabed, look (clearest water, `look.water.vis` 140 m) and approaches.
+- The reef dressed for the wall, the crest, the lagoon heads, the Gate and Manta Rock; the big animals (mantas, whale sharks, grey reef
+  sharks, turtles, seabirds); sixteen far coral species and two critters; species by region.
+- Brightwater with twelve people, the stall, the canoe shed, five dishes, three discs, the coral steamer (wrecks.js reads region
+  wrecks) and village outriggers fishing and sailing, near and far.
+- The reef outrigger (tier 14, sold only at the canoe shed, takes two); the voyage there (Tam's rumour, the far chart, the waypoint's origin
+  mark, landfall signs); save and load in four places; four players in the chain.
+- The gates: `coral-gate` (no home-bound module answers), `coral-tour`, the eight coral views in `REGION_BUDGET.coral`, 20 trips of
+  memory with flat textures, the squares test, the clip tests for every tier, the module table and atlas lints.
+
+**Known gaps**
+- compass.js shows only a home waypoint; the map and its edge marker show the others.
+- The return voyage from the chain is untested (voyage-coral goes out; voyage-e2e covers one home from the proving ground).
+- Region interiors (the steamer) have no fish or silt.
+- A dive save resumes at the helm, as at home.
+- The village boats' helmsman is the builder's default sailor, not a villager.
+- `REEF_LIFE = false` in regions/coral/reefs.js: no Indo-Pacific reef fish at the dive sites yet (the reef has no schools of its own).
+- market.js copies `LOOT_PRICES` into its prices only when it loads, so a price a wreck adds later reaches the stall late (the coral
+  steamer's loot is priced from the start in catch.js to avoid it).
+- The near outrigger builds with a hitch of about 65 to 111 ms (the second village boat drawn close); villager rigs take 30 to 55 ms each.
+- birds.js, reef-life.js and sealife.js still read `world.reef` (the Key's reef) away from home; only fishing.js's use showed as wrong.
+- The map check in coral-gate is vacuous on a fresh start: no island is found yet, so the map lists nothing.
+- The reef outrigger's float adds no righting moment; on starboard tack she heels onto it and it can go under. The cure is a float term
+  in ocean.js and needs Colin's say.
+- The coral story (task 2.6, branch wip/p12-story: the steamer's loot and log pages, the reef stones) is held for the owner's approval of
+  the text. When it merges, tests/region/coral-story.mjs's "her loot is not priced yet" check must read "is priced from the start", and
+  coral-tour's two SKIP steps become real.
+- Two shader programs compile after the coral warm (a lambert with a map in the lagoon near Brightwater, a toon one when the first near
+  outrigger shows), so `hitch-path --coral --check` fails; they are being fixed in task 3.4b by adding them to the package's warm list.
+- Not in demo-check: coral-tour, the co-op and village tests, hitch-path; `--full` of voyage-coral.
+
+**For Colin's PC**
+- The reef outrigger's look and feel: on a reach, in a head sea, paddled; her float end-on and the paddles.
+- Brightwater at noon and at dusk; the people at work; the village boats from the jetty and the Gate.
+- The wall dive, mantas at Manta Rock and whale sharks at the Gate; the colour and visibility at 119 km.
+- Hearing the three discs (headless Chromium has no speakers).
+- Reading Tam's rumour, the chart text and the village's barks and talk lines.
+- The underwater squares test on a real GPU (only software GL was run).
+- The 20-trip memory run on a real GPU, and the arrival hitch.
+- Four-player co-op for an hour (the test plays about a minute of game time); two real PCs into the chain and back.
+- Save at the village, on the wall and aboard the outrigger, quit and Continue on the desktop build.

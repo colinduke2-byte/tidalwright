@@ -8,6 +8,20 @@ import { VERSION } from './beta-rules.js';
 
 export const NOTES = [
   {
+    version: '0.9.6-beta.1',
+    title: 'Closed beta 0.9.6',
+    lead: 'A new place to sail to. Here is what is in this build.',
+    items: [
+      { head: 'The far coral chain', text: 'A chain of coral atolls with the clearest water in the game lies 120 km south-west. Old Tam at the tavern tells of it from day seven. Plan the voyage on the world chart and stand a watch to get there.' },
+      { head: 'Ringwater and Brightwater', text: 'Sail in by the Gate, the one pass into the lagoon, and tie up at Brightwater. The village has a dozen people, a stall that trades local goods and a canoe shed.' },
+      { head: 'The reef outrigger', text: 'A slim canoe with a float on long booms, sold only at the Brightwater canoe shed. She takes two, floats in a third of a metre of water and is very fast on a reach.' },
+      { head: 'Diving', text: 'Dive Manta Rock, where mantas wait their turn to be cleaned, and the Blue Edge, a wall that drops past 300 m. A whale shark may pass the Gate in the afternoon.' },
+      { head: 'Food and music', text: 'Villagers teach five new dishes, and three new music discs are hidden in the chain.' },
+      { head: 'Co-op and saving', text: 'Up to four friends can sail to the chain together. You can save anywhere there and Continue puts you back in the same place.' },
+      { head: 'Fixes', text: 'The bright coloured squares seen over deep coral under water are gone.' },
+    ],
+  },
+  {
     version: '0.9.5-beta.1',
     title: 'Closed beta 0.9.5',
     lead: 'The sea is bigger now. Here is what is in this build.',

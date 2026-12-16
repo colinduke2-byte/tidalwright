@@ -109,6 +109,12 @@ const CORAL_VIEWS = ['coral-arrival-helm', 'brightwater-noon-walk', 'brightwater
 perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)', CORAL_VIEWS, 60 * MIN);
 add({ name: 'perf memory (five crossings)', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/perf/region-memory.mjs'),
   judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'five round trips (the proving ground and the far coral chain), counts return home' }) });
+// Phase 12 4.1: the far coral chain. The voyage there (the rumour, the chart, the waypoint, a watch out over the ring; about 4 minutes, the
+// default run without --full) and the region gate in the chain (nothing home-bound answers; about 80 s). Browser tests, full mode only.
+add({ name: 'voyage to the far coral chain', group: 'standing', quick: false, timeout: 15 * MIN, cmd: hooked('tests/region/voyage-coral.mjs'),
+  judge: (o) => generic(o, { need: [/ALL PASS/, /no console errors/], key: () => 'rumour, chart, waypoint and a watch out, no errors' }) });
+add({ name: 'region gate in the far coral chain', group: 'standing', quick: false, timeout: 15 * MIN, cmd: hooked('tests/region/coral-gate.mjs'),
+  judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'nothing home-bound answers in the chain' }) });
 
 // Standing rule: co-op
 add({ name: 'co-op: host and guest', group: 'standing', quick: true, cmd: node('tests/water/coop-routed.mjs'),

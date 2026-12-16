@@ -167,3 +167,31 @@ in table order where the notes say so. ⚠ marks a risky task.
 ## Deliberately left out
 Skippers buying stores, a sea-anchor drift while asleep, the reckoned position on the World chart, watches above 13 m/s and
 fast travel between regions stay in BACKLOG; none of them blocks the first voyage. The ship of the line stays on hold.
+
+## Deviations (where the work differed from the plan)
+
+Written at the close of the phase (main 790df8c), from the BACKLOG sections for each task.
+- **The story is held (task 2.6).** The coral steamer's loot and log pages and the reef stones are on branch wip/p12-story, not on main,
+  until Colin approves the text. The chain has a wreck with no loot or pages yet; coral-tour prints SKIP for those two steps.
+- **The Blue Edge is a `reef` zone, not `wall` (task 1.1).** zones.js has no `wall` channel and one would bake the water tint black.
+- **Task 1.2 added `islands/plan.js`**, a pure plan file the generators and layout.js both read, so the named sites sit where the shapes are.
+- **Species (1.4):** save-migrate.js runs Phase 8's species moves only on saves older than version 3, a deliberate home change, so a far coral
+  humphead wrasse is not turned into a parrotfish on load. `species/validate.mjs` now reads the far coral list too.
+- **The outrigger (1.6):** she fits two sea caves (White arch and Shell passage); tests/caves/fit.mjs changed to expect it. The float is drawn
+  only: no float term in ocean.js, so no righting moment (a decision for Colin). Her paddles stow inside the hull. 2.7 and 3.3 added
+  `carries` (room aboard) and the boat kit (`boatkit.js`, a new ctx key), neither in the plan.
+- **Task 3.1** also fixed the voyage lifecycle first (a voyage is made on leaving a region, `wip/p11-voyfix`), because nothing made one in play.
+- **Task 3.3's test** is `tests/region/coral-coop4.mjs`, not tests/coop/region-four.mjs, at the lead's request. Three bugs it found were fixed
+  in the owners' files (the stall's presence key, the guest's stall day, the shark patrol clock).
+- **Terrain.js fixes (outside any row):** the ground shader was patched at every region switch, so the program failed to link when a region was
+  the first place started in; and a disposed field's veil texture stayed in a shared uniform, one 256 x 256 texture per region change (the
+  memory creep 3.4 was to chase).
+- **The squares fix (not in the plan):** a negative colour carried off a thin coral triangle by antialiasing ran away in the underwater wash and
+  bloom. Fixed in shared.js (the wash) and post.js (the bright pass), with tests/coral/squares.mjs. These two files are shared by the home sea.
+- **discs.js and fishing.js (3.6)** each had a home rule that ran in the chain (home seabed discs put down at home coordinates; the home reef's
+  deep-water rule). Both are now behind `atHome()`.
+- **Task 3.4** added a `--coral` mode to hitch-path.mjs and fixed an infinite recursion there for every mode. Two late shader
+  programs remain (task 3.4b).
+- **Task 3.5 became a full clip rerun.** Every tier 0 to 14 was run with `--turns --fine`: no clashes, so no boat geometry changed. Only a sea
+  check was added (small-clip-node.mjs).
+- **Task 4.1 (this one)** also added `voyage-coral` and `coral-gate` to demo-check (the coral views were already wired by 3.4).

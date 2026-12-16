@@ -219,3 +219,49 @@ with the quay, the chandlery, the job board and the shipwright.
   toward the host's region; one heading out alone is turned back with "Your host is still in the home sea. Voyages start
   from the host's boat." A guest left behind once the host has made landfall gets "Join the fleet" in the pause menu: they
   cross and come aboard the host's boat. The voyage and its stores are the host's: a guest has none of their own.
+
+## 14. The far coral chain and the reef outrigger
+
+About 120 km south-west of the home sea lies a chain of coral atolls with the clearest water in the game. It is a voyage
+away, so you hear of it first and sail there on a watch.
+
+- **Hearing of it.** From the seventh day, Old Tam at the Gullhaven tavern tells you of it when you buy him a drink. That
+  puts the chain on the world chart as heard of. The market's Charts tab sells the "Chart of the far coral chain" for 450
+  coins; it charts the islands once you arrive.
+- **Getting there.** Open the world chart from the map, pick one of the chain's approaches in the Destination list and
+  set a waypoint. Sail out over the edge of the home sea and stand a watch (section 13). On the last day, birds and
+  coconuts drifting on the water point toward land. Anchor, moor or beach within 2 km of an island and the voyage closes
+  with a landfall. The way back is the same voyage the other way round.
+- **Ringwater.** A big atoll with a reef ring about 3.5 km across round a deep lagoon. Keel boats get in only by the
+  Gate, the one pass on the lee side. Three small islands sit on the rim. Reef water is shallow, so keep to the pass.
+- **Brightwater.** The lagoon village on the largest of them, with a long jetty into the lagoon. About a dozen people live
+  there and each has a day of their own. Talk to them with E: they tell you where the fish and the sharks are, and five of
+  them teach a dish for free, which you then find in your cookbook. They keep to the village at night.
+- **The stall.** Akesin keeps the stall by the green, open from half past six in the morning to half past six at night. She wants salt, rope, iron and
+  dried fish, carried as cargo in the boat at the jetty. She sells coconut, taro, pandanus mats and pearl shell, and she
+  buys the fish of these waters at their own price. Prices move from day to day, and what you buy or sell moves them.
+  Taro and pandanus go into the pantry for the village dishes; the mats and shell go in your bag and sell at Driftwood Key.
+- **The canoe shed.** E at the shed door opens a shipyard that sells the reef outrigger and repairs boats. No other yard
+  sells her.
+- **The reef outrigger.** A slim 7.5 m canoe with one float out on long booms to port, a low wide sail and a steering
+  paddle. She costs 3,500 coins, takes two aboard and floats in a third of a metre of water, so she can cross reef you
+  would not take a keel boat over. She is very fast on a reach in flat water, points poorly, and is wet and slow in a head
+  sea. The float is always on the port side, so she heels on to it on one tack. You can paddle her. You may take her out
+  over the edge of the chain, but she is no boat for the open sea. Two reef canoes from the village fish the lagoon by day
+  and two sail between the islands.
+- **Manta Rock.** A rock on the flank of the Gate, about 9 m down. Mantas circle it and take turns to hang over it while
+  cleaner fish work on them. It makes a good photograph.
+- **The whale sharks.** In the afternoon, from about half past twelve to half past five, a whale shark is likely at the
+  Gate on a dive of a few minutes.
+- **The Blue Edge.** The outer face of the Long Reef, on the windward side of the chain. It drops past 300 m within 400 m
+  of the crest. Grey reef sharks patrol it. Colour fades with depth, as everywhere, so bring the dive light.
+- **Shearwater Isle.** A small high island with a seabird colony on the cliff top and a freshwater spring in the lee.
+- **The steamer.** An inter-island steamer lies on the wall at 28 to 40 m, with things to find aboard.
+- **Things to find.** Three music discs are in the chain: one in the village, one by the steamer and one on the wall. The
+  fish here are new to your journal, and so are two shore animals, the coconut crab and the giant clam, which you may
+  look at but not catch.
+- **Saving.** You can save anywhere in the chain: ashore in the village, on the wall, aboard the outrigger or in the
+  lagoon, and Continue puts you back there.
+- **With friends.** Up to four players can sail to the chain together, and the village, the stall and the animals are the
+  same for everyone. Each player trades for themselves. The outrigger takes two, so a third player must stay in the water or
+  take another boat.

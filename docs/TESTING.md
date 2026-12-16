@@ -361,6 +361,64 @@ computer and for quick turns. The browser test stays the one that counts.
 declared twice at the top level. `tests-lint.mjs` (about a second, node) runs it on a full run, and its own rules are listed after it.
 Neither is in `demo-check.mjs`. Neither sees a duplicate key in an object literal.
 
+## Phase 12 test map (the far coral chain, the reef outrigger, the gates)
+
+Phase 12 adds about thirty tests and changes a few. "Node" means no browser; "browser" means one headless Playwright page, run one at a
+time on the shared machine. Times are what the authors measured on a loaded machine with software GL. Run from the repo root as
+`node --import ./tests/zone/on-index.mjs <test>` unless it says otherwise. The gates for any change are the same as Phase 11's:
+`node tests/lint/tests-lint.mjs`, `node tests/ship/trace.mjs new --no-gust` (must print `IDENTICAL`) and the node tests of the area.
+
+Which of them `demo-check.mjs` runs, all in full mode: `perf budget (regions)` (the eight coral views), `perf memory (five crossings)`
+(the trips now include the chain), `voyage to the far coral chain` (`region/voyage-coral`), `region gate in the far coral chain`
+(`region/coral-gate`) and `boat clipping (turns, fine)` (tiers 0 to 14, the outrigger included). The coral tour, the co-op, trade, save
+and village browser tests, the squares test and every node test below are run by hand.
+
+### The package, its places and its people (`tests/region/`)
+
+| Command | Kind | Time | What it proves |
+|---|---|---|---|
+| `tests/region/coral-region.mjs` | node | a few seconds | The package `regions/coral/` answers the region contract: its shape, no home-bound import, the depth at each named site, approaches in keel water, the seabed within 50 m of the open floor at the ring, the generators no longer placeholders and given the wind and the shelf. |
+| `tests/region/coral-islands.mjs` | node | about 4 s | Ringwater and Shearwater Isle build headless from inline records: lagoon depth, a closed ring with the Gate, Manta Rock's depth, the Blue Edge's drop, the spring and the colony, the near and far builds within the frame ledger's slices and the triangle budgets. |
+| `tests/region/coral-life.mjs` | node | about 2 s | Home is unchanged (no site, kind, patrol or colony; the encounter table hash). In the chain: the Manta Rock station and its turns, the lagoon turtles by day and night, the whale shark's odds by place and hour, the grey reef shark patrol on the Edge, the seabird colony, and that two players see the patrols and encounters alike. |
+| `tests/region/coral-village.mjs` | node | a few seconds | Brightwater: the twelve people and their text, the plan (houses on land or shallow water, walkways, the jetty's depth, the stall pad, the shed's slip), the island built with the village and its far model, every person on land or a deck at every game minute and within their pace. |
+| `tests/region/coral-village-walk.mjs` | browser | about 100 s | `?region=coral`, ashore on the green at 10:00: people built and drawn, the jetty and a veranda walkable, the keeper's line, no console errors (the old ground shader error is no longer allowed). |
+| `tests/region/coral-trade.mjs` | node | a few seconds | The stall's lists, prices and stock, its buttons headless, co-op host and guest, the keeper's hours, the canoe shed and a stand-in region yard tier; home's prices and yard list as before. |
+| `tests/region/coral-trade-walk.mjs` | browser | about 2 min | E to the keeper opens the stall, buy taro, sell a far coral fish and salt on the panel's buttons, E at the shed opens the region yard. |
+| `tests/region/coral-boats.mjs` | node | a few seconds | The village outriggers: every path stays in the lagoon water over 5.7 m and clear of the reef, where each boat is follows from the game clock alone, the far models and the near build through the boat kit. |
+| `tests/region/coral-saves-node.mjs` | node | a few seconds | What the chain adds to a save loads with its defaults: the stall, dishes, discs, wreck finds and stones; the v3 fixture `tests/saves/fixtures/history/v3-coral.json` (regenerate with `TW_WRITE_CORAL_FIXTURE=1`); the wreck's loot priced from the start. |
+| `tests/region/coral-saves.mjs` | browser | about 110 s | Four saves made in the page (village on foot, diving on the Blue Edge, at anchor mid-lagoon, at the helm of the outrigger), each loaded back where it was made; the village one Continued in a fresh page by a real click. |
+| `tests/region/coral-coop-node.mjs` | node | about 6 s | Co-op with four players: the fleet rule for three guests, Join the fleet, the stall on four different days, the villagers, the shark patrol (worst 0.01 m), Manta Rock at four frame rates, the whale shark, wreck finds per player, the outrigger's room for two. |
+| `tests/region/coral-coop4.mjs` | browser, four pages | about 4 min, run alone | The host starts in the chain, one guest is carried across aboard and two Join the fleet; no desync over 0.05 m, villagers alike, the stall, the whale shark and the patrol clock, four aboard the outrigger refused politely, no console errors. |
+| `tests/region/voyage-coral.mjs [--full]` | browser | about 4 min (`--full` about 3.5 min more) | The first voyage: the rumour by a real click, the world chart's Destination list and "Set waypoint", a watch out over the home ring with five origin shifts and the map's waypoint kept on the Gate, a waypoint set at sea kept through a shift. `--full` sails on across the chain's ring, anchors off the Gate and closes the voyage at landfall. In demo-check without `--full`. |
+| `tests/region/coral-gate.mjs` | browser | about 80 s | The region gate in the real chain: at each place (green, stall, jetty, lagoon, Manta Rock, the Edge, the steamer, the deep blue, and the home sea's own coordinates inside the ring) no home-bound module runs, every interactable and animal is the chain's, no home market, wreck or disc answers. In demo-check. The map check is vacuous on a fresh start (no island found yet). |
+| `tests/region/coral-tour.mjs` | browser | about 90 s | A scripted tour of every site: walk the green, learn a dish, buy a coconut, buy the outrigger, sail her 20 s on a reach, cast and land a fish, cook it, dive Manta Rock and photograph it, dive the Edge and the steamer; no console errors. Prints SKIP for the story steps while the story branch is unmerged. Not in demo-check. |
+| `tests/region/systems-ctx.mjs` | node | about 1 s | The keys index.html hands a region's systems match the list in `regions/loader.js` and a system receives every one. |
+| `tests/region/dev-start.mjs` | browser | about 1 min | `?region=test` starts at Tern Cay with the boat at anchor and no console errors. |
+| `tests/region/voyage-e2e.mjs` | browser | as before | Now sets the planner's waypoint instead of a hand-made voyage, and counts the stores from the ring crossing. |
+
+### Coral, species, wrecks, voyage and saves
+
+| Command | Kind | Time | What it proves |
+|---|---|---|---|
+| `tests/coral/region-node.mjs [--quick]` | node | about 10 s | The region reef dressing: the home coral reefs hash as before, the plan's bands, the hook, five views (wall dive, wall from the helm, crest, a lagoon head, the Gate) within 0.45 M triangles and 90 calls of the dressing, the face in view, collisions, the life joined at Manta Rock. `--quick` skips the home hash and four views. |
+| `tests/coral/squares.mjs [home\|region]` | browser | about 5 min for both | No bright squares under water: described below. Not in demo-check. |
+| `tests/species/region-species.mjs` | node | a few seconds | Species by region: pinned hashes of the home lists, bite tables, prices and a seeded sealife run; in the chain far coral species spawn and bite and Caribbean ones do not; far species survive a save and a trip home. |
+| `tests/wreck/region-node.mjs` | node | a few seconds | A region wreck's loot, pages and pick points: the proving schooner's compass is reachable, taken, saved and reloaded. |
+| `tests/voyage/lifecycle.mjs` | node | a few seconds | A voyage is made when she leaves a region for the open sea, lasts across watches, sleep and saves, and a star path does not touch it. |
+| `tests/voyage/farsea.mjs` | node | about 8 s | Tam's rumour, the far chart, arrival, the waypoint's origin mark across shifts, the landfall signs near the chain and none mid-ocean. |
+| `tests/voyage/chart.mjs` | node | as before | The open-sea table now has eight kinds. |
+| `tests/cook/coral-cook-node.mjs` | node | a few seconds | The five dishes, villagers teaching them, the three discs reachable, the home ten discs and the home recipes unchanged. |
+| `tests/shore/far-shore.mjs` | node | as before | Also: three sets of terrain tiles on one material patch the ground shader once. |
+| `tests/caves/fit.mjs`, `tests/ship/small-clip-node.mjs`, `tests/ship/clip.mjs` | node and browser | as before | The outrigger fits White arch and Shell passage; her booms, platform and stern light stay above the sea and her float lies in the water at rest; she is in the clip tiers. `tests/fleet/outrigger-shots.mjs <dir> [views]` takes her pictures from every side (not a pass or fail test). |
+
+### Performance (`tests/perf/`)
+
+| Command | Kind | Time | What it proves |
+|---|---|---|---|
+| `node tests/perf/views.mjs <label> --regions` | browser | about 60 min with the crossings | Eight coral views within `REGION_BUDGET.coral` (1.2 M triangles, 300 calls) and every view's 1.7 M and 400: arrival at the helm, Brightwater at noon and at dusk, the wall dive, Manta Rock, the Gate with a forced whale shark, the village boats near the helm, the outrigger at the helm. In demo-check. |
+| `tests/perf/region-memory.mjs [--no-coral]` | browser | about 7 min for 20 trips | Each trip also goes home, open sea, the chain, off the Brightwater jetty, open sea, home; the counts after each return home stay level (textures flat at 31). `--no-coral` is the old path. In demo-check. |
+| `tests/perf/hitch-path.mjs --coral [--check]` | browser | several minutes | The crossing with the real frame loop; frames over 100 ms with their causes and the programs compiled after the warm. `--check` fails today on two late programs (task 3.4b). Not in demo-check. |
+
 ## Bright squares under water (`tests/coral/squares.mjs`)
 
 `node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region]` (browser, about 5 minutes for both, one at a time):
