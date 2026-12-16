@@ -2781,3 +2781,29 @@ A missing or bad colour or absorb gives home's numbers exactly. `dive.debug.S.wa
 - Open: the north's colour and absorb are 1.1's proposal (#2f5a55; 0.24, 0.07, 0.1), read in this shape unchanged; the hash test's #2f6f5a is its own; judged by eye
   on a real GPU (Needs Colin). The sea seen from below (its mirror and Snell's window) reads the tinted fog colours; the light shafts,
   marine snow and caustics keep home's colours.
+
+## Phase 13 task 1.2: the north's island generators
+
+- Files: regions/north/islands/fjordland.js (Longfjord) and skerries.js (the Skerries) replace task 1.1's placeholders, on 1.1's
+  islands/plan.js frame; plan.js gains only `GNEISS` (the walls' and the stack's strata colours). The module table's two rows
+  have their descriptions updated (no new rows). Test: tests/region/north-islands.mjs (node).
+- Longfjord: walls rise from the channel's edge (the plan's `halfW`) at 51 to 61 degrees, with gullies, soft benches and wall
+  rough, to a plateau 450 to 650 m up with peaks to about 680 m; snow from the record's snow line (patchy 90 m below it, shed by
+  steep faces). The glacier tongue climbs from the Ice Wall (41 m, a fluted mesh in the kit's solid material with seracs) to over
+  300 m 900 m behind it. Ravenhithe's shelf: 2 to 5 m, no slope over 1 in 10, 4 m of water within 40 m. Texture stretch on the
+  walls is hidden by level gneiss beds in the painter, cliff faces (gneiss strata) on the lowest 30 m, talus, gully scree and
+  about 300 sunk outcrops; four waterfalls down the deepest gullies.
+- Who owns the water: the shape returns null in the channel and out at sea, except the outer coast's first 320 m, the walls' foot
+  under the water (60 m, eased onto the seabed) and the beach off Ravenhithe, each `max`ed with seabed(), so the ground is
+  continuous where the shape hands over (the test bisects every hand-over: 0.00 m).
+- Skerries: whaleback rocks (smooth to the wind, broken in the lee) at the plan's places, Puffin Stack 50 to 65 m and sheer with a
+  turf cap and guano, a flat seal ledge at 0.5 m on the lee of each rock the plan marks `seals`; the shape is null away from the
+  rocks, so Kelp Sound is the seabed's (all of it 6 to 20 m).
+- Anchors for later tasks: fjordland `town` (with `quay`, `facing`), `mouth`, `sill`, `iceWall`, `glacier`, `fjord` (every
+  250 m), `falls`; skerries `stack`, `colony`, `sealLedges`, `kelpSound`, `islets`. Exports: `coastLines`, `iceWallMesh`,
+  `splitShores`, `longfjord`, `SHELF`, `warm` (one strata program, shared by both kinds).
+- Budgets: near 176k triangles (Longfjord), 80k (Skerries); far 1.9k and 0.6k triangles, 4 to 11 ms; ledger-driven builds with
+  a worst step of 10 to 20 ms over four runs on this loaded machine (cliff faces in pieces under 1 km; shore dressing piece by piece).
+- Home changes: none (trace IDENTICAL, home-same.mjs passes). Coral changes: none (coral-region.mjs, coral-islands.mjs pass).
+- Left for Colin's PC: the look of the walls, snow and Ice Wall in the real renderer (the views budget is task 3.6). Shots here
+  showed the waterline cliff faces as a plain grey band from 600 m out, and the walls' toon highlights reading whiter than snow.

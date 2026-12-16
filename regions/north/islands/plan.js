@@ -10,6 +10,10 @@
 // a height that meets seabed() at its foot. So the channel is water wherever |u| < halfW(s) and s < len, whatever the walls do.
 import { mix, clamp, mulberry } from '../../../islands/common.js';
 
+/** The gneiss of Longfjord's walls and the skerries (task 1.2): the cliff faces' bands, wet foot and mossy lip. Both generators share
+ *  its one strata material (cliff-kit.js strataMaterial), which their warm() lists. */
+export const GNEISS = { bands: ['#565c62', '#646a70', '#4a5056', '#6e7378'], foot: '#2c3134', lip: '#5b6158' };
+
 /**
  * Longfjord's plan. The record (layout.js) gives: axis (bearing from the mouth up the fjord), half (the island's half length
  * along the axis, m) and wide (its half width across, m): the island is a capsule of that size round its centre, the mouth at

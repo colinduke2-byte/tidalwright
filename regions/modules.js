@@ -346,8 +346,8 @@ export const MODULES = {
   'regions/north/wreck.js': ['global', 'the cold north\'s steam trawler, merged over layout.js WRECKS (a stub for task 2.6)'],
   'regions/north/boats.js': ['global', 'Ravenhithe\'s town boats (a stub for task 2.7)'],
   'regions/north/islands/plan.js': ['global', 'the cold north\'s island plans (pure): the fjord\'s frame, Ravenhithe\'s shelf, the Ice Wall, the skerries; layout.js and seabed.js read them'],
-  'regions/north/islands/fjordland.js': ['global', 'Longfjord\'s generator (a placeholder from task 1.1 until task 1.2 lands)'],
-  'regions/north/islands/skerries.js': ['global', 'the Skerries\' generator (a placeholder from task 1.1 until task 1.2 lands)'],
+  'regions/north/islands/fjordland.js': ['global', 'Longfjord\'s generator (task 1.2): the fjord walls, snow, the glacier and the Ice Wall, Ravenhithe\'s shelf, the far model'],
+  'regions/north/islands/skerries.js': ['global', 'the Skerries\' generator (task 1.2): the low rocks, Puffin Stack, the seal ledges'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes, reef). Away from home those are the Key's
