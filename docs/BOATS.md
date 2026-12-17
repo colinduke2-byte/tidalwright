@@ -295,6 +295,29 @@ Built in `ocean.js` (createSeaway, rideSeaway, seaPush, feelGust) and `gusts.js`
   upgraded sails: paw +24%, heel 0.139 rad, speed 0.55 m/s, heading 0.000 rad, end 1.1 m, mean speed 4.019 > 4.082 m/s,
   mean heel 0.179 > 0.193 rad. (`node tests/ship/seaway-check.mjs calm` prints these.)
 
+## 8. Boarding
+
+Every boat is boarded from the water without passing through her (ladders.js). Her rail's lowest height over her middle half
+decides: over 0.6 m she gets a ladder, under it a swimmer rolls in over her gunwale. The plan is worked out from her built model
+each time she is fitted (shipyard.js apply), so parts that change her shape change it too.
+
+| Boat | Rail | Boarding |
+|---|---|---|
+| Sloop | 0.70 m | her own swim ladder on the transom |
+| Cutter, schooner, classic, ketch, yacht | 0.73 to 1.20 m | a swim ladder on the transom, to port of her name; on a dive platform when one is fitted |
+| Catamaran | 1.03 m | a swim ladder on her port hull's stern |
+| Smack, lugger, junk | 0.84 to 1.14 m | a rope ladder with wooden steps over each side, abaft her houses |
+| Brigantine | 2.26 m | an accommodation ladder each side: a platform at the water, a flight up her side, a landing under the rail |
+| Barque | 3.75 m | one accommodation ladder, to port beside her ship's boat (z about 24 to 26); you come aboard on deck there |
+| Dinghy, skiff, fjord boat | 0.41 to 0.65 m | no ladder: rolled into amidships |
+| Outrigger | 0.56 m | no ladder: rolled into from starboard (her float is to port) |
+
+A swimmer within a short swim (9 m) of a ladder is offered "E board the boat"; the character swims along her to it, climbs it,
+steps over the rail and walks to the helm (from the barque's ladder, aboard on deck at its head). On deck by a ladder's head,
+"E climb down the ladder" takes you down into the water. Where her rail or gear stands in the way of the plain jump over the side,
+the jump goes up onto the rail first. Every route is in boat space, so it rides her heel, pitch and heave, and the body leans with
+her on the ladder. tests/boats/ladders-node.mjs checks every boat bare and fully fitted, heeled and pitched.
+
 ## Open questions for later
 - Exact prices, speeds and slot counts are tuned in play.
 - How detailed cabin interiors get (one style per boat, or styles you choose).

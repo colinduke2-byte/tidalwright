@@ -739,7 +739,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
       if (otherN) otherN();
       bellPrompt = false;
       const p = player.prompt || '';
-      if (p && p !== 'E jump overboard' && p !== 'E step ashore') return;   // a seat, the hatch, the pet or a fitting comes first
+      if (p && p !== 'E jump overboard' && p !== 'E climb down the ladder' && p !== 'E step ashore') return;   // a seat, the hatch, the pet or a fitting comes first
       if (!nearBell()) return;
       bellPrompt = true; player.prompt = BELL_TEXT; if (crew) crew.prompt = player.prompt;
     };

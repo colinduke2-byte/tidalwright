@@ -63,6 +63,7 @@ import { RIG, headSheetLead } from './ship.js';
 import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';
+import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
 import { onShift, shiftXZ, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
 const TAU = Math.PI * 2;
@@ -102,6 +103,8 @@ function deckOf(z, arr) {
 }
 export const deckY = (z) => deckOf(z, DY);
 const CABIN = { x: 0.725, z0: -0.5, z1: 1.75 };   // cabin and mast, with a foot of margin
+export const SLOOP_DECK = { Z: DZ, Y: DY, W: DW, zmin: -2.6, zmax: 3.0, boxes: [CABIN] };   // the sloop's deck as a record like shipyard.js's
+setSloopDeck(SLOOP_DECK);   // ladders.js plans her boarding on it
 // Keep a point on the walkable deck: inside the rail, outside the cabin.
 export function constrain(p) {
   p.z = clamp(p.z, DECK ? DECK.zmin : -2.6, DECK ? DECK.zmax : 3.0);

@@ -3601,3 +3601,23 @@ times are only relative; a real GPU on Colin's PC is the check for the times.
   hoisting, she comes up from the water into the davits. The after fenders moved from z 2 to z 5 to clear her. Test changes in
   tests/fleet/barque-boat.mjs: the chock and hatch checks became davit checks; tests/ship/clip.mjs mounts the slings on her cap.
 - **Not done:** a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.
+
+- **Not done:** radial davits for the ship's boat (it stays on its chocks over the boat's hatch, where tests/fleet/barque-boat.mjs
+  places it); a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.
+
+## Boarding ladders (every boat that needs one)
+The owner asked that getting into the boats use a ladder, so the character no longer clips through a hull. ladders.js plans each
+boat's boarding from her built model and draws her ladder (docs/BOATS.md section 8 has the boat-by-boat table).
+- **Player (player.js):** a new scripted move along a path in boat space (kinds `ladder`, `stairs` and the old `climb` for a roll-in),
+  used to climb aboard from the water or a dock, to climb down a ladder, and for a jump over the side when the plain jump would
+  pass through her rail or gear. New player text: "E climb down the ladder" and "Down the ladder." The other prompts are unchanged.
+- **Animation (character.js):** a ladder pose (three steps of hands and feet on the rungs, the hands on the ladder's rails) and
+  side steps; remote-players.js sends them as kinds 5 and 6, so a friend is seen climbing (an older client shows no move).
+- **Other files:** shipyard.js fits the plan on every refit and shows the old stern ladder on the sloop only; crew.js hands the
+  sloop's deck to ladders.js; cabins, encounters, ownership, pet, rescues, shipsboat, traders and wildlife treat the new prompt as
+  they treat "E jump overboard".
+- Tests: tests/boats/ladders-node.mjs (node, every boat bare and full), tests/boats/ladders-shots.mjs (browser, shots).
+- Left: the climb on a remote copy is drawn between position samples, so it can cut a corner by a few centimetres. The look of
+  the rope ladders and the barque's accommodation ladder in play, and the barque's ladder against wip/barque's new davits, are for
+  Colin's PC.
+

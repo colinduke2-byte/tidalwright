@@ -1206,7 +1206,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     if (my.seq) { player.prompt = ''; return; }
     if (my.below) { const sp = spotNear(), C = coopHub.inst; player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(sp.label) : sp.label) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
     else if (atHatch()) player.prompt = 'E go below';
-    else { const ds = deckSpotNear(); if (ds && player.prompt === 'E jump overboard') player.prompt = LABEL[ds.id]; }
+    else { const ds = deckSpotNear(); if (ds && (player.prompt === 'E jump overboard' || player.prompt === 'E climb down the ladder')) player.prompt = LABEL[ds.id]; }
     if (crew) crew.prompt = player.prompt;
   };
   Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });

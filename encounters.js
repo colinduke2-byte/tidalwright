@@ -863,7 +863,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
         if (!E.sea || !E.act) continue;
         const a = E.act(); if (!a) continue;
         const p = player.prompt;
-        if (!p || p === 'E jump overboard' || p === 'E leave the helm' || p === a.prompt) { player.prompt = a.prompt; seaAct = { ...a, E }; }
+        if (!p || p === 'E jump overboard' || p === 'E climb down the ladder' || p === 'E leave the helm' || p === a.prompt) { player.prompt = a.prompt; seaAct = { ...a, E }; }
         break;
       }
     },
