@@ -153,15 +153,12 @@ function profile(S) {
   fill(hb, 0); fill(top, -9);
   { const t0 = top.slice(), hb0 = hb.slice(); for (let k = 0; k < n; k++) for (let j = Math.max(0, k - 3); j <= Math.min(n - 1, k + 3); j++) { top[k] = Math.max(top[k], t0[j]); hb[k] = Math.max(hb[k], hb0[j] - 0.02 * Math.abs(j - k)); } }   // (the rail's top and her breadth are read over 0.6 m: the loft's stations are further apart than a bin)
   for (let k = 0; k < n; k++) { side[k] = hb[k]; low[k] = Math.max(low[k], Math.min(hb[k], low[k] || hb[k])); }
-  const sideNF = new Float32Array(n), fi = S.names.indexOf('fenders');   // the same without her fenders (a gangway stands off them)
-  for (let k = 0; k < n; k++) sideNF[k] = hb[k];
   for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) {
     const x = Math.abs(S.rest[i]), y = S.rest[i + 1], k = bin(S.rest[i + 2]);
     if (y > -0.8 && y < top[k] + 0.35 && x > side[k]) side[k] = x;
-    if (y > -0.8 && y < top[k] + 0.35 && x > sideNF[k] && S.restName[j] !== fi) sideNF[k] = x;
     if (y > -0.9 && y < 0.8 && x > low[k]) low[k] = x;
   }
-  const stickOut = (za, zb, fenders = true) => { let m = 0; for (let k = bin(za); k <= bin(zb); k++) m = Math.max(m, (fenders ? side[k] : sideNF[k]) - hb[k], low[k] - hb[k]); return m; };   // how far anything stands out of her side between za and zb
+  const stickOut = (za, zb) => { let m = 0; for (let k = bin(za); k <= bin(zb); k++) m = Math.max(m, side[k] - hb[k], low[k] - hb[k]); return m; };   // how far anything stands out of her side between za and zb
   const at = (arr, z, r = 0) => { let mx = -9; for (let k = bin(z - r); k <= bin(z + r); k++) mx = Math.max(mx, arr[k]); return mx; };
   return { z0, z1, n, hb, top, side, low, at, stickOut, zAft: z0 + DZ, zFwd: z1 - DZ };
 }

@@ -3608,16 +3608,21 @@ times are only relative; a real GPU on Colin's PC is the check for the times.
 ## Boarding ladders (every boat that needs one)
 The owner asked that getting into the boats use a ladder, so the character no longer clips through a hull. ladders.js plans each
 boat's boarding from her built model and draws her ladder (docs/BOATS.md section 8 has the boat-by-boat table).
-- **Player (player.js):** a new scripted move along a path in boat space (kinds `ladder`, `stairs` and the old `climb` for a roll-in),
+- **Player (player.js):** a new scripted move along a path in boat space (kind `ladder`, and the old `climb` for a roll-in),
   used to climb aboard from the water or a dock, to climb down a ladder, and for a jump over the side when the plain jump would
-  pass through her rail or gear. New player text: "E climb down the ladder" and "Down the ladder." The other prompts are unchanged.
-- **Animation (character.js):** a ladder pose (three steps of hands and feet on the rungs, the hands on the ladder's rails) and
-  side steps; remote-players.js sends them as kinds 5 and 6, so a friend is seen climbing (an older client shows no move).
-- **Other files:** shipyard.js fits the plan on every refit and shows the old stern ladder on the sloop only; crew.js hands the
-  sloop's deck to ladders.js; cabins, encounters, ownership, pet, rescues, shipsboat, traders and wildlife treat the new prompt as
-  they treat "E jump overboard".
+  pass through her rail or gear. The hands hold the ladder's rungs, one hand moving at a time, then the grab handles or the
+  stanchions at the top. New player text: "E climb down the ladder" and "Down the ladder." The other prompts are unchanged.
+- **Ladders (second pass, after the owner's review):** no steps anywhere. Stainless swim ladders on the yachts' and the
+  catamaran's transoms (two tube rails, round rungs, grab handles); rope ladders with wooden rungs hooked over the rail of the
+  smack, lugger and junk; pilot ladders on the brig and the barque (wooden steps on side ropes, spreaders on the barque's long
+  one, two steel stanchions and a short steel ladder down the inside of the bulwark). Rungs 0.3 m apart, 0.42 m wide.
+- **Animation (character.js):** a ladder pose, the knees lifting in turn a rung at a time with the hands; remote-players.js sends
+  it as kind 5, so a friend is seen climbing (an older client shows no move).
+- **Other files:** shipyard.js fits the plan on every refit (the sloop's old wooden stern ladder is hidden in favour of the new
+  one); crew.js hands the sloop's deck to ladders.js; cabins, encounters, ownership, pet, rescues, shipsboat, traders and wildlife
+  treat the new prompt as they treat "E jump overboard".
 - Tests: tests/boats/ladders-node.mjs (node, every boat bare and full), tests/boats/ladders-shots.mjs (browser, shots).
-- Left: the climb on a remote copy is drawn between position samples, so it can cut a corner by a few centimetres. The look of
-  the rope ladders and the barque's accommodation ladder in play, and the barque's ladder against wip/barque's new davits, are for
-  Colin's PC.
+- Left: the climb on a remote copy is drawn between position samples, so it can cut a corner by a few centimetres, and its legs
+  step by the move's progress, not by the rungs. The brig's and the barque's pilot ladders come over the bulwark by its inside
+  ladder between the stanchions; there is no gate cut in the bulwark itself. The look in play is for Colin's PC.
 
