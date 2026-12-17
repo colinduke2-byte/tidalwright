@@ -25,7 +25,13 @@
 // m a frame to Ravenhithe's anchorage (fjord), held 60 m off the two town boats nearest each other on day 2 at 10.4 h until both are full models
 // (boats), then up the fjord at 50 m a frame to 350 m off the Ice Wall (ice). --check
 // also fails on a frame over 100 ms of which the north's own builds took more than 30 ms (the ledger's 'north...' and 'region' takers,
-// or the region loader's update, where the north's systems run). The town, the bergs and the humpbacks join in the second pass.
+// or the region loader's update, where the north's systems run).
+// Task 3.6 (second pass): after 'ice', the legs of what came to main since: ashore in Ravenhithe's yard before the hall until its
+// people are built (town; their rig steps are the 'ravenhithe' taker), a dive at the Kenwyn on the Sill (wreck), back down the fjord
+// at 100 m a frame past the cairns and out to the Herring Grounds, where a bubble net is forced and played to past the lunge (whales),
+// a dive among Kelp Sound's plants (kelp), and Ravenhithe at dusk and at night, ashore (dusk). The pack ice and the bergs are met on
+// the way up the fjord (ice). It prints the most each north taker (the ledger's 'north...', 'ravenhithe' and 'region') took of one
+// frame and the longest townsperson rig step; --check fails on a frame over 100 ms of which they took more than 30 ms.
 import { createRequire } from 'module';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join, extname } from 'path';
@@ -151,7 +157,7 @@ const carryG = async (name, pts, step, until = null) => {
   await page.evaluate(() => { window.__drive = null; });
 };
 if (CORAL) {
-  LEGS = NORTH ? ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'arrive', 'fjord', 'boats', 'ice'] : ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
+  LEGS = NORTH ? ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'arrive', 'fjord', 'boats', 'town', 'wreck', 'ice', 'whales', 'kelp', 'dusk'] : ['title', 'newgame', 'leave', 'sea', 'warm', 'cross', 'lagoon', 'boats'];
   const C = await page.evaluate(async (rid) => {
     window.__rid = rid;
     const tw = window.__tw, CO = (await import(`/regions/${rid}/region.js`)).default, { ringOf } = await import('/regions/loader.js'), HOME = (await import('/regions/home/region.js')).default;
@@ -174,10 +180,16 @@ if (CORAL) {
   await carryG('cross', [[at.x, at.z]], 300, 'region');
   if (NORTH) {
     await leg('arrive'); await wait(60);
+    // (3.6 second pass) each of the north's systems timed in the frame's `top` as north.<part> (they run inside the region loader's update)
+    await page.evaluate(() => { const acc = window.__acc, parts = window.__tw.regionLoader.regions.get('north').sys.parts;
+      for (const [k, P] of Object.entries(parts)) { if (!P || typeof P.update !== 'function' || P.update.__w) continue; const f = P.update; const g = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { acc.sys['north.' + k] = (acc.sys['north.' + k] || 0) + performance.now() - t; } }; g.__w = 1; P.update = g; } });
     // Task 3.6 (first pass): in through the mouth to Ravenhithe's anchorage (fjord), held 60 m off the two town boats nearest each other
     // until both are full models (boats, as the coral chain's), then up the fjord to 350 m off the Ice Wall (ice). Global metres.
     const NF = await page.evaluate(async () => { const F = (await import('/regions/north/layout.js')).FJORD, p = (s) => { const q = F.at(s, 0); return [q.x, q.z]; };
-      return { off: p(-2500), mouth: [p(-900), p(0)], harbour: [F.harbour.x, F.harbour.z], up: [p(2000), p(4000), p(6000), p(F.iceFront.s - 350)] }; });
+      const L = await import('/regions/north/layout.js'), T = (await import('/regions/north/town.js')).ravenhithe(), S = L.SITES;
+      return { off: p(-2500), mouth: [p(-900), p(0)], harbour: [F.harbour.x, F.harbour.z], up: [p(2000), p(4000), p(6000), p(F.iceFront.s - 350)],
+        down: [p(4000), p(2000), p(0), p(-900)], herring: [S.herring.x, S.herring.z], kelp: [S.kelpSound.x, S.kelpSound.z], wreck: [S.wreck.x, S.wreck.z],
+        yard: [T.centre.x, T.centre.z, Math.atan2(T.hall.x - T.centre.x, T.hall.z - T.centre.z)] }; });
     const G = (p) => [at.x + p[0], at.z + p[1]];
     await leg('fjord');
     await carryG(null, [G(NF.off)], 150);   // the open water from the ring (16.7 km out) to 2.5 km off the mouth, 150 m a frame
@@ -195,8 +207,39 @@ if (CORAL) {
     await wait(30);
     const nb = await page.evaluate(() => { window.__drive = null; return window.__tw.regionLoader.regions.get('north').sys.parts.boats.boats.map((b) => `${b.id}${b.near ? ' (full)' : ''}${b.nearBuilt ? ' built' : ''}`); });
     console.log('town boats:', nb.join(', '));
-    await carryG('ice', NF.up.map(G), 50);   // up the fjord 50 m a frame (7 km: a slow frame here can take seconds)
+    // Task 3.6 (second pass): ashore in the yard before the hall at 10.5 h until Ravenhithe's people are built and drawn round you
+    await leg('town');
+    const ashore = (y) => page.evaluate((y) => { const tw = window.__tw; tw.boat.speed = 0; window.__twTeleport(y[0], y[1], 'walk', null, y[2], 0.12); }, y);
+    await ashore(NF.yard);
+    await framesUntil(() => { const t = window.__tw.regionLoader.regions.get('north').sys.parts.town; return t && t.people.every((q) => q.built); }, null, 900);
     await wait(30);
+    const TP = await page.evaluate(() => { const t = window.__tw.regionLoader.regions.get('north').sys.parts.town, st = t.steps, w = st.reduce((m, q) => (q.ms > m.ms ? q : m), { ms: 0 });
+      return { built: t.people.filter((q) => q.built).length, of: t.people.length, drawn: t.people.filter((q) => q.visible).length, steps: st.length, worst: w.ms ? `${w.ms.toFixed(1)} ms (${w.id} ${w.step})` : 'none' }; });
+    console.log(`Ravenhithe's people: ${TP.built} of ${TP.of} built, ${TP.drawn} drawn; ${TP.steps} rig steps, the longest ${TP.worst}`);
+    // a dive at the Kenwyn, 3 m over her (the boat lying over her)
+    await leg('wreck');
+    await page.evaluate((w) => { const tw = window.__tw, gnd = tw.world.groundAt(w[0], w[1]); tw.boat.position.set(w[0] - 6, 0, w[1]); tw.boat.speed = 0; tw.player.setMode('dive', { x: w[0] + 8, z: w[1], y: gnd + 4, facing: -Math.PI / 2 }); tw.cam.reset(-Math.PI / 2); tw.cam.settle(); }, NF.wreck);
+    await wait(40);
+    await page.evaluate((w) => { const tw = window.__tw; tw.boat.position.set(w[0], 0, w[1]); tw.player.setMode('helm'); }, NF.harbour);
+    await carryG('ice', NF.up.map(G), 50);   // up the fjord 50 m a frame (7 km: a slow frame here can take seconds), through the pack's lead
+    await wait(30);
+    // back down the fjord past the cairns and out to the Herring Grounds, 100 m a frame; a bubble net forced and played past the lunge
+    await carryG('whales', [...NF.down, NF.herring].map(G), 100);
+    await page.evaluate(() => { const tw = window.__tw; tw.state.g.time = 10.5 / 24 * 1200; tw.encounters.stop(); window.__bn = !!tw.encounters.force('bubblenet'); });
+    await framesUntil(() => { const e = window.__tw.encounters.get('bubblenet'); return !e || (e.debug.T ?? 0) > 19; }, null, 900);
+    await wait(10);
+    // a dive among Kelp Sound's plants, 100 m a frame there
+    await carryG('kelp', [NF.kelp].map(G), 100);
+    await page.evaluate((k) => { const tw = window.__tw, gnd = tw.world.groundAt(k[0], k[1]); tw.boat.speed = 0; tw.player.setMode('dive', { x: k[0] + 4, z: k[1], y: Math.max(gnd + 3, -9), facing: 0.6 }); tw.cam.reset(0.6); tw.cam.settle(); }, NF.kelp);
+    await wait(40);
+    // Ravenhithe at dusk and at night, ashore in the yard
+    await page.evaluate((h) => { const tw = window.__tw; tw.player.setMode('helm'); tw.boat.position.set(h[0], 0, h[1]); }, NF.harbour);
+    await leg('dusk');
+    await ashore(NF.yard);
+    await page.evaluate(() => { window.__tw.state.g.time = 19.4 / 24 * 1200; });
+    await wait(30);
+    await page.evaluate(() => { window.__tw.state.g.time = 22 / 24 * 1200; });
+    await wait(20);
   } else {
   const J = await page.evaluate(() => { const v = window.__tw.regionLoader.regions.get('coral').sys.parts.village; return v && v.plan ? [v.plan.jetty.end.x + 12, v.plan.jetty.end.z] : [-548, -940]; });
   await carryG('lagoon', [[at.x + 3300, at.z - 5600], [at.x + J[0], at.z + J[1]]], STEP);
@@ -272,7 +315,10 @@ if (CORAL) {
   if (NORTH) {   // Task 3.6: a frame over 100 ms is the north's own when its builds took more than 30 ms of it: the ledger's north takers and the
     // loader's warm ('north...', 'region'), or the region loader's update (the north's systems, its town boats among them, run inside it)
     const ms = (e) => parseFloat(e.slice(e.lastIndexOf(':') + 1)) || 0;
-    const own = (r) => Math.max(r.led.filter((e) => /^(north|region)/.test(e)).reduce((a, e) => a + ms(e), 0), ms(r.top.find((e) => e.startsWith('regionLoader:')) || ':0'));
+    const own = (r) => Math.max(r.led.filter((e) => /^(north|region|ravenhithe)/.test(e)).reduce((a, e) => a + ms(e), 0), ms(r.top.find((e) => e.startsWith('regionLoader:')) || ':0'));
+    const per = {}; for (const r of play) for (const e of r.led) { const k = e.slice(0, e.lastIndexOf(':')); if (/^(north|region|ravenhithe)/.test(k) && ms(e) > (per[k] ? per[k].ms : 0)) per[k] = { ms: +ms(e).toFixed(1), n: r.n, leg: r.leg }; }
+    out.northTakers = per;   // (the ledger keeps the five biggest takers of each frame)
+    console.log('the most each north taker took of one frame (ms):', JSON.stringify(per));
     out.northHitches = play.filter((r) => r.d > 100 && own(r) > 30).map((r) => ({ ...brief(r), north: +own(r).toFixed(0) }));
     const worstOwn = play.reduce((m, r) => (own(r) > m.v ? { v: own(r), r } : m), { v: 0, r: null });
     console.log(`frames over 100 ms caused by the north's own builds (more than 30 ms of the frame): ${out.northHitches.length}; the most the north's builds took of one frame: ${worstOwn.v.toFixed(0)} ms${worstOwn.r ? ` (frame ${worstOwn.r.n}, ${worstOwn.r.leg}, ${worstOwn.r.d.toFixed(0)} ms: ${worstOwn.r.led.join(' ')})` : ''}`);

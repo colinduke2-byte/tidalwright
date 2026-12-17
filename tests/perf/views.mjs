@@ -50,6 +50,7 @@ const CORAL = REGIONS ? await (async () => {
 const NORTH = REGIONS ? await (async () => {
   const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url);
   const { KELP } = await import('../../regions/north/kelp.js'), hall = KELP.clearings[0], { FJORD: F, SITES } = await import('../../regions/north/layout.js');
+  const T = (await import('../../regions/north/town.js')).ravenhithe();
   const wallU = (s) => -F.town.side * (F.halfW(s) - 130), at = (s, u) => { const p = F.at(s, u); return { x: p.x, z: p.z }; };
   const w0 = at(2600, wallU(2600)), w1 = at(3600, wallU(3600)), i0 = at(F.iceFront.s - 350, 0), q0 = at(5000, 0), q1 = at(6000, 0);
   return {
@@ -59,6 +60,7 @@ const NORTH = REGIONS ? await (async () => {
     harbour: { x: F.harbour.x, z: F.harbour.z, lookX: F.town.x, lookZ: F.town.z },
     herring: { x: SITES.herring.x, z: SITES.herring.z, yaw: Math.PI },
     squall: { x: q0.x, z: q0.z, lookX: q1.x, lookZ: q1.z },
+    town: { x: T.centre.x, z: T.centre.z, yaw: Math.atan2(T.hall.x - T.centre.x, T.hall.z - T.centre.z) },   // second pass: the yard before the hall
   };
 })() : null;
 const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
@@ -156,8 +158,7 @@ const VIEWS = [
   // Task 3.6 (first pass, what is on main): the arrival, the fjord under the walls, the Ice Wall, the town boats near (near2, as the
   // coral chain's), an aurora night (sky: events.forceSky) and a snow squall (wx: weather.force, before dawn up the fjord), all on one
   // page and one crossing; then the fjord boat fully fitted out in the anchorage, on a page of her own. A north view sets its own weather
-  // and sky (calm and none unless it names them), so the order does not matter. Pending until their tasks are on main (the second pass):
-  // Ravenhithe at noon and dusk (2.4), under a berg (2.2), the Herring Grounds with humpbacks (2.3).
+  // and sky (calm and none unless it names them), so the order does not matter.
   ...(NORTH ? [
     ['north-arrival-helm', 'helm', { region: 'north', arrival: true, q: 'hour=11&mute=1' }],
     ['kelp-sound-dive', 'dive', { region: 'north', ...NORTH.kelp, hour: 11, q: 'hour=11&mute=1' }],
@@ -166,7 +167,21 @@ const VIEWS = [
     ['town-boats-near-helm', 'helm', { region: 'north', ...NORTH.harbour, day: 2, hour: 10.5, near2: true, q: 'hour=11&mute=1' }],
     ['aurora-night-helm', 'helm', { region: 'north', ...NORTH.herring, hour: 23, sky: 'aurora', q: 'hour=11&mute=1' }],
     ['snow-squall-helm', 'helm', { region: 'north', ...NORTH.squall, hour: 4.5, wx: 'squall', q: 'hour=11&mute=1' }],
+    // Task 3.6 (second pass): Ravenhithe at noon and at dusk, walking in the yard before the hall with its people built round you
+    // (people: until every townsperson is built); under a berg (berg: a diver at 14 m beside the biggest berg out in the fjord, as
+    // tests/region/north-ice-shots.mjs's berg-under, its near model built); the Herring Grounds with the humpbacks lunging (whales: a
+    // bubble net forced and stepped to the lunge, the boat turned to it); the pack ice at the helm in the open lead 5.6 km up the fjord
+    // (pack: as north-pack-shots.mjs's pack-lead, the tiles near her built); the voyage's landfall signs (signs: held at sea 3.5 km
+    // outside the north's ring with the package fetched and warmed, ice drifting from land forced and turned to; measured in the open
+    // sea, against the north's budget) and its landfall (anchored in Ravenhithe's anchorage, the voyage's waypoint, at 10 h).
+    ['ravenhithe-noon-walk', 'walk', { region: 'north', ...NORTH.town, hour: 12, people: true, q: 'hour=11&mute=1' }],
+    ['ravenhithe-dusk-walk', 'walk', { region: 'north', ...NORTH.town, hour: 19, people: true, q: 'hour=11&mute=1' }],
+    ['under-berg-dive', 'dive', { region: 'north', ...NORTH.harbour, y: -14, hour: 11, berg: true, q: 'hour=11&mute=1' }],
+    ['herring-humpbacks-helm', 'helm', { region: 'north', ...NORTH.herring, hour: 10, whales: true, q: 'hour=11&mute=1' }],
+    ['pack-lead-helm', 'helm', { region: 'north', ...NORTH.harbour, hour: 11, pack: true, q: 'hour=11&mute=1' }],
+    ['voyage-landfall-helm', 'helm', { region: 'north', ...NORTH.harbour, hour: 10, anchor: true, q: 'hour=11&mute=1' }],
     ['fjordboat-helm-full', 'helm', { region: 'north', ...NORTH.harbour, hour: 11, q: 'yard=fjordboatfull&deck=full&hour=11&mute=1' }],
+    ['voyage-signs-helm', 'helm', { region: 'north', signs: true, hour: 10, q: 'hour=10&mute=1' }],   // a page of its own: measured before the crossing
   ] : []),
 ].filter((v) => !!v[2].region === REGIONS).filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
@@ -205,10 +220,11 @@ for (const [name, kind, a0] of VIEWS) {
         }
         await carry(PK.at.x - ux * stage, PK.at.z - uz * stage, 2000, () => near(stage + 500), 200);
         for (let i = 0; i < 40 || (i < 1500 && !(L.regions.get(a.region).status === 'ready' && L.state === 'sea')); i++) { frame(); await tick(); }   // fetched and warmed at sea
-        await carry(PK.at.x, PK.at.z, 300, () => Rg.REGION.id === a.region, 80);
+        if (a.signs) window.__perfStage = [PK.at.x - ux * stage, PK.at.z - uz * stage];   // Phase 13 (3.6): the voyage's landfall signs, held here
+        else await carry(PK.at.x, PK.at.z, 300, () => Rg.REGION.id === a.region, 80);
         if (!a.arrival) for (let i = 0; i < 5; i++) { frame(); await tick(); }
       }
-      if (Rg.REGION.id !== a.region) throw new Error(`The boat did not reach the ${a.region} region (it is in ${Rg.REGION.id}).`);
+      if (Rg.REGION.id !== a.region && !a.signs) throw new Error(`The boat did not reach the ${a.region} region (it is in ${Rg.REGION.id}).`);
       if (a.arrival) { B.speed = 0; tw.cam.reset(B.heading); tw.cam.settle(); }
     }
 
@@ -224,6 +240,16 @@ for (const [name, kind, a0] of VIEWS) {
     } else if (a.island) {
       const I = ISLANDS.find((q) => q.id === a.island), dx = -I.x, dz = -I.z, l = Math.hypot(dx, dz) || 1, d = I.r + 300;
       x = I.x + dx / l * d; z = I.z + dz / l * d; yaw = Math.atan2(I.x - x, I.z - z);
+    } else if (a.signs) { const O = await import('/origin.js'), [gx, gz] = window.__perfStage; x = gx - O.ORIGIN.x; z = gz - O.ORIGIN.z; yaw = B.heading; }
+    else if (a.berg || a.pack) {   // Phase 13 (3.6): placed from the ice as it is now (the bergs drift and the pack sways with the clock)
+      const I = tw.regionLoader.regions.get('north').sys.ice; tw.advance(1 / 30);   // (the bergs' places at this view's hour, not the last view's)
+      if (a.berg) {   // the biggest berg out in the fjord, not on the Sill; the diver 14 m down off its side (north-ice-shots.mjs berg-under)
+        const b = I.bergs.filter((q) => !q.grounded && q.s > 1200 && q.s < 5500 && q.m > 0.5).map((q) => ({ q, L: I.clock.spec(q.k).L })).sort((p, q) => q.L * q.q.m - p.L * p.q.m)[0];
+        window.__perfBerg = b.q; x = b.q.x - 26 - b.L * b.q.m * 0.6; z = b.q.z + 8; yaw = Math.atan2(b.q.x - x, b.q.z - z);
+      } else {   // in the open lead 5.6 km up the fjord, looking on up it (north-pack-shots.mjs pack-lead)
+        const K = I.pack.plan, c = K.F.at(5600, K.leadU(5600)), c2 = K.F.at(5630, K.leadU(5630));
+        x = c.x; z = c.z; yaw = Math.atan2(c2.x - x, c2.z - z);
+      }
     } else if (a.lookX != null) { x = a.x; z = a.z; yaw = Math.atan2(a.lookX - x, a.lookZ - z); }
     else { x = a.x; z = a.z; yaw = a.yaw; }
     if (a.arrival) { /* measured where the loader put the boat, the frame after arriving */ }
@@ -261,6 +287,42 @@ for (const [name, kind, a0] of VIEWS) {
       for (let k = 0; k < 120 && sys.boats.filter((b) => b.near).length < 2; k++) { tw.advance(1 / 30); B.position.set(mx - dz / l * 60, 0, mz + dx / l * 60); tw.cam.reset(B.heading); tw.cam.settle(); }
       window.__perfNear = sys.boats.filter((b) => b.near).length;
     }
+    if (a.people) {   // Phase 13 (3.6): until Ravenhithe's people are built (they build near the camera, a ledger step at a time); the walker held
+      const T = tw.regionLoader.regions.get('north').sys.parts.town, px = P.position.x, pz = P.position.z;
+      for (let k = 0; k < 600 && !T.people.every((q) => q.built); k++) { tw.advance(1 / 30); P.position.x = px; P.position.z = pz; }
+      tw.advance(0.5); window.__perfTown = { built: T.people.filter((q) => q.built).length, drawn: T.people.filter((q) => q.visible).length, of: T.people.length };
+    }
+    if (a.berg) {   // its near model built, the diver held off its side
+      const I = tw.regionLoader.regions.get('north').sys.ice, px = P.position.x, py = P.position.y, pz = P.position.z;
+      for (let k = 0; k < 300 && !I.bergs.some((q) => q.near); k++) { tw.advance(1 / 30); P.position.set(px, py, pz); }
+      const b = window.__perfBerg; tw.cam.reset(Math.atan2(b.x - px, b.z - pz), -0.32); tw.cam.settle();
+      window.__perfBergs = { near: I.bergs.filter((q) => q.near).length, nearest: Math.round(Math.min(...I.bergs.map((q) => Math.hypot(q.x - px, q.z - pz)))), depth: +py.toFixed(1) };
+    }
+    if (a.pack) {   // the pack's tiles near her built (the ledger's slices, as in play)
+      const p = tw.regionLoader.regions.get('north').sys.ice.pack, bx = B.position.x, bz = B.position.z, hd = B.heading;
+      for (let k = 0; k < 600 && !(p.floes && p.tiles.every((t) => t.far || t.d > 9000) && p.tiles.filter((t) => t.d < 420).every((t) => t.near)); k++) { tw.advance(0.1); B.position.set(bx, 0, bz); B.heading = hd; B.speed = 0; }
+      tw.cam.reset(hd); tw.cam.settle(); tw.advance(0.1);
+      window.__perfPack = { near: p.tiles.filter((t) => t.nearOn).length, far: p.tiles.filter((t) => t.visible && !t.nearOn).length, drag: +p.drag.toFixed(2) };
+    }
+    if (a.whales) {   // the humpbacks' bubble net forced, stepped to the lunge (its own clock, T 16.5 s), the boat held and turned to it
+      tw.encounters.stop(); tw.encounters.force('bubblenet');
+      const bx = B.position.x, bz = B.position.z;
+      for (let k = 0; k < 800; k++) { const e = tw.encounters.get('bubblenet'); if (!e || (e.debug.T ?? 1e9) >= 16.5) break; tw.advance(0.1); B.position.set(bx, 0, bz); B.speed = 0; }
+      const e = tw.encounters.get('bubblenet'), d = e && e.debug;
+      if (d) { B.heading = Math.atan2(d.x - bx, d.z - bz); tw.cam.reset(B.heading); tw.cam.settle(); }
+      window.__perfWhales = d ? { T: +d.T.toFixed(1), lunging: d.whales.filter((w) => w.lunging).length, dist: Math.round(Math.hypot(d.x - bx, d.z - bz)) } : null;
+    }
+    if (a.signs) {   // ice drifting from land, the voyage's landfall sign, forced and turned to
+      tw.encounters.stop(); let f = false;   // (the land out here is the known regions' islands, fetched once asked for: encounters.js landIslands)
+      for (let k = 0; k < 40 && !f; k++) { tw.encounters.conditions(); tw.advance(0.2); await new Promise((res) => setTimeout(res, 25)); f = tw.encounters.force('bergybits'); }
+      tw.advance(2);
+      let m = null; tw.scene.traverse((q) => { if (!m && q.name === 'encounter-bergybits' && q.visible !== false) m = q; });
+      if (m && m.count) { const e = m.instanceMatrix.array, w = Math.atan2(e[12] - B.position.x, e[14] - B.position.z); B.heading = w; tw.cam.reset(w); tw.cam.settle(); }
+      window.__perfSigns = { forced: !!f, active: tw.encounters.seaActive().slice(), region: (await import('/region.js')).REGION.id, bits: m ? m.count : 0 };
+    }
+    if (a.anchor) {   // the voyage's landfall: anchored at the waypoint, Ravenhithe's anchorage
+      window.__perfAnchor = B.setAnchor ? B.setAnchor(true) : null; tw.advance(1); tw.cam.reset(B.heading); tw.cam.settle();
+    }
     if (a.shark) {   // Phase 12 (3.4): a whale shark at the Gate, the diver turned to face it
       tw.encounters.force('whaleshark'); tw.advance(3);
       let m = null; tw.scene.traverse((q) => { if (!m && q.isInstancedMesh && q.name.startsWith('encounter') && q.count >= 1 && q.visible !== false) m = q; });
@@ -282,6 +344,12 @@ for (const [name, kind, a0] of VIEWS) {
     }
     // three r160 resets renderer.info AFTER the shadow map pass, so info.render holds the main pass only; add the shadow pass, the mirrored pass and the far shadow layer.
     const extra = a.near2 ? { nearBoats: window.__perfNear } : a.shark ? { whaleShark: window.__perfShark } : {};
+    if (a.people) extra.people = window.__perfTown;   // Phase 13 (3.6): what each second-pass view had in it
+    if (a.berg) extra.bergs = window.__perfBergs;
+    if (a.pack) extra.pack = window.__perfPack;
+    if (a.whales) extra.whales = window.__perfWhales;
+    if (a.signs) extra.signs = window.__perfSigns;
+    if (a.anchor) extra.anchor = window.__perfAnchor;
     if (a.sky) extra.aurora = +(tw.events.debug && tw.events.debug.skyNow ? tw.events.debug.skyNow.aurora : NaN).toFixed(2);   // Phase 13 (3.6): the lights are up
     if (a.wx) { const w = tw.weather.state; extra.snow = +(+w.snow).toFixed(2); extra.rain = +(+(w.rain ?? NaN)).toFixed(2); }   // and the squall falls as snow
     extra.textures = R.info.memory.textures; extra.geometries = R.info.memory.geometries;
@@ -297,6 +365,8 @@ for (const [name, kind, a0] of VIEWS) {
   r.region = a0.region || 'home'; r.budget = { ...BUDGET, ...(REGION_BUDGET[r.region] || {}) };
   rows.push({ name, ...r });
   console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls ${String(r.textures).padStart(3)} tex (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, mirror ${Math.round(r.reflTris / 1000)}k/${r.reflCalls}c, far shadow ${Math.round(r.farTris / 1000)}k/${r.farCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);
+  const seen = ['people', 'bergs', 'pack', 'whales', 'signs', 'anchor', 'nearBoats'].filter((k) => r[k] !== undefined).map((k) => `${k} ${JSON.stringify(r[k])}`);
+  if (seen.length) console.log('     ' + seen.join('  '));   // Phase 13 (3.6): what the view had in it
   if (DETAIL) for (const l of r.top) console.log('     ' + l);
 }
 mkdirSync(`${ROOT}tests/perf/out`, { recursive: true });

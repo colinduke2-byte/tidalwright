@@ -11,6 +11,11 @@
 // north join the others and the north stop must not grow trip on trip. Later tasks add stops inside the region (the town, the fjord; task 3.6).
 // Task 3.6 (first pass): a stop 'fjord' after 'north', in Ravenhithe's anchorage with Longfjord streamed in and a town boat's full model
 // built; it must not grow trip on trip either. The town, the bergs and the humpbacks join in the second pass, once they are on main.
+// Task 3.6 (second pass): the 'fjord' stop also waits for Ravenhithe's people to be built (the town is within their build reach of the
+// anchorage), and a stop 'ice' follows it: in the pack's open lead 5.6 km up the fjord, the pack's near tiles built (the floes, the
+// bergs up the fjord and the cairns on its shores in view). Neither may grow trip on trip.
+// --heap-sample: V8's sampling heap profiler runs from the second trip's first reading to the last trip's, and the run ends with the
+// call sites holding the most live sampled memory (a trace for a slow heap rise; it changes no check).
 // --no-north: leave the north out even when it exists. Without the package nothing changes.
 // The clock (memcreep): every trip starts at the same time of day (the clock is put back to the run's start, noon), so the stops are
 // compared at the same game time. With the clock running, twenty trips (about 800 game seconds) go from noon into the night, and every
@@ -22,12 +27,12 @@
 // home's harbour, where the run started, while the clock is stepped through the hours of two days (15:00 to noon, nine steps of 45 s a day); the noon after each day must come
 // back within the geometry and texture tolerance of the noon before the first, and the second day must not end above the first.
 // --clock: let the clock run through the trips as before (the old measure). --no-day: leave the day leg out.
-//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--clock] [--no-day] [--json]
+//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--clock] [--no-day] [--heap-sample] [--json]
 import { open } from '../zone/harness.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'fs';
 import { ROOT } from '../zone/harness.mjs';
 const TRIPS = Number((process.argv.slice(2).find((a) => !a.startsWith('--')) || '5').replace(/\D/g, '')) || 5;
-const CLOCK = process.argv.includes('--clock'), DAY = !process.argv.includes('--no-day');
+const CLOCK = process.argv.includes('--clock'), DAY = !process.argv.includes('--no-day'), SAMPLE = process.argv.includes('--heap-sample');
 const CORAL = !process.argv.includes('--no-coral'), NORTH = !process.argv.includes('--no-north') && existsSync(`${ROOT}regions/north/region.js`);
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
@@ -79,7 +84,15 @@ await h.ev(async () => {
     // Phase 13 task 3.6: inside the north, in Ravenhithe's anchorage: Longfjord streamed in and a town boat built up close (the kit's full model)
     async atFjord() { B.position.set(NF.harbour.x, 0, NF.harbour.z); B.speed = 0; const nb = () => L.regions.get('north').sys.parts.boats;
       const a = await wait(() => W._islands.list.some((E) => E.region === 'north' && E.I.id === 'north-longfjord' && E.state === 'loaded') && nb() && nb().boats.some((b) => b.nearBuilt), 1500);
-      for (let i = 0; i < 60; i++) frame(); return a; },
+      const t = () => L.regions.get('north').sys.parts.town, b = await wait(() => t() && t().people.every((q) => q.built), 900);   // (3.6 second pass)
+      for (let i = 0; i < 60; i++) frame(); return a && b; },
+    // Task 3.6 (second pass): in the pack's open lead 5.6 km up the fjord, the pack's near tiles built
+    async atIce() { const I = L.regions.get('north').sys.ice, K = I.pack.plan, c = K.F.at(5600, K.leadU(5600)); B.position.set(c.x, 0, c.z); B.speed = 0;
+      tw.cam.reset(B.heading); tw.cam.settle(); frame();   // (the camera with her: the pack measures its tiles from the camera)
+      const near = (p) => p.tiles.filter((q) => q.d < 420), a = await wait(() => { B.position.set(c.x, 0, c.z); const p = I.pack; return !!p.floes && near(p).length > 0 && near(p).every((q) => q.near); }, 2400);
+      for (let i = 0; i < 60; i++) frame();
+      const p = I.pack; window.__iceInfo = { bergsBuilt: I.bergs.filter((q) => q.built).length, bergsNear: I.bergs.filter((q) => q.near).length, bergs: I.bergs.length, tilesNear: p.tiles.filter((q) => q.near).length, tiles: p.tiles.length };   // (printed with the reading)
+      return a; },
     async backOpenN() { B.position.set(-nx * (nring - 600), 0, -nz * (nring - 600)); const a = await carry(NO.at.x - nx * (nring + 1500), NO.at.z - nz * (nring + 1500), 100, () => Rg.REGION.id === 'open', 60); for (let i = 0; i < 20; i++) frame(); await wait(() => !W.disposer.pending, 600); return a; },
     async homeN() { await carry(nx * (hring + 3000), nz * (hring + 3000), 2000, () => Math.hypot(...g()) < hring + 3500, 200); const a = await carry(0, -1500, 100, () => Rg.isHome(), 80); for (let i = 0; i < 60; i++) frame(); await wait(() => !W.disposer.pending, 600); return a && Rg.isHome(); },
   };
@@ -91,6 +104,7 @@ const reached = [], T0 = await h.ev(() => window.__tw.state.g.time);   // the ru
 for (let t = 1; t <= TRIPS; t++) {
   if (!CLOCK) await h.ev((t0) => { window.__tw.state.g.time = t0; }, T0);
   reached.push(await h.ev(() => window.__trip.out())); await read('open', t);
+  if (SAMPLE && t === 2) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: false, includeObjectsCollectedByMinorGC: false });
   reached.push(await h.ev(() => window.__trip.toTest())); await read('arrive', t);
   reached.push(await h.ev(() => window.__trip.atCay())); await read('cay', t);
   reached.push(await h.ev(() => window.__trip.backOpen())); await read('open2', t);
@@ -99,6 +113,8 @@ for (let t = 1; t <= TRIPS; t++) {
     reached.push(await h.ev(() => window.__trip.outN())); await read('openN', t);
     reached.push(await h.ev(() => window.__trip.toNorth())); await read('north', t);
     reached.push(await h.ev(() => window.__trip.atFjord())); await read('fjord', t);
+    reached.push(await h.ev(() => window.__trip.atIce())); await read('ice', t);
+    console.log(`       the ice: ${JSON.stringify(await h.ev(() => window.__iceInfo))} (near models built: bergs, pack tiles)`);
     reached.push(await h.ev(() => window.__trip.backOpenN())); await read('openN2', t);
     reached.push(await h.ev(() => window.__trip.homeN())); await read('homeN', t);
   }
@@ -108,6 +124,19 @@ for (let t = 1; t <= TRIPS; t++) {
   reached.push(await h.ev(() => window.__trip.atVillage())); await read('village', t);
   reached.push(await h.ev(() => window.__trip.backOpenC())); await read('openC2', t);
   reached.push(await h.ev(() => window.__trip.homeC())); await read('homeC', t);
+}
+if (SAMPLE && TRIPS >= 2) {   // the live sampled memory allocated since trip 2's first reading, by the call site that allocated it (self) and by script
+  for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage');
+  const { profile } = await cdp.send('HeapProfiler.getSamplingProfile'); await cdp.send('HeapProfiler.stopSampling');
+  const site = {}, file = {}, walk = (n, path) => { const f = n.callFrame, here = `${f.functionName || '(anon)'} ${f.url.replace(/^.*tw\.test\//, '')}:${f.lineNumber + 1}`, p = [...path, here].slice(-4);
+    if (n.selfSize) { const k = p.join(' < '); site[k] = (site[k] || 0) + n.selfSize; const u = f.url.replace(/^.*tw\.test\//, '') || '(native)'; file[u] = (file[u] || 0) + n.selfSize; }
+    for (const c of n.children) walk(c, p); };
+  walk(profile.head, []);
+  const kb = (v) => (v / 1024).toFixed(0) + ' KB', total = Object.values(site).reduce((a, v) => a + v, 0);
+  console.log(`heap sample: ${kb(total)} live, allocated since trip 2 (sampled every 16 KB). By script:`);
+  for (const [k, v] of Object.entries(file).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${kb(v).padStart(9)}  ${k}`);
+  console.log('by call site (the last four frames):');
+  for (const [k, v] of Object.entries(site).sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`  ${kb(v).padStart(9)}  ${k}`);
 }
 // The day leg: the boat held still in home's harbour (where the run started) while the clock goes through two whole days, a reading at each step.
 const days = [];
@@ -138,7 +167,7 @@ const homes = rows.filter((r) => (r.stop === 'home' || r.stop === 'homeC' || r.s
 const TOL = { geo: 40, tex: 5, prog: 3, heapMb: 30 };
 for (const k of ['geo', 'tex', 'prog']) ok(`${k === 'geo' ? 'geometries' : k === 'tex' ? 'textures' : 'programs'}: every return home within ${TOL[k]} of the first (${homes.map((r) => r[k]).join(', ')})`, homes.every((r) => Math.abs(r[k] - first[k]) <= TOL[k]));
 ok(`JS heap: every return home within ${TOL.heapMb} MB of the first (${homes.map((r) => r.heapMb).join(', ')} MB)`, homes.every((r) => Math.abs(r.heapMb - first.heapMb) <= TOL.heapMb));
-for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north', 'fjord'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
+for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north', 'fjord', 'ice'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
 if (DAY) {
   const peak = (d) => Math.max(...rows.filter((r) => r.trip === d && r.stop.startsWith('day')).map((r) => r.geo));
   ok(`the day leg: each noon within ${TOL.geo} geometries and ${TOL.tex} textures of the first (${days.map((r) => r.geo).join(', ')}; textures ${days.map((r) => r.tex).join(', ')}; the night's peak ${peak(1)}, ${peak(2)})`, days.every((r) => Math.abs(r.geo - days[0].geo) <= TOL.geo && Math.abs(r.tex - days[0].tex) <= TOL.tex));
