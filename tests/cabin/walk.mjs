@@ -49,10 +49,12 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
   const fishOn = await h.ev(() => !!(window.__tw.fishing && window.__tw.fishing.active));
   ok(!fishOn, `${T}: no fishing below`);
   if (!P.sit) {
-    // walk forward for 3 s: you go forward and never leave the walkable sole
+    // walk forward for 3 s (longer in a long saloon, the barque's: its length at walking pace and a second more): you go
+    // forward and never leave the walkable sole
     let maxOut = 0;
     await h.ev(() => window.__tw.cam.reset(window.__tw.boat.heading, 0.3));
-    for (let i = 0; i < 12; i++) {
+    const steps = Math.max(12, Math.ceil(((P.walk.z1 - P.walk.z0) / 1.25 + 1) / 0.25));
+    for (let i = 0; i < steps; i++) {
       await h.ev(() => { const tw = window.__tw; tw.keys.add('KeyW'); tw.advance(0.25); });
       const q = await st(); maxOut = Math.max(maxOut, Math.abs(q.lx) - P.walk.x, q.lz - P.walk.z1, P.walk.z0 - q.lz);
     }
