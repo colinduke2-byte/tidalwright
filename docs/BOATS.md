@@ -297,18 +297,19 @@ Built in `ocean.js` (createSeaway, rideSeaway, seaPush, feelGust) and `gusts.js`
 
 ## 8. Boarding
 
-Every boat is boarded from the water without passing through her (ladders.js). Her rail's lowest height over her middle half
+Every boat is boarded from the water without passing through her (ladders.js). Ladders have rungs 0.3 m apart and are 0.42 m
+wide; on the way up the hands go hand over hand on the rungs, then onto the grab handles or stanchions. Her rail's lowest height over her middle half
 decides: over 0.6 m she gets a ladder, under it a swimmer rolls in over her gunwale. The plan is worked out from her built model
 each time she is fitted (shipyard.js apply), so parts that change her shape change it too.
 
 | Boat | Rail | Boarding |
 |---|---|---|
-| Sloop | 0.70 m | her own swim ladder on the transom |
-| Cutter, schooner, classic, ketch, yacht | 0.73 to 1.20 m | a swim ladder on the transom, to port of her name; on a dive platform when one is fitted |
-| Catamaran | 1.03 m | a swim ladder on her port hull's stern |
-| Smack, lugger, junk | 0.84 to 1.14 m | a rope ladder with wooden steps over each side, abaft her houses |
-| Brigantine | 2.26 m | an accommodation ladder each side: a platform at the water, a flight up her side, a landing under the rail |
-| Barque | 3.75 m | one accommodation ladder, to port beside her ship's boat (z about 24 to 26); you come aboard on deck there |
+| Sloop | 0.70 m | a stainless swim ladder on the transom where her old wooden one hung |
+| Cutter, schooner, classic, ketch, yacht | 0.73 to 1.20 m | a stainless swim ladder on the transom, near the port side of her name and clear of her rods and stern gear; with a dive platform fitted it climbs from the platform's boards |
+| Catamaran | 1.03 m | a stainless swim ladder on her port hull's stern |
+| Smack, lugger, junk | 0.84 to 1.14 m | a rope ladder each side: two ropes hooked over her rail, wooden rungs, lying against her side |
+| Brigantine | 2.26 m | a pilot ladder each side: wooden steps on side ropes, two steel stanchions at the rail and a short steel ladder down the inside of her bulwark |
+| Barque | 3.78 m | one pilot ladder to port at z about 23.9 (the gangway, beside her ship's boat), with a long spreader every ninth step, the stanchions and the inside ladder; you come aboard on deck there |
 | Dinghy, skiff, fjord boat | 0.41 to 0.65 m | no ladder: rolled into amidships |
 | Outrigger | 0.56 m | no ladder: rolled into from starboard (her float is to port) |
 
