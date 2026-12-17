@@ -15,6 +15,13 @@
 // 5. A boat that meets one (damage.js with a stand-in page): at 6 knots she takes a hit, wear and a sentence, is put back outside
 //    the ice and bounces off; at 1 knot she stops against it with no hit; with no ice installed (home) the hook does nothing.
 // 6. The calving: a boat 80 m off the front is knocked when the wave passes (once) and told what happened; one 2 km off is not.
+// 7. The pack ice (task 3.3): the floe field fills the inner fjord below the Ice Wall, off the walls and the face's water, with an
+//    open lead from its edge to the glacier (deep water, no solid floe in it); the pans are irregular, white on top with a
+//    snow relief and blue-green at the edge; the field and its near tiles build through the ledger with no slice of 30 ms or more.
+//    Alike: two players (two installs at 20 and 144 frames a second, and a guest on the host's day) have the same floes in the
+//    same places. The drag: exactly none anywhere outside the field (the whole region, the fjord below the field's edge, the
+//    lead's mouth outside it) and none at home; a boat in the lead loses way slowly, one in the pack fast. A boat that meets a
+//    solid floe at speed takes a hit and the floe's sentence; at 1 knot she stops with none. A berg in the pack pushes floes aside.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { MODULES } from '../../regions/modules.js';
@@ -183,7 +190,7 @@ const el = () => ({ style: {}, hidden: true, innerHTML: '', textContent: '', cla
 globalThis.document ??= { createElement: el, head: el(), body: el() };
 globalThis.window ??= { addEventListener() {} };
 const D = await import('../../damage.js');
-const { TIERS } = await import('../../shipyard.js');
+const { TIERS, tierOf } = await import('../../shipyard.js');
 function rig(tier) {
   const said = [], wear = { hull: 0, sail: 0 }, knocks = [];
   const boat = { group: new THREE.Group(), position: new THREE.Vector3(), heading: 0, speed: 0, tune: {}, update() {}, knock(dx, dz, s) { knocks.push(s); } };
@@ -236,6 +243,130 @@ ok('dispose() takes the bergs out of damage.js again', D.OBSTACLE_SOURCES.size =
   }
   ok(`a boat 80 m off the Ice Wall is knocked once by the wave (strength ${res[0].knocks.map((k) => k.toFixed(2)).join(', ')}) and told it calved ("${res[0].said[0] || ''}")`, res[0].knocks.length === 1 && res[0].knocks[0] >= 0.5 && /^The Ice Wall calved\./.test(res[0].said[0] || ''));
   ok(`a boat 2 km down the fjord is not knocked (${res[1].knocks.length} knocks) and is told it calved`, res[1].knocks.length === 0 && /^The Ice Wall calved\./.test(res[1].said[0] || ''));
+}
+
+
+// ---- 7. the pack ice (task 3.3) ---------------------------------------------------------------------------------------------------
+{
+  const K = ICE.pack, PK = IC.createPack(ICE);
+  ok('the package\'s pack record has a lead, floes, drag and a tile size, and ice.js reads it (createPack)', !!K && !!K.lead && !!K.floes && !!K.drag && K.tile > 0 && !!PK);
+  const it = PK.gen(null); let rr; while (!(rr = it.next()).done); const { floes, brash } = rr.value;
+  const solid = floes.filter((f) => f.r >= K.floes.solid), kinds = [0, 1, 2].map((k) => floes.filter((f) => f.kind === k).length);
+  let A = 0, Aice = 0; for (let s = PK.sLo; s < F.len; s += 10) for (let u = -F.halfW(s); u < F.halfW(s); u += 10) if (PK.dens(s, u) > 0.99) A += 100;
+  for (const f of floes) { const fr = F.frame(f.x, f.z); if (PK.dens(fr.s, fr.u) > 0.99) Aice += Math.PI * f.r * f.r; }
+  ok(`the field: ${floes.length} floes (${kinds[0]} pans, ${kinds[1]} medium floes, ${kinds[2]} cakes), ${brash.length} brash lumps; ice on ${(Aice / A * 100).toFixed(0)} % of the full pack's water`, kinds[0] > 300 && kinds[1] > 100 && kinds[2] > 300 && brash.length > 2000 && Aice / A > 0.4 && Aice / A < 0.85);
+  const offWall = [], offFace = [], inLead = [], below = [];
+  for (const f of floes) {
+    const fr = F.frame(f.x, f.z);
+    for (const p of f.poly) { const q = F.frame(f.x + p[0], f.z + p[1]); if (Math.abs(q.u) > F.halfW(q.s) - 2) { offWall.push(f.i); break; } if (q.s > PK.faceS(q.u) - 8) { offFace.push(f.i); break; } }
+    if (fr.s < PK.edgeS(fr.u) - 20) below.push(f.i);
+  }
+  for (const f of solid) for (const c of f.circles) { const q = F.frame(f.x + c[0], f.z + c[1]); if (PK.leadGap(q.s, q.u, c[2] + 10) < c[2] - 0.5) { inLead.push(f.i); break; } }
+  ok('every floe is in the inner fjord: off the walls\' waterline, clear of the Ice Wall, none below the field\'s edge', !offWall.length && !offFace.length && !below.length, `walls ${offWall.length} face ${offFace.length} below ${below.length}`);
+  ok(`no solid floe stands in the lead (${solid.length} solid floes)`, !inLead.length, inLead.slice(0, 5).join(' '));
+  { // the lead: open and deep from the field's edge to the face
+    const bad = []; let s0 = null;
+    for (let s = PK.sLo; s < F.len; s += 5) {
+      const u = PK.leadU(s), p = F.at(s, u); if (s > PK.faceS(u) - 3) break;
+      if (PK.dens(s, u + 60) > 0 && s0 === null) s0 = s;
+      if (PK.leadW(s) < 30 || -ground(p.x, p.z) < 20) bad.push(`s ${s}: ${PK.leadW(s).toFixed(0)} m wide, ${(-ground(p.x, p.z)).toFixed(0)} m deep`);
+    }
+    ok(`the lead runs from the field's edge (s ${s0}) to the Ice Wall, 30 m wide or more and over 20 m of water all the way`, s0 !== null && !bad.length, bad.slice(0, 3).join('; '));
+  }
+  { // the pans' looks: not flat tiles
+    const P2 = [], C2 = [], tops = [], edges = [], whites = [], idx = [];
+    for (const f of floes.filter((q) => q.kind === 0).slice(0, 40)) {
+      P2.length = 0; C2.length = 0; IC.floeTris(f, 2, P2, C2, f.x, f.z);
+      let lo = 1e9, hi = -1e9, eb = 0, en = 0, w = 0, wn = 0, n = 0;
+      for (let i = 0; i < P2.length; i += 3) {
+        const y = P2[i + 1], rr2 = C2[i], g = C2[i + 1], b = C2[i + 2];
+        if (y > f.fb * 0.5) { lo = Math.min(lo, y); hi = Math.max(hi, y); w += (rr2 + g + b) / 3; wn++; }
+        else if (y > -0.5 && y < 0.2) { eb += (g + b) / 2 - rr2; en++; }
+        n++;
+      }
+      tops.push(hi - lo); edges.push(eb / en); whites.push(w / wn); idx.push(n / 3 / 3);
+      const corners = f.poly.length; if (corners < 4) idx.push(-1);
+    }
+    const shapes = new Set(floes.filter((q) => q.kind === 0).slice(0, 40).map((f) => f.poly.map((p) => Math.hypot(p[0], p[1]).toFixed(1)).join()));
+    ok(`pans are irregular: 40 pans, 40 outlines, ${Math.min(...floes.filter((q) => q.kind === 0).slice(0, 40).map((f) => f.poly.length))} to ${Math.max(...floes.filter((q) => q.kind === 0).slice(0, 40).map((f) => f.poly.length))} corners before wear`, shapes.size === 40);
+    ok(`not flat: each pan's top rises and falls (least ${Math.min(...tops).toFixed(2)} m, most ${Math.max(...tops).toFixed(2)} m between its high and low points)`, tops.every((d) => d > 0.12));
+    ok(`white on top (linear colour ${(whites.reduce((a, v) => a + v, 0) / whites.length).toFixed(2)} on average, the greyest wet floe ${Math.min(...whites).toFixed(2)}) and blue-green at the edge (green and blue over red by ${Math.min(...edges).toFixed(2)} at the least)`, whites.reduce((a, v) => a + v, 0) / whites.length > 0.72 && whites.every((v) => v > 0.55) && edges.every((v) => v > 0.12));
+  }
+  // the system: the plan and the tiles built through the ledger, then two players alike
+  const mk = (fps, day, time, net = null) => { const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), st = stubState(day, time); return { scene, camera, st, sys: IC.installIce({ pkg: P, state: st, scene, camera, net }) }; };
+  const A1 = mk(60, 23, 300), m = F.at(5600, PK.leadU(5600));
+  A1.camera.position.set(m.x + 20000, 3, m.z); A1.sys.update(0);   // (the bergs' first schedule, task 2.2's, is outside the measure)
+  A1.camera.position.set(m.x, 3, m.z);
+  let worst = 0, frames = 0;
+  for (; frames < 3000; frames++) {
+    frameBudget.begin(); const t1 = performance.now(); A1.st.g.time += 1 / 60; A1.sys.update(1 / 60); worst = Math.max(worst, performance.now() - t1);
+    const pk = A1.sys.pack; if (pk.floes && pk.tiles.every((t) => t.far) && pk.tiles.filter((t) => t.d < K.nearIn).every((t) => t.near)) break;
+  }
+  const pk = A1.sys.pack, nearT = pk.tiles.filter((t) => t.nearOn), farT = pk.tiles.filter((t) => t.visible && !t.nearOn);
+  const tri = (L, k) => L.reduce((a, t) => a + t.tris[k], 0);
+  console.log(`pack tiles: ${pk.tiles.length}; near ${nearT.length} (${tri(nearT, 0)} triangles), far ${farT.length} (${tri(farT, 1)}); all near ${tri(pk.tiles, 0)}, all far ${tri(pk.tiles, 1)}`);
+  ok(`the field builds through the ledger in ${frames} frames, the slowest ${worst.toFixed(1)} ms (under 30)`, frames < 3000 && worst < 30);
+  ok(`drawn in tiles: ${nearT.length} near ones round the boat (${tri(nearT, 0)} triangles), ${farT.length} far ones (${tri(farT, 1)}), one draw each`, nearT.length >= 2 && nearT.length <= K.nearMax && farT.length >= 4 && tri(nearT, 0) + tri(farT, 1) < 200000);
+  ok('only the shore kit\'s vertex-coloured material (no new program to warm)', pk.group.children.every((o) => o.material === shore.mats().solid));
+  { // two players: 20 and 144 frames a second for a game minute; and a guest whose own save is on another day, on the host's
+    const host = mk(20, 23, 300), guest = mk(144, 23, 300), other = mk(60, 9, 300, { mode: 'guest', hostPresence: () => ({ w: { clock: { day: 23, time: other.st.g.time } } }) });
+    for (const R of [host, guest, other]) R.camera.position.set(m.x, 3, m.z);
+    for (const [R, fps] of [[host, 20], [guest, 144], [other, 60]]) for (let i = 0; i < 60 * fps; i++) { frameBudget.begin(); R.st.g.time += 1 / fps; R.sys.update(1 / fps); }
+    const sig = (R) => R.sys.pack.floes.map((f) => `${f.x.toFixed(3)},${f.z.toFixed(3)}`).join(';');
+    const obs = (R) => R.sys.pack.obstacles({ x: m.x, z: m.z }, 120);
+    const o1 = obs(host), o2 = obs(guest), o3 = obs(other); let worst2 = 0;
+    for (const [a, b] of [[o1, o2], [o1, o3]]) { if (a.length !== b.length) worst2 = 1e9; else a.forEach((q, i) => { worst2 = Math.max(worst2, Math.hypot(q.x - b[i].x, q.z - b[i].z), Math.abs(q.r - b[i].r)); }); }
+    ok(`two players at 20 and 144 frames a second, and a guest on the host's day, have the same ${host.sys.pack.floes.length} floes and the same ${o1.length} solid ones by the boat within 1 mm (worst ${(worst2 * 1000).toFixed(4)} mm; sway ${host.sys.pack.sway.toFixed(3)} m)`,
+      sig(host) === sig(guest) && sig(host) === sig(other) && o1.length > 5 && worst2 < 0.001 && Math.abs(host.sys.pack.sway - other.sys.pack.sway) < 1e-9);
+    for (const R of [host, guest, other]) R.sys.dispose();
+  }
+  { // the drag: none anywhere outside the field, some in the lead, more in the pack
+    const R0 = P.half, outs = []; let n = 0;
+    for (let x = -R0; x <= R0; x += 37) for (let z = -R0; z <= R0; z += 37) { const fr = F.frame(x, z); if (fr.s > PK.sLo - 80 && fr.s < F.len + 40 && fr.t < 1.1) continue; /* (the field and its sway; beyond the head is the glacier) */ n++; for (const t of [0, 7777, 30000]) if (PK.dragAt(x, z, t) !== 0) outs.push(`${x},${z}`); }
+    for (let s = -2000; s < PK.sLo - 80; s += 9) for (let u = -700; u <= 700; u += 23) { const p = F.at(s, u); n++; if (PK.dragAt(p.x, p.z, 0) !== 0) outs.push(`s ${s} u ${u}`); }
+    ok(`no drag anywhere outside the field: ${n} places over the whole region and the fjord below its edge, at three times`, !outs.length, outs.slice(0, 5).join(' '));
+    const speeds = [];
+    for (const [name, s, du] of [['outside', PK.sLo - 200, 0], ['lead', 5600, 0], ['pack', 5600, 150]]) {
+      const u = PK.leadU(s) + du, p = F.at(s, u), boat = { position: new THREE.Vector3(p.x, 0, p.z), speed: 3, heading: 0 }, st = stubState(23, 300);
+      const told = [], sys = IC.installIce({ pkg: P, state: st, boat, player: { mode: 'helm', say: (t) => told.push(t) } });
+      for (let i = 0; i < 60; i++) { st.g.time += 1 / 60; sys.update(1 / 60); }
+      speeds.push([name, boat.speed, sys.pack.drag, told.filter((t) => /pack ice/.test(t))]); sys.dispose();
+    }
+    console.log('a boat at 3 m/s, one second on: ' + speeds.map(([n2, v, c]) => `${n2} ${v.toFixed(3)} m/s (ice ${c.toFixed(2)})`).join(', '));
+    ok(`told once on coming into the ice ("${speeds[1][3][0] || ''}"), not outside it`, !speeds[0][3].length && speeds[1][3].length === 1 && speeds[2][3].length === 1);
+    ok('outside the field her speed is untouched to the last bit; in the lead she loses a little way, in the pack much more', speeds[0][1] === 3 && speeds[1][1] < 2.9 && speeds[1][1] > 1.8 && speeds[2][1] < speeds[1][1] - 0.4);
+  }
+  { // solid floes: a hit at speed, a stop at 1 knot
+    for (const [kn, wantHit] of [[6, true], [1, false]]) {
+      const r = rig(tierOf('fjordboat')), st = stubState(23, 300), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+      camera.position.set(m.x, 3, m.z); r.boat.position.set(m.x + 5000, 0, m.z);
+      const sys = IC.installIce({ pkg: P, state: st, boat: r.boat, player: r.player, scene, camera });
+      await new Promise((res) => setTimeout(res, 50));
+      for (let i = 0; i < 2000 && !sys.pack.floes; i++) { frameBudget.begin(); sys.update(0); }
+      const big = sys.pack.floes.filter((f) => f.kind === 0 && f.rIn > 8).sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))[0];
+      const ob = sys.pack.obstacles({ x: big.x, z: big.z }, 1).find((o) => o.id === `floe-${big.i}` && o.part === 0);
+      const T = TIERS[tierOf('fjordboat')], ang = 0.7; r.boat.heading = ang + Math.PI; r.boat.speed = kn / 1.944;
+      const reach = ob.r + T.beam * 0.5 - 0.4;
+      r.boat.position.set(ob.x + Math.sin(ang) * reach - Math.sin(r.boat.heading) * T.bow * 0.85, 0, ob.z + Math.cos(ang) * reach - Math.cos(r.boat.heading) * T.bow * 0.85);
+      const v0 = r.boat.speed; r.dmg.update(0.016, 1); const text = r.said.join(' ');
+      if (wantHit) ok(`at ${kn} knots into a pan she takes a hit and the floe's sentence ("${text}")`, r.wear.hull > 1 && /^You hit an ice floe at \d+ knots\. The ice (scuffed the hull|scraped the hull and she is taking a little water)\.$/.test(text) && r.boat.speed < 0);
+      else ok(`at ${kn} knot she stops against a pan with no hit (${v0.toFixed(2)} -> ${r.boat.speed.toFixed(2)} m/s)`, !text && r.wear.hull === 0 && r.boat.speed >= 0 && r.boat.speed < v0);
+      sys.dispose();
+    }
+  }
+  { // a berg in the pack pushes the floes aside
+    const clk2 = IC.createIceClock(ICE, seabed); let tB = null, kB = null;
+    for (let t = 20000; t < 200000 && tB === null; t += 600) for (const k of clk2.alive(t)) { const w = clk2.at(k, t); if (w.s > 5600 && w.s < 6500 && w.m > 0.5) { tB = t; kB = k; break; } }
+    const day = Math.floor(tB / 1200) + 1, R = mk(60, day, tB - (day - 1) * 1200), w = clk2.at(kB, tB);
+    R.camera.position.set(w.x, 3, w.z);
+    for (let i = 0; i < 3000 && !(R.sys.pack.floes && R.sys.pack.pushed > 0); i++) { frameBudget.begin(); R.st.g.time += 1 / 60; R.sys.update(1 / 60); }
+    const pk2 = R.sys.pack, ob = R.sys.obstacles({ x: w.x, z: w.z }, 200), bc = ob.filter((o) => o.id === `berg-${kB}`), fl = ob.filter((o) => /^floe-/.test(o.id));
+    let deep = 0; for (const c of bc) for (const o of fl) deep = Math.max(deep, c.r + o.r - Math.hypot(c.x - o.x, c.z - o.z));
+    ok(`a berg in the pack (berg ${kB} at s ${w.s.toFixed(0)}) pushes ${pk2.pushed} floes aside: no solid floe reaches more than 1 m into it (${deep.toFixed(2)} m)`, pk2.pushed > 0 && deep < 1);
+    R.sys.dispose();
+  }
+  A1.sys.dispose();
+  ok('dispose() takes the pack out of damage.js and the scene', D.OBSTACLE_SOURCES.size === 0 && !A1.scene.children.length);
 }
 
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

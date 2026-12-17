@@ -418,6 +418,317 @@ function ringGeometry() {
   return g;
 }
 
+// ---- the pack ice (task 3.3): the floe field, its lead and its drag (pure) ----------------------------------------------------------
+/** Floe kinds: 0 a pan, 1 a medium floe, 2 a cake. */
+export const PAN = 0, MEDIUM = 1, CAKE = 2;
+/**
+ * The floe field of a package's `ice.pack` (regions/north/ice.js has its shape): where the field and its lead lie, how thick the
+ * ice is at a place (the drag), how far the field has swayed with the tide, and the floes themselves. Everything is a function of
+ * the record and its seed alone (and the game clock for the sway), so every player has the same floes in the same places.
+ *   frame(x, z, t)   the field's own frame at a world place: { s, u } (the fjord's frame, less the tide's sway)
+ *   iceAt(s, u)      0..1: how much loose ice (cakes and brash) slows a boat here; exactly 0 outside the field
+ *   dragAt(x, z, t)  iceAt at a world place and clock t
+ *   leadU(s), leadW(s), leadGap(s, u)   the lead's middle and width, and how far (s, u) is outside it (m; under 0 inside)
+ *   sway(t), swayV(t)   m (and m/s) the field has moved up the fjord with the tide
+ *   gen(pace)        a generator for the floes: { floes: [{ i, kind, s, u, x, z, r, e, rot, rb, fb, ... }], brash: [...] }
+ */
+export function createPack(ice) {
+  const K = ice && ice.pack, F = ice && ice.fjord;
+  if (!K || !F) return null;
+  const seed = K.seed || 1, L = K.lead, FL = K.floes;
+  const outAt = typeof ice.front.out === 'function' ? ice.front.out : () => F.len - (ice.front.s ?? F.len - 12);
+  const faceS = (u) => F.len - outAt(u);
+  const so = (seed % 997) * 0.37;
+  const edgeS = (u) => K.s + K.edge[0] * (0.75 * N(u / K.edge[1] + so, 3.1) + 0.35 * N(u / (K.edge[1] * 0.28) - so, 7.7));
+  const sLo = K.s - K.edge[0] * 1.2 - 40;   // nothing of the field below this
+  const hw = (s) => F.halfW(clamp(s, 0, F.len)) - K.margin;
+  // the lead, sampled every 2 m up the fjord: its middle winds (u0 and the sum of a few sines), its width wanders between its
+  // bounds, and it is kept well off the walls
+  const s1 = F.len + 20, NS = Math.ceil((s1 - sLo) / 2) + 1, LU = new Float32Array(NS), LW = new Float32Array(NS);
+  for (let i = 0; i < NS; i++) {
+    const s = sLo + i * 2, w = mix(L.width[0], L.width[1], 0.5 + 0.5 * clamp(N(s / 260 + so, 11.3), -1, 1));
+    let u = L.u0; for (const [a, l, p] of L.wind) u += a * Math.sin(TAU * (s - K.s) / l + p);
+    const lim = Math.max(0, hw(s) - w / 2 - 60); LU[i] = clamp(u, -lim, lim); LW[i] = w;
+  }
+  const idx = (s) => clamp((s - sLo) / 2, 0, NS - 1.001);
+  const leadU = (s) => { const f = idx(s), i = Math.floor(f), k = f - i; return LU[i] + (LU[i + 1] - LU[i]) * k; };
+  const leadW = (s) => { const f = idx(s), i = Math.floor(f), k = f - i; return LW[i] + (LW[i + 1] - LW[i]) * k; };
+  /** m from (s, u) to the lead's nearest edge (under 0 inside it): the least over the lead's middle line within `reach` up and down. */
+  function leadGap(s, u, reach = 0) {
+    if (reach <= 0) return Math.abs(u - leadU(s)) - leadW(s) / 2;
+    let d = 1e9; for (let q = s - reach; q <= s + reach; q += 3) d = Math.min(d, Math.hypot(s - q, u - leadU(q)) - leadW(q) / 2);
+    return d;
+  }
+  /** 0..1: how thick the pack is at (s, u) for the floes (0 outside the field, rising from the ragged edge, gone at the face). */
+  function dens(s, u) {
+    if (s < sLo || s > F.len || Math.abs(u) > hw(s)) return 0;
+    const e = edgeS(u); if (s < e) return 0;
+    return sm(e, e + K.loose, s) * (1 - sm(faceS(u) - K.face - 40, faceS(u) - K.face, s));
+  }
+  /** 0..1: how much loose ice slows a boat at (s, u). Exactly 0 outside the field (below its edge, off the fjord, past the face). */
+  function iceAt(s, u) {
+    if (s < sLo - 40 || s > F.len + 10) return 0;
+    const H = hw(s) + K.margin + 10; if (Math.abs(u) > H) return 0;
+    const e = edgeS(u); if (s < e - 30) return 0;
+    const m = sm(e - 30, e + 40, s), thick = 0.4 + 0.6 * sm(e, e + K.loose, s);
+    const open = Math.max(1 - sm(0, 10, leadGap(s, u)), 0.75 * sm(faceS(u) - K.face - 30, faceS(u) - K.face, s));   // the lead, the face's water
+    return m * thick * mix(1, L.brash, open);
+  }
+  const PER_T = TIDE_PERIOD * HOUR;
+  const sway = (t) => (K.sway ? K.sway.amp : 0) * Math.sin(TAU * tidePhase(t / HOUR));
+  const swayV = (t) => (K.sway ? K.sway.amp : 0) * Math.cos(TAU * tidePhase(t / HOUR)) * TAU / PER_T;
+  const d = F.d;
+  /** The field's frame at world (x, z) at clock t: the fjord's frame with the field's sway taken off. */
+  const frame = (x, z, t = 0) => { const w = sway(t); return F.frame(x - d.x * w, z - d.z * w); };
+  const dragAt = (x, z, t = 0) => { const f = frame(x, z, t); return iceAt(f.s, f.u); };
+
+  /**
+   * The floes and the brash: the same for every player (the record's seed alone). The pans are the cells of a field of points
+   * spaced by size (a Voronoi field in the fjord's frame, each cell shrunk from its neighbours by a crack of open water, clipped off
+   * the walls, the lead and the Ice Wall's water, some dropped, some split in two), so they lie packed like real pack ice with
+   * straight-cracked edges; then medium floes and cakes are thrown as darts into the bigger gaps, then the brash between them all.
+   */
+  function* gen(pace = null) {
+    const step = function* () { if (pace && pace.due()) { yield; pace.resume(); } };
+    const r = mulberry(seed * 7 + 1), floes = [], brash = [], sTop = F.len;
+    // 1. the pans' seeds, spaced by size: big pans in the middle of the pack, smaller toward its loose edge
+    const spAt = (s, u) => mix(FL.pans[0], FL.pans[1], 0.5 + 0.5 * clamp(1.6 * N(s / 330 + so, u / 240 - so), -1, 1)) * (0.55 + 0.45 * sm(edgeS(u), edgeS(u) + K.loose, s)) * mix(0.72, 1.28, r());
+    const seeds = [], SC = 40, SG = new Map(), skey = (a, b) => a * 65536 + b;
+    for (let n = 0; n < FL.tries[0]; n++) {
+      const s = mix(sLo - 40, sTop + 40, r()), u = (r() * 2 - 1) * (F.halfW(clamp(s, 0, F.len)) + 40), sp = spAt(s, u);
+      if ((n & 255) === 255) yield* step();
+      let ok = true;
+      for (let a = Math.floor(s / SC) - 2; a <= Math.floor(s / SC) + 2 && ok; a++) for (let b = Math.floor(u / SC) - 2; b <= Math.floor(u / SC) + 2 && ok; b++) for (const q of SG.get(skey(a, b)) || []) if (Math.hypot(q.s - s, q.u - u) < (q.sp + sp) * 0.42) { ok = false; break; }
+      if (!ok) continue;
+      const q = { s, u, sp }; seeds.push(q); const k = skey(Math.floor(s / SC), Math.floor(u / SC)); let l = SG.get(k); if (!l) SG.set(k, (l = [])); l.push(q);
+    }
+    yield* step();
+    // 2. each seed in the field: its cell, cracked off its neighbours and clipped off the walls, the lead and the face's water
+    const clip = (poly, ns, nu, c) => {   // keep the part where ns * s + nu * u <= c (Sutherland-Hodgman)
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const A = poly[i], B = poly[(i + 1) % poly.length], da = ns * A[0] + nu * A[1] - c, db = ns * B[0] + nu * B[1] - c;
+        if (da <= 0) out.push(A);
+        if ((da < 0) !== (db < 0) && da !== db) { const k = da / (da - db); out.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]); }
+      }
+      return out;
+    };
+    const areaOf = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length]; a += A[0] * B[1] - B[0] * A[1]; } return a / 2; };
+    const cells = [];
+    for (let i = 0; i < seeds.length; i++) {
+      const q = seeds[i], D = dens(q.s, q.u);
+      if ((i & 31) === 31) yield* step();
+      if (D <= 0 || leadGap(q.s, q.u, 30) < 3) continue;
+      const crack = mix(FL.gap[0], FL.gap[1], r()), keep = r(), split = r(), splitA = r() * Math.PI;
+      let poly = []; for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; poly.push([q.s + Math.cos(a) * q.sp * 1.1, q.u + Math.sin(a) * q.sp * 1.1]); }
+      for (let a = Math.floor(q.s / SC) - 3; a <= Math.floor(q.s / SC) + 3; a++) for (let b = Math.floor(q.u / SC) - 3; b <= Math.floor(q.u / SC) + 3; b++) for (const o of SG.get(skey(a, b)) || []) {
+        if (o === q) continue;
+        const ds = o.s - q.s, du = o.u - q.u, d = Math.hypot(ds, du); if (d > (q.sp + o.sp) * 1.3) continue;
+        const ns = ds / d, nu = du / d; poly = clip(poly, ns, nu, ns * (q.s + ds / 2) + nu * (q.u + du / 2) - crack / 2);
+        if (poly.length < 3) break;
+      }
+      if (poly.length < 3) continue;
+      const H = hw(q.s); poly = clip(poly, 0, 1, H); poly = clip(poly, 0, -1, H);
+      poly = clip(poly, 1, 0, faceS(q.u) - K.face);
+      // the lead: a straight crack along its edge on this cell's side (the lead's nearest point and its way across there)
+      let best = null; for (let s2 = q.s - 70; s2 <= q.s + 70; s2 += 2) { const d = Math.hypot(q.s - s2, q.u - leadU(s2)); if (!best || d < best.d) best = { d, s: s2 }; }
+      if (best && best.d < q.sp * 2.5) {
+        const ls = best.s, lu = leadU(ls), ns = (q.s - ls) / best.d, nu = (q.u - lu) / best.d, w = leadW(ls) / 2 + 1.5;
+        poly = clip(poly, -ns, -nu, -(ns * ls + nu * lu + w));
+      }
+      if (poly.length < 3 || areaOf(poly) < 25) continue;
+      if (poly.some(([s, u]) => leadGap(s, u, 12) < 0.5)) continue;
+      if (keep > Math.pow(D, 1.3) * K.cover) continue;                   // the pack is loose: some water where a pan might be
+      if (split < 0.3 && Math.abs(areaOf(poly)) > 500) {                 // a big one broken in two
+        const cs = poly.reduce((a, p) => a + p[0], 0) / poly.length, cu = poly.reduce((a, p) => a + p[1], 0) / poly.length, ns = Math.cos(splitA), nu = Math.sin(splitA), c = ns * cs + nu * cu;
+        for (const P2 of [clip(poly, ns, nu, c - crack / 2), clip(poly, -ns, -nu, -c - crack / 2)]) if (P2.length >= 3 && Math.abs(areaOf(P2)) > 25) cells.push(P2);
+      } else cells.push(poly);
+    }
+    yield* step();
+    // world outlines: the cell's corners in world metres about its middle, turning the same way as the floe models' fans
+    const CELL = 16, grid = new Map(), key = (a, b) => a * 65536 + b;   // (each floe is listed in every cell its reach covers)
+    const cellsOf = (x, z, R, fn) => { for (let a = Math.floor((x - R) / CELL); a <= Math.floor((x + R) / CELL); a++) for (let b = Math.floor((z - R) / CELL); b <= Math.floor((z + R) / CELL); b++) if (fn(key(a, b)) === false) return false; return true; };
+    const put = (f) => { const seen = new Set(); cellsOf(f.x, f.z, f.rb, (k) => { if (seen.has(k)) return; seen.add(k); let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(f); }); };
+    /** How far (x, z) lies outside floe f's outline (its edges' lines: under 0 inside). */
+    const outside = (f, x, z) => { const P = f.poly, n = P.length; let d = -1e9; for (let i = 0; i < n; i++) { const A = P[i], B = P[(i + 1) % n], ex = B[0] - A[0], ez = B[1] - A[1], l = Math.hypot(ex, ez) || 1; d = Math.max(d, ((x - f.x - A[0]) * ez - (z - f.z - A[1]) * ex) / l); } return d; };
+    const finish = (f) => {   // its middle, reach and the circles a boat meets
+      const P = f.poly; let rIn = 1e9, rOut = 0;
+      for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], ex = B[0] - A[0], ez = B[1] - A[1], l = Math.hypot(ex, ez) || 1; rIn = Math.min(rIn, Math.abs(A[0] * ez - A[1] * ex) / l); rOut = Math.max(rOut, Math.hypot(A[0], A[1])); }
+      f.rIn = rIn; f.rb = rOut; f.r = Math.sqrt(Math.abs(areaOf(P)) / Math.PI);
+      f.circles = [[0, 0, rIn]];
+      const far = P.map((p) => [p, Math.hypot(p[0], p[1])]).filter(([, d]) => d > rIn * 1.5).sort((a, b) => b[1] - a[1]);
+      for (const [p] of far) {
+        if (f.circles.length >= 5) break;
+        const cx = p[0] * 0.6, cz = p[1] * 0.6; let rr = 1e9;
+        for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], ex = B[0] - A[0], ez = B[1] - A[1], l = Math.hypot(ex, ez) || 1; rr = Math.min(rr, ((cx - A[0]) * ez - (cz - A[1]) * ex) / -l); }
+        if (rr > 1.2 && !f.circles.some(([x, z]) => Math.hypot(x - cx, z - cz) < 2)) f.circles.push([cx, cz, rr]);
+      }
+      return f;
+    };
+    const fbOf = (tone, kind) => mix(FL.freeboard[0], FL.freeboard[1], tone) * (kind === CAKE ? 0.8 : 1) * (kind === PAN && r() < 0.12 ? 1.6 : 1);   // (some old, thick floes)
+    for (let i = 0; i < cells.length; i++) {
+      if ((i & 31) === 31) yield* step();
+      const W = cells[i].map(([s, u]) => { const p = F.at(s, u); return [p.x, p.z]; });
+      let cx = 0, cz = 0; for (const p of W) { cx += p[0]; cz += p[1]; } cx /= W.length; cz /= W.length;
+      // each pan worn a little smaller than its cell and turned a little, so no two edges match like a jigsaw's
+      const wear = mix(0.84, 0.97, r()), turn = (r() - 0.5) * 0.24, ct = Math.cos(turn), st = Math.sin(turn);
+      let poly = W.map((p) => { const x = (p[0] - cx) * wear, z = (p[1] - cz) * wear; return [x * ct - z * st, x * st + z * ct]; }); if (areaOf(poly) < 0) poly.reverse();
+      const fr = F.frame(cx, cz), tone = r();
+      const f = finish({ i: floes.length, kind: PAN, s: fr.s, u: fr.u, x: cx, z: cz, poly, tone, seed: (r() * 4294967296) >>> 0, fb: fbOf(tone, PAN) });
+      f.dr = f.fb * FL.draft; floes.push(f); put(f);
+    }
+    yield* step();
+    // 3. medium floes and cakes thrown into the gaps: each a rounded, lopsided outline
+    for (const kind of [MEDIUM, CAKE]) {
+      const range = kind === MEDIUM ? FL.medium : FL.cakes, tries = FL.tries[kind];
+      for (let n = 0; n < tries; n++) {
+        const s = mix(sLo, sTop, r()), u = (r() * 2 - 1) * (hw(s) + 1), rad = mix(range[0], range[1], Math.pow(r(), 1.3));
+        const e = mix(1, 1.3, r()), rot = r() * TAU, gap = mix(FL.gap[0], FL.gap[1], r()) * (kind === CAKE ? 0.6 : 1), pick = r(), tone = r(), fseed = (r() * 4294967296) >>> 0;
+        const nv = kind === CAKE ? 7 : 10, raw = []; for (let k = 0; k < nv; k++) raw.push([r(), r()]);
+        if ((n & 127) === 127) yield* step();
+        const D = dens(s, u), rb = rad * e * 1.2;
+        if (D <= 0 || pick > (kind === MEDIUM ? D : Math.sqrt(D))) continue;
+        if (Math.abs(u) + rb > hw(s) || s + rb > faceS(u) - (kind === CAKE ? K.face * 0.4 : K.face)) continue;
+        const lg = leadGap(s, u, rb + 20);
+        if (lg < rb + 1.5 && !(kind === CAKE && rad < 2 && lg > -L.width[0] * 0.3 && pick < 0.12)) continue;   // the lead stays open (a stray cake at its edge)
+        const p = F.at(s, u);
+        if (!cellsOf(p.x, p.z, rb + gap, (k) => { const l = grid.get(k); if (l) for (const f of l) if (outside(f, p.x, p.z) < rb + gap) return false; })) continue;
+        const a = rad * e, b = rad / e, poly = [];
+        for (let k = 0; k < nv; k++) {
+          const th = (k + (raw[k][0] - 0.5) * 0.5) / nv * TAU, c = Math.cos(th), sn = Math.sin(th);
+          const q = 1 / Math.sqrt((c / a) * (c / a) + (sn / b) * (sn / b)) * (1 + (raw[k][1] - 0.5) * 0.3);
+          poly.push([Math.cos(th + rot) * q, Math.sin(th + rot) * q]);
+        }
+        const f = finish({ i: floes.length, kind, s, u, x: p.x, z: p.z, poly, tone, seed: fseed, fb: fbOf(tone, kind) });
+        f.dr = f.fb * FL.draft; floes.push(f); put(f);
+      }
+    }
+    yield* step();
+    // 4. the brash: small lumps in the water between the floes, thick in the pack and thin in the lead and at the face
+    for (let n = 0; n < FL.brash; n++) {
+      const s = mix(sLo, sTop, r()), u = (r() * 2 - 1) * (hw(s) + 2), c = iceAt(s, u), pick = r(), rad = mix(0.3, 1.3, Math.pow(r(), 1.8)), h = mix(0.06, 0.35, r()), rot = r() * TAU, tone = r();
+      if ((n & 127) === 127) yield* step();
+      if (c <= 0 || pick > c || s > faceS(u) - 4 || Math.abs(u) > hw(s) + 2) continue;
+      const p = F.at(s, u);
+      if (!cellsOf(p.x, p.z, rad, (k) => { const l = grid.get(k); if (l) for (const f of l) if (outside(f, p.x, p.z) < rad * 0.5) return false; })) continue;
+      brash.push({ s, u, x: p.x, z: p.z, r: rad, h, rot, tone });
+    }
+    return { floes, brash };
+  }
+  return { ice, K, F, seed, sLo, faceS, edgeS, hw, leadU, leadW, leadGap, dens, iceAt, dragAt, frame, sway, swayV, gen };
+}
+
+// ---- the floes' models ------------------------------------------------------------------------------------------------------------
+const FC = {
+  snow: S.C('#f4f8fa'), snow2: S.C('#e6eef2'), bare: S.C('#cfe0e6'), wet: S.C('#b4d0d8'), pond: S.C('#8ec6d3'), rim: S.C('#dbe9ee'),
+  bevel: S.C('#a6d4d6'), edge: S.C('#5fb4b1'), water: S.C('#5cb9b3'), under: S.C('#5fd0cc'), keel: S.C('#3aa6b3'), ridge: S.C('#d3e8ef'),
+};
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+/**
+ * One floe's triangles into P (positions) and C (colours), world metres less `ox, oz` (the tile's origin). detail 2: the near
+ * model (a pan: a snow top with drifts and hollows over two rings, a rounded rim, a blue-green edge down to the waterline, a
+ * turquoise underside to its draft; a ridge of rubble on some pans); 1: a medium floe or cake near (fewer rings); 0: far (its top
+ * and a short side). Returns how many vertices it added.
+ */
+export function floeTris(f, detail, P, C, ox = 0, oz = 0) {
+  const r = mulberry(f.seed), n0 = P.length;
+  const pan = f.kind === PAN, cake = f.kind === CAKE, fb = f.fb, dr = f.dr || fb * 4.5;
+  // tilt: pans lie almost level, small floes are knocked about (a cake may lie steeply on one edge)
+  const tl = pan ? 0.008 : cake ? 0.07 : 0.03, tx = (r() - 0.5) * 2 * tl, tz = (r() - 0.5) * 2 * tl;
+  const so = r() * 100, cr = 1, sr = 0;
+  // the outline (f.poly, about its middle): far as it is (every other corner of a round one); near, a pan's straight cracked
+  // edges are worn: each corner ground off into two and the long edges dented a little
+  let O = f.poly;
+  if (detail === 0 && !pan) O = O.filter((_, i) => i % 2 === 0);
+  if (detail === 0 && pan) { const Q = []; for (let i = 0; i < O.length; i++) { const A = O[i], B = O[(i + 1) % O.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, k = Math.min(0.28, 5 / l); Q.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k], [B[0] + (A[0] - B[0]) * k, B[1] + (A[1] - B[1]) * k]); } O = Q; }   // (its corners worn, as near)
+  if (detail > 0 && pan) {   // round, cutting each corner (more off the long edges' ends, never over 5 m), and a dent or bulge
+    for (let pass = 0; pass < 1; pass++) {
+      const Q = [], n = O.length;
+      for (let i = 0; i < n; i++) {
+        const A = O[i], B = O[(i + 1) % n], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, k = Math.min(0.3, 5 / l) * mix(0.75, 1, r());
+        Q.push([A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k], [B[0] + (A[0] - B[0]) * k, B[1] + (A[1] - B[1]) * k]);
+      }
+      O = Q;
+    }
+    O = O.map((p) => { const k = 1 + 0.035 * N(p[0] * 0.25 + f.seed % 97, p[1] * 0.25); return [p[0] * k, p[1] * k]; });
+  }
+  const n = O.length, TH = O.map((p) => Math.atan2(p[1], p[0])), R = O.map((p) => Math.hypot(p[0], p[1]));
+  const tone = f.tone, bare = tone > 0.72, wetTop = tone > 0.86;
+  const topCol = bare ? (wetTop ? FC.wet : FC.bare) : FC.snow;
+  const pt = (th, q, y) => { const lx = Math.cos(th) * q, lz = Math.sin(th) * q; const x = lx * cr - lz * sr, z = lx * sr + lz * cr; return [x, y + tx * x + tz * z, z]; };
+  const bump = (x, z) => 0.5 * N(x * 0.22 + so, z * 0.22 - so) + 0.5 * N(x * 0.6 - so, z * 0.6 + so * 0.3);
+  const V = (p, col) => [f.x - ox + p[0], p[1], f.z - oz + p[2], col.r, col.g, col.b];
+  const tri = (A, B, Cv, j = 1) => { for (const v of [A, B, Cv]) { P.push(v[0], v[1], v[2]); C.push(v[3] * j, v[4] * j, v[5] * j); } };
+  const quad = (A, B, Cv, D, j) => { tri(A, B, Cv, j); tri(A, Cv, D, j); };
+  const topAt = (x, z, k) => {   // the colour of the top at a point: snow, bare ice, a wet hollow or a melt pond; k 0 middle .. 1 rim
+    const h = bump(x, z), h2 = N(x * 0.09 - so, z * 0.09 + so);   // (the drifts, and broad patches where the snow has blown off)
+    _ca.copy(topCol).lerp(FC.snow2, 0.7 * sm(0.15, -0.45, h));
+    if (bare && h < -0.3 && k < 0.8) _ca.lerp(FC.pond, 0.85 * sm(-0.3, -0.6, h));
+    else if (!bare) _ca.lerp(FC.bare, 0.55 * sm(-0.1, -0.6, h2) + 0.25 * sm(-0.2, -0.7, h));
+    if (tone < 0.25) _ca.lerp(FC.wet, 0.25);   // a grey, wet floe here and there
+    _ca.lerp(FC.rim, 0.5 * sm(0.6, 1, k));
+    return _ca.clone();
+  };
+  const drift = pan ? 0.18 + 0.12 * f.r / 20 : 0.08;   // snow drifts on the top (m)
+  const yTop = (x, z, k) => fb * (1 - 0.12 * k * k) + drift * (bump(x, z) + 0.3) * (1 - k * k * 0.7);
+  if (detail === 0) {   // far: the top as a fan and a short side
+    const c0 = V([0, yTop(0, 0, 0), 0], topCol), rim = [], low = [];
+    for (let i = 0; i < n; i++) { const p = pt(TH[i], R[i], 0); rim.push(V(pt(TH[i], R[i], fb * 0.9), topAt(p[0], p[2], 0.9))); low.push(V(pt(TH[i], R[i] * 1.01, -0.45), FC.edge)); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(c0, rim[j], rim[i]); quad(rim[i], rim[j], low[j], low[i], 1); }
+    return (P.length - n0) / 3;
+  }
+  // near: the rings, from the middle out and down
+  const rings = pan ? [[0.55, 'top'], [0.88, 'rim'], [1.0, 'bevel'], [1.02, 'water'], [0.9, 'keel']] : cake ? [[0.95, 'rim'], [1.02, 'water'], [0.88, 'keel']] : [[0.86, 'rim'], [1.0, 'bevel'], [1.02, 'water'], [0.9, 'keel']];
+  const ringPts = rings.map(([q, kind]) => TH.map((th, i) => {
+    const p0 = pt(th, R[i] * q, 0), x = p0[0], z = p0[2];
+    let y, col;
+    if (kind === 'top') { y = yTop(x, z, q); col = topAt(x, z, q); }
+    else if (kind === 'rim') { y = yTop(x, z, 0.9) * (cake ? 1 : 0.96); col = topAt(x, z, 0.95); }
+    else if (kind === 'bevel') { y = fb * mix(0.45, 0.65, r()); col = _cb.copy(FC.bevel).lerp(FC.rim, 0.3 * r()).clone(); }
+    else if (kind === 'water') { y = -0.06; col = FC.edge; }
+    else { y = -dr * mix(0.75, 1, r()); col = _cb.copy(FC.under).lerp(FC.keel, 0.6).multiplyScalar(GLOW * 0.8).clone(); }
+    const p = pt(th, R[i] * q, y);
+    return V(p, col);
+  }));
+  const cTop = V([0, yTop(0, 0, 0), 0], topAt(0, 0, 0)), cBot = V([0, -dr * 1.04, 0], _cb.copy(FC.keel).multiplyScalar(GLOW * 0.7));
+  const jit = () => 1 + (r() - 0.5) * 0.06;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    tri(cTop, ringPts[0][j], ringPts[0][i], jit());
+    for (let k = 0; k + 1 < ringPts.length; k++) quad(ringPts[k][i], ringPts[k][j], ringPts[k + 1][j], ringPts[k + 1][i], jit());
+    tri(cBot, ringPts[ringPts.length - 1][i], ringPts[ringPts.length - 1][j]);
+  }
+  // a pressure ridge across some of the bigger pans: a line of broken blocks heaped up where two floes were pressed together
+  if (pan && f.r > 9 && r() < 0.4) {
+    const at = r() * TAU, off = (r() - 0.5) * f.r * 0.6, dx = Math.cos(at), dz = Math.sin(at), len = f.r * mix(0.9, 1.5, r()), k = Math.round(len / 1.4);
+    for (let q = 0; q <= k; q++) {
+      const w = (q / k - 0.5) * len, lx = dx * w - dz * off, lz = dz * w + dx * off;
+      const rr = Math.hypot(lx, lz), th = Math.atan2(lz, lx); let lim = 1e9; for (let i = 0; i < n; i++) lim = Math.min(lim, R[i] / Math.max(0.2, Math.cos(TH[i] - th)));
+      if (rr > lim * 0.8) continue;
+      const p0 = pt(th, rr, 0), x = p0[0], z = p0[2], y0 = yTop(x, z, rr / lim) - 0.05, sz = mix(0.5, 1.3, r()), hgt = sz * mix(0.6, 1.4, r()) * (1 - Math.abs(q / k - 0.5));
+      // a broken block lying askew: a wedge, its top edge a little off its middle (the snow on it, its broken sides blue-white)
+      const ya = at + (r() - 0.5) * 1.2, base = [0, 1, 2, 3].map((m) => { const aa = ya + (m + 0.5) * TAU / 4 + (r() - 0.5) * 0.4, rq = sz * mix(0.75, 1.05, r()); return V([x + Math.cos(aa) * rq, y0, z + Math.sin(aa) * rq], FC.ridge); });
+      const ox2 = (r() - 0.5) * sz * 0.4, ex = Math.cos(ya) * sz * 0.55, ez = Math.sin(ya) * sz * 0.55, yt = y0 + 0.12 + hgt * 0.6;
+      const t0 = V([x + ox2 - ex, yt + (r() - 0.5) * 0.2, z - ez], FC.snow), t1 = V([x + ox2 + ex, yt + (r() - 0.5) * 0.2, z + ez], FC.snow), j = 0.9 + 0.14 * r();
+      tri(t0, base[2], base[1], j); tri(t1, base[0], base[3], j);   // its two ends
+      quad(t1, t0, base[1], base[0], j * 0.96); quad(t0, t1, base[3], base[2], j * 1.02);   // its two sides
+    }
+  }
+  return (P.length - n0) / 3;
+}
+/** A brash lump: four faces of a low lump of broken ice. */
+export function brashTris(q, P, C, ox = 0, oz = 0) {
+  const n0 = P.length, x = q.x - ox, z = q.z - oz, base = [];
+  for (let m = 0; m < 4; m++) { const a = q.rot + m * TAU / 4 + Math.sin(q.rot * 3 + m) * 0.4, rr = q.r * (0.7 + 0.3 * Math.abs(Math.sin(q.rot * 7 + m * 2))); base.push([x + Math.cos(a) * rr, -0.08, z + Math.sin(a) * rr]); }
+  const top = [x + Math.cos(q.rot * 5) * q.r * 0.25, q.h, z + Math.sin(q.rot * 5) * q.r * 0.25];
+  _ca.copy(FC.snow).lerp(FC.bare, q.tone * 0.7); const lo = _cb.copy(FC.edge).lerp(FC.bevel, 0.4);
+  for (let m = 0; m < 4; m++) {
+    const A = base[m], B = base[(m + 1) % 4];
+    for (const [v, c] of [[top, _ca], [B, lo], [A, lo]]) { P.push(v[0], v[1], v[2]); C.push(c.r, c.g, c.b); }
+  }
+  return (P.length - n0) / 3;
+}
+
 // ---- the system ---------------------------------------------------------------------------------------------------------------------
 /**
  * installIce(ctx): ctx is the loader's systems ctx (scene, camera, state, clock, ocean, world, player, boat, sfx) plus pkg (the
@@ -464,6 +775,158 @@ export function installIce(ctx = {}) {
   function buildFar(V) { const m = bergMesh(V.q, 2, true); m.name = `north-berg-far-${V.k}`; m.castShadow = false; m.visible = false; group.add(m); V.far = m; }
   function drop(V) { for (const m of [V.far, V.near]) if (m) { group && group.remove(m); m.geometry.dispose(); } V.far = V.near = null; V.job = null; }
 
+  // ---- the pack ice (task 3.3): the floe field drawn in tiles, its drag on a boat, its floes solid for boats ----
+  const PK = createPack(ice), KP = ice.pack;
+  const pack = PK ? { plan: null, job: null, tiles: [], all: null, solid: null, push: null, pushed: new Set(), pushT: -1e9, inIce: false, toldT: -1e9, drag: 0, sway: 0 } : null;
+  const ppace = { t: 0, ms: 4, due() { return performance.now() - this.t > this.ms || frameBudget.over(); }, resume() { this.t = performance.now(); } };
+  if (pack && group) { pack.group = new THREE.Group(); pack.group.name = 'north-pack'; group.add(pack.group); }
+  const GC = 32, gkey = (a, b) => a * 65536 + b;
+  function gridOf(list, R) {
+    const g = new Map();
+    for (const f of list) for (let a = Math.floor((f.x - R(f)) / GC); a <= Math.floor((f.x + R(f)) / GC); a++) for (let b = Math.floor((f.z - R(f)) / GC); b <= Math.floor((f.z + R(f)) / GC); b++) { const k = gkey(a, b); let l = g.get(k); if (!l) g.set(k, (l = [])); l.push(f); }
+    return g;
+  }
+  function near(g, x, z, r, fn) {
+    const seen = new Set();
+    for (let a = Math.floor((x - r) / GC); a <= Math.floor((x + r) / GC); a++) for (let b = Math.floor((z - r) / GC); b <= Math.floor((z + r) / GC); b++) { const l = g.get(gkey(a, b)); if (l) for (const f of l) if (!seen.has(f.i)) { seen.add(f.i); fn(f); } }
+  }
+  function setPlan(res) {
+    pack.plan = res;
+    const T = new Map(), tileOf = (s, u) => Math.floor((s - PK.sLo) / KP.tile) * 2 + (u < 0 ? 0 : 1);
+    const tile = (s, u) => { const k = tileOf(s, u); let t = T.get(k); if (!t) T.set(k, (t = { k, floes: [], brash: [], x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, near: null, far: null, job: null, nearOn: false, d: 1e9 })); return t; };
+    for (const f of res.floes) { const t = tile(f.s, f.u); t.floes.push(f); f.tile = t; t.x0 = Math.min(t.x0, f.x - f.rb); t.x1 = Math.max(t.x1, f.x + f.rb); t.z0 = Math.min(t.z0, f.z - f.rb); t.z1 = Math.max(t.z1, f.z + f.rb); }
+    for (const q of res.brash) { const t = tile(q.s, q.u); t.brash.push(q); t.x0 = Math.min(t.x0, q.x - 1); t.x1 = Math.max(t.x1, q.x + 1); t.z0 = Math.min(t.z0, q.z - 1); t.z1 = Math.max(t.z1, q.z + 1); }
+    pack.tiles = [...T.values()].sort((a, b) => a.k - b.k);
+    for (const t of pack.tiles) { t.ox = (t.x0 + t.x1) / 2; t.oz = (t.z0 + t.z1) / 2; }
+    pack.all = gridOf(res.floes, (f) => f.rb);
+    pack.solid = gridOf(res.floes.filter((f) => f.r >= KP.floes.solid), (f) => f.rb);
+    pack.push = new Float32Array(res.floes.length * 2);
+  }
+  function stepPlan() {
+    if (!pack.job) pack.job = PK.gen(ppace);
+    ppace.resume();
+    const r = pack.job.next();
+    if (r.done) { pack.job = null; setPlan(r.value); }
+  }
+  /** A tile's model as a generator: near (every floe in full, the brash) or far (the pans' and medium floes' tops). */
+  function* tileGen(t, nearM) {
+    const P = [], C = [], ranges = new Int32Array(t.floes.length * 2).fill(-1);
+    for (let i = 0; i < t.floes.length; i++) {
+      const f = t.floes[i]; if (!nearM && f.kind === CAKE) continue;
+      const v0 = P.length / 3, n = floeTris(f, nearM ? 2 : 0, P, C, t.ox, t.oz); ranges[i * 2] = v0; ranges[i * 2 + 1] = n;
+      if ((i & 15) === 15 && ppace.due()) { yield; ppace.resume(); }
+    }
+    if (nearM) for (let i = 0; i < t.brash.length; i++) { brashTris(t.brash[i], P, C, t.ox, t.oz); if ((i & 255) === 255 && ppace.due()) { yield; ppace.resume(); } }
+    if (ppace.due()) { yield; ppace.resume(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    return { g, ranges, tris: P.length / 9 };
+  }
+  function stepTile(t, nearM) {
+    try {
+      if (!t.job) t.job = { near: nearM, it: tileGen(t, nearM) };
+      ppace.resume();
+      const r = t.job.it.next(); if (!r.done) return;
+      const isNear = t.job.near; t.job = null;
+      const m = new THREE.Mesh(r.value.g, S.mats().solid); m.name = `north-pack-${isNear ? 'near' : 'far'}-${t.k}`; m.castShadow = false;
+      m.userData.triangles = r.value.tris; m.userData.ranges = r.value.ranges; m.userData.base = r.value.g.attributes.position.array.slice(); m.visible = false;
+      m.position.set(t.ox, 0, t.oz); pack.group.add(m);
+      if (isNear) t.near = m; else t.far = m;
+      for (const f of t.floes) if (pack.pushed.has(f.i)) writeFloe(f);   // a berg is pushing some of its floes now
+    } catch (e) { t.job = null; t.broken = true; console.warn(`Part of the pack ice could not be built (${e.message})`); }
+  }
+  /** Write floe f's place (its berg push) into its tile's models. */
+  function writeFloe(f) {
+    const t = f.tile, j = t.floes.indexOf(f), px = pack.push[f.i * 2], pz = pack.push[f.i * 2 + 1];
+    for (const m of [t.near, t.far]) {
+      if (!m) continue;
+      const v0 = m.userData.ranges[j * 2], n = m.userData.ranges[j * 2 + 1]; if (v0 < 0) continue;
+      const a = m.geometry.attributes.position, A = a.array, B = m.userData.base;
+      for (let v = v0; v < v0 + n; v++) { A[v * 3] = B[v * 3] + px; A[v * 3 + 1] = B[v * 3 + 1]; A[v * 3 + 2] = B[v * 3 + 2] + pz; }
+      a.addUpdateRange(v0 * 3, n * 3); a.needsUpdate = true;
+    }
+  }
+  /** The bergs in the pack push the floes aside: each floe a berg overlaps is moved out to its edge (from the game clock alone). */
+  function pushFloes(t) {
+    if (!pack.plan) return;
+    const now = new Set(), dx = F.d.x * pack.sway, dz = F.d.z * pack.sway, P = pack.push, next = new Map();
+    for (const V of live.values()) {
+      if (!V.w.alive || V.w.m < 0.05 || V.w.s < PK.sLo - 150) continue;
+      const c = Math.cos(V.w.yaw), s = Math.sin(V.w.yaw);
+      for (const Cc of V.q.circles) {
+        const cx = V.w.x + c * Cc.x * V.w.m - dx, cz = V.w.z - s * Cc.x * V.w.m - dz, cr = Cc.r * V.w.m * 1.1;
+        near(pack.all, cx, cz, cr + KP.floes.pans[1] * 1.6, (f) => {
+          const ddx = f.x - cx, ddz = f.z - cz, d = Math.hypot(ddx, ddz) || 1e-3, need = cr + f.rb * 0.85 + 0.8;
+          if (d >= need) return;
+          const q = next.get(f.i) || [0, 0]; q[0] += ddx / d * (need - d); q[1] += ddz / d * (need - d); next.set(f.i, q); now.add(f.i);
+        });
+      }
+    }
+    const floes = pack.plan.floes;
+    for (const i of new Set([...pack.pushed, ...now])) {
+      const q = next.get(i) || [0, 0];
+      if (P[i * 2] === q[0] && P[i * 2 + 1] === q[1]) continue;
+      P[i * 2] = q[0]; P[i * 2 + 1] = q[1]; writeFloe(floes[i]);
+    }
+    pack.pushed = now;
+  }
+  const floeText = (h) => `You hit an ice floe at ${h.knots} ${h.knots === 1 ? 'knot' : 'knots'}. ${h.holes ? 'The ice scraped the hull and she is taking a little water.' : 'The ice scuffed the hull.'}`;
+  /** The solid floes near (x, z) as damage.js obstacles: the circles that fill each (its middle, and its long corners); they sway with the tide. */
+  function floeObstacles(p, reach = 60, out = []) {
+    if (!pack || !pack.plan || !p) return out;
+    const t = clockT(), sw = PK.sway(t), sv = PK.swayV(t), dx = F.d.x * sw, dz = F.d.z * sw;
+    near(pack.solid, p.x - dx, p.z - dz, reach, (f) => {
+      const x = f.x + pack.push[f.i * 2] + dx, z = f.z + pack.push[f.i * 2 + 1] + dz;
+      if (Math.hypot(p.x - x, p.z - z) > reach + f.rb) return;
+      const base = { id: `floe-${f.i}`, name: 'an ice floe', vx: F.d.x * sv, vz: F.d.z * sv, text: floeText };
+      f.circles.forEach((c, k) => out.push({ ...base, x: x + c[0], z: z + c[1], r: c[2], part: k }));
+    });
+    return out;
+  }
+  function packUpdate(t, dt, cam, wt) {
+    if (!pack) return;
+    pack.sway = PK.sway(t);
+    // the ice takes her way: a drag on the player's own boat where there is loose ice (exactly none outside the field)
+    if (boat && boat.position && !boat.puppet) {
+      const c = PK.dragAt(boat.position.x, boat.position.z, t); pack.drag = c;
+      if (c > 0 && dt > 0 && Number.isFinite(boat.speed)) boat.speed *= Math.exp(-c * (KP.drag.k + KP.drag.kq * Math.abs(boat.speed)) * dt);
+      const aboard = player && (player.mode === 'helm' || player.mode === 'crew');
+      // told once on coming into the field from below it (not at the Ice Wall's foot, where the calvings keep the water open)
+      if (c > 0.15 && !pack.inIce && aboard && t - pack.toldT > 600) {
+        const fr = PK.frame(boat.position.x, boat.position.z, t);
+        if (fr.s < PK.faceS(fr.u) - KP.face - 60) { pack.toldT = t; say('She is in the pack ice and goes slowly here. The open lead of dark water runs up to the Ice Wall.'); }
+      }
+      pack.inIce = c > 0.15 ? true : c < 0.02 ? false : pack.inIce;
+    }
+    if (!pack.group || hidden || !cam) return;
+    const dx = F.d.x * pack.sway, dz = F.d.z * pack.sway, lx = cam.x - dx, lz = cam.z - dz;
+    pack.group.position.set(dx, 0, dz);
+    // building: the floes' plan, then the tiles (the nearest tile's full model first, else the far models), one job a frame
+    let job = null;
+    if (!pack.plan) { const m = F.at((PK.sLo + F.len) / 2, 0), d = Math.max(0, Math.hypot(lx - m.x, lz - m.z) - 1100); if (d < KP.drawR) job = { d, fn: () => stepPlan() }; }
+    else {
+      for (const T of pack.tiles) T.d = Math.hypot(Math.max(0, T.x0 - lx, lx - T.x1), Math.max(0, T.z0 - lz, lz - T.z1));
+      const byD = [...pack.tiles].sort((a, b) => a.d - b.d);
+      const nearT = byD.find((T) => !T.broken && !T.near && T.d < KP.nearIn && (T.job ? T.job.near : true));
+      const busy = byD.find((T) => T.job);
+      if (busy && !(nearT && nearT !== busy && !busy.job.near)) job = { d: busy.d, fn: () => stepTile(busy, busy.job.near) };
+      else if (nearT) job = { d: nearT.d, fn: () => stepTile(nearT, true) };
+      else { const T = byD.find((q) => !q.broken && !q.far && q.d < KP.drawR); if (T) job = { d: T.d, fn: () => stepTile(T, false) }; }
+      // shown: near for the nearest tiles in reach, far beyond
+      let nn = 0;
+      for (const T of byD) {
+        T.nearOn = !!T.near && nn < KP.nearMax && T.d < (T.nearOn ? KP.nearOut : KP.nearIn); if (T.nearOn) nn++;
+        const obj = T.nearOn ? T.near : T.d < KP.drawR ? T.far : null;
+        for (const m of [T.near, T.far]) if (m) m.visible = m === obj;
+        if (obj) obj.position.y = ocean && ocean.heightAt ? ocean.heightAt(T.ox + dx, T.oz + dz, wt) * 0.6 : 0;
+      }
+      if (t - pack.pushT > 0.3 || t < pack.pushT) { pack.pushT = t; pushFloes(t); }
+    }
+    if (job) frameBudget.run('north-pack', 4, (ms) => { ppace.ms = Math.min(8, Math.max(2, ms)); job.fn(); }, { d: Math.max(0, job.d - 100) });
+  }
+
   const _w = {};
   let lastT = null;
   function update(dt = 0) {
@@ -498,6 +961,7 @@ export function installIce(ctx = {}) {
       obj.position.set(V.w.x, sea + V.w.y, V.w.z); obj.rotation.set(0.012 * Math.sin(t * 0.31 + V.k), V.w.yaw, 0.012 * Math.sin(t * 0.27 + V.k * 1.7), 'YXZ');
       obj.scale.setScalar(V.w.m);
     }
+    packUpdate(t, dt, cam, wt);
     calvingShow(t, wt, cam, dt);
     lastT = t;
   }
@@ -573,7 +1037,7 @@ export function installIce(ctx = {}) {
       const c = Math.cos(V.w.yaw), s = Math.sin(V.w.yaw);
       V.q.circles.forEach((C, i) => out.push({ id: `berg-${V.k}`, name: 'an iceberg', x: V.w.x + c * C.x * V.w.m, z: V.w.z - s * C.x * V.w.m, r: C.r * V.w.m, vx: V.w.vx, vz: V.w.vz, text: hitText, part: i }));
     }
-    return out;
+    return floeObstacles(near, Math.min(reach, 60), out);   // the pack's solid floes (task 3.3)
   }
   let removeObstacles = null;
   if (boat) import('./damage.js').then((D) => { if (!disposed && D.addObstacleSource) removeObstacles = D.addObstacleSource(() => (hidden ? [] : obstacles())); }).catch((e) => console.warn(`The icebergs could not be made solid for boats (${e.message})`));
@@ -583,6 +1047,7 @@ export function installIce(ctx = {}) {
     if (disposed) return; disposed = true;
     if (removeObstacles) removeObstacles();
     for (const V of live.values()) drop(V); live.clear();
+    if (pack) for (const T of pack.tiles) for (const m of [T.near, T.far]) if (m) m.geometry.dispose();
     if (group) { for (const m of [show.slab, show.splash, show.ring]) if (m) m.geometry.dispose(); scene.remove(group); }   // (the materials are shore.js's, shared)
   }
   return {
@@ -591,5 +1056,12 @@ export function installIce(ctx = {}) {
     get bergs() { return [...live.values()].map((V) => ({ k: V.k, x: V.w.x, z: V.w.z, m: V.w.m, s: V.w.s, grounded: V.w.grounded, near: V.nearOn, built: !!V.near, far: !!V.far, visible: !!((V.near && V.near.visible) || (V.far && V.far.visible)) })); },
     get show() { return { built: show.built, slab: !!(show.slab && show.slab.visible), splash: !!(show.splash && show.splash.visible), ring: !!(show.ring && show.ring.visible), ringR: show.ringR }; },
     get group() { return group; },
+    /** The pack ice (task 3.3): its plan (createPack), the floes once thrown, the drag on her now, the tiles drawn. */
+    get pack() {
+      if (!pack) return null;
+      return { plan: PK, floes: pack.plan ? pack.plan.floes : null, brash: pack.plan ? pack.plan.brash : null, drag: pack.drag, sway: pack.sway, pushed: pack.pushed.size,
+        push: pack.push, obstacles: (p, reach) => floeObstacles(p, reach, []), group: pack.group || null,
+        tiles: pack.tiles.map((T) => ({ k: T.k, d: T.d, floes: T.floes.length, brash: T.brash.length, near: !!T.near, far: !!T.far, nearOn: T.nearOn, visible: !!((T.near && T.near.visible) || (T.far && T.far.visible)), tris: [T.near ? T.near.userData.triangles : 0, T.far ? T.far.userData.triangles : 0] })) };
+    },
   };
 }

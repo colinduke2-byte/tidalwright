@@ -3355,3 +3355,42 @@ Co-op with four players in the cold north (docs/PHASE13.md row 3.5). Two new tes
   (a seeded run of the boats' positions on five days is identical before and after).
 - Test: coral-coop-node.mjs section 5b (four players on days 9, 2, 40 and 300 see the boats in the same places; fails without the fix).
 - Checked for the same pattern in the region packages: none other (regions/coral/stones.js `state.g.day` is a per-player find record).
+
+## Phase 13 task 3.3
+Sea ice: the floe field in the inner fjord, its lead to the glacier, slow going and bumps (ice.js `createPack`, the `pack` part of
+`installIce`; regions/north/ice.js `ICE.pack`).
+- **The field:** from about 5 km up the fjord (a ragged lower edge, loose for its first 260 m) to 70 m off the Ice Wall's face (that
+  water holds only brash and a few cakes: the calvings keep it open), 6 m off the walls. The pans are the cells of a field of points
+  spaced 16 to 58 m by noise (a Voronoi field in the fjord's frame): each cell is cracked 1.2 to 5.5 m off its neighbours, clipped
+  off the walls, the lead and the face's water, worn 3 to 16 % smaller and turned a little (so edges never match like a jigsaw), and
+  some are dropped or split. Medium floes and cakes are thrown into the gaps, then brash lumps between them all. About 2,700 floes
+  (750 pans) and 11,000 lumps cover about half the full pack's water.
+- **The look:** near, a pan's corners are worn round and its long edges dented; its top is a snow relief (drifts and hollows over two
+  rings, some bare or wet floes, melt ponds on bare ones, some old thick floes), a rounded rim, a blue-green edge to the waterline
+  and a turquoise underside to its draft (4.5 times its freeboard); some pans carry a pressure ridge of broken wedge blocks. Far,
+  each pan is its worn outline's top and a short side. Shore kit's `solid` material only: no new program (the north's warm list
+  already holds it). Drawn in tiles 250 m long, two across (18 tiles): the full model within 420 m (at most six), the far one out
+  to 9 km. About 97,000 triangles near and 18,600 far from the lead at 5.6 km; the whole field is 171,000 near and 32,000 far.
+- **Built in slices:** the floes' plan (about 0.3 s of work in node) and each tile through the frame ledger (taker `north-pack`,
+  2 to 8 ms a slice); in node the slowest frame of the whole build is 9 ms.
+- **The lead:** dark open water 34 to 54 m wide winding (three sines) from the field's edge to the face, over deep water all the way;
+  no solid floe in it, some brash and a stray cake.
+- **The tide's sway:** the field moves up to 12 m up and down the fjord with the tide (a function of the game clock); a berg in the
+  pack pushes the floes it meets out to its edge (re-placed every 0.3 s from the bergs' own clock).
+- **Slow going:** a drag on the player's own boat (not a puppet): `speed *= exp(-c * (0.7 + 0.28 * |v|) * dt)`, c the loose ice
+  there (0.22 in the lead, 1 in the full pack, 0 outside the field: the function returns before any sum, so outside the field
+  the speed is not touched to the last bit). ocean.js is unchanged. The fjord boat in node at 14 knots of wind: 8.3 knots open,
+  4.6 in the lead, 2.3 in the full pack; rowed in the browser: 1.9 knots open, 1.4 in the lead.
+- **Bumps:** floes of 3 m radius or more are damage.js moving obstacles (2.2's hook, unchanged): circles filling each floe, moving
+  with the sway. A hit at speed is a reef's hit with the floe's own sentence.
+- **Co-op:** the floes come from the record's seed and the game clock on the host's day (net.js `sharedDay`, the line task 3.5 put in
+  ice.js), so every player has the same floes; north-ice checks two frame rates and a guest whose save is on another day.
+- Tests: tests/region/north-ice.mjs section 7 (node); tests/region/north-pack-run.mjs (browser: the fjord boat rowed up the lead to the
+  Ice Wall with A and D only); tests/region/north-pack-shots.mjs (pictures to p13shots/pack/); north-gate rows and a check in its own
+  block.
+- Player text (for Colin): "You hit an ice floe at N knots. The ice scuffed the hull." / "... The ice scraped the hull and she is
+  taking a little water." and, once on coming into the field from below it, "She is in the pack ice and goes slowly here. The open
+  lead of dark water runs up to the Ice Wall."
+- Home changes: none (ice.js runs only in the north; trace IDENTICAL). Coral changes: none.
+- Left out: floes are not pushed by boats (a boat stops against a pan and must steer round it); swimmers and divers are not blocked
+  by floes; the ocean's waves are not damped in the ice; the floe field does not change from day to day (no seasons).

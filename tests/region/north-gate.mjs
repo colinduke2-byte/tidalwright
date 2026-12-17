@@ -27,7 +27,7 @@ const { default: P } = await import('../../regions/north/region.js');
 const LY = await import('../../regions/north/layout.js');
 const { WRECKS: HOME_WRECKS } = await import('../../regions/home/wrecks.js');
 const S = P.sites, FJ = LY.FJORD, SK = LY.SKERRIES;
-const { createIceClock } = await import('../../ice.js');   // Phase 13 task 2.2
+const { createIceClock, createPack } = await import('../../ice.js');   // Phase 13 tasks 2.2 and 3.3
 const toward = (p, q, d) => { const k = d / Math.hypot(q.x - p.x, q.z - p.z); return { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }; };
 
 // The places the player is put, region-local metres: [name, mode, x, z, depth below the surface for a diver (null: on the surface
@@ -56,6 +56,9 @@ const PLACES = [
   // Phase 13 task 2.2: beside an iceberg out in the fjord and down by its keel (where one is at 10:00 on day 1, from the game clock)
   ...(() => { const C = createIceClock(P.ice, P.seabed), t = 10 * 50, k = C.alive(t).find((j) => { const w = C.at(j, t); return !w.grounded && w.s > 1500 && w.s < 5000; }), w = C.at(k, t), q = C.spec(k), d = q.a * w.m * 1.3 + 25;
     return [['beside an iceberg', 'swim', w.x + d, w.z, null], ['by an iceberg\'s keel', 'dive', w.x - d, w.z, -12]]; })(),
+  // Phase 13 task 3.3: in the pack ice's lead, and down under the floes beside it
+  ...(() => { const K = createPack(P.ice), s = 5800, a = FJ.at(s, K.leadU(s)), b = FJ.at(s, K.leadU(s) + K.leadW(s) / 2 + 25);
+    return [['in the pack ice\'s lead', 'swim', a.x, a.z, null], ['under the pack ice', 'dive', b.x, b.z, -8]]; })(),
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
@@ -214,6 +217,12 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
   out.gated = Object.keys(ran1).length; out.layers = G.gateStats().layersSteppedAside - lay0;
   out.regionEnd = Rg.REGION.id;
+  // Phase 13 task 3.3: the pack ice runs in the north: at the helm in its lead, the field is built near and far and the ice slows her
+  { const I = tw.regionLoader.regions.get('north').sys?.ice, K = I && I.pack;
+    if (K) { const pl = PLACES.find((q) => q[0] === 'in the pack ice\'s lead');
+      window.__twTeleport(pl[2], pl[3], 'helm', null, 0, 0.1); tw.boat.position.set(pl[2], 0, pl[3]); tw.boat.speed = 0;
+      for (let i = 0; i < 200 && !(K.floes && I.pack.tiles.some((t) => t.nearOn)); i++) tw.advance(0.1);
+      const P2 = I.pack; out.pack = { floes: P2.floes ? P2.floes.length : 0, near: P2.tiles.filter((t) => t.nearOn).length, far: P2.tiles.filter((t) => t.far).length, drag: +P2.drag.toFixed(2), group: !!P2.group && P2.group.parent === I.group }; } }
   // Phase 13 task 2.2: the ice runs in the north (bergs in the fjord, far models drawn, the near one by the keel built)
   { const I = tw.regionLoader.regions.get('north').sys?.ice; out.ice = I ? { bergs: I.bergs.length, far: I.bergs.filter((b) => b.far).length, built: I.bergs.filter((b) => b.built).length } : null; }
   return out;
@@ -319,6 +328,8 @@ ok(`8. the north's weather: the air is set (${R.sky.air && R.sky.air.toFixed(1)}
 ok(`8. the stall and the boat shed are installed and the north's: the shed's E is tagged north, no coral shed answers, the stall opens as the north's`, R.trade.installed && R.trade.shed && !R.trade.coralShed && R.trade.opens, JSON.stringify(R.trade));
 // Phase 13 task 2.2
 ok(`the ice runs in the north: ${R.ice ? `${R.ice.bergs} bergs, ${R.ice.far} far models, ${R.ice.built} near` : 'no ice system'}`, !!R.ice && R.ice.bergs >= 5 && R.ice.far >= 3 && R.ice.built >= 1);
+// Phase 13 task 3.3
+ok(`the pack ice runs in the north: ${R.pack ? `${R.pack.floes} floes, ${R.pack.near} tiles drawn near the boat in the lead, ${R.pack.far} far, the ice there ${R.pack.drag}` : 'no pack'}`, !!R.pack && R.pack.floes > 1000 && R.pack.near >= 1 && R.pack.far >= 1 && R.pack.drag > 0 && R.pack.drag < 0.5 && R.pack.group);
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
