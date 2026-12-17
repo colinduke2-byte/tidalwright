@@ -11,6 +11,9 @@ with the quay, the chandlery, the job board and the shipwright.
 
 - Steer with A and D, trim with W and S. X drops or raises the anchor, R reefs in strong wind, O puts the oars out.
 - Space switches to the underwater view. M opens the map; click it to set a waypoint.
+- **Looking around.** Hold the right mouse button and drag to look around; the mouse wheel zooms. The view tilts up to about 64
+  degrees above the horizon at the helm, on foot, on deck and swimming at the surface, so you can look up at the masts, the cliffs or
+  the night sky. Below deck you can look up too. Aboard, the view stops short of deckhouses and masts instead of passing through them.
 - **Docking anywhere.** Bring the boat alongside any dock, jetty or the Gullhaven quay, slow (under about 2.5 knots)
   and nearly parallel. The prompt "E throw the lines" appears. E again at the helm casts off. You cannot moor with the
   anchor down. Free. Within about 30 m of a berth, going too fast or lying at a bad angle shows "Slow down to moor" in the
@@ -19,6 +22,7 @@ with the quay, the chandlery, the job board and the shipwright.
   The vane keeps steering while you walk the deck or fish. Steer to take over. Without wind the vane hangs slack.
 - **Sleep aboard.** Z after 18:00, anchored or tied up, once the boat has a bunk (the shipwright's "Bunk and stove",
   1,200 coins). Sleeping saves the game. Below deck, E at the bunk does the same.
+- **Saving on a pier.** A save made on foot on a pier, a jetty or a quay loads with you standing there, not at the helm.
 - **Hired skipper.** Pause menu, "Travel and crew", Skipper tab. A skipper sails routes you have already sailed. The fee
   is 20 coins a kilometre, at least 40. After your first crossing between two islands a toast tells you about it once.
 - **Fast travel.** Same panel. It needs a jetty at both ends: your home jetty or an outpost jetty. The cost is 30 coins
@@ -136,6 +140,14 @@ with the quay, the chandlery, the job board and the shipwright.
 - **Pearl lugger** (7,000 coins, 10 m). A dive boat with a platform that folds down on each side when she lies stopped
   with sails down. A swimmer can climb aboard from 7 m. She floats in half a metre of water. **Catamaran** (14,000
   coins, 12 m). Two hulls, hardly heels, fast on a reach.
+- **The four-masted barque** (150,000 coins, 55 m). The flagship: a black steel ship with a white band, square sails on three
+  masts and a raised poop and fo'c'sle head with ladders up to them. Her deck has a deckhouse with two boats on top, capstans, a
+  windlass, the wheel and the binnacle. At her helm, wheel the view all the way in and one step more: you stand on her poop and look
+  forward along the deck. Wheel out again to leave it. Below, walk from the saloon through the door into the hold, and on through the
+  next doorway into the half deck. Her wake and spray are sized to her length. She is too big to lie alongside, so she anchors off and
+  her ship's boat takes you ashore.
+- **[Placeholder: boarding ladders and the barque's davits.]** These are still being built. This paragraph is written when they land:
+  how to climb aboard from the water by a ladder, and how the barque lowers her boat from davits.
 - **Deck looks.** Paint tab: deck, rail, fittings and hatch colours; an awning at anchor; sail covers; a stern lantern;
   rail lamps; cabin lamps. Each is 120 to 400 coins, scaled to the boat. A colour you buy once can go on any boat.
 - **Crew stations.** On deck, E at a station: take the helm, trim, keep lookout, fish from the stern.
@@ -265,3 +277,74 @@ away, so you hear of it first and sail there on a watch.
 - **With friends.** Up to four players can sail to the chain together, and the village, the stall and the animals are the
   same for everyone. Each player trades for themselves. The outrigger takes two, so a third player must stay in the water or
   take another boat.
+
+## 15. The cold north and the fjord boat
+
+About 130 km north of the home sea lies a cold coast: a long fjord between snowy walls, a glacier at its head, a fishing town just
+inside its mouth and low bare rocks offshore. The water there is about 4 degrees. It is a voyage away, so you hear of it first and sail
+there on a watch.
+
+- **Hearing of it.** From the tenth day, Old Tam at the Gullhaven tavern tells you of it when you buy him a drink. That puts the north
+  on the world chart as heard of. The market's Charts tab sells the "Chart of the cold north" for 480 coins; it puts the whole coast on
+  your world chart.
+- **Getting there.** Open the world chart from the map, pick one of the north's three approaches in the Destination list ("The
+  Skerries, the south side", "Longfjord, off the Sill" or "Ravenhithe, the anchorage") and set a waypoint. Take water and food for two
+  days. Sail out over the edge of the home sea and stand a watch (section 13). On the last day you may see puffins carrying fish, lumps
+  of glacier ice drifting from land and the sea turning cold. Anchor, moor or beach within 2 km of an island and the voyage closes with
+  a landfall. For the way home, pick Driftwood Key or Gullhaven in the planner. The compass shows the waypoint all the way.
+- **The cold.** In the water here a bar marked "Cold" fills beside the breath bar. As it fills you hold less breath and swim more
+  slowly. Without a suit it is full in about three minutes. Then you are told "You are too cold to stay in. Get out of the water and
+  warm up." and turned for the surface. The cold never hurts you or your save. Out of the water the bar empties in about two and a half
+  minutes, and in about half a minute below deck on a boat with a stove, by the fire in Ravenhithe's hall or at the smokehouse door. The
+  hot crowberry drink empties it at once. In Survival mode it fills half as fast again. The home sea and the far coral chain are warm,
+  and the bar never shows there.
+- **The drysuit.** Sold at the Ravenhithe stall for 1,800 coins. With it you can stay in this water for about 25 minutes. You wear it
+  from then on.
+- **Ravenhithe.** The fishing town stands on a shelf just inside the fjord's mouth, on its north-west shore. Tie up at the stone quay
+  or anchor off it. Fourteen people live there and each has a day of their own: they gut, dry and smoke fish, mend nets, boil tar and
+  build boats, and in the evening they gather in the hall by the fire. Talk to them with E. Five of them teach a dish for free: fish
+  soup (Ragna), stockfish with butter (Eskil), smoked herring with potato (Tove), the hot crowberry drink (Old Margit) and buttered
+  halibut (Jorund). Cook at the hall hearth, smoke fish in the smokehouse and dry it on the racks, each with E.
+- **The stall.** Brenna keeps the fish quay stall, from half past six in the morning to noon and from one to half past six in the
+  evening. Talk to her with E to trade. She sells stockfish, wool and tar, which the Driftwood Key market buys for more, the drysuit,
+  and potatoes, milk, honey, butter and crowberries for the pot. She buys cod, halibut and herring, and pearl shell from the far coral
+  chain. Prices move from day to day, and what you buy or sell moves them.
+- **The boat shed.** E at the boat shed door opens a shipyard that sells the fjord boat and repairs boats. No other yard sells her.
+- **The fjord boat.** An 8.5 m open boat, double-ended and clinker built, with a high sheer that sweeps up at both ends, one square
+  sail on a yard and a side rudder. She costs 4,800 coins and takes four aboard. She is dry and kind in a steep sea and fast with the
+  wind free, but she will not point: about 65 degrees off the wind is her best. She rows well with three pairs of oars (O), and has a
+  small cuddy forward and a fish well amidships. She may sail out of the north. Four boats like her work out of Ravenhithe: two fish
+  off the quay and up the fjord, one rows along the shore on calm days and one sails out to the Skerries and back.
+- **Longfjord and the Ice Wall.** The fjord runs about 7 km into the land between walls 400 to 700 m high. Across its mouth lies the
+  Sill, a ridge about 25 m down; inside it the water is over 200 m deep. At its head the glacier meets the sea in the Ice Wall, a
+  cliff of ice 40 to 60 m high. Now and then it calves: a slab falls and a wave runs down the fjord that rocks a boat as it passes.
+- **Icebergs.** Bergs calved from the Ice Wall drift out of the fjord on the ebb, and the big ones ground on the Sill for some hours
+  before they float off. At least one passes Ravenhithe each day. Most of a berg is under the water, and you can dive under its keel.
+  Hitting one wears the hull as a reef does and may let in a little water. It never sinks her.
+- **The pack ice.** The last 2 km of the fjord below the Ice Wall is covered with floes and broken ice. A lead of dark open water winds through them to
+  the Ice Wall. In the ice she goes slowly, and more slowly still in the thick of it. A floe hit at speed scuffs the hull. The floes
+  do not move for you, so steer round the big ones.
+- **Kelp Sound.** Between the Skerries, 6 to 20 m down, grows a forest of oarweed and sugar kelp 2 to 4 m tall, with clearings in it.
+  Spider crabs climb the stalks, urchins sit on the stones and a seal may pass through. Swimming through the kelp slows you.
+- **The animals.** By day at the Herring Grounds, between the Skerries and the fjord's mouth, humpbacks blow a ring of bubbles round
+  the herring and lunge up through it with their mouths open, while gulls and kittiwakes dive on the fish. On about six days in ten
+  a pod of orcas passes up the fjord. Harbour and grey seals haul out on the low ledges of the Skerries and slip into the water if you
+  come close. Puffin Stack, the tall rock of the Skerries, holds a colony of guillemots, kittiwakes, puffins and gannets, and
+  white-tailed eagles soar over the fjord walls. The fish are cold-water fish and new to your journal: cod, haddock, saithe, pollack,
+  herring, Atlantic halibut, Atlantic wolffish, lumpfish, Arctic char and more, with the Greenland halibut and the Greenland shark in
+  the deep. The red king crab walks the bottom. They live only in the north.
+- **The Kenwyn.** A steam trawler from Gullhaven lies on the inner slope of the Sill at about 31 m, with things to find aboard and the
+  last page of her log. It is green and dim at that depth: bring the dive light, and the drysuit.
+- **The cairns.** Five stone cairns stand on the fjord's shores, a few metres above the water, from beside the Ice Wall down to the
+  headland at the mouth. Walk or swim to the water's edge below one and press E to read it. The journal's Cairns page keeps them, and
+  when you have read all five, a page in your notebook says where they point.
+- **Things to find.** Three music discs are in the north: one in Ravenhithe, one beside the Kenwyn and one in Kelp Sound.
+- **Weather and the northern lights.** The weather is harder than at home. Showers fall as snow at night and up the fjord, where the
+  air is colder. On cold, still nights sea smoke rises off the water. At night the wind falls down the fjord from the glacier in strong
+  gusts. Gales come more often, most of all off the outer coast and round the Skerries; the fjord itself is sheltered from the sea.
+  On about six nights in ten the northern lights hang over the fjord from the evening into the early hours.
+- **Saving.** You can save anywhere in the north: on foot in the town or on the quay, diving on the Kenwyn (you come back at the helm
+  of the boat anchored above her), under way, or in the pack ice. Continue puts you back there.
+- **With friends.** Up to four players can sail to the north together. The town, the stall, the bergs, the pack ice, the town boats,
+  the whales and the weather are the same for everyone. Each player has their own cold bar and buys their own drysuit, and each trades
+  for themselves. The fjord boat takes four.
