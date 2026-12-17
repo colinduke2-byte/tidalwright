@@ -127,7 +127,7 @@ export const NORTH_JOURNAL_NOTES = {
     'It glides along the bottom of the fjord at a walking pace and does not turn aside for a diver.', 'It never hurried. I turned my light away and it was gone.'],
   greyseal: ['A long, straight nose runs down from the forehead like a horse\'s, and the back is grey with dark blotches.',
     'It watches from the water with its head up and dives in a long curve when approached.', 'It came close, looked, and rolled away. I noted the nose before anything else.'],
-  kingcrab: ['A wide red-brown shell covered in spines, with long, spiny legs. The two claws are unequal.',
+  kingcrab: ['A wide red-brown shell covered in spines, on short, thick, spiny legs.',
     'It walks over the cold seabed in slow groups and picks at worms, urchins and dead fish.', 'Every spine on the shell was topped with a pale tip, and so were the legs.'],
 };
 
