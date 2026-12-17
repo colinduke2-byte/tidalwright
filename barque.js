@@ -35,7 +35,7 @@ const POOP = { z1: 3.6, h: 0.6, ramp: 0.2 }, FOC = { z0: 45.6, h: 0.8, ramp: 0.2
 // to the mast abaft (up it from its origin, ship.js mastPt); braceZ, sheetZ: the course's braces and sheets come to the
 // rail this far abaft the mast (m).
 const REEF = { course: [1, 1, 0.5, 0], lowerTop: [1, 1, 1, 1], upperTop: [1, 1, 1, 0], lowerGallant: [1, 1, 0, 0], upperGallant: [1, 0, 0, 0], royal: [1, 0, 0, 0] };
-function squareMast(name, course, k, braceH) {
+function squareMast(name, course, k, braceH, fwd = 0.55) {
   const Y = (n, h, half, r, reef) => ({ name: `${name} ${n}`, h: h * k, half: half * k, r: r * k, reef });
   return {
     yards: [{ ...Y('course', 12.4, 10.6, 0.28, REEF.course), name: course || `${name} course` },
@@ -43,7 +43,7 @@ function squareMast(name, course, k, braceH) {
       Y('lower topgallant', 22.2, 7.5, 0.19, REEF.lowerGallant), Y('upper topgallant', 25.0, 6.5, 0.16, REEF.upperGallant),
       Y('royal', 27.7, 5.3, 0.135, REEF.royal)],
     foot: { h: 1.25, half: 9.9 * k },
-    fwd: 0.55, brace: 0.7,   // (fwd: the yards hang well forward of each mast, so braced hard round they clear the lower shrouds by 0.2 m and more) braceZ: 5.4, sheetZ: 3.0, braceH, fife: 0.75,
+    fwd, brace: 0.7, braceZ: 5.4, sheetZ: 3.0, braceH, fife: 0.75,   // (fwd: the yards hang well forward of each mast, so braced hard round they clear the lower shrouds by 0.2 m and more; the fore's less, clear of the fore topmast staysail)
     // where the masts are doubled: the topmast's head (a cap and crosstrees, the topgallant mast fidded abaft it)
     doubling: 20.6 * k, top: 2.3 * k,
   };
@@ -55,7 +55,7 @@ export const BARQUE = {
   yard: {
     id: 'barque', name: 'Four-masted barque', price: 150000, crew: 4, holdK: 20, lengthM: 55, mastH: 36.8, draught: 5.6,
     text: 'A 55 metre steel four-masted barque, the flagship of the yard: square sails on her fore, main and mizzen masts, six to a mast, a gaff spanker on her jigger and three headsails on a long bowsprit. She carries about 20,000 kilograms of cargo, sleeps her crew in any weather and has the most slots of any boat. She is slow to windward and the fastest ship at sea with the wind on the quarter, and she takes half a minute to turn. She is too big to lie alongside any quay: she anchors off and you row ashore in her boat, and a harbour tow brings her in and out of port for a fee.',
-    tune: { hull: 2.5, acc: 0.13, turn: 0.18, turnLag: 0.2, flow: 4.0, heel: 1.4, lee: 1.0, knock: 0.22, gale: 4, point: -0.16, wakeW: 4.0, wakeL: 7.0, longW: 2.2 }, K: 1.2, polar: { close: 0.7, free: 1.2, run: 2.5 },
+    tune: { hull: 2.5, acc: 0.13, turn: 0.18, turnLag: 0.2, flow: 4.0, heel: 1.05, lee: 1.0, knock: 0.22, gale: 4, point: -0.16, wakeW: 4.0, wakeL: 7.0, longW: 2.2 }, K: 1.2, polar: { close: 0.7, free: 1.2, run: 2.5 },
     square: { close: 0.5, free: 1.3, run: 2.0, min: Math.PI / 2 - 0.7, max: Math.PI / 2 },
     stats: { speed: 13.3, turn: 27.9, accel: 51.7, heel: 7 },   // measured: polars.mjs (best speed and half a turn at 7 m/s, 90 % of full speed from rest, heel close-hauled at 11 m/s)
     anchorsOff: true,   // she lies alongside no quay (docking.js), anchors off and goes ashore in her boat; the tow (tow.js)
@@ -72,8 +72,10 @@ export const BARQUE = {
   // coming down through it; a bulkhead at 12.6 with an open doorway, and the half deck beyond it (the apprentices' berths).
   // head: her deck stands so high that the chart house roof is 3 m over the saloon's sole; a deckhead 2.55 m up closes it
   // (with room for the chart on the step under the deck forward of it), the companion and skylight in wells to the roof
-  cabin: { sole: 0.55, za: -0.41, zf: 5.2, xs: 0.6, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 1.0, head: 2.55,
-    fwd: { z1: 16.6, step: 0.1, name: 'hold', door: 'door', hatch: [9.6, 11.4], part: { z: 12.6, name: 'half deck', dx: 0.6 } } },
+  // xs 2.0: a saloon about 4 m across between the settees; walkFwd: you walk on through the door into the hold and the half
+  // deck (cabins.js walkForward), the doorways wide enough for it (doorW, part.w)
+  cabin: { sole: 0.55, za: -0.41, zf: 5.2, xs: 2.0, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 4.6, head: 2.55, walkFwd: {},
+    fwd: { z1: 16.6, step: 0.1, name: 'hold', door: 'door', doorX: 0.45, doorW: 0.45, hatch: [9.6, 11.4], part: { z: 12.6, name: 'half deck', dx: 0.6, w: 0.45 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
     // plank: her deck planks' scale (ship.js hull material: 0.118 m a plank at 1, so about 13.5 cm, not the 33 cm dk would give her)
@@ -91,7 +93,7 @@ export const BARQUE = {
       { z: 6.6, y: 5.55, boom: 10.2, luff: 11.0, gaff: 7.6, gam: 0.9, hounds: 12.4, h: 24.5, rake: 0.05, r: 0.3, name: 'Spanker' },   // (the gooseneck 3 m over her deck: the boom clears the chart house roof by a metre; the hounds and the truck where they were)
       { z: 17.8, y: 4.4, hounds: 13.0, h: 30.4, rake: 0.045, r: 0.34, name: 'Mizzen', square: squareMast('Mizzen', 'Crossjack', 0.94, [null, 12.0, 13.6, 15.5, 18.0, 21.0]) },
       { z: 29.2, y: 4.6, hounds: 13.8, h: 32.4, rake: 0.04, r: 0.36, name: 'Main', square: squareMast('Main', null, 1, [null, 12.4, 15.0, 19.2, 22.0, 25.0]) },
-      { z: 40.6, y: 5.2, hounds: 13.5, h: 31.4, rake: 0.035, r: 0.35, name: 'Fore', square: squareMast('Fore', null, 0.98, [null, 13.0, 15.6, 19.8, 22.6, 25.6]) },
+      { z: 40.6, y: 5.2, hounds: 13.5, h: 31.4, rake: 0.035, r: 0.35, name: 'Fore', square: squareMast('Fore', null, 0.98, [null, 13.0, 15.6, 19.8, 22.6, 25.6], 0.42) },
     ],
     heads: ['Fore topmast staysail', 'Inner jib', 'Outer jib'],
     // the chart house on the poop over the companion by the helm (a man stands in it: 1.9 m, its door 1.75), the after hatch, the
@@ -100,12 +102,12 @@ export const BARQUE = {
     houses: [{ z0: -0.45, z1: 2.6, w: 1.5, h: 1.9, dog: true, door: true, doorH: 1.75 },
       { z0: 9.6, z1: 11.4, w: 1.0, h: 0.26, low: true },
       { z0: 23.0, z1: 24.4, w: 0.85, h: 0.22, low: true },
-      { z0: 31.8, z1: 38.8, w: 2.6, h: 2.1, ports: [33.0, 34.6, 36.2, 37.6], roofDark: true, door: true, doorH: 1.8, slide: false, flueZ: 38.2 },
+      { z0: 31.8, z1: 38.8, w: 2.6, h: 2.1, ports: [33.0, 34.6, 36.2, 37.6], portFit: true, roofDark: true, door: true, doorH: 1.8, slide: false, flueZ: 38.2 },
       { z0: 42.3, z1: 43.5, w: 0.9, h: 0.2, low: true }],
     // boxes (crew.js: where the walkers do not go, about the middle line): the breaks of the poop and the fo'c'sle head between their
     // ladders, the capstans, the windlass, the wheel's binnacle stands clear of the helm; ownFife: her fife rails are her own (barque.js)
     boxes: [{ x: 2.82, z0: POOP.z1 - 0.4, z1: POOP.z1 + 0.12 }, { x: 1.12, z0: FOC.z0 - 0.12, z1: FOC.z0 + 0.4 },
-      { x: 0.62, z0: 48.1, z1: 49.3 }, { x: 0.62, z0: 26.0, z1: 27.2 }, { x: 1.62, z0: 43.8, z1: 44.75 },
+      { x: 0.62, z0: 47.2, z1: 48.4 }, { x: 0.62, z0: 26.0, z1: 27.2 }, { x: 1.62, z0: 43.8, z1: 44.75 },
       { x: 1.2, z0: 29.0, z1: 30.25 }, { x: 1.2, z0: 40.4, z1: 41.6 }, { x: 1.2, z0: 17.6, z1: 18.8 }, { x: 0.9, z0: 6.4, z1: 7.4 }],
     ownFife: true, mastPaint: '#e2d2a6', mastSides: 14,
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
@@ -150,13 +152,14 @@ export function buildBarqueSprit(B, D, G, K) { buildSprit(B, D, G, K); }
 // Her deck gear, where it stands (boat frame, m). Everything here is drawn only: the walkers keep clear of it through rig.boxes.
 export const GEAR = {
   BUFF: '#e2d2a6',                 // her masts' paint (steel masts, buff)
-  capstans: [48.7, 26.6],          // on the fo'c'sle head, and on her main deck abaft the mainmast (r: the drum's)
+  catZ: 5.0,                       // her catheads, this far abaft her stem head
+  capstans: [47.8, 26.6],          // on the fo'c'sle head, and on her main deck abaft the mainmast (r: the drum's)
   capR: 0.34,
   windlass: { z: 44.25, half: 1.0 },   // the windlass at the break of the fo'c'sle (her cables go to it from the hawse pipes)
   poopLadder: [2.95, 3.75],        // x from and to of the ladders down from the poop (each side), and the fo'c'sle's
   focLadder: [1.25, 1.85],
-  wheel: { z: -3.85, r: 0.62 },    // the wheel over her rudder head, aft of the tiller; the binnacle to starboard of the helm
-  binnacle: [-0.75, -1.55],
+  wheel: { z: -3.85, r: 0.62 },    // the wheel over her rudder head, aft of the tiller; the binnacle to starboard, beside the helm's well
+  binnacle: [-1.25, -1.0],
   skids: [32.6, 37.9],             // the boats on skids over the midship house (z of the skids), each boat 5.6 m long
   boats: { x: 1.2, z0: 32.45, z1: 38.05, beam: 1.7, depth: 0.72 },
   doors: [32.6, 38.0],             // the midship house's side doors (z of their middles), 0.7 m wide and 1.8 m high
@@ -174,7 +177,7 @@ export function buildBarqueGear(B, D, RB, G, K) {
     barqueTop(RB, G, KB, i, m.square.top);
     buildDoubling(RB, G, KB, i, m.square.doubling, m.h - 0.1, 1.6);
   });
-  B.tag('barquecatheads'); D.tag('barquecatheads'); buildCatheads(B, G, K, G.bow - 5.0, 1.6);
+  B.tag('barquecatheads'); D.tag('barquecatheads'); buildCatheads(B, G, K, G.bow - GEAR.catZ, 1.6);
   buildDeckGear(B, D, G, K);
 }
 
@@ -222,19 +225,19 @@ function buildDeckGear(B, D, G, K) {
   };
   { // the poop's break: its breastrail across between the ladders, and a ladder down each side
     const z = P.z1, { yl, yh, xh } = brk(z, z - P.ramp, -1), L = GEAR.poopLadder, xr = L[0] - 0.12;
-    const pts = []; for (let k = 0; k <= 6; k++) pts.push([lerp(-xr, xr, k / 6), yh, z - 0.08]);
+    const pts = []; for (let k = 0; k <= 6; k++) pts.push([lerp(-xr, xr, k / 6), yh + 0.02, z - 0.08]);   // (the stanchions on the covering board's top)
     rail(pts, 0.95, 1);
-    for (const sx of [1, -1]) { rail([[sx * (L[1] + 0.12), yh, z - 0.08], [sx * (xh - 0.12), yh, z - 0.08]], 0.95, 1);
-      ladder(D, K, V(sx * (L[0] + L[1]) / 2, yh, z - 0.02), V(sx * (L[0] + L[1]) / 2, yl, z + 0.5), L[1] - L[0] - 0.1, 2, OAK); }
+    for (const sx of [1, -1]) { rail([[sx * (L[1] + 0.12), yh + 0.02, z - 0.08], [sx * (xh - 0.12), yh + 0.02, z - 0.08]], 0.95, 1);
+      ladder(D, K, V(sx * (L[0] + L[1]) / 2, yh, z + 0.045), V(sx * (L[0] + L[1]) / 2, yl, z + 0.5), L[1] - L[0] - 0.1, 2, OAK); }   // (its top against the bulkhead's face)
   }
   { // the fo'c'sle head: its break and breastrail, ladders, an open rail round it over the bulwark, a capstan on it
     const z = F.z0, { yl, yh, xh } = brk(z, z + F.ramp, 1), L = GEAR.focLadder, xr = L[0] - 0.12;
-    const pts = []; for (let k = 0; k <= 4; k++) pts.push([lerp(-xr, xr, k / 4), yh, z + 0.08]);
+    const pts = []; for (let k = 0; k <= 4; k++) pts.push([lerp(-xr, xr, k / 4), yh + 0.02, z + 0.08]);
     rail(pts, 0.95, 1);
-    for (const sx of [1, -1]) { rail([[sx * (L[1] + 0.12), yh, z + 0.08], [sx * (xh - 0.12), yh, z + 0.08]], 0.95, 1);
-      ladder(D, K, V(sx * (L[0] + L[1]) / 2, yh, z + 0.02), V(sx * (L[0] + L[1]) / 2, yl, z - 0.5), L[1] - L[0] - 0.1, 2, OAK); }
+    for (const sx of [1, -1]) { rail([[sx * (L[1] + 0.12), yh + 0.02, z + 0.08], [sx * (xh - 0.12), yh + 0.02, z + 0.08]], 0.95, 1);
+      ladder(D, K, V(sx * (L[0] + L[1]) / 2, yh, z - 0.045), V(sx * (L[0] + L[1]) / 2, yl, z - 0.5), L[1] - L[0] - 0.1, 2, OAK); }
     for (const sx of [1, -1]) {   // the rail round her head, on the cap rail, a metre over her fo'c'sle deck
-      const side = []; for (let k = 0; k <= 5; k++) { const zz = lerp(z + 0.08, G.bow - 1.6, k / 5); side.push([sx * (K.beamAt(zz) - 0.04 * dk), K.sheerAt(zz) + 0.02 * dk, zz]); }
+      const side = [], cz = G.bow - GEAR.catZ; for (let k = 0; k <= 5; k++) { let zz = lerp(z + 0.08, G.bow - 1.6, k / 5); if (Math.abs(zz - cz) < 0.6) zz = cz + Math.sign(zz - cz || 1) * 0.6; side.push([sx * (K.beamAt(zz) - 0.04 * dk), K.sheerAt(zz) + 0.02 * dk, zz]); }   // (each stanchion clear of the cathead)
       D.tag('barquerails');
       for (let k = 0; k < side.length; k++) { const [x, y, zz] = side[k], top = dy(zz) + 1.0; D.rod(V(x, y, zz), V(x, top, zz), 0.026, 0.026, C.trim, 5, true);
         if (k) { const [a, , c] = side[k - 1]; D.rod(V(a, dy(c) + 1.0, c), V(x, top, zz), 0.034, 0.034, C.trim, 5, true); } }
@@ -265,8 +268,9 @@ function buildDeckGear(B, D, G, K) {
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; D.box(2 * hw - 0.1, 0.05, 0.06, OAK, 0, y + 0.42 + Math.cos(a) * 0.27, z + Math.sin(a) * 0.27, a, 0, 0); }
     for (const sx of [1, -1]) {
       D.box(0.24, 0.95, 0.5, OAK, sx * (hw + 0.12), y + 0.475, z); D.box(0.3, 0.06, 0.56, OAK, sx * (hw + 0.12), y + 0.97, z);   // a bitt and its cap
-      D.geo(new THREE.CylinderGeometry(0.3, 0.36, 0.18, 10), IRON, D.at(sx * (hw + 0.36), y + 0.42, z, 0, 0, Math.PI / 2));   // the gypsy
-      D.rod(V(sx * (hw + 0.5), y + 0.42, z), V(sx * (hw + 0.55), y + 0.9, z - 0.55), 0.03, 0.025, IRON, 5, true);              // a brake lever
+      D.rod(V(sx * (hw - 0.05), y + 0.42, z), V(sx * (hw + 0.47), y + 0.42, z), 0.08, 0.08, IRON, 8, true);                     // the shaft through the bitt
+      D.geo(new THREE.CylinderGeometry(0.3, 0.36, 0.18, 10), IRON, D.at(sx * (hw + 0.33), y + 0.42, z, 0, 0, Math.PI / 2));   // the gypsy
+      D.rod(V(sx * (hw + 0.44), y + 0.42, z), V(sx * (hw + 0.55), y + 0.9, z - 0.55), 0.03, 0.025, IRON, 5, true);              // a brake lever
     }
     D.box(0.2, 1.0, 0.2, OAK, 0, y + 0.5, z + 0.42); D.box(0.1, 0.06, 0.3, IRON, 0, y + 0.72, z + 0.27);              // the pawl bitt and its pawl
   }
@@ -281,7 +285,9 @@ function buildDeckGear(B, D, G, K) {
       D.rod(V(c * 0.08, hy + s2 * 0.08, z + 0.14), V(c * (r + 0.16), hy + s2 * (r + 0.16), z + 0.14), 0.022, 0.016, C.trim, 4, true); }   // spokes and their handles
     const [bx, bz] = GEAR.binnacle, by = dy(bz);
     D.geo(new THREE.CylinderGeometry(0.16, 0.22, 1.0, 8), C.trim, D.at(bx, by + 0.5, bz));                       // the binnacle's pedestal
-    D.geo(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.brass, D.at(bx, by + 1.0, bz));  // its brass hood
+    D.geo(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.brass, D.at(bx, by + 0.97, bz));  // its brass hood
+    D.box(0.62, 0.04, 0.06, C.brass, bx, by + 0.92, bz);
+    D.geo(new THREE.CylinderGeometry(0.205, 0.17, 0.08, 10), C.brass, D.at(bx, by + 0.98, bz));                   // the hood's collar on the pedestal                                                          // the arms of the corrector spheres
     for (const sx of [1, -1]) D.geo(new THREE.SphereGeometry(0.075, 8, 6), '#3a5a3a', D.at(bx + sx * 0.3, by + 0.92, bz));   // the corrector spheres
   }
   // ── fife rails round her masts' feet, on her open deck: an open U before each mast, turned posts and a row of pins ──
@@ -300,7 +306,7 @@ function buildDeckGear(B, D, G, K) {
   for (const m of G.masts) for (const sx of [1, -1]) {
     const zc = K.mastZAt(m, dy(m.z)) - 0.9, z0 = zc - 1.2, z1 = zc + 1.2, x = (z) => sx * (K.deckEdge(z) - 0.14), y = (z) => dy(z) + 0.78;
     B.tag('barquepinrails');
-    B.box(0.18, 0.09, z1 - z0, OAK, x(zc), y(zc), zc);
+    B.rod(V(x(z0), y(z0), z0), V(x(z1), y(z1), z1), 0.08, 0.08, OAK, 4, true);   // (along her side, as her deck rises and narrows)
     for (const z of [z0 + 0.3, z1 - 0.3]) B.box(0.1, 0.78, 0.1, OAK, x(z), dy(z) + 0.39, z);
     D.tag('barquepinrails');
     for (let k = 0; k < 8; k++) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.rod(V(x(z), y(z) - 0.06, z), V(x(z), y(z) + 0.17, z), 0.018, 0.024, C.margin, 4, true); }
@@ -318,10 +324,10 @@ function buildDeckGear(B, D, G, K) {
     }
     // the boats on skids: two skids across the roof on chocks, a boat on each side of the middle, right way up under a cover
     const Bt = GEAR.boats, ry = top + 0.02 + 0.065, sy = ry + 0.28;
-    D.tag('barqueskids');
+    D.tag('barqueboats');   // (the boats and their skids, one piece)
     for (const z of GEAR.skids) { D.box(2 * (Bt.x + Bt.beam / 2) + 0.3, 0.14, 0.18, OAK, 0, sy - 0.07, z);
       for (const sx of [-1, 0, 1]) D.box(0.16, sy - 0.14 - ry, 0.16, OAK, sx * (Bt.x + Bt.beam / 2 - 0.1), (ry + sy - 0.14) / 2, z); }
-    for (const sx of [1, -1]) skidBoat(D, K, sx * Bt.x, sy + 0.02, Bt);
+    for (const sx of [1, -1]) skidBoat(D, K, sx * Bt.x, sy - 0.03, Bt);   // (her keel bedded on the skids)
   }
 }
 

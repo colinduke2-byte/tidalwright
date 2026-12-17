@@ -2069,7 +2069,8 @@ function buildBigFittings(B, G, glass, D) {
   // (a cleat is moved aft, clear of a shroud's foot on the deck)
   const shroudFeet = G.masts.filter((m) => !m.gaff0).flatMap((m) => { const f = unitChains(m); return f.chain.concat(f.chainAft).map((P) => [m.z + (P.z - MAST_Z) * m.s, Math.abs(P.x) * m.s]); });
   const cleatZ = (z) => { for (let i = 0; i < 6 && shroudFeet.some(([fz, fx]) => Math.abs(fz - z) < 0.2 && Math.abs(fx - deckEdge(z) + 0.12) < 0.12); i++) z -= 0.1; return z; };
-  B.tag('cleats'); for (const z of [-2.4, bow * 0.3, bow - 2.2].map(cleatZ)) for (const sx of [1, -1]) { const x = sx * (deckEdge(z) - 0.12); B.box(0.05, 0.05, 0.05, C.dark, x, dy(z) + 0.03, z); B.box(0.04, 0.03, 0.22, C.dark, x, dy(z) + 0.065, z); }
+  const cleatX = (z) => (HL.raised ? Math.min(deckEdge(z) - 0.12, Math.max(0, beamAt(z) - 0.075 * dk) - 0.1) : deckEdge(z) - 0.12);   // (a raised deck's low bulwark leans in over it)
+  B.tag('cleats'); for (const z of [-2.4, bow * 0.3, bow - 2.2].map(cleatZ)) for (const sx of [1, -1]) { const x = sx * cleatX(z); B.box(0.05, 0.05, 0.05, C.dark, x, dy(z) + 0.03, z); B.box(0.04, 0.03, 0.22, C.dark, x, dy(z) + 0.065, z); }
   B.tag('rails');
   { const z = -3.05 + sternD(), y = sheerAt(z), bx = beamAt(z) * 0.985 - 0.03, th = TAFF[G.tier];   // (sternD: on a counter, at its end)
     if (G.yacht) YACHT.sternRail(B, G, KIT, z, bx);   // (a low varnished rail on her counter, under the tiller)
@@ -2329,7 +2330,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit
     const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.51];   // (the sloop: clear of the helm's feet and the foot grating, whose front edge is at z -1.48)
     const bn = ze.map((q) => cockpitBench(G, KIT, q)); if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat, against its backrest)
-    const e = Math.min(...ze.map(deckEdge)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
+    const e = Math.min(...ze.map(deckEdge)) - (G.barque ? 0.17 : 0.06) - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };   // (the barque: her counter's bulwark, drawn station to station, stands inside the curve there)
     if (up.livewell) { B.tag('livewell'); D.tag('livewell');
       const [xo, y, zc, ww = 0.36] = fit(0.44), dz = t ? 0.62 : 0.5;
       B.box(ww, 0.34, dz, '#2a7fa6', xo, y + 0.17, zc); B.box(ww + 0.03, 0.04, dz + 0.03, '#f4f1ea', xo, y + 0.36, zc); D.box(ww * 0.45, 0.012, dz * 0.48, '#7fd3e8', xo, y + 0.385, zc);
@@ -3353,7 +3354,7 @@ function buildPartTiers(B, D, G, up, glass) {
     const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.51 + (dz - 0.5) / 2, 0.36, dz];   // (the aft face stays 0.26 m forward of z, clear of the helm's foot grating: the feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
       const za = Math.max(z - dz / 2, -2.03), zf = z + dz / 2, zc = (za + zf) / 2, d = zf - za;   // (a long chest keeps its aft end 0.12 m forward of the seated helmsman's group at z -2.15: his hip and elbow reach out over the bench; its forward end stays put)
       const bn = [cockpitBench(G, KIT, za), cockpitBench(G, KIT, zf)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, zc, ww, d]; }   // (on the cockpit seat)
-      const e = Math.min(deckEdge(za), deckEdge(zf)) - (G.barque ? 0.1 : 0.06) - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(zc), zc, ww, d]; };   // (the barque: 4 cm more, her bulwark leans out and the lid and rim brushed its inner face)
+      const e = Math.min(deckEdge(za), deckEdge(zf)) - (G.barque ? 0.17 : 0.06) - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(zc), zc, ww, d]; };   // (the barque: 4 cm more, her bulwark leans out and the lid and rim brushed its inner face)
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
       const best = lv('livewell') > 2, dz0 = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww, dz] = fit(0.48, dz0);
       B.box(ww, h, dz, best ? C.trim : '#2a7fa6', xo, y + h / 2, zc);
