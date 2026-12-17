@@ -142,7 +142,14 @@ await ev(async () => {
   // a rendered hash of the scene through each of them (the same target, the same frame)
   const THREE = await import('three'), rt = new THREE.WebGLRenderTarget(240, 135), px = new Uint8Array(240 * 135 * 4);
   const hash = (c) => { c.updateMatrixWorld(); tw.renderer.setRenderTarget(rt); tw.renderer.render(tw.scene, c); tw.renderer.readRenderTargetPixels(rt, 0, 0, 240, 135, px); tw.renderer.setRenderTarget(null); let v = 2166136261; for (let i = 0; i < px.length; i++) v = Math.imul(v ^ px[i], 16777619); return (v >>> 0).toString(16); };
-  window.__pair = { cur, ref, diff() { const w = worst; worst = 0; return w; }, hashes() { return [hash(cur.c), hash(ref.c)]; } };
+  // The first draw of a view after the test moves the player (the game itself does not draw here: noRender) links that place's
+  // programs and uploads its geometry, and on software GL that first frame does not always come out as the next ones do, whatever
+  // the camera. So the place is drawn once first through this file's camera (`first`: its hash, and what that draw linked and
+  // uploaded), then each camera is hashed, and this file's again: the scene must be steady (a === again), the cameras equal (a === b).
+  const info = () => { const i = tw.renderer.info; return [i.programs.length, i.memory.geometries, i.memory.textures]; };
+  window.__pair = { cur, ref, diff() { const w = worst; worst = 0; return w; },
+    hashes() { const i0 = info(), f = hash(cur.c), i1 = info(), a = hash(cur.c), b = hash(ref.c), again = hash(cur.c);
+      return { a, b, again, first: { hash: f, programs: i1[0] - i0[0], geometries: i1[1] - i0[1], textures: i1[2] - i0[2] } }; } };
 }).catch((e) => { throw new Error('could not load camera.js at ' + REF + ': ' + e.message); });
 
 const deckBoat = (tier) => ev(async (tier) => {
@@ -219,10 +226,11 @@ for (const v of VIEWS) {
     else { __twTeleport(1830, -1160, 'dive', -4, 0.4, v.pitch); c.reset(0.4, v.pitch); c.settle(); }
     P.diff();
     for (let i = 0; i < 60; i++) { if (i % 3 === 0) c.turn(0.02, 0); tw.advance(1 / 30); }
-    const d = P.diff(), [hc, hr] = P.hashes();
-    return { mode: tw.player.mode, d, hc, hr };
+    const d = P.diff(), H = P.hashes();
+    return { mode: tw.player.mode, d, ...H };
   }, v);
-  ok(`${v.name}: the same view as camera.js at ${REF} (pose every frame, rendered hash)`, r.d === 0 && r.hc === r.hr, `mode ${r.mode}, largest pose difference ${r.d}, hashes ${r.hc} ${r.hr}`);
+  ok(`${v.name}: the same view as camera.js at ${REF} (pose every frame, rendered hash)`, r.d === 0 && r.a === r.b && r.a === r.again,
+    `mode ${r.mode}, largest pose difference ${r.d}, hashes ${r.a} ${r.b} (again ${r.again}; the place's first draw ${r.first.hash}: +${r.first.programs} programs, +${r.first.geometries} geometries, +${r.first.textures} textures)`);
 }
 
 console.log('console errors:', h.errors.length); for (const e of h.errors.slice(0, 10)) console.log('  ' + e);
