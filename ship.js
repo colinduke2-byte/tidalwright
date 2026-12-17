@@ -1813,13 +1813,14 @@ for (const G of RIG) {
       if (m.draw) { m.sailCut = { gaff: m.gaff, gam: m.gam, boom: m.boom }; Object.assign(m, m.draw); if (m.draw.h) { m.top = m.y + m.h * Math.cos(m.rake); m.topZ = m.z - m.h * Math.sin(m.rake); } }
     } else { if (!m.top) m.top = m.y + (MAST_TOP - BOOM_Y) * m.sy; m.topZ = m.z; }
   }
-  // The deck for crew.js: stations, deck height, half width inside the rail; deck houses to walk round.
+  // The deck for crew.js: stations, deck height, half width inside the rail; deck houses to walk round. top (boat-space y, m):
+  // the house's roof with its hatch and trim, the masthead; camera.js keeps the on-deck lens out of them (crew.js ignores it).
   // (W, the half breadth the crew walk in, is the sailing lines' and stays as it was: shipyard.js sizes her beam from it)
   HL = G.lines; const W = G.lines.Z.map((z) => +deckEdge(z).toFixed(3));
   if (G.tier && !G.small && !G.cat && !G.yacht) { G.lines0 = G.lines; G.lines = shapeLines(G, G.lines0); }
   HL = G.lines;
   G.deck = { Z: G.lines.Z.slice(), Y: G.lines.Z.map((z) => +deckHeight(z).toFixed(3)), W,
-    zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })).concat(G.boxes || []) };
+    zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25, top: +((h.top ?? deckHeight((h.z0 + h.z1) / 2) + h.h) + 0.16).toFixed(3) })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22, top: +m.top.toFixed(3) }; })).concat(G.boxes || []) };
   if (G.small) G.deck = smallDeck(G);
   G.deck.rail = railTable(G);
   if (!G.small) G.deck.cap = capTable(G);   // (the open boats row from their own rowlocks: boat.rowGeom)

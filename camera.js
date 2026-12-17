@@ -61,6 +61,10 @@ const UP_DECK = 0.45, UP_SEA_MIN = 0.3, UP_GROUND_MIN = 0.25;
 // most (the lower third; the frame's half height is 19 degrees); UP_O_LO: how far above the centre it may start. The subject:
 // the deck's centre (UP_DECK_H m over her origin, times the boat's scale), the head (on foot, swimming).
 const UP_FRAME = 0.6, UP_O_END = 0.21, UP_O_LO = -0.07, UP_DECK_H = 1, UP_HEAD_FOOT = 1.5, UP_HEAD_SWIM = 0.25;
+// Aboard (mode 'crew') and looking up, the low boom would end inside a deckhouse, a mast or outside her rail below its top: the
+// boom stops DECK_PAD m short of them (boat.deckSolid: ship.js's deck boxes with their tops, and her rail), never nearer the look
+// point than DECK_MIN m. A box with no top of its own (a tender on chocks, a basket) stands DECK_LOW m over the deck.
+const DECK_PAD = 0.15, DECK_MIN = 0.5, DECK_LOW = 0.6;
 const ESC_GUARD = 300;                // ms after the mouse is released by Esc during which that same Esc is still swallowed
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -271,7 +275,40 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     }
     return false;
   }
-  const free = (x, y, z) => y > world.groundAt(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && inBox(x, y, z));
+  // Aboard: her deck boxes (houses, masts, deck cargo) and the space outside her rail below its top, in boat space (+x port,
+  // +z bow, y up from her origin), riding her heel and pitch. deckFrame() takes her pose once a frame; inDeck() then tests a point.
+  let deckBoom = false, deckD = null;
+  const dQ = new THREE.Quaternion(), dP = new THREE.Vector3(), dL = new THREE.Vector3();
+  const table = (Z, A, z) => { if (z <= Z[0]) return A[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return lerp(A[i - 1], A[i], (z - Z[i - 1]) / (Z[i] - Z[i - 1])); return A[A.length - 1]; };
+  let railX = 0, railY = 0;
+  function railAt(R, z) {   // railX, railY: the half breadth and the top of her rail at z (rows [z, x, y], stern to stem)
+    let a = R[0], b = R[0], t = 0;
+    if (z >= R[R.length - 1][0]) a = b = R[R.length - 1];
+    else if (z > R[0][0]) for (let i = 1; i < R.length; i++) if (z <= R[i][0]) { a = R[i - 1]; b = R[i]; t = (z - a[0]) / (b[0] - a[0]); break; }
+    railX = lerp(a[1], b[1], t); railY = lerp(a[2], b[2], t);
+  }
+  function deckFrame() {
+    const g = boat.group; deckD = boat.deckSolid && g ? boat.deckSolid : null;
+    if (deckD) { dP.copy(g.position); dQ.copy(g.quaternion).invert(); }
+    return !!deckD;
+  }
+  function inDeck(x, y, z) {
+    const D = deckD; dL.set(x - dP.x, y - dP.y, z - dP.z).applyQuaternion(dQ);
+    const lx = dL.x, ly = dL.y, lz = dL.z, ax = Math.abs(lx), dy = table(D.Z, D.Y, lz);
+    if (ly < dy - 0.3) return false;   // under her deck (the sea and the floors are the other checks' business)
+    const B = D.boxes;
+    for (let i = 0; i < B.length; i++) {
+      const b = B[i];
+      if (ax < b.x + DECK_PAD && lz > b.z0 - DECK_PAD && lz < b.z1 + DECK_PAD && ly < (b.top ?? dy + DECK_LOW) + DECK_PAD) return true;
+    }
+    const R = D.rail;
+    if (R && R.length > 1) {
+      railAt(R, lz);
+      if ((ax > railX - DECK_PAD || lz < D.Z[0] + DECK_PAD || lz > D.Z[D.Z.length - 1] - DECK_PAD) && ly < railY + DECK_PAD) return true;
+    }
+    return false;
+  }
+  const free = (x, y, z) => y > world.groundAt(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && inBox(x, y, z)) && !(deckBoom && inDeck(x, y, z));
   function clearFraction(p, c, n) {
     let buried = true, lastOk = 0;
     const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
@@ -522,7 +559,15 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       boxBoom = true; const cb = clearFraction(pivotS, camPos, 12); boxBoom = false;
       if (cb < clear) clear = Math.max(cb, Math.min(1, 0.8 / boom));
     }
+    // aboard and looking up: not through her deckhouses, masts or rails. The boom eases in and out as everywhere, but never past
+    // the first one it meets (so the lens is never inside one while it eases).
+    let deckCap = 1;
+    if (u > 0 && mode === 'crew' && deckFrame()) {
+      deckBoom = true; const cd = clearFraction(pivotS, camPos, 24); deckBoom = false;
+      if (cd < 1) { deckCap = Math.max(cd, Math.min(1, DECK_MIN / boom)); clear = Math.min(clear, deckCap); }
+    }
     if (first) pull = clear; else pull += (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5));
+    if (pull > deckCap) pull = deckCap;
     if (u > 0) { if (pull < 0.999) camPos.sub(pivotS).multiplyScalar(pull).add(pivotS); }
     else if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
     if (first) { base.copy(camPos); first = false; }
@@ -661,6 +706,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       forceFallback() { pending = 1; everLocked = false; lockFail(); },
       escRelease() { forced = false; setCaptured(false, false); },   // as if Esc had released the mouse
       pivot: pivotS, clearFraction, diveBlocked, diveClear,
+      /** Tests: is (x, y, z) inside her deck boxes or outside her rail below its top (with the camera's margin)? */
+      inDeck(x, y, z) { return deckFrame() && inDeck(x, y, z); },
       get dive() { return { uw, pull: dPull, tight: dTight, dist: dDistS, pitch: dPitchS, pitchDive, roll: dRoll, under, sea: dSea }; },
     },
   };

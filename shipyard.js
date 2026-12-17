@@ -551,6 +551,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     }
     boat.boardReach = rec.up.platform ? Math.max(BOARD_REACH[rec.up.platform], TIERS[rec.tier].boardReach || 0) : TIERS[rec.tier].boardReach;             // player.js: how close a swimmer must be to climb aboard
     boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on
+    boat.deckSolid = RIG[rec.tier].deck;                                     // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
     boat.carries = TIERS[rec.tier].carries ? { n: TIERS[rec.tier].carries, name: TIERS[rec.tier].name } : null;   // crew.js: how many people she takes (Phase 12 task 3.3; null: as before)
     if (setDeck) setDeck(boat.deck); else import('./crew.js').then((m) => { setDeck = m.setDeck || (() => {}); setDeck(boat.deck); }).catch(() => {});
     pilot.on = false;

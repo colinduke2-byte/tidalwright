@@ -3355,3 +3355,22 @@ Co-op with four players in the cold north (docs/PHASE13.md row 3.5). Two new tes
   (a seeded run of the boats' positions on five days is identical before and after).
 - Test: coral-coop-node.mjs section 5b (four players on days 9, 2, 40 and 300 see the boats in the same places; fails without the fix).
 - Checked for the same pattern in the region packages: none other (regions/coral/stones.js `state.g.day` is a per-player find record).
+
+## Small fixes: region warm list, deck camera clearance (wip/smallfix)
+- **Far shadow depth and water rings warmed on arrival.** index.html's region `shared` warm list (regions/loader.js adds it to every
+  region's warm list) now also has `farShadow.warm()` (the `packDepthToRGBA` depth pass) and pelagic.js's `tw-ripples` mesh. A page
+  that had not drawn them at home (rendering off until arrival, as the frozen region tests and the north animal shows run) linked
+  both on first use in the region: probe at the Herring Grounds and the coral approach, warming each again 3 s after arrival added
+  1 and 1 program on main, 0 and 0 with the change. Home is untouched (the list is only used for regions).
+- Still open: in that rendering-off start, three near shadow-map `depth` programs (three's own depth material variants for some
+  northern casters) link on the first drawn frames in the north. Not on any warm list; with rendering on they link at sea.
+- **Deck camera clearance (camera.js).** Aboard (mode 'crew') and looking up, the boom is cast from the look point to the lens
+  against her deck boxes (ship.js deck.boxes, which now carry `top`: a house's roof with its hatch, a masthead) and the space outside
+  her rail below its top (deck.rail), all in boat space riding her heel; shipyard.js sets `boat.deckSolid` (the sloop's too). On a hit
+  the boom stops 0.15 m short (never nearer than 0.5 m); it eases as every boom does, but is never let past the hit. Pitch 0 and up,
+  the helm, ashore and swimming are untouched.
+- Tests: tests/cam/freelook.mjs (--deck-only for this part): sloop, cutter, three-master, four spots each, a full turn at the lowest
+  pitch: never in a box or past the rail (the old camera: 587 such frames); in one page, fresh cameras from this camera.js and from
+  d029604 give bit-identical poses and equal rendered hashes in eleven default and looking-up views.
+- Left for Colin's PC: the feel. With a house right behind you the lens comes in to the head (the head fills a corner of the view
+  at -0.6 rad), where before it saw through the house's walls.
