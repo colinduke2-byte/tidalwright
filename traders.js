@@ -558,7 +558,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     const mineN = () => {
       if (otherN) otherN();
       cand = nearest();
-      if (cand >= 0 && (!player.prompt || player.prompt === 'E leave the helm' || player.prompt === 'E jump overboard')) player.prompt = promptOf(cand); else if (cand >= 0 && player.prompt !== promptOf(cand)) cand = -1;
+      if (cand >= 0 && (!player.prompt || player.prompt === 'E leave the helm' || player.prompt === 'E jump overboard' || player.prompt === 'E climb down the ladder')) player.prompt = promptOf(cand); else if (cand >= 0 && player.prompt !== promptOf(cand)) cand = -1;
     };
     const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
     Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });

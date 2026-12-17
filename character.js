@@ -1537,6 +1537,19 @@ const K_CLIMB = {
   squat: crouch(1.5, { pitch: 0.42, chX: 0.15, aLx: -0.7, aRx: -0.7, aLz: 0.3, aRz: -0.3, eL: -0.7, eR: -0.7, nkX: -0.3 }),
   stand: mk({}), seat: K_HOP.seat,
 };
+// Up a boarding ladder or a ship's side steps (ladders.js, player.js 'ladder' and 'stairs'): u 0..0.2 in the water reaching
+// for it, 0.2..0.8 on it (three steps a hand and a foot at a time, so a friend's copy of the move, which knows only u, climbs
+// alike), then over her rail and onto the deck. The root is the feet on the rung (in the water: the swimmer's root).
+const LADDER_U = [0.2, 0.8], LADDER_STEPS = 3;
+function ladderPose(P, u, stairs) {
+  const s = Math.sin((u - LADDER_U[0]) / (LADDER_U[1] - LADDER_U[0]) * LADDER_STEPS * TAU), a = Math.max(0, s), b = Math.max(0, -s);
+  if (stairs) Object.assign(P, REST, { pelvisY: 0.8, pitch: 0.16, chX: 0.06, nkX: 0.1, lLx: -0.95 * a, kL: 0.12 + 1.25 * a, fL: 0.25 * a, lRx: -0.95 * b, kR: 0.12 + 1.25 * b, fR: 0.25 * b,
+    aLx: 0.35 * b - 0.3 * a, aRx: 0.35 * a - 0.3 * b, aLz: 0.22, aRz: -0.22, eL: -0.45, eR: -0.45, gL: 0.6, gR: 0.6 });
+  else Object.assign(P, REST, { pelvisY: 0.72, pitch: 0.14, chX: 0.05, nkX: -0.3, lLx: -0.35 - 0.75 * a, kL: 0.45 + 1.0 * a, fL: 0.3, lRx: -0.35 - 0.75 * b, kR: 0.45 + 1.0 * b, fR: 0.3,
+    aLx: -2.2 - 0.45 * a + 0.2 * b, aRx: -2.2 - 0.45 * b + 0.2 * a, aLz: 0.28, aRz: -0.28, eL: -0.75 + 0.45 * a, eR: -0.75 + 0.45 * b, gL: 1, gR: 1 });
+  return P;
+}
+const K_LADDER = mk({});   // (scratch for ladderPose)
 const TREAD_Y = -0.41;      // treading water: the hips this far below the swimmer's root (which rides 0.1 m under the surface), so the chin clears the water (2 cm higher for the bigger head)
 const DUCK_AUTO = 0.55;     // s: the length of a duck-dive (player.js DUCK_TIME), for other players
 /** Fin rhythm under water at a cruise: kick, kick, glide. 0 while kicking, up to 1 in the middle of the glide (one glide every two kick cycles). */
@@ -1941,6 +1954,19 @@ export function createAnimator(rig) {
       track(climbKeys, T_CLIMB, u);
       return 'climb';
     }
+    if (T.kind === 'ladder' || T.kind === 'stairs') {
+      const stairs = T.kind === 'stairs', end = T.toSeat ? K_CLIMB.seat : K_CLIMB.stand;
+      if (u < LADDER_U[0]) {   // in the water: reach for it, then onto it (on the stairs: a hand on the platform, up onto it)
+        ladderPose(K_LADDER, LADDER_U[0], stairs);
+        if (u < 0.14) track(climbKeys, T_CLIMB, u); else mixP(K_CLIMB.hang, K_LADDER, sstep((u - 0.14) / (LADDER_U[0] - 0.14)));
+      } else if (u <= LADDER_U[1]) setP(ladderPose(K_LADDER, u, stairs));
+      else {                   // over her rail: a leg over and down onto the deck
+        ladderPose(K_LADDER, LADDER_U[1], stairs);
+        const over = stairs ? K_HOP.tuck : K_CLIMB.mantle, f = (u - LADDER_U[1]) / (1 - LADDER_U[1]);
+        if (f < 0.4) mixP(K_LADDER, over, sstep(f / 0.4)); else if (f < 0.75) mixP(over, K_CLIMB.squat, sstep((f - 0.4) / 0.35)); else mixP(K_CLIMB.squat, end, sstep((f - 0.75) / 0.25));
+      }
+      return 'climb';
+    }
     if (T.kind === 'dive') { diveKeys[0] = T.fromSeat ? K_HOP.seat : K_HOP.stand; track(diveKeys, T_DIVE, u); return 'hop'; }
     hopKeys[0] = T.fromSeat ? K_HOP.seat : K_HOP.stand; hopKeys[5] = T.toSeat ? K_HOP.seat : K_HOP.stand;
     track(hopKeys, T_HOP, u);
@@ -2035,6 +2061,9 @@ export function createAnimator(rig) {
         if (w > 0) {
           gL.copy(S.transit.edge); gR.copy(S.transit.edge); wantL = wantR = w; world = 3;
         }
+      } else if (S.transit.kind === 'ladder' && S.transit.edge && S.transit.edgeR) {   // hands on the ladder's rails (player.js: a rung's ends above the feet)
+        const u = S.transit.u, w = sstep((u - 0.1) / 0.1) * (1 - sstep((u - 0.84) / 0.08));
+        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); wantL = wantR = w; world = 3; }
       }
     } else if (seated) {
       if (S.mode === 'helm' && S.tiller) { if ((S.tillerSide ?? -1) > 0) { gL.copy(S.tiller); wantL = 1; world = 1; } else { gR.copy(S.tiller); wantR = 1; world = 2; } }
@@ -2217,7 +2246,7 @@ export function createAnimator(rig) {
     st.peakHs = Math.max(water ? 0 : hs, st.peakHs - dt * 6); st.stopT += dt;
     if (!water && grounded && hs < 0.8 && st.peakHs > 2.4 && st.stopT > 0.75) { st.stopT = 0; st.stopAmp = clamp((st.peakHs - 1.6) / 4, 0.3, 1); st.peakHs = 0; }
     // climbing out of the water: shake it off
-    const climbing = !!S.transit && S.transit.kind === 'climb';
+    const climbing = !!S.transit && (S.transit.kind === 'climb' || ((S.transit.kind === 'ladder' || S.transit.kind === 'stairs') && !S.transit.down));
     if (st.wasClimb && !S.transit && !water) react('shake');
     st.wasClimb = climbing;
     // the idle bank: standing still for a while, something from the bank (see context and pickFidget)
@@ -2250,7 +2279,7 @@ export function createAnimator(rig) {
     // wet: soaked at once in the water (to the chest when wading deep), dry again in about 40 s
     // and wet through in the rain over about a minute (to 0.25 in a shower, 0.9 in a downpour), drying slowly while it rains
     const rainCap = 0.25 + 0.65 * st.rain;
-    if (water || (S.transit && S.transit.kind === 'climb')) st.wet = Math.min(1, st.wet + dt * 3);
+    if (water || (S.transit && (S.transit.kind === 'climb' || S.transit.kind === 'ladder' || S.transit.kind === 'stairs'))) st.wet = Math.min(1, st.wet + dt * 3);
     else if (st.rain > 0.05 && st.wet < rainCap) st.wet = Math.min(rainCap, st.wet + dt * st.rain / 45);
     else st.wet = Math.max(st.wet - dt / (st.rain > 0.05 ? 90 : 40), Math.min(st.wet, 0));
     rig.setWet(st.wet);
@@ -2300,7 +2329,7 @@ export function createAnimator(rig) {
     // feet on what is under them (S.ground or S.groundN): hips down to the lower foot, legs by IK, soles to the surface
     fp.update(dt, S, group === 'ground' && base !== 'air' && st.air < 0.3 && !water && !S.transit);
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
-    const gearOn = water || (S.transit && (S.transit.kind === 'climb' && S.transit.u < 0.75));
+    const gearOn = water || (S.transit && ((S.transit.kind === 'climb' || S.transit.kind === 'ladder' || S.transit.kind === 'stairs') && S.transit.u < 0.75));
     if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; if (rig.setSuit) rig.setSuit(!!gearOn); }   // the bathing costume, if the look has one
     rig.inDive = mode === 'dive';
     const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)

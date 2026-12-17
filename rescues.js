@@ -493,7 +493,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const mineN = () => {
       if (otherN) otherN();
       action = nowAction();
-      if (action && (player.prompt === 'E jump overboard' || player.prompt === 'E leave the helm' || !player.prompt || (isGuest() && !/^E /.test(player.prompt)))) player.prompt = ACT[action];   // a guest on deck: over crew.js's "Ana has the helm"
+      if (action && (player.prompt === 'E jump overboard' || player.prompt === 'E climb down the ladder' || player.prompt === 'E leave the helm' || !player.prompt || (isGuest() && !/^E /.test(player.prompt)))) player.prompt = ACT[action];   // a guest on deck: over crew.js's "Ana has the helm"
       else if (action && player.prompt !== ACT[action]) action = null;
     };
     const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer

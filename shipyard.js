@@ -38,6 +38,7 @@ import { BARQUE } from './barque.js';   // the four-masted barque's shipyard ent
 import { OUTRIGGER } from './outrigger.js';   // the reef outrigger (Phase 12 task 1.6): her numbers, slots and handling
 import { FJORDBOAT } from './fjordboat.js';   // the fjord boat (Phase 13 task 1.5): the same
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
+import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
@@ -534,7 +535,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     }
     applyTune(boat, rec.tier, rec.up); applyWear();
     const lad = boat.group.getObjectByName('tw-ladder');   // player.js's boarding ladder: aft of the name plate, whose length grows with the boat (it hid the first letters of the bigger boats' names)
-    if (lad) lad.position.x = rec.tier ? 0.44 * (1 + 0.22 * (RIG[rec.tier].like ?? rec.tier)) + 0.22 : 0.5;
+    if (lad) lad.position.x = 0.5;   // (the sloop's alone now: ladders.js hangs every other boat's own)
     plan = createSailPlan(boat, rec.tier);
     boat.plan = plan;                                                        // crew.js: the sail groups are crew stations
     if (plan) { const wl = effLv('winch', rec.up.winch | 0); plan.auto = wl >= 2; plan.autoRate = wl >= 3 ? 0.8 : 0.4; plan.followReef(boat.reef); }
@@ -544,7 +545,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const G = RIG[rec.tier], small = !!G.small, mc = boat.debug.mainClear, gear = boat.debug.gear;
       if (mc) { if (!mc.base) mc.base = { boom: mc.boom, fit: mc.fit };
         mc.boom = G.clear === 'free' ? (a) => a : mc.base.boom; mc.fit = G.clear === 'free' ? (mesh) => sailNormals(mesh) : mc.base.fit; }   // an unstayed mast: nothing for the boom or the cloth to lie against
-      boat.group.traverse((o) => { if (o.name === 'tw-ladder') { o.visible = !small; o.position.y = 0.78 + (G.lift || 0); } });   // (up to her higher deck on the brigantine)   // her gunwale is low enough to climb over
+      boat.group.traverse((o) => { if (o.name === 'tw-ladder') { o.visible = rec.tier === 0; o.position.y = 0.78; } });   // the sloop's own swim ladder; the other boats' are ladders.js's
       if (gear && gear.anchor) gear.anchor.scale.setScalar(G.small === 'dinghy' ? 0.55 : small ? 0.75 : 1);
       boat.rowGeom = small ? RIG[rec.tier].locks : undefined;                // rowing.js: where her rowlocks are, how long her oars
       boat.helmY = small || G.lift ? model.captain.position.y + 0.02 : undefined;   // (G.lift: the brigantine's helm stands higher with her deck)      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
@@ -554,6 +555,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     boat.deckSolid = RIG[rec.tier].deck;                                     // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
     boat.carries = TIERS[rec.tier].carries ? { n: TIERS[rec.tier].carries, name: TIERS[rec.tier].name } : null;   // crew.js: how many people she takes (Phase 12 task 3.3; null: as before)
     if (setDeck) setDeck(boat.deck); else import('./crew.js').then((m) => { setDeck = m.setDeck || (() => {}); setDeck(boat.deck); }).catch(() => {});
+    fitBoarding(boat, model, { G: RIG[rec.tier], tierId: TIERS[rec.tier].id, deck: boat.deck, up: rec.up, helmY: boat.helmY ?? 0.8 });   // her boarding ladders and the climbs over them (player.js); the sloop's waits for crew.js's deck (ensureBoarding)
     pilot.on = false;
     hud.dirty = true;
   }

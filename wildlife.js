@@ -1384,7 +1384,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const A = D().res.active; if (!A || work || mode() === 'guest' || player.indoors) return;
     if (!reachTo(A).ok) return;
     const p = player.prompt || '';
-    if (p && p !== 'E jump overboard' && p !== 'E step ashore' && p !== 'E board the boat' && p !== 'E leave the helm') return;   // a seat, the hatch or a fitting comes first (the animal beats leaving the helm)
+    if (p && p !== 'E jump overboard' && p !== 'E climb down the ladder' && p !== 'E step ashore' && p !== 'E board the boat' && p !== 'E leave the helm') return;   // a seat, the hatch or a fitting comes first (the animal beats leaving the helm)
     myPrompt = promptFor(A); player.prompt = myPrompt;
   };
   const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer

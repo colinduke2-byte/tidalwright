@@ -31,7 +31,7 @@
 //     rf  0|1|2  fish phase while fighting: 0 rest, 1 tell, 2 run
 //     bx by bz   bobber position (2 decimals), sent while rs is 2..8 (y matters in flight and retract; it is
 //                recomputed from the water surface the rest of the time)
-//     tk  int    scripted move in progress (player.animState): 1 hop, 2 dive, 3 climb, 4 tumble; +8 if it starts seated,
+//     tk  int    scripted move in progress (player.animState): 1 hop, 2 dive, 3 climb, 4 tumble, 5 ladder, 6 stairs; +8 if it starts seated,
 //                +16 if it ends seated.  tu 0..1: how far through it is (2 decimals)
 //     ar  1      in the air (a jump or a fall) while m is 'walk'
 //     kn  0..1   just knocked overboard: spluttering, falling to 0
@@ -81,7 +81,7 @@ const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
 const T = 0, X = 1, Y = 2, Z = 3, F = 4, VX = 5, VZ = 6;                // interpolated
 const C = 7, RT = 8, BX = 9, BY = 10, BZ = 11, TU = 12, KN = 13;        // interpolated
 const M = 14, TOOL = 15, SEAT = 16, SN = 17, SX = 18, SY = 19, SZ = 20, SV = 21, SR = 22, RS = 23, RF = 24, TK = 25, AIR = 26, GEAR = 27, HL = 28, HAS = 29;   // discrete
-const KINDS = [null, 'hop', 'dive', 'climb', 'tumble'], KIND_IX = { hop: 1, dive: 2, climb: 3, tumble: 4 };
+const KINDS = [null, 'hop', 'dive', 'climb', 'tumble', 'ladder', 'stairs'], KIND_IX = { hop: 1, dive: 2, climb: 3, tumble: 4, ladder: 5, stairs: 6 };   // (5, 6: up or down a boarding ladder or a ship's side steps, ladders.js)
 
 const MODES = { walk: 0, swim: 1, dive: 2, helm: 3, crew: 4 };
 const TOOLS = { spear: 1, rod: 2, camera: 3, 'camera-up': 4 };   // camera: photocam.js, in the hand (3) or at the eye (4)

@@ -219,7 +219,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   // ── E and the prompt (chained like traders.js and nightfish.js; cabins.js wraps this) ──
   const P_LOWER = 'E lower the ship\'s boat', P_HOIST = 'E hoist the ship\'s boat aboard';
-  const plain = (p) => !p || p === 'E jump overboard' || p === 'E leave the helm' || p === 'E step ashore';
+  const plain = (p) => !p || p === 'E jump overboard' || p === 'E climb down the ladder' || p === 'E leave the helm' || p === 'E step ashore';
   if (player) {
     let otherI = player.onInteract || null, otherN = player.onNear || null;
     const mineI = (t) => {
