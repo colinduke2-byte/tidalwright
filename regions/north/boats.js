@@ -27,6 +27,7 @@ import * as S from '../../shore.js';
 import { frameBudget } from '../../lod.js';
 import { FJORDBOAT as O } from '../../fjordboat.js';
 import { FJORD, SKERRIES, ISLANDS } from './layout.js';
+import { sharedDay } from '../../net.js';   // Phase 13 (3.5): a co-op guest reads the clock on the host's day
 
 export const DAY = 1200;   // s in a game day (state.js DAY_SECONDS)
 export const TUNE = {
@@ -220,7 +221,7 @@ export function installBoats(ctx = {}) {
   const { scene = null, camera = null, state = null, ocean = null } = ctx;
   const kit = ctx.boatKit && typeof ctx.boatKit.build === 'function' ? ctx.boatKit : null;
   let tNow = 0, hidden = false, disposed = false;
-  const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (state.g.day - 1) * DAY + state.g.time
+  const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (sharedDay(ctx.net, state.g.day, state.g.time, DAY) - 1) * DAY + state.g.time
     : ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : tNow);
   const boats = BOATS.map((B, i) => ({ B, i, x: 0, z: 0, yaw: 0, moving: false, far: {}, shown: null, visible: false, w: {}, d: 1e9, near: null, noNear: false, nearOn: false, job: null }));
   const order = boats.slice(), wo = {};

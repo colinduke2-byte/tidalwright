@@ -41,6 +41,7 @@ import { mulberry, N, clamp, sm, mix, TAU } from './islands/common.js';
 import * as S from './shore.js';
 import { frameBudget } from './lod.js';
 import { tidePhase, TIDE_PERIOD } from './tides.js';
+import { sharedDay } from './net.js';   // Phase 13 (3.5): a co-op guest reads the clock on the host's day
 
 export const DAY = 1200, HOUR = 50;   // s of game time in a day and an hour (state.js DAY_SECONDS)
 export const FALL = 5;                // s a calving slab takes to topple into the water
@@ -432,7 +433,7 @@ export function installIce(ctx = {}) {
   const seabed = typeof pkg.seabed === 'function' ? pkg.seabed : () => -100;
   const clk = createIceClock(ice, seabed), B = ice.bergs, F = ice.fjord, W = ice.front.calving.wave;
   let tNow = 0, hidden = false, disposed = false;
-  const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (state.g.day - 1) * DAY + state.g.time
+  const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (sharedDay(ctx.net, state.g.day, state.g.time, DAY) - 1) * DAY + state.g.time
     : ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : tNow);
   const say = (text) => { try { if (player && player.say) player.say(text); else if (state && state.emit) state.emit('message', text); } catch (e) { /* a message is a nicety */ } };
   const group = scene ? new THREE.Group() : null;
