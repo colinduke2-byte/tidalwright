@@ -265,7 +265,9 @@ for (const [I, M, sh] of [[FJ, FL, fs], [SKR, SK, ks]]) {
     for (const m of [].concat(o.material)) mats.add(m);
   });
   console.log(`${I.id}: ${meshes} meshes, ${Math.round(tris)} triangles (${Object.entries(per).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')}), ${r.obstacles.length} obstacles, anchors ${Object.keys(r.anchors).join(' ')}`);
-  ok(`${I.id}: the near group has triangles under the near budget (${ctx.budget.nearTris})`, meshes > 0 && tris > 0 && tris < ctx.budget.nearTris, `${Math.round(tris)}`);
+  // Longfjord carries Ravenhithe (task 2.4) on top of the island guide: the town's own share, 25 000 (as north-region.mjs).
+  const nearCap = ctx.budget.nearTris + (I.id === 'north-longfjord' && I.town ? 25000 : 0);
+  ok(`${I.id}: the near group has triangles under the near budget (${nearCap})`, meshes > 0 && tris > 0 && tris < nearCap, `${Math.round(tris)}`);
   ok(`${I.id}: no NaN in any vertex or instance`, badPos === 0, `${badPos} buffers`);
   const onIsle = (o) => { const h = groundAt(o.x, o.z); if (h > 0) return true; if (h < -4) return false; for (let a = 0; a < 6.3; a += 0.5) if (groundAt(o.x + Math.sin(a) * 12, o.z + Math.cos(a) * 12) > 0) return true; return false; };
   const floe = (o) => I === FJ && P.frame(o.x, o.z).s > G.len - 120 && P.frame(o.x, o.z).s < G.len;   // fallen ice at the Ice Wall's foot floats
