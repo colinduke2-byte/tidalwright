@@ -24,7 +24,6 @@
 import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';   // Phase 12 (2.5): the far coral fish name their dishes here (they stay out of the home list)
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
-import * as SPECIES_NS from './species/index.js';   // Phase 13 (2.5): NORTH (the northern fish, out of the default list) names the north's dishes
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
