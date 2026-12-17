@@ -3320,3 +3320,31 @@ region waypoints, and the first tested return voyage.
 - Left for Colin's PC: the passage north and back in real time, with the signs seen on the last day; the bergy bits' look (white
   toon lumps, 1 to 3 m, most of each under the water) judged by eye. The planner still lists home harbours by island centre (as at
   home), so "Set waypoint" on Gullhaven points at the town, not an anchorage.
+
+## Phase 13 task 3.5
+Co-op with four players in the cold north (docs/PHASE13.md row 3.5). Two new tests and one bug fixed.
+- **Bug found and fixed: the icebergs and Ravenhithe's boats on a guest's own day.** ice.js `installIce` and
+  regions/north/boats.js `installBoats` read the clock as `(state.g.day - 1) * 1200 + state.g.time`. A co-op guest keeps its own
+  save's day (index.html follows only the host's time), so a guest on another day saw other bergs, other calvings and the town
+  boats elsewhere (2.4 km apart in the node test). Both now take the day through net.js `sharedDay(ctx.net, ...)`, as
+  encounters.js and sharks.js already do. Solo and on the host `sharedDay` returns the save's own day, so nothing changes there.
+  These two files are outside the row's net.js and remote-players.js; the fix is one line and one import in each, in a commit of
+  its own. No bug was found in net.js or remote-players.js.
+- **Same bug, left in the coral chain:** regions/coral/boats.js has the same clock line, so a coral guest on another save day sees
+  the village boats elsewhere. Not fixed here (coral must stay as it is); the same one-line fix would serve.
+- **Town goodwill:** nothing on main keeps any yet (no `goodwill` anywhere), so there is nothing for the host to own; the stall's
+  stock and purchases are host-authoritative and tested. If 3.4 or a later task adds goodwill, it needs a co-op row here.
+- **Room aboard the fjord boat:** she takes four (`carries: 4`) and a game holds four (net.js `MAX_PLAYERS`), so a fifth cannot be
+  in the game at all; the host's seat book still refuses a fifth asking (crew.js `claim`), with the existing words "The fjord boat
+  takes four, and every place is taken. There is no room aboard for you." No new text.
+- Tests: new tests/region/north-coop-node.mjs (node, under a second): the fleet rule and wire for the north, Join the fleet for
+  three guests, the stall (potatoes and the pearl shell priced alike on days 9, 2, 40 and 300; each player's own drysuit), the
+  townspeople, each player's own cold meter, the bergs and town boats alike at four frame rates on four save days (and apart
+  without the fix), the bubble-net bout and the orca pass, three guests on the host's gusts, snow and wind and its aurora night,
+  the fjord boat's four places. New tests/region/north-coop4.mjs (browser, four pages, about 2 minutes, run alone): the host in
+  the north, one guest carried across at the helm, two Join the fleet; no desync over 0.05 m; people, bergs, town boats, wind and
+  the host's day alike; the stall and two drysuits; all four aboard the fjord boat; two guests in the water chill on their own
+  pages; no console errors.
+- **Follow-up for these tests:** the pack ice (3.3: floes alike for four, the push through) and the story (2.6: cairns and pages per
+  player) were built in parallel and are not in them yet.
+- **Home changes:** none. **Coral changes:** none (coral-coop-node and the fleet tests pass; trace IDENTICAL).
