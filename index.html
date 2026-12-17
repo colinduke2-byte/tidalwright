@@ -691,7 +691,10 @@ const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, li
 const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
   const hf = net.mode === 'guest' ? net.hostFrame() : null, ok = fleetCross(kind, R, net.mode, hf ? hf.rg : 'home');
   if (!ok && kind === 'leave') fleetTurnBack(R);
-  return ok; }, shared: () => [() => { land.warm(renderer, camera); return null; }, ...coralWarm()], ctx: regionCtx });   // (shared: what the generic modules draw in every region, 2.5)
+  return ok; }, shared: () => [() => { land.warm(renderer, camera); return null; }, ...coralWarm(),
+  // the far shadow's depth pass and the water rings (pelagic.js ripples): drawn in every region, linked here so arrival never links
+  // them on first use (a page that had not drawn them yet at home: a frozen test, a save loaded in the region)
+  () => { farShadow.warm(); return null; }, () => (pelagic && pelagic.ripples ? pelagic.ripples.mesh : null)], ctx: regionCtx });   // (shared: what the generic modules draw in every region, 2.5)
 const beta = createBeta({ state, menu, renderer, settings, get: () => window.__tw });   // "Send feedback" on the title and pause menus, the beta label (beta.js)
 const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
 const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only
