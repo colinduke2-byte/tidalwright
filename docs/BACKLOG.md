@@ -3597,3 +3597,81 @@ times are only relative; a real GPU on Colin's PC is the check for the times.
   forward longer in a long saloon (still to the walk's end).
 - **Not done:** radial davits for the ship's boat (it stays on its chocks over the boat's hatch, where tests/fleet/barque-boat.mjs
   places it); a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.
+
+## Phase 13: state at close
+
+Written at main 7baf197 (17 December 2026), from the Phase 13 task sections above. The cold north is on main and playable end to end in
+tests (north-tour, voyage-north, north-gate). Nothing in it has been seen or heard on a real PC yet; everything below was run headless on
+software GL.
+
+**Done**
+- The package `regions/north/` (id `north`, at {16384, -131072}, half 8000): Longfjord with its walls, snow, glacier and the Ice Wall, the
+  Sill and the basin, the Skerries with Puffin Stack and the seal ledges, its own seabed, green-grey water (`look.water` vis 35 m, colour,
+  absorb, temp 4), a far plane of 9000 m and approaches.
+- Cold water and the drysuit (coldwater.js, the `cold` ctx key); region-aware underwater colour (dive.js, shared.js).
+- Ravenhithe with fourteen people, the fish quay stall, the boat shed, the hall's fire, cooking at the hearth, the smokehouse and the
+  racks, five dishes (the hot crowberry drink empties the cold meter), and four town boats.
+- The fjord boat (tier 15, sold only at the boat shed, takes four); Kelp Sound (kelpforest.js's region forest); nine northern species, the
+  king crab, the eider and the white-tailed eagle; bubble-net humpbacks, orcas, seals and Puffin Stack's colony.
+- Icebergs and the Ice Wall's calving, the pack ice and its lead (ice.js, damage.js's moving-obstacle hook); snow, sea smoke, the fall
+  wind, more gales and the northern lights (weather.js, events.js).
+- The Kenwyn, the cairns of Longfjord and three discs; the voyage there and back (Tam from day 10, the chart, the planner's way home, the
+  compass's region waypoints, the cold coast's signs); save and load in four places with no save step; four players in the north.
+- The gates: north-gate over every place, north-tour, fifteen north views within `REGION_BUDGET.north`, `hitch-path --north --check`,
+  region-memory with north trips, region-leaks for home species away from home.
+- Beside the north: free look (the camera tilts up), the deck camera's clearance, on-foot saves on piers and quays, the home sky events
+  shown, the four-masted barque looked at again.
+
+**Known gaps**
+- Twenty trips of region-memory fail two "no steady growth" checks by a few geometries (the cay +21, the ice stop +26, limit 20): a step
+  after the first reading, not traced. The heap rises about 0.3 MB a trip.
+- The town boats' fit-out step (ship.js refitBoatModel) is 34 to 48 ms in one frame here (over the 30 ms goal), and the north warm has one
+  50 ms frame from the same call. Splitting it needs ship.js's builder state kept between frames.
+- In a rendering-off start, three near shadow-map depth programs link on the first drawn frames in the north (not on any warm list).
+- Warm-water content reaches the north: pilot fish and mahi under debris (activities.js), sargassum (zones.js), the manta and bait balls.
+- The north's colours (water, kelp, Ice Wall) were tuned on software GL and want a look on a real GPU; the fjord basin's water at 15 m is
+  still a darkish teal (zones.js 'deep').
+- Boats meet only the ground and the ice: a boat can sail through Ravenhithe's quay. Floes are not pushed by a boat; swimmers are not
+  blocked by ice; the waves are not damped in the pack.
+- A save on the quay's head before the town's near build has finished puts the player in the water (the walk strips come with the build).
+- Inside the Skerries' ground photocam.js calls every picture "The Skerries", so Puffin Stack's sight can be photographed only from its
+  seaward side (a design call).
+- north-coop4 does not yet cover the pack ice or the cairns; the region encounters are not on the journal's encounter list; the eider and
+  the eagle have no encyclopedia pages.
+- A save made standing on the boat's own deck still resumes at the helm. A diver is not put back under water.
+- Not in demo-check: north-tour, the co-op, save, town and pack browser tests, hitch-path `--north`, the shot scripts.
+- Still being built: boarding ladders, and radial davits for the barque's boat. The barque has no standing helmsman.
+
+**For Colin's PC** (docs/PHASE13.md "Needs Colin")
+- The voyage north and back in real time, with the arrival hitch measured; Ravenhithe at noon and dusk; the town boats from the quay.
+- The fjord under its walls and the Ice Wall from the helm; the northern lights on a clear night; snow showers and sea smoke; the fall
+  wind at the helm.
+- The green-grey water in Kelp Sound, under a berg and on the Kenwyn at 31 m.
+- The cold: whether 3 and 25 minutes feel right and the bar reads clearly; warming up by the hall fire and with the drink.
+- The fjord boat off the wind, to windward, rowed and in a steep sea; her yard through a tack and a gybe.
+- The humpbacks' lunge, the puffins from a boat, the eagles' height, the seals slipping off; whether the cairns read from a passing boat.
+- Free look by mouse; the barque's poop view, deck and walk below.
+- Co-op with two real PCs into the north and back (four if possible); save in the town, on the Sill and in the ice on the desktop build;
+  the 20-trip memory run on a real GPU.
+- Reading the player text of task 4.1 (the guide's section 15 and the 0.9.8 What's new) before it merges.
+
+## Phase 13 task 4.1
+Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
+- **docs/TESTING.md:** a Phase 13 test map (the package and its people, ice and weather, the voyage, gate, saves and co-op, boats and the
+  camera, performance); the north rows that tasks had put in the Phase 12 tables moved there (region-leaks with them); the "What it runs"
+  table gains the four far-region checks, the north's views, the north in the memory trips and tier 15 in the fine clip run; stale lines
+  fixed (coral-tour's SKIP steps, `hitch-path --coral --check` now passing, 51 checks).
+- **tests/demo-check.mjs:** `perf budget (regions)` must now measure the fifteen north views as well as the eight coral ones; new
+  `voyage to the cold north and back` (tests/region/voyage-north.mjs) and `region gate in the cold north` (north-gate.mjs), both full mode;
+  `boat clipping (turns, fine)` runs tiers 0 to 15 (the fjord boat: no clashes, 20 s); the regions timeout 60 to 150 minutes and the
+  memory timeout 20 to 30 minutes for the north's views and trips.
+- **docs/BOATS.md:** the barque's row after her rework (paint, decks, gear, wake, the poop view, the walk below, what is not done); new rows
+  for the reef outrigger (missing since Phase 12) and the fjord boat.
+- **regions/modules.js:** descriptions only: the coral and north package rows that still said "a stub" now say what each file holds.
+- **docs/PHASE13.md:** a status line and the Deviations.
+- **Version 0.9.8** (beta-rules.js, desktop/package.json and its lock, index.html's title and heading) and the What's new entry
+  (whatsnew.js), with docs/PLAYER-GUIDE.md section 15 (the cold north), free look, saving on a pier and the barque: player text, in a commit
+  of its own and held for Colin's reading. A marked spot waits in the guide and in whatsnew.js for the boarding ladders and the barque's
+  davits.
+- Home changes: none in play (the version labels and notes are text). Coral changes: none.
+

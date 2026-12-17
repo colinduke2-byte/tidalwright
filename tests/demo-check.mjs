@@ -26,6 +26,7 @@ const LOG_DIR = arg('log-dir') || join(tmpdir(), `demo-check-${new Date().toISOS
 const HOOK = ['--import', './tests/zone/on-index.mjs'];   // routing hook: serves the repo to Playwright, no web server
 const MIN = 60 * 1000;
 const LIMITS = { tris: 1.7e6, calls: 400 };               // docs/VISION.md performance budget, every view
+const REGIONS_MIN = 150 * MIN, MEMORY_MIN = 30 * MIN;   // the regions' views and the five crossings (raised in Phase 13 4.1 for the north; see docs/TESTING.md)
 
 // ---- judging helpers -------------------------------------------------------------------------------------------------
 const lines = (o) => o.split('\n');
@@ -74,10 +75,11 @@ add({ name: 'core loop, muted (eloop)', group: 'standing', quick: true, timeout:
 // Standing rule: boat clipping
 add({ name: 'boat clipping (clip)', group: 'standing', quick: true, timeout: 40 * MIN, cmd: hooked('tests/ship/clip.mjs', '0,1,2,3,4,5', '--quick'),
   judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-5'; return r; } });
-// Every boat through a tack and a gybe, both ways, sampled every 2.5 % (node only; about 16 minutes for the 15 boats on the shared
-// machine, so full mode only: big-clip-node's standard full run stays without --fine, about 18 minutes on its own)
-add({ name: 'boat clipping (turns, fine)', group: 'standing', quick: false, timeout: 40 * MIN, cmd: hooked('tests/ship/big-clip-node.mjs', '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14', '--turns', '--fine'),
-  judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-14'; return r; } });
+// Every boat through a tack and a gybe, both ways, sampled every 2.5 % (node only; about 16 minutes for the 16 boats on the shared
+// machine, so full mode only: big-clip-node's standard full run stays without --fine, about 18 minutes on its own). Phase 13 4.1: tier 15
+// is the fjord boat (shipyard.js tierOf('fjordboat'); about 20 s on its own, no clashes).
+add({ name: 'boat clipping (turns, fine)', group: 'standing', quick: false, timeout: 40 * MIN, cmd: hooked('tests/ship/big-clip-node.mjs', '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15', '--turns', '--fine'),
+  judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-15'; return r; } });
 // Standing rule: performance budget
 function perf(label, extra, quick, title = null, need = [], timeout = 30 * MIN) {
   const file = join(ROOT, 'tests/perf/out', `${label}.json`);
@@ -106,15 +108,24 @@ perf('demo-check-yard5full', ['--query=yard=5full'], false);
 // Phase 11 4.3: open sea at noon and dusk, the proving ground's arrival, Tern Cay, Grey Skerry. Phase 12 3.4: the far coral chain's eight views
 // (views.mjs --regions, within REGION_BUDGET.coral 1.2 M / 300 and the 1.7 M / 400 of every view), two more crossings of 119 km: 60 minutes.
 const CORAL_VIEWS = ['coral-arrival-helm', 'brightwater-noon-walk', 'brightwater-dusk-walk', 'blue-edge-wall-dive', 'manta-rock-dive', 'gate-whaleshark-dive', 'village-boats-near-helm', 'outrigger-lagoon-helm'];
-perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)', CORAL_VIEWS, 60 * MIN);
-add({ name: 'perf memory (five crossings)', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/perf/region-memory.mjs'),
-  judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'five round trips (the proving ground and the far coral chain), counts return home' }) });
+// Phase 13 4.1: the cold north's fifteen views (task 3.6, views.mjs --regions, within REGION_BUDGET.north 1.3 M / 320 and the 1.7 M / 400).
+const NORTH_VIEWS = ['north-arrival-helm', 'kelp-sound-dive', 'fjord-walls-helm', 'ice-wall-helm', 'town-boats-near-helm', 'aurora-night-helm', 'snow-squall-helm',
+  'ravenhithe-noon-walk', 'ravenhithe-dusk-walk', 'under-berg-dive', 'herring-humpbacks-helm', 'pack-lead-helm', 'voyage-landfall-helm', 'fjordboat-helm-full', 'voyage-signs-helm'];
+perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)', [...CORAL_VIEWS, ...NORTH_VIEWS], REGIONS_MIN);
+add({ name: 'perf memory (five crossings)', group: 'standing', quick: false, timeout: MEMORY_MIN, cmd: hooked('tests/perf/region-memory.mjs'),
+  judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'five round trips (the proving ground, the far coral chain and the cold north), counts return home' }) });
 // Phase 12 4.1: the far coral chain. The voyage there (the rumour, the chart, the waypoint, a watch out over the ring; about 4 minutes, the
 // default run without --full) and the region gate in the chain (nothing home-bound answers; about 80 s). Browser tests, full mode only.
 add({ name: 'voyage to the far coral chain', group: 'standing', quick: false, timeout: 15 * MIN, cmd: hooked('tests/region/voyage-coral.mjs'),
   judge: (o) => generic(o, { need: [/ALL PASS/, /no console errors/], key: () => 'rumour, chart, waypoint and a watch out, no errors' }) });
 add({ name: 'region gate in the far coral chain', group: 'standing', quick: false, timeout: 15 * MIN, cmd: hooked('tests/region/coral-gate.mjs'),
   judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'nothing home-bound answers in the chain' }) });
+// Phase 13 4.1: the cold north. The voyage there and back (Tam's rumour on day 10, the World chart's waypoint on Ravenhithe, a watch out,
+// landfall, the way home and landfall at home; about 4 minutes) and the region gate over every place in the north (about 2 minutes).
+add({ name: 'voyage to the cold north and back', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/region/voyage-north.mjs'),
+  judge: (o) => generic(o, { need: [/ALL PASS/, /no console errors/], key: () => 'rumour, waypoint, a watch there and home again, no errors' }) });
+add({ name: 'region gate in the cold north', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/region/north-gate.mjs'),
+  judge: (o) => generic(o, { need: [/ALL PASS/, /no console errors/], key: () => 'nothing home-bound or coral answers in the north' }) });
 
 // Standing rule: co-op
 add({ name: 'co-op: host and guest', group: 'standing', quick: true, cmd: node('tests/water/coop-routed.mjs'),

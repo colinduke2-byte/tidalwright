@@ -1,5 +1,10 @@
 # Phase 13: the cold north, build plan
 
+**Status (17 December 2026, main 7baf197):** every task of waves 1 to 3 is on main, with the look passes, the home species fix and the
+measured budgets listed under Deviations below. Wave 4 (task 4.1: these docs, demo-check's north checks and the 0.9.8 notes) is on
+wip/p13-4.1; its player text (the guide's section on the north and the What's new entry) waits for Colin's reading. The checks on
+Colin's PC under "Needs Colin" are all still open. The choices there run on the proposed defaults.
+
 Written 16 December 2026 from docs/PHASES.md (Phase 13 and the threads), docs/PHASE12.md and its Deviations, the "Phase 12: state at
 close" section of docs/BACKLOG.md, the Phase 12 test map in docs/TESTING.md and the code on main (2a55537). The proposals marked as
 Colin's choices are the working defaults until he says otherwise. Three rules hold through every task, as in Phase 12:
@@ -249,3 +254,47 @@ and the rumour (3.1) can go to Colin as soon as wave 1 starts, so his reading is
 - The ship of the line stays on hold.
 
 ## Deviations (where the work differed from the plan)
+
+Written at the close of the phase (main 7baf197), from the BACKLOG sections for each task.
+- **Colin's choices** run on the proposed defaults: the north at {16384, -131072}, the names as proposed, cold never harmful (3 and 25
+  minutes at 4 degrees), bergs and floes wear a boat like a reef, sea ice always in the inner fjord, the fjord boat may leave the region,
+  the northern species stay in the north, `REGION_BUDGET.north` 1.3 M / 320.
+- **More look passes than planned:** task 1.2b (the walls, the waterline, the first Ice Wall), the Ice Wall look pass (one continuous
+  tidewater cliff with crevasses and moraines), the fjord boat's look (1.5b, her planking shade and her yard on a run) and a visual pass
+  under water (the north's `look.water` became vis 35, colour '#6ab87e', absorb [0.1, 0.05, 0.06]: 1.1's numbers blacked the water out;
+  kelpforest.js's region forest gained the spec's `water` and `shade`).
+- **The far plane (not in the plan):** world.js `extendView` takes a package's `look.viewFar` (the north's 9000 m) as a minimum, because
+  the 7 km fjord was clipped and a notch of sky showed below the horizon. Home, the open sea and the coral chain keep camera.far as before.
+- **Home species in the north (a fix of its own, wip/p13-leak):** critters.js, sharks.js and schools.js spawned home animals by zone kind
+  in any region (a curious grouper in Kelp Sound, a spinner dolphin by the Ice Wall); they now ask sealife.js `livesHere`. The coral
+  chain keeps its reef animals through a new `life.critters`. tests/region/region-leaks.mjs pins home and coral.
+- **Species (1.4):** nine new species, not ten (the harbour seal was already in the catalogue; the grey seal is new); the red king crab is
+  in critters-species.js; the eider and the white-tailed eagle went into birds.js with task 2.3.
+- **Kelp Sound (2.1):** one line in zones.js (outside the row) steps its generic kelp aside where a package has `life.kelp`.
+- **Ice (2.2, 3.3):** damage.js's moving-obstacle hook as planned; regions/north/systems.js and regions/modules.js were touched outside the
+  row to install and list it. The pack ice needed no ocean.js term: the drag is on the player's own boat, inert outside the field.
+- **Ravenhithe and its trade (2.4, 2.5):** their barks, talk and stall text were marked in BACKLOG as held for Colin's reading, and they
+  are on main; BACKLOG does not record that he read them. Cooking at Ravenhithe (the hall hearth, the smokehouse, the racks) came in a
+  second commit (990729c), so 2.5's "no cooking station" note in BACKLOG is out of date. market.js PRICES gained three ids (a home change).
+- **The story (2.6):** Colin approved the text first. Fixing regions/home-hide.js's hiding of region discs made the coral chain's three
+  discs drawn for the first time (a coral change); one coral cook test line was narrowed to the coral discs.
+- **The voyage (3.1)** also fixed the planner's way home from a far region and its "me" position between saves (worldchart.js); two test
+  lines in farsea.mjs and chart.mjs name the new entries.
+- **The sky (3.2)** found that the events dome was hidden behind the sky dome at home, so home's aurora, meteors and eclipses never showed.
+  Fixed afterwards in events.js (one value), a deliberate home change: those nights now show.
+- **Saves (3.4):** no save version step. A follow-up (wip/piersave, index.html `canStandAt`) makes an on-foot save on any pier or quay
+  load on foot, at home too.
+- **Co-op (3.5)** found the bergs and the town boats on a guest's own day; both now use `sharedDay`, and the same one-line fix went into
+  regions/coral/boats.js (a coral change, tested).
+- **Budgets (3.6)** needed three gated knobs (landproxy.js `proxyCell`, zones.js `decorFloor`, the boat model in four steps,
+  ship.js `buildBoatModelSteps`) and a warmed decal. region-memory now holds each trip at the same time of day (the creep was the game
+  clock, not a leak). Still open: twenty trips fail two "no steady growth" checks by a few geometries; the town boats' fit-out step is 34
+  to 48 ms on this machine (over the 30 ms goal) and the warm has one 50 ms frame (ship.js refitBoatModel, not split).
+- **The tour (3.7)** fixed one line in wildlife.js (the camera took an undrawn rescue animal as its subject; a home change).
+- **Outside the north, during the phase:** free look (camera.js, cabins.js: the view tilts up to about 64 degrees), the deck camera's
+  clearance aboard, the far shadow and water rings on the region warm list (index.html), and the four-masted barque looked at again
+  (paint, raised poop and fo'c'sle, deck gear, wake, furled sails, the helm view on her poop, the walk below into the hold and half deck).
+  Her davits and the boarding ladders are still being built.
+- **Task 4.1 (this one)** added the north's views to demo-check's regions check (each must be measured), `voyage to the cold north and
+  back`, `region gate in the cold north` and tier 15 (the fjord boat) to the fine clip run, raised the regions and memory timeouts, and
+  refreshed the module table's stale "stub" rows (coral and north).
