@@ -3426,3 +3426,25 @@ functional ones listed in the report (the card's aria label "A cairn").
   each north disc is put down); tests/region/north-story-shots.mjs for pictures.
 - Left for Colin's PC: reading the cairns and the log in play; whether the cairns read as cairns on the steep walls from a passing
   boat (they are about 2.5 m tall on walls 400 m high), and the Kenwyn in the green murk at 31 m.
+
+## Phase 13 task 3.4: save and load in the north
+
+Everything the north keeps already lives in `state.g` under owners that default a missing record, so the save format is unchanged
+(version 3, no step; state.js and save-migrate.js untouched). This task proves it and adds the fixture.
+- **What a north save holds:** the Ravenhithe stall (`regionTrade.north`), the dishes taught (`cook.known`), the cairns read and the
+  Kenwyn's finds and pages (`found['north-cairns/<id>']`, `found['north-trawler/<point id>']`) with her loot in the bag, the north's
+  discs (`discs`), the cold meter (`cold.meter`) and the drysuit (`upgrades.drysuit`), the fjord boat owned and sailed (`yard`), and
+  where she lies (`world`, region `north`, origin {4, -32}). The pack ice and the bergs are not saved: they come from the saved day and
+  time, so a loaded game has the same floes round her as the saved one.
+- **Town goodwill:** there is no goodwill system on main (town.js counts talks for the session only), so nothing is saved for it.
+- **The four places:** Ravenhithe on foot resumes on foot; a save diving on the Kenwyn resumes at the helm of the boat anchored above
+  her (as at home and in the coral chain: a save made in the water resumes at the helm); the helm under way and the helm in the pack
+  ice resume where they were.
+- **Co-op:** a guest's trades go to the host's stall (trade-ui.js stallRecord, as for the coral chain); a guest's save keeps its own
+  stall, day and money.
+- Tests: new tests/region/north-saves-node.mjs, tests/region/north-saves.mjs (browser), fixture tests/saves/fixtures/history/v3-north.json
+  (regenerate with `TW_WRITE_NORTH_FIXTURE=1`).
+- Home changes: none. Coral changes: none.
+- Left out: a save on the far part of Ravenhithe's stone quay (over water deeper than 0.75 m) resumes at the helm, as a save on any
+  pier at home does (index.html placeWorld judges on-foot saves by the ground alone); a diver is not put back underwater.
+- Left for Colin's PC: save in the town, on the Sill and in the ice, quit, Continue, on the desktop build.

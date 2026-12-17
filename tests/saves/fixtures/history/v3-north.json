@@ -1,0 +1,197 @@
+{
+ "version": 3,
+ "money": 2310,
+ "time": 610,
+ "day": 14,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0,
+  "drysuit": 1
+ },
+ "bag": [
+  {
+   "id": 5,
+   "speciesId": "loot-north-floats",
+   "name": "Crate of glass net floats",
+   "length": 0.5,
+   "weight": 6,
+   "method": "found",
+   "loot": "north-floats",
+   "caughtDay": 13,
+   "caughtTime": 400
+  },
+  {
+   "id": 6,
+   "speciesId": "loot-north-handcompass",
+   "name": "Fenwick's hand compass",
+   "length": 0.1,
+   "weight": 0.4,
+   "method": "found",
+   "loot": "north-handcompass",
+   "caughtDay": 13,
+   "caughtTime": 420
+  },
+  {
+   "id": 7,
+   "speciesId": "loot-stockfish",
+   "name": "Stockfish",
+   "length": 0.9,
+   "weight": 1.5,
+   "method": "found",
+   "loot": true,
+   "caughtDay": 14,
+   "caughtTime": 500
+  }
+ ],
+ "hold": [],
+ "stats": {
+  "caught": 0,
+  "sold": 0,
+  "earned": 0,
+  "best": {}
+ },
+ "explored": "",
+ "waypoint": null,
+ "found": {
+  "place:ravenhithe": 9,
+  "north-cairns/quarry": 14,
+  "north-cairns/raft": 14,
+  "north-cairns/cold": 14,
+  "north-trawler/floats": 13,
+  "north-trawler/tally": 13,
+  "north-trawler/cashbox": 13,
+  "north-trawler/log": 13
+ },
+ "world": {
+  "boat": {
+   "x": -2285.9246172694825,
+   "z": 1522.2530591098514,
+   "heading": 1.2,
+   "anchor": 1,
+   "reef": 0
+  },
+  "player": {
+   "mode": "walk",
+   "x": -2391.238281755433,
+   "z": 1399.9245573852054
+  },
+  "region": "north",
+  "origin": {
+   "ix": 4,
+   "iz": -32
+  }
+ },
+ "voyage": null,
+ "chart": {
+  "regions": {},
+  "log": []
+ },
+ "regionTrade": {
+  "north": {
+   "v": 1,
+   "mk": {
+    "stockfish": [
+     -3,
+     14.208333333333332
+    ],
+    "potato": [
+     -9,
+     14.308333333333334
+    ],
+    "pearlshell": [
+     2,
+     14.408333333333333
+    ]
+   }
+  }
+ },
+ "cook": {
+  "v": 1,
+  "pantry": {},
+  "dishes": [],
+  "known": [
+   "bluestripelime",
+   "goatfishsalt",
+   "muttonlime",
+   "fishbroth",
+   "fishsoup",
+   "stockfish"
+  ],
+  "goods": {},
+  "buff": {
+   "main": null,
+   "side": null
+  },
+  "mk": {
+   "home": {},
+   "gull": {}
+  },
+  "rep": {
+   "home": 0,
+   "gull": 0
+  },
+  "sold": {
+   "home": 0,
+   "gull": 0
+  },
+  "orders": {
+   "act": [],
+   "done": []
+  },
+  "reg": {
+   "n": {},
+   "best": {},
+   "day": {},
+   "pend": [],
+   "paid": 0,
+   "res": 0,
+   "rn": 0
+  }
+ },
+ "discs": {
+  "ravenhithe": 11,
+  "kenwyn": 13
+ },
+ "cold": {
+  "meter": 0.37
+ },
+ "yard": {
+  "tier": 15,
+  "owned": [
+   0,
+   15
+  ],
+  "fleet": {
+   "0": {
+    "up": {},
+    "look": {},
+    "name": "",
+    "wear": {
+     "hull": 0,
+     "sail": 0
+    },
+    "hold": []
+   },
+   "15": {
+    "up": {},
+    "look": {},
+    "name": "Tern",
+    "wear": {
+     "hull": 0,
+     "sail": 0
+    },
+    "hold": []
+   }
+  },
+  "store": [],
+  "kits": 0,
+  "paid": {},
+  "up": {},
+  "look": {},
+  "name": "Tern"
+ }
+}
