@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { SHARED } from './shared.js';
+import { HULL } from './ocean.js';   // (the sea's cut for the hull: off while the boat hangs on her falls above it)
 import { hintKey } from './controls-settings.js';
 import { onShift, shiftXZ, ORIGIN, SHIFT_STEP } from './origin.js';
 import { REGION } from './region.js';
@@ -185,6 +186,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
       if (anim.k === 'down') {   // the dinghy (your boat) held under the davits, coming down to the water
         boat.position.x = anim.x; boat.position.z = anim.z; boat.heading = anim.h; boat.speed = 0;
         boat.position.y += D * (1 - e);
+        if (D * (1 - e) > 0.25) HULL.uHullZ.value.z = 0;   // clear of the water: no hole in the sea under her
         setFalls(ship.model, D * e);
       } else setFalls(ship.model, D * (1 - e));
       if (anim.u >= 1) anim = anim.k === 'down' ? { ...anim, k: 'haul', u: 0 } : null;

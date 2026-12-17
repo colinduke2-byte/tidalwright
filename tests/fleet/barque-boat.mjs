@@ -12,7 +12,7 @@ import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
-const { createOcean, createBoat } = await import('../../ocean.js');
+const { createOcean, createBoat, HULL } = await import('../../ocean.js');
 const SHIP = await import('../../ship.js');
 const { RIG, refitBoatModel } = SHIP;
 const { tierOf, applyTune } = await import('../../shipyard.js');
@@ -115,8 +115,10 @@ check(ship && !!ship.getObjectByName('ships-boat-cable'), 'and her anchor cable 
   check(S.debug.anim && S.debug.anim.k === 'down' && boat.position.y > h.drop - 0.3, `she starts down from the davits (your boat ${boat.position.y.toFixed(2)} m up)`);
   step(60); const mid = boat.position.y;
   check(mid > 0.5 && mid < h.drop - 0.5 && f.scale.y > h.fall0 + 0.5, `half way down on her falls (${mid.toFixed(2)} m up, falls ${f.scale.y.toFixed(2)} m)`);
+  check(HULL.uHullZ.value.z === 0, 'with no cut in the sea under her while she hangs above it');
   step(70);
   check(Math.abs(boat.position.y) < 0.4 && S.debug.anim && S.debug.anim.k === 'haul', `in the water (${boat.position.y.toFixed(2)}), the falls being hauled up`);
+  check(HULL.uHullZ.value.z === 1, 'and the sea cut round her hull again');
   step(50);
   check(!S.debug.anim && Math.abs(f.scale.y - h.fall0) < 1e-6, 'and the falls up at the davit heads'); }
 check(S.hint(KK) === '', 'with the boat out the hint-line does not offer to lower it');
