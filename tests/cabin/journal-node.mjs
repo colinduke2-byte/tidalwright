@@ -59,7 +59,8 @@ for (const key of Object.keys(built)) {
   const book = built[key].verts - now.verts;
   if (t === BARQUE) {
     ok(`${name}: only the journal changed (${book} vertices for the book)`, rest && book === (bunk ? 0 : 36), [built[key].verts, now.verts]);
-    ok(`${name}: without the fix E was never the journal (z ${jB[2].toFixed(2)})`, eShare(g.plan, 'journal', false) === 0);
+    // (her saloon now walks forward to the bookshelves, so "never" became "only far forward of the ladder, where you land")
+    ok(`${name}: without the fix E is the journal only far forward of the ladder (z ${jB[2].toFixed(2)}, the fix's ${jA[2].toFixed(2)})`, eShare(g.plan, 'journal', false) === 0 || jB[2] > jA[2] + 1.5);
   } else if (JSON.stringify(jA) !== JSON.stringify(jB)) {
     const P = g.plan, lim = P.walk.z1 + CAB.JOURNAL_NEAR.ahead * jB[3];   // (moved only from past lim, to the walk's end)
     ok(`${name}: the shelf ahead of the walk (z ${jB[2].toFixed(2)}) is reached from its end (z ${jA[2].toFixed(2)}), on the same side; nothing else changed`,

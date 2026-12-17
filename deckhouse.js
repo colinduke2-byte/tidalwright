@@ -139,7 +139,7 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   }
   // Portholes: bronze rims on the sides, a dark recess round the lit glass.
   for (const z of h.ports || []) for (const sx of [1, -1]) {
-    const x = sx * (lerp(wb, wt, 0.62) + 0.006), y = h.portY ?? top - 0.21;
+    const y = h.portY ?? top - 0.21, x = sx * (lerp(wb, wt, h.portFit ? Math.min(1, Math.max(0, (y - (top - h.h)) / h.h)) : 0.62) + 0.006);   // (portFit: on the wall where the port is, for a tall house)
     B.geo(new THREE.CylinderGeometry(0.135, 0.135, 0.03, 10), C.brass, B.at(x, y, z, 0, 0, Math.PI / 2 + sx * 0.12));
     B.geo(new THREE.CylinderGeometry(0.155, 0.155, 0.012, 10), C.trim, B.at(x - sx * 0.008, y, z, 0, 0, Math.PI / 2 + sx * 0.12));   // a varnished backing ring
     if (!h.noPortGlass) glass.push([x + sx * 0.002, y, z, sx]);

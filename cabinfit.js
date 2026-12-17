@@ -47,7 +47,7 @@ export const LOOK = {
 /** Build a cabin's fittings into its batch (c.B). */
 export function buildFit(c) {
   const { B, S, F, codes: K, xh, yd, sole, za, zf, zx, sole2, tier } = c;
-  const out = { spots: [] };
+  const out = { spots: [], blocks: [] };
   const id = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'brig', 'barque'].find((k) => tierOf(k) === tier);
   if (!id) return out;
   B.tag('cabin-fit');
@@ -62,7 +62,7 @@ export function buildFit(c) {
     else if (id === 'smack') fishHold(c, t);
     else if (id === 'ketch') storeRoom(c, t);
     else if (id === 'yacht') yachtPeak(c, t);
-    else if (id === 'brig' || id === 'barque') { shipHold(c, t); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t); }
+    else if (id === 'brig' || id === 'barque') { shipHold(c, t, out); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t, out); }
   }
   // E at the forward end of the walk, on the doorway's side: what the second compartment is
   if (F && !S.sit) {
@@ -179,13 +179,19 @@ function pilotBerths(c, t) {
   t.lantern(0, (z0 + z1) / 2);
 }
 // The three-master: crew's bunks, two tiers each side with lee cloths, sea chests on the sole between them.
-function crewBunks(c, t) {
-  const { zf, zx, sole2, xh, masts } = c, mz = (masts[0] || { z: zf }).z, z0 = Math.max(zf + 0.12, mz + 0.25), z1 = zx - 0.06;
+// out.blocks (a walk forward, S.walkFwd): the sea chests stand at the berths' fronts, where you can walk round them.
+function crewBunks(c, t, out = null) {
+  const { zf, zx, sole2, xh, masts } = c, mz = (masts[0] || { z: zf }).z, z0 = Math.max(zf + 0.12, mz + 0.25), z1 = zx - 0.06, walk = !!(out && c.S.walkFwd);
+  let xin0 = 9;
   for (const sx of [1, -1]) for (const [k, y] of [[0, sole2 + 0.32], [1, sole2 + 0.86]]) {
-    const xin = Math.max(0.34, xh((z0 + z1) / 2, y) - 0.62);
+    const xin = Math.max(0.34, xh((z0 + z1) / 2, y) - 0.62); xin0 = Math.min(xin0, xin);
     t.berth(sx, xin, z0, z1, y, { blanket: (k + (sx > 0 ? 1 : 0)) % 2 ? FIT.blanket : FIT.blanketB, under: k === 0, lee: k === 1 || sx < 0 });
   }
-  t.chest(0.05, z0 + 0.5, sole2, FIT.chest, 0.1); t.chest(-0.05, z1 - 0.5, sole2, FIT.chestB, -0.15);
+  if (walk) {   // the chests lengthwise at the berths' fronts
+    const xc = xin0 - 0.24, cz = [z0 + 0.8, z1 - 0.9];
+    t.chest(xc, cz[0], sole2, FIT.chest, Math.PI / 2); t.chest(-xc, cz[1], sole2, FIT.chestB, Math.PI / 2);
+    out.blocks.push({ x0: xc - 0.2, x1: xin0 + 0.1, z0: cz[0] - 0.33, z1: cz[0] + 0.33 }, { x0: -xin0 - 0.1, x1: -xc + 0.2, z0: cz[1] - 0.33, z1: cz[1] + 0.33 });
+  } else { t.chest(0.05, z0 + 0.5, sole2, FIT.chest, 0.1); t.chest(-0.05, z1 - 0.5, sole2, FIT.chestB, -0.15); }
   for (const [k, col] of [[0, FIT.oilskin], [1, '#2f3a42']]) t.oilskin(besideDoor(c, k), c.yd(zf) - 0.12, zf + 0.014, 1, col);
   t.lantern(0, (z0 + z1) / 2, 0.11);
 }
@@ -230,18 +236,25 @@ function storeRoom(c, t) {
 }
 // The brigantine's hold (forward of the great cabin, to the bulkhead of the crew's fo'c'sle at c.partDoor.z): casks chocked
 // along each side, crates and sacks amidships clear of the walk to the doorway, a hawser coiled by the mast, a lantern.
-function shipHold(c, t) {
+// out.blocks (a walk forward, S.walkFwd, the barque's wide hold): the cargo stowed out by the casks, clear of the walk, each
+// piece's extent a block.
+function shipHold(c, t, out = null) {
   const { zf, sole2, xh, codes: K, masts } = c, y = sole2, zp = c.partDoor ? c.partDoor.z : c.zx, mz = (masts[0] || { z: (zf + zp) / 2 }).z;
+  const walk = !!(out && c.S.walkFwd), wx = walk ? 1.25 : 0, blk = (x, z, hx, hz) => { if (walk) out.blocks.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz }); };
   for (const sx of [1, -1]) for (let z = zf + 0.45; z < zp - 0.4; z += 0.62) {   // casks lying fore and aft on their chocks, a second tier on the first
     const x = sx * (xh(z, y + 0.25) - 0.3);
     if (Math.abs(z - mz) < 0.45) continue;
     t.cask(x, y + 0.2, z, 0.19, 0.5, true);
     if ((z - zf) % 1.24 < 0.62) t.cask(x * 0.92, y + 0.56, z + 0.2, 0.17, 0.46, true);
   }
-  for (const [x, z, h] of [[-0.35, mz - 1.1, 0.4], [-0.35, mz - 1.1, 0.34], [0.05, zp - 0.9, 0.38]]) t.box(0.5, h, 0.42, FIT.crate, x, y + h / 2 + (h === 0.34 ? 0.4 : 0), z, K.PANEL, 0, h === 0.34 ? 0.2 : 0, 0);
-  for (const [x, z, s] of [[0.3, mz + 0.8, 1.1], [0.05, mz + 1.05, 0.9], [-0.3, zf + 0.7, 1]]) t.sailbag(x, y, z, s, FIT.sack, 0.2);
-  c.B.geo(new THREE.TorusGeometry(0.32, 0.06, 6, 16), FIT.rope, c.B.at(0.45, y + 0.06, mz - 0.55, Math.PI / 2, 0, 0), K.CLOTH);   // the hawser, coiled down
-  c.B.geo(new THREE.TorusGeometry(0.24, 0.055, 6, 14), FIT.rope, c.B.at(0.45, y + 0.17, mz - 0.55, Math.PI / 2, 0, 0), K.CLOTH);
+  for (const [x0, z, h] of [[-0.35, mz - 1.1, 0.4], [-0.35, mz - 1.1, 0.34], [0.05, zp - 0.9, 0.38]]) {
+    const x = x0 + Math.sign(x0 || 1) * wx; blk(x, z, 0.3, 0.26);
+    t.box(0.5, h, 0.42, FIT.crate, x, y + h / 2 + (h === 0.34 ? 0.4 : 0), z, K.PANEL, 0, h === 0.34 ? 0.2 : 0, 0);
+  }
+  for (const [x0, z, s] of [[0.3, mz + 0.8, 1.1], [0.05, mz + 1.05, 0.9], [-0.3, zf + 0.7, 1]]) { const x = x0 + Math.sign(x0) * wx; blk(x, z, 0.24 * s, 0.24 * s); t.sailbag(x, y, z, s, FIT.sack, 0.2); }
+  const hx = 0.45 + wx; blk(hx, mz - 0.55, 0.38, 0.38);
+  c.B.geo(new THREE.TorusGeometry(0.32, 0.06, 6, 16), FIT.rope, c.B.at(hx, y + 0.06, mz - 0.55, Math.PI / 2, 0, 0), K.CLOTH);   // the hawser, coiled down
+  c.B.geo(new THREE.TorusGeometry(0.24, 0.055, 6, 14), FIT.rope, c.B.at(hx, y + 0.17, mz - 0.55, Math.PI / 2, 0, 0), K.CLOTH);
   t.lantern(-0.25, (zf + mz) / 2);
 }
 // The racing yacht: pipe cots folded up against the hull, sail bags forward of the mast.

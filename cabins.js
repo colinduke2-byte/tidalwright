@@ -183,11 +183,12 @@ onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahog
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
 onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'mahogany' }; });
 // The journal within reach (Phase 9, Colin's call of 14 December 2026). The barque's bookshelves are far forward of where you
-// can walk below (walkZ1 1.0, as the brigantine's), so her ship's journal lies to port by the ladder instead, where you stand:
+// could walk below (walkZ1 1.0, as the brigantine's; she now walks forward to the hold, but the book stays where you land),
+// so her ship's journal lies to port by the ladder instead, where you stand:
 // on the quilt (the book bunkAt leaves there) when she has a bunk, on the settee's cushion when she has none. In any other
 // cabin whose bookshelf is just forward of the walk's end (the brigantine's, the smack's without a bunk), its E spot is the
 // end of the walk on its side, so the stove and the chart nearer aft do not take E there. JOURNAL_NEAR: the numbers.
-export const JOURNAL_NEAR = { dz: 0.65, dx: 0.22, ahead: 0.3 };   // m forward of the settee's or bunk's aft end (za + 0.5); m in from its front (xs); a shelf more than ahead * r past the walk's end is read from its end
+export const JOURNAL_NEAR = { dz: 0.65, dx: 0.22, ahead: 0.3, r: 0.6 };   // m forward of the settee's or bunk's aft end (za + 0.5); m in from its front (xs); a shelf more than ahead * r past the walk's end is read from its end
 const journalNear = new Set();
 onBarqueTier((t) => { journalNear.add(t); });
 const journalBook = (c) => {
@@ -200,7 +201,7 @@ journalBook.pre = true;
 CABIN_HOOKS.build.push(journalBook);
 const journalSpot = (plan, { tier }) => {
   const j = !plan.sit && plan.spots.find((sp) => sp.id === 'journal'); if (!j) return;
-  if (journalNear.has(tier)) { j.x = plan.walk.x; j.z = plan.za + 0.5 + JOURNAL_NEAR.dz; }
+  if (journalNear.has(tier)) { j.x = plan.walk.x; j.z = plan.za + 0.5 + JOURNAL_NEAR.dz; j.r = Math.max(j.r, JOURNAL_NEAR.r); }   // (r: her saloon is 3.6 m across the walk; a wider reach keeps E on the book over a fair share of it)
   else if (j.z > plan.walk.z1 + JOURNAL_NEAR.ahead * j.r) j.z = plan.walk.z1;   // (at the end of the walk on the shelf's side, so the stove and the chart do not take E)
 };
 CABIN_HOOKS.plan.push(journalSpot);
@@ -452,6 +453,42 @@ function shapePiece(B, shape, map, normal, color, code, segs = 12) {
 }
 const circle = (path, cx, cy, r, n = 20) => { path.moveTo(cx + r, cy); for (let i = 1; i <= n; i++) { const a = -i / n * Math.PI * 2; path.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return path; };
 
+// A walk on forward (S.walkFwd, the barque's): through the saloon's door into the hold, through the next doorway into the
+// half deck. plan.walk stays the saloon's rectangle (the tests and the E spots use it); plan.walk.zones are the rectangles
+// you may stand in, each doorway a narrow one overlapping the rooms either side, and plan.blocks the furniture standing
+// in them (from the fit hook, its own extents), each grown by the body's reach.
+function walkForward(plan, { S, F, zf, zx, sole2, door, partDoor, xh, masts, blocks }) {
+  const W = plan.walk, zp = partDoor ? partDoor.z : zx, y = sole2 + 0.25;
+  const minX = (z0, z1) => { let m = 9; for (let z = z0; z <= z1 + 1e-6; z += 0.2) m = Math.min(m, xh(Math.min(z, z1), y)); return m; };
+  const room = (z0, z1, inset) => { const x = Math.max(0.3, minX(z0, z1) - inset - BODY); return { x0: -x, x1: x, z0, z1 }; };
+  const gap = (d, z) => ({ x0: d.x0 + BODY - 0.04, x1: d.x1 - BODY + 0.04, z0: z - 0.3, z1: z + 0.32 });
+  const zones = [{ x0: -W.x, x1: W.x, z0: W.z0, z1: W.z1 }, { ...gap(door, zf), z0: W.z1 - 0.05 }, room(zf + 0.24, zp - 0.24, S.walkFwd.hold ?? 0.5)];
+  if (partDoor) zones.push(gap(partDoor, zp), room(zp + 0.24, zx - 0.4, S.walkFwd.half ?? 0.7));
+  W.zones = zones;
+  if (door.kind === 'door') { const w = 2 * door.dw; blocks.push({ x0: door.x1 - 0.02, x1: door.x1 + 0.3 * w, z0: zf, z1: zf + 0.97 * w }); }   // the door, hooked back open
+  for (const m of masts) if (m.z > zf) blocks.push({ x0: -m.r - 0.03, x1: m.r + 0.03, z0: m.z - m.r - 0.03, z1: m.z + m.r + 0.03 });
+  plan.blocks.push(...blocks.map((b) => ({ x0: b.x0 - BODY, x1: b.x1 + BODY, z0: b.z0 - BODY, z1: b.z1 + BODY })));
+  plan.sole2 = sole2;
+  plan.camBox.z1 = zx - 0.12;
+}
+// Keep p (boat space) in the zones the body stood in (ox, oz): slid along their edges, never across a bulkhead into another;
+// then out of any block, by the shortest way.
+export function constrainZones(p, ox, oz, zones, blocks) {
+  const inZ = (z, x, zz) => x >= z.x0 - 1e-6 && x <= z.x1 + 1e-6 && zz >= z.z0 - 1e-6 && zz <= z.z1 + 1e-6;
+  if (!zones.some((z) => inZ(z, p.x, p.z))) {
+    let from = zones.filter((z) => inZ(z, ox, oz)); if (!from.length) from = zones;
+    let best = null, bd = Infinity;
+    for (const z of from) { const x = clamp(p.x, z.x0, z.x1), zz = clamp(p.z, z.z0, z.z1), d = (x - p.x) ** 2 + (zz - p.z) ** 2; if (d < bd) { bd = d; best = [x, zz]; } }
+    p.x = best[0]; p.z = best[1];
+  }
+  for (const b of blocks) if (p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) {
+    const out = [[b.x0, p.z, p.x - b.x0], [b.x1, p.z, b.x1 - p.x], [p.x, b.z0, p.z - b.z0], [p.x, b.z1, b.z1 - p.z]].filter(([x, z]) => zones.some((q) => inZ(q, x, z)));
+    if (!out.length) { p.x = ox; p.z = oz; continue; }
+    out.sort((a, c) => a[2] - c[2]); p.x = out[0][0]; p.z = out[0][1];
+  }
+  return p;
+}
+
 /** The cabin of a boat tier as fitted (up: the boat's parts; up.bunk adds the bunk, the stove and the skylight). */
 export function buildInterior(tier, up = {}) {
   const S = SPECS[tier]; if (!S) return null;
@@ -574,7 +611,7 @@ export function buildInterior(tier, up = {}) {
   if (F) {
     const kind = F.door || 'door', yTop = Math.min(yd(zf), yc) - 0.07;
     const mastNear = (G.masts || []).some((m) => m.z > zf - 0.05 && m.z < zf + 0.45);   // a mast just forward: the door goes to port of it
-    let dx = mastNear ? 0.3 : 0, dw = kind === 'hatch' ? 0.27 : kind === 'open' ? 0.2 : 0.25;
+    let dx = F.doorX ?? (mastNear ? 0.3 : 0), dw = F.doorW ?? (kind === 'hatch' ? 0.27 : kind === 'open' ? 0.2 : 0.25);   // (doorX, doorW: a ship's own doorway, wide enough to walk through)
     const y0 = kind === 'hatch' ? sole + 0.55 : sole2 + 0.03;
     const xr = Math.min(xh(zf, y0) - 0.05, xh(zf, yTop) - 0.05);
     if (dx + dw > xr) dx = Math.max(0, xr - dw);
@@ -586,7 +623,7 @@ export function buildInterior(tier, up = {}) {
     bulkhead(zf, 1, h2, false, PAL.fwd, PBOARD, zf + 0.012);   // its forward face, in the compartment's paint
     bulkhead(zx, -1, null, false, PAL.fwd, PBOARD);
     if (F.part) {   // a bulkhead across the compartment, a doorway in it (no door: it stands open), the room beyond seen through it
-      const zp = F.part.z, pw = 0.27, py0 = sole2 + 0.03, pyT = yd(zp) - 0.07, px = clamp(F.part.dx ?? 0, -(xh(zp, pyT) - pw - 0.08), xh(zp, pyT) - pw - 0.08);
+      const zp = F.part.z, pw = F.part.w ?? 0.27, py0 = sole2 + 0.03, pyT = yd(zp) - 0.07, px = clamp(F.part.dx ?? 0, -(xh(zp, pyT) - pw - 0.08), xh(zp, pyT) - pw - 0.08);
       const ph = () => { const p = new THREE.Path(); p.moveTo(px - pw, py0); p.lineTo(px + pw, py0); p.lineTo(px + pw, pyT); p.lineTo(px - pw, pyT); p.closePath(); return p; };
       bulkhead(zp, -1, ph(), false, PAL.fwd, PBOARD);
       bulkhead(zp, 1, ph(), false, PAL.fwd, PBOARD, zp + 0.012);
@@ -955,8 +992,8 @@ export function buildInterior(tier, up = {}) {
   const ctxOf = () => ({ tier, S, group, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, zx, sole, sole2, soleAt, door, partDoor, masts: mastsBelow, opens, F, PAL, bunk,
     walkX: Math.max(0.02, S.xs - BODY - 0.02), makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, PBOARD, QUILT, RUG, METAL, GLOW, SKY }, COL,
     ports: portsIn, py, PR, chartZ, chartY, up, galley, run, locker, shapePiece, lampZ, lampX });
-  const hookSpots = [];
-  for (const f of CABIN_HOOKS.build) if (f.pre) { const r = f({ ...ctxOf(), B, Bg }); if (r && r.spots) hookSpots.push(...r.spots); }
+  const hookSpots = [], hookBlocks = [];   // (blocks: furniture standing in a walk forward, S.walkFwd)
+  for (const f of CABIN_HOOKS.build) if (f.pre) { const r = f({ ...ctxOf(), B, Bg }); if (r && r.spots) hookSpots.push(...r.spots); if (r && r.blocks) hookBlocks.push(...r.blocks); }
   const body = B.mesh(M.body); body.name = 'cabin-body'; body.castShadow = body.receiveShadow = false; group.add(body);
   const glass = Bg.mesh(M.glass); glass.name = 'cabin-glass'; glass.castShadow = glass.receiveShadow = false; glass.renderOrder = 2; group.add(glass);
   group.traverse((o) => { o.frustumCulled = false; });
@@ -1007,6 +1044,7 @@ export function buildInterior(tier, up = {}) {
   if (tank) plan.spots.push({ id: 'tank', x: wx, z: tank.z, zr: tank.zr, r: 0.4, label: LABEL.tank });
   if (ice) plan.spots.push({ id: 'ice', x: wx, z: ice.z, zr: ice.zr, r: 0.4, label: LABEL.ice });
   plan.spots.push(...hookSpots);   // (a build hook's own: the ketch's lab bench)
+  if (S.walkFwd && F && door) walkForward(plan, { S, F, zf, zx, sole2, door, partDoor, xh, masts: mastsBelow, blocks: hookBlocks });
   plan.tank = tank ? { box: tank.box, slots: LIVE_SLOTS[tier] } : null; plan.hasIce = !!ice;
   for (const f of CABIN_HOOKS.plan) f(plan, { tier, S, up });
   return { group, plan };
@@ -1176,8 +1214,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
 
   // Walking below: the cabin sole in boat space, instead of crew.js's deck.
   const deckMove = player.crewMove;
-  function constrain(p) {
+  function constrain(p, ox = p.x, oz = p.z) {
     const P = built.plan, W = P.walk;
+    if (W.zones) return constrainZones(p, ox, oz, W.zones, P.blocks);
     p.z = clamp(p.z, W.z0, W.z1); p.x = clamp(p.x, -W.x, W.x);
     for (const b of P.blocks) if (p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) {
       const dx = b.x1 - p.x, dz = p.z - b.z0;
@@ -1192,7 +1231,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     }
     const h = boat.heading, c = Math.cos(h), s = Math.sin(h), P = built.plan;
     const dH = Number.isNaN(my.hPrev) ? 0 : wrap(h - my.hPrev); my.hPrev = h;
-    let y = P.sole, turn = dH;
+    let y = P.sole2 != null ? P.sole + (P.sole2 - P.sole) * smoothT((my.lz - P.zf + 0.15) / 0.3) : P.sole, turn = dH;   // (a walk forward: up the step at the doorway)
     if (my.seq && my.seq.inside) {   // on the ladder: scripted
       const q = my.seq, L = P.ladder, u = clamp(q.t / q.dur, 0, 1), e = u * u * (3 - 2 * u);
       const a = q.kind === 'down' ? L.top : L.foot, b = q.kind === 'down' ? L.foot : L.top;
@@ -1209,7 +1248,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       const dvx = tx - my.vx, dvz = tz - my.vz, dv = Math.hypot(dvx, dvz), acc = ACC * dt;
       if (dv <= acc) { my.vx = tx; my.vz = tz; } else { my.vx += dvx / dv * acc; my.vz += dvz / dv * acc; }
       const ox = my.lx, oz = my.lz;
-      _p.x = ox + my.vx * dt; _p.z = oz + my.vz * dt; constrain(_p);
+      _p.x = ox + my.vx * dt; _p.z = oz + my.vz * dt; constrain(_p, ox, oz);
       my.lx = _p.x; my.lz = _p.z;
       if (dt > 0) { my.vx = (my.lx - ox) / dt; my.vz = (my.lz - oz) / dt; }
     }
