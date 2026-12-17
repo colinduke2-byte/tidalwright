@@ -14,13 +14,14 @@
 // arc = how high the segment into it lifts in the middle. Everything is in boat space, so the path rides her heave, heel and pitch.
 //
 // What each boat gets (docs/BOATS.md, "Boarding"): a boat whose rail stands more than ROLL_MAX above the water gets a ladder.
-//   transom   a swim ladder on the transom, to port of her name (the yachts; the catamaran's on her port hull's stern). The sloop
-//             keeps hers (player.js 'tw-ladder'); a dive platform keeps its own ladder, and the swim ladder then stands on it.
-//   side      a rope ladder with wooden steps over each side, abaft the houses (the working boats).
-//   gangway   an accommodation ladder on each side: a platform at the water and a flight of steps up her side to a landing
-//             under the rail, from which you step over it (the brigantine and the barque).
+//   transom   a stainless swim ladder on the transom: two tube rails, round rungs, hooks over her stern and a grab handle each
+//             side, to port of her name (the yachts; the catamaran's on her port hull's stern; the sloop's where her old wooden one
+//             hung, player.js 'tw-ladder', now hidden). With a dive platform fitted it stands on the platform.
+//   side      a rope ladder with wooden rungs hooked over her rail, each side, abaft the houses (the working boats).
+//   pilot     a pilot ladder over each side from her bulwark's top, two hand-hold stanchions there to step on between, and a
+//             short ladder down inside her bulwark (the brigantine; the barque has one, BOARD.AT).
 //   roll      no ladder: a swimmer rolls in over the gunwale amidships (the small open boats).
-// The ladders are one mesh per boat side group, in the toon material the sloop's own ladder uses (no new shader program).
+// The ladders are a mesh per material (wood, rope, steel), toon materials sharing the player's program (no new shader).
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { FLEET } from './fleet.js';   // the catamaran's hulls (FLEET.cat.off)
@@ -31,19 +32,21 @@ const lerp = (a, b, t) => a + (b - a) * t;
 export const BOARD = {
   ROLL_MAX: 0.6,        // m: a rail this high over the water is climbed over from the water; higher needs a ladder
   KIND: { sloop: 'transom', cutter: 'transom', schooner: 'transom', classic: 'transom', yacht: 'transom', ketch: 'transom', catamaran: 'transom',
-    smack: 'side', lugger: 'side', junk: 'side', brig: 'gangway', barque: 'gangway', dinghy: 'roll', skiff: 'roll', outrigger: 'roll', fjordboat: 'roll' },
+    smack: 'side', lugger: 'side', junk: 'side', brig: 'pilot', barque: 'pilot', dinghy: 'roll', skiff: 'roll', outrigger: 'roll', fjordboat: 'roll' },
   ROLL_SIDES: { outrigger: [-1] },   // the reef outrigger's float is to port: she is boarded from starboard
-  // ── the barque (boat 14): her one accommodation ladder, to port beside her ship's boat's chocks (barque.js shipsBoat z 23.9),
-  //    where she is boarded and left. (Kept to this block: barque.js is hers.)
+  // ── the barque (boat 14): her one pilot ladder, to port about her ship's boat (barque.js shipsBoat z 23.9), where she is
+  //    boarded and left. (Kept to this block: barque.js is hers.)
   AT: { barque: { sides: [1], z: 23.9 } },
   // ──
   LONG_WALK: 8,         // m: from a ladder's head further than this from the helm, you come aboard on deck there (player.js)
-  FOOT: -0.62,          // m: the lowest rung (or the gangway's platform top is GANG_Y), under the water
-  GANG_Y: 0.32,         // m: the gangway's bottom platform, just clear of the water
-  OFF: 0.27,            // m: a climber's feet stand this far out from the ladder's face
+  FOOT: -0.62,          // m: the lowest rung reaches this far under the water
+  RUNG: 0.3,            // m: rung spacing (a person's step up a ladder)
+  WIDTH: 0.42,          // m: between a ladder's rails or ropes
+  FOFF: 0.13,           // m: a climber's feet (the root, at the ankles) stand this far out from the rungs, the balls of the feet on them
+  OFF: 0.27,            // m: a swimmer rolling in over a small boat's gunwale starts this far out from her side
   STAND: 0.6,           // m: a swimmer waits this far out from the hull before the climb
   REACH: 9,             // m: the furthest a swimmer is taken along her side to a ladder (further: swim nearer, no prompt)
-  WOOD: '#9a6a43', ROPE: '#c9b48a',
+  WOOD: '#9a6a43', ROPE: '#c9b48a', STEEL: '#c6cdd2',   // teak and manila for the working boats' ladders, stainless for the swim ladders
   U: { swim: 0.2, top: 0.8, over: 0.92 },   // the clip's breakpoints: in the water, up the ladder, over the rail, onto the deck
 };
 const DZ = 0.2;   // profile station spacing, m
@@ -233,9 +236,10 @@ function overTo(plan, a, cands, maxDrop = 1.9, goodH = -Infinity) {
     for (let i = 0; i <= n && 2 * (H + 0.1) + d < bestScore; i++) H = Math.max(H, top(lerp(a[0], x, i / n), lerp(a[2], z, i / n)));
     H += 0.1;
     if (H - dy > maxDrop || 2 * H + d >= bestScore) continue;
-    const p1 = [a[0], H, a[2]], p2 = [x, H, z], f = [x, dy + 0.06, z], ch = (q) => [q[0], q[1] + 1.1, q[2]];
+    const fy = Math.max(dy, C.topNear(x, z, 0.06, dy + 0.4, dy - 0.3));   // (her deck as drawn there, if it stands above her deck record)
+    const p1 = [a[0], H, a[2]], p2 = [x, H, z], f = [x, fy + 0.06, z], ch = (q) => [q[0], q[1] + 1.1, q[2]];
     if (C.seg(a, p1) || C.seg(p1, p2) || C.seg(p2, f) || C.seg(ch(a), ch(p1)) || C.seg(ch(p1), ch(p2))) continue;
-    best = { over: [p1, p2], head: [x, dy, z] }; bestScore = 2 * H + d;   // the lowest way over, then the shortest
+    best = { over: [p1, p2], head: [x, fy, z] }; bestScore = 2 * H + d;   // the lowest way over, then the shortest
     if (H <= goodH) break;
   }
   return best;
@@ -255,64 +259,123 @@ function point(id, kind, side, line, over, head, extra = {}) {
 
 function transomPoints(plan, S, G, tierId, up, sloopLadder) {
   const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (1 + 0.22 * t) : 0.28;
-  const lx = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
-  // the transom's face over the ladder's width: the aftmost point of her hull, then of anything else there (a vane, a rail)
-  let zH = Infinity, topT = -9;
-  for (let i = 0; i < S.hull.length; i += 3) { const x = S.hull[i], y = S.hull[i + 1], z = S.hull[i + 2]; if (Math.abs(x - lx) < 0.3 && y > -0.75) { if (z < zH) zH = z; } }
-  for (let i = 0; i < S.hull.length; i += 3) { const x = S.hull[i], y = S.hull[i + 1], z = S.hull[i + 2]; if (Math.abs(x - lx) < 0.3 && z < zH + 0.45 && y > topT) topT = y; }
+  const lx0 = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
   const plat = (up.platform | 0) > 0;
-  let zF = zH;
-  for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) {
-    const x = S.rest[i], y = S.rest[i + 1], z = S.rest[i + 2], nm = S.names[S.restName[j]];
-    if (Math.abs(x - lx) < 0.3 && y > -0.75 && y < topT + 0.1 && z < zF && !(plat && (nm === 'platform' || nm === 'ladder'))) zF = z;
-  }
-  let zl = zF - 0.035, ytop = topT + 0.06;
-  if (sloopLadder) { zl = sloopLadder.z; ytop = sloopLadder.y; }   // the sloop keeps her own ladder (player.js)
-  const yFoot = BOARD.FOOT, line = [[lx, yFoot, zl - BOARD.OFF], [lx, ytop - 0.45, zl - BOARD.OFF]];
+  // the transom's face over the ladder's width at lx: the aftmost point of her hull, then of anything else there (a vane, a rail)
+  const face = (lx) => {
+    let zH = Infinity, topT = -9;
+    for (let i = 0; i < S.hull.length; i += 3) { const x = S.hull[i], y = S.hull[i + 1], z = S.hull[i + 2]; if (Math.abs(x - lx) < 0.3 && y > -0.75) { if (z < zH) zH = z; } }
+    for (let i = 0; i < S.hull.length; i += 3) { const x = S.hull[i], y = S.hull[i + 1], z = S.hull[i + 2]; if (Math.abs(x - lx) < 0.3 && z < zH + 0.45 && y > topT) topT = y; }
+    let zF = zH;
+    for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) {
+      const x = S.rest[i], y = S.rest[i + 1], z = S.rest[i + 2], nm = S.names[S.restName[j]];
+      if (Math.abs(x - lx) < 0.3 && y > -0.75 && y < topT + 0.1 && z < zF && !(plat && (nm === 'platform' || nm === 'ladder'))) zF = z;
+    }
+    let zl = zF - 0.035, ytop = topT + 0.06;
+    if (sloopLadder) { zl = sloopLadder.z; ytop = sloopLadder.y; }   // the sloop's ladder where her old one hung (player.js 'tw-ladder')
+    return { zH, zl, ytop };
+  };
+  // the hooks over her stern and the grab handles (buildLadders draws them) clear of what stands on her deck there (a bait box, a rail)
+  const fits = (lx, zl, ytop, body = true) => [-BOARD.WIDTH / 2 - 0.03, -BOARD.WIDTH / 2, -BOARD.WIDTH / 2 + 0.03, BOARD.WIDTH / 2 - 0.03, BOARD.WIDTH / 2, BOARD.WIDTH / 2 + 0.03].every((sx) => { const x = lx + sx;
+    return [-0.02, 0, 0.02].every((e) => { const z = zl + e;   // (and 2 cm either side: the tube's own thickness)
+      const pts = [[x, ytop, z], [x, ytop + 0.06, z + 0.06], [x, ytop + 0.46, z + 0.1], [x, ytop + 0.46, z + 0.16], [x, ytop + 0.06, z + 0.2], [x, ytop - 0.02, z + 0.2]];
+      return pts.every((q, k) => !k || !plan.col.seg(pts[k - 1], q)) && !plan.col.seg([x, ytop + 0.06, z + 0.06], [x, ytop + 0.06, z + 0.2]); }); })
+    // and room for a climber's body at its head, leaning as she heels 15 degrees either way (a rod holder, a pushpit's corner)
+    && (!body || [-0.35, 0, 0.35].every((dx) => !plan.col.seg([lx + dx, ytop + 0.15, zl - 0.12], [lx + dx, ytop + 1.4, zl - 0.12])));
+  let lx = lx0, F = face(lx0), found = false;
+  const DX = [0]; for (let k = 1; k <= 12; k++) DX.push(k * 0.04, -k * 0.04);   // (out from her name to either side, 4 cm at a time)
+  for (const body of [true, false]) for (const dx of DX) { if (found) break; const f = face(lx0 + dx); if (fits(lx0 + dx, f.zl, f.ytop, body)) { lx = lx0 + dx; F = f; found = true; } }
+  if (!found) plan.notes.push('her swim ladder touches something on her stern');
+  const { zH, ytop } = F; let { zl } = F;
+  // its rails and rungs clear of her stern below the hooks (a raked transom, a platform's brackets): moved aft until they are
+  const yLow = plat ? 0.47 : BOARD.FOOT - 0.2, W2 = BOARD.WIDTH / 2, tubes = (z) => [[[lx - W2, yLow, z], [lx - W2, ytop - 0.03, z]], [[lx + W2, yLow, z], [lx + W2, ytop - 0.03, z]],
+    ...[...Array(Math.max(0, Math.floor((ytop - yLow) / BOARD.RUNG)))].map((_, k) => [[lx - W2, ytop - (k + 1) * BOARD.RUNG, z], [lx + W2, ytop - (k + 1) * BOARD.RUNG, z]])];
+  for (let k = 0; k < 8 && tubes(zl + 0.025).some(([a, b]) => plan.col.seg(a, b)); k++) zl -= 0.01;
+  const rungs = []; for (let y = ytop - BOARD.RUNG; y > BOARD.FOOT - 0.06; y -= BOARD.RUNG) rungs.push([lx, y, zl]);
+  rungs.reverse();
+  const yFoot = rungs[0][1], line = rungs.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF]);
   const cands = [];
   for (let z = zH + 0.22; z <= Math.max(zH + 0.6, helm.z + 0.5); z += 0.1) for (const dx of [0, 0.1, -0.2, 0.2, -0.4, -0.6, -0.8, -1.0, -1.2]) cands.push([clamp(lx + dx, -DK.w(z) + 0.12, DK.w(z) - 0.12), z]);   // (the catamaran: in from her hull's deck to the bridge deck)
-  const o = overTo(plan, line[1], cands, 1.9, ytop + 0.2);
+  const o = overTo(plan, line[line.length - 1], cands, 1.9, ytop + 0.2);
   if (!o) { plan.notes.push('no way in over her transom'); return []; }
-  const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { x: lx, z: zl, top: ytop, foot: yFoot, own: !!sloopLadder } });
+  const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
+    grips: [[lx - W2, ytop + 0.4, zl + 0.08], [lx + W2, ytop + 0.4, zl + 0.08]] } });
   if (plat) {   // the dive platform's ladder takes a swimmer up to its boards (ship.js: at lx, 0.33 aft of the platform's middle)
-    let zp = Infinity; for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) if (S.names[S.restName[j]] === 'platform' && Math.abs(S.rest[i] - lx) < 0.3) zp = Math.min(zp, S.rest[i + 2]);
-    if (zp < Infinity) { P.platform = { z: zp, y: 0.2 }; P.line[0] = [lx, yFoot, zp - BOARD.OFF + 0.02]; P.line.splice(1, 0, [lx, 0.21, zp - BOARD.OFF + 0.02], [lx, 0.21, zl - BOARD.OFF]); P.approach = [lx, yFoot, zp - BOARD.OFF - BOARD.STAND]; P.ladder.foot = 0.42; }   // (its foot clear of the platform ladder's hand-holds, 0.3 m up)
+    let zp = Infinity; for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) if (S.names[S.restName[j]] === 'platform' && Math.abs(S.rest[i] - (G.cat ? lx : plateR + 0.22)) < 0.3) zp = Math.min(zp, S.rest[i + 2]);
+    if (zp < Infinity) {   // up the platform's own ladder, across its boards, up this one from them (its foot clear of the platform ladder's hand-holds)
+      const R = P.ladder.rungs.filter((r) => r[1] > 0.4 && !plan.col.seg([lx - W2 - 0.02, r[1] - 0.02, zl + 0.02], [lx + W2 + 0.02, r[1] - 0.02, zl + 0.02])); P.ladder.rungs = R; P.ladder.foot = R.length ? R[0][1] : 0.21; P.ladder.none = !R.length;   // (only rungs above the platform's boards; none: her stern is a step up from it)
+      P.platform = { z: zp, y: 0.2 };
+      const xp = plateR + 0.22;   // (the platform's own ladder: ship.js, at plateR + 0.22)
+      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
+      P.approach = [xp, BOARD.FOOT, zp - BOARD.OFF - BOARD.STAND];
+    }
   }
   return [P];
 }
 
-// Side ladders and gangways: one each side, at the aftmost station clear of anything on her side, with a clear way in over
-// the rail to her deck, and from there a walk to the helm that keeps off her houses.
+// How far out from her middle her side stands at (y, z) on a side: a level line in from outboard to her first surface.
+export function sideAt(plan, side, y, z) {
+  const h = plan.col.seg([side * 12, y, z], [0, y, z]);
+  return h ? 12 * (1 - h.s) : 0;
+}
+// A ladder hung over her side at z from her rail (top) down into the water: its rungs RUNG apart, each as far out as her side
+// at that height (so the ladder lies against her where she bulges out and hangs plumb where she falls in), and the feet's
+// line up it. Rungs across her length (z) at the rung's x.
+function hangOverSide(plan, side, z, top, xTop) {
+  const rungs = [];
+  for (let y = top - BOARD.RUNG; y > BOARD.FOOT - 0.06; y -= BOARD.RUNG) {
+    const out = Math.max(xTop, ...[-0.22, 0, 0.22].map((dz) => sideAt(plan, side, y, z + dz) + 0.045));
+    rungs.push([side * out, y, z]);
+  }
+  rungs.reverse();   // (bottom first)
+  const line = rungs.map((r) => [r[0] + side * BOARD.FOFF, r[1] + 0.02, z]);
+  return { rungs, line };
+}
+// Side ladders: one each side (or where the boat has her own place for it, BOARD.AT), at the aftmost station clear of anything
+// on her side, with a clear way in over the rail to her deck, and from there a walk to the helm that keeps off her houses.
+// kind 'side': a rope ladder with wooden rungs, hooked over her rail (the working boats). kind 'pilot': a pilot ladder from her
+// bulwark's top, with a spreader every ninth step on a long one, two hand-hold stanchions on her rail to step on between and
+// a short ladder down the inside of her bulwark to the deck (the brigantine and the barque).
 function sidePoints(plan, kind) {
-  const PR = plan.prof, DK = plan.deck, helm = plan.helm, gang = kind === 'gangway', pts = [];
+  const PR = plan.prof, DK = plan.deck, pilot = kind === 'pilot', pts = [];
   const at = BOARD.AT[plan.tierId], z0 = Math.max(DK.zmin + 0.5, PR.zAft + 0.8);
   // the stations to try, in order: from her stern forward, or (a boat with her own place for it, BOARD.AT) out from that place
-  const zs = []; if (at) for (let k = 0; k <= 30; k++) { zs.push(at.z + k * DZ); if (k) zs.push(at.z - k * DZ); } else for (let z = z0; z < Math.min(DK.zmax - 1, PR.zAft + 0.8 + 16); z += DZ) zs.push(z);
+  const zs = []; if (at) for (let k = 0; k <= 40; k++) { zs.push(at.z + k * DZ); if (k) zs.push(at.z - k * DZ); } else { for (let z = z0; z < Math.min(DK.zmax - 1, PR.zAft + 0.8 + 16); z += DZ) zs.push(z); for (let z = z0 - DZ; z > DK.zmin + 0.25; z -= DZ) zs.push(z); }   // (last: right aft, when gear along her side fills the rest)
   for (const side of at ? at.sides : [1, -1]) {
     let made = null;
     for (const z of zs) {
       if (made) break;
-      if (z < z0 || z > DK.zmax - 1) continue;
-      const top = PR.at(PR.top, z, 0.3), hb = PR.at(PR.hb, z, 0.35);
-      const span = gang ? Math.max(1.8, (top - 0.55 - BOARD.GANG_Y) / Math.tan(38 * Math.PI / 180)) : 0;   // the flight runs forward from the landing
-      const za = z - 0.4, zb = z + 0.4 + span, zm = (za + zb) / 2, r = (zb - za) / 2;
-      if (zb > PR.zFwd - 0.5) { if (at) continue; break; }
-      if (PR.stickOut(za, gang ? z + 0.4 : zb) > 0.06 || (gang && PR.stickOut(za, zb, false) > 0.06)) continue;   // something on her side there (fenders, channels, davits, a crane; the flight of a gangway stands off her fenders)
-      const lx = side * (PR.at(PR.side, zm, r) + 0.04);
-      if (!gang) {
-        const line = [[lx + side * BOARD.OFF, BOARD.FOOT, z], [lx + side * BOARD.OFF, top - 0.45, z]];
-        const o = overTo(plan, line[1], inboard(plan, side, z).filter(([x, zz]) => reachable(plan, side, x, zz)), 1.9, top + 0.2);
-        if (o) made = point(side > 0 ? 'port' : 'starboard', 'side', side, line, o.over, o.head, { ladder: { x: lx, z, top: top + 0.04, foot: BOARD.FOOT, hb } });
-      } else {
-        // a landing under the rail (aft), the flight down forward to the platform at the water
-        const yl = top - 0.55, mid = lx + side * 0.5;   // the middle of the 0.8 m wide flight
-        const line = [[mid + side * 0.1, BOARD.GANG_Y + 0.04, z + span + 0.35], [mid, BOARD.GANG_Y + 0.04, z + span], [mid, yl + 0.04, z], [lx + side * 0.25, yl + 0.04, z - 0.15]];
-        const o = overTo(plan, line[3], inboard(plan, side, z - 0.15).filter(([x, zz]) => reachable(plan, side, x, zz)), 2.2, top + 0.2);
-        if (o && !plan.col.seg(line[0], line[1]) && !plan.col.seg(line[1], line[2]) && !plan.col.seg(line[2], line[3])) {
-          made = point(side > 0 ? 'port' : 'starboard', 'gangway', side, line, o.over, o.head, { stair: true, ladder: { x: lx, z, top, foot: BOARD.GANG_Y, hb, span, yl } });
-          made.approach = [mid + side * 0.95, BOARD.FOOT, z + span + 0.35];
-        }
+      if (z < (at ? z0 : DK.zmin + 0.25) || z > DK.zmax - 1 || z > PR.zFwd - 1) continue;
+      const za = z - 0.45, zb = z + 0.45;
+      if (PR.stickOut(za, zb) > 0.06) continue;   // something on her side there (fenders, channels, davits, a crane)
+      const hb = PR.at(PR.hb, z, 0.35), xTop = PR.at(PR.side, z, 0.45) + 0.04, top0 = PR.at(PR.top, z, 0.3);
+      // her rail's top where the ropes cross it (the highest of it across the ladder's width)
+      const top = Math.max(...[-0.25, 0, 0.25].map((dz) => plan.col.topNear(side * (xTop - 0.1), z + dz, 0.05, top0 + 0.4, top0 - 0.6)));
+      if (!(top > top0 - 0.12)) continue;   // (her rail higher close by, a raised quarter or a bulwark's step: the ladder would hang beside it)
+      const { rungs, line } = hangOverSide(plan, side, z, top, xTop);
+      if (rungs.length < 2) continue;
+      // the inside of her rail or bulwark just under its top (the hooks, the inner ladder): in from her deck's edge to the first surface
+      const xi0 = Math.max(0, DK.w(z) - 0.3), hi = Math.min(...[-0.25, 0.25].map((dz) => { const h = plan.col.seg([side * xi0, top - 0.1, z + dz], [side * xTop, top - 0.1, z + dz]); return h ? lerp(xi0, xTop, h.s) : xTop - 0.08; }));
+      const xIn = Math.max(xi0, hi - 0.02);
+      // the ropes over her rail and their hooks (buildLadders) clear of what stands on it there (rod holders, pin rails, a stanchion)
+      const zr = BOARD.WIDTH / 2 + 0.03, room = [-zr - 0.03, -zr + 0.03, zr - 0.03, zr + 0.03].every((dz) => !plan.col.seg([side * (xIn - 0.025), top + 0.05, z + dz], [side * (xTop + 0.02), top + 0.05, z + dz])
+        && !plan.col.seg([side * (xIn - 0.025), top + 0.06, z + dz], [side * (xIn - 0.025), top - 0.06, z + dz]));
+      if (!room) continue;
+      if (pilot) {   // and its stanchions and the ladder down the inside of her bulwark (buildLadders) clear of her gear there (a galley stove's chimney, a pin rail)
+        const W2 = BOARD.WIDTH / 2, dy = DK.y(z), xl = xIn - 0.05, segs = [];
+        for (const dz of [-W2 - 0.025, -W2 + 0.025, W2 - 0.025, W2 + 0.025]) for (const dx of [-0.025, 0.025]) segs.push([[side * (xl - 0.14 + dx), dy + 0.05, z + dz], [side * (xl + dx), top - 0.06, z + dz]]);
+        for (let y = dy + BOARD.RUNG; y < top - 0.12; y += BOARD.RUNG) { const xx = xl - 0.14 * (1 - (y - dy) / (top - 0.06 - dy)); segs.push([[side * xx, y, z - W2], [side * xx, y, z + W2]]); }
+        for (const dz of [-0.38, 0.38]) for (const e of [-0.03, 0.03]) segs.push([[side * (xTop - 0.06 + e), top + 0.02, z + dz + e], [side * (xTop - 0.06 + e), top + 1.17, z + dz + e]], [[side * (xTop - 0.06), top + 1.15 + e, z + dz], [side * (xTop - 0.22), top + 1.15 + e, z + dz]]);
+        if (segs.some(([a, b]) => plan.col.seg(a, b))) continue;
       }
+      const cands = inboard(plan, side, z).filter(([x, zz]) => reachable(plan, side, x, zz) && (!pilot || (Math.abs(zz - z) < 0.01 && Math.abs(x) > DK.w(z) - 0.45)));
+      const a = line[line.length - 1];
+      const o = overTo(plan, a, cands, pilot ? 1.6 : 1.9, top + 0.2);
+      if (!o) continue;
+      if (line.some((q, i) => i && (plan.col.seg(line[i - 1], q) || plan.col.seg([line[i - 1][0], line[i - 1][1] + 1.1, z], [q[0], q[1] + 1.1, z])))) continue;
+      made = point(side > 0 ? 'port' : 'starboard', kind, side, line, o.over, o.head, {
+        ladder: { x: side * xTop, z, top: top + 0.03, foot: rungs[0][1], hb, xIn: side * xIn, deckY: DK.y(z), rungs, across: [0, 1],
+          grips: pilot ? [[side * (xTop - 0.06), top + 1.05, z - 0.38], [side * (xTop - 0.06), top + 1.05, z + 0.38]] : [[side * xTop, top + 0.02, z - 0.3], [side * xTop, top + 0.02, z + 0.3]] } });
     }
     if (made) pts.push(made); else plan.notes.push(`no clear place on the ${side > 0 ? 'port' : 'starboard'} side`);
   }
@@ -413,8 +476,15 @@ export function boardRoute(plan, from, inWater, target = null, P = null) {
     }
     let from = P.head;
     for (let k = 0; k < walk.length; k++) {
-      for (const q of stepOver(plan, from, walk[k], k === walk.length - 1 ? 0.45 : 0)) push(q, false, lerp(U.over, 1, (k + 0.5) / walk.length));
-      push(walk[k], false, k === walk.length - 1 ? 1 : lerp(U.over, 1, (k + 0.5) / walk.length)); from = walk[k];
+      // a long leg (a ship's) in pieces about a metre long, each at her deck's height there (it rises to a raised poop or fo'c'sle)
+      const to = walk[k], dl = Math.hypot(to[0] - from[0], to[2] - from[2]), n = dl > BOARD.LONG_WALK ? Math.ceil(dl / 1.0) : 1, uk = lerp(U.over, 1, (k + 0.5) / walk.length);
+      for (let j = 1; j <= n; j++) {
+        const f = j / n, last = j === n, q = last ? to : [lerp(from[0], to[0], f), plan.deck.y(lerp(from[2], to[2], f)), lerp(from[2], to[2], f)], a = j === 1 ? from : pts[pts.length - 1];
+        const qa = [a.x ?? a[0], a.y ?? a[1], a.z ?? a[2]];
+        for (const st of stepOver(plan, qa, q, last && k === walk.length - 1 ? 0.45 : 0)) push(st, false, uk);
+        push(q, false, last && k === walk.length - 1 ? 1 : uk);
+      }
+      from = to;
     }
   } else pts[pts.length - 1].u = 1;
   let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z);
@@ -485,14 +555,16 @@ export function jumpRoute(plan, from, side) {
 }
 
 // ─────────────────────────── drawing ───────────────────────────
-function boxGeo(boxes, sx, sy, sz, x, y, z, rx = 0) {
-  const g = new THREE.BoxGeometry(sx, sy, sz); if (rx) g.rotateX(rx); g.translate(x, y, z); boxes.push(g.toNonIndexed());
+const _yAx = new THREE.Vector3(0, 1, 0), _qd = new THREE.Quaternion(), _vd = new THREE.Vector3();
+function boxGeo(boxes, sx, sy, sz, x, y, z) {
+  const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); boxes.push(g.toNonIndexed());
 }
-function rod(boxes, a, b, r) {   // a square rod from a to b
-  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(); if (L < 1e-4) return;
-  const g = new THREE.BoxGeometry(r, L, r); g.translate(0, L / 2, 0);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(a[0], a[1], a[2]); boxes.push(g.toNonIndexed());
+function cyl(list, a, b, r, seg = 6) {   // a round rod (a tube, a rope, a rung) from a to b
+  _vd.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _vd.length(); if (L < 1e-4) return;
+  const g = new THREE.CylinderGeometry(r, r, L, seg, 1, false); g.translate(0, L / 2, 0);
+  g.applyQuaternion(_qd.setFromUnitVectors(_yAx, _vd.normalize())); g.translate(a[0], a[1], a[2]); list.push(g.toNonIndexed());
 }
+function poly(list, pts, r, seg = 5) { for (let i = 1; i < pts.length; i++) cyl(list, pts[i - 1], pts[i], r, seg); }
 function merge(boxes) {
   const geo = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'uv']) {
@@ -504,40 +576,62 @@ function merge(boxes) {
   geo.computeBoundingSphere();
   return geo;
 }
-/** The plan's ladders as meshes (boat space). mats: { wood, rope } toon materials. Returns a group named 'tw-boardladders'. */
+/** The plan's ladders as meshes (boat space). mats: { wood, rope, steel } toon materials. Returns a group named 'tw-boardladders'. */
 export function buildLadders(plan, mats) {
   const g = new THREE.Group(); g.name = 'tw-boardladders';
-  const wood = [], rope = [];
+  const wood = [], rope = [], steel = [], W2 = BOARD.WIDTH / 2;
   for (const P of plan.points) {
-    const L = P.ladder; if (!L || L.own) continue;
-    if (P.kind === 'transom') {   // a swim ladder: two rails and rungs, hooked over the taffrail
-      const x = L.x, z = L.z, y0 = L.foot, y1 = L.top;
-      for (const sx of [-0.19, 0.19]) { boxGeo(wood, 0.05, y1 - y0, 0.05, x + sx, (y0 + y1) / 2, z); rod(wood, [x + sx, y1, z], [x + sx, y1 + 0.03, z + 0.2], 0.045); }
-      for (let y = y1 - 0.2; y > y0 + 0.08; y -= 0.29) boxGeo(wood, 0.38, 0.045, 0.07, x, y, z - 0.01);
-    } else if (P.kind === 'side') {   // a rope ladder: two ropes over the rail, flat wooden steps between them, chocks off her side
-      const x = L.x, s = P.side, z = L.z, y0 = L.foot, y1 = L.top, xin = s * (L.hb - 0.05);
-      for (const dz of [-0.21, 0.21]) { rod(rope, [x, y0, z + dz], [x, y1, z + dz], 0.028); rod(rope, [x, y1, z + dz], [xin, y1 + 0.03, z + dz], 0.028); }
-      for (let y = y1 - 0.25; y > y0 + 0.05; y -= 0.3) { boxGeo(wood, 0.1, 0.035, 0.48, x + s * 0.02, y, z); boxGeo(wood, 0.04, 0.05, 0.05, x - s * 0.02, y - 0.03, z - 0.17); boxGeo(wood, 0.04, 0.05, 0.05, x - s * 0.02, y - 0.03, z + 0.17); }
-    } else if (P.kind === 'gangway') {   // an accommodation ladder: platform, flight, landing, handrail, brackets to her side
-      const s = P.side, x0 = L.x, xo = x0 + s * 0.55, z = L.z, zb = z + L.span, yb = L.foot, yl = L.yl, W = 0.8;
-      boxGeo(wood, W + 0.1, 0.06, 0.7, xo, yb, zb + 0.3);                                  // the platform at the water
-      boxGeo(wood, W + 0.1, 0.06, 0.6, xo, yl, z - 0.1);                                    // the landing under the rail
-      for (const dx of [-W / 2, W / 2]) rod(wood, [xo + dx, yb + 0.02, zb], [xo + dx, yl - 0.02, z + 0.2], 0.07);   // the stringers
-      const n = Math.max(4, Math.round((yl - yb) / 0.22));
-      for (let i = 1; i < n; i++) { const f = i / n; boxGeo(wood, W - 0.04, 0.04, 0.24, xo, lerp(yb, yl, f), lerp(zb, z + 0.2, f)); }
-      const xr = xo + s * W / 2, hr = 0.9;                                                  // the outboard handrail and its stanchions
-      for (const f of [0, 0.33, 0.66, 1]) rod(rope, [xr, lerp(yb, yl, f), lerp(zb, z + 0.2, f)], [xr, lerp(yb, yl, f) + hr, lerp(zb, z + 0.2, f)], 0.03);
-      rod(rope, [xr, yb + hr, zb], [xr, yl + hr, z + 0.2], 0.03); rod(rope, [xr, yl + hr, z + 0.2], [xr, yl + hr, z - 0.4], 0.03);
-      for (const dz of [-0.35, 0.15]) { rod(wood, [x0 - s * 0.02, yl - 0.03, z + dz], [s * (L.hb - 0.04), L.top - 0.02, z + dz], 0.06); }   // davit brackets: landing to her side
+    const L = P.ladder; if (!L || L.none) continue;
+    if (P.kind === 'transom') {
+      // a stainless swim ladder: two tube rails from below the water to her stern, round rungs RUNG apart, each rail bent over
+      // her stern to a foot on deck, and a grab handle rising from the bend for the hands at the top
+      const x = L.x, z = L.z, y0 = P.platform ? Math.max(L.foot - 0.12, 0.47) : L.foot - 0.12, y1 = L.top;
+      for (const sx of [-W2, W2]) {
+        const xr = x + sx;
+        poly(steel, [[xr, y0, z], [xr, y1, z], [xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.06, z + 0.2], [xr, y1 - 0.02, z + 0.2]], 0.017, 6);   // the rail and its hook over her stern
+        poly(steel, [[xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.42, z + 0.06], [xr, y1 + 0.46, z + 0.1], [xr, y1 + 0.46, z + 0.16], [xr, y1 + 0.06, z + 0.2]], 0.014, 6);   // the grab handle
+      }
+      for (const r of L.rungs) cyl(steel, [x - W2, r[1], z], [x + W2, r[1], z], 0.016, 6);   // round rungs
+      if (L.foot > 0.3) cyl(steel, [x - W2, y0 + 0.02, z], [x + W2, y0 + 0.02, z], 0.014, 6);   // (standing on a platform: a bar across its feet)
+    } else {
+      // a rope ladder (a pilot ladder on a ship): two ropes from hooks over her rail down her side, wooden rungs RUNG apart
+      // (on the pilot ladder a long spreader every ninth); the pilot ladder's two hand-hold stanchions on her rail, and a short
+      // ladder down the inside of her bulwark
+      const s = P.side, z = L.z, R = L.rungs, xT = L.x, yT = L.top, pilot = P.kind === 'pilot', xIn = L.xIn, zr = W2 + 0.03;
+      for (const dz of [-zr, zr]) {
+        const pts = [[xIn + s * 0.005, yT - 0.05, z + dz], [xIn + s * 0.005, yT + 0.02, z + dz], [xT, yT + 0.02, z + dz]];
+        for (let k = R.length - 1; k >= 0; k--) pts.push([R[k][0] + s * 0.02, R[k][1], z + dz]);
+        pts.push([R[0][0] + s * 0.02, R[0][1] - 0.15, z + dz]);
+        poly(rope, pts, 0.013, 5);
+        poly(steel, [[xIn + s * 0.03, yT + 0.035, z + dz], [xIn - s * 0.012, yT + 0.035, z + dz], [xIn - s * 0.012, yT - 0.05, z + dz]], 0.011, 5);   // its hook over the rail
+      }
+      for (let k = 0; k < R.length; k++) {
+        const r = R[k], spreader = pilot && R.length > 9 && (R.length - 1 - k) % 9 === 4;
+        boxGeo(wood, 0.09, 0.03, 2 * zr + 0.06, r[0] + s * 0.02, r[1] - 0.012, z);                     // the rung, the ropes through its ends
+        if (spreader) boxGeo(wood, 0.06, 0.05, 1.8, r[0] + s * 0.05, r[1] + 0.03, z);                     // a spreader: the long bar that stops her twisting
+        for (const dz of [-zr, zr]) boxGeo(wood, 0.035, 0.05, 0.035, r[0] + s * 0.02, r[1] - 0.05, z + dz);   // the chocks under it on the ropes
+      }
+      if (pilot) {
+        for (const dz of [-0.38, 0.38]) {   // the hand-hold stanchions, each in a socket on her rail, their tops bent inboard
+          const xs = xT - s * 0.06;
+          cyl(steel, [xs, yT - 0.05, z + dz], [xs, yT + 1.15, z + dz], 0.022, 7);
+          boxGeo(steel, 0.08, 0.04, 0.08, xs, yT - 0.03, z + dz);
+          cyl(steel, [xs, yT + 1.15, z + dz], [xs - s * 0.14, yT + 1.15, z + dz], 0.02, 6);
+        }
+        // the ladder down the inside of her bulwark: two stiles from her deck to over her rail, round rungs
+        const xl = xIn - s * 0.05, yd = L.deckY, k0 = s * 0.14;
+        for (const dz of [-W2, W2]) poly(steel, [[xl - k0, yd + 0.02, z + dz], [xl, yT - 0.06, z + dz], [xl + s * 0.03, yT + 0.03, z + dz]], 0.018, 6);
+        for (let y = yd + BOARD.RUNG; y < yT - 0.12; y += BOARD.RUNG) { const f = (y - yd) / (yT - 0.06 - yd), xx = xl - k0 * (1 - f); cyl(steel, [xx, y, z - W2], [xx, y, z + W2], 0.016, 6); }
+      }
     }
   }
-  if (wood.length) { const m = new THREE.Mesh(merge(wood), mats.wood); m.name = 'tw-boardladders-wood'; g.add(m); }
-  if (rope.length) { const m = new THREE.Mesh(merge(rope), mats.rope); m.name = 'tw-boardladders-rope'; g.add(m); }
+  const add = (list, mat, name) => { if (!list.length) return; const m = new THREE.Mesh(merge(list), mat); m.name = name; g.add(m); };
+  add(wood, mats.wood, 'tw-boardladders-wood'); add(rope, mats.rope, 'tw-boardladders-rope'); add(steel, mats.steel, 'tw-boardladders-steel');
   return g;
 }
 
 let MATS = null;
-const mats = () => (MATS ||= { wood: makeToonMaterial({ color: BOARD.WOOD, key: 'player' }), rope: makeToonMaterial({ color: BOARD.ROPE, key: 'player' }) });   // (the sloop's ladder's own program)
+const mats = () => (MATS ||= { wood: makeToonMaterial({ color: BOARD.WOOD, key: 'player' }), rope: makeToonMaterial({ color: BOARD.ROPE, key: 'player' }), steel: makeToonMaterial({ color: BOARD.STEEL, key: 'player' }) });   // (the player's program: no new shader)
 
 /** Work out the boat's plan from her model as drawn now and hang her ladders on boat.group. Returns the plan. */
 export function fitBoarding(boat, model, spec = {}) {
@@ -549,6 +643,7 @@ export function fitBoarding(boat, model, spec = {}) {
   if (!deck) { boat.boardingWant = spec; return null; }   // (the sloop before crew.js has loaded: ensureBoarding fits her later)
   const own = boat.group.getObjectByName('tw-ladder');
   const sloopLadder = tierId === 'sloop' && own ? { z: own.position.z, y: own.position.y } : null;
+  if (own) own.visible = false;   // (the sloop's old wooden one: hers is drawn here now, a proper swim ladder where it hung)
   const skip = [model.captain, model.boomPivot, model.hidden, model.rig, model.jib, ...(model.extra?.booms || []).map((b) => b.pivot)];
   const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail], sloopLadder });
   const g = buildLadders(plan, mats());
