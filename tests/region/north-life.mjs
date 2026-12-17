@@ -25,7 +25,8 @@ import { fileURLToPath } from 'node:url';
 // --seeded: the seeded home and coral runs alone, in a fresh process with Math.random seeded before any game module loads (home
 // rolls its encounters with Math.random through encounters.js's RAND, which keeps the function it was given), printed as JSON.
 const SEEDED = process.argv.includes('--seeded');
-if (SEEDED) { let s = 12345; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+let reseed = () => {};   // --seeded: the sequence restarts just before the runs, so modules that draw at load (Ravenhithe's people) do not shift it
+if (SEEDED) { let s = 12345; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; reseed = () => { s = 12345; }; }
 
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
@@ -53,7 +54,7 @@ const world = { groundAt: (x, z) => F.groundAt(x, z) };
 const ocean = { heightAt: () => 0 };
 const L = P.life, S = P.sites, B = L.bubbleNet, O = L.orcaPass, H = L.haulouts;
 const HOUR = DAY_SECONDS / 24;
-const HOME_PIN = '7:dolphins@6 7:whale@310 12:whale@6 12:dolphins@358 17:dolphins@18', CORAL_PIN = '7:bottle@662 12:squall@790 17:squall@914 22:bottle@950';   // the seeded runs before this task (see seededRun)
+const HOME_PIN = '7:dolphins@46 7:whale@274 12:dolphins@26 17:dolphins@34', CORAL_PIN = '7:bottle@662 12:squall@790 17:squall@914 22:bottle@950';   // the seeded runs before this task (see seededRun)
 
 /** An encounters rig: a player at (x, z) in `mode`, the game clock at `day` and `hour`; step() advances the clock too. */
 function encRig({ day = 5, hour, x, z, seed = 4242, mode = 'helm', y = 0, net = null }) {
@@ -108,6 +109,7 @@ function seededRun(pkg, x, z, hours) {
 }
 if (SEEDED) {
   const hours = [7, 12, 17, 22];
+  reseed();
   console.log(JSON.stringify({ home: seededRun(HOME, 3000, 6000, hours), coral: seededRun(CORAL, CORAL.sites.gate.x, CORAL.sites.gate.z, hours) }));
   process.exit(0);
 }
