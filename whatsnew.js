@@ -8,6 +8,27 @@ import { VERSION } from './beta-rules.js';
 
 export const NOTES = [
   {
+    version: '0.9.8-beta.1',
+    title: 'Closed beta 0.9.8',
+    lead: 'A second far sea to sail to, with colder water than anywhere else. Here is what is in this build.',
+    items: [
+      { head: 'The cold north', text: 'A cold coast with a long fjord, a glacier at its head and a fishing town lies about 130 km north. Old Tam at the tavern tells of it from day ten. Plan the voyage on the world chart and stand a watch to get there.' },
+      { head: 'Cold water and the drysuit', text: 'The water there is about 4 degrees. A cold bar fills beside the breath bar, and without a suit you must get out after about three minutes. With the drysuit from Ravenhithe it is about 25. A hot drink warms you at once.' },
+      { head: 'Ravenhithe', text: 'Tie up at the stone quay. Fourteen people live in the town and five of them teach a dish. Brenna\'s stall sells the drysuit, stockfish, wool and tar, and buys your cod, halibut and herring.' },
+      { head: 'The fjord boat', text: 'An open clinker boat with one square sail and three pairs of oars, sold only at the Ravenhithe boat shed. She takes four and is fast with the wind free, but she will not point.' },
+      { head: 'Ice', text: 'Icebergs calve from the Ice Wall and drift down the fjord, and pack ice fills its inner reach with one open lead to the glacier. Ice scuffs the hull but never sinks her.' },
+      { head: 'Animals and Kelp Sound', text: 'Humpbacks feed in rings of bubbles at the Herring Grounds, orcas pass up the fjord, seals haul out on the Skerries and Puffin Stack is crowded with seabirds. Dive Kelp Sound among the kelp and the cold-water fish.' },
+      { head: 'A wreck and the cairns', text: 'A steam trawler lies on the Sill at about 31 m, five cairns on the fjord\'s shores point the way to an older story, and three new music discs are hidden in the north.' },
+      { head: 'Weather and the northern lights', text: 'The north has snow showers, sea smoke, gusts falling down the fjord at night and more gales. On about six nights in ten the northern lights hang over the fjord.' },
+      { head: 'Co-op and saving', text: 'Up to four friends can sail north together, each with their own cold bar. You can save anywhere there and Continue puts you back in the same place.' },
+      { head: 'Looking around', text: 'The camera can now tilt up to the sky, the masts and the cliffs. Hold the right mouse button and drag.' },
+      { head: 'The four-masted barque', text: 'She has been rebuilt with a raised poop and fo\'c\'sle, deck gear and a wake to her size. Zoom all the way in at her helm to stand on her poop, and walk below through the hold to the half deck.' },
+      // PLACEHOLDER (Phase 13 task 4.1): boarding ladders and the barque's davits are still being built. Add their item here when they land.
+      { head: 'The sky at home', text: 'The northern lights, meteors and eclipses at home were hidden behind the sky. They now show.' },
+      { head: 'Fixes', text: 'A save made on foot on a pier or quay now loads on foot, not at the helm. Aboard, the camera no longer passes through deckhouses.' },
+    ],
+  },
+  {
     version: '0.9.7-beta.1',
     title: 'Closed beta 0.9.7',
     lead: 'A faster build. The game looks exactly as it did; it just does less work to draw it.',
