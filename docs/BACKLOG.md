@@ -3448,3 +3448,8 @@ Everything the north keeps already lives in `state.g` under owners that default 
 - Left out: a save on the far part of Ravenhithe's stone quay (over water deeper than 0.75 m) resumes at the helm, as a save on any
   pier at home does (index.html placeWorld judges on-foot saves by the ground alone); a diver is not put back underwater.
 - Left for Colin's PC: save in the town, on the Sill and in the ice, quit, Continue, on the desktop build.
+
+## Save on a pier or quay resumes on foot (wip/piersave)
+- Fixed: an on-foot save on a pier, quay or dock over water loaded at the helm. index.html `canStandAt` now also accepts a spot where `world.walkHeight` (the surface the player stands on) is above the ground and above -0.75 m. Dry land is judged as before; only a spot with nothing to stand on goes to the helm.
+- Tests: tests/region/north-saves.mjs saves on the outer half and head of Ravenhithe's quay and on the deepest part of the home pier, and loads each on foot within 0.2 m.
+- Not covered: a save made standing on the boat's own deck still resumes at the helm.

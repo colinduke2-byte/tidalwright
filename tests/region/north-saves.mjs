@@ -128,6 +128,30 @@ for (const [k, R, want] of [['diving on the Kenwyn', kenwyn, 'the helm above her
   else ok(`${k}: loads in the north, the fjord boat where she was (${off.toFixed(2)} m), anchor ${L.anchor ? 'down' : 'up'}, reef ${L.reef}, at ${want}`, base, JSON.stringify(L));
 }
 
+// ---- a save on foot on a pier or quay over water resumes on foot, not at the helm (index.html canStandAt) ----
+// The outer half of Ravenhithe's quay (ground 0 to -8 m under it) and the outer end of the home pier: the ground there is below -0.75 m,
+// but a walk surface stands over it, so she loads standing where she saved (within 0.2 m).
+const QY = TOWN.quay, qd = { x: Math.sin(QY.heading), z: Math.cos(QY.heading) };
+const reload = (text) => h.ev(async ([key, text]) => {
+  const tw = window.__tw, O = await import('/origin.js'); localStorage.setItem(key, text);
+  const loaded = tw.state.load(); if (loaded) tw.menu.onContinue(); tw.advance(0.3);
+  return { loaded, state: tw.regionLoader.state, mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], y: tw.player.position.y, origin: [O.ORIGIN.x, O.ORIGIN.z] };
+}, [KEY, text]);
+for (const [name, f] of [['the outer half of the quay', 0.75], ['the quay\'s head', 0.95]]) {
+  const q = { x: QY.x + qd.x * QY.len * f, z: QY.z + qd.z * QY.len * f };
+  const S = await save((tw, a) => { window.__twTeleport(a.x, a.z, 'walk', null, 0.4, 0.1); tw.boat.position.set(a.bx, 0, a.bz); tw.boat.speed = 0; tw.boat.restoreRig({ reef: 0, anchor: 1 }); return { g: tw.world.groundAt(a.x, a.z), wh: tw.world.walkHeight(a.x, a.z) }; }, { x: q.x, z: q.z, bx: H.x, bz: H.z });
+  ok(`${name}: a save on foot over water (ground ${S.g.toFixed(2)} m, quay top ${S.wh.toFixed(2)} m, saved ${S.mode})`, S.g < -0.75 && S.wh > 0 && S.mode === 'walk' && Math.hypot(S.p[0] - q.x, S.p[1] - q.z) < 0.5);
+  const R = await reload(S.text), off = Math.hypot(R.p[0] - S.p[0], R.p[1] - S.p[1]);
+  ok(`${name}: loads on foot where she saved (${R.mode}, ${off.toFixed(2)} m off, at ${R.y.toFixed(2)} m)`, R.loaded && R.state === 'north' && R.mode === 'walk' && off < 0.2 && Math.abs(R.y - S.wh) < 0.3, JSON.stringify(R));
+}
+{ // a home save on the home pier: the same save with the region and origin at home
+  const w0 = JSON.parse(town.text);
+  const dd = await h.ev(async () => { const tw = window.__tw; await tw.regionLoader.enter('home', 0, 0); let best = null; for (const sg of tw.world.dockDeck.segments) for (let x = sg.x0 + 0.1; x < sg.x1; x += 0.25) for (let z = sg.z0 + 0.1; z < sg.z1; z += 0.25) { const g = tw.world.groundAt(x, z); if (!best || g < best.g) best = { x, z, g, wh: tw.world.walkHeight(x, z) }; } return best; });   // (the deepest water under the pier's deck)
+  w0.world = { ...w0.world, region: 'home', origin: { ix: 0, iz: 0 }, player: { mode: 'walk', x: dd.x, z: dd.z }, boat: { x: dd.x + 12, z: dd.z, heading: 1, anchor: 1, reef: 0 } };
+  const R = await reload(JSON.stringify(w0));
+  ok(`the home pier's outer end: a save on foot over water (ground ${dd.g.toFixed(2)} m, deck ${dd.wh.toFixed(2)} m) loads on foot where she saved (${R.mode}, ${Math.hypot(R.p[0] - dd.x, R.p[1] - dd.z).toFixed(2)} m off)`, dd.g < -0.75 && dd.wh > 0 && R.loaded && R.state === 'home' && R.mode === 'walk' && Math.hypot(R.p[0] - dd.x, R.p[1] - dd.z) < 0.2, JSON.stringify(R));
+}
+
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
