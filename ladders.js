@@ -399,13 +399,48 @@ export function boardRoute(plan, from, inWater, target = null, P = null) {
   }
   for (let i = 0; i < P.over.length; i++) push(P.over[i], false, lerp(U.top, U.over, (i + 1) / P.over.length), i === 0 && !inWater && pts.length === 1 ? 0.3 : 0);
   push(P.head, false, U.over);
-  if (target) {   // walk aft (or forward) along the deck, round her houses as crew.js keeps a walker off them
-    const hx = P.head[0], hz = P.head[2];
-    if (walkBlocked(plan, hx, hz, target.x, target.z)) { const lx = Math.sign(hx || 1) * Math.max(0.3, plan.deck.w(target.z) - 0.5); push([lx, plan.deck.y(target.z), target.z], false, lerp(U.over, 1, 0.5)); }
-    push([target.x, target.y, target.z], false, 1);
+  if (target) {   // walk aft (or forward) along the deck, round her houses as crew.js keeps a walker off them, stepping over what is low
+    const hx = P.head[0], hz = P.head[2], walk = [];
+    if (walkBlocked(plan, hx, hz, target.x, target.z)) { const lx = Math.sign(hx || 1) * Math.max(0.3, plan.deck.w(target.z) - 0.5); walk.push([lx, plan.deck.y(target.z), target.z]); }
+    walk.push([target.x, target.y, target.z]);
+    // something too tall to step over on the way (a smoker, a winch): in toward her middle first, round it
+    const tall = (a, b, ef) => { const s = stepOver(plan, a, b, ef); return !s.length && walkClips(plan, a, b, ef); };
+    if (tall(P.head, walk[0], walk.length === 1 ? 0.45 : 0)) {
+      for (const fx of [0.6, 0.35, 0.1]) {
+        const q = [Math.sign(hx || 1) * Math.max(0, plan.deck.w(hz) * fx), plan.deck.y(hz), hz];
+        if (!walkBlocked(plan, hx, hz, q[0], q[2]) && !walkBlocked(plan, q[0], q[2], walk[0][0], walk[0][2]) && !tall(P.head, q, 0) && !tall(q, walk[0], walk.length === 1 ? 0.45 : 0)) { walk.unshift(q); break; }
+      }
+    }
+    let from = P.head;
+    for (let k = 0; k < walk.length; k++) {
+      for (const q of stepOver(plan, from, walk[k], k === walk.length - 1 ? 0.45 : 0)) push(q, false, lerp(U.over, 1, (k + 0.5) / walk.length));
+      push(walk[k], false, k === walk.length - 1 ? 1 : lerp(U.over, 1, (k + 0.5) / walk.length)); from = walk[k];
+    }
   } else pts[pts.length - 1].u = 1;
   let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z);
   return { P, pts, len };
+}
+// A walk on deck from a to b ([x, y, z], the feet): the points that step up onto what stands in the way (a coaming, a seat, a
+// hatch's edge) and down off it, so the feet never pass through it. [] when the straight walk is clear.
+function walkClips(plan, a, b, endFree = 0) {   // do the feet on the straight walk a -> b (but its last endFree m) pass through her?
+  const d = Math.hypot(b[0] - a[0], b[2] - a[2]), fe = d > endFree + 0.05 ? 1 - endFree / d : 0;
+  return fe > 0 && !!plan.col.seg([a[0], a[1] + 0.06, a[2]], [lerp(a[0], b[0], fe), lerp(a[1], b[1], fe) + 0.06, lerp(a[2], b[2], fe)]);
+}
+function stepOver(plan, a, b, endFree = 0) {   // endFree: the last metres before b are not stepped over (sitting down on the helm seat)
+  const C = plan.col, d = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(2, Math.ceil(d / 0.08));
+  const fe = d > endFree + 0.05 ? 1 - endFree / d : 0, ee = [lerp(a[0], b[0], fe), lerp(a[1], b[1], fe) + 0.06, lerp(a[2], b[2], fe)];
+  if (fe <= 0 || !C.seg([a[0], a[1] + 0.06, a[2]], ee)) return [];
+  let i0 = -1, i1 = -1, H = -Infinity;
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, x = lerp(a[0], b[0], f), z = lerp(a[2], b[2], f), y = lerp(a[1], b[1], f);
+    if (f > fe) break;
+    const h = C.topNear(x, z, 0.1, y + 1.0, y - 0.3);
+    if (h > y + 0.03) { if (i0 < 0) i0 = i; i1 = i; H = Math.max(H, h); }
+  }
+  if (i0 < 0 || H - Math.max(a[1], b[1]) > 0.8) return [];   // (nothing to step over, or too high to: crew.js's deck says it is walked)
+  const at = (i) => { const f = clamp(i / n, 0, 1); return [lerp(a[0], b[0], f), H + 0.04, lerp(a[2], b[2], f)]; };
+  const back = Math.ceil(0.12 / (d / n));
+  return [at(i0 - back), at(i1 + back)];
 }
 /** Down a ladder into the water: from where you stand on deck to the swimmer's place off its foot. */
 export function descendRoute(plan, from, P) {

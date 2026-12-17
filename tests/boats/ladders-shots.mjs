@@ -48,8 +48,9 @@ for (const id of boats) {
   await h.ev(() => { const tw = window.__tw; tw.pressed.add('KeyE'); tw.advance(1 / 30); tw.pressed.delete('KeyE'); });
   const step = (until) => h.ev((until) => {
     const tw = window.__tw, B = tw.boat, S = window.__lad, { plan, THREE } = S, p = tw.player;
-    const inv = B.group.quaternion.clone().invert(), up = new THREE.Vector3(0, 1.1, 0).applyQuaternion(inv);
+    const inv = new THREE.Quaternion(), up = new THREE.Vector3();
     for (let i = 0; i < 900; i++) {
+      inv.copy(B.group.quaternion).invert();   // (each frame: she heaves and pitches, and far from her middle a stale turn is tens of centimetres)
       const T = p.animState.transit, u = p.animState.u;
       if (!T && S.frames > 0) return { done: true, mode: p.mode, frames: S.frames, hits: S.hits.slice(0, 4), maxU: S.maxU };
       if (T && u >= until) return { done: false, kind: T, u, frames: S.frames };
@@ -57,6 +58,7 @@ for (const id of boats) {
       tw.advance(1 / 30); S.frames++;
       const T2 = p.animState.transit; if (!T2) continue;
       S.maxU = Math.max(S.maxU, p.animState.u);
+      inv.copy(B.group.quaternion).invert(); up.set(0, 1.1, 0).applyQuaternion(inv);
       const cur = p.position.clone().sub(B.group.position).applyQuaternion(inv);
       const a = [prev.x, prev.y + 0.06, prev.z], b = [cur.x, cur.y + 0.06, cur.z];
       const w = p.animState.u < 0.18;   // (in the water the root is the swimmer's, not the feet)
