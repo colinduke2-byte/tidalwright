@@ -3448,3 +3448,25 @@ Everything the north keeps already lives in `state.g` under owners that default 
 - Left out: a save on the far part of Ravenhithe's stone quay (over water deeper than 0.75 m) resumes at the helm, as a save on any
   pier at home does (index.html placeWorld judges on-foot saves by the ground alone); a diver is not put back underwater.
 - Left for Colin's PC: save in the town, on the Sill and in the ice, quit, Continue, on the desktop build.
+
+## The four-masted barque, looked at again (wip/barque)
+
+- **Paint and hull (barque.js, hulls.js, ship.js buildBigHull):** a steel ship's scheme: black topsides, a narrower white band that
+  follows the sheer (hulls.js `band`), painted black ports along it (`ports`), the black strake that flickered teal is gone, a black
+  counter (`transom: 'hull'`) with a gilt scroll under her name, the counter tapered 0.5. Masts buff with 14 sides, lighter slatted tops.
+- **Decks:** a raised poop (to z 3.6, 0.6 m) and fo'c'sle head (from z 45.6, 0.8 m), each with a bulkhead, breastrail and ladders
+  (`raised` on her lines; ship.js adds hull stations at the breaks). Chart house 1.9 m, the spanker gooseneck 1 m higher; the midship
+  house 7 m long, 2.1 m high, half width 2.6, doors 1.8 m, two boats on skids over it. Capstans on the fo'c'sle head and abaft the
+  mainmast, a windlass at the break, wheel and binnacle aft, fife and pin rails at her size. Deck planks about 13.5 cm
+  (ship.js `plank`, her own scale; every other boat's geometry hash is unchanged, base and fully fitted).
+- **Under way:** her wake and spray are sized for 55 m (ocean.js createWake samples by `wakeL`; spray floors use at most 24 m);
+  heel tune 0.8 to 1.05 (1.4 was asked; her brief keeps close-hauled heel under 10 degrees in 21 knots, 1.05 gives 9.4). Square
+  sails furled at set 0 roll tight on top of the yard (brig.js shapeCloth, the brigantine's too). The fore yards hang 0.42 m forward
+  of the mast, the others 0.55: braced hard round, every yard clears every shroud by 0.22 m.
+- **Helm view (camera.js):** zoomed all the way in at the helm, the camera goes to the poop, 3 m over the deck, looking forward.
+- **Below (cabins.js walkForward, cabinfit.js):** her saloon is about 2 m from the centreline to the settees; you walk on through the
+  door into the hold and through the doorway into the half deck, round the cargo, chests and mast. Other cabins keep one rectangle.
+  tests/cabin/walk-fwd-node.mjs searches the walk. One test line changed: journal-node's "without the fix E was never the journal"
+  for the barque now reads "only far forward of the ladder", since her walk now reaches the bookshelves.
+- **Not done:** radial davits for the ship's boat (it stays on its chocks over the boat's hatch, where tests/fleet/barque-boat.mjs
+  places it); a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.
