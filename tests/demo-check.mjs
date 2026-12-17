@@ -26,7 +26,6 @@ const LOG_DIR = arg('log-dir') || join(tmpdir(), `demo-check-${new Date().toISOS
 const HOOK = ['--import', './tests/zone/on-index.mjs'];   // routing hook: serves the repo to Playwright, no web server
 const MIN = 60 * 1000;
 const LIMITS = { tris: 1.7e6, calls: 400 };               // docs/VISION.md performance budget, every view
-const REGIONS_MIN = 150 * MIN, MEMORY_MIN = 30 * MIN;   // the regions' views and the five crossings (raised in Phase 13 4.1 for the north; see docs/TESTING.md)
 
 // ---- judging helpers -------------------------------------------------------------------------------------------------
 const lines = (o) => o.split('\n');
@@ -111,8 +110,8 @@ const CORAL_VIEWS = ['coral-arrival-helm', 'brightwater-noon-walk', 'brightwater
 // Phase 13 4.1: the cold north's fifteen views (task 3.6, views.mjs --regions, within REGION_BUDGET.north 1.3 M / 320 and the 1.7 M / 400).
 const NORTH_VIEWS = ['north-arrival-helm', 'kelp-sound-dive', 'fjord-walls-helm', 'ice-wall-helm', 'town-boats-near-helm', 'aurora-night-helm', 'snow-squall-helm',
   'ravenhithe-noon-walk', 'ravenhithe-dusk-walk', 'under-berg-dive', 'herring-humpbacks-helm', 'pack-lead-helm', 'voyage-landfall-helm', 'fjordboat-helm-full', 'voyage-signs-helm'];
-perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)', [...CORAL_VIEWS, ...NORTH_VIEWS], REGIONS_MIN);
-add({ name: 'perf memory (five crossings)', group: 'standing', quick: false, timeout: MEMORY_MIN, cmd: hooked('tests/perf/region-memory.mjs'),
+perf('demo-check-regions', ['--regions'], false, 'perf budget (regions)', [...CORAL_VIEWS, ...NORTH_VIEWS], 60 * MIN);   // 28 views in 33 minutes (Phase 13 4.1)
+add({ name: 'perf memory (five crossings)', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/perf/region-memory.mjs'),   // about 8 minutes with the north
   judge: (o) => generic(o, { need: [/ALL PASS/], key: () => 'five round trips (the proving ground, the far coral chain and the cold north), counts return home' }) });
 // Phase 12 4.1: the far coral chain. The voyage there (the rumour, the chart, the waypoint, a watch out over the ring; about 4 minutes, the
 // default run without --full) and the region gate in the chain (nothing home-bound answers; about 80 s). Browser tests, full mode only.

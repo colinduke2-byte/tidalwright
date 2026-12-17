@@ -3651,6 +3651,9 @@ software GL.
   shown, the four-masted barque looked at again.
 
 **Known gaps**
+- demo-check's `perf memory (five crossings)` day leg sits at its limit: of two runs in task 4.1 one failed it by a hair (noons at 384,
+  405 and 426 geometries, the limit 40 over the first; the second day 21 above the first, the limit 20) and one passed (386, 426,
+  419). Every return home and every stop passed both times. Not traced; no threshold was changed.
 - Twenty trips of region-memory fail two "no steady growth" checks by a few geometries (the cay +21, the ice stop +26, limit 20): a step
   after the first reading, not traced. The heap rises about 0.3 MB a trip.
 - The town boats' fit-out step (ship.js refitBoatModel) is 34 to 48 ms in one frame here (over the 30 ms goal), and the north warm has one
@@ -3691,8 +3694,8 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
   fixed (coral-tour's SKIP steps, `hitch-path --coral --check` now passing, 51 checks).
 - **tests/demo-check.mjs:** `perf budget (regions)` must now measure the fifteen north views as well as the eight coral ones; new
   `voyage to the cold north and back` (tests/region/voyage-north.mjs) and `region gate in the cold north` (north-gate.mjs), both full mode;
-  `boat clipping (turns, fine)` runs tiers 0 to 15 (the fjord boat: no clashes, 20 s); the regions timeout 60 to 150 minutes and the
-  memory timeout 20 to 30 minutes for the north's views and trips.
+  `boat clipping (turns, fine)` runs tiers 0 to 15 (the fjord boat: no clashes, 20 s). The timeouts are unchanged: the regions check
+  took 33 minutes for its 28 views and the memory run about 8 minutes with the north.
 - **docs/BOATS.md:** the barque's row after her rework (paint, decks, gear, wake, the poop view, the walk below, what is not done); new rows
   for the reef outrigger (missing since Phase 12) and the fjord boat.
 - **regions/modules.js:** descriptions only: the coral and north package rows that still said "a stub" now say what each file holds.
@@ -3701,5 +3704,11 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
   (whatsnew.js), with docs/PLAYER-GUIDE.md section 15 (the cold north), free look, saving on a pier and the barque: player text, in a commit
   of its own and held for Colin's reading. A marked spot waits in the guide and in whatsnew.js for the boarding ladders and the barque's
   davits.
+- Runs (on this branch, game code as main 7baf197; browser checks under the shared lock, one at a time): demo-check `--quick` 8/8 PASS
+  in 29 minutes (trace IDENTICAL, both eloops, clip, perf 37 views max 1.65 M / 380, co-op host and guest, gear, HUD); `perf budget
+  (regions)` PASS, 28 views in 33 minutes, the north's largest fjordboat-helm-full 1.22 M / 166 and the most calls 217; `voyage to the
+  cold north and back` PASS (3.5 minutes); `region gate in the cold north` PASS (2 minutes); `region gate in the far coral chain` PASS;
+  `perf memory` FAIL once on its day leg, then PASS (above); big-clip-node 15 --turns --fine: no clashes. The rest of full mode (the
+  yard full views, the fine clip of every tier, the feature suites) was not run here.
 - Home changes: none in play (the version labels and notes are text). Coral changes: none.
 
