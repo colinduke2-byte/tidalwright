@@ -235,6 +235,13 @@ const DOC = globalThis.document; delete globalThis.document;   // (sharks.js and
   hostClock.time = Math.round(DAY_SECONDS * HOUR / 24);
 }
 
+// ---- 5b. the village boats (Phase 13 3.5): a guest on another save day sees them where the host does --------------------------------------
+{
+  const CB = await import('../../regions/coral/boats.js');
+  const runs = DAYS.map((own, i) => { const st = { g: { day: own, time: hostClock.time } }; const b = CB.installBoats({ state: st, net: i ? guestNet() : null }); b.update(0.1); const r = b.boats.map((v) => ({ x: v.x, z: v.z, yaw: v.yaw })); b.dispose(); return r; });
+  let worst = 0; for (const r of runs.slice(1)) r.forEach((b, k) => { worst = Math.max(worst, Math.hypot(b.x - runs[0][k].x, b.z - runs[0][k].z)); });
+  ok('the coral village boats are in the host\'s places for guests on days 2, 40 and 300', worst < 1e-6, { worst });
+}
 // ---- 6. the mantas of Manta Rock -----------------------------------------------------------------------------------------------------
 {
   const zone = P.atlas.zones.find((Zn) => Zn.id === 'coral-ringwater-reef');

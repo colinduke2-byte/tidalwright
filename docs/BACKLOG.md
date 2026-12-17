@@ -3348,3 +3348,10 @@ Co-op with four players in the cold north (docs/PHASE13.md row 3.5). Two new tes
 - **Follow-up for these tests:** the pack ice (3.3: floes alike for four, the push through) and the story (2.6: cairns and pages per
   player) were built in parallel and are not in them yet.
 - **Home changes:** none. **Coral changes:** none (coral-coop-node and the fleet tests pass; trace IDENTICAL).
+
+### Coral village boats on the host's day (co-op)
+- regions/coral/boats.js read the game clock from the page's own save day, so a co-op guest on another day saw the village outriggers
+  elsewhere. It now goes through net.js `sharedDay`, as the north's bergs and boats do (one import, one line). Solo and host unchanged
+  (a seeded run of the boats' positions on five days is identical before and after).
+- Test: coral-coop-node.mjs section 5b (four players on days 9, 2, 40 and 300 see the boats in the same places; fails without the fix).
+- Checked for the same pattern in the region packages: none other (regions/coral/stones.js `state.g.day` is a per-player find record).
