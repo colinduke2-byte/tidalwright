@@ -582,6 +582,9 @@ function applyWorld() {
   state.paused = true; coverWorld(true);
   regionLoader.prefetch(at.id).then(() => { if (ticket !== worldWait) return; coverWorld(false); state.paused = false; placeWorld(w, at); });
 }
+// A saved on-foot spot is kept where the ground is above -0.75 m, or where a walk surface stands over it (a pier, quay, dock or deck:
+// world.walkHeight, the surface the player stands on, is above the ground there). Nothing to stand on: the helm.
+function canStandAt(x, z) { const g = world.groundAt(x, z); if (g > -0.75) return true; const s = world.walkHeight ? world.walkHeight(x, z) : g; return s > g + 0.02 && s > -0.75; }
 function placeWorld(w, at) {
   try {
     const text = regionLoader.enter(at.id, at.ox, at.oz);   // the origin first: the boat is placed in its frame
@@ -590,7 +593,7 @@ function placeWorld(w, at) {
     const dx = at.ox - ORIGIN.x, dz = at.oz - ORIGIN.z;   // the saved frame to this one (0 at home, and wherever the origin is the saved one)
     if (w.boat) { boat.position.set(w.boat.x + dx, 0, w.boat.z + dz); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
     // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
-    if (w.player && w.player.mode === 'walk' && world.groundAt(w.player.x + dx, w.player.z + dz) > -0.75) player.setMode('walk', { x: w.player.x + dx, z: w.player.z + dz });
+    if (w.player && w.player.mode === 'walk' && canStandAt(w.player.x + dx, w.player.z + dz)) player.setMode('walk', { x: w.player.x + dx, z: w.player.z + dz });
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
 menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); };   // (a new game after a game away from home starts at home)

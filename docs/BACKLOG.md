@@ -3467,3 +3467,8 @@ Everything the north keeps already lives in `state.g` under owners that default 
   d029604 give bit-identical poses and equal rendered hashes in eleven default and looking-up views.
 - Left for Colin's PC: the feel. With a house right behind you the lens comes in to the head (the head fills a corner of the view
   at -0.6 rad), where before it saw through the house's walls.
+
+## Save on a pier or quay resumes on foot (wip/piersave)
+- Fixed: an on-foot save on a pier, quay or dock over water loaded at the helm. index.html `canStandAt` now also accepts a spot where `world.walkHeight` (the surface the player stands on) is above the ground and above -0.75 m. Dry land is judged as before; only a spot with nothing to stand on goes to the helm.
+- Tests: tests/region/north-saves.mjs saves on the outer half and head of Ravenhithe's quay and on the deepest part of the home pier, and loads each on foot within 0.2 m.
+- Not covered: a save made standing on the boat's own deck still resumes at the helm.
