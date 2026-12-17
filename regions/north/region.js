@@ -13,6 +13,7 @@
 //   story.js, wreck.js and discs.js (2.6)                                 boats.js  the town boats (2.7)
 //   systems.js  install(ctx) (later tasks add theirs)
 // Nothing in regions/north/ imports a home-bound module (regions/modules.js); tests/region/north-region.mjs checks.
+import * as THREE from 'three';
 import { mats } from '../../shore.js';
 import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES } from './layout.js';
 import { seabed } from './seabed.js';
@@ -38,6 +39,19 @@ const KINDS = {
   skerries: kind('skerries', () => import('./islands/skerries.js')),
 };
 const LF = ISLANDS.find((I) => I.kind === 'fjordland');
+// The boat's damage decal (task 3.6, second pass): damage.js buildDecals draws a scuff as a stock transparent lambert with a map once
+// the hull is scuffed, which in the north is the first bump on a floe or a berg (3.3, 2.2); hitch-path --north --check found its
+// program linked after the warm, in the pack. A lookalike as the coral chain's (regions/coral/region.js warmExtra): a Mesh, not a
+// bare material (the decal is not instanced and receives no shadow), made once and kept (a disposed material would release its program).
+let decal = null;
+function decalWarm() {
+  if (!decal) {
+    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat); tex.needsUpdate = true;
+    decal = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.44), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    decal.name = 'north-warm-decal';
+  }
+  return [decal];
+}
 
 export default {
   id: 'north', name: 'The cold north', version: 1,
@@ -87,5 +101,6 @@ export default {
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
     ...kitWarm({ boats: ['fjordboat'], fine: true }),   // the town boats' near fjord boat (2.7), in the kit's fine steps as the boats build her (3.6)
     ...encounterNorthWarm(), ...colonyWarm(),   // the big animals (2.3): nothing is compiled when a bout starts or the stack comes near
+    ...decalWarm(),   // the hull's scuffs, first drawn on bumping the ice (3.6)
   ],
 };

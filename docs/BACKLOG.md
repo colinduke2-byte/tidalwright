@@ -3448,3 +3448,72 @@ Everything the north keeps already lives in `state.g` under owners that default 
 - Left out: a save on the far part of Ravenhithe's stone quay (over water deeper than 0.75 m) resumes at the helm, as a save on any
   pier at home does (index.html placeWorld judges on-foot saves by the ground alone); a diver is not put back underwater.
 - Left for Colin's PC: save in the town, on the Sill and in the ice, quit, Continue, on the desktop build.
+
+## Phase 13 task 3.6 (second pass): budgets, memory and hitches for the town, the ice and the whales
+Branch wip/p13-3.6b. Measured in headless Chromium with SwiftShader (software GL), so the triangle and call counts are exact and the
+times are only relative; a real GPU on Colin's PC is the check for the times.
+- **Views (tests/perf/views.mjs):** eight new north views. Every view is within the north budget (1.3 M triangles, 320 calls) and the
+  global one; no console errors. Triangles / calls (main, shadow, mirror and far-shadow passes together):
+
+  | view | triangles | calls |
+  |---|---|---|
+  | north-arrival-helm | 274,540 | 88 |
+  | kelp-sound-dive | 840,677 | 120 |
+  | fjord-walls-helm | 1,164,860 | 181 |
+  | ice-wall-helm | 1,032,923 | 132 |
+  | town-boats-near-helm (2 boats' full models) | 1,009,121 | 176 |
+  | aurora-night-helm | 585,284 | 110 |
+  | snow-squall-helm | 1,065,419 | 153 |
+  | ravenhithe-noon-walk (new; 14 of 14 people built and drawn) | 1,016,282 | 133 |
+  | ravenhithe-dusk-walk (new, 19:00) | 1,080,670 | 158 |
+  | under-berg-dive (new; 14 m down, 34 m from the biggest berg, its near model) | 896,457 | 123 |
+  | herring-humpbacks-helm (new; a bubble net forced, 4 humpbacks lunging 70 m off) | 609,541 | 114 |
+  | pack-lead-helm (new; in the open lead 5.6 km up, 6 near and 12 far pack tiles) | 990,346 | 134 |
+  | voyage-landfall-helm (new; anchored in Ravenhithe's anchorage at 10:00) | 1,175,448 | 157 |
+  | fjordboat-helm-full | 1,212,876 | 164 |
+  | voyage-signs-helm (new; open sea 3.5 km outside the north's ring, bergybits forced, 5 bits) | 392,640 | 89 |
+
+  Shots: p3shots/perf/p36b-*.png, p36b2-*.png, p36b3-under-berg-dive.png, p36b3-voyage-signs-helm.png (not committed).
+- **fjord-walls-helm headroom:** now 1.165 M (the first pass had 1.226 M). Hiding parts one by one with an in-page canvas hash found
+  several that change nothing in this view (the pelagic bait ball, about 25 to 33 k triangles; saithe, 21 k; the manta; terrain tile
+  shadow stand-ins; isle props), but each is seen elsewhere (diving), so there is no cut that is invisible everywhere. Not changed.
+  Seen on the way, not fixed (it would change the look): warm-water content reaches the north: the pilot fish and mahi under debris
+  (activities.js, about 18 k), sargassum (zones.js, up to 22 k triangles, 95 instances) and the manta and bait balls. Worth a look by
+  the owners of those files: whether the north should have them at all.
+- **Fix: no program link after the warm.** hitch-path's new ice leg linked one shader program after the north warm: the hull's scuff
+  decal (damage.js, a MeshLambertMaterial with a map), first drawn when the boat bumps ice. regions/north/region.js now warms a
+  lookalike (a 1 by 0.44 plane, the same material flags, a 1 pixel white texture), as the coral's warmExtra does. It is only in the
+  warm list and never placed in the scene, so the look is unchanged.
+- **hitch-path --north --check (tests/perf/hitch-path.mjs):** new legs after the arrival: town (walk at the yard, every person built),
+  wreck (dive over the Kenwyn), ice, whales (a bubble net forced), kelp (dive), dusk (the yard at 19:24 then 22:00); each north part's
+  update is timed in the frame top as `north.<part>`, and the most each north ledger taker took of one frame is printed. Result after
+  the fix: PASS no shader program compiled after the north warm; PASS no frame over 100 ms caused by the north's own builds; 1529
+  frames, p50 14.7 ms, p99 43 ms, worst 234 ms (the new game, outside the north). Before the fix: FAIL, 1 program after the warm (the
+  decal). Spikes of 57 to 60 ms in the whales leg are major GC (the heap drops 18 MB in that frame), not north builds.
+- **The 50 ms warm frame:** traced with a probe that times each warm item. The worst is the fjord boat's fit-out item in kitWarm
+  (boatkit.js: one call to ship.js refitBoatModel): 36 ms of the region taker, 41 ms frame; it links no program. The first town rig
+  step (buildCharacterSteps) is 22 ms, 28 ms frame; every other item is under 16 ms. Not fixed: splitting refitBoatModel across
+  frames needs ship.js's builder state (its module-level hull and rig globals) kept between frames; not cheap, and ship.js is the
+  home boat's builder.
+- **Near builds (30 ms per frame):** Ravenhithe's rig steps, the longest 18.6 to 20.5 ms (two runs): within. The pack (north-pack)
+  14.9 ms and the bergs (north-ice) 14.2 ms: within. The town boats' full model (north-boats), the same refitBoatModel as above:
+  34 ms and 48.5 ms in two runs (one 78 ms frame): OVER 30 ms. The first pass measured 27 ms. Left open with the warm frame above.
+- **Memory (tests/perf/region-memory.mjs):** the fjord stop now waits for Ravenhithe's people too, and a new 'ice' stop (the pack's open
+  lead 5.6 km up, the camera with the boat, every pack tile within 420 m built near) must not grow trip on trip. `--heap-sample` runs
+  V8's sampling heap profiler from trip 2 and prints the call sites holding the most live memory. Three trips: ALL PASS (ice 443 to
+  446 geometries). Twenty trips with the north and the coral chain (320 crossings): 2 FAIL,
+  the rest ok. FAIL "no steady growth at the cay": geometries 347 at trip 2, 368 at trip 3, then 359 to 373 to the end (+21, the limit
+  20). FAIL at the new ice stop: 416 at trip 2, then 424 to 442 (+26). Both are a step after the first reading and then noise, not a
+  climb; textures flat (35, 36) at every stop; the fjord 386 to 406 and the other stops ok; returns home 344 to 357 geometries, 235 to
+  237 programs; the day leg ok; no page errors. The cay's step was there before this branch (the same run before the decal fix: 354
+  to 375). Not traced which geometries make the steps; the check was not loosened.
+- **Heap rise (about 0.3 MB a trip):** the sample since trip 2 holds 2.2 MB live: native 745 KB, three.module.js 577 KB, terrain 163 KB,
+  avoid.js 160 KB (the spatial hash's cells, cleared at 6000, so bounded), zones.js 90 KB, the fish rig's onBeforeCompile shader
+  strings about 125 KB. The rest of the rise is not in the JS sample (likely V8's compiled code and feedback). The rise slows: at
+  the open sea +5.1 MB over trips 2 to 10 and +1.3 MB over trips 10 to 20. No unbounded leak traced; not proven either way past 20 trips.
+- **Home changes:** none. regions/north/region.js runs only in the north; trace IDENTICAL.
+- **Coral changes:** none. coral-gate ALL PASS.
+- Tests: north-gate ALL PASS, coral-gate ALL PASS, tests/region/north-region.mjs and north-ice.mjs ALL PASS, tests-lint PASS. No test was
+  deleted, skipped or loosened. No player-readable text added.
+- Left for Colin's PC: the times on a real GPU (the warm fit-out frame, the town boats' full model build), and a long play session's
+  memory (the runs here are SwiftShader).
