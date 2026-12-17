@@ -22,6 +22,9 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 //           heel (optional) the z of the keel's after end, the sternpost (default -2.4)
 //   knee    the clipper's knee: how far it reaches forward of the stem at its head (m, before the scale)
 //   stemIron the stem band is iron (a working boat's)
+//   band    (optional) the hull's own sheer stripe (ship.js buildBigHull's stripe rows), m below the sheer: [top, bottom]
+//   ports   (optional, with band) painted ports along the band: z0, z1, step (m), w, h (m), color
+//   transom (optional) 'hull': her counter's transom in her topsides' paint (a steel ship's), not varnished
 //   paint   her default colours where the player has not painted her (hull, stripe, bottom, boot, trim)
 export const HULLS = {
   0: { name: 'sloop', bow: 'spoon', stern: 'transom', wale: [],
@@ -232,6 +235,19 @@ export function buildHullDress(B, G, K) {
         B.quad(m(a.bi), m(a.bo), m(b.bo), m(b.bi), color, dn, dn, dn, dn);
       }
       a = b;
+    }
+  }
+  // Painted ports (a steel ship's): black squares along her band (H.band: m below the sheer, ship.js draws it as the hull's
+  // own stripe, standing proud 0.028 dk), just outside its face.
+  if (H.ports && H.band) {
+    const P = H.ports, yo = (H.band[0] + H.band[1]) / 2, n = Math.floor((P.z1 - P.z0) / P.step + 1e-6);
+    for (let i = 0; i <= n; i++) {
+      const z = P.z0 + i * P.step, yc = K.sheerAt(z) - yo, out = 0.028 * dk + 0.012;
+      const x = (zz, y) => hb(zz, y) + out, za = z - P.w / 2, zb = z + P.w / 2, ya = yc - P.h / 2, yb = yc + P.h / 2;
+      for (const sx of [1, -1]) {
+        const nn = V(sx, 0, 0);
+        B.quad(V(sx * x(za, ya), ya, za), V(sx * x(za, yb), yb, za), V(sx * x(zb, yb), yb, zb), V(sx * x(zb, ya), ya, zb), P.color, nn, nn, nn, nn);
+      }
     }
   }
   // The stem: the keel line up round the forefoot to the stem head, as a post or a band.

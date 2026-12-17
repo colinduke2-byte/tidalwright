@@ -1720,15 +1720,16 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
       wk = widthK; wl = lengthK;
       const last = trail[0];
       if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
-      if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > WAKE_STEP) {
+      const big = Math.max(1, lengthK), step = WAKE_STEP * big, life = WAKE_LIFE * Math.sqrt(big);   // (a ship longer than the sloop: samples further apart, kept longer, so her wake reaches well astern of her)
+      if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > step) {
         const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
         s.x = bx; s.z = bz; s.lx = lx; s.lz = lz; s.t = t; s.s = strength;
         trail.unshift(s);
       }
-      while (trail.length && (t - trail[trail.length - 1].t > WAKE_LIFE || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
+      while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
       n = 0; d = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
-      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / WAKE_LIFE, 0, 1), s.s); }
+      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
@@ -2849,7 +2850,8 @@ export function createBoat(scene, ocean, world) {
       if (TU.twin) { twinSide = -twinSide; bow.x += lx * twinSide * TU.twin; bow.z += lz * twinSide * TU.twin; }   // two bows: the spray comes off each in turn
       const sp = Math.abs(boat.speed), sea = seaOf(), rough = Math.max(0, sea - 1);
       wake.update(t, bow.x, bow.z, lx, lz, TU.twin ? 0 : sstep(0.3, 3.2, sp), TU.wakeW, TU.wakeL);   // (shipyard.js sets wakeW / wakeL for the small boats)
-      longWake.update(t, pos.x + fx * TU.bow, pos.z + fz * TU.bow, lx, lz, sp, TU.wakeW, TU.wakeL);
+      if (TU.wakeL > 1) longWake.update(t, pos.x + fx * TU.bow, pos.z + fz * TU.bow, lx, lz, sp, TU.longW ?? 1, 1);   // (a ship: her Kelvin wedge is the sea's, only wider before it fades; barque.js)
+      else longWake.update(t, pos.x + fx * TU.bow, pos.z + fz * TU.bow, lx, lz, sp, TU.wakeW, TU.wakeL);
       const slam = Math.max(0, -st.pitchV);
       // The hull in the water (look only): mask, her own waves, the slam foam round the bow.
       syncHull();
