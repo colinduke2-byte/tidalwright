@@ -3467,6 +3467,7 @@ Everything the north keeps already lives in `state.g` under owners that default 
 - **Below (cabins.js walkForward, cabinfit.js):** her saloon is about 2 m from the centreline to the settees; you walk on through the
   door into the hold and through the doorway into the half deck, round the cargo, chests and mast. Other cabins keep one rectangle.
   tests/cabin/walk-fwd-node.mjs searches the walk. One test line changed: journal-node's "without the fix E was never the journal"
-  for the barque now reads "only far forward of the ladder", since her walk now reaches the bookshelves.
+  for the barque now reads "only far forward of the ladder", since her walk now reaches the bookshelves; tests/cabin/walk.mjs walks
+  forward longer in a long saloon (still to the walk's end).
 - **Not done:** radial davits for the ship's boat (it stays on its chocks over the boat's hatch, where tests/fleet/barque-boat.mjs
   places it); a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.
