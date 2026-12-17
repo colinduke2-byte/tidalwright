@@ -8,6 +8,7 @@ import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';
 import { FIND_PRICES } from './activities.js';   // world: beach finds, coconuts (prices live in the table at the top of activities.js)
 import { ruleOf } from './fight.js';
 import { WRECK as CORAL_WRECK } from './regions/coral/wreck.js';   // Phase 12 (3.2): the coral wreck's own loot prices (data only)
+import { WRECK as NORTH_WRECK } from './regions/north/wreck.js';   // Phase 13 (2.6): the north's trawler's own loot prices (data only)
 
 const CSS = `
 .tw-toast { position: fixed; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -12px);
@@ -184,6 +185,8 @@ export const LOOT_PRICES = {
 // price it when the wreck is first read. A find carried home, or still in the bag after a reload, then sells at its own price at
 // once: market.js copies this table when it loads, so a price added later in the session does not reach its stall.
 for (const [id, L] of Object.entries((CORAL_WRECK && CORAL_WRECK.loot) || {})) if (L && Number.isFinite(L.price) && !LOOT_PRICES['loot-' + id]) LOOT_PRICES['loot-' + id] = { base: L.price, perKg: 0 };
+// Phase 13 (2.6): the cold north's trawler (regions/north/wreck.js, data only), the same way.
+for (const [id, L] of Object.entries((NORTH_WRECK && NORTH_WRECK.loot) || {})) if (L && Number.isFinite(L.price) && !LOOT_PRICES['loot-' + id]) LOOT_PRICES['loot-' + id] = { base: L.price, perKg: 0 };
 
 // Prices from the species data (species/README.md: price { base, perKg }, or a number = perKg). A `like` variant without
 // a price of its own sells like its base species; protected species have none. Phase 12 (1.4): the far coral species (FAR_CORAL,

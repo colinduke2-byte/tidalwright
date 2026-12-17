@@ -28,6 +28,7 @@ const LY = await import('../../regions/north/layout.js');
 const { WRECKS: HOME_WRECKS } = await import('../../regions/home/wrecks.js');
 const S = P.sites, FJ = LY.FJORD, SK = LY.SKERRIES;
 const { createIceClock, createPack } = await import('../../ice.js');   // Phase 13 tasks 2.2 and 3.3
+const { shoreAt } = await import('../../regions/north/story.js');   // Phase 13 task 2.6
 const toward = (p, q, d) => { const k = d / Math.hypot(q.x - p.x, q.z - p.z); return { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }; };
 
 // The places the player is put, region-local metres: [name, mode, x, z, depth below the surface for a diver (null: on the surface
@@ -59,6 +60,11 @@ const PLACES = [
   // Phase 13 task 3.3: in the pack ice's lead, and down under the floes beside it
   ...(() => { const K = createPack(P.ice), s = 5800, a = FJ.at(s, K.leadU(s)), b = FJ.at(s, K.leadU(s) + K.leadW(s) / 2 + 25);
     return [['in the pack ice\'s lead', 'swim', a.x, a.z, null], ['under the pack ice', 'dive', b.x, b.z, -8]]; })(),
+  // Phase 13 task 2.6: a swimmer at the water's edge below each cairn (in reach of it), and each disc's place (the hall's on foot)
+  ...P.story.cairns.map((c) => [`below the ${c.title.replace(/^The /, '').toLowerCase()}`, 'swim', ...Object.values(shoreAt(c.s, c.side, -1)), null]),
+  ['by the hall door', 'walk', P.discs[0].site.x, P.discs[0].site.z, null],
+  ['beside the Kenwyn', 'dive', P.discs[1].site.x, P.discs[1].site.z, -24],
+  ['in Kelp Sound\'s north clearing', 'dive', P.discs[2].site.x, P.discs[2].site.z, -9],
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
@@ -212,6 +218,23 @@ const R = await h.ev(async ([PLACES, HW, FIND]) => {
     out.trade = { installed: !!tr, shed: !!it && it.region === 'north', coralShed: S.interactables.some((i) => i.id === 'brightwater-shed' && G.here(i)),
       opens: !!tw.trade && typeof tw.trade.openStall === 'function' && tw.trade.openStall('north', pkg.town.stall) === true && tw.trade.stall === 'north' };
     if (tw.trade && tw.trade.close) tw.trade.close(); }
+  // ---- Phase 13 task 2.6: the cairns are installed and the north's (five E points tagged north, offered by name below each); each
+  // north disc is put down at its place (discs.js places in frame(), the page's own frames)
+  { const sysC = tw.regionLoader.regions.get('north').sys, C = sysC && sysC.cairns, its = S.interactables.filter((i) => i.id.startsWith('north-cairns/'));
+    out.cairns = { installed: !!(C && C.mesh), drawn: !!tw.scene.getObjectByName('north-cairns'), its: its.length, north: its.every((i) => i.region === 'north'), offered: [] };
+    for (const c of pkg.story.cairns) {
+      const q = (await import('/regions/north/story.js')).shoreAt(c.s, c.side, -1);
+      window.__twTeleport(q.x, q.z, 'swim', null, 0, 0.12); step(4);
+      out.cairns.offered.push(tw.player.prompt || '-');
+    }
+    out.northDiscs = [];
+    for (const d of pkg.discs) {
+      const g = W.groundAt(d.site.x, d.site.z);
+      if (g > 0.3) window.__twTeleport(d.site.x, d.site.z, 'walk', null, 0, 0.12); else window.__twTeleport(d.site.x, d.site.z, 'dive', g + 2, 0, 0.12);
+      step(4); await new Promise((r) => setTimeout(r, 1500)); step(2);
+      const rec = tw.discs.sites().find((q) => q.id === d.id);
+      out.northDiscs.push(`${d.id}:${rec && rec.shown ? 'put down' : 'none'}`);
+    } }
   // ---- 1. the gated modules
   const ran1 = ranOf();
   out.ranAway = Object.entries(ran1).filter(([f, n]) => n !== (ran0[f] || 0)).map(([f, n]) => `${f} +${n - (ran0[f] || 0)}`);
@@ -330,6 +353,11 @@ ok(`8. the stall and the boat shed are installed and the north's: the shed's E i
 ok(`the ice runs in the north: ${R.ice ? `${R.ice.bergs} bergs, ${R.ice.far} far models, ${R.ice.built} near` : 'no ice system'}`, !!R.ice && R.ice.bergs >= 5 && R.ice.far >= 3 && R.ice.built >= 1);
 // Phase 13 task 3.3
 ok(`the pack ice runs in the north: ${R.pack ? `${R.pack.floes} floes, ${R.pack.near} tiles drawn near the boat in the lead, ${R.pack.far} far, the ice there ${R.pack.drag}` : 'no pack'}`, !!R.pack && R.pack.floes > 1000 && R.pack.near >= 1 && R.pack.far >= 1 && R.pack.drag > 0 && R.pack.drag < 0.5 && R.pack.group);
+// Phase 13 task 2.6
+console.log(`cairns: ${JSON.stringify(R.cairns)}; north discs: ${R.northDiscs.join(' ')}`);
+ok(`2.6 the cairns are installed and drawn, five E points all tagged north`, R.cairns.installed && R.cairns.drawn && R.cairns.its === 5 && R.cairns.north, JSON.stringify(R.cairns));
+ok('2.6 a swimmer below each cairn is offered it by name', R.cairns.offered.length === 5 && R.cairns.offered.every((p) => /^E read the [a-z]+ cairn( again)?$/.test(p)), R.cairns.offered.join(' | '));
+ok('2.6 each north disc is put down at its place', R.northDiscs.length === 3 && R.northDiscs.every((d) => /put down$/.test(d)), R.northDiscs.join(' '));
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

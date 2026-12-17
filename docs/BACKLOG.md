@@ -3394,3 +3394,35 @@ Sea ice: the floe field in the inner fjord, its lead to the glacier, slow going 
 - Home changes: none (ice.js runs only in the north; trace IDENTICAL). Coral changes: none.
 - Left out: floes are not pushed by boats (a boat stops against a pan and must steer round it); swimmers and divers are not blocked
   by floes; the ocean's waves are not damped in the ice; the floe field does not change from day to day (no seasons).
+
+## Phase 13 task 2.6: the wreck, the cairns and the discs of the cold north
+
+Colin approved the text (the north story document for task 2.6); every line a player reads is from it word for word, apart from the
+functional ones listed in the report (the card's aria label "A cairn").
+- **The Kenwyn (regions/north/wreck.js):** a Gullhaven steam trawler on the Sill's inner slope at about 31 m, the steamer hull in two
+  halves as the Helford is, her seven points in the Helford's proven places (the fish room tally and floats in the hold, the skipper's
+  cash box with Fenwick's hand compass and his pocket book in the forepeak, the telegraph and the last page of the log in the engine
+  room, the cook's tea tin in the shaft tunnel). The sites and the zone keep "The steam trawler"; she is the Kenwyn once a page is
+  read. catch.js prices her two loot ids from the start, as it does the Helford's.
+- **The cairns (story.js, cairns.js, systems.js):** five on the fjord's shores, 3.5 to 6 m up the walls' foot, from beside the Ice Wall
+  (s 6650) to the south-east headland at the mouth; each sight stone on the next, the last on the Long Gate of Tavaren (the coral
+  reef stones' target). Read by E from a walker or a swimmer at the water's edge (8 m), saved under `north-cairns/<id>`, a "Cairns"
+  journal page, "The line of cairns" once all are read and "Two lines" once the reef stones of Ringwater are read too. One merged
+  mesh in the shore kit's rock material (about 4400 triangles, one draw call), already warmed with the package.
+- **The discs (regions/north/discs.js, discs.js REGION_DISCS.north):** the hall at Ravenhithe (3 m from the hall door, worked out from
+  the fjord's plan as town.js does, so the root discs.js does not import town.js; it lies on a small patch of flagstones that cairns.js
+  draws in the cairns' mesh, since the town draws no paving there, through a new `lift` on discs.js's land spot), Below the Sill (16 m
+  abeam of the Kenwyn) and Kelp Sound swell (in the forest's north clearing, about 12 m).
+- **Home changes:** catch.js's LOOT_PRICES has two more entries (`loot-north-floats`, `loot-north-handcompass`); discs.js lists the
+  north's three discs in REGION_DISCS (placed only in the north; the home ten and their Discs page count are as on main), and its
+  region spot resolver reads an optional `lift` (no home or coral disc has one). Its `discs-region` group is now marked as added by
+  `discs.js (region)`, so regions/home-hide.js no longer hides it with the home discs away from home (before this, every region disc,
+  coral's too, was placed but not drawn; seen in the shots). At home the group holds nothing drawn. The Discs page's intro names
+  the cold north when north discs are found or current (the coral line is as on main). Trace
+  IDENTICAL, home-same ALL PASS, tests/story/progress.mjs unchanged and passing.
+- **Coral changes:** the coral three discs are now drawn in the coral (the home-hide fix above); their data hash as on main. One existing test line was narrowed: tests/cook/coral-cook-node.mjs's
+  "a reload keeps them found" now checks the coral three only (it read every non-home disc, and the north's three are region discs too).
+- Tests: new tests/region/north-story.mjs (node); north-gate.mjs's task 2.6 block (a swimmer below each cairn is offered it by name,
+  each north disc is put down); tests/region/north-story-shots.mjs for pictures.
+- Left for Colin's PC: reading the cairns and the log in play; whether the cairns read as cairns on the steep walls from a passing
+  boat (they are about 2.5 m tall on walls 400 m high), and the Kenwyn in the green murk at 31 m.

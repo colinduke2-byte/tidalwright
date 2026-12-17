@@ -7,12 +7,14 @@
 //           calving show and its wave, solid for boats through damage.js's moving-obstacle hook); also api.ice
 //   trade   Ravenhithe's fish quay stall and boat shed (task 2.5, trade.js installTrade): the keeper's talk opens the stall, E at the shed
 //   town    Ravenhithe's people (task 2.4, town.js installTown): drawn near the camera, talk (E), barks
+//   cairns  the cairns of Longfjord (task 2.6, cairns.js createCairns): placed on the fjord's shores, read by E, saved; also api.cairns
 // The boats update first: both build near models through the frame-build ledger, and a boat's two steps keep to frames next to each
 // other while a townsperson's waits (the ledger lets only the nearest builder start in a frame that is already over).
 import { installTown, TOWN } from './town.js';
 import { installTrade } from './trade.js';
 import { installBoats } from './boats.js';
 import { installIce } from '../../ice.js';
+import { createCairns } from './cairns.js';
 
 /** Ravenhithe's people (task 2.4). */
 function town(ctx) { return installTown(ctx); }
@@ -21,18 +23,21 @@ function boats(ctx) { return installBoats(ctx); }
 /** The icebergs and the Ice Wall's calving (task 2.2). */
 function ice(ctx) { return installIce(ctx); }
 
+/** The cairns of Longfjord (task 2.6). */
+function cairns(ctx) { return createCairns(ctx); }
+
 /** Ravenhithe's stall and boat shed (task 2.5): where they stand is town.js TOWN.stall and TOWN.shed. */
 function trade(ctx) { return installTrade(ctx, { stall: TOWN && TOWN.stall, shed: TOWN && TOWN.shed, hall: TOWN && TOWN.hall, smokehouse: TOWN && TOWN.smokehouse, racks: TOWN && TOWN.racks }); }
 
 export function install(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
-  for (const [name, fn] of [['boats', boats], ['ice', ice], ['town', town], ['trade', trade]]) {
+  for (const [name, fn] of [['boats', boats], ['ice', ice], ['town', town], ['trade', trade], ['cairns', cairns]]) {
     try { parts[name] = fn(ctx); } catch (e) { console.warn(`The cold north's ${name} failed to start (${e.message})`); }
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };
   return {
-    stats, parts, ice: parts.ice || null,
+    stats, parts, ice: parts.ice || null, cairns: parts.cairns || null,
     update(dt, t, focus) { if (stats.disposed) return; stats.updates++; each((p) => p.update(dt, t, focus)); },
     hide(on = true) { stats.hidden = !!on; each((p) => p.hide(on)); },
     dispose() { if (stats.disposed) return; stats.disposed = true; each((p) => p.dispose()); },
