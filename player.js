@@ -200,7 +200,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const AT = { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null, edgeR: null, down: false };
   const _deckN = new THREE.Vector3(0, 1, 0), groundUnder = (x, z) => surfaceAt(x, z, position.y + 0.45);   // for the foot planting
   const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1 };
-  const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
+  const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _bq = new THREE.Quaternion(), _yq = new THREE.Quaternion(), _ye = new THREE.Euler(0, 0, 0, 'YXZ');
   // for presence (remote-players.js) and tests: what the body is doing beyond `mode`
   const animState = { transit: null, u: 0, fromSeat: false, toSeat: false, grounded: true, knocked: 0, vy: 0, get clip() { return anim.state; } };
@@ -477,7 +477,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     st.charging = false; st.wantCharge = false;
   }
 
-  // A scripted move along a path in boat space (ladders.js routes): up a boarding ladder, a ship's side steps or over a small
+  // A scripted move along a path in boat space (ladders.js routes): up a boarding ladder (a swim, rope or pilot ladder) or over a small
   // boat's gunwale, down a ladder, or over her rail into the water. The path rides her heave, heel and pitch, so the body never
   // passes through her. Points in the water (w) sit at the swimmer's height there (wOff under the surface).
   const toBoat = (x, y, z, out) => out.set(x, y, z).sub(boat.group.position).applyQuaternion(_bq.copy(boat.group.quaternion).invert());
@@ -486,9 +486,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (p.w) out.y = ocean.heightAt(out.x, out.z, t) + wOff;
     return out;
   };
-  const boardKind = (P) => (P.kind === 'gangway' ? 'stairs' : P.kind === 'roll' ? 'climb' : 'ladder');
+  const boardKind = (P) => (P.kind === 'roll' ? 'climb' : 'ladder');
   function startPath(toMode, R, kind, opts = {}) {
-    const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = kind === 'stairs' ? 0.9 : 0.55;
+    const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = 0.55;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), lo = Math.min(a.u, b.u), hi = Math.max(a.u, b.u);
       let dt;
@@ -525,17 +525,27 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     else { const dx = _pb.x - _pa.x, dz = _pb.z - _pa.z; if (dx * dx + dz * dz > 0.0025) want = Math.atan2(dx, dz) + (T.down && !b.w && !a.w && T.ua < BOARD.U.over ? Math.PI : 0); }
     if (T.down && onLadder && P) want = boat.heading + Math.atan2(-P.out[0], -P.out[1]);   // (down a ladder: still facing it)
     if (want != null) st.yaw += wrap(want - st.yaw) * damp(onLadder ? 14 : 10, dt);
-    // lean with her while on the ladder or the steps
+    // lean with her while on the ladder
     T.tilt += ((onLadder ? 1 : 0) - T.tilt) * damp(8, dt);
-    // the hands: on the ladder's rails a reach above the feet (a ladder), on the gunwale (a roll-in)
-    if (P && T.kind === 'ladder') {
+    // the hands: on the ladder's rungs (a ladder), on the gunwale (a roll-in)
+    T.rungPh = null;
+    if (P && T.kind === 'ladder' && P.ladder && P.ladder.rungs && P.ladder.rungs.length) {
+      // Hand over hand: the hands hold rungs a reach above the feet, the left on every other rung and the right on the ones
+      // between, so they go up (or down) one at a time; past the top rung, the grab handles (her stanchions, her rail).
       toBoat(position.x, position.y, position.z, _pa);
-      const L = P.line, top = L[L.length - 1], h = Math.min(Math.max(_pa.y, L[0][1]) + 1.45, top[1] + 0.12);
-      let k = 1; while (k < L.length - 1 && L[k][1] < h) k++;
-      const q0 = L[k - 1], q1 = L[k], g = q1[1] > q0[1] ? clamp((h - q0[1]) / (q1[1] - q0[1]), 0, 1.2) : 0;
-      const cx = lerp(q0[0], q1[0], g), cz = lerp(q0[2], q1[2], g), ax = -P.out[1] * 0.2, az = P.out[0] * 0.2;
-      toWorld({ x: cx + ax, y: h, z: cz + az }, _edge, t); toWorld({ x: cx - ax, y: h, z: cz - az }, _edgeR, t);
-      // (the left hand on the ladder's left as we face her: her +x across is our left when we face her stern-on)
+      const LD = P.ladder, R = LD.rungs, ac = LD.across, lx = -P.out[1], lz = P.out[0];   // (lx, lz: our left as we face her)
+      const sL = ac[0] * lx + ac[1] * lz >= 0 ? 1 : -1, ph = (_pa.y - R[0][1]) / BOARD.RUNG, n = ph + 4;
+      T.rungPh = ph;
+      const gL = LD.grips[(LD.grips[1][0] - LD.grips[0][0]) * lx + (LD.grips[1][2] - LD.grips[0][2]) * lz >= 0 ? 1 : 0], gR = LD.grips[gL === LD.grips[1] ? 0 : 1];
+      const hand = (k, side, grip, out) => {   // rung k (the grip past the top one), at the rung's end on that side, just in front of it
+        if (k > R.length - 1) return out.set(grip[0], grip[1], grip[2]);
+        const r = R[Math.max(0, k)], w = 0.17 * side;
+        return out.set(r[0] + ac[0] * w * sL + P.out[0] * 0.035, r[1] + 0.02, r[2] + ac[1] * w * sL + P.out[1] * 0.035);
+      };
+      hand(2 * Math.floor((n + 1) / 2), 1, gL, _hl); hand(2 * Math.floor(n / 2) + 1, -1, gR, _hr);
+      const kf = T.hands ? damp(9, dt) : 1; T.hands = T.hands || { l: _hl.clone(), r: _hr.clone() };
+      T.hands.l.lerp(_hl, kf); T.hands.r.lerp(_hr, kf);
+      toWorld(T.hands.l, _edge, t); toWorld(T.hands.r, _edgeR, t);
     } else if (P && T.kind === 'climb') {
       const L = P.line, top = L[L.length - 1];
       toWorld({ x: top[0] - P.side * BOARD.OFF, y: top[1] + 0.5, z: top[2] }, _edge, t);
@@ -1463,7 +1473,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (T) {
       AT.kind = T.kind; AT.u = T.kind === 'climb' || (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
       AT.edge = T.path ? (T.kind === 'climb' || T.kind === 'ladder' ? _edge : null) : T.kind === 'climb' ? _edge.set(T.x + T.ex, T.y + T.ey, T.z + T.ez) : null;
-      AT.edgeR = T.path && T.kind === 'ladder' ? _edgeR : null; AT.down = !!T.down;
+      AT.edgeR = T.path && T.kind === 'ladder' ? _edgeR : null; AT.down = !!T.down; AT.rungPh = T.path && T.kind === 'ladder' ? T.rungPh ?? null : null;
       AS.transit = AT;
     } else {
       AS.transit = null;

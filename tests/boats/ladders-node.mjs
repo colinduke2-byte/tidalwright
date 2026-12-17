@@ -26,7 +26,7 @@ const ok = (name, pass, info = '') => { if (!pass) fails++; if (!pass || process
 
 const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -60, spawn: { x: 0, z: 0, heading: 0 } }), model = boat.debug.model, root = model.root;
-const EXPECT = { transom: ['sloop', 'cutter', 'schooner', 'classic', 'catamaran', 'ketch', 'yacht'], side: ['smack', 'lugger', 'junk'], gangway: ['brig', 'barque'], roll: ['dinghy', 'skiff', 'outrigger', 'fjordboat'] };
+const EXPECT = { transom: ['sloop', 'cutter', 'schooner', 'classic', 'catamaran', 'ketch', 'yacht'], side: ['smack', 'lugger', 'junk'], pilot: ['brig', 'barque'], roll: ['dinghy', 'skiff', 'outrigger', 'fjordboat'] };
 
 // Her triangles in boat space, by part, without what moves or is not solid (sails, booms, the helmsman) and without her ladders.
 function boatTris() {
@@ -68,7 +68,9 @@ function checkRoute(G, R, label) {
   for (let i = 1; i <= end; i++) {
     const a = pts[i - 1], b = pts[i], h = segHit(G, a, b);
     if (h) return `${label}: the feet pass through ${h}`;
-    if (!R.pts[i].w && !R.pts[i - 1].w && i < end) { const h2 = segHit(G, [a[0] + up[0], a[1] + up[1], a[2] + up[2]], [b[0] + up[0], b[1] + up[1], b[2] + up[2]]); if (h2) return `${label}: the chest passes through ${h2}`; }
+    // (on the ladder the body leans with her, player.js tiltWithBoat: its chest is up her mast; over her rail, straight up)
+    const cu = R.pts[i].u <= L.BOARD.U.top + 1e-6 ? [0, 1.1, 0] : up;
+    if (!R.pts[i].w && !R.pts[i - 1].w && i < end) { const h2 = segHit(G, [a[0] + cu[0], a[1] + cu[1], a[2] + cu[2]], [b[0] + cu[0], b[1] + cu[1], b[2] + cu[2]]); if (h2) return `${label}: the chest passes through ${h2}`; }
   }
   // the walk on deck from the head to the helm keeps off her houses (crew.js keeps a walker off them the same way)
   for (let i = end + 1; i < pts.length; i++) {
@@ -108,11 +110,15 @@ for (const tier of tiers) {
       ok(`${id} ${fit}: ${plan.kind === 'transom' ? 'one ladder' : at ? 'her ladder where she has her place for it' : 'one each side'}`, plan.points.length === nWant, plan.notes.join('; '));
       if (at) for (const P of plan.points) ok(`${id} ${fit} ${P.id}: within 3 m of z ${at.z}`, at.sides.includes(P.side) && Math.abs(P.ladder.z - at.z) < 3, P.ladder.z.toFixed(2));
       const lad = boat.group.getObjectByName('tw-boardladders');
-      ok(`${id} ${fit}: her ladders are drawn (the sloop's is her own)`, id === 'sloop' ? lad.children.length === 0 : lad.children.length > 0);
+      ok(`${id} ${fit}: her ladders are drawn, and the sloop's old wooden one is hidden`, (lad.children.length > 0 || plan.points.every((P) => P.ladder.none)) && !own.visible);
       const R0p = plan.prof;
       for (const P of plan.points) {
-        ok(`${id} ${fit} ${P.id}: the climb starts in the water (a gangway: at its platform)`, P.line[0][1] < (P.kind === 'gangway' ? 0.45 : -0.3) && P.ladder.foot < (P.kind === 'gangway' ? 0.4 : P.platform ? 0.45 : -0.3), `${P.line[0][1].toFixed(2)} ${P.ladder.foot}`);
-        { const rail = R0p.at(R0p.top, P.ladder.z, 0.3); ok(`${id} ${fit} ${P.id}: its head is at her rail`, P.ladder.top > rail - 0.15 - (P.kind === 'gangway' ? 0.7 : 0) && P.ladder.top < rail + 0.25, `${P.ladder.top.toFixed(2)} rail ${rail.toFixed(2)}`); }
+        ok(`${id} ${fit} ${P.id}: the climb starts in the water, and the ladder reaches under it (on a dive platform: from its boards)`, P.line[0][1] < -0.3 && P.ladder.foot < (P.platform ? 0.9 : -0.3), `${P.line[0][1].toFixed(2)} ${P.ladder.foot}`);
+        { const rail = R0p.at(R0p.top, P.ladder.z, 0.3); ok(`${id} ${fit} ${P.id}: its head is at her rail`, P.ladder.top > rail - 0.15 && P.ladder.top < rail + 0.25, `${P.ladder.top.toFixed(2)} rail ${rail.toFixed(2)}`); }
+        if (!P.ladder.none) { const R = P.ladder.rungs, gaps = R.slice(1).map((r, i) => r[1] - R[i][1]); ok(`${id} ${fit} ${P.id}: rungs ${L.BOARD.RUNG} m apart, ${L.BOARD.WIDTH} m wide, the top one within a rung of her rail`, R.length >= (P.platform ? 1 : 2) && gaps.every((d) => Math.abs(d - 0.3) < 0.02) && L.BOARD.WIDTH >= 0.4 && L.BOARD.WIDTH <= 0.45 && P.ladder.top - R[R.length - 1][1] <= 0.34, gaps.map((d) => d.toFixed(2)).join(' ')); }
+        // nothing of it floats or sinks into her: each rung of a rope ladder just off her side where she bulges, or hanging plumb under her rail
+        if (P.kind !== 'transom') { const off = P.ladder.rungs.map((r) => Math.abs(r[0]) - Math.max(...[-0.22, 0, 0.22].map((dz) => L.sideAt(plan, P.side, r[1], r[2] + dz))));
+          ok(`${id} ${fit} ${P.id}: it lies against her side (each rung 4 to 5 cm off it, or plumb under her rail)`, P.ladder.rungs.every((r, k) => off[k] > 0.035 && (off[k] < 0.055 || Math.abs(Math.abs(r[0]) - Math.abs(P.ladder.x)) < 1e-6)), off.map((d) => d.toFixed(2)).join(' ')); }
       }
     }
     const T = boatTris();
@@ -130,13 +136,14 @@ for (const tier of tiers) {
     const R0 = plan.prof, mid = (R0.zAft + R0.zFwd) / 2, halfL = (R0.zFwd - R0.zAft) / 2;
     const starts = [];
     for (let k = 0; k < (QUICK ? 10 : 20); k++) { const a = (k / (QUICK ? 10 : 20)) * Math.PI * 2; starts.push([Math.sin(a) * (R0.at(R0.low, mid, halfL) + 1.6), mid + Math.cos(a) * (halfL + 1.6)]); }
+    for (const P of plan.points) for (const dz of [-1.5, 1.5]) starts.push([P.approach[0] + P.out[0] * 2, P.approach[2] + P.out[1] * 2 + dz]);   // (by each ladder: a long ship's are far from her ends)
     for (const [fx, fz] of [[R0.at(R0.low, -2, 0.3) + 1.5, -2], [-(R0.at(R0.low, -2, 0.3) + 1.5), -1], [0.4, R0.zAft - 1.3]]) starts.push([fx, fz]);
     for (const [hx, hp] of [[0, 0], [15, 0], [-15, 0], [0, 4], [10, -3]]) {
       if (QUICK && hx === 10) continue;
       E.set(hp * Math.PI / 180, 0, hx * Math.PI / 180, 'YXZ'); Q.setFromEuler(E); Qi.copy(Q).invert();
       for (const [fx, fz] of starts) {
         const n = L.nearestPoint(plan, fx, fz); if (!n || n.len > L.BOARD.REACH) continue;
-        for (const target of [{ x: 0, z: -2.15, y: plan.helm.y }, null]) {
+        for (const target of [nearHelm(n.P) ? { x: 0, z: -2.15, y: plan.helm.y } : null, null]) {   // (a ship's ladder far from her helm: aboard at its head, as player.js does)
           const R = L.boardRoute(plan, { x: fx, y: 0, z: fz }, true, target); R.plan = plan; routes++;
           const bad = checkRoute(T.g, R, `${id} ${fit} heel ${hx} pitch ${hp} from (${fx.toFixed(1)}, ${fz.toFixed(1)}) to ${target ? 'the helm' : 'the ladder head'}`);
           ok(bad || `${id} climb`, !bad); if (bad) break;
@@ -148,7 +155,7 @@ for (const tier of tiers) {
     // down the ladder into the water, and a jump over the side from her deck
     Q.identity(); Qi.identity();
     for (const P of plan.points) {
-      const D = L.descendRoute(plan, { x: 0, y: plan.helm.y, z: -2.15 }, P); D.plan = plan; D.pts.reverse();
+      const D = L.descendRoute(plan, nearHelm(P) ? { x: 0, y: plan.helm.y, z: -2.15 } : { x: P.head[0], y: P.head[1], z: P.head[2] }, P); D.plan = plan; D.pts.reverse();
       const bad = checkRoute(T.g, D, `${id} ${fit} down the ${P.id} ladder`); ok(bad || 'down', !bad);
     }
     for (const side of [1, -1]) for (const z of [-1.8, mid]) {
@@ -173,13 +180,14 @@ for (const tier of tiers) {
     {
       const P = plan.kind === 'roll' ? null : plan.points[0], dz = P ? P.line[0][2] : mid, side = P ? (P.kind === 'transom' ? 1 : P.side) : -1;
       const fx = P && P.kind === 'transom' ? P.line[0][0] : side * (R0.at(R0.low, dz, 0.5) + 0.7), fz = P && P.kind === 'transom' ? R0.zAft - 0.9 : dz;
-      const R = L.boardRoute(plan, { x: fx, y: 1.15, z: fz }, false, { x: 0, z: -2.15, y: plan.helm.y }); R.plan = plan;
+      const R = L.boardRoute(plan, { x: fx, y: 1.15, z: fz }, false, nearHelm(P) ? { x: 0, z: -2.15, y: plan.helm.y } : null); R.plan = plan;
       const bad = checkRoute(T.g, R, `${id} ${fit} from a dock`); ok(bad || 'dock', !bad);
     }
     rows.push(`${id.padEnd(10)} ${fit.padEnd(4)} ${plan.kind.padEnd(8)} rail ${plan.freeboard.toFixed(2)} m  ${plan.kind === 'roll' ? `rolls in z ${plan.rollZ.map((q) => q.toFixed(1)).join('..')}` : plan.points.map((P) => `${P.id} z ${P.line[0][2].toFixed(1)}`).join(', ')}  ${routes} climbs, longest ${worst.toFixed(1)} m, ${jumps} of ${jumpsAll} jumps from the rail`);
   }
 }
 function lerp(a, b, t) { return a + (b - a) * t; }
+function nearHelm(P) { return !P || Math.hypot(P.head[0], P.head[2] + 2.15) <= L.BOARD.LONG_WALK; }
 function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
 for (const r of rows) console.log(r);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
