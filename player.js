@@ -530,7 +530,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // the hands: on the ladder's rails a reach above the feet (a ladder), on the gunwale (a roll-in)
     if (P && T.kind === 'ladder') {
       toBoat(position.x, position.y, position.z, _pa);
-      const L = P.line, top = L[L.length - 1], h = Math.min(Math.max(_pa.y, L[0][1]) + 1.15, top[1] + 0.12);
+      const L = P.line, top = L[L.length - 1], h = Math.min(Math.max(_pa.y, L[0][1]) + 1.45, top[1] + 0.12);
       let k = 1; while (k < L.length - 1 && L[k][1] < h) k++;
       const q0 = L[k - 1], q1 = L[k], g = q1[1] > q0[1] ? clamp((h - q0[1]) / (q1[1] - q0[1]), 0, 1.2) : 0;
       const cx = lerp(q0[0], q1[0], g), cz = lerp(q0[2], q1[2], g), ax = -P.out[1] * 0.2, az = P.out[0] * 0.2;

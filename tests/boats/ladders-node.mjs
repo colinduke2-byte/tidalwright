@@ -71,7 +71,12 @@ function checkRoute(G, R, label) {
     if (!R.pts[i].w && !R.pts[i - 1].w && i < end) { const h2 = segHit(G, [a[0] + up[0], a[1] + up[1], a[2] + up[2]], [b[0] + up[0], b[1] + up[1], b[2] + up[2]]); if (h2) return `${label}: the chest passes through ${h2}`; }
   }
   // the walk on deck from the head to the helm keeps off her houses (crew.js keeps a walker off them the same way)
-  for (let i = end + 1; i < pts.length; i++) if (L.walkBlocked(R.plan, pts[i - 1][0], pts[i - 1][2], pts[i][0], pts[i][2])) return `${label}: the walk aft crosses a house`;
+  for (let i = end + 1; i < pts.length; i++) {
+    if (L.walkBlocked(R.plan, pts[i - 1][0], pts[i - 1][2], pts[i][0], pts[i][2])) return `${label}: the walk aft crosses a house`;
+    // (stepping over a coaming or a seat; the last 0.45 m is sitting down on the helm seat, the seat clip's own move)
+    let b = pts[i]; if (i === pts.length - 1) { const a = pts[i - 1], d = Math.hypot(b[0] - a[0], b[2] - a[2]); if (d <= 0.5) continue; const f = 1 - 0.45 / d; b = [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)]; }
+    const h = segHit(G, pts[i - 1], b); if (h) return `${label}: the feet pass through ${h} on the walk aft`;
+  }
   return null;
 }
 
