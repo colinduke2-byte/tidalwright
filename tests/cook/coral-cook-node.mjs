@@ -108,7 +108,7 @@ ok('the Discs page now lists thirteen with three found', discs.count().join('/')
 const sv = JSON.parse(JSON.stringify(state.g)); const state2 = mkState(); state2.g = sv;
 const discs2 = D.createDiscs({ scene: new THREE.Scene(), world, state: state2, player: { ...player, position: pos }, journal, solidAt: null });
 discs2.update(0.6); discs2.update(0.6);
-ok('a reload keeps them found and does not put them down again', cd.every((d) => discs2.has(d.id)) && discs2.sites().filter((s) => !home10.includes(s.id)).every((s) => !s.shown && s.found));
+ok('a reload keeps them found and does not put them down again', cd.every((d) => discs2.has(d.id)) && discs2.sites().filter((s) => cd.some((d) => d.id === s.id)).every((s) => !s.shown && s.found));   // the coral three (Phase 13 2.6: the north's three are region discs too, not found here)
 Rg.setRegion(HOME);
 discs.update(0.6); discs.update(0.6);
 ok('back home the found coral discs stay in the collection (they play anywhere), the page keeps the three and the world shows none', discs.has('helford') && discs.count()[1] === 13 && discs.sites().filter((s) => !home10.includes(s.id)).every((s) => !s.shown));

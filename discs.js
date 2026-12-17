@@ -27,6 +27,7 @@ import { music, createMusicEngine } from './music.js';
 import { ISLANDS } from './atlas.js';
 import { REGION } from './region.js';   // Phase 12 (2.5): a region package's `discs` are placed while it is the current region
 import { DISCS as CORAL_DISCS } from './regions/coral/discs.js';   // Phase 12 (2.5): data only
+import { DISCS as NORTH_DISCS } from './regions/north/discs.js';   // Phase 13 (2.6): data only
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -73,7 +74,7 @@ export const DISCS = [
  * anywhere. Each has the same fields as a home disc, and site: { kind: 'spot', at: 'village' | 'wreck' | 'wall', x, z, depth?, land? }
  * (region-local metres, which are world metres once the loader has shifted the origin to the package's `at`).
  */
-export const REGION_DISCS = { coral: CORAL_DISCS || [] };
+export const REGION_DISCS = { coral: CORAL_DISCS || [], north: NORTH_DISCS || [] };
 export const MOOD_TEXT = { day: 'A warm guitar piece', town: 'A lively ukulele piece', night: 'A slow, sparse night piece', storm: 'A low, brooding piece', under: 'A muted, airy piece' };
 const stepOf = (d) => 30 / d.bpm;                        // seconds per eighth note
 /** A disc's length in seconds (the notes; the last ones ring a few seconds longer). */
@@ -204,7 +205,9 @@ const CSS = `.twd-intro{margin:0 0 .7em;color:var(--ui-quiet,#a9cbe0)}.twd-warn{
 export function createDiscs({ scene, world, state, player = null, journal = null, wrecks = null, ruins = null, town = null, solidAt = null, discs = DISCS } = {}) {
   const root = new THREE.Group(); root.name = 'discs'; scene.add(root);
   // Phase 12 (2.5): the region discs. They hang in their own group (root is hidden away from home with the rest of this module).
-  const aroot = new THREE.Group(); aroot.name = 'discs-region'; scene.add(aroot);
+  const aroot = new THREE.Group(); aroot.name = 'discs-region';
+  aroot.userData.twAddedBy = 'discs.js (region)';   // Phase 13 (2.6): not a home-bound file, so home-hide.js leaves it drawn away from home
+  scene.add(aroot);
   const extra = discs === DISCS ? Object.values(REGION_DISCS).flat() : [];
   const every = [...discs, ...extra];
   const inRegion = (d) => !!(REGION.pkg && Array.isArray(REGION.pkg.discs) && REGION.pkg.discs.some((q) => q.id === d.id));
@@ -363,6 +366,8 @@ export function createDiscs({ scene, world, state, player = null, journal = null
       if (!within(S.x, S.z, 420)) return null;
       const y = G(S.x, S.z); if (!(y > 0.05)) return null;   // not under water: the ground is not ready or the place is not land
       const gx = (G(S.x + 0.4, S.z) - G(S.x - 0.4, S.z)) / 0.8, gz = (G(S.x, S.z + 0.4) - G(S.x, S.z - 0.4)) / 0.8;
+      // Phase 13 (2.6): S.lift (m) lays it flat on a paving that stands that far above the ground (the region draws the paving)
+      if (S.lift) return { key: 'spot:' + d.id, frame: null, x: S.x, y: y + S.lift + 0.012, z: S.z, ry: S.ry || 0.6, tilt: 0, normal: _n.set(0, 1, 0).clone(), light: 1, how: 'the paving at ' + S.at };
       return { key: 'spot:' + d.id, frame: null, x: S.x, y: y + 0.012, z: S.z, ry: S.ry || 0.6, tilt: 0, normal: _n.set(-gx, 1, -gz).normalize().clone(), light: 1, how: 'the ground at ' + S.at };
     },
   };
@@ -443,10 +448,13 @@ export function createDiscs({ scene, world, state, player = null, journal = null
   // the Discs page lists the home ten, and a region's discs once found or while that region is current (at home: just the ten)
   const listed = () => [...discs, ...extra.filter((d) => has(d.id) || inRegion(d))];
   const count = () => { const L = listed(); return [L.filter((d) => has(d.id)).length, L.length]; };
+  // which far seas the page names: the coral line as before, the cold north added (Phase 13, 2.6)
+  const seen = (k) => (REGION_DISCS[k] || []).some((d) => has(d.id) || inRegion(d));
+  const far = () => { const c = seen('coral'), n = seen('north'); return c && n ? ' A few lie far away, among the coral islands and in the cold north.' : c ? ' A few lie far away, among the coral islands.' : n ? ' A few lie far away, in the cold north.' : ''; };
   function pageHTML() {
     const [n, all] = count(), now = deck.playing, why = n ? deck.blocked() : '';
     const msg = note || why;
-    return `<style>${CSS}</style><div class="twd"><p class="twd-intro">${n} of ${all} music discs found. They lie about the world: in wrecks and ruins, at the tavern, on the seabed, and the harbour office gives some for jobs.${extra.some((d) => has(d.id) || inRegion(d)) ? ' A few lie far away, among the coral islands.' : ''} `
+    return `<style>${CSS}</style><div class="twd"><p class="twd-intro">${n} of ${all} music discs found. They lie about the world: in wrecks and ruins, at the tavern, on the seabed, and the harbour office gives some for jobs.${far()} `
       + `Play one and it takes the place of the sea's own music until it ends or you stop it. Loop plays it again each time it ends.</p>`
       + (msg ? `<p class="twd-warn" role="status">${esc(msg)}</p>` : '')
       + `<ul class="twd-list">${listed().map((d) => rowHTML(d, now)).join('')}</ul></div>`;

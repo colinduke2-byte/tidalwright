@@ -355,6 +355,8 @@ export const MODULES = {
   'fjordboat.js': ['global', 'the fjord boat: her numbers, lapstrake hull, cuddy, fish well, square sail on a yard and side rudder, drawn by ship.js; reads nothing of any region'],
   // Phase 13 task 2.2
   'ice.js': ['global', 'icebergs and a tidewater front\'s calving: paths from the game clock and the package\'s ice record and seabed (ctx.pkg), near and far models, the calving wave; solid for boats through damage.js addObstacleSource; reads no region by name'],
+  // Phase 13 task 2.6
+  'regions/north/cairns.js': ['global', 'the cairns of Longfjord: places the story thread\'s cairns on the fjord\'s shores, reads and saves them (systems.js installs it)'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes, reef). Away from home those are the Key's
