@@ -31,6 +31,20 @@ const { createIceClock, createPack } = await import('../../ice.js');   // Phase 
 const { shoreAt } = await import('../../regions/north/story.js');   // Phase 13 task 2.6
 const toward = (p, q, d) => { const k = d / Math.hypot(q.x - p.x, q.z - p.z); return { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }; };
 
+// Phase 13 task 3.7: the rest of the north's places: Ravenhithe's green, a house front, the smokehouse door and the racks; each
+// approach a voyage aims for; the water before the Ice Wall; ashore on a skerry, on Longfjord's snowfield and on the glacier.
+const P37 = (() => { const T = P.town, H = T.houses[0], sm = T.smokehouse.door || T.smokehouse, rk = SK.islets.filter((q) => !q.stack).sort((a, b) => b.top - a.top)[0];
+    return [
+      ['Ravenhithe\'s green', 'walk', T.centre.x, T.centre.z, null],
+      ['before a house', 'walk', H.x + Math.sin(H.heading) * (H.d / 2 + 2.5), H.z + Math.cos(H.heading) * (H.d / 2 + 2.5), null],
+      ['the smokehouse door', 'walk', sm.x, sm.z, null],
+      ['the fish racks', 'walk', T.racks[0].x + Math.cos(T.racks[0].heading) * 2, T.racks[0].z - Math.sin(T.racks[0].heading) * 2, null],
+      ...P.approaches.map((a) => [`the approach ${a.name}`, 'swim', a.x, a.z, null]),
+      ['before the Ice Wall', 'swim', ...Object.values(toward(S.iceWall, S.basin, 150)), null],
+      [`ashore on a skerry (${rk.id})`, 'walk', rk.x, rk.z, null],
+      ['on Longfjord\'s snowfield', 'walk', FJ.at(3000, 1800).x, FJ.at(3000, 1800).z, null],
+      ['on the glacier', 'walk', FJ.at(7500, 0).x, FJ.at(7500, 0).z, null],
+    ]; })();
 // The places the player is put, region-local metres: [name, mode, x, z, depth below the surface for a diver (null: on the surface
 // or ashore)]. Each task appends its own rows in its own block.
 const PLACES = [
@@ -65,6 +79,9 @@ const PLACES = [
   ['by the hall door', 'walk', P.discs[0].site.x, P.discs[0].site.z, null],
   ['beside the Kenwyn', 'dive', P.discs[1].site.x, P.discs[1].site.z, -24],
   ['in Kelp Sound\'s north clearing', 'dive', P.discs[2].site.x, P.discs[2].site.z, -9],
+  // Phase 13 task 3.7: the rest of the north's places (P37 above; kept before task 2.1's row: Kelp Sound's forest must stay LAST,
+  // its check reads PLACES.at(-1))
+  ...P37,
   // Phase 13 task 2.1: among Kelp Sound's plants, beside its big clearing
   ['Kelp Sound\'s forest', 'dive', P.life.kelp.clearings[0].x + P.life.kelp.clearings[0].r + 7, P.life.kelp.clearings[0].z, -8.5],
 ];
@@ -358,6 +375,73 @@ console.log(`cairns: ${JSON.stringify(R.cairns)}; north discs: ${R.northDiscs.jo
 ok(`2.6 the cairns are installed and drawn, five E points all tagged north`, R.cairns.installed && R.cairns.drawn && R.cairns.its === 5 && R.cairns.north, JSON.stringify(R.cairns));
 ok('2.6 a swimmer below each cairn is offered it by name', R.cairns.offered.length === 5 && R.cairns.offered.every((p) => /^E read the [a-z]+ cairn( again)?$/.test(p)), R.cairns.offered.join(' | '));
 ok('2.6 each north disc is put down at its place', R.northDiscs.length === 3 && R.northDiscs.every((d) => /put down$/.test(d)), R.northDiscs.join(' '));
+// ---- Phase 13 task 3.7 -------------------------------------------------------------------------------------------------------------
+// (a) every place of the north can be visited in the mode its row asks (the walk rows on land or the town's decks, the swim rows
+//     afloat, the dive rows under): each row is visited again here, and a walk row that is not walkable at once (the quay's deck is
+//     the town's, built in the frame ledger's slices as you come near) is given up to 30 s for the town to build;
+// (b) the coral chain's and home's coordinates: every one (the chain's sites, islands, wreck, discs and approaches; home's islands,
+//     wrecks, interactables and seabed discs) lies inside the north's ring, so the walk above and the visit below stay in the north;
+//     a player put at each of the chain's coordinates is still in the north (the loader and region.js), and nothing of the chain's
+//     answers there: no coral interactable or prompt, no coral wreck streams in, no coral disc is put down, no market is here.
+{ const M = await h.ev((places) => {
+    const tw = window.__tw, out = { odd: [], waited: [] };
+    for (const [name, mode, x, z, depth] of places) {
+      window.__twTeleport(x, z, mode, depth, 0, 0.12); for (let k = 0; k < 6; k++) tw.advance(0.1);
+      for (let k = 0; k < 15 && mode === 'walk' && tw.player.mode !== 'walk'; k++) {
+        for (let j = 0; j < 10; j++) tw.advance(0.2);
+        window.__twTeleport(x, z, mode, depth, 0, 0.12); for (let j = 0; j < 6; j++) tw.advance(0.1);
+        if (tw.player.mode === 'walk') out.waited.push(`${name} (${(k + 1) * 2} s)`);
+      }
+      if (tw.player.mode !== mode) out.odd.push(`${name}: ${tw.player.mode} for ${mode}`);
+    }
+    return out;
+  }, PLACES);
+  if (M.waited.length) console.log(`3.7 walk rows that waited for the town to build: ${M.waited.join(', ')}`);
+  ok(`3.7 every one of the north's ${PLACES.length} places can be visited in its own mode (${P37.length} added by this task)`, M.odd.length === 0, M.odd.join(' | '));
+  const { default: CP } = await import('../../regions/coral/region.js'), { ISLANDS: HOME_ISLANDS } = await import('../../atlas.js');
+  const coral = [...Object.entries(CP.sites).map(([k, s]) => [`site ${k}`, s.x, s.z]), ...CP.atlas.islands.map((I) => [`island ${I.id}`, I.x, I.z]),
+    ...CP.atlas.wrecks.map((w) => [`wreck ${w.id}`, w.x, w.z]), ...(CP.discs || []).filter((d) => d.site).map((d) => [`disc ${d.id}`, d.site.x, d.site.z]),
+    ...CP.approaches.map((a) => [`approach ${a.id}`, a.x, a.z])];
+  const home = [...HOME_ISLANDS.map((I) => [`island ${I.id}`, I.x, I.z]), ...HW.map((w) => [`wreck ${w.id}`, w.x, w.z])];
+  const C = await h.ev(async ([coral, home]) => {
+    const tw = window.__tw, S = tw.state, W = tw.world, G = await import('/regiongate.js'), Rg = await import('/region.js'), D = await import('/discs.js');
+    const pkg = tw.regionLoader.regions.get('north').pkg, { ringOf } = await import('/regions/loader.js'), ring = ringOf(pkg) - 1500;
+    const out = { ring: Math.round(ring), outCoral: [], outHome: [], left: [], coralIts: 0, answers: [], prompts: [], markets: new Set(), live: [], discs: [], visited: 0 };
+    const inRing = (x, z) => Math.hypot(x, z) < ring;
+    for (const [n, x, z] of coral) if (!inRing(x, z)) out.outCoral.push(n);
+    for (const [n, x, z] of home) if (!inRing(x, z)) out.outHome.push(n);
+    const homeIts = S.interactables.filter((i) => !i.region), coralIts = S.interactables.filter((i) => i.region === 'coral');
+    const placed = (i) => Number.isFinite(i.x) && Number.isFinite(i.z) && Math.hypot(i.x, i.z) < 1e8;   // (1e9 or none: not put down anywhere)
+    out.unplaced = homeIts.filter((i) => !placed(i)).length;
+    for (const i of homeIts.filter(placed)) if (!inRing(i.x, i.z)) out.outHome.push(`interactable ${i.id}`);
+    { const { ISLANDS } = await import('/atlas.js');
+      for (const d of D.DISCS.filter((q) => q.site && q.site.kind === 'seabed')) { const I = ISLANDS.find((q) => q.id === d.site.island); if (!I) continue;
+        if (!inRing(I.x + Math.sin(d.site.bearing) * d.site.dist, I.z + Math.cos(d.site.bearing) * d.site.dist)) out.outHome.push(`disc ${d.id}`); } }
+    out.homeIts = homeIts.length; out.coralIts = coralIts.length;
+    const coralLabels = new Set(coralIts.map((i) => i.label).filter(Boolean)), coralDiscs = new Set((D.REGION_DISCS.coral || []).map((d) => d.id));
+    const step = (n, dt = 0.1) => { for (let k = 0; k < n; k++) tw.advance(dt); };
+    for (const [n, x, z] of [...coral, ...coralIts.map((i) => [`interactable ${i.id}`, i.x, i.z])]) {
+      const g = W.groundAt(x, z);
+      if (g > 0.3) window.__twTeleport(x, z, 'walk', null, 0, 0.12); else window.__twTeleport(x, z, 'dive', Math.max(g + 3, -10), 0, 0.12);
+      step(8); out.visited++;
+      if (tw.regionLoader.state !== 'north' || Rg.REGION.id !== 'north') out.left.push(`${n}: ${tw.regionLoader.state}/${Rg.REGION.id}`);
+      for (const i of coralIts) if (G.here(i)) out.answers.push(`${n}: ${i.id}`);
+      const nr = S.nearestInteractable(x, z); if (nr && nr.region === 'coral') out.answers.push(`${n}: nearest ${nr.id}`);
+      if (tw.player.prompt && coralLabels.has(tw.player.prompt)) out.prompts.push(`${n}: ${tw.player.prompt}`);
+      out.markets.add(tw.cooking.hereMarket());
+      for (const s of tw.wrecks.sections) if (s.region === 'coral' && s.state === 'live') out.live.push(`${n}: ${s.id}`);
+    }
+    await new Promise((r) => setTimeout(r, 1500));   // discs.js places in frame() (the page's own frames)
+    out.discs = tw.discs.sites().filter((d) => d.shown && coralDiscs.has(d.id)).map((d) => d.id);
+    out.markets = [...out.markets]; out.end = `${tw.regionLoader.state}/${Rg.REGION.id}`;
+    return out;
+  }, [coral, home]);
+  console.log(`3.7 coordinates: ring ${C.ring} m; ${coral.length} of the chain's, ${home.length} of home's and ${C.homeIts} home interactables (${C.unplaced} of them put nowhere); ${C.visited} of the chain's places visited (${C.coralIts} coral interactables)`);
+  ok(`3.7 the coral chain's coordinates all lie inside the north's ring (${coral.length})`, C.outCoral.length === 0, C.outCoral.join(', '));
+  ok(`3.7 home's coordinates all lie inside the north's ring (${home.length} islands and wrecks, ${C.homeIts} interactables, the seabed discs)`, C.outHome.length === 0 && C.homeIts > 0, C.outHome.join(', '));
+  ok(`3.7 at each of the chain's ${C.visited} coordinates the player is still in the north`, C.left.length === 0 && C.end === 'north/north' && C.visited >= coral.length, C.left.join(', '));
+  ok('3.7 nothing of the chain\'s answers there: no coral interactable or prompt, no market', C.answers.length === 0 && C.prompts.length === 0 && C.markets.every((m) => m === 'sea'), [...C.answers, ...C.prompts, ...C.markets].slice(0, 8).join(', '));
+  ok('3.7 no coral wreck streams in and no coral disc is put down there', C.live.length === 0 && C.discs.length === 0, [...C.live, ...C.discs].join(', ')); }
 ok('no console errors', h.errors.length === 0, h.errors.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);

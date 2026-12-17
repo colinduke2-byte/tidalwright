@@ -3541,3 +3541,36 @@ times are only relative; a real GPU on Colin's PC is the check for the times.
   deleted, skipped or loosened. No player-readable text added.
 - Left for Colin's PC: the times on a real GPU (the warm fit-out frame, the town boats' full model build), and a long play session's
   memory (the runs here are SwiftShader).
+
+## Phase 13 task 3.7: the gate and a clean tour (wip/p13-3.7)
+- **tests/region/north-gate.mjs, task 3.7 block:** eleven more places in `P37` (Ravenhithe's green, a house front, the smokehouse door,
+  the racks, each of the three approaches, the water before the Ice Wall, ashore on the highest low skerry, on Longfjord's snowfield
+  and on the glacier), put into PLACES above task 2.1's row (Kelp Sound's forest stays last: its check reads `PLACES.at(-1)`). New
+  checks after the others: every row of PLACES can be visited in its own mode (a walk row is given up to 30 s for the town's decks to
+  build in the ledger's slices: the quay's head is water until then); the coral chain's coordinates (its sites, islands, wreck, discs
+  and approaches) and home's (islands, wrecks, the interactables that are put somewhere, the seabed discs) all lie inside the north's
+  ring; a player put at each of the chain's coordinates is still in the north and nothing of the chain's answers there (no coral
+  interactable or prompt, no market, no coral wreck section live, no coral disc put down). No existing check was changed.
+- **tests/region/north-tour.mjs (new):** one page from a new save: the rumour and the waypoint by real clicks, a watch to Ravenhithe and
+  landfall; the town walked (W) and Old Margit taught the drink (E); the stall (E at Brenna, Buy buttons: the drysuit, crowberries,
+  honey); the boat shed (E, Buy: the fjord boat); a beam reach over the basin and 400 m rowed up the pack ice's lead with A and D; a
+  cod landed at the anchorage; dives in Kelp Sound and under a drifting berg's keel; the meter filling at the drysuit's rate; the drink
+  cooked at the hall hearth and drunk (the meter to 0, the bar gone); Puffin Stack photographed; the first cairn read with E. Test
+  shortcuts as in the coral tour: the purse filled, the clock set to 9:30 on the morning after landfall, teleports between places.
+- **Found:** inside the Skerries' ground (0.7 of their radius from their middle) photocam.js calls every picture "The Skerries", and
+  Puffin Stack stands inside it, so the stack's sight can be photographed only from its seaward side. Left as it is (a design call for
+  Colin); the tour photographs it from 250 m to seaward. The quay's walk strips exist only once the town's near build is done, so a
+  player put on the quay's head before then (a save there loaded before the town builds) is in the water; for the saves task to judge.
+- **Bug fixed (wildlife.js, one line):** the camera took an animal in trouble (wildlife.js's rescue) as a subject whether or not it
+  was drawn. A rescue spawned at home before the voyage stays in the save; away from home wildlife.js's update is gated and
+  regions/home-hide.js hides its model, but the camera, which still runs there, photographed it at its home coordinates: the tour's
+  picture of Puffin Stack came out as "Young dolphin". The camera now considers the rescue only while its model is drawn.
+- **Home changes:** that same line: at home the rescue animal can no longer be photographed from beyond 260 m, where placeModel
+  already stops drawing it (before, an undrawn animal could be the subject). Nothing else at home. **Coral changes:** none (the same
+  rule there: a home rescue is not photographed in the chain).
+- **Found (test machine):** while the headless page held the pointer lock (after the fishing clicks) its renderer process grew by
+  about 100 to 250 MB every 25 s, idle, with the game's JS heap and scene flat; it stopped at once when the lock was released, and
+  before that fix the page was killed for memory near the end of the tour. The tour now lets the mouse go (Esc) after fishing. Not
+  checked in a real (windowed) Chrome; tests/region/coral-tour.mjs uses the same clicks and may meet the same limit.
+- **Cairn pages:** the notebook pages in the north's story unlock only when every cairn is read, so one cairn read shows as its row
+  in the journal's Cairns page (the tour checks that row, the read count and the save).
