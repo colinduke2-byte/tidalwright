@@ -2906,22 +2906,34 @@ function buildDinghy(B, D, R, up, glass) {
 // small boat's own model (its lines, its paint as built), without its mast or daggerboard, in a mesh of its own ('ship-boat')
 // so that shipsboat.js can hide it while the boat is in the water.
 //   G.shipsBoat { small: 'dinghy' (which SMALL boat), z: where her middle sits (boat frame), clear: her keel above the deck,
-//                 side: 1 to port (+x) or -1 to starboard, the side she is lowered on, chocks: [dz, dz] the chocks from her middle }
+//                 side: 1 to port (+x) or -1 to starboard, the side she is lowered on, chocks: [dz, dz] the chocks from her middle,
+//                 davits: { plan(G, KIT) } instead of chocks: she hangs in davits (barque.js davitPlan: where, the heads, the spar) }
+// In davits she also has falls (a mesh of their own, 'ship-boat-falls', made 1 m long and stretched by its scale.y from the
+// davit heads down to her slings) and gripes (a child 'ship-boat-gripes' of her mesh); mesh.userData.hang says where, for
+// shipsboat.js to lower and hoist her on the falls.
 function buildShipsBoat(G, base, mat) {
   const q = G.shipsBoat, ti = RIG.findIndex((g) => g.small === q.small), D = RIG[ti], keepHL = HL, keepCol = { ...C }, keepFin = { ...FIN };
-  let B = makeBatch(), Db = makeBatch(), probe = null; const R = makeBatch(), yDeck = deckAt(G, q.z), y0 = yDeck + q.clear;
-  let zc = 0, kz = [];
+  const dv = q.davits ? q.davits.plan(G, KIT) : null;
+  let B = makeBatch(), Db = makeBatch(), probe = null; const R = makeBatch(), yDeck = deckAt(G, q.z), y0 = dv ? dv.keelY : yDeck + q.clear;
+  let zc = 0, kz = [], hang = null;
   try {
     HL = D.lines; Object.assign(C, base); HULLS.paintAsBuilt(C, ti, {}); FIN.wood = FIN.metal = 0;
     zc = (HL.stern + HL.bow) / 2;
     // her lowest point: the skeg's heel at the transom (buildDinghy: skeg 0.2 m down); under each chock, the keel strip or the skeg
     const low = -0.2, under = (z) => { const k = keelAt(z) - 0.036; return z < -2.2 ? Math.min(k, lerp(low, keelAt(-2.2) - 0.034, (z + 3.28) / 1.08)) : k; };
-    const m = new THREE.Matrix4().makeTranslation(0, y0 - low, q.z - zc);
+    const m = new THREE.Matrix4().makeTranslation(dv ? dv.x : 0, y0 - low, q.z - zc);
     // built twice: once to measure her bottom for the chocks, then for good (the chocks go in her own batch, as one piece with her)
     const build = (Bx, Dx, Rx) => { Bx.xform(m); Dx.xform(m); Bx.tag('ship-boat'); Dx.tag('ship-boat'); buildDinghy(Bx, Dx, Rx, { stowed: 1 }, []); Bx.xform(null); Dx.xform(null); };
     build(B, Db, R); probe = B.mesh(mat);
     B = makeBatch(); Db = makeBatch(); build(B, Db, makeBatch());
-    kz = (q.chocks || [-0.8, 0.75]).map((dz) => ({ z: q.z + dz, y: y0 - low + under(zc + dz), w: halfBreadth(zc + dz, under(zc + dz) + 0.1), deck: deckAt(G, q.z + dz) }));
+    if (!dv) kz = (q.chocks || [-0.8, 0.75]).map((dz) => ({ z: q.z + dz, y: y0 - low + under(zc + dz), w: halfBreadth(zc + dz, under(zc + dz) + 0.1), deck: deckAt(G, q.z + dz) }));
+    else {   // in davits: her gunwale under each head, and her sections where the gripes pass round her (her own lines)
+      const oy = y0 - low, dz = (z) => z - (q.z - zc);
+      hang = { x: dv.x, drop: oy, heads: dv.heads, gun: dv.heads.map((h) => sheerAt(dz(h.z)) + oy), side: dv.side,
+        gripes: [q.z - 0.75, q.z + 0.75].map((z) => { const d = dz(z), k = keelAt(d) + oy, g = sheerAt(d) + oy, pts = [];
+          for (let i = 0; i <= 6; i++) { const y = lerp(g + 0.03, k + 0.06, i / 6); pts.push([halfBreadth(d, Math.min(y - oy, sheerAt(d))) + 0.08, y]); }
+          return { z, k, g, pts }; }) };
+    }
   } finally { HL = keepHL; Object.assign(C, keepCol); Object.assign(FIN, keepFin); }
   // the chocks: a timber across the deck under each end (q.chocks: where, from her middle), her bottom resting on it. Each one's
   // top is found on the boat as built (her keel strip, skeg or plate there, whatever the small boat's lines make them), 4 mm
@@ -2951,9 +2963,34 @@ function buildShipsBoat(G, base, mat) {
   probe.geometry.dispose();
   B.tag('ship-boat');
   for (const k of kz) { const h = k.top - k.deck + 0.02; B.box(2 * k.w + 0.1, h, 0.14, C.trim, 0, k.deck + h / 2 - 0.02, k.z); }
+  let falls = null, gripes = null, extra = 0;
+  if (hang) {
+    // the lower blocks on her slings, under each davit head
+    B.tag('ship-boat-falls');   // (the blocks and slings go with the falls: they hang from them)
+    const yb = Math.max(...hang.gun) + 0.3;
+    hang.heads.forEach((h, i) => { B.box(0.1, 0.2, 0.09, '#3a3632', h.x, yb, h.z); B.rod(V(h.x, yb - 0.1, h.z), V(h.x, hang.gun[i] - 0.03, h.z), 0.012, 0.012, C.rope, 4); });   // (each sling hooked into her gunwale)
+    // the falls: from under each head block (y 0 of their mesh) 1 m down, stretched to their length by scale.y
+    const F = makeBatch(); F.tag('ship-boat-falls');
+    for (const h of hang.heads) for (const dx of [-0.035, 0.035]) F.rod(V(h.x + dx, 0, h.z), V(h.x + dx, -1, h.z), 0.011, 0.011, C.rope, 4);
+    falls = F.mesh(mat); falls.name = 'ship-boat-falls';
+    hang.top = hang.heads[0].y - 0.26; hang.fall0 = hang.top - (Math.max(...hang.gun) + 0.4);
+    falls.position.y = hang.top; falls.scale.y = hang.fall0;
+    // the gripes: two bands from the spar over her outboard gunwale, round her bottom and back up her inboard side
+    const Gr = makeBatch(); Gr.tag('ship-boat');
+    const sx = hang.side, xs = (G.shipsBoat.davits.plan(G, KIT)).sparX, ys = (G.shipsBoat.davits.plan(G, KIT)).sparY;
+    for (const g of hang.gripes) {
+      const out = g.pts.map(([hb, y]) => V(hang.x + sx * hb, y, g.z)), inn = g.pts.slice().reverse().map(([hb, y]) => V(hang.x - sx * hb, y, g.z));
+      const path = [V(xs + sx * 0.08, ys + 0.03, g.z), V(hang.x, g.g + 0.12, g.z), ...out, V(hang.x, g.k - 0.14, g.z), ...inn, V(xs + sx * 0.08, ys - 0.03, g.z)];
+      for (let i = 1; i < path.length; i++) Gr.rod(path[i - 1], path[i], 0.014, 0.014, '#cbbf9f', 4);
+    }
+    gripes = Gr.mesh(mat); gripes.name = 'ship-boat-gripes';
+    extra = F.triangles + Gr.triangles;
+  }
   const mesh = B.mesh(mat); mesh.name = 'ship-boat';
   const det = Db.mesh(mat); det.name = 'ship-boat-detail'; mesh.add(det);
-  return { mesh, triangles: B.triangles + Db.triangles };
+  if (gripes) mesh.add(gripes);
+  if (hang) mesh.userData.hang = hang;
+  return { mesh, falls, triangles: B.triangles + Db.triangles + extra };
 }
 
 function buildSkiff(B, D, R, up, glass, G) {
@@ -3567,8 +3604,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
     far += HB_.triangles + RB.triangles; near += DB.triangles;
-    model.shipsBoat = null;
-    if (G.shipsBoat) { const sb = buildShipsBoat(G, keepC, M.hull); add(sb.mesh); far += sb.triangles; model.shipsBoat = sb.mesh; }   // (shipsboat.js hides it while she is in the water)
+    model.shipsBoat = null; model.shipsBoatFalls = null;
+    if (G.shipsBoat) { const sb = buildShipsBoat(G, keepC, M.hull); add(sb.mesh); far += sb.triangles; model.shipsBoat = sb.mesh; if (sb.falls) { add(sb.falls); model.shipsBoatFalls = sb.falls; } }   // (shipsboat.js hides it while she is in the water)
     if (G.lugger) { X.flaps = FLEET.buildFlaps(G, KIT, M.hull, add); far += X.flaps.triangles; }   // her dive platforms (shipyard.js folds them)
 
     // Booms and boom sails. masts[0] is ocean.js's (model.boomPivot, model.main); the others are drawn by drawExtraRig.

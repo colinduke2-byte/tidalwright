@@ -1,7 +1,8 @@
 // The four-masted barque's ship's boat (shipsboat.js, ship.js buildShipsBoat; barque.js rig.shipsBoat), headless in node:
 //   node --import ./tests/zone/on-index.mjs tests/fleet/barque-boat.mjs
-// The barque carries the dinghy on chocks over her boat's hatch amidships (on her raised deck, inside her rails, clear of the
-// hatch, between the mizzen and the mainmast); the brigantine carries one too (tests/fleet/brig-boat.mjs), and the expedition ketch her tender (tests/fleet/ketch-tender.mjs).
+// The barque carries the dinghy in radial davits on her port quarter (barque.js DAVITS: swung out, griped to a spar at her
+// rail, clear of her side, under her spanker boom, aft of the gangway), and it goes down and up on its falls; until the
+// davits it sat on chocks over the hatch amidships, which those checks guarded. The brigantine carries one too (tests/fleet/brig-boat.mjs), and the expedition ketch her tender (tests/fleet/ketch-tender.mjs).
 // The same flow as the brigantine's: at anchor it is lowered alongside (the player's boat becomes the
 // dinghy through the shipyard's tender, oars out), the ship stays at her anchor as a model of her own with the boat on deck
 // hidden; the boat cannot be rowed into her side; it is hoisted only alongside and slow, and then the boat is the ship again
@@ -31,13 +32,25 @@ const sb = model0.root.getObjectByName('ship-boat');
 check(!!sb && model0.shipsBoat === sb, 'ship.js draws the ship\'s boat as a mesh of its own (ship-boat)');
 if (sb) {
   const bb = new THREE.Box3().setFromObject(sb), deck = (z) => { const Z = G.deck.Z, Y = G.deck.Y; let i = 1; while (i < Z.length - 1 && Z[i] < z) i++; return Y[i - 1] + (Y[i] - Y[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); };
-  const hatch = G.houses[2], mizzen = G.masts[1], main = G.masts[2];
-  check(bb.min.z > mizzen.z + 1 && bb.max.z < main.z - 1, `it sits between the mizzen and the mainmast (z ${bb.min.z.toFixed(2)} to ${bb.max.z.toFixed(2)})`);
-  check(bb.min.z < hatch.z0 && bb.max.z > hatch.z1, 'over the boat\'s hatch');
-  check(Math.abs(bb.min.y + 0.02 - deck(q.z + q.chocks[0])) < 0.03, `its chocks stand on the deck (${bb.min.y.toFixed(2)} at the deck ${deck(q.z + q.chocks[0]).toFixed(2)})`);
-for (const dz of q.chocks) check(q.z + dz < hatch.z0 - 0.1 || q.z + dz > hatch.z1 + 0.1, `a chock at z ${(q.z + dz).toFixed(2)}, clear of the hatch`);
-  check(bb.max.x < 1.0 && bb.min.x > -1.0, `inside her rails (half breadth ${bb.max.x.toFixed(2)} m)`);
-  check(bb.max.y - deck(q.z) < 1.5 && bb.max.y < main.y + main.square.yards[0].h - 6, `low on deck, far under the main yard (top ${bb.max.y.toFixed(2)})`);
+  const hatch = G.houses[2], jigger = G.masts[0], h = sb.userData.hang, falls = model0.shipsBoatFalls;
+  check(bb.min.x > 0 && bb.min.z > G.lines.stern && bb.max.z < jigger.z - 1, `it hangs on her port quarter, abaft the jigger mast (z ${bb.min.z.toFixed(2)} to ${bb.max.z.toFixed(2)}, x from ${bb.min.x.toFixed(2)})`);
+  check(bb.max.z < 22 && bb.max.z < hatch.z0, 'clear of her gangway (z 22 to 27) and of the hatch amidships');
+  // her side, rail and everything else of the ship's own (the davits and their spar left out) beside the boat
+  let side = 0; { const v = new THREE.Vector3();
+    for (const name of ['ship-hull', 'ship-detail']) { const m = model0.root.getObjectByName(name), P = m.geometry.attributes.position, parts = m.userData.parts || [];
+      for (let i = 0; i < parts.length; i++) { if (/davits/.test(parts[i][0])) continue; const b = i + 1 < parts.length ? parts[i + 1][1] : P.count;
+        for (let k = parts[i][1]; k < b; k++) { v.fromBufferAttribute(P, k); if (v.z > bb.min.z && v.z < bb.max.z && v.y > bb.min.y && v.y < bb.max.y) side = Math.max(side, v.x); } } } }
+  sb.geometry.computeBoundingBox(); const hullX = sb.geometry.boundingBox.min.x;   // (the boat herself: her gripes reach in to the spar)
+  check(side < hullX - 0.05, `swung out clear of her side and rail (her outermost ${side.toFixed(2)}, the boat from ${hullX.toFixed(2)})`);
+  check(!!h && h.heads.length === 2 && h.heads.every((d) => Math.abs(d.x - (bb.min.x + bb.max.x) / 2) < 0.1 && d.z > bb.min.z && d.z < bb.max.z && d.y > bb.max.y + 0.3),
+    'hanging under two davit heads, one near each end', h && h.heads.map((d) => [d.x, d.y, d.z].map((n) => +n.toFixed(2))));
+  check(!!h && h.heads.every((d) => Math.abs(d.foot.y - deck(d.foot.z)) < 0.05 && d.foot.x > 0 && d.foot.x < side), 'each davit stepped on her deck inside her rail');
+  check(!!h && h.heads.every((d) => d.y < jigger.y - 0.3), `the davit heads under her spanker boom (heads ${h && h.heads[0].y.toFixed(2)}, the boom ${jigger.y})`);
+  const fb = falls && falls.position.y - falls.scale.y;
+  check(!!falls && fb > bb.max.y - 0.3 && fb < h.heads[0].y - 0.3, `on her falls (from ${falls && falls.position.y.toFixed(2)} down to ${fb && fb.toFixed(2)})`);
+  const gr = sb.getObjectByName('ship-boat-gripes');
+  check(!!gr && gr.visible, 'griped in to the spar at her rail');
+  check(bb.min.y > 2.5, `stowed well above the water (her keel at ${bb.min.y.toFixed(2)} m)`);
   const parts = new Set(); sb.traverse((o) => { for (const [n] of (o.userData && o.userData.parts) || []) parts.add(n); });
   check(!parts.has('keel') && !parts.has('lanternpole') && !parts.has('staff'), 'stowed: no daggerboard, lantern post or ensign staff', [...parts]);
   let tris = 0; sb.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
@@ -68,7 +81,7 @@ const onDeckAt = (lx, lz) => { const h = boat.heading; player.position.set(boat.
 const prompt = () => { player.prompt = 'E jump overboard'; player.onNear(); return player.prompt; };
 
 step(10);
-onDeckAt(0.5, q.z);
+onDeckAt(q.stand, q.z);
 check(!S.canLower().ok && /anchor/i.test(S.canLower().text), `under way it will not go over the side ("${S.canLower().text}")`);
 check(prompt() === 'E jump overboard', 'no lower prompt while she is not anchored');
 const KK = (k) => `[${k}]`;   // the hint-line's key names (index.html K), here marked so the test sees them used
@@ -76,15 +89,17 @@ check(S.hint(KK) === '', 'and the hint-line says nothing of it under way');
 boat.restoreRig({ anchor: 1 });
 check(boat.anchorState === 'set', 'anchored');
 check(prompt() === 'E lower the ship\'s boat', `on deck by the boat at anchor, E says "${prompt()}"`);
-onDeckAt(0.5, q.z + 6);
+onDeckAt(q.stand, q.z + 6);
 check(prompt() === 'E jump overboard', 'away from the boat (6 m forward) it does not');
+onDeckAt(-q.stand, q.z);
+check(prompt() === 'E jump overboard', 'nor across her deck on the starboard side');
 check(/^\[E\] by the boat on deck lowers the ship's boat$/.test(S.hint(KK)), `but the hint-line says where E lowers it ("${S.hint(KK)}")`);
 player.mode = 'helm'; player.prompt = 'E leave the helm';
 check(/leave the helm, then \[E\] by it on deck lowers it/.test(S.hint(KK)), `at her helm too ("${S.hint(KK)}")`);
 player.mode = 'crew';
-onDeckAt(0.5, q.z); prompt();
+onDeckAt(q.stand, q.z); prompt();
 check(S.hint(KK) === '', 'by the boat the prompt says it, not the hint-line as well');
-onDeckAt(0.5, q.z);
+onDeckAt(q.stand, q.z);
 const ship0 = { x: boat.position.x, z: boat.position.z, h: boat.heading };
 prompt(); player.onInteract(0);
 check(S.out && state.g.shipsBoat && state.g.shipsBoat.out === 1, 'E lowers it: the save says it is out');
@@ -95,6 +110,15 @@ const ship = S.ship;
 check(!!ship && ship.parent === scene && Math.hypot(ship.position.x - ship0.x, ship.position.z - ship0.z) < 0.01, 'the ship lies where she was, a model of her own');
 check(ship && ship.getObjectByName('ship-boat') && !ship.getObjectByName('ship-boat').visible, 'with her boat gone from its chocks');
 check(ship && !!ship.getObjectByName('ships-boat-cable'), 'and her anchor cable down from the bow');
+// down on the falls: the dinghy (your boat) starts at the davit heads and settles to the water under them
+{ const M = S.debug.ship.model, h = M.shipsBoat.userData.hang, f = M.shipsBoatFalls;
+  check(S.debug.anim && S.debug.anim.k === 'down' && boat.position.y > h.drop - 0.3, `she starts down from the davits (your boat ${boat.position.y.toFixed(2)} m up)`);
+  step(60); const mid = boat.position.y;
+  check(mid > 0.5 && mid < h.drop - 0.5 && f.scale.y > h.fall0 + 0.5, `half way down on her falls (${mid.toFixed(2)} m up, falls ${f.scale.y.toFixed(2)} m)`);
+  step(70);
+  check(Math.abs(boat.position.y) < 0.4 && S.debug.anim && S.debug.anim.k === 'haul', `in the water (${boat.position.y.toFixed(2)}), the falls being hauled up`);
+  step(50);
+  check(!S.debug.anim && Math.abs(f.scale.y - h.fall0) < 1e-6, 'and the falls up at the davit heads'); }
 check(S.hint(KK) === '', 'with the boat out the hint-line does not offer to lower it');
 // her anchor light: lit as your own boat's lantern is (sky.js lights that glass at dusk), dark by day
 { const M = S.debug.ship.model, g = boat.lantern.glass, keep = g.color.clone(), on = new THREE.Color(SHIP.C.glassOn), off = new THREE.Color(SHIP.C.glassOff);
@@ -140,14 +164,17 @@ check(Math.hypot(boat.position.x - ship0.x, boat.position.z - ship0.z) < 0.01 &&
 check(boat.anchorState === 'set', 'still at anchor');
 check(!S.ship && !ship.parent && SHARED.anchorLamp.k === 0, 'the anchored model is gone, and her light with it');
 check(!rowing.out && player.mode === 'helm', 'oars in, at her helm');
-check(!!boat.debug.model.root.getObjectByName('ship-boat') && boat.debug.model.root.getObjectByName('ship-boat').visible, 'the boat is back on its chocks');
+{ const M = boat.debug.model, sb1 = M.root.getObjectByName('ship-boat'), h = sb1 && sb1.userData.hang, gr = sb1 && sb1.getObjectByName('ship-boat-gripes');
+  check(!!sb1 && sb1.visible && Math.abs(sb1.position.y + h.drop) < 1e-6 && !gr.visible, `she comes up from the water on her falls (${sb1 && sb1.position.y.toFixed(2)})`);
+  step(60); check(sb1.position.y < -0.5 && sb1.position.y > -h.drop + 0.5, `half way up (${sb1.position.y.toFixed(2)})`);
+  step(70); check(sb1.position.y === 0 && gr.visible && Math.abs(M.shipsBoatFalls.scale.y - h.fall0) < 1e-6, 'the boat is back in her davits, griped in'); }
 // a new game while the boat is out puts it back aboard
-player.mode = 'crew'; onDeckAt(0.5, q.z); S.lower(2);
+player.mode = 'crew'; onDeckAt(q.stand, q.z); S.lower(2);
 check(S.out, 'lowered again');
 state.g = {}; step(2);
 check(!S.out && !S.ship && !yard.tender && boat.tune.tier === B, 'a new game: the boat is aboard and the ship is the player\'s boat');
 // co-op: solo only for now
-boat.restoreRig({ anchor: 1 }); player.mode = 'crew'; onDeckAt(0.5, q.z);
+boat.restoreRig({ anchor: 1 }); player.mode = 'crew'; onDeckAt(q.stand, q.z);
 const Sco = createShipsBoat({ scene, state, boat, player: { ...player, say() {} }, ocean, yard, rowing, net: { mode: 'host' } });
 check(!Sco.canLower().ok && /solo/.test(Sco.canLower().text), `in co-op it says so ("${Sco.canLower().text}")`);
 

@@ -3595,5 +3595,9 @@ times are only relative; a real GPU on Colin's PC is the check for the times.
   tests/cabin/walk-fwd-node.mjs searches the walk. One test line changed: journal-node's "without the fix E was never the journal"
   for the barque now reads "only far forward of the ladder", since her walk now reaches the bookshelves; tests/cabin/walk.mjs walks
   forward longer in a long saloon (still to the walk's end).
-- **Not done:** radial davits for the ship's boat (it stays on its chocks over the boat's hatch, where tests/fleet/barque-boat.mjs
-  places it); a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.
+- **Davits (barque.js "her quarter boat in radial davits", ship.js buildShipsBoat, shipsboat.js):** her ship's boat hangs
+  swung out on the port quarter (z 0.9, abaft the jigger, clear of the gangway at z 22-27) from two steel radial davits with
+  blocks, falls, a griping spar and gripes. Lowering, the tender goes down on the falls to the water and the falls haul back up;
+  hoisting, she comes up from the water into the davits. The after fenders moved from z 2 to z 5 to clear her. Test changes in
+  tests/fleet/barque-boat.mjs: the chock and hatch checks became davit checks; tests/ship/clip.mjs mounts the slings on her cap.
+- **Not done:** a standing helmsman (character.js has only the seated pose); plating seams, hawse pipes and scuppers.

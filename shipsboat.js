@@ -19,6 +19,11 @@
 // the dinghy is. Come back alongside, slow, and E hoists it: the boat is the ship again, at her anchor, and the boat on
 // its chocks. The saved game keeps both: state.g.shipsBoat { out, x, z, h, tier, region, origin } is where the ship lies (local to the origin, in that region; shipsboat-rules.js), and the
 // player's boat (index.html writeWorld) is where the boat is. Co-op: solo games only for now (it says so).
+//
+// A boat in davits (ship.js buildShipsBoat, mesh.userData.hang) is seen to go down and up on her falls: lowered, the dinghy
+// (your boat now) starts at the davit heads and settles to the water under them, the anchored ship's falls paying out after
+// it and then hauled up; hoisted, her boat on your own ship's model rises from the water to the heads (gripes on again at
+// the top). Both take SHIPS_BOAT.falls seconds; the switch itself is at once, as before.
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { SHARED } from './shared.js';
@@ -37,6 +42,8 @@ export const SHIPS_BOAT = {
   slow: 1.2,       // m/s: the most way the boat may carry to hoist it
   near: 2.6,       // m: how close to the boat on deck you stand to lower it (E)
   fend: 0.5,       // m: the boat is kept this far off her side (it cannot sail into her)
+  falls: 4.0,      // s: a boat in davits (the barque's) goes down or up on her falls this long
+  haul: 1.5,       // s: and the falls are hauled up again after she is in the water
 };
 
 /** The ship's boat of a boat tier, or null: { small, tier (the small boat's tier), z, clear, side }. */
@@ -81,6 +88,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     model.captain.visible = false;   // nobody at her helm: you are in the boat
     model.burgee.visible = false; model.tellMain.visible = model.tellJibP.visible = model.tellJibS.visible = false;
     if (model.shipsBoat) model.shipsBoat.visible = false;   // the boat is in the water
+    setFalls(model, 0);   // (a boat in davits: her falls hauled up to the davit heads)
     const sq = model.extra && model.extra.square; if (sq) for (const s of sq.masts || [sq]) if (s.set) s.set.fill(0);   // her square sails furled on their yards (at anchor; a ship of several square masts: each)
     // her anchor cable from the bow roller down into the water ahead of her
     const a = new THREE.Vector3(bow.x, bow.y, bow.z), b = new THREE.Vector3(bow.x, -4, bow.z + 4.5), len = a.distanceTo(b);
@@ -151,11 +159,42 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     const ends = Math.max(0, P.z0 - L.z, L.z - P.z1);
     return { d: ends > 0 ? Math.hypot(ends, Math.max(0, Math.abs(L.x) - half)) : Math.abs(L.x) - half, x: L.x, z: L.z, half, m };
   }
-  // On deck by the boat: in the ship's frame, within SHIPS_BOAT.near of its chocks.
+  // On deck by the boat: in the ship's frame, within SHIPS_BOAT.near of its chocks (q.stand: where you stand by a boat in
+  // davits at her side, x).
   function byTheBoat() {
     const q = shipsBoatOf(yard.record.tier); if (!q || player.mode !== 'crew') return false;
     const r = { x: boat.position.x, z: boat.position.z, h: boat.heading }, L = shipLocal(player.position.x, player.position.z, r, _l);
-    return Math.abs(L.x) < 2.2 && Math.abs(L.z - q.z) < SHIPS_BOAT.near;
+    return Math.abs(L.x - (q.stand || 0) * (q.side || 1)) < 2.2 && Math.abs(L.z - q.z) < SHIPS_BOAT.near;
+  }
+
+  // ── on the falls (a boat in davits) ──
+  let anim = null;   // { k: 'down' | 'haul' | 'up', u, ... }
+  const ease = (u) => sstep(0, 1, u);
+  const hangOf = (model) => (model && model.shipsBoat && model.shipsBoat.userData.hang) || null;
+  function setFalls(model, extra) {   // the falls from the davit heads to the slings, extra m longer than stowed
+    const h = hangOf(model), f = model && model.shipsBoatFalls; if (!h || !f) return;
+    f.scale.y = h.fall0 + Math.max(0, extra);
+  }
+  function stepAnim(dt) {
+    if (!anim) return;
+    anim.u = Math.min(1, anim.u + dt / (anim.k === 'haul' ? SHIPS_BOAT.haul : SHIPS_BOAT.falls));
+    const e = ease(anim.u);
+    if (anim.k === 'down' || anim.k === 'haul') {
+      if (!ship || ship.rec !== anim.rec) { anim = null; return; }
+      const D = anim.drop;
+      if (anim.k === 'down') {   // the dinghy (your boat) held under the davits, coming down to the water
+        boat.position.x = anim.x; boat.position.z = anim.z; boat.heading = anim.h; boat.speed = 0;
+        boat.position.y += D * (1 - e);
+        setFalls(ship.model, D * e);
+      } else setFalls(ship.model, D * (1 - e));
+      if (anim.u >= 1) anim = anim.k === 'down' ? { ...anim, k: 'haul', u: 0 } : null;
+    } else {   // up: her boat on your own ship's model, from the water to the davit heads
+      const M = boat.debug && boat.debug.model, sb = M && M.shipsBoat;
+      const done = (b) => { b.position.y = 0; const g = b.getObjectByName('ship-boat-gripes'); if (g) g.visible = true; };
+      if (!sb || sb !== anim.sb || rec()) { done(anim.sb); anim = null; return; }
+      sb.position.y = -anim.drop * (1 - e); setFalls(M, anim.drop * (1 - e));
+      if (anim.u >= 1) { done(sb); anim = null; }
+    }
   }
 
   /** Can the boat go over the side now? { ok, text } (text: what stops it). */
@@ -188,9 +227,12 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     yard.useTender(tenderRec(q));
     // the boat alongside, on her side (q.side: +1 port), level with where it sat on deck
     const fx = Math.sin(r.h), fz = Math.cos(r.h), lx = fz, lz = -fx, G = SHIP.RIG[q.tier], zc = (G.lines.stern + G.lines.bow) / 2;
-    const off = (q.side || 1) * (ship.prof.beam(q.z) + SHIPS_BOAT.gap + Math.max(...G.lines.B));
+    const hang = hangOf(ship.model);   // in davits: right under them; else a little off her side
+    const off = hang ? hang.x : (q.side || 1) * (ship.prof.beam(q.z) + SHIPS_BOAT.gap + Math.max(...G.lines.B));
     boat.position.x = r.x + fx * (q.z - zc) + lx * off; boat.position.z = r.z + fz * (q.z - zc) + lz * off;
     boat.heading = r.h; boat.speed = 0;
+    anim = hang ? { k: 'down', u: 0, rec: r, drop: hang.drop, x: boat.position.x, z: boat.position.z, h: boat.heading } : null;
+    if (hang) { boat.position.y += hang.drop; setFalls(ship.model, 0); }
     if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
     player.setMode('helm');
     if (rowing && !rowing.out) rowing.toggle(t);
@@ -210,6 +252,10 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     boat.restoreRig({ anchor: 1 });
     dropShip();
     state.g.shipsBoat = { out: 0 };
+    { const M = boat.debug && boat.debug.model, h = hangOf(M);   // in davits: she comes up on her falls
+      if (anim && anim.sb) { anim.sb.position.y = 0; }
+      anim = h ? { k: 'up', u: 0, sb: M.shipsBoat, drop: h.drop } : null;
+      if (h) { M.shipsBoat.position.y = -h.drop; setFalls(M, h.drop); const g = M.shipsBoat.getObjectByName('ship-boat-gripes'); if (g) g.visible = false; } }
     player.setMode('helm');
     const text = 'The ship\'s boat is hoisted aboard and lashed on its chocks. She is still at anchor.';
     say(text, t);
@@ -254,6 +300,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     if (!r && ship) dropShip();
     if (r && !yard.tender) yard.useTender(tenderRec(shipsBoatOf(r.tier)));
     if (!r && yard.tender) yard.useTender(null);
+    stepAnim(dt);
     if (!ship) return;
     poseShip(t, dt);
     // fend off: the boat cannot sail or row into her (her hull is a model, not a boat the sea knows)
@@ -271,6 +318,6 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     get out() { return !!rec(); },
     get ship() { return ship ? ship.root : null; },
     offSide,
-    debug: { get ship() { return ship; }, byTheBoat },
+    debug: { get ship() { return ship; }, byTheBoat, get anim() { return anim; } },
   };
 }

@@ -27,6 +27,11 @@ const LIFT = 1.9;   // m her deck stands above a small boat's
 // The helm stands on the poop: G.lift (what the helm, the helmsman, the tiller and her cockpit read) is her deck's lift plus the
 // poop's, and her hull's sheer is drawn from hullLift (ship.js makeLines), so her topsides do not move.
 const POOP = { z1: 3.6, h: 0.6, ramp: 0.2 }, FOC = { z0: 45.6, h: 0.8, ramp: 0.2 };
+// Her quarter boat's davits (the block "her quarter boat in radial davits" at the end of this file): the dinghy hangs on the
+// port quarter abreast the chart house, swung out and griped to a spar at her rail. z: the boat's middle; span: between the
+// davits; out: the boat's middle outboard of her side (beamAt); keel: the boat's keel under her sheer; head: the davit heads
+// over her sheer (under her spanker boom, at 5.55); side: +1 port.
+export const DAVITS = { z: 0.9, span: 2.5, out: 1.0, keel: -0.42, head: 1.2, side: 1, r: 0.06, paint: '#e6e2d6', spar: '#a8743e' };
 
 // Her square masts' sails, from the foot of each mast up (heights up the mast from its origin, y up the mast, z forward;
 // half: the yard's half length; r: its radius; reef: the share of the sail set at reef 0 to 3, clewed up to its yard as a
@@ -97,7 +102,7 @@ export const BARQUE = {
     ],
     heads: ['Fore topmast staysail', 'Inner jib', 'Outer jib'],
     // the chart house on the poop over the companion by the helm (a man stands in it: 1.9 m, its door 1.75), the after hatch, the
-    // boat's hatch amidships, the midship deckhouse (galley and crew: 2.1 m high, its doors 1.8; the boats on skids over it,
+    // main hatch amidships (between the mizzen and the mainmast), the midship deckhouse (galley and crew: 2.1 m high, its doors 1.8; the boats on skids over it,
     // buildBarqueGear), and the fore hatch abaft the windlass
     houses: [{ z0: -0.45, z1: 2.6, w: 1.5, h: 1.9, dog: true, door: true, doorH: 1.75 },
       { z0: 9.6, z1: 11.4, w: 1.0, h: 0.26, low: true },
@@ -111,12 +116,13 @@ export const BARQUE = {
       { x: 1.2, z0: 29.0, z1: 30.25 }, { x: 1.2, z0: 40.4, z1: 41.6 }, { x: 1.2, z0: 17.6, z1: 18.8 }, { x: 0.9, z0: 6.4, z1: 7.4 }],
     ownFife: true, mastPaint: '#e2d2a6', mastSides: 14,
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
-    fenders: [2.0, 20.0, 38.0],
+    fenders: [5.0, 20.0, 38.0],   // (the after pair forward of the poop: her quarter boat hangs abreast the chart house)
     hullPorts: [0.6, 2.4, 4.2],
     lantern: [-0.9, 1.82 + LIFT, -2.85],
     post: 1.2, plateY: null,
-    // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks over the boat's hatch, lowered to port at anchor
-    shipsBoat: { small: 'dinghy', z: 23.9, clear: 0.42, side: 1, chocks: [-1.32, 0.9] },
+    // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy in radial davits on her port quarter (DAVITS), lowered
+    // to port at anchor on its falls; stand: where on deck you stand by it to lower it (x, boat frame)
+    shipsBoat: { small: 'dinghy', z: DAVITS.z, side: DAVITS.side, stand: 3.4, davits: { plan: davitPlan } },
     // her helm camera (camera.js shipCam): closer than the chase camera every boat has (back < 1, so she fills more of the
     // picture), higher (pitch + up, rad) and looking higher (look, m); at the nearest zoom the boom stops at min (m) so her
     // trucks and her taffrail stay in frame
@@ -179,6 +185,7 @@ export function buildBarqueGear(B, D, RB, G, K) {
   });
   B.tag('barquecatheads'); D.tag('barquecatheads'); buildCatheads(B, G, K, G.bow - GEAR.catZ, 1.6);
   buildDeckGear(B, D, G, K);
+  buildDavits(B, D, G, K);
 }
 
 // Her top on mast i (as brig.js buildTop, at her size, but light): a frame round its rim and open gratings of slats either side of
@@ -345,4 +352,32 @@ function skidBoat(D, K, xc, y, Bt) {
     }
     a = b; }
   D.box(0.06, dep * 0.9, 0.06, C.trim, xc, y + dep * 0.5, Bt.z0 + 0.06); D.box(0.06, dep * 0.9, 0.06, C.trim, xc, y + dep * 0.5, Bt.z1 - 0.06);   // stem and stern posts
+}
+
+// ── her quarter boat in radial davits ───────────────────────────────────────────────────────────────────────────────────────
+// Two steel davits stepped inside her port bulwark abreast the chart house, each a post curving out over the side to a head
+// with its block; the boat hangs under the heads, swung out, griped in against a spar on brackets from the posts, clear of
+// her rail. davitPlan is shared with ship.js buildShipsBoat (where the boat hangs, its falls and gripes) and shipsboat.js
+// (lowering and hoisting on the falls). Boat frame, m.
+export function davitPlan(G, K) {
+  const Dv = DAVITS, sx = Dv.side, z0 = Dv.z - Dv.span / 2, z1 = Dv.z + Dv.span / 2, sh = K.sheerAt(Dv.z);
+  const xc = Math.max(K.beamAt(z0), K.beamAt(Dv.z), K.beamAt(z1)) + Dv.out, headY = sh + Dv.head, sparY = sh + 0.18;
+  const footX = (z) => Math.min(K.deckEdge(z), K.beamAt(z) - 0.075 * K.dk) - 0.14;
+  const heads = [z0, z1].map((z) => ({ z, x: sx * xc, y: headY, foot: { x: sx * footX(z), y: K.deckHeight(z), z } }));
+  return { side: sx, x: sx * xc, keelY: sh + Dv.keel, headY, sparY, sparX: sx * (xc - 0.98), heads, z0, z1 };
+}
+function buildDavits(B, D, G, K) {
+  const { V } = K, P = davitPlan(G, K), sx = P.side, r = DAVITS.r, sh = K.sheerAt(DAVITS.z), bend = sh + 0.45;
+  B.tag('barquedavits');
+  for (const h of P.heads) {
+    const f = h.foot, a = V(f.x, bend, h.z), c = V(f.x, h.y + 0.3, h.z), e = V(h.x, h.y, h.z);
+    B.rod(V(f.x, f.y, h.z), a, r * 1.15, r, DAVITS.paint, 6, true);                               // the post, from its step on deck
+    let p = a; for (let k = 1; k <= 7; k++) { const t = k / 7, q = V(lerp(lerp(a.x, c.x, t), lerp(c.x, e.x, t), t), lerp(lerp(a.y, c.y, t), lerp(c.y, e.y, t), t), h.z);
+      B.rod(p, q, r, r * (1 - 0.25 * t), DAVITS.paint, 6, true); p = q; }                         // the arm, curving out over the side
+    B.geo(new THREE.CylinderGeometry(0.11, 0.13, 0.1, 8), DAVITS.paint, B.at(f.x, f.y + 0.05, h.z)); // its step
+    B.box(0.12, 0.26, 0.1, '#3a3632', h.x, h.y - 0.13, h.z);                                      // the head block
+    B.rod(V(f.x, P.sparY, h.z), V(P.sparX, P.sparY, h.z), 0.035, 0.035, DAVITS.paint, 5, true);   // the spar's bracket
+  }
+  B.rod(V(P.sparX, P.sparY, P.z0 - 0.15), V(P.sparX, P.sparY, P.z1 + 0.15), 0.06, 0.06, DAVITS.spar, 6, true);   // the griping spar
+  void D; void sx;
 }
