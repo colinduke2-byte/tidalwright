@@ -296,5 +296,5 @@ Written at the close of the phase (main 7baf197), from the BACKLOG sections for 
   (paint, raised poop and fo'c'sle, deck gear, wake, furled sails, the helm view on her poop, the walk below into the hold and half deck).
   Her davits and the boarding ladders are still being built.
 - **Task 4.1 (this one)** added the north's views to demo-check's regions check (each must be measured), `voyage to the cold north and
-  back`, `region gate in the cold north` and tier 15 (the fjord boat) to the fine clip run, raised the regions and memory timeouts, and
+  back`, `region gate in the cold north` and tier 15 (the fjord boat) to the fine clip run, and
   refreshed the module table's stale "stub" rows (coral and north).
