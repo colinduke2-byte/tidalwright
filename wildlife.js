@@ -901,7 +901,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (PHOTO_HOOKS.extra && !under && atHome()) PHOTO_HOOKS.extra(consider);   // (landlife.js's animals are the home islands': Phase 12 1.3)
     // the animal in trouble
     const A = D().res.active;
-    if (A && rescueObj) {
+    if (A && rescueObj && rescueObj.visible) {   // (only while it is drawn: away from home regions/home-hide.js hides it, and at home placeModel draws it within 260 m)
       const K = RESCUE_BY_ID[A.k], key = K.bird ? 'bird:' + K.bird : K.species || 'hermitcrab';
       consider(key, K.name, K.species ? speciesById(K.species) : null, rescueObj.position.x, rescueObj.position.y + 0.15, rescueObj.position.z, rescueLen * 0.5, rescueLen, 'tangled',
         K.species ? speciesById(K.species).rarity || 'common' : 'common', true, { rescue: true });
