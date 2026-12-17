@@ -329,11 +329,13 @@ function buildBigHull(B) {
   if (HL.stern < HL.Z[0]) { const n = Math.max(3, Math.round((HL.Z[0] - HL.stern) / 0.2)); for (let k = 0; k < n; k++) zs.push(lerp(HL.stern, HL.Z[0], k / n)); }   // the counter
   { const HZ = HL.Z; for (let i = 0; i < HZ.length - 1; i++) for (let k = 0; k < sub; k++) zs.push(lerp(HZ[i], HZ[i + 1], k / sub));
     zs.push(HZ[HZ.length - 1]); }
+  if (HL.raised) { for (const z of raisedBreaks(HL.raised)) if (!zs.some((q) => Math.abs(q - z) < 0.02)) zs.push(z); zs.sort((a, b) => a - b); }   // (a raised deck's breaks: a station at each end of the ramp, so the step is square)
   if (HL.ctr) B.warp(rakePoint);
   // Rows from the keel up: the bottom (5), the waterline, the boot top, the topsides (3), the sheer stripe, a white band, the
   // varnished top strake up to the sheer.
+  const HG = RIG.find((g) => g.lines === HL), sBand = HG && HULLS.hullOf(HG.tier)?.band;   // (band: a hull's own sheer stripe, m below the sheer [top, bottom]: the barque's white band)
   const rowY = (z) => {
-    const k = keelAt(z), s = sheerAt(z), wl = Math.max(0.06, k + 0.1), boot = wl + 0.07 * dk, st0 = s - 0.36 * dk, st1 = s - 0.22 * dk;
+    const k = keelAt(z), s = sheerAt(z), wl = Math.max(0.06, k + 0.1), boot = wl + 0.07 * dk, st0 = s - (sBand ? sBand[1] : 0.36 * dk), st1 = s - (sBand ? sBand[0] : 0.22 * dk);
     return [k, lerp(k, wl, 0.22), lerp(k, wl, 0.45), lerp(k, wl, 0.66), lerp(k, wl, 0.85), wl, boot, lerp(boot, st0, 0.34), lerp(boot, st0, 0.68), st0, st1, s - 0.1 * dk, s];
   };
   const NR = 13, STRIPE = 9;
@@ -379,7 +381,8 @@ function buildBigHull(B) {
   // Transom: the same bands, varnished above the boot top, with a moulding round its edge.
   const back = V(0, 0, -1);
   if (HL.ctr) back.set(0, -HL.ctr.rake, -1).normalize();   // (a counter's transom looks aft and down)
-  for (let r = 0; r < NR - 1; r++) B.quad(pt[0][r], pt[0][r + 1], mir(pt[0][r + 1]), mir(pt[0][r]), r < 6 && !HL.ctr ? band[r] : r === NR - 2 ? C.margin : C.trim, back, back, back, back);
+  const tPaint = HG && HULLS.hullOf(HG.tier)?.transom === 'hull';   // (a steel ship's counter is in her topsides' paint, hulls.js)
+  for (let r = 0; r < NR - 1; r++) B.quad(pt[0][r], pt[0][r + 1], mir(pt[0][r + 1]), mir(pt[0][r]), r < 6 && !HL.ctr ? band[r] : r === NR - 2 ? C.margin : tPaint ? C.hull : C.trim, back, back, back, back);
   for (let r = HL.ctr ? 0 : 6; r < NR - 1; r++) for (const sx of [1, -1]) { const a = pt[0][r], b = pt[0][r + 1]; B.rod(V(sx * a.x, a.y, a.z - 0.01), V(sx * b.x, b.y, b.z - 0.01), 0.025 * dk, 0.025 * dk, C.margin, 4); }
   // Deck, its covering board, and the cap rail (planks in proportion: the flag is the plank scale).
   const upN = V(0, 1, 0);
@@ -387,7 +390,7 @@ function buildBigHull(B) {
     const col = (z) => { const e = deckEdge(z), m = Math.min(0.13 * dk, e * 0.5), y = deckHeight(z); return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
     const a = col(zs[i]), b = col(zs[i + 1]);
     B.tag('deck');
-    for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, upN, upN, upN, upN, dk);
+    for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, upN, upN, upN, upN, HL.plank || dk);
     B.tag('cap');
     for (const sx of [1, -1]) {
       const cap = (z) => { const bm = beamAt(z), s = sheerAt(z) + 0.015 * dk; return [V(sx * (bm + 0.03 * dk), s - 0.05 * dk, z), V(sx * (bm + 0.03 * dk), s, z), V(sx * Math.max(0, bm - 0.075 * dk), s, z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.045 * dk, z)]; };
@@ -1760,18 +1763,27 @@ function makeLines(G) {
   const k = G.L / 7, n = HZ.length, Z = HZ.map((z) => STERN_Z + (z - STERN_Z) * k);
   const up = (i) => (G.bul - 0.07) + G.rise * Math.pow(sstep(0.2, 1, i / (n - 1)), 1.3);
   const sh = G.shape || {}, sB = sh.B || [], sK = sh.K || [];
-  return { Z, B: HB.map((b, i) => b * G.beamK * (sB[i] ?? 1)), S: HS.map((s, i) => s + up(i) + (G.lift || 0)), K: HK.map((v, i) => (v < 0 ? v * G.keelK : v + up(i)) + (sK[i] || 0)),
-    stern: STERN_Z, bow: Z[n - 1], bul: G.bul, map: (z) => STERN_Z + (z - STERN_Z) / k, k, dk: Math.sqrt(k), P: sh.P, ...(G.hullSub ? { sub: G.hullSub } : {}) };   // dk: scale of paint bands, rails, planks
+  return { Z, B: HB.map((b, i) => b * G.beamK * (sB[i] ?? 1)), S: HS.map((s, i) => s + up(i) + (G.hullLift ?? G.lift ?? 0)), K: HK.map((v, i) => (v < 0 ? v * G.keelK : v + up(i)) + (sK[i] || 0)),
+    stern: STERN_Z, bow: Z[n - 1], bul: G.bul, map: (z) => STERN_Z + (z - STERN_Z) / k, k, dk: Math.sqrt(k), P: sh.P, ...(G.hullSub ? { sub: G.hullSub } : {}), ...(G.plank ? { plank: G.plank } : {}) };   // dk: scale of paint bands, rails, planks (plank: a ship's own deck plank scale, else dk)
 }
 // The drawn shape over a keelboat's lines (hulls.js SHAPES: freeboard and sheer; the sailing keeps L0, hullMaskProfile):
 // dS raises the sheer at each station (faired like the lines), the deck rises with a share of it forward of the
 // cockpit (deck.from), all of it in the bows, and not at all abaft the cockpit, so the helm and the cockpit stay where they are.
+// Raised decks (hulls.js SHAPES[t].raised, the barque's poop and fo'c'sle head): [{ z0, z1, h, ramp }], the deck h m higher from z0
+// to z1 (either end open), each break a straight ramp of `ramp` m inside it (ship.js puts hull stations at both ends of it).
+function raisedAt(R, z) {
+  let y = 0;
+  for (const r of R) y += r.h * Math.min(r.z0 == null ? 1 : clamp((z - r.z0) / r.ramp, 0, 1), r.z1 == null ? 1 : clamp((r.z1 - z) / r.ramp, 0, 1));
+  return y;
+}
+const raisedBreaks = (R) => (R || []).flatMap((r) => [r.z0, r.z0 == null ? null : r.z0 + r.ramp, r.z1 == null ? null : r.z1 - r.ramp, r.z1]).filter((z) => z != null);
 function shapeLines(G, L0) {
   const sh = HULLS.shapeOf(G.tier); if (!sh) return L0;
   const dS = sh.dS, d = sh.deck, L = { ...L0 };
   L.dS = (z) => fair(dS, z);   // (fair reads HL.Z: these lines' own stations)
   const fwd = (z) => sstep(0.55, 0.95, (z - STERN_Z) / (L0.bow - STERN_Z));   // (in the bows the deck rises with the whole of it: the bowsprit, its gear and the knee keep their places to the rail)
   L.dD = (z) => { const r = sstep(d.from, d.from + d.ramp, z); return r > 0 ? r * lerp(d.share, 1, fwd(z)) * fair(dS, z) : 0; };
+  if (sh.raised) { const dD0 = L.dD; L.raised = sh.raised; L.dD = (z) => dD0(z) + raisedAt(sh.raised, z); }   // a ship's poop and fo'c'sle head (barque.js)
   if (sh.counter) { L.ctr = sh.counter; L.stern = STERN_Z - sh.counter.len; }   // (keelAt, beam0: the counter's lines; the mask keeps STERN_Z)
   return L;
 }
@@ -1818,7 +1830,9 @@ for (const G of RIG) {
   HL = G.lines; const W = G.lines.Z.map((z) => +deckEdge(z).toFixed(3));
   if (G.tier && !G.small && !G.cat && !G.yacht) { G.lines0 = G.lines; G.lines = shapeLines(G, G.lines0); }
   HL = G.lines;
-  G.deck = { Z: G.lines.Z.slice(), Y: G.lines.Z.map((z) => +deckHeight(z).toFixed(3)), W,
+  const DZs = G.lines.Z.slice(); if (G.lines.raised) { for (const z of raisedBreaks(G.lines.raised)) DZs.push(z); DZs.sort((a, b) => a - b); }   // (a raised deck: its breaks in the walkers' table too)
+  if (DZs.length > W.length) { const L0 = HL; HL = G.lines0 || G.lines; W.length = 0; for (const z of DZs) W.push(+deckEdge(z).toFixed(3)); HL = L0; }
+  G.deck = { Z: DZs, Y: DZs.map((z) => +deckHeight(z).toFixed(3)), W,
     zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })).concat(G.boxes || []) };
   if (G.small) G.deck = smallDeck(G);
   G.deck.rail = railTable(G);
@@ -1828,7 +1842,7 @@ for (const G of RIG) {
 // What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
 const KIT = { MAST_Z, MAST_TOP, BOOM_Y, BOOM_LEN, SAIL_ROWS, SAIL_COLS, makeRopes, sailNormals, V, C, makeBatch, hullFlag, deckHeight, deckEdge, beamAt, sheerAt, keelAt, halfBreadth, mastPt, mastZAt, gaffMastR, SPRUCE, ROLLER, TAFF, horseZ, mastR,
   buildHouse: (B, h, glass, i) => buildHouse(B, h, glass, i), lanternAt: (G) => lanternAt(G), boomCeiling: (G, x, z) => boomCeiling(G, x, z), STERN_Z,
-  get dk() { return HL.dk; }, get bul() { return HL.bul; }, get stern() { return HL.stern; }, transomZ: (y) => transomZ(y), spritAt: (G, z) => spritAt(G, z), gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
+  get dk() { return HL.dk; }, get plank() { return HL.plank || HL.dk; }, get bul() { return HL.bul; }, get stern() { return HL.stern; }, transomZ: (y) => transomZ(y), spritAt: (G, z) => spritAt(G, z), gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));
 // The top of the crown of the roof over z (the deck where there is no house).
 const fifeZ = (m) => mastZAt(m, deckHeight(m.z)) + 0.45 * m.s + (m.square ? m.square.fife ?? 0.3 : 0);   // the fife rail before a mast on the open deck (square.fife: the barque's, clear of her masts' wide partners)
@@ -2029,7 +2043,7 @@ function buildBigFittings(B, G, glass, D) {
   B.tag('fiferail');
   for (const m of G.masts) {
     const z = fifeZ(m), y0 = dy(z), h = 0.42, w = 0.34 * m.s;
-    if (houseTop(G, z) > y0 + 0.05 || houseTop(G, m.z) > dy(m.z) + 0.05) continue;
+    if (G.ownFife || houseTop(G, z) > y0 + 0.05 || houseTop(G, m.z) > dy(m.z) + 0.05) continue;   // (ownFife: a ship's own, barque.js)
     for (const sx of [1, -1]) { B.box(0.07, h, 0.07, C.trim, sx * w, y0 + h / 2, z); B.geo(new THREE.SphereGeometry(0.045, 6, 4), C.trim, B.at(sx * w, y0 + h + 0.05, z)); }   // turned posts
     B.box(0.06, h * 0.55, 0.06, C.trim, 0, y0 + h * 0.275, z); B.box(2 * w - 0.02, 0.04, 0.06, C.trim, 0, y0 + h * 0.55, z);   // a middle leg and a lower rail
     B.box(2 * w + 0.14, 0.05, 0.1, C.trim, 0, y0 + h, z);
@@ -2171,7 +2185,7 @@ function buildBigDetails(B, G) {
   const cz = bow - 1.7, cx = -0.54, bz = bow - 2.6, bx = Math.min(0.7, deckEdge(bz) - 0.2);   // rope coils by the windlass, a bucket, the chain to the roller
   B.tag('coils');   // halyard coils hung on the pins of each fife rail (fiferail in buildBigFittings)
   for (const m of G.masts) { const z = fifeZ(m), y0 = dy(z), w = 0.34 * m.s;
-    if (houseTop(G, z) > y0 + 0.05 || houseTop(G, m.z) > dy(m.z) + 0.05) continue;
+    if (G.ownFife || houseTop(G, z) > y0 + 0.05 || houseTop(G, m.z) > dy(m.z) + 0.05) continue;
     for (const sx of [1, -1]) B.geo(new THREE.TorusGeometry(0.12, 0.028, 4, 10), C.rope, B.at(sx * w * 0.84, y0 + 0.42 - 0.165, z + 0.075)); }
   void cx; void cz;
   B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(bx, dy(bz) + 0.09, bz));
@@ -2470,13 +2484,14 @@ function gaffPlan(G) {
 // The standing part of gaff mast i (B: the rig batch, D: the detail batch, both in the boat frame).
 function buildGaffMast(B, D, G, i, staff) {
   const P = gaffPlan(G)[i], m = P.m, { zT, cap, rH } = P, WHITE = C.cabin, dkY = houseTop(G, m.z), h0 = (dkY - m.y) / Math.cos(m.rake) - 0.12;
+  const SP = G.mastPaint || SPRUCE, NS = G.mastSides || 10;   // (a ship's own: the barque's steel masts painted buff, rounder)
   B.xform(P.F); B.tag('mast' + i);
-  B.rod(V(0, h0, 0), V(0, m.hounds, 0), gaffMastR(m, h0), rH, SPRUCE, 10, true);                         // lower mast
-  B.rod(V(0, m.hounds - 0.02, 0), V(0, cap + 0.06, 0), rH * 0.98, rH * 0.9, WHITE, 10, true);               // masthead, painted
+  B.rod(V(0, h0, 0), V(0, m.hounds, 0), gaffMastR(m, h0), rH, SP, NS, true);                         // lower mast
+  B.rod(V(0, m.hounds - 0.02, 0), V(0, cap + 0.06, 0), rH * 0.98, rH * 0.9, WHITE, NS, true);               // masthead, painted
   B.geo(new THREE.CylinderGeometry(m.r + 0.016, m.r + 0.016, 0.08, 10), C.metal, B.at(0, 0, 0));           // gooseneck band
   B.geo(new THREE.CylinderGeometry(rH + 0.014, rH + 0.014, 0.07, 10), C.metal, B.at(0, m.hounds - 0.08, 0)); // hounds band, where the shrouds meet
   const rT0 = m.r * 0.6, rT1 = m.r * 0.34;
-  B.rod(V(0, m.hounds - 0.3, zT), V(0, m.h, zT), rT0, rT1, SPRUCE, 8, true);                               // topmast, fidded before the masthead
+  B.rod(V(0, m.hounds - 0.3, zT), V(0, m.h, zT), rT0, rT1, SP, 8, true);                               // topmast, fidded before the masthead
   B.geo(new THREE.SphereGeometry(rT1 + 0.022, 8, 6), C.brass, B.at(0, m.h + 0.01, zT, 0, 0, 0, 1, 0.55, 1)); // truck
   if (staff) B.rod(V(0, m.h, zT), V(0, m.h + staff, zT), 0.014, 0.01, C.metal, 4);
   // The iron cap: a ring round the masthead and one round the topmast, joined by a strap.

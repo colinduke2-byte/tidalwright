@@ -64,7 +64,7 @@ function to90(wind = W14) {
 }
 
 // ── her numbers and her rows in the per-boat tables ──
-check(B === TIERS.length - 1 && T.id === 'barque' && G.barque && !G.brig && G.tier === B && RIG.length === TIERS.length && BR === B - 1, `the four-masted barque is tier ${B}, the last in shipyard.js TIERS and ship.js RIG, after the brigantine (looked up by id)`);
+check(TIERS.slice(B + 1).every((t) => t.regionYard) && T.id === 'barque' && G.barque && !G.brig && G.tier === B && RIG.length === TIERS.length && BR === B - 1, `the four-masted barque is tier ${B}, the last in shipyard.js TIERS and ship.js RIG but for the regions' own boats (${TIERS.slice(B + 1).map((t) => t.id).join(', ')}), after the brigantine (looked up by id)`);
 check(T.price === 150000 && T.crew === 4 && T.lengthM === 55 && G.L === 55 && String(SLOTS[B]) === '8,6,8,10,8', `55 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[B].join('/')}`);
 check(Math.abs(T.holdK * 1000 - 20000) < 1 && TIERS.every((t, i) => i === B || t.holdK < T.holdK), `the biggest hold: ${T.holdK * 1000} kg with the best hold fitted (the next is ${Math.max(...TIERS.filter((t, i) => i !== B).map((t) => t.holdK)) * 1000} kg)`);
 check(TIERS.every((t, i) => i === B || t.price < T.price), `the dearest boat in the yard (the next is ${Math.max(...TIERS.filter((t, i) => i !== B).map((t) => t.price))})`);
@@ -81,9 +81,17 @@ check(Math.abs(G.masts[2].top + 1.0 - T.mastH) < 1.2, `her mainmast's truck stan
 
 // ── her deck: raised above the small boats' and the brigantine's, with the helm on it ──
 check(G.lift > RIG[BR].lift && RIG.every((g, i) => i === B || i === BR || !g.lift), `her deck stands G.lift ${G.lift} m higher (the brigantine's ${RIG[BR].lift}, every other boat's none)`);
-check(G.deck.Y[0] > 2.4 && G.deck.Y[0] < 2.8 && Math.min(...G.deck.Y) > 2.4, `her deck aft stands ${G.deck.Y[0]} m above the water (the lowest point of her deck ${Math.min(...G.deck.Y)} m)`);
-{ let up = true; for (let i = 1; i < G.deck.Y.length; i++) if (G.deck.Y[i] < G.deck.Y[i - 1] - 0.05) up = false;
-  check(up && G.deck.Y[G.deck.Y.length - 1] - G.deck.Y[0] > 1 && G.deck.Y[G.deck.Y.length - 1] - G.deck.Y[0] < 2.6, `a proper sheer: her deck rises ${(G.deck.Y[G.deck.Y.length - 1] - G.deck.Y[0]).toFixed(2)} m from her stern to her bow`); }
+// (her poop and fo'c'sle head, barque.js RAISED: her main deck aft is the poop's break less its height, and every height of her
+// deck the walkers' table holds is a step of the deck the hull draws)
+const { RAISED } = await import('../../barque.js'), P0 = RAISED.POOP, F0 = RAISED.FOC, aft0 = +(G.deck.Y[0] - P0.h).toFixed(3);
+check(aft0 > 2.4 && aft0 < 2.8 && Math.min(...G.deck.Y) > 2.4 && Math.abs(G.lift - G.hullLift - P0.h) < 1e-9, `her deck aft stands ${aft0} m above the water under her poop, ${G.deck.Y[0]} m on it (the lowest point of her deck ${Math.min(...G.deck.Y)} m)`);
+{ const at = (z) => { const Z = G.deck.Z, Yd = G.deck.Y; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return Yd[i - 1] + (Yd[i] - Yd[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return Yd[Yd.length - 1]; };
+  const poop = at(P0.z1 - P0.ramp - 0.05) - at(P0.z1 + 0.05), foc = at(F0.z0 + F0.ramp + 0.05) - at(F0.z0 - 0.05);
+  check(Math.abs(poop - P0.h) < 0.03 && Math.abs(foc - F0.h) < 0.05 && P0.ramp <= 0.25 && F0.ramp <= 0.25, `a low poop ${poop.toFixed(2)} m above her main deck at its break, a fo'c'sle head ${foc.toFixed(2)} m, each a square step (${P0.ramp} m)`); }
+{ // her main deck's sheer (the deck as the hull draws it, less the poop and the fo'c'sle head over it)
+  const Zs = G.lines.Z, Ym = Zs.map((z, i) => G.deck.Y[G.deck.Z.indexOf(z)] - (z < P0.z1 - P0.ramp ? P0.h : 0) - (z > F0.z0 + F0.ramp ? F0.h : 0));
+  let up = true; for (let i = 1; i < Ym.length; i++) if (Ym[i] < Ym[i - 1] - 0.05) up = false;
+  check(up && Ym[Ym.length - 1] - Ym[0] > 1 && Ym[Ym.length - 1] - Ym[0] < 2.6, `a proper sheer: her main deck rises ${(Ym[Ym.length - 1] - Ym[0]).toFixed(2)} m from her stern to her bow`); }
 check(G.lines.stern < -3.3 - 2 && G.bow > 51, `a counter carried ${(-3.3 - G.lines.stern).toFixed(1)} m aft of her rudder post, her stem at ${G.bow.toFixed(1)} m`);
 check(T.beam > 9.5 && T.beam < 11.5, `beam ${T.beam} m (length to beam ${(55 / T.beam).toFixed(1)})`);
 { const S = make(B, 7, true), md = S.boat.debug.model;
@@ -133,7 +141,7 @@ check(T.beam > 9.5 && T.beam < 11.5, `beam ${T.beam} m (length to beam ${(55 / T
           for (const l of S2.P.lines) { if (l[4] !== 'shroud' && l[4] !== 'topmast shroud') continue;
             const a = l[0], c = l[1], d = c.clone().sub(a), tt = Math.max(0, Math.min(1, p.clone().sub(a).dot(d) / d.lengthSq())), dist = p.distanceTo(a.clone().addScaledVector(d, tt)) - q.r;
             if (dist < worst) { worst = dist; at = `${S2.m.name} ${q.name}`; } } } } }
-    check(worst > 0.02, `braced hard round, every yard clears every shroud (closest ${worst.toFixed(2)} m: ${at})`); }
+    check(worst > 0.15, `braced hard round, every yard clears every shroud by 15 cm or more (closest ${worst.toFixed(2)} m: ${at})`); }
 }
 // ── the square sails' drive curve: the brigantine's ──
 { const P = T.square, Pb = TIERS[BR].square;

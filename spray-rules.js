@@ -5,11 +5,12 @@
 // number for a boat that is only a name). The sloop (7 m) is size 1, the dinghy (3.5 m) is about half, the three-master about two.
 
 export const SPRAY = {
-  size: { ref: 7, min: 0.45, max: 2.4 },                                    // size k = clamp(length / ref)
+  size: { ref: 7, min: 0.45, max: 2.4, floorL: 24 },                       // size k = clamp(length / ref); floorL: the floors below stop rising at this length (m)
   // The bow throws drops off the shoulders of her bow wave. Per second: (speed over `from`) x perMS + slam x perSlam, times the
   // sea (1 + roughK x rough, rough = sea state above the fair swell), times size^sizePow. `from` = fromK x sqrt(length): a hull starts
   // throwing water as she nears her hull speed (about 1.16 x sqrt(length) m/s), so a dinghy throws at 1.7 m/s and a three-master not until 3.4.
-  // Nothing below it unless she slams.
+  // Nothing below it unless she slams. A ship longer than size.floorL (the barque) throws from the brigantine's floor: her bluff bow
+  // and her weight push a bow wave up long before her hull speed (8.6 knots at the bow, 12.4 at the wake, not 13 and 18.7).
   bow: { fromK: 0.9, perMS: 7, perSlam: 60, slamMin: 0.25, roughK: 0.8, sizePow: 1.1, max: 110, throw: 1.5, up: 1.5 },
   // The wake: drops lifted off the two stern quarters and the churn behind her, only when she is going fast.
   wake: { fromK: 1.3, perMS: 6, roughK: 0.5, sizePow: 1.1, max: 70, up: 1.3, sternBack: 0.4 },
@@ -29,7 +30,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const sizeK = (lengthM) => (Number.isFinite(lengthM) ? clamp(lengthM / SPRAY.size.ref, SPRAY.size.min, SPRAY.size.max) : 1);
 /** Sea state above the fair swell (weather wave 1 = fair): 0 in fair weather, up to about 2.5 in a storm. */
 /** The speed (m/s) above which this boat's bow (k = 'bow') or wake (k = 'wake') throws water. */
-export const floorOf = (k, lengthM) => SPRAY[k].fromK * Math.sqrt(Number.isFinite(lengthM) ? Math.max(lengthM, 1) : 7);
+export const floorOf = (k, lengthM) => SPRAY[k].fromK * Math.sqrt(Number.isFinite(lengthM) ? Math.min(Math.max(lengthM, 1), SPRAY.size.floorL) : 7);
 export const roughOf = (wave) => (Number.isFinite(wave) ? clamp(wave - 1, 0, 2.5) : 0);
 
 /** Drops per second off the bow. speed m/s (signed), slam 0..1, rough 0.., length m. */

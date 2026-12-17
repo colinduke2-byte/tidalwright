@@ -411,6 +411,9 @@ function shapeCloth(S, A, g0, camber, luff, t) {
     // clewed up: the clews come up under the yard's quarters and the foot rises to the yard; the cloth hangs in a loose bag
     const yF = lerp(yH - 0.32, yF0, set), hwF = lerp(hwH * 0.42, hwF0, set);
     const belly = S.fill[k] * camber * (0.6 + 0.4 * set), sag = 0.35 * (1 - set);
+    // furled (set near 0): the cloth is rolled up tight on top of the yard, fattest in the bunt amidships and thinning to the
+    // yardarms, its head along the yard's upper fore edge; as the sail is let fall it unrolls into the bag above (fu: the roll's share)
+    const fu = 1 - sstep(0, 0.4, set), R0 = clamp(0.032 * q.half, 0.1, 0.3), hwR = hwH * 0.97, yR = q.h + q.r * 0.8;
     for (let i = 0, o = ((g0 + k) * NV) * 3; i <= R; i++) {
       const s = i / R, y = lerp(yF, yH, s), hw = lerp(hwF, hwH, s), zb = lerp(zf + (k ? 0.1 : 0.25), z0, s);
       const rowFill = (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, (1 - s) * 0.9 + 0.1))) * (1 - Math.pow(s, 5));
@@ -423,6 +426,12 @@ function shapeCloth(S, A, g0, camber, luff, t) {
         A[o] = hw * u;
         A[o + 1] = y - sag * Math.sin(Math.PI * r) * (1 - s) - Math.abs(belly) * chord * 0.05 * fill;
         A[o + 2] = zb + d;
+        if (fu > 0) {
+          const rr = R0 * (0.5 + 0.5 * (1 - u * u)), ph = -Math.PI / 2 + 2 * Math.PI * 0.92 * (1 - s) + 0.35;
+          A[o] = lerp(A[o], hwR * u, fu);
+          A[o + 1] = lerp(A[o + 1], yR + rr + rr * Math.sin(ph), fu);
+          A[o + 2] = lerp(A[o + 2], z0 + 0.05 + rr * Math.cos(ph), fu);
+        }
       }
     }
   }

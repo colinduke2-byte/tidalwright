@@ -97,8 +97,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // yards stay in the frame. shipMix eases it in and out (0: exactly the view every other boat has). Helm only: the dive
   // view (Space), the walk camera aboard and the zoom's range are the same as on every boat.
   // min (m, optional): the shortest boom her helm view takes, so a ship brought closer (back < 1) keeps her rig in frame at the nearest zoom.
-  const SHIP0 = { back: 1, up: 0, look: 0, min: 0 };
-  let shipCam = SHIP0, shipOn = false, shipMix = 0;
+  // deck (optional, [y, z]: m above the water and forward of her stern post, boat frame): her quarterdeck view. One wheel step in
+  // past the nearest zoom at her helm the lens goes aboard, over her poop at about a man's height on a raised step, looking
+  // forward along the camera's heading (the mouse still looks round); wheeling out again leaves it. deckMix eases it.
+  const SHIP0 = { back: 1, up: 0, look: 0, min: 0, deck: null };
+  let shipCam = SHIP0, shipOn = false, shipMix = 0, deckMix = 0;
+  const ZOOM_MIN = 0.45, ZOOM_DECK = 0.4, deckEye = new THREE.Vector3(), deckLook = new THREE.Vector3();
+  const zoomMin = () => (shipOn && shipCam.deck ? ZOOM_DECK : ZOOM_MIN);
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
   let zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
@@ -226,7 +231,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   window.addEventListener('wheel', (e) => {
     if (e.target !== el && !captured) return;
     const k = 1 + Math.sign(e.deltaY) * 0.1;
-    if (player.mode === 'helm') zoom = clamp(zoom * k, 0.45, 2.4); else footZoom = clamp(footZoom * k, 0.6, 2.2);
+    if (player.mode === 'helm') zoom = clamp(zoom * k, zoomMin(), 2.4); else footZoom = clamp(footZoom * k, 0.6, 2.2);
   }, { passive: true });
   // The Esc that releases the mouse does nothing else: no pause menu, no reeling in. The next Esc works as usual.
   // (Most browsers keep that Esc to themselves; this covers the ones that also send it to the page.)
@@ -553,7 +558,16 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
         p.y += (h * (ah + 0.55) / (ah + 0.2) - h) * Math.sin(Math.PI * e);
       }
       if (e < 1) { lookPoint(p, pitch, u, mode); dTmp.lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
-    } else { p.copy(base); if (u > 0 || swimLift > 1e-4) { lookPoint(p, pitch, u, mode); camera.lookAt(dTmp); } else camera.lookAt(pivotS); dFirst = true; }
+    } else {
+      p.copy(base); const lt = u > 0 || swimLift > 1e-4 ? lookPoint(p, pitch, u, mode) : pivotS; dFirst = true;
+      { const to = sk > 0.5 && shipCam.deck && zoom < ZOOM_MIN - 1e-6 ? 1 : 0; deckMix += (to - deckMix) * Math.min(1, dt * 2.5); if (Math.abs(to - deckMix) < 1e-3) deckMix = to; }
+      if (deckMix > 0) {   // a ship's quarterdeck view (shipCam.deck)
+        const D = shipCam.deck, hx = Math.sin(boat.heading), hz = Math.cos(boat.heading), e = smooth01(deckMix), dn = clamp(0.1 + helmOff * 0.8, -0.5, 0.9);
+        deckEye.set(boat.position.x + hx * D[1], boat.position.y + D[0], boat.position.z + hz * D[1]);
+        deckLook.set(deckEye.x + Math.sin(camYaw) * 30, deckEye.y - Math.tan(dn) * 30, deckEye.z + Math.cos(camYaw) * 30);
+        p.lerp(deckEye, e); dTmp2.copy(lt).lerp(deckLook, e); camera.lookAt(dTmp2);
+      } else camera.lookAt(lt);
+    }
     // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
     const model = player.model;
     if (model) {
@@ -627,12 +641,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },
     /** A controller is in use (gamepad.js): the crosshair shows and aims, a trigger does not capture the mouse. */
     get padMode() { return padMode; }, set padMode(v) { padMode = !!v; },
-    get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, 0.45, 2.4); },
+    get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, zoomMin(), 2.4); },
     get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 0.62, 2); },
     /** A ship's helm view { back, up, look } (ship.js RIG[tier].shipCam), or null for the view every other boat has. */
     get shipCam() { return shipOn ? shipCam : null; },
-    set shipCam(v) { shipOn = !!v; if (v) shipCam = { back: clamp(Number(v.back) || 1, 0.5, 2), up: clamp(Number(v.up) || 0, 0, 0.4), look: clamp(Number(v.look) || 0, 0, 20), min: clamp(Number(v.min) || 0, 0, 1000) }; },
-    get shipMix() { return shipMix; },
+    set shipCam(v) { shipOn = !!v; if (v) shipCam = { back: clamp(Number(v.back) || 1, 0.5, 2), up: clamp(Number(v.up) || 0, 0, 0.4), look: clamp(Number(v.look) || 0, 0, 20), min: clamp(Number(v.min) || 0, 0, 1000), deck: Array.isArray(v.deck) && v.deck.length === 2 && v.deck.every(Number.isFinite) ? v.deck.slice() : null }; zoom = Math.max(zoom, zoomMin()); },
+    get shipMix() { return shipMix; }, get deckMix() { return deckMix; },
     get footZoom() { return footZoom; }, set footZoom(v) { footZoom = clamp(Number(v) || 1, 0.6, 2.2); },
     get orbit() { return orbit; }, set orbit(v) { orbit = wrap(v); },          // helm orbit angle away from "behind the boat"
     get diveView() { return diveView; }, set diveView(v) { diveView = !!v; },  // the Space toggle at the helm

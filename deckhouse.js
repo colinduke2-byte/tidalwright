@@ -89,12 +89,14 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
     const bh = (dh - (D.boards + 1) * D.gap) / D.boards;
     for (let k = 0; k < D.boards; k++) B.box(D.w - 0.03, bh, 0.02, k % 2 ? C.margin : C.trim, 0, yc - dh / 2 + D.gap + bh / 2 + k * (bh + D.gap), z - 0.014);   // the washboards
     const hy = ry(0), Hh = H.hatch, zh = z0 + 0.04;
+    if (h.slide !== false) {   // (slide false: a door you walk through upright, no hatch over it)
     for (const sx of [1, -1]) B.box(0.04, 0.05, Hh.len + Hh.hood + 0.08, C.trim, sx * Hh.runner, hy + 0.02, zh + (Hh.len + Hh.hood) / 2);   // the runners
     B.box(Hh.w, 0.04, Hh.len, C.trim, 0, hy + 0.06, zh + Hh.len / 2 - 0.02);                                // the hatch, slid shut
     B.box(Hh.w - 0.06, 0.012, Hh.len - 0.06, roof, 0, hy + 0.083, zh + Hh.len / 2 - 0.02);                    // its painted top
     B.box(0.14, 0.025, 0.025, C.brass, 0, hy + 0.06, zh - 0.035);                                             // the handle
     B.box(Hh.w + 0.14, 0.11, Hh.hood, C.trim, 0, hy + 0.05, zh + Hh.len + Hh.hood / 2);                      // the sea hood over its forward end
     B.box(Hh.w + 0.1, 0.012, Hh.hood - 0.03, roof, 0, hy + 0.11, zh + Hh.len + Hh.hood / 2);
+    }
   }
   // Front windows: two panes in varnished frames in the raked front of a trunk cabin wide enough (a doghouse has its own).
   if (!h.dog && panes && wt >= H.front.minW && h.h >= 0.45) {
@@ -187,7 +189,7 @@ export function buildDeckFurniture(B, D, G, K) {
   B.tag('deck');
   for (let k = 0, n = Math.max(2, Math.round((zb - za) / 1.2)); k < n; k++) {
     const a = lerp(za, zb, k / n), b = lerp(za, zb, (k + 1) / n);
-    B.quad(V(kw, dy(a) + 0.006, a), V(kw, dy(b) + 0.006, b), V(-kw, dy(b) + 0.006, b), V(-kw, dy(a) + 0.006, a), C.margin, up, up, up, up, dk);
+    B.quad(V(kw, dy(a) + 0.006, a), V(kw, dy(b) + 0.006, b), V(-kw, dy(b) + 0.006, b), V(-kw, dy(a) + 0.006, a), C.margin, up, up, up, up, K.plank ?? dk);
   }
   // Mooring bitts: a pair of posts each side of the samson post, with a bar between them (the sloop has her cleats).
   if (G.L >= FURN.bitts.minL) {
