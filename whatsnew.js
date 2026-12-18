@@ -23,7 +23,8 @@ export const NOTES = [
       { head: 'Co-op and saving', text: 'Up to four friends can sail north together, each with their own cold bar. You can save anywhere there and Continue puts you back in the same place.' },
       { head: 'Looking around', text: 'The camera can now tilt up to the sky, the masts and the cliffs. Hold the right mouse button and drag.' },
       { head: 'The four-masted barque', text: 'She has been rebuilt with a raised poop and fo\'c\'sle, deck gear and a wake to her size. Zoom all the way in at her helm to stand on her poop, and walk below through the hold to the half deck.' },
-      // PLACEHOLDER (Phase 13 task 4.1): boarding ladders and the barque's davits are still being built. Add their item here when they land.
+      { head: 'The barque\'s davits', text: 'Her ship\'s boat now hangs in davits on her port quarter: stand by it on deck and press E to lower it into the water.' },
+      { head: 'Boarding ladders', text: 'Boats that sit high in the water now have ladders that suit them: swim ladders on yachts, rope ladders on working boats and pilot ladders on the brig and the barque. Swim to one and press E to climb aboard.' },
       { head: 'The sky at home', text: 'The northern lights, meteors and eclipses at home were hidden behind the sky. They now show.' },
       { head: 'Fixes', text: 'A save made on foot on a pier or quay now loads on foot, not at the helm. Aboard, the camera no longer passes through deckhouses.' },
     ],

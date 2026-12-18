@@ -22,6 +22,7 @@ export const MODULES = {
   'fishing.js': ['generic', 'region.js zoneAt only (the "home" string is a market id); Key dock bite spots'],
   'fly.js': ['generic', 'region.js zoneAt only: fishable on "flats"'],
   'horizon.js': ['generic', 'the island air from region.js islands() (first 8) with ISLE_AIR at home and the package\'s look.haze elsewhere, rewritten on a region change'],
+  'ladders.js': ['global'],
   'landproxy.js': ['generic', 'one cheap shape per region.js islands() entry, a list per region (home\'s kept hidden away, another\'s freed), REACH 6500; reads world.field each build'],
   'map.js': ['generic', 'region.js islands(), zones(), zoneAt; a fog grid, found islands and seen zones per region (home: state.g.explored; another: state.g.chart.regions[id]); the dock and hut pins, charts and the "home" found-set are home'],
   'rarity.js': ['generic', 'region.js zoneAt; the galleon and Whalebone legend places (home package) answer only at home'],

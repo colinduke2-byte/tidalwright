@@ -146,8 +146,14 @@ with the quay, the chandlery, the job board and the shipwright.
   forward along the deck. Wheel out again to leave it. Below, walk from the saloon through the door into the hold, and on through the
   next doorway into the half deck. Her wake and spray are sized to her length. She is too big to lie alongside, so she anchors off and
   her ship's boat takes you ashore.
-- **[Placeholder: boarding ladders and the barque's davits.]** These are still being built. This paragraph is written when they land:
-  how to climb aboard from the water by a ladder, and how the barque lowers her boat from davits.
+- **Boarding ladders.** Swim to a boat's ladder and press E ("E board the boat") to climb aboard. The sloop, cutter, schooner,
+  classic, ketch and yacht have a steel swim ladder on the transom, and the catamaran has one on her port hull's stern. The smack,
+  lugger and junk have a rope ladder on each side. The brig has a pilot ladder on each side and the barque one to port, between her
+  mizzen and main masts. Open boats (the dinghy, skiff, fjord boat and outrigger) are low enough to roll in over the side. On deck,
+  stand by a ladder and press E ("E climb down the ladder") to go down it.
+- **Her ship's boat.** The barque's ship's boat hangs in two davits on her port quarter, beside the chart house. Leave the helm, stand
+  by it on deck and press E: it is lowered on its falls into the water alongside, oars out. Row back alongside her and press E to
+  hoist it up again.
 - **Deck looks.** Paint tab: deck, rail, fittings and hatch colours; an awning at anchor; sail covers; a stern lantern;
   rail lamps; cabin lamps. Each is 120 to 400 coins, scaled to the boat. A colour you buy once can go on any boat.
 - **Crew stations.** On deck, E at a station: take the helm, trim, keep lookout, fish from the stern.

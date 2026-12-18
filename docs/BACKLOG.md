@@ -3712,3 +3712,11 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
   yard full views, the fine clip of every tier, the feature suites) was not run here.
 - Home changes: none in play (the version labels and notes are text). Coral changes: none.
 
+
+### Phase 13 close: ladders, davits and the approved text (18 December 2026)
+- Merged: the boarding ladders (every boat that needs one; no stairs) and the barque's quarter boat in radial davits.
+- Colin approved the 0.9.8 What's new and the player guide, with the ladders and davits lines. Two What's new items were
+  trimmed to the panel's 220-character limit (approved): the davits are their own item and the ladders item is shorter.
+- regions/modules.js: ladders.js added to the module table (global).
+- Left over: a real gate or opening in the brig's and barque's bulwarks at the pilot ladders (they board over the rail now);
+  the lowering boat's oars hang below its hull; rope-ladder rungs are rigid; the barque's binnacle can be walked through.
