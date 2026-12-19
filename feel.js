@@ -4,10 +4,13 @@
 //   const feel = createFeel({ state, cam, damage, player });   feel.update(dt) once a frame (also while paused: it is cheap)
 //
 //   the hull striking rock, reef, the bottom or a dock (damage.lastHit), while you are aboard   a jolt of the view (cam.nudge)
+//   money in (a sale, a reward, a find sold)   a few coin clinks (sfx.coins(true)); money out (a purchase, a fee): one softer clink
 //
-// feel.count holds how often each has fired (tests).
+// A loaded or new game sets the purse without a sound. feel.count holds how often each has fired (tests).
+import { sfx } from './sfx.js';
 
 export const FEEL = {
+  coinGap: 0.12,     // s: coin sounds closer together than this are one sound (a sale of many fish emits once anyway)
   hitKnots: 12,      // knots of a hit that give the full jolt (damage.js: hits run from about 3 to 12 knots)
   hitMin: 0.25, stormJolt: 0.45,   // the smallest jolt; a storm's knock-down
 };
@@ -15,8 +18,20 @@ export const FEEL = {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function createFeel({ state, cam = null, damage = null, player = null, doc = typeof document !== 'undefined' ? document : null } = {}) {
-  const count = { nudge: 0 };
-  let t = 0, seenHit = damage?.lastHit ?? null;
+  const count = { coinsIn: 0, coinsOut: 0, nudge: 0 };
+  let t = 0, seenHit = damage?.lastHit ?? null, money = Number.isFinite(state?.g?.money) ? state.g.money : null, syncing = false, coinAt = -9;
+
+  if (state?.on) {
+    state.on('load', () => { syncing = true; });   // the 'money' that follows a load or a new game is the purse being set, not a sale
+    state.on('money', (m) => {
+      const was = money; if (Number.isFinite(m)) money = m;
+      if (syncing || was === null || !Number.isFinite(m)) { syncing = false; return; }
+      const d = m - was; if (!d || t - coinAt < FEEL.coinGap) return;
+      coinAt = t;
+      if (d > 0) count.coinsIn++; else count.coinsOut++;
+      try { sfx.coins(d > 0); } catch (e) { /* sound is a nicety */ }
+    });
+  }
 
   return {
     count,

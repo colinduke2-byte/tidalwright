@@ -10,6 +10,7 @@
 //   sfx.nibble(), sfx.bite(), sfx.hook()   the tug on the line, the strike, the fish taking the hook
 //   sfx.leaf()               your camera's soft leaf shutter (photocam.js)
 //   sfx.pet(kind, k)         the ship's pet: 'meow' | 'mew' | 'purr' | 'chatter' | 'squawk' | 'whistle' | 'chirp'; k 0..1 how near
+//   sfx.coins(gain)          a few coins counted onto the counter (gain true: a sale or a reward) or one let go (false: a purchase)
 import { audio } from './audio.js';
 
 let noiseCtx = null, noise = null;
@@ -233,6 +234,19 @@ export const sfx = {
         for (const [dt, f0, f1] of [[0, 1500, 2300], [0.2, 2200, 1600]]) thump(c, t + dt, vary(f0, 0.04), f1, 0.18, 0.03 * v, 'sine');
       } else {
         for (let i = 0; i < 3; i++) thump(c, t + i * 0.09, vary(2400, 0.08), 3000, 0.05, 0.02 * v, 'sine');
+      }
+    } catch (e) { /* sound is a nicety */ }
+  },
+  /** Coins (feel.js): gain true, three or four small clinks counted out, a little brighter each; false, a single softer one. */
+  coins(gain = true) {
+    const c = ready(); if (!c || !gate(c, 'coins', 0.12)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      const n = gain ? 3 + (Math.random() < 0.5 ? 1 : 0) : 1;
+      for (let i = 0; i < n; i++) {
+        const at = t + i * vary(0.065, 0.2), f = vary(gain ? 2900 + i * 180 : 2500, 0.05), g = gain ? 0.022 : 0.016;
+        thump(c, at, f, f * 0.97, 0.07, g, 'triangle'); thump(c, at, f * 2.76, f * 2.7, 0.04, g * 0.35, 'sine');   // the ring and its bright overtone
+        burst(c, at, { type: 'bandpass', f0: 5200, q: 2.5, dur: 0.012, att: 0.001, gain: g * 0.8 });   // the tick of metal on wood
       }
     } catch (e) { /* sound is a nicety */ }
   },
