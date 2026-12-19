@@ -469,8 +469,9 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   if (player && wreck) {
     let otherI = player.onInteract || null, otherN = player.onNear || null;
     const can = () => player.mode === 'dive' && Math.hypot(player.position.x - wreck.x, player.position.z - wreck.z) < GATHER.salvage.reach + 6 && G().salvageDay !== state.g.day;
+    // (E answers only when the prompt on screen is ours: a wreck's own find within reach shows its prompt and takes the press)
     const mineI = (t) => { if (nearWreck && can()) { salvage(); return true; } return otherI ? otherI(t) : false; };
-    const mineN = () => { if (otherN) otherN(); nearWreck = can(); if (nearWreck && !player.prompt) player.prompt = 'E ' + GATHER.salvage.label; };
+    const mineN = () => { if (otherN) otherN(); nearWreck = can() && !player.prompt; if (nearWreck) player.prompt = 'E ' + GATHER.salvage.label; };
     const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
     Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
     Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
