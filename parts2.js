@@ -134,54 +134,64 @@ export const idOfRig = (G) => (G.cat ? 'catamaran' : G.lugger ? 'lugger' : G.sma
 // Places in boat space, measured on each boat (ptools free-space maps and tests/ship/clip.mjs). The ketch's barometer is on her
 // deckhouse's after face by its door (her companionway: the wheelhouse aft is a shelter, its mizzen horse across the face's foot);
 // the yacht's on her doghouse's forward face (the after one has the door, the life ring and the boom crutch).
-//   chair  [x, z, ry]               on the cockpit sole, facing aft (ry turns it)
+//   chair  [x, z, ry]               on the cockpit sole (cockpits.js: the deck there and its ply), facing aft (ry turns it)
 //   hauler [z, side]                on the rail at z (side 1 port, -1 starboard)
 //   storm  [x, z, on]               the bag's middle; on 'roof' (the house roof over z) or 'deck'
 //   chart  [x, y, z, fwd]           the middle of the instrument board on the aft face of the house at z (fwd: its forward face), y above the deck there
 //   bait   [x, z]                   on deck
-//   casks  [x, z, ry]               on deck (the rack's middle; ry: 0 the casks lie fore and aft)
+//   casks  [x, z, ry]               on deck (the rack's middle; ry: 0 the casks lie fore and aft); a list of them: one rack at each
+// Small keelboats (B2-10): on the cutter, the smack and the lugger the gear stands on one side and leaves the other side deck clear
+// from the cockpit to the foremast, at least 0.6 m wide where the bare boat is (as wide as the bare boat elsewhere): tests/boats/parts2-node.mjs.
 export const PLACE = {
   sloop:     { hauler: [1.35, -1], chart: [-0.45, 0.22, -0.45], bait: [0.9, -0.62] },
-  cutter:    { chair: [0, -1.05, 0], hauler: [3.3, -1], storm: [1.06, 0.7, 'deck'], chart: [-0.56, 0.22, -0.45], bait: [0.85, 2.85], casks: [-1.08, 0.75, Math.PI / 2] },
+  cutter:    { chair: [0, -1.05, 0], hauler: [3.3, -1], storm: [0, 3.85, 'roof', Math.PI / 2, 0.9], chart: [-0.56, 0.22, -0.45], bait: [-0.66, 3.6], casks: [-1.02, 0.415, 0, 'stand'] },   // (B2-10: the casks standing against the house to starboard, between the crane and the jib sheet's track; the storm sails lashed athwartships on the forehatch; the port side deck clear)
   schooner:  { chair: [0, -0.75, 0], hauler: [0.6, -1], storm: [1.15, 0.15, 'deck'], chart: [-0.6, 0.24, -0.45], bait: [1.15, 2.6], casks: [-1.15, 2.6, Math.PI / 2] },
   classic:   { chair: [0, -0.75, 0], hauler: [4.3, -1], storm: [1.35, 3.0, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
-  smack:     { chair: [0, -1.05, 0], hauler: [2.2, -1], storm: [1.1, 6.1, 'deck'], chart: [-0.6, 0.34, -0.45], bait: [1.25, 0.6], casks: [-1.32, 0.6, Math.PI / 2] },
-  lugger:    { hauler: [3.55, -1], storm: [1.1, 2.0, 'deck'], chart: [-0.45, 0.26, 3.3, 'fwd'], bait: [1.15, -0.5], casks: [-1.15, -0.4, Math.PI / 2] },
+  smack:     { chair: [0, -1.05, 0], hauler: [2.2, -1], storm: [-0.96, 5.25, 'deck'], chart: [-0.6, 0.34, -0.45], bait: [-1.25, -0.32], casks: [-1.3, 0.84, Math.PI / 2] },   // (B2-04, B2-10: the storm locker on the starboard bow, not through the port bulwark; the bait tank and casks to starboard, the port side deck clear)
+  lugger:    { hauler: [3.55, -1], storm: [-1.16, 2.4, 'deck'], chart: [-0.45, 0.26, 3.3, 'fwd'], bait: [-1.15, -0.75], casks: [-1.15, 0.3, Math.PI / 2] },   // (B2-10: her gear to starboard, the port side deck clear)
   catamaran: { chair: [0, -1.0, 0], hauler: [4.2, -1], storm: [-1.45, 0.6, 'deck'], chart: [-0.75, 0.62, -0.45], bait: [1.32, -0.9], casks: [-1.45, -0.8, Math.PI / 2] },   // (on the platform: the bait tank and casks abaft the pod against a hull's inner side, the sail bag beside the pod to starboard)
   ketch:     { chair: [0, -0.75, 0], hauler: [5.3, -1], storm: [1.35, 2.9, 'deck'], chart: [-0.6, 0.3, 2.3], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
-  yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0, 0.21, 0.62, 'fwd'] },
+  yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0.11, 0.21, 0.62, 'fwd'] },
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
-  barque:    { chair: [0, -0.75, 0, 0.6 + 1.9], hauler: [25.9, -1], storm: [2.4, 20.6, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.4, 26.6], casks: [-2.4, 21.0, Math.PI / 2] },   // (the barque: her waist, about the boat's hatch abaft the mainmast)
+  barque:    { chair: [0, -0.75, 0], hauler: [25.9, -1], storm: [2.6, 21.0, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.6, 26.6], casks: [[-2.4, 22.4, Math.PI / 2], [-3.6, 22.4, Math.PI / 2]] },   // (the barque: her waist, about the boat's hatch abaft the mainmast; two cask racks)
   outrigger: { casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
   fjordboat: { bait: [0, 1.52], casks: [0.1, 0.56, 0] },   // (the fjord boat: on her floorboards, the tub forward of the mast thwart, the casks between it and the rowers' thwart)
-  brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.6, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.7, 5.6], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
+  brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.4, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.7, 6.0], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
 };
+
+// B2-06: the stores and the gear grow with the ship: the storm sails, the bait tank, the casks, the sea anchor and the hold are drawn this
+// many times their size on a ship (and the barque carries two cask racks). What a hand uses at his own size does not: the chair, the
+// hauler, the glass, the chronometer and the log.
+export const PART_SIZE = { brig: 1.4, barque: 1.8 };
 
 // ───────────────────────────── Drawing ─────────────────────────────
 const ORANGE = '#e8742c', ORANGE2 = '#c95f22', TRYSAIL = '#d4b089', TEAK = '#9a6a43', TEAK2 = '#7a5233', BRASS = '#d6a94c', BRONZE = '#b17b3d', GILT = '#e8c25a',
   IRON = '#3b3f45', DIAL = '#f4eedc', WATER = '#3e8fb0', WATER2 = '#7fd3e8', CASK = '#a87a4a', HOOP = '#4a4f55', PAD = '#2f5d8a', ROPE = '#c9b083', CHUM = '#8a4a3a', GLASSC = '#bfe3ee';
 const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4();
 /** A frame at (x, y, z) turned ry about y: everything drawn in it is in its own coordinates. */
-function frame(B, D, x, y, z, ry = 0, rx = 0) { const m = new THREE.Matrix4().makeTranslation(x, y, z).multiply(M5.makeRotationY(ry)); if (rx) m.multiply(M5.makeRotationX(rx)); B.xform(m); D.xform(m); }
+function frame(B, D, x, y, z, ry = 0, rx = 0, k = 1, pitch = 0) { const m = new THREE.Matrix4().makeTranslation(x, y, z); if (pitch) m.multiply(M5.makeRotationX(pitch)); m.multiply(M5.makeRotationY(ry)); if (rx) m.multiply(M5.makeRotationX(rx)); if (k !== 1) m.multiply(M5.makeScale(k, k, k)); B.xform(m); D.xform(m); }
 function unframe(B, D) { B.xform(null); D.xform(null); }
+// A ship's gear drawn bigger (k) is long enough to bridge her sheer's rise: it lies with the deck's fore and aft slope at z.
+const pitchAt = (K, z, k, on) => (k === 1 || on === 'roof' ? 0 : -Math.atan((K.deckHeight(z + 0.3) - K.deckHeight(z - 0.3)) / 0.6));
 
 /** ship.js refitBoatModel: draw the parts of `up` that this file owns. K: ship.js KIT (its helpers and colours). */
 export function buildParts2(B, D, G, up, glass, K) {
   const id = idOfRig(G), P = PLACE[id]; if (!P) return;
-  const lv = (k) => (p2Fits(id, k) ? up[k] | 0 : 0);
+  const lv = (k) => (p2Fits(id, k) ? up[k] | 0 : 0), k = PART_SIZE[id] || 1;
+  const each = (pl, f) => { for (const q of Array.isArray(pl[0]) ? pl : [pl]) f(q); };
   const tag = (n) => { B.tag('p2' + n); D.tag('p2' + n); };
   if (lv('chair') && P.chair) { tag('chair'); drawChair(B, D, G, K, P.chair, lv('chair')); }
   if (lv('hauler') && P.hauler) { tag('hauler'); drawHauler(B, D, G, K, P.hauler, lv('hauler')); }
-  if (lv('storm') && P.storm) { tag('storm'); drawStorm(B, D, G, K, P.storm, lv('storm')); }
+  if (lv('storm') && P.storm) { tag('storm'); drawStorm(B, D, G, K, P.storm, lv('storm'), k); }
   if (lv('chart') && P.chart) { tag('chart'); drawChart(B, D, G, K, P.chart, lv('chart')); }
-  if (lv('bait') && P.bait) { tag('bait'); drawBait(B, D, G, K, P.bait, lv('bait')); }
-  if (lv('casks') && P.casks) { tag('casks'); drawCasks(B, D, G, K, P.casks, lv('casks')); }
+  if (lv('bait') && P.bait) { tag('bait'); drawBait(B, D, G, K, P.bait, lv('bait'), k); }
+  if (lv('casks') && P.casks) { tag('casks'); each(P.casks, (q) => drawCasks(B, D, G, K, q, lv('casks'), k)); }
   const Q = VPLACE[id], vl = (k) => (vpFits(id, k) ? Math.min(3, up[k] | 0) : 0);   // the voyage gear (Phase 11), drawn the same way
   if (Q) {
-    if (vl('seaanchor') && Q.seaanchor) { tag('seaanchor'); drawSeaAnchor(B, D, G, K, Q.seaanchor, vl('seaanchor')); }
+    if (vl('seaanchor') && Q.seaanchor) { tag('seaanchor'); drawSeaAnchor(B, D, G, K, Q.seaanchor, vl('seaanchor'), k); }
     if (vl('logline') && Q.logline) { tag('logline'); drawLogLine(B, D, G, K, Q.logline, vl('logline')); }
     if (vl('chrono') && Q.chrono) { tag('chrono'); drawChrono(B, D, G, K, Q.chrono, vl('chrono')); }
-    if (vl('hold') && Q.hold) { tag('hold'); drawHold(B, D, G, K, Q.hold, vl('hold')); }
+    if (vl('hold') && Q.hold) { tag('hold'); drawHold(B, D, G, K, Q.hold, vl('hold'), k); }
   }
   unframe(B, D);
 }
@@ -189,8 +199,8 @@ const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r1, r0, h, n);
 
 // The fighting chair: a pedestal on the cockpit sole, a swivel seat facing aft, a foot rest, a rod socket in front of the seat.
 // good: padded with arm rests and a gimballed socket; best: teak with bronze, a harness and a rod rack behind; rare: gilt bronze and a plate.
-function drawChair(B, D, G, K, [x, z, ry, sole], L) {
-  const y0 = sole ?? 0.6;   // the cockpit sole (ship.js buildBigFittings: the seats are at 0.72; sole: the barque's, on her raised deck)
+function drawChair(B, D, G, K, [x, z, ry], L) {
+  const y0 = K.deckHeight(z) + 0.012;   // the cockpit sole: the deck there and the sole's ply (cockpits.js WELL.solePly), so on a raised deck too (B2-01)
   frame(B, D, x, y0, z, Math.PI + ry);   // its +z faces aft: the angler looks astern
   const best = L >= 3, rare = L >= 4, metal = rare ? GILT : best ? BRONZE : K.C.metal, seatC = L >= 2 ? (best ? TEAK : PAD) : '#e9e2d0';
   B.geo(cyl(0.16, 0.16, 0.03, 12), metal, B.at(0, 0.015, 0));                               // the foot plate on the sole
@@ -246,17 +256,23 @@ function drawHauler(B, D, G, K, [z, side], L) {
 }
 
 // Storm sails: an orange sail bag in chocks (basic); the trysail's bag beside it (good); both on a teak locker with the reefing
-// gear's coil (best). On a house roof or on deck.
-function drawStorm(B, D, G, K, [x, z, on], L) {
-  const y0 = on === 'roof' ? K.roofTop(G, z) : K.deckHeight(z), best = L >= 3;
-  frame(B, D, x, y0, z, 0);
+// gear's coil (best). On a house roof or on deck. [x, z, on, ry, k]: ry turns it (PI / 2: the bags lie athwartships); k its size when
+// not the boat's PART_SIZE. On a roof the locker stands on two skids, clear of the hatch's battens.
+function drawStorm(B, D, G, K, [x, z, on, ry = 0, k1], L, k = 1) {
+  const y0 = on === 'roof' ? K.roofTop(G, z) : K.deckHeight(z), best = L >= 3, kk = k1 ?? k;
+  frame(B, D, x, y0, z, ry, 0, kk, pitchAt(K, z, kk, on));
   let base = 0;
   if (best) {   // the locker: a teak box with a lid, brass hinges
-    B.box(0.5, 0.3, 0.92, TEAK, 0, 0.07, 0); B.box(0.54, 0.035, 0.96, TEAK2, 0, 0.235, 0);
-    for (const sz of [-0.28, 0.28]) D.box(0.02, 0.04, 0.08, BRASS, 0.27, 0.22, sz);
-    D.box(0.08, 0.05, 0.02, BRASS, 0, 0.17, 0.47);
-    base = 0.25;
-  } else for (const sz of [-0.3, 0.3]) B.box(0.44, 0.1, 0.05, TEAK2, 0, 0.0, sz);   // two chocks (bedded in the deck's camber)
+    const lift = on === 'roof' ? 0.12 : 0;   // (on a roof: up on its skids)
+    if (lift) for (const sz of [-0.3, 0.3]) B.box(0.44, 0.04, 0.05, TEAK2, 0, 0.02, sz);
+    B.box(0.5, 0.3, 0.92, TEAK, 0, 0.07 + lift, 0); B.box(0.54, 0.035, 0.96, TEAK2, 0, 0.235 + lift, 0);
+    for (const sz of [-0.28, 0.28]) D.box(0.02, 0.04, 0.08, BRASS, 0.27, 0.22 + lift, sz);
+    D.box(0.08, 0.05, 0.02, BRASS, 0, 0.17 + lift, 0.47);
+    base = 0.25 + lift;
+  } else {
+    for (const sz of [-0.3, 0.3]) B.box(0.44, 0.1, 0.05, TEAK2, 0, 0.0, sz);   // two chocks (bedded in the deck's camber)
+    if (on === 'roof') base = 0.035;   // (on a roof the bags lie in the chocks clear of the hatch's battens)
+  }
   const bag = (bx, r, len, col) => {
     B.geo(new THREE.CapsuleGeometry(r, len, 4, 10), col, B.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), 0, Math.PI / 2, 0, 0, 1, 0.82, 1));
     for (const sz of [-len * 0.3, len * 0.3]) D.geo(new THREE.TorusGeometry(r + 0.006, 0.01, 4, 12), ROPE, D.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), sz, 0, 0, 0, 1, 0.82, 1));
@@ -294,9 +310,9 @@ function drawChart(B, D, G, K, [x, yU, z, fwd], L) {
 
 // The bait tank: a tub with a lid (basic); a tank with an aerator pipe and a chum bucket (good); teak-clad with bronze bands, a
 // hand pump and a chum box (best).
-function drawBait(B, D, G, K, [x, z], L) {
+function drawBait(B, D, G, K, [x, z], L, k = 1) {
   const y0 = K.deckHeight(z), best = L >= 3;
-  frame(B, D, x, y0, z, 0);
+  frame(B, D, x, y0, z, 0, 0, k, pitchAt(K, z, k));
   if (L === 1) {
     B.geo(cyl(0.19, 0.2, 0.4, 12), '#e9e2d0', B.at(0, 0.14, 0)); B.geo(cyl(0.205, 0.205, 0.03, 12), '#2f6d4f', B.at(0, 0.34, 0));
     D.geo(cyl(0.17, 0.17, 0.01, 12), WATER2, D.at(0, 0.356, 0));
@@ -318,9 +334,26 @@ function drawBait(B, D, G, K, [x, z], L) {
 }
 
 // Water casks lying in a rack lashed to the deck: one (basic), two (good), two big ones and a stores barrel standing (best).
-function drawCasks(B, D, G, K, [x, z, ry], L) {
-  const y0 = K.deckHeight(z), best = L >= 3, r = best ? 0.17 : 0.15, len = best ? 0.56 : 0.48;
-  frame(B, D, x, y0, z, ry);
+function drawCasks(B, D, G, K, [x, z, ry, stand], L, k = 1) {
+  const y0 = K.deckHeight(z), best = L >= 3, len = best ? 0.56 : 0.48;
+  let r = best ? 0.17 : 0.15;
+  frame(B, D, x, y0, z, ry, 0, k, pitchAt(K, z, k));
+  if (stand === 'stand') {   // B2-10: standing on end in a row along local z against a house side (one, two, or two big and the stores barrel)
+    if (best) r = 0.16;   // (the row of three fits the cutter's side deck between her crane and her jib sheet's track: 1.06 m)
+    const n = L >= 3 ? 3 : L, h = best ? 0.52 : 0.48, gap = 2 * r + 0.02, zs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap);
+    B.box(2 * r + 0.06, 0.05, n * gap + 0.04, TEAK2, 0, 0.0, 0);   // the chock
+    zs.forEach((cz, i) => {
+      const store = best && i === n - 1, hh = store ? 0.5 : h;
+      cask(B, D, 0, 0.025 + hh / 2, cz, r, hh, false, CASK, HOOP);
+      if (store) B.geo(cyl(r + 0.005, r + 0.005, 0.03, 12), TEAK2, B.at(0, 0.025 + hh + 0.01, cz));   // the stores barrel's lid
+      else D.geo(cyl(0.025, 0.025, 0.03, 6), TEAK2, D.at(0.04, 0.025 + hh + 0.01, cz));   // the bung
+    });
+    const yl = 0.025 + h * 0.6;   // the lashing round the row
+    D.rod(V3(r + 0.008, yl, zs[0]), V3(r + 0.008, yl, zs[n - 1]), 0.008, 0.008, ROPE, 3); D.rod(V3(-r - 0.008, yl, zs[0]), V3(-r - 0.008, yl, zs[n - 1]), 0.008, 0.008, ROPE, 3);
+    for (const [e, sz] of [[0, -1], [n - 1, 1]]) D.geo(new THREE.TorusGeometry(r + 0.008, 0.008, 3, 8, Math.PI), ROPE, D.at(0, yl, zs[e], Math.PI / 2, 0, sz > 0 ? 0 : Math.PI));
+    unframe(B, D);
+    return;
+  }
   const n = L >= 2 ? 2 : 1, gap = 2 * r + 0.04, xs = n === 2 ? [gap / 2, -gap / 2] : [0];
   const w = n * gap + 0.04;
   for (const sz of [-len * 0.32, len * 0.32]) B.box(w, 0.1, 0.06, TEAK2, 0, 0.01, sz);   // the rack's two cross bearers (bedded in the deck's camber)
@@ -344,26 +377,30 @@ function drawCasks(B, D, G, K, [x, z, ry], L) {
 // Where each piece of voyage gear goes, per boat (measured on each boat like PLACE: a free-deck map of every part fitted at its
 // best, then tests/ship/clip.mjs, tests/ship/big-clip-node.mjs and tests/row/clear.mjs with ROWUP=voyage). Stowed gear only:
 // nothing is streamed, so nothing moves with the boat's speed.
-//   seaanchor [x, z, ry, on]      the drogue and its rode on the foredeck (ry: 0 the drogue lies fore and aft, its mouth aft)
-//   logline   [x, z, ry, on]      the log's gear by the taffrail (ry: 0 the dial faces forward, to the helm)
-//   chrono    [x, y, z, fwd]      a shelf on a house face with the box on it, as chart's board (y above the deck there; fwd: the forward face)
+//   seaanchor [x, z, ry, on, k]   the drogue and its rode on the foredeck (ry: 0 the drogue lies fore and aft, its mouth aft; k: its
+//                                 size when not the boat's PART_SIZE: the sloop's small foredeck takes it at 0.78, inside her rail)
+//   logline   [x, z, ry, on]      the log's gear by the taffrail (ry: 0 the dial faces forward, to the helm); on 'rail': clamped on the
+//                                 head of a rail stanchion at (x, y, z) instead, [x, z, ry, 'rail', y] (the sloop: her cockpit runs to the transom)
+//   chrono    [x, y, z, fwd, shut]   a shelf on a house face with the box on it, as chart's board (y above the deck there; fwd: the forward
+//                                 face; shut: the lid closed, its glass showing the dial, under a low roof: the yacht's doghouse)
 //   hold      [x, z, ry, on, n, low]   casks in a rack (ry: 0 they lie fore and aft); n: 2 a narrow rack (two abreast), else three;
-//                                 low: 'low' leaves out the best rack's upper tier where the boom sweeps low over it (the sloop, reefed)
+//                                 low: 'low' leaves out the best rack's upper tier where the boom sweeps low over it; 'stand': the casks
+//                                 stand on end in a chock, two abreast, at every level (the sloop's coachroof, B2-11: the boom's vang leaves no room at her mast)
 // on: 'roof' stands it on the house roof over z (a boat with no room on deck), else on deck.
 const H = Math.PI / 2;
 export const VPLACE = {
-  sloop:     { seaanchor: [0.55, 1.88, 0], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'low'] },   // (no room for the log at her stern: the cockpit runs to the transom)
+  sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.03, -2.05, 0, 'rail', 1.25], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
   cutter:    { seaanchor: [0.1, 0.4, 0, 'roof'], logline: [-0.4, -0.4, 0, 'roof'], chrono: [-0.48, 0.12, 2.15, 'fwd'], hold: [-0.6, 2.7, -H, '', 2] },
   schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.6, 6.1, H, '', 3] },
   classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-1, 5.3, H, '', 3] },
-  smack:     { seaanchor: [-0.8, 4.4, 0], logline: [-1.3, -1.2, H], chrono: [0.59, 0.12, 1.3, 'fwd'], hold: [0.8, 4.2, H, '', 2] },
-  lugger:    { seaanchor: [-0.6, 4, 0], logline: [0, -1, 0], chrono: [0.48, 0.16, 3.3, 'fwd'], hold: [-1.3, 1, H, '', 2] },
+  smack:     { seaanchor: [0, -0.05, 0, 'roof'], logline: [-1.3, -1.2, H], chrono: [0.59, 0.12, 1.3, 'fwd'], hold: [-0.8, 4.3, H, '', 2] },   // (B2-10: the sea anchor on the house roof, the hold to starboard by the mast)
+  lugger:    { seaanchor: [-0.6, 4, 0], logline: [0, -1, 0], chrono: [0.48, 0.16, 3.3, 'fwd'], hold: [-1.3, 1.53, H, '', 2] },
   catamaran: { seaanchor: [1.1, 3.2, 0], logline: [1.4, -2.9, 0], chrono: [-0.78, 0.12, -0.45], hold: [-1.1, 3, 0, '', 2] },   // (the sea anchor and the hold on the platform forward of the pod)
-  ketch:     { seaanchor: [-1, 7.7, 0], logline: [0, -3.7, 0], chrono: [-0.61, 0.42, -0.45], hold: [-0.8, 5.3, 0, '', 3] },
-  yacht:     { seaanchor: [0.7, 3.7, 0], logline: [-0.8, 0.1, H] },
+  ketch:     { seaanchor: [-0.95, 7.7, 0], logline: [0, -3.7, 0], chrono: [-0.61, 0.42, -0.45], hold: [-0.8, 5.3, 0, '', 3] },
+  yacht:     { seaanchor: [0.7, 3.7, 0], logline: [-0.8, 0.1, H], chrono: [-0.32, 0.2, 0.62, 'fwd', 'shut'] },   // (B2-05: the chronometer beside the glass on the doghouse's forward face)
   junk:      { seaanchor: [-0.3, 11.9, 0], logline: [-1, -2.6, H], chrono: [0.83, 0.32, 1.9, 'fwd'], hold: [-1.5, 4.2, H, '', 3] },
   brig:      { seaanchor: [0, 18.3, 0], logline: [0, -3.8, 0], chrono: [-0.55, 0.52, -0.45], hold: [2.4, 7.1, H, '', 3] },
-  barque:    { seaanchor: [0, 49.3, 0], logline: [-0.9, -4.5, 0], chrono: [-0.9, 0.84, -0.45], hold: [-4.6, 19.8, H, '', 3] },
+  barque:    { seaanchor: [0, 46.6, 0], logline: [-0.9, -4.5, 0], chrono: [-0.9, 0.84, -0.45], hold: [-4.6, 19.8, H, '', 3] },
 };
 const CANVAS = '#d8ccaa', CANVAS2 = '#b9aa84', NYLON = '#c8432f', NYLON2 = '#2f4f7a', LINE = '#ece6d6', LEATHER = '#6a4127', MAHOG = '#6b2f22', LEAD = '#6d7378', COPPER = '#b8743f', WIRE = '#9aa3a8', BUOY = '#e8742c';
 // A capsule bag as a lathe whose ends stop just off the axis, so it has no zero-area triangles (three's capsule has them)
@@ -395,8 +432,8 @@ function coil(B, x, y, z, rings, tube, col) {
 //   basic: a canvas drogue (a cone on its iron hoop) folded flat, its bridle to a thimble, the hemp warp in a coil
 //   good:  the parachute packed in a red nylon bag in two chocks, the nylon rode in a bigger coil
 //   best:  a bigger parachute in a blue bag on a teak grating, a bronze swivel, a trip line with its buoy, a leather chafe guard
-function drawSeaAnchor(B, D, G, K, [x, z, ry, on], L) {
-  frame(B, D, x, baseY(G, K, z, on), z, ry);
+function drawSeaAnchor(B, D, G, K, [x, z, ry, on, k1], L, k = 1) {
+  frame(B, D, x, baseY(G, K, z, on), z, ry, 0, k1 ?? k, pitchAt(K, z, k1 ?? k, on));
   if (L === 1) {
     const r = 0.16, len = 0.46, f = 0.42, xc = 0.12;   // the drogue lies along z, its mouth aft (-z), squashed flat (f)
     B.geo(new THREE.CylinderGeometry(0.04, r, len, 8, 1, true), CANVAS, B.at(xc, r * f, 0, Math.PI / 2, 0, 0, 1, 1, f));
@@ -409,7 +446,7 @@ function drawSeaAnchor(B, D, G, K, [x, z, ry, on], L) {
     const top = coil(B, -0.17, 0, -0.02, [0.13, 0.1], 0.032, ROPE);
     D.rod(th, V3(-0.1, top - 0.01, -0.08), 0.014, 0.014, ROPE, 4);   // the warp from the thimble onto the coil
   } else {
-    const best = L >= 3, r = best ? 0.14 : 0.12, len = best ? 0.36 : 0.3, xc = 0.13, base = best ? 0.04 : 0, col = best ? NYLON2 : NYLON;
+    const best = L >= 3, r = best ? 0.14 : 0.12, len = best ? 0.36 : 0.3, xc = 0.13, base = best ? 0.032 : 0, col = best ? NYLON2 : NYLON;   // (base: on the grating's slats)
     if (best) {   // a teak grating under it all
       B.box(0.64, 0.04, 0.66, TEAK2, 0, 0.0, 0);
       for (let i = -2; i <= 2; i++) D.box(0.62, 0.012, 0.045, TEAK, 0, 0.024, i * 0.13);
@@ -436,7 +473,8 @@ function drawSeaAnchor(B, D, G, K, [x, z, ry, on], L) {
 // basic: a chip log: the log reel in its stand, the chip beside it and the sand glass; good: a taffrail log: a brass register on a
 // teak post, its line coiled at the post's foot and the spinner in its chock; best: a bronze patent log with its mile bell, and a
 // sounding machine (a drum of wire in iron cheeks, a crank and a brake) with the lead stood beside it.
-function drawLogLine(B, D, G, K, [x, z, ry, on], L) {
+function drawLogLine(B, D, G, K, [x, z, ry, on, yr], L) {
+  if (on === 'rail') { drawRailLog(B, D, [x, yr, z, ry], L); return; }
   frame(B, D, x, baseY(G, K, z, on), z, ry);
   if (L === 1) {
     B.box(0.4, 0.03, 0.12, TEAK2, 0, 0.0, 0);   // the stand's foot
@@ -489,10 +527,67 @@ function drawLogLine(B, D, G, K, [x, z, ry, on], L) {
   unframe(B, D);
 }
 
+// The log clamped on the head of a rail stanchion (a boat with no deck at her taffrail), the origin at the stanchion's top, local +z
+// forward and +x inboard (to port: she carries it to starboard). basic: the chip log's reel in a bracket with its sand glass, the chip
+// hung on its lanyard; good: a brass register on a bracket, its line coiled and hung on the lifeline aft; best: the bronze patent log
+// with its bell, and a small sounding machine clamped lower on the stanchion, outboard, its lead hung under it.
+function drawRailLog(B, D, [x, y, z, ry], L) {
+  frame(B, D, x, y, z, ry);
+  const best = L >= 3, metal = L === 1 ? TEAK2 : best ? BRONZE : BRASS;
+  // the clamp: a sleeve round the stanchion between its two lifelines (open: the stanchion runs through it), a strap up its outboard
+  // side to the bracket on the stanchion's head, and the clamp's bolt lugs outboard
+  B.geo(new THREE.CylinderGeometry(0.026, 0.026, 0.07, 8, 1, true), L === 1 ? IRON : metal, B.at(0, -0.09, 0));
+  B.box(0.012, 0.1, 0.03, L === 1 ? IRON : metal, -0.032, -0.04, 0);
+  for (const s of [-1, 1]) D.box(0.022, 0.012, 0.036, IRON, -0.036, -0.09 + s * 0.022, 0);
+  if (L === 1) {
+    for (const sx of [-0.07, 0.07]) B.box(0.018, 0.14, 0.05, TEAK2, sx, 0.07, 0);   // the bracket's cheeks
+    B.box(0.16, 0.02, 0.06, TEAK2, 0, 0.025, 0);   // (clear of the stanchion's head)
+    B.geo(cyl(0.01, 0.01, 0.2, 6), TEAK2, B.at(0, 0.1, 0, 0, 0, Math.PI / 2));   // the spindle
+    B.geo(cyl(0.05, 0.05, 0.11, 10), ROPE, B.at(0, 0.1, 0, 0, 0, Math.PI / 2));   // the line on the reel
+    for (const sx of [-0.055, 0.055]) B.geo(cyl(0.072, 0.072, 0.012, 12), TEAK, B.at(sx, 0.1, 0, 0, 0, Math.PI / 2));   // the flanges
+    for (const sx of [-0.02, 0.025]) D.geo(cyl(0.052, 0.052, 0.006, 10), '#7a3a2a', D.at(sx, 0.1, 0, 0, 0, Math.PI / 2));   // knots in the line
+    D.rod(V3(0.07, 0.03, 0.02), V3(0.1, -0.12, 0.08), 0.004, 0.004, ROPE, 3);   // the chip's lanyard, the chip hung on it inboard
+    B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 5, 1, false, 0, Math.PI / 2), TEAK, B.at(0.1, -0.12, 0.08, Math.PI / 2, 0, Math.PI * 0.75));
+    const gx = 0.09;   // the sand glass in a little rack on the inboard cheek
+    for (const yy of [0.03, 0.13]) B.geo(cyl(0.024, 0.024, 0.012, 8), TEAK2, B.at(gx, yy, 0));
+    B.geo(new THREE.CylinderGeometry(0.003, 0.018, 0.045, 8), GLASSC, B.at(gx, 0.058, 0)); B.geo(new THREE.CylinderGeometry(0.018, 0.003, 0.045, 8), GLASSC, B.at(gx, 0.103, 0));
+    D.geo(new THREE.CylinderGeometry(0.003, 0.013, 0.016, 6), '#e6cf8f', D.at(gx, 0.044, 0));
+  } else {
+    const yr = 0.11;
+    B.box(0.03, 0.07, 0.03, metal, 0, 0.05, 0); B.box(0.05, 0.012, 0.03, metal, -0.017, 0.021, 0);   // the bracket on the stanchion's head, its foot on the strap
+    B.geo(cyl(0.045, 0.045, 0.15, 12), metal, B.at(0, yr, 0, Math.PI / 2, 0, 0));   // the register, its dial forward (+z), to the helm
+    B.geo(cyl(0.038, 0.038, 0.006, 12), DIAL, B.at(0, yr, 0.077, Math.PI / 2, 0, 0));
+    D.box(0.004, 0.03, 0.003, '#2b2a2e', 0, yr + 0.008, 0.082, 0, 0, -0.5); D.box(0.003, 0.02, 0.003, '#b8463a', 0, yr + 0.004, 0.082, 0, 0, 1.2);
+    D.geo(new THREE.TorusGeometry(0.045, 0.006, 3, 12), metal, D.at(0, yr, 0.078));   // the bezel
+    D.geo(cyl(0.01, 0.018, 0.045, 6), metal, D.at(0, yr, -0.095, Math.PI / 2, 0, 0));   // the eye the line hangs on
+    if (best) { B.geo(new THREE.CylinderGeometry(0.014, 0.04, 0.045, 10, 1, true), BRONZE, B.at(0, yr + 0.075, 0)); D.geo(cyl(0.005, 0.005, 0.035, 4), BRONZE, D.at(0, yr + 0.043, 0)); D.geo(new THREE.SphereGeometry(0.011, 5, 3), BRONZE, D.at(0, yr + 0.1, 0)); }   // the mile bell
+    // the line, hauled in and coiled, hung over the upper lifeline aft of the stanchion (the lifeline runs aft and a little inboard)
+    // (the sloop's upper lifeline, 0.3 m aft of the stanchion, is at (0.06, 0.012): the coils hang across it, the line through them)
+    const cz = -0.3, cx = 0.06, cy = -0.04;
+    B.geo(new THREE.TorusGeometry(0.085, 0.018, 5, 14), LINE, B.at(cx, cy, cz)); B.geo(new THREE.TorusGeometry(0.075, 0.016, 5, 14), LINE, B.at(cx, cy + 0.01, cz - 0.025));
+    D.rod(V3(0, yr - 0.02, -0.11), V3(cx - 0.06, cy + 0.06, cz), 0.006, 0.006, LINE, 3);
+    // the spinner lashed to the stanchion below the clamp, nose down
+    B.geo(new THREE.CylinderGeometry(0.022, 0.007, 0.18, 8), metal, B.at(0.08, -0.15, 0.06));
+    for (const a of [0, 2.09, 4.19]) D.box(0.004, 0.05, 0.04, metal, 0.08 + Math.cos(a) * 0.02, -0.09, 0.06 + Math.sin(a) * 0.02, 0, -a, 0);
+    D.rod(V3(0.02, -0.08, 0.02), V3(0.08, -0.06, 0.06), 0.004, 0.004, ROPE, 3);   // its lanyard to the clamp
+    if (best) {   // the sounding machine: a drum of wire in iron cheeks, clamped to the stanchion lower down and outboard; the lead under it
+      const my = -0.4, mx = -0.1;
+      B.geo(new THREE.CylinderGeometry(0.032, 0.032, 0.06, 8, 1, true), IRON, B.at(-0.006, my, 0));   // its clamp (a sleeve round the stanchion, which leans out a little below)
+      B.box(0.07, 0.025, 0.03, IRON, -0.068, my, 0);   // (its arm, from the sleeve's outboard side)
+      for (const s of [-0.045, 0.045]) B.box(0.012, 0.15, 0.15, IRON, mx, my, s);
+      B.geo(cyl(0.06, 0.06, 0.08, 12), WIRE, B.at(mx, my, 0, Math.PI / 2, 0, 0));
+      D.geo(cyl(0.008, 0.008, 0.13, 6), IRON, D.at(mx, my, 0, Math.PI / 2, 0, 0));
+      D.box(0.012, 0.09, 0.015, IRON, mx, my - 0.04, 0.07); D.geo(cyl(0.008, 0.008, 0.05, 6), TEAK, D.at(mx - 0.025, my - 0.085, 0.07, 0, 0, Math.PI / 2));   // the crank
+      B.geo(cyl(0.022, 0.018, 0.12, 8), LEAD, B.at(mx, my - 0.15, 0)); D.rod(V3(mx, my - 0.06, 0), V3(mx, my - 0.09, 0), 0.003, 0.003, WIRE, 3);   // the lead
+    }
+  }
+  unframe(B, D);
+}
+
 // The chronometer at the nav station: a small teak shelf with a fiddle rail on a house face by the companionway, the box on it with
 // its lid up against the face. basic: a deck watch in a padded box; good: a marine chronometer in gimbals in a brass-bound
 // mahogany box; best: two chronometers side by side in a brass-bound teak case. [x, y, z, fwd]: the shelf's middle at the face.
-function drawChrono(B, D, G, K, [x, yU, z, fwd], L) {
+function drawChrono(B, D, G, K, [x, yU, z, fwd, shut], L) {
   const y = K.deckHeight(z) + yU;
   if (fwd) { const h = G.houses.find((q) => Math.abs(q.z1 - z) < 0.02), yb = K.deckHeight(z) - 0.02, tw = K.deckHeight((h.z0 + h.z1) / 2) + h.h + 0.025, rake = h.low ? 0 : 0.12;
     frame(B, D, x, y, z - rake * (y - yb) / (tw - yb) + 0.004, 0, -Math.atan(rake / (tw - yb))); }
@@ -505,7 +600,11 @@ function drawChrono(B, D, G, K, [x, yU, z, fwd], L) {
   const y0 = 0.0125, bw = L >= 3 ? 0.35 : L >= 2 ? 0.2 : 0.13, bh = L >= 2 ? 0.13 : 0.06, bd = L >= 2 ? 0.19 : 0.11, bz = 0.03 + bd / 2;
   B.box(bw, bh, bd, wood, 0, y0 + bh / 2, bz);   // the box
   // the lid, up against the face, its lining showing
-  B.box(bw, bd, 0.012, wood, 0, y0 + bh + bd / 2, 0.022); D.box(bw - 0.02, bd - 0.02, 0.004, L >= 2 ? '#7a2f3a' : PAD, 0, y0 + bh + bd / 2, 0.03);
+  if (shut) {   // the lid closed: a frame round its glass, the dials seen through it
+    const t = y0 + bh + 0.006, f = 0.022;
+    for (const sz of [-1, 1]) B.box(bw, 0.012, f, wood, 0, t, bz + sz * (bd / 2 - f / 2));
+    for (const sx of [-1, 1]) B.box(f, 0.012, bd - 2 * f, wood, sx * (bw / 2 - f / 2), t, bz);
+  } else { B.box(bw, bd, 0.012, wood, 0, y0 + bh + bd / 2, 0.022); D.box(bw - 0.02, bd - 0.02, 0.004, L >= 2 ? '#7a2f3a' : PAD, 0, y0 + bh + bd / 2, 0.03); }
   const dials = L >= 3 ? [-0.085, 0.085] : [0], r = L >= 3 ? 0.06 : L >= 2 ? 0.065 : 0.04, top = y0 + bh;
   for (const dx of dials) {
     B.geo(cyl(r + 0.01, r + 0.01, 0.012, 14), BRASS, B.at(dx, top + 0.004, bz));   // the gimbal ring (a watch: its bezel)
@@ -526,8 +625,19 @@ function drawChrono(B, D, G, K, [x, yU, z, fwd], L) {
 // The long-voyage hold, its casks lashed on deck in a rack on two bearers. basic: two water barrels standing in a chock, lashed
 // together; good: three casks (two on a narrow rack) lying in the rack; best: a tier of casks, two on the three below (one on two
 // on a narrow rack) with copper hoops, and a bundle of the cooper's spare staves lashed at its end.
-function drawHold(B, D, G, K, [x, z, ry, on, n, low], L) {
-  frame(B, D, x, baseY(G, K, z, on), z, ry);
+function drawHold(B, D, G, K, [x, z, ry, on, n, low], L, k = 1) {
+  frame(B, D, x, baseY(G, K, z, on) - (low === 'stand' && on === 'roof' ? 0.045 : 0), z, ry, 0, k, pitchAt(K, z, k, on));   // (standing: down onto the roof's side, off its crown)
+  if (low === 'stand') {   // two casks on end in a chock, lashed together and down to it: bigger at each level, copper hooped at the best
+    const r = [0.11, 0.115, 0.12][L - 1], h = [0.36, 0.38, 0.4][L - 1], hoop = L >= 3 ? COPPER : HOOP, sx = r + 0.012, cw = 2 * sx + 2 * r + 0.04;
+    B.box(cw, 0.05, 2 * r + 0.04, TEAK2, 0, 0.0, 0);   // the chock
+    for (const s of [-sx, sx]) { cask(B, D, s, 0.025 + h / 2, 0, r, h, false, CASK, hoop); D.geo(cyl(0.02, 0.02, 0.025, 6), TEAK2, D.at(s, 0.025 + h + 0.005, 0.03)); }
+    const yl = 0.025 + h * 0.62, rr = r * 0.99 + 0.008;
+    for (const s of [-1, 1]) D.geo(new THREE.TorusGeometry(rr, 0.007, 3, 8, Math.PI), ROPE, D.at(s * sx, yl, 0, Math.PI / 2, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2));
+    for (const sz of [-1, 1]) D.rod(V3(-sx, yl, sz * rr), V3(sx, yl, sz * rr), 0.007, 0.007, ROPE, 3);
+    for (const s of [-1, 1]) D.rod(V3(s * (sx + rr), yl, 0), V3(s * (cw / 2 - 0.01), 0.03, 0), 0.007, 0.007, ROPE, 3);   // and down to eyes in the chock's ends
+    unframe(B, D);
+    return;
+  }
   if (L === 1) {
     const r = 0.13, h = 0.42;
     B.box(0.6, 0.05, 0.32, TEAK2, 0, 0.0, 0);   // the chock

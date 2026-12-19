@@ -3888,3 +3888,13 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: boat parts placed and sized (wip/p14-boatsA, group A of the boats review)
+Done in parts2.js, pinned by `tests/boats/parts2-node.mjs` (shared geometry reader `tests/boats/partgeo.mjs`):
+- B2-01 the fighting chair stands on the cockpit sole on every boat (was buried on the brig and barque, 6 cm high on the catamaran).
+- B2-04 the smack's storm locker moved to her starboard bow (it went 0.3-0.4 m through the port bulwark); no deck part reaches past the deck edge.
+- B2-05 the sloop's log line (clamped on her starboard quarter stanchion) and the yacht's chronometer (on the doghouse's fore face) now draw.
+- B2-06 accessories scale with the ship (`PART_SIZE`: brig 1.4, barque 1.8; the barque carries two cask racks); hand-sized items (chair, glass, chronometer, chart board) keep their size.
+- B2-10 cutter, smack and lugger: every part fitted at once leaves a side deck from the cockpit to the foremast as wide as the bare boat's (cutter 0.52 m, smack 0.68 m, lugger 0.55 m; were 0, 0.24, 0). Rule: gear goes to starboard or on a house/hatch, the port side deck stays clear.
+- B2-11 the sloop's hold casks stand on end on her coachroof.
+Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the ship.js winch and parts2 gear narrow her deck to 0.36 m (not in this brief). Pre-existing on main, not touched: tier 12 bulwark x icebox/livewell (lv1/2) and tier 5 captain x bucket in tests/ship/clip-node.mjs; tests/parts2/rules.mjs "bait/casks: only boats the game has" (2 failures).
