@@ -3720,3 +3720,33 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - regions/modules.js: ladders.js added to the module table (global).
 - Left over: a real gate or opening in the brig's and barque's bulwarks at the pilot ladders (they board over the rail now);
   the lowering boat's oars hang below its hull; rope-ladder rungs are rigid; the barque's binnacle can be walked through.
+
+## Phase 14: the counted pause, the guest's calendar and the guest's own boat (wip/p14-pause, 19 December 2026)
+
+From the core audit (C1, C2, C3, C8, C10).
+
+- **Pause (C1 to C3).** `pause.js`: the game is paused while anybody holds it. `pauseHold(state, name, alive)` and
+  `pauseRelease(state, name)` replace every `wasPaused = state.paused; state.paused = true` and its put-back (25 holders in 23
+  files: the menu, every panel, the sleep card, the market bed, the telescope, the whale fall camera, photo mode, the load
+  cover). Each holder only gives back its own hold, so no order of opening and closing can leave the game frozen. `alive`
+  says whether the holder still stands; a hold whose holder is gone is dropped on the next read. `state.paused` reads as
+  before; writing it still works for tests (`true`: a hold named `(set)`, `false`: drop every hold). `__tw.pauseHolders()`
+  lists who holds it. The pause menu also no longer opens on Esc while the sleep card or the market bed's card is up.
+  `wildlife.js closePanel` used to set `paused = false` outright; it now gives back its own hold.
+- **Not done here:** `state.js` still declares `paused: false` with the old comment (another branch owns that file); the first
+  hold turns the field into the accessor. `contests.js`, `cooptrade.js`, `creative.js` and `skills.js` still read
+  `wasPaused` to decide whether to reopen the pause menu on closing; that read is harmless and was left as it is.
+- **A guest's calendar (C10).** `coopclock-rules.js followHostClock`: a guest compares day and time as one number with the
+  host's, plus a whole number of days fixed on joining, so the guest gains a day exactly when the host does. The guest keeps
+  its own save's day number (as `net.js sharedDay` expects). Its day number never goes down in a session: a guest that is
+  ahead and already over midnight waits at 00:00 for the host.
+- **Open:** on joining, a guest just after midnight under a host just before it takes the host's time of day on its own
+  day, so that one day is short for the guest (as before this change).
+- **A guest's own boat (C8).** `coopboat-rules.js`, used in `crew.js switchMode`. When a guest's session ends: aboard, she
+  stays under the guest's feet; ashore and more than 150 m from her, in the region the guest joined in, she goes back where
+  she lay before joining, stopped and at anchor; otherwise (swimming, diving, beside her, or another region) she is stopped
+  and anchored where she is. In water deeper than 40 m the anchor does not go down (as for any boat): she is stopped with
+  nobody aboard and her sails come down.
+- **Open (C9, not in this branch):** a guest's autosave during the session still writes the host boat's place.
+- **Tests:** `tests/pause/holds.mjs` (node), `tests/pause/play.mjs` (browser), `tests/coop/clock-follow.mjs` (node),
+  `tests/coop/own-boat.mjs` (node). The guest's boat was not played in two pages here; that needs a co-op run.

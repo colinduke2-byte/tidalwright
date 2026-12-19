@@ -23,6 +23,7 @@
 // The stall's prices and stock are the host's in co-op: the host publishes its record (w['rstall_<id>']), a guest prices from it
 // and sends each trade to the host (net request 'rstall'). Money, cargo, pantry and bag are each player's own. A guest counts the
 // stall's day (its prices' swing and its stock's recovery) on the host's day (net.js sharedDay), not its own save's (task 3.3).
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { ECON, GOOD, GOODS, MARKET_NAMES, ROUTES, stepsText, roleOf } from './economy.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { coopHub } from './coophome.js';
@@ -189,7 +190,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   }
 
   // ───────── the standalone panel (Gullhaven and the outpost islands) ─────────
-  let root = null, panel = null, isOpen = false, cur = '', note = '', noteBad = false, wasPaused = false, unsub = null;
+  let root = null, panel = null, isOpen = false, cur = '', note = '', noteBad = false, unsub = null;
   let curStall = null, stallAt = null;   // Phase 12 (2.4): the region whose stall is open, and where it stands
   function build() {
     if (root || typeof document === 'undefined') return;
@@ -216,14 +217,14 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     if (!MARKET_NAMES[m]) return false;
     build(); if (!root) return false;
     if (isOpen) close();
-    cur = m; curStall = null; note = ''; noteBad = false; isOpen = true; wasPaused = state.paused; state.paused = true;
+    cur = m; curStall = null; note = ''; noteBad = false; isOpen = true; pauseHold(state, 'trade-ui', () => isOpen);
     economy.noteSeen(m);
     document.body.appendChild(root); render();
     unsub = economy.onChange(() => { if (isOpen) render(); });
     return true;
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused;
+    if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'trade-ui');
     if (unsub) { unsub(); unsub = null; }
   }
   function render() {
@@ -412,7 +413,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     build(); if (!root) return false;
     if (isOpen) close();
     cur = ''; curStall = r; stallAt = at && Number.isFinite(at.x) ? { x: at.x, z: at.z } : null;
-    note = ''; noteBad = false; isOpen = true; wasPaused = state.paused; state.paused = true;
+    note = ''; noteBad = false; isOpen = true; pauseHold(state, 'trade-ui', () => isOpen);
     hookNet(); publishStall(r);
     document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen) render(); });

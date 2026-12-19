@@ -17,6 +17,7 @@
 // Save: state.g.whalefall = { v: 1, d0, h0, jobs: { gulls, rib0, ribA, rib, fish }, seen: { stageId: day }, said: [] }.
 // Co-op: the host's fall is the shared one. The host publishes w.wf = [d0, h0 x100, host day, host hour x100]; a guest
 // reads its age from that and draws the host's fall. Each player's research jobs are their own.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import * as P from './poi-props.js';
@@ -391,7 +392,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
 .twwf kbd{display:inline-block;min-width:1.4em;padding:0 4px;margin:0 2px;border-radius:4px;background:rgba(255,255,255,.12);text-align:center;font:inherit}`;
     document.head.appendChild(css);
   }
-  const C2 = { on: false, yaw: 0.9, r: 14, h: 5, keys: new Set(), wasPaused: false, info: '' };
+  const C2 = { on: false, yaw: 0.9, r: 14, h: 5, keys: new Set(), info: '' };
   const canLower = () => {
     const a = age(); if (a == null || sunk(a) < 1) return false;
     const m = player.mode; if (m !== 'helm' && m !== 'crew') return false;
@@ -400,7 +401,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
   function lower() {
     if (C2.on || !canLower()) return false;
     build();
-    C2.on = true; C2.wasPaused = state.paused; state.paused = true; C2.keys.clear(); C2.info = '';
+    C2.on = true; pauseHold(state, 'whalefall-look', () => C2.on); C2.keys.clear(); C2.info = '';
     if (camUI) document.body.appendChild(camUI);
     const s = save(), a = age(), S = stageOf(dayNumber(a));
     if (S && !s.seen[S.id]) { s.seen[S.id] = state.g.day; state.emit && state.emit('whalefall-stage', S.id); }
@@ -408,7 +409,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
     return true;
   }
   function raise() {
-    if (!C2.on) return; C2.on = false; state.paused = C2.wasPaused;
+    if (!C2.on) return; C2.on = false; pauseRelease(state, 'whalefall-look');
     if (camUI) camUI.remove();
     const hold = SHARED.lampHold || (SHARED.lampHold = []);
     if (hold[FALL.lampSlot]) { hold[FALL.lampSlot] = false; SHARED.lampPos.vec[FALL.lampSlot].w = 0; SHARED.lampCol.vec[FALL.lampSlot].set(0, 0, 0); }

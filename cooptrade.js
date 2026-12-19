@@ -29,6 +29,7 @@
 // delivery list in sharedW.ct.d, which each guest confirms in its presence (cta: delivery ids). The host gives up on an
 // unconfirmed delivery after COOP_TRADE.ackWait seconds or when that guest leaves; a gift then goes back to its giver.
 // Lots on the wire are short arrays: a fish or find ['f', speciesId, kg, m, age in days, method, loot, name], a part ['p', key, level].
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { UPGRADES as PARTS } from './shipyard.js';
 
 // ───────────────────────────── the numbers (one table, for tuning) ─────────────────────────────
@@ -557,12 +558,12 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     root.addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b && !b.disabled) act(b); else if (e.target === root) close(); });
     for (const ev of ['pointerdown', 'mousedown', 'wheel', 'keydown', 'keyup']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' ? true : undefined });
     // alone, the game waits behind the panel; with friends the world goes on (the host keeps the stall and the book running)
-    isOpen = true; wasPaused = state.paused; if (mode() === 'solo') state.paused = true;
+    isOpen = true; wasPaused = state.paused; if (mode() === 'solo') pauseHold(state, 'cooptrade', () => isOpen);
     document.body.appendChild(root); render();
     const f = root.querySelector('button[data-act="tab"].on') || root.querySelector('button'); if (f) f.focus();
     return true;
   }
-  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; state.paused = wasPaused; if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
+  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; pauseRelease(state, 'cooptrade'); if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     const t = e.target; if (t && t.tagName === 'INPUT' && e.code !== 'Escape') { e.stopImmediatePropagation(); return; }

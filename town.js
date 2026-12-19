@@ -14,6 +14,7 @@
 //
 // Streaming: the town builds over a few frames when the focus comes within 1.6 km of Gullhaven and is disposed beyond 2 km.
 // The trading sails and the home board are always there (a few hundred triangles).
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { SHARED, LAYER, twinMaterial } from './shared.js';
@@ -1215,7 +1216,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const root = document.createElement('div'); root.className = 'twt-root';
   root.innerHTML = '<div class="twt-panel" role="dialog"></div>';
   const panel = root.firstChild;
-  let open = null, note = '', noteBad = false, wasPaused = false, lastRumour = null;
+  let open = null, note = '', noteBad = false, lastRumour = null;
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' });
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) closePanel(); });
   window.addEventListener('keydown', (e) => {
@@ -1224,11 +1225,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     e.stopImmediatePropagation();
   }, true);
   function openPanel(which) {
-    if (open) return; open = which; note = ''; wasPaused = state.paused; state.paused = true;
+    if (open) return; open = which; note = ''; pauseHold(state, 'town-panel', () => !!open);
     document.body.appendChild(root); render();
     if (which === 'tavern') atTavern = true;
   }
-  function closePanel() { if (!open) return; open = null; root.remove(); state.paused = wasPaused; }
+  function closePanel() { if (!open) return; open = null; root.remove(); pauseRelease(state, 'town-panel'); }
   function act(a, d) {
     if (a === 'close') return closePanel();
     if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = r.rumour.region ? 'The far sea is on your world chart now (M, then World).' : Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
@@ -1360,17 +1361,17 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   scopeUI.innerHTML = '<div class="ring"></div><div class="labels"></div><div class="info"></div><div class="help">Mouse or ' + kbd('W') + '' + kbd('A') + '' + kbd('S') + '' + kbd('D') + ' look · <kbd>Wheel</kbd> zoom · ' + kbd('E') + ' or ' + kbd('Esc') + ' step back</div>';
   const scopeLabels = scopeUI.querySelector('.labels'), scopeInfo = scopeUI.querySelector('.info');
   const scope = {
-    on: false, yaw: 0, pitch: -0.02, fov: 9, spotted: new Map(), look: new Map(), keys: new Set(), saveFov: 38, saveFar: 2000, saveStretch: 4.2, wasPaused: false,
+    on: false, yaw: 0, pitch: -0.02, fov: 9, spotted: new Map(), look: new Map(), keys: new Set(), saveFov: 38, saveFar: 2000, saveStretch: 4.2,
     enter() {
       if (scope.on || !L || !L.look) return;
-      scope.on = true; scope.wasPaused = state.paused; state.paused = true;
+      scope.on = true; pauseHold(state, 'telescope', () => scope.on);
       scope.yaw = L.look.ry; scope.pitch = -0.03; scope.fov = 9;
       scope.saveFov = camera.fov; scope.saveFar = camera.far; scope.saveStretch = world.viewStretch ?? 4.2;
       world.viewStretch = 10;
       document.body.appendChild(scopeUI); scope.keys.clear();
     },
     exit() {
-      if (!scope.on) return; scope.on = false; state.paused = scope.wasPaused;
+      if (!scope.on) return; scope.on = false; pauseRelease(state, 'telescope');
       camera.fov = scope.saveFov; camera.far = scope.saveFar; camera.updateProjectionMatrix(); world.viewStretch = scope.saveStretch;
       scopeUI.remove();
     },

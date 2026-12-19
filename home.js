@@ -42,6 +42,7 @@
 // A garden pick (hPick) gives the guest half of what is ripe (coophome pickShare). Saved: h.fund (coins) and h.gifts
 // ({ name: coins }, the last eight givers).
 // Test hook: ?home=all claims the Key and shows every building at its finest step (not saved).
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import * as S from './shore.js';
@@ -652,7 +653,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const root = document.createElement('div'); root.className = 'twh-root';
   root.innerHTML = '<div class="twh-panel" role="dialog" aria-label="Driftwood Key"></div>';
   const panel = root.firstChild;
-  let openId = undefined, note = '', noteBad = false, wasPaused = false;
+  let openId = undefined, note = '', noteBad = false;
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' });
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) close(); });
   window.addEventListener('keydown', (e) => {
@@ -661,11 +662,11 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     e.stopImmediatePropagation();
   }, true);
   function open(id = null) {
-    if (openId !== undefined) return; openId = id; note = ''; noteBad = false; wasPaused = state.paused; state.paused = true;
+    if (openId !== undefined) return; openId = id; note = ''; noteBad = false; pauseHold(state, 'home', () => openId !== undefined);
     if (!guest() && growCrops(G(), state.g.day)) placePlants();
     document.body.appendChild(root); render();
   }
-  function close() { if (openId === undefined) return; openId = undefined; root.remove(); state.paused = wasPaused; }
+  function close() { if (openId === undefined) return; openId = undefined; root.remove(); pauseRelease(state, 'home'); }
   function act(a, d) {
     if (a === 'close') return close();
     if (a === 'claim') { const r = claim(); note = r.ok ? 'Driftwood Key is yours. The plots are marked with stakes: walk to one and press E to build.' : r.reason; noteBad = !r.ok; return render(); }

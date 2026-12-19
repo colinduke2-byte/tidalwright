@@ -3,7 +3,8 @@
 //   menu.onNewGame / menu.onContinue / menu.onQuit  callbacks the lead wires (called after state.newGame() / state.load()).
 //   menu.isOpen   true while any menu or the title screen is showing (getter, not a function).
 //   menu.onTitle  true while the title screen (or a card opened from it) is showing: orbit the camera, hide the HUD, etc.
-// The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
+// The menu pauses the game with its own hold (pause.js: 'menu'), so state.paused is true while it shows. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { SAVE_KEY } from './state.js';
 import { saveStore } from './save-store.js';
 import { listBackups, restoreEntry } from './backup-restore.js';   // Restore a backup (title screen)
@@ -186,11 +187,11 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     extras: [], act: (a) => act(a), suspend: false, refresh: () => { if (open) render(); } };
   const extraBtns = () => api.extras.map((x, i) => (x.show && !x.show(view) ? '' : btn('x' + i, x.label, { sub: x.sub }))).join('');   // x.show(view): optional, hides the button in some views
 
-  let open = true, onTitle = true, view = 'title', base = 'title', resumeTo = false, status = '', pendingRestore = null;
+  let open = true, onTitle = true, view = 'title', base = 'title', status = '', pendingRestore = null;
   let pickedMode = 'normal';                 // the mode the next New game starts in (modes.js)
   let settingsWasOpen = false;
   let suppressSaved = false;
-  state.paused = true;
+  pauseHold(state, 'menu', () => open);
 
   // ---------- storage helpers ----------
   const store = () => state.store || saveStore;
@@ -364,18 +365,18 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   }
 
   // ---------- actions ----------
-  function startPlaying() { open = false; onTitle = false; state.paused = false; root.classList.remove('on'); }
+  function startPlaying() { open = false; onTitle = false; pauseRelease(state, 'menu'); root.classList.remove('on'); }
   function closeMenu() {
     if (!open || onTitle) return;
-    open = false; state.paused = resumeTo; status = ''; root.classList.remove('on');
+    open = false; pauseRelease(state, 'menu'); status = ''; root.classList.remove('on');
     if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
   }
   function openPause() {
     if (open) return;
-    open = true; resumeTo = state.paused; state.paused = true; base = 'pause'; status = ''; view = 'pause'; render();
+    open = true; pauseHold(state, 'menu', () => open); base = 'pause'; status = ''; view = 'pause'; render();
   }
   function toTitle() {
-    open = true; onTitle = true; state.paused = true; base = 'title'; status = ''; view = 'title'; render();
+    open = true; onTitle = true; pauseHold(state, 'menu', () => open); base = 'title'; status = ''; view = 'title'; render();
   }
   function manualSave() {
     suppressSaved = true; let ok = false;

@@ -5,6 +5,7 @@
 // Import this module right after beta.js: its key layer (window, capture phase) must run before the menu's own Esc.
 // Solo, the panel stops the game while it is up; in co-op the shared boat keeps sailing, so it only covers the screen.
 // Automated browsers do not get the panel on their own (tests would be stopped by it) unless the page has ?whatsnew=1.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { VERSION, VERSION_LABEL } from './beta-rules.js';
 import { NOTES, notesFor, notesToShow, readSeen, writeSeen } from './whatsnew.js';
 
@@ -42,7 +43,7 @@ export function createWhatsNew({ state, menu, net = null, version = VERSION, not
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const wantAuto = auto != null ? auto : !(typeof navigator !== 'undefined' && navigator.webdriver) || new URLSearchParams(location.search).get('whatsnew') === '1';
-  let isOpen = false, from = 'play', wasPaused = false, autoDone = false, calm = 0;
+  let isOpen = false, from = 'play', autoDone = false, calm = 0;
   const api = { update, open, close, get isOpen() { return isOpen; }, version };
 
   if (menu && Array.isArray(menu.extras)) {
@@ -73,7 +74,7 @@ export function createWhatsNew({ state, menu, net = null, version = VERSION, not
     if (isOpen) return;
     from = fromView; isOpen = true; active = onKey;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    if (from === 'play') { wasPaused = !!state.paused; if (solo()) state.paused = true; }
+    if (from === 'play') { if (solo()) pauseHold(state, 'whatsnew', () => isOpen); }
     else { if (menu) menu.suspend = true; menuEl(true); }
     render(); root.classList.add('on');
     const b = col.querySelector('[data-close]'); if (b) b.focus({ preventScroll: true });
@@ -83,7 +84,7 @@ export function createWhatsNew({ state, menu, net = null, version = VERSION, not
     isOpen = false; active = null; root.classList.remove('on');
     writeSeen(store, version);   // seen once the player has closed it, however it was opened
     if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
-    if (from === 'play') { if (solo()) state.paused = wasPaused; }
+    if (from === 'play') { pauseRelease(state, 'whatsnew'); }
     else { menuEl(false); if (menu) { menu.suspend = false; if (menu.refresh) menu.refresh(); } }
   }
   /** Each frame: once the title screen is gone and the game has run a moment, show this version's notes if not seen. */

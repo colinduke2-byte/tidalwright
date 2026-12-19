@@ -35,6 +35,7 @@
 //
 // Save: state.g.regatta = { v: 1, best: { [course]: { t, corr, tier, rat, day, helm, track } }, won: { [course]: n },
 // prizes: [{ id, name, course, day }], days: { [day]: [course] } }. A save without it starts empty.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { CLIMATE } from './atlas.js';
 import { TIERS, tierOf, UPGRADES } from './shipyard.js';
@@ -473,7 +474,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
   const style = document.createElement('style'); style.textContent = UI_SCALE_CSS + scalePx(CSS); document.head.appendChild(style);
   const hud = document.createElement('div'); hud.className = 'twr-hud'; hud.setAttribute('role', 'status'); document.body.appendChild(hud);
   const sheet = document.createElement('div'); sheet.className = 'twr-sheet'; document.body.appendChild(sheet);
-  let boardEl = null, wasPaused = false;
+  let boardEl = null, boardUp = false;
   const toast = (title, sub = '') => { if (state.emit) state.emit('message', sub ? `${title} ${sub}` : title); };
 
   // ── sound: the committee boat's horn ──
@@ -621,7 +622,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
 
   function open() {
     if (boardEl) return;
-    wasPaused = state.paused; state.paused = true;
+    boardUp = true; pauseHold(state, 'regatta-board', () => boardUp);
     boardEl = document.createElement('div'); boardEl.className = 'twr-board';
     boardEl.innerHTML = boardHtml(); document.body.appendChild(boardEl);
     boardEl.addEventListener('click', (e) => {
@@ -633,7 +634,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     });
   }
   function refresh() { if (boardEl) boardEl.innerHTML = boardHtml(); }
-  function close() { if (!boardEl) return; boardEl.remove(); boardEl = null; state.paused = wasPaused; }
+  function close() { if (!boardEl) return; boardEl.remove(); boardEl = null; boardUp = false; pauseRelease(state, 'regatta-board'); }
   window.addEventListener('keydown', (e) => { if (boardEl && (e.code === 'Escape' || isAction(e, 'interact'))) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
 
   function friendsBest(cid) {

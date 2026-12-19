@@ -18,6 +18,7 @@
 // as cards scroll into view; the silhouette stands in until then, and for species you have not found).
 // Places are read live: islands and sea areas from the map's save string (state.g.explored), underwater places from
 // window.__tw.discoveries.places when that module is there.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as SL from './sealife.js';
 import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
@@ -590,7 +591,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const toasts = []; let toastT = 0;
   function toast(html, secs = 3.6) { toasts.push([html, secs]); if (toasts.length > 4) toasts.shift(); }
 
-  let page = 'creatures', isOpen = false, resumePaused = false, uid = 0;
+  let page = 'creatures', isOpen = false, uid = 0;
 
   function counts() {
     const isl = foundIslands(), zs = seenZones(), up = underwaterPlaces(), e = J().e;
@@ -935,14 +936,14 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       if (state.paused || (menu && menu.isOpen) || (map && map.isOpen) || !canOpen()) return false;
       if (inv && inv.isOpen && inv.close) inv.close();
       if (p && PAGES.some(([id]) => id === p)) page = p;
-      isOpen = true; resumePaused = state.paused; state.paused = true; if (menu) menu.suspend = true;
+      isOpen = true; pauseHold(state, 'journal', () => isOpen); if (menu) menu.suspend = true;
       checkRewards(); render(); root.classList.add('on'); scroller.scrollTop = 0;
       const b = tabBtns.find((x) => x.dataset.page === page); if (b) b.focus({ preventScroll: true });
       return true;
     },
     close() {
       if (!isOpen) return;
-      isOpen = false; root.classList.remove('on'); state.paused = resumePaused; if (menu) menu.suspend = false;
+      isOpen = false; root.classList.remove('on'); pauseRelease(state, 'journal'); if (menu) menu.suspend = false;
       fresh.clear();
       if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
     },

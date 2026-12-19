@@ -22,6 +22,7 @@
 //    finisher, or when its time is up.
 //  - A contest ends when its time is up, or the host stops it. The result is told to everyone once. Prizes, per rank, are in
 //    PRIZE: a player is paid only for a score above zero, only by their own game, and only once per contest.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { SPOTS } from './events.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 
@@ -330,12 +331,12 @@ export function createContests({ state, net = null, coop = null, boat = null, pl
     root = document.createElement('div'); root.className = 'twcn'; status = '';
     root.addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b && !b.disabled) act(b); else if (e.target === root) close(); });
     for (const ev of ['pointerdown', 'mousedown', 'wheel', 'keydown', 'keyup']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' ? true : undefined });
-    isOpen = true; wasPaused = state.paused; if (mode() === 'solo') state.paused = true;
+    isOpen = true; wasPaused = state.paused; if (mode() === 'solo') pauseHold(state, 'contests', () => isOpen);
     document.body.appendChild(root); render();
     const f = root.querySelector('button'); if (f) f.focus();
     return true;
   }
-  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; state.paused = wasPaused; if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
+  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; pauseRelease(state, 'contests'); if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.code === 'Escape') { if (!e.repeat) close(); e.preventDefault(); }

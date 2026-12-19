@@ -21,6 +21,7 @@
 // meters instead through state.emit('eat', mealOf(recipe, quality)), which modes.js listens for.
 // Smokehouse, drying rack, kitchen and workshop come from agent home (home.has(id)). Until home.js exists, HOME_STUB
 // below answers instead, so the features can be played: see homeHas().
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';   // Phase 12 (2.5): the far coral fish name their dishes here (they stay out of the home list)
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
@@ -702,7 +703,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   const root = document.createElement('div'); root.className = 'twm-root twc-root';
   root.innerHTML = '<div class="twm-panel twc-panel" role="dialog" aria-label="Cooking and trade"></div>';
   const panel = root.firstChild;
-  let isOpen = false, ctx = null, tab = '', note = '', noteBad = false, wasPaused = false, cookRun = null, sel = null, unsub = null;
+  let isOpen = false, ctx = null, tab = '', note = '', noteBad = false, cookRun = null, sel = null, unsub = null;
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
   root.addEventListener('keydown', (e) => e.stopPropagation());
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root) close(); });
@@ -723,13 +724,13 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (station === 'smoker' || station === 'racks') ctx.station = null;
     if (station === 'racks') ctx.title = 'The drying racks';
     tab = kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : 'cook'; note = ''; noteBad = false; sel = null;
-    isOpen = true; wasPaused = state.paused; state.paused = true;
+    isOpen = true; pauseHold(state, 'cooking', () => isOpen);
     shown = ''; document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen && !cookRun) render(); });
     return true;
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused; if (cookRun) { cancelAnimationFrame(cookRun.raf); cookRun = null; }
+    if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'cooking'); if (cookRun) { cancelAnimationFrame(cookRun.raf); cookRun = null; }
     if (unsub) { unsub(); unsub = null; }
   }
   const items = () => [...state.g.bag, ...(boatNear() ? state.g.hold : [])];

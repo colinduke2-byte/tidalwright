@@ -16,6 +16,7 @@
 // Pure part (node-safe): SKILL_TABLE, SKILLS, FX, emptySkills, cleanSkills, levelOf, progressOf, titleOf, practise, effectsOf.
 // Game part: createSkills({ state, player, boat, menu, activities }) -> { update(dt), trimNote(), open(), close(), isOpen, data() }.
 // Saved in state.g.skills (old saves have none: everyone starts at 50%).
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 
@@ -166,10 +167,10 @@ export function createSkills({ state, player, boat, menu = null, activities = nu
     root = document.createElement('div'); root.className = 'tws'; root.innerHTML = html();
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if ((b && b.dataset.act === 'close') || e.target === root) close(); });
     for (const ev of ['pointerdown', 'mousedown', 'wheel', 'keydown']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' ? true : undefined });
-    isOpen = true; wasPaused = state.paused; state.paused = true; document.body.appendChild(root);
+    isOpen = true; wasPaused = state.paused; pauseHold(state, 'skills', () => isOpen); document.body.appendChild(root);
     return true;
   }
-  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; state.paused = wasPaused; if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
+  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; pauseRelease(state, 'skills'); if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (!isOpen) return; if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); } e.stopImmediatePropagation(); }, true);
   const entry = { label: 'Skills', get sub() { const R = S(); return SKILLS.map((s) => `${s.name} ${Math.round(levelOf(R, s.id) * 100)}%`).join(', '); }, show: (v) => v === 'pause',
     run: () => { if (menu.close) menu.close(); open(); } };
