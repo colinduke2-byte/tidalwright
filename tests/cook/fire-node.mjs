@@ -4,6 +4,7 @@
 //    cook panel (the home kitchen with its smokehouse and racks), and the panel's fire tab holds the night's story and sleep.
 // 2. A-02, A-03: E at a beach fire opens the same panel; a fish is cooked only when picked there, sleep stays on offer with fish in
 //    the bag, and in survival mode the fish feeds you (modes.js hears 'eat').
+// 4. B-01: the Driftwood Key Price list shows what the market buys, and only that. (Section 3 is the posters.)
 // 3. A-04: every Gullhaven poster can come up; the ones for beach finds take them from the bag or, for a common find, the pocket.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -130,6 +131,18 @@ const fishOf = (id, speciesId, name, weight) => ({ id, speciesId, name, weight, 
   const m0 = G.state.g.money; click('deliver', { id: 'perran', pay: 'coins' });
   ok(a.pocket.forkeddriftwood === 1 && G.state.g.money > m0 && !G.state.g.cook.orders.act.length, 'handing it over takes one piece from the pocket and pays');
   G.cooking.close();
+}
+
+// ---- 4. B-01: the Price list
+{
+  const M = await import('../../market.js'), { ALL_SPECIES } = await import('../../sealife.js'), { ruleOf } = await import('../../fight.js');
+  const st = createGameState(); K.installFreshness(st);
+  const L = M.priceListSpecies(st.unsellable), ids = new Set(L.map((s) => s.id));
+  ok(L.every((s) => ruleOf(s) === 'keep' && !s.protect && !st.unsellable({ speciesId: s.id })), 'every fish on the list is one the stall buys', L.filter((s) => ruleOf(s) !== 'keep').map((s) => s.id));
+  ok(['bluecrab', 'americanlobster', 'spinylobster', 'reefsquid', 'humboldt', 'octopus'].every((id) => ids.has(id) === (ruleOf(ALL_SPECIES.find((s) => s.id === id)) === 'keep')) && ids.has('bluecrab') && ids.has('americanlobster') && ids.has('reefsquid'), 'the pot\'s crabs and lobsters and the squid are on it');
+  ok(!['clownfish', 'moray', 'sulphurmolly'].some((id) => ids.has(id)), 'clownfish, morays and release-only fish are not');
+  const missed = ALL_SPECIES.filter((s) => !s.protect && ruleOf(s) === 'keep' && !st.unsellable({ speciesId: s.id }) && !ids.has(s.id));
+  ok(!missed.length && L.length > 100, `nothing the stall buys is left off (${L.length} species)`, missed.map((s) => s.id));
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

@@ -2,8 +2,9 @@
 // createMarket({ scene, world, state, camera, boat }) -> { update(dt, player), open(), close(), isOpen, stall, price(item), todayMult(id) }
 import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
-import { SPECIES, weightOf } from './sealife.js';
+import { ALL_SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
+import { canBag } from './fight.js';   // what can be kept at all (release-only and aquarium fish never reach the bag)
 import { LIVE_BONUS } from './galley.js';
 import { visibleTabs, noteVisit, unlockAllTabs } from './market-tabs-rules.js';   // which tabs a new player sees
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -33,7 +34,10 @@ const SWING = 0.15;                              // daily price swing: +/- 15% p
 const SELL_FROM_HOLD_RADIUS = 30;                // m from the dock
 const WALK_AWAY = 5;                             // m: the panel closes beyond this
 
-const BONY = SPECIES.filter((s) => s.family === 'bony' && !s.protect);   // protected fish are not for sale
+/** Phase 14 (B-01): the species on the Price list are the ones this market buys: any that can be kept in the bag (fight.js canBag:
+ *  not protected, release-only or aquarium) and that the stall does not refuse (cooking.js state.unsellable). Crabs, lobsters and
+ *  squid from the pots are on it; clownfish, morays and sharks, which are measured and let go, are not. */
+export const priceListSpecies = (unsellable = null) => ALL_SPECIES.filter((s) => !s.protect && canBag(s) && !(unsellable && unsellable({ speciesId: s.id })));
 const typicalKg = (sp) => weightOf(sp, sp.length);
 
 // What each upgrade improves, in plain words: [label, stat, kind]
@@ -60,7 +64,8 @@ export function todayMultOf(id, day) {
 export function createMarket({ scene, world, state, camera, boat }) {
   // ---- prices -------------------------------------------------------------------------------
   const todayMult = (id, day = state.g.day) => todayMultOf(id, day);
-  function bestSpeciesToday() { let best = null, bm = -1; for (const sp of BONY) { const m = todayMult(sp.id); if (m > bm) { bm = m; best = sp.id; } } return best; }
+  let listed = null; const BOUGHT = () => (listed ||= priceListSpecies(state.unsellable));   // after cooking.js has set state.unsellable
+  function bestSpeciesToday() { let best = null, bm = -1; for (const sp of BOUGHT()) { const m = todayMult(sp.id); if (m > bm) { bm = m; best = sp.id; } } return best; }
   const priceOf = (item) => {
     const p = PRICES[item.speciesId] ?? FALLBACK_PRICE;
     // a fish alive in the boat's livewell sells for a fifth more (galley.js LIVE_BONUS)
@@ -304,7 +309,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function renderPrices() {
     const best = bestSpeciesToday();
     let h = `<p class="twm-hint top">Today is day ${state.g.day}. Prices change a little every day. A fish loses value as it gets old: it is at full price for half a day, then drops to 40% over two days.</p><div class="twm-rows">`;
-    for (const sp of BONY) {
+    for (const sp of BOUGHT()) {
       const p = PRICES[sp.id] ?? FALLBACK_PRICE, m = todayMult(sp.id), pct = Math.round((m - 1) * 100), kg = typicalKg(sp);
       const typical = Math.max(1, Math.round((p.base + p.perKg * kg) * m));
       h += `<div class="twm-row${sp.id === best ? ' best' : ''}"><div class="twm-name"><b>${esc(sp.name)}</b> ${sp.id === best ? '<em>Today\'s best price</em>' : ''}
