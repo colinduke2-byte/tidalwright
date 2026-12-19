@@ -4054,3 +4054,13 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 - Not done: ladders.js reads only the centred boxes, so a ladder head can still be planned beside a fitted part (the move
   agent's file); B2-08 and B2-12 are design notes for the lead (fewer slots shown, or ship parts to fill them).
 - Owed on Colin's PC: walking a fitted cutter and the catamaran's hulls, and the camera beside a part.
+
+## Phase 14: boats review 2, group C (wip/p14-boatsC)
+- B2-09: the catamaran's rudders now differ at every level (fleet.js `buildCatRudders`): 1 a broader blade with an iron end
+  plate; 2 adds bronze straps across the blade and a brass cap on each stock; 3 a broader blade again with a balance ahead of
+  the stock and a wide bronze end plate. `levels.mjs 8` reports every part and level changing the model.
+- B2-06 (ship.js half): a ship's deck gear is cut to her: `partK` on the brigantine (1.4) and the barque (1.8) scales the
+  livewell, the ice chest, the crane and the signal gun at every level in `buildUpgradeParts` and `buildPartTiers`. The tanks
+  keep their aft end at z -2.03 and stop 4 cm short of the smoker (`shipTankFore`); the crane's post still stops under the
+  booms, so only its jib, drum and hook grow. Every other boat draws exactly as before (bounds identical). parts2.js (group A)
+  can read the same `G.partK`.

@@ -2283,8 +2283,12 @@ function buildSmackGear(B, D, G) {
 // B: the hull batch (always drawn), D: the detail batch (near only), glass: [x, y, z, kind] lit with the lantern.
 // Nothing stands where a boom sweeps (boomCeiling), and the transom keeps her name in sight: the ladder hangs to port of
 // it, the wind vane to starboard.
+// How far forward a ship's (G.partK) livewell or ice chest may reach on her side deck: 4 cm short of the smoker's foot (galley.js
+// puts it at z -0.74 on the port side deck, or at G.smoker).
+const shipTankFore = (G) => (G.smoker ? G.smoker.z : -0.74) - 0.38;
 function buildUpgradeParts(B, D, G, up, glass) {
   const dy = deckHeight, bq = beamAt(-3.05 + sternD()), ry = sheerAt(-3.05 + sternD()) + TAFF[G.tier], M0 = unitMatrix(G.masts[0]), t = G.like ?? G.tier, dk = HL.dk;
+  const pk = G.partK || 1;   // the deck gear's size on this boat (a ship's livewell, ice chest, crane and signal gun are cut to her: brig.js, barque.js)
   const plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;   // the name plate's ends (x)
   const vx = t >= 2 ? -(halfBreadth(HL.stern, sheerAt(HL.stern) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);   // the wind vane's tower: clear of the name from either quarter (and of the schooners' ensign)
   if (up.keel) { B.tag('keel'); D.tag('keel');   // ballast: a lead shoe under the keel
@@ -2348,13 +2352,15 @@ function buildUpgradeParts(B, D, G, up, glass) {
     const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.51];   // (the sloop: clear of the helm's feet and the foot grating, whose front edge is at z -1.48)
     const bn = ze.map((q) => cockpitBench(G, KIT, q)); if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat, against its backrest)
     const e = Math.min(...ze.map(deckEdge)) - (G.barque ? 0.17 : 0.06) - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };   // (the barque: her counter's bulwark, drawn station to station, stands inside the curve there)
+    // (a ship's longer tank or chest keeps its aft end where buildPartTiers's do and stops short of the smoker forward of it)
+    const shipTank = (z0, dz) => { if (pk <= 1) return [z0, dz]; const zf = Math.min(-2.03 + dz, shipTankFore(G)); return [(zf - 2.03) / 2, zf + 2.03]; };
     if (up.livewell) { B.tag('livewell'); D.tag('livewell');
-      const [xo, y, zc, ww = 0.36] = fit(0.44), dz = t ? 0.62 : 0.5;
-      B.box(ww, 0.34, dz, '#2a7fa6', xo, y + 0.17, zc); B.box(ww + 0.03, 0.04, dz + 0.03, '#f4f1ea', xo, y + 0.36, zc); D.box(ww * 0.45, 0.012, dz * 0.48, '#7fd3e8', xo, y + 0.385, zc);
-      D.rod(V(xo, y + 0.3, zc + dz / 2), V(xo, y + 0.02, zc + dz / 2 + 0.14), 0.014, 0.014, C.dark, 4); }
+      const [xo, y, z0, ww = 0.36] = fit(0.44 * pk), [zc, dz] = shipTank(z0, (t ? 0.62 : 0.5) * pk);
+      B.box(ww, 0.34 * pk, dz, '#2a7fa6', xo, y + 0.17 * pk, zc); B.box(ww + 0.03 * pk, 0.04 * pk, dz + 0.03 * pk, '#f4f1ea', xo, y + 0.36 * pk, zc); D.box(ww * 0.45, 0.012, dz * 0.48, '#7fd3e8', xo, y + 0.385 * pk, zc);
+      D.rod(V(xo, y + 0.3 * pk, zc + dz / 2), V(xo, y + 0.02, zc + dz / 2 + 0.14 * pk), 0.014 * pk, 0.014 * pk, C.dark, 4); }
     if (up.icebox) { B.tag('icebox'); D.tag('icebox');
-      const [xo, y, zc, ww = 0.36] = fit(0.46), dz = t ? 0.72 : 0.5;
-      B.box(ww, 0.36, dz, '#f4f1ea', -xo, y + 0.18, zc); B.box(ww + 0.03, 0.06, dz + 0.03, '#2f5d8a', -xo, y + 0.39, zc); D.box(0.2, 0.03, 0.04, C.metal, -xo, y + 0.435, zc); }
+      const [xo, y, z0, ww = 0.36] = fit(0.46 * pk), [zc, dz] = shipTank(z0, (t ? 0.72 : 0.5) * pk);
+      B.box(ww, 0.36 * pk, dz, '#f4f1ea', -xo, y + 0.18 * pk, zc); B.box(ww + 0.03 * pk, 0.06 * pk, dz + 0.03 * pk, '#2f5d8a', -xo, y + 0.39 * pk, zc); D.box(0.2 * pk, 0.03 * pk, 0.04 * pk, C.metal, -xo, y + 0.435 * pk, zc); }
   }
   if (up.sonar) { B.tag('sonar'); D.tag('sonar');   // a sounder on a bracket by the helm, its transducer under the counter
     // on the starboard coaming top, forward of the helmsman (sonarAt)
@@ -2366,12 +2372,12 @@ function buildUpgradeParts(B, D, G, up, glass) {
   }
   if (up.crane) { B.tag('crane'); D.tag('crane');   // a davit at the starboard rail: post, jib, tackle and hook, below every boom's sweep
     const z = t ? -0.2 : -0.3, inb = t < 2, x = -(beamAt(z) - (inb ? 0.16 : 0.08)), y = inb ? dy(z) : sheerAt(z);
-    const cd = G.craneDrop || 0, xe = x - 1.15, top = Math.min(y + 1.75, boomCeiling(G, x, z) - 0.05 - cd), ye = Math.min(top + 0.3, boomCeiling(G, xe, z) - 0.05 - cd);   // (craneDrop: a boom set higher than the crane was cut for, so its brace still clears the rails)
-    B.rod(V(x, y - 0.05, z), V(x, top, z), 0.05, 0.042, CRANE, 6, true); B.rod(V(x, top - 0.05, z), V(xe, ye, z), 0.042, 0.03, CRANE, 6, true);
-    const mid = Math.max(y + 0.35, top - 0.75);
-    B.rod(V(x, mid, z), V(x - 0.6, lerp(top - 0.05, ye, 0.6 / 1.15) - 0.03, z), 0.02, 0.02, CRANE, 4); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 8), C.dark, B.at(x + 0.12, Math.min(y + 0.55, top - 0.2), z, Math.PI / 2, 0, 0));
-    D.rod(V(xe + 0.05, ye - 0.03, z), V(xe + 0.05, y - 0.1, z), 0.01, 0.01, C.rope, 3); D.geo(new THREE.TorusGeometry(0.06, 0.018, 4, 8, Math.PI * 1.4), C.metal, D.at(xe + 0.05, y - 0.18, z));
-    B.box(0.14, 0.06, 0.14, C.dark, x, y, z);
+    const cd = G.craneDrop || 0, xe = x - 1.15 * pk, top = Math.min(y + 1.75 * pk, boomCeiling(G, x, z) - 0.05 - cd), ye = Math.min(top + 0.3 * pk, boomCeiling(G, xe, z) - 0.05 - cd);   // (craneDrop: a boom set higher than the crane was cut for, so its brace still clears the rails)
+    B.rod(V(x, y - 0.05, z), V(x, top, z), 0.05 * pk, 0.042 * pk, CRANE, 6, true); B.rod(V(x, top - 0.05 * pk, z), V(xe, ye, z), 0.042 * pk, 0.03 * pk, CRANE, 6, true);
+    const mid = Math.max(y + 0.35 * pk, top - 0.75 * pk);
+    B.rod(V(x, mid, z), V(x - 0.6 * pk, lerp(top - 0.05 * pk, ye, 0.6 / 1.15) - 0.03 * pk, z), 0.02 * pk, 0.02 * pk, CRANE, 4); B.geo(new THREE.CylinderGeometry(0.09 * pk, 0.09 * pk, 0.14 * pk, 8), C.dark, B.at(x + 0.12 * pk, Math.min(y + 0.55 * pk, top - 0.2 * pk), z, Math.PI / 2, 0, 0));
+    D.rod(V(xe + 0.05 * pk, ye - 0.03, z), V(xe + 0.05 * pk, y - 0.1 * pk, z), 0.01 * pk, 0.01 * pk, C.rope, 3); D.geo(new THREE.TorusGeometry(0.06 * pk, 0.018 * pk, 4, 8, Math.PI * 1.4), C.metal, D.at(xe + 0.05 * pk, y - 0.18 * pk, z));
+    B.box(0.14 * pk, 0.06 * pk, 0.14 * pk, C.dark, x, y, z);
   }
   if (up.lights) { B.tag('lights'); D.tag('lights');   // deck lanterns: one under the port spreader, one under the bowsprit; glass shares the stern lantern's light
     if (G.gaff) {   // gaff rig: a lantern lashed in the mizzen's forward shrouds on each side
@@ -2407,11 +2413,11 @@ function buildUpgradeParts(B, D, G, up, glass) {
       B.geo(new THREE.CylinderGeometry(0.04, 0.04, ph, 6), C.dark, B.at(px, y - 0.02 + ph / 2, fz)); B.geo(new THREE.CylinderGeometry(0.03, 0.09, 0.07, 6), C.dark, B.at(px, y + ph + 0.01, fz)); }
   }
   if (up.signal) { B.tag('signal'); D.tag('signal');   // a brass signal gun on a swivel on the port quarter, pointing out over the side
-    const z = -2.7, onCap = t >= 2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72 + sheerAt(z) - sheer0(z);   // (over the lifelines, which follow her sheer)
-    B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03, 0.025, C.metal, 5, true);
-    const a = V(x - 0.14, y + hp + 0.02, z + 0.07), b = V(x + 0.36, y + hp + 0.16, z - 0.18);
-    B.rod(a, b, 0.06, 0.042, C.brass, 8, true); B.geo(new THREE.SphereGeometry(0.065, 7, 5), C.brass, B.at(a.x - 0.01, a.y, a.z + 0.005));
-    B.geo(new THREE.TorusGeometry(0.05, 0.016, 5, 8), C.brass, B.at(b.x - 0.005, b.y - 0.002, b.z + 0.003, 0, Math.atan2(b.x - a.x, b.z - a.z), 0, 1, 1, 1));
+    const z = -2.7, onCap = t >= 2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 * pk : 0.72 + sheerAt(z) - sheer0(z);   // (over the lifelines, which follow her sheer)
+    B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03 * pk, 0.025 * pk, C.metal, 5, true);
+    const a = V(x - 0.14 * pk, y + hp + 0.02 * pk, z + 0.07 * pk), b = V(x + 0.36 * pk, y + hp + 0.16 * pk, z - 0.18 * pk);
+    B.rod(a, b, 0.06 * pk, 0.042 * pk, C.brass, 8, true); B.geo(new THREE.SphereGeometry(0.065 * pk, 7, 5), C.brass, B.at(a.x - 0.01 * pk, a.y, a.z + 0.005 * pk));
+    B.geo(new THREE.TorusGeometry(0.05 * pk, 0.016 * pk, 5, 8), C.brass, B.at(b.x - 0.005 * pk, b.y - 0.002 * pk, b.z + 0.003 * pk, 0, Math.atan2(b.x - a.x, b.z - a.z), 0, 1, 1, 1));
   }
   if (up.nest) { B.tag('nest'); D.tag('nest');   // a crow's nest on the tallest mast: two curved fronts either side of the stays, open aft where the sail runs
     let m = G.masts[0]; for (const q of G.masts) if (q.top > m.top) m = q;
@@ -3339,7 +3345,7 @@ function transomPlan(G) {
 }
 
 function buildPartTiers(B, D, G, up, glass) {
-  const dy = deckHeight, dk = HL.dk, lv = (k) => up[k] | 0, flush = !G.bul;   // flush: the sloop's deck, with no bulwark
+  const dy = deckHeight, dk = HL.dk, lv = (k) => up[k] | 0, flush = !G.bul, pk = G.partK || 1;   // flush: the sloop's deck, with no bulwark (pk: a ship's deck gear is cut to her, as buildUpgradeParts's is)
   const TP = transomPlan(G);
 
   if (lv('keel') > 1) { B.tag('keel'); D.tag('keel');   // deep keel: a longer and deeper fin; bulb keel: the lead in a faired bulb at its foot
@@ -3412,25 +3418,25 @@ function buildPartTiers(B, D, G, up, glass) {
 
   { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones
     const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.51 + (dz - 0.5) / 2, 0.36, dz];   // (the aft face stays 0.26 m forward of z, clear of the helm's foot grating: the feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
-      const za = Math.max(z - dz / 2, -2.03), zf = z + dz / 2, zc = (za + zf) / 2, d = zf - za;   // (a long chest keeps its aft end 0.12 m forward of the seated helmsman's group at z -2.15: his hip and elbow reach out over the bench; its forward end stays put)
+      const za = Math.max(z - dz / 2, -2.03), zf = pk > 1 ? Math.min(z + dz / 2, shipTankFore(G)) : z + dz / 2, zc = (za + zf) / 2, d = zf - za;   // (a long chest keeps its aft end 0.12 m forward of the seated helmsman's group at z -2.15: his hip and elbow reach out over the bench; its forward end stays put)
       const bn = [cockpitBench(G, KIT, za), cockpitBench(G, KIT, zf)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, zc, ww, d]; }   // (on the cockpit seat)
       const e = Math.min(deckEdge(za), deckEdge(zf)) - (G.barque ? 0.17 : 0.06) - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(zc), zc, ww, d]; };   // (the barque: 4 cm more, her bulwark leans out and the lid and rim brushed its inner face)
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
-      const best = lv('livewell') > 2, dz0 = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww, dz] = fit(0.48, dz0);
+      const best = lv('livewell') > 2, dz0 = flush ? (best ? 0.56 : 0.52) : (best ? 0.95 : 0.8) * pk, h = (best ? 0.42 : 0.38) * pk, [xo, y, zc, ww, dz] = fit(0.48 * pk, dz0);
       B.box(ww, h, dz, best ? C.trim : '#2a7fa6', xo, y + h / 2, zc);
       B.box(ww + 0.035, 0.045, dz + 0.035, best ? C.margin : '#f4f1ea', xo, y + h + 0.02, zc); D.box(ww * 0.6, 0.012, dz * 0.62, '#7fd3e8', xo, y + h + 0.046, zc);
       for (const u of best ? [0.22, 0.78] : []) B.box(ww + 0.016, 0.035, dz + 0.016, BRONZE, xo, y + h * u, zc);                     // bronze bands
-      if (!best) for (const sx of [1, -1]) for (const sz of [1, -1]) B.box(0.03, h, 0.03, C.brass, xo + sx * (ww / 2 - 0.006), y + h / 2, zc + sz * (dz / 2 - 0.006));   // brass corners
-      const px = xo, pz = zc + dz / 2 - 0.09, col = best ? BRONZE : C.dark;                                                            // the pipe that keeps the water moving
-      D.rod(V(px, y + h + 0.03, pz), V(px, y + h + 0.3, pz), 0.02, 0.02, col, 5, true); D.rod(V(px, y + h + 0.29, pz), V(px, y + h + 0.25, pz - 0.16), 0.016, 0.016, col, 5, true);
-      if (best) { D.box(0.03, 0.03, 0.2, C.brass, px, y + h + 0.312, pz + 0.07); D.geo(new THREE.SphereGeometry(0.03, 6, 4), C.dark, D.at(px, y + h + 0.312, pz + 0.17)); }   // pump handle
+      if (!best) for (const sx of [1, -1]) for (const sz of [1, -1]) B.box(0.03 * pk, h, 0.03 * pk, C.brass, xo + sx * (ww / 2 - 0.006), y + h / 2, zc + sz * (dz / 2 - 0.006));   // brass corners
+      const px = xo, pz = zc + dz / 2 - 0.09 * pk, col = best ? BRONZE : C.dark;                                                            // the pipe that keeps the water moving
+      D.rod(V(px, y + h + 0.03, pz), V(px, y + h + 0.3 * pk, pz), 0.02 * pk, 0.02 * pk, col, 5, true); D.rod(V(px, y + h + 0.29 * pk, pz), V(px, y + h + 0.25 * pk, pz - 0.16 * pk), 0.016 * pk, 0.016 * pk, col, 5, true);
+      if (best) { D.box(0.03 * pk, 0.03 * pk, 0.2 * pk, C.brass, px, y + h + 0.312 * pk, pz + 0.07 * pk); D.geo(new THREE.SphereGeometry(0.03 * pk, 6, 4), C.dark, D.at(px, y + h + 0.312 * pk, pz + 0.17 * pk)); }   // pump handle
     }
     if (lv('icebox') > 1) { B.tag('icebox'); D.tag('icebox');   // insulated fish box: a longer chest with brass latches and rope handles; ice room chest: teak-clad, bronze-strapped, with two hatches
-      const best = lv('icebox') > 2, dz0 = flush ? (best ? 0.52 : 0.5) : best ? 0.95 : 0.8, h = best ? 0.44 : 0.4, [xo, y, zc, ww, dz] = fit(0.5, dz0), x = -xo;
-      B.box(ww, h, dz, best ? C.trim : '#f4f1ea', x, y + h / 2, zc); B.box(ww + 0.035, 0.07, dz + 0.035, best ? '#f4f1ea' : '#2f5d8a', x, y + h + 0.035, zc);
-      if (best) { for (const sz of [1, -1]) { B.box(ww + 0.016, h + 0.02, 0.05, BRONZE, x, y + h / 2, zc + sz * dz * 0.27); D.box(ww * 0.7, 0.02, dz * 0.36, '#2f5d8a', x, y + h + 0.078, zc + sz * dz * 0.23); } }
-      for (const sz of [1, -1]) D.box(0.02, 0.07, 0.05, best ? BRONZE : C.brass, x + ww / 2 + 0.019, y + h - 0.02, zc + sz * dz * 0.27);   // latches, toward the cockpit
-      for (const sz of [1, -1]) D.geo(new THREE.TorusGeometry(0.06, 0.012, 4, 8, Math.PI), C.rope, D.at(x, y + h * 0.62, zc + sz * (dz / 2 + 0.006), Math.PI, 0, 0));      // rope handles
+      const best = lv('icebox') > 2, dz0 = flush ? (best ? 0.52 : 0.5) : (best ? 0.95 : 0.8) * pk, h = (best ? 0.44 : 0.4) * pk, [xo, y, zc, ww, dz] = fit(0.5 * pk, dz0), x = -xo;
+      B.box(ww, h, dz, best ? C.trim : '#f4f1ea', x, y + h / 2, zc); B.box(ww + 0.035 * pk, 0.07 * pk, dz + 0.035 * pk, best ? '#f4f1ea' : '#2f5d8a', x, y + h + 0.035 * pk, zc);
+      if (best) { for (const sz of [1, -1]) { B.box(ww + 0.016 * pk, h + 0.02 * pk, 0.05 * pk, BRONZE, x, y + h / 2, zc + sz * dz * 0.27); D.box(ww * 0.7, 0.02 * pk, dz * 0.36, '#2f5d8a', x, y + h + 0.078 * pk, zc + sz * dz * 0.23); } }
+      for (const sz of [1, -1]) D.box(0.02 * pk, 0.07 * pk, 0.05 * pk, best ? BRONZE : C.brass, x + ww / 2 + 0.019 * pk, y + h - 0.02 * pk, zc + sz * dz * 0.27);   // latches, toward the cockpit
+      for (const sz of [1, -1]) D.geo(new THREE.TorusGeometry(0.06 * pk, 0.012 * pk, 4, 8, Math.PI), C.rope, D.at(x, y + h * 0.62, zc + sz * (dz / 2 + 0.006 * pk), Math.PI, 0, 0));      // rope handles
     }
   }
 
@@ -3478,15 +3484,15 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('signal') > 1) { B.tag('signal'); D.tag('signal');   // a longer brass gun for the long-range flares; the best is a heavy bronze gun with reinforcing rings
-    const best = lv('signal') > 2, col = best ? BRONZE : C.brass, k = best ? 1.28 : 1.08, len = best ? 1.3 : 1.35;
-    const z = -2.7, onCap = (G.bul || 0) > 0.2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72 + sheerAt(z) - sheer0(z);   // (over the lifelines, which follow her sheer)
-    B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03 * k, 0.026 * k, C.metal, 6, true); B.geo(new THREE.CylinderGeometry(0.05 * k, 0.05 * k, 0.03, 8), C.metal, B.at(x, y + hp - 0.012, z));
-    const a = V(x - 0.14, y + hp + 0.02 * k, z + 0.07), b = a.clone().lerp(V(x + 0.36, y + hp + 0.16, z - 0.18), len), ry = Math.atan2(b.x - a.x, b.z - a.z);
-    B.rod(a, b, 0.06 * k, 0.042 * k, col, 9, true); B.geo(new THREE.SphereGeometry(0.066 * k, 7, 5), col, B.at(a.x - 0.012, a.y, a.z + 0.006));
+    const best = lv('signal') > 2, col = best ? BRONZE : C.brass, k = (best ? 1.28 : 1.08) * pk, len = best ? 1.3 : 1.35;
+    const z = -2.7, onCap = (G.bul || 0) > 0.2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 * pk : 0.72 + sheerAt(z) - sheer0(z);   // (over the lifelines, which follow her sheer)
+    B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03 * k, 0.026 * k, C.metal, 6, true); B.geo(new THREE.CylinderGeometry(0.05 * k, 0.05 * k, 0.03 * pk, 8), C.metal, B.at(x, y + hp - 0.012 * pk, z));
+    const a = V(x - 0.14 * pk, y + hp + 0.02 * k, z + 0.07 * pk), b = a.clone().lerp(V(x + 0.36 * pk, y + hp + 0.16 * pk, z - 0.18 * pk), len), ry = Math.atan2(b.x - a.x, b.z - a.z);
+    B.rod(a, b, 0.06 * k, 0.042 * k, col, 9, true); B.geo(new THREE.SphereGeometry(0.066 * k, 7, 5), col, B.at(a.x - 0.012 * pk, a.y, a.z + 0.006 * pk));
     const ring = (u, r, tube) => { const p = a.clone().lerp(b, u); B.geo(new THREE.TorusGeometry(r, tube, 5, 10), best ? C.brass : col, B.at(p.x, p.y, p.z, 0, ry, 0)); };
     ring(0.995, 0.052 * k, 0.017 * k); ring(0.42, 0.058 * k, 0.012 * k);
     if (best) { ring(0.12, 0.066 * k, 0.012 * k); ring(0.72, 0.052 * k, 0.012 * k); }
-    D.rod(V(a.x - 0.05, a.y + 0.02, a.z + 0.025), V(x - 0.05, y + hp * 0.45, z + 0.02), 0.006, 0.006, C.rope, 3);   // the firing lanyard
+    D.rod(V(a.x - 0.05 * pk, a.y + 0.02 * pk, a.z + 0.025 * pk), V(x - 0.05 * pk, y + hp * 0.45, z + 0.02 * pk), 0.006 * pk, 0.006 * pk, C.rope, 3);   // the firing lanyard
   }
 
   if (lv('nest') > 1) { B.tag('nest'); D.tag('nest');   // the lookout's top: a deeper barrel with a guard rail; the best is brass-bound, on braces, with a spyglass on the rail

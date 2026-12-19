@@ -480,9 +480,12 @@ export function buildCatDeck(B, D, G, K, glass) {
 // bar across the boat joining the two tillers' ends; the helm's own tiller (ship.js) is pinned to the bar's middle, so as it
 // swings the bar slides across and turns both rudders. All of it is one skinned mesh (one draw call): a bone for each rudder
 // and one for the bar. Returns [steer] with .triangles: ship.js drawExtraRig sets steer.rotation.y to the helm's tiller angle
-// (no allocation: the setter only moves the bones). lv: the rudder part's level (a broader blade, an end plate).
+// (no allocation: the setter only moves the bones). lv: the rudder part's level, as the monohulls' (ship.js buildRudderTier): 1 a
+// broader blade with an iron end plate; 2 bronze straps across the blade and a brass cap on the stock; 3 a broader blade again
+// with a balance ahead of the stock and a wide bronze end plate.
 export function buildCatRudders(G, K, material, add, lv) {
-  const { V, C } = K, T = FLEET.cat, R = T.rudder, B = K.makeBatch(), rw = lv ? 1.3 : 1, top = R.top, La = R.bar - R.z;
+  const { V, C } = K, T = FLEET.cat, R = T.rudder, B = K.makeBatch(), rw = lv > 2 ? 1.45 : lv ? 1.3 : 1, top = R.top, La = R.bar - R.z;
+  const BRONZE = '#a8763a', yf = -0.1 - R.deep, zc = -R.wide * rw / 2 + 0.06;   // (the blade's foot and the middle of its chord)
   const at = (x, y, z) => B.xform(new THREE.Matrix4().makeTranslation(x, y, z));
   const ends = [];
   for (const sx of [1, -1]) {
@@ -490,7 +493,10 @@ export function buildCatRudders(G, K, material, add, lv) {
     B.box(0.07, top + 0.4, 0.09, C.trim, 0, (top - 0.4) / 2, 0);                                              // the stock, up past the deck
     B.box(0.05, R.deep, R.wide * rw, lv ? C.bottom : C.trim, 0, -0.1 - R.deep / 2, -R.wide * rw / 2 + 0.06);
     B.box(0.06, 0.05, R.wide * rw, C.trim, 0, -0.1, -R.wide * rw / 2 + 0.06);                                  // the blade's head
-    if (lv) B.box(0.09, 0.03, R.wide * rw + 0.04, lv > 2 ? '#a8763a' : C.metal, 0, -0.1 - R.deep, -R.wide * rw / 2 + 0.06);
+    if (lv) B.box(lv > 2 ? 0.15 : 0.09, 0.03, R.wide * rw + (lv > 2 ? 0.2 : 0.04), lv > 2 ? BRONZE : C.metal, 0, yf, zc + (lv > 2 ? 0.07 : 0));   // the end plate (the best runs forward under the balance)
+    if (lv > 1) { for (const u of [0.28, 0.55, 0.82]) B.box(0.064, 0.035, R.wide * rw + 0.02, BRONZE, 0, -0.1 - R.deep * u, zc);   // bronze straps across the blade
+      B.box(0.1, 0.035, 0.12, C.brass, 0, top + 0.02, 0); }                                                                         // a cap on the stock's head
+    if (lv > 2) B.box(0.045, R.deep * 0.55, 0.13, C.bottom, 0, yf + R.deep * 0.275 + 0.015, 0.11);                   // the balance, ahead of the stock
     for (const y of [-0.02, -0.3, 0.3]) B.box(0.085, 0.035, 0.16, C.metal, 0, y, 0.03);                        // pintle straps
     B.box(0.1, 0.08, 0.12, C.metal, 0, top - 0.04, 0);                                                         // the tiller's iron head
     B.rod(V(0, top - 0.04, 0.04), V(0, top + 0.03, La - 0.04), 0.03, 0.022, C.trim, 5, true);                // its tiller
