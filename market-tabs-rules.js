@@ -16,11 +16,34 @@ export const STAGE = {
   3: { visits: 4, caught: 25 },
 };
 export const STAGE_OF = {
-  boatstores: 1, spear: 1, pantry: 1, trade: 1,
+  boatstores: 1, spear: 1, pantry: 1, trade: 1, sailhold: 1,
   charts: 2, dive: 2, shore: 2, camera: 2, register: 2,
   pet: 3, lamps: 3, 'lamp-oil': 3, salvage: 3,
 };
 export const TAB_IDS = [...ESSENTIAL, ...Object.keys(STAGE_OF)];
+
+// Phase 14 (shops review SH-03): the tabs sit in five groups, a row of groups with the group's own tabs beneath, so no strip holds
+// more than five. GROUP_OF names each tab's group and its place in it; a tab this file does not know goes at the end of 'more'.
+export const GROUPS = ['sell', 'fishing', 'diving', 'boat', 'more'];
+export const GROUP_TABS = {
+  sell: ['sell', 'prices', 'register', 'trade', 'salvage'],
+  fishing: ['upgrades', 'tackle', 'shore'],
+  diving: ['dive', 'spear', 'lamps', 'camera'],
+  boat: ['sailhold', 'boatstores', 'charts', 'yard'],
+  more: ['pantry', 'pet', 'lamp-oil'],
+};
+export const GROUP_OF = Object.fromEntries(Object.entries(GROUP_TABS).flatMap(([g, ids]) => ids.map((id) => [id, g])));
+export const groupOf = (id) => GROUP_OF[id] || 'more';
+/** The visible tab ids sorted into their groups: [[group, [ids in the group's order]], ...], empty groups left out. */
+export function grouped(ids) {
+  const rank = (id) => { const g = groupOf(id), i = (GROUP_TABS[g] || []).indexOf(id); return i < 0 ? 99 : i; };
+  const out = [];
+  for (const g of GROUPS) {
+    const mine = ids.filter((id) => groupOf(id) === g).sort((a, b) => rank(a) - rank(b) || ids.indexOf(a) - ids.indexOf(b));
+    if (mine.length) out.push([g, mine]);
+  }
+  return out;
+}
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 /** True when a saved value holds something: a non-zero number, true, text, or a list or object with something in it. */
@@ -35,6 +58,7 @@ const upg = (g, k) => (isObj(g.upgrades) ? +g.upgrades[k] || 0 : 0);
 /** What the player owns or has under way in each tab (never hidden once true). */
 export const OWNED = {
   boatstores: (g) => filled(g.dmg && g.dmg.kits),
+  sailhold: (g) => upg(g, 'sails') > 0 || upg(g, 'hold') > 0,
   trade: (g) => !!g.economy && (filled(g.economy.cargo) || filled(g.economy.booked) || filled(g.economy.done) || filled(g.economy.keeps)),
   spear: (g) => upg(g, 'spear') > 0 || (isObj(g.spearKit) && (filled(g.spearKit.float) || Object.keys(isObj(g.spearKit.tips) ? g.spearKit.tips : {}).some((k) => k !== 'flopper' && g.spearKit.tips[k]))),
   'lamp-oil': (g) => !!g.light && (filled(g.light.p) || filled(g.light.door) || filled(g.light.lit) || filled(g.light.paid) || filled(g.light.seen)),

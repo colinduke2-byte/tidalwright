@@ -7,7 +7,11 @@ import { ALL_SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { canBag } from './fight.js';   // what can be kept at all (release-only and aquarium fish never reach the bag)
 import { LIVE_BONUS } from './galley.js';
-import { visibleTabs, noteVisit, unlockAllTabs } from './market-tabs-rules.js';   // which tabs a new player sees
+import { visibleTabs, noteVisit, unlockAllTabs, grouped, groupOf } from './market-tabs-rules.js';   // which tabs a new player sees, and their groups
+import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins } from './shop-ui.js';   // Phase 14: the shared shop pieces
+import { MARKET_TEXT as MT } from './shop-text.js';
+import { POSTER_BY, supplyMult } from './cooking.js';   // Phase 14 (SH-05, SH-24): the posters' orders, and how much the market has of a fish
+import { DAY_SECONDS } from './state.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { FIND_PRICES as CORAL_FINDS } from './regions/coral/trade.js';   // Phase 12 (2.4): what the far coral chain's stall sells (data only)
@@ -40,6 +44,23 @@ const WALK_AWAY = 5;                             // m: the panel closes beyond t
  *  squid from the pots are on it; clownfish, morays and sharks, which are measured and let go, are not. */
 export const priceListSpecies = (unsellable = null) => ALL_SPECIES.filter((s) => !s.protect && canBag(s) && !(unsellable && unsellable({ speciesId: s.id })));
 const typicalKg = (sp) => weightOf(sp, sp.length);
+/** A find or treasure (bought at a stall or found diving), not a fish: sold on its own rows, never with "Sell all the fish". */
+export const isFind = (f) => !!f && (!!f.loot || f.method === 'found');
+/** Phase 14 (SH-05): the words for an order or a job that is waiting for this fish or find, or '' when none is. Reads the
+ *  Gullhaven posters taken (state.g.cook.orders.act) and the job boards' jobs (state.g.town.m.act). Pure. */
+export function wantedFor(item, g) {
+  if (!item || !g) return '';
+  const day = g.day | 0, c = g.cook, m = g.town && g.town.m;
+  if (c && c.orders && Array.isArray(c.orders.act)) for (const o of c.orders.act) {
+    const P = o && POSTER_BY[o.id]; if (!P || (o.due != null && o.due < day)) continue;
+    if ((P.want.fish && P.want.fish === item.speciesId) || (P.want.loot && P.want.loot === item.speciesId)) return MT.wantedOrder(P.who);
+  }
+  if (m && Array.isArray(m.act)) for (const j of m.act) {
+    if (!j || (j.due != null && j.due < day)) continue;
+    if ((j.sp && j.sp === item.speciesId) || (j.loot && 'loot-' + j.loot === item.speciesId)) return MT.wantedJob(String(j.title || '').replace(/\.$/, ''));
+  }
+  return '';
+}
 
 // What each upgrade improves, in plain words: [label, stat, kind]
 const IMPROVES = {
@@ -163,11 +184,15 @@ export function createMarket({ scene, world, state, camera, boat }) {
   }
 
   // ---- panel --------------------------------------------------------------------------------
-  injectCss();
+  injectCss(); ensureShopCss();
   const root = el('div', 'twm-root');
   root.innerHTML = '<div class="twm-panel" role="dialog" aria-label="Fish market"></div>';
   const panel = root.firstChild;
-  let isOpen = false, tab = 'sell', note = '', confirmAll = false, unsub = null;
+  let isOpen = false, tab = 'sell', note = '', noteBad = false, confirmAll = false, unsub = null, pricesAll = false, drawnTab = '';
+  const lastInGroup = {};   // the tab last looked at in each group (SH-03): a group button goes back to it
+  const confirm = createConfirm();   // shop-ui.js: purchases of 500 coins or more take a second press (SH-04)
+  let undo = null;   // the last bulk sale, for a short while: { items: [[item, where]], coins, cook, stats, until } (SH-05)
+  const UNDO_MS = 10000;
   // Extra tabs other modules add with market.addTab({ id, label, render() -> html, act(a, data) -> { note, bad } | undefined })
   // (fishing.js adds the tackle shop). Their buttons use data-act values of their own.
   const extraTabs = [];
@@ -175,27 +200,38 @@ export function createMarket({ scene, world, state, camera, boat }) {
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev !== 'wheel' ? undefined : true });
   root.addEventListener('keydown', (e) => e.stopPropagation());
   root.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; }
+    const b = e.target.closest('[data-act]');
+    if (b) {
+      if (b.disabled) return;
+      // another module's tab: a Buy of 500 coins or more waits for a second press (decorateBuys marked it with data-price)
+      if (b.dataset.price && extraTabs.some((x) => x.id === tab)) { if (!confirm.ask(b.dataset.key, +b.dataset.price)) { note = ''; return render(); } }
+      else if (b.dataset.act !== 'buy') confirm.clear();
+      act(b.dataset.act, b.dataset); return;
+    }
     if (e.target === root) close();
   });
-  // While open, swallow game keys (keyup still passes so held keys release). Esc and E close.
+  // While open, swallow game keys (keyup still passes so held keys release). Esc and E close. [ and ] (or Page Up and Page Down)
+  // change tab, the arrow keys walk the buttons (SH-12).
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Escape' && !e.repeat) { close(); e.preventDefault(); } return; }   // typing in a text field (the pet's name): the field gets its keys, the game never does (root stops them)
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
     if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
+    else if (tabStep(e)) { e.preventDefault(); const ids = flatTabs(); const next = stepId(ids, tab, tabStep(e)); if (next !== tab) { act('tab', { tab: next }); panel.querySelector('.twm-tabs button.on')?.focus({ preventScroll: true }); } }
+    else if (/^Arrow(Up|Down|Left|Right)$/.test(e.code)) { e.preventDefault(); walkButtons(panel, e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 1); }
     e.stopImmediatePropagation();
   }, true);
 
   function open() {
     if (isOpen || sleeping) return;
-    isOpen = true; tab = 'sell'; note = ''; confirmAll = false;
+    isOpen = true; tab = 'sell'; note = ''; noteBad = false; confirmAll = false; undo = null; confirm.clear();
     noteVisit(state.g);   // market-tabs-rules.js: visits help unlock the later tabs
     document.body.appendChild(root); render(); state.save();
+    focusFirst(panel, '.twm-tabs button.on');   // SH-12: the keyboard starts on the current tab
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); if (unsub) { unsub(); unsub = null; }
+    if (!isOpen) return; isOpen = false; root.remove(); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
   }
 
   const boatAtDock = () => {
@@ -204,14 +240,16 @@ export function createMarket({ scene, world, state, camera, boat }) {
     return Math.hypot(boat.position.x - dock.x, boat.position.z - z) <= SELL_FROM_HOLD_RADIUS;
   };
 
-  // sale groups: one row per species per place
+  // sale groups: one row per species per place. A find or treasure (not a fish) is marked `find`; a species an order or a job is
+  // waiting for carries `wanted` (the words), and neither goes in "Sell all the fish" (SH-05).
   function groups() {
     const out = [], fromHold = boatAtDock();
     for (const where of fromHold ? ['bag', 'hold'] : ['bag']) {
       const m = new Map();
       for (const f of state.g[where]) {
         if (state.unsellable && state.unsellable(f)) continue;   // cooking.js: release-only fish (the catch register pays for them)
-        let g = m.get(f.speciesId); if (!g) { g = { where, id: f.speciesId, name: f.name, items: [], kg: 0, value: 0, fresh: 0, live: 0 }; m.set(f.speciesId, g); out.push(g); }
+        let g = m.get(f.speciesId);
+        if (!g) { g = { where, id: f.speciesId, name: f.name, items: [], kg: 0, value: 0, fresh: 0, live: 0, find: isFind(f), wanted: wantedFor(f, state.g) }; m.set(f.speciesId, g); out.push(g); }
         if (state.isLive && state.isLive(f)) g.live++;
         g.items.push(f); g.kg += f.weight; g.value += priceOf(f); g.fresh += state.freshness(f);
       }
@@ -219,71 +257,119 @@ export function createMarket({ scene, world, state, camera, boat }) {
     for (const g of out) g.fresh /= g.items.length;
     return out;
   }
-  function sell(items) {
+  function sell(items, { keepUndo = false } = {}) {
     if (!items.length) return;
     let total = 0; for (const f of items) total += priceOf(f);
+    const c = state.g.cook, before = keepUndo ? {
+      items: items.map((f) => [f, state.g.bag.includes(f) ? 'bag' : 'hold']), coins: total,
+      cook: c && c.mk ? JSON.stringify({ mk: c.mk.home ?? null, sold: c.sold ? c.sold.home ?? null : null, rep: c.rep ? c.rep.home ?? null : null }) : null,
+      stats: [state.g.stats.sold ?? 0, state.g.stats.earned ?? 0],
+    } : null;
     state.emit('sold', items, 'home', total);   // cooking.js: moving prices and reputation
     const ids = items.map((f) => f.id), n = state.removeFish(ids);
     state.addMoney(total);
     const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + total;
-    note = `Sold ${n} fish for ${total} coins.`; state.save();
+    const finds = items.filter(isFind).length;
+    note = MT.sold(n, finds === n ? (n === 1 ? 'find' : 'finds') : finds ? 'things' : 'fish', total); noteBad = false;
+    undo = before ? { ...before, until: performance.now() + UNDO_MS } : null;
+    if (undo) setTimeout(() => { if (undo && performance.now() >= undo.until) { undo = null; if (isOpen) render(); } }, UNDO_MS + 50);
+    state.save();
+  }
+  /** Put the last bulk sale back: the catch where it was, the coins out, and the market's supply and reputation as they were. */
+  function undoSale() {
+    const u = undo; undo = null; if (!u || performance.now() > u.until) return;
+    if (state.g.money < u.coins) { note = MT.cannotUndo; noteBad = true; return; }
+    state.addMoney(-u.coins);
+    for (const [f, where] of u.items) if (!state.g.bag.includes(f) && !state.g.hold.includes(f)) state.g[where].push(f);
+    const c = state.g.cook;
+    if (u.cook && c) { const s = JSON.parse(u.cook); for (const k of ['mk', 'sold', 'rep']) { if (!c[k]) continue; if (s[k] == null) delete c[k].home; else c[k].home = s[k]; } }
+    [state.g.stats.sold, state.g.stats.earned] = u.stats;
+    note = MT.undone(u.coins); noteBad = false; state.emit('change'); state.save();
   }
 
   function act(a, d) {
+    if (a !== 'undo' && a !== 'tab' && a !== 'group') undo = null;
     if (a === 'close') return close();
-    if (a === 'tab') { tab = d.tab; note = ''; confirmAll = false; return render(); }
+    if (a === 'tab') { tab = d.tab; lastInGroup[groupOf(tab)] = tab; note = ''; confirmAll = false; confirm.clear(); return render(); }
+    if (a === 'group') { const ids = flatTabs(); const want = lastInGroup[d.group]; tab = want && ids.includes(want) ? want : ids.find((id) => groupOf(id) === d.group) || tab; note = ''; confirmAll = false; confirm.clear(); return render(); }
+    if (a === 'undo') { undoSale(); return render(); }
+    if (a === 'prices-all') { pricesAll = !pricesAll; return render(); }
     if (a === 'sell-one') {
       const g = groups().find((x) => x.where === d.where && x.id === d.id);
-      if (g) { const f = g.items.slice().sort((p, q) => state.freshness(p) - state.freshness(q))[0]; sell([f]); }
+      if (g) sell([leastFreshFirst(g.items, state.freshness)[0]]);
       confirmAll = false; return render();
     }
     if (a === 'sell-group') { const g = groups().find((x) => x.where === d.where && x.id === d.id); if (g) sell(g.items); confirmAll = false; return render(); }
     if (a === 'sell-all') { confirmAll = true; return render(); }
     if (a === 'cancel') { confirmAll = false; return render(); }
-    if (a === 'confirm-all') { sell(groups().flatMap((g) => g.items)); confirmAll = false; return render(); }
-    if (a === 'buy' && d.up) { const r = state.buyUpgrade(d.up); const U = state.UPGRADES[d.up]; note = r.ok ? `Bought: ${U.levels[state.upgradeLevel(d.up)]}.` : r.reason; noteBad = !r.ok; return render(); }
+    if (a === 'confirm-all') { sell(bulk(groups()).items, { keepUndo: true }); confirmAll = false; return render(); }
+    if (a === 'buy' && d.up) {
+      const nx = state.nextUpgrade(d.up);
+      if (nx && state.g.money >= nx.price && !confirm.ask(d.key, nx.price)) { note = ''; return render(); }   // SH-04: a big one waits for the second press
+      const r = state.buyUpgrade(d.up); const U = state.UPGRADES[d.up]; note = r.ok ? `Bought: ${U.levels[state.upgradeLevel(d.up)]}.` : r.reason; noteBad = !r.ok; return render();
+    }
     const xt = extraTabs.find((x) => x.id === tab);
     if (xt && xt.act) { const r = xt.act(a, d); if (r) { note = r.note ?? ''; noteBad = !!r.bad; } return render(); }
   }
-  let noteBad = false;
+  /** What "Sell all the fish" sells: every fish row's fish except those an order or job is waiting for; finds never. */
+  function bulk(gs) {
+    const items = [], kept = []; let coins = 0;
+    for (const g of gs) {
+      if (g.find) continue;
+      for (const f of g.items) { if (g.wanted) kept.push(f); else { items.push(f); coins += priceOf(f); } }
+    }
+    return { items, kept, coins };
+  }
+
+  // The tabs showing now, in group order (market-tabs-rules.js), and their labels.
+  function tabList() { return [['sell', 'Sell'], ['upgrades', MT.tabs.upgrades], ['prices', 'Price list'], ['sailhold', MT.tabs.sailhold], ...extraTabs.map((x) => [x.id, MT.tabs[x.id] || x.label])]; }
+  function shownIds() { return visibleTabs(tabList().map((t) => t[0]), state.g, tab).ids; }
+  function flatTabs() { return grouped(shownIds()).flatMap(([, ids]) => ids); }
 
   function render() {
+    if (!isOpen) return;
     const focusKey = document.activeElement?.dataset?.key;
     const fromHold = boatAtDock();
-    const allTabs = [['sell', 'Sell'], ['upgrades', 'Upgrades'], ['prices', 'Price list'], ...extraTabs.map((x) => [x.id, x.label])];
-    // A new player sees the essentials only; the rest appear as they are earned and then stay (market-tabs-rules.js).
-    const shown = new Set(visibleTabs(allTabs.map((t) => t[0]), state.g, tab).ids);
-    const tabs = allTabs.filter((t) => shown.has(t[0]));
+    const labels = new Map(tabList());
+    // A new player sees the essentials only; the rest appear as they are earned and then stay (market-tabs-rules.js). They sit in
+    // five groups: a row of groups, and under it the tabs of the group in use (SH-03).
+    const gr = grouped(shownIds()), cur = groupOf(tab), inGroup = (gr.find(([g]) => g === cur) || [cur, [tab]])[1];
+    lastInGroup[cur] = tab;
     const xt = extraTabs.find((x) => x.id === tab);
     let body = '';
-    if (tab === 'sell') body = renderSell(fromHold); else if (tab === 'upgrades') body = renderUpgrades(); else if (xt) body = xt.render(); else body = renderPrices();
-    const noteHtml = note ? `<div class="twm-note${noteBad && (tab === 'upgrades' || xt) ? ' bad' : ''}" role="status">${esc(note)}</div>` : '';
-    panel.innerHTML = `<div class="twm-head"><div><b>Fish market</b><span>${esc(state.clockText())}</span></div>
-      <div class="twm-money">${state.g.money} coins</div><button class="twm-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
-      <div class="twm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="t-${k}">${n}</button>`).join('')}</div>
+    if (tab === 'sell') body = renderSell(fromHold); else if (tab === 'upgrades') body = renderUpgrades(['rod', 'bag']); else if (tab === 'sailhold') body = renderUpgrades(['sails', 'hold']); else if (xt) body = xt.render(); else body = renderPrices();
+    const noteHtml = note ? `<div class="twm-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}${undo && tab === 'sell' ? ` <button data-act="undo" data-key="undo">${esc(MT.undo)}</button>` : ''}</div>` : '';
+    keepScroll(panel, '.twm-body', () => {
+      panel.innerHTML = `<div class="twm-head"><div><b>${esc(MT.titles[cur] || MT.titles.sell)}</b><span>${esc(state.clockText())}</span></div>
+      <div class="twm-money">${fmtCoins(state.g.money)} coins</div><button class="twm-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
+      <div class="twm-groups" role="tablist" aria-label="Groups">${gr.map(([g]) => `<button role="tab" aria-selected="${g === cur}" class="${g === cur ? 'on' : ''}" data-act="group" data-group="${g}" data-key="gr-${g}">${esc(MT.groups[g] || g)}</button>`).join('')}<span class="twm-keys">${esc(MT.keysHint)}</span></div>
+      <div class="twm-tabs" role="tablist">${inGroup.map((k) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="t-${k}">${esc(labels.get(k) || k)}</button>`).join('')}</div>
       <div class="twm-body">${body}</div>${noteHtml}`;
+      if (xt) decorateBuys(panel.querySelector('.twm-body'), state.g.money, { confirm });   // SH-06 and SH-04 for the tabs other modules write
+    }, drawnTab === tab);   // SH-08: a click keeps the list where it was; a new tab starts at the top
+    drawnTab = tab;
     if (focusKey) panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
   }
 
   function renderSell(fromHold) {
-    const gs = groups(), best = bestSpeciesToday();
+    const gs = groups(), best = bestSpeciesToday(), fish = gs.filter((g) => !g.find), finds = gs.filter((g) => g.find);
+    const mk = state.g.cook && state.g.cook.mk && state.g.cook.mk.home, now = (state.g.day | 0) + (state.g.time || 0) / DAY_SECONDS;
+    const row = (g) => {
+      const n = g.items.length, mult = todayMult(g.id), pct = Math.round((mult - 1) * 100), sm = g.find || !mk ? 1 : supplyMult(mk, g.id, now);
+      const sub = g.find ? `${fmtKg(g.kg)}` : `${fmtKg(g.kg)} · freshness ${Math.round(g.fresh * 100)}% · today ${pct >= 0 ? '+' : ''}${pct}%${sm < 0.99 ? ` · ${esc(MT.plenty(Math.round((1 - sm) * 100)))}` : ''}${g.live ? ` · ${g.live === n ? 'all' : g.live} alive, +20%` : ''}`;
+      return sellRow({ key: g.where + g.id, name: g.name, n, where: `in the ${g.where === 'bag' ? 'bag' : 'boat hold'}`, sub, tag: g.wanted, value: g.value, best: g.id === best,
+        badge: g.id === best ? 'Today\'s best price' : '', data: { where: g.where, id: g.id } });
+    };
     let h = '';
     if (!gs.length) h += `<p class="twm-empty">You have no fish to sell. Catch some with the rod or the spear, then come back.</p>`;
-    else {
-      h += '<div class="twm-rows">';
-      for (const g of gs) {
-        const k = g.where + g.id, n = g.items.length, mult = todayMult(g.id), pct = Math.round((mult - 1) * 100);
-        h += `<div class="twm-row${g.id === best ? ' best' : ''}"><div class="twm-name"><b>${esc(g.name)}</b> <small>x${n} in the ${g.where === 'bag' ? 'bag' : 'boat hold'}</small>
-          ${g.id === best ? '<em>Today\'s best price</em>' : ''}<span>${fmtKg(g.kg)} · freshness ${Math.round(g.fresh * 100)}% · today ${pct >= 0 ? '+' : ''}${pct}%${g.live ? ` · ${g.live === n ? 'all' : g.live} alive, +20%` : ''}</span></div>
-          <div class="twm-val">${g.value}<small> coins</small></div>
-          <button data-act="sell-one" data-where="${g.where}" data-id="${g.id}" data-key="o-${k}">Sell one</button>
-          <button data-act="sell-group" data-where="${g.where}" data-id="${g.id}" data-key="g-${k}"${n < 2 ? ' hidden' : ''}>Sell all ${n}</button></div>`;
-      }
-      h += '</div>';
-      const total = gs.reduce((a, g) => a + g.value, 0), count = gs.reduce((a, g) => a + g.items.length, 0);
-      if (confirmAll) h += `<div class="twm-confirm"><span>Sell ${count} fish for <b>${total} coins</b>?</span><button class="go" data-act="confirm-all" data-key="ok">Confirm</button><button data-act="cancel" data-key="no">Cancel</button></div>`;
-      else h += `<div class="twm-foot"><span>${count} fish, ${total} coins</span><button class="go" data-act="sell-all" data-key="all">Sell everything</button></div>`;
+    if (fish.length) {
+      h += `<div class="twm-rows">${fish.map(row).join('')}</div>`;
+      const B = bulk(fish);
+      if (!B.items.length) h += `<p class="twm-hint">${esc(MT.noFishToSell)}</p>`;
+      else if (confirmAll) h += `<div class="twm-confirm"><span>${MT.confirm(B.items.length, fmtCoins(B.coins))}${B.kept.length ? ` ${esc(MT.keptBack(B.kept.length))}` : ''}${finds.length ? ` ${esc(MT.findsKept)}` : ''}</span><button class="go" data-act="confirm-all" data-key="ok">Confirm</button><button data-act="cancel" data-key="no">Cancel</button></div>`;
+      else h += `<div class="twm-foot"><span>${esc(MT.footer(B.items.length, fmtCoins(B.coins)))}${B.kept.length ? ` · ${esc(MT.keptBack(B.kept.length))}` : ''}</span><button class="go" data-act="sell-all" data-key="all">${esc(MT.sellAllFish)}</button></div>`;
     }
+    if (finds.length) h += `<h4 class="twm-sub">${esc(MT.findsHead)}</h4><div class="twm-rows">${finds.map(row).join('')}</div>${fish.length ? '' : `<p class="twm-hint">${esc(MT.findsHint)}</p>`}`;
     if (!fromHold) h += `<p class="twm-hint">${state.g.hold.length ? 'Bring the boat to the dock to sell from the hold.' : 'Bring the boat to the dock to sell from the hold (it is empty now).'}</p>`;
     return h;
   }
@@ -291,31 +377,35 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function statAt(k, level, stat) {
     const g = state.g.upgrades, was = g[k]; g[k] = level; const v = state.stat(stat); g[k] = was; return v;
   }
-  function renderUpgrades() {
+  function renderUpgrades(keys) {
     let h = '<div class="twm-rows">';
-    for (const k of Object.keys(state.UPGRADES)) {
+    for (const k of keys) {
       const U = state.UPGRADES[k], lv = state.upgradeLevel(k), nx = state.nextUpgrade(k);
       const lines = IMPROVES[k].map(([label, stat, kind]) => {
         const cur = statAt(k, lv, stat);
         return nx ? `${label} <b>${fmtStat(cur, kind)}</b> &rarr; <b class="up">${fmtStat(statAt(k, nx.level, stat), kind)}</b>` : `${label} <b>${fmtStat(cur, kind)}</b> (best)`;
       }).join('<br>');
-      const can = nx && state.g.money >= nx.price;
       h += `<div class="twm-row"><div class="twm-name"><b>${esc(U.name)}</b> <small>level ${lv + 1} of ${U.levels.length}: ${esc(U.levels[lv])}</small>
         <span>${nx ? `Next: ${esc(nx.name)}<br>` : ''}${lines}</span></div>
-        ${nx ? `<div class="twm-val${can ? '' : ' dim'}">${nx.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="buy" data-key="b-${k}" data-up="${k}">Buy</button>` : '<div class="twm-val dim">Maxed</div>'}</div>`;
+        ${nx ? priceCell(nx.price, state.g.money) + buyButton({ price: nx.price, money: state.g.money, key: `b-${k}`, data: { act: 'buy', up: k }, confirm }) : '<div class="twm-val dim">Maxed</div>'}</div>`;
     }
     return h + '</div>';
   }
 
   function renderPrices() {
-    const best = bestSpeciesToday();
-    let h = `<p class="twm-hint top">Today is day ${state.g.day}. Prices change a little every day. A fish loses value as it gets old: it is at full price for half a day, then drops to 40% over two days.</p><div class="twm-rows">`;
-    for (const sp of BOUGHT()) {
-      const p = PRICES[sp.id] ?? FALLBACK_PRICE, m = todayMult(sp.id), pct = Math.round((m - 1) * 100), kg = typicalKg(sp);
-      const typical = Math.max(1, Math.round((p.base + p.perKg * kg) * m));
-      h += `<div class="twm-row${sp.id === best ? ' best' : ''}"><div class="twm-name"><b>${esc(sp.name)}</b> ${sp.id === best ? '<em>Today\'s best price</em>' : ''}
-        <span>${p.base} coins + ${p.perKg} per kg · today ${pct >= 0 ? '+' : ''}${pct}%</span></div>
-        <div class="twm-val">${typical}<small> coins for a typical ${fmtKg(kg)} fish, fresh</small></div></div>`;
+    const best = bestSpeciesToday(), all = BOUGHT(), caught = state.g.stats && state.g.stats.best ? state.g.stats.best : {};
+    const mine = all.filter((sp) => caught[sp.id] != null), showAll = pricesAll || !mine.length;
+    const rows = (showAll ? all : mine).map((sp) => {
+      const p = PRICES[sp.id] ?? FALLBACK_PRICE, m = todayMult(sp.id), kg = typicalKg(sp);
+      return { sp, p, pct: Math.round((m - 1) * 100), kg, typical: Math.max(1, Math.round((p.base + p.perKg * kg) * m)) };
+    }).sort((a, b) => b.typical - a.typical);   // SH-18: the best paid first
+    let h = `<p class="twm-hint top">Today is day ${state.g.day}. Prices change a little every day. A fish loses value as it gets old: it is at full price for half a day, then drops to 40% over two days.</p>`;
+    if (mine.length) h += `<div class="twm-foot top"><span>${esc(showAll ? MT.pricesAllHead(all.length) : MT.pricesCaught(mine.length))}</span><button data-act="prices-all" data-key="pa">${esc(showAll ? MT.pricesMine : MT.pricesAll(all.length))}</button></div>`;
+    h += '<div class="twm-rows">';
+    for (const r of rows) {
+      h += `<div class="twm-row${r.sp.id === best ? ' best' : ''}" title="${esc(MT.formula(r.p.base, r.p.perKg))}"><div class="twm-name"><b>${esc(r.sp.name)}</b> ${r.sp.id === best ? '<em>Today\'s best price</em>' : ''}
+        <span>${esc(MT.today(r.pct))}</span></div>
+        <div class="twm-val">${fmtCoins(r.typical)}<small> coins for a typical ${fmtKg(r.kg)} fish, fresh</small></div></div>`;
     }
     return h + '</div><p class="twm-hint">Prices shown are what this market pays. They are made up for the game, not real fish prices.</p>';
   }
@@ -337,11 +427,13 @@ export function createMarket({ scene, world, state, camera, boat }) {
   }
 
   return { update, open, close, sleep, get isOpen() { return isOpen; }, get sleeping() { return sleeping; }, stall: { x: stall.x, z: stall.z, ry: stall.ry, front },
-    price: priceOf, todayMult, groups,
-    /** The ids of the tabs showing now (the rest are still to be earned). */
-    tabIds() { return visibleTabs(['sell', 'upgrades', 'prices', ...extraTabs.map((x) => x.id)], state.g, tab).ids; },
+    price: priceOf, todayMult, groups, groupOf,
+    /** The ids of the tabs showing now (the rest are still to be earned), in group order. */
+    tabIds() { return flatTabs(); },
+    /** The tab and group in use (tests). */
+    get tab() { return tab; },
     /** Show every tab from now on (tests, and anyone who wants them all). */
-    unlockAll() { unlockAllTabs(state.g, extraTabs.map((x) => x.id)); if (isOpen) render(); },
+    unlockAll() { unlockAllTabs(state.g, ['sailhold', ...extraTabs.map((x) => x.id)]); if (isOpen) render(); },
     addTab(x) { if (x && x.id && !extraTabs.some((e) => e.id === x.id)) { extraTabs.push(x); if (isOpen) render(); } } };
 }
 
@@ -366,7 +458,9 @@ function injectCss() {
 .twm-panel button.go{background:#ffd27a;border-color:#ffd27a;color:#2a1c00;font-weight:600}.twm-panel button.go:hover{background:#ffe19c}
 .twm-panel button[hidden]{display:none}
 .twm-x{padding:4px 9px!important;font-size:12px;color:#a9cbe0!important}
-.twm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
+.twm-groups{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 14px 0}.twm-groups button{border-radius:16px;padding:5px 14px;font-weight:600}.twm-groups button.on{background:#ffd27a;border-color:#ffd27a;color:#2a1c00}
+.twm-keys{margin-left:auto;color:#7f9fb4;font-size:11.5px}
+.twm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
 .twm-body{padding:12px 14px;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain;border-top:1px solid rgba(190,230,255,.12)}
 .twm-rows{display:flex;flex-direction:column;gap:8px}
 .twm-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(190,230,255,.07)}
@@ -376,12 +470,15 @@ function injectCss() {
 .twm-name .up,.up{color:#9cf0b4}
 .twm-val{color:#ffd27a;font-weight:600;font-size:15px;text-align:right;min-width:70px}.twm-val small{display:block;color:#a9cbe0;font-weight:400;font-size:11.5px}.twm-val.dim{color:#a9cbe0}
 .twm-foot,.twm-confirm{display:flex;align-items:center;gap:10px;margin-top:12px;justify-content:flex-end}.twm-foot span,.twm-confirm span{flex:1;color:#a9cbe0}.twm-confirm span{color:#eaf7ff}.twm-confirm b{color:#ffd27a}
+.twm-sub{margin:14px 0 6px;font-size:13px;font-weight:600;color:#a9cbe0}.twm-foot.top{margin:0 0 10px}
+.twm-note button{margin-left:10px;padding:2px 10px}
 .twm-hint{color:#a9cbe0;font-size:12.5px;margin:12px 0 0}.twm-hint.top{margin:0 0 10px}.twm-empty{color:#a9cbe0;margin:8px 0}
 .twm-note{padding:8px 14px;background:rgba(156,240,180,.12);color:#9cf0b4;border-top:1px solid rgba(190,230,255,.12)}.twm-note.bad{background:rgba(255,140,120,.14);color:#ffb3a3}
 .twm-fade{position:fixed;inset:0;z-index:60;background:#000;opacity:0;transition:opacity .8s ease;display:flex;align-items:center;justify-content:center;font:system-ui,sans-serif;color:#eaf7ff}
 .twm-card{opacity:0;transition:opacity .6s ease;text-align:center}.twm-card b{display:block;font-size:44px;font-weight:600;letter-spacing:.02em}.twm-card span{display:block;margin-top:8px;color:#a9cbe0;font-size:14px}
 @media (max-width:520px){.twm-row{flex-wrap:wrap}.twm-name{flex-basis:100%}}
-.twm-head,.twm-tabs,.twm-note{flex:none}
+.twm-head,.twm-groups,.twm-tabs,.twm-note{flex:none}
+@media (max-width:520px){.twm-keys{display:none}}
 `);
   document.head.appendChild(s);
 }

@@ -2,17 +2,18 @@
 // The fish market's tab unlock rule (market-tabs-rules.js): a new player sees at most 5 tabs, an advanced save sees all, nothing
 // the player owns or has pending is hidden, and a tab that has appeared stays.
 import { readFileSync } from 'node:fs';
-import { ESSENTIAL, TAB_IDS, STAGE_OF, OWNED, visibleTabs, noteVisit, earned, advanced } from '../../market-tabs-rules.js';
+import { ESSENTIAL, TAB_IDS, STAGE_OF, OWNED, visibleTabs, noteVisit, earned, advanced, GROUPS, GROUP_TABS, groupOf, grouped } from '../../market-tabs-rules.js';
 import { createGameState } from '../../state.js';
 
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
-// the order market.js builds them in: its own three, then the modules' in the order index.html registers them
-const ALL = ['sell', 'upgrades', 'prices', 'boatstores', 'trade', 'spear', 'lamp-oil', 'salvage', 'charts', 'shore', 'dive', 'camera', 'pet', 'lamps', 'pantry', 'register', 'tackle', 'yard'];
+// the order market.js builds them in: its own four, then the modules' in the order index.html registers them
+// (Phase 14 SH-03: 19 since the old Upgrades tab was split into Rod and bag, and Sails and hold)
+const ALL = ['sell', 'upgrades', 'prices', 'sailhold', 'boatstores', 'trade', 'spear', 'lamp-oil', 'salvage', 'charts', 'shore', 'dive', 'camera', 'pet', 'lamps', 'pantry', 'register', 'tackle', 'yard'];
 const fresh = () => JSON.parse(JSON.stringify(createGameState().g));
 const fx = (f) => JSON.parse(readFileSync(new URL('../saves/fixtures/' + f, import.meta.url), 'utf8'));
 
-ok('there are 18 tabs in all, and the rules know each of them', ALL.length === 18 && ALL.every((id) => TAB_IDS.includes(id)) && TAB_IDS.length === 18);
+ok('there are 19 tabs in all, and the rules know each of them', ALL.length === 19 && ALL.every((id) => TAB_IDS.includes(id)) && TAB_IDS.length === 19);
 
 // ---- a new player
 {
@@ -24,7 +25,7 @@ ok('there are 18 tabs in all, and the rules know each of them', ALL.length === 1
   // visits and catches bring the rest
   const seq = [];
   for (let i = 0; i < 4; i++) { noteVisit(g); seq.push(visibleTabs(ALL, g, 'sell').ids.length); }
-  ok('each visit shows no fewer tabs than the last, and by the fifth visit all 18', seq.every((n, i) => i === 0 || n >= seq[i - 1]) && seq[3] === 18, seq.join(' '));
+  ok('each visit shows no fewer tabs than the last, and by the fifth visit all 19', seq.every((n, i) => i === 0 || n >= seq[i - 1]) && seq[3] === 19, seq.join(' '));
   const h = fresh(); noteVisit(h); h.stats.caught = 6;
   ok('catching fish unlocks the first stage on the first visit', visibleTabs(ALL, h, 'sell').ids.length > 5);
 }
@@ -42,6 +43,7 @@ ok('there are 18 tabs in all, and the rules know each of them', ALL.length === 1
 // ---- nothing owned or pending is hidden (one probe per tab, on a fresh first visit)
 const probes = {
   boatstores: (g) => { g.dmg = { kits: { patch: 2 } }; },
+  sailhold: (g) => { g.upgrades.hold = 1; },
   trade: (g) => { g.economy = { cargo: { sloop: [[1, 2]] }, booked: [], done: [], keeps: [] }; },
   spear: (g) => { g.upgrades.spear = 1; },
   'lamp-oil': (g) => { g.light = { p: { lens: 1 } }; },
@@ -74,7 +76,7 @@ for (const [id, set] of Object.entries(probes)) {
   const m = fx('midgame.json');
   ok('the mid-game fixture counts as advanced', advanced(m));
   const v = visibleTabs(ALL, m, 'sell').ids;
-  ok('and sees all 18 tabs on its first visit after the update', v.length === 18, String(v.length));
+  ok('and sees all 19 tabs on its first visit after the update', v.length === 19, String(v.length));
   const g = fresh(); g.yard = { tier: 1, owned: [0, 1] };
   ok('a boat above the first tier is advanced', advanced(g));
   const fx2 = fx('fresh.json');
@@ -89,6 +91,21 @@ for (const [id, set] of Object.entries(probes)) {
   const S = createGameState(); noteVisit(S.g); S.g.pet = { has: true }; visibleTabs(ALL, S.g, 'sell'); S.save();
   const T = createGameState(); T.load && T.load();
   ok('state.g.market is saved and loaded', !!T.g.market && T.g.market.visits === 1 && T.g.market.seen.pet === 1, JSON.stringify(T.g.market));
+}
+
+// ---- Phase 14 (SH-03): five groups, none holding more than five tabs, every tab in exactly one
+{
+  const all = Object.values(GROUP_TABS).flat();
+  ok('every tab is in exactly one group', ALL.every((id) => all.filter((x) => x === id).length === 1) && all.length === ALL.length, all.length + ' of ' + ALL.length);
+  ok('five groups, at most five tabs in each', GROUPS.length === 5 && GROUPS.every((g) => GROUP_TABS[g].length >= 1 && GROUP_TABS[g].length <= 5));
+  ok('Sell is the first group and Sell its first tab', GROUPS[0] === 'sell' && GROUP_TABS.sell[0] === 'sell');
+  ok('a tab no group names goes to More', groupOf('a-new-module') === 'more');
+  const gr = grouped(ALL);
+  ok('grouped() keeps every tab, in group order', gr.map(([g]) => g).join() === GROUPS.join() && gr.flatMap(([, ids]) => ids).length === ALL.length);
+  const g = fresh(); noteVisit(g);
+  const first = grouped(visibleTabs(ALL, g, 'sell').ids);
+  ok('a new player sees three groups: Sell, Fishing and Boat', first.map(([k]) => k).join() === 'sell,fishing,boat', JSON.stringify(first));
+  ok('upgrades held: buying a better hold shows Sails and hold', (() => { const h = fresh(); noteVisit(h); h.upgrades.sails = 1; return visibleTabs(ALL, h, 'sell').ids.includes('sailhold'); })());
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

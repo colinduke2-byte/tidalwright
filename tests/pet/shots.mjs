@@ -70,6 +70,7 @@ if (only.includes('market')) {
     tw.player.setMode('walk', { x: tw.market.stall.front.x, z: tw.market.stall.front.z }); tw.advance(0.5); tw.market.unlockAll(); tw.market.open();
     tw.camera.fov = 38; tw.camera.updateProjectionMatrix();
   });
+  await h.page.click('.twm-groups [data-group="more"]');   // Phase 14 (SH-03): the market's tabs sit in groups; pick the group first
   await h.page.click('.twm-tabs button[data-tab="pet"]');
   await h.page.focus('input[data-key="pet-name"]'); await h.page.keyboard.type('Pepper');
   await shot('pet-market-panel');

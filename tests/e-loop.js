@@ -10,7 +10,7 @@ const it = S().interactables.find(i => /market/.test(i.label));
 tw.player.setMode('walk', { x: it.x + 0.5, z: it.z + 0.5 }); tw.advance(0.3);
 tw.pressed.add('KeyE'); tw.advance(0.3);
 out.push(['market open', tw.market?.isOpen]);
-const sellAll = btn('Sell everything'); sellAll?.click(); tw.advance(0.1); btn('Confirm')?.click(); tw.advance(0.2);
+const sellAll = document.querySelector('[data-act="sell-all"]'); sellAll?.click(); tw.advance(0.1); btn('Confirm')?.click(); tw.advance(0.2);
 out.push(['after sell', S().g.money, S().g.bag.length]);
 out.push(['buy rod', JSON.stringify(S().buyUpgrade('rod')), S().g.money, S().stat('castRange')]);
 document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })); tw.advance(0.2);

@@ -51,6 +51,7 @@ await ev(() => { localStorage.clear(); const tw = window.__tw; tw.freeze = true;
 // the market tab, typed by hand: the letter E in a name must not close the panel
 {
   await ev(() => { const tw = window.__tw; tw.state.save(); tw.state.newGame(); tw.state.g.money = 300; tw.player.setMode('walk', { x: tw.market.stall.front.x, z: tw.market.stall.front.z }); tw.advance(0.3); tw.market.unlockAll(); tw.market.open(); });
+  await h.page.click('.twm-groups [data-group="more"]');   // Phase 14 (SH-03): the market's tabs sit in groups; pick the group first
   await h.page.click('.twm-tabs button[data-tab="pet"]');
   await h.page.focus('input[data-key="pet-name"]');
   await h.page.keyboard.type('Pepper Ee');
