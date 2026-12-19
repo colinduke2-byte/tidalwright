@@ -71,6 +71,28 @@ export function skerryPlan(I) {
     if (islets.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.rad + 120)) continue;   // keep a channel between rocks
     islets.push({ id: `rock-${i}`, ...p, rad: mix(28, 70, rnd()), top, seals: top <= 3 });
   }
+  // p14 (I-09): the rocks drawn above sit evenly round the ring. The stack and the seal rocks stay where they are (their ledges and
+  // the colony are the wildlife's places); every other rock is moved in beside the nearest of them, so the skerries lie in clusters
+  // of different sizes with narrow guts between, and an awash reef ties a rock to its cluster where the gut is narrowest.
+  const keep = islets.filter((q) => q.stack || q.seals), crng = mulberry((I.seed || 1) * 7919 + 31), reefs = [];
+  for (const q of islets) {
+    if (q.stack || q.seals) continue;
+    const ang = (o) => Math.atan2(o.x - I.x, o.z - I.z), a0 = ang(q);
+    const anchor = keep.reduce((b, o) => (Math.abs(angGap(ang(o), a0)) < Math.abs(angGap(ang(b), a0)) ? o : b));
+    const gap = mix(22, 60, crng()), dist = anchor.rad * (anchor.stack ? 0.8 : 1) + q.rad + gap;
+    for (let k = 0; k < 16; k++) {   // round the anchor, toward this rock's old side first, until it clears the sound and every other rock
+      const b = Math.atan2(q.x - anchor.x, q.z - anchor.z) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.35, x = anchor.x + Math.sin(b) * dist, z = anchor.z + Math.cos(b) * dist;
+      const r0 = Math.hypot(x - I.x, z - I.z);
+      if (r0 - q.rad < ring[0] - 20 || r0 + q.rad > ring[1] + 160) continue;
+      if (islets.some((o) => o !== q && o.id !== q.id && (o.moved || o.stack || o.seals) && Math.hypot(o.x - x, o.z - z) < o.rad * (o.stack ? 0.8 : 1) + q.rad + 18)) continue;
+      q.x = x; q.z = z; q.moved = true; q.cluster = anchor.id;
+      if (gap < 45 && !anchor.stack) reefs.push({ a: anchor.id, b: q.id, w: mix(9, 14, crng()) });
+      break;
+    }
+    q.moved = true;
+  }
+  for (const q of islets) delete q.moved;
   const sound = { x: I.x, z: I.z, r: ring[0] - 160 };
-  return { islets, stack, sound, ledges: islets.filter((q) => q.seals) };
+  return { islets, stack, sound, reefs, ledges: islets.filter((q) => q.seals) };
 }
+const angGap = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
