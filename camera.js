@@ -130,7 +130,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // A change that would still jump (the mode changes and the look height or point differs) is carried: the old value is kept
   // as an offset that fades out on an S curve (CARRY_Y, CARRY_P seconds), so the view starts and ends its move gently.
   const WADE_LOOK = [0.55, 1.15], CARRY_Y = 0.6, CARRY_P = 0.8, CARRY_D = 0.9;
-  let footBasePrev = 9, distOff = 0, distT = 9;
+  let footBasePrev = 9, distOff = 0, distT = 9, distOn = false, footDistB = 9;
   const pivOff = new THREE.Vector3(), pivPrev = new THREE.Vector3();
   let pivWasFoot = null, pivT = 9, footPrevY = 0, footPrevMode = null, footOff = 0, footT = 9;
   const carryK = (t, T) => (t >= T ? 0 : 1 - smooth01(t / T));
@@ -516,8 +516,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     helmLead += (lerp(HELM_LEAD[0], HELM_LEAD[1], smooth01(Math.abs(boat.speed) / HELM_LEAD_SPEED)) - helmLead) * Math.min(1, dt * 0.7);   // farther ahead the faster she goes
     const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' || diving ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;   // (the last is the helm's: stepping off the boat eases in from it)
     // (a new boom length for the new mode: from the old one on an S curve, CARRY_D s, so the lens does not set off at once)
-    if (footBase !== footBasePrev) { distOff = footDistS - footBase; distT = 0; footBasePrev = footBase; } else distT += dt;
-    footDistS = footBase + (distT < CARRY_D ? distOff * carryK(distT, CARRY_D) : 0);
+    // (after a reset, a teleport or a load, the boom eases as it always did, footDistB; the carry only follows a mode change
+    // made in play, and starts from wherever the boom is)
+    footDistB += (footBase - footDistB) * Math.min(1, dt * 2.5);
+    if (first) { distOn = false; footBasePrev = footBase; }
+    else if (footBase !== footBasePrev) { distOff = footDistS - footBase; distT = 0; distOn = true; footBasePrev = footBase; } else distT += dt;
+    footDistS = distOn ? footBase + (distT < CARRY_D ? distOff * carryK(distT, CARRY_D) : 0) : footDistB;
     const footPitch = diving ? Math.max(pitchFoot, 0.3) : pitchFoot;
     swimBoom += ((mode === 'swim' && Math.hypot(player.velocity.x, player.velocity.z) > 2.6 ? 1.07 : 1) - swimBoom) * Math.min(1, dt * 1.2);   // a sprint: the view drops back a touch
     // fly casting (fly.js castBack): the close view crops the high back cast, so ease back while casting and home after
@@ -570,7 +574,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const walkY = player.position.y + 1.5, swimY = 0.9 + swimSea;
     let footY = tr >= 0 ? (wetNow ? lerp(swimY, walkY, tr) : lerp(walkY, swimY, tr))
       : mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? swimY : wadeK > 0 ? lerp(walkY, Math.max(walkY, swimY), wadeK) : walkY;
-    if (onFoot && !first && footPrevMode !== null && mode !== footPrevMode && mode !== 'helm' && footPrevMode !== 'helm') { footOff = footOff * carryK(footT, CARRY_Y) + footPrevY - footY; footT = 0; }
+    if (first) { footOff = 0; footT = 9; }
+    else if (onFoot && footPrevMode !== null && mode !== footPrevMode && mode !== 'helm' && footPrevMode !== 'helm') { footOff = footOff * carryK(footT, CARRY_Y) + footPrevY - footY; footT = 0; }
     else footT += dt;
     if (footT < CARRY_Y) footY += footOff * carryK(footT, CARRY_Y);
     footPrevY = footY; footPrevMode = first ? null : mode;
