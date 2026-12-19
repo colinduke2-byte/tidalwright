@@ -142,7 +142,7 @@ const LOST_AFTER = 2000, GIVE_UP_AFTER = 25000;
 // refused with a line, never queued over an old one: the old one may be coins or an item the guest has already given (Phase 14).
 const MAX_REQ = 16;
 const PRESENCE_BUDGET = 3072;
-export const REQ_FULL = 'No answer from the host. Try again.';   // (crew.js says the same when a seat request times out)
+export const REQ_FULL = 'Your host has not answered your last requests yet, so that one did not go. Try again in a moment.';
 
 const clampNum = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const CTRL = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁤﻿]/g;
