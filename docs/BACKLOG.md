@@ -4185,3 +4185,26 @@ Measured first in node (tests/move/probe.mjs, tests/move/node-rig.mjs), then fix
   label follows; Alt+Tab out and back. In Chrome or Edge on the web link, F9 then a quick Esc stays full screen and holding
   Esc leaves; whether a quick Esc while the camera holds the mouse (pointer lock) still frees the mouse first.
   Run tests/ui/fullscreen.mjs and tests/ui/keybinds-play.mjs.
+
+## Phase 14: structures review, group D (wip/p14-structuresD)
+- S-06: the six outposts are built as small places now (outposts.js `buildOutpostGeometry`): a stilted hut with a porch, board
+  walls, a door and windows, a thatched gable roof and log steps; a stall with an awning; a tarred store; a smokehouse with a
+  stone chimney; a beacon cairn. Pieces are placed level with the hut (`placeRest`, within about 1.6 m of its floor) and off
+  the path from the jetty to the door. `outpostColliders` gives the hut, stall, store and smokehouse walk boxes and the piles,
+  barrels and rack posts obstacles, chained into `world.boxesNear` / `obstaclesNear`. The E points stand at the foot of the hut
+  steps (`s.door`). About 7 to 9.6 thousand triangles a fully built site, one mesh.
+- S-08: outpost jetties grow (`lengthen`, up to 34 m) until each side gives 10 m of berth in deep water; Root Landing stays 8.5 m
+  (a narrow channel). docking.js: shore docks whose walkway is wider than the boat also berth along the walkway
+  (`shoreWalkSpec`, Palm Ring 11.6 / 13.1 m, also Brightwater and Ravenhithe shore docks), the home jetty's right side berths
+  along its walkway (`homeWalkSpec`, 16.4 m); a `wall` berth never lets a hull run past the end of its face; `candidate()` picks
+  the berth with the smallest gap.
+- N3: player.js `findLanding` offers "step ashore" onto any walked quay or jetty top beside the boat (`landWalkTop`).
+- S-10: HOME_CLEAR keeps plants off the built plots plus 2.5 m (veg-kit.js, islands/home.js), the market stall stays 7 m from the
+  house door (market.js) and the notice board moved off the path (settlers.js, 7.4 m from the door).
+- S-12: the reef marker stones are a footing of coral blocks, a leaning slab with horns, a carved glyph and lichen on each face,
+  shells and a conch (984 triangles for the six).
+- Test: `tests/p14/structures-d-node.mjs` (colliders walked with the real player, berths fitted with the longest shipyard hull,
+  the quay landing, the Key's plots, the stones' budget).
+- Not done: one bush (world.js palms) still stands 7.1 m from the workshop; no trodden paths from the Key's jetty to its
+  buildings; no LOD for a built outpost; the outpost trade counter point (shopsB) is not checked against the new pieces.
+- Owed on Colin's PC: stepping ashore at Gullhaven's and Ravenhithe's quays, and mooring alongside a lengthened outpost jetty.

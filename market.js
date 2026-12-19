@@ -12,6 +12,7 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { FIND_PRICES as CORAL_FINDS } from './regions/coral/trade.js';   // Phase 12 (2.4): what the far coral chain's stall sells (data only)
 import { FIND_PRICES as NORTH_FINDS } from './regions/north/trade.js';   // Phase 13 (2.5): what Ravenhithe's stall sells (data only)
+import { PADS as KEY_PADS } from './keyplan.js';   // the house's terrace: the stall keeps clear of its door (S-10, Phase 14)
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -101,11 +102,13 @@ export function createMarket({ scene, world, state, camera, boat }) {
     // The constraints relax in passes (free space around it, then height band, then reach) so the stall always lands on
     // fairly flat ground near the dock instead of falling back to a fixed spot on the hillside.
     const rx = dock.x, rz = dock.zroot + 2;
+    const hp = KEY_PADS.find((q) => q.id === 'house'), houseDoor = hp ? { x: hp.x + Math.sin(hp.ry) * (hp.d / 2 + 0.5), z: hp.z + Math.cos(hp.ry) * (hp.d / 2 + 0.5) } : { x: 1e9, z: 1e9 };
     const clear = (x, z, pad) => {
       for (const o of world.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + (o.r > 0.25 ? pad : pad * 0.5)) return false;
       for (const b of world.boxes) if (!b.market && Math.hypot(x - b.x, z - b.z) < Math.max(b.hw, b.hd) + pad) return false;
       if (world.hut && Math.hypot(x - world.hut.x, z - world.hut.z) < 7) return false;
       if (world.fire && Math.hypot(x - world.fire.x, z - world.fire.z) < 5) return false;
+      if (Math.hypot(x - houseDoor.x, z - houseDoor.z) < 7) return false;   // room in front of the house's door and porch (S-10)
       return true;
     };
     let overall = null, os = Infinity;

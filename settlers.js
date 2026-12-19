@@ -63,7 +63,7 @@ export const TUNE = {
     ropeLot: { lot: 5, price: 4 },         // Osei: rope, 5 for 4 coins each (the chandlery asks 5)
   },
   walk: 1.15, keyR: 300, drawR: 420,       // m/s; near the Key (m); settlers drawn within this distance of the camera
-  board: { x: 4.5, z: -15, r: 2.6 },       // the settlers' board on the landing green
+  board: { x: 4.5, z: -19.5, r: 2.6 },     // the settlers' board on the landing green, beside the path and clear of the house door (S-10, Phase 14)
 };
 
 // The house styles and sizes (section 2): names and what they are made of.

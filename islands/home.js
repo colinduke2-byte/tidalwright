@@ -5,7 +5,7 @@
 // home result's update.
 import { TAU, sm } from './common.js';
 import * as S from '../shore.js';
-import { seaBias } from '../veg-kit.js';
+import { seaBias, HOME_CLEAR } from '../veg-kit.js';
 import * as KEY from '../keyplan.js';
 
 export function* build(I, ctx) {
@@ -19,6 +19,8 @@ export function* build(I, ctx) {
   const nearDock = (x, z) => Math.abs(x - dockX) < 7 && z < zroot + 4 && z > zroot - 40;
   // nothing on the footpaths, the terraces (keyplan.js PADS: every building, the hut, the market stall) or the camp
   const keep = (x, z) => nearDock(x, z) || clear.some((c) => Math.hypot(x - c.x, z - c.z) < c.r) || KEY.pathDist(x, z) < 2.6 || KEY.zoneAt(x, z, 3) === 'clearing';
+  // shrubs and ferns also keep off the building plots and their yards (veg-kit.js HOME_CLEAR, as flora.js does; S-10, Phase 14)
+  const keepLand = (x, z) => keep(x, z) || HOME_CLEAR.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr);
   // the wrack and driftwood come ashore on the lee and in the cove; the weather shore is rock (rocks: more of them there)
   const lee = (x, z) => KEY.weather(x, z) < 0.35;
   const shp = { height: H };
@@ -37,12 +39,12 @@ export function* build(I, ctx) {
   });
   yield* S.scatterLand(sc, rng, box, 160, 6000, H, (x, z, h) => (h < 1.0 || h > 2.6 || keep(x, z) ? null : { key: 'dunegrass', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));
   yield* S.scatterLand(sc, rng, box, 140, 6000, H, (x, z, h) => {
-    if (h < 2.2 || keep(x, z) || S.slopeAt(H, x, z) > 0.7) return null; const r = rng();
+    if (h < 2.2 || keepLand(x, z) || S.slopeAt(H, x, z) > 0.7) return null; const r = rng();
     return { key: r < 0.4 ? 'fern' : r < 0.7 ? 'flowers' : r < 0.85 ? 'grass' : 'shrubA', ry: rng() * TAU, s: 0.6 + rng() * 0.5 * sm(2, 5, h) + 0.2 };
   });
   // dune scrub and tufts, thicker on the low rim and the sea-facing slopes (what you see from the boat), thin in the middle; the same keys as
   // above, so it adds instances and no draw calls
-  yield* S.scatterLand(sc, rng, box, 70, 6000, H, (x, z, h) => (h < 1.1 || h > 3.4 || keep(x, z) || S.slopeAt(H, x, z) > 0.55 ? null
+  yield* S.scatterLand(sc, rng, box, 70, 6000, H, (x, z, h) => (h < 1.1 || h > 3.4 || keepLand(x, z) || S.slopeAt(H, x, z) > 0.55 ? null
     : { key: rng() < 0.65 ? 'shrubA' : 'dunegrass', ry: rng() * TAU, s: 0.55 + rng() * 0.8 }), K.pace, { bias: (x, z) => 0.2 + 0.8 * seaBias(I, H, x, z) });
   yield 'land';
   return yield* S.finishIsland(K, null);
