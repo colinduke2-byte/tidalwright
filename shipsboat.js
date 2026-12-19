@@ -41,7 +41,7 @@ import { REGION } from './region.js';
 import { stamp, isHere, adopt } from './shipsboat-rules.js';   // Phase 11: the moving origin (places here are local metres)   // the player's chosen keys (or the controller's buttons) in what the boat says
 
 /** What the player hears when the ship's boat reaches the ring of the ship's region (Phase 14). */
-export const TURN_BACK = '';
+export const TURN_BACK = 'The ship\'s boat stays near her ship. Hoist it aboard her before you sail out of these waters.';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const GLASS_OFF = new THREE.Color(SHIP.C.glassOff), GLASS_ON = new THREE.Color(SHIP.C.glassOn);
