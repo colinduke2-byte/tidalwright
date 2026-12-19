@@ -10,7 +10,8 @@ const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !
 { const g = { used: { v: 1, seed: 1, bought: { bracken: 3 }, fault: { 5: 'bracken', 6: 'x' } } };
   Y.clearUsedFault(g, 5);
   ok(g.used.fault[5] === undefined && g.used.fault[6] === 'x', 'clearUsedFault removes only the sold boat\'s fault', g.used.fault);
-  Y.clearUsedFault({}, 5); Y.clearUsedFault(null, 5); ok(true, 'clearUsedFault ignores a save with no used boats'); }
+  let threw = false; try { Y.clearUsedFault({}, 5); Y.clearUsedFault(null, 5); } catch (e) { threw = true; }
+  ok(!threw, 'clearUsedFault ignores a save with no used boats'); }
 // B02: a watch ignores the player's own menu keys, read from the bindings
 { const V = await import('../../voyage.js'), C = await import('../../controls-settings.js');
   ok(V.isMenuKey('KeyM') && V.isMenuKey('Escape') && V.isMenuKey('Tab') && V.isMenuKey('ShiftLeft'), 'default Map, Esc, Tab and Shift do not end a watch');
