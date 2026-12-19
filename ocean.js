@@ -12,6 +12,8 @@ import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the
 import { createGusts, GUST_GLSL, GUST_STREAK } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } from './seadetail.js';   // the sea surface pass: chop, lace, streaks (look only)
 import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
+import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
+import { REGION } from './region.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -1218,7 +1220,7 @@ const DEPTH_RANGE = 82;   // depth map covers -2 .. 80 m; the shader decodes wit
 const DEPTH_N0 = 192, DEPTH_CELL0 = 3, DEPTH_REBAKE0 = 60, DEPTH_ROWS0 = 12;
 // Far depth map (Phase 3 world): 24 m cells over 4.6 km so distant islands get their shallows and surf too.
 const FAR_N = 192, FAR_CELL = 24, FAR_REBAKE = 600, FAR_ROWS = 6;
-function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, DEPTH_REBAKE = DEPTH_REBAKE0, DEPTH_ROWS = DEPTH_ROWS0, key = '', softKey = '') {
+export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, DEPTH_REBAKE = DEPTH_REBAKE0, DEPTH_ROWS = DEPTH_ROWS0, key = '', softKey = '') {
   const DEPTH_SIZE = DEPTH_N * DEPTH_CELL;
   // Optional soft copy (softKey): the same map at a quarter of the resolution and blurred, about 150 m wide (r), and
   // how much of the seabed around is cliff (g: the share of cells steeper than about 1 in 2, blurred the same way). The
@@ -1259,36 +1261,84 @@ function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, 
   uniforms['uDepthTex' + key].value = tex;
   const back = new Uint8Array(DEPTH_N * DEPTH_N);
   let world = null, cx = 0, cz = 0, nx = 0, nz = 0, row = -1, baked = false;
+  // Performance (P2-02): both maps sit on a world lattice (the centre is rounded to the cell), so after a move most new
+  // cells sample exactly the points the published map sampled. Those cells copy its byte instead of calling groundAt again:
+  // the same point gives the same height, so the texture is byte-equal to a full bake (tests/water/depthmap-reuse-node.mjs).
+  // A cell is reused only while nothing could have changed its height since it was computed: prevOk / backOk flag the
+  // cells of the published map and of the map being baked; a ground-mod box (terrain.js groundModsChanged) clears the
+  // cells inside it, and a new world, an origin shift or a region change clears them all.
+  const pub = tex.image.data, prevOk = new Uint8Array(DEPTH_N * DEPTH_N), backOk = new Uint8Array(DEPTH_N * DEPTH_N);
+  const colSrc = new Int32Array(DEPTH_N), rowSrc = new Int32Array(DEPTH_N);
+  let groundSeen = groundDirtySince(Infinity).seq, regionSeen = REGION.pkg;
+  const stats = { groundAt: 0, reused: 0 };
+  const xAt = (c, i) => c + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL;   // (the exact expressions the bake samples at)
+  const forget = () => { prevOk.fill(0); backOk.fill(0); };
+  const dirtyCells = (ok, c0x, c0z, rows, D) => {   // clear the flags of the cells whose sample point lies in box D (padded a cell)
+    const p = DEPTH_CELL;
+    for (let j = 0; j < rows; j++) {
+      const z = xAt(c0z, j); if (z < D.z0 - p || z > D.z1 + p) continue;
+      for (let i = 0; i < DEPTH_N; i++) { const x = xAt(c0x, i); if (x >= D.x0 - p && x <= D.x1 + p) ok[j * DEPTH_N + i] = 0; }
+    }
+  };
+  const checkChanges = () => {
+    if (REGION.pkg !== regionSeen) { regionSeen = REGION.pkg; forget(); }
+    const g = groundDirtySince(groundSeen);
+    if (g.seq === groundSeen) return;
+    if (g.boxes.length < g.seq - groundSeen) forget();   // some boxes already fell off terrain.js's list: trust nothing
+    else for (const D of g.boxes) {
+      if (!(Number.isFinite(D.x0) && Number.isFinite(D.z0) && Number.isFinite(D.x1) && Number.isFinite(D.z1))) { forget(); break; }
+      if (baked) dirtyCells(prevOk, cx, cz, DEPTH_N, D);
+      if (row > 0) dirtyCells(backOk, nx, nz, row, D);
+    }
+    groundSeen = g.seq;
+  };
+  const startBake = () => {   // map the new map's columns and rows onto the published map's (exact float equality of the sample points)
+    for (let i = 0; i < DEPTH_N; i++) { colSrc[i] = -1; rowSrc[i] = -1; }
+    if (!baked) return;
+    const di = Math.round((nx - cx) / DEPTH_CELL), dj = Math.round((nz - cz) / DEPTH_CELL);
+    for (let i = 0; i < DEPTH_N; i++) {
+      const s = i + di; if (s >= 0 && s < DEPTH_N && xAt(cx, s) === xAt(nx, i)) colSrc[i] = s;
+      const t = i + dj; if (t >= 0 && t < DEPTH_N && xAt(cz, t) === xAt(nz, i)) rowSrc[i] = t;
+    }
+  };
   const bakeRows = (count) => {
     for (let end = Math.min(DEPTH_N, row + count); row < end; row++) {
-      const z = nz + (row + 0.5 - DEPTH_N / 2) * DEPTH_CELL;
+      const z = nz + (row + 0.5 - DEPTH_N / 2) * DEPTH_CELL, t = rowSrc[row], o = row * DEPTH_N;
       for (let i = 0; i < DEPTH_N; i++) {
-        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z);
-        back[row * DEPTH_N + i] = Math.sqrt(clamp((d + 2) / DEPTH_RANGE, 0, 1)) * 255;   // sqrt: fine near the shore, reaches 80 m
+        const s = colSrc[i];
+        if (t >= 0 && s >= 0 && prevOk[t * DEPTH_N + s]) { back[o + i] = pub[t * DEPTH_N + s]; backOk[o + i] = 1; stats.reused++; continue; }
+        const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z); stats.groundAt++;
+        back[o + i] = Math.sqrt(clamp((d + 2) / DEPTH_RANGE, 0, 1)) * 255;   // sqrt: fine near the shore, reaches 80 m
+        backOk[o + i] = 1;
       }
     }
     if (row >= DEPTH_N) {   // finished: publish
       tex.image.data.set(back); tex.needsUpdate = true;
+      prevOk.set(backOk);
       if (softTex) bakeSoft(back);
       cx = nx; cz = nz; row = -1; baked = true;
       uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     }
   };
   return {
-    attach(w) { world = w; },
+    attach(w) { if (w !== world) forget(); world = w; },
     // The origin moved (origin.js): the baked map stays where it was in the world, so only its rectangle moves.
     shift(dx, dz) {
       cx -= dx; cz -= dz; nx -= dx; nz -= dz;
+      forget();   // (the lattice moves off the cells: 4096 m is not a whole number of them)
       if (baked) uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     },
     update(focus) {
       if (!world || typeof world.groundAt !== 'function') return;
+      checkChanges();
       if (row >= 0) { bakeRows(DEPTH_ROWS); return; }
       if (!baked || Math.abs(focus.x - cx) > DEPTH_REBAKE || Math.abs(focus.z - cz) > DEPTH_REBAKE) {
         nx = Math.round(focus.x / DEPTH_CELL) * DEPTH_CELL; nz = Math.round(focus.z / DEPTH_CELL) * DEPTH_CELL; row = 0;
+        startBake();
         bakeRows(baked ? DEPTH_ROWS : DEPTH_N);   // first bake is done in one go
       }
     },
+    stats, tex, busy: () => row >= 0,
   };
 }
 
@@ -1559,6 +1609,7 @@ export function createOcean(scene, world = null) {
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
     windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
     attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
+    depthStats: () => ({ near: depthMap.stats, far: farDepth.stats }),   // (perf probes: groundAt calls and cells copied by the two depth maps)
     // setZoneTint(fn): zones.js hands over its tint function, fn(x, z) -> { shallow, mid, deep } colour multipliers; the
     // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea. setZoneTint(fn, { x, z })
     // bakes it round that local place (zones.js on a region change: the new region's zones round local zero).

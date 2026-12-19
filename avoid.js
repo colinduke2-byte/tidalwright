@@ -25,6 +25,33 @@
 // Cost: only animals within BIG_R / FISH_R of the camera are touched; spatial hashes, no allocation per frame.
 import { TIERS } from './shipyard.js';
 import { onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
+import { groundDirtySince } from './terrain.js';   // P2-02/06: a ground mod clears the kept floor cells
+import { REGION } from './region.js';
+
+// Steering's floor memo (perf review 2, P2-06): the floor at the centre of a 0.5 m cell, looked up once and kept across frames
+// (the floor at a cell centre is the same number next frame). It is forgotten when the ground can have changed: a ground mod
+// anywhere (terrain.js groundModsChanged), a region change, the world's groundAt being swapped, an origin shift (the caller
+// calls clear) and above CAP cells. tests/avoid/floor-memo-node.mjs checks it against fresh lookups with Object.is.
+//   const M = floorMemo(world, ground)   M.q(x, z) the floor at the centre of (x, z)'s cell;  M.frame() once a frame;  M.clear()
+export function floorMemo(world, ground, CAP = 60000) {
+  const memo = new Map();
+  let seq = groundDirtySince(Infinity).seq, region = REGION.pkg, fn = world?.groundAt;
+  const S = { hits: 0, misses: 0, clears: 0 };
+  const clear = () => { if (memo.size) S.clears++; memo.clear(); };
+  return {
+    stats: S, get size() { return memo.size; }, clear,
+    frame() {
+      const g = groundDirtySince(seq).seq;
+      if (g !== seq || REGION.pkg !== region || world?.groundAt !== fn || memo.size > CAP) { seq = g; region = REGION.pkg; fn = world?.groundAt; clear(); }
+    },
+    q(x, z) {
+      const ix = Math.floor(x * 2), iz = Math.floor(z * 2), k = (ix + 1048576) * 2097152 + (iz + 1048576);   // (exact and unique within 524 km)
+      let g = memo.get(k);
+      if (g === undefined) { g = ground((ix + 0.5) / 2, (iz + 0.5) / 2); memo.set(k, g); S.misses++; } else S.hits++;
+      return g;
+    },
+  };
+}
 
 const hyp = (a, b, c) => (c === undefined ? Math.sqrt(a * a + b * b) : Math.sqrt(a * a + b * b + c * c));   // Math.hypot is slow in a hot loop
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -76,10 +103,10 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   // a bound on how steeply the sea floor can rise (BED_S, m per m), it tells when a body is too high above the floor for any
   // pose it could take this frame (or in a look-ahead) to touch it, so those floor samples (about 2 us each) are skipped.
   const BED_S = 2.5;
-  // Steering's floor (not the safety check's, which reads the exact floor): the floor at the centre of a 0.5 m cell, looked up once a
-  // frame per cell, so a pod or a school reading the same patch of sea floor shares the lookups.
-  const gMemo = new Map();
-  const groundQ = (x, z) => { const ix = Math.floor(x * 2), iz = Math.floor(z * 2), k = (ix & 0xffff) * 65536 + (iz & 0xffff); let g = gMemo.get(k); if (g === undefined) { g = ground((ix + 0.5) / 2, (iz + 0.5) / 2); gMemo.set(k, g); } return g; };
+  // Steering's floor (not the safety check's, which reads the exact floor): the floor at the centre of a 0.5 m cell, looked up once
+  // per cell and kept across frames (floorMemo above), so a pod or a school reading the same patch of sea floor shares the lookups.
+  const gMemo = floorMemo(world, ground);
+  const groundQ = gMemo.q;
   const g0Of = (b) => { if (b.g0F !== frameN) { b.g0 = ground(b.rawx, b.rawz); b.g0F = frameN; } return b.g0; };
   const cp = camera.position;
 
@@ -620,7 +647,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     const t0 = performance.now(); simT = t; dt = Math.min(dt, 0.1); lastDt = dt;
     { const c = typeof ocean.crestMax === 'function' ? ocean.crestMax() : 4; crest = Number.isFinite(c) ? Math.max(0, c) : 4; }   // no wave crest is higher than this (m)
     refresh(t); obstacles();
-    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0; bigExt = 0; gMemo.clear();
+    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0; bigExt = 0; gMemo.frame();
     shown = 0; pushed = 0; frameN++; safeN = safeFix = safeScale = safeSkip = 0;
     // pass 1: read every near animal's raw matrix (or keep the raw one when its system did not rewrite it)
     for (const m of list) {
@@ -714,6 +741,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   /** Debug: the big animals handled this frame whose mesh name matches re. */
   api.bigs = (re) => bigs.filter((b) => re.test(b.rec.m.name)).map((b) => ({ name: b.rec.m.name, i: b.i, grp: b.grp, lead: b.lead ? b.lead.i : -1, worst: +b.worst.toFixed(2), x: [b.xx, b.xy, b.xz].map((v) => +v.toFixed(2)), s: [b.sx, b.sy, b.sz].map((v) => +v.toFixed(2)), v: [b.vx, b.vy, b.vz].map((v) => +v.toFixed(2)), r: +b.r.toFixed(2), half: +b.half.toFixed(2), L: +b.L.toFixed(1) }));
   api.update = update;
+  api.floorMemo = gMemo;
   api.dispose = () => { recs.clear(); list = []; };
   // The origin moved (origin.js, Phase 11): each mesh's raw and last matrices and previous centres (the animal systems move
   // their own matrices by the same amount, so "rewritten this frame?" and the jump test still read true), the obstacles (the
