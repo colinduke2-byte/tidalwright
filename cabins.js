@@ -1196,7 +1196,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
 
   // E and the prompt: outermost hooks (installed last)
   let otherI = player.onInteract || null, otherN = player.onNear || null;
-  const NOTHING_NEAR = '';   // the line is in the last commit (player-read text)
+  const NOTHING_NEAR = 'Nothing within reach here. The ladder up to the deck is the way out.';
   const mineI = (t) => {
     if (my.seq) return true;
     if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); else if (player.say) player.say(NOTHING_NEAR, t); return true; }   // (never a dead key: say so)
