@@ -799,9 +799,14 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   /** The one thing E does at a lit fire right now: 'story' | 'cook' | 'sleep' | null. */
   const fireAction = () => { if (!evening()) return null; const n = nightState(); if (!n.heard) return 'story'; if (rawFish()) return 'cook'; return 'sleep'; };
   api.fireAction = fireAction;
+  /** Phase 14: what the cook panel (cooking.js, its fire tab) asks of a fire: is it evening, has tonight's story been told, and the
+   *  story and sleep themselves. The Driftwood Key fire is cooking.js's own interactable (the campfire, or the home kitchen with its
+   *  smokehouse and racks), so E there opens the cook panel and the story and the night's sleep are in that panel. */
+  api.fire = { evening: () => evening(), heard: () => nightState().heard, story: () => api.tellStory(), sleep: () => api.sleepByFire() };
   api.onInteract(() => {
     if (!player || player.mode !== 'walk') return false;
     const x = player.position.x, z = player.position.z, site = nearFire(x, z);
+    if (site && site.home) return false;   // the Driftwood Key fire: cooking.js answers E there (A-01)
     if (site) {
       const act = fireAction(); if (!act) { say('The fire crackles. It is too early to settle in: come back after dusk.'); return true; }
       if (act === 'story') api.tellStory(); else if (act === 'cook') say(api.cookFish().text); else say(api.sleepByFire().text);
@@ -818,7 +823,8 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.onNear(() => {
     if (!player || player.mode !== 'walk' || player.prompt) return;
     const x = player.position.x, z = player.position.z;
-    if (nearFire(x, z)) { const act = fireAction(); player.prompt = { story: 'E listen to a story by the fire', cook: 'E cook a fish', sleep: 'E sleep by the fire' }[act] || ''; return; }
+    const near = nearFire(x, z); if (near && near.home) return;   // cooking.js puts up its own prompt at the Driftwood Key fire
+    if (near) { const act = fireAction(); player.prompt = { story: 'E listen to a story by the fire', cook: 'E cook a fish', sleep: 'E sleep by the fire' }[act] || ''; return; }
     if (evening() && isBeach(gnd, x, z) && !(world.fire && hyp(x - world.fire.x, z - world.fire.z) < TUNE.fireSite)) player.prompt = woodCount() >= TUNE.fireWood ? 'E light a campfire' : 'E gather driftwood for a fire';
   });
   api.addUpdater((dt) => {
