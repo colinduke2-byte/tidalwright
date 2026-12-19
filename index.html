@@ -353,7 +353,7 @@ map = createMap({ world, state, boat, player, market, camera, net: { peers: () =
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
-window.__twChart = createWorldChart({ state, map, boat, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
+window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
   storesAboard: () => { const w = voyage.stores.view(); return w ? { food: Math.floor(w.food * 10) / 10, water: Math.floor(w.water * 10) / 10, crew: w.crew } : null; } });   // 3.3: what the voyage carries (null off a voyage)   // the world chart: a World button on the map, the Voyages journal page (worldchart.js)
 addChartsTab(market, state);   // Charts tab in the market (charts.js)
 createStarNav({ state, stars, journal, camera, uiOpen: panelOpen });   // star charts in the journal, constellation overlay and sextant reading (K)
@@ -607,7 +607,9 @@ function placeWorld(w, at) {
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
 menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); };   // (a new game after a game away from home starts at home)
-menu.onContinue = () => applyWorld();
+// A co-op guest who quits to the title and continues stays where it is in the host's game: its save holds the place from before
+// it joined (audit C9), and putting the world there would set it at the helm of the host's boat, wherever she is (Phase 14).
+menu.onContinue = () => { if (net.mode === 'guest') { state.worldApplied(); return; } applyWorld(); };
 const skills = createSkills({ state, player, boat, menu, activities });   // char: the skills page in the pause menu
 const charLooks = createCharLooks({ scene, state, player, renderer, menu, net, world, town, activities, wrecks, palette: () => net.myPal || 'islander' });   // char: after onNewGame (it wraps it)
 const firstHour = createFirstHour({ state, menu, boat, player, docking, journal, yard, get: () => window.__tw, busy: () => state.paused || panelOpen(), onTitle: () => menu.onTitle });   // after char-ui.js (it wraps onNewGame after it)

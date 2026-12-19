@@ -230,7 +230,8 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const id = mendId; mendId = null; if (!id || (kits[id] | 0) <= 0) return;
     if (mode() === 'guest') {   // the host's boat: spend my kit, ask the host to fit it
       const v = view(); if (!useKit(id, { holes: v.holes, fray: v.fray }, { hull: v.hull, sail: v.sail })) { say(whyNot(v, null) || 'That needs no mending now.', clock); return; }
-      save().kits[id]--; net.request('dmg', { a: 'kit', kit: id }); say(`You fitted the ${KITS[id].short} to the host's boat.`, clock); return;
+      if (!net.request('dmg', { a: 'kit', kit: id })) return;   // refused (net.js says why): the kit stays in your bag
+      save().kits[id]--; say(`You fitted the ${KITS[id].short} to the host's boat.`, clock); return;
     }
     const t = myTier(), w = yard.wear(t), r = recOf(t), res = useKit(id, r, { hull: w.hull, sail: w.sail });
     if (!res) { say('That needs no mending now.', clock); return; }

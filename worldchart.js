@@ -1,7 +1,7 @@
 // Tidewright: the world chart (Phase 11 task 3.5; docs/PHASE11.md section 5). A second view of the M map, in global kilometres:
 // the regions you have charted or heard of, your route log and a voyage planner. map.js stays the chart of the region you are in.
 //
-//   createWorldChart({ state, map, boat, journal?, packages?, cruiseSpeed?, storesAboard?, canOpen? }) -> { open(), close(), isOpen, update(dt),
+//   createWorldChart({ state, map, boat, player?, journal?, packages?, cruiseSpeed?, storesAboard?, canOpen? }) -> { open(), close(), isOpen, update(dt),
 //     noteRegion(pkg, state), learn(id, state), beginLeg(meta), recordPoint(), endLeg(meta), plan(destKey) }
 //   Phase 12 (3.1): how a far region gets on the chart. Old Tam's rumour (town.js, state 'heardOf' (id, 'heard')) and the region's chart
 //   from the market (charts.js `region`, state 'chart') put it on, and so does coming into it (charted). learn(id) writes what the
@@ -45,7 +45,7 @@ ${ROOT} .twwc-log { overflow-y: auto; min-height: 3em; }
 ${UI_BASE_CSS(ROOT)}
 `;
 
-export function createWorldChart({ state, map = null, boat = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, forecast = null, storesAboard = () => null, canOpen = () => true } = {}) {
+export function createWorldChart({ state, map = null, boat = null, player = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, forecast = null, storesAboard = () => null, canOpen = () => true } = {}) {
   // Region 0 is described from the map (its bounds and the islands you have found), so this module need not import the home package or atlas.js.
   // Phase 13 (3.1): away from home the map is another region's chart, so its found islands are not home's. There the home harbours are
   // the home package's harbours (its approaches: Driftwood Key and Gullhaven), then its other islands that the save's home fog
@@ -67,6 +67,14 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   // The live origin, not state.g.world.origin: that is written only when the game saves, so between saves away from home it is stale
   // and the planner's distance and the route log's points were off by the shifts since (Phase 13 3.1). At home both are 0.
   const me = () => ({ x: ORIGIN.x + (boat ? boat.position.x : 0), z: ORIGIN.z + (boat ? boat.position.z : 0) });
+  // Phase 14 (C20): the "You" mark and the planner start where the player is. Aboard (at the helm, on deck, below) that is the boat;
+  // ashore, swimming or diving it is the player. A co-op guest's boat is the host's, so a guest ashore was marked out at sea. The route
+  // log (recordPoint) stays the boat's track.
+  const you = () => {
+    const m = player && player.mode, p = player && player.position;
+    if (!p || !m || m === 'helm' || m === 'crew' || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return me();
+    return { x: ORIGIN.x + p.x, z: ORIGIN.z + p.z };
+  };
   const regions = () => listRegions(C(), [homePkg(), ...others]);
 
   // ---- journal page: the voyages (journal.js addPage) ----
@@ -121,11 +129,11 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
   function fillDestinations() {
     dests = destinations(regions()); const keep = destKey;
     sel.innerHTML = dests.length ? dests.map((d) => `<option value="${d.key}">${d.name}</option>`).join('') : '<option value="">No harbour known yet</option>';
-    const m = me(); destKey = dests.some((d) => d.key === keep) ? keep : ((dests.find((d) => Math.hypot(d.x - m.x, d.z - m.z) > 1000) || dests[0] || {}).key || null); sel.value = destKey || '';   // first pick: somewhere you are not already sel.value = destKey || '';
+    const m = you(); destKey = dests.some((d) => d.key === keep) ? keep : ((dests.find((d) => Math.hypot(d.x - m.x, d.z - m.z) > 1000) || dests[0] || {}).key || null); sel.value = destKey || '';   // first pick: somewhere you are not already sel.value = destKey || '';
   }
   function planFor(key) {
     const d = dests.find((x) => x.key === key); if (!d) return null;
-    return { dest: d, ...planRule(me(), d, { speed: cruiseSpeed(boat), aboard: storesAboard(), crew: (storesAboard() || {}).crew || 1 }) };
+    return { dest: d, ...planRule(you(), d, { speed: cruiseSpeed(boat), aboard: storesAboard(), crew: (storesAboard() || {}).crew || 1 }) };
   }
   function renderPlan() {
     const p = lastPlan = planFor(destKey);
@@ -133,7 +141,7 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
     const st = p.aboard ? (p.enough ? `<dd class="good">Enough aboard (${p.aboard.food} food, ${p.aboard.water} water)</dd>` : `<dd class="warn">Short by ${p.short.food} food and ${p.short.water} water crew-days</dd>`) : '<dd>What you carry is not tracked yet</dd>';
     let fc = null;
     if (typeof forecast === 'function') {   // the fronts are a pure function of the voyage: worked out again only when the place, the harbour or the hour changes
-      const m = me(), k = `${p.dest.key}|${Math.round(m.x / 500)}|${Math.round(m.z / 500)}|${state.g.day}|${Math.floor((state.g.time || 0) / 600)}`;
+      const m = you(), k = `${p.dest.key}|${Math.round(m.x / 500)}|${Math.round(m.z / 500)}|${state.g.day}|${Math.floor((state.g.time || 0) / 600)}`;
       if (fcCache.k !== k) { let t = null; try { t = forecastLine(forecast(forecastVoyage(state.g, m, p.dest))); } catch (e) { t = null; } fcCache = { k, t }; }
       fc = fcCache.t;
     }
@@ -180,7 +188,7 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
       pts.forEach((p, i) => (i ? cx.lineTo(toX(p[0]), toY(p[1])) : cx.moveTo(toX(p[0]), toY(p[1])))); cx.stroke();
     }
     cx.setLineDash([]);
-    const m = me(), bx = toX(m.x), by = toY(m.z);
+    const m = you(), bx = toX(m.x), by = toY(m.z);
     if (lastPlan) { cx.strokeStyle = 'rgba(255,211,198,0.7)'; cx.setLineDash([4, 5]); cx.beginPath(); cx.moveTo(bx, by); cx.lineTo(toX(lastPlan.dest.x), toY(lastPlan.dest.z)); cx.stroke(); cx.setLineDash([]); cx.fillStyle = '#ffd3c6'; cx.beginPath(); cx.arc(toX(lastPlan.dest.x), toY(lastPlan.dest.z), 4, 0, 7); cx.fill(); }
     cx.fillStyle = '#fff'; cx.strokeStyle = '#06192a'; cx.lineWidth = 2; cx.beginPath(); cx.arc(bx, by, 5, 0, 7); cx.fill(); cx.stroke(); label('You', bx + 9, by - 8, '#fff', 'left', 12);
     // scale
@@ -231,6 +239,8 @@ export function createWorldChart({ state, map = null, boat = null, journal = nul
     /** For tests and replays: add an explicit global position to the open leg. */
     addPointAt(x, z) { return addPoint(C(), x, z); },
     recordPoint() { const m = me(); return addPoint(C(), m.x, m.z); },
+    /** Where the "You" mark is, in global metres (the player ashore or in the water, the boat aboard). */
+    where: () => you(),
     endLeg(meta) { return endLegRule(C(), { day1: state.g.day, ...meta }); },
     openLeg: () => openLeg(C()),
     regions, destinations: () => destinations(regions()), plan: (key) => planFor(key), setDestination(key) { destKey = key; if (isOpen) { sel.value = key; renderPlan(); } },
