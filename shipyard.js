@@ -487,7 +487,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   let tender = null;   // shipsboat.js: the ship's boat this player is in, drawn and sailed instead of the ship (useTender)
   let setDeck = null;   // crew.js: the walkable deck of the hull that is drawn
   let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
-  state.on('load', () => { const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
+  state.on('load', () => { const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; pilot.on = false; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
   const cloth = () => state.upgradeLevel('sails');
   const up = (k) => effLv(k, S.up[k] | 0);               // level of an upgrade on the boat that is drawn (a rare part counts as the level it acts as)
 

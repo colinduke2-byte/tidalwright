@@ -341,7 +341,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (m === 'crew' && nearSeat() === 'helm') { sit('helm'); return true; }
     return false;
   }
-  player.onInteract = () => {
+  const baseE = (t) => {
     if (mode === 'solo') return soloInteract();
     const m = player.mode;
     if (my.pend) return true;                                    // still waiting for the host's answer
@@ -362,11 +362,17 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (player.near.boat && (m === 'walk' || m === 'swim')) { my.boarding = true; ask(seats.helm ? 'deck' : 'helm'); return true; }
     return false;
   };
+  player.onInteract = baseE;
+  // Phase 14: leaving the helm is always possible. player.js holds E to leave it when another layer's prompt has E at the helm
+  // (helmPrompt is this layer's own line there, leaveHelm the same E as here).
+  player.leaveHelm = (t) => (player.mode === 'helm' ? baseE(t) : false);
+  // A new or loaded game: no scripted move (a tumble, a hop, a ladder) carries over from the game before (Quit to title).
+  if (state && state.on) state.on('load', () => { if (player.stopMoves) player.stopMoves(); });
   player.onNear = () => {
     if (mode === 'solo') {
       if (player.mode === 'helm') player.prompt = 'E leave the helm';
       else if (player.mode === 'crew' && nearSeat() === 'helm') player.prompt = 'E take the helm';
-      crew.prompt = player.prompt; return;
+      crew.prompt = player.prompt; player.helmPrompt = player.mode === 'helm' ? player.prompt : ''; return;
     }
     const m = player.mode;
     if (my.pend) player.prompt = '';
@@ -378,7 +384,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         if (s) { const holder = seats[s]; player.prompt = holder && holder !== me() ? takenText(s, holder) : takeText(s); }
       }
     }
-    crew.prompt = player.prompt;
+    crew.prompt = player.prompt; player.helmPrompt = m === 'helm' ? player.prompt : '';
   };
   // Mode 'crew': walk on the deck in boat space, so we ride the boat and never slide. Returns how far she turned.
   player.crewMove = (dt, t, input, want, position, velocity) => {
