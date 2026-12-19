@@ -6,7 +6,7 @@
 //  2. lod.js lodSplit's farD: an instance past it is drawn by neither set, one inside it by the near or the far set;
 //  3. every island with new layers builds with them, through the frame ledger as world.js drives it, and:
 //     (flora.js's own steps, those ending at its 'flora' yields, are under 30 ms)
-//     - each layer places most of what it asks for, and the features (Gullhaven's pond and wall) are there;
+//     - each layer places most of what it asks for, and the features (Gullhaven's pond and wall, Whalebone's pond) are there;
 //     - nothing a layer placed floats (base more than 8 cm over the ground at its middle) or is swallowed (the ground in its
 //       footprint above its base by more than 60% of a tree's height, 100% of a bush's, 160% of ground cover's), and a lichen crust
 //       lies on the ground (within 12 cm);
@@ -99,10 +99,11 @@ for (const { I, load, sea, region } of jobs) {
     const got = (added.get(k)?.length || 0) / 13; line += ` ${k} ${got}/${n}`;
     if (got < n * (n <= 30 ? 0.3 : 0.45)) fail(`${I.id} ${k}: only ${got} of ${n} placed`);
   }
+  if (K.anchors.ponds) line += ` pond ${K.anchors.ponds.length}`;
   console.log(line);
-  for (const L of layers) if (L.feature && I.id === 'cliffs') {
+  for (const L of layers) if (L.feature && (I.id === 'cliffs' || I.id === 'whalebone')) {
     if (L.feature === 'pond' && !(K.anchors.ponds || []).length) fail(`${I.id}: no pond`);
-    if (L.feature === 'wall' && ((added.get('limeB')?.length || 0) / 13) < 40) fail(`${I.id}: no field wall`);
+    if (L.feature === 'wall' && I.id === 'cliffs' && ((added.get('limeB')?.length || 0) / 13) < 40) fail(`${I.id}: no field wall`);
   }
   // on the ground, not on built ground
   let n = 0, float = 0, swallow = 0, built = 0, wrongSea = 0; const ex = [];
