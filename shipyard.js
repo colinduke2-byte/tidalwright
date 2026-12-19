@@ -188,6 +188,8 @@ export const WEAR_HULL_SPEED = 0.0006, WEAR_SAIL_ACC = 0.001, WEAR_SAIL_SPEED = 
 export const repairRate = (tier, part) => Math.max(0.4, Math.max(1500, TIERS[tier].price) * (part === 'hull' ? 0.0004 : 0.0003));
 export const repairCost = (tier, part, points) => Math.ceil(points * repairRate(tier, part) - 1e-9);
 /** What a boat sells for: half her price. Her fitted parts go to storage as well. */
+/** Forget a second-hand boat's fault when she is sold, so the next boat of her kind bought new starts clean (usedboats.js keeps it in used.fault by tier). */
+export function clearUsedFault(g, tier) { if (g && g.used && g.used.fault && typeof g.used.fault === 'object') delete g.used.fault[tier]; }
 export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 // Each tier's size in metres, for anything she must fit through or under (arches, canals, berths):
 //   mastH  top of the pennant staff above the waterline, upright (add about 0.5 m for a swell)
@@ -936,7 +938,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (Y.fleet[i].hold.length) return { ok: false, reason: `The ${boatName(i)} still has ${Math.round(fish)} kg of fish in her hold. Sail her and sell or unload the fish first.` };
     const parts = Object.keys(Y.fleet[i].up).filter((k) => Y.fleet[i].up[k] > 0), val = sellPrice(i), nm = boatName(i);
     for (const k of parts) Y.store.push({ k, lv: Y.fleet[i].up[k] });
-    delete Y.fleet[i]; Y.owned = Y.owned.filter((t) => t !== i); pendingSell = -1;
+    delete Y.fleet[i]; Y.owned = Y.owned.filter((t) => t !== i); pendingSell = -1; clearUsedFault(state.g, i);
     state.g.money += val; state.emit('money', state.g.money); done();
     return { ok: true, text: `Sold the ${nm} for ${val.toLocaleString('en-US')} coins.${parts.length ? ` Her ${parts.length} ${parts.length > 1 ? 'parts are' : 'part is'} in storage.` : ''}` };
   }
