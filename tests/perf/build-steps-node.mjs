@@ -7,6 +7,9 @@
 //    colours, the triangle count); the player's bow roller is unchanged after each step; an unknown id gives null.
 //    2b (Phase 13 task 3.6): ship.js buildBoatModelSteps gives buildBoatModel's model, and start(id, look, { fine: true }) the boat
 //    build gives, the fjord boat and the outrigger, with other boats built (and the roller moved) between the steps.
+//    2c (Phase 14): ship.js refitBoatModelSteps gives refitBoatModel's model (the fjord boat's fit-out in several parts, the others
+//    in at least one), with another boat refitted between every two parts, and between the parts the module's state (the colours,
+//    the bow roller) is the caller's; the last part leaves the roller where refitBoatModel leaves it. kitWarm fine: one boat drawn.
 // 3. regions/coral/boats.js with a stand-in kit that has start(): one step of a full model a frame at most, the two steps of a
 //    boat in frames next to each other, and never two boats finished in frames next to each other.
 // 4. prewarm.js homeWarm(): the home warm list is objects only, made once and kept (the same array the second time).
@@ -75,11 +78,33 @@ ok('start of an unknown boat is null', kit.start('no-such-boat') === null);
     while (!(b = fj.step())) { k++; roller = roller && JSON.stringify({ ...SHIP.ROLLER }) === JSON.stringify(r0); SHIP.ROLLER.x += 0.5; kit.build('outrigger', look); SHIP.ROLLER.x -= 0.5; }
     roller = roller && JSON.stringify({ ...SHIP.ROLLER }) === JSON.stringify(r0);
     const fine = boatHash(b);
-    ok(`fine steps: the ${id} in ${k + 1} steps is the boat build gives (${fine.tris.toFixed(0)} triangles), the bow roller put back after each`,
-      k + 1 === SHIP.BOAT_MODEL_STEPS + 1 && fine.h === whole.h && fine.tris === whole.tris && roller, `${k + 1} steps`);
+    const parts = k + 1 - SHIP.BOAT_MODEL_STEPS;   // the fit-out's parts (Phase 14: the fjord boat's in several)
+    ok(`fine steps: the ${id} in ${k + 1} steps (${parts} for the fit-out) is the boat build gives (${fine.tris.toFixed(0)} triangles), the bow roller put back after each`,
+      parts >= (id === 'fjordboat' ? 4 : 1) && parts <= SHIP.REFIT_STEPS_MAX && fine.h === whole.h && fine.tris === whole.tris && roller, `${k + 1} steps`);
   }
   const { kitWarm } = await import('../../boatkit.js');
-  ok(`kitWarm: two items a boat, ${SHIP.BOAT_MODEL_STEPS + 1} with fine`, kitWarm({ boats: ['outrigger'] }).length === 2 && kitWarm({ boats: ['fjordboat'], fine: true }).length === SHIP.BOAT_MODEL_STEPS + 1);
+  ok(`kitWarm: two items a boat, ${SHIP.BOAT_MODEL_STEPS + SHIP.REFIT_STEPS_MAX} with fine`, kitWarm({ boats: ['outrigger'] }).length === 2 && kitWarm({ boats: ['fjordboat'], fine: true }).length === SHIP.BOAT_MODEL_STEPS + SHIP.REFIT_STEPS_MAX);
+  // 2c. the fit-out in parts, on its own, with another boat refitted between the parts (Phase 14)
+  for (const [tier, look2] of [[SHIP.RIG.findIndex((g) => g.small === 'fjordboat'), { hull: '#3f5a66', stripe: '#a8483a', sail: '#e2d6b8', name: 'Ternen' }], [SHIP.RIG.findIndex((g) => g.small === 'outrigger'), { hull: '#c84a2a' }], [0, {}], [3, { hull: '#20304a', name: 'Kestrel' }]]) {
+    const spec = { tier, up: {}, look: look2 }, other = SHIP.buildBoatModel(null);
+    const C0 = JSON.stringify(SHIP.C), R0 = JSON.stringify({ ...SHIP.ROLLER });
+    const a = SHIP.refitBoatModel(SHIP.buildBoatModel(null), null, spec), Ra = JSON.stringify({ ...SHIP.ROLLER }), ha = boatHash({ root: a.root });
+    Object.assign(SHIP.ROLLER, JSON.parse(R0));
+    const job = SHIP.refitBoatModelSteps(SHIP.buildBoatModel(null), null, spec); let m = null, n = 0, between = true;
+    while (!(m = job.step())) {
+      n++; between = between && JSON.stringify(SHIP.C) === C0 && JSON.stringify({ ...SHIP.ROLLER }) === R0;
+      SHIP.refitBoatModel(other, null, { tier: (tier + 5) % SHIP.RIG.length, up: {}, look: { hull: '#ff00ff' } }); Object.assign(SHIP.ROLLER, JSON.parse(R0));   // another boat between
+    }
+    const hb = boatHash({ root: m.root });
+    ok(`refitBoatModelSteps: tier ${tier} (${SHIP.RIG[tier].small || 'keelboat'}) in ${n + 1} parts is refitBoatModel's boat, the caller's colours and roller between the parts, the roller as refitBoatModel leaves it after`,
+      ha.h === hb.h && between && n + 1 <= SHIP.REFIT_STEPS_MAX && job.step() === m && JSON.stringify(SHIP.C) === C0 && JSON.stringify({ ...SHIP.ROLLER }) === Ra, `${n + 1} parts, between ${between}`);
+    Object.assign(SHIP.ROLLER, JSON.parse(R0));
+  }
+  { const items = kitWarm({ boats: ['fjordboat'], fine: true }), roots = [];
+    globalThis.__tw = { ocean: { look: createOcean(new THREE.Scene()).look } };
+    for (const it of items) { const r = it(); if (r) roots.push(r); }
+    delete globalThis.__tw;
+    ok(`kitWarm fine: the fjord boat drawn once, by the item that finishes her (${roots.length})`, roots.length === 1 && roots[0].isObject3D); }
 }
 
 // ---- 3. the village boats' near builds, step by step

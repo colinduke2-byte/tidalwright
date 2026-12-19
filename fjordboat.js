@@ -125,13 +125,16 @@ export function deck(G, L) {
  * ship.js refitBoatModel: her hull, inside, cuddy, mast and gear. B: the hull batch, D: the near detail, R: the rig; up: her
  * parts; glass: lamp glasses for ship.js; K: ship.js KIT and the small boats' builders (buildSmallSkin, slab, girthRow, DRY...).
  */
-export function buildFjordBoat(B, D, R, up, glass, G, K) {
+export function buildFjordBoat(B, D, R, up, glass, G, K) { const g = buildFjordBoatSteps(B, D, R, up, glass, G, K, false); let r; do r = g.next(); while (!r.done); return r.value; }
+// The same in parts (Phase 14, ship.js refitBoatModelSteps): a generator that, when fine, yields within her skin (ship.js
+// buildSmallSkinSteps) and between the parts after it, and returns what buildFjordBoat returns. The same code runs either way.
+export function* buildFjordBoatSteps(B, D, R, up, glass, G, K, fine = true) {
   const { C } = K, f = O.floor, seat = O.seat, mz = O.mastZ, DRY = K.DRY, inX = (z, y) => Math.max(0.02, K.halfBreadth(z, y) - 0.02);
   const bow = G.lines.bow, sh = K.sheerAt, up0 = V(0, 1, 0);
   // The skin: nine lapped strakes a side, the top one red; the inside oiled pine. (Her ends are pointed: the transom the skin
   // draws aft is a sliver the sternpost covers.)
-  const skin = K.buildSmallSkin(B, { sub: 4, strakes: 9, lap: 0.022, sheerN: 1, inner: O.inner, thick: 0.02, transom: C.trim, cap: [0.022, 0.045, 0.014], stemL: 0.9,
-    lapShade: { tone: 0.08, band: 0.3, shadow: 0.62, edge: 0.4 } });   // (each strake reads from the helm and the chase camera: ship.js buildSmallSkin)
+  const skin = yield* K.buildSmallSkinSteps(B, { sub: 4, strakes: 9, lap: 0.022, sheerN: 1, inner: O.inner, thick: 0.02, transom: C.trim, cap: [0.022, 0.045, 0.014], stemL: 0.9,
+    lapShade: { tone: 0.08, band: 0.3, shadow: 0.62, edge: 0.4 } }, fine);   // (each strake reads from the helm and the chase camera: ship.js buildSmallSkin)
   // The stem and the sternpost: each carried up from the keel past the sheer and curled over at its head (hulls.js counts the stem).
   B.tag('hullsstem');
   const post = (z0, dir, rise, curl, r) => {   // z0: the end of the lines; dir: +1 the bow, -1 the stern
@@ -206,6 +209,7 @@ export function buildFjordBoat(B, D, R, up, glass, G, K) {
     for (const sx of [1, -1]) B.box(0.05, dh - f, 0.05, C.trim, sx * (dw + 0.025), (dh + f) / 2, z - 0.02);
     B.box(2 * dw + 0.1, 0.05, 0.05, C.trim, 0, dh + 0.025, z - 0.02);
     for (let i = 0; i < N; i++) { const za = lerp(Cd.z0, z1, i / N), zb = lerp(Cd.z0, z1, (i + 1) / N); B.rod(V(0, roofY(za, 0) + 0.012, za), V(0, roofY(zb, 0) + 0.012, zb), 0.028, 0.028, C.trim, 6, i === 0 || i === N - 1); } }   // the ridge plank
+  if (fine) yield;
   // The mast: stepped on the keelson through its thwart, a sheave at the head for the halyard, a pennant staff at the truck.
   R.tag('mast0');
   { const y0 = f, n = 7, top = O.mastTop, r = (y) => lerp(0.085, 0.05, (y - y0) / (top - y0));

@@ -2694,7 +2694,12 @@ function paintPoly(B, poly, color, flag = 0, strake = -1) {
 // clinker planks only: { tone: each strake's shade varies by this much, band: the top part of a plank in its upper neighbour's
 // shadow, shadow: how dark that is, edge: how dark the lap's own lower edge is }) }.
 // Returns { zs, row(i) -> points, nor(i) -> normals } of the fair surface for what is built on it.
-function buildSmallSkin(B, o) {
+function buildSmallSkin(B, o) { return drain(buildSmallSkinSteps(B, o, false)); }
+// The same skin in steps (Phase 14: a fjord boat's fit-out was 34 to 48 ms in one frame, most of it this skin): a generator that
+// yields, when fine, after every SKIN_ROWS stations of planking and between the parts after it, and returns what buildSmallSkin
+// returns. The same code runs either way, so the skin is the same; refitBoatModelSteps keeps the module state across the yields.
+const SKIN_ROWS = 16;
+function* buildSmallSkinSteps(B, o, fine = true) {
   const zs = [];
   { const Z = HL.Z; for (let i = 0; i < Z.length - 1; i++) for (let k = 0; k < o.sub; k++) zs.push(lerp(Z[i], Z[i + 1], k / o.sub)); zs.push(Z[Z.length - 1]); }
   for (const z of o.cuts || []) if (!zs.some((q) => Math.abs(q - z) < 1e-4)) zs.push(z);
@@ -2708,7 +2713,7 @@ function buildSmallSkin(B, o) {
   }));
   B.tag('hull');
   const lap = o.lap || 0, fl = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
-  for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < n; r++) {
+  for (let i = 0; i < zs.length - 1; i++) { if (fine && i && i % SKIN_ROWS === 0) yield; for (let r = 0; r < n; r++) {
     const col = r >= n - (o.sheerN || 0) ? C.stripe : C.hull;
     for (const sx of [1, -1]) {
       const P = (j, q, out) => { const p = pt[j][q], m = nor[j][q]; return V(sx * (p.x + m.x * out), p.y + m.y * out, p.z + m.z * out); }, N = (j, q) => V(sx * nor[j][q].x, nor[j][q].y, nor[j][q].z);
@@ -2731,7 +2736,8 @@ function buildSmallSkin(B, o) {
         paintPoly(B, [{ p: P(i, r, 0), n: dn }, { p: a, n: dn }, { p: d, n: dn }, { p: P(i + 1, r, 0), n: dn }], LS ? shadeOf(col, LS.edge) : col, 0, sk);
       }
     }
-  }
+  } }
+  if (fine) yield;
   // Transom, painted like the sides (varnished above the paint on the dinghy).
   { const back = V(0, 0, -1), row = pt[0], mid = { p: V(0, (row[0].y + row[n].y) / 2, zs[0]), n: back };
     for (let r = 0; r < n; r++) for (const sx of [1, -1]) paintPoly(B, [mid, { p: V(sx * row[r].x, row[r].y, zs[0]), n: back }, { p: V(sx * row[r + 1].x, row[r + 1].y, zs[0]), n: back }], o.transom || C.hull);
@@ -3281,7 +3287,7 @@ function smallTiller(TB, G, up) {
 // stands where a boom sweeps (boomCeiling). The better parts show their metal: iron and brass, then bronze.
 const BRONZE = '#b17b3d', STEEL = '#e6ecef', BAMBOO = '#b98a4a';
 // What outrigger.js builds with: KIT (its getters stay live) and the small boats' own builders.
-const OKIT = Object.assign(Object.create(KIT), { buildSmallSkin, slab, DRY, BRONZE, buildParts2, girthRow });   // (girthRow: fjordboat.js's ribs)
+const OKIT = Object.assign(Object.create(KIT), { buildSmallSkin, buildSmallSkinSteps, slab, DRY, BRONZE, buildParts2, girthRow });   // (girthRow: fjordboat.js's ribs)
 /** What buildUpgradeParts should draw of spec.up when buildPartTiers draws the rest. */
 function tierBase(up) {
   const b = { ...up };
@@ -3525,7 +3531,36 @@ const _proxy = { rotation: null, scale: null, position: { x: 0, y: BOOM_Y, z: MA
  *         figure, flag, name, port } }. A part's level may be 1 to 3 (buildPartTiers); colours are CSS strings.
  * Returns model, with model.extra = what drawExtraRig needs and model.geom = RIG[tier].
  */
-export function refitBoatModel(model, LOOK, spec = {}) {
+export function refitBoatModel(model, LOOK, spec = {}) { return drain(refitSteps(model, LOOK, spec, false)); }
+// The same fit-out over several calls (Phase 14: a town fjord boat's fit-out, and the north's warm of it, took 34 to 48 ms in one
+// frame). job.step() does one part and returns null; the last returns the model, the same model refitBoatModel makes, byte for byte
+// (tests/perf/build-steps-node.mjs, with other boats built between the steps). The parts: the fjord boat's skin a few stations at a
+// time and the rest of her hull (fjordboat.js buildFjordBoatSteps), the meshes, the sails, the rest. Between two calls the module's
+// state (the colours C, the lines HL, the finish FIN and the bow roller) is the caller's again, and this job's is put back for the
+// next part, so the player's boat or another built in between is not changed and does not change this one. The last call leaves the
+// roller where the fit-out puts it, as refitBoatModel does (boatkit.js puts the player's back). Other boats refit in fewer parts.
+export const REFIT_STEPS_MAX = 10;   // no fit-out takes more parts than this (tests/perf/build-steps-node.mjs; boatkit.js kitWarm)
+export function refitBoatModelSteps(model, LOOK, spec = {}) {
+  const gen = refitSteps(model, LOOK, spec, true);
+  const grab = () => ({ C: { ...C }, HL, FIN: { ...FIN }, R: { ...ROLLER } });
+  const put = (st) => { Object.assign(C, st.C); HL = st.HL; Object.assign(FIN, st.FIN); Object.assign(ROLLER, st.R); };
+  let mine = null, done = null;
+  return {
+    step() {
+      if (done) return done;
+      const outer = grab(); if (mine) put(mine);
+      let r = null;
+      try { r = gen.next(); }
+      finally {   // (on a throw the caller's state comes back too)
+        if (r && r.done) { done = r.value; mine = null; Object.assign(C, outer.C); HL = outer.HL; Object.assign(FIN, outer.FIN); }   // (the roller as she left it)
+        else { mine = grab(); put(outer); }
+      }
+      return done;
+    },
+  };
+}
+function drain(gen) { let r; do r = gen.next(); while (!r.done); return r.value; }
+function* refitSteps(model, LOOK, spec, fine) {
   const tier = clamp(spec.tier | 0, 0, RIG.length - 1), G = RIG[tier], up = spec.up || {}, look = spec.look || {}, root = model.root;
   const keepC = { ...C };
   HULLS.paintAsBuilt(C, tier, look);   // her own paint as built (hulls.js), where the player has not painted her
@@ -3570,7 +3605,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   try {
     const HB_ = makeBatch(), DB = makeBatch(), RB = makeBatch();
     if (G.small === 'outrigger') OUTRIG.buildOutrigger(HB_, DB, RB, up, glass, G, OKIT);   // (outrigger.js)
-    else if (G.small === 'fjordboat') FJORD.buildFjordBoat(HB_, DB, RB, up, glass, G, OKIT);   // (fjordboat.js)
+    else if (G.small === 'fjordboat') yield* FJORD.buildFjordBoatSteps(HB_, DB, RB, up, glass, G, OKIT, fine);   // (fjordboat.js; in parts when fine)
     else if (G.small) { (G.small === 'dinghy' ? buildDinghy : buildSkiff)(HB_, DB, RB, smallBase(up), glass, G); buildSmallTiers(HB_, DB, G, up); }
     else if (G.cat) FLEET.buildCatHulls(HB_, G, KIT, (L) => { const s = HL; HL = L; buildBigHull(HB_); HL = s; });   // (each of her hulls is drawn as a keelboat's)
     else if (G.yacht) YACHT.buildHull(HB_, G, KIT);   // (her overhangs: her paint bands follow the water, not her keel)
@@ -3599,6 +3634,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     }
     if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
     buildHelmSeat(HB_, G, KIT); fitHelm(model, G);
+    if (fine) yield;
     setHullAge(M.hull, tier);   // her age as built, for the wear the shader draws (patina.js)
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
@@ -3608,6 +3644,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.shipsBoat) { const sb = buildShipsBoat(G, keepC, M.hull); add(sb.mesh); far += sb.triangles; model.shipsBoat = sb.mesh; if (sb.falls) { add(sb.falls); model.shipsBoatFalls = sb.falls; } }   // (shipsboat.js hides it while she is in the water)
     if (G.lugger) { X.flaps = FLEET.buildFlaps(G, KIT, M.hull, add); far += X.flaps.triangles; }   // her dive platforms (shipyard.js folds them)
 
+    if (fine) yield;
     // Booms and boom sails. masts[0] is ocean.js's (model.boomPivot, model.main); the others are drawn by drawExtraRig.
     const fadeMats = model.fadeMats; fadeMats.length = 0; fadeMats.push(M.rig);
     const mkBoom = (m) => {
@@ -3701,6 +3738,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       sails.sort((a, b) => rank(a) - rank(b));
       model.sailBatch = null;
       if (sails.length > 1) { const B = makeSailBatch(sails, LOOK); B.material.transparent = true; fadeMats.push(B.material); add(B); model.sailBatch = B; } }
+    if (fine) yield;
     M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
     fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material, model.bundles.mesh.material);
 

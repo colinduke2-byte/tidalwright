@@ -18,7 +18,8 @@
 //                                              model and returns null, the next job.step() fits her out and returns her (b)
 //   kit.start(id, look, { fine: true })        the same boat in more, smaller steps (Phase 13 task 3.6): the hull model in the
 //                                              steps of ship.js buildBoatModelSteps (each returns null), then the fit-out
-//                                              returns her; a caller steps until it gets the boat
+//                                              in the parts of ship.js refitBoatModelSteps (Phase 14; the last returns her);
+//                                              a caller steps until it gets the boat
 // Building one costs about as much as a trader's near model (a few tens of ms): the caller builds through the frame ledger.
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
@@ -44,7 +45,7 @@ export function createBoatKit({ ocean = null } = {}) {
     // the builder's bow roller is the player's anchor's: put back after each step (traders.js buildNear), and each later step
     // sees the roller as the step before it left it, as when they all ran back to back
     const save = () => ({ x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z });
-    let model = null, wet = null, after = null, boat = null, hullJob = null;
+    let model = null, wet = null, after = null, boat = null, hullJob = null, fitJob = null;
     return {
       step() {
         if (boat) return boat;
@@ -56,9 +57,12 @@ export function createBoatKit({ ocean = null } = {}) {
           finally { Object.assign(SHIP.ROLLER, roller); }
           return null;
         }
-        try { SHIP.refitBoatModel(model, LOOK, { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } }); }
+        if (!fitJob) { const spec = { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } };
+          fitJob = fine ? SHIP.refitBoatModelSteps(model, LOOK, spec) : { step: () => SHIP.refitBoatModel(model, LOOK, spec) }; }
+        let fitted = null;
+        try { fitted = fitJob.step(); }
         finally { Object.assign(SHIP.ROLLER, roller); }
-        return (boat = finish(id, tier, model, wet));
+        return fitted ? (boat = finish(id, tier, model, wet)) : null;
       },
     };
   }
@@ -126,8 +130,10 @@ export function createBoatKit({ ocean = null } = {}) {
  * in two items (the same two steps the frame ledger takes), so no frame builds more than one step.
  *   boats: yard ids ('outrigger', 'fjordboat'), each built as ctx.boatKit builds her
  *   rigs:  character.js looks (the same object a village person is built from), each built as a person is
- * fine: each boat in the kit's fine steps (start(id, look, { fine: true }): BOAT_MODEL_STEPS items for the hull model, one for the
- *       fit-out), so no warm frame builds more than one small step (task 3.6, the north's fjord boats); without it, two items as before.
+ * fine: each boat in the kit's fine steps (start(id, look, { fine: true }): BOAT_MODEL_STEPS items for the hull model, then
+ *       REFIT_STEPS_MAX for the fit-out in its parts, ship.js refitBoatModelSteps: the item whose part finishes her draws her, the
+ *       items after it do nothing), so no warm frame builds more than one small step (task 3.6 and Phase 14, the north's fjord
+ *       boats); without it, two items as before.
  * The built models are dropped after they are drawn once; their programs stay linked. If the page has no ocean (a test page), the boats
  * are skipped and only the rigs are warmed.
  */
@@ -139,8 +145,11 @@ export function kitWarm({ boats = [], rigs = [], look = {}, fine = false } = {})
   for (const id of boats) {
     let job = null;
     items.push(() => { const k = kitOf(); job = k ? k.start(id, look, { fine }) : null; if (job) job.step(); return null; });   // the hull model (its first step, fine)
-    if (fine) for (let i = 1; i < SHIP.BOAT_MODEL_STEPS; i++) items.push(() => { if (job) job.step(); return null; });   // the rest of it, a step an item
-    items.push(() => { let b = null; for (let i = 0; job && !b && i < 16; i++) b = job.step(); job = null; return b ? b.root : null; });   // the fit-out, drawn once
+    if (fine) {
+      for (let i = 1; i < SHIP.BOAT_MODEL_STEPS; i++) items.push(() => { if (job) job.step(); return null; });   // the rest of it, a step an item
+      for (let i = 1; i < SHIP.REFIT_STEPS_MAX; i++) items.push(() => { const b = job ? job.step() : null; if (b) job = null; return b ? b.root : null; });   // the fit-out, a part an item, drawn once
+    }
+    items.push(() => { let b = null; for (let i = 0; job && !b && i < 16 + SHIP.REFIT_STEPS_MAX; i++) b = job.step(); job = null; return b ? b.root : null; });   // the fit-out (fine: what is left of it), drawn once
   }
   for (const opts of rigs) {
     let job = null;
