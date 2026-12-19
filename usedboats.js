@@ -138,7 +138,7 @@ export function createUsedBoats({ state, yard, tiers, tierOf, yardPanels = null,
       const u = USED_BY_ID[G.fault[t]]; if (!u || !Y().owned.includes(t)) continue;
       const T = tiers[t], price = fixPriceOf(u, T.price);
       h += `<div class="twy-card twy-wide twy-used"><div class="twy-cardhead"><div><b>The ${e(T.name.toLowerCase())} ${e(u.name)}</b><small>${e(u.fault.text)} Repairs and kits cannot mend it.</small></div>`
-        + (here ? `<button data-act="used-fix" data-i="${t}" data-key="used-fix${t}">Piran, ${e(u.fault.fix)} <small>${price}</small></button>` : '<div class="twy-tag">Piran fixes it in Gullhaven</div>') + '</div></div>';
+        + (here ? (ctx.buyBtn ? ctx.buyBtn({ act: 'used-fix', i: t }, price, `used-fix:${t}`, false, `Piran, ${u.fault.fix}`) : `<button data-act="used-fix" data-i="${t}" data-key="used-fix${t}">Piran, ${e(u.fault.fix)} ${price}</button>`) : '<div class="twy-tag">Piran fixes it in Gullhaven</div>') + '</div></div>';
     }
     return h;
   }, act(a, d, ctx) {

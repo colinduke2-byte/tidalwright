@@ -10,7 +10,8 @@ try {
   await h.ev(() => { const { state, boat, world } = window.__tw; state.g.money = 80000; boat.position.set(world.dock.x + 4, 0, world.dock.zend - 2); window.__tw.yard.open(); });
   // a boat costs thousands: the first press only asks
   const a = await st();
-  ok('first press on a boat names the price and does not buy', await click('.twy-card button.go', 'Buy'), '');
+  const bigBoat = await h.ev(() => { const b = [...document.querySelectorAll('.twy-cardhead')].map((c) => ({ b: c.querySelector('button[data-act="tier"]'), p: c.querySelector('.twy-price') })).find((q) => q.b && q.p && !q.b.disabled && +q.p.firstChild.textContent.replace(/\D/g, '') >= 500); if (!b) return null; b.b.click(); return b.b.dataset.i; });
+  ok('first press on a boat of 500 coins or more', bigBoat != null, bigBoat);
   const b = await st();
   ok('no money moved, no boat bought', b.money === a.money && b.owned.length === a.owned.length, [a.money, b.money]);
   ok('the button now reads Confirm with the price', await h.ev(() => !!document.querySelector('.twy-card button.sh-confirm') && /^Confirm: [\d,]+ coins$/.test(document.querySelector('.twy-card button.sh-confirm').textContent)));
@@ -19,7 +20,7 @@ try {
   const c = await st();
   ok('the second press buys her', c.money < a.money && c.owned.length === a.owned.length + 1, [a.money, c.money]);
   // another click elsewhere cancels an armed button
-  await click('.twy-card button.go', 'Buy'); await click('.twy-tabs button', 'Upgrades');
+  await h.ev(() => { const b = [...document.querySelectorAll('.twy-cardhead')].map((c) => ({ b: c.querySelector('button[data-act="tier"]'), p: c.querySelector('.twy-price') })).find((q) => q.b && q.p && !q.b.disabled && +q.p.firstChild.textContent.replace(/\D/g, '') >= 500); if (b) b.b.click(); }); await click('.twy-tabs button', 'Upgrades');
   ok('changing tab disarms the button', await h.ev(() => !document.querySelector('.twy-card button.sh-confirm')));
   // a cheap part goes in on one press
   const buys = () => h.ev(() => [...document.querySelectorAll('.twy-cardhead')].map((c) => { const b = c.querySelector('button[data-act="up"],button[data-act="base"]'), p = c.querySelector('.twy-price'); return b && p ? { act: b.dataset.act, k: b.dataset.k, off: b.disabled, price: +p.firstChild.textContent.replace(/\D/g, '') } : null; }).filter(Boolean));
@@ -49,7 +50,7 @@ try {
   ok('a boat you cannot pay for is greyed and says how many more coins', await h.ev(() => [...document.querySelectorAll('.twy-card button')].some((e) => e.dataset.act === 'tier' && e.disabled) && /You need [\d,]+ more/.test(document.querySelector('.twy-body').textContent)));
   await h.ev(() => window.__tw.yard.close());
   // the chandlery
-  await h.ev(() => { const L = window.__tw.town.layout; const p = L.spots.chandlery || L.quay.root; window.__twTeleport(p.x, p.z + 3, 'walk', null, 0, 0.12); window.__tw.state.g.money = 5000; }); await h.adv(1);
+  await h.ev(() => { const L = window.__tw.town.layout || window.__tw.town.computeLayout(); const p = L.spots.chandlery || L.quay.root; window.__twTeleport(p.x, p.z + 3, 'walk', null, 0, 0.12); window.__tw.state.g.money = 5000; }); await h.adv(1);
   await h.ev(() => window.__tw.town.openPanel('chandlery'));
   const tabs = await h.ev(() => [...document.querySelectorAll('.twt-tabs button')].map((e) => e.textContent));
   ok('the chandlery has a tab strip', tabs.join() === 'Tackle,Boat,Building,Fly fishing,Birds,Lamps', tabs.join());

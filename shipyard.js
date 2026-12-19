@@ -910,7 +910,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   const clearAsk = () => { confirm.clear(); if (lookPreview) { lookPreview = null; update(0, clockT); } };
   const done = () => { state.emit('change'); state.save(); };
-  const panelCtx = { pay: (price, what) => pay(price, what), done: () => done(), esc: (t) => esc(t), place: () => place, ask: (key, price, what) => askFirst(key, price, what), pending: (key) => isPending(key), buyBtn: (data, price, key) => buyBtn(data, price, key) };
+  const panelCtx = { pay: (price, what) => pay(price, what), done: () => done(), esc: (t) => esc(t), place: () => place, ask: (key, price, what) => askFirst(key, price, what), pending: (key) => isPending(key), buyBtn: (data, price, key, off, label) => buyBtn(data, price, key, off, label) };
   const boatName = (t) => { const n = (Y.fleet[t] || {}).name; return `${TIERS[t].name.toLowerCase()}${n ? ` ${n}` : ''}`; };
   /** Sail boat i: each boat keeps her own hold, so the fish aboard now go with the boat I leave and her successor's come out. */
   function setTier(i) {
