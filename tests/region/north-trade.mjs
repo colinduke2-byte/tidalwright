@@ -95,7 +95,8 @@ const S = T.TRADE.stall, lines = T.LINES;
   ok('the drysuit costs its one price on any day, with any trades, and is always in stock', T.applyStall(rd, 'drysuit', -5, now) === false && Object.keys(rd.mk).length === 0
     && [1, 2, 99, 400].every((d) => T.stallQuote(rd, 'drysuit', 1, d, now).total === T.LINE.drysuit.base) && T.stockLeft(rd, 'drysuit', now) === 1);
   ok('two records with the same trades give the same prices', JSON.stringify(T.stallQuote(rec, 'pearlshell', 3, day, now + 1)) === JSON.stringify(T.stallQuote(JSON.parse(JSON.stringify(rec)), 'pearlshell', 3, day, now + 1)));
-  ok('a bad record cleans to an empty one (it keeps its own lines, drops the coral\'s and fish it does not buy)', JSON.stringify(T.cleanStall({ v: 1, mk: { pearlshell: [1, 2], salt: [3, 4], 'fish:snapper': [1, 1], 'fish:halibut': [2, 2], tar: 'x' } })) === '{"v":1,"mk":{"pearlshell":[1,2],"fish:halibut":[2,2]}}' && T.cleanStall(7).v === 1);
+  // Phase 14 (SH-01 step 2): changed on purpose: 'fish:snapper' is now a line (other waters' fish at 0.7), so the record keeps it; an unpriced fish is still dropped
+  ok('a bad record cleans to an empty one (it keeps its own lines and fish it buys, drops the coral\'s lines and fish it does not buy)', JSON.stringify(T.cleanStall({ v: 1, mk: { pearlshell: [1, 2], salt: [3, 4], 'fish:snapper': [1, 1], 'fish:nothing': [1, 1], 'fish:halibut': [2, 2], tar: 'x' } })) === '{"v":1,"mk":{"pearlshell":[1,2],"fish:snapper":[1,1],"fish:halibut":[2,2]}}' && T.cleanStall(7).v === 1);
   const enc = T.encodeStall(rec, now + 1), dec = T.decodeStall(enc);
   ok('the host\'s record survives its co-op string', JSON.stringify(T.stallQuote(dec, 'pearlshell', 4, day, now + 2)) === JSON.stringify(T.stallQuote(rec, 'pearlshell', 4, day, now + 2)), enc);
   ok('a bad co-op string reads as a fresh stall', Object.keys(T.decodeStall('nonsense').mk).length === 0 && Object.keys(T.decodeStall(null).mk).length === 0);
@@ -170,8 +171,14 @@ const tNow = (s) => s.g.day + s.g.time / 1200;
     res = ui.stallAct('north', 'st-fish', { sp, n: '1' });
     ok(`a ${sp} sells at its own price and today\'s swing`, !res.bad && state.g.money === m1 + expect && !state.g.bag.some((x) => x.speciesId === sp), `${res.note} expect ${expect}`);
   }
-  res = ui.stallAct('north', 'st-fish', { sp: 'snapper', n: '1' }); const res2 = ui.stallAct('north', 'st-fish', { sp: 'bluestripesnapper', n: '1' });
-  ok('a home fish and a far coral fish are not bought here', res.bad && res2.bad && state.g.bag.some((x) => x.speciesId === 'snapper') && state.g.bag.some((x) => x.speciesId === 'bluestripesnapper'), res.note);
+  // Phase 14 (SH-01 step 2): changed on purpose. The stall used to refuse fish from other waters; it now buys any food fish at
+  // STALL_RULES.other (0.7) of its catch.js price, so 'a home fish and a far coral fish are not bought here' became this check.
+  for (const sp of ['snapper', 'bluestripesnapper']) {
+    const f = state.g.bag.find((x) => x.speciesId === sp), m2 = state.g.money, P2 = ZONE_PRICES[sp];
+    const want = Math.max(1, Math.round((P2.base + P2.perKg * f.weight) * state.freshness(f) * T.STALL_RULES.other * T.daySwing(sp, state.g.day)));
+    res = ui.stallAct('north', 'st-fish', { sp, n: '1' });
+    ok(`a ${sp} from other waters is bought at 0.7 of its price`, T.STALL_RULES.other === 0.7 && !res.bad && state.g.money === m2 + want && !state.g.bag.some((x) => x.speciesId === sp), `${res.note} expect ${want}`);
+  }
   ok('the stall\'s record only holds its own lines', Object.keys(state.g.regionTrade.north.mk).every((k) => T.lineOf(k)));
   ui.close();
 }

@@ -30,6 +30,7 @@ import { isHome, REGION } from './region.js';   // Phase 14: where a good was ma
 import { FIND, findName } from './activities.js';   // the beach finds some posters ask for (Phase 14, A-04)
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { sellRow, keepScroll, ensureShopCss } from './shop-ui.js';   // Phase 14 (SH-02): the shared sell row
 import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
 
 // ═════════════════════════════ THE TABLE (every number the economy agent may tune) ═════════════════════════════
@@ -86,7 +87,16 @@ export const COOK = {
   taste: {
     home: { white: 1, reef: 1, oily: 1, game: 1, ceph: 1, shell: 1, crust: 1, dish: 0.9, good: 0.9 },
     gull: { white: 1.1, reef: 1.15, oily: 1.0, game: 0.75, ceph: 1.05, shell: 1.15, crust: 1.1, dish: 1, good: 1 },
+    // Phase 14 (SH-01): the fish buyers at the five island trade counters (trade-ui.js; economy.js market ids). Each pays less than the
+    // Driftwood Key stall, and more for what that island eats or cures, so the Key and Gullhaven stay the place for a big catch.
+    atoll: { white: 0.75, reef: 0.9, oily: 0.75, game: 0.75, ceph: 0.75, shell: 0.9, crust: 0.9, dish: 0.9, good: 0.9 },       // Palm Ring: reef fish and shellfish
+    volcano: { white: 0.9, reef: 0.8, oily: 0.9, game: 0.7, ceph: 0.8, shell: 0.8, crust: 0.8, dish: 0.9, good: 0.9 },         // Emberpeak: short of fish to eat
+    mangrove: { white: 0.9, reef: 0.75, oily: 0.9, game: 0.75, ceph: 0.75, shell: 0.95, crust: 0.95, dish: 0.9, good: 0.9 },   // Tangle Isles: crab and shellfish
+    cays: { white: 0.95, reef: 0.65, oily: 0.95, game: 0.8, ceph: 0.65, shell: 0.65, crust: 0.65, dish: 0.9, good: 0.9 },      // Lantern Cays: fish to salt
+    whalebone: { white: 0.8, reef: 0.8, oily: 0.8, game: 0.8, ceph: 0.8, shell: 0.8, crust: 0.8, dish: 0.8, good: 0.8 },       // the farthest island
   },
+  // Phase 14 (SH-01 step 3): a trader ship buys fresh fish at sea at this share of the Driftwood Key price, up to kgDay a ship a day
+  atSea: { k: 0.75, minFresh: 0.7, kgDay: 60 },
   // Crafted goods from trimmings and whole fish, coins each at the quay market. bait goes to the tackle box instead.
   goods: { oil: 26, leather: 70, shell: 9, compost: 3, bone: 8 },
   trim: { baitPerKg: 3, baitMax: 10, baitMin: 1, oilKg: 4, leatherKg: 6 },
@@ -345,9 +355,13 @@ const itemAt = (it) => (it.caughtDay | 0) + (it.caughtTime || 0) / DAY_S;
 const minToDays = (m) => m * 60 / DAY_S;
 
 /** A fresh save record for state.g.cook. */
+/** Every market that buys fish and keeps its own moving prices and reputation (state.g.cook.mk, rep, sold): the Driftwood Key stall,
+ *  the Gullhaven quay market, and (Phase 14, SH-01) the five island trade counters, under their economy.js ids. */
+export const FISH_MARKETS = ['home', 'gull', 'atoll', 'volcano', 'mangrove', 'cays', 'whalebone'];
+const perMarket = (v) => Object.fromEntries(FISH_MARKETS.map((m) => [m, typeof v === 'function' ? v() : v]));
 export function emptyCook() {
   return { v: 1, pantry: {}, dishes: [], known: RECIPES.filter((r) => r.start).map((r) => r.id), goods: {},
-    buff: { main: null, side: null }, mk: { home: {}, gull: {} }, rep: { home: 0, gull: 0 }, sold: { home: 0, gull: 0 },
+    buff: { main: null, side: null }, mk: perMarket(() => ({})), rep: perMarket(0), sold: perMarket(0),
     orders: { act: [], done: [] }, reg: { n: {}, best: {}, day: {}, pend: [], paid: 0, res: 0, rn: 0 } };
 }
 /** Bring any save record to the current shape (in place where it can). */
@@ -356,7 +370,7 @@ export function cleanCook(c) {
   if (!c || typeof c !== 'object' || c.v !== 1) return e;
   for (const k of Object.keys(e)) if (typeof c[k] !== typeof e[k] || (Array.isArray(e[k]) !== Array.isArray(c[k])) || c[k] === null && e[k] !== null) c[k] = e[k];
   if (!c.buff || typeof c.buff !== 'object') c.buff = e.buff;
-  for (const m of ['home', 'gull']) { if (!c.mk[m] || typeof c.mk[m] !== 'object') c.mk[m] = {}; if (!Number.isFinite(c.rep[m])) c.rep[m] = 0; if (!Number.isFinite(c.sold[m])) c.sold[m] = 0; }
+  for (const m of FISH_MARKETS) { if (!c.mk[m] || typeof c.mk[m] !== 'object') c.mk[m] = {}; if (!Number.isFinite(c.rep[m])) c.rep[m] = 0; if (!Number.isFinite(c.sold[m])) c.sold[m] = 0; }
   for (const k of ['n', 'best', 'day']) if (!c.reg[k] || typeof c.reg[k] !== 'object') c.reg[k] = {};
   if (!Array.isArray(c.reg.pend)) c.reg.pend = [];
   for (const k of ['paid', 'res', 'rn']) if (!Number.isFinite(c.reg[k])) c.reg[k] = 0;
@@ -455,6 +469,48 @@ export function recordSale(c, m, lines, coins, now) {
   for (const [line, n] of lines) addSupply(c.mk[m], line, n, now);
   const before = c.sold[m] || 0; c.sold[m] = before + coins;
   c.rep[m] = (c.rep[m] || 0) + Math.floor(c.sold[m] / COOK.rep.perCoins) - Math.floor(before / COOK.rep.perCoins);
+}
+
+// ---- Phase 14 (SH-01, SH-02): one rule for every fish buyer but the Driftwood Key stall (market.js has its own) ----
+/** The daily swing of a species at market m: the quay market's own (as before), and each island counter its own day. */
+export const swingAt = (m, speciesId, day) => daySwing(m === 'gull' ? speciesId : speciesId + '@' + m, day);
+/** Does market m (a FISH_MARKETS id other than 'home') buy this item? Fish, fresh or preserved, with a price; not finds, not a fish
+ *  only the catch register pays for. */
+export const buysFish = (item) => !!item && !item.loot && !RELEASE_ONLY.has(item.speciesId) && fishBase(item) > 0;
+/**
+ * What market m pays for these items, sold in this order, each one priced at the supply the ones before it left (so the quote on a
+ * "Sell all" button is what you get). -> { units: [coins], total }. Reputation is read once: it moves after the sale.
+ */
+export function fishQuote(c, m, items, now, day, freshOf = (f) => freshnessAt(f, now)) {
+  const T = COOK.taste[m] || COOK.taste.home, repK = 1 + COOK.rep.bonus[repTier((c && c.rep && c.rep[m]) || 0)], mk = (c && c.mk && c.mk[m]) || {};
+  const extra = new Map(), units = [];
+  for (const f of items) {
+    const k = f.speciesId, done = extra.get(k) || 0, r = mk[k];
+    const p = (r ? r[0] * Math.exp(-COOK.supply.recover * Math.max(0, now - r[1])) : 0) + done;
+    const sm = clamp(1 - COOK.supply.perItem * p, COOK.supply.min, COOK.supply.max);
+    units.push(Math.max(1, Math.round(fishBase(f) * freshOf(f) * swingAt(m, k, day) * (f.loot ? 1 : T[groupOf(k)] ?? 1) * sm * repK * presMult(f, m))));
+    extra.set(k, done + 1);
+  }
+  return { units, total: units.reduce((a, b) => a + b, 0) };
+}
+/** Fish in the order a buyer takes them: the least fresh first (Sell one sells the fish that would lose its value soonest). */
+export const leastFreshFirst = (items, freshOf) => items.slice().sort((a, b) => freshOf(a) - freshOf(b));
+/**
+ * Sell these items (from the bag or the hold) to market m at fishQuote's prices: they leave the bag and hold, the coins are paid, the
+ * sale is counted, and state 'sold' (items, m, coins) moves that market's prices and reputation (createCooking listens). -> { ok, n, total, units, reason? }
+ */
+export function sellFishAt(state, m, items, freshOf = null) {
+  if (!items.length) return { ok: false, n: 0, total: 0, units: [], reason: 'There is nothing to sell.' };
+  const c = (state.g.cook = cleanCook(state.g.cook)), now = nowOf(state.g), fr = freshOf || ((f) => (state.freshness ? state.freshness(f) : freshnessAt(f, now)));
+  const held = new Set([...(state.g.bag || []), ...(state.g.hold || [])].map((f) => f.id));
+  if (!items.every((f) => held.has(f.id))) return { ok: false, n: 0, total: 0, units: [], reason: 'Those fish are no longer in your bag or hold.' };
+  const q = fishQuote(c, m, items, now, state.g.day, fr);
+  const n = state.removeFish(items.map((f) => f.id));
+  state.addMoney(q.total);
+  const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + q.total;
+  if (state.emit) state.emit('sold', items, m, q.total);
+  if (state.save) state.save();
+  return { ok: true, n, total: q.total, units: q.units };
 }
 
 // ---- cooking ----
@@ -711,11 +767,11 @@ export function createCooking({ state, player, world, market, town, danger, home
   function payResearch(o = {}) { const n = researchRecord(C(), o); if (n) { state.addMoney(n); state.emit('change'); } return n; }
 
   // ---- the panel ----
-  injectCss();
+  injectCss(); ensureShopCss(typeof document !== 'undefined' ? document : null);
   const root = document.createElement('div'); root.className = 'twm-root twc-root';
   root.innerHTML = '<div class="twm-panel twc-panel" role="dialog" aria-label="Cooking and trade"></div>';
   const panel = root.firstChild;
-  let isOpen = false, ctx = null, tab = '', note = '', noteBad = false, cookRun = null, sel = null, unsub = null;
+  let isOpen = false, ctx = null, tab = '', note = '', noteBad = false, cookRun = null, sel = null, unsub = null, confirmAll = false;
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
   root.addEventListener('keydown', (e) => e.stopPropagation());
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root) close(); });
@@ -760,7 +816,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   function act(a, d) {
     const c = C(), n = now();
     if (a === 'close') return close();
-    if (a === 'tab') { tab = d.tab; note = ''; sel = null; return render(); }
+    if (a === 'tab') { tab = d.tab; note = ''; sel = null; confirmAll = false; return render(); }
     if (a === 'cook') return startCook(d.id);
     if (a === 'take') return takeOff();
     if (a === 'eat') { const i = +d.i, D = c.dishes[i]; if (D) { c.dishes.splice(i, 1); eat(D); } return render(); }
@@ -768,8 +824,12 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (a === 'ice') { const it = items().filter((f) => !f.loot && !f.pres && isFood(f.speciesId)); if (!it.length) setNote('Nothing fresh to pack in ice.', true); else { const need = iceFor(it); if ((c.pantry.ice || 0) < need) setNote(`Packing ${it.length} fish takes ${need} ice and you have ${c.pantry.ice || 0}. The quay market in Gullhaven sells ice.`, true); else { c.pantry.ice -= need; packIce(it, n); setNote(`Packed ${it.length} fish in ${need} ice. They keep much longer for a day.`); state.save(); } } return render(); }
     if (a === 'pres') return preserve(+d.id, d.how);
     if (a === 'trim') return trim(+d.id);
-    if (a === 'sell') return quaySell(d.line);
-    if (a === 'sell-good') return sellGood(d.id);
+    if (a === 'sell') { const its = quayLine(d.line); return quaySell(its.slice(0, Math.max(1, +d.n || 1))); }   // one (Sell one sells the least fresh)
+    if (a === 'sell-kind') return quaySell(quayLine(d.line));   // all of a kind
+    if (a === 'sell-all') { confirmAll = true; return render(); }
+    if (a === 'sell-cancel') { confirmAll = false; return render(); }
+    if (a === 'sell-all-ok') return quaySell(quayAll());
+    if (a === 'sell-good') return sellGood(d.id, d.n === 'all' ? Infinity : +d.n || 1);
     if (a === 'sell-dish') return sellDish(+d.i);
     if (a === 'accept') { if (c.orders.act.length >= COOK.order.maxActive) setNote(`You can take ${COOK.order.maxActive} orders at a time. Finish one first.`, true); else { const P = POSTER_BY[d.id]; c.orders.act.push({ id: P.id, due: state.g.day + COOK.order.days }); setNote(`You took ${P.who}'s order. Bring it here by the end of day ${state.g.day + COOK.order.days}.`); state.save(); } return render(); }
     if (a === 'deliver') return deliver(d.id, d.pay);
@@ -875,18 +935,19 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
 
   // ---- the quay market at Gullhaven ----
-  const quayPrice = (f) => Math.max(1, Math.round(fishBase(f) * fresh(f) * daySwing(f.speciesId, state.g.day) * marketFactor(C(), f, 'gull', now())));
+  const quayPrice = (f) => fishQuote(C(), 'gull', [f], now(), state.g.day, fresh).units[0];   // (Phase 14: the same rule as the island counters)
   const dishPrice = (D) => Math.max(1, Math.round(D.v * COOK.taste.gull.dish * supplyMult(C().mk.gull, 'dish:' + D.r, now()) * daySwing('dish:' + D.r, state.g.day)));
-  const goodPrice = (id) => Math.max(1, Math.round(COOK.goods[id] * COOK.taste.gull.good * supplyMult(C().mk.gull, 'good:' + id, now()) * daySwing('good:' + id, state.g.day)));
+  const goodPrice = (id, mk = C().mk.gull) => Math.max(1, Math.round(COOK.goods[id] * COOK.taste.gull.good * supplyMult(mk, 'good:' + id, now()) * daySwing('good:' + id, state.g.day)));
   const sellable = (f) => !RELEASE_ONLY.has(f.speciesId) && (f.loot ? false : true);
-  function quaySell(line) {
-    const its = items().filter((f) => sellable(f) && lineOf(f) === line); if (!its.length) return render();
-    const f = its.sort((p, q) => fresh(p) - fresh(q))[0], coins = quayPrice(f);
-    state.removeFish([f.id]); state.addMoney(coins);
-    state.emit('quay-sold', f, coins, now());   // achievements.js
-    recordSale(C(), 'gull', [[f.speciesId, 1]], coins, now());
-    const st = state.g.stats; st.sold = (st.sold ?? 0) + 1; st.earned = (st.earned ?? 0) + coins;
-    setNote(`Sold ${lowerName(f.name)} for ${fmt(coins)}.`); state.save(); render();
+  // Phase 14 (SH-02): sell one, all of a kind, or every fish, each at the price the ones before it left (the button quotes the same sum)
+  const quayLine = (line) => leastFreshFirst(items().filter((f) => sellable(f) && lineOf(f) === line), fresh);
+  const quayAll = () => leastFreshFirst(items().filter(sellable), fresh);
+  function quaySell(list) {
+    if (!list.length) { setNote('You have none of those fish here.', true); return render(); }
+    const at = now(), r = sellFishAt(state, 'gull', list, fresh);
+    if (!r.ok) { setNote(r.reason, true); return render(); }
+    list.forEach((f, i) => state.emit('quay-sold', f, r.units[i], at));   // achievements.js
+    setNote(r.n === 1 ? `Sold ${lowerName(list[0].name)} for ${fmt(r.total)}.` : `Sold ${r.n} fish for ${fmt(r.total)}.`); confirmAll = false; render();
   }
   function sellDish(i) {
     const c = C(), D = c.dishes[i]; if (!D) return render();
@@ -895,12 +956,18 @@ export function createCooking({ state, player, world, market, town, danger, home
     const st = state.g.stats; st.earned = (st.earned ?? 0) + coins;
     setNote(`The Gull and Anchor buys the ${lowerName(RECIPE_BY[D.r].name)} for ${fmt(coins)}.`); state.save(); render();
   }
-  function sellGood(id) {
-    const c = C(); if (!(c.goods[id] > 0)) return render();
-    const coins = goodPrice(id); c.goods[id]--; state.addMoney(coins);
-    recordSale(c, 'gull', [['good:' + id, 1]], coins, now());
-    const st = state.g.stats; st.earned = (st.earned ?? 0) + coins;
-    setNote(`Sold ${lowerName(GOODS_BY[id].name)} for ${fmt(coins)}.`); state.save(); render();
+  /** n crafted goods at the quay, each at the price the last one left. */
+  function goodQuote(id, n) {
+    const c = C(), mk = { ...c.mk.gull }, units = [];
+    for (let i = 0; i < n; i++) { units.push(goodPrice(id, mk)); addSupply(mk, 'good:' + id, 1, now()); }
+    return { units, total: units.reduce((a, b) => a + b, 0) };
+  }
+  function sellGood(id, n = 1) {
+    const c = C(), k = Math.min(c.goods[id] | 0, Math.max(1, n | 0)); if (!(k > 0)) return render();
+    const q = goodQuote(id, k); c.goods[id] -= k; state.addMoney(q.total);
+    recordSale(c, 'gull', [['good:' + id, k]], q.total, now());
+    const st = state.g.stats; st.earned = (st.earned ?? 0) + q.total;
+    setNote(`Sold ${k > 1 ? k + ' x ' : ''}${lowerName(GOODS_BY[id].name)} for ${fmt(q.total)}.`); state.save(); render();
   }
   function barter(id, give) {
     const c = C(), f = items().find((x) => x.id === id); if (!f || !COOK.pantry[give]) return render();
@@ -945,9 +1012,9 @@ export function createCooking({ state, player, world, market, town, danger, home
       <div class="twm-money">${state.g.money} coins</div><button class="twm-x" data-act="close" aria-label="Close">Esc</button></div>
       ${cookRun ? '' : `<div class="twm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${n}</button>`).join('')}</div>`}
       <div class="twm-body">${body}</div>${note ? `<div class="twm-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
-    if (html !== shown) { shown = html; panel.innerHTML = html; }   // the state says 'change' often: rebuild only when something shows differently
+    if (html !== shown) { const same = shown && tab === shownTab; shown = html; shownTab = tab; keepScroll(panel, '.twm-body', () => { panel.innerHTML = html; }, same); }   // (SH-08: a redraw keeps the list where it was)   // the state says 'change' often: rebuild only when something shows differently
   }
-  let shown = '';
+  let shown = '', shownTab = '';
   const row = (name, sub, val, btns) => `<div class="twm-row"><div class="twm-name"><b>${name}</b><span>${sub}</span></div>${val != null ? `<div class="twm-val">${val}</div>` : ''}${btns || ''}</div>`;
   const pantryLine = (c) => { const have = PANTRY.filter((p) => c.pantry[p.id] > 0); return `<p class="twm-hint top">${have.length ? 'In the pantry: ' + have.map((p) => `${lowerName(p.name)} ${c.pantry[p.id]}`).join(', ') + '.' : 'The pantry is empty. The markets sell limes, onions, salt and the rest.'}</p>`; };
   function renderBar() {
@@ -1043,14 +1110,26 @@ export function createCooking({ state, player, world, market, town, danger, home
     return h + '</div>';
   }
   function renderSell(c) {
-    const its = items().filter(sellable), m = new Map();
-    for (const f of its) { const k = lineOf(f); let g = m.get(k); if (!g) m.set(k, (g = { k, name: f.name, n: 0, v: 0, f })); g.n++; g.v += quayPrice(f); }
+    const m = new Map();
+    for (const f of quayAll()) { const k = lineOf(f); let g = m.get(k); if (!g) m.set(k, (g = { k, name: f.name, items: [] })); g.items.push(f); }
     let h = `<p class="twm-hint top">Gullhaven pays well for reef fish and shellfish, less for big game fish. Prices fall as you sell more of one kind and come back over a few days.</p><div class="twm-rows">`;
     if (!m.size) h += '<p class="twm-empty">You have no fish to sell here.</p>';
-    for (const g of m.values()) { const sm = supplyMult(c.mk.gull, g.f.speciesId, now()); h += row(esc(g.name) + ` <small>x${g.n}</small>`, `${g.f.pres ? PRES_WORD[g.f.pres] : `freshness ${Math.round(fresh(g.f) * 100)}%`}${sm < 0.99 ? ` · ${Math.round((1 - sm) * 100)}% off, the market has plenty` : ''}`, `${quayPrice(g.f)}<small> coins each</small>`, `<button class="go" data-act="sell" data-line="${esc(g.k)}">Sell one</button>`); }
-    for (const G of GOODS) if (c.goods[G.id] > 0) h += row(esc(G.name) + ` <small>x${c.goods[G.id]}</small>`, esc(G.text), `${goodPrice(G.id)}<small> coins</small>`, `<button data-act="sell-good" data-id="${G.id}">Sell one</button>`);
+    const q = (list) => fishQuote(c, 'gull', list, now(), state.g.day, fresh);
+    for (const g of m.values()) {
+      const f = g.items[0], n = g.items.length, one = q([f]).total, sm = supplyMult(c.mk.gull, f.speciesId, now());
+      const all = q(g.items).total;
+      h += sellRow({ key: g.k, name: g.name, n, value: all, data: { line: g.k }, oneAct: 'sell', allAct: 'sell-kind', oneLabel: `Sell one for ${one}`, allLabel: `Sell all ${n} for ${all}`,
+        sub: `${f.pres ? PRES_WORD[f.pres] : `freshness ${Math.round(fresh(f) * 100)}% for the oldest`}${sm < 0.99 ? ` · ${Math.round((1 - sm) * 100)}% off, the market has plenty` : ''}` });
+    }
+    for (const G of GOODS) if (c.goods[G.id] > 0) { const n = c.goods[G.id]; h += row(esc(G.name) + ` <small>x${n}</small>`, esc(G.text), null, `<button data-act="sell-good" data-id="${G.id}" data-n="1">Sell one for ${goodQuote(G.id, 1).total}</button>${n > 1 ? `<button data-act="sell-good" data-id="${G.id}" data-n="all">Sell all ${n} for ${goodQuote(G.id, n).total}</button>` : ''}`); }
+    h += '</div>';
+    if (m.size) {
+      const all = quayAll(), tot = q(all).total;
+      h += confirmAll ? `<div class="twm-confirm"><span>Sell all ${all.length} fish for <b>${fmt(tot)}</b>?</span><button class="go" data-act="sell-all-ok">Confirm</button><button data-act="sell-cancel">Cancel</button></div>`
+        : `<div class="twm-foot"><span>${all.length} fish, ${fmt(tot)}</span><button class="go" data-act="sell-all">Sell all the fish</button></div>`;
+    }
     if (c.dishes.length) h += `<p class="twm-hint">Dishes are sold to the Gull and Anchor from the Your dishes tab.</p>`;
-    return h + '</div>' + (boatNear() ? '' : '<p class="twm-hint">Bring the boat alongside the quay to sell from the hold.</p>');
+    return h + (boatNear() ? '' : '<p class="twm-hint">Bring the boat alongside the quay to sell from the hold.</p>');
   }
   function renderBuy(c, at) {
     let h = pantryLine(c) + '<div class="twm-rows">';

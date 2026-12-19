@@ -133,8 +133,13 @@ function game({ coop = null, net = null } = {}) {
   const expect = Math.max(1, Math.round(T.fishBase(f, state.freshness(f)) * T.daySwing('bluestripesnapper', state.g.day)));
   res = ui.stallAct('coral', 'st-fish', { sp: 'bluestripesnapper', n: '1' });
   ok('a far coral fish sells at its own price and today\'s swing', !res.bad && state.g.money === m1 + expect && !state.g.bag.some((x) => x.speciesId === 'bluestripesnapper'), `${res.note} expect ${expect}`);
-  res = ui.stallAct('coral', 'st-fish', { sp: 'snapper', n: '1' });
-  ok('a home fish is not bought here', res.bad && state.g.bag.some((x) => x.speciesId === 'snapper'), res.note);
+  // Phase 14 (SH-01 step 2): changed on purpose. The stall used to refuse a home fish; it now buys any food fish from other waters at
+  // STALL_RULES.other (0.7) of its catch.js price, so the old check 'a home fish is not bought here' became this one.
+  { const sn = state.g.bag.find((x) => x.speciesId === 'snapper'), m2 = state.g.money, P2 = ZONE_PRICES.snapper;
+    const want = Math.max(1, Math.round((P2.base + P2.perKg * sn.weight) * state.freshness(sn) * T.STALL_RULES.other * T.daySwing('snapper', state.g.day)));
+    res = ui.stallAct('coral', 'st-fish', { sp: 'snapper', n: '1' });
+    ok('a home fish is bought here at 0.7 of its price, and today\'s swing', T.STALL_RULES.other === 0.7 && !res.bad && state.g.money === m2 + want && !state.g.bag.some((x) => x.speciesId === 'snapper'), `${res.note} expect ${want}`);
+    ok('the stall\'s record keeps the home fish\'s line', !!ui.stallRecord('coral').mk['fish:snapper'] && T.lineOf('fish:snapper').other === true); }
   ok('an unknown region has no stall', ui.openStall('nowhere') === false);
   ui.close();
 }

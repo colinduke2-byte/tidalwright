@@ -1101,6 +1101,7 @@ async function ravenhithe(C) {
   if (stall.open) {
     const s0 = await G.ev(() => { const T = window.__tw, g = T.state.g; return { money: g.money, suit: !!(g.upgrades && g.upgrades.drysuit), potato: (g.cook.pantry.potato | 0), butter: (g.cook.pantry.butter | 0), stock: g.bag.filter((f) => f.speciesId === 'loot-stockfish').length }; });
     await clickOr(C, '[data-act="st-buy"][data-line="drysuit"]', 'stall');
+    await clickOr(C, '[data-act="st-buy"][data-line="drysuit"]', 'stall');   // Phase 14 (SH-04): a purchase of 500 coins or more takes a second press
     await clickOr(C, '[data-act="st-buy"][data-line="potato"][data-n="5"]', 'stall');
     await clickOr(C, '[data-act="st-buy"][data-line="butter"][data-n="1"]', 'stall');
     await clickOr(C, '[data-act="st-buy"][data-line="stockfish"][data-n="1"]', 'stall');

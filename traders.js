@@ -22,12 +22,15 @@
 // any economy that already speaks the interface above, is left as it is (the fallback prices and materials do the rest).
 // Without economy.js: a good's price is GOODS[id].price times MARKETS (cheap / dear by island), and only the goods that
 // map onto a building material (GOODS[id].mat, home.js) can change hands, through home.addMaterial.
-// Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units } } } }.
+// Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units }, kg: fresh fish bought that day } } }.
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { GOOD as ECON_GOOD } from './economy.js';
+import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the fish a ship buys at sea, and at what share of the Key's price
+import { sellRow, ensureShopCss, buyButton } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
+import { SEA_TEXT } from './trade-words.js';   // Phase 14: the words of fresh fish sold at sea
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
@@ -438,13 +441,27 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
   return { ships: fleet, place, step, encode, apply, guest };
 }
 
+// ═════════════════════════════ Phase 14 (SH-01 step 3): fresh fish bought at sea ═════════════════════════════
+// Each ship buys fresh fish (not salted, smoked or dried; COOK.atSea.minFresh or better) at COOK.atSea.k of the Driftwood Key price,
+// up to COOK.atSea.kgDay kilograms a day. The answer for a full hold far from land; the Key and Gullhaven still pay more.
+/** Can a ship buy this item? fresh(item) -> 0..1. */
+export const seaFish = (f, fresh) => !!f && !f.loot && !f.pres && isFood(f.speciesId) && fresh >= COOK.atSea.minFresh;
+/** What she pays for one fish, from its Driftwood Key price (market.js price). */
+export const seaPrice = (keyPrice) => Math.max(1, Math.floor((+keyPrice || 0) * COOK.atSea.k));
+/** Of `items` (in order), the ones she takes with `kgLeft` kilograms of room left today: each that still fits. */
+export function seaTake(items, kgLeft) {
+  const out = []; let left = Math.max(0, kgLeft);
+  for (const f of items) { const w = Math.max(0, f.weight || 0); if (w <= left + 1e-9) { out.push(f); left -= w; } }
+  return out;
+}
+
 /** The saved record, mended (an old save has none). */
 export function cleanTraderSave(r) {
   const o = r && typeof r === 'object' ? r : {};
   const job = o.job && typeof o.job === 'object' && SHIPS.some((D) => D.id === o.job.ship) && [0, 1].includes(o.job.i) && ['collect', 'deliver'].includes(o.job.stage) && Number.isFinite(o.job.day) ? { ship: o.job.ship, i: o.job.i, stage: o.job.stage, day: o.job.day } : null;
   const done = {}, stock = {};
   if (o.done && typeof o.done === 'object') for (const k in o.done) if (Number.isFinite(o.done[k])) done[k] = o.done[k];
-  if (o.stock && typeof o.stock === 'object') for (const D of SHIPS) { const s = o.stock[D.id]; if (s && Number.isFinite(s.day) && s.n && typeof s.n === 'object') { const n = {}; for (const g in s.n) if (GOODS[g] && Number.isFinite(s.n[g])) n[g] = s.n[g]; stock[D.id] = { day: s.day, n }; } }
+  if (o.stock && typeof o.stock === 'object') for (const D of SHIPS) { const s = o.stock[D.id]; if (s && Number.isFinite(s.day) && s.n && typeof s.n === 'object') { const n = {}; for (const g in s.n) if (GOODS[g] && Number.isFinite(s.n[g])) n[g] = s.n[g]; stock[D.id] = { day: s.day, n }; if (Number.isFinite(s.kg) && s.kg > 0) stock[D.id].kg = s.kg; } }
   return { v: 1, job, done, stock };
 }
 
@@ -545,7 +562,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
 
   // ───────── hail: the prompt, the panel, trade and jobs ─────────
   const stats = { near: 0, far: 0, built: 0, triangles: 0 };
-  let open = -1, note = '', noteBad = false, root = null, panel = null, hailTimer = 0;
+  let open = -1, note = '', noteBad = false, root = null, panel = null, hailTimer = 0, fishAll = false;
   const pPos = () => (player && (player.mode === 'helm' || player.mode === 'crew') && boat ? boat.position : player ? player.position : null);
   function nearest() {
     const p = pPos(); if (!p) return -1; let best = -1, bd = HAIL.r;
@@ -598,23 +615,51 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     const T = save(); let s = T.stock[D.id]; if (!s || s.day !== state.g.day) s = T.stock[D.id] = { day: state.g.day, n: {} };
     return Math.max(0, dailyStock(good, viaEcon(good)) - (s.n[good] | 0));
   }
-  function trade(i, good, dir) {   // dir 'buy': the player buys a lot from her; 'sell': the player sells her a lot
+  // Phase 14 (SH-17): a good the economy holds is named and counted as the island counters name it (economy.js, in parcels)
+  const gName = (g) => (viaEcon(g) && ECON_GOOD[TRADER_GOODS[g]] ? ECON_GOOD[TRADER_GOODS[g]].name.toLowerCase() : GOODS[g].name);
+  const unitW = (g, n) => (viaEcon(g) && ECON_GOOD[TRADER_GOODS[g]] ? `${n} ${ECON_GOOD[TRADER_GOODS[g]].parcel}${n === 1 ? '' : 's'}` : `${n} ${n === 1 ? 'unit' : 'units'}`);
+  function trade(i, good, dir, lot = TRADE.lot) {   // dir 'buy': the player buys up to `lot` from her; 'sell': the player sells her up to `lot`
     const D = V[i].D, q = quote(D, good); if (!q || !canHold(good)) return { ok: false, text: 'She does not deal in that.' };
     const T = save(), left = stockLeft(D, good), have = held(good);
+    lot = Math.max(1, Math.min(TRADE.lot, Math.floor(+lot) || TRADE.lot));
     if (dir === 'buy') {
       if (q.side !== 'sell') return { ok: false, text: `The ${D.name} does not sell ${GOODS[good].name}.` };
-      const n = Math.min(TRADE.lot, left); if (n <= 0) return { ok: false, text: `The ${D.name} has no more ${GOODS[good].name} to spare today.` };
-      const cost = n * q.price; if (state.g.money < cost) return { ok: false, text: `${n} units of ${GOODS[good].name} cost ${cost} coins and you have ${state.g.money}.` };
+      const n = Math.min(lot, left); if (n <= 0) return { ok: false, text: `The ${D.name} has no more ${GOODS[good].name} to spare today.` };
+      const cost = n * q.price; if (state.g.money < cost) return { ok: false, text: `${cap(unitW(good, n))} of ${gName(good)} cost ${cost} coins and you have ${state.g.money}.` };
       if (!move(good, n)) return { ok: false, text: 'You have nowhere to stow it.' };
       state.addMoney(-cost); T.stock[D.id].n[good] = (T.stock[D.id].n[good] | 0) + n; tell(D, good, -n);
-      return { ok: true, text: `Bought ${n} units of ${GOODS[good].name} for ${cost} coins.` };
+      return { ok: true, text: `Bought ${unitW(good, n)} of ${gName(good)} for ${cost} coins.` };
     }
     if (q.side !== 'buy') return { ok: false, text: `The ${D.name} does not buy ${GOODS[good].name}.` };
     if (left <= 0) return { ok: false, text: `${D.captain}: "${D.no}"` };
-    const n = Math.min(TRADE.lot, left, have); if (n <= 0) return { ok: false, text: `You have no ${GOODS[good].name} to sell.` };
+    const n = Math.min(lot, left, have); if (n <= 0) return { ok: false, text: `You have no ${GOODS[good].name} to sell.` };
     if (!move(good, -n)) return { ok: false, text: `You have no ${GOODS[good].name} to sell.` };
     state.addMoney(n * q.price); T.stock[D.id].n[good] = (T.stock[D.id].n[good] | 0) + n; tell(D, good, n);
-    return { ok: true, text: `${D.captain}: "${D.yes}" Sold ${n} units of ${GOODS[good].name} for ${n * q.price} coins.` };
+    return { ok: true, text: `${D.captain}: "${D.yes}" Sold ${unitW(good, n)} of ${gName(good)} for ${n * q.price} coins.` };
+  }
+  // Phase 14 (SH-01 step 3): fresh fish at sea, from the bag, and from the hold with your boat close by her
+  const freshOf = (f) => (state.freshness ? state.freshness(f) : 1);
+  const keyPrice = (f) => { const M = get('market'); try { return M && typeof M.price === 'function' ? M.price(f) : 0; } catch (err) { return 0; } };
+  function dayRec(D) { const T = save(); let s = T.stock[D.id]; if (!s || s.day !== state.g.day) s = T.stock[D.id] = { day: state.g.day, n: {} }; return s; }
+  const kgLeft = (D) => Math.max(0, COOK.atSea.kgDay - (dayRec(D).kg || 0));
+  const boatBy = (i) => !!(boat && boat.position && V[i] && Math.hypot(boat.position.x - V[i].S.x, boat.position.z - V[i].S.z) < HAIL.r * 2.5);
+  function seaFishOf(i) {
+    const out = [];
+    for (const where of boatBy(i) ? ['bag', 'hold'] : ['bag']) for (const f of state.g[where] || []) if (!(state.unsellable && state.unsellable(f)) && seaFish(f, freshOf(f)) && keyPrice(f) > 0) out.push(f);
+    return out.sort((a, b) => freshOf(a) - freshOf(b));
+  }
+  /** Sell fish to ship i: list in order (she takes each that still fits her day's room). -> { ok, text } */
+  function sellFish(i, list) {
+    const D = V[i] && V[i].D; if (!D) return { ok: false, text: 'There is no ship here.' };
+    if (!list.length) return { ok: false, text: SEA_TEXT.none || 'Nothing to sell.' };
+    const take = seaTake(list, kgLeft(D));
+    if (!take.length) return { ok: false, text: SEA_TEXT.full(D.name, Math.floor(kgLeft(D))) || 'No room.' };
+    let total = 0; for (const f of take) total += seaPrice(keyPrice(f));
+    const kg = take.reduce((a, f) => a + (f.weight || 0), 0), n = state.removeFish(take.map((f) => f.id));
+    state.addMoney(total); dayRec(D).kg = (dayRec(D).kg || 0) + kg;
+    const st = state.g.stats; if (st) { st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + total; }
+    state.emit && state.emit('change'); state.save && state.save();
+    return { ok: true, text: `Sold ${n} fish to the ${D.name} for ${total} coins.${take.length < list.length ? SEA_TEXT.rest : ''}` };
   }
   function tell(D, good, n) { const e = E(); try { if (e && typeof e.traded === 'function') e.traded(D.home, good, n); } catch (err) { /* optional */ } state.emit && state.emit('change'); state.save && state.save(); }
 
@@ -651,6 +696,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   // the panel (the town panels' look: town.js puts the .twt- rules in the page)
   function ensurePanel() {
     if (root || typeof document === 'undefined') return;
+    ensureShopCss(document);
     root = document.createElement('div'); root.className = 'twt-root'; root.innerHTML = '<div class="twt-panel" role="dialog"></div>'; panel = root.firstChild;
     for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' });
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) close(); });
@@ -662,7 +708,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   }
   function hail(i) {
     if (open >= 0 || !V[i]) return false;
-    ensurePanel(); open = i; note = ''; noteBad = false; pauseHold(state, 'traders', () => open >= 0);
+    ensurePanel(); open = i; note = ''; noteBad = false; fishAll = false; pauseHold(state, 'traders', () => open >= 0);
     if (mode() === 'guest') {   // tell the host, and again every few seconds while the panel is open (the panel pauses this player's own game, not the host's ships)
       const tellHost = () => { if (open !== i || mode() !== 'guest') { clearInterval(hailTimer); hailTimer = 0; return; } const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request('trh', { s: i }); } catch (e) { /* the host may be gone */ } };
       tellHost(); clearInterval(hailTimer); hailTimer = setInterval(tellHost, 5000);
@@ -677,7 +723,11 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   function act(a, d = {}) {
     if (a === 'close') return close();
     let r = null;
-    if (a === 'buy' || a === 'sell') r = trade(open, d.good, a);
+    if (a === 'buy' || a === 'sell') { fishAll = false; r = trade(open, d.good, a, d.n); }
+    else if (a === 'fish' || a === 'fish-kind') { fishAll = false; const all = seaFishOf(open).filter((f) => f.speciesId === d.sp); r = sellFish(open, a === 'fish' ? all.slice(0, 1) : all); }
+    else if (a === 'fish-all') { fishAll = true; r = { ok: true, text: '' }; }
+    else if (a === 'fish-no') { fishAll = false; r = { ok: true, text: '' }; }
+    else if (a === 'fish-ok') { fishAll = false; r = sellFish(open, seaFishOf(open)); }
     else if (a === 'job') r = takeJob(open, Number(d.k));
     else if (a === 'drop') r = dropJob();
     if (r) { note = r.text; noteBad = !r.ok; }
@@ -686,8 +736,25 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   function panelHtml(i) {
     const D = V[i].D, T = save(), night = SHARED.night.value > 0.5;
     const goods = [...D.carries, ...D.buys].filter(canHold);
-    const rows = goods.map((g) => { const q = quote(D, g), left = stockLeft(D, g), have = held(g);
-      return `<tr><td>${esc(cap(GOODS[g].name))}</td><td>${q.side === 'sell' ? 'She sells' : 'She buys'} at ${q.price} coins each</td><td>You have ${have}</td><td><button data-act="${q.side === 'sell' ? 'buy' : 'sell'}" data-good="${g}"${left <= 0 || (q.side === 'buy' && have <= 0) ? ' disabled' : ''}>${q.side === 'sell' ? 'Buy' : 'Sell'} ${TRADE.lot}</button></td></tr>`; }).join('');
+    // Phase 14 (SH-17, SH-20): a good the economy holds is named and counted as the island counters name it (economy.js, in parcels); rows
+    // in the shops' style, with the real total on each button
+    const rows = goods.map((g) => { const q = quote(D, g), left = stockLeft(D, g), have = held(g), sells = q.side === 'sell';
+      const lots = [...new Set([1, Math.min(TRADE.lot, sells ? left : Math.min(left, have))])].filter((n) => n >= 1);
+      const btns = lots.map((n) => sells ? buyButton({ price: n * q.price, money: state.g.money, key: `tb-${g}-${n}`, data: { act: 'buy', good: g, n }, label: `Buy ${n} for ${n * q.price}` })
+        : `<button data-act="sell" data-good="${g}" data-n="${n}"${have < n ? ' disabled' : ''}>Sell ${n} for ${n * q.price}</button>`).join('');
+      return `<div class="twm-row"><div class="twm-name"><b>${esc(cap(gName(g)))}</b><small>you have ${unitW(g, have)}</small><span>${sells ? 'She sells' : 'She buys'} at ${q.price} coins each${left <= 0 ? (sells ? '. None left to spare today.' : '. She has all she wants today.') : `, ${left} more today`}.</span></div>${left > 0 && (sells || have > 0) ? btns : `<button disabled>${sells ? 'Buy' : 'Sell'}</button>`}</div>`; }).join('');
+    const fish = seaFishOf(i), kinds = new Map(); for (const f of fish) { let k = kinds.get(f.speciesId); if (!k) kinds.set(f.speciesId, (k = { name: f.name, items: [] })); k.items.push(f); }
+    const room = Math.floor(kgLeft(D)), seaTot = (list) => seaTake(list, kgLeft(D)).reduce((a, f) => a + seaPrice(keyPrice(f)), 0);
+    const seaRule = [SEA_TEXT.rule(COOK.atSea.kgDay, room), boatBy(i) ? '' : SEA_TEXT.hold].filter(Boolean).join(' ');
+    let fishHtml = seaRule ? `<p class="q">${esc(seaRule)}</p>` : '';
+    if (!fish.length && SEA_TEXT.none) fishHtml += `<p class="q">${esc(SEA_TEXT.none)}</p>`;
+    else {
+      fishHtml += '<div class="twm-rows">' + [...kinds.values()].map((k) => { const n = k.items.length, one = seaTake(k.items.slice(0, 1), kgLeft(D)).length ? seaPrice(keyPrice(k.items[0])) : 0;
+        return sellRow({ key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
+          oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${Math.round(k.items.reduce((a, f) => a + (f.weight || 0), 0))} kg.` }); }).join('') + '</div>';
+      fishHtml += fishAll ? `<div class="twm-confirm"><span>Sell her what fits of ${fish.length} fish for <b>${seaTot(fish)} coins</b>?</span><button class="go" data-act="fish-ok">Confirm</button><button data-act="fish-no">Cancel</button></div>`
+        : `<div class="twm-foot"><span>${fish.length} fish, ${seaTot(fish)} coins for what fits</span><button class="go" data-act="fish-all">Sell all the fish</button></div>`;
+    }
     const jobs = D.jobs.map((j, k) => {
       const mine = T.job && T.job.ship === D.id && T.job.i === k, last = T.done[jobKey(D, k)], resting = Number.isFinite(last) && state.g.day - last < JOB.again;
       return `<p class="q">${esc(j.text)} It pays ${jobPay(D, j)} coins.</p>${mine ? `<p class="q">You have this job. ${T.job.stage === 'collect' ? `Collect ${esc(j.cargo)} at ${esc(islandName(j.from))}.` : `Take ${esc(j.cargo)} to ${esc(islandName(j.to))}.`}</p><button data-act="drop">Give the job up</button>`
@@ -695,7 +762,8 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     return `<div class="twt-head"><b>${esc(cap(shipTitle(D)))}</b><span>${esc(D.captain)}, of ${esc(islandName(D.home))}</span><span class="twt-money" style="flex:none">${state.g.money} coins</span><button class="twt-x" data-act="close">Close</button></div>
 <div class="twt-body"><section><blockquote>${esc(D.greet)}</blockquote><p class="q">${esc(night && D.night ? D.night : D.alongside)}</p></section>
 <section><h3>Trade</h3><p class="q">She carries ${esc(listWords(D.carries.map((g) => GOODS[g].name)))}, and buys ${esc(listWords(D.buys.map((g) => GOODS[g].name)))}.</p>
-${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your boat today.</p>'}<blockquote>${esc(D.tip)}</blockquote></section>
+${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carries fits your boat today.</p>'}<blockquote>${esc(D.tip)}</blockquote></section>
+<section><h3>${esc(SEA_TEXT.head)}</h3>${fishHtml}</section>
 <section><h3>Work</h3>${jobs}</section></div>
 <div class="twt-note${noteBad ? ' bad' : ''}">${note ? esc(note) : 'Press E or Escape to cast off.'}</div>`;
   }
@@ -759,7 +827,7 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
   }
 
   const api = {
-    update, stats, fleet, hail, close, act, quote: (id, good) => { const D = SHIPS.find((d) => d.id === id); return D ? quote(D, good) : null; },
+    update, stats, fleet, hail, close, act, sellFish, seaFishOf, quote: (id, good) => { const D = SHIPS.find((d) => d.id === id); return D ? quote(D, good) : null; },
     get isOpen() { return open >= 0; }, get openShip() { return open >= 0 ? V[open].D.id : null; }, get job() { return save().job; }, takeJob, dropJob, panelHtml,
     /** Every ship as the telescope and the tests read her. sails: the same list under the old town.js name. */
     get ships() { return V.map((v) => ({ id: v.D.id, name: v.D.name, kind: v.D.kind, x: v.S.x, z: v.S.z, h: v.S.h, v: v.S.v, y: v.y, mode: v.S.mode, hold: v.S.hold > 0, bound: v.D.route[v.S.leg], near: v.nearOn, built: !!v.near, d: v.d })); },

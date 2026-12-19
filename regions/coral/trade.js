@@ -35,7 +35,8 @@ export const STALL_RULES = {
   min: 0.55,         // the least share of its price the stall still pays for a line it has had plenty of
   max: 1.35,         // the most over its price it asks for a line running short
   reach: 150,        // m from the stall: the boat lies at the jetty (cargo loads and unloads only then)
-  maxPerTrade: 50,   // units in one co-op request (a guest's trade the host takes)
+  maxPerTrade: 50,
+  other: 0.7,        // Phase 14 (SH-01 step 2): a food fish from other waters sells here at this share of its home price (the keeper does not know it)   // units in one co-op request (a guest's trade the host takes)
 };
 
 const L = (id, name, kind, side, base, more) => ({ id, name, kind, side, base, ...more });
@@ -68,11 +69,14 @@ export const FIND_PRICES = {
 const FAR = new Map(FAR_CORAL.map((s) => [s.id, s]));
 /** A far coral fish the stall buys: one of species/farcoral.js with a price (protected species have none). */
 export const isStallFish = (speciesId) => FAR.has(speciesId) && !!ZONE_PRICES[speciesId];
-/** The stall's line for an id: its own lines, or 'fish:<species id>' for a far coral fish. null if it does not trade it. */
+/** Phase 14 (SH-01 step 2): a fish from other waters (home or north) the stall still takes, for less: any other species with a market price.
+ *  (trade-ui.js lists only food fish; protected, released and aquarium species carry no price.) */
+export const isOtherFish = (speciesId) => !isStallFish(speciesId) && !!ZONE_PRICES[speciesId];
+/** The stall's line for an id: its own lines, or 'fish:<species id>' for a fish it buys (a far coral fish, or another at STALL_RULES.other). null if it does not trade it. */
 export function lineOf(id) {
   if (LINE[id]) return LINE[id];
-  const m = /^fish:(.+)$/.exec(String(id || '')); if (!m || !isStallFish(m[1])) return null;
-  return { id, name: FAR.get(m[1]).name, kind: 'fish', side: 'buy', speciesId: m[1] };
+  const m = /^fish:(.+)$/.exec(String(id || '')); if (!m || !(isStallFish(m[1]) || isOtherFish(m[1]))) return null;
+  return { id, name: FAR.has(m[1]) ? FAR.get(m[1]).name : m[1], kind: 'fish', side: 'buy', speciesId: m[1], other: !isStallFish(m[1]) };
 }
 
 const keeper = PEOPLE.find((P) => P.id === KEEPER);
@@ -122,7 +126,7 @@ export function stockLeft(rec, id, now) {
 /** The base price of one unit of a fish (before the swing and supply): catch.js price, by weight, times freshness. */
 export function fishBase(item, fresh = 1) {
   const P = item && ZONE_PRICES[item.speciesId]; if (!P) return 0;
-  return (P.base + P.perKg * (item.weight || 0)) * clamp(fresh, 0, 1);
+  return (P.base + P.perKg * (item.weight || 0)) * clamp(fresh, 0, 1) * (isStallFish(item.speciesId) ? 1 : STALL_RULES.other);
 }
 /**
  * The coins for n units of a line on `day` at `now`, each unit priced on its own (the next one at the pressure the last left).

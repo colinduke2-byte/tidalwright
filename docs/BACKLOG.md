@@ -4077,3 +4077,16 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
   quarterdeck eye at z -1.0 is just ahead of the wheel's rim at -1.75); a co-op guest at a ship's helm (crew.js path, node-tested only).
 - Not done: walk boxes for the wheel and its standard (group B's partboxes.js can box them: x 0.8, z -1.8 to -1.4); the rescued
   crew's helm station (villagers.js `helmstand`) still stands at a tiller point on any boat.
+
+## Phase 14: fish buyers, trade counters, stalls and traders (wip/p14-shopsB, group B of the shops review)
+- SH-01: the five island trade counters (Palm Ring, Emberpeak, Tangle Isles, Lantern Cays, Whalebone) buy fish in a Fish section, at
+  cooking.js `COOK.taste` rows (0.65 to 0.95 of the Key by food group), each with its own moving prices and reputation (`FISH_MARKETS`).
+  The village stalls take food fish from other waters at 0.7 (`STALL_RULES.other`) and name the fish they will not take (SH-07).
+  Trader ships buy fresh fish at sea (`COOK.atSea`: 0.75 of the Key, 70% fresh or better, 60 kg a ship a day). The wild islands
+  (Stillwater Rock, the motus, Shearwater, the Skerries, Puffin Stack) keep no buyer.
+- SH-02: one way to sell at every buyer (quay market, counters, stalls, outpost stall, trader ships): Sell one (the least fresh), Sell all of a
+  kind with the real stepped total on the button, and Sell all the fish behind one confirm (cooking.js `fishQuote`, `sellFishAt`).
+- SH-05 (outpost): the stall sells fish only (finds have their own rows), skips register-only fish and moves the Key's prices.
+- SH-04 drysuit: two presses. SH-17/SH-20: the trader panel names goods as the counters do, in shop rows. SH-19: prices seen as a table.
+- B2-08: the yard's slot meter shows only the slots parts can fill (shipyard.js `slotShown`).
+- Left: SH-16 (a model at the island counters) — see the report.

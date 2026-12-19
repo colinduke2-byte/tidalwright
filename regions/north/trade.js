@@ -30,7 +30,8 @@ export const STALL_RULES = {
   min: 0.55,         // the least share of its price the stall still pays for a line it has had plenty of
   max: 1.35,         // the most over its price it asks for a line running short
   reach: 150,        // m from the stall: the boat lies at the quay (fish are sold from the hold only then)
-  maxPerTrade: 50,   // units in one co-op request (a guest's trade the host takes)
+  maxPerTrade: 50,
+  other: 0.7,        // Phase 14 (SH-01 step 2): a food fish from other waters sells here at this share of its home price (the keeper does not know it)   // units in one co-op request (a guest's trade the host takes)
 };
 
 const L = (id, name, kind, side, base, more) => ({ id, name, kind, side, base, ...more });
@@ -75,14 +76,17 @@ export const FISH = {
   haddock: { base: 6, perKg: 9 }, saithe: { base: 4, perKg: 7 }, pollack: { base: 6, perKg: 8 }, wolffish: { base: 14, perKg: 12 },
   lumpfish: { base: 3, perKg: 5 }, arcticchar: { base: 12, perKg: 16 }, greenlandhalibut: { base: 22, perKg: 12 }, kingcrab: { base: 30, perKg: 26 },
 };
-const fishPrice = (id) => (FISH[id] ? ZONE_PRICES[id] || FISH[id] : null);
+const fishPrice = (id) => (FISH[id] ? ZONE_PRICES[id] || FISH[id] : ZONE_PRICES[id] || null);
 /** A fish the stall buys: the north's food fish (cod, halibut, herring, haddock, saithe, pollack, wolffish, lumpfish, char, Greenland halibut) and the king crab. */
 export const isStallFish = (speciesId) => !!FISH[speciesId];
-/** The stall's line for an id: its own lines, or 'fish:<species id>' for one of its fish. null if it does not trade it. */
+/** Phase 14 (SH-01 step 2): a fish from other waters (home or far coral) the stall still takes, for less: any other species with a market price.
+ *  (trade-ui.js lists only food fish; protected, released and aquarium species carry no price.) */
+export const isOtherFish = (speciesId) => !isStallFish(speciesId) && !!ZONE_PRICES[speciesId];
+/** The stall's line for an id: its own lines, or 'fish:<species id>' for a fish it buys (its own, or another at STALL_RULES.other). null if it does not trade it. */
 export function lineOf(id) {
   if (LINE[id]) return LINE[id];
-  const m = /^fish:(.+)$/.exec(String(id || '')); if (!m || !isStallFish(m[1])) return null;
-  return { id, name: m[1], kind: 'fish', side: 'buy', speciesId: m[1] };
+  const m = /^fish:(.+)$/.exec(String(id || '')); if (!m || !(isStallFish(m[1]) || isOtherFish(m[1]))) return null;
+  return { id, name: m[1], kind: 'fish', side: 'buy', speciesId: m[1], other: !isStallFish(m[1]) };
 }
 
 const keeper = PEOPLE.find((P) => P.id === KEEPER);
@@ -135,7 +139,7 @@ export function stockLeft(rec, id, now) {
 /** The base price of one unit of a fish (before the swing and supply): the market's price, by weight, times freshness. */
 export function fishBase(item, fresh = 1) {
   const P = item && fishPrice(item.speciesId); if (!P) return 0;
-  return (P.base + P.perKg * (item.weight || 0)) * clamp(fresh, 0, 1);
+  return (P.base + P.perKg * (item.weight || 0)) * clamp(fresh, 0, 1) * (isStallFish(item.speciesId) ? 1 : STALL_RULES.other);
 }
 /**
  * The coins for n units of a line on `day` at `now`, each unit priced on its own (the next one at the pressure the last left).
@@ -167,7 +171,7 @@ export function decodeStall(s) {
   return rec;
 }
 /** The rules as one object: trade-ui.js picks a region's by its id (the coral stall's are regions/coral/trade.js). */
-export const RULES = { stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall, isStallFish, fishBase };
+export const RULES = { stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall, isStallFish, isOtherFish, fishBase };
 
 // ---- the keeper's hours (people.js: her day puts her at the stall) -----------------------------------------------------------
 const day = keeper ? keeper.day : [];
