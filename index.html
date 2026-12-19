@@ -794,7 +794,7 @@ function hintFor() {
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
     const look = LOOK(!fish.includes(K('Esc')));
     if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${look}`;
-    return `${STEER()} · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${look}`;
+    return `${STEER()} · ${tow.hint(K) || rowing.hint(K) ? (tow.hint(K) || rowing.hint(K)) + ' · ' : ''}${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${look}`;
   }
   const board = '';
   const use = (player.prompt ? ` · ${promptHtml()}` : '') + (m === 'crew' ? sbHint() : '');
@@ -1022,7 +1022,7 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, docking.slowHint || boat.sailHint || skills.trimNote()].filter(Boolean).join(' · ') : '';
+  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, docking.slowHint || boat.sailHint || skills.trimNote()].filter(Boolean).join(' · ').replace(/\(R\)/g, `(${hintKey('R')})`) : '';   // (the sail-trouble hints name the reef key as (R))
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off

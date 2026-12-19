@@ -319,6 +319,9 @@ export function hintKey(label) {
 }
 /** The hint for an action by id: hintKey for its key. */
 export const hintFor = (id) => (device === 'pad' && padLabels[id]) || bindings.label(id);
+/** Plain text that names a key as "press E" or "Press V": the same sentence with the player's key (or controller button) for it. Used on written
+ *  texts that cannot hold a <kbd> (part descriptions, one-time tips). A label that is no action stays as written. */
+export const keyText = (s) => String(s).replace(/\b([Pp]ress) ([A-Z0-9])\b/g, (m, w, k) => `${w} ${hintKey(k)}`);
 /** `<kbd>` with the live label, for modules that write their own hints. It keeps the label it was written with (data-k), so a
  *  hint already on screen changes when the player moves the key or picks up a controller (refreshKbd below). */
 export const kbd = (label) => `<kbd data-k="${String(label).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}">${hintKey(label)}</kbd>`;

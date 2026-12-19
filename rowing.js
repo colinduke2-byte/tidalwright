@@ -441,7 +441,8 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     get pulling() { return S.drive; },
     get strokeTime() { const P = ROW_TIERS[rowTier(boat)]; return P.period * Math.sqrt(((boat.tune && boat.tune.hull) || 1) / P.hull); },
     get status() { return S.out ? 'Rowing' : ''; },
-    hint(K) { return S.out ? `${K('W')} ${K('S')} row · ${K('A')} ${K('D')} turn · ${K('O')} stow the ${ROW_TIERS[rowTier(boat)].name}` : `${K('O')} ${ROW_TIERS[rowTier(boat)].name}`; },
+    hint(K) { if (!S.out && !ROW_TIERS[rowTier(boat)].pairs) return '';   // a ship with no sweeps (the brigantine, the barque) has nothing for O to do here
+      return S.out ? `${K('W')} ${K('S')} row · ${K('A')} ${K('D')} turn · ${K('O')} stow the ${ROW_TIERS[rowTier(boat)].name}` : `${K('O')} ${ROW_TIERS[rowTier(boat)].name}`; },
     debug: { S, oars, locks, handles, tips, fit, tuck, meshes: { shaftI, gripI, bladeI, pinI, pudI } },
   };
 }
