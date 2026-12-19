@@ -274,7 +274,7 @@ export const RECIPES = [
   { id: 'gingersquid', name: 'Ginger squid', fish: ['reefsquid'], extras: { ginger: 1, chilli: 1 }, where: 'grill', buff: 'warmth', str: 'medium', min: 16, teach: ['a night fisher', 1], desc: 'Grate the ginger over the strips. Take the squid off as soon as the edges curl.' },
   { id: 'mangogoatfish', name: 'Goatfish with mango', fish: ['yellowgoatfish'], group: 'reef', extras: { mango: 1, lime: 1 }, where: 'grill', buff: 'luck', str: 'small', min: 7, teach: ['Demelza, a fisher', 0], desc: 'Cut the mango into thick slices. Lay them on the grill beside the fish and squeeze the lime over both.' },
   // a story reward (integrate.js): Maud's recipe from the old bread tins
-  { id: 'tinbread', name: 'Maud\'s tin bread with white fish', fish: ['commonsole', 'mojarra'], group: 'white', extras: { breadfruit: 1, biscuit: 1 }, where: 'stove', buff: 'healing', str: 'small', min: 11, teach: ['Maud, on Driftwood Key', 0], desc: 'Press crumbled biscuit and mashed breadfruit into the warm tin and lay the fish on top. It is done when the bottom sounds hollow.' },
+  { id: 'tinbread', name: 'Maud\'s tin bread with white fish', fish: ['commonsole', 'mojarra'], group: 'white', extras: { breadfruit: 1, biscuit: 1 }, where: 'stove', buff: 'healing', str: 'small', min: 11, story: true, teach: ['Maud, on Driftwood Key', 0], desc: 'Press crumbled biscuit and mashed breadfruit into the warm tin and lay the fish on top. It is done when the bottom sounds hollow.' },
 ];
 // Phase 12 (2.5): the far coral chain's dishes (regions/coral/recipes.js DISHES, each with region 'coral'). RECIPES stays the home sea's
 // list exactly (the home tests and the Gullhaven teaching list read it); the region's dishes join it in RECIPES_ALL, which the cook
@@ -776,7 +776,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (a === 'drop') { c.orders.act = c.orders.act.filter((o) => o.id !== d.id); setNote('You took the order down.'); return render(); }
     if (a === 'barter') return barter(+d.id, d.give);
     if (a === 'claim') { const t = registerClaim(c); if (t) { state.addMoney(t); setNote(`The scientist pays ${fmt(t)} for your records.`); state.save(); } else setNote('There are no new records to hand in.', true); return render(); }
-    if (a === 'learn') { const r = RECIPE_BY[d.id], cost = COOK.teach[r.str]; if (state.g.money < cost) setNote(`Not enough money: learning it costs ${fmt(cost)}.`, true); else { state.addMoney(-cost); c.known.push(r.id); setNote(`${r.name} is in your cookbook now.`); state.save(); } return render(); }
+    if (a === 'learn') { const r = RECIPE_BY[d.id], cost = COOK.teach[r.str]; if (!r || r.story) return render(); if (state.g.money < cost) setNote(`Not enough money: learning it costs ${fmt(cost)}.`, true); else { state.addMoney(-cost); c.known.push(r.id); setNote(`${r.name} is in your cookbook now.`); state.save(); } return render(); }
     if (a === 'try') return tryNew();
     if (a === 'fire-cook') { const F = fireHooks(); if (!F || !F.cook) return render(); const r = F.cook(+d.id); setNote(r.text, !r.ok); return render(); }
     if (a === 'fire-story' || a === 'fire-sleep') { const F = fireHooks(); if (!F) return render(); close(); if (a === 'fire-story') F.story(); else say(F.sleep().text); return; }   // the story is told and the night passes out of the panel
@@ -1034,6 +1034,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     let h = `<p class="twm-hint top">${learn ? `Cooks and townsfolk teach their dishes to people the market knows. You are a ${esc(REP_NAMES[tier].toLowerCase())}.` : `${c.known.length} of ${RECIPES.length + REGION_RECIPES.filter((r) => c.known.includes(r.id)).length} dishes in your cookbook. Others are taught at the quay market in Gullhaven, or found by trying.`}</p><div class="twm-rows">`;
     for (const r of RECIPES_ALL) {
       if (r.region && (learn || !c.known.includes(r.id))) continue;   // a region's dishes are taught in the region, and show once learnt
+      if (r.story && learn) continue;   // Phase 14 (A-10): a story reward (Maud's tin bread) is given, not sold at Gullhaven
       const k = c.known.includes(r.id), ingr = `${r.drink ? '' : (r.any ? 'any fish' : (r.pres ? PRES_WORD[r.pres] + ' ' : '') + speciesWords(r.fish)) + (r.fish2 ? ', ' + speciesWords(r.fish2) : '') + ', '}${plist(r.extras)}`;
       if (learn) { if (k) continue; const can = tier >= r.teach[1];
         h += row(esc(r.name), `${esc(ingr)}. ${esc(BUFF_NAME[r.buff])}, ${r.str}. Taught by ${esc(r.teach[0])}${can ? '' : `, once you are a ${esc(REP_NAMES[r.teach[1]].toLowerCase())}`}.`, `${COOK.teach[r.str]}<small> coins</small>`, `<button class="${can ? 'go' : ''}" data-act="learn" data-id="${r.id}"${can ? '' : ' disabled'}>Learn</button>`); }

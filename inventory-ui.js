@@ -5,6 +5,8 @@
 import { UI, UI_VARS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
+import { PANTRY_BY, GOODS_BY, RECIPE_BY } from './cooking.js';   // Phase 14 (E-02): the Pantry tab names dishes, ingredients and goods
+import { MATS } from './crafting.js';   // ... and crafting supplies
 
 const CSS = `
 .inv-hud { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); top: calc(92px + env(safe-area-inset-top, 0px));
@@ -82,7 +84,25 @@ const CSS = `
 `;
 
 const HOLD_REACH = 6;                 // metres from the boat within which the hold can be used
-const VALUABLE_KG = 3;                // releasing a fish at least this heavy asks first
+
+// Phase 14 (E-02): the words the new Pantry tab adds. Kept apart so the text commit can be held back: with an empty tab label the
+// tab is not drawn at all and nothing else changes.
+export const P14 = { tab: '', dishes: '', pantry: '', goods: '', supplies: '', none: '' };
+
+/** What the bag holds besides fish and treasure, read-only: dishes cooked, pantry ingredients, preserved goods and crafting supplies
+ *  (state.g.cook and state.g.craft). Pure: -> { dishes: [{ id, name, n }], pantry: [...], goods: [...], supplies: [...] }, each with n > 0 only. */
+export function pantryRows(g) {
+  const out = { dishes: [], pantry: [], goods: [], supplies: [] }, c = g && g.cook, k = g && g.craft;
+  if (c && typeof c === 'object') {
+    const by = new Map();
+    for (const d of Array.isArray(c.dishes) ? c.dishes : []) { const r = d && RECIPE_BY[d.r]; if (r) by.set(r.id, (by.get(r.id) || 0) + 1); }
+    for (const [id, n] of by) out.dishes.push({ id, name: RECIPE_BY[id].name, n });
+    for (const [id, n] of Object.entries(c.pantry || {})) if (n > 0 && PANTRY_BY[id] && id !== 'ice') out.pantry.push({ id, name: PANTRY_BY[id].name, n: Math.floor(n) });
+    for (const [id, n] of Object.entries(c.goods || {})) if (n > 0 && GOODS_BY[id]) out.goods.push({ id, name: GOODS_BY[id].name, n: Math.floor(n) });
+  }
+  if (k && typeof k === 'object') for (const [id, n] of Object.entries(k.stock || {})) if (n > 0 && MATS[id]) out.supplies.push({ id, name: MATS[id].name, n: Math.floor(n) });
+  return out;
+}
 const ICON = { spear: '\u{1F531}', rod: '\u{1F3A3}', found: '\u{1F48E}' };
 const METHOD = { spear: 'Speared', rod: 'Caught on the rod', found: 'Treasure found while diving' };
 
@@ -138,7 +158,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   const panel = el('div', 'inv-panel', document.body);
   panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Inventory'); panel.tabIndex = -1;
   const head = el('div', 'inv-head', panel);
-  const TABS = [{ id: 'bag', label: 'Bag' }, { id: 'hold', label: 'Hold' }, { id: 'tackle', label: 'Tackle' }, { id: 'log', label: 'Catch log' }];
+  const TABS = [{ id: 'bag', label: 'Bag' }, { id: 'hold', label: 'Hold' }, { id: 'tackle', label: 'Tackle' }, ...(P14.tab ? [{ id: 'pantry', label: P14.tab }] : []), { id: 'log', label: 'Catch log' }];
   for (const t of TABS) {
     t.btn = el('button', 'inv-tab', head); t.btn.type = 'button'; t.btn.textContent = t.label;
     t.btn.addEventListener('click', () => { tab = t.id; confirmId = null; render(); });
@@ -193,7 +213,7 @@ export function createInventoryUI({ state, player, boat, log }) {
     const left = state.g[from].length;
     flash(n ? `Moved ${n} fish ${to === 'hold' ? 'to the boat\'s hold' : 'to your bag'}${left ? `, ${left} left (no room)` : ''}.` : (to === 'bag' ? 'Your bag is full.' : 'The hold is full.'));
   }
-  const valuable = (f) => f.weight >= VALUABLE_KG || !!f.loot;   // treasure always asks before it is dropped
+  const valuable = () => true;   // Phase 14 (E-02): every release asks first (the row's own Release it / Keep; it was only fish of 3 kg and treasure), so a stray Delete never drops a fish
   function release(f) { state.removeFish([f.id]); confirmId = null; flash(`${f.name} released.`); }
   function askRelease(f) { if (valuable(f) && confirmId !== f.id) { confirmId = f.id; render(); const b = list.querySelector(`[data-id="${f.id}"] .inv-btn.warn`); if (b) b.focus(); } else release(f); }
 
@@ -233,12 +253,20 @@ export function createInventoryUI({ state, player, boat, log }) {
         + own.map((id) => `<div class="inv-lrow"><span class="n">${esc(TACKLE_BY[id].name)}</span><span class="v">${(t ? t.cur === id : id === 'bait') ? 'yes' : '–'}</span><span class="v">${count(id)}</span></div>`).join('')
       : '<div class="inv-empty">No bait or lures yet. Dig on wet sand at the water\'s edge, or buy some at the market.</div>';
   }
+  // Dishes, pantry ingredients, preserved goods and crafting supplies (E-02): read-only, from state.g.cook and state.g.craft.
+  function renderPantry() {
+    const R = pantryRows(state.g), total = R.dishes.length + R.pantry.length + R.goods.length + R.supplies.length;
+    sum.innerHTML = `<span><b>${total}</b> kind${total === 1 ? '' : 's'}</span>`;
+    const block = (title, rows) => rows.length ? `<div class="inv-lrow h"><span>${esc(title)}</span><span></span><span style="text-align:right">You have</span></div>` + rows.map((r) => `<div class="inv-lrow"><span class="n">${esc(r.name)}</span><span class="v"></span><span class="v">${r.n}</span></div>`).join('') : '';
+    list.innerHTML = total ? block(P14.dishes, R.dishes) + block(P14.pantry, R.pantry) + block(P14.goods, R.goods) + block(P14.supplies, R.supplies) : `<div class="inv-empty">${esc(P14.none)}</div>`;
+  }
   function render() {
     dirty = false;
     for (const t of TABS) { t.btn.classList.toggle('on', t.id === tab); t.btn.setAttribute('aria-selected', t.id === tab); }
     const keepIdx = rowEls().indexOf(document.activeElement.closest?.('.inv-row')), hadFocus = panel.contains(document.activeElement);
     if (tab === 'log') { renderLog(); return; }
     if (tab === 'tackle') { renderTackle(); return; }
+    if (tab === 'pantry') { renderPantry(); return; }
     const isHold = tab === 'hold', items = state.g[tab];
     if (isHold) {
       const used = state.holdKgUsed(), cap = state.stat('holdKg');

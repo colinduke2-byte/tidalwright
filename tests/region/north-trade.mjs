@@ -45,7 +45,7 @@ const S = T.TRADE.stall, lines = T.LINES;
 // ---- 1. the lists
 {
   const wants = lines.filter((l) => l.side === 'buy'), sells = lines.filter((l) => l.side === 'sell');
-  ok('it sells stockfish, wool, tar and the drysuit, then the pantry goods', sells.map((l) => l.id).join() === 'stockfish,wool,tar,drysuit,potato,milk,honey,butter,crowberry', sells.map((l) => l.id).join());
+  ok('it sells stockfish, wool, tar and the drysuit, then the pantry goods', sells.map((l) => l.id).join() === 'stockfish,wool,tar,drysuit,potato,milk,honey,butter,crowberry,sand-eel,chum-strip,fish-head,spoon', sells.map((l) => l.id).join());
   ok('it wants the coral chain\'s pearl shell (the same item the Brightwater stall sells) and fish', wants.map((l) => l.id).join() === 'pearlshell' && T.LINE.pearlshell.item === CT.LINE.pearlshell.item && T.LINE.pearlshell.kind === 'find');
   ok('its pantry goods are in the cooking pantry, at the north', sells.filter((l) => l.kind === 'pantry').every((l) => PANTRY_BY[l.pantry] && PANTRY_BY[l.pantry].at === 'north' && K.COOK.pantry[l.pantry] > 0));
   ok('stockfish, wool and tar are finds the home market prices, above the stall\'s price', ['stockfish', 'wool', 'tar'].every((id) => T.LINE[id].kind === 'find' && M.PRICES[T.LINE[id].item] && M.PRICES[T.LINE[id].item].base > T.LINE[id].base && T.FIND_PRICES[T.LINE[id].item]));
@@ -54,7 +54,9 @@ const S = T.TRADE.stall, lines = T.LINES;
   ok('every line has a price, a stock where it sells, and plain words', lines.every((l) => l.base > 0 && (l.side === 'buy' || l.stock > 0) && /^[A-Z][^!]*\.$/.test(l.text) && !/\b\w+'(t|s|re|ll|d|ve)\b/.test(l.text)));
   ok('the keeper is people.js KEEPER, with a name, and the boatwright is the shed\'s', S.keeper === KEEPER && KEEPER === 'brenna' && S.keeperName === PEOPLE.find((P) => P.id === KEEPER).name && T.TRADE.yard.boatwright === BOATWRIGHT && PEOPLE.some((P) => P.id === BOATWRIGHT));
   ok('the package carries the trade', PKG.trade === T.TRADE && S.region === 'north' && T.TRADE.yard.region === 'north' && T.TRADE.yard.id === TOWN.shed.id && TOWN.shed.id === 'ravenhithe');
-  ok('it buys cod, halibut and herring, and no other fish, home or far', JSON.stringify(S.fish) === '["atlanticcod","halibut","herring"]' && ['atlanticcod', 'halibut', 'herring'].every((id) => T.isStallFish(id) && T.lineOf('fish:' + id))
+  // Phase 14 (B-03): the stall buys the north's other food fish too (it was cod, halibut and herring only; changed on purpose, so this check names the wider list)
+  const NF = ['atlanticcod', 'halibut', 'herring', 'haddock', 'saithe', 'pollack', 'wolffish', 'lumpfish', 'arcticchar', 'greenlandhalibut', 'kingcrab'];
+  ok('it buys the north\'s food fish (cod, halibut, herring, haddock, saithe, pollack, wolffish, lumpfish, char, Greenland halibut, king crab), and no other fish, home or far', JSON.stringify(S.fish) === JSON.stringify(NF) && NF.every((id) => T.isStallFish(id) && T.lineOf('fish:' + id) && T.fishBase({ speciesId: id, weight: 2 }, 1) > 0)
     && !T.isStallFish('snapper') && !T.isStallFish('bluestripesnapper') && !T.lineOf('fish:nothing') && !T.lineOf('gold') && FAR_CORAL.every((s) => !T.isStallFish(s.id)));
   const cod = { speciesId: 'atlanticcod', weight: 3 }, P = ZONE_PRICES.atlanticcod;
   ok('a cod is priced at its catch.js price by weight, and by freshness', P && Math.abs(T.fishBase(cod, 1) - (P.base + P.perKg * 3)) < 1e-9 && Math.abs(T.fishBase(cod, 0.5) - (P.base + P.perKg * 3) / 2) < 1e-9);
@@ -251,7 +253,7 @@ const tNow = (s) => s.g.day + s.g.time / 1200;
   const extra = Object.keys(M.PRICES).filter((k) => !(k in before) && !['sardine', 'clownfish', 'snapper', 'tuna'].includes(k));
   ok('the home market gains only the three Ravenhithe finds (with the two of Brightwater)', extra.sort().join() === [...Object.keys(CT.FIND_PRICES), ...Object.keys(T.FIND_PRICES)].sort().join(), extra.join());
   ok('and every other price is as it was', Object.keys(before).every((k) => M.PRICES[k] === before[k] || JSON.stringify(M.PRICES[k]) === JSON.stringify(before[k])));
-  ok('the coral stall\'s lists and its keeper\'s hours are as they were', CT.LINES.map((l) => l.id).join() === 'salt,rope,iron,driedfish,coconut,taro,pandanus,mat,pearlshell' && CT.hoursText() === 'Akesin keeps the stall from 6:30 in the morning until 6:30 in the evening.');
+  ok('the coral stall\'s lists and its keeper\'s hours are as they were', CT.LINES.map((l) => l.id).join() === 'salt,rope,iron,driedfish,coconut,taro,pandanus,mat,pearlshell,live-shrimp,live-crab,live-sardine,popper' && CT.hoursText() === 'Akesin keeps the stall from 6:30 in the morning until 6:30 in the evening.');
   ok('the home market sells the same cooking pantry at home and Gullhaven', ['lime', 'onion', 'salt', 'taro'].every((id) => PANTRY_BY[id]) && !PANTRY_BY.potato.at.match(/home|gull|both/));
   const here = PKG.recipes;
   ok('the five recipes: the package\'s list, each dish in the cookbook, each teacher a person who teaches it', here === NR.RECIPES && here.length === 5 && here.every((t) => K.RECIPE_BY[t.id] && K.RECIPE_BY[t.id].region === 'north' && PEOPLE.find((P) => P.id === t.teach && P.teach === t.id) && TEACHERS[t.id] === t.teach));

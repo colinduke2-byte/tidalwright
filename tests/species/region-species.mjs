@@ -17,12 +17,14 @@ let fails = 0;
 const ok = (name, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond || !extra ? '' : ' :: ' + extra}`); if (!cond) fails++; };
 const hash = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 12);
 // Pinned on main at 6723ce5, before task 1.4 (the code then had no region species at all).
-const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: '387ef705bcc7', run: 'b14fd96568ba' };
+// Phase 14 (B-02): the prices pin was repinned (387ef705bcc7 -> d4cea7c3b9c5) when the market's table dropped the release-only and aquarium fish it never buys.
+const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'd4cea7c3b9c5', run: 'b14fd96568ba' };
 
 const SL = await imp('sealife.js');
 const F = await imp('fishing.js');
 const C = await imp('catch.js');
 const R = await imp('region.js');
+const FIGHT = await imp('fight.js');
 const D = await imp('species/index.js');
 const CORAL = (await imp('regions/coral/region.js')).default;
 
@@ -105,7 +107,7 @@ ok('back home: listedHere is the default list again', SL.listedHere('queenangel'
 // ---------------------------------------------------------------- 3. far coral everywhere: speciesById, prices, saves
 ok('speciesById resolves every FAR_CORAL species at home', farIds.every((id) => SL.speciesById(id)?.id === id), farIds.filter((id) => !SL.speciesById(id)).join());
 ok('far coral species are resolved like the home ones (length, depth band, body)', farIds.every((id) => { const s = SL.speciesById(id); return s.length > 0 && Array.isArray(s.depth) && s.body; }));
-const priced = farIds.filter((id) => { const e = D.FAR_CORAL.find((x) => x.id === id); return e.price != null && !e.protected; });
+const priced = farIds.filter((id) => { const e = D.FAR_CORAL.find((x) => x.id === id); return e.price != null && !e.protected && FIGHT.ruleOf(e) === 'keep'; });   // (Phase 14, B-02: a fish that is let go has no market price)
 ok('a far coral fish has its own price (not the fallback)', priced.length > 0 && priced.every((id) => C.ZONE_PRICES[id]), priced.filter((id) => !C.ZONE_PRICES[id]).join());
 const { createGameState } = await imp('state.js');
 const store = new Map();

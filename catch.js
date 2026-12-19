@@ -118,6 +118,11 @@ export const ZONE_PRICES = {
 // them. They are measured and let go, and the scientist's catch register pays instead (cooking.js). Their species data keeps
 // a price only because species/validate.mjs asks every catchable species for one.
 for (const id of ['sulphurmolly', 'arrowcichlid']) delete ZONE_PRICES[id];
+// Phase 14 (B-02): nothing the market never buys keeps a market price. A species that fight.js lets go (release) or keeps for the
+// aquarium never enters the bag, so a price for it would only look like a sale that cannot happen (swordfish and marlin are kept and
+// sold, so they stay). The species data keeps its own `price` (species/validate.mjs asks every catchable species for one; the journal
+// and the order board read it from there when this table has none). The aquarium and the catch register never read this table.
+for (const e of [...SPECIES_DATA, ...FAR_CORAL, ...NORTH, ...CRITTER_DATA]) if (ZONE_PRICES[e.id] && ruleOf(e) !== 'keep') delete ZONE_PRICES[e.id];
 
 // Treasure found while diving (discoveries.js; bag items with speciesId 'loot-<kind>'). Sold on the market's Sell tab like
 // fish, but it never spoils (state.freshness is 1 for loot) and has no weight price. Rough guide: a pearl is worth a good

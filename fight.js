@@ -154,6 +154,10 @@ export const BEHAVIOUR = {
   coraltrout: R('keep', 'r', 'hit', [0.85, 0.8, 0, 0.25, 0, 1], '', 'net', 'spines', 'teeth', 'It takes the lure back under the coral lip.'),
   cownose: R('release', 'r', 'take', [1.3, 1.2, 0, 0.25, 0, 0], '', 'leader', 'venom', 'firm', 'Broad wings pull the line across the bay.'),
   emperorangel: R('aquarium', 'h', 'take', [0.7, 0.8, 0, 0.25, 0, 0], '', 'net', 'spines', 'firm', 'The striped flank turns broadside.'),
+  // Phase 14 (B-04): the far coral chain's small reef fish are aquarium fish like their home cousins (clownfish, the butterflyfish, the chromis)
+  clarkanemone: R('aquarium', 'h', 'take', [0.7, 0.75, 0, 0.25, 0, 0], '', 'net', '', 'firm', 'It turns back towards the tentacles.'),
+  pennantbanner: R('aquarium', 'h', 'take', [0.7, 0.8, 0, 0.25, 0, 0], '', 'net', 'spines', 'firm', 'The striped flank turns broadside.'),
+  lyretailanthias: R('aquarium', 'h', 'take', [0.7, 0.8, 0, 0.25, 0, 0], '', 'fine', '', 'firm', 'Silver flickers along the dark mesh.'),
   escolar: R('keep', 'r', 'pull', [0.85, 0.55, 0, 0.25, 0.6, 0], 'w', 'leader', 'teeth', 'teeth', 'The weight stays down beyond the reach of the light.'),
   conger: R('keep', 'r', 'run', [1.3, 0.8, 0, 0.6, 0, 1], 't', 'net', 'teeth', 'teeth', 'It winds against the line and pulls for the hole.'),
   europeanbass: R('keep', 'r', 'hit', [0.85, 1.2, 0, 1, 0, 0.35], 's', 'net', 'spines', 'firm', 'It shakes its head just inside the wash.'),

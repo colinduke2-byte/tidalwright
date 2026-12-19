@@ -32,9 +32,14 @@ import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQ
   isStallFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
 import { TRADE as NORTH_TRADE, LINES as NORTH_LINES, lineOf as northLine, RULES as NORTH_RULES } from './regions/north/trade.js';   // Phase 13 (2.5): the same, for Ravenhithe's stall
 
+// Phase 14 (C-03): the words of the stall's tackle lines. Kept apart so the text commit can be held back: with these empty the stall
+// still sells the tackle, and says only what it said before.
+const P14 = { where: '', done: '', notReady: 'They could not be sold. Try again.' };
+
 const TRADE_UI = {
   counterR: 2.4,        // m: E reach at a counter
   walkAway: 6,          // m: the panel closes beyond this from the counter
+  stallWalkAway: 14,    // m: a region stall's panel closes beyond this from the stall (Phase 14, F-01; the keeper stands a few metres off)
   reachDock: 40,        // m: the boat's distance from the Driftwood Key dock or the Gullhaven quay that counts as alongside
   reachBeach: ECON.reach,   // m: from an outpost landing (a boat may lie at anchor off it)
   upFromRoot: 0.4,      // the outpost counter's place between the jetty root (0) and the hut spot (1)
@@ -242,6 +247,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     economy.update(dt);
     if (isOpen && player && player.position && player.mode === 'walk') {
       const c = byMarket[cur]; if (c && c.it && Math.hypot(player.position.x - c.x, player.position.z - c.z) > TRADE_UI.walkAway) close();
+      else if (curStall && stallAt && Math.hypot(player.position.x - stallAt.x, player.position.z - stallAt.z) > TRADE_UI.stallWalkAway) close();   // Phase 14 (F-01): the regional stalls close the same way
     }
   }
 
@@ -319,7 +325,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     for (const l of S.lines.filter((x) => x.side === 'sell')) {
       const owned = l.kind === 'upgrade' && !!(state.g.upgrades && state.g.upgrades[l.upgrade]);   // Phase 13 (2.5): the drysuit is yours for good once bought
       const left = owned ? 0 : stockLeft(rec, l.id, now), one = stallQuote(rec, l.id, 1, day, now), five = stallQuote(rec, l.id, Math.min(5, left), day, now);
-      const where = l.kind === 'pantry' ? 'Goes to your pantry.' : l.kind === 'upgrade' ? '' : 'Goes in your bag.';
+      const where = l.kind === 'pantry' ? 'Goes to your pantry.' : l.kind === 'upgrade' ? '' : l.kind === 'tackle' ? P14.where : 'Goes in your bag.';
       h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${owned ? 'You have it' : l.kind === 'upgrade' ? 'One to a person' : left ? `${left} in stock` : 'Sold out for now'}</small><span>${esc(l.text)} ${where}</span></div>
         <button data-act="st-buy" data-line="${l.id}" data-n="1"${left ? '' : ' disabled'}>Buy 1 for ${one.units[0]}</button>
         ${l.kind === 'pantry' && left > 1 ? `<button data-act="st-buy" data-line="${l.id}" data-n="${Math.min(5, left)}">Buy ${Math.min(5, left)} for ${five.total}</button>` : ''}</div>`;
@@ -370,12 +376,19 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
       const q = stallQuote(rec, l.id, n, day, now);
       if (state.g.money < q.total) return { note: `Not enough money: ${many(l, n)} cost ${q.total} coins and you have ${state.g.money}.`, bad: true };
       let got = 0;
-      if (l.kind === 'pantry') { const C = cookApi(); if (!C || typeof C.addIngredient !== 'function' || !C.addIngredient(l.pantry, n)) return { note: 'Your pantry cannot take it: the cooking pantry is not ready.', bad: true }; got = n; }
+      if (l.kind === 'tackle') {   // Phase 14 (C-03): bait and lures into the tackle box (fishing.js tackle.add; a lure is kept up to three, as at the Driftwood Key shop)
+        const T = tw().fishing && tw().fishing.tackle; if (!T || typeof T.add !== 'function') return { note: P14.notReady, bad: true };
+        const have = typeof T.count === 'function' ? T.count(l.tackle) : 0;
+        if (!l.pack && have >= 3) return { note: `You already have three of the ${l.name.toLowerCase()}. That is all your tackle box holds.`, bad: true };
+        const k = l.pack ? n : Math.min(n, 3 - have);
+        for (let i = 0; i < k; i++) T.add(l.tackle, l.pack || 1);
+        got = k;
+      } else if (l.kind === 'pantry') { const C = cookApi(); if (!C || typeof C.addIngredient !== 'function' || !C.addIngredient(l.pantry, n)) return { note: 'Your pantry cannot take it: the cooking pantry is not ready.', bad: true }; got = n; }
       else for (let i = 0; i < n; i++) { if (!state.addLoot || !state.addLoot({ speciesId: l.item, name: l.name, length: l.length, weight: l.weight, loot: r })) break; got++; }
       if (!got) return { note: 'Your bag is full. Sell or stow something first.', bad: true };
       const paid = got === n ? q.total : q.units.slice(0, got).reduce((x, y) => x + y, 0);
       state.addMoney(-paid); recordStall(r, l.id, -got); if (state.save) state.save();
-      return { note: `Bought ${many(l, got)} for ${paid} coins.${l.kind === 'pantry' ? ' It is in your pantry.' : ' It is in your bag.'}${got < n ? ' Your bag had no room for the rest.' : ''}`, bad: false };
+      return { note: `Bought ${many(l, got)} for ${paid} coins.${l.kind === 'pantry' ? ' It is in your pantry.' : l.kind === 'tackle' ? P14.done : ' It is in your bag.'}${got < n && l.kind !== 'tackle' ? ' Your bag had no room for the rest.' : ''}`, bad: false };
     }
     if (a === 'st-sell') {
       const l = S.lineOf(d.line); if (!l || l.side !== 'buy' || l.kind !== 'cargo') return { note: 'The stall does not buy that.', bad: true };
