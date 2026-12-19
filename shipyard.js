@@ -27,7 +27,7 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
-import { isAction, kbd, hintKey } from './controls-settings.js';   // the player's chosen keys
+import { isAction, kbd, hintKey, keyText } from './controls-settings.js';   // the player's chosen keys
 const trimKeys = () => { const w = hintKey('W'), s = hintKey('S'); return w === s ? w : `${w} and ${s}`; };   // one stick on a controller
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune, VOYAGE_PARTS, VP_KIND, vpFits } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling; the voyage gear (Phase 11)
@@ -467,6 +467,12 @@ export function createSailPlan(boat, tier) {
 
 // ───────────────────────────── The shipyard at sea and ashore ─────────────────────────────
 const CRANE_KG = 400;
+/** How far off a swimmer climbs aboard: the platform's reach on a boat with none of her own; on one with her own platforms (the Pearl lugger, 7 m) each level adds half of what it adds on a bare hull (B08: levels 1 and 2 used to do nothing there). undefined: the default 3.5 m. */
+export const boardReachFor = (tier, lv = 0) => { const own = TIERS[tier].boardReach || 0, p = BOARD_REACH[lv] || 0; return !lv ? TIERS[tier].boardReach : own ? own + (p - BOARD_REACH[0]) / 2 : Math.max(p, own); };
+/** What a salvage crane lifts on boat tier t: 400 kg on the 7 m sloop, 100 kg more for each metre of her length, up to a 24 m hull (B09: it used to follow the tier number, the order the boats were added). */
+export const craneKgFor = (tier) => Math.max(CRANE_KG / 2, Math.round(CRANE_KG * (1 + 0.25 * (Math.min(24, TIERS[tier].lengthM) - 7)) / 10) * 10);
+/** How far the lookout sees (m): 300 m from the 7 m sloop, 24 m more for each metre of hull up to 30 m; the crow's nest adds 120 m before its multiplier (B09: it used to follow the tier number). nest: the part's level, 0 for none. */
+export const lookoutRange = (tier, nest = 0) => { const base = Math.max(240, 300 + 24 * (Math.min(30, TIERS[tier].lengthM) - 7)); return nest ? (base + 120) * NEST_RANGE[nest] : base; };
 // What each tier of a part does (index = level).
 export const BIG_KG = [12, 12, 12, 20], LIVE_KG = [0, 3, 6, 10], ICE_LOSS = [1, 0.5, 1 / 3, 0.2], BOARD_REACH = [3.5, 5.5, 7, 8.5];
 // LAMP_POOL: the deck lanterns' pool of light at the boat (times LAMP_GLOW): at the best lanterns as bright as the deck lamps
@@ -552,7 +558,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       boat.rowGeom = small ? RIG[rec.tier].locks : undefined;                // rowing.js: where her rowlocks are, how long her oars
       boat.helmY = small || G.lift ? model.captain.position.y + 0.02 : undefined;   // (G.lift: the brigantine's helm stands higher with her deck)      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
     }
-    boat.boardReach = rec.up.platform ? Math.max(BOARD_REACH[rec.up.platform], TIERS[rec.tier].boardReach || 0) : TIERS[rec.tier].boardReach;             // player.js: how close a swimmer must be to climb aboard
+    boat.boardReach = boardReachFor(rec.tier, rec.up.platform | 0);             // player.js: how close a swimmer must be to climb aboard
     boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on
     boat.deckSolid = RIG[rec.tier].deck;                                     // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
     boat.carries = TIERS[rec.tier].carries ? { n: TIERS[rec.tier].carries, name: TIERS[rec.tier].name } : null;   // crew.js: how many people she takes (Phase 12 task 3.3; null: as before)
@@ -724,7 +730,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   // The nearest thing worth steering for: the crow's nest's report, and a crew lookout's at the bow (crew.js, the 'look'
   // station: a shorter view without the nest, a longer one with it). Returns { x, z, what, d } or null.
   function sight(station = false) {
-    const p = boat.position, range = (up('nest') ? (420 + 60 * S.tier) * NEST_RANGE[up('nest')] : 300 + 60 * S.tier) + (station ? 120 : 0);   // (no nest: the lookout at the bow sees 300 m)
+    const p = boat.position, range = lookoutRange(S.tier, up('nest')) + (station ? 120 : 0);   // (no nest: the lookout at the bow sees 300 m)
     let best = null, bd = range;
     const consider = (x, z, what) => { const d = Math.hypot(x - p.x, z - p.z); if (d < bd && d > 25) { bd = d; best = { x, z, what }; } };
     if (!SL) needFish();
@@ -1128,7 +1134,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${alt ? 'a rare find fitted' : lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${LV.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv && !Lv.rare ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.rare ? 'not for sale' : `${Lv.price.toLocaleString('en-US')} coins`}">${tierWord(n)}</span>`).join('')}</div>` : '';
       h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(levelOf(k, lv).name)} fitted` : 'Not fitted'}</small></div>
         ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
-        ${chips}<p>${esc(U.does)}${alt ? `<br><span class="twy-stored">${esc(levelOf(k, lv).name)}, a rare find: ${esc(levelOf(k, lv).text)}</span>` : ''}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
+        ${chips}<p>${esc(keyText(U.does))}${alt ? `<br><span class="twy-stored">${esc(levelOf(k, lv).name)}, a rare find: ${esc(keyText(levelOf(k, lv).text))}</span>` : ''}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(keyText(nx.text))}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
     }
     return h + '</div>';
   }
@@ -1225,12 +1231,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     craneLift(kg = 0) {
       const derrick = TIERS[Y.tier].derrickKg || 0;   // (the junk's derrick is a crane without the part)
       if ((!Y.up.crane && !derrick) || S !== Y) return { ok: false, text: 'No salvage crane aboard. The shipyard fits one.' };
-      const max = derrick || CRANE_KG * (1 + 0.5 * Y.tier);
+      const max = derrick || craneKgFor(Y.tier);
       if (kg > max) return { ok: false, text: `Too heavy for the crane: it lifts ${Math.round(max)} kg and this is ${Math.round(kg)} kg.` };
       if (boat.anchorState !== 'set') return { ok: false, text: 'Anchor over the wreck first (X): the crane needs a steady boat.' };
       return { ok: true, text: `The crane lifts ${Math.round(kg)} kg aboard.` };
     },
-    get hasCrane() { return (!!Y.up.crane || !!TIERS[Y.tier].derrickKg) && S === Y; }, craneMaxKg: () => TIERS[Y.tier].derrickKg || (Y.up.crane ? CRANE_KG * (1 + 0.5 * Y.tier) : 0),
+    get hasCrane() { return (!!Y.up.crane || !!TIERS[Y.tier].derrickKg) && S === Y; }, craneMaxKg: () => TIERS[Y.tier].derrickKg || (Y.up.crane ? craneKgFor(Y.tier) : 0),
     debug: { hud, flares, lines, lookout, get linesReady() { return { fishing: !!FM, sealife: !!SL, log: !!log, mine: S === Y, aboard: aboard(), rods: Y.up.rods | 0 }; }, get refitted() { return refitted; } },
   };
   // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the biggest with everything; ?yard=<id>[full] by her id.

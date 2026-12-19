@@ -8,6 +8,7 @@
 // of the player's mode tips have been seen, and a toast waits while a menu is open. The pure parts (tipsOf, cardTips, nextCardTip)
 // run in node (tests/discover/rules.mjs). The map mark for outpost sites is drawn by outposts.js from tips.outposts.
 import { MODES } from './modes.js';
+import { keyText } from './controls-settings.js';   // "press E" in a tip reads the player's own key
 
 export const TIPS = {
   seenR: 450,            // m: a boat or a player this close to an unbuilt outpost site has seen it, and the map marks it from then on
@@ -88,7 +89,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     if (gapT > 0) gapT -= dt;
     if (toastT <= 0 && gapT <= 0 && queue.length && !busy() && !guiding(state)) {
       const q = queue.shift(); seeIt(q.flag);
-      if (toastEl) { toastEl.innerHTML = `<b>${esc(q.title)}</b>${esc(q.line)}`; toastEl.classList.add('show'); }
+      if (toastEl) { toastEl.innerHTML = `<b>${esc(q.title)}</b>${esc(keyText(q.line))}`; toastEl.classList.add('show'); }
       toastT = TIPS.toastS;
     }
   }
@@ -100,7 +101,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     T.cardDay = state.g.day;                      // one look per morning, found or not
     if (!tip) return;
     T.card[tip.id] = 1;
-    if (cardEl) { cardEl.innerHTML = `<b>Tip</b>${esc(tip.text)}`; cardEl.classList.add('show'); }
+    if (cardEl) { cardEl.innerHTML = `<b>Tip</b>${esc(keyText(tip.text))}`; cardEl.classList.add('show'); }
     cardT = TIPS.cardS;
   }
 

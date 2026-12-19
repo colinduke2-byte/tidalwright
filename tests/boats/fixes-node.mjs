@@ -18,6 +18,24 @@ const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !
   const r = C.bindings.set('map', 'KeyN');
   ok(V.isMenuKey('KeyN') && !V.isMenuKey('KeyM'), 'after the Map key moves to N, N is exempt and M is not', r);
   C.bindings.reset('map'); ok(V.isMenuKey('KeyM'), 'resetting the key brings M back'); }
+// B08: every dive platform level changes the lugger's reach; the bare boats keep their numbers
+{ const lug = Y.tierOf('lugger'), slp = Y.tierOf('sloop');
+  const r = [0, 1, 2, 3].map((lv) => Y.boardReachFor(lug, lv));
+  ok(r[0] === 7 && r[1] > r[0] && r[2] > r[1] && r[3] > r[2], 'lugger: each platform level reaches further than the last', r);
+  ok(Y.boardReachFor(slp, 0) === undefined && [1, 2, 3].map((lv) => Y.boardReachFor(slp, lv)).join() === '5.5,7,8.5', 'sloop: 3.5 m bare, then 5.5, 7 and 8.5 m'); }
+// B09: lookout range and crane lift follow the boat's length, not her place in the list
+{ const t = (id) => Y.tierOf(id), L = Y.lookoutRange, C = Y.craneKgFor;
+  ok(L(t('sloop')) === 300 && C(t('sloop')) === 400, 'the sloop keeps 300 m and 400 kg');
+  ok(L(t('dinghy')) < L(t('sloop')) && L(t('skiff')) < L(t('sloop')), 'the dinghy and the skiff no longer see further than the sloop', [L(t('dinghy')), L(t('skiff'))]);
+  ok(L(t('fjordboat')) < L(t('schooner')) && L(t('fjordboat'), 0) < 600, 'the fjord boat (tier 15) does not see 1,200 m', L(t('fjordboat')));
+  ok(Y.TIERS.every((T, i) => i === 0 || (T.lengthM > Y.TIERS[0].lengthM ? L(i) >= L(0) : true)), 'no boat longer than the sloop sees less than she does');
+  ok(C(t('catamaran')) < 2000 && C(t('classic')) > C(t('catamaran')), 'the catamaran lifts less than the longer classic', [C(t('catamaran')), C(t('classic'))]);
+  ok(Y.TIERS.every((T, i) => C(i) < 2600), 'no fitted crane lifts as much as the junk derrick (2,600 kg)');
+  ok(L(t('cutter'), 2) > L(t('cutter'), 1) && L(t('cutter'), 1) > L(t('cutter'), 0), 'a crow\'s nest sees further, and a better one further still'); }
 const yardSrc = readFileSync(new URL('../../shipyard.js', import.meta.url), 'utf8');
 ok(/delete Y\.fleet\[i\];[^\n]*clearUsedFault\(state\.g, i\)/.test(yardSrc), 'sellBoat calls clearUsedFault');
+const rowSrc = readFileSync(new URL('../../rowing.js', import.meta.url), 'utf8');
+ok(/hint\(K\) \{ if \(!S\.out && !ROW_TIERS\[rowTier\(boat\)\]\.pairs\) return ''/.test(rowSrc), 'B06: the O sweeps hint is empty on a boat with no sweeps');
+const brigSrc = readFileSync(new URL('../../brig.js', import.meta.url), 'utf8');
+ok(!/needs wind, or a tow/.test(brigSrc), 'B05: the brigantine does not promise a tow');
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
