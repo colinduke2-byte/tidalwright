@@ -112,8 +112,9 @@ export function focusFirst(panel, selector = 'button') {
  *  threshold has its Buy button wait for a second press. Works on rows in the market's style: .{prefix}-row with a .{prefix}-val
  *  price and buttons that read "Buy...". Returns the number of buttons it changed. */
 export function decorateBuys(panel, money, { prefix = 'twm', confirm = null } = {}) {
-  let n = 0;
+  let n = 0, ri = 0;
   for (const row of panel.querySelectorAll(`.${prefix}-row`)) {
+    ri++;
     const val = row.querySelector(`.${prefix}-val`); if (!val || val.querySelector('.sh-need')) continue;
     const m = /^([\d,]+)\s*coins/.exec(val.textContent.trim()); if (!m) continue;
     const price = +m[1].replace(/,/g, '');
@@ -124,6 +125,7 @@ export function decorateBuys(panel, money, { prefix = 'twm', confirm = null } = 
       const s = panel.ownerDocument.createElement('small'); s.className = 'sh-need'; s.textContent = T.needMore(fmtCoins(short)); val.appendChild(s);
       for (const b of buys) { b.disabled = true; b.classList.add('sh-off'); b.title = T.needMore(fmtCoins(short)); b.classList.remove('go'); n++; }
     } else if (confirm && confirm.needs(price)) {
+      buys.forEach((b, bi) => { if (!b.dataset.key) b.dataset.key = `buy-${ri}-${bi}`; });   // a key to wait on, stable from one draw to the next
       for (const b of buys) {
         b.dataset.price = String(price);
         if (confirm.isPending(b.dataset.key || '')) { b.textContent = T.confirmBuy(fmtCoins(price)); b.classList.add('go', 'sh-confirm'); b.title = T.confirmHint; n++; }
