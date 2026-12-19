@@ -31,6 +31,14 @@ const wallL = profile([[0, -0.9], [20, -5], [70, -16], [160, -38], [300, -95], [
 // Lagoon side from the flat's inner edge, down to the lagoon floor.
 const inner = profile([[0, -0.9], [10, -3.5], [35, -9], [90, -15.5], [180, -19]]);
 
+/** How each motu looks (by its place in the plan: 0 the village motu, 1 the little motu, 2 the windward motu): outline taper toward
+ *  one end (dir), raggedness, height, the pond, and the mix of what grows on it (palms, scrub, grass, relative to the old even mix). */
+const MOTU_LOOK = [
+  { taper: 0, dir: 1, rag: 0.12, ragF: 0.035, hk: 1, pond: null, palms: 1.2, scrub: 0.7, grass: 1, birds: 0 },
+  { taper: 0.25, dir: -1, rag: 0.24, ragF: 0.05, hk: 0.85, pond: null, palms: 0.3, scrub: 2.2, grass: 0.6, birds: 16 },
+  { taper: 0.55, dir: 1, rag: 0.08, ragF: 0.03, hk: 0.8, pond: { u: -0.3, r: 0.3 }, palms: 0.5, scrub: 0.6, grass: 1.6, birds: 0 },
+];
+
 setShape(shape);   // village.js works out Brightwater's plan from this island's own ground (no import cycle)
 
 export function shape(I) {
@@ -61,21 +69,37 @@ export function shape(I) {
     // the motu: an oval in the ring's own frame (along it by arc length, across it by q)
     if (Math.abs(g.q) < g.hw + 60) for (let i = 0; i < P.motu.length; i++) {
       const m = P.motu[i], da = angDiff(g.th, m.th) * P.R0; if (Math.abs(da) > m.len * 1.3) continue;
-      const ac = g.q - m.off, k = 1 - (da / m.len) ** 2 - (ac / m.w) ** 2 + 0.12 * N(x * 0.035 + m.a, z * 0.035);
+      const ac = g.q - m.off, u = da / m.len, MS = MOTU_LOOK[m.i] || MOTU_LOOK[0];
+      // p14 (I-08): the three differ: the village motu a broad palm-forested crown, the little motu ragged and scrubby with a
+      // bird colony, the windward motu a sand spit tapering away with a brackish pond behind its beach
+      const wv = m.w * (1 - MS.taper * sm(0.1, 1, u * MS.dir)), k = 1 - u * u - (ac / wv) ** 2 + MS.rag * N(x * MS.ragF + m.a, z * MS.ragF);
       if (k > -0.25) {
-        const land = -0.85 + (m.hmax + 0.85) * Math.pow(sm(-0.05, 0.7, k), 0.85) + 0.35 * fbm(x * 0.06, z * 0.06, 2) * sm(0.3, 0.7, k);
+        let land = -0.85 + (m.hmax * MS.hk + 0.85) * Math.pow(sm(-0.05, 0.7, k), 0.85) + 0.35 * fbm(x * 0.06, z * 0.06, 2) * sm(0.3, 0.7, k);
+        if (MS.pond) { const pu = (u - MS.pond.u) * m.len, pv = ac + m.w * 0.12, e = Math.hypot(pu / 1.6, pv) / (m.w * MS.pond.r); if (e < 1.4) land = mix(land, -0.35 + 0.1 * N(x * 0.2, z * 0.2), sm(1.4, 0.75, e)); }
         if (land > h) h = land;
       }
     }
-    // the Gate: a clean cut through the ring, flat-floored, from the lagoon floor out to the lee slope
+    // the Gate: a cut through the ring, flat-floored, from the lagoon floor out to the lee slope. p14 (I-08): its lips are ragged
+    // and it flares as it meets the open sea, and two marks stand by it: the reef spur (awash) and the palm islet (GI)
     if (g.q > -g.hw - 320 && g.q < g.hw + 400) {
-      const dp = Math.abs(angDiff(g.th, P.thG)) * g.d;
-      if (dp < GATE.edge + 20) {
-        const w = (1 - sm(GATE.halfWidth, GATE.edge, dp + 5 * N(x * 0.05, z * 0.05))) * sm(-g.hw - 320, -g.hw - 220, g.q);   // fades out on the lagoon floor
+      const dl = angDiff(g.th, P.thG) * g.d, dp = Math.abs(dl), out = g.q - g.hw, flare = sm(0, 260, out);
+      const SP = P.gateSpur, sl = dl * SP.side - SP.lat;   // across the spur's line (m)
+      if (out > -25 && out < SP.len && Math.abs(sl) < 26) {
+        const tw = 12 * (1 - 0.55 * sm(0, SP.len, out)), top = -0.45 + 0.3 * N(x * 0.08, z * 0.08) - 1.8 * sm(SP.len * 0.6, SP.len, out);
+        h = Math.max(h, mix(h, top, sm(tw * 1.6, tw * 0.6, Math.abs(sl + 4 * N(x * 0.03 + 9, z * 0.03)))));
+      }
+      if (dp < GATE.edge + 120) {
+        const ed = GATE.edge + 70 * flare, hw0 = GATE.halfWidth + 30 * sm(40, 300, out);
+        const w = (1 - sm(hw0, ed, dp + 9 * N(x * 0.035, z * 0.035) + 4 * N(x * 0.12 + 2, z * 0.12))) * sm(-g.hw - 320, -g.hw - 220, g.q);   // fades out on the lagoon floor
         if (w > 0) h = mix(h, Math.min(h, -GATE.depth + 1.2 * N(x * 0.03 + 4, z * 0.03)), w);
       }
       const mx = x - MR.x, mz = z - MR.z, dm = Math.hypot(mx, mz);   // Manta Rock, a bommie on the pass's flank
       if (dm < MR.r + 4) h = Math.max(h, mix(h, MR.top + 0.6 * N(x * 0.2, z * 0.2), 1 - sm(8, MR.r, dm)));
+    }
+    const GI = P.gateIslet, gx = x - GI.x, gz = z - GI.z;   // the Gate's palm islet (a small sand cay on the flat)
+    if (gx * gx + gz * gz < (GI.r * 1.6) ** 2) {
+      const k = 1 - (gx * gx + gz * gz) / (GI.r * GI.r) + 0.15 * N(x * 0.08 + 3, z * 0.08);
+      if (k > -0.25) h = Math.max(h, -0.85 + (GI.h + 0.85) * Math.pow(sm(-0.05, 0.75, k), 0.85));
     }
     return edgeBlend(h, g.d, I.r, floor);
   }
@@ -104,6 +128,7 @@ export function* build(I, ctx) {
   const K = yield* S.beginIsland(I, shp, ctx, { extent: 8, cell: 4 });
   const { sc, rng, obstacles } = K, lines = [];
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 2.5, K.pace); lines.push(...r.lines); yield 'trace'; }
+  { const r = yield* S.traceLines(H, P.gateIslet, P.gateIslet.r * 1.7, 2, K.pace); lines.push(...r.lines); yield 'trace'; }
   K.lines = lines;
   const sw = yield* S.swashMesh(lines, H, { pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
@@ -122,16 +147,27 @@ export function* build(I, ctx) {
     const palmBias = (x, z) => sm(-0.45, 0.15, grove(x, z)) * sm(0.75, 0.2, sea(x, z)) * mix(0.6, 1, m.wind);
     const scrubBias = (x, z) => Math.max(sm(0.0, 0.6, sea(x, z)), 0.35 * sm(0.1, -0.4, grove(x, z)));
     const clearBias = (x, z) => 0.25 + 0.75 * sm(0.1, -0.35, grove(x, z));
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 200), 6000, H, (x, z, h) => {
+    const MS = MOTU_LOOK[m.i] || MOTU_LOOK[0];
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 200 * MS.palms), 6000, H, (x, z, h) => {
       if (h < 0.8 || vClear(x, z) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
       const gx = H(x + 1.5, z) - H(x - 1.5, z), gz = H(x, z + 1.5) - H(x, z - 1.5);
       const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
     }, undefined, { bias: palmBias, under: false });   // bare sand under the palms (and the triangles for the village to come)
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 280), 4000, H, (x, z, h) => (h < 1.4 || vClear(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }), undefined, { bias: scrubBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 280 * MS.scrub), 4000, H, (x, z, h) => (h < 1.4 || vClear(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }), undefined, { bias: MS.scrub > 1 ? undefined : scrubBias });
     yield* S.scatterLand(sc, rng, box, Math.round(area / 240), 3000, H, (x, z, h) => (h < 1.6 || vClear(x, z) ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 110), 5000, H, (x, z, h) => (h < 1.1 || vClear(x, z) ? null : { key: rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: clearBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 110 * MS.grass), 5000, H, (x, z, h) => (h < 1.1 || vClear(x, z) ? null : { key: MS.pond ? (rng() < 0.6 ? 'dunegrass' : 'grass') : rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: MS.pond ? undefined : clearBias });
+    if (MS.birds) K.updaters.push(S.birds(K.group, MS.birds, { x: m.x, z: m.z, y: m.hmax + 14, r: m.len * 0.5, spread: 10 }, mulberry((I.seed || 1) * 37 + m.i)));   // terns over the scrub
     yield 'motu';
+  }
+  { // the Gate's islet: a few palms leaning out over the pass, the mark a pilot looks for (their own random sequence)
+    const gr = mulberry((I.seed || 1) * 977 + 5), GI = P.gateIslet, lean = Math.atan2(P.gate.x - GI.x, P.gate.z - GI.z);
+    for (let i = 0; i < 7; i++) {
+      const a = gr() * TAU, d = gr() * GI.r * 0.55, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h < 0.9) continue;
+      sc.add('palm' + ((gr() * 4) | 0), x, h - 0.1, z, { ry: lean + (gr() - 0.5) * 0.8, s: 0.9 + gr() * 0.35, tilt: 0.16 + gr() * 0.14 });
+      palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
+    }
+    for (let i = 0; i < 9; i++) { const a = gr() * TAU, d = gr() * GI.r * 0.7, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h > 1.1) sc.add(gr() < 0.5 ? 'shrubA' : 'dunegrass', x, h, z, { ry: gr() * TAU, s: 0.7 + gr() * 0.5 }); }
   }
   // fallen coconuts under the palms (their own random sequence, so nothing else moves)
   const lit = mulberry((I.seed || 1) * 613 + 11);
@@ -163,6 +199,7 @@ export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, P = shp.plan, motuLines = [], fur = [];
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 8); motuLines.push(...r.lines); }
+  { const r = yield* S.traceLines(H, P.gateIslet, P.gateIslet.r * 1.7, 4); motuLines.push(...r.lines); }
   // the crest: the flat's outer edge, from just past the Gate's north side round to its south side
   const g = {}, crest = [], halfGap = (GATE.edge + 30) / P.gate.R, n = Math.ceil(TAU * P.R0 / 14);
   for (let i = 0; i <= n; i++) {
@@ -175,6 +212,7 @@ function* farOnly(I) {
     const f = S.farFur({ id: `${I.id}-motu${m.i}`, x: m.x, z: m.z, r: m.len, seed: (I.seed || 1) * 7 + m.i }, shp, { kind: 'palm', count: Math.round(m.len * 0.5), lines: motuLines, rim: 0.5 });
     if (f) fur.push(f);
   }
+  { const GI = P.gateIslet, f = S.farFur({ id: `${I.id}-gate`, x: GI.x, z: GI.z, r: GI.r, seed: (I.seed || 1) * 7 + 9 }, shp, { kind: 'palm', count: 7, lines: motuLines, rim: 0.3 }); if (f) fur.push(f); }   // the Gate's palm islet
   const vf = villageFar(I, H); if (vf) fur.push(vf);   // Brightwater's far model (task 2.3)
   return yield* S.farIsland(I, shp, { lines, surfDs: 14, fur: false, extra: fur });
 }
