@@ -88,7 +88,8 @@ export const UNDER = {
  * to load those modules; tests/flora/node.mjs checks it against all three.
  */
 export const HOME_CLEAR = [
-  [11, -12, 6.5], [-8, -14, 6], [-1, -4, 4], [-11, 15, 7.5], [25, 4, 4.2], [37, 8, 6], [25, 27, 4.2], [33, 19.5, 5], [39, 28, 6],
+  // (S-10, Phase 14: each plot's half diagonal plus about 3 m of yard, so a built workshop, ice house or net loft is not lost in sea grape)
+  [11, -12, 7.5], [-8, -14, 7], [-1, -4, 4], [-11, 15, 7.5], [25, 4, 6], [37, 8, 7.5], [25, 27, 6.5], [33, 19.5, 7], [39, 28, 6],
   [53, 23, 9], [19, 41, 8], [-14, 39, 6], [-5, -21, 4],
   // the settler plots (settlers.js PLOTS): half the diagonal of the biggest house a plot takes (SIZE_DIM) plus 1.5 m of yard
   [32, -17, 5.9], [42, -5, 5.0], [-24, -6, 5.0], [-38, 3, 4.3], [-35, 18, 5.0], [-26, 31, 5.9], [-3, 33, 5.0], [7, 34, 5.0], [22, -15, 4.3],

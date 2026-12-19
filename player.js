@@ -462,11 +462,21 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const a = (i / 20) * TAU, x = boat.position.x + Math.sin(a) * r, z = boat.position.z + Math.cos(a) * r;
       if (boatDist(x, z) < 1.4) continue;
       const deck = onDeck(x, z) && onDeck(x + 0.5, z) && onDeck(x - 0.5, z) && onDeck(x, z + 0.5) && onDeck(x, z - 0.5), g = world.groundAt(x, z);
-      if (!deck && g < -0.45) continue;
-      const d = r + (deck ? 0 : 0.5);
-      if (d < best) { best = d; out.x = x; out.z = z; out.y = deck ? Math.max(deckY, g) : g; }
+      // any other pier, jetty or quay (world.walkHeight: island docks, outposts, Gullhaven's and the regions' quays), with room to stand
+      const w = deck ? null : landWalkTop(x, z, g);
+      if (!deck && w == null && g < -0.45) continue;
+      const d = r + (deck || w != null ? 0 : 0.5);
+      if (d < best) { best = d; out.x = x; out.z = z; out.y = deck ? Math.max(deckY, g) : w ?? g; }
     }
     return best < 1e9;
+  }
+  // a walk surface at (x, z) standing above the ground and the sea (as isWalkTop below), with 0.5 m of it all round: its height, or null
+  function landWalkTop(x, z, g) {
+    if (!world.walkHeight) return null;
+    const sea = ocean.heightAt(x, z, player._t), w = world.walkHeight(x, z);
+    if (!(w > g + 0.3 && w > sea + WALK_EDGE.lo && w < sea + WALK_EDGE.hi)) return null;
+    for (const [ox, oz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) if (Math.abs(world.walkHeight(x + ox, z + oz) - w) > 0.25) return null;
+    return w;
   }
 
   // Piers, jetties and quays away from the Key's dock (world.walkHeight: island docks, Gullhaven's quay, the regions' towns): from
