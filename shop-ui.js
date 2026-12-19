@@ -1,0 +1,146 @@
+// Tidewright: the pieces every shop panel shares (Phase 14, shops review SH-04, SH-06, SH-08, SH-11, SH-12, SH-23).
+// One rule for each, so the market, the trade counters, the stalls, the quay, the shipyard and the town shops behave alike:
+//   - a price you cannot pay: the price is dim, "You need N more" sits under it, and the Buy button is disabled with that as its title;
+//   - a purchase of BIG_BUY coins or more takes two presses: the first turns the button into "Confirm: 1,800 coins";
+//   - a sell row: name, how many and where, a short line, the value, "Sell one" (the least fresh first) and "Sell all N";
+//   - a panel keeps its scroll position when it redraws after a click;
+//   - keys: [ and ] (or Page Up and Page Down) for the previous and next tab, the arrow keys walk the buttons, and the first action is
+//     focused on opening.
+// Everything here builds HTML strings or works on a panel element it is handed, so the string parts run in node tests.
+// The words are in shop-text.js.
+//
+// Use (a panel with rows in the market's style; pass cls to fit another panel's class names):
+//   import { buyButton, priceCell, createConfirm, sellRow, keepScroll, tabStep, walkButtons, focusFirst, ensureShopCss } from './shop-ui.js';
+//   const confirm = createConfirm();                       // one per panel
+//   h += priceCell(price, money) + buyButton({ price, money, key: 'b-rod', data: { act: 'buy', up: 'rod' }, confirm });
+//   act: if (a === 'buy') { if (!confirm.ask(d.key, price)) return render(); ...pay... }   // first press of a big buy only re-draws
+//   render: keepScroll(panel.querySelector('.twm-body'), () => { panel.innerHTML = ...; }, sameTab);
+import { SHOP_TEXT as T } from './shop-text.js';
+
+/** Purchases at or above this many coins ask for a second press. */
+export const BIG_BUY = 500;
+
+export const fmtCoins = (n) => Math.round(+n || 0).toLocaleString('en-US');
+/** How many more coins the player needs for `price` (0 when they can pay). */
+export const needMore = (price, money) => Math.max(0, Math.ceil((+price || 0) - (+money || 0)));
+export const canPay = (price, money) => needMore(price, money) === 0;
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const dataAttrs = (data = {}) => Object.entries(data).filter(([, v]) => v != null).map(([k, v]) => ` data-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${esc(v)}"`).join('');
+
+/** The price column: gold when the player can pay, dim with "You need N more" under it when not. */
+export function priceCell(price, money, { cls = 'twm-val', unit = 'coins' } = {}) {
+  const short = needMore(price, money);
+  return `<div class="${cls}${short ? ' dim' : ''}">${fmtCoins(price)}<small> ${esc(unit)}</small>${short ? `<small class="sh-need">${esc(T.needMore(fmtCoins(short)))}</small>` : ''}</div>`;
+}
+
+/** A Buy button. Disabled (with the reason as its title) when the player cannot pay; gold when they can; reads "Confirm: N coins"
+ *  while `confirm` is waiting for the second press on this key. `data` becomes data-* attributes (data-act and so on). */
+export function buyButton({ price, money, key, data = {}, label = 'Buy', confirm = null, cls = '' }) {
+  const short = needMore(price, money), waiting = !short && confirm && confirm.isPending(key);
+  const title = short ? T.needMore(fmtCoins(short)) : waiting ? T.confirmHint : '';
+  const c = [cls, short ? 'sh-off' : 'go', waiting ? 'sh-confirm' : ''].filter(Boolean).join(' ');
+  return `<button${c ? ` class="${c}"` : ''}${dataAttrs(data)}${key != null ? ` data-key="${esc(key)}"` : ''}${short ? ' disabled' : ''}${title ? ` title="${esc(title)}"` : ''}>${waiting ? esc(T.confirmBuy(fmtCoins(price))) : esc(label)}</button>`;
+}
+
+/** The two-press rule for big purchases. ask(key, price) is true when the purchase should go ahead now: the price is under the
+ *  threshold, or this is the second press on the same key. Any other press (another key, or clear()) starts again. */
+export function createConfirm(threshold = BIG_BUY) {
+  let pending = null;
+  return {
+    threshold,
+    needs: (price) => (+price || 0) >= threshold,
+    isPending: (key) => pending != null && pending === String(key),
+    get pending() { return pending; },
+    ask(key, price) {
+      if ((+price || 0) < threshold) { pending = null; return true; }
+      if (pending === String(key)) { pending = null; return true; }
+      pending = String(key); return false;
+    },
+    clear() { pending = null; },
+  };
+}
+
+/** One sell row in the market's style. g = { key, name, n, where (words, e.g. 'in the bag'), sub (html), tag (text), value, best,
+ *  data (data-* for both buttons, e.g. { where: 'bag', id: 'snapper' }), oneAct, allAct, oneLabel, allLabel }. */
+export function sellRow(g, { prefix = 'twm' } = {}) {
+  const k = g.key ?? g.name;
+  return `<div class="${prefix}-row${g.best ? ' best' : ''}"><div class="${prefix}-name"><b>${esc(g.name)}</b> <small>x${g.n}${g.where ? ' ' + esc(g.where) : ''}</small>`
+    + `${g.badge ? `<em>${esc(g.badge)}</em>` : ''}${g.tag ? `<i class="sh-tag">${esc(g.tag)}</i>` : ''}<span>${g.sub || ''}</span></div>`
+    + `<div class="${prefix}-val">${fmtCoins(g.value)}<small> coins</small></div>`
+    + `<button${dataAttrs({ act: g.oneAct || 'sell-one', ...(g.data || {}) })} data-key="o-${esc(k)}" title="${esc(T.sellOneTitle)}">${esc(g.oneLabel || 'Sell one')}</button>`
+    + `<button${dataAttrs({ act: g.allAct || 'sell-group', ...(g.data || {}) })} data-key="g-${esc(k)}"${g.n < 2 ? ' hidden' : ''}>${esc(g.allLabel || `Sell all ${g.n}`)}</button></div>`;
+}
+
+/** The least fresh item first (what "Sell one" sells everywhere). freshness(item) -> 0..1. */
+export const leastFreshFirst = (items, freshness) => items.slice().sort((p, q) => freshness(p) - freshness(q));
+
+/** Redraw with `draw()` and keep the scroll position of `scroller` (found again by `selector` inside `panel` after the redraw).
+ *  keep = false (a new tab) starts at the top. */
+export function keepScroll(panel, selector, draw, keep = true) {
+  const before = panel && panel.querySelector(selector), top = before ? before.scrollTop : 0;
+  draw();
+  if (keep && top) { const after = panel.querySelector(selector); if (after) after.scrollTop = top; }
+}
+
+/** -1 for the previous tab, +1 for the next, 0 for any other key: [ and ], or Page Up and Page Down. */
+export function tabStep(e) {
+  if (!e || e.ctrlKey || e.metaKey || e.altKey) return 0;
+  if (e.code === 'BracketLeft' || e.code === 'PageUp') return -1;
+  if (e.code === 'BracketRight' || e.code === 'PageDown') return 1;
+  return 0;
+}
+/** The id after `cur` in `ids` by `step` (wrapping), or cur when there is nothing else. */
+export const stepId = (ids, cur, step) => { if (!ids.length) return cur; const i = ids.indexOf(cur); return ids[((i < 0 ? 0 : i + step) % ids.length + ids.length) % ids.length]; };
+
+const usable = (b) => !b.disabled && !b.hidden && b.offsetParent !== null;
+/** Move the focus to the next (+1) or previous (-1) usable button in `panel`. Returns true when it moved. */
+export function walkButtons(panel, dir) {
+  const bs = [...panel.querySelectorAll('button')].filter(usable); if (!bs.length) return false;
+  const i = bs.indexOf(panel.ownerDocument.activeElement);
+  const next = bs[i < 0 ? (dir > 0 ? 0 : bs.length - 1) : Math.max(0, Math.min(bs.length - 1, i + dir))];
+  next.focus(); if (next.scrollIntoView) next.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+/** Focus the first usable button matching `selector` (default: any) in `panel`, without scrolling the page. */
+export function focusFirst(panel, selector = 'button') {
+  const b = [...panel.querySelectorAll(selector)].find(usable); if (b) b.focus({ preventScroll: true }); return !!b;
+}
+
+/** For a tab whose HTML another module writes (the market's tabs from fishing.js, spear.js and others): every row whose price
+ *  column shows a number above what the player has gets its Buy buttons disabled with "You need N more"; a row at or over the
+ *  threshold has its Buy button wait for a second press. Works on rows in the market's style: .{prefix}-row with a .{prefix}-val
+ *  price and buttons that read "Buy...". Returns the number of buttons it changed. */
+export function decorateBuys(panel, money, { prefix = 'twm', confirm = null } = {}) {
+  let n = 0;
+  for (const row of panel.querySelectorAll(`.${prefix}-row`)) {
+    const val = row.querySelector(`.${prefix}-val`); if (!val || val.querySelector('.sh-need')) continue;
+    const m = /^([\d,]+)\s*coins/.exec(val.textContent.trim()); if (!m) continue;
+    const price = +m[1].replace(/,/g, '');
+    const buys = [...row.querySelectorAll('button')].filter((b) => /^Buy\b/.test(b.textContent.trim()) && !b.disabled); if (!buys.length) continue;
+    const short = needMore(price, money);
+    if (short) {
+      val.classList.add('dim');
+      const s = panel.ownerDocument.createElement('small'); s.className = 'sh-need'; s.textContent = T.needMore(fmtCoins(short)); val.appendChild(s);
+      for (const b of buys) { b.disabled = true; b.classList.add('sh-off'); b.title = T.needMore(fmtCoins(short)); b.classList.remove('go'); n++; }
+    } else if (confirm && confirm.needs(price)) {
+      for (const b of buys) {
+        b.dataset.price = String(price);
+        if (confirm.isPending(b.dataset.key || '')) { b.textContent = T.confirmBuy(fmtCoins(price)); b.classList.add('go', 'sh-confirm'); b.title = T.confirmHint; n++; }
+      }
+    }
+  }
+  return n;
+}
+
+/** The few styles the helper's pieces need; safe to call more than once. Inherits the size rule of the panel it sits in. */
+export const SHOP_CSS = `
+.sh-need{display:block;color:#ffb3a3;font-weight:400;font-size:.85em;white-space:nowrap}
+.sh-tag{display:inline-block;font-style:normal;color:#9cf0b4;border:1px solid rgba(156,240,180,.45);border-radius:6px;font-size:.85em;padding:0 6px;margin-left:6px}
+button.sh-off,button.sh-off:hover{opacity:.5;cursor:default}
+button.sh-confirm{box-shadow:0 0 0 2px rgba(255,210,122,.55)}
+`;
+export function ensureShopCss(doc = globalThis.document) {
+  if (!doc || doc.getElementById('sh-css')) return;
+  const s = doc.createElement('style'); s.id = 'sh-css'; s.textContent = SHOP_CSS; doc.head.appendChild(s);
+}
