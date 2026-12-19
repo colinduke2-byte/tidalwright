@@ -378,7 +378,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   for (const m of [aimMax, aimLine, aimEnd, aimDrop, aimFoot, lockRing, aimLead]) { m.renderOrder = 30; m.frustumCulled = false; aimG.add(m); }
   // aim solution, refreshed every frame while charging
   const A = { dir: new THREE.Vector3(0, 0, 1), target: new THREE.Vector3(), raw: new THREE.Vector3(), lock: null, lockPos: new THREE.Vector3(),
-    lockDist: 0, searchT: 0, inReach: false, full: 8, reach: 4, locked: false };
+    lockOff: new THREE.Vector3(), lockDist: 0, searchT: 0, inReach: false, full: 8, reach: 4, locked: false };
 
   const player = {
     mode: 'helm', position, velocity, facing: 0, hand: ch.hand, handL: ch.handL, model: ch.root, tool: 'spear', breath: 1, aim: null,
@@ -848,16 +848,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (score < bs) { bs = score; best = h; }
       }
       A.lock = best;
+      // where the fish is drawn against its script's pose (avoid.js moves it off rocks and hulls): the lock follows the drawn fish
+      if (best) { const k = best.index * 3, P = best.pop.p; A.lockOff.set(best.x - P[k], best.y - P[k + 1], best.z - P[k + 2]); if (A.lockOff.lengthSq() > 9) A.lockOff.set(0, 0, 0); }
     }
     let locked = false;
     if (A.lock) {
       const L = A.lock, k = L.index * 3, P = L.pop.p, V = L.pop.v;
       if (L.pop.gone[L.index] > 0) A.lock = null;
       else {
-        A.lockPos.set(P[k], P[k + 1], P[k + 2]);
+        A.lockPos.set(P[k], P[k + 1], P[k + 2]).add(A.lockOff);
         A.lockDist = A.lockPos.distanceTo(_hand);
         const tof = Math.max(0, A.lockDist - TIP) / (speedAt(st.charge) * 0.9);
-        A.target.set(P[k] + V[k] * tof, P[k + 1] + V[k + 1] * tof, P[k + 2] + V[k + 2] * tof);
+        A.target.set(A.lockPos.x + V[k] * tof, A.lockPos.y + V[k + 1] * tof, A.lockPos.z + V[k + 2] * tof);
         locked = true;
       }
     }

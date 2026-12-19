@@ -3888,3 +3888,17 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: the spear and red snapper (wip/p14-snapper)
+
+The player could not aim at red snapper. Cause: the snapper queueing at a cleaner station (critters.js createCleaners, its
+`clients` body) were drawn but were in neither `critters.spearNear` nor `sealife.fishNear`, so the aim never locked on them and a
+throw passed through. Now every client fish that is out is a spear target, taken like a school snapper: logged as a spear catch,
+it leaves the station, the rest of the line swims off, and new customers come from the blue minutes later. The real length is
+the drawn fish's (like sealife's `show`), capped at the species' largest. The clients are a snapper the region lists: red
+snapper at home, bluestripe snapper in the far coral chain (it was a home red snapper there, a Phase 13 style leak), none in the
+north. The school snapper (sealife.js) already locked; player.js solveAim now also keeps the lock ring and the lead on the fish
+where it is drawn (avoid.js offset), not on its script's pose. Tests: tests/spear/station-node.mjs (node), tests/spear/snapper.mjs
+(browser: a station snapper and a school snapper lock and are caught).
+Open: the curious grouper and batfish (critters.js followers) are drawn fish that are not spear targets either; by design or not
+is Colin's call. Owed on Colin's PC: the feel of a station snapper's lock and the line scattering after the throw.

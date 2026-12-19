@@ -35,7 +35,7 @@
 // Conventions: y up, sea level 0, metres. Model space faces +z. Headings: forward = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, livesHere, regionSpeciesKey } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
+import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, livesHere, regionSpeciesKey, speciesById } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { frameBudget } from './lod.js';
 import { resolveSpecies } from './fishrig.js';
@@ -1242,13 +1242,25 @@ function createRays(root, world, fx, stats, cap = 5) {
 
 // ---- cleaner stations: shrimp and wrasse service big fish that wait their turn -----------------
 const DIVER_Q = 9;   // the diver's id in a station queue
+const CLIENT_IDS = ['snapper', 'bluestripesnapper'];   // the big fish that queue at a station, the first the region lists
 function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
   const shrimpMat = critMat('shrimp', { vert: 'if (aP.x > 0.0) transformed.x += sin(uTime * 7.0 + aP.y * 1.7 + aA.x) * 0.03 * aP.x;' });
   const shrimp = new Body(root, shrimpGeo(), shrimpMat, cap * 5, 'cleanershrimp', { fixed: true });
   const wmat = critMat('wrasse', { vert: 'transformed.x += sin(uTime * 18.0 + aA.x - position.z * 6.0) * 0.06 * aP.x;' });
   const wrasse = new Body(root, tinyFishGeo(), wmat, cap * 4, 'cleanerwrasse', { colors: true });
-  const sp = specById('snapper') ?? SPECIES[0];
-  const clientsFish = new FishBody(root, sp, cap * 3, 'clients');
+  // The clients are a snapper of the region (red snapper at home, bluestripe in the far coral chain): one body per species,
+  // built when a region first needs it. None listed: no clients come.
+  const bodies = new Map(); let clientKey = null, sp = null, clientsFish = null;
+  function clientBody() {
+    const key = regionSpeciesKey(); if (key === clientKey && clientsFish) return clientsFish;
+    clientKey = key;
+    const pick = CLIENT_IDS.map((id) => speciesById(id)).find((q) => q && livesHere(q)) ?? null;
+    if (clientsFish && (!pick || pick !== sp)) { clientsFish.begin(); clientsFish.end(); }   // (the last region's fish leave with it)
+    sp = pick; if (!sp) { clientsFish = null; api.clientSp = null; api.clientMesh = null; return null; }
+    if (!bodies.has(sp.id)) bodies.set(sp.id, new FishBody(root, sp, cap * 3, 'clients'));
+    clientsFish = bodies.get(sp.id); api.clientSp = sp; api.clientMesh = clientsFish.mesh;
+    return clientsFish;
+  }
   const cW = C('#3fa8ff');
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, rx: 0, ry: 0, rz: 0, rs: 1.2, yaw: 0, cx: 0, cy: 0, cz: 0, queue: [], cleaning: -1, cleanT: 0, spawnT: 0, hold: 0, diverQ: false, diverIn: false, diverCool: 0, served: 0,
@@ -1282,8 +1294,24 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
       S.wrasse.forEach((w, i) => { w.ph = rng() * 10 + i; w.x = S.cx; w.y = S.cy; w.z = S.cz; });
     },
     deactivate(S) { S.on = false; },
+    /** The client fish are real red snapper: a spear takes one (spearNear). It leaves the station, the others in line swim off,
+     *  and the station gets its next customer from the blue a few minutes later. */
+    clientSp: null, clientMesh: null,
+    take(S, i, rnd) {
+      const c = S.clients[i]; if (!c || c.mode === 'away') return;
+      c.mode = 'away'; c.timer = 150 + rnd() * 90;
+      const q = S.queue.indexOf(i); if (q >= 0) S.queue.splice(q, 1);
+      if (S.cleaning === i) S.cleaning = -1;
+      for (let j = 0; j < S.clients.length; j++) {
+        const o = S.clients[j]; if (j === i || o.mode === 'away' || o.mode === 'leave') continue;
+        const k = S.queue.indexOf(j); if (k >= 0) S.queue.splice(k, 1); if (S.cleaning === j) S.cleaning = -1;
+        o.mode = 'leave'; o.timer = 9; const a = Math.atan2(o.x - S.cx, o.z - S.cz) + (rnd() - 0.5) * 0.8; o.fx = S.cx + Math.sin(a) * 26; o.fz = S.cz + Math.cos(a) * 26;
+      }
+      stats.clientsTaken = (stats.clientsTaken || 0) + 1;
+    },
     update(F, rnd) {
-      shrimp.begin(); wrasse.begin(); clientsFish.begin();
+      const clientsFish = clientBody();
+      shrimp.begin(); wrasse.begin(); if (clientsFish) clientsFish.begin();
       const dt = F.dt;
       for (const S of slots) {
         if (!S.on) continue;
@@ -1309,7 +1337,7 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
         }
         // new customers arrive from the blue
         S.spawnT -= dt;
-        if (S.spawnT <= 0) {
+        if (S.spawnT <= 0 && clientsFish) {
           S.spawnT = 4;
           for (let i = 0; i < 3; i++) {
             const c = S.clients[i]; if (c.mode !== 'away' || c.timer > 0) continue;
@@ -1337,7 +1365,7 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
           }
           c.pitch += (pitchT - c.pitch) * lerpK(1.5, dt);
           c.ph += dt * (2 + c.v * 6);
-          if (vis && inView(F, c.x, c.y, c.z, 1)) clientsFish.put(c.x, c.y, c.z, c.yaw, c.pitch, 0, c.size, c.ph, amp, c);
+          if (clientsFish && vis && inView(F, c.x, c.y, c.z, 1)) { const sl = clientsFish.put(c.x, c.y, c.z, c.yaw, c.pitch, 0, c.size, c.ph, amp, c); if (sl >= 0) { c.dslot = sl; c.dseen = F.t; } }   // (where it is drawn: spearNear)
         }
         // ---- the cleaners: where the work is
         let wx = S.cx, wy = S.cy, wz = S.cz, wr = 0.5, wl = 0, wyaw = 0;
@@ -1361,7 +1389,7 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
           if (vis) { const j = wrasse.put(w.x, w.y, w.z, w.yaw, Math.sin(a * 2.3) * 0.3, 0, 0.11); wrasse.a(j, w.ph * 5, 0, 0, 0); wrasse.col(j, cW); }
         }
       }
-      shrimp.end(); wrasse.end(); clientsFish.end();
+      shrimp.end(); wrasse.end(); if (clientsFish) clientsFish.end();
     },
   };
   return api;
@@ -1851,6 +1879,27 @@ export function createCritters({ scene, world, camera, state = null, player = nu
           take() { g.taken = F.day; markTaken(g); h.pop.gone[0] = 1; stats.speared = (stats.speared || 0) + 1; sighting(sp.id); } }; h.pop.scale[0] = (g.L / sp.length) * (sp.show ?? 1); }
         h.drawn = g.dseen === F.t; h.pop.gone[0] = 0; h.pop.yaw[0] = g.yaw; h.pop.p[0] = h.x = gx; h.pop.p[1] = h.y = gy + g.L * 0.15; h.pop.p[2] = h.z = gz; h.dist = Math.sqrt(d2);
         out.push(h);
+      }
+      // the snapper waiting their turn at a cleaner station: real fish, speared like a school snapper
+      const csp = cleaners.clientSp;
+      if (csp && csp.catch && csp.catch.spear && cleaners.clientMesh) for (const S of cleaners.slots) {
+        if (!S.on) continue;
+        for (let i = 0; i < S.clients.length; i++) {
+          const c = S.clients[i]; if (c.mode === 'away') continue;
+          let gx = c.x, gy = c.y, gz = c.z;
+          if (drawnOff && c.dseen === F.t && drawnOff(cleaners.clientMesh, c.dslot, _dOff)) { gx += _dOff[0]; gy += _dOff[1]; gz += _dOff[2]; }
+          const dx = gx - x, dy = gy - y, dz = gz - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r * r) continue;
+          const L = Math.min(csp.length * c.size / (csp.show ?? 1), csp.size ? csp.size[1] : 1e9);   // its real length (the drawn fish is shown larger, like sealife's)
+          let h = c._hit;
+          if (!h) { h = c._hit = { species: csp, pop: { sp: csp, n: 0, yaw: [0], scale: [1], gone: [0], p: [0, 0, 0], v: [0, 0, 0], fl: [0, 0, 0] }, index: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, dist: 0,
+            length: 0, weight: 0, radius: 0.2, critter: true, client: true,
+            take() { cleaners.take(h.station, h.slot, rnd); h.pop.gone[0] = 1; stats.speared = (stats.speared || 0) + 1; sighting(h.species.id); } }; }
+          h.species = h.pop.sp = csp; h.station = S; h.slot = i; h.drawn = c.dseen === F.t; h.pop.gone[0] = 0; h.pop.yaw[0] = c.yaw; h.pop.scale[0] = c.size;
+          h.length = +L.toFixed(3); h.weight = +Math.max(0.01, weightOf(csp, L)).toFixed(3); h.radius = Math.max(0.15, L * 0.3);
+          h.vx = h.pop.v[0] = Math.sin(c.yaw) * c.v; h.vy = h.pop.v[1] = 0; h.vz = h.pop.v[2] = Math.cos(c.yaw) * c.v;
+          h.pop.p[0] = h.x = gx; h.pop.p[1] = h.y = gy; h.pop.p[2] = h.z = gz; h.dist = Math.sqrt(d2);
+          out.push(h);
+        }
       }
       return out;
     },
