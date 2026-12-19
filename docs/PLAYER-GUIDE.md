@@ -144,7 +144,8 @@ with the quay, the chandlery, the job board and the shipwright.
   coins, 12 m). Two hulls, hardly heels, fast on a reach.
 - **The four-masted barque** (150,000 coins, 55 m). The flagship: a black steel ship with a white band, square sails on three
   masts and a raised poop and fo'c'sle head with ladders up to them. Her deck has a deckhouse with two boats on top, capstans, a
-  windlass, the wheel and the binnacle. At her helm, wheel the view all the way in and one step more: you stand on her poop and look
+  windlass, the wheel and the binnacle. You steer her standing at the wheel, as on the brigantine. At her helm, wheel the view
+  all the way in and one step more: you stand on her poop and look
   forward along the deck. Wheel out again to leave it. Below, walk from the saloon through the door into the hold, and on through the
   next doorway into the half deck. Her wake and spray are sized to her length. She is too big to lie alongside, so she anchors off and
   her ship's boat takes you ashore.
