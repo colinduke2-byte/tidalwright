@@ -144,6 +144,7 @@ export const MODULES = {
   'contests.js': ['global'],
   'controls-settings.js': ['global'],
   'cooking.js': ['global', 'market id "home" by the Key dock (:619)'],
+  'coopboat-rules.js': ['global'],
   'coopclock-rules.js': ['global'],
   'coophome-rules.js': ['global'],
   'cooptrade.js': ['global'],

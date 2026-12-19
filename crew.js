@@ -62,9 +62,11 @@ import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
 import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
+import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phase 14: a guest's own boat when the session ends
+import { REGION } from './region.js';
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
-import { onShift, shiftXZ, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
+import { onShift, shiftXZ, shiftArray, ORIGIN } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -670,6 +672,20 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
 
   // ───────── mode changes ─────────
+  // A guest's own boat (coopboat-rules.js). As a guest she was the host's boat on our screen; when the session ends she is
+  // ours again. Aboard: she stays under our feet. Ashore and away from her, in the region we joined in: she goes back where
+  // she lay before we joined. Otherwise she stays where she is. Not aboard, she is stopped and anchored either way (in water
+  // too deep to anchor she is stopped with her sails down, as any boat with nobody aboard).
+  let ownBoat = null, ownBoatEnd = '';
+  function ownBoatBack() {
+    const rec = ownBoat; ownBoat = null;
+    const dist = Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z);
+    const to = boatAfterSession(rec, { mode: player.mode, dist, origin: ORIGIN, region: REGION.id, boat });
+    ownBoatEnd = to.kind;
+    if (to.kind === 'stay') return;
+    boat.position.x = to.x; boat.position.z = to.z; boat.heading = to.heading; boat.speed = 0;
+    if (boat.restoreRig) { boat.restoreRig({ anchor: 0 }); boat.restoreRig({ reef: to.reef, anchor: 1 }); }   // the anchor let go afresh, under her bow where she now lies
+  }
   function switchMode(to) {
     const from = mode; mode = to;
     for (let i = 0; i < SEATS.length; i++) seats[SEATS[i]] = null;
@@ -677,8 +693,10 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (boat.plan) boat.plan.hands = null;
     boat.crewStation = null;
     if (to === 'solo') {
-      // the session is over (we left, or the host did): she is ours, where she was
+      // the session is over (we left, or the host did): she is ours again
+      const wasGuest = from === 'guest';
       boat.puppet = null; boat.autoTrim = baseAuto;
+      if (wasGuest) ownBoatBack();
       my.seat = my.want = null;
       player.seat.x = HELM.x; player.seat.z = HELM.z;
       if (player.mode === 'crew') player.setMode('helm');
@@ -689,6 +707,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       return;
     }
     if (from === 'solo') baseAuto = boat.autoTrim;
+    if (to === 'guest' && from === 'solo') ownBoat = ownBoatRecord(boat, ORIGIN, REGION.id);   // before the host's boat takes her place
     ensureExtras();
     if (to === 'host') {
       boat.puppet = null;
@@ -955,6 +974,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     offShift,
     update, seatOf, placeOf, seats, boatInput, prompt: '', yawDelta: 0, world: W, stations, stationHint,
     get mode() { return mode; },
+    get ownBoatEnd() { return ownBoatEnd; },   // 'stay' | 'restore' | 'anchor': what the last session's end did with our own boat (tests)
     get mySeat() { return (player.mode === 'helm' || player.mode === 'crew') ? (mode === 'solo' ? (player.mode === 'helm' ? 'helm' : null) : my.seat) : null; },
     get aboard() { return player.mode === 'helm' || player.mode === 'crew'; },
     get pending() { return !!my.pend; },
