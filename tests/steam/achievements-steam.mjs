@@ -1,5 +1,5 @@
 // Steam achievements and stats (node only): node --import ./tests/zone/on-index.mjs tests/steam/achievements-steam.mjs
-// The table covers all 50 of the game's achievements with unique, valid Steamworks names; an unlock reaches a mocked bridge
+// The table covers all 61 of the game's achievements with unique, valid Steamworks names; an unlock reaches a mocked bridge
 // exactly once; the web link (no bridge) and a Steam that is not running do nothing; the stats follow the save.
 import { readFileSync } from 'node:fs';
 import { ACHIEVEMENTS, createAchievements } from '../../achievements.js';
@@ -16,11 +16,11 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // ---- the table ----
 const ids = ACHIEVEMENTS.map((a) => a.id);
-ok('the game has 50 achievements', ids.length === 50);
+ok('the game has 61 achievements', ids.length === 61);
 ok('every achievement has a Steam name', ids.every((id) => typeof STEAM_NAMES[id] === 'string'));
 ok('the table has no extra entries', Object.keys(STEAM_NAMES).length === ids.length && Object.keys(STEAM_NAMES).every((id) => ids.includes(id)));
 const names = Object.values(STEAM_NAMES);
-ok('the 50 Steam names are unique', new Set(names).size === 50);
+ok('the 61 Steam names are unique', new Set(names).size === 61);
 ok('every name is well formed (TW_ and capitals, digits, underscores)', names.every((n) => NAME_RE.test(n) && n.length <= 128));
 ok('the name comes from the game id, so it never depends on the display text', ids.every((id) => STEAM_NAMES[id] === 'TW_' + id.toUpperCase().replace(/-/g, '_')));
 ok('steamAchievementName looks up, and is null for an unknown id', steamAchievementName('first-fish-aboard') === 'TW_FIRST_FISH_ABOARD' && steamAchievementName('nope') === null);

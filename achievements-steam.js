@@ -1,6 +1,6 @@
 // Tidewright on Steam: achievements and stats (docs/STEAM-ACHIEVEMENTS.md, docs/PHASE10.md wave 1).
 //
-// The game's 50 achievements (achievements.js) get stable Steamworks API names here. They never change once Colin has entered
+// The game's 61 achievements (achievements.js) get stable Steamworks API names here. They never change once Colin has entered
 // them on the Steamworks site: the game's own id is the key, so a rename of an achievement's display text changes nothing.
 // In the desktop app each unlock goes to Steam through window.tidewrightDesktop.steam (preload.js -> desktop/steam.js);
 // on the web link there is no bridge and this does nothing. The game runs the same with or without Steam, and with the app ID
@@ -61,6 +61,17 @@ export const STEAM_NAMES = {
   'marks-in-stone': 'TW_MARKS_IN_STONE',
   'where-water-stood': 'TW_WHERE_WATER_STOOD',
   'a-coast-remembered': 'TW_A_COAST_REMEMBERED',
+  'a-far-shore': 'TW_A_FAR_SHORE',
+  'the-cold-coast': 'TW_THE_COLD_COAST',
+  'a-day-by-the-vane': 'TW_A_DAY_BY_THE_VANE',
+  'stores-to-spare': 'TW_STORES_TO_SPARE',
+  'every-sea-charted': 'TW_EVERY_SEA_CHARTED',
+  'the-long-paddle': 'TW_THE_LONG_PADDLE',
+  'oars-in-the-fjord': 'TW_OARS_IN_THE_FJORD',
+  'warm-again': 'TW_WARM_AGAIN',
+  'dry-for-a-morning': 'TW_DRY_FOR_A_MORNING',
+  'a-ship-of-four-masts': 'TW_A_SHIP_OF_FOUR_MASTS',
+  'down-from-the-davits': 'TW_DOWN_FROM_THE_DAVITS',
 };
 
 // Steam stats (all whole numbers), read from the saved game. `goal` is the target of the achievement behind it, which Colin

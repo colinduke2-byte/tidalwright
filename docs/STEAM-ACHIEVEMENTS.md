@@ -7,7 +7,7 @@ the unlocks and the log says so).
 
 ## How it works
 
-- The game's 50 achievements (`achievements.js`) have fixed Steamworks API names in `achievements-steam.js`. The name is
+- The game's 61 achievements (`achievements.js`) have fixed Steamworks API names in `achievements-steam.js`. The name is
   `TW_` plus the game's own id in capitals, so renaming an achievement's display text never changes it. **Never rename an API
   name after it is on the Steamworks site.**
 - When an achievement is earned in the desktop app, the game calls `window.tidewrightDesktop.steam.unlockAchievement(name)`;
@@ -80,6 +80,17 @@ Steam hides a hidden achievement's text until it is unlocked.
 | 48 | `TW_MARKS_IN_STONE` | Marks in stone | Record your first Tavari carving in the journal. | Visible | none |
 | 49 | `TW_WHERE_WATER_STOOD` | Where water stood | Read the three stones of the Tide Stair and find its stone face cut with tide marks. | Visible | none |
 | 50 | `TW_A_COAST_REMEMBERED` | A coast remembered | Read every stone at two Tavari sites on different islands. | Visible | none |
+| 51 | `TW_A_FAR_SHORE` | A far shore | Sail yourself from the home sea to the coral chain and make landfall. | Visible | none |
+| 52 | `TW_THE_COLD_COAST` | The cold coast | Make landfall in the north after a voyage. | Visible | none |
+| 53 | `TW_A_DAY_BY_THE_VANE` | A day by the vane | Sail a voyage leg of 100 km with the vane or course keeper steering. | Visible | none |
+| 54 | `TW_STORES_TO_SPARE` | Stores to spare | Make landfall after a long voyage with the water and food not yet low. | Visible | none |
+| 55 | `TW_EVERY_SEA_CHARTED` | Every sea charted | Chart the coral chain and the north. | Visible | none |
+| 56 | `TW_THE_LONG_PADDLE` | The long paddle | Sail the reef outrigger three kilometres in the coral chain. | Visible | none |
+| 57 | `TW_OARS_IN_THE_FJORD` | Oars in the fjord | Row the fjord boat two kilometres in the north. | Visible | none |
+| 58 | `TW_WARM_AGAIN` | Warm again | Chill to nearly full in the north's water, then warm up at a stove or a fire without going under. | Hidden | none |
+| 59 | `TW_DRY_FOR_A_MORNING` | Dry for a morning | Spend ten minutes in the cold water of the north in a drysuit. | Visible | none |
+| 60 | `TW_A_SHIP_OF_FOUR_MASTS` | A ship of four masts | Make landfall at another region at the helm of the four-masted barque. | Hidden | none |
+| 61 | `TW_DOWN_FROM_THE_DAVITS` | Down from the davits | Lower the ship's boat from the barque's davits and hoist it aboard again. | Visible | none |
 
 ## Stats to enter
 

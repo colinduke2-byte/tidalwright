@@ -3888,3 +3888,17 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: achievements 51 to 61 (wip/p14-achieve)
+
+Eleven achievements for the far regions, voyages and big boats (B16): A far shore, The cold coast, A day by the vane, Stores to spare, Every sea charted,
+The long paddle, Oars in the fjord, Warm again (hidden), Dry for a morning, A ship of four masts (hidden), Down from the davits. Names and text approved by Colin.
+Detection: voyage.js `landfall()` now emits `landfall { from, to, tier, stores, km }` (51 to 54, 60); the others are samples over `__tw.regionLoader`, `yard`, `cold`
+and `rowing`, or the existing `shipsboat` event (61). `__tw.tierId(record)` was added (index.html) so the rules can name a boat. No `region` event was needed.
+- A watch is always steered by the vane or the course keeper, and `legKm` counts only watches, so 53 is "100 km of watch in one voyage". The leg is the whole voyage's, not one watch.
+- 54: `stores` is the stores level (0 not low, 1 low, 2 out), not the word the draft guessed. A long leg that ends with the stores not low also earns 53.
+- 51 also requires the voyage began in the home sea (the text says "from the home sea"); a north to coral voyage does not count.
+- 56, 57 and 59 keep their distance and minutes in `achProg` (`outriggerM`, `fjordRowM`, `suitS`), so they survive a save. 58 and 61 keep their half in the session only.
+- 58 counts any fall of the cold meter to 5 percent after 85 percent, including a hot drink; it cannot tell "without going under" (the meter never ends the game).
+- Still owed: the eleven Steamworks entries (docs/STEAM-ACHIEVEMENTS.md rows 51 to 61) before a Steam build; icons; docs/STEAM-PAGE.md still says "50 achievements".
+  tests/achievements/hooks.mjs (browser) was extended and needs a run on Colin's PC. Tests: tests/achievements/far-regions.mjs, unlocks.mjs, tests/voyage/landfall.mjs.
