@@ -75,7 +75,7 @@ export default [
     id: 'bluestripesnapper', name: 'Bluestripe snapper', latin: 'Lutjanus kasmira',
     zones: ['reef', 'wreck'], depth: [3, 60], time: 'day', rarity: 'common',
     size: [0.2, 0.35], weightK: 13, price: { base: 6, perKg: 9 },
-    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, jig: 0.8 } },
+    catch: { spear: true, rod: true, hand: false, trap: true, lures: { bait: 1, jig: 0.8 } },
     school: { size: [8, 14] }, behaviour: 'school',
     facts: [
       'Bluestripe snappers rest in large, still schools by day and spread out to hunt at night.',

@@ -13,8 +13,9 @@
 //   6. Shaking trees           7. Campfire nights
 // Every number you might want to tune is in TUNE below. Prices of finds are in FINDS (coins) and reach the market through
 // FIND_PRICES (catch.js adds them to LOOT_PRICES). Text of finds and stories is from docs/drafts/campfire-beachcombing.md.
-import SPECIES_DATA from './species/index.js';
-import { islands as regionIslands, zoneAt, islandNear, warmWater } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
+import SPECIES_DATA, { FAR_CORAL, NORTH, speciesSet } from './species/index.js';
+import CRITTER_DATA from './critters-species.js';   // Phase 14: the red king crab is a pot animal of the north
+import { islands as regionIslands, zoneAt, islandNear, warmWater, life as regionLife, REGION } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { DAY_SECONDS } from './state.js';
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -105,8 +106,19 @@ export const absTime = (g) => (g.day - 1) * DAY_SECONDS + g.time;
 // You own a few pots (the market's Shore tab sells them). On deck, away from the helm, E sets one over the side: it sinks on
 // the bottom with a buoy at the surface. Come back the next game day and E hauls it: the catch is rolled from the species whose
 // data says catch.trap, that live in this kind of bottom at this depth (rarer ones less often). Saved in state.g.activities.pots.
-const TRAP_SPECIES = SPECIES_DATA.filter((e) => e.catch && e.catch.trap === true && !e.protected && Array.isArray(e.size) && Array.isArray(e.zones));
-export const trapSpecies = () => TRAP_SPECIES.map((e) => e.id);
+const trapOk = (e) => e.catch && e.catch.trap === true && !e.protected && Array.isArray(e.size) && Array.isArray(e.zones);
+const TRAP_HOME = SPECIES_DATA.filter(trapOk), TRAP_FAR = [...FAR_CORAL, ...NORTH].filter(trapOk), TRAP_CRITTERS = CRITTER_DATA.filter((e) => trapOk(e) && Array.isArray(e.trapRegions));
+// Phase 14: pots catch what lives in the region you are in. At home that is the home list as before; elsewhere the region's own species
+// list (life.species) decides, so the coral chain gives crayfish, prawns and snapper and the north its wolffish, lumpfish and red king crab.
+let trapFor = null, trapList = TRAP_HOME;
+function trapNow() {
+  if (trapFor === REGION.pkg) return trapList;
+  trapFor = REGION.pkg;
+  const L = regionLife(), set = speciesSet(L && L.species != null ? L.species : null);
+  trapList = set ? [...TRAP_HOME, ...TRAP_FAR].filter((e) => set.has(e.id)).concat(TRAP_CRITTERS.filter((e) => e.trapRegions.includes(REGION.id))) : TRAP_HOME;
+  return trapList;
+}
+export const trapSpecies = () => trapNow().map((e) => e.id);
 const RARITY_W = { common: 1, uncommon: 0.45, rare: 0.12, legendary: 0.03 };
 
 /** What kind of bottom a pot at (x, z) sits on: the atlas zone, or, on an island's shelf, flats (shallow) or reef (deeper). null: nothing lives there. */
@@ -132,7 +144,7 @@ export function potSpot(groundAt, x, z) {
 /** The animals a pot can catch on this bottom: [{ sp, w }] (weights: rarity, and night animals count more because a pot soaks overnight). */
 export function potTable(zone, depth) {
   const out = [];
-  for (const sp of TRAP_SPECIES) {
+  for (const sp of trapNow()) {
     if (!sp.zones.includes(zone)) continue;
     const d = sp.depth || [0, 999]; if (depth < d[0] || depth > d[1]) continue;
     out.push({ sp, w: (RARITY_W[sp.rarity] ?? 0.5) * (sp.time === 'night' ? 1.6 : 1) });

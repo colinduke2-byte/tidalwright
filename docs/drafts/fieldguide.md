@@ -487,7 +487,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Bluestripe snapper
-In the game: reefs, wrecks; 3 to 60 m; day; common; 0.2 to 0.35 m long; rod and spear; about 8 coins.
+In the game: reefs, wrecks; 3 to 60 m; day; common; 0.2 to 0.35 m long; rod, spear, trap and cast net; about 8 coins.
 
 Field note: Four blue lines run along the yellow sides, and the fins are yellow as well. This snapper lives on tropical Indo-Pacific reefs. A diver can see groups gathered in the shade by day, with the fish close enough together that the stripes seem to carry from one to the next.
 Photo tip: Wait beside the mouth of a shaded recess for the group to turn into the light.
@@ -736,7 +736,7 @@ Safety: The sharp teeth can cut, and some catches carry ciguatera toxin. In the 
 Sources: ciesm.org Scomberomorus_commerson.
 
 ### Atlantic mackerel
-In the game: kelp; 1 to 10 m; day; common; 0.28 to 0.42 m long; rod and spear; about 6 coins.
+In the game: kelp; 1 to 10 m; day; common; 0.28 to 0.42 m long; rod, spear and cast net; about 6 coins.
 
 Field note: Dark wavy bars cross the blue-green back, and the lower sides are plain silver. Atlantic mackerel live on both sides of the North Atlantic and come into coastal waters in schools. A fisher may see them feeding close to the surface when they find a patch of small fish.
 Photo tip: Look down from the boat and take the picture just before the fish turns away.
@@ -828,7 +828,7 @@ Safety: Keep fingers away from the mouth, as a landed fish can bite.
 Sources: none given in the draft.
 
 ### Atlantic herring
-In the game: kelp; 1 to 8 m; common; 0.2 to 0.34 m long; rod and spear; about 3 coins.
+In the game: kelp; 1 to 8 m; common; 0.2 to 0.34 m long; rod, spear, cast net and night dip net; about 3 coins.
 
 Field note: The sides are bright silver, the back is dark, and the tail forks sharply. Atlantic herring live in both coastal and offshore waters of the North Atlantic. They gather in schools that can flash across the water when many fish turn and catch the light at the same time.
 Photo tip: Keep the camera on the edge of the school and wait for the next turn.

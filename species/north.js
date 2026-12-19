@@ -43,7 +43,7 @@ export default [
     id: 'lumpfish', name: 'Lumpfish', latin: 'Cyclopterus lumpus',
     zones: ['kelp'], depth: [2, 60], time: 'any', rarity: 'common',
     size: [0.28, 0.5], weightK: 36, price: { base: 3, perKg: 5 },
-    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 0.2, popper: 0, jig: 0.3, plug: 0 } },
+    catch: { spear: true, rod: true, hand: false, trap: true, lures: { bait: 1, spoon: 0.2, popper: 0, jig: 0.3, plug: 0 } },
     school: null, behaviour: 'reef',
     facts: [
       'A lumpfish is a round, clumsy swimmer with rows of bony bumps, and a sucker disc under the chest lets it cling to kelp and rock.',
@@ -60,7 +60,7 @@ export default [
     id: 'wolffish', name: 'Atlantic wolffish', latin: 'Anarhichas lupus',
     zones: ['kelp', 'deep'], depth: [5, 150], time: 'any', rarity: 'uncommon',
     size: [0.6, 1.2], weightK: 7, price: { base: 14, perKg: 12 },
-    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 0.2, popper: 0, jig: 0.8, plug: 0.2 } },
+    catch: { spear: true, rod: true, hand: false, trap: true, lures: { bait: 1, spoon: 0.2, popper: 0, jig: 0.8, plug: 0.2 } },
     school: null, behaviour: 'reef',
     facts: [
       'The wolffish has big canine teeth in front and flat crushing teeth behind, for breaking crabs, whelks and sea urchins.',

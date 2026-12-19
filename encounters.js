@@ -373,10 +373,10 @@ const KINDS = {
   whale: { chance: 0.012, cooldown: 1500, cond: (c) => (c.zone === 'open' || c.zone === 'deep') && c.water > 25 && day(c.hour) && c.storm < 0.6 && (c.onBoat || c.inWater) },
   dolphins: { chance: 0.03, cooldown: 900, cond: (c) => c.onBoat && c.boatSpeed > 2.2 && c.zone !== 'flats' && c.zone !== 'kelp' && c.water > 6 && c.hour > 6 && c.hour < 19.5 && c.storm < 0.7 },
   mantas: { chance: 0.05, cooldown: 1200, cond: (c) => warmWater() && (c.zone === 'reef' || c.zone === 'open') && c.hour > 17.6 && c.hour < 20.6 && c.water > 7 && c.storm < 0.5 && (c.inWater || (c.onBoat && c.boatSpeed < 1.5)) },
-  nesting: { chance: 0.06, cooldown: 1800, cond: (c) => c.mode === 'walk' && (c.hour > 21 || c.hour < 4.5) && c.storm < 0.6 },
+  nesting: { chance: 0.06, cooldown: 1800, cond: (c) => warmWater() && c.mode === 'walk' && (c.hour > 21 || c.hour < 4.5) && c.storm < 0.6 },
   whaleshark: { chance: 0.02, cooldown: 1500, cond: (c) => warmWater() && c.diving && (c.zone === 'open' || c.zone === 'deep' || c.zone === 'reef') && c.water > 14 && c.hour > 7 && c.hour < 18 },
   sealions: { chance: 1, cooldown: 60, colony: true, cond: (c) => isHome() && Math.hypot(c.x - STILLWATER.x, c.z - STILLWATER.z) < STILLWATER.r + 220 && c.hour > 5.5 && c.hour < 20.5 },
-  barnacle: { chance: 0.006, cooldown: 2400, cond: (c) => c.inWater && c.water > 5 && Math.hypot(c.x, c.z) > 260 && c.storm < 0.6 },
+  barnacle: { chance: 0.006, cooldown: 2400, cond: (c) => warmWater() && c.inWater && c.water > 5 && Math.hypot(c.x, c.z) > 260 && c.storm < 0.6 },
 };
 
 // ---------------------------------------------------------------------------------------------
