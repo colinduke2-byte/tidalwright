@@ -70,6 +70,7 @@ export const TUNE = {
   // 6. trees
   palmReach: 2.4, palmRefresh: 3, palmCoconuts: [1, 3], palmGreen: 0.25,
   // 7. campfire
+  fireMeal: 30,            // survival food points for a fish cooked on a stick at a fire (cooking.js COOK.fill.small)
   fireWood: 2, fireHours: 6, fireReach: 3.6, fireRain: 0.5, sleepStorm: 0.55, fireSite: 12, fireAhead: 1.3,   // fireAhead: m in front of you the fire is laid
   // coins
   coconut: 3, greenCoconut: 2,
@@ -394,7 +395,7 @@ export function storyLines(st) { return [`${st.teller} tells it by the fire.`, .
 // ---------------------------------------------------------------------------------------------
 // createActivities
 // ---------------------------------------------------------------------------------------------
-export function createActivities({ state, world, weather = null, boat = null, player = null, schools = null, ocean = null, market = null, view = null } = {}) {
+export function createActivities({ state, world, weather = null, boat = null, player = null, schools = null, ocean = null, market = null, view = null, cooking = null } = {}) {
   const G = () => ensure(state.g);
   const noticeQ = []; let noticeT = 0;
   const say = (text) => { noticeT = 3.3; if (player && player.say) player.say(text, player._t ?? 0); else state.emit('message', text); };   // a message you caused holds back the queued ones
@@ -773,9 +774,12 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const a = G(), i = nextStory(a.heard, state.g), st = STORIES[i]; if (!a.heard.includes(i)) a.heard.push(i); else if (a.heard.length >= STORIES.length) a.heard = [i];
     nightState().heard = true; a.stats.stories++; lines = storyLines(st); lineT = 0; say(lines.shift()); lineT = 3.3; return st;
   };
-  api.cookFish = () => {
-    const f = rawFish(); if (!f) return { ok: false, text: 'You have no fish to cook.' };
-    state.removeFish([f.id]); const a = G(); a.stats.meals++; nightState().cooked++; state.emit('meal', f); state.emit('change');
+  /** Cook a fish from the bag on a stick and eat it: the one with that id (the cook panel's fire tab), or the lightest raw fish. In
+   *  survival mode it feeds you: 'eat' is what modes.js listens for. */
+  api.cookFish = (id) => {
+    const f = id == null ? rawFish() : state.g.bag.find((q) => q.id === id && !q.loot); if (!f) return { ok: false, text: 'You have no fish to cook.' };
+    state.removeFish([f.id]); const a = G(); a.stats.meals++; nightState().cooked++; state.emit('meal', f);
+    state.emit('eat', { name: `the ${f.name.toLowerCase()}`, food: TUNE.fireMeal }); state.emit('change');
     return { ok: true, text: `You cook the ${f.name.toLowerCase()} on a green stick over the coals and eat it. It tastes of smoke and salt.` };
   };
   api.sleepByFire = () => {
@@ -790,14 +794,18 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   /** Phase 14: what the cook panel (cooking.js, its fire tab) asks of a fire: is it evening, has tonight's story been told, and the
    *  story and sleep themselves. The Driftwood Key fire is cooking.js's own interactable (the campfire, or the home kitchen with its
    *  smokehouse and racks), so E there opens the cook panel and the story and the night's sleep are in that panel. */
-  api.fire = { evening: () => evening(), heard: () => nightState().heard, story: () => api.tellStory(), sleep: () => api.sleepByFire() };
+  api.fire = { evening: () => evening(), heard: () => nightState().heard, story: () => api.tellStory(), sleep: () => api.sleepByFire(), cook: (id) => api.cookFish(id) };
+  // A beach fire (yours or a friend's) opens the same cook panel as the campfire, with the fire tab (A-02): a fish is cooked only
+  // when you pick it there. With no cook panel (a test, a stripped build) E tells the story, then sleeps; it never eats a fish.
+  const cookPanel = () => cooking || (typeof window !== 'undefined' && window.__tw && window.__tw.cooking) || null;
   api.onInteract(() => {
     if (!player || player.mode !== 'walk') return false;
     const x = player.position.x, z = player.position.z, site = nearFire(x, z);
     if (site && site.home) return false;   // the Driftwood Key fire: cooking.js answers E there (A-01)
     if (site) {
-      const act = fireAction(); if (!act) { say('The fire crackles. It is too early to settle in: come back after dusk.'); return true; }
-      if (act === 'story') api.tellStory(); else if (act === 'cook') say(api.cookFish().text); else say(api.sleepByFire().text);
+      const C = cookPanel(); if (C && typeof C.open === 'function' && C.open('station', 'campfire', { fire: true })) return true;
+      if (!evening()) { say('The fire crackles. It is too early to settle in: come back after dusk.'); return true; }
+      if (!nightState().heard) api.tellStory(); else say(api.sleepByFire().text);
       return true;
     }
     if (isBeach(gnd, x, z) && evening() && !api.nearestFind(x, z) && !nearPalm) {
@@ -812,7 +820,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     if (!player || player.mode !== 'walk' || player.prompt) return;
     const x = player.position.x, z = player.position.z;
     const near = nearFire(x, z); if (near && near.home) return;   // cooking.js puts up its own prompt at the Driftwood Key fire
-    if (near) { const act = fireAction(); player.prompt = { story: 'E listen to a story by the fire', cook: 'E cook a fish', sleep: 'E sleep by the fire' }[act] || ''; return; }
+    if (near) { const C = cookPanel(); player.prompt = C && typeof C.open === 'function' ? 'E cook at the campfire' : !evening() ? '' : nightState().heard ? 'E sleep by the fire' : 'E listen to a story by the fire'; return; }
     if (evening() && isBeach(gnd, x, z) && !(world.fire && hyp(x - world.fire.x, z - world.fire.z) < TUNE.fireSite)) player.prompt = woodCount() >= TUNE.fireWood ? 'E light a campfire' : 'E gather driftwood for a fire';
   });
   api.addUpdater((dt) => {

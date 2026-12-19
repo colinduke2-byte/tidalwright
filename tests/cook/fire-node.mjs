@@ -2,6 +2,8 @@
 //   node --import ./tests/zone/on-index.mjs tests/cook/fire-node.mjs
 // 1. A-01: E at the Driftwood Key fire is cooking.js's: activities.js leaves that fire alone, the cook-fire interactable opens the
 //    cook panel (the home kitchen with its smokehouse and racks), and the panel's fire tab holds the night's story and sleep.
+// 2. A-02, A-03: E at a beach fire opens the same panel; a fish is cooked only when picked there, sleep stays on offer with fish in
+//    the bag, and in survival mode the fish feeds you (modes.js hears 'eat').
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const listeners = new Map();
@@ -15,6 +17,7 @@ if (!globalThis.localStorage) { const m = new Map(); globalThis.localStorage = {
 const { createGameState, DAY_SECONDS: DAY } = await import('../../state.js');
 const A = await import('../../activities.js');
 const K = await import('../../cooking.js');
+const { createModes, emptyMode } = await import('../../modes.js');
 
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${!c && v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
@@ -65,6 +68,44 @@ function game({ hour = 21, kitchen = true, mode = null } = {}) {
 {
   const G = game({ hour: 21, kitchen: false });
   ok(G.state.interactables.find((q) => q.id === 'cook-fire').label === 'E cook at the campfire' && G.pressE() === 'cook-fire' && /Campfire/.test(panelText()), 'with no kitchen the home fire is the campfire, through the same panel');
+  G.cooking.close();
+}
+
+// ---- 2. A-02, A-03: a beach fire
+const beach = (G) => { G.state.g.activities.fire = { x: 40, z: 0, lit: 0, until: 1e12 }; G.player.position.x = 41; };
+const fishOf = (id, speciesId, name, weight) => ({ id, speciesId, name, weight, length: 0.4, caughtDay: 1, caughtTime: 0 });
+{
+  const G = game({ hour: 21 }); beach(G);
+  G.state.g.bag.push(fishOf(501, 'atlmackerel', 'Atlantic mackerel', 0.6), fishOf(502, 'yellowgoatfish', 'Yellow goatfish', 0.4));
+  G.player.prompt = ''; G.player.onNear(); ok(G.player.prompt === 'E cook at the campfire', 'the beach fire prompt leads to the cook panel', G.player.prompt);
+  ok(G.pressE() === 'activities' && G.cooking.isOpen && G.state.g.bag.length === 2, 'E at a beach fire opens the cook panel and eats nothing');
+  const t = panelText();
+  ok(/data-act="fire-story"/.test(t) && /data-act="fire-sleep"/.test(t), 'with fish in the bag the story and sleep are both on offer');
+  ok(/data-act="fire-cook" data-id="501"/.test(t) && /data-act="fire-cook" data-id="502"/.test(t), 'each fish in the bag can be picked to cook');
+  click('fire-cook', { id: '501' });
+  ok(G.state.g.bag.length === 1 && G.state.g.bag[0].id === 502 && G.state.g.activities.stats.meals === 1 && /mackerel.*smoke and salt/.test(panelText()), 'the fish you pick is the one cooked, not the lightest', panelText().slice(-260));
+  ok(/data-act="fire-sleep"/.test(panelText()), 'sleep is still on offer while a fish is left');
+  click('fire-sleep'); ok(!G.cooking.isOpen && G.state.g.bag.length === 1 && G.state.g.activities.stats.nights === 1, 'and you can sleep without cooking the rest');
+}
+{
+  const G = game({ hour: 12 }); beach(G);
+  ok(G.pressE() === 'activities' && G.cooking.isOpen && /data-act="cook"|Nothing in your cookbook/.test(panelText()), 'at noon a beach fire opens the cook panel on its Cook tab (a campfire cooks campfire and grill dishes)');
+  G.cooking.close();
+}
+{
+  // no cook panel at all: E tells the story, then sleeps, and never takes a fish
+  listeners.clear(); const state = createGameState(); state.g.time = 21 / 24 * DAY; globalThis.__tw = {};
+  const player = { mode: 'walk', indoors: false, position: { x: 41, y: 1, z: 0 }, facing: 0, prompt: '', say() {}, _t: 0 };
+  const act = A.createActivities({ state, world: { groundAt: () => 0.6, fire: null }, player });
+  state.g.activities.fire = { x: 40, z: 0, lit: 0, until: 1e12 }; state.g.bag.push(fishOf(7, 'atlmackerel', 'Atlantic mackerel', 0.6));
+  player.onInteract(0); const heard = state.g.activities.heard.length; const d0 = state.g.day; player.onInteract(0);
+  ok(heard === 1 && state.g.day === d0 + 1 && state.g.bag.length === 1, 'with no cook panel E tells a story, then sleeps, and the fish stays in the bag');
+}
+{
+  const G = game({ hour: 21, mode: emptyMode('survival') }); const D = globalThis.document; globalThis.document = undefined; createModes({ state: G.state }); globalThis.document = D; beach(G);   // the meters, without their DOM
+  G.state.g.mode.food = 20; G.state.g.bag.push(fishOf(601, 'atlmackerel', 'Atlantic mackerel', 0.6));
+  G.pressE(); click('fire-cook', { id: '601' });
+  ok(G.state.g.mode.food === 20 + A.TUNE.fireMeal && G.state.g.bag.length === 0, 'in survival mode a fish cooked at the fire feeds you', G.state.g.mode.food);
   G.cooking.close();
 }
 
