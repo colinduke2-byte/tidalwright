@@ -326,7 +326,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const B = D.boxes;
     for (let i = 0; i < B.length; i++) {
       const b = B[i];
-      if (ax < b.x + DECK_PAD && lz > b.z0 - DECK_PAD && lz < b.z1 + DECK_PAD && ly < (b.top ?? dy + DECK_LOW) + DECK_PAD) return true;
+      if ((b.cx !== undefined ? Math.abs(lx - b.cx) < b.hx + DECK_PAD : ax < b.x + DECK_PAD) && lz > b.z0 - DECK_PAD && lz < b.z1 + DECK_PAD && ly < (b.top ?? dy + DECK_LOW) + DECK_PAD) return true;
     }
     const R = D.rail;
     if (R && R.length > 1) {

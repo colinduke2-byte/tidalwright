@@ -4039,3 +4039,18 @@ Done in parts2.js, pinned by `tests/boats/parts2-node.mjs` (shared geometry read
 - B2-10 cutter, smack and lugger: every part fitted at once leaves a side deck from the cockpit to the foremast as wide as the bare boat's (cutter 0.52 m, smack 0.68 m, lugger 0.55 m; were 0, 0.24, 0). Rule: gear goes to starboard or on a house/hatch, the port side deck stays clear.
 - B2-11 the sloop's hold casks stand on end on her coachroof.
 Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the ship.js winch and parts2 gear narrow her deck to 0.36 m (not in this brief). Pre-existing on main, not touched: tier 12 bulwark x icebox/livewell (lv1/2) and tier 5 captain x bucket in tests/ship/clip-node.mjs; tests/parts2/rules.mjs "bait/casks: only boats the game has" (2 failures).
+
+## Phase 14: walking round deck parts, the catamaran's hull decks (wip/p14-boatsB)
+- B2-02: the parts on deck have walk boxes (partboxes.js, from the built model's tagged geometry), handed to crew.js and the
+  on-deck camera by shipyard.js on every fit-out. The way aft and forward is never closed: a box that would close it is left
+  out. On main that happens in 2,453 of 7,975 legal fit-outs, all on the sloop, cutter, schooner, three-master, skiff, smack,
+  lugger, ketch and brigantine, where parts2.js puts parts on both side decks at one place (B2-10, group A); after A's moves
+  `tests/deck/partboxes-node.mjs --strict` should pass, and its WAIT list should be emptied. The brigantine's sea anchor
+  (levels 1 and 3) lies across her narrow bow at z 18.3 and is left out even alone.
+- B2-14: the ketch's water casks are boxed; they now stand against the deckhouse (x 1.17, was 1.25) so her side decks stay
+  open past them.
+- B2-03: the catamaran's walked height is her hull deck on each hull (crew.js `deckY(z, x)`, ship.js `catDeck`), her hull
+  trunks, crossbeam and chocks are boxes. pet.js still asks `deckY(z)` and walks the bridge deck's height on the hulls.
+- Not done: ladders.js reads only the centred boxes, so a ladder head can still be planned beside a fitted part (the move
+  agent's file); B2-08 and B2-12 are design notes for the lead (fewer slots shown, or ship parts to fill them).
+- Owed on Colin's PC: walking a fitted cutter and the catamaran's hulls, and the camera beside a part.

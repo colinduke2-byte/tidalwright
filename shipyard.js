@@ -38,6 +38,7 @@ import { BARQUE } from './barque.js';   // the four-masted barque's shipyard ent
 import { OUTRIGGER } from './outrigger.js';   // the reef outrigger (Phase 12 task 1.6): her numbers, slots and handling
 import { FJORDBOAT } from './fjordboat.js';   // the fjord boat (Phase 13 task 1.5): the same
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
+import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the parts on deck
 import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
@@ -493,7 +494,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   let Y = cleanYard(state.g.yard, true); state.g.yard = Y;
   let forced = null;
   let tender = null;   // shipsboat.js: the ship's boat this player is in, drawn and sailed instead of the ship (useTender)
-  let setDeck = null;   // crew.js: the walkable deck of the hull that is drawn
+  let setDeck = null, sloopDeck = null;   // crew.js: the walkable deck of the hull that is drawn; the sloop's own
   let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
   state.on('load', () => { const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; pilot.on = false; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
   const cloth = () => state.upgradeLevel('sails');
@@ -559,10 +560,14 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       boat.helmY = small || G.lift ? model.captain.position.y + 0.02 : undefined;   // (G.lift: the brigantine's helm stands higher with her deck)      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
     }
     boat.boardReach = boardReachFor(rec.tier, rec.up.platform | 0);             // player.js: how close a swimmer must be to climb aboard
-    boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on
-    boat.deckSolid = RIG[rec.tier].deck;                                     // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
+    // The deck to walk: her own record with a box for each part fitted on it (partboxes.js, measured from the model just built),
+    // so the crew walk round the livewell, the casks and the chair instead of through them. The same record when nothing is fitted.
+    const walkDeck = (D) => fitDeck(D, model.root).deck;
+    boat.deck = rec.tier ? walkDeck(RIG[rec.tier].deck) : null;              // crew.js: the deck to walk on
+    boat.deckSolid = rec.tier ? boat.deck : walkDeck(RIG[0].deck);           // camera.js: her deck boxes and rails (the sloop's too), kept out of the on-deck view
     boat.carries = TIERS[rec.tier].carries ? { n: TIERS[rec.tier].carries, name: TIERS[rec.tier].name } : null;   // crew.js: how many people she takes (Phase 12 task 3.3; null: as before)
-    if (setDeck) setDeck(boat.deck); else import('./crew.js').then((m) => { setDeck = m.setDeck || (() => {}); setDeck(boat.deck); }).catch(() => {});
+    const handDeck = (m) => { setDeck = m.setDeck || (() => {}); sloopDeck = m.SLOOP_DECK || null; const sd = !boat.deck && sloopDeck ? walkDeck(sloopDeck) : null; setDeck(boat.deck || (sd !== sloopDeck ? sd : null)); };   // (the sloop: crew.js's own deck, null unless a part is on it)
+    if (setDeck) handDeck({ setDeck, SLOOP_DECK: sloopDeck }); else import('./crew.js').then(handDeck).catch(() => {});
     fitBoarding(boat, model, { G: RIG[rec.tier], tierId: TIERS[rec.tier].id, deck: boat.deck, up: rec.up, helmY: boat.helmY ?? 0.8 });   // her boarding ladders and the climbs over them (player.js); the sloop's waits for crew.js's deck (ensureBoarding)
     pilot.on = false;
     hud.dirty = true;

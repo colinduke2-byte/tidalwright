@@ -1,0 +1,159 @@
+// Tidewright: walk boxes for the parts fitted on deck (Phase 14, B2-02 and B2-14).
+//
+// crew.js walks the crew round the deck boxes of ship.js (houses, masts, the barque's binnacle). The parts a player fits (the
+// fighting chair, the storm sail locker, the bait tank, the water casks, the sea anchor, the log line, the hold's casks, the
+// livewell and the ice chest) and the ketch's own stores chests had none, so you walked through them. fitDeck() measures the
+// built model (the parts' tagged geometry, so a box can never drift from the drawing) and returns a copy of the deck record with
+// a box for each part that stands on the walked deck, in crew.js's off-centre form { cx, hx, z0, z1, top }.
+//
+// It never closes the way: with the boxes the walker must still reach as far aft and as far forward as on the bare deck, and
+// no part of the deck he could reach before may be shut off. A box that would do that is left out (fitDeck's `dropped`;
+// tests/deck/partboxes-node.mjs checks that no legal fit-out on any boat drops one).
+//
+//   partBoxes(root, deck)   the boxes of the parts on the model under root (boat space), measured against the deck record
+//   fitDeck(deck, root)     { deck, boxes, dropped }: deck is the same record when there is nothing to add
+//   reach(deck)             the walk search: { zLo, zHi, cells, n } (tests and fitDeck)
+//   deckAt(deck, x, z)      the walked height at (x, z) (the catamaran's hull decks included: deck.hulls)
+import * as THREE from 'three';
+
+// The tags of what stands on deck and is walked round. p2*: parts2.js; livewell, icebox: ship.js; ketchcasks: ketch.js.
+export const PART_TAGS = ['p2chair', 'p2storm', 'p2bait', 'p2casks', 'p2seaanchor', 'p2logline', 'p2chrono', 'p2hold', 'livewell', 'icebox', 'ketchcasks'];
+const TAGS = new Set(PART_TAGS);
+export const BOX = {
+  cell: 0.1,      // m: the grid the parts' footprints and the walk search use
+  pad: 0.1,       // m: a body's room round a part (as the houses have)
+  onDeck: 0.5,    // a cluster whose lowest point is more than this above the deck stands on a roof or a rail: not walked into
+  body: 1.6,      // only what is lower than this above the deck makes the footprint
+  railGap: 0.25,  // m: a part this close to the walk edge closes the gap outboard of it: its box runs out past the rail
+  lost: 0.6,      // m2: the most of the walked deck a box may cut off (slivers between boxes, a dead end beside a house)
+};
+
+const tab = (Z, A, z) => { if (z <= Z[0]) return A[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return A[i - 1] + (A[i] - A[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return A[A.length - 1]; };
+/** The walked deck's height at (x, z): the deck table, or a catamaran's hull deck outboard of its inner edge (deck.hulls). */
+export function deckAt(D, x, z) {
+  const y = tab(D.Z, D.Y, z), H = D.hulls;
+  if (!H) return y;
+  const xi = tab(D.Z, H.X, z), a = Math.abs(x);
+  if (a >= xi) return tab(D.Z, H.Y, z);
+  if (a > xi - H.ramp) { const t = (a - (xi - H.ramp)) / H.ramp; return y + (tab(D.Z, H.Y, z) - y) * t * t * (3 - 2 * t); }   // (a step up onto her hull, not a jump)
+  return y;
+}
+const walkW = (D, z) => Math.max(0.05, tab(D.Z, D.W, z) - 0.1);   // crew.js constrain's rail
+
+/** Every triangle of the tagged parts under root, in root's space: { tag: [x, y, z, x, y, z, x, y, z, ...] } (the meshes are not indexed). */
+export function partPoints(root, tags = TAGS) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), out = {};
+  root.traverse((o) => {
+    const ps = o.isMesh && o.geometry && o.userData.parts; if (!ps || !ps.length) return;
+    let any = false; for (let i = 0; i < ps.length; i++) if (tags.has(ps[i][0])) { any = true; break; }
+    if (!any) return;
+    M.multiplyMatrices(inv, o.matrixWorld);
+    const P = o.geometry.attributes.position;
+    for (let i = 0; i < ps.length; i++) {
+      const n = ps[i][0]; if (!tags.has(n)) continue;
+      const e = i + 1 < ps.length ? ps[i + 1][1] : P.count, a = out[n] || (out[n] = []);
+      for (let k = ps[i][1]; k < e; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); a.push(v.x, v.y, v.z); }
+    }
+  });
+  return out;
+}
+
+/** The walk boxes of the parts on the model under root, measured against deck record D: [{ cx, hx, z0, z1, top, part }]. */
+export function partBoxes(root, D, tags = TAGS) {
+  const pts = partPoints(root, tags), out = [], C = BOX.cell;
+  for (const tag of Object.keys(pts).sort()) {
+    const a = pts[tag], cells = new Map();
+    for (let i = 0; i + 8 < a.length; i += 9) {   // the footprint on a grid, triangle by triangle: each cell keeps its extent and its lowest point over the deck
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, lo = Infinity, top = -Infinity;
+      for (let k = i; k < i + 9; k += 3) {
+        const x = a[k], y = a[k + 1], z = a[k + 2], rel = y - deckAt(D, x, z);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; if (rel < lo) lo = rel; if (y > top) top = y;
+      }
+      if (lo > BOX.body) continue;
+      for (let ix = Math.floor(x0 / C); ix <= Math.floor(x1 / C); ix++) for (let iz = Math.floor(z0 / C); iz <= Math.floor(z1 / C); iz++) {
+        const key = ix + ',' + iz, cx0 = Math.max(x0, ix * C), cx1 = Math.min(x1, (ix + 1) * C), cz0 = Math.max(z0, iz * C), cz1 = Math.min(z1, (iz + 1) * C);
+        let c = cells.get(key);
+        if (!c) cells.set(key, c = { ix, iz, x0: cx0, x1: cx1, z0: cz0, z1: cz1, lo, top, seen: false });
+        else { if (cx0 < c.x0) c.x0 = cx0; if (cx1 > c.x1) c.x1 = cx1; if (cz0 < c.z0) c.z0 = cz0; if (cz1 > c.z1) c.z1 = cz1; if (lo < c.lo) c.lo = lo; if (top > c.top) c.top = top; }
+      }
+    }
+    for (const c0 of cells.values()) {   // the clusters: cells within two of each other (a tank and its lid, two casks side by side)
+      if (c0.seen) continue;
+      c0.seen = true; const q = [c0], g = { x0: c0.x0, x1: c0.x1, z0: c0.z0, z1: c0.z1, lo: c0.lo, top: c0.top };
+      while (q.length) {
+        const c = q.pop();
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          const n = cells.get((c.ix + dx) + ',' + (c.iz + dz)); if (!n || n.seen) continue;
+          n.seen = true; q.push(n);
+          g.x0 = Math.min(g.x0, n.x0); g.x1 = Math.max(g.x1, n.x1); g.z0 = Math.min(g.z0, n.z0); g.z1 = Math.max(g.z1, n.z1); g.lo = Math.min(g.lo, n.lo); g.top = Math.max(g.top, n.top);
+        }
+      }
+      if (g.lo > BOX.onDeck) continue;   // on a roof, a rail or a rack: not in the way
+      const zc = (g.z0 + g.z1) / 2; if (zc < D.zmin - 0.3 || zc > D.zmax + 0.3) continue;   // (past the ends of the walked deck)
+      let x0 = g.x0 - BOX.pad, x1 = g.x1 + BOX.pad;
+      // Close to the rail: no sliver outboard of it, and a walker is never pushed out over the side (crew.js pushes by the nearest edge).
+      let lim = Infinity; for (let z = g.z0; z <= g.z1 + 1e-6; z += C / 2) lim = Math.min(lim, walkW(D, z));
+      // (out past the rail by more than half its length: crew.js then never finds the outboard edge the nearest one)
+      const past = lim + 0.3 + (g.z1 - g.z0 + 2 * BOX.pad) / 2;
+      if (x1 > 0 && lim - x1 < BOX.railGap) x1 = Math.max(x1, past);
+      if (x0 < 0 && lim + x0 < BOX.railGap) x0 = Math.min(x0, -past);
+      out.push({ cx: +((x0 + x1) / 2).toFixed(3), hx: +((x1 - x0) / 2).toFixed(3), z0: +(g.z0 - BOX.pad).toFixed(3), z1: +(g.z1 + BOX.pad).toFixed(3), top: +(g.top + 0.05).toFixed(3), part: tag });
+    }
+  }
+  return out;
+}
+
+/** The walk search over deck D on BOX.cell, from the free cell nearest the helm's side, 4 ways: { zLo, zHi, n, seen, free, nx }.
+ *  A cell is free as crew.js constrain leaves its centre where it is: inside the rail, in no box. */
+export function reach(D, start = { x: 0.45, z: -1.95 }) {
+  const C = BOX.cell, nx = Math.ceil(Math.max(...D.W) / C), cols = 2 * nx + 1, z0 = D.zmin, nz = Math.floor((D.zmax - D.zmin) / C + 1e-6) + 1;
+  const free = new Uint8Array(cols * nz), B = D.boxes || [];
+  for (let j = 0; j < nz; j++) { const w = walkW(D, z0 + j * C); for (let i = -nx; i <= nx; i++) if (Math.abs(i * C) <= w) free[j * cols + i + nx] = 1; }
+  for (const b of B) {   // (each box clears the cells whose centres are strictly inside it)
+    const xa = b.cx !== undefined ? b.cx - b.hx : -b.x, xb = b.cx !== undefined ? b.cx + b.hx : b.x;
+    for (let j = Math.max(0, Math.floor((b.z0 - z0) / C)); j < nz && z0 + j * C < b.z1; j++) { const z = z0 + j * C; if (!(z > b.z0)) continue;
+      for (let i = Math.max(-nx, Math.floor(xa / C)); i <= nx && i * C < xb; i++) if (i * C > xa) free[j * cols + i + nx] = 0; }
+  }
+  const out = { zLo: Infinity, zHi: -Infinity, n: 0, seen: new Uint8Array(cols * nz), free, nx };
+  let s = -1, best = Infinity;
+  for (let j = 0; j < nz; j++) for (let i = -nx; i <= nx; i++) { const k = j * cols + i + nx; if (!free[k]) continue; const d = Math.hypot(i * C - start.x, z0 + j * C - start.z); if (d < best) { best = d; s = k; } }
+  if (s < 0) return out;
+  const q = [s]; out.seen[s] = 1;
+  while (q.length) {
+    const k = q.pop(), j = (k / cols) | 0, i = k - j * cols, z = z0 + j * C;
+    if (z < out.zLo) out.zLo = z; if (z > out.zHi) out.zHi = z; out.n++;
+    if (i > 0 && free[k - 1] && !out.seen[k - 1]) { out.seen[k - 1] = 1; q.push(k - 1); }
+    if (i < cols - 1 && free[k + 1] && !out.seen[k + 1]) { out.seen[k + 1] = 1; q.push(k + 1); }
+    if (j > 0 && free[k - cols] && !out.seen[k - cols]) { out.seen[k - cols] = 1; q.push(k - cols); }
+    if (j < nz - 1 && free[k + cols] && !out.seen[k + cols]) { out.seen[k + cols] = 1; q.push(k + cols); }
+  }
+  return out;
+}
+const withBoxes = (D, boxes) => ({ ...D, boxes: (D.boxes || []).concat(boxes) });
+// Does deck D2 still let the walker everywhere the bare deck R0 did (ends within a cell, at most BOX.lost m2 shut off)?
+function keepsWay(R0, D2) {
+  const R = reach(D2), C = BOX.cell;
+  if (R.zLo > R0.zLo + C + 1e-6 || R.zHi < R0.zHi - C - 1e-6) return false;
+  let lost = 0;   // (the same grid: same zmin, zmax and widths)
+  for (let k = 0; k < R0.seen.length; k++) if (R0.seen[k] && !R.seen[k] && R.free[k]) lost++;
+  return lost * C * C <= BOX.lost;
+}
+
+/** The deck to walk with the parts on the model under root: { deck, boxes, dropped }. deck is D itself when nothing is added. */
+export function fitDeck(D, root, tags = TAGS) {
+  if (!D || !root) return { deck: D, boxes: [], dropped: [] };
+  const boxes = partBoxes(root, D, tags);
+  return fitBoxes(D, boxes);
+}
+/** The same from boxes already measured (tests: every legal fit-out from each part's own boxes). */
+export function fitBoxes(D, boxes) {
+  if (!boxes.length) return { deck: D, boxes: [], dropped: [] };
+  const R0 = reach(D);
+  if (keepsWay(R0, withBoxes(D, boxes))) return { deck: withBoxes(D, boxes), boxes, dropped: [] };
+  const kept = [], dropped = [];   // (rare: add them one at a time, the largest first, and leave out any that shuts the way)
+  for (const b of boxes.slice().sort((p, q) => q.hx * (q.z1 - q.z0) - p.hx * (p.z1 - p.z0))) {
+    if (keepsWay(R0, withBoxes(D, kept.concat(b)))) kept.push(b); else dropped.push(b);
+  }
+  return { deck: withBoxes(D, kept), boxes: kept, dropped };
+}
