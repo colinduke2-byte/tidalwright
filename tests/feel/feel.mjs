@@ -1,0 +1,68 @@
+// Feel (Phase 14): input to response and feedback, measured in the real game. One page, one browser.
+//   node --import ./tests/zone/on-index.mjs tests/feel/feel.mjs [section ...]
+// Sections (default: all): hint
+//   hint   the key strip names a prompt within two frames of the prompt coming into reach (it was refreshed 5 times a second),
+//          and the cast-off fill grows in at least 6 steps over the 0.6 s hold (it showed 3 or 4)
+// Prints ok / FAIL per check, the numbers behind each, and exits 1 on a failure or a console error.
+import { createRequire } from 'module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const want = process.argv.slice(2); const on = (s) => !want.length || want.includes(s);
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+const p = await ctx.newPage(); const errs = [];
+p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('pageerror', (e) => errs.push(String(e)));
+let fails = 0;
+const ok = (name, cond, detail = '') => { if (!cond) fails++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`); };
+const J = (o) => JSON.stringify(o, (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
+await p.goto('http://127.0.0.1:8742/index.html?play=1&mute=1');
+await p.waitForFunction(() => window.__tw && window.__tw.fishing && window.__tw.docking, null, { timeout: 180000 });
+// a flat piece of the home island near the start, to stand on
+await p.evaluate(() => {
+  const T = __tw; T.noRender = true; T.freeze = true; T.advance(2);
+  const W = T.world, b = T.boat.position, flat = (x, z) => [[8, 0], [-8, 0], [0, 8], [0, -8]].every(([dx, dz]) => W.groundAt(x + dx, z + dz) > 0.8);
+  let best = null;
+  for (let r = 20; r < 1500 && !best; r += 10) for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2, x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r; if (W.groundAt(x, z) > 1 && flat(x, z)) { best = { x, z }; break; } }
+  window.__feelLand = best;
+});
+
+if (on('hint')) {
+  // real frames: a stand-in for "something to use" comes into reach; when does the strip name it?
+  const r = await p.evaluate(async () => {
+    const T = __tw, P = T.player, L = window.__feelLand; P.setMode('walk', { x: L.x, z: L.z }); T.freeze = false;
+    let fake = false; const orig = T.state.nearestInteractable; T.state.nearestInteractable = (x, z) => (fake ? { label: 'E feel probe', id: 'feelprobe' } : orig(x, z));
+    const out = [];
+    for (let k = 0; k < 8; k++) {
+      await new Promise((r) => setTimeout(r, 300 + k * 41)); fake = true;
+      const t0 = performance.now(); let fr = 0, tp = -1, th = -1;
+      await new Promise((res) => { const f = () => { fr++; const now = performance.now() - t0; if (tp < 0 && P.prompt === 'E feel probe') tp = now; if (th < 0 && document.getElementById('hint').textContent.includes('feel probe')) th = now; if ((tp >= 0 && th >= 0) || fr > 300) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+      out.push({ prompt: tp, hint: th, frame: (performance.now() - t0) / fr }); fake = false; await new Promise((r) => setTimeout(r, 300));
+    }
+    T.state.nearestInteractable = orig; T.freeze = true; return out;
+  });
+  const lag = r.map((x) => (x.hint < 0 || x.prompt < 0 ? 1e9 : x.hint - x.prompt)), fr = Math.max(...r.map((x) => x.frame));
+  const mean = Math.round(r.reduce((a, x) => a + x.hint, 0) / r.length);
+  ok('hint: the strip names a prompt within two frames of it coming into reach', Math.max(...lag) <= 2 * fr + 10,
+    `prompt to strip ${lag.map((x) => Math.round(x)).join(' ')} ms (frame ${fr.toFixed(1)} ms); reach to strip mean ${mean} ms`);
+  // the cast-off fill: moored alongside the home jetty, at the helm, E held
+  const f = await p.evaluate(async () => {
+    const T = __tw, DK = await import('./docking.js'), Bh = T.docking.berths().find((b) => b.id === 'home:l'), H = DK.hullFor(0), st = T.boat.debug.st;
+    const th = Math.atan2(Bh.ax, Bh.az) + 0.08, a = Bh.a1 - 6, d = H.bmax + 1.2, cx = Bh.ox + Bh.ax * a + Bh.nx * d, cz = Bh.oz + Bh.az * a + Bh.nz * d;
+    T.boat.position.set(cx - Math.sin(th) * H.zm, 0, cz - Math.cos(th) * H.zm); T.boat.heading = th; T.boat.speed = 0.5; st.lee = 0; st.yawRate = 0;
+    T.player.setMode('helm'); T.advance(0.2); T.pressed.add('KeyE'); T.advance(12);
+    const moored = T.docking.moored; T.player.setMode('helm'); T.advance(0.5);
+    T.freeze = false; await new Promise((r) => setTimeout(r, 500));
+    const seen = []; let last = null; T.keys.add('KeyE'); T.pressed.add('KeyE'); const t0 = performance.now();
+    await new Promise((res) => { const f = () => { const m = document.getElementById('hint').innerHTML.match(/width:(\d+)%/), v = m ? +m[1] : -1; if (v !== last) { if (v > 0) seen.push(v); last = v; } if (!T.docking.moored || performance.now() - t0 > 3000) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    T.keys.delete('KeyE'); T.freeze = true;
+    return { moored, seen, castOff: !T.docking.moored };
+  });
+  ok('hint: moored, a held E casts off', f.moored && f.castOff, J(f));
+  ok('hint: the cast-off fill grows in at least 6 steps', f.seen.length >= 6, `fill steps seen: ${f.seen.join(' ')} %`);
+}
+
+console.log(`console errors: ${errs.length}${errs.length ? '  ' + errs.slice(0, 3).join(' / ') : ''}`);
+if (errs.length) fails++;
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+await browser.close();
+process.exitCode = fails ? 1 : 0;
