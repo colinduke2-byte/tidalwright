@@ -1,6 +1,6 @@
 // feel.js rules, node only (no browser): which events give a sound or a jolt, and which do not.
 //   node --import ./tests/zone/on-index.mjs tests/feel/feel-node.mjs
-import { createFeel, FEEL } from '../../feel.js';
+import { createFeel, FEEL, ANCHOR_HOLDS } from '../../feel.js';
 
 let fails = 0;
 const ok = (name, cond, detail = '') => { if (!cond) fails++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`); };
@@ -55,6 +55,19 @@ const fakeState = (money) => { const L = {}; return { g: { money }, on: (e, f) =
   ok('chime: a toast and an achievement together chime once', F.count.chime === 3, `${F.count.chime}`);
   const F2 = createFeel({ state: fakeState(0), doc }); F2.update(1 / 30);
   ok('chime: a toast already showing when the feel is made chimes (it is new to the player)', F2.count.chime === 1, `${F2.count.chime}`);
+}
+
+{ // the anchor: a line when it bites, aboard only, not on a load
+  const said = [], player = { mode: 'helm', say: (x) => said.push(x) }, boat = { anchorState: 'up' };
+  const F = createFeel({ state: fakeState(0), player, boat, doc: null });
+  F.update(0.1); boat.anchorState = 'dropping'; F.update(0.1); F.update(0.1);
+  ok('anchor: nothing while it drops', said.length === 0);
+  boat.anchorState = 'set'; F.update(0.1); F.update(0.1);
+  ok('anchor: one line as it bites', said.length === 1 && said[0] === ANCHOR_HOLDS, said.join(' | '));
+  boat.anchorState = 'raising'; F.update(0.1); boat.anchorState = 'up'; F.update(0.1); boat.anchorState = 'set'; F.update(0.1);
+  ok('anchor: a loaded game (up to set at once) says nothing', said.length === 1, said.join(' | '));
+  boat.anchorState = 'up'; F.update(0.1); player.mode = 'swim'; boat.anchorState = 'dropping'; F.update(0.1); boat.anchorState = 'set'; F.update(0.1);
+  ok('anchor: nothing when you are not aboard', said.length === 1, said.join(' | '));
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

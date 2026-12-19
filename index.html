@@ -431,7 +431,7 @@ missions = createMissions({ state, world, boat, player, net, journal, sharedW })
 createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, missions, starnav: getStarNav(), uiOpen: panelOpen });   // night voyage offered on the boards
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
 const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
-const feel = createFeel({ state, cam, damage, player });   // feel.js: reads damage, the purse and the toasts; plays a sound or nudges the view
+const feel = createFeel({ state, cam, damage, player, boat });   // feel.js: reads damage, the purse and the toasts; plays a sound or nudges the view
 damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
 town.install();
 const barks = createBarks({ state, weather, town, player, camera, uiOpen: () => panelOpen() });   // Phase 7 town: speech lines over the townsfolk

@@ -1,6 +1,6 @@
 // Feel (Phase 14): input to response and feedback, measured in the real game. One page, one browser.
 //   node --import ./tests/zone/on-index.mjs tests/feel/feel.mjs [section ...]
-// Sections (default: all): hint swim helmcam nudge sounds
+// Sections (default: all): hint swim helmcam nudge sounds anchor
 //   hint   the key strip names a prompt within two frames of the prompt coming into reach (it was refreshed 5 times a second),
 //          and the cast-off fill grows in at least 6 steps over the 0.6 s hold (it showed 3 or 4)
 //   swim   swimming beside the boat (and by the jetty), the strip names the E prompt (it named none while swimming)
@@ -9,6 +9,7 @@
 //   nudge  a hull striking rock jolts the helm view (a harder one more), dies away within half a second and leaves the view
 //          where it was; nothing in the water (the hit is not yours to feel there)
 //   sounds the game's own purse and journal reach feel.js: money in and out clink, a journal toast chimes as it shows
+//   anchor X at the helm in shallow water: the drop's own line, then a line as the anchor bites
 // Prints ok / FAIL per check, the numbers behind each, and exits 1 on a failure or a console error.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -134,6 +135,19 @@ if (on('sounds')) {
   });
   ok('sounds: money in and out each clink once', r.coinsIn === 1 && r.coinsOut === 1, J(r));
   ok('sounds: a journal toast chimes as it shows', r.toastOn && r.chime === 1, J(r));
+}
+
+if (on('anchor')) {
+  const r = await p.evaluate(() => {
+    const T = __tw, P = T.player, B = T.boat, out = {};
+    if (B.anchorState !== 'up') { B.setAnchor(false); T.advance(30); }
+    P.setMode('helm'); B.speed = 0; T.advance(1); const n0 = T.feel.count.anchor;
+    T.pressed.add('KeyX'); T.advance(1 / 30); out.drop = P.message; out.state0 = B.anchorState;
+    let s = 0; while (B.anchorState === 'dropping' && s < 40) { T.advance(0.25); s++; }
+    T.advance(0.1); out.state = B.anchorState; out.after = P.message; out.lines = T.feel.count.anchor - n0; out.secs = s * 0.25;
+    return out;
+  });
+  ok('anchor: the drop is said, then the bite', r.state0 === 'dropping' && r.state === 'set' && r.lines === 1 && r.after === 'The anchor is holding.', J(r));
 }
 
 console.log(`console errors: ${errs.length}${errs.length ? '  ' + errs.slice(0, 3).join(' / ') : ''}`);
