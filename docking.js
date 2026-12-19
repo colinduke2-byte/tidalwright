@@ -3,7 +3,8 @@
 // const docking = createDocking({ scene, world, boat, player, ocean, state, net, sharedW, town: () => town, yard, crew, camera });
 //   create it after crew.js, cabins.js and the other modules that wrap player.onInteract / onNear (it wraps them last)
 // docking.update(dt, t, keys)        once per frame, after crew.update (which runs boat.update); also while paused in co-op
-// docking.moored               true while she is made fast (the host's boat for a co-op guest)
+// docking.moored               true while she is made fast (the host's boat for a co-op guest), and while a saved mooring waits
+//                              for its berth to be laid out after Continue (docking.held)
 // docking.tryMoor() / castOff()   -> { ok, text }: what E does at the helm (the host does it; a guest asks the host)
 // docking.berths()             every berth of the docks that exist right now (see "Berths" below)
 // docking.addDock(spec)        another module's dock (a home dock that was built, an outpost's jetty): see dockBerths()
@@ -434,7 +435,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
   const tierNow = () => (yard && yard.shown ? yard.shown.tier | 0 : 0);
   const seabed = (x, z) => world.groundAt(x, z);
   const st = () => boat.debug.st;
-  let clock = 0, pubM = null, M = null, pending = null, pendT = 0, cand = null, guest = false, lastX = NaN, lastZ = NaN, tierOf = -1;
+  let clock = 0, pubM = null, M = null, pending = null, pendT = 0, pendLaid = false, cand = null, guest = false, lastX = NaN, lastZ = NaN, tierOf = -1;
 
   // ── berths: the home jetty, every loaded island's docks, the quay once the town is laid out, and docks other modules add ──
   let list = [], sig = '', scanT = 0;
@@ -529,6 +530,10 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     M = null; hook.on = false; lastX = lastZ = NaN;
   }
 
+  // A saved mooring not made fast again yet (her island or Gullhaven's quay is still being laid out after Continue): she is held
+  // where she was saved (hook.on, update below), and everything that asks reads her as moored, so she is never "cast off" for
+  // those first seconds. Never on a co-op guest (the host's boat is the host's).
+  const waiting = () => !M && !!pending && !boat.puppet && mode() !== 'guest';
   const poseNow = () => { const S = st(), fx = Math.sin(boat.heading), fz = Math.cos(boat.heading); return { x: boat.position.x, z: boat.position.z, heading: boat.heading, vx: fx * boat.speed + fz * S.lee, vz: fz * boat.speed - fx * S.lee, w: S.yawRate }; };
   const record = () => (M ? { id: M.berth.id, side: M.side, face: M.face, a: Math.round(M.aNom * 100) / 100 } : null);
   function attach(B, fit, opts) {
@@ -556,7 +561,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     deepB = best; return { ...fitBerth(best, H, p.x, p.z, boat.heading, _fit, deep) };
   }
   function tryMoor() {
-    if (M) return { ok: true, text: '' };
+    if (M || waiting()) return { ok: true, text: '' };
     if (RIG[tierNow()] && RIG[tierNow()].barque) return { ok: false, text: NO_MOOR };   // she anchors off (barque.js; the harbour tow, tow.js)
     scan(); const c = candidate();
     if (!c) return { ok: false, text: shallowSeen ? `Too shallow to lie alongside here. She needs ${(boat.tune?.ground ?? 0.8).toFixed(1)} m of water.` : 'No berth within reach. Bring her alongside a dock, slowly and nearly parallel.' };
@@ -576,9 +581,9 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
 
   // ── the anchor and the status line: the two never hold her at once ──
   const setAnchor = boat.setAnchor.bind(boat);
-  boat.setAnchor = (on) => (on && M && M.phase === 'fast' && mode() !== 'guest' ? { ok: false, text: 'She is made fast alongside. Cast off before you anchor.' } : setAnchor(on));
+  boat.setAnchor = (on) => (on && ((M && M.phase === 'fast' && mode() !== 'guest') || waiting()) ? { ok: false, text: 'She is made fast alongside. Cast off before you anchor.' } : setAnchor(on));
   { const d = Object.getOwnPropertyDescriptor(boat, 'status');
-    if (d && d.get) Object.defineProperty(boat, 'status', { configurable: true, enumerable: true, get() { return M ? (M.phase === 'fast' ? 'Moored' : 'Cast off') : d.get.call(boat); } }); }
+    if (d && d.get) Object.defineProperty(boat, 'status', { configurable: true, enumerable: true, get() { return M ? (M.phase === 'fast' ? 'Moored' : 'Cast off') : waiting() ? 'Moored' : d.get.call(boat); } }); }
 
   // ── E at the helm: throw the lines, or cast off ──
   let otherI = player.onInteract || null, otherN = player.onNear || null;
@@ -606,6 +611,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     cand = null;
     if (player.mode !== 'helm') return;
     if (M) player.prompt = M.phase === 'fast' ? 'E stand up · hold E cast off' : '';
+    else if (waiting()) { /* her lines go ashore again as soon as her berth is laid out: nothing to throw */ }
     else {
       cand = candidate();
       if (cand) player.prompt = Math.hypot(boat.speed, st().lee) > DOCK.speed ? TOO_FAST : 'E throw the lines';
@@ -621,7 +627,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     say(req.a === 1 ? tryMoor() : castOff());
   });
   // ── saved games ──
-  state.on('load', (g) => { release(true); pending = g && g.dock && typeof g.dock === 'object' && typeof g.dock.id === 'string' ? g.dock : null; pendT = 0; if (g && g.dock === undefined) g.dock = null; });
+  state.on('load', (g) => { release(true); pending = g && g.dock && typeof g.dock === 'object' && typeof g.dock.id === 'string' ? g.dock : null; pendT = 0; pendLaid = false; if (g && g.dock === undefined) g.dock = null; });
   if (state.g.dock === undefined) state.g.dock = null;
 
   function fromRecord(d, settled) {
@@ -669,9 +675,12 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
       }
       if (M) { M.x = boat.position.x + Math.sin(boat.heading) * M.hull.zm; M.z = boat.position.z + Math.cos(boat.heading) * M.hull.zm; M.th = boat.heading; const S = st(); M.env.y = boat.position.y; M.env.roll = S.roll; M.env.pitch = S.pitch; measure(M); }
     } else {
-      if (guest) { guest = false; M = null; hook.on = false; pending = state.g.dock || null; pendT = 0; }   // back from a friend's game: my own boat, as I left her
+      if (guest) { guest = false; M = null; hook.on = false; pending = state.g.dock || null; pendT = 0; pendLaid = false; }   // back from a friend's game: my own boat, as I left her
       if (pending && !boat.puppet) {
         scan(); pendT += dt; hook.on = true; hook.x = boat.position.x; hook.z = boat.position.z;   // she is held where she was saved until her berth is known
+        // her berth not there yet: lay out what stands where she lies, once, as a save made standing there does (save-place.js):
+        // world.js builds an island's jetty, town.js lays out Gullhaven's quay (its layout alone, about 0.4 s), so she is made fast now
+        if (!pendLaid && !berthById(pending.id)) { pendLaid = true; if (world.ensureWalkAt) { world.ensureWalkAt(boat.position.x, boat.position.z); sig = ''; scan(); } }
         if (!M) { boat.speed = 0; if (fromRecord(pending, true) || pendT > DOCK.loadWait) { pending = null; if (!M) { hook.on = false; state.g.dock = null; } else if (player.mode === 'helm' && crew && crew.standAt && m === 'solo') crew.standAt(0.45, -1.95); } }
       }
       if (M && M.hull.tier !== tierNow()) {   // another boat was brought out at this berth: her own fenders and lines
@@ -713,14 +722,15 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
   return {
     update, tryMoor, castOff, clearance,
     berths() { scan(); return list; },   // every berth loaded now (tow.js finds the dock heads in it)
-    get moored() { return !!M && M.phase === 'fast'; },
+    get moored() { return (!!M && M.phase === 'fast') || waiting(); },   // (held: a saved mooring whose berth is still being laid out)
+    get held() { return waiting(); },
     get mooring() { return M; },
     get candidate() { return cand; },
     get slowHint() { return slowHint; },
     get holdFrac() { return hold ? Math.min(1, hold.t / HOLD_T) : 0; },   // the cast-off fill on the prompt
     addDock(spec) { extra.push(spec); sig = ''; return () => { const i = extra.indexOf(spec); if (i >= 0) { extra.splice(i, 1); sig = ''; } }; },
     info() {
-      if (!M) return { moored: false };
+      if (!M) return waiting() ? { moored: true, phase: 'held', berth: pending.id, side: pending.side, face: pending.face } : { moored: false };
       return { moored: M.phase === 'fast', phase: M.phase, berth: M.berth.id, side: M.side, face: M.face, t: M.t, minGap: M.minGap, lowGap: M.lowGap, maxStretch: M.maxStretch, maxSpeed: M.maxSpeed, pen: M.pen,
         lines: M.lines.map((L) => ({ name: L.name, len: L.len, paid: L.paid, rest: L.rest, stretch: Math.max(0, L.hlen - L.paid) / L.paid, slack: Math.max(0, L.paid - L.hlen), sag: L.sag })),
         fenders: M.fend.map((f) => ({ z: f.lz, gap: f.g, squeeze: f.c / M.hull.D })) };
