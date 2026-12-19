@@ -241,7 +241,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     if (a === 'sell-all') { confirmAll = true; return render(); }
     if (a === 'cancel') { confirmAll = false; return render(); }
     if (a === 'confirm-all') { sell(groups().flatMap((g) => g.items)); confirmAll = false; return render(); }
-    if (a === 'buy') { const r = state.buyUpgrade(d.up); const U = state.UPGRADES[d.up]; note = r.ok ? `Bought: ${U.levels[state.upgradeLevel(d.up)]}.` : r.reason; noteBad = !r.ok; return render(); }
+    if (a === 'buy' && d.up) { const r = state.buyUpgrade(d.up); const U = state.UPGRADES[d.up]; note = r.ok ? `Bought: ${U.levels[state.upgradeLevel(d.up)]}.` : r.reason; noteBad = !r.ok; return render(); }
     const xt = extraTabs.find((x) => x.id === tab);
     if (xt && xt.act) { const r = xt.act(a, d); if (r) { note = r.note ?? ''; noteBad = !!r.bad; } return render(); }
   }

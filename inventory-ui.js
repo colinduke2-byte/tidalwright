@@ -298,6 +298,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Tab' || isAction(e, 'bag')) {
+      const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;   // typing in a text field (the pet's name at the market): the letter is the field's
       if (!isOpen && state.paused) return;   // a paused menu or shop (pause menu, settings, tavern, chandlery, job board) keeps Tab for its own buttons
       e.preventDefault(); e.stopPropagation(); api.toggle();
     }
