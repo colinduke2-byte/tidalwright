@@ -305,6 +305,7 @@ async function keyAndFishing(C) {
   const mat0 = await G.ev(() => ({ ...window.__tw.home.materials() })), m0 = await money(G);
   if (await useE(C, 'chandlery', /chandlery/i, { name: 'the chandlery' })) {
     ok('the chandlery opens and holds the game', await G.ev(() => !!window.__tw.town.isOpen && window.__tw.state.paused));
+    await clickOr(C, '[data-act="chtab"][data-tab="build"]', 'chandlery Building tab');   // Phase 14: the chandlery has tabs
     for (const [m, n] of [['timber', 3], ['rope', 2], ['thatch', 3]]) for (let k = 0; k < n; k++) await clickOr(C, `[data-act="home-buy"][data-m="${m}"]`, 'chandlery');
     const mat1 = await G.ev(() => ({ ...window.__tw.home.materials() })), m1 = await money(G);
     ok('timber, rope and thatch are bought for the Key, and paid for', (mat1.timber | 0) >= (mat0.timber | 0) + 30 && (mat1.rope | 0) >= (mat0.rope | 0) + 10 && (mat1.thatch | 0) >= (mat0.thatch | 0) + 30 && m1 < m0, `${JSON.stringify(mat1)}, ${m0 - m1} coins`);

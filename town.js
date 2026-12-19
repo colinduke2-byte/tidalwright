@@ -35,6 +35,8 @@ import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // th
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 import { TACKLE as TACKLE_LIST, GROUPS as TACKLE_GROUPS, isConsumable } from './tackle.js';   // the bait and lures Elowen stocks (SH-15)
+import { createConfirm, ensureShopCss } from './shop-ui.js';   // the shared shop pieces: Buy buttons that say what is missing, the second press on a big buy
+import { chandRow, CH_CSS } from './chandlery-ui.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where the far seas lie, for Tam's talk of them
 // The shore kit's solid2 as drawn by the moored boats, the buoys and the trading sails' hulls: an instance of its own, so three does
 // not switch programs between plain and instanced users of one material in the draw list (shared.js twinMaterial; shore.js makes
@@ -1273,6 +1275,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   root.innerHTML = '<div class="twt-panel" role="dialog"></div>';
   const panel = root.firstChild;
   let open = null, note = '', noteBad = false, lastRumour = null, chTab = 'tackle';
+  const confirm = createConfirm(), chandUi = { confirm };   // the chandlery's two-press rule for big buys (the scope, the reflector lamp)
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' });
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) closePanel(); });
   window.addEventListener('keydown', (e) => {
@@ -1285,10 +1288,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     document.body.appendChild(root); render();
     if (which === 'tavern') atTavern = true;
   }
-  function closePanel() { if (!open) return; open = null; root.remove(); pauseRelease(state, 'town-panel'); }
+  function closePanel() { if (!open) return; open = null; confirm.clear(); root.remove(); pauseRelease(state, 'town-panel'); }
   function act(a, d) {
     if (a === 'close') return closePanel();
-    if (a === 'chtab') { chTab = CH_TABS.some(([id]) => id === d.tab) ? d.tab : 'tackle'; note = ''; return render(); }
+    if (a === 'chtab') { chTab = CH_TABS.some(([id]) => id === d.tab) ? d.tab : 'tackle'; note = ''; confirm.clear(); return render(); }
+    if (d && d.price != null && /^(home-buy|fly-buy|bird-buy|lamp-buy|dmgkit|tk-buy|oil|bucket)$/.test(a) && !confirm.ask(d.key, +d.price)) { note = `That costs ${(+d.price).toLocaleString('en-US')} coins. Press the button again to buy it.`; noteBad = false; return render(); }
     if (a === 'tk-buy') { const F = get('fishing'), x = TACKLE_LIST.find((q) => q.id === d.id), r = F && F.tackle ? F.tackle.buy(d.id, 'gull') : { ok: false, reason: 'Elowen has no tackle in today.' }; note = r.ok ? `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}.` : r.reason; noteBad = !r.ok; return render(); }
     if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = r.rumour.region ? 'The far sea is on your world chart now (M, then World).' : Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
     if (a === 'bucket') {
@@ -1325,9 +1329,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const items = TACKLE_LIST.filter((x) => x.group === g && x.sold?.includes('gull')); if (!items.length) continue;
       h += `<section><h3>${esc(label)}</h3><table>`;
       for (const x of items) {
-        const n = T.count(x.id), stack = x.pack != null || isConsumable(x), full = !stack && n >= 3, can = state.g.money >= x.price;
-        const have = n > 0 ? (stack ? `${n} in the box` : `${n} of 3`) : '';
-        h += `<tr><td><b>${esc(x.name)}</b>${have ? ` <small>${have}</small>` : ''}<br><small>${esc(x.desc)}</small></td><td class="n"><button class="${can && !full ? 'go' : ''}" data-act="tk-buy" data-id="${x.id}"${can && !full ? '' : ' disabled'}>${x.pack > 1 ? `Buy ${x.pack} for ${x.price}` : `Buy for ${x.price}`}</button></td></tr>`;
+        const n = T.count(x.id), stack = x.pack != null || isConsumable(x), full = !stack && n >= 3;
+        h += chandRow({ name: x.name, text: x.desc, have: n > 0 ? (stack ? `${n} in the box` : `${n} of 3`) : '', price: x.price, unit: x.pack > 1 ? `coins for ${x.pack}` : 'coins', money: state.g.money, key: `tk-${x.id}`, data: { act: 'tk-buy', id: x.id }, off: full }, chandUi);
       }
       h += '</table></section>';
     }
@@ -1337,8 +1340,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const LH = get('lighthouse'); if (!LH || typeof LH.buyOil !== 'function') return '';
     const parts = Array.isArray(LH.parts) ? LH.parts : null, oil = parts && parts.find((p) => p.id === 'oil'), have = oil && oil.state > 0;
     if (LH.isLit) return '';
-    return `<section><h3>Lamp oil</h3><p class="q">A sealed can, about ten litres. One can fills the Lantern Cays lamp.</p>
-      <button class="${have ? '' : 'go'}" data-act="oil"${have ? ' disabled' : ''}>${have ? 'You have a can' : 'Buy for 45 coins'}</button></section>`;
+    return `<section><h3>Lamp oil</h3><table>${chandRow({ name: 'Lamp oil', text: 'A sealed can, about ten litres. One can fills the Lantern Cays lamp.', owned: !!have, ownedWord: 'You have a can', price: 45, money: state.g.money, key: 'oil', data: { act: 'oil' } }, chandUi)}</table></section>`;
   }
   function render() {
     if (!open) return;
@@ -1362,11 +1364,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       title = 'Elowen\'s chandlery';
       const tab = CH_TABS.some(([id]) => id === chTab) ? chTab : 'tackle';
       const has = missions && missions.bucket;
-      const boat = `<section><h3>Bait bucket</h3><p class="q">A bucket of sea water with a lid. A small fish (up to 2.5 kg) caught on the rod stays alive in it for half a day: the aquarium jobs want them alive. Speared fish do not count.</p>
-        <button class="${has ? '' : 'go'}" data-act="bucket"${has ? ' disabled' : ''}>${has ? 'You have one' : `Buy for ${BUCKET_PRICE} coins`}</button></section>
-        ${get('damage')?.chandleryHtml?.() ?? ''}${lighthouseOil()}
+      const boat = `<section><h3>Bait bucket</h3><table>${chandRow({ name: 'Bait bucket', text: 'A bucket of sea water with a lid. A small fish (up to 2.5 kg) caught on the rod stays alive in it for half a day: the aquarium jobs want them alive. Speared fish do not count.', owned: !!has, ownedWord: 'You have one', price: BUCKET_PRICE, money: state.g.money, key: 'bucket', data: { act: 'bucket' } }, chandUi)}</table></section>
+        ${get('damage')?.chandleryHtml?.('town', chandUi) ?? ''}${lighthouseOil()}
         <section><h3>From the shelves</h3><p class="q">Boat work is done at the shipwright's slip across the inlet. Elowen says the livewell from the shipwright keeps fish alive as long as you like.</p></section>`;
-      const parts = { tackle: tackleHtml(), boat, build: get('home')?.shopHtml?.() ?? '', fly: get('fly')?.shopHtml?.() ?? '', birds: get('birding')?.shopHtml?.() ?? '', lamps: get('nightfish')?.shopHtml?.() ?? '' };
+      const parts = { tackle: tackleHtml(), boat, build: get('home')?.shopHtml?.(chandUi) ?? '', fly: get('fly')?.shopHtml?.(chandUi) ?? '', birds: get('birding')?.shopHtml?.(chandUi) ?? '', lamps: get('nightfish')?.shopHtml?.(chandUi) ?? '' };
       body += `<div class="twt-tabs" role="tablist">${CH_TABS.map(([id, label]) => `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-act="chtab" data-tab="${id}">${label}</button>`).join('')}</div>${parts[tab] || ''}`;
     }
     panel.innerHTML = `<div class="twt-head"><b>${esc(title)}</b><span>${esc(state.clockText())}</span><div class="twt-money">${state.g.money} coins</div><button class="twt-x" data-act="close">Esc</button></div>
@@ -1610,6 +1611,7 @@ function injectCss() {
 .twt-panel button:focus-visible{outline:2px solid #ffd27a;outline-offset:1px}.twt-x{padding:4px 9px!important;font-size:12px}
 .twt-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 2px;border-bottom:1px solid rgba(255,220,170,.1)}.twt-panel .twt-tabs button{border-radius:8px 8px 0 0;background:transparent}
 .twt-panel .twt-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}.twt-body td.n{text-align:right;white-space:nowrap;vertical-align:top}
+${CH_CSS}
 .twt-note{padding:9px 14px;border-top:1px solid rgba(255,220,170,.12);color:#cfe9d8}.twt-note.bad{color:#ffb4a0}
 .twt-toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translate(-50%,10px);background:rgba(8,30,46,.9);color:#eaf7ff;padding:10px 16px;border-radius:10px;
   font:14px/1.35 system-ui,sans-serif;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;text-align:center;max-width:min(560px,calc(100vw - 32px));z-index:22}
@@ -1622,5 +1624,5 @@ function injectCss() {
 .twt-scope .help{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(8,30,46,.7);padding:6px 12px;border-radius:8px;color:#a9cbe0;white-space:nowrap}
 .twt-scope kbd{background:rgba(255,255,255,.14);color:#eaf7ff;border-radius:4px;padding:1px 5px;font:inherit;margin:0 1px}
 `, /^\.twt-(toast|scope)/);
-  document.head.appendChild(s);
+  document.head.appendChild(s); ensureShopCss();
 }

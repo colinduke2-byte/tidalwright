@@ -53,6 +53,7 @@ import { REQ_FULL } from './net.js';   // the line when the host has not answere
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 /** The prevailing wind blows TOWARD this bearing (ocean.js WIND_DIR, radians, x = sin, z = cos): from the north-west. */
@@ -762,10 +763,10 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   }
 
   // ---- the Gullhaven chandlery sells building materials (town.js shows this section and passes the clicks back)
-  function shopHtml() {
+  function shopHtml(ui) {
     const h = G();
     return `<section><h3>Building stores</h3><p class="q">Elowen takes orders for the sawyer, the ropemaker, the smith and the trading boats, and sends them over to Driftwood Key on the next boat.</p>
-      <table>${MATERIAL_IDS.filter((m) => MATERIALS[m].price).map((m) => { const M = MATERIALS[m], p = M.price * M.lot; return `<tr><td>${esc(M.name)}</td><td class="n">${h.mat[m] | 0} on the Key</td><td><button data-act="home-buy" data-m="${m}"${state.g.money >= p ? '' : ' disabled'}>${M.lot} for ${p} coins</button></td></tr>`; }).join('')}</table></section>`;
+      <table>${MATERIAL_IDS.filter((m) => MATERIALS[m].price).map((m) => { const M = MATERIALS[m], p = M.price * M.lot; return chandRow({ name: M.name, have: `${h.mat[m] | 0} on the Key`, price: p, unit: `coins for ${M.lot}`, money: state.g.money, key: `hm-${m}`, data: { act: 'home-buy', m } }, ui); }).join('')}</table></section>`;
   }
   function shopAct(a, d) {
     if (a !== 'home-buy') return null;

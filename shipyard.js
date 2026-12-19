@@ -1116,7 +1116,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   };
   const coins = (n) => n.toLocaleString('en-US');
   /** The price and the Buy button of a card, the same on every card (SH-11; shop-ui.js): a price you cannot pay is dim with what is missing and the button is off. */
-  const buyBtn = (data, price, key, off = false) => priceCell(price, state.g.money, { cls: 'twy-price' }) + (off ? buyButton({ price, money: state.g.money, key, data, confirm, cls: 'sh-off' }).replace(/class="[^"]*"/, 'class="sh-off" disabled') : buyButton({ price, money: state.g.money, key, data, confirm }));
+  const buyBtn = (data, price, key, off = false, label = 'Buy') => priceCell(price, state.g.money, { cls: 'twy-price' }) + (off ? buyButton({ price, money: state.g.money, key, data, confirm, label, cls: 'sh-off' }).replace(/class="[^"]*"/, 'class="sh-off" disabled') : buyButton({ price, money: state.g.money, key, data, confirm, label }));
   const holdOf = (tier) => Math.round(baseStat('holdKg') * TIERS[tier].holdK);
   function renderBoats() {
     const cur = TIERS[Y.tier], cs = cur.stats;
@@ -1124,7 +1124,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const ry = place && place.yard;   // a region's own yard: its boats and yours only
     if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
-      <div class="twy-btns"><button data-act="kitbuy" data-key="kitbuy">Buy a repair kit <small>${KIT_PRICE}</small></button><button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a kit</button></div></div>
+      <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a kit</button></div></div>
       <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat.</p></div>`;
     if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
     TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
@@ -1142,7 +1142,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const used = own ? (here ? state.holdKgUsed() : Y.fleet[i].hold.reduce((a, f) => a + f.weight, 0)) : 0;
       const holdLine = own ? `<p class="twy-slotline">Hold: ${Math.round(used)} of ${holdOf(i)} kg of fish aboard.</p>` : '';
       const wearBars = own ? `<div class="twy-wear">${[['hull', 'Hull'], ['sail', 'Sails']].map(([q, n]) => `<div class="w" aria-label="${n} wear ${wr[q]} of 100"><span>${n}</span><i class="bar"><b style="width:${wr[q]}%" class="${wr[q] >= 50 ? 'hi' : ''}"></b></i><small>${wr[q]}</small></div>`).join('')}
-        <button data-act="repair" data-i="${i}" data-part="all" data-key="rp${i}"${wr.hull || wr.sail ? '' : ' disabled'}>${wr.hull || wr.sail ? `Repair <small>${wr.repairAll}</small>` : 'As new'}</button></div>` : '';
+        ${wr.hull || wr.sail ? buyButton({ price: wr.repairAll, money: state.g.money, key: `rp${i}`, data: { act: 'repair', i, part: 'all' }, label: `Repair for ${coins(wr.repairAll)}`, confirm }) : '<button disabled>As new</button>'}</div>` : '';
       const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
       const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
         : buyBtn({ act: 'tier', i }, T.price, `tier:${i}`);

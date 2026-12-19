@@ -17,7 +17,8 @@ await h.ev(async () => {
 });
 const it = await h.ev(() => { const i = __tw.state.interactables.find((x) => x.id === 'chandlery'); if (i) i.use(); return !!i; });
 await raf(); await h.page.waitForSelector('.twt-body');
-ok('chandlery panel opens with the kit stock', it && (await h.page.locator('.twd-row').count()) === 3, { it });
+await click('[data-act="chtab"][data-tab="boat"]'); await raf();   // Phase 14: the chandlery has tabs; the kits are on the Boat tab
+ok('chandlery panel opens with the kit stock', it && (await h.page.locator('[data-act="dmgkit"]').count()) === 3, { it });
 await h.page.screenshot({ path: `${ROOT}p4shots/damage/${label}-chandlery-0.png` });
 const buyAll = async (sel, tag) => {
   for (const id of ['patch', 'sail', 'rope']) { await click(`${sel} [data-kit="${id}"]`); await raf(); }

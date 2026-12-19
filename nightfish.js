@@ -22,6 +22,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { moonAt } from './tides.js';
+import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -287,12 +288,12 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
     state.addMoney(-T.price); d.owned.push(id); syncNets(); state.emit('change'); if (state.save) state.save();
     return { ok: true };
   }
-  function shopHtml() {
+  function shopHtml(ui) {
     const own = owned();
-    let h = '<section><h3>Lamps for night fishing</h3><p class="q">Hang a lamp over the side at anchor after dark. Squid and bait fish gather in the light, and the fish that hunt them follow. The dip net from the market comes with an oil lamp.</p>';
+    let h = '<section><h3>Lamps for night fishing</h3><p class="q">Hang a lamp over the side at anchor after dark. Squid and bait fish gather in the light, and the fish that hunt them follow. The dip net from the market comes with an oil lamp.</p><table>';
     for (const id of ['storm', 'reflector']) { const T = NIGHT.lamps[id], has = own.includes(id);
-      h += `<p class="q"><b>${esc(T.name)}</b>. ${esc(T.text)}</p><button class="${has ? '' : 'go'}" data-act="lamp-buy" data-kind="${id}"${has ? ' disabled' : ''}>${has ? 'You have one' : `Buy for ${T.price} coins`}</button> `; }
-    return h + '</section>';
+      h += chandRow({ name: T.name, text: T.text, owned: has, ownedWord: 'You have one', price: T.price, money: state.g.money, key: `nl-${id}`, data: { act: 'lamp-buy', kind: id } }, ui); }
+    return h + '</table></section>';
   }
   function shopAct(a, d) {
     if (a !== 'lamp-buy') return undefined;

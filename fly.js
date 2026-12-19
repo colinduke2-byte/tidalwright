@@ -23,6 +23,7 @@ import { FLY, FLIES, FLY_BY, FLY_SPECIES, normalizeFly, kitReady, nextFly, flyMa
   carriedAfter, castReach, presentCast, judgeCast, falseCastSpook, wadeSpook, interestOnStrip, interestSitting, strikeHold, flyRule,
   pickShow, standCheck } from './fly-rules.js';
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
+import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -864,10 +865,10 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     { id: 'fly-line', name: 'Dressed silk fly line', price: FLY.kit.line, have: G().line, text: `${FLY.line.len} m, oiled so it floats.` },
   ];
   const plural = (n) => lower(n).replace(/fly$/, 'flies');
-  api.shopHtml = function shopHtml() {
+  api.shopHtml = function shopHtml(ui) {
     const g = G(), m = Math.floor(state.g.money);
-    const kit = KIT_ROWS().map((r) => `<tr><td>${esc(r.name)}<br><small>${esc(r.text)}</small></td><td class="n">${r.have ? 'yours' : ''}</td><td>${r.have ? '' : `<button data-act="fly-buy" data-item="${r.id}"${m >= r.price ? '' : ' disabled'}>${r.price} coins</button>`}</td></tr>`).join('');
-    const flies = FLIES.map((f) => `<tr><td>${esc(f.name)}<br><small>${esc(f.desc)}</small></td><td class="n">${g.n[f.id] | 0} in the box</td><td><button data-act="fly-buy" data-item="${f.id}"${m >= FLY.kit.flyPrice ? '' : ' disabled'}>${FLY.kit.flyPack} for ${FLY.kit.flyPrice} coins</button></td></tr>`).join('');
+    const kit = KIT_ROWS().map((r) => chandRow({ name: r.name, text: r.text, owned: !!r.have, price: r.price, money: m, key: `fy-${r.id}`, data: { act: 'fly-buy', item: r.id } }, ui)).join('');
+    const flies = FLIES.map((f) => chandRow({ name: f.name, text: f.desc, have: `${g.n[f.id] | 0} in the box`, price: FLY.kit.flyPrice, unit: `coins for ${FLY.kit.flyPack}`, money: m, key: `fy-${f.id}`, data: { act: 'fly-buy', item: f.id } }, ui)).join('');
     return `<section><h3>Fly fishing</h3><p class="q">Elowen keeps a rod for the flats. "Wade out slowly, watch for tails, and put the fly a little ahead of them. Bonefish and permit are worth more alive in the water than in the pan."</p><table>${kit}${flies}</table></section>`;
   };
   api.shopAct = function shopAct(a, d) {

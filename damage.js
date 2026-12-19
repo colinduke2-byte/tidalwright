@@ -27,6 +27,7 @@ import { sfx } from './sfx.js';
 import { oncePerStep } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
+import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
   groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, jettyTouch, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
@@ -190,17 +191,15 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     save().kits[id] = have + n; state.emit('change'); state.save && state.save();
     return { ok: true, text: `Bought ${n > 1 ? n + ' ' : 'a '}${K.short}${n > 1 ? ' kits' : ' kit'}. You have ${save().kits[id]}.` };
   }
-  function chandleryHtml(kind = 'town') {
+  function chandleryHtml(kind = 'town', ui = {}) {
     if (kind === 'market') {   // the market's own row classes, so it lays out like the Charts tab
       return `<p class="twm-hint top">The chandler's shelf: kits for the knocks a boat takes at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds) and hold Q to work the bilge pump. The shipwright does a full repair for coins.</p><div class="twm-rows">`
         + KIT_IDS.map((id) => { const K = KITS[id], can = state.g.money >= K.price;
           return `<div class="twm-row"><div class="twm-name"><b>${esc(K.name)}</b><span>${esc(K.text)} You have ${save().kits[id]}.</span></div><div class="twm-val${can ? '' : ' dim'}">${K.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="dmgkit" data-kit="${id}" data-key="dk-${id}">Buy</button></div>`; }).join('') + '</div>';
     }
-    const rows = KIT_IDS.map((id) => { const K = KITS[id], can = state.g.money >= K.price;
-      return `<div class="twd-row"><div><b>${esc(K.name)}</b><span>${esc(K.text)}</span><small>You have ${save().kits[id]}.</small></div>
-        <button class="${can ? 'go' : ''}" data-act="dmgkit" data-kit="${id}" data-key="dk-${id}">Buy <small>${K.price}</small></button></div>`; }).join('');
-    return `<section class="twd-shop"><h3>Repair kits</h3><p class="q">For knocks at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds), and hold Q to work the bilge pump. The shipwright does a full repair for coins.</p>${rows}</section>
-      <style>.twd-row{display:flex;gap:1em;align-items:center;justify-content:space-between;margin:.5em 0}.twd-row span{display:block;opacity:.85;font-size:.92em}.twd-row small{opacity:.7}.twd-row button small{opacity:.8}</style>`;
+    const rows = KIT_IDS.map((id) => { const K = KITS[id], have = save().kits[id];
+      return chandRow({ name: K.name, text: K.text, have: `You have ${have}`, price: K.price, money: state.g.money, key: `dk-${id}`, data: { act: 'dmgkit', kit: id }, off: have >= KIT_CAP }, ui); }).join('');
+    return `<section class="twd-shop"><h3>Repair kits</h3><p class="q">For knocks at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds), and hold Q to work the bilge pump. The shipwright does a full repair for coins.</p><table>${rows}</table></section>`;
   }
   function chandleryAct(a, d) {
     if (a !== 'dmgkit') return undefined;
