@@ -3888,3 +3888,16 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: the full run, one save through every system (wip/p14-fullrun)
+
+`tests/p14/fullrun.mjs` plays one seeded save through 16 steps with real keys and clicks: new game, the first hour, the Key (rod, net, pot), the home
+(sell, cook, smoke, dry, craft), the shipyard, a hand and the cat, the home wreck, save and Continue, Gullhaven's trade and orders, the world chart and a
+watch north, Ravenhithe (drysuit, cold dive, hearth, racks), the fjord boat in the pack ice, save and Continue in the north, home again, a friend joining,
+sleep, quit to title and Continue. About 320 checks in about 10 minutes; `--from`, `--to`, `--only` run it in steps. It is in demo-check (full mode) and
+docs/TESTING.md has its section.
+Fixed on the way (their own commit): the Pantry tab's Buy did nothing and threw (market.js); E beside the home wreck salvaged while the prompt offered
+something else (home.js); typing a pet's name opened the bag (inventory-ui.js).
+Open: moored at Gullhaven's or Ravenhithe's quay the game never offers "E step ashore" (`player.js findLanding` knows only the Key's dock and terrain); the
+full run fails 2 checks until it does. A boat moored at Gullhaven is not moored for a few seconds after Continue, until the town is built. The run draws
+nothing, so frame times need Colin's PC.
