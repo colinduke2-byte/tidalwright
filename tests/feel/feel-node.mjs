@@ -1,0 +1,45 @@
+// feel.js rules, node only (no browser): which events give a sound or a jolt, and which do not.
+//   node --import ./tests/zone/on-index.mjs tests/feel/feel-node.mjs
+import { createFeel, FEEL } from '../../feel.js';
+
+let fails = 0;
+const ok = (name, cond, detail = '') => { if (!cond) fails++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`); };
+const fakeState = (money) => { const L = {}; return { g: { money }, on: (e, f) => { (L[e] ??= []).push(f); }, emit: (e, ...a) => (L[e] ?? []).forEach((f) => f(...a)) }; };
+
+{ // money: in, out, the gap, a load and a new game
+  const S = fakeState(100), F = createFeel({ state: S, doc: null });
+  F.update(1); S.emit('money', 160);
+  ok('money: a sale clinks once', F.count.coinsIn === 1 && F.count.coinsOut === 0, JSON.stringify(F.count));
+  S.emit('money', 170);
+  ok(`money: a second change within ${FEEL.coinGap} s is the same sound`, F.count.coinsIn === 1, JSON.stringify(F.count));
+  F.update(0.5); S.emit('money', 120);
+  ok('money: a purchase gives the softer clink', F.count.coinsOut === 1, JSON.stringify(F.count));
+  F.update(0.5); S.emit('load', {}); S.emit('money', 5000);
+  ok('money: a loaded game sets the purse without a sound', F.count.coinsIn === 1 && F.count.coinsOut === 1, JSON.stringify(F.count));
+  F.update(0.5); S.emit('money', 5010);
+  ok('money: after a load, a sale clinks again from the loaded purse', F.count.coinsIn === 2, JSON.stringify(F.count));
+  F.update(0.5); S.emit('money', 5010);
+  ok('money: no change, no sound', F.count.coinsIn === 2 && F.count.coinsOut === 1, JSON.stringify(F.count));
+}
+
+{ // the hull strike: aboard only, sized by the knots, once per hit
+  const S = fakeState(0), nudges = [], cam = { nudge: (k) => nudges.push(k) }, damage = { lastHit: null }, player = { mode: 'helm' };
+  const F = createFeel({ state: S, cam, damage, player, doc: null });
+  F.update(1 / 30);
+  ok('hit: nothing before a hit', nudges.length === 0);
+  damage.lastHit = { cause: 'rock', knots: 6 }; F.update(1 / 30); F.update(1 / 30);
+  ok('hit: one jolt per hit, sized by its knots', nudges.length === 1 && Math.abs(nudges[0] - 6 / FEEL.hitKnots) < 1e-9, nudges.join(' '));
+  damage.lastHit = { cause: 'rock', knots: 30 }; F.update(1 / 30);
+  ok('hit: a very hard one is capped at a full jolt', nudges[1] === 1, nudges.join(' '));
+  damage.lastHit = { cause: 'bottom', knots: 1 }; F.update(1 / 30);
+  ok('hit: a soft one still has the smallest jolt', nudges[2] === FEEL.hitMin, nudges.join(' '));
+  damage.lastHit = { cause: 'storm', knots: 0 }; F.update(1 / 30);
+  ok('hit: a storm knock-down gives the middling jolt', nudges[3] === FEEL.stormJolt, nudges.join(' '));
+  player.mode = 'swim'; damage.lastHit = { cause: 'rock', knots: 8 }; F.update(1 / 30);
+  ok('hit: none while swimming (not aboard)', nudges.length === 4, nudges.join(' '));
+  const F2 = createFeel({ state: S, cam, damage, player: { mode: 'helm' }, doc: null }); F2.update(1 / 30);
+  ok('hit: a hit from before the feel was made is not replayed', nudges.length === 4);
+}
+
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+process.exitCode = fails ? 1 : 0;
