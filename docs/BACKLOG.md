@@ -3905,6 +3905,8 @@ From the activities audit (B-02 B-03 B-04 C-03 D-02 E-02 F-01 A-10); node test t
   so the head lamp's worth is being hands-free on deck and ashore, priced near the dive light. Reach left alone (tests/craft/browser.mjs pins 8.5).
 - E-02: Release always asks first now (Release it / Keep). A Pantry tab in the bag lists dishes, pantry ingredients, goods and crafting supplies, read-only
   (`pantryRows` in inventory-ui.js).
-- F-01: a regional stall's panel closes when you walk more than 14 m from it (trade-ui.js update).
+- F-01: a regional stall's panel closes when you walk more than 14 m from it, on foot or swimming (trade-ui.js stallWalkAway, called from regionTick: the
+  trade UI's own update is home-bound and does not run in a region). The game is paused while a panel is open, so this fires only where the loop keeps running
+  (co-op, a teleport), exactly as the outposts' walk-away does; tests/trade/p14-trade2-browser.mjs calls regionTick by hand.
 - A-10: Maud's tin bread is a story reward only (`story: true`): it is no longer in the Gullhaven recipe shop.
 - Owed on Colin's PC: the Pantry tab and the stall's tackle lines in the page, the stall walk-away feel (14 m).
