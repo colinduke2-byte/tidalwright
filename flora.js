@@ -106,6 +106,10 @@ export const LAYERS = {
     { key: 'thrift', n: 260, band: [1.3, 7], slope: 0.9, size: [0.8, 1.3], pick: 'fjordShore', clump: 0.6 },
     { key: 'lichen', n: 500, band: [150, 900], slope: 0.6, size: [0.8, 1.6], pick: 'rim', clump: 0.5 },
     { key: 'graniteA', n: 140, band: [150, 900], slope: 0.6, size: [0.5, 2.4], pick: 'rim', clump: 0.75, rock: { cols: ['#8a8e8c', '#9fa39a', '#767b7c', '#aab09a'], sink: 0.35 } },   // erratics
+    // the plateau back from the rim (I-14): blocks and slabs of the scoured crests (fjordland.js scour), where the painter shows the rock
+    { key: 'graniteA', n: 160, band: [300, 900], slope: 0.5, size: [0.8, 3.2], pick: 'plateau', where: 'scoured', clump: 0.6, grove: 40, rock: { cols: ['#4d5359', '#5a6168', '#646a70', '#8e9384'], sink: 0.4 } },
+    { key: 'slab', n: 120, band: [300, 900], slope: 0.5, size: [0.6, 2.2], pick: 'plateau', where: 'scoured', clump: 0.6, grove: 30, rock: { cols: ['#4d5359', '#5a6168', '#7d8278'], sink: 0.3 } },
+    { key: 'lichen', n: 260, band: [300, 900], slope: 0.6, size: [0.9, 1.7], pick: 'plateau', where: 'scoured', clump: 0.7, grove: 25 },
   ],
   'north-skerries': [
     { key: 'thrift', n: 260, band: [2.4, 30], slope: 0.7, size: [0.8, 1.3], where: 'any', clump: 0.7 },
@@ -117,7 +121,7 @@ export const LAYERS = {
 /** Extra layers for islands whose own files place the main plants: a marker of plants at the summit and a pond (I-03, I-19). */
 LAYERS.whalebone.push(
   { key: 'dunegrass', n: 220, band: [2.5, 30], slope: 0.4, size: [0.8, 1.4], where: 'inland', clump: 0.85, grove: 26 },   // marram clumps on the old dunes
-  { feature: 'pond', n: 1, band: [3, 25], r: 4.5 },
+  { feature: 'pond', n: 1, band: [3, 25], r: 3.5 },
   { key: 'windtree', n: 1, band: [10, 200], slope: 0.6, size: [1.1, 1.3], tree: 0.45, where: 'summit', r: 28, ry: 'lee' },   // a lone wind-cut tree at the top
   { key: 'dryscrub', n: 8, band: [10, 200], slope: 0.7, size: [0.6, 1.0], where: 'summit', r: 30 },
   { key: 'flowers', n: 12, band: [10, 200], slope: 0.6, size: [0.7, 1.1], where: 'summit', r: 18 },
@@ -432,6 +436,7 @@ const WHERE = {
   lee: (K, x, z, h, c) => c.windward(x, z) < 0.55 && h < c.treeline(x, z),   // Shearwater: the forest is on the lee and in the valleys
   windward: (K, x, z, h, c) => c.windward(x, z) > 0.45,
   summit: (K, x, z, h, c, L) => !!c.summit && Math.hypot(x - c.summit.x, z - c.summit.z) < (L.r || 20),
+  scoured: (K, x, z) => !K.shape?.scour || K.shape.scour(x, z) > 0.45,   // Longfjord's plateau: on the crests the wind keeps bare
   rim: (K, x, z, h, c) => { const d = Math.hypot(x - K.I.x, z - K.I.z); return d > 50 && d < 90 && c.gully(x, z) < 0.12; },   // Emberpeak: the outer lip of the crater (CRATER 46 m)
 };
 /**
@@ -463,6 +468,12 @@ const PICK = {
   townBelt: (K, rng) => {
     const G = K.shape.plan, T = K.anchors.town; if (!G?.shore || !T) return null;
     const p = G.shore(G.tS + (rng() - 0.5) * (T.len + 500), T.side, rng() * (T.depth + 200)); return [p.x, p.z];
+  },
+  // the plateau, from the rim to 1.6 km back from it (the walls are climbable; the ice field beyond is not the walker's)
+  plateau: (K, rng) => {
+    const G = K.shape.plan; if (!G?.shore) return null;
+    const s = rng() * G.len, side = rng() < 0.5 ? -1 : 1, c = G.tops(s, side) / G.kWall(s, side) + 100 + rng() * 1500, p = G.shore(s, side, c);
+    return [p.x, p.z];
   },
   // where the wall rounds over onto the plateau: the rim a walker who has climbed it stands on
   rim: (K, rng) => {
@@ -623,7 +634,7 @@ function* scatterPick(K, rng, pick, L, count, tries, test, opts, ctx) {
 const FEATURE = {
   *pond(K, rng, L, keepClear, ctx) {
     const H = K.H, r = L.r || 6;
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 5000; i++) {
       if ((i & 31) === 31 && K.pace.due()) { yield 'flora'; K.pace.resume(); }
       const x = K.I.x + (rng() - 0.5) * K.I.r * 1.8, z = K.I.z + (rng() - 0.5) * K.I.r * 1.8, h = H(x, z);
       if (h == null || h < L.band[0] || h > L.band[1] || ctx.nearWater(x, z, 30) || !keepClear(x, z, r + 4)) continue;

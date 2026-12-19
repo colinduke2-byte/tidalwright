@@ -47,6 +47,9 @@ const smin = (a, b, e) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + e * e));
 const G0 = smin(0, 1, 0.25), GK = 1 / (smin(1e6, 1, 0.25) - G0);
 /** The wall's rise c metres in from the water: steep (slope k) and rounding over into the plateau at T. */
 export const wallRise = (c, T, k) => T * GK * (smin((c * k) / T, 1, 0.25) - G0);
+/** The plateau's wind-scoured crests (0..1): where the wind strips the snow and the rock shows (the painter), and where the erratics and
+ *  lichen lie (flora.js, Phase 14 I-14). A ridged field about 220 m across, so a crest is a long low rib, not a dot. */
+export const scour = (x, z) => sm(0.5, 0.78, ridged(x * 0.0045 + 1.7, z * 0.0045 - 0.6) + 0.18 * N(x * 0.03, z * 0.03));
 const FOOT = 60;   // m into the channel: the walls go on down under the water until they meet the seabed (it is 0 at the edge only inside the coast)
 const OUTER = profile([[0, 0], [5, -2.5], [30, -14], [110, -42], [260, -200]]);   // the outer coast's first metres under water
 
@@ -147,7 +150,7 @@ export function shape(I) {
     h += ((3.6 * fbm(s * 0.045 + side * 3.3, h * 0.011 + c * 0.004, 2) + 1.6 * N(x * 0.03, z * 0.03)) * sm(8, 40, c) + sm(0.82, 0.99, tt) * (85 * ridged(x * 0.0017 + G.sd, z * 0.0017 - 3) + 22 * N(x * 0.006, z * 0.006) - 6)) * (1 - flat);
     return Math.max(h, 0.02 * Math.min(c, 10));
   }
-  return { height, color: painter(G), plan: G, geo: (x, z, o = {}) => G.geo(x, z, o), fur: null, landR: I.r * 1.25 };
+  return { height, color: painter(G), plan: G, geo: (x, z, o = {}) => G.geo(x, z, o), fur: null, landR: I.r * 1.25, scour };
 }
 
 // ---- the painter ------------------------------------------------------------------------------------------------------------------
@@ -164,7 +167,7 @@ function painter(G) {
     r1: S.C('#4a5057'), r2: S.C('#5a6169'), r3: S.C('#3b4148'), seam: S.C('#262b30'), wet: S.C('#22272b'), weed: S.C('#3d3a25'), stain: S.C('#2e3338'),
     warm: S.C('#5a5852'), scrub: S.C('#3f5a31'), grass: S.C('#5f7c43'), birch: S.C('#6b7f45'),
     snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#3f7aa3'), broken: S.C('#9fbccd'), moraine: S.C('#55524e'),
-    heath: S.C('#5a4c3e'),
+    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'),
   };
   const tc = new THREE.Color(), P = G.P;
   return (x, z, h, ny, out) => {
@@ -197,6 +200,14 @@ function painter(G) {
     let sk = sm(sl - 90, sl + 60, h + 50 * N(x * 0.012, z * 0.012)) * sm(1.25 + 0.2 * nB, 0.7, t);
     if (f.s > -200 && f.s < G.len + 200) sk = Math.max(sk, sm(0.6, 0.9, G.gully(f.s, side) + 0.12 * nB) * sm(130, 230, h + 40 * nA) * sm(1.9, 1.1, t) * sm(-0.2, 0.3, N(f.s * 0.04 + side, h * 0.012)));
     if (sk > 0) out.lerp(tc.copy(K.snowShade).lerp(K.snow, sm(0.3, 0.9, ny)), Math.min(1, sk * 1.15));
+    // the plateau (islands review I-14): wind crust in long drifts across the wind, a little bluer in their lee, and on the scoured
+    // crests the rock showing through, dark gneiss spotted pale with lichen
+    if (sk > 0.4 && h > G.snow + 60) {
+      const top = sm(G.snow + 60, G.snow + 160, h) * Math.min(1, sk);
+      out.lerp(K.snowShade, top * 0.4 * sm(0.0, 0.55, N(x * 0.006 + 2.1, z * 0.02 - 1.3) + 0.3 * nB));
+      const sc = scour(x, z) * sm(0.05, 0.3, t + 0.15 * nB);
+      if (sc > 0) out.lerp(tc.copy(K.r3).lerp(K.r2, sm(-0.2, 0.5, nB)).lerp(K.lichen, sm(0.2, 0.7, N(x * 0.09, z * 0.09)) * 0.45), sc * top * 0.85);
+    }
     // the glacier tongue: a broken, crevassed ice field, blue toward the front, rising up the valley into snow; crevasse fields across
     // the flow in arcs (iceSurface), the medial moraines down it in broken grey-brown streaks (moraineAt), the lateral ones at its edges
     if (f.s > G.len - 30) {
