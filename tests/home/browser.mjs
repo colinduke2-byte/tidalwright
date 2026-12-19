@@ -50,7 +50,8 @@ ok(C.spots === 22, 'eight driftwood, six stone and eight thatch spots found', C.
 ok(/salvage/.test(C.salvagePrompt) && C.salvage.timber === 6 && C.salvage.iron === 3 && C.salvage.rope === 2 && C.salvage.twice === 0, 'the wreck gives timber, rope and ironwork once a day', C);
 ok(C.buy.money === 940 && C.buy.timber === 10 && C.html && C.noBuy, 'the chandlery sells sawn timber, not driftwood', C.buy);
 // the chandlery panel itself shows the stores (town.js hook)
-const C2 = await h.ev(() => { const T = window.__tw; if (!T.town.openPanel) return null; try { T.town.openPanel('chandlery'); } catch (e) { return String(e); } const t = document.body.innerText; const has = /Building stores/.test(t); T.town.closePanel && T.town.closePanel(); return has; });
+const C2 = await h.ev(() => { const T = window.__tw; if (!T.town.openPanel) return null; try { T.town.openPanel('chandlery'); document.querySelector('[data-act="chtab"][data-tab="build"]').click(); } catch (e) { return String(e); } const t = document.body.innerText;   // (Phase 14: the building stores are on the chandlery's Building tab)
+   const has = /Building stores/.test(t); T.town.closePanel && T.town.closePanel(); return has; });
 if (C2 !== null) ok(C2 === true, 'the Gullhaven chandlery panel lists the building stores', C2);
 
 // ---- 3. a building through the real panel: the shore hut

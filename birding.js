@@ -33,6 +33,7 @@ import { BIRDS, BIRD_BY_ID, BIRD_LIST, silhouette } from './birds.js';
 import { BIRD_NOTES, NOTE_RUMOURS } from './bird-notes.js';
 import { ISLANDS } from './atlas.js';
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
+import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -602,12 +603,12 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     state.addMoney(-O.price); d.opt[kind] = 1; refillSurveys(); state.emit('change'); if (state.save) state.save();
     return { ok: true };
   }
-  function shopHtml() {
+  function shopHtml(ui) {
     const d = D();
-    let h = '<section><h3>Glasses for birds</h3><p class="q">Dr Quayle, the naturalist, pays for bird surveys. Open the glasses from the pause menu; the journal (J) keeps your life list.</p>';
+    let h = '<section><h3>Glasses for birds</h3><p class="q">Dr Quayle, the naturalist, pays for bird surveys. Open the glasses from the pause menu; the journal (J) keeps your life list.</p><table>';
     for (const k of ['bino', 'scope']) { const O = BIRDING.optics[k], has = !!d.opt[k];
-      h += `<p class="q"><b>${esc(O.name)}</b>. ${esc(O.text)}</p><button class="${has ? '' : 'go'}" data-act="bird-buy" data-kind="${k}"${has ? ' disabled' : ''}>${has ? 'You have them' : `Buy for ${O.price} coins`}</button> `; }
-    return h + '</section>';
+      h += chandRow({ name: O.name, text: O.text, owned: has, ownedWord: 'You have them', price: O.price, money: state.g.money, key: `bd-${k}`, data: { act: 'bird-buy', kind: k } }, ui); }
+    return h + '</table></section>';
   }
   function shopAct(a, d) { if (a !== 'bird-buy') return undefined; const k = d && (d.kind || (d.dataset && d.dataset.kind)) || 'bino', r = buy(k); return r.ok ? { note: `The ${lcFirst(BIRDING.optics[k].name)} ${k === 'bino' ? 'are' : 'is'} yours. Open ${k === 'bino' ? 'them' : 'it'} from the pause menu.` } : { note: r.reason, bad: true }; }
   const entries = [

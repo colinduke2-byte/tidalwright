@@ -28,7 +28,9 @@ import { FLY_BY, normalizeFly } from './fly-rules.js';
 import { TUNE as ACT_TUNE, ensure as ensureActivities, FIND } from './activities.js';
 import { LAMPS, LAMP_BY, normalizeLamps } from './divelights.js';
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
-import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { isAction } from './controls-settings.js';
+import { chandRow, CH_CSS } from './chandlery-ui.js';
+import { ensureShopCss } from './shop-ui.js';   // the player's chosen keys
 
 const plural = (s) => (/fly$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's');
 
@@ -311,7 +313,7 @@ export function createCrafting({ state, player = null, home = null, market = nul
   let root = null, panel = null, isOpen = false, tab = 'lures', note = '', noteBad = false, unsub = null;
   function build() {
     if (root || typeof document === 'undefined') return;
-    const st = document.createElement('style'); st.textContent = UI_SCALE_CSS + scalePx(CSS); document.head.appendChild(st);
+    const st = document.createElement('style'); st.textContent = UI_SCALE_CSS + scalePx(CSS + CH_CSS); document.head.appendChild(st); ensureShopCss();
     root = document.createElement('div'); root.className = 'twk-root';
     root.innerHTML = '<div class="twk-panel" role="dialog" aria-label="Workshop bench"></div>'; panel = root.firstChild;
     for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
@@ -348,7 +350,8 @@ export function createCrafting({ state, player = null, home = null, market = nul
       body += '<p class="q">Elowen sends supplies over from the Gullhaven chandlery on the next boat. Everything else comes from the Key\'s store, the beach and the kitchen\'s trim.</p><table class="twk-table">';
       for (const m of MAT_IDS) {
         const M = MATS[m], h = have(g, m), coins = M.sold ? Math.round(price(m, M.sold) * M.lot) : 0;
-        body += `<tr><td>${esc(M.name)}<br><small class="q">${esc(M.from)}</small></td><td class="n">${h}</td><td class="n">${M.sold ? `<button class="ui-btn" data-act="buy" data-m="${m}"${g.money >= coins ? '' : ' disabled'}>${M.lot} for ${coins} coins</button>` : ''}</td></tr>`;
+        body += M.sold ? chandRow({ name: M.name, text: M.from, have: `You have ${h}`, price: coins, unit: `coins for ${M.lot}`, money: g.money, key: `sp-${m}`, data: { act: 'buy', m }, cls: 'ui-btn' })
+          : `<tr><td><b>${esc(M.name)}</b> <small class="ch-have">You have ${h}</small><br><small class="q">${esc(M.from)}</small></td><td class="n" colspan="2"></td></tr>`;
       }
       body += '</table>';
     } else {
