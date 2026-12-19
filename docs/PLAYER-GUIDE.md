@@ -349,8 +349,8 @@ there on a watch.
   air is colder. On cold, still nights sea smoke rises off the water. At night the wind falls down the fjord from the glacier in strong
   gusts. Gales come more often, most of all off the outer coast and round the Skerries; the fjord itself is sheltered from the sea.
   On about six nights in ten the northern lights hang over the fjord from the evening into the early hours.
-- **Saving.** You can save anywhere in the north: on foot in the town or on the quay, diving on the Kenwyn (you come back at the helm
-  of the boat anchored above her), under way, or in the pack ice. Continue puts you back there.
+- **Saving.** You can save anywhere in the north: on foot in the town or on the quay, diving on the Kenwyn (you come back under water
+  over her, as deep as you were), under way, or in the pack ice. Continue puts you back there.
 - **With friends.** Up to four players can sail to the north together. The town, the stall, the bergs, the pack ice, the town boats,
   the whales and the weather are the same for everyone. Each player has their own cold bar and buys their own drysuit, and each trades
   for themselves. The fjord boat takes four.
