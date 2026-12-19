@@ -110,6 +110,12 @@ export function constrain(p) {
   p.z = clamp(p.z, DECK ? DECK.zmin : -2.6, DECK ? DECK.zmax : 3.0);
   for (let i = 0, n = DECK ? DECK.boxes.length : 1; i < n; i++) {
     const B = DECK ? DECK.boxes[i] : CABIN;
+    if (B.cx !== undefined) {   // Phase 14: a box off the middle line (the barque's binnacle): { cx, hx, z0, z1 }, out by the nearest edge
+      if (!(Math.abs(p.x - B.cx) < B.hx && p.z > B.z0 && p.z < B.z1)) continue;
+      const e = [[B.hx - (p.x - B.cx), 0], [B.hx + (p.x - B.cx), 1], [p.z - B.z0, 2], [B.z1 - p.z, 3]].sort((a, b) => a[0] - b[0])[0][1];
+      if (e === 0) p.x = B.cx + B.hx; else if (e === 1) p.x = B.cx - B.hx; else if (e === 2) p.z = B.z0; else p.z = B.z1;
+      continue;
+    }
     if (!(Math.abs(p.x) < B.x && p.z > B.z0 && p.z < B.z1)) continue;
     const dx = B.x - Math.abs(p.x), da = p.z - B.z0, df = B.z1 - p.z;
     if (dx <= da && dx <= df) p.x = (p.x >= 0 ? 1 : -1) * B.x; else if (da <= df) p.z = B.z0; else p.z = B.z1;

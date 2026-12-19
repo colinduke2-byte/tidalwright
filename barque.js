@@ -27,6 +27,7 @@ const LIFT = 1.9;   // m her deck stands above a small boat's
 // The helm stands on the poop: G.lift (what the helm, the helmsman, the tiller and her cockpit read) is her deck's lift plus the
 // poop's, and her hull's sheer is drawn from hullLift (ship.js makeLines), so her topsides do not move.
 const POOP = { z1: 3.6, h: 0.6, ramp: 0.2 }, FOC = { z0: 45.6, h: 0.8, ramp: 0.2 };
+const BINNACLE = [-1.25, -1.0];   // her wheel's binnacle (x, z; GEAR.binnacle): off the middle line, so it has its own walking box
 // Her quarter boat's davits (the block "her quarter boat in radial davits" at the end of this file): the dinghy hangs on the
 // port quarter abreast the chart house, swung out and griped to a spar at her rail. z: the boat's middle; span: between the
 // davits; out: the boat's middle outboard of her side (beamAt); keel: the boat's keel under her sheer; head: the davit heads
@@ -113,7 +114,8 @@ export const BARQUE = {
     // ladders, the capstans, the windlass, the wheel's binnacle stands clear of the helm; ownFife: her fife rails are her own (barque.js)
     boxes: [{ x: 2.82, z0: POOP.z1 - 0.4, z1: POOP.z1 + 0.12 }, { x: 1.12, z0: FOC.z0 - 0.12, z1: FOC.z0 + 0.4 },
       { x: 0.62, z0: 47.2, z1: 48.4 }, { x: 0.62, z0: 26.0, z1: 27.2 }, { x: 1.62, z0: 43.8, z1: 44.75 },
-      { x: 1.2, z0: 29.0, z1: 30.25 }, { x: 1.2, z0: 40.4, z1: 41.6 }, { x: 1.2, z0: 17.6, z1: 18.8 }, { x: 0.9, z0: 6.4, z1: 7.4 }],
+      { x: 1.2, z0: 29.0, z1: 30.25 }, { x: 1.2, z0: 40.4, z1: 41.6 }, { x: 1.2, z0: 17.6, z1: 18.8 }, { x: 0.9, z0: 6.4, z1: 7.4 },
+      { cx: BINNACLE[0], hx: 0.45, z0: BINNACLE[1] - 0.32, z1: BINNACLE[1] + 0.32 }],   // the binnacle, off the middle line: its pedestal, hood and corrector spheres (Phase 14)
     ownFife: true, mastPaint: '#e2d2a6', mastSides: 14,
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
     fenders: [5.0, 20.0, 38.0],   // (the after pair forward of the poop: her quarter boat hangs abreast the chart house)
@@ -165,7 +167,7 @@ export const GEAR = {
   poopLadder: [2.95, 3.75],        // x from and to of the ladders down from the poop (each side), and the fo'c'sle's
   focLadder: [1.25, 1.85],
   wheel: { z: -3.85, r: 0.62 },    // the wheel over her rudder head, aft of the tiller; the binnacle to starboard, beside the helm's well
-  binnacle: [-1.25, -1.0],
+  binnacle: BINNACLE,
   skids: [32.6, 37.9],             // the boats on skids over the midship house (z of the skids), each boat 5.6 m long
   boats: { x: 1.2, z0: 32.45, z1: 38.05, beam: 1.7, depth: 0.72 },
   doors: [32.6, 38.0],             // the midship house's side doors (z of their middles), 0.7 m wide and 1.8 m high
