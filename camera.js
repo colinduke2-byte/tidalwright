@@ -123,6 +123,17 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // surface swim (agent F, Phase 4): the view leads the swimmer a little, heaves slowly with the swell (the horizon never
   // tilts), and is lifted over a passing crest smoothly
   const swimLead = new THREE.Vector3();
+  // Between water, land and boat (Phase 14, move): the look point is kept continuous. Wading, the view's height blends from a
+  // walker's to a swimmer's with the depth (WADE_LOOK: from thigh deep to the depth where you swim), so wading in or out
+  // never lifts or drops it at once; through a scripted move (a climb out, a ladder, a jump in) it blends with the move;
+  // and when the view changes between the helm's and the on-foot one, the look point starts where it was and eases over.
+  // A change that would still jump (the mode changes and the look height or point differs) is carried: the old value is kept
+  // as an offset that fades out on an S curve (CARRY_Y, CARRY_P seconds), so the view starts and ends its move gently.
+  const WADE_LOOK = [0.55, 1.15], CARRY_Y = 0.6, CARRY_P = 0.8, CARRY_D = 0.9;
+  let footBasePrev = 9, distOff = 0, distT = 9;
+  const pivOff = new THREE.Vector3(), pivPrev = new THREE.Vector3();
+  let pivWasFoot = null, pivT = 9, footPrevY = 0, footPrevMode = null, footOff = 0, footT = 9;
+  const carryK = (t, T) => (t >= T ? 0 : 1 - smooth01(t / T));
   let swimSea = 0, swimFloor = 0, swimBoom = 1, swimLift = 0;
   let dLeadY = 0;   // dive rig: how far the followed point leads the diver up or down
   const aim = { origin: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1) };
@@ -504,22 +515,27 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (sk > 0 && shipCam.min > 0) helmDist = Math.max(helmDist, lerp(helmDist / lerp(1, shipCam.back, sk), shipCam.min, sk));   // a ship's nearest boom (min, m): her rig stays in frame at the nearest zoom
     helmLead += (lerp(HELM_LEAD[0], HELM_LEAD[1], smooth01(Math.abs(boat.speed) / HELM_LEAD_SPEED)) - helmLead) * Math.min(1, dt * 0.7);   // farther ahead the faster she goes
     const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' || diving ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;   // (the last is the helm's: stepping off the boat eases in from it)
-    footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
+    // (a new boom length for the new mode: from the old one on an S curve, CARRY_D s, so the lens does not set off at once)
+    if (footBase !== footBasePrev) { distOff = footDistS - footBase; distT = 0; footBasePrev = footBase; } else distT += dt;
+    footDistS = footBase + (distT < CARRY_D ? distOff * carryK(distT, CARRY_D) : 0);
     const footPitch = diving ? Math.max(pitchFoot, 0.3) : pitchFoot;
     swimBoom += ((mode === 'swim' && Math.hypot(player.velocity.x, player.velocity.z) > 2.6 ? 1.07 : 1) - swimBoom) * Math.min(1, dt * 1.2);   // a sprint: the view drops back a touch
     // fly casting (fly.js castBack): the close view crops the high back cast, so ease back while casting and home after
     if (fishing && fishing.cam) castCfg = fishing.cam;
     if (castCfg) { const to = fishing && fishing.castBack ? 1 : 0; castBack += (to - castBack) * (1 - Math.exp(-dt / (to ? castCfg.in : castCfg.out))); if (castBack < 0.002) castBack = 0; }
     const footDist = footDistS * (castBack > 0 ? lerp(footZoom, Math.max(footZoom, castCfg.zoom), castBack) : footZoom) * swimBoom;
-    const dist = lerp(helmDist, footDist, footMix);
-    const pitch = lerp(clamp(helmPitchBase(diveMix) + (sk > 0 ? sk * shipCam.up : 0) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
+    // (the boom and its tilt go between the helm's and the on-foot view on an eased curve: they start and finish gently, so
+    // the view does not fly back at full speed the moment you sit down at the helm)
+    const fmS = smooth01(footMix);
+    const dist = lerp(helmDist, footDist, fmS);
+    const pitch = lerp(clamp(helmPitchBase(diveMix) + (sk > 0 ? sk * shipCam.up : 0) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, fmS);
     // looking up: u is how far below level (0..1 at UP_MIN); the boom comes in early (pullT), the look point rises
     const u = pitch < 0 ? clamp(pitch / UP_MIN, 0, 1) : 0, pullT = smooth01(u * 1.6), up = smooth01(u);
     let boom = dist;
     if (u > 0) {
       const H = boat.hullShape, r = (H ? H.a + Math.abs(H.c) : 4.1) + UP_HULL, c = Math.cos(pitch);   // r: clear of her hull (hullShape: shipyard.js)
       const helmBoom = Math.max(dist * lerp(1, UP_PULL_HELM, pullT), Math.min(dist, r / c));   // well behind her at the water, the hull and the rig over the lens
-      boom = lerp(helmBoom, dist * lerp(1, mode === 'swim' ? UP_PULL_SWIM : UP_PULL_FOOT, pullT), footMix);
+      boom = lerp(helmBoom, dist * lerp(1, mode === 'swim' ? UP_PULL_SWIM : UP_PULL_FOOT, pullT), fmS);
     }
     const deckY = u > 0 && onFoot && (mode === 'walk' || mode === 'crew') ? player.position.y + UP_DECK : -1e9;   // aboard or on a dock: not through the planking
     pitchNow = pitch; distNow = boom;
@@ -543,11 +559,32 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       lead.copy(want);
     } else lead.set(fx, 0, fz).multiplyScalar(lerp(helmLead, HELM_DIVE_LEAD, diveMix) * dist * (1 - pullT));   // sailing: look well ahead of the bow (looking up: toward her)
     // swimming: the look point follows the swell under the swimmer, slowly and only part of the way: a long gentle heave
-    swimSea += ((mode === 'swim' ? (player.position.y + 0.1) * 0.7 : 0) - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' ? 0.8 : 3));
-    const footY = mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? 0.9 + swimSea : player.position.y + 1.5;
+    // (wading: k 0..1 from thigh to chest deep, the swimmer's look height taking over; a scripted move into or out of the
+    // water: tr 0..1 along it, from the one look height to the other)
+    const AT = player.animState, trK = onFoot && AT && AT.transit ? AT.toMode : null, wetNow = mode === 'swim' || mode === 'dive';
+    const tr = trK && trK !== 'helm' && wetNow !== (trK === 'swim' || trK === 'dive') ? smooth01(AT.u) : -1;
+    const seaHere = mode === 'walk' || tr >= 0 ? ocean.heightAt(player.position.x, player.position.z, SHARED.time.value) : 0;
+    const wadeK = mode === 'walk' && tr < 0 ? smooth01((seaHere - player.position.y - WADE_LOOK[0]) / (WADE_LOOK[1] - WADE_LOOK[0])) : 0;
+    const swimT = mode === 'swim' && tr < 0 ? (player.position.y + 0.1) * 0.7 : wadeK > 0 ? wadeK * seaHere * 0.7 : tr >= 0 ? seaHere * 0.7 : 0;
+    swimSea += (swimT - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' || wadeK > 0 || tr >= 0 ? 0.8 : 3));
+    const walkY = player.position.y + 1.5, swimY = 0.9 + swimSea;
+    let footY = tr >= 0 ? (wetNow ? lerp(swimY, walkY, tr) : lerp(walkY, swimY, tr))
+      : mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? swimY : wadeK > 0 ? lerp(walkY, Math.max(walkY, swimY), wadeK) : walkY;
+    if (onFoot && !first && footPrevMode !== null && mode !== footPrevMode && mode !== 'helm' && footPrevMode !== 'helm') { footOff = footOff * carryK(footT, CARRY_Y) + footPrevY - footY; footT = 0; }
+    else footT += dt;
+    if (footT < CARRY_Y) footY += footOff * carryK(footT, CARRY_Y);
+    footPrevY = footY; footPrevMode = first ? null : mode;
     lookY += (lerp(lerp(0, -6, diveMix) + (sk > 0 ? sk * shipCam.look : 0), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
     pivot.set(focus.x + lead.x, u > 0 ? lookY + up * lerp(UP_RISE_HELM * boatScale, UP_RISE_FOOT, footMix) : lookY, focus.z + lead.z);
     if (onFoot && mode !== 'dive') pivot.y = Math.max(pivot.y, world.groundAt(pivot.x, pivot.z) + 0.4);
+    // the helm's view and the on-foot one look at different points (her middle and ahead of her bow, or the player): at the
+    // change the look point starts where it was and eases over, so climbing aboard, standing up or sitting down never snaps the view
+    if (first || pivWasFoot === null) { pivOff.set(0, 0, 0); pivT = 9; }
+    else if (onFoot !== pivWasFoot) { pivOff.multiplyScalar(carryK(pivT, CARRY_P)).add(pivPrev).sub(pivot); pivT = 0; }
+    else pivT += dt;
+    pivWasFoot = onFoot;
+    if (pivT < CARRY_P) pivot.addScaledVector(pivOff, carryK(pivT, CARRY_P));
+    pivPrev.copy(pivot);
     // On foot the pivot follows softly and the view turns rigidly about it, so mouse look is crisp. At the helm the
     // camera position itself trails (the sailing feel), and catches up faster while the player is looking around.
     if (first || !onFoot) pivotS.copy(pivot);
