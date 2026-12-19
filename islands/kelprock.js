@@ -1,15 +1,22 @@
 // Stillwater Rock: a bare, rounded granite islet (about 20 m high) with tors and boulders, lichen and bird lime, low
 // rock shelves where seals haul out, gulls overhead and a stone cairn on top. The kelp forest around it is zones.js.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline } from './common.js';
+import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline, mulberry } from './common.js';
 import * as S from '../shore.js';
-import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
+import { dropOverCuts, KEEP, keepWeight, LANDFORMS } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { rockPools } from '../streams.js';   // Phase 8 land rework (landforms): rock pools on the lee shelves
 
 // Phase 8 land rework: rock pools on the low lee shelves where the seals haul out (bearings in radians, 0 = +z); the weather
 // side, the booby ledge and Lee Shelf (west and south-west) are left as they were.
-export const LAND = { pools: [{ th: 1.3, n: 4 }, { th: 2.2, n: 3 }, { th: 0.5, n: 3 }] };
+export const LAND = { pools: [{ th: 1.3, n: 4 }, { th: 2.2, n: 3 }, { th: 0.5, n: 3 }],
+  // Phase 14 (islandsC, I-16): something to land for. A zawn (a narrow sea gully) cut into the south-south-east shore, ending in a
+  // blowhole that spouts when a swell runs in; joints that split the granite into blocks (paint and the cut of the ledges); rain
+  // pools on the flat tops; and a few big slabs fallen off the summit. th: bearing from the middle (0 = +z), len: m inland from the
+  // coast, w: m wide at the mouth and at the head, out: m it starts out at sea, hole: the blowhole's radius.
+  zawn: { th: 2.78, len: 36, out: 10, w: [4.4, 1.7], floor: [-2.4, 0.5], hole: 1.9, every: 9.5 },
+  rainPools: 5,
+  slabs: [{ th: -0.35, d: 38 }, { th: 0.95, d: 30 }, { th: -2.0, d: 22 }] };
 
 const TORS = [[-30, 8, 6, 4.5], [-6, -18, 5, 3.5], [14, 20, 4.5, 3], [-26, -24, 4, 3]];   // x, z offsets, half size, height
 const sea = profile([[0, -0.6], [6, -2.8], [30, -9], [90, -16], [200, -24], [320, -30]]);
@@ -42,11 +49,28 @@ export function shape(I) {
       // tors: stacked blocks with flat tops and steep sides
       for (const T of TORS) { const ex = x - (I.x + T[0]), ez = z - (I.z + T[1]); const q = Math.pow(Math.abs(ex) / T[2], 4) + Math.pow(Math.abs(ez) / (T[2] * 0.75), 4); if (q < 1.6) h = Math.max(h, h + T[3] * sm(1.6, 0.85, q) * sm(0.3, 0.6, N(ex * 0.4 + T[0], 0.5)) + T[3] * 0.5 * sm(1.3, 0.6, q)); }
     } else h = waterline(sea(e) + 1.2 * N(x * 0.06 + 1, z * 0.06) * sm(2, 15, e) + 1.6 * sm(0.55, 0.85, N(x * 0.03 - 4, z * 0.03 + 2)) * sm(60, 10, e), e, 5);   // no lip at the waterline
+    if (LANDFORMS.on) h = zawnCut(x, z, h);
     return edgeBlend(h, d, I.r, -30);
+  }
+  // I-16: the zawn and its blowhole, in a frame along the gully (a: m inland from its mouth, b: m across, wandering a little)
+  const Z = LAND.zawn, zu = Math.sin(Z.th), zv = Math.cos(Z.th), zc = coast(zv, zu), zL = Z.len + Z.out;
+  const zawnAt = (a) => [I.x + zu * (zc + Z.out - a), I.z + zv * (zc + Z.out - a)];
+  function zawnCut(x, z, h) {
+    const dx = x - I.x, dz = z - I.z, a = zc + Z.out - (dx * zu + dz * zv); if (a < -4 || a > zL + 8) return h;
+    const t = a / zL, b = Math.abs(-dx * zv + dz * zu + 1.6 * Math.sin(a * 0.16) * sm(0, 0.3, t)), k = keepWeight(KEEP.kelprock, x, z);
+    if (k <= 0) return h;
+    const w = mix(Z.w[0], Z.w[1], Math.min(1, Math.max(0, t))) * (1 + 0.18 * N(a * 0.2, 3.1)), fl = mix(Z.floor[0], Z.floor[1], sm(0, 1, t)) + 0.25 * N(x * 0.3, z * 0.3);
+    let cut = sm(w * 1.15, w * 0.55, b) * sm(-4, 0, a) * sm(zL + 2, zL - 2, a);
+    // the blowhole: a round shaft at the head of the gully, down into the sea water that the swell drives through it
+    const [hx, hz] = zawnAt(zL), hr = Math.hypot(x - hx, z - hz), hole = sm(Z.hole * 1.35, Z.hole * 0.75, hr);
+    cut = Math.max(cut, hole);
+    const floor = Math.min(fl, mix(fl, -1.6, hole));
+    return h > floor ? mix(h, floor, cut * k) : h;
   }
   const paint = makeGroundPainter({ sand: '#9d928a', sandHi: '#b0a59c', wet: '#5f5853', shallow: '#7c7670', reef: '#6e6a5a', deep: '#4f5652',
     grass: '#8aa46a', grassDark: '#6b8a52', grassLight: '#b0c07a', rock: '#a99d95', rockDark: '#8b817a', soil: '#8a7e70', dry: '#a4a26e', wrack: '#4e4a40',
     beach: 6, beachMax: 3, highWater: 0.9, rockSlope: 0.95 });
+  const JOINT = S.C('#3f3b38'), RISER = S.C('#6f6a66');
   const lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
@@ -55,10 +79,15 @@ export function shape(I) {
       out.lerp(lichen, sm(0.5, 0.8, N(x * 0.3 + 2, z * 0.3)) * 0.35 * sm(1.5, 4, h));
       out.lerp(lime, sm(0.35, 0.75, N(x * 0.09 - 3, z * 0.09 + 1)) * sm(8, 16, h) * 0.6);
       if (h > 10 && ny > 0.85) out.lerp(S.C('#8fa46a'), sm(0.3, 0.7, N(x * 0.07 + 8, z * 0.07)) * 0.5);   // thin turf on the top
+      // I-16: joints. Two sets of straight cracks (the granite splits into blocks), wandering a little, dark and damp; and the
+      // risers of the ledges in shadowed grey
+      const fr = (v) => v - Math.floor(v), j1 = Math.abs(fr((x * 0.81 + z * 0.59) / 9.5 + 0.35 * N(x * 0.02, z * 0.02)) - 0.5), j2 = Math.abs(fr((x * -0.52 + z * 0.85) / 13 + 0.35 * N(x * 0.02 + 4, z * 0.02)) - 0.5);
+      const crack = Math.max(sm(0.035, 0.008, 0.5 - j1), sm(0.03, 0.006, 0.5 - j2)) * sm(-0.1, 0.3, N(x * 0.04 + 2, z * 0.04 - 5)) * sm(1.2, 2.5, h);
+      out.lerp(JOINT, crack * 0.75).lerp(RISER, sm(0.82, 0.55, ny) * 0.45 * sm(1.5, 3, h));
     }
     return out;
   }
-  return { height, color, coast };
+  return { height, color, coast, zawnAt, zawnLen: zL };
 }
 
 // a seal: body, tail flippers and a separate head that can lift and turn
@@ -89,6 +118,7 @@ export function* build(I, ctx) {
     rockCols: ['#a99d95', '#968b84', '#b8ada5', '#8a807a'], shellCols: ['#efe9e0', '#d9cbbd'], seed: 7 });
   yield 'shore';
   yield* rockPools(K, LAND.pools);
+  yield* landmarksI16(K, shp, I, obstacles);
   // granite tors and boulders over the dome
   const box = { x0: I.x - 110, x1: I.x + 110, z0: I.z - 110, z1: I.z + 110 };
   yield* S.scatterLand(sc, rng, box, 120, 4000, H, (x, z, h) => {
@@ -133,6 +163,50 @@ export function* build(I, ctx) {
   K.landmarks.push({ name: 'Stillwater cairn', x: top.x, y: top.y + 2.5, z: top.z }, { name: 'Seal ledges', x: spots[0]?.x ?? I.x, y: 1, z: spots[0]?.z ?? I.z });
   dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
+}
+
+// I-16: rain pools on the flat tops, slabs fallen off the summit, and the blowhole's spout. Its own random stream (mulberry), so
+// the scatter after it is drawn from the same numbers as before.
+function* landmarksI16(K, shp, I, obstacles) {
+  const H = shp.height, rng = mulberry(I.seed * 7121 + 5), sc = K.sc, kw = (x, z) => keepWeight(KEEP.kelprock, x, z, 8) > 0.99;
+  const cols = ['#6f6a66', '#8b817a', '#a39890'].map((c) => S.C(c)), pools = [];
+  for (let tries = 0; tries < 500 && pools.length < LAND.rainPools; tries++) {
+    const x = I.x + (rng() - 0.5) * 120, z = I.z + (rng() - 0.5) * 120, y = H(x, z), r = 1.2 + rng() * 1.3;
+    if (!(y > 6) || !kw(x, z) || pools.some((p) => Math.hypot(p.x - x, p.z - z) < 14)) continue;
+    let lo = y, hi = y; for (let i = 0; i < 8; i++) { const q = H(x + Math.sin(i * 0.785) * r, z + Math.cos(i * 0.785) * r); lo = Math.min(lo, q); hi = Math.max(hi, q); }
+    if (hi - lo > 0.3) continue;
+    pools.push({ x, z, y: lo });
+    sc.add('pool', x, lo + 0.04, z, { s: r, ry: rng() * TAU, c: S.C('#8c9a9c') });   // rain water: grey, not the teal of a tide pool
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + rng() * 0.5, d = r * (1 + rng() * 0.2); sc.addOn(H, 'slab', x + Math.sin(a) * d, z + Math.cos(a) * d, { ry: rng() * TAU, s: 0.3 + rng() * 0.25, sy: 0.5, c: cols[i % 3], dy: -0.08 }); }
+  }
+  K.anchors.rainPools = pools;
+  for (const sl of LAND.slabs) {   // big slabs, several metres long, lying tilted against the slope below the summit
+    const x = I.x + Math.sin(sl.th) * sl.d, z = I.z + Math.cos(sl.th) * sl.d; if (!kw(x, z)) continue;
+    const s = 2.6 + rng() * 1.2;
+    sc.addOn(H, 'slab', x, z, { ry: sl.th + (rng() - 0.5) * 0.8, s, sx: 1.6, sy: 0.5, sz: 1.1, c: cols[1] });
+    sc.addOn(H, 'rockB', x + Math.sin(sl.th) * s * 1.1, z + Math.cos(sl.th) * s * 1.1, { ry: rng() * TAU, s: s * 0.4, c: cols[2] });
+    obstacles.push({ x, z, r: s * 1.2 });
+  }
+  // the spout: a white column that rises out of the blowhole and falls back, when a swell runs up the zawn (every Z.every s or so)
+  const Z = LAND.zawn, [hx, hz] = shp.zawnAt(shp.zawnLen), hy = Math.max(0, H(hx, hz));
+  const g = new THREE.ConeGeometry(1, 1, 9, 1, true).translate(0, 0.5, 0).rotateX(Math.PI);   // wide at the top
+  g.translate(0, 1, 0);
+  const m = new THREE.MeshBasicMaterial({ color: '#f4f6f4', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: true });
+  const spout = new THREE.Mesh(g, m); spout.name = 'kelprock-blowhole'; spout.position.set(hx, hy, hz); spout.visible = false; spout.frustumCulled = true;
+  K.group.add(spout);
+  const mist = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), m); mist.position.copy(spout.position); mist.visible = false; K.group.add(mist);
+  K.updaters.push((dt, t) => {
+    const p = ((t + 3.1) % Z.every) / Z.every, k = p < 0.16 ? Math.sin((p / 0.16) * Math.PI) : 0;   // a burst of about 1.5 s
+    spout.visible = mist.visible = k > 0.02;
+    if (!spout.visible) return;
+    spout.scale.set(Z.hole * (0.5 + 0.9 * k), 3 + 9 * k, Z.hole * (0.5 + 0.9 * k));
+    mist.scale.setScalar(Z.hole * (1 + 2.2 * k)); mist.position.y = hy + 2 + 8 * k;
+    m.opacity = 0.75 * k;
+  });
+  obstacles.push({ x: hx, z: hz, r: Z.hole * 0.8 });
+  K.landmarks.push({ name: 'Stillwater blowhole', x: hx, y: hy + 3, z: hz });
+  K.anchors.blowhole = { x: hx, y: hy, z: hz };
+  yield 'zawn';
 }
 
 /** Far version: surf ring (the tiles draw the rock). */
