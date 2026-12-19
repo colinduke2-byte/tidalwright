@@ -958,6 +958,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     get mySeat() { return (player.mode === 'helm' || player.mode === 'crew') ? (mode === 'solo' ? (player.mode === 'helm' ? 'helm' : null) : my.seat) : null; },
     get aboard() { return player.mode === 'helm' || player.mode === 'crew'; },
     get pending() { return !!my.pend; },
+    /** Where I stand on her deck in boat space (mode 'crew'; save-place.js writes it into a save). */
+    get local() { return { x: my.lx, z: my.lz }; },
     deckY, constrain,
     /** Stand on deck at (lx, lz) in boat space, facing forward (coming up from the cabin, cabins.js). */
     standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); if (mode !== 'solo' && boat.carries) { my.seat = 'deck'; ask('deck'); } },   // (task 3.3: a boat with a limit gives a place first)

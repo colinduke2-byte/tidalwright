@@ -8,7 +8,8 @@
 //   - the town save: the page is opened again with no ?region and Continue clicked; no frame runs at home, the north loads, and she
 //     stands by the stall where she saved, with the cairn, the Kenwyn's finds, the disc, the stall, the suit and the meter in the game;
 //   - the Kenwyn, helm and ice saves are loaded in turn in that page (state.load and the menu's Continue, as the title does): the
-//     fjord boat where she was saved, the anchor and reef as saved, the player at the helm (a save in the water resumes there). In the
+//     fjord boat where she was saved, the anchor and reef as saved, the player at the helm, and the diver (Phase 14, save-place.js)
+//     back under water over the Kenwyn where and as deep as she saved, no longer at the helm. In the
 //     ice she is still where she was after three seconds of play: no floe was over her to put her out of it, and she took no hit.
 // No console errors.
 import { open } from '../dive/harness.mjs';
@@ -50,7 +51,7 @@ ok(`a cairn is read through cairns.js and the fjord boat is the boat she sails (
 
 // ---- four saves where they are made ----
 const save = (fn, arg) => h.ev(([src, arg]) => { const tw = window.__tw; const extra = (0, eval)(src)(tw, arg) || {}; tw.advance(0.3);
-  const R = { ...extra, mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], b: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier, cold: tw.cold.meter };
+  const R = { ...extra, mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], y: tw.player.position.y, b: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier, cold: tw.cold.meter };
   tw.state.save({ now: true }); R.text = localStorage.getItem(tw.state.saveKey); return R; }, [String(fn), arg]);
 const town = await save((tw, a) => { tw.boat.position.set(a.bx, 0, a.bz); tw.boat.speed = 0; tw.boat.restoreRig({ reef: 0, anchor: 1 }); window.__twTeleport(a.x, a.z, 'walk', null, 0.4, 0.1); tw.boat.position.set(a.bx, 0, a.bz); },
   { x: st.x, z: st.z, bx: H.x, bz: H.z });
@@ -108,21 +109,21 @@ ok(`the cairn read (${back.cairns.join(' of ')}), the Kenwyn's log and floats, t
 ok(`the drysuit is on and the cold meter is as saved, draining ashore (${town.cold.toFixed(3)} saved, ${back.cold.toFixed(3)} now)`, back.suit && back.cold > 0 && back.cold <= town.cold && town.cold - back.cold < 0.05);
 
 // ---- the Kenwyn, the helm and the ice: loaded in turn ----
-for (const [k, R, want] of [['diving on the Kenwyn', kenwyn, 'the helm above her (a save in the water resumes there)'], ['under way in the fjord', under, 'the helm'], ['in the pack ice', ice, 'the helm, still among the floes after 3 s']]) {
+for (const [k, R, want] of [['diving on the Kenwyn', kenwyn, 'diving over her where and as deep as she saved (Phase 14)'], ['under way in the fjord', under, 'the helm'], ['in the pack ice', ice, 'the helm, still among the floes after 3 s']]) {
   const L = await h.ev(async ([key, text, wait, T]) => {
     const tw = window.__tw, O = await import('/origin.js'); localStorage.setItem(key, text);
     const hit0 = tw.damage && tw.damage.lastHit;
     const loaded = tw.state.load(); if (loaded) tw.menu.onContinue(); tw.advance(0.3);
     const b0 = [tw.boat.position.x, tw.boat.position.z];
     if (wait) tw.advance(wait);
-    return { loaded, state: tw.regionLoader.state, origin: [O.ORIGIN.x, O.ORIGIN.z], mode: tw.player.mode, b: b0, b1: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier,
+    return { loaded, state: tw.regionLoader.state, origin: [O.ORIGIN.x, O.ORIGIN.z], mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], y: tw.player.position.y, b: b0, b1: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier,
       hit: !!(tw.damage && tw.damage.lastHit && tw.damage.lastHit !== hit0), drag: tw.regionLoader.regions.get('north').sys.ice.pack.drag, v: tw.boat.speed, wind: tw.ocean.windAt ? tw.ocean.windAt(0).speed : null,
       // how far her three circles (damage.js: bow, middle, stern, half her beam each) stand off the solid floes now (Infinity: none near)
       clear: (() => { const I = tw.regionLoader.regions.get('north').sys.ice, b = tw.boat.position, fx = Math.sin(tw.boat.heading), fz = Math.cos(tw.boat.heading); let w = 1e9;
         for (const off of [T.bow * 0.85, T.mid, -T.stern * 0.7]) for (const o of I.pack.obstacles(b, 40)) w = Math.min(w, Math.hypot(b.x + fx * off - o.x, b.z + fz * off - o.z) - o.r - T.beam / 2); return w; })() };
   }, [KEY, R.text, k === 'in the pack ice' ? 3 : 0, TIER]);
   const off = Math.hypot(L.b[0] - R.b[0], L.b[1] - R.b[1]), off1 = Math.hypot(L.b1[0] - R.b[0], L.b1[1] - R.b[1]);
-  const base = L.loaded && L.state === 'north' && L.origin[0] === P.at.x && L.origin[1] === P.at.z && off < 1 && L.anchor === R.anchor && L.reef === R.reef && L.mode === 'helm' && L.tier === fjTier;
+  const base = L.loaded && L.state === 'north' && L.origin[0] === P.at.x && L.origin[1] === P.at.z && off < 1 && L.anchor === R.anchor && L.reef === R.reef && L.tier === fjTier && (R.mode === 'dive' ? L.mode === 'dive' && Math.hypot(L.p[0] - R.p[0], L.p[1] - R.p[1]) < 0.5 && Math.abs(L.y - R.y) < 0.5 : L.mode === 'helm');
   // (in the 3 s her sail moves her on a little, slowed by the ice: no floe put her out of its way, she touches none and took no hit)
   if (k === 'in the pack ice') ok(`${k}: loads in the north, the fjord boat where she was (${off.toFixed(2)} m), in the ice (drag ${(+L.drag).toFixed(2)}); after 3 s of play ${off1.toFixed(2)} m on at ${L.v.toFixed(2)} m/s, ${L.clear.toFixed(1)} m clear of every solid floe, no hit, at ${want}`, base && off1 < 4 && L.clear > 0.5 && L.drag > 0.5 && !L.hit, JSON.stringify(L));
   else ok(`${k}: loads in the north, the fjord boat where she was (${off.toFixed(2)} m), anchor ${L.anchor ? 'down' : 'up'}, reef ${L.reef}, at ${want}`, base, JSON.stringify(L));

@@ -236,6 +236,7 @@ export const MODULES = {
   'rowing.js': ['global'],
   'save-migrate.js': ['global'],
   'save-store.js': ['global'],
+  'save-place.js': ['generic', 'where the player was in a save, and putting them back (Phase 14)'],
   'seabed.js': ['global'],
   'seadetail.js': ['global'],
   'settings.js': ['global', 'graphics panel'],

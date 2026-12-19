@@ -7,7 +7,8 @@
 //   - the village save: the page is opened again with no ?region and Continue clicked; no frame runs at home, the chain loads, and
 //     she stands on the green where she saved, with the dish, the disc, the stone and the stall's record in the game;
 //   - the wall, lagoon and aboard saves are loaded in turn in that page (state.load and the menu's Continue, as the title does):
-//     the boat where it was saved, the anchor and reef as saved, the player at the helm (a save made in the water resumes there).
+//     the boat where it was saved, the anchor and reef as saved, the player at the helm, and the diver (Phase 14, save-place.js)
+//     back under water where and as deep as she saved, no longer at the helm.
 // No console errors but the one task 2.3 lists as KNOWN (terrain.js's ground shader in the chain, on main).
 import { open } from '../dive/harness.mjs';
 
@@ -46,7 +47,7 @@ ok('Nauren taught her dish through the village\'s talk', pre.known);
 
 // ---- four saves where they are made ----
 const save = (fn, arg) => h.ev(([src, arg]) => { const tw = window.__tw; (0, eval)(src)(tw, arg); tw.advance(0.3);
-  const R = { mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], b: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier };
+  const R = { mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], y: tw.player.position.y, b: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier };
   tw.state.save({ now: true }); R.text = localStorage.getItem(tw.state.saveKey); return R; }, [String(fn), arg]);
 const village = await save((tw, a) => { tw.boat.position.set(a.bx, 0, a.bz); tw.boat.speed = 0; tw.boat.restoreRig({ anchor: 0 }); tw.boat.restoreRig({ reef: 0, anchor: 1 }); window.__twTeleport(a.x, a.z, 'walk', null, 0.4, 0.1); tw.boat.position.set(a.bx, 0, a.bz); },
   { x: g.x, z: g.z, bx: je.x + 9, bz: je.z });
@@ -86,14 +87,14 @@ ok('the boat is off the jetty, at anchor', Math.hypot(back.b[0] - village.b[0], 
 ok('Nauren\'s dish, the disc, the stone, the Helford\'s page and the stall\'s record came back', back.known && back.disc && back.stone && back.page && JSON.stringify(back.stall) === JSON.stringify(stall), JSON.stringify(back.stall));
 
 // ---- the wall, the lagoon and aboard: loaded in turn ----
-for (const [k, R, want] of [['diving on the Blue Edge', dive, 'the helm (a save in the water resumes there)'], ['at anchor mid-lagoon', anchor, 'the helm'], ['aboard the outrigger by the jetty', aboard, 'the helm of the outrigger']]) {
+for (const [k, R, want] of [['diving on the Blue Edge', dive, 'diving where and as deep as she saved (Phase 14)'], ['at anchor mid-lagoon', anchor, 'the helm'], ['aboard the outrigger by the jetty', aboard, 'the helm of the outrigger']]) {
   const L = await h.ev(async ([key, text]) => {
     const tw = window.__tw, O = await import('/origin.js'); localStorage.setItem(key, text);
     const loaded = tw.state.load(); if (loaded) tw.menu.onContinue(); tw.advance(0.3);
-    return { loaded, state: tw.regionLoader.state, origin: [O.ORIGIN.x, O.ORIGIN.z], mode: tw.player.mode, b: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier };
+    return { loaded, state: tw.regionLoader.state, origin: [O.ORIGIN.x, O.ORIGIN.z], mode: tw.player.mode, p: [tw.player.position.x, tw.player.position.z], y: tw.player.position.y, b: [tw.boat.position.x, tw.boat.position.z], heading: tw.boat.heading, anchor: !!tw.boat.anchored, reef: tw.boat.reef, tier: tw.yard.spec().tier };
   }, [KEY, R.text]);
   const off = Math.hypot(L.b[0] - R.b[0], L.b[1] - R.b[1]);
-  ok(`${k}: loads in the chain, the boat where she was (${off.toFixed(2)} m), anchor ${L.anchor ? 'down' : 'up'}, reef ${L.reef}, at ${want}`, L.loaded && L.state === 'coral' && L.origin[0] === P.at.x && L.origin[1] === P.at.z && off < 1 && L.anchor === R.anchor && L.reef === R.reef && L.mode === 'helm' && L.tier === R.tier, JSON.stringify(L));
+  ok(`${k}: loads in the chain, the boat where she was (${off.toFixed(2)} m), anchor ${L.anchor ? 'down' : 'up'}, reef ${L.reef}, at ${want}`, L.loaded && L.state === 'coral' && L.origin[0] === P.at.x && L.origin[1] === P.at.z && off < 1 && L.anchor === R.anchor && L.reef === R.reef && L.tier === R.tier && (R.mode === 'dive' ? L.mode === 'dive' && Math.hypot(L.p[0] - R.p[0], L.p[1] - R.p[1]) < 0.5 && Math.abs(L.y - R.y) < 0.5 : L.mode === 'helm'), JSON.stringify(L));
 }
 
 const known = h.errors.filter((e) => /vTwShoreK|twWetK/.test(e)), errs = h.errors.filter((e) => !known.includes(e));

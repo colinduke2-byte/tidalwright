@@ -206,6 +206,7 @@ import { withSeafloor, createSeafloor } from './seafloor.js';             // L: 
 import { createActivities, chainBiteSpeed } from './activities.js';                    // world: pots, beachcombing, debris, frenzies, tired birds, palms, campfire nights
 import { createActivityView } from './activities-view.js';
 import { createCabins } from './cabins.js';                             // walk-in cabins below deck (docs/BOATS.md section 3)
+import { writePlace, resumePlace, worldForSave } from './save-place.js';   // Phase 14: a save puts you back where and how you saved (deck, cabin, water, quay)
 import { createBoatLooks } from './boatlooks.js';                       // deck looks, boat lights and cabin furniture (docs/BOATS.md 1b, 1d)
 import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
 import { createOwnership } from './ownership.js';                     // making the boat yours: helm, bell, string lights, names, burgees, the cabin set out
@@ -561,8 +562,12 @@ function resetWorld() {
   player.setMode('helm'); cam.reset(boat.heading);
 }
 // Save v3: the region she is in and the origin (in 4096 m steps), with the positions local to it, so origin + local is the global place.
-state.writeWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading, anchor: boat.anchored ? 1 : 0, reef: boat.reef },
-  player: { mode: player.mode === 'helm' ? 'helm' : 'walk', x: player.position.x, z: player.position.z },
+// A co-op guest stands on the host's boat in the host's sea: its own save keeps its own boat and place as they were before it joined
+// (the last world written or loaded), never the host's boat (Phase 14, audit C9). A guest with none yet (a new game) writes none:
+// it loads at the new game's start.
+state.writeWorld = () => worldForSave({ guest: net.mode === 'guest', saved: state.g.world, own: ownWorld });
+const ownWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading, anchor: boat.anchored ? 1 : 0, reef: boat.reef },
+  player: writePlace({ player, boat, crew, cabins, world }),
   region: REGION.id, origin: { ix: Math.round(ORIGIN.x / SHIFT_STEP), iz: Math.round(ORIGIN.z / SHIFT_STEP) } });
 // Loading: the region loader puts the world in the saved region, with the origin set, before the boat is placed. A region whose
 // package is not here yet is fetched first; until then the game waits behind a plain cover (nothing runs or is drawn at home).
@@ -582,9 +587,6 @@ function applyWorld() {
   state.paused = true; coverWorld(true);
   regionLoader.prefetch(at.id).then(() => { if (ticket !== worldWait) return; coverWorld(false); state.paused = false; placeWorld(w, at); });
 }
-// A saved on-foot spot is kept where the ground is above -0.75 m, or where a walk surface stands over it (a pier, quay, dock or deck:
-// world.walkHeight, the surface the player stands on, is above the ground there). Nothing to stand on: the helm.
-function canStandAt(x, z) { const g = world.groundAt(x, z); if (g > -0.75) return true; const s = world.walkHeight ? world.walkHeight(x, z) : g; return s > g + 0.02 && s > -0.75; }
 function placeWorld(w, at) {
   try {
     const text = regionLoader.enter(at.id, at.ox, at.oz);   // the origin first: the boat is placed in its frame
@@ -592,8 +594,9 @@ function placeWorld(w, at) {
     if (text) player.say(text, clock.t);
     const dx = at.ox - ORIGIN.x, dz = at.oz - ORIGIN.z;   // the saved frame to this one (0 at home, and wherever the origin is the saved one)
     if (w.boat) { boat.position.set(w.boat.x + dx, 0, w.boat.z + dz); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
-    // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
-    if (w.player && w.player.mode === 'walk' && canStandAt(w.player.x + dx, w.player.z + dz)) player.setMode('walk', { x: w.player.x + dx, z: w.player.z + dz });
+    // save-place.js: on foot where there is something to stand on (a pier or quay is built first), on her deck or below where it
+    // was saved, in the water at the same place and depth with the breath as saved; anything else at the helm.
+    if (w.player && resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
 menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); };   // (a new game after a game away from home starts at home)
