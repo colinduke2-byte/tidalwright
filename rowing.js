@@ -6,6 +6,7 @@
 //   rowing.toggle(t)        ship or stow the oars (the O key at the helm); returns { ok, text }
 //   rowing.update(dt, t)    once per frame AFTER player.update (it poses the helm sailor over the animator's pose)
 //   rowing.out              true while the oars are out (or being shipped)
+//   rowing.reset()          oars in at once, nothing said (a new or loaded game does it itself, on state 'load')
 //   rowing.hint(K)          the helm hint fragment: 'O oars' or the rowing keys
 //   rowing.status           'Rowing' while the oars are out, '' otherwise (for the HUD line under the compass)
 //
@@ -171,6 +172,9 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
   }
   const hook = { out: false, step };
   boat.oars = hook;
+  // A new game or a loaded one (state.js emits 'load' for both) starts with the oars in (Phase 14: they stayed out across Quit to title).
+  function reset() { S.out = false; hook.out = false; S.k = 0; S.ph = 0; S.drive = 0; S.thrust = 0; S.effort = S.eP = S.eS = 0; }
+  if (state && state.on) state.on('load', reset);
 
   const cap1 = (w) => w[0].toUpperCase() + w.slice(1);
   const say = (text, t) => { if (text && player && player.say) player.say(text, t ?? player._t ?? 0); };
@@ -433,7 +437,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
   }
 
   return {
-    toggle, update,
+    toggle, update, reset,
     get out() { return S.out; },
     get shown() { return S.k; },
     get tier() { return rowTier(boat); },

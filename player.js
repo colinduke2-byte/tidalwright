@@ -44,6 +44,7 @@ const SIDE_DRAG = 5;                       // 1/s: sideways the body is a plank,
 const SWIM_TURN_REST = 5.5, SWIM_TURN = 3.0; // rad/s: the body turns on the spot while treading, in an arc at speed
 const TURN_GAIN = 5, TURN_EASE = 9;          // 1/s: how hard the turn chases the stick, and how quickly the turn rate builds
 const CRAWL_PULSE = 0.85, KICK_PULSE = 0.7;  // how much of the thrust comes in pulses (each pull, each fin beat)
+const HELM_HOLD = 0.5;                       // s: hold E this long at the helm to leave it when another prompt has E (see helmPrompt)
 const SPRINT_AIR = 16;                       // seconds of surface sprint on a full breath
 const WINDED = 0.12, RECOVERED = 0.45;       // breath below which a sprint ends, and above which you can sprint again
 const DUCK_TIME = 0.55, DUCK_V = 2.7;        // duck-dive: pike for half a second, then you are going down at 2.7 m/s
@@ -393,6 +394,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     seat: { x: 0, z: -2.15 },                           // where mode 'helm' sits, in boat space (the helm; crew.js moves it for the sails seat)
     onInteract: null,                                   // (t) => true if crew.js handled E
     onNear: null,                                       // () => called after `near` and `prompt` are refreshed, to adjust the prompt
+    // E at the helm (Phase 14): leaving it is always possible. crew.js sets helmPrompt (its own "E leave ..." line at the helm)
+    // and leaveHelm(t). When another layer has put its own prompt over that one (a trader to hail, a rescue, an animal), a tap of
+    // E does what the prompt says and holding E HELM_HOLD seconds leaves the helm, as docking.js's "hold E cast off" does.
+    helmPrompt: '', leaveHelm: null,
+    get helmShared() { return helmShared(); },          // true while E at the helm is shared: index.html adds "hold E leave the helm"
+    get helmHold() { return eHold ? Math.min(1, eHold.t / HELM_HOLD) : 0; },   // the hold's fill (0..1) for the prompt
+    stopMoves,                                          // a new or loaded game: no scripted move (st.transit), tumble or held E carries over
     crewMove: null,                                     // (dt, t, input, want, position, velocity) => yaw change; moves us on the deck in mode 'crew'
     board,                                              // (toMode, lx, lz, ly): hop or climb aboard to a spot given in boat space
     aimTarget: A.target, aimLocked: false, aimInReach: false,   // where a throw would go; valid while charge > 0
@@ -410,6 +418,14 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     puppet: null,                                       // cliffdive.js: { move(dt, t, st) -> true while it flies the body itself, pose(root) after the pose }
     setMode, update,
   };
+
+  // E at the helm shared with another layer (see helmPrompt above): a press starts eHold; update() times it with the held keys.
+  let eHold = null;
+  function helmShared() {
+    const p = player.prompt;
+    return player.mode === 'helm' && !!player.leaveHelm && !!player.helmPrompt && !!p && p !== player.helmPrompt && !/ hold E /.test(p);   // (docking.js's moored prompt times its own hold)
+  }
+  function stopMoves() { st.transit = null; st.knockT = 0; animState.transit = null; animState.knocked = 0; eHold = null; }
 
   function setMode(mode, opts = {}) {
     const prev = player.mode, oldY = position.y;
@@ -1616,7 +1632,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
 
-    if (held(pressed, 'interact')) { interact(t); if (st.transit) { animate(0, t); return; } }
+    if (eHold) {   // E pressed at a shared helm: let go early, the prompt's own thing; held HELM_HOLD, up from the helm
+      if (player.mode !== 'helm' || input.locked) eHold = null;
+      else if (held(input.keys ?? NO_KEYS, 'interact')) { eHold.t += dt; if (eHold.t >= HELM_HOLD) { eHold = null; player.leaveHelm(t); } }
+      else { eHold = null; interact(t); if (st.transit) { animate(0, t); return; } }
+    }
+    if (held(pressed, 'interact')) { if (helmShared() && !input.locked) eHold = { t: 0 }; else interact(t); if (st.transit) { animate(0, t); return; } }
     // on deck, Space jumps over the rail into the water (agent HC)
     if (player.mode === 'crew' && !player.indoors && held(pressed, 'jump') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
 
