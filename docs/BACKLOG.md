@@ -3888,3 +3888,15 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: movement between land and water (move)
+
+Measured every frame in node (tests/move/probe.mjs) before changing anything. Done: the camera eases through wading in and out, climbing out and
+jumping in (camera.js: the look height follows the wading depth, and the boom, look height and pivot carry their old value over 0.6-0.9 s on a mode
+change), jerk 0.05-0.15 down to about 0.005; standing up under a low dock or deck no longer lifts you onto it (player.js canStep, a low-overhead
+check); E climbs out onto any island pier, jetty or quay from the water (findWalkEdge; was the Key's dock only); prop circles let you slide along
+them; a jump or fall into the water carries its speed under and slows over 0.15 s; on a boarding ladder each hand is on its own hold
+(character.js). Tests: tests/move/transitions-node.mjs. Ladder shots before and after: tests/boats/ladders-shots.mjs.
+Open: the pelvis still dips 9 cm in one frame at the wade-to-swim switch; going over the rail from the deck (Space) jerks the body;
+standing up from the helm swings the camera fast; a friend's copy climbs a ladder in three steps whatever its length (remote-players.js sends only u);
+a few rock pockets on the Key's shore (two rocks close together) still stop a swimmer coming ashore. Owed on Colin's PC: the feel of all of it.
