@@ -12,3 +12,4 @@ tests/ship/seaway-new.json
 p6shots/
 desktop/build/
 desktop/dist/
+tests/perf/out/path-*.json
