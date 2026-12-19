@@ -19,6 +19,7 @@
 //   h: { plotId: { style, size, addon, who } }, keep: [gift names] }.
 // Co-op: the host owns the village. The host publishes w.stl = { h: [[plot, style, size, addon, who]], s: [[id, st, mood]] };
 // a guest draws the host's houses and settlers and can talk to them, but only the host builds, offers homes and runs the days.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import * as P from './poi-props.js';
@@ -632,7 +633,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
   function ropeLot() { const Wk = TUNE.work.ropeLot, c = Wk.lot * Wk.price, H = home(); if (state.g.money < c) return { ok: false, reason: `Not enough money: it costs ${c} coins and you have ${state.g.money}.` }; state.addMoney(-c); H.addMaterial('rope', Wk.lot); return { ok: true, text: `Bought ${Wk.lot} rope for the Key’s store.` }; }
 
   // the panel
-  let root = null, isOpen = false, wasPaused = false, note = '', noteBad = false;
+  let root = null, isOpen = false, note = '', noteBad = false;
   const pick = {};   // id -> { plot, style }
   function ensureRoot() {
     if (root || typeof document === 'undefined') return;
@@ -659,8 +660,8 @@ export function createSettlers({ scene, world, state, player, camera = null, net
     root.addEventListener('change', (e) => { const s = e.target.closest('select[data-pick]'); if (!s) return; const id = s.dataset.id; pick[id] = pick[id] || {}; pick[id][s.dataset.pick] = s.value; render(); });
     window.addEventListener('keydown', (e) => { if (isOpen && (e.code === 'Escape')) { close(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
-  function open() { ensureRoot(); if (isOpen || !root) return; isOpen = true; wasPaused = state.paused; state.paused = true; note = ''; document.body.appendChild(root); render(); }
-  function close() { if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused; }
+  function open() { ensureRoot(); if (isOpen || !root) return; isOpen = true; pauseHold(state, 'settlers', () => isOpen); note = ''; document.body.appendChild(root); render(); }
+  function close() { if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'settlers'); }
   function render() {
     if (!root) return;
     const v = view(), guest = isGuest(), H = home(), mats = H && H.materials ? H.materials() : {};

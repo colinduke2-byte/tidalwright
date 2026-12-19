@@ -15,6 +15,7 @@
 //    hat, searching the wreck off Whalebone the pilot's coat, and the first rescued skippers each give something.
 //  - Props: the sea chest by the hut on Driftwood Key, and a clothes stall beside the Gullhaven chandlery. One draw call each.
 // Saved in state.g.char (looks-char.js emptyChar). Old saves have none: they keep the lobby look until the chest is opened.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator } from './character.js';
@@ -246,7 +247,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   }
 
   // ---------------------------------------------------------------- the panel
-  let root = null, isOpen = false, wasPaused = false, mode = 'chest', tab = 'clothes', draft = defaultLook(), saved = null, note = '', noteBad = false;
+  let root = null, isOpen = false, mode = 'chest', tab = 'clothes', draft = defaultLook(), saved = null, note = '', noteBad = false;
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const TABS = { make: [['body', 'Body'], ['face', 'Face and hair'], ['clothes', 'Clothes']], chest: [['clothes', 'Clothes'], ['body', 'Body'], ['face', 'Face and hair']],
     shop: [['sale', 'For sale'], ['clothes', 'Your clothes']] };
@@ -262,7 +263,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu', 'keydown']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
     root.addEventListener('click', onClick);
     root.addEventListener('pointerdown', onDrag);
-    isOpen = true; wasPaused = state.paused; state.paused = true;
+    isOpen = true; pauseHold(state, 'char-ui', () => isOpen);
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     document.body.appendChild(root); render(true); idleStart();
     return true;
@@ -270,7 +271,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   function close(keep = false) {
     if (!isOpen) return;
     if (keep) wear();
-    isOpen = false; idleStop(); if (root) root.remove(); root = null; state.paused = wasPaused;
+    isOpen = false; idleStop(); if (root) root.remove(); root = null; pauseRelease(state, 'char-ui');
   }
   // Put the chosen look on: what you own of it (a try-on you did not buy goes back to what you wore).
   function wear() {

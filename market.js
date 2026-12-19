@@ -1,5 +1,6 @@
 // Tidewright market: the fish stall by the dock, the sell / upgrade / price-list panel, and sleeping in the hut.
 // createMarket({ scene, world, state, camera, boat }) -> { update(dt, player), open(), close(), isOpen, stall, price(item), todayMult(id) }
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { ALL_SPECIES, weightOf } from './sealife.js';
@@ -148,7 +149,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     if (sleeping) return;
     if (window.__tw && window.__tw.coophome && window.__tw.coophome.sleepGate('bed', sleep)) { close(); return; }   // co-op: everyone turns in first (coophome.js)
     sleeping = true; close();
-    const wasPaused = state.paused; state.paused = true;
+    pauseHold(state, 'market-sleep', () => sleeping);
     document.body.appendChild(fade); void fade.offsetWidth; fade.style.opacity = '1';
     setTimeout(() => {
       state.sleep();
@@ -156,7 +157,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
       card.style.opacity = '1';
       setTimeout(() => {
         card.style.opacity = '0'; fade.style.opacity = '0';
-        setTimeout(() => { fade.remove(); state.paused = wasPaused; sleeping = false; }, 900);
+        setTimeout(() => { fade.remove(); pauseRelease(state, 'market-sleep'); sleeping = false; }, 900);
       }, 1800);
     }, 800);
   }

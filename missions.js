@@ -22,6 +22,7 @@
 //
 // Saved compactly in state.g.town.m: { v, seed, day, act: [job], rep, done, earned, got: [reward ids], tags: {itemId: tag},
 // hist: [[day, title, pay]], bucket }. A job is a small object (see makeJob). About 1 to 2 KB with a full list.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { ALL_SPECIES, SPECIES, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
 import { LOOT_PRICES } from './catch.js';
@@ -627,15 +628,15 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) closeBoard(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
-  let unsub = null, wasPaused = false;
+  let unsub = null;
   function openBoard(boardId = 'gull') {
     if (isOpen) return; if (!boards[boardId]) return;
     at = boardId; isOpen = true; tab = 'board'; note = '';
-    wasPaused = state.paused; state.paused = true;
+    pauseHold(state, 'missions', () => isOpen);
     document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
-  function closeBoard() { if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused; if (unsub) { unsub(); unsub = null; } }
+  function closeBoard() { if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'missions'); if (unsub) { unsub(); unsub = null; } }
   function act(a, d) {
     if (a === 'close') return closeBoard();
     if (a === 'tab') { tab = d.tab; note = ''; return render(); }

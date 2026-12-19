@@ -91,6 +91,8 @@ import { createWhatsNew } from './whatsnew-ui.js';   // "What's new", once per v
 import { createTrailer } from './trailer.js';   // hidden ?trailer=1: set camera moves for recording (early: Esc stops it before the menu sees it)
 import { trailerWanted } from './trailer-rules.js';
 import { createFocusPause } from './focuspause.js';   // pause when the window loses focus (solo only)
+import { pauseHold, pauseRelease, pauseHolders } from './pause.js';   // the counted pause (Phase 14): holders take and give back their own hold
+import { followHostClock } from './coopclock-rules.js';   // a co-op guest's day and time follow the host's as one number
 import { createBench } from './bench.js';   // first launch: the graphics preset from a few seconds of frame times
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
@@ -342,7 +344,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.contests?.isOpen && !window.__tw?.regatta?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen && !window.__tw?.photo?.active && !window.__tw?.photoMode?.on });   // photocam.js: Esc lowers the camera first
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.contests?.isOpen && !window.__tw?.regatta?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen && !window.__tw?.travel?.busy && !market.sleeping && !window.__tw?.photo?.active && !window.__tw?.photoMode?.on });   // photocam.js: Esc lowers the camera first
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -573,6 +575,7 @@ const ownWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, headin
 // package is not here yet is fetched first; until then the game waits behind a plain cover (nothing runs or is drawn at home).
 // A home save (region 'home', origin 0) takes the same road as before: nothing moves and the boat goes where it was saved.
 let worldWait = 0, worldCover = null;
+const guestClock = { off: null };   // coopclock-rules.js: the whole days between a guest's calendar and the host's, fixed on joining
 function coverWorld(on) {
   if (on && !worldCover) { worldCover = document.createElement('div'); worldCover.setAttribute('role', 'status'); worldCover.style.cssText = 'position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:#0b1622;color:#cfe0ee;font:16px/1.4 system-ui,sans-serif'; document.body.appendChild(worldCover); }
   if (worldCover) { worldCover.textContent = on ? 'Loading the sea where you saved.' : ''; worldCover.style.display = on ? 'flex' : 'none'; }
@@ -584,8 +587,8 @@ function savedPlace(w) {
 function applyWorld() {
   const w = state.g.world, at = savedPlace(w), ticket = ++worldWait;
   if (regionLoader.ready(at.id)) { placeWorld(w, at); return; }
-  state.paused = true; coverWorld(true);
-  regionLoader.prefetch(at.id).then(() => { if (ticket !== worldWait) return; coverWorld(false); state.paused = false; placeWorld(w, at); });
+  pauseHold(state, 'world-load', () => ticket === worldWait); coverWorld(true);
+  regionLoader.prefetch(at.id).then(() => { if (ticket !== worldWait) return; coverWorld(false); pauseRelease(state, 'world-load'); placeWorld(w, at); });
 }
 function placeWorld(w, at) {
   try {
@@ -866,8 +869,9 @@ function step(dt) {
   // Boat: sailed from the helm; with nobody aboard her sails come down and she drifts to a stop.
   // Co-op clock: the host shares the time of day; guests follow it while in a session.
   // gt: the host's cat's-paw clock (ocean.gustShift), so a guest draws and feels the very paws the host does.
+  if (net.mode !== 'guest') guestClock.off = null;
   if (net.mode === 'host') sharedW.clock = { day: state.g.day, time: Math.round(state.g.time), gt: Math.round((t + ocean.gustShift) * 100) / 100 };
-  else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; }
+  else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc) followHostClock(state.g, hc, guestClock, DAY_SECONDS);
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // The moving origin (origin.js): on the open sea away from home, solo, not moored, the origin follows the boat (or the swimmer) in
   // 4096 m steps before anything moves this step. Off until the region loader (2.1) sets AUTO_SHIFT.on. Co-op too (4.1): every
@@ -1078,7 +1082,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, cold, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, frameBudget, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
-  regionLoader, get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
+  regionLoader, pauseHolders: () => pauseHolders(state), get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
 </html>

@@ -18,6 +18,7 @@ globalThis.document = stub();
 globalThis.KeyboardEvent = class { constructor(type, o) { Object.assign(this, o, { type }); } };
 const R = await import('../../photomode-rules.js');
 const { createPhotoMode } = await import('../../photomode.js');
+const { pauseHold } = await import('../../pause.js');   // the title's own hold, for the check that the title keeps the game paused
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
 const { ACTIONS } = await import('../../controls-settings.js');
@@ -127,7 +128,7 @@ net.mode = 'host'; S.paused = true;
 ok('F2 does nothing while the game is paused (the pause menu has a button)', !fire('keydown', { code: 'F2' }).stopped && !pm.on);
 S.paused = false; pm.enter('menu');
 ok('co-op: the sea keeps moving and the time stays the host\'s', pm.on && !pm.settings.still && pm.step(1 / 60) === 1 / 60 && (pm.set('hour', 3), near(state.hour(), 12)));
-menu.onTitle = true; pm.leave(); menu.onTitle = false;
+menu.onTitle = true; pauseHold(state, 'menu'); pm.leave(); menu.onTitle = false;   // (the title screen holds the pause itself: pause.js)
 ok('leaving under the title screen keeps the game paused', S.paused === true);
 S.paused = false; pm.enter('menu'); pm.leave();
 ok('opened from the pause menu, leaving goes back to it', menuOpened === 1 && !pm.on);

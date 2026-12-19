@@ -33,6 +33,7 @@
 // on the way to the screen (post.photo). When nothing needs it (aperture off, Natural, no exposure or vignette) the grade
 // goes straight to the screen as always. Costs while open: one extra full-screen pass (1 draw call, 1 triangle) and one depth
 // copy; nothing when closed. Saved in state.g.photoMode: the panel's last choices and the pictures saved (not the time).
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { isAction, keyLabel } from './controls-settings.js';
@@ -117,7 +118,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   const padIn = { fwd: 0, side: 0, up: 0, fast: false };   // the controller's flying, added to the keys' in step()
   let on = false, from = '', policy = policyFor('solo'), save = false, tipT = 0;
   const mine = { fov: 0, near: 0 };   // what place() last set, to see when camera.js changes the lens under us
-  const was = { paused: false, time: 0, fov: 60, near: 0.1, postOn: true, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), uw: 0, mix: 0 };
+  const was = { time: 0, fov: 60, near: 0.1, postOn: true, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), uw: 0, mix: 0 };
   const _dir = new THREE.Vector3(), _at = new THREE.Vector3(), _out = { x: 0, y: 0, z: 0 }, _v = new THREE.Vector3();
 
   // ---- the last pass (made once; the target follows the drawing buffer's size)
@@ -280,9 +281,9 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     Object.assign(S, { still: policy.still && d.still, roll: 0, exposure: d.exposure, fstop: d.fstop, filter: d.filter, vignette: d.vignette, hour: state.hour() });
     if (photo && photo.active && photo.lower) photo.lower();   // the camera in hand and the glasses give the lens back first
     if (birding && birding.active && birding.close) birding.close();
-    was.paused = !!state.paused; was.time = state.g.time; was.fov = camera.fov; was.near = camera.near; was.uw = SHARED.uw.value.x; was.mix = SHARED.diveMix.value;
+    was.time = state.g.time; was.fov = camera.fov; was.near = camera.near; was.uw = SHARED.uw.value.x; was.mix = SHARED.diveMix.value;
     was.pos.copy(camera.position); was.quat.copy(camera.quaternion); mine.fov = mine.near = 0;
-    state.paused = true;
+    pauseHold(state, 'photomode', () => on);
     try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch (e) { /* no pointer lock */ }
     F.pos.x = camera.position.x; F.pos.y = camera.position.y; F.pos.z = camera.position.z; F.vel.x = F.vel.y = F.vel.z = 0;
     Object.assign(F.anchor, F.pos);
@@ -302,7 +303,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     if (post) { hook.on = false; if (post.photo === hook) post.photo = null; post.enabled = was.postOn; }
     if (rt) { rt.dispose(); rt = null; hook.target = null; }
     if (policy.time) state.g.time = was.time;   // the time of day was for the picture only
-    if (!(menu && menu.onTitle)) state.paused = was.paused;   // (the title, if something showed it meanwhile, keeps the game paused)
+    pauseRelease(state, 'photomode');   // (the title or a menu, if something showed it meanwhile, keeps its own hold)
     camera.fov = was.fov; camera.near = was.near; camera.updateProjectionMatrix();
     camera.position.copy(was.pos); camera.quaternion.copy(was.quat); SHARED.uw.value.x = was.uw; SHARED.diveMix.value = was.mix;   // camera.js takes it from here next frame
     held.clear(); if (keys) keys.clear(); if (pressed) pressed.clear(); drag.on = false; padIn.fwd = padIn.side = padIn.up = 0; padIn.fast = false;

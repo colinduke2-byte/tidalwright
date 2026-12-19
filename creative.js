@@ -12,6 +12,7 @@
 // (weather.js's own switch for a forced kind, the same one its tests use). In a friend's game the host's clock and weather rule,
 // so a guest's panel says so and changes nothing there. The save field is the mode record: state.g.mode = { id: 'creative',
 // wx (a CREATIVE.weather kind), freeze (0 | 1), unlocked (0 | 1) }.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { CREATIVE, CREATIVE_SAVE_KEY } from './modes.js';
 import { UPGRADES as PLAYER_UPGRADES } from './state.js';
 import { TIERS, UPGRADES as PARTS, UP_KEYS, LOOKS, cleanYard } from './shipyard.js';
@@ -160,11 +161,11 @@ export function createCreative({ state, modes, menu = null, weather = null, net 
     root.addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b) act(b); else if (e.target === root) close(); });
     root.addEventListener('input', (e) => { if (e.target.dataset.act === 'slide') { const r = setHour(+e.target.value); status = r.ok ? r.text : r.reason; const n = root.querySelector('.twcr-note[role=status]'); if (n) n.textContent = status; } });
     for (const ev of ['pointerdown', 'mousedown', 'wheel', 'keydown']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' ? true : undefined });
-    isOpen = true; wasPaused = state.paused; state.paused = true; document.body.appendChild(root); render();
+    isOpen = true; wasPaused = state.paused; pauseHold(state, 'creative', () => isOpen); document.body.appendChild(root); render();
     const f = root.querySelector('button'); if (f) f.focus();
     return true;
   }
-  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; state.paused = wasPaused; if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
+  function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; pauseRelease(state, 'creative'); if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (!isOpen) return; if (e.code === 'Escape') { if (!e.repeat) close(); e.preventDefault(); } e.stopImmediatePropagation(); }, true);
 
   // ---- the menus: the sandbox's own Continue on the title screen, and Sandbox in the pause menu

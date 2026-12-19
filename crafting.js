@@ -22,6 +22,7 @@
 //   crafting.have(matId) / addMaterial(id, n) / buy(matId)
 //   crafting.setPriceSource(fn)           fn(matId, basePrice) -> coins: the economy agent's prices (economy.js), when it lands
 // Save: state.g.craft = { v, stock: { matId: n }, made: { recipeId: n } } (normalizeCraft fills in an old save).
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { TACKLE_BY, NET_BY, normalizeTackle, addItem as addTackle, gearOf } from './tackle.js';
 import { FLY_BY, normalizeFly } from './fly-rules.js';
 import { TUNE as ACT_TUNE, ensure as ensureActivities, FIND } from './activities.js';
@@ -307,7 +308,7 @@ export function createCrafting({ state, player = null, home = null, market = nul
   state.addInteractable(bench);
 
   // ---- the panel
-  let root = null, panel = null, isOpen = false, wasPaused = false, tab = 'lures', note = '', noteBad = false, unsub = null;
+  let root = null, panel = null, isOpen = false, tab = 'lures', note = '', noteBad = false, unsub = null;
   function build() {
     if (root || typeof document === 'undefined') return;
     const st = document.createElement('style'); st.textContent = UI_SCALE_CSS + scalePx(CSS); document.head.appendChild(st);
@@ -326,13 +327,13 @@ export function createCrafting({ state, player = null, home = null, market = nul
     build(); if (!root) return false;
     if (isOpen) close();
     normalizeCraft(G()); if (t && GROUPS.some(([id]) => id === t) || t === 'supplies') tab = t;
-    note = ''; noteBad = false; isOpen = true; wasPaused = state.paused; state.paused = true;
+    note = ''; noteBad = false; isOpen = true; pauseHold(state, 'crafting', () => isOpen);
     document.body.appendChild(root); render();
     unsub = state.on ? state.on('change', () => { if (isOpen) render(); }) : null;
     return true;
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused;
+    if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'crafting');
     if (typeof unsub === 'function') unsub(); unsub = null;
   }
   function matLine(R) {

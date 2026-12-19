@@ -46,6 +46,7 @@
 // a guest looks in, hands the animals in its carrying box to the host's carer, puts its live fish in the host's tank (they
 // become the host's), and releases a ready animal (the thanks are the releaser's). The takings stay the host's. Randomness uses its own seeded generator, never
 // Math.random, so nothing else in the game draws different numbers because of this file. Nothing allocates per frame.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
@@ -1396,14 +1397,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // Panels: the care pen and the aquarium (pause the game while open; Esc or E closes)
   // ===========================================================================================
   let panel = null, panelKind = '', panelNote = '', panelSt = 'home';   // panelSt: which pen the pen panel shows
-  function closePanel() { if (!panel) return; panel.remove(); panel = null; panelKind = ''; panelNote = ''; state.paused = false; }
+  function closePanel() { if (!panel) return; panel.remove(); panel = null; panelKind = ''; panelNote = ''; pauseRelease(state, 'wildlife-panel'); }
   function showPanel(kind) {
     panelKind = kind;
     if (!panel) {
       panel = document.createElement('div'); panel.className = 'twl-pan';
       panel.addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (b) panelAct(b.dataset.a, +b.dataset.i); else if (e.target === panel) closePanel(); });
       for (const ev of ['pointerdown', 'mousedown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
-      document.body.appendChild(panel); state.paused = true;
+      document.body.appendChild(panel); pauseHold(state, 'wildlife-panel', () => !!panel);
       try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* no pointer lock */ }
     }
     panel.innerHTML = `<section class="twl-in" role="dialog" aria-modal="true" aria-label="${kind === 'pen' ? (panelSt === 'kelp' ? 'The seal pen' : 'The care pen') : 'The aquarium'}">${kind === 'pen' ? penHTML() : aqHTML()}`

@@ -23,6 +23,7 @@
 // Without economy.js: a good's price is GOODS[id].price times MARKETS (cheap / dear by island), and only the goods that
 // map onto a building material (GOODS[id].mat, home.js) can change hands, through home.addMaterial.
 // Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units } } } }.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { GOOD as ECON_GOOD } from './economy.js';
@@ -543,7 +544,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
 
   // ───────── hail: the prompt, the panel, trade and jobs ─────────
   const stats = { near: 0, far: 0, built: 0, triangles: 0 };
-  let open = -1, note = '', noteBad = false, wasPaused = false, root = null, panel = null, hailTimer = 0;
+  let open = -1, note = '', noteBad = false, root = null, panel = null, hailTimer = 0;
   const pPos = () => (player && (player.mode === 'helm' || player.mode === 'crew') && boat ? boat.position : player ? player.position : null);
   function nearest() {
     const p = pPos(); if (!p) return -1; let best = -1, bd = HAIL.r;
@@ -660,7 +661,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   }
   function hail(i) {
     if (open >= 0 || !V[i]) return false;
-    ensurePanel(); open = i; note = ''; noteBad = false; wasPaused = state.paused; state.paused = true;
+    ensurePanel(); open = i; note = ''; noteBad = false; pauseHold(state, 'traders', () => open >= 0);
     if (mode() === 'guest') {   // tell the host, and again every few seconds while the panel is open (the panel pauses this player's own game, not the host's ships)
       const tellHost = () => { if (open !== i || mode() !== 'guest') { clearInterval(hailTimer); hailTimer = 0; return; } const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request('trh', { s: i }); } catch (e) { /* the host may be gone */ } };
       tellHost(); clearInterval(hailTimer); hailTimer = setInterval(tellHost, 5000);
@@ -669,7 +670,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     return true;
   }
   function close() {
-    if (open < 0) return; const D = V[open].D; open = -1; if (root) root.remove(); state.paused = wasPaused; if (hailTimer) { clearInterval(hailTimer); hailTimer = 0; }
+    if (open < 0) return; const D = V[open].D; open = -1; if (root) root.remove(); pauseRelease(state, 'traders'); if (hailTimer) { clearInterval(hailTimer); hailTimer = 0; }
     say(`<b>${esc(D.captain)}</b><br><span>"${esc(D.part)}"</span>`, 6);
   }
   function act(a, d = {}) {

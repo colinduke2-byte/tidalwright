@@ -35,6 +35,7 @@
 // Save: state.g.travel = { v: 1, routes: { 'a~b': { km, sec, n } }, at, from, leg: { d, s } | null, hands: [], payDay, earnMark }.
 // The hands themselves are on the roster (state.g.roster). An older save that kept them in state.g.travel.hands [{ id, type,
 // job }] is moved onto the roster when it loads (migrateHands). A save without state.g.travel starts with no routes and no hands.
+import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel rules
 import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
 import { getRoster, MAST_STATIONS } from './roster.js';
@@ -442,7 +443,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     let el = null, busy = false;
     function show(work, { hold = 2400 } = {}) {
       if (busy) return; busy = true;
-      const wasPaused = state.paused; state.paused = true;
+      pauseHold(state, 'travel-card', () => busy);
       el = document.createElement('div'); el.className = 'twv-fade';
       el.innerHTML = '<div class="twv-card"></div>'; document.body.appendChild(el);
       void el.offsetWidth; el.style.opacity = '1';
@@ -452,7 +453,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
         c.style.opacity = '1';
         setTimeout(() => {
           c.style.opacity = '0'; el.style.opacity = '0';
-          setTimeout(() => { el.remove(); el = null; state.paused = wasPaused; busy = false; }, 700);
+          setTimeout(() => { el.remove(); el = null; busy = false; pauseRelease(state, 'travel-card'); }, 700);
         }, hold + 500 * res.lines.length);
       }, 700);
     }
@@ -615,7 +616,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   const root = document.createElement('div'); root.className = 'twv-root';
   root.innerHTML = '<div class="twv-panel" role="dialog" aria-label="Travel and crew"></div>';
   const panel = root.firstChild;
-  let isOpen = false, tab = 'here', siteId = null, note = '', bad = false, wasPaused = false;
+  let isOpen = false, tab = 'here', siteId = null, note = '', bad = false;
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (!b) return; act(b.dataset.act, b.dataset); });
   window.addEventListener('keydown', (e) => {
@@ -628,10 +629,10 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     if (card.busy) return;
     siteId = site || (outposts && (outposts.siteNear(player.position.x, player.position.z) || outposts.siteNear(boat.position.x, boat.position.z) || {}).id) || null;
     tab = t0 || (siteId ? 'here' : 'skipper'); note = ''; bad = false;
-    if (!isOpen) { isOpen = true; wasPaused = state.paused; state.paused = true; document.body.appendChild(root); }
+    if (!isOpen) { isOpen = true; pauseHold(state, 'travel', () => isOpen); document.body.appendChild(root); }
     render();
   }
-  function close() { if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused; }
+  function close() { if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'travel'); }
   if (outposts) outposts.onOpen = (id) => open('here', id);
   // the pause menu: "Travel and crew" (not on the title screen)
   const extra = { label: 'Travel and crew', sub: 'Skipper, fast travel, hired hands, outposts', run: () => { if (menu.close) menu.close(); setTimeout(() => open(), 0); } };
