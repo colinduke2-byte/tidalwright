@@ -56,6 +56,11 @@ const HELM_IDLE = 2.0, HELM_SAILING = 0.8;   // drift back behind the boat after
 // so a hard turn holds near 12 degrees and a gentle one is as before (feel, Phase 14).
 const HELM_FOLLOW = 1.6, HELM_LAG = 0.17, HELM_LAG_K = 6, HELM_TURN = 0.12;   // HELM_TURN: rad/s of turn that counts as turning
 const GROUND_CLEAR = 0.55, WATER_CLEAR = 0.6, MIN_BOOM = 2.2;
+// A jolt (cam.nudge(k), k 0..1): the hull striking rock or the bottom gives the view a short damped shake about its own axes,
+// at most JOLT_RAD of pitch (a third of it in roll), JOLT_HZ, fading over about JOLT_T s. The lens does not move, so it never
+// goes into the ground or the water. Off for players who ask the system for reduced motion.
+const JOLT_RAD = 0.022, JOLT_HZ = 9, JOLT_T = 0.13;
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Looking up: the boom's scale at UP_MIN (helm, on foot, swimming; at the helm never nearer than UP_HULL m past her ends), how
 // far the look point rises at UP_MIN (m; the helm's times the boat's scale), the camera's height over the deck or the dock
 // under the player's feet, and the hard floors under the eased one (m over the sea and the ground).
@@ -115,6 +120,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
   let zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let helmHead = boat.heading;   // her heading at the last update (how fast she turns)
+  let jolt = 0, joltT = 9;   // cam.nudge: the shake's size (rad) and its age (s)
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
   // dive rig
   const base = new THREE.Vector3(), dOrigin = new THREE.Vector3(), dCam = new THREE.Vector3(), dDir = new THREE.Vector3(), dRight = new THREE.Vector3(),
@@ -664,6 +670,10 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
         p.lerp(deckEye, e); dTmp2.copy(lt).lerp(deckLook, e); camera.lookAt(dTmp2);
       } else camera.lookAt(lt);
     }
+    if (jolt > 0) {   // cam.nudge: a damped shake about the view's own axes
+      joltT += dt; const a = jolt * Math.exp(-joltT / JOLT_T), w = Math.sin(2 * Math.PI * JOLT_HZ * joltT);
+      if (a < 1e-4) jolt = 0; else { camera.rotateX(a * w); camera.rotateZ(a * 0.35 * Math.cos(2 * Math.PI * JOLT_HZ * 0.8 * joltT)); }
+    }
     // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
     const model = player.model;
     if (model) {
@@ -733,6 +743,10 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     look, turn, pointerAt,                              // input functions (also what the event handlers call)
     /** Turn the on-foot view by d radians without counting as the player looking around (the deck turning under a crew member). */
     addYaw(d) { if (player.mode !== 'helm') camYaw = followYaw = wrap(camYaw + d); },
+    /** A short jolt of the view (k 0..1: a light knock .. a hard grounding), for the hull striking something. The bigger of a
+     *  running jolt and the new one wins. Nothing with reduced motion asked for. */
+    nudge(k = 0.5) { const a = JOLT_RAD * clamp(Number(k) || 0, 0, 1); if (a <= 0 || reducedMotion()) return; const now = jolt * Math.exp(-joltT / JOLT_T); if (a > now) { jolt = a; joltT = 0; } },
+    get jolt() { return jolt > 0 ? jolt * Math.exp(-joltT / JOLT_T) : 0; },   // the shake's size now (rad; tests)
     get sensitivity() { return opts.sens; }, set sensitivity(v) { opts.sens = clamp(Number(v) || 1, 0.2, 3); saveOpts(); syncRows(); },
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },
     /** A controller is in use (gamepad.js): the crosshair shows and aims, a trigger does not capture the mouse. */

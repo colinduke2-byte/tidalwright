@@ -78,7 +78,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     say(text, clock);
     try { if (h.cause === 'storm') { sfx.hit(0.5); if (a.sail >= 4) sfx.rip(); } else sfx.hit(clamp(h.knots / 12, 0.15, 1)); } catch (e) { /* sound is a nicety */ }
     touchCool = 6;
-    state.emit('change'); lastHit = { cause: h.cause, place, hull: a.hull, sail: a.sail, holes: h.holes, fray: h.fray, text, was, t: clock };
+    state.emit('change'); lastHit = { cause: h.cause, knots: h.knots, place, hull: a.hull, sail: a.sail, holes: h.holes, fray: h.fray, text, was, t: clock };
     return text;
   }
   let lastHit = null, clock = 0;
