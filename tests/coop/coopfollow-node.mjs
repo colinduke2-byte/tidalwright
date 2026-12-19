@@ -81,6 +81,7 @@ globalThis.localStorage ??= { getItem: (k) => (store.has(k) ? store.get(k) : nul
   {
     const T = startClimb('sloop', -1, 0.5);
     ok('a: a swimmer on her far side is taken round to her ladder', T && T.path && T.path.filter((p) => p.w).length >= 3, T && T.path ? T.path.length : null);
+    ok('a: and is told so, and how to let go', P.message === 'You swim along her side to the ladder. Move to let go.', P.message);
     R.step(); R.step();
     R.keysTo(['KeyW']); R.step(); R.keysTo();
     ok('a: a move key on the swim to her ladder lets go: no scripted move, swimming', !!T && !st.transit && P.mode === 'swim', { mode: P.mode, tr: !!st.transit });

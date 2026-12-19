@@ -534,6 +534,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   };
   const boardKind = (P) => (P.kind === 'roll' ? 'climb' : 'ladder');
   const ALONG = 3;   // m/s: hand over hand along her side to the ladder (the plain climb's swim in is 4)
+  const SWIM_ALONG = 'You swim along her side to the ladder. Move to let go.';
   function startPath(toMode, R, kind, opts = {}) {
     const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = 0.55;
     for (let i = 1; i < pts.length; i++) {
@@ -617,6 +618,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const onLadder = R.pts.some((p, i) => i > 0 && p.u < BOARD.U.top - 1e-6);
     const T = startPath(toMode, R, onLadder || wet ? boardKind(R.P) : 'hop');
     if (wet) ring(position.x, position.z, player._t, 0.3, 1.3, 0.8);
+    if (wet && R.pts.filter((p) => p.w).length > 2) player.say(SWIM_ALONG, player._t);   // a swim along her first: say so, and how to let go
     return T;
   }
 
