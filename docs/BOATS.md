@@ -172,6 +172,10 @@ Each boat has five kinds of slot. A part fits only a slot of its kind and size (
 have more and bigger slots. Parts move between your boats at the shipyard (refit costs a little labour), so buying a
 new boat does not throw your upgrades away.
 
+The yard's slot meter shows, for each kind, only as many slots as there are parts of that kind made for the boat
+(shipyard.js `slotShown`, Phase 14 B2-08): the brig and the barque have more slots than parts yet, and the empty pips
+never filled. Fitting still counts the boat's real slots, so ship-only parts added later show their slots at once.
+
 - Hull: keel and ballast, rudder, copper bottom, bilge pump, ice-strengthened bow, fenders.
 - Rig: sail cloth, extra sails (topsails, staysails, spinnaker, gennaker), winches, self-tailing winches, roller
   reefing, wind vane steering.
