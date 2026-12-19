@@ -85,7 +85,7 @@ const Y = await h.ev(async ([door, slip]) => {
   const p = tw.player.position, n = tw.state.nearestInteractable(p.x, p.z); if (!n) return { id: null };
   n.use();
   const r = { id: n.id, oi, open: tw.yard.isOpen, title: document.querySelector('.twy-head b')?.textContent, outrigger: /Reef outrigger/.test(document.querySelector('.twy-body')?.textContent || '') };
-  const b = document.querySelector(`.twy-body [data-act="tier"][data-i="${oi}"]`); r.button = !!b; if (b) b.click();
+  const b = document.querySelector(`.twy-body [data-act="tier"][data-i="${oi}"]`); r.button = !!b; if (b) { b.click(); document.querySelector(`.twy-body [data-act="tier"][data-i="${oi}"]`)?.click(); }   // (a boat asks twice: Phase 14 shops)
   r.tier = tw.yard.spec().tier; r.note = document.querySelector('.twy-note, .twm-note')?.textContent || '';
   tw.yard.close(); tw.advance(0.2); return r;
 }, [plan.shed.door, plan.shed.slip]);

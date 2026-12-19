@@ -93,6 +93,7 @@ const R = await h.ev(async () => {
   const m0 = S.g.money;
   if (Yd.open({ x: B.position.x, z: B.position.z, r: 120, name: 'Gullhaven' })) {
     const btn = document.querySelector('[data-act="used-buy"]'); out.buyBtn = !!btn; if (btn) btn.click(); T.advance(0.05);
+    const again = document.querySelector('[data-act="used-buy"]'); out.confirmAsked = !!again && again.classList.contains('sh-confirm') && !Yd.record.owned.includes(sk); if (again) again.click(); T.advance(0.05);   // Phase 14: a boat of thousands asks twice
     out.buyNote = (document.querySelector('.twy-note') || {}).textContent || '';
     out.bought = { owned: Yd.record.owned.includes(sk), name: Yd.record.fleet[sk] && Yd.record.fleet[sk].name, wear: Yd.record.fleet[sk] && { ...Yd.record.fleet[sk].wear }, paid: m0 - S.g.money, price: UB.priceOf(UB.USED_BY_ID.bracken, SY.TIERS[sk].price) };
     // ordinary repair cannot clear the fault's wear
@@ -156,7 +157,7 @@ ok(R.keelCt.ok && R.keelCt.lee1 < R.keelCt.lee0, 'the keel shoe on the cutter: l
 ok(R.contestLive && R.rel === 9.2, 'a 9.2 kg fish released in the contest water is noted for the prize', { live: R.contestLive, rel: R.rel });
 ok(R.offerDay > 0 && R.offer === 'bracken', 'Demelza\'s skiff comes up for sale', { day: R.offerDay, offer: R.offer });
 ok(R.homeCard, 'at the home dock the card says she is at Gullhaven, with no Buy button');
-ok(R.buyBtn && R.bought.owned && R.bought.name === 'Bracken' && R.bought.paid === R.bought.price && R.bought.wear.hull === 30, 'bought at Gullhaven: hers, named, at the listed price, with her wear', { ...R.bought, note: R.buyNote });
+ok(R.buyBtn && R.confirmAsked && R.bought.owned && R.bought.name === 'Bracken' && R.bought.paid === R.bought.price && R.bought.wear.hull === 30, 'bought at Gullhaven: hers, named, at the listed price, with her wear', { ...R.bought, note: R.buyNote });
 ok(R.repair.hull === 30 && /fault/.test(R.repair.why), 'an ordinary repair leaves the fault\'s wear', R.repair);
 ok(R.fixBtn && R.fixed.hull === 0 && !R.fixed.fault, 'Piran fixes the oarlock and the wear goes', R.fixed);
 ok(R.offerAfter !== 'bracken', 'she is not offered again', R.offerAfter);

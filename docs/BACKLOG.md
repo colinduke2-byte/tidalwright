@@ -4090,3 +4090,24 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 - SH-04 drysuit: two presses. SH-17/SH-20: the trader panel names goods as the counters do, in shop rows. SH-19: prices seen as a table.
 - B2-08: the yard's slot meter shows only the slots parts can fill (shipyard.js `slotShown`).
 - Left: SH-16 (a model at the island counters) — see the report.
+## Phase 14: shops review, group C (wip/p14-shopsC): shipyard panel, chandlery, bench, tackle
+- SH-04: a purchase of 500 coins or more at the shipyard asks twice (shop-ui.js `createConfirm`): boats (new and Piran's second-hand
+  boats), boat parts and the sail and hold upgrades. The button turns into "Confirm: N coins", the note says what it costs, and
+  changing tab, buying something else or closing disarms it. Paint is tried first: a colour you have not paid for is drawn on the
+  boat (`lookPreview` in `update`, never sent to guests), with Buy and Put it back on the card; the second press pays. Owned
+  colours still switch at once. Only the panel asks: `buyTier`, `buyUp` and the rest of the API are as they were.
+- SH-06 and SH-11 in the shipyard: every card has the price column and a Buy button from shop-ui.js (`priceCell`, `buyButton`); a
+  price you cannot pay is dim with "You need N more" and the button is off. A part with no free slot is off too. Repair reads
+  "Repair for N", the kit "Buy a kit". `[` and `]` change tab as in the market.
+- SH-15: Elowen's chandlery has tabs (Tackle, Boat, Building, Fly fishing, Birds, Lamps) and a Tackle tab with bait and the basic
+  lures at the market's prices (tackle.js `sold` has `'gull'` on 16 lines; `tackle.buy(id, 'gull')`). The dearest lures stay at the
+  Key. Every shelf (town.js, home.js, fly.js, birding.js, nightfish.js, damage.js) writes its rows with chandlery-ui.js `chandRow`,
+  and the bench's Supplies tab too: name, "You have N", price (with what is missing) and Buy; the 650-coin scope and reflector lamp
+  ask twice.
+- SH-22: buying bait or a lure no longer puts it on the line (Use does that); a lure held three times shows "3 of 3" and Buy is off.
+- SH-14: the two kinds of repair kit now say the other exists (shipyard card, market Kits tab, chandlery). Merging or renaming them
+  is the player's call.
+- Tests: `tests/shops/p14-shopsc-node.mjs`, `tests/shops/p14-shopsc-browser.mjs`. Three older browser tests follow the chandlery's tabs
+  (`damage/shop.mjs`, `home/browser.mjs`, `p14/fullrun-steps.mjs` click the Boat or Building tab first; `ui/panels-fit.mjs` lists the tabs).
+- Not done: SH-21 pictures (own task); SH-25 walk-away distances (market 5 m, shipyard 6 m); the chandlery does not list the bench's
+  craft supplies (a different list: they stay on the bench's Supplies tab).
