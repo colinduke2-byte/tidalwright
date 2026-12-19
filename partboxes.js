@@ -16,8 +16,9 @@
 //   deckAt(deck, x, z)      the walked height at (x, z) (the catamaran's hull decks included: deck.hulls)
 import * as THREE from 'three';
 
-// The tags of what stands on deck and is walked round. p2*: parts2.js; livewell, icebox: ship.js; ketchcasks: ketch.js.
-export const PART_TAGS = ['p2chair', 'p2storm', 'p2bait', 'p2casks', 'p2seaanchor', 'p2logline', 'p2chrono', 'p2hold', 'livewell', 'icebox', 'ketchcasks'];
+// The tags of what stands on deck and is walked round. p2*: parts2.js; livewell, icebox: ship.js; ketchcasks: ketch.js;
+// helmwheel: the ships' standing wheel, its standard and the barrel box at its foot (helmseats.js; the brigantine and the barque).
+export const PART_TAGS = ['p2chair', 'p2storm', 'p2bait', 'p2casks', 'p2seaanchor', 'p2logline', 'p2chrono', 'p2hold', 'livewell', 'icebox', 'ketchcasks', 'helmwheel'];
 const TAGS = new Set(PART_TAGS);
 export const BOX = {
   cell: 0.1,      // m: the grid the parts' footprints and the walk search use
