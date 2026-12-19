@@ -58,6 +58,7 @@ hitch you notice.
 ## Phase 15: the mangrove delta
 - A vast river delta with mangrove mazes, crocodiles, stilt villages and river trade.
 - Rowing and poling, shallow-draft boats, and tide that rules the channels.
+- Fish behaviour and movement, in every region: more lifelike swimming (body bends, turns, bursts and glides), schools that split and re-form, fish that feed, rest, hide and patrol, react to divers, boats and predators, and predators that really hunt (bait balls, ambush from cover). A hooked fish fights to match what you see it do.
 
 ## Phase 16: the deep ocean crossing
 - Seamounts in mid-ocean, the abyss seen from a submersible or a deep cage, and giant squid legends.
