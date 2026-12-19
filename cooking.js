@@ -299,6 +299,8 @@ export function learnFrom(c, personId) {
   for (const r of taughtBy(personId)) if (!c.known.includes(r.id)) { c.known.push(r.id); out.push(r); }
   return out;
 }
+// The fire tab's words (cook panel at a fire).
+export const FIRE_TEXT = { tab: 'Campfire', early: 'The fire crackles. It is too early to settle in: come back after dusk.', hint: '', story: 'Listen to a story by the fire', sleep: 'Sleep by the fire' };
 export const canCookAt = (recipe, station) => !!STATIONS[station] && STATIONS[station].makes.includes(recipe.where);
 
 // ═════════════════════════════ the order posters (phase6-home-market.md section B) ═════════════════════════════
@@ -629,7 +631,7 @@ export function installFreshness(state) {
 }
 
 // ═════════════════════════════ the game: panels, stations, buffs ═════════════════════════════
-export function createCooking({ state, player, world, market, town, danger, home, yard, camera } = {}) {
+export function createCooking({ state, player, world, market, town, danger, home, yard, camera, activities } = {}) {
   const C = () => { const c = cleanCook(state.g.cook); state.g.cook = c; return c; };
   const now = () => nowOf(state.g);
   const homeHas = (k) => { const H = home || window.__tw?.home; if (H && typeof H.has === 'function') return (HOME_IDS[k] || [k]).some((id) => { try { return !!H.has(id); } catch (e) { return false; } }); return !!HOME_STUB[k]; };
@@ -715,14 +717,15 @@ export function createCooking({ state, player, world, market, town, danger, home
     e.stopImmediatePropagation();
   }, true);
 
-  /** Open the panel. kind: 'station' (with station: grill | stove | campfire | home | smoker) or 'quay' (Gullhaven). */
-  function open(kind, station) {
+  /** Open the panel. kind: 'station' (with station: grill | stove | campfire | home | smoker) or 'quay' (Gullhaven).
+   *  opts.fire: opened at a fire (the Driftwood Key fire, a beach fire): the panel adds the fire tab, with the night's story and sleep. */
+  function open(kind, station, opts = {}) {
     if (isOpen) close();
     // Phase 13 (2.5): 'racks' (Ravenhithe's drying racks) is a station that only dries, as 'smoker' (the smokehouse there too) only smokes
-    ctx = { kind, station, smoker: station === 'smoker' || (station === 'home' && homeHas('smokehouse')), rack: station === 'racks' || (station === 'home' && homeHas('rack')) };
+    ctx = { kind, station, at: station, fire: !!(opts && opts.fire), aboard: !!(opts && opts.aboard), smoker: station === 'smoker' || (station === 'home' && homeHas('smokehouse')), rack: station === 'racks' || (station === 'home' && homeHas('rack')) };
     if (station === 'smoker' || station === 'racks') ctx.station = null;
     if (station === 'racks') ctx.title = 'The drying racks';
-    tab = kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : 'cook'; note = ''; noteBad = false; sel = null;
+    tab = kind === 'quay' ? 'sell' : station === 'smoker' || station === 'racks' ? 'keep' : ctx.fire && fireHooks() && fireHooks().evening() ? 'fire' : 'cook'; note = ''; noteBad = false; sel = null;
     isOpen = true; wasPaused = state.paused; state.paused = true;
     shown = ''; document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen && !cookRun) render(); });
@@ -732,6 +735,8 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (!isOpen) return; isOpen = false; root.remove(); state.paused = wasPaused; if (cookRun) { cancelAnimationFrame(cookRun.raf); cookRun = null; }
     if (unsub) { unsub(); unsub = null; }
   }
+  // the fire's own doings (activities.js api.fire): the night's story and sleep
+  const fireHooks = () => { const A = activities || window.__tw?.activities; return A && A.fire ? A.fire : null; };
   const items = () => [...state.g.bag, ...(boatNear() ? state.g.hold : [])];
   const boatNear = () => { if (!ctx) return false; if (ctx.kind === 'station' && ctx.station !== 'home' && ctx.station !== 'campfire' && ctx.station !== 'hearth') return true; const b = window.__tw?.boat, p = player && player.position; return !!(b && p && Math.hypot(b.position.x - p.x, b.position.z - p.z) < 40); };
   const setNote = (t, bad = false) => { note = t; noteBad = bad; };
@@ -760,6 +765,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (a === 'claim') { const t = registerClaim(c); if (t) { state.addMoney(t); setNote(`The scientist pays ${fmt(t)} for your records.`); state.save(); } else setNote('There are no new records to hand in.', true); return render(); }
     if (a === 'learn') { const r = RECIPE_BY[d.id], cost = COOK.teach[r.str]; if (state.g.money < cost) setNote(`Not enough money: learning it costs ${fmt(cost)}.`, true); else { state.addMoney(-cost); c.known.push(r.id); setNote(`${r.name} is in your cookbook now.`); state.save(); } return render(); }
     if (a === 'try') return tryNew();
+    if (a === 'fire-story' || a === 'fire-sleep') { const F = fireHooks(); if (!F) return render(); close(); if (a === 'fire-story') F.story(); else say(F.sleep().text); return; }   // the story is told and the night passes out of the panel
   }
 
   // ---- cooking: pick a recipe, watch the bar, take it off ----
@@ -909,11 +915,12 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (!isOpen) return;
     const c = C(), q = ctx.kind === 'quay';
     const tabs = q ? [['sell', 'Sell'], ['buy', 'Buy'], ['orders', 'Orders'], ['barter', 'Barter'], ['register', 'Catch register'], ['recipes', 'Recipes'], ['dishes', 'Your dishes']]
-      : [['cook', 'Cook'], ['dishes', 'Your dishes'], ['keep', 'Keep fresh'], ['trim', 'Other uses'], ['book', 'Cookbook']];
+      : [...(ctx.fire && fireHooks() ? [['fire', FIRE_TEXT.tab]] : []), ['cook', 'Cook'], ['dishes', 'Your dishes'], ['keep', 'Keep fresh'], ['trim', 'Other uses'], ['book', 'Cookbook']];
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const title = q ? 'Quay market, Gullhaven' : ctx.station ? STATIONS[ctx.station].name : ctx.title || 'The smoker';
     let body = '';
     if (cookRun) body = renderBar();
+    else if (tab === 'fire') body = renderFire(c);
     else if (tab === 'cook') body = renderCook(c); else if (tab === 'dishes') body = renderDishes(c, q); else if (tab === 'keep') body = renderKeep(c);
     else if (tab === 'trim') body = renderTrim(c); else if (tab === 'book') body = renderBook(c, false); else if (tab === 'recipes') body = renderBook(c, true);
     else if (tab === 'sell') body = renderSell(c); else if (tab === 'buy') body = renderBuy(c, 'gull'); else if (tab === 'orders') body = renderOrders(c);
@@ -953,6 +960,14 @@ export function createCooking({ state, player, world, market, town, danger, home
       h += '</div><div class="twm-foot"><span></span><button data-act="try">Try it</button></div>';
     }
     return h;
+  }
+  // the fire tab (Phase 14, A-01): after dusk, a story once a night and sleep till morning
+  function renderFire() {
+    const F = fireHooks(); if (!F) return '';
+    if (!F.evening()) return `<p class="twm-hint top">${esc(FIRE_TEXT.early)}</p>`;
+    let h = `${FIRE_TEXT.hint ? `<p class="twm-hint top">${esc(FIRE_TEXT.hint)}</p>` : ''}<div class="twm-foot">`;
+    if (!F.heard()) h += `<button class="go" data-act="fire-story">${esc(FIRE_TEXT.story)}</button>`;
+    return h + `<button data-act="fire-sleep">${esc(FIRE_TEXT.sleep)}</button></div>`;
   }
   const speciesWords = (ids) => lowerName((BY_ID.get(ids[0]) || { name: ids[0] }).name);
   function renderDishes(c, q) {
@@ -1053,7 +1068,7 @@ export function createCooking({ state, player, world, market, town, danger, home
 
   // ---- places ----
   // Driftwood Key: the campfire (and the home kitchen while home.has('kitchen'))
-  if (world && world.fire) state.addInteractable({ id: 'cook-fire', x: world.fire.x, z: world.fire.z, r: 2.6, label: homeHas('kitchen') ? 'E cook at home' : 'E cook at the campfire', use: () => open('station', homeHas('kitchen') ? 'home' : 'campfire') });
+  if (world && world.fire) state.addInteractable({ id: 'cook-fire', x: world.fire.x, z: world.fire.z, r: 2.6, label: homeHas('kitchen') ? 'E cook at home' : 'E cook at the campfire', use: () => open('station', homeHas('kitchen') ? 'home' : 'campfire', { fire: true }) });
   // Gullhaven: the quay market beside the market cart at the root of the quay (town.js draws the cart)
   let quayIt = null;
   function placeQuay() {
