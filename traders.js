@@ -750,8 +750,10 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     if (!fish.length && SEA_TEXT.none) fishHtml += `<p class="q">${esc(SEA_TEXT.none)}</p>`;
     else {
       fishHtml += '<div class="twm-rows">' + [...kinds.values()].map((k) => { const n = k.items.length, one = seaTake(k.items.slice(0, 1), kgLeft(D)).length ? seaPrice(keyPrice(k.items[0])) : 0;
-        return sellRow({ key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
-          oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${Math.round(k.items.reduce((a, f) => a + (f.weight || 0), 0))} kg.` }); }).join('') + '</div>';
+        const kg = k.items.reduce((a, f) => a + (f.weight || 0), 0), kgW = kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10;
+        const row = sellRow({ key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
+          oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${kgW} kg.` });
+        return one ? row : row.replace('<button', '<button disabled'); }).join('') + '</div>';
       fishHtml += fishAll ? `<div class="twm-confirm"><span>Sell her what fits of ${fish.length} fish for <b>${seaTot(fish)} coins</b>?</span><button class="go" data-act="fish-ok">Confirm</button><button data-act="fish-no">Cancel</button></div>`
         : `<div class="twm-foot"><span>${fish.length} fish, ${seaTot(fish)} coins for what fits</span><button class="go" data-act="fish-all">Sell all the fish</button></div>`;
     }
