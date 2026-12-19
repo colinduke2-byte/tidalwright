@@ -104,7 +104,7 @@ export const BEHAVIOUR = {
   atlbigeye: R('keep', 'r', 'take', [0.5, 0.75, 0, 0.6, 0, 0.35], '', 'net', 'spines', 'firm', 'A quick shake from the mouth of the ledge.'),
   atlanticbluetang: R('aquarium', 'h', 'take', [0.7, 0.8, 0, 0.6, 0, 0], 't', 'net', 'spines', 'firm', 'The blue flank twists against the mesh.'),
   atlbonito: R('keep', 'r', 'hit', [0.85, 1.5, 0.4, 0.25, 0, 0], 's', 'net', 'teeth', 'teeth', 'It cuts across the school and keeps going.'),
-  lumpfish: R('keep', 'rh', 'take', [0.7, 0.55, 0, 0.25, 0, 0.35], 'w', 'net', '', 'soft', ''),
+  lumpfish: R('keep', 'rh', 'take', [0.7, 0.55, 0, 0.25, 0, 0.35], 'w', 'net', '', 'soft', 'It clings to the kelp and pulls with a slow, heavy weight.'),
   atlanticcod: R('keep', 'r', 'pull', [0.85, 0.55, 0, 1, 0, 0], 'w', 'net', '', 'firm', 'A slow knock comes up from the bottom.'),
   herring: R('keep', 'rcd', 'peck', [0.5, 0.75, 0, 0.6, 0, 0], 's', 'fine', '', 'soft', 'The line flickers with small, quick shakes.'),
   jackmackerel: R('keep', 'r', 'hit', [0.5, 0.75, 0, 0.6, 0, 0], '', 'net', 'spines', 'firm', 'It pulls sideways in quick, even beats.'),
