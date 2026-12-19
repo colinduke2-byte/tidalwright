@@ -4080,3 +4080,20 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+
+## Island shapes (wip/p14-islandsC, 19 December 2026)
+- Walking (I-05): natural ground steeper than 1.1 (48 degrees, was 2.0, 63 degrees) cannot be climbed, and past 1.25 the walker
+  slides back down the fall line. Marked trails, footpaths, decks and built stairs keep the old 2.0 (trails.js `onMarkedWay`).
+  The Longfjord walls can no longer be walked up; every trail, route and summit that was reachable still is (walk-slope-node).
+- Shapes: the Skerries in clusters with awash reefs and a tilted, cleft Puffin Stack with a needle and a sheer foot (I-09, I-12);
+  Shearwater's summit off-centre at the layout's 130 m with five uneven valleys and a hanging valley (I-10); Ringwater uneven, the
+  Gate flared and marked by a palm islet and a reef spur, three motu that differ (I-08); Gullhaven's coves, headlands, higher
+  windward cliffs, wave-cut platform, fallen chalk and varied stacks (I-15); Stillwater Rock's zawn with a spouting blowhole,
+  joints, rain pools and slabs (I-16); the cays as a long spit, a palm-grove cay, a bird rock and a low-water bar (I-18).
+- Far versions (I-11): Gullhaven and Whalebone grow as many far trees as near ones (were 716 and 571, now about 100 and 115);
+  the cays' far palms stand on their own cays at near height; none on Stillwater Rock.
+- Not done: I-13 (Longfjord's outer coast, mouth headlands and side arms: size L, it moves fjordPlan, which Ravenhithe, the story
+  and the saves read); I-06 (low islands from 2.5 km: needs browser iteration on the haze, only the cays' taller far palms help);
+  I-11's cross-fade between far and near (world.js) and Driftwood Key's far palms.
+- To check on the player's PC: the 48 degree limit and the slide feel right on foot (Emberpeak, Gullhaven combe, the Skerries);
+  the blowhole spout's look and timing; Ringwater's Gate pilotage text still matches the new islet.

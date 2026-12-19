@@ -594,3 +594,10 @@ Checks look at what happened (coins, the bag, the save, where she lies), not at 
 pattern. A failure is either a bug or a control that moved: the line says which button or prompt was not there and what was
 on screen.
 
+
+## Island shapes and the walking slope (Phase 14, islandsC)
+
+| Command | Runs | Time | What it checks |
+|---|---|---|---|
+| `node --import ./tests/zone/on-index.mjs tests/land/walk-slope-node.mjs [island,...]` | node | about 25 s | The walking slope limit (player.js `SLOPE_MAX`, `SLIDE_AT`) on the real islands: every trail and footpath walks both ways, Brightwater's and Ravenhithe's routes walk, every place reached at the old limit (KEEP places, trail ends, docks, summits, layout sites, cairns) is still reached, the Longfjord walls cannot be climbed from the shore, and a walker coming ashore at Puffin Stack stays at the foot of its faces. Prints `ALL PASS`. |
+| `node --import ./tests/zone/on-index.mjs tests/land/landforms14-node.mjs` | node | about 20 s | Pins the island review's shape fixes: the Skerries in clusters with reefs and the seal ledges where they were, Puffin Stack's height and sheer foot, Ringwater's uneven ring with the Gate, Manta Rock and the motu where they were and an islet at the Gate, Shearwater's summit at the layout's height and off the middle with no six-fold star, Stillwater Rock's zawn and blowhole, the cays' shapes, bird rock and low-water bar, and far versions with about as many trees as the near ones. Prints `ALL PASS`. |
