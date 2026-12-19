@@ -59,29 +59,57 @@ export function createThread({ state, story }) {
 }
 
 // ---- the drawn stones: one merged mesh in the shore kit's rock material (warmed with the package) -----------------------------
+// S-12 (Phase 14): a footing of rough coral blocks set crosswise, and on it a leaning, weathered slab that narrows to its notch, a
+// glyph cut into each face (dark inset), lichen, and shells and a conch laid at its foot. Still one merged mesh, and cheap (about 160
+// triangles a stone: the glyph and lichen are flat quads on the faces, tests/region/coral-story.mjs keeps the six under 1000).
+// a slab that narrows upward (top kx by kz of the base), unit size, centred
+function slabGeo(kx, kz) {
+  const g = new THREE.BoxGeometry(1, 1, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * kx); p.setZ(i, p.getZ(i) * kz); }
+  const n = g.toNonIndexed(); g.dispose(); n.computeVertexNormals(); return n;
+}
+const SLAB = slabGeo(0.72, 0.8), HORN = slabGeo(0.55, 0.8), QUAD = new THREE.PlaneGeometry(1, 1).toNonIndexed(), SHELL = new THREE.OctahedronGeometry(0.5, 0);
 function stoneGeometry(sites) {
-  const pos = [], nor = [], col = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), n = new THREE.Vector3();
-  const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), bp = box.attributes.position.array, bn = box.attributes.normal.array, c = new THREE.Color();
-  const add = (x, y, z, sx, sy, sz, ry, rz, hex) => {
-    e.set(0, ry, rz); q.setFromEuler(e); m.compose(v.set(x, y, z), q, new THREE.Vector3(sx, sy, sz)); c.set(hex);
+  const pos = [], nor = [], col = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), n = new THREE.Vector3(), sc = new THREE.Vector3();
+  const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), c = new THREE.Color();
+  const put = (G, x, y, z, sx, sy, sz, ry, rz, hex) => {
+    const bp = G.attributes.position.array, bn = G.attributes.normal.array;
+    e.set(0, ry, rz, 'YXZ'); q.setFromEuler(e); m.compose(v.set(x, y, z), q, sc.set(sx, sy, sz)); c.set(hex);
     const nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < bp.length; i += 3) {
       v.set(bp[i], bp[i + 1], bp[i + 2]).applyMatrix4(m); pos.push(v.x, v.y, v.z);
       n.set(bn[i], bn[i + 1], bn[i + 2]).applyMatrix3(nm).normalize(); nor.push(n.x, n.y, n.z); col.push(c.r, c.g, c.b);
     }
   };
+  const add = (x, y, z, sx, sy, sz, ry, rz, hex) => put(box, x, y, z, sx, sy, sz, ry, rz, hex);
+  const h = (a, b) => { const t = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return t - Math.floor(t); };
   for (const S of sites) {
-    const fx = Math.sin(S.face), fz = Math.cos(S.face), ry = S.face, base = S.ground;
-    // the footing: coral blocks stacked from the flat to above the tide
-    const fh = S.foot - base;
-    add(S.x, base + fh / 2, S.z, 1.9, fh, 1.9, ry + 0.3, 0, '#cfc2a4');
-    add(S.x + 0.2, S.foot - 0.2, S.z - 0.15, 1.5, 0.4, 1.4, ry - 0.2, 0, '#d8ccb0');
-    // the stone: a slab facing along its sight line (thin across it), the notch on top as two horns
-    const y0 = S.foot, hs = STONE_H - 0.35;
-    add(S.x, y0 + hs / 2, S.z, 0.95, hs, 0.42, ry + Math.PI / 2, 0, '#b9ad96');
+    const fx = Math.sin(S.face), fz = Math.cos(S.face), ry = S.face, base = S.ground, sd0 = S.x * 0.13 + S.z * 0.07;
     const px = Math.cos(ry), pz = -Math.sin(ry);   // across the sight line
-    for (const sd of [-1, 1]) add(S.x + px * sd * 0.32, y0 + hs + 0.17, S.z + pz * sd * 0.32, 0.3, 0.36, 0.4, ry + Math.PI / 2, sd * 0.08, '#b2a68e');
-    // a small cut stone at the foot on the sight line, toward the next one
+    // the footing: a broad rough block on the flat, a second set crosswise on it, a flat cap above the tide
+    const fh = S.foot - base;
+    add(S.x, base + fh * 0.3, S.z, 2.0, fh * 0.6 + 0.1, 1.8, ry + 0.35 + h(sd0, 1) * 0.3, (h(sd0, 2) - 0.5) * 0.06, '#c9bb9b');
+    add(S.x + 0.08, base + fh * 0.72, S.z - 0.06, 1.6, fh * 0.36, 1.55, ry - 0.3 - h(sd0, 3) * 0.3, (h(sd0, 4) - 0.5) * 0.06, '#d8ccb0');
+    add(S.x, S.foot - 0.07, S.z, 1.45, 0.16, 1.35, ry + 0.1, 0, '#e0d5bb');
+    // the stone: a slab set along its sight line (wide along it, thin across it), leaning a little, narrowing up to its notch: two
+    // horns at the top, one each side of the line
+    const y0 = S.foot, hs = STONE_H - 0.35, lean = (h(sd0, 5) - 0.5) * 0.08;
+    put(SLAB, S.x, y0 + hs / 2, S.z, 1.0, hs, 0.44, ry + Math.PI / 2, lean, '#b9ad96');
+    for (const sd of [-1, 1]) put(HORN, S.x + fx * sd * 0.22, y0 + hs + 0.15, S.z + fz * sd * 0.22, 0.24, 0.32, 0.3, ry + Math.PI / 2, -sd * 0.16 + lean, '#ada188');
+    // on each face: the glyph cut in (a ring with a line down through it, a bar over it, dark), and lichen
+    for (const sd of [-1, 1]) {
+      const fr = ry + sd * Math.PI / 2, off = 0.205, cx = S.x + px * sd * off, cz = S.z + pz * sd * off, cy = y0 + hs * 0.6;
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, u = Math.cos(a) * 0.17, w = Math.sin(a) * 0.17; put(QUAD, cx + fx * u, cy + w, cz + fz * u, 0.08, 0.08, 1, fr, 0, '#4d453a'); }
+      put(QUAD, cx, cy - 0.1, cz, 0.05, 0.62, 1, fr, 0, '#4d453a');
+      put(QUAD, cx, cy + 0.3, cz, 0.22, 0.05, 1, fr, 0, '#4d453a');
+      for (let k = 0; k < 2; k++) { const u = (h(sd0, k + 20 + sd) - 0.5) * 0.6, y = y0 + 0.35 + h(k, sd0 + 7 + sd) * (hs * 0.35); put(QUAD, S.x + fx * u + px * sd * (off + 0.012), y, S.z + fz * u + pz * sd * (off + 0.012), 0.2 + h(k, 3) * 0.12, 0.14 + h(k, 4) * 0.08, 1, fr, 0, k ? '#a6a46e' : '#c9b77a'); }
+    }
+    // at its foot on the cap: shells and a conch laid there, and the small cut stone on the sight line toward the next one
+    for (let k = 0; k < 3; k++) {
+      const a = h(sd0, k + 40) * Math.PI * 2, r = 0.45 + h(k, sd0 + 41) * 0.2, s = 0.09 + h(k, 42) * 0.05;
+      put(SHELL, S.x + Math.sin(a) * r, S.foot + 0.03 + s * 0.3, S.z + Math.cos(a) * r, s * 1.4, s * 0.7, s, a, 0, ['#fff4e6', '#f6c6b4', '#e9b8c8'][k]);
+    }
+    put(SHELL, S.x - fx * 0.5 + px * 0.32, S.foot + 0.1, S.z - fz * 0.5 + pz * 0.32, 0.38, 0.22, 0.24, ry + 0.6, 0.3, '#f1c9a6');
     add(S.x + fx * 1.2, base + 0.25, S.z + fz * 1.2, 0.45, 0.5, 0.3, ry, 0, '#c4b89e');
   }
   box.dispose();

@@ -72,6 +72,8 @@ export const OUTPOST = {
   drawNear: 1800, drawFar: 2200,   // m: meshes are built inside drawNear and dropped beyond drawFar
   deckY: 1.0,            // jetty deck height above the mean sea level, m
   maxJetty: 34,          // longest jetty, m
+  berth: 10,             // m of each side a boat can lie against (S-08, Phase 14): the jetty runs on out until it has them
+  stepDy: 1.5,           // m: the stall, store and smokehouse stand within this of the hut's ground where the site allows (S-06)
 };
 // The sites. sector: [a0, a1] bearings from the island's centre the draft's words allow (null: anywhere on the shore);
 // a bearing a points along (sin a, cos a) in world x, z, so east (+x) is PI/2, west is -PI/2, north (-z) is PI.
@@ -196,24 +198,62 @@ export function findSite(g, I, spec, windFrom = CLIMATE.prevailingDir) {
     }
   }
   if (!best) return null;
+  lengthen(g, best, spec);
   return placeRest(g, best, best.a);
 }
-// the other buildings round the hut, along the shore and further in; each on its own patch of dry ground. fa: the bearing the hut's
-// frame faces (out to sea); the beacon stands by the jetty root unless the site already set one
+// S-08 (Phase 14): the jetty runs on out until each side has OUTPOST.berth metres of face standing in water a boat can lie in
+// (docking.js dockBerths: DOCK.shallow 0.6 m, 1.2 m out from the face), over water all the way, at most OUTPOST.maxJetty. The
+// root stays where the search put it, so the site is the same place; only the jetty is longer.
+export function berthRun(g, P, len = P.len) {
+  const dx = Math.sin(P.a), dz = Math.cos(P.a), px = -dz, pz = dx, c = 1.0 + 1.2;
+  let least = Infinity;
+  for (const s of [-1, 1]) {
+    let a0 = len; for (let a = 0; a < len; a += 0.5) if (g(P.x + dx * a + px * s * c, P.z + dz * a + pz * s * c) < -0.6) { a0 = a; break; }
+    least = Math.min(least, len - a0);
+  }
+  return least;
+}
+function lengthen(g, P, spec) {
+  const dx = Math.sin(P.a), dz = Math.cos(P.a);
+  let len = P.len;
+  while (berthRun(g, P, len) < OUTPOST.berth && len + 2 <= OUTPOST.maxJetty) {
+    const h = g(P.x + dx * (len + 2), P.z + dz * (len + 2)), h8 = g(P.x + dx * (len + 10), P.z + dz * (len + 10));
+    if (h > -spec.depth || h8 > -spec.depth) break;   // still deep at the new end, and beyond it
+    len += 2;
+  }
+  if (len === P.len) return;
+  const tx = Math.cos(P.a), tz = -Math.sin(P.a);
+  P.len = len; P.end = { x: P.x + dx * len, z: P.z + dz * len }; P.depth = -g(P.end.x, P.end.z);
+  P.berth = { x: P.x + dx * (len + 6) + tx * 4.5, z: P.z + dz * (len + 6) + tz * 4.5, heading: P.a };
+}
+// the other buildings round the hut, along the shore and further in, each on its own patch of level ground near the hut's own
+// height (S-06, Phase 14: within OUTPOST.stepDy of it where the ground allows, never on a ledge far above or below it), clear of
+// the hut, of each other and of the path from the jetty to the hut's door. fa: the bearing the hut's frame faces (out to sea);
+// the beacon stands by the jetty root unless the site already set one
 function placeRest(g, best, fa, keepOff = () => true) {
   const a = fa, dx = Math.sin(a), dz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a), H = best.hut;
-  const place = (along, inland) => {
-    let pick = null, ps = Infinity;
-    for (const k of [0, 1.5, -1.5, 3, -3]) for (const m of [0, 2, 4]) {
-      const x = H.x + tx * (along + k) - dx * (inland + m), z = H.z + tz * (along + k) - dz * (inland + m), y = g(x, z);
-      if (y < 0.45 || !keepOff(x, z)) continue;
-      const sl = Math.abs(g(x + 1.5, z) - g(x - 1.5, z)) + Math.abs(g(x, z + 1.5) - g(x, z - 1.5));
-      const s = sl + Math.abs(k) * 0.1 + m * 0.1;
-      if (s < ps) { ps = s; pick = { x, z, y }; }
+  const taken = [{ x: H.x, z: H.z, r: 3.4 }];
+  const door = { x: H.x + dx * 3, z: H.z + dz * 3 }, root = { x: best.x, z: best.z };
+  const segD = (px, pz, p, q) => { const ux = q.x - p.x, uz = q.z - p.z, f = Math.max(0, Math.min(1, ((px - p.x) * ux + (pz - p.z) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(px - p.x - ux * f, pz - p.z - uz * f); };
+  const level = (x, z) => { let lo = Infinity, hi = -Infinity; for (const [u, v] of [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4], [0, 0]]) { const y = g(x + u, z + v); lo = Math.min(lo, y); hi = Math.max(hi, y); } return { lo, hi }; };
+  const place = (along, inland, r) => {
+    for (const dyMax of [OUTPOST.stepDy, OUTPOST.stepDy * 1.7, Infinity]) {
+      let pick = null, ps = Infinity;
+      for (const k of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 7.5, -7.5]) for (const m of [0, 2, -2, 4, -4, 6]) {
+        const x = H.x + tx * (along + k) - dx * (inland + m), z = H.z + tz * (along + k) - dz * (inland + m), y = g(x, z);
+        if (y < 0.45 || !keepOff(x, z)) continue;
+        if (taken.some((q) => Math.hypot(x - q.x, z - q.z) < q.r + r) || segD(x, z, root, door) < r + 1.2) continue;
+        const L = level(x, z); if (L.lo < 0.35) continue;
+        const dy = Math.abs(y - H.y); if (dy > dyMax) continue;
+        const s = (L.hi - L.lo) + dy * 0.6 + Math.abs(k) * 0.08 + Math.abs(m) * 0.08;
+        if (s < ps) { ps = s; pick = { x, z, y }; }
+      }
+      if (pick) { taken.push({ x: pick.x, z: pick.z, r }); return pick; }
     }
-    return pick || { x: H.x + tx * along - dx * inland, z: H.z + tz * along - dz * inland, y: Math.max(0.5, g(H.x + tx * along - dx * inland, H.z + tz * along - dz * inland)) };
+    const x = H.x + tx * along - dx * inland, z = H.z + tz * along - dz * inland;
+    return { x, z, y: Math.max(0.5, g(x, z)) };
   };
-  best.stall = place(6, 0); best.store = place(-6, 0); best.smoke = place(-6, 6);
+  best.stall = place(6, 0, 1.8); best.store = place(-6, 0, 1.8); best.smoke = place(-6, 6, 1.9);
   if (!best.beacon) best.beacon = { x: best.x + tx * 3 - dx * 2, z: best.z + tz * 3 - dz * 2, y: Math.max(0.3, g(best.x + tx * 3 - dx * 2, best.z + tz * 3 - dz * 2)) };
   return best;
 }
@@ -251,8 +291,19 @@ function keeperSite(g, I, spec, windFrom) {
 }
 
 // ───────────────────────── Meshes: one merged mesh per outpost ─────────────────────────
+// S-06 (Phase 14): timber buildings, not boxes. Board walls with battens and corner posts, framed doors and shuttered windows,
+// thatch in courses with a ridge and gable ends, the hut raised on stilts over its slope with steps down from a porch, the stall
+// with a striped awning, a counter and the catch on it, a tarred store shed on a stone sill, a smokehouse of stone and timber
+// with its chimney and a fish rack, a beacon on a cairn. Still one merged, vertex-coloured mesh per outpost.
 const COL = { wood: new THREE.Color('#8a6644'), dark: new THREE.Color('#5a412b'), deck: new THREE.Color('#a8865f'), thatch: new THREE.Color('#c9a96a'),
-  stone: new THREE.Color('#8f8f88'), cloth: new THREE.Color('#d9cfb4'), stripe: new THREE.Color('#3f6f9a'), rope: new THREE.Color('#c8b48a'), soot: new THREE.Color('#3a3430') };
+  stone: new THREE.Color('#8f8f88'), cloth: new THREE.Color('#d9cfb4'), stripe: new THREE.Color('#3f6f9a'), rope: new THREE.Color('#c8b48a'), soot: new THREE.Color('#3a3430'),
+  woodL: new THREE.Color('#a98660'), tar: new THREE.Color('#3b3330'), thatchD: new THREE.Color('#a88a52'), glass: new THREE.Color('#2e3a40'),
+  stoneD: new THREE.Color('#6f6f69'), fish: new THREE.Color('#a9b8bf'), fishB: new THREE.Color('#5d7f8c'), iron: new THREE.Color('#34373c'), basket: new THREE.Color('#b8955a') };
+const fract = (x) => x - Math.floor(x);
+const hh = (a, b = 0) => fract(Math.sin(a * 127.1 + b * 311.7 + 1.3) * 43758.5453);
+const _jc = new THREE.Color();
+/** col shaded by up to +-k, the same for the same seed (boards, stones and courses each their own shade). */
+const jit = (col, k, s1, s2 = 0) => _jc.copy(col).multiplyScalar(1 + (hh(s1, s2) - 0.5) * 2 * k).clone();
 class Builder {
   constructor() { this.p = []; this.c = []; this.i = []; }
   /** A box centred at (x, y, z) in a frame turned by ry about y, size w (along x'), h, d (along z'), optional pitch about x'. */
@@ -265,6 +316,20 @@ class Builder {
     }
     for (const f of [[0, 2, 1, 0, 3, 2], [4, 5, 6, 4, 6, 7], [0, 1, 5, 0, 5, 4], [3, 7, 6, 3, 6, 2], [0, 4, 7, 0, 7, 3], [1, 2, 6, 1, 6, 5]]) for (const k of f) this.i.push(base + k);
   }
+  /** A triangle seen from both sides (gable ends). Points [x, y, z]. */
+  tri(a, b, c, col) {
+    const base = this.p.length / 3;
+    for (const q of [a, b, c]) { this.p.push(q[0], q[1], q[2]); this.c.push(col.r, col.g, col.b); }
+    this.i.push(base, base + 1, base + 2, base, base + 2, base + 1);
+  }
+  /** An upright n-sided post or drum of radius r from y up h (barrels, baskets, the lamp). */
+  cyl(x, y, z, r, h, col, n = 8, top = null) {
+    const base = this.p.length / 3, ct = top || col;
+    for (let k = 0; k < n; k++) { const a = k / n * TAU; this.p.push(x + Math.sin(a) * r, y, z + Math.cos(a) * r, x + Math.sin(a) * r, y + h, z + Math.cos(a) * r); this.c.push(col.r, col.g, col.b, ct.r, ct.g, ct.b); }
+    this.p.push(x, y + h, z, x, y, z); this.c.push(ct.r, ct.g, ct.b, col.r, col.g, col.b);
+    const T = base + 2 * n, Bm = T + 1;
+    for (let k = 0; k < n; k++) { const a0 = base + 2 * k, a1 = base + 2 * ((k + 1) % n); this.i.push(a0, a1, a1 + 1, a0, a1 + 1, a0 + 1, a0 + 1, a1 + 1, T, a0, Bm, a1); }
+  }
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -272,7 +337,212 @@ class Builder {
     g.setIndex(this.i); const ng = g.toNonIndexed(); g.dispose(); ng.computeVertexNormals(); return ng;
   }
 }
-function buildOutpostGeometry(P, built, g) {
+// a building's frame: local (lx, lz) to world (x, z), turned by ry about Q (Builder.box's own convention); -lz faces the sea
+const frameOf = (Q, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (lx, lz) => [Q.x + lx * c + lz * s, Q.z - lx * s + lz * c]; };
+// the sizes every building is drawn and made solid with (outpostColliders reads the same)
+const DIM = { hut: { w: 3.6, d: 3.0, wall: 2.1, porch: 1.2 }, stall: { w: 2.4, d: 1.6 }, store: { w: 2.6, d: 2.2 }, smoke: { w: 2.4, d: 2.4 } };
+/** Where the hut's floor goes and how its steps come down: the highest ground under it, the steps from the porch to the ground in front. */
+function hutLevels(P, g) {
+  const D = DIM.hut, hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI, F = frameOf(P.hut, hry);
+  let lo = Infinity, hi = -Infinity;
+  for (const lx of [-D.w / 2 - 0.1, 0, D.w / 2 + 0.1]) for (const lz of [-D.d / 2 - D.porch, -D.d / 2, 0, D.d / 2 + 0.1]) { const [x, z] = F(lx, lz); const y = g(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  const fy = hi + 0.35, front = -D.d / 2 - D.porch, [fx, fz] = F(0, front - 0.4), gF = g(fx, fz);
+  const n = Math.max(1, Math.min(10, Math.ceil((fy - gF) / 0.22)));
+  return { hry, F, lo, hi, fy, front, gF, n, rise: (fy - gF) / n };
+}
+// boards standing side by side along a wall from u0 to u1 (local x when ax = 'x', else local z), at the other coordinate `at`,
+// from y0 to y0 + h(u) high, with openings [{ u0, u1, y0, y1 }] (y above y0) left out
+function boardWall(B, F, ry, ax, at, u0, u1, y0, h, openings, col, seed, t = 0.08) {
+  const n = Math.max(1, Math.round((u1 - u0) / 0.3)), bw = (u1 - u0) / n;
+  for (let k = 0; k < n; k++) {
+    const u = u0 + bw * (k + 0.5), H = typeof h === 'function' ? h(u) : h, c = jit(col, 0.09, seed, k);
+    const cuts = openings.filter((o) => u > o.u0 && u < o.u1);
+    const spans = cuts.length ? [[0, cuts[0].y0], [cuts[0].y1, H]] : [[0, H]];
+    for (const [a, b] of spans) {
+      if (b - a < 0.04) continue;
+      const [x, z] = ax === 'x' ? F(u, at) : F(at, u), ww = bw - 0.02;
+      B.box(x, y0 + (a + b) / 2, z, ax === 'x' ? ww : t, b - a, ax === 'x' ? t : ww, ry, c);
+    }
+  }
+}
+// a framed opening in a wall: jambs, head and sill; a door leaf of boards, or dark glass with two shutters folded back
+function opening(B, F, ry, ax, at, out, u0, u1, y0, y1, kind, seed) {
+  const P = (u, v) => (ax === 'x' ? F(u, at + out * v) : F(at + out * v, u)), W = (a, b) => (ax === 'x' ? [a, b] : [b, a]);
+  for (const u of [u0 - 0.05, u1 + 0.05]) { const [x, z] = P(u, 0.05); const [w, d] = W(0.1, 0.14); B.box(x, (y0 + y1) / 2, z, w, y1 - y0 + 0.1, d, ry, COL.dark); }
+  { const [x, z] = P((u0 + u1) / 2, 0.06); const [w, d] = W(u1 - u0 + 0.3, 0.16); B.box(x, y1 + 0.06, z, w, 0.12, d, ry, COL.dark); }
+  if (kind === 'door') {
+    const n = 3, bw = (u1 - u0) / n;
+    for (let k = 0; k < n; k++) { const [x, z] = P(u0 + bw * (k + 0.5), -0.01); const [w, d] = W(bw - 0.015, 0.06); B.box(x, (y0 + y1) / 2, z, w, y1 - y0, d, ry, jit(COL.woodL, 0.1, seed, k)); }
+    for (const yy of [y0 + 0.35, y1 - 0.35]) { const [x, z] = P((u0 + u1) / 2, 0.03); const [w, d] = W(u1 - u0 - 0.06, 0.05); B.box(x, yy, z, w, 0.1, d, ry, COL.dark); }
+    { const [x, z] = P(u1 - 0.14, 0.06); B.box(x, (y0 + y1) / 2, z, 0.05, 0.05, 0.05, ry, COL.iron); }
+  } else {
+    { const [x, z] = P((u0 + u1) / 2, -0.02); const [w, d] = W(u1 - u0, 0.04); B.box(x, (y0 + y1) / 2, z, w, y1 - y0, d, ry, COL.glass); }
+    { const [x, z] = P((u0 + u1) / 2, 0.08); const [w, d] = W(u1 - u0 + 0.24, 0.2); B.box(x, y0 - 0.05, z, w, 0.07, d, ry, COL.wood); }
+    const sw = (u1 - u0) / 2;
+    for (const [u, s] of [[u0 - 0.1 - sw / 2, 0], [u1 + 0.1 + sw / 2, 1]]) { const [x, z] = P(u, 0.06); const [w, d] = W(sw, 0.04); B.box(x, (y0 + y1) / 2, z, w, y1 - y0, d, ry, jit(COL.stripe, 0.12, seed, s)); }
+  }
+}
+// a pitched roof along local x over a w by d building: slabs in courses, a ridge, gable triangles down to the wall plates
+function gableRoof(B, F, ry, w, d, wallTop, rise, col, colD, seed, over = 0.45) {
+  const run = d / 2 + over, ang = Math.atan2(rise, d / 2), L = run / Math.cos(ang);
+  const ridge = wallTop + rise, eaveY = ridge - run * Math.tan(ang);
+  for (const s of [-1, 1]) {
+    const [x, z] = F(0, s * run / 2); B.box(x, (ridge + eaveY) / 2 + 0.06, z, w + 2 * over, 0.2, L, ry, jit(col, 0.05, seed, s), -s * ang);
+    for (let k = 1; k <= 3; k++) {   // the courses: a lip of darker thatch across the slope
+      const f = k / 4.2, lz = s * run * (1 - f), y = eaveY + (ridge - eaveY) * f + 0.17, [cx, cz] = F(0, lz);
+      B.box(cx, y, cz, w + 2 * over + 0.02, 0.07, 0.16, ry, jit(colD, 0.08, seed, k + s * 5), -s * ang);
+    }
+  }
+  { const [x, z] = F(0, 0); B.box(x, ridge + 0.16, z, w + 2 * over + 0.06, 0.16, 0.42, ry, colD); }
+  for (const s of [-1, 1]) {   // gable ends, boarded
+    const p = (lz, y) => { const [x, z] = F(s * w / 2, lz); return [x, y, z]; };
+    B.tri(p(-d / 2, wallTop), p(d / 2, wallTop), p(0, ridge - 0.05), jit(COL.wood, 0.06, seed, 9 + s));
+  }
+  return { ridge, eaveY, run };
+}
+// stone courses round a footprint from y lo up to y top (a low sill: the level search keeps it low)
+function stoneBase(B, F, ry, w, d, lo, top, seed) {
+  const rows = Math.max(1, Math.ceil((top - lo) / 0.26)), rh = (top - lo) / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = lo + rh * (r + 0.5), off = (r & 1) * 0.25;
+    for (const [ax, at, u0, u1] of [['x', -d / 2, -w / 2, w / 2], ['x', d / 2, -w / 2, w / 2], ['z', -w / 2, -d / 2, d / 2], ['z', w / 2, -d / 2, d / 2]]) {
+      for (let u = u0 - off; u < u1; u += 0.5) {
+        const a = Math.max(u0, u), b = Math.min(u1, u + 0.5); if (b - a < 0.08) continue;
+        const [x, z] = ax === 'x' ? F((a + b) / 2, at) : F(at, (a + b) / 2), c = jit(COL.stone, 0.13, seed + r * 7, u * 3 + at);
+        B.box(x, y, z, ax === 'x' ? b - a - 0.03 : 0.32, rh - 0.03, ax === 'x' ? 0.32 : b - a - 0.03, ry, c);
+      }
+    }
+  }
+  const [x, z] = F(0, 0); B.box(x, top - 0.04, z, w - 0.2, 0.08, d - 0.2, ry, COL.dark);
+}
+// log steps up a slope from a to b (world points): one where the ground climbs more than 0.3 m in a metre
+function logSteps(B, g, a, b, seed) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 1.5) return;
+  const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, ry = Math.atan2(ux, uz);
+  for (let t = 0.6; t < L - 0.6; t += 0.8) {
+    const x = a.x + ux * t, z = a.z + uz * t, y = g(x, z), y2 = g(x + ux * 0.8, z + uz * 0.8);
+    if (Math.abs(y2 - y) < 0.24) continue;
+    B.box(x, y + 0.03, z, 1.1, 0.16, 0.22, ry, jit(COL.dark, 0.12, seed, t));
+    for (const s of [-1, 1]) B.box(x + Math.cos(ry) * s * 0.6, y + 0.08, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
+  }
+}
+function buildHut(B, P, g) {
+  const D = DIM.hut, Lv = hutLevels(P, g), { F, fy } = Lv, ry = Lv.hry, seed = P.hut.x * 0.37 + P.hut.z;
+  // stilts and floor
+  for (const lx of [-D.w / 2 + 0.1, 0, D.w / 2 - 0.1]) for (const lz of [-D.d / 2 - D.porch + 0.1, -D.d / 2 + 0.1, D.d / 2 - 0.1]) {
+    const [x, z] = F(lx, lz), gy = g(x, z) - 0.3; B.box(x, (gy + fy) / 2, z, 0.2, fy - gy, 0.2, ry, COL.dark);
+  }
+  { const [x, z] = F(0, 0); B.box(x, fy - 0.09, z, D.w + 0.2, 0.18, D.d + 0.2, ry, COL.dark); }
+  for (let k = 0; k < 4; k++) { const [x, z] = F(0, -D.d / 2 - 0.15 - k * 0.3); B.box(x, fy - 0.05, z, D.w + 0.2, 0.1, 0.28, ry, jit(COL.deck, 0.1, seed, k)); }   // the porch boards
+  // walls of boards: the door and a window at the front, a window in each end
+  const y0 = fy, Wh = D.wall, dW = { u0: -0.45, u1: 0.45, y0: 0, y1: 1.85 }, wF = { u0: 0.85, u1: 1.45, y0: 0.95, y1: 1.55 }, wS = { u0: -0.35, u1: 0.35, y0: 0.95, y1: 1.55 };
+  boardWall(B, F, ry, 'x', -D.d / 2, -D.w / 2, D.w / 2, y0, Wh, [dW, wF], COL.wood, seed);
+  boardWall(B, F, ry, 'x', D.d / 2, -D.w / 2, D.w / 2, y0, Wh, [], COL.wood, seed + 1);
+  boardWall(B, F, ry, 'z', -D.w / 2, -D.d / 2, D.d / 2, y0, Wh, [wS], COL.wood, seed + 2);
+  boardWall(B, F, ry, 'z', D.w / 2, -D.d / 2, D.d / 2, y0, Wh, [wS], COL.wood, seed + 3);
+  for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [x, z] = F(lx * D.w / 2, lz * D.d / 2); B.box(x, y0 + Wh / 2, z, 0.18, Wh + 0.05, 0.18, ry, COL.dark); }
+  for (const lz of [-D.d / 2, D.d / 2]) { const [x, z] = F(0, lz); B.box(x, y0 + Wh - 0.05, z, D.w + 0.1, 0.12, 0.14, ry, COL.dark); }
+  opening(B, F, ry, 'x', -D.d / 2, -1, dW.u0, dW.u1, y0, y0 + dW.y1, 'door', seed);
+  opening(B, F, ry, 'x', -D.d / 2, -1, wF.u0, wF.u1, y0 + wF.y0, y0 + wF.y1, 'win', seed + 4);
+  opening(B, F, ry, 'z', -D.w / 2, -1, wS.u0, wS.u1, y0 + wS.y0, y0 + wS.y1, 'win', seed + 5);
+  opening(B, F, ry, 'z', D.w / 2, 1, wS.u0, wS.u1, y0 + wS.y0, y0 + wS.y1, 'win', seed + 6);
+  const R = gableRoof(B, F, ry, D.w, D.d, y0 + Wh, 1.25, COL.thatch, COL.thatchD, seed);
+  // the porch: two posts and a rail each side, a bench by the door, a net hung on the end wall, a water butt, an oar
+  for (const s of [-1, 1]) {
+    const [x, z] = F(s * (D.w / 2 - 0.05), -D.d / 2 - D.porch + 0.08); B.box(x, fy + (R.eaveY - fy) / 2, z, 0.14, R.eaveY - fy + 0.1, 0.14, ry, COL.dark);
+    const [rx, rz] = F(s * (D.w / 2 - 0.05), -D.d / 2 - D.porch / 2); B.box(rx, fy + 0.85, rz, 0.08, 0.08, D.porch, ry, COL.wood);
+  }
+  { const [x, z] = F(0, -D.d / 2 - D.porch + 0.08); B.box(x, R.eaveY - 0.04, z, D.w + 0.1, 0.1, 0.12, ry, COL.dark); }
+  { const [x, z] = F(-1.2, -D.d / 2 - 0.3); B.box(x, fy + 0.42, z, 1.0, 0.07, 0.32, ry, COL.woodL); for (const u of [-1.6, -0.8]) { const [bx, bz] = F(u, -D.d / 2 - 0.3); B.box(bx, fy + 0.2, bz, 0.07, 0.4, 0.28, ry, COL.dark); } }
+  { const [x, z] = F(D.w / 2 + 0.06, 0.3); B.box(x, fy + 1.0, z, 0.03, 1.1, 1.3, ry, new THREE.Color('#6d7a6a')); for (let k = 0; k < 4; k++) { const [fx2, fz2] = F(D.w / 2 + 0.08, -0.25 + k * 0.37); B.box(fx2, fy + 0.5, fz2, 0.06, 0.07, 0.07, ry, COL.basket); } }
+  { const [x, z] = F(-D.w / 2 - 0.45, D.d / 2 - 0.35), gy = g(x, z); B.cyl(x, gy - 0.05, z, 0.32, 0.85, COL.dark, 8, COL.soot); B.cyl(x, gy + 0.2, z, 0.34, 0.06, COL.iron); B.cyl(x, gy + 0.6, z, 0.34, 0.06, COL.iron); }
+  { const [x, z] = F(D.w / 2 + 0.2, -D.d / 2 + 0.25); B.box(x, fy + 1.0, z, 0.06, 2.3, 0.12, ry, COL.woodL, 0.12); }
+  // a stovepipe through the back slope
+  { const [x, z] = F(1.0, D.d / 4 + 0.2); B.cyl(x, y0 + Wh - 0.2, z, 0.1, R.ridge - y0 - Wh + 0.5, COL.iron); B.cyl(x, R.ridge + 0.28, z, 0.15, 0.06, COL.soot); }
+  // steps down from the porch, the ground in front of them
+  for (let i = 0; i < Lv.n; i++) {
+    const top = fy - Lv.rise * (i + 1), lz = Lv.front - 0.15 - 0.3 * i, [x, z] = F(0, lz), bot = Math.min(Lv.gF, g(x, z)) - 0.1;
+    if (top - bot < 0.03) continue;
+    B.box(x, (top + bot) / 2, z, 1.1, top - bot, 0.3, ry, jit(COL.deck, 0.1, seed + 11, i));
+  }
+}
+function buildStall(B, Q, ry, g) {
+  const F = frameOf(Q, ry), seed = Q.x * 0.71 + Q.z, gy = Q.y, cH = 1.0;
+  // the counter: boards in front, a top, two legs behind
+  boardWall(B, F, ry, 'x', -0.4, -1.2, 1.2, gy, cH - 0.06, [], COL.woodL, seed, 0.06);
+  for (const s of [-1, 1]) boardWall(B, F, ry, 'z', s * 1.2, -0.4, 0.4, gy, cH - 0.06, [], COL.wood, seed + s, 0.06);
+  { const [x, z] = F(0, 0); B.box(x, gy + cH, z, 2.6, 0.08, 0.95, ry, COL.dark); }
+  // posts (the back ones taller: the awning runs down to the front) and the awning in stripes, with a scalloped edge
+  const fH = 2.15, bH = 2.55;
+  for (const [u, v, h] of [[-1.25, -0.5, fH], [1.25, -0.5, fH], [-1.25, 0.95, bH], [1.25, 0.95, bH]]) { const [x, z] = F(u, v), y = Math.min(g(x, z), gy) - 0.25; B.box(x, (y + gy + h) / 2, z, 0.12, gy + h - y, 0.12, ry, COL.dark); }
+  const ang = Math.atan2(bH - fH, 1.45), Lw = Math.hypot(1.45, bH - fH) + 0.5;
+  for (let k = 0; k < 7; k++) { const u = -1.35 + 0.45 * k, [x, z] = F(u, 0.225); B.box(x, gy + (fH + bH) / 2 + 0.06, z, 0.45, 0.04, Lw, ry, k & 1 ? COL.stripe : COL.cloth, -ang); }
+  for (let k = 0; k < 7; k++) { const u = -1.35 + 0.45 * k, [x, z] = F(u, -0.78); B.box(x, gy + fH - 0.05, z, 0.42, 0.2, 0.03, ry, k & 1 ? COL.stripe : COL.cloth); }
+  // the catch on the counter, a basket, a hanging scale; crates and a sign board beside it
+  for (let k = 0; k < 4; k++) { const [x, z] = F(-0.9 + k * 0.3, -0.1 + (k & 1) * 0.15); B.box(x, gy + cH + 0.08, z, 0.1, 0.07, 0.42, ry + 0.2 * (k - 1.5), k & 1 ? COL.fishB : COL.fish); }
+  { const [x, z] = F(0.55, 0.05); B.cyl(x, gy + cH + 0.04, z, 0.24, 0.2, COL.basket, 8); }
+  { const [x, z] = F(0.75, -0.42); B.box(x, gy + fH - 0.4, z, 0.02, 0.5, 0.02, ry, COL.iron); B.box(x, gy + fH - 0.65, z, 0.4, 0.03, 0.03, ry, COL.iron); for (const s of [-1, 1]) { const [px, pz] = F(0.75 + s * 0.2, -0.42); B.cyl(px, gy + fH - 0.9, pz, 0.1, 0.03, COL.iron, 6); } }
+  for (const [u, v, h, r] of [[1.75, 0.2, 0.55, 0.2], [1.75, 0.2, 0.42, 0.1], [-1.8, 0.4, 0.5, -0.15]]) { const [x, z] = F(u, v); const y = g(x, z); B.box(x, y + (r === 0.1 ? 0.55 + h / 2 : h / 2) - 0.03, z, 0.6, h, 0.5, ry + r, jit(COL.woodL, 0.12, seed, u * 3 + h)); }
+  { const [x, z] = F(-1.75, -0.6); const y = g(x, z); B.box(x, y + 0.8, z, 0.09, 1.7, 0.09, ry, COL.dark); B.box(x, y + 1.5, z, 0.75, 0.45, 0.05, ry, COL.stripe); B.box(x, y + 1.5, z - 0.0, 0.62, 0.32, 0.06, ry, COL.cloth); }
+}
+function buildStore(B, Q, ry, g) {
+  const D = DIM.store, F = frameOf(Q, ry), seed = Q.x * 0.53 + Q.z;
+  let lo = Infinity, hi = -Infinity; for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = F(u * D.w / 2, v * D.d / 2); const y = g(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  const fy = hi + 0.18; stoneBase(B, F, ry, D.w, D.d, lo - 0.15, fy, seed);
+  const hF = 1.95, hB = 1.55, h = (v) => hF + (hB - hF) * (v + D.d / 2) / D.d;   // a lean-to: high at the front, low at the back
+  const dw = { u0: -0.6, u1: 0.6, y0: 0, y1: 1.7 };
+  boardWall(B, F, ry, 'x', -D.d / 2, -D.w / 2, D.w / 2, fy, hF, [dw], COL.tar, seed);
+  boardWall(B, F, ry, 'x', D.d / 2, -D.w / 2, D.w / 2, fy, hB, [], COL.tar, seed + 1);
+  for (const s of [-1, 1]) boardWall(B, F, ry, 'z', s * D.w / 2, -D.d / 2, D.d / 2, fy, h, [], COL.tar, seed + 2 + s);
+  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [x, z] = F(u * D.w / 2, v * D.d / 2), hh2 = v < 0 ? hF : hB; B.box(x, fy + hh2 / 2, z, 0.14, hh2, 0.14, ry, COL.dark); }
+  // two doors of boards with a Z brace, the wide way in for crates
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 2; k++) { const [x, z] = F(s * (0.15 + 0.3 * k), -D.d / 2 - 0.05); B.box(x, fy + 0.85, z, 0.29, 1.7, 0.05, ry, jit(COL.wood, 0.1, seed, s * 3 + k)); }
+    const [x, z] = F(s * 0.3, -D.d / 2 - 0.09); B.box(x, fy + 0.85, z, 0.08, 1.7, 0.04, ry, COL.dark, 0); B.box(x, fy + 0.3, z, 0.55, 0.08, 0.04, ry, COL.dark); B.box(x, fy + 1.4, z, 0.55, 0.08, 0.04, ry, COL.dark);
+  }
+  { const [x, z] = F(0, -D.d / 2 - 0.06); B.box(x, fy + 1.8, z, 1.45, 0.1, 0.12, ry, COL.dark); }
+  // the roof: one slope of boards, the courses dark with tar
+  const run = D.d + 0.6, ang = Math.atan2(hF - hB, D.d), L = run / Math.cos(ang);
+  { const [x, z] = F(0, 0); B.box(x, fy + (hF + hB) / 2 + 0.1, z, D.w + 0.5, 0.1, L, ry, COL.dark, ang); }
+  for (let k = 0; k < 5; k++) { const v = -D.d / 2 - 0.2 + (D.d + 0.4) * (k + 0.5) / 5, [x, z] = F(0, v); B.box(x, fy + h(v) + 0.17, z, D.w + 0.52, 0.04, 0.1, ry, COL.tar, ang); }
+  // crates, a barrel and a fish basket by the side
+  for (const [u, v, y, r] of [[D.w / 2 + 0.45, -0.5, 0, 0.1], [D.w / 2 + 0.45, -0.5, 0.55, -0.2], [D.w / 2 + 0.5, 0.25, 0, 0.3]]) { const [x, z] = F(u, v); B.box(x, g(x, z) + y + 0.25, z, 0.6, 0.5, 0.55, ry + r, jit(COL.woodL, 0.12, seed, u + v + y)); }
+  { const [x, z] = F(-D.w / 2 - 0.45, -0.4), y = g(x, z); B.cyl(x, y - 0.05, z, 0.3, 0.85, COL.wood, 8, COL.dark); B.cyl(x, y + 0.15, z, 0.315, 0.06, COL.iron); B.cyl(x, y + 0.6, z, 0.315, 0.06, COL.iron); }
+  { const [x, z] = F(-D.w / 2 - 0.4, 0.45), y = g(x, z); B.cyl(x, y - 0.03, z, 0.28, 0.3, COL.basket, 8); }
+}
+function buildSmoke(B, Q, ry, g) {
+  const D = DIM.smoke, F = frameOf(Q, ry), seed = Q.x * 0.29 + Q.z;
+  let lo = Infinity, hi = -Infinity; for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = F(u * D.w / 2, v * D.d / 2); const y = g(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  const fy = hi + 0.12, sH = 0.9, wH = 1.85;
+  stoneBase(B, F, ry, D.w, D.d, lo - 0.15, fy + sH, seed);   // stone to waist height, then boards
+  const dw = { u0: -0.4, u1: 0.4, y0: 0, y1: 0.9 };
+  boardWall(B, F, ry, 'x', -D.d / 2, -D.w / 2, D.w / 2, fy + sH, wH - sH, [dw], COL.dark, seed);
+  boardWall(B, F, ry, 'x', D.d / 2, -D.w / 2, D.w / 2, fy + sH, wH - sH, [], COL.dark, seed + 1);
+  for (const s of [-1, 1]) boardWall(B, F, ry, 'z', s * D.w / 2, -D.d / 2, D.d / 2, fy + sH, wH - sH, [], COL.dark, seed + 2 + s);
+  { const [x, z] = F(0, -D.d / 2 - 0.02); B.box(x, fy + sH / 2 + 0.1, z, 0.8, sH - 0.2, 0.05, ry, COL.soot); }   // the stoke hole, sooty
+  opening(B, F, ry, 'x', -D.d / 2, -1, -0.4, 0.4, fy + sH, fy + wH - 0.1, 'door', seed + 3);
+  const R = gableRoof(B, F, ry, D.w, D.d, fy + wH, 1.0, COL.thatchD, COL.dark, seed, 0.35);
+  // the chimney: stone, up past the ridge at the back end, black at the top
+  { const [x, z] = F(D.w / 2 - 0.35, 0.5); for (let y = fy + sH; y < R.ridge + 0.5; y += 0.3) B.box(x, y + 0.15, z, 0.55, 0.28, 0.55, ry + (y * 7 % 1) * 0.05, jit(COL.stone, 0.12, seed, y * 3)); B.box(x, R.ridge + 0.65, z, 0.6, 0.12, 0.6, ry, COL.soot); }
+  // a fish rack beside it: two posts, a bar, fish hanging in a row
+  { const [ax, az] = F(D.w / 2 + 0.7, -0.9), [bx, bz] = F(D.w / 2 + 0.7, 0.9), ya = g(ax, az), yb = g(bx, bz), yt = Math.max(ya, yb) + 1.7;
+    B.box(ax, (ya + yt) / 2 - 0.1, az, 0.1, yt - ya + 0.2, 0.1, ry, COL.dark); B.box(bx, (yb + yt) / 2 - 0.1, bz, 0.1, yt - yb + 0.2, 0.1, ry, COL.dark);
+    const [mx, mz] = F(D.w / 2 + 0.7, 0); B.box(mx, yt, mz, 0.07, 0.07, 2.0, ry, COL.wood);
+    for (let k = 0; k < 6; k++) { const [fx, fz] = F(D.w / 2 + 0.7, -0.75 + k * 0.3); B.box(fx, yt - 0.3, fz, 0.06, 0.45, 0.13, ry, k & 1 ? COL.basket : new THREE.Color('#8a5a3a')); } }
+}
+function buildBeacon(B, Q, ry, g) {
+  const seed = Q.x * 0.17 + Q.z;
+  for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + hh(seed, k), r = 0.45 + 0.2 * hh(k, seed), x = Q.x + Math.sin(a) * r, z = Q.z + Math.cos(a) * r, s = 0.35 + 0.2 * hh(seed + k, 3); B.box(x, g(x, z) + s * 0.35, z, s, s * 0.75, s * 0.9, a, jit(COL.stone, 0.15, seed, k)); }
+  for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4, x = Q.x + Math.sin(a) * 0.25, z = Q.z + Math.cos(a) * 0.25; B.box(x, Q.y + 0.75, z, 0.3, 0.25, 0.3, a, jit(COL.stoneD, 0.15, seed, k + 20)); }
+  B.box(Q.x, Q.y + 3, Q.z, 0.22, 5.4, 0.22, ry, COL.dark);
+  for (let y = Q.y + 1.1; y < Q.y + 5.4; y += 0.4) { const x = Q.x + Math.sin(ry) * 0.14, z = Q.z + Math.cos(ry) * 0.14; B.box(x, y, z, 0.4, 0.04, 0.05, ry, COL.wood); }   // rungs
+  B.box(Q.x, Q.y + 5.6, Q.z, 1.1, 0.1, 0.12, ry, COL.dark);   // the arm, and the lamp's cage on the post's top
+  B.box(Q.x, Q.y + 5.75, Q.z, 0.66, 0.08, 0.66, ry, COL.dark);
+  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = Q.x + (Math.cos(ry) * u + Math.sin(ry) * v) * 0.27, z = Q.z + (-Math.sin(ry) * u + Math.cos(ry) * v) * 0.27; B.box(x, Q.y + 6.05, z, 0.05, 0.55, 0.05, ry, COL.iron); }
+  B.box(Q.x, Q.y + 6.35, Q.z, 0.72, 0.08, 0.72, ry, COL.iron);
+  B.cyl(Q.x, Q.y + 6.39, Q.z, 0.12, 0.22, COL.iron, 6);
+}
+export function buildOutpostGeometry(P, built, g) {
   const B = new Builder(), a = P.a, dx = Math.sin(a), dz = Math.cos(a), ry = a, has = (s) => built.includes(s);
   if (!has('jetty')) {   // an unbuilt site: a surveyor's stake with a strip of cloth on the shore (beside the keeper's jetty at the Cays)
     const ox = P.keeper ? -2.2 : 0, y = g(P.x + ox, P.z); B.box(P.x + ox, y + 0.7, P.z, 0.12, 1.8, 0.12, ry, COL.wood); B.box(P.x + ox + 0.25 * Math.cos(a), y + 1.4, P.z - 0.25 * Math.sin(a), 0.45, 0.28, 0.03, ry, COL.stripe);
@@ -285,50 +555,56 @@ function buildOutpostGeometry(P, built, g) {
     for (const [u, v] of [[2.1, P.len - 0.6], [2.1, P.len - 3.6], [-2.1, P.len - 2.2]]) { B.box(P.x + u, Y + 0.25, P.z + v, 0.3, 0.5, 0.3, 0, COL.dark); B.box(P.x + u, Y + 0.53, P.z + v, 0.38, 0.08, 0.38, 0, COL.wood); }
     B.box(P.x + 0.9, Y + 0.08, P.z + P.len - 2.4, 0.7, 0.14, 0.7, 0.4, COL.rope);
   } else {
-  // jetty: deck from a little inland to the end, posts every 3 m, a bollard at the end
-  const Y = OUTPOST.deckY, L = P.len + 2, cx = P.x + dx * (L / 2 - 2), cz = P.z + dz * (L / 2 - 2);
-  B.box(cx, Y, cz, 1.9, 0.16, L, ry, COL.deck);
+  // jetty: boards across from a little inland to the end on two stringers, piles every 3 m whose heads stand above the deck
+  // (the posts docking.js leads the lines to: integrate.js outpostJettySpec), a bollard and a ladder at the end
+  const Y = OUTPOST.deckY, tx = Math.cos(a), tz = -Math.sin(a), seed = P.x * 0.13 + P.z;
+  for (let s = -2; s < P.len; s += 0.25) { const x = P.x + dx * (s + 0.12), z = P.z + dz * (s + 0.12), k = Math.floor(s * 4); B.box(x, Y - 0.01 + (hh(seed, k) - 0.5) * 0.012, z, 1.9 + (hh(k, seed) - 0.5) * 0.1, 0.12, 0.22, ry, jit(COL.deck, 0.1, seed, k)); }
+  for (const side of [-0.55, 0.55]) { const L = P.len + 2, cx = P.x + dx * (L / 2 - 2) + tx * side, cz = P.z + dz * (L / 2 - 2) + tz * side; B.box(cx, Y - 0.15, cz, 0.14, 0.18, L, ry, COL.dark); }
   for (let s = -1.5; s <= P.len + 0.01; s += 3) for (const side of [-0.85, 0.85]) {
-    const px = P.x + dx * s + Math.cos(a) * side, pz = P.z + dz * s - Math.sin(a) * side, gy = Math.min(g(px, pz), Y - 0.3) - 0.4;
-    B.box(px, (gy + Y) / 2, pz, 0.2, Y - gy, 0.2, ry, COL.dark);
+    const px = P.x + dx * s + tx * side, pz = P.z + dz * s + tz * side, gy = Math.min(g(px, pz), Y - 0.3) - 0.4;
+    B.box(px, (gy + Y + 0.3) / 2, pz, 0.2, Y + 0.3 - gy, 0.2, ry, COL.dark);
   }
   B.box(P.end.x, Y + 0.35, P.end.z, 0.26, 0.6, 0.26, ry, COL.dark);
+  { const lo = Math.max(Math.min(g(P.end.x + dx * 0.1, P.end.z + dz * 0.1), 0.4) - 0.3, -1.4), lx = P.end.x + dx * 0.12 - tx * 0.4, lz = P.end.z + dz * 0.12 - tz * 0.4;
+    for (const s of [-0.22, 0.22]) B.box(lx + tx * s, (Y + lo) / 2, lz + tz * s, 0.06, Y - lo, 0.06, ry, COL.dark);
+    for (let yy = Y - 0.35; yy > lo + 0.1; yy -= 0.3) B.box(lx, yy, lz, 0.5, 0.05, 0.06, ry, COL.wood); }
   }
-  const H = P.hut, hry = P.keeper ? -Math.PI / 2 : a + Math.PI;   // the hut's door faces the sea (at the Cays, east to the jetty)
-  const pad = (Q, w, d) => { B.box(Q.x, Q.y - 0.4, Q.z, w + 0.4, 0.9, d + 0.4, hry, COL.stone); return Q.y + 0.05; };
+  const hry = P.keeper ? -Math.PI / 2 : a + Math.PI;   // every building's door faces the sea (at the Cays, east to the jetty)
   if (has('hut')) {
-    const fy = pad(H, 3.8, 3.2);
-    B.box(H.x, fy + 1.1, H.z, 3.6, 2.2, 3.0, hry, COL.wood);
-    for (const s of [-1, 1]) B.box(H.x + Math.sin(hry) * s * 0.82, fy + 2.62, H.z + Math.cos(hry) * s * 0.82, 4.2, 0.14, 2.05, hry, COL.thatch, s * 0.55);   // the two slopes of the roof
-    B.box(H.x - Math.sin(hry) * 1.52, fy + 0.85, H.z - Math.cos(hry) * 1.52, 0.9, 1.7, 0.06, hry, COL.dark);   // the door, facing the sea
+    buildHut(B, P, g);
+    const Lv = hutLevels(P, g), [fx, fz] = Lv.F(0, Lv.front - 0.3 * Lv.n - 0.3);
+    logSteps(B, g, { x: P.x - dx * 1.5, z: P.z - dz * 1.5 }, { x: fx, z: fz }, 1);   // up from the jetty to the hut's steps
   }
-  if (has('stall')) {
-    const Q = P.stall, fy = Q.y;
-    B.box(Q.x, fy + 0.5, Q.z, 2.4, 1.0, 0.9, hry, COL.wood);
-    for (const [u, v] of [[-1.1, -0.4], [1.1, -0.4], [-1.1, 0.9], [1.1, 0.9]]) B.box(Q.x + Math.cos(hry) * u + Math.sin(hry) * v, fy + 1.15, Q.z - Math.sin(hry) * u + Math.cos(hry) * v, 0.1, 2.3, 0.1, hry, COL.dark);
-    B.box(Q.x + Math.sin(hry) * 0.25, fy + 2.35, Q.z + Math.cos(hry) * 0.25, 2.7, 0.06, 1.8, hry, COL.stripe, 0.18);
-  }
-  if (has('store')) {
-    const Q = P.store, fy = pad(Q, 2.6, 2.2);
-    B.box(Q.x, fy + 0.85, Q.z, 2.4, 1.7, 2.0, hry, COL.dark);
-    B.box(Q.x, fy + 1.85, Q.z, 2.8, 0.12, 2.5, hry, COL.thatch, 0.22);
-    for (const k of [-0.7, 0.4]) B.box(Q.x + Math.cos(hry) * 1.6, fy + 0.3, Q.z - Math.sin(hry) * 1.6 + k, 0.6, 0.6, 0.6, hry, COL.wood);
-  }
-  if (has('smoke')) {
-    const Q = P.smoke, fy = pad(Q, 2.4, 2.4);
-    B.box(Q.x, fy + 0.8, Q.z, 2.2, 1.6, 2.2, hry, COL.wood);
-    B.box(Q.x, fy + 1.75, Q.z, 2.6, 0.12, 2.6, hry, COL.thatch, 0.2);
-    B.box(Q.x + Math.cos(hry) * 0.7, fy + 1.6, Q.z - Math.sin(hry) * 0.7, 0.5, 3.2, 0.5, hry, COL.stone);
-    B.box(Q.x + Math.cos(hry) * 0.7, fy + 3.25, Q.z - Math.sin(hry) * 0.7, 0.36, 0.12, 0.36, hry, COL.soot);
-  }
-  if (has('beacon')) {
-    const Q = P.beacon;
-    B.box(Q.x, Q.y + 0.25, Q.z, 1.2, 0.5, 1.2, ry, COL.stone);
-    B.box(Q.x, Q.y + 3, Q.z, 0.22, 5.4, 0.22, ry, COL.dark);
-    B.box(Q.x, Q.y + 5.75, Q.z, 0.6, 0.12, 0.6, ry, COL.dark);
-    B.box(Q.x, Q.y + 6.35, Q.z, 0.5, 0.1, 0.5, ry, COL.dark);
-  }
+  const foot = (Q, d) => { const [x, z] = frameOf(Q, hry)(0, -d); return { x, z }; };
+  if (has('stall')) { buildStall(B, P.stall, hry, g); if (has('hut')) logSteps(B, g, foot(P.hut, 3.6), foot(P.stall, 1.4), 2); }
+  if (has('store')) { buildStore(B, P.store, hry, g); if (has('hut')) logSteps(B, g, foot(P.hut, 3.6), foot(P.store, 1.8), 3); }
+  if (has('smoke')) { buildSmoke(B, P.smoke, hry, g); logSteps(B, g, foot(P.store, 1.8), foot(P.smoke, 1.8), 4); }
+  if (has('beacon')) buildBeacon(B, P.beacon, ry, g);
   return B.geometry();
+}
+/**
+ * What is solid at an outpost for someone on foot (world.boxesNear, world.obstaclesNear): { boxes: [{ x, z, hw, hd, rot }],
+ * obs: [{ x, z, r }] }. The same footprints the meshes are drawn with; pure, so node tests read it.
+ */
+export function outpostColliders(P, built, g) {
+  const boxes = [], obs = [], has = (s) => built.includes(s), hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI;
+  const put = (Q, lx0, lx1, lz0, lz1) => { const [x, z] = frameOf(Q, hry)((lx0 + lx1) / 2, (lz0 + lz1) / 2); boxes.push({ x, z, hw: (lx1 - lx0) / 2, hd: (lz1 - lz0) / 2, rot: hry }); };
+  const post = (Q, lx, lz, r) => { const [x, z] = frameOf(Q, hry)(lx, lz); obs.push({ x, z, r }); };
+  if (has('jetty') && !P.keeper) {
+    const dx = Math.sin(P.a), dz = Math.cos(P.a), tx = Math.cos(P.a), tz = -Math.sin(P.a);
+    obs.push({ x: P.end.x, z: P.end.z, r: 0.18 });
+    for (let s = -1.5; s <= P.len + 0.01; s += 3) for (const side of [-0.85, 0.85]) obs.push({ x: P.x + dx * s + tx * side, z: P.z + dz * s + tz * side, r: 0.12 });
+  }
+  if (has('hut')) {
+    const D = DIM.hut, Lv = hutLevels(P, g), steps = Lv.front - 0.3 * Lv.n;
+    put(P.hut, -D.w / 2 - 0.1, D.w / 2 + 0.1, steps, D.d / 2 + 0.1);
+    post(P.hut, -D.w / 2 - 0.45, D.d / 2 - 0.35, 0.35);   // the water butt
+  }
+  if (has('stall')) { put(P.stall, -1.3, 1.3, -0.55, 1.0); post(P.stall, 1.75, 0.2, 0.38); post(P.stall, -1.8, 0.4, 0.36); post(P.stall, -1.75, -0.6, 0.12); }
+  if (has('store')) { const D = DIM.store; put(P.store, -D.w / 2 - 0.1, D.w / 2 + 0.1, -D.d / 2 - 0.15, D.d / 2 + 0.1); post(P.store, D.w / 2 + 0.45, -0.5, 0.38); post(P.store, D.w / 2 + 0.5, 0.25, 0.38); post(P.store, -D.w / 2 - 0.45, -0.4, 0.33); }
+  if (has('smoke')) { const D = DIM.smoke; put(P.smoke, -D.w / 2 - 0.1, D.w / 2 + 0.1, -D.d / 2 - 0.1, D.d / 2 + 0.1); post(P.smoke, D.w / 2 + 0.7, -0.9, 0.1); post(P.smoke, D.w / 2 + 0.7, 0.9, 0.1); }
+  if (has('beacon')) obs.push({ x: P.beacon.x, z: P.beacon.z, r: 0.75 });
+  return { boxes, obs };
 }
 
 // ───────────────────────── The module ─────────────────────────
@@ -344,7 +620,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     const I = ISLANDS.find((i) => i.id === S.island); if (!I) continue;
     let P = null; try { P = findSite(g, I, S); } catch (e) { console.warn(`outposts: ${S.id} not placed (${e.message})`); }
     if (!P) { console.info(`outposts: no landing passed the checks on ${I.name}, ${S.name} is left out`); continue; }
-    sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, key: '' });
+    sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, key: '', col: null, colKey: null });
   }
   const byId = Object.fromEntries(sites.map((s) => [s.id, s]));
   // co-op (coophome.js): a guest sees the host's outposts (hostBuilt), and may sell at their stalls; only the host builds and stores
@@ -396,13 +672,20 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     };
   }
 
-  // ---- E at an outpost ----
+  // ---- what is solid on foot (S-06, Phase 14): the buildings' walls and the posts, chained into the world's lists ----
+  const colOf = (s) => { const b = builtOf(s.id), k = b.join(','); if (s.colKey !== k) { s.colKey = k; s.col = outpostColliders(s, b, g); } return s.col; };
+  const nearOp = (s, x, z, r) => Math.abs(x - s.hut.x) < 60 + r && Math.abs(z - s.hut.z) < 60 + r;
+  if (world.boxesNear) { const o = world.boxesNear.bind(world); world.boxesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).boxes; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.hw + q.hd + r && Math.abs(z - q.z) < q.hw + q.hd + r) out.push(q); } } return out; }; }
+  if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).obs; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.r + r && Math.abs(z - q.z) < q.r + r) out.push(q); } } return out; }; }
+
+  // ---- E at an outpost: at the foot of the hut's steps (the hut itself is solid) ----
+  for (const s of sites) { const L = hutLevels(s, g), [x, z] = L.F(0, L.front - 0.3 * L.n - 0.9); s.door = { x, z }; }
   for (const s of sites) {
-    state.addInteractable({ id: 'outpost-' + s.id, x: s.hut.x, z: s.hut.z, r: OUTPOST.useR, label: `E ${s.name}: build, trade and rest`,
+    state.addInteractable({ id: 'outpost-' + s.id, x: s.door.x, z: s.door.z, r: OUTPOST.useR, label: `E ${s.name}: build, trade and rest`,
       enabled: () => !(has(s.id, 'hut') && night()), use: () => api.onOpen && api.onOpen(s.id) });
     state.addInteractable({ id: 'outpost-root-' + s.id, x: s.x, z: s.z, r: 3.5, label: `E ${s.name}: build, trade and rest`,
       enabled: () => true, use: () => api.onOpen && api.onOpen(s.id) });
-    state.addInteractable({ id: 'outpost-bed-' + s.id, x: s.hut.x, z: s.hut.z, r: OUTPOST.useR, label: 'E sleep in the hut until morning',
+    state.addInteractable({ id: 'outpost-bed-' + s.id, x: s.door.x, z: s.door.z, r: OUTPOST.useR, label: 'E sleep in the hut until morning',
       enabled: () => has(s.id, 'hut') && night(), use: () => api.onSleep && api.onSleep({ ashore: true, site: s.id }) });
   }
   const night = () => { const h = state.hour(); return h >= 18 || h < 5; };
@@ -555,7 +838,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     mine: () => sites.filter((s) => has(s.id, 'jetty')),
     onOpen: null, onSleep: null,
     get save() { return O(); },
-    debug: { findSite, quoteStep, applyStep },
+    debug: { findSite, quoteStep, applyStep, colliders: colOf },
   };
   return api;
 }

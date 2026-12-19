@@ -132,7 +132,8 @@ export function hullFor(tier) {
 /**
  * The berths of one dock. spec: { id, name, x, z (the root), dx, dz (unit, out to sea along it), len, y (deck top),
  *   left, right: for the side on the left and on the right looking out to sea, { c (metres from the centre line to the
- *   face), from (the face starts this far along; 0), to (it ends here; len) },
+ *   face), from (the face starts this far along; 0), to (it ends here; len), wall (true: the dock widens just past `to`, as a
+ *   walkway meets its wider head, so her whole hull must lie short of it: fitBerth) },
  *   posts: [{ a, c, y }] (metres along, metres to the right of the centre line (- left), top height), timbers: [a, ...] }.
  * groundAt(x, z): the seabed, to find where the face stands in water. Sides with no water get no berth.
  */
@@ -153,7 +154,7 @@ export function dockBerths(spec, groundAt) {
     }
     for (const a of spec.timbers || []) if (a >= a0 && a <= to) fenders.push(a);
     if (!cleats.length) continue;
-    out.push({ id: `${spec.id}:${s < 0 ? 'l' : 'r'}`, name: spec.name, ox, oz, ax: spec.dx, az: spec.dz, nx: px * s, nz: pz * s, a0, a1: to, f0: from, f1: to, y: spec.y, cleats, fenders });
+    out.push({ id: `${spec.id}:${s < 0 ? 'l' : 'r'}`, name: spec.name, ox, oz, ax: spec.dx, az: spec.dz, nx: px * s, nz: pz * s, a0, a1: to, f0: from, f1: to, y: spec.y, cleats, fenders, wall: !!S.wall });
   }
   return out;
 }
@@ -169,6 +170,17 @@ export function shoreDockSpec(id, name, b) {
   const side = { c: b.headW / 2, from: b.len - b.head, to: b.len };
   return { id, name, x: b.x0, z: b.z0, dx: b.dx, dz: b.dz, len: b.len, y: top, left: side, right: side, posts };
 }
+/**
+ * S-08 (Phase 14): the walkway of a shore.js dock as a berth too, each side from the root to where the wider head begins, so a
+ * boat can lie along the whole jetty where the water is deep enough and not only at its head. Her hull keeps short of the head
+ * (wall). The same piles and bollards (shoreDockSpec's posts: those on the walkway are the ones near enough to this face).
+ */
+export function shoreWalkSpec(id, name, b) {
+  const H = shoreDockSpec(id, name, b), to = b.len - b.head;
+  if (!(to > DOCK.minBear) || !(b.headW > b.w)) return null;
+  const side = { c: b.w / 2 + 0.07, from: 0, to, wall: true };   // the kerb timber's outer face
+  return { ...H, id: id + 'w', left: side, right: side };
+}
 /** The Driftwood Key jetty (world.js addDock): it runs north from the beach, its head is wider on the east side only. */
 export function homeDockSpec(D, deck) {
   const len = D.zroot - D.zend, top = deck?.y ?? D.y + 0.06, posts = [];
@@ -177,6 +189,11 @@ export function homeDockSpec(D, deck) {
   // dx, dz = (0, -1): across to the right is (1, 0), east. The west face is the straight walkway, the east face is the head.
   return { id: 'home', name: 'Driftwood Key jetty', x: D.x, z: D.zroot, dx: 0, dz: -1, len, y: top,
     left: { c: 1.15, from: 0, to: len + 0.2 }, right: { c: 2.75, from: len - 3.6, to: len + 0.2 }, posts };
+}
+/** S-08: the Key jetty's east walkway, from the beach to where the head widens (the west side is one straight face already). */
+export function homeWalkSpec(D, deck) {
+  const H = homeDockSpec(D, deck);
+  return { ...H, id: 'homew', left: null, right: { c: 1.15, from: 0, to: H.len - 3.6, wall: true } };
 }
 /** The Gullhaven quay (town.js layout.quay, town-kit.js buildQuay): stone, 4.2 m wide, bollards every 5 m, fender timbers every 3.1 m. */
 export function quaySpec(Q) {
@@ -206,6 +223,10 @@ export function fitBerth(B, H, x, z, heading, out = _fit, deep = null) {
   const r0 = out.face * (H.zf0 - H.zm), r1 = out.face * (H.zf1 - H.zm), lo = Math.min(r0, r1), hi = Math.max(r0, r1);
   let c0 = B.a0 - lo, c1 = B.a1 - hi;
   if (c0 > c1) c0 = c1 = (B.a0 + B.a1) / 2 - (lo + hi) / 2;
+  // a walkway face that runs into a wider head (B.wall): her stem or stern may not reach the head's corner
+  const cap = B.wall ? B.f1 - 0.3 - Math.max(out.face * (H.z1 - H.zm), out.face * (H.z0 - H.zm)) : Infinity;
+  const tooLong = cap < c0;
+  if (c1 > cap) c1 = Math.max(c0, cap);
   // and, where the dock is long enough, her two cleats between its outermost ones, so each line has a cleat to lead to
   let m0 = Infinity, m1 = -Infinity; for (const c of B.cleats) { if (c.a < m0) m0 = c.a; if (c.a > m1) m1 = c.a; }
   const q0 = out.face * (H.bow.z - H.zm), q1 = out.face * (H.stern.z - H.zm), e0 = m0 + 0.3 - Math.min(q0, q1), e1 = m1 - 0.3 - Math.max(q0, q1);
@@ -213,11 +234,11 @@ export function fitBerth(B, H, x, z, heading, out = _fit, deep = null) {
   let aN = clamp(out.a, c0, c1); out.shallow = false;
   if (deep && !deep(aN, out.face)) {
     let found = false;
-    for (let d = 0.25; !found && (aN - d >= B.a0 - lo || aN + d <= B.a1 - hi); d += 0.25) for (const q of [aN + d, aN - d]) if (q >= B.a0 - lo && q <= B.a1 - hi && deep(q, out.face)) { aN = q; found = true; break; }
+    for (let d = 0.25; !found && (aN - d >= B.a0 - lo || aN + d <= B.a1 - hi); d += 0.25) for (const q of [aN + d, aN - d]) if (q >= B.a0 - lo && q <= B.a1 - hi && q <= cap && deep(q, out.face)) { aN = q; found = true; break; }
     out.shallow = !found;
   }
   out.aNom = aN;
-  out.ok = !out.shallow && Math.abs(fn) <= Math.sin(DOCK.angle) && out.gap <= DOCK.reach && out.gap >= -DOCK.inside && Math.abs(out.a - out.aNom) <= DOCK.along + 0.2 * H.L;
+  out.ok = !out.shallow && !tooLong && Math.abs(fn) <= Math.sin(DOCK.angle) && out.gap <= DOCK.reach && out.gap >= -DOCK.inside && Math.abs(out.a - out.aNom) <= DOCK.along + 0.2 * H.L;
   return out;
 }
 // The dock cleat for a line from her cleat at `from` (metres along the face) that should lead `want` metres along
@@ -450,8 +471,14 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     s += ':' + extra.length;
     if (s === sig) return;
     sig = s; list = [];
-    if (world.dock) list.push(...dockBerths(homeDockSpec(world.dock, world.dockDeck), seabed));
-    for (const r of world.islands || []) if (r.loaded && here(r)) { let i = 0; for (const d of r.docks || []) if (d.berth) list.push(...dockBerths(shoreDockSpec(`${r.id}${i++ || ''}`, `${r.name} jetty`, d.berth), seabed)); }
+    if (world.dock) list.push(...dockBerths(homeDockSpec(world.dock, world.dockDeck), seabed), ...dockBerths(homeWalkSpec(world.dock, world.dockDeck), seabed));
+    for (const r of world.islands || []) if (r.loaded && here(r)) {
+      let i = 0;
+      for (const d of r.docks || []) if (d.berth) {
+        const id = `${r.id}${i++ || ''}`, wk = shoreWalkSpec(id, `${r.name} jetty`, d.berth);
+        list.push(...dockBerths(shoreDockSpec(id, `${r.name} jetty`, d.berth), seabed), ...(wk ? dockBerths(wk, seabed) : []));
+      }
+    }
     if (Q) list.push(...dockBerths(quaySpec(Q), seabed));
     for (const e of extra) if (here(e)) list.push(...dockBerths(e, seabed));
   }
@@ -554,7 +581,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     deepH = H; shallowSeen = false;
     for (const B of list) {
       if (Math.abs(p.x - B.ox) + Math.abs(p.z - B.oz) > DOCK.seek + B.a1) continue;
-      deepB = B; const f = fitBerth(B, H, p.x, p.z, boat.heading, _fit, deep); if (f.ok && f.gap < bg) { bg = f.gap; best = B; }
+      deepB = B; const f = fitBerth(B, H, p.x, p.z, boat.heading, _fit, deep); if (f.ok && Math.abs(f.gap) < bg) { bg = Math.abs(f.gap); best = B; }   // the face her side lies nearest (a walkway or the head beyond it)
       if (f.shallow && Math.abs(f.sin) <= Math.sin(DOCK.angle) && f.gap <= DOCK.reach && f.gap >= -DOCK.inside) shallowSeen = true;
     }
     if (!best) return null;
