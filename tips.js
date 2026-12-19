@@ -8,7 +8,9 @@
 // of the player's mode tips have been seen, and a toast waits while a menu is open. The pure parts (tipsOf, cardTips, nextCardTip)
 // run in node (tests/discover/rules.mjs). The map mark for outpost sites is drawn by outposts.js from tips.outposts.
 import { MODES } from './modes.js';
-import { keyText } from './controls-settings.js';   // "press E" in a tip reads the player's own key
+import { keyText } from './controls-settings.js';
+import { MOMENT_TOASTS } from './tips-text.js';   // Phase 14 (teach): the boat tips' words, kept apart so they are reviewed as text
+export { MOMENT_TOASTS };   // "press E" in a tip reads the player's own key
 
 export const TIPS = {
   seenR: 450,            // m: a boat or a player this close to an unbuilt outpost site has seen it, and the map marks it from then on
@@ -56,7 +58,19 @@ export function tipsOf(state) {
   return t;
 }
 
-export function createTips({ state, player, boat, travel = null, outposts = null, busy = () => false }) {
+/** The moments (Phase 14): watch.<name>() is a getter handed in by index.html; the tip fires the first time it is truthy.
+ *  anchorDepth is not polled: it fires when boat.setAnchor refuses for depth (see createTips). */
+export const MOMENTS = {
+  shipwright: (w) => !!(w.yardOpen && w.yardOpen()),
+  oars: (w) => !!(w.oarsOut && w.oarsOut()),
+  vane: (w) => !!(w.vaneFitted && w.vaneFitted()),
+  reef: (w) => /overpowered/i.test(String(w.sailHint ? w.sailHint() || '' : '')),
+  chart: (w) => !!(w.chartOpen && w.chartOpen()),
+  shipsBoat: (w) => !!(w.shipsBoatHint && w.shipsBoatHint()),
+  cold: (w) => !!(w.coldMeter && w.coldMeter() > 0.05),
+};
+
+export function createTips({ state, player, boat, travel = null, outposts = null, busy = () => false, watch = {} }) {
   const doc = typeof document !== 'undefined' ? document : null;
   let toastEl = null, cardEl = null, toastT = 0, cardT = 0, gapT = 0, play = 0, tick = 0;
   const queue = [];
@@ -81,6 +95,16 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     const T = tipsOf(state); if (T.seen[flag] || queue.some((q) => q.flag === flag)) return false;
     queue.push({ flag, ...toast }); return true;
   }
+  // anchoring too deep: boat.setAnchor refuses, and that refusal is the moment (the tip is queued; the refusal line still shows)
+  if (boat && typeof boat.setAnchor === 'function' && !boat.__tipsAnchor) {
+    const set = boat.setAnchor.bind(boat); boat.__tipsAnchor = true;
+    boat.setAnchor = (on) => { const r = set(on); if (on && r && r.ok === false && /Too deep/.test(r.text || '')) once('anchorDepth', MOMENT_TOASTS.anchorDepth); return r; };
+  }
+  function moments() {
+    if (!state.g) return;
+    for (const k of Object.keys(MOMENTS)) if (!tipsOf(state).seen[k] && MOMENTS[k](watch)) once(k, MOMENT_TOASTS[k]);
+  }
+  let mTick = 0;
   const seeIt = (flag) => { tipsOf(state).seen[flag] = 1; };
 
   function pump(dt) {
@@ -123,6 +147,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
 
   return {
     update(dt) {
+      mTick -= dt; if (mTick <= 0) { mTick = 0.5; moments(); }   // also while a panel is open: the shipwright's panel is the moment
       if (busy()) { pump(dt); return; }
       play += dt; pump(dt);
       if (play < TIPS.graceS) return;
