@@ -820,7 +820,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     if (!player || player.mode !== 'walk' || player.prompt) return;
     const x = player.position.x, z = player.position.z;
     const near = nearFire(x, z); if (near && near.home) return;   // cooking.js puts up its own prompt at the Driftwood Key fire
-    if (near) { const C = cookPanel(); player.prompt = C && typeof C.open === 'function' ? 'E cook at the campfire' : !evening() ? '' : nightState().heard ? 'E sleep by the fire' : 'E listen to a story by the fire'; return; }
+    if (near) { const C = cookPanel(); player.prompt = C && typeof C.open === 'function' ? 'E sit by the fire' : !evening() ? '' : nightState().heard ? 'E sleep by the fire' : 'E listen to a story by the fire'; return; }
     if (evening() && isBeach(gnd, x, z) && !(world.fire && hyp(x - world.fire.x, z - world.fire.z) < TUNE.fireSite)) player.prompt = woodCount() >= TUNE.fireWood ? 'E light a campfire' : 'E gather driftwood for a fire';
   });
   api.addUpdater((dt) => {

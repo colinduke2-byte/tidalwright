@@ -301,7 +301,7 @@ export function learnFrom(c, personId) {
   return out;
 }
 // The fire tab's words (cook panel at a fire).
-export const FIRE_TEXT = { tab: 'Campfire', early: 'The fire crackles. It is too early to settle in: come back after dusk.', hint: '', story: 'Listen to a story by the fire', sleep: 'Sleep by the fire', cook: 'Cook a fish' };
+export const FIRE_TEXT = { tab: 'By the fire', early: 'The fire crackles. It is too early to settle in: come back after dusk.', hint: 'Stay for a story, one a night, or sleep here till dawn.', story: 'Hear a story', sleep: 'Sleep till morning', cook: 'Cook a fish on a stick' };
 export const canCookAt = (recipe, station) => !!STATIONS[station] && STATIONS[station].makes.includes(recipe.where);
 
 // ═════════════════════════════ the order posters (phase6-home-market.md section B) ═════════════════════════════
@@ -844,8 +844,8 @@ export function createCooking({ state, player, world, market, town, danger, home
   function preserve(id, how) {
     const c = C(), f = items().find((x) => x.id === id); if (!f) return render();
     const why = preserveCheck(f, how, now()); if (why) { setNote(why, true); return render(); }
-    if (how === 'smoke' && !ctx.smoker) { setNote('Smoking needs a smoker: the schooner and the three-master carry one, and the smokehouse at home.', true); return render(); }
-    if (how === 'dry' && !ctx.rack) { setNote('Drying needs the racks at home on Driftwood Key.', true); return render(); }
+    if (how === 'smoke' && !ctx.smoker) { setNote('Smoking needs a smoker: a schooner or larger carries one, and there are smokehouses on Driftwood Key and at Ravenhithe.', true); return render(); }
+    if (how === 'dry' && !ctx.rack) { setNote('Drying needs racks: build them on Driftwood Key, or use the racks at Ravenhithe.', true); return render(); }
     // Phase 14 (A-05): Ravenhithe's racks dry stockfish in the cold wind with no salt (Eskil says so, and no northern stall sells it)
     const s = how === 'dry' && ctx.at === 'racks' ? 0 : saltFor(f, how); if ((c.pantry.salt || 0) < s) { setNote(`${how === 'dry' ? 'Drying' : 'Salting'} it takes ${s} sea salt and you have ${c.pantry.salt || 0}.`, true); return render(); }
     if (s) c.pantry.salt -= s;

@@ -246,7 +246,7 @@ if (want('camp')) {
   ok(r.lamp && new Set(r.lamp.cols).size >= 3 && Math.min(...r.lamp.cols) > 0, 'the light flickers', r.lamp && r.lamp.cols);
   ok(r.lampAfter && !r.lampAfter.hold && !(r.lampAfter.w > 0 && Math.abs(r.lampAfter.x - r.lampX) < 2 && Math.abs(r.lampAfter.z - r.lampZ) < 2), 'when the fire is out its light is gone', r.lampAfter);
   ok(r.fireDist > 1 && r.fireDist < 3, 'the fire is laid on the sand beside you, not under your feet', r.fireDist);
-  ok(r.promptStory === 'E cook at the campfire' && r.panelStory && r.storyBtn && /tells it by the fire/.test(r.story1) && r.story2.length > 20 && r.story2 !== r.story1, 'by the fire E opens the cook panel, and its fire tab tells the night\'s story, a line at a time', [r.promptStory, r.story1, r.story2]);
+  ok(r.promptStory === 'E sit by the fire' && r.panelStory && r.storyBtn && /tells it by the fire/.test(r.story1) && r.story2.length > 20 && r.story2 !== r.story1, 'by the fire E opens the cook panel, and its fire tab tells the night\'s story, a line at a time', [r.promptStory, r.story1, r.story2]);
   ok(r.bagOnOpen === 1 && r.cookBtn && /You cook the red snapper/.test(r.cookMsg) && r.bagAfterCook === 0, 'with a fish in the bag, E takes none; picking it on the fire tab cooks it', r.cookMsg);
   ok(r.promptSleep === 'sleep' && r.day[1] === r.day[0] + 1 && r.day[2] === 6 && r.fireAfter === null && r.nights === 1, 'then E sleeps until 06:00 next morning and the fire is out', r.day);
   ok(r.drawnAfter.length === 0 && r.heard === 1, 'the fire is gone from the beach by morning');
