@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { ISLANDS } from '../../atlas.js';
 const h = await open(process.env.PAGE || 'index-shore.html', 'play=1', {});
 if (process.env.NOSLOPE) {   // compare: the same walks with the slope limit switched off
-  const src = readFileSync(new URL('../../player.js', import.meta.url), 'utf8').replace('const SLOPE_MAX = 2.0;', 'const SLOPE_MAX = 1e9;');
+  const src = readFileSync(new URL('../../player.js', import.meta.url), 'utf8').replace(/const SLOPE_MAX = [0-9.]+;/, 'const SLOPE_MAX = 1e9;');
   await h.page.route('http://tw.test/player.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: src }));
   await h.page.reload(); await h.page.waitForFunction(() => window.__tw && window.__tw.player, null, { timeout: 120000 });
 }

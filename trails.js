@@ -173,6 +173,12 @@ export function distToTrail(T, x, z) {
   }
   return best;
 }
+/** True on the trodden band of a named trail or a footpath on a loaded island (pad m either side): player.js lets a walker climb its
+ *  cut steps as a built stair (p14 I-05). Called only on ground steeper than the walking limit, so the scan is rare. */
+export function onMarkedWay(x, z, pad = 0.6) {
+  for (const m of [LIVE, FOOTPATHS]) for (const l of m.values()) for (const T of l) if (distToTrail(T, x, z) < TRAIL.hw + pad) return true;
+  return false;
+}
 /** True when (x, z) with radius r is clear of every trail's corridor. */
 export function trailClear(trails, x, z, r = 0) { for (const T of trails || []) if (distToTrail(T, x, z) < TRAIL.hw + r) return false; return true; }
 function boxOf(T, pad) { T.x0 = Infinity; T.x1 = -Infinity; T.z0 = Infinity; T.z1 = -Infinity; for (const [x, z] of T.pts) { T.x0 = Math.min(T.x0, x - pad); T.x1 = Math.max(T.x1, x + pad); T.z0 = Math.min(T.z0, z - pad); T.z1 = Math.max(T.z1, z + pad); } }
