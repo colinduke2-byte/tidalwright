@@ -158,9 +158,12 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     card.textContent = text; if (!card.parentNode) document.body.appendChild(card);
   }
   const hideCard = () => { if (card && card.parentNode) card.remove(); };
-  function awakeNames() { const n = []; for (const i of net.peers()) if (!(i.p && i.p.zz === 1)) n.push(i.name); return n; }
+  // The friends the night waits for: the host waits only for those in the host's region (Phase 14: one left behind in another
+  // region, net.js info.away, no longer holds it back); a guest waits for the host as before (the host keeps the clock).
+  const sleepers = () => net.peers().filter((i) => mode() !== 'host' || !i.away);
+  function awakeNames() { const n = []; for (const i of sleepers()) if (!(i.p && i.p.zz === 1)) n.push(i.name); return n; }
   function sleepGate(kind, run) {
-    if (bypass || mode() === 'solo' || !net.peers().length) return false;
+    if (bypass || mode() === 'solo' || !sleepers().length) return false;
     if (waiting) { waiting.run = run; return true; }
     waiting = { kind, run, x: player ? player.position.x : 0, z: player ? player.position.z : 0 };
     net.setPresence({ zz: 1 });
@@ -190,7 +193,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     if (waiting && player && Math.hypot(player.position.x - waiting.x, player.position.z - waiting.z) > COOP_HOME.sleepWalk && player.mode !== 'helm' && player.mode !== 'crew') getUp('You get up again.');
     if (waiting) { const names = awakeNames(); if (names.length) showCard(`You turn in. The night passes when ${names.join(' and ')} ${names.length > 1 ? 'turn' : 'turns'} in too. Press Esc or walk away to get up.`); }
     if (m === 'host') {
-      if (waiting && sleepAllReady(true, net.peers().map((i) => !!(i.p && i.p.zz === 1)))) { goSent++; publish('zg', goSent); wake(); }
+      if (waiting && sleepAllReady(true, sleepers().map((i) => !!(i.p && i.p.zz === 1)))) { goSent++; publish('zg', goSent); wake(); }
     } else {
       const zg = hostW('zg'); const g = Number.isFinite(zg) ? zg : 0;
       if (goSeen === null) goSeen = g;
