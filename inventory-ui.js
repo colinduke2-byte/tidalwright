@@ -87,7 +87,7 @@ const HOLD_REACH = 6;                 // metres from the boat within which the h
 
 // Phase 14 (E-02): the words the new Pantry tab adds. Kept apart so the text commit can be held back: with an empty tab label the
 // tab is not drawn at all and nothing else changes.
-export const P14 = { tab: '', dishes: '', pantry: '', goods: '', supplies: '', none: '' };
+export const P14 = { tab: 'Pantry', dishes: 'Dishes', pantry: 'Pantry', goods: 'Goods', supplies: 'Crafting supplies', none: 'You carry no dishes, ingredients, goods or crafting supplies.' };
 
 /** What the bag holds besides fish and treasure, read-only: dishes cooked, pantry ingredients, preserved goods and crafting supplies
  *  (state.g.cook and state.g.craft). Pure: -> { dishes: [{ id, name, n }], pantry: [...], goods: [...], supplies: [...] }, each with n > 0 only. */

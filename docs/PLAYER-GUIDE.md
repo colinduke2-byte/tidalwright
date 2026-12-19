@@ -42,7 +42,7 @@ with the quay, the chandlery, the job board and the shipwright.
   tip pulls down), then hold to reel and let go when the fish runs or jumps. Keep the line in the green.
 - **Trolling.** Over about 2.5 knots a click lets a line out astern. Hold to reel in.
 - **Tackle.** Tap T for the next bait or lure, hold T for the tackle box. Buy tackle at the Driftwood Key market, Tackle
-  tab. Baits are used up; lures can be lost.
+  tab, or bait at the stalls in Brightwater and Ravenhithe. Baits are used up; lures can be lost.
 - **The fight.** The mouse wheel sets the reel's drag. Esc lets the fish go. A fish of 12 kg or more is brought beside
   the boat: F gaffs it. If it must be released, F takes the leader and measures it. Y lets a keeper go.
 - **Nets**, all in the Tackle tab and picked with T. Cast net (90 coins): hold to wind up, let go to throw it over a
@@ -259,7 +259,7 @@ away, so you hear of it first and sail there on a watch.
   them teach a dish for free, which you then find in your cookbook. They keep to the village at night.
 - **The stall.** Akesin keeps the stall by the green, open from half past six in the morning to half past six at night. She wants salt, rope, iron and
   dried fish, carried as cargo in the boat at the jetty. She sells coconut, taro, pandanus mats and pearl shell, and she
-  buys the fish of these waters at their own price. Prices move from day to day, and what you buy or sell moves them.
+  buys the fish of these waters at their own price, and sells live bait and a popper for your tackle box. Prices move from day to day, and what you buy or sell moves them.
   Taro and pandanus go into the pantry for the village dishes; the mats and shell go in your bag and sell at Driftwood Key.
 - **The canoe shed.** E at the shed door opens a shipyard that sells the reef outrigger and repairs boats. No other yard
   sells her.
@@ -315,8 +315,8 @@ there on a watch.
   halibut (Jorund). Cook at the hall hearth, smoke fish in the smokehouse and dry it on the racks, each with E.
 - **The stall.** Brenna keeps the fish quay stall, from half past six in the morning to noon and from one to half past six in the
   evening. Talk to her with E to trade. She sells stockfish, wool and tar, which the Driftwood Key market buys for more, the drysuit,
-  and potatoes, milk, honey, butter and crowberries for the pot. She buys cod, halibut and herring, and pearl shell from the far coral
-  chain. Prices move from day to day, and what you buy or sell moves them.
+  and potatoes, milk, honey, butter and crowberries for the pot. She buys the fish of these waters (cod, halibut, herring, haddock, saithe, pollack, wolffish, lumpfish, Arctic char and Greenland
+  halibut) and the king crab, and pearl shell from the far coral chain. She also sells bait and a spoon, which go in your tackle box. Prices move from day to day, and what you buy or sell moves them.
 - **The boat shed.** E at the boat shed door opens a shipyard that sells the fjord boat and repairs boats. No other yard sells her.
 - **The fjord boat.** An 8.5 m open boat, double-ended and clinker built, with a high sheer that sweeps up at both ends, one square
   sail on a yard and a side rudder. She costs 4,800 coins and takes four aboard. She is dry and kind in a steep sea and fast with the
