@@ -31,6 +31,7 @@ import { WRECKS } from './zones.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
+import { lightsLayer, lightPoint, LIGHTS } from './town-kit.js';   // the soft light points (the lamp and the stair windows at night, near and far)
 
 CAYS.hooks.tower = true;   // this module draws the tower (see the header)
 
@@ -166,25 +167,37 @@ const SPH = (s = 10) => geoOf('sph' + s, () => new THREE.SphereGeometry(0.5, s, 
 const BELL = () => geoOf('bell', () => new THREE.LatheGeometry([[0.36, 0], [0.38, 0.03], [0.33, 0.14], [0.27, 0.36], [0.22, 0.5], [0.12, 0.56], [0, 0.57]].map(([x, y]) => new THREE.Vector2(x, y)), 14));
 const TORUS = () => geoOf('torus', () => new THREE.TorusGeometry(0.5, 0.08, 4, 14));
 
-const COL = { stone: C('#ece6d6'), stoneD: C('#cfc6b2'), stoneW: C('#bdb5a3'), red: C('#b5523f'), redD: C('#923f31'), iron: C('#3b3b3d'), rust: C('#8a4a2a'),
+const COL = { stone: C('#ece6d6'), stoneD: C('#cfc6b2'), stoneW: C('#bdb5a3'), stoneT: C('#e3dccb'), red: C('#b5523f'), redD: C('#923f31'), iron: C('#3b3b3d'), rust: C('#8a4a2a'),
   wood: C('#7a5233'), woodD: C('#5c3d26'), brass: C('#c9a04a'), brassD: C('#8e6d2c'), bronze: C('#9a7b3c'), glassFrame: C('#2e3a3c'), roof: C('#2f3d3b'),
   green: C('#3f6f55'), chest: C('#6e4a2e'), paper: C('#efe4c8'), oil: C('#a8442e'), sand: C('#d8c49a') };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The tower
 // ---------------------------------------------------------------------------------------------------------------------
+const ROWS = 12, RH = T.H / ROWS;
+/** The stair windows: five openings that climb with the stair (one wall segment each): { j, r, a (the middle), y0, y1 }. */
+export function towerWindows() {
+  const out = [];
+  for (let k = 0; k < 5; k++) {
+    const a = T.TH0 + (8 + k * 12) * T.DTH + 0.35, r = Math.floor(((8 + k * 12) * T.RISE + 1.4) / RH), j = Math.round(wrap(a) / T.STEP) % T.SEG;
+    out.push({ j, r, a: (j + 0.5) * T.STEP, y0: T.FLOOR + r * RH, y1: T.FLOOR + (r + 1) * RH });
+  }
+  return out;
+}
 function buildTower() {
-  const b = new MB(), X = T.X, Z = T.Z, F = T.FLOOR, STEP = T.STEP, ROWS = 12, RH = T.H / ROWS;
+  const b = new MB(), X = T.X, Z = T.Z, F = T.FLOOR, STEP = T.STEP;
   const door = (j, r) => r < 2 && (j === Math.round(T.DOOR_A / STEP + T.SEG) % T.SEG || j === (Math.round(T.DOOR_A / STEP + T.SEG) - 1) % T.SEG);
   // windows climb with the stair; they light the steps
-  const WIN = new Set(); for (let k = 0; k < 5; k++) { const a = T.TH0 + (8 + k * 12) * T.DTH + 0.35, r = Math.floor(((8 + k * 12) * T.RISE + 1.4) / RH); WIN.add(((Math.round(wrap(a) / STEP) % T.SEG) + r * 100)); }
+  const WINS = towerWindows(), WIN = new Set(WINS.map((w) => w.j + w.r * 100));
   const hole = (j, r) => door(j, r) || WIN.has(j + r * 100);
   const P = (a, r, y) => [X + Math.sin(a) * r, y, Z + Math.cos(a) * r];
   for (let r = 0; r < ROWS; r++) {
     const y0 = F + r * RH, y1 = y0 + RH, ro0 = roAt(y0), ro1 = roAt(y1), band = r === 9 || r === 10;
     for (let j = 0; j < T.SEG; j++) {
       const a0 = j * STEP, a1 = a0 + STEP;
-      const col = band ? ((j + r) % 5 === 0 ? COL.redD : COL.red) : (r < 1 ? COL.stoneD : (j * 7 + r * 3) % 11 === 0 ? COL.stoneW : COL.stone);
+      // (Phase 14, S-13: whole wall panels in a darker stone read as dark stickers on the tower; the weathering is now a faint
+      //  tone from course to course and the per-corner jitter below)
+      const col = band ? ((j + r) % 5 === 0 ? COL.redD : COL.red) : (r < 1 ? COL.stoneD : (j * 7 + r * 3) % 11 === 0 ? COL.stoneT : COL.stone);
       if (hole(j, r)) {   // jambs, sill and lintel of the opening
         if (!hole((j + T.SEG - 1) % T.SEG, r)) b.quad(P(a0, T.RI, y0), P(a0, ro0, y0), P(a0, ro1, y1), P(a0, T.RI, y1), COL.stoneD, [Math.cos(a0), 0, -Math.sin(a0)]);
         if (!hole((j + 1) % T.SEG, r)) b.quad(P(a1, T.RI, y0), P(a1, ro0, y0), P(a1, ro1, y1), P(a1, T.RI, y1), COL.stoneD, [-Math.cos(a1), 0, Math.sin(a1)]);
@@ -197,6 +210,12 @@ function buildTower() {
       const i0 = [-n0[0], 0, -n0[2]], i1 = [-n1[0], 0, -n1[2]], ic = r < 1 ? COL.stoneW : C('#d9d2c2');
       b.quad(P(a0, T.RI, y0), P(a1, T.RI, y0), P(a1, T.RI, y1), P(a0, T.RI, y1), ic, [-Math.sin(a0 + STEP / 2), 0, -Math.cos(a0 + STEP / 2)], [i0, i1, i1, i0], 0.06);
     }
+  }
+  // each window: a projecting stone sill under it and a lintel over it, so it reads as an opening in a thick wall
+  for (const w of WINS) {
+    const ro0 = roAt(w.y0), ro1 = roAt(w.y1), ch = 2 * ro0 * Math.sin(STEP / 2);
+    b.geo(BOX(), X + Math.sin(w.a) * (ro0 + 0.02), w.y0 - 0.06, Z + Math.cos(w.a) * (ro0 + 0.02), { ry: w.a, sx: ch + 0.28, sy: 0.12, sz: 0.38, color: COL.stoneD, jitter: 0.05 });
+    b.geo(BOX(), X + Math.sin(w.a) * (ro1 - 0.04), w.y1 + 0.09, Z + Math.cos(w.a) * (ro1 - 0.04), { ry: w.a, sx: ch + 0.2, sy: 0.18, sz: 0.24, color: COL.stoneW, jitter: 0.05 });
   }
   // plinth (a stone drum the tower stands on; its top is the ground floor inside)
   b.geo(CYL(24), X, (F + T.G0 - 1.2) / 2, Z, { sx: T.PLINTH * 2, sy: F - T.G0 + 1.2, sz: T.PLINTH * 2, color: COL.stoneW, jitter: 0.08 });
@@ -428,6 +447,14 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
   const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex, color: '#fff4d6', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false, toneMapped: false, opacity: 0 }));
   flare.name = 'lh-flare'; flare.frustumCulled = false; beamRoot.add(flare);
   beamRoot.visible = false;
+
+  // ---- the lamp and the stair windows as soft points of light (town-kit lightsLayer, the same as the towns' lamps): the lamp
+  // shows from any distance once the light burns (S-13: from afar only the flashes showed), the windows glow warm up the stair
+  const LP = { pos: [], col: [], lit: [], sway: [], size: [], fade: [], kind: [] }, LK = { spr: LP };
+  lightPoint(LK, T.focal.x, T.focal.y, T.focal.z, 1.4, LIGHTS.lamp.map((c) => c * 1.3), { kind: 1 });
+  for (const w of towerWindows()) { const rm = (T.RI + roAt(w.y0)) / 2 + 0.4; lightPoint(LK, T.X + Math.sin(w.a) * rm, (w.y0 + w.y1) / 2, T.Z + Math.cos(w.a) * rm, 0.5, LIGHTS.window.map((c) => c * 0.7), { kind: 0, tag: 1 }); }
+  const lampPts = lightsLayer(LP, 'lh-lights'); lampPts.mesh.frustumCulled = false; root.add(lampPts.mesh);
+  let lampPtsK = -1;
 
   // ---- reef lights and buoys (shown once the light is back)
   const marks = reefMarks(), pts = [], cols = [], phs = [], kinds = [];
@@ -817,6 +844,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
       const glow = onK * cel;
       lensMat.color.setRGB(1 + 2.2 * glow, 1 + 1.9 * glow, 1 + 1.2 * glow); lensMat.opacity = 0.62 + 0.3 * glow;
       core.material.opacity = Math.min(1, glow * 1.1); core.scale.setScalar(2.2 + 1.2 * glow);
+      { const k = Math.round(glow * 50) / 50; if (k !== lampPtsK) { lampPtsK = k; const a = lampPts.attr.array; for (let i = 0; i < a.length; i++) a[i] = lampPts.lit[i] * k; lampPts.attr.needsUpdate = true; } lampPts.mesh.visible = k > 0; }
       // the beam: a sweeping pair of cones and a flare toward the viewer; drawn closer and smaller when far (same on screen)
       beamRoot.visible = onK > 0.01;
       if (beamRoot.visible && camera) {

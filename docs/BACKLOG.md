@@ -4252,3 +4252,34 @@ Sea and animals, with the picture unchanged (each proved bit for bit in node):
   memo read by rareparts.js). Heap allocated a step and a draw unchanged within noise (4.4 / 4.2 MB a step under the sampler).
 - Owed on Colin's PC: nothing to look at (no pixel can change); frame time at the home helm and sailing out of the harbour if
   wanted.
+
+## Phase 14: lights from afar, Gullhaven, the Cays lighthouse, the Key's windows (wip/p14-structuresA, structures review group A)
+- S-01 (the player's report: town lights from a distance had a square grid halo and hung over a black horizon). post.js: the
+  bloom blur steps one texel at a time (it stepped 1.6 texels, which split one tiny bright source into a 5 x 5 lattice of dots);
+  the width now comes from a chain of smaller levels (quarter, eighth, sixteenth; `BLOOM.w` mixes them, summing to 1) and the
+  bright pass is capped at 10 (`BLOOM.cap`), so one hot pixel cannot outshine its neighbours. This touches every light in the
+  game (sun, lanterns, boat lights, the lighthouse, fires). Cost: 4 more full-screen passes on buffers of an eighth and a
+  sixteenth of the screen (about a third of one quarter-size pass together) and two more texture reads in the grade.
+- town-kit.js: lights as soft round points (`lightPoint`, `lightsLayer`, `lightsMaterial`, `LIGHTS`). Round, fading to nothing
+  at the rim, additive, dimmed by the same haze as the land (`(1 - haze) ^ LIGHTS.air`), never smaller than `LIGHTS.minPx` on
+  screen and dimmer as they shrink below it, so a far light is fainter than a near one. The far town draws its windows,
+  doorways and lamps this way (they were 2.2 x 1.8 m hard quads and 5.5 m halo fans that ignored the fog), plus a very dim wide
+  glow over each lit house (the lift that puts the lights on a town), plus dim streaks on the water under the low lights (a
+  separate Points with its own material, moved 40 m toward the eye onto the water and depth tested).
+- S-09: the near town's lanterns are the same soft point (the faceted crossed fans are gone); the far version's window points
+  and water streaks come into the near town with distance (from 140 m and 210 m), so Gullhaven no longer goes darker as you
+  come in and nothing jumps where the far version takes over at 750 m. Steep street legs are a regular flight of full-width
+  granite steps (equal risers of at most 0.18 m) instead of setts laid flat cell by cell with loose risers on top; on gentler
+  slopes the setts follow the ground. The square has a tree in a raised round bed, a grower's barrow under an awning and two
+  tubs of flowers. The lookout's flag is a swallow-tailed blue and white flag at the masthead with its halyard.
+- S-13 (lighthouse.js): the whole darker wall panels (they read as stickers) are a faint tone now; every stair window has a
+  projecting sill and a lintel; once the light is relit the lamp is a light point that shows from any distance and the five
+  stair windows glow warm (`lh-lights`). The ruin stays dark until it is relit.
+- S-15 (home.js, a few lines): the lit windows of the Key's buildings get light points too (`Kit.glassLights` makes one per lit
+  pane, a lantern's panes as one), coming in from about 40 m and shown over the far shells, so the Key reads as lived in from
+  the air and the sea at night.
+- Tests: tests/p14/lights-node.mjs (the blur as the shader samples it: one smooth hump, the old step's lattice reproduced; the far
+  town's points and owners; the material; the flights of steps and the setts; glass to points; the lighthouse windows).
+- Owed on Colin's PC: the look of every light by day, dusk and night on a real GPU (sun, lanterns, boat lights, the lighthouse,
+  fires), the far town from 1 to 3 km at night, the water streaks while sailing in a swell, and the frame time of the bloom chain.
+- Not done: the tallest plinths (cottages 10 and 11, about 1.5 m) are still banked by their retaining walls only.
