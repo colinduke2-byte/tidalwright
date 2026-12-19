@@ -104,7 +104,8 @@ const ship0 = { x: boat.position.x, z: boat.position.z, h: boat.heading };
 prompt(); player.onInteract(0);
 check(S.out && state.g.shipsBoat && state.g.shipsBoat.out === 1, 'E lowers it: the save says it is out');
 check(yard.tender && yard.tender.tier === DINGHY && boat.tune.tier === DINGHY, 'the player\'s boat is now the dinghy (the shipyard\'s tender)');
-check(player.mode === 'helm' && rowing.out, `in the boat at the oars (${player.mode}, oars ${rowing.out ? 'out' : 'in'})`);
+// (Phase 14: the oars stay stowed inside her while she hangs in the davits, and ship once she is in the water: step(130) below)
+check(player.mode === 'helm' && !rowing.out, `in the boat, the oars stowed while she hangs (${player.mode}, oars ${rowing.out ? 'out' : 'in'})`);
 check(!boat.anchored, 'the boat is not at anchor');
 const ship = S.ship;
 check(!!ship && ship.parent === scene && Math.hypot(ship.position.x - ship0.x, ship.position.z - ship0.z) < 0.01, 'the ship lies where she was, a model of her own');
@@ -114,11 +115,13 @@ check(ship && !!ship.getObjectByName('ships-boat-cable'), 'and her anchor cable 
 { const M = S.debug.ship.model, h = M.shipsBoat.userData.hang, f = M.shipsBoatFalls;
   check(S.debug.anim && S.debug.anim.k === 'down' && boat.position.y > h.drop - 0.3, `she starts down from the davits (your boat ${boat.position.y.toFixed(2)} m up)`);
   step(60); const mid = boat.position.y;
+  check(!rowing.out, 'the oars still stowed half way down');
   check(mid > 0.5 && mid < h.drop - 0.5 && f.scale.y > h.fall0 + 0.5, `half way down on her falls (${mid.toFixed(2)} m up, falls ${f.scale.y.toFixed(2)} m)`);
   check(HULL.uHullZ.value.z === 0, 'with no cut in the sea under her while she hangs above it');
   step(70);
   check(Math.abs(boat.position.y) < 0.4 && S.debug.anim && S.debug.anim.k === 'haul', `in the water (${boat.position.y.toFixed(2)}), the falls being hauled up`);
   check(HULL.uHullZ.value.z === 1, 'and the sea cut round her hull again');
+  check(rowing.out, 'and the oars go out now she floats');
   step(50);
   check(!S.debug.anim && Math.abs(f.scale.y - h.fall0) < 1e-6, 'and the falls up at the davit heads'); }
 check(S.hint(KK) === '', 'with the boat out the hint-line does not offer to lower it');

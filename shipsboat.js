@@ -170,6 +170,10 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   // ── on the falls (a boat in davits) ──
   let anim = null;   // { k: 'down' | 'haul' | 'up', u, ... }
+  // Phase 14: a boat lowered from davits keeps its oars stowed inside it while it hangs; they ship once it is in the water
+  // (otherwise they dangle below the hull). `oarsDue` is true from E until then; hoisting, a load or a new game clears it.
+  let oarsDue = false;
+  const shipOars = (t = 0) => { if (!oarsDue) return; oarsDue = false; if (rowing && !rowing.out && rec()) rowing.toggle(t); };
   const ease = (u) => sstep(0, 1, u);
   const hangOf = (model) => (model && model.shipsBoat && model.shipsBoat.userData.hang) || null;
   function setFalls(model, extra) {   // the falls from the davit heads to the slings, extra m longer than stowed
@@ -181,7 +185,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     anim.u = Math.min(1, anim.u + dt / (anim.k === 'haul' ? SHIPS_BOAT.haul : SHIPS_BOAT.falls));
     const e = ease(anim.u);
     if (anim.k === 'down' || anim.k === 'haul') {
-      if (!ship || ship.rec !== anim.rec) { anim = null; return; }
+      if (!ship || ship.rec !== anim.rec) { anim = null; shipOars(); return; }
       const D = anim.drop;
       if (anim.k === 'down') {   // the dinghy (your boat) held under the davits, coming down to the water
         boat.position.x = anim.x; boat.position.z = anim.z; boat.heading = anim.h; boat.speed = 0;
@@ -189,6 +193,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
         if (D * (1 - e) > 0.25) HULL.uHullZ.value.z = 0;   // clear of the water: no hole in the sea under her
         setFalls(ship.model, D * e);
       } else setFalls(ship.model, D * (1 - e));
+      if (anim.k === 'down' && anim.u >= 1) shipOars();   // it is in the water: the oars go out
       if (anim.u >= 1) anim = anim.k === 'down' ? { ...anim, k: 'haul', u: 0 } : null;
     } else {   // up: her boat on your own ship's model, from the water to the davit heads
       const M = boat.debug && boat.debug.model, sb = M && M.shipsBoat;
@@ -237,7 +242,8 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     if (hang) { boat.position.y += hang.drop; setFalls(ship.model, 0); }
     if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
     player.setMode('helm');
-    if (rowing && !rowing.out) rowing.toggle(t);
+    oarsDue = false;
+    if (rowing && !rowing.out) { if (hang) oarsDue = true; else rowing.toggle(t); }   // (in davits: the oars wait until it is in the water)
     const fw = hintKey('W'), bk = hintKey('S'), oars = fw === bk ? fw : `${fw} and ${bk}`;   // (one stick on a controller)
     const text = `The ship's boat is in the water alongside, oars out. Row ashore with ${oars}; bring it back alongside her and press ${hintKey('E')} to hoist it.`;
     say(text, t);
@@ -246,7 +252,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   }
   function hoist(t = 0) {
     const c = canHoist(); if (!c.ok) { say(c.text, t); return c; }
-    const r = rec();
+    const r = rec(); oarsDue = false;
     if (rowing && rowing.out) rowing.toggle(t);
     yard.useTender(null);
     boat.position.x = r.x; boat.position.z = r.z; boat.heading = r.h; boat.speed = 0;
@@ -295,7 +301,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   // ── every frame: follow the saved game (a load, a new game), pose the ship, keep the boat off her side ──
   function update(dt, t) {
-    const r = rec();
+    const r = rec(); if (!r) oarsDue = false;
     if (net && net.mode === 'guest') { if (ship) dropShip(); return; }
     if (r && !shipsBoatOf(r.tier)) { state.g.shipsBoat = { out: 0 }; return; }
     if (r && (!ship || ship.rec !== r)) { if (ship) dropShip(); buildShip(r); }
