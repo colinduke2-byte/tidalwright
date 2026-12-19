@@ -428,7 +428,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
   function stopMoves() { st.transit = null; st.knockT = 0; animState.transit = null; animState.toMode = null; animState.knocked = 0; eHold = null; }
 
+  // A scripted move ended early: a mode set from outside or a teleport (audit C7), or the player swimming off (see update).
+  function endMove() { st.transit = null; animState.transit = null; animState.toMode = null; st.nearT = 0; }
   function setMode(mode, opts = {}) {
+    if (st.transit && !opts.keepMove) endMove();   // (C7: a climb no longer finishes later from wherever the player was put)
     const prev = player.mode, oldY = position.y;
     player.mode = mode;
     if (mode === 'helm') {
@@ -516,7 +519,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const dA = Math.hypot(x + T.ax - position.x, z + T.az - position.z), tA = 0.2 + dA / 4;   // hand over hand along the hull at about 4 m/s
       T.dur = tA + 0.95; T.u1 = tA / T.dur;
     }
-    if (m === 'helm' || m === 'crew') { setMode('walk'); position.set(T.fx, T.fy, T.fz); }
+    if (m === 'helm' || m === 'crew') { setMode('walk', { keepMove: true }); position.set(T.fx, T.fy, T.fz); }
     st.charging = false; st.wantCharge = false;
   }
 
@@ -530,12 +533,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     return out;
   };
   const boardKind = (P) => (P.kind === 'roll' ? 'climb' : 'ladder');
+  const ALONG = 3;   // m/s: hand over hand along her side to the ladder (the plain climb's swim in is 4)
   function startPath(toMode, R, kind, opts = {}) {
     const pts = R.pts, U = BOARD.U, ts = [0], ladderSpeed = 0.55;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), lo = Math.min(a.u, b.u), hi = Math.max(a.u, b.u);
       let dt;
-      if (a.w && b.w) dt = Math.max(0.12, d / 1.5);                              // swimming to the ladder (hand over hand along her)
+      if (a.w && b.w) dt = Math.max(0.12, d / ALONG);                            // swimming to the ladder (hand over hand along her)
       else if (a.w !== b.w) dt = kind === 'dive' ? 0.75 : 0.6;                    // onto the ladder (or off it, or into the water)
       else if (hi <= U.top + 1e-6) dt = Math.max(0.2, d / ladderSpeed);           // up (or down) the ladder
       else if (lo < U.over - 1e-6) dt = Math.max(0.3, d / 0.8) + (b.arc || a.arc ? 0.2 : 0);   // over her rail
@@ -546,7 +550,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const T = st.transit = { toMode, fx: position.x, fy: position.y, fz: position.z, x: position.x, y: position.y, z: position.z, t: 0, dur: Math.max(0.3, ts[ts.length - 1]), arc: 0, kind,
       fromSeat: m === 'helm', toSeat: toMode === 'helm', ax: 0, az: 0, ex: 0, ey: 0, ez: 0, u1: 0.16, ua: pts[0].u,
       path: pts, ts, P: R.P, down: !!opts.down, wOff: opts.wOff ?? -0.1, seg: 1, tilt: 0 };
-    if (m === 'helm' || m === 'crew') { setMode('walk'); position.set(T.fx, T.fy, T.fz); }
+    if (m === 'helm' || m === 'crew') { setMode('walk', { keepMove: true }); position.set(T.fx, T.fy, T.fz); }
     st.charging = false; st.wantCharge = false;
     return T;
   }
@@ -762,7 +766,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // flight, a released fish, the aim, the rings, bubbles and drops in the water), and what is drawn of them now.
   player.shift = (dx, dz) => {
     shiftXZ(dx, dz, position, spearSt.pos, spearSt.start, spearSt.prev, rel.pos, A.target, A.raw, A.lockPos, aimPt, _jab, GS.left);
-    const T = st.transit; if (T) { T.fx -= dx; T.fz -= dz; T.x -= dx; T.z -= dz; }
+    const T = st.transit; if (T) { T.fx -= dx; T.fz -= dz; T.x -= dx; T.z -= dz; if (T.px != null) { T.px -= dx; T.pz -= dz; } }
     shiftArray(bub.p, dx, dz); shiftArray(drop.p, dx, dz); shiftInstances(bubMesh, dx, dz); shiftInstances(dropMesh, dx, dz);
     for (const m of fishMeshes.values()) shiftInstances(m, dx, dz, 1);
     shiftObjects(dx, dz, ch.root, spear, tether, keyHint, hitFlash, aimG.children, rings.map((r) => r.m));
@@ -1619,6 +1623,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
 
   // ---------------- per frame ----------------
+  // A scripted move ends early (C7, and the swim to her ladder): the body was put somewhere else since the last frame (a teleport,
+  // a move by another module), or the player swims off while still in the water on the way to her ladder or her side.
+  function moveEnds(T, dt, input) {
+    if (T.px != null && Math.hypot(position.x - T.px, position.z - T.pz) > 3 + Math.abs(boat.speed || 0) * dt * 2) return true;
+    const m = player.mode; if ((m !== 'swim' && m !== 'dive') || input.locked || T.down) return false;
+    const wet = T.path ? T.kind !== 'dive' && !!(T.path[T.seg - 1] && T.path[T.seg - 1].w && T.path[T.seg] && T.path[T.seg].w) : T.kind === 'climb' && T.t < T.dur * T.u1 * 0.8;
+    return wet && moveInput(input, _mv).lengthSq() > 0;
+  }
+  const _mv = new THREE.Vector3();
   function update(dt, t, input) {
     player._t = t;
     mouse.pressed = pPressed; mouse.released = pReleased; pPressed = pReleased = false;
@@ -1643,6 +1656,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       velocity.set(0, 0, 0); player.prompt = ''; animate(dt, t); if (player.puppet && player.puppet.pose) player.puppet.pose(ch.root);
       ch.root.updateMatrixWorld(true); updateEffects(dt, t); player.facing = st.yaw; return;
     }
+    if (st.transit && moveEnds(st.transit, dt, input)) endMove();
     if (st.transit) {
       const T = st.transit; T.t += dt;
       const u = clamp(T.t / T.dur, 0, 1);
@@ -1664,6 +1678,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (T.kind !== 'tumble') st.yaw += wrap(Math.atan2(T.x - T.fx, T.z - T.fz) - st.yaw) * damp(10, dt);
       }
       player.prompt = '';
+      T.px = position.x; T.pz = position.z;
       if (u >= 1) {
         st.transit = null;
         if (T.path) { T.x = position.x; T.y = position.y; T.z = position.z; ch.root.rotation.set(0, st.yaw, 0); }

@@ -72,6 +72,13 @@ export function consume(st, days, eaters) {
   for (const k of ['water', 'food']) { const before = st[k]; st[k] = Math.max(0, before - n); if (before > 0 && st[k] <= 0) out[k] = true; }
   return out;
 }
+/** Co-op, on the host: the friends aboard her, who eat from her stores (crew.js gives each a place aboard and they publish it as
+ *  presence cr.s; a friend in another region, net.js's away, is not aboard). peers: net.peers(). */
+export function guestsAboard(peers) {
+  let n = 0;
+  if (Array.isArray(peers)) for (const pe of peers) { const c = pe && !pe.away && pe.p && pe.p.cr; if (c && typeof c.s === 'string' && c.s) n++; }
+  return n;
+}
 export const daysLeft = (st, crew) => Math.min(st.water, st.food) / Math.max(1, crew);
 /** 0: enough; 1: low (under STORES.lowDays for the crew); 2: water or food is out. */
 export const storesLevel = (st, crew) => (!st ? 0 : st.water <= 0 || st.food <= 0 ? 2 : daysLeft(st, crew) < STORES.lowDays ? 1 : 0);
