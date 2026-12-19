@@ -785,7 +785,9 @@ const TOOLS = () => pad() ? `<kbd>${padLabel('tool')}</kbd>` : `${K('1')} ${K('2
 const MOVE = () => pad() ? K('W') : `${K('W')}${K('A')}${K('S')}${K('D')}`;          // the move keys (the left stick)
 const LOOK = (esc = true) => pad() ? `right stick look around · ${K('Esc')} pause` : cam.captured ? (esc ? K('Esc') + ' free the mouse' : 'mouse to look around') : 'click to look around' + (esc ? ' · ' + K('Esc') + ' menu' : '');   // esc false: the fishing line already names Esc
 const STEER = () => pad() ? `${K('A')} steer and trim` : `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim`;
-const promptHtml = () => player.prompt.replace(/^E /, K('E') + ' ').replace(/ hold E /, ' hold ' + K('E') + ' ') + (docking.holdFrac > 0 ? `<span class="holdfill"><i style="width:${Math.round(docking.holdFrac * 10) * 10}%"></i></span>` : '');   // the cast-off fill while E is held
+const holdFill = (f) => (f > 0 ? `<span class="holdfill"><i style="width:${Math.round(f * 10) * 10}%"></i></span>` : '');
+const promptHtml = () => player.prompt.replace(/^E /, K('E') + ' ').replace(/ hold E /, ' hold ' + K('E') + ' ') + holdFill(docking.holdFrac)   // the cast-off fill while E is held
+  + (player.helmShared ? ` · hold ${K('E')} leave the helm${holdFill(player.helmHold)}` : '');   // E shared at the helm (player.js): holding it stands you up
 const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
