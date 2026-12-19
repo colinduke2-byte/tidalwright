@@ -4077,3 +4077,6 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
   quarterdeck eye at z -1.0 is just ahead of the wheel's rim at -1.75); a co-op guest at a ship's helm (crew.js path, node-tested only).
 - Not done: walk boxes for the wheel and its standard (group B's partboxes.js can box them: x 0.8, z -1.8 to -1.4); the rescued
   crew's helm station (villagers.js `helmstand`) still stands at a tiller point on any boat.
+
+## Later wave: ship-only parts (B2-08, approved 19 December)
+The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
