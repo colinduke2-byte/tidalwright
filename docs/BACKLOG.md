@@ -3735,3 +3735,50 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
   changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
 - Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
+
+## Phase 14 perf: memory checks, the town boats' fit-out, a stray file (wip/p14-perf)
+- **The fit-out in parts (ship.js, fjordboat.js, boatkit.js).** `refitBoatModelSteps(model, LOOK, spec)` fits a boat out over several
+  calls; `refitBoatModel` runs the same generator in one call, so every boat is built as before (all 16 tiers, two looks, two part sets
+  hash the same as main; the trace IDENTICAL). The fjord boat's fit-out is eight parts: her skin 16 stations at a time (ship.js
+  `buildSmallSkinSteps`), the rest of her hull (fjordboat.js `buildFjordBoatSteps`), the meshes, the sails, the rest. Between parts the
+  builder's module state (colours `C`, lines `HL`, finish `FIN`, the bow roller) is the caller's. `kit.start(id, look, { fine: true })`
+  steps it (the north's town boats already step until they get the boat); `kitWarm` fine has `REFIT_STEPS_MAX` (10) fit-out items,
+  the one that finishes her draws her. The coral outriggers (not fine) and every home boat are fitted in one call as before.
+- Measured in the browser (SwiftShader, one page, warm unless said): the town boats' longest fit-out frame 11 to 37 ms before (six
+  boats), at most 8.7 ms after (16.3 ms for the first, cold); the north warm's fit-out item 29 ms before, 9.8 ms after, and the warm's
+  longest item 12.5 ms (the sailor's model, buildBoatModelSteps step 3, not changed). Node, warm: the fit-out 17 ms in one step
+  before, parts of 2.9, 2.3, 1.6, 5.3, 0.8, 1.6, 0.9 and 1.0 ms after. The hull model's step 3 is still 10 to 14 ms (39 ms once
+  under load).
+- **Memory: no region leaves anything behind.** A census of the three.js objects alive in the page (Runtime.queryObjects after a
+  collection) at every return home over five trips with the north and the coral chain: objects 2611 to 2623, geometries 1221 to 1241,
+  materials 806 to 818, textures 57, flat from trip 2 to trip 5. A heap snapshot at home after trip 2 and trip 5: +3.5 MB, of which
+  2.9 MB is V8's compiled code (InstructionStream, TrustedByteArray, Code, FeedbackVector) and none is a game object; that is the
+  0.3 MB a trip, and it slows as the code settles (task 3.6: +5.1 MB over trips 2 to 10, +1.3 MB over 10 to 20).
+- **What the steps were.** renderer.info counts a geometry once it has been drawn, until it is disposed. Traced by creation site and
+  owner (a registry on BufferGeometry), the cay's and the ice's steps and the day leg's rises were: (1) the sea-floor tiles. world.js
+  draws them at half resolution while the focus is above y -0.6 and at full below it; a boat in the harbour's breeze heaves to -0.75.
+  With drawing off between readings, a reading that fell in a trough drew every sea-floor tile in view at full resolution once, and
+  from then on both of its geometries (the same buffers, the same index) counted while the tile lived: +26 at home's noon in one run,
+  a step at home and noise at the cay and the ice. (2) things made at load and first drawn later: the stars, moon and Milky Way, the
+  fireflies and dock lanterns on the first night, the traders' far models as their routes bring them into view. (3) the sea life's
+  roster, which builds a different set of species each time. None of it is new memory after the first draw.
+- **The test (tests/perf/region-memory.mjs), no threshold changed.** Each reading now updates the world once more for the boat's place
+  at the surface before its frame (same time, no step), so the sea floor is read alike; every noon of the day leg is read after the
+  same 90 s at noon (before, only the first was, and the later ones still held the morning's sea life, kept 60 s); new checks: the
+  census above (no return home more than 60 objects, 40 geometries, 40 materials or 5 textures over the first from trip 2; a region's
+  leftovers would be hundreds); each reading prints the sea life's built species; `--days N`.
+- Before and after, one trip without the far regions and the day leg (the shortest run that showed it): before, noons 337, 356, 391
+  (FAIL twice: +54 over the first, the second day +35); a second run with the noons settled alike but the readings as before:
+  335, 357, 379, 371 (FAIL, the +22 traced to the sea floor above); after both changes, three days: 335, 355, 353, 344, the night's
+  peaks 364, 364, 363, ALL PASS. The default run (five trips with the north and the coral chain, the day leg; demo-check's): ALL PASS,
+  noons 385, 397, 390, the stops from trip 2 within +4 to +16 (the cay 351, 366, 373, 367: the traders' far models and the night
+  things first drawn, see (2)), alive at home 2662 to 2675 objects, heap 90.9 to 92.4 MB.
+- **Stray file:** tests/perf/out/path-p13-17.json removed (nothing reads it; hitch-path writes `path-<label>.json`), and
+  `tests/perf/out/path-*.json` is ignored.
+- Found, not changed (it would change what is drawn): the sea floor's resolution follows the boat's heave, so in a breeze the tiles
+  under a moored boat switch between full and half resolution every few seconds (world.js `tiles.lowSea`, focus y > -0.6). It may be
+  worth measuring the level from the sea's surface under the focus, or with some hysteresis.
+- Pre-existing failures, the same on main: tests/ship/sailbatch-node.mjs (TypeError reading 'material' of null), tests/decks/decks-node.mjs
+  (the ketch over its triangle cap), tests/helmseat/helmseat-node.mjs (the fjord boat's tiller under the seat).
+- Not run here: twenty trips of region-memory (about 25 minutes). The cay's step from first draws, (2), is still there (+15 in five
+  trips), so at twenty trips it may still come near its limit of 20. Left for Colin's PC: the fit-out frames on a real GPU.
