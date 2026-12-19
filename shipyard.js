@@ -844,10 +844,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     } else hostStr = null;
     if (tender && m !== 'guest') { rec = tender; cl = 0; }
     if (forced) { rec = forced; cl = forced.cloth | 0; }
+    else if (lookPreview && m !== 'guest' && !tender) { rec = decodeYard(encodeYard(Y, cl)); rec.look[lookPreview.k] = lookPreview.i; }   // a paint tried before it is bought
     const key = encodeYard(rec, cl);
     if (key !== shownKey) apply(rec, cl, key);
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
-    if (m === 'host' && w) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
+    if (m === 'host' && w && !lookPreview) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
     stepLines(dt);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
@@ -895,8 +896,18 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return { ok: true };
   }
   let pendingSell = -1;   // the boat whose Sell button was pressed once (it asks again before selling)
+  // A big purchase asks twice, as a sale does (SH-04): the first press arms the button, the second buys. Anything over CONFIRM_OVER coins.
+  let pendingBuy = '', armed = false, lookPreview = null;   // lookPreview: { k, i }, a paint tried on the boat before it is bought
+  const isPending = (key) => pendingBuy === key;
+  /** null when this press may go ahead; else the result of the first press (the note says what it costs and how to confirm). */
+  function askFirst(key, price, what, atYard = true) {
+    if (pendingBuy === key || price <= CONFIRM_OVER || state.g.money < price || (atYard && blocked())) return null;   // (what cannot be bought says why when it is tried)
+    pendingBuy = key; armed = true;
+    return { ok: true, pending: true, text: `${what} costs ${price.toLocaleString('en-US')} coins and you have ${state.g.money.toLocaleString('en-US')}. Press the button again to buy.` };
+  }
+  const clearAsk = () => { pendingBuy = ''; if (lookPreview) { lookPreview = null; update(0, clockT); } };
   const done = () => { state.emit('change'); state.save(); };
-  const panelCtx = { pay: (price, what) => pay(price, what), done: () => done(), esc: (t) => esc(t), place: () => place };
+  const panelCtx = { pay: (price, what) => pay(price, what), done: () => done(), esc: (t) => esc(t), place: () => place, ask: (key, price, what) => askFirst(key, price, what), pending: (key) => isPending(key), buyBtn: (attrs, price, key) => buyBtn(attrs, price, key) };
   const boatName = (t) => { const n = (Y.fleet[t] || {}).name; return `${TIERS[t].name.toLowerCase()}${n ? ` ${n}` : ''}`; };
   /** Sail boat i: each boat keeps her own hold, so the fish aboard now go with the boat I leave and her successor's come out. */
   function setTier(i) {
@@ -1050,7 +1061,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (e.code === 'Escape' || (isAction(e, 'interact') && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
     else if (typing) { if (e.code === 'Enter') act('rename', {}); }
     else if (e.target && e.target.tagName === 'SELECT' && /^Arrow(Up|Down)$/.test(e.code)) { /* the list changes its own choice */ }
-    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }   // key-ok: the panel's own tab keys
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; clearAsk(); render(); e.preventDefault(); }   // key-ok: the panel's own tab keys
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
       const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
       if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();
@@ -1067,29 +1078,43 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     panel.querySelector('button.on')?.focus({ preventScroll: true });
     return true;
   }
-  function close() { if (!isOpen) return; isOpen = false; root.remove(); if (unsub) { unsub(); unsub = null; } }
+  function close() { if (!isOpen) return; isOpen = false; clearAsk(); root.remove(); if (unsub) { unsub(); unsub = null; } }
   function act(a, d) {
-    let r = null;
+    let r = null; armed = false;
     if (a === 'close') return close();
-    if (a === 'tab') { tab = d.tab; note = ''; pendingSell = -1; return render(); }
-    if (a === 'tier') r = buyTier(+d.i);
-    else if (a === 'up') r = buyUp(d.k);
+    if (a === 'tab') { tab = d.tab; note = ''; pendingSell = -1; clearAsk(); return render(); }
+    if (a === 'tier') { const T = TIERS[+d.i]; r = T && !Y.owned.includes(+d.i) && listedAt(T, place && place.yard) ? askFirst(`tier:${+d.i}`, T.price, `The ${T.name.toLowerCase()}`) : null; r = r || buyTier(+d.i); }
+    else if (a === 'up') { const U = UPGRADES[d.k], L = U && U.levels[Y.up[d.k] | 0]; r = L && !L.rare && !fitProblem(Y, Y.tier, d.k, (Y.up[d.k] | 0) + 1) ? askFirst(`up:${d.k}`, L.price, `The ${L.name.toLowerCase()}`) : null; r = r || buyUp(d.k); }
     else if (a === 'move') r = movePart(d.k, d.from, panel.querySelector(`select[data-sel="${CSS.escape(d.sel)}"]`)?.value ?? 'store', +d.lv || 0);
     else if (a === 'repair') r = repair(+d.i, d.part);
     else if (a === 'kitbuy') r = buyKit(1);
     else if (a === 'kituse') r = useKit();
     else if (a === 'sell') { if (pendingSell === +d.i) r = sellBoat(+d.i); else { pendingSell = +d.i; r = { ok: true, text: `Selling the ${boatName(+d.i)} returns ${sellPrice(+d.i).toLocaleString('en-US')} coins and puts her parts in storage. Press Sell again to confirm.` }; } }
-    else if (a === 'look') r = setLook(d.k, +d.i);
+    else if (a === 'unlook') { r = { ok: true, text: 'Your own paint is back on the boat.' }; }
+    else if (a === 'look') {
+      const Lk = LOOKS[d.k], i = +d.i, key = `look:${d.k}:${i}`;
+      if (Lk && i > 0 && i < Lk.opts.length && !(Y.paid[d.k] || []).includes(i) && pendingBuy !== key) {   // a colour not paid for yet: she wears it first, a second press buys it
+        pendingBuy = key; armed = true; lookPreview = { k: d.k, i }; update(0, clockT);
+        r = { ok: true, pending: true, text: `${Lk.name}, ${Lk.opts[i][0].toLowerCase()}: shown on the boat. It costs ${Lk.price} coins. Press it again to buy.` };
+      } else r = setLook(d.k, i);
+    }
     else if (a !== 'rename' && a !== 'base') { for (const p of lookPanels) { r = p.act(a, d, panelCtx); if (r) break; } if (!r) for (const p of yardPanels) { r = p.act(a, d, panelCtx); if (r) break; } }
     else if (a === 'rename') r = rename(panel.querySelector('.twy-nameinput')?.value ?? '');
-    else if (a === 'base') { const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
+    else if (a === 'base') { const nx = state.nextUpgrade(d.k); r = nx ? askFirst(`base:${d.k}`, nx.price, `The ${nx.name.toLowerCase()}`, false) : null; if (r) { note = r.text; noteBad = false; return render(); } const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
     if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; if (a !== 'sell') pendingSell = -1; }
+    if (!armed) clearAsk();
     render();
   }
   // one line of the before / after table. better: +1 when a larger number is better, -1 when a smaller one is.
   const statRow = (label, a, b, unit, better = 1, digits = 0) => {
     const f = (v) => (digits ? v.toFixed(digits) : Math.round(v)), same = f(a) === f(b), good = (b - a) * better > 0;
     return `<tr><th>${label}</th><td>${f(a)} ${unit}</td><td class="${same ? 'same' : good ? 'up' : 'down'}">${same ? 'the same' : `${f(b)} ${unit}`}</td></tr>`;
+  };
+  const coins = (n) => n.toLocaleString('en-US');
+  /** One buy button with its price on it, the same on every card (SH-11); a price you cannot pay is greyed with what is missing. */
+  const buyBtn = (attrs, price, key) => {
+    const pend = isPending(key), can = state.g.money >= price;
+    return `<div class="twy-buy"><button class="${pend || can ? 'go' : ''}${pend ? ' confirm' : ''}" ${attrs}${can ? '' : ' disabled'}>${pend ? `Confirm: ${coins(price)} coins` : `Buy for ${coins(price)}`}</button>${can ? '' : `<small class="twy-need">${coins(price - state.g.money)} more coins needed</small>`}</div>`;
   };
   const holdOf = (tier) => Math.round(baseStat('holdKg') * TIERS[tier].holdK);
   function renderBoats() {
@@ -1119,7 +1144,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         <button data-act="repair" data-i="${i}" data-part="all" data-key="rp${i}"${wr.hull || wr.sail ? '' : ' disabled'}>${wr.hull || wr.sail ? `Repair <small>${wr.repairAll}</small>` : 'As new'}</button></div>` : '';
       const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
       const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
-        : `<div class="twy-price${can ? '' : ' dim'}">${T.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="tier" data-i="${i}" data-key="t${i}">Buy</button>`;
+        : buyBtn(`data-act="tier" data-i="${i}" data-key="t${i}"`, T.price, `tier:${i}`);
       h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div><p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
     });
     return h + '</div>';
@@ -1131,7 +1156,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const val = (v) => (unit === 'pct' ? `${Math.round(v * 100)}%` : `${v} kg`);
       const g = state.g.upgrades, at = (L) => { const was = g[k]; g[k] = L; const v = state.stat(stat); g[k] = was; return v; };
       h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small>${esc(U.levels[lv])}, level ${lv + 1} of ${U.levels.length}</small></div>
-        ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="base" data-k="${k}" data-key="b${k}">Buy</button>` : '<div class="twy-tag">Best fitted</div>'}</div>
+        ${nx ? buyBtn(`data-act="base" data-k="${k}" data-key="b${k}"`, nx.price, `base:${k}`) : '<div class="twy-tag">Best fitted</div>'}</div>
         <p>${label} ${val(at(lv))}${nx ? ` &rarr; <b class="up">${val(at(nx.level))}</b> with ${esc(nx.name.toLowerCase())}.` : '.'}</p></div>`;
     }
     for (const k of UP_KEYS) {
@@ -1142,7 +1167,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const LV = U.levels, nT = LV.length, alt = altOf(k, lv), tierWord = (n) => (nT > 1 ? TIER_WORDS[nT === 2 && n === 1 ? 2 : n] : '');
       const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${alt ? 'a rare find fitted' : lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${LV.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv && !Lv.rare ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.rare ? 'not for sale' : `${Lv.price.toLocaleString('en-US')} coins`}">${tierWord(n)}</span>`).join('')}</div>` : '';
       h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(levelOf(k, lv).name)} fitted` : 'Not fitted'}</small></div>
-        ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
+        ${nx ? buyBtn(`data-act="up" data-k="${k}" data-key="u${k}"${full ? ' disabled' : ''}`, nx.price, `up:${k}`) : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
         ${chips}<p>${esc(keyText(U.does))}${alt ? `<br><span class="twy-stored">${esc(levelOf(k, lv).name)}, a rare find: ${esc(keyText(levelOf(k, lv).text))}</span>` : ''}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(keyText(nx.text))}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
     }
     return h + '</div>';
@@ -1193,12 +1218,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       h += `<h3 class="twy-group">${title}</h3><div class="twy-cards">`;
       for (const k of keys) {
         const Lk = LOOKS[k], cur = Y.look[k] | 0;
-        h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(Lk.name)}</b><small>${hint[k] ? `${hint[k]} ` : ''}${Lk.price} coins for a new one.</small></div></div><div class="twy-swatches">`;
+        h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(Lk.name)}</b><small>${hint[k] ? `${hint[k]} ` : ''}${Lk.price} coins for a new one. Press a colour to see it on the boat first.</small></div></div><div class="twy-swatches">`;
         Lk.opts.forEach(([name, v, sw], i) => {
           const owned = i === 0 || (Y.paid[k] || []).includes(i), col = sw || (typeof v === 'string' ? v : i === 0 ? builtCol[k] : null);
           h += `<button class="twy-sw${i === cur ? ' on' : ''}" data-act="look" data-k="${k}" data-i="${i}" data-key="l${k}${i}" aria-pressed="${i === cur}">${col ? `<i style="background:${col}"></i>` : ''}${esc(name)}${owned ? '' : `<small>${Lk.price}</small>`}</button>`;
         });
-        h += `</div>${hidden[k] ? `<p class="twy-hidden">${esc(hidden[k])}</p>` : ''}</div>`;
+        const tr = lookPreview && lookPreview.k === k ? lookPreview.i : -1;
+        h += `</div>${tr > 0 ? `<div class="twy-try"><span>On the boat now: ${esc(Lk.opts[tr][0].toLowerCase())}.</span>${buyBtn(`data-act="look" data-k="${k}" data-i="${tr}" data-key="lbuy${k}"`, Lk.price, `look:${k}:${tr}`)}<button data-act="unlook" data-key="lback${k}">Put it back</button></div>` : ''}${hidden[k] ? `<p class="twy-hidden">${esc(hidden[k])}</p>` : ''}</div>`;
       }
       h += '</div>';
     }
@@ -1325,6 +1351,9 @@ function injectCss() {
 .twy-card p{margin:.45em 0 0;color:#c9e0ee;font-size:.94em}.twy-card p span{color:#a9cbe0}
 .twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child{flex:1;min-width:0}
 .twy-cardhead b{display:block;font-size:1.05em}.twy-cardhead small{color:#a9cbe0;font-size:.86em}
+.twy-buy{display:flex;flex-direction:column;align-items:flex-end;gap:.15em}.twy-need{color:#ffb9a3;font-size:.8em;white-space:nowrap}
+.twy-try{display:flex;flex-wrap:wrap;align-items:center;gap:.4em .7em;margin-top:.55em;padding:.45em .6em;border-radius:.5em;background:rgba(255,210,122,.12);color:#ffe7ad}.twy-try>span{flex:1 1 10em}
+.twy-panel button.confirm{box-shadow:0 0 0 .14em rgba(255,210,122,.55)}
 .twy-price{color:#ffd27a;font-weight:600;text-align:right;white-space:nowrap}.twy-price small{color:#a9cbe0;font-weight:400}.twy-price.dim{color:#a9cbe0}
 .twy-tag{color:#9cf0b4;font-size:.9em;white-space:nowrap}
 .twy-stats{width:100%;border-collapse:collapse;margin-top:.55em;font-size:.9em}

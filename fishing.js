@@ -586,15 +586,15 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (!t.own.includes(id)) t.own.push(id);
       t.cur = id; t.net = null; return true;
     },
-    buy(id) {
+    /** at: which shop sells it ('home' = the Driftwood Key market, 'gull' = Elowen's chandlery; tackle.js `sold`). Buying never changes what is on the line: Use does that. */
+    buy(id, at = 'home') {
       const x = TACKLE_BY[id]; if (!x) return { ok: false, reason: 'There is no such bait or lure.' };
-      if (!x.sold?.includes('home')) return { ok: false, reason: x.gather ? `${x.name} is not sold here. ${x.how}` : `${x.name} is not sold at this market.` };
+      if (!x.sold?.includes(at)) return { ok: false, reason: x.gather ? `${x.name} is not sold here. ${x.how}` : at === 'home' ? `${x.name} is not sold at this market.` : `${x.name} is not sold here. The market on Driftwood Key has it.` };
       const t = tk(), stack = x.pack != null || isConsumable(x);
       if (!stack && countOf(t, id) >= 3) return { ok: false, reason: `You already have three of the ${x.name.toLowerCase()}. That is all your tackle box holds.` };
       const money = game?.g?.money ?? 0;
       if (money < x.price) return { ok: false, reason: `Not enough money: it costs ${x.price} coins and you have ${money}.` };
       game.addMoney(-x.price); addItem(t, id, x.pack ?? 1);
-      if (x.mode !== 'chum' && x.mode !== 'teaser') t.cur = id;
       game.save?.();
       return { ok: true };
     },
@@ -618,12 +618,13 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
           for (const x of items) {
             const n = tackle.count(x.id), own = x.id === 'bait' || n > 0, cur = tackle.current === x.id, can = (game?.g?.money ?? 0) >= x.price;
             const sold = x.sold?.includes('home'), stack = x.pack != null || isConsumable(x);
-            const have = x.id === 'bait' ? 'Always' : n > 0 ? (stack ? `${n} in the box` : n > 1 ? `${n} owned` : 'Owned') : x.gather ? 'Gather it' : '';
+            const full = !stack && n >= 3;   // a lure is kept up to three times (buy)
+            const have = x.id === 'bait' ? 'Always' : n > 0 ? (stack ? `${n} in the box` : `${n} of 3`) : x.gather ? 'Gather it' : '';
             const best = x.mode === 'chum' || x.mode === 'teaser' ? '' : `<br>Best retrieve: ${esc(RETRIEVE_TEXT[x.best])}.`;
             h += `<div class="twm-row${cur ? ' best' : ''}"><div class="twm-name"><b>${esc(x.name)}</b>${cur ? ' <em>On the line</em>' : ''}${have ? ` <small>${esc(have)}</small>` : ''}<span>${esc(x.desc)}<br>${esc(x.how)}${best}</span></div>`;
             if (sold && x.id !== 'bait') {
               const lbl = x.pack > 1 ? `${x.price}<small> coins for ${x.pack}</small>` : `${x.price}<small> coins</small>`;
-              h += `<div class="twm-val${can ? '' : ' dim'}">${lbl}</div><button class="${can ? 'go' : ''}" data-act="tk-buy" data-id="${x.id}" data-key="tb-${x.id}">Buy</button>`;
+              h += `<div class="twm-val${can ? '' : ' dim'}">${lbl}</div><button class="${can && !full ? 'go' : ''}" data-act="tk-buy" data-id="${x.id}" data-key="tb-${x.id}"${full ? ' disabled' : ''}>Buy</button>`;
               if (own && !cur && x.mode !== 'chum' && x.mode !== 'teaser') h += `<button data-act="tk-use" data-id="${x.id}" data-key="tu-${x.id}">Use</button>`;
             } else if (own && !cur && x.mode !== 'chum' && x.mode !== 'teaser') h += `<div class="twm-val dim">${x.id === 'bait' ? 'Free' : ''}</div><button data-act="tk-use" data-id="${x.id}" data-key="tu-${x.id}">Use</button>`;
             else h += `<div class="twm-val dim">${x.id === 'bait' ? 'Free' : sold ? '' : 'Not sold'}</div>`;
@@ -645,7 +646,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         if (a === 'tk-gear') { const g = NET_BY[d.id] ?? GEAR.find((q) => q.id === d.id), r = tackle.buyGear(d.id); return r.ok ? { note: `Bought the ${g.name.toLowerCase()}.${NET_BY[d.id] ? ' Tap T while fishing to take it in hand.' : ''}` } : { note: r.reason, bad: true }; }
         if (a === 'tk-use' && NET_BY[d.id]) { tackle.select(d.id); return { note: `${NET_BY[d.id].name} in hand.` }; }
         const x = TACKLE_BY[d.id];
-        if (a === 'tk-buy') { const r = tackle.buy(d.id); return r.ok ? { note: x.mode === 'chum' ? 'Bought a chum bucket. Hold T while fishing to throw it.' : x.mode === 'teaser' ? 'Bought the flasher teaser. Hold T while fishing to put it out.' : `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}. It is on your line now.` } : { note: r.reason, bad: true }; }
+        if (a === 'tk-buy') { const r = tackle.buy(d.id); return r.ok ? { note: x.mode === 'chum' ? 'Bought a chum bucket. Hold T while fishing to throw it.' : x.mode === 'teaser' ? 'Bought the flasher teaser. Hold T while fishing to put it out.' : `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}.` } : { note: r.reason, bad: true }; }
         if (a === 'tk-use') { tackle.select(d.id); return { note: `${x.name} on the line.` }; }
         return undefined;
       },
