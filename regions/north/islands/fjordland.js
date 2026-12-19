@@ -47,9 +47,9 @@ const smin = (a, b, e) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + e * e));
 const G0 = smin(0, 1, 0.25), GK = 1 / (smin(1e6, 1, 0.25) - G0);
 /** The wall's rise c metres in from the water: steep (slope k) and rounding over into the plateau at T. */
 export const wallRise = (c, T, k) => T * GK * (smin((c * k) / T, 1, 0.25) - G0);
-/** The plateau's wind-scoured crests (0..1): where the wind strips the snow and the rock shows (the painter), and where the erratics and
+/** The plateau's wind-scoured crests (0..1): where the wind strips the snow and the rock shows (the painter: about a tenth of the tops), and where the erratics and
  *  lichen lie (flora.js, Phase 14 I-14). A ridged field about 220 m across, so a crest is a long low rib, not a dot. */
-export const scour = (x, z) => sm(0.5, 0.78, ridged(x * 0.0045 + 1.7, z * 0.0045 - 0.6) + 0.18 * N(x * 0.03, z * 0.03));
+export const scour = (x, z) => sm(0.9, 1.0, ridged(x * 0.0045 + 1.7, z * 0.0045 - 0.6) + 0.18 * N(x * 0.03, z * 0.03));
 const FOOT = 60;   // m into the channel: the walls go on down under the water until they meet the seabed (it is 0 at the edge only inside the coast)
 const OUTER = profile([[0, 0], [5, -2.5], [30, -14], [110, -42], [260, -200]]);   // the outer coast's first metres under water
 
