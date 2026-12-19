@@ -205,7 +205,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _bq = new THREE.Quaternion(), _yq = new THREE.Quaternion(), _ye = new THREE.Euler(0, 0, 0, 'YXZ');
   // for presence (remote-players.js) and tests: what the body is doing beyond `mode`
-  const animState = { transit: null, u: 0, fromSeat: false, toSeat: false, grounded: true, knocked: 0, vy: 0, get clip() { return anim.state; } };
+  const animState = { transit: null, toMode: null, u: 0, fromSeat: false, toSeat: false, grounded: true, knocked: 0, vy: 0, get clip() { return anim.state; } };
   const spearSt = { state: 'hand', pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), start: new THREE.Vector3(),
     t: 0, d: 0, range: 8, v0: 15, hit: null, lock: null, lockIndex: -1, fishMesh: null, fishScale: 1, prev: new THREE.Vector3(), inWater: false };
   const fishMeshes = new Map();
@@ -389,7 +389,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     get depth() { return Math.max(0, -position.y); },
     get hitStop() { return st.hitT; },                 // seconds since the last spear hit started (0.. HIT_STOP while frozen), else 0
     get reloading() { return st.reloadT > 0; },
-    mouse, message: '', messageAt: -99, near: { boat: false, shore: false, shoreFast: false, deep: false, dock: false, use: null },
+    mouse, message: '', messageAt: -99, near: { boat: false, shore: false, shoreFast: false, deep: false, dock: false, dockAt: null, use: null },
     prompt: '',                                         // what E does right now ('' if nothing), for the HUD
     // Co-op hooks, all set by crew.js and unused in solo. Mode 'crew' = aboard and on your feet (not seated).
     seat: { x: 0, z: -2.15 },                           // where mode 'helm' sits, in boat space (the helm; crew.js moves it for the sails seat)
@@ -426,7 +426,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const p = player.prompt;
     return player.mode === 'helm' && !!player.leaveHelm && !!player.helmPrompt && !!p && p !== player.helmPrompt && !/ hold E /.test(p);   // (docking.js's moored prompt times its own hold)
   }
-  function stopMoves() { st.transit = null; st.knockT = 0; animState.transit = null; animState.knocked = 0; eHold = null; }
+  function stopMoves() { st.transit = null; st.knockT = 0; animState.transit = null; animState.toMode = null; animState.knocked = 0; eHold = null; }
 
   function setMode(mode, opts = {}) {
     const prev = player.mode, oldY = position.y;
@@ -438,7 +438,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     } else {
       ch.root.visible = true; if (captain) captain.visible = false;
       if (opts.x != null) position.set(opts.x, opts.y ?? position.y, opts.z);
-      if (mode === 'walk') { const s = surfaceAt(position.x, position.z, opts.y ?? 9); if (opts.y == null) position.y = s; }
+      else if (opts.y != null) position.y = opts.y;   // (a new height where we are: falling in, the root moves up to the hips; surfacing)
+      // (on foot from the water where you stand (opts.x not given): on the ground under you, never up on a dock or jetty
+      // overhead, which surfaceAt would give from above)
+      if (mode === 'walk') { const s = surfaceAt(position.x, position.z, opts.y ?? (opts.x == null && (prev === 'swim' || prev === 'dive') ? oldY : 9)); if (opts.y == null) position.y = s; }
       if (mode === 'swim' && opts.y == null) position.y = ocean.heightAt(position.x, position.z, player._t) - 0.1;
       if (mode === 'dive' && opts.y == null) position.y = Math.max(-2, world.groundAt(position.x, position.z) + 1);
       if (opts.facing != null) { player.facing = st.yaw = opts.facing; ch.root.rotation.y = st.yaw; }
@@ -466,6 +469,28 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     return best < 1e9;
   }
 
+  // Piers, jetties and quays away from the Key's dock (world.walkHeight: island docks, Gullhaven's quay, the regions' towns): from
+  // the water within WALK_EDGE.reach of one whose top stands WALK_EDGE.lo..hi above the sea, E climbs onto it. out = { x, z, y } a
+  // spot WALK_EDGE.inset in from its edge, and { ex, ez } the edge itself, nearest the swimmer.
+  const WALK_EDGE = { reach: 1.9, inset: 0.5, lo: 0.25, hi: 2.2, dirs: 16 }, _wEdge = { x: 0, z: 0, y: 0, ex: 0, ez: 0 };
+  const isWalkTop = (x, z, sea) => { const w = world.walkHeight(x, z); return w > world.groundAt(x, z) + 0.3 && w > sea + WALK_EDGE.lo && w < sea + WALK_EDGE.hi ? w : null; };
+  function findWalkEdge(out) {
+    if (!world.walkHeight) return false;
+    const x0 = position.x, z0 = position.z, sea = ocean.heightAt(x0, z0, player._t);
+    if (isWalkTop(x0, z0, sea) != null) return false;   // under it: swim out from under first
+    let best = 1e9;
+    for (let k = 0; k < WALK_EDGE.dirs; k++) {
+      const a = k * TAU / WALK_EDGE.dirs, dx = Math.sin(a), dz = Math.cos(a);
+      for (let r = 0.3; r <= WALK_EDGE.reach + 1e-6 && r < best; r += 0.2) {
+        if (isWalkTop(x0 + dx * r, z0 + dz * r, sea) == null) continue;
+        const ix = x0 + dx * (r + WALK_EDGE.inset), iz = z0 + dz * (r + WALK_EDGE.inset), w = isWalkTop(ix, iz, sea);   // room to stand on it
+        if (w != null) { best = r; out.x = ix; out.z = iz; out.y = w; out.ex = x0 + dx * r; out.ez = z0 + dz * r; }
+        break;
+      }
+    }
+    return best < 1e9;
+  }
+
   // A scripted move (step ashore, climb aboard, climb the dock, jump in). kind: 'hop' | 'dive' | 'climb' | 'tumble'.
   function startTransit(toMode, x, y, z, dur, arc, kind = 'hop') {
     const m = player.mode, seated = m === 'helm';
@@ -474,7 +499,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (kind === 'climb') {
       // the edge we climb over (E, kept relative to the target so it rides with the boat) and where we hang below it (A)
       let ex, ez, ey;
-      if (toMode === 'walk') { nearestDeck(position.x, position.z, 0, _d); ex = _d.x; ez = _d.z; ey = deckY + 0.02; }
+      if (toMode === 'walk' && player.near.dockAt) { const W = player.near.dockAt; ex = W.ex; ez = W.ez; ey = W.y + 0.02; }   // a pier, jetty or quay (findWalkEdge)
+      else if (toMode === 'walk') { nearestDeck(position.x, position.z, 0, _d); ex = _d.x; ez = _d.z; ey = deckY + 0.02; }
       else {
         const h = boat.heading, fx = Math.sin(h), fz = Math.cos(h), dx = position.x - boat.position.x, dz = position.z - boat.position.z;
         // over the rail abeam of the spot we are going to, on the side we are swimming on
@@ -643,6 +669,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const d = Math.hypot(_b.x - position.x, _b.z - position.z), wet = m !== 'walk';
       startTransit('helm', _b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z, wet ? 1.05 + d * 0.08 : 0.65, wet ? 0 : 0.7, wet ? 'climb' : 'hop');
       if (wet) ring(position.x, position.z, t, 0.3, 1.3, 0.8);
+    } else if (N.dock && N.dockAt) {   // a pier, jetty or quay on any island
+      startTransit('walk', N.dockAt.x, N.dockAt.y, N.dockAt.z, 1.15, 0, 'climb');
+      ring(position.x, position.z, t, 0.3, 1.3, 0.8);
     } else if (N.dock) {
       nearestDeck(position.x, position.z, 0.5, _d);
       startTransit('walk', _d.x, deckY, _d.z, 1.15, 0, 'climb');
@@ -718,6 +747,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (n) { N.boat = n.len <= BOARD.REACH && position.y > -1.6; N.ladderUp = N.boat ? n.P : null; }
     }
     if (m === 'swim' && decks().length) N.dock = nearestDeck(position.x, position.z, 0.5, _d) < 2.4;   // within about 1.9 m of any deck edge
+    N.dockAt = null;
+    if (m === 'swim' && !N.dock && !N.boat && findWalkEdge(_wEdge)) { N.dock = true; N.dockAt = _wEdge; }   // a pier, jetty or quay on any island (world.walkHeight)
     if (!N.boat && !N.dock && m !== 'dive' && state?.nearestInteractable) N.use = state.nearestInteractable(position.x, position.z) ?? null;
     player.prompt = N.boat ? 'E board the boat' : N.dock ? 'E climb onto the dock' : N.use ? (N.use.label ?? 'E use') : '';
     if (player.onNear) player.onNear();
@@ -1143,7 +1174,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
   // Solid props from world.js: circles (palms, rocks, fire, posts) and rotated boxes (hut, crates, rowboat).
   // Both push you straight out, so you slide along them instead of sticking.
-  const PR = 0.35, homeObstacles = world.obstacles ?? [], homeBoxes = world.boxes ?? [];
+  const PR = 0.35, PROP_SLIDE = 0.6, homeObstacles = world.obstacles ?? [], homeBoxes = world.boxes ?? [];
   function collideProps(p, dt = 0) {
     // every loaded island where the world can tell us (shared arrays, valid until the next call), else the home island's lists
     const obstacles = world.obstaclesNear ? world.obstaclesNear(p.x, p.z, 1.5) : homeObstacles;
@@ -1153,7 +1184,17 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (d2 < rr * rr) { const k = 1 - Math.sqrt(d2) / rr; p.x -= velocity.x * dt * 0.4 * k; p.z -= velocity.z * dt * 0.4 * k; world.brushBush?.(o, p.x, p.z, k); }
         continue;
       }
-      if (d2 < rr * rr && d2 > 1e-8) { const d = Math.sqrt(d2); p.x = o.x + dx / d * rr; p.z = o.z + dz / d * rr; }
+      if (d2 < rr * rr && d2 > 1e-8) {
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d; p.x = o.x + nx * rr; p.z = o.z + nz * rr;
+        // the part of the walk into it stops (the legs show it), and a walk straight at it turns into a slide round it, to the
+        // side you were already leaning to (PROP_SLIDE of the speed into it), so a small rock in the shallows is no wall
+        const vn = velocity.x * nx + velocity.z * nz;
+        if (vn < 0) {
+          let vt = velocity.z * nx - velocity.x * nz; const want = -vn * PROP_SLIDE;
+          if (Math.abs(vt) < want) vt = vt < 0 ? -want : want;
+          velocity.x = -nz * vt; velocity.z = nx * vt;
+        }
+      }
     }
     const boxes = world.boxesNear ? world.boxesNear(p.x, p.z, 1.5) : homeBoxes;
     for (let i = 0; i < boxes.length; i++) {
@@ -1184,8 +1225,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // does not get you up a rock face either); it is measured on the ground, not from the body, so jumping does not walk you
   // up a cliff. GC keeps the refused gradient (updateWalk slides you along the face) and the time for the message.
   const GC = { steep: false, gx: 0, gz: 0, blockT: 0, saidAt: -1e9 };
+  // A deck, pier or quay over (x, z) too low to stand under there (its underside within HEAD_ROOM of the ground) for a walker
+  // below it: wading in under a jetty you stop where it gets low, instead of walking on with your head through the planks.
+  const HEAD_ROOM = 1.95;
+  function lowOverhead(x, z, y) {
+    const g = world.groundAt(x, z);
+    let top = onDeck(x, z) ? deckY : -1e9;
+    if (world.walkHeight) { const w = world.walkHeight(x, z); if (w > g + 0.3 && w > top) top = w; }
+    return top > y + 0.75 && top - g < HEAD_ROOM;
+  }
   function canStep(x, z) {
     const y = position.y, s = surfaceAt(x, z, y), here = surfaceAt(position.x, position.z, y);
+    if (lowOverhead(x, z, y) && !lowOverhead(position.x, position.z, y)) return false;
     const dx = x - position.x, dz = z - position.z, d = Math.hypot(dx, dz);
     if (s <= here + 0.02 + 0.05 * d && s <= y + 0.02 + 0.05 * d) return true;   // level, down, or already above it
     if (s - y >= (y < 0.15 ? STEP_UP_WADE : STEP_UP)) return false;
@@ -1267,7 +1318,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // that follow the stroke clock (st.ph), which is the same clock the animation plays from: each pull and each fin beat
   // is a small surge. The body turns at a limited rate and the motion follows it round, so turns are arcs.
   // SW.stroke: 0 none (treading, hovering, gliding), 1 breaststroke (winded, or drifting while aiming), 2 crawl or fin kick, 3 sprint.
-  const SW = { stroke: 0, effort: 0, turnV: 0, winded: false, duckT: 0, duckSplash: false, sinkT: 0, plungeT: 0, plunge: 0, header: false, gaspT: 0, glide: 0,
+  const ENTRY_T = 0.15, ENTRY_DRAG = Math.LN2 / ENTRY_T;   // a fall into the water loses half its speed over ENTRY_T s (it used to in one frame)
+  const SW = { entryT: 0, stroke: 0, effort: 0, turnV: 0, winded: false, duckT: 0, duckSplash: false, sinkT: 0, plungeT: 0, plunge: 0, header: false, gaspT: 0, glide: 0,
     seaPrev: 0, seaV: 0, sprayT: 0, slF: 0, slS: 0, g: -9, shallow: false, beach: false, beachT: 0 };
   // resting on the bottom: how far the diver is lying on it (0..1, AS.bed), the slope of the seabed along the body (AS.bedSlope), and the
   // visual lift of the whole body (metres, up is positive) that keeps every joint a few cm off the ground or lays the torso on it
@@ -1333,7 +1385,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (!fell) { st.vy = 0; return; }
     SW.header = AS.airDive;
     const hard = clamp((-vy - 3) / 5, 0, 1), hs = Math.hypot(velocity.x, velocity.z);
-    st.vy = Math.max(vy * 0.5, -3.6); SW.plungeT = 0.9;
+    st.vy = Math.max(vy, -7); SW.entryT = ENTRY_T; SW.plungeT = 0.9;   // (the water takes the fall out over ENTRY_T s, see updateSwim)
     if (hs > 3.4) { velocity.x *= 3.4 / hs; velocity.z *= 3.4 / hs; }       // the water takes the run out of you
     splash(position.x, position.z, t, 0.45 + 0.55 * hard);
   }
@@ -1389,6 +1441,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         // ride the surface on a spring that knows how fast the water is rising: up the face, over the crest, down the back.
         // After a jump in, the spring is slack for a moment: you go under and come back up.
         if (SW.plungeT > 0) SW.plungeT = Math.max(0, SW.plungeT - dt);
+        if (SW.entryT > 0) { SW.entryT -= dt; st.vy *= Math.exp(-ENTRY_DRAG * dt); }   // just in from a fall: the water slows it over a moment, not in a frame
         const pl = SW.plunge = smooth(Math.min(1, SW.plungeT / 0.6));
         const u = st.ph / TAU - Math.floor(st.ph / TAU);
         const bob = stroke === 1 ? 0.06 * bump(u, 0.2, 0.2) - 0.02 : stroke ? -0.02 * Math.cos(2 * st.ph) : 0.035 * Math.sin(st.ph);
@@ -1510,7 +1563,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (rs?.tip && rs.butt && _tool.subVectors(rs.tip, rs.butt).lengthSq() > 0.01) AS.toolDir = _tool.normalize();
       }
     }
-    animState.transit = T ? T.kind : null; animState.u = T ? AT.u : 0; animState.fromSeat = !!T && T.fromSeat; animState.toSeat = !!T && T.toSeat;
+    animState.transit = T ? T.kind : null; animState.toMode = T ? T.toMode : null; animState.u = T ? AT.u : 0; animState.fromSeat = !!T && T.fromSeat; animState.toSeat = !!T && T.toSeat;
     animState.grounded = st.grounded; animState.knocked = st.knockT; animState.vy = st.vy;
     // lying on the bottom: how much, and the slope of the seabed along the body (seabed.js)
     BED.update(dt, st.yaw, position.x, position.y, position.z, m === 'dive', !T && hs < 0.8 && Math.abs(st.vy) < 0.6);
@@ -1647,7 +1700,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (player.mode === 'helm') {
       boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z);
       player.facing = st.yaw = boat.heading;
-      animState.transit = null; animState.grounded = true; animState.knocked = 0; st.knockT = 0;
+      animState.transit = null; animState.toMode = null; animState.grounded = true; animState.knocked = 0; st.knockT = 0;
       animateHelm(dt, t, input);
       st.charging = false; st.wantCharge = false; spear.visible = false; tether.visible = false; aimG.visible = false;
       if (spearSt.state !== 'hand') { if (spearSt.state === 'lost') kit.onRecover(t, true); spearSt.state = 'hand'; if (spearSt.fishMesh) spearSt.fishMesh.visible = false; spearSt.hit = null; kit.onReturned(); }
