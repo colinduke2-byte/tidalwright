@@ -178,6 +178,10 @@ export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'r
   rods: 'deck', platform: 'deck', crane: 'deck', lights: 'deck', signal: 'deck', nest: 'deck',
   bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work', ...P2_KIND, ...VP_KIND };
 export const slotCap = (tier, kind) => SLOTS[tier][SLOT_KINDS.indexOf(kind)];
+/** Phase 14 (B2-08): the slots of a kind the yard shows on a boat: her slots, but no more than the parts of that kind made for her (a big
+ *  ship has more slots than there are parts yet). Read from the parts list, so a new part shows its slot at once. Fitting still checks
+ *  slotCap; with every part that fits her fitted, the two agree. */
+export const slotShown = (tier, kind) => Math.min(slotCap(tier, kind), UP_KEYS.filter((k) => KIND_OF[k] === kind && partFits(tier, k)).length);
 /** The labour fee for fitting a part on a boat: 25 coins and 4% of the part's price. Taking a part off is free. */
 export const partLabour = (k, lv) => 25 + Math.round(levelOf(k, lv).price * 0.04);
 /** Called as (tier, parts) after the shipwright repairs a boat: damage.js clears the leak, the bilge water and the frayed sheet. */
@@ -316,7 +320,7 @@ export function slotUse(y, tier = y.tier) {
   const b = y.fleet[tier] || emptyBoat(), out = {};
   for (const kind of SLOT_KINDS) {
     const keys = UP_KEYS.filter((k) => KIND_OF[k] === kind && (b.up[k] | 0) > 0), cap = slotCap(tier, kind);
-    out[kind] = { used: keys.length, cap, free: Math.max(0, cap - keys.length), keys };
+    out[kind] = { used: keys.length, cap, free: Math.max(0, cap - keys.length), keys, shown: Math.max(keys.length, slotShown(tier, kind)) };
   }
   return out;
 }
@@ -1107,7 +1111,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
           ${statRow('Deck to walk', cur.lengthM, T.lengthM, 'metres', 1, 1)}${statRow('Heel in a strong wind', cs.heel, s.heel, 'degrees', -1)}${statRow('Half turn', cs.turn, s.turn, 'seconds', -1, 1)}${statRow('Up to speed from rest', cs.accel, s.accel, 'seconds', -1, 1)}
           ${statRow('Sails to trim', RIG[Y.tier].masts.length + RIG[Y.tier].heads.length, nSails, '')}</table>`;
       const sc = own ? slotUse(Y, i) : null, nm = own ? Y.fleet[i].name : '';
-      const slotLine = `<p class="twy-slotline">Slots: ${SLOT_KINDS.map((kd) => `${SLOT_NAMES[kd].toLowerCase()} ${sc ? `${sc[kd].used} of ${slotCap(i, kd)} used` : slotCap(i, kd)}`).join(', ')}.</p>`;
+      const slotLine = `<p class="twy-slotline">Slots: ${SLOT_KINDS.map((kd) => `${SLOT_NAMES[kd].toLowerCase()} ${sc ? `${sc[kd].used} of ${sc[kd].shown} used` : slotShown(i, kd)}`).join(', ')}.</p>`;
       const wr = own ? wear(i) : null;
       const used = own ? (here ? state.holdKgUsed() : Y.fleet[i].hold.reduce((a, f) => a + f.weight, 0)) : 0;
       const holdLine = own ? `<p class="twy-slotline">Hold: ${Math.round(used)} of ${holdOf(i)} kg of fish aboard.</p>` : '';
@@ -1146,8 +1150,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   /** The slots of one boat: a row per kind with a pip for each slot (filled = used) and the count in words. */
   function slotMeter(t) {
     const u = slotUse(Y, t);
-    return `<div class="twy-slots" role="list" aria-label="Slots on the ${esc(boatName(t))}">${SLOT_KINDS.map((kd) => { const q = u[kd];
-      return `<div class="twy-slot${q.free ? '' : ' full'}" role="listitem" aria-label="${SLOT_NAMES[kd]}: ${q.used} of ${q.cap} used, ${q.free} free"><span>${SLOT_NAMES[kd]}</span><span class="pips" aria-hidden="true">${Array.from({ length: q.cap }, (_, n) => `<i${n < q.used ? ' class="on"' : ''}></i>`).join('')}</span><small>${q.used} of ${q.cap} used</small></div>`; }).join('')}</div>`;
+    return `<div class="twy-slots" role="list" aria-label="Slots on the ${esc(boatName(t))}">${SLOT_KINDS.map((kd) => { const q = u[kd], free = q.shown - q.used;   // (B2-08: the slots parts can fill)
+      return `<div class="twy-slot${free > 0 ? '' : ' full'}" role="listitem" aria-label="${SLOT_NAMES[kd]}: ${q.used} of ${q.shown} used, ${free} free"><span>${SLOT_NAMES[kd]}</span><span class="pips" aria-hidden="true">${Array.from({ length: q.shown }, (_, n) => `<i${n < q.used ? ' class="on"' : ''}></i>`).join('')}</span><small>${q.used} of ${q.shown} used</small></div>`; }).join('')}</div>`;
   }
   /** One part with a destination list and a Move or Fit button. from: a tier index or 'store'. */
   function partRow(k, lv, from) {
