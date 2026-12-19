@@ -286,7 +286,11 @@ async function clickOr(C, sel, name) {
   return r;
 }
 /** A market tab by its id, with a real click. The market shows a tab once it is earned, so a tab may not be there yet. */
-const marketTab = async (G, id) => (await G.click(`.twm-tabs [data-tab="${id}"]`)) && (await G.tick(0.15), true);
+const marketTab = async (G, id) => {
+  const g = await G.ev((id) => (window.__tw.market.groupOf ? window.__tw.market.groupOf(id) : null), id);   // Phase 14 (SH-03): the tab's group first
+  if (g) await G.click(`.twm-groups [data-group="${g}"]`);
+  return (await G.click(`.twm-tabs [data-tab="${id}"]`)) && (await G.tick(0.15), true);
+};
 const money = (G) => G.ev(() => window.__tw.state.g.money);
 
 // ---- 3. Gullhaven's chandlery, the sail to Driftwood Key, the rod, the cast net and a pot --------------------------------

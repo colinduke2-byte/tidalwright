@@ -36,7 +36,7 @@ out.push(['rod active after cast', await ev(() => !!__tw.fishing.active), await 
 const sold = await ev(() => { const tw = __tw, S = tw.state; tw.log.add({ speciesId: 'snapper', name: 'Red snapper', length: 0.6, weight: 2.8, method: 'rod' });
   const it = S.interactables.find((i) => /market/.test(i.label)); tw.player.setMode('walk', { x: it.x + 0.5, z: it.z + 0.5 }); tw.advance(0.3); tw.pressed.add('KeyE'); tw.advance(0.3);
   const btn = (txt) => [...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim().startsWith(txt));
-  const m0 = S.g.money; btn('Sell everything')?.click(); tw.advance(0.1); btn('Confirm')?.click(); tw.advance(0.2); return [tw.market?.isOpen, m0, S.g.money, S.g.bag.length]; });
+  const m0 = S.g.money; document.querySelector('[data-act="sell-all"]')?.click(); tw.advance(0.1); btn('Confirm')?.click(); tw.advance(0.2); return [tw.market?.isOpen, m0, S.g.money, S.g.bag.length]; });
 out.push(['market open, money before/after, bag', sold]);
 // 5. spear last: headless SwiftShader crashes the renderer during a spear charge on the unmodified HEAD build too
 console.log(JSON.stringify(out));

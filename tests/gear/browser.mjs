@@ -125,7 +125,7 @@ const R = await h.ev(async () => {
 
   // ── deep gear ──
   const mk2 = T.market; S.g.money = 1e6;
-  if (mk2.open) { mk2.unlockAll?.(); mk2.open(); const tb = document.querySelector('[data-act="tab"][data-tab="dive"]'); if (tb) tb.click(); const txt = document.body.innerText; out.diveTab = /Diving stone/.test(txt) && /Shot line/.test(txt); mk2.close(); }
+  if (mk2.open) { mk2.unlockAll?.(); mk2.open(); document.querySelector('.twm-groups [data-group="diving"]')?.click(); const tb = document.querySelector('[data-act="tab"][data-tab="dive"]'); if (tb) tb.click(); const txt = document.body.innerText; out.diveTab = /Diving stone/.test(txt) && /Shot line/.test(txt); mk2.close(); }
   const dive = (lv) => { S.g.upgrades.stone = lv; P.breath = 1; const x = -1745, z = 806; P.setMode('dive', { x, z, y: -3, facing: 0 }); P.velocity.set(0, 0, 0); T.advance(0.1);
     const y0 = P.position.y; T.keys.add('KeyC'); for (let i = 0; i < 40; i++) T.advance(0.05); T.keys.delete('KeyC'); return { sank: +(y0 - P.position.y).toFixed(2), breath: +(1 - P.breath).toFixed(4) }; };
   out.stone = [dive(0), dive(1), dive(2)];
