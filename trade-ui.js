@@ -247,8 +247,13 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     economy.update(dt);
     if (isOpen && player && player.position && player.mode === 'walk') {
       const c = byMarket[cur]; if (c && c.it && Math.hypot(player.position.x - c.x, player.position.z - c.z) > TRADE_UI.walkAway) close();
-      else if (curStall && stallAt && Math.hypot(player.position.x - stallAt.x, player.position.z - stallAt.z) > TRADE_UI.stallWalkAway) close();   // Phase 14 (F-01): the regional stalls close the same way
     }
+    stallWalkAway();
+  }
+  // Phase 14 (F-01): the regional stalls close the same way: on foot or swimming (not at the helm), beyond stallWalkAway from the stall.
+  // Called from update (home) and from regionTick (the region's systems call it each frame; trade-ui.js's own update is home-bound).
+  function stallWalkAway() {
+    if (isOpen && curStall && stallAt && player && player.position && player.mode !== 'helm' && Math.hypot(player.position.x - stallAt.x, player.position.z - stallAt.z) > TRADE_UI.stallWalkAway) close();
   }
 
   // ───────── Phase 12 (2.4): a content region's village stall ─────────
@@ -296,7 +301,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   if (typeof setTimeout === 'function') setTimeout(hookNet, 0);
   let tickT = 0;
   function regionTick(dt, r) {
-    hookNet();
+    hookNet(); if (curStall === r) stallWalkAway();
     if ((tickT -= dt) > 0) return; tickT = ECON.coopEvery;
     if (STALLS[r]) { publishStall(r); if (cmode() === 'guest' && isOpen && curStall === r && hostView[r] && hostView[r].sig !== (coop()?.hostW(wireKey(r)) || '')) render(); }
   }
