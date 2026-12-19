@@ -15,7 +15,7 @@ with the quay, the chandlery, the job board and the shipwright.
   degrees above the horizon at the helm, on foot, on deck and swimming at the surface, so you can look up at the masts, the cliffs or
   the night sky. Below deck you can look up too. Aboard, the view stops short of deckhouses and masts instead of passing through them.
 - **Docking anywhere.** Bring the boat alongside any dock, jetty or the Gullhaven quay, slow (under about 2.5 knots)
-  and nearly parallel. The prompt "E throw the lines" appears. E again at the helm casts off. You cannot moor with the
+  and nearly parallel. The prompt "E throw the lines" appears. At the helm of a moored boat a tap of E stands you up (then E steps you ashore if the quay is in reach) and holding E casts off. You cannot moor with the
   anchor down. Free. Within about 30 m of a berth, going too fast or lying at a bad angle shows "Slow down to moor" in the
   line under the compass.
 - **Autopilot.** V at the helm (the helm hint line shows "V wind vane" once it is fitted) sets the wind vane (the shipwright sells it, 1,400 coins; the course keeper is 4,200).
@@ -309,7 +309,7 @@ there on a watch.
 - **The drysuit.** Sold at the Ravenhithe stall for 1,800 coins. With it you can stay in this water for about 25 minutes. You wear it
   from then on.
 - **Ravenhithe.** The fishing town stands on a shelf just inside the fjord's mouth, on its north-west shore. Tie up at the stone quay
-  or anchor off it. Fourteen people live there and each has a day of their own: they gut, dry and smoke fish, mend nets, boil tar and
+  or anchor off it, on the shelf (12 to 35 m); out in the fjord the water is over 40 m, too deep for the anchor. Fourteen people live there and each has a day of their own: they gut, dry and smoke fish, mend nets, boil tar and
   build boats, and in the evening they gather in the hall by the fire. Talk to them with E. Five of them teach a dish for free: fish
   soup (Ragna), stockfish with butter (Eskil), smoked herring with potato (Tove), the hot crowberry drink (Old Margit) and buttered
   halibut (Jorund). Cook at the hall hearth, smoke fish in the smokehouse and dry it on the racks, each with E.
