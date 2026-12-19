@@ -10,7 +10,7 @@
 // prevailing wind blows FROM (atlas CLIMATE.prevailingDir; default WIND in plan.js); top the summit height (default 0.26 r); spring
 // and colony the bearings to them (plan.js highPlan); floor the sea floor the slopes level out on (default -70; layout.js gives
 // the shelf, -34). The shape is null past 1.6 r.
-import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend } from '../../../islands/common.js';
+import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, angDiff } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { highPlan } from './plan.js';
@@ -21,23 +21,45 @@ const slopeLee = profile([[0, -1.4], [10, -5], [40, -14], [100, -30], [220, -52]
 const slopeWind = profile([[0, -1.4], [6, -9], [30, -24], [90, -42], [220, -62]]);
 
 export function shape(I) {
-  const PL = highPlan(I), Rmax = I.r * 1.6, { P, sd } = PL, floor = I.floor ?? -70;
+  const PL = highPlan(I), Rmax = I.r * 1.6, { P, sd } = PL, floor = I.floor ?? -70, W = PL.W;
+  const spr = Math.atan2(PL.spring.x - I.x, PL.spring.z - I.z), aS = W - 0.7, aH = aS + 2.6;
+  const VS = { sx: Math.sin(aS), sz: Math.cos(aS), hx: Math.sin(aH) * 0.42, hz: Math.cos(aH) * 0.42, k: 1, valleys: [
+    { a: spr, w: 0.32, k: 0.44 },              // the spring's valley, in the lee
+    { a: W + Math.PI - 1.15, w: 0.26, k: 0.4 },
+    { a: W + 1.3, w: 0.2, k: 0.42, hang: true },   // the hanging valley through the windward cliffs
+    { a: W - 2.0, w: 0.12, k: 0.22 },
+    { a: W + 2.45, w: 0.1, k: 0.2 },
+  ] };
   const shelf = (h) => (h < floor + 6 ? floor + 6 * Math.exp((h - floor) / 6 - 1) : h);   // the slopes level out on the floor
   function raw(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, th = Math.atan2(dx, dz), Rc = PL.coastR(th), t = 1 - d / Rc, ww = PL.windward(th);
     if (t > 0) {
       // the worn cone: an S-shaped rise to a rounded top, cut by radial valleys that are deepest on the middle slopes
-      let body = P * Math.pow(0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, t * 1.08)), 0.8);
-      const ang = th * 6 + 1.3 * N(dx * 0.006 + sd, dz * 0.006 - 1), vf = Math.pow(0.5 + 0.5 * Math.cos(ang), 4);
-      body *= 1 - 0.38 * vf * sm(0.06, 0.4, t) * (1 - sm(0.62, 0.92, t));
+      // p14 (I-10): the summit stands off the middle toward the windward cliffs (aS), a lower shoulder across a saddle on the other
+      // side, and five valleys of different size and depth (three big, two small) in place of six even ones
+      const ux = dx / Rc, uz = dz / Rc, along = ux * VS.sx + uz * VS.sz;
+      let body = P * VS.k * Math.pow(0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, t * 1.08)), 0.8) * (1 + 0.13 * along);
+      const shx = ux - VS.hx, shz = uz - VS.hz;
+      body += P * 0.16 * Math.exp(-(shx * shx + shz * shz) / 0.045) * sm(0.15, 0.45, t);   // the shoulder
+      const thw = th + 0.35 * N(dx * 0.006 + sd, dz * 0.006 - 1);
+      let vf = 0, hang = 0;
+      for (const V of VS.valleys) { const e = angDiff(thw, V.a) / V.w, v = V.k * Math.exp(-e * e); if (v > vf) vf = v; if (V.hang) hang = Math.max(hang, Math.exp(-e * e)); }
+      body *= 1 - vf * sm(0.06, 0.4, t) * (1 - sm(0.66, 0.95, t));
       body += 4 * ridged(x * 0.03 + sd, z * 0.03 - 2) * sm(0.05, 0.3, t) + 1.5 * fbm(x * 0.05, z * 0.05, 2) * sm(0.02, 0.15, t);
-      const cliff = ww * ww * 26 * sm(0, 0.07, t);   // the windward sea cliffs
+      // the windward sea cliffs: they lift the shore, not the whole windward half (the summit stays at the layout's top), and the
+      // hanging valley breaks them
+      const cliff = ww * ww * 26 * sm(0, 0.07, t) * (1 - sm(0.12, 0.45, t)) * (1 - 0.75 * hang);
       return -0.5 + body + cliff;
     }
     const s = -t * Rc, flat = mix(0.22 * I.r, 8, Math.pow(ww, 1.2));   // metres out from the coast; the fringing flat
     if (s < flat) return mix(-0.5, -1.4, sm(0, 12, s)) + 0.2 * N(x * 0.08, z * 0.08);
     const e = s - flat;
     return shelf(mix(slopeLee(e), slopeWind(e), ww) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e));
+  }
+  { // the summit at the record's top (the layout's word, and the charts'): scale the cone to it once
+    let top = -1e9; const st = PL.Rc0 / 24;
+    for (let i = -24; i <= 24; i++) for (let j = -24; j <= 24; j++) { const h = raw(I.x + i * st, I.z + j * st); if (h > top) top = h; }
+    VS.k = (P - 0.5) / (top + 0.5);
   }
   // the spring: a level terrace in the lee valley with a shallow dip for the pool
   const SP = PL.spring, hs = raw(SP.x, SP.z);
@@ -78,6 +100,11 @@ export function* build(I, ctx) {
   yield* S.scatterLand(sc, rng, box, 130, 6000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.8 || near(x, z, 6) ? null : { key: rng() < 0.5 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));
   yield* S.scatterLand(sc, rng, box, 130, 5000, H, (x, z, h) => (h < 4 || S.slopeAt(H, x, z) > 0.9 ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: (x, z) => 0.3 + 0.7 * lee(x, z) });
   yield* S.scatterLand(sc, rng, box, 100, 4000, H, (x, z, h) => (h < PL.P * 0.55 ? null : { key: 'tussock', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
+  // p14 (I-10): boulders up to the top, so the upper slopes are not bare grass (the plants up there are flora.js's layers)
+  yield* S.scatterLand(sc, rng, box, 40, 3000, H, (x, z, h) => {
+    if (h < PL.P * 0.4 || near(x, z, 8)) return null;
+    obstacles.push({ x, z, r: 0.5 }); return { key: rng() < 0.6 ? 'rockB' : 'slab', ry: rng() * TAU, s: 0.5 + rng() * 0.9, sy: 0.7, c: S.C(rng() < 0.5 ? '#6f6a62' : '#7d776e') };
+  }, undefined, { clump: 0.35 });
   yield 'slopes';
   // the spring: a pool on its terrace, a ring of mossy stones, reeds and fern round it
   const sp = shp.spring;
