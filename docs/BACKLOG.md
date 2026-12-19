@@ -3735,3 +3735,18 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
   changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
 - Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
+
+## Phase 14: cooking, posters and the price list (wip/p14-cookfix)
+Fixes from the activities audit (scratchpad p14-audit-activities.md), one commit each, tested in tests/cook/fire-node.mjs.
+- A-01: activities.js no longer answers E at the Driftwood Key fire; cooking.js's cook-fire interactable opens the cook panel there
+  (the home kitchen, smokehouse and racks). A cook panel opened at a fire has a fire tab: the night's story (once a night) and sleep.
+- A-02, A-03: E at a beach fire opens the same panel (the campfire). Each food fish in the bag has its own Cook button on the fire
+  tab; nothing is eaten on a bare E, and sleep is offered with fish in the bag. A fish cooked there emits 'eat' (30 food in survival).
+- A-04: the six dead posters name beach finds (loot-find-*); loot-slate became the cedar slat. Orders take common finds from the pocket.
+- B-01: the market's Price list is every home species the stall buys (canBag and not unsellable): 131 rows, crabs, lobsters, squid in.
+- A-05: drying at Ravenhithe's racks takes no salt (Eskil's stockfish line); the home racks still do.
+- A-07: the hold is reachable at the Ravenhithe smokehouse and racks only with the boat within 40 m; the galley opens aboard.
+- Known, not mine: tests/world/activities.mjs camp section fails "without wood" on main too (a cedar slat find lies on the chosen
+  beach spot, so E picks it up).
+- Left: A-06 (preserved goods stamped 'home' away from Gullhaven), B-02 to B-04, Jorund's dish still needs salt from home.
+
