@@ -23,6 +23,7 @@
 // Without economy.js: a good's price is GOODS[id].price times MARKETS (cheap / dear by island), and only the goods that
 // map onto a building material (GOODS[id].mat, home.js) can change hands, through home.addMaterial.
 // Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units } } } }.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
@@ -559,7 +560,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     const mineN = () => {
       if (otherN) otherN();
       cand = nearest();
-      if (cand >= 0 && (!player.prompt || player.prompt === 'E leave the helm' || player.prompt === 'E jump overboard' || player.prompt === 'E climb down the ladder')) player.prompt = promptOf(cand); else if (cand >= 0 && player.prompt !== promptOf(cand)) cand = -1;
+      if (cand >= 0 && isPlainPrompt(player.prompt)) player.prompt = promptOf(cand); else if (cand >= 0 && player.prompt !== promptOf(cand)) cand = -1;
     };
     const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
     Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });

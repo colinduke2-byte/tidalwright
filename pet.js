@@ -20,6 +20,7 @@
 //  - saved in state.g.pet (old saves have none). Co-op: the host's pet is drawn on the host's boat for everyone (sharedW.pet).
 //    A guest can pet it, and feed it when it is hungry (the cat a small fish from the guest's own bag): the host's pet is
 //    petted or fed (request 'pet', agent coophome); naming and buying stay the host's.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { RIG } from './ship.js';
 import { sfx } from './sfx.js';
@@ -657,7 +658,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     const p = player.prompt || '';
     // a seat, the hatch or a deck fitting comes first; the pot prompt (activities.js, a general "over the side") yields to the pet
     // once you stand within reach of it (REACH is under 1.2 m, so you are next to it; the pot prompt works everywhere else on deck)
-    if (p && p !== 'E jump overboard' && p !== 'E climb down the ladder' && p !== 'E step ashore' && p !== 'E set a pot over the side') return;
+    if (!isPlainPrompt(p, 'E set a pot over the side')) return;
     promptKind = gst ? (G.hungry && (G.type === 'parrot' || smallFish()) ? 'feed' : 'pet') : !rec.name ? 'name' : rec.fed < PET.hungryBelow && (rec.type === 'parrot' || smallFish()) ? 'feed' : 'pet';
     player.prompt = promptText();
     if (crew) crew.prompt = player.prompt;

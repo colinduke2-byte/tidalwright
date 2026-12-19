@@ -43,6 +43,7 @@
 // they roll no number and the open-sea rolls are as they were.
 // The voyage's stores (g.voyage.stores = { water, food } in crew-days, task 3.3) are read and written only through
 // voyageStores() and addStores() below, which tolerate a voyage with no stores yet; with no voyage the trader has nothing to sell.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -863,7 +864,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
         if (!E.sea || !E.act) continue;
         const a = E.act(); if (!a) continue;
         const p = player.prompt;
-        if (!p || p === 'E jump overboard' || p === 'E climb down the ladder' || p === 'E leave the helm' || p === a.prompt) { player.prompt = a.prompt; seaAct = { ...a, E }; }
+        if (isPlainPrompt(p, a.prompt)) { player.prompt = a.prompt; seaAct = { ...a, E }; }
         break;
       }
     },

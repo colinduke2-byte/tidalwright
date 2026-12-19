@@ -3894,3 +3894,16 @@ Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe 
 - tips.js: eight one-time toasts (`MOMENT_TOASTS`, words in tips-text.js) for what a player meets after the first hour: the shipwright and slots, oars, the wind vane and course keeper, reefing, anchoring depth, the world chart and voyages, the ship's boat, the cold bar. Each fires at its first real moment (`MOMENTS`, polled twice a second even while a panel is open; the anchor tip fires on the depth refusal), is saved in `state.g.tips.seen`, waits while the guided first hour runs, and shows once. index.html passes the `watch` getters.
 - Tests: tests/discover/rules.mjs (each tip, its trigger, once only, save reload, first-hour wait).
 - B16: eleven draft achievements for the far regions, voyages and big boats are in the scratchpad draft (p14-achievements-draft.md), not wired: they need Colin's approval, the Steamworks entries, two new state events and every test that hard-codes 50.
+
+## Phase 14: prompts fix pass (prompts2)
+
+- C17: one list of plain prompts, `PLAIN_PROMPTS` and `isPlainPrompt()` in prompts.js (re-exported by player.js). shipsboat, wildlife, traders, rescues,
+  encounters, pet, ownership, cabins and seacaves all ask it, so a seat, the hatch, a fitting, an animal or a find wins over a plain way on or off the boat in
+  the same order everywhere. tests/p14/prompts-node.mjs fails if a layer keeps its own copy. Change in play: a trader, rescue or sea find now also yields to
+  "E board the boat" and "E step ashore" (before, only some layers did).
+- C18, below deck: E with nothing in reach says so instead of doing nothing (cabins.js).
+- C18, helm: not changed. After a tap of E at a moored helm the prompt is already "E step ashore" (findLanding reads the boat, not where you stand), so it is
+  two presses with no walk. A one-press step ashore would take away the only way to stand on deck while moored at a quay, so it was left out.
+- B04: the guide now says what the game does: a tap stands you up, holding E casts off.
+- B17: the anchorage marker is 24 m deep, the harbour site is inside its 12 to 35 m, and the sailing boat's berth is 27 m; nothing was moved. The 40 m rule is
+  unchanged. The guide now says to anchor on the shelf (tests/p14/ravenhithe-anchor-node.mjs).
