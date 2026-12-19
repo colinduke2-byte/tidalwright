@@ -51,6 +51,10 @@ const HELM_SAIL_PITCH = 0.185, HELM_SAIL_DIST = 78, HELM_LEAD = [0.27, 0.335], H
 const HELM_DIVE_PITCH = 1.5, HELM_DIVE_DIST = 28, HELM_DIVE_MIN = 22, HELM_DIVE_LEAD = 0.05;          // MIN: the boom never gets shorter (clear of the masthead)
 const helmPitchBase = (m) => lerp(HELM_SAIL_PITCH, HELM_DIVE_PITCH, m);
 const HELM_IDLE = 2.0, HELM_SAILING = 0.8;   // drift back behind the boat after 2 s without looking, when moving faster than 0.8 m/s
+// The view trails her heading (HELM_FOLLOW per second), so a turn swings her across the frame a little. In a hard turn that
+// trail grew to 18-22 degrees and she was seen side on; past HELM_LAG rad the rest is taken up quickly (HELM_LAG_K per second),
+// so a hard turn holds near 12 degrees and a gentle one is as before (feel, Phase 14).
+const HELM_FOLLOW = 1.6, HELM_LAG = 0.17, HELM_LAG_K = 6, HELM_TURN = 0.12;   // HELM_TURN: rad/s of turn that counts as turning
 const GROUND_CLEAR = 0.55, WATER_CLEAR = 0.6, MIN_BOOM = 2.2;
 // Looking up: the boom's scale at UP_MIN (helm, on foot, swimming; at the helm never nearer than UP_HULL m past her ends), how
 // far the look point rises at UP_MIN (m; the helm's times the boat's scale), the camera's height over the deck or the dock
@@ -110,6 +114,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   const zoomMin = () => (shipOn && shipCam.deck ? ZOOM_DECK : ZOOM_MIN);
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
   let zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
+  let helmHead = boat.heading;   // her heading at the last update (how fast she turns)
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
   // dive rig
   const base = new THREE.Vector3(), dOrigin = new THREE.Vector3(), dCam = new THREE.Vector3(), dDir = new THREE.Vector3(), dRight = new THREE.Vector3(),
@@ -502,10 +507,14 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       if (wasFoot) { followYaw = camYaw; orbit = 0; helmOff = 0; }
       const sailing = Math.abs(boat.speed) > HELM_SAILING && !fishOn;
       if (!paused && !dragging && idleT > HELM_IDLE && sailing) { const k = Math.max(0, 1 - dt * 0.6); orbit *= k; helmOff *= k; }
-      followYaw += wrap(boat.heading - followYaw) * Math.min(1, dt * 1.6);
+      followYaw += wrap(boat.heading - followYaw) * Math.min(1, dt * HELM_FOLLOW);
+      { const lag = wrap(boat.heading - followYaw), over = Math.abs(lag) - HELM_LAG, turn = dt > 0 ? wrap(boat.heading - helmHead) / dt : 0;
+        // a hard turn (she turns the way the view trails): the trail past HELM_LAG is taken up fast. Not when the view only
+        // swings back behind her (sitting down at the helm, or a still boat): that keeps its slow swing.
+        if (over > 0 && Math.abs(turn) > HELM_TURN && Math.sign(turn) === Math.sign(lag)) followYaw += Math.sign(lag) * over * Math.min(1, dt * HELM_LAG_K); }
       camYaw = wrap(followYaw + orbit);
     } else { orbit = 0; followYaw = camYaw; }
-    wasFoot = onFoot;
+    wasFoot = onFoot; helmHead = boat.heading;
 
     // distance and pitch
     boatScale += (boatScaleTo - boatScale) * Math.min(1, dt * 2);   // a bigger boat (shipyard tiers) is framed from further off
