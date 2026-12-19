@@ -131,7 +131,8 @@ const report = await page.evaluate(async (part) => {
     ['splash, hand slap', () => fx.splash(0.1)], ['splash, jump from the dock', () => fx.splash(1)], ['splash, heard under water', () => fx.splash(0.6, true)],
     ['oar, blade goes in', () => fx.oar(true, false)], ['oar, blade comes out', () => fx.oar(false, false)],
     ['cast, light', () => fx.cast(0.2)], ['cast, full power', () => fx.cast(1)], ['line nibble', () => fx.nibble()], ['bite', () => fx.bite()], ['fish takes the hook', () => fx.hook()],
-    ['coins, a sale (feel.js)', () => fx.coins(true)], ['coins, a purchase (feel.js)', () => fx.coins(false)]]) cue('sfx', n, 2, f);
+    ['coins, a sale (feel.js)', () => fx.coins(true)], ['coins, a purchase (feel.js)', () => fx.coins(false)],
+    ['chime, news (feel.js)', () => fx.chime(0.5)], ['chime, an achievement (feel.js)', () => fx.chime(1)]]) cue('sfx', n, 2, f);
   // ---- weather.js: the beds (each is measured after it has had time to settle) and thunder
   const wa = tw.weather.audio;
   if (wa.ready) {

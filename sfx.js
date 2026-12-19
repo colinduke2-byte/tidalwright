@@ -11,6 +11,7 @@
 //   sfx.leaf()               your camera's soft leaf shutter (photocam.js)
 //   sfx.pet(kind, k)         the ship's pet: 'meow' | 'mew' | 'purr' | 'chatter' | 'squawk' | 'whistle' | 'chirp'; k 0..1 how near
 //   sfx.coins(gain)          a few coins counted onto the counter (gain true: a sale or a reward) or one let go (false: a purchase)
+//   sfx.chime(k)             a soft two-note chime for news (a journal entry, a skill's new title); k 1: three notes (an achievement)
 import { audio } from './audio.js';
 
 let noiseCtx = null, noise = null;
@@ -248,6 +249,14 @@ export const sfx = {
         thump(c, at, f, f * 0.97, 0.07, g, 'triangle'); thump(c, at, f * 2.76, f * 2.7, 0.04, g * 0.35, 'sine');   // the ring and its bright overtone
         burst(c, at, { type: 'bandpass', f0: 5200, q: 2.5, dur: 0.012, att: 0.001, gain: g * 0.8 });   // the tick of metal on wood
       }
+    } catch (e) { /* sound is a nicety */ }
+  },
+  /** A soft chime (feel.js): two bell-like notes a fifth apart, k 1 adds the octave (an achievement). Short and low in the mix. */
+  chime(k = 0.5) {
+    const c = ready(); if (!c || !gate(c, 'chime', 0.5)) return;
+    const t = c.currentTime + 0.01, g = 0.018 + 0.01 * Math.min(1, Math.max(0, k)), notes = k >= 1 ? [784, 1175, 1568] : [784, 1175];
+    try {
+      notes.forEach((f, i) => { const at = t + i * 0.11; thump(c, at, f, f * 0.995, 0.55, g, 'sine'); thump(c, at, f * 2, f * 1.99, 0.25, g * 0.25, 'sine'); });
     } catch (e) { /* sound is a nicety */ }
   },
   /** One stroke of the hand bilge pump (call about twice a second while pumping): a wheeze of the leather, then water in a gush. */

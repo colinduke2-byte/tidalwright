@@ -41,5 +41,21 @@ const fakeState = (money) => { const L = {}; return { g: { money }, on: (e, f) =
   ok('hit: a hit from before the feel was made is not replayed', nudges.length === 4);
 }
 
+{ // the chime: a skill's new title, a journal toast as it appears, an achievement toast; one chime for news that comes together
+  const S = fakeState(0), cls = new Set(), j = { classList: { contains: (c) => cls.has(c) } }, a = { hidden: true };
+  const doc = { querySelector: (q) => (q === '.twj-toast' ? j : q === '.twach-toast' ? a : null) };
+  const F = createFeel({ state: S, doc });
+  F.update(1); ok('chime: nothing at rest', F.count.chime === 0);
+  S.emit('skill', 'sailing', 0.7); ok('chime: a skill\'s new title chimes', F.count.chime === 1);
+  F.update(1); cls.add('on'); F.update(1 / 30); F.update(1 / 30);
+  ok('chime: a journal toast chimes once as it appears', F.count.chime === 2, `${F.count.chime}`);
+  cls.delete('on'); F.update(1 / 30); cls.add('on'); F.update(1 / 30);
+  ok(`chime: the next toast within ${FEEL.chimeGap} s is the same chime`, F.count.chime === 2, `${F.count.chime}`);
+  F.update(1); cls.delete('on'); F.update(1 / 30); cls.add('on'); a.hidden = false; F.update(1 / 30);
+  ok('chime: a toast and an achievement together chime once', F.count.chime === 3, `${F.count.chime}`);
+  const F2 = createFeel({ state: fakeState(0), doc }); F2.update(1 / 30);
+  ok('chime: a toast already showing when the feel is made chimes (it is new to the player)', F2.count.chime === 1, `${F2.count.chime}`);
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exitCode = fails ? 1 : 0;
