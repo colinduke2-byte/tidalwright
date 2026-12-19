@@ -7,6 +7,7 @@
 // cabins.update(dt, t)   once per frame, after player.update and BEFORE cam.update (it poses the lamp and the uniforms).
 // cabins.below           true while the player is in a cabin (player.indoors says the same to player.js).
 // cabins.goBelow() / goUp()   the same as E at the hatch / at the foot of the ladder (tests).
+// cabins.restoreBelow(lx, lz, facing)   a save made below loads there (save-place.js): no ladder, no fade.
 // buildInterior(tier, up) -> { group, plan } | null   the cabin of a boat tier as built (tests/ship/clip.mjs checks it).
 //
 // What is in a cabin today (each thing has a real use or is furniture; nothing is a placeholder):
@@ -1431,6 +1432,24 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     goBelow, goUp, atHatch,
     /** Tests: stand at (lx, lz) on the cabin sole (boat space). */
     standAt(lx, lz) { if (!built) return; my.lx = lx; my.lz = lz; const p = constrain({ x: lx, z: lz }); my.lx = p.x; my.lz = p.z; my.vx = my.vz = 0; },
+    /** A save made below (save-place.js): back in her cabin, hold or half deck at (lx, lz) on the sole, facing `facing`, with no
+     *  ladder and no fade. False when she has no cabin now (the caller stands you on deck). */
+    restoreBelow(lx, lz, facing) {
+      if (my.below) leaveInside();   // (a load made while below: start from the deck as a new page does)
+      my.seq = null; setFade(0);
+      if (!hasCabin() || !ensure()) return false;
+      const P = built.plan;
+      if (player.mode !== 'crew') { if (crew && crew.standAt) crew.standAt(P.deckSpot.x, P.deckSpot.z); else player.setMode('crew', { x: toWorld(P.deckSpot.x, 0.7, P.deckSpot.z, _w).x, y: _w.y, z: _w.z, facing: boat.heading }); }
+      if (player.mode !== 'crew') return false;
+      enterInside();
+      const p = P.sit ? { x: P.seat.x, z: P.seat.z } : constrain({ x: lx, z: lz }, lx, lz);   // (the saloon, the hold or the half deck: kept in the room it is in)
+      my.lx = p.x; my.lz = p.z; my.vx = my.vz = 0; my.hPrev = NaN; my.turnT = 0;
+      toWorld(my.lx, P.sole, my.lz, _w);
+      player.setMode('crew', { x: _w.x, y: _w.y, z: _w.z, facing: facing ?? boat.heading });
+      if (cam.reset) cam.reset(facing ?? boat.heading, 0);
+      roomCam.first = true;
+      return true;
+    },
     debug: { my, U, roomCam, deckSpots: () => { deckSpotNear(); return deckList; } },
   };
   return api;

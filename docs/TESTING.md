@@ -323,7 +323,7 @@ These are not in `demo-check.mjs` (they were listed under "What it runs" by mist
 
 ### Saves (`tests/saves/`)
 
-Save version 3 (the home sea is region 0; the voyage and chart slots), a save at sea, and the ship's boat. All are node only and take under a second each.
+Save version 3 (the home sea is region 0; the voyage and chart slots), a save at sea, the ship's boat, and where a save puts you back (Phase 14). All but `place-browser` are node only.
 
 | Command | Kind | Time | What it checks |
 |---|---|---|---|
@@ -332,6 +332,8 @@ Save version 3 (the home sea is region 0; the voyage and chart slots), a save at
 | `node --import ./tests/zone/on-index.mjs tests/saves/restore-node.mjs` | node | under 1 s | Restore a backup: the list, the confirm-free store call, in browser storage and in the desktop app's files. Prints `ALL PASS`. |
 | `node --import ./tests/zone/on-index.mjs tests/saves/load-hold-node.mjs` | node | under 1 s | Node only, instant. state.js holds the world from a load until `worldApplied()` (index.html applyWorld): a save asked for by the load's own events (an achievement it earns) is owed and written after the place is applied, never with the new game's spawn; any other save meanwhile writes the loaded world; with no `writeWorld` (the old way) and after a new game nothing is held. Prints `ALL PASS`. |
 | `node --import ./tests/zone/on-index.mjs tests/saves/shipsboat-node.mjs` | node | under 1 s | Node. The ship's boat's saved region and origin (`shipsboat-rules.js`): a boat saved at sea and one in the test region, kept by a save and load round trip, here only in its own region, moved into a new origin's frame, and a v2 record read as the home sea. Prints `ALL PASS`. |
+| `node --import ./tests/zone/on-index.mjs tests/saves/place-node.mjs` | node | about 10 s | Phase 14, save-place.js: where a save puts you back. The record for each place through a real save and load, older records read as before; a co-op guest's save keeps its own boat (audit C9); on her deck (real crew.js and boat: the sloop's foredeck, the barque's poop and waist) at the same spot and facing; below (real cabins.js: the barque's saloon, hold and half deck, a boat with no cabin now, the sloop's cuddy); swimming and diving at the same place, depth and breath; the Kenwyn's older save still at the helm; Palm Ring's jetty, Gullhaven's quay (no town built, no layout), Ravenhithe's quay and the coral village jetty stood on from a fresh world. Prints `ALL PASS`. |
+| `flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/saves/place-browser.mjs` | browser | about 1 min, run alone | Phase 14: saves made on the barque's poop, below in her hold and diving by the Key's reef, each loaded and continued where and how they were made; a save on Gullhaven's quay over water continued on a fresh page by a real click, standing on the quay before the town is built. No console errors. |
 
 `tests/saves/make-history.mjs` writes the history fixtures from git history; run it only to regenerate them. It is not a test.
 

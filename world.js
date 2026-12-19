@@ -707,6 +707,9 @@ export function createWorld(scene, opts = {}) {
     },
     /** Oriented boxes {x,z,hw,hd,rot} near (x, z), same rules as obstaclesNear. */
     boxesNear: (x, z, r) => islands.near('boxes', x, z, r, spots.boxes),
+    /** A save loading on a pier, jetty or quay (save-place.js): build now the island whose walk surface may be at (x, z), so it
+     *  is there before its meshes would have streamed in. town.js chains Gullhaven's quay onto it. Returns how many islands it built. */
+    ensureWalkAt: (x, z) => islands.ensureAt(x, z),
     /** fn(record) when an island's full detail has loaded (called at once for islands already loaded, i.e. home). */
     onIslandLoad(fn) { islands.loadFns.push(fn); for (const r of records) if (r.loaded) fn(r); return () => { const i = islands.loadFns.indexOf(fn); if (i >= 0) islands.loadFns.splice(i, 1); }; },
     /** fn(record) when an island's full detail is disposed (you sailed away). */
@@ -898,6 +901,24 @@ class Islands {
     }
     this.list = this.list.filter((q) => q.region !== id);
     for (let i = records.length - 1; i >= 0; i--) if (records[i].region === id) records.splice(i, 1);
+  }
+  /** A save loading on a jetty or quay (save-place.js): the islands of this region whose ground reaches (x, z) are built now, in one
+   *  go (any island half built is finished first), so their walk strips are there before the next frame. Returns how many are built. */
+  ensureAt(x, z, reach = 150) {
+    let n = 0;
+    for (const E of this.list) {
+      if (!here(E) || !E.mod || typeof E.mod.build !== 'function' || E.state === 'loaded' || E.state === 'failed') continue;
+      if (Math.hypot(x - E.I.x, z - E.I.z) > E.I.r + reach) continue;
+      for (const O of this.list) if (O !== E && O.state === 'loading') this.drain(O);
+      if (E.state === 'far') this.start(E);
+      if (E.state === 'loading') this.drain(E);
+      if (E.state === 'loaded') n++;
+    }
+    return n;
+  }
+  drain(E) {
+    try { while (E.gen) { const s = E.gen.next(); if (s.done) { E.gen = null; this.finish(E, s.value); } } }
+    catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.gen = null; E.state = 'failed'; this.stats.loading = null; }
   }
   walkAt(x, z) {
     for (const E of this.list) {

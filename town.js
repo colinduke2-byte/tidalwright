@@ -19,6 +19,7 @@ import { frameBudget } from './lod.js';
 import { SHARED, LAYER, twinMaterial } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
+import { atHome } from './regiongate.js';   // Phase 14: a save on the quay lays the town out at once, only in the home sea
 import { buildCharacter, createAnimator } from './character.js';
 import { folkActs, lookOf as personaOf, lanes } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
 import { shape as cliffShape } from './islands/cliffs.js';
@@ -447,6 +448,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const doorCounter = { n: 0 };
 
   let built = null, building = null, pending = null;
+  // The walk surfaces of the quay and the lookout's platform come from the layout alone (Phase 14): before the town's meshes are
+  // built (a save loaded on the quay, town.ensure below) they are walked on just the same.
+  const quayWalk = (Q) => ({ x0: Q.x0, x1: Q.x1, z0: Q.z0, z1: Q.z1, y: Q.y + 0.01 });
+  const lookY = (o) => Math.max(o.y, world.groundAt(o.x, o.z)) + 0.1;
+  const lookWalk = (o, y = lookY(o)) => ({ x0: o.x - 2.4, x1: o.x + 2.4, z0: o.z - 2.4, z1: o.z + 2.4, y: y + 0.11 });
+  let preWalk = null, preL = null;
+  const layoutWalk = () => { if (preL !== L) { preL = L; preWalk = [quayWalk(L.quay), lookWalk(L.look)]; } return preWalk; };
   function* buildGen() {
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
@@ -459,7 +467,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const sp of specs) { const D = L.doors[sp.key]; if (D) { D.k = 0; D.hid = houses.length; houses.push(D); } }
     // ── the stone quay, with its fixtures, and what lies on it
     Kit.buildQuay(Kt, Q, rng);
-    walk.push({ x0: Q.x0, x1: Q.x1, z0: Q.z0, z1: Q.z1, y: Q.y + 0.01 });
+    walk.push(quayWalk(Q));
     {
       const sa = [-Q.dv[1], Q.dv[0]], berth = Math.sign((Q.moor.x - Q.root.x) * sa[0] + (Q.moor.z - Q.root.z) * sa[1]) || 1;
       const at = (a, s, lat) => [Q.root.x + Q.dv[0] * a + sa[0] * s * lat, Q.root.z + Q.dv[1] * a + sa[1] * s * lat];
@@ -642,7 +650,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       { const bx = o.x - Math.sin(o.ry) * 1.4 - Math.cos(o.ry) * 2.3, bz = o.z - Math.cos(o.ry) * 1.4 + Math.sin(o.ry) * 2.3; P.at(bx, y + 0.1, bz, o.ry); Kit.prop.bench(P, 1.8, 3); benches.push({ x: bx, z: bz, y: y + 0.1, platform: true }); obstacles.push({ x: bx, z: bz, r: 0.6 }); }
       const fx = o.x + Math.cos(o.ry) * 2.6, fz = o.z - Math.sin(o.ry) * 2.6; S.cyl(b, fx, y, fz, 0.06, 6, TRIM); obstacles.push({ x: fx, z: fz, r: 0.15 }, { x: T.x, z: T.z, r: 0.3 });
       b.add(S.unitBox, S.mat(fx + 0.6, y + 5.6, fz, 0, 0, 0, 1.1, 0.6, 0.03), C('#2f5f7a'), { double: true });
-      walk.push({ x0: o.x - 2.4, x1: o.x + 2.4, z0: o.z - 2.4, z1: o.z + 2.4, y: y + 0.11 });   // the platform's top: walk on it, not in it
+      walk.push(lookWalk(o, y));   // the platform's top: walk on it, not in it
       for (let k = 0; k < 5; k++) { const cx = o.x - Math.sin(o.ry) * 7 + Math.cos(o.ry) * 3.2, cz = o.z - Math.cos(o.ry) * 7 - Math.sin(o.ry) * 3.2; b.add(S.unitIco, S.mat(cx, H(cx, cz) + 0.3 + k * 0.32, cz, k, k * 1.3, 0, 0.55 - k * 0.08), C('#ece7da')); }
     }
     yield 'lookout';
@@ -814,10 +822,17 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function install() {
     if (world.__townInstalled) return; world.__townInstalled = true;
     const wh = world.walkHeight.bind(world), on = world.obstaclesNear, bn = world.boxesNear;
-    const near = (x, z) => !!built && Math.abs(x - L.centre.x) < 420 && Math.abs(z - L.centre.z) < 420;
+    const inTown = (x, z) => !!L && Math.abs(x - L.centre.x) < 420 && Math.abs(z - L.centre.z) < 420, near = (x, z) => !!built && inTown(x, z);
     world.walkHeight = (x, z) => {
-      if (near(x, z)) for (const s of built.walk) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;
+      if (inTown(x, z)) for (const s of built ? built.walk : layoutWalk()) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;   // (the layout's quay until the town is built)
       return wh(x, z);
+    };
+    // a save loading on the quay (save-place.js): the layout now, in one go (about 0.4 s), so the quay is there to stand on
+    const ens = world.ensureWalkAt;
+    world.ensureWalkAt = (x, z) => {
+      const n = ens ? ens.call(world, x, z) : 0;
+      if (!L && atHome() && Math.hypot(x - GULL.x, z - GULL.z) < GULL.r + 300) L = computeLayout();
+      return n;
     };
     if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) for (const o of built.obstacles) { const rr = r + o.r; if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
     if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) for (const o of built.boxes) { const rr = r + Math.hypot(o.hw, o.hd); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };

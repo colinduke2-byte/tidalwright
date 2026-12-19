@@ -3735,3 +3735,22 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
   changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
 - Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
+
+## Phase 14: saves put you back where and how you saved (wip/p14-saves)
+- save-place.js (new): `writePlace` and `resumePlace`, used by index.html writeWorld and placeWorld. A save now records the place
+  as it is: on her own deck (`mode 'deck'`, the spot in boat space and the facing from her bow, `below: 1` in her cabin, hold or
+  half deck), swimming and diving (the depth and the breath; the cold meter is already in `state.g.cold`), and on foot on a walk
+  surface over water (`on: 1`). Only fields are added, so the save stays version 3 with no migration step: an older build reads the
+  new modes as a save in the water (the helm), and an older save loads by the old rule.
+- Continue: on deck at the same spot (crew.js `local`, `standAt`), below at the same spot with no ladder or fade (cabins.js
+  `restoreBelow`), in the water at the same place and depth with the breath as saved (no safer rule: running out of breath only turns
+  a diver for the surface), on a pier, jetty or quay even on a fresh page (world.js `ensureWalkAt` builds the island under the spot at
+  once; town.js walks Gullhaven's quay from its layout before the town is built and lays it out at once on such a load).
+- Audit C4 (a swimmer far from the boat resumed at the helm) is the same fix. Audit C9: a co-op guest's autosave no longer writes the
+  host's boat into the guest's save; it keeps its own world from before it joined (`worldForSave`).
+- The Kenwyn: a dive save there now resumes under water over her, so the player guide's line ("you come back at the helm of the boat
+  anchored above her") is wrong for new saves; older saves there still load at the helm. The guide line is changed in a separate
+  commit for approval. tests/region/north-saves.mjs and coral-saves.mjs expected the helm after a dive save; they now expect the diver.
+- Left: a save made mid-climb on a ladder (ladders.js transit) is written as the mode at that moment; a co-op guest standing on the
+  host's deck writes its own pre-join world (it cannot resume on a boat that is not its own).
+
