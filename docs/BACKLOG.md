@@ -3720,3 +3720,18 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - regions/modules.js: ladders.js added to the module table (global).
 - Left over: a real gate or opening in the brig's and barque's bulwarks at the pilot ladders (they board over the rail now);
   the lowering boat's oars hang below its hull; rope-ladder rungs are rigid; the barque's binnacle can be walked through.
+
+
+### Phase 14: the Phase 13 leftovers (19 December 2026)
+- Warm-water life stays out of the cold north: `region.js warmWater()` (no water temperature, or 20 C and up) gates pelagic.js's
+  manta, weed-mat (pilot fish and bait) and working-bait cells and its landmark bait, mahi and manta groups, activities.js's floating
+  logs and weed (pilot fish, mahi), and encounters.js's mantas and whale shark. pelagic.js clears its cells on a region change.
+  Test: `tests/p14/warm-life-node.mjs`.
+- Photos at Puffin Stack carry its own name: a region's sight (photocam.js regionPlaces) may have a `ground` shore and wins over the
+  place it stands in (the Skerries) when its picture is within 12 points. Test: `tests/p14/puffin-photo-node.mjs`.
+- The barque's binnacle blocks walkers: a deck box may be `{ cx, hx, z0, z1 }` (off the middle line; crew.js constrain). Camera.js's
+  boom check and ladders.js's box test read only `x`, so they ignore it (the binnacle is 1 m high, the boom is not near it).
+  Test: `tests/p14/barque-binnacle-node.mjs`.
+- The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
+  changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
+- Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
