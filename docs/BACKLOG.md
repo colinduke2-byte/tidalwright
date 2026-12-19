@@ -4080,3 +4080,19 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+## Phase 14: performance review 2, package B (wip/p14-perfB)
+Sea and animals, with the picture unchanged (each proved bit for bit in node):
+- P2-02: ocean.js's depth maps copy the cells a new map shares with the published one (both sit on the world lattice) instead
+  of calling groundAt again; a ground-mod box (terrain.js groundDirtySince), a new world, an origin shift or a region change
+  clears the cells it touches. Same rows a frame and the same publish frame as before. tests/water/depthmap-reuse-node.mjs.
+- P2-05: instup.js. birds.js and landlife.js send an instance attribute only when its drawn items changed (upChanged: a copy of
+  what was sent, re-sent while a range is still waiting or after another writer flagged it); wrecks.js sends only the drawn
+  sweepers' and groupers' matrices. pelagic.js and zones.js already sent only the drawn range (review 2 counted whole arrays
+  because its probe read the ranges after three had cleared them); avoid.js rewrites pelagic matrices after their writer, so
+  they keep upTo. tests/perf/instup-node.mjs.
+- P2-06: avoid.js keeps steering's floor cells across frames (floorMemo), cleared on a ground mod, a region change, a swapped
+  groundAt, an origin shift and above 60,000 cells. tests/avoid/floor-memo-node.mjs.
+- P2-11: ownership.js counts the journal's paid sets when the paid list changes (30 s otherwise; 2 s while a paid id has no set
+  yet). tests/own/own-paid-node.mjs.
+- Owed on Colin's PC: nothing to look at (no pixel can change); frame time at the home helm and sailing out of the harbour if
+  wanted.

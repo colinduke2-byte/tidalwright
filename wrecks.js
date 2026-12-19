@@ -62,6 +62,7 @@ import { ISLANDS, ZONES } from './atlas.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { LOOT_PRICES } from './catch.js';   // Phase 12 (1.7): a region wreck's own loot gets its price there
+import { upTo } from './instup.js';   // perf review 2 (P2-05): only the drawn instances are sent
 
 const TAU = Math.PI * 2, BIG = 1e9;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1177,8 +1178,10 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       else if (ng < GR_CAP) { _m.toArray(grMesh.instanceMatrix.array, ng * 16); grL[ng] = f.L; ng++; }
     }
     swMesh.count = ns; grMesh.count = ng; stats.fish = ns + ng;
-    if (ns) { swMesh.instanceMatrix.needsUpdate = true; if (relight) swMesh.geometry.attributes.aWkL.needsUpdate = true; }
-    if (ng) { grMesh.instanceMatrix.needsUpdate = true; if (relight) grMesh.geometry.attributes.aWkL.needsUpdate = true; }
+    // (perf review 2, P2-05: every matrix below the count is written above, so only that range is sent; the light, sent four
+    // times a second, still goes whole so a fish that joins the count between two relights reads what it read before)
+    if (ns) { upTo(swMesh.instanceMatrix, ns); if (relight) swMesh.geometry.attributes.aWkL.needsUpdate = true; }
+    if (ng) { upTo(grMesh.instanceMatrix, ng); if (relight) grMesh.geometry.attributes.aWkL.needsUpdate = true; }
     swMesh.visible = ns > 0; grMesh.visible = ng > 0;
   }
 

@@ -237,7 +237,22 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
     const LP = lootPrices();
     const finds = Object.keys(D.finds).filter((id) => (LP[id] ? LP[id].base : 0) >= N.findRare).sort((a, b) => (LP[b].base - LP[a].base) || (a < b ? -1 : 1)).slice(0, N.findsShown);
     let islands = 0; const fi = foundIslands(); ISLANDS.forEach((I, i) => { if (fi.has(I.id)) islands |= 1 << i; });
-    return { fish, finds, sets: sets().filter((s) => s.paid).length, islands };
+    return { fish, finds, sets: paidSets(), islands };
+  }
+  // The medals: how many of the journal's sets are paid. Counting them runs every set (P2-11, 1 ms or more), and a set is paid
+  // only when its id joins the journal's paid list (journal.js checkRewards: r only grows, and a load swaps the whole record),
+  // so the count is taken again when that list changes, not on the trophies' 2 s timer. While some paid id has no set in the
+  // list yet (a module that adds its sets later: birding.js, the hidden places), it stays on the 2 s timer as before; and it
+  // is recounted every 30 s in any case. A journal without data() (tests) is counted each time, as before.
+  const paidMemo = { r: null, n: -1, at: -1, count: 0, ids: 0 }, paidStats = { counts: 0 };
+  function paidSets() {
+    const r = journal && typeof journal.data === 'function' ? journal.data()?.r : null, now = typeof performance !== 'undefined' ? performance.now() : 0;
+    const wait = paidMemo.count < paidMemo.ids ? 2000 : 30000;
+    if (!Array.isArray(r) || r !== paidMemo.r || r.length !== paidMemo.n || !(now - paidMemo.at <= wait)) {
+      paidMemo.count = sets().filter((s) => s.paid).length; paidStats.counts++;
+      paidMemo.r = Array.isArray(r) ? r : null; paidMemo.n = Array.isArray(r) ? r.length : -1; paidMemo.ids = Array.isArray(r) ? new Set(r).size : 0; paidMemo.at = now;
+    }
+    return paidMemo.count;
   }
   const lootPrices = () => LOOT_PRICES;
 
@@ -813,7 +828,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
     get record() { return D; },
     get shown() { return shownLook; },
     look: (tier = myTier()) => ({ ...boatRec(tier).look }),
-    trophies: () => trophNow(), burgees: () => [...burgees()], locked,
+    trophies: () => trophNow(), paidStats, burgees: () => [...burgees()], locked,
     get bell() { return bellState.spot ? { ...bellState.spot, swing: bellState.swing } : null; },
     get strung() { return strung; }, get lampExtra() { return extra; },
     triangles: () => [solid, lamps, bows, tillerM, ...(strung || []).filter((m) => m.isMesh)].reduce((n, q) => n + (q ? q.geometry.attributes.position.count / 3 : 0), 0)

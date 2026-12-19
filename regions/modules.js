@@ -198,6 +198,7 @@ export const MODULES = {
   'junk.js': ['global'],
   'ketch.js': ['global'],
   'lobby-ui.js': ['global'],
+  'instup.js': ['global', 'instance buffer uploads (perf review 2 P2-05): no world reads'],
   'lod.js': ['global'],
   'looks-char.js': ['global'],
   'mangroves.js': ['global'],

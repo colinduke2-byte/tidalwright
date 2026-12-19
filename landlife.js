@@ -21,8 +21,9 @@
 // flattens and turns an eye. No per-frame allocation: every animal's state is made once at spawn.
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
-// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
-const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
+// Upload only the used part of an instance buffer, and only when it changed (instup.js, perf review 2 P2-05): every item below
+// the count is rewritten before each upload call, which upChanged needs.
+import { upChanged } from './instup.js';
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these). Payment is wildlife.js's own (WILD.pay by rarity and stars).
@@ -423,8 +424,8 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
     }
     let calls = 0, tris = 0;
     for (const A of ANIMALS) {
-      const m = meshes.get(A.id), n = counts.get(A.id); m.count = n; m.visible = n > 0; if (n) { upTo(m.instanceMatrix, n); calls++; tris += n * (m.geometry.index.count / 3); }
-      const w = wingMeshes.get(A.id); if (w) { const wn = wcounts.get(A.id); w.count = wn; w.visible = wn > 0; if (wn) { upTo(w.instanceMatrix, wn); calls++; tris += wn * (w.geometry.index.count / 3); } }
+      const m = meshes.get(A.id), n = counts.get(A.id); m.count = n; m.visible = n > 0; if (n) { upChanged(m.instanceMatrix, n); calls++; tris += n * (m.geometry.index.count / 3); }
+      const w = wingMeshes.get(A.id); if (w) { const wn = wcounts.get(A.id); w.count = wn; w.visible = wn > 0; if (wn) { upChanged(w.instanceMatrix, wn); calls++; tris += wn * (w.geometry.index.count / 3); } }
     }
     // the posts and stones the gecko and the frog sit on
     const pm = propMesh.post, sm = propMesh.stone; let np = 0, ns = 0;
@@ -433,7 +434,7 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
       if (p.kind === 'post') { if (np < 24) put(pm.instanceMatrix.array, np++ * 16, p.x, p.y, p.z, p.ry, 0, 0, 1, 1, 1); }
       else if (ns < 24) put(sm.instanceMatrix.array, ns++ * 16, p.x, p.y - 0.02, p.z, p.ry, 0, 0, 1, 1, 1);
     }
-    pm.count = np; sm.count = ns; pm.visible = np > 0; sm.visible = ns > 0; if (np) { upTo(pm.instanceMatrix, np); calls++; tris += np * pm.geometry.index.count / 3; } if (ns) { upTo(sm.instanceMatrix, ns); calls++; tris += ns * sm.geometry.index.count / 3; }
+    pm.count = np; sm.count = ns; pm.visible = np > 0; sm.visible = ns > 0; if (np) { upChanged(pm.instanceMatrix, np); calls++; tris += np * pm.geometry.index.count / 3; } if (ns) { upChanged(sm.instanceMatrix, ns); calls++; tris += ns * sm.geometry.index.count / 3; }
     stats.drawn = drawn; stats.drawCalls = calls; stats.tris = Math.round(tris);
   }
 
