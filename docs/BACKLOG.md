@@ -3943,3 +3943,17 @@ and `rowing`, or the existing `shipsboat` event (61). `__tw.tierId(record)` was 
 - 58 counts any fall of the cold meter to 5 percent after 85 percent, including a hot drink; it cannot tell "without going under" (the meter never ends the game).
 - Still owed: the eleven Steamworks entries (docs/STEAM-ACHIEVEMENTS.md rows 51 to 61) before a Steam build; icons; docs/STEAM-PAGE.md still says "50 achievements".
   tests/achievements/hooks.mjs (browser) was extended and needs a run on Colin's PC. Tests: tests/achievements/far-regions.mjs, unlocks.mjs, tests/voyage/landfall.mjs.
+
+## Phase 14: the spear and red snapper (wip/p14-snapper)
+
+The player could not aim at red snapper. Cause: the snapper queueing at a cleaner station (critters.js createCleaners, its
+`clients` body) were drawn but were in neither `critters.spearNear` nor `sealife.fishNear`, so the aim never locked on them and a
+throw passed through. Now every client fish that is out is a spear target, taken like a school snapper: logged as a spear catch,
+it leaves the station, the rest of the line swims off, and new customers come from the blue minutes later. The real length is
+the drawn fish's (like sealife's `show`), capped at the species' largest. The clients are a snapper the region lists: red
+snapper at home, bluestripe snapper in the far coral chain (it was a home red snapper there, a Phase 13 style leak), none in the
+north. The school snapper (sealife.js) already locked; player.js solveAim now also keeps the lock ring and the lead on the fish
+where it is drawn (avoid.js offset), not on its script's pose. Tests: tests/spear/station-node.mjs (node), tests/spear/snapper.mjs
+(browser: a station snapper and a school snapper lock and are caught).
+Open: the curious grouper and batfish (critters.js followers) are drawn fish that are not spear targets either; by design or not
+is Colin's call. Owed on Colin's PC: the feel of a station snapper's lock and the line scattering after the throw.
