@@ -845,7 +845,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     } else hostStr = null;
     if (tender && m !== 'guest') { rec = tender; cl = 0; }
     if (forced) { rec = forced; cl = forced.cloth | 0; }
-    else if (lookPreview && m !== 'guest' && !tender) { rec = decodeYard(encodeYard(Y, cl)); rec.look[lookPreview.k] = lookPreview.i; }   // a paint tried before it is bought
+    else if (lookPreview && m !== 'guest' && !tender) { const pv = decodeYard(encodeYard(Y, cl)); if (pv) { pv.look[lookPreview.k] = lookPreview.i; rec = pv; } }   // a paint tried before it is bought
     const key = encodeYard(rec, cl);
     if (key !== shownKey) apply(rec, cl, key);
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
