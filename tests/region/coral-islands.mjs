@@ -4,7 +4,7 @@
 // the generators themselves:
 // 1. The islands/ contract (shape, build, buildFar) and no home-bound import in regions/coral/islands/.
 // 2. Ringwater (ringatoll): the shape is finite inside 1.6 r and null outside; the lagoon is 15 to 30 m deep (coral heads aside,
-//    which keep 4.5 m over them); land only on three motu on the rim; the ring is closed to a keel boat (2 m) everywhere but the
+//    which keep 4.5 m over them); land only on three motu on the rim and the Gate's small palm islet (p14); the ring is closed to a keel boat (2 m) everywhere but the
 //    Gate, which lies on the lee side and is 15 m or more deep from the lagoon to the open sea; Manta Rock stands in the pass
 //    off its axis; the windward face drops past 300 m within 400 m of the crest (the Blue Edge).
 // 3. Shearwater Isle (highisle): finite and null as above; a worn summit 80 to 160 m; cliffs on the windward side, a reef flat
@@ -76,13 +76,17 @@ const rs = RA.shape(RING), RH = rs.height, P = rs.plan, R1 = RING.r * 1.6;
 // land: only on the three motu
 {
   const owner = (x, z) => P.motu.findIndex((m) => Math.hypot(x - m.x, z - m.z) < m.len + m.w);
-  const area = [0, 0, 0]; let stray = [];
+  const GI = P.gateIslet, onIslet = (x, z) => Math.hypot(x - GI.x, z - GI.z) < GI.r * 1.6;   // p14 (I-08): the Gate's palm islet, its mark
+  const area = [0, 0, 0]; let stray = [], islet = 0;
   for (let x = -R1; x <= R1; x += 6) for (let z = -R1; z <= R1; z += 6) {
     const X = RING.x + x, Z = RING.z + z, h = RH(X, Z); if (h == null || h <= 0) continue;
+    if (onIslet(X, Z)) { islet += 36; continue; }
     const i = owner(X, Z); if (i < 0) stray.push(`${x},${z}`); else area[i] += 36;
   }
-  console.log(`motu land: ${area.map((a) => Math.round(a)).join(', ')} m2`);
-  ok('ringatoll: land only on the motu', !stray.length, stray.slice(0, 5).join(' '));
+  console.log(`motu land: ${area.map((a) => Math.round(a)).join(', ')} m2; the Gate's islet ${islet} m2`);
+  ok('ringatoll: land only on the motu and the Gate\'s islet', !stray.length, stray.slice(0, 5).join(' '));
+  const giLat = Math.abs(angDiff(Math.atan2(GI.x - RING.x, GI.z - RING.z), P.thG)) * P.R0;
+  ok('the Gate\'s islet: a small cay (300 to 3000 m2) on the flat beside the pass, clear of it', islet >= 300 && islet <= 3000 && giLat > RA.GATE.edge + 40 && giLat < RA.GATE.edge + 160, `${islet} m2, ${giLat.toFixed(0)} m off the axis`);
   ok('ringatoll: three motu, each 5000 m2 or more of land, the village motu the largest', area.every((a) => a > 5000) && area[0] === Math.max(...area), area.join(', '));
   ok('ringatoll: the motu stand on the rim (within 80 m of the flat\'s centre line)', P.motu.every((m) => { const g = rs.geo(m.x, m.z, {}); return Math.abs(g.q) < 80 && RH(m.x, m.z) > 1.5; }));
 }
