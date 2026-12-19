@@ -84,7 +84,7 @@ export const LAYERS = {
     { key: 'naupaka', n: 300, band: [0.9, 2.6], slope: 0.4, size: [0.6, 1.1], where: 'seaward', pick: 'motu', motu: { brightwater: 0.6, 'little-motu': 0.7, 'windward-motu': 1 } },
     { key: 'glory', n: 360, band: [0.8, 1.9], slope: 0.3, size: [0.7, 1.3], where: 'sand', pick: 'motu' },
     { key: 'buttonwood', n: 70, band: [1.4, 4.5], slope: 0.45, size: [0.75, 1.2], tree: 0.3, where: 'any', pick: 'motu', clump: 0.8, grove: 30, ry: 'lee', motu: { brightwater: 0.15, 'little-motu': 1, 'windward-motu': 0.4 } },
-    { key: 'sprout', n: 150, band: [0.9, 4], slope: 0.4, size: [0.7, 1.3], where: 'nearCoconut' },
+    { key: 'sprout', n: 150, band: [0.9, 4], slope: 0.4, size: [0.7, 1.3], pick: 'coconut' },
   ],
   'coral-shearwater': [
     { key: 'canopy', n: 70, band: [8, 95], slope: 0.6, size: [0.8, 1.15], tree: 0.55, where: 'lee', grove: 55 },
