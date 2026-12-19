@@ -31,6 +31,7 @@
 // (your boat now) starts at the davit heads and settles to the water under them, the anchored ship's falls paying out after
 // it and then hauled up; hoisted, her boat on your own ship's model rises from the water to the heads (gripes on again at
 // the top). Both take SHIPS_BOAT.falls seconds; the switch itself is at once, as before.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { SHARED } from './shared.js';
@@ -282,7 +283,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   // ── E and the prompt (chained like traders.js and nightfish.js; cabins.js wraps this) ──
   const P_LOWER = 'E lower the ship\'s boat', P_HOIST = 'E hoist the ship\'s boat aboard';
-  const plain = (p) => !p || p === 'E jump overboard' || p === 'E climb down the ladder' || p === 'E leave the helm' || p === 'E step ashore';
+  const plain = (p) => isPlainPrompt(p);
   if (player) {
     let otherI = player.onInteract || null, otherN = player.onNear || null;
     const mineI = (t) => {

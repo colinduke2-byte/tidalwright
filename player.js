@@ -11,6 +11,7 @@
 // the boat or the dock: reach, pull up, knee over the edge), 'tumble' (knocked overboard by a wave).
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
+export { PLAIN_PROMPTS, isPlainPrompt } from './prompts.js';   // the one list of plain prompts every layer shares (Phase 14)
 import { handNetOnly } from './fight.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';

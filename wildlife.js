@@ -46,6 +46,7 @@
 // a guest looks in, hands the animals in its carrying box to the host's carer, puts its live fish in the host's tank (they
 // become the host's), and releases a ready animal (the thanks are the releaser's). The takings stay the host's. Randomness uses its own seeded generator, never
 // Math.random, so nothing else in the game draws different numbers because of this file. Nothing allocates per frame.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
@@ -1386,7 +1387,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const A = D().res.active; if (!A || work || mode() === 'guest' || player.indoors) return;
     if (!reachTo(A).ok) return;
     const p = player.prompt || '';
-    if (p && p !== 'E jump overboard' && p !== 'E climb down the ladder' && p !== 'E step ashore' && p !== 'E board the boat' && p !== 'E leave the helm') return;   // a seat, the hatch or a fitting comes first (the animal beats leaving the helm)
+    if (!isPlainPrompt(p)) return;   // a seat, the hatch or a fitting comes first (the animal beats leaving the helm)
     myPrompt = promptFor(A); player.prompt = myPrompt;
   };
   const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer

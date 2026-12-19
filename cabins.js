@@ -46,6 +46,7 @@
 // portholes, the companionway, the skylight and the deck under the house in the hull's material while the camera is inside. The interior is one
 // group on the boat, hidden on deck (it costs nothing there) and built the first time you go below on that boat.
 // Co-op: going below is local for now. A friend aboard sees you standing at the hatch until you come back up.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
 import { SHARED } from './shared.js';
@@ -1195,9 +1196,10 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
 
   // E and the prompt: outermost hooks (installed last)
   let otherI = player.onInteract || null, otherN = player.onNear || null;
+  const NOTHING_NEAR = '';   // the line is in the last commit (player-read text)
   const mineI = (t) => {
     if (my.seq) return true;
-    if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); return true; }
+    if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); else if (player.say) player.say(NOTHING_NEAR, t); return true; }   // (never a dead key: say so)
     if (atHatch()) { goBelow(); return true; }
     const ds = deckSpotNear(); if (ds && player.prompt === LABEL[ds.id]) { tellAbout(ds.id, t); return true; }
     return otherI ? otherI(t) : false;
@@ -1207,7 +1209,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     if (my.seq) { player.prompt = ''; return; }
     if (my.below) { const sp = spotNear(), C = coopHub.inst; player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(sp.label) : sp.label) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
     else if (atHatch()) player.prompt = 'E go below';
-    else { const ds = deckSpotNear(); if (ds && (player.prompt === 'E jump overboard' || player.prompt === 'E climb down the ladder')) player.prompt = LABEL[ds.id]; }
+    else { const ds = deckSpotNear(); if (ds && isPlainPrompt(player.prompt)) player.prompt = LABEL[ds.id]; }
     if (crew) crew.prompt = player.prompt;
   };
   Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });

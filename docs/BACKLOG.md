@@ -3888,3 +3888,16 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: prompts fix pass (prompts2)
+
+- C17: one list of plain prompts, `PLAIN_PROMPTS` and `isPlainPrompt()` in prompts.js (re-exported by player.js). shipsboat, wildlife, traders, rescues,
+  encounters, pet, ownership, cabins and seacaves all ask it, so a seat, the hatch, a fitting, an animal or a find wins over a plain way on or off the boat in
+  the same order everywhere. tests/p14/prompts-node.mjs fails if a layer keeps its own copy. Change in play: a trader, rescue or sea find now also yields to
+  "E board the boat" and "E step ashore" (before, only some layers did).
+- C18, below deck: E with nothing in reach says so instead of doing nothing (cabins.js).
+- C18, helm: not changed. After a tap of E at a moored helm the prompt is already "E step ashore" (findLanding reads the boat, not where you stand), so it is
+  two presses with no walk. A one-press step ashore would take away the only way to stand on deck while moored at a quay, so it was left out.
+- B04: the guide now says what the game does: a tap stands you up, holding E casts off.
+- B17: the anchorage marker is 24 m deep, the harbour site is inside its 12 to 35 m, and the sailing boat's berth is 27 m; nothing was moved. The 40 m rule is
+  unchanged. The guide now says to anchor on the shelf (tests/p14/ravenhithe-anchor-node.mjs).

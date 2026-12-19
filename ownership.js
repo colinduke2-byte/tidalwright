@@ -17,6 +17,7 @@
 //
 // Data-driven: where each thing goes is measured on the boat as built (her RIG entry, her cabin's SPECS, and rays cast at
 // her own meshes), so a new boat takes them without code. RIG[tier].own = { bell: false, ... } turns a thing off for a boat.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { RIG, makeBatch, SHIP_NAME } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
@@ -739,7 +740,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
       if (otherN) otherN();
       bellPrompt = false;
       const p = player.prompt || '';
-      if (p && p !== 'E jump overboard' && p !== 'E climb down the ladder' && p !== 'E step ashore') return;   // a seat, the hatch, the pet or a fitting comes first
+      if (!isPlainPrompt(p)) return;   // a seat, the hatch, the pet or a fitting comes first
       if (!nearBell()) return;
       bellPrompt = true; player.prompt = BELL_TEXT; if (crew) crew.prompt = player.prompt;
     };

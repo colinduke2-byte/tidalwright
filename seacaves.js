@@ -23,6 +23,7 @@
 // stops a boat outside the window. The boat feels the walls through boatGround (the rock at the waterline, with her half beam
 // to spare) and the mouth gate; a swimmer feels the rock through collide.
 // Save: state.g.caves = { finds: { id: day } }; the places found go in state.g.found ('place:cave-<id>'), like places.js.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { addGroundMod } from './terrain.js';
@@ -578,7 +579,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
     claimed = null;
     if (!player) return;
     const m = player.mode, p = m === 'helm' || m === 'crew' ? (boat ? boat.position : player.position) : player.position;
-    if (player.prompt && !/^(E jump overboard|E step ashore|E leave the helm)?$/.test(player.prompt)) return;   // the plain ways off the boat give way to the find
+    if (!isPlainPrompt(player.prompt)) return;   // the plain ways off the boat give way to the find
     for (const E of L) {
       if (E.st !== 'live' || !E.findAt) continue;
       const F = E.findAt, reach = (m === 'helm' ? K.reach + 2.2 : K.reach) + (E.C.find.under ? 0.5 : 0);

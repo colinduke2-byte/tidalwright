@@ -25,6 +25,7 @@
 // of the host (request 'rsc'), who does it with the shared boat. A guest swimming someone back carries them on the guest's
 // screen (gc: people carried by guests). The rescued crew join the host's roster. A ship's skipper pays every player who joined
 // (helped, or was within COOP_RULES.rescueJoinR of her, aboard or not) the full reward, each into their own purse.
+import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
 import { getRoster } from './roster.js';
@@ -493,7 +494,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const mineN = () => {
       if (otherN) otherN();
       action = nowAction();
-      if (action && (player.prompt === 'E jump overboard' || player.prompt === 'E climb down the ladder' || player.prompt === 'E leave the helm' || !player.prompt || (isGuest() && !/^E /.test(player.prompt)))) player.prompt = ACT[action];   // a guest on deck: over crew.js's "Ana has the helm"
+      if (action && (isPlainPrompt(player.prompt) || (isGuest() && !/^E /.test(player.prompt)))) player.prompt = ACT[action];   // a guest on deck: over crew.js's "Ana has the helm"
       else if (action && player.prompt !== ACT[action]) action = null;
     };
     const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
