@@ -15,12 +15,22 @@ export const hooks = { tower: false };
 /** Where the lighthouse stands (world x, z and the ground height there): on the big middle cay, a little off its crown. */
 export function lighthouseSite(I) { const shp = shape(I), [x, z] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6); return { x, z, y: shp.height(x, z), cottage: { x: x + 8.5, z: z + 2 } }; }
 const ROCK_C = new THREE.Color('#9a9484');   // beachrock: cemented sand, grey-brown
+const LIME_C = new THREE.Color('#eeece4');   // bird lime on the bird rock
 const drop = profile([[0, -1.15], [10, -3], [40, -9.5], [120, -22], [260, -40]]);
 const CAYS = [ // along the bar (m), across, half-length, half-width, height
-  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1 }, { u: -128, v: -4, a: 44, b: 24, h: 1.8, dune: 2.0, spit: 0, rock: 1 },
-  { u: -2, v: 3, a: 62, b: 33, h: 2.4, dune: 2.6, spit: 0, rock: 1 }, { u: 118, v: -6, a: 38, b: 20, h: 1.5, dune: 1.6, spit: 0.8, rock: -1 },
-  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0 },
+  // Phase 14 (islandsC, I-18): the cays differ. The west cay and the lighthouse cay are as they were (Sand Notch and the keeper's
+  // jetty stand by them) and so is the east cay (Stick lagoon is cut into it). The second is now a long low sand spit that tapers
+  // west (taper), the fourth a high round cay under a palm grove; palms: how many palms each one carries.
+  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1, palms: 3 },
+  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 1, taper: 0.55 },
+  { u: -2, v: 3, a: 62, b: 33, h: 2.4, dune: 2.6, spit: 0, rock: 1, palms: 7 },
+  { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 15, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
+  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 2 },
 ];
+// I-18: a tiny bird rock on the weather edge of the bar between the west cays (grey beachrock, white with lime), and a
+// sandbar that joins the west cay to the long spit and dries at low water (its crest is above the lowest tides, under the mean).
+export const BIRD_ROCK = { u: -196, v: 40, r: 8, h: 3.2 };
+export const LOW_BAR = { u0: -232, u1: -196, v0: 2, v1: -6, w: 8, top: -0.5 };
 
 // Phase 9 (isles): the bar's outline. It used to be a strip with no ends (|v| - width(u)), so the drop-off ran out in straight
 // lines and square corners to the edge of the island's reach: a rectangular bench on the map. Now it is a rounded bar that
@@ -62,7 +72,7 @@ export function shape(I) {
     void w;
     if (Math.abs(L.v) < 60) for (const c of CAYS) {
       const du = (L.u - c.u) / c.a; if (du * du > 6) continue;
-      const dv = (L.v - c.v) / c.b, m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + c.u, z * 0.05);
+      const dv = (L.v - c.v) / (c.b * (1 - (c.taper || 0) * Math.max(-1, Math.min(1, -du)))), m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + c.u, z * 0.05);
       if (m > -0.3) {
         let land = -1.15 + (c.h + 1.15) * Math.pow(sm(-0.1, 0.8, m), 0.8) + 0.25 * fbm(x * 0.08, z * 0.08, 2) * sm(0.3, 0.8, m);
         // dunes along the weather side (+v), hummocky along their length, and a blown-sand apron behind them
@@ -73,9 +83,19 @@ export function shape(I) {
         if (land > h) h = land;
       }
       // a sand spit trailing off the lee end
-      const su = (L.u - c.u) * c.spit / c.a;
-      if (c.spit && su > 0.6 && su < 2.0) { const sv = (L.v - c.v - 5 * c.spit * (su - 0.6) ** 2) / (c.b * 0.45 * (2.0 - su) / 1.4), q = sv * sv + 0.1 * N(x * 0.06, z * 0.06); if (q < 1) { const sp = -1.15 + 1.7 * sm(1, 0.15, q) * sm(2.0, 1.2, su); if (sp > h) h = sp; } }
+      const P = c.sp || c, su = (L.u - P.u) * P.spit / P.a;   // (c.sp: the spit of the cay as it was, kept where Stick lagoon's cut meets it)
+      if (P.spit && su > 0.6 && su < 2.0) { const sv = (L.v - P.v - 5 * P.spit * (su - 0.6) ** 2) / (P.b * 0.45 * (2.0 - su) / 1.4), q = sv * sv + 0.1 * N(x * 0.06, z * 0.06); if (q < 1) { const sp = -1.15 + 1.7 * sm(1, 0.15, q) * sm(2.0, 1.2, su); if (sp > h) h = sp; } }
     }
+    // the low-water bar between the west cay and the spit: a sand ridge with a wandering crest
+    if (L.u > LOW_BAR.u0 - 12 && L.u < LOW_BAR.u1 + 12 && Math.abs(L.v) < 40) {
+      const f = Math.max(0, Math.min(1, (L.u - LOW_BAR.u0) / (LOW_BAR.u1 - LOW_BAR.u0))), vc = mix(LOW_BAR.v0, LOW_BAR.v1, f) + 4 * Math.sin(f * 3.1);
+      const q = Math.abs(L.v - vc) / (LOW_BAR.w * (1 + 0.3 * N(L.u * 0.05, 1.7))), r = LOW_BAR.top + 0.12 * N(x * 0.07, z * 0.07) - 0.7 * q * q - 0.08 * Math.max(0, LOW_BAR.u0 - L.u, L.u - LOW_BAR.u1);
+      if (r > h) h = r;
+    }
+    // the bird rock: a stump of beachrock with stepped ledges, the size of a boat
+    { const ex = L.u - BIRD_ROCK.u, ev = L.v - BIRD_ROCK.v, dd = Math.hypot(ex * 0.8, ev) / BIRD_ROCK.r;
+      if (dd < 2.2) { const k = sm(1.25, 0.55, dd + 0.15 * N(x * 0.3, z * 0.3)), st = Math.floor(k * 3.2) / 3.2;
+        const rk = -1.2 + (BIRD_ROCK.h + 1.2) * mix(k, st, 0.55) + 0.25 * N(x * 0.4 + 2, z * 0.4); if (rk > h) h = rk; } }
     return edgeBlend(h, Math.sqrt(d2), I.r, -44);
   }
   const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
@@ -85,6 +105,8 @@ export function shape(I) {
       const du = (L.u - c.u) / c.a, dv = (L.v - c.v) / c.b; if (du * du > 2) continue;
       const r = sm(0.55, 0.85, c.rock * du) * sm(1.6, 0.9, du * du + dv * dv); if (r > 0) out.lerp(ROCK_C, r * sm(-0.35, 0.25, N(x * 0.25 + 4, z * 0.25)) * 0.9);
     } }
+    if (h > -1 && h < BIRD_ROCK.h + 1) { const L = local(x, z, _l), dd = Math.hypot((L.u - BIRD_ROCK.u) * 0.8, L.v - BIRD_ROCK.v) / BIRD_ROCK.r;
+      if (dd < 1.4) { const r = sm(1.35, 1.0, dd); out.lerp(ROCK_C, r * 0.9); out.lerp(LIME_C, r * sm(0.6, 2.4, h) * sm(0.3, 0.7, N(x * 0.35 - 1, z * 0.35 + 3)) * 0.85); } }
     if (h < -2 && h > -12) { const L = local(x, z, _l); if (barE(L.u, L.v) > 0) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
     return out;
   }
@@ -163,9 +185,9 @@ export function* build(I, ctx) {
   const palms = [];
   for (const [i, c] of CAYS.entries()) {
     const [x0, z0] = shp.toWorld(c.u, c.v), ext = c.a + 6, box = { x0: x0 - ext, x1: x0 + ext, z0: z0 - ext, z1: z0 + ext };
-    const want = [3, 6, 7, 4, 2][i];
+    const want = c.palms;
     yield* S.scatterLand(sc, rng, box, want, 600, H, (x, z, h) => {
-      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 5)) return null;
+      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < (c.palms > 8 ? 3.6 : 5))) return null;
       palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
       return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.8 + rng() * 0.4, dy: -0.1 };
     });
@@ -173,7 +195,10 @@ export function* build(I, ctx) {
     yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 160, 1500, H, (x, z, h) => (h < 1.2 || nearLight(x, z) ? null : { key: rng() < 0.7 ? 'shrubA' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
   }
   const upd = S.birds(K.group, 9, { x: lx, z: lz, y: ly + 22, r: 30, spread: 8 }, rng);
-  K.updaters.push((dt, t) => { upd(dt, t); glow.visible = !hooks.tower && S.night() > 0.5; });
+  const [bx, bz] = shp.toWorld(BIRD_ROCK.u, BIRD_ROCK.v), upd2 = S.birds(K.group, 14, { x: bx, z: bz, y: 9, r: 12, spread: 5 }, rng);   // I-18: terns and noddies over the bird rock
+  obstacles.push({ x: bx, z: bz, r: BIRD_ROCK.r * 0.7 });
+  K.landmarks.push({ name: 'Bird rock', x: bx, y: BIRD_ROCK.h, z: bz });
+  K.updaters.push((dt, t) => { upd(dt, t); upd2(dt, t); glow.visible = !hooks.tower && S.night() > 0.5; });
   K.anchors.lighthouse = { x: lx, y: ly, z: lz };
   K.anchors.bar = { x: I.x, z: I.z, rot: ROT, halfLength: 345, halfWidth: 58, note: 'sandbar axis is (cos rot, sin rot); the drop-off where sharks patrol is just outside halfWidth' };
   K.landmarks.push({ name: 'Old lighthouse', x: lx, y: ly + 15, z: lz }, { name: 'Lantern Cays jetty', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
@@ -195,7 +220,10 @@ function* farOnly(I) {
   const shp = shape(I);
   const { lines } = yield* S.traceLines(shp.height, I, 360, 10);
   const [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6);
-  const palms = CAYS.flatMap((c, i) => { const [x, z] = shp.toWorld(c.u, c.v); return [0, 1, 2].slice(0, 1 + (i % 3)).map((k) => ({ x: x + k * 6 - 6, z: z + k * 3, y: shp.height(x + k * 6 - 6, z + k * 3), s: 1 })); });
+  // I-11/I-18: as many far palms as each cay carries near (a third of them, at least one), in a clump on its crown
+  const palms = CAYS.flatMap((c) => { const n = Math.max(1, Math.round(c.palms / 3)); return Array.from({ length: n }, (_, k) => {
+    const a = k * 2.4, r = n > 1 ? 0.35 * Math.sqrt((k + 0.5) / n) : 0, [x, z] = shp.toWorld(c.u + Math.cos(a) * r * c.a, c.v + Math.sin(a) * r * c.b);
+    return { x, z, y: shp.height(x, z), s: 1 }; }); });
   const site = { x: lx, z: lz, y: shp.height(lx, lz), cottage: { x: lx + 8.5, z: lz + 2 } }, fb = new S.Builder(4);
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
   const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
