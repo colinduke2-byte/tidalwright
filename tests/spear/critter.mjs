@@ -10,7 +10,7 @@ const found = await h.ev(() => {
   for (const [x, z] of spots) {
     const g = W.groundAt(x, z); if (g > -3) continue;
     T.player.breath = 1; T.player.setMode('dive', { x, z, y: g + 2, facing: 0 }); T.advance(0.4);
-    for (const hh of T.critters.spearNear(x, g, z, 40)) { out.seen[hh.species.id] = (out.seen[hh.species.id] || 0) + 1; const rec = { id: hh.species.id, name: hh.species.name, x: hh.x, y: hh.y, z: hh.z, kg: hh.weight };
+    for (const hh of T.critters.spearNear(x, g, z, 40)) { if (hh.client) continue; /* (Phase 14: the cleaner station's snapper are spear targets too; tests/spear/snapper.mjs shoots them) */ out.seen[hh.species.id] = (out.seen[hh.species.id] || 0) + 1; const rec = { id: hh.species.id, name: hh.species.name, x: hh.x, y: hh.y, z: hh.z, kg: hh.weight };
       rec.r = hh.radius; if (hh.species.protect) { if (!out.prot || rec.r > out.prot.r) out.prot = rec; } else out.spear ??= rec; }
   }
   return out;
