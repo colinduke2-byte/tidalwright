@@ -25,8 +25,9 @@ import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpre
 import { BIRD_NOTES } from './bird-notes.js';
 import { SURFACE } from './surfacelife-rules.js';   // Phase 9 G: water rings round wading birds
 import { onShift } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
-// Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
-const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
+// Upload only the used part of an instance buffer, and only when it changed (instup.js, perf review 2 P2-05): every item below
+// the count is rewritten before each upload call, which upChanged needs.
+import { upChanged } from './instup.js';
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -500,7 +501,7 @@ ${BIRD_GLSL(far)}`)
   }
   end() {
     const m = this.mesh; m.count = this.n; m.visible = this.n > 0;
-    upTo(m.instanceMatrix, this.n); upTo(this.iA, this.n); upTo(this.iB, this.n); upTo(this.iC, this.n); upTo(this.iD, this.n);
+    upChanged(m.instanceMatrix, this.n); upChanged(this.iA, this.n); upChanged(this.iB, this.n); upChanged(this.iC, this.n); upChanged(this.iD, this.n);
   }
   dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.mesh.removeFromParent(); }
 }
@@ -525,7 +526,7 @@ function createNests(cap = 160) {
       a[o] = C * s; a[o + 2] = -S * s; a[o + 5] = s; a[o + 8] = S * s; a[o + 10] = C * s; a[o + 12] = N.x; a[o + 13] = N.y; a[o + 14] = N.z; a[o + 15] = 1;
       mesh.setColorAt(i, c.set(N.col));
     },
-    end() { mesh.count = this.n; mesh.visible = this.n > 0; upTo(mesh.instanceMatrix, this.n); upTo(mesh.instanceColor, this.n); },
+    end() { mesh.count = this.n; mesh.visible = this.n > 0; upChanged(mesh.instanceMatrix, this.n); upChanged(mesh.instanceColor, this.n); },
     dispose() { geo.dispose(); mat.dispose(); mesh.removeFromParent(); },
   };
 }
