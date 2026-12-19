@@ -4,7 +4,7 @@
 // The thread: five cairns on the headlands of Longfjord, set by the Tavari crews who came north each summer, while Tavaren still
 // stood, to cut grey stone for the Long Gate and tow it home. They run from the Ice Wall down the fjord to the mouth; each long sight
 // stone lines up on the next cairn, and the last one's points south over the open sea, a little west, at the Long Gate of Tavaren on
-// the trench lip at home (the drowned capital of Phase 16), the same place the reef stones of Ringwater point at from the far coral
+// the trench lip at home (the drowned capital of Phase 17), the same place the reef stones of Ringwater point at from the far coral
 // chain (regions/coral/story.js). The locals call them "the grey men"; the thread's own text says cairns.
 //
 // Shape (the package's `story`; regions/north/cairns.js places and reads it):

@@ -37,20 +37,38 @@ Remote atolls and the clearest water in the game:
 - A fishing town with northern boat types (a lapstrake boat).
 - Harder weather and sea ice.
 
-## Phase 14: the mangrove delta
+## Phase 14: feel and systems (added 19 December 2026)
+Before more regions, make what is already there feel right and work every time. The regions move back one phase each.
+- **Systems audit:** every system checked against the player guide, with one list of findings fixed in order of harm:
+  sailing, rowing, docking and anchoring, fishing, diving, cooking, trading, crafting, the shipyard, crew, pets, saves,
+  co-op, voyages and the region loader, achievements. Does each do what the guide says, does every prompt lead somewhere,
+  and are there dead ends or states you cannot get out of?
+- **Feel:** how the controls and camera respond; walking, swimming and climbing on and off boats; boat handling at the helm;
+  sound and feedback for hits, catches and sales; how clear the menus and prompts are; the first hour for a new player.
+- **Known leftovers from the backlog:** memory that grows each voyage, saves that resume at the helm or with the diver out of
+  the water, warm-water life showing in the north, Puffin Stack photos named after the Skerries, the quay's walking surface
+  before the town builds, the barque's binnacle, the lowering boat's oars and a gate at the pilot ladders.
+- **Hitches and performance:** the 34 to 48 ms frame when a town's boats are built, load times, and memory over a long session.
+- **Your playtest notes** from 0.9.8.
+- **Proof:** one scripted run of a single save that uses every system, solo and in co-op, plus the full demo-check.
+
+Done when a full session, from a new game through a voyage north and home, has no broken system, no dead end and no
+hitch you notice.
+
+## Phase 15: the mangrove delta
 - A vast river delta with mangrove mazes, crocodiles, stilt villages and river trade.
 - Rowing and poling, shallow-draft boats, and tide that rules the channels.
 
-## Phase 15: the deep ocean crossing
+## Phase 16: the deep ocean crossing
 - Seamounts in mid-ocean, the abyss seen from a submersible or a deep cage, and giant squid legends.
 - The biggest storms in the game.
 - The voyage itself is the content: a ship needs to be ready for it.
 
-## Phase 16: the drowned capital
+## Phase 17: the drowned capital
 - The lost people's great sunken city and the found story's last chapter.
 - The deepest dives, ruins to map, and an ending you can reach. Free play goes on after it.
 
-## Phase 17: the Fire Coast and the Pearl Banks
+## Phase 18: the Fire Coast and the Pearl Banks
 - **Fire Coast:** black sand, lava meeting the sea and hot vents.
 - **Pearl Banks:** pearl-diving villages and free-diving challenges.
 - They could be two smaller updates or one, depending on how early access goes.
@@ -61,7 +79,7 @@ solid. Mac and Steam Deck are decided then (docs/TECH.md: Windows first).
 
 ## Threads that run through every phase
 - **Boats:** every region adds its local boat types. The first-rate ship of the line (in the style of the Santísima
-  Trinidad) fits Phase 11 or 15 as the ship for the longest voyages; it is on hold until you say.
+  Trinidad) fits Phase 11 or 16 as the ship for the longest voyages; it is on hold until you say.
 - **Quality:**
   - The sailing trace stays IDENTICAL unless a change to the sailing is agreed.
   - No console errors.

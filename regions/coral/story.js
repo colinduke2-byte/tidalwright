@@ -4,7 +4,7 @@
 // The thread: six navigation stones on Ringwater's reef rim, set by the Tavari boats that drifted here a generation after they
 // left Seren (story.js f19, f20) and went home again (story.js c13, "My mother's boat went east"). They run from the Gate round
 // the north side of the ring; each stone's sight notch lines up on the next, and the last one's notch and knot point out to sea
-// at the Long Gate of Tavaren on the trench lip at home, the drowned capital of Phase 16.
+// at the Long Gate of Tavaren on the trench lip at home, the drowned capital of Phase 17.
 //
 // Shape (the package's `story`; regions/coral/stones.js places and reads it):
 //   { thread, name, toward: { name, x, z }, stones: [{ id, title, what, th, x, z, face, next, text }], pages: [{ id, title, text, needs }] }
