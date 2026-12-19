@@ -27,11 +27,25 @@
 // home's harbour, where the run started, while the clock is stepped through the hours of two days (15:00 to noon, nine steps of 45 s a day); the noon after each day must come
 // back within the geometry and texture tolerance of the noon before the first, and the second day must not end above the first.
 // --clock: let the clock run through the trips as before (the old measure). --no-day: leave the day leg out.
-//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--clock] [--no-day] [--heap-sample] [--json]
+// Phase 14 (perf): the day leg failed now and then by a hair (noons 384, 405, 426; the limit 40 over the first). Not growth: the
+// noons were not read alike. The first was read after 90 s held at noon, each later one 45 s after the 08:00 step, and the sea life
+// keeps a species' mesh for 60 s after it is last wanted (sealife.js keepS), so the later noons still held the morning's species (the
+// diff by creation site, first noon to the next: +13 of +23 were sea life meshes; the rest made at load and first drawn that night,
+// once). Every noon is now read after the same 90 s at noon. Each reading also prints how many sea life species are built.
+// --days N: the day leg's number of days (default 2); each day must end no higher than the one before it.
+// Phase 14 (perf): at each return home a census of the three.js objects alive in the page (Object3D, BufferGeometry, Material,
+// Texture, counted through the devtools protocol, Runtime.queryObjects, after a collection), whether drawn or not. A region that left
+// something behind when it unloaded (a mesh kept by a listener, a group never taken off the scene) shows here whatever the renderer
+// draws; renderer.info only counts what has been drawn at least once, so its stops also step up when something made at load is first
+// drawn (a trader's far model coming into view) and move with the sea life's roster. From the second trip on, no return home may hold
+// more than a few more objects than the first (five trips: 2611 to 2623 objects, 1221 to 1241 geometries, 806 to 818 materials,
+// 57 textures; a region's leftovers would be hundreds a trip).
+//   node --import ./tests/zone/on-index.mjs tests/perf/region-memory.mjs [trips=5] [--no-coral] [--no-north] [--clock] [--no-day] [--days N] [--heap-sample] [--json]
 import { open } from '../zone/harness.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'fs';
 import { ROOT } from '../zone/harness.mjs';
-const TRIPS = Number((process.argv.slice(2).find((a) => !a.startsWith('--')) || '5').replace(/\D/g, '')) || 5;
+const ARGS = process.argv.slice(2), DAYS_AT = ARGS.indexOf('--days'), DAYS = DAYS_AT >= 0 ? Math.max(2, Number(ARGS[DAYS_AT + 1]) || 2) : 2;
+const TRIPS = Number((ARGS.find((a, i) => !a.startsWith('--') && !(DAYS_AT >= 0 && i === DAYS_AT + 1)) || '5').replace(/\D/g, '')) || 5;
 const CLOCK = process.argv.includes('--clock'), DAY = !process.argv.includes('--no-day'), SAMPLE = process.argv.includes('--heap-sample');
 const CORAL = !process.argv.includes('--no-coral'), NORTH = !process.argv.includes('--no-north') && existsSync(`${ROOT}regions/north/region.js`);
 let fails = 0;
@@ -41,9 +55,27 @@ const cdp = await h.page.context().newCDPSession(h.page);
 await h.ev(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
 const heap = async () => { for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage'); const { metrics } = await cdp.send('Performance.getMetrics'); return Math.round(metrics.find((m) => m.name === 'JSHeapUsedSize').value / 1048576 * 10) / 10; };
 await cdp.send('Performance.enable');
+await h.ev(async () => { window.__T3 = await import('/vendor/three.module.js'); });
+const census = async () => {   // the three.js objects alive (own instances, not the prototypes), after the collection heap() made
+  const out = {};
+  for (const [k, cls] of [['obj', 'Object3D'], ['geoJs', 'BufferGeometry'], ['mat', 'Material'], ['texJs', 'Texture']]) {
+    const { result } = await cdp.send('Runtime.evaluate', { expression: `window.__T3.${cls}.prototype`, objectGroup: 'census' });
+    const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: result.objectId, objectGroup: 'census' });
+    const r = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, returnByValue: true, objectGroup: 'census',
+      functionDeclaration: 'function () { let n = 0; for (const o of this) if (Object.prototype.hasOwnProperty.call(o, "uuid")) n++; return n; }' });
+    out[k] = r.result.value;
+    await cdp.send('Runtime.releaseObjectGroup', { objectGroup: 'census' });
+  }
+  return out;
+};
 const rows = [];
-const read = async (k, trip) => { const m = await h.ev((k) => { const tw = window.__tw; tw.fx.prepass(); tw.post.render(tw.scene, tw.camera); const i = tw.renderer.info; return { geo: i.memory.geometries, tex: i.memory.textures, prog: i.programs.length, queue: tw.world.disposer.pending }; }, k);
-  m.heapMb = await heap(); m.stop = k; m.trip = trip; rows.push(m); console.log(`trip ${trip} ${k.padEnd(8)} geometries ${String(m.geo).padStart(5)}  textures ${String(m.tex).padStart(4)}  programs ${String(m.prog).padStart(3)}  heap ${String(m.heapMb).padStart(7)} MB  dispose queue ${m.queue}`); };
+// (Phase 14) The reading's frame draws the sea floor as seen from the surface: world.js draws sea-floor tiles at half resolution while
+// the focus is above y -0.6 and at full resolution below it, and a boat heaving in the harbour's swell dips to -0.75. With drawing off
+// between readings, a reading that fell in a trough drew every sea-floor tile in view at full resolution once, and the renderer then
+// counted both of its geometries (the same buffers) for as long as the tile lived: +26 geometries at home's noon in one run, a step
+// at home and the cay and noise at every stop. The world is updated once more for the boat's place at the surface (same time, no step).
+const read = async (k, trip) => { const m = await h.ev((k) => { const tw = window.__tw, B = tw.boat.position; if (tw.player.mode === 'helm') tw.world.update(tw.clock.t, { x: B.x, y: Math.max(0, B.y), z: B.z }); tw.fx.prepass(); tw.post.render(tw.scene, tw.camera); const i = tw.renderer.info; return { geo: i.memory.geometries, tex: i.memory.textures, prog: i.programs.length, queue: tw.world.disposer.pending, sea: tw.life && tw.life.stats ? tw.life.stats.built : '-' }; }, k);
+  m.heapMb = await heap(); m.stop = k; m.trip = trip; if (/^(home|noon)/.test(k)) Object.assign(m, await census()); rows.push(m); console.log(`trip ${trip} ${k.padEnd(8)} geometries ${String(m.geo).padStart(5)}  textures ${String(m.tex).padStart(4)}  programs ${String(m.prog).padStart(3)}  heap ${String(m.heapMb).padStart(7)} MB  dispose queue ${m.queue}  sea life ${m.sea}${m.obj != null ? `  alive: objects ${m.obj}, geometries ${m.geoJs}, materials ${m.mat}, textures ${m.texJs}` : ''}`); };
 await h.ev((n) => { window.__north = n; }, NORTH);
 await h.ev(async () => {
   const tw = window.__tw, B = tw.boat, P = tw.player, W = tw.world;
@@ -149,10 +181,11 @@ if (DAY) {
   }, hr);
   const noonHr = Math.round(T0 / 1200 * 24);
   await h.ev(async (P) => { const O = (await import('/origin.js')).ORIGIN; window.__tw.boat.position.set(P.x - O.x, 0, P.z - O.z); }, START);   // back to where the run started, the harbour
-  await hold(noonHr); await hold(noonHr); await read('noon', 0); days.push(rows[rows.length - 1]);
-  for (let d = 1; d <= 2; d++) {
+  const noon = async (d) => { await hold(noonHr); await hold(noonHr); await read('noon', d); days.push(rows[rows.length - 1]); };   // (every noon alike: 90 s held at noon, past the sea life's 60 s keep)
+  await noon(0);
+  for (let d = 1; d <= DAYS; d++) {
     for (const hr of [15, 18, 20, 22, 0, 3, 5, 8]) { await hold(hr); await read(`day${d}-${String(hr).padStart(2, '0')}`, d); }
-    await hold(noonHr); await read('noon', d); days.push(rows[rows.length - 1]);
+    await noon(d);
   }
 }
 if (process.argv.includes('--json')) { mkdirSync(`${ROOT}tests/perf/out`, { recursive: true }); writeFileSync(`${ROOT}tests/perf/out/region-memory.json`, JSON.stringify(rows, null, 1)); }
@@ -166,12 +199,14 @@ const homes = rows.filter((r) => (r.stop === 'home' || r.stop === 'homeC' || r.s
 // so 40; textures crept 30 -> 33 over five trips (limit 5); programs and heap are flat.
 const TOL = { geo: 40, tex: 5, prog: 3, heapMb: 30 };
 for (const k of ['geo', 'tex', 'prog']) ok(`${k === 'geo' ? 'geometries' : k === 'tex' ? 'textures' : 'programs'}: every return home within ${TOL[k]} of the first (${homes.map((r) => r[k]).join(', ')})`, homes.every((r) => Math.abs(r[k] - first[k]) <= TOL[k]));
+{ const hs = homes.filter((r) => r.trip >= 2 || !CORAL), TOLC = { obj: 60, geoJs: 40, mat: 40, texJs: 5 }, NAME = { obj: 'objects', geoJs: 'geometries', mat: 'materials', texJs: 'textures' };
+  for (const k of Object.keys(TOLC)) ok(`alive in the page (${NAME[k]}): no return home more than ${TOLC[k]} over the first (${hs.map((r) => r[k]).join(', ')})`, hs.every((r) => r[k] - hs[0][k] <= TOLC[k])); }
 ok(`JS heap: every return home within ${TOL.heapMb} MB of the first (${homes.map((r) => r.heapMb).join(', ')} MB)`, homes.every((r) => Math.abs(r.heapMb - first.heapMb) <= TOL.heapMb));
 for (const s of ['open', 'cay', ...(CORAL ? ['coral', 'village'] : []), ...(NORTH ? ['north', 'fjord', 'ice'] : [])]) { const rs = rows.filter((r) => r.stop === s && r.trip >= FROM); ok(`no steady growth at the ${s}: last minus first trip`, rs.length < 2 || (rs[rs.length - 1].geo - rs[0].geo <= 20 && rs[rs.length - 1].tex - rs[0].tex <= 5 && rs[rs.length - 1].heapMb - rs[0].heapMb <= 30), `geo ${rs.map((r) => r.geo)} tex ${rs.map((r) => r.tex)} heap ${rs.map((r) => r.heapMb)}`); }
 if (DAY) {
   const peak = (d) => Math.max(...rows.filter((r) => r.trip === d && r.stop.startsWith('day')).map((r) => r.geo));
-  ok(`the day leg: each noon within ${TOL.geo} geometries and ${TOL.tex} textures of the first (${days.map((r) => r.geo).join(', ')}; textures ${days.map((r) => r.tex).join(', ')}; the night's peak ${peak(1)}, ${peak(2)})`, days.every((r) => Math.abs(r.geo - days[0].geo) <= TOL.geo && Math.abs(r.tex - days[0].tex) <= TOL.tex));
-  ok(`the day leg: the second day ends no higher than the first (geometries ${days[1].geo} then ${days[2].geo}, at most 20 more; textures ${days[1].tex} then ${days[2].tex}, at most 5 more)`, days[2].geo - days[1].geo <= 20 && days[2].tex - days[1].tex <= 5);
+  ok(`the day leg: each noon within ${TOL.geo} geometries and ${TOL.tex} textures of the first (${days.map((r) => r.geo).join(', ')}; textures ${days.map((r) => r.tex).join(', ')}; sea life ${days.map((r) => r.sea).join(', ')}; the night's peak ${days.slice(1).map((r, i) => peak(i + 1)).join(', ')})`, days.every((r) => Math.abs(r.geo - days[0].geo) <= TOL.geo && Math.abs(r.tex - days[0].tex) <= TOL.tex));
+  for (let d = 2; d <= DAYS; d++) ok(`the day leg: day ${d} ends no higher than day ${d - 1} (geometries ${days[d - 1].geo} then ${days[d].geo}, at most 20 more; textures ${days[d - 1].tex} then ${days[d].tex}, at most 5 more)`, days[d].geo - days[d - 1].geo <= 20 && days[d].tex - days[d - 1].tex <= 5);
 }
 ok('the dispose queue was empty at every stop', rows.every((r) => !r.queue));
 ok('no page errors', !h.errors.length, h.errors.slice(0, 4).join(' | '));
