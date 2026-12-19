@@ -1,8 +1,9 @@
 // Feel (Phase 14): input to response and feedback, measured in the real game. One page, one browser.
 //   node --import ./tests/zone/on-index.mjs tests/feel/feel.mjs [section ...]
-// Sections (default: all): hint
+// Sections (default: all): hint swim
 //   hint   the key strip names a prompt within two frames of the prompt coming into reach (it was refreshed 5 times a second),
 //          and the cast-off fill grows in at least 6 steps over the 0.6 s hold (it showed 3 or 4)
+//   swim   swimming beside the boat (and by the jetty), the strip names the E prompt (it named none while swimming)
 // Prints ok / FAIL per check, the numbers behind each, and exits 1 on a failure or a console error.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -59,6 +60,20 @@ if (on('hint')) {
   });
   ok('hint: moored, a held E casts off', f.moored && f.castOff, J(f));
   ok('hint: the cast-off fill grows in at least 6 steps', f.seen.length >= 6, `fill steps seen: ${f.seen.join(' ')} %`);
+}
+
+if (on('swim')) {
+  const r = await p.evaluate(async () => {
+    const T = __tw, P = T.player, B = T.boat, out = [];
+    for (const [x, z] of [[B.position.x + 2.4, B.position.z], [B.position.x - 2.4, B.position.z]]) {
+      P.setMode('swim', { x, z }); T.advance(0.5);
+      const prompt = P.prompt; T.freeze = false; await new Promise((r) => setTimeout(r, 400)); T.freeze = true;
+      const hint = document.getElementById('hint').textContent;
+      out.push({ mode: P.mode, prompt, shown: !!prompt && hint.includes(prompt.replace(/^E /, '')), hint: hint.slice(0, 140) });
+    }
+    return out;
+  });
+  for (const x of r) ok('swim: the strip names the E prompt beside the boat', x.mode === 'swim' && x.prompt === 'E board the boat' && x.shown, J(x));
 }
 
 console.log(`console errors: ${errs.length}${errs.length ? '  ' + errs.slice(0, 3).join(' / ') : ''}`);

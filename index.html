@@ -815,7 +815,7 @@ function hintFor() {
     return `${MOVE()} move · ${K('Shift')} run · ${act}${board}${use} · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
   }
   const spear = rod ? `${K('1')} spear` : camTool ? `${act} · ${K('1')} spear` : act;
-  if (m === 'swim') return `${MOVE()} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}`;
+  if (m === 'swim') return `${MOVE()} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}${use}`;   // (use: E board the boat, climb onto the dock, a sea animal's own E)
   const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
   return `${MOVE()} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
 }
