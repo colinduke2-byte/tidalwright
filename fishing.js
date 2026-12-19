@@ -646,7 +646,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         if (a === 'tk-gear') { const g = NET_BY[d.id] ?? GEAR.find((q) => q.id === d.id), r = tackle.buyGear(d.id); return r.ok ? { note: `Bought the ${g.name.toLowerCase()}.${NET_BY[d.id] ? ' Tap T while fishing to take it in hand.' : ''}` } : { note: r.reason, bad: true }; }
         if (a === 'tk-use' && NET_BY[d.id]) { tackle.select(d.id); return { note: `${NET_BY[d.id].name} in hand.` }; }
         const x = TACKLE_BY[d.id];
-        if (a === 'tk-buy') { const r = tackle.buy(d.id); return r.ok ? { note: x.mode === 'chum' ? 'Bought a chum bucket. Hold T while fishing to throw it.' : x.mode === 'teaser' ? 'Bought the flasher teaser. Hold T while fishing to put it out.' : `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}.` } : { note: r.reason, bad: true }; }
+        if (a === 'tk-buy') { const r = tackle.buy(d.id); return r.ok ? { note: x.mode === 'chum' ? 'Bought a chum bucket. Hold T while fishing to throw it.' : x.mode === 'teaser' ? 'Bought the flasher teaser. Hold T while fishing to put it out.' : `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}. Press Use to put it on your line.` } : { note: r.reason, bad: true }; }
         if (a === 'tk-use') { tackle.select(d.id); return { note: `${x.name} on the line.` }; }
         return undefined;
       },
