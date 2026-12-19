@@ -11,16 +11,19 @@ try {
     const T = window.__tw, A = await import('./achievements.js'), atlas = await import('./atlas.js');
     T.noRender = true; T.freeze = true;
     const out = { total: A.ACHIEVEMENTS.length };
-    // #3: anchor over sand, clear of the reef and kelp zones (the rule's own list: achievements.js TUNING.anchorBadZones), 3 to 15 m deep. The ring near Driftwood Key is mostly reef,
-    // so the search walks rings out to 1.6 km and takes the first spot in a zone the rule counts as clear (the 'open' sea).
+    // #3: anchor 3 to 15 m down, clear of the zones the rule counts as bad (achievements.js TUNING.anchorBadZones: reef and kelp) and of every coral
+    // site. The water round Driftwood Key is reef or flats under 3 m for the first 1.7 km, so the search walks a 50 m grid out to 2.4 km
+    // and takes the nearest point that qualifies (the 'open' sea, 12 m down at about 1,450, 1,000).
     let spot = null;
-    for (const d of [260, 340, 420, 520, 640, 780, 940, 1120, 1320, 1560]) {
-      for (let a = 0; a < 72 && !spot; a++) {
-        const x = Math.cos(a * Math.PI / 36) * d, z = Math.sin(a * Math.PI / 36) * d, depth = -T.world.groundAt(x, z), kind = atlas.zoneAt(x, z).kind;
-        if (!['reef', 'kelp'].includes(kind) && depth > 3 && depth < 15 && !T.corals.sites.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + 20)) { spot = { x, z, depth, kind }; }
-      }
-      if (spot) break;
+    const cands = [];
+    for (let x = -2400; x <= 2400; x += 50) for (let z = -2400; z <= 2400; z += 50) {
+      const r = Math.hypot(x, z); if (r > 2400) continue;
+      const depth = -T.world.groundAt(x, z); if (!(depth > 3 && depth < 15)) continue;
+      if (['reef', 'kelp'].includes(atlas.zoneAt(x, z).kind)) continue;
+      cands.push({ x, z, depth, r });
     }
+    cands.sort((a, b) => a.r - b.r);
+    for (const c of cands) if (!T.corals.sites.some((k) => Math.hypot(k.x - c.x, k.z - c.z) <= k.r + 20)) { spot = { x: c.x, z: c.z, depth: c.depth }; break; }
     out.spot = spot;
     if (spot) {
       T.boat.position.set(spot.x, 0, spot.z); T.boat.speed = 0; T.player.setMode('helm');
