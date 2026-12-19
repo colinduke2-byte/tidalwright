@@ -18,6 +18,7 @@ import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createBedSettle } from './seabed.js';
+import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
 import { helmLean, HELM as HELMSEAT, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
@@ -61,7 +62,11 @@ const FIN_REST = 0.5;                        // how much of the push goes in the
 // Walking ground contact (agent G, Phase 4): see canStep() in createPlayer.
 const STEP_UP = 0.45;                        // m: on dry land, a step you take without thinking
 const STEP_UP_WADE = 0.7;                    // m: in the water you are buoyed up and can haul yourself onto a knee-high ledge
-const SLOPE_MAX = 2.0;                       // rise per metre (about 63 degrees): steeper than this is a rock face or a cliff
+const SLOPE_MAX = 1.1;                       // rise per metre (about 48 degrees): steeper natural ground is a rock face or a cliff (p14: was 2.0, 63 degrees,
+                                             // and you could walk up a fjord wall; tests/land/walk-slope-node.mjs proves every path, quay and summit route still walks)
+const SLOPE_MAX_BUILT = 2.0;                 // on a built walk surface (a stair, a deck, the lighthouse spiral) or a marked path (trails.js) the old limit
+const SLIDE_AT = 1.25, SLIDE_FULL = 1.7, SLIDE_V = 4.5;   // natural ground steeper than SLIDE_AT under your feet slides you back down, up to SLIDE_V m/s by SLIDE_FULL
+const SLOPE_EASY = 0.3, SLOPE_SLOW = 1.05, SLOPE_CRAWL = 0.3;   // uphill: full speed to a rise of SLOPE_EASY, down to SLOPE_CRAWL of it by SLOPE_SLOW
 const SLOPE_PROBE = 0.6;                     // m: the slope is judged over this far ahead, so a single step is a step, not a slope
 const TOO_STEEP = 'Too steep to climb here. Find a way round.';
 const JUMP_V = 3.6;                            // m/s: Space on land, a hop of about 0.65 m
@@ -186,7 +191,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const st = {
     vy: 0, yaw: 0, ph: 0, moveBlend: 0, charge: 0, charging: false, wantCharge: false, throwT: 0, reloadT: 0,
     jabCool: 0, jabT: 0, forceUp: false, scareT: 0, nearT: 0, transit: null, lastMode: 'helm', blendT: 0,
-    yawRate: 0, stepHalf: 0, strokeHalf: 0, standT: 0, knockT: 0, seated: false, bubbleT: 2, hitT: 0, lowAirSaid: false, wade: 0, slope: 0,
+    yawRate: 0, stepHalf: 0, strokeHalf: 0, standT: 0, knockT: 0, seated: false, bubbleT: 2, hitT: 0, lowAirSaid: false, wade: 0, slope: 0, slideV: 0,
     grounded: true, glide: 0, action: null, dockClimb: false,
     recoilT: 0, postT: 0,                  // a speargun: the kick of a shot (1..0), and how long the gun stays up after it (s)
     boardAt: { x: 0, y: 0.8, z: -2.15 },   // target of a transit to mode 'crew', in boat space
@@ -1238,12 +1243,30 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const y = position.y, s = surfaceAt(x, z, y), here = surfaceAt(position.x, position.z, y);
     if (lowOverhead(x, z, y) && !lowOverhead(position.x, position.z, y)) return false;
     const dx = x - position.x, dz = z - position.z, d = Math.hypot(dx, dz);
-    if (s <= here + 0.02 + 0.05 * d && s <= y + 0.02 + 0.05 * d) return true;   // level, down, or already above it
+    if (s <= here + Math.min(0.02, 0.1 * d) + 0.05 * d && s <= y + 0.02 + 0.05 * d) return true;   // level, down, or already above it (the slack scales with the
+    // step, so many small steps slantwise up a rock face are each judged as a climb: a fixed 2 cm a frame let you creep up one)
     if (s - y >= (y < 0.15 ? STEP_UP_WADE : STEP_UP)) return false;
     if (d < 1e-6) return true;
     const px = position.x + dx / d * SLOPE_PROBE, pz = position.z + dz / d * SLOPE_PROBE, B = SLOPE_PROBE;
     const gx = (surfaceAt(px + B, pz, y) - surfaceAt(px - B, pz, y)) / (2 * B), gz = (surfaceAt(px, pz + B, y) - surfaceAt(px, pz - B, y)) / (2 * B);
-    if (gx * gx + gz * gz > SLOPE_MAX * SLOPE_MAX) { GC.steep = true; GC.gx = gx; GC.gz = gz; return false; }
+    const g2 = gx * gx + gz * gz;
+    if (g2 > SLOPE_MAX * SLOPE_MAX) {   // steep: refused, unless it is a built surface (a stair, a deck) or a marked path's cut steps
+      const built = surfaceAt(px, pz, y) > world.groundAt(px, pz) + 0.02 || onMarkedWay(px, pz);
+      if (!built || g2 > SLOPE_MAX_BUILT * SLOPE_MAX_BUILT) { GC.steep = true; GC.gx = gx; GC.gz = gz; return false; }
+    }
+    return true;
+  }
+  // standing on natural ground steeper than SLIDE_AT (jumped onto it, or loaded there): slide back down the fall line, so a rock face
+  // is never a place to stand. Not on a deck or a built walk surface, and not in the water.
+  function slideBack(dt) {
+    const x = position.x, z = position.z, B = SLOPE_PROBE, G = world.groundAt;
+    if (surfaceAt(x, z, position.y) > G(x, z) + 0.02) { st.slideV = 0; return false; }
+    const gx = (G(x + B, z) - G(x - B, z)) / (2 * B), gz = (G(x, z + B) - G(x, z - B)) / (2 * B), g = Math.hypot(gx, gz);
+    if (g < SLIDE_AT || onMarkedWay(x, z)) { st.slideV = Math.max(0, (st.slideV || 0) - 12 * dt); return false; }
+    const want = SLIDE_V * smooth(clamp((g - SLIDE_AT) / (SLIDE_FULL - SLIDE_AT), 0, 1)) + 0.6;
+    st.slideV = Math.min(want, (st.slideV || 0) + 9 * dt);
+    position.x -= gx / g * st.slideV * dt; position.z -= gz / g * st.slideV * dt;
+    velocity.x *= 0.5; velocity.z *= 0.5;   // pushing up the face does not hold you there
     return true;
   }
   // blocked by a rock face: keep the part of the move that runs along it (level), so you slide along the foot of a cliff
@@ -1274,7 +1297,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (has && !deck) {
       const rise = (surfaceAt(position.x + want.x * 1.5, position.z + want.z * 1.5, position.y) - position.y) / 1.5;   // over 1.5 m, so sand ripples do not count
       st.slope += (clamp(rise, -1, 1) - st.slope) * damp(4, dt);
-      slopeK = clamp(1 - st.slope * (st.slope > 0 ? 0.5 : 0.1), 0.6, 1.05);
+      slopeK = st.slope > 0 ? 1 - (1 - SLOPE_CRAWL) * smooth(clamp((st.slope - SLOPE_EASY) / (SLOPE_SLOW - SLOPE_EASY), 0, 1)) : Math.min(1.05, 1 - st.slope * 0.1);
     } else st.slope += (0 - st.slope) * damp(8, dt);
     const sp = (run ? RUN : WALK) * (1 - 0.5 * st.wade) * slopeK * (st.charging ? 0.4 : 1);
     const tx = has ? want.x * sp : 0, tz = has ? want.z * sp : 0;
@@ -1292,6 +1315,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     else if (canStep(position.x, nz)) { position.z = nz; velocity.x = 0; }
     else { velocity.x = velocity.z = 0; }
     groundContactNote(dt, t, has, Math.hypot(position.x - ox, position.z - oz) > 0.5 * Math.hypot(tx, tz) * dt);
+    if (!deck && st.grounded && st.wade < 0.3) slideBack(dt); else st.slideV = 0;
     collideProps(position, dt);
     // vertical: follow the ground (eased, so steps and ripples do not pop), or fall
     const s = surfaceAt(position.x, position.z, position.y);
