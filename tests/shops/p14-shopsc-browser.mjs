@@ -55,15 +55,16 @@ try {
   const tabs = await h.ev(() => [...document.querySelectorAll('.twt-tabs button')].map((e) => e.textContent));
   ok('the chandlery has a tab strip', tabs.join() === 'Tackle,Boat,Building,Fly fishing,Birds,Lamps', tabs.join());
   const cur0 = await h.ev(() => window.__tw.fishing.tackle.current), n0 = await h.ev(() => window.__tw.fishing.tackle.count('live-shrimp')), m0 = await h.ev(() => window.__tw.state.g.money);
-  ok('the Tackle tab sells live shrimp', await h.ev(() => { const b = [...document.querySelectorAll('.twt-body button')].find((e) => /Buy 8 for 10/.test(e.textContent)); if (b) b.click(); return !!b; }));
+  ok('the Tackle tab sells live shrimp', await h.ev(() => { const b = document.querySelector('.twt-body button[data-act="tk-buy"][data-id="live-shrimp"]'); if (b) b.click(); return !!b && /10/.test(b.closest('tr').textContent) && /coins for 8/.test(b.closest('tr').textContent); }));
   ok('shrimp are in the box, coins paid', (await h.ev(() => window.__tw.fishing.tackle.count('live-shrimp'))) === n0 + 8 && (await h.ev(() => window.__tw.state.g.money)) === m0 - 10);
   ok('what is on the line did not change', (await h.ev(() => window.__tw.fishing.tackle.current)) === cur0, cur0);
   ok('a lure the chandlery does not stock is refused there', await h.ev(() => { const r = window.__tw.fishing.tackle.buy('skirt', 'gull'); return !r.ok && /Driftwood Key/.test(r.reason); }));
   for (const t of ['Boat', 'Building', 'Fly fishing', 'Birds', 'Lamps']) { await click('.twt-tabs button', t); ok(`${t} tab shows its shelf`, await h.ev(() => document.querySelector('.twt-body').textContent.length > 120)); }
   await h.ev(() => window.__tw.town.closePanel());
   // the tackle tab at the market: a lure at three is greyed
-  await h.ev(() => { const T = window.__tw.fishing.tackle; window.__tw.state.g.money = 9000; for (let i = 0; i < 3; i++) T.buy('minnow'); window.__tw.market.open && window.__tw.market.open(); });
+  await h.ev(() => { const T = window.__tw.fishing.tackle; window.__tw.state.g.money = 9000; for (let i = 0; i < 3; i++) T.buy('minnow'); window.__tw.market.unlockAll?.(); window.__tw.market.open(); });
   await click('.twm-tabs button', 'Tackle');
-  ok('a lure held three times has Buy greyed and shows 3 of 3', await h.ev(() => { const r = [...document.querySelectorAll('.twm-row')].find((e) => /Minnow/.test(e.textContent)); return !!r && /3 of 3/.test(r.textContent) && r.querySelector('button[data-act="tk-buy"]').disabled; }));
+  const mk = await h.ev(() => { const b = document.querySelector('button[data-act="tk-buy"][data-id="minnow"]'); const r = b && b.closest('.twm-row'); return { open: window.__tw.market.isOpen, has: !!b, text: r ? r.textContent.slice(0, 80) : '', off: b ? b.disabled : null }; });
+  ok('a lure held three times has Buy off and shows 3 of 3', mk.has && mk.off === true && /3 of 3/.test(mk.text), mk);
 } catch (e) { ok('no exception', false, String(e && e.stack || e)); }
 console.log(rows.join('\n')); await h.close(); process.exit(process.exitCode || 0);
