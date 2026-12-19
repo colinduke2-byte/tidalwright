@@ -4403,3 +4403,22 @@ Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new
   where it slopes); bare high ground gets a large tone mottle. Snow (bright ground) is left alone.
 - Not done here: cliff kit panels on the walls (the shader route was taken), scree fans, summit markers (cairns and the like
   are prop placements in each island's build, other groups' files), the dot grid on the fjord wall (a vertex colour pattern).
+
+## Phase 14: structures review, group C: Ravenhithe (wip/p14-structuresC)
+- S-03: regions/north/lights.js draws the town's light (built once the camera is within 3 km): lit panes in every house window
+  and the hall, lanterns on the quay, at the hall door, the shed and the stall with pools of light on the ground, far points that
+  carry the lit fronts across the fjord, the hall's hearth fire flickering (its flame, and lamp slot 1 within 70 m), the nearest
+  lantern in lamp slot 2 at night, and smoke from every chimney, the hall's louvre and the smokehouse, bent by the wind. Houses
+  light in the evening and before dawn on their own hours (`litAt`), the hall from 15:30 until the gathering breaks up.
+- S-05: four house kinds (turf cabins, gable houses, long houses with a porch, two-storey stone stores with a loft), turf roofs
+  with eave logs and tussocks, outhouses and work sheds, two stone boathouses (nausts) on the beach, fenced potato gardens,
+  woodpiles, worn paths, flagstones at the quay's root, a derrick on the quay's head, fish boxes, barrels, a hand cart and a
+  gutting table; the racks and the boat shed kept. Every new wall has its box.
+- S-07: the stall is a stall: striped awning on four posts, a counter with fish boxes, a sand-eel bucket and a tray of spoons,
+  stockfish and spoons hung from the awning, a scale, a painted fish board (no words), barrels, a crate and a lantern.
+- S-08: the quay (1.9 m) has landing stairs let into both faces between bollards 20.0 and 23.2: three treads down to a landing
+  0.86 m over datum, with iron kerbs, rope fenders and fender timbers. player.js `findLanding` now accepts a pier's or quay's
+  walk top (world.walkHeight) with room to stand, preferring the one nearest the boat's deck, so "E step ashore" works at
+  Ravenhithe and the other town quays (fixes N3 in the full-run findings); it asks again every 0.25 s while the boat lies still.
+- Owed on Colin's PC: the lights' brightness and the smoke in fog and at dusk on a real GPU, and the first build's shader
+  compile (not prewarmed) when the town comes within 3 km.
