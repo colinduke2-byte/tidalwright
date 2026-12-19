@@ -108,6 +108,25 @@ console.log(`(${nFits} legal fit-outs walked; ${nDrop} keep the way by leaving a
   ok(side(1) && side(-1), 'ketch: both side decks outboard of the chests are clear to walk (x 1.6 m)');
   CR.setDeck(null); }
 
+// B2-07 follow-up: the ships' standing wheel (helmseats.js) is walked round, not through: its rim, its standard and the barrel
+// box at its foot. The helm and the spot E stands you up at stay where they are, and both sides past the wheel stay open.
+for (const id of ['brig', 'barque']) {
+  const t = Y.tierOf(id), D = deckOf(t), f = PB.fitDeck(D, build(t, {})), w = f.boxes.filter((b) => b.part === 'helmwheel');
+  ok(w.length === 1 && !f.dropped.length && w[0].z0 < -1.8 && w[0].z1 > -1.35 && w[0].hx > 0.7, `${id}: her wheel and its standard are one walk box`, w.map((b) => [b.cx, b.hx, b.z0, b.z1]));
+  CR.setDeck(f.deck);
+  const moved = (x, z) => { const q = CR.constrain({ x, z }); return Math.hypot(q.x - x, q.z - z) > 0.05; };
+  ok(moved(0, -1.62) && moved(0.3, -1.75) && moved(-0.4, -1.5), `${id}: a walker put at the standard, on the rim or at the barrel is moved off them`);
+  ok(!moved(0, -2.15) && !moved(0.45, -1.95), `${id}: the helm and the spot beside it are not moved`);
+  const b = w[0] || { hx: 0.8, z0: -1.9, z1: -1.2 }; let open = true;
+  const bareFree = (x, z) => { CR.setDeck(D); const q = CR.constrain({ x, z }); CR.setDeck(f.deck); return Math.hypot(q.x - x, q.z - z) < 0.01; };   // (the barque's binnacle stands there already)
+  for (let z = b.z0; z <= b.z1; z += 0.05) for (const sx of [1, -1]) if (bareFree(sx * (b.hx + 0.15), z) && moved(sx * (b.hx + 0.15), z)) open = false;
+  ok(open, `${id}: the deck either side of the wheel stays open to walk (x ${(b.hx + 0.15).toFixed(2)} m)`);
+  const R = PB.reach(f.deck), R0 = PB.reach(D); ok(R.zLo <= R0.zLo + 0.11 && R.zHi >= R0.zHi - 0.11, `${id}: the walk still reaches her stern and bow past the wheel`, [R.zLo, R.zHi]);
+  CR.setDeck(null);
+}
+{ const bad = []; for (let t = 0; t < Y.TIERS.length; t++) { const id = Y.TIERS[t].id; if (id === 'brig' || id === 'barque') continue; if (PB.partBoxes(build(t, {}), deckOf(t)).some((b) => b.part === 'helmwheel')) bad.push(id); }
+  ok(!bad.length, 'no boat steered by a tiller has a wheel box', bad.join(', ')); }
+
 // B2-03: the catamaran
 { const t = Y.tierOf('catamaran'), D = deckOf(t);
   ok(!!D.hulls && D.hulls.X.length === D.Z.length, 'catamaran: her deck record has her hull decks', D.hulls);
