@@ -267,5 +267,8 @@ export function buildFar(I, ctx) {
   const site = skeletonSite(I, shp), b = new S.Builder(8);
   S.runToEnd(skeleton(b, () => 0.5, H, site.x, site.z, site.heading, 1, true));
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-skeleton';
-  return S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 18, extra: [m] }));
+  // Phase 14 (islandsC, I-11): as many far trees as the near island grows (about 43 wind-bent trees, 27 dead ones and 45 gumbo-limbo),
+  // not the default 570 that lined the whole shore and vanished when the island loaded
+  return S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 18, extra: [m], fur: { count: FAR_TREES } }));
 }
+export const FAR_TREES = 115;
