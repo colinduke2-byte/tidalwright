@@ -3735,3 +3735,10 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
   changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
 - Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
+## Phase 14: boats fix pass (boatfix)
+
+Done from the boats audit (B01 to B14): a sold used boat forgets her fault; a watch reads the bound menu keys (keys-lint passes); hints and one-time tips
+show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in index.html); no O hint on boats with no sweeps; the dive platform adds reach on the
+Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
+a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
+Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
