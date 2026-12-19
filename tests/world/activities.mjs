@@ -219,18 +219,20 @@ if (want('camp')) {
     { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.vec[3], C3 = SHARED.lampCol.vec[3], fx = S.g.activities.fire, cols = []; out.lampX = fx.x; out.lampZ = fx.z;
       for (let i = 0; i < 6; i++) { tw.sky.update(0.01, tw.camera.position); tw.advance(0.17); cols.push(+C3.x.toFixed(3)); }
       out.lamp = { w: +P3.w.toFixed(1), hold: !!(SHARED.lampHold && SHARED.lampHold[3]), d: +Math.hypot(P3.x - fx.x, P3.z - fx.z).toFixed(2), up: +(P3.y - W.groundAt(fx.x, fx.z)).toFixed(2), cols, lit: +SHARED.lamp.value.toFixed(2) }; }
+    // Phase 14 (A-01, A-02): E at a fire opens the cook panel; its fire tab holds the story, sleep and a fish of your choice
+    const C = tw.cooking, press = (act, id) => { const b = document.querySelector(`.twc-panel [data-act="${act}"]${id ? `[data-id="${id}"]` : ''}`); if (b) b.click(); return !!b; };
     (P.prompt = '', P.onNear()); out.promptStory = P.prompt;
-    P.onInteract(0); out.story1 = P.message; tw.advance(3.6); out.story2 = P.message;
+    P.onInteract(0); out.panelStory = C.isOpen; out.storyBtn = press('fire-story'); out.story1 = P.message; tw.advance(3.6); out.story2 = P.message;
     S.g.bag.push({ id: 900, speciesId: 'snapper', name: 'Red snapper', length: 0.3, weight: 1, method: 'rod' }); (P.prompt = '', P.onNear()); out.promptCook = P.prompt;
-    P.onInteract(0); out.cookMsg = P.message; out.bagAfterCook = S.g.bag.length;
-    (P.prompt = '', P.onNear()); out.promptSleep = P.prompt;
-    const day0 = S.g.day; P.onInteract(0); out.sleepMsg = P.message; out.day = [day0, S.g.day, +S.hour().toFixed(1)]; out.fireAfter = S.g.activities.fire; out.nights = S.g.activities.stats.nights;
+    P.onInteract(0); out.bagOnOpen = S.g.bag.length; out.cookBtn = press('fire-cook', '900'); out.cookMsg = (document.querySelector('.twc-panel .twm-note') || {}).textContent || ''; out.bagAfterCook = S.g.bag.length;
+    const day0 = S.g.day; out.promptSleep = press('fire-sleep') ? 'sleep' : ''; out.sleepMsg = P.message; out.day = [day0, S.g.day, +S.hour().toFixed(1)]; out.fireAfter = S.g.activities.fire; out.nights = S.g.activities.stats.nights;
     out.heard = S.g.activities.heard.length; out.fireAt = null;
     tw.advance(0.5); { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.vec[3]; out.lampAfter = { hold: !!(SHARED.lampHold && SHARED.lampHold[3]), w: +P3.w.toFixed(1), x: +P3.x.toFixed(1), z: +P3.z.toFixed(1) }; }
     out.drawnAfter = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawnAfter.push(o.name); });
     // the next night a different story, by the camp fire of the home island
-    S.g.time = 20 / 24 * 1200; P.setMode('walk', { x: W.fire.x + 1.5, z: W.fire.z, facing: 0 }); tw.advance(1); (P.prompt = '', P.onNear()); out.promptHome = P.prompt;
-    P.onInteract(0); out.story3 = P.message;
+    S.g.time = 20 / 24 * 1200; P.setMode('walk', { x: W.fire.x + 1.5, z: W.fire.z, facing: 0 }); tw.advance(1); out.promptHome = P.prompt;
+    tw.pressed.add('KeyE'); tw.advance(0.3); tw.pressed.delete('KeyE'); tw.advance(0.2);   // the real E: there the cook-fire interactable answers, not activities.js
+    out.homePanel = C.isOpen && /Home kitchen|Campfire/.test(document.querySelector('.twc-panel').textContent); press('fire-story'); out.story3 = P.message;
     // rain: no fire
     S.g.activities.pocket = { forkeddriftwood: 2 }; P.setMode('walk', { x: q.x, z: q.z, facing: 0 }); tw.advance(1); tw.weather.force('storm', { instant: true }); tw.advance(3);
     out.rain = tw.weather.state.rain; P.onInteract(0); out.rainMsg = P.message; tw.weather.force(null);
@@ -244,11 +246,11 @@ if (want('camp')) {
   ok(r.lamp && new Set(r.lamp.cols).size >= 3 && Math.min(...r.lamp.cols) > 0, 'the light flickers', r.lamp && r.lamp.cols);
   ok(r.lampAfter && !r.lampAfter.hold && !(r.lampAfter.w > 0 && Math.abs(r.lampAfter.x - r.lampX) < 2 && Math.abs(r.lampAfter.z - r.lampZ) < 2), 'when the fire is out its light is gone', r.lampAfter);
   ok(r.fireDist > 1 && r.fireDist < 3, 'the fire is laid on the sand beside you, not under your feet', r.fireDist);
-  ok(r.promptStory === 'E listen to a story by the fire' && /tells it by the fire/.test(r.story1) && r.story2.length > 20 && r.story2 !== r.story1, 'by the fire E tells the night\'s story, a line at a time', [r.story1, r.story2]);
-  ok(r.promptCook === 'E cook a fish' && /You cook the red snapper/.test(r.cookMsg) && r.bagAfterCook === 0, 'with a fish in the bag, E cooks it', r.cookMsg);
-  ok(r.promptSleep === 'E sleep by the fire' && r.day[1] === r.day[0] + 1 && r.day[2] === 6 && r.fireAfter === null && r.nights === 1, 'then E sleeps until 06:00 next morning and the fire is out', r.day);
+  ok(r.promptStory === 'E cook at the campfire' && r.panelStory && r.storyBtn && /tells it by the fire/.test(r.story1) && r.story2.length > 20 && r.story2 !== r.story1, 'by the fire E opens the cook panel, and its fire tab tells the night\'s story, a line at a time', [r.promptStory, r.story1, r.story2]);
+  ok(r.bagOnOpen === 1 && r.cookBtn && /You cook the red snapper/.test(r.cookMsg) && r.bagAfterCook === 0, 'with a fish in the bag, E takes none; picking it on the fire tab cooks it', r.cookMsg);
+  ok(r.promptSleep === 'sleep' && r.day[1] === r.day[0] + 1 && r.day[2] === 6 && r.fireAfter === null && r.nights === 1, 'then E sleeps until 06:00 next morning and the fire is out', r.day);
   ok(r.drawnAfter.length === 0 && r.heard === 1, 'the fire is gone from the beach by morning');
-  ok(r.promptHome === 'E listen to a story by the fire' && r.story3 !== r.story1, 'the camp fire on Driftwood Key tells the next night\'s story', r.story3);
+  ok(/^E cook (at home|at the campfire)$/.test(r.promptHome) && r.homePanel && /tells it by the fire/.test(r.story3) && r.story3 !== r.story1, 'the camp fire on Driftwood Key opens the cook panel, which tells the next night\'s story', [r.promptHome, r.story3]);
   ok(/rain would put a fire out/.test(r.rainMsg), 'in heavy rain you cannot light a fire', [r.rain, r.rainMsg]);
 }
 

@@ -301,7 +301,7 @@ export function learnFrom(c, personId) {
   return out;
 }
 // The fire tab's words (cook panel at a fire).
-export const FIRE_TEXT = { tab: 'Campfire', early: 'The fire crackles. It is too early to settle in: come back after dusk.', hint: '', story: 'Listen to a story by the fire', sleep: 'Sleep by the fire' };
+export const FIRE_TEXT = { tab: 'Campfire', early: 'The fire crackles. It is too early to settle in: come back after dusk.', hint: '', story: 'Listen to a story by the fire', sleep: 'Sleep by the fire', cook: 'Cook a fish' };
 export const canCookAt = (recipe, station) => !!STATIONS[station] && STATIONS[station].makes.includes(recipe.where);
 
 // ═════════════════════════════ the order posters (phase6-home-market.md section B) ═════════════════════════════
@@ -770,6 +770,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (a === 'claim') { const t = registerClaim(c); if (t) { state.addMoney(t); setNote(`The scientist pays ${fmt(t)} for your records.`); state.save(); } else setNote('There are no new records to hand in.', true); return render(); }
     if (a === 'learn') { const r = RECIPE_BY[d.id], cost = COOK.teach[r.str]; if (state.g.money < cost) setNote(`Not enough money: learning it costs ${fmt(cost)}.`, true); else { state.addMoney(-cost); c.known.push(r.id); setNote(`${r.name} is in your cookbook now.`); state.save(); } return render(); }
     if (a === 'try') return tryNew();
+    if (a === 'fire-cook') { const F = fireHooks(); if (!F || !F.cook) return render(); const r = F.cook(+d.id); setNote(r.text, !r.ok); return render(); }
     if (a === 'fire-story' || a === 'fire-sleep') { const F = fireHooks(); if (!F) return render(); close(); if (a === 'fire-story') F.story(); else say(F.sleep().text); return; }   // the story is told and the night passes out of the panel
   }
 
@@ -969,10 +970,21 @@ export function createCooking({ state, player, world, market, town, danger, home
   // the fire tab (Phase 14, A-01): after dusk, a story once a night and sleep till morning
   function renderFire() {
     const F = fireHooks(); if (!F) return '';
-    if (!F.evening()) return `<p class="twm-hint top">${esc(FIRE_TEXT.early)}</p>`;
-    let h = `${FIRE_TEXT.hint ? `<p class="twm-hint top">${esc(FIRE_TEXT.hint)}</p>` : ''}<div class="twm-foot">`;
-    if (!F.heard()) h += `<button class="go" data-act="fire-story">${esc(FIRE_TEXT.story)}</button>`;
-    return h + `<button data-act="fire-sleep">${esc(FIRE_TEXT.sleep)}</button></div>`;
+    let h;
+    if (!F.evening()) h = `<p class="twm-hint top">${esc(FIRE_TEXT.early)}</p>`;
+    else {
+      h = `${FIRE_TEXT.hint ? `<p class="twm-hint top">${esc(FIRE_TEXT.hint)}</p>` : ''}<div class="twm-foot">`;
+      if (!F.heard()) h += `<button class="go" data-act="fire-story">${esc(FIRE_TEXT.story)}</button>`;
+      h += `<button data-act="fire-sleep">${esc(FIRE_TEXT.sleep)}</button></div>`;
+    }
+    // a fish of your choice on a stick over the coals (A-02): from the bag, food fish only, never one on its own
+    const fish = F.cook ? state.g.bag.filter((f) => !f.loot && isFood(f.speciesId) && !RELEASE_ONLY.has(f.speciesId)) : [];
+    if (fish.length) {
+      h += `<h4 class="twc-h">${esc(FIRE_TEXT.cook)}</h4><div class="twm-rows">`;
+      for (const f of fish.slice(0, 14)) h += row(esc(f.name), `${(f.weight || 0).toFixed(1)} kg`, null, `<button data-act="fire-cook" data-id="${f.id}">Cook</button>`);
+      h += '</div>';
+    }
+    return h;
   }
   const speciesWords = (ids) => lowerName((BY_ID.get(ids[0]) || { name: ids[0] }).name);
   function renderDishes(c, q) {
