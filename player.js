@@ -19,7 +19,7 @@ import { buildSpeciesMesh } from './sealife.js';
 import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
-import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // the helmsman's seat: the lean of his back
+import { helmLean, HELM as HELMSEAT, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
@@ -201,7 +201,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const GD = GS.dir, fireDir = new THREE.Vector3(0, 0, 1), _gw = new THREE.Vector3();   // where the gun points (smoothed), and the shot's line
   const AT = { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null, edgeR: null, down: false };
   const _deckN = new THREE.Vector3(0, 1, 0), groundUnder = (x, z) => surfaceAt(x, z, position.y + 0.45);   // for the foot planting
-  const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1 };
+  const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3() };
   const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _bq = new THREE.Quaternion(), _yq = new THREE.Quaternion(), _ye = new THREE.Euler(0, 0, 0, 'YXZ');
   // for presence (remote-players.js) and tests: what the body is doing beyond `mode`
@@ -1605,7 +1605,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const kr = (held(k, 'left') ? 1 : 0) - (held(k, 'right') ? 1 : 0);
     const kt = (held(k, 'forward') ? 1 : 0) - (held(k, 'back') ? 1 : 0);
     HS.rudder += (kr - HS.rudder) * damp(6, dt); HS.trim += (kt - HS.trim) * damp(8, dt);
-    if (tillerObj) {
+    const wheel = boat.debug?.model?.helmWheel;
+    HS.mode = wheel && wheel.obj ? 'wheel' : 'helm';   // a ship: standing at her wheel, both hands on it (helmseats.js)
+    if (HS.mode === 'wheel') { wheelGrips(boat.debug.model, HS.wheelL, HS.wheelR); HS.tiller = null; }
+    else if (tillerObj) {
       HS.tillerSide = captain.position.x < -0.06 ? 1 : captain.position.x > 0.06 ? -1 : HS.tillerSide;    // sitting to starboard: the left hand steers
       tillerObj.updateWorldMatrix(true, false);
       HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)

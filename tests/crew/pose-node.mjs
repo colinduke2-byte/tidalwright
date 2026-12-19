@@ -124,6 +124,22 @@ const upOf = (s) => { s.rig.root.updateWorldMatrix(true, false); return new THRE
   ok('sails: the animator is in its sails clip', /^sails/.test(s2.drv.anim.state), s2.drv.anim.state);
 }
 
+// ---- 5b. standing at a ship's wheel (helmseats.js, Phase 14 B2-07): the animator's wheel clip, both hands on the rim ----
+{
+  const s = scene(0); s.rig.root.position.set(0, 0.2, 0); s.boat.updateMatrixWorld(true);
+  const hub = new THREE.Vector3(0, 0.2 + 1.0, 0.4).applyMatrix4(s.deck.matrixWorld), r = 0.55, a = 0.95;
+  const wL = hub.clone().add(new THREE.Vector3(r * Math.sin(a), r * Math.cos(a), -0.035)), wR = hub.clone().add(new THREE.Vector3(-r * Math.sin(a), r * Math.cos(a), -0.035));
+  for (let i = 0; i < 60; i++) s.drv.update(1 / 30, i / 30, { kind: 'wheel', rudder: 0, seatHeel: 0, wheelL: wL, wheelR: wR });
+  ok('wheel: the animator is in its wheel clip', /^wheel/.test(s.drv.anim.state), s.drv.anim.state);
+  const dL = handWorld(s.rig, 'L').distanceTo(wL), dR2 = handWorld(s.rig, 'R').distanceTo(wR);
+  ok('wheel: both hands reach the rim', dL < 0.1 && dR2 < 0.1, [f(dL), f(dR2)]);
+  const pv = s.rig.pelvis.getWorldPosition(new THREE.Vector3());
+  ok('wheel: he stands (the hips at standing height over his feet)', pv.y - s.rig.root.getWorldPosition(new THREE.Vector3()).y > 0.75, f(pv.y));
+  const c0 = s.rig.chest.rotation.z;
+  for (let i = 0; i < 60; i++) s.drv.update(1 / 30, 2 + i / 30, { kind: 'wheel', rudder: 0, seatHeel: 0.2, wheelL: wL, wheelR: wR });
+  ok('wheel: he stands against the heel', Math.abs(s.rig.chest.rotation.z - c0) > 0.05, [f(c0), f(s.rig.chest.rotation.z)]);
+}
+
 // ---- 6. alive: they breathe, look about and their hat and scarf move ----
 {
   const s = scene(0); place(s, 0.3, 0.5, 0);
@@ -152,7 +168,7 @@ const upOf = (s) => { s.rig.root.updateWorldMatrix(true, false); return new THRE
 // ---- 8. numbers stay finite everywhere ----
 {
   const s = scene(0.35); let bad = 0;
-  for (const kind of ['stand', 'haul', 'head', 'look', 'rod', 'sails', 'helm', 'helmstand']) {
+  for (const kind of ['stand', 'haul', 'head', 'look', 'rod', 'sails', 'helm', 'helmstand', 'wheel']) {
     place(s, 0.3, 0.5, 1); run(s, 1, { kind, pull: 1, trim: -1, rudder: 1, speed: 1.6, rs: 6, rodT: 1.1, rodRun: 2 }, { x: 0.3, z: 0.5, f: 1 });
     s.rig.root.traverse((o) => { if (o.isBone && !(Number.isFinite(o.position.x + o.quaternion.x + o.quaternion.w))) bad++; });
   }

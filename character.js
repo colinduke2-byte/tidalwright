@@ -1483,11 +1483,22 @@ export function poseSeated(rig) {
   return rig;
 }
 
+// Standing at a ship's wheel with both hands on its rim at L and R (world points): the animator's wheel clip, settled. ship.js
+// poses the helmsman this way when a ship is fitted, so he stands at her wheel before anyone animates him (helmseats.js).
+export function poseAtWheel(rig, L, R) {
+  const an = createAnimator(rig), S = { mode: 'wheel', wheelL: L, wheelR: R, rudder: 0, heel: 0 };
+  an.snap();
+  for (let i = 0; i < 12; i++) { rig.root.updateMatrixWorld(true); an.update(1 / 30, i / 30, S); }
+  rig.mask.visible = false; rig.LL.fin.visible = rig.RL.fin.visible = false;
+  return rig;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Animation. createAnimator(rig) -> anim
 //   anim.update(dt, t, S)  poses the rig from the state S and runs rig.updateSecondary. Call it once per frame, then
 //                          root.updateMatrixWorld(true) before reading rig.hand. Every field of S is optional:
 //     mode      'walk' | 'crew' (same as walk) | 'swim' | 'dive' | 'helm' (seated at the tiller) | 'sails' (seated at the sheet)
+//               | 'wheel' (standing at a ship's wheel: S.wheelL, S.wheelR, world Vector3s, where the hands hold its rim)
 //     speed     horizontal speed m/s;  vy vertical speed;  yawRate rad/s;  wade 0..1;  slope;  grounded (default true)
 //     tool      'spear' | 'rod' | null;  holding: the spear is in the hand (not flying)
 //     charge    0..1 spear draw;  throwT 0..1 (1 at the release, falling to 0);  reload 0..1
@@ -1519,6 +1530,8 @@ const mk = (o) => Object.assign({}, REST, o);
 const crouch = (k, o = {}) => mk({ pelvisY: 0.06 + 0.8 * Math.cos(k / 2), lLx: -k / 2, lRx: -k / 2, kL: k, kR: k, fL: -k / 2, fR: -k / 2, ...o });
 const SEAT = mk({ pelvisY: 0.84, pitch: -0.1, chX: 0.14, nkX: -0.04, lLx: -1.42, lRx: -1.42, lLz: 0.14, lRz: -0.14, kL: 1.45, kR: 1.45, fL: 0, fR: 0,
   aLx: -0.3, aLz: 0.1, eL: -0.95, aRx: 0.7, aRz: -0.32, eR: -0.4, gR: 1 });
+// Standing at a ship's wheel (helmseats.js WHEEL): feet apart and knees a little bent, leaning into it; the hands are on the rim.
+const WHEEL_STANCE = crouch(0.22, { pitch: 0.05, chX: 0.1, nkX: -0.08, lLz: 0.11, lRz: -0.11, aLx: -0.9, aRx: -0.9, eL: -0.6, eR: -0.6, gL: 1, gR: 1 });
 const SEAT_DROP = 0.44;     // a walker's root is this far above a seated sailor's root (boat seat reference + 0.8 against + 0.36)
 const K_HOP = {
   stand: mk({}), crouch: crouch(0.95, { pitch: 0.3, chX: 0.12, aLx: 0.75, aRx: 0.75, eL: -0.3, eR: -0.3, nkX: -0.25 }),
@@ -1937,6 +1950,17 @@ export function createAnimator(rig) {
     return sails ? 'sails' : 'helm';
   }
 
+  // the helmsman at a ship's wheel: he stands against her heel and looks round; the hands are the wheel's (actions)
+  function wheelStand(dt, t, S) {
+    const rud = clamp(S.rudder ?? 0, -1, 1), br = Math.sin(st.breath), heel = clamp(S.heel ?? 0, -0.4, 0.4);
+    setP(WHEEL_STANCE);
+    P.chX = 0.1 + 0.015 * br; P.chY = rud * 0.1 + st.lookY * 0.2; P.nkY = st.lookY * 1.2 + rud * 0.12; P.nkX = -0.08 + st.lookX;
+    P.chZ = clamp(heel * 0.5, -0.2, 0.2);                                           // the back upright against the heel
+    P.kL += Math.max(0, -heel) * 0.5; P.kR += Math.max(0, heel) * 0.5;               // the downhill knee takes it
+    P.lLx -= Math.max(0, -heel) * 0.25; P.lRx -= Math.max(0, heel) * 0.25; P.fL -= Math.max(0, -heel) * 0.25; P.fR -= Math.max(0, heel) * 0.25;
+    return 'wheel';
+  }
+
   function transit(dt, t, S) {
     const T = S.transit, u = clamp(T.u ?? 0, 0, 1);
     if (T.kind === 'tumble') {    // knocked off the boat: heels over head, arms and legs anywhere
@@ -2063,6 +2087,8 @@ export function createAnimator(rig) {
         const u = S.transit.u, w = sstep((u - 0.1) / 0.1) * (1 - sstep((u - 0.84) / 0.08));
         if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); wantL = wantR = w; world = 7; }   // (7: each hand on its own hold; 3 is both on one edge)
       }
+    } else if (S.mode === 'wheel') {           // both hands on the wheel's rim (world points)
+      if (S.wheelL && S.wheelR) { gL.copy(S.wheelL); gR.copy(S.wheelR); wantL = wantR = 1; world = 7; }
     } else if (seated) {
       if (S.mode === 'helm' && S.tiller) { if ((S.tillerSide ?? -1) > 0) { gL.copy(S.tiller); wantL = 1; world = 1; } else { gR.copy(S.tiller); wantR = 1; world = 2; } }
     } else if (S.act && !water) {              // a named action clip (folk): the arms, and for some the stance
@@ -2248,7 +2274,7 @@ export function createAnimator(rig) {
     if (st.wasClimb && !S.transit && !water) react('shake');
     st.wasClimb = climbing;
     // the idle bank: standing still for a while, something from the bank (see context and pickFidget)
-    const still = !water && !S.transit && mode !== 'helm' && mode !== 'sails' && hs < 0.25 && grounded && !S.act && !(S.seat > 0) && (S.charge ?? 0) < 0.02 &&
+    const still = !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel' && hs < 0.25 && grounded && !S.act && !(S.seat > 0) && (S.charge ?? 0) < 0.02 &&
       ((S.rod ?? 0) === 0 || S.rod === 4) && !(S.gun && S.gun.aim) && (S.throwT ?? 0) <= 0;
     if (still) st.stillT += dt; else if (st.stillT > 0) { st.stillT = 0; st.fidNext = 5 + rnd() * 7; }
     if (!st.fid && still && st.stillT > st.fidNext) { startFid(pickFidget(S), false); st.fidNext = st.stillT + FID_DUR[st.fid] + 6 + rnd() * 9; }
@@ -2259,7 +2285,7 @@ export function createAnimator(rig) {
       if (!on && st.fidW < 0.01) { st.fid = ''; st.fidW = 0; st.fidLW = 0; }
     }
     // a blow: a hand on the hat to keep it on (only a free left hand: see actions)
-    const blow = rig.hasHat && rig.hat.visible && rig.hatKind !== 'bandana' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && (st.storm > 0.45 || st.wind > 12);
+    const blow = rig.hasHat && rig.hat.visible && rig.hatKind !== 'bandana' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel' && (st.storm > 0.45 || st.wind > 12);
     st.brim += ((blow ? 1 : 0) - st.brim) * damp(4, dt);
     st.mood = ''; st.breathe = 0; st.fidLW = 0; rig.face.tip = 0; rig.face.talkAct = 0;
     st.shiftT -= dt; if (st.shiftT <= 0) { st.shiftT = 4 + rnd() * 6; st.shiftGoal = (rnd() < 0.5 ? -1 : 1) * (0.6 + 0.4 * rnd()); }
@@ -2286,6 +2312,7 @@ export function createAnimator(rig) {
     st.sitting = !S.transit && !water && mode !== 'helm' && mode !== 'sails' && S.seat > 0;
     if (S.transit) base = transit(dt, t, S);
     else if (mode === 'helm' || mode === 'sails') base = seat(dt, t, S);
+    else if (mode === 'wheel') base = wheelStand(dt, t, S);
     else if (water) base = swim(dt, t, S, hs);
     else if (st.sitting) base = sit(dt, t, S);
     else base = ground(dt, t, S, hs);
@@ -2341,7 +2368,7 @@ export function createAnimator(rig) {
       reach(rig.L, tL, st.wL); reach(rig.R, tR, st.wR);
     }
     let dir = S.toolDir ?? null;
-    if (!dir && S.tool === 'rod' && !water && !S.transit && mode !== 'helm' && mode !== 'sails') { rig.chest.getWorldQuaternion(qP); dir = v3.copy(dirL).applyQuaternion(qP); }
+    if (!dir && S.tool === 'rod' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel') { rig.chest.getWorldQuaternion(qP); dir = v3.copy(dirL).applyQuaternion(qP); }
     const aimR = dir && C.gR > 0.5 && !S.transit ? 1 : 0, aimL = dir && st.wL > 0.5 && S.tool === 'rod' && !S.transit ? 1 : 0;
     st.aimR += (aimR - st.aimR) * damp(12, dt); st.aimL += (aimL - st.aimL) * damp(12, dt);
     if (dir) { v2.copy(dir); aimWrist(rig.R, v2, st.aimR); aimWrist(rig.L, v2, st.aimL); }

@@ -8,12 +8,13 @@
 //
 //   const d = createStationDriver(rig, anim?)    d.S is the animator state, d.anim the animator
 //   d.update(dt, t, o)   once a frame, AFTER the rig's root is placed (position and yaw) in its parent (the boat's group):
-//     o.kind    'stand' | 'haul' | 'head' | 'look' | 'rod' | 'sails' | 'helm' | 'helmstand'
+//     o.kind    'stand' | 'haul' | 'head' | 'look' | 'rod' | 'sails' | 'helm' | 'helmstand' | 'wheel'
 //                 stand: walking or standing on deck; haul: standing at a mast's sheet; head: at a headsail's sheet; look: at the
 //                 bow; rod: at the stern rod; sails, helm: seated (the animator's seat clips); helmstand: standing at the tiller
 //     o.speed (m/s), o.yawRate (rad/s)       standing: how the deck walk is drawn
 //     o.pull 0..1      hauling: how hard the sheet is worked
 //     o.trim, o.rudder, o.seatHeel, o.tiller (a world Vector3 or null), o.tillerSide, o.tillerLean    seated
+//     o.wheelL, o.wheelR (world Vector3s), o.rudder, o.seatHeel    wheel: standing at a ship's wheel (helmseats.js), the animator's own clip
 //     o.rs, o.rodT, o.rodRun, o.rodPower       the stern rod's state (fishing.js states, as co-op presence a.rs, a.rt, a.rf, a.c)
 //     o.rail   { x, y, z } or null: a rail to take with the nearer hand, in the parent's space (it is used when the boat is
 //              heeled and the person stands still; the hand lets go when they walk)
@@ -96,16 +97,18 @@ export function createStationDriver(rig, anim = null) {
   }
 
   d.update = function update(dt, t, o) {
-    const kind = o.kind || 'stand', root = rig.root, seated = kind === 'sails' || kind === 'helm';
+    const kind = o.kind || 'stand', root = rig.root, seated = kind === 'sails' || kind === 'helm' || kind === 'wheel';
     if (kind !== d.kind) { d.kind = kind; if (!d.ready) anim.snap(); }
     d.ready = true;
     // ---- the animator ----
-    S.tool = null; S.tiller = null; S.heel = 0; S.trim = 0; S.rudder = 0; S.rod = 0; S.rodPower = 0; S.rodT = 0; S.rodRun = 0; S.reel = 0;
+    S.tool = null; S.tiller = null; S.wheelL = S.wheelR = null; S.heel = 0; S.trim = 0; S.rudder = 0; S.rod = 0; S.rodPower = 0; S.rodT = 0; S.rodRun = 0; S.reel = 0;
     S.yawRate = o.yawRate || 0; S.speed = 0; S.grounded = true;
     if (kind === 'sails') { S.mode = 'sails'; S.trim = o.trim || 0; S.heel = o.seatHeel || 0; }
     else if (kind === 'helm') {
       S.mode = 'helm'; S.rudder = o.rudder || 0; S.trim = 0; S.heel = o.seatHeel || 0;
       S.tiller = o.tiller || null; S.tillerSide = o.tillerSide ?? -1; S.tillerLean = o.tillerLean ?? 0.26;
+    } else if (kind === 'wheel') {
+      S.mode = 'wheel'; S.rudder = o.rudder || 0; S.heel = o.seatHeel || 0; S.wheelL = o.wheelL || null; S.wheelR = o.wheelR || null;
     } else {
       S.mode = 'walk'; S.speed = o.speed || 0;
       if (kind === 'rod') { S.tool = 'rod'; S.rod = o.rs | 0; S.rodPower = o.rodPower || 0; S.rodT = o.rodT || 0; S.rodRun = o.rodRun | 0; S.reel = (S.rod === 6 || S.rod === 8) ? 9 : 0; }

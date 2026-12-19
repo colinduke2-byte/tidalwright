@@ -14,7 +14,7 @@
 //
 // Milestone 2: her ship's boat (rig.shipsBoat: the dinghy on chocks; shipsboat.js lowers and hoists it at anchor) and her
 // cabins below (cabin: the great cabin, the galley, the hold and the crew's fo'c'sle; cabins.js and cabinfit.js). Still to
-// come: the harbour tow. She steers with a tiller: a wheel needs a standing helm pose (character.js has only the seated one).
+// come: the harbour tow. She steers with a wheel, her helmsman standing at it (helmseats.js, rig.wheel).
 // She has no sweeps: she is too big to row.
 import * as THREE from 'three';
 
@@ -62,7 +62,7 @@ export const BRIG = {
     fwd: { z1: 12.6, step: 0.1, name: 'hold', door: 'door', hatch: [2.4, 3.8], part: { z: 8.7, name: "crew's fo'c'sle", dx: 0.5 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
-    L: 24.0, beamK: 2.62, bul: 0.82, rise: 0.95, keelK: 2.85, lift: LIFT, sprit: 7.6, spritUp: 0.14, rollerX: 0.34, ensignOff: 0.5, gaff: true, brig: true, like: 3, partK: 1.4, headFoot: [0, 0.42, 1], bowLamp: 0.2, noBurgee: true, taff: 0.3,
+    L: 24.0, beamK: 2.62, bul: 0.82, rise: 0.95, keelK: 2.85, lift: LIFT, sprit: 7.6, spritUp: 0.14, rollerX: 0.34, ensignOff: 0.5, gaff: true, brig: true, like: 3, partK: 1.4, wheel: { r: 0.5 }, headFoot: [0, 0.42, 1], bowLamp: 0.2, noBurgee: true, taff: 0.3,
     // B: a full, powerful bow and quarters; K: the forefoot kept down, the run lifted a little under the counter
     shape: { B: [0.8, 0.93, 1, 1.02, 1.02, 0.98, 0.92, 1], K: [0.35, 0.3, 0, 0, 0, 0, 0.02, 0.0] },
     // masts[0] the gaff main (ocean.js swings its boom), masts[1] the square-rigged fore (no boom: its yards brace, brig.js)

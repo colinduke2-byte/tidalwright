@@ -4064,3 +4064,16 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
   keep their aft end at z -2.03 and stop 4 cm short of the smoker (`shipTankFore`); the crane's post still stops under the
   booms, so only its jib, drum and hook grow. Every other boat draws exactly as before (bounds identical). parts2.js (group A)
   can read the same `G.partK`.
+- B2-07: the brigantine and the barque are steered standing at a wheel (`rig.wheel`, helmseats.js `WHEEL`). The captain group
+  stays at z -2.15 (player.js finds it there); on a ship the helmsman stands in it on a grating, the wheel 0.4 m ahead of him on
+  a standard with the barrel of the wheel ropes at its foot, both hands on its rim (character.js mode `'wheel'`, crew-stations.js
+  kind `'wheel'` for a friend at the helm). The wheel turns three times the rudder's angle on a bone of the rudder's own skinned
+  mesh (no extra draw call: the barque is still held to 30 meshes); the hands go round with it 0.4 rad and then slip along the
+  rim. The rudder head carries a quadrant instead of a tiller. He does not slide to windward or duck. The barque's old wheel prop
+  aft of the helm is gone; her binnacle stays. Physics untouched (trace IDENTICAL); the helm camera and hold-E-to-leave are
+  unchanged code. Tests: tests/helmseat/helmseat-node.mjs measures both standing helmsmen (feet, both hands, the wheel's turn),
+  tests/crew/pose-node.mjs the wheel clip, tests/ship/clip.mjs mounts the wheel on the cockpit, the grating, the rudder and his hands.
+- Owed on Colin's PC: the look at the wheel in the game's light, from the helm camera and the barque's quarterdeck view (her
+  quarterdeck eye at z -1.0 is just ahead of the wheel's rim at -1.75); a co-op guest at a ship's helm (crew.js path, node-tested only).
+- Not done: walk boxes for the wheel and its standard (group B's partboxes.js can box them: x 0.8, z -1.8 to -1.4); the rescued
+  crew's helm station (villagers.js `helmstand`) still stands at a tiller point on any boat.

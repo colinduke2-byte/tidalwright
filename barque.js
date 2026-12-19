@@ -16,8 +16,8 @@
 //
 // In port she is a true 55 m ship (the user's decision): she lies alongside no quay (docking.js refuses her, NO_MOOR), she
 // anchors off and you go ashore in her ship's boat (rig.shipsBoat, shipsboat.js), and a harbour tow (tow.js) brings her in
-// to the anchorage off a town or out to open water for a fee. She steers with a tiller from the helm seat, as the
-// brigantine does (a wheel needs a standing helm pose: character.js has only the seated one). She is too big to row.
+// to the anchorage off a town or out to open water for a fee. She steers with a wheel, her helmsman standing at it, as the
+// brigantine does (helmseats.js, rig.wheel). She is too big to row.
 import * as THREE from 'three';
 import { buildSprit, buildDoubling, buildCatheads } from './brig.js';
 
@@ -86,7 +86,7 @@ export const BARQUE = {
   rig: {
     // plank: her deck planks' scale (ship.js hull material: 0.118 m a plank at 1, so about 13.5 cm, not the 33 cm dk would give her)
     // hullSub: hull stations between each pair of her lines' (ship.js buildBigHull; 24 by the sloop's rule, which her far triangle cap cannot afford)
-    L: 55.0, hullSub: 6, plank: 1.15, hullLift: LIFT, beamK: 4.4, bul: 1.05, rise: 1.0, keelK: 5.0, lift: LIFT + POOP.h, sprit: 13.5, spritUp: 0.3, rollerX: 0.6, ensignOff: 0.9, gaff: true, barque: true, canvas: true, like: 3, partK: 1.8,
+    L: 55.0, hullSub: 6, plank: 1.15, hullLift: LIFT, beamK: 4.4, bul: 1.05, rise: 1.0, keelK: 5.0, lift: LIFT + POOP.h, sprit: 13.5, spritUp: 0.3, rollerX: 0.6, ensignOff: 0.9, gaff: true, barque: true, canvas: true, like: 3, partK: 1.8, wheel: { r: 0.62 },
     // squareLod (brig.js): her yards' spars of 6 sides, and far off her square sails drawn through every 3rd row and 2nd column
     // of their cloth (72 triangles a sail, not 432), for her far triangle cap
     squareLod: { yard: 6, far: [3, 2] },
@@ -166,7 +166,6 @@ export const GEAR = {
   windlass: { z: 44.25, half: 1.0 },   // the windlass at the break of the fo'c'sle (her cables go to it from the hawse pipes)
   poopLadder: [2.95, 3.75],        // x from and to of the ladders down from the poop (each side), and the fo'c'sle's
   focLadder: [1.25, 1.85],
-  wheel: { z: -3.85, r: 0.62 },    // the wheel over her rudder head, aft of the tiller; the binnacle to starboard, beside the helm's well
   binnacle: BINNACLE,
   skids: [32.6, 37.9],             // the boats on skids over the midship house (z of the skids), each boat 5.6 m long
   boats: { x: 1.2, z0: 32.45, z1: 38.05, beam: 1.7, depth: 0.72 },
@@ -283,15 +282,7 @@ function buildDeckGear(B, D, G, K) {
     }
     D.box(0.2, 1.0, 0.2, OAK, 0, y + 0.5, z + 0.42); D.box(0.1, 0.06, 0.3, IRON, 0, y + 0.72, z + 0.27);              // the pawl bitt and its pawl
   }
-  { // the wheel over the rudder head (her helmsman steers by the tiller from his seat: no standing helm pose yet), and the binnacle
-    const Wh = GEAR.wheel, z = Wh.z, y = dy(z), hy = y + 1.15, r = Wh.r;
-    D.tag('barquewheel');
-    D.box(0.5, 0.95, 0.7, C.trim, 0, y + 0.47, z - 0.42);                                                          // the wheel box over the rudder head
-    D.box(0.12, 1.15, 0.12, C.trim, 0, y + 0.58, z + 0.06);                                                         // its standard
-    D.geo(new THREE.TorusGeometry(r, 0.035, 5, 20), C.trim, D.at(0, hy, z + 0.14));                                 // the rim
-    D.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 8), C.brass, D.at(0, hy, z + 0.14, Math.PI / 2, 0, 0));      // the hub
-    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, c = Math.cos(a), s2 = Math.sin(a);
-      D.rod(V(c * 0.08, hy + s2 * 0.08, z + 0.14), V(c * (r + 0.16), hy + s2 * (r + 0.16), z + 0.14), 0.022, 0.016, C.trim, 4, true); }   // spokes and their handles
+  { // the binnacle, to starboard ahead of the wheel (her wheel and its standard are helmseats.js's, at the helm: rig.wheel)
     const [bx, bz] = GEAR.binnacle, by = dy(bz);
     D.geo(new THREE.CylinderGeometry(0.16, 0.22, 1.0, 8), C.trim, D.at(bx, by + 0.5, bz));                       // the binnacle's pedestal
     D.geo(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.brass, D.at(bx, by + 0.97, bz));  // its brass hood
