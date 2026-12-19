@@ -34,7 +34,7 @@ import { TRADE as NORTH_TRADE, LINES as NORTH_LINES, lineOf as northLine, RULES 
 
 // Phase 14 (C-03): the words of the stall's tackle lines. Kept apart so the text commit can be held back: with these empty the stall
 // still sells the tackle, and says only what it said before.
-const P14 = { where: '', done: '', notReady: 'They could not be sold. Try again.' };
+const P14 = { where: 'Goes in your tackle box.', done: ' It is in your tackle box.', notReady: 'The tackle box could not take it. Try again.' };
 
 const TRADE_UI = {
   counterR: 2.4,        // m: E reach at a counter
