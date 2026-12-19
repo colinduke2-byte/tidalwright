@@ -748,7 +748,9 @@ export function createCooking({ state, player, world, market, town, danger, home
   // the fire's own doings (activities.js api.fire): the night's story and sleep
   const fireHooks = () => { const A = activities || window.__tw?.activities; return A && A.fire ? A.fire : null; };
   const items = () => [...state.g.bag, ...(boatNear() ? state.g.hold : [])];
-  const boatNear = () => { if (!ctx) return false; if (ctx.kind === 'station' && ctx.station !== 'home' && ctx.station !== 'campfire' && ctx.station !== 'hearth') return true; const b = window.__tw?.boat, p = player && player.position; return !!(b && p && Math.hypot(b.position.x - p.x, b.position.z - p.z) < 40); };
+  // the hold is in reach aboard (the galley's grill, stove and smoker) or with the boat within 40 m of you; on land that includes
+  // Ravenhithe's smokehouse and racks (A-07: they used to count as aboard, so the hold could be smoked or dried from the town)
+  const boatNear = () => { if (!ctx) return false; if (ctx.aboard || (ctx.kind === 'station' && (ctx.at === 'grill' || ctx.at === 'stove'))) return true; const b = window.__tw?.boat, p = player && player.position; return !!(b && p && Math.hypot(b.position.x - p.x, b.position.z - p.z) < 40); };
   const setNote = (t, bad = false) => { note = t; noteBad = bad; };
   const fmt = (n) => `${n} coin${n === 1 ? '' : 's'}`;
   const pname = (id) => (PANTRY_BY[id] ? PANTRY_BY[id].name : id);
@@ -1111,7 +1113,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   state.on('sold', (its, m = 'home', coins = 0) => { if (!Array.isArray(its)) return; const by = new Map(); for (const f of its) by.set(f.speciesId, (by.get(f.speciesId) || 0) + 1); recordSale(C(), m, [...by], coins, now()); });
 
   // galley.js: E at the deck grill, the galley stove and the smoker (cabins.js asks GALLEY_USE first)
-  import('./galley.js').then((G) => { if (G.GALLEY_USE) G.GALLEY_USE.fn = (id) => (id === 'grill' || id === 'stove' || id === 'smoker' ? open('station', id) : false); }).catch(() => {});
+  import('./galley.js').then((G) => { if (G.GALLEY_USE) G.GALLEY_USE.fn = (id) => (id === 'grill' || id === 'stove' || id === 'smoker' ? open('station', id, { aboard: true }) : false); }).catch(() => {});
 
   // ---- per frame (cheap) ----
   let tick = 0;
