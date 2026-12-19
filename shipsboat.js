@@ -12,6 +12,8 @@
 //   sb.out             true while the boat is in the water.
 //   sb.hint(K)         the hint-line's word on it ('' if none): at anchor aboard a ship that carries one, where E lowers it
 //                      (K: index.html's key names, so a rebound key reads as bound).
+//   sb.cross(kind, R, hyst, t) -> bool   the region loader's canCross (index.html asks it first): false while the boat is
+//                      out, and the boat (or the swimmer) is put back on this side of R's ring and told why (Phase 14).
 //
 // How it works. Lowered (at anchor, on deck by the boat, E): the ship stays where she lies as a model of her own at her
 // anchor (drawn as traders.js draws a ship, with ocean.hulls for the water round her), and the player's boat becomes the
@@ -19,6 +21,11 @@
 // the dinghy is. Come back alongside, slow, and E hoists it: the boat is the ship again, at her anchor, and the boat on
 // its chocks. The saved game keeps both: state.g.shipsBoat { out, x, z, h, tier, region, origin } is where the ship lies (local to the origin, in that region; shipsboat-rules.js), and the
 // player's boat (index.html writeWorld) is where the boat is. Co-op: solo games only for now (it says so).
+// The ship's boat stays in the region where the ship lies (Phase 14): rowed or sailed out to a region's ring she is turned back
+// there with a line, as a guest heading out alone is (index.html fleetTurnBack). Her record counts only in its own region, so
+// leaving with it would make the dinghy the ship (update: no record here, no tender) and a second lowering would write over
+// the ship's place; and the ship cannot be brought along without a crew aboard her. While a record is out anywhere, the boat
+// will not go over the side again.
 //
 // A boat in davits (ship.js buildShipsBoat, mesh.userData.hang) is seen to go down and up on her falls: lowered, the dinghy
 // (your boat now) starts at the davit heads and settles to the water under them, the anchored ship's falls paying out after
@@ -33,6 +40,8 @@ import { onShift, shiftXZ, ORIGIN, SHIFT_STEP } from './origin.js';
 import { REGION } from './region.js';
 import { stamp, isHere, adopt } from './shipsboat-rules.js';   // Phase 11: the moving origin (places here are local metres)   // the player's chosen keys (or the controller's buttons) in what the boat says
 
+/** What the player hears when the ship's boat reaches the ring of the ship's region (Phase 14). */
+export const TURN_BACK = '';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const GLASS_OFF = new THREE.Color(SHIP.C.glassOff), GLASS_ON = new THREE.Color(SHIP.C.glassOn);
@@ -208,7 +217,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   function canLower() {
     const q = shipsBoatOf(yard.record.tier);
     if (!q) return { ok: false, text: 'She carries no ship\'s boat.' };
-    if (rec() || yard.tender) return { ok: false, text: 'The ship\'s boat is already in the water.' };
+    if (rec() || yard.tender || (state.g && state.g.shipsBoat && state.g.shipsBoat.out)) return { ok: false, text: 'The ship\'s boat is already in the water.' };   // (out in another region too: never two)
     if (!solo()) return { ok: false, text: 'The ship\'s boat is for solo games for now.' };
     if (yard.shown !== yard.record) return { ok: false, text: 'She carries no ship\'s boat.' };
     if (player.mode !== 'helm' && player.mode !== 'crew') return { ok: false, text: 'Go aboard her first.' };
@@ -299,6 +308,21 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
       : `${K('E')} by the boat on deck lowers the ship's boat`;
   }
 
+  // ── the region's ring: the ship's boat does not leave the ship's region (the loader's canCross, through index.html) ──
+  let backAt = -99;
+  function cross(kind, R, hyst = 0, t = 0) {
+    if (!rec()) return true;
+    const aboard = player.mode === 'helm' || player.mode === 'crew', P = aboard ? boat.position : player.position;
+    if (R && R.at && R.ring) {   // back to this side of the ring, 40 m in from where the loader turns (leave) or 40 m out (arrive)
+      const cx = R.at.x - ORIGIN.x, cz = R.at.z - ORIGIN.z, dx = P.x - cx, dz = P.z - cz, d = Math.hypot(dx, dz) || 1;
+      const k = (kind === 'arrive' ? R.ring + 40 : R.ring + hyst - 40) / d;
+      if (kind === 'arrive' ? k > 1 : k < 1) { P.x = cx + dx * k; P.z = cz + dz * k; }
+      if (aboard) boat.speed = 0; else if (player.velocity) { player.velocity.x = 0; player.velocity.z = 0; }
+    }
+    if (TURN_BACK && (t - backAt > 4 || t < backAt)) { backAt = t; say(TURN_BACK, t); }
+    return false;
+  }
+
   // ── every frame: follow the saved game (a load, a new game), pose the ship, keep the boat off her side ──
   function update(dt, t) {
     const r = rec(); if (!r) oarsDue = false;
@@ -322,7 +346,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   return {
     offShift,
-    update, lower, hoist, canLower, canHoist, hint,
+    update, lower, hoist, canLower, canHoist, hint, cross,
     get out() { return !!rec(); },
     get ship() { return ship ? ship.root : null; },
     offSide,

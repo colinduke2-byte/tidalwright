@@ -698,6 +698,7 @@ const boatKit = createBoatKit({ ocean });   // (builds nothing until a region sy
 const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx, boatKit, cold,
   get clock() { return clock; } };
 const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
+  if (!shipsBoat.cross(kind, R, LEAVE_HYST, clock.t)) return false;   // the ship's boat stays in the ship's region (shipsboat.js)
   const hf = net.mode === 'guest' ? net.hostFrame() : null, ok = fleetCross(kind, R, net.mode, hf ? hf.rg : 'home');
   if (!ok && kind === 'leave') fleetTurnBack(R);
   return ok; }, shared: () => [() => { land.warm(renderer, camera); return null; }, ...coralWarm(),
