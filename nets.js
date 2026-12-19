@@ -88,7 +88,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   const dbg = { force: null, events: [] };
   function candidates(k, zone) {
     const all = host.species();
-    if (lists.n !== all.length) { lists.n = all.length; for (const q of ['c', 'd', 'h']) lists[q] = all.filter((sp) => netCatchable(sp, q)); }
+    if (lists.n !== all.length || lists.src !== all) { lists.n = all.length; lists.src = all; for (const q of ['c', 'd', 'h']) lists[q] = all.filter((sp) => netCatchable(sp, q)); }
     if (dbg.force) { const f = all.find((sp) => sp.id === dbg.force); if (f) return [f]; }
     const L = lists[k]; if (!zone) return L;
     const z = L.filter((sp) => !sp.zones || sp.zones.includes(zone));

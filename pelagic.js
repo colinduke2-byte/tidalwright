@@ -398,7 +398,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   function spawnLandmark(src) {
     const s = src.spot, gy = s.gy || -40, n = src.n;
     let g;
-    if ((src.key === 'bait' || src.key === 'mahi' || src.key === 'mantas') && !warmWater()) return null;   // Phase 14: warm-water life only
+    if ((src.key === 'bait' || src.key === 'mahi' || src.key === 'mantas' || src.key === 'turtles') && !warmWater()) return null;   // Phase 14: warm-water life only (sea turtles too)
     switch (src.key) {
       case 'bait': {   // n bait balls near the surface, a little off the place
         g = newGroup('bait', s.x, s.z, s);
@@ -441,7 +441,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     const h = hash(ix, iz, 3), warm = warmWater();
     let g = null;
     if (h < 0.10 || (night && h > 0.40 && h < 0.48)) { g = newGroup('drift', cx, cz, null); if (g) fillJelly(g, 6 + ((hash(ix, iz, 4) * 9) | 0), Math.max(gy + 3, -16), -1.2, 22); }
-    else if (h < 0.19) { g = newGroup('turtle', cx, cz, null); if (g) fillTurtles(g, 1, Math.max(gy + 3, -9)); }
+    else if (h < 0.19) { if (!warm) return null; g = newGroup('turtle', cx, cz, null);   // a sea turtle is warm-water life: none in the cold north
+      if (g) fillTurtles(g, 1, Math.max(gy + 3, -9)); }
     else if (h < 0.225) { if (!warm) return null; g = newGroup('manta', cx, cz, null); if (g) fillOrbit('manta', g, 1, { r: [30, 50], w: [0.05, 0.07], y: [-5, -3], bob: 1, f: 0.3 }); }
     else if (h < 0.33) {
       if (!warm) return null;   // a mat of weed, its small fish and its bait are warm-water life
@@ -464,7 +465,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     if (landmarks) for (const s of landmarks.lifeSpots()) if (Math.abs(cx - s.x) < s.r + 40 && Math.abs(cz - s.z) < s.r + 40) return null;
     let g = null;
     if (kind === 'turtle') {
-      if (shallowTurtles >= S.maxTurtles) return null;
+      if (!warmWater() || shallowTurtles >= S.maxTurtles) return null;   // Phase 14: no sea turtles in cold water
       g = newGroup('shallow-turtle', cx, cz, null); if (!g) return null;
       fillTurtles(g, 1, Math.max(gy + 0.8, -6));
       const a = g.ag[0]; if (!a) { freeGroup(g); return null; }

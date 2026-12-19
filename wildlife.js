@@ -58,6 +58,7 @@ import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: 
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
+import { warmWater } from './region.js';   // Phase 14: warm-water animals (the turtle) are not found in trouble in the cold north
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // =============================================================================================
@@ -322,7 +323,7 @@ const REQUESTS = [...RESEARCH_EXTRA, ...RESEARCH].map(([s, text]) => ({ id: 'q-'
 // shallows. help: 'free' (E frees it on the spot), 'carry' (E frees it and lifts it into the carrying box: take it to the
 // care pen), 'carer' (fetch the island's carer from the pen first). pen: it goes to the care pen afterwards.
 export const RESCUES = [
-  { id: 'turtle', species: 'turtle', name: 'Sea turtle', where: 'sea', help: 'free', tangle: 'net',
+  { id: 'turtle', species: 'turtle', name: 'Sea turtle', where: 'sea', warm: true, help: 'free', tangle: 'net',
     problem: 'A loose panel of net trails from a front flipper.', how: 'Cut the net away and gather the loose mesh into the boat.',
     act: 'E cut the net away', doing: 'You cut the net away and gather the loose mesh into the boat.',
     note: 'It took a breath beside the boat and went off over the reef.' },
@@ -371,7 +372,7 @@ export const RESCUES = [
 ].filter((R) => (R.species ? !!speciesById(R.species) : R.bird ? !!BIRD_BY_ID[R.bird] : true));
 export const RESCUE_BY_ID = Object.fromEntries(RESCUES.map((R) => [R.id, R]));
 /** The rescues that can turn up at (x, z) on their own: cold-water animals only in the cold kelp water. */
-export function rescuesFor(x, z) { const cold = zoneAt(x, z).kind === 'kelp'; return RESCUES.filter((K) => !K.cold || cold); }
+export function rescuesFor(x, z) { const cold = zoneAt(x, z).kind === 'kelp', warm = warmWater(); return RESCUES.filter((K) => (!K.cold || cold) && (!K.warm || warm)); }   // Phase 14: a turtle in a net is warm-water trouble: none in the cold north
 /** The two pens and their carers: 'home', the care pen on Driftwood Key; 'kelp' (Phase 9), the seal pen on Stillwater Rock. */
 export const STATIONS = {
   home: { place: 'carepen', pen: 'care pen', where: 'the care pen on Driftwood Key' },

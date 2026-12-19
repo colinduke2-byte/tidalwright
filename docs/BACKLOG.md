@@ -3734,4 +3734,16 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
   Test: `tests/p14/barque-binnacle-node.mjs`.
 - The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
   changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
-- Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
+- Turtles no longer spawn in the north's open water: pelagic.js's open-water cells, landmark turtles and shallow grazers, wildlife.js's
+  turtle in a net (RESCUES `warm: true`), and encounters.js's nesting turtle and Old Barnacle need `warmWater()` (see the regionfish section).
+
+### Phase 14: pots, nets and goods in the regions (regionfish)
+- Pots catch the region's own animals (activities.js `trapNow()`: the region's `life.species` list decides, plus critters with
+  `trapRegions`). The coral chain gives painted crayfish, tiger prawns and bluestripe snapper; the north gives wolffish, lumpfish
+  and the red king crab (critters-species.js: now `trap: true`, priced, no longer marked protected; catch.js prices it). Home pots are as before.
+- Nets in the regions (fight.js BEHAVIOUR `via`): herring takes the cast net and the night dip net, Atlantic mackerel the cast net,
+  lumpfish the hand net (new row), bluestripe snapper the cast net. nets.js refreshes its lists when the region's species list changes.
+- Goods preserved away from home are stamped with the region id (cooking.js `madeAt()`), so they earn the away bonus at Driftwood Key
+  and Gullhaven. Warmth dishes use the region's own climate away from home (`inCold`: the home latitude rule is for the home sea only).
+- Test: `tests/p14/regionfish-node.mjs`. Fix to `docs/drafts/fieldguide.md`: three "In the game" lines name the new nets and trap.
+- Left: the north stall still buys only cod, halibut and herring (B-03); coral aquarium fish rows (B-04).

@@ -25,6 +25,7 @@ import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';   // Phase 
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
+import { isHome, REGION } from './region.js';   // Phase 14: where a good was made, and whether the home latitude rule applies
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
@@ -647,10 +648,14 @@ export function createCooking({ state, player, world, market, town, danger, home
     return 'sea';
   }
 
+  /** Where a preserved good is made, for the away bonus (presMult): 'gull' at Gullhaven, the region's own id away from home (hereMarket reads
+   *  home coordinates, so it is not asked there), else 'home'. Goods made in a region sell for more at Gullhaven or Driftwood Key. */
+  const madeAt = () => (!isHome() ? REGION.id : hereMarket() === 'gull' ? 'gull' : 'home');
+
   // ---- buffs in the game ----
   const baseStat = state.stat;
   const inCold = () => { const p = player && player.position; if (!p) return false; { const w = window.__tw && window.__tw.cold; if (w && w.temp !== null && w.temp !== undefined) return true; }   // Phase 13: a region with cold water (coldwater.js temp) is cold anywhere in it
-     return p.z > 3600 || Math.hypot(p.x - 700, p.z - 5700) < 2400 || p.y < -COOK.buff.coldDepth; };
+     return (isHome() && (p.z > 3600 || Math.hypot(p.x - 700, p.z - 5700) < 2400)) || p.y < -COOK.buff.coldDepth; };   // Phase 14: the home sea's cold north, by its coordinates; any other region says its own climate (cold.temp)
   state.stat = (name) => {
     const v = baseStat(name);
     if (!normalMode()) return v;
@@ -834,7 +839,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (how === 'dry' && !ctx.rack) { setNote('Drying needs the racks at home on Driftwood Key.', true); return render(); }
     const s = saltFor(f, how); if ((c.pantry.salt || 0) < s) { setNote(`${how === 'dry' ? 'Drying' : 'Salting'} it takes ${s} sea salt and you have ${c.pantry.salt || 0}.`, true); return render(); }
     if (s) c.pantry.salt -= s;
-    preserveItem(f, how, now(), hereMarket() === 'gull' ? 'gull' : 'home');
+    preserveItem(f, how, now(), madeAt());
     if (how === 'smoke') state.emit('smoked', f, ctx.station, !!ctx.smoker);   // achievements.js
     setNote(`${f.name}: it will keep for weeks, and sells for more away from where it was made.`); state.emit('change'); state.save(); render();
   }

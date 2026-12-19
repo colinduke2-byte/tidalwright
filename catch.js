@@ -5,6 +5,7 @@
 // `entries` keeps every catch landed this session (including ones later sold).
 // The inventory panel lives in inventory-ui.js.
 import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';
+import CRITTER_DATA from './critters-species.js';   // Phase 14: the red king crab (the north's pot animal) is priced like the rest
 import { FIND_PRICES } from './activities.js';   // world: beach finds, coconuts (prices live in the table at the top of activities.js)
 import { ruleOf } from './fight.js';
 import { WRECK as CORAL_WRECK } from './regions/coral/wreck.js';   // Phase 12 (3.2): the coral wreck's own loot prices (data only)
@@ -192,7 +193,7 @@ for (const [id, L] of Object.entries((NORTH_WRECK && NORTH_WRECK.loot) || {})) i
 // a price of its own sells like its base species; protected species have none. Phase 12 (1.4): the far coral species (FAR_CORAL,
 // out of the home list) are priced too, so one caught in the far coral chain sells at its own price wherever it is sold.
 function dataPrices() {
-  const all = [...SPECIES_DATA, ...FAR_CORAL, ...NORTH], out = {}, byId = new Map(all.map((e) => [e.id, e]));
+  const all = [...SPECIES_DATA, ...FAR_CORAL, ...NORTH, ...CRITTER_DATA], out = {}, byId = new Map(all.map((e) => [e.id, e]));
   for (const e of all) {
     let p = e.price, b = e;
     while (p === undefined && b.like && byId.has(b.like)) { b = byId.get(b.like); p = b.price; }

@@ -123,7 +123,7 @@ export default [
   {
     id: 'kingcrab', name: 'Red king crab', latin: 'Paralithodes camtschaticus',
     zones: ['deep', 'kelp'], depth: [8, 200], time: 'any', rarity: 'uncommon',
-    size: [0.15, 0.24], price: null, catch: NO_CATCH, school: null, behaviour: 'crawl', protected: 'Red king crabs are protected here. Leave it to walk on.',
+    size: [0.15, 0.24], weightK: 110, price: { base: 30, perKg: 26 }, catch: { ...NO_CATCH, trap: true }, trapRegions: ['north'], school: null, behaviour: 'crawl',
     facts: [
       'The red king crab is a giant of the cold sea: its legs can span well over a metre.',
       'It was brought to the Barents Sea in the 1960s, and it has spread along the coast of Norway since then.',
