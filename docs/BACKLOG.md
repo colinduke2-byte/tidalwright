@@ -3888,3 +3888,23 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: trade and market fixes (wip/p14-trade2)
+
+From the activities audit (B-02 B-03 B-04 C-03 D-02 E-02 F-01 A-10); node test tests/trade/p14-trade2.mjs.
+- B-02: catch.js drops the market price of every species that fight.js lets go or keeps for the aquarium (the table had about 55 dead rows).
+  The species data keeps its own `price` (species/validate.mjs asks for it; the journal and the order board fall back to it). Swordfish and
+  marlin (kind 'n' in the register but bagged and sold) stay priced: they are caught on a rod and sold, which the guide says. Two existing
+  tests changed on purpose: tests/species/region-species.mjs (prices pin 387ef705bcc7 to d4cea7c3b9c5; the far coral price check now covers
+  bagged fish) and tests/region/coral-trade.mjs (at least 5 priced far coral fish, was 10).
+- B-03: Ravenhithe's stall buys haddock, saithe, pollack, wolffish, lumpfish, Arctic char, Greenland halibut and king crab at the home price.
+- B-04: Clark's anemonefish, the pennant bannerfish and the sea goldie are aquarium fish. The peacock hind already had a keeper row (a food fish).
+- C-03: both regional stalls sell tackle (trade-ui.js, kind 'tackle': into the tackle box through fishing.js tackle.add, lures held to three).
+  Ravenhithe: sand eel, cut bait strips, fish head, spoon. Brightwater: live shrimp, live crab, live sardine, popper. Home prices and packs.
+- D-02: the carbide head lamp costs 360 (was 960). It lights 8.5 m, above water at night only; the 250-coin dive light reaches 24 m under water,
+  so the head lamp's worth is being hands-free on deck and ashore, priced near the dive light. Reach left alone (tests/craft/browser.mjs pins 8.5).
+- E-02: Release always asks first now (Release it / Keep). A Pantry tab in the bag lists dishes, pantry ingredients, goods and crafting supplies, read-only
+  (`pantryRows` in inventory-ui.js).
+- F-01: a regional stall's panel closes when you walk more than 14 m from it (trade-ui.js update).
+- A-10: Maud's tin bread is a story reward only (`story: true`): it is no longer in the Gullhaven recipe shop.
+- Owed on Colin's PC: the Pantry tab and the stall's tackle lines in the page, the stall walk-away feel (14 m).

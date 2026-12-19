@@ -51,6 +51,11 @@ export const LINES = [
   L('pandanus', 'Pandanus', 'pantry', 'sell', 2, { pantry: 'pandanus', unit: 'bundle', one: 'bundle of pandanus', many: 'bundles of pandanus', stock: 24, text: 'Leaf and fruit, for wrapping and baking.' }),
   L('mat', 'Pandanus mat', 'find', 'sell', 12, { item: 'loot-pandanusmat', unit: 'mat', one: 'pandanus mat', many: 'pandanus mats', stock: 6, weight: 1.2, length: 1.8, text: 'Woven on the green. The Driftwood Key market pays well for them.' }),
   L('pearlshell', 'Pearl shell', 'find', 'sell', 20, { item: 'loot-pearlshell', unit: 'shell', one: 'pearl shell', many: 'pearl shells', stock: 4, weight: 0.4, length: 0.2, text: 'Cleaned lip shell from the lagoon. Worth twice as much back home.' }),
+  // Phase 14 (C-03): bait and tackle, at the home price (tackle.js: the same items and prices as the Driftwood Key shop), so a long trip can restock
+  L('live-shrimp', 'Live shrimp', 'tackle', 'sell', 10, { tackle: 'live-shrimp', pack: 8, unit: 'pack', one: 'pack of live shrimp', many: 'packs of live shrimp', stock: 6, text: 'A kicking shrimp under a small float. Bonefish, snappers and almost anything on the flats.' }),
+  L('live-crab', 'Live crab', 'tackle', 'sell', 16, { tackle: 'live-crab', pack: 4, unit: 'pack', one: 'pack of live crabs', many: 'packs of live crabs', stock: 6, text: 'A small crab on a sinker. Permit cannot resist one, and the big bottom fish crunch them.' }),
+  L('live-sardine', 'Live sardine', 'tackle', 'sell', 14, { tackle: 'live-sardine', pack: 6, unit: 'pack', one: 'pack of live sardines', many: 'packs of live sardines', stock: 6, text: 'A lively sardine swimming under a float. Every big predator wants it; small fish cannot swallow it.' }),
+  L('popper', 'Popper', 'tackle', 'sell', 70, { tackle: 'popper', pack: null, unit: 'pack', one: 'popper', many: 'poppers', stock: 2, text: 'Pops and splashes on the surface. Tuna, mahi-mahi and tarpon smash it at dawn and dusk; small fish ignore it.' }),
 ];
 export const LINE = Object.fromEntries(LINES.map((l) => [l.id, l]));
 

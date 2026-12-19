@@ -7,8 +7,7 @@
 //   TRADE.stall  { id, region, name, keeper (people.js KEEPER), keeperName, reach, lines: [line], fish: [species id] }
 //     line       { id, name, kind, side, base, unit, ... }
 //                  side 'buy':  the stall buys it from you. kind 'find': an item in your bag (item: its speciesId; the coral chain's pearl
-//                               shell). Fish are bought as lines 'fish:<species id>' for the species in TRADE.stall.fish (cod, halibut and
-//                               herring), at the price the home market pays for them, by weight.
+//                               shell). Fish are bought as lines 'fish:<species id>' for the species in TRADE.stall.fish (the north's food fish: FISH below), at the price the home market pays for them, by weight.
 //                  side 'sell': the stall sells it to you, from `stock`. kind 'pantry': a cooking.js PANTRY ingredient into your pantry;
 //                               kind 'find': an item in your bag (priced at home too: FIND_PRICES, market.js); kind 'upgrade': the drysuit,
 //                               set in state.g.upgrades (coldwater.js reads it), one to a player, never out of stock, at a fixed price.
@@ -51,6 +50,11 @@ export const LINES = [
   L('honey', 'Honey', 'pantry', 'sell', 5, { pantry: 'honey', unit: 'spoonful', one: 'pot of honey', many: 'pots of honey', stock: 8, text: 'Heather honey, brought down from the hill farms.' }),
   L('butter', 'Butter', 'pantry', 'sell', 4, { pantry: 'butter', unit: 'crock', one: 'crock of butter', many: 'crocks of butter', stock: 12, text: 'Salted, from the farm cows. It melts over a hot fish.' }),
   L('crowberry', 'Crowberries', 'pantry', 'sell', 3, { pantry: 'crowberry', unit: 'handful', one: 'handful of crowberries', many: 'handfuls of crowberries', stock: 24, text: 'Black and sour, picked on the heath. They make a hot drink.' }),
+  // Phase 14 (C-03): bait and tackle, at the home price (tackle.js: the same items and prices as the Driftwood Key shop), so a long trip can restock
+  L('sand-eel', 'Sand eel', 'tackle', 'sell', 12, { tackle: 'sand-eel', pack: 6, unit: 'pack', one: 'pack of sand eels', many: 'packs of sand eels', stock: 6, text: 'A thin silver eel drifted in mid water. Bass in the kelp and barracuda love it.' }),
+  L('chum-strip', 'Cut bait strips', 'tackle', 'sell', 8, { tackle: 'chum-strip', pack: 10, unit: 'pack', one: 'pack of bait strips', many: 'packs of bait strips', stock: 6, text: 'Oily strips of fish. The scent brings fish in faster, and most of them eat it.' }),
+  L('fish-head', 'Fish head', 'tackle', 'sell', 9, { tackle: 'fish-head', pack: 3, unit: 'pack', one: 'pack of fish heads', many: 'packs of fish heads', stock: 6, text: 'A big bait for big fish on the bottom. Small fish pick at it; only the giants swallow it. By a wreck at dusk with chum out, it is the tiger shark bait.' }),
+  L('spoon', 'Spoon', 'tackle', 'sell', 45, { tackle: 'spoon', pack: null, unit: 'pack', one: 'spoon', many: 'spoons', stock: 2, text: 'A flashing metal spoon for mid water. Snappers, bass and jacks chase it, best in bright sun.' }),
   // what the town wants beyond fish: the chain's pearl shell, which nobody here can find (Brenna: "pearl shell if you have sailed that far south")
   L('pearlshell', 'Pearl shell', 'find', 'buy', 56, { item: 'loot-pearlshell', unit: 'shell', one: 'pearl shell', many: 'pearl shells',
     text: 'From the far southern lagoons. The shell button makers here pay more for it than anyone.' }),
@@ -65,9 +69,14 @@ export const FIND_PRICES = {
 };
 
 /** The fish the stall buys, with the price the market pays when the catalogue has none for them yet (species/north.js, task 1.4). */
-export const FISH = { atlanticcod: { base: 12, perKg: 9 }, halibut: { base: 34, perKg: 10 }, herring: { base: 1, perKg: 10 } };
+export const FISH = {
+  atlanticcod: { base: 12, perKg: 9 }, halibut: { base: 34, perKg: 10 }, herring: { base: 1, perKg: 10 },
+  // Phase 14 (B-03): the rest of the north's food fish and its pot animal, at the home market's price (ZONE_PRICES has them all; these are the fallback)
+  haddock: { base: 6, perKg: 9 }, saithe: { base: 4, perKg: 7 }, pollack: { base: 6, perKg: 8 }, wolffish: { base: 14, perKg: 12 },
+  lumpfish: { base: 3, perKg: 5 }, arcticchar: { base: 12, perKg: 16 }, greenlandhalibut: { base: 22, perKg: 12 }, kingcrab: { base: 30, perKg: 26 },
+};
 const fishPrice = (id) => (FISH[id] ? ZONE_PRICES[id] || FISH[id] : null);
-/** A fish the stall buys: cod, halibut or herring. */
+/** A fish the stall buys: the north's food fish (cod, halibut, herring, haddock, saithe, pollack, wolffish, lumpfish, char, Greenland halibut) and the king crab. */
 export const isStallFish = (speciesId) => !!FISH[speciesId];
 /** The stall's line for an id: its own lines, or 'fish:<species id>' for one of its fish. null if it does not trade it. */
 export function lineOf(id) {

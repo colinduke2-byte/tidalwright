@@ -32,7 +32,8 @@ export const LAMPS = [
   { id: 'blue', name: 'Blue-glass reef lamp', hand: true, price: 2750, reach: 13, cone: 0.5, col: [0.16, 0.3, 1.15], beam: 9, core: 0.2, fl: 1,
     works: 'Blue glass filters a carbide flame, and an amber glass clipped over the mask cuts the reflected blue.',
     better: 'Corals and some fish glow green, orange and red in its beam at close range after dark.', drawback: 'The filter takes most of the light, so it is poor for finding your way.' },
-  { id: 'head', name: 'Carbide head lamp', hand: false, price: 960, reach: 8.5, col: [1.0, 0.8, 0.52], strength: 1.5,
+  { id: 'head', name: 'Carbide head lamp', hand: false, price: 360,   // Phase 14 (D-02): was 960, for a lamp that reaches 8.5 m and works only above water at night; the 250-coin dive light reaches 24 m
+    reach: 8.5, col: [1.0, 0.8, 0.52], strength: 1.5,
     works: 'A small carbide burner and metal reflector clip to a stiff leather cap.', better: 'Leaves both hands free on deck, on the beach and wading at night.',
     drawback: 'It stays above water: it comes off before you put your head under.' },
 ];

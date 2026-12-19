@@ -116,7 +116,7 @@ ok(C.TIPS.length === 10 && C.tipOf(0) === C.TIPS[0] && C.tipOf(13) === C.TIPS[3]
 
 // ---- 5. the lamps
 { ok(D.LAMPS.length === 4 && D.HAND_IDS.join() === 'wide,long,blue' && !D.LAMP_BY.head.hand, 'three hand lamps and a head lamp');
-  ok(D.LAMP_BY.wide.price === 420 && D.LAMP_BY.long.price === 1480 && D.LAMP_BY.blue.price === 2750 && D.LAMP_BY.head.price === 960, 'the draft\'s prices');
+  ok(D.LAMP_BY.wide.price === 420 && D.LAMP_BY.long.price === 1480 && D.LAMP_BY.blue.price === 2750 && D.LAMP_BY.head.price === 360, 'the draft\'s prices (Phase 14, D-02: the head lamp is 360, was 960)');
   for (const L of D.LAMPS) ok(/^[A-Z][a-z -]+$/.test(L.name) && [L.works, L.better, L.drawback].every((t) => /^[A-Z].*\.$/.test(t)), `${L.id}: sentence-case name and lines`);
   const w = D.beamOf('wide'), l = D.beamOf('long'), b = D.beamOf('blue');
   ok(w.cos < Math.cos(D.STD.cone) && l.cos > Math.cos(D.STD.cone), 'the wide lamp is wider and the long-throw lamp narrower than the dive light');

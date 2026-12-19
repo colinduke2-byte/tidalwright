@@ -38,13 +38,13 @@ const S = T.TRADE.stall, lines = T.LINES;
   const wants = lines.filter((l) => l.side === 'buy'), sells = lines.filter((l) => l.side === 'sell');
   ok('it wants salt, rope, iron and dried fish', wants.map((l) => l.id).join() === 'salt,rope,iron,driedfish', wants.map((l) => l.id).join());
   ok('each want is an economy.js trade good carried as cargo', wants.every((l) => l.kind === 'cargo' && GOOD[l.good]), wants.map((l) => l.good).join());
-  ok('it sells coconut, taro, pandanus, pandanus mats and pearl shell', sells.map((l) => l.id).join() === 'coconut,taro,pandanus,mat,pearlshell');
+  ok('it sells coconut, taro, pandanus, pandanus mats and pearl shell', sells.map((l) => l.id).join() === 'coconut,taro,pandanus,mat,pearlshell,live-shrimp,live-crab,live-sardine,popper');   // (Phase 14, C-03: and the bait and tackle line)
   ok('coconut, taro and pandanus go to the cooking pantry (task 2.5 goods)', ['coconut', 'taro', 'pandanus'].every((id) => T.LINE[id].kind === 'pantry' && PANTRY_BY[T.LINE[id].pantry]));
   ok('mats and pearl shell are finds the home market prices', ['mat', 'pearlshell'].every((id) => T.LINE[id].kind === 'find' && M.PRICES[T.LINE[id].item] && T.FIND_PRICES[T.LINE[id].item]));
   ok('every line has a price, a stock where it sells, and plain words', lines.every((l) => l.base > 0 && (l.side === 'buy' || l.stock > 0) && /^[A-Z][^!]*\.$/.test(l.text)));
   ok('the keeper is people.js KEEPER, with a name', S.keeper === KEEPER && KEEPER === 'akesin' && S.keeperName === PEOPLE.find((P) => P.id === KEEPER).name);
   const priced = FAR_CORAL.filter((s) => ZONE_PRICES[s.id]);
-  ok('it buys every priced far coral fish', priced.length >= 10 && priced.every((s) => T.isStallFish(s.id) && T.lineOf('fish:' + s.id)), priced.length);
+  ok('it buys every priced far coral fish', priced.length >= 5 &&   /* Phase 14 (B-02): was >= 10; the released and aquarium fish no longer carry a market price */ priced.every((s) => T.isStallFish(s.id) && T.lineOf('fish:' + s.id)), priced.length);
   ok('and no home fish, and nothing protected or unknown', !T.isStallFish('snapper') && !T.isStallFish('tuna') && HOME_SPECIES.every((s) => !T.isStallFish(s.id)) && !T.lineOf('fish:nothing') && !T.lineOf('gold'));
   const fish = { speciesId: 'bluestripesnapper', weight: 1.5 }, P = ZONE_PRICES.bluestripesnapper;
   ok('a far coral fish is priced at its own catch.js price', Math.abs(T.fishBase(fish, 1) - (P.base + P.perKg * 1.5)) < 1e-9 && Math.abs(T.fishBase(fish, 0.5) - (P.base + P.perKg * 1.5) / 2) < 1e-9);
