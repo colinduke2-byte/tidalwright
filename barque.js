@@ -86,7 +86,7 @@ export const BARQUE = {
   rig: {
     // plank: her deck planks' scale (ship.js hull material: 0.118 m a plank at 1, so about 13.5 cm, not the 33 cm dk would give her)
     // hullSub: hull stations between each pair of her lines' (ship.js buildBigHull; 24 by the sloop's rule, which her far triangle cap cannot afford)
-    L: 55.0, hullSub: 6, plank: 1.15, hullLift: LIFT, beamK: 4.4, bul: 1.05, rise: 1.0, keelK: 5.0, lift: LIFT + POOP.h, sprit: 13.5, spritUp: 0.3, rollerX: 0.6, ensignOff: 0.9, gaff: true, barque: true, canvas: true, like: 3,
+    L: 55.0, hullSub: 6, plank: 1.15, hullLift: LIFT, beamK: 4.4, bul: 1.05, rise: 1.0, keelK: 5.0, lift: LIFT + POOP.h, sprit: 13.5, spritUp: 0.3, rollerX: 0.6, ensignOff: 0.9, gaff: true, barque: true, canvas: true, like: 3, partK: 1.8,
     // squareLod (brig.js): her yards' spars of 6 sides, and far off her square sails drawn through every 3rd row and 2nd column
     // of their cloth (72 triangles a sail, not 432), for her far triangle cap
     squareLod: { yard: 6, far: [3, 2] },

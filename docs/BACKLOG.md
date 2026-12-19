@@ -3888,3 +3888,13 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: boats review 2, group C (wip/p14-boatsC)
+- B2-09: the catamaran's rudders now differ at every level (fleet.js `buildCatRudders`): 1 a broader blade with an iron end
+  plate; 2 adds bronze straps across the blade and a brass cap on each stock; 3 a broader blade again with a balance ahead of
+  the stock and a wide bronze end plate. `levels.mjs 8` reports every part and level changing the model.
+- B2-06 (ship.js half): a ship's deck gear is cut to her: `partK` on the brigantine (1.4) and the barque (1.8) scales the
+  livewell, the ice chest, the crane and the signal gun at every level in `buildUpgradeParts` and `buildPartTiers`. The tanks
+  keep their aft end at z -2.03 and stop 4 cm short of the smoker (`shipTankFore`); the crane's post still stops under the
+  booms, so only its jib, drum and hook grow. Every other boat draws exactly as before (bounds identical). parts2.js (group A)
+  can read the same `G.partK`.
