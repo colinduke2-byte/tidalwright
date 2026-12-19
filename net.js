@@ -11,6 +11,7 @@
 // net.peers()               others in the session: [{ peer, isMe, role, name, pal, p, recvAt, conn }] (same array until it changes)
 // net.hostPresence()        latest host presence (sanitized) or null; on the host, its own presence
 // net.request(kind, args)   queue a request for the host; returns its id. Resent (it rides in presence) until acked.
+//                           A guest with MAX_REQ requests still unacked gets 0 back and a 'status' line: nothing was sent.
 //                           On the host itself (and in solo) the request goes straight to onRequest with peer = net.selfPeer || 'self'.
 // net.onRequest(fn)         host: fn(peer, req) once per req id per peer. Return value ignored; net acks.
 // net.on(ev, fn)            'mode'(mode) 'peerJoin'(info) 'peerLeave'(info) 'hostLeft'() 'status'(text)
@@ -136,8 +137,12 @@ const PUBLISH_MS = 55;          // about 18 Hz (scheduled, so a 50 ms timer and 
 const IDLE_PUBLISH_MS = 400;    // heartbeat while nothing changes
 const PEER_TIMEOUT = 8000, HOST_SILENT = 5000, JOIN_WAIT = 6000, HOST_PROBE = 1200;
 const LOST_AFTER = 2000, GIVE_UP_AFTER = 25000;
-const MAX_REQ = 8;
+// A guest's requests not yet acked ride in every presence until the host acks them. 16 hold about 5 s of a guest pumping (one
+// every 0.3 s), as long as a host can go silent before it counts as lost (HOST_SILENT). When they are all waiting, a new request is
+// refused with a line, never queued over an old one: the old one may be coins or an item the guest has already given (Phase 14).
+const MAX_REQ = 16;
 const PRESENCE_BUDGET = 3072;
+export const REQ_FULL = 'No answer from the host. Try again.';   // (crew.js says the same when a seat request times out)
 
 const clampNum = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const CTRL = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁤﻿]/g;
@@ -534,8 +539,8 @@ export async function createNet({ state = null, palettes = null, region = () => 
     const id = ++reqSeq;
     const r = Object.assign({}, args || {}, { id, k: String(kind) });
     if (mode === 'guest') {
+      if (myReqs.length >= MAX_REQ) { status(REQ_FULL); return 0; }   // the host has not answered the last ones: this one does not go
       myReqs.push(cleanReq(r));
-      if (myReqs.length > MAX_REQ) { myReqs.shift(); console.warn('Co-op request queue full: the oldest request was dropped.'); }
       dirty = true;
     } else localReqs.push(cleanReq(r));
     return id;

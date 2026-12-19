@@ -49,6 +49,7 @@ import * as S from './shore.js';
 import { SHARED } from './shared.js';
 import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
 import { coopHub } from './coophome.js';
+import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
@@ -602,7 +603,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const C = CH(); n = Math.floor(n); if (!guest() || !C || !(n > 0)) return { ok: false, reason: 'Only a guest gives to the Key fund.' };
     if (!sameKind(null)) return { ok: false, reason: 'A Creative sandbox and a normal game cannot share coins. The Key fund stays as it is.' };
     if (state.g.money < n) return { ok: false, reason: `You have ${Math.floor(state.g.money)} coins, not ${n}.` };
-    state.addMoney(-n); C.send('hFund', { n }, () => state.addMoney(n)); state.save && state.save();
+    state.addMoney(-n); if (!C.send('hFund', { n }, () => state.addMoney(n))) return { ok: false, reason: REQ_FULL };   // refused: coophome gave the coins back
+    state.save && state.save();
     return { ok: true, reason: '', text: `You put ${n} coins in the Key fund.` };
   }
   function askBuild(id) {

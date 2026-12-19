@@ -129,7 +129,10 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
   function send(kind, args, refund = null) {
     if (!net) return 0;
     const id = net.request(kind, args || {});
-    if (mode() === 'guest' && refund) pend.push({ id, refund });
+    if (mode() === 'guest' && refund) {
+      if (id) pend.push({ id, refund });
+      else { try { refund(); } catch (e) { console.error(e); } }   // net.js refused it (the host has not answered the last ones, and it said so): give it back now
+    }
     return id;
   }
   function pumpAcks() {

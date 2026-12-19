@@ -31,6 +31,7 @@
 // Lots on the wire are short arrays: a fish or find ['f', speciesId, kg, m, age in days, method, loot, name], a part ['p', key, level].
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { UPGRADES as PARTS } from './shipyard.js';
+import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 
 // ───────────────────────────── the numbers (one table, for tuning) ─────────────────────────────
 export const COOP_TRADE = {
@@ -416,7 +417,8 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     if (typeof extra.price === 'function') extra = { ...extra, price: extra.price(r.lot) };
     t.esc.push({ id, w, to: extra.to || '', lot: r.lot, price: cleanPrice(extra.price), item: r.item });
     const args = { ...extra, cid: id, lot: lotToStr(r.lot) };
-    if (coop) coop.send(kind, args); else handle('self', { k: kind, ...args });
+    if (coop) { if (!coop.send(kind, args) && mode() === 'guest') { t.esc.pop(); if (r.item) (src.from === 'hold' ? state.g.hold : state.g.bag).push(r.item); else putBack(r.lot, null); changed(); return { ok: false, reason: REQ_FULL }; } }   // refused: it comes back
+    else handle('self', { k: kind, ...args });
     changed();
     return { ok: true, id, lot: r.lot };
   }

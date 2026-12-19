@@ -25,6 +25,9 @@
 // is then real: a watch ends when the stores fall from enough to low, or from low to out. A watch's own short-lived g.voyage (one
 // it made in the home sea, with no voyage under way) carries no stores, so home play is as before.
 //   stores.update()  once per step (createVoyage.update calls it)    stores.active / view() / level() / reckoned() / fix()
+//   Co-op (Phase 14): the voyage is the host's. The host publishes its stores in the world block (w.vy = { f, w, n, lv }) and a guest
+//   on the open sea or aboard the host's boat reads them there: view() gives them with host: true, so the HUD line and the planner
+//   show the fleet's stores. A guest never eats from them and never has a voyage of its own.
 // Landfall (voyage-rules.js isLandfall): a voyage between regions that has been out on the open sea (g.voyage.sea) is over once the boat
 // lies anchored, moored or beached near an island of a content region (inside its ring). The watch, if any, ends; the route log's leg
 // is closed and named for the landfall; the stores stop (g.voyage = null); the log is kept. The watches of one voyage are one leg in
@@ -145,7 +148,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   // ---- the stores (task 3.3): a watch ends when they get worse than they were when it began ----
-  const S = stores || createStores({ state, boat, player, yard, modes, travel, tierId });
+  const S = stores || createStores({ state, boat, player, yard, modes, travel, tierId, net });
   // ---- the watch ----
   const run = { on: false, W: null, p: { x: 0, z: 0, v: 0 }, sigma0: 0, crew: new Set(), hit0: null, enc0: new Set(), checkT: 0, key: false, made: false, why: null, stores0: 0 };
   const lowNow = storesLow || (() => run.on && S.level() > run.stores0);
@@ -291,6 +294,9 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   const baseUpdate = boat.update;
   boat.update = (dt, t, input) => {
     if (!run.on) return baseUpdate(dt, t, input);
+    // The host has a panel or the menu open (co-op keeps crew.update running while paused, solo does not): the watch waits with
+    // the rest of the host's game. Its clock, checks, region loader and moving origin are all stopped, so she must not sail on.
+    if (state.paused) return;
     if (input && (input.rudder || input.trim)) { stop('key', 'You take the helm. The watch is over.'); return baseUpdate(dt, t, input); }
     const W = run.W, w = windNow(t), h = W.compass ? W.hdg : watchHeading(W, w.dir), d = Math.max(0, Math.min(dt || 0, 0.1));
     W.hdg = wrapPi(h);
@@ -325,6 +331,14 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if ((ask.left -= dt) <= 0) cancelAsk(`${names(wait)} did not agree in time. The watch did not start.`);
   }
   const WT_ON = { on: 1 };
+  /** The host's stores for the guests (w.vy), to a hundredth: the guest's HUD and planner round them as the host's do. */
+  function publishStores() {
+    if (!w || typeof w !== 'object') return;
+    const s = isHost() ? S.view() : null;
+    if (!s || s.host) { if (w.vy) delete w.vy; return; }
+    const f = Math.round(s.food * 100) / 100, wa = Math.round(s.water * 100) / 100, o = w.vy;
+    if (!o || o.f !== f || o.w !== wa || o.n !== s.crew || o.lv !== s.level) w.vy = { f, w: wa, n: s.crew, lv: s.level };
+  }
   function publishWatch() {
     if (!w || typeof w !== 'object') return;
     if (isHost() && run.on) w.wt = WT_ON; else if (isHost() && ask) { if (!w.wt || w.wt.a !== ask.id) w.wt = { a: ask.id }; } else if (w.wt) delete w.wt;
@@ -463,7 +477,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); publishStores(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
     join, joinable, agree, get asking() { return ask ? { id: ask.id, left: ask.left, ok: [...ask.ok] } : null; }, get fleet() { return { crew: [...run.crew], pending: G.pending, hostOn: G.hostOn }; },
     syncWeather, destination, landfall,
@@ -479,7 +493,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
  *  swims slower and holds less breath (state.stat), and a meal's buffs (cooking.js) are spent. Never the boat.
  *  Survival: the hands eat and drink from the stores; the player's own water is the cask (modes.js sips from it, the stores follow)
  *  and a ration is eaten when the food meter is low. With the stores out the meters fall as they always do (thirst and hunger). */
-export function createStores({ state, boat, player = null, yard = null, modes = null, travel = null, tierId = () => 'sloop' } = {}) {
+export function createStores({ state, boat, player = null, yard = null, modes = null, travel = null, tierId = () => 'sloop', net = null } = {}) {
   const say = (text) => { if (!text || guided()) { if (text) noteHeld('stores'); return; } if (player && player.say) player.say(text); else if (state.emit) state.emit('message', text); };
   const M = () => modes || (typeof window !== 'undefined' && window.__tw && window.__tw.modes) || null;
   const survival = () => !!(state.g.mode && state.g.mode.id === 'survival');
@@ -491,7 +505,16 @@ export function createStores({ state, boat, player = null, yard = null, modes = 
   const cap = () => capacity({ boatId: tierId(), litres: litres(), holdLv: up('hold') });
   const sec = () => (state.g.day | 0) * DAY + (state.g.time || 0);
   const mem = { v: null, t: null, x: 0, z: 0, cask: null, level: 0, out: { water: false, food: false } };
-  let banner = null;
+  let banner = null, shown = false;
+  const guest = () => !!net && net.mode === 'guest';
+  /** A guest with the fleet (on the open sea, or aboard the host's boat): the host's stores as the host publishes them (w.vy), else null. */
+  function hostStores() {
+    if (!guest() || !(REGION.id === 'open' || (player && (player.mode === 'helm' || player.mode === 'crew')))) return null;
+    const hp = net.hostPresence ? net.hostPresence() : null, y = hp && hp.w && typeof hp.w === 'object' ? hp.w.vy : null;
+    if (!y || typeof y !== 'object' || !Number.isFinite(y.f) || !Number.isFinite(y.w)) return null;
+    const n = Number.isInteger(y.n) && y.n > 0 ? y.n : 1, st = { food: Math.max(0, y.f), water: Math.max(0, y.w) };
+    return { water: st.water, food: st.food, crew: n, days: daysLeft(st, n), level: Number.isInteger(y.lv) ? y.lv : storesLevel(st, n), morale: null, full: null, km: null, err: null, host: true };
+  }
 
   /** Start keeping a voyage seen for the first time (or after a load). */
   function attach(v) {
@@ -504,7 +527,7 @@ export function createStores({ state, boat, player = null, yard = null, modes = 
   }
   function update() {
     const v = V();
-    if (!v) { if (mem.v) { mem.v = null; hud(); } return; }   // (the voyage is over: the stores' line goes)
+    if (!v) { if (mem.v || shown || guest()) { mem.v = null; hud(); } return; }   // (the voyage is over: the stores' line goes; a guest's line follows the host's)
     if (v !== mem.v) attach(v);
     const st = voyageStores(state.g), n = crew(), now = sec();
     let days = (now - mem.t) / DAY; mem.t = now;
@@ -575,7 +598,7 @@ export function createStores({ state, boat, player = null, yard = null, modes = 
 
   /** What the HUD shows: the stores for the crew, and with a log line the distance run and how good the reckoning is. */
   function view() {
-    const v = V(); if (!v || !v.stores) return null;
+    const v = V(); if (!v || !v.stores) return hostStores();
     const n = crew(), st = v.stores, L = up('logline');
     return { water: st.water, food: st.food, crew: n, days: daysLeft(st, n), level: storesLevel(st, n), morale: survival() ? null : v.morale, full: st.full || cap(),
       km: L ? v.dr.km : null, err: L ? drError(v.dr) : null };
@@ -590,7 +613,7 @@ export function createStores({ state, boat, player = null, yard = null, modes = 
     if (typeof document === 'undefined') return;
     if (!banner) { const root = document.querySelector('.twy-hud'); if (!root) return; banner = document.createElement('div'); banner.className = 'twy-chip twy-stores'; root.appendChild(banner); }
     const t = text(); if (banner.textContent !== t) banner.textContent = t;
-    banner.style.display = t ? '' : 'none';
+    banner.style.display = t ? '' : 'none'; shown = !!t;
   }
   return {
     update, view, text, fix,

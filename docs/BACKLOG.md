@@ -3888,3 +3888,27 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14 wave 2: co-op (wip/p14-coop2)
+
+Each was first seen failing in a two-page run on the local transport (scratchpad probes `coop2-c11.mjs`, `coop2-c13.mjs`,
+`coop2-c1920.mjs`, `coop2-guestcont.mjs`), then fixed. Tests: tests/coop/coop2-node.mjs (node) and tests/coop/coop2-browser.mjs (two pages).
+- C11, the host on a watch opens a panel or the menu: she sailed on at watch speed (1.3 km in 10 s) with the clock, checks, region
+  loader and origin shift all stopped. Now the watch waits while the host's game is paused (voyage.js passage step), and sails on
+  when the panel closes. Not on a watch the shared boat still sails at her own speed behind a host's menu, as before.
+- C13, a guest's requests: 8 unacked requests dropped the oldest silently (10 Key fund gifts of 100 while the host's page was busy
+  for 3 s: 1000 left the guest, 800 arrived). Now 16 wait (about the 5 s before a silent host counts as lost), and past that a new
+  one is refused with a line and nothing is dropped; coophome.js gives a refused gift back at once, damage.js keeps the kit,
+  cooptrade.js puts the lot back, home.js says the coins did not go. Not changed: lighthouse.js marks a part or the oil as the
+  guest's own even when the request is refused.
+- C19, the guest's voyage: the host publishes its voyage's stores (w.vy); a guest on the open sea or aboard the host's boat sees
+  them in the HUD line and the planner ("Stores aboard"), read only. A guest still has no voyage and eats nothing from them.
+- C20, the world chart: "You" and the planner start where the player is ashore or in the water, the boat when aboard; the route
+  log stays the boat's track. A guest ashore was marked at the host's boat.
+- New from the sweep: a guest who did Quit to title and Continue was put at the host's helm wherever the host's boat was (3.4 km
+  from where it stood ashore, with no seat from the host). A guest's Continue now keeps its place in the host's game (index.html).
+- Sweep (scratchpad `coop2-sweep.mjs`): host and guest each board and leave, cook at the fire, trade, sleep (with Esc on the
+  morning card) and save and continue without pausing or moving the other.
+- Seen, not changed: a climb aboard from 3 m off her side is a 16 s scripted swim round to her ladder (player.js boardPath), with
+  no prompt; a setMode in the middle of a climb does not end it, so it finishes later from wherever the player is (audit C7); the
+  guest's planner forecast differed from the host's at the same place; a guest aboard does not count as crew for the stores.
