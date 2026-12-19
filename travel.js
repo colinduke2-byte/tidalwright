@@ -38,6 +38,7 @@
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel rules
 import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
+import { OUTPOST_TEXT } from './trade-words.js';   // Phase 14: the outpost stall's words
 import { getRoster, MAST_STATIONS } from './roster.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
@@ -680,11 +681,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       h += `<div class="twv-row"><div><b>${esc(st.name)}</b>${done ? ' <em>built</em>' : ''}<small>${esc(st.does)}${done ? '' : ` ${coins(st.coins)} and ${matsText(st.mats)}; ${st.hours} hours of work.`}</small>${!done && !q.ok ? `<small class="twv-why">${esc(q.reason)}</small>` : ''}</div>${done ? '' : btn('Build', 'build', { step: st.id }, !q.ok)}</div>`;
     }
     if (built.includes('hut')) h += `<h3>Hut</h3><div class="twv-row"><div><small>A dry bed. Sleep here after dark (E at the hut), or save the game now.</small></div>${btn('Save here', 'save')}</div>`;
-    if (built.includes('stall')) {
-      const bagV = state.g.bag.reduce((a, f) => a + (window.__tw && window.__tw.market ? window.__tw.market.price(f) : 0), 0);
-      h += `<h3>Trading stall</h3><div class="twv-row"><div><small>Sell the catch here at the market's prices. Your bag: ${state.g.bag.length} fish, about ${coins(bagV)}.</small></div>${btn('Sell the bag', 'sell', { where: 'bag' }, !state.g.bag.length)}</div>
-        <div class="twv-row"><div><small>${outposts.holdHere(s.id) ? `The boat's hold: ${state.g.hold.length} fish.` : 'Bring the boat to the jetty to sell from the hold.'}</small></div>${btn('Sell the hold', 'sell', { where: 'hold' }, !outposts.holdHere(s.id) || !state.g.hold.length)}</div>`;
-    }
+    if (built.includes('stall')) h += renderStall(s);
     if (built.includes('store')) {
       const st = (outposts.save.sites[s.id] || {}).store || [];
       h += `<h3>Storage</h3><p class="twv-q">${Math.round(outposts.storeKg(s.id))} of ${OUT_STORE_KG()} kg used.${built.includes('smoke') ? ' Fish here hang in the smoke and keep their freshness.' : ''}</p>`;
@@ -693,6 +690,25 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     }
     return h;
   }
+  // Phase 14 (SH-02, SH-05): the outpost's trading stall sells as every buyer does: a row per kind (Sell one, the least fresh first, and
+  // Sell all of a kind), every fish behind one confirm, and treasure and finds on their own rows so a bulk sale never takes them.
+  function renderStall(s) {
+    const G = outposts.stallGoods ? outposts.stallGoods(s.id) : { fish: [], finds: [] }, P = (f) => (window.__tw && window.__tw.market ? window.__tw.market.price(f) : 0);
+    const kinds = (list) => { const m = new Map(); for (const f of list) { const k = f.speciesId + (f.pres ? ':' + f.pres : ''); let g = m.get(k); if (!g) m.set(k, (g = { name: f.name, items: [] })); g.items.push(f); } return [...m.values()]; };
+    const sum = (list) => list.reduce((a, f) => a + P(f), 0), ids = (list) => list.map((f) => f.id).join(',');
+    const rows = (gs) => gs.map((g) => { const n = g.items.length;
+      return `<div class="twv-row"><div><b>${esc(g.name)}</b> <small>x${n}${g.items[0].loot ? '' : `, freshness ${Math.round((state.freshness ? state.freshness(g.items[0]) : 1) * 100)}% for the oldest`}</small></div>${btn(`Sell one for ${P(g.items[0])}`, 'sell', { ids: g.items[0].id })}${n > 1 ? btn(`Sell all ${n} for ${sum(g.items)}`, 'sell', { ids: ids(g.items) }) : ''}</div>`; }).join('');
+    const rule = [OUTPOST_TEXT.rule, outposts.holdHere(s.id) ? '' : OUTPOST_TEXT.hold].filter(Boolean).join(' ');
+    let h = `<h3>Trading stall</h3>${rule ? `<p class="twv-q">${esc(rule)}</p>` : ''}`;
+    if (!G.fish.length && !G.finds.length) return h + (OUTPOST_TEXT.none ? `<p class="twv-q">${esc(OUTPOST_TEXT.none)}</p>` : '');
+    h += rows(kinds(G.fish));
+    if (G.fish.length) h += stallConfirm === s.id
+      ? `<div class="twv-row"><div><b>Sell all ${G.fish.length} fish for ${coins(sum(G.fish))}?</b></div>${btn('Confirm', 'sell-ok')}${btn('Cancel', 'sell-no')}</div>`
+      : `<div class="twv-row"><div><small>${G.fish.length} fish, ${coins(sum(G.fish))}</small></div>${btn('Sell all the fish', 'sell-all')}</div>`;
+    if (G.finds.length) h += `<h3>${esc(OUTPOST_TEXT.finds)}</h3>${rows(kinds(G.finds))}`;
+    return h;
+  }
+  let stallConfirm = '';
   function renderSkipper() {
     const from = herePlace(), rs = routes();
     let h = `<p class="twv-q">A skipper sails your own boat along a route you have sailed yourself, for ${skipperRateText(myStores())} The voyage takes a little longer than yours did, and weather on the way can hold you up. The clock moves on, and the fish in the hold age with it.</p>`;
@@ -761,7 +777,10 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
         return;
       }
     } else if (a === 'save') { const ok = state.save(); r = { ok, text: ok ? 'Game saved.' : 'Saving is not available here.' }; }
-    else if (a === 'sell') r = outposts.sell(siteId, d.where);
+    else if (a === 'sell') { stallConfirm = ''; r = outposts.sell(siteId, d.ids ? String(d.ids).split(',').map(Number) : d.where); }
+    else if (a === 'sell-all') { stallConfirm = siteId; r = { ok: true, text: '' }; }
+    else if (a === 'sell-no') { stallConfirm = ''; r = { ok: true, text: '' }; }
+    else if (a === 'sell-ok') { stallConfirm = ''; const G = outposts.stallGoods(siteId); r = outposts.sell(siteId, G.fish.map((f) => f.id)); }
     else if (a === 'store') { const items = [...state.g.bag, ...(outposts.holdHere(siteId) ? state.g.hold : [])].filter((f) => !f.loot); r = outposts.store(siteId, items); }
     else if (a === 'unstore') { const st = (outposts.save.sites[siteId] || {}).store || []; r = outposts.unstore(siteId, st.map((f) => f.id)); }
     else if (a === 'skipper' || a === 'fast') {   // close first: the voyage card keeps its own pause and must not inherit the panel's

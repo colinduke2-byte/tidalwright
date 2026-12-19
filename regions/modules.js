@@ -278,6 +278,7 @@ export const MODULES = {
   'market-tabs-rules.js': ['global'],
   'shop-ui.js': ['global', 'the shared shop pieces (Phase 14 shops)'],
   'shop-text.js': ['global', 'data only: the shop helper, market and bag words'],
+  'trade-words.js': ['global', 'data only: the fish buyers\' words (Phase 14 shops, group B)'],
   'tips.js': ['global'],
   'tow.js': ['global'],
   'trader-boat.js': ['global', 'a boat model only'],

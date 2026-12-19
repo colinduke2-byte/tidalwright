@@ -4342,3 +4342,16 @@ Plant layers for the islands that had none and denser interiors where the review
 - Not done: SH-13 (should the Key market pause the clock like the other shops? the player's call); SH-10 (prices, the
   player's call); the bag's Pantry tab still lists counts only; the villagers' "have" requests are not tagged (they are beach
   finds in the pocket, not bag items); a livewell fish is not held back unless a job asks for its species.
+
+## Phase 14: fish buyers, trade counters, stalls and traders (wip/p14-shopsB, group B of the shops review)
+- SH-01: the five island trade counters (Palm Ring, Emberpeak, Tangle Isles, Lantern Cays, Whalebone) buy fish in a Fish section, at
+  cooking.js `COOK.taste` rows (0.65 to 0.95 of the Key by food group), each with its own moving prices and reputation (`FISH_MARKETS`).
+  The village stalls take food fish from other waters at 0.7 (`STALL_RULES.other`) and name the fish they will not take (SH-07).
+  Trader ships buy fresh fish at sea (`COOK.atSea`: 0.75 of the Key, 70% fresh or better, 60 kg a ship a day). The wild islands
+  (Stillwater Rock, the motus, Shearwater, the Skerries, Puffin Stack) keep no buyer.
+- SH-02: one way to sell at every buyer (quay market, counters, stalls, outpost stall, trader ships): Sell one (the least fresh), Sell all of a
+  kind with the real stepped total on the button, and Sell all the fish behind one confirm (cooking.js `fishQuote`, `sellFishAt`).
+- SH-05 (outpost): the stall sells fish only (finds have their own rows), skips register-only fish and moves the Key's prices.
+- SH-04 drysuit: two presses. SH-17/SH-20: the trader panel names goods as the counters do, in shop rows. SH-19: prices seen as a table.
+- B2-08: the yard's slot meter shows only the slots parts can fill (shipyard.js `slotShown`).
+- Left: SH-16 (a model at the island counters) — see the report.

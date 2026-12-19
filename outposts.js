@@ -795,17 +795,37 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   // ---- stall: sell from the bag, and from the hold of a boat at the jetty ----
   const holdHere = (id) => { const s = byId[id]; return !!s && has(id, 'jetty') && Math.hypot(boat.position.x - s.berth.x, boat.position.z - s.berth.z) < 40; };
   const priceOf = (f) => (market && market.price ? market.price(f) : 0);
-  function sell(id, where) {
+  const freshOf = (f) => (state.freshness ? state.freshness(f) : 1);
+  // Phase 14 (SH-02, SH-05): the stall sells as every buyer does: by kind, one (the least fresh first) or all of a kind, or every fish with
+  // one confirm (travel.js draws it). Fish only: treasure and finds have their own rows. It pays the Driftwood Key price (market.js), and
+  // a sale there moves that price as a sale at the Key does (state 'sold' with the market id 'home': the falling-price rule).
+  /** What the stall buys from you here: { fish, finds }, each least fresh first. The hold counts while the boat lies at the jetty. */
+  function stallGoods(id) {
+    const out = { fish: [], finds: [] }; if (!has(id, 'stall')) return out;
+    for (const where of holdHere(id) ? ['bag', 'hold'] : ['bag']) for (const f of state.g[where] || []) {
+      if (state.unsellable && state.unsellable(f)) continue;   // cooking.js: fish only the catch register pays for
+      if (f.loot) { if (where === 'bag' && priceOf(f) > 0) out.finds.push(f); } else out.fish.push(f);
+    }
+    out.fish.sort((a, b) => freshOf(a) - freshOf(b));
+    return out;
+  }
+  /** Sell items at the stall: ids (a list of item ids it buys here), or the old 'bag' / 'hold' (every fish there). -> { ok, text } */
+  function sell(id, ids) {
     if (!has(id, 'stall')) return { ok: false, text: 'Build the trading stall first.' };
-    const from = where === 'hold' ? (holdHere(id) ? state.g.hold : null) : state.g.bag;
-    if (!from) return { ok: false, text: 'Bring the boat to the jetty to sell from the hold.' };
-    const items = from.filter((f) => !f.loot || priceOf(f) > 0);
-    if (!items.length) return { ok: false, text: where === 'hold' ? 'The hold is empty.' : 'Your bag is empty.' };
+    const G = stallGoods(id), can = [...G.fish, ...G.finds];
+    let items;
+    if (ids === 'bag' || ids === 'hold') {
+      if (ids === 'hold' && !holdHere(id)) return { ok: false, text: 'Bring the boat to the jetty to sell from the hold.' };
+      const set = new Set((state.g[ids] || []).map((f) => f.id)); items = G.fish.filter((f) => set.has(f.id));
+    } else { const want = new Set(Array.isArray(ids) ? ids : []); items = can.filter((f) => want.has(f.id)); }
+    if (!items.length) return { ok: false, text: 'You have none of those here to sell.' };
     let total = 0; for (const f of items) total += priceOf(f);
+    if (state.emit) state.emit('sold', items, 'home', total);   // cooking.js: the Key's moving prices and reputation, as a sale at the Key
     const n = state.removeFish(items.map((f) => f.id)); state.addMoney(total);
     const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + total;
     state.save();
-    return { ok: true, text: `Sold ${n} fish at ${byId[id].name} for ${total} coins.` };
+    const fish = items.every((f) => !f.loot);
+    return { ok: true, text: n === 1 ? `Sold ${/^[A-Z][a-z]/.test(items[0].name) ? items[0].name.charAt(0).toLowerCase() + items[0].name.slice(1) : items[0].name} at ${byId[id].name} for ${total} coins.` : `Sold ${n} ${fish ? 'fish' : 'things'} at ${byId[id].name} for ${total} coins.` };
   }
 
   // ---- per frame ----
@@ -833,7 +853,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
 
   const api = {
-    sites, byId, update, siteNear, berthNear, quote, build, store, unstore, sell, holdHere, storeKg, mats, refreshMap,
+    sites, byId, update, siteNear, berthNear, quote, build, store, unstore, sell, stallGoods, holdHere, storeKg, mats, refreshMap,
     built: builtOf, has, nearSite,
     mine: () => sites.filter((s) => has(s.id, 'jetty')),
     onOpen: null, onSleep: null,

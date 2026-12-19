@@ -29,7 +29,11 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { coopHub } from './coophome.js';
 import { sharedDay } from './net.js';   // Phase 12 (3.3): a guest prices the stall on the host's day
 import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall,
-  isStallFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
+  isStallFish, isOtherFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
+import { fishQuote as cookFishQuote, sellFishAt, buysFish, leastFreshFirst, isFood, cleanCook, nowOf, supplyMult, PRES_WORD } from './cooking.js';   // Phase 14 (SH-01): the fish buyers' one price rule
+import { sellRow, createConfirm, buyButton, ensureShopCss } from './shop-ui.js';   // Phase 14 (SH-02, SH-04): the shared shop pieces
+import { SHOP_TEXT } from './shop-text.js';
+import { FISH_TEXT, STALL_TEXT, SEEN_TEXT } from './trade-words.js';   // Phase 14: the fish buyers' words
 import { TRADE as NORTH_TRADE, LINES as NORTH_LINES, lineOf as northLine, RULES as NORTH_RULES } from './regions/north/trade.js';   // Phase 13 (2.5): the same, for Ravenhithe's stall
 
 // Phase 14 (C-03): the words of the stall's tackle lines. Kept apart so the text commit can be held back: with these empty the stall
@@ -45,9 +49,11 @@ const TRADE_UI = {
   upFromRoot: 0.4,      // the outpost counter's place between the jetty root (0) and the hut spot (1)
 };
 const OUTPOST_MARKETS = ['atoll', 'volcano', 'mangrove', 'cays', 'whalebone'];
+// Phase 14 (SH-01): the counters that buy fish (cooking.js COOK.taste has a row for each: what that island pays by food group)
+const FISH_AT = OUTPOST_MARKETS;
 // Phase 12 (2.4): the content regions' stalls, by region id: { stall, lines, lineOf }
 // rules: each stall's own pure price rules (its lines, its fish); the same functions, the same numbers
-const CORAL_RULES = { stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall, isStallFish, fishBase };
+const CORAL_RULES = { stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall, isStallFish, isOtherFish, fishBase };
 const STALLS = {
   coral: { stall: CORAL_TRADE.stall, lines: CORAL_LINES, lineOf: coralLine, rules: CORAL_RULES },
   north: { stall: NORTH_TRADE.stall, lines: NORTH_LINES, lineOf: northLine, rules: NORTH_RULES },   // Phase 13 (2.5)
@@ -74,6 +80,12 @@ const spoilWord = (G) => ({ hours: 'spoils within hours', days: 'keeps for days'
 export function createTradeUI({ state, economy, player, boat, world = null, market = null, town = null, outposts = null, coop = () => coopHub.inst, net = null }) {
   const counters = [];
   const byMarket = {};
+  // Phase 14 (SH-04, SH-06): one Buy button everywhere (shop-ui.js): disabled with "You need N more" when you cannot pay, two presses
+  // for a big purchase (the drysuit). `off`: closed for another reason (the boat away, sold out): a plain disabled button.
+  const bigBuy = createConfirm();
+  const buyBtn = (price, key, data, label, off) => (off
+    ? `<button${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')} disabled>${esc(label)}</button>`
+    : buyButton({ price, money: state.g.money, key, data: { ...data, price }, label, confirm: bigBuy, cls: '' }));
   function addCounter(c) {
     counters.push(c); byMarket[c.market] = c;
     if (c.it) state.addInteractable({ id: 'trade-' + c.market, x: c.x, z: c.z, r: TRADE_UI.counterR, label: `E trade goods at ${MARKET_NAMES[c.market]}`, use: () => open(c.market) });
@@ -123,6 +135,9 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     }
     h += '</div>';
 
+    // Phase 14 (SH-01): the island's fish buyer (the five outpost islands; Gullhaven has its quay market, the Key its stall)
+    if (FISH_AT.includes(m)) h += fishBody(m, near);
+
     // buy what this island makes
     const made = GOODS.filter((G) => roleOf(m, G.id) === 'made');
     if (made.length) {
@@ -134,9 +149,9 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
         const lot = Math.min(fit, ECON.want[G.w]), afford = maxAfford(m, G.id, fit);
         const ql = economy.quote(m, G.id, lot, 'buy'), qa = economy.quote(m, G.id, afford, 'buy');
         h += `<div class="twm-row"><div class="twm-name"><b>${esc(G.name)}</b><small>${esc(G.parcel)}, ${kg} kg</small><span>${one.units[0]} coins each, ${spoilWord(G)}.${G.note ? ' ' + esc(G.note) : ''} Wanted at ${esc(G.wanted.map((w) => MARKET_NAMES[w]).join(', '))}.</span></div>
-          <button data-act="tr-buy" data-good="${G.id}" data-n="1"${near && fit >= 1 ? '' : ' disabled'}>Buy 1 for ${one.units[0]}</button>
-          ${lot > 1 ? `<button data-act="tr-buy" data-good="${G.id}" data-n="${lot}"${near ? '' : ' disabled'}>Buy ${lot} for ${ql.total}</button>` : ''}
-          ${afford > lot ? `<button data-act="tr-buy" data-good="${G.id}" data-n="${afford}"${near ? '' : ' disabled'} title="${esc(stepsText(qa.steps))}">Buy ${afford} for ${qa.total}</button>` : ''}</div>`;
+          ${buyBtn(one.units[0], `tb-${G.id}-1`, { act: 'tr-buy', good: G.id, n: 1 }, `Buy 1 for ${one.units[0]}`, !(near && fit >= 1))}
+          ${lot > 1 ? buyBtn(ql.total, `tb-${G.id}-${lot}`, { act: 'tr-buy', good: G.id, n: lot }, `Buy ${lot} for ${ql.total}`, !near) : ''}
+          ${afford > lot ? buyBtn(qa.total, `tb-${G.id}-${afford}`, { act: 'tr-buy', good: G.id, n: afford }, `Buy ${afford} for ${qa.total}`, !near) : ''}</div>`;
       }
       h += '</div>';
     }
@@ -159,19 +174,65 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
 
     // prices seen elsewhere, and the routes
     const others = Object.keys(MARKET_NAMES).filter((k) => k !== m && economy.seen(k));
-    if (others.length) {
-      h += '<h3 class="twt-h">Prices you have seen</h3><div class="twm-rows">';
-      for (const k of others) {
-        const s = economy.seen(k), list = Object.entries(s.prices).map(([g, p]) => `${GOOD[g].name.toLowerCase()} ${p}`).join(', ');
-        h += `<div class="twm-row"><div class="twm-name"><b>${esc(MARKET_NAMES[k])}</b><small>day ${s.day}</small><span>${esc(list)}</span></div></div>`;
+    if (others.length) {   // Phase 14 (SH-19): a small table, goods down the side and islands across, the best price for each good marked
+      const goods = GOODS.filter((G) => others.some((k) => economy.seen(k).prices[G.id] != null));
+      h += `<h3 class="twt-h">Prices you have seen</h3><div class="twt-seen"><table><thead><tr><th></th>${others.map((k) => `<th>${esc(MARKET_NAMES[k])}<small>day ${economy.seen(k).day}</small></th>`).join('')}</tr></thead><tbody>`;
+      for (const G of goods) {
+        const ps = others.map((k) => economy.seen(k).prices[G.id]), best = Math.max(...ps.filter((p) => p != null));
+        h += `<tr><th>${esc(G.name)}</th>${ps.map((p) => `<td${p != null && p === best && ps.filter((x) => x != null).length > 1 ? ' class="best"' : ''}>${p != null ? p : ''}</td>`).join('')}</tr>`;
       }
-      h += '</div>';
+      h += '</tbody></table></div>' + (SEEN_TEXT.note ? `<p class="twm-hint">${esc(SEEN_TEXT.note)}</p>` : '');
     }
     h += `<details class="twt-routes"><summary>Trade runs worth sailing</summary>${ROUTES.map((r) => `<p><b>${esc(r.name)}.</b> ${esc(r.text)}</p>`).join('')}</details>`;
     const S = economy.record.stats;
     if (S.runs) h += `<p class="twm-hint">${S.runs} trade ${S.runs === 1 ? 'run' : 'runs'} so far, ${S.profit >= 0 ? `${coins(Math.round(S.profit))} profit` : `${coins(-Math.round(S.profit))} lost`} in all.</p>`;
     return h;
   }
+  // ───────── Phase 14 (SH-01, SH-02): the fish buyer at an island counter ─────────
+  const freshOf = (f) => (state.freshness ? state.freshness(f) : 1);
+  const cookRec = () => (state.g.cook = cleanCook(state.g.cook));
+  const fishLine = (f) => f.speciesId + (f.pres ? ':' + f.pres : '');
+  /** The fish this counter buys from you, least fresh first: the bag, and the hold while the boat lies at the landing. */
+  function counterFish(m) {
+    const out = [];
+    for (const where of boatNear(m) ? ['bag', 'hold'] : ['bag']) for (const f of state.g[where] || []) if (buysFish(f) && !(state.unsellable && state.unsellable(f))) out.push(f);
+    return leastFreshFirst(out, freshOf);
+  }
+  const counterQuote = (m, list) => cookFishQuote(cookRec(), m, list, nowOf(state.g), state.g.day, freshOf);
+  function fishBody(m, near) {
+    const all = counterFish(m), by = new Map();
+    for (const f of all) { const k = fishLine(f); let g = by.get(k); if (!g) by.set(k, (g = { k, name: f.name, items: [] })); g.items.push(f); }
+    let h = `<h3 class="twt-h">${esc(FISH_TEXT.head)}</h3><div class="twm-rows">`;
+    if (!by.size) h += FISH_TEXT.none(near) ? `<p class="twm-hint">${esc(FISH_TEXT.none(near))}</p>` : '';
+    for (const g of by.values()) {
+      const f = g.items[0], n = g.items.length, sm = supplyMult(cookRec().mk[m], f.speciesId, nowOf(state.g)), all = counterQuote(m, g.items).total;
+      h += sellRow({ key: g.k, name: g.name, n, value: all, data: { line: g.k }, oneAct: 'tr-fish', allAct: 'tr-fish-kind',
+        oneLabel: `Sell one for ${counterQuote(m, [f]).total}`, allLabel: `Sell all ${n} for ${all}`,
+        sub: `${f.pres ? esc(cap(PRES_WORD[f.pres])) + '.' : `Freshness ${Math.round(freshOf(f) * 100)}% for the oldest.`}${sm < 0.99 && FISH_TEXT.plenty(1) ? ' ' + esc(FISH_TEXT.plenty(Math.round((1 - sm) * 100))) : ''}` });
+    }
+    h += '</div>';
+    if (by.size) {
+      const tot = counterQuote(m, all).total;
+      h += fishConfirm === m ? `<div class="twm-confirm"><span>Sell all ${all.length} fish for <b>${coins(tot)}</b>?</span><button class="go" data-act="tr-fish-ok">Confirm</button><button data-act="tr-fish-no">Cancel</button></div>`
+        : `<div class="twm-foot"><span>${all.length} fish, ${coins(tot)}</span><button class="go" data-act="tr-fish-all">Sell all the fish</button></div>`;
+    }
+    const rule = [FISH_TEXT.rule(MARKET_NAMES[m]), near ? '' : FISH_TEXT.hold].filter(Boolean).join(' ');
+    if (rule) h += `<p class="twm-hint">${esc(rule)}</p>`;
+    return h;
+  }
+  let fishConfirm = '';
+  function fishAct(m, a, d) {
+    if (a === 'tr-fish-all') { fishConfirm = m; return { note: '', bad: false }; }
+    if (a === 'tr-fish-no') { fishConfirm = ''; return { note: '', bad: false }; }
+    const all = counterFish(m), list = a === 'tr-fish-ok' ? all : all.filter((f) => fishLine(f) === d.line);
+    const take = a === 'tr-fish' ? list.slice(0, Math.max(1, Math.floor(+d.n || 1))) : list;   // tr-fish: one (or d.n); tr-fish-kind: all of a kind; tr-fish-ok: every fish
+    fishConfirm = '';
+    if (!take.length) return { note: 'You have none of those fish here.', bad: true };
+    const r = sellFishAt(state, m, take, freshOf);
+    if (!r.ok) return { note: r.reason, bad: true };
+    return { note: r.n === 1 ? `Sold ${lcName(take[0].name)} for ${coins(r.total)}.` : `Sold ${r.n} fish for ${coins(r.total)}.`, bad: false };
+  }
+  const lcName = (t) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
   const lc = (t) => t.charAt(0).toLowerCase() + t.slice(1);
   function maxAfford(m, good, fit) {
     let lo = 0, hi = Math.max(0, Math.min(fit, 200));
@@ -186,6 +247,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     if (a === 'tr-buy' || a === 'tr-sell' || a === 'tr-deliver') {
       if (!boatNear(m)) return { note: 'The boat is not at the landing. Bring her alongside to load or unload cargo.', bad: true };
     }
+    if (/^tr-fish/.test(a)) return FISH_AT.includes(m) ? fishAct(m, a, d) : { note: 'Nobody buys fish at this counter.', bad: true };
     if (a === 'tr-buy') r = economy.buy(m, d.good, +d.n || 1);
     else if (a === 'tr-sell') r = economy.sell(m, d.good, +d.n || 1);
     else if (a === 'tr-book') r = economy.book(d.req);
@@ -196,10 +258,10 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
 
   // ───────── the standalone panel (Gullhaven and the outpost islands) ─────────
   let root = null, panel = null, isOpen = false, cur = '', note = '', noteBad = false, unsub = null;
-  let curStall = null, stallAt = null;   // Phase 12 (2.4): the region whose stall is open, and where it stands
+  let curStall = null, stallAt = null, stallConfirm = '';   // Phase 12 (2.4): the region whose stall is open, and where it stands
   function build() {
     if (root || typeof document === 'undefined') return;
-    injectCss();
+    injectCss(); ensureShopCss(document);
     root = document.createElement('div'); root.className = 'twm-root twt-root';
     root.innerHTML = '<div class="twm-panel twt-panel" role="dialog" aria-label="Trade goods"></div>';
     panel = root.firstChild;
@@ -207,7 +269,13 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     root.addEventListener('keydown', (e) => e.stopPropagation());
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
-      if (b) { if (b.dataset.act === 'close') { close(); return; } const r = curStall ? stallAct(curStall, b.dataset.act, b.dataset) : act(cur, b.dataset.act, b.dataset); if (r) { note = r.note; noteBad = r.bad; } render(); return; }
+      if (b) {
+        if (b.dataset.act === 'close') { close(); return; }
+        // SH-04: a big purchase on the panel takes a second press (the first turns the button into "Confirm: N coins"); any other button starts again
+        const price = +b.dataset.price || 0;
+        if (b.dataset.key && price && !bigBuy.ask(b.dataset.key, price)) { note = SHOP_TEXT.confirmHint; noteBad = false; render(); return; }
+        if (!price || !b.dataset.key) bigBuy.clear();
+        const r = curStall ? stallAct(curStall, b.dataset.act, b.dataset) : act(cur, b.dataset.act, b.dataset); if (r) { note = r.note; noteBad = r.bad; } render(); return; }
       if (e.target === root) close();
     });
   }
@@ -222,7 +290,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     if (!MARKET_NAMES[m]) return false;
     build(); if (!root) return false;
     if (isOpen) close();
-    cur = m; curStall = null; note = ''; noteBad = false; isOpen = true; pauseHold(state, 'trade-ui', () => isOpen);
+    cur = m; curStall = null; note = ''; noteBad = false; isOpen = true; bigBuy.clear(); fishConfirm = ''; pauseHold(state, 'trade-ui', () => isOpen);
     economy.noteSeen(m);
     document.body.appendChild(root); render();
     unsub = economy.onChange(() => { if (isOpen) render(); });
@@ -307,14 +375,18 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   }
   const boatAtStall = () => !!(stallAt && boat && boat.position && Math.hypot(boat.position.x - stallAt.x, boat.position.z - stallAt.z) <= STALL_RULES.reach);
   /** The far coral fish you carry, grouped: from the bag, and from the hold while the boat lies at the jetty. */
-  function stallFish(r) {
+  // Phase 14 (SH-01 step 2): the stall also takes food fish from other waters, for less (other: true); a fish it will not take is listed
+  // in `refused` so the panel can say why (SH-07). Each kind least fresh first, as every buyer sells (SH-23).
+  function stallFish(r, refused = null) {
     const R = rulesOf(r), out = [], by = new Map();
     for (const where of boatAtStall() ? ['bag', 'hold'] : ['bag']) for (const f of state.g[where] || []) {
-      if (!R.isStallFish(f.speciesId) || (state.unsellable && state.unsellable(f))) continue;
-      let g = by.get(f.speciesId); if (!g) { g = { id: f.speciesId, name: f.name, items: [] }; by.set(f.speciesId, g); out.push(g); }
+      if (f.loot || (state.unsellable && state.unsellable(f))) continue;
+      const other = !R.isStallFish(f.speciesId);
+      if (other && !(R.isOtherFish && R.isOtherFish(f.speciesId) && isFood(f.speciesId))) { if (refused && !refused.includes(f.name)) refused.push(f.name); continue; }
+      let g = by.get(f.speciesId); if (!g) { g = { id: f.speciesId, name: f.name, items: [], other }; by.set(f.speciesId, g); out.push(g); }
       g.items.push(f);
     }
-    for (const g of out) g.items.sort((a, b) => R.fishBase(b, fresh(b)) - R.fishBase(a, fresh(a)));   // the best fish first
+    for (const g of out) g.items.sort((a, b) => fresh(a) - fresh(b));
     return out;
   }
   const fresh = (f) => (state.freshness ? state.freshness(f) : 1);
@@ -332,8 +404,8 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
       const left = owned ? 0 : stockLeft(rec, l.id, now), one = stallQuote(rec, l.id, 1, day, now), five = stallQuote(rec, l.id, Math.min(5, left), day, now);
       const where = l.kind === 'pantry' ? 'Goes to your pantry.' : l.kind === 'upgrade' ? '' : l.kind === 'tackle' ? P14.where : 'Goes in your bag.';
       h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${owned ? 'You have it' : l.kind === 'upgrade' ? 'One to a person' : left ? `${left} in stock` : 'Sold out for now'}</small><span>${esc(l.text)} ${where}</span></div>
-        <button data-act="st-buy" data-line="${l.id}" data-n="1"${left ? '' : ' disabled'}>Buy 1 for ${one.units[0]}</button>
-        ${l.kind === 'pantry' && left > 1 ? `<button data-act="st-buy" data-line="${l.id}" data-n="${Math.min(5, left)}">Buy ${Math.min(5, left)} for ${five.total}</button>` : ''}</div>`;
+        ${buyBtn(one.units[0], `sb-${l.id}-1`, { act: 'st-buy', line: l.id, n: 1 }, `Buy 1 for ${one.units[0]}`, !left)}
+        ${l.kind === 'pantry' && left > 1 ? buyBtn(five.total, `sb-${l.id}-5`, { act: 'st-buy', line: l.id, n: Math.min(5, left) }, `Buy ${Math.min(5, left)} for ${five.total}`, false) : ''}</div>`;
     }
     h += `</div><h3 class="twt-h">${esc(who)} wants</h3><div class="twm-rows">`;
     for (const l of S.lines.filter((x) => x.side === 'buy' && x.kind === 'cargo')) {
@@ -349,15 +421,24 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
         ${have > 1 ? `<button class="go" data-act="st-find" data-line="${l.id}" data-n="${have}">Sell ${have} for ${all.total}</button>` : ''}</div>`;
     }
     h += `</div><h3 class="twt-h">Fish of these waters</h3><div class="twm-rows">`;
-    const fish = stallFish(r);
-    if (!fish.length) h += `<p class="twm-hint">${esc(who)} buys the fish of these waters at their own prices. You have none of them${near ? '' : ' in your bag'}.</p>`;
-    for (const g of fish) {
+    const refused = [], fish = stallFish(r, refused), local = fish.filter((g) => !g.other), other = fish.filter((g) => g.other), T = STALL_TEXT[r] || STALL_TEXT.coral;
+    const fishRow = (g) => {
       const n = g.items.length, one = fishQuote(r, g, 1), all = fishQuote(r, g, n);
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(g.name)}</b><small>x${n}</small><span>Freshness ${Math.round(fresh(g.items[0]) * 100)}% for the best one.</span></div>
-        <button data-act="st-fish" data-sp="${esc(g.id)}" data-n="1">Sell one for ${one.units[0]}</button>
-        ${n > 1 ? `<button class="go" data-act="st-fish" data-sp="${esc(g.id)}" data-n="${n}">Sell all ${n} for ${all.total}</button>` : ''}</div>`;
+      return sellRow({ key: g.id, name: g.name, n, value: all.total, data: { sp: g.id }, oneAct: 'st-fish', allAct: 'st-fish-kind',
+        oneLabel: `Sell one for ${one.units[0]}`, allLabel: `Sell all ${n} for ${all.total}`,
+        sub: `Freshness ${Math.round(fresh(g.items[0]) * 100)}% for the oldest.${g.other && T.other(who) ? ' ' + esc(T.other(who)) : ''}` });
+    };
+    if (!local.length) h += `<p class="twm-hint">${esc(who)} buys the fish of these waters at their own prices. You have none of them${near ? '' : ' in your bag'}.</p>`;
+    for (const g of local) h += fishRow(g);
+    if (other.length) { h += `</div><h3 class="twt-h">${esc(T.otherHead)}</h3><div class="twm-rows">`; for (const g of other) h += fishRow(g); }
+    if (refused.length && T.refused(who, refused)) h += `<p class="twm-hint">${esc(T.refused(who, refused))}</p>`;
+    h += '</div>';
+    if (fish.length) {
+      const n = fish.reduce((a, g) => a + g.items.length, 0), tot = fish.reduce((a, g) => a + fishQuote(r, g, g.items.length).total, 0);
+      h += stallConfirm === r ? `<div class="twm-confirm"><span>Sell all ${n} fish for <b>${coins(tot)}</b>?</span><button class="go" data-act="st-fish-ok">Confirm</button><button data-act="st-fish-no">Cancel</button></div>`
+        : `<div class="twm-foot"><span>${n} fish, ${coins(tot)}</span><button class="go" data-act="st-fish-all">Sell all the fish</button></div>`;
     }
-    h += '</div><p class="twm-hint">Prices change a little every day. The more of one thing you sell here, the less the next one fetches, and what you buy is scarce for a few days.</p>';
+    h += '<p class="twm-hint">Prices change a little every day. The more of one thing you sell here, the less the next one fetches, and what you buy is scarce for a few days.</p>';
     return h;
   }
 
@@ -414,14 +495,20 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
       state.addMoney(q.total); recordStall(r, l.id, n); if (state.save) state.save();
       return { note: `Sold ${many(l, n)} for ${q.total} coins.`, bad: false };
     }
-    if (a === 'st-fish') {
-      const g = stallFish(r).find((x) => x.id === d.sp); if (!g) return { note: 'You have none of those fish here.', bad: true };
-      const n = Math.min(g.items.length, Math.max(1, Math.floor(+d.n || 1))), q = fishQuote(r, g, n), items = g.items.slice(0, n);
-      const k = state.removeFish(items.map((f) => f.id)); if (k !== n) return { note: 'The fish could not be sold. Try again.', bad: true };
-      state.addMoney(q.total); recordStall(r, 'fish:' + g.id, n);
-      const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + q.total;
+    if (a === 'st-fish-all') { stallConfirm = r; return { note: '', bad: false }; }
+    if (a === 'st-fish-no') { stallConfirm = ''; return { note: '', bad: false }; }
+    if (a === 'st-fish' || a === 'st-fish-kind' || a === 'st-fish-ok') {   // one (or d.n) of a kind, all of a kind, every fish
+      stallConfirm = '';
+      const gs = a === 'st-fish-ok' ? stallFish(r) : stallFish(r).filter((x) => x.id === d.sp); if (!gs.length) return { note: 'You have none of those fish here.', bad: true };
+      let total = 0, count = 0;
+      for (const g of gs) {
+        const n = a === 'st-fish' ? Math.min(g.items.length, Math.max(1, Math.floor(+d.n || 1))) : g.items.length, q = fishQuote(r, g, n), items = g.items.slice(0, n);
+        const k = state.removeFish(items.map((f) => f.id)); if (k !== n) return { note: 'The fish could not be sold. Try again.', bad: true };
+        state.addMoney(q.total); recordStall(r, 'fish:' + g.id, n); total += q.total; count += n;
+      }
+      const st = state.g.stats; st.sold = (st.sold ?? 0) + count; st.earned = (st.earned ?? 0) + total;
       if (state.save) state.save();
-      return { note: `Sold ${n} ${g.name.toLowerCase()} for ${q.total} coins.`, bad: false };
+      return { note: gs.length === 1 ? `Sold ${count} ${gs[0].name.toLowerCase()} for ${total} coins.` : `Sold ${count} fish for ${total} coins.`, bad: false };
     }
     return undefined;
   }
@@ -430,7 +517,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     if (!STALLS[r]) return false;
     build(); if (!root) return false;
     if (isOpen) close();
-    cur = ''; curStall = r; stallAt = at && Number.isFinite(at.x) ? { x: at.x, z: at.z } : null;
+    cur = ''; curStall = r; stallAt = at && Number.isFinite(at.x) ? { x: at.x, z: at.z } : null; bigBuy.clear(); stallConfirm = '';
     note = ''; noteBad = false; isOpen = true; pauseHold(state, 'trade-ui', () => isOpen);
     hookNet(); publishStall(r);
     document.body.appendChild(root); render();
@@ -451,6 +538,10 @@ function injectCss() {
 .twm-panel .twt-routes{margin:12px 0 4px;color:#cfe6f5;font-size:13px}.twm-panel .twt-routes summary{cursor:pointer;color:#ffd27a}
 .twm-panel .twt-routes p{margin:6px 0}
 .twm-panel h3.twt-h{margin:14px 0 6px;font-size:14px;color:#ffd27a;font-weight:600}
-.twm-panel button[disabled]{opacity:.45;cursor:default}`;
+.twm-panel button[disabled]{opacity:.45;cursor:default}
+.twm-panel .twt-seen{overflow-x:auto}.twm-panel .twt-seen table{border-collapse:collapse;font-size:12.5px;width:100%}
+.twm-panel .twt-seen th,.twm-panel .twt-seen td{padding:4px 6px;border-bottom:1px solid rgba(190,230,255,.1);text-align:right;font-weight:400;color:#cfe6f5}
+.twm-panel .twt-seen thead th{color:#a9cbe0;vertical-align:bottom}.twm-panel .twt-seen thead th small{display:block;font-size:11px;color:#8fb3c9}
+.twm-panel .twt-seen tbody th{text-align:left;color:#eaf7ff}.twm-panel .twt-seen td.best{color:#ffd27a;font-weight:600}`;
   document.head.appendChild(s);
 }
