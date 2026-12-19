@@ -12,13 +12,17 @@
 //   tiller the tiller swung hard over both ways stays 2 cm under the seat board (room for a dressed tiller's grip)
 // Both the local helmsman (player.js: the animator with the tiller hand) and a friend at the helm (crew.js: poseSeated and
 // poseRemoteHelm) are measured. Exit code 1 on any failure.
+// The ships (RIG[].wheel: the brigantine, the barque) are steered standing at a wheel (Phase 14, B2-07): there the feet are
+// measured on the grating (gap and clip, the hips for clip only), both hands against their points on the rim (wheelGrips) as
+// the animator's mode 'wheel' and crew-stations.js's kind 'wheel' hold them, and the wheel must turn with the rudder.
 import * as THREE from 'three';
 const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat } = await import('../../ocean.js');
 const Y = await import('../../shipyard.js');
-const { refitBoatModel, RIG } = await import('../../ship.js');
+const { refitBoatModel, RIG, drawExtraRig } = await import('../../ship.js');
 const { buildCharacter, poseSeated, createAnimator } = await import('../../character.js');
-const { helmLean, poseRemoteHelm, seatBox, HELM } = await import('../../helmseats.js');
+const { helmLean, poseRemoteHelm, seatBox, HELM, WHEEL, wheelGrips, WHEEL_ROOT_Y } = await import('../../helmseats.js');
+const { createStationDriver } = await import('../../crew-stations.js');
 
 const LIM = { gap: 0.03, clip: 0.003, hand: 0.08 };
 const CLEAR = 0.02;   // m the bare tiller keeps under the seat board, for the grips and knots ownership.js dresses it with
@@ -33,8 +37,13 @@ function step(rudder = 0) { t += h; SHARED.time.value = t; ocean.update(t, boat.
 // the two sailors: the boat's own (player.js animates it) and a friend's (crew.js), both children of the captain group
 const local = cap.children[0].userData.rig, anim = createAnimator(local);
 const friend = poseSeated(buildCharacter()); friend.root.position.set(0, -0.42, 0);
-const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1 }, _till = new THREE.Vector3();
+const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3() }, _till = new THREE.Vector3();
+const friendDrv = createStationDriver(friend), FO = { kind: 'wheel', rudder: 0, seatHeel: 0, wheelL: new THREE.Vector3(), wheelR: new THREE.Vector3() };
+let friendStood = false;   // (crew.js seats a friend again with poseSeated when he leaves a ship's wheel)
+const atWheel = () => !!(model.helmWheel && model.helmWheel.obj);
 function poseLocal(dt) {   // player.js animateHelm, without the keys
+  if (atWheel()) { HS.mode = 'wheel'; HS.tiller = null; wheelGrips(model, HS.wheelL, HS.wheelR); HS.heel = helmLean(boat); anim.update(dt, t, HS); return; }
+  HS.mode = 'helm';
   HS.tillerSide = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : HS.tillerSide;
   model.tiller.updateWorldMatrix(true, false);
   HS.tiller = model.tiller.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
@@ -124,6 +133,7 @@ const rL = regions(local), rF = regions(friend);
 for (const run of runs) {
   if (!run.built) { refitBoatModel(model, ocean.look, { tier: run.tier, up: {}, look: {} }); Y.applyTune(boat, run.tier, {}); }
   LIFT = run.built ? 0 : RIG[run.tier].lift || 0;
+  anim.snap(); friendDrv.release();   // (a new boat: no blend from the last one's pose)
   const plan = Y.createSailPlan(boat, run.tier); if (plan) plan.followReef(0);
   const capY = cap.position.y;
   // a strong breeze (heel), on six headings
@@ -143,21 +153,38 @@ for (const run of runs) {
       const tris = boatTris();
       const surfaceSet = [['local', local, rL], ['friend', friend, rF]];
       // an open boat's helmsman crosses over the tiller when he changes sides after a tack: only measured once he is across
-      const small = !!RIG[run.tier].small, across = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);
+      const wheel = atWheel(), small = !!RIG[run.tier].small, across = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);
       if (small && !across) { cap.remove(friend.root); continue; }
       for (const [who, rig, R] of surfaceSet) {
-        if (who === 'friend') poseRemoteHelm(friend, boat);
+        if (who === 'friend' && wheel) { friend.root.position.set(0, WHEEL_ROOT_Y, 0); wheelGrips(model, FO.wheelL, FO.wheelR); FO.seatHeel = helmLean(boat); friendDrv.update(0.5, t, FO); friendStood = true; }
+        else if (who === 'friend') { if (friendStood) { poseSeated(friend); friendStood = false; } friend.root.position.set(0, -0.42, 0); poseRemoteHelm(friend, boat); }
         const M = measure(rig, R, tris), heel = Math.abs(st.roll) * 57.3;
         worst.heel = Math.max(worst.heel, heel);
         const f = Math.max(M.footL.gap, M.footR.gap), c = Math.max(M.hips.clip, M.footL.clip, M.footR.clip);
+        if (wheel) M.hips.gap = 0;   // (standing: the hips are over nothing; they are measured for clip)
         if (M.hips.gap > worst.hips) worst.hips = M.hips.gap;
         if (f > worst.foot) worst.foot = f;
         if (c > worst.clip) { worst.clip = c; worst.clipAt = M.hips.clip >= c ? ['hips', M.hips.at] : M.footL.clip >= c ? ['footL', M.footL.at] : ['footR', M.footR.at]; worst.who = who; }
         if (M.hips.gap > LIM.gap || f > LIM.gap || c > LIM.clip) fails.push(`${who} twa ${twa} heel ${heel.toFixed(1)} capX ${cap.position.x.toFixed(2)}: hips ${(M.hips.gap * 100).toFixed(1)} cm, feet ${(M.footL.gap * 100).toFixed(1)}/${(M.footR.gap * 100).toFixed(1)} cm, clip ${(c * 100).toFixed(1)} cm`);
       }
       cap.remove(friend.root);
-      // the steering hand
+      // the steering hand (at a wheel: both hands, the local helmsman's and the friend's)
       local.root.updateMatrixWorld(true);
+      if (wheel) {
+        const D = local.dims;
+        for (const [who, rig, GL, GR] of [['local', local, HS.wheelL, HS.wheelR], ['friend', friend, FO.wheelL, FO.wheelR]]) {
+          if (who === 'friend') { cap.add(friend.root); friendDrv.update(0.5, t, FO); }
+          rig.root.updateMatrixWorld(true);
+          for (const [ar, g] of [[rig.L, GL], [rig.R, GR]]) {
+            const el = ar.el.getWorldPosition(new THREE.Vector3()), wr = ar.hand.getWorldPosition(new THREE.Vector3());
+            const d = el.lerp(wr, (D.fore + 0.07) / D.fore).distanceTo(g);
+            if (d > worst.hand) worst.hand = d;
+            if (d > LIM.hand) fails.push(`${who} hand ${(d * 100).toFixed(1)} cm off the wheel at twa ${twa}`);
+          }
+          if (who === 'friend') cap.remove(friend.root);
+        }
+        continue;
+      }
       const ar = HS.tillerSide > 0 ? local.L : local.R, D = local.dims;   // the grip in the palm, as character.js reach() aims it
       const el = ar.el.getWorldPosition(new THREE.Vector3()), wr = ar.hand.getWorldPosition(new THREE.Vector3());
       const d = el.lerp(wr, (D.fore + 0.07) / D.fore).distanceTo(HS.tiller);
@@ -168,7 +195,17 @@ for (const run of runs) {
   }
   // the tiller hard over both ways stays under the seat
   let tillerHit = 0;
-  if (!RIG[run.tier].small) {
+  if (atWheel()) {   // the wheel turns with the rudder (ship.js shapeExtraRig), the hands go round with it
+    for (const r of [-0.45, 0.45]) { model.tiller.rotation.y = r;
+      drawExtraRig(model, st, null, null, 0, t);   // (as shipyard.js does every frame after the boat's own update)
+      model.root.updateMatrixWorld(true);   // the wheel's bone, in the boat's frame: turned about z only, by the ratio times the rudder
+      const bq = model.helmWheel.obj.skeleton.bones[1].getWorldQuaternion(new THREE.Quaternion()).premultiply(model.root.getWorldQuaternion(new THREE.Quaternion()).invert());
+      const ax = new THREE.Vector3(0, 0, 1).applyQuaternion(bq), wz = 2 * Math.atan2(bq.z, bq.w), want2 = model.tiller.rotation.y * WHEEL.ratio;
+      if (ax.z < 0.9999) fails.push(`the wheel's axle leans off fore and aft (${ax.toArray().map((q) => q.toFixed(3))})`);
+      if (Math.abs(wz - want2) > 1e-6) fails.push(`the wheel stands at ${wz.toFixed(3)} rad with the tiller at ${model.tiller.rotation.y.toFixed(3)} (want ${want2.toFixed(3)})`);
+      if (Math.abs(wz) < 0.3) fails.push(`the wheel hardly turns (${wz.toFixed(3)} rad) with the rudder hard over`); }
+    model.tiller.rotation.y = 0;
+  } else if (!RIG[run.tier].small) {
     const sb = seatBox(capY), P = new THREE.Vector3();
     for (const r of [-0.45, 0, 0.45]) {
       model.tiller.rotation.y = r; model.root.updateMatrixWorld(true);

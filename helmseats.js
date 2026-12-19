@@ -14,6 +14,12 @@
 // the underside of the seat of the shorts is 0.30 m above the group between 0.15 m aft and 0.06 m forward of it, the soles of
 // the shoes 0.065 m under it from 0.36 to 0.58 m forward of it, the hips at most 0.23 m to either side.
 // Boat space: +z bow, +x port, y up. The captain group sits at z -2.15 on every boat (player.js and crew.js know that place).
+//
+// The ships (the brigantine and the barque: RIG[].wheel) are steered from a wheel, standing (Phase 14, B2-07). The captain group
+// stays where it is; the helmsman stands in it on a grating with his feet at the seated helmsman's soles, the wheel 0.4 m ahead
+// of him on its standard, and both hands on its rim (character.js mode 'wheel', crew-stations.js kind 'wheel'). The wheel turns
+// with the rudder (ship.js shapeExtraRig: WHEEL.ratio times the tiller's angle); the rudder head carries a quadrant instead of a
+// tiller. He does not slide to windward (capMax 0) and does not duck (the booms are well over his head). Nothing here sails her.
 // ───────────────────────────── Numbers (one table) ─────────────────────────────
 export const HELM = {
   capZ: -2.15,            // the captain group's place (ship.js; do not move)
@@ -43,6 +49,20 @@ export const HELM = {
   back: { h: 0.3, t: 0.04, z: 0.04 },   // the catamaran's seat back: height above the seat, thickness, gap behind the seat
 };
 
+// The standing helm (the ships). All in boat space from the captain group (z, y), except r, which is the ship's (RIG[].wheel.r).
+export const WHEEL = {
+  ahead: 0.4,             // m: the rim's plane ahead of the helmsman's feet (his reach: the hands stay inside 0.59 m of the shoulders)
+  hub: 1.0,               // m: the hub over the soles of his shoes
+  standard: 0.13,         // m: the standard (with the barrel of the wheel ropes at its foot) stands this far ahead of the rim
+  grip: 0.95,             // rad from the top of the rim where each hand holds it, either side
+  slide: 0.4,             // rad: the hands go round with the wheel this far, then slip along the rim (hand over hand)
+  ratio: 3,               // the wheel turns this many times the rudder's angle (0.45 rad hard over: 1.35 rad, about a third of a turn)
+  grate: [0.3, 0.32],     // m: the grating he stands on, aft and forward of his feet
+  rimW: 0.035, spokes: 8, handle: 0.16,   // the rim's half thickness, the spokes, how far a spoke's handle stands past the rim
+};
+export const isWheelHelm = (G) => !!(G && G.wheel && !G.small);
+export const WHEEL_ROOT_Y = -HELM.footDown + 0.008;   // the standing helmsman's root in the captain group (his soles reach 7 mm under it)
+
 const STYLE = {   // per boat: wood colour key (ship.js C), board ends, carved or plain
   plain: { top: 'trim', end: 'trim', grate: 'trim', solidEnds: false },
   work: { top: 'deck', end: 'trim', grate: 'margin', solidEnds: true },    // the working boats: a broad seat on solid ends
@@ -66,6 +86,7 @@ export function seatBox(capY = 0.78) {
  */
 export function buildHelmSeat(B, G, K) {
   if (!G) return B;
+  if (isWheelHelm(G)) return buildWheelStand(B, G, K);
   if (G.small) {   // the dinghy: a cushion on the helm's thwart, floorboards raised under his feet (the skiff needs nothing)
     const S = HELM.small[G.small];
     if (!S || !S.cushionX) return B;
@@ -102,10 +123,74 @@ export function buildHelmSeat(B, G, K) {
   return B;
 }
 
+// The ships' standing helm, into the hull's batch: the grating under his feet and the wheel's standard, with the barrel of the
+// wheel ropes at its foot (the wheel itself turns: buildWheel). About 120 triangles.
+function buildWheelStand(B, G, K) {
+  const L = G.lift || 0, sole = 0.78 + L - HELM.footDown, z = HELM.capZ, W = WHEEL, zr = z + W.ahead, zs = zr + W.standard, hub = sole + W.hub;
+  B.tag('helmgrating');
+  const gz0 = z - W.grate[0], gz1 = zr - 0.08, bot = 0.57 + L, gx = HELM.footX, n = 6;
+  B.box(2 * gx, sole - bot - 0.015, gz1 - gz0, col(K, 'margin'), 0, (sole - 0.015 + bot) / 2, (gz0 + gz1) / 2);   // the frame (under the slats)
+  for (let i = 0; i < n; i++) B.box(2 * gx, 0.015, (gz1 - gz0) / n - 0.018, col(K, 'trim'), 0, sole - 0.0075, gz0 + (i + 0.5) * (gz1 - gz0) / n);   // the slats
+  B.tag('helmwheel');
+  const floor = 0.672 + L;   // (the cockpit's sole, cockpits.js: 4 cm under the grating's top)
+  B.box(0.16, hub - floor, 0.14, col(K, 'trim'), 0, (hub + floor) / 2 - 0.02, zs);                             // the standard, up to the hub
+  B.box(0.62, sole + 0.34 - floor, 0.36, col(K, 'trim'), 0, (sole + 0.34 + floor) / 2, zs + 0.1);               // the barrel's box at its foot
+  B.box(0.66, 0.04, 0.4, col(K, 'dark'), 0, sole + 0.35, zs + 0.1);                                            // its lid
+  B.box(0.08, 0.08, W.standard + 0.06, col(K, 'dark'), 0, hub, zr + (W.standard + 0.06) / 2 - 0.02);         // the wheel's axle in its bearing
+  B.box(0.2, 0.12, 0.12, col(K, 'dark'), 0, hub + 0.06, zs);                                                   // the bearing's cap
+  return B;
+}
+
+/**
+ * The ships' wheel (the part that turns), its hub at the origin and its rim in the x-y plane facing aft, into the batch B (ship.js
+ * puts it in the rudder's mesh under a translation to model.helmWheel's hub, on a bone of its own that turns it about z: one
+ * draw call for the rudder and the wheel). K: ship.js KIT. Returns B (about 260 triangles more).
+ */
+export function buildWheel(G, K, B = K.makeBatch()) {
+  const { V } = K, W = WHEEL, r = G.wheel.r, wood = col(K, 'trim'), brass = (K.C && K.C.brass) || '#c8a24a';
+  B.tag('helmwheel');
+  for (let k = 0; k < 16; k++) {   // the rim: sixteen straight felloes (as a torus would, at a fraction of the triangles)
+    const a0 = k * Math.PI / 8, a1 = (k + 1) * Math.PI / 8;
+    B.rod(V(r * Math.sin(a0), r * Math.cos(a0), 0), V(r * Math.sin(a1), r * Math.cos(a1), 0), W.rimW, W.rimW, wood, 5);
+  }
+  for (let k = 0; k < W.spokes; k++) {   // the spokes, through the rim to their turned handles
+    const a = k * 2 * Math.PI / W.spokes, sx = Math.sin(a), sy = Math.cos(a);
+    B.rod(V(0.07 * sx, 0.07 * sy, 0), V((r - 0.02) * sx, (r - 0.02) * sy, 0), 0.024, 0.018, wood, 4);
+    B.rod(V((r + 0.02) * sx, (r + 0.02) * sy, 0), V((r + W.handle) * sx, (r + W.handle) * sy, 0), 0.026, 0.016, wood, 4);
+  }
+  B.rod(V(0, 0, -0.05), V(0, 0, 0.1), 0.085, 0.085, brass, 8, true);                     // the brass hub
+  B.box(0.04, 0.03, 0.03, brass, 0, r + 0.01, -0.03);                                     // the king spoke's mark, on the rim's top when she steers straight
+  return B;
+}
+
+const _gp = { x: 0, y: 0 };
+/** Where a hand holds the wheel (side +1 the left hand, -1 the right), in the wheel's parent's space (the boat), into out. */
+export function wheelGrip(model, side, out) {
+  const H = model.helmWheel, a = (H.turn > WHEEL.slide ? WHEEL.slide : H.turn < -WHEEL.slide ? -WHEEL.slide : H.turn) - side * WHEEL.grip;
+  _gp.x = -(H.r - 0.01) * Math.sin(a); _gp.y = (H.r - 0.01) * Math.cos(a);   // (rotation.z = turn: the top goes to -x, to starboard)
+  return out.set(H.x + _gp.x, H.y + _gp.y, H.z - WHEEL.rimW);
+}
+/** Both hands' points on the wheel in the world (player.js, crew.js: the animator's S.wheelL and S.wheelR). */
+export function wheelGrips(model, outL, outR) {
+  const par = model.root;
+  wheelGrip(model, 1, outL); wheelGrip(model, -1, outR);
+  if (par) { par.updateWorldMatrix(true, false); outL.applyMatrix4(par.matrixWorld); outR.applyMatrix4(par.matrixWorld); }
+  return outL;
+}
+
 /** Set the helm's numbers on a boat model (ocean.js and player.js read them). Returns the model. */
 export function fitHelm(model, G) {
   model.capMin = HELM.capMin;
   model.capLean = 0;
+  const wheel = isWheelHelm(G), sailor = model.captain && model.captain.children[0];
+  if (sailor) sailor.position.set(0, wheel ? WHEEL_ROOT_Y : -0.42, 0);   // standing at the wheel, his feet on the grating; else seated (ship.js)
+  if (wheel) {   // ship.js adds the wheel (model.helmWheel.obj: the rudder's skinned mesh) and turns it; ocean.js leaves him in the middle and upright
+    const y = 0.78 + (G.lift || 0) - HELM.footDown + WHEEL.hub;
+    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null };
+    model.capMax = 0; model.capDuck = false; model.helmGrip = HELM.grip;
+    return model;
+  }
+  model.helmWheel = null;
   const S = G && G.small ? HELM.small[G.small] : null;
   if (S) {
     model.capMax = S.cap;

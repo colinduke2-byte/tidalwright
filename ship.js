@@ -3,7 +3,7 @@
 // Boat space: +z bow, +x port, y up, waterline y = 0. Nothing here changes how she sails.
 import * as THREE from 'three';
 import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
-import { buildCharacter, buildCharacterSteps, poseSeated } from './character.js';
+import { buildCharacter, buildCharacterSteps, poseSeated, poseAtWheel } from './character.js';
 import { audio } from './audio.js';
 import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
 import * as JUNKS from './junk.js';              // the junk-rigged trader's own builders and her battened sails (docs/BOATS.md, fleet wave 2)
@@ -18,7 +18,7 @@ import * as BARQUES from './barque.js';   // the four-masted barque: her numbers
 import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import * as RIGS from './rigging.js';            // running rigging: halyards, lifts, hoops, coils, blocks, the ensign's halyard (Phase 8)
-import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
+import { buildHelmSeat, fitHelm, buildWheel, WHEEL, wheelGrips } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
 import * as HULLS from './hulls.js';               // each keelboat's hull character: bow, stern, wales, keel, rudder, paint (Phase 8 boat wave)
 import { PATINA_GLSL, patinaUniform, setHullAge } from './patina.js';   // wear on the hull by shader: seams, grime, weed, rust, scuffs
 
@@ -3516,16 +3516,17 @@ function buildRudderTier(TB, G, lv) {
   if (lv < 2) return;
   const kk = G.rudderK || G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk - (G.lift || 0), zc = rudderZc(G, kk, 1.45, 0.3 - 0.08 * 0.45), yb = yc - H / 2, best = lv > 2;
   for (const u of [0.3, 0, -0.3]) TB.box(0.092, 0.04, W + 0.03, BRONZE, 0, yc + H * u, zc);
-  TB.box(0.1, 0.036, 0.13, C.brass, 0, 0.088, -0.02);                                                   // a cap on the rudder head
-  for (const u of best ? [0.1, 0.36, 0.62] : [0.1, 0.5]) TB.geo(new THREE.CylinderGeometry(0.045 - 0.012 * u, 0.046 - 0.012 * u, 0.045, 8), best ? BRONZE : C.brass, TB.at(0, 0.02 + 0.08 * u, 1.22 * u, Math.PI / 2 - 0.065, 0, 0));
+  TB.box(0.1, 0.036, 0.13, C.brass, 0, G.wheel ? 0.018 : 0.088, G.wheel ? 0 : -0.02);                        // a cap on the rudder head (a ship's: on her quadrant's boss)
+  if (!G.wheel) for (const u of best ? [0.1, 0.36, 0.62] : [0.1, 0.5]) TB.geo(new THREE.CylinderGeometry(0.045 - 0.012 * u, 0.046 - 0.012 * u, 0.045, 8), best ? BRONZE : C.brass, TB.at(0, 0.02 + 0.08 * u, 1.22 * u, Math.PI / 2 - 0.065, 0, 0));
   if (best) {
     if (!G.rudderK) plate(TB, [[zc + W / 2 - 0.01, yb + 0.03], [zc + W / 2 + 0.17, yb + 0.03], [zc + W / 2 - 0.01, yb + 0.55 * kk]], 0.06, C.bottom);   // the balance ahead of the post (none on a rudder hung on a keel)
     plate(TB, [[zc - W / 2 + 0.01, yb + H - 0.06], [zc - W / 2 + 0.01, yb + 0.05], [zc - W / 2 - 0.15, yc - 0.1 * kk]], 0.05, C.bottom);   // a fuller trailing edge
     TB.box(0.16, 0.04, W + (G.rudderK ? 0.03 : 0.36), BRONZE, 0, yb - 0.005, zc + (G.rudderK ? 0 : 0.01));   // (the shoe under the foot; under the balance where there is one)
-    TB.rod(V(0, 0.112, 0.5), V(0, 0.136, 1.16), 0.013, 0.011, C.trim, 5, true); TB.geo(new THREE.SphereGeometry(0.022, 6, 4), C.brass, TB.at(0, 0.112, 0.5));   // the tiller extension, stowed along the tiller
+    if (!G.wheel) { TB.rod(V(0, 0.112, 0.5), V(0, 0.136, 1.16), 0.013, 0.011, C.trim, 5, true); TB.geo(new THREE.SphereGeometry(0.022, 6, 4), C.brass, TB.at(0, 0.112, 0.5)); }   // the tiller extension, stowed along the tiller
   }
 }
 
+const _wr = new THREE.Vector3(), _wq = new THREE.Quaternion(), _YAX = new THREE.Vector3(0, 1, 0), _ZAX = new THREE.Vector3(0, 0, 1);
 const disposeTree = (o) => o.traverse((c) => { if (c.geometry) c.geometry.dispose(); });
 const _proxy = { rotation: null, scale: null, position: { x: 0, y: BOOM_Y, z: MAST_Z } };
 /**
@@ -3776,8 +3777,12 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : SMALL[G.small].tillerY ?? 0.52, STERN_Z); smallTiller(TB, G, up);
       if (SMALL[G.small].tillerAt) { model.tiller.position.fromArray(SMALL[G.small].tillerAt); model.helmGrip = FJORD.HELM_GRIP; } }   // (the fjord boat's side rudder: the tiller's frame stands on its stock)
     else {
+    if (G.wheel) {   // a ship steered from the wheel (helmseats.js): a quadrant on the rudder head where the tiller was, for the wheel ropes
+      TB.box(0.16, 0.2, 0.16, C.trim, 0, -0.1, 0); TB.geo(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 8, 1, false, -0.6, 1.2), C.trim, TB.at(0, -0.12, 0));
+      TB.rod(V(0, -0.095, 0), V(0, -0.095, 0.5), 0.035, 0.03, C.metal, 4); TB.box(0.06, 0.07, 0.06, C.metal, 0, -0.07, 0);
+    } else {
     TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
-    TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
+    TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02); }
     if (G.cat) { model.tiller.position.z += 0.3; X.rudders = FLEET.buildCatRudders(G, KIT, M.tiller, add, up.rudder | 0); far += X.rudders.triangles; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)
     if (G.junk) JUNKS.buildJunkRudder(TB, G, KIT, up.rudder | 0); else {   // (her big rudder hangs abaft her transom)
@@ -3788,7 +3793,24 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (ly) TB.rod(V(0, -0.2, -0.02), V(0, -1.215 - ly + (G.post || 0), 0.3 + 0.14), 0.07, 0.07, C.trim, 6);   // her rudder stock, down through the counter
     buildRudderTier(TB, G, up.rudder | 0);
     } } }
-    model.tiller.add(TB.mesh(M.tiller)); far += TB.triangles;
+    X.wheel = null;
+    if (model.helmWheel) {   // the ships' wheel (helmseats.js) in the rudder's mesh, on a bone of its own that shapeExtraRig turns
+      const H = model.helmWheel, tp = model.tiller.position, n0 = TB.triangles * 3;
+      TB.xform(new THREE.Matrix4().makeTranslation(H.x - tp.x, H.y - tp.y, H.z - tp.z)); buildWheel(G, KIT, TB); TB.xform(null);
+      const mesh = TB.mesh(M.tiller), g = mesh.geometry, n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { si[i * 4] = i < n0 ? 0 : 1; sw[i * 4] = 1; }
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      const sk = new THREE.SkinnedMesh(g, M.tiller), bones = [new THREE.Bone(), new THREE.Bone()]; sk.name = 'ship-wheel'; sk.userData.parts = mesh.userData.parts;
+      sk.castShadow = mesh.castShadow; sk.receiveShadow = mesh.receiveShadow;
+      bones[1].position.set(H.x - tp.x, H.y - tp.y, H.z - tp.z);
+      for (const b of bones) sk.add(b);
+      sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones)); sk.frustumCulled = false;   // (the bone moves the wheel off the rudder's bounds)
+      model.tiller.add(sk); H.obj = sk; X.wheel = { bone: bones[1], rest: bones[1].position.clone() };
+    } else model.tiller.add(TB.mesh(M.tiller));
+    far += TB.triangles;
+    { const rig = model.captain.children[0] && model.captain.children[0].userData.rig;   // the helmsman as he is until the animator has him: standing at her wheel, or seated again
+      if (rig && model.helmWheel) { root.updateMatrixWorld(true); poseAtWheel(rig, wheelGrips(model, new THREE.Vector3(), _wr), _wr); rig.atWheel = true; }
+      else if (rig && rig.atWheel) { poseSeated(rig); rig.atWheel = false; } }
 
     // Lights: lantern glass, masthead lights, portholes, and the lit parts of upgrades, all on the lantern's material.
     const LB = makeBatch();
@@ -3968,6 +3990,10 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
   if (X.flagEm) model.ensign.material.emissive.copy(X.flagEm).multiplyScalar(flagGlow(glow));
   if (!X.tier) return;
   if (X.rudders) for (const r of X.rudders) r.rotation.y = model.tiller.rotation.y;   // the catamaran's two rudders and the yacht's turn with the tiller
+  if (X.wheel) {   // a ship's wheel turns with her rudder (helmseats.js): its bone takes the tiller frame's turn back off, then turns about z
+    const th = model.tiller.rotation.y, a = th * WHEEL.ratio, b = X.wheel.bone; model.helmWheel.turn = a;
+    b.position.copy(X.wheel.rest).applyAxisAngle(_YAX, -th); b.quaternion.setFromAxisAngle(_YAX, -th).multiply(_wq.setFromAxisAngle(_ZAX, a));
+  }
   const hs = st.hoist, hoist = hs * hs * (3 - 2 * hs), awa = st.awa, aws = st.aws, A = Math.abs(awa), windward = awa >= 0 ? 1 : -1;
   const gust = clamp(aws / 7, 0.4, 1.3), kf = Math.min(1, dt * 5), wxl = -Math.sin(awa), wzl = -Math.cos(awa), far = st.far;
   const R = X.ropes; if (R.mesh.visible !== !far) R.mesh.visible = !far;
