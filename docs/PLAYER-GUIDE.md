@@ -71,7 +71,9 @@ with the quay, the chandlery, the job board and the shipwright.
 - **Beachcombing.** After a storm, walk the wrack line. "E pick up ..." takes a find. Sell finds in the Shore tab.
 - **Palms.** "E shake the palm" for coconuts.
 - **Campfires.** On a beach from 17:00 the prompt reads "E gather driftwood for a fire". Two pieces of driftwood make a
-  fire. At the fire: "E cook a fish", "E listen to a story by the fire" or "E sleep by the fire".
+  fire. "E sit by the fire" opens the cook panel. Its "By the fire" tab has the night's story (one a night), sleep till
+  morning, and a Cook button for each fish in your bag. The camp fire on Driftwood Key works the same way: "E cook at home"
+  (or "E cook at the campfire" before the kitchen is built) opens the panel.
 - **Floating debris and frenzies.** Logs and fish frenzies show on the water as you sail. Sail up to them.
   The first time you see a log or a frenzy, a message names it and gives a bearing (this was already in the game).
 

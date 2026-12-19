@@ -81,7 +81,7 @@ const fishOf = (id, speciesId, name, weight) => ({ id, speciesId, name, weight, 
 {
   const G = game({ hour: 21 }); beach(G);
   G.state.g.bag.push(fishOf(501, 'atlmackerel', 'Atlantic mackerel', 0.6), fishOf(502, 'yellowgoatfish', 'Yellow goatfish', 0.4));
-  G.player.prompt = ''; G.player.onNear(); ok(G.player.prompt === 'E cook at the campfire', 'the beach fire prompt leads to the cook panel', G.player.prompt);
+  G.player.prompt = ''; G.player.onNear(); ok(G.player.prompt === 'E sit by the fire', 'the beach fire prompt leads to the cook panel', G.player.prompt);
   ok(G.pressE() === 'activities' && G.cooking.isOpen && G.state.g.bag.length === 2, 'E at a beach fire opens the cook panel and eats nothing');
   const t = panelText();
   ok(/data-act="fire-story"/.test(t) && /data-act="fire-sleep"/.test(t), 'with fish in the bag the story and sleep are both on offer');
