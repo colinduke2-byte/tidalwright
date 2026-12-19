@@ -321,11 +321,13 @@ export function shadowNear(im, o = {}) {
 /**
  * @param {THREE.InstancedMesh} im  a static instanced set (its matrices are not changed elsewhere; shadowNear copies them first)
  * @param {THREE.BufferGeometry} lodGeo  the far geometry
- * @param {object} o  nearD: full geometry within this distance (m, on the ground plane); move: re-pack after the focus moved this far
+ * @param {object} o  nearD: full geometry within this distance (m, on the ground plane); move: re-pack after the focus moved this far;
+ *                   farD: past this distance the instance is not drawn at all (default: always drawn; small ground plants on the
+ *                   big islands, which no screen resolves past a few hundred metres)
  * @returns {{ mesh, update(focus), hide(bool), stats }}  add `mesh` beside `im`; hide() replaces setting im.visible
  */
 export function lodSplit(im, lodGeo, o = {}) {
-  const n = im.count, nearD = o.nearD ?? 170, move = o.move ?? 12, D2 = nearD * nearD;
+  const n = im.count, nearD = o.nearD ?? 170, move = o.move ?? 12, D2 = nearD * nearD, F2 = (o.farD ?? Infinity) ** 2;
   const srcM = Float32Array.from(im.instanceMatrix.array.subarray(0, n * 16));
   const srcC = im.instanceColor ? Float32Array.from(im.instanceColor.array.subarray(0, n * 3)) : null;
   const mesh = new THREE.InstancedMesh(lodGeo, im.material, n);
@@ -346,7 +348,8 @@ export function lodSplit(im, lodGeo, o = {}) {
     lx = focus.x; lz = focus.z;
     let a = 0, b = 0;
     for (let i = 0; i < n; i++) {
-      const q = i * 16, rx = srcM[q + 12] - lx, rz = srcM[q + 14] - lz, near = rx * rx + rz * rz < D2;
+      const q = i * 16, rx = srcM[q + 12] - lx, rz = srcM[q + 14] - lz, d2 = rx * rx + rz * rz, near = d2 < D2;
+      if (!near && d2 > F2) continue;
       const dm = near ? nm : fm, d = (near ? a : b) * 16;
       for (let j = 0; j < 16; j++) dm[d + j] = srcM[q + j];
       if (srcC) { const dc = near ? nc : fc, e = (near ? a : b) * 3, c = i * 3; dc[e] = srcC[c]; dc[e + 1] = srcC[c + 1]; dc[e + 2] = srcC[c + 2]; }

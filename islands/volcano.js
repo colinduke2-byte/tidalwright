@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
-import { emberShape, emberBuild } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
+import { emberShape, emberBuild, nearestTrail, TRAIL_W, LAKE } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Phase 8 (landforms): Fern fall and Shingle run
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';
 
@@ -228,6 +228,7 @@ export function* build(I, ctx) {
     ...P.coves.map((c, i) => { const R = P.coast(Math.cos(c.th), Math.sin(c.th), c.th); return { name: i ? 'Black sand cove' : 'Ember beach', x: I.x + Math.sin(c.th) * R, y: 0.5, z: I.z + Math.cos(c.th) * R }; }));
   K.anchors.vent = { x: vx, y: vy, z: vz };
   yield* emberBuild(K);   // islands-extra/emberpeak.js
+  if (K.shape.ember) K.floraClear = (x, z, r) => nearestTrail(K.shape.ember, x, z).d < TRAIL_W + 1.3 + r || Math.hypot(x - I.x, z - I.z) < LAKE.r + 4 + r;   // flora.js: off the trail and the lake shore
   yield* streamsBuild(K);  // streams.js
   yield* rockPools(K, LAND.pools);
   settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground

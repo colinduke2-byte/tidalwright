@@ -168,6 +168,7 @@ export const MODULES = {
   'flags.js': ['global'],
   'fleet.js': ['global'],
   'flora.js': ['global', 'works on the island record handed to it; the Key clear list (:350) is home'],
+  'flora-cold.js': ['global', 'plant models only (the cold north\'s birch, heather, crowberry, thrift, bog cotton, lichen), registered in shore.js\'s library; flora.js LAYERS places them by island id'],
   'fly-rules.js': ['global'],
   'focuspause-rules.js': ['global'],
   'focuspause.js': ['global'],
