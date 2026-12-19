@@ -153,7 +153,7 @@ export const PLACE = {
   ketch:     { chair: [0, -0.75, 0], hauler: [5.3, -1], storm: [1.35, 2.9, 'deck'], chart: [-0.6, 0.3, 2.3], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
   yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0.11, 0.21, 0.62, 'fwd'] },
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
-  barque:    { chair: [0, -0.75, 0], hauler: [25.9, -1], storm: [2.6, 21.0, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.6, 26.6], casks: [[-2.4, 22.4, Math.PI / 2], [-3.6, 22.4, Math.PI / 2]] },   // (the barque: her waist, about the boat's hatch abaft the mainmast; two cask racks)
+  barque:    { chair: [0, -0.75, 0], hauler: [25.9, -1], storm: [2.6, 21.0, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.6, 26.6], casks: [[-2.45, 22.4, Math.PI / 2], [-3.5, 22.4, Math.PI / 2]] },   // (the barque: her waist, about the boat's hatch abaft the mainmast; two cask racks)
   outrigger: { casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
   fjordboat: { bait: [0, 1.52], casks: [0.1, 0.56, 0] },   // (the fjord boat: on her floorboards, the tub forward of the mast thwart, the casks between it and the rowers' thwart)
   brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.4, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.7, 6.0], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)

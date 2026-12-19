@@ -33,7 +33,7 @@ performance.now = () => clockMs;
 // Pinned on main at cec246d, before the fix.
 const PIN = {
   home: { critters: 'fd5e5db75f37', sharks: '2d1007a23cd8', schools: 'd5e74bc5998b' },
-  coral: { critters: 'bc93d2f7df3d', sharks: '58e8a736bd5f', schools: '43162e41f972', life: '0f8a6bd47d00', rod: 'dc5bbc259b12' },
+  coral: { critters: 'bc93d2f7df3d', sharks: '58e8a736bd5f', schools: '43162e41f972', life: '0f8a6bd47d00', rod: '46d7eb2f4824' }   // rod: Phase 14 trade2 made three coral fish aquarium fish (hand net only),
 };
 
 // schools.js draws its foam on a canvas: a do-nothing 2D context is enough here (nothing is rendered)
