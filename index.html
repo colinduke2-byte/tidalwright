@@ -354,7 +354,8 @@ const encounters = createEncounters({ scene, world, ocean, camera, player, boat,
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 window.__twChart = createWorldChart({ state, map, boat, player, journal, cruiseSpeed: () => voyage.cruiseSpeed(), forecast: (v) => weather.forecast(v),
-  storesAboard: () => { const w = voyage.stores.view(); return w ? { food: Math.floor(w.food * 10) / 10, water: Math.floor(w.water * 10) / 10, crew: w.crew } : null; } });   // 3.3: what the voyage carries (null off a voyage)   // the world chart: a World button on the map, the Voyages journal page (worldchart.js)
+  storesAboard: () => { const w = voyage.stores.view(); return w ? { food: Math.floor(w.food * 10) / 10, water: Math.floor(w.water * 10) / 10, crew: w.crew } : null; },
+  hostSeed: () => { try { const s = net.mode === 'guest' && net.hostPresence ? net.hostPresence()?.w?.vs : null; return Number.isFinite(s) ? s : null; } catch (e) { return null; } } });   // 3.3: what the voyage carries (null off a voyage); hostSeed: a guest forecasts with the host's voyage (w.vs, voyage.js)   // the world chart: a World button on the map, the Voyages journal page (worldchart.js)
 addChartsTab(market, state);   // Charts tab in the market (charts.js)
 createStarNav({ state, stars, journal, camera, uiOpen: panelOpen });   // star charts in the journal, constellation overlay and sextant reading (K)
 const compass = createCompass({ camera, boat, player, ocean, state, map,

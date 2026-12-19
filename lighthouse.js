@@ -30,6 +30,7 @@ import * as CAYS from './islands/cays.js';
 import { WRECKS } from './zones.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 
 CAYS.hooks.tower = true;   // this module draws the tower (see the header)
 
@@ -499,10 +500,13 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
     if (!has('log')) { ui.toast('The door is rusted shut', 'The keeper must have kept a key somewhere. Her cottage is right there.'); return; }
     L().door = 1; doorAnim = 0.001; ui.toast('The keeper\'s key turns, with a fight', 'The door groans open. The stair goes up into the dark.'); save();
   }
+  // A guest's find goes to the host first: when the request does not go (net.js gives 0 and says why, the guest's last requests are
+  // unanswered), nothing is kept here either, so the part stays where it lies and the fish or the coins stay the guest's.
+  const toHost = (id) => !isGuest() || !net.request || !!net.request('lh', { p: id });
   function takePart(id) {
     const g = L(); if (has(id)) return;
+    if (id !== 'log' && !toHost(id)) return;
     g.p[id] = id === 'log' ? 2 : 1;
-    if (id !== 'log' && isGuest() && net.request) net.request('lh', { p: id });
     if (pickMesh[id]) pickMesh[id].visible = false;
     if (id === 'log') {
       ui.card('The keeper\'s log', LAST_ENTRY, 'The key to the tower door is tied inside the cover. The pages name what the light is missing: your map now marks where to look, and your journal keeps the log under The lighthouse.');
@@ -518,13 +522,15 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
     const fish = (state.g.bag || []).filter((f) => !f.loot).sort((a, b) => a.weight - b.weight);
     let kg = 0; const ids = []; for (const f of fish) { if (kg >= 6) break; ids.push(f.id); kg += f.weight; }
     if (kg < 6) { ui.toast('Not enough fish to render', `The try-pot needs about 6 kg of fish from your bag; you have ${Math.round(kg * 10) / 10} kg. The market also sells lamp oil.`, true); return; }
-    state.removeFish(ids); L().p.oil = 1; if (isGuest() && net.request) net.request('lh', { p: 'oil' });
+    if (!toHost('oil')) return;
+    state.removeFish(ids); L().p.oil = 1;
     ui.toast('You render a can of lamp oil', `${ids.length} fish, about ${Math.round(kg)} kg, went into the try-pot. It smells terrible.`); save();
   }
   function buyOil() {
     if (has('oil')) return { ok: false, reason: 'You already have a can of lamp oil.' };
     if (state.g.money < OIL_PRICE) return { ok: false, reason: `Not enough money: lamp oil costs ${OIL_PRICE} coins and you have ${state.g.money}.` };
-    state.addMoney(-OIL_PRICE); L().p.oil = 1; if (isGuest() && net.request) net.request('lh', { p: 'oil' }); save();
+    if (!toHost('oil')) return { ok: false, reason: REQ_FULL };
+    state.addMoney(-OIL_PRICE); L().p.oil = 1; save();
     return { ok: true };
   }
   function lampLabel() {

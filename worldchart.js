@@ -45,7 +45,7 @@ ${ROOT} .twwc-log { overflow-y: auto; min-height: 3em; }
 ${UI_BASE_CSS(ROOT)}
 `;
 
-export function createWorldChart({ state, map = null, boat = null, player = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, forecast = null, storesAboard = () => null, canOpen = () => true } = {}) {
+export function createWorldChart({ state, map = null, boat = null, player = null, journal = null, packages = [], cruiseSpeed = () => CRUISE_MS, forecast = null, storesAboard = () => null, canOpen = () => true, hostSeed = () => null } = {}) {
   // Region 0 is described from the map (its bounds and the islands you have found), so this module need not import the home package or atlas.js.
   // Phase 13 (3.1): away from home the map is another region's chart, so its found islands are not home's. There the home harbours are
   // the home package's harbours (its approaches: Driftwood Key and Gullhaven), then its other islands that the save's home fog
@@ -141,8 +141,8 @@ export function createWorldChart({ state, map = null, boat = null, player = null
     const st = p.aboard ? (p.enough ? `<dd class="good">Enough aboard (${p.aboard.food} food, ${p.aboard.water} water)</dd>` : `<dd class="warn">Short by ${p.short.food} food and ${p.short.water} water crew-days</dd>`) : '<dd>What you carry is not tracked yet</dd>';
     let fc = null;
     if (typeof forecast === 'function') {   // the fronts are a pure function of the voyage: worked out again only when the place, the harbour or the hour changes
-      const m = you(), k = `${p.dest.key}|${Math.round(m.x / 500)}|${Math.round(m.z / 500)}|${state.g.day}|${Math.floor((state.g.time || 0) / 600)}`;
-      if (fcCache.k !== k) { let t = null; try { t = forecastLine(forecast(forecastVoyage(state.g, m, p.dest))); } catch (e) { t = null; } fcCache = { k, t }; }
+      const m = you(), hs = hostSeed(), k = `${p.dest.key}|${Math.round(m.x / 500)}|${Math.round(m.z / 500)}|${state.g.day}|${Math.floor((state.g.time || 0) / 600)}|${state.g.voyage ? state.g.voyage.seed : hs}`;
+      if (fcCache.k !== k) { let t = null; try { t = forecastLine(forecast(forecastVoyage(state.g, m, p.dest, hs))); } catch (e) { t = null; } fcCache = { k, t }; }
       fc = fcCache.t;
     }
     planEl.innerHTML = `<p class="twwc-big">${p.dest.name}</p><dl>

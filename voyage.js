@@ -48,10 +48,10 @@
 import POLARS from './voyage-polars.json' with { type: 'json' };
 import { PASSAGE, polar, cruise, watchHeading, advance, landDistance, shoalAlong, interrupt, cleanWatch, wrapPi, isLandfall } from './voyage-rules.js';
 import { islands as regionIslands, REGION } from './region.js';
-import { ensureChart, openLeg, reopenLeg, gameSecond } from './worldchart-rules.js';
+import { ensureChart, openLeg, reopenLeg, gameSecond, voyageSeed } from './worldchart-rules.js';
 import { DAY_SECONDS } from './state.js';
 import { onShift, ORIGIN } from './origin.js';
-import { STORES, DAY, voyageStores, cleanStores, capacity, provision, consume, daysLeft, storesLevel, stowCatch, stepMorale, rationFrom,
+import { STORES, DAY, voyageStores, cleanStores, capacity, provision, consume, daysLeft, storesLevel, stowCatch, stepMorale, rationFrom, guestsAboard,
   DR, cleanDr, drStep, drFix, drError } from './stores-rules.js';
 import { litresFor } from './modes.js';
 import { nowOf } from './cooking.js';
@@ -183,7 +183,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     run.p.x = boat.position.x; run.p.z = boat.position.z; run.p.v = W.v || Math.max(0, boat.speed);
     run.sigma0 = sigmaAt(run.p.x, run.p.z); run.crew = new Set(nearPeers()); run.hit0 = damage ? damage.lastHit : null;   // the fleet: who sails with her
     run.enc0 = new Set(encounters && encounters.active ? encounters.active : []);   // a new one ends the watch
-    if (!state.g.voyage) { state.g.voyage = { from: REGION.id, to: null, seed: (state.g.day * 7919 + Math.floor(state.g.time)) >>> 0, day0: state.g.day, stores: null, legKm: 0 }; W.made = true; }
+    if (!state.g.voyage) { state.g.voyage = { from: REGION.id, to: null, seed: voyageSeed(state.g.day, state.g.time), day0: state.g.day, stores: null, legKm: 0 }; W.made = true; }
     state.g.voyage.watch = W;
     syncWeather();   // route fronts and the swell, when the voyage has a destination
     run.stores0 = S.level(); { const w = S.view(); run.st0 = w ? { food: w.food, water: w.water } : null; }   // the leg's log notes the stores used
@@ -252,7 +252,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
       v.watch.made = false; v.from = was;
       const L = openLeg(ensureChart(g)); if (L && run.on && run.W.leg && L.vid == null) L.vid = voyageId(v);   // (its leg is the voyage's)
     } else {
-      v = g.voyage = { from: was, to: null, seed: (g.day * 7919 + Math.floor(g.time)) >>> 0, day0: g.day, stores: null, legKm: 0 };
+      v = g.voyage = { from: was, to: null, seed: voyageSeed(g.day, g.time), day0: g.day, stores: null, legKm: 0 };
     }
     if (toRg) v.to = toRg;
     if (dest && !isXZ(v.dest)) v.dest = dest;
@@ -340,6 +340,12 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (!s || s.host) { if (w.vy) delete w.vy; return; }
     const f = Math.round(s.food * 100) / 100, wa = Math.round(s.water * 100) / 100, o = w.vy;
     if (!o || o.f !== f || o.w !== wa || o.n !== s.crew || o.lv !== s.level) w.vy = { f, w: wa, n: s.crew, lv: s.level };
+  }
+  /** The host's voyage seed for the guests (w.vs): a guest's planner forecasts with it (worldchart.js hostSeed), as the host's does. */
+  function publishSeed() {
+    if (!w || typeof w !== 'object') return;
+    const v = isHost() ? state.g.voyage : null, sd = v && Number.isFinite(v.seed) ? v.seed >>> 0 : null;
+    if (sd == null) { if (w.vs !== undefined) delete w.vs; } else if (w.vs !== sd) w.vs = sd;
   }
   function publishWatch() {
     if (!w || typeof w !== 'object') return;
@@ -479,7 +485,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); publishStores(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { lifecycle(); S.update(); lifecycleAfterStores(); landfallCheck(dt); guestStep(); hostAsk(dt || 0); publishWatch(); publishStores(); publishSeed(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
     join, joinable, agree, get asking() { return ask ? { id: ask.id, left: ask.left, ok: [...ask.ok] } : null; }, get fleet() { return { crew: [...run.crew], pending: G.pending, hostOn: G.hostOn }; },
     syncWeather, destination, landfall,
@@ -502,7 +508,9 @@ export function createStores({ state, boat, player = null, yard = null, modes = 
   const V = () => { const v = state.g && state.g.voyage; return v && typeof v === 'object' && !(v.watch && v.watch.made) ? v : null; };
   const up = (k) => (yard && yard.record && yard.record.up && (!yard.shown || yard.shown === yard.record) ? yard.record.up[k] | 0 : 0);
   const hands = () => { try { const r = travel && travel.roster; return r && r.list ? r.list().length : 0; } catch (e) { return 0; } };
-  const crew = () => 1 + hands();
+  // the crew: you, your hands, and on the host the friends aboard her (a guest reads the host's count, w.vy.n)
+  const guests = () => { try { return net && net.mode === 'host' && net.peers ? guestsAboard(net.peers()) : 0; } catch (e) { return 0; } };
+  const crew = () => 1 + hands() + guests();
   const litres = () => { const m = M(); return m && Number.isFinite(m.capacity) ? m.capacity : litresFor(tierId()); };
   const cap = () => capacity({ boatId: tierId(), litres: litres(), holdLv: up('hold') });
   const sec = () => (state.g.day | 0) * DAY + (state.g.time || 0);
