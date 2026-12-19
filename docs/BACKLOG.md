@@ -4080,3 +4080,28 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+
+## Phase 14: spear feel (wip/p14-spearfeel)
+- Hold rolls: inside createSpearKit the coral-hiding constants (`HIDE_W ... HOLD = 2.8`) declared a second `HOLD`, which hid
+  the module's table of hold chances from rollShot. `HOLD[place]` was undefined, so on any fish of 1.5 kg or more that was
+  not stoned the hold chance was NaN: every gill, body and tail shot tore free whatever the dice (small fish set their own
+  chance and were fine), and a big fish never tore in a fight (its tear chance was NaN too). Renamed `HIDE_HOLD`. This is on
+  main as well (since 7dd5080, the coral hiding).
+- Tail shots: placement read the place from where the tip was when the fish first came within its radius plus pad(), which
+  is up to about 0.7 m short of a snapper's body, so rear quarter shots scored as tail shots. It now scores where the shaft is
+  drawn going in: the axis point nearest the shaft's line, moved back along the body by the shaft's run from the near flank
+  (or the back) to the axis, with the species' body width and depth. Straight behind is still a tail shot, straight ahead a
+  head shot, steeply from above a spine shot (or a tail shot when it crosses the tail). The aim ring (kit.preview) uses the
+  same code with the line through the fish's centre. Measured in node over 1158 throws (tests/spear/feel-node.mjs): no
+  mismatch with the drawn entry point but three right on a boundary.
+- Station snapper: a cleaner station's client fish had a spear radius of 0.3 times its real length, about half its drawn body
+  (it is drawn 3.2 times its real size, like a school snapper); it is now sealife's drawn radius (critters.js clientR).
+- tests/spear/snapper.mjs throws side on, then from the quarters (90, 120, 60 degrees), and checks that every hit outside the
+  tail is landed. Not run here (no browser in the cloud task): owed on a PC.
+- Curious grouper and batfish that follow the diver (critters.js createFollowers): left as they are, not spear targets, on
+  purpose. The grouper is a Nassau grouper, endangered and release-only in fight.js (ENDANGERED), and a follower can be a named
+  friend the diver builds trust with (createFollowers memory.trust); the batfish is an aquarium fish that only the hand net takes (fight.js `batfish` 'aquarium',
+  'h'), and player.js already keeps hand-net-only fish out of the spear's targets. The shaft passes through them unhit.
+- Not verified: the feel in the game (browser), and how far the real aim's lead (player.js solveAim) puts the shaft on a
+  swimming fish. The hit test is still a sphere round the fish's centre (player.js segDist with h.radius + pad), so a shot at
+  the drawn tip of a long fish's tail can pass by unhit; changing that is player.js's.
