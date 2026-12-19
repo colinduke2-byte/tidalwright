@@ -110,7 +110,9 @@ export function shape(I) {
     if (h < -2 && h > -12) { const L = local(x, z, _l); if (barE(L.u, L.v) > 0) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
     return out;
   }
-  return { height, color, toWorld: (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR], local: (x, z) => local(x, z, {}), barE };
+  const toWorld = (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR];
+  // toBar: world x, z of a place given in the bar's own frame (u along it, v across it from its wandering axis), as height() reads them
+  return { height, color, toWorld, toBar: (u, v) => toWorld(u, v + 22 * Math.sin(u / 190)), local: (x, z) => local(x, z, {}), barE };
 }
 
 /**
@@ -195,7 +197,7 @@ export function* build(I, ctx) {
     yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 160, 1500, H, (x, z, h) => (h < 1.2 || nearLight(x, z) ? null : { key: rng() < 0.7 ? 'shrubA' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
   }
   const upd = S.birds(K.group, 9, { x: lx, z: lz, y: ly + 22, r: 30, spread: 8 }, rng);
-  const [bx, bz] = shp.toWorld(BIRD_ROCK.u, BIRD_ROCK.v), upd2 = S.birds(K.group, 14, { x: bx, z: bz, y: 9, r: 12, spread: 5 }, rng);   // I-18: terns and noddies over the bird rock
+  const [bx, bz] = shp.toBar(BIRD_ROCK.u, BIRD_ROCK.v), upd2 = S.birds(K.group, 14, { x: bx, z: bz, y: 9, r: 12, spread: 5 }, rng);   // I-18: terns and noddies over the bird rock
   obstacles.push({ x: bx, z: bz, r: BIRD_ROCK.r * 0.7 });
   K.landmarks.push({ name: 'Bird rock', x: bx, y: BIRD_ROCK.h, z: bz });
   K.updaters.push((dt, t) => { upd(dt, t); upd2(dt, t); glow.visible = !hooks.tower && S.night() > 0.5; });
@@ -220,12 +222,14 @@ function* farOnly(I) {
   const shp = shape(I);
   const { lines } = yield* S.traceLines(shp.height, I, 360, 10);
   const [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6);
-  // I-11/I-18: as many far palms as each cay carries near (a third of them, at least one), in a clump on its crown
-  const palms = CAYS.flatMap((c) => { const n = Math.max(1, Math.round(c.palms / 3)); return Array.from({ length: n }, (_, k) => {
-    const a = k * 2.4, r = n > 1 ? 0.35 * Math.sqrt((k + 0.5) / n) : 0, [x, z] = shp.toWorld(c.u + Math.cos(a) * r * c.a, c.v + Math.sin(a) * r * c.b);
-    return { x, z, y: shp.height(x, z), s: 1 }; }); });
+  // I-11/I-18: as many far palms as each cay carries near, in a clump on its crown (and no default far fur, whose 36 palms stood
+  // round the rims where the near cays have none)
+  const palms = CAYS.flatMap((c) => { const n = c.palms; return Array.from({ length: n }, (_, k) => {
+    const a = k * 2.4, r = n > 1 ? 0.5 * Math.sqrt((k + 0.5) / n) : 0, [x, z] = shp.toBar(c.u + Math.cos(a) * r * c.a, c.v + Math.sin(a) * r * c.b);
+    return { x, z, y: shp.height(x, z), s: 1.6 + 0.5 * ((k * 0.618) % 1) }; }); });   // s: the near palms stand 8 to 16 m (farProps draws 6.5 m at 1)
   const site = { x: lx, z: lz, y: shp.height(lx, lz), cottage: { x: lx + 8.5, z: lz + 2 } }, fb = new S.Builder(4);
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
   const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
-  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm'), cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] });
+  const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
+  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] });
 }

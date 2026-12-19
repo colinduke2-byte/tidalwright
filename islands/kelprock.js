@@ -212,5 +212,5 @@ function* landmarksI16(K, shp, I, obstacles) {
 /** Far version: surf ring (the tiles draw the rock). */
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 150, 6));
-  return S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 10 }));
+  return S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 10, fur: false }));   // I-11: no far trees on a rock that grows none
 }
