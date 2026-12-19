@@ -3975,3 +3975,20 @@ them; a jump or fall into the water carries its speed under and slows over 0.15 
 Open: the pelvis still dips 9 cm in one frame at the wade-to-swim switch; going over the rail from the deck (Space) jerks the body;
 standing up from the helm swings the camera fast; a friend's copy climbs a ladder in three steps whatever its length (remote-players.js sends only u);
 a few rock pockets on the Key's shore (two rocks close together) still stop a swimmer coming ashore. Owed on Colin's PC: the feel of all of it.
+
+## Phase 14: feel (wip/p14-feel)
+
+Measured in the game (tests/feel/feel.mjs, one page, real frames where the HUD is concerned; tests/feel/feel-node.mjs for feel.js's rules):
+- The key strip and its E prompt are rebuilt every frame (were 5 times a second): reach to strip mean 206 ms, max 328 ms before, 91 ms after
+  (the rest is player.js's 0.15 s prompt refresh). The cast-off fill grows in 10 steps, not 3 or 4.
+- Swimming, the strip names the E prompt (board the boat, climb onto the dock): it named none before.
+- The helm view trails a hard turn by 12 degrees (22 before); a tap of the helm (3.7) and the swing after sitting down are unchanged.
+- feel.js (new): a jolt of the view when the hull strikes (camera.nudge, off with prefers-reduced-motion), coin clinks for money
+  in and out, a soft chime for a journal toast, an achievement and a skill's new title, and (last commit, its text awaits approval)
+  "The anchor is holding." as the anchor bites.
+  sfx.coins and sfx.chime peak at -25 and -23 dBFS (tests/audio/render.mjs --part=sfx).
+- Walking needed nothing: a step moves on the first or second frame, full speed in 3 frames, a stop in 3.
+- Left for others (seen, not changed): in Gullhaven the prompt can swap "E go into the Gull and Anchor" and "E talk to Treve" as
+  Treve walks by the door (one prompt priority, player.js); player.js refreshes the prompt every 0.15 s; no feedback when a reef is
+  tied in beyond the line on screen.
+- Owed on Colin's PC: listen to the coins and the chime at a normal volume, and the jolt and the helm view on a real screen.
