@@ -13,7 +13,7 @@
 // The islands/ contract: shape(I), build(I, ctx) (a generator), buildFar(I, ctx), and warm() (the stack's cliff faces share
 // Longfjord's gneiss strata material). Global kits only and the package's seabed: no home-bound module.
 import * as THREE from 'three';
-import { TAU, N, sm, mix } from '../../../islands/common.js';
+import { TAU, N, sm, mix, mulberry } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { cliffFaces, strataMaterial } from '../../../cliff-kit.js';
@@ -32,7 +32,21 @@ export function skerries(I) {
   const P = skerryPlan(I), W = I.wind ?? 0, gs = Math.sin(W), gc = Math.cos(W), lee = W + Math.PI;
   const islets = P.islets.map((q, i) => ({ ...q, i }));
   for (const q of islets) if (q.seals) q.ledge = { x: q.x + Math.sin(lee) * q.rad * 0.6, z: q.z + Math.cos(lee) * q.rad * 0.6, r: 13, y: 0.5, heading: lee };
-  return { ...P, islets, stack: islets[0], ledges: islets.filter((q) => q.ledge).map((q) => ({ ...q.ledge, islet: q.id })), W, gs, gc, lee, sd: (I.seed || 1) * 0.71 };
+  // p14 (I-09): each rock its own shape: the grain turned a little (the ice did not run dead straight), narrow or broad, the beds
+  // dipping one way (a long gentle back, a broken scarp), and a second hump on some. The seal rocks keep the old whaleback.
+  for (const q of islets) {
+    if (q.stack) continue;
+    const r = mulberry(((I.seed || 1) * 131 + q.i * 977) | 0);
+    q.turn = q.seals ? 0 : (r() - 0.5) * 0.9; q.w = q.seals ? 0.7 : mix(0.42, 0.78, r()); q.dip = q.seals ? 0 : mix(0.15, 0.4, r()) * (r() < 0.5 ? -1 : 1);
+    q.hump = q.seals || r() < 0.4 ? null : { a: mix(-0.6, 0.6, r()), t: mix(0.55, 0.85, r()) };
+  }
+  // Puffin Stack (I-09, I-12): its top tilts down away from the sea with a cleft across it, and a needle stands off its seaward foot
+  const st = islets[0], out = Math.atan2(st.x - I.x, st.z - I.z);
+  st.tilt = { x: Math.sin(out), z: Math.cos(out) };
+  st.needle = { x: st.x + Math.sin(out + 0.9) * st.rad * 1.22, z: st.z + Math.cos(out + 0.9) * st.rad * 1.22, r: 5.5, top: 19 };
+  const byId = Object.fromEntries(islets.map((q) => [q.id, q]));
+  const reefs = (P.reefs || []).map((R) => ({ ...R, A: byId[R.a], B: byId[R.b] })).filter((R) => R.A && R.B);
+  return { ...P, islets, reefs, stack: st, ledges: islets.filter((q) => q.ledge).map((q) => ({ ...q.ledge, islet: q.id })), W, gs, gc, lee, sd: (I.seed || 1) * 0.71 };
 }
 
 export function shape(I) {
@@ -42,16 +56,35 @@ export function shape(I) {
     const dx = x - q.x, dz = z - q.z;
     if (q.stack) {
       const th = Math.atan2(dx, dz), R = q.rad * 0.8 * (1 + 0.11 * N(Math.sin(th) * 2.2 + 4, Math.cos(th) * 2.2) + 0.05 * N(Math.sin(th) * 7, Math.cos(th) * 7 - 2)), d = Math.hypot(dx, dz) / R;
-      if (d < 1) return q.top * sm(1.0, 0.64, d) + 4 * Math.max(0, 1 - (d / 0.64) ** 2) + 1.5 * N(x * 0.15, z * 0.15) * sm(1, 0.7, d);
-      return -(d - 1) * R * 0.55 + 1.2 * N(x * 0.1, z * 0.1);   // the boulder apron round its foot
+      let h;
+      if (d < 1) {
+        // the wall rises from the waterline at once (I-12: no ground to walk up behind the cliff faces), rounding over at the top
+        const f = Math.min(1, (1 - d) / 0.36), wall = 1 - (1 - f) * (1 - f);
+        const along = (dx * q.tilt.x + dz * q.tilt.z) / R, lean = 3 * along - 1;   // the top: high over the sea, lower to landward
+        const cu = (dx * q.tilt.z - dz * q.tilt.x) / R - 0.12 + 0.15 * along, cleft = 5.5 * Math.exp(-cu * cu / 0.012) * sm(0.3, 0.9, f);   // a cleft across it
+        h = (q.top + lean) * wall + 4 * Math.max(0, 1 - (d / 0.64) ** 2) - cleft + 1.5 * N(x * 0.15, z * 0.15) * sm(1, 0.7, d);
+      } else h = -(d - 1) * R * 0.55 + 1.2 * N(x * 0.1, z * 0.1);   // the boulder apron round its foot
+      const nd = q.needle, e = Math.hypot(x - nd.x, z - nd.z) / nd.r;   // the needle: a sheer pillar off the seaward foot
+      if (e < 1.6) h = Math.max(h, e < 1 ? nd.top * Math.sqrt(1 - e * e * e) + 0.8 * N(x * 0.4, z * 0.4) : -(e - 1) * nd.r * 2);
+      return h;
     }
-    const al = -(dx * P.gs + dz * P.gc), ac = dx * P.gc - dz * P.gs;   // along the grain (> 0: the lee, down-ice) and across it
-    const ra = q.rad * (al > 0 ? 0.75 : 1.3), d = Math.hypot(al / ra, ac / (q.rad * 0.7)) * (1 + 0.08 * N(x * 0.02 + q.i, z * 0.02));
-    if (d < 1) return q.top * Math.pow(1 - d * d, al > 0 ? 0.45 : 0.75) + 0.35 * N(x * 0.12, z * 0.12) + 0.25 * N(x * 0.5, z * 0.5);
-    return -(d - 1) * Math.min(ra, q.rad * 0.7) * 0.5 + 0.3 * N(x * 0.12, z * 0.12);
+    const gs = Math.sin(P.W + q.turn), gc = Math.cos(P.W + q.turn);
+    const al = -(dx * gs + dz * gc), ac = dx * gc - dz * gs;   // along the grain (> 0: the lee, down-ice) and across it
+    const ra = q.rad * (al > 0 ? 0.75 : 1.3), d = Math.hypot(al / ra, ac / (q.rad * q.w)) * (1 + 0.08 * N(x * 0.02 + q.i, z * 0.02));
+    if (d < 1) {
+      let h = q.top * Math.pow(1 - d * d, al > 0 ? 0.45 : 0.75);
+      if (q.dip) {   // dipping beds: the scarp side lower and stepped, the back a long gentle slope
+        const k = ac / (q.rad * q.w) * Math.sign(q.dip), a = Math.abs(q.dip);
+        h *= k > 0 ? 1 - a * k : 1 + a * k * 0.15;
+        h += 0.45 * a * q.top * (0.5 - Math.abs(((h / 1.3) % 1) - 0.5)) * sm(0.2, 0.8, 1 - d);
+      }
+      if (q.hump) { const hx = dx - Math.sin(P.W + q.turn + q.hump.a) * q.rad * 0.45, hz = dz - Math.cos(P.W + q.turn + q.hump.a) * q.rad * 0.45; h = Math.max(h, q.top * q.hump.t * Math.max(0, 1 - (hx * hx + hz * hz) / (q.rad * q.rad * 0.12)) * sm(1, 0.7, d)); }
+      return h + 0.35 * N(x * 0.12, z * 0.12) + 0.25 * N(x * 0.5, z * 0.5);
+    }
+    return -(d - 1) * Math.min(ra, q.rad * q.w) * 0.5 + 0.3 * N(x * 0.12, z * 0.12);
   }
   function height(x, z) {
-    let h = null, sb = null;
+    let h = null, sb = null, dnMin = 1e9;
     for (const q of P.islets) {
       const R = q.rad * REACH;
       if (Math.abs(x - q.x) > R || Math.abs(z - q.z) > R) continue;
@@ -64,11 +97,22 @@ export function shape(I) {
       }
       v = mix(v, sb, sm(2.0, REACH - 0.05, dn));
       h = h === null ? v : Math.max(h, v);
+      if (dn < dnMin) dnMin = dn;
+    }
+    if (h !== null && P.reefs.length) {   // the awash reefs that tie a rock to its cluster (always under the water at mid tide)
+      for (const R of P.reefs) {
+        const ax = R.A.x, az = R.A.z, bx = R.B.x - ax, bz = R.B.z - az, l2 = bx * bx + bz * bz, t = ((x - ax) * bx + (z - az) * bz) / l2;
+        if (t < 0 || t > 1) continue;
+        const e = Math.abs((x - ax) * bz - (z - az) * bx) / Math.sqrt(l2), w = R.w * (1 + 0.35 * N(x * 0.04 + 2, z * 0.04));
+        if (e > w) continue;
+        const top = Math.min(-0.15, -0.5 + 0.35 * N(x * 0.09, z * 0.09) + 0.15 * N(x * 0.3, z * 0.3));
+        h = Math.max(h, mix(h, top, sm(w, w * 0.45, e) * (1 - sm(2.0, REACH - 0.05, dnMin))));
+      }
     }
     return h;
   }
   const base = makeGroundPainter({ sand: '#8e877c', sandHi: '#a19a8e', wet: '#4f4c45', shallow: '#6c6a5c', reef: '#5d5c4f', deep: '#3f403d',
-    rock: '#857c75', rockDark: '#625b56', grass: '#6c8a4e', grassDark: '#4c6a3e', grassLight: '#93a865', soil: '#5c5040', dry: '#8f8a5a', wrack: '#3c3a2c',
+    rock: '#857c75', rockDark: '#625b56', grass: '#5f7449', grassDark: '#4a5c3b', grassLight: '#7c8a5a', soil: '#6a665c', dry: '#857f6c', wrack: '#3c3a2c',
     beach: 3, beachMax: 1.2, rockSlope: 0.92 });
   const K = { lichenBlack: S.C('#2b2a29'), lichenOrange: S.C('#c48a3c'), barnacle: S.C('#a9a59a'), granite: S.C('#7c7f80'), granite2: S.C('#929594'), guano: S.C('#ecebe4'), turf: S.C('#5f8446') };
   const tc = new THREE.Color(), st = P.stack;
@@ -76,14 +120,14 @@ export function shape(I) {
     base(x, z, h, ny, out);
     if (h < -0.3) return out;
     const n1 = N(x * 0.09 + h * 0.2, z * 0.09 - h * 0.15), n2 = N(x * 0.35, z * 0.35 + h * 0.3), ds = Math.hypot(x - st.x, z - st.z);
-    const bare = sm(0.97, 0.8, ny) + sm(3.5, 1.2, h);   // the rock shows through everywhere but the turf on flat tops
+    const bare = sm(0.97, 0.82, ny) + sm(5, 2.6, h) + sm(0.15, -0.35, N(x * 0.045 + 7, z * 0.045 - h * 0.1));   // bare rock but for caps of turf on the higher flat tops
     out.lerp(tc.copy(K.granite).lerp(K.granite2, 0.5 + 0.5 * n1), Math.min(1, bare) * 0.85);
     out.lerp(K.barnacle, (1 - sm(0.1, 0.6, Math.abs(h - 0.25))) * 0.5);                           // the barnacles at the tide
     out.lerp(K.lichenBlack, sm(0.35, 0.8, h) * sm(2.6 + 0.6 * n1, 1.6, h) * 0.75);               // the black lichen band above it
     out.lerp(K.lichenOrange, sm(2.2, 3.5, h) * sm(0.35, 0.75, n2) * 0.55);                        // orange lichen on the backs
     if (ds < st.rad * 1.1) {   // Puffin Stack: white-streaked ledges, the turf cap
       out.lerp(K.guano, sm(8, 18, h) * sm(0.85, 0.4, ny) * sm(0.1, 0.6, N(x * 0.4, h * 0.15) + 0.3) * 0.85);
-      out.lerp(K.turf, sm(st.top - 6, st.top - 2, h) * sm(0.6, 0.85, ny));
+      out.lerp(K.turf, sm(st.top - 16, st.top - 11, h) * sm(0.6, 0.85, ny));   // the cap (its top tilts from about 57 m to 51 m)
     }
     return out;
   }
@@ -115,10 +159,11 @@ export function* build(I, ctx) {
   for (const q of P.islets) {
     const ext = q.rad * 1.1, box = { x0: q.x - ext, x1: q.x + ext, z0: q.z - ext, z1: q.z + ext };
     if (q.stack) {
-      yield* S.scatterLand(sc, rng, box, 90, 1800, H, (x, z, h) => (h < q.top - 4 || S.slopeAt(H, x, z) > 0.7 ? null : { key: 'tussock', ry: rng() * TAU, s: 0.7 + rng() * 0.5 }), pace, { clump: 0.3 });
-      yield* S.scatterLand(sc, rng, box, 50, 1800, H, (x, z, h) => (h < 12 || h > q.top - 3 ? null : { key: 'rockB', ry: rng() * TAU, s: 0.25 + rng() * 0.35, sy: 0.6, c: S.C(rng() < 0.6 ? '#ecebe4' : '#d6d3ca') }), pace);
-    } else if (q.top > 3.5) {
-      yield* S.scatterLand(sc, rng, box, Math.round(q.rad * 0.5), 800, H, (x, z, h) => (h < 2.8 || S.slopeAt(H, x, z) > 0.35 || onLedge(x, z) ? null : { key: rng() < 0.6 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5, c: S.C(rng() < 0.5 ? '#ffffff' : '#e9c0d0') }), pace);
+      yield* S.scatterLand(sc, rng, box, 90, 1800, H, (x, z, h) => (h < q.top - 13 || S.slopeAt(H, x, z) > 0.7 ? null : { key: 'tussock', ry: rng() * TAU, s: 0.7 + rng() * 0.5 }), pace, { clump: 0.3 });
+      yield* S.scatterLand(sc, rng, box, 50, 1800, H, (x, z, h) => (h < 12 || h > q.top - 12 ? null : { key: 'rockB', ry: rng() * TAU, s: 0.25 + rng() * 0.35, sy: 0.6, c: S.C(rng() < 0.6 ? '#ecebe4' : '#d6d3ca') }), pace);
+    } else if (q.top > 3.5) {   // thrift cushions and a little grass on the turf caps, lichen-crusted boulders on the bare backs
+      yield* S.scatterLand(sc, rng, box, Math.round(q.rad * 0.5), 800, H, (x, z, h) => (h < 3.6 || S.slopeAt(H, x, z) > 0.35 || onLedge(x, z) ? null : { key: rng() < 0.45 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5, c: S.C(rng() < 0.3 ? '#ffffff' : '#e3a6bd') }), pace, { clump: 0.4 });
+      yield* S.scatterLand(sc, rng, box, Math.round(q.rad * 0.12), 600, H, (x, z, h) => (h < 1.6 || onLedge(x, z, 6) ? null : { key: rng() < 0.5 ? 'rockB' : 'graniteA', ry: rng() * TAU, s: 0.35 + rng() * 0.5, sy: 0.7, c: S.C(rng() < 0.5 ? '#6f7273' : '#7c7466') }), pace);
     }
     yield 'backs';
   }
@@ -142,6 +187,7 @@ function* farOnly(I) {
   for (const q of P.islets) { const r = yield* S.traceLines(H, q, q.rad * 1.4 + 25, q.stack ? 6 : 8); lines.push(...r.lines); }
   const st = P.stack, b = new S.Builder(3), R = st.rad * 0.8;
   b.add(new THREE.CylinderGeometry(R * 0.62, R * 0.95, st.top + 2, 9, 3), S.mat(st.x, st.top / 2 - 1, st.z), (v) => (v.y > st.top - 3 ? S.C('#5f8446') : v.y > 14 ? S.C('#a8a39b') : S.C('#646768')));
+  const nd = st.needle; b.add(new THREE.CylinderGeometry(nd.r * 0.55, nd.r, nd.top, 6, 1), S.mat(nd.x, nd.top / 2 - 0.5, nd.z), (v) => (v.y > 6 ? S.C('#8f8a84') : S.C('#55585a')));
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-stack'; m.updateMatrix(); m.matrixAutoUpdate = false;
   return yield* S.farIsland(I, shp, { lines, surfDs: 10, fur: false, extra: [m] });
 }

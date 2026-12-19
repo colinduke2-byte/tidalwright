@@ -7,7 +7,8 @@
 //  3. reach: a walker's flood fill from the shore of every island at the old limit (2.0) and at SLOPE_MAX. Every place on dry land the
 //     other modules fixed (islands/landform.js KEEP: dive decks, nests, outposts, the town, the lookout ...), every trail end, every
 //     dock root, the summit, the region sites on land (layout.js SITES) and the cairns: reached at the old limit means reached now;
-//  4. the fjord walls (Longfjord): straight up the fall line from the shore at 13 places on each side, the walker is held under 30 m
+//  4. Puffin Stack (I-12): no ground to walk up behind its cliff faces from any side;
+//  5. the fjord walls (Longfjord): straight up the fall line from the shore at 13 places on each side, the walker is held under 30 m
 //     (at the old limit the same walks climbed 250 m or more), and the town's shelf is still walked.
 // Prints PASS / FAIL lines and exits 1 on a failure.
 import { register } from 'node:module';
@@ -149,7 +150,17 @@ if (['north-longfjord', 'north-skerries'].some(want)) {
       const hiOld = oldTops.filter((t) => t > 250).length;
       ok(`the fjord walls: straight up from the shore at ${nowTops.length} places, held under 30 m (highest ${Math.max(...nowTops).toFixed(0)} m; at the old limit ${hiOld} of them climbed past 250 m)`, Math.max(...nowTops) < 30 && hiOld >= 10, nowTops.map((t) => t.toFixed(0)).join(' '));
       reachCheck(I.id, G, I, I.r * 1.2, 8, pois);
-    } else reachCheck(I.id, G, I, I.r * 1.2, 1.5, pois);
+    } else {
+      reachCheck(I.id, G, I, I.r * 1.2, 1.5, pois);
+      // I-12: Puffin Stack's cliff faces stand on its waterline; a walker coming ashore anywhere round it is held below them
+      const st = shp.plan.stack; let worst = -9;
+      for (let k = 0; k < 72; k++) {
+        const a = k / 72 * 2 * Math.PI; let x = st.x + Math.sin(a) * st.rad * 1.6, z = st.z + Math.cos(a) * st.rad * 1.6, top = G(x, z);
+        for (let i = 0; i < 800; i++) { const ux = st.x - x, uz = st.z - z, d = Math.hypot(ux, uz), nx = x + ux / d * 0.2, nz = z + uz / d * 0.2; if (G(nx, nz) > G(x, z) + 0.01 && grad(G, x + ux / d * B, z + uz / d * B) > SLOPE_MAX) break; x = nx; z = nz; top = Math.max(top, G(x, z)); }
+        worst = Math.max(worst, top);
+      }
+      ok(`Puffin Stack: walking in from 72 bearings, a walker is held at the foot of its faces (highest ground reached ${worst.toFixed(2)} m, under 1 m)`, worst < 1);
+    }
   }
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
