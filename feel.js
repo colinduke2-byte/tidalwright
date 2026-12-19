@@ -6,9 +6,12 @@
 //   the hull striking rock, reef, the bottom or a dock (damage.lastHit), while you are aboard   a jolt of the view (cam.nudge)
 //   money in (a sale, a reward, a find sold)   a few coin clinks (sfx.coins(true)); money out (a purchase, a fee): one softer clink
 //   a skill's new title, a journal toast, an achievement toast   a short soft chime (sfx.chime; three notes for an achievement)
+//   the anchor reaching the bottom and biting, while you are aboard   a line on screen (ANCHOR_HOLDS); ocean.js already clunks
 //
 // A loaded or new game sets the purse without a sound. feel.count holds how often each has fired (tests).
 import { sfx } from './sfx.js';
+
+export const ANCHOR_HOLDS = 'The anchor is holding.';
 
 export const FEEL = {
   chimeGap: 0.6,     // s: two toasts at once chime once
@@ -19,8 +22,9 @@ export const FEEL = {
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-export function createFeel({ state, cam = null, damage = null, player = null, doc = typeof document !== 'undefined' ? document : null } = {}) {
-  const count = { coinsIn: 0, coinsOut: 0, chime: 0, nudge: 0 };
+export function createFeel({ state, cam = null, damage = null, player = null, boat = null, doc = typeof document !== 'undefined' ? document : null } = {}) {
+  const count = { coinsIn: 0, coinsOut: 0, chime: 0, nudge: 0, anchor: 0 };
+  let anc = boat?.anchorState ?? 'up';
   let chimeAt = -9, jEl = null, aEl = null, jOn = false, aOn = false;
   function chime(k = 0.5) { if (t - chimeAt < FEEL.chimeGap) return; chimeAt = t; count.chime++; try { sfx.chime(k); } catch (e) { /* sound is a nicety */ } }
   let t = 0, seenHit = damage?.lastHit ?? null, money = Number.isFinite(state?.g?.money) ? state.g.money : null, syncing = false, coinAt = -9;
@@ -60,6 +64,10 @@ export function createFeel({ state, cam = null, damage = null, player = null, do
         }
       }
       seenHit = h;
+      // the anchor on the bottom: 'dropping' becomes 'set' (a loaded game puts it straight to 'set', which says nothing)
+      const as = boat?.anchorState ?? 'up';
+      if (as === 'set' && anc === 'dropping' && (!player || player.mode === 'helm' || player.mode === 'crew')) { count.anchor++; player?.say?.(ANCHOR_HOLDS); }
+      anc = as;
     },
   };
 }
