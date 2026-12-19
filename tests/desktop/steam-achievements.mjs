@@ -38,7 +38,7 @@ const manual = () => { const t = { fn: null }; return { t, timers: { setInterval
   ok('one already unlocked is not sent again', ctl.unlockAchievement('TW_FIRST_FISH_ABOARD') === true && log.activate.length === 1);
   const bad = ['', 'first-fish-aboard', 'ACH_FIRST', 'TW_', 'tw_lower', 'TW_A B', 'TW_' + 'A'.repeat(101), null, 7, { x: 1 }, 'TW_A\n', 'TW_NOT_AN_ACHIEVEMENT', 'TW_STAT_FISH_CAUGHT'];
   ok('anything that is not one of the game\'s names is refused', bad.every((n) => ctl.unlockAchievement(n) === false) && log.activate.length === 1);
-  ok('every achievement in the game\'s table is on the allowlist, and nothing else is', Object.values(STEAM_NAMES).every((n) => S.ACHIEVEMENT_NAMES.includes(n)) && S.ACHIEVEMENT_NAMES.length === 50);
+  ok('every achievement in the game\'s table is on the allowlist, and nothing else is', Object.values(STEAM_NAMES).every((n) => S.ACHIEVEMENT_NAMES.includes(n)) && S.ACHIEVEMENT_NAMES.length === 61);
 
   // ---- stats ----
   ok('a stat is set as a whole number', ctl.setStat('TW_STAT_FISH_CAUGHT', 12) === true && log.setInt[0].join() === 'TW_STAT_FISH_CAUGHT,12');

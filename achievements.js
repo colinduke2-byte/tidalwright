@@ -1,6 +1,7 @@
 import { RECIPE_BY, isFood } from './cooking.js';
 import { ISLANDS, zoneAt } from './atlas.js';
 import { FRAGMENTS, SITES } from './story.js';
+import { regionState } from './worldchart-rules.js';
 
 const TUNING = {
   metresPerSecondToKnots: 1.944,
@@ -42,6 +43,19 @@ const TUNING = {
   stair: ['ru:f10', 'ru:f11', 'ru:f12', 't7:c10'],   // #49
   siteIslands: { seren: 'atoll', watcher: 'whalebone', stair: 'mangrove', halls: 'cliffs', landing: 'cays' },   // #50
   trimSeats: ['sails', 'm1', 'm2', 'm3', 'head'],   // #45
+  farHome: 'home',            // #51 a voyage that began in the home sea
+  farCoral: 'coral',          // #51 #55 #56
+  farNorth: 'north',          // #52 #55 #57 #58 #59
+  longLegKm: 100,             // #53 #54 a voyage leg of this length (voyage.js legKm)
+  storesOk: 0,                // #54 stores-rules.js storesLevel: 0 is not low, 1 low, 2 out
+  paddleM: 3000,              // #56 m under sail in the reef outrigger in the coral chain
+  fjordRowM: 2000,            // #57 m rowing the fjord boat in the north
+  chillTo: 0.85,              // #58 the cold meter (coldwater.js) must reach this ...
+  warmTo: 0.05,               // #58 ... and then fall to this
+  suitSeconds: 600,           // #59 s in the north's water in the drysuit
+  barque: 'barque',           // #60 #61
+  outrigger: 'outrigger',     // #56
+  fjordboat: 'fjordboat',     // #57
 };
 
 const reached = (name) => name === 'Beam reach' || name === 'Broad reach';
@@ -91,6 +105,16 @@ const readSite = (state, site) => {
   return frags.length > 0 && frags.every((f) => found['ru:' + f.id]);
 };
 const isle = (id) => ISLANDS.find((i) => i.id === id);
+const regionOf = (tw) => tw.regionLoader?.current?.id ?? null;   // regions/loader.js: the region she is in now ('home', 'open', 'coral', 'north'...)
+const tierOfBoat = (tw, rec) => { try { return tw.tierId?.(rec) ?? null; } catch { return null; } };   // index.html: a yard record's boat id ('sloop'...)
+const inWater = (tw) => tw.player?.mode === 'swim' || tw.player?.mode === 'dive';
+// metres made good this step by the boat in `tw`'s region and tier: shared by #56 and #57, kept in the save (state.g.achProg[key])
+const addMetres = (state, key, boat, dt) => {
+  if (!(dt > 0) || dt > 1 || !boat) return 0;
+  const P = prog(state);
+  P[key] = (Number.isFinite(P[key]) ? P[key] : 0) + Math.abs(boat.speed) * dt;
+  return P[key];
+};
 
 const tests = {
   1: sample(({ boat }, run, dt) => {
@@ -280,6 +304,42 @@ const tests = {
     const islands = new Set(Object.keys(TUNING.siteIslands).filter((site) => SITES[site] && readSite(state, site)).map((site) => TUNING.siteIslands[site]));
     return islands.size >= 2;
   }),
+  51: on('landfall', (_, run, ev) => ev?.from === TUNING.farHome && ev.to === TUNING.farCoral),
+  52: on('landfall', (_, run, ev) => ev?.to === TUNING.farNorth),
+  53: on('landfall', (_, run, ev) => Number.isFinite(ev?.km) && ev.km >= TUNING.longLegKm),   // a watch is always held by the vane or the course keeper (voyage.js), and legKm counts only watches
+  54: on('landfall', (_, run, ev) => Number.isFinite(ev?.km) && ev.km >= TUNING.longLegKm && ev.stores === TUNING.storesOk),
+  55: sample(({ state }) => {
+    const chart = state.g.chart;
+    return !!chart && typeof chart === 'object' && !!chart.regions && [TUNING.farCoral, TUNING.farNorth].every((id) => regionState(chart, id) === 'charted');
+  }),
+  56: sample(({ state, boat, tw }, run, dt) => {
+    if (regionOf(tw) !== TUNING.farCoral || tierOfBoat(tw, tw.yard?.shown) !== TUNING.outrigger || !sailing(boat)) return false;
+    return addMetres(state, 'outriggerM', boat, dt) >= TUNING.paddleM;
+  }),
+  57: sample(({ state, boat, tw }, run, dt) => {
+    if (regionOf(tw) !== TUNING.farNorth || tierOfBoat(tw, tw.yard?.shown) !== TUNING.fjordboat || !tw.rowing?.out || boat?.anchored) return false;
+    return addMetres(state, 'fjordRowM', boat, dt) >= TUNING.fjordRowM;
+  }),
+  58: sample(({ tw }, run) => {
+    const m = tw.cold?.meter;
+    if (!Number.isFinite(m)) return false;
+    if (m >= TUNING.chillTo) run.chilled = true;
+    return !!run.chilled && m <= TUNING.warmTo;
+  }),
+  59: sample(({ state, tw }, run, dt) => {
+    const c = tw.cold;
+    if (!c?.drysuit || c.temp == null || !inWater(tw) || !(dt > 0) || dt > 1) return false;
+    const P = prog(state);
+    P.suitS = (Number.isFinite(P.suitS) ? P.suitS : 0) + dt;
+    return P.suitS >= TUNING.suitSeconds;
+  }),
+  60: on('landfall', (_, run, ev) => ev?.tier === TUNING.barque),
+  61: on('shipsboat', ({ tw }, run, lowered) => {
+    if (lowered) { run.davit = tierOfBoat(tw, tw.yard?.record) === TUNING.barque; return false; }
+    const done = !!run.davit;
+    run.davit = false;
+    return done;
+  }),
 };
 
 // Watchers run on every event, before the tests and whether or not their achievement is already unlocked: they keep
@@ -390,6 +450,17 @@ const definitions = [
   [48,"marks-in-stone","Marks in stone","Record your first Tavari carving in the journal.",8,false],
   [49,"where-water-stood","Where water stood","Read the three stones of the Tide Stair and find its stone face cut with tide marks.",8,false],
   [50,"a-coast-remembered","A coast remembered","Read every stone at two Tavari sites on different islands.",8,false],
+  [51,"a-far-shore","A far shore","Sail yourself from the home sea to the coral chain and make landfall.",0,false],
+  [52,"the-cold-coast","The cold coast","Make landfall in the north after a voyage.",0,false],
+  [53,"a-day-by-the-vane","A day by the vane","Sail a voyage leg of 100 km with the vane or course keeper steering.",0,false],
+  [54,"stores-to-spare","Stores to spare","Make landfall after a long voyage with the water and food not yet low.",0,false],
+  [55,"every-sea-charted","Every sea charted","Chart the coral chain and the north.",0,false],
+  [56,"the-long-paddle","The long paddle","Sail the reef outrigger three kilometres in the coral chain.",0,false],
+  [57,"oars-in-the-fjord","Oars in the fjord","Row the fjord boat two kilometres in the north.",0,false],
+  [58,"warm-again","Warm again","Chill to nearly full in the north's water, then warm up at a stove or a fire without going under.",2,true],
+  [59,"dry-for-a-morning","Dry for a morning","Spend ten minutes in the cold water of the north in a drysuit.",2,false],
+  [60,"a-ship-of-four-masts","A ship of four masts","Make landfall at another region at the helm of the four-masted barque.",0,true],
+  [61,"down-from-the-davits","Down from the davits","Lower the ship's boat from the barque's davits and hoist it aboard again.",0,false],
 ];
 
 export const ACHIEVEMENTS = definitions.map(([number, id, name, description, category, hidden]) => ({

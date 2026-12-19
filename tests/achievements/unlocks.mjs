@@ -1,4 +1,4 @@
-// Every one of the 50 achievements unlocks once, from the events and samples the game sends it (no browser).
+// Every one of the 61 achievements unlocks once, from the events and samples the game sends it (no browser).
 // The other modules are fakes handed in through createAchievements' get (window.__tw in the game).
 import assert from 'node:assert/strict';
 import { ACHIEVEMENTS, createAchievements } from '../../achievements.js';
@@ -272,6 +272,73 @@ const checks = [
     state.g.found['ru:f07'] = 7;
     state.emit('change');
   }],
+  // 51 to 61: the far regions, voyages and big boats. voyage.js sends 'landfall' { from, to, tier, stores, km }; the rest are samples.
+  [51, () => {
+    not('a-far-shore', () => { state.emit('landfall', { from: 'north', to: 'coral', tier: 'sloop', stores: 2, km: 0 }); state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 0 }); });
+    state.emit('landfall', { from: 'home', to: 'coral', tier: 'sloop', stores: 2, km: 10 });
+  }],
+  [52, () => { state.emit('landfall', { from: 'home', to: 'north', tier: 'sloop', stores: 2, km: 10 }); }],
+  [53, () => {
+    not('a-day-by-the-vane', () => state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 99.9 }));
+    state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 100 });
+  }],
+  [54, () => {
+    not('stores-to-spare', () => { state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 0, km: 99 }); state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 1, km: 200 }); });
+    state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 0, km: 150 });
+  }],
+  [55, () => {
+    state.g.chart = { regions: { coral: { state: 'charted' }, north: { state: 'heard' } }, log: [] };
+    not('every-sea-charted', () => ach.update(0.1));
+    state.g.chart.regions.north.state = 'charted';
+    ach.update(0.1);
+  }],
+  [56, () => {
+    const was = Object.assign({}, boat);
+    sailing();
+    tw.tierId = (rec) => rec?.id ?? null;
+    tw.regionLoader = { current: { id: 'north' } }; tw.yard = { shown: { id: 'outrigger' }, record: { id: 'outrigger' } };
+    not('the-long-paddle', () => { for (let i = 0; i < 1400; i++) ach.update(1); });   // wrong region
+    tw.regionLoader = { current: { id: 'coral' } };
+    not('the-long-paddle', () => { tw.yard.shown = { id: 'sloop' }; for (let i = 0; i < 1400; i++) ach.update(1); tw.yard.shown = { id: 'outrigger' }; });   // wrong boat
+    for (let i = 0; i < 1400 && !ach.dayOf('the-long-paddle'); i++) ach.update(1);
+    Object.assign(boat, was);
+  }],
+  [57, () => {
+    sailing(); boat.hoist = 0;
+    tw.regionLoader = { current: { id: 'north' } }; tw.yard = { shown: { id: 'fjordboat' }, record: { id: 'fjordboat' } };
+    tw.rowing = { out: false };
+    not('oars-in-the-fjord', () => { for (let i = 0; i < 1100; i++) ach.update(1); });   // oars not out
+    tw.rowing.out = true;
+    for (let i = 0; i < 1100 && !ach.dayOf('oars-in-the-fjord'); i++) ach.update(1);
+    tw.rowing.out = false;
+  }],
+  [58, () => {
+    tw.cold = { meter: 0, temp: 4, drysuit: false };
+    not('warm-again', () => { tw.cold.meter = 0.5; ach.update(0.1); tw.cold.meter = 0.01; ach.update(0.1); });   // never chilled
+    tw.cold.meter = 0.9; ach.update(0.1);
+    not('warm-again', () => { tw.cold.meter = 0.3; ach.update(0.1); });
+    tw.cold.meter = 0.04; ach.update(0.1);
+  }],
+  [59, () => {
+    tw.cold = { meter: 0, temp: 4, drysuit: false };
+    player.mode = 'swim';
+    not('dry-for-a-morning', () => { for (let i = 0; i < 700; i++) ach.update(1); });   // no suit
+    tw.cold.drysuit = true;
+    not('dry-for-a-morning', () => { player.mode = 'walk'; for (let i = 0; i < 700; i++) ach.update(1); player.mode = 'swim'; });   // out of the water
+    for (let i = 0; i < 700 && !ach.dayOf('dry-for-a-morning'); i++) ach.update(1);
+    player.mode = 'walk';
+  }],
+  [60, () => {
+    not('a-ship-of-four-masts', () => state.emit('landfall', { from: 'home', to: 'cay', tier: 'brig', stores: 2, km: 0 }));
+    state.emit('landfall', { from: 'home', to: 'cay', tier: 'barque', stores: 2, km: 0 });
+  }],
+  [61, () => {
+    tw.yard = { shown: { id: 'sloop' }, record: { id: 'sloop' } };
+    not('down-from-the-davits', () => { state.emit('shipsboat', false); state.emit('shipsboat', true); state.emit('shipsboat', false); });   // another boat's tender
+    tw.yard.record = { id: 'barque' };
+    not('down-from-the-davits', () => { state.emit('shipsboat', false); state.emit('shipsboat', true); });   // lowered, not yet hoisted
+    state.emit('shipsboat', false);
+  }],
 ];
 for (const [number, act] of checks) {
   const count = notices.length;
@@ -281,7 +348,7 @@ for (const [number, act] of checks) {
 }
 assert.deepEqual(checks.map(([number]) => number), ACHIEVEMENTS.map((entry) => entry.number));
 assert.ok(ACHIEVEMENTS.every((entry) => entry.event && typeof entry.test === 'function'), 'every achievement has a rule');
-assert.deepEqual(page.count(), [50, 50]);
+assert.deepEqual(page.count(), [61, 61]);
 assert.match(page.html(), /Unlocked on day 7\./);
 assert.match(page.html(), /Measured and released/);
 assert.equal(state.load(), true);

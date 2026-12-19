@@ -279,7 +279,9 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     const C = ensureChart(state.g);
     if (openLeg(C) && chart && chart.endLeg) { try { chart.endLeg({}); } catch (e) { /* the log is a record only */ } }
     const L = C.log[C.log.length - 1]; if (L && vid && L.vid === vid && !L.open) L.to = name;
+    const arrival = { from: v.from ?? null, to: REGION.id, tier: tierId(), stores: S.level(), km: Number.isFinite(v.legKm) ? v.legKm : 0 };   // achievements.js: read before the record is cleared
     state.g.voyage = null; landT = 0;
+    if (state.emit) state.emit('landfall', arrival);
     syncWeather();   // no fronts, no swell
     S.update();      // the stores' line goes
     say(`Landfall at ${name}. The voyage is over, and it is in your route log.`);

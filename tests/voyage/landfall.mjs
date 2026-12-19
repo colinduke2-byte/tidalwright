@@ -51,6 +51,7 @@ const chart = { beginLeg: (m) => WC.beginLeg(WC.ensureChart(S.g), { day0: S.g.da
 const base = boat.update;
 boat.update = (dt, t, inp) => base(dt, t, yard.pilot.on && inp && !inp.rudder ? { ...inp, rudder: vaneRudder(boat, yard.pilot) } : inp);
 const V = createVoyage({ state: S, boat, ocean, player, yard, world, weather, net, damage, encounters, chart, travel, tierId: () => 'sloop', draught: () => 1.2, islands: () => env.islands, storesLow: () => false });
+const landed = []; S.on('landfall', (ev) => landed.push(ev));   // achievements.js 51 to 54, 60
 let t = 0;
 const inp = { rudder: 0, trim: 0, crewed: true };
 function frame(dt = 1 / 30) { t += dt; SHARED.time.value = t; S.advanceTime(dt); ocean.update(t, boat.position); boat.update(dt, t, inp); V.update(dt, t); }
@@ -91,6 +92,7 @@ const last = S.g.chart.log[S.g.chart.log.length - 1];
 ok('anchored off the cay: landfall closes the voyage by itself', S.g.voyage === null);
 ok('the log is kept and its leg is closed and named for the landfall', S.g.chart.log.length === nLog && last && !last.open && last.to === 'Test Cay' && last.vid === vid, JSON.stringify(last && { to: last.to, open: last.open }));
 ok('the player is told', said.some((s) => /^Landfall at Test Cay\./.test(s)), said.slice(-2).join(' | '));
+ok('landfall tells the game once: from, to, her boat, the stores level and the leg\'s km (achievements.js)', landed.length === 1 && landed[0].from === 'home' && landed[0].to === 'cay' && landed[0].tier === 'sloop' && landed[0].stores === 0 && Number.isFinite(landed[0].km), JSON.stringify(landed));
 const g1 = S.g.day * DAY_SECONDS + S.g.time; run(30);
 ok('after landfall the stores stop: no voyage, nothing to show', S.g.voyage === null && !V.stores.active && V.stores.view() === null && S.g.day * DAY_SECONDS + S.g.time > g1);
 ok('the voyage weather is cleared (no fronts left set)', wx.set.length === 0 || wx.set[wx.set.length - 1] === null, JSON.stringify(wx.set.slice(-1)));

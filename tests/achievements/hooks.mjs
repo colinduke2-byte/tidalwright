@@ -1,5 +1,5 @@
 // node --import ./tests/zone/on-index.mjs tests/achievements/hooks.mjs      (browser; owed on Colin's PC, not run in the cloud)
-// The achievements in the real game: the journal lists all 50, the rules read the real modules through window.__tw
+// The achievements in the real game: the journal lists all 61, the rules read the real modules through window.__tw
 // (the anchor rule #3 with the real boat and seabed), and a real catch and a real quest choice reach their rules.
 // tests/achievements/unlocks.mjs checks every rule in node with fakes; this checks the wiring.
 import assert from 'node:assert/strict';
@@ -39,17 +39,20 @@ try {
     out.methods = T.state.g.achProg && T.state.g.achProg.methods;
     T.state.emit('quest', 'q05', 'a');   // the event quests.js sends when "Log its length and let it go" is finished
     out.released = T.achievements.dayOf('measured-and-released');
+    out.tier = T.tierId(T.yard.record); out.region = T.regionLoader.current.id;   // #51 to #61 read these (the region and the boat's id)
     return out;
   });
-  assert.equal(r.total, 50);
+  assert.equal(r.total, 61);
   assert.ok(r.spot, 'found a spot clear of reef and kelp, 3 to 15 m deep');
   assert.equal(r.set, 'set', 'the anchor holds');
   assert.ok(r.held > 0, 'holding ground unlocks after 20 s');
   assert.ok(r.fish > 0);
   assert.deepEqual(r.methods, ['rod']);
   assert.ok(r.released > 0);
+  assert.equal(r.region, 'home');
+  assert.equal(typeof r.tier, 'string', 'window.__tw.tierId names the boat for the voyage and boat achievements');
   assert.deepEqual(h.errors, []);
-  console.log('PASS: the achievements read the real game: anchor, catch and quest rules fire, 50 in the journal.', JSON.stringify(r.spot));
+  console.log('PASS: the achievements read the real game: anchor, catch and quest rules fire, 61 in the journal.', JSON.stringify(r.spot));
 } finally {
   await h.browser.close();
 }
