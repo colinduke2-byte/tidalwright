@@ -11,11 +11,15 @@ try {
     const T = window.__tw, A = await import('./achievements.js'), atlas = await import('./atlas.js');
     T.noRender = true; T.freeze = true;
     const out = { total: A.ACHIEVEMENTS.length };
-    // #3: anchor over sand, clear of the reef, 3 to 15 m deep, near Driftwood Key
+    // #3: anchor over sand, clear of the reef and kelp zones (the rule's own list: achievements.js TUNING.anchorBadZones), 3 to 15 m deep. The ring near Driftwood Key is mostly reef,
+    // so the search walks rings out to 1.6 km and takes the first spot in a zone the rule counts as clear (the 'open' sea).
     let spot = null;
-    for (let a = 0; a < 64 && !spot; a++) for (const d of [260, 340, 420]) {
-      const x = Math.cos(a / 10) * d, z = Math.sin(a / 10) * d, depth = -T.world.groundAt(x, z), kind = atlas.zoneAt(x, z).kind;
-      if (kind !== 'reef' && kind !== 'kelp' && depth > 3 && depth < 15 && !T.corals.sites.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r)) { spot = { x, z, depth }; break; }
+    for (const d of [260, 340, 420, 520, 640, 780, 940, 1120, 1320, 1560]) {
+      for (let a = 0; a < 72 && !spot; a++) {
+        const x = Math.cos(a * Math.PI / 36) * d, z = Math.sin(a * Math.PI / 36) * d, depth = -T.world.groundAt(x, z), kind = atlas.zoneAt(x, z).kind;
+        if (!['reef', 'kelp'].includes(kind) && depth > 3 && depth < 15 && !T.corals.sites.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + 20)) { spot = { x, z, depth, kind }; }
+      }
+      if (spot) break;
     }
     out.spot = spot;
     if (spot) {
@@ -35,7 +39,7 @@ try {
     return out;
   });
   assert.equal(r.total, 50);
-  assert.ok(r.spot, 'found a sandy spot near Driftwood Key');
+  assert.ok(r.spot, 'found a spot clear of reef and kelp, 3 to 15 m deep');
   assert.equal(r.set, 'set', 'the anchor holds');
   assert.ok(r.held > 0, 'holding ground unlocks after 20 s');
   assert.ok(r.fish > 0);

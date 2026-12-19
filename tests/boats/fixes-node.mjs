@@ -32,6 +32,18 @@ const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !
   ok(C(t('catamaran')) < 2000 && C(t('classic')) > C(t('catamaran')), 'the catamaran lifts less than the longer classic', [C(t('catamaran')), C(t('classic'))]);
   ok(Y.TIERS.every((T, i) => C(i) < 2600), 'no fitted crane lifts as much as the junk derrick (2,600 kg)');
   ok(L(t('cutter'), 2) > L(t('cutter'), 1) && L(t('cutter'), 1) > L(t('cutter'), 0), 'a crow\'s nest sees further, and a better one further still'); }
+// B10, B12, B13: every boat has a fleet group, a cask size and a heel row
+{ const M = await import('../../modes.js'), H = await import('../../heel.js');
+  const src = readFileSync(new URL('../../achievements.js', import.meta.url), 'utf8');
+  const m = /fleetGroups: \[([^\]]*)\]/.exec(src), list = m ? m[1].replace(/\/\/.*$/gm, '').match(/'(\w+)'/g).map((q) => q.slice(1, -1)) : [];
+  ok(list.length === Y.TIERS.length, 'achievement #6: a fleet group for every boat', [list.length, Y.TIERS.length]);
+  ok(list[Y.tierOf('outrigger')] === 'multi' && list[Y.tierOf('fjordboat')] === 'open', 'the outrigger counts as a multihull and the fjord boat as an open boat');
+  const none = Y.TIERS.filter((T) => M.SURVIVAL.caskLitres[T.id] === undefined).map((T) => T.id);
+  ok(none.length === 0, 'survival: every boat has a cask size', none);
+  ok(M.litresFor('outrigger') !== 20 && M.litresFor('fjordboat') !== 20, 'survival: the outrigger and the fjord boat have their own casks', [M.litresFor('outrigger'), M.litresFor('fjordboat')]);
+  const noHeel = Y.TIERS.filter((T) => !H.HEEL_TABLE[T.id]).map((T) => T.id);
+  ok(noHeel.length === 0, 'every boat has a heel row', noHeel);
+  ok(H.HEEL_TABLE.outrigger[0] < H.HEEL_TABLE.default[0], 'the outrigger is drawn leaning less than a monohull'); }
 const yardSrc = readFileSync(new URL('../../shipyard.js', import.meta.url), 'utf8');
 ok(/delete Y\.fleet\[i\];[^\n]*clearUsedFault\(state\.g, i\)/.test(yardSrc), 'sellBoat calls clearUsedFault');
 const rowSrc = readFileSync(new URL('../../rowing.js', import.meta.url), 'utf8');

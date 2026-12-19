@@ -14,7 +14,7 @@ const TUNING = {
   anchorSeconds: 20,          // #3 how long the anchor holds clear of reef and kelp
   anchorBadZones: ['reef', 'kelp'],
   fleetGroups: [              // #6 shipyard tier -> fleet type (open boats, keelboats, multihulls, big rigs)
-    'keel', 'keel', 'big', 'big', 'open', 'open', 'keel', 'keel', 'multi', 'big', 'keel', 'big', 'big', 'big'],
+    'keel', 'keel', 'big', 'big', 'open', 'open', 'keel', 'keel', 'multi', 'big', 'keel', 'big', 'big', 'big', 'multi', 'open'],   // (14 outrigger, 15 fjord boat)
   fleetTypes: 4,
   squallGust: 0.08,           // #7 the first gust of a squall: this much extra wind on her sails
   squallKinds: ['squall', 'storm'],
