@@ -160,6 +160,7 @@ export const MODULES = {
   'divelights.js': ['global'],
   'docking.js': ['global', 'moors at the Key jetty (:174) and at every loaded island dock (:409-414); reads no atlas'],
   'farshadow.js': ['global'],
+  'feel.js': ['global', 'feel (Phase 14): a jolt of the view on a hit, small sounds; reads damage, the purse and the toasts'],
   'fight.js': ['global'],
   'fishrig.js': ['global'],
   'flags.js': ['global'],

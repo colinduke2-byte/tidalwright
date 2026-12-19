@@ -1,11 +1,13 @@
 // Feel (Phase 14): input to response and feedback, measured in the real game. One page, one browser.
 //   node --import ./tests/zone/on-index.mjs tests/feel/feel.mjs [section ...]
-// Sections (default: all): hint swim helmcam
+// Sections (default: all): hint swim helmcam nudge
 //   hint   the key strip names a prompt within two frames of the prompt coming into reach (it was refreshed 5 times a second),
 //          and the cast-off fill grows in at least 6 steps over the 0.6 s hold (it showed 3 or 4)
 //   swim   swimming beside the boat (and by the jetty), the strip names the E prompt (it named none while swimming)
 //   helmcam in a hard turn the helm view trails her heading by at most 14 degrees (it was 18 to 22); a tap of the helm and
 //          the slow swing back behind her after sitting down at the helm are as before
+//   nudge  a hull striking rock jolts the helm view (a harder one more), dies away within half a second and leaves the view
+//          where it was; nothing in the water (the hit is not yours to feel there)
 // Prints ok / FAIL per check, the numbers behind each, and exits 1 on a failure or a console error.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -99,6 +101,22 @@ if (on('helmcam')) {
   ok('helmcam: a hard turn at 4 m/s trails by at most 14 degrees', r.hard4.lagDeg <= 14, J(r.hard4));
   ok('helmcam: a tap of the helm trails as before (3.5 to 6 degrees)', r.tapLagDeg >= 3.5 && r.tapLagDeg <= 6, `${r.tapLagDeg.toFixed(1)} deg (3.7 on main)`);
   ok('helmcam: sitting down, the view still swings back slowly (over 30 degrees left after 0.5 s)', r.sitSwingDeg > 30, `${r.sitSwingDeg.toFixed(1)} deg`);
+}
+
+if (on('nudge')) {
+  const r = await p.evaluate(async () => {
+    const T = __tw, P = T.player, B = T.boat, R = await import('./damage-rules.js'), out = {}, deg = (a) => a * 180 / Math.PI;
+    const strike = (v) => { T.damage.debug.reset?.(); T.advance(7); const n = T.feel.count.nudge; T.damage.hit(R.groundHit(v, 'rock'), 'rock'); T.advance(1 / 30); return { n: T.feel.count.nudge - n, deg: deg(T.cam.jolt) }; };
+    P.setMode('helm'); B.position.set(0, 0, -400); B.speed = 0; T.advance(2);
+    out.soft = strike(2.2); T.advance(0.8); out.softLeft = deg(T.cam.jolt);
+    out.hard = strike(6); T.advance(0.8); out.hardLeft = deg(T.cam.jolt);
+    P.setMode('swim', { x: B.position.x + 8, z: B.position.z }); T.advance(1); out.swim = strike(4);
+    return out;
+  });
+  ok('nudge: a hull strike jolts the helm view', r.soft.n === 1 && r.soft.deg > 0.2, J(r));
+  ok('nudge: a harder strike jolts it more, under 1.5 degrees', r.hard.n === 1 && r.hard.deg > r.soft.deg && r.hard.deg < 1.5, `soft ${r.soft.deg.toFixed(2)} deg, hard ${r.hard.deg.toFixed(2)} deg`);
+  ok('nudge: gone within 0.8 s', r.softLeft === 0 && r.hardLeft === 0, `${r.softLeft} ${r.hardLeft}`);
+  ok('nudge: none while swimming', r.swim.n === 0, J(r.swim));
 }
 
 console.log(`console errors: ${errs.length}${errs.length ? '  ' + errs.slice(0, 3).join(' / ') : ''}`);
