@@ -30,8 +30,8 @@ const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !
   ok(L(t('dinghy')) < L(t('sloop')) && L(t('skiff')) < L(t('sloop')), 'the dinghy and the skiff no longer see further than the sloop', [L(t('dinghy')), L(t('skiff'))]);
   ok(L(t('fjordboat')) < L(t('schooner')) && L(t('fjordboat'), 0) < 600, 'the fjord boat (tier 15) does not see 1,200 m', L(t('fjordboat')));
   ok(Y.TIERS.every((T, i) => i === 0 || (T.lengthM > Y.TIERS[0].lengthM ? L(i) >= L(0) : true)), 'no boat longer than the sloop sees less than she does');
-  ok(C(t('catamaran')) < 2000 && C(t('classic')) > C(t('catamaran')), 'the catamaran lifts less than the longer classic', [C(t('catamaran')), C(t('classic'))]);
-  ok(Y.TIERS.every((T, i) => C(i) < 2600), 'no fitted crane lifts as much as the junk derrick (2,600 kg)');
+  ok(Y.TIERS.every((T, i) => C(i) >= 400 * (1 + 0.5 * i)), 'no boat lifts less than she did before (Colin: no boat a player owns gets weaker)');
+  ok(Y.TIERS.every((T, i) => C(i) >= Math.round(400 * (1 + 0.25 * (Math.min(24, T.lengthM) - 7)) / 10) * 10), 'every boat lifts at least what her length gives');
   ok(L(t('cutter'), 2) > L(t('cutter'), 1) && L(t('cutter'), 1) > L(t('cutter'), 0), 'a crow\'s nest sees further, and a better one further still'); }
 // B10, B12, B13: every boat has a fleet group, a cask size and a heel row
 { const M = await import('../../modes.js'), H = await import('../../heel.js');

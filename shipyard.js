@@ -143,7 +143,7 @@ export const UPGRADES = {
     levels: [{ name: 'Dive platform', price: 600, text: 'Platform and ladder on the transom. Climb aboard from 5.5 metres.' }, { name: 'Teak dive platform', price: 1800, text: 'A teak grating with a hand rail. Climb aboard from 7 metres.' },
       { name: 'Dive platform with lamp', price: 5400, text: 'A longer ladder and a dive lamp under the boards. Climb aboard from 8.5 metres.' }] },
   crane:    { name: 'Salvage crane', does: 'Lifts heavy wreck cargo aboard when the boat is anchored over it.',
-    levels: [{ name: 'Davit and winch', price: 2200, text: 'Lifts 400 kg on the sloop, and 100 kg more for each metre of hull up to 24 metres.' }] },
+    levels: [{ name: 'Davit and winch', price: 2200, text: 'Lifts 400 kg on the sloop, and more on bigger boats.' }] },
   lights:   { name: 'Deck lanterns', does: 'Lanterns and masthead lights: a wide pool of light around the boat at night.',
     levels: [{ name: 'Lanterns and masthead lights', price: 500, text: 'Lit from dusk to dawn.' }, { name: 'Brass lanterns', price: 1500, text: 'Polished brass lanterns on every mast. The pool of light is a quarter wider.' },
       { name: 'Great bronze lanterns', price: 4500, text: 'Big bronze lanterns with tall glasses. The pool of light is half as wide again, and brighter.' }] },
@@ -470,7 +470,7 @@ const CRANE_KG = 400;
 /** How far off a swimmer climbs aboard: the platform's reach on a boat with none of her own; on one with her own platforms (the Pearl lugger, 7 m) each level adds half of what it adds on a bare hull (B08: levels 1 and 2 used to do nothing there). undefined: the default 3.5 m. */
 export const boardReachFor = (tier, lv = 0) => { const own = TIERS[tier].boardReach || 0, p = BOARD_REACH[lv] || 0; return !lv ? TIERS[tier].boardReach : own ? own + (p - BOARD_REACH[0]) / 2 : Math.max(p, own); };
 /** What a salvage crane lifts on boat tier t: 400 kg on the 7 m sloop, 100 kg more for each metre of her length, up to a 24 m hull (B09: it used to follow the tier number, the order the boats were added). */
-export const craneKgFor = (tier) => Math.max(CRANE_KG / 2, Math.round(CRANE_KG * (1 + 0.25 * (Math.min(24, TIERS[tier].lengthM) - 7)) / 10) * 10);
+export const craneKgFor = (tier) => Math.max(CRANE_KG * (1 + 0.5 * tier), Math.round(CRANE_KG * (1 + 0.25 * (Math.min(24, TIERS[tier].lengthM) - 7)) / 10) * 10);   // never less than the old rule gave, so no boat a player owns loses lift
 /** How far the lookout sees (m): 300 m from the 7 m sloop, 24 m more for each metre of hull up to 30 m; the crow's nest adds 120 m before its multiplier (B09: it used to follow the tier number). nest: the part's level, 0 for none. */
 export const lookoutRange = (tier, nest = 0) => { const base = Math.max(240, 300 + 24 * (Math.min(30, TIERS[tier].lengthM) - 7)); return nest ? (base + 120) * NEST_RANGE[nest] : base; };
 // What each tier of a part does (index = level).
