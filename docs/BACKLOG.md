@@ -3955,5 +3955,11 @@ snapper at home, bluestripe snapper in the far coral chain (it was a home red sn
 north. The school snapper (sealife.js) already locked; player.js solveAim now also keeps the lock ring and the lead on the fish
 where it is drawn (avoid.js offset), not on its script's pose. Tests: tests/spear/station-node.mjs (node), tests/spear/snapper.mjs
 (browser: a station snapper and a school snapper lock and are caught).
-Open: the curious grouper and batfish (critters.js followers) are drawn fish that are not spear targets either; by design or not
-is Colin's call. Owed on Colin's PC: the feel of a station snapper's lock and the line scattering after the throw.
+tests/spear/critter.mjs now skips the station snapper when it picks its bottom animal, so it tests what it tested before.
+Open (seen, not changed): (1) every snapper throw from the side or a rear quarter in tests/spear/snapper.mjs's first runs went in
+at the tail and tore free (9 of 9, station and school, with and without this change): spear.js `placement` reads where the
+padded tip is when it first touches (pad 0.3 m locked, plus the aim assist's 0.15), so a tip still short of the fish counts as
+aft; and some gill and tail shots did not hold although the test fixes `spearKit.rng` at 0.3, which by rollShot's numbers
+should hold them (not traced). The test shoots nearly head on and allows three throws. Worth a look with the spear's feel. (2) The curious grouper and batfish (critters.js
+followers) are drawn fish that are not spear targets either; by design or not is Colin's call. Owed on Colin's PC: the feel of a
+station snapper's lock and the line scattering after the throw.
