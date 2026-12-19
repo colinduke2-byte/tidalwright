@@ -1253,7 +1253,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (a === 'close') return closePanel();
     if (a === 'chtab') { chTab = CH_TABS.some(([id]) => id === d.tab) ? d.tab : 'tackle'; note = ''; confirm.clear(); return render(); }
     if (d && d.price != null && /^(home-buy|fly-buy|bird-buy|lamp-buy|dmgkit|tk-buy|oil|bucket)$/.test(a) && !confirm.ask(d.key, +d.price)) { note = `That costs ${(+d.price).toLocaleString('en-US')} coins. Press the button again to buy it.`; noteBad = false; return render(); }
-    if (a === 'tk-buy') { const F = get('fishing'), x = TACKLE_LIST.find((q) => q.id === d.id), r = F && F.tackle ? F.tackle.buy(d.id, 'gull') : { ok: false, reason: 'Elowen has no tackle in today.' }; note = r.ok ? `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}.` : r.reason; noteBad = !r.ok; return render(); }
+    if (a === 'tk-buy') { const F = get('fishing'), x = TACKLE_LIST.find((q) => q.id === d.id), r = F && F.tackle ? F.tackle.buy(d.id, 'gull') : { ok: false, reason: 'Elowen has no tackle in today.' }; note = r.ok ? `Bought: ${x.pack > 1 ? x.pack + ' x ' : ''}${x.name.toLowerCase()}. It is in your tackle box: press T while fishing to put it on your line.` : r.reason; noteBad = !r.ok; return render(); }
     if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = r.rumour.region ? 'The far sea is on your world chart now (M, then World).' : Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
     if (a === 'bucket') {
       if (missions && missions.bucket) { note = 'You already have a bait bucket.'; noteBad = true; }
