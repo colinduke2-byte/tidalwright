@@ -57,7 +57,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { sharedDay } from './net.js';           // Phase 13 (2.3): the north's schedules run on the host's day in co-op
 import { BALL_SOURCES } from './birds.js';      // Phase 13 (2.3): a bubble net is a bait ball for the sea birds
-import { zoneAt, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
+import { zoneAt, isHome, home as homeRegion, warmWater } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
 import { PoseFilter } from './swimpose.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): the regions whose land a voyage can sight
@@ -372,9 +372,9 @@ const day = (h) => h > 6.5 && h < 18.5;
 const KINDS = {
   whale: { chance: 0.012, cooldown: 1500, cond: (c) => (c.zone === 'open' || c.zone === 'deep') && c.water > 25 && day(c.hour) && c.storm < 0.6 && (c.onBoat || c.inWater) },
   dolphins: { chance: 0.03, cooldown: 900, cond: (c) => c.onBoat && c.boatSpeed > 2.2 && c.zone !== 'flats' && c.zone !== 'kelp' && c.water > 6 && c.hour > 6 && c.hour < 19.5 && c.storm < 0.7 },
-  mantas: { chance: 0.05, cooldown: 1200, cond: (c) => (c.zone === 'reef' || c.zone === 'open') && c.hour > 17.6 && c.hour < 20.6 && c.water > 7 && c.storm < 0.5 && (c.inWater || (c.onBoat && c.boatSpeed < 1.5)) },
+  mantas: { chance: 0.05, cooldown: 1200, cond: (c) => warmWater() && (c.zone === 'reef' || c.zone === 'open') && c.hour > 17.6 && c.hour < 20.6 && c.water > 7 && c.storm < 0.5 && (c.inWater || (c.onBoat && c.boatSpeed < 1.5)) },
   nesting: { chance: 0.06, cooldown: 1800, cond: (c) => c.mode === 'walk' && (c.hour > 21 || c.hour < 4.5) && c.storm < 0.6 },
-  whaleshark: { chance: 0.02, cooldown: 1500, cond: (c) => c.diving && (c.zone === 'open' || c.zone === 'deep' || c.zone === 'reef') && c.water > 14 && c.hour > 7 && c.hour < 18 },
+  whaleshark: { chance: 0.02, cooldown: 1500, cond: (c) => warmWater() && c.diving && (c.zone === 'open' || c.zone === 'deep' || c.zone === 'reef') && c.water > 14 && c.hour > 7 && c.hour < 18 },
   sealions: { chance: 1, cooldown: 60, colony: true, cond: (c) => isHome() && Math.hypot(c.x - STILLWATER.x, c.z - STILLWATER.z) < STILLWATER.r + 220 && c.hour > 5.5 && c.hour < 20.5 },
   barnacle: { chance: 0.006, cooldown: 2400, cond: (c) => c.inWater && c.water > 5 && Math.hypot(c.x, c.z) > 260 && c.storm < 0.6 },
 };

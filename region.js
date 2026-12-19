@@ -44,6 +44,14 @@ export const climate = () => REGION.pkg.atlas.climate;
 export const worldHalf = () => REGION.pkg.half;
 export const wrecks = () => REGION.pkg.atlas.wrecks || [];
 export const look = () => REGION.pkg.look || null;
+/** Degrees C at or above which the water counts as warm (the same line as coldwater.js COLD.warmAt). */
+export const WARM_AT = 20;
+/** True where the sea is warm: a region that sets no water temperature (home, the open sea, the coral chain) or one at WARM_AT and
+ *  above. The cold north (look.water.temp 4) is not. Warm-water life (pilot fish, mahi, sargassum, mantas, sardine bait balls) spawns only here. */
+export function warmWater(lk = look()) {
+  const t = lk && lk.water ? lk.water.temp : undefined;
+  return !(typeof t === 'number' && Number.isFinite(t) && t < WARM_AT);
+}
 export const life = () => REGION.pkg.life || null;
 export const home = () => HOME;
 

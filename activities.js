@@ -14,7 +14,7 @@
 // Every number you might want to tune is in TUNE below. Prices of finds are in FINDS (coins) and reach the market through
 // FIND_PRICES (catch.js adds them to LOOT_PRICES). Text of finds and stories is from docs/drafts/campfire-beachcombing.md.
 import SPECIES_DATA from './species/index.js';
-import { islands as regionIslands, zoneAt, islandNear } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
+import { islands as regionIslands, zoneAt, islandNear, warmWater } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { DAY_SECONDS } from './state.js';
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -314,7 +314,8 @@ export function debrisRecord(groundAt, cx, cz, abs) {
 }
 /** Debris within r of (x, z) at game time abs. */
 export function debrisNear(groundAt, x, z, r, abs, out = []) {
-  out.length = 0; const C = TUNE.debrisCell, c0 = Math.floor((x - r) / C), c1 = Math.floor((x + r) / C), d0 = Math.floor((z - r) / C), d1 = Math.floor((z + r) / C);
+  out.length = 0; if (!warmWater()) return out;   // Phase 14: pilot fish, mahi and weed mats are warm-water life: none in the cold north
+  const C = TUNE.debrisCell, c0 = Math.floor((x - r) / C), c1 = Math.floor((x + r) / C), d0 = Math.floor((z - r) / C), d1 = Math.floor((z + r) / C);
   for (let cx = c0 - 1; cx <= c1 + 1; cx++) for (let cz = d0 - 1; cz <= d1 + 1; cz++) { const d = debrisRecord(groundAt, cx, cz, abs); if (d && hyp(d.x - x, d.z - z) <= r) out.push(d); }
   return out;
 }

@@ -21,6 +21,7 @@
 // of inshore fry for the pelicans; little tunny leap out of the bait balls; rings spread where anything breaks the surface.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
+import { warmWater, onRegionChange } from './region.js';   // Phase 14: warm-water life (mantas, weed mats, bait balls) only in warm water
 import { speciesById, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
 import { libGeo, mats as shoreMats } from './shore.js';
 import { turnRef, bendAttr } from './swimbend.js';   // bodies curve into turns
@@ -397,6 +398,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   function spawnLandmark(src) {
     const s = src.spot, gy = s.gy || -40, n = src.n;
     let g;
+    if ((src.key === 'bait' || src.key === 'mahi' || src.key === 'mantas') && !warmWater()) return null;   // Phase 14: warm-water life only
     switch (src.key) {
       case 'bait': {   // n bait balls near the surface, a little off the place
         g = newGroup('bait', s.x, s.z, s);
@@ -436,16 +438,17 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 1)) * CELL - ORIGIN.x, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 2)) * CELL - ORIGIN.z;
     const gy = G(cx, cz); if (gy > -9) return null;   // shallows and islands have their own life
     if (landmarks) for (const s of landmarks.lifeSpots()) if (Math.abs(cx - s.x) < s.r + 160 && Math.abs(cz - s.z) < s.r + 160) return null;
-    const h = hash(ix, iz, 3);
+    const h = hash(ix, iz, 3), warm = warmWater();
     let g = null;
     if (h < 0.10 || (night && h > 0.40 && h < 0.48)) { g = newGroup('drift', cx, cz, null); if (g) fillJelly(g, 6 + ((hash(ix, iz, 4) * 9) | 0), Math.max(gy + 3, -16), -1.2, 22); }
     else if (h < 0.19) { g = newGroup('turtle', cx, cz, null); if (g) fillTurtles(g, 1, Math.max(gy + 3, -9)); }
-    else if (h < 0.225) { g = newGroup('manta', cx, cz, null); if (g) fillOrbit('manta', g, 1, { r: [30, 50], w: [0.05, 0.07], y: [-5, -3], bob: 1, f: 0.3 }); }
+    else if (h < 0.225) { if (!warm) return null; g = newGroup('manta', cx, cz, null); if (g) fillOrbit('manta', g, 1, { r: [30, 50], w: [0.05, 0.07], y: [-5, -3], bob: 1, f: 0.3 }); }
     else if (h < 0.33) {
+      if (!warm) return null;   // a mat of weed, its small fish and its bait are warm-water life
       g = newGroup('weed', cx, cz, null);
       if (g) { const m = agent('weed', MAT, g); if (m) { m.yaw = hash(ix, iz, 5) * TAU; m.s = 1.6 + hash(ix, iz, 6) * 2.2; }
         fillBait(g, 7, -0.9); for (let k = 1; k < g.n; k++) { const a = g.ag[k]; a.r = 0.6 + rnd() * 1.4; a.w *= 0.4; a.s *= 0.8; } g.by = -0.9; g.bait = false; }
-    } else if (h < 0.37) { g = newGroup('working', cx, cz, null); if (g) { fillBait(g, 40, -2.4); fillBirds(g, 4 + ((hash(ix, iz, 7) * 4) | 0), true); } }
+    } else if (h < 0.37) { if (!warm) return null; g = newGroup('working', cx, cz, null); if (g) { fillBait(g, 40, -2.4); fillBirds(g, 4 + ((hash(ix, iz, 7) * 4) | 0), true); } }
     if (g) g.key = cellKey(ix, iz);
     return g;
   }
@@ -783,7 +786,9 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   }
 
   const _ff = [];
-  if (state && state.on) state.on('load', () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); shallow.clear(); shallowTurtles = 0; boatG = null; });
+  const resetLife = () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); shallow.clear(); shallowTurtles = 0; boatG = null; };
+  if (state && state.on) state.on('load', resetLife);
+  onRegionChange(resetLife);   // Phase 14: the cells are fixed by place, so a region of another climate must draw its own
   // The origin moved (origin.js, Phase 11): every group (centre, ball, circle) and agent (place and start of a leap), the
   // drawn matrices of every pool (hidden slots stay hidden), the last focus the cells were checked at. Landmark groups follow
   // their spot, which is the region's (the loader rebuilds those). The ripples move themselves.
