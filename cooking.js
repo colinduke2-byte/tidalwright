@@ -844,7 +844,8 @@ export function createCooking({ state, player, world, market, town, danger, home
     const why = preserveCheck(f, how, now()); if (why) { setNote(why, true); return render(); }
     if (how === 'smoke' && !ctx.smoker) { setNote('Smoking needs a smoker: the schooner and the three-master carry one, and the smokehouse at home.', true); return render(); }
     if (how === 'dry' && !ctx.rack) { setNote('Drying needs the racks at home on Driftwood Key.', true); return render(); }
-    const s = saltFor(f, how); if ((c.pantry.salt || 0) < s) { setNote(`${how === 'dry' ? 'Drying' : 'Salting'} it takes ${s} sea salt and you have ${c.pantry.salt || 0}.`, true); return render(); }
+    // Phase 14 (A-05): Ravenhithe's racks dry stockfish in the cold wind with no salt (Eskil says so, and no northern stall sells it)
+    const s = how === 'dry' && ctx.at === 'racks' ? 0 : saltFor(f, how); if ((c.pantry.salt || 0) < s) { setNote(`${how === 'dry' ? 'Drying' : 'Salting'} it takes ${s} sea salt and you have ${c.pantry.salt || 0}.`, true); return render(); }
     if (s) c.pantry.salt -= s;
     preserveItem(f, how, now(), hereMarket() === 'gull' ? 'gull' : 'home');
     if (how === 'smoke') state.emit('smoked', f, ctx.station, !!ctx.smoker);   // achievements.js

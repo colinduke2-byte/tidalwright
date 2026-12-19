@@ -5,6 +5,7 @@
 // 2. A-02, A-03: E at a beach fire opens the same panel; a fish is cooked only when picked there, sleep stays on offer with fish in
 //    the bag, and in survival mode the fish feeds you (modes.js hears 'eat').
 // 4. B-01: the Driftwood Key Price list shows what the market buys, and only that. (Section 3 is the posters.)
+// 5. A-05: Ravenhithe's racks dry with no salt; the home racks still take it.
 // 3. A-04: every Gullhaven poster can come up; the ones for beach finds take them from the bag or, for a common find, the pocket.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -143,6 +144,19 @@ const fishOf = (id, speciesId, name, weight) => ({ id, speciesId, name, weight, 
   ok(!['clownfish', 'moray', 'sulphurmolly'].some((id) => ids.has(id)), 'clownfish, morays and release-only fish are not');
   const missed = ALL_SPECIES.filter((s) => !s.protect && ruleOf(s) === 'keep' && !st.unsellable({ speciesId: s.id }) && !ids.has(s.id));
   ok(!missed.length && L.length > 100, `nothing the stall buys is left off (${L.length} species)`, missed.map((s) => s.id));
+}
+
+// ---- 5. A-05: drying at the north racks needs no salt
+{
+  const G = game({ hour: 12 }), g = G.state.g; g.cook = K.emptyCook();
+  const cod = () => ({ id: 31, speciesId: 'atlanticcod', name: 'Atlantic cod', weight: 3, length: 0.6, caughtDay: g.day, caughtTime: g.time });
+  g.bag.push(cod());
+  G.cooking.open('station', 'racks'); click('pres', { id: '31', how: 'dry' });
+  ok(g.bag[0].pres === 'dry' && !(g.cook.pantry.salt > 0), 'at Ravenhithe\'s racks a cod dries with no salt in the pantry');
+  G.cooking.close(); g.bag.length = 0; g.bag.push(cod());
+  G.cooking.open('station', 'home'); click('pres', { id: '31', how: 'dry' });
+  ok(!g.bag[0].pres && /sea salt and you have 0/.test(panelText()), 'the home racks still take sea salt', panelText().slice(-200));
+  G.cooking.close();
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
