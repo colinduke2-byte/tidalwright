@@ -1,9 +1,11 @@
 // Feel (Phase 14): input to response and feedback, measured in the real game. One page, one browser.
 //   node --import ./tests/zone/on-index.mjs tests/feel/feel.mjs [section ...]
-// Sections (default: all): hint swim
+// Sections (default: all): hint swim helmcam
 //   hint   the key strip names a prompt within two frames of the prompt coming into reach (it was refreshed 5 times a second),
 //          and the cast-off fill grows in at least 6 steps over the 0.6 s hold (it showed 3 or 4)
 //   swim   swimming beside the boat (and by the jetty), the strip names the E prompt (it named none while swimming)
+//   helmcam in a hard turn the helm view trails her heading by at most 14 degrees (it was 18 to 22); a tap of the helm and
+//          the slow swing back behind her after sitting down at the helm are as before
 // Prints ok / FAIL per check, the numbers behind each, and exits 1 on a failure or a console error.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -74,6 +76,29 @@ if (on('swim')) {
     return out;
   });
   for (const x of r) ok('swim: the strip names the E prompt beside the boat', x.mode === 'swim' && x.prompt === 'E board the boat' && x.shown, J(x));
+}
+
+if (on('helmcam')) {
+  const r = await p.evaluate(() => {
+    const T = __tw, P = T.player, B = T.boat, d = (a) => Math.atan2(Math.sin(a), Math.cos(a)) * 180 / Math.PI, out = {};
+    P.setMode('helm'); B.position.set(0, 0, -400); B.heading = 0; T.advance(0.5);
+    for (const v of [2.5, 4]) {
+      B.speed = v; T.advance(3); T.keys.add('KeyA'); let mx = 0, rate = 0;
+      for (let i = 1; i <= 90; i++) { const h0 = B.heading; T.advance(1 / 30); rate = Math.max(rate, Math.abs(d(B.heading - h0)) * 30); mx = Math.max(mx, Math.abs(d(T.cam.yaw - B.heading))); }
+      T.keys.delete('KeyA'); T.advance(4); out['hard' + v] = { lagDeg: mx, turnDps: rate };
+    }
+    B.speed = 2.5; T.advance(3); T.keys.add('KeyA'); T.advance(0.25); T.keys.delete('KeyA'); let g = 0;
+    for (let i = 0; i < 60; i++) { T.advance(1 / 30); g = Math.max(g, Math.abs(d(T.cam.yaw - B.heading))); }
+    out.tapLagDeg = g;
+    // sitting down at the helm with the view 90 degrees off her heading: the slow swing back behind her
+    B.speed = 0; T.advance(2); P.setMode('crew'); T.advance(1); T.cam.reset(B.heading + Math.PI / 2, 0.3); T.advance(1 / 30); P.setMode('helm');
+    T.advance(0.5); out.sitSwingDeg = Math.abs(d(T.cam.yaw - B.heading));
+    return out;
+  });
+  ok('helmcam: a hard turn at 2.5 m/s trails by at most 14 degrees', r['hard2.5'].lagDeg <= 14, J(r['hard2.5']));
+  ok('helmcam: a hard turn at 4 m/s trails by at most 14 degrees', r.hard4.lagDeg <= 14, J(r.hard4));
+  ok('helmcam: a tap of the helm trails as before (3.5 to 6 degrees)', r.tapLagDeg >= 3.5 && r.tapLagDeg <= 6, `${r.tapLagDeg.toFixed(1)} deg (3.7 on main)`);
+  ok('helmcam: sitting down, the view still swings back slowly (over 30 degrees left after 0.5 s)', r.sitSwingDeg > 30, `${r.sitSwingDeg.toFixed(1)} deg`);
 }
 
 console.log(`console errors: ${errs.length}${errs.length ? '  ' + errs.slice(0, 3).join(' / ') : ''}`);
