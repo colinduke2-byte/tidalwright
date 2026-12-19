@@ -3,12 +3,14 @@
 //   solid  the buildings, quay, plots, cobbles, props (one mesh, toon material, casts shadows)
 //   glass  windows, lantern panes (unlit, vertex colour; the lit colour of each vertex is kept in `lit`, tag = how lit it gets)
 //   glow   additive spill of window and lamp light on the ground (same lit/tag scheme)
+//   spr    lights as soft round points (lamps, and from afar the lit windows): one Points draw, lightsMaterial() below
 // Weathering is vertex colour: grime at the plinth, rising damp, faded paint, roof moss, soot, streaks under sills.
 // Houses: six silhouettes (cottage, two-up-two-down, net loft, tavern, harbour office, shed with lean-to), pitched and hipped
 // roofs with real eaves, chimneys with corbels, caps and pots, recessed windows with frames, sills and shutters, doors with
 // frames and steps, dormers, porches, bargeboards. Also the quay, terraced plots, cobbles, props, boats and the far version.
 import * as THREE from 'three';
 import * as S from './shore.js';
+import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 
 const V3 = THREE.Vector3;
 export const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
@@ -599,11 +601,15 @@ export function buildHouse(K, f, s) {
 export function makeKit(H) {
   const solid = new S.Builder(91), glass = new S.Builder(92), glow = new S.Builder(93);
   glass.lit = []; glow.lit = [];
-  return { H, solid, glass, glow, P: new Poly(solid), G: new Poly(glass), Wl: new Poly(glow), signs: [], obstacles: [], owner: { glass: [], glow: [] } };
+  const spr = { pos: [], col: [], lit: [], sway: [], size: [], fade: [], kind: [] };
+  return { H, solid, glass, glow, spr, P: new Poly(solid), G: new Poly(glass), Wl: new Poly(glow), signs: [], obstacles: [], owner: { glass: [], glow: [], spr: [] } };
 }
-/** Mark the vertices written to glass and glow since `mark` as belonging to owner id (a house index, or -1 for the dusk-driven ones). */
-export const markOf = (K) => [K.glass.pos.length / 3, K.glow.pos.length / 3];
-export function assign(K, mark, id) { K.owner.glass.push([mark[0], K.glass.pos.length / 3, id]); K.owner.glow.push([mark[1], K.glow.pos.length / 3, id]); }
+/** Mark the vertices written to glass, glow and the light points since `mark` as belonging to owner id (a house index, or -1 for the dusk-driven ones). */
+export const markOf = (K) => [K.glass.pos.length / 3, K.glow.pos.length / 3, K.spr.pos.length / 3];
+export function assign(K, mark, id) {
+  K.owner.glass.push([mark[0], K.glass.pos.length / 3, id]); K.owner.glow.push([mark[1], K.glow.pos.length / 3, id]);
+  if (mark[2] != null) K.owner.spr.push([mark[2], K.spr.pos.length / 3, id]);
+}
 /** Build the final Int16 owner array and a Float32 lit array for a target. */
 export function ownerArray(target, ranges) { const a = new Int16Array(target.pos.length / 3).fill(-1); for (const [v0, v1, id] of ranges) a.fill(id, v0, v1); return a; }
 
@@ -690,16 +696,24 @@ export function buildStreet(K, street, opt = {}) {
     // kerb and verge are laid per segment, the setts per cell over one dark bed of joints per segment
     for (let k = 0; k < n; k++) {
       const s0 = k * step, s1 = s0 + step, cols = 3;
+      const ya = H(a.x + ux * s0, a.z + uz * s0), yb = H(a.x + ux * s1, a.z + uz * s1);
+      // where the way climbs steeply (Phase 14, S-09): a regular flight of granite steps the full width of the way, each
+      // tread level across, all risers the same height (they were setts laid cell by cell at uneven heights, with loose
+      // risers on top: a jumble of slabs). The ground still carries the walker; the treads sit on its highest point.
+      if (opt.steps && Math.abs(yb - ya) / step > 0.11) { flight(K, a, ux, uz, nx, nz, s0, s1, hw, yaw, i * 31 + k); acc += step; continue; }
       { const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v], q0 = p(s0, -hw), q1 = p(s1, -hw), q2 = p(s1, hw), q3 = p(s0, hw), gy = (q) => H(q[0], q[1]) + 0.03;
         P.quad([q0[0], gy(q0), q0[1]], [q1[0], gy(q1), q1[1]], [q2[0], gy(q2), q2[1]], [q3[0], gy(q3), q3[1]], lin('#4a4439')); }
       for (let q = 0; q < cols; q++) {
         const v0 = -hw + 2 * hw * q / cols, v1 = -hw + 2 * hw * (q + 1) / cols, off = (hash(i, k, q) < 0.5 ? 0 : 0.0);
         const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v];
         const c00 = p(s0, v0), c10 = p(s1, v0), c11 = p(s1, v1), c01 = p(s0, v1), cm = p((s0 + s1) / 2, (v0 + v1) / 2);
-        const y = Math.max(H(c00[0], c00[1]), H(c10[0], c10[1]), H(c11[0], c11[1]), H(c01[0], c01[1]), H(cm[0], cm[1])) + 0.05 + 0.015 * hash(i, k, q + 9);
+        // each sett follows the ground at its corners (lifted over a hump under its middle), so a sloping street is a smooth
+        // run of setts, not a staircase of flat cells at different heights
+        const h00 = H(c00[0], c00[1]), h10 = H(c10[0], c10[1]), h11 = H(c11[0], c11[1]), h01 = H(c01[0], c01[1]);
+        const lift = Math.max(0, H(cm[0], cm[1]) - (h00 + h10 + h11 + h01) / 4) + 0.05 + 0.015 * hash(i, k, q + 9);
         const mid = 1 - Math.abs((v0 + v1) / (2 * hw)), wear = 0.9 + 0.2 * mid, base = cob[Math.floor(hash(i + 3, k, q) * cob.length)], e = 0.025;
         const dust = mixc(mulc(base, wear * (0.85 + 0.25 * hash(k, q, i))), GR, (1 - mid) * 0.18 * vnoise(cm[0] * 1.2, cm[1] * 1.2, 4));
-        P.quad([c00[0] + ux * e + nx * e, y, c00[1] + uz * e + nz * e], [c10[0] - ux * e + nx * e, y, c10[1] - uz * e + nz * e], [c11[0] - ux * e - nx * e, y, c11[1] - uz * e - nz * e], [c01[0] + ux * e - nx * e, y, c01[1] + uz * e - nz * e], dust);
+        P.quad([c00[0] + ux * e + nx * e, h00 + lift, c00[1] + uz * e + nz * e], [c10[0] - ux * e + nx * e, h10 + lift, c10[1] - uz * e + nz * e], [c11[0] - ux * e - nx * e, h11 + lift, c11[1] - uz * e - nz * e], [c01[0] + ux * e - nx * e, h01 + lift, c01[1] + uz * e - nz * e], dust);
         void off;
       }
       // kerb stones and verge on both sides
@@ -713,15 +727,30 @@ export function buildStreet(K, street, opt = {}) {
           if (H(vx, vz) > 0.9) P.quad([p0[0], vy(p0), p0[1]], [p1[0], vy(p1), p1[1]], [p2[0], vy(p2) , p2[1]], [p3[0], vy(p3), p3[1]], mixc(g2, [0.55, 0.5, 0.35], 0.3 * hash(i, k, 8)));
         }
       }
-      // steps where the street climbs: a granite riser across the way every ~0.17 m of rise (the ground carries the walker; these show the way up)
-      if (opt.steps) {
-        const ya = H(a.x + ux * s0, a.z + uz * s0), yb = H(a.x + ux * s1, a.z + uz * s1), rise = Math.abs(yb - ya) / step;
-        if (rise > 0.11) { const nR = Math.floor(acc * rise / 0.17) - Math.floor((acc - step) * rise / 0.17); for (let r = 0; r < nR; r++) { const sm0 = s0 + step * (r + 0.5) / nR, mx = a.x + ux * sm0, mz = a.z + uz * sm0, gy0 = H(mx, mz) + 0.07; P.box(mx, gy0, mz, 2 * hw + 0.1, 0.16, 0.34, mulc(PAL.granite, 0.82 + 0.25 * hash(i, k, r + 3)), { ry: yaw, skip: '-y' }); } }
-      }
       acc += step;
     }
   }
   P.jit = 0.04;
+}
+
+/**
+ * One stretch [s0, s1] of a street (from a, along (ux, uz), across (nx, nz)) as a flight of steps: treads of equal rise (at most
+ * 0.18 m), each a full-width granite slab level across the way at the highest ground under it, its front face down to the tread
+ * below. Kerb stones still run along both sides (buildStreet).
+ */
+function flight(K, a, ux, uz, nx, nz, s0, s1, hw, yaw, seed) {
+  const { P } = K, H = K.H, at = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v];
+  const hi = (s) => { let m = -1e9; for (const v of [-hw, 0, hw]) { const q = at(s, v); m = Math.max(m, H(q[0], q[1])); } return m; };
+  const y0 = hi(s0), y1 = hi(s1), nT = Math.max(1, Math.ceil(Math.abs(y1 - y0) / 0.18)), up = y1 > y0 ? 1 : -1;
+  for (let t = 0; t < nT; t++) {
+    const t0 = s0 + (s1 - s0) * t / nT, t1 = s0 + (s1 - s0) * (t + 1) / nT, run = t1 - t0, sm = (t0 + t1) / 2;
+    const top = Math.max(hi(t0), hi(t1), hi(sm)) + 0.06, lo = Math.min(hi(t0), hi(t1)) - 0.25, c = at(sm, 0);
+    const col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
+    P.box(c[0], (top + lo) / 2, c[1], 2 * hw + 0.12, top - lo, run + 0.02, col, { ry: yaw, skip: '-y' });
+    // a darker worn line along the nosing of each tread (the edge you step on)
+    const nose = at(up > 0 ? t0 + 0.06 : t1 - 0.06, 0);
+    P.box(nose[0], top + 0.004, nose[1], 2 * hw, 0.01, 0.1, mulc(col, 0.78), { ry: yaw, skip: '-y' });
+  }
 }
 
 /** The town square: flagstones in courses draped on the ground (a rectangle in the harbour frame: centre x z, half sizes hu along a, hv along p), a granite kerb. */
@@ -845,6 +874,28 @@ export const prop = {
     }
   },
 };
+/** A tree in a raised round bed with a stone seat round it (the square's tree): granite kerb, earth, a forked trunk and a crown of leafy lobes. */
+prop.treeBed = function (P, seed = 0) {
+  const leaf = [lin('#4f7a34'), lin('#5d8a3a'), lin('#43692c'), lin('#6a9440')], bark = lin('#5a4a3c');
+  P.lathe(0, 0, 0, [[1.55, 0], [1.55, 0.46], [1.2, 0.46], [1.2, 0.4]], 14, (x, y, z) => mulc(PAL.granite, 0.82 + 0.2 * hash(Math.floor(Math.atan2(x, z) * 3), seed, 5)));
+  P.lathe(0, 0.38, 0, [[1.22, 0], [0.0, 0.04]], 12, lin('#4a3a2c'));
+  P.lathe(0, 0.38, 0, [[0.26, 0], [0.2, 0.9], [0.17, 2.1], [0.12, 2.9], [0.0, 3.1]], 7, bark);
+  P.beam([0.05, 2.0, 0], [0.75, 3.1, 0.3], 0.13, bark); P.beam([0, 2.3, 0], [-0.6, 3.3, -0.35], 0.12, bark);
+  const lobes = [[0, 4.1, 0, 1.6], [0.95, 3.6, 0.45, 1.15], [-0.85, 3.75, -0.5, 1.2], [0.2, 3.5, -1.0, 1.05], [-0.3, 3.45, 1.0, 1.05], [0.3, 4.8, 0.2, 1.0]];
+  for (const [i, [x, y, z, r]] of lobes.entries()) {
+    const c0 = leaf[(i + seed) % leaf.length];
+    P.lathe(x, y - r * 0.85, z, [[0.0, 0], [r * 0.62, r * 0.2], [r, r * 0.75], [r * 0.9, r * 1.2], [r * 0.5, r * 1.55], [0.0, r * 1.7]], 8, (px, py, pz) => mulc(c0, 0.78 + 0.3 * sstep(y - r, y + r, py) + 0.1 * hash(Math.floor(px * 2), Math.floor(pz * 2), seed)));
+  }
+};
+/** A small market barrow with a striped awning, crates of greens and a few baskets (for the square). Faces +z. */
+prop.barrow = function (P, seed = 0) {
+  const can = [lin('#3f6f8a'), lin('#efe9da')], greens = [lin('#6a9a3a'), lin('#c9452f'), lin('#e0a33a'), lin('#7a4a8a')];
+  P.box(0, 0.72, 0, 1.9, 0.08, 1.0, PAL.woodL); P.box(0, 0.42, -0.1, 1.8, 0.5, 0.8, PAL.wood, { skip: '-y' });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * 0.85, 0.85, sz * 0.42, 0.07, 1.7, 0.07, PAL.woodD);
+  for (let i = 0; i < 4; i++) { P.box(-0.68 + i * 0.45, 0.84, 0.12, 0.4, 0.16, 0.5, PAL.woodD); P.box(-0.68 + i * 0.45, 0.94, 0.12, 0.34, 0.06, 0.44, greens[(i + seed) % 4]); }
+  for (let i = 0; i < 5; i++) { const u0 = -1.1 + i * 0.44, u1 = u0 + 0.44; P.quad([u0, 1.78, 0.75], [u1, 1.78, 0.75], [u1, 1.98, -0.55], [u0, 1.98, -0.55], can[i % 2]); P.quad([u0, 1.78, 0.75], [u1, 1.78, 0.75], [u1, 1.66, 0.75], [u0, 1.66, 0.75], can[i % 2]); }
+  P.push(-1.35, 0, 0.5); prop.tub(P, seed); P.pop(); P.push(1.3, 0, 0.55); prop.crate(P, 0.7, seed + 1); P.pop();
+};
 prop.cart = function (P) {
   P.box(0, 0.62, 0, 1.0, 0.1, 1.7, PAL.wood); for (const sd of [-1, 1]) P.box(sd * 0.5, 0.82, 0, 0.06, 0.34, 1.7, PAL.woodD);
   P.box(0, 0.82, -0.85, 1.0, 0.34, 0.06, PAL.woodD);
@@ -875,6 +926,146 @@ export function lampSpill(K, x, z, r = 3.2, strength = 0.55, tag = 1, y = null) 
     Wl.gquad(ctr, P(1, k), P(1, k + 1), ctr, c0, c0, c0, c0, cols[0], cols[1], cols[1], cols[0]);
     for (let ri = 1; ri < 3; ri++) Wl.gquad(P(ri, k), P(ri + 1, k), P(ri + 1, k + 1), P(ri, k + 1), c0, c0, c0, c0, cols[ri], cols[ri + 1], cols[ri + 1], cols[ri]);
   }
+}
+
+// ───────────────────────── lights as soft points ─────────────────────────
+// Phase 14 (S-01, S-09): every lamp, and from afar every lit window, is one soft round point of light (lightsMaterial). It is
+// round and fades to nothing at its rim, it never gets smaller on screen than LIGHTS.minPx (so a far window still reads), and
+// below that size it dims as it shrinks, so a light far off is fainter than one close by. It is additive, and the air takes
+// it like it takes the land (the same haze as the toon materials), a little less: a light carries further than a lit wall.
+export const LIGHTS = {
+  minPx: 1.35,                       // smallest radius on screen, in CSS pixels
+  fall: 0.75,                        // below the smallest size: brightness follows (true size / drawn size) to this power
+  dimFloor: 0.07,                    // ... but never less than this share
+  air: 0.55,                         // the share of the haze that a light keeps: transmitted = (1 - haze) ^ air
+  fade: [140, 520],                  // the window points of the near town come in over this range (m): close by, the glass is lit
+  window: lin('#ffb862').map((c) => c * 1.7), lamp: lin('#ffcf86').map((c) => c * 2.2), lift: lin('#ff9a48').map((c) => c * 0.05),
+};
+/** The light of a street lamp standing at (x, y, z): a soft point in the lantern (near and far alike). */
+export function lampLight(K, x, y, z) { lightPoint(K, x, y + 3.25, z, 0.75, LIGHTS.lamp, { kind: 1 }); }
+/** One light point: world position, radius (m), lit colour; tag: how lit it gets (0..1); fade: 0 = always shown, f > 0 = comes in with distance over LIGHTS.fade times f; kind: 0 window, 1 lamp, 2 the dim lift over a lit house. */
+export function lightPoint(K, x, y, z, r, col, o = {}) {
+  const L = K.spr; L.pos.push(x, y, z); L.col.push(0, 0, 0); L.lit.push(col[0], col[1], col[2]); L.sway.push(o.tag ?? 1); L.size.push(r); L.fade.push(o.fade ?? 0); L.kind.push(o.kind ?? 1);
+}
+/** A light point at a local point of a Poly's frame (a window on a wall). */
+export function lightPointAt(K, P, p, r, col, o) { const w = P.W(p); lightPoint(K, w[0], w[1], w[2], r, col, o); }
+const LIGHTS_VERT = /* glsl */`
+  attribute float aSize, aFade;
+  uniform float uScale, uMinPx, uFall, uFloor, uAir, uRefl;
+  uniform vec2 uFadeR;
+  uniform float uTwHzNear, uTwHzFar;
+  varying vec3 vC; varying float vW;
+  ${SKY_GLSL}
+  ${HAZE_GLSL}
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vec3 cr = wp.xyz - cameraPosition;
+    if (uRefl > 0.5) wp.xyz -= vec3(cr.x, 0.0, cr.z) * min(40.0, 0.5 * length(cr.xz)) / max(length(cr.xz), 1.0);   // the reflection lies on the water toward the eye
+    vec4 mv = viewMatrix * wp;
+    gl_Position = projectionMatrix * mv;
+    float d = max(-mv.z, 0.5);
+    float rw = aSize * uScale / d, r = max(rw, uMinPx);
+    float k = aFade > 0.0 ? smoothstep(uFadeR.x * aFade, uFadeR.y * aFade, d) : 1.0;   // aFade: 0 always shown, else a scale on the fade range
+    k *= max(pow(clamp(rw / r, 0.0, 1.0), uFall), uFloor);
+    float hd = length(cr);
+    float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
+    k *= pow(1.0 - hk, uAir);
+    vC = color * k;
+    vW = clamp(uMinPx * 0.7 / r, 0.05, 0.6);
+    gl_PointSize = 2.0 * r;
+    if (max(vC.r, max(vC.g, vC.b)) < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // dark: off screen, nothing drawn
+  }`;
+const LIGHTS_FRAG = /* glsl */`
+  uniform float uRefl, uT;
+  varying vec3 vC; varying float vW;
+  void main() {
+    vec2 q = gl_PointCoord * 2.0 - 1.0;
+    float a;
+    if (uRefl > 0.5) {   // a streak down the water from the light's foot, broken up by the swell
+      float y = q.y; if (y < 0.0) discard;
+      a = (1.0 - smoothstep(0.0, vW, abs(q.x))) * pow(1.0 - y, 1.6) * (0.55 + 0.45 * sin(y * 23.0 - uT * 2.3 + gl_FragCoord.x * 0.7));
+    } else {
+      float r2 = dot(q, q); if (r2 >= 1.0) discard;
+      a = exp(-r2 * 4.5) * (1.0 - r2);
+    }
+    gl_FragColor = vec4(vC * a, 1.0);
+    #include <colorspace_fragment>
+  }`;
+const _lightMats = {};
+/** The light points' material (shared; refl: the dim streaks on the water under far lights). */
+export function lightsMaterial(refl = false) {
+  const key = refl ? 'refl' : 'lit'; if (_lightMats[key]) return _lightMats[key];
+  const m = new THREE.ShaderMaterial({
+    uniforms: {
+      uScale: { value: 400 }, uMinPx: { value: LIGHTS.minPx }, uFall: { value: LIGHTS.fall }, uFloor: { value: LIGHTS.dimFloor }, uAir: { value: LIGHTS.air },
+      uFadeR: { value: new THREE.Vector2(...LIGHTS.fade) }, uRefl: { value: refl ? 1 : 0 }, uT: { value: 0 },
+      uHzCol: HAZE.hz, uZenCol: HAZE.zen, uGlowCol: HAZE.glow, uGlowK: HAZE.glowK, uBandK: HAZE.bandK, uSkySun: { value: new THREE.Vector3(0, 1, 0) },
+      uHazeP: HAZE.p, uTwHzNear: HAZE.near, uTwHzFar: HAZE.far, uIsleAir: HAZE.isle, uIsleTint: HAZE.isleTint,
+    },
+    vertexShader: LIGHTS_VERT, fragmentShader: LIGHTS_FRAG, vertexColors: true,
+    transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
+  });
+  m.name = 'tw-lights' + (refl ? '-refl' : '');
+  return (_lightMats[key] = m);
+}
+const _lsz = new THREE.Vector2();
+/** Before each draw of a light-points object: its screen scale (drawing-buffer pixels per metre at 1 m) and the smallest size. */
+function lightsBeforeRender(renderer, scene, camera) {
+  const U = this.material.uniforms; if (!camera.isPerspectiveCamera) return;
+  renderer.getDrawingBufferSize(_lsz);
+  U.uScale.value = _lsz.y / (2 * Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1));
+  U.uMinPx.value = LIGHTS.minPx * renderer.getPixelRatio();
+  U.uT.value = performance.now() / 1000;
+}
+/**
+ * A Points object for light points (K.spr, or any { pos, col, lit, sway, size, fade } arrays). keep(i) picks which points to take
+ * (default: all). Returns { mesh, geo, attr, base, lit, tag, ownerIdx } in the layer shape town.js drives (applyLayer).
+ */
+export function lightsLayer(L, name, o = {}) {
+  const idx = []; for (let i = 0; i < L.size.length; i++) if (!o.keep || o.keep(i)) idx.push(i);
+  const n = idx.length, pos = new Float32Array(n * 3), lit = new Float32Array(n * 3), size = new Float32Array(n), fade = new Float32Array(n), tag = new Float32Array(n);
+  idx.forEach((i, j) => {
+    for (let c = 0; c < 3; c++) { pos[j * 3 + c] = L.pos[i * 3 + c]; lit[j * 3 + c] = L.lit[i * 3 + c] * (o.k ?? 1); }
+    if (o.water) pos[j * 3 + 1] = 0.35;
+    size[j] = L.size[i] * (o.sizeK ?? 1) + (o.sizeAdd ? o.sizeAdd(L.pos[i * 3 + 1]) : 0); fade[j] = o.fade != null ? o.fade(i) : L.fade[i]; tag[j] = L.sway[i];
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1)); geo.setAttribute('aFade', new THREE.BufferAttribute(fade, 1));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Points(geo, lightsMaterial(!!o.water)); mesh.name = name; mesh.renderOrder = 3; mesh.castShadow = false; mesh.receiveShadow = false;
+  mesh.onBeforeRender = lightsBeforeRender;
+  return { mesh, geo, attr: geo.attributes.color, base: new Float32Array(n * 3), lit, tag, idx };
+}
+/**
+ * Light points for the lit panes of a glass target ({ pos, lit, tag } flat arrays, six vertices per pane as gquad writes them): one
+ * point a little in front of each pane that lights up (lit colour bright enough), panes closer than `merge` m taken as one (a
+ * lantern's four panes). fade: the points' aFade (a scale on LIGHTS.fade; 0 = always). For a building seen from afar at night.
+ */
+export function glassLights(G, o = {}) {
+  const out = { pos: [], col: [], lit: [], sway: [], size: [], fade: [], kind: [] }, merge = o.merge ?? 0.6, A = new V3(), B = new V3(), D = new V3(), N = new V3(), Cc = new V3();
+  const n = Math.floor(G.pos.length / 18), at = [];
+  for (let q = 0; q < n; q++) {
+    const v = q * 6, l = G.lit, li = (k) => (l[(v + k) * 3] + l[(v + k) * 3 + 1] + l[(v + k) * 3 + 2]) / 3;
+    if ((li(0) + li(2)) / 2 < 0.35) continue;
+    A.fromArray(G.pos, v * 3); B.fromArray(G.pos, (v + 1) * 3); D.fromArray(G.pos, (v + 5) * 3); Cc.fromArray(G.pos, (v + 2) * 3);
+    const size = Math.max(A.distanceTo(B), A.distanceTo(D));
+    if (size < 0.12) continue;
+    N.subVectors(B, A).cross(D.clone().sub(A)).normalize();
+    const mx = (A.x + Cc.x) / 2, my = (A.y + Cc.y) / 2, mz = (A.z + Cc.z) / 2, cx = mx + N.x * 0.35, cy = my + N.y * 0.35, cz = mz + N.z * 0.35;
+    if (at.some((p) => Math.hypot(p[0] - mx, p[1] - my, p[2] - mz) < merge)) continue;
+    at.push([mx, my, mz]);
+    const t = G.tag[v] ?? 1;
+    out.pos.push(cx, cy, cz); out.col.push(0, 0, 0); for (let c = 0; c < 3; c++) out.lit.push(LIGHTS.window[c] * (o.k ?? 1));
+    out.sway.push(t); out.size.push(Math.max(0.45, size * 0.6)); out.fade.push(o.fade ?? 0); out.kind.push(0);
+  }
+  return out;
+}
+/** Owner of each point of a layer made by lightsLayer, from K.owner.spr ranges (mapped through map(id) when given). */
+export function lightsOwner(layer, ranges, map = (id) => id) {
+  const all = new Int16Array(Math.max(1, layer.idx.length ? Math.max(...layer.idx) + 1 : 1)).fill(-1);
+  for (const [v0, v1, id] of ranges) all.fill(map(id), v0, v1);
+  return Int16Array.from(layer.idx, (i) => all[i]);
 }
 
 // ───────────────────────── boats ─────────────────────────
@@ -986,27 +1177,25 @@ export function buildFar(K, L, specs, hash0 = 3) {
     if (s.ridge === 'z') { P.push(0, 0, 0, Math.PI / 2); rf = roof(P, d, w, wallH, { col: roofFn, wallCol: wallFn, hip: s.hip, rh: s.rh, coarse: true, vent: false }); P.pop(); }
     else rf = roof(P, w, d, wallH, { col: roofFn, wallCol: wallFn, hip: s.hip, rh: s.rh, coarse: true, vent: false });
     for (const sgn of (s.chimneys ?? (s.chimney === false ? [] : [-1]))) { const cx = s.ridge === 'z' ? 0 : sgn * (w / 2 - (s.hip ? Math.max(0.9, w / 2 - rf.Lr) : 0.55)), cz = s.ridge === 'z' ? sgn * (d / 2 - (s.hip ? 1 : 0.55)) : 0; P.box(cx, rf.y1 + 0.1, cz, 0.85, 2.2, 0.7, mulc(s.brick ?? PAL.brick, 0.9)); }
-    // lit windows, bigger than life so they carry at a distance: the front and the seaward-side wall
+    // lit windows on the front wall and the lit doorway: soft points of light (lightsMaterial), one per window; a few stay dark.
+    // Over each house a very dim, wide glow: lamplight on the walls and the air round them, so from afar the lights sit on a town.
     const hi = houses.length; houses.push({ key: sp.key, k: 0, lit: false });
-    const mark = Wl.L.pos.length / 3; Wl.tag = 1;
-    const hot = mulc(PAL.glow, 0.9), c0 = [0, 0, 0], rows = nSt === 2 ? [1.5, 3.9] : [1.5], n = Math.max(2, Math.round((w - 1.4) / 2.1));
+    const mark = K.spr.pos.length / 3, rows = nSt === 2 ? [1.5, 3.9] : [1.5], n = Math.max(2, Math.round((w - 1.4) / 2.1)), fz = d / 2 + 0.35;
     for (const [ri, y] of rows.entries()) for (let i = 0; i < n; i++) {
-      const u = -w / 2 + 0.9 + (w - 1.8) * i / (n - 1), t = hash(i + ri * 7, seed, 7) < 0.3 ? 0.15 : 1; Wl.tag = t;
+      const u = -w / 2 + 0.9 + (w - 1.8) * i / (n - 1), t = hash(i + ri * 7, seed, 7) < 0.3 ? 0.15 : 1;
       if (ri === 0 && Math.abs(u - (s.doorX ?? 0)) < 1.2) continue;
-      Wl.gquad([u - 1.1, y - 0.9, d / 2 + 0.2], [u + 1.1, y - 0.9, d / 2 + 0.2], [u + 1.1, y + 0.9, d / 2 + 0.2], [u - 1.1, y + 0.9, d / 2 + 0.2], c0, c0, c0, c0, hot, hot, mulc(hot, 0.8), mulc(hot, 0.8));
+      lightPointAt(K, P, [u, y, fz], 1.0, LIGHTS.window, { tag: t, kind: 0 });
     }
-    Wl.tag = 1; Wl.gquad([-0.6, 0, d / 2 + 0.2], [0.6, 0, d / 2 + 0.2], [0.6, 2.1, d / 2 + 0.2], [-0.6, 2.1, d / 2 + 0.2], c0, c0, c0, c0, hot, hot, hot, hot);
-    K.owner.glow.push([mark, Wl.L.pos.length / 3, hi]);
+    lightPointAt(K, P, [s.doorX ?? 0, 1.1, fz], 0.9, LIGHTS.window.map((c) => c * 0.8), { kind: 0 });
+    lightPointAt(K, P, [0, wallH + 3.2, d / 2 + 2], Math.max(w, d) * 0.9 + 3, LIGHTS.lift, { kind: 2 });
+    K.owner.spr.push([mark, K.spr.pos.length / 3, hi]);
   }
   P.at(0, 0, 0, 0); Wl.at(0, 0, 0, 0); P.jit = 0.04;
   const Q = L.quay, y = Q.y;
   P.box((Q.x0 + Q.x1) / 2, (y - 1.2) / 2 - 0.2, (Q.z0 + Q.z1) / 2, Q.x1 - Q.x0, y + 1.0 - 0.0, Q.z1 - Q.z0, PAL.stoneL, { skip: '-y' });
-  // lamp points: two crossed vertical quads each (they glow with the dusk), bigger than the lanterns so they read from the sea
-  const hot = mulc(PAL.glow, 1.0), c0 = [0, 0, 0], mark = Wl.L.pos.length / 3; Wl.tag = 1;
-  for (const l of L.lamps) {
-    lampHalo(K, l.x, l.y + 2.9, l.z, 5.5, 0.55); Wl.tag = 1;
-    for (const ry of [0, Math.PI / 2]) { Wl.at(l.x, l.y + 2.9, l.z, ry); Wl.gquad([-0.9, -0.9, 0.01], [0.9, -0.9, 0.01], [0.9, 0.9, 0.01], [-0.9, 0.9, 0.01], c0, c0, c0, c0, hot, hot, hot, hot); }
-  }
-  K.owner.glow.push([mark, Wl.L.pos.length / 3, -1]);
+  // the street lamps: the same soft point as the near town's lanterns (lampLight), lit with the dusk
+  const mark = K.spr.pos.length / 3;
+  for (const l of L.lamps) lampLight(K, l.x, l.y, l.z);
+  K.owner.spr.push([mark, K.spr.pos.length / 3, -1]);
   return houses;
 }

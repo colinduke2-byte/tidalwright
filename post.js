@@ -1,5 +1,6 @@
-// Tidewright: the filmic look. One scene pass into an off-screen buffer, a small bloom (bright pass and a two-pass blur
-// at quarter size), then one full-screen pass that adds the bloom, rolls off the highlights and grades the colour.
+// Tidewright: the filmic look. One scene pass into an off-screen buffer, a small bloom (a bright pass at quarter size, then
+// a separable blur at quarter, eighth and sixteenth size), then one full-screen pass that adds the three bloom levels, rolls
+// off the highlights and grades the colour.
 //   const post = createPost(renderer);   post.use(sky);   each frame: post.render(scene, camera)   (instead of renderer.render)
 //   post.render(scene, camera, true): the caller has already run scene.updateMatrixWorld() this frame (index.html's fx.prepass),
 //   so the scene pass skips three's own walk of the graph; without it three updates the matrices as usual.
@@ -8,7 +9,12 @@
 // draws to the canvas (the same sRGB encoding in each shader, custom shaders included), so nothing in the scene changes
 // look by being drawn off screen. Half float keeps values above 1 (the sun's disc) for the bloom. The background and fog
 // colours, which three converts differently for an off-screen target, are handed over pre-encoded for the pass.
-// Cost: 4 extra draw calls (bright pass, blur x2, grade), 4 triangles; quarter-size bloom buffers. Nothing allocates per frame.
+// Cost: 8 extra draw calls (bright pass, blur x6, grade), 8 triangles; the bloom buffers are a quarter size and smaller (the
+// eighth and sixteenth passes together cost about a third of one quarter-size pass). Nothing allocates per frame.
+// Bloom (Phase 14, S-01): the blur samples one texel apart (no gaps for bilinear filtering to miss), and the width comes from the
+// smaller levels, not from a wider step. A wider step (it was 1.6 texels) split one tiny, very bright source, such as a town
+// window seen from 2 km, into a lattice of separate dots. The bright pass is also capped (BLOOM.cap), so one hot pixel cannot
+// outshine everything round it.
 // Photo mode adds one pass and one depth blit while it is open (post.photo, below).
 // If half float buffers are not available, or post.enabled is false, it draws straight to the canvas as before.
 // The water's view down into the sea (refraction): just before the first piece of the sea is drawn, the scene so far (the
@@ -26,19 +32,20 @@ const DECODE = /* glsl */`
 `;
 
 // Bright pass: four bilinear taps cover a 4x4 block of the scene, so nothing small flickers in and out of the bloom.
-const BRIGHT_FRAG = /* glsl */`uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThresh; varying vec2 vUv;
+const BRIGHT_FRAG = /* glsl */`uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThresh, uCap; varying vec2 vUv;
   ${DECODE}
   vec3 tap(vec2 o) {
     vec3 c = toLin(texture2D(tSrc, vUv + o * uTexel).rgb);
     float l = max(max(c.r, c.g), c.b);
     float s = clamp(l - uThresh + 0.25, 0.0, 0.5); s = s * s * 2.0;          // soft knee
-    return c * max(s, l - uThresh) / max(l, 1e-4);
+    float b = max(s, l - uThresh);
+    return c * min(b, uCap) / max(l, 1e-4);                                  // capped: the colour keeps its hue
   }
   // (kept inside what a half float holds: one runaway scene pixel that overflowed here was spread by the blur into a
   //  solid square, and stayed one with the bloom off, since infinity times zero is not zero)
   void main() { gl_FragColor = vec4(min(0.25 * (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))), 6.0e4), 1.0); }`;
 
-// Separable Gaussian, 9 taps folded into 5 bilinear fetches.
+// Separable Gaussian, 9 taps folded into 5 bilinear fetches. uDir is one SOURCE texel along the blur (never more: see the top).
 const BLUR_FRAG = /* glsl */`uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
   void main() {
     vec3 c = texture2D(tSrc, vUv).rgb * 0.2270270270;
@@ -50,7 +57,7 @@ const BLUR_FRAG = /* glsl */`uniform sampler2D tSrc; uniform vec2 uDir; varying 
 // The grade, in this order: bloom (linear light), exposure, a highlight shoulder (below the knee the colours are untouched,
 // so the toon bands keep their values), then in display space lift/gain tints, contrast round mid grey, saturation,
 // a soft vignette, and a little dither against banding in the sky.
-const GRADE_FRAG = /* glsl */`uniform sampler2D tScene, tBloom; uniform vec3 uLift, uGain; uniform float uSat, uCon, uExp, uBloom, uVig, uAspect;
+const GRADE_FRAG = /* glsl */`uniform sampler2D tScene, tBloom, tBloom2, tBloom3; uniform vec3 uLift, uGain, uBw; uniform float uSat, uCon, uExp, uBloom, uVig, uAspect;
   varying vec2 vUv;
   ${DECODE}
   vec3 shoulder(vec3 c) {
@@ -60,7 +67,8 @@ const GRADE_FRAG = /* glsl */`uniform sampler2D tScene, tBloom; uniform vec3 uLi
   }
   void main() {
     vec3 c = toLin(texture2D(tScene, vUv).rgb);
-    c += texture2D(tBloom, vUv).rgb * uBloom;
+    vec3 bl = texture2D(tBloom, vUv).rgb * uBw.x + texture2D(tBloom2, vUv).rgb * uBw.y + texture2D(tBloom3, vUv).rgb * uBw.z;
+    c += bl * uBloom;
     c = shoulder(c * uExp);
     c = toSrgb(c);
     c = uLift * (1.0 - c) + c * uGain;
@@ -73,6 +81,10 @@ const GRADE_FRAG = /* glsl */`uniform sampler2D tScene, tBloom; uniform vec3 uLi
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
   }`;
 
+// The bloom's shape: how much of each level is added (they sum to 1, so the total light in the bloom is as before) and the
+// cap on the bright pass (linear light above the threshold).
+export const BLOOM = { w: [0.42, 0.34, 0.24], cap: 10, step: 1 };
+
 export function createPost(renderer) {
   const gl = renderer.getContext();
   const ext = renderer.extensions;
@@ -83,7 +95,9 @@ export function createPost(renderer) {
   const rtScene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: aa ? 4 : 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   rtScene.texture.colorSpace = THREE.SRGBColorSpace;
   rtScene.isXRRenderTarget = true;       // three draws into it exactly as to the canvas (see the note at the top)
-  const rtA = new THREE.WebGLRenderTarget(4, 4, opt), rtB = new THREE.WebGLRenderTarget(4, 4, opt);
+  const rtA = new THREE.WebGLRenderTarget(4, 4, opt), rtB = new THREE.WebGLRenderTarget(4, 4, opt);     // quarter size
+  const rtC = new THREE.WebGLRenderTarget(4, 4, opt), rtD = new THREE.WebGLRenderTarget(4, 4, opt);     // eighth
+  const rtE = new THREE.WebGLRenderTarget(4, 4, opt), rtF = new THREE.WebGLRenderTarget(4, 4, opt);     // sixteenth
   // the copy of the scene under the water (colour and depth; the depth format matches the scene buffer's, so one blit copies both)
   const rtGrab = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false });
   rtGrab.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -96,10 +110,11 @@ export function createPost(renderer) {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const mk = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false });
-  const mBright = mk(BRIGHT_FRAG, { tSrc: { value: rtScene.texture }, uTexel: { value: new THREE.Vector2() }, uThresh: { value: 0.7 } });
+  const mBright = mk(BRIGHT_FRAG, { tSrc: { value: rtScene.texture }, uTexel: { value: new THREE.Vector2() }, uThresh: { value: 0.7 }, uCap: { value: BLOOM.cap } });
   const mBlur = mk(BLUR_FRAG, { tSrc: { value: rtA.texture }, uDir: { value: new THREE.Vector2() } });
   const G = {
-    tScene: { value: rtScene.texture }, tBloom: { value: rtA.texture }, uLift: { value: new THREE.Color(0, 0, 0) }, uGain: { value: new THREE.Color(1, 1, 1) },
+    tScene: { value: rtScene.texture }, tBloom: { value: rtA.texture }, tBloom2: { value: rtD.texture }, tBloom3: { value: rtF.texture },
+    uBw: { value: new THREE.Vector3(...BLOOM.w) }, uLift: { value: new THREE.Color(0, 0, 0) }, uGain: { value: new THREE.Color(1, 1, 1) },
     uSat: { value: 1 }, uCon: { value: 1 }, uExp: { value: 1 }, uBloom: { value: 0.2 }, uVig: { value: 0.12 }, uAspect: { value: 1 },
   };
   const mGrade = mk(GRADE_FRAG, G);
@@ -113,6 +128,10 @@ export function createPost(renderer) {
   const UW = { sat: 1.06, con: 1.03, vig: 0.22, bloom: 0.5 };
 
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(qScene, qCam); }
+  // one blur pass from src into dst, along x (dx = 1) or y (dy = 1), one texel of src per step
+  function blur(src, dst, dx, dy) {
+    mBlur.uniforms.tSrc.value = src.texture; mBlur.uniforms.uDir.value.set(dx * BLOOM.step / src.width, dy * BLOOM.step / src.height); pass(mBlur, dst);
+  }
   // SHARED.grab.fn: the water calls it before each of its pieces is drawn; the first call in a frame of the main scene pass
   // copies what is in the scene buffer now (raw blit; three's framebuffer bindings are put back exactly as they were).
   function grab() {
@@ -159,6 +178,8 @@ export function createPost(renderer) {
     use(sky) { src = sky; if (sky) sky.post = post; },
     /** Grade values for this frame from the sky palette (also handy for tests). */
     grade: G,
+    /** The bloom's buffers, largest first (tests read their sizes). */
+    bloomTargets: [rtA, rtB, rtC, rtD, rtE, rtF],
     /** The scene buffer before the bloom and the grade (tests read it back: tests/coral/squares.mjs). */
     sceneTarget: rtScene,
     render(scene, camera, matricesFresh = false) {
@@ -178,6 +199,8 @@ export function createPost(renderer) {
       rtScene.setSize(w, h);
       const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
       rtA.setSize(bw, bh); rtB.setSize(bw, bh);
+      const ew = Math.max(1, Math.round(bw / 2)), eh = Math.max(1, Math.round(bh / 2)); rtC.setSize(ew, eh); rtD.setSize(ew, eh);
+      const sw = Math.max(1, Math.round(ew / 2)), sh = Math.max(1, Math.round(eh / 2)); rtE.setSize(sw, sh); rtF.setSize(sw, sh);
       rtGrab.setSize(w, h); GR.px.value.set(1 / w, 1 / h);
       renderer.setRenderTarget(rtGrab); renderer.setRenderTarget(null);   // (makes its framebuffer now, not mid-pass)
       mBright.uniforms.uTexel.value.set(1 / w, 1 / h);
@@ -205,8 +228,10 @@ export function createPost(renderer) {
     const bloomOn = G.uBloom.value > 0.001;
     if (bloomOn) {
       pass(mBright, rtA);
-      mBlur.uniforms.tSrc.value = rtA.texture; mBlur.uniforms.uDir.value.set(1.6 / rtA.width, 0); pass(mBlur, rtB);
-      mBlur.uniforms.tSrc.value = rtB.texture; mBlur.uniforms.uDir.value.set(0, 1.6 / rtA.height); pass(mBlur, rtA);
+      // each level: across from the level above (one of its texels per step; drawn at the smaller size it also halves), then down
+      blur(rtA, rtB, 1, 0); blur(rtB, rtA, 0, 1);       // quarter
+      blur(rtA, rtC, 1, 0); blur(rtC, rtD, 0, 1);       // eighth
+      blur(rtD, rtE, 1, 0); blur(rtE, rtF, 0, 1);       // sixteenth
     }
     pass(mGrade, PH && PH.target ? PH.target : null);
     if (PH) PH.finish(renderer, depthOk);

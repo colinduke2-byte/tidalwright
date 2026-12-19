@@ -309,7 +309,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const solidMat = S.mats().solid2;
-  const near = { solid: null, glass: null, glow: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
+  const near = { solid: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
   let farMesh = null, shadowMesh = null, risingMesh = null;
   const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info }
   function piece(id, lv) {
@@ -335,6 +335,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   function rebuild() {
     const parts = [], farK = Kit.makeKit(H);
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
+    if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
     dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null;
     placed.info = {};
     for (const id of IDS) {
@@ -347,6 +348,9 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       const sA = concat(parts, 'solid'), gA = concat(parts, 'glass'), wA = concat(parts, 'glow');
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.geometry.computeVertexNormals(); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
+      // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
+      // their lamps (Phase 14, S-15: the glass alone is a few pixels from there); close by the glass itself shows
+      if (gA.n) { const Lp = Kit.glassLights(gA, { fade: 0.3 }); if (Lp.size.length) { near.lights = Kit.lightsLayer(Lp, 'home-lights'); group.add(near.lights.mesh); } }
       if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
       if (farK.solid.tris) {
         farMesh = new THREE.Mesh(farK.solid.geometry(), S.mats().solid2); farMesh.name = 'home-far'; farMesh.castShadow = false; group.add(farMesh);
@@ -547,6 +551,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       for (let v = 0, i = 0; v < tag.length; v++, i += 3) { const k = g * tag[v]; a[i] = base[i] + (lit[i] - base[i]) * k; a[i + 1] = base[i + 1] + (lit[i + 1] - base[i + 1]) * k; a[i + 2] = base[i + 2] + (lit[i + 2] - base[i + 2]) * k; }
       m.geometry.attributes.color.needsUpdate = true;
     }
+    if (near.lights) { const Ly = near.lights, a = Ly.attr.array; for (let v = 0; v < Ly.tag.length; v++) for (let c = 0; c < 3; c++) a[v * 3 + c] = Ly.lit[v * 3 + c] * g * Ly.tag[v]; Ly.attr.needsUpdate = true; }
   }
   // ---- level of detail: the detailed buildings near the Key, the shells from afar, nothing past the haze
   let lodState = null;
@@ -555,6 +560,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (st === lodState) return; lodState = st;
     for (const m of [near.solid, near.glass, near.glow, stakes, plants, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh]) if (m) m.visible = st === 'near';
     if (farMesh) farMesh.visible = st === 'far';
+    if (near.lights) near.lights.mesh.visible = st !== 'off';   // the window lights show over the far shells too
   }
 
   // ---- co-op: the host publishes the island; a guest follows it (and sees a build go up)
