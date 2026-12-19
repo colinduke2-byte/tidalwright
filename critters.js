@@ -1395,6 +1395,10 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
   return api;
 }
 
+// A station client's spear radius per metre of drawn length: sealife.fishNear's max(halfW, halfH) * 1.3, so a station snapper is
+// as easy to hit where it is drawn as the same snapper in a school (it was 0.3 * its real length: about half the drawn body).
+const clientR = (sp) => { const B = sp.body; return Math.max(B && B.depth ? Math.max(...B.depth) : 0.25, B && B.width ? Math.max(...B.width) : 0.1) * 0.5 * 1.3; };
+
 // ---- curious followers: a grouper or a batfish that tags along --------------------------------
 const FOLLOW = { grouper: { vmax: 2.4, size: 1.0, depth: 1.2 }, batfish: { vmax: 2.1, size: 1.0, depth: 1.6 } };
 function createFollowers(root, world, stats, memory, onEvent, cap = { grouper: 2, batfish: 2 }) {
@@ -1895,7 +1899,8 @@ export function createCritters({ scene, world, camera, state = null, player = nu
             length: 0, weight: 0, radius: 0.2, critter: true, client: true,
             take() { cleaners.take(h.station, h.slot, rnd); h.pop.gone[0] = 1; stats.speared = (stats.speared || 0) + 1; sighting(h.species.id); } }; }
           h.species = h.pop.sp = csp; h.station = S; h.slot = i; h.drawn = c.dseen === F.t; h.pop.gone[0] = 0; h.pop.yaw[0] = c.yaw; h.pop.scale[0] = c.size;
-          h.length = +L.toFixed(3); h.weight = +Math.max(0.01, weightOf(csp, L)).toFixed(3); h.radius = Math.max(0.15, L * 0.3);
+          h.length = +L.toFixed(3); h.weight = +Math.max(0.01, weightOf(csp, L)).toFixed(3);
+          h.radius = Math.max(0.15, clientR(csp) * L * (csp.show ?? 1));   // the drawn body's radius, as sealife.fishNear gives a school snapper's
           h.vx = h.pop.v[0] = Math.sin(c.yaw) * c.v; h.vy = h.pop.v[1] = 0; h.vz = h.pop.v[2] = Math.cos(c.yaw) * c.v;
           h.pop.p[0] = h.x = gx; h.pop.p[1] = h.y = gy; h.pop.p[2] = h.z = gz; h.dist = Math.sqrt(d2);
           out.push(h);

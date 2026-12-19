@@ -295,15 +295,28 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   }
 
   // ---------------- shots ----------------
-  /** Where the point goes in: 'head' | 'spine' | 'gill' | 'body' | 'tail', from the shaft's direction and where it crosses the fish. */
+  /**
+   * Where the point goes in: 'head' | 'spine' | 'gill' | 'body' | 'tail'. dir: the shaft's direction (unit); (px, py, pz): any
+   * point on the shaft's line (the tip will do). It scores where the shaft is drawn going in: the point on the fish's long axis
+   * nearest the shaft's line, moved back along the body by the distance the shaft travels from the near flank (or the back) to
+   * that axis. So a shot from straight behind goes in at the tail and one from straight ahead at the head, and a side or
+   * quarter shot goes in where it crosses the fish, not where the tip happened to be when it came within reach (the tip is
+   * then up to the fish's radius plus pad() short of the body: reading it there made side and rear quarter shots tail shots).
+   */
   function placement(h, dir, px, py, pz) {
     const yaw = h.pop.yaw ? h.pop.yaw[h.index] : Math.atan2(h.vx, h.vz), hx = Math.sin(yaw), hz = Math.cos(yaw);
-    const hl = Math.hypot(dir.x, dir.z) || 1, along = (dir.x * hx + dir.z * hz) / hl;
-    if (dir.y < -0.62) return 'spine';                       // from above, into the back
-    if (along > 0.78) return 'tail';                         // from straight behind: the point goes in at the tail
-    if (along < -0.78) return 'head';
-    const half = Math.max(0.05, h.length * 0.5 * (h.pop.sp.show ?? 1));
-    const s = ((px - h.x) * hx + (pz - h.z) * hz) / half + along * 0.35;   // where along the body, -1 tail .. 1 head
+    const sp = h.pop.sp ?? h.species, drawn = Math.max(0.1, h.length * (sp.show ?? 1)), half = drawn * 0.5;
+    const B = sp.body, wMax = B && B.width ? Math.max(...B.width) : 0.12, dMax = B && B.depth ? Math.max(...B.depth) : 0.25;
+    const hw = Math.max(0.02, wMax * 0.5 * drawn), hh = Math.max(0.03, dMax * 0.5 * drawn);   // the body's half width and half depth
+    // the axis point nearest the shaft's line (two lines: the axis through the fish along (hx, 0, hz), the shaft through p along dir)
+    const along = dir.x * hx + dir.z * hz, wx = px - h.x, wy = py - h.y, wz = pz - h.z;
+    const den = 1 - along * along, wa = wx * hx + wz * hz, wd = wx * dir.x + wy * dir.y + wz * dir.z;
+    const sc = den > 1e-4 ? (wa - along * wd) / den : 0;   // metres along the axis from the centre (end on: the centre)
+    // from the skin to the axis: the shaft crosses the body's oval cross-section (half width hw, half depth hh)
+    const lat = dir.x * hz - dir.z * hx, cross = Math.hypot(lat / hw, dir.y / hh);
+    const enter = cross > 1e-6 ? Math.min(4 * half, 1 / cross) : 4 * half;
+    const s = clamp((sc - along * enter) / half, -1.5, 1.5);   // where the point goes in: -1 tail .. 1 head
+    if (dir.y < -0.62) return s < -0.42 ? 'tail' : 'spine';   // from above, into the back (unless it is the tail it crosses)
     return s > 0.55 ? 'head' : s > -0.02 ? 'gill' : s > -0.42 ? 'body' : 'tail';
   }
   /** Decide a hit: { place, hold, stoned, fight, tearAt, big, ratio, text }. power 0..1. */
@@ -609,7 +622,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   // if you are patient and a fast one scares it off). A shot whose line crosses the head cannot reach it (covered()); a
   // fish peeking is in the open. Close (< HIDE_NEAR), sprinting or a shot taken: it bolts like any other fish.
   // Cover = world.reefAnchors.heads (the home reef) and the heads of every coral site that is loaded (corals.js).
-  const HIDE_W = 3.8, HIDE_R = 9.5, HIDE_NEAR = 2.0, HIDE_REACH = 5.5, HIDE_KEEP = 14, HOLD = 2.8, PEEK = 2.2;
+  const HIDE_W = 3.8, HIDE_R = 9.5, HIDE_NEAR = 2.0, HIDE_REACH = 5.5, HIDE_KEEP = 14, HIDE_HOLD = 2.8, PEEK = 2.2;   // (HIDE_HOLD: not HOLD, which is the hold chances above)
   let coverHook = null;
   kit.coverSource = (fn) => { coverHook = typeof fn === 'function' ? fn : null; };   // fn() -> sites [{ state, anchors: { heads } }] (default: window.__tw.corals.sites)
   /** The nearest coral head (anchor { x, y, z, r }) the fish at (x, y, z) could hide behind, or null. No allocation. */
@@ -684,7 +697,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     const rr = c.r + 0.45 + h.radius * 0.5, hold = R.state !== 'peek', tt = t - R.t0;
     const phT = Math.atan2(ax, az);   // the far side, seen from the head's centre
     if (R.state === 'duck' && Math.hypot(h.x - (c.x + ax * rr), h.z - (c.z + az * rr)) < 1.0) { R.state = 'hid'; R.t0 = t; }
-    else if (R.state === 'hid' && tt > HOLD * (0.8 + 0.4 * ((h.index * 0.618) % 1)) && K.speed < 1.3) { R.state = 'peek'; R.t0 = t; K.counts.peeks++; }
+    else if (R.state === 'hid' && tt > HIDE_HOLD * (0.8 + 0.4 * ((h.index * 0.618) % 1)) && K.speed < 1.3) { R.state = 'peek'; R.t0 = t; K.counts.peeks++; }
     else if (R.state === 'peek' && tt > PEEK) { R.state = 'hid'; R.t0 = t; }
     // where to: the far side, or (peeking) the edge of the head, nose out. A fish on the near side cannot swim through the
     // head (it would slide down the slope): it goes round, a step along a ring outside the slope at a time.
