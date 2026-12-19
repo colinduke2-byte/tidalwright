@@ -6,6 +6,9 @@ import { saveStore, FILE_KEYS } from './save-store.js';               // Phase 9
 
 export const SAVE_KEY = 'tidewright.save.v1';
 export { SAVE_VERSION };
+// nearestInteractable's hold: another interactable must be this much nearer (m) to take E from the one shown, unless the point
+// asked from jumped more than `jump` m since the last ask (player.js asks every 0.15 s: a run, 6 m/s, is 0.9 m in that time).
+export const NEAR = { hyst: 0.6, jump: 1.5 };
 export const DAY_SECONDS = 20 * 60;          // one in-game day = 20 real minutes
 
 // Upgrade levels 0..3. Each stat is read with state.stat(name).
@@ -63,6 +66,7 @@ export function createGameState() {
   // (closing the window while a region loads) writes the loaded world as it is, never writeWorld().
   const loadHold = { on: false, inLoad: false, owed: false };
   const interactables = [];
+  const near = { it: null, x: NaN, z: NaN };   // nearestInteractable's last pick and where it was asked from (NEAR)
   const S = {
     g: emptyGame(),
     paused: false,                              // menus set this; the main loop stops simulating while true
@@ -167,13 +171,20 @@ export function createGameState() {
     // region (Phase 11): unset means the home sea; index.html passes regiongate.js here() as `keep`, so away from home they rest.
     interactables,
     addInteractable(it) { interactables.push(it); return () => { const i = interactables.indexOf(it); if (i >= 0) interactables.splice(i, 1); }; },
+    // The pick holds (Phase 14 follow-up): when two are in reach at nearly the same distance (Gullhaven's tavern door and Treve
+    // walking past it), the one shown last stays until another is NEAR.hyst m nearer or it goes out of reach, so the E prompt
+    // does not swap back and forth. A jump of the asking point (a teleport, a new place) starts afresh.
     nearestInteractable(x, z, keep = null) {
-      let best = null, bd = Infinity;
+      let best = null, bd = Infinity, lastD = Infinity;
       for (const it of interactables) {
         if (keep && !keep(it)) continue;
         if (it.enabled && !it.enabled()) continue;
-        const d = Math.hypot(x - it.x, z - it.z); if (d <= it.r && d < bd) { bd = d; best = it; }
+        const d = Math.hypot(x - it.x, z - it.z); if (d > it.r) continue;
+        if (it === near.it) lastD = d;
+        if (d < bd) { bd = d; best = it; }
       }
+      if (best !== near.it && lastD < Infinity && Math.hypot(x - near.x, z - near.z) < NEAR.jump && lastD - NEAR.hyst < bd) best = near.it;
+      near.it = best; near.x = x; near.z = z;
       return best;
     },
 
