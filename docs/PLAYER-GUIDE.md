@@ -139,8 +139,8 @@ with the quay, the chandlery, the job board and the shipwright.
 
 - **The shipwright.** E at the bench on the Driftwood Key dock (or talk to the shipwright in Gullhaven), with your boat
   at the dock. Tabs 1 to 4: Boats, Upgrades, Fitting, Paint.
-- **Pearl lugger** (7,000 coins, 10 m). A dive boat with a platform that folds down on each side when she lies stopped
-  with sails down. A swimmer can climb aboard from 7 m. She floats in half a metre of water. **Catamaran** (14,000
+- **Pearl lugger** (6,000 coins, 10 m). A dive boat with a platform that folds down on each side when she lies stopped
+  with sails down. A swimmer can climb aboard from 7 m. She floats in half a metre of water. **Catamaran** (20,000
   coins, 12 m). Two hulls, hardly heels, fast on a reach.
 - **The four-masted barque** (150,000 coins, 55 m). The flagship: a black steel ship with a white band, square sails on three
   masts and a raised poop and fo'c'sle head with ladders up to them. Her deck has a deckhouse with two boats on top, capstans, a

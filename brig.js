@@ -49,7 +49,7 @@ export const BRIG = {
   slots: [6, 5, 6, 6, 6],
   // rowing.js ROW_TIERS: she carries no sweeps (pairs 0); `noRow` is what she says when you try
   row: { name: 'sweeps', pairs: 0, Lo: 9, inb: 1.6, blade: 2, z: [], period: 4.6, reach: 0.9, eff: 3, thrust: 0.3, c1: 0.1, c2: 0.08, inertia: 0.5, yaw: 0.05, yawDamp: 0.35,
-    noRow: 'She is too big to row: a ship this size needs wind, or a tow, to move.' },
+    noRow: 'She is too big to row: a ship this size needs wind to move.' },
   // the mangrove canals (mangroves.js BOATS): her beam, and room no canal has (she is stopped at every mouth)
   canal: { name: 'brigantine', beam: 5.99, room: 14.0 },
   caskLitres: 300,   // modes.js SURVIVAL: big water stores (only the barque's are bigger)

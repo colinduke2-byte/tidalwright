@@ -3880,3 +3880,11 @@ From the core audit (C1, C2, C3, C8, C10).
 - Not done: C11 (the host on a watch with a panel open) and C13 (the ninth guest request) need a live two-player session to
   confirm; neither was reproduced, so neither was changed.
 - Owed on Colin's PC: feel of the 0.5 s hold at the helm with a trader alongside, on keyboard and controller.
+
+## Phase 14: boats fix pass (boatfix)
+
+Done from the boats audit (B01 to B14): a sold used boat forgets her fault; a watch reads the bound menu keys (keys-lint passes); hints and one-time tips
+show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in index.html); no O hint on boats with no sweeps; the dive platform adds reach on the
+Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
+a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
+Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
