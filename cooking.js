@@ -25,6 +25,7 @@ import SPECIES_DATA, { FAR_CORAL, NORTH } from './species/index.js';   // Phase 
 import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/recipes.js';   // Phase 12 (2.5): data only
 import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
+import { FIND, findName } from './activities.js';   // the beach finds some posters ask for (Phase 14, A-04)
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
@@ -304,28 +305,29 @@ export const FIRE_TEXT = { tab: 'Campfire', early: 'The fire crackles. It is too
 export const canCookAt = (recipe, station) => !!STATIONS[station] && STATIONS[station].makes.includes(recipe.where);
 
 // ═════════════════════════════ the order posters (phase6-home-market.md section B) ═════════════════════════════
-// want: fish (fresh, n of a species), dish (a recipe), good (crafted), loot (a found item). An order whose item does not
-// exist in the game yet (driftwood, a brass swivel, cork and glass floats, slate, a Tavari jar rim) is not offered
-// until some module adds that loot id to catch.js LOOT_PRICES. Contractions in the draft's lines are written out, as
+// want: fish (fresh, n of a species), dish (a recipe), good (crafted), loot (a found item). An order whose item is not
+// priced in catch.js LOOT_PRICES is not offered. Phase 14 (A-04): the driftwood, swivel, floats, slate and jar rim are the
+// beachcombing finds (activities.js FINDS, priced as loot-find-<id>); the draft's slate is the cedar slat, the only flat
+// find. A common find is in the pocket, not the bag, and an order takes it from there. Contractions in the draft's lines are written out, as
 // the game's text has none (WRITING.md). barter: what the poster gives instead of coins, if the player prefers.
 // Phase 9: the Gullhaven posters ask for warm-water catches (Colin: cold-water animals only in the cold kelp water round
 // Stillwater Rock): Tamsin's broth takes queen conch, not blue mussels, and Dunstan's niece cleans a lane snapper, not an
 // Atlantic mackerel. Saves keep only the poster id, so an order taken before reads the new want.
 export const POSTERS = [
   { id: 'tamsin', who: 'Tamsin', want: { fish: 'queenconch', n: 2 }, say: 'I am making broth for the crew coming in on the evening tide.', thanks: 'These will do nicely. I will put the pot on.', barter: ['onion', 'biscuit'] },
-  { id: 'perran', who: 'Perran', want: { loot: 'loot-driftwood' }, say: 'I need a short handle for the scraper in the boat shed.', thanks: 'That is straight enough to save me some time with the plane.', barter: ['onion'] },
+  { id: 'perran', who: 'Perran', want: { loot: 'loot-find-forkeddriftwood' }, say: 'I need a short handle for the scraper in the boat shed.', thanks: 'That is straight enough to save me some time with the plane.', barter: ['onion'] },
   { id: 'ruth', who: 'Ruth', want: { dish: 'muttonlime' }, say: 'The oven is full of bread and I would like something for my own supper.', thanks: 'That smells good. Sit a moment while I fetch a plate.', barter: ['onion', 'biscuit'] },
-  { id: 'bryok', who: 'Bryok', want: { loot: 'loot-swivel' }, say: 'The one on my handline has seized with salt.', thanks: 'It still turns. That is more than the old one will do.', barter: ['salt'] },
+  { id: 'bryok', who: 'Bryok', want: { loot: 'loot-find-brassswivel' }, say: 'The one on my handline has seized with salt.', thanks: 'It still turns. That is more than the old one will do.', barter: ['salt'] },
   { id: 'gwen', who: 'Gwen', want: { good: 'shell' }, say: 'I use the smooth edge of a scallop shell to press a crease into sailcloth.', thanks: 'That edge will do. I will not mind when I drop it.', barter: ['lime'] },
   { id: 'tegen', who: 'Tegen', want: { fish: 'stripedmullet', n: 2 }, say: 'I have got room on the smokehouse rack beside the herring.', thanks: 'Good firm fish. I will hang it while the fire is still low.', barter: ['salt'] },
   { id: 'kenan', who: 'Kenan', want: { loot: 'loot-seaglass' }, say: 'I am showing the keeper\'s children what the surf does to a sharp edge.', thanks: 'The edge is smooth all the way round. They can pass this one about.', barter: ['biscuit'] },
   { id: 'annis', who: 'Annis', want: { dish: 'snapperbroth' }, say: 'I have been on the landing since dawn and the wind is in my coat.', thanks: 'Leave it here by my hands. I will have it while it is hot.', barter: ['chilli', 'onion'] },
-  { id: 'hedley', who: 'Hedley', want: { loot: 'loot-corkfloat' }, say: 'One end of my net keeps sinking into the weed.', thanks: 'That will lift it. I will tie it on before the next tide.', barter: ['salt'] },
-  { id: 'sowena', who: 'Sowena', want: { loot: 'loot-slate' }, say: 'I need something level under the short leg of my barrel stand.', thanks: 'That has stopped the wobble. I can set a full barrel down now.', barter: ['salt'] },
+  { id: 'hedley', who: 'Hedley', want: { loot: 'loot-find-corknetfloat' }, say: 'One end of my net keeps sinking into the weed.', thanks: 'That will lift it. I will tie it on before the next tide.', barter: ['salt'] },
+  { id: 'sowena', who: 'Sowena', want: { loot: 'loot-find-cedarslat' }, say: 'I need something level under the short leg of my barrel stand.', thanks: 'That has stopped the wobble. I can set a full barrel down now.', barter: ['salt'] },
   { id: 'pascoe', who: 'Pascoe', want: { fish: 'tigerprawn', n: 3 }, say: 'The snapper have been taking small bait all week.', thanks: 'These will fit the little hooks. I will keep them in the shade.', barter: ['ice'] },
-  { id: 'ysella', who: 'Ysella', want: { loot: 'loot-glassfloat' }, say: 'I am replacing the one that broke when the old net came ashore.', thanks: 'The glass is sound. I will make a new net to hold it.', barter: ['herbs'] },
+  { id: 'ysella', who: 'Ysella', want: { loot: 'loot-find-glassnetfloat' }, say: 'I am replacing the one that broke when the old net came ashore.', thanks: 'The glass is sound. I will make a new net to hold it.', barter: ['herbs'] },
   { id: 'morwenna', who: 'Morwenna', want: { dish: 'squidbreadfruit' }, say: 'My sister\'s ferry gets in late and she will have missed supper.', thanks: 'I will cover it with a plate. She can eat as soon as she is in.', barter: ['chilli', 'lime'] },
-  { id: 'clemo', who: 'Clemo', want: { loot: 'loot-ru-jarrim' }, say: 'I have got a broken handle from the same wreck and want to compare the clay.', thanks: 'There is the same grit in both. I will lay them together.', barter: ['biscuit'] },
+  { id: 'clemo', who: 'Clemo', want: { loot: 'loot-find-tavarijarrim' }, say: 'I have got a broken handle from the same wreck and want to compare the clay.', thanks: 'There is the same grit in both. I will lay them together.', barter: ['biscuit'] },
   { id: 'dunstan', who: 'Dunstan', want: { fish: 'lanesnapper', n: 1 }, say: 'My niece wants to learn how to clean a fish for supper.', thanks: 'That is a good size for her board. I will sharpen the little knife.', barter: ['onion', 'lime'] },
 ];
 export const POSTER_BY = Object.fromEntries(POSTERS.map((p) => [p.id, p]));
@@ -566,8 +568,11 @@ export function orderBarter(P) {
   return out;
 }
 /** Which bag, hold or kitchen things fill an order: { ok, take: { items: [], dishes: [], goods: n } , have, need }. */
-export function orderFill(P, c, items, freshOf) {
+export function orderFill(P, c, items, freshOf, pocket = null) {
   const W = P.want, need = W.n || 1;
+  // a common beach find lives in the pocket (activities.js state.g.activities.pocket, by find id): the order takes it from there first
+  const pk = W.loot && pocket && /^loot-find-/.test(W.loot) ? Math.max(0, pocket[W.loot.slice(10)] | 0) : 0;
+  if (pk) { const ok = items.filter((f) => f.speciesId === W.loot), p = Math.min(pk, need); return { ok: pk + ok.length >= need, have: pk + ok.length, need, take: { pocket: p, items: ok.slice(0, need - p) } }; }
   if (W.fish) { const ok = items.filter((f) => f.speciesId === W.fish && !f.pres && !f.loot && freshOf(f) >= COOK.order.fresh); return { ok: ok.length >= need, have: ok.length, need, take: { items: ok.slice(0, need) } }; }
   if (W.loot) { const ok = items.filter((f) => f.speciesId === W.loot); return { ok: ok.length >= need, have: ok.length, need, take: { items: ok.slice(0, need) } }; }
   if (W.dish) { const ok = c.dishes.filter((d) => d.r === W.dish); return { ok: ok.length >= need, have: ok.length, need, take: { dishes: ok.slice(0, need) } }; }
@@ -898,8 +903,9 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
   function deliver(id, pay) {
     const c = C(), P = POSTER_BY[id], o = c.orders.act.find((x) => x.id === id); if (!P || !o) return render();
-    const F = orderFill(P, c, items(), fresh); if (!F.ok) { setNote(`${P.who} is still waiting: you have ${F.have} of ${F.need}.`, true); return render(); }
-    if (F.take.items) state.removeFish(F.take.items.map((f) => f.id));
+    const F = orderFill(P, c, items(), fresh, pocket()); if (!F.ok) { setNote(`${P.who} is still waiting: you have ${F.have} of ${F.need}.`, true); return render(); }
+    if (F.take.items && F.take.items.length) state.removeFish(F.take.items.map((f) => f.id));
+    if (F.take.pocket) { const pk = pocket(), k = P.want.loot.slice(10); pk[k] -= F.take.pocket; if (pk[k] <= 0) delete pk[k]; state.emit('change'); }
     if (F.take.dishes) for (const D of F.take.dishes) c.dishes.splice(c.dishes.indexOf(D), 1);
     if (F.take.goods) c.goods[P.want.good] -= F.take.goods;
     c.orders.act = c.orders.act.filter((x) => x.id !== id); c.orders.done.push([state.g.day, id]); if (c.orders.done.length > 40) c.orders.done.shift();
@@ -1046,13 +1052,14 @@ export function createCooking({ state, player, world, market, town, danger, home
     for (const o of act.slice()) if (o.due < state.g.day) act.splice(act.indexOf(o), 1);   // past their day: taken down
     const doneToday = c.orders.done.filter(([d]) => d === state.g.day).map(([, id]) => id);
     let h = `<p class="twm-hint top">Posters on the quay. Take up to ${COOK.order.maxActive} at a time; each one counts towards your name at the market. Some people would rather pay in goods.</p><div class="twm-rows">`;
-    for (const o of act) { const P = POSTER_BY[o.id], F = orderFill(P, c, its, fresh), B = orderBarter(P);
+    for (const o of act) { const P = POSTER_BY[o.id], F = orderFill(P, c, its, fresh, pocket()), B = orderBarter(P);
       h += row(`${esc(P.who)} <small>by day ${o.due}</small>`, `${esc(wantText(P))}. ${F.have} of ${F.need}.`, `${orderValue(P)}<small> coins</small>`, `<button class="${F.ok ? 'go' : ''}" data-act="deliver" data-id="${P.id}" data-pay="coins"${F.ok ? '' : ' disabled'}>Hand over</button><button data-act="deliver" data-id="${P.id}" data-pay="barter"${F.ok ? '' : ' disabled'}>For ${esc(plist(B))}</button><button data-act="drop" data-id="${P.id}">Take down</button>`); }
     for (const P of postersFor(state.g.day, [...act.map((o) => o.id), ...doneToday])) h += row(esc(P.who), `"${esc(P.say)}" ${esc(wantText(P))}.`, `${orderValue(P)}<small> coins</small>`, `<button data-act="accept" data-id="${P.id}">Take it</button>`);
     return h + '</div>';
   }
   const wantText = (P) => { const W = P.want; if (W.fish) return `Wants ${W.n > 1 ? W.n + ' fresh' : 'a fresh'} ${lowerName((BY_ID.get(W.fish) || {}).name || W.fish)}`; if (W.dish) return `Wants ${lowerName(RECIPE_BY[W.dish].name)}`; if (W.good) return `Wants ${lowerName(GOODS_BY[W.good].name)}`; return `Wants ${lowerName(lootName(W.loot))}`; };
-  const lootName = (id) => (id === 'loot-seaglass' ? 'Sea glass' : id.replace(/^loot-/, '').replace(/-/g, ' '));
+  const lootName = (id) => { const f = /^loot-find-/.test(id) && FIND[id.slice(10)]; return f ? findName(f, state.g) : id === 'loot-seaglass' ? 'Sea glass' : id.replace(/^loot-/, '').replace(/-/g, ' '); };
+  const pocket = () => { const a = state.g.activities; return a && a.pocket && typeof a.pocket === 'object' ? a.pocket : null; };   // activities.js: the small finds
   function renderBarter(c) {
     const its = items().filter((f) => sellable(f) && !f.loot);
     let h = `<p class="twm-hint top">The stall keepers trade goods for fish, and give a little more than coins would buy.</p><div class="twm-rows">`;

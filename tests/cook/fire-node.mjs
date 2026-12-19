@@ -4,6 +4,7 @@
 //    cook panel (the home kitchen with its smokehouse and racks), and the panel's fire tab holds the night's story and sleep.
 // 2. A-02, A-03: E at a beach fire opens the same panel; a fish is cooked only when picked there, sleep stays on offer with fish in
 //    the bag, and in survival mode the fish feeds you (modes.js hears 'eat').
+// 3. A-04: every Gullhaven poster can come up; the ones for beach finds take them from the bag or, for a common find, the pocket.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const listeners = new Map();
@@ -106,6 +107,28 @@ const fishOf = (id, speciesId, name, weight) => ({ id, speciesId, name, weight, 
   G.state.g.mode.food = 20; G.state.g.bag.push(fishOf(601, 'atlmackerel', 'Atlantic mackerel', 0.6));
   G.pressE(); click('fire-cook', { id: '601' });
   ok(G.state.g.mode.food === 20 + A.TUNE.fireMeal && G.state.g.bag.length === 0, 'in survival mode a fish cooked at the fire feeds you', G.state.g.mode.food);
+  G.cooking.close();
+}
+
+// ---- 3. A-04: the posters for beach finds
+{
+  const { LOOT_PRICES } = await import('../../catch.js');
+  const lootPosters = K.POSTERS.filter((P) => P.want.loot);
+  ok(lootPosters.length === 7 && lootPosters.every((P) => LOOT_PRICES[P.want.loot] && K.posterLive(P)), 'all seven loot posters ask for priced items, so they are live', lootPosters.filter((P) => !K.posterLive(P)).map((P) => P.id));
+  ok(lootPosters.filter((P) => P.id !== 'kenan').every((P) => /^loot-find-/.test(P.want.loot) && A.FIND[P.want.loot.slice(10)]), 'the six that were dead name real beach finds');
+  ok(K.POSTER_BY.sowena.want.loot === 'loot-find-cedarslat' && K.POSTER_BY.perran.want.loot === 'loot-find-forkeddriftwood', 'Sowena\'s slate is the cedar slat; Perran\'s handle is the forked driftwood');
+  const seen = new Set(); for (let d = 1; d <= 120; d++) for (const P of K.postersFor(d)) seen.add(P.id);
+  ok(seen.size === K.POSTERS.length, 'over 120 days every one of the fifteen posters comes up', K.POSTERS.filter((P) => !seen.has(P.id)).map((P) => P.id));
+  const c = K.emptyCook(), fresh = () => 1;
+  ok(!K.orderFill(K.POSTER_BY.perran, c, [], fresh, {}).ok && K.orderFill(K.POSTER_BY.perran, c, [], fresh, { forkeddriftwood: 2 }).ok, 'Perran\'s driftwood is filled from the pocket, where common finds go');
+  ok(K.orderFill(K.POSTER_BY.bryok, c, [{ id: 3, speciesId: 'loot-find-brassswivel', loot: 'find-brassswivel' }], fresh, {}).ok, 'Bryok\'s swivel (uncommon) is filled from the bag');
+  // in the game: take Perran's order at the quay and hand over a piece of forked driftwood from the pocket
+  const G = game({ hour: 12 }); const a = G.state.g.activities; a.pocket.forkeddriftwood = 2;
+  G.state.g.cook = K.emptyCook(); G.state.g.cook.orders.act.push({ id: 'perran', due: G.state.g.day + 2 });
+  G.cooking.open('quay'); click('tab', { tab: 'orders' });
+  ok(/Wants forked driftwood\. 2 of 1\./.test(panelText()), 'the order names the find and counts the pocket', panelText().match(/Perran[^]{0,200}/)?.[0]);
+  const m0 = G.state.g.money; click('deliver', { id: 'perran', pay: 'coins' });
+  ok(a.pocket.forkeddriftwood === 1 && G.state.g.money > m0 && !G.state.g.cook.orders.act.length, 'handing it over takes one piece from the pocket and pays');
   G.cooking.close();
 }
 
