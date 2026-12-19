@@ -1,6 +1,6 @@
 // Feel (Phase 14): input to response and feedback, measured in the real game. One page, one browser.
 //   node --import ./tests/zone/on-index.mjs tests/feel/feel.mjs [section ...]
-// Sections (default: all): hint swim helmcam nudge
+// Sections (default: all): hint swim helmcam nudge sounds
 //   hint   the key strip names a prompt within two frames of the prompt coming into reach (it was refreshed 5 times a second),
 //          and the cast-off fill grows in at least 6 steps over the 0.6 s hold (it showed 3 or 4)
 //   swim   swimming beside the boat (and by the jetty), the strip names the E prompt (it named none while swimming)
@@ -8,6 +8,7 @@
 //          the slow swing back behind her after sitting down at the helm are as before
 //   nudge  a hull striking rock jolts the helm view (a harder one more), dies away within half a second and leaves the view
 //          where it was; nothing in the water (the hit is not yours to feel there)
+//   sounds the game's own purse and journal reach feel.js: money in and out clink, a journal toast chimes as it shows
 // Prints ok / FAIL per check, the numbers behind each, and exits 1 on a failure or a console error.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -117,6 +118,22 @@ if (on('nudge')) {
   ok('nudge: a harder strike jolts it more, under 1.5 degrees', r.hard.n === 1 && r.hard.deg > r.soft.deg && r.hard.deg < 1.5, `soft ${r.soft.deg.toFixed(2)} deg, hard ${r.hard.deg.toFixed(2)} deg`);
   ok('nudge: gone within 0.8 s', r.softLeft === 0 && r.hardLeft === 0, `${r.softLeft} ${r.hardLeft}`);
   ok('nudge: none while swimming', r.swim.n === 0, J(r.swim));
+}
+
+if (on('sounds')) {
+  const r = await p.evaluate(async () => {
+    const T = __tw, C = T.feel.count, out = {}; T.advance(1);
+    const c0 = { ...C }; T.state.addMoney(25); T.advance(0.5); T.state.addMoney(-10); T.advance(0.5);
+    out.coinsIn = C.coinsIn - c0.coinsIn; out.coinsOut = C.coinsOut - c0.coinsOut;
+    T.freeze = false; const el = document.querySelector('.twj-toast');
+    for (let i = 0; i < 100 && el.classList.contains('on'); i++) await new Promise((r) => setTimeout(r, 200));   // a toast from the start of the game ends first
+    await new Promise((r) => setTimeout(r, 800)); const ch = C.chime;
+    T.journal.toast('Feel test: a journal line.', 1); await new Promise((r) => setTimeout(r, 600)); T.freeze = true;
+    out.chime = C.chime - ch; out.toastOn = document.querySelector('.twj-toast')?.classList.contains('on');
+    return out;
+  });
+  ok('sounds: money in and out each clink once', r.coinsIn === 1 && r.coinsOut === 1, J(r));
+  ok('sounds: a journal toast chimes as it shows', r.toastOn && r.chime === 1, J(r));
 }
 
 console.log(`console errors: ${errs.length}${errs.length ? '  ' + errs.slice(0, 3).join(' / ') : ''}`);
