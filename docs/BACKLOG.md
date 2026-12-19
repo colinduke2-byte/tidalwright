@@ -3735,3 +3735,23 @@ Docs and the demo checks for the close of Phase 13 (branch wip/p13-4.1).
 - The oars stay stowed while the ship's boat hangs in the davits and ship once it floats (shipsboat.js). `tests/fleet/barque-boat.mjs`
   changed: it asserted oars out straight after E; it now asserts stowed while she hangs and out once she is in the water.
 - Not done: turtles still spawn in the north's open water (pelagic.js, not named in the task).
+## Phase 14: player state fixes (wip/p14-statefix)
+- C14, the ship's boat and the region's ring: reproduced in node (tests/fleet/shipsboat-region-node.mjs fails on the old code: a
+  second lowering wrote over the ship's place). Fixed by refusing: the loader asks shipsboat.js cross() first, and the boat (or a
+  swimmer) is put back 40 m inside the ring and stopped. Bringing the ship along was not chosen: she lies at anchor with nobody
+  aboard, and moving her model, her record and the player's boat across a region switch at once is a second save problem.
+  canLower also refuses while a record is out in any region. Checked in the page by tests/fix/statefix-browser.mjs.
+- C6 and C7: on state 'load' (New game and Continue) the oars are in (rowing.reset), the vane is off (shipyard.js) and no
+  scripted move, tumble or held E carries over (player.stopMoves, called from crew.js).
+- Other state that may leak the same way, from the code only (not seen): a running sea encounter (encounters.js keeps `active`,
+  no load handler), cliffdive.js's player.puppet mid-flight, fishing.js's active cast, cam.diveView at the helm. The page run
+  found none of them set after New game, but it did not set them first.
+- C16, E at the helm: when another layer's prompt has E at the helm, a tap does that thing and holding E 0.5 s leaves the helm
+  (player.js, crew.js gives it the helm prompt and the leave). This also frees the helm beside a berth ("E throw the lines",
+  "Slow down to moor"). docking.js's moored "E stand up · hold E cast off" keeps its own hold.
+- Region loader: a failed region is fetched again on the next approach, 30 s later still in reach, or on loading a save made
+  there (tests/region/loader-retry-node.mjs). Still owed: saying it on screen while at sea.
+- C12, co-op sleep: the host waits only for friends in the host's region (tests/coophome/sleep-away-node.mjs, fake net).
+- Not done: C11 (the host on a watch with a panel open) and C13 (the ninth guest request) need a live two-player session to
+  confirm; neither was reproduced, so neither was changed.
+- Owed on Colin's PC: feel of the 0.5 s hold at the helm with a trader alongside, on keyboard and controller.
