@@ -30,6 +30,8 @@ export const HEEL_TABLE = {
   brig:      [0.72,  90,   1,        1,         1,         0,    0,      1],
   barque:    [0.75,  90,   0.85,     0.9,       0.8,       0,    0,      1],   // (a 55 m hull: less of the waves' roll and pitch)
   yacht:     [0.62,  90,   1,        1,         1,         0,    0,      1],
+  outrigger: [0.45,  14,   0.7,      0.85,      0.8,       0,    0,      1],   // (the float to port holds her up: less lean, a little less roll)
+  fjordboat: [0.66,  90,   1,        1,         1,         0,    0,      1],   // (an open boat: as the monohulls)
 };
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there
 const RAD = Math.PI / 180;
