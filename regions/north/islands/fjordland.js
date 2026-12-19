@@ -32,7 +32,9 @@ import { makeGroundPainter } from '../../../ground-paint.js';
 import { strataMaterial } from '../../../cliff-kit.js';
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
-import { dressTown, townFar, townWarm } from '../town.js';   // Ravenhithe (task 2.4): its dressing hooks
+import { dressTown, townFar, townWarm } from '../town.js';
+import { STORY } from '../story.js';
+import { DISCS } from '../discs.js';   // Ravenhithe (task 2.4): its dressing hooks
 
 /** Ravenhithe's shelf: along-shore length, width from the waterline (m) and its height at the back (m). */
 export const SHELF = { len: 560, depth: 230, top: 6.2 };
@@ -605,6 +607,7 @@ export function* build(I, ctx) {
   const mid = P.at(G.tS, 0);
   K.landmarks.push({ name: 'The Ice Wall', x: P.head.x, y: G.front, z: P.head.z }, { name: I.name || 'The fjord', x: mid.x, y: 0, z: mid.z });
   yield 'anchors';
+  K.floraClear = (x, z, r) => inTown(x, z, 12 + r) || STORY.cairns.some((c) => Math.hypot(c.x - x, c.z - z) < 7 + r) || DISCS.some((d) => d.site?.land && Math.hypot(d.site.x - x, d.site.z - z) < 4 + r);   // flora.js: Ravenhithe, the cairns and a disc on the ground stay clear
   return yield* S.finishIsland(K, null);
 }
 

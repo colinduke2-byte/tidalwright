@@ -259,6 +259,7 @@ export function* build(I, ctx) {
   K.anchors.townSite = { x: hx - dv[0] * 55, z: hz - dv[1] * 55, r: 40 };
   K.anchors.stacks = P.stacks.map((k) => ({ x: k.x, z: k.z, r: k.r, top: k.h }));
   yield* gullBuild(K);   // islands-extra/gullhaven.js
+  K.floraClear = (x, z, r) => inTown(x, z) || meadow(x, z) || nearHead(x, z) || nearDock(x, z);   // flora.js: the town, its green and the quay stay clear
   return yield* S.finishIsland(K, null);
 }
 
