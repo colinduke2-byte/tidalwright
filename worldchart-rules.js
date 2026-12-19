@@ -204,10 +204,18 @@ export function plan(from, dest, { speed = CRUISE_MS, aboard = null, crew = 1 } 
   return { metres: m, km: m / 1000, bearing: bearing(from, dest), ...e, need, aboard, short, enough: short ? short.food === 0 && short.water === 0 : null };
 }
 
-/** The voyage the weather forecasts for a planned passage: from here to the harbour, as a watch begun now would set it (voyage.js). */
-export function forecastVoyage(g, from, dest) {
-  const v = g.voyage, seed = v && Number.isFinite(v.seed) ? v.seed : ((num(g.day) * 7919 + Math.floor(num(g.time))) >>> 0);
-  return { seed, from: { x: Math.round(from.x), z: Math.round(from.z) }, to: { x: Math.round(dest.x), z: Math.round(dest.z) }, day: num(g.day), time: Math.floor(num(g.time)) };
+/** A new voyage's seed (voyage.js, when a watch or the open sea makes one): the day and the 10-minute slot of its clock, so the
+ *  planner's forecast, worked out in the same slot, is the weather the voyage gets, and a co-op guest (whose clock follows the
+ *  host's to within seconds) gets the host's forecast. It was the clock's second, so two players, or one player a second apart,
+ *  got different fronts. */
+export const SEED_SLOT = 600;
+export const slotTime = (time) => Math.floor(num(time) / SEED_SLOT) * SEED_SLOT;
+export const voyageSeed = (day, time) => (num(day) * 7919 + slotTime(time)) >>> 0;
+/** The voyage the weather forecasts for a planned passage: from here to the harbour, as a watch begun now would set it (voyage.js).
+ *  seed: a voyage's seed to use when this save has none under way (a co-op guest: the host's voyage, w.vs), else null. */
+export function forecastVoyage(g, from, dest, seed = null) {
+  const v = g.voyage, s = v && Number.isFinite(v.seed) ? v.seed : Number.isFinite(seed) ? seed >>> 0 : voyageSeed(g.day, g.time);
+  return { seed: s, from: { x: Math.round(from.x), z: Math.round(from.z) }, to: { x: Math.round(dest.x), z: Math.round(dest.z) }, day: num(g.day), time: slotTime(g.time) };
 }
 /** The planner's forecast row text from weather.forecast()'s answer, or null when there is no forecast to give. */
 export function forecastLine(fc) {

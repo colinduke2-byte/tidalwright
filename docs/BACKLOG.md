@@ -4122,3 +4122,27 @@ The brigantine and the barque have more slots than parts. Phase 14 shows only th
   I-11's cross-fade between far and near (world.js) and Driftwood Key's far palms.
 - To check on the player's PC: the 48 degree limit and the slide feel right on foot (Emberpeak, Gullhaven combe, the Skerries);
   the blowhole spout's look and timing; Ringwater's Gate pilotage text still matches the new islet.
+
+## Phase 14: co-op follow-ups from the two-page run (wip/p14-coopfollow)
+Pinned by `tests/coop/coopfollow-node.mjs` (node, real player.js through tests/move/node-rig.mjs; about a minute).
+- Climbing aboard from the water: the swim along her side to her ladder goes hand over hand at 3 m/s (player.js `ALONG`, was
+  1.5 m/s). From 3 m off her side the whole climb to the helm is now 7.9 s on the sloop and 8.6 s on the smack (was 10.2 and 10.6
+  in the same node rig); the rest is the ladder, her rail and the walk to the helm, unchanged. A move key while still in the
+  water on the way to her ladder lets go: the climb ends and you swim on (crew.js then gives a guest's place back, as for any
+  swimmer). On her ladder or over her rail it does not.
+- C7: a mode set from outside (player.setMode without keepMove) in the middle of a climb ends it, and so does the body being moved
+  more than 3 m between two frames of it (a teleport; the moving origin is allowed for). A guest put on the dock is no longer
+  put aboard later.
+- The planner's forecast: a new voyage's seed is the day and the 10-minute slot of its clock (worldchart-rules.js `voyageSeed`,
+  used by voyage.js for watches and for the open sea), and the planner forecasts with the same, so a guest a few seconds off
+  the host's clock gets the host's sentence, and the forecast is the weather a watch begun in the same ten minutes gets (it
+  used the clock's second, so it almost never was). With a voyage under way the host publishes its seed (w.vs) and a guest's
+  planner uses it (index.html `hostSeed`). Saved voyages keep their seeds.
+- The lighthouse: a guest's part, try-pot oil or bought oil is kept only when the request to the host goes (net.request gives
+  an id); otherwise the part stays where it lies, the fish stay in the bag and the coins are not taken (the market says REQ_FULL).
+- The stores: on the host, friends with a place aboard (crew.js presence `cr.s`, not away) count as crew (stores-rules.js
+  `guestsAboard`), so the HUD says "for 2 aboard" and they eat; a guest reads the host's count from w.vy.n.
+- Not verified here (no browser in this task): the two-page run itself (tests/coop/coop2-browser.mjs, fleet-voyage.mjs). Left
+  open: a guest given the helm of the barque by crew.js still walks her whole deck from her ladder to the wheel (player.js boards
+  at a far ladder's head only on the player's own E); the host/guest forecast can still differ for the few seconds either side of
+  a 10-minute mark.
