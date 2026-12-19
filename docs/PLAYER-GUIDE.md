@@ -28,7 +28,7 @@ with the quay, the chandlery, the job board and the shipwright.
 - **Fast travel.** Same panel. It needs a jetty at both ends: your home jetty or an outpost jetty. The cost is 30 coins
   plus 25 a kilometre.
 - **Outposts.** Small camps on islands without a town. Stand at one and press E to build in steps: jetty (500 coins,
-  20 wood, 6 rope), hut (700), trading stall (900), storage (600), smokehouse (1,200), beacon (1,500). Each step also
+  20 wood, 6 rope), hut (700), trading stall (900: it buys fish at the Driftwood Key price), storage (600), smokehouse (1,200), beacon (1,500). Each step also
   needs materials. Sleeping in a hut saves the game. **Finding one:** sail within about 450 m of a site and the map
   marks it (a dashed ring named "... (outpost site)") with a one-time toast. Morwenna, the Gullhaven harbour master, also
   mentions the camps.
@@ -101,6 +101,15 @@ with the quay, the chandlery, the job board and the shipwright.
 - **Gullhaven quay market.** E at the market cart at the root of the quay. Tabs: Sell, Buy, Orders, Barter, Catch
   register, Recipes, Your dishes. Orders are posters: bring the thing asked for, take coins or the poster's goods
   (barter). Three orders at a time.
+- **Selling fish anywhere.** Every buyer works the same way: Sell one sells the least fresh fish of that kind, Sell all sells every
+  fish of the kind for the total on the button, and Sell all the fish asks once before it sells the lot. Each fish of a kind you sell
+  takes a little off the next, and the price comes back over a few days.
+- **The island trade counters.** Palm Ring, Emberpeak, Tangle Isles, Lantern Cays and Whalebone each have a trade counter at the
+  outpost landing ("E trade goods at ..."). Each buys any fish in its Fish section, for less than Driftwood Key pays: Palm Ring
+  pays best for reef fish and shellfish, Emberpeak and the Cays for white and oily fish, Tangle Isles for crab and shellfish,
+  Whalebone a little less for everything. Fish from the hold sell with the boat at the landing.
+- **Trader ships.** Hail one at sea (E) and she buys fresh fish (70% fresh or better) at three quarters of the Driftwood Key
+  price, up to 60 kg a ship a day.
 
 ## 7. Rescues, villagers and townsfolk
 
@@ -259,7 +268,7 @@ away, so you hear of it first and sail there on a watch.
   them teach a dish for free, which you then find in your cookbook. They keep to the village at night.
 - **The stall.** Akesin keeps the stall by the green, open from half past six in the morning to half past six at night. She wants salt, rope, iron and
   dried fish, carried as cargo in the boat at the jetty. She sells coconut, taro, pandanus mats and pearl shell, and she
-  buys the fish of these waters at their own price, and sells live bait and a popper for your tackle box. Prices move from day to day, and what you buy or sell moves them.
+  buys the fish of these waters at their own price, and other food fish for less, and sells live bait and a popper for your tackle box. Prices move from day to day, and what you buy or sell moves them.
   Taro and pandanus go into the pantry for the village dishes; the mats and shell go in your bag and sell at Driftwood Key.
 - **The canoe shed.** E at the shed door opens a shipyard that sells the reef outrigger and repairs boats. No other yard
   sells her.
@@ -316,7 +325,7 @@ there on a watch.
 - **The stall.** Brenna keeps the fish quay stall, from half past six in the morning to noon and from one to half past six in the
   evening. Talk to her with E to trade. She sells stockfish, wool and tar, which the Driftwood Key market buys for more, the drysuit,
   and potatoes, milk, honey, butter and crowberries for the pot. She buys the fish of these waters (cod, halibut, herring, haddock, saithe, pollack, wolffish, lumpfish, Arctic char and Greenland
-  halibut) and the king crab, and pearl shell from the far coral chain. She also sells bait and a spoon, which go in your tackle box. Prices move from day to day, and what you buy or sell moves them.
+  halibut) and the king crab, other food fish for less, and pearl shell from the far coral chain. She also sells bait and a spoon, which go in your tackle box. Prices move from day to day, and what you buy or sell moves them.
 - **The boat shed.** E at the boat shed door opens a shipyard that sells the fjord boat and repairs boats. No other yard sells her.
 - **The fjord boat.** An 8.5 m open boat, double-ended and clinker built, with a high sheer that sweeps up at both ends, one square
   sail on a yard and a side rudder. She costs 4,800 coins and takes four aboard. She is dry and kind in a steep sea and fast with the
