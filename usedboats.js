@@ -127,7 +127,7 @@ export function createUsedBoats({ state, yard, tiers, tierOf, yardPanels = null,
     if (o) {
       const u = o.u, t = tierOf(u.boat), T = tiers[t], price = priceOf(u, T.price), R = u.rare && rare ? RARE_BY_ID[u.rare] : null, withRare = R && !(rare.record.got || {})[u.rare];
       h += `<div class="twy-card twy-wide twy-used"><div class="twy-cardhead"><div><b>For sale at Gullhaven: the ${e(T.name.toLowerCase())} ${e(u.name)}</b><small>Second-hand, ${e(u.ownerName)}'s old boat. ${Math.round(u.share * 100)}% of her price new, until day ${o.until}.</small></div>`
-        + (here ? (ctx.buyBtn ? ctx.buyBtn(`data-act="used-buy" data-id="${u.id}" data-key="used-buy"`, price, `used:${u.id}`) : `<button data-act="used-buy" data-id="${u.id}" data-key="used-buy">Buy for ${price.toLocaleString('en-US')}</button>`) : '<div class="twy-tag">At Piran\'s yard</div>') + '</div>'
+        + (here ? (ctx.buyBtn ? ctx.buyBtn({ act: 'used-buy', id: u.id }, price, `used:${u.id}`) : `<button data-act="used-buy" data-id="${u.id}" data-key="used-buy">Buy for ${price.toLocaleString('en-US')}</button>`) : '<div class="twy-tag">At Piran\'s yard</div>') + '</div>'
         + `<p>Piran says: "${e(u.says)}"</p><p>${e(u.fault.text)} Piran can ${e(u.fault.fix)} for ${fixPriceOf(u, T.price)} coins (${Math.round(u.fault.share * 100)}% of her price new), charged apart. ${e(u.quirk)}${withRare ? ` Fitted: the ${e(R.name.toLowerCase())}, a rare part.` : ''}</p>`
         + (here ? '' : '<p>Ask Piran at the Gullhaven slip to buy her.</p>') + '</div>';
     } else {
