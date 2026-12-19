@@ -6,6 +6,7 @@
 //    the bag, and in survival mode the fish feeds you (modes.js hears 'eat').
 // 4. B-01: the Driftwood Key Price list shows what the market buys, and only that. (Section 3 is the posters.)
 // 5. A-05: Ravenhithe's racks dry with no salt; the home racks still take it.
+// 6. A-07: at Ravenhithe's smokehouse and racks the hold is in reach only with the boat alongside; aboard, the smoker reaches it.
 // 3. A-04: every Gullhaven poster can come up; the ones for beach finds take them from the bag or, for a common find, the pocket.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -157,6 +158,24 @@ const fishOf = (id, speciesId, name, weight) => ({ id, speciesId, name, weight, 
   G.cooking.open('station', 'home'); click('pres', { id: '31', how: 'dry' });
   ok(!g.bag[0].pres && /sea salt and you have 0/.test(panelText()), 'the home racks still take sea salt', panelText().slice(-200));
   G.cooking.close();
+}
+
+// ---- 6. A-07: the hold at the smokehouse and racks
+{
+  const G = game({ hour: 12 }), g = G.state.g; g.cook = K.emptyCook(); g.cook.pantry.salt = 9;
+  const boat = { position: { x: 500, y: 0, z: 0 } }; globalThis.__tw.boat = boat;
+  g.hold.push({ id: 41, speciesId: 'herring', name: 'Atlantic herring', weight: 0.3, length: 0.27, caughtDay: g.day, caughtTime: g.time });
+  for (const st of ['smoker', 'racks']) {
+    G.cooking.open('station', st); click('pres', { id: '41', how: st === 'smoker' ? 'smoke' : 'dry' });
+    ok(!g.hold[0].pres, `at the ${st === 'smoker' ? 'smokehouse' : 'racks'} with the boat 500 m off, the hold's herring is out of reach`);
+    G.cooking.close();
+  }
+  boat.position.x = 20; G.cooking.open('station', 'smoker'); click('pres', { id: '41', how: 'smoke' });
+  ok(g.hold[0].pres === 'smoke', 'with the boat alongside (20 m), it can be smoked from the hold'); G.cooking.close();
+  g.hold[0].pres = null; boat.position.x = 500;
+  G.cooking.open('station', 'smoker', { aboard: true }); click('pres', { id: '41', how: 'smoke' });
+  ok(g.hold[0].pres === 'smoke', 'aboard, the boat\'s own smoker reaches the hold as before'); G.cooking.close();
+  delete globalThis.__tw.boat;
 }
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
