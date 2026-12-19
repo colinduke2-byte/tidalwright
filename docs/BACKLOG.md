@@ -3888,3 +3888,9 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14 teach: boat tips (B15) and the achievement draft (B16)
+
+- tips.js: eight one-time toasts (`MOMENT_TOASTS`, words in tips-text.js) for what a player meets after the first hour: the shipwright and slots, oars, the wind vane and course keeper, reefing, anchoring depth, the world chart and voyages, the ship's boat, the cold bar. Each fires at its first real moment (`MOMENTS`, polled twice a second even while a panel is open; the anchor tip fires on the depth refusal), is saved in `state.g.tips.seen`, waits while the guided first hour runs, and shows once. index.html passes the `watch` getters.
+- Tests: tests/discover/rules.mjs (each tip, its trigger, once only, save reload, first-hour wait).
+- B16: eleven draft achievements for the far regions, voyages and big boats are in the scratchpad draft (p14-achievements-draft.md), not wired: they need Colin's approval, the Steamworks entries, two new state events and every test that hard-codes 50.

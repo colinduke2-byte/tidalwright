@@ -468,7 +468,9 @@ const voyage = window.__twVoyage = createVoyage({ state, boat, ocean, player, ya
 const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop', fishPrice: (it) => market.price(it), partPrice: (k, lv) => UPGRADES[k]?.levels[lv - 1]?.price });   // market: the trade economy (one API)
 const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts });   // market: the trade counters
 integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
-const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen() });   // discover: toasts that say where the Phase 6 features are, the morning tip card
+const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen(),
+  watch: { yardOpen: () => yard.isOpen, oarsOut: () => rowing.out, vaneFitted: () => player.mode === 'helm' && !!yard.shown?.up?.vane, sailHint: () => player.mode === 'helm' ? boat.sailHint : '',
+    chartOpen: () => !!window.__twChart?.isOpen, shipsBoatHint: () => shipsBoat.hint(), coldMeter: () => cold.meter } });   // Phase 14 teach: boat tips at their first moment (tips.js MOMENTS)   // discover: toasts that say where the Phase 6 features are, the morning tip card
 state.on('load', () => tips.reset());
 const parts2 = createParts2({ state, boat, yard, player, weather, events, wrecks, modes });   // after integ: it chains modes.caskExtra
 // Phase 7 gear: after parts2 (it wraps boat.fightTire and boat.biteQuiet after parts2's), ownership (burgees) and travel (pilot.steer)

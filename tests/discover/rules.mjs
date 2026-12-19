@@ -56,4 +56,46 @@ ok('texts are plain sentences', texts.every((x) => /^[A-Z]/.test(x) && !/[!]/.te
   ok('the card shows once the first hour is over', !guiding(G) && tipsOf(G).cardDay === G.g.day && Object.keys(tipsOf(G).card).length === 1);
   ok('skipped, turned off or an old save: never held', !guiding({ g: { firstHour: { choice: 'skipped' } } }) && !guiding({ g: { firstHour: { choice: 'guided', off: true } } }) && !guiding({ g: {} }));
 }
+// Phase 14 (teach): the boat tips fire once each, at their own moment, and not before
+{
+  const { createTips, MOMENT_TOASTS, MOMENTS } = await import('../../tips.js');
+  const G = createGameState(); G.hour = () => 12;
+  const w = { yardOpen: false, oarsOut: false, vaneFitted: false, sailHint: '', chartOpen: false, shipsBoatHint: '', coldMeter: 0 };
+  const watch = { yardOpen: () => w.yardOpen, oarsOut: () => w.oarsOut, vaneFitted: () => w.vaneFitted, sailHint: () => w.sailHint, chartOpen: () => w.chartOpen, shipsBoatHint: () => w.shipsBoatHint, coldMeter: () => w.coldMeter };
+  let anchorDeep = true;
+  const boat = { position: { x: 0, z: 0 }, setAnchor: (on) => (anchorDeep ? { ok: false, text: 'Too deep to anchor here. The chain reaches 40 m and the bottom is at 90 m.' } : { ok: true, text: 'Anchor down in 9 m of water.' }) };
+  const T = createTips({ state: G, player: { mode: 'helm', position: { x: 0, z: 0 } }, boat, watch });
+  const run = (n = 40) => { for (let i = 0; i < n; i++) T.update(0.5); };
+  const seen = () => Object.keys(tipsOf(G).seen).sort().join();
+  run(); ok('no boat tip before its moment', seen() === '');
+  const cases = [['shipwright', () => { w.yardOpen = true; }], ['oars', () => { w.oarsOut = true; }], ['vane', () => { w.vaneFitted = true; }],
+    ['reef', () => { w.sailHint = 'Overpowered: reef the sails (R)'; }], ['chart', () => { w.chartOpen = true; }], ['shipsBoat', () => { w.shipsBoatHint = 'E by the boat'; }],
+    ['cold', () => { w.coldMeter = 0.3; }]];
+  for (const [id, fire] of cases) {
+    ok(`${id}: not seen before its moment`, !T.seen(id));
+    fire(); run();
+    ok(`${id}: fires at its moment`, T.seen(id));
+  }
+  boat.setAnchor(false); run(); ok('anchorDepth: raising the anchor does not fire it', !T.seen('anchorDepth'));
+  anchorDeep = false; boat.setAnchor(true); run(); ok('anchorDepth: a good anchorage does not fire it', !T.seen('anchorDepth'));
+  anchorDeep = true; const r = boat.setAnchor(true); run();
+  ok('anchorDepth: fires on the refusal for depth, and the refusal still reaches the player', T.seen('anchorDepth') && r.ok === false && /Too deep/.test(r.text));
+  ok('every moment tip has a toast and every toast a moment or the anchor', Object.keys(MOMENTS).every((k) => MOMENT_TOASTS[k]) && Object.keys(MOMENT_TOASTS).length === Object.keys(MOMENTS).length + 1);
+  // once: a tip that has been shown is never queued again, and it is saved
+  const before = JSON.stringify(tipsOf(G).seen);
+  w.yardOpen = false; run(); w.yardOpen = true; run(); boat.setAnchor(true); run();
+  ok('each tip fires once only', JSON.stringify(tipsOf(G).seen) === before && Object.keys(tipsOf(G).seen).length === 8);
+  // a new game state sees them again; a saved state does not (the flags live in state.g.tips.seen)
+  const H = createGameState(); H.hour = () => 12; H.g.tips = JSON.parse(JSON.stringify(tipsOf(G)));
+  const T2 = createTips({ state: H, player: { mode: 'helm', position: { x: 0, z: 0 } }, boat: { position: { x: 0, z: 0 } }, watch });
+  for (let i = 0; i < 40; i++) T2.update(0.5);
+  ok('a reloaded save does not repeat them', JSON.stringify(tipsOf(H).seen) === before);
+  // they wait for the guided first hour
+  const F = createGameState(); F.hour = () => 12; F.g.firstHour = { choice: 'guided', done: false, off: false };
+  const T3 = createTips({ state: F, player: { mode: 'helm', position: { x: 0, z: 0 } }, boat: { position: { x: 0, z: 0 } }, watch });
+  for (let i = 0; i < 40; i++) T3.update(0.5);
+  ok('boat tips wait while the guided first hour runs', !Object.keys(tipsOf(F).seen).length);
+  const texts2 = Object.values(MOMENT_TOASTS).flatMap((x) => [x.title, x.line]);
+  ok('boat tips are plain sentences, short', texts2.every((x) => /^[A-Z]/.test(x) && !/[!]/.test(x)) && Object.values(MOMENT_TOASTS).every((x) => x.line.length <= 170));
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
