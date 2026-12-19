@@ -2061,7 +2061,7 @@ export function createAnimator(rig) {
         }
       } else if (S.transit.kind === 'ladder' && S.transit.edge && S.transit.edgeR) {   // hands on the ladder's rungs (player.js: hand over hand, a reach above the feet)
         const u = S.transit.u, w = sstep((u - 0.1) / 0.1) * (1 - sstep((u - 0.84) / 0.08));
-        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); wantL = wantR = w; world = 3; }
+        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); wantL = wantR = w; world = 7; }   // (7: each hand on its own hold; 3 is both on one edge)
       }
     } else if (seated) {
       if (S.mode === 'helm' && S.tiller) { if ((S.tillerSide ?? -1) > 0) { gL.copy(S.tiller); wantL = 1; world = 1; } else { gR.copy(S.tiller); wantR = 1; world = 2; } }
