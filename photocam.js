@@ -73,13 +73,20 @@ export function regionPlaces(pkg) {
   for (const W of A.wrecks || []) out.push({ id: pre + 'wreck-' + W.id, name: String(W.name || 'A wreck').replace(/^The /, 'The wrecked '), x: W.x, y: null, z: W.z, r: (W.r || 10) * 0.5, under: true });
   for (const S of (pkg && pkg.sights) || []) {
     if (!S || !S.id || !S.name || !Number.isFinite(S.x) || !Number.isFinite(S.z)) continue;
-    out.push({ id: pre + S.id, name: S.name, x: S.x, y: Number.isFinite(S.y) ? S.y : S.under ? null : 8, z: S.z, r: Number.isFinite(S.r) ? S.r : 20, under: !!S.under });
+    out.push({ id: pre + S.id, name: S.name, x: S.x, y: Number.isFinite(S.y) ? S.y : S.under ? null : 8, z: S.z, r: Number.isFinite(S.r) ? S.r : 20, under: !!S.under, sight: true, ...(Number.isFinite(S.ground) && !S.under ? { ground: S.ground } : {}) });
   }
   return out;
 }
 
 /** The places of region pkg: home's at home, the package's elsewhere (none on the open sea). */
 export const placesFor = (pkg, world = null) => (!pkg || pkg.id === 'home' ? photoPlaces(world) : regionPlaces(pkg));
+
+/** Phase 14: a region's own sight (Puffin Stack) that lies inside a bigger place (the Skerries) is the picture when it is nearly
+ *  as good a picture as that place, so a photograph of the stack carries the stack's name. */
+export function prefersSight(q, sc, best, bestSc) {
+  if (!best || !q.sight || best.sight || !bestSc) return false;
+  return Math.hypot(q.x - best.x, q.z - best.z) <= (best.r || 0) + (best.ground || 0) && sc.total >= bestSc.total - 12;
+}
 
 export function createPhotoCam({ camera, cam, player, boat, ocean, world, state, wildlife, birding = null, renderer = null, uiOpen = () => false, scene = null } = {}) {
   const W = wildlife.camera, el = renderer && renderer.domElement;
@@ -249,7 +256,7 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
         cx = _v.x; cy = _v.y; size = q.r / Math.max(1, d) / tanH;
       }
       const sc = scoreLandscape({ cx, cy, size, mood: under ? 'day' : mood, sun: sunIn, under });
-      if (!bestSc || sc.total > bestSc.total) { best = q; bestSc = sc; bestD = d; }
+      if (!bestSc || sc.total > bestSc.total || prefersSight(q, sc, best, bestSc)) { best = q; bestSc = sc; bestD = d; }
     }
     let key, score;
     if (best) { key = sceneKey(best.id, under ? 'day' : mood); score = bestSc; }

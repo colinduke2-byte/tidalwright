@@ -127,7 +127,7 @@ export const SITES = {
 // { id, name, x, z, y?, r, under? }; an under-water sight without y is aimed 3 m above its ground.
 export const SIGHTS = [
   { id: 'ice-wall', name: 'The Ice Wall', x: FJORD.head.x, z: FJORD.head.z, y: 20, r: 260 },
-  { id: 'puffin-stack', name: 'Puffin Stack', x: SKERRIES.stack.x, z: SKERRIES.stack.z, y: 30, r: 90 },
+  { id: 'puffin-stack', name: 'Puffin Stack', x: SKERRIES.stack.x, z: SKERRIES.stack.z, y: 30, r: 90, ground: 140 },   // (ground: standing on or off its shore it is the picture, not the Skerries it stands in)
 ];
 
 // ---- the approaches ------------------------------------------------------------------------------------------------------------
