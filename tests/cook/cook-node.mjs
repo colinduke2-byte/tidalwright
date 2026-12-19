@@ -35,7 +35,9 @@ const fish = (speciesId, weight = 1, at = 1, extra = {}) => ({ id: Math.floor(Ma
   ok(['white', 'reef', 'oily', 'game', 'ceph', 'shell', 'crust'].every((g) => groups.has(g)), 'every food group is used', [...groups]);
   ok(K.groupOf('atlmackerel') === 'oily' && K.groupOf('bluecrab') === 'crust' && K.groupOf('bluemussel') === 'shell' && K.groupOf('reefsquid') === 'ceph' && K.groupOf('marlin') === 'game', 'food groups: mackerel oily, crab crust, mussel shell, squid ceph, marlin game');
   const live = K.POSTERS.filter(K.posterLive).map((P) => P.id);
-  ok(live.length >= 8 && !live.includes('perran'), `orders: ${live.length} of ${K.POSTERS.length} posters ask for things the game has (driftwood and the like wait for their items)`, live);
+  // Phase 14 (A-04): this used to assert perran was NOT live, which locked in a bug: the posters asked for loot-driftwood and the
+  // like while the beach finds are priced as loot-find-*. With the ids fixed every poster asks for something the game has.
+  ok(live.length === K.POSTERS.length && live.includes('perran'), `orders: ${live.length} of ${K.POSTERS.length} posters ask for things the game has (driftwood and the floats are beach finds)`, K.POSTERS.filter((P) => !K.posterLive(P)).map((P) => P.id));
   ok(Object.values(K.COOK.pantry).every((v) => v > 0 && v < 8), 'pantry prices stay below a pack of bait (8)');
 }
 
