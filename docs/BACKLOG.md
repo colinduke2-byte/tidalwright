@@ -4016,3 +4016,16 @@ Each was first seen failing in a two-page run on the local transport (scratchpad
 - Seen, not changed: a climb aboard from 3 m off her side is a 16 s scripted swim round to her ladder (player.js boardPath), with
   no prompt; a setMode in the middle of a climb does not end it, so it finishes later from wherever the player is (audit C7); the
   guest's planner forecast differed from the host's at the same place; a guest aboard does not count as crew for the stores.
+
+## Phase 14: the full run, one save through every system (wip/p14-fullrun)
+
+`tests/p14/fullrun.mjs` plays one seeded save through 16 steps with real keys and clicks: new game, the first hour, the Key (rod, net, pot), the home
+(sell, cook, smoke, dry, craft), the shipyard, a hand and the cat, the home wreck, save and Continue, Gullhaven's trade and orders, the world chart and a
+watch north, Ravenhithe (drysuit, cold dive, hearth, racks), the fjord boat in the pack ice, save and Continue in the north, home again, a friend joining,
+sleep, quit to title and Continue. About 320 checks in about 10 minutes; `--from`, `--to`, `--only` run it in steps. It is in demo-check (full mode) and
+docs/TESTING.md has its section.
+Fixed on the way (their own commit): the Pantry tab's Buy did nothing and threw (market.js); E beside the home wreck salvaged while the prompt offered
+something else (home.js); typing a pet's name opened the bag (inventory-ui.js).
+Open: moored at Gullhaven's or Ravenhithe's quay the game never offers "E step ashore" (`player.js findLanding` knows only the Key's dock and terrain); the
+full run fails 2 checks until it does. A boat moored at Gullhaven is not moored for a few seconds after Continue, until the town is built. The run draws
+nothing, so frame times need Colin's PC.

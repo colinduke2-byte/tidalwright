@@ -31,6 +31,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 | Far regions | region gate in the far coral chain | `tests/region/coral-gate.mjs` | `ALL PASS` (full mode only) |
 | Far regions | voyage to the cold north and back | `tests/region/voyage-north.mjs` | `ALL PASS` and `no console errors`: Tam's rumour, the waypoint on Ravenhithe, a watch there, landfall, the way home and landfall at home (full mode only) |
 | Far regions | region gate in the cold north | `tests/region/north-gate.mjs` | `ALL PASS` and `no console errors`: no home-bound or coral module answers at any place in the north (full mode only) |
+| Every system | the full run (one save through every system) | `tests/p14/fullrun.mjs` | `ALL PASS`: a new game, the first hour, the Key, Gullhaven, the cold north and home again, a friend joining, quit and Continue, with no console error in any step (full mode only) |
 | Co-op | host and guest | `tests/water/coop-routed.mjs` | `no console errors` |
 | Co-op | shipyard boat | `tests/yard/coop.mjs` | no FAIL rows, `no console errors` |
 | Co-op | gear | `tests/coop/gear.mjs` | `ALL PASS` |
@@ -549,3 +550,46 @@ saves and the town walk, hitch-path and every node test below are run by hand. K
 
 | `node --import ./tests/zone/on-index.mjs tests/coop/coop2-node.mjs` | node | about 20 s | Prints `ALL PASS`: a watch waits while the host's menu is open (C11); the host publishes its voyage's stores and a guest with the fleet reads them, a guest ashore at home does not (C19); requests are never dropped, a full queue refuses with a line and the gift comes back (C13, source checks); the world chart's "You" is the player ashore (C20); a guest's Continue keeps its place. |
 | `node --import ./tests/zone/on-index.mjs tests/coop/coop2-browser.mjs` | browser (two pages, local BroadcastChannel) | about 4 min | Prints `ALL PASS`: the same in the page with a host and a guest: the guest's "You" ashore, 22 Key fund gifts while the host's page is busy, the guest's Quit to title and Continue ashore, the guest's stores line and planner on the open sea, the host's watch with the menu open. |
+
+
+## The full run (Phase 14: `tests/p14/fullrun.mjs`)
+
+One save played through every system, as a player would: E at the prompt the game shows, the panels' own buttons with the real
+mouse, the keys from the Controls card. The `__tw` hooks only skip waiting: long sails and walks are placed (the boat is put
+alongside a berth, the player is stood by the thing), the clock is moved to the hour a thing needs, and the bite is hurried
+with the fishing module's own switch. Buying, cooking, selling, saving and loading are never done by a hook. The two
+exceptions are said in the output as notes: the guest's fish in the co-op step is given (catching one is waiting), and where
+a real control fails the step says so as a FAIL and then goes on by a hook so the later steps still run.
+
+| Command | Kind | Time | What it proves |
+|---|---|---|---|
+| `flock $S/browser.lock node --import ./tests/zone/on-index.mjs tests/p14/fullrun.mjs` | browser | about 10 min, run alone | All 16 steps below on one save. In demo-check (full mode). |
+| `... tests/p14/fullrun.mjs --to=save` | browser | about 4 min | The home half: steps 1 to 7. |
+| `... tests/p14/fullrun.mjs --from=gull` | browser | about 6 min | The rest, from the files the first half left (see `--dir`). |
+| `... tests/p14/fullrun.mjs --only=raven` | browser | 1 to 3 min | One step, from the step before it. |
+
+Steps (`--list` prints them): `new` (title, New game, the character maker), `hour` (the guided first hour), `key` (the
+chandlery, the Key's market, rod, cast net, a pot), `ashore` (sell, claim, build, cook, sleep, smoke, dry, craft), `yard`
+(shipyard parts, a chart, trade goods, a hired hand, the cat, the pot hauled), `wreck` (the dive on the home wreck), `save`
+(Save game, a new page, Continue, everything compared), `gull` (trade counter, quay market, an order, the tavern, the job
+board), `north` (the world chart, a watch from the pause menu, the open sea, landfall), `raven` (cold water, the quay, the
+stall and the drysuit, hearth, smokehouse, racks, a cold dive), `ice` (the fjord boat from the shed, rowed into the pack,
+the sloop again), `save2` (save and Continue in the north), `home` (the voyage home, the northern goods sold), `coop` (a
+second page joins with the game code; both cook, a gift, both sleep, the guest leaves), `sleep`, `title` (Quit to title,
+Save and quit, Continue).
+
+How it stays the same from run to run: the page is frozen and undrawn from its first frame and moves only through
+`advance()` in 1/30 s steps; `Math.random` is seeded (`--seed`, default 14) with separate streams for the simulation, for
+animation frames and for events. After each step the browser's saved files are written to `--dir` (default `tw-fullrun` in
+the OS temp directory) as `after-<step>.json`; `--from=<step>` loads the files of the step before it and comes in through
+the title screen's Continue. What is not the same from run to run: builders that budget their work by the real clock, the
+cooking bar (real time), and co-op messages between two pages.
+
+After every step it checks that no panel or pause is left up and that the console has no error, and prints a table: wall
+seconds, game seconds, the longest simulation step, the mean, the steps over 50 ms, the JS heap and the scene's object count.
+Drawing is off, so the step times are the simulation's only; frame times belong to a run on a PC.
+
+Checks look at what happened (coins, the bag, the save, where she lies), not at exact wording; prompts are matched by a loose
+pattern. A failure is either a bug or a control that moved: the line says which button or prompt was not there and what was
+on screen.
+

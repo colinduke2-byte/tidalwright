@@ -125,6 +125,10 @@ add({ name: 'voyage to the cold north and back', group: 'standing', quick: false
   judge: (o) => generic(o, { need: [/ALL PASS/, /no console errors/], key: () => 'rumour, waypoint, a watch there and home again, no errors' }) });
 add({ name: 'region gate in the cold north', group: 'standing', quick: false, timeout: 20 * MIN, cmd: hooked('tests/region/north-gate.mjs'),
   judge: (o) => generic(o, { need: [/ALL PASS/, /no console errors/], key: () => 'nothing home-bound or coral answers in the north' }) });
+// Phase 14: the proof run. One save played through every system with the player's own keys and clicks, from a new game to the cold
+// north and home again, with a friend joining at home (tests/p14/fullrun.mjs; docs/TESTING.md "The full run"). About 15 minutes.
+add({ name: 'the full run (one save through every system)', group: 'standing', quick: false, timeout: 40 * MIN, cmd: hooked('tests/p14/fullrun.mjs'),
+  judge: (o) => generic(o, { need: [/ALL PASS/], key: (x) => `${count(x, /^PASS /m)} checks over ${count(x, /^== \d+\. /m)} steps` }) });
 
 // Standing rule: co-op
 add({ name: 'co-op: host and guest', group: 'standing', quick: true, cmd: node('tests/water/coop-routed.mjs'),
