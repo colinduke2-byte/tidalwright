@@ -1021,6 +1021,11 @@ function updateUI(dt) {
   if (cache.msg !== player.message) { cache.msg = player.message; ui.msg.textContent = player.message; }
   if (cache.msgOn !== msgOn) { cache.msgOn = msgOn; ui.msg.classList.toggle('show', msgOn); }
 
+  // the key strip and its E prompt every frame (feel, Phase 14): a prompt shows the frame it comes into reach and the cast-off
+  // fill grows smoothly while E is held; the DOM is written only when the text changes
+  const h = hintFor();
+  if (h !== cache.hint) { cache.hint = h; ui.hint.innerHTML = h; }
+
   uiTimer -= dt;
   if (uiTimer > 0) return;
   uiTimer = 0.2;
@@ -1038,8 +1043,6 @@ function updateUI(dt) {
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off
     cam.boatScale = Math.sqrt(k); boatMarker.scale = k;
     cam.shipCam = SHIP_RIG[yard.shown?.tier | 0]?.shipCam || null; }   // a ship's own helm view (her sails and yards in the frame); null on every other boat
-  const h = hintFor();
-  if (h !== cache.hint) { cache.hint = h; ui.hint.innerHTML = h; }
 }
 
 function frame(now) {
