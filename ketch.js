@@ -118,7 +118,7 @@ export function buildKetchGear(B, D, G, K, glass) {
   // Water casks in chocks on each side deck, abreast of the deckhouse's forward half: part of her big stores.
   tag('casks');
   for (const sx of [1, -1]) for (const z of [houses[1].z1 - 1.15, houses[1].z1 - 0.5]) {   // (forward on the house's sides, clear of the sweeps worked abreast of its after end)
-    const x = sx * Math.min(K.deckEdge(z) - 0.38, houses[1].w + 0.3), y = dy(z) + 0.2;
+    const x = sx * Math.min(K.deckEdge(z) - 0.38, houses[1].w + 0.22), y = dy(z) + 0.2;   // (against the house: a clear side deck outboard of them, partboxes.js)
     B.geo(new THREE.CylinderGeometry(0.17, 0.17, 0.5, 10), CASK, B.at(x, y, z, Math.PI / 2, 0, 0));
     B.geo(new THREE.CylinderGeometry(0.2, 0.2, 0.4, 12), CASK, B.at(x, y, z, Math.PI / 2, 0, 0));
     for (const dz of [-0.17, 0.17]) D.geo(new THREE.TorusGeometry(0.19, 0.012, 4, 14), HOOP, D.at(x, y, z + dz));

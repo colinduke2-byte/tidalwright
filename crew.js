@@ -65,6 +65,7 @@ import { held } from './controls-settings.js';   // the player's chosen keys
 import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phase 14: a guest's own boat when the session ends
 import { REGION } from './region.js';
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';
+import { deckAt } from './partboxes.js';   // the walked height across a catamaran's hulls
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
 import { onShift, shiftXZ, shiftArray, ORIGIN } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
@@ -103,7 +104,7 @@ function deckOf(z, arr) {
   for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return lerp(arr[i - 1], arr[i], (z - Z[i - 1]) / (Z[i] - Z[i - 1]));
   return arr[arr.length - 1];
 }
-export const deckY = (z) => deckOf(z, DY);
+export const deckY = (z, x) => (DECK && DECK.hulls && x !== undefined ? deckAt(DECK, x, z) : deckOf(z, DY));   // x: on the catamaran, her hull decks stand higher than her bridge deck (ship.js catDeck)
 const CABIN = { x: 0.725, z0: -0.5, z1: 1.75 };   // cabin and mast, with a foot of margin
 export const SLOOP_DECK = { Z: DZ, Y: DY, W: DW, zmin: -2.6, zmax: 3.0, boxes: [CABIN] };   // the sloop's deck as a record like shipyard.js's
 setSloopDeck(SLOOP_DECK);   // ladders.js plans her boarding on it
@@ -254,7 +255,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
 
   // ───────── my own place aboard ─────────
   function place(lx, lz, out) {   // boat space -> world, riding her heave, pitch and roll
-    return out.set(lx, deckY(lz), lz).applyEuler(boat.group.rotation).add(boat.group.position);
+    return out.set(lx, deckY(lz, lx), lz).applyEuler(boat.group.rotation).add(boat.group.position);
   }
   function sit(seat) {
     const S = seat === 'sails' ? SAILS : seat === 'helm' || !SEATED.has(seat) ? HELM : spotOf(seat);
@@ -288,7 +289,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         my.boarding = false;
         if (player.mode !== 'walk' && player.mode !== 'swim') return;
         if (hv === 'helm') { player.seat.x = HELM.x; player.seat.z = HELM.z; player.board('helm', HELM.x, HELM.z); }
-        else if (hv) { const s = constrain({ x: SPOTS[hv].x, z: SPOTS[hv].z }); my.lx = s.x; my.lz = s.z; my.vx = my.vz = 0; my.hPrev = NaN; player.board('crew', s.x, s.z, deckY(s.z)); }
+        else if (hv) { const s = constrain({ x: SPOTS[hv].x, z: SPOTS[hv].z }); my.lx = s.x; my.lz = s.z; my.vx = my.vz = 0; my.hPrev = NaN; player.board('crew', s.x, s.z, deckY(s.z, s.x)); }
       } else if (SEATED.has(hv) && player.mode === 'crew') sit(hv);
       else if (PINNED.has(hv) && player.mode === 'crew') pin(hv);
       return;
@@ -481,7 +482,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       }
       if (fresh) { e.x = tx; e.z = tz; } else { const kk = Math.min(1, dt * 10); e.x += (tx - e.x) * kk; e.z += (tz - e.z) * kk; }   // (a headsail hand walks across on a tack)
       e.f = tf;
-      root.position.set(e.x, deckY(e.z), e.z); root.rotation.set(0, tf, 0);
+      root.position.set(e.x, deckY(e.z, e.x), e.z); root.rotation.set(0, tf, 0);
       if (seat === 'haul') { e.pull += (Math.abs(num(c && c.trim, -1, 1, 0)) - e.pull) * Math.min(1, dt * 8); o.kind = e.hd ? 'head' : 'haul'; o.pull = e.pull; }   // lean back on the sheet while hauling
       else if (seat === 'look') o.kind = 'look';
       else {
@@ -509,7 +510,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       e.sp += (sp - e.sp) * Math.min(1, dt * 10);
       e.yr += ((dt > 0 ? wrapPi(e.f - of) / dt : 0) - e.yr) * Math.min(1, dt * 8);
-      root.position.set(e.x, deckY(e.z), e.z); root.rotation.set(0, e.f, 0);
+      root.position.set(e.x, deckY(e.z, e.x), e.z); root.rotation.set(0, e.f, 0);
       o.kind = 'stand'; o.speed = e.sp < 0.05 ? 0 : e.sp; o.yawRate = e.yr;
     }
     if (o.kind === 'stand' || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);

@@ -181,6 +181,17 @@ new boat does not throw your upgrades away.
 - Work: fish finder and depth sounder, chart table, workbench, tackle station, livewell tanks, ice chest, cargo
   hatch and derrick, lab bench, water cask, larder.
 
+### Walking round what is fitted (Phase 14)
+Every part that stands on the walked deck is walked round, not through: partboxes.js measures the built model (the parts'
+own tagged geometry: the fighting chair, the storm sail locker, the bait tank, the water casks, the sea anchor, the log
+line, the hold's casks, the livewell, the ice chest, and the ketch's own stores chests) and gives crew.js a box for each,
+with a hand's room round it. A part near the rail closes the gap outboard of it. The boxes never close the way: with them
+the walker must still reach as far aft and forward as on the bare deck and lose no more than 0.6 m2 of it, and a box that
+would break that is left out (a fit-out that fills both side decks at one place; tests/deck/partboxes-node.mjs lists
+them per boat). The catamaran's deck record carries her hull decks (`deck.hulls`: from each hull's inner edge outboard
+you stand 0.3 m higher, on that hull's own deck, with a short step up), and her hull cabin trunks, the crossbeam and its
+chocks are boxes.
+
 ## 3. Walk-in cabins
 Cabin rooms are real spaces: go below with E at the hatch, walk around, use what is fitted. Each room takes one
 cabin slot (large rooms take a large slot). The view moves to a cosy inside camera with the sea moving past the

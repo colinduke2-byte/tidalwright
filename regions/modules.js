@@ -213,6 +213,7 @@ export const MODULES = {
   'padtext.js': ['global'],
   'pause.js': ['global'],
   'parts2.js': ['global'],
+  'partboxes.js': ['global'],
   'patina.js': ['global'],
   'pelagic.js': ['global', 'no atlas or zone read: habitat by depth through world.groundAt'],
   'people-data.js': ['global'],

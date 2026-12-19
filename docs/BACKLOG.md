@@ -3888,3 +3888,18 @@ show the bound key (`keyText` in controls-settings.js, the `(R)` reef hint in in
 Pearl lugger (`boardReachFor`); lookout range and crane lift follow hull length (`lookoutRange`, `craneKgFor`); the outrigger and fjord boat have a fleet group,
 a cask and a heel row; the achievements wiring test searches clear water; the guide prices match the code. Tests: tests/boats/fixes-node.mjs.
 Open: B15 (more boat tips), B16 (coral and north achievements), B17 (Ravenhithe anchor depth) were not part of this pass. tests/achievements/hooks.mjs needs a run on Colin's PC.
+
+## Phase 14: walking round deck parts, the catamaran's hull decks (wip/p14-boatsB)
+- B2-02: the parts on deck have walk boxes (partboxes.js, from the built model's tagged geometry), handed to crew.js and the
+  on-deck camera by shipyard.js on every fit-out. The way aft and forward is never closed: a box that would close it is left
+  out. On main that happens in 2,453 of 7,975 legal fit-outs, all on the sloop, cutter, schooner, three-master, skiff, smack,
+  lugger, ketch and brigantine, where parts2.js puts parts on both side decks at one place (B2-10, group A); after A's moves
+  `tests/deck/partboxes-node.mjs --strict` should pass, and its WAIT list should be emptied. The brigantine's sea anchor
+  (levels 1 and 3) lies across her narrow bow at z 18.3 and is left out even alone.
+- B2-14: the ketch's water casks are boxed; they now stand against the deckhouse (x 1.17, was 1.25) so her side decks stay
+  open past them.
+- B2-03: the catamaran's walked height is her hull deck on each hull (crew.js `deckY(z, x)`, ship.js `catDeck`), her hull
+  trunks, crossbeam and chocks are boxes. pet.js still asks `deckY(z)` and walks the bridge deck's height on the hulls.
+- Not done: ladders.js reads only the centred boxes, so a ladder head can still be planned beside a fitted part (the move
+  agent's file); B2-08 and B2-12 are design notes for the lead (fewer slots shown, or ship parts to fill them).
+- Owed on Colin's PC: walking a fitted cutter and the catamaran's hulls, and the camera beside a part.

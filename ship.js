@@ -1836,9 +1836,25 @@ for (const G of RIG) {
   G.deck = { Z: DZs, Y: DZs.map((z) => +deckHeight(z).toFixed(3)), W,
     zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25, top: +((h.top ?? deckHeight((h.z0 + h.z1) / 2) + h.h) + 0.16).toFixed(3) })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22, top: +m.top.toFixed(3) }; })).concat(G.boxes || []) };
   if (G.small) G.deck = smallDeck(G);
+  if (G.cat) catDeck(G, G.deck);
   G.deck.rail = railTable(G);
   if (!G.small) G.deck.cap = capTable(G);   // (the open boats row from their own rowlocks: boat.rowGeom)
   HL = LINES0;
+}
+// The catamaran's walked deck (Phase 14, B2-03): the table's height is her bridge deck and trampoline; outboard of each hull's
+// inner edge (hulls.X, at her sheer) you stand on that hull's own deck (hulls.Y, 0.3 m higher; crew.js deckY(z, x), a short
+// ramp up onto it). Each hull's cabin trunk and the forward crossbeam's chocks are boxes (off the middle line), the crossbeam
+// itself one across her bows. fleet.js FLEET.cat has the numbers; buildCatDeck draws them.
+function catDeck(G, D) {
+  const T = FLEET.FLEET.cat, R = T.trunk, b = T.beam;
+  if (D.Z.length !== T.hullB.length) return;   // (her stations are the hulls' stations)
+  D.hulls = { X: T.hullB.map((w) => +(T.off - w).toFixed(3)), Y: T.hullS.map((s) => +(s - T.hullBul).toFixed(3)), ramp: 0.15 };
+  const hd = (z) => { let i = 0; while (i < D.Z.length - 2 && z > D.Z[i + 1]) i++; return lerp(D.hulls.Y[i], D.hulls.Y[i + 1], clamp((z - D.Z[i]) / (D.Z[i + 1] - D.Z[i]), 0, 1)); };
+  for (const sx of [1, -1]) {
+    D.boxes.push({ cx: sx * T.off, hx: R.w + 0.1, z0: R.z0 - 0.05, z1: R.z1 + 0.1, top: +(hd((R.z0 + R.z1) / 2) + R.h + 0.16).toFixed(3) });
+    D.boxes.push({ cx: sx * T.off, hx: 0.17 + 0.1, z0: b.z - 0.12 - 0.1, z1: b.z + 0.12 + 0.1, top: +(b.y + b.r + 0.1).toFixed(3) });
+  }
+  D.boxes.push({ x: T.off, z0: +(b.z - b.r - 0.1).toFixed(3), z1: +(b.z + b.r + 0.1).toFixed(3), top: +(b.y + b.r + 0.1).toFixed(3) });
 }
 // What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
 const KIT = { MAST_Z, MAST_TOP, BOOM_Y, BOOM_LEN, SAIL_ROWS, SAIL_COLS, makeRopes, sailNormals, V, C, makeBatch, hullFlag, deckHeight, deckEdge, beamAt, sheerAt, keelAt, halfBreadth, mastPt, mastZAt, gaffMastR, SPRUCE, ROLLER, TAFF, horseZ, mastR,
