@@ -60,7 +60,7 @@ export function createWhatsNew({ state, menu, net = null, version = VERSION, not
   }
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'F3' || /^F\d+$/.test(e.code)) return;   // the browser's and the game's function keys
+    if (e.code === 'F3' || /^F\d+$/.test(e.code)) return;   // key-ok: the browser's and the game's function keys
     e.stopImmediatePropagation();
     if (e.repeat) return;
     if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); close(); }   // key-ok: the panel's own keys

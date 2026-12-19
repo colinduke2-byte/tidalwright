@@ -53,6 +53,7 @@ import { STORES, DAY, voyageStores, cleanStores, capacity, provision, consume, d
 import { litresFor } from './modes.js';
 import { nowOf } from './cooking.js';
 import { getStarNav } from './starnav.js';
+import { isAction } from './controls-settings.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour: the stores say nothing while it runs
 
 // ───────────────────────────── the fleet (task 4.1) ─────────────────────────────
@@ -77,7 +78,10 @@ export function joinDays(dist, speed, factor = PASSAGE.factor) {
   return dist / (Math.max(0.5, speed || 0) * factor) / DAY_SECONDS;
 }
 
-const MENU_KEYS = new Set(['Escape', 'KeyP', 'KeyM', 'KeyJ', 'KeyI', 'Tab', 'KeyH', 'F2', 'F3', 'F9', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);
+// Keys that do not end a watch: the modifiers and the player's own keys for the menus, read from the bindings so a rebound Map or Journal key still counts.
+const MODIFIER_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);   // key-ok: modifier keys
+const MENU_ACTIONS = ['pause', 'map', 'journal', 'bag', 'hud', 'photoMode', 'fps', 'fullscreen'];
+export const isMenuKey = (code) => code === 'Escape' || MODIFIER_KEYS.has(code) || MENU_ACTIONS.some((id) => isAction({ code }, id));
 
 export function createVoyage({ state, boat, ocean, player = null, yard = null, world = null, weather = null, net = null, damage = null, encounters = null,
   chart = null, travel = null, menu = null, tierId = () => 'sloop', draught = () => 1.2, islands = regionIslands, storesLow = null, polars = POLARS, factor = PASSAGE.factor,
@@ -407,7 +411,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (why) stop(why.why, why.text);
   }
   function key(code) {
-    if (!run.on || MENU_KEYS.has(code) || /^F\d+$/.test(code)) return false;
+    if (!run.on || isMenuKey(code) || /^F\d+$/.test(code)) return false;
     run.key = true; stop('key', 'You take the helm. The watch is over.'); return true;
   }
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', (e) => { if (run.on && !e.repeat && !state.paused) key(e.code); });
