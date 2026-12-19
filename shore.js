@@ -243,7 +243,7 @@ const LIB = {}, LIBMAT = {};
 // Phase 6 performance pass: sets of at least LOD_MIN_N instances draw their far look-alike (makeLod) beyond LOD_NEAR_D m of the focus
 const LOD_NEAR_D = 170, LOD_MIN_N = 24;
 // makeLod (optional): a cheaper look-alike drawn for the instances far from the focus (lod.js lodSplit; Scatter.finishG)
-function libAdd(key, makeGeo, matKey, cast = true, makeLod = null) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast, makeLod, lodGeo: null }; }
+function libAdd(key, makeGeo, matKey, cast = true, makeLod = null, farD = Infinity) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast, makeLod, lodGeo: null, farD }; }
 export function libGeo(key) { const e = LIB[key]; if (!e.geo) { e.geo = e.make(); e.tris = (e.geo.index ? e.geo.index.count : e.geo.attributes.position.count) / 3; } return e; }
 function libLod(key) { const e = libGeo(key); if (e.makeLod && !e.lodGeo) e.lodGeo = e.makeLod(); return e.lodGeo; }
 
@@ -547,7 +547,7 @@ export class Scatter {
       // performance: a big casting set casts only from the instances inside the sun's shadow box (lod.js shadowNear)
       if (e.cast && n >= 12) { const sn = shadowNear(im); group.add(sn.mesh); this.shadowSets.push(sn); }
       // performance (Phase 6): far from the focus a cheaper look-alike is drawn (lod.js lodSplit; finishIsland re-packs it)
-      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: LOD_NEAR_D }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
+      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
     }
     this.items.clear();
   }
@@ -1184,8 +1184,9 @@ export function* beginIsland(I, shape, ctx, o = {}) {
 }
 
 // Phase 8 (plants): other modules add props to the shared library and dress every island just before it is finished (flora.js, trails.js)
-/** Add a prop to the shared library (built on first use like the others); kind: 'tree' | 'bush' | 'cover' | 'flat' | 'rock' | 'log'. */
-export function addProp(key, make, matKey, cast = true, makeLod = null, kind = null) { if (!LIB[key]) libAdd(key, make, matKey, cast, makeLod); if (kind) setKind(key, kind); }
+/** Add a prop to the shared library (built on first use like the others); kind: 'tree' | 'bush' | 'cover' | 'flat' | 'rock' | 'log';
+ *  farD (m): with a far look-alike, instances past this distance from the focus are not drawn (lod.js lodSplit farD). */
+export function addProp(key, make, matKey, cast = true, makeLod = null, kind = null, farD = Infinity) { if (!LIB[key]) libAdd(key, make, matKey, cast, makeLod, farD); if (kind) setKind(key, kind); }
 const FINISH_HOOKS = [];
 /** fn(K): a generator run on every island at the start of finishIsland, before the props are instanced (K as from beginIsland). */
 export function onFinishIsland(fn) { if (!FINISH_HOOKS.includes(fn)) FINISH_HOOKS.push(fn); }

@@ -110,10 +110,13 @@ for (const id of Object.keys(EXPECT)) {
     console.log(`  trail ${tr.id}: ${tr.pts.length} points, ${tr.len.toFixed(0)} m, climb ${tr.climb.toFixed(0)} m, ${tr.minutes} min, steepest ${steep.toFixed(2)}`);
   }
   // the new plants: in their bands, off the docks, no cool-climate shrubs left
+  // (Phase 14: a layer may add to a key the island places itself, as Gullhaven's wind-bent trees, or one more of a forest's own
+  // keys; only the plants of the tables, and only those past what the island placed itself, K.floraFrom, are flora.js's to check)
   for (const L of F.LAYERS[id] || []) {
+    if (!L.key || !NEW.has(L.key)) continue;
     const im = res.group.children.filter((o) => o.isInstancedMesh && (o.name === 'isle-' + L.key || o.name === 'isle-' + L.key + '-far'));
-    const m = new THREE.Matrix4(), p = new THREE.Vector3(); let out = 0, n = 0;
-    for (const o of im) for (let i = 0; i < o.count; i++) {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), own = (K.floraFrom?.get(L.key) || 0) / 13; let out = 0, n = 0;
+    for (const o of im) for (let i = o.name.endsWith('-far') ? 0 : own; i < o.count; i++) {
       o.getMatrixAt(i, m); p.setFromMatrixPosition(m); n++;
       const h = H(p.x, p.z); if (L.where !== 'nearBlack' && (h < L.band[0] - 0.6 || h > L.band[1] + 0.6)) out++;
       if (K.docks.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < 10)) out++;

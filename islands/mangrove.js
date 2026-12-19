@@ -156,13 +156,20 @@ export function shape(I) {
     return edgeBlend(h, d, I.r, -8);
   }
   const paint = makeGroundPainter({ sand: '#8a7a5a', sandHi: '#9c8c66', wet: '#5e5240', shallow: '#7d7552', reef: '#6f7048', deep: '#5c6450',
-    grass: '#5f8a48', grassDark: '#3f6b3a', grassLight: '#86a85a', soil: '#6b5c44', dry: '#7a8a4a', wrack: '#4a4234',
+    grass: '#566a3a', grassDark: '#3c4d2c', grassLight: '#6f7c46', soil: '#5c4e3a', dry: '#6f7444', wrack: '#4a4234',
     beach: 6, beachMax: 1.2, highWater: 0.32, rockSlope: 0.5, grassVar: 1.4 });   // mud banks: the green starts just above the water
-  const sg = S.C('#5d7a46'), mud = S.C('#6b5c44');
+  // Under the canopy (islands review I-17): no lawn. Dark wet mud and leaf litter between the roots, a dull olive of sedge and
+  // seedlings over it in places, and green only on the few dry hummocks (the higher ground, where the noise lifts it).
+  const sg = S.C('#5d7a46'), mud = S.C('#5a4a36'), mudDark = S.C('#3f362a'), olive = S.C('#4d5233');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -0.4 && h > -4) out.lerp(sg, sm(0.0, 0.5, N(x * 0.04 + 3, z * 0.04)) * 0.6);   // seagrass patches on the flats
-    else if (h > -0.05 && h < 1.6) out.lerp(mud, sm(0.05, 0.45, N(x * 0.025 - 4, z * 0.025 + 1) + 0.3 * N(x * 0.11, z * 0.11)) * sm(1.6, 0.5, h) * 0.75);   // bare mud between the trees on the low ground
+    else if (h > -0.05 && h < 3.2) {
+      const n1 = N(x * 0.025 - 4, z * 0.025 + 1) + 0.3 * N(x * 0.11, z * 0.11), dry = sm(1.4, 2.8, h + 0.9 * n1);   // a hummock: high and dry
+      const m = (0.6 + 0.4 * sm(-0.3, 0.4, n1)) * (1 - dry) * sm(-0.05, 0.25, h);
+      out.lerp(mud, m * 0.9).lerp(mudDark, m * 0.45 * sm(0.4, -0.3, N(x * 0.19 + 7, z * 0.19 - 3)));   // wet mud, darker in the hollows
+      out.lerp(olive, (1 - dry) * 0.35 * sm(0.1, 0.6, N(x * 0.06 + 11, z * 0.06 + 5)) * sm(0.4, 1.0, h));   // sedge and seedlings over it in places
+    }
     return out;
   }
   return { height, color, chanDist, chans, canals, canalDist, canalGap, canalNear: near, pools, poolDist };

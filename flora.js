@@ -19,8 +19,9 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { cluster, leafBlob, frond } from './foliage.js';
-import { UNDER, HOME_CLEAR } from './veg-kit.js';
-import { TAU, mulberry, sm, clamp, fbm } from './islands/common.js';
+import { UNDER, HOME_CLEAR, tint } from './veg-kit.js';
+import './flora-cold.js';   // the cold north's plants (Phase 14): registered in the same library, placed by LAYERS below
+import { TAU, mulberry, sm, clamp, fbm, mix } from './islands/common.js';
 import { planIslandTrails, trailClear, MANCHINEEL_TREES } from './trails.js';
 
 const V3 = THREE.Vector3, C = S.C, lerpC = S.lerpC;
@@ -63,8 +64,68 @@ export const LAYERS = {
     { key: 'gumbo', n: 45, band: [3, 40], slope: 0.45, size: [0.8, 1.2], tree: 0.35, where: 'hollow', grove: 60 },
     { key: 'seagrape', n: 110, band: [1.1, 4.0], slope: 0.5, size: [0.6, 1.2], sea: 0.9, where: 'beachBack' },
   ],
-  cliffs: [], kelprock: [],
+  // Gullhaven (Phase 14, I-02/I-03): the chalk down, Caribbean style: groves of wind-cut buttonwood on the down, dense clumps of dry
+  // scrub, a few more wind-bent trees, a dew pond with reeds in a fold of the down and a tumbled field wall of chalk blocks across it
+  cliffs: [
+    { key: 'buttonwood', n: 70, band: [5, 60], slope: 0.45, size: [0.8, 1.25], tree: 0.3, where: 'inland', grove: 70, clump: 0.75, ry: 'lee' },
+    { key: 'dryscrub', n: 240, band: [6, 70], slope: 0.5, size: [0.7, 1.3], where: 'inland', clump: 0.7, grove: 30 },
+    { key: 'windtree', n: 24, band: [8, 55], slope: 0.4, size: [0.8, 1.2], tree: 0.45, where: 'inland', ry: 'lee' },
+    { feature: 'pond', n: 1, band: [8, 50], r: 5 },
+    { feature: 'wall', n: 2, band: [6, 60], len: [45, 80], key: 'limeB' },
+  ],
+  // Stillwater Rock: Turk's cap cactus on the granite ledges, sea purslane on the low shelves
+  kelprock: [
+    { key: 'turkscap', n: 70, band: [3, 30], slope: 0.75, size: [0.7, 1.3], where: 'inland', clump: 0.6 },
+    { key: 'purslane', n: 45, band: [1.2, 5], slope: 0.5, size: [0.7, 1.2], where: 'any' },
+  ],
+  // ───── the far coral chain (Phase 14, I-02): Ringwater's motu, each its own (motu weights), and Shearwater's forest up to the top ─────
+  'coral-ringwater': [
+    { key: 'seagrape', n: 240, band: [1.1, 3.6], slope: 0.5, size: [0.6, 1.2], sea: 0.6, where: 'beachBack', pick: 'motu', motu: { brightwater: 1, 'little-motu': 0.7, 'windward-motu': 0.35 } },
+    { key: 'naupaka', n: 300, band: [0.9, 2.6], slope: 0.4, size: [0.6, 1.1], where: 'seaward', pick: 'motu', motu: { brightwater: 0.6, 'little-motu': 0.7, 'windward-motu': 1 } },
+    { key: 'glory', n: 360, band: [0.8, 1.9], slope: 0.3, size: [0.7, 1.3], where: 'sand', pick: 'motu' },
+    { key: 'buttonwood', n: 70, band: [1.4, 4.5], slope: 0.45, size: [0.75, 1.2], tree: 0.3, where: 'any', pick: 'motu', clump: 0.8, grove: 30, ry: 'lee', motu: { brightwater: 0.15, 'little-motu': 1, 'windward-motu': 0.4 } },
+    { key: 'sprout', n: 150, band: [0.9, 4], slope: 0.4, size: [0.7, 1.3], where: 'nearCoconut' },
+  ],
+  'coral-shearwater': [
+    { key: 'canopy', n: 70, band: [8, 95], slope: 0.6, size: [0.8, 1.15], tree: 0.55, where: 'lee', grove: 55 },
+    { key: 'treefern', n: 120, band: [22, 170], slope: 0.75, size: [0.75, 1.2], tree: 0.18, where: 'damp' },
+    { key: 'heliconia', n: 120, band: [4, 80], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
+    { key: 'dryscrub', n: 90, band: [6, 150], slope: 0.7, size: [0.7, 1.2], where: 'windward', clump: 0.6 },
+    { key: 'treefern', n: 14, band: [60, 200], slope: 0.8, size: [0.7, 1.1], tree: 0.18, where: 'summit', r: 30 },   // cloud forest on the top (I-19)
+    { key: 'heliconia', n: 10, band: [60, 200], slope: 0.8, size: [0.6, 1.0], where: 'summit', r: 34 },
+  ],
+  // ───── the cold north (Phase 14, I-02/I-03/I-14; flora-cold.js): birch belts where a walker can go (the fjord's lower slopes, round
+  // the town shelf), heather and crowberry above them, bog cotton on the wet flats, thrift on the salt rocks, lichen and erratic
+  // boulders on the plateau rim. Longfjord is 37 square km: nothing tries to cover it, the picks keep to those strips. ─────
+  'north-longfjord': [
+    { key: 'birch', n: 520, band: [3, 130], slope: 0.75, size: [0.75, 1.25], tree: 0.22, pick: 'fjordShore', grove: 40, clump: 0.7 },
+    { key: 'birch', n: 140, band: [4, 90], slope: 0.8, size: [0.8, 1.3], tree: 0.22, pick: 'townBelt', grove: 30, clump: 0.6 },
+    { key: 'heather', n: 900, band: [20, 300], slope: 0.7, size: [0.7, 1.3], pick: 'fjordSlope', clump: 0.6 },
+    { key: 'crowberry', n: 700, band: [8, 300], slope: 0.7, size: [0.7, 1.3], pick: 'fjordSlope', clump: 0.5 },
+    { key: 'bogcotton', n: 320, band: [1.4, 14], slope: 0.22, size: [0.8, 1.3], pick: 'shoreFlat', clump: 0.8 },
+    { key: 'thrift', n: 260, band: [1.3, 7], slope: 0.9, size: [0.8, 1.3], pick: 'fjordShore', clump: 0.6 },
+    { key: 'lichen', n: 500, band: [150, 900], slope: 0.6, size: [0.8, 1.6], pick: 'rim', clump: 0.5 },
+    { key: 'graniteA', n: 140, band: [150, 900], slope: 0.6, size: [0.5, 2.4], pick: 'rim', clump: 0.75, rock: { cols: ['#8a8e8c', '#9fa39a', '#767b7c', '#aab09a'], sink: 0.35 } },   // erratics
+  ],
+  'north-skerries': [
+    { key: 'thrift', n: 260, band: [2.4, 30], slope: 0.7, size: [0.8, 1.3], where: 'any', clump: 0.7 },
+    { key: 'lichen', n: 320, band: [1.6, 45], slope: 1.1, size: [0.8, 1.6], where: 'any', clump: 0.5 },
+    { key: 'crowberry', n: 120, band: [6, 45], slope: 0.5, size: [0.7, 1.2], where: 'any', clump: 0.7 },
+    { key: 'heather', n: 70, band: [4, 45], slope: 0.6, size: [0.6, 1.0], where: 'any', clump: 0.7 },
+  ],
 };
+/** Extra layers for islands whose own files place the main plants: a marker of plants at the summit and a pond (I-03, I-19). */
+LAYERS.whalebone.push(
+  { key: 'dunegrass', n: 220, band: [2.5, 30], slope: 0.4, size: [0.8, 1.4], where: 'inland', clump: 0.85, grove: 26 },   // marram clumps on the old dunes
+  { feature: 'pond', n: 1, band: [3, 25], r: 4.5 },
+  { key: 'windtree', n: 1, band: [10, 200], slope: 0.6, size: [1.1, 1.3], tree: 0.45, where: 'summit', r: 28, ry: 'lee' },   // a lone wind-cut tree at the top
+  { key: 'dryscrub', n: 8, band: [10, 200], slope: 0.7, size: [0.6, 1.0], where: 'summit', r: 30 },
+  { key: 'flowers', n: 12, band: [10, 200], slope: 0.6, size: [0.7, 1.1], where: 'summit', r: 18 },
+);
+LAYERS.volcano.push(   // the crater rim: pioneer fern and tussock in the ash where the wind brings the spray (not inside the crater)
+  { key: 'fern', n: 40, band: [100, 200], slope: 0.7, size: [0.6, 1.0], where: 'rim', clump: 0.8 },
+  { key: 'tussock', n: 50, band: [100, 200], slope: 0.7, size: [0.6, 1.0], where: 'rim', clump: 0.8 },
+);
 /** Swaps of the island files' own plant keys for Caribbean ones (per island, or '*'; a function of the ground height picks by place): cool-climate shrubs and pines do not grow at 20 N. */
 export const SWAP = {
   '*': { gorse: (h) => (h < 4.5 ? 'seagrape' : 'dryscrub'), heath: 'dryscrub' },   // sea grape on the low ground by the shore, dry scrub above
@@ -274,6 +335,47 @@ function dryscrubGeo(lod) {
   if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 0.8 + rng() * 0.4, Math.cos(a) * d, 0, 0, 0, 0.05), col('#f2d23a'), { sway: () => 0.02 }); }
   return b.geometry(true);
 }
+/** Buttonwood (Conocarpus erectus): the salt-wind tree of the cays and the downs, a twisted grey trunk leaning down wind, flat-topped
+ *  crowns of grey-green leaves (the silver form, sericeus, on the most exposed ground), button seed heads. Leans toward +x like windtree. */
+function buttonwoodGeo(lod) {
+  const b = new S.Builder(814), rng = b.rng, bark = col('#6f6658'), barkL = col('#9a907e'), tc = new THREE.Color();
+  const trunk = [new V3(0, -0.25, 0), new V3(0.35, 0.9, 0.05), new V3(1.0, 1.8, -0.05), new V3(1.8, 2.5, 0.05)];
+  b.add(S.tubeGeo(trunk, [0.2, 0.16, 0.12, 0.07], lod ? 4 : 6, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc));
+  if (!lod) b.add(S.tubeGeo([new V3(0.4, 1.0, 0), new V3(0.1, 1.9, 0.6), new V3(0.6, 2.4, 1.1)], [0.08, 0.06, 0.03], 4, false), null, bark, { sway: swayUp(1.5, 0.01) });
+  const g = col('#56704a'), hi = col('#b2c49a');
+  const masses = [[1.9, 2.75, 0.05, 1.2], [0.9, 2.45, -0.5, 0.9], [0.7, 2.3, 1.0, 0.85], [2.5, 2.5, 0.5, 0.75]];
+  for (let i = 0; i < (lod ? 3 : 4); i++) {
+    const [x, y, z, r] = masses[i];
+    crown(b, new V3(x, y, z), r * 1.35, r * 0.55, r * 1.2, lod ? 6 : 13, g, hi, { size: lod ? [0.9, 1.3] : [0.55, 0.85], cells: ['bushy', 'glossy'], belly: 0.85, sway: swayUp(1.6, 0.03), coreK: lod ? 0.6 : 0.45 });
+  }
+  if (!lod) for (let k = 0; k < 6; k++) { const a = rng() * TAU, d = 0.5 + rng() * 0.9; b.add(OCT, S.mat(1.3 + Math.sin(a) * d, 2.6 + rng() * 0.4, Math.cos(a) * d, 0, 0, 0, 0.06), col('#6a4a34'), { sway: () => 0.04 }); }
+  return b.geometry(true);
+}
+/** Turk's cap cactus (Melocactus intortus): a squat ribbed green barrel on bare rock, crowned with a woolly red cap. */
+function turkscapGeo(lod) {
+  const b = new S.Builder(815), ribs = lod ? 7 : 11, body = new THREE.SphereGeometry(1, ribs * 2, lod ? 4 : 6, 0, TAU, 0, Math.PI * 0.62);
+  const p = body.attributes.position;
+  for (let i = 0; i < p.count; i++) {   // the ribs: every other column of the sphere pushed out
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(x, z), k = 1 + 0.09 * Math.cos(a * ribs);
+    p.setXYZ(i, x * k * 0.3, p.getY(i) * 0.36 + 0.02, z * k * 0.3);
+  }
+  const g0 = col('#4f7a4a'), g1 = col('#86a46a'), tc = new THREE.Color();
+  b.add(body, null, (v) => lerpC(g0, g1, v.y / 0.4, tc));
+  b.add(new THREE.CylinderGeometry(0.11, 0.16, 0.16, lod ? 6 : 10), S.mat(0, 0.42, 0), col('#b03a34'));   // the cephalium, red wool
+  return b.geometry();
+}
+/** A coconut sprouting where it fell: the brown nut half sunk in the sand, three to five young fronds standing up out of it. */
+function sproutGeo(lod) {
+  const b = new S.Builder(816), rng = b.rng, tc = new THREE.Color(), g0 = col('#4f8a3e'), g1 = col('#a6cf6a');
+  b.add(OCT, S.mat(0, 0.06, 0, 0.3, 0.5, 0.2, 0.16, 0.13, 0.2), col('#7a5634'));
+  const n = lod ? 3 : 5;
+  for (let k = 0; k < n; k++) {
+    const a = k / n * TAU + rng() * 0.5, L = 0.7 + rng() * 0.5, dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; cen.push(new V3(dx * L * 0.45 * s * s, 0.12 + L * s, dz * L * 0.45 * s * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.09 + 0.07 * Math.sin(Math.PI * s)); }
+    frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(g0, g1, 0.2 + s * 0.7, tc), sway: (v) => Math.max(0, v.y - 0.1) * 0.08 });
+  }
+  return b.geometry(true);
+}
 /** The warning post at a manchineel: a timber post, a board painted red with a white band. Merged into the island's props (no draw call). */
 export function warningPost(b, x, y, z, ry) {
   S.box(b, x, y + 0.75, z, 0.1, 1.6, 0.1, col('#7a5a3e'), ry);
@@ -281,7 +383,7 @@ export function warningPost(b, x, y, z, ry) {
   S.box(b, x, y + 1.42, z, 0.64, 0.08, 0.055, col('#f4efe4'), ry);
 }
 
-// key: [make, material, casts a shadow, far look-alike, kind]
+// key: [make, material, casts a shadow, far look-alike, kind, farD (m: not drawn past this from the focus; small plants only)]
 export const PLANTS = {
   seagrape: [() => seagrapeGeo(false), 'leaf', true, () => seagrapeGeo(true), 'bush'],
   manchineel: [() => manchineelGeo(false), 'leaf', true, () => manchineelGeo(true), 'tree'],
@@ -296,8 +398,11 @@ export const PLANTS = {
   bayrum: [() => bayrumGeo(false), 'leaf', true, () => bayrumGeo(true), 'tree'],
   canopy: [() => canopyGeo(false), 'leaf', true, () => canopyGeo(true), 'tree'],
   dryscrub: [() => dryscrubGeo(false), 'leaf', true, () => dryscrubGeo(true), 'bush'],
+  buttonwood: [() => buttonwoodGeo(false), 'leaf', true, () => buttonwoodGeo(true), 'tree'],
+  turkscap: [() => turkscapGeo(false), 'solid', false, () => turkscapGeo(true), 'bush', 450],
+  sprout: [() => sproutGeo(false), 'leaf', false, () => sproutGeo(true), 'cover', 300],
 };
-for (const [k, [make, m, cast, lod, kind]] of Object.entries(PLANTS)) S.addProp(k, make, m, cast, lod, kind);
+for (const [k, [make, m, cast, lod, kind, farD]] of Object.entries(PLANTS)) S.addProp(k, make, m, cast, lod, kind, farD);
 // ground cover round the trunks of the forest trees (shore.js scatterLand adds it where a tree is placed)
 Object.assign(UNDER, {
   canopy: { key: 'fern', n: [1, 3], r: [2.0, 5.0], minH: 2 }, bayrum: { key: 'fern', n: [0, 2], r: [1.5, 3.5], minH: 2 },
@@ -322,6 +427,49 @@ const WHERE = {
   damp: (K, x, z, h, c) => h < c.treeline(x, z) + 6 && (h > 30 || c.gully(x, z) > 0.15),
   opening: (K, x, z, h, c) => h < c.treeline(x, z) && fbm(x / 60 + 3.1, z / 60 - 7.7, 2) < 0.05,
   hollow: (K, x, z, h, c) => c.gully(x, z) > 0.05 && !c.nearWater(x, z, 12),
+  // Phase 14 (I-02, I-03, I-19)
+  inland: (K, x, z, h, c) => !c.nearWater(x, z, 18),
+  lee: (K, x, z, h, c) => c.windward(x, z) < 0.55 && h < c.treeline(x, z),   // Shearwater: the forest is on the lee and in the valleys
+  windward: (K, x, z, h, c) => c.windward(x, z) > 0.45,
+  summit: (K, x, z, h, c, L) => !!c.summit && Math.hypot(x - c.summit.x, z - c.summit.z) < (L.r || 20),
+  rim: (K, x, z, h, c) => { const d = Math.hypot(x - K.I.x, z - K.I.z); return d > 50 && d < 90 && c.gully(x, z) < 0.12; },   // Emberpeak: the outer lip of the crater (CRATER 46 m)
+};
+/**
+ * Where a layer with `pick` draws its candidate points (instead of anywhere in the island's box): (K, rng, ctx, L) -> [x, z] or null.
+ * For islands far larger than their walkable ground (Longfjord, Ringwater's rim): the points are drawn only where the plants belong.
+ */
+const PICK = {
+  // a point on one of Ringwater's motu, the motu chosen by its size times the layer's weight for it (L.motu: { id: weight })
+  motu: (K, rng, c, L) => {
+    const M = K.anchors.motu; if (!M || !M.length) return null;
+    const wt = M.map((m) => m.len * m.w * (L.motu ? L.motu[m.id] ?? 1 : 1)), sum = wt.reduce((a, b) => a + b, 0);
+    let q = rng() * sum, m = M[0]; for (let i = 0; i < M.length; i++) { q -= wt[i]; if (q <= 0) { m = M[i]; break; } }
+    const u = (rng() * 2 - 1) * m.len, v = (rng() * 2 - 1) * m.w * 1.6, ax = Math.cos(m.th), az = -Math.sin(m.th), rx = Math.sin(m.th), rz = Math.cos(m.th);
+    return [m.x + ax * u + rx * v, m.z + az * u + rz * v];
+  },
+  // beside a fallen coconut (shore.js and the atoll's own litter put them under the palms): where a seedling comes up
+  coconut: (K, rng) => {
+    const l = K.sc.items.get('coconut'); if (!l || !l.length) return null;
+    const i = ((rng() * l.length / 13) | 0) * 13, a = rng() * TAU, d = 0.4 + rng() * 1.6;
+    return [l[i] + Math.sin(a) * d, l[i + 2] + Math.cos(a) * d];
+  },
+  // Longfjord (the fjordland shape's plan, K.shape.plan): the fjord's lower slopes, thicker toward the milder mouth
+  fjordShore: (K, rng) => { const G = K.shape.plan; if (!G?.shore) return null; const p = G.shore(mix(G.len - 250, -150, Math.sqrt(rng())), rng() < 0.5 ? -1 : 1, 3 + Math.pow(rng(), 1.6) * 150); return [p.x, p.z]; },
+  // the slopes above them, up to the snow
+  fjordSlope: (K, rng) => { const G = K.shape.plan; if (!G?.shore) return null; const p = G.shore(mix(G.len - 150, -150, Math.sqrt(rng())), rng() < 0.5 ? -1 : 1, 15 + rng() * 320); return [p.x, p.z]; },
+  // the wet flats just behind the waterline
+  shoreFlat: (K, rng) => { const G = K.shape.plan; if (!G?.shore) return null; const p = G.shore(mix(G.len - 300, -150, rng()), rng() < 0.5 ? -1 : 1, 2 + rng() * 45); return [p.x, p.z]; },
+  // round Ravenhithe's shelf (K.anchors.town): the slopes behind it and its two ends (the town's own ground is K.floraClear's)
+  townBelt: (K, rng) => {
+    const G = K.shape.plan, T = K.anchors.town; if (!G?.shore || !T) return null;
+    const p = G.shore(G.tS + (rng() - 0.5) * (T.len + 500), T.side, rng() * (T.depth + 200)); return [p.x, p.z];
+  },
+  // where the wall rounds over onto the plateau: the rim a walker who has climbed it stands on
+  rim: (K, rng) => {
+    const G = K.shape.plan; if (!G?.shore) return null;
+    const s = rng() * G.len, side = rng() < 0.5 ? -1 : 1, c = G.tops(s, side) / G.kWall(s, side) * (0.8 + rng() * 1.1), p = G.shore(s, side, c);
+    return [p.x, p.z];
+  },
 };
 
 /** Points along the island's waterline (K.lines) in a coarse grid, for 'how near the water' tests. */
@@ -373,29 +521,143 @@ function* dress(K) {
   const layers = LAYERS[id] || [];
   if (!layers.length) return;
   const nearWater = waterIndex(K), ext = K.I.r * 1.15, box = { x0: K.I.x - ext, x1: K.I.x + ext, z0: K.I.z - ext, z1: K.I.z + ext };
+  const PL = K.shape?.plan, A = K.anchors || {};
   const ctx = {
     H, nearWater, black: [],
     outward: (x, z) => { const e = 2, gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), dx = x - K.I.x, dz = z - K.I.z, d = Math.hypot(dx, dz) || 1; return clamp(-(gx * dx + gz * dz) / d * 3, 0, 1); },
-    treeline: (x, z) => 52 + 22 * fbm(x / 90 + 1.3, z / 90 - 2.1, 2),
+    // the treeline: Emberpeak's ash cone is bare above about 52 to 74 m; a high island with no ash (Shearwater) is forest to the top
+    treeline: K.I.kind === 'highisle' ? () => Infinity : (x, z) => 52 + 22 * fbm(x / 90 + 1.3, z / 90 - 2.1, 2),
     gully: (x, z) => { const e = 6, h = H(x, z); return ((H(x + e, z) + H(x - e, z) + H(x, z + e) + H(x, z - e)) / 4 - h) / e; },   // > 0 in a hollow
+    windward: (x, z) => (PL?.windward ? PL.windward(Math.atan2(x - K.I.x, z - K.I.z)) : 0.5),
+    summit: null,
   };
-  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6);
+  if (layers.some((L) => L.where === 'summit')) ctx.summit = A.summit || topOf(K);
+  // kept clear: the island's own keep-out (K.floraClear: a town, a village, a trail of its own, story sites), its spring, colony and seal ledges
+  const keepOut = [];
+  if (A.spring) keepOut.push([A.spring.x, A.spring.z, (A.spring.r || 2) + 7]);
+  if (A.colony && K.I.kind !== 'skerries') keepOut.push([A.colony.x, A.colony.z, A.colony.r || 30]);
+  for (const L of A.sealLedges || []) keepOut.push([L.x, L.z, (L.r || 6) + 3]);
+  for (const s of A.seals || []) keepOut.push([s.x, s.z, 5]);
+  const own = K.floraClear;
+  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6) && !(own && own(x, z, r)) && !keepOut.some(([px, pz, pr]) => (px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2);
+  const lean = windRy(K.I);
+  K.floraFrom = new Map([...K.sc.items].map(([k, l]) => [k, l.length]));   // what the island placed itself (tests/flora/regions-node.mjs reads past it)
   for (const L of layers) {
+    if (L.feature) { for (let i = 0; i < L.n; i++) yield* FEATURE[L.feature](K, rng, L, keepClear, ctx); yield 'flora-' + L.feature; continue; }
     const n = Math.round(L.n * FLORA_K), where = WHERE[L.where] || WHERE.any, f = S.footOf(L.key), placed = [];
     if (L.where === 'nearBlack') { yield* rootPatches(K, ctx.black, rng, keepClear); continue; }
-    yield* S.scatterLand(K.sc, rng, box, n, Math.max(4000, n * 60), H, (x, z, h) => {
+    const test = (x, z, h) => {
       if (h < L.band[0] || h > L.band[1] || slope(H, x, z) > L.slope) return null;
       const s = L.size[0] + Math.pow(rng(), 1.5) * (L.size[1] - L.size[0]), r = Math.max(0.3, f.r * s);
-      if (!where(K, x, z, h, ctx) || !keepClear(x, z, L.tree ? r : r * 0.6)) return null;
+      if (!where(K, x, z, h, ctx, L) || !keepClear(x, z, L.tree ? r : r * 0.6)) return null;
+      if ((f.kind === 'cover' || f.kind === 'bush' || f.kind === 'flat') && rough(H, x, z, h, Math.max(r, 0.4)) > (f.kind === 'flat' ? 0.1 : 0.45 * (f.top - f.y0) * s)) return null;   // broken ground: a low plant would hang off it or sink into it
       if (L.tree) { K.obstacles.push({ x, z, r: L.tree * s }); }
       placed.push({ x, z, y: h, s });
-      return { key: L.key, ry: rng() * TAU, s };
-    }, K.pace, { clump: L.clump, clumpR: L.grove ? L.grove * 0.5 : undefined, bias: L.sea ? (x, z) => 0.35 + L.sea * 0.65 * seaward(K, x, z) : undefined, under: !!L.tree });
+      if (L.rock) return { key: L.key, ry: rng() * TAU, s, sy: 0.55 + rng() * 0.45, sink: L.rock.sink, c: S.C(L.rock.cols[(rng() * L.rock.cols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2) };
+      return { key: L.key, ry: L.ry === 'lee' ? lean(rng) : rng() * TAU, s };
+    };
+    const opts = { clump: L.clump, clumpR: L.grove ? L.grove * 0.5 : undefined, bias: L.sea ? (x, z) => 0.35 + L.sea * 0.65 * seaward(K, x, z) : undefined, under: !!L.tree };
+    if (L.pick) yield* scatterPick(K, rng, PICK[L.pick], L, n, Math.max(3000, n * 40), test, opts, ctx);
+    else yield* S.scatterLand(K.sc, rng, box, n, Math.max(4000, n * 60), H, test, K.pace, opts);
     if (L.key === 'blackmangrove') ctx.black = placed;
     if (L.key === 'manchineel') manchineelPosts(K, placed, keepClear);
     yield 'flora-' + L.key;
   }
 }
+/** How far the ground in a ring of radius r round (x, z) strays from the plane through its middle (m): steps, ledges, a gully's lip. */
+function rough(H, x, z, hc, r) {
+  const gx = (H(x + r, z) - H(x - r, z)) / (2 * r), gz = (H(x, z + r) - H(x, z - r)) / (2 * r); let w = 0;
+  for (let a = 0; a < 6; a++) { const dx = Math.sin(a * 1.047 + 0.3) * r, dz = Math.cos(a * 1.047 + 0.3) * r; w = Math.max(w, Math.abs(H(x + dx, z + dz) - (hc + gx * dx + gz * dz))); }
+  return w;
+}
+/** The highest of a few hundred points of the island's land (for an island whose build leaves no summit anchor). */
+function topOf(K) {
+  const r = mulberry((K.I.seed || 1) * 31 + 5); let top = null;
+  for (let i = 0; i < 600; i++) { const x = K.I.x + (r() - 0.5) * K.I.r * 2, z = K.I.z + (r() - 0.5) * K.I.r * 2, y = K.H(x, z); if (y != null && (!top || y > top.y)) top = { x, z, y }; }
+  for (let k = 0; k < 3 && top; k++) for (let i = 0; i < 60; i++) { const d = 30 / (k + 1), x = top.x + (r() - 0.5) * d, z = top.z + (r() - 0.5) * d, y = K.H(x, z); if (y != null && y > top.y) top = { x, z, y }; }
+  return top;
+}
+/** ry for a tree drawn leaning toward +x (windtree, buttonwood) so it leans down wind: the island's wind (where it blows from), else
+ *  the home sea's trades as Gullhaven's own wind-bent trees take them (islands/cliffs.js, ry about -0.37). */
+function windRy(I) {
+  if (I.wind == null) return (rng) => -0.37 + (rng() - 0.5) * 0.5;
+  const base = Math.atan2(Math.cos(I.wind), -Math.sin(I.wind));
+  return (rng) => base + (rng() - 0.5) * 0.5;
+}
+/** As shore.js scatterLand, but the candidates come from pick(K, rng, ctx, L) (and grow round earlier ones, in clumps): for the big islands. */
+function* scatterPick(K, rng, pick, L, count, tries, test, opts, ctx) {
+  const H = K.H, sc = K.sc, parents = [], clump = opts.clump ?? 0.55, cr = opts.clumpR ?? 12;
+  let n = 0;
+  for (let i = 0; i < tries && n < count; i++) {
+    if ((i & 15) === 0 && K.pace.due()) { yield 'flora'; K.pace.resume(); }
+    let x, z;
+    if (clump > 0 && parents.length >= 3 && rng() < clump) {
+      const p = parents[(rng() * parents.length) | 0], a = rng() * TAU, g = Math.sqrt(-2 * Math.log(1 - rng() * 0.999)) * cr * 0.5;
+      x = p[0] + Math.sin(a) * g; z = p[1] + Math.cos(a) * g;
+    } else { const q = pick && pick(K, rng, ctx, L); if (!q) { if (!pick) return 0; continue; } [x, z] = q; }
+    const h = H(x, z); if (h == null) continue;
+    if (opts.bias && rng() > opts.bias(x, z, h)) continue;
+    const it = test(x, z, h); if (!it) continue;
+    const f = S.footOf(it.key).kind;
+    if (f === 'tree' || f === 'bush' || f === 'cover') {
+      if (!it.c) it.c = tint(rng, f === 'cover' ? 0.1 : 0.14, f === 'tree' ? 0.06 : 0.1);
+      if (f === 'tree') { it.tilt = (rng() - 0.5) * 0.12; it.tz = (rng() - 0.5) * 0.12; }
+      if (f !== 'cover') { const q = 1 + (rng() - 0.5) * 0.22; it.sx = q; it.sz = 1 / q; }
+    }
+    if (sc.addOn(H, it.key, x, z, it) === null) { if (L.tree) K.obstacles.pop(); continue; }
+    n++;
+    if (rng() < 0.3 || parents.length < 3) parents.push([x, z]);
+    const u = opts.under && f === 'tree' && UNDER[it.key];
+    if (u && h >= u.minH) {
+      const k = u.n[0] + ((rng() * (u.n[1] - u.n[0] + 1)) | 0), s = it.s || 1;
+      for (let q = 0; q < k; q++) {
+        const a = rng() * TAU, d = (u.r[0] + rng() * (u.r[1] - u.r[0])) * Math.sqrt(s), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, ph = H(px, pz);
+        if (ph == null || ph < u.minH) continue;
+        sc.addOn(H, u.key, px, pz, { ry: rng() * TAU, s: 0.7 + rng() * 0.7, c: tint(rng, 0.12, 0.12) });
+      }
+    }
+  }
+  return n;
+}
+/** Small places to find on an island's open ground (I-03): a pond with reeds and stones round it, a tumbled field wall across a down. */
+const FEATURE = {
+  *pond(K, rng, L, keepClear, ctx) {
+    const H = K.H, r = L.r || 6;
+    for (let i = 0; i < 1500; i++) {
+      if ((i & 31) === 31 && K.pace.due()) { yield 'flora'; K.pace.resume(); }
+      const x = K.I.x + (rng() - 0.5) * K.I.r * 1.8, z = K.I.z + (rng() - 0.5) * K.I.r * 1.8, h = H(x, z);
+      if (h == null || h < L.band[0] || h > L.band[1] || ctx.nearWater(x, z, 30) || !keepClear(x, z, r + 4)) continue;
+      let lo = h, hi = h; for (const q of [0.5, 1, 1.15]) for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, y = H(x + Math.sin(a) * r * q, z + Math.cos(a) * r * q); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      if (hi - lo > 0.22) continue;   // only on a level fold of ground: the water lies just over its highest point (its rim stones and reeds hide the edge)
+      K.sc.add('pool', x, hi + 0.03, z, { s: r, ry: rng() * TAU });
+      for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + rng() * 0.4, d = r + 0.6 + rng() * 0.8; K.sc.addOn(H, rng() < 0.5 ? 'slab' : 'rockB', x + Math.sin(a) * d, z + Math.cos(a) * d, { ry: rng() * TAU, s: 0.3 + rng() * 0.3, sy: 0.6, c: S.C(rng() < 0.5 ? '#7d7a6a' : '#8c877a') }); }
+      for (let k = 0; k < 22; k++) { const a = rng() * TAU, d = r + 0.8 + rng() * 2.6; K.sc.addOn(H, rng() < 0.7 ? 'reeds' : 'fern', x + Math.sin(a) * d, z + Math.cos(a) * d, { ry: rng() * TAU, s: 0.7 + rng() * 0.5 }); }
+      K.obstacles.push({ x, z, r: r * 0.85 });
+      (K.anchors.ponds ||= []).push({ x, y: hi + 0.03, z, r });
+      return;
+    }
+  },
+  *wall(K, rng, L, keepClear, ctx) {
+    const H = K.H;
+    for (let i = 0; i < 400; i++) {
+      if ((i & 15) === 15 && K.pace.due()) { yield 'flora'; K.pace.resume(); }
+      const x0 = K.I.x + (rng() - 0.5) * K.I.r * 1.6, z0 = K.I.z + (rng() - 0.5) * K.I.r * 1.6, h0 = H(x0, z0);
+      if (h0 == null || h0 < L.band[0] || h0 > L.band[1] || ctx.nearWater(x0, z0, 25)) continue;
+      const a = rng() * TAU, dx = Math.sin(a), dz = Math.cos(a), len = L.len[0] + rng() * (L.len[1] - L.len[0]);
+      let ok = 0; const pts = [];
+      for (let d = 0; d < len; d += 1.0) { const x = x0 + dx * d, z = z0 + dz * d, h = H(x, z); if (h == null || h < L.band[0] || h > L.band[1] || slope(H, x, z) > 0.35 || ctx.nearWater(x, z, 15)) break; if (keepClear(x, z, 0.6)) ok++; pts.push([x, z]); }
+      if (pts.length < len * 0.8 || ok < pts.length * 0.8) continue;
+      for (const [x, z] of pts) {
+        if (!keepClear(x, z, 0.6) || rng() < 0.12) continue;   // gaps where it has tumbled
+        const s = 0.38 + rng() * 0.24;
+        for (const off of [-0.25, 0.25]) K.sc.addOn(H, L.key, x - dz * off + (rng() - 0.5) * 0.3, z + dx * off + (rng() - 0.5) * 0.3, { ry: a + (rng() - 0.5) * 0.6, s, sy: 0.7 + rng() * 0.4, sink: 0.25, c: S.C(rng() < 0.5 ? '#d8d2c2' : '#c8c1ad') });
+        if (rng() < 0.55) K.sc.addOn(H, L.key, x, z, { ry: a + (rng() - 0.5) * 0.6, s: s * 0.85, sy: 0.6, dy: s * 0.35 + 0.05, c: S.C('#ddd8c8') });
+        K.obstacles.push({ x, z, r: 0.45 });
+      }
+      return;
+    }
+  },
+};
 /** Black mangrove pencil roots: two to four patches round each tree, on the mud within a few metres of its trunk. */
 function* rootPatches(K, trees, rng, keepClear) {
   for (const t of trees) {

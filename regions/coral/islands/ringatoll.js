@@ -21,6 +21,7 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
+import { STORY } from '../story.js';
 import { prepareVillage, dressVillage, villageFar, villageClear, villageGround, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
 
 export { WIND, GATE, ringPlan as plan } from './plan.js';
@@ -195,6 +196,7 @@ export function* build(I, ctx) {
   K.anchors.village = { x: vin.x, z: vin.z, motu: 0 };
   K.landmarks.push({ name: `${I.name || 'The atoll'} lagoon`, x: I.x, y: 0, z: I.z }, { name: 'The Gate', x: P.gate.x, y: 0, z: P.gate.z });
   yield 'anchors';
+  K.floraClear = (x, z, r) => vClear(x, z) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r);   // flora.js: Brightwater's ground and the stones stay clear
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }
 
