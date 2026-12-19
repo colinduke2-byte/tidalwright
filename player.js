@@ -455,16 +455,28 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.charging) st.charging = false;
   }
 
-  // Find the nearest spot to step ashore from the boat (dock deck or beach), within 6 m.
+  // Find the nearest spot to step ashore from the boat (dock deck, a pier, jetty or quay, or beach), within 6 m. A pier's top
+  // (world.walkHeight, Phase 14 S-08: the town quays) counts with room to stand on it; the higher it stands over her deck the
+  // further it counts, so a quay's landing stairs win over its top.
+  const walkTop = (x, z, g) => { if (!world.walkHeight) return null; const w = world.walkHeight(x, z); return w > g + 0.3 && w > -0.2 ? w : null; };
+  const _lastLand = { x: 1e9, z: 0, t: -1e9, ok: false };   // a boat lying still asks again only every 0.25 s (a quay's walk is many strips)
   function findLanding(out) {
+    const L = _lastLand;
+    if (Math.hypot(boat.position.x - L.x, boat.position.z - L.z) < 0.15 && Math.abs(player._t - L.t) < 0.25) return L.ok;
+    L.x = boat.position.x; L.z = boat.position.z; L.t = player._t;
+    return (L.ok = landingScan(out));
+  }
+  function landingScan(out) {
     let best = 1e9;
-    for (let r = 1.8; r <= 6.01; r += 0.6) for (let i = 0; i < 20; i++) {
+    for (let r = 1.8; r <= 6.01 && r < best; r += 0.6) for (let i = 0; i < 20; i++) {
       const a = (i / 20) * TAU, x = boat.position.x + Math.sin(a) * r, z = boat.position.z + Math.cos(a) * r;
       if (boatDist(x, z) < 1.4) continue;
       const deck = onDeck(x, z) && onDeck(x + 0.5, z) && onDeck(x - 0.5, z) && onDeck(x, z + 0.5) && onDeck(x, z - 0.5), g = world.groundAt(x, z);
-      if (!deck && g < -0.45) continue;
-      const d = r + (deck ? 0 : 0.5);
-      if (d < best) { best = d; out.x = x; out.z = z; out.y = deck ? Math.max(deckY, g) : g; }
+      let top = deck ? null : walkTop(x, z, g);
+      if (top != null) for (const [ox, oz] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) { const w = walkTop(x + ox, z + oz, world.groundAt(x + ox, z + oz)); if (w == null || Math.abs(w - top) > 0.3) { top = null; break; } }
+      if (!deck && top == null && g < -0.45) continue;
+      const d = r + (deck || top != null ? 0 : 0.5) + (top != null ? Math.max(0, top - boat.position.y - 1.0) * 1.5 : 0);
+      if (d < best) { best = d; out.x = x; out.z = z; out.y = deck ? Math.max(deckY, g) : top != null ? top : g; }
     }
     return best < 1e9;
   }
