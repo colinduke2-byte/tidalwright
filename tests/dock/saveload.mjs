@@ -85,12 +85,13 @@ const C = await h.ev(async ([KEY, kept]) => {
   const o = { has: T.state.hasSave(), layout0: !!T.town.layout };
   o.loaded = T.state.load(); T.menu.onContinue(); T.advance(1 / 30); o.s0 = window.__snap(); o.pending = !!T.docking.debug.pending;
   const p0 = { x: T.boat.position.x, z: T.boat.position.z };
-  let t = 0; for (; t < 60 && !T.docking.moored; t += 0.5) T.advance(0.5);
+  let t = 0; for (; t < 60 && T.docking.info().phase !== 'fast'; t += 0.5) T.advance(0.5);   // (moored reads true while she is held: wait for her lines)
   o.wait = t; o.s1 = window.__snap(); o.drift = Math.hypot(o.s1.x - p0.x, o.s1.z - p0.z);
   T.advance(20); o.s2 = window.__snap(); o.drift2 = Math.hypot(o.s2.x - p0.x, o.s2.z - p0.z);
   return o;
 }, [KEY, kept]);
 ok('fresh page: the save is there and loads', C.has && C.loaded, `town laid out before the load: ${C.layout0}`);
+ok('fresh page: she reads moored at her berth from the first frame after Continue', C.s0.moored && C.s0.berth === 'gull:r' && C.s0.status === 'Moored', JSON.stringify({ moored: C.s0.moored, berth: C.s0.berth, status: C.s0.status, pending: C.pending }));
 ok('fresh page: she is held until her berth is known, then made fast', C.s1.moored && C.s1.berth === 'gull:r' && C.drift < 0.3, `waited ${C.wait} s, moved ${C.drift.toFixed(3)} m meanwhile`);
 ok('fresh page: 20 s later she lies at her berth, clear of the quay', C.s2.moored && C.drift2 < 0.5 && C.s2.clear > 0 && C.s2.hoist < 0.05, `moved ${C.drift2.toFixed(3)} m, clearance ${C.s2.clear.toFixed(3)} m`);
 console.log(`errors: ${h.errors.length}`); for (const e of h.errors.slice(0, 10)) console.log('   ' + e.slice(0, 400));
