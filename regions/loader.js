@@ -22,8 +22,12 @@
 //                              by someone else, a test: the loader waits until it is back on the region it set)
 //   loader.jump(id)            dev and tests: fetch, then cross at once (home -> open sea -> id); resolves to the package
 //   loader.ready(id)           a loaded save (index.html applyWorld): true when enter(id) can run at once (the package is here, or
-//                              none is needed: home, the open sea, a region this build does not know)
-//   loader.prefetch(id)        fetch the package of region id (no crossing); resolves when ready(id) is true
+//                              none is needed: home, the open sea, a region this build does not know). A region whose fetch
+//                              failed is not ready: the load fetches it again (prefetch) before it falls back to the open sea.
+//   loader.prefetch(id)        fetch the package of region id (no crossing), again if it failed before; resolves when that is over
+//
+// A fetch that fails (a dropped connection, a missing file) is tried again (Phase 14): on the next approach (the focus has gone
+// beyond FETCH_AT and comes back), after RETRY_AFTER seconds still in reach, or when a save in that region is loaded.
 //   loader.enter(id, ox, oz)   a loaded save: put the world in region id at once, before the boat is placed. ox, oz: the saved origin
 //                              (global metres, whole 4096 m steps), used on the open sea; a content region stands on its own `at`.
 //                              A region this build cannot load: the open sea at the saved origin. Returns null, or the sentence
@@ -47,7 +51,7 @@ import { frameBudget } from '../lod.js';
 import HOME from './home/region.js';
 import OPEN from './open/region.js';
 
-export const RING_MARGIN = 7500, LEAVE_HYST = 500, FETCH_AT = 40000, SLICE_MS = 1;
+export const RING_MARGIN = 7500, LEAVE_HYST = 500, FETCH_AT = 40000, SLICE_MS = 1, RETRY_AFTER = 30;
 
 /** The regions a voyage can reach: id, centre (global m) and how to fetch the package. */
 export const KNOWN = [
@@ -72,6 +76,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
   const disposer = world.disposer;
 
   function fetch(R) {
+    if (R.status === 'failed') R.status = 'far';   // (tried again: the next approach, the retry delay or a load)
     if (R.status !== 'far') return R.wait;
     R.status = 'fetching'; stats.fetches++;
     R.wait = (async () => {
@@ -84,7 +89,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
       if (warmer && list.length) warmer.add(list); else R.warmed = true;
       R.warmItems = list.length;
       return pkg;
-    })().catch((e) => { R.status = 'failed'; stats.failed++; console.warn(`The ${R.id} region could not be loaded (${e.message}). The boat stays on the open sea.`); return null; });
+    })().catch((e) => { R.status = 'failed'; R.failT = 0; stats.failed++; console.warn(`The ${R.id} region could not be loaded (${e.message}). The boat stays on the open sea.`); return null; });
     return R.wait;
   }
 
@@ -136,6 +141,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
       const order = [...regs.values()].sort((a, b) => (b.id === wanted) - (a.id === wanted) || gdist(a, gx, gz) - gdist(b, gx, gz));
       for (const R of order) {
         const d = gdist(R, gx, gz);
+        if (R.status === 'failed') { R.failT += dt; if (d >= FETCH_AT) R.status = 'far'; else if (R.failT >= RETRY_AFTER) fetch(R); }   // the next approach, or a while later
         if (d < FETCH_AT && R.status === 'far') fetch(R);
         if (R.status === 'ready' && R.ring != null && d < R.ring && !near) near = R;
       }
@@ -150,8 +156,8 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     get state() { return state; },
     get current() { return cur; },
     want(id) { if (!regs.has(id)) return false; wanted = id; return true; },
-    ready(id) { const R = regs.get(id); return !R || R.status === 'ready' || R.status === 'failed'; },
-    prefetch(id) { const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },
+    ready(id) { const R = regs.get(id); return !R || R.status === 'ready'; },
+    prefetch(id) { const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },   // (fetch tries a failed one again)
     enter(id, ox = 0, oz = 0) {
       const R = regs.get(id), text = R || id === OPEN.id || id === 'open-sea' ? null : `This save was made in ${id}, which this build cannot load. Your boat is on the open sea where it was saved.`;   // ('open-sea': the first v3 saves' name for it)
       if (R && R.status === 'ready' && R.pkg) {
