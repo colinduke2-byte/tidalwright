@@ -7,6 +7,7 @@ import { isAction, kbd } from './controls-settings.js';   // the player's chosen
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 import { PANTRY_BY, GOODS_BY, RECIPE_BY } from './cooking.js';   // Phase 14 (E-02): the Pantry tab names dishes, ingredients and goods
 import { MATS } from './crafting.js';   // ... and crafting supplies
+import { BAG_TEXT as BT } from './shop-text.js';   // Phase 14 (shops review SH-09): values, sorting, throwing a find away
 
 const CSS = `
 .inv-hud { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); top: calc(92px + env(safe-area-inset-top, 0px));
@@ -49,13 +50,20 @@ const CSS = `
 .inv-sum kbd, .inv-foot kbd { background: var(--ui-fill-hover); color: var(--ui-ink); border-radius: 4px; padding: 0 4px; font: inherit; }
 .inv-list { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0 8px 8px; flex: 1 1 auto; min-height: 60px; }
 .inv-head, .inv-sum, .inv-foot { flex: none; }
-.inv-row { display: grid; grid-template-columns: 22px minmax(90px, 1fr) 54px 56px 54px auto; align-items: center; gap: 8px; padding: 5px 6px;
+.inv-row { display: grid; grid-template-columns: 22px minmax(90px, 1fr) 46px 52px 62px 48px auto; align-items: center; gap: 8px; padding: 5px 6px;
   border-radius: var(--ui-radius-s); outline: none; }
 .inv-row:hover, .inv-row:focus { background: var(--ui-fill); }
 .inv-row:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .inv-row .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inv-row .v { color: var(--ui-quiet); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inv-row .ic { text-align: center; font-size: 14px; }
+.inv-row .c { color: var(--ui-accent); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-row .c.none { color: var(--ui-quiet); }
+.inv-sort { display: inline-flex; gap: 2px; align-items: center; }
+.inv-sort span { margin-right: 4px; }
+.inv-sort .inv-btn { padding: 2px 8px; background: none; color: var(--ui-quiet); }
+.inv-sort .inv-btn.on { background: var(--ui-on); color: var(--ui-ink); box-shadow: inset 0 0 0 1px var(--ui-on-line); }
+.inv-grp { padding: 8px 6px 2px; color: var(--ui-quiet); font-size: ${UI.fontSizeSmall}px; }
 .inv-fresh { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.16); overflow: hidden; }
 .inv-fresh i { display: block; height: 100%; border-radius: 3px; }
 .inv-acts { display: flex; gap: 4px; justify-content: flex-end; }
@@ -74,10 +82,10 @@ const CSS = `
 .inv-lrow .v { text-align: right; color: var(--ui-quiet); }
 @media (max-width: 520px) {
   .inv-panel { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
-  .inv-row { grid-template-columns: 22px minmax(0, 1fr) auto auto; row-gap: 4px; padding: 7px 6px; }
-  .inv-row > :nth-child(3) { grid-column: 3; } .inv-row > :nth-child(4) { grid-column: 4; min-width: 52px; }
+  .inv-row { grid-template-columns: 22px minmax(0, 1fr) auto auto auto; row-gap: 4px; padding: 7px 6px; }
+  .inv-row > :nth-child(3) { grid-column: 3; } .inv-row > :nth-child(4) { grid-column: 4; min-width: 52px; } .inv-row > .c { grid-column: 5; }
   .inv-row .inv-fresh { grid-column: 2; grid-row: 2; }
-  .inv-row .inv-acts { grid-column: 3 / 5; grid-row: 2; }
+  .inv-row .inv-acts { grid-column: 3 / 6; grid-row: 2; }
   .inv-btn, .inv-x, .inv-tab { min-height: 34px; display: inline-flex; align-items: center; }
   .inv-lrow { grid-template-columns: minmax(0, 1fr) 64px 72px; }
 }
@@ -105,6 +113,20 @@ export function pantryRows(g) {
 }
 const ICON = { spear: '\u{1F531}', rod: '\u{1F3A3}', found: '\u{1F48E}' };
 const METHOD = { spear: 'Speared', rod: 'Caught on the rod', found: 'Treasure found while diving' };
+
+/** A find or treasure (bought at a stall or found diving), not a fish. */
+const isFind = (f) => !!f && (!!f.loot || f.method === 'found');
+/** Phase 14 (SH-09): the order of the bag's or hold's rows. value(f) -> coins (0 when the market does not buy it), fresh(f) -> 0..1.
+ *  'caught' keeps the order they came in; 'kind' groups each species together (largest value first inside). Pure. */
+export function sortItems(items, by, { value = () => 0, fresh = () => 1 } = {}) {
+  const a = items.slice();
+  if (by === 'value') a.sort((p, q) => value(q) - value(p));
+  else if (by === 'weight') a.sort((p, q) => q.weight - p.weight);
+  else if (by === 'fresh') a.sort((p, q) => fresh(p) - fresh(q));
+  else if (by === 'kind') a.sort((p, q) => String(p.name).localeCompare(String(q.name)) || value(q) - value(p));
+  return a;
+}
+export const SORTS = ['caught', 'value', 'weight', 'fresh', 'kind'];
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtKg = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 1 : 0)} kg`);
@@ -188,6 +210,10 @@ export function createInventoryUI({ state, player, boat, log }) {
   });
 
   let isOpen = false, tab = 'bag', confirmId = null, dirty = true;
+  const sortBy = { bag: 'caught', hold: 'kind' };   // SH-09: how each list is sorted (the hold by kind, as the market lists it)
+  // what an item fetches at the Key market today (market.js price), or 0 when the market does not take it
+  const mkt = () => globalThis.__tw && globalThis.__tw.market;
+  const valueOf = (f) => { const m = mkt(); if (!m || !m.price || (state.unsellable && state.unsellable(f))) return 0; try { return m.price(f) || 0; } catch { return 0; } };
   const rowEls = () => [...list.querySelectorAll('.inv-row')];
   function stepFocus(d) {
     const rows = rowEls(); if (!rows.length) return;
@@ -214,22 +240,29 @@ export function createInventoryUI({ state, player, boat, log }) {
     flash(n ? `Moved ${n} fish ${to === 'hold' ? 'to the boat\'s hold' : 'to your bag'}${left ? `, ${left} left (no room)` : ''}.` : (to === 'bag' ? 'Your bag is full.' : 'The hold is full.'));
   }
   const valuable = () => true;   // Phase 14 (E-02): every release asks first (the row's own Release it / Keep; it was only fish of 3 kg and treasure), so a stray Delete never drops a fish
-  function release(f) { state.removeFish([f.id]); confirmId = null; flash(`${f.name} released.`); }
-  function askRelease(f) { if (valuable(f) && confirmId !== f.id) { confirmId = f.id; render(); const b = list.querySelector(`[data-id="${f.id}"] .inv-btn.warn`); if (b) b.focus(); } else release(f); }
+  function release(f) { state.removeFish([f.id]); confirmId = null; flash(isFind(f) ? BT.thrown(f.name) : `${f.name} released.`); }
+  function askRelease(f) {
+    if (valuable(f) && confirmId !== f.id) {
+      confirmId = f.id; render(); const b = list.querySelector(`[data-id="${f.id}"] .inv-btn.warn`); if (b) b.focus();
+      const v = valueOf(f); if (isFind(f) && v > 0) flash(BT.throwAsk(f.name, v));   // SH-09: a find is thrown away, never "released", and its worth is said first
+    } else release(f);
+  }
 
   // ---- rendering
   function freshColor(x) { const t = Math.max(0, Math.min(1, (x - 0.4) / 0.6)); return `hsl(${Math.round(20 + 110 * t)} 70% 55%)`; }
   function fishRow(f) {
     const fr = state.freshness(f), conf = confirmId === f.id;
     const other = tab === 'hold' ? 'bag' : 'hold';
-    const freshText = state.isLive && state.isLive(f) ? 'Alive in the livewell' : fr >= 0.95 ? 'Fresh' : `${Math.round(fr * 100)}% fresh`;
+    const freshText = isFind(f) ? 'Never spoils' : state.isLive && state.isLive(f) ? 'Alive in the livewell' : fr >= 0.95 ? 'Fresh' : `${Math.round(fr * 100)}% fresh`;
+    const v = valueOf(f), find = isFind(f);
     return `<div class="inv-row" tabindex="0" role="listitem" data-id="${f.id}">`
       + `<span class="ic" title="${METHOD[f.method] ?? ''}" aria-label="${METHOD[f.method] ?? ''}">${ICON[f.method] ?? ''}</span>`
       + `<span class="n">${esc(f.name)}</span><span class="v">${(f.length * 100).toFixed(0)} cm</span><span class="v">${fmtKg(f.weight)}</span>`
+      + (v > 0 ? `<span class="c" title="${esc(BT.worth(v))}">${esc(BT.value(v))}</span>` : `<span class="c none" title="${esc(BT.notBought)}">–</span>`)
       + `<span class="inv-fresh" role="img" aria-label="${freshText}" title="${freshText}"><i style="width:${Math.round(fr * 100)}%;background:${freshColor(fr)}"></i></span>`
       + `<span class="inv-acts">` + (conf
-        ? `<button type="button" class="inv-btn warn" data-a="release-yes">Release it</button><button type="button" class="inv-btn" data-a="release-no">Keep</button>`
-        : `<button type="button" class="inv-btn" data-a="move" title="${nearHold() ? '' : 'Too far from the boat'}">To ${other}</button><button type="button" class="inv-btn" data-a="release">Release</button>`)
+        ? `<button type="button" class="inv-btn warn" data-a="release-yes">${find ? esc(BT.throwYes) : 'Release it'}</button><button type="button" class="inv-btn" data-a="release-no">Keep</button>`
+        : `<button type="button" class="inv-btn" data-a="move" title="${nearHold() ? '' : 'Too far from the boat'}">To ${other}</button><button type="button" class="inv-btn" data-a="release">${find ? esc(BT.throwAway) : 'Release'}</button>`)
       + `</span></div>`;
   }
   function renderLog() {
@@ -268,17 +301,29 @@ export function createInventoryUI({ state, player, boat, log }) {
     if (tab === 'tackle') { renderTackle(); return; }
     if (tab === 'pantry') { renderPantry(); return; }
     const isHold = tab === 'hold', items = state.g[tab];
+    let worth = 0; for (const f of items) worth += valueOf(f);
+    const worthText = worth > 0 ? ` · ${esc(BT.worth(worth))}` : '';
+    const sortBar = items.length > 1 ? `<span class="inv-sort" role="group" aria-label="${esc(BT.sortBy)}"><span>${esc(BT.sortBy)}</span>${SORTS.map((k) => `<button type="button" class="inv-btn${sortBy[tab] === k ? ' on' : ''}" data-a="sort" data-sort="${k}" aria-pressed="${sortBy[tab] === k}">${esc(BT.sorts[k])}</button>`).join('')}</span>` : '';
     if (isHold) {
       const used = state.holdKgUsed(), cap = state.stat('holdKg');
-      sum.innerHTML = `<span><b>${fmtKg(used)}</b> of ${cap} kg used · ${items.length} fish</span>` + (nearHold() && items.length ? '<button type="button" class="inv-btn" data-a="all">All to bag</button>' : '');
+      sum.innerHTML = `<span><b>${fmtKg(used)}</b> of ${cap} kg used · ${items.length} fish${worthText}</span>` + (nearHold() && items.length ? '<button type="button" class="inv-btn" data-a="all">All to bag</button>' : '') + sortBar;
       if (!nearHold()) {
         list.innerHTML = `<div class="inv-why">The hold is on the boat and you are ${Math.round(Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z))} m away. Get within ${HOLD_REACH} m of it, or step aboard, to put fish in or take them out.</div>`;
         return;
       }
     } else {
-      sum.innerHTML = `<span><b>${items.length}</b> of ${state.stat('bagSlots')} slots used</span>` + (nearHold() && items.length ? '<button type="button" class="inv-btn" data-a="all">All to hold</button>' : '');
+      sum.innerHTML = `<span><b>${items.length}</b> of ${state.stat('bagSlots')} slots used${worthText}</span>` + (nearHold() && items.length ? '<button type="button" class="inv-btn" data-a="all">All to hold</button>' : '') + sortBar;
     }
-    list.innerHTML = items.length ? `<div role="list">${items.map(fishRow).join('')}</div>`
+    const by = sortBy[tab], sorted = sortItems(items, by, { value: valueOf, fresh: (f) => state.freshness(f) });
+    let rowsHtml = '';
+    if (by === 'kind') {   // a short line over each species: how many, their weight and worth (SH-09: the hold grouped as the market groups it)
+      for (let i = 0; i < sorted.length;) {
+        let j = i, kg = 0, c = 0; while (j < sorted.length && sorted[j].name === sorted[i].name) { kg += sorted[j].weight; c += valueOf(sorted[j]); j++; }
+        if (j - i > 1) rowsHtml += `<div class="inv-grp" role="presentation">${esc(BT.group(sorted[i].name, j - i, fmtKg(kg), c))}</div>`;
+        rowsHtml += sorted.slice(i, j).map(fishRow).join(''); i = j;
+      }
+    } else rowsHtml = sorted.map(fishRow).join('');
+    list.innerHTML = items.length ? `<div role="list">${rowsHtml}</div>`
       : `<div class="inv-empty">${isHold ? 'The hold is empty. Put fish here when your bag fills up.' : 'Your bag is empty.'}</div>`;
     if (hadFocus && keepIdx >= 0) { const rows = rowEls(); (rows[Math.min(keepIdx, rows.length - 1)] ?? panel).focus(); }
   }
@@ -290,7 +335,10 @@ export function createInventoryUI({ state, player, boat, log }) {
     else if (a === 'release-yes' && f) release(f);
     else if (a === 'release-no') { confirmId = null; render(); }
   });
-  sum.addEventListener('click', (e) => { if (e.target.closest('[data-a="all"]')) moveAll(); });
+  sum.addEventListener('click', (e) => {
+    if (e.target.closest('[data-a="all"]')) moveAll();
+    const s = e.target.closest('[data-a="sort"]'); if (s && SORTS.includes(s.dataset.sort) && (tab === 'bag' || tab === 'hold')) { sortBy[tab] = s.dataset.sort; render(); }
+  });
 
   state.on('change', () => { dirty = true; });
   state.on('load', () => { confirmId = null; dirty = true; });
