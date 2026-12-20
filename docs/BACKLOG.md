@@ -4080,3 +4080,17 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+
+## Phase 14: Esc keeps full screen (wip/p14-escfullscreen)
+- Colin kept hitting Esc by accident and dropping out of full screen. Desktop app: full screen (Settings, F9) is now the
+  window's own (`desktop:fullscreen` in desktop/ipc.js, `win.setFullScreen` in main.js), not the page's Fullscreen API, so Esc
+  never leaves it; only F9 or the Settings button do. Browser: after `requestFullscreen` the game asks the Keyboard Lock API for
+  Esc (`navigator.keyboard.lock(['Escape'])`), so Chrome and Edge leave full screen only on a held Esc and a short press reaches
+  the game. Firefox and Safari have no keyboard lock, so there Esc still leaves full screen. No key bindings changed.
+- Tests: tests/desktop/check.mjs (the channel, the game-window check, settings.js using it, the Esc lock); tests/ui/fullscreen.mjs
+  now also checks that F9 locks Esc (needs a browser, not run in the cloud).
+- Owed on Colin's PC (nothing here could run a browser or the desktop app): in the desktop app, F9 then several quick Esc
+  presses stay full screen and Esc still opens what it opens in the game; F9 and the Settings button leave, and the button's
+  label follows; Alt+Tab out and back. In Chrome or Edge on the web link, F9 then a quick Esc stays full screen and holding
+  Esc leaves; whether a quick Esc while the camera holds the mouse (pointer lock) still frees the mouse first.
+  Run tests/ui/fullscreen.mjs and tests/ui/keybinds-play.mjs.

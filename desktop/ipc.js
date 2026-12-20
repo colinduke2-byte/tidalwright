@@ -7,6 +7,10 @@
 const CHANNELS = {
   info: 'desktop:info',        // invoke -> { version, platform, arch, electron, chrome, dev, gpu, steam }
   quit: 'desktop:quit',        // send   -> closes the app (the title screen's "Quit to desktop")
+  // The window's own full screen (Settings and F9). Not the page's Fullscreen API, which Chromium leaves on any Esc press:
+  // Esc never takes the window out of this one, so an accidental press keeps the game full screen.
+  fullscreen: 'desktop:fullscreen',             // invoke (true | false | 'toggle' | 'state') -> boolean   whether the window is now full screen
+  fullscreenState: 'desktop:fullscreen:state',  // main -> page boolean   the window entered or left full screen
   // Saves as files (desktop/saves.js; save-store.js is the game's side). Files in <userData>/saves, one per save key,
   // synced by Steam Auto-Cloud. Only the game's own save names (desktop/saves.js GAME_KEYS) are accepted.
   savesAll: 'saves:all',       // sendSync -> { key: text }   every save, once, when the game starts (the game reads saves synchronously)

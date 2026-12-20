@@ -232,19 +232,43 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
   el.vol.addEventListener('input', () => audio.setVolume(Number(el.vol.value) / 100));
   el.mute.addEventListener('change', () => audio.setMuted(el.mute.checked));
-  // Full screen (Fullscreen API): the button here, or F9 anywhere. Esc leaves it, as the browser always does.
-  const fsOk = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  // Full screen: the button here, or F9 anywhere. An accidental Esc should not drop the game out of it.
+  // Desktop app: the window's own full screen (desktop/main.js), which Esc never leaves. Browser: the Fullscreen API, and
+  // then the Keyboard Lock API takes Esc, so Chrome and Edge leave full screen only on a held Esc and a short press reaches
+  // the game. Other browsers (Firefox, Safari) have no keyboard lock: there Esc still leaves full screen, as it always has.
+  const deskFs = (typeof window !== 'undefined' && window.tidewrightDesktop && window.tidewrightDesktop.fullscreen) || null;
+  let deskFull = false;
+  const fsOk = !!deskFs || !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
   const fsBtn = $('twgFull');
-  function fsSync() { fsBtn.textContent = document.fullscreenElement ? 'Leave full screen' : 'Enter full screen'; }
+  const isFull = () => (deskFs ? deskFull : !!document.fullscreenElement);
+  function fsSync() { fsBtn.textContent = isFull() ? 'Leave full screen' : 'Enter full screen'; }
+  function lockEsc() {   // only takes effect while the page is full screen; the browser drops the lock when it leaves
+    const kb = navigator.keyboard;
+    if (!kb || typeof kb.lock !== 'function') return;
+    try { const p = kb.lock(['Escape']); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* not allowed here */ }
+  }
   async function toggleFullscreen() {
     if (!fsOk) { $('twgFullNote').textContent = 'This browser does not allow full screen here.'; return false; }
-    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); $('twgFullNote').textContent = ''; }
+    try {
+      if (deskFs) { deskFull = !!(await deskFs.toggle()); fsSync(); }
+      else if (document.fullscreenElement) await document.exitFullscreen();
+      else { await document.documentElement.requestFullscreen(); lockEsc(); }
+      $('twgFullNote').textContent = '';
+    }
     catch (err) { $('twgFullNote').textContent = 'The browser refused full screen: ' + (err && err.message ? err.message : 'no reason given') + '.'; return false; }
     return true;
   }
   if (!fsOk) { fsBtn.disabled = true; $('twgFullNote').textContent = 'This browser does not allow full screen here.'; }
+  if (deskFs) {
+    deskFs.onChange((on) => { deskFull = on; fsSync(); });
+    deskFs.state().then((on) => { deskFull = !!on; fsSync(); }, () => {});
+  }
   fsBtn.addEventListener('click', () => { toggleFullscreen(); });
-  document.addEventListener('fullscreenchange', fsSync); fsSync();
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && navigator.keyboard && typeof navigator.keyboard.unlock === 'function') navigator.keyboard.unlock();
+    fsSync();
+  });
+  fsSync();
   window.addEventListener('keydown', (e) => {
     if (isAction(e, 'fullscreen') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFullscreen(); }
   }, true);
