@@ -90,6 +90,11 @@ function createWindow() {
   win.setMenu(null);
   mainWin = win;
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  // Full screen is the window's own (CHANNELS.fullscreen), so Esc, which Chromium uses to leave a page's full screen, never
+  // drops the game out of it. Tell the page when it changes, so the Settings button reads right.
+  const tellFullscreen = () => { if (!win.isDestroyed()) win.webContents.send(CHANNELS.fullscreenState, win.isFullScreen()); };
+  win.on('enter-full-screen', tellFullscreen);
+  win.on('leave-full-screen', tellFullscreen);
 
   const wc = win.webContents;
   // Stay on the game: no navigation away, no new windows. An https link (a sound credit) opens in the player's browser.
@@ -136,6 +141,14 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
     gpu: gpuInfo(), steam: { available: !!steamState.available, code: steamState.code || null, reason: steamState.reason || null },
   }));
   ipcMain.on(CHANNELS.quit, () => app.quit());
+  // The window's own full screen: true or false sets it, 'toggle' flips it, anything else only reads it.
+  ipcMain.handle(CHANNELS.fullscreen, (e, want) => {
+    const w = mainWin;
+    if (!w || w.isDestroyed() || !fromGame(e.senderFrame ? e.senderFrame.url : '')) return false;
+    const on = want === 'toggle' ? !w.isFullScreen() : typeof want === 'boolean' ? want : w.isFullScreen();
+    if (on !== w.isFullScreen()) w.setFullScreen(on);
+    return on;
+  });
 
   // Saves as files (desktop/saves.js): %APPDATA%\Tidewright\saves, synced by Steam Auto-Cloud (docs/DESKTOP.md).
   // Only the game window may call these. The file work is synchronous here, so writes land in the order they were sent.

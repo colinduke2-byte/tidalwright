@@ -8,7 +8,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = {
-  info: 'desktop:info', quit: 'desktop:quit',
+  info: 'desktop:info', quit: 'desktop:quit', fullscreen: 'desktop:fullscreen', fullscreenState: 'desktop:fullscreen:state',
   savesAll: 'saves:all', savesList: 'saves:list', savesRead: 'saves:read', savesWrite: 'saves:write', savesWriteNow: 'saves:write-now',
   savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesBackups: 'saves:backups', savesRestore: 'saves:restore', savesStash: 'saves:stash',
   steamStatus: 'steam:status', steamOpen: 'steam:lobby:open', steamLeave: 'steam:lobby:leave', steamInvite: 'steam:lobby:invite',
@@ -31,6 +31,13 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
   platform: process.platform,
   info: () => ipcRenderer.invoke(CHANNELS.info),       // { version, platform, electron, chrome, dev, gpu: { webgl, software }, steam }
   quit: () => ipcRenderer.send(CHANNELS.quit),          // menu.js: "Quit to desktop" on the title screen
+  // The window's own full screen (settings.js: Settings and F9). Esc does not leave it; only these calls do.
+  fullscreen: {
+    state: () => ipcRenderer.invoke(CHANNELS.fullscreen, 'state'),        // Promise<boolean>
+    set: (on) => ipcRenderer.invoke(CHANNELS.fullscreen, !!on),           // Promise<boolean> the state after the change
+    toggle: () => ipcRenderer.invoke(CHANNELS.fullscreen, 'toggle'),      // Promise<boolean> the state after the change
+    onChange: (fn) => listen(CHANNELS.fullscreenState, (on) => fn(!!on)), // returns the function that removes the listener
+  },
   // Saves as files (desktop/saves.js in the main process, save-store.js in the game). Only text goes across, and only
   // under the game's own save names: the main process refuses anything else.
   saves: {

@@ -4171,3 +4171,17 @@ Measured first in node (tests/move/probe.mjs, tests/move/node-rig.mjs), then fix
   the slide along circles stalls; (0, -32) is between the dock's piles; (6, -44) runs under the dock. A fix belongs in player.js's
   circle push (two circles at once), which other agents are changing now.
 - Owed on Colin's PC: the feel of the new stand-up camera (slower by 0.4 s), the wade switch and the rail; a two-PC ladder climb.
+
+## Phase 14: Esc keeps full screen (wip/p14-escfullscreen)
+- Colin kept hitting Esc by accident and dropping out of full screen. Desktop app: full screen (Settings, F9) is now the
+  window's own (`desktop:fullscreen` in desktop/ipc.js, `win.setFullScreen` in main.js), not the page's Fullscreen API, so Esc
+  never leaves it; only F9 or the Settings button do. Browser: after `requestFullscreen` the game asks the Keyboard Lock API for
+  Esc (`navigator.keyboard.lock(['Escape'])`), so Chrome and Edge leave full screen only on a held Esc and a short press reaches
+  the game. Firefox and Safari have no keyboard lock, so there Esc still leaves full screen. No key bindings changed.
+- Tests: tests/desktop/check.mjs (the channel, the game-window check, settings.js using it, the Esc lock); tests/ui/fullscreen.mjs
+  now also checks that F9 locks Esc (needs a browser, not run in the cloud).
+- Owed on Colin's PC (nothing here could run a browser or the desktop app): in the desktop app, F9 then several quick Esc
+  presses stay full screen and Esc still opens what it opens in the game; F9 and the Settings button leave, and the button's
+  label follows; Alt+Tab out and back. In Chrome or Edge on the web link, F9 then a quick Esc stays full screen and holding
+  Esc leaves; whether a quick Esc while the camera holds the mouse (pointer lock) still frees the mouse first.
+  Run tests/ui/fullscreen.mjs and tests/ui/keybinds-play.mjs.
