@@ -7,6 +7,8 @@
 // Who owns the ground (plan.js header): seabed.js owns every water depth, the channel's included. The shape returns null in the
 // channel and well out from the coast, so terrain.js createField reads the seabed there; where it does give a height under water (the
 // outer coast's first 300 m, the beach off Ravenhithe, the ice's foot) it meets seabed() at its foot. Its land is 0 at the waterline.
+// Phase 14 (I-13): the side arms' water is the shape's own (a flat floor under steep walls, running out into the channel's floor
+// within the walls' foot), as are the coves', the rocks' and the headland stack's off the outer coast.
 //
 // The islands/ contract: shape(I), build(I, ctx) (a generator), buildFar(I, ctx), and warm() (the cliff faces' own material). Global
 // kits only (shore.js, islands/common.js, ground-paint.js, cliff-kit.js) and the package's seabed: no home-bound module.
@@ -29,7 +31,7 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, clamp, ridged, mulberry, profile } from '../../../islands/common.js';
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
-import { strataMaterial } from '../../../cliff-kit.js';
+import { strataMaterial, cliffFaces } from '../../../cliff-kit.js';
 import { seabed } from '../seabed.js';
 import { fjordPlan, GNEISS } from './plan.js';
 import { dressTown, townFar, townWarm } from '../town.js';
@@ -44,14 +46,20 @@ export const gneissMat = () => strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.
 export function warm() { return [gneissMat(), ...townWarm()]; }
 
 const smin = (a, b, e) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + e * e));
+/** A smooth minimum that is exactly min(a, b) once they are k apart (so a feature leaves the ground away from it untouched). */
+const qmin = (a, b, k) => { if (b - a >= k) return a; if (a - b >= k) return b; const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1); return mix(b, a, h) - k * h * (1 - h); };
 const G0 = smin(0, 1, 0.25), GK = 1 / (smin(1e6, 1, 0.25) - G0);
 /** The wall's rise c metres in from the water: steep (slope k) and rounding over into the plateau at T. */
 export const wallRise = (c, T, k) => T * GK * (smin((c * k) / T, 1, 0.25) - G0);
 /** The plateau's wind-scoured crests (0..1): where the wind strips the snow and the rock shows (the painter: about a tenth of the tops), and where the erratics and
  *  lichen lie (flora.js, Phase 14 I-14). A ridged field about 220 m across, so a crest is a long low rib, not a dot. */
 export const scour = (x, z) => sm(0.9, 1.0, ridged(x * 0.0045 + 1.7, z * 0.0045 - 0.6) + 0.18 * N(x * 0.03, z * 0.03));
+/** A side arm's floor d m out from its nearest shore: the wall (slope k) going down into a flat floor D m deep. */
+const armFloor = (d, D, k) => -D * (1 - Math.exp(-k * d / D));
 const FOOT = 60;   // m into the channel: the walls go on down under the water until they meet the seabed (it is 0 at the edge only inside the coast)
 const OUTER = profile([[0, 0], [5, -2.5], [30, -14], [110, -42], [260, -200]]);   // the outer coast's first metres under water
+const CLIFFU = profile([[0, 0], [4, -7], [25, -21], [90, -45], [260, -200]]);    // ... under a cliff (Phase 14, I-13)
+const BEACHU = profile([[0, 0], [35, -1.6], [110, -6], [220, -15], [330, -40]]);  // ... off a cove's beach
 
 /**
  * The generator's own view of the plan: plan.js fjordPlan (P: the frame, the capsule, the places) and what the walls need: the tops,
@@ -78,6 +86,17 @@ export function longfjord(I) {
     g.cV = Math.abs(f.u) - g.hw;
     const px = x - I.x, pz = z - I.z, a = (px * P.d.x + pz * P.d.z) / P.half, b = (px * P.n.x + pz * P.n.z) / P.wide, l = Math.hypot(a, b) || 1;
     g.cE = wob(a / l, b / l) - P.coast(x, z);
+    // Phase 14 (I-13): the side arms (cA: m from an arm's water, < 0 inside; cL: from the nearest water of the fjord or an arm) and the
+    // outer coast's coves (cE takes them in), and where the point is along the outer coast (ca: m from the mouth's headland, cs: side)
+    armAt(x, z, g);
+    g.cL = g.ice ? g.cV : qmin(g.cV, g.cA, 70);
+    g.cove = 0; g.beach = 0; g.cq = 0;   // (cq: m out from the back of the cove, toward the sea)
+    for (let i = 0; i < COVES.length; i++) {
+      const C = COVES[i], ex = x - C.x, ez = z - C.z, dq = Math.sqrt(ex * ex + ez * ez);
+      if (dq - C.r < g.cE + 50) g.cE = qmin(g.cE, dq - C.r, 50);
+      if (dq < C.r + 280) { const k = sm(C.r + 280, C.r + 60, dq); if (k > g.cove) { g.cove = k; g.beach = k * C.beach; g.cq = C.r + ex * C.ox + ez * C.oz; } }
+    }
+    const th = Math.atan2(b, a); g.cs = th < 0 ? -1 : 1; g.ca = alongAt(th);
     return g;
   }
   /** A point s up the fjord on a shore (side +1 / -1), c metres inland from its waterline (negative: out in the water). */
@@ -89,7 +108,76 @@ export function longfjord(I) {
     for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (w - P.coast(I.x + dx * m, I.z + dz * m) > 0) lo = m; else hi = m; }
     return { x: I.x + dx * lo, z: I.z + dz * lo };
   };
-  return { P, I, sd, len, front, snow, tS, tSide, hwH, GL, hwG, tops, kWall, gully, shelfK, shelfRise, iceAt: ICE, geo, shore, coastAt };
+  // ---- the side arms: each a centre-line of 12 pieces from 80 m inside the fjord's wall, swinging `turn` along its length --------
+  const tanAt = (s) => { const p = P.at(s - 5, 0), q = P.at(s + 5, 0), l = Math.hypot(q.x - p.x, q.z - p.z); return { x: (q.x - p.x) / l, z: (q.z - p.z) / l }; };
+  const ARMS = (I.fjord?.arms || []).map((A) => {
+    const t = tanAt(A.s), o = { x: A.side * t.z, z: -A.side * t.x }, K = 12, Lt = A.len + 80, st = Lt / K;
+    const p0 = P.at(A.s, A.side * (P.halfW(A.s) - 80)), xs = [p0.x], zs = [p0.z];
+    for (let k = 0; k < K; k++) {
+      const th = A.ang + A.turn * (k + 0.5) / K, dx = Math.cos(th) * o.x + Math.sin(th) * t.x, dz = Math.cos(th) * o.z + Math.sin(th) * t.z;
+      xs.push(xs[k] + dx * st); zs.push(zs[k] + dz * st);
+    }
+    // a circle round the whole arm: far from it, a cheap lower bound on the distance does (see armAt)
+    let cx = 0, cz = 0; for (let k = 0; k <= K; k++) { cx += xs[k] / (K + 1); cz += zs[k] / (K + 1); }
+    let rad = 0; for (let k = 0; k <= K; k++) rad = Math.max(rad, Math.hypot(xs[k] - cx, zs[k] - cz));
+    return { ...A, xs, zs, st, Lt, K, cx, cz, rad: rad + Math.max(...A.width) / 2 };
+  });
+  const armW = (A, u) => mix(A.width[0], A.width[1], clamp((u - 80) / A.len, 0, 1)) / 2;
+  function armAt(x, z, g) {
+    g.cA = 1e6; g.aQ = 2; g.aD = 0; g.arm = -1;
+    if (g.ice) return g;
+    for (let i = 0; i < ARMS.length; i++) {
+      const A = ARMS[i], ax0 = x - A.cx, az0 = z - A.cz, lb = Math.sqrt(ax0 * ax0 + az0 * az0) - A.rad;
+      // far off: a lower bound is as good as the distance (cL takes cV once cA is 70 m past it; every test of cA is under 900 m)
+      if (lb > 900 && lb > g.cV + 70) { if (lb < g.cA) { g.cA = lb; g.arm = i; g.aD = A.depth[0]; } continue; }
+      let best = 1e12, bu = 0;
+      for (let k = 0; k < A.K; k++) {
+        const ax = A.xs[k], az = A.zs[k], ex = A.xs[k + 1] - ax, ez = A.zs[k + 1] - az, q = clamp(((x - ax) * ex + (z - az) * ez) / (A.st * A.st), 0, 1);
+        const dx = x - ax - ex * q, dz = z - az - ez * q, dd = dx * dx + dz * dz;
+        if (dd < best) { best = dd; bu = (k + q) * A.st; }
+      }
+      const dist = Math.sqrt(best), w = armW(A, bu), c = dist - w;
+      if (c < g.cA) { g.cA = c; g.aQ = dist / w; g.aD = mix(A.depth[0], A.depth[1], clamp((bu - 80) / A.len, 0, 1)); g.arm = i; }
+    }
+    return g;
+  }
+  /** Is s on this side of the fjord where an arm leaves it (its mouth, with `pad` m to spare)? */
+  const armMouth = (s, side, pad = 0) => ARMS.some((A) => A.side === side && Math.abs(s - A.s) < A.width[0] / 2 + 120 + pad);
+  // ---- the outer coast: a table of the waterline by bearing (the capsule's own stretched frame), measured from each mouth headland
+  const NT = 720, TB = new Float32Array(NT + 1), tipAt = [0, 0], cpt = [];
+  {
+    let run = 0, prev = null; const gg = {};
+    for (let i = 0; i <= NT; i++) {   // th from -PI (the mouth, round the -n side) to +PI (round the +n side back to the mouth)
+      const w = coastAt(-Math.PI + (i / NT) * TAU);
+      if (prev) run += Math.hypot(w.x - prev.x, w.z - prev.z); TB[i] = run; prev = w; cpt.push(w);
+    }
+    // the headlands: the first point off the fjord's water on each side
+    for (let i = 0; i <= NT; i++) { const w = cpt[i]; geoRaw(w.x, w.z, gg); if (gg.cV > 2) { tipAt[0] = TB[i]; break; } }
+    for (let i = NT; i >= 0; i--) { const w = cpt[i]; geoRaw(w.x, w.z, gg); if (gg.cV > 2) { tipAt[1] = TB[NT] - TB[i]; break; } }
+  }
+  function geoRaw(x, z, g) { const f = P.frame(x, z); g.cV = Math.abs(f.u) - P.halfW(Math.max(0, f.s)); return g; }
+  /** m along the outer coast from the mouth's headland on its own side, for a bearing th (atan2(b, a) in the stretched frame). */
+  function alongAt(th) {
+    const f = ((th + Math.PI) / TAU) * NT, i = Math.min(NT - 1, Math.max(0, Math.floor(f))), v = mix(TB[i], TB[i + 1], f - i);
+    return th < 0 ? v - tipAt[0] : TB[NT] - v - tipAt[1];
+  }
+  /** A place on the -n outer coast, `at` m along from the headland: the waterline and the way out to sea. */
+  const onCoast = (at) => {
+    const v = at + tipAt[0]; let i = 0; while (i < NT - 1 && TB[i + 1] < v) i++;
+    const a = cpt[Math.max(0, i - 2)], b = cpt[Math.min(NT, i + 3)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, w = cpt[i];
+    // the outward normal: square to the coast, away from the capsule's core line
+    const ca = clamp((w.x - I.x) * P.d.x + (w.z - I.z) * P.d.z, -P.core, P.core), cx = I.x + P.d.x * ca, cz = I.z + P.d.z * ca;
+    let ox = (b.z - a.z) / l, oz = -(b.x - a.x) / l; if (ox * (w.x - cx) + oz * (w.z - cz) < 0) { ox = -ox; oz = -oz; }
+    return { x: w.x, z: w.z, ox, oz };
+  };
+  const CO = I.coast || {};
+  const COVES = (CO.coves || []).map((C) => { const w = onCoast(C.at); return { ...C, x: w.x - w.ox * C.r * 0.6, z: w.z - w.oz * C.r * 0.6, ox: w.ox, oz: w.oz }; });
+  const ROCKS = (CO.rocks || []).map((R) => { const w = onCoast(R.at); return { ...R, x: w.x + w.ox * (R.off + R.r), z: w.z + w.oz * (R.off + R.r) }; });
+  const STACK = CO.stack ? (() => { const w = onCoast(CO.stack.at); return { ...CO.stack, x: w.x + w.ox * CO.stack.off, z: w.z + w.oz * CO.stack.off, ox: w.ox, oz: w.oz,
+    needle: { x: w.x + w.ox * (CO.stack.off + CO.stack.r * 1.25) - w.oz * CO.stack.r * 0.9, z: w.z + w.oz * (CO.stack.off + CO.stack.r * 1.25) + w.ox * CO.stack.r * 0.9, r: 5, top: 24 } }; })() : null;
+  const CLIFF = CO.cliffs || { reach: 0, high: [0, 0] };
+  return { P, I, sd, len, front, snow, tS, tSide, hwH, GL, hwG, tops, kWall, gully, shelfK, shelfRise, iceAt: ICE, geo, shore, coastAt,
+    arms: ARMS, armW, armMouth, coves: COVES, rocks: ROCKS, stack: STACK, cliff: CLIFF, onCoast };
 }
 
 // ---- the shape --------------------------------------------------------------------------------------------------------------------
@@ -102,18 +190,66 @@ export function shape(I) {
     // under water: the outer coast's first metres (outside the coast) and the walls' foot (in the channel), each down until it
     // meets the seabed, then the seabed's own; off Ravenhithe a shelving beach
     const chan = !g.ice && cV < 0;
+    // a side arm's water (Phase 14, I-13): steep walls on down to a flat floor, from the nearest shore of the arm or the fjord
+    if (!chan && !g.ice && cE >= 0 && g.cL < 0) return armFloor(-g.cL, g.aD, G.kWall(s, side));
     if (cE < 0 || chan) {
       if (cE < -320) return null;
-      const d = -cV, hO = cE < 0 ? OUTER(-cE) : Infinity;
+      const d = -cV, hO = cE < 0 ? outerU(-cE, g) : Infinity;
       if (cE >= 0 && d > FOOT) return null;
       const sb = seabed(x, z);
-      if (!chan) return Math.max(sb, hO);
+      if (!chan) return Math.max(sb, hO, offshore(x, z));
       const k = G.shelfK(s, side), wall = Math.min(hO, -G.kWall(s, side) * d);
-      if (wall <= sb && k <= 0) return cE < 0 ? sb : null;   // the seabed already meets the wall (inside the coast the trough's sides run up to 0)
-      return mix(mix(Math.max(sb, wall), sb, sm(FOOT - 25, FOOT, d)), Math.max(sb, -0.25 * d - 0.02 * d * d), k);
+      let h = wall <= sb && k <= 0 ? (cE < 0 ? sb : null)   // the seabed already meets the wall (inside the coast the trough's sides run up to 0)
+        : mix(mix(Math.max(sb, wall), sb, sm(FOOT - 25, FOOT, d)), Math.max(sb, -0.25 * d - 0.02 * d * d), k);
+      if (g.cA < 70 && d < FOOT) {   // an arm's mouth: its floor runs out into the fjord's and meets it at the walls' foot
+        const b0 = h ?? sb, hA = armFloor(-qmin(0, g.cA, 70), g.aD, G.kWall(s, side));
+        h = mix(Math.min(b0, hA), b0, sm(FOOT - 25, FOOT, d));
+      }
+      return h;
     }
     if (g.ice && cV < 0) return Math.min(glacier(x, z, g), land(x, z, s, side, cE, 0, g));
     return land(x, z, s, side, cE, cV, g);
+  }
+  // how much of a cliff the outer coast is here: f (0..1), its height Hc (m) and steepness kC (rise over run)
+  const fcO = { f: 0, Hc: 0, kC: 1 };
+  function cliffAt(gg) {
+    const C = G.cliff, a = gg.ca;
+    const fH = C.reach > 0 ? sm(C.reach, C.reach * 0.5, a) * (gg.side === G.tSide ? sm(420, 220, gg.s) : 1) : 0;   // (Ravenhithe's side: clear of the town's ground)
+    const fP = gg.cs < 0 ? sm(400, 700, a) * sm(5800, 5300, a) * sm(-0.05, 0.25, N(a * 0.0019 + 7.7, 2.1)) * (1 - gg.cove) : 0;
+    if (fH >= fP) { fcO.f = fH; fcO.Hc = mix(C.high[0], C.high[1], 0.5 + 0.5 * N(a * 0.004 + gg.cs * 3, 1.7)); fcO.kC = 2.2; }
+    else { fcO.f = fP; fcO.Hc = 30 + 55 * sm(-0.3, 0.6, N(a * 0.004, 5.5)); fcO.kC = 1.9; }
+    return fcO;
+  }
+  // the outer coast's first metres under water: deeper at once under the cliffs, shelving off the coves' beaches
+  function outerU(e, gg) {
+    const fc = cliffAt(gg), h = mix(OUTER(e), CLIFFU(e), fc.f);
+    // (in a cove the floor shelves from its beach at the back, and its sides go down as steeply as the rest of the coast)
+    return gg.beach > 0 ? mix(h, Math.max(BEACHU(Math.max(e, gg.cq)), -1.2 * e), gg.beach) : h;
+  }
+  // the off-lying rocks and the stack off the mouth's south-east headland (the landfall mark), over the outer coast's water
+  function offshore(x, z) {
+    let h = -1e9;
+    for (const R of G.rocks) {
+      const dx = x - R.x, dz = z - R.z, d2 = dx * dx + dz * dz; if (d2 > 16 * R.r * R.r) continue;
+      const th = Math.atan2(dx, dz), d = Math.sqrt(d2) / (R.r * (1 + 0.18 * N(Math.sin(th) * 1.7 + R.at, Math.cos(th) * 1.7)));
+      h = Math.max(h, d < 1 ? R.top * Math.pow(1 - d * d, 0.55) + 0.6 * N(x * 0.2, z * 0.2) : -(d - 1) * R.r * 0.6);
+    }
+    const st = G.stack;
+    if (st) {
+      const dx = x - st.x, dz = z - st.z;
+      if (dx * dx + dz * dz < 16 * st.r * st.r) {
+        const th = Math.atan2(dx, dz), R = st.r * (1 + 0.12 * N(Math.sin(th) * 2.2 + 3, Math.cos(th) * 2.2) + 0.05 * N(Math.sin(th) * 7, Math.cos(th) * 7 - 2)), d = Math.hypot(dx, dz) / R;
+        let hs;
+        if (d < 1) {   // sheer from the waterline (no ground to walk up behind its faces), the top leaning down to landward, a notch across it
+          const f = Math.min(1, (1 - d) / 0.33), wall = 1 - (1 - f) * (1 - f), along = (dx * st.ox + dz * st.oz) / R, cu = (dx * st.oz - dz * st.ox) / R - 0.1;
+          hs = (st.top + 4 * along - 2) * wall + 3 * Math.max(0, 1 - (d / 0.6) ** 2) - 6 * Math.exp(-cu * cu / 0.015) * sm(0.3, 0.9, f) + 1.4 * N(x * 0.15, z * 0.15) * sm(1, 0.7, d);
+        } else hs = -(d - 1) * R * 0.55 + 1.2 * N(x * 0.1, z * 0.1);
+        const nd = st.needle, e = Math.hypot(x - nd.x, z - nd.z) / nd.r;
+        if (e < 1.6) hs = Math.max(hs, e < 1 ? nd.top * Math.sqrt(1 - e * e * e) + 0.8 * N(x * 0.4, z * 0.4) : -(e - 1) * nd.r * 2);
+        h = Math.max(h, hs);
+      }
+    }
+    return h;
   }
   // the ice: from the water at the front's foot up to its top in 6 m (the Ice Wall mesh stands over that ramp), then the tongue's convex back
   function glacier(x, z, gg) {
@@ -124,8 +260,15 @@ export function shape(I) {
     return a < 6 ? mix(seabed(x, z), top, sm(0, 6, a)) : top;
   }
   // the land: the lower of the outer coast's rise and the wall's rise from the channel (or from the ice beside the tongue)
-  function land(x, z, s, side, cE, cV, gg) {
-    const T = G.tops(s, side), hE = wallRise(cE, T, 0.78 + 0.1 * N(s * 0.0007, side + G.sd));
+  function land(x, z, s, side, cE, cV0, gg) {
+    const cV = gg.ice ? cV0 : gg.cL;   // (from the nearest water of the fjord or a side arm)
+    const T = G.tops(s, side), kE = 0.78 + 0.1 * N(s * 0.0007, side + G.sd), fc = cliffAt(gg);
+    // the outer coast (Phase 14, I-13): sea cliffs on the mouth's headlands and on the points between the coves, buttressed and
+    // gullied, standing in front of the slope up to the tops; a shingle beach at the back of a cove, the slope standing back behind it
+    let cR = cE;
+    if (fc.f > 0) { const cr = cE + fc.f * 18 * (ridged(gg.ca * 0.013 + gg.cs * 3.1, G.sd) - 0.45) * sm(4, 40, cE), cc = fc.Hc / fc.kC; cR = mix(cE, qmin(cr * fc.kC / kE, fc.Hc / kE + cr - cc, 12), fc.f); }
+    let hE = wallRise(cR, T, kE);
+    if (gg.beach > 0) hE = mix(hE, wallRise(Math.max(0, cR - 50), T, kE) + 1.6 * sm(0, 50, cE), gg.beach);
     let hV = Infinity, flat = 0;
     if (cV > 0 || !gg.ice) {
       let base = 0;
@@ -144,7 +287,7 @@ export function shape(I) {
       }
     }
     let h = Math.min(hE, hV);
-    const c = Math.min(cE, cV < 0 ? cE : cV), tt = h / Math.max(T, 1);
+    const c = Math.min(cE, cV < 0 ? cE : cV), tt = h / Math.max(T, 1);   // (cV: the nearest water's, above)
     // the rough of the wall (buttresses, slabs) and the plateau's peaks and hollows; none at the waterline, none on the shelf
     // (the rough is drawn out down the fall line: streaks along the shore, slower with height, not even lumps)
     h += ((3.6 * fbm(s * 0.045 + side * 3.3, h * 0.011 + c * 0.004, 2) + 1.6 * N(x * 0.03, z * 0.03)) * sm(8, 40, c) + sm(0.82, 0.99, tt) * (85 * ridged(x * 0.0017 + G.sd, z * 0.0017 - 3) + 22 * N(x * 0.006, z * 0.006) - 6)) * (1 - flat);
@@ -238,7 +381,8 @@ export function* coastLines(G, ds, pace = null) {
   const n = Math.ceil((Math.PI * (G.P.half + G.P.wide) * 1.1) / ds), xs = new Float32Array(n * 2), keep = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const w = G.coastAt((i / n) * TAU); G.geo(w.x, w.z, g);
-    xs[i * 2] = w.x; xs[i * 2 + 1] = w.z; keep[i] = g.cV > 2 || g.ice ? 1 : 0;
+    // (Phase 14: not in a cove, whose own line is traced below, nor where a cove's edge has moved the waterline)
+    xs[i * 2] = w.x; xs[i * 2 + 1] = w.z; keep[i] = (g.cV > 2 || g.ice) && Math.abs(g.cE) < 0.01 && !G.coves.some((C) => Math.hypot(w.x - C.x, w.z - C.z) < C.r + 60) ? 1 : 0;
     if (pace && (i & 31) === 31 && pace.due()) { yield; pace.resume(); }
   }
   const s0 = keep.indexOf(0);
@@ -248,11 +392,44 @@ export function* coastLines(G, ds, pace = null) {
     let run = [];
     for (let s = -300; s <= G.len; s += ds) {
       const w = G.shore(s, side, 0); G.geo(w.x, w.z, g);
-      if (g.cE > 2) run.push(w.x, w.z); else { flush(run, { fjord: side }); run = []; }
+      if (g.cE > 2 && g.cA > 70) run.push(w.x, w.z); else { flush(run, { fjord: side }); run = []; }   // (not across a side arm's mouth)
       if (pace && (run.length & 127) === 0 && pace.due()) { yield; pace.resume(); }
     }
     const w = G.shore(G.len, side, 0); run.push(w.x, w.z);
     flush(run, { fjord: side });
+  }
+  // Phase 14 (I-13): the coves' and the side arms' own waterlines, found by bisection out from their water (arm: true; fjord: 0)
+  const edge = (ox, oz, dx, dz, tMax, wet) => {   // the first point from (ox, oz) along (dx, dz) where wet() turns false, or null
+    let a = 0, b = -1;
+    for (let t = 6; t <= tMax; t += 6) { if (!wet(ox + dx * t, oz + dz * t)) { b = t; break; } a = t; }
+    if (b < 0) return null;
+    for (let i = 0; i < 26; i++) { const m = (a + b) / 2; if (wet(ox + dx * m, oz + dz * m)) a = m; else b = m; }
+    return [ox + dx * b, oz + dz * b];
+  };
+  const coveWet = (x, z) => { G.geo(x, z, g); return g.cE < 0; };
+  for (const C of G.coves) {
+    let run = []; const n = Math.ceil((TAU * C.r * 1.3) / ds);
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * TAU, p = edge(C.x, C.z, Math.sin(a), Math.cos(a), C.r * 1.8, coveWet);
+      if (pace && (i & 7) === 7 && pace.due()) { yield; pace.resume(); }
+      if (p && Math.hypot(p[0] - C.x, p[1] - C.z) < C.r + 60) run.push(p[0], p[1]); else { flush(run, { fjord: 0, cove: C.beach + 0.01 }); run = []; }
+    }
+    flush(run, { fjord: 0, cove: C.beach + 0.01 });
+  }
+  const armWet = (x, z) => { G.geo(x, z, g); return g.cL < 0; };
+  let pending = false;
+  for (const A of G.arms) {
+    const pts = [], push = (p) => { if (pace && pace.due()) pending = true; if (p) { G.geo(p[0], p[1], g); if (g.cV > 2 && g.cA <= 0.5) pts.push(p); else if (pts.length) pts.push(null); } };
+    const at = (u) => { const k = Math.min(A.K - 1, Math.floor(u / A.st)), q = u / A.st - k, ex = A.xs[k + 1] - A.xs[k], ez = A.zs[k + 1] - A.zs[k], l = Math.hypot(ex, ez);
+      return { x: A.xs[k] + ex * q, z: A.zs[k] + ez * q, tx: ex / l, tz: ez / l }; };
+    for (let u = 0; u <= A.Lt - 1; u += ds) { const c = at(u); push(edge(c.x, c.z, c.tz, -c.tx, A.width[0] * 1.5, armWet)); if (pending) { pending = false; yield; pace.resume(); } }
+    const e = at(A.Lt - 1e-6), n = Math.ceil((Math.PI * A.width[1] * 0.5) / ds);
+    for (let i = 1; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI, dx = Math.cos(a) * e.tz + Math.sin(a) * e.tx, dz = -Math.cos(a) * e.tx + Math.sin(a) * e.tz; push(edge(A.xs[A.K], A.zs[A.K], dx, dz, A.width[1] * 1.5, armWet)); if (pending) { pending = false; yield; pace.resume(); } }
+    for (let u = A.Lt - 1; u >= 0; u -= ds) { const c = at(u); push(edge(c.x, c.z, -c.tz, c.tx, A.width[0] * 1.5, armWet)); if (pending) { pending = false; yield; pace.resume(); } }
+    let run = [];
+    for (const p of pts) { if (p) run.push(p[0], p[1]); else { flush(run, { fjord: 0, arm: true }); run = []; } }
+    flush(run, { fjord: 0, arm: true });
+    if (pace && pace.due()) { yield; pace.resume(); }
   }
   return lines;
 }
@@ -268,9 +445,9 @@ export function splitShores(G, lines, len) {
       run += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
       if (run < len || i > n - 40) continue;
       if (L.fjord) { const s = G.P.frame(p[i * 2], p[i * 2 + 1]).s, a = G.gully(s + 3, L.fjord), b = G.gully(s, L.fjord), c = G.gully(s - 3, L.fjord); if (!(b > 0.5 && b >= a && b >= c) && run < len * 1.6) continue; }
-      out.push({ pts: p.slice(s0 * 2, i * 2 + 2), closed: false, fjord: L.fjord }); s0 = i; run = 0;
+      out.push({ ...L, pts: p.slice(s0 * 2, i * 2 + 2), closed: false }); s0 = i; run = 0;
     }
-    out.push({ pts: p.slice(s0 * 2), closed: false, fjord: L.fjord });
+    out.push({ ...L, pts: p.slice(s0 * 2), closed: false });
   }
   return out;
 }
@@ -477,7 +654,7 @@ export function fallsPlan(G, n = 4) {
   for (let k = 0; k < 2 * n && out.length < n; k++) {
     const side = k % 2 ? 1 : -1, j = Math.floor(k / 2), lo = mix(500, G.len - 700, (j + 0.15) / n), hi = mix(500, G.len - 700, (j + 0.85) / n);
     let best = null;
-    for (let s = lo; s < hi; s += 10) { if (G.shelfK(s, side) > 0 || Math.abs(s - G.tS) < SHELF.len) continue; const g = G.gully(s, side); if (!best || g > best.g) best = { s, g }; }
+    for (let s = lo; s < hi; s += 10) { if (G.shelfK(s, side) > 0 || Math.abs(s - G.tS) < SHELF.len || G.armMouth?.(s, side, 200)) continue; const g = G.gully(s, side); if (!best || g > best.g) best = { s, g }; }
     if (best && best.g > 0.5 && !out.some((q) => Math.abs(q.s - best.s) < 600)) out.push({ s: best.s, side, top: G.tops(best.s, side) * 0.82 });
   }
   return out;
@@ -543,17 +720,29 @@ export function* build(I, ctx) {
   // Ravenhithe's beach: the only swash (the walls drop straight into deep water)
   const townLines = lines.map((L) => { const pts = []; for (let i = 0; i < L.pts.length; i += 2) if (inTown(L.pts[i], L.pts[i + 1], 120)) pts.push(L.pts[i], L.pts[i + 1]); return { pts: new Float32Array(pts), closed: false }; }).filter((L) => L.pts.length >= 8);
   const sw = yield* S.swashMesh(townLines, H, { pace }); if (sw) K.group.add(sw);
+  // Phase 14 (I-13): the coves' beaches, the rocks off the outer coast and the stack off the mouth's south-east headland
+  const sw2 = yield* S.swashMesh(lines.filter((L) => L.cove > 0.3), H, { pace, ds: 3.4 }); if (sw2) K.group.add(sw2);
+  if (G.stack) {
+    const st = G.stack, { lines: stl } = yield* S.traceLines(H, st, st.r * 1.6, 2, pace, 0.6);
+    for (const piece of splitShores(null, stl, 160)) {
+      const faces = yield* cliffFaces([piece], H, { pace, bands: GNEISS.bands, foot: GNEISS.foot, lip: GNEISS.lip, minTop: 6, steep: 0.6, maxRun: 30, maxTop: st.top + 6, ds: 2.6, rows: 10, jag: 1.1, ledge: 0.6, minRun: 4, gap: 2, taper: 3, seed: 47 });
+      if (faces) { faces.name = 'north-headland-stack-faces'; K.group.add(faces); }
+      yield 'stack';
+    }
+    obstacles.push({ x: st.x, z: st.z, r: st.r * 0.85 }, { x: st.needle.x, z: st.needle.z, r: st.needle.r });
+  }
   yield 'swash';
   // talus along the walls' foot, weed and wrack on the few gentle stretches; fewer rocks on the long outer coast
   const shoreOpts = { pace, rng, H, obstacles, anchors: K.anchors, rockKit: ['rockA', 'rockB', 'graniteA'], rockCols: GN_COLS, rockSink: 0.3, wrack: 0.35, pools: 0, grass: 'tussock', grassH: 2, grassK: 0.2, seed: 31 };
   // (piece by piece: dressShore resamples its lines in one step)
   for (const piece of fjordP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: 0.75, rockK: 0.09, rockBias: 0.3, rockSize: 1.4, skip: (x, z) => inTown(x, z, 10) || nearFront(x, z) }); yield 'shore'; }
-  for (const piece of outerP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: 0.5, rockK: 0.05, rockBias: 0.1, rockSize: 1.3 }); yield 'shore'; }
+  for (const piece of outerP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: piece.arm ? 0 : 0.5, rockK: 0.05, rockBias: 0.1, rockSize: 1.3, wrack: piece.arm ? 0 : piece.cove ? 0.1 : shoreOpts.wrack, grassK: piece.arm ? 0.04 : piece.cove ? 0.08 : shoreOpts.grassK }); yield 'shore'; }
   yield 'shore';
   // scree under every deep gully: a fan of fallen blocks at the wall's foot (only on the shape's own ground: the channel is seabed.js's)
   let scree = 0;
   for (const side of [-1, 1]) for (let s = 120; s < G.len - 100; s += 9) {
     const gs = G.gully(s, side);
+    if (G.armMouth(s, side, 40)) continue;
     if (gs < 0.55 || gs < G.gully(s - 9, side) || gs < G.gully(s + 9, side) || G.shelfK(s, side) > 0) continue;
     for (let i = 0; i < 16; i++) {
       const c = Math.pow(rng(), 1.5) * 38, d = (rng() - 0.5) * (10 + c * 0.9), p = G.shore(s + d, side, c);
@@ -569,7 +758,7 @@ export function* build(I, ctx) {
   for (let i = 0; i < 520 && outcrops < 300; i++) {
     const side = rng() < 0.5 ? -1 : 1, s = mix(0, G.len + 300, rng()), T = G.tops(s, side), c = 35 + rng() * (T / G.kWall(s, side)) * 1.1, p = G.shore(s, side, c);
     if (inTown(p.x, p.z, 40)) continue;
-    G.geo(p.x, p.z, g); if ((g.ice && g.cV < 30) || g.cE < 20) continue;
+    G.geo(p.x, p.z, g); if ((g.ice && g.cV < 30) || g.cE < 20 || g.cA < 30) continue;
     const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.45 ? 'graniteA' : rng() < 0.6 ? 'rockB' : 'slab';
     if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.85 + rng() * 0.2).clone()) != null) outcrops++;
     if ((i & 15) === 15 && pace.due()) { yield; pace.resume(); }
@@ -628,9 +817,17 @@ export function* build(I, ctx) {
 export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, G = shp.plan;
-  const lines = yield* coastLines(G, 40), outer = lines.filter((L) => !L.fjord);
+  const lines = yield* coastLines(G, 40), outer = lines.filter((L) => !L.fjord && !L.arm);
   const ice = iceWallMesh(G, H, { ds: 9, fine: false, rows: [0, 0.12, 0.4, 0.7, 0.9, 1], under: 1, cap: 2, seracs: 24, blocks: 6, brash: 0, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
   const fur = S.farFur(I, shp, { kind: 'wind', count: 320, minH: 2.5, maxH: 220, slope: 0.75, colors: ['#2c4632', '#55704a'], rim: 0.8, lines: lines.filter((L) => L.fjord) });
   const town = townFar(I, H);   // Ravenhithe's far model (task 2.4)
-  return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: [ice, fur, town].filter(Boolean) });
+  // the stack off the mouth's south-east headland as a cheap column (a coarse far tile would round it into a hill)
+  let stack = null;
+  if (G.stack) {
+    const st = G.stack, b = new S.Builder(5), R = st.r * 0.82, nd = st.needle;
+    b.add(new THREE.CylinderGeometry(R * 0.7, R, st.top + 2, 9, 3), S.mat(st.x, st.top / 2 - 1, st.z), (v) => (v.y > st.top - 4 ? S.C(GNEISS.lip) : v.y > 3 ? S.C(GNEISS.bands[1]) : S.C(GNEISS.foot)));
+    b.add(new THREE.CylinderGeometry(nd.r * 0.55, nd.r, nd.top, 6, 1), S.mat(nd.x, nd.top / 2 - 0.5, nd.z), (v) => (v.y > 3 ? S.C(GNEISS.bands[0]) : S.C(GNEISS.foot)));
+    stack = new THREE.Mesh(b.geometry(), S.mats().solid); stack.name = 'far-headland-stack'; stack.updateMatrix(); stack.matrixAutoUpdate = false;
+  }
+  return yield* S.farIsland(I, shp, { lines: outer, surfDs: 40, fur: false, extra: [ice, fur, town, stack].filter(Boolean) });
 }

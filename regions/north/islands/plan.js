@@ -18,7 +18,7 @@ export const GNEISS = { bands: ['#565c62', '#646a70', '#4a5056', '#6e7378'], foo
  * Longfjord's plan. The record (layout.js) gives: axis (bearing from the mouth up the fjord), half (the island's half length
  * along the axis, m) and wide (its half width across, m): the island is a capsule of that size round its centre, the mouth at
  * its seaward end; fjord { len (m from the mouth to the Ice Wall), width [at the mouth, at the head] (m), bend (m, the bow of
- * the centre-line toward +n) }, town { s (m up the fjord), side (+1: the +n shore, -1: the -n shore), back (m from the water to the town's
+ * the centre-line toward +n), kink { from, to, off } (optional: a dog-leg, below) }, town { s (m up the fjord), side (+1: the +n shore, -1: the -n shore), back (m from the water to the town's
  * middle) }, ice { height (m, the front above the water) }.
  *
  * Returns the fjord's frame: d (unit, up the fjord), n (unit, across it: { x: d.z, z: -d.x }; with the layout's axis toward the north-west), M (the mouth on the
@@ -32,7 +32,10 @@ export function fjordPlan(I) {
   const half = I.half ?? I.r * 0.93, wide = I.wide ?? I.r * 0.65, core = Math.max(0, half - wide);
   const M = { x: I.x - d.x * half, z: I.z - d.z * half };
   const halfW = (s) => mix(w0, w1, clamp(s / len, 0, 1));
-  const bend = (s) => bow * Math.sin(Math.PI * clamp(s / len, 0, 1));
+  // Phase 14 (I-13): past the town the fjord swings off its axis: `kink` { from, to, off } moves the centre-line `off` m along n
+  // between those s (a smooth step), so the inner fjord runs on at a slant to the outer reach; nothing below `from` moves.
+  const K = F.kink, kq = (s) => { if (!K) return 0; const q = clamp((s - K.from) / (K.to - K.from), 0, 1); return K.off * q * q * (3 - 2 * q); };
+  const bend = (s) => bow * Math.sin(Math.PI * clamp(s / len, 0, 1)) + kq(s);
   const frame = (x, z) => {
     const px = x - M.x, pz = z - M.z, s = px * d.x + pz * d.z, u = px * n.x + pz * n.z - bend(s);
     return { s, u, t: Math.abs(u) / halfW(s) };

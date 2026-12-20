@@ -97,7 +97,7 @@ const atSU = (s, u) => { const p = P.at(s, u); return ground(p.x, p.z); };
 {
   let worst = 0, n = 0;
   for (let s = 300; s <= G.len - 60; s += 100) for (const side of [-1, 1]) {
-    if (G.shelfK(s, side) > 0) continue;
+    if (G.shelfK(s, side) > 0 || G.armMouth(s, side)) continue;   // (Phase 14, I-13: where a side arm leaves the fjord there is no shore)
     const hw = P.halfW(s); let e = null;
     for (let u = hw - 30; u <= hw + 30; u += 0.5) if (atSU(s, side * u) >= 0) { e = u - hw; break; }
     n++; worst = Math.max(worst, e == null ? 99 : Math.abs(e));
@@ -108,9 +108,11 @@ const atSU = (s, u) => { const p = P.at(s, u); return ground(p.x, p.z); };
 }
 // the walls: steepest stretch 50 to 60 degrees, and steep on average up their first 250 m
 {
-  const steepest = [], means = []; let over = 0;
+  const steepest = [], means = []; let over = 0, armSkip = 0;
   for (let s = 300; s < G.len - 200; s += 150) for (const side of [-1, 1]) {
     if (G.shelfK(s, side) > 0 || (side === G.tSide && Math.abs(s - G.tS) < 500)) continue;
+    // (Phase 14, I-13: a climb that passes within 200 m of a side arm's water in its first 700 m measures the arm, not the fjord's wall)
+    { let arm = false; for (let c = 0; c < 720 && !arm; c += 10) { const q = G.shore(s, side, c); arm = G.geo(q.x, q.z).cA < 200; } if (arm) { armSkip++; continue; } }
     let best = 0, c250 = null;
     for (let c = 0; c < 700; c += 5) {
       const a = G.shore(s, side, c), b = G.shore(s, side, c + 20), ha = ground(a.x, a.z), hb = ground(b.x, b.z), t = (hb - ha) / 20;
@@ -122,7 +124,7 @@ const atSU = (s, u) => { const p = P.at(s, u); return ground(p.x, p.z); };
   }
   steepest.sort((a, b) => a - b); means.sort((a, b) => a - b);
   const inBand = steepest.filter((d) => d >= 48 && d <= 62).length / steepest.length;
-  console.log(`walls: steepest stretch ${steepest[0].toFixed(0)} to ${steepest[steepest.length - 1].toFixed(0)} deg (median ${steepest[steepest.length >> 1].toFixed(0)}), ${(100 * inBand).toFixed(0)}% within 48 to 62; mean up the first 250 m ${means[0].toFixed(0)} to ${means[means.length - 1].toFixed(0)} deg`);
+  console.log(`walls: steepest stretch ${steepest[0].toFixed(0)} to ${steepest[steepest.length - 1].toFixed(0)} deg (median ${steepest[steepest.length >> 1].toFixed(0)}), ${(100 * inBand).toFixed(0)}% within 48 to 62; mean up the first 250 m ${means[0].toFixed(0)} to ${means[means.length - 1].toFixed(0)} deg (${steepest.length} sections; ${armSkip} by a side arm)`);
   ok('the walls: the steepest stretch is 50 to 60 degrees (90% of sections within 48 to 62)', inBand >= 0.9, `${(100 * inBand).toFixed(0)}%`);
   ok('the walls: no stretch steeper than 66 degrees (the heightfield cannot overhang)', over === 0, `${over} sections`);
   ok('the walls: over 42 degrees on average up their first 250 m', means.length > 30 && means[0] > 42, means[0]?.toFixed(1));
@@ -131,12 +133,12 @@ const atSU = (s, u) => { const p = P.at(s, u); return ground(p.x, p.z); };
 {
   let top = -1e9; const plateau = [];
   for (let a = -4500; a <= 4500; a += 40) for (let b = -3200; b <= 3200; b += 40) { const h = H(FJ.x + P.d.x * a + P.n.x * b, FJ.z + P.d.z * a + P.n.z * b); if (h != null && h > top) top = h; }
-  for (let s = 300; s < G.len - 500; s += 250) for (const side of [-1, 1]) { const p = G.shore(s, side, 1000); if (G.geo(p.x, p.z).cE > 900) plateau.push(H(p.x, p.z)); }
-  console.log(`the tops: highest ${top.toFixed(0)} m, the plateau 1 km back from the walls (and from the outer coast) ${Math.min(...plateau).toFixed(0)} to ${Math.max(...plateau).toFixed(0)} m`);
+  for (let s = 300; s < G.len - 500; s += 250) for (const side of [-1, 1]) { const p = G.shore(s, side, 1000), q = G.geo(p.x, p.z); if (q.cE > 900 && q.cA > 600) plateau.push(H(p.x, p.z)); }   // (and from a side arm, Phase 14)
+  console.log(`the tops: highest ${top.toFixed(0)} m, the plateau 1 km back from the walls (and from the outer coast; 600 m from a side arm) ${Math.min(...plateau).toFixed(0)} to ${Math.max(...plateau).toFixed(0)} m`);
   ok('the tops: the walls rise to a plateau 380 to 720 m up, nothing over 720 m', plateau.length > 10 && Math.min(...plateau) >= 380 && Math.max(...plateau) <= 720 && top <= 720, `${Math.min(...plateau).toFixed(0)} to ${Math.max(...plateau).toFixed(0)}, top ${top.toFixed(0)}`);
   const c = new THREE.Color(); let snowHi = 0, snowLo = 0, nHi = 0, nLo = 0;
   for (let s = 300; s < G.len - 500; s += 97) for (const side of [-1, 1]) {
-    const p = G.shore(s, side, 1100), h = H(p.x, p.z); if (G.geo(p.x, p.z).cE < 900) continue;
+    const p = G.shore(s, side, 1100), h = H(p.x, p.z), gp = G.geo(p.x, p.z); if (gp.cE < 900 || gp.cA < 600) continue;
     fs.color(p.x, p.z, h, 0.97, c); nHi++; if (c.r > 0.8 && c.b > 0.8) snowHi++;
     const q = G.shore(s, side, 40), hq = H(q.x, q.z); fs.color(q.x, q.z, hq, 0.9, c); nLo++; if (c.r > 0.8 && c.b > 0.8) snowLo++;
   }

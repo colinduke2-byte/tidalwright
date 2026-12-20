@@ -151,8 +151,10 @@ ok(`the Sill: the shallowest point on the axis between the sea and the basin is 
 const basin = []; for (let s = 1600; s <= 5600; s += 100) basin.push(axis(s));
 ok(`the basin is 200 to 260 m deep from s 1600 to 5600 (${f1(Math.min(...basin))} to ${f1(Math.max(...basin))} m)`, Math.min(...basin) >= 200 && Math.max(...basin) <= 260);
 ok(`the Ice Wall: the fjord ends in a front about ${FJ.iceFront.height} m high at its head`, (() => { const h = -axis(FJ.len + 30); return h >= FJ.iceFront.height * 0.8 && h <= FJ.iceFront.height * 1.5 && axis(FJ.len - 40) > 30; })(), `${f1(-axis(FJ.len + 30))} m`);
-let walls = []; for (let s = 600; s <= FJ.len - 200; s += 200) for (const sd of [-1, 1]) { const h = -axis(s, sd * (FJ.halfW(s) + 450)); if (h < 100) walls.push(`s ${s} side ${sd}: ${f1(h)}`); }
-ok('walls: land over 100 m high 450 m out from the channel\'s edge on both sides, from s 600 to the head', !walls.length, walls.slice(0, 6).join(', '));
+// (Phase 14, I-13: not where the way out from the channel's edge passes within 200 m of a side arm's water)
+const LFG = (await import('../../regions/north/islands/fjordland.js')).longfjord(LF), overArm = (s, sd) => { for (let c = 0; c <= 460; c += 10) { const p = FJ.at(s, sd * (FJ.halfW(s) + c)); if (LFG.geo(p.x, p.z).cA < 200) return true; } return false; };
+let walls = [], armed = 0; for (let s = 600; s <= FJ.len - 200; s += 200) for (const sd of [-1, 1]) { if (overArm(s, sd)) { armed++; continue; } const h = -axis(s, sd * (FJ.halfW(s) + 450)); if (h < 100) walls.push(`s ${s} side ${sd}: ${f1(h)}`); }
+ok(`walls: land over 100 m high 450 m out from the channel's edge on both sides, from s 600 to the head (${armed} of the places by a side arm)`, !walls.length && armed <= 20, walls.slice(0, 6).join(', '));
 
 // the sites, at their depths
 for (const [id, S] of Object.entries(P.sites)) {

@@ -58,7 +58,27 @@ export const ISLANDS = [
   { id: 'north-longfjord', name: 'Longfjord', kind: 'fjordland', x: 500, z: -500, r: 4600, seed: 1301, wind: CLIMATE.prevailingDir, floor: -30,
     note: 'A long snowy coast cut by a deep fjord, with a glacier at its head and the fishing town of Ravenhithe inside its mouth',
     axis: 2.356, half: 4300, wide: 3000,
-    fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220 },
+    fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220,
+      // Phase 14 (I-13): the inner fjord swings 650 m to the south-east past s 2400 (Ravenhithe, the Sill and the outer reach stay
+      // put), and three side arms branch off it: s (where it leaves the fjord), side, len (m), ang (rad from square off the wall, +
+      // toward the head), turn (rad it swings along its length), width [at the fjord, at its head] (m), depth [at the fjord, at its head]
+      kink: { from: 2400, to: 4800, off: -650 },
+      arms: [
+        { s: 2150, side: -1, len: 1700, ang: 0.55, turn: 0.5, width: [360, 170], depth: [55, 22] },
+        { s: 3950, side: 1, len: 1500, ang: -0.45, turn: -0.4, width: [320, 150], depth: [50, 18] },
+        { s: 5450, side: -1, len: 1000, ang: 0.35, turn: 0.3, width: [260, 130], depth: [40, 15] },
+      ] },
+    // Phase 14 (I-13): the outer coast on the side a ship comes in from (the south-east, -n): at (m along the outer coast from the
+    // mouth's south-east headland), coves { at, r (m), beach (0..1) }, rocks off it { at, off (m out from the waterline), r, top },
+    // the stack off the headland { at, off, r, top } (the landfall mark) and the headlands' cliffs { reach (m along the coast from the
+    // mouth), high [min, max] (m) }
+    coast: {
+      coves: [{ at: 1250, r: 190, beach: 1 }, { at: 2300, r: 150, beach: 0 }, { at: 3350, r: 230, beach: 1 }, { at: 4700, r: 170, beach: 0.6 }],
+      rocks: [{ at: 1750, off: 120, r: 26, top: 6 }, { at: 1820, off: 175, r: 14, top: 3 }, { at: 2780, off: 140, r: 34, top: 9 }, { at: 4050, off: 110, r: 22, top: 4 },
+        { at: 4120, off: 185, r: 16, top: 7 }, { at: 5300, off: 130, r: 30, top: 5 }],
+      stack: { at: 260, off: 170, r: 34, top: 68 },
+      cliffs: { reach: 900, high: [160, 260] },
+    },
     town: { s: 900, side: 1, back: 150 }, ice: { height: 40 }, top: [400, 700], snow: 220,
     proxyCell: 25 },   // task 3.6: the land proxy's cell (landproxy.js; m): 122,000 triangles in the mirror and the far shadow, not 386,000 at 14 m
   { id: 'north-skerries', name: 'The Skerries', kind: 'skerries', x: -5900, z: 5900, r: 900, seed: 1302, wind: CLIMATE.prevailingDir, floor: -14,
@@ -92,11 +112,14 @@ export const WRECKS = [
 // ---- the zones -----------------------------------------------------------------------------------------------------------------
 // atlas.js ZONES shape { id, name, kind, x, z, r | rx, rz, rot, note }; later zones win (region.js zoneAt). Kinds are zones.js
 // KINDS (open, reef, kelp, deep, wreck, flats); 'deep' darkens the baked water tint, as the basin should be.
-const B = at(3800, 0), K = SKERRIES.sound;
+// (Phase 14, I-13: the fjord bends past s 2400, so the basin is three ellipses along its reaches, each lying along its own)
+const K = SKERRIES.sound, reach = (s0, s1) => { const a = at(s0, 0), b = at(s1, 0); return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rx: Math.hypot(b.x - a.x, b.z - a.z) / 2 + 150, rot: Math.atan2(b.z - a.z, b.x - a.x) }; };
+const BASIN = { name: 'The fjord basin', kind: 'deep', rz: 260, note: 'Inside the Sill the fjord is 200 to 260 m deep, dark and cold.',
+  decorFloor: 60 };   // task 3.6: zones.js dresses its steep walls with outcrops and whips down to 60 m only (a diver's reach and the 25 m visibility)
 export const ZONES = [
-  { id: 'north-basin', name: 'The fjord basin', kind: 'deep', x: B.x, z: B.z, rx: 2700, rz: 260, rot: Math.atan2(FJORD.d.z, FJORD.d.x),
-    note: 'Inside the Sill the fjord is 200 to 260 m deep, dark and cold.',
-    decorFloor: 60 },   // task 3.6: zones.js dresses its steep walls with outcrops and whips down to 60 m only (a diver's reach and the 25 m visibility)
+  { id: 'north-basin', ...BASIN, ...reach(1100, 2600) },
+  { id: 'north-basin-bend', ...BASIN, ...reach(2600, 4700) },
+  { id: 'north-basin-inner', ...BASIN, ...reach(4700, 6500) },
   { id: 'north-kelp', name: 'Kelp Sound', kind: 'kelp', x: K.x, z: K.z, r: 420,
     note: 'A kelp forest in the sound between the skerries, 6 to 20 m.' },
   { id: 'north-wreck', name: 'The trawler ground', kind: 'wreck', x: WRECKS[0].x, z: WRECKS[0].z, r: 120,
