@@ -4502,3 +4502,10 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
   the run steps elsewhere on deck and presses E again, and still fails at once if "E step ashore" shows and E does nothing.
   (The prompt is looked up a few times a second, so for a moment it can trail the cat: noted, not changed.)
 - tests/shops/p14-shopsc-browser.mjs picks the market's group before its Tackle tab (SH-03).
+
+## After Phase 14 (carried forward)
+- I-06 low islands from a distance: partial work on wip/p14-islandsD (7bd1646), unfinished, not merged.
+- I-13 Longfjord coast: wip/p14-fjord (b0ac5e2) has the bend, arms, coves, cliffs and stack; held back because terrain height costs 1.5x (north-ice field's slowest frame 18.5 to 26.5 ms), a plateau rock pile went missing, and the plateau and arm shores need dressing.
+- Remaining hitches (hitchD, not started): rig start step 21-29 ms (character.js), north.boats update 45-54 ms outside the ledger, region crossing 77 ms, 6 north programs compiling after the warm, folk-shadows never drawing.
+- fullrun is flaky when a random sea encounter starts as the boat arrives in the north (the arrival waits and the run times out); one run failed this way, the rerun passed.
+- SH-10 economy (game-fish prices) and SH-13 (should the Key market pause the clock) wait for the owner's decision.

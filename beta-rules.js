@@ -4,10 +4,10 @@
 // One version for the whole game: the web link shows it, the desktop app's package.json carries the same string
 // (tests/desktop/check.mjs and tests/beta/beta-node.mjs fail if the two drift apart), and every report names it.
 
-export const VERSION = '0.9.8-beta.1';                // semver: desktop/package.json "version" must equal this
+export const VERSION = '0.9.9-beta.1';                // semver: desktop/package.json "version" must equal this
 export const CHANNEL = 'beta';                         // 'beta' while testers play it; 'release' turns the beta labels off
-export const VERSION_LABEL = 'Closed beta 0.9.8 (beta 1)';
-export const SHORT_LABEL = 'Tidewright beta 0.9.8';
+export const VERSION_LABEL = 'Closed beta 0.9.9 (beta 1)';
+export const SHORT_LABEL = 'Tidewright beta 0.9.9';
 
 // ===================================================================================================================
 // SETTING FOR COLIN: the private GitHub repository that beta reports go to (Colin's pick, 14 December 2026).
