@@ -88,14 +88,14 @@ function stoneGeometry(sites) {
     const px = Math.cos(ry), pz = -Math.sin(ry);   // across the sight line
     // the footing: a broad rough block on the flat, a second set crosswise on it, a flat cap above the tide
     const fh = S.foot - base;
-    add(S.x, base + fh * 0.3, S.z, 2.0, fh * 0.6 + 0.1, 1.8, ry + 0.35 + h(sd0, 1) * 0.3, (h(sd0, 2) - 0.5) * 0.06, '#c9bb9b');
-    add(S.x + 0.08, base + fh * 0.72, S.z - 0.06, 1.6, fh * 0.36, 1.55, ry - 0.3 - h(sd0, 3) * 0.3, (h(sd0, 4) - 0.5) * 0.06, '#d8ccb0');
+    add(S.x, base + fh * 0.3, S.z, 2.0, fh * 0.6 + 0.1, 1.8, ry + 0.35 + h(sd0, 1) * 0.3, (h(sd0, 2) - 0.5) * 0.06, '#8e8a6c');
+    add(S.x + 0.08, base + fh * 0.72, S.z - 0.06, 1.6, fh * 0.36, 1.55, ry - 0.3 - h(sd0, 3) * 0.3, (h(sd0, 4) - 0.5) * 0.06, '#c3b593');
     add(S.x, S.foot - 0.07, S.z, 1.45, 0.16, 1.35, ry + 0.1, 0, '#e0d5bb');
     // the stone: a slab set along its sight line (wide along it, thin across it), leaning a little, narrowing up to its notch: two
     // horns at the top, one each side of the line
     const y0 = S.foot, hs = STONE_H - 0.35, lean = (h(sd0, 5) - 0.5) * 0.08;
-    put(SLAB, S.x, y0 + hs / 2, S.z, 1.0, hs, 0.44, ry + Math.PI / 2, lean, '#b9ad96');
-    for (const sd of [-1, 1]) put(HORN, S.x + fx * sd * 0.22, y0 + hs + 0.15, S.z + fz * sd * 0.22, 0.24, 0.32, 0.3, ry + Math.PI / 2, -sd * 0.16 + lean, '#ada188');
+    put(SLAB, S.x, y0 + hs / 2, S.z, 1.0, hs, 0.44, ry + Math.PI / 2, lean, '#a8a294');
+    for (const sd of [-1, 1]) put(HORN, S.x + fx * sd * 0.22, y0 + hs + 0.15, S.z + fz * sd * 0.22, 0.24, 0.32, 0.3, ry + Math.PI / 2, -sd * 0.16 + lean, '#9c968a');
     // on each face: the glyph cut in (a ring with a line down through it, a bar over it, dark), and lichen
     for (const sd of [-1, 1]) {
       const fr = ry + sd * Math.PI / 2, off = 0.205, cx = S.x + px * sd * off, cz = S.z + pz * sd * off, cy = y0 + hs * 0.6;
