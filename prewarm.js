@@ -163,6 +163,30 @@ export async function homeWarm() {
   return HOME;
 }
 
+// ---------- the sailor's picture (perf review 2, P2-14) ----------
+// New game opens the look panel (char-ui.js), whose picture draws the character material into an off-screen buffer in a scene
+// of its own: a hemisphere light and two directional lights, no shadows, linear output. That variant of the program was the one
+// program the home path still linked after the card. Drawn here once, the same way, into a 4 x 4 buffer; the rig is kept (a
+// disposed material would release its program).
+let PORTRAIT = null;
+export async function portraitWarm(renderer) {
+  if (!PORTRAIT) {
+    const { buildCharacter } = await import('./character.js');
+    const s = new THREE.Scene();
+    s.add(new THREE.HemisphereLight('#cfe6f5', '#4a5a60', 1.05));   // as char-ui.js lights()
+    const sun = new THREE.DirectionalLight('#fff2dc', 1.8); sun.position.set(3, 4, 3); s.add(sun);
+    const rim = new THREE.DirectionalLight('#bfdcf0', 0.7); rim.position.set(-3, 2.5, -3); s.add(rim);
+    const rig = buildCharacter({}); rig.autoLOD = false; rig.autoWet = false; s.add(rig.root);
+    rig.root.traverse((o) => { o.frustumCulled = false; });
+    const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 30); cam.position.set(0, 1.02, 5.4); cam.lookAt(0, 0.93, 0);
+    const rt = new THREE.WebGLRenderTarget(4, 4); rt.texture.colorSpace = THREE.SRGBColorSpace;
+    PORTRAIT = { s, rig, cam, rt };
+  }
+  const R = renderer, prev = R.getRenderTarget();
+  try { R.setRenderTarget(PORTRAIT.rt); R.render(PORTRAIT.s, PORTRAIT.cam); } finally { R.setRenderTarget(prev); }
+  return PORTRAIT;
+}
+
 // ---------- a region's materials, warmed at sea (Phase 11, task 2.1; docs/PHASE11.md section 2, "Warm") ----------
 // A region package's warm() lists what the page has not drawn yet (three.js materials or meshes, or functions that make one).
 // The region loader hands them to a warmer while the boat is still on the open sea, and the warmer compiles ONE a frame, with

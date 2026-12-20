@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mockGL } from './mock-gl.mjs';
 import { createPost } from '../../post.js';
 import { createReflection } from '../../reflect.js';
-import { shadowOnly, shadowNear, hookShadowPass } from '../../lod.js';
+import { shadowOnly, shadowNear, hookShadowPass, updateShownMatrices } from '../../lod.js';
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 
@@ -52,6 +52,18 @@ const countMatrices = (scene, fn) => { const own = new Set(); scene.traverse((o)
   const m = moving[37]; m.position.x += 5; m.rotation.y = 0.7; newFrame();
   const want = new THREE.Matrix4().multiplyMatrices(m.parent.matrixWorld, new THREE.Matrix4().compose(m.position, m.quaternion, m.scale));
   ok('a moved object has its new world matrix for the frame', m.matrixWorld.equals(want));
+  // perf review 2 (P2-01 a): index.html's prepass now runs lod.js updateShownMatrices: hidden groups are not composed, the
+  // shown ones once, and the mirror and post passes compose nothing more
+  {
+    const groups = scene.children.filter((o) => o.isGroup); for (let g = 0; g < groups.length; g += 2) groups[g].visible = false;
+    let shown = 0; const walkN = (o) => { if (!o.visible) return; if (o.matrixAutoUpdate) shown++; o.children.forEach(walkN); }; walkN(scene);
+    const shownFrame = () => { updateShownMatrices(scene); mirror.render(true); post.render(scene, camera, true); };
+    const nS = countMatrices(scene, shownFrame);
+    ok('the frame with updateShownMatrices composes each shown auto-updating matrix once, and no hidden one', nS === shown && shown < auto, `${nS} for ${shown} shown of ${auto}`);
+    for (const g of groups) g.visible = true; shownFrame();
+    const want2 = new THREE.Matrix4().multiplyMatrices(m.parent.matrixWorld, new THREE.Matrix4().compose(m.position, m.quaternion, m.scale));
+    ok('a group shown again is drawn where it now is', m.matrixWorld.equals(want2));
+  }
   // a plain post.render (no prepass) still updates the matrices itself
   m.position.y += 2; const n1 = countMatrices(scene, () => post.render(scene, camera));
   ok('post.render without the flag updates the matrices as before', n1 === auto && m.matrixWorld.elements[13] === m.parent.matrixWorld.elements[13] + m.position.y, `${n1}`);

@@ -167,6 +167,7 @@ export function createPost(renderer) {
   const post = {
     enabled: ok,     // quality hook (settings.js): false = draw straight to the canvas, the old look, no extra passes
     grabs: 0,        // how many copies were made (tests)
+    depthResolve: false,   // true: resolve the scene buffer's depth every frame, as before P2-10 (tests compare the two)
     refract: true,   // quality hook: false = no copy of the scene for the water (it is drawn see-through, as before)
     bloom: true,     // quality hook: false skips the three bloom passes (the grade stays)
     available: ok,
@@ -217,6 +218,10 @@ export function createPost(renderer) {
     const fog = scene.fog, bg = scene.background && scene.background.isColor ? scene.background : null;
     if (fog) { fogSave.copy(fog.color); fog.color.convertLinearToSRGB(); }
     if (bg) { bgSave.copy(bg); bg.convertLinearToSRGB(); }
+    // perf review 2 (P2-10 a): three resolves the multisampled scene buffer's depth along with its colour after the pass;
+    // only keepDepth() (photo mode's depth of field) reads that resolved depth, so it is resolved only while photo mode asks
+    // (three r160's own switch, which WebXR uses; the water's copy is taken from the multisampled buffer mid-pass, not this)
+    renderer.properties.get(rtScene).__ignoreDepthValues = !post.depthResolve && !(PH && PH.depth);
     renderer.setRenderTarget(rtScene);
     GR.on.value = post.refract && SHARED.uw.value.x < 0.5 ? 1 : 0;   // (the toon surfaces under the sea then leave the water's tint to the water)
     renderer.render(scene, camera);

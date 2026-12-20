@@ -414,10 +414,13 @@ export function applyWaterTint(mat, onShader, key = '') {
 // user: the same settings, the same shader hook and cache key, so three's program cache hands it the very program m has (no new
 // compile, nothing drawn changes). One twin per (material, kind). Only for a material that is not changed after it is made and
 // whose onBeforeCompile hook keeps no state of its own (the toon materials' hook only binds the SHARED uniforms).
-const TWINS = new WeakMap();
+const TWINS = new WeakMap(), TWIN_OF = new WeakMap();
 export function twinMaterial(m, kind) {
   let byKind = TWINS.get(m); if (!byKind) TWINS.set(m, byKind = {});
   if (byKind[kind]) return byKind[kind];
   const t = m.clone(); t.onBeforeCompile = m.onBeforeCompile; t.customProgramCacheKey = m.customProgramCacheKey;
+  TWIN_OF.set(t, m);
   return (byKind[kind] = t);
 }
+/** The material a twin was made from (null for one that is not a twin): tests put it back to compare the two. */
+export const twinBase = (t) => TWIN_OF.get(t) ?? null;

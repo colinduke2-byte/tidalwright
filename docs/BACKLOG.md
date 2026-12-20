@@ -4422,3 +4422,37 @@ Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new
   Ravenhithe and the other town quays (fixes N3 in the full-run findings); it asks again every 0.25 s while the boat lies still.
 - Owed on Colin's PC: the lights' brightness and the smoke in fog and at dusk on a real GPU, and the first build's shader
   compile (not prewarmed) when the town comes within 3 km.
+
+## Phase 14: performance review 2, package A (wip/p14-perfA)
+Frame loop and renderer, the picture unchanged. Counts per frame at 640 x 360 before -> after (same page setup, `$S/perfA/probe.mjs`;
+home helm / night / open sea / Gullhaven quay / reef dive): updateMatrix 1116 -> 599, 1158 -> 596, 1404 -> 692, 2959 -> 2288,
+1819 -> 1203; getProgram re-entries 10 -> 5, 14 -> 6..8, 2 -> 2, 6 -> 2, 9 -> 4; GL calls and draw calls the same within the sea
+life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolve less); allocation in the draw unchanged within noise.
+- P2-01 (a): lod.js updateShownMatrices, index.html's prepass. The one matrix update skips hidden subtrees and composes a subtree
+  the frame it is shown again; every shown object goes through three's own steps. A hidden subtree with a bone in it is walked as
+  before: the dev pass (createMatrixCheck: recomputes every skipped matrix the old way and traps stale ones) found character.js's
+  skeleton reading its hidden gear bones (fins, mask, hat: hidden by scaling the bone away) and updateSecondary reading a hidden
+  rig's head. No other stale read in the five views and mode changes. KEEP_HIDDEN (names) is empty. tests/perf/shown-matrix-node.mjs.
+- P2-04: lod.js createFrameGrant. The ledger gets 6 ms while the smoothed frame time (a twentieth of each frame) is 14 ms or
+  longer, else 6 x frame / 16.67 ms with a 2 ms floor (120 Hz 3 ms, 144 Hz 2.5 ms, 240 Hz 2 ms). 60 Hz and slower: exactly 6,
+  as before. On a fast screen things built over frames finish later in frames, at about the 60 Hz rate in seconds. Terrain's own
+  4 ms (terrain.js) is untouched. tests/perf/frame-grant-node.mjs.
+- P2-09: shore.js. solid and solid2 have a twin per kind of the kit's own users (coloured instanced sets: 'icol'; solid's plain
+  meshes: 'plain'), each made right after its material. Left: solid2 is still shared by home.js's heaps (instanced), activities-
+  view.js's finds (instanced, coloured) and islands/cays.js's far keeper (plain); those files are not in this package.
+- P2-10 (a): post.js resolves the scene buffer's depth only while photo mode asks for it (three r160's __ignoreDepthValues).
+  tests/perf/depth-resolve-node.mjs. (b) not done: the sky layers draw first with no depth test so the sea and boat draw over
+  them, the water's refraction copy is taken mid-pass before the sea (it holds the sky), and events.js's and dive.js's domes are
+  drawn the same way; moving the sky after the world is not provably the same picture.
+- P2-14: the program linked on New game was char-ui.js's picture (the character material under its own two lights, linear
+  output). prewarm.js portraitWarm draws it on the card: programs linked when the picture opens 1 -> 0. tests/perf/portrait-warm-node.mjs.
+- P2-08 (spike, stopped at the first group): taking "the same hook and uniform objects" as the rule, no look-alike group exists in
+  this package's files (home helm: 120 materials, 115 distinct; the rest are the deliberate twins). By visible settings and
+  program key alone the largest group is sealife.js's 32 'sealife-lateral' fish materials, then the glints (discoveries, wrecks,
+  discs): other packages' files. three r160 already skips a uniform whose value did not change, so sharing look-alikes saves
+  JS in refreshUniforms, not GL calls.
+- The bloom chain (post.js, structuresA) costs 72 GL calls and 7 draws a frame in every view; kept.
+- Same-page A/B (canvas and shadow map hashed, each switch off and on, a repeat control): P2-01, P2-09 (28 to 41 meshes
+  switched back), P2-10 (a) IDENTICAL in all five views.
+- Owed on Colin's PC: frame time at 144 Hz while an island or the town builds (P2-04 changes when they finish, never how they
+  look); a GPU frame trace for the depth resolve (P2-10 a).

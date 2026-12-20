@@ -364,3 +364,129 @@ export function lodSplit(im, lodGeo, o = {}) {
   function hide(h) { hidden = !!h; show(); }
   return { mesh, update, hide, stats };
 }
+
+// ───────────────────────── the frame's one matrix update (perf review 2, P2-01 a) ─────────────────────────
+// updateShownMatrices(scene) is index.html's scene.updateMatrixWorld() (fx.prepass), with one difference: a hidden object's
+// subtree is not walked. Nothing hidden is drawn (three's projectObject stops at the first hidden ancestor), so the picture
+// is the same; the frame an object is shown again its whole subtree is composed (force), as three would have composed it.
+// For every visible object the walk is three's Object3D.updateMatrixWorld step for step (same calls, same order).
+// A hidden subtree with a bone in it is walked as before: a skeleton reads its bones whatever their .visible (character.js
+// hides gear by hiding its bone) and a hidden rig's animator reads its head (both found by the dev pass below).
+// What it costs: code that reads .matrix or .matrixWorld of a hidden object, without getWorldPosition or
+// updateWorldMatrix, reads the values of the last frame it was shown. A dev pass finds such code:
+// shownMatrices.check = createMatrixCheck() recomputes every skipped matrix the old way after each update and traps every
+// stale one until the next frame, listing who read it (tests/perf/shown-matrix-node.mjs, $S probe). Objects some code
+// does read while hidden are named in KEEP_HIDDEN and updated as before. shownMatrices.skip = false is the old update.
+/** Names of hidden objects whose matrices some code reads (found by the dev pass); they are updated while hidden. */
+export const KEEP_HIDDEN = new Set([]);
+const BASE_UMW = THREE.Object3D.prototype.updateMatrixWorld;
+export const shownMatrices = { skip: true, rigs: true, keep: KEEP_HIDDEN, check: null, stack: [], stats: { walked: 0, skipped: 0, reshown: 0, scanned: 0 } };
+// a subtree with bones in it: a skeleton reads its bones' world matrices whatever their .visible (character.js hides a piece of
+// gear by hiding its bone, which then scales it away), and a hidden rig's animator reads its head (character.js updateSecondary)
+function holdsBones(o, S) {
+  const st = S.stack; let n = 0; st[n++] = o;   // (a stack kept between frames and never shortened: no garbage)
+  while (n > 0) {
+    const q = st[--n]; st[n] = null; S.stats.scanned++;
+    if (q.isBone) { while (n > 0) st[--n] = null; return true; }
+    const ch = q.children; for (let i = 0; i < ch.length; i++) st[n++] = ch[i];
+  }
+  return false;
+}
+function walkShown(o, force, S) {
+  if (o.visible === false && !S.keep.has(o.name) && !(S.rigs && holdsBones(o, S))) {
+    o.__twMwStale = true; S.stats.skipped++;
+    if (S.check) S.check.skipped(o);
+    return;
+  }
+  if (o.__twMwStale === true) { o.__twMwStale = false; force = true; S.stats.reshown++; }   // shown again: compose it all
+  if (o.updateMatrixWorld !== BASE_UMW) { o.updateMatrixWorld(force); return; }   // a camera, a bone set, a helper: three's own
+  S.stats.walked++;
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || force) {
+    if (o.parent === null) o.matrixWorld.copy(o.matrix);
+    else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+    o.matrixWorldNeedsUpdate = false;
+    force = true;
+  }
+  const children = o.children;
+  for (let i = 0, l = children.length; i < l; i++) {
+    const child = children[i];
+    if (child.matrixWorldAutoUpdate === true || force === true) walkShown(child, force, S);
+  }
+}
+/** The frame's matrix update: scene.updateMatrixWorld() without the hidden subtrees (see above). */
+export function updateShownMatrices(scene, S = shownMatrices) {
+  if (!S.skip) { scene.updateMatrixWorld(); return; }
+  S.stats.walked = S.stats.skipped = S.stats.reshown = S.stats.scanned = 0;
+  if (S.check) S.check.begin();
+  walkShown(scene, false, S);
+  if (S.check) S.check.end();
+}
+/**
+ * The dev pass for updateShownMatrices. After each update it works out every skipped matrix as scene.updateMatrixWorld()
+ * would have left it; each one that differs is wrapped until the next update so that any read of it (its elements) is
+ * recorded with the reader's place in the code. A read from three's updateMatrix / updateWorldMatrix (getWorldPosition and
+ * the like) refreshes the matrix: the wrap comes off and nothing is recorded.
+ * reads: Map 'object path .matrixWorld <- reader' => count. stale: how many matrices were stale at the last update.
+ */
+export function createMatrixCheck() {
+  const wrapped = [], roots = [], reads = new Map(), M = THREE.Matrix4;
+  let inside = false;
+  const pathOf = (o) => { const n = []; for (let q = o; q && n.length < 6; q = q.parent) n.push(q.name || q.type); return n.reverse().join('/'); };
+  const same = (a, b) => { const x = a.elements, y = b.elements; for (let i = 0; i < 16; i++) if (!Object.is(x[i], y[i])) return false; return true; };
+  function unwrap(o, key) { const k = wrapped.findIndex((w) => w[0] === o && w[1] === key); if (k >= 0) { o[key] = wrapped[k][2]; wrapped.splice(k, 1); } }
+  function wrap(o, key, root) {
+    const m = o[key];
+    o[key] = new Proxy(m, { get(t, p) {
+      if (p === 'elements' && !inside) {
+        const st = String(new Error().stack).split('\n').slice(2);
+        if (st.some((l) => /\.(updateMatrix|updateMatrixWorld|updateWorldMatrix) /.test(l))) unwrap(o, key);   // a refresh
+        else {
+          const at = st.find((l) => !/three\.module\.js|lod\.js|<anonymous>/.test(l)) || st[0] || '?';
+          const k = `${pathOf(o)} .${key} (hidden: ${root.name || root.type}) <- ${at.trim()}`; reads.set(k, (reads.get(k) || 0) + 1);
+        }
+      }
+      return t[p];
+    } });
+    wrapped.push([o, key, m]);
+  }
+  function truth(o, parentW, force, root) {
+    const L = o.matrixAutoUpdate ? new M().compose(o.position, o.quaternion, o.scale) : o.matrix;
+    let W = o.matrixWorld;
+    if (o.matrixAutoUpdate || o.matrixWorldNeedsUpdate || force) { W = o.parent === null ? L.clone() : new M().multiplyMatrices(parentW, L); force = true; }
+    if (!same(L, o.matrix)) { C.stale++; wrap(o, 'matrix', root); }
+    if (!same(W, o.matrixWorld)) { C.stale++; wrap(o, 'matrixWorld', root); }
+    for (const c of o.children) if (c.matrixWorldAutoUpdate === true || force === true) truth(c, W, force, root);
+  }
+  const C = {
+    reads, stale: 0, checked: 0,
+    skipped(o) { roots.push(o); },
+    begin() { inside = true; while (wrapped.length) { const [o, k, m] = wrapped.pop(); o[k] = m; } roots.length = 0; },
+    end() {
+      C.stale = 0;
+      for (const r of roots) { C.checked++; truth(r, r.parent ? r.parent.matrixWorld : null, false, r); }
+      inside = false;
+    },
+    /** Take every wrap off (the end of a dev pass). */
+    off() { inside = true; while (wrapped.length) { const [o, k, m] = wrapped.pop(); o[k] = m; } inside = false; },
+  };
+  return C;
+}
+
+// ───────────────────────── the build ledger's grant by frame time (perf review 2, P2-04) ─────────────────────────
+// index.html gave the ledger 6 ms every frame. On a fast screen a frame that builds could then spend most of its own length
+// building. The grant now follows the frame time, smoothed (a twentieth of each new frame), so that a fast screen builds
+// about as many ms a second as a 60 Hz one: 6 ms while the smoothed frame is 14 ms or longer (60 Hz and slower: exactly 6, the
+// old grant, jitter and dropped frames included), else 6 x frame / 16.67 ms, never under 2 (120 Hz: 3 ms, 144 Hz: 2.5 ms).
+// What it changes: on a screen faster than about 71 Hz, things that are built over frames finish later in frames (about
+// the same in seconds); what they look like when built is the same.
+export const GRANT = { ms: 6, slowMs: 14, refMs: 1000 / 60, floorMs: 2, k: 0.05, maxMs: 50 };
+export function createFrameGrant(G = GRANT) {
+  let avg = G.refMs;
+  const f = (frameMs) => {
+    if (frameMs > 0) avg += (Math.min(frameMs, G.maxMs) - avg) * G.k;
+    return avg >= G.slowMs ? G.ms : Math.max(G.floorMs, G.ms * avg / G.refMs);
+  };
+  f.avg = () => avg;
+  return f;
+}
