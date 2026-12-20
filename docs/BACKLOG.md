@@ -4474,3 +4474,13 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
   nobody stepped, so hiding it at 0 would change who is drawn.
 - Found, not fixed: the folk shadows (folk-acts.js) never draw, their count stays 0. The rig start step is still 13-29 ms
   (character.js, not in this package).
+- Measured (hitch-path --check, solo, against wip/p14-int2 without package A): frames over 50 ms home 15 -> 14, coral 20 -> 14,
+  north 21 -> 17; the worst frame home 404 -> 222 ms, coral 281 -> 196, north 319 -> 257 (sea life at New game 132 -> 15 ms);
+  landproxy's most in a frame 41.5 -> 8.5 ms; uploads 224 -> 185 KB a frame at home, the same elsewhere. Boot JS: outposts.js
+  306-564 -> about 50 ms, town.js 319-390 -> 48-74 ms (the totals swing more with post.js). The north check still fails on 6
+  shader programs after the warm, as before (package A's). Combined numbers with package A come later.
+- Looks: an in-page A/B (old matrix composing and whole-buffer uploads put back for one frame) at the Gullhaven quay by day and
+  night, the harbour, a trader's full model shown again, and Ravenhithe's yard at night and dusk: every GPU buffer equals its
+  memory and every frozen matrix its compose; the pixels match except where two plain renders already differ (dusk control).
+- Still over budget, not in this package's files: one rig start step (character.js) 21-29 ms in a frame (people, town folk);
+  the region crossing 77 ms (now booked as 'region-cross'); a north.boats update of 45-54 ms outside the ledger.
