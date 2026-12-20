@@ -4456,3 +4456,16 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
   switched back), P2-10 (a) IDENTICAL in all five views.
 - Owed on Colin's PC: frame time at 144 Hz while an island or the town builds (P2-04 changes when they finish, never how they
   look); a GPU frame trace for the depth resolve (P2-10 a).
+
+## Phase 14 fix wave: the proof run after the shop, structures and Ravenhithe merges (fullfix)
+- Gullhaven's job board: Morwenna's office stop (the office front, give or take 1.2 m, and a walker halts up to 0.6 m short)
+  put her 1.65 m from the board's reading spot, so her nearer "E talk to Morwenna" hid "E read the job board"; Tegan's
+  chandlery stop did the same to "E open the chandlery" (seed-dependent). town.js clearOfProps keeps every townsfolk stop
+  USE_CLEAR (2.8 m) off the board's, the chandlery's and the telescope's spots (not the tavern door, where benches are seats,
+  nor Piran's slip). tests/town/folk-props.mjs fails if anybody stops on those spots (before, board only: morwenna 156,
+  lamp 133 samples; after: none).
+- Stale proof-run steps (the game is right): the yard's vane, course keeper and the fjord boat take two presses (SH-04), and
+  the note between the presses is checked; the bag is full at Ravenhithe (Sell all keeps finds since SH-05, then four fish),
+  so the run stows it with "All to hold" before buying stockfish; a sea encounter on watch holds the watch off while it lasts,
+  so the run sails on until the watch is stood again before it presses a key (it used to depend on the seeded rolls).
+- tests/shops/p14-shopsc-browser.mjs picks the market's group before its Tackle tab (SH-03).

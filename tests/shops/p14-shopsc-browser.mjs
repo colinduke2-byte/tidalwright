@@ -63,7 +63,10 @@ try {
   await h.ev(() => window.__tw.town.closePanel());
   // the tackle tab at the market: a lure at three is greyed
   await h.ev(() => { const T = window.__tw.fishing.tackle; window.__tw.state.g.money = 9000; for (let i = 0; i < 3; i++) T.buy('minnow'); window.__tw.market.unlockAll?.(); window.__tw.market.open(); });
-  await click('.twm-tabs button', 'Tackle');
+  // the market's tabs sit in groups (SH-03): the Tackle tab's group is picked first, then the tab
+  await h.ev(() => { const g = window.__tw.market.groupOf('tackle'); const b = g && document.querySelector(`.twm-groups [data-group="${g}"]`); if (b) b.click(); });
+  ok('the market shows the Tackle tab', await h.ev(() => !!document.querySelector('.twm-tabs [data-tab="tackle"]')));
+  await h.ev(() => document.querySelector('.twm-tabs [data-tab="tackle"]')?.click());
   const mk = await h.ev(() => { const b = document.querySelector('button[data-act="tk-buy"][data-id="minnow"]'); const r = b && b.closest('.twm-row'); return { open: window.__tw.market.isOpen, has: !!b, text: r ? r.textContent.slice(0, 80) : '', off: b ? b.disabled : null }; });
   ok('a lure held three times has Buy off and shows 3 of 3', mk.has && mk.off === true && /3 of 3/.test(mk.text), mk);
 } catch (e) { ok('no exception', false, String(e && e.stack || e)); }

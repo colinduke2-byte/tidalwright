@@ -52,6 +52,7 @@ const C = (h) => new THREE.Color(h);
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const GULL = ISLANDS.find((I) => I.id === 'cliffs');
 const LOAD_R = 1600, UNLOAD_R = 2000;
+const USE_CLEAR = 2.8;   // m: townsfolk do not stop this near a spot a player uses with E (the job board's, a shop's) (a walker halts up to 0.6 m short of a stop, so they end 2.2 m off at least, outside their own 2.2 m E reach of it)
 const RUMOUR_PRICE = 8, BUCKET_PRICE = 40;
 const CARD8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const bearingWord = (fx, fz, tx, tz) => CARD8[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
@@ -943,6 +944,15 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (o.r < 0.2) continue;
       const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5;
       if (d < rr) { const m = d > 1e-4 ? 1 / d : 0; x = o.x + (m ? dx * m : 1) * rr; z = o.z + (m ? dz * m : 0) * rr; }
+    }
+    // Phase 14: nobody stops on the spot a player uses with E (the job board, the chandlery, the telescope). Morwenna's office
+    // stop put her 1.65 m from the board's spot and Tegan's chandlery stop on the chandlery's, and then their nearer "E talk to"
+    // hid the board's and the shop's. (Piran's slip is his work, and the tavern's benches by its door are seats: there the
+    // prompt's hold, state.js NEAR, keeps the door's E steady.)
+    if (L) for (const u of [L.boardAt, L.spots.chandlery, L.look && L.look.tel]) {
+      if (!u) continue;
+      const dx = x - u.x, dz = z - u.z, d = Math.hypot(dx, dz);
+      if (d < USE_CLEAR) { const m = d > 1e-4 ? 1 / d : 0; x = u.x + (m ? dx * m : 1) * USE_CLEAR; z = u.z + (m ? dz * m : 0) * USE_CLEAR; }
     }
     return { ...s, x, z };
   }
