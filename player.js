@@ -31,6 +31,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+// Wading out of your depth: the drawn body stays where it was and eases to the new mode's place over
+// about `ease` s (the root carry in setMode left 9 cm: the swimmer's seabed lift and the walker's planted-feet drop). Only a
+// leftover under `most` m is carried; a fall or a climb moves the body on purpose.
+const WADE_CARRY = { ease: 0.16, most: 0.25 };
 const smooth = (x) => x * x * (3 - 2 * x);
 
 // ---- Tuning (speeds in m/s; swim numbers are multiplied by state.stat('swimSpeed')) ----
@@ -438,6 +442,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function setMode(mode, opts = {}) {
     if (st.transit && !opts.keepMove) endMove();   // (C7: a climb no longer finishes later from wherever the player was put)
     const prev = player.mode, oldY = position.y;
+    // wading out of your depth: where the body was drawn, so animate() can take up what the root's own carry (below) misses,
+    // the seabed lift and the feet's drop (WADE_CARRY). (Finding your feet again eases already: tests/move/probe.mjs beachOut.)
+    WC.pend = prev === 'walk' && mode === 'swim' && opts.x == null && !st.transit && st.grounded && st.wade > 0.3;   // (wading, not a jump or a fall in)
+    if (WC.pend) WC.y = ch.pelvis.getWorldPosition(_wc).y; else if (prev !== mode) WC.off = 0;
     player.mode = mode;
     if (mode === 'helm') {
       ch.root.visible = false; if (captain) captain.visible = true;
@@ -1352,6 +1360,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // resting on the bottom: how far the diver is lying on it (0..1, AS.bed), the slope of the seabed along the body (AS.bedSlope), and the
   // visual lift of the whole body (metres, up is positive) that keeps every joint a few cm off the ground or lays the torso on it
   const BED = createBedSettle(ch, world);
+  const WC = { pend: false, y: 0, off: 0 }, _wc = new THREE.Vector3();   // the wade carry (setMode, animate)
   // dry land (above the sea) within BEACH_R: the swimmer is coming in to a beach, not crossing a reef top or sandbar
   function nearDryLand(x, z) {
     if (world.groundAt(x, z) > 0) return true;
@@ -1603,6 +1612,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     anim.update(dt, t, AS);
     ch.root.updateMatrixWorld(true);
     BED.settle((m === 'swim' || m === 'dive') && !st.transit, dt);
+    if (WC.pend) { WC.pend = false; const d = WC.y - ch.pelvis.getWorldPosition(_wc).y; if (Math.abs(d) < WADE_CARRY.most) WC.off += d; }
+    if (WC.off) { ch.root.position.y += WC.off; ch.root.updateMatrixWorld(true); WC.off *= 1 - damp(1 / WADE_CARRY.ease, dt); if (Math.abs(WC.off) < 1e-4) WC.off = 0; }
     st.moveBlend = anim.st.mb;
     if (T) return;
     // splashes: a ring per wading step, one where each crawl stroke enters, slow ones while treading water
