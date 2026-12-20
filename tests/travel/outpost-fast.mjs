@@ -41,7 +41,8 @@ for (const step of ['jetty', 'hut', 'beacon']) {
 const after = await h.ev((id) => { const W = window.__tw; W.advance(1); const m = W.scene.getObjectByName('tw-outpost-' + id), mp = (W.world.mapPlaces || []).find((p) => p.id === 'op-' + id);
   return { money: W.state.g.money, mats: W.outposts.mats.get(), mesh: !!m, tris: m ? m.geometry.attributes.position.count / 3 : 0, map: mp && mp.kind, saved: !!JSON.parse(localStorage.getItem('tidewright.save.v1') || '{}').outposts }; }, SITE);
 ok('coins and materials paid', money0 - after.money === 500 + 700 + 1500 && after.mats.wood === 200 - 20 - 24 - 10, `paid ${money0 - after.money}, timber left ${after.mats.wood}`);
-ok('outpost drawn as one small mesh', after.mesh && after.tris > 50 && after.tris < 3000, `${after.tris} triangles`);
+// Phase 14 (structures group D): real huts, walls and a ridged thatch; still one merged mesh, cap raised from 3000 to 6000
+ok('outpost drawn as one small mesh', after.mesh && after.tris > 50 && after.tris < 6000, `${after.tris} triangles`);
 ok('outpost on the map, lit with a beacon', after.map === 'light-lit', after.map);
 ok('outposts in the save', after.saved);
 await h.ev(() => { const W = window.__tw; W.state.g.time = 21 / 24 * 1200; W.advance(3); });
