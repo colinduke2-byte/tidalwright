@@ -1694,7 +1694,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     if (st.transit && moveEnds(st.transit, dt, input)) endMove();
     if (st.transit) {
-      const T = st.transit; T.t += dt;
+      const T = st.transit; T.t += dt; T.y0 = position.y;   // (T.y0: where this frame started, for the speed into the water)
       const u = clamp(T.t / T.dur, 0, 1);
       if (T.path) followPath(T, dt, t);
       else if (T.toMode === 'helm') { seatWorld(_b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + (boat.helmY ?? 0.8); }
@@ -1725,7 +1725,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (T.toMode === 'helm') player.say('Back at the helm.', t);
         if (T.toMode === 'swim' && T.down) ring(T.x, T.z, t, 0.3, 1.3, 0.8);   // (off the foot of a ladder: in, without a plunge)
         else if (T.toMode === 'swim') {
-          splash(T.x, T.z, t, 0.7); st.vy = -3.2; SW.plungeT = 0.9; SW.header = T.kind === 'dive';   // under, and back up (updateSwim)
+          // under, and back up (updateSwim). Over the side from a high deck the arc ends falling fast: the body carries that
+          // speed in and the water takes it out over ENTRY_T s (it went from 11 to 3.2 m/s in one frame off the sloop's rail)
+          const fallV = dt > 0 && Number.isFinite(T.y0) ? (T.y - T.y0) / dt : 0;
+          splash(T.x, T.z, t, 0.7); st.vy = clamp(Math.min(-3.2, fallV), -7, -3.2); if (st.vy < -3.2) SW.entryT = ENTRY_T; SW.plungeT = 0.9; SW.header = T.kind === 'dive';
           if (T.kind === 'tumble') { st.knockT = 1; ring(T.x, T.z, t, 0.2, 1.5, 0.7); bubbles(10, T.x, -0.4, T.z, 0.6); }
         }
         st.grounded = true;

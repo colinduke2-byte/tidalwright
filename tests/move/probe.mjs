@@ -130,5 +130,6 @@ function ladderScene(id, down = false) {
 for (const id of ['sloop', 'smack', 'barque', 'dinghy']) scene('ladder_' + id, () => ladderScene(id, id === 'barque'));
 scene('helmStand', () => { R.setTier('sloop'); R.moor(200, -300, 0.7); P.setMode('helm'); settle(240); R.press('KeyE'); return K.sum(K.rec(5)); });   // (settled at the helm first: the view comes from far astern)
 scene('overboard', () => { R.setTier('sloop'); R.moor(200, -300, 0.7); P.setMode('helm'); settle(10); R.press('KeyE'); settle(60); R.press('Space'); return K.sum(K.rec(6)); });
+scene('overboardSmack', () => { R.setTier('smack'); R.moor(200, -300, 0.7); P.setMode('helm'); settle(60); R.press('KeyE'); settle(60); R.press('Space'); return K.sum(K.rec(4)); });   // (over her higher rail)
 
 if (outFile) writeFileSync(outFile, JSON.stringify(M, null, 1));

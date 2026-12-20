@@ -1555,6 +1555,7 @@ const K_CLIMB = {
 // up it in rungs, from player.js; a friend's copy, which knows only u, steps three times on the way up). The root is the
 // feet on the rung (in the water: the swimmer's root).
 const LADDER_U = [0.2, 0.8], LADDER_STEPS = 3;
+const BLEND_RAMP = 0.12;   // s: the pose chase's rate eases up after a clip change's blend (animator, kk)
 function ladderPose(P, u, ph) {
   const s = ph != null ? Math.sin(ph * Math.PI) : Math.sin((u - LADDER_U[0]) / (LADDER_U[1] - LADDER_U[0]) * LADDER_STEPS * TAU), a = Math.max(0, s), b = Math.max(0, -s);
   return Object.assign(P, REST, { pelvisY: 0.72, pitch: 0.1, chX: 0.04, nkX: -0.3, lLx: -0.35 - 0.75 * a, kL: 0.45 + 1.0 * a, fL: 0.3, lRx: -0.35 - 0.75 * b, kR: 0.45 + 1.0 * b, fR: 0.3,
@@ -2331,8 +2332,10 @@ export function createAnimator(rig) {
       else st.xfDur = 0;
     }
     if (group !== st.clip) { st.blendT = st.clip === '' ? 0 : (group === 'hop' || group === 'climb' || group === 'tumble' || st.clip === 'hop' || st.clip === 'climb' ? 0.18 : 0.42); st.clip = group; }
-    if (st.blendT > 0) st.blendT -= dt;
-    const kk = st.snap ? 1 : damp(st.blendT > 0 ? 8 : water ? 14 : S.transit ? 26 : 22, dt);
+    if (st.blendT > 0) { st.blendT -= dt; st.blendEnd = 0; } else st.blendEnd = (st.blendEnd ?? 9) + dt;
+    // (after a clip change's slow chase the rate comes up to its own over BLEND_RAMP s: it jumped from 8 to 26 in one frame,
+    // a 13 cm drop of the hips just after the crouch going over the rail with Space)
+    const rate = water ? 14 : S.transit ? 26 : 22, kk = st.snap ? 1 : damp(st.blendT > 0 ? 8 : st.blendEnd < BLEND_RAMP ? 8 + (rate - 8) * sstep(st.blendEnd / BLEND_RAMP) : rate, dt);
     const xs = st.xfDur > 0 && !st.snap ? sstep((st.xf += dt) / st.xfDur) : -1;
     if (xs >= 1 || st.snap) st.xfDur = 0;
     for (let i = 0; i < KEYS.length; i++) {
