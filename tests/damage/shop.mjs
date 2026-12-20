@@ -30,7 +30,8 @@ ok('chandlery: each kit bought once, 100 coins paid', a.kits.patch === 1 && a.ki
 await click('.twt-x'); await raf();
 // the market tab at home
 await h.ev(async () => { const tw = __tw; tw.state.g.money = 400; __twTeleport(0, -30, 'walk', null, 0); for (let i = 0; i < 5; i++) tw.advance(0.1); tw.market.unlockAll(); tw.market.open(); });
-await raf(); await click('[data-key="t-boatstores"]'); await raf();
+await raf(); await click(`.twm-groups [data-group="${await h.ev(() => __tw.market.groupOf('boatstores'))}"]`); await raf();   // Phase 14 (SH-03): pick the tab's group first
+await click('[data-key="t-boatstores"]'); await raf();
 ok('Kits tab lists three kits', (await h.page.locator('.twm-row [data-kit]').count()) === 3);
 await h.page.screenshot({ path: `${ROOT}p4shots/damage/${label}-market-0.png` });
 await buyAll('', 'market-1');
