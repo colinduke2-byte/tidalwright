@@ -127,6 +127,10 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     stats.lastSlice = frameBudget.spend('region'); stats.sliceMs += stats.lastSlice;
   }
 
+  // A crossing (leave or arrive: world.setRegion and everything that follows a region change) is booked on the frame-build ledger
+  // as a free taker, so the builders after it in the frame share what is left of the frame instead of adding theirs on top
+  // (perf review 2, P2-03: 20 to 28 ms with nothing booked). It is never refused: the crossing itself happens when it did.
+  function crossing(fn) { frameBudget.take('region-cross', 0, true); try { fn(); } finally { stats.lastCross = frameBudget.spend('region-cross'); } }
   const gdist = (R, gx, gz) => Math.hypot(gx - R.at.x, gz - R.at.z);
   function update(dt, focus) {
     if (REGION.pkg !== cur) { state = 'held'; slice(); return; }   // switched by someone else (a test): wait until it is back
@@ -134,7 +138,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     if (cur !== OPEN) {
       const R = regs.get(cur.id);
       if (R && R.sys) R.sys.update(dt);
-      if (R && gdist(R, gx, gz) > R.ring + LEAVE_HYST && canCross('leave', R)) leave(R, [gx, gz]);
+      if (R && gdist(R, gx, gz) > R.ring + LEAVE_HYST && canCross('leave', R)) crossing(() => leave(R, [gx, gz]));
       state = cur === OPEN ? 'sea' : cur.id;
     } else {
       let near = null;
@@ -145,7 +149,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
         if (d < FETCH_AT && R.status === 'far') fetch(R);
         if (R.status === 'ready' && R.ring != null && d < R.ring && !near) near = R;
       }
-      if (near && canCross('arrive', near)) arrive(near, [gx, gz]);
+      if (near && canCross('arrive', near)) crossing(() => arrive(near, [gx, gz]));
       else state = [...regs.values()].some((R) => R.status === 'fetching') ? 'fetching' : warmer && warmer.pending ? 'warming' : 'sea';
     }
     slice();

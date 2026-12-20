@@ -29,7 +29,7 @@ import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts
 import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
 import { getRoster } from './roster.js';
-import { buildCharacter, createAnimator } from './character.js';
+import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
 import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
@@ -247,8 +247,10 @@ export const LOOKS = {
   peter:  { palette: { skin: '#f0b888', skinShade: '#d9946a', hair: '#b8b2aa', shirt: '#465c6e', stripe: '#c3d3dc', trim: '#c3d3dc', shorts: '#3a3028', accent: '#d8a83a' }, hair: 'crop', hat: true, top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', face: { eyes: 'round', brows: 'thick', nose: 'broad', beard: 'stubble' } },
   rosa:   { palette: { skin: '#c48a5c', skinShade: '#a56e44', hair: '#1c1613', shirt: '#27b3a6', stripe: '#ffe9d6', trim: '#ffe9d6', shorts: '#6b4a32', accent: '#f0705a' }, hair: 'pony', hat: false, top: 'vest', sleeve: 'none', legs: 'shorts', feet: 'boot', face: { eyes: 'almond', brows: 'arched', lashes: true } },
 };
-export function buildPerson(look) {
-  const rig = buildCharacter(look);
+export function buildPerson(look) { return personOf(buildCharacter(look)); }
+/** The same person in two steps (character.js buildCharacterSteps, the very rig): finish() returns what buildPerson returns. */
+export function buildPersonSteps(look) { const job = buildCharacterSteps(look); let pr = null; return { finish() { if (!pr) pr = personOf(job.finish()); return pr; } }; }
+function personOf(rig) {
   rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return { rig, anim: createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } };
 }

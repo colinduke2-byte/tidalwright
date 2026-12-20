@@ -35,6 +35,7 @@ import { encodeOutposts, decodeOutposts } from './coophome-rules.js';
 import { tipsOf } from './tips.js';   // discover: which sites you have been near (state.g.tips.outposts)
 import { keeperJetty } from './islands/cays.js';                      // Phase 9: the Cay landing is the keeper's jetty
 import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9: Root landing keeps away from the hidden pools
+import { SITE_TABLE } from './outposts-sites.js';                    // perf review 2 (P2-07): the sites findSite finds, kept as data
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -256,6 +257,26 @@ function placeRest(g, best, fa, keepOff = () => true) {
   best.stall = place(6, 0, 1.8); best.store = place(-6, 0, 1.8); best.smoke = place(-6, 6, 1.9);
   if (!best.beacon) best.beacon = { x: best.x + tx * 3 - dx * 2, z: best.z + tz * 3 - dz * 2, y: Math.max(0.3, g(best.x + tx * 3 - dx * 2, best.z + tz * 3 - dz * 2)) };
   return best;
+}
+
+// The sites as data (perf review 2, P2-07: findSite cost about a second of ground lookups at boot, on the volcano islands most).
+// outposts-sites.js holds what findSite returns for each site in the home world, with the ground heights at a few dozen probe points
+// (the site's own points and three rings over its island). placeSite answers from the table only when the island, the spec and every
+// probe height are the very same numbers; anything else (another ground, a changed island) runs the search. A change to findSite or
+// what it reads must be followed by `tests/perf/builders-node.mjs --write`, which rebuilds the table; the test fails until then.
+const siteKey = (I, S, windFrom = CLIMATE.prevailingDir) => JSON.stringify([I.id, I.kind, I.x, I.z, I.r, S.island, S.sector, S.depth, S.land, !!S.keeper, S.avoid || null, OUTPOST.maxJetty, windFrom]);
+export function siteProbe(g, I, P) {
+  const pts = [P, P.end, P.hut, P.berth, P.stall, P.store, P.smoke, P.beacon].filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.z)).map((q) => [q.x, q.z]);
+  for (const f of [0.6, 1.0, 1.3]) for (let k = 0; k < 16; k++) pts.push([I.x + Math.sin(k / 16 * TAU) * I.r * f, I.z + Math.cos(k / 16 * TAU) * I.r * f]);
+  return pts.map(([x, z]) => g(x, z));
+}
+export function siteEntry(g, I, S) { const site = findSite(g, I, S); return { key: siteKey(I, S), site, probe: site ? siteProbe(g, I, site) : null }; }
+export const SITE_STATS = { table: 0, search: 0 };
+export function placeSite(g, I, S, table = SITE_TABLE) {
+  const T = table && table[S.id];
+  if (T && T.site && T.key === siteKey(I, S)) { const h = siteProbe(g, I, T.site); if (h.length === T.probe.length && h.every((v, i) => Object.is(v, T.probe[i]))) { SITE_STATS.table++; return JSON.parse(JSON.stringify(T.site)); } }
+  SITE_STATS.search++;
+  return findSite(g, I, S);
 }
 
 // Places a site keeps clear of (findSite spec.avoid): the mangrove pools are hidden, found only up their spur canals
@@ -614,11 +635,11 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   const g = (x, z) => world.groundAt(x, z);
   const say = (text) => { if (player && player.say) player.say(text); else state.emit('message', text); };
 
-  // place every site once (a few thousand ground samples per island, at start)
+  // place every site once (from the table when the ground is the table's; else a few thousand ground samples per island, at start)
   const sites = [];
   for (const S of SITES) {
     const I = ISLANDS.find((i) => i.id === S.island); if (!I) continue;
-    let P = null; try { P = findSite(g, I, S); } catch (e) { console.warn(`outposts: ${S.id} not placed (${e.message})`); }
+    let P = null; try { P = placeSite(g, I, S); } catch (e) { console.warn(`outposts: ${S.id} not placed (${e.message})`); }
     if (!P) { console.info(`outposts: no landing passed the checks on ${I.name}, ${S.name} is left out`); continue; }
     sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, key: '', col: null, colKey: null });
   }

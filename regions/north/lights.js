@@ -177,6 +177,11 @@ export function createLights(spec) {
   const gCol = new THREE.Float32BufferAttribute(new Float32Array(G.col.length), 3); gCol.setUsage(THREE.DynamicDrawUsage); gGeo.setAttribute('color', gCol);
   gGeo.computeBoundingSphere();
   const gBase = Float32Array.from(G.col), gOwn = Int16Array.from(G.own);
+  // perf review 2 (P2-05): the hearth's flicker changes only the hearth's own vertices (owner -2), so a frame where nothing else
+  // changed recomputes and sends just their span (hA..hB), never the whole 40 KB; a full update waits for its upload (gFull, cleared
+  // when three has sent it) before any span is sent on its own. The values are the same numbers the full loop writes.
+  let hA = -1, hB = -1; for (let v = 0; v < gOwn.length; v++) if (gOwn[v] === -2) { if (hA < 0) hA = v; hB = v; }
+  let gFull = true; gCol.onUpload(() => { gFull = false; });
   const glow = new THREE.Mesh(gGeo, glowMaterial('panes')); glow.name = 'ravenhithe-glow'; glow.renderOrder = 2; glow.frustumCulled = false; group.add(glow);
 
   // ---- points: lantern halos (near and far) and the houses' lit fronts (far only)
@@ -240,9 +245,14 @@ export function createLights(spec) {
     const q = Math.round(fl * 20) + (changed ? 1000 : 0);
     if (changed || q !== lastQ) {
       lastQ = q;
-      const c = gCol.array;
-      for (let v = 0; v < gOwn.length; v++) { const ow = gOwn[v], k = ow === -2 ? fl : ow >= 0 ? owners[ow].k : 0; c[v * 3] = gBase[v * 3] * k; c[v * 3 + 1] = gBase[v * 3 + 1] * k; c[v * 3 + 2] = gBase[v * 3 + 2] * k; }
-      gCol.needsUpdate = true;
+      const c = gCol.array, span = !changed && !gFull;
+      if (!span || hA >= 0) {
+        const v0 = span ? hA : 0, v1 = span ? hB + 1 : gOwn.length;
+        for (let v = v0; v < v1; v++) { const ow = gOwn[v], k = ow === -2 ? fl : ow >= 0 ? owners[ow].k : 0; c[v * 3] = gBase[v * 3] * k; c[v * 3 + 1] = gBase[v * 3 + 1] * k; c[v * 3 + 2] = gBase[v * 3 + 2] * k; }
+        if (span) { if (!gCol.updateRanges.length) gCol.addUpdateRange(hA * 3, (hB - hA + 1) * 3); }
+        else { gCol.clearUpdateRanges(); gFull = true; }
+        gCol.needsUpdate = true;
+      }
       if (changed) { const pc = pCol.array; PT.forEach((p, i) => { const k = owners[p.owner] ? owners[p.owner].k : 0; pc[i * 3] = p.col[0] * k; pc[i * 3 + 1] = p.col[1] * k; pc[i * 3 + 2] = p.col[2] * k; }); pCol.needsUpdate = true; }
     }
     stats.glowK = lampK;

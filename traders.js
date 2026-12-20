@@ -518,7 +518,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
         person = { rig, anim: CHAR.createAnimator(rig), S: { mode: 'helm', speed: 0, grounded: true, vy: 0, yawRate: 0, rudder: 0, trim: 0 } };
       } catch (e) { person = null; }
     }
-    model.root.visible = false; v.root.add(model.root);
+    model.root.visible = false;   // (kept out of the scene graph until shown: see update)
     v.near = { model, wet, person, st: { hoist: v.hoist, awa: 0, aws: 6, far: true, fine: false, ropeMin: 0, sheet: 0.5, luff: 0, quality: 1, reef: 0, reefF: 0, side: 0, boom: 0, fillM: 0, fillJ: 0, jib: 0 } };
     if (v.hull) v.hull.wet = wet;
     stats.built++;
@@ -805,7 +805,11 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
       if (!v.near && !v.noNear && LOOKU && v.d < LOD.prebuild && buildT <= 0) { try { buildNear(v); } catch (e) { console.error('traders.js: ' + v.D.name + ' ' + e.message); v.near = null; v.noNear = true; } buildT = 0.5; }
       const want = !!v.near && nNear < LOD.nearMax && v.d < (v.nearOn ? LOD.nearOut : LOD.nearIn);
       if (want) nNear++;
-      if (want !== v.nearOn) { v.nearOn = want; if (v.near) v.near.model.root.visible = want; v.far.root.visible = !want; }
+      // perf review 2 (P2-01 c): her full model is in the scene graph only while it shows, so its few hundred hidden objects do not
+      // have their matrices composed every frame while the far model stands in. Put back, its world matrices are worked out at once
+      // under her root's matrix of last frame, as the frame's update left them when it stayed in the graph (her captain's animator
+      // reads them in driveNear below, before this frame's update)
+      if (want !== v.nearOn) { v.nearOn = want; if (v.near) { const R = v.near.model.root; R.visible = want; if (want) { v.root.add(R); R.updateMatrixWorld(true); } else R.removeFromParent(); } v.far.root.visible = !want; }
       v.far.lamps.visible = !want && lampL > 0.02;
       stats.triangles += want ? v.near.model.triangles.far : v.far.triangles;
       // her place on the swell

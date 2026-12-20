@@ -39,7 +39,8 @@
 import * as THREE from 'three';
 import { CREW, JOBS, PERSONALITIES, TOWNSFOLK } from './people-data.js';
 import { getRoster, ROSTER_STATIONS } from './roster.js';
-import { createRescues, LOOKS, buildPerson } from './rescues.js';
+import { createRescues, LOOKS, buildPersonSteps } from './rescues.js';
+import { frameBudget } from './lod.js';
 import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work at the job, rain gear, lanterns, who they are
 import { deckY } from './crew.js';
 import { driveCrewman, boatRail } from './crew-stations.js';
@@ -449,6 +450,20 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
 
   // ───────── the crew aboard: drawn at their stations ─────────
   const aboardRigs = new Map();   // id -> person
+  // A person's rig in two steps of the frame-build ledger (character.js buildCharacterSteps, the same rig; perf review 2, P2-03: the
+  // village's people were built one whole rig after another in one frame, 20 to 50 ms each), one step a frame for everyone together.
+  // personSteps returns the person once both steps are done, else null (they come in a frame or two later).
+  const rigJobs = new Map(); let frameNo = 0, rigFrame = -1;
+  function personSteps(id, look, d) {
+    if (rigFrame === frameNo) return null;
+    let out = null;
+    frameBudget.run('people', 1, () => {
+      rigFrame = frameNo;
+      const J = rigJobs.get(id);
+      if (!J) rigJobs.set(id, buildPersonSteps(look)); else { rigJobs.delete(id); out = J.finish(); }
+    }, { d });
+    return out;
+  }
   let aboardList = [], villList = [], listDirty = true;   // rebuilt when the roster changes, not every frame
   function relist() {
     const g = isGuest();
@@ -478,7 +493,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     for (let i = 0; i < list.length; i++) {
       const m = list[i]; if (m.station) nAt++;
       let pr = aboardRigs.get(m.id);
-      if (!pr) { const look = personaOf(m.id, LOOKS[m.id]); pr = buildPerson(look); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'aboard', id: m.id, seed: i }); aboardRigs.set(m.id, pr); (boat.group || scene).add(pr.rig.root); }
+      if (!pr) { const look = personaOf(m.id, LOOKS[m.id]); pr = far ? null : personSteps(m.id, look, 0); if (!pr) { if (!m.station) deckI++; continue; } pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'aboard', id: m.id, seed: i }); aboardRigs.set(m.id, pr); (boat.group || scene).add(pr.rig.root); }
       pr.rig.root.visible = !far && !player.indoors;
       if (far) continue;
       stationSpot(m.station, m.station ? 0 : deckI++, _sp);
@@ -552,6 +567,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   }
   function removeVillager(id, V1) { if (V1.pr.rig.root.parent) V1.pr.rig.root.parent.remove(V1.pr.rig.root); if (V1.rm) V1.rm(); dispose(V1.pr); vill.delete(id); }
   const ground = (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z));
+  const focusD = (p) => { const f = focus(); return Math.hypot(p.x - f.x, p.z - f.z); };
   function updateVillage(dt, t) {
     if (listDirty) relist();
     const list = villList, h = state.hour(), w = wx(), plan = dayPlan(h, w.storm), obs = world.obstacles || [];
@@ -561,7 +577,8 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       if (!V1 || V1.plan !== plan || V1.job !== m.job || V1.home !== m.home || V1.i !== i) {   // where to go: worked out when the plan changes, not every frame
         const tgt = targetOf(m, i, plan === 'inside' ? 'door' : plan);
         if (!V1) {
-          const look = personaOf(m.id, LOOKS[m.id]), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'village', id: m.id, seed: i, kit: false, S: pr.S });
+          const look = personaOf(m.id, LOOKS[m.id]), pr = personSteps(m.id, look, focusD(tgt)); if (!pr) continue;   // (built over two frames: the next frames place them)
+          scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'village', id: m.id, seed: i, kit: false, S: pr.S });
           V1 = { pr, x: tgt.x, z: tgt.z, yaw: 0, tx: 0, tz: 0, plan, job: null, i, it: null, rm: null, talkT: 0, best: 1e9, stuck: 0, planT: 0 };
           const it = { id: 'villager-' + m.id, x: V1.x, z: V1.z, r: 2.2, label: `E talk to ${m.name}`, enabled: () => V1.pr.rig.root.visible, use: () => talkVillager(m.id) };
           V1.it = it; V1.rm = state.addInteractable(it);
@@ -717,6 +734,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     rescues, roster, townLine, act, homes, village: vill,
     animalRescued() { const v = save(); v.an = roster.villagers().filter((m) => m.source === 'rescue').map((m) => m.id); },
     update(dt, t) {
+      frameNo++;
       save();
       if (homeHooked !== getHome()) hookHome();
       coopPeople(dt);
@@ -742,6 +760,6 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     },
     save,
   };
-  state.on('load', () => { save(); dropVillage(); for (const [id, pr] of aboardRigs) { if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); dispose(pr); aboardRigs.delete(id); } });
+  state.on('load', () => { save(); dropVillage(); rigJobs.clear(); for (const [id, pr] of aboardRigs) { if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); dispose(pr); aboardRigs.delete(id); } });
   return api;
 }

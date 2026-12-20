@@ -4422,3 +4422,21 @@ Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new
   Ravenhithe and the other town quays (fixes N3 in the full-run findings); it asks again every 0.25 s while the boat lies still.
 - Owed on Colin's PC: the lights' brightness and the smoke in fog and at dusk on a real GPU, and the first build's shader
   compile (not prewarmed) when the town comes within 3 km.
+
+## Phase 14: performance review 2, package C (wip/p14-perfC)
+- P2-01 (b): Gullhaven's static meshes (the town mesh, shadow proxy, glass, glow, sprites, doors, signs, the far build and the
+  home board) are frozen (userData.staticMatrix); the boats, buoys, gulls and rigs still move. (c): a trader's full model leaves
+  the scene graph while its far model shows (it was only hidden, and still walked every frame).
+- P2-03: the land proxies (landproxy.js) and the town builds (town.js, town-kit.js `buildFarSteps`) yield on elapsed time, not
+  by count; the normals are computed in steps the same way three does. The outpost sites come from a table
+  (outposts-sites.js, made by `tests/perf/builders-node.mjs --write`) when the ground probe matches, otherwise searched as before.
+  The home villagers' rigs go through buildCharacterSteps (rescues.js `buildPersonSteps`), one ledger step a frame ('people').
+  Sea life starts over a few frames. Region crossings are booked on the ledger ('region-cross', regions/loader.js).
+- P2-05 (town, ship): folk-acts.js sends only the instances in use; ship.js sends the furled bundles' colours only when one
+  changed. Ravenhithe's lights send only the hearth's span when only the flicker changed.
+- P2-07: the townsfolk rigs are built with the town's near build, in ledger steps (buildCharacterSteps), not at boot.
+- P2-12: see P2-05 (ship.js).
+- P2-15: folk-shadows sends nothing at a count of 0. It stays visible: its onBeforeRender is the frame hook that hides people
+  nobody stepped, so hiding it at 0 would change who is drawn.
+- Found, not fixed: the folk shadows (folk-acts.js) never draw, their count stays 0. The rig start step is still 13-29 ms
+  (character.js, not in this package).
