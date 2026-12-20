@@ -60,13 +60,18 @@ export function createLandProxies({ world, sun, hemi, look }) {
   const col = new THREE.Color();
   let building = null, groundSeen = groundDirtySince(Infinity).seq;
 
+  // The build yields on elapsed time (perf review 2, P2-03): `over()` is true once the step has run past the deadline update() sets,
+  // checked after every row of cells (a row is well under a millisecond), so one step never overruns its grant by more than a row.
+  // The work and its order are the same as one call's, so the mesh is the same, byte for byte (tests/perf/builders-node.mjs).
+  let until = Infinity;
+  const over = () => performance.now() > until;
   function* build(E) {
     const I = E.I, field = fieldOf(), H = field.meshHeight;
     // 1. where is the land? a coarse scan of the island's reach
     const R = I.r * 1.1, c0 = Math.max(8, R / 40); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let z = I.z - R; z <= I.z + R; z += c0) {
       for (let x = I.x - R; x <= I.x + R; x += c0) if (H(x, z) > CUT) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-      yield;
+      if (over()) yield;
     }
     if (!(x1 >= x0)) return null;
     x0 -= c0 * 1.5; x1 += c0 * 1.5; z0 -= c0 * 1.5; z1 += c0 * 1.5;
@@ -78,19 +83,22 @@ export function createLandProxies({ world, sun, hemi, look }) {
     const hs = new Float32Array(nx * nz), pos = new Float32Array(nx * nz * 3);
     for (let j = 0, p = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++, p++) { const x = x0 + i * cell, z = z0 + j * cell, h = H(x, z); hs[p] = h; pos[p * 3] = x; pos[p * 3 + 1] = Math.max(h, FLOOR); pos[p * 3 + 2] = z; }
-      if ((j & 3) === 3) yield;
+      if (over()) yield;
     }
     const idx = [];
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-      if (Math.max(hs[a], hs[b], hs[c], hs[d]) < CUT) continue;
-      if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+        if (Math.max(hs[a], hs[b], hs[c], hs[d]) < CUT) continue;
+        if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+      }
+      if (over()) yield;
     }
     if (!idx.length) return null;
-    yield;
+    if (over()) yield;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    yield;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+    yield* vertexNormals(g);   // (three's computeVertexNormals, in parts)
     const nor = g.attributes.normal.array, cols = new Float32Array(nx * nz * 3);
     for (let j = 0, v = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++, v++) {
@@ -98,15 +106,38 @@ export function createLandProxies({ world, sun, hemi, look }) {
         field.paint(pos[v * 3], pos[v * 3 + 2], Math.max(hs[v], 0.3), nor[v * 3 + 1], col);   // (painted as dry land: the wet edge is under the reflection's own waterline)
         cols[v * 3] = col.r; cols[v * 3 + 1] = col.g; cols[v * 3 + 2] = col.b;
       }
-      if ((j & 7) === 7) yield;
+      if (over()) yield;
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    if (over()) yield;
     g.computeBoundingSphere(); g.computeBoundingBox();
     const m = new THREE.Mesh(g, material); m.name = 'land-proxy-' + I.id; m.matrixAutoUpdate = false;
     m.layers.set(LAYER.reflect); m.layers.enable(LAYER.farShadow);
     m.raycast = () => {};
     m.userData.tris = idx.length / 3; m.userData.cell = cell;
     return m;
+  }
+  // three's BufferGeometry.computeVertexNormals for an indexed geometry, the same operations in the same order (so the same bits),
+  // with a time check every 2048 triangles and every 4096 vertices
+  const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), nA = new THREE.Vector3(), nB = new THREE.Vector3(), nC = new THREE.Vector3();
+  const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+  function* vertexNormals(g) {
+    const P = g.attributes.position, index = g.index, N = new THREE.BufferAttribute(new Float32Array(P.count * 3), 3);
+    g.setAttribute('normal', N);
+    for (let i = 0, il = index.count; i < il; i += 3) {
+      const vA = index.getX(i), vB = index.getX(i + 1), vC = index.getX(i + 2);
+      pA.fromBufferAttribute(P, vA); pB.fromBufferAttribute(P, vB); pC.fromBufferAttribute(P, vC);
+      cb.subVectors(pC, pB); ab.subVectors(pA, pB); cb.cross(ab);
+      nA.fromBufferAttribute(N, vA); nB.fromBufferAttribute(N, vB); nC.fromBufferAttribute(N, vC);
+      nA.add(cb); nB.add(cb); nC.add(cb);
+      N.setXYZ(vA, nA.x, nA.y, nA.z); N.setXYZ(vB, nB.x, nB.y, nB.z); N.setXYZ(vC, nC.x, nC.y, nC.z);
+      if ((i % 6144) === 6141 && over()) yield;
+    }
+    for (let i = 0, il = N.count; i < il; i++) {
+      pA.fromBufferAttribute(N, i); pA.normalize(); N.setXYZ(i, pA.x, pA.y, pA.z);
+      if ((i & 4095) === 4095 && over()) yield;
+    }
+    N.needsUpdate = true;
   }
 
   function finish(E, mesh) {
@@ -162,6 +193,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
       if (!building) return;
       const t0 = performance.now(), ms = budgetMs ?? frameBudget.take('landproxy', 1.2, { d: Math.max(0, Math.hypot(focus.x - building.I.x, focus.z - building.I.z) - building.I.r) });   // lod.js: the frame's one build ledger
       if (budgetMs == null && !ms) { frameBudget.spend('landproxy', 0); return; }
+      until = t0 + ms;
       try {
         for (;;) {
           const s = building.gen.next();
@@ -169,6 +201,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
           if (performance.now() - t0 > ms) break;
         }
       } catch (e) { console.warn(`Land proxy ${building.I.id}: ${e.message}`); building.state = 'empty'; building.gen = null; building = null; }
+      until = Infinity;
       stats.buildMs = budgetMs == null ? frameBudget.spend('landproxy') : performance.now() - t0;
     },
   };

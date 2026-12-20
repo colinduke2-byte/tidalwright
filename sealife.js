@@ -972,6 +972,26 @@ export function createSeaLife(scene, world, opts = {}) {
   if (opts.eager) for (const p of pops) if (p.listed) p.build();  let envHour = null;
   const readEnv = () => { if (envHour) { const h = envHour(); if (Number.isFinite(h)) ENV.hour = h; } ENV.night = 1 - dayness(ENV.hour); ENV.sleep = clamp((ENV.night - 0.2) / 0.6, 0, 1); };
   let started = false, zoneT = 0;
+  // The species that can be here when the sea life starts (or restarts after a region change) are built a few milliseconds a
+  // frame, each placed round the focus as at once (buildNow initial), nearest the start of the list first (perf review 2, P2-03:
+  // the start built them all in one frame, 50 to 130 ms at New game). Under a fixed budget (seeded tests) they are built at once.
+  let startQ = null;
+  function queueStart(list) {
+    if (PLACE.fixed) { for (const p of list) buildNow(p, true); return; }
+    for (const p of list) p.queued = true;   // (zoneCheck leaves them to this list, which places them round the focus)
+    startQ = (startQ || []).concat(list.filter((p) => !startQ || !startQ.includes(p)));
+  }
+  function stepStart() {
+    const ts = performance.now();
+    while (startQ.length) {
+      const p = startQ.shift();
+      if (p.mesh || p.benched || !want(p)) { p.queued = false; continue; }
+      buildNow(p, true);
+      if (performance.now() - ts >= BUILD_MS) break;
+    }
+    stats.startMs += performance.now() - ts; stats.maxFrameMs = Math.max(stats.maxFrameMs, performance.now() - ts);
+    if (!startQ.length) startQ = null;
+  }
   stats.ctorMs = performance.now() - t0;
   // Alive budget: of the species that can be here, a varied subset fits a triangle budget. Keys are weighted random
   // (common species more often than uncommon ones) and re-rolled every ROSTER_S seconds, so over time every species
@@ -1151,11 +1171,13 @@ export function createSeaLife(scene, world, opts = {}) {
       if (focus && Number.isFinite(focus.x) && Number.isFinite(focus.z)) { F.x = F.lx = focus.x; F.z = F.lz = focus.z; }
       F.vx = F.vz = 0; F.speed = 0; F.moving = false; started = true;
       scanKinds(); queue.length = 0; if (!opts.noBudget) roster(0);
+      startQ = null; const build = [];
       for (const p of pops) {
         p.queued = false;
-        if (want(p) && !p.benched) { if (p.mesh) { for (const g of p.groups) p.place(g, F, true); p.present = 1; p.awake = true; } else buildNow(p, true); }
+        if (want(p) && !p.benched) { if (p.mesh) { for (const g of p.groups) p.place(g, F, true); p.present = 1; p.awake = true; } else build.push(p); }
         else { for (const g of p.groups) p.hide(g, F, 0); p.present = 0; p.awake = false; }
       }
+      queueStart(build);
       zoneT = 0;
     },
     /** focus: {x, z, y?}: the boat or the player. y < -1 means a diver is underwater. */
@@ -1173,7 +1195,7 @@ export function createSeaLife(scene, world, opts = {}) {
         if (!started) {   // start around the real focus: build what can be here now, at once
           started = true; scanKinds(); if (!opts.noBudget) roster(0);
           const ts = performance.now();
-          for (const p of pops) if (want(p) && !p.benched) buildNow(p, true);
+          queueStart(pops.filter((p) => want(p) && !p.benched));
           stats.startMs = performance.now() - ts + stats.ctorMs;
           zoneT = 0;
         }
@@ -1181,6 +1203,7 @@ export function createSeaLife(scene, world, opts = {}) {
         if (F.moving) { F.ang = Math.atan2(F.vx, F.vz); F.fx = F.vx / F.speed; F.fz = F.vz / F.speed; }
       }
       PLACE.ms = 0; PLACE.n = 0;
+      if (startQ) stepStart();
       if ((zoneT -= dt) <= 0) { zoneT = 1.5; zoneCheck(1.5); }
       if (queue.length) {   // species coming into range: build a few per frame, then place their groups out of view
         const tq = performance.now(); let nb = 0;

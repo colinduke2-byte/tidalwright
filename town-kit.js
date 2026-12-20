@@ -1165,7 +1165,10 @@ export function washing(K, x0, z0, x1, z1, seed = 0, yb = null) {
  * footprint, height, roof and wall colours and chimney as the near one (so nothing jumps when the near town takes over), the quay as a slab,
  * and at night enlarged lit windows and lamp points (glow target). The same owner/tag scheme as the near glass, so the same lighting code drives both.
  */
-export function buildFar(K, L, specs, hash0 = 3) {
+export function buildFar(K, L, specs, hash0 = 3) { const it = buildFarSteps(K, L, specs); let r; while (!(r = it.next()).done); return r.value; }
+// The same far town in steps (perf review 2, P2-03): yields after a house once over() says the step's time is up; the same work in
+// the same order, so the same bytes (tests/perf/builders-node.mjs). buildFar runs it to the end.
+export function* buildFarSteps(K, L, specs, over = () => false) {
   const { P, Wl } = K, H = K.H, houses = [];
   P.jit = 0.03;
   for (const sp of specs) {
@@ -1189,6 +1192,7 @@ export function buildFar(K, L, specs, hash0 = 3) {
     lightPointAt(K, P, [s.doorX ?? 0, 1.1, fz], 0.9, LIGHTS.window.map((c) => c * 0.8), { kind: 0 });
     lightPointAt(K, P, [0, wallH + 3.2, d / 2 + 2], Math.max(w, d) * 0.9 + 3, LIGHTS.lift, { kind: 2 });
     K.owner.spr.push([mark, K.spr.pos.length / 3, hi]);
+    if (over()) yield 'far-house';
   }
   P.at(0, 0, 0, 0); Wl.at(0, 0, 0, 0); P.jit = 0.04;
   const Q = L.quay, y = Q.y;

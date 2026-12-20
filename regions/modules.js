@@ -85,6 +85,7 @@ export const MODULES = {
   'missions.js': ['home-bound', 'boards at Gullhaven and the Key; ISLANDS by id'],
   'nestclimb.js': ['home-bound', 'eight marked nests, one per island'],
   'outposts.js': ['home-bound', 'outposts by island id (:344); uses CLIMATE.prevailingDir for the shelter side'],
+  'outposts-sites.js': ['home-bound', 'data only: the home outposts\' sites as outposts.js findSite finds them (perf review 2, P2-07), read by outposts.js placeSite'],
   'quests.js': ['home-bound', 'ISL by id (:23)'],
   'reef.js': ['home-bound', 'REEFZONE and the home reef plan; ISLANDS_REF for outer reefs'],
   'regatta-ghosts.js': ['home-bound', 'recorded runs over the home course'],

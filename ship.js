@@ -1134,6 +1134,9 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
         nt += tieN[n - 1]; ties.count = nt; ties.visible = nt > 0;
         return;
       }
+      // the colours read only the cloth, the band and the stripe (13 to 19): with those as the slot last had them its colours are the
+      // same bytes, so they are written again but not sent again (perf review 2, P2-12: 25.5 KB a frame while a furled sail settled)
+      let colSame = true; for (let i = 13; i <= 19; i++) if (!Object.is(keys[ko + i], key[i])) { colSame = false; break; }
       _bT.subVectors(Bp, A); const len = _bT.length(); if (len < 1e-3) return; _bT.multiplyScalar(1 / len);
       _bU.copy(up).addScaledVector(_bT, -up.dot(_bT)); if (_bU.lengthSq() < 1e-8) _bU.set(0, 1, 0).addScaledVector(_bT, -_bT.y);
       _bU.normalize(); _bW.crossVectors(_bU, _bT);   // u x t: outward at θ = 0, so the triangles face out
@@ -1157,7 +1160,7 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
       }
       n++;
       g.setDrawRange(0, n * (NR - 1) * S * 6);
-      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.color.needsUpdate = true;
+      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; if (!colSame) g.attributes.color.needsUpdate = true;
       mesh.visible = true;
       keys.set(key, ko); tieN[n - 1] = 0;
       // The ties, where the roll is pinched: rings a little bigger than the cloth there.
