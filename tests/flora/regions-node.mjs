@@ -15,6 +15,8 @@
 //     - no Caribbean plant in the north and no northern one in the warm seas;
 //     - what the new sets draw from a set viewpoint (each island's landing or town, the far sets re-packed by lodSplit as the game
 //       does) stays under a triangle allowance, and each island adds at most six instanced sets;
+//     - nothing grows on islandsC's new landforms: the Gate's palm islet, Stillwater Rock's zawn, the Lantern Cays' low-water bar;
+//     - a far-region island's near group, plants and all, draws under its 250000-triangle cap (Longfjord printed only);
 //  4. the Tangle Isles' ground under the mangroves is mud and olive, not lawn green (I-17).
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -68,11 +70,11 @@ const CARIB = new Set(Object.keys(F.PLANTS)), COLD = new Set(Object.keys(FC.COLD
 // the triangle allowance (what the new sets draw from the viewpoint) and the viewpoint: a landing, the town, the village
 const VIEW = {
   cliffs: { tris: 60000, at: (K) => K.anchors.townSite }, kelprock: { tris: 30000, at: (K) => K.I }, whalebone: { tris: 40000, at: (K) => K.anchors.jetty || K.I },
-  volcano: { tris: 110000, at: (K) => K.I }, 'coral-ringwater': { tris: 140000, at: (K) => K.anchors.village }, 'coral-shearwater': { tris: 120000, at: (K) => K.anchors.spring },
+  volcano: { tris: 110000, at: (K) => K.I }, cays: { tris: Infinity, at: (K) => K.I }, 'coral-ringwater': { tris: 140000, at: (K) => K.anchors.village }, 'coral-shearwater': { tris: 120000, at: (K) => K.anchors.spring },
   'north-longfjord': { tris: 110000, at: (K) => K.anchors.town }, 'north-skerries': { tris: 50000, at: (K) => K.anchors.stack },
 };
 const jobs = [];
-for (const id of ['cliffs', 'kelprock', 'whalebone', 'volcano']) { const I = ISLANDS.find((i) => i.id === id); jobs.push({ I, load: () => import(`../../islands/${I.kind}.js`), ground: null }); }
+for (const id of ['cliffs', 'kelprock', 'whalebone', 'volcano', 'cays']) { const I = ISLANDS.find((i) => i.id === id); jobs.push({ I, load: () => import(`../../islands/${I.kind}.js`), ground: null }); }
 for (const P of Object.values(regions)) for (const I of P.atlas.islands) if (F.LAYERS[I.id]) jobs.push({ I, load: P.kinds[I.kind], sea: P.seabed, region: P.id });
 for (const { I, load, sea, region } of jobs) {
   if (only.length && !only.includes(I.id)) continue;
@@ -105,6 +107,19 @@ for (const { I, load, sea, region } of jobs) {
     if (L.feature === 'pond' && !(K.anchors.ponds || []).length) fail(`${I.id}: no pond`);
     if (L.feature === 'wall' && I.id === 'cliffs' && ((added.get('limeB')?.length || 0) / 13) < 40) fail(`${I.id}: no field wall`);
   }
+  // keep off islandsC's new landforms (Phase 14): the Gate's palm islet at Ringwater, Stillwater Rock's zawn and blowhole, the
+  // Lantern Cays' bar that dries at low water
+  const off = [];
+  if (I.id === 'coral-ringwater') { const GI = K.shape.plan?.gateIslet; if (GI) off.push(['the Gate islet', (x, z) => Math.hypot(x - GI.x, z - GI.z) < GI.r * 1.3]); }
+  if (I.id === 'kelprock' && shp.zawnAt) {
+    const zs = []; for (let a = 0; a <= shp.zawnLen; a += 2) zs.push(shp.zawnAt(a));
+    off.push(['the zawn', (x, z) => zs.some(([zx, zz]) => Math.hypot(x - zx, z - zz) < 7)]);
+  }
+  if (I.id === 'cays' && shp.barE) off.push(['the low-water bar', (x, z) => { const L = shp.local(x, z); return shp.barE(L.u, L.v) < 4 && H(x, z) < 0.7; }]);   // the bar itself, not the cays it joins
+  for (const [name, inside] of off) {
+    let k = 0; for (const [key, l] of added) for (let i = 0; i < l.length; i += 13) if (inside(l[i], l[i + 2])) { k++; if (k < 4) console.log(`    ${key} on ${name} at (${l[i].toFixed(0)}, ${l[i + 2].toFixed(0)})`); }
+    console.log(`  on ${name}: ${k} plants`); if (k) fail(`${I.id}: ${k} plants on ${name}`);
+  }
   // on the ground, not on built ground
   let n = 0, float = 0, swallow = 0, built = 0, wrongSea = 0; const ex = [];
   const share = { tree: 0.6, bush: 1.0, cover: 1.6 }, minS = { tree: 0.4, bush: 0.5, cover: 0.8 };
@@ -134,6 +149,18 @@ for (const { I, load, sea, region } of jobs) {
   if (built) fail(`${I.id}: ${built} on built ground`);
   if (wrongSea) fail(`${I.id}: ${wrongSea} plants of the wrong sea`);
   if (ex.length && (float > n * 0.01 || swallow > n * 0.01 || built)) console.log('    e.g. ' + ex.slice(0, 5).join('; '));
+  // the far regions' cap on the island's near group (250000 triangles; tests/region/coral-islands.mjs and
+  // north-islands.mjs count the island's own build at its near models): what the whole group draws, plants and all, with each
+  // lodSplit set split at the viewpoint and at the island's middle (the far instances at their far model, none past farD)
+  // (Longfjord, some 6 km of fjord, is printed only: its plants are held by the north's view budget in tests/perf/views.mjs)
+  const cap = I.id === 'north-longfjord' ? null : 250000; let groupTris = 0;
+  for (const at of [VIEW[I.id].at(K) || I, I]) {
+    for (const L of res.group.children) if (L.isInstancedMesh && L.userData.lodSplit) L.userData.lodSplit.update({ x: at.x, z: at.z });
+    let t = 0; res.group.traverse((o) => { if (!o.isMesh || !o.geometry || !o.visible || o.name.includes('shadow')) return; const g = o.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
+    groupTris = Math.max(groupTris, t);
+  }
+  console.log(`  the near group with the plants draws ${Math.round(groupTris)} triangles${region && cap ? ` (cap ${cap})` : ''}`);
+  if (region && cap && groupTris >= cap) fail(`${I.id}: the near group with the plants draws ${Math.round(groupTris)} triangles (cap ${cap})`);
   // what the new sets draw from the viewpoint, and how many sets the layers added
   const v = VIEW[I.id], at = v.at(K) || I, newSets = new Set([...added.keys()].filter((k) => !(SNAP0.get(k) > 0)));
   for (const L of res.group.children) if (L.isInstancedMesh && L.userData.lodSplit) L.userData.lodSplit.update({ x: at.x, z: at.z });
