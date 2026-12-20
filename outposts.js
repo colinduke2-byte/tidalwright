@@ -387,10 +387,10 @@ function gableRoof(B, F, ry, w, d, wallTop, rise, col, colD, seed, over = 0.45) 
   const run = d / 2 + over, ang = Math.atan2(rise, d / 2), L = run / Math.cos(ang);
   const ridge = wallTop + rise, eaveY = ridge - run * Math.tan(ang);
   for (const s of [-1, 1]) {
-    const [x, z] = F(0, s * run / 2); B.box(x, (ridge + eaveY) / 2 + 0.06, z, w + 2 * over, 0.2, L, ry, jit(col, 0.05, seed, s), -s * ang);
+    const [x, z] = F(0, s * run / 2); B.box(x, (ridge + eaveY) / 2 + 0.06, z, w + 2 * over, 0.2, L, ry, jit(col, 0.05, seed, s), s * ang);
     for (let k = 1; k <= 3; k++) {   // the courses: a lip of darker thatch across the slope
       const f = k / 4.2, lz = s * run * (1 - f), y = eaveY + (ridge - eaveY) * f + 0.17, [cx, cz] = F(0, lz);
-      B.box(cx, y, cz, w + 2 * over + 0.02, 0.07, 0.16, ry, jit(colD, 0.08, seed, k + s * 5), -s * ang);
+      B.box(cx, y, cz, w + 2 * over + 0.02, 0.07, 0.16, ry, jit(colD, 0.08, seed, k + s * 5), s * ang);
     }
   }
   { const [x, z] = F(0, 0); B.box(x, ridge + 0.16, z, w + 2 * over + 0.06, 0.16, 0.42, ry, colD); }

@@ -36,6 +36,18 @@ for (const S of O.SITES) {
   const geo = O.buildOutpostGeometry(P, ALL, G), tris = geo.attributes.position.count / 3;
   ok(`${S.id}: buildings made of parts, under 12000 triangles`, tris > 3000 && tris < 12000, tris);
   geo.dispose();
+  {   // the hut's thatch is a gable: highest along its ridge, falling to the eaves both sides (it once splayed up into a V)
+    const hg = O.buildOutpostGeometry(P, ['jetty', 'hut'], G), pa = hg.attributes.position.array, ry = S.keeper ? -Math.PI / 2 : P.a + Math.PI;
+    let ridge = -Infinity, eave = [-Infinity, -Infinity];
+    for (let i = 0; i < pa.length; i += 3) {
+      const dx = pa[i] - P.hut.x, dz = pa[i + 2] - P.hut.z, lx = dx * Math.cos(ry) - dz * Math.sin(ry), lz = dx * Math.sin(ry) + dz * Math.cos(ry);
+      if (Math.abs(lx) > 2.4) continue;
+      if (Math.abs(lz) < 0.3) ridge = Math.max(ridge, pa[i + 1]);
+      else if (Math.abs(lz) > 1.6 && Math.abs(lz) < 2.1) eave[lz > 0 ? 1 : 0] = Math.max(eave[lz > 0 ? 1 : 0], pa[i + 1]);
+    }
+    hg.dispose();
+    ok(`${S.id}: the hut's roof rises to its ridge from both eaves`, eave.every((e) => ridge - e > 0.7), `ridge ${f1(ridge)}, eaves ${eave.map(f1).join(' / ')}`);
+  }
   if (!S.keeper) {
     const b = D.dockBerths(IG.outpostJettySpec(P), G), least = Math.min(...b.map((q) => q.a1 - q.a0));
     ok(`${S.id}: a berth each side of at least 8 m (was 3.5-6.5)`, b.length === 2 && least >= 8, `${b.map((q) => f1(q.a1 - q.a0)).join(' / ')} m, jetty ${P.len} m`);
