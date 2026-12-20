@@ -4,7 +4,8 @@
 //    houses (nausts), kitchen gardens and woodpiles each with a wall in plan.boxes, standing on the shelf; worn paths from the quay.
 // 2. S-07 the stall: a counter (plan.stallBoxes), posts and barrels (plan.stallObstacles), its ground clear of the town's walls, and the
 //    keeper's spot within 2.2 m of the counter's front.
-// 3. S-08 the quay's landing stairs: both faces, top 1.9 m down to a landing 0.86 m over datum, each tread 0.26 m below the last; walking
+// 3. S-08 the quay's landing stairs: both faces, top 1.9 m down to a landing 0.94 m over datum, each tread 0.24 m below the last, and
+//    every tread within 1.1 m of the top within 0.75 m of it (player.js reads a walk top as ground only that close above your feet); walking
 //    down a flight, down its outer, middle and inner thirds (the first strip that holds a point, as world.js walkAt) never drops more than 0.3 m in 0.1 m and never finds a hole;
 //    the kerbs are in plan.boxes; the quay's top still runs root to head down its middle.
 // 4. S-03 the lights: lightSpec gives a lit pane for every house window and the hall, lanterns on the quay, the hall's door and the stall,
@@ -50,7 +51,8 @@ const Q = plan.quay;
 ok(`the stairs on both faces (${Q.stairs.length})`, Q.stairs.length === 2 && new Set(Q.stairs.map((s) => s.s)).size === 2);
 for (const st of Q.stairs) {
   const ys = st.steps.map((t) => t.y), drops = ys.map((y, i) => (i ? ys[i - 1] : Q.y) - y);
-  ok(`side ${st.s}: three treads and a landing at ${ys.at(-1).toFixed(2)} m, risers ${drops.map((d) => d.toFixed(2)).join(' ')}`, ys.length === 4 && Math.abs(ys.at(-1) - 0.86) < 0.06 && drops.every((d) => Math.abs(d - 0.26) < 0.01), `quay ${Q.y}`);
+  ok(`side ${st.s}: three treads and a landing at ${ys.at(-1).toFixed(2)} m, risers ${drops.map((d) => d.toFixed(2)).join(' ')}`, ys.length === 4 && Math.abs(ys.at(-1) - 0.94) < 0.03 && drops.every((d) => Math.abs(d - 0.24) < 0.01), `quay ${Q.y}`);
+  ok(`side ${st.s}: every tread within 1.1 m of the top is within 0.75 m below it (so you can climb)`, st.steps.filter((t) => t.a0 - st.a0 < 1.1).every((t) => Q.y - t.y < 0.75));
   ok(`side ${st.s}: its kerbs are in plan.boxes`, st.kerbs.every((k) => plan.boxes.includes(k)));
   // walk down it: from the quay's middle at a0 - 0.5 along the stair's middle to the landing's end
   const Pq = (u, a) => [Q.root.x + Math.cos(Q.ry) * u + Math.sin(Q.ry) * a, Q.root.z - Math.sin(Q.ry) * u + Math.cos(Q.ry) * a];
@@ -70,6 +72,7 @@ const nWin = plan.houses.reduce((n, h) => n + T.houseWindows(h).length, 0);
 ok(`a pane for every house window and four for the hall (${spec.windows.length} = ${nWin} + 4)`, spec.windows.length === nWin + 4);
 ok(`lanterns: the quay's two, the hall's door, the stall (${spec.lamps.length})`, plan.lanterns.filter((l) => l.on === 'quay').length === 2 && plan.lanterns.filter((l) => l.on === 'wall').length === 2 && spec.lamps.length >= plan.lanterns.length);
 ok(`smoke from every chimney, the hall and the smokehouse (${spec.smoke.length})`, spec.smoke.length === plan.houses.length + 2);
+ok('the quay\'s two lanterns keep their pools on the quay\'s top (clipped)', spec.lamps.filter((l) => l.clip).length === 2 && spec.lamps.filter((l) => l.clip).every((l) => l.clip.hw <= Q.w / 2 && l.clip.hd <= Q.len / 2));
 ok('every light stands above the ground under it', spec.windows.every((w) => w.y > H(w.x, w.z)) && spec.lamps.every((l) => l.y > H(l.x, l.z) + 1) && spec.hearth.y > H(spec.hearth.x, spec.hearth.z) - 0.5);
 ok('litAt: lanterns always (scaled by dusk), the hall from 15:30 to past midnight, a house in the evening and before dawn, dark at 3 and noon',
   LG.litAt('lamp', 12) && LG.litAt('hall', 20) && LG.litAt('hall', 0.3) && !LG.litAt('hall', 3) && !LG.litAt('hall', 12) &&

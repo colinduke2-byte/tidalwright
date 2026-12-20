@@ -4090,8 +4090,8 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
   gutting table; the racks and the boat shed kept. Every new wall has its box.
 - S-07: the stall is a stall: striped awning on four posts, a counter with fish boxes, a sand-eel bucket and a tray of spoons,
   stockfish and spoons hung from the awning, a scale, a painted fish board (no words), barrels, a crate and a lantern.
-- S-08: the quay (1.9 m) has landing stairs let into both faces between bollards 20.0 and 23.2: three treads down to a landing
-  0.86 m over datum, with iron kerbs, rope fenders and fender timbers. player.js `findLanding` now accepts a pier's or quay's
+- S-08: the quay (1.9 m) has landing stairs let into both faces between the bollards at 26.4 and 29.6, over 6 m of water: three treads (0.24 m risers, so
+  player.js's slope check lets you climb them) down to a landing 0.94 m over datum, with iron kerbs, rope fenders and fender timbers. player.js `findLanding` now accepts a pier's or quay's
   walk top (world.walkHeight) with room to stand, preferring the one nearest the boat's deck, so "E step ashore" works at
   Ravenhithe and the other town quays (fixes N3 in the full-run findings); it asks again every 0.25 s while the boat lies still.
 - Owed on Colin's PC: the lights' brightness and the smoke in fog and at dusk on a real GPU, and the first build's shader

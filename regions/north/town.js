@@ -81,7 +81,7 @@ const LAYOUT = {
   nausts: [{ id: 'n1', ds: -64, c: 6.5, w: 4.6, dp: 7.6 }, { id: 'n2', ds: 114, c: 6.5, w: 4.4, dp: 7.2 }],   // stone boathouses on the beach, open to the water
   gardens: [{ ds: -66, c: 89, w: 12, dp: 9 }, { ds: 10, c: 90, w: 11, dp: 8 }, { ds: 70, c: 89, w: 12, dp: 9 }],   // potato strips behind the back row, fenced
   woodpiles: [['h2', 1], ['h5', -1], ['h9', 1], ['h11', -1], ['h4', 1], ['h3', -1]],   // a woodpile against a house's side (house, which side)
-  stairs: { a0: 20.45, a1: 22.95, cut: 1.3 },   // S-08: the landing stairs let into both faces of the quay's outer part, between two bollards
+  stairs: { a0: 26.75, a1: 29.25, cut: 1.3, rise: 0.24 },   // S-08: the landing stairs let into both faces of the quay's outer part, between the bollards at 26.4 and 29.6 (over 6 m of water: a boat at them lies clear of the shoaling root)
 };
 /** The kinds of house (S-05): wall height and where the door is along the front. */
 const KIND = { cabin: { wallH: 2.5, doorU: 0.6 }, gable: { wallH: 2.6, doorU: 0 }, long: { wallH: 2.1, doorU: -2.4 }, two: { wallH: 4.6, doorU: 1.4 } };
@@ -110,16 +110,19 @@ export function walkStrips(cx, cz, ry, hw, hd, y, step = 0.5) {
 
 /**
  * The landing stairs (structures review S-08): the quay's top is 1.9 m, well above a small boat's deck, so each face of its outer part has
- * a flight let into it, between two bollards, down to a landing 0.86 m over the water where a boat alongside lies level with you.
+ * a flight let into it, between two bollards, down to a landing 0.94 m over the water where a boat alongside lies level with you.
+ * Each riser is S.rise (0.24 m): player.js counts a walk top as ground only within 0.75 m above your feet and judges the slope 0.6 m
+ * either side of a point 0.6 m ahead, so every tread within reach of the top (1.1 m) must stand within 0.75 m of it, or the slope
+ * reads as a drop into the sea and you cannot climb.
  * Q.stairs[i] = { s (side, +1 to the right of the quay's way out), a0, a1 (where the cut starts and ends along the quay), cut (how far it
- * goes in from the face), steps: [{ a0, a1, y }] (three treads and the landing, each a riser of 0.26 m below the last), kerbs: [box] }.
+ * goes in from the face), steps: [{ a0, a1, y }] (three treads and the landing, each a riser of S.rise below the last), kerbs: [box] }.
  */
 export function quayStairs(Q) {
   const S = LAYOUT.stairs, out = [], P = loc(Q.root.x, Q.root.z, Q.ry);
   for (const s of [-1, 1]) {
     const steps = [];
-    for (let k = 0; k < 3; k++) steps.push({ a0: S.a0 + k * 0.5, a1: S.a0 + (k + 1) * 0.5, y: Q.y - (k + 1) * 0.26 });
-    steps.push({ a0: S.a0 + 1.5, a1: S.a1, y: Q.y - 4 * 0.26 });
+    for (let k = 0; k < 3; k++) steps.push({ a0: S.a0 + k * 0.5, a1: S.a0 + (k + 1) * 0.5, y: Q.y - (k + 1) * S.rise });
+    steps.push({ a0: S.a0 + 1.5, a1: S.a1, y: Q.y - 4 * S.rise });
     const uIn = s * (Q.w / 2 - S.cut), kerbs = [];
     { const [x, z] = P(uIn - s * 0.05, (S.a0 + 0.5 + S.a1) / 2); kerbs.push({ x, z, hw: 0.06, hd: (S.a1 - S.a0 - 0.5) / 2, rot: Q.ry }); }   // along its inner side, past the top tread
     { const [x, z] = P(s * (Q.w / 2 - S.cut / 2), S.a1 + 0.05); kerbs.push({ x, z, hw: S.cut / 2, hd: 0.06, rot: Q.ry }); }                    // across its foot
@@ -262,7 +265,7 @@ function makePlan(I) {
     plan.gear = [[-4, 17, 'boxes'], [-5.5, 18.5, 'barrels'], [5, 16.5, 'boxes'], [6.2, 22.5, 'cart'], [54, 24.5, 'table'], [-21, 21, 'barrels'], [33.5, 23, 'boxes']].map(([ds, c, kind]) => {
       const p = pt(ds, c), r = kind === 'cart' ? 1.0 : kind === 'table' ? 0.9 : 0.8; plan.obstacles.push({ x: p.x, z: p.z, r }); return { ...p, ry: faceAt(ds), kind }; });
     // lanterns: on posts at the quay's root and head, either side of the hall's door, at the shed, the smokehouse and the stall
-    const [hx, hz] = QP(Q.w / 2 - 0.45, Q.len - 1.2), [rx, rz] = QP(-Q.w / 2 + 0.45, 1.0);
+    const [hx, hz] = QP(1.0, Q.len - 0.4), [rx, rz] = QP(-Q.w / 2 + 0.45, 1.0);
     plan.lanterns = [{ x: hx, z: hz, on: 'quay', post: true, yaw: Q.ry - Math.PI / 2 }, { x: rx, z: rz, on: 'quay', post: true, yaw: Q.ry + Math.PI / 2 }];
     plan.obstacles.push({ x: rx, z: rz, r: 0.12 });   // the head's post and the derrick stand over deep water, off the island's obstacle list (north-islands pins it)
     { const HP = loc(plan.hall.x, plan.hall.z, plan.hall.ry); for (const s of [-1, 1]) { const [x, z] = HP(s * (plan.hall.gap / 2 + 0.12), LAYOUT.hall.dp / 2 + 0.3); plan.lanterns.push({ x, z, on: 'wall', h: 2.35 }); } }
@@ -794,10 +797,16 @@ export function lightSpec(plan, H) {
   const lampO = owners.push({ kind: 'lamp', id: 'lamps', seed: 0 }) - 1;
   for (const Ln of plan.lanterns) {
     let x = Ln.x, y, z = Ln.z, flat = null;
+    let clip = null;
     if (Ln.post) { const base = Ln.on === 'quay' ? plan.quay.y : H(Ln.x, Ln.z); x += Math.sin(Ln.yaw) * 0.35; z += Math.cos(Ln.yaw) * 0.35; y = base + 2.5; if (Ln.on === 'quay') flat = plan.quay.y; }
     else if (Ln.on === 'wall') y = hl.floor + Ln.h;
     else y = H(Ln.x, Ln.z) + Ln.h;
-    lamps.push({ x, y, z, owner: lampO, flat, r: Ln.on === 'wall' ? 3.6 : 4.2, k: 0.75 });
+    if (Ln.on === 'quay') {   // its pool stays on the quay's top: the root's full width short of the stairs, the head's middle between them
+      const Q = plan.quay, S = LAYOUT.stairs, QP = loc(Q.root.x, Q.root.z, Q.ry), head = Math.hypot(Ln.x - Q.root.x, Ln.z - Q.root.z) > Q.len / 2;
+      const [a0, a1, hw] = head ? [S.a0, Q.len, Q.w / 2 - S.cut] : [0, S.a0, Q.w / 2], [cx, cz] = QP(0, (a0 + a1) / 2);
+      clip = { x: cx, z: cz, ry: Q.ry, hw: hw - 0.05, hd: (a1 - a0) / 2 - 0.05 };
+    }
+    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : 4.2, k: 0.75 });
   }
   for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.55 });   // the hall's own lamps
   smoke.push({ x: L.x, y: hl.smokeY, z: L.z, k: 1.3, size: 1.3 });
