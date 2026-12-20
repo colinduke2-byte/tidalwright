@@ -9,7 +9,7 @@ const r = await h.ev(async () => {
   for (let i = 0; i < 120 && !T.town.built; i++) T.advance(0.5);
   const W = T.world, c = T.town.layout.centre, F = T.town.folk;
   const boxes = W.boxesNear(c.x, c.z, 400), obs = W.obstaclesNear(c.x, c.z, 400).filter((o) => !o.bush);
-  const out = { steps: 0, inBox: {}, inObs: {}, pair: {}, ydiff: {}, states: {}, names: F.map((f) => f.d.id) };
+  const out = { steps: 0, inBox: {}, inObs: {}, pair: {}, ydiff: {}, states: {}, atBoard: {}, names: F.map((f) => f.d.id) };
   const inBox = (x, z, m) => { for (const b of boxes) { const cs = Math.cos(b.rot), sn = Math.sin(b.rot), dx = x - b.x, dz = z - b.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) < b.hw - m && Math.abs(lz) < b.hd - m) return true; } return false; };
   const P = T.player;
   for (let s = 0; s < 1200 * 2; s++) {
@@ -18,6 +18,9 @@ const r = await h.ev(async () => {
     for (const f of F) {
       if (f.inside || !f.rig.root.visible) continue;
       out.states[f.st] = (out.states[f.st] || 0) + 1;
+      // Phase 14: nobody stops on a spot used with E (the job board, the chandlery, the telescope), where their own
+      // nearer E would hide it (Morwenna did at the board, Tegan at the chandlery)
+      const La = T.town.layout; if (!f.path.length) for (const [k, u] of [['board', La.boardAt], ['chandlery', La.spots.chandlery], ['telescope', La.look && La.look.tel]]) if (u && Math.hypot(f.x - u.x, f.z - u.z) < 2.15) out.atBoard[f.d.id + '@' + k] = (out.atBoard[f.d.id + '@' + k] || 0) + 1;
       if (f.st !== 'toDoor' && f.st !== 'leaving' && inBox(f.x, f.z, 0.3)) out.inBox[f.d.id + ':' + f.st] = (out.inBox[f.d.id + ':' + f.st] || 0) + 1;
       for (const o of obs) if (Math.hypot(f.x - o.x, f.z - o.z) < o.r - 0.05) { const k = f.d.id + '@' + o.x.toFixed(0) + ',' + o.z.toFixed(0) + ' r' + o.r; out.inObs[k] = (out.inObs[k] || 0) + 1; break; }
       const gh = W.walkHeight(f.x, f.z), d = f.y - gh; if (Math.abs(d) > 0.3) { const k = f.d.id + ':' + f.st; out.ydiff[k] = Math.max(out.ydiff[k] || 0, Math.abs(d)); }
@@ -26,7 +29,9 @@ const r = await h.ev(async () => {
   }
   return out;
 });
+const atBoard = Object.keys(r.atBoard).length;
 const bad = Object.values(r.inObs).reduce((a, b) => a + b, 0) + Object.values(r.pair).reduce((a, b) => a + b, 0) + Object.keys(r.inBox).length;
-console.log(JSON.stringify({ inObs: r.inObs, pair: r.pair, inBox: r.inBox }));
+console.log(JSON.stringify({ inObs: r.inObs, pair: r.pair, inBox: r.inBox, atBoard: r.atBoard }));
+if (atBoard) process.exitCode = 1; console.log(atBoard ? 'FAIL folk-props: somebody stops on a spot used with E: ' + JSON.stringify(r.atBoard) : 'folk-props: nobody stops on a spot used with E');
 if (bad > 10) process.exitCode = 1; console.log(bad <= 10 ? 'folk-props: ok (' + bad + ' samples)' : 'FAIL folk-props: ' + bad + ' samples'); console.log(h.errors.length ? h.errors.join('\n') : 'no console errors');
 await h.close();

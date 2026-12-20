@@ -211,6 +211,7 @@ async function useE(C, id, re, { near = null, name = null } = {}) {
   const st = await G.standAt(id, near);
   const good = !!st && re.test(st.prompt);
   ok(`${name || String(id)}: standing by it, the prompt offers it`, good, st ? `prompt "${st.prompt}" (its own label "${st.label}")` : 'no such thing here');
+  if (st && !good) C.note(`in reach where the player stands: ${JSON.stringify(await G.ev(() => { const T = window.__tw, p = T.player.position; return T.state.interactables.filter((i) => (!i.enabled || i.enabled()) && Math.hypot(p.x - i.x, p.z - i.z) <= i.r).map((i) => `${i.id} ${Math.hypot(p.x - i.x, p.z - i.z).toFixed(2)}/${i.r}`); }))}`);
   if (!st) return null;
   await G.press('KeyE');
   return st;
@@ -578,7 +579,14 @@ async function yardCrewPet(C) {
     ok('the shipyard opens', await G.ev(() => !!window.__tw.yard.isOpen));
     const y0 = await G.ev(() => ({ money: window.__tw.state.g.money, vane: (window.__tw.yard.record.up || {}).vane | 0, store: window.__tw.state.g.yard.store.length, tier: window.__tw.state.g.yard.tier }));
     await G.press('Digit2');
-    await clickOr(C, '[data-act="up"][data-k="vane"]', 'upgrades'); await clickOr(C, '[data-act="up"][data-k="vane"]', 'upgrades');
+    // A buy of 500 coins or more takes two presses (SH-04): the first press only asks, and the note says so; the second buys.
+    const vaneTwice = async (lvl) => {
+      await clickOr(C, '[data-act="up"][data-k="vane"]', 'upgrades');
+      const mid = await G.ev(() => ({ vane: (window.__tw.yard.record.up || {}).vane | 0, note: (document.querySelector('.twy-note') || {}).textContent || '' }));
+      ok(`the ${lvl ? 'course keeper' : 'wind vane'}: the first press asks again and buys nothing`, mid.vane === lvl && /Press the button again to buy/.test(mid.note), JSON.stringify(mid));
+      await clickOr(C, '[data-act="up"][data-k="vane"]', 'upgrades');
+    };
+    await vaneTwice(y0.vane); await vaneTwice(y0.vane + 1);
     const y1 = await G.ev(() => ({ money: window.__tw.state.g.money, vane: (window.__tw.yard.record.up || {}).vane | 0 }));
     ok('the wind vane and then the course keeper are bought and fitted, and paid for', y1.vane === 2 && y0.money - y1.money >= 1400, `vane ${y0.vane} to ${y1.vane}, ${y0.money - y1.money} coins`);
     await G.press('Digit3');
@@ -972,6 +980,12 @@ async function voyageNorth(C) {
   // any key takes the helm back
   await at(G, 'north: the open sea');
   await G.ev(async () => { const E = window.__fs; await E.sail(() => false, 600, { h: 0.1, batch: 10, to: E.to }); });
+  // Something out here (a whale pod, a derelict, a squall) calls you up and holds the watch off while it lasts (voyage-rules.js
+  // 'hazard'); the seeded run can end the sail above in one. She sails on, as a player would, until it has passed and the watch
+  // is stood again; one that never passes fails the check below.
+  const held = await G.ev(async () => { const E = window.__fs, enc = E.tw.encounters, sea = () => (enc && enc.seaActive ? enc.seaActive() : []);
+    if (E.V.on) return null; const why = E.V.canStart().text, ids = sea().join(','); await E.sail(() => E.V.on, 6000, { h: 0.1, batch: 10, to: E.to }); return { why, ids, on: E.V.on, now: sea().join(',') }; });
+  if (held) C.note(`the watch was off after the sail (${held.why}${held.ids ? ': ' + held.ids : ''}); sailed on until it was stood again: ${JSON.stringify(held)}`);
   const onBefore = await G.ev(() => !!window.__twVoyage.on);
   await G.press('KeyW', 0.3);
   const offAfter = await G.ev(() => ({ on: !!window.__twVoyage.on, msg: window.__tw.player.message || '', mode: window.__tw.player.mode }));
@@ -1093,6 +1107,19 @@ async function ravenhithe(C) {
   await ashoreAt(C, 'Ravenhithe\'s quay');
   const warm = await G.ev(() => +window.__tw.cold.meter.toFixed(3));
   if (cold1) ok('out of the water the cold wears off', cold1.to > 0 && warm < cold1.to, `${cold1.to} on coming aboard, ${warm} on the quay`);
+  // the bag is full with the four fish just caught and the finds Sell all keeps (SH-05), and a bundle of stockfish goes in the
+  // bag: as a player would, the finds (no use at the hearth or the racks) go to the hold first, from the quay beside her (I, then
+  // the find's own "To hold"); the fish stay in the bag for the hearth, the smokehouse and the racks
+  if (await G.ev(() => window.__tw.state.bagFull())) {
+    await G.press('KeyI'); await G.tick(0.2);
+    await G.clickText('.inv-panel', /^Bag$/); await G.tick(0.1);
+    const finds = await G.ev(() => window.__tw.state.g.bag.filter((f) => /^loot-/.test(f.speciesId)).map((f) => f.id));
+    let stowed = finds.length > 0;
+    for (const id of finds) { stowed = (await G.click(`.inv-panel .inv-row[data-id="${id}"] [data-a="move"]`)) && stowed; await G.tick(0.15); }
+    const bg = await G.ev(() => ({ bag: window.__tw.state.g.bag.map((f) => f.speciesId), full: window.__tw.state.bagFull() }));
+    ok('the finds in the full bag go to the hold from the quay with their "To hold"', stowed && !bg.full, `${finds.length} finds; ${JSON.stringify(bg)}`);
+    await G.press('KeyI'); await G.tick(0.2); if (await G.ev(() => window.__tw.inv.isOpen)) await G.ev(() => window.__tw.inv.close());
+  }
   // the stall: Brenna keeps it; talking to her opens it
   await at(G, 'raven: stall');
   if (await G.ev(() => { const h = window.__tw.state.g.time / 1200 * 24; return h < 7 || h > 11.5; })) await setHour(G, 9);
@@ -1110,7 +1137,7 @@ async function ravenhithe(C) {
     await clickOr(C, '[data-act="st-buy"][data-line="potato"][data-n="5"]', 'stall');
     await clickOr(C, '[data-act="st-buy"][data-line="butter"][data-n="1"]', 'stall');
     await clickOr(C, '[data-act="st-buy"][data-line="stockfish"][data-n="1"]', 'stall');
-    const s1 = await G.ev(() => { const T = window.__tw, g = T.state.g; return { money: g.money, suit: !!(g.upgrades && g.upgrades.drysuit), cold: !!T.cold.drysuit, potato: (g.cook.pantry.potato | 0), butter: (g.cook.pantry.butter | 0), stock: g.bag.filter((f) => f.speciesId === 'loot-stockfish').length }; });
+    const s1 = await G.ev(() => { const T = window.__tw, g = T.state.g; return { note: ((document.querySelector('.twm-note') || {}).textContent || '').slice(0, 120), bag: `${g.bag.length}/${T.state.stat('bagSlots')}`, money: g.money, suit: !!(g.upgrades && g.upgrades.drysuit), cold: !!T.cold.drysuit, potato: (g.cook.pantry.potato | 0), butter: (g.cook.pantry.butter | 0), stock: g.bag.filter((f) => f.speciesId === 'loot-stockfish').length }; });
     ok('the drysuit is bought at the stall and is worn', !s0.suit && s1.suit && s1.cold && s0.money - s1.money >= 1800, JSON.stringify(s1));
     ok('potatoes and butter go into the pantry, a bundle of stockfish into the bag', s1.potato === s0.potato + 5 && s1.butter === s0.butter + 1 && s1.stock === s0.stock + 1, JSON.stringify(s1));
     await G.press('Escape');
@@ -1174,6 +1201,10 @@ async function packIce(C) {
   const y0 = await G.ev(() => { const g = window.__tw.state.g; return { tier: g.yard.tier, owned: g.yard.owned.slice(), money: g.money, hold: g.hold.length, pet: !!window.__tw.pet.has, crew: window.__tw.roster.aboard().length }; });
   if (await useE(C, 'ravenhithe-shed', /shed/i, { name: 'the boat shed' })) {
     ok('the boat shed opens the shipyard', await G.ev(() => !!window.__tw.yard.isOpen));
+    await clickOr(C, `[data-act="tier"][data-i="${fj.i}"]`, 'boat shed');
+    // A buy of 500 coins or more takes two presses (SH-04): the first only asks and says so; the second buys.
+    const ym = await G.ev(() => { const g = window.__tw.state.g; return { tier: g.yard.tier, money: g.money, note: ((document.querySelector('.twy-note') || {}).textContent || '').slice(0, 140) }; });
+    ok(`the ${String(fj.name).toLowerCase()}: the first press asks again and buys nothing`, ym.tier === y0.tier && ym.money === y0.money && /Press the button again to buy/.test(ym.note), JSON.stringify(ym));
     await clickOr(C, `[data-act="tier"][data-i="${fj.i}"]`, 'boat shed');
     const y1 = await G.ev(() => { const g = window.__tw.state.g; return { tier: g.yard.tier, owned: g.yard.owned.slice(), money: g.money, note: ((document.querySelector('.twy-note') || {}).textContent || '').slice(0, 140) }; });
     ok(`the ${String(fj.name).toLowerCase()} is bought at the shed and she is the boat you sail`, y1.tier === fj.i && y1.owned.includes(fj.i) && y0.money - y1.money === fj.price, JSON.stringify(y1));
