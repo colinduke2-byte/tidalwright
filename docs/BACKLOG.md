@@ -4468,4 +4468,8 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
   the note between the presses is checked; the bag is full at Ravenhithe (Sell all keeps finds since SH-05, then four fish),
   so the run stows it with "All to hold" before buying stockfish; a sea encounter on watch holds the watch off while it lasts,
   so the run sails on until the watch is stood again before it presses a key (it used to depend on the seeded rolls).
+- More stale steps: the stockfish is a find, so Sell all keeps it back (SH-05) and the run sells it on its own row; at
+  Ravenhithe after the reload the ship's cat came up between the prompt and the key, so E petted it (as the prompt then said);
+  the run steps elsewhere on deck and presses E again, and still fails at once if "E step ashore" shows and E does nothing.
+  (The prompt is looked up a few times a second, so for a moment it can trail the cat: noted, not changed.)
 - tests/shops/p14-shopsc-browser.mjs picks the market's group before its Tackle tab (SH-03).

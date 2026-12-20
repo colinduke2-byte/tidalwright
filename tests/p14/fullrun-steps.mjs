@@ -1045,17 +1045,35 @@ async function ashoreAt(C, name) {
   const { G } = C;
   if (await G.ev(() => window.__tw.player.mode === 'walk')) return true;
   if (await G.ev(() => window.__tw.player.mode === 'helm')) { await G.press('KeyE'); await G.tick(0.3); }
-  let p = '';
-  for (let k = 0; k < 61; k++) {
-    p = await G.ev((k) => { const T = window.__tw; if (T.player.mode !== 'crew') return 'mode ' + T.player.mode; if (k > 0) T.crew.standAt(((k % 5) - 2) * 0.55, ((k % 12) - 6) * 0.5); T.advance(0.15); return T.player.prompt || ''; }, k);
-    if (/ashore/i.test(p) || /^mode/.test(p)) break;
-  }
+  // on deck, a few steps at a time until the game offers to step ashore (k0: where the search starts on deck)
+  const search = async (k0) => { let q = '';
+    for (let k = k0; k < k0 + 61; k++) {
+      q = await G.ev((k) => { const T = window.__tw; if (T.player.mode !== 'crew') return 'mode ' + T.player.mode; if (k > 0) T.crew.standAt(((k % 5) - 2) * 0.55, ((k % 12) - 6) * 0.5); T.advance(0.15); return T.player.prompt || ''; }, k);
+      if (/ashore/i.test(q) || /^mode/.test(q)) break;
+    }
+    return q; };
+  let p = await search(0);
   const berth = await G.ev(() => window.__tw.docking.info().berth || 'not moored');
   C.noShore = C.noShore || {};
   const offered = /ashore/i.test(p);
   if (offered || !C.noShore[berth]) C.ok(`${name}: on deck beside the quay the game offers to step ashore`, offered, `prompt "${p}" at berth ${berth}`);
   if (!offered) C.noShore[berth] = true;
-  if (offered) { await G.press('KeyE'); return C.ok(`${name}: E puts you ashore`, await G.until((T) => T.player.mode === 'walk', 8), await G.ev(() => window.__tw.player.mode)); }
+  if (offered) {
+    // The ship's cat wanders the deck: when it comes up between reading the prompt and the key, the prompt is "E pet Biscuit"
+    // and E pets it, as the prompt says. Then, as a player would, a step elsewhere on deck and E again. E with "E step ashore"
+    // showing that does not put you ashore fails at once.
+    let went = false, info = '';
+    for (let tries = 0; tries < 3 && !went; tries++) {
+      if (tries) { p = await search(7 * tries); if (!/ashore/i.test(p)) break; }
+      await G.press('KeyE'); went = await G.until((T) => T.player.mode === 'walk', 8);
+      if (went) break;
+      const st = await G.ev(() => { const T = window.__tw, p = T.player.position, b = T.boat.position; return { mode: T.player.mode, prompt: T.player.prompt, msg: T.player.message || '', p: [p.x, p.y, p.z].map((v) => +v.toFixed(2)), b: [b.x, b.y, b.z].map((v) => +v.toFixed(2)), speed: +T.boat.speed.toFixed(2), near: { ...T.player.near, use: T.player.near.use && T.player.near.use.id } }; });
+      info = JSON.stringify(st);
+      if (/ashore/i.test(st.prompt) || st.mode !== 'crew') break;
+      C.note(`${name}: E went to "${st.prompt}" (${st.msg}); a step elsewhere on deck and E again`);
+    }
+    return C.ok(`${name}: E puts you ashore`, went, went ? '' : info);
+  }
   const put = await G.ev(() => { const T = window.__tw, b = T.boat.position, W = T.world; for (let r = 2; r <= 14; r += 0.5) for (let a = 0; a < 6.28; a += 0.2) { const x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r, y = W.walkHeight(x, z); if (Number.isFinite(y) && y > 0.4) { T.player.setMode('walk', { x, z }); T.advance(0.3); return { x, z, y }; } } return null; });
   C.note(`${name}: put ashore by a hook (${JSON.stringify(put)})`);
   return false;
@@ -1340,8 +1358,12 @@ async function voyageHome(C) {
     const m0 = await money(G);
     const sold = (await G.click('[data-act="sell-all"]')) && (await G.tick(0.1), await G.click('[data-act="confirm-all"]'));
     await G.tick(0.2);
+    // Sell all keeps finds back (SH-05), and the bundle of stockfish is a find: it is sold on its own row, as a player would
+    const kept = await G.ev(() => window.__tw.state.g.bag.filter((f) => f.speciesId === 'loot-stockfish').length);
+    const one = kept ? await G.click('[data-act="sell-one"][data-where="bag"][data-id="loot-stockfish"]') : true;
+    await G.tick(0.2);
     const m1 = await money(G), left = await G.ev(() => window.__tw.state.g.bag.filter((f) => f.speciesId === 'loot-stockfish').length);
-    ok('the stockfish from Ravenhithe is sold at the Key\'s market', sold && m1 > m0 && left === 0, `${m1 - m0} coins for everything aboard`);
+    ok('the stockfish from Ravenhithe is sold at the Key\'s market', sold && one && m1 > m0 && left === 0, `${m1 - m0} coins for everything aboard; Sell all kept ${kept} stockfish back, then its own Sell one ${one ? 'sold it' : 'was not there: ' + G.why}`);
     await G.press('Escape');
   }
   await closePanels(G);
