@@ -21,7 +21,7 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry, angDiff } from '../
 import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
-import { prepareVillage, dressVillage, villageFar, villageClear, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
+import { prepareVillage, dressVillage, villageFar, villageClear, villageGround, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
 
 export { WIND, GATE, ringPlan as plan } from './plan.js';
 
@@ -80,9 +80,14 @@ export function shape(I) {
     return edgeBlend(h, g.d, I.r, floor);
   }
   const paint = makeGroundPainter({ sand: '#f7e8c2', sandHi: '#fdf4dc', wet: '#d6bc8e', shallow: '#f1e3bc', reef: '#dcc8a0', deep: '#a19f8c', beach: 16, beachMax: 2.4, grass: '#86c46a', grassDark: '#5aa458' });
-  const rubble = S.C('#bc9e7c'), coral = S.C('#dc9c8c'), algae = S.C('#8c9c5c'), _c = {};
+  const rubble = S.C('#bc9e7c'), coral = S.C('#dc9c8c'), algae = S.C('#8c9c5c'), trod = S.C('#e4d3a8'), _c = {};
+  let worn;   // Brightwater's trodden paths (village.js villageGround), worked out the first time land near it is painted
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
+    if (h > 0.5) {
+      if (worn === undefined) worn = villageGround(I, height) || null;
+      if (worn) { const k = worn(x, z); if (k > 0) out.lerp(trod, k * 0.7); }
+    }
     if (h < -0.2 && h > -7) {   // the reef flat and the coral heads: rubble, pink coral and algae
       const g = geo(x, z, _c);
       if (Math.abs(g.q) < g.hw + 8 || (h > -7 && g.q < -g.hw - 120)) {

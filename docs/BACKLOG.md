@@ -4080,3 +4080,24 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+
+## Phase 14: Brightwater structures (wip/p14-structuresB, group B of the structures review)
+- S-04: the five shore houses are raised island houses in three looks (`HOUSE_LOOK` woven hip, plank gable, tall hip with eave
+  posts): piles, a veranda deck with rails and a bench, a real doorway with jambs, lintel, a door leaf swung in and a curtain,
+  a window with a propped shutter, a stair of treads (risers at most 0.3 m) from a foot stone, thick thatch with a ridge cap, and a
+  yard picked by seed (jar, woodpile, fish trap, washing line, mat, herbs). The stilt houses gain a step, a door, a window, rails,
+  a ladder and a lantern. Walk: the veranda and stair are 0.3 m walk cells (`cellsOf`) so a rotated house is walked as drawn;
+  veranda posts are obstacles. The meeting house gains benches, a slit drum, coral steps, woven panels and lanterns. Trodden
+  sand paths are painted into the atoll's ground colour (`villageGround`, ringatoll.js `color`, no extra triangles).
+- S-07: the coral stall is a market stall: posts, lean-to thatch, striped awning, a counter of fish, coconuts and taro, and
+  tackle (lines, floats, lures, rods, baskets, a trap). Its counter and posts are colliders; the keeper is within reach over it.
+  Trade lines are untouched (shops group).
+- S-11: the causeway has three coral treads a side from the green and the shallows (steps under 0.45 m on the beach, 0.7 m wading).
+- S-08: the jetty head is 16 m (was 3.4 m), so each side berths 16 m; the dock point stays at the head's end. Deck 1.16 m.
+- S-02: regions/coral/village-lights.js: lanterns on the jetty (4 posts), the meeting house, the stall and every house, lit
+  door and window panes, a fire on the green with embers (17:36 to 23:24), surface-following light pools, and far points that
+  keep the village visible from 900 m and beyond. Two of the shared lamp slots (1 and 2) are held while near at night. One
+  draw call each for glow, fire, embers and far points.
+- Tests: tests/region/coral-village-p14-node.mjs pins each finding. The Ringwater near group is 242k of the 250k triangle budget.
+- Owed on Colin's PC: the night look on a real GPU (halo and pane strength, far points against the bloom), walking the stairs
+  and verandas, a big boat docked along the 16 m head.
