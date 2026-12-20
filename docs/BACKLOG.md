@@ -4080,3 +4080,28 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+
+## Phase 14 follow-ups: the wheel, a held mooring, the E prompt, movement (wip/p14-deckfollow)
+Measured first in node (tests/move/probe.mjs, tests/move/node-rig.mjs), then fixed one at a time:
+- The ships' standing wheel, its standard and barrel box are a walk box (partboxes.js tag `helmwheel`): brig x 0.76, barque
+  x 0.88, z -1.9 to -1.22. The helm and the spot beside it stay clear; both sides stay open (tests/deck/partboxes-node.mjs).
+- A boat saved moored reads moored from the first frame after Continue: the pending mooring lays out what stands where she lies
+  once (world.ensureWalkAt: an island's jetty, Gullhaven's quay layout); until her berth exists she is held, reads Moored
+  (docking.held, info phase 'held'), cannot anchor and is not offered the lines. Before, she could drop anchor in those seconds.
+  tests/dock/held-node.mjs (node); tests/dock/saveload.mjs (browser) now waits for her lines; not run here (no browser).
+- The E prompt holds its pick (state.js nearestInteractable, NEAR): another thing must be 0.6 m nearer to take it, or the
+  shown one goes out of reach; a jump of over 1.5 m asks afresh. The Gull and Anchor and Treve no longer swap as he walks by
+  (tests/p14/near-node.mjs: 0 changes, 4 with the plain rule).
+- Wading out of your depth: the 9 cm pelvis step at the switch is gone (player.js WADE_CARRY eases the seabed lift and the
+  feet's drop out over 0.16 s); beachIn pelvis jerk 0.082 to 0.022. Jumps and falls in are unchanged.
+- Standing up from the helm: camera.js STAND_UP (footMix rate 1.2, a smootherstep); jerk 0.214 to 0.076, top speed 150 to
+  80 m/s, settled in 1.9 s (1.5 before). Sitting down unchanged.
+- Over the rail with Space: the hips no longer drop as the crouch's blend ends (character.js BLEND_RAMP; smack 0.092 to 0.013);
+  off the sloop's rail the fall speed is carried into the water (0.195 to 0.144).
+- A friend's copy climbs a ladder rung by rung: the presence carries the rung phase (remote-players.js `a.rp`); old clients
+  ignore it (tests/coop/ladder-steps-node.mjs, barque 13 steps and 12 on the copy, 3 before).
+- Not fixed, Driftwood Key's shore: of the 6 "not out" spots in shoreHome, 3 are long flats where the swimmer walks out at about
+  15 s (the probe waits 14); (40.6, -41.6) is a crease between two rock circles (38.2, -41.3 r 2.1 and 40.6, -40.0 r 1.2) where
+  the slide along circles stalls; (0, -32) is between the dock's piles; (6, -44) runs under the dock. A fix belongs in player.js's
+  circle push (two circles at once), which other agents are changing now.
+- Owed on Colin's PC: the feel of the new stand-up camera (slower by 0.4 s), the wade switch and the rail; a two-PC ladder climb.
