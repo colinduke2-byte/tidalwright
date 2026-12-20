@@ -50,6 +50,7 @@ const DIVE_NEAR = 0.16;                       // near plane under water (the far
 // Standing up from the helm (Phase 14 follow-up): the boom goes from the helm's (78 m and more astern) to the on-foot view's
 // 9 m. It came in at up to 150 m/s with a jerk of 0.21 m a frame squared (tests/move/probe.mjs helmStand); now footMix rises at
 // `rate` (sitting down keeps its 2) on a smootherstep: jerk 0.08, top speed 80 m/s, within a metre of rest after 1.9 s (1.5).
+// Only for standing up: being put on deck from the helm (crew.standAt: a load, the cabin, mooring, tests) keeps the plain blend.
 const STAND_UP = { rate: 1.2, shape: 1.5 };
 const smoother01 = (x) => x * x * x * (x * (x * 6 - 15) + 10);
 const HELM_SAIL_PITCH = 0.185, HELM_SAIL_DIST = 78, HELM_LEAD = [0.27, 0.335], HELM_LEAD_SPEED = 5;   // look-ahead: fraction of the boom, at rest .. at 5 m/s
@@ -123,7 +124,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   const ZOOM_MIN = 0.45, ZOOM_DECK = 0.4, deckEye = new THREE.Vector3(), deckLook = new THREE.Vector3();
   const zoomMin = () => (shipOn && shipCam.deck ? ZOOM_DECK : ZOOM_MIN);
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
-  let standK = 0, zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
+  let standPl = player.placed | 0, standK = 0, zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let helmHead = boat.heading;   // her heading at the last update (how fast she turns)
   let jolt = 0, joltT = 9;   // cam.nudge: the shake's size (rad) and its age (s)
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
@@ -501,8 +502,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     SHARED.diveMix.value = diveMix;
     // (which curve the boom takes, see fmS: at either end the two curves are the same, so it switches at once there; between,
     // after a quick sit-stand, it moves over slowly)
-    if (onFoot ? footMix < 0.005 : footMix > 0.995) standK = onFoot ? 1 : 0; else standK += ((onFoot ? 1 : 0) - standK) * Math.min(1, dt * STAND_UP.shape);
-    footMix += ((onFoot ? 1 : 0) - footMix) * Math.min(1, dt * (onFoot ? STAND_UP.rate : 2));
+    // (put on deck by crew.standAt since the last helm frame, player.placed: standK is left where it is and footMix rises at
+    // lerp(2, rate, standK), so from the helm's settled view, standK 0, the blend is exactly the plain one: tests/cam/freelook.mjs)
+    const placed = onFoot && (player.placed | 0) !== standPl;
+    if (!onFoot) standPl = player.placed | 0;
+    if (placed) { /* standK stays */ }
+    else if (onFoot ? footMix < 0.005 : footMix > 0.995) standK = onFoot ? 1 : 0; else standK += ((onFoot ? 1 : 0) - standK) * Math.min(1, dt * STAND_UP.shape);
+    footMix += ((onFoot ? 1 : 0) - footMix) * Math.min(1, dt * (onFoot ? (placed ? lerp(2, STAND_UP.rate, standK) : STAND_UP.rate) : 2));
     // On foot the dive is the dive rig's (below); the surface path under it frames a diver like a swimmer, and the
     // two are blended by `uw` as the diver goes under or comes up. gm is the helm's dive view only.
     const diving = mode === 'dive', gm = onFoot ? 0 : diveMix;
