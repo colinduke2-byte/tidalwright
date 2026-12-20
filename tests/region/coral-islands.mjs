@@ -21,6 +21,7 @@ import { ROOT, importsOf } from './graph.mjs';
 
 const THREE = await import('three');
 const shore = await import('../../shore.js');
+const { twinBase } = await import('../../shared.js');   // perf review 2 (P2-09): a twin shares its material's program
 const { makeToonMaterial } = await import('../../shared.js');
 const { mulberry, angDiff } = await import('../../islands/common.js');
 const { frameBudget } = await import('../../lod.js');
@@ -207,7 +208,7 @@ for (const [I, M, sh] of [[RING, RA, rs], [ISLE, HI, hs]]) {
     for (let i = 0; i < p.length; i += 3) { const x = p[i], z = p[i + 2]; if (Math.hypot(x - P.gate.x, z - P.gate.z) < RA.GATE.halfWidth) inGate++; if (Math.hypot(x - RING.x, z - RING.z) > P.R0 + 50) outer++; }
     ok('ringatoll far: surf all round the reef crest, none across the Gate', outer > 1000 && inGate === 0, `${outer} crest vertices, ${inGate} in the Gate`);
   }
-  const own = [...mats].filter((m) => !shared.has(m));
+  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m));
   ok(`${I.id}: every material is one the home islands already draw (nothing for warm() to add)`, !own.length, own.map((m) => m.name || m.type).join(', '));
   r.update(0.1, 1, { x: I.x, z: I.z }); r.dispose();
 }

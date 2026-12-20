@@ -21,6 +21,7 @@ import { ROOT, importsOf } from './graph.mjs';
 
 const THREE = await import('three');
 const shore = await import('../../shore.js');
+const { twinBase } = await import('../../shared.js');   // perf review 2 (P2-09): a twin shares its material's program
 const { makeToonMaterial } = await import('../../shared.js');
 const { mulberry } = await import('../../islands/common.js');
 const { createField } = await import('../../terrain.js');
@@ -223,7 +224,7 @@ for (const I of IS) {
   const fr = mod.buildFar(I, ctx), fg = fr && (fr.group || fr);
   if (fg) fg.traverse((o) => { if (o.isMesh || o.isLine) { far++; for (const m of [].concat(o.material)) mats.add(m); } });
   ok(`${I.id}: buildFar() makes a far group (${far} meshes)`, !!fg && far > 0);
-  const own = [...mats].filter((m) => !shared.has(m) && !warmList.has(m));
+  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m) && !warmList.has(m));
   ok(`${I.id}: every material is one the home islands already draw or one warm() lists`, !own.length, own.map((m) => m.name || m.type).join(', '));
   r.update(0.1, 1, { x: I.x, z: I.z }); r.dispose();
 }

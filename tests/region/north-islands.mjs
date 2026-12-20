@@ -25,6 +25,7 @@ import { ROOT, importsOf } from './graph.mjs';
 
 const THREE = await import('three');
 const shore = await import('../../shore.js');
+const { twinBase } = await import('../../shared.js');   // perf review 2 (P2-09): a twin shares its material's program
 const { makeToonMaterial } = await import('../../shared.js');
 const { mulberry } = await import('../../islands/common.js');
 const { frameBudget } = await import('../../lod.js');
@@ -290,7 +291,7 @@ for (const [I, M, sh] of [[FJ, FL, fs], [SKR, SK, ks]]) {
   if (fg) fg.traverse((o) => { if (o.isMesh || o.isLine) { far++; ftris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (o.name === 'far-surf') surf = o; for (const m of [].concat(o.material)) mats.add(m); } });
   console.log(`${I.id}: far model ${far} meshes, ${Math.round(ftris)} triangles, ${times.map((t) => t.toFixed(1)).join(', ')} ms`);
   ok(`${I.id}: buildFar() makes a far model with surf, under 20000 triangles and ${FAR_MS} ms`, !!fg && far >= 2 && !!surf && ftris < 20000 && fms < FAR_MS, `${far} meshes, ${Math.round(ftris)} tris, ${fms.toFixed(1)} ms`);
-  const own = [...mats].filter((m) => !shared.has(m) && !warmed.has(m));
+  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m) && !warmed.has(m));
   ok(`${I.id}: every material is the kit's or one warm() lists`, !own.length, own.map((m) => m.name || m.type).join(', '));
   r.update(0.1, 1, { x: I.x, z: I.z }); r.dispose();
 }
