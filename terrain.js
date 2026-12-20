@@ -658,8 +658,8 @@ const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : `
             vec3 twStraw = vec3(twRl) * vec3(1.25, 1.12, 0.6), twHeath = diffuseColor.rgb * vec3(0.8, 0.7, 0.78);
             diffuseColor.rgb = mix(diffuseColor.rgb, twStraw, twHi * 0.5 * smoothstep(0.5, 0.62, twN1 * 0.65 + twN2 * 0.35));          // wind-burnt patches
             diffuseColor.rgb = mix(diffuseColor.rgb, twHeath, twHi * 0.6 * smoothstep(0.52, 0.64, (1.0 - twN1) * 0.6 + twN2 * 0.4));   // heath
-            float twOut = smoothstep(0.62, 0.66, twN1 * 0.45 + twN2 * 0.4 + twN3 * 0.15 + 0.6 * (1.0 - twRn.y));   // lichened outcrops, more where it slopes
-            vec3 twStone = vec3(0.42, 0.41, 0.38) * (0.8 + 0.4 * twN3) + vec3(0.14, 0.11, 0.02) * smoothstep(0.58, 0.7, twN3);
+            float twOut = smoothstep(0.67, 0.71, twN1 * 0.45 + twN2 * 0.4 + twN3 * 0.15 + 0.3 * (1.0 - twRn.y));   // lichened outcrops, more where it slopes
+            vec3 twStone = vec3(0.35, 0.34, 0.31) * (0.8 + 0.4 * twN3) + vec3(0.14, 0.11, 0.02) * smoothstep(0.58, 0.7, twN3);
             diffuseColor.rgb = mix(diffuseColor.rgb, twStone, twHi * twOut);
           }
         }`;
