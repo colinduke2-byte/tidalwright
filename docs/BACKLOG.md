@@ -4080,6 +4080,7 @@ Left: the sloop has no side-deck walkway even bare (0.25 m); on the yacht the sh
 
 ## Later wave: ship-only parts (B2-08, approved 19 December)
 The brigantine and the barque have more slots than parts. Phase 14 shows only the usable slots; a later wave adds ship-sized parts to fill them: a galley range, a second chart room, studding sails, a donkey winch and a cargo derrick, each with a model and walk boxes. The outrigger and fjord boat get parts in their own style (B2-12: a sail-cloth level, a woven deck mat or a fish weir).
+
 ## Phase 14: performance review 2, package B (wip/p14-perfB)
 Sea and animals, with the picture unchanged (each proved bit for bit in node):
 - P2-02: ocean.js's depth maps copy the cells a new map shares with the published one (both sit on the world lattice) instead
@@ -4094,5 +4095,10 @@ Sea and animals, with the picture unchanged (each proved bit for bit in node):
   groundAt, an origin shift and above 60,000 cells. tests/avoid/floor-memo-node.mjs.
 - P2-11: ownership.js counts the journal's paid sets when the paid list changes (30 s otherwise; 2 s while a paid id has no set
   yet). tests/own/own-paid-node.mjs.
+- Counted in the page (480 x 270, the same course before and after): home helm, still: groundAt 2318 -> 2049 a step (avoid's
+  memo answers 481 of 528 cell lookups); package meshes' uploads 30.8 KB / 47.7 calls -> 18.7 KB / 31.7 calls a frame (all
+  uploads 454 -> 442 KB, 272 -> 257 calls); sailing out of the harbour at 5 m/s for 60 s: groundAt 1743 -> 1562 a step, the
+  depth maps' share 82 -> 14 a step; the journal's sets counted 79 -> 40 times a wall minute (the rest is burgees(), a 1 s
+  memo read by rareparts.js). Heap allocated a step and a draw unchanged within noise (4.4 / 4.2 MB a step under the sampler).
 - Owed on Colin's PC: nothing to look at (no pixel can change); frame time at the home helm and sailing out of the harbour if
   wanted.
