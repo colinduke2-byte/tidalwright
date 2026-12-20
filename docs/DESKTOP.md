@@ -41,7 +41,8 @@ Behaviour in the desktop app:
 - **Saves** are files in `%APPDATA%\Tidewright\saves`, one per save (see "Saves as files with Steam Cloud" below), synced
   by Steam Auto-Cloud once it is set up. Settings, keys and volume stay in the window's own storage on each computer.
   Desktop and web-link saves are still separate.
-- **The window** opens maximized at the desktop. Full screen is the game's own: Settings, or F9. There is no menu bar.
+- **The window** opens maximized at the desktop. Full screen is the game's own: Settings, or F9. It is the window's own full
+  screen (`desktop:fullscreen`), not the page's Fullscreen API, so Esc never takes the game out of it. There is no menu bar.
 - **Quit to desktop** appears on the title screen only in the desktop app (menu.js checks for `window.tidewrightDesktop`).
   Alt+F4 and the window's close button also quit; mid-game, the game saves first (as it now does on the web link when the
   tab closes). Quit to title without saving still discards.

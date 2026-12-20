@@ -80,6 +80,17 @@ ok('every saves channel the main process answers checks that the call comes from
 ok('preload exposes the saves, and passes only text across', /saves: \{/.test(pre) && !/saves: null/.test(pre));
 ok('preload exposes one object, window.tidewrightDesktop', (pre.match(/exposeInMainWorld\(/g) || []).length === 1 && pre.includes("exposeInMainWorld('tidewrightDesktop'"));
 
+// Full screen is the window's own, so an accidental Esc never leaves it (settings.js uses it when the bridge is there).
+ok('preload exposes the window\'s own full screen', /fullscreen: \{/.test(pre) && pre.includes('CHANNELS.fullscreenState'));
+ok('main.js sets the window\'s full screen only for the game window, and tells the page when it changes',
+  /ipcMain\.handle\(CHANNELS\.fullscreen,[\s\S]{0,300}fromGame\(/.test(mainSrc) && /win\.on\('leave-full-screen'/.test(mainSrc) && /win\.on\('enter-full-screen'/.test(mainSrc));
+ok('nothing in main.js leaves full screen on Esc', !/Escape[\s\S]{0,200}setFullScreen\(false\)/.test(mainSrc));
+{
+  const set = readFileSync(join(ROOT, 'settings.js'), 'utf8');
+  ok('settings.js uses the desktop window\'s full screen when it can', /tidewrightDesktop\.fullscreen/.test(set) && /deskFs\.toggle\(\)/.test(set));
+  ok('settings.js locks Esc after entering the page\'s full screen in a browser', /requestFullscreen\(\);\s*lockEsc\(\)/.test(set) && /lock\(\['Escape'\]\)/.test(set));
+}
+
 // ---- 4. the staged game holds everything the game loads ---------------------------------------------------------------
 const { listGameFiles } = require('./game-files.js');
 const files = listGameFiles(ROOT);
