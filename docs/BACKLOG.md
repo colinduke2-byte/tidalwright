@@ -4283,3 +4283,35 @@ Sea and animals, with the picture unchanged (each proved bit for bit in node):
 - Owed on Colin's PC: the look of every light by day, dusk and night on a real GPU (sun, lanterns, boat lights, the lighthouse,
   fires), the far town from 1 to 3 km at night, the water streaks while sailing in a swell, and the frame time of the bloom chain.
 - Not done: the tallest plinths (cottages 10 and 11, about 1.5 m) are still banked by their retaining walls only.
+
+## Phase 14: islands review group B, plants (wip/p14-islandsB)
+
+Plant layers for the islands that had none and denser interiors where the review found them empty (flora.js, new flora-cold.js).
+- I-02: Ringwater (seagrape, naupaka, morning glory, buttonwood and coconut sprouts under the palms, weighted per motu), Shearwater
+  (tree ferns in the damp, heliconia in the openings, dry scrub to windward, a cloud-forest top), Longfjord (birch along the fjord's
+  lower slopes and round Ravenhithe, heather and crowberry on the slopes, bog cotton on the wet flats, thrift on the shore, lichen and
+  erratics on the rim), the Skerries (thrift, lichen, crowberry, heather), Gullhaven and Stillwater Rock (buttonwood, dry scrub,
+  wind-bent trees, a pond and a tumbled field wall at Gullhaven; Turk's cap and sea purslane at Stillwater). New plants: buttonwood,
+  Turk's cap, coconut sprout (flora.js); birch, heather, crowberry, thrift, bog cotton, lichen (flora-cold.js, a global module).
+- I-03 / I-19: Whalebone gets dune grass inland, a pond and a few plants on its bare top; Emberpeak's rim fern and tussock.
+- I-14: Longfjord's plateau: wind crust in drifts and, on about a tenth of the tops, scoured rock with lichen (fjordland.js painter,
+  `scour`), with erratics, slabs and lichen on those crests.
+- I-17: the Tangle Isles' ground under the mangroves is mud and olive, no longer lawn (mangrove.js painter; 78% lawn green before, 0 after).
+- Every island keeps its built ground clear through a new `K.floraClear(x, z, r)` (cliffs.js town, meadow, headland, dock;
+  volcano.js trail and lake; ringatoll.js village, story stones and the Gate's palm islet; fjordland.js Ravenhithe, the cairns,
+  the story discs). The Lantern Cays' low-water bar stays bare.
+- lod.js `lodSplit` takes `farD`: an instance past it is drawn by neither set. shore.js `addProp(..., farD)` passes it on. Small
+  plants only (300 to 500 m; birch 900 m).
+- Cost (tests/perf/views.mjs, before / after, headless): ravenhithe-noon-walk 0.99 M / 1.10 M triangles, 129 / 133 calls;
+  fjordboat-helm-full 1.15 M / 1.25 M (north budget 1.3 M), 160 / 162 calls; brightwater-noon-walk 0.77 M / 0.88 M, 178 / 193
+  calls (measured before Ringwater's layer was cut for the cap below, so lower now); cliffs-300m 0.88 M / 0.94 M; gullhaven-harbour
+  1.28 M / 1.34 M, 267 / 270 calls. Every view within its budget.
+- After islandsC's reshaping, Ringwater's and Shearwater's near groups, plants and all, draw about 243 k and 240 k triangles (cap
+  250 k), so their layers are smaller than first built: Shearwater has no new canopy trees. Longfjord's group draws about 364 k
+  with its plants; it is held by the north's view budget instead (fjordboat-helm-full is the tightest view, at 96% of it).
+- Tests: tests/flora/regions-node.mjs (new); tests/flora/node.mjs checks a layer's band only for flora.js's own instances (past
+  `K.floraFrom`), since the new layers add to keys an island also places itself (fern, tussock, dune grass, wind tree, limestone).
+- Not done: Whalebone's bones on its summit and Emberpeak's fumaroles (props, not plants); decorative cairns on Longfjord (they
+  would be mistaken for the story's cairns); a lichen crust sunk 12 to 17 cm on rough rim ground in under 1% of places.
+- Owed on Colin's PC: the plants popping in or out at their farD from the boat; the plateau's scoured crests in the game's light;
+  Ravenhithe's and Brightwater's frame time.
