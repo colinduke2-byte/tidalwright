@@ -1,8 +1,8 @@
 // Ravenhithe's quay and lights in the real page (Phase 14 structures review S-08 and S-03). One short headless browser run, a few
 // minutes on software GL. Run it in a browser lane:
 //   flock <lock> node --import ./tests/zone/on-index.mjs tests/region/north-quay-board.mjs
-// 1. S-08: the boat lying still alongside the quay's landing stairs, on either face, at the helm: the prompt is "E step ashore", E puts
-//    you on the landing (0.86 m), and walking up the flight brings you onto the quay's top (1.9 m) without falling in; the walk
+// 1. S-08: the boat lying still alongside the quay's landing stairs, on either face: E at the helm throws the lines, and once she is
+//    made fast and you are up on deck the prompt is "E step ashore"; E puts you on the stairs (the landing at 0.94 m, or a tread), and walking up the flight brings you onto the quay's top (1.9 m) without falling in; the walk
 //    back down to the landing never drops more than a tread at a time.
 // 2. S-03: at 22:00 from the yard the town's lights are built and drawn (windows lit, the panes, the hearth's flame and
 //    the smoke drawn); at noon no window is lit. No console errors.
@@ -31,16 +31,29 @@ for (const st of Q.stairs) {
   const aMid = (st.a0 + st.a1) / 2, b = at(st.s * (Q.w / 2 + 1.7), aMid);
   const R = await h.ev(([b, ry]) => {
     const tw = window.__tw, B = tw.boat, P = tw.player;
-    B.position.set(b.x, 0, b.z); B.heading = ry; B.speed = 0; P.setMode('helm'); tw.advance(1.0);
-    B.position.x = b.x; B.position.z = b.z; B.speed = 0; tw.advance(0.4);
-    const prompt = P.prompt;
-    tw.pressed.add('KeyE'); tw.advance(0.05);
+    if (tw.docking.moored) { P.setMode('helm'); tw.docking.castOff(); for (let k = 0; k < 25; k++) tw.advance(0.2); }   // the last side's lines aboard
+    if (B.anchorState && B.anchorState !== 'up') B.restoreRig({ anchor: 0 });
+    B.position.set(b.x, 0, b.z); B.heading = ry; B.speed = 0; P.setMode('helm'); tw.advance(0.5);
+    B.position.x = b.x; B.position.z = b.z; B.heading = ry; B.speed = 0; tw.advance(1 / 30);
+    for (let k = 0; k < 10 && P.prompt !== 'E throw the lines'; k++) tw.advance(0.1);
+    const lines = P.prompt;
+    const said = tw.docking.tryMoor().text || '';   // what E at the helm does (tests/dock/dock.mjs presses E for it)
+    for (let k = 0; k < 30; k++) tw.advance(0.2);   // the lines hauled in
+    const moored = tw.docking.moored, fast = P.prompt;
+    tw.pressed.add('KeyE'); tw.advance(1 / 30); tw.advance(0.3);   // a tap of E: up from the helm, on deck
+    // a step forward along her deck, away from the helm (beside it the prompt is "E take the helm")
+    for (let k = 0; k < 12 && P.prompt !== 'E step ashore'; k++) { tw.cam.reset(ry); tw.keys.add('KeyW'); tw.pressed.add('KeyW'); tw.advance(1 / 30); tw.advance(1 / 30); tw.advance(1 / 30); }
+    tw.keys.clear(); tw.advance(0.2);
+    const crewMode = P.mode, prompt = P.prompt;
+    tw.pressed.add('KeyE'); tw.advance(1 / 30);
     for (let k = 0; k < 20 && P.mode !== 'walk'; k++) tw.advance(0.1);
     tw.advance(0.5);
-    return { prompt, mode: P.mode, y: P.position.y, x: P.position.x, z: P.position.z };
+    const info0 = fast;
+    return { said, info0, lines, moored, crewMode, prompt, mode: P.mode, y: P.position.y, x: P.position.x, z: P.position.z };
   }, [b, Q.ry]);
-  ok(`side ${st.s}: alongside the stairs the prompt is "E step ashore" (${R.prompt})`, R.prompt === 'E step ashore');
-  ok(`side ${st.s}: E puts you on the landing (${R.mode} at ${R.y.toFixed(2)} m)`, R.mode === 'walk' && Math.abs(R.y - st.steps.at(-1).y) < 0.12);
+  ok(`side ${st.s}: alongside the stairs at the helm, "E throw the lines" (${R.lines}); E makes her fast (${R.moored})`, R.lines === 'E throw the lines' && R.moored, `${R.said} ${R.info0}`);
+  ok(`side ${st.s}: made fast, up on deck and a step from the helm, the prompt is "E step ashore" (${R.crewMode}: ${R.prompt})`, R.prompt === 'E step ashore');
+  ok(`side ${st.s}: E puts you on the stairs (${R.mode} at ${R.y.toFixed(2)} m)`, R.mode === 'walk' && R.y > st.steps.at(-1).y - 0.12 && R.y < Q.y - 0.15);
   // walk up the flight toward the root, onto the quay's top, then back down to the landing
   const up = at(st.s * (Q.w / 2 - st.cut / 2), st.a0 - 1.2), down = at(st.s * (Q.w / 2 - st.cut / 2), st.a1 - 0.3);
   const walk = (to, secs) => h.ev(([to, secs]) => {

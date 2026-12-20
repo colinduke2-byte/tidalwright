@@ -21,7 +21,7 @@ export const LIGHT = {
   glowR: 1500,      // m: the window panes and lantern pools are drawn within this (beyond it the points carry the light)
   farFrom: 160,     // m: the houses' far points fade in from here ...
   farTo: 340,       // ... to full here (close by, the panes themselves are seen)
-  minPx: 2.2,       // the least size of a far point on screen, in pixels
+  minPx: 3.2,       // the least size of a far point on screen, in pixels
   smokeR: 900,      // m: the smoke is drawn and moved within this
   fireR: 160,       // m: the hearth's flame is drawn and moved within this
   hearthR: 70,      // m: the hearth holds lamp slot 1 while the camera is within this
@@ -53,9 +53,16 @@ function pane(G, W, own) {
   quad(G, P(-hw * 0.55, -hh * 0.6), P(hw * 0.55, -hh * 0.6), P(hw * 0.55, hh * 0.35), P(-hw * 0.55, hh * 0.35), hi, hi, hi, hi, own);
 }
 /** A pool of light on the ground round (x, z): a fan of rings, brightest in the middle, nothing at the rim. ground(x, z) the height. */
-function spill(G, x, z, r, k, ground, own) {
+function spill(G, x, z, r, k, ground, own, clip = null) {
   const n = 14, rings = [0, r * 0.35, r * 0.7, r], ks = [1, 0.55, 0.18, 0].map((q) => [0.9 * k * q, 0.55 * k * q, 0.22 * k * q]);
-  const at = (ri, i) => { const a = i / n * Math.PI * 2, px = x + Math.cos(a) * rings[ri], pz = z + Math.sin(a) * rings[ri]; return [px, ground(px, pz) + 0.08, pz]; };
+  // clip { x, z, ry, hw, hd }: the pool is held inside that turned rectangle (a lantern on the quay lights the quay, not the air beside it)
+  const inside = (px, pz) => {
+    if (!clip) return [px, pz];
+    const c = Math.cos(clip.ry), s = Math.sin(clip.ry), dx = px - clip.x, dz = pz - clip.z;
+    const u = Math.max(-clip.hw, Math.min(clip.hw, dx * c - dz * s)), v = Math.max(-clip.hd, Math.min(clip.hd, dx * s + dz * c));
+    return [clip.x + c * u + s * v, clip.z - s * u + c * v];
+  };
+  const at = (ri, i) => { const a = i / n * Math.PI * 2, [px, pz] = inside(x + Math.cos(a) * rings[ri], z + Math.sin(a) * rings[ri]); return [px, ground(px, pz) + 0.08, pz]; };
   const c = [x, ground(x, z) + 0.08, z];
   for (let i = 0; i < n; i++) {
     quad(G, c, at(1, i + 1), at(1, i), c, ks[0], ks[1], ks[1], ks[0], own);
@@ -111,8 +118,9 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   float d = max(-mv.z, 0.1);
   float px = aSize * projectionMatrix[1][1] * uHalfH / d;
-  float k = uK * mix(smoothstep(uFar.x, uFar.y, d), 1.0, aNear) * (1.0 - 0.8 * smoothstep(uFog.x, uFog.y, d));
-  k *= clamp(px / uMinPx, 0.45, 1.0);                       // a light smaller than the floor is drawn at the floor, but dimmer
+  float k = uK * mix(smoothstep(uFar.x, uFar.y, d), 1.0, aNear) * (1.0 - 0.65 * smoothstep(uFog.x, uFog.y, d));   // lit windows carry through the fog further than the land
+  k *= 1.0 + 0.9 * smoothstep(uFar.y, uFar.y * 4.0, d) * (1.0 - aNear);   // a lit front across the fjord reads brighter than its size
+  k *= clamp(px / uMinPx, 0.6, 1.0);                        // a light smaller than the floor is drawn at the floor, but dimmer
   vCol = aCol * k;
   gl_PointSize = k > 0.002 ? clamp(px, uMinPx, 180.0) : 0.0;
   gl_Position = projectionMatrix * mv;
@@ -162,7 +170,7 @@ export function createLights(spec) {
   // ---- glow: panes, bulbs and pools
   const G = { pos: [], col: [], own: [] };
   for (const W of spec.windows) pane(G, W, W.owner);
-  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner); }
+  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip); }
   if (spec.hearth) spill(G, spec.hearth.x, spec.hearth.z, 3.4, 0.9, () => spec.hearth.y, -2);   // the hearth's glow on the floor (flickers)
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
@@ -249,7 +257,7 @@ export function createLights(spec) {
       if (flame.visible) { const f = 1 + 0.18 * Math.sin(t * 13) + 0.1 * Math.sin(t * 7.3 + 0.6); flame.scale.set(0.78 * (1 - (f - 1) * 0.45), 0.78 * f, 0.78 * (1 - (f - 1) * 0.45)); flame.rotation.y = t * 1.7; }
       const near = !!cam && Math.hypot(cam.x - spec.hearth.x, cam.z - spec.hearth.z) < LIGHT.hearthR;
       hold(0, near);
-      if (near) setSlot(0, spec.hearth.x, spec.hearth.y + 1.1, spec.hearth.z, 7.5, FIRE, (0.9 + 0.8 * lampK) * fl);
+      if (near) setSlot(0, spec.hearth.x, spec.hearth.y + 1.1, spec.hearth.z, 13, FIRE, (0.9 + 0.8 * lampK) * fl);
     }
     // the nearest lantern lights the ground round it at night (slot 2)
     {
