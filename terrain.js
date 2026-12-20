@@ -15,6 +15,7 @@ import { home as homeRegion } from './region.js';
 const { islands: ISLANDS, zones: ZONES } = homeRegion().atlas;
 import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
+import { WET_LOOK } from './tide-wet.js';
 
 const TAU = Math.PI * 2;
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -481,21 +482,24 @@ function tileIndexLow() {
 // The sea itself does not move with the tide (tides.js), so the beach shows the tide as wetness: sand that the tide has
 // covered within the last hours is darker, more saturated and shiny, and it dries from the top downwards as the tide falls.
 // WET.value = (tide amplitude in m, tide phase 0..1, strength 0..1, unused); tide-pools.js sets it every frame.
-// A point at height h above the sea is covered while the tide stands above h - SWASH (waves run up beyond the mean level);
-// since then it dries with a time constant of 3.6 hours. Sand right at the sea (under about 0.6 m) stays damp from the groundwater.
+// The numbers are tide-wet.js WET_LOOK (wetAt there is the JS mirror of twWetAt): the wet line climbs only a share of the tide,
+// with a soft top, and ground it never reaches is never wet (p14 review I-01: it went dark and glossy at every high water).
+// Sand right at the sea (under about 0.3 m) stays damp from the groundwater.
 export const WET = { value: new THREE.Vector4(1, 0, 0, 0) };
 const WET_UNI = { uWet: WET, uWetSun: SHARED.sunDir, uWetNight: SHARED.night };
+const gf = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 const WET_GLSL = `
 uniform vec4 uWet; uniform vec3 uWetSun; uniform float uWetNight;
 float twWetAt(float h) {
-  float hm = h - 0.38;                                              // wave run-up
-  float c = clamp(-hm / max(uWet.x, 0.3), -1.0, 1.0);
+  float sea = smoothstep(0.12, 0.8, 0.92 * (1.0 - smoothstep(${gf(WET_LOOK.seaDamp[0])}, ${gf(WET_LOOK.seaDamp[1])}, h)));   // damp right at the sea
+  float rv = max(uWet.x, 0.3) * ${gf(WET_LOOK.reach)};               // how high the wet line climbs
+  float hm = h - ${gf(WET_LOOK.runup)};                              // wave run-up
+  if (hm >= rv) return sea;                                          // never reached: dry
+  float c = clamp(-hm / rv, -1.0, 1.0);
   float pa = acos(c) * 0.15915494;                                   // covered for phase in [pa, 1 - pa]
   float p = uWet.y;
   float since = (p >= pa && p <= 1.0 - pa) ? 0.0 : (p < pa ? p + pa : p - (1.0 - pa));
-  float w = exp(-since * 12.42 / 3.6);
-  w = max(w, 0.92 * (1.0 - smoothstep(0.2, 0.9, h)));            // damp right at the sea
-  return smoothstep(0.12, 0.8, w);
+  return max(sea, smoothstep(0.12, 0.8, exp(-since * 12.42 / ${gf(WET_LOOK.dryH)})) * (1.0 - smoothstep(${gf(-WET_LOOK.edge)}, 0.0, hm - rv)));
 }`;
 // ---------- the shore from afar (Phase 8, shores) ----------
 // Seen from a few hundred metres and more, a beach a few metres wide and the surf on it are thinner than a pixel, and the
@@ -591,6 +595,74 @@ export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
   out[o] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.r))) * 255); out[o + 1] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.g))) * 255); out[o + 2] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.b))) * 255);
   out[o + 3] = Math.round(beach * 63) * 4 + Math.round(Math.min(1, surf) * 3);
 }
+// ---------- rock on steep ground and weathered high ground (p14 review I-04, I-19) ----------
+// The tiles are a smooth height field with one colour per vertex, so a fjord wall, a volcano's cone or a cliff band read as a
+// soft smear of colour. Here the ground shader draws rock where the ground is steep, in the manner of the cliff kit's faces
+// (cliff-kit.js strataMaterial, Puffin Stack): level beds a few metres deep with a dark line under each bed's lip, a light top
+// on each bed, joints that step from bed to bed, and a large blotch, all on the ground's own colour (dark on Emberpeak, grey in
+// the north, brown on Shearwater). Very steep turf gives way to bare rock. High grass (the downs, the tops) gets wind-burnt
+// and heathy patches and lichened rock outcrops, so a summit is not one flat colour. The shape of the ground does not change;
+// the fine marks fade out where a pixel covers more than they can hold.
+export const ROCK_LOOK = {
+  on: true,                 // false: tiles built from then on draw no rock detail (compile time; for before/after shots)
+  steep: [0.78, 0.62],      // the normal's up component: no rock at the first (slope 0.8), full at the second (slope 1.27)
+  bare: [0.62, 0.5],        // and turf gives way to bare rock between these (slope 1.27 to 1.73), up to `bareMax`
+  bareMax: 0.45,
+  bed: 2.6,                 // m: the depth of one bed
+  high: [18, 48],           // m above the sea: high grass weathers in between these
+};
+// the marks that run across the face (blocks, joints, streaks down the fall line) at u along the face, in bed k
+const ROCK_HEAD = () => !ROCK_LOOK.on ? '' : `
+float twRockU(float u, float y, float k, float f, float bh, float fine) {
+  float bu = u / 3.4 + bh * 7.0, t = 1.0;
+  t *= mix(1.0, 0.9 + 0.18 * fract(sin(floor(bu) * 78.233 + k * 12.9898) * 43758.5453), fine);   // blocks between the joints
+  float j = fract(bu);
+  t *= 1.0 - 0.32 * fine * (1.0 - smoothstep(0.0, 0.035, min(j, 1.0 - j))) * smoothstep(0.05, 0.3, f);   // the joint, a dark crack
+  t *= 0.8 + 0.28 * smoothstep(0.25, 0.75, twFsNoise(vec2(u * 0.075, y * 0.006 + 3.0)));            // dark streaks down the fall line
+  t *= 0.92 + 0.16 * twFsNoise(vec2(u, y * 1.6) * 0.09 + 13.0);                                     // a large blotch
+  return t;
+}`;
+const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : `
+        if (vTwWorld.y > -0.5) {
+          vec3 twRn = normalize(vTwNormal);
+          float twRk = 1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y);
+          float twGr = smoothstep(0.0, 0.06, diffuseColor.g - diffuseColor.r);                       // on turf
+          float twRl = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          if (twRk > 0.0) {
+            // very steep turf: the rock shows through (a dark grey brown of the turf's own brightness)
+            float twBare = twGr * ${gf(ROCK_LOOK.bareMax)} * (1.0 - smoothstep(${gf(ROCK_LOOK.bare[1])}, ${gf(ROCK_LOOK.bare[0])}, twRn.y));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(twRl) * vec3(0.95, 0.88, 0.78) * 0.62, twBare);
+            float twY = vTwWorld.y;
+            vec3 twW3 = fwidth(vTwWorld);
+            float twFw = max(twW3.y, max(twW3.x, twW3.z));                                               // metres one pixel covers
+            float twOff = 1.3 * sin(vTwWorld.x * 0.031 + vTwWorld.z * 0.017) + 0.8 * sin(vTwWorld.z * 0.043 - vTwWorld.x * 0.013) + 0.9 * twFsNoise(vTwWorld.xz * 0.05);
+            float twQ = (twY + twOff) / ${gf(ROCK_LOOK.bed)}, twK = floor(twQ), twF = fract(twQ);
+            float twBh = fract(sin(twK * 12.9898 + 4.1) * 43758.5453);
+            float twBeds = 1.0 - smoothstep(0.5, 1.4, twFw);                                            // beds fade out far off
+            float twFine = 1.0 - smoothstep(0.12, 0.45, twFw);                                          // ledges and joints sooner
+            float twTone = mix(1.0, 0.86 + 0.24 * twBh, twBeds);                                        // each bed its own tone
+            twTone *= 1.0 - 0.24 * twFine * smoothstep(0.84, 0.95, twF) * (1.0 - smoothstep(0.97, 1.0, twF));   // the shadow under each bed's lip
+            twTone *= 1.0 + 0.1 * twFine * (1.0 - smoothstep(0.0, 0.08, twF));                          // the lit top of the bed below
+            float twMq = (twY + twOff * 2.0) / ${gf(ROCK_LOOK.bed * 3.6)};                              // thick bands that hold from afar
+            twTone *= 0.92 + 0.16 * fract(sin(floor(twMq) * 39.17 + 2.3) * 43758.5453);
+            // across the face: along x on a face that looks along x, along z on one that looks along z, blended between
+            float twWx = smoothstep(0.3, 0.7, twRn.x * twRn.x / max(twRn.x * twRn.x + twRn.z * twRn.z, 1e-4));
+            twTone *= mix(twRockU(vTwWorld.x, twY, twK, twF, twBh, twFine), twRockU(vTwWorld.z, twY, twK, twF, twBh, twFine), twWx);
+            diffuseColor.rgb *= mix(1.0, twTone, twRk);
+          }
+          float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRk) * (1.0 - smoothstep(0.5, 0.62, twRl));   // not on snow
+          if (twHiH > 0.0) {
+            float twN1 = twFsNoise(vTwWorld.xz * 0.045 + 31.0), twN2 = twFsNoise(vTwWorld.xz * 0.17 + 5.0), twN3 = twFsNoise(vTwWorld.xz * 0.6 + 2.0);
+            diffuseColor.rgb *= 1.0 + twHiH * (0.2 * (twN1 - 0.5) + 0.12 * (twN3 - 0.5));               // the ground is never one flat colour up here
+            float twHi = twHiH * twGr;                                                                    // on the turf:
+            vec3 twStraw = vec3(twRl) * vec3(1.25, 1.12, 0.6), twHeath = diffuseColor.rgb * vec3(0.8, 0.7, 0.78);
+            diffuseColor.rgb = mix(diffuseColor.rgb, twStraw, twHi * 0.5 * smoothstep(0.5, 0.62, twN1 * 0.65 + twN2 * 0.35));          // wind-burnt patches
+            diffuseColor.rgb = mix(diffuseColor.rgb, twHeath, twHi * 0.6 * smoothstep(0.52, 0.64, (1.0 - twN1) * 0.6 + twN2 * 0.4));   // heath
+            float twOut = smoothstep(0.62, 0.66, twN1 * 0.45 + twN2 * 0.4 + twN3 * 0.15 + 0.6 * (1.0 - twRn.y));   // lichened outcrops, more where it slopes
+            vec3 twStone = vec3(0.42, 0.41, 0.38) * (0.8 + 0.4 * twN3) + vec3(0.14, 0.11, 0.02) * smoothstep(0.58, 0.7, twN3);
+            diffuseColor.rgb = mix(diffuseColor.rgb, twStone, twHi * twOut);
+          }
+        }`;
 // Once per material: world.js makes a fresh set of tiles on the one terrain material at every region switch (setRegion), and
 // a second patch would declare vTwShoreK, twWetK and the rest twice. The program cache key does not change with the patch, so
 // that only showed when a region was entered before the home ground's program was built (index.html?region=coral).
@@ -606,14 +678,14 @@ function patchWetSand(material) {
       .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD + ROCK_HEAD())
+      .replace('#include <color_fragment>', `#include <color_fragment>${ROCK_FRAG()}
         float twWetK = 0.0;
         if (uWet.z > 0.0) {
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
           twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
           float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          vec3 twDamp = mix(vec3(twLum), diffuseColor.rgb, 0.8) * vec3(0.40, 0.42, 0.46);   // darker and cooler than dry sand, not more orange
+          vec3 twDamp = max(mix(vec3(twLum), diffuseColor.rgb, 1.12), 0.0) * vec3(${WET_LOOK.damp.map(gf).join(', ')});   // darker and a touch richer, not grey (I-07)
           diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
         }
         ${FAR_SHORE_FRAG}`)
