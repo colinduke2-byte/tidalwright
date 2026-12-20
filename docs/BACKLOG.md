@@ -4315,3 +4315,30 @@ Plant layers for the islands that had none and denser interiors where the review
   would be mistaken for the story's cairns); a lichen crust sunk 12 to 17 cm on rough rim ground in under 1% of places.
 - Owed on Colin's PC: the plants popping in or out at their farD from the boat; the plateau's scoured crests in the game's light;
   Ravenhithe's and Brightwater's frame time.
+
+## Phase 14: shops group A, the fish market and the bag (wip/p14-shopsA)
+- shop-ui.js (new, shared with groups B and C): `priceCell` and `buyButton` (a price you cannot pay is dim with "You need N
+  more" and the button disabled), `createConfirm` (BIG_BUY = 500 coins: the first press turns the button into "Confirm: N
+  coins"), `sellRow` and `leastFreshFirst`, `keepScroll`, `tabStep`/`stepId`/`walkButtons`/`focusFirst` (keys), and
+  `decorateBuys` (the same Buy rule on a tab another module writes). Words in shop-text.js. tests/market/shop-ui-node.mjs.
+- SH-03: the market's tabs sit in five groups (market-tabs-rules.js `GROUP_TABS`, `grouped`): Sell, Fishing, Diving, Boat,
+  More, a row of groups over the group's own tabs (at most five). The old Upgrades tab is split: Rod and bag (Fishing) and
+  Sails and hold (Boat, a new tab id `sailhold`, stage 1 or owned); the spear and the fins are sold only in Spear gear and
+  Dive gear now. "Lamp oil" shows as "Lighthouse oil" (label override in shop-text.js; lighthouse.js untouched). 19 tabs.
+- SH-05: "Sell all the fish" leaves finds and treasure (own rows under a heading) and fish a taken poster or a job is waiting
+  for (`wantedFor` in market.js reads g.cook.orders.act and g.town.m.act; the row is tagged). The confirm says what it keeps.
+  Undo for 10 s after a bulk sale puts back the catch, the coins, stats and the Key's supply and reputation (g.cook.mk/sold/rep
+  .home); refused once the coins are spent; any other action ends it.
+- SH-06, SH-04: the market's own rows use buyButton; other modules' tabs get `decorateBuys` after each draw.
+- SH-08: the list keeps its scroll after a click (a new tab starts at the top). SH-12: [ and ] or Page Up/Down change tab,
+  arrows walk the buttons, the current tab is focused on opening. SH-18: the Price list shows the fish you have caught (Show
+  all), best paid first, today's change in words, the formula in the row's title. SH-24: "N% off, the market has plenty".
+  SH-26: the title follows the group. SH-28: a bad note is red on every tab.
+- SH-09 (inventory-ui.js): each row shows what the Key pays today (`__tw.market.price`, "–" when not bought); the summary
+  says what the bag or hold is worth; sort by Caught, Value, Weight, Freshness or Kind (the hold opens by kind with a line per
+  species); a find is "Throw away" and its worth is said before it goes.
+- Tests: tests/market/shops-browser.mjs (browser), sell-rules-node.mjs, shop-ui-node.mjs, tabs-node.mjs (19 tabs, groups).
+  Tests that click a market tab now click its group first; e-loop and world loop press sell-all by its action.
+- Not done: SH-13 (should the Key market pause the clock like the other shops? the player's call); SH-10 (prices, the
+  player's call); the bag's Pantry tab still lists counts only; the villagers' "have" requests are not tagged (they are beach
+  finds in the pocket, not bag items); a livewell fish is not held back unless a job asks for its species.
