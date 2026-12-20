@@ -7,6 +7,7 @@ import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left
 import { makeGroundPainter } from '../ground-paint.js';
 import { dressForest } from '../mangroves.js';
 import { palmSize } from '../veg-kit.js';
+import { farMarks, markAir } from '../farmarks.js';   // Phase 14 (I-06): what shows of it from afar
 
 // channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep. Phase 9 (isles): they
 // were straight lines between a few points, so the islets read as city blocks from the air; now each winds through more points
@@ -212,5 +213,8 @@ export function* build(I, ctx) {
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 360, 10));
   // the far fringe: S.farFur (shore.js) puts low dark mangrove crowns in groves along the islets, thickest at the rim
-  return S.runToEnd(S.farIsland(I, shp, { lines: [], furLines: lines, fur: { kind: 'mangrove', count: 650, rim: 0.9 } }));
+  // I-06: the crowns in the landmark air, and the damp haze lying pale along the islets (farmarks.js); no surf in these sheltered channels
+  const marks = farMarks(I, shp.height, { coast: lines, band: { h: 5, color: '#e9efe2', alpha: 0.5 } });
+  const g = S.runToEnd(S.farIsland(I, shp, { lines: [], furLines: lines, fur: { kind: 'mangrove', count: 650, rim: 0.9 }, extra: marks ? [marks] : [] }));
+  markAir(g); return g;
 }

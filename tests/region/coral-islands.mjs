@@ -149,7 +149,8 @@ const hs = HI.shape(ISLE), HH = hs.height, HP = hs.plan, Q1 = ISLE.r * 1.6;
 // ---- 4. build both headless, through the frame ledger ----------------------------------------------------------------------
 // the materials the home islands already draw: the kit's shared set, and the far surf (a module singleton) from a home far build
 const shared = new Set(Object.values(shore.mats()));
-{ const KR = await import('../../islands/kelprock.js'), A = await import('../../atlas.js'), I = A.ISLANDS.find((q) => q.kind === 'kelprock');
+// (and, since Phase 14 I-06, Palm Ring's far build: the landmark air of farmarks.js, which every low island's far version draws)
+for (const kind of ['kelprock', 'atoll']) { const KR = await import(`../../islands/${kind}.js`), A = await import('../../atlas.js'), I = A.ISLANDS.find((q) => q.kind === kind);
   const f = KR.buildFar(I, {}); (f.group || f).traverse((o) => { if (o.material) for (const m of [].concat(o.material)) shared.add(m); }); }
 // world.js's island slice with tiles building (ms); the generators pace themselves at 3 ms (shore.js makePace, half ctx.budget.ms).
 // A step overruns its pace by what one unit of work costs (one scatter try, one contour row), so on this shared machine steps run

@@ -156,6 +156,7 @@ export async function homeWarm() {
     stand(leaf, { inst: true, icol: true, recv: true, cast: true, depth: leaf.userData.depth }, 'leaf-cast'),
     stand(makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'lagoon-grass' }), { inst: true }, 'lagoon-grass'),
     ...encounterWarm(),
+    ...(await import('./farmarks.js')).warmMarks(),   // the low islands' far landmarks (Phase 14 I-06): built on approach
     stand(makeToonMaterial({}), { inst: true, icol: true }, 'ruins-fish'),
     ...reefLifeWarm(),
     stand(makeToonMaterial({ vertexColors: true, key: 'folk-props' }), { inst: true }, 'folk-props'),

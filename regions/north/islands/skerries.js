@@ -20,9 +20,10 @@ import { cliffFaces, strataMaterial } from '../../../cliff-kit.js';
 import { seabed } from '../seabed.js';
 import { skerryPlan, GNEISS } from './plan.js';
 import { splitShores } from './fjordland.js';
+import { farMarks, markAir, warmMarks } from '../../../farmarks.js';   // Phase 14 (I-06): what shows of them from afar
 
 /** The stack's cliff faces share Longfjord's gneiss strata material (one program for the region). */
-export function warm() { return [strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot))]; }
+export function warm() { return [strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot)), ...warmMarks()]; }
 
 const smax = (a, b, k) => { const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (a - b) / k)); return b + (a - b) * h + k * h * (1 - h); };
 const REACH = 2.4;   // the shape stops this many radii from a rock's centre (it has eased onto the seabed from 2 radii)
@@ -189,5 +190,9 @@ function* farOnly(I) {
   b.add(new THREE.CylinderGeometry(R * 0.62, R * 0.95, st.top + 2, 9, 3), S.mat(st.x, st.top / 2 - 1, st.z), (v) => (v.y > st.top - 3 ? S.C('#5f8446') : v.y > 14 ? S.C('#a8a39b') : S.C('#646768')));
   const nd = st.needle; b.add(new THREE.CylinderGeometry(nd.r * 0.55, nd.r, nd.top, 6, 1), S.mat(nd.x, nd.top / 2 - 0.5, nd.z), (v) => (v.y > 6 ? S.C('#8f8a84') : S.C('#55585a')));
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-stack'; m.updateMatrix(); m.matrixAutoUpdate = false;
-  return yield* S.farIsland(I, shp, { lines, surfDs: 10, fur: false, extra: [m] });
+  // I-06: the seabirds over the stack, the surf breaking white on the rocks and their spray, the stack in the landmark air (farmarks.js)
+  const marks = farMarks(I, H, { coast: lines, band: { h: 4, color: '#e8ecee', alpha: 0.5 }, reef: lines, surf: { deep: -2.5, h: 1.5 },
+    birds: [{ x: st.x, z: st.z, y: st.top + 24, r: 80, n: 180, dy: 45, color: '#454b52' }, { x: nd.x, z: nd.z, y: nd.top + 16, r: 40, n: 50, dy: 20, color: '#4d535a' }] });
+  const g = yield* S.farIsland(I, shp, { lines, surfDs: 10, fur: false, extra: [m, ...(marks ? [marks] : [])] });
+  markAir(g, ['far-stack']); return g;
 }

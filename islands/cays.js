@@ -7,6 +7,7 @@ import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { buildKeeper, farKeeper } from '../islands-extra/keeper.js';
+import { farMarks, farTower, markAir } from '../farmarks.js';   // Phase 14 (I-06): what shows of it from afar
 
 const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
 // lighthouse.js (agent X) sets hooks.tower = true when it is imported: it then draws the climbable tower itself, so the ruin
@@ -231,5 +232,10 @@ function* farOnly(I) {
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
   const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
   const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
-  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] });
+  // I-06: the light (lighthouse.js draws its own far tower; this one, a little wider, stands over it in the landmark air), the
+  // palms, the surf on the seaward beaches and a pale band along each cay (farmarks.js)
+  const marks = farMarks(I, shp.height, { coast: lines, band: { h: 3.5, color: '#f7f1de' }, reef: lines, surf: { deep: -1.5, h: 0.9 } });   // the shore break (the bar between the cays is too shallow for it)
+  const tower = hooks.tower ? farTower(lx, site.y + 0.3, lz, { scale: 1.05 }) : farLighthouse(lx, site.y, lz);
+  const g = yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, tower, ...(marks ? [marks] : [])] });
+  markAir(g, ['far-props', 'far-lighthouse']); return g;
 }

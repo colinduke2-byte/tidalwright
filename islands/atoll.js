@@ -5,6 +5,7 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry } from './common.js'
 import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
+import { farMarks, markAir } from '../farmarks.js';   // Phase 14 (I-06): what shows of it from afar
 
 export const DOCK_LAT = 3.1;   // m of water alongside the dock head at the lowest spring tide (Phase 9: was 1.5)
 const outer = profile([[0, -0.55], [6, -2.6], [20, -9], [55, -19], [120, -30], [230, -44]]);
@@ -189,5 +190,9 @@ function* farOnly(I) {
     const th = s.th + (k * s.len * 0.3) / s.R, x = I.x + Math.sin(th) * s.R, z = I.z + Math.cos(th) * s.R, y = H(x, z);
     if (y > 0.8) palms.push({ x: x + k * 2, z, y, s: 0.9 + 0.2 * Math.abs(k % 2) });
   }
-  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm')] });
+  // I-06: the palm crowns, the surf on the outer reef and a pale band along the islets, in the landmark air (farmarks.js)
+  const { lines: reef } = yield* S.traceLines(H, I, 560, 12, undefined, -1.0);
+  const marks = farMarks(I, H, { coast: lines, band: { h: 4, color: '#f6efdc' }, reef, surf: { deep: -12 } });
+  const g = yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm'), ...(marks ? [marks] : [])] });
+  markAir(g); return g;
 }

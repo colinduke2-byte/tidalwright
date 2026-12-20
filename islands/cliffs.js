@@ -12,6 +12,7 @@ export const LAND = { strata: { bands: ['#ebe8de', '#e3dfd3', '#eeebe2', '#dcd7c
 import { cliffFaces } from '../cliff-kit.js';
 import { rockTint } from '../rock-kit.js';
 import { makeGroundPainter } from '../ground-paint.js';
+import { farMarks, markAir } from '../farmarks.js';   // Phase 14 (I-06): what shows of it from afar
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
 import { keepClear } from '../town-plan.js';   // the layout wave (W1): the town's ground, kept clear of scatter
 
@@ -279,6 +280,12 @@ function* farOnly(I) {
   const extra = [m, ...gullFar(I, S, shp)]; if (cf) { cf.castShadow = false; cf.name = 'far-cliffs'; extra.push(cf); }
   // Phase 14 (islandsC, I-11): as many far trees as the near island grows (about 80 wind-bent trees and 20 gumbo-limbo and sea grape
   // in the combes), not the default 716 that put a dark wood along the whole cliff top and vanished when the island loaded
-  return yield* S.farIsland(I, shp, { lines, surfDs: 18, extra, fur: { count: FAR_TREES } });
+  // I-06: the gulls over the tallest stack, the surf at the foot of the chalk and its spray, the stacks and the trees in the landmark air
+  const top = P.stacks.reduce((a, k) => (!a || k.h > a.h ? k : a), null);
+  const marks = farMarks(I, H, { coast: lines, band: { h: 7, color: '#f4f4ee', alpha: 0.5 }, reef: lines, surf: { deep: -3, h: 1.4 },
+    birds: top ? [{ x: top.x, z: top.z, y: top.h + 22, r: 70, n: 140, dy: 40, color: '#4a4f55' }] : null });
+  if (marks) extra.push(marks);
+  const g = yield* S.farIsland(I, shp, { lines, surfDs: 18, extra, fur: { count: FAR_TREES } });
+  markAir(g, ['far-fur', 'far-stacks']); return g;
 }
 export const FAR_TREES = 100;

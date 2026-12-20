@@ -643,6 +643,17 @@ export function createWorld(scene, opts = {}) {
   }
   tiles.prime(spawn);
 
+  // Phase 14 (I-06): the Key's far version (islands/home.js buildFar: its palms, surf and band in the landmark air), made once the
+  // focus is 1 km off and shown, as the other islands' are, past the range where a near island takes over (LOAD_AT + 100)
+  const homeI = ISLANDS.find((I) => I.kind === 'home');
+  const homeFar = (home) => {
+    const de = homeI ? Math.hypot(_focus.x - homeI.x, _focus.z - homeI.z) - homeI.r : 0;
+    if (islands.homeFar === undefined && home && de > 1000 && kinds.home && typeof kinds.home.buildFar === 'function') {
+      try { islands.homeFar = kinds.home.buildFar(homeI, { ...islands.ctx(homeI), palms: spots.palms }) || null; if (islands.homeFar) islands.group.add(islands.homeFar); }
+      catch (e) { console.warn(`Island ${homeI.id}: buildFar failed (${e.message})`); islands.homeFar = null; }
+    }
+    if (islands.homeFar) islands.homeFar.visible = home && de > LOAD_AT + 100;
+  };
   let lastT = 0, sunSet = false;
   // performance: everything of the home island except its terrain (props, reef, scenery, wreck, shore dressing) is hidden
   // once the focus is further away than the haze reaches by day (about 3 km: it is fully faded there, so nothing changes)
@@ -674,7 +685,8 @@ export function createWorld(scene, opts = {}) {
       // share what is left, as with the old FRAME_WORK.
       tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
       islands.update(dt, t, _focus);
-      if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
+      if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);
+      homeFar(home);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },

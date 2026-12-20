@@ -22,7 +22,8 @@ import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
 import { STORY } from '../story.js';
-import { prepareVillage, dressVillage, villageFar, villageClear, villageGround, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
+import { prepareVillage, dressVillage, villageFar, villageClear, villageGround, setShape } from '../village.js';
+import { farMarks, markAir, warmMarks } from '../../../farmarks.js';   // Phase 14 (I-06): what shows of it from afar   // Brightwater (task 2.3): its dressing hooks
 
 export { WIND, GATE, ringPlan as plan } from './plan.js';
 
@@ -203,6 +204,8 @@ export function* build(I, ctx) {
 /** Far version: the surf on the reef crest all round (open at the Gate), the motu's own surf and palm groves. The streamed
  *  terrain tiles draw the land and the reef. Cheap: three coarse traces of the motu and a crest line from the plan. */
 export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
+/** The programs the far version adds to the shore kit's (the region's warm list): the landmark air (farmarks.js). */
+export function warm() { return warmMarks(); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, P = shp.plan, motuLines = [], fur = [];
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 8); motuLines.push(...r.lines); }
@@ -221,5 +224,9 @@ function* farOnly(I) {
   }
   { const GI = P.gateIslet, f = S.farFur({ id: `${I.id}-gate`, x: GI.x, z: GI.z, r: GI.r, seed: (I.seed || 1) * 7 + 9 }, shp, { kind: 'palm', count: 7, lines: motuLines, rim: 0.3 }); if (f) fur.push(f); }   // the Gate's palm islet
   const vf = villageFar(I, H); if (vf) fur.push(vf);   // Brightwater's far model (task 2.3)
-  return yield* S.farIsland(I, shp, { lines, surfDs: 14, fur: false, extra: fur });
+  // I-06: the motus' palms in the landmark air, a comber standing along the crest and a pale band along each motu (farmarks.js)
+  const marks = farMarks(I, H, { coast: motuLines, band: { h: 4, color: '#f6efdc' }, reef: [lines[lines.length - 1]], surf: { deep: -8 } });
+  if (marks) fur.push(marks);
+  const far = yield* S.farIsland(I, shp, { lines, surfDs: 14, fur: false, extra: fur });
+  markAir(far); return far;
 }

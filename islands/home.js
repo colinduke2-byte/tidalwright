@@ -7,6 +7,7 @@ import { TAU, sm } from './common.js';
 import * as S from '../shore.js';
 import { seaBias, HOME_CLEAR } from '../veg-kit.js';
 import * as KEY from '../keyplan.js';
+import { farMarks, markAir } from '../farmarks.js';   // Phase 14 (I-06): what shows of the Key from afar
 
 export function* build(I, ctx) {
   const H = ctx.groundAt;
@@ -48,4 +49,17 @@ export function* build(I, ctx) {
     : { key: rng() < 0.65 ? 'shrubA' : 'dunegrass', ry: rng() * TAU, s: 0.55 + rng() * 0.8 }), K.pace, { bias: (x, z) => 0.2 + 0.8 * seaBias(I, H, x, z) });
   yield 'land';
   return yield* S.finishIsland(K, null);
+}
+
+/** Phase 14 (I-06): the Key from afar. world.js builds it once you sail away and shows it past the range where the near island takes
+ *  over: the Key's own palms (ctx.palms, world.js's list) in the landmark air, the surf at the reef's edge and a pale band along the
+ *  beach (farmarks.js). */
+export function buildFar(I, ctx) {
+  // (the Key has no reef crest awash: its shelf drops from 3 to 20 m deep 100 to 250 m out, so the surf is the shore break on its beaches;
+  // no far-surf ring either, the near swash stays drawn out to 3 km)
+  const H = ctx.groundAt, { lines } = S.runToEnd(S.traceLines(H, I, 120, 4));
+  const palms = (ctx.palms || []).map(([x, z]) => ({ x, z, y: H(x, z), s: 1.5 }));
+  const marks = farMarks(I, H, { coast: lines, band: { h: 4, color: '#f6efdc' }, reef: lines, surf: { deep: -2, h: 0.9 } });
+  const g = S.runToEnd(S.farIsland(I, { height: H }, { fur: false, extra: [...(palms.length ? [S.farProps(palms, 'palm')] : []), ...(marks ? [marks] : [])] }));
+  markAir(g); return g;
 }
