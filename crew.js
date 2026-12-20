@@ -991,7 +991,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     get local() { return { x: my.lx, z: my.lz }; },
     deckY, constrain,
     /** Stand on deck at (lx, lz) in boat space, facing forward (coming up from the cabin, cabins.js). */
-    standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); if (mode !== 'solo' && boat.carries) { my.seat = 'deck'; ask('deck'); } },   // (task 3.3: a boat with a limit gives a place first)
+    // (player.placed counts these placements: camera.js keeps its plain view blend for them, the STAND_UP ease is for standing up)
+    standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); player.placed = (player.placed | 0) + 1; standUp(p.x, p.z); if (mode !== 'solo' && boat.carries) { my.seat = 'deck'; ask('deck'); } },   // (task 3.3: a boat with a limit gives a place first)
     get carries() { return boat.carries || null; },
     debug: { my, G, P, buf, snap, rigs, claim, release, aboardCount, noRoomFor, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
   };

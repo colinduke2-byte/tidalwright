@@ -4161,7 +4161,10 @@ Measured first in node (tests/move/probe.mjs, tests/move/node-rig.mjs), then fix
 - Wading out of your depth: the 9 cm pelvis step at the switch is gone (player.js WADE_CARRY eases the seabed lift and the
   feet's drop out over 0.16 s); beachIn pelvis jerk 0.082 to 0.022. Jumps and falls in are unchanged.
 - Standing up from the helm: camera.js STAND_UP (footMix rate 1.2, a smootherstep); jerk 0.214 to 0.076, top speed 150 to
-  80 m/s, settled in 1.9 s (1.5 before). Sitting down unchanged.
+  80 m/s, settled in 1.9 s (1.5 before). Sitting down unchanged. Being put on deck from the helm (crew.standAt: a load, the
+  cabin, mooring, tests) keeps the plain blend (wip/p14-gatefix: player.placed), so tests/cam/freelook.mjs's deck views match
+  camera.js at d029604 bit for bit again (they were 0.193 and 0.049 off, and the ashore views after them 8.8e-7 and 2.6e-13
+  from the deck views' leftover look height easing out).
 - Over the rail with Space: the hips no longer drop as the crouch's blend ends (character.js BLEND_RAMP; smack 0.092 to 0.013);
   off the sloop's rail the fall speed is carried into the water (0.195 to 0.144).
 - A friend's copy climbs a ladder rung by rung: the presence carries the rung phase (remote-players.js `a.rp`); old clients
