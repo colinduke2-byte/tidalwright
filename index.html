@@ -98,7 +98,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
 import { createWorld } from './world.js';
-import { frameBudget, hookShadowPass } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
+import { frameBudget, hookShadowPass, updateShownMatrices, shownMatrices, createFrameGrant } from './lod.js';   // the frame's one build ledger: every time-sliced builder takes from it
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
 import { createCatchLog } from './catch.js';
@@ -119,7 +119,7 @@ import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
 import { UI_PX } from './ui-style.js';
-import { prewarmGame, prewarmWanted, createWarmer, homeWarm } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
+import { prewarmGame, portraitWarm, prewarmWanted, createWarmer, homeWarm } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
@@ -337,7 +337,8 @@ const farShadow = createFarShadow({ renderer, sun, land, ocean });
 const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hemi });
 // The scene's matrices are brought up to date once here for the whole frame: the mirror (and the main pass, when told: post.render's
 // third argument) then draw without three walking the graph again. Nothing moves between prepass() and post.render().
-const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { scene.updateMatrixWorld(); farShadow.update(focus, force); mirror.render(true); } };
+// The update skips hidden subtrees (lod.js updateShownMatrices, perf review 2 P2-01 a; shownMatrices.skip = false is the old one).
+const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { updateShownMatrices(scene); farShadow.update(focus, force); mirror.render(true); } };
 settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
@@ -1053,11 +1054,12 @@ function updateUI(dt) {
     cam.shipCam = SHIP_RIG[yard.shown?.tier | 0]?.shipCam || null; }   // a ship's own helm view (her sails and yards in the frame); null on every other boat
 }
 
+const frameGrant = createFrameGrant();   // lod.js (perf review 2, P2-04): the ledger's grant follows the smoothed frame time
 function frame(now) {
   bench.sample(now);   // bench.js: first launch only
   if (settings.skipFrame(now)) { requestAnimationFrame(frame); return; }   // settings.js: the frame limiter
-  const dt = Math.max(0, Math.min((now - last) / 1000, 1 / 20)); last = now;
-  frameBudget.begin(6);   // lod.js: 6 ms of building this frame, shared by world.js, the town, the reefs, the map and the rest
+  const frameMs = now - last, dt = Math.max(0, Math.min(frameMs / 1000, 1 / 20)); last = now;
+  frameBudget.begin(frameGrant(frameMs));   // lod.js: 6 ms of building this frame at 60 Hz and slower (less on a faster screen: createFrameGrant), shared by world.js, the town, the reefs, the map and the rest
   if (!window.__tw?.freeze) step(dt);   // tests set __tw.freeze to drive the sim only through advance()
   updateUI(dt);
   settings.update(dt);
@@ -1083,7 +1085,7 @@ function frame(now) {
 }
 // the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1
 if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before the prewarm: it draws hidden things once, which links them
-if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, warm: homeWarm, extra: [() => town.warm(renderer, camera), () => land.warm(renderer, camera), () => farShadow.warm(), () => renderer.compile(damage.warm(), camera, scene)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
+if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, warm: homeWarm, extra: [() => town.warm(renderer, camera), () => land.warm(renderer, camera), () => farShadow.warm(), () => renderer.compile(damage.warm(), camera, scene), () => portraitWarm(renderer)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) { frameBudget.begin(6); step(h); } updateUI(1); }
@@ -1095,7 +1097,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, cold, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, frameBudget, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
+  town, barks, frameBudget, frameGrant, shownMatrices, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
   feel, regionLoader, tierId: (rec) => (BOAT_TIERS[rec?.tier | 0] ?? BOAT_TIERS[0]).id, pauseHolders: () => pauseHolders(state), get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

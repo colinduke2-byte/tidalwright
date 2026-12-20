@@ -43,5 +43,24 @@ ok('the twin links no program of its own (the same program cache keys)', twin.pr
   ok('and the same shader hook and cache key', t.onBeforeCompile === m.onBeforeCompile && t.customProgramCacheKey() === m.customProgramCacheKey());
   ok('one twin per material and kind', twinMaterial(m, 'instanced') === t && twinMaterial(m, 'plain') !== t);
 }
+// perf review 2 (P2-09): the shore kit's solid and solid2 have a twin per kind of the kit's own users, each made right after its
+// material (so the draw order against every other material holds); the kit's coloured instanced sets take the 'icol' twin
+// (and their far look-alikes too), its plain props the 'plain' twin of solid; the drawn result uses the same program.
+{
+  const S = await import('../../shore.js'), M = S.mats();
+  const pl = twinMaterial(M.solid, 'plain'), ic = twinMaterial(M.solid, 'icol'), pl2 = twinMaterial(M.solid2, 'plain'), ic2 = twinMaterial(M.solid2, 'icol');
+  ok('shore kit: twins made right after their materials (ids in a row: solid, its twins, solid2, its twins)', pl.id === M.solid.id + 1 && ic.id === M.solid.id + 2 && M.solid2.id === M.solid.id + 3 && pl2.id === M.solid2.id + 1 && ic2.id === M.solid2.id + 2,
+    [M.solid, pl, ic, M.solid2, pl2, ic2].map((m) => m.id).join(','));
+  ok('shore kit: the twins keep their material\'s hook and cache key', [[M.solid, pl], [M.solid, ic], [M.solid2, pl2], [M.solid2, ic2]].every(([m, t]) => t.onBeforeCompile === m.onBeforeCompile && t.customProgramCacheKey() === m.customProgramCacheKey() && t.side === m.side));
+  const sc = new S.Scatter(), g = new THREE.Group();
+  for (let i = 0; i < 30; i++) { sc.add('shell', i, 0, i * 0.5); sc.add('seaweed', i, 0, -i * 0.5); sc.add('rockA', -i, 0, i); }
+  sc.finish(g);
+  const byName = (n) => g.children.find((o) => o.name === n);
+  const shell = byName('isle-shell'), weed = byName('isle-seaweed'), rock = byName('isle-rockA');
+  ok('shore kit: coloured instanced sets of solid and solid2 draw with the icol twins', shell && weed && shell.material === ic && weed.material === ic2 && !!shell.instanceColor && !!weed.instanceColor);
+  ok('shore kit: sets of the other materials are left as they were', rock && rock.material === M[S.libGeo('rockA').mat]);
+  const src = (await import('fs')).readFileSync(new URL('../../shore.js', import.meta.url), 'utf8');
+  ok('shore kit: its plain meshes of solid take the plain twin', ['far-land', 'far-fur', 'far-props', 'isle-props'].every((n) => new RegExp(`Mesh\\([^;]*solidPlain\\(\\)\\);[^\\n]*name = '${n}'`).test(src)) && !/new THREE\.Mesh\([^)]*mats\(\)\.solid\)/.test(src));
+}
 console.log(fails ? `${fails} check(s) failed` : 'twin material: all checks pass');
 process.exit(fails ? 1 : 0);

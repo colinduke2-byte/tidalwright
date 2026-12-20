@@ -129,13 +129,21 @@ const SWAY_VS = `#include <begin_vertex>
   #endif
   transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
   transformed.z += cos(twPh * 0.9) * aSway * 0.5;`;
+/** solid's twin for the kit's own plain meshes (P2-09). */
+const solidPlain = () => twinMaterial(mats().solid, 'plain');
 export function mats() {
   if (MATS) return MATS;
   const solid = makeToonMaterial({ vertexColors: true, key: 'isle-solid' });
+  // perf review 2 (P2-09): solid and solid2 are drawn by plain meshes, instanced ones and instanced ones with their own colours,
+  // and three chose the program again at every switch between them in the draw list. The kit's own users get a twin per kind
+  // (shared.js twinMaterial: the very same program and uniforms): its plain meshes (far-land, far-fur, far-props, isle-props)
+  // and its coloured instanced sets (finishG, and lodSplit's far sets made from them). Each twin is made right after its
+  // material, so the draw order against every other material is kept; other modules' users keep the material itself.
+  twinMaterial(solid, 'plain'); twinMaterial(solid, 'icol');
   const solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-solid2' });
   // its twin for the traders' hulls and the town's boats and buoys (plain meshes; shared.js twinMaterial: no program switch in the
   // draw list). Made here, right after it, so its id follows solid2's and the draw order against every other material is kept.
-  twinMaterial(solid2, 'plain');
+  twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol');
   // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -527,7 +535,8 @@ export class Scatter {
     const M = mats(), col = new THREE.Color();
     for (const [key, l] of this.items) {
       if (pace.due()) { yield; pace.resume(); }
-      const e = libGeo(key), n = l.length / 13, im = new THREE.InstancedMesh(e.geo, matOverride?.[key] ?? M[e.mat], n);
+      const e = libGeo(key), n = l.length / 13, base = matOverride?.[key] ?? M[e.mat];
+      const im = new THREE.InstancedMesh(e.geo, base === M.solid || base === M.solid2 ? twinMaterial(base, 'icol') : base, n);   // (every set here has its own colours: P2-09)
       let minY = Infinity, maxS = 0;
       for (let i = 0; i < n; i++) {
         const o = i * 13, s = l[o + 4];
@@ -537,7 +546,7 @@ export class Scatter {
         im.setMatrixAt(i, _m4); im.setColorAt(i, col.setRGB(l[o + 10], l[o + 11], l[o + 12]));
       }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      if (im.material.userData.depth) im.customDepthMaterial = im.material.userData.depth;
+      if (base.userData.depth) im.customDepthMaterial = base.userData.depth;
       im.castShadow = e.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'isle-' + key;
       group.add(freezeMatrix(im)); this.meshes.push(im); this.tris += e.tris * n;
       // performance: low ground cover that is all on dry land (grass, stranded weed, shells, flowers) is not drawn while the
@@ -1003,7 +1012,7 @@ export function* farIsland(I, shape, opts = {}) {
   const cell = opts.cell ?? Math.max(10, I.r / 26), half = opts.half ?? I.r * 1.05;
   if (opts.land) { // the streamed terrain normally draws the land at every distance; only for pages without it
     const g = heightMesh(shape.height, shape.color, I.x, I.z, half, cell, -1.5, -2);
-    const m = new THREE.Mesh(g, mats().solid); m.name = 'far-land'; grp.add(freezeMatrix(m));
+    const m = new THREE.Mesh(g, solidPlain()); m.name = 'far-land'; grp.add(freezeMatrix(m));
     yield;
   }
   if (opts.lines) { // surf: a thin white ring just outside the waterline
@@ -1099,7 +1108,7 @@ export function farFur(I, shape, o = {}) {
     n++;
   }
   if (!b.tris) return null;
-  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-fur'; m.userData.trees = n; return freezeMatrix(m);
+  const m = new THREE.Mesh(b.geometry(), solidPlain()); m.name = 'far-fur'; m.userData.trees = n; return freezeMatrix(m);
 }
 const farTrunk = new THREE.ConeGeometry(1, 1, 4).translate(0, 0.5, 0), farCrownPalm = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI).translate(0, 0.35, 0);
 
@@ -1115,7 +1124,7 @@ export function farProps(points, kind = 'palm') {
       b.add(unitIco, mat(p.x, p.y + 3 * s, p.z, 0, p.x, 0, 2.2 * s, 1.6 * s, 2.2 * s), leaf2);
     }
   }
-  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-props'; return freezeMatrix(m);
+  const m = new THREE.Mesh(b.geometry(), solidPlain()); m.name = 'far-props'; return freezeMatrix(m);
 }
 
 /** Dispose every geometry under root that is not a shared library geometry. */
@@ -1196,7 +1205,7 @@ export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
-  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
+  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
   if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
   if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });
