@@ -4315,3 +4315,6 @@ Plant layers for the islands that had none and denser interiors where the review
   would be mistaken for the story's cairns); a lichen crust sunk 12 to 17 cm on rough rim ground in under 1% of places.
 - Owed on Colin's PC: the plants popping in or out at their farD from the boat; the plateau's scoured crests in the game's light;
   Ravenhithe's and Brightwater's frame time.
+
+## Ringwater near budget (p14 ringbudget)
+Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new ring, Brightwater and the plant layers together. Its surf ribbon (`S.swashMesh`) now steps 2.0 m along the shore instead of 1.6 m (`regions/coral/islands/ringatoll.js`): near group 243,976 triangles, 243,660 with the plants. Same-view screenshots (Brightwater, the Gate, a motu beach) show no change beyond foam-edge noise. Further headroom, if needed: the shared shell kit (24 triangles at 7 to 15 cm) and the seaweed kit.
