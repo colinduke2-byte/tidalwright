@@ -22,7 +22,7 @@ const CAYS = [ // along the bar (m), across, half-length, half-width, height
   // jetty stand by them) and so is the east cay (Stick lagoon is cut into it). The second is now a long low sand spit that tapers
   // west (taper), the fourth a high round cay under a palm grove; palms: how many palms each one carries.
   { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1, palms: 3 },
-  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 1, taper: 0.55 },
+  { u: -150, v: -2, a: 64, b: 15, h: 1.25, dune: 0.6, spit: 0, rock: 0, palms: 3, taper: 0.55 },
   { u: -2, v: 3, a: 62, b: 33, h: 2.4, dune: 2.6, spit: 0, rock: 1, palms: 7 },
   { u: 112, v: -8, a: 42, b: 28, h: 2.1, dune: 1.3, spit: 0, rock: -1, palms: 15, sp: { u: 118, v: -6, a: 38, b: 20, spit: 0.8 } },
   { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0, palms: 2 },
