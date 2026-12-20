@@ -452,7 +452,7 @@ function injectCss() {
   s.textContent = UI_SCALE_CSS + scalePx(`
 .twm-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.35 system-ui,sans-serif;color:#eaf7ff;
   padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-.twm-panel{box-sizing:border-box;width:min(640px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.9);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
+.twm-panel{box-sizing:border-box;width:min(640px,100%);height:min(640px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.9);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
 .twm-head{display:flex;align-items:center;gap:14px;padding:12px 14px;border-bottom:1px solid rgba(190,230,255,.12)}
 .twm-head>div:first-child{flex:1}.twm-head b{font-size:16px}.twm-head span{margin-left:10px;color:#a9cbe0;font-size:12.5px}
 .twm-money{color:#ffd27a;font-weight:600;font-size:15px}
