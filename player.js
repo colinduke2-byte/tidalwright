@@ -209,7 +209,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const _edge = new THREE.Vector3(), _edgeR = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _bq = new THREE.Quaternion(), _yq = new THREE.Quaternion(), _ye = new THREE.Euler(0, 0, 0, 'YXZ');
   // for presence (remote-players.js) and tests: what the body is doing beyond `mode`
-  const animState = { transit: null, toMode: null, u: 0, fromSeat: false, toSeat: false, grounded: true, knocked: 0, vy: 0, get clip() { return anim.state; } };
+  const animState = { transit: null, toMode: null, u: 0, fromSeat: false, toSeat: false, rungPh: null, grounded: true, knocked: 0, vy: 0, get clip() { return anim.state; } };
   const spearSt = { state: 'hand', pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), start: new THREE.Vector3(),
     t: 0, d: 0, range: 8, v0: 15, hit: null, lock: null, lockIndex: -1, fishMesh: null, fishScale: 1, prev: new THREE.Vector3(), inWater: false };
   const fishMeshes = new Map();
@@ -1573,6 +1573,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       }
     }
     animState.transit = T ? T.kind : null; animState.toMode = T ? T.toMode : null; animState.u = T ? AT.u : 0; animState.fromSeat = !!T && T.fromSeat; animState.toSeat = !!T && T.toSeat;
+    animState.rungPh = T && T.kind === 'ladder' ? AT.rungPh : null;   // (remote-players.js sends it: a friend's copy climbs rung by rung)
     animState.grounded = st.grounded; animState.knocked = st.knockT; animState.vy = st.vy;
     // lying on the bottom: how much, and the slope of the seabed along the body (seabed.js)
     BED.update(dt, st.yaw, position.x, position.y, position.z, m === 'dive', !T && hs < 0.8 && Math.abs(st.vy) < 0.6);
