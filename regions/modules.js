@@ -309,6 +309,7 @@ export const MODULES = {
   'regions/coral/seabed.js': ['global', 'the far coral chain\'s floor: the shelf, the Long Reef, the Blue Edge, the blend to the open floor'],
   'regions/coral/systems.js': ['global', 'the far coral chain\'s systems entry: installs the village, the village boats, the stall and canoe shed, and the reef stones, each in its own try; counts its calls'],
   'regions/coral/life.js': ['global', 'the far coral chain\'s life table: its species, Manta Rock\'s station, the lagoon turtles, the whale sharks, the reef shark patrol, the colony and life.critters (data)'],
+  'regions/coral/village-lights.js': ['global', 'Brightwater\'s lights at night (P14 S-02): lantern glow, lit doors and windows, the fire pit, far points, two shared lamp slots; drawn from village.js\'s plan'],
   'regions/coral/people.js': ['global', 'Brightwater\'s people: their days, barks and talk (data; village.js runs them)'],
   'regions/coral/trade.js': ['global', 'Brightwater\'s stall and canoe shed: the lines, the pure price rules and the system that opens them'],
   'regions/coral/recipes.js': ['global', 'the far coral chain\'s five dishes and their teachers (data; cooking.js REGION_RECIPES reads them)'],

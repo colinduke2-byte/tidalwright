@@ -22,6 +22,7 @@ import { TRADE } from './trade.js';
 import { RECIPES } from './recipes.js';
 import { DISCS } from './discs.js';
 import { STORY } from './story.js';
+import { lightsWarm } from './village-lights.js';
 
 // The island generators (task 1.2), the islands/ contract: shape, build, buildFar. A generator module may also export
 // warm() -> [materials]: the loader fetches the kinds before it asks for warm(), so their own materials join the list below.
@@ -82,6 +83,7 @@ export default {
     ...Object.values(mats()).filter((m) => m && m.isMaterial),
     ...Object.values(loaded).flatMap((m) => (typeof m.warm === 'function' ? m.warm() : [])),
     ...warmExtra(),
+    ...lightsWarm(),   // Brightwater's lights (P14 S-02): the glow, the fire's flame and the far points
     ...kitWarm({ boats: ['outrigger'], rigs: [{ ...PEOPLE[0].look, age: PEOPLE[0].age, kit: false }] }),   // the near outrigger and a village person's rig
   ],
 };
