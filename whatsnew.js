@@ -8,6 +8,20 @@ import { VERSION } from './beta-rules.js';
 
 export const NOTES = [
   {
+    version: '0.9.9-beta.1',
+    title: 'Closed beta 0.9.9',
+    lead: 'A build about feel: islands, towns, shops and boats, smoother all round.',
+    items: [
+      { head: "Sell fish anywhere", text: "Five islands have a fish counter, the village stalls take fish from other waters, and trader ships buy fresh fish at sea. Sell all the fish keeps back finds and fish wanted for jobs, and you can undo it." },
+      { head: "Shops", text: "The market's tabs sit in five groups. Big buys ask twice, a price you cannot pay says how much more you need, and you can try a paint on the boat before you buy it." },
+      { head: "Islands", text: "Steep ground shows rock ledges, the wet sand band follows the tide, and Gullhaven, the Skerries, Shearwater, Ringwater and the Lantern Cays are reshaped." },
+      { head: "Towns at night", text: "Ravenhithe, Brightwater and Gullhaven have lit windows and lanterns you can see from the water, and Ravenhithe has new houses, a real stall and stairs down its quay." },
+      { head: "Moving about", text: "Walking, swimming, climbing ladders and stepping ashore are smoother, and E steps you ashore at any quay." },
+      { head: "Spearfishing", text: "Red snapper can be speared." },
+      { head: "Faster", text: "Fewer stutters when you arrive somewhere new, and less work each frame." },
+    ],
+  },
+  {
     version: '0.9.8-beta.1',
     title: 'Closed beta 0.9.8',
     lead: 'A second far sea to sail to, with colder water than anywhere else. Here is what is in this build.',
