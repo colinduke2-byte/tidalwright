@@ -4379,3 +4379,24 @@ Plant layers for the islands that had none and denser interiors where the review
 
 ## Ringwater near budget (p14 ringbudget)
 Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new ring, Brightwater and the plant layers together. Its surf ribbon (`S.swashMesh`) now steps 2.0 m along the shore instead of 1.6 m (`regions/coral/islands/ringatoll.js`): near group 243,976 triangles, 243,660 with the plants. Same-view screenshots (Brightwater, the Gate, a motu beach) show no change beyond foam-edge noise. Further headroom, if needed: the shared shell kit (24 triangles at 7 to 15 cm) and the seaweed kit.
+
+## Phase 14: ground shading, wet sand and rock (wip/p14-islandsA, group A of the islands review)
+- I-01: the wet sand no longer turns every bare surface dark and glossy after each high water. `wetAt` (tide-wet.js) and its
+  shader twin `twWetAt` (terrain.js) used to clamp ground the tide never reaches to "covered at exactly high water", so a
+  hillside at 500 m was just-uncovered at every high tide and dried over three hours. Ground above the wet line is now dry
+  (only the groundwater damp right at the sea remains). Pinned in tests/shore/wet-sand.mjs (node) and a row in tests/shore/tide.mjs.
+- I-07: the real wet band is narrower, lighter and warmer. The sea does not rise with the tide, so the wet line climbs only
+  `WET_LOOK.reach` (0.6) of the amplitude (about 0.9 m at springs, 0.55 m at neaps) with a soft 25 cm top, dries in 1.6 h
+  (was 3.6 h), the groundwater damp stops at about 0.3 m (was 0.9 m), and the damp factor is (0.7, 0.66, 0.6) on the sand's own
+  hue (was a grey (0.40, 0.42, 0.46)). All numbers are one table, tide-wet.js `WET_LOOK`; the shader is built from it.
+  tests/shore/tide.mjs: the "beach up to about 1 m is wet at high water" row now reads "up to about half a metre", with a new
+  row that 0.9 m stays dry; that is the design change, not a weakened check.
+- I-04: steep ground draws rock (terrain.js `ROCK_LOOK`, `ROCK_FRAG`): from a slope of about 0.8, full at 1.27, level beds 2.6 m
+  deep with a dark line under each lip and a lit top, blocks and joints that step from bed to bed, thick bands and dark streaks
+  down the fall line that hold from afar, all on the ground's own colour; very steep turf gives way to dark bare rock (up to 60%).
+  Marks run along x or z by which way the face looks (a face-aligned coordinate from the normal times world x z was a
+  per-pixel smear). Fine marks fade out by the pixel's footprint. The ground's shape is untouched.
+- I-19 (colouring part): grass above 18 m (full at 48 m) gets wind-burnt and heathy patches and lichened grey outcrops (more
+  where it slopes); bare high ground gets a large tone mottle. Snow (bright ground) is left alone.
+- Not done here: cliff kit panels on the walls (the shader route was taken), scree fans, summit markers (cairns and the like
+  are prop placements in each island's build, other groups' files), the dot grid on the fjord wall (a vertex colour pattern).

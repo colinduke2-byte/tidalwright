@@ -417,6 +417,7 @@ and village browser tests, the squares test and every node test below are run by
 | `tests/voyage/chart.mjs` | node | as before | The open-sea table now has eight kinds. |
 | `tests/cook/coral-cook-node.mjs` | node | a few seconds | The five dishes, villagers teaching them, the three discs reachable, the home ten discs and the home recipes unchanged. |
 | `tests/shore/far-shore.mjs` | node | as before | Also: three sets of terrain tiles on one material patch the ground shader once. |
+| `tests/shore/wet-sand.mjs` | node | a second | Wet sand (tide-wet.js `wetAt`, terrain.js `twWetAt`): ground the tide never reaches is never wet; the band is narrow (about 0.9 m at spring high water, 0.3 m at low), dries from the top only as the tide falls, has a soft top; the shader is built from `WET_LOOK`; rock on steep ground (`ROCK_LOOK`) is on. |
 | `tests/caves/fit.mjs`, `tests/ship/small-clip-node.mjs`, `tests/ship/clip.mjs` | node and browser | as before | The outrigger fits White arch and Shell passage; her booms, platform and stern light stay above the sea and her float lies in the water at rest; she is in the clip tiers. `tests/fleet/outrigger-shots.mjs <dir> [views]` takes her pictures from every side (not a pass or fail test). |
 
 ### Performance (`tests/perf/`)

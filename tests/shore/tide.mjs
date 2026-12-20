@@ -14,7 +14,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const rowAt = (p) => hs.map((x) => wetAt(x, R, p));
   const high = rowAt(0.5), mid = rowAt(0.7), late = rowAt(0.85), low = rowAt(0.0);
   console.log('wet at h=' + hs.join(',') + '  high', high.map((v) => v.toFixed(2)).join(' '), ' falling', mid.map((v) => v.toFixed(2)).join(' '), ' late', late.map((v) => v.toFixed(2)).join(' '), ' low', low.map((v) => v.toFixed(2)).join(' '));
-  ok(high[0] > 0.95 && high[2] > 0.95, 'at high water the beach up to about 1 m is wet');
+  // (p14 I-07: the wet line climbs only part of the tide now, so the band is about half a metre at R = 1, not a metre)
+  ok(high[0] > 0.95 && high[1] > 0.95, 'at high water the beach up to about half a metre is wet');
+  ok(high[2] < 0.05, 'at high water the sand above the wet line (0.9 m) stays dry');
+  ok([0.51, 0.6, 0.75, 0.9].every((p) => [1.0, 0.6].every((a) => wetAt(10, a, p) === 0)), 'ground the tide never reaches (10 m) is never wet, just after high water or later');
   ok(low[0] > 0.9, 'at low water the band at the sea is still wet and shiny');
   ok(low[3] < 0.15, 'at low water the top of the beach (1.3 m) is dry');
   for (let i = 1; i < hs.length; i++) ok(late[i] <= late[i - 1] + 1e-9 && low[i] <= low[i - 1] + 1e-9, `the sand dries upward at h=${hs[i]} (never wetter than the sand below it)`);
