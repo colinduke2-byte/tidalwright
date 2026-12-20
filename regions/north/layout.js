@@ -64,16 +64,18 @@ export const ISLANDS = [
       // toward the head), turn (rad it swings along its length), width [at the fjord, at its head] (m), depth [at the fjord, at its head]
       kink: { from: 2400, to: 4800, off: -650 },
       arms: [
-        { s: 2150, side: -1, len: 1700, ang: 0.55, turn: 0.5, width: [360, 170], depth: [55, 22] },
-        { s: 3950, side: 1, len: 1500, ang: -0.45, turn: -0.4, width: [320, 150], depth: [50, 18] },
-        { s: 5450, side: -1, len: 1000, ang: 0.35, turn: 0.3, width: [260, 130], depth: [40, 15] },
+        { s: 2150, side: -1, len: 1700, ang: 0.3, turn: 0.75, width: [340, 160], depth: [55, 22] },
+        { s: 4250, side: 1, len: 1400, ang: 0.55, turn: -0.6, width: [300, 140], depth: [50, 18] },
+        { s: 5450, side: -1, len: 1000, ang: 0.45, turn: 0.35, width: [250, 120], depth: [40, 15] },
       ] },
     // Phase 14 (I-13): the outer coast on the side a ship comes in from (the south-east, -n): at (m along the outer coast from the
     // mouth's south-east headland), coves { at, r (m), beach (0..1) }, rocks off it { at, off (m out from the waterline), r, top },
     // the stack off the headland { at, off, r, top } (the landfall mark) and the headlands' cliffs { reach (m along the coast from the
-    // mouth), high [min, max] (m) }
+    // mouth), high [min, max] (m) }; a cove's `flat` (0..1) narrows it across the coast (1: round, over 1: a slot), `side` +1 puts
+    // it on the north-west coast (none there: Ravenhithe's ground behind the town stays as it is)
     coast: {
-      coves: [{ at: 1250, r: 190, beach: 1 }, { at: 2300, r: 150, beach: 0 }, { at: 3350, r: 230, beach: 1 }, { at: 4700, r: 170, beach: 0.6 }],
+      coves: [{ at: 140, r: 55, beach: 0, flat: 1.3 }, { at: 430, r: 70, beach: 0, flat: 1.2 },   // geos in the south-east headland
+        { at: 1250, r: 190, beach: 1, flat: 0.7 }, { at: 2300, r: 150, beach: 0, flat: 0.9 }, { at: 3350, r: 230, beach: 1, flat: 0.6 }, { at: 4700, r: 170, beach: 0.6, flat: 0.8 }],
       rocks: [{ at: 1750, off: 120, r: 26, top: 6 }, { at: 1820, off: 175, r: 14, top: 3 }, { at: 2780, off: 140, r: 34, top: 9 }, { at: 4050, off: 110, r: 22, top: 4 },
         { at: 4120, off: 185, r: 16, top: 7 }, { at: 5300, off: 130, r: 30, top: 5 }],
       stack: { at: 260, off: 170, r: 34, top: 68 },

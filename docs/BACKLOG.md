@@ -4410,17 +4410,20 @@ Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new
   anchorage and moorings, the fairway. Everything placed by the plan (the basin, the pack, the Ice Wall, the cairns) follows it; the
   basin zone is now three ellipses along the reaches (`north-basin`, `-bend`, `-inner`).
 - Three side arms (layout.js `fjord.arms`, fjordland.js `armAt`): off the south-east shore at s 2150 (1.7 km, swinging up-fjord),
-  off the north-west shore at s 3950 (1.5 km, back toward the mouth) and off the south-east shore at s 5450 (1 km). Each is a small
-  fjord: the same walls, a flat floor 55 to 15 m deep shoaling to its head, its floor running out into the main one with no bar.
+  off the north-west shore at s 4250 (1.4 km, back toward the mouth) and off the south-east shore at s 5450 (1 km). Each is a small
+  fjord: the same walls, banks that wander, a floor 55 to 15 m deep shoaling to its head, running out into the main one with no bar.
   The shape owns their water (the seabed is the main channel's only), as it already did for the outer coast's first 300 m.
-- The outer coast on the approach side (south-east): four coves (two with shingle beaches and swash, the floor shelving from the
-  beach), sea cliffs 30 to 85 m high on the points between them, six rocks 110 to 185 m off, all well off the way in from the
+- The outer coast on the approach side (south-east): four irregular coves (two with shingle beaches and swash, one part beach, the
+  floor shelving from the beach) and two narrow geos in the south-east headland, sea cliffs 30 to 85 m high on the points between them, six rocks 110 to 185 m off, all well off the way in from the
   Skerries. The two mouth headlands have sea cliffs 160 to 260 m high with buttresses and gullies (not on Ravenhithe's side past
   s 420), and a 68 m stack with a needle stands 170 m off the south-east headland as the landfall mark (cliff kit faces, a far
   column, obstacles). The cliffs keep the slope ramp behind them; the coves' backs stay walkable (walk-slope-node).
-- I-14: re-shot after I-01. See the report for the verdict; the wind crust and scoured rock already in the painter were kept.
+- I-14: re-shot after I-01. From the air the plateau reads as snow. At a walker's height it was one flat cream sheet, so the painter
+  adds drift and sastrugi bands across the wind (a paler blue-white trough, a white crest); still soft at that height, see below.
 - Costs: the shape's height is about 1.5 times as dear (the arms' distance, a far-off bound keeps it cheap away from them); the near
   group 268,000 triangles (was 253,000; cap 275,000 with the town's share).
-- Tests changed: north-islands (the shores-on-halfW, wall-steepness and plateau samples skip a side arm's mouth and its walls) and
-  north-region (the 450 m wall-height places skip those within 200 m of an arm, at most 20 of 66). New: tests/p14/longfjord-coast-node.mjs.
-- Not done: a sea arch (the stack and needle are the mark), dressing rocks on the arms' shores (the kit sat them in deep water).
+- Tests changed: north-islands (the shores-on-halfW, wall-steepness and plateau samples skip a side arm's mouth and its walls),
+  north-region (the 450 m wall-height places skip those within 200 m of an arm, at most 20 of 66) and walk-slope-node (fjord-wall
+  climb places within 200 m of an arm left out, at most 4). Each skip is counted and capped, none removed. New: tests/p14/longfjord-coast-node.mjs.
+- Not done: a sea arch (the stack and needle are the mark), dressing rocks on the arms' shores (the kit sat them in deep water),
+  rock showing through the plateau's ridges (the drift paint is the only I-14 change; walking-level relief is still slight).

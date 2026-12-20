@@ -92,8 +92,11 @@ export function longfjord(I) {
     g.cL = g.ice ? g.cV : qmin(g.cV, g.cA, 70);
     g.cove = 0; g.beach = 0; g.cq = 0;   // (cq: m out from the back of the cove, toward the sea)
     for (let i = 0; i < COVES.length; i++) {
-      const C = COVES[i], ex = x - C.x, ez = z - C.z, dq = Math.sqrt(ex * ex + ez * ez);
-      if (dq - C.r < g.cE + 50) g.cE = qmin(g.cE, dq - C.r, 50);
+      // (an uneven bowl, wider along the coast than it is deep: e is m from its edge, roughly)
+      const C = COVES[i], ex = x - C.x, ez = z - C.z, dq = Math.sqrt(ex * ex + ez * ez), ou = ex * C.ox + ez * C.oz, al = ex * C.oz - ez * C.ox;
+      const de = Math.sqrt(ou * ou + al * al * C.flat * C.flat), sa = al / (dq || 1), ca = ou / (dq || 1);
+      const e = de - C.r * (1 + 0.2 * N(sa * 1.4 + i * 4.1, ca * 1.4 + 0.3) + 0.08 * N(sa * 4.2 - i, ca * 4.2 + i * 2.3));
+      if (e < g.cE + 50) g.cE = qmin(g.cE, e, 50);
       if (dq < C.r + 280) { const k = sm(C.r + 280, C.r + 60, dq); if (k > g.cove) { g.cove = k; g.beach = k * C.beach; g.cq = C.r + ex * C.ox + ez * C.oz; } }
     }
     const th = Math.atan2(b, a); g.cs = th < 0 ? -1 : 1; g.ca = alongAt(th);
@@ -130,13 +133,15 @@ export function longfjord(I) {
       const A = ARMS[i], ax0 = x - A.cx, az0 = z - A.cz, lb = Math.sqrt(ax0 * ax0 + az0 * az0) - A.rad;
       // far off: a lower bound is as good as the distance (cL takes cV once cA is 70 m past it; every test of cA is under 900 m)
       if (lb > 900 && lb > g.cV + 70) { if (lb < g.cA) { g.cA = lb; g.arm = i; g.aD = A.depth[0]; } continue; }
-      let best = 1e12, bu = 0;
+      let best = 1e12, bu = 0, lat = 0;
       for (let k = 0; k < A.K; k++) {
         const ax = A.xs[k], az = A.zs[k], ex = A.xs[k + 1] - ax, ez = A.zs[k + 1] - az, q = clamp(((x - ax) * ex + (z - az) * ez) / (A.st * A.st), 0, 1);
         const dx = x - ax - ex * q, dz = z - az - ez * q, dd = dx * dx + dz * dz;
-        if (dd < best) { best = dd; bu = (k + q) * A.st; }
+        if (dd < best) { best = dd; bu = (k + q) * A.st; lat = (ex * (z - az) - ez * (x - ax)) / A.st; }
       }
-      const dist = Math.sqrt(best), w = armW(A, bu), c = dist - w;
+      // each bank wanders on its own: bays and points along it, the two blended across the middle so the water has no seam
+      const wob = (b) => 1 + 0.17 * N(bu * 0.0055 + i * 3.7 + b * 11.3, b * 2.1 + 0.4) + 0.07 * N(bu * 0.019 + b * 5.1, i + 0.7);
+      const dist = Math.sqrt(best), w = armW(A, bu) * mix(wob(-1), wob(1), sm(-40, 40, lat)), c = dist - w;
       if (c < g.cA) { g.cA = c; g.aQ = dist / w; g.aD = mix(A.depth[0], A.depth[1], clamp((bu - 80) / A.len, 0, 1)); g.arm = i; }
     }
     return g;
@@ -162,8 +167,8 @@ export function longfjord(I) {
     return th < 0 ? v - tipAt[0] : TB[NT] - v - tipAt[1];
   }
   /** A place on the -n outer coast, `at` m along from the headland: the waterline and the way out to sea. */
-  const onCoast = (at) => {
-    const v = at + tipAt[0]; let i = 0; while (i < NT - 1 && TB[i + 1] < v) i++;
+  const onCoast = (at, side = -1) => {
+    const v = side < 0 ? at + tipAt[0] : TB[NT] - at - tipAt[1]; let i = 0; while (i < NT - 1 && TB[i + 1] < v) i++;
     const a = cpt[Math.max(0, i - 2)], b = cpt[Math.min(NT, i + 3)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, w = cpt[i];
     // the outward normal: square to the coast, away from the capsule's core line
     const ca = clamp((w.x - I.x) * P.d.x + (w.z - I.z) * P.d.z, -P.core, P.core), cx = I.x + P.d.x * ca, cz = I.z + P.d.z * ca;
@@ -171,7 +176,7 @@ export function longfjord(I) {
     return { x: w.x, z: w.z, ox, oz };
   };
   const CO = I.coast || {};
-  const COVES = (CO.coves || []).map((C) => { const w = onCoast(C.at); return { ...C, x: w.x - w.ox * C.r * 0.6, z: w.z - w.oz * C.r * 0.6, ox: w.ox, oz: w.oz }; });
+  const COVES = (CO.coves || []).map((C) => { const w = onCoast(C.at, C.side ?? -1); return { flat: 0.8, ...C, x: w.x - w.ox * C.r * 0.6, z: w.z - w.oz * C.r * 0.6, ox: w.ox, oz: w.oz }; });
   const ROCKS = (CO.rocks || []).map((R) => { const w = onCoast(R.at); return { ...R, x: w.x + w.ox * (R.off + R.r), z: w.z + w.oz * (R.off + R.r) }; });
   const STACK = CO.stack ? (() => { const w = onCoast(CO.stack.at); return { ...CO.stack, x: w.x + w.ox * CO.stack.off, z: w.z + w.oz * CO.stack.off, ox: w.ox, oz: w.oz,
     needle: { x: w.x + w.ox * (CO.stack.off + CO.stack.r * 1.25) - w.oz * CO.stack.r * 0.9, z: w.z + w.oz * (CO.stack.off + CO.stack.r * 1.25) + w.ox * CO.stack.r * 0.9, r: 5, top: 24 } }; })() : null;
@@ -310,9 +315,9 @@ function painter(G) {
     r1: S.C('#4a5057'), r2: S.C('#5a6169'), r3: S.C('#3b4148'), seam: S.C('#262b30'), wet: S.C('#22272b'), weed: S.C('#3d3a25'), stain: S.C('#2e3338'),
     warm: S.C('#5a5852'), scrub: S.C('#3f5a31'), grass: S.C('#5f7c43'), birch: S.C('#6b7f45'),
     snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#3f7aa3'), broken: S.C('#9fbccd'), moraine: S.C('#55524e'),
-    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'),
+    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'), drift: S.C('#e6edf4'),
   };
-  const tc = new THREE.Color(), P = G.P;
+  const tc = new THREE.Color(), P = G.P, WX = Math.sin(G.I.wind ?? 0), WZ = Math.cos(G.I.wind ?? 0);
   return (x, z, h, ny, out) => {
     base(x, z, h, ny, out);
     if (h < 0.3) return out;
@@ -348,6 +353,11 @@ function painter(G) {
     if (sk > 0.4 && h > G.snow + 60) {
       const top = sm(G.snow + 60, G.snow + 160, h) * Math.min(1, sk);
       out.lerp(K.snowShade, top * 0.4 * sm(0.0, 0.55, N(x * 0.006 + 2.1, z * 0.02 - 1.3) + 0.3 * nB));
+      // (Phase 14, I-14 re-check: at a walker's scale the plateau read as one flat sheet) drifts and sastrugi: thin crests about 20 m
+      // apart lying along the wind in patches, bright on top and a pale blue-grey between
+      const wa = x * WX + z * WZ, wb = x * WZ - z * WX, dr = ridged(wb * 0.045 + 0.7 * N(wa * 0.01, wb * 0.01), wa * 0.006);
+      const field = top * sm(-0.25, 0.35, N(x * 0.0042 - 3.1, z * 0.0042 + 1.7));
+      out.lerp(K.drift, field * 0.5 * (1 - dr)).lerp(K.snow, field * 0.35 * dr);
       const sc = scour(x, z) * sm(0.05, 0.3, t + 0.15 * nB);
       if (sc > 0) out.lerp(tc.copy(K.r3).lerp(K.r2, sm(-0.2, 0.5, nB)).lerp(K.lichen, sm(0.2, 0.7, N(x * 0.09, z * 0.09)) * 0.45), sc * top * 0.85);
     }
@@ -375,7 +385,7 @@ function painter(G) {
  * the outer coast by bisection along rays, the shores straight from the plan. A generator (it yields through pace, if given); ds is
  * the spacing in metres.
  */
-export function* coastLines(G, ds, pace = null) {
+export function* coastLines(G, ds, pace = null, o = {}) {
   const lines = [], g = {};
   const flush = (run, extra) => { if (run.length >= 8) lines.push(Object.assign({ pts: new Float32Array(run), closed: false }, extra)); };
   const n = Math.ceil((Math.PI * (G.P.half + G.P.wide) * 1.1) / ds), xs = new Float32Array(n * 2), keep = new Uint8Array(n);
@@ -401,7 +411,8 @@ export function* coastLines(G, ds, pace = null) {
   // Phase 14 (I-13): the coves' and the side arms' own waterlines, found by bisection out from their water (arm: true; fjord: 0)
   const edge = (ox, oz, dx, dz, tMax, wet) => {   // the first point from (ox, oz) along (dx, dz) where wet() turns false, or null
     let a = 0, b = -1;
-    for (let t = 6; t <= tMax; t += 6) { if (!wet(ox + dx * t, oz + dz * t)) { b = t; break; } a = t; }
+    const st = Math.max(6, ds * 0.4);
+    for (let t = st; t <= tMax; t += st) { if (!wet(ox + dx * t, oz + dz * t)) { b = t; break; } a = t; }
     if (b < 0) return null;
     for (let i = 0; i < 26; i++) { const m = (a + b) / 2; if (wet(ox + dx * m, oz + dz * m)) a = m; else b = m; }
     return [ox + dx * b, oz + dz * b];
@@ -418,7 +429,7 @@ export function* coastLines(G, ds, pace = null) {
   }
   const armWet = (x, z) => { G.geo(x, z, g); return g.cL < 0; };
   let pending = false;
-  for (const A of G.arms) {
+  for (const A of o.arms === false ? [] : G.arms) {
     const pts = [], push = (p) => { if (pace && pace.due()) pending = true; if (p) { G.geo(p[0], p[1], g); if (g.cV > 2 && g.cA <= 0.5) pts.push(p); else if (pts.length) pts.push(null); } };
     const at = (u) => { const k = Math.min(A.K - 1, Math.floor(u / A.st)), q = u / A.st - k, ex = A.xs[k + 1] - A.xs[k], ez = A.zs[k + 1] - A.zs[k], l = Math.hypot(ex, ez);
       return { x: A.xs[k] + ex * q, z: A.zs[k] + ez * q, tx: ex / l, tz: ez / l }; };
@@ -817,7 +828,7 @@ export function* build(I, ctx) {
 export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, G = shp.plan;
-  const lines = yield* coastLines(G, 40), outer = lines.filter((L) => !L.fjord && !L.arm);
+  const lines = yield* coastLines(G, 40, null, { arms: false }), outer = lines.filter((L) => !L.fjord && !L.arm);
   const ice = iceWallMesh(G, H, { ds: 9, fine: false, rows: [0, 0.12, 0.4, 0.7, 0.9, 1], under: 1, cap: 2, seracs: 24, blocks: 6, brash: 0, seed: I.seed || 7 }); ice.name = 'far-ice-wall'; ice.castShadow = false;
   const fur = S.farFur(I, shp, { kind: 'wind', count: 320, minH: 2.5, maxH: 220, slope: 0.75, colors: ['#2c4632', '#55704a'], rim: 0.8, lines: lines.filter((L) => L.fjord) });
   const town = townFar(I, H);   // Ravenhithe's far model (task 2.4)

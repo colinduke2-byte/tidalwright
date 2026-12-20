@@ -142,13 +142,14 @@ if (['north-longfjord', 'north-skerries'].some(want)) {
       const climb = (x, z, lim) => { let top = G(x, z); for (let k = 0; k < 6000; k++) { const [gx, gz] = gv(x, z); if (Math.hypot(gx, gz) < 1e-4) break; let moved = false;
         for (const da of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) { const a = Math.atan2(gx, gz) + da, ux = Math.sin(a), uz = Math.cos(a), nx = x + ux * 0.25, nz = z + uz * 0.25; if (G(nx, nz) <= G(x, z) + 0.002) continue; const [hx, hz] = gv(x + ux * B, z + uz * B); if (Math.hypot(hx, hz) > lim) continue; x = nx; z = nz; moved = true; break; }
         if (!moved) break; top = Math.max(top, G(x, z)); } return top; };
-      const nowTops = [], oldTops = [];
+      const nowTops = [], oldTops = []; let byArm = 0;
       for (let s = 400; s <= 6600; s += 500) for (const side of [-1, 1]) {
         let p = null; for (let u = F.halfW(s) * 0.8; u < F.halfW(s) + 400; u += 1) { p = F.at(s, side * u); if (G(p.x, p.z) > 0.6) break; }
+        if (shp.geo && shp.geo(p.x, p.z).cA < 200) { byArm++; continue; }   // (Phase 14, I-13: where a side arm leaves the fjord the shore is a spur's nose, not the wall)
         nowTops.push(climb(p.x, p.z, SLOPE_MAX)); oldTops.push(climb(p.x, p.z, OLD));
       }
       const hiOld = oldTops.filter((t) => t > 250).length;
-      ok(`the fjord walls: straight up from the shore at ${nowTops.length} places, held under 30 m (highest ${Math.max(...nowTops).toFixed(0)} m; at the old limit ${hiOld} of them climbed past 250 m)`, Math.max(...nowTops) < 30 && hiOld >= 10, nowTops.map((t) => t.toFixed(0)).join(' '));
+      ok(`the fjord walls: straight up from the shore at ${nowTops.length} places (${byArm} by a side arm left out), held under 30 m (highest ${Math.max(...nowTops).toFixed(0)} m; at the old limit ${hiOld} of them climbed past 250 m)`, Math.max(...nowTops) < 30 && hiOld >= 10 && byArm <= 4, nowTops.map((t) => t.toFixed(0)).join(' '));
       reachCheck(I.id, G, I, I.r * 1.2, 8, pois);
     } else {
       reachCheck(I.id, G, I, I.r * 1.2, 1.5, pois);
