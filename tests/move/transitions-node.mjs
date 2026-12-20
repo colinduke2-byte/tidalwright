@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'move-')), out = join(dir, 'probe.json');
-const scenes = 'beachIn,beachOut,beachOutRun,dockClimb,underDock,dockRunJump,piers,ladder_sloop,ladder_smack,ladder_barque,ladder_dinghy,helmStand';
+const scenes = 'beachIn,beachOut,beachOutRun,dockClimb,underDock,dockRunJump,piers,ladder_sloop,ladder_smack,ladder_barque,ladder_dinghy,helmStand,overboard,overboardSmack';
 const r = spawnSync(process.execPath, ['--import', './tests/zone/on-index.mjs', 'tests/move/probe.mjs', out, scenes], { cwd: ROOT, encoding: 'utf8', timeout: 900000 });
 let M = {};
 try { M = JSON.parse(readFileSync(out, 'utf8')); } catch (e) { console.log(r.stdout, r.stderr); }
@@ -37,6 +37,11 @@ ok('underDock: the body moves under 0.2 m a frame', g('underDock').pel?.step < 0
 ok('beachIn: pelvis jerk wading out of your depth under 0.04', g('beachIn').pel?.jerk < 0.04, g('beachIn').pel?.jerk);
 // standing up from the helm: the view comes in from far astern without a lurch (was jerk 0.21, 150 m/s at its fastest)
 ok('helmStand: camera jerk standing up from the helm under 0.1', g('helmStand').cam?.jerk < 0.1, g('helmStand').cam?.jerk);
+
+// over the side with Space: the hips do not drop as the crouch's blend ends (smack 0.092 before), and off the sloop's rail
+// the body carries its fall into the water (jerk 0.195 before, when it went from 11 to 3.2 m/s in one frame)
+ok('overboardSmack: pelvis jerk going over the rail under 0.04', g('overboardSmack').pel?.jerk < 0.04, g('overboardSmack').pel?.jerk);
+ok('overboard: pelvis jerk into the water off the sloop under 0.17', g('overboard').pel?.jerk < 0.17, g('overboard').pel?.jerk);
 
 // jumping off the dock: the body runs on into the water
 ok('dockRunJump: pelvis jerk under 0.12', g('dockRunJump').pel?.jerk < 0.12, g('dockRunJump').pel?.jerk);
