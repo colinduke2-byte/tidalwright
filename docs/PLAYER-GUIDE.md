@@ -96,8 +96,14 @@ with the quay, the chandlery, the job board and the shipwright.
   you instead.
 - **Keep fish fresh.** Fish lose value. Ice, salt, smoke and drying keep them. The ice chest and livewell are boat
   upgrades; the smokehouse and ice house are Key buildings.
-- **Driftwood Key market.** Tabs: Sell, Upgrades, Price list, Tackle, Shore, Pantry, Catch register, and the others the
-  game adds (Camera, Ship's pet, Kits). The catch register records fish you measure and let go, and pays for them.
+- **Driftwood Key market.** The tabs sit in five groups: Sell (Sell, Price list, Catch register, Trade goods, Salvage),
+  Fishing (Rod and bag, Tackle, Shore), Diving (Dive gear, Spear gear, Dive lamps, Camera), Boat (Sails and hold, Kits,
+  Charts, Shipyard) and More (Pantry, Ship's pet, Lighthouse oil). New tabs appear as you come back. [ and ] change tab.
+  The catch register records fish you measure and let go, and pays for them. "Sell all the fish" leaves your finds and
+  treasure, and any fish an order or a job is waiting for (its row says so); Undo puts a sale back for a few seconds.
+  Anything of 500 coins or more takes a second press to buy. The Price list shows the fish you have caught, best paid first.
+- **Your bag.** Tab or I. Each row shows what the Key market pays for it today, and the bag can be sorted by value, weight,
+  freshness or kind. A find or treasure is thrown away, not released, and the bag says what it is worth before you do.
 - **Gullhaven quay market.** E at the market cart at the root of the quay. Tabs: Sell, Buy, Orders, Barter, Catch
   register, Recipes, Your dishes. Orders are posters: bring the thing asked for, take coins or the poster's goods
   (barter). Three orders at a time.
