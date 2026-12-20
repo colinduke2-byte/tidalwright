@@ -4495,7 +4495,8 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
 - Stale proof-run steps (the game is right): the yard's vane, course keeper and the fjord boat take two presses (SH-04), and
   the note between the presses is checked; the bag is full at Ravenhithe (Sell all keeps finds since SH-05, then four fish),
   so the run stows it with "All to hold" before buying stockfish; a sea encounter on watch holds the watch off while it lasts,
-  so the run sails on until the watch is stood again before it presses a key (it used to depend on the seeded rolls).
+  so the run sails on until the watch is stood again before it presses a key, and on the way home it sails up to ten game
+  minutes a try (was one) for one to pass (both used to depend on the seeded rolls).
 - More stale steps: the stockfish is a find, so Sell all keeps it back (SH-05) and the run sells it on its own row; at
   Ravenhithe after the reload the ship's cat came up between the prompt and the key, so E petted it (as the prompt then said);
   the run steps elsewhere on deck and presses E again, and still fails at once if "E step ashore" shows and E does nothing.

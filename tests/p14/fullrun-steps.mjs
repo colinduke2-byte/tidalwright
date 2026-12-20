@@ -1323,7 +1323,9 @@ async function voyageHome(C) {
   await at(G, 'home: the watch');
   await G.ev(() => { const E = window.__fs, g = E.g, to = { x: g.waypoint.gx, z: g.waypoint.gz }; E.to = to; E.tacks = 0; E.restarts = 0; E.shifts = 0; E.tw.player.setMode('helm'); E.tw.weather.force('calm', { instant: true }); E.startOut(E.NORTH.at, E.ringOf(E.NORTH), to); for (let i = 0; i < 60; i++) E.frame(1 / 30); });
   let W1 = { on: false };
-  for (let k = 0; k < 6 && !W1.on; k++) { W1 = await standWatch(C); if (!W1.on) await G.ev(async () => { const E = window.__fs; await E.sail(() => E.V.canStart().ok, 600, { h: 0.1, batch: 10, to: E.to, watch: false }); }); }
+  // (a sea encounter holds the watch off while it lasts, voyage-rules.js 'hazard': she sails on until it has passed, up to ten
+  // game minutes a try; one that never passes fails the check below)
+  for (let k = 0; k < 6 && !W1.on; k++) { W1 = await standWatch(C); if (!W1.on) { const why = W1.why; await G.ev(async () => { const E = window.__fs; await E.sail(() => E.V.canStart().ok, 6000, { h: 0.1, batch: 10, to: E.to, watch: false }); }); C.note(`the watch was held off (${why}); she sailed on until it could be stood`); } }
   ok('the watch is stood from the pause menu at the edge of the north', W1.clicked && W1.on, JSON.stringify(W1));
   const H1 = await G.ev(async () => { const E = window.__fs, { g, Rg, HOME, ringOf, gl } = E, out = {}, to = E.to;
     out.left = await E.sail(() => Rg.REGION.id === 'open', 30000, { to });
