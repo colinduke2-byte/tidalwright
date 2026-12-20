@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'move-')), out = join(dir, 'probe.json');
-const scenes = 'beachIn,beachOut,beachOutRun,dockClimb,underDock,dockRunJump,piers,ladder_sloop,ladder_smack,ladder_barque,ladder_dinghy';
+const scenes = 'beachIn,beachOut,beachOutRun,dockClimb,underDock,dockRunJump,piers,ladder_sloop,ladder_smack,ladder_barque,ladder_dinghy,helmStand';
 const r = spawnSync(process.execPath, ['--import', './tests/zone/on-index.mjs', 'tests/move/probe.mjs', out, scenes], { cwd: ROOT, encoding: 'utf8', timeout: 900000 });
 let M = {};
 try { M = JSON.parse(readFileSync(out, 'utf8')); } catch (e) { console.log(r.stdout, r.stderr); }
@@ -32,6 +32,11 @@ ok('beachOut: out of the water on foot', g('beachOut').end?.mode === 'walk', g('
 const wa = g('underDock').walkAt;
 ok('underDock: standing up under the dock stays on the seabed', wa && wa.y < wa.deck - 1, JSON.stringify(wa));
 ok('underDock: the body moves under 0.2 m a frame', g('underDock').pel?.step < 0.2, g('underDock').pel?.step);
+
+// wading out of your depth: the drawn body carries over the switch to swimming (was 9 cm in one frame, pelvis jerk 0.082)
+ok('beachIn: pelvis jerk wading out of your depth under 0.04', g('beachIn').pel?.jerk < 0.04, g('beachIn').pel?.jerk);
+// standing up from the helm: the view comes in from far astern without a lurch (was jerk 0.21, 150 m/s at its fastest)
+ok('helmStand: camera jerk standing up from the helm under 0.1', g('helmStand').cam?.jerk < 0.1, g('helmStand').cam?.jerk);
 
 // jumping off the dock: the body runs on into the water
 ok('dockRunJump: pelvis jerk under 0.12', g('dockRunJump').pel?.jerk < 0.12, g('dockRunJump').pel?.jerk);
