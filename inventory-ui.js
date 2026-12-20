@@ -50,7 +50,7 @@ const CSS = `
 .inv-sum kbd, .inv-foot kbd { background: var(--ui-fill-hover); color: var(--ui-ink); border-radius: 4px; padding: 0 4px; font: inherit; }
 .inv-list { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0 8px 8px; flex: 1 1 auto; min-height: 60px; }
 .inv-head, .inv-sum, .inv-foot { flex: none; }
-.inv-row { display: grid; grid-template-columns: 22px minmax(90px, 1fr) 46px 52px 62px 48px auto; align-items: center; gap: 8px; padding: 5px 6px;
+.inv-row { display: grid; grid-template-columns: 22px minmax(90px, 1fr) 46px 52px 62px 48px 152px; align-items: center; gap: 8px; padding: 5px 6px;
   border-radius: var(--ui-radius-s); outline: none; }
 .inv-row:hover, .inv-row:focus { background: var(--ui-fill); }
 .inv-row:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
