@@ -80,17 +80,16 @@ export const LAYERS = {
   ],
   // ───── the far coral chain (Phase 14, I-02): Ringwater's motu, each its own (motu weights), and Shearwater's forest up to the top ─────
   'coral-ringwater': [
-    { key: 'seagrape', n: 240, band: [1.1, 3.6], slope: 0.5, size: [0.6, 1.2], sea: 0.6, where: 'beachBack', pick: 'motu', motu: { brightwater: 1, 'little-motu': 0.7, 'windward-motu': 0.35 } },
-    { key: 'naupaka', n: 300, band: [0.9, 2.6], slope: 0.4, size: [0.6, 1.1], where: 'seaward', pick: 'motu', motu: { brightwater: 0.6, 'little-motu': 0.7, 'windward-motu': 1 } },
-    { key: 'glory', n: 360, band: [0.8, 1.9], slope: 0.3, size: [0.7, 1.3], where: 'sand', pick: 'motu' },
-    { key: 'buttonwood', n: 70, band: [1.4, 4.5], slope: 0.45, size: [0.75, 1.2], tree: 0.3, where: 'any', pick: 'motu', clump: 0.8, grove: 30, ry: 'lee', motu: { brightwater: 0.15, 'little-motu': 1, 'windward-motu': 0.4 } },
-    { key: 'sprout', n: 150, band: [0.9, 4], slope: 0.4, size: [0.7, 1.3], pick: 'coconut' },
+    { key: 'seagrape', n: 120, band: [1.1, 3.6], slope: 0.5, size: [0.6, 1.2], sea: 0.6, where: 'beachBack', pick: 'motu', motu: { brightwater: 1, 'little-motu': 0.7, 'windward-motu': 0.35 } },
+    { key: 'naupaka', n: 160, band: [0.9, 2.6], slope: 0.4, size: [0.6, 1.1], where: 'seaward', pick: 'motu', motu: { brightwater: 0.6, 'little-motu': 0.7, 'windward-motu': 1 } },
+    { key: 'glory', n: 240, band: [0.8, 1.9], slope: 0.3, size: [0.7, 1.3], where: 'sand', pick: 'motu' },
+    { key: 'buttonwood', n: 40, band: [1.4, 4.5], slope: 0.45, size: [0.75, 1.2], tree: 0.3, where: 'any', pick: 'motu', clump: 0.8, grove: 30, ry: 'lee', motu: { brightwater: 0.15, 'little-motu': 1, 'windward-motu': 0.4 } },
+    { key: 'sprout', n: 110, band: [0.9, 4], slope: 0.4, size: [0.7, 1.3], pick: 'coconut' },
   ],
   'coral-shearwater': [
-    { key: 'canopy', n: 70, band: [8, 95], slope: 0.6, size: [0.8, 1.15], tree: 0.55, where: 'lee', grove: 55 },
-    { key: 'treefern', n: 120, band: [22, 170], slope: 0.75, size: [0.75, 1.2], tree: 0.18, where: 'damp' },
-    { key: 'heliconia', n: 120, band: [4, 80], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
-    { key: 'dryscrub', n: 90, band: [6, 150], slope: 0.7, size: [0.7, 1.2], where: 'windward', clump: 0.6 },
+    { key: 'treefern', n: 50, band: [22, 170], slope: 0.75, size: [0.75, 1.2], tree: 0.18, where: 'damp' },
+    { key: 'heliconia', n: 60, band: [4, 80], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
+    { key: 'dryscrub', n: 30, band: [6, 150], slope: 0.7, size: [0.7, 1.2], where: 'windward', clump: 0.6 },
     { key: 'treefern', n: 14, band: [60, 200], slope: 0.8, size: [0.7, 1.1], tree: 0.18, where: 'summit', r: 30 },   // cloud forest on the top (I-19)
     { key: 'heliconia', n: 10, band: [60, 200], slope: 0.8, size: [0.6, 1.0], where: 'summit', r: 34 },
   ],
@@ -393,15 +392,15 @@ export const PLANTS = {
   manchineel: [() => manchineelGeo(false), 'leaf', true, () => manchineelGeo(true), 'tree'],
   blackmangrove: [() => blackMangroveGeo(false), 'leaf', true, () => blackMangroveGeo(true), 'tree'],
   pneumato: [pneumatoGeo, 'solid', false, null, 'cover'],
-  glory: [() => gloryGeo(false), 'leaf', false, () => gloryGeo(true), 'cover'],
+  glory: [() => gloryGeo(false), 'leaf', false, () => gloryGeo(true), 'cover', 350],
   purslane: [purslaneGeo, 'leaf', false, null, 'cover'],
-  naupaka: [() => naupakaGeo(false), 'leaf', true, () => naupakaGeo(true), 'bush'],
+  naupaka: [() => naupakaGeo(false), 'leaf', true, () => naupakaGeo(true), 'bush', 500],
   gumbo: [() => gumboGeo(false), 'leaf', true, () => gumboGeo(true), 'tree'],
   treefern: [() => treefernGeo(false), 'leaf', true, () => treefernGeo(true), 'tree'],
-  heliconia: [() => heliconiaGeo(false), 'leaf', true, () => heliconiaGeo(true), 'bush'],
+  heliconia: [() => heliconiaGeo(false), 'leaf', true, () => heliconiaGeo(true), 'bush', 450],
   bayrum: [() => bayrumGeo(false), 'leaf', true, () => bayrumGeo(true), 'tree'],
   canopy: [() => canopyGeo(false), 'leaf', true, () => canopyGeo(true), 'tree'],
-  dryscrub: [() => dryscrubGeo(false), 'leaf', true, () => dryscrubGeo(true), 'bush'],
+  dryscrub: [() => dryscrubGeo(false), 'leaf', true, () => dryscrubGeo(true), 'bush', 450],
   buttonwood: [() => buttonwoodGeo(false), 'leaf', true, () => buttonwoodGeo(true), 'tree'],
   turkscap: [() => turkscapGeo(false), 'solid', false, () => turkscapGeo(true), 'bush', 450],
   sprout: [() => sproutGeo(false), 'leaf', false, () => sproutGeo(true), 'cover', 300],
@@ -549,8 +548,10 @@ function* dress(K) {
   if (A.colony && K.I.kind !== 'skerries') keepOut.push([A.colony.x, A.colony.z, A.colony.r || 30]);
   for (const L of A.sealLedges || []) keepOut.push([L.x, L.z, (L.r || 6) + 3]);
   for (const s of A.seals || []) keepOut.push([s.x, s.z, 5]);
-  const own = K.floraClear;
-  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6) && !(own && own(x, z, r)) && !keepOut.some(([px, pz, pr]) => (px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2);
+  const own = K.floraClear, shp = K.shape;
+  // the Lantern Cays' bar that dries at low water (cays.js shape barE, islandsC): the sea covers it at high water, so nothing grows on it
+  const onBar = shp && shp.barE && shp.local ? (x, z, r) => { const L = shp.local(x, z); return shp.barE(L.u, L.v) < 4 + r && K.H(x, z) < 0.7; } : null;
+  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6) && !(own && own(x, z, r)) && !(onBar && onBar(x, z, r)) && !keepOut.some(([px, pz, pr]) => (px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2);
   const lean = windRy(K.I);
   K.floraFrom = new Map([...K.sc.items].map(([k, l]) => [k, l.length]));   // what the island placed itself (tests/flora/regions-node.mjs reads past it)
   for (const L of layers) {
