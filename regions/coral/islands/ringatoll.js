@@ -136,7 +136,7 @@ export function* build(I, ctx) {
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 2.5, K.pace); lines.push(...r.lines); yield 'trace'; }
   { const r = yield* S.traceLines(H, P.gateIslet, P.gateIslet.r * 1.7, 2, K.pace); lines.push(...r.lines); yield 'trace'; }
   K.lines = lines;
-  const sw = yield* S.swashMesh(lines, H, { pace: K.pace }); if (sw) K.group.add(sw);
+  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 2.0 }); if (sw) K.group.add(sw);
   yield 'swash';
   yield* S.dressShore(sc, lines, { pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.13,
     rockCols: ['#dccfb4', '#cdbfa3', '#c2b8a2', '#e2d8c2'], seed: 23 });

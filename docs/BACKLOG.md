@@ -4376,3 +4376,6 @@ Plant layers for the islands that had none and denser interiors where the review
   (`damage/shop.mjs`, `home/browser.mjs`, `p14/fullrun-steps.mjs` click the Boat or Building tab first; `ui/panels-fit.mjs` lists the tabs).
 - Not done: SH-21 pictures (own task); SH-25 walk-away distances (market 5 m, shipyard 6 m); the chandlery does not list the bench's
   craft supplies (a different list: they stay on the bench's Supplies tab).
+
+## Ringwater near budget (p14 ringbudget)
+Ringwater's near group had grown to 250,850 triangles (cap 250,000) from the new ring, Brightwater and the plant layers together. Its surf ribbon (`S.swashMesh`) now steps 2.0 m along the shore instead of 1.6 m (`regions/coral/islands/ringatoll.js`): near group 243,976 triangles, 243,660 with the plants. Same-view screenshots (Brightwater, the Gate, a motu beach) show no change beyond foam-edge noise. Further headroom, if needed: the shared shell kit (24 triangles at 7 to 15 cm) and the seaweed kit.
