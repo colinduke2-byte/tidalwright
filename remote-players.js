@@ -33,6 +33,8 @@
 //                recomputed from the water surface the rest of the time)
 //     tk  int    scripted move in progress (player.animState): 1 hop, 2 dive, 3 climb, 4 tumble, 5 ladder; +8 if it starts seated,
 //                +16 if it ends seated.  tu 0..1: how far through it is (2 decimals)
+//     rp  num    on a boarding ladder (tk 5): the rung phase, rungs climbed from the bottom rung (player.js T.rungPh, 2 decimals),
+//                so a friend's copy steps once a rung on any ladder. Missing: the old fixed three steps over the climb.
 //     ar  1      in the air (a jump or a fall) while m is 'walk'
 //     kn  0..1   just knocked overboard: spluttering, falling to 0
 //   (tk, tu, ar, kn are additions for the new animation clips: an old client ignores them, a new one treats them as 0.)
@@ -63,7 +65,7 @@ const BASE_DELAY = 0.12;        // s behind the sender's clock
 const MAX_DELAY = 0.26;
 const MAX_EXTRAP = 0.25;        // s of extrapolation on a gap
 const SNAP_DIST = 8;            // m
-const CAP = 32, STR = 30;       // ring buffer: samples per peer, floats per sample
+const CAP = 32, STR = 32;       // ring buffer: samples per peer, floats per sample
 const FADE_IN = 2.5, FADE_OUT = 1.8, FADE_SEAT = 7;
 const NAME_MAX = 16, FISH_NAME_MAX = 24;
 // Places on the wire are in our own frame (net.js converts them, task 4.1), so they reach as far as the sea does: net.js clamps
@@ -81,6 +83,7 @@ const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
 const T = 0, X = 1, Y = 2, Z = 3, F = 4, VX = 5, VZ = 6;                // interpolated
 const C = 7, RT = 8, BX = 9, BY = 10, BZ = 11, TU = 12, KN = 13;        // interpolated
 const M = 14, TOOL = 15, SEAT = 16, SN = 17, SX = 18, SY = 19, SZ = 20, SV = 21, SR = 22, RS = 23, RF = 24, TK = 25, AIR = 26, GEAR = 27, HL = 28, HAS = 29;   // discrete
+const RP = 30, RPH = 31;   // the ladder's rung phase (interpolated while both samples have one) and whether it was sent
 const KINDS = [null, 'hop', 'dive', 'climb', 'tumble', 'ladder'], KIND_IX = { hop: 1, dive: 2, climb: 3, tumble: 4, ladder: 5 };   // (5: up or down a boarding ladder, ladders.js)
 
 const MODES = { walk: 0, swim: 1, dive: 2, helm: 3, crew: 4 };
@@ -144,6 +147,7 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
   const as = player.animState;
   if (as) {
     if (as.transit && KIND_IX[as.transit]) { a.tk = KIND_IX[as.transit] + (as.fromSeat ? 8 : 0) + (as.toSeat ? 16 : 0); a.tu = r2(as.u); }
+    if (as.transit === 'ladder' && typeof as.rungPh === 'number' && as.rungPh === as.rungPh) a.rp = r2(as.rungPh);
     if (!as.grounded && pl.m === 'walk' && !as.transit) a.ar = 1;
     if (as.knocked > 0.02) a.kn = r2(as.knocked);
   }
@@ -331,7 +335,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       rig: null, mat: null, lineMat: null, spearMesh: null, rodMesh: null, bobMesh: null, lineMesh: null, linePos: null,
       tag: null, tagDot: null, tagText: null, tagShown: false, tagX: -1e9, tagY: -1e9, tagO: -1,
       // animation state
-      anim: null, S: { transit: null, toolDir: null }, T: { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null }, tdir: new THREE.Vector3(0, 0, 1), hasDir: false,
+      anim: null, S: { transit: null, toolDir: null }, T: { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null, rungPh: null }, tdir: new THREE.Vector3(0, 0, 1), hasDir: false,
       wade: 0, yawRate: 0, vy: 0, lastY: 0, lastF: 0,
       blendT: 0, lastM: 0, throwT: 0, lastSn: -1, reel: 0,
       sp: { state: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), d: 0, range: 8, v0: 15, t: 0, stuck: false },
@@ -415,7 +419,9 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       B[o + RS] = Math.floor(num(a.rs, 0, 8)); B[o + RF] = Math.floor(num(a.rf, 0, 2));
       B[o + GEAR] = Math.floor(num(a.g, 0, 3)); B[o + HL] = Math.floor(num(a.hl, 0, 2));
       B[o + TK] = Math.floor(num(a.tk, 0, 31)); B[o + TU] = num(a.tu, 0, 1); B[o + AIR] = a.ar ? 1 : 0; B[o + KN] = num(a.kn, 0, 1);
+      B[o + RPH] = typeof a.rp === 'number' && a.rp === a.rp ? 1 : 0; B[o + RP] = num(a.rp, -4, 80);
     } else {
+      B[o + RP] = 0; B[o + RPH] = 0;
       B[o + C] = 0; B[o + RT] = 0; B[o + BX] = 0; B[o + BY] = 0; B[o + BZ] = 0; B[o + SN] = 0; B[o + SX] = 0; B[o + SY] = 0; B[o + SZ] = 1;
       B[o + SV] = 0; B[o + SR] = 0; B[o + RS] = 0; B[o + RF] = 0; B[o + GEAR] = 0; B[o + HL] = 0; B[o + TK] = 0; B[o + TU] = 0; B[o + AIR] = 0; B[o + KN] = 0;
     }
@@ -523,6 +529,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       if (ai < 0) { ai = bi; bi = -1; }          // older than everything we have: hold the oldest
     }
     for (let k = M; k <= HAS; k++) out[k] = B[ai + k];
+    out[RPH] = B[ai + RPH]; out[RP] = B[ai + RP];
     if (bi < 0) {
       for (let k = X; k <= KN; k++) out[k] = B[ai + k];
       out[T] = B[ai + T];
@@ -536,6 +543,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       out[T] = rt;
       for (let k = X; k <= KN; k++) out[k] = B[ai + k] + (B[bi + k] - B[ai + k]) * u;
       out[F] = B[ai + F] + wrap(B[bi + F] - B[ai + F]) * u;
+      if (B[ai + RPH] && B[bi + RPH]) out[RP] = B[ai + RP] + (B[bi + RP] - B[ai + RP]) * u; else if (B[bi + RPH]) { out[RP] = B[bi + RP]; out[RPH] = 1; }
       const jx = B[bi + X] - B[ai + X], jz = B[bi + Z] - B[ai + Z];
       if (jx * jx + jz * jz > SNAP_DIST * SNAP_DIST) {            // a teleport: do not slide across the map
         for (let k = X; k <= KN; k++) out[k] = B[ai + k]; out[F] = B[ai + F];
@@ -560,7 +568,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       const sx = (ocean.heightAt(x + 0.7, z, tt) - ocean.heightAt(x - 0.7, z, tt)) / 1.4, sz = (ocean.heightAt(x, z + 0.7, tt) - ocean.heightAt(x, z - 0.7, tt)) / 1.4;
       S.slopeF = sx * fx + sz * fz; S.slopeS = sx * fz - sz * fx;
     } else { S.slopeF = 0; S.slopeS = 0; }
-    if (kind) { const T = e.T; T.kind = kind; T.u = cur[TU]; T.fromSeat = (tk & 8) !== 0; T.toSeat = (tk & 16) !== 0; S.transit = T; }
+    if (kind) { const T = e.T; T.kind = kind; T.u = cur[TU]; T.fromSeat = (tk & 8) !== 0; T.toSeat = (tk & 16) !== 0; T.rungPh = kind === 'ladder' && cur[RPH] ? cur[RP] : null; S.transit = T; }
     else S.transit = null;
     // lying on the bottom, worked out here from the synced position and the local seabed (nothing is sent for it)
     e.bed.update(dt, e.fAng, e.dx, e.dy, e.dz, m === 2, !kind && hs < 0.8 && Math.abs(e.vy) < 0.6);
