@@ -1726,7 +1726,7 @@ export const RIG = [
   // trampoline forward of it to the crossbeam between the bows, one tall mast. cat: true: fleet.js draws her hulls and deck
   // (her lines here are the envelope of both hulls: fleet.js catLines) and hangs a rudder on each hull. beamK: her waterline's
   // half width for the sea's ride (shipyard.js). stem: where the forestay comes down; roller: the anchor's; plateY: her name's height.
-  { tier: 8, L: 12.0, beamK: 2.4, bul: 0.02, rise: 0, keelK: 0.8, sprit: 0, cat: true, like: 2,
+  { tier: 8, L: 12.0, beamK: 2.4, bul: 0.02, rise: 0, keelK: 0.8, sprit: 0, cat: true, landOnDeck: true, like: 2,
     masts: [{ z: 3.0, y: 2.87, s: 1.4, sy: 1.6, name: 'Mainsail' }], heads: ['Jib'],
     houses: [{ z0: -0.45, z1: 2.45, w: 1.15, h: 0.9, door: true, doorH: 0.78, varnish: true, sky: 1.55, ports: [0.15, 0.95, 1.75] }],   // (a low pod on the platform the helmsman sees over, windows in its fore face (fleet.js); h: sitting headroom in her saloon, cabins.js; doorH: its door comes down to the deck)
     stem: [0, 1.53, 7.75], roller: [0.16, 1.6, 7.95], plateY: 0.5, backX: 2.02, rods: [0.1, 0.5], lampZ: 7.95, under: 2.23, tankIn: 1.07, headGap: 0.8,   // (backX: the backstay's feet, on the hulls' inner edges; rods: the rod holders on the stern rail, either side of a rudder's tiller; lampZ: the bow lantern, on an iron ahead of the crossbeam; tankIn: her tanks stand on the platform against a hull's inner side; headGap: her jib's clew stays this far ahead of the mast; under: what hangs under a keelboat's hull hangs under her port hull)
@@ -1851,7 +1851,11 @@ for (const G of RIG) {
 function catDeck(G, D) {
   const T = FLEET.FLEET.cat, R = T.trunk, b = T.beam;
   if (D.Z.length !== T.hullB.length) return;   // (her stations are the hulls' stations)
-  D.hulls = { X: T.hullB.map((w) => +(T.off - w).toFixed(3)), Y: T.hullS.map((s) => +(s - T.hullBul).toFixed(3)), ramp: 0.15 };
+  D.zmax = Math.min(D.zmax, b.z - b.r - 0.22);
+  D.windlass = { x: G.roller[0], z: b.z - T.windlassInset };
+  D.trampoline = { start: T.z1 + 0.05, end: b.z - b.r - 0.03, edge: T.spine / 2, sag: T.netSag };
+  D.holdHatches = [-1, 1].map(side => ({ x: side * T.off, z: T.holdZ, reach: 0.72 }));
+  D.hulls = { X: T.hullB.map((w) => +(T.off - w).toFixed(3)), Y: T.hullS.map((s) => +(s - T.hullBul).toFixed(3)), ramp: 0.15, landing: T.landing };
   const hd = (z) => { let i = 0; while (i < D.Z.length - 2 && z > D.Z[i + 1]) i++; return lerp(D.hulls.Y[i], D.hulls.Y[i + 1], clamp((z - D.Z[i]) / (D.Z[i + 1] - D.Z[i]), 0, 1)); };
   for (const sx of [1, -1]) {
     D.boxes.push({ cx: sx * T.off, hx: R.w + 0.1, z0: R.z0 - 0.05, z1: R.z1 + 0.1, top: +(hd((R.z0 + R.z1) / 2) + R.h + 0.16).toFixed(3) });

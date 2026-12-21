@@ -1715,17 +1715,21 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float bn = ${nz('vW', 6.5, '+ vec2(uT * 0.35, -uT * 0.25)')} * 0.55 + ${nz('vW', 14.0, '- uT * 0.4')} * 0.45;
         float sn = ${nz('vW', 3.0, '+ uT * 0.2')};
         float solid = smoothstep(n * 0.62 + 0.07, n * 0.62 + 0.24, m + (bn - 0.5) * 0.08);
-        float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (1.0 - solid) * (smoothstep(0.52, 0.66, bn) * 0.9 + smoothstep(0.58, 0.7, sn) * 0.4);
+        float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (smoothstep(0.5, 0.72, bn * 0.4 + sn * 0.6) * 0.75);   // soft broken patches, no small bright rings
         // lumpy, not a solid sheet: holes and thin places in the foam, more of them as it ages and further out
         float lump = ${nz('vW', 1.7, '+ vec2(uT * 0.1, 3.0)')} * 0.6 + ${nz('vW', 3.9, '- uT * 0.15')} * 0.4;
-        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * smoothstep(0.30 + 0.25 * age + 0.14 * rw, 0.58 + 0.2 * age + 0.06 * rw, lump);
+        float lumpK = smoothstep(0.30 + 0.25 * age + 0.14 * rw, 0.58 + 0.2 * age + 0.06 * rw, lump);
+        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * lumpK;
+        // The lace was cut round the foam before the holes were punched in it, so every hole kept a bright rim: the white
+        // "0" rings and upright bars beside the wake. The lace now loses the holes with the foam, and needs real foam nearby.
+        lace *= lumpK * smoothstep(0.03, 0.12, m) * (1.0 - 0.45 * age);   // and thins as the wake ages, so the trail breaks up softly
         // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
         float n2 = ${nz('vW', 0.85, '+ 7.0')} * 0.6 + ${nz('vW', 2.9, '- uT * 0.12')} * 0.4;
         float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
         float trail = smoothstep(n2 * 0.8 + 0.04, n2 * 0.8 + 0.2, tr) * (0.28 + 0.4 * smoothstep(0.45, 0.72, bn));
         float foamA = max(max(solid, lace * (1.0 - 0.3 * uBio)), trail);   // (at night the thin lace is barely seen)
         float a = foamA * mix(0.92 - 0.2 * rw, 0.4, uDive);
-        vec3 col = uFoam;
+        vec3 col = mix(uFoam, uFoam * vec3(0.86, 0.93, 0.98), smoothstep(0.2, 0.9, age) * (1.0 - solid));   // older, thinner foam lets the sea show through
         if (uBio > 0.0) {
           // At night the churned water glows where the foam is (the arms, the churn and the trail, not the whole V), with
           // brighter sparks in it, and the light dies away softly as the foam ages.

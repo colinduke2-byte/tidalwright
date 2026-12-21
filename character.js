@@ -1937,8 +1937,12 @@ export function createAnimator(rig) {
     if (sails) {     // both hands forward on the sheet, hauling hand over hand
       P.aLx = -0.95 + 0.35 * pull + 0.2 * h * pull; P.aRx = -0.95 + 0.35 * pull - 0.2 * h * pull; P.aLz = 0.1; P.aRz = -0.1;
       P.eL = -0.75 - 0.5 * pull - 0.3 * h * pull; P.eR = -0.75 - 0.5 * pull + 0.3 * h * pull; P.gL = 1; P.gR = 1;
-    } else if (pull > 0.01) {   // one hand for the tiller, the other trims the sheet
-      P.aLx = -1.05 + 0.3 * h; P.aLz = 0.05; P.eL = -1.0 - 0.45 * h; P.gL = 1;
+    } else if (pull > 0) {   // Ease the free hand between its resting pose and hauling the sheet.
+      const reach = seg(pull, 0, 0.85);
+      P.aLx += (-1.05 + 0.3 * h - P.aLx) * reach;
+      P.aLz += (0.05 - P.aLz) * reach;
+      P.eL += (-1.0 - 0.45 * h - P.eL) * reach;
+      P.gL += (1 - P.gL) * reach;
     }
     if (!sails && S.tiller) {     // the tiller is low beside the hip: lean over it so the straight arm reaches
       const sd = (S.tillerSide ?? -1) > 0 ? 1 : -1, ln = S.tillerLean ?? 0.26;

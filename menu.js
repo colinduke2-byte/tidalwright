@@ -215,7 +215,10 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     : `The game could not be saved for an unknown reason. You can keep playing, but progress may be lost when you ${where}.`;
   // The desktop app writes saves to the disk in the background: a write that fails later is reported here.
   let lastFailToast = -1e9;
-  store().onError((why) => { const t = performance.now(); if (t - lastFailToast > 30000) { lastFailToast = t; toast(saveFailText(why), 'bad', 6); } });
+  const failToast = (text) => { const t = performance.now(); if (t - lastFailToast > 30000) { lastFailToast = t; toast(text(), 'bad', 6); } };
+  store().onError((why) => failToast(() => saveFailText(why)));
+  // An autosave that fails says so too (state.js 'savefail'); Save and Save and quit show their own message.
+  state.on('savefail', (why) => { if (!suppressSaved) failToast(() => (why === 'tab' ? 'This game was saved in another tab. Close one of the tabs so your progress is not overwritten.' : saveFailText(storageProblem()))); });
   const coins = (n) => `${Math.round(n).toLocaleString('en-US')} coin${Math.round(n) === 1 ? '' : 's'}`;
 
   // ---------- toasts ----------
@@ -380,7 +383,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   }
   function manualSave() {
     suppressSaved = true; let ok = false;
-    try { ok = state.save({ now: true }); } finally { suppressSaved = false; }
+    try { ok = state.save({ now: true, over: true }); } finally { suppressSaved = false; }
     if (ok) { status = ''; toast('Game saved', 'save done', 2.2); const m = col.querySelector('.twm-msg'); if (m) m.textContent = ''; return true; }
     const t = saveFailText(storageProblem()); status = t; toast(t, 'bad', 6);
     const m = col.querySelector('.twm-msg'); if (m) m.textContent = t;
@@ -403,7 +406,8 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       }
       case 'new': state.saveKey = saveKeyFor(pickedMode); if (state.hasSave()) go('confirm-new', 'back'); else act('new-yes'); return;
       case 'mode': pickedMode = MODE_ORDER[(MODE_ORDER.indexOf(pickedMode) + 1) % MODE_ORDER.length]; render('mode'); return;
-      case 'new-yes': state.newGame(); newGameMode(state, pickedMode); startPlaying(); if (api.onNewGame) api.onNewGame(); if (pickedMode !== 'normal') state.emit('message', MODES[pickedMode].welcome); return;
+      case 'new-yes': { const st = store(); if (st.keepBeforeNew) st.keepBeforeNew(state.saveKey); }   // (the game this replaces stays in Restore a backup)
+        state.newGame(); newGameMode(state, pickedMode); startPlaying(); if (api.onNewGame) api.onNewGame(); if (pickedMode !== 'normal') state.emit('message', MODES[pickedMode].welcome); return;
       case 'resume': closeMenu(); return;
       case 'save': manualSave(); return;
       case 'controls': go('controls', 'back'); return;

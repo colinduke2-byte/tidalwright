@@ -124,6 +124,9 @@ export function createPost(renderer) {
 
   const size = new THREE.Vector2(), fogSave = new THREE.Color(), bgSave = new THREE.Color();
   let w = 0, h = 0, src = null;
+  // The browser took the graphics card away and gave it back (a driver reset, sleep): three makes its own things again, but the
+  // copy the water reads is filled by a raw blit and needs its framebuffer made first, as at the first frame. w = 0 does that.
+  renderer.domElement.addEventListener('webglcontextrestored', () => { w = 0; h = 0; grabFrame = -1; });
   // underwater: a touch more colour and a deeper vignette (the dive view is already tinted by dive.js)
   const UW = { sat: 1.06, con: 1.03, vig: 0.22, bloom: 0.5 };
 

@@ -22,7 +22,7 @@ export function listBackups(store, keys = BACKUP_KEYS) {
       let day = null, usable = false, at = Number.isFinite(b.at) ? b.at : null;
       try { const g = JSON.parse(b.text); usable = !!g && typeof g === 'object' && !Array.isArray(g); day = usable && Number.isFinite(g.day) ? g.day : null; if (usable && Number.isFinite(g.savedAt) && g.savedAt > 0) at = g.savedAt; } catch (e) { usable = false; }
       const what = !usable ? 'Damaged backup' : day != null ? `Day ${day}` : 'Saved game';
-      out.push({ id: `${out.length}`, key, slot: b.slot, at, day, usable, label: `${KEY_NAMES[key] || ''}${what}`, sub: dateText(at) });
+      out.push({ id: `${out.length}`, key, slot: b.slot, at, day, usable, label: `${KEY_NAMES[key] || ''}${what}`, sub: b.slot === 'before-new' ? `Before you started a new game, ${dateText(at)}` : dateText(at) });
     }
   }
   return out;

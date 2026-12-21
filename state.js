@@ -66,6 +66,11 @@ export function createGameState() {
   // (closing the window while a region loads) writes the loaded world as it is, never writeWorld().
   const loadHold = { on: false, inLoad: false, owed: false };
   const interactables = [];
+  /** True when the stored save is one this page neither loaded nor wrote: another tab saved since. */
+  const otherTabSaved = () => {
+    if (!seen.has(S.saveKey)) return false;
+    try { const cur = S.store.getItem(S.saveKey); return cur != null && cur !== seen.get(S.saveKey); } catch (e) { return false; }
+  };
   const near = { it: null, x: NaN, z: NaN };   // nearestInteractable's last pick and where it was asked from (NEAR)
   const S = {
     g: emptyGame(),
@@ -193,12 +198,19 @@ export function createGameState() {
     saveKey: SAVE_KEY,         // modes.js: a Creative game saves under its own key (menu.js picks the key before New game or Continue)
     store: saveStore,
     /** now: write to the disk before returning (manual save, Quit, closing the window), so a failure shows at once. */
-    save({ now = false } = {}) {
+    save({ now = false, over = false } = {}) {
+      // over: the player pressed Save, so it may replace a save another tab made (that one goes to the backups first). Any other
+      // save leaves it alone and says so ('savefail', 'tab'): two open tabs would otherwise undo each other's progress.
       if (loadHold.inLoad && !now) { loadHold.owed = true; return true; }
       loadHold.owed = false;
-      try { if (S.writeWorld && !loadHold.on) S.g.world = S.writeWorld(); S.g.savedAt = Date.now();   // (the wall-clock time of this save: Restore a backup shows it, backup-restore.js; no game rule reads it)
-      const text = JSON.stringify(S.g); S.store.setItem(S.saveKey, text, { now }); seen.set(S.saveKey, text); S.emit('saved'); return true; }
-      catch (e) { return false; }
+      const tab = otherTabSaved();
+      if (tab && !over) { S.emit('savefail', 'tab'); return false; }
+      if (S.writeWorld && !loadHold.on) {   // a place that cannot be read keeps the last good one: the rest of the save still counts
+        try { const w = S.writeWorld(); if (!w || !w.boat || (Number.isFinite(w.boat.x) && Number.isFinite(w.boat.z))) S.g.world = w; else console.error('The boat has no readable position, so the save keeps the last one.'); } catch (e) { console.error(e); }
+      }
+      try { S.g.savedAt = Date.now();   // (the wall-clock time of this save: Restore a backup shows it, backup-restore.js; no game rule reads it)
+      const text = JSON.stringify(S.g); S.store.setItem(S.saveKey, text, { now, keep: tab }); seen.set(S.saveKey, text); S.emit('saved'); return true; }
+      catch (e) { S.emit('savefail', 'store'); return false; }
     },
     /** Closing the tab or window mid-game (index.html): save, but only over this page's own save. If the stored save is not
      *  the one this page last loaded or wrote (another tab saved since, a test edited it, or this page never loaded or

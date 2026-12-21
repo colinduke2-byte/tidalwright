@@ -47,6 +47,7 @@ export function createFarShadow({ renderer, sun, land, ocean = null }) {
   const texel = 2 * HALF / SIZE, lastDir = new THREE.Vector3();
   let seen = -1, drawn = false, lastU = 0, lastV = 0;
   const stats = { renders: 0, texel, half: HALF };
+  renderer.domElement.addEventListener('webglcontextrestored', () => { drawn = false; });   // (the map came back blank: draw it again at the next update)
   const info = SHARED.farInfo.value;
   info.x = 1 / SIZE; info.z = 1.0 / (2 * DIST - 1); info.w = 1.5;
   SHARED.farTex.value = rt.texture;

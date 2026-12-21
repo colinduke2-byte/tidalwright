@@ -24,6 +24,7 @@
 // The ladders are a mesh per material (wood, rope, steel), toon materials sharing the player's program (no new shader).
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
+import { deckAt, partBoxes } from './partboxes.js';
 import { FLEET } from './fleet.js';   // the catamaran's hulls (FLEET.cat.off)
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -167,7 +168,7 @@ function profile(S) {
 function deckFns(D) {
   const of = (z, arr) => { const Z = D.Z; if (z <= Z[0]) return arr[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return lerp(arr[i - 1], arr[i], (z - Z[i - 1]) / (Z[i] - Z[i - 1])); return arr[arr.length - 1]; };
   const inBox = (x, z, pad = 0) => (D.boxes || []).some((B) => Math.abs(x) < B.x + pad && z > B.z0 - pad && z < B.z1 + pad);
-  return { y: (z) => of(z, D.Y), w: (z) => of(z, D.W), inBox, zmin: D.zmin, zmax: D.zmax, boxes: D.boxes || [] };
+  return { y: (z, x = 0) => deckAt(D, x, z), w: (z) => of(z, D.W), inBox, zmin: D.zmin, zmax: D.zmax, boxes: D.boxes || [] };
 }
 /** Does the straight walk (ax, az) -> (bx, bz) on deck cross one of her houses (crew.js walks round them the same way)? */
 export function walkBlocked(plan, ax, az, bx, bz) {
@@ -194,6 +195,12 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
   // freeboard: the rail's lowest top over her middle half
   let fb = 9; for (let z = lerp(PR.zAft, PR.zFwd, 0.25); z <= lerp(PR.zAft, PR.zFwd, 0.75); z += DZ) fb = Math.min(fb, PR.at(PR.top, z));
   if (!kind) kind = fb > BOARD.ROLL_MAX ? 'side' : 'roll';
+  // Keep space for the first step inboard of a pilot ladder, including fitted gear.
+  if (kind === 'pilot') {
+    const gear = partBoxes(root, deck).filter(b => b.part !== 'helmwheel');
+    DK.gear = (x, z, pad = 0) => gear.some(b =>
+      Math.abs(x - b.cx) < b.hx + pad && z > b.z0 - pad && z < b.z1 + pad);
+  }
   const plan = { kind, tierId, freeboard: fb, points: [], prof: PR, deck: DK, helm, col, rollSides: BOARD.ROLL_SIDES[tierId] || [1, -1], rollZ: null, notes: [] };
   if (kind === 'roll') {   // amidships, where her gunwale is low and a swimmer can come over it onto a clear floor near the helm
     let run = [], bestRun = [];
@@ -209,6 +216,7 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
   }
   if (kind === 'transom') plan.points.push(...transomPoints(plan, S, G, tierId, up, sloopLadder));
   else plan.points.push(...sidePoints(plan, kind));
+  if (G.landOnDeck) for (const point of plan.points) point.landOnDeck = true;
   return plan;
 }
 
@@ -225,8 +233,8 @@ function overTo(plan, a, cands, maxDrop = 1.9, goodH = -Infinity) {
   let best = null, bestScore = Infinity;
   for (const [x, z, d] of list) {
     if (2 * Math.max(a[1], goodH - 0.2) + d >= bestScore) break;   // (sorted by distance: nothing further on can be lower and nearer)
-    if (DK.inBox(x, z, 0.1) || Math.abs(x) > DK.w(z) + 0.01) continue;
-    const dy = DK.y(z);
+    if (DK.gear?.(x, z, 0.15) || DK.inBox(x, z, 0.1) || Math.abs(x) > DK.w(z) + 0.01) continue;
+    const dy = DK.y(z, x);
     if (C.topNear(x, z, 0.1, dy + 1.9, dy + 0.12) > -Infinity) continue;   // room to stand: nothing over her deck there
     let H = a[1];
     const n = Math.max(2, Math.ceil(d / 0.08));
@@ -292,7 +300,7 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
   rungs.reverse();
   const yFoot = rungs[0][1], line = rungs.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF]);
   const cands = [];
-  for (let z = zH + 0.22; z <= Math.max(zH + 0.6, helm.z + 0.5); z += 0.1) for (const dx of [0, 0.1, -0.2, 0.2, -0.4, -0.6, -0.8, -1.0, -1.2]) cands.push([clamp(lx + dx, -DK.w(z) + 0.12, DK.w(z) - 0.12), z]);   // (the catamaran: in from her hull's deck to the bridge deck)
+  for (let z = G.landOnDeck ? Math.max(DK.zmin + 0.06, zH + 0.22) : zH + 0.22; z <= Math.max(zH + 0.6, helm.z + 0.5); z += 0.1) for (const dx of [0, 0.1, -0.2, 0.2, -0.4, -0.6, -0.8, -1.0, -1.2]) cands.push([clamp(lx + dx, -DK.w(z) + 0.12, DK.w(z) - 0.12), z]);   // (the catamaran: in from her hull's deck to the bridge deck)
   const o = overTo(plan, line[line.length - 1], cands, 1.9, ytop + 0.2);
   if (!o) { plan.notes.push('no way in over her transom'); return []; }
   const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
@@ -370,6 +378,19 @@ function sidePoints(plan, kind) {
       const o = overTo(plan, a, cands, pilot ? 1.6 : 1.9, top + 0.2);
       if (!o) continue;
       if (line.some((q, i) => i && (plan.col.seg(line[i - 1], q) || plan.col.seg([line[i - 1][0], line[i - 1][1] + 1.1, z], [q[0], q[1] + 1.1, z])))) continue;
+      // Check the automatic walk before choosing a pilot ladder station.
+      // If the path crosses fitted equipment, prefer a different station.
+      if (pilot) {
+        const distance = Math.hypot(o.head[0] - plan.helm.x, o.head[2] - plan.helm.z);
+        let blocked = false;
+        if (distance <= BOARD.LONG_WALK) {
+          for (let d = 0.1; d < distance - 0.45; d += 0.1) {
+            const x = lerp(o.head[0], plan.helm.x, d / distance), zz = lerp(o.head[2], plan.helm.z, d / distance);
+            if (DK.gear(x, zz, 0.08)) { blocked = true; break; }
+          }
+        }
+        if (blocked) continue;
+      }
       made = point(side > 0 ? 'port' : 'starboard', kind, side, line, o.over, o.head, {
         ladder: { x: side * xTop, z, top: top + 0.03, foot: rungs[0][1], hb, xIn: side * xIn, deckY: DK.y(z), rungs, across: [0, 1],
           grips: pilot ? [[side * (xTop - 0.06), top + 1.05, z - 0.38], [side * (xTop - 0.06), top + 1.05, z + 0.38]] : [[side * xTop, top + 0.02, z - 0.3], [side * xTop, top + 0.02, z + 0.3]] } });

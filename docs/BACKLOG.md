@@ -4509,5 +4509,3 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
 - Remaining hitches (hitchD, not started): rig start step 21-29 ms (character.js), north.boats update 45-54 ms outside the ledger, region crossing 77 ms, 6 north programs compiling after the warm, folk-shadows never drawing.
 - fullrun is flaky when a random sea encounter starts as the boat arrives in the north (the arrival waits and the run times out); one run failed this way, the rerun passed.
 - SH-10 economy (game-fish prices) and SH-13 (should the Key market pause the clock) wait for the owner's decision.
-- Seen in play on 0.9.9 (catamaran, open sea, midday): small white vertical streaks stand on the water around the boat. Suspects: the
-  bloom chain or the light points' water streaks (3b77932), or spray. Not investigated yet.

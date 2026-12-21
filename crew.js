@@ -398,7 +398,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       const ox = my.lx, oz = my.lz;
       _p.x = ox + my.vx * dt; _p.z = oz + my.vz * dt; constrain(_p);
       my.lx = _p.x; my.lz = _p.z;
-      if (dt > 0) { my.vx = (my.lx - ox) / dt; my.vz = (my.lz - oz) / dt; }   // the rail and the cabin stop us
+      if (dt > 0) { my.vx = clamp((my.lx - ox) / dt, Math.min(0, my.vx), Math.max(0, my.vx)); my.vz = clamp((my.lz - oz) / dt, Math.min(0, my.vz), Math.max(0, my.vz)); }   // the rail and the cabin stop us
     }
     place(my.lx, my.lz, position);
     velocity.set(my.vx * c + my.vz * s, 0, -my.vx * s + my.vz * c);

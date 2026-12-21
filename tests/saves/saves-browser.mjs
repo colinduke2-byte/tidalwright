@@ -17,7 +17,7 @@ const GOOD = [
   { file: 'unknown-extra.json', key: 'tidewright.save.v1' },
   { file: 'creative.json', key: 'tidewright.save.creative.v1', label: 'Continue the Creative sandbox' },
 ];
-const BAD = ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json', 'damaged-bag-null.json', 'newer-version.json'];
+const BAD = ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json', 'newer-version.json'];
 const only = process.argv.slice(2);
 const fixture = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
 

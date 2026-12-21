@@ -83,5 +83,28 @@ export function migrateSave(g, base) {
   // moved them, and since Phase 12 (task 1.4) those ids are the far coral chain's own species again, so a far coral fish caught
   // there must keep its id through a save and a load.
   const out = { ...cur, version: SAVE_VERSION };
-  return versionOf(g) < 3 ? migrateSpeciesIds(out) : out;
+  return repairSave(versionOf(g) < 3 ? migrateSpeciesIds(out) : out, base);
+}
+
+/** A damaged part is put right on its own, so one bad value never costs the whole game: numbers that are not numbers take the
+ *  new game's, a list that is not there is empty, an entry that is not a fish is dropped, a fish without a number gets one, and
+ *  a boat with no position starts at the home dock (world null). A sound save comes back unchanged, part by part. */
+export function repairSave(g, base) {
+  for (const k of ['money', 'time', 'day']) if (!Number.isFinite(g[k])) g[k] = base[k];
+  for (const k of ['upgrades', 'stats']) if (!isObj(g[k])) g[k] = { ...base[k] };
+  if (!isObj(g.stats.best)) g.stats = { ...g.stats, best: {} };
+  if (!isObj(g.found)) g.found = {};
+  const bad = (f) => !Number.isFinite(f.id) || !Number.isFinite(f.weight);
+  const list = (a) => (!Array.isArray(a) ? [] : a.every((f) => isObj(f) && typeof f.speciesId === 'string') ? a : a.filter((f) => isObj(f) && typeof f.speciesId === 'string'));
+  g.bag = list(g.bag); g.hold = list(g.hold);
+  if (g.bag.some(bad) || g.hold.some(bad)) {
+    let next = 1 + Math.max(0, ...[...g.bag, ...g.hold].map((f) => (Number.isFinite(f.id) ? f.id : 0)));
+    next = Math.max(next, 1e6);   // (clear of the fish kept in other boats and in outpost storage)
+    const fix = (f) => (bad(f) ? { ...f, id: Number.isFinite(f.id) ? f.id : next++, weight: Number.isFinite(f.weight) ? f.weight : 0 } : f);
+    g.bag = g.bag.map(fix); g.hold = g.hold.map(fix);
+  }
+  const b = isObj(g.world) ? g.world.boat : null;
+  if (g.world != null && (!isObj(g.world) || (b != null && !(Number.isFinite(b.x) && Number.isFinite(b.z))))) g.world = null;
+  else if (b && !Number.isFinite(b.heading)) g.world = { ...g.world, boat: { ...b, heading: 0 } };
+  return g;
 }

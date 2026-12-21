@@ -89,7 +89,7 @@ currentFixture = 'creative.json';
   ok('the normal Continue also reads it without throwing (the key decides which game it is)', !wrong.threw); }
 
 // ---- damaged saves: no throw, load() says no, the stored text is left alone
-for (const f of ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json', 'damaged-bag-null.json']) {
+for (const f of ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null.json']) {
   currentFixture = f;
   const { S, before, loaded, threw, stored } = loadFixture(f);
   ok('loading does not throw', !threw, threw && threw.message);
@@ -98,6 +98,26 @@ for (const f of ['damaged-truncated.json', 'damaged-garbage.json', 'damaged-null
   ok('a failed load leaves the game state untouched', JSON.stringify(S.g) === before);
   ok('hasSave still sees it (so the title can say it is damaged)', S.hasSave() === true);
 }
+
+// ---- one damaged part: put right on its own, and the rest of the game loads (save-migrate.js repairSave)
+currentFixture = 'damaged-bag-null.json';
+{ const { S, loaded, threw } = loadFixture(currentFixture);
+  ok('it loads without throwing', !threw && loaded === true);
+  ok('the coins are kept and the entries that are not fish are dropped', S.g.money === 99 && S.g.bag.length === 0); }
+{ store.clear(); const A = createGameState(); A.newGame(); A.save(); const good = JSON.parse(store.get(SAVE_KEY)); const fish = { id: 7, speciesId: 'x', weight: 2 };
+  const via = (f) => { const g = JSON.parse(JSON.stringify(good)); g.bag = [fish]; f(g); store.set(SAVE_KEY, JSON.stringify(g)); const T = createGameState(); return T.load() ? T.g : null; };
+  ok('a sound save is unchanged', JSON.stringify(via(() => {})) === JSON.stringify({ ...good, bag: [fish] }));
+  ok('a missing hold keeps the bag', (() => { const g = via((g) => { delete g.hold; }); return g && g.hold.length === 0 && g.bag[0].id === 7; })());
+  ok('coins, clock and day that are not numbers', (() => { const g = via((g) => { g.money = null; g.time = null; g.day = null; }); return g && g.money === 25 && Number.isFinite(g.time) && g.day === 1; })());
+  ok('a fish with no number gets its own', (() => { const g = via((g) => { g.bag.push({ speciesId: 'y', weight: null }); }); return g && g.bag.length === 2 && Number.isFinite(g.bag[1].id) && g.bag[1].id !== 7 && g.bag[1].weight === 0; })());
+  ok('a boat with no position starts at the dock', via((g) => { g.world = { boat: { x: null, z: 4, heading: 1 } }; })?.world === null);
+  // two tabs
+  store.clear(); const a = createGameState(), b = createGameState(); a.newGame(); a.g.money = 100; a.save(); b.load(); b.g.money = 9999; b.save(); let why = ''; a.on('savefail', (w) => { why = w; });
+  ok('an older tab does not save over a newer save', a.save() === false && why === 'tab' && JSON.parse(store.get(SAVE_KEY)).money === 9999);
+  ok('pressing Save does, and the other one is the newest backup', a.save({ now: true, over: true }) === true && JSON.parse(store.get(SAVE_KEY)).money === 100 && JSON.parse(a.store.backups(SAVE_KEY)[0]).money === 9999);
+  a.writeWorld = () => { throw new Error('test'); }; const ce = console.error; console.error = () => {}; a.g.money = 5; const okSave = a.save(); console.error = ce;
+  ok('a place that cannot be read does not cost the save', okSave && JSON.parse(store.get(SAVE_KEY)).money === 5);
+  store.clear(); }
 
 // ---- a newer-version save
 currentFixture = 'newer-version.json';

@@ -1053,7 +1053,7 @@ export function buildInterior(tier, up = {}) {
 }
 
 // ───────────────────────────── The module ─────────────────────────────
-export function createCabins({ scene, boat, player, crew, cam, yard, state, map = null, camera, net = null, journal = null }) {
+export function createCabins({ scene, boat, player, crew, cam, yard, state, map = null, camera, net = null, journal = null, inv = null }) {
   const CSS = `.twcab-fade { position: fixed; inset: 0; background: #07121a; opacity: 0; pointer-events: none; z-index: 6; transition: none; }`;
   let fadeEl = null;
   if (typeof document !== 'undefined') {
@@ -1157,13 +1157,41 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     player.say(text, t + dur - 3.2);   // (the HUD shows a message for 3.2 s after its time)
   }
   // The galley fittings on deck (the grill, the smoker, the livewell, the ice chest): E near one tells what it is.
+  const holdLabel = 'E open the hold';
+  function atWindlass() {
+    if (my.below || my.seq || player.mode !== 'crew' || !ownBoat() || player.near?.shore) return false;
+    const w = RIG[tier()]?.deck?.windlass;
+    if (!w) return false;
+    const p = localOf(player.position);
+    return Math.hypot(p.x-w.x,p.z-w.z) < 0.65;
+  }
+  function atHold() {
+    if (!inv || my.below || my.seq || player.mode !== 'crew' || !ownBoat() || player.near?.shore) return false;
+    const hatches = RIG[tier()]?.deck?.holdHatches;
+    if (!hatches) return false;
+    const p = localOf(player.position);
+    return hatches.some(h => Math.hypot(p.x - h.x, p.z - h.z) <= h.reach);
+  }
   let deckKey = '', deckList = [];
   function deckSpotNear() {
     if (my.below || my.seq || player.mode !== 'crew') return null;
     const s = spec(), t = s.tier | 0; if (t === 4 || t === 5) return null;   // (the open boats have no deck fittings of the galley's)
     const key = keyOf(s); if (key !== deckKey) { deckKey = key; deckList = deckSpots(t, s.up || {}, hullOf(t)); }
     const p = localOf(player.position); let best = null, bd = 1e9;
-    for (const sp of deckList) { const d = Math.hypot(p.x - sp.x, p.z - sp.z); if (d < sp.r && d < bd) { bd = d; best = sp; } }
+    const wide = RIG[t]?.landOnDeck;
+    if (wide && (player.near?.shore || player.near?.ladderDown?.d < 0.42)) return null;
+    for (const sp of deckList) {
+      let d = Math.hypot(p.x - sp.x, p.z - sp.z), reach = sp.r;
+      // Use the installed tank or chest footprint, including its upgraded length.
+      if (wide && (sp.id === 'livewell' || sp.id === 'icebox')) {
+        let edge = Infinity;
+        for (const b of boat.deck?.boxes || []) if (b.part === sp.id && b.cx !== undefined) {
+          edge = Math.min(edge, Math.hypot(Math.max(0, Math.abs(p.x - b.cx) - b.hx), Math.max(0, b.z0 - p.z, p.z - b.z1)));
+        }
+        if (edge < Infinity) { d = edge; reach = 0.34; }
+      }
+      if (d < reach && d < bd) { bd = d; best = sp; }
+    }
     return best;
   }
   function spotNear() {
@@ -1201,6 +1229,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     if (my.seq) return true;
     if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); else if (player.say) player.say(NOTHING_NEAR, t); return true; }   // (never a dead key: say so)
     if (atHatch()) { goBelow(); return true; }
+    if (player.prompt === holdLabel && atHold()) { inv.open('hold'); return true; }
     const ds = deckSpotNear(); if (ds && player.prompt === LABEL[ds.id]) { tellAbout(ds.id, t); return true; }
     return otherI ? otherI(t) : false;
   };
@@ -1209,6 +1238,8 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     if (my.seq) { player.prompt = ''; return; }
     if (my.below) { const sp = spotNear(), C = coopHub.inst; player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(sp.label) : sp.label) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
     else if (atHatch()) player.prompt = 'E go below';
+    else if (isPlainPrompt(player.prompt) && atWindlass()) player.prompt = 'X work the anchor';
+    else if (atHold() && isPlainPrompt(player.prompt)) player.prompt = holdLabel;
     else { const ds = deckSpotNear(); if (ds && isPlainPrompt(player.prompt)) player.prompt = LABEL[ds.id]; }
     if (crew) crew.prompt = player.prompt;
   };

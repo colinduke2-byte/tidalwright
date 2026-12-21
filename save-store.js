@@ -25,6 +25,8 @@ export const BACKUP_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1']
 export const BACKUP_KEEP = 3;
 export const BACKUP_EVERY_MS = 10 * 60 * 1000;
 export const backupKey = (key, i) => `tidewright.backup.${key}.${i}`;
+/** The game a New game replaced (web link). It stands outside the rolling backups, so playing on never pushes it out. */
+export const BEFORE_NEW_KEY = (key) => `tidewright.backup.before-new.${key}`;
 export const BEFORE_UPDATE_KEY = (key) => `tidewright.backup.before-update.${key}`;
 const isQuota = (e) => !!e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014 || /quota/i.test(String(e.message)));
 
@@ -55,7 +57,7 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
     // time, oldest first, trying the write again after each, so only as many go as it takes. The rolling backups go before the
     // before-update copies, which are the last thing to go (and are never taken to make room for themselves).
     const rolling = () => { const out = []; for (let i = BACKUP_KEEP; i >= 1; i--) for (const k of BACKUP_KEYS) out.push(backupKey(k, i)); return out; };
-    const spares = () => BACKUP_KEYS.map(BEFORE_UPDATE_KEY);
+    const spares = () => [...BACKUP_KEYS.map(BEFORE_NEW_KEY), ...BACKUP_KEYS.map(BEFORE_UPDATE_KEY)];
     function writeMakingRoom(local, key, text, { sparesToo = true } = {}) {
       let full = null;
       try { local.setItem(key, text); return; } catch (e) { if (!isQuota(e)) throw e; full = e; }
@@ -86,25 +88,39 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
     return {
       kind: 'local',
       getItem: (key) => { const local = L(); if (!local) return null; try { return local.getItem(key); } catch (e) { return null; } },
-      setItem: (key, text) => {
+      setItem: (key, text, { keep = false } = {}) => {   // keep: back up the text stored now, however recent the last backup is
         const local = L(); if (!local) throw Object.assign(new Error('no storage'), { name: 'SecurityError' });
-        rollBackup(local, key, false);
+        rollBackup(local, key, keep);
         writeMakingRoom(local, key, text);
       },
       removeItem: (key) => { const local = L(); try { if (local) { rollBackup(local, key, true); local.removeItem(key); } } catch (e) { /* storage blocked */ } },
       /** The text of an older-format save as it was, before the first save over it in the new format. One copy per save key.
        *  Returns false when it could not be kept (no room even after giving up the rolling backups, or storage blocked). */
       keepOriginal: (key, text) => { const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false; try { writeMakingRoom(local, BEFORE_UPDATE_KEY(key), text, { sparesToo: false }); return true; } catch (e) { return false; } },
+      /** New game is about to replace the save under `key`: keep it as it is. A game still in its first two days does not push out
+       *  one kept earlier (starting over a few times in a row must not lose the long game before them). */
+      keepBeforeNew: (key) => {
+        const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false;
+        const read = (t) => { try { const g = JSON.parse(t); return g && typeof g === 'object' && !Array.isArray(g) ? g : null; } catch (e) { return null; } };
+        try {
+          const text = local.getItem(key); if (!text) return false;
+          const g = read(text), had = read(local.getItem(BEFORE_NEW_KEY(key)));
+          if (had && (!g || !(g.day > 2))) return false;
+          writeMakingRoom(local, BEFORE_NEW_KEY(key), text, { sparesToo: false }); return true;
+        } catch (e) { return false; }
+      },
       /** The kept backups of a save, newest first (null where there is none). */
       backups: (key) => { const local = L(); const out = []; for (let i = 1; i <= BACKUP_KEEP; i++) { let v = null; try { v = local ? local.getItem(backupKey(key, i)) : null; } catch (e) { v = null; } out.push(v); } return out; },
       /** The kept backups of a save as [{ slot, text, at }], newest first; Empty slots are left out. `at` is null here: the date of a
        *  browser-storage backup is the `savedAt` inside its text (state.js save), which backup-restore.js reads. */
-      backupList: (key) => { const local = L(); const out = []; if (!local) return out; for (let i = 1; i <= BACKUP_KEEP; i++) { try { const text = local.getItem(backupKey(key, i)); if (text != null) out.push({ slot: i, text, at: null }); } catch (e) { /* blocked */ } } return out; },
+      backupList: (key) => { const local = L(); const out = []; if (!local) return out; for (let i = 1; i <= BACKUP_KEEP; i++) { try { const text = local.getItem(backupKey(key, i)); if (text != null) out.push({ slot: i, text, at: null }); } catch (e) { /* blocked */ } }
+        try { const text = local.getItem(BEFORE_NEW_KEY(key)); if (text != null) out.push({ slot: 'before-new', text, at: null }); } catch (e) { /* blocked */ }
+        return out; },
       /** Make backup `slot` the save. The save as it is now becomes the newest backup first (so nothing is lost), then the
        *  chosen text is written over it. Returns { ok: true, text } or { ok: false, error } in plain words. */
       restoreBackup: (key, slot) => {
         const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return { ok: false, error: 'the browser is not letting the game reach its storage' };
-        let text = null; try { text = local.getItem(backupKey(key, slot)); } catch (e) { text = null; }
+        let text = null; try { text = local.getItem(slot === 'before-new' ? BEFORE_NEW_KEY(key) : backupKey(key, slot)); } catch (e) { text = null; }
         if (text == null) return { ok: false, error: 'that backup is no longer there' };
         rollBackup(local, key, true);
         try { writeMakingRoom(local, key, text); } catch (e) { return { ok: false, error: isQuota(e) ? 'the browser storage for this page is full' : 'the browser refused to store the save' }; }

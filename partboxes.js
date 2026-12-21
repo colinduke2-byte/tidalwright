@@ -31,12 +31,31 @@ export const BOX = {
 
 const tab = (Z, A, z) => { if (z <= Z[0]) return A[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return A[i - 1] + (A[i] - A[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return A[A.length - 1]; };
 /** The walked deck's height at (x, z): the deck table, or a catamaran's hull deck outboard of its inner edge (deck.hulls). */
+export function hullRampWidth(H, z) {
+  const L = H.landing;
+  if (!L) return H.ramp;
+  const t = Math.max(0, Math.min(1, (z - L.z0) / L.taper, (L.z1 - z) / L.taper));
+  return H.ramp + (L.width - H.ramp) * t;
+}
 export function deckAt(D, x, z) {
   const y = tab(D.Z, D.Y, z), H = D.hulls;
   if (!H) return y;
   const xi = tab(D.Z, H.X, z), a = Math.abs(x);
-  if (a >= xi) return tab(D.Z, H.Y, z);
-  if (a > xi - H.ramp) { const t = (a - (xi - H.ramp)) / H.ramp; return y + (tab(D.Z, H.Y, z) - y) * t * t * (3 - 2 * t); }   // (a step up onto her hull, not a jump)
+  if (a >= xi) {
+    const top = tab(D.Z, H.Y, z);
+    if (D.holdHatches) for (const h of D.holdHatches) {
+      const gap = Math.max(Math.abs(x-h.x)-0.18, Math.abs(z-h.z)-0.2, 0);
+      if (gap < 0.12) return top + 0.09 * (1-gap/0.12);
+    }
+    return top;
+  }
+  const width = hullRampWidth(H, z);
+  if (a > xi - width) { const t = (a - (xi - width)) / width; return y + (tab(D.Z, H.Y, z) - y) * t * t * (3 - 2 * t); }   // (a step up onto her hull, not a jump)
+  const net = D.trampoline;
+  if (net && z > net.start && z < net.end && a > net.edge && a < xi-width) {
+    const u = (a-net.edge)/(xi-width-net.edge), v = (z-net.start)/(net.end-net.start);
+    return y - 0.023*Math.min(1,12*u,12*(1-u),20*v,20*(1-v)) - net.sag*16*u*(1-u)*v*(1-v);
+  }
   return y;
 }
 const walkW = (D, z) => Math.max(0.05, tab(D.Z, D.W, z) - 0.1);   // crew.js constrain's rail

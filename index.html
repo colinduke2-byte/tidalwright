@@ -460,7 +460,7 @@ const glow = createGlowBays({ scene, state, player, boat, ocean, world, weather,
 const shipsBoat = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });
 const tow = createTow({ scene, state, boat, player, world, yard, docking, net });   // O at a ship's helm calls the harbour tow (tow.js)   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
-const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
+const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal, inv });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
 const outposts = createOutposts({ scene, world, state, player, boat, market, camera, home });   // one material store: home.js
 const travel = createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers: BOAT_TIERS, schools });
@@ -1055,12 +1055,21 @@ function updateUI(dt) {
 }
 
 const frameGrant = createFrameGrant();   // lod.js (perf review 2, P2-04): the ledger's grant follows the smoothed frame time
-function frame(now) {
+// One error must not stop the game: the next frame is asked for first, and each new error is reported once
+// (window 'error': the box on screen and beta.js's log) instead of sixty times a second.
+const frameErrs = new Set();
+function frameError(e) {
+  const k = String((e && e.stack) || e).slice(0, 300);
+  if (frameErrs.has(k) || frameErrs.size > 50) return;
+  frameErrs.add(k); if (typeof reportError === 'function') reportError(e); else console.error(e);
+}
+function frame(now) { requestAnimationFrame(frame); try { drawFrame(now); } catch (e) { frameError(e); } }
+function drawFrame(now) {
   bench.sample(now);   // bench.js: first launch only
-  if (settings.skipFrame(now)) { requestAnimationFrame(frame); return; }   // settings.js: the frame limiter
+  if (settings.skipFrame(now)) return;   // settings.js: the frame limiter
   const frameMs = now - last, dt = Math.max(0, Math.min(frameMs / 1000, 1 / 20)); last = now;
   frameBudget.begin(frameGrant(frameMs));   // lod.js: 6 ms of building this frame at 60 Hz and slower (less on a faster screen: createFrameGrant), shared by world.js, the town, the reefs, the map and the rest
-  if (!window.__tw?.freeze) step(dt);   // tests set __tw.freeze to drive the sim only through advance()
+  if (!window.__tw?.freeze) { try { step(dt); } catch (e) { pressed.clear(); frameError(e); } }   // tests set __tw.freeze to drive the sim only through advance()
   updateUI(dt);
   settings.update(dt);
   boatsound.update(dt, boat, { aboard: nearBoat(), camera, wave: weather.state.wave });
@@ -1081,7 +1090,6 @@ function frame(now) {
   journal.update(dt);
   if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
   if (!window.__tw?.noRender) { fx.prepass(); post.render(scene, camera, true); }   // tests skip drawing so slow software frames don't stall the network (true: prepass updated the matrices)
-  requestAnimationFrame(frame);
 }
 // the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1
 if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before the prewarm: it draws hidden things once, which links them

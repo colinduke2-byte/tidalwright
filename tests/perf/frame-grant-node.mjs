@@ -53,7 +53,7 @@ for (const [hz, want] of [[120, 3], [144, 2.5], [165, 2.18], [240, 2]]) {
 }
 {
   const src = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  const fr = src.slice(src.indexOf('function frame(now)'), src.indexOf('requestAnimationFrame(frame);\n}'));
+  const fr = src.slice(src.indexOf('function frame(now)'), src.indexOf('// the first frame waits for the prewarm'));
   ok('index.html: frame() begins the ledger with the grant for its frame time', /const frameMs = now - last/.test(fr) && /frameBudget\.begin\(frameGrant\(frameMs\)\)/.test(fr) && !/frameBudget\.begin\(6\)/.test(fr));
   ok('index.html: advance() (fixed 1/30 s test steps) keeps 6 ms', /function advance\([^)]*\) \{[^\n]*frameBudget\.begin\(6\)/.test(src));
 }

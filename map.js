@@ -184,7 +184,7 @@ const CSS = `
 .twmap button svg, .twmap-open svg { width: 20px; height: 20px; }
 .twmap .twmap-scale { left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); padding: 8px 12px 6px; font-size: 12px; color: #a9cbe0; }
 .twmap .twmap-scale i { display: block; height: 6px; border: 2px solid #eaf7ff; border-top: 0; margin-bottom: 3px; box-sizing: content-box; }
-.twmap .twmap-compass { right: max(16px, env(safe-area-inset-right)); top: calc(max(16px, env(safe-area-inset-top)) + 242px); width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; }
+.twmap .twmap-compass { right: max(16px, env(safe-area-inset-right)); top: calc(max(16px, env(safe-area-inset-top)) + 288px); width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; }
 .twmap .twmap-compass svg { width: 76px; height: 76px; }
 .twmap .twmap-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; background: rgba(8,30,46,0.72); border-radius: 10px; font-size: 13px; color: #a9cbe0; pointer-events: none; }
 .twmap-open { position: fixed; left: max(16px, env(safe-area-inset-left)); top: calc(max(16px, env(safe-area-inset-top)) + 96px); z-index: 11; }

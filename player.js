@@ -447,6 +447,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     WC.pend = prev === 'walk' && mode === 'swim' && opts.x == null && !st.transit && st.grounded && st.wade > 0.3;   // (wading, not a jump or a fall in)
     if (WC.pend) WC.y = ch.pelvis.getWorldPosition(_wc).y; else if (prev !== mode) WC.off = 0;
     player.mode = mode;
+    st.nearT = 0;   // refresh the action immediately after a station or deck change
     if (mode === 'helm') {
       ch.root.visible = false; if (captain) captain.visible = true;
       if (prev !== 'helm' && helmAnim) helmAnim.snap();
@@ -694,9 +695,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         st.yaw = player.facing = Math.atan2(_land.x - _b.x, _land.z - _b.z); ch.root.rotation.y = st.yaw;
         startTransit('walk', _land.x, _land.y, _land.z, m === 'helm' ? 0.75 : 0.6, 0.8);
       } else if (N.ladderDown && climbDown(t)) { /* down her ladder into the water */ }
-      else overTheSide(t, m);
-    } else if (N.boat && N.ladderUp && Math.hypot(N.ladderUp.head[0] - seatLocalX(), N.ladderUp.head[2] - player.seat.z) > BOARD.LONG_WALK) {
-      // a big ship's ladder far from her helm: up it, and aboard on deck at its head (crew.js reads st.boardAt)
+      else if (N.railJump !== false) overTheSide(t, m);
+    } else if (N.boat && N.ladderUp && (N.ladderUp.landOnDeck || Math.hypot(N.ladderUp.head[0] - seatLocalX(), N.ladderUp.head[2] - player.seat.z) > BOARD.LONG_WALK)) {
+      // Finish at the ladder on walkable landings or when the helm is far away. Crew reads st.boardAt.
       const q = N.ladderUp.head; st.boardAt.x = q[0]; st.boardAt.y = q[1]; st.boardAt.z = q[2];
       if (!boardPath('crew', q[0], q[1], q[2])) { st.boardAt.x = 0; st.boardAt.y = 0.8; st.boardAt.z = -2.15; }
     } else if (N.boat && boardPath('helm', seatLocalX(), boat.helmY ?? 0.8, player.seat.z)) {
@@ -771,7 +772,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         toBoat(position.x, position.y, position.z, _pa);
         const H = nearestHead(plan, _pa.x, _pa.z); if (H && H.d < 1.1 && Math.abs(_pa.y - H.P.head[1]) < 0.6) N.ladderDown = H;
       }
-      player.prompt = N.shore ? 'E step ashore' : N.ladderDown ? 'E climb down the ladder' : 'E jump overboard';
+      // On wide decks E is a contextual action. Space remains an explicit dive.
+      N.railJump = true;
+      if (m === 'crew' && plan?.points[0]?.landOnDeck && !N.shore) {
+        N.railJump = !N.ladderDown && !player.indoors && Math.abs(_pa.x) >= plan.deck.w(_pa.z) - 0.65;
+      }
+      player.prompt = N.shore ? 'E step ashore' : N.ladderDown ? 'E climb down the ladder' : N.railJump ? 'E jump overboard' : '';
       if (player.onNear) player.onNear();
       return;
     }
@@ -1706,7 +1712,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
     // what is near (for E, the prompt and the hints), a few times a second
     st.nearT -= dt;
-    if (st.nearT <= 0 || held(pressed, 'interact')) { st.nearT = 0.15; refreshNear(); }
+    if (st.nearT <= 0 || held(pressed, 'interact')) { st.nearT = player.mode === 'crew' && boat.boarding?.points?.[0]?.landOnDeck ? 0.05 : 0.15; refreshNear(); }
 
     if (player.puppet && player.puppet.move(dt, t, st)) {   // cliffdive.js: in the air off a dive mark
       velocity.set(0, 0, 0); player.prompt = ''; animate(dt, t); if (player.puppet && player.puppet.pose) player.puppet.pose(ch.root);

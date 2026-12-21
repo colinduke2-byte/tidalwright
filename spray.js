@@ -39,7 +39,7 @@ export function createSprayFx(scene, sea, look) {
       void main() {
         float age = aB.w; vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
         float far = smoothstep(25.0, 110.0, -c.z);
-        float r = aA.w * (1.0 + 0.7 * age * age) * (1.0 + 2.5 * far);        // drops spread a little as they fall; far ones are drawn bigger
+        float r = aA.w * mix(0.55, 1.0, aC.y) * (1.0 + 0.7 * age * age) * (1.0 + 2.5 * far);        // drops spread a little as they fall; far ones are drawn bigger
         r = min(r, 0.012 - 0.045 * c.z);
         vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
         vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
@@ -53,7 +53,7 @@ export function createSprayFx(scene, sea, look) {
       void main() {
         float r2 = dot(vUv, vUv); if (r2 > 1.0) discard;
         float body = (1.0 - smoothstep(0.35, 1.0, r2)) * (0.55 + 0.45 * exp(-r2 * 4.0));   // a soft bright drop
-        float a = body * (1.0 - smoothstep(0.55, 1.0, vK.x)) * smoothstep(0.0, 0.05, vK.x + 0.02) * vK.z * mix(0.85, 0.5, vK.y);
+        float a = body * (1.0 - smoothstep(0.55, 1.0, vK.x)) * smoothstep(0.0, 0.05, vK.x + 0.02) * vK.z * 0.5;   // (a fleck of spray, not a white dot on the sea)
         if (a <= 0.01) discard;
         float wk = uWet * uBio; vec3 sc = uCol * 1.02;
         sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * (1.0 - 0.3 * wk), 0.65 * wk);
