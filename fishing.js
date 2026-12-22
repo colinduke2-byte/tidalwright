@@ -1319,7 +1319,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       else lineC.copy(LINE_TIGHT).lerp(LINE_DANGER, clamp((T - FIGHT.warnT) / 0.12, 0, 1));
     } else lineC.copy(LINE_CALM);
     const cam = camera.position, sun = SHARED.sunDir.value, sunUp = clamp(sun.y * 3, 0, 1);
-    const w = Math.max(0.004, cam.distanceTo(tip) * 0.0011);
+    const far = cam.distanceTo(tip), w = Math.max(0.0025, far * 0.0006);   // (a thread one or two pixels wide at any distance)
     for (let i = 0; i < LINE_N; i++) {
       const a = Math.max(0, i - 1) * 3, b = Math.min(LINE_N - 1, i + 1) * 3, k = i * 3;
       _v.set(pts[b] - pts[a], pts[b + 1] - pts[a + 1], pts[b + 2] - pts[a + 2]);           // tangent
@@ -1608,7 +1608,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       arc.material.color.set(ok ? 0xffd27a : 0xff7b6b);
     }
     if (lineEnd) buildLine(lineEnd, lineTension, t);
-    else if (state === 'idle' || state === 'charge' || state === 'whip' || state === 'landed') buildShortLine(t);
+    else if (state === 'idle' || state === 'charge' || state === 'whip' || state === 'landed') { buildShortLine(t); if (state === 'idle' && camera.position.distanceTo(tip) > 14) lineMesh.visible = false; }   // (stowed or at rest, nobody sees a thread from the chase camera)
     else lineMesh.visible = false;
     if (netShow) lineMesh.visible = false;
 

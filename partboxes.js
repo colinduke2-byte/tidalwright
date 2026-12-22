@@ -37,6 +37,14 @@ export function hullRampWidth(H, z) {
   const t = Math.max(0, Math.min(1, (z - L.z0) / L.taper, (L.z1 - z) / L.taper));
   return H.ramp + (L.width - H.ramp) * t;
 }
+// The low cabin trunk on each of the catamaran's hulls (fleet.js catTrunk): stepped up onto and walked along. How far its top is above the
+// hull's deck at (a = |x|, z): the hatch aft, the cushions, down the sloped fore end; a short ramp at its sides and after end.
+function trunkRise(T, a, z) {
+  if (!T || z < T.z0 - 0.16 || z > T.z1) return 0;
+  const e = Math.max(0, Math.min(1, (T.w + 0.1 - Math.abs(a - T.x)) / 0.12, (z - T.z0 + 0.16) / 0.18)); if (e <= 0) return 0;
+  const u = Math.min(1, (T.z1 - z) / T.slope), pad = Math.max(0, Math.min(1, (z - 1.0) / 0.08, (T.z1 - T.slope - z) / 0.08));
+  return e * e * (3 - 2 * e) * (T.h * (0.35 + 0.65 * u * (2 - u)) + 0.05 * Math.min(1, u * u) + 0.035 * pad);
+}
 export function deckAt(D, x, z) {
   const y = tab(D.Z, D.Y, z), H = D.hulls;
   if (!H) return y;
@@ -47,7 +55,7 @@ export function deckAt(D, x, z) {
       const gap = Math.max(Math.abs(x-h.x)-0.18, Math.abs(z-h.z)-0.2, 0);
       if (gap < 0.12) return top + 0.09 * (1-gap/0.12);
     }
-    return top;
+    return top + trunkRise(D.trunks, a, z);
   }
   const width = hullRampWidth(H, z);
   if (a > xi - width) { const t = (a - (xi - width)) / width; return y + (tab(D.Z, H.Y, z) - y) * t * t * (3 - 2 * t); }   // (a step up onto her hull, not a jump)
@@ -163,7 +171,7 @@ function keepsWay(R0, D2) {
 /** The deck to walk with the parts on the model under root: { deck, boxes, dropped }. deck is D itself when nothing is added. */
 export function fitDeck(D, root, tags = TAGS) {
   if (!D || !root) return { deck: D, boxes: [], dropped: [] };
-  const boxes = partBoxes(root, D, tags);
+  const boxes = partBoxes(root, D, D.gear ? new Set([...tags, ...D.gear]) : tags);   // (gear: what else this hull has the room to walk round)
   return fitBoxes(D, boxes);
 }
 /** The same from boxes already measured (tests: every legal fit-out from each part's own boxes). */

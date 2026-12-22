@@ -20,6 +20,8 @@
 // of him on its standard, and both hands on its rim (character.js mode 'wheel', crew-stations.js kind 'wheel'). The wheel turns
 // with the rudder (ship.js shapeExtraRig: WHEEL.ratio times the tiller's angle); the rudder head carries a quadrant instead of a
 // tiller. He does not slide to windward (capMax 0) and does not duck (the booms are well over his head). Nothing here sails her.
+import * as THREE from 'three';
+
 // ───────────────────────────── Numbers (one table) ─────────────────────────────
 export const HELM = {
   capZ: -2.15,            // the captain group's place (ship.js; do not move)
@@ -123,9 +125,39 @@ export function buildHelmSeat(B, G, K) {
   return B;
 }
 
+// The catamaran's: a varnished pedestal with a brass foot and a compass binnacle on its head, a teak grating to stand on, and the
+// locker behind the helmsman (fleet.js) made a bench with a low back, clear of the tiller bar over it.
+function buildCatStand(B, G, K) {
+  const { V } = K, W = WHEEL, sole = 0.78 - HELM.footDown, z = HELM.capZ, zr = z + W.ahead, zs = zr + W.standard + 0.03, hub = sole + W.hub, floor = 0.66;
+  const wood = col(K, 'trim'), dark = col(K, 'dark'), brass = (K.C && K.C.brass) || '#c8a24a';
+  const cyl = (r1, r0, y0, y1, c, n = 14, px = 0, pz = zs) => B.geo(new THREE.CylinderGeometry(r1, r0, y1 - y0, n), c, B.at(px, (y0 + y1) / 2, pz));
+  B.tag('helmgrating');
+  const gz0 = z - 0.25, gz1 = zr - 0.06, n = 6, gx = 0.5;
+  B.box(2 * gx, sole - floor - 0.015, gz1 - gz0, col(K, 'margin'), 0, (sole - 0.015 + floor) / 2, (gz0 + gz1) / 2);
+  for (let i = 0; i < n; i++) B.box(2 * gx, 0.015, (gz1 - gz0) / n - 0.018, wood, 0, sole - 0.0075, gz0 + (i + 0.5) * (gz1 - gz0) / n);
+  B.tag('helmwheel');
+  cyl(0.17, 0.19, floor, floor + 0.035, brass, 18);                    // the foot plate
+  cyl(0.085, 0.13, floor + 0.035, hub - 0.16, wood, 14);               // the pedestal, tapering
+  cyl(0.1, 0.1, floor + 0.3, floor + 0.32, brass); cyl(0.115, 0.095, hub - 0.17, hub - 0.145, brass);
+  B.box(0.19, 0.24, 0.17, wood, 0, hub - 0.03, zs);                    // the head, the wheel's shaft through it
+  B.box(0.05, 0.05, zs - zr, brass, 0, hub, (zr + zs) / 2);
+  cyl(0.115, 0.1, hub + 0.09, hub + 0.12, brass, 16); cyl(0.09, 0.09, hub + 0.12, hub + 0.15, '#e9e1c8', 16);   // the compass in its bowl
+  B.box(0.012, 0.02, 0.012, brass, 0, hub + 0.158, zs + 0.1);   // the lubber's line on the rim: her heading is read against it (the card is compassCard's)
+  for (const s of [1, -1]) {   // a grab rail round the pedestal, to hold in a seaway and to walk past by
+    B.rod(V(s * 0.2, floor, zs + 0.14), V(s * 0.2, hub + 0.17, zs + 0.14), 0.014, 0.014, K.C.metal, 6);
+  }
+  B.rod(V(-0.2, hub + 0.17, zs + 0.14), V(0.2, hub + 0.17, zs + 0.14), 0.014, 0.014, K.C.metal, 6);
+  for (const s of [1, -1]) B.geo(new THREE.SphereGeometry(0.018, 8, 6), K.C.metal, B.at(s * 0.2, hub + 0.17, zs + 0.14));
+  B.tag('helmseat');   // the bench's back
+  for (const s of [1, -1]) B.box(0.05, 0.42, 0.04, wood, s * 0.6, 0.93, -2.735);
+  B.box(1.34, 0.08, 0.03, wood, 0, 1.1, -2.715); B.box(1.34, 0.06, 0.03, wood, 0, 0.98, -2.715);
+  return B;
+}
+
 // The ships' standing helm, into the hull's batch: the grating under his feet and the wheel's standard, with the barrel of the
 // wheel ropes at its foot (the wheel itself turns: buildWheel). About 120 triangles.
 function buildWheelStand(B, G, K) {
+  if (G.cat) return buildCatStand(B, G, K);
   const L = G.lift || 0, sole = 0.78 + L - HELM.footDown, z = HELM.capZ, W = WHEEL, zr = z + W.ahead, zs = zr + W.standard, hub = sole + W.hub;
   B.tag('helmgrating');
   const gz0 = z - W.grate[0], gz1 = zr - 0.08, bot = 0.57 + L, gx = HELM.footX, n = 6;
@@ -149,6 +181,16 @@ function buildWheelStand(B, G, K) {
 export function buildWheel(G, K, B = K.makeBatch()) {
   const { V } = K, W = WHEEL, r = G.wheel.r, wood = col(K, 'trim'), brass = (K.C && K.C.brass) || '#c8a24a';
   B.tag('helmwheel');
+  if (G.cat) {   // the catamaran's: a slim laminated rim with a brass band let into it, six turned spokes, a rope turk's head on the king spoke
+    const teak = col(K, 'margin');
+    B.geo(new THREE.TorusGeometry(r, 0.021, 8, 40), teak, B.at(0, 0, 0)); B.geo(new THREE.TorusGeometry(r, 0.0215, 4, 40).scale(1, 1, 0.35), brass, B.at(0, 0, -0.016));
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, sx = Math.sin(a), sy = Math.cos(a), p = (q) => V(q * sx, q * sy, 0);
+      B.rod(p(0.05), p(r * 0.42), 0.014, 0.022, teak, 7); B.rod(p(r * 0.42), p(r - 0.015), 0.022, 0.013, teak, 7);
+      B.rod(p(r + 0.015), p(r + 0.05), 0.011, 0.011, brass, 6); B.rod(p(r + 0.05), p(r + 0.12), 0.013, 0.019, teak, 7, true); }
+    B.rod(V(0, 0, -0.045), V(0, 0, 0.09), 0.06, 0.06, brass, 14, true); B.geo(new THREE.SphereGeometry(0.03, 10, 6), brass, B.at(0, 0, -0.05));
+    B.rod(V(0, r + 0.052, 0), V(0, r + 0.085, 0), 0.024, 0.024, '#efe6cf', 8, true);
+    return B;
+  }
   for (let k = 0; k < 16; k++) {   // the rim: sixteen straight felloes (as a torus would, at a fraction of the triangles)
     const a0 = k * Math.PI / 8, a1 = (k + 1) * Math.PI / 8;
     B.rod(V(r * Math.sin(a0), r * Math.cos(a0), 0), V(r * Math.sin(a1), r * Math.cos(a1), 0), W.rimW, W.rimW, wood, 5);
@@ -186,7 +228,7 @@ export function fitHelm(model, G) {
   if (sailor) sailor.position.set(0, wheel ? WHEEL_ROOT_Y : -0.42, 0);   // standing at the wheel, his feet on the grating; else seated (ship.js)
   if (wheel) {   // ship.js adds the wheel (model.helmWheel.obj: the rudder's skinned mesh) and turns it; ocean.js leaves him in the middle and upright
     const y = 0.78 + (G.lift || 0) - HELM.footDown + WHEEL.hub;
-    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null };
+    model.helmWheel = { x: 0, y, z: HELM.capZ + WHEEL.ahead, r: G.wheel.r, turn: 0, obj: model.helmWheel && model.helmWheel.obj || null, bone: model.helmWheel && model.helmWheel.bone || null };
     model.capMax = 0; model.capDuck = false; model.helmGrip = HELM.grip;
     return model;
   }
@@ -213,3 +255,23 @@ export function poseRemoteHelm(rig, boat) {
   return rig;
 }
 
+let cardTex = null;
+/** The card of the catamaran's steering compass: it stays with the north while she turns under it (ship.js turns it), and is lit from
+ *  below at night. Read against the lubber's line on the forward side of the rim. */
+export function compassCard(makeToon) {
+  if (!cardTex && typeof document !== 'undefined') {
+    const c = document.createElement('canvas'), n = 256, m = n / 2; c.width = c.height = n; const g = c.getContext('2d');
+    if (g) {
+      g.fillStyle = '#f1e9d2'; g.fillRect(0, 0, n, n); g.translate(m, m);
+      for (let i = 0; i < 72; i++) { g.save(); g.rotate(i * Math.PI / 36); g.fillStyle = '#2a2a30'; const big = i % 6 === 0; g.fillRect(-(big ? 1.5 : 0.75), -m + 6, big ? 3 : 1.5, big ? 14 : 8); g.restore(); }
+      for (let i = 0; i < 8; i++) { const k = i % 2 ? 0.34 : 0.56; g.save(); g.rotate(i * Math.PI / 4); g.fillStyle = i ? '#31506b' : '#b8322a'; g.beginPath(); g.moveTo(0, -m * k); g.lineTo(m * 0.09, 0); g.lineTo(-m * 0.09, 0); g.fill(); g.restore(); }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 34px serif';
+      ['N', 'E', 'S', 'W'].forEach((t, i) => { g.save(); g.rotate(i * Math.PI / 2); g.fillStyle = i ? '#2a2a30' : '#b8322a'; g.fillText(t, 0, -m * 0.7); g.restore(); });
+      cardTex = new THREE.CanvasTexture(c); cardTex.colorSpace = THREE.SRGBColorSpace; cardTex.anisotropy = 8;
+    }
+  }
+  const mat = makeToon({ color: '#b9b3a4' }); mat.map = cardTex; if (mat.emissive) { mat.emissiveMap = cardTex; mat.emissive.set(0, 0, 0); }
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.098, 28).rotateX(-Math.PI / 2), mat); mesh.name = 'compass-card'; mesh.castShadow = false;
+  mesh.position.set(0, 0.78 - HELM.footDown + WHEEL.hub + 0.1535, HELM.capZ + WHEEL.ahead + WHEEL.standard + 0.03);
+  return mesh;
+}

@@ -128,6 +128,18 @@ export function constrain(p) {
   return p;
 }
 
+// Would a shaft carried at the hip, point up and forward, run into something on deck? From (x, z) facing f (boat space), feet at y: along it from the butt to the point.
+const SHAFT = [-0.65, -0.35, 0.3, 0.6, 0.9, 1.2, 1.5];
+const GUN = [0.2, 0.45, 0.7, 0.95];   // (a speargun is carried muzzle down and is shorter)
+function shaftFouls(x, z, f, y, gun) {
+  const s = Math.sin(f), c = Math.cos(f), px = x - 0.25 * c, pz = z + 0.25 * s, B = DECK ? DECK.boxes : SLOOP_DECK.boxes;   // (the right hand is on the -x side of the body)
+  for (const d of gun ? GUN : SHAFT) {
+    const qx = px + s * d, qz = pz + c * d, qy = y + 0.8 + (gun ? -0.34 : 0.85) * d;
+    for (const b of B) if (Math.abs(qx - (b.cx || 0)) < (b.hx ?? b.x) && qz > b.z0 && qz < b.z1 && qy < (b.top ?? y + 1.2) + 0.1) return true;
+  }
+  return false;
+}
+
 // Where a station is, in boat space, on the rig of tier `tier`: { x, z, f } (f = facing in boat space, 0 = to the bow).
 // Sheets of a mast: on its port side just aft of it; headsails: forward of the foremast; lookout: the bow; rod: the
 // starboard quarter, facing aft. Kept on the walkable deck (constrain), so it is right for every hull.
@@ -145,6 +157,33 @@ function stationSpot(id, tier, out, hs = -1) {   // hs: -1..1, which side the he
   else if (id === 'rod') { out.x = -0.65; out.z = -2.35; out.f = Math.PI; }
   else { const d = SPOTS[id] || STAND; out.x = d.x; out.z = d.z; out.f = d.f || 0; return out; }
   return constrain(out);
+}
+
+// Where the rescued crew stand aboard (villagers.js updateAboard): { look, sails, helm, 0..3 } in boat space, each the nearest
+// clear place on this hull's own deck to where it is wanted: a pace from cabins, masts, gear and one another, out of the
+// companionway and off the wheel. Worked out once for each deck record.
+const MATE_WANT = { sails: [-0.55, -1.1], helm: [0.6, -2.3], 0: [0.75, 0.9], 1: [-0.75, 0.9], 2: [0, 2.3], 3: [0.55, -0.35] };
+let _mateDeck, _mates = null;
+export function mateSpots() {
+  if (_mates && _mateDeck === DECK) return _mates;
+  _mateDeck = DECK; const D = DECK || SLOOP_DECK, k = D.zmax / SLOOP_DECK.zmax, q = { x: 0, z: 0 }, door = D.boxes[0];
+  const keep = [{ x: HELM.x, z: HELM.z, r: 0.6 }]; if (door && door.cx === undefined) keep.push({ x: 0, z: door.z0 - 0.3, r: 0.5 });
+  const T = D.trampoline, net = (x, z) => T && z > T.start - 0.2 && z < T.end + 0.2 && Math.abs(x) < D.hulls.X[Math.min(D.Z.length - 1, Math.max(0, D.Z.findIndex((v) => v >= z)))] + 0.2;
+  const step = (x, z) => T && Math.abs(deckAt(D, x + 0.2, z) - deckAt(D, x - 0.2, z)) > 0.06;   // (astride the edge of her hull deck)
+  const open = (x, z) => { q.x = x; q.z = z; constrain(q); return Math.abs(q.x - x) < 1e-6 && Math.abs(q.z - z) < 1e-6; };
+  const clear = (x, z, m, near) => open(x, z) && open(x + m, z) && open(x - m, z) && open(x, z + m) && open(x, z - m) && !net(x, z) && !step(x, z) && keep.every((o) => Math.hypot(x - o.x, z - o.z) >= o.r * near);
+  const out = {}; q.x = 0; q.z = D.zmax - 0.1; constrain(q); out.look = { x: q.x, z: q.z }; keep.push({ x: q.x, z: q.z, r: 0.8 });
+  for (const id of ['helm', 'sails', 0, 1, 2, 3]) {
+    const [wx, z0] = MATE_WANT[id], wz = z0 > 0 ? z0 * k : z0; let best = null;   // (the cockpit is in the same place on every hull; the foredeck grows with her)
+    for (const [m, near] of [[0.25, 1], [0.12, 1], [0, 1], [0, 0.5], [0, 0]]) {   // (an open boat is small: they stand closer)
+      let bd = 1e9;
+      for (let z = D.zmin; z <= D.zmax; z += 0.1) for (let x = wx - 6; x <= wx + 6; x += 0.1) { const d = Math.hypot(x - wx, z - wz); if (d < bd && clear(x, z, m, near)) { bd = d; best = { x, z }; } }
+      if (best) break;
+    }
+    if (!best) { q.x = wx; q.z = wz; constrain(q); best = { x: q.x, z: q.z }; }
+    out[id] = best; keep.push({ x: best.x, z: best.z, r: 0.7 });
+  }
+  return (_mates = out);
 }
 
 const NUM_WORDS = ['no one', 'one', 'two', 'three', 'four'];
@@ -257,9 +296,19 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   function place(lx, lz, out) {   // boat space -> world, riding her heave, pitch and roll
     return out.set(lx, deckY(lz, lx), lz).applyEuler(boat.group.rotation).add(boat.group.position);
   }
+  // Taking the helm from the deck: the helmsman's figure comes in from where you stood, in a third of a second.
+  const slide = { k: 0, x: 0, z: 0, bx: 0, bz: 0 };
+  function startSlide(dx, dz) { if (slide.k > 0) endSlide(); const d = Math.hypot(dx, dz); if (d < 0.02 || d > 1.2) return; slide.k = 1; slide.x = dx; slide.z = dz; slide.bx = builtin.position.x; slide.bz = builtin.position.z; stepSlide(0); }
+  function endSlide() { slide.k = 0; builtin.position.x = slide.bx; builtin.position.z = slide.bz; }
+  function stepSlide(dt) {
+    if (!(slide.k > 0)) return;
+    slide.k -= dt / 0.35; if (slide.k <= 0) { endSlide(); return; }
+    const u = slide.k * slide.k * (3 - 2 * slide.k); builtin.position.x = slide.bx + slide.x * u; builtin.position.z = slide.bz + slide.z * u;
+  }
   function sit(seat) {
     const S = seat === 'sails' ? SAILS : seat === 'helm' || !SEATED.has(seat) ? HELM : spotOf(seat);
     player.seat.x = S.x; player.seat.z = S.z;
+    if (seat === 'helm' && player.mode === 'crew' && builtin && cap) startSlide(my.lx - cap.position.x, my.lz - HELM.z);
     player.setMode('helm');
     syncVisuals(0);
   }
@@ -274,7 +323,14 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     syncVisuals(0);
   }
   const pinned = () => PINNED.has(my.seat) && !my.pend && player.mode === 'crew';
+  // Let go of a ship's wheel and you are standing where you stood (you were on your feet already); from a tiller's seat you get up beside it.
+  const wheelHelm = () => !!(boat.debug && boat.debug.model && boat.debug.model.helmWheel);
+  function besideHelm() { return wheelHelm() ? { x: HELM.x, z: HELM.z } : { x: BESIDE.x, z: BESIDE.z }; }
   function standUp(lx = STAND.x, lz = STAND.z) {
+    // getting up from the helm: the body moves over to its new spot instead of being there in one frame (crewMove wears the offset off)
+    const wasHelm = player.mode === 'helm' && (!my.seat || my.seat === 'helm'), fx = wasHelm && cap ? cap.position.x : lx;
+    my.ex = wasHelm ? clamp(fx - lx, -0.9, 0.9) : 0; my.ez = wasHelm ? clamp(HELM.z - lz, -0.9, 0.9) : 0; my.gait = 0; my.rest = my.sit = 0; player.benchSeat = 0;
+    if (slide.k > 0) endSlide();
     my.lx = lx; my.lz = lz; my.vx = my.vz = 0; my.hPrev = NaN;
     player.seat.x = HELM.x; player.seat.z = HELM.z;
     place(lx, lz, _v);
@@ -338,7 +394,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   // ashore (close to land, slow) or goes over the side, as from the helm before. The sails seat is a co-op station.
   function soloInteract() {
     const m = player.mode;
-    if (m === 'helm') { const b = constrain({ x: BESIDE.x, z: BESIDE.z }); standUp(b.x, b.z); return true; }
+    if (m === 'helm') { const b = constrain(besideHelm()); standUp(b.x, b.z); return true; }
     if (m === 'crew' && nearSeat() === 'helm') { sit('helm'); return true; }
     return false;
   }
@@ -348,7 +404,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (my.pend) return true;                                    // still waiting for the host's answer
     if (m === 'helm') {
       // leave a seat: from the helm or the cockpit thwart into the cockpit beside the tiller; from a mast's sheets, on the spot
-      const b = my.seat && my.seat !== 'helm' && my.seat !== 'sails' && SEATED.has(my.seat) ? spotOf(my.seat) : constrain({ x: BESIDE.x, z: BESIDE.z });
+      const b = my.seat && my.seat !== 'helm' && my.seat !== 'sails' && SEATED.has(my.seat) ? spotOf(my.seat) : constrain(besideHelm());
       standUp(b.x, b.z); my.seat = 'deck'; ask('deck'); return true;
     }
     if (m === 'crew') {
@@ -387,6 +443,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     }
     crew.prompt = player.prompt; player.helmPrompt = m === 'helm' ? player.prompt : '';
   };
+  const atBench = (B, x, z) => Math.abs(x) < B.half + 0.15 && z > B.z - 0.1 && z < B.z + 0.62, benchX = (B, x) => clamp(x, -B.half + 0.25, B.half - 0.25);
   // Mode 'crew': walk on the deck in boat space, so we ride the boat and never slide. Returns how far she turned.
   player.crewMove = (dt, t, input, want, position, velocity) => {
     const h = boat.heading, c = Math.cos(h), s = Math.sin(h);
@@ -400,7 +457,32 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       my.lx = _p.x; my.lz = _p.z;
       if (dt > 0) { my.vx = clamp((my.lx - ox) / dt, Math.min(0, my.vx), Math.max(0, my.vx)); my.vz = clamp((my.lz - oz) / dt, Math.min(0, my.vz), Math.max(0, my.vz)); }   // the rail and the cabin stop us
     }
-    place(my.lx, my.lz, position);
+    // Her hulls stand a step above the bridge deck: walking, the body goes up it over a stride (the deck's height averaged across the step), not in a jump
+    let up = 0;
+    my.gait = (my.gait || 0) + (Math.min(1, Math.hypot(my.vx, my.vz) / 0.9) - (my.gait || 0)) * Math.min(1, dt * 9);
+    if (DECK && DECK.hulls && my.gait > 0.01) { const v = Math.hypot(my.vx, my.vz), ux = v > 0.05 ? my.vx / v : 1, uz = v > 0.05 ? my.vz / v : 0; let m = 0; for (let i = -3; i <= 3; i++) m += deckY(my.lz + i * 0.075 * uz, my.lx + i * 0.075 * ux); up = (m / 7 - deckY(my.lz, my.lx)) * my.gait; }
+    if (DECK && DECK.hulls && dt > 0) {   // the netting forward gives under you: it dips at each step and settles (its own sag is in deckAt)
+      const N = DECK.trampoline, on = !!N && my.lz > N.start + 0.1 && my.lz < N.end - 0.1 && Math.abs(my.lx) > N.edge + 0.05 && deckY(my.lz, my.lx) < deckY(my.lz, 0) + 0.005;
+      const v = Math.hypot(my.vx, my.vz); my.nph = on ? (my.nph || 0) + v * dt * 4.6 : 0;
+      const to = on ? -0.045 * my.gait * Math.max(0, Math.sin(my.nph)) : 0, h = Math.min(dt, 0.05);
+      my.nv = ((my.nv || 0) + (to - (my.ny || 0)) * 160 * h) / (1 + 9 * h); my.ny = clamp((my.ny || 0) + my.nv * h, -0.09, 0.03);
+      if (!on && Math.abs(my.ny) < 0.001 && Math.abs(my.nv) < 0.01) my.ny = my.nv = 0;
+      up += my.ny;
+    }
+    if (my.ex || my.ez) { const k = Math.exp(-dt * 9); my.ex *= k; my.ez *= k; if (Math.abs(my.ex) + Math.abs(my.ez) < 0.004) my.ex = my.ez = 0; }
+    // The catamaran's stern bench (fleet.js): stand still in front of it with nothing in hand and you sit down on it; a step and you are up again
+    let sx = 0, sz = 0; const B = DECK && DECK.hulls && DECK.sternBench;
+    if (B && dt > 0) {
+      const near = !has && atBench(B, my.lx, my.lz) && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend;
+      my.rest = near ? (my.rest || 0) + dt : 0;
+      const to = my.rest > 2.5 ? 1 : 0; my.sit = (my.sit || 0) + clamp(to - (my.sit || 0), -dt * 3.2, dt * 1.7);
+      if (my.rest > 2.2) player.using = { x: my.lx, z: my.lz + 6, act: null, t: 0.5 };   // facing forward
+    }
+    const k = B ? (my.sit || 0) : 0, floor = deckY(my.lz, my.lx);
+    if (k > 0) { const e = k * k * (3 - 2 * k); sx = (benchX(B, my.lx) - my.lx) * e; up += B.foot * e; sz = (B.z + 0.04 - my.lz) * e; }
+    player.benchSeat = k > 0.35 ? B.top - floor - B.foot : 0;   // (foot: the grating under the feet)
+    if (dt > 0) player.tight = (player.tight || 0) + ((shaftFouls(my.lx, my.lz, player.facing - h, floor, player.gunCarried) ? 1 : 0) - (player.tight || 0)) * Math.min(1, dt * 7);   // (the carried spear: player.js spearDir)
+    position.set(my.lx + (my.ex || 0) + sx, floor + up, my.lz + (my.ez || 0) + sz).applyEuler(boat.group.rotation).add(boat.group.position);
     velocity.set(my.vx * c + my.vz * s, 0, -my.vx * s + my.vz * c);
     const dH = Number.isNaN(my.hPrev) ? 0 : wrapPi(h - my.hPrev);
     my.hPrev = h;
@@ -514,6 +596,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       e.yr += ((dt > 0 ? wrapPi(e.f - of) / dt : 0) - e.yr) * Math.min(1, dt * 8);
       root.position.set(e.x, deckY(e.z, e.x), e.z); root.rotation.set(0, e.f, 0);
       o.kind = 'stand'; o.speed = e.sp < 0.05 ? 0 : e.sp; o.yawRate = e.yr;
+      const B = DECK && DECK.hulls && DECK.sternBench; o.seat = 0;   // a friend standing still at the stern bench sits on it, as crewMove does for you
+      if (B) {
+        e.rest = atBench(B, e.x, e.z) && Math.hypot(tx - e.x, tz - e.z) < 0.02 && !(pl && pl.a && pl.a.rs > 0) ? (e.rest || 0) + dt : 0;
+        e.sit = clamp((e.sit || 0) + (e.rest > 2.6 ? dt * 1.7 : -dt * 3.2), 0, 1);
+        if (e.sit > 0) { const q = e.sit * e.sit * (3 - 2 * e.sit); root.position.x += (benchX(B, e.x) - e.x) * q; root.position.z += (B.z + 0.04 - e.z) * q; root.position.y += B.foot * q; if (e.sit > 0.35) o.seat = B.top - deckY(e.z, e.x) - B.foot; }
+      }
     }
     if (o.kind === 'stand' || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);
     e.drv.update(dt, clock, o);
@@ -822,6 +910,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
 
   function update(dt, t, input) {
+    stepSlide(dt);
     const keys = input && input.keys;
     const kr = keys ? (held(keys, 'left') ? 1 : 0) - (held(keys, 'right') ? 1 : 0) : 0;
     const kt = keys ? (held(keys, 'forward') ? 1 : 0) - (held(keys, 'back') ? 1 : 0) : 0;
@@ -994,7 +1083,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     // (player.placed counts these placements: camera.js keeps its plain view blend for them, the STAND_UP ease is for standing up)
     standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); player.placed = (player.placed | 0) + 1; standUp(p.x, p.z); if (mode !== 'solo' && boat.carries) { my.seat = 'deck'; ask('deck'); } },   // (task 3.3: a boat with a limit gives a place first)
     get carries() { return boat.carries || null; },
-    debug: { my, G, P, buf, snap, rigs, claim, release, aboardCount, noRoomFor, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
+    debug: { mate(seat, c, dt, pl = null) { ensureExtras(); const e = rigFor('test', 'islander'); showAt(e, seat, c, dt, pl); return e; },   // (tests: a pretend friend aboard, drawn as a real one is)
+      my, G, P, buf, snap, rigs, claim, release, aboardCount, noRoomFor, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
   };
   return crew;
 }

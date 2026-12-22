@@ -302,8 +302,11 @@ function catDinette(c, t) {
   const { zf, sole, S, codes: K, COL } = c, ys = S.seat, zg = zf - (S.galley || 0);
   const x0 = -0.12, x1 = S.xs - 0.01, zc0 = zf - 0.42, z1 = zf - 0.02;   // the cross seat, from the galley's side to the port settee
   t.box(x1 - x0, ys - 0.06 - sole, 0.02, c.PAL.beam, (x0 + x1) / 2, (sole + ys - 0.06) / 2, zc0, K.PANEL);
-  t.box(x1 - x0, 0.08, z1 - zc0, COL.cushion, (x0 + x1) / 2, ys - 0.04, (zc0 + z1) / 2, K.CLOTH);
-  t.box(x1 - x0, 0.3, 0.08, COL.cushionB, (x0 + x1) / 2, ys + 0.15, z1 - 0.05, K.CLOTH, -0.12, 0, 0);
+  for (let i = 0, w = (x1 - x0) / 2; i < 2; i++) {   // two seat pads and two back pads
+    const x = x0 + w * (i + 0.5);
+    c.B.geo(softPad(w - 0.008, 0.1, z1 - zc0), COL.cushion, c.B.at(x, ys - 0.045, (zc0 + z1) / 2), K.CLOTH);
+    c.B.geo(softPad(w - 0.012, 0.3, 0.1, 5), COL.cushionB, c.B.at(x, ys + 0.15, z1 - 0.055, -0.12, 0, 0), K.CLOTH);
+  }
   // the table: a teak top with fiddles on a post, between the port settee and the stool
   const ty = sole + 0.62, tz0 = Math.max(zg - 0.05, zc0 - 0.72), tz1 = zc0 - 0.08, tx0 = -0.05, tx1 = S.xs - 0.06, tc = (tz0 + tz1) / 2;
   if (tz1 - tz0 > 0.3) {
@@ -311,8 +314,37 @@ function catDinette(c, t) {
     for (const [w, d, x, z] of [[tx1 - tx0, 0.015, (tx0 + tx1) / 2, tz0], [tx1 - tx0, 0.015, (tx0 + tx1) / 2, tz1], [0.015, tz1 - tz0, tx0, tc], [0.015, tz1 - tz0, tx1, tc]]) t.box(w, 0.03, d, COL.wood, x, ty + 0.03, z, K.PANEL);
     c.B.rod(V((tx0 + tx1) / 2, sole, tc), V((tx0 + tx1) / 2, ty - 0.015, tc), 0.035, 0.035, COL.brass, 8, true);
     c.B.geo(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 14), COL.brass, c.B.at((tx0 + tx1) / 2, sole + 0.01, tc), K.METAL);
-    // the stool on the table's starboard side
+    // the stool on the table's starboard side (not where you move about: it stood in the way to the stove)
+    if (S.roam) return;
     c.B.rod(V(-0.3, sole, tc), V(-0.3, ys - 0.05, tc), 0.025, 0.025, COL.brass, 6, true);
     c.B.geo(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 14), COL.cushion, c.B.at(-0.3, ys - 0.02, tc), K.CLOTH);
   }
+}
+
+/** An upholstered shape w x h x d about its middle: rounded all over, boxy with a high p (a seat pad about 7), plump with a low one
+ *  (a loose cushion about 3). Its normals are its own, so it shades softly with few triangles. */
+export function softPad(w, h, d, p = 7, seg = 18) {
+  const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.6)), P = g.attributes.position, N = g.attributes.normal, half = [w / 2, h / 2, d / 2], q = [0, 0, 0], m = [0, 0, 0];
+  for (let i = 0; i < P.count; i++) {
+    q[0] = P.getX(i); q[1] = P.getY(i); q[2] = P.getZ(i);
+    for (let k = 0; k < 3; k++) q[k] = Math.sign(q[k]) * Math.abs(q[k]) ** 0.7;   // (more of the points go to the rounded edges)
+    const r = (Math.abs(q[0]) ** p + Math.abs(q[1]) ** p + Math.abs(q[2]) ** p) ** (-1 / p); let l = 0;
+    for (let k = 0; k < 3; k++) { q[k] *= r; m[k] = Math.sign(q[k]) * Math.abs(q[k]) ** (p - 1) / half[k]; l += m[k] * m[k]; }
+    l = Math.sqrt(l) || 1; P.setXYZ(i, q[0] * half[0], q[1] * half[1], q[2] * half[2]); N.setXYZ(i, m[0] / l, m[1] / l, m[2] / l);
+  }
+  return g;
+}
+
+/** A square loose cushion or pillow (t thick along x, h x d across): full in the middle, thin at the seam, its corners drawn out. */
+export function squareCushion(t, h, d) {
+  const n = 9, pos = [], idx = [];
+  for (const s of [1, -1]) {
+    const v0 = pos.length / 3;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const u = Math.sin((i / (n - 1) - 0.5) * Math.PI), v = Math.sin((j / (n - 1) - 0.5) * Math.PI), e = Math.max(0, (1 - u * u) * (1 - v * v)), k = 1 - 0.07 * (1 - v * v) * u * u, l = 1 - 0.07 * (1 - u * u) * v * v;
+      pos.push(s * t / 2 * (0.06 + 0.94 * e ** 0.42), v * h / 2 * l, u * d / 2 * k);
+    }
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = v0 + j * n + i, b = a + 1, c = a + n, e = c + 1; if (s > 0) idx.push(a, c, b, b, c, e); else idx.push(a, b, c, b, e, c); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }

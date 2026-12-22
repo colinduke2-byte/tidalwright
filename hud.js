@@ -28,7 +28,7 @@ export const HUD_STYLE = Object.freeze({
   fontSize: 12.5, lineHeight: 1.45, // body type; numbers that matter are 15 px bold, small labels 11.5 px
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   ink: '#eaf7ff', quiet: '#a9cbe0', accent: '#ffd27a', warn: '#ffb4a0',
-  width: 296, widthSmall: 196, widthPhone: 164,   // the right column: wide, 980 px and under, 760 px and under
+  width: 280, widthSmall: 196, widthPhone: 164,   // the right column: wide, 980 px and under, 760 px and under
 });
 const S = HUD_STYLE;
 // ---- one size rule for the display (same unit as the shop and menu panels, ui-style.js UI_PX) ----
@@ -61,7 +61,7 @@ function scaleHud(css, skip) {
     : sel + '{' + body.replace(/(-?)(\d*\.?\d+)px\b/g, (_, sg, n) => `calc(${sg}${n} * var(--hud-px))`) + '}'));
 }
 /** Pieces of the display that sit straight in the page and take the zoom. */
-export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast',
+export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.tw-tip-toast', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast',
   '.tw-spear', '.tw-best', '.twd-hud', '.tw-health', '.twb-hud', '.twb-toast', '.twt-toast', '.gd-toast', '.kelp-toast', '.isx-toast', '.poi-toast', '.poi-note', '.geo-toast',
   '.wk-toast', '.wk-note', '.ru-toast', '.lm-toast', '.lm-note', '.lh-toast', '.lh-card', '.bw-toast', '.bw-gauge', '.twev', '.twl-toasts', '.rp-toasts', '.twsn-read',
   '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote'];
@@ -85,7 +85,7 @@ const CSS_BODY = `
 .tw-col > .stats #windArrow { flex: none; width: 44px; height: 44px; }
 .tw-col > .stats .stat b { font-size: 15px; line-height: 1.3; }
 .tw-col > .stats .stat span { font-size: 11.5px; white-space: nowrap; }
-.tw-col > .inv-hud { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 2px; }
+.tw-col > .inv-hud { display: grid; grid-template-columns: auto auto; justify-content: space-between; column-gap: 18px; row-gap: 2px; }
 .tw-col > .inv-hud .r { gap: 10px; min-width: 0; white-space: nowrap; }
 .tw-col > .twy-hud { position: static; gap: 8px; align-items: stretch; font: inherit; }
 .tw-col .twy-chip { color: #c9e0ee; }
@@ -103,6 +103,11 @@ const CSS_BODY = `
 @media (max-width: 980px) { .twm-toast { right: calc(max(${S.edge}px, env(safe-area-inset-right)) + ${S.widthSmall + S.gap}px); } }
 @media (max-width: 760px) { .twm-toast { right: calc(max(${S.edge}px, env(safe-area-inset-right)) + ${S.widthPhone + S.gap}px); } }
 .tw-col.quiet .twy-sonar { display: none !important; }
+/* nothing twice: the compass gives the wind's speed (here only its arrow stays), the readouts give the depth the sounder repeated; an empty bag and hold say nothing */
+.tw-col > .stats .stat:has(#windSpd) { display: none; }
+.tw-col > .stats { justify-content: flex-start; gap: 22px; }
+.tw-col .twy-sonar .twy-depth { display: none; }
+.tw-col > .inv-hud .r.empty { display: none; }
 /* small windows: the readouts lose their labels (index.html), so the column narrows and the purse goes back to one row per line */
 @media (max-width: 980px) { .tw-col { width: min(${S.widthSmall}px, calc(100vw - ${2 * S.edge}px)); } .tw-col > .stats, .tw-col > .inv-hud, .tw-col > .twl-list, .tw-col .twy-chip, .tw-col .twy-sonar { padding: ${S.padY - 2}px ${S.padX - 2}px; } .tw-col > .inv-hud { grid-template-columns: 1fr; } .tw-col > .stats #windArrow { width: 34px; height: 34px; } }
 /* phone width: the compass takes the whole top row, the column starts under it */
@@ -127,6 +132,18 @@ const CSS_BODY = `
 .tw-touch2 button[aria-pressed="true"] { color: ${S.accent}; }
 .tw-touch2 svg { width: 22px; height: 22px; }
 @media (pointer: coarse) { .tw-touch2 { display: flex; } .tw-col { top: calc(68px + env(safe-area-inset-top, 0px)); } }
+/* ---- a calm screen: the title card is gone (the beta line at the foot of the screen has the name), and what is only news for a moment fades */
+body > .hud { display: none; }
+body > .tw-tide { transition: opacity .6s; }
+body.tw-underway > .tw-tide { opacity: 0; }
+@media (min-width: 761px) { body > .twmap-open { top: calc(max(${S.edge}px, env(safe-area-inset-top))); } body > .twj-toast { top: calc(max(${S.edge}px, env(safe-area-inset-top)) + 54px); }
+  body > .twd-hud { top: 70px; } body > .twb-hud { top: calc(max(${S.edge}px, env(safe-area-inset-top)) + 54px); } }
+@media not (pointer: coarse) {
+  body > .inv-bar { transition: opacity .6s; }
+  body.tw-calm > .inv-bar { opacity: 0; pointer-events: none; }
+  body > .twg-gear, body > .twg-fps { transition: opacity .6s; }
+  body.tw-calm > .twg-gear:not(:hover):not(:focus-visible), body.tw-calm > .twg-fps { opacity: 0.55; }
+}
 body.tw-nohud > .tw-touch2 button:not(.tw-eye) { visibility: hidden; }
 body.tw-nohud > .tw-touch2 .tw-eye { opacity: 0.45; }
 /* ---- the bottom-right group in the column's style: tool bar, then gear and frame rate, then lure chip, then the fishing panel */
@@ -152,12 +169,12 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
 @media (min-width: 981px) {
   body .inv-bar, body .fx-panel, body .fx-lure { box-sizing: border-box; width: ${S.width}px; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; }
-  /* three slots (spear, rod, camera) share the 296 px bar: one line each, so the bar stays 60 px tall and the gear row above it keeps its 8 px gap */
+  /* three slots (spear, rod, camera) share the bar: one line each, so the bar stays 60 px tall and the gear row above it keeps its 8 px gap */
   body .inv-bar .inv-slot { height: 48px; padding: 6px; }
   body .inv-bar .inv-slot small { font-size: 10.5px; }
   body .inv-bar .inv-slot small, body .inv-bar .inv-slot b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body .inv-bar .inv-slot b { display: inline-block; max-width: calc(100% - 1.4em); vertical-align: bottom; }
-  body .hint { max-width: calc(var(--hud-w, 100vw) - 360px); }
+  body .hint { max-width: calc(var(--hud-w, 100vw) - 344px); }
 }
 body.tw-nohud > :not(canvas):not(script):not(style):not(#err):not(.tw-hudnote):not(.tw-touch2) { visibility: hidden !important; pointer-events: none !important; }
 .tw-hudnote { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 90; padding: 8px 14px; border-radius: ${S.radius}px;
@@ -199,11 +216,27 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   touch2.append(starBtn, eyeBtn); document.body.appendChild(touch2);
   eyeBtn.addEventListener('click', () => { if (!state.paused && !uiOpen()) toggle(); });
   starBtn.addEventListener('click', () => { const n = starNav(); if (n && !state.paused && !uiOpen()) n.press(); });
+  // calm: CALM.first seconds after a new way of moving about (helm, deck, ashore, water) for the first time, CALM.again after that and
+  // after a tool change or H, the key list and the tool bar go; each comes back with the next change
+  const CALM = { first: 20, again: 7 }, met = new Set();
+  let calm = false, calmAt = 0, wasMode = null, wasTool = null;
+  const nowS = () => performance.now() / 1000;
+  const wake = (s) => { calmAt = Math.max(calmAt, nowS() + s); };
+  function settle() {
+    if (player.mode !== wasMode) { wasMode = player.mode; calmAt = 0; wake(met.has(wasMode) ? CALM.again : CALM.first); met.add(wasMode); }
+    if (player.tool !== wasTool) { wasTool = player.tool; wake(CALM.again); }
+    if (state.paused || uiOpen()) wake(3);
+    const c = nowS() > calmAt;
+    if (c !== calm) { calm = c; document.body.classList.toggle('tw-calm', c); }
+    const b = globalThis.__tw?.boat, u = player.mode === 'helm' && !!b && !b.anchored && Math.abs(b.speed) > 1;
+    document.body.classList.toggle('tw-underway', u);
+    for (const k of ['bag', 'hold']) { const v = col.querySelector(`.inv-hud [data-k="${k}"]`); if (v) v.parentElement.classList.toggle('empty', /^0\s*\//.test(v.textContent)); }
+  }
   let hidden = false, applied = false, noteT = 0, quiet = null;
   const say = (html) => { note.innerHTML = html; note.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), 2600); };
   // centred notices (message, fishing spot, place and wreck toasts, hints) each had their own fixed top, so two at once printed
   // over each other: stack the ones that are showing, under the compass and tide line, in this order (wide windows only)
-  const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.twc-hint', '.twb-toast', '.rp-toasts'];
+  const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.tw-tip-toast', '.twc-hint', '.twb-toast', '.rp-toasts'];
   function stackCentre() {
     if (narrow || typeof getComputedStyle !== 'function') return;
     let y = 132;
@@ -215,7 +248,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
     }
   }
   function apply() {
-    stackCentre();
+    stackCentre(); settle();
     const want = hidden && !state.paused && !uiOpen();   // a menu needs its own display: show everything while one is open
     if (want !== applied) { applied = want; document.body.classList.toggle('tw-nohud', want); }
     // the sounder matters at the helm, or while it has fish to report
@@ -231,6 +264,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   /** Hide or show the whole display. Returns true when it is now hidden. */
   function toggle(force) {
     hidden = force === undefined ? !hidden : !!force;
+    if (!hidden) wake(CALM.again);
     say(hidden ? (coarse ? 'Display hidden. The eye button shows it again.' : 'Display hidden. Press ' + kbd('H') + ' to show it again.') : 'Display shown.');
     eyeBtn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
     apply();
@@ -246,6 +280,6 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onAny); window.addEventListener('pointerup', onAny);
   const timer = setInterval(apply, 200);
   apply();
-  return { col, mid, touch2, toggle, apply, adopt, stack, get hidden() { return hidden; }, get applied() { return applied; },
+  return { col, mid, touch2, toggle, apply, adopt, stack, wake, get calm() { return calm; }, get hidden() { return hidden; }, get applied() { return applied; },
     dispose() { clearInterval(timer); clearTimeout(noteT); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onAny); window.removeEventListener('pointerup', onAny); note.remove(); touch2.remove(); if (narrowQ && narrowQ.removeEventListener) narrowQ.removeEventListener('change', stack); document.body.classList.remove('tw-nohud'); } };
 }

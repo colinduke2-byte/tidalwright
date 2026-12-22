@@ -22,7 +22,7 @@ try {
   ok('at the helm of a plain boat the column holds the readouts and the purse, nothing else', P.length === 2 && P[0].c === 'stats' && P[1].c === 'inv-hud', P.map((p) => p.c).join(' '));
   await h.ev(() => { Object.assign(__tw.state.g.yard.up, { sonar: 2, nest: 1, vane: 1, signal: 1 }); __tw.advance(4); __tw.hud.apply(); });
   P = await panels();
-  ok('a fitted boat adds the sounder and the sail line to the same column', P.length >= 4 && P.some((p) => p.c === 'twy-sonar') && P.some((p) => p.c === 'twy-chip'), P.map((p) => p.c).join(' '));
+  ok('a fitted boat adds the sounder to the same column, and no sail line while all sails are worked together', P.length >= 3 && P.some((p) => p.c === 'twy-sonar') && !P.some((p) => p.c === 'twy-chip' ), P.map((p) => p.c).join(' '));
   ok('every panel has the same left and right edge, corner radius, type size, padding and colour', uniform(P), P.map((p) => `${p.c} ${p.l}-${p.r} ${p.radius} ${p.font}`).join(' | '));
   ok('the panels are 8 px apart, in order, none overlapping', gaps(P).every((g) => g === S.gap), gaps(P).join(' '));
   ok('the column stays inside the window, 16 px from the edge', P.every((p) => p.r === 1280 - S.edge && p.l >= 0 && p.t >= S.edge), `${P[0].l}-${P[0].r}`);

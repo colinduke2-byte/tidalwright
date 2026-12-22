@@ -48,9 +48,9 @@ export function bermudaRunning(D, K, yCleat, w = 1) {
 // The topping lift of Bermudan mast m with the boat's ropes (R: ship.js makeRopes, each frame): from the boom's end (the boom
 // at angle a, rad from aft) up to the masthead. (Not in the boom's own batch: boatlooks.js lifts the awning over whatever
 // lies above the boom in its pivot. The sloop, which has no extra ropes, goes without one.)
-export function liftRope(R, K, m, a) {
+export function liftRope(R, K, m, a, rx = 0) {   // rx: how far the boom is topped up (rad)
   const L = K.BOOM_LEN * m.s - 0.1;
-  R.seg(-L * Math.sin(a), m.y + 0.05, m.z - L * Math.cos(a), 0, m.top - 0.3 * m.sy, m.z - 0.05, RIGGING.lift);
+  R.seg(-L * Math.sin(a), m.y + 0.05 + L * Math.sin(rx), m.z - L * Math.cos(a), 0, m.top - 0.3 * m.sy, m.z - 0.05, RIGGING.lift);
 }
 
 // ───────────────────────────── Gaff masts ─────────────────────────────

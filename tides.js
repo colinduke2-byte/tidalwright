@@ -65,7 +65,7 @@ const CSS = `
   pointer-events: none; background: rgba(8,30,46,0.55); color: #a9cbe0; border-radius: 9px; padding: 3px 10px 4px;
   font: 500 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; transition: opacity .25s; }
 .tw-tide.off { opacity: 0; }
-.tw-tide.below { top: calc(max(8px, env(safe-area-inset-top)) + 100px); }   /* under the sail hint while it shows */
+.tw-tide.below { top: calc(max(8px, env(safe-area-inset-top)) + 104px); }   /* under the sail hint while it shows */
 .tw-tide b { color: #eaf7ff; font-weight: 600; }
 `;
 

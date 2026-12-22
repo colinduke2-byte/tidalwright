@@ -121,7 +121,7 @@ export function createAmbience(ctx, out, rng = Math.random) {
 export const ambience = (() => {
   let eng = null, pending = [];
   const T = newAmbTargets();
-  audio.onReady?.((ctx) => { try { eng = createAmbience(ctx, audio.out); for (const [id, b] of pending) eng.useRecording(id, b); pending = []; } catch (e) { eng = null; } });
+  audio.onReady?.((ctx) => { try { eng = createAmbience(ctx, audio.outside || audio.out); for (const [id, b] of pending) eng.useRecording(id, b); pending = []; } catch (e) { eng = null; } });
   return {
     get engine() { return eng; },
     targets: T,

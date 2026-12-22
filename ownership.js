@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { RIG, makeBatch, SHIP_NAME } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
 import { makeToonMaterial, SHARED } from './shared.js';
+import { WHEEL } from './helmseats.js';   // the ships' wheel, which wears the tiller's dress
 import { CABIN_HOOKS, hasCabinFor, cabinSpec } from './cabins.js';
 import { boatFactor, deckY, railAt, DECK_PANEL_MORE } from './boatlooks.js';
 import { PET_HOOKS } from './pet.js';
@@ -361,9 +362,25 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
   // The tiller's dress: on the tiller's own group (it turns with the rudder). The rod as ship.js builds it (keelboats and the
   // small boats differ), so the sleeve fits it; the helmsman's hand is at 0.95 m along.
   const ROD = { keel: { a: [0, 0.02, 0], b: [0, 0.1, 1.22], r0: 0.04, r1: 0.026 }, small: { a: [0, 0.085, -0.1], b: [0, 0.097, 1.02], r0: 0.024, r1: 0.018 } };
+  // A boat steered from a wheel (helmseats.js buildWheel) wears the same three dresses on her wheel, and they turn with it.
+  function dressWheel(G, style) {
+    const r = G.wheel.r, cat = !!G.cat, w = cat ? 0.021 : WHEEL.rimW, n = cat ? 6 : WHEEL.spokes, h1 = r + (cat ? 0.12 : WHEEL.handle), hr = cat ? 0.019 : 0.017, T = makeBatch(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+    const P = (a, q, z = 0) => V(q * Math.sin(a), q * Math.cos(a), z);
+    const arc = (a0, a1, rad, col, seg = 7) => { const m = Math.max(2, Math.ceil((a1 - a0) / 0.16)); for (let i = 0; i < m; i++) T.rod(P(a0 + (a1 - a0) * i / m, r), P(a0 + (a1 - a0) * (i + 1) / m, r), rad, rad, col, seg); };
+    T.tag('owntiller');
+    if (style === 1) {   // leather where the two hands go, a rope knot at each end of it
+      for (const s of [1, -1]) { const c = s * WHEEL.grip, d = 0.34; arc(c - d, c + d, w + 0.005, '#6e4528'); for (const e of [-d, d]) arc(c + e - 0.035, c + e + 0.035, w + 0.011, '#efe3c6', 8); }
+    } else if (style === 2) {   // brass caps on the handles, a brass sleeve round the rim at every spoke
+      for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n, p = P(a, h1); T.geo(new THREE.SphereGeometry(hr + 0.007, 8, 6), '#d0a548', T.at(p.x, p.y, 0)); arc(a - 0.07, a + 0.07, w + 0.005, '#d0a548', 8); }
+    } else {   // carved: mahogany between the spokes with rings cut in it, a scroll knob on each handle
+      for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n, g = 2 * Math.PI / n, p = P(a, h1); arc(a + 0.14, a + g - 0.14, w + 0.004, '#7e3f24'); for (const f of [0.3, 0.5, 0.7]) arc(a + g * f - 0.018, a + g * f + 0.018, w + 0.008, '#5c2c18'); T.geo(new THREE.SphereGeometry(hr + 0.008, 8, 6), '#7e3f24', T.at(p.x, p.y, 0, 0, 0, -a, 1, 1.25, 1)); }
+    }
+    tillerM = T.mesh(toonMat); tillerM.name = 'own-tiller'; tillerM.castShadow = true; tillerM.frustumCulled = false; model.helmWheel.bone.add(tillerM);
+  }
   function buildTiller(G, style) {
     if (tillerM) { if (tillerM.parent) tillerM.parent.remove(tillerM); tillerM.geometry.dispose(); tillerM = null; }
     if (!style) return;
+    if (G.wheel && model.helmWheel && model.helmWheel.bone) { dressWheel(G, style); return; }
     const R = G.small ? ROD.small : ROD.keel, a = new THREE.Vector3(...R.a), b = new THREE.Vector3(...R.b), len = a.distanceTo(b);
     const at = (s) => a.clone().lerp(b, s / len), rAt = (s) => R.r0 + (R.r1 - R.r0) * s / len, T = makeBatch();
     T.tag('owntiller');
@@ -788,7 +805,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
       stowedFor = 0;
       belowLook = {}; for (const k of OWN_KEYS) if (OWN[k].below && L[k]) belowLook[k] = L[k];
     }
-    if (tillerM && tillerM.parent !== model.tiller) buildTiller(RIG[tier], shownLook.tiller | 0);   // (a refit empties the tiller's group)
+    if (tillerM && tillerM.parent !== (model.helmWheel && model.helmWheel.bone || model.tiller)) buildTiller(RIG[tier], shownLook.tiller | 0);   // (a refit empties the tiller's group)
     const tk = belowLook.trophies || belowLook.charts ? trophKey(T) : '';
     belowTroph = T; belowKey = Object.keys(belowLook).length ? `|own${encodeOwn(belowLook)}${tk}` : '';
     applyPlate(shownLook);
@@ -901,8 +918,15 @@ function buildCabin(c, L, T) {
   const zFoot = za + 0.5 + S.ladder + 0.2, f = forwardPlan(S, { zr, zFoot }, L);
   // ── the saloon table ──
   if (f.table) {
-    B.tag('own-table'); const { z0, z1 } = f.table, zc = (z0 + z1) / 2, d = z1 - z0;
-    if (S.sit) {
+    B.tag('own-table'); const { z0, z1 } = f.table, zc = (z0 + z1) / 2, d = z1 - z0; let lampAt = [0.08, zc + 0.04];
+    if (S.roam) {   // (the catamaran's saloon has a dinette, and you walk where a table down the middle would stand: hers is a bedside table at the foot of the bunk, by the door)
+      const x0 = 0.4, x1 = 0.76, a = za + 0.05, b = za + 0.38, top = sole + 0.52, xc = (x0 + x1) / 2, zt = (a + b) / 2;
+      box(x1 - x0, 0.024, b - a, wood, xc, top - 0.012, zt);
+      for (const x of [x0 + 0.007, x1 - 0.007]) box(0.014, 0.024, b - a, woodDark, x, top + 0.012, zt);
+      box(0.014, 0.024, x1 - x0, woodDark, xc, top + 0.012, b - 0.007, codes.PANEL, 0, Math.PI / 2);
+      for (const x of [x0 + 0.02, x1 - 0.02]) for (const z of [a + 0.02, b - 0.02]) box(0.026, top - 0.024 - sole, 0.026, woodDark, x, (sole + top - 0.024) / 2, z);
+      out.table = { x0, x1, y0: sole, y1: top + 0.03, z0: a, z1: b }; lampAt = [xc, zt];
+    } else if (S.sit) {
       const top = S.seat + N.sitTableUp, wmax = Math.min(N.sitTableW, 2 * (S.xs - 0.04), 2 * Math.min(xh(z0, top), xh(z1, top)) - 0.12), w2 = wmax / 2;
       box(wmax, 0.024, d, wood, 0, top - 0.012, zc);
       for (const sx of [1, -1]) box(0.014, 0.024, d - 0.02, woodDark, sx * (w2 - 0.007), top + 0.012, zc);   // the fiddles
@@ -919,7 +943,7 @@ function buildCabin(c, L, T) {
       out.table = { x0: -w2 - 0.02, x1: w2 + 0.02, y0: sole, y1: top + 0.03, z0, z1 };
     }
     if ((L.table | 0) === 2) {   // an oil lamp on it
-      B.tag('own-tablelamp'); const y = out.table.y1 - 0.006, x = 0.08, z = zc + 0.04;
+      B.tag('own-tablelamp'); const y = out.table.y1 - (S.roam ? 0.03 : 0.006), [x, z] = lampAt;
       cyl(0.045, 0.04, 0.05, brass, x, y + 0.025, z, codes.METAL, 12); cyl(0.012, 0.012, 0.02, brass, x, y + 0.06, z, codes.METAL);
       B.geo(new THREE.CylinderGeometry(0.022, 0.03, 0.09, 12, 1, true), COL.glowLamp || '#ffe0a0', B.at(x, y + 0.11, z), codes.GLOW);
       out.table.y1 = y + 0.16;

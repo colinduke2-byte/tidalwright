@@ -587,7 +587,7 @@ function createAudio() {
     if (ctx || failed) return;
     try {
       ctx = sharedAudio.ctx; if (!ctx) { failed = true; return; }   // the shared context (audio.js)
-      master = ctx.createGain(); master.gain.value = A.volume; master.connect(sharedAudio.out);
+      master = ctx.createGain(); master.gain.value = A.volume; master.connect(sharedAudio.outside || sharedAudio.out);
       // Four seconds of brown noise, shared by everything.
       const len = ctx.sampleRate * 4, data = new Float32Array(len);
       let b = 0, s = 99991;

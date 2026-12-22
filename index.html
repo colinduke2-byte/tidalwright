@@ -40,7 +40,7 @@
   @keyframes tw-pulse { from { opacity: 1; } to { opacity: 0.65; } }
   .sailhint { position: fixed; left: 50%; top: calc(76px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 6px 12px; background: var(--panel);
     border-radius: 10px; font-size: 13px; color: var(--ink); white-space: nowrap; }
-  .sailhint:empty { display: none; }
+  .sailhint:empty, .hint:empty { display: none; }
   .sailhint.warn { color: #ffd27a; }
   .msg { position: fixed; left: 50%; top: calc(132px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border-radius: 10px;
     font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: calc(100vw - 64px); }
@@ -797,6 +797,15 @@ const holdFill = (f) => (f > 0 ? `<span class="holdfill"><i style="width:${Math.
 const promptHtml = () => player.prompt.replace(/^E /, K('E') + ' ').replace(/ hold E /, ' hold ' + K('E') + ' ') + holdFill(docking.holdFrac)   // the cast-off fill while E is held
   + (player.helmShared ? ` · hold ${K('E')} leave the helm${holdFill(player.helmHold)}` : '');   // E shared at the helm (player.js): holding it stands you up
 const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
+// Once the keys have been on screen a while (hud.js calm): only the E prompt, a tool in use and warnings. '' hides the strip.
+function calmHint() {
+  const m = player.mode;
+  if (birding.active || photo.active || cliffdive.picking || cliffdive.flying || rowing.out || (fishing && fishing.active) || (m === 'walk' && fly && fly.on)) return hintFor();
+  if (m === 'dive') return player.breathWarn ? '<span class="warn">low on air, surface!</span>' : '';
+  if (m === 'crew' && player.indoors && cabins.busy) return '';
+  if (m === 'helm') return /^E leave the helm/.test(player.prompt || '') && !(docking.holdFrac > 0) ? '' : player.prompt ? promptHtml() : '';
+  return player.prompt ? promptHtml() : '';
+}
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
   if (birding.active) return birding.hint(K);   // the binoculars or the spotting scope are up
@@ -826,6 +835,16 @@ function hintFor() {
   if (m === 'swim') return `${MOVE()} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}${use}`;   // (use: E board the boat, climb onto the dock, a sea animal's own E)
   const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
   return `${MOVE()} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
+}
+
+// The line under the compass speaks only when something is wrong: no point of sail, no trim advice. Stuck head to wind counts
+// once she has lain there four seconds.
+let ironsAt = 0;
+function sailTrouble() {
+  const s = boat.sailHint || '';
+  const stuck = s === 'Turn away from the wind' && Math.abs(boat.speed) < 0.6;
+  if (!stuck) ironsAt = clock.t;
+  return /^(Broaching|Overpowered)/.test(s) || (stuck && clock.t - ironsAt > 4) ? s : '';
 }
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
@@ -1032,7 +1051,7 @@ function updateUI(dt) {
 
   // the key strip and its E prompt every frame (feel, Phase 14): a prompt shows the frame it comes into reach and the cast-off
   // fill grows smoothly while E is held; the DOM is written only when the text changes
-  const h = hintFor();
+  const h = hudCol.calm ? calmHint() : hintFor();   // the full list of keys while it is news, then only what is within reach
   if (h !== cache.hint) { cache.hint = h; ui.hint.innerHTML = h; }
 
   uiTimer -= dt;
@@ -1046,7 +1065,7 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, docking.slowHint || boat.sailHint || skills.trimNote()].filter(Boolean).join(' · ').replace(/\(R\)/g, `(${hintKey('R')})`) : '';   // (the sail-trouble hints name the reef key as (R))
+  const sh = player.mode === 'helm' ? [boat.status, docking.slowHint || sailTrouble()].filter(Boolean).join(' · ').replace(/\(R\)/g, `(${hintKey('R')})`) : '';   // (the sail-trouble hints name the reef key as (R))
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off

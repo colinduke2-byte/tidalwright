@@ -13,25 +13,27 @@
 // their roll and pitch in a sea. The catamaran is her own case: two hulls 4.7 m apart do not heel, so the wind leans her
 // 2.6 degrees at most, she takes under a quarter of the waves' roll (more in a storm sea, where she has to follow the water)
 // and half of their pitch, and her bows lift as she gets going.
+// A little more ballast in every boat (21 December 2026): an eighth less lean, a fifth less of the waves' roll and a tenth less of
+// their pitch than the numbers above say; in a storm sea she still goes most of the way with the water, so it stays off her deck.
 export const HEEL_TABLE = {
   //            look   max   waveRoll  stormRoll  wavePitch  lift  liftV0  liftV1
-  default:   [0.65,  90,   1,        1,         1,         0,    0,      1],
-  sloop:     [0.62,  90,   1,        1,         1,         0,    0,      1],
-  cutter:    [0.64,  90,   1,        1,         1,         0,    0,      1],
-  schooner:  [0.66,  90,   1,        1,         1,         0,    0,      1],
-  classic:   [0.67,  90,   1,        1,         1,         0,    0,      1],
-  dinghy:    [0.62,  90,   1,        1,         1,         0,    0,      1],
-  skiff:     [0.65,  90,   1,        1,         1,         0,    0,      1],
-  smack:     [0.68,  90,   1,        1,         1,         0,    0,      1],
-  lugger:    [0.70,  90,   1,        1,         1,         0,    0,      1],
-  catamaran: [0.80,  2.6,  0.22,     0.7,       0.5,       1.2,  3,      8],
-  ketch:     [0.68,  90,   1,        1,         1,         0,    0,      1],
-  junk:      [0.70,  90,   1,        1,         1,         0,    0,      1],
-  brig:      [0.72,  90,   1,        1,         1,         0,    0,      1],
-  barque:    [0.75,  90,   0.85,     0.9,       0.8,       0,    0,      1],   // (a 55 m hull: less of the waves' roll and pitch)
-  yacht:     [0.62,  90,   1,        1,         1,         0,    0,      1],
-  outrigger: [0.45,  14,   0.7,      0.85,      0.8,       0,    0,      1],   // (the float to port holds her up: less lean, a little less roll)
-  fjordboat: [0.66,  90,   1,        1,         1,         0,    0,      1],   // (an open boat: as the monohulls)
+  default: [0.57, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  sloop: [0.55, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  cutter: [0.56, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  schooner: [0.58, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  classic: [0.59, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  dinghy: [0.55, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  skiff: [0.57, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  smack: [0.6, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  lugger: [0.62, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  catamaran: [0.7, 2.2, 0.17, 0.6, 0.42, 1.2, 3, 8],
+  ketch: [0.6, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  junk: [0.62, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  brig: [0.63, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  barque: [0.66, 90, 0.7, 0.85, 0.7, 0, 0, 1],   // (a 55 m hull: less of the waves' roll and pitch)
+  yacht: [0.55, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  outrigger: [0.4, 14, 0.58, 0.8, 0.7, 0, 0, 1],   // (the float to port holds her up: less lean, a little less roll)
+  fjordboat: [0.58, 90, 0.8, 0.92, 0.88, 0, 0, 1],   // (an open boat: as the monohulls)
 };
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there
 const RAD = Math.PI / 180;

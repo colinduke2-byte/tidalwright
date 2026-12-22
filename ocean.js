@@ -1793,7 +1793,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
 
 // The long wake (the sea surface pass, the player's boat only): what a moving hull leaves on the sea after the foam has gone.
 // The Kelvin wedge (19.5 deg each side of her track) with the feathered crests of her diverging waves along its edges, their
-// spacing set by her speed as real ship waves' is, and down the middle a darker, smoother slick with threads of old lace that
+// spacing set by her speed as real ship waves' is, and down the middle a darker, smoother slick with soft drifts of old foam that
 // lasts long after the white wake. One ribbon of 3 vertices across (the middle rides the waves too), one draw call, samples
 // pooled (nothing allocated as she sails). Look only: nothing reads it.
 //   const lw = createLongWake(scene, ocean); lw.update(t, sternX, sternZ, portX, portZ, speed, widthK, lengthK); lw.clear()
@@ -1851,22 +1851,23 @@ export function createLongWake(scene, ocean) {
         // The diverging waves: short crests in echelon along each edge of the wedge, standing still to her as she sails.
         float ph = (d * ${ca.toFixed(4)} + w * ${sa.toFixed(4)}) / max(uWaveL, 0.3) * 6.2832 + (n - 0.5) * 1.2;
         float edge = smoothstep(0.50, 0.86, u + (n - 0.5) * 0.08) * (1.0 - smoothstep(0.93, 1.0, u));
-        float cw = cos(ph), crest = smoothstep(0.45, 0.85, cw) * edge, trough = smoothstep(0.45, 0.85, -cw) * edge;
+        float cw = cos(ph), crest = pow(max(cw, 0.0), 9.0) * edge * (0.45 + 0.9 * smoothstep(0.3, 0.7, n)), trough = smoothstep(0.45, 0.85, -cw) * edge;
         float waveK = s * smoothstep(4.0, 12.0, d) * pow(8.0 / max(d, 8.0), 0.33) * fadeAge * (1.0 - 0.6 * rough);
         // The slick down the middle: darker, glassy water where she smoothed the chop, with threads of old foam on it.
         float slick = (1.0 - smoothstep(0.18, 0.45, u + (n - 0.5) * 0.15)) * smoothstep(6.0, 14.0, d) * s * (1.0 - smoothstep(0.5, 1.0, age));
+        // (soft drifts of old bubbles that break up and sink: no threads, they read as a net from above)
         float lace = 0.0;
         if (uDetailK > 0.0) {
-          vec2 l = twSeaLace(vP.xz * 0.8 + ${nzAt(0.8, 0.8, SEA_DETAIL.laceTile, SEA_DETAIL.laceTile)}, 0.0);   // (+ the origin's offset, mod the lace's tile: origin.js)
-          float th = 1.0 - smoothstep(0.03, 0.14 + fwidth(l.x) * 1.5, l.x);
-          lace = th * smoothstep(0.35, 0.65, l.y) * slick * (1.0 - smoothstep(0.1, 0.55, age)) * uDetailK;
+          float big = ${nz('vP.xz', 0.35, '+ 11.0')}, fine = ${nz('vP.xz', 1.1, '+ 5.0')}, old = smoothstep(0.0, 0.42, age);
+          float drift = smoothstep(0.50 + 0.12 * old, 0.86, big * 0.62 + fine * 0.38);
+          lace = drift * slick * (1.0 - old) * uDetailK;
         }
-        vec3 pale = mix(uMid * 1.3, uFoam, 0.55), dark = mix(uDeep, uMid, 0.2);
+        vec3 pale = mix(uMid * 1.25, uFoam, 0.3), dark = mix(uDeep, uMid, 0.2);
         vec3 col = dark; float a = 0.0;
         a = trough * waveK * 0.30; col = dark;
-        float ac = crest * waveK * 0.55; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
+        float ac = crest * waveK * 0.32; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
         float asl = slick * 0.18; col = mix(col, mix(uDeep, uMid, 0.5), asl / max(a + asl, 1e-4)); a = max(a, asl);
-        float al = lace * 0.5; col = mix(col, uFoam * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
+        float al = lace * 0.34; col = mix(col, uFoam * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
         a *= fadeFar * (1.0 - uDive);
         if (a < 0.006) discard;
         gl_FragColor = vec4(col, a);
@@ -1927,8 +1928,8 @@ export function createLongWake(scene, ocean) {
 // Spray: fine drops and mist. Each particle is a small camera-facing quad that shows a handful of fine drops flying apart
 // in a thin haze, drawn out along its path while it is fast, and turning to a faint drifting mist as it ages. Mist
 // particles (kind 1) are haze from the start: the veil over the bow wave, and the spume a strong wind tears off the
-// breaking edge of the bow wave and the wake. Far off (from 30 m, full at 130 m) a particle grows and turns to a soft puff,
-// so a bow wave still reads as a white fleck from a chase camera far back. A droplet sinks into the water as it reaches
+// breaking edge of the bow wave and the wake. Far off (from 30 m, full at 130 m) a particle grows a little and
+// keeps its fine drops, so a bow wave still reads as flying spray, never a cloud, from a chase camera far back. A droplet sinks into the water as it reaches
 // the surface and is gone below it. One draw call, two triangles a particle, live ones only.
 const SPRAY_MAX = 320;
 function createSpray(scene) {
@@ -1952,9 +1953,9 @@ function createSpray(scene) {
         vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
         vSw = 1.0 + mix(3.2, 2.2, kind) * age * sqrt(age);                         // the drops fly apart; mist swells
         float r = aA.w * vSw;
-        // far off a drop is a sub-pixel speck that perspective shrinks to nothing: grow it with distance (x1 at 30 m, x4 at 130 m and beyond)
+        // far off a drop is a sub-pixel speck that perspective shrinks to nothing: grow it with distance (x1 at 30 m, x2.2 at 130 m and beyond; mist hardly at all, or it reads as a cloud)
         vFar = smoothstep(30.0, 130.0, -c.z);
-        r *= 1.0 + 3.0 * vFar;
+        r *= 1.0 + mix(1.2, 0.3, kind) * vFar;
         r = min(r, 0.012 - 0.045 * c.z);                                           // never more than a small part of the view, however near the camera
         // a fast drop is drawn out along its path (about 1 / 45 s of it), less as it slows into mist and far off
         vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
@@ -1979,10 +1980,10 @@ function createSpray(scene) {
         float re = max(rad, fwidth(vUv.x) * 1.8);                                    // never finer than a pixel: fainter instead
         float drop = (1.0 - smoothstep(re * 0.55, re, length(fract(g) - 0.5 - (h - 0.5) * 0.5))) * (rad * rad) / (re * re) * step(0.3, fract(h.x * 7.3 + h.y)) * edge;
         float young = 1.0 - smoothstep(0.25, 0.85, age);
-        float near = mix(drop * (0.35 + 0.6 * young) + haze * (0.10 + 0.12 * age), haze * 0.34, kind);
+        float near = mix(drop * (0.35 + 0.6 * young) + haze * (0.05 + 0.05 * age), haze * 0.13, kind);
         // far off the puff is the plain one: a bright fleck, then a faint haze, a little denser so the bigger puff is not just fainter
-        float puff = (exp(-r2 * mix(9.0, 3.0, age)) - 0.05) * mix(1.0, 0.13, sqrt(age));
-        puff = mix(puff, haze * 0.34, kind) * (1.0 + 1.2 * vFar);
+        float puff = drop * 0.7 * (0.35 + 0.65 * young) + (exp(-r2 * mix(9.0, 4.0, age)) - 0.05) * mix(0.42, 0.03, sqrt(age));
+        puff = mix(puff, haze * 0.13, kind);
         float a = mix(near, puff, vFar);
         a *= (1.0 - smoothstep(0.6, 1.0, age)) * smoothstep(0.0, 0.06 + 0.2 * kind, age + 0.03) * vK.w;   // mist fades in; everything fades out
         a = min(1.0, a);
@@ -2031,7 +2032,7 @@ function createSpray(scene) {
         s.max = s.life = (0.45 + rnd() * 0.35) * (0.7 + 0.3 * big); s.size = (0.07 + rnd() * 0.09) * (0.75 + 0.25 * big);
       }
       // the veil of mist that hangs over the bow wave and is left astern
-      mistDebt = Math.min(mistDebt + rate * 0.22 * dt, 12);
+      mistDebt = Math.min(mistDebt + rate * 0.09 * dt, 12);
       while (mistDebt >= 1) {
         mistDebt -= 1;
         const s = take();
@@ -2134,7 +2135,7 @@ function sailForces(aws, awa, boomAngle, power, out) {
 const SEA_IN = 1.0, SEA_FULL = 1.4;            // sea state (weather wave): where the seaway starts to matter, and where it is all in
 const SEAWAY_N = 5;                             // stations along the waterline (each sampled on both sides)
 const SEAWAY_U = [0.05, 0.27, 0.5, 0.73, 0.95]; // where they are, as a fraction of her length from the stern
-const RIDE = { heaveW: 7.5, heaveZ: 0.8, pitchW: 7.0, pitchZ: 0.75, rollW: 6.0, rollZ: 0.7, lead: 0.7, ends: 0.8 };   // lead < 1: she does not answer every short sea in full (a kinder motion)
+const RIDE = { heaveW: 7.5, heaveZ: 0.8, pitchW: 7.0, pitchZ: 0.75, rollW: 6.0, rollZ: 0.85, lead: 0.7, ends: 0.8 };   // lead < 1: she does not answer every short sea in full (a kinder motion)
 // Step 2, surfing and head seas (seaPush in createBoat). All of it is read off the fitted surface under her:
 //   slope    along her heading (+ = uphill ahead)
 //   rise     how fast that surface is lifting her (m/s, in her own moving frame) = slope x (her speed - the wave's speed)
@@ -2210,7 +2211,7 @@ function createSeaway(ocean) {
 //                      mast and shrouds at its height, keeps the luff on the mast when the boom lifts, keeps the leech
 //                      clear of a backstay in the centre plane, and recomputes the normals.
 // Angles are measured round the mast from straight aft, positive toward -x (the boom side for a positive boom angle).
-const CLEAR = { gap: 0.06, maxMargin: 0.15, open: Math.PI / 2 - 0.12, bin: 0.04, soft: 0.18, boomR: 0.06, row: 0.35, near: 0.5 };
+const CLEAR = { gap: 0.06, maxMargin: 0.15, open: Math.PI / 2 - 0.12, bin: 0.04, soft: 0.18, up: 0.055, press: 0.14, boomR: 0.06, row: 0.35, near: 0.5 };
 export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {}) {
   const rig = lines.filter((l) => l[4] !== 'mast').map(([a, b, r0, r1]) => ({ a, b, r: Math.max(r0, r1) }));
   // The mast itself: the cloth aft of the luff keeps at least this far off its axis (a short row near the head would
@@ -2244,7 +2245,11 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
       }
     }
   }
-  const limAt = (side, y) => { const k = Math.round((y - y0) / CLEAR.bin); return k < 0 || k > nb ? CLEAR.open : lim[side][k]; };
+  // Cloth is one piece: free of the wires above them it still cannot spring forward in a step. The limit opens at most CLEAR.up
+  // rad for each metre away from a tighter one (it only ever gets tighter by this, so nothing new comes near a wire).
+  for (const L of lim) { const d = CLEAR.up * CLEAR.bin; for (let k = 1; k <= nb; k++) L[k] = Math.min(L[k], L[k - 1] + d); for (let k = nb - 1; k >= 0; k--) L[k] = Math.min(L[k], L[k + 1] + d); }
+  const topLim = [lim[0][nb], lim[1][nb]];
+  const limAt = (side, y) => { const k = Math.round((y - y0) / CLEAR.bin); return k < 0 ? CLEAR.open : k > nb ? Math.min(CLEAR.open, topLim[side] + (k - nb) * CLEAR.bin * CLEAR.up) : lim[side][k]; };
   // The widest angle from aft at which a point of cloth rho off the axis at height y keeps clear of every wire point near
   // the axis within a row above or below (measured across, at its own height); 0 (straight aft) where none does.
   const nearLim = (side, y, rho) => {
@@ -2293,7 +2298,8 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
           // the tightest stop within half a row above and below: an edge of cloth between two rows cannot cut across
           // a wire that ends between them (a lower shroud at its tang, where a deep reef puts the head)
           const hi = Math.min(limAt(0, yb), limAt(0, yb + CLEAR.row), limAt(0, yb - CLEAR.row)), lo = -Math.min(limAt(1, yb), limAt(1, yb + CLEAR.row), limAt(1, yb - CLEAR.row));
-          if (ang > hi) ang = hi; else if (ang < lo) ang = lo;
+          // pressed on the rig it eases into the stop, so its belly rounds off against the wires and does not crease along a line
+          if (ang > hi - CLEAR.press) ang = hi - CLEAR.press + CLEAR.press * Math.tanh((ang - hi + CLEAR.press) / CLEAR.press); else if (ang < lo + CLEAR.press) ang = lo + CLEAR.press - CLEAR.press * Math.tanh((lo + CLEAR.press - ang) / CLEAR.press);
           if (rho < CLEAR.near + CLEAR.gap + 0.03) { const n = nearLim(ang >= 0 ? 0 : 1, yb, rho); if (ang > n) ang = n; else if (ang < -n) ang = -n; }
           if (bs && j > 0 && yb < bs.top.y && yb > bs.bot.y) {   // the backstay, straight aft of the mast at this height
             const f = (yb - bs.top.y) / (bs.bot.y - bs.top.y), rb = (mastZ - (bs.top.z + (bs.bot.z - bs.top.z) * f));
@@ -2373,10 +2379,7 @@ export function createBoat(scene, ocean, world) {
       if (tearRnd() < 0.55) {   // the bow wave's ridge, peeling off the stem (the shader's ridge: 0.42 m out per metre aft)
         const along = (0.3 + tearRnd() * tearRnd() * 0.75) * (0.5 * L + 1);
         zb = maskZ.z1 - along; xb = side * (hullHalf(Math.max(zb, maskZ.z0), 0.1) + along * 0.42 + (tearRnd() - 0.5) * 0.3 * K);
-      } else {                  // the wake's arms astern, where they still break
-        const aft = tearRnd() * (5 + 1.2 * sp);
-        zb = maskZ.z0 - aft; xb = side * (0.75 + 0.1 * (L + aft)) * (0.85 + 0.3 * tearRnd());
-      }
+      } else { tearRnd(); tearRnd(); continue; }   // (none off the wake astern: from behind they read as bobbing dots)
       const x = pos.x + lx * xb + fx * zb, z = pos.z + lz * xb + fz * zb;
       spray.tear(x, ocean.heightAt(x, z, t) + 0.12, z, fx * V * 0.25 + lx * side * 0.5, fz * V * 0.25 + lz * side * 0.5, 0.8 + 0.35 * k + 0.15 * Math.min(2, rough), k > 0 ? 0.7 : 1);
     }
@@ -2587,6 +2590,10 @@ export function createBoat(scene, ocean, world) {
       if (Math.abs(st.fade - st.fadeSet) > 0.004 || (want === 1 && st.fade > 0.996 && st.fadeSet !== 1)) {
         st.fadeSet = st.fade > 0.996 ? 1 : st.fade;
         for (let i = 0; i < model.fadeMats.length; i++) model.fadeMats[i].opacity = st.fadeSet;
+        // Faded, they are drawn after the sea and its wakes (renderOrder 1 to 2): drawn before it, as they are while solid, they hid the
+        // sea behind them, and the sea bed showed through the sail.
+        const over = st.fadeSet !== 1;
+        if (over !== !!st.fadeOver) { st.fadeOver = over; const F = new Set(model.fadeMats); group.traverse((o) => { if (o.isMesh && F.has(o.material)) { if (over) { o.userData.solidOrder = o.renderOrder; o.renderOrder = Math.max(2.5, o.renderOrder); } else o.renderOrder = o.userData.solidOrder || 0; } }); }
       }
     },
     get rigFade() { return st.fadeSet; },
@@ -2809,7 +2816,7 @@ export function createBoat(scene, ocean, world) {
       st.fillM += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - st.fillM) * kf;   // main lies in the boom frame's x = 0 plane, normal -x
       const headY = lerp(0.32, MAST_TOP - BOOM_Y - 0.3, hoist);
       shapeSail(model.main, tA.set(0, 0.12, -0.08), tB.set(0, headY, -0.05), tC.set(0, 0.1, -BOOM_LEN + 0.1),
-        st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist, st.reefF * hoist, 0.1 * hoist);
+        st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist, st.reefF * hoist, (model.extra && model.extra.crankL ? 0.2 : 0.1) * hoist);   // (the catamaran's main has a fuller leech)
       mainClear.fit(model.main, model.boomPivot);   // the cloth lies against the rig instead of through it
       // Cloth that is down (ship.js makeBundles): a reef tied along the boom, or the sail lowered and flaked on it. The sail
       // itself is drawn while some of it is up. (On a gaff rig drawExtraRig draws every sail and this main is a stand-in.)
@@ -2842,7 +2849,7 @@ export function createBoat(scene, ocean, world) {
       const R = model.ropes, bang = model.boomPivot.rotation.y;
       if (!st.far) {
       R.minR = st.ropeMin; R.begin();
-      { const sxb = -SHEET_BOOM * Math.sin(bang), szb = MAST_Z - SHEET_BOOM * Math.cos(bang), yb = BOOM_Y - 0.13;
+      { const sxb = -SHEET_BOOM * Math.sin(bang), szb = MAST_Z - SHEET_BOOM * Math.cos(bang), yb = BOOM_Y - 0.13 + SHEET_BOOM * Math.sin(model.boomPivot.rotation.x);   // (the boom's block, up with the boom when it is topped)
         R.seg(sxb - 0.025, yb, szb, SHEET_BLOCK.x - 0.03, SHEET_BLOCK.y, SHEET_BLOCK.z, 0.011); R.seg(sxb + 0.025, yb, szb, SHEET_BLOCK.x + 0.03, SHEET_BLOCK.y, SHEET_BLOCK.z, 0.011); }
       if (model.jib.visible) {
         const act = tC.x >= 0 ? 1 : -1;
@@ -2879,6 +2886,11 @@ export function createBoat(scene, ocean, world) {
 
       // Anchor: falling, holding or coming home; the chain runs from the bow roller.
       roller.set(ROLLER.x, ROLLER.y, ROLLER.z).applyEuler(group.rotation).add(pos);
+      { const X = model.extra; if (X && X.crankL && dt > 0) {   // the lee winch's handle turns while the sheet comes in or runs out
+        const d = st.sheet - (st.sheetWas ?? st.sheet); st.sheetWas = st.sheet; const w = Math.abs(d) < 0.5 ? clamp(-d / dt * 13, -8, 8) : 0;
+        st.crankW = (st.crankW || 0) + (w - (st.crankW || 0)) * Math.min(1, dt * 8);
+        if (Math.abs(st.crankW) > 0.05) { const b = windward > 0 ? X.crankR : X.crankL; b.rotation.y = (b.rotation.y + st.crankW * dt) % (2 * Math.PI); } } }
+      { const wd = model.extra && model.extra.wind; if (wd) { const w = anc.state === 'dropping' ? 13 : anc.state === 'raising' ? -4.5 : 0; anc.w = (anc.w || 0) + (w - (anc.w || 0)) * Math.min(1, dt * 6); if (Math.abs(anc.w) > 0.02) wd.rotation.x = (wd.rotation.x + anc.w * dt) % (2 * Math.PI); } }   // the windlass's drum turns with the chain
       if (anc.state === 'up') gear.stow(roller, stowQ.copy(group.quaternion).multiply(tiltQ));
       else {
         const floor = -anc.depth + 0.1;

@@ -136,7 +136,7 @@ export function createSprayFx(scene, sea, look) {
   function boat(s, dt, t, bx, bz, sx, sz, fx, fz, lx, lz, speed, slam, wave, L, half) {
     if (!(dt > 0)) return;
     const rough = roughOf(wave);
-    s.bow = Math.min(s.bow + bowRate(speed, slam, rough, L) * dt, 40); s.wake = Math.min(s.wake + wakeRate(speed, rough, L) * dt, 40); s.cd -= dt;
+    s.bow = Math.min(s.bow + bowRate(speed, slam, rough, L) * dt, 40); s.wake = 0;   /* no drops off the stern: from behind they read as dots bobbing up and down on the wake (player's note, v50) */ s.cd -= dt;
     if (s.noBow) s.bow = 0;   // (a boat whose bow spray is thrown elsewhere: the player's, ocean.js createSpray. One source at the bow, never two)
     const nb = room(Math.floor(s.bow)); s.bow -= nb; if (nb > 0) bowDrops(nb, t, bx, bz, fx, fz, lx, lz, speed, L, half, rough);
     const nw = room(Math.floor(s.wake)); s.wake -= nw; if (nw > 0) wakeDrops(nw, t, sx, sz, fx, fz, lx, lz, speed, L, rough);

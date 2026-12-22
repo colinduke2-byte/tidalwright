@@ -215,7 +215,7 @@ export function createBoatSound(ctx, out, opts = {}) {
 // ---- the game's instance: built on the shared bus once the context exists
 let eng = null;
 const S = { speed: 0, heel: 0, pitch: 0, roll: 0, heave: 0, luff: 0, hoist: 1, sheet: 0, aws: 0, wave: 1, anchored: false, dist: 0, under: false };
-audio.onReady((ctx) => { try { eng = createBoatSound(ctx, audio.out); } catch (e) { eng = null; /* sound is a nicety */ } });
+audio.onReady((ctx) => { try { eng = createBoatSound(ctx, audio.outside || audio.out); } catch (e) { eng = null; /* sound is a nicety */ } });
 
 export const boatsound = {
   get engine() { return eng; },

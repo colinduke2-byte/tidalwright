@@ -303,7 +303,10 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
   for (let z = G.landOnDeck ? Math.max(DK.zmin + 0.06, zH + 0.22) : zH + 0.22; z <= Math.max(zH + 0.6, helm.z + 0.5); z += 0.1) for (const dx of [0, 0.1, -0.2, 0.2, -0.4, -0.6, -0.8, -1.0, -1.2]) cands.push([clamp(lx + dx, -DK.w(z) + 0.12, DK.w(z) - 0.12), z]);   // (the catamaran: in from her hull's deck to the bridge deck)
   const o = overTo(plan, line[line.length - 1], cands, 1.9, ytop + 0.2);
   if (!o) { plan.notes.push('no way in over her transom'); return []; }
-  const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
+  // The catamaran's hangs aft of her port rudder's swing: stand-off brackets carry it from her transom (mount: the transom's z and how far out it reaches)
+  let mount = null; if (G.cat && zH - zl > 0.12) { const near = []; for (let i = 0; i < S.hull.length; i += 3) if (S.hull[i] > FLEET.cat.off - 0.1 && S.hull[i + 1] > ytop - 0.7 && S.hull[i + 1] < ytop + 0.02 && S.hull[i + 2] < zH + 0.6) near.push([S.hull[i], S.hull[i + 2]]);
+    if (near.length) { const zt = Math.min(...near.map((q) => q[1])), xo = Math.max(...near.filter((q) => q[1] < zt + 0.15).map((q) => q[0])); mount = { z: zt + 0.03, x: xo - 0.06 }; } }
+  const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { mount, x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
     grips: [[lx - W2, ytop + 0.4, zl + 0.08], [lx + W2, ytop + 0.4, zl + 0.08]] } });
   if (plat) {   // the dive platform's ladder takes a swimmer up to its boards (ship.js: at lx, 0.33 aft of the platform's middle)
     let zp = Infinity; for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) if (S.names[S.restName[j]] === 'platform' && Math.abs(S.rest[i] - (G.cat ? lx : plateR + 0.22)) < 0.3) zp = Math.min(zp, S.rest[i + 2]);
@@ -609,6 +612,9 @@ export function buildLadders(plan, mats) {
         poly(steel, [[xr, y0, z], [xr, y1, z], [xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.06, z + 0.2], [xr, y1 - 0.02, z + 0.2]], 0.017, 6);   // the rail and its hook over her stern
         poly(steel, [[xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.42, z + 0.06], [xr, y1 + 0.46, z + 0.1], [xr, y1 + 0.46, z + 0.16], [xr, y1 + 0.06, z + 0.2]], 0.014, 6);   // the grab handle
       }
+      if (L.mount) for (const sx of [-W2, W2]) { const xr = x + sx, xm = Math.min(xr, L.mount.x + (sx > 0 ? 0 : -0.1)), zm = L.mount.z;   // its stand-offs: two a side, level tubes to plates on the transom, a stay between them
+        for (const y of [y1 - 0.12, y1 - 0.44]) { cyl(steel, [xr, y, z], [xm, y, zm + 0.02], 0.017, 7); boxGeo(steel, 0.075, 0.075, 0.016, xm, y, zm - 0.006); }
+        cyl(steel, [xr, y1 - 0.44, z], [xm, y1 - 0.12, zm], 0.011, 6); }
       for (const r of L.rungs) cyl(steel, [x - W2, r[1], z], [x + W2, r[1], z], 0.016, 6);   // round rungs
       if (L.foot > 0.3) cyl(steel, [x - W2, y0 + 0.02, z], [x + W2, y0 + 0.02, z], 0.014, 6);   // (standing on a platform: a bar across its feet)
     } else {

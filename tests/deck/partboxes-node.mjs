@@ -124,7 +124,7 @@ for (const id of ['brig', 'barque']) {
   const R = PB.reach(f.deck), R0 = PB.reach(D); ok(R.zLo <= R0.zLo + 0.11 && R.zHi >= R0.zHi - 0.11, `${id}: the walk still reaches her stern and bow past the wheel`, [R.zLo, R.zHi]);
   CR.setDeck(null);
 }
-{ const bad = []; for (let t = 0; t < Y.TIERS.length; t++) { const id = Y.TIERS[t].id; if (id === 'brig' || id === 'barque') continue; if (PB.partBoxes(build(t, {}), deckOf(t)).some((b) => b.part === 'helmwheel')) bad.push(id); }
+{ const bad = []; for (let t = 0; t < Y.TIERS.length; t++) { const id = Y.TIERS[t].id; if (id === 'brig' || id === 'barque' || id === 'catamaran') continue; if (PB.partBoxes(build(t, {}), deckOf(t)).some((b) => b.part === 'helmwheel')) bad.push(id); }
   ok(!bad.length, 'no boat steered by a tiller has a wheel box', bad.join(', ')); }
 
 // B2-03: the catamaran
@@ -134,7 +134,7 @@ for (const id of ['brig', 'barque']) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M = new THREE.Matrix4(), tris = [];
   root.traverse((o) => { const ps = o.isMesh && o.userData.parts; if (!ps) return; M.multiplyMatrices(inv, o.matrixWorld); const P = o.geometry.attributes.position, v = new THREE.Vector3();
-    ps.forEach(([n, s], i) => { if (!['deck', 'hull', 'cockpit', 'catspine', 'catnet'].includes(n)) return; const e = i + 1 < ps.length ? ps[i + 1][1] : P.count; for (let k = s; k + 2 < e; k += 3) { const a = []; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(P, k + j).applyMatrix4(M); a.push(v.x, v.y, v.z); } tris.push(a); } }); });
+    ps.forEach(([n, s], i) => { if (!['deck', 'hull', 'cockpit', 'catspine', 'catnet', 'housetrunk'].includes(n)) return; const e = i + 1 < ps.length ? ps[i + 1][1] : P.count; for (let k = s; k + 2 < e; k += 3) { const a = []; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(P, k + j).applyMatrix4(M); a.push(v.x, v.y, v.z); } tris.push(a); } }); });
   const top = (x, z) => {   // the highest deck or hull surface on the vertical line through (x, z)
     let best = -Infinity;
     for (const a of tris) {
@@ -157,8 +157,9 @@ for (const id of ['brig', 'barque']) {
   }
   ok(rows.length >= 20 && !bad.length, `catamaran: the walker's feet are on the surface under them, hull decks and bridge deck (${rows.length} points)`, bad.join('; ') || rows.slice(0, 6).join('  '));
   ok(Math.abs(CR.deckY(3) - CR.deckY(3, 0)) < 1e-9, 'catamaran: deckY without x is her bridge deck, as before (pets, old callers)');
-  const trunk = [0, 1.5, 3, 4.2].every((z) => [1, -1].every((sx) => { const p = CR.constrain({ x: sx * 2.35, z }); return Math.hypot(p.x - sx * 2.35, p.z - z) > 0.05; }));
-  ok(trunk, 'catamaran: a walker on either hull cabin trunk is moved off it');
+  // (v61: the player asked to walk on the hull cabin trunks; before, a walker was moved off them)
+  const trunk = [0.2, 1.5, 2.5, 3.5].flatMap((z) => [1, -1].map((sx) => { const x = sx * 2.35, p = CR.constrain({ x, z }), y = CR.deckY(z, x), s = top(x, z); return Math.hypot(p.x - x, p.z - z) < 0.01 && Math.abs(y - s) < 0.05 ? '' : `(${x}, ${z}) at ${y.toFixed(2)}, surface ${s.toFixed(2)}`; })).filter(Boolean);
+  ok(!trunk.length, 'catamaran: a walker goes up onto either hull cabin trunk, feet on its top', trunk.join('; '));
   const R = PB.reach(D);
   const hullFwd = (sx) => { for (let z = 4.6; z <= 7.4; z += 0.05) { const q = CR.constrain({ x: sx * 2.3, z }); if (Math.hypot(q.x - sx * 2.3, q.z - z) < 0.01) return true; } return false; };
   ok(R.zLo <= D.zmin + 0.11 && R.zHi >= 7.4 && hullFwd(1) && hullFwd(-1), 'catamaran: the walk reaches her sterns and her bows, and each hull\'s foredeck', [R.zLo, R.zHi]);

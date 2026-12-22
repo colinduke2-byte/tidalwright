@@ -1782,6 +1782,7 @@ export function createAnimator(rig) {
     P.pelvisY = hp; P.pitch = -0.08 + 0.1 * slump; P.chX = 0.06 + 0.14 * slump + 0.02 * br; P.nkX = -0.05 - 0.1 * slump + st.lookX; P.nkY = st.lookY * 1.1; P.chY = st.lookY * 0.2;
     P.lLx = -a + 0.04; P.lRx = -a - 0.03; P.kL = k; P.kR = k + 0.08; P.lLz = 0.12; P.lRz = -0.1; P.fL = -(P.lLx + P.kL) + 0.04; P.fR = -(P.lRx + P.kR) + 0.04;
     P.aLx = -0.55 - 0.15 * slump; P.aRx = -0.55 - 0.15 * slump; P.eL = -0.75; P.eR = -0.75; P.aLz = 0.16; P.aRz = -0.16;      // hands on the thighs
+    if (hgt < 0.3) { P.pitch += 0.1; P.aLx = P.aRx = -0.74; P.eL = P.eR = -0.62; P.aLz = -0.26; P.aRz = 0.26; }   // a low bench: the knees are up, the hands lie over them
     return 'sit';
   }
 
@@ -1962,6 +1963,9 @@ export function createAnimator(rig) {
     P.chX = 0.1 + 0.015 * br; P.chY = rud * 0.1 + st.lookY * 0.2; P.nkY = st.lookY * 1.2 + rud * 0.12; P.nkX = -0.08 + st.lookX;
     P.chZ = clamp(heel * 0.5, -0.2, 0.2);                                           // the back upright against the heel
     P.kL += Math.max(0, -heel) * 0.5; P.kR += Math.max(0, heel) * 0.5;               // the downhill knee takes it
+    { const sw = Math.sin(t * 0.8) * 0.5 + Math.sin(t * 0.37 + 1) * 0.5;   // at ease the weight goes from foot to foot; into a turn it goes over with the wheel, the outside knee bending
+      const k = clamp(rud * 1.1 + 0.22 * sw, -1, 1); P.pelvisX += 0.05 * k; P.roll += 0.05 * k; P.chZ -= 0.06 * k; P.nkZ += 0.04 * rud; P.pelvisY -= 0.012 * Math.abs(rud);
+      P.kL += 0.16 * Math.max(0, k); P.lLx -= 0.08 * Math.max(0, k); P.fL -= 0.08 * Math.max(0, k); P.kR += 0.16 * Math.max(0, -k); P.lRx -= 0.08 * Math.max(0, -k); P.fR -= 0.08 * Math.max(0, -k); }
     P.lLx -= Math.max(0, -heel) * 0.25; P.lRx -= Math.max(0, heel) * 0.25; P.fL -= Math.max(0, -heel) * 0.25; P.fR -= Math.max(0, heel) * 0.25;
     return 'wheel';
   }
@@ -2045,6 +2049,14 @@ export function createAnimator(rig) {
       P.nkX += 0.05 * Math.sin(tt * 5.7) + 0.03 * Math.sin(tt * 2.3); P.nkZ += 0.06 * Math.sin(tt * 1.3); P.chY += 0.06 * (a - b);
       rig.face.talkAct = 1;
       return 'talk';
+    }
+    if (n === 'peer' || n === 'tend') {   // at a fitting aboard: bent over an open chest, a hand on its edge; or at the grill, turning what is on it. The right hand keeps the spear, its butt down beside the foot
+      const cook = n === 'tend', q = tt * 2.6;
+      if (cook) gL.set(0.1 + 0.07 * Math.sin(q), -0.03 + 0.03 * Math.sin(q * 2), 0.42); else gL.set(0.12, -0.2, 0.4);
+      gR.set(-0.3, -0.02, 0.2); AH.wL = AH.wR = 1; P.gL = cook ? 1 : 0.5; P.gR = 1;
+      legs(cook ? 0.1 : 0.26, cook ? 0.1 : 0.3, 0.06, cook ? 0.08 : 0.18, cook ? 0.08 : 0.3, cook ? 0.01 : 0.045); P.chX += cook ? 0.05 : 0.14; P.nkX += (cook ? 0.32 : 0.24) + 0.05 * Math.sin(tt * 1.1); P.nkY += cook ? 0 : 0.16 * Math.sin(tt * 0.9);
+      if (S.toolDir) S.toolDir.set(0, 1, 0);
+      return n;
     }
     if (n === 'lantern') { gL.set(0.25, -0.1, 0.23); AH.wL = 1; P.gL = 1; P.chZ += 0.03; return 'lantern'; }
     if (n === 'lean' || n === 'pipe') {

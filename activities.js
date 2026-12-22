@@ -516,7 +516,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const near = nearestPot(boat.position.x, boat.position.z, potReach() + 3);
     if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) { player.prompt = potReady(near, state.g) || near.catch ? 'E haul the pot' : 'E look at the pot'; return; }
     const pp = api.peerPot && api.peerPot(boat.position.x, boat.position.z, potReach() + 1.5); if (pp) { player.prompt = pp.prompt; return; }
-    if (api.potsAvailable() > 0 && !/^E (name|feed|pet) /.test(player.prompt || '')) player.prompt = 'E set a pot over the side';   // the pet's prompt (pet.js runs first, beside the pet) wins
+    if (api.potsAvailable() > 0 && !/^E (name|feed|pet) /.test(player.prompt || '') && player.prompt !== 'E use the smoker' && player.prompt !== 'E cook at the grill') player.prompt = 'E set a pot over the side';   // the pet's prompt (pet.js runs first, beside the pet) wins
   });
 
   // ---- the market's Shore tab: buy pots (and, later, sell the pocket)

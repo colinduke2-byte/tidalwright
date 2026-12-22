@@ -6,7 +6,7 @@
 //            times the zoom it sits in), the same minimum as the panels
 //   overlap  no two boxes of the display overlap (each panel of the right-hand column and each fixed piece counts)
 //   inside   every box lies inside the window
-//   grow     the readout panel's drawn width follows the unit (width 296 * unit)
+//   grow     the readout panel's drawn width follows the unit (width 280 * unit)
 // --shots=<tag> writes p4shots/hud/<tag>/<w>x<h>.png. Exits 1 on any FAIL.
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
@@ -85,8 +85,8 @@ try {
     ok(`${v}: all text at least ${m.minPx} px as drawn`, m.small.length === 0 && m.texts > 20, m.small.length ? m.small.join(' | ') : `${m.texts} texts, smallest ${m.least} px`);
     ok(`${v}: no boxes overlap`, m.overlaps.length === 0, m.overlaps.join(' | '));
     ok(`${v}: every box is inside the window`, m.outside.length === 0, m.outside.join(' | '));
-    const want = 296 * m.z;
-    ok(`${v}: the readout panel is 296 x the display unit (${m.z.toFixed(3)}) wide`, Math.abs(m.statsW - want) < 1.5, `${m.statsW.toFixed(1)} vs ${want.toFixed(1)}`);
+    const want = 280 * m.z;
+    ok(`${v}: the readout panel is 280 x the display unit (${m.z.toFixed(3)}) wide`, Math.abs(m.statsW - want) < 1.5, `${m.statsW.toFixed(1)} vs ${want.toFixed(1)}`);
     if (SHOTS) { await h.ev(() => { __tw.noRender = false; }); await page.waitForTimeout(1500); await h.ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: DIR + v + '.png', timeout: 300000 }); }
   }
 } finally {

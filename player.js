@@ -1005,7 +1005,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // where the gun points, once a frame before the pose: along the aim while it is up, at the shaft while it is out
   // (the line runs to it), along the body in the water, and forward and a little down in one hand on land
   function updateGunDir(dt) {
-    const S = spearSt, water = inWaterMode();
+    const S = spearSt, water = inWaterMode(); player.gunCarried = isGun();
     if (st.recoilT > 0) st.recoilT = Math.max(0, st.recoilT - dt / 0.22);
     if (st.postT > 0) st.postT = Math.max(0, st.postT - dt);
     if (st.charging) { GD.copy(A.dir); return; }
@@ -1014,7 +1014,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       _gw.copy(S.pos).sub(_hand); const d = _gw.length();
       if (d > 0.3) { _gw.divideScalar(d); if (!water) _gw.y = clamp(_gw.y, -0.6, 0.15); } else carryDir(_gw, -0.3);
     } else if (kit.loadPhase >= 0 && player.tool === 'spear') carryDir(_gw, water ? 0 : -0.22);   // butt to the belly, muzzle out
-    else carryDir(_gw, -0.36);
+    else carryDir(_gw, -0.36 + (player.mode === 'crew' ? 2.6 * (player.tight || 0) : 0));   // (muzzle up beside a cabin or a fitting: crew.js)
     _gw.normalize();
     GD.lerp(_gw, damp(10, dt)); if (GD.lengthSq() < 1e-6) GD.copy(_gw); GD.normalize();
   }
@@ -1058,6 +1058,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
 
   // where the spear in the hand points: along the aim while drawing, else carried (see below)
+  const satDown = () => player.mode === 'crew' && player.benchSeat > 0 && !st.charging && !st.transit && spearSt.state === 'hand';   // on the catamaran's bench: the spear is laid by
   function spearDir(out) {
     if (isGun()) return out.copy(GD);
     if (st.charging) return out.copy(A.dir);
@@ -1065,7 +1066,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const water = inWaterMode();
     let dy;
     if (st.throwT > 0) dy = water ? 0 : -0.05;
-    else dy = water ? (player.mode === 'dive' ? -Math.sin(cur.pitch - Math.PI / 2) : 0) : 0.9;
+    else dy = water ? (player.mode === 'dive' ? -Math.sin(cur.pitch - Math.PI / 2) : 0) : 0.9 + 7 * (player.mode === 'crew' ? player.tight || 0 : 0) ** 2;   // (tight: close to a cabin side, a mast or a fitting the shaft is held upright, clear of it: crew.js)
     return out.set(Math.sin(st.yaw), dy, Math.cos(st.yaw)).normalize();
   }
   function updateSpear(dt, t) {
@@ -1084,7 +1085,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     if (S.state === 'hand') {
-      spear.visible = player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
+      player.aiming = st.charging; spear.visible = !satDown() && player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
       tether.visible = false;
       if (isGun()) {   // the shaft lies home in the gun (sliding the last bit in after the reel-in)
         kit.placeGun(_hand, GD, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true);
@@ -1587,9 +1588,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
   // ---------------- pose / animation ----------------
   // All poses live in character.js (createAnimator). Here: say what the body is doing, then the splashes that follow the limbs.
+  const _uv = new THREE.Vector3();
   function animate(dt, t) {
     const m = player.mode, hs = Math.hypot(velocity.x, velocity.z);
-    const water = m === 'swim' || m === 'dive', tool = player.tool, T = st.transit;
+    const water = m === 'swim' || m === 'dive', tool = satDown() ? 'none' : player.tool, T = st.transit;
     if (st.knockT > 0) st.knockT = Math.max(0, st.knockT - dt / 1.8);
     AS.mode = m; AS.speed = hs; AS.vy = st.vy; AS.yawRate = st.yawRate; AS.wade = st.wade; AS.slope = st.slope; AS.grounded = st.grounded;
     // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard
@@ -1605,6 +1607,14 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // running or jumping off an edge over deep water: a header, not a pencil drop
     AS.airDive = m === 'walk' && !st.grounded && !T && (AS.airDive || (hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5));   // (once it is a header it stays one down to the water)
     AS.rod = 0; AS.toolDir = null; AS.gun = null;
+    AS.seat = satDown() ? player.benchSeat : 0;   // sat on the catamaran's stern bench (crew.js)
+    // using a fitting aboard (cabins.js sets player.using = { x, z in the boat's frame, act, t s }): turn to it and lean in, until the time is up or you walk off
+    { const U = player.using; AS.act = null;
+      if (U) {
+        U.t -= dt; const want = !T && m === 'crew' && U.t > 0 && hs < 0.35 && !st.charging && spearSt.state === 'hand';
+        if (want) { _uv.set(U.x, 0, U.z).applyMatrix4(boat.group.matrixWorld); const dy = wrap(Math.atan2(_uv.x - position.x, _uv.z - position.z) - st.yaw); st.yaw += dy * damp(9, dt); player.facing = st.yaw; if (Math.abs(dy) < 0.7) AS.act = U.act; }
+        else player.using = null;
+      } }
     if (T) {
       AT.kind = T.kind; AT.u = T.kind === 'climb' || (T.path && T.kind !== 'hop' && T.kind !== 'dive') ? T.ua : clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
       AT.edge = T.path ? (T.kind === 'climb' || T.kind === 'ladder' ? _edge : null) : T.kind === 'climb' ? _edge.set(T.x + T.ex, T.y + T.ey, T.z + T.ez) : null;

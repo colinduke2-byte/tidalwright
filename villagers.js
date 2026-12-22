@@ -42,7 +42,7 @@ import { getRoster, ROSTER_STATIONS } from './roster.js';
 import { createRescues, LOOKS, buildPersonSteps } from './rescues.js';
 import { frameBudget } from './lod.js';
 import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work at the job, rain gear, lanterns, who they are
-import { deckY } from './crew.js';
+import { deckY, mateSpots } from './crew.js';
 import { driveCrewman, boatRail } from './crew-stations.js';
 import { JOBS as HOME_JOBS, BUILDINGS as HOME_BUILDINGS } from './home.js';
 import { coopHub } from './coophome.js';
@@ -474,15 +474,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     listDirty = false;
   }
   roster.onChange(() => { listDirty = true; });
-  const DECK_SPOTS = [[0.75, 0.9], [-0.75, 0.9], [0, 2.3], [0.55, -0.35]];
-  function stationSpot(stn, i, out) {
-    const k = (boat.hullBow ?? 3.5) / 3.5;
-    if (stn === 'look') { out.x = 0; out.z = (boat.hullBow ?? 3.5) - 1.3; }
-    else if (stn === 'sails') { out.x = -0.55; out.z = -1.1 * k; }
-    else if (stn === 'helm') { out.x = 0.55; out.z = -2.45 * k; }
-    else { const s = DECK_SPOTS[i % DECK_SPOTS.length]; out.x = s[0]; out.z = s[1] * k; }
-    return out;
-  }
+  const stationSpot = (stn, i, out) => { const M = mateSpots(), p = M[stn] || M[i % 4]; out.x = p.x; out.z = p.z; return out; };   // crew.js: clear places on this hull's own deck
   const _sp = { x: 0, z: 0 }, _rail = { x: 0, y: 0, z: 0 };
   let lineT = 60;
   function updateAboard(dt, t) {
@@ -497,7 +489,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       pr.rig.root.visible = !far && !player.indoors;
       if (far) continue;
       stationSpot(m.station, m.station ? 0 : deckI++, _sp);
-      let y = 0.7; try { y = deckY(_sp.z); } catch (e) { /* the sloop's deck */ }
+      let y = 0.7; try { y = deckY(_sp.z, _sp.x); } catch (e) { /* the sloop's deck */ }
       pr.rig.root.position.set(_sp.x, y, _sp.z);
       pr.rig.root.rotation.y = m.station === 'look' ? 0 : m.station === 'helm' ? 0 : _sp.x > 0 ? -Math.PI / 2 : Math.PI / 2;
       driveCrewman(pr, dt, t, m.station, { rail: boatRail(boat, _sp.z, _sp.x >= 0 ? 1 : -1, _rail) });   // the animator at their station: the stance, the heel in the body, a hand on the stay, the sheet or the rail (crew-stations.js)

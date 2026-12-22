@@ -17,6 +17,7 @@
 //
 // Money, cash and the ledger are not touched here. Nothing here talks to the network.
 import * as THREE from 'three';
+import { roundBox } from './boatgear.js';
 import { JUNK_LIVE, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';
 import { BARQUE, onBarqueTier } from './barque.js';
@@ -72,7 +73,7 @@ export const LABEL = { grill: 'E cook at the grill', smoker: 'E use the smoker',
 
 // ───────────────────────────── 2. Deck fittings ─────────────────────────────
 const TAFF = [0.56, 0.56, 0.22, 0.22];   // ship.js: the stern rail's height above the sheer (geo.taff, when given, is the boat's own: the racing yacht's low rail)
-const K = { enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6', brass: '#d6a94c', wood: '#8a5a34', iron: '#2c2f33', ironLight: '#4a4f55',
+const K = { kettle: '#b23a2b', stove: '#3f4d52', enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6', brass: '#d6a94c', wood: '#8a5a34', iron: '#2c2f33', ironLight: '#4a4f55',
   oak: '#8c5e36', oakDark: '#6b4527', steel: '#9aa4aa', rope: '#e9dcb8' };
 
 /**
@@ -86,7 +87,7 @@ export function deckPlan(tier, geo) {
   const deck = (z) => (geo.deck ? geo.deck(z) : geo.sheer(z) - geo.bul), edge = (z) => geo.half(z, deck(z));   // (geo.deck: a raised sheer leaves the deck below it)
   const P = { tier, rail: { z: zr, y: yr, bx }, grill: null, smoker: null, livewell: null, icebox: null };
   // the kettle grill hangs over the stern from the rail, aft of the cockpit, above the name plate
-  const r = 0.17, gx = geo.grillX ?? GRILL_X(tier, bx);   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
+  const r = 0.17, gx = geo.grillX ?? (geo.G && geo.G.cat ? geo.G.grillX : GRILL_X(tier, bx));   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
   P.grill = { x: gx, z: -3.62 + dz, y: Math.max(yr - 0.05, geo.sheer(-3.3 + dz) + 0.3), r };   // (geo.dz: a counter carries the stern aft)
   if (tier >= 2) {
     const at = SMOKER_AT[own] || geo.smoker || (geo.G && geo.G.smoker), sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = deck(sz);
@@ -132,14 +133,14 @@ function kettleGrill(B, D, P) {
   const { x, y, z, r } = P.grill, { y: yr, z: zr } = P.rail;
   B.tag('grill'); D.tag('grill');
   // the bowl (a lower hemisphere with its rim at y), a ring round the rim, the bed of coals and the grate
-  B.geo(new THREE.SphereGeometry(r, 14, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), K.enamel, B.at(x, y, z));
+  B.geo(new THREE.SphereGeometry(r, 14, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), K.kettle, B.at(x, y, z));
   B.geo(new THREE.CylinderGeometry(r * 0.985, r * 0.985, 0.012, 16), K.coal, B.at(x, y - 0.03, z));
   D.geo(new THREE.TorusGeometry(r, 0.008, 5, 18), K.rim, D.at(x, y, z, Math.PI / 2, 0, 0));
   D.geo(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 0.008, 16), K.grate, D.at(x, y - 0.012, z));
   for (let k = 0; k < 5; k++) { const dx = (k - 2) * 0.062; D.box(0.006, 0.006, 2 * Math.sqrt(r * r * 0.9 - dx * dx), K.ironLight, x + dx, y - 0.004, z); }   // the grate's bars
   // the lid stands open behind the bowl (hinged on the side toward the rail), its rim facing aft
   const a = Math.PI * 0.47, hy = r * Math.sin(a), hz = r - r * Math.cos(a);
-  B.geo(new THREE.SphereGeometry(r * 1.03, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), K.enamel, B.at(x, y + hy, z + hz, a, 0, 0));
+  B.geo(new THREE.SphereGeometry(r * 1.03, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), K.kettle, B.at(x, y + hy, z + hz, a, 0, 0));
   B.geo(new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.012, 16), K.rim, B.at(x, y + hy, z + hz, a, 0, 0));
   { const lr = r * 1.03, ax = V(0, Math.cos(a), Math.sin(a)), c = V(x, y + hy, z + hz).addScaledVector(ax, lr + 0.012); D.geo(new THREE.SphereGeometry(0.02, 6, 4), K.brass, D.at(c.x, c.y, c.z)); }   // the vent knob on the lid's crown
   for (const sx of [-1, 1]) D.rod(V(x + sx * 0.07, y + 0.02, z - r * 0.97), V(x + sx * 0.07, y + 0.02, z - r - 0.06), 0.008, 0.008, K.iron, 4, true);   // a wooden handle on two stubs
@@ -155,9 +156,10 @@ function ironSmoker(B, D, S) {
   B.tag('smoker'); D.tag('smoker');
   // a tall iron cabinet on four short legs, bolted down: body, a plinth, and a door on its forward face
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(0.04, leg + 0.01, 0.04, K.iron, x + sx * (w / 2 - 0.03), y + leg / 2, z + sz * (d / 2 - 0.03));
-  B.box(w, h, d, K.iron, x, yb + h / 2, z);
-  B.box(w + 0.03, 0.03, d + 0.03, K.ironLight, x, yb + 0.015, z);
-  B.box(w + 0.04, 0.03, d + 0.04, K.ironLight, x, yt + 0.015, z);   // the lid
+  roundBox(B, w, h, d, K.stove, x, yb + h / 2, z, 0.06);
+  roundBox(B, w + 0.03, 0.03, d + 0.03, K.iron, x, yb + 0.015, z, 0.07, 0.008);
+  for (const u of [0.14, 0.9]) roundBox(D, w + 0.012, 0.016, d + 0.012, K.brass, x, yb + h * u, z, 0.065, 0.004);
+  roundBox(B, w + 0.04, 0.045, d + 0.04, K.iron, x, yt + 0.02, z, 0.08, 0.025);   // the lid
   // the door (a lighter panel, stood off the face a little) with louvres, two strap hinges and a latch
   const zf = z + d / 2;
   D.box(w - 0.08, h * 0.62, 0.016, K.oakDark, x, yb + h * 0.5, zf + 0.008);

@@ -810,12 +810,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       else if (g) text = `<b>${esc(g.name)}</b> on ${trimKeys()}, ${hintKey('R')} reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.`;
     } else if (plan && player.mode === 'helm' && !boat.anchored) {
       const g = plan.groups[plan.select], pct = (q) => `${Math.round(q * 100)}%`;
-      text = (g ? `<b>${esc(g.name)}</b> on ${trimKeys()}, ${hintKey('R')} reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on ${trimKeys()}. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' ' + kbd('G') + ' next sail';
+      text = (g ? `<b>${esc(g.name)}</b> on ${trimKeys()}, ${hintKey('R')} reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : '');   // (all sails together, the usual way: nothing to say)
+      if (g) text += ' ' + kbd('G') + ' next sail';
     }
     if (pilot.on && pilot.compass) text += `${text ? '<br>' : ''}<b>Course keeper</b> holding ${compassDeg(pilot.hdg)}° by the compass. ${kbd('V')} off`;
     else if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. ${kbd('V')} ${up('vane') >= 2 ? 'compass course' : 'off'}`;
-    else if (up('vane') && player.mode === 'helm' && mode() !== 'guest') text += `${text ? '<br>' : ''}${kbd('V')} wind vane`;
-    if (up('signal')) text += `${text ? ' · ' : ''}${kbd('B')} flare`;
+    if (up('signal') && globalThis.__tw?.hud && !globalThis.__tw.hud.calm) text += `${text ? ' · ' : ''}${kbd('B')} flare`;   // with the key list, for as long as that shows
     if (S.up.bunk && (S === Y || mode() === 'guest') && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}${kbd('Z')} sleep aboard`;
     if (text !== sailsText) { sailsText = text; hud.sails.innerHTML = text; hud.sails.style.display = text ? 'block' : 'none'; }
     // sounder

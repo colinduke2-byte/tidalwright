@@ -10,6 +10,8 @@
 //   audio.setVolume(v), audio.setMuted(b), audio.subscribe(fn)
 //   audio.underwater   true while the camera is below the surface; the master glides into a lowpass and a slightly lower level, and back
 //   audio.setUnderwater(b)   override (tests); with no override the camera height is read from window.__tw.camera (index.html exports it)
+//   audio.outside     where the sounds of the open air go (wind, sea, rain, the boat's rigging): into the master, through the cabin's walls while
+//   audio.setIndoors(b)   says you are below deck (cabins.js); music, menus and what you do in the cabin stay clear
 //   audio.attachDive(dive.audio)   dive.js plays on this context through the master; its mute flag follows the master's mute
 //
 // Modules that still make their own context and so bypass the master are listed in docs/AUDIO.md.
@@ -22,7 +24,7 @@ function load() {
   return { ...DEFAULTS };
 }
 const st = load();
-let ctx = null, master = null, uw = null, uwGain = null, failed = false, dive = null, under = false, override = null, poll = 0;
+let ctx = null, master = null, uw = null, uwGain = null, airLp = null, airGain = null, inside = false, failed = false, dive = null, under = false, override = null, poll = 0;
 const ready = [], subs = new Set();
 
 const level = () => (forced || st.muted ? 0 : st.volume * st.volume);
@@ -30,6 +32,11 @@ function apply() {
   if (master && ctx) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.05);
   if (dive) dive.muted = forced || st.muted;   // dive.js plays through the master now, so the volume reaches it there; its own volume (0.5) is a trim
   for (const fn of subs) { try { fn(); } catch (e) { /* a listener must not break the others */ } }
+}
+const INSIDE = { freq: 750, gain: 0.72, tc: 0.12 };   // the open air heard through a cabin's walls
+function setInside(b) {
+  b = !!b; if (b === inside) return; inside = b; if (!airLp) return; const t = ctx.currentTime;
+  airLp.frequency.setTargetAtTime(b ? INSIDE.freq : 18000, t, INSIDE.tc); airGain.gain.setTargetAtTime(b ? INSIDE.gain : 1, t, INSIDE.tc);
 }
 const UNDER = { freq: 1800, gain: 0.8, tc: 0.18 };
 function setUnder(b) {
@@ -50,6 +57,8 @@ function ensure() {
     // everything passes the under-water stage on its way out: open (and unity) above the surface, a lowpass and a little quieter below
     uw = ctx.createBiquadFilter(); uw.type = 'lowpass'; uw.Q.value = 0.5; uw.frequency.value = 16000; uwGain = ctx.createGain();
     master.connect(uw); uw.connect(uwGain); uwGain.connect(ctx.destination);
+    airLp = ctx.createBiquadFilter(); airLp.type = 'lowpass'; airLp.Q.value = 0.4; airLp.frequency.value = inside ? INSIDE.freq : 18000; airGain = ctx.createGain(); airGain.gain.value = inside ? INSIDE.gain : 1;
+    airLp.connect(airGain); airGain.connect(master);
     under = false; if (!poll && typeof setInterval === 'function') poll = setInterval(tick, 100);
   } catch (e) { failed = true; ctx = null; master = null; return null; }
   for (const fn of ready.splice(0)) { try { fn(ctx); } catch (e) { /* sound is a nicety */ } }
@@ -61,6 +70,9 @@ if (typeof window !== 'undefined') { window.addEventListener('pointerdown', wake
 export const audio = {
   get ctx() { return ctx; },
   get out() { return master; },
+  get outside() { return airLp || master; },
+  get indoors() { return inside; },
+  setIndoors: setInside,
   get forced() { return forced; },
   get volume() { return st.volume; },
   get muted() { return forced || st.muted; },
