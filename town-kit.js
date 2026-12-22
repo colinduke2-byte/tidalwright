@@ -1179,13 +1179,20 @@ const LIGHTS_VERT = /* glsl */`
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vec3 cr = wp.xyz - cameraPosition;
-    if (uRefl > 0.5) wp.xyz -= vec3(cr.x, 0.0, cr.z) * min(40.0, 0.5 * length(cr.xz)) / max(length(cr.xz), 1.0);   // the reflection lies on the water toward the eye
+    float rk = 1.0;
+    if (uRefl > 0.5) {
+      // The reflection lies on the water toward the eye, where flat water would mirror the light (from low down that is far out: at
+      // most 40 m), and the ripples draw it out: a long streak seen along the water, a short patch seen from above.
+      float hd0 = max(length(cr.xz), 1.0), up = max(cameraPosition.y, 0.3), lh = max((aSize - 25.0) / 1.5, 0.5);
+      wp.xz -= cr.xz / hd0 * min(min(40.0, 0.5 * hd0), hd0 * lh / (lh + up));
+      rk = mix(1.0, 0.09, smoothstep(0.05, 0.42, up / length(vec2(hd0, up))));
+    }
     vec4 mv = viewMatrix * wp;
     gl_Position = projectionMatrix * mv;
     float d = max(-mv.z, 0.5);
-    float rw = aSize * uScale / d * (uRefl > 0.5 ? mix(0.5, 1.0, smoothstep(90.0, 320.0, d)) : 1.0), r = max(rw, uMinPx);
+    float rw = aSize * uScale / d * (uRefl > 0.5 ? mix(0.5, 1.0, smoothstep(90.0, 320.0, d)) * rk : 1.0), r = max(rw, uMinPx);
     float k = aFade > 0.0 ? smoothstep(uFadeR.x * aFade, uFadeR.y * aFade, d) : 1.0;   // aFade: 0 always shown, else a scale on the fade range
-    k *= max(pow(clamp(rw / r, 0.0, 1.0), uFall), uFloor);
+    k *= max(pow(clamp(rw / (r * rk), 0.0, 1.0), uFall), uFloor);
     float hd = length(cr);
     float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
     k *= pow(1.0 - hk, uAir);
@@ -1202,7 +1209,10 @@ const LIGHTS_FRAG = /* glsl */`
     float a;
     if (uRefl > 0.5) {   // a streak down the water from the light's foot, broken up by the swell
       float y = q.y; if (y < 0.0) discard;
-      a = (1.0 - smoothstep(0.0, vW, abs(q.x))) * pow(1.0 - y, 1.6) * (0.55 + 0.45 * sin(y * 23.0 - uT * 2.3 + gl_FragCoord.x * 0.7));
+      // (dashes, as ripples break it: each row its own width and a little to one side, changing as the water moves; softer below)
+      float ry = y * 13.0 - uT * 0.35, row = floor(ry), rf = fract(ry) - 0.5, h = fract(sin(row * 12.99 + floor(uT * 1.7 + row * 0.37) * 4.1) * 43758.5);
+      float x = abs(q.x + (h - 0.5) * vW * 1.1), w = vW * (0.45 + 0.75 * h) * sqrt(max(1.0 - rf * rf * 3.6, 0.0));
+      a = (1.0 - smoothstep(w * 0.35, max(w, 0.001), x)) * pow(1.0 - y, 1.7) * (0.7 + 0.5 * h);
     } else {
       float r2 = dot(q, q); if (r2 >= 1.0) discard;
       a = exp(-r2 * 4.5) * (1.0 - r2);
