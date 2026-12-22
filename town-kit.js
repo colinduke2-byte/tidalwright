@@ -754,8 +754,8 @@ export function buildQuay(K, Q, rng) {
 
 // ───────────────────────── ground dressing: cobbles, kerbs, verges ─────────────────────────
 /** Cobbles laid along the street polyline, a kerb of granite stones on each side and a grass verge beyond. */
-/** The same in steps, for a build that shares its frames: it gives way when over() says the time is up. */
 export function buildStreet(K, street, opt = {}) { const it = buildStreetSteps(K, street, opt); while (!it.next().done); }
+/** The same in steps, for a build that shares its frames: it gives way when over() says the time is up. */
 export function* buildStreetSteps(K, street, opt = {}, over = () => false) {
   const { P } = K, H = K.H, hw = opt.hw ?? 1.45, GR = lin('#6d8a3a'), cob = [lin('#a9a090'), lin('#9a9283'), lin('#b6ad9b'), lin('#8e8779'), lin('#a39a86')];
   P.at(0, 0, 0, 0); P.jit = 0.06;

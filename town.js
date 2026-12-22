@@ -981,12 +981,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const F of folk) {
       if (F.rig) continue;
       const job = buildCharacterSteps(F.look); yield 'folk';
-      const rig = job.finish();
+      const rig = job.finish(); yield 'folk:finish';   // (the longest steps of the build: two of character.js's own, which only it could cut finer)
       rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
       if (F.d.scale) rig.root.scale.setScalar(F.d.scale);   // a child
       F.rig = rig; F.anim = createAnimator(rig);
       F.fa = FA.add(rig, F.anim, { look: F.look, kind: 'town', id: F.d.id, seed: F.seed, kit: false, S: F.S });
-      yield 'folk';
+      yield 'folk:acts';
     }
   }
   // Where a folk's home door is (layout.doors); the cottages are the two residents' homes, the rest of the cottages are lit by a family.
