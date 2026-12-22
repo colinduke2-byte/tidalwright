@@ -580,7 +580,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     let h;
     if ((h = house('office'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
-      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); for (const e of [-0.42, 0, 0.42]) obstacles.push({ x: bx + e * cs, z: bz - e * sn, r: 0.3 });
+      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); for (const e of [-0.3, 0.3]) obstacles.push({ x: bx + e * cs, z: bz - e * sn, r: 0.3 });
       L.boardAt = { x: bx + 0.9 * sn, z: bz + 0.9 * cs };
       own(h);
     }
@@ -593,7 +593,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs;
         Kit.onGround(Kt, tx, tz, f.ry, 0.9, 0.7); Kit.prop.table(P, lx);
         for (const sd of [-1, 1]) { const bx = tx + sd * 0.82 * sn, bz = tz + sd * 0.82 * cs, gb = Kit.onGround(Kt, bx, bz, f.ry, 0.8, 0.7); Kit.prop.bench(P, 1.3, lx + sd, false); benches.push({ x: bx, z: bz, y: gb.y }); }
-        obstacles.push({ x: tx, z: tz, r: 0.75 }); for (const sd of [-1, 1]) for (const e of [-0.4, 0.4]) obstacles.push({ x: tx + sd * 0.8 * sn + e * cs, z: tz + sd * 0.8 * cs - e * sn, r: 0.26 });
+        obstacles.push({ x: tx, z: tz, r: 0.75 }); for (const sd of [-1, 1]) obstacles.push({ x: tx + sd * 0.7 * sn, z: tz + sd * 0.7 * cs, r: 0.4 });
         Kit.onGround(Kt, tx, tz, 0, 0.3, 0.7); P.push(0, 0.8, 0); P.box(0, 0.08, 0, 0.14, 0.16, 0.14, C('#8a6a46').toArray()); P.pop();
       }
       { const bx = f.front.x - 3.4 * cs - 0.6 * sn, bz = f.front.z + 3.4 * sn - 0.6 * cs; Kit.onGround(Kt, bx, bz, 0, 0.4, 0.6); Kit.prop.barrel(P, 7); obstacles.push({ x: bx, z: bz, r: 0.4 }); }
