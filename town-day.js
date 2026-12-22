@@ -90,10 +90,21 @@ function clearAt(T, x, z, gap) {
   if (gap > 0) for (const q of T.taken) if ((q.x - x) ** 2 + (q.z - z) ** 2 < gap * gap) return false;
   return true;
 }
-function inWall(T, x, z, m) { for (const b of T.boxes) { const dx = x - b.x, dz = z - b.z; if (Math.abs(dx) + Math.abs(dz) > 20) continue; const cs = Math.cos(b.rot), sn = Math.sin(b.rot); if (Math.abs(dx * cs - dz * sn) < b.hw + m && Math.abs(dx * sn + dz * cs) < b.hd + m) return true; } return false; }
+function inWall(T, x, z, m) {
+  for (const b of T.boxes) {
+    const dx = x - b.x, dz = z - b.z, r = b.hw + b.hd + 2 * m; if (dx * dx + dz * dz > r * r || Math.abs(dx) + Math.abs(dz) > 20) continue;   // (further off than its corners: no turning needed)
+    const cs = Math.cos(b.rot), sn = Math.sin(b.rot); if (Math.abs(dx * cs - dz * sn) < b.hw + m && Math.abs(dx * sn + dz * cs) < b.hd + m) return true;
+  }
+  return false;
+}
 const nodeNear = (T, x, z) => { let b = null, bd = Infinity; for (const n of T.nodes) { const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; b = n; } } return b; };
 /** No wall on the straight way from a to b. */
-export function legFree(T, ax, az, bx, bz) { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4); for (let i = 1; i <= n; i++) if (inWall(T, ax + (bx - ax) * i / n, az + (bz - az) * i / n, 0.1)) return false; return true; }
+export function legFree(T, ax, az, bx, bz) {
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4), mx = (ax + bx) / 2, mz = (az + bz) / 2, h = Math.hypot(bx - ax, bz - az) / 2 + 0.21; BY.boxes.length = 0;
+  for (const b of T.boxes) { const dx = mx - b.x, dz = mz - b.z, r = h + b.hw + b.hd; if (dx * dx + dz * dz <= r * r) BY.boxes.push(b); }   // only the walls that stand near the way
+  for (let i = 1; i <= n; i++) if (inWall(BY, ax + (bx - ax) * i / n, az + (bz - az) * i / n, 0.1)) return false; return true;
+}
+const BY = { boxes: [] };
 /** No prop on the straight way from a to b (walkers slide round one, but not out of a pocket between two). */
 function propFree(T, ax, az, bx, bz, m = 0.29) {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
@@ -184,6 +195,8 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     T.taken.length = 0; bollard = clearSpot(T, o.x, o.z, { r: 3, street: 0 });
     first = true;
   }
+  /** The town is unloaded: let go of its parts (the meshes hang on them), or they stay in memory until it is built again. */
+  const drop = () => { of = null; bollard = null; BY.boxes.length = NEAR.obstacles.length = NEAR.boxes.length = 0; T.obstacles = []; T.boxes = []; T.keep.length = T.taken.length = 0; heights.clear(); };
   const takenBut = (F) => { T.taken.length = 0; for (const G of folk) if (G !== F && !G.inside) T.taken.push(G.goal.x || G.goal.z ? G.goal : G); };
 
   // ---- the storm
@@ -361,7 +374,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
   /** The fields this module keeps on a person. */
   function init(F) { F.slot = -1; F.place = null; F.kind = null; F.goal = { x: 0, z: 0 }; F.re = { on: false, act: null, t: 0, lx: 0, lz: 0, boat: false }; F.look = 0; F.lookT = 0; F.restT = 0; F.nT = F.seed * 0.021; F.waveT = 0; F.nodT = 0; F.met = false; F.seen = 0; F.rest = 3; F.stormed = false; F.door = null; }
   for (const F of folk) init(F);
-  return { frame, person, round: (path, x, z) => { if (T.nodes.length) roundProps(T, path, x, z); }, plan, target, slotDoor, stormIn, stormDoor, turnsTo, T, D, B, stir, get wet() { return D.rain > TUNE.rainSit; }, get storm() { return D.storm; } };
+  return { frame, person, drop, round: (path, x, z) => { if (T.nodes.length) roundProps(T, path, x, z); }, plan, target, slotDoor, stormIn, stormDoor, turnsTo, T, D, B, stir, get wet() { return D.rain > TUNE.rainSit; }, get storm() { return D.storm; } };
 }
 // the boats' lengths by tier (shipyard.js TIERS); the later ones, ketch and up, are long
 const BOAT_LEN = [7, 9.4, 13, 14.6, 3.5, 6, 12.2, 10, 12];
