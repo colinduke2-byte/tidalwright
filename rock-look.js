@@ -75,7 +75,7 @@ export const ROCK_FRAG2 = () => `
           float twRgr = (twRc.g - max(twRc.r, twRc.b)) / max(twRc.g, 0.001), twRg = clamp(twRgr * 2.2, 0.0, 1.0);        // how much of the colour is turf
           float twRgrey = 1.0 - smoothstep(0.36, 0.48, (twRc.r - twRc.b) / max(max(twRc.r, twRc.b), 0.001));   // painted as stone (or stone and turf), not sand or earth
           float twRsl = max(1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y),
-            twRgrey * (1.0 - smoothstep(0.93, 0.992, twRn.y)) * smoothstep(0.8, 2.0, vTwWorld.y));
+            twRgrey * (1.0 - smoothstep(0.96, 0.997, twRn.y)) * smoothstep(0.8, 2.0, vTwWorld.y));
           // snow lies on stone the way turf does: white and not warm (chalk is), it stays on all but the steepest ground and breaks off with an edge
           float twSnow = smoothstep(0.3, 0.6, twRl) * (1.0 - smoothstep(0.05, 0.11, (twRc.r - twRc.b) / max(twRc.r, 0.001)));
           float twRb = max((1.0 - max(smoothstep(0.25, 0.95, twRg), twSnow)) * twRsl, 0.95 * (1.0 - twSnow) * (1.0 - smoothstep(${gf(ROCK_LOOK.bare[1])}, ${gf(ROCK_LOOK.bare[0])}, twRn.y)));
