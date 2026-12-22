@@ -10,20 +10,26 @@ const h = await open('index.html', 'play=1&hour=11&yard=0&mute=1', { width: 320,
 const G = await h.ev(() => { const T = __tw, L = (T.world.islands || []).filter((r) => r.id === 'cliffs').map((r) => ({ id: r.id, x: r.x, z: r.z })); return { L, n: T.docking.debug.list.length }; });
 console.log(JSON.stringify(G));
 const T0 = Date.now(); await h.ev(() => { const T = __tw, g = T.world.islands.find((r) => r.id === 'cliffs'); T.player.setMode('helm'); T.boat.position.set(g.x + 330, 0, g.z + 330); T.boat.speed = 0; });
-for (let k = 0; k < 40; k++) { await h.adv(0.2); const s = await h.ev(() => [__tw.town.moored ? __tw.town.moored.length : -1, __tw.docking.debug.list.length, __tw.docking.debug.list.map((b) => b.id).join(' ')]); if (k % 5 === 0) console.log(((Date.now() - T0) / 1000).toFixed(0) + ' s', JSON.stringify(s).slice(0, 300)); if (s[0] > 0 && s[1] > 3) break; }
+await h.adv(0.2);
+// The parts that sail her, called as the page calls them, without the rest of the world (software GL and a whole step are too slow for minutes of sailing)
+await h.ev(async () => { const T = __tw, { SHARED } = await import('/shared.js'); let t = T.clock.t; window.__sail = (h) => { t += h; T.clock.t = t; SHARED.time.value = t; T.ocean.update(t, T.boat.position); T.pressed.clear(); T.crew.update(h, t, { keys: T.keys, pressed: T.pressed }); T.tow.update(h, t); T.damage.update(h, t); T.docking.update(h, t, T.keys); }; });
+for (let k = 0; k < 60; k++) { const s = await h.ev(() => { const T = __tw; for (let i = 0; i < 12; i++) { T.frameBudget.begin(120); T.town.update(1 / 30, T.clock.t); } return [T.town.moored ? T.town.moored.length : -1, T.docking.debug.list.length]; }); if (k % 10 === 0) console.log(((Date.now() - T0) / 1000).toFixed(0) + ' s', JSON.stringify(s)); if (s[0] > 0 && s[1] > 3) break; }
+await h.ev(() => { __tw.boat.position.set(-1543, 0, -3110); });
+for (let k = 0; k < 60; k++) { const n = await h.ev(() => { const T = __tw; for (let i = 0; i < 8; i++) { T.frameBudget.begin(200); T.town.update(1 / 30, T.clock.t); } return [T.town.stats.built, T.town.moored ? T.town.moored.length : -1]; }); if (k % 10 === 0) console.log(((Date.now() - T0) / 1000).toFixed(0) + ' s built', JSON.stringify(n)); if (n[1] > 0) break; }
+await h.adv(0.1);
 const B = await h.ev(() => ({ moored: (__tw.town.moored || []).map((b) => [b.id, +b.x.toFixed(1), +b.z.toFixed(1), +b.len.toFixed(1)]), list: __tw.docking.debug.list.map((b) => [b.id, +b.ox?.toFixed(1), +b.oz?.toFixed(1), +b.nx?.toFixed(2), +b.nz?.toFixed(2), +(b.len || 0).toFixed(1)]) }));
 console.log(JSON.stringify(B).slice(0, 1500));
 /** Sail her at (x, z) from out along (nx, nz) at an angle, then get her clear with A and D. clear: metres from the face plane (or from the point). */
 const sail = (o) => h.ev((o) => {
   const T = __tw, b = T.boat, st = b.debug.st, w = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), nor = Math.atan2(o.nx, o.nz), a = nor + Math.PI + o.turn, bow = b.debug.model.geom.bow || 3.6, wd = T.ocean.windAt(T.state.g.time || 0).dir;
-  if (T.docking.moored) { T.player.setMode('helm'); T.docking.castOff(); T.advance(4); }
+  if (T.docking.moored) { T.player.setMode('helm'); T.docking.castOff(); for (let k = 0; k < 80; k++) __sail(1 / 20); }
   T.player.setMode('helm'); if (b.anchorState !== 'up') b.restoreRig({ anchor: 0 }); b.position.set(o.x - Math.sin(a) * (bow + 6), 0, o.z - Math.cos(a) * (bow + 6)); b.heading = a; b.speed = 3; st.lee = st.yawRate = 0; st.wallNear = 0; T.keys.clear();
   const h0 = T.damage.lastTouch; let touch = 0, inn = 0, s = 0, far = 0, through = 0; const said = [];
   for (let k = 0; k < 900; k++) {
     if (!touch) { b.speed = Math.max(b.speed, 2.6); b.heading = a; }
     else { let best = 9, g = 0; for (let i = 0; i < 48; i++) { const q = i * Math.PI / 24; if (Math.cos(q - nor) < 0.3 || Math.abs(w(wd + Math.PI - q)) < 1.1) continue; const e = Math.abs(w(q - b.heading)); if (e < best) { best = e; g = q; } }
       const e = w(g - b.heading); T.keys.clear(); if (Math.abs(e) > 0.12) T.keys.add(e > 0 ? 'KeyA' : 'KeyD'); }
-    T.advance(1 / 20); const dx = b.position.x - o.x, dz = b.position.z - o.z, tipx = b.position.x + Math.sin(b.heading) * bow - o.x, tipz = b.position.z + Math.cos(b.heading) * bow - o.z, out = o.r ? Math.hypot(tipx, tipz) - o.r : tipx * o.nx + tipz * o.nz, mid = o.r ? Math.hypot(dx, dz) - o.r : dx * o.nx + dz * o.nz;
+    __sail(1 / 20); const dx = b.position.x - o.x, dz = b.position.z - o.z, tipx = b.position.x + Math.sin(b.heading) * bow - o.x, tipz = b.position.z + Math.cos(b.heading) * bow - o.z, out = o.r ? Math.hypot(tipx, tipz) - o.r : tipx * o.nx + tipz * o.nz, mid = o.r ? Math.hypot(dx, dz) - o.r : dx * o.nx + dz * o.nz;
     inn = Math.min(inn, out); if (mid < 0) through++;
     if (!touch && (st.wallNear > 1.8 || T.damage.lastTouch !== h0)) touch = k + 1; if (touch) { s = (k - touch) / 20; if (Math.min(out, mid) > 3 && b.speed > 0.6 && ++far > 20) break; }
   }
@@ -39,9 +45,10 @@ if (!process.argv.includes('--notow')) {
   ok('the whole damage step with its contact checks, here, under 0.1 ms', c.damageMs < 0.1, JSON.stringify(c));
   const r = await h.ev(async (q) => {
     const T = __tw, B = T.boat, Y = await import('/shipyard.js'), tier = Y.tierOf('barque'); T.state.g.money = 1e6; T.yard.open({ x: 0, z: 0, r: 1e9, name: 'the yard' }); T.yard.close(); T.yard.buyTier(tier); T.yard.preview(null); T.advance(0.8); T.player.setMode('helm');
-    const out = []; let first = null;
-    for (const D of [320, 250, 200, 150]) { B.position.set(q.x + q.nx * D, 0, q.z + q.nz * D); B.heading = Math.atan2(-q.nx, -q.nz) + 0.4; B.speed = 0; if (B.anchorState !== 'up') B.restoreRig({ anchor: 0 }); T.advance(0.5); const c = T.tow.call(); out.push(D + ': ' + c.text); if (T.tow.on) { first = D; break; } }
-    const y = [], p0 = B.position.clone(); let secs = 0; for (; secs < 400 && T.tow.on; secs++) { T.advance(1); if (T.tow.tug) y.push(T.tow.tug.position.y); if (secs === 20) out.push('shot'); }
+    const out = []; let first = null; const { dockHeads } = await import('/tow.js');
+    for (const H of dockHeads(T.docking.debug.list)) for (const D of [430, 330, 250, 170]) for (const turn of [0, 0.5, -0.5]) { if (first) break; const a = Math.atan2(H.dx, H.dz) + turn;
+      B.position.set(H.x + Math.sin(a) * D, 0, H.z + Math.cos(a) * D); B.heading = a + Math.PI + 0.4; B.speed = 0; if (B.anchorState !== 'up') B.restoreRig({ anchor: 0 }); __sail(1 / 20); const c = T.tow.call(); if (!T.tow.on) out[0] = c.text; else { first = `${H.name} ${D} ${turn}`; out.push(c.text); } }
+    const y = [], p0 = B.position.clone(); let secs = 0; for (; secs < 400 && T.tow.on; secs++) { for (let i = 0; i < 20; i++) __sail(1 / 20); if (T.tow.tug) y.push(T.tow.tug.position.y); if (secs === 20) out.push('shot'); }
     return { out, first, secs, moved: +B.position.distanceTo(p0).toFixed(0), tugY: [Math.min(...y).toFixed(2), Math.max(...y).toFixed(2)], bad: y.some((v) => !Number.isFinite(v)), wear: T.yard.wear(tier).hull, anchor: B.anchorState, on: T.tow.on };
   }, q ? await h.ev((id) => { const b = __tw.docking.debug.list.find((x) => x.id === id); return { x: b.ox, z: b.oz, nx: b.nx, nz: b.nz }; }, q[0]) : { x: 0, z: 0, nx: 0, nz: 1 });
   ok('the tug takes the barque, rides the swell and lets go', r.first && !r.on && !r.bad && r.secs > 10 && r.tugY[1] - r.tugY[0] > 0.02 && Math.abs(r.tugY[1]) < 1.5, JSON.stringify(r));

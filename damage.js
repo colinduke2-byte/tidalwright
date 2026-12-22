@@ -9,6 +9,7 @@
 //   damage.mend(id?)           start the short repair action at sea (Shift+Q); damage.pump(on) holds the bilge pump (Q)
 //   damage.chandleryHtml() / damage.chandleryAct(a, d)    the stock list for a shop panel (town.js chandlery, market tab "Boat stores")
 //   damage.addBoatSource(fn)   fn() -> [{ id, name, x, z, r }] other boats a hull can scrape with no hull in the sea's list (ocean.hulls); those with one are solid by themselves
+//   quayAt(x, z)               (given) true where a quay, jetty or shed stands: a knock there says the jetty and not the ground
 //   damage.addSolidSource(fn)  fn() -> [{ id, name, x, z, h, z0, z1, half(z) }] solid boats that are not in that list (the town's moored boats)
 //   addObstacleSource(fn)      (exported, Phase 13 task 2.2) fn() -> [{ id, name, x, z, r, vx, vz, text(hit) }]: solid things that move
 //                              (an iceberg, a floe), each a circle of r m moving at (vx, vz) m/s. A boat that meets one stops against it
@@ -43,7 +44,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const seeded = (n) => { let s = (n * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 
-export function createDamage({ world, state, boat, yard, player, net = null, market = null, town = null, sharedW = null, camera = null, ocean = null, uiOpen = () => false } = {}) {
+export function createDamage({ world, state, boat, yard, player, net = null, market = null, town = null, sharedW = null, camera = null, ocean = null, quayAt = null, uiOpen = () => false } = {}) {
   const mode = () => (net && (net.mode === 'host' || net.mode === 'guest') ? net.mode : 'solo');
   const aboard = () => player.mode === 'helm' || player.mode === 'crew';
   const say = (text, t) => { if (player.say) player.say(text, t); else state.emit('message', text); };
@@ -134,7 +135,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const s1 = boat.speed;
     if (Math.abs(s0) >= BUMP_MIN && s1 * s0 < 0 && Math.abs(s1 / s0 + 0.35) < 0.1) { const h = groundHit(s0, placeOf()); if (h) hit(h, placeOf()); }
     const wall = boat.debug ? boat.debug.st.wallHit : 0;   // (a quay or a standing rock: ocean.js meetWall, the speed she met it with)
-    if (wall > 0) { boat.debug.st.wallHit = 0; if (wall >= BUMP_MIN) { const pl = placeOf(), h = groundHit(wall, pl); if (h) hit(h, pl); } }
+    if (wall > 0) { boat.debug.st.wallHit = 0; if (wall >= BUMP_MIN) { const pl = quayAt && quayAt(boat.debug.st.wallX, boat.debug.st.wallZ) ? 'dock' : placeOf() === 'aground' ? 'rocks' : placeOf(), h = groundHit(wall, pl); if (h) hit(h, pl); } }
     bottomTick(dt, s1 * s0 < 0 ? s0 : s1);
   };
   boat.knock = function (dx, dz, strength = 1, from = 'wave') {

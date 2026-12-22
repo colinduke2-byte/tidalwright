@@ -433,7 +433,7 @@ lagoons = createLagoons({ scene, world, state, player, boat, yard, ui: isle.ui, 
 missions = createMissions({ state, world, boat, player, net, journal, sharedW });   // V: before the lighthouse
 createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, missions, starnav: getStarNav(), uiOpen: panelOpen });   // night voyage offered on the boards
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
-const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, ocean, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
+const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, ocean, quayAt: (x, z) => (atHome() ? [town, integ, home].some((o) => o && o.boatGround(x, z) != null) || (Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) : regionQuay(x, z) != null), uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
 const feel = createFeel({ state, cam, damage, player, boat });   // feel.js: reads damage, the purse and the toasts; plays a sound or nudges the view
 damage.addSolidSource(() => (atHome() ? town.moored : null)); damage.addSolidSource(() => (atHome() && regatta ? regatta.solid : null));   // (the traders are in ocean.hulls)
 town.install();
