@@ -64,8 +64,9 @@ const sig = (res) => { let h = 0; res.group.traverse((o) => { if (o.isInstancedM
   const lineOf = (q) => { const L = q.landing, pts = []; for (let a = L.R + 12; a > 0; a -= 1) { const k = -1.6 * Math.sin(a * 0.12); pts.push([q.x + L.s * a + L.c * k, q.z + L.c * a - L.s * k]); } return pts; };
   for (const q of P.landings) { const pts = lineOf(q);
     const w = along(G, pts, res.obstacles); ok(`${q.id}: from the water (${G(...pts[0]).toFixed(1)} m deep off it) to the back (${G(...pts[pts.length - 1]).toFixed(1)} m), the steepest ground ${w.worst.toFixed(2)}, ${w.hit} things in the way`, G(...pts[0]) < -1.2 && G(...pts[pts.length - 1]) > 5 && w.worst < 0.7 && !w.hit); }
-  // the landings stay clear wherever the record stands (the noise the stones are strewn by is read at world places, so a move deals them anew)
-  let blocked = 0, ways = 0, tri = 0; for (const [dx, dz] of [[3000, 0], [0, 3000], [-2100, 2100], [-3000, -500], [1700, -2600], [-900, -3100]]) {
+  // the landings stay clear wherever the record stands (the noise the stones are strewn by is read at world places, so a move deals them anew;
+  // at each of these six a boulder once lay on a landing)
+  let blocked = 0, ways = 0, tri = 0; for (const [dx, dz] of [[0, 2400], [2455, -350], [2422, 1111], [2814, 1700], [1277, -2254], [1891, -2599]]) {
     const J = { ...I, x: I.x + dx, z: I.z + dz }, M = await PK.kinds[I.kind](), sh = M.shape(J), g = (x, z) => sh.height(x, z) ?? PK.seabed(x, z);
     const r = S.runToEnd(M.build(J, { groundAt: g, makeToonMaterial, THREE, rng: mulberry((J.seed || 1) * 7919 + 13), shore: S, budget: { ms: 6, farTris: 4000, nearTris: 250000 }, obstacles: null }));
     for (const q of sh.plan.landings) { ways++; blocked += along(g, lineOf(q), r.obstacles).hit; } }
