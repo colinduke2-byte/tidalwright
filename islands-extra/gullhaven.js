@@ -727,7 +727,8 @@ export function createGullhaven({ world, state, player = null, ui, root, onPlace
       st.water.position.y = wy; st.water.visible = k > 0.03;
       const lit = 1 - 0.8 * SHARED.night.value; waterMat.color.set('#5fb8c0').multiplyScalar(lit); st.curtain.material.color.set('#4fa6b4').multiplyScalar(lit);   // (unlit water: dark after dark)
       st.curtain.material.opacity = 0.88 * sm(0.35, 0.9, k); st.curtain.visible = k > 0.35;
-      if (!isOpen() && (sprayT -= dt) <= 0) {   // the sea works at the shut mouth: a slap of water now here, now there
+      const shut = !isOpen();
+      if (shut && (sprayT -= dt) <= 0) {   // the sea works at the shut mouth: a slap of water now here, now there
         sprayT = 0.25 + 0.5 * Math.random(); const a = (Math.random() * 2 - 1) * 1.4, x = face.x + C.tx * a + C.rx * 0.5, z = face.z + C.tz * a + C.rz * 0.5;
         touch.drops(5, x, wy, z, 0.15, 1.2 + 1.2 * Math.random(), 0.5, 0.014, C.rx * 0.7, C.rz * 0.7); touch.foam(1, x + C.rx, z + C.rz, 0.3, 0.3, 2.4, 0.6);
       }

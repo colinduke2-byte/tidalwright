@@ -2268,7 +2268,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     landed.fx -= dx; landed.fz -= dz; gf.sx -= dx; gf.sz -= dz; retract.sx -= dx; retract.sz -= dz;
     if (F.P) { F.x -= dx; F.z -= dz; }
     env.ox -= dx; env.oz -= dz;
-    for (const [A, n, attr] of [[pts, LINE_N, null], [linePos, LINE_N * 2, lineGeo], [arcPos, ARC_N, arcGeo], [dropPos, DROPS, dropGeo]]) {
+    for (const [A, n, attr] of [[pts, LINE_N, null], [linePos, LINE_N * 2, lineGeo], [arcPos, ARC_N, arcGeo]]) {
       for (let i = 0; i < n; i++) { A[i * 3] -= dx; A[i * 3 + 2] -= dz; }
       if (attr) attr.attributes.position.needsUpdate = true;
     }
