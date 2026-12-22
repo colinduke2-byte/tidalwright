@@ -44,13 +44,14 @@ vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float dark) {
   vec3 a = abs(n); float j = (m - 0.5) * 0.7;
   bool top = n.y + j * 0.3 > 0.82, side = a.x + j > a.z;
   vec2 u = top ? p.xz : vec2(side ? p.z : p.x, y), ux = top ? dx.xz : vec2(side ? dx.z : dx.x, dx.y), uy = top ? dy.xz : vec2(side ? dy.z : dy.x, dy.y);
-  if (!top) u.x += h.x * 23.0;                                                                      // each bed has joints of its own
+  if (top) u += 1.1 * sin(u.yx * 0.44945536 + vec2(0.0, 2.0));        // slabs drawn out here, crowded there (whole waves in 4096 m)
+  else u.x += h.x * 23.0;                                                                      // each bed has joints of its own
   vec2 s = top ? vec2(0.05859375, 0.09765625) : dark > 0.5 && h.x > 0.42 ? vec2(0.1298828125, 0.036) : vec2(0.05859375, 0.185);   // slabs; columns in some lava flows
   float b1 = textureGrad(uTwRockTex, u * s, ux * s, uy * s).b - 0.5; b1 = max(b1, mix(-0.12, top ? -0.26 : -0.34, smoothstep(0.38, 0.62, m)));   // the joints close up here and there
   bool near = fw < 0.13;
   vec2 s2 = near ? vec2(0.3173828125, 0.439453125) : vec2(0.0146484375, 0.030517578125);
-  vec4 t2 = textureGrad(uTwRockTex, u * s2 + u.yx * s2 * 0.2 + 0.37, ux * s2 + ux.yx * s2 * 0.2, uy * s2 + uy.yx * s2 * 0.2);
-  float b2 = t2.b - 0.5, k2 = near ? 0.6 * (1.0 - smoothstep(0.05, 0.125, fw)) : 0.5 * smoothstep(0.135, 0.4, fw);
+  vec4 t2 = textureGrad(uTwRockTex, u * s2 + u.yx * s2 * 0.2 + 0.37 + b1 * 0.12, ux * s2 + ux.yx * s2 * 0.2, uy * s2 + uy.yx * s2 * 0.2);
+  float b2 = max(t2.b - 0.5, mix(-0.06, -0.5, smoothstep(0.4, 0.62, t2.a))), k2 = near ? mix(0.3, 0.75, smoothstep(0.35, 0.65, m)) * (1.0 - smoothstep(0.05, 0.125, fw)) : 0.5 * smoothstep(0.135, 0.4, fw);
   float beds = (1.0 - smoothstep(0.5, 1.5, fw)) * (1.0 - smoothstep(0.78, 0.9, n.y)), fine = beds * (1.0 - smoothstep(0.12, 0.5, fw));
   float e = max(0.0, (up > 0.5 ? 1.0 - f : f) + b1 * 0.07 + (near ? b2 * 0.06 : 0.0));                // to the edge between two beds, chipped
   float proud = (h.x - h.y) * (up * 2.0 - 1.0);                                                       // does the lower one stand out, or the upper?
@@ -145,7 +146,7 @@ export const PROP_FRAG = (foot = '', when = '') => (!rockV2() ? '' : `
         vec2 rDx = rA.y > max(rA.x, rA.z) ? rX.xz : rA.x > rA.z ? rX.zy : rX.xy, rDy = rA.y > max(rA.x, rA.z) ? rY.xz : rA.x > rA.z ? rY.zy : rY.xy;
         rU += 0.2 * sin(rU.yx * 1.1 + vTwWorld.y * 0.3);                                           // facets of uneven size
         vec4 rT = textureGrad(uTwRockTex, rU * vec2(0.341796875, 0.419921875), rDx * vec2(0.341796875, 0.419921875), rDy * vec2(0.341796875, 0.419921875));
-        float rV = 1.0 + 0.6 * max(rT.b - 0.5, -0.36) + 0.4 * (rT.a - 0.5);
+        float rV = 1.0 + 0.6 * max(rT.b - 0.5, mix(-0.08, -0.4, smoothstep(0.42, 0.62, rT.a))) + 0.4 * (rT.a - 0.5);
         diffuseColor.rgb *= rV * mix(vec3(0.95, 0.99, 1.05), vec3(1.04, 1.0, 0.95), smoothstep(0.7, 1.25, rV));${foot && `
         diffuseColor.rgb *= vec3(1.17, 1.12, 1.03);
         float rL = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), rE = (rT.r - 0.5) * 0.5 + (rT.a - 0.5) * 1.1, rH = ${foot};
