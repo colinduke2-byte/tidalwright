@@ -5,7 +5,7 @@
 //    cliff on ground a walker may climb (player.js SLOPE_MAX, no trail mark needed) with nothing solid in its way; the stream falls all the way
 //    from its cleft to the sea; the cliffs have rock faces.
 // 2. The Skerries: every rock its own outline, the smooth end gentler than the plucked lee, the two landings walk from the water to the
-//    rock's back with nothing solid in the way, the pools lie clear of the seals' ledges, the stack's crowd still finds its ledges.
+//    rock's back with nothing solid in the way (wherever the record stands), the pools lie clear of the seals' ledges, the stack's crowd still finds its ledges.
 // 3. Built twice from the same record, both islands are the same (co-op).
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -61,8 +61,17 @@ const sig = (res) => { let h = 0; res.group.traverse((o) => { if (o.isInstancedM
     const st = mean(-1), le = mean(1); ok(`${q.id}: the ice's side is smooth (mean slope ${st.toFixed(2)}), the lee broken (${le.toFixed(2)}, over 1.3 times it)`, le > 1.3 * st);
   }
   ok(`two rocks or more have a landing (${P.landings.map((q) => q.id).join(', ')})`, P.landings.length >= 2);
-  for (const q of P.landings) { const L = q.landing, pts = []; for (let a = L.R + 12; a > 0; a -= 1) { const k = -1.6 * Math.sin(a * 0.12); pts.push([q.x + L.s * a + L.c * k, q.z + L.c * a - L.s * k]); }
+  const lineOf = (q) => { const L = q.landing, pts = []; for (let a = L.R + 12; a > 0; a -= 1) { const k = -1.6 * Math.sin(a * 0.12); pts.push([q.x + L.s * a + L.c * k, q.z + L.c * a - L.s * k]); } return pts; };
+  for (const q of P.landings) { const pts = lineOf(q);
     const w = along(G, pts, res.obstacles); ok(`${q.id}: from the water (${G(...pts[0]).toFixed(1)} m deep off it) to the back (${G(...pts[pts.length - 1]).toFixed(1)} m), the steepest ground ${w.worst.toFixed(2)}, ${w.hit} things in the way`, G(...pts[0]) < -1.2 && G(...pts[pts.length - 1]) > 5 && w.worst < 0.7 && !w.hit); }
+  // the landings stay clear wherever the record stands (the noise the stones are strewn by is read at world places, so a move deals them anew)
+  let blocked = 0, ways = 0, tri = 0; for (const [dx, dz] of [[3000, 0], [0, 3000], [-2100, 2100], [-3000, -500], [1700, -2600], [-900, -3100]]) {
+    const J = { ...I, x: I.x + dx, z: I.z + dz }, M = await PK.kinds[I.kind](), sh = M.shape(J), g = (x, z) => sh.height(x, z) ?? PK.seabed(x, z);
+    const r = S.runToEnd(M.build(J, { groundAt: g, makeToonMaterial, THREE, rng: mulberry((J.seed || 1) * 7919 + 13), shore: S, budget: { ms: 6, farTris: 4000, nearTris: 250000 }, obstacles: null }));
+    for (const q of sh.plan.landings) { ways++; blocked += along(g, lineOf(q), r.obstacles).hit; } }
+  ok(`moved to six other places, the rocks' ${ways} landings stay clear (${blocked} things in the way)`, ways >= 12 && !blocked);
+  res.group.traverse((o) => { if (o.isMesh && !/thrift|crowberry|lichen|heather/.test(o.name)) tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
+  ok(`the near group is ${tri} triangles without its flora (85,000 or less)`, tri <= 85000);
   const pool = res.group.getObjectByName('isle-pool'), m = new THREE.Matrix4(), at = []; for (let i = 0; i < (pool?.count || 0); i++) { pool.getMatrixAt(i, m); at.push([m.elements[12], m.elements[13], m.elements[14]]); }
   ok(`tide pools (${at.length}) between 0.3 and 1.9 m, clear of the seals' ledges`, at.length >= 8 && at.every(([x, y, z]) => y > 0.3 && y < 1.9 && P.ledges.every((l) => Math.hypot(l.x - x, l.z - z) > l.r)));
   const near = res.obstacles.filter((o) => P.ledges.some((l) => Math.hypot(l.x - o.x, l.z - o.z) < l.r - 1)); ok('nothing solid on the seals\' ledges', !near.length, `${near.length}`);
