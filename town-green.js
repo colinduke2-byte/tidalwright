@@ -35,12 +35,12 @@ export const TREES = [
   // behind the west bank row and the top of the back lane
   ['pine', 57, -80, 1.05], ['sycamore', 23.8, -78, 1.1], ['elm', 36.5, -80, 1.05], ['elm', 45.4, -81, 1], ['sycamore', 79, -69, 1], ['elm', 12.5, -54, 0.9], ['sycamore', 3.5, -58.6, 1], ['sycamore', 26, -62, 0.8],
   // among the terraces, so that the slope behind the tavern and the loft is wooded
-  ['sycamore', 8, -63.6, 1.05], ['elm', 16.5, -68.2, 1.12], ['sycamore', 4.5, -72.4, 1.12], ['sycamore', 14, -76.3, 1.12], ['elm', 11, -58.6, 0.95], ['sycamore', 66, -74, 1.05],
+  ['sycamore', 8, -63.6, 1.05], ['elm', 16.5, -68.2, 1.12], ['elm', 11, -58.6, 0.95], ['sycamore', 66, -74, 1.05],
   // the head of the inlet and the east bank
-  ['sycamore', -9.5, -34, 0.95], ['tamarisk', -10.6, -25, 1], ['tamarisk', -4.6, 38, 1], ['sycamore', -8, 52, 1], ['thorn', 6, 60, 1.05], ['tamarisk', 14, 52, 1], ['pine', -7, 63, 0.95], ['sycamore', -9, 40, 0.9], ['sycamore', 2, 64, 1.05], ['elm', -5, 58, 0.95],
+  ['sycamore', -9.5, -34, 0.95], ['tamarisk', -10.6, -25, 1], ['tamarisk', -4.6, 38, 1], ['sycamore', -8, 52, 1], ['thorn', 6, 60, 1.05], ['tamarisk', 14, 52, 1], ['pine', -7, 63, 0.95], ['sycamore', -8.6, 44.6, 1.05], ['elm', -10.6, -26.6, 0.95], ['sycamore', 4, 56, 1], ['sycamore', 2, 64, 1.05], ['elm', -5, 58, 0.95],
 ];
 // Then the ground between is filled: a jittered grid over the built-up ground, the kind by where it is, up to `most` more.
-export const FILL = { step: 4.6, apart: 5.6, most: 19 };
+export const FILL = { step: 4.6, apart: 5.6, most: 15 };
 const kindAt = (u, v, h) => (u < -84 ? (h < 0.5 ? 'pine' : h < 0.8 ? 'sycamore' : 'thorn') : u < -10 ? (h < 0.42 ? 'sycamore' : h < 0.75 ? 'elm' : 'thorn') : v < -40 ? (h < 0.4 ? 'elm' : h < 0.7 ? 'sycamore' : h < 0.85 ? 'pine' : 'thorn') : v < 0 ? (h < 0.5 ? 'thorn' : 'tamarisk') : h < 0.25 ? 'sycamore' : h < 0.65 ? 'thorn' : 'tamarisk');
 // Hedgebanks: [u, v] from and to. What does not fit is left out, as a gap in the hedge.
 export const HEDGES = [
@@ -250,8 +250,8 @@ const OCT = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]];
 export function buildGreenFar(K, plan) {
   const { P } = K; P.jit = 0.05; P.at(0, 0, 0, 0);
   for (const T of plan.trees) {
-    const C = [...T.clumps].sort((a, b) => a[1] - b[1]), n = C.length, sets = T.small ? [C] : T.kind === 'sycamore' ? [C] : [C.slice(0, Math.ceil(n * 0.55)), C.slice(Math.floor(n * 0.45))], [lo, hi] = span(T), f = T.limbs[0], G = GREENS[T.kind], g = mulc(mixc(mixc(G[0], G[1], 0.5), mixc(G[2], G[3], 0.5), 0.5), 0.97);
-    if (!T.small) { const e = T.kind === 'sycamore' ? f : T.limbs[1]; limb(P, [f[0], f[1], f[2], e[3], e[4], e[5], f[6], f[7] * 0.7], 3, BARK[T.kind]); }
+    const C = [...T.clumps].sort((a, b) => a[1] - b[1]), n = C.length, sets = T.small ? [C] : T.kind !== 'pine' ? [C] : [C.slice(0, Math.ceil(n * 0.55)), C.slice(Math.floor(n * 0.45))], [lo, hi] = span(T), f = T.limbs[0], G = GREENS[T.kind], g = mulc(mixc(mixc(G[0], G[1], 0.5), mixc(G[2], G[3], 0.5), 0.5), 0.92);
+    if (!T.small) { const e = T.kind !== 'pine' ? f : T.limbs[1]; limb(P, [f[0], f[1], f[2], e[3], e[4], e[5], f[6], f[7] * 0.7], 3, BARK[T.kind]); }
     for (const S of sets) {
       const B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (const q of S) { B[0] = Math.min(B[0], q[0] - q[3]); B[1] = Math.max(B[1], q[0] + q[3]); B[2] = Math.min(B[2], q[1] - q[4] * 0.7); B[3] = Math.max(B[3], q[1] + q[4]); B[4] = Math.min(B[4], q[2] - q[3]); B[5] = Math.max(B[5], q[2] + q[3]); }
       const x = (B[0] + B[1]) / 2, z = (B[4] + B[5]) / 2, rx = (B[1] - B[0]) / 2, rz = (B[5] - B[4]) / 2, big = !T.small && sets.length === 1, col = leafC(g, lo, hi, (B[2] + B[3]) / 2, (B[3] - B[2]) / 2 + 0.01);
