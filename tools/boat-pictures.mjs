@@ -15,11 +15,13 @@ const out = await page.evaluate(async ([W, H, K]) => {
   T.scene.background = new THREE.Color('#bfe2f2'); T.scene.fog = new THREE.Fog('#bfe2f2', 160, 700);
   for (let i = 0; i < T.Y.TIERS.length; i++) {
     T.fit(i, false); T.sail(6.5, 9);
-    const b = T.boat, v = new THREE.Vector3(), root = b.debug.model.root; root.updateMatrixWorld(true);
+    const b = T.boat, v = new THREE.Vector3(), _ = T.scene.updateMatrixWorld(true);
     // her own box, along her heading: how long and how tall the picture has to be
     const hd = b.heading, c = Math.cos(hd), s = Math.sin(hd), p = b.position; const far = T.Y.TIERS[i].lengthM * 0.95 + 1;   // parts parked away from her (a tender, an unused mast) are not in the picture
     let z0 = 1e9, z1 = -1e9, top = 0;
-    root.traverseVisible((o) => { if (!o.isMesh || !o.geometry.attributes.position || o.isSkinnedMesh) return; const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 4000)); for (let q = 0; q < a.count; q += st) { v.fromBufferAttribute(a, q).applyMatrix4(o.matrixWorld); const dx = v.x - p.x, dz = v.z - p.z, z = dx * s + dz * c; if (v.y < -0.5 || Math.hypot(dx, dz) > far) continue; z0 = Math.min(z0, z); z1 = Math.max(z1, z); top = Math.max(top, v.y - p.y); } });
+    T.scene.traverseVisible((o) => { if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || o.isSkinnedMesh) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() > 60 || !(o.geometry.boundingSphere.radius > 0)) return;   // the sea; some boats have a model of their own beside the first one's, so the whole scene is searched
+      const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 4000)); for (let q = 0; q < a.count; q += st) { v.fromBufferAttribute(a, q).applyMatrix4(o.matrixWorld); const dx = v.x - p.x, dz = v.z - p.z, z = dx * s + dz * c; if (v.y < -0.5 || Math.hypot(dx, dz) > far) continue; z0 = Math.min(z0, z); z1 = Math.max(z1, z); top = Math.max(top, v.y - p.y); } });
+    if (!(z1 > z0)) { z0 = -far * 0.6; z1 = far * 0.6; top = far * 1.2; }
     console.log(T.Y.TIERS[i].id, z0.toFixed(1), z1.toFixed(1), top.toFixed(1), p.x.toFixed(1), p.y.toFixed(1), p.z.toFixed(1)); const len = z1 - z0, mid = (z0 + z1) / 2, fov = 16, half = Math.tan(fov * Math.PI / 360), need = Math.max((top + len * 0.09) * 0.54, len * 0.56 / (W / H) * 1.0), d = need / half;
     const a = 0.42;   // a little forward of her beam
     T.look(-Math.cos(a) * d, d * 0.055 + top * 0.22, mid + Math.sin(a) * d, 0, top * 0.5 - len * 0.03, mid, fov);

@@ -3,6 +3,7 @@
 import { goodPic, slotPic, GOOD_PICS, SLOT_PICS } from '../../shop-pics.js';
 import { BOAT_PICTURES } from '../../boat-pictures.js';
 import { GOODS } from '../../economy.js';
+import { GOODS as SEA_GOODS } from '../../traders.js';
 import { TIERS } from '../../shipyard.js';
 import { towards } from '../../gamepad.js';
 import { COMFORT, softFlash, steadyCamera } from '../../comfort.js';
@@ -10,7 +11,7 @@ import { readAccess } from '../../controls-settings.js';
 let bad = 0; const ok = (n, c, x = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : '  ' + x}`); if (!c) bad++; };
 const goods = Array.isArray(GOODS) ? GOODS.map((g) => g.id) : Object.keys(GOODS), none = goods.filter((id) => !goodPic(id));
 ok(`every trade good has a picture (${goods.length})`, !none.length, none.join(' '));
-ok('no picture is left over from a good that has gone', GOOD_PICS.every((id) => goods.includes(id)), GOOD_PICS.filter((id) => !goods.includes(id)).join(' '));
+const sea = Object.keys(SEA_GOODS), noSea = sea.filter((id) => !goodPic(id)); ok(`and every good the passing ships carry (${sea.length})`, !noSea.length && GOOD_PICS.length >= goods.length, noSea.join(' '));
 ok('every kind of boat part has a picture', ['hull', 'rig', 'deck', 'cabin', 'work'].every((k) => slotPic(k)) && SLOT_PICS.length === 5);
 ok('an unknown thing has none', goodPic('nothing') === '' && slotPic('nothing') === '');
 const noBoat = TIERS.filter((t) => !/^data:image\/webp;base64,/.test(BOAT_PICTURES[t.id] || '')).map((t) => t.id);

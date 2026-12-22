@@ -39,7 +39,23 @@ const GOODS = {
   fevergrass: () => stalks('#9fb45c', '#b7c872', '#d9b884'),
   sheepskin: () => p('M9 12q11-3 22 0v17q-11 3-22 0z', '#efe6d2') + p('M9 12q5 2 5 8.500T9 29q-4-2-4-8.500T9 12z', '#d3a577') + line('M8.500 16q2.500 1 2.500 4.500T8.500 25', '#8f6438', 1.3) + line('M19 15q2 2 4 0t4 0M18 20.500q2 2 4 0t5 0M19 26q2 2 4 0t4 0', '#cbbd9f', 1.4),
   copper: () => p('M5 27l17-6 13 4-17 7z', '#a85a34') + p('M5 21.500l17-6 13 4-17 7z', '#c97546') + p('M5 16l17-6 13 4-17 7z', '#e39a68') + line('M11 16l11-3.800M17 18.500l12-4.500', '#f7c49c', 1.3),
+  hooks: () => line('M15 7v17q0 8 6.500 8t6.500-8l-3 3M28 24l2.500 3', D, 4.600) + line('M15 7v17q0 8 6.500 8t6.500-8l-3 3M28 24l2.500 3', '#c4d3da', 2) + dot(15, 7, 2.200, '#c4d3da'),
+  lampoil: () => p('M11 14h18v20H11z', '#c98f4e') + p('M14 9h9l2 5H13z', '#dca04a') + line('M25 10l7-3', D, 4) + line('M25 10l7-3', '#dca04a', 1.800) + p('M20 18q5 5.500 0 10-5-4.500 0-10z', '#ffe1a0'),
+  iron: () => p('M4 27l4-6h13l4 6z', '#7f919c') + p('M17 27l4-6h11l4 6z', '#8fa2ad') + p('M10 20l4-6h13l4 6z', '#a9bac4') + line('M15 16h11', '#dfe9ee', 1.400),
+  ice: () => p('M7 16l12-6 14 5v14l-13 6-13-6z', '#a9dcec') + p('M7 16l12-6 14 5-13 6z', '#e4f7fb') + line('M20 21v13', '#5fa6bd', 1.400) + line('M11 21l4 7', '#fff', 1.500),
+  honey: () => p('M12 13h16q4 3 4 10t-4 11H12q-4-4-4-11t4-10z', '#eaa63a') + p('M11 8.500h18V13H11z', '#f1e3c2') + p('M13 20h14v8H13z', '#fff0c8') + line('M11 17q-1.500 3-1.300 7', '#ffdf9a', 1.500),
+  wick: () => p('M20 9q12 0 12 11.500T20 32 8 20.500 20 9zm0 8q-4 0-4 3.500t4 3.500 4-3.500-4-3.500z', '#f1e3c2', 'fill-rule="evenodd"') + line('M11.500 20.500q0-8 8.500-8t8.500 8-8.500 8', '#c9b48a', 1.300) + line('M29 28l6 5', D, 4) + line('M29 28l6 5', '#f1e3c2', 2),
+  lampglass: () => p('M16 5h8v7q7 4 7 11t-5 11H14q-5-4-5-11t7-11z', '#cfeaf0') + line('M13.500 18q-1.600 3-1 8', '#fff', 1.800) + line('M15 31h10', '#7fb4c4', 1.400),
+  stone: () => p('M4 23h15v10H4zM19 23h17v10H19zM11 13h17v10H11z', '#b3b0a4') + line('M14 16h7M7 26h5M23 26h6', '#dbd8cb', 1.400),
+  tiles: () => p('M6 26h28v6H6z', '#b4583c') + p('M6 19h28v6.500H6z', '#c96a49') + p('M6 12h28v6.500H6z', '#dc8260') + line('M15 12v20M25 12v20', D, 1.200),
+  oars: () => line('M10 33L26 10', D, 4.600) + line('M10 33L26 10', '#d8a566', 2.400) + line('M30 33L14 10', D, 4.600) + line('M30 33L14 10', '#e4b678', 2.400) + p('M24 13l5-8 4.500 3-5.500 8zM16 13l-5-8-4.500 3 5.500 8z', '#e4b678'),
+  mat: () => p('M5 13h30v17H5z', '#c9b76a') + line('M5 18.500h30M5 24.500h30', '#93803c', 1.200) + line('M11 13v5.500M23 13v5.500M17 18.500v6M29 18.500v6M11 24.500V30M23 24.500V30', '#93803c', 1.200) + line('M5 16h-2M5 21h-2M5 27h-2M35 16h2M35 21h2M35 27h2', '#c9b76a', 1.400),
+  kelp: () => p('M18 35q-9-8-4-15t0-15q8 7 5.500 15T22 35z', '#7f8f3c') + p('M22 35q-2-8 3-13t2-13q7 7 4 14t-4 12z', '#97a84a') + line('M15.500 10q3 5 1 11t2 11', '#b9c86e', 1.200),
 };
+// the passing ships' goods (traders.js) by the nearest picture here
+const LIKE = { lampoil: 'lampoil', irontools: 'iron', ironfittings: 'iron', ironfastenings: 'iron', smokedmullet: 'mullet', driedfish: 'saltfish', driedsprats: 'saltfish', curingsalt: 'salt', coarsesalt: 'salt',
+  nettwine: 'coir', coircord: 'coir', palmmatting: 'mat', glazedjars: 'cocowater', canebaskets: 'baskets', hardwoodpoles: 'planks', soundtimber: 'planks', sawntimber: 'planks', oarblanks: 'oars',
+  flatwick: 'wick', dressedstone: 'stone', firedtiles: 'tiles', driedkelp: 'kelp' };
 const SLOT = {
   hull: () => p('M4 15h32q-3 13-15 14H15Q6 27 4 15z', '#c97546') + p('M4 15h32l-.8 4H4.800z', '#f1e3c2') + p('M17 29h6v5h-6z', '#8a5a36'),
   rig: () => p('M21 6q11 11 11 21H21z', '#f6efdf') + p('M17.500 10v17H7q2-10 10.500-17z', '#e9694e') + line('M19.200 4v29', D, 3.600) + line('M19.200 4v29', '#c98f4e', 1.800) + p('M7 30h26l-3 4.500H10z', '#8a5a36'),
@@ -52,7 +68,7 @@ function pic(set, key, id) {
   const k = key + id; let s = made.get(k); if (s != null) return s;
   s = set[id] ? `<i class="sh-pic" aria-hidden="true"><svg viewBox="0 0 40 40">${set[id]()}</svg></i>` : ''; made.set(k, s); return s;
 }
-export const goodPic = (id) => pic(GOODS, 'g:', id);
+export const goodPic = (id) => pic(GOODS, 'g:', LIKE[id] || id);
 export const slotPic = (kind) => pic(SLOT, 's:', kind);
 export const GOOD_PICS = Object.keys(GOODS), SLOT_PICS = Object.keys(SLOT);
 
