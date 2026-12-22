@@ -1,5 +1,5 @@
-// Tidewright: the harbour tow (docs/LINEUP.md section 4, "Moving without wind in harbour"). A ship too big to row or to lie
-// alongside (the four-masted barque, barque.js: yard.anchorsOff) calls a small tug at her helm for a fee. The tug is a
+// Tidewright: the harbour tow (docs/LINEUP.md section 4, "Moving without wind in harbour"). A ship too big to row (the
+// four-masted barque, barque.js: yard.anchorsOff; the brigantine, brig.js: yard.harbourTow) calls a small tug at her helm for a fee. The tug is a
 // service, drawn while it works, not a boat to own.
 //
 //   const tow = createTow({ scene, state, boat, player, world, yard, docking, net });
@@ -42,8 +42,8 @@ export function towStep(s, tx, tz, dt) {
   return turn;
 }
 
-/** Can this tier take the tow? (a ship that anchors off) */
-export const takesTow = (tier) => !!(TIERS[tier | 0] && TIERS[tier | 0].anchorsOff);
+/** Can this tier take the tow? (a ship too big to row: one that anchors off, or one marked harbourTow) */
+export const takesTow = (tier) => { const T = TIERS[tier | 0]; return !!(T && (T.anchorsOff || T.harbourTow)); };
 
 /** Dock heads from docking.js berths: one per dock, { name, x, z (the head), dx, dz (out to sea) }. */
 export function dockHeads(berths) {

@@ -182,6 +182,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     if (net && net.mode === 'guest') { const r = { ok: false, text: 'The skipper ships the oars on this boat.' }; say(r.text, t); return r; }
     let r;
     if (S.out) { S.out = false; hook.out = false; r = { ok: true, text: `${cap1(ROW_TIERS[rowTier(boat)].name)} in. Sails up.` }; }
+    else if (boat.moor && boat.moor.on) r = { ok: false, text: 'She is made fast. Cast off first.' };
     else if (!ROW_TIERS[rowTier(boat)].pairs) r = { ok: false, text: ROW_TIERS[rowTier(boat)].noRow || 'She carries no oars: her hulls are too far apart to row.' };
     else if (boat.anchored) r = { ok: false, text: 'The anchor is down. Raise it first (X).' };
     else if (Math.abs(boat.speed) > ROW.maxShip) r = { ok: false, text: 'Too fast to ship the oars. Ease the sail and slow down first.' };
@@ -276,8 +277,10 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
   function update(dt, t) {
     const atHelm = player && player.mode === 'helm';
     const pup = boat.puppet;
+    const fast = !!(boat.moor && boat.moor.on);
+    if (fast && S.out) { S.out = false; hook.out = false; }   // made fast alongside (docking.js): the oars come in
     // a guest sees the host's oars when her sails are down, she is under way and not at anchor
-    const want = pup ? (boat.hoist < 0.15 && !boat.anchored && boat.crewed) : S.out;
+    const want = pup ? (boat.hoist < 0.15 && !boat.anchored && !fast && boat.crewed) : S.out;
     if (!pup && S.out && !boat.crewed && !atHelm) { /* nobody at the helm: the oars stay out, she drifts */ }
     S.k = clamp(S.k + (want ? dt : -dt) / ROW.deploy, 0, 1);
     const k = sstep(S.k);

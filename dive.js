@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial, waterAbsorb, waterTint } from './shared.js';   // waterAbsorb, waterTint: a region's look.water colour and absorb (Phase 13, 1.3)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL, nz, nzAt } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
+import { WAVEFIELD_GLSL } from './wavefield.js';
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
 import { look as regionLook } from './region.js';   // Phase 12 (1.3): the current region's look.water (vis; colour and absorb from Phase 13, 1.3)
 
@@ -106,22 +107,25 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uNzO: ou.uNzO, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
+        uFldA: ou.uFldA, uFldB: ou.uFldB, uFldC: ou.uFldC, uFldR: ou.uFldR, uFldS: ou.uFldS,   // the waves near land (wavefield.js)
         uRain: ou.uRain,                                                                // rain rings from below
         uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
       vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: true, fog: false,
       fragmentShader: /* glsl */`
         #define NW ${NW}
         uniform vec4 uWaveA[NW]; uniform vec2 uWaveB[NW]; uniform float uWavePh[NW]; uniform float uT;
-        ${FOG_GLSL} ${WATER_GLSL} ${NOISE_GLSL} ${HULL_GLSL} ${RAIN_GLSL}
+        #define TW_FIELD_VARYING
+        ${WAVEFIELD_GLSL} ${FOG_GLSL} ${WATER_GLSL} ${NOISE_GLSL} ${HULL_GLSL} ${RAIN_GLSL}
+        varying vec4 vFA, vFB, vFC, vFG;
         uniform vec4 uUw; uniform vec3 uSky; uniform float uRain;
         varying vec2 vP0; varying vec3 vWorld; varying vec3 vRogue;
         void main() {
           if (uHullZ.z > 0.5) { vec3 hb = twHullLocal(vWorld); vec2 hg = twHullGap(hb); if (hg.x < -0.015 && hb.y < hg.y + HULL_TOP) discard; }   // no sea inside her hull
           if (twInHullX(vWorld)) discard;                       // nor inside another boat's
-          vec2 p = vP0; float sx = vRogue.y, sz = vRogue.z;
+          vec2 p = vP0; float sx = vRogue.y, sz = vRogue.z; fldA = vFA; fldB = vFB; fldC = vFC;
           for (int i = 0; i < NW; i++) {
-            vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p) - uWaveB[i].x * uT + uWavePh[i], c = cos(f);   // (uWavePh: origin.js)
-            sx += a.x * a.z * a.w * c; sz += a.y * a.z * a.w * c;
+            vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p) - uWaveB[i].x * uT + uWavePh[i] + twPh(i), c = cos(f) * twAm(i);   // (uWavePh: origin.js)
+            sx += (a.x * a.z + (i == 0 ? vFG.x : i == 1 ? vFG.z : 0.0)) * a.w * c; sz += (a.y * a.z + (i == 0 ? vFG.y : i == 1 ? vFG.w : 0.0)) * a.w * c;
           }
           // ripples: they are what makes the window's edge and the mirror shimmer
           // (noise and ripples take the origin's offsets, 0 at home: a shift of the origin moves none of them; origin.js)

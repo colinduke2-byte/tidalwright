@@ -7,15 +7,15 @@
 // built (a landing, a dock, a building plot, a high point over the sea, the fork of two channels), so it follows the island's real
 // shape. The line between them is found over the ground with a grade limit, so a steep climb turns into switchbacks by itself, and it
 // keeps clear of trunks, rocks, buildings and the water. Then:
-//   - the path: a band of trodden ground laid on the terrain (coral sand, pale grit, black soil), cut steps where it climbs, or a
+//   - the path: a band of trodden ground on the terrain (coral sand, pale grit, black soil), cut steps where it climbs, or a
 //     boardwalk of planks on sleepers over the Tangle Isles mud (all flush with the ground, so walking on it is the same as off it);
 //   - the plants in its way are taken out (ground cover, shrubs and small rocks in the corridor), and flora.js keeps new ones off it;
 //   - the end: a railed bench, a hide, an overlook rail or old stone steps, as the draft has it; a trail post at the start;
 //   - the Tavari find: a carved stone in a low wall or a step, which you can look at (E).
 // Gullhaven already has its lookout trail (islands-extra/gullhaven.js carves and paints it, town.js builds the steps and rails):
 // Quay to cliff is that trail, and this adds only its find, its photo, its hazard note and the sea grape along the lower lane.
-// The path, steps, boardwalk and furniture go into the island's merged props (one mesh already drawn); the trodden band is one
-// mesh per island with its own material (one draw call).
+// The steps, boardwalk and furniture go into the island's merged props (one mesh already drawn); the trodden ground is painted by the
+// terrain's own shader (ground-ways.js: no draw call). With GROUND_WAYS.on false it is the old band laid over the ground, one mesh.
 //
 // Runtime (createTrails, wired in index.html): discovering a trail (its name, how long on foot, its hazard), the photo spot at its
 // end, the carved stone (E), the hazards when they apply (rain in the ravine, high water on Palm Ring, strong gusts on Whalebone),
@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import * as S from './shore.js';
 import { makeToonMaterial } from './shared.js';
 import { FOLIAGE_WIND } from './foliage.js';
+import { GROUND_WAYS, registerWays } from './ground-ways.js';   // the ground draws the trodden ways itself
 import { TAU, mulberry, sm, clamp, fbm } from './islands/common.js';
 import { HOME_CLEAR as HOME_PLOTS } from './veg-kit.js';
 import { ISLANDS } from './atlas.js';   // Driftwood Key's building plots (home.js PLOTS): the garden ridge keeps off them
@@ -41,7 +42,7 @@ export const PACE = { kmh: 5, minPer10mClimb: 1 };
 /** How near (m) counts as at the start, at the photo spot and at the find. */
 export const NEAR = { start: 7, photo: 6, find: 2.0, hazard: 10 };
 /** Ground colours of the trodden band by surface. */
-const SURF = {
+export const SURF = {
   sand: ['#e3d1a2', '#cdb98a'], grit: ['#d9d3c2', '#b9b19c'], soil: ['#5a4a3c', '#3f342c'], coral: ['#efe2c0', '#d8c59a'],
 };
 /**
@@ -300,29 +301,53 @@ export function* planIslandTrails(K) {
     K.disposers.push(() => { if (LIVE.get(K.I.id) === out) LIVE.delete(K.I.id); });
   }
   const foot = yield* buildFootpaths(K);
+  const ways = out.concat(foot).filter((T) => T.way);
+  if (ways.length) K.disposers.push(registerWays(K.I.id, { ways: ways.map((T) => ({ pts: T.pts, hw: T.way.hw })), colours: SURF[ways[0].way.surface] }));   // one surface an island
   return foot.length ? out.concat(foot) : out;   // the plants keep off the footpaths too; only the named trails are LIVE (found, timed)
 }
 
 /** Footpaths per island id: [{ id, name, pts, ys }] (Driftwood Key: keyplan.js PATHS). Not trails to find: just the trodden ways. */
 export const FOOTPATHS = new Map();
+/** Footpaths of the other islands' worked land, by island id (farmland.js registerLand): [{ id, name, pts, surface }]. */
+export const LAND_PATHS = new Map();
+/** Loose triangles (flat arrays) as a flat-shaded geometry. */
+export function soup(pos, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; }
+/** Draw only the triangles of m (loose ones) within far m of the focus: its index is packed again when the focus has moved 12 m, by squares of 40 m. */
+export function drawNear(K, m, far) {
+  const g = m.geometry, p = g.attributes.position.array, S2 = 40, by = new Map(); g.computeBoundingSphere();
+  for (let i = 0; i < p.length; i += 9) { const x = Math.floor(p[i] / S2), z = Math.floor(p[i + 2] / S2), k = x + ',' + z; let c = by.get(k); if (!c) by.set(k, c = { x: (x + 0.5) * S2, z: (z + 0.5) * S2, l: [] }); c.l.push(i / 3); }
+  const ix = new THREE.BufferAttribute(new Uint32Array(p.length / 3), 1), a = ix.array, cells = [...by.values()], R2 = (far + S2 * 0.75) ** 2; let lx = Infinity, lz = Infinity; g.setIndex(ix); for (let i = 0; i < a.length; i++) a[i] = i;
+  K.updaters.push((dt, t, f) => {
+    if (!f || (f.x - lx) ** 2 + (f.z - lz) ** 2 < 144) return; lx = f.x; lz = f.z; let n = 0;
+    for (const c of cells) if ((c.x - lx) ** 2 + (c.z - lz) ** 2 < R2) for (const v of c.l) { a[n++] = v; a[n++] = v + 1; a[n++] = v + 2; }
+    g.setDrawRange(0, n); m.visible = n > 0; if (m.isInstancedMesh) m.count = 1; ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true;
+  });
+}
 /** Driftwood Key's footpaths: each follows its plan points (smoothed), a trodden sand band with cut steps where it climbs. */
 function* buildFootpaths(K) {
-  if (K.I.kind !== 'home') return [];
-  const H = K.H, rng = mulberry(4411), out = [];
-  for (const P of KEY_PATHS) {
+  const list = K.I.kind === 'home' ? KEY_PATHS : LAND_PATHS.get(K.I.id);
+  if (!list || !list.length) return [];
+  const H = K.H, rng = mulberry(4411), out = [], b = K.builder, n0 = b.pos.length;
+  for (const P of list) {
     const pts = smoothPath(P.pts, TRAIL.sample, 4), ys = pts.map(([x, z]) => H(x, z));
     const T = { id: 'path-' + P.id, name: P.name, footpath: true, island: K.I.id, pts, ys, steps: [] };
     boxOf(T, TRAIL.clear + 2);
-    clearCorridor(K, T); trodden(K, T, 'sand', rng); cutSteps(K, T, rng);
+    const rest = K.I.kind !== 'home';   // (between the parts of each path: the worked land has many)
+    clearCorridor(K, T); if (rest && K.pace.due()) { yield; K.pace.resume(); }
+    trodden(K, T, P.surface || 'sand', rng); if (rest && K.pace.due()) { yield; K.pace.resume(); }
+    cutSteps(K, T, rng);
     out.push(T);
     if (K.pace.due()) { yield; K.pace.resume(); }
   }
-  { // one mesh for all of them (one draw call)
-    const pos = [], col = [];
-    for (const T of out) { const g = T.mesh.geometry; pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); K.group.remove(T.mesh); g.dispose(); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, trailMat()); m.name = 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
-    for (const T of out) T.mesh = m;
+  { // The trodden ground is the terrain's to draw (ground-ways.js). What is left of the worked land's ways, the cut steps' timbers, is one mesh of its own, drawn
+    // within 320 m of the focus only: the paths cross a whole island, and in its merged mesh each timber was drawn twice in every view. With GROUND_WAYS.on
+    // false the old bands go in here too, and beyond the 320 m the ground's own colour shows them (farmland.js landPaint).
+    const home = K.I.kind === 'home', pos = home ? [] : b.pos.splice(n0), col = home ? [] : b.col.splice(n0); b.sway.length = b.pos.length / 3;
+    for (const T of out) if (T.mesh) { const g = T.mesh.geometry; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.color.array) col.push(v); K.group.remove(T.mesh); g.dispose(); }
+    if (pos.length) {
+      const m = new THREE.Mesh(soup(pos, col), trailMat()); m.name = GROUND_WAYS.on ? 'isle-path-steps' : 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
+      if (!home) drawNear(K, m, 320); for (const T of out) T.mesh = m;
+    }
   }
   FOOTPATHS.set(K.I.id, out);
   K.disposers.push(() => { if (FOOTPATHS.get(K.I.id) === out) FOOTPATHS.delete(K.I.id); });
@@ -372,25 +397,30 @@ function* buildTrail(K, D) {
 
 /** Take the plants out of the path's corridor: ground cover, shrubs, small rocks and stones (trees with a collider were routed round). */
 function clearCorridor(K, T) {
+  const gone = T.footpath && K.I.kind !== 'home' ? new Set() : null;   // the worked land's footpaths: the colliders of what is taken out go too (nothing unseen to walk into)
   for (const [key, l] of K.sc.items) {
     const f = S.footOf(key); if (f.kind === 'tree' && key !== 'pneumato') continue;
     if (f.kind === 'rock' && f.r > 1.2) continue;
     const keep = [];
-    for (let i = 0; i < l.length; i += 13) { const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) continue; for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
+    for (let i = 0; i < l.length; i += 13) { const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) { if (gone) gone.add(x.toFixed(2) + ',' + z.toFixed(2)); continue; } for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
     if (keep.length !== l.length) { l.length = 0; for (const v of keep) l.push(v); }
   }
+  if (gone && gone.size) K.obstacles = K.obstacles.filter((o) => !gone.has(o.x.toFixed(2) + ',' + o.z.toFixed(2)));
 }
-/** The trodden band: three rows of vertices across the path, laid on the ground, a little darker at the edges, its own surface colour. */
+/** The trodden way: left for the ground to draw (T.way; planIslandTrails hands an island's ways to ground-ways.js). The old way of it, with
+ *  GROUND_WAYS.on false: five rows of vertices across the path, laid on the ground, a little darker at the edges, its own surface colour. */
 function trodden(K, T, surface, rng) {
+  if (GROUND_WAYS.on) { T.way = { hw: TRAIL.hw, surface: SURF[surface] ? surface : 'sand' }; return; }
   const H = K.H, [cA, cB] = SURF[surface] || SURF.sand, A = C(cA), B = C(cB), tc = new THREE.Color(), pos = [], col = [], n = T.pts.length;
   const paint = typeof K.shape?.color === 'function' ? K.shape.color.bind(K.shape) : null;
   const rows = [];
   for (let i = 0; i < n; i++) {
     const p = T.pts[i], q = T.pts[Math.min(n - 1, i + 1)], o = T.pts[Math.max(0, i - 1)], dx = q[0] - o[0], dz = q[1] - o[1], l = Math.hypot(dx, dz) || 1, sx = -dz / l, sz = dx / l;
-    const w = TRAIL.hw * (0.9 + 0.25 * fbm(p[0] * 0.2, p[1] * 0.2, 2)), row = [];
+    const w = TRAIL.hw * (0.9 + (T.footpath ? 0.45 : 0.25) * fbm(p[0] * 0.2, p[1] * 0.2, 2)), row = [];
     for (const k of [-1.25, -0.6, 0, 0.6, 1.25]) {
       const x = p[0] + sx * w * k, z = p[1] + sz * w * k, y = (H(x, z) ?? 0) + 0.035, edge = Math.abs(k) > 1;
       const c = tc.copy(A).lerp(B, clamp(0.5 + 0.8 * fbm(x * 0.7, z * 0.7, 2), 0, 1));
+      if (T.footpath) c.multiplyScalar(k === 0 ? 1.03 : 0.95);   // trodden pale down the middle
       if (edge && paint) { paint(x, z, y, 1, _gc); c.lerp(_gc, 0.85); }   // the outer edge takes the ground's own colour: no hard border
       else if (Math.abs(k) > 0.5 && paint) { paint(x, z, y, 1, _gc); c.lerp(_gc, 0.3); }
       row.push([x, y, z, c.r, c.g, c.b]);
@@ -419,7 +449,10 @@ function cutSteps(K, T, rng) {
     if (gr < TRAIL.step) { rise = 0; continue; }
     rise += Math.abs(dy); if (rise < TRAIL.stepRise) continue; rise = 0;
     const [x, z] = P[i], ry = Math.atan2(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-    S.box(b, x, (H(x, z) ?? 0) - 0.02, z, TRAIL.hw * 2.1, 0.12, 0.16, rng() < 0.5 ? WOOD : WOOD_D, ry);
+    // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
+    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
+    S.box(b, x, y - 0.02, z, w * 2, 0.15, 0.16, col, ry, 0, rz);
+    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11; S.box(b, px, (H(px, pz) ?? 0) - 0.03, pz, 0.06, 0.26, 0.06, WOOD_D, ry); }
     T.steps.push(i);
   }
 }

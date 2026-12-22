@@ -246,13 +246,14 @@ export const BIRDS = [
   { id: 'chick', kit: 'dive', hidden: true, name: 'Chick', latin: '', call: null, pal: ['#c8c4bc', '#b8b4ac', '#a8a49c', '#3a3a3a', '#d4d0c8', '#6a6660'],
     sh: { s: 0.34, span: 0.35, fat: 1.5, neck: 0.6, beak: 0.7, tail: 0.3 }, F: FL(4, 4, 0.5, 0, 0, 1), stand: -0.4, where: '', facts: [] },
   // ---- Phase 13 task 2.3: birds of the cold north only (`region`: placed by that region's life table, regions/north/life.js; kept
-  // off BIRD_LIST, so the home encyclopedia, the birding sets and the field notes are as before; seen ones are still recorded).
+  // off BIRD_LIST, so the totals, the birding sets and the field notes are as before; one you have seen gets a page in the
+  // life list, birding.js).
   // Appended after the chick so every other bird keeps its index (g) in the kits.
-  { id: 'eider', kit: 'dive', region: 'north', name: 'Common eider', latin: 'Somateria mollissima', call: null, pal: ['#1e1f22', '#f0ede4', '#1a1a1c', '#8f9a7e', '#ece8dc', '#6e6c58'],
+  { id: 'eider', kit: 'dive', region: 'north', grp: 'sea', name: 'Common eider', latin: 'Somateria mollissima', call: null, pal: ['#1e1f22', '#f0ede4', '#1a1a1c', '#8f9a7e', '#ece8dc', '#6e6c58'],
     sh: { s: 0.85, span: 0.72, chord: 0.95, beak: 0.95, depth: 1.7, fat: 1.45, leg: 0.42, neck: 0.72, tail: 0.7 }, F: FL(17, 5, 0.65, 0.05, 0.05, 1.1, 1.2), stand: -0.6,
     where: 'Rafting on the sea round the Skerries and off the fjord mouth in the cold north.',
     facts: ['The drake is black and white with a pale green nape; the duck is brown, barred like the weed.', 'Eiders dive for mussels and crabs and swallow them whole, shell and all.'] },
-  { id: 'seaeagle', kit: 'land', region: 'north', name: 'White-tailed eagle', latin: 'Haliaeetus albicilla', call: null, pal: ['#5e4a36', '#4a3a2a', '#1e1a16', '#e8c040', '#c8b898', '#e8c040'],
+  { id: 'seaeagle', kit: 'land', region: 'north', grp: 'prey', name: 'White-tailed eagle', latin: 'Haliaeetus albicilla', call: null, pal: ['#5e4a36', '#4a3a2a', '#1e1a16', '#e8c040', '#c8b898', '#e8c040'],
     sh: { s: 2.0, span: 1.45, chord: 1.25, beak: 1.1, depth: 1.5, neck: 0.9, tail: 0.75, fork: -0.3 }, F: FL(10, 1.6, 0.5, 0.85, 0.3, 0.6, 1.5), stand: -0.5,
     where: 'Soaring over the walls of Longfjord in the cold north.',
     facts: ['Its broad, square wings are over two metres across; sailors call it the flying barn door.', 'It takes fish from the surface with its feet and will rob an otter or a gull of its catch.'] },

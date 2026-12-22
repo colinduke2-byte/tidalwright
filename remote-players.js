@@ -52,6 +52,8 @@ import { createBedSettle } from './seabed.js';
 import { isLookCode, rigOptsFor, shirtOf } from './looks-char.js';   // char: a player's own look (lk in their presence)
 import { buildCameraModel } from './camera-model.js';   // photocam.js: a friend's camera
 import { buildSpeciesMesh, speciesById } from './sealife.js';
+import { sfx } from './sfx.js';   // a friend's footsteps
+
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // a friend's stringer: the fish as spear.js hangs them
 
 const TAU = Math.PI * 2;
@@ -554,6 +556,18 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     }
   }
 
+  // A friend's footsteps, on the same beat and surfaces as your own (player.js), fainter with distance and silent beyond HEARD m.
+  const HEARD = 22;
+  function footstep(e, m, hs) {
+    const ph = e.anim?.st?.ph; if (!Number.isFinite(ph)) return;
+    const half = Math.floor(ph / Math.PI), was = e.stepHalf; e.stepHalf = half;
+    if (was === undefined || half === was || m !== 0 || hs <= 0.5 || e.S.transit || !e.S.grounded || !camera || !world) return;
+    const near = 1 - Math.hypot(e.dx - camera.position.x, e.dy - camera.position.y, e.dz - camera.position.z) / HEARD;
+    if (near <= 0) return;
+    const gy = world.groundAt(e.dx, e.dz);
+    sfx.step(e.wade > 0.12 ? 'water' : e.dy - gy > 0.25 ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1), { who: e.id, near });
+  }
+
   // ---------------------------------------------------------------- animation: the same animator as player.js, fed from replicated state
   function animate(e, dt, t, m, tool, hs, c, rs, rf, rt) {
     const S = e.S, cur = e.cur, tk = cur[TK] | 0, kind = KINDS[tk & 7] ?? null;
@@ -834,6 +848,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     rig.root.rotation.y = e.fAng;
     { const hl = cur[HL] | 0; if (hl && !e.lamp) addLamp(e); if (e.lamp) { e.lamp.visible = hl > 0; e.lampGlow.visible = hl === 2; } }
     animate(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, hs, c, rs, rf, rt);
+    footstep(e, m, hs);
     rig.root.updateMatrixWorld(true);
     e.bed.settle(m === 2 || m === 1, dt);   // (seabed.js: out of the ground, and lying on it when still)
     updateTools(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, rs, rf, rt, c, cur);

@@ -64,8 +64,8 @@ import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phase 14: a guest's own boat when the session ends
 import { REGION } from './region.js';
-import { helmLean, HELM as HELMSEAT, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
-import { deckAt } from './partboxes.js';   // the walked height across a catamaran's hulls
+import { helmLean, tillerLean, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
+import { deckAt, tab } from './partboxes.js';   // the walked height across a catamaran's hulls
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
 import { onShift, shiftXZ, shiftArray, ORIGIN } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
@@ -88,6 +88,7 @@ const SAILS_SPOT = { x: 0.55, z: -1.05 };   // where E offers the sails seat: th
 const BESIDE = { x: 0.45, z: -1.95 };    // where E at the helm stands you up: in the cockpit beside the tiller (still within reach of it)
 const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.PI / 2 }, deck3: { x: -0.8, z: 0.9, f: -Math.PI / 2 } };
 const SEAT_REACH = 0.75;                 // how close to a seat E takes it, m
+const NET_REST = 6;   // s of standing still on the catamaran's netting before you lie down on it
 const DECK_WALK = 1.7, DECK_ACC = 14;    // walking on deck: m/s, m/s^2
 const INTERP_DELAY = 0.12, EXTRAP_MAX = 0.25, T_WRAP = 600000, NBUF = 32, NOFF = 40;
 const INPUT_STALE = 1.5, SEAT_STALE = 6, REQ_TIMEOUT = 2.5;
@@ -110,6 +111,11 @@ export const SLOOP_DECK = { Z: DZ, Y: DY, W: DW, zmin: -2.6, zmax: 3.0, boxes: [
 setSloopDeck(SLOOP_DECK);   // ladders.js plans her boarding on it
 // Keep a point on the walkable deck: inside the rail, outside the cabin.
 export function constrain(p) {
+  if (DECK && DECK.swimOn && p.z < DECK.zmin) {   // aft of the walked deck: past her bench, through the gap in the stern rail and down onto her boarding platform (deck.swim.walk: the open floor there)
+    let bd = p.z > DECK.zmin - 0.5 ? DECK.zmin - p.z : Infinity, bx = p.x, bz = DECK.zmin; const R = DECK.swim.walk;
+    for (let i = 0; i < R.length; i++) { const r = R[i], x = clamp(p.x, r[0], r[1]), z = clamp(p.z, r[2], r[3]), d = Math.hypot(x - p.x, z - p.z); if (d < bd - 1e-9) { bd = d; bx = x; bz = z; } }
+    p.x = bx; p.z = bz; if (bz < DECK.zmin) return p;
+  }
   p.z = clamp(p.z, DECK ? DECK.zmin : -2.6, DECK ? DECK.zmax : 3.0);
   for (let i = 0, n = DECK ? DECK.boxes.length : 1; i < n; i++) {
     const B = DECK ? DECK.boxes[i] : CABIN;
@@ -126,6 +132,23 @@ export function constrain(p) {
   const w = Math.max(0.05, deckOf(p.z, DW) - 0.1);
   p.x = clamp(p.x, -w, w);
   return p;
+}
+
+// The seat of this deck you are standing at (deck.seats: ship.js catDeck; any boat's deck may carry a list), or null; and where it seats you:
+// out = { x, y, z (feet, boat space), seat (its height over them), f }.
+export function seatAt(D, x, z) {
+  const L = D && D.seats; if (!L) return null;
+  for (let i = 0; i < L.length; i++) { const Z = L[i].zone; if (x > Z[0] && x < Z[1] && z > Z[2] && z < Z[3]) return L[i]; }
+  return null;
+}
+export function seatSpot(D, s, x, z, out) {
+  const Z = s.zone, i = s.in || 0; let top = s.top;
+  out.z = s.at[1] ?? clamp(z, Z[2] + i, Z[3] - i); out.f = s.f;
+  if (s.at[0] === 'hull') { const sx = x < 0 ? -1 : 1; out.x = sx * (tab(D.Z, D.hulls.X, out.z) + 0.06); top = tab(D.Z, D.hulls.Y, out.z) + 0.05; }   // (her toe rail)
+  else out.x = s.at[0] ?? clamp(x, Z[0] + i, Z[1] - i);
+  if (top == null) top = deckAt(D, out.x, out.z);
+  out.y = deckAt(D, out.x + 0.45 * Math.sin(s.f), out.z + 0.45 * Math.cos(s.f)) + (s.foot || 0); out.seat = top - out.y;
+  return out;
 }
 
 // Would a shaft carried at the hip, point up and forward, run into something on deck? From (x, z) facing f (boat space), feet at y: along it from the butt to the point.
@@ -215,7 +238,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const pW = { w: W }, pIn = { in: inMsg }, pCr = { cr: crMsg }, pNoIn = { in: null }, pNoCr = { cr: null };   // reused patches: nothing allocated per frame
   let sentIn = false, sentCr = false;
   const ins = new Map();   // host: peer -> { seq, at } for input staleness
-  const _v = new THREE.Vector3(), _p = { x: 0, z: 0 }, _s = { x: 0, z: 0, f: 0 }, _s2 = { x: 0, z: 0, f: 0 };
+  const _v = new THREE.Vector3(), _p = { x: 0, z: 0 }, _seat = { x: 0, y: 0, z: 0, seat: 0, f: 0 }, _s = { x: 0, z: 0, f: 0 }, _s2 = { x: 0, z: 0, f: 0 };
   let hostCv = 0;                     // guest: the host's crew version (2 = it knows stations and sends every sail); 0 = older
   const hands = [false, false, false, false], gTrim = [0, 0, 0, 0], spArr = [];
   let myTrim = 0;                     // what my own hands do to my sheet this frame (-1..1), for my stand-in's pose
@@ -443,7 +466,6 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     }
     crew.prompt = player.prompt; player.helmPrompt = m === 'helm' ? player.prompt : '';
   };
-  const atBench = (B, x, z) => Math.abs(x) < B.half + 0.15 && z > B.z - 0.1 && z < B.z + 0.62, benchX = (B, x) => clamp(x, -B.half + 0.25, B.half - 0.25);
   // Mode 'crew': walk on the deck in boat space, so we ride the boat and never slide. Returns how far she turned.
   player.crewMove = (dt, t, input, want, position, velocity) => {
     const h = boat.heading, c = Math.cos(h), s = Math.sin(h);
@@ -468,19 +490,23 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       my.nv = ((my.nv || 0) + (to - (my.ny || 0)) * 160 * h) / (1 + 9 * h); my.ny = clamp((my.ny || 0) + my.nv * h, -0.09, 0.03);
       if (!on && Math.abs(my.ny) < 0.001 && Math.abs(my.nv) < 0.01) my.ny = my.nv = 0;
       up += my.ny;
+      // Stand still on the netting for a while with room for a body and nothing doing: he lies down on it, feet to the bow (player.js player.lie). A step and he is up
+      const room = on && !has && my.lz > N.start + 0.9 && my.lz < N.end - 0.95 && Math.abs(my.lx) > N.edge + 0.3 && deckY(my.lz, my.lx + 0.32 * Math.sign(my.lx)) < deckY(my.lz, 0) + 0.005;
+      my.netT = room && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend ? (my.netT || 0) + dt : 0;
+      if (my.netT > NET_REST) { if (!player.lie) player.lie = my.lie = { h: 0.02, prop: 0, yaw: boat.heading }; my.lie.yaw = boat.heading; } else if (my.lie) { if (player.lie === my.lie) player.lie = null; my.lie = null; }
     }
     if (my.ex || my.ez) { const k = Math.exp(-dt * 9); my.ex *= k; my.ez *= k; if (Math.abs(my.ex) + Math.abs(my.ez) < 0.004) my.ex = my.ez = 0; }
-    // The catamaran's stern bench (fleet.js): stand still in front of it with nothing in hand and you sit down on it; a step and you are up again
-    let sx = 0, sz = 0; const B = DECK && DECK.hulls && DECK.sternBench;
+    // A seat (seatAt): stand still at it with nothing in hand and you sit down on it; a step and you are up again
+    let sx = 0, sz = 0, B = DECK && DECK.seats ? seatAt(DECK, my.lx, my.lz) || (my.sit > 0 ? my.seatB : null) : null; if (B !== my.seatB && dt > 0) { my.seatB = B; my.rest = 0; if (!B) my.sit = 0; }
     if (B && dt > 0) {
-      const near = !has && atBench(B, my.lx, my.lz) && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend;
+      const near = !has && seatAt(DECK, my.lx, my.lz) === B && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend;
       my.rest = near ? (my.rest || 0) + dt : 0;
-      const to = my.rest > 2.5 ? 1 : 0; my.sit = (my.sit || 0) + clamp(to - (my.sit || 0), -dt * 3.2, dt * 1.7);
-      if (my.rest > 2.2) player.using = { x: my.lx, z: my.lz + 6, act: null, t: 0.5 };   // facing forward
+      const to = my.rest > B.wait ? 1 : 0; my.sit = (my.sit || 0) + clamp(to - (my.sit || 0), -dt * 3.2, dt * 1.7);
+      if (my.rest > B.wait - 0.3) player.using = { x: my.lx + 6 * Math.sin(B.f), z: my.lz + 6 * Math.cos(B.f), act: null, t: 0.5 };   // facing the seat's way
     }
     const k = B ? (my.sit || 0) : 0, floor = deckY(my.lz, my.lx);
-    if (k > 0) { const e = k * k * (3 - 2 * k); sx = (benchX(B, my.lx) - my.lx) * e; up += B.foot * e; sz = (B.z + 0.04 - my.lz) * e; }
-    player.benchSeat = k > 0.35 ? B.top - floor - B.foot : 0;   // (foot: the grating under the feet)
+    if (k > 0) { const e = k * k * (3 - 2 * k); seatSpot(DECK, B, my.lx, my.lz, _seat); sx = (_seat.x - my.lx) * e; up += (_seat.y - floor - up) * e; sz = (_seat.z - my.lz) * e; }
+    player.benchSeat = k > 0.35 ? _seat.seat : 0;
     if (dt > 0) player.tight = (player.tight || 0) + ((shaftFouls(my.lx, my.lz, player.facing - h, floor, player.gunCarried) ? 1 : 0) - (player.tight || 0)) * Math.min(1, dt * 7);   // (the carried spear: player.js spearDir)
     position.set(my.lx + (my.ex || 0) + sx, floor + up, my.lz + (my.ez || 0) + sz).applyEuler(boat.group.rotation).add(boat.group.position);
     velocity.set(my.vx * c + my.vz * s, 0, -my.vx * s + my.vz * c);
@@ -578,13 +604,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (seat === 'helm') {   // the steering hand on the tiller (as player.js does for the helmsman), the rudder as the boat's own
         const model = boat.debug && boat.debug.model, tobj = model && model.tiller ? model.tiller : null, wh = model && model.helmWheel && model.helmWheel.obj;
         e.rud += ((mode === 'guest' ? cur.rud : applied.rudder) - e.rud) * Math.min(1, dt * 6); o.rudder = e.rud;
-        root.position.y = wh ? WHEEL_ROOT_Y : -0.42;   // a ship: standing at her wheel (helmseats.js), both hands on it
+        root.position.x = wh ? 0 : model?.helmAt || 0; root.position.y = wh ? WHEEL_ROOT_Y : -0.42;   // a ship: standing at her wheel (helmseats.js), both hands on it
         if (wh) { o.kind = 'wheel'; o.wheelL = o.wheelL || new THREE.Vector3(); o.wheelR = o.wheelR || new THREE.Vector3(); wheelGrips(model, o.wheelL, o.wheelR); o.tiller = null; }
         else if (tobj) {
-          e.side = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : e.side;
+          { const dx = boat.debug.model.tiller.position.x - cap.position.x; e.side = dx > 0.06 ? 1 : dx < -0.06 ? -1 : e.side; }   // (as player.js animateHelm)
           tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
         } else o.tiller = null;
-        o.tillerSide = e.side; o.tillerLean = HELMSEAT.tillerLean;
+        o.tillerSide = e.side; o.tillerLean = tillerLean(model);
       }
     } else {
       const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);   // (the bigger decks reach 12 m forward)
@@ -596,12 +622,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       e.yr += ((dt > 0 ? wrapPi(e.f - of) / dt : 0) - e.yr) * Math.min(1, dt * 8);
       root.position.set(e.x, deckY(e.z, e.x), e.z); root.rotation.set(0, e.f, 0);
       o.kind = 'stand'; o.speed = e.sp < 0.05 ? 0 : e.sp; o.yawRate = e.yr;
-      const B = DECK && DECK.hulls && DECK.sternBench; o.seat = 0;   // a friend standing still at the stern bench sits on it, as crewMove does for you
+      const B = seatAt(DECK, e.x, e.z); o.seat = 0;   // a friend standing still at a seat sits on it, as crewMove does for you
       if (B) {
-        e.rest = atBench(B, e.x, e.z) && Math.hypot(tx - e.x, tz - e.z) < 0.02 && !(pl && pl.a && pl.a.rs > 0) ? (e.rest || 0) + dt : 0;
-        e.sit = clamp((e.sit || 0) + (e.rest > 2.6 ? dt * 1.7 : -dt * 3.2), 0, 1);
-        if (e.sit > 0) { const q = e.sit * e.sit * (3 - 2 * e.sit); root.position.x += (benchX(B, e.x) - e.x) * q; root.position.z += (B.z + 0.04 - e.z) * q; root.position.y += B.foot * q; if (e.sit > 0.35) o.seat = B.top - deckY(e.z, e.x) - B.foot; }
-      }
+        e.rest = Math.hypot(tx - e.x, tz - e.z) < 0.02 && !(pl && pl.a && pl.a.rs > 0) ? (e.rest || 0) + dt : 0;
+        e.sit = clamp((e.sit || 0) + (e.rest > B.wait + 0.1 ? dt * 1.7 : -dt * 3.2), 0, 1);
+        if (e.sit > 0) { const q = e.sit * e.sit * (3 - 2 * e.sit); seatSpot(DECK, B, e.x, e.z, _seat); root.position.x += (_seat.x - e.x) * q; root.position.z += (_seat.z - e.z) * q; root.position.y += (_seat.y - root.position.y) * q; if (e.sit > 0.35) o.seat = _seat.seat; }
+      } else e.rest = e.sit = 0;
     }
     if (o.kind === 'stand' || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);
     e.drv.update(dt, clock, o);

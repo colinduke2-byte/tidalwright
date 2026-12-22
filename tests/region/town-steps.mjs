@@ -3,12 +3,14 @@
 // The town is built from nothing three times on the game's own ground (as on arrival), one town.update per frame with the
 // ledger's begin() between; town.stats.steps keeps the longest time of each named step. A step's cost is the least of its
 // three longest times (another process can stall any one run); each must be at most 30 ms. The split must not change what is
-// built: the triangle and vertex counts are the ones before the split (93788 triangles, 267738 vertices in the near mesh).
+// built: the triangle and vertex counts are pinned (175121 triangles, 497817 vertices in the near mesh since the yards, the dressing, the trees
+// and the lamplight; the pin before that, 93788 and 267738, was already stale: the ground had changed under it).
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
 const C = await collect(), W = C.W;
 const { createTown } = await import('../../town.js');
 const { frameBudget } = await import('../../lod.js');
+const { buildCharacter } = await import('../../character.js');
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : stub()), apply: () => stub() });
@@ -16,6 +18,7 @@ const state = new Proxy({ g: { found: {}, time: 400, day: 1 }, hour: () => 11, a
 const player = { mode: 'walk', position: new THREE.Vector3() };
 const make = () => createTown({ scene: new THREE.Scene(), world: W, state, player, boat: { position: new THREE.Vector3(), heading: 0 }, camera: new THREE.PerspectiveCamera(), cam: null, net: null, get: () => null });
 const q = make().computeLayout().spots.quayRoot; player.position.set(q.x, 0, q.z);   // on the quay
+for (let i = 0; i < 3; i++) buildCharacter({});   // (as in the game, where the player's own rig is long built when the town comes: the first ones made are three times as slow)
 const least = {};
 let parts = null, frames = 0;
 for (let run = 0; run < 3; run++) {
@@ -26,9 +29,9 @@ for (let run = 0; run < 3; run++) {
   parts = T.parts; frames = n;
 }
 const top = Object.entries(least).sort((a, b) => b[1] - a[1]);
-ok('street:quay' in least && 'mesh:solid' in least && 'done' in least, 'the build has its split steps (street:quay, mesh:solid) and finishes', top.length);
+ok(['street:quay', 'mesh:solid', 'folk:finish', 'done'].every((k) => k in least), 'the build has its split steps (street:quay, mesh:solid, folk:finish) and finishes', top.length);
 ok(top[0][1] <= 30, 'no build step over 30 ms (least of three runs)', top.slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
-ok(parts.tris === 93788 && parts.mesh.geometry.attributes.position.count === 267738, 'the same town as before the split',
+ok(parts.tris === 175121 && parts.mesh.geometry.attributes.position.count === 497817, 'the same town as pinned',
   { tris: parts.tris, verts: parts.mesh.geometry.attributes.position.count });
 console.log(`${fails ? 'FAIL' : 'ALL PASS'} (${frames} updates in the last run)`);
 process.exit(fails ? 1 : 0);

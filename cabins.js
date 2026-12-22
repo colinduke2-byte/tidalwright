@@ -38,7 +38,7 @@
 //     chest (schooner) or a tall ice room with a heavy door (three-master). Without the part the run is the saloon's settee.
 //   on deck (ship.js calls galley.js buildDeckFittings): a kettle grill on the stern rail of every keelboat, and a smoker on the
 //     port side deck of the schooner and the three-master. E near the grill, the smoker, the livewell and the ice chest tells what
-//     it is. Up to six lamps (LAMPS) light the cabin at night: the galley, the tank, the ice room, the heater, the bunk, the hanging lamp.
+//     it is. Up to seven lamps (LAMPS) light the cabin at night: the galley, the tank, the ice room, the heater, the bunk, the hanging lamp.
 //
 // How it fits in. On deck the player is in mode 'crew' (crew.js walks them on the deck in boat space). Below, the mode
 // stays 'crew' (so the bag, the map and co-op seats keep working) and player.indoors is true: this module takes over
@@ -217,7 +217,7 @@ export const cabinSpec = (tier) => SPECS[tier] || null;
 // One shader for the whole cabin: MeshBasicMaterial with vertex colours, its own light (daylight through the openings,
 // the lamps, a little occlusion low down) and the wood, cloth and paint patterns by code. Positions are taken into boat
 // space, so a pattern stays put on a part that swings (the lamp).
-const LAMPS = 6;                            // lamps the cabin's shader lights (the galley, the tank, the ice room, the stove, the reading lamp, the hanging lamp)
+const LAMPS = 7;                            // lamps the cabin's shader lights (the galley, the tank, the ice room, the stove, the reading lamp, the hanging lamp, the bulkhead lamps; each boat has some of them)
 const U = {
   uBoatInv: { value: new THREE.Matrix4() },
   uDayCol: { value: new THREE.Color(0.8, 0.82, 0.84) },
@@ -235,10 +235,16 @@ const U = {
   uSunB: { value: new THREE.Vector4(0, 1, 0, 0) },        // the sun (the moon at night) in boat space, kept steep; w: its strength
   uSunCol: { value: new THREE.Color(1, 0.93, 0.8) },
   uTime: { value: 0 },
+  // What the walls and deckhead throw back: after dark the lamps' own light, by day what comes in at a row of house windows. Warm, so no corner goes black.
+  uFill: { value: new THREE.Color(0, 0, 0) },
+  // A row of windows down both house sides (plan.light.win): uWin = (x of the glass, y of its middle, half height, on), uWinZ[i] = (z0, z1)
+  uWin: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uWinZ: { value: Array.from({ length: 3 }, () => new THREE.Vector2(0, 0)) },
 };
+const FILL = { lamps: 0.32, windows: 0.36, wood: [1, 0.9, 0.76] };   // the share of the lamps' power, and of the daylight at the windows, that comes back off the wood
 const OPENS = 4;
 const CABIN_GLSL = `
-  uniform vec3 uDayCol; uniform vec4 uLampP[6]; uniform vec3 uLampC[6]; uniform vec2 uSole; uniform float uLampOn;
+  uniform vec3 uDayCol; uniform vec4 uLampP[7]; uniform vec3 uLampC[7]; uniform vec3 uFill; uniform vec4 uWin; uniform vec2 uWinZ[3]; uniform vec2 uSole; uniform float uLampOn;
   uniform vec4 uOpA[4]; uniform vec4 uOpB[4]; uniform vec4 uSunB; uniform vec3 uSunCol;
   varying vec3 vCP; varying vec3 vCN; varying float vCode;
   float cH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -294,6 +300,7 @@ const CABIN_GLSL = `
   vec3 cabinLight(vec3 p, vec3 n) {
     // what reaches every corner (low: the corners stay dark), more high up and on faces turned up
     vec3 L = uDayCol * (0.26 + 0.1 * n.y + 0.16 * smoothstep(uSole.x, uSole.y, p.y));
+    L += uFill * (0.8 + 0.2 * n.y);
     vec3 sun = vec3(0.0); float sn = max(dot(n, uSunB.xyz), 0.0);
     for (int i = 0; i < 4; i++) {
       vec4 A = uOpA[i], O = uOpB[i];
@@ -307,8 +314,14 @@ const CABIN_GLSL = `
         sun += O.w * room * smoothstep(-0.015, 0.025, min(e.x, e.y)) * step(p.y, O.x);
       }
     }
+    if (uWin.w > 0.0 && abs(uSunB.x) > 0.02) {   // the sun in at the windows on its side, on the berth, the table and the sole
+      vec3 q = p + uSunB.xyz * ((sign(uSunB.x) * uWin.x - p.x) / uSunB.x);
+      float e = uWin.z - abs(q.y - uWin.y), w = -1.0;
+      for (int i = 0; i < 3; i++) w = max(w, min(q.z - uWinZ[i].x, uWinZ[i].y - q.z));
+      sun += uWin.w * smoothstep(-0.012, 0.02, min(e, w)) * step(abs(p.x), uWin.x - 0.01);
+    }
     L += uSunCol * uSunB.w * sun * sn * 2.4;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
       vec3 d = uLampP[i].xyz - p; float d2 = dot(d, d);
       L += uLampC[i] * max(0.35 + 0.65 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (0.06 + d2 * 2.4);
     }
@@ -874,6 +887,14 @@ export function buildInterior(tier, up = {}) {
     B.tag('cabin-rug'); B.box(0.5, 0.006, zf - 0.5 - (za + 0.5), COL.rug, -0.02, sole + 0.003, (za + zf) / 2, 0, 0, 0, RUG);
     B.tag('cabin-grabrails');
     for (const sx of [1, -1]) { const x = 0.52, z0 = za + 0.75, z1 = zf - 0.3; B.rod(V(sx * x, yc - 0.06, z0), V(sx * x, yc - 0.06, z1), 0.014, 0.014, COL.wood, 6, true); for (const z of [z0 + 0.05, (z0 + z1) / 2, z1 - 0.05]) B.box(0.026, 0.055, 0.035, COL.wood, sx * x, yc - 0.03, z, 0, 0, 0, PANEL); }
+    B.tag('cabin-sconces');   // a brass oil lamp on the after bulkhead each side of the door; the shader lights the pair as one, between them
+    for (const sx of [1, -1]) {
+      const x = sx * 0.73, y = yseat + 0.55, z = zb + 0.085;
+      B.box(0.05, 0.13, 0.012, COL.wood, x, y - 0.03, zb + 0.004); B.rod(V(x, y - 0.06, zb), V(x, y - 0.075, z), 0.008, 0.008, COL.brass, 5, true);
+      B.geo(new THREE.CylinderGeometry(0.034, 0.022, 0.045, 10), COL.brass, B.at(x, y - 0.055, z), METAL); B.geo(new THREE.SphereGeometry(0.03, 8, 6), COL.glowLamp, B.at(x, y, z, 0, 0, 0, 0.8, 1.25, 0.8), GLOW);
+      B.geo(new THREE.ConeGeometry(0.04, 0.03, 10, 1, true), COL.brass, B.at(x, y + 0.075, z), METAL); B.rod(V(x, y + 0.085, zb), V(x, y + 0.085, z), 0.004, 0.004, COL.brass, 4);
+    }
+    lamps.push({ local: V(0, yseat + 0.5, za + 0.42), col: new THREE.Color('#ffbe6e'), power: 0.15, flicker: 0.6 });
     B.tag('cabin-boots');   // a pair of sea boots at the foot of the bunk, by the door
     for (const s2 of [0, 1]) { const x = 0.5 + s2 * 0.15, z = za + 0.17 + s2 * 0.02; B.geo(new THREE.CylinderGeometry(0.052, 0.045, 0.26, 10), COL.oilskin, B.at(x, sole + 0.15, z)); B.geo(new THREE.SphereGeometry(0.055, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), COL.oilskin, B.at(x, sole + 0.02, z + 0.06, 0, 0, 0, 0.9, 1.1, 1.6)); B.box(0.1, 0.02, 0.2, COL.iron, x, sole + 0.012, z + 0.045); }
     B.tag('cabin-things');   // two cushions on the settee, a mug on the table
@@ -1114,7 +1135,7 @@ export function buildInterior(tier, up = {}) {
     room: S.room || 'cuddy',
     spots: [],
     lamps, clock,
-    light: { hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
+    light: { win: wins ? { x: xWall(WY, (za + zr) / 2), y: WY, h: WH, zs: wins } : null, hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
     rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? (F.part ? [{ name: F.name, z0: zf, z1: F.part.z, seen: true }, { name: F.part.name, z0: F.part.z, z1: zx, seen: true }] : [{ name: F.name, z0: zf, z1: zx, seen: true }]) : []),
     door, zx,
     cuts: {
@@ -1561,7 +1582,8 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     const tx = Math.atan2(-_v.z, -_v.y), tz = Math.atan2(_v.x, -_v.y);   // rotation about x and z that hangs the lamp plumb
     swing.vx += ((tx - swing.x) * 30 - swing.vx * 2.2) * dt; swing.x += swing.vx * dt;
     swing.vz += ((tz - swing.z) * 30 - swing.vz * 2.2) * dt; swing.z += swing.vz * dt;
-    const lit = U.uLampOn.value;
+    const lit = U.uLampOn.value, W = P.light.win, dw = W ? FILL.windows : 0, D = U.uDayCol.value, Fl = U.uFill.value.setRGB(D.r * dw * FILL.wood[0], D.g * dw * FILL.wood[1], D.b * dw * FILL.wood[2]);
+    U.uWin.value.set(W ? W.x : 0, W ? W.y : 0, W ? W.h : 0, W ? 0.8 : 0); if (W) for (let i = 0; i < 3; i++) { const z = W.zs[i]; U.uWinZ.value[i].set(z ? z[0] : 0, z ? z[1] : -1); }
     for (let i = 0; i < LAMPS; i++) {
       const L = P.lamps[i];
       if (!L) { U.uLampP.value[i].set(0, -99, 0, 0); U.uLampC.value[i].setRGB(0, 0, 0); continue; }
@@ -1570,7 +1592,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       U.uLampP.value[i].set(_w.x, _w.y, _w.z, 1);
       const f = 1 + 0.06 * L.flicker * (Math.sin(clockT * 13.1 + i) * 0.5 + Math.sin(clockT * 7.3 + i * 2.1) * 0.5) * (L.stove ? 1.6 : 1);
       const k = L.power * f * (L.stove ? 1 : lit) * (L.stove ? 1 : 1);
-      U.uLampC.value[i].copy(L.col).multiplyScalar(k);
+      U.uLampC.value[i].copy(L.col).multiplyScalar(k); Fl.r += L.col.r * k * FILL.lamps; Fl.g += L.col.g * k * FILL.lamps * 0.95; Fl.b += L.col.b * k * FILL.lamps * 0.9;
     }
   }
 

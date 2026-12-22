@@ -3,7 +3,8 @@
 // shore just inside the mouth): a stone quay out to water a boat can lie in, a street along the shore, twelve houses of dark tarred
 // timber and red ochre boards under turf and slate, the hall with its fire, the smokehouse, the boat shed and its slip, three fish
 // racks of drying cod, a net yard, a tar pot and a lookout cairn toward the mouth. Fourteen people (people.js) live there, each with
-// a day of their own, barks and talk. Original to Tidewright: no real town is copied.
+// a day of their own, barks and talk. Original to Tidewright: no real town is copied. The street's walls, drain and lanterns, the green
+// before the hall, the tall drying frame, the beach boats, the hay and the house fronts are in town-parts.js, on the same plan.
 //
 // Built only from global kits (shore.js, character.js, folk-acts.js, bark-rules.js, lod.js, boatkit.js, islands/common.js) and the
 // package's own plan: nothing home-bound (tests/region/north-town.mjs checks).
@@ -28,16 +29,18 @@
 //                        coldwater.js reads TOWN.fires: the hall's fire and the smokehouse door are warm-up places.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
-import { mulberry } from '../../islands/common.js';
+import { mulberry, N } from '../../islands/common.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
-import { folkActs } from '../../folk-acts.js';
+import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
+import { createDays, createNotice, withMeal, severity, newLife, live, actOf, pose, watchFor, LIFE } from '../coral/folk-life.js';
 import { kitWarm } from '../../boatkit.js';
 import { fjordPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
-import { PEOPLE } from './people.js';
+import { PEOPLE, KEEPER } from './people.js';
 import { createLights, LIGHT } from './lights.js';
+import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
 
 export const TUNE = {
   walk: 1.2,        // m/s, a townsperson's walking pace (an old person: 0.8 of it)
@@ -64,9 +67,9 @@ const LAYOUT = {
     { id: 'h3', ds: -36, c: 42, w: 5.6, dp: 7.4, paint: 'pale', roof: 'slate', kind: 'gable' }, { id: 'h4', ds: 18, c: 42, w: 6.8, dp: 5.6, paint: 'ochre', roof: 'slate', kind: 'two' },
     { id: 'h5', ds: 38, c: 42, w: 7.4, dp: 5.6, paint: 'tar', roof: 'turf', kind: 'cabin' }, { id: 'h6', ds: 58, c: 41, w: 5.6, dp: 7.2, paint: 'ochre', roof: 'turf', kind: 'gable' },
     { id: 'h7', ds: 80, c: 43, w: 10.6, dp: 5.8, paint: 'ochre', roof: 'turf', kind: 'long' },
-    { id: 'h8', ds: -66, c: 72, w: 6.8, dp: 5.4, paint: 'tar', roof: 'slate', kind: 'two' }, { id: 'h9', ds: -46, c: 70, w: 6.6, dp: 5.0, paint: 'ochre', roof: 'turf', kind: 'cabin' },
-    { id: 'h10', ds: 10, c: 71, w: 5.8, dp: 7.6, paint: 'tar', roof: 'slate', kind: 'gable' }, { id: 'h11', ds: 30, c: 72, w: 6.8, dp: 5.2, paint: 'pale', roof: 'turf', kind: 'cabin' },
-    { id: 'h12', ds: 70, c: 70, w: 10.2, dp: 5.6, paint: 'ochre', roof: 'turf', kind: 'long' },
+    { id: 'h8', ds: -66, c: 72, w: 6.8, dp: 5.4, paint: 'tar', roof: 'slate', kind: 'two' }, { id: 'h9', ds: -46, c: 70, w: 6.6, dp: 5.0, paint: 'ochre', roof: 'turf', kind: 'cabin', lift: 2.1 },
+    { id: 'h10', ds: 10, c: 71, w: 5.8, dp: 7.6, paint: 'tar', roof: 'slate', kind: 'gable', lift: 2.1 }, { id: 'h11', ds: 30, c: 72, w: 6.8, dp: 5.2, paint: 'pale', roof: 'turf', kind: 'cabin' },
+    { id: 'h12', ds: 70, c: 70, w: 10.2, dp: 5.6, paint: 'ochre', roof: 'turf', kind: 'long', lift: 2.1 },
   ],
   hall: { ds: -8, c: 53, w: 18, dp: 10 }, yard: { ds: -8, c: 38 },
   quay: { ds: 0, root: 14, len: 30, w: 6 }, stall: { ds: 12, c: 20, r: 3.5 },
@@ -88,11 +91,11 @@ const KIND = { cabin: { wallH: 2.5, doorU: 0.6 }, gable: { wallH: 2.6, doorU: 0 
 /** The stall (S-07), in its own frame (u along the counter, v toward the water; the keeper stands at v -1.2): posts [u, v], the counter's
  *  v and length, barrels and crates behind it [u, v, r]. */
 const STALL = { posts: [[-1.75, 0.35], [1.75, 0.35], [-1.75, -2.0], [1.75, -2.0]], counterV: -0.35, counterW: 3.0, barrels: [[-1.3, -2.7, 0.36], [1.35, -2.6, 0.42]] };
+/** A house's wall height: its kind's, and in the back row a cellar of dressed stone under it (lift, m: the door leads into that), so the row stands over the one in front. */
+const wallOf = (h) => KIND[h.kind].wallH + (h.lift || 0);
 const riseOf = (h) => (h.kind === 'gable' ? 2.6 : h.kind === 'long' ? 2.3 : h.roof === 'turf' ? 1.95 : 2.3);
+const FOOT = { step: 5, lift: 0.045 };   // how a thin footpath is laid (town-parts.js path)
 const rect = (x0, z0, x1, z1, y) => ({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y });
-/** local (u along the building's width, v toward its front) -> [x, z] */
-const loc = (x, z, ry) => { const fx = Math.sin(ry), fz = Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry); return (u, v) => [x + rx * u + fx * v, z + rz * u + fz * v]; };
-const P2 = (a) => ({ x: a[0], z: a[1] });
 /**
  * An oriented rectangle as axis-aligned walk strips (world.js walk lists hold only those): strips `step` m wide in x, each the part of
  * the rectangle that the whole strip lies under, so no strip reaches past the rectangle's edge.
@@ -171,7 +174,7 @@ function makePlan(I) {
   for (const h of LAYOUT.houses) {
     const ry = faceAt(h.ds) + 0.05 * Math.sin(h.ds * 0.37), B = building(h, ry), P = loc(B.x, B.z, ry);
     const doorU = KIND[h.kind].doorU, door = P2(P(doorU, h.dp / 2 + 1.1));
-    plan.houses.push({ id: h.id, ...B, door, doorU, paint: h.paint, roof: h.roof, kind: h.kind, ds: h.ds });
+    plan.houses.push({ id: h.id, ...B, door, doorU, paint: h.paint, roof: h.roof, kind: h.kind, ds: h.ds, lift: h.lift || 0 });
     plan.boxes.push({ x: B.x, z: B.z, hw: h.w / 2 + 0.1, hd: h.dp / 2 + 0.1, rot: ry });
     place(`home:${h.id}`, door, ry + Math.PI, { ps: h.ds, spur: [door] });
   }
@@ -179,7 +182,7 @@ function makePlan(I) {
   // Its walls are four boxes with the doorway left open, so you can walk in and stand by the fire.
   {
     const L = LAYOUT.hall, ry = faceAt(L.ds), B = building(L, ry), P = loc(B.x, B.z, ry), t = 0.4, gap = 2.4;
-    plan.hall = { ...B, door: P2(P(0, L.dp / 2 + 0.3)), hearth: { x: B.x, z: B.z }, gap, t };
+    plan.hall = { ...B, porch: { u: 1.65, v: L.dp / 2 + 1.75 }, door: P2(P(0, L.dp / 2 + 0.3)), hearth: { x: B.x, z: B.z }, gap, t };
     const wall = (u, v, hw, hd) => { const [x, z] = P(u, v); plan.boxes.push({ x, z, hw, hd, rot: ry }); };
     wall(0, -L.dp / 2 + t / 2, L.w / 2, t / 2);                                         // the back wall
     for (const s of [-1, 1]) wall(s * (L.w / 2 - t / 2), 0, t / 2, L.dp / 2);           // the ends
@@ -274,18 +277,32 @@ function makePlan(I) {
   }
   // the worn paths: the street, a spur to every door, the quay to the yard and the hall, and out to the shed, the racks, the nets, the tar pot, the lookout
   plan.paths = [];
-  { const P = []; for (let ds = -100; ds <= 120; ds += 5) P.push(pathAt(ds)); plan.paths.push({ pts: P, w: 2.8 }); }
-  for (const h of plan.houses) plan.paths.push({ pts: [pathAt(h.ds + h.doorU * 0.3), h.door], w: 1.2 });
-  for (const S of plan.sheds) { const P = loc(S.x, S.z, S.ry); plan.paths.push({ pts: [P2(P(0, S.dp / 2 + 0.4)), P2(P(0, S.dp / 2 + 4))], w: 0.9 }); }
-  plan.paths.push({ pts: [pt(0, 15), pt(-1, 24), pt(LAYOUT.yard.ds, LAYOUT.yard.c), plan.hall.door], w: 2.2 });
-  plan.paths.push({ pts: [pathAt(-27), pt(-27, 18), pt(-30, 9)], w: 1.6 });
-  plan.paths.push({ pts: [pathAt(LAYOUT.smokehouse.ds), plan.smokehouse.door], w: 1.2 });
-  plan.paths.push({ pts: [pathAt(62), pt(62, 25), pt(55, 25)], w: 1.4 });
-  plan.paths.push({ pts: [pathAt(88), pt(88, 20)], w: 1.2 });
-  plan.paths.push({ pts: [pathAt(-50), pt(-50, 19)], w: 1.0 });
-  plan.paths.push({ pts: [pathAt(-78), pt(-78, 22), pt(-78, 15)], w: 1.0 });
-  plan.paths.push({ pts: [pathAt(-64), pt(-64, 11)], w: 1.4 }, { pts: [pathAt(114), pt(114, 11)], w: 1.4 });
+  { const P = []; for (let ds = -100; ds <= 120; ds += 5) P.push(pathAt(ds)); plan.paths.push({ pts: P, w: 3.0, look: { mid: COL.gravel, lift: 0.095, step: 5.5 } }); }
+  // (each spur starts at the street's edge, not its middle, and what crosses lies a little higher or lower, so no two lie in one plane)
+  const up = (ds) => pt(ds, TUNE.street + 1.2), down = (ds) => pt(ds, TUNE.street - 1.2), spur = (...pts) => plan.paths.push({ pts: pts.slice(0, -1), w: pts.at(-1) });
+  for (const h of plan.houses) spur(up(h.ds + h.doorU * 0.3), h.door, 1.2);
+  for (const S of plan.sheds) { const P = loc(S.x, S.z, S.ry); spur(P2(P(0, S.dp / 2 + 0.4)), P2(P(0, S.dp / 2 + 4)), 0.9); }
+  spur(pt(-1, 23.6), down(-3.4), 2.4); spur(up(-5), pt(-5.6, 33.2), 2.4);                       // the quay to the green ...
+  { const HP = loc(plan.hall.x, plan.hall.z, plan.hall.ry); spur(P2(HP(-0.6, 9.9)), plan.hall.door, 2.2); }   // ... and the green to the hall's door
+  spur(down(-26.8), pt(-26.6, 18), pt(-25.5, 9.5), 1.6);   // (down beside the boat shed, not through its wall)
+  spur(down(LAYOUT.smokehouse.ds), plan.smokehouse.door, 1.2);
+  spur(down(62), pt(62, 25), pt(55, 25), 1.4);
+  spur(down(88), pt(88, 20), 1.2);
+  spur(down(-50), pt(-50, 19), 1.0);
+  spur(down(-78), pt(-78, 22), pt(-78, 15), 1.0);
+  spur(down(-64), pt(-64, 11), 1.4); spur(down(114), pt(114, 11), 1.4);
+  // the way round behind the front houses, past the back row's doors and the gardens; the waterfront, from the shed by the smokehouse to
+  // the nets; and thin footpaths on from both ends of the street to the ends of the shelf
+  const trail = (list, w, look) => plan.paths.push({ pts: list.map(([ds, c]) => pt(ds, c)), w, look });
+  trail([[-66, 62], [-46, 61], [-24, 62.5], [10, 62.5], [30, 63], [50, 62], [70, 61.5], [90, 58], [97, 44], [100, 31.2]], 1.1, FOOT);
+  trail([[-54.5, 61.6], [-55.5, 71], [-56, 80], [-66, 83.5]], 0.8, FOOT); trail([[22, 62.8], [21.5, 71], [22, 79], [10, 84.5]], 0.8, FOOT);   // (up between the back row's houses, clear of their corners)
+  trail([[84, 60], [80, 76], [70, 83.5]], 0.8, FOOT);
+  trail([[22, 79], [23, 95], [21, 105]], 0.8, FOOT);   // up to the sheepfold and the hay
+  trail([[-1.6, 41.6], [1.6, 41.5]], 0.9, FOOT);   // the green to the well
+  trail([[-24, 9], [-14, 13.5], [-5, 15.5]], 1.1, FOOT); trail([[8, 14.5], [22, 11.5], [36, 7.5], [53, 7], [70, 8.5], [84, 11], [96, 20], [100, 28.8]], 1.1, FOOT);
+  trail([[-100, 30], [-130, 25], [-165, 30], [-205, 24], [-245, 27]], 0.9, FOOT); trail([[120, 30], [150, 34], [185, 27], [225, 31], [255, 26]], 0.9, FOOT);
   plan.yardR = 7;
+  planStreet(plan);
   plan.centre = pt(LAYOUT.yard.ds, LAYOUT.yard.c);
   plan.facing = faceAt(0);
   for (const p of Object.values(plan.places)) p.route = routeBetween(plan, 'yard', p.id);   // from the yard (the tests walk these)
@@ -324,18 +341,9 @@ export const TOWN = (() => {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the models (all into the island's merged props mesh, vertex colours, shore.js mats().solid)
 // ---------------------------------------------------------------------------------------------------------------------------------
-const C = S.C;
-const COL = {
-  ochre: C('#8a3a28'), ochreD: C('#6e2c1f'), tar: C('#2f2a26'), tarD: C('#241f1c'), pale: C('#c8bfa8'), paleD: C('#a89e86'),
-  trim: C('#e6e0d2'), glass: C('#1e2a30'), door: C('#3b2e26'), turf: C('#56633a'), turfD: C('#46512f'), turfDry: C('#7a7046'),
-  slate: C('#47505a'), slateD: C('#3a4249'), board: C('#2a2420'), stone: C('#6c6e6c'), stoneD: C('#555856'), stoneL: C('#858784'),
-  wet: C('#3a3d3a'), weed: C('#3d3a25'), iron: C('#2a2c2e'), wood: C('#6a5440'), woodD: C('#4a3a2c'), woodL: C('#8a7258'),
-  fish: C('#b8ae98'), fishD: C('#8e8470'), mud: C('#5e5546'), mudEdge: C('#55603a'), birch: C('#cfc6b2'), canvas: C('#d9cfb8'), silver: C('#d6dde2'), lamp: C('#e8c27a'), ember: C('#c4542a'), ash: C('#3a3532'), rope: C('#b8a47a'), net: C('#5a5a4e'), flag: C('#6a6458'),
-};
 const PAINT = { ochre: [COL.ochre, COL.ochreD], tar: [COL.tar, COL.tarD], pale: [COL.pale, COL.paleD] };
 const ROOF = { turf: [COL.turf, COL.turfD, 0.34], slate: [COL.slate, COL.slateD, 0.12] };
 const { box, mat: M4 } = S;
-const post = (b, x, y0, z, y1, r = 0.1, col = COL.woodD) => b.add(S.unitCyl5, M4(x, y0, z, 0, 0, 0, r, y1 - y0, r), col);
 // a closed triangular prism: a unit gable (x -0.5..0.5, y 0..1, z -0.5..0.5, the ridge along x at the top)
 const PRISM = (() => {
   const v = [[-0.5, 0, -0.5], [-0.5, 0, 0.5], [-0.5, 1, 0], [0.5, 0, -0.5], [0.5, 0, 0.5], [0.5, 1, 0]];
@@ -372,8 +380,8 @@ function windows(b, P, ry, list, y0) {   // list: [u, v, face yaw offset, y over
 }
 /** A house's windows as windows() draws them: [u, v, yaw offset, y over the floor] (S-05: each kind its own; the lights light the same). */
 export function houseWindows(h) {
-  const W = h.w / 2, D = h.dp / 2;
-  const F = (u, y) => [u, D + 0.05, 0, y], B = (u, y) => [u, -D - 0.05, Math.PI, y], R = (v, y) => [W + 0.05, v, Math.PI / 2, y], L = (v, y) => [-W - 0.05, v, -Math.PI / 2, y];
+  const W = h.w / 2, D = h.dp / 2, up = h.lift || 0;
+  const F = (u, y) => [u, D + 0.05, 0, y + up], B = (u, y) => [u, -D - 0.05, Math.PI, y + up], R = (v, y) => [W + 0.05, v, Math.PI / 2, y + up], L = (v, y) => [-W - 0.05, v, -Math.PI / 2, y + up];
   if (h.kind === 'gable') return [F(-1.6, 1.35), F(1.6, 1.35), F(0, 3.4), B(0, 1.35), R(-1.6, 1.35), R(1.7, 1.35), L(-1.6, 1.35), L(1.7, 1.35)];
   if (h.kind === 'long') return [F(-4.2, 1.15), F(-0.6, 1.15), F(1.8, 1.15), F(4.1, 1.15), B(-2.6, 1.15), B(2.6, 1.15), L(0, 1.15)];
   if (h.kind === 'two') return [F(-1.6, 3.5), F(1.6, 3.5), B(-1.6, 3.5), B(1.6, 3.5), B(0.2, 1.4), R(0, 3.5), L(0, 3.5)];
@@ -381,12 +389,12 @@ export function houseWindows(h) {
 }
 /** Where a house's chimney stands: { u, v } in its frame, and its top over the floor. */
 export function chimneyOf(h) {
-  const wallH = KIND[h.kind].wallH, rise = riseOf(h);
+  const wallH = wallOf(h), rise = riseOf(h);
   const [u, v] = h.kind === 'gable' ? [0, -h.dp / 2 + 1.4] : h.kind === 'long' ? [1.6, -0.3] : h.kind === 'two' ? [-h.w / 2 + 1.2, -0.3] : [h.w / 2 - 1.3, -0.4];
-  return { u, v, top: wallH + rise * 1.15 };
+  return { u, v, top: wallH + rise * 1.12 + 0.5 };
 }
 function house(b, h, H) {
-  const P = loc(h.x, h.z, h.ry), [wc, wd] = PAINT[h.paint], floor = floorOf(h, H), K = KIND[h.kind], wallH = K.wallH, rise = riseOf(h), W = h.w / 2, D = h.dp / 2;
+  const P = loc(h.x, h.z, h.ry), [wc, wd] = PAINT[h.paint], floor = floorOf(h, H), wallH = wallOf(h), rise = riseOf(h), W = h.w / 2, D = h.dp / 2;
   // a stone footing under the sill, on the ground at each corner
   const low = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [x, z] = P(u * W, v * D); return H(x, z); }));
   box(b, h.x, (low - 0.3 + floor) / 2, h.z, h.w + 0.3, floor - low + 0.3, h.dp + 0.3, (v) => (v.y < floor - 0.25 ? COL.stoneD : COL.stone), h.ry, 0, 0, { jitter: 0.1 });
@@ -399,14 +407,16 @@ function house(b, h, H) {
     { const [x, z] = P(-1.6, D + 0.07); box(b, x, floor + 1.0, z, 1.8, 2.0, 0.1, COL.woodD, h.ry); box(b, x, floor + 2.05, z, 2.0, 0.14, 0.16, COL.board, h.ry);
       for (const s of [-1, 1]) { const [bx, bz] = P(-1.6 + s * 0.45, D + 0.13); box(b, bx, floor + 1.0, bz, 0.1, 1.9, 0.04, COL.wood, h.ry, 0, s * 0.42); } }
   } else {
-    box(b, h.x, floor + wallH / 2, h.z, h.w, wallH, h.dp, (v) => (v.y < floor + 0.4 ? wd : wc), h.ry, 0, 0, { jitter: 0.07 });   // board walls
-    for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = P(u * (W + 0.03), v * (D + 0.03)); box(b, x, floor + wallH / 2, z, 0.16, wallH, 0.16, COL.trim, h.ry); }   // white corner boards
+    const y0 = floor + (h.lift || 0), hB = floor + wallH - y0;
+    if (h.lift) { box(b, h.x, floor + h.lift / 2, h.z, h.w + 0.12, h.lift, h.dp + 0.12, (v) => (v.y < floor + 0.5 ? COL.stoneD : COL.stone), h.ry, 0, 0, { jitter: 0.12 }); box(b, h.x, y0 + 0.02, h.z, h.w + 0.22, 0.12, h.dp + 0.22, COL.board, h.ry); }   // the cellar, a belt course over it
+    box(b, h.x, y0 + hB / 2, h.z, h.w, hB, h.dp, (v) => (v.y < y0 + 0.4 ? wd : wc), h.ry, 0, 0, { jitter: 0.07 });   // board walls
+    for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = P(u * (W + 0.03), v * (D + 0.03)); box(b, x, y0 + hB / 2, z, 0.16, hB, 0.16, COL.trim, h.ry); }   // white corner boards
   }
-  { const [x, z] = P(h.doorU, D + 0.04); box(b, x, floor + 0.95, z, 1.0, 1.9, 0.1, COL.door, h.ry); box(b, x, floor + 1.95, z, 1.2, 0.12, 0.14, COL.trim, h.ry); }
+  { const [x, z] = P(h.doorU, D + (h.lift ? 0.1 : 0.04)); box(b, x, floor + 0.95, z, 1.0, 1.9, 0.1, COL.door, h.ry); box(b, x, floor + 1.95, z, 1.2, 0.12, 0.14, COL.trim, h.ry); }
   windows(b, P, h.ry, houseWindows(h), floor);
   if (h.kind === 'gable') pitched(b, h.x, floor + wallH, h.z, h.ry + Math.PI / 2, h.dp, h.w, rise, h.roof, wc, { eave: 0.4 });
   else pitched(b, h.x, floor + wallH, h.z, h.ry, h.w, h.dp, rise, h.roof, wc, { eave: h.kind === 'long' ? 0.6 : 0.45 });
-  { const c = chimneyOf(h), [x, z] = P(c.u, c.v); box(b, x, floor + wallH + rise * 0.7, z, 0.7, rise * 0.9, 0.7, COL.stoneD, h.ry, 0, 0, { jitter: 0.1 }); box(b, x, floor + c.top - 0.02, z, 0.82, 0.08, 0.82, COL.stone, h.ry); }
+  { const c = chimneyOf(h), [x, z] = P(c.u, c.v); { const y0 = floor + wallH + rise * 0.4, y1 = floor + c.top; box(b, x, (y0 + y1) / 2, z, 0.76, y1 - y0, 0.76, COL.stone, h.ry, 0, 0, { jitter: 0.16 }); } box(b, x, floor + c.top - 0.02, z, 0.94, 0.12, 0.94, COL.stoneL, h.ry); }
   if (h.kind === 'long') {   // a porch of boards over the door
     const [x, z] = P(h.doorU, D + 0.55); box(b, x, floor + 2.0, z, 1.7, 0.08, 1.1, COL.board, h.ry, -0.25);
     for (const s of [-1, 1]) { const [px, pz] = P(h.doorU + s * 0.75, D + 1.0); post(b, px, H(px, pz) - 0.1, pz, floor + 1.95, 0.06, COL.woodD); }
@@ -450,35 +460,61 @@ function garden(b, G, H) {
   for (const [a, c] of [[[-W, -D], [W, -D]], [[-W, -D], [-W, D]], [[W, -D], [W, D]], [[-W, D], [-g, D]], [[g, D], [W, D]]]) { rail(a[0], a[1], c[0], c[1]); posts(a[0], a[1], c[0], c[1]); }
   for (let v = -D + 0.9; v < D - 0.6; v += 0.95) { const [x, z] = P(0, v); box(b, x, y + 0.08, z, G.w - 1.4, 0.26, 0.5, (q) => (q.y > y + 0.2 ? COL.turf : COL.ash), G.ry, 0, 0, { jitter: 0.2 }); }
 }
-/** A worn path along points: a bare middle and grassy, half-worn edges, laid on the ground (three ribbons into the merged mesh). */
-function path(b, pts, w, H) {
-  const pos = [[], [], []], lay = (k, a, bb, c) => { const n = (bb[0] - a[0]) * (c[2] - a[2]) - (bb[2] - a[2]) * (c[0] - a[0]); pos[k].push(...a, ...(n < 0 ? [...bb, ...c] : [...c, ...bb])); };
-  const at = (x, z) => [x, H(x, z) + 0.06, z];
-  for (let i = 1; i < pts.length; i++) {
-    const A = pts[i - 1], B = pts[i], L = Math.hypot(B.x - A.x, B.z - A.z); if (L < 0.05) continue;
-    const n = Math.max(1, Math.ceil(L / 3)), nx = -(B.z - A.z) / L, nz = (B.x - A.x) / L;
-    for (let k = 0; k < n; k++) {
-      const t0 = k / n, t1 = (k + 1) / n + (k === n - 1 ? 0 : 0.0), x0 = A.x + (B.x - A.x) * t0, z0 = A.z + (B.z - A.z) * t0, x1 = A.x + (B.x - A.x) * t1, z1 = A.z + (B.z - A.z) * t1;
-      for (const [band, o0, o1] of [[0, -w * 0.3, w * 0.3], [1, w * 0.3, w * 0.5], [2, -w * 0.5, -w * 0.3]]) {
-        const p00 = at(x0 + nx * o0, z0 + nz * o0), p01 = at(x0 + nx * o1, z0 + nz * o1), p10 = at(x1 + nx * o0, z1 + nz * o0), p11 = at(x1 + nx * o1, z1 + nz * o1);
-        lay(band, p00, p10, p11); lay(band, p00, p11, p01);
-      }
-    }
-  }
-  const cols = [COL.mud, COL.mudEdge, COL.mudEdge];
-  for (let k = 0; k < 3; k++) if (pos[k].length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos[k], 3)); b.add(g, null, cols[k], { jitter: 0.16 }); g.dispose(); }
-}
 /** A flat patch of flagstones on the ground: rows of slabs, each its own shade (the quay's root and the stall's ground). */
 function flags(b, cx, cz, ry, hu, hv, H, rng) {
   const P = loc(cx, cz, ry), pos = [], cols = [];
   for (let u = -hu; u < hu - 0.1; u += 1.3) for (let v = -hv; v < hv - 0.1; v += 1.1) {
     const o = (Math.round(v / 1.1) % 2) * 0.35, c = (rng() < 0.5 ? COL.stone : COL.stoneL).clone().multiplyScalar(0.8 + rng() * 0.22);
-    const q = [[u + o, v], [u + o + 1.22, v], [u + o + 1.22, v + 1.02], [u + o, v + 1.02]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.07, z]; });
+    const q = [[u + o, v], [u + o + 1.22, v], [u + o + 1.22, v + 1.02], [u + o, v + 1.02]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.12, z]; });
     const up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0;   // the normal's y of 0 1 2
     for (const i of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos.push(...q[i]); cols.push(c); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   let i = 0; b.add(g, null, () => cols[i++]); g.dispose();
+}
+/** The hall's roofs over its 3 m walls (heights over the wall's top), stepped as the old timber halls were: turf on the lower slopes, a
+ *  raised middle with a row of small windows, a steep shingled roof on that with carved horns at its ends, and over the hearth a louvred
+ *  turret under a spire, where the smoke gets out. Its ridge stands 3 m over any house's, so it is what you make out first from the water. */
+export const HALL = { in: 2.5, aisle: 1.5, nave: 2.85, ridge: 6.0, louvre: 7.0, spire: 9.8, high: [-6.4, -3.2, 0, 3.2, 6.4], high0: 2.2 };
+const PYR = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.5, 0);   // an open four-sided spire, 1 m square and 1 m tall
+const TRAP = (() => {   // a closed trapezoid prism: x -0.5..0.5, y 0..1, z -0.5..0.5 below and -0.25..0.25 above
+  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().translate(0, 0.5, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.5) p.setZ(i, p.getZ(i) * 0.5); return g;
+})();
+function hallRoof(b, L, P, y) {
+  const w = L.w, d = L.dp / 2, K = HALL, nw = w - 1.4;
+  // open to the ridge inside: the lower gable ends, the shelf of roof past the raised middle's ends, and a lining of boards under every slope
+  for (const u of [-1, 1]) { const [x, z] = P(u * (w / 2 - 0.1), 0), [sx, sz] = P(u * (w / 2 - 0.38), 0); b.add(TRAP, M4(x, y, z, 0, L.ry, 0, 0.2, K.aisle + 0.02, L.dp), COL.tar); box(b, sx, y + K.aisle + 0.05, sz, 0.8, 0.1, K.in * 2 + 0.2, COL.shingleD, L.ry); }
+  { const Q = new Quads(), at = (u, v, h) => { const [x, z] = P(u, v); return [x, y + h - 0.03, z]; };
+    for (const s of [-1, 1]) for (const [hw, v0, h0, v1, h1] of [[w / 2, d, 0, K.in, K.aisle], [nw / 2, K.in, K.nave, 0, K.ridge]]) Q.quad(at(-hw, s * v0, h0), at(hw, s * v0, h0), at(hw, s * v1, h1), at(-hw, s * v1, h1), [0, -1, 0], COL.woodD, COL.woodD, COL.board, COL.board);
+    Q.flush(b); }
+  { const run = d - K.in, eave = 0.6, ang = Math.atan2(K.aisle, run), len = Math.hypot(run + eave, K.aisle * (run + eave) / run), v = (d + eave + K.in) / 2, cy = y + K.aisle * (1 - (run + eave) / (2 * run)) + 0.17;
+    for (const s of [-1, 1]) { const [x, z] = P(0, s * v); box(b, x, cy, z, w + 0.5, 0.34, len + 0.1, COL.turf, L.ry, s * ang, 0, { jitter: 0.14 });
+      const [ex, ez] = P(0, s * (d + eave - 0.05)); box(b, ex, y - K.aisle * eave / run + 0.2, ez, w + 0.45, 0.16, 0.16, COL.woodD, L.ry);
+      for (const u of [-1, 1]) { const [bx, bz] = P(u * (w / 2 + 0.26), s * v); box(b, bx, cy + 0.12, bz, 0.08, 0.26, len + 0.3, COL.board, L.ry, s * ang); } } }
+  for (const s of [-1, 1]) { const [x, z] = P(0, s * (K.in - 0.08)), [ex, ez] = P(s * (nw / 2 - 0.08), 0), m = y + (K.aisle + K.nave) / 2, h = K.nave - K.aisle + 0.06; box(b, x, m, z, nw, h, 0.16, COL.tar, L.ry, 0, 0, { jitter: 0.08 }); box(b, ex, m, ez, 0.16, h, K.in * 2, COL.tar, L.ry); }   // the raised middle's walls
+  for (const u of K.high) { const [x, z] = P(u, K.in + 0.04); box(b, x, y + K.high0, z, 0.8, 0.72, 0.1, COL.trim, L.ry); const [gx, gz] = P(u, K.in + 0.07); box(b, gx, y + K.high0, gz, 0.6, 0.52, 0.1, COL.glass, L.ry); }
+  { const rise = K.ridge - K.nave, eave = 0.5, ang = Math.atan2(rise, K.in), len = Math.hypot(K.in + eave, rise * (K.in + eave) / K.in), cy = y + K.nave + rise * (1 - (K.in + eave) / (2 * K.in));
+    for (const u of [-1, 1]) { const [x, z] = P(u * (nw / 2 - 0.1), 0); b.add(PRISM, M4(x, y + K.nave, z, 0, L.ry, 0, 0.2, rise, K.in * 2), COL.tar); }
+    for (const s of [-1, 1]) {
+      const [x, z] = P(0, s * (K.in + eave) / 2); box(b, x, cy + 0.08, z, nw + 0.6, 0.16, len, COL.shingle, L.ry, s * ang, 0, { jitter: 0.1 });
+      for (let k = 1; k < 4; k++) { const t = k / 4, [cx, cz] = P(0, s * ((K.in + eave) * t + 0.1)); box(b, cx, y + K.ridge - rise * (K.in + eave) / K.in * t + 0.21, cz, nw + 0.62, 0.05, 0.12, COL.shingleD, L.ry, s * ang); }   // the courses of shingle
+      for (const u of [-1, 1]) { const [bx, bz] = P(u * (nw / 2 + 0.32), s * (K.in + eave) / 2 - s * 0.1); box(b, bx, cy + 0.16, bz, 0.1, 0.3, len + 0.2, COL.woodL, L.ry, s * ang); }
+    }
+    for (const u of [-1, 1]) for (const [o, h, a, l] of [[0.1, 0.45, 0.25, 1.0], [0.5, 1.2, 0.75, 0.75], [1.02, 1.42, 1.65, 0.5]]) {   // the horns: carved heads that rear up off both ends of the ridge
+      const [x, z] = P(u * (nw / 2 + 0.2 + o), 0); box(b, x, y + K.ridge + h, z, 0.2, l, 0.16, COL.woodL, L.ry, 0, -u * a); }
+  }
+  { const [x, z] = [L.x, L.z], y0 = y + K.ridge - 0.7;   // the turret: louvred on all sides, a skirt of shingle, the spire and its iron vane
+    box(b, x, (y0 + y + K.louvre + 0.55) / 2, z, 1.5, y + K.louvre + 0.55 - y0, 1.5, COL.tarD, L.ry);
+    for (let k = 0; k < 4; k++) box(b, x, y + K.louvre - 0.42 + k * 0.27, z, 1.72, 0.07, 1.72, COL.woodL, L.ry);
+    box(b, x, y + K.louvre + 0.5, z, 2.3, 0.1, 2.3, COL.shingleD, L.ry);   // (the spire's underside)
+    b.add(PYR, M4(x, y + K.louvre + 0.55, z, 0, L.ry, 0, 2.3, K.spire - K.louvre - 0.5, 2.3), COL.shingle, { jitter: 0.1 });
+    box(b, x, y + K.spire + 0.35, z, 0.05, 1.0, 0.05, COL.iron, L.ry); { const [vx, vz] = P(0.24, 0); box(b, vx, y + K.spire + 0.62, vz, 0.62, 0.24, 0.03, COL.lamp, L.ry); }
+  }
+  { // the porch: a small gable over the way in, on two carved posts
+    const o = L.porch, yb = y - 0.55, depth = o.v - 3.7;
+    for (const s of [-1, 1]) { const [px, pz] = P(s * o.u, o.v); box(b, px, y - 1.85, pz, 0.2, 2.7, 0.2, COL.woodL, L.ry); const [rx, rz] = P(s * (o.u + 0.25) / 2, 3.7 + depth / 2 + 0.15); box(b, rx, yb + 0.82, rz, 2.3, 0.14, depth + 0.5, COL.shingle, L.ry, 0, -s * 0.72, { jitter: 0.1 }); }
+    const [gx, gz] = P(0, o.v); box(b, gx, yb - 0.02, gz, o.u * 2 + 0.3, 0.2, 0.18, COL.woodD, L.ry); box(b, gx, yb + 0.72, gz, 0.16, 1.4, 0.14, COL.woodL, L.ry);
+  }
 }
 function hall(b, L, H) {
   const P = loc(L.x, L.z, L.ry), floor = floorOf(L, H) - 0.25, wallH = 3.0, t = L.t;
@@ -490,7 +526,7 @@ function hall(b, L, H) {
   { const [x, z] = P(0, L.dp / 2 - t / 2); box(b, x, floor + wallH - 0.4, z, L.gap, 0.8, t, COL.tar, L.ry); }              // over the doorway
   for (const s of [-1, 1]) { const [x, z] = P(s * (L.gap / 2 + 0.12), L.dp / 2 + 0.05); box(b, x, floor + (wallH - 0.8) / 2, z, 0.22, wallH - 0.8, 0.22, COL.woodL, L.ry); }   // carved door posts
   windows(b, P, L.ry, [[-6, L.dp / 2 + 0.05, 0], [-3.4, L.dp / 2 + 0.05, 0], [3.4, L.dp / 2 + 0.05, 0], [6, L.dp / 2 + 0.05, 0]], floor);
-  pitched(b, L.x, floor + wallH, L.z, L.ry, L.w, L.dp, 3.2, 'turf', COL.tar, { eave: 0.6 });
+  hallRoof(b, L, P, floor + wallH);
   // inside: the hearth (a ring of stones round the embers), benches along three walls, a long table
   const y = floor + 0.1;
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, [x, z] = [L.x + Math.sin(a) * 0.95, L.z + Math.cos(a) * 0.95]; b.add(S.unitIco, M4(x, y + 0.12, z, a, a, 0, 0.3, 0.24, 0.28), i % 2 ? COL.stone : COL.stoneD); }
@@ -498,16 +534,21 @@ function hall(b, L, H) {
   for (const [u, v] of [[-0.25, 0.1], [0.2, -0.15]]) { box(b, L.x + u, y + 0.25, L.z + v, 0.9, 0.14, 0.14, COL.woodD, u * 3); }   // logs on the fire
   for (const s of [-1, 1]) { const [x, z] = P(s * (L.w / 2 - 0.9), 0); box(b, x, y + 0.45, z, 0.5, 0.1, L.dp - 2, COL.woodL, L.ry); for (const v of [-2.8, 0, 2.8]) { const [px, pz] = P(s * (L.w / 2 - 0.9), v); box(b, px, y + 0.2, pz, 0.4, 0.4, 0.12, COL.woodD, L.ry); } }
   { const [x, z] = P(0, -L.dp / 2 + 0.9); box(b, x, y + 0.45, z, L.w - 3, 0.1, 0.5, COL.woodL, L.ry); }
-  // S-03: tie beams across under the roof, two oil lamps hung from them, and a louvred smoke hole on the ridge over the hearth
+  // S-03: tie beams across under the roof, two oil lamps hung from them (the smoke goes up through the louvred turret, hallRoof)
   for (const u of [-5.4, -1.8, 1.8, 5.4]) { const [x, z] = P(u, 0); box(b, x, floor + wallH - 0.1, z, 0.22, 0.24, L.dp - 0.2, COL.woodD, L.ry); }
   for (const u of [-5.4, 5.4]) { const [x, z] = P(u, 0); box(b, x, floor + wallH - 0.6, z, 0.02, 0.8, 0.02, COL.iron, L.ry); box(b, x, floor + wallH - 1.12, z, 0.24, 0.3, 0.24, COL.lamp, L.ry); box(b, x, floor + wallH - 0.94, z, 0.3, 0.06, 0.3, COL.iron, L.ry); }
-  { box(b, L.x, floor + wallH + 3.2 + 0.25, L.z, 1.4, 0.4, 1.0, COL.board, L.ry); box(b, L.x, floor + wallH + 3.2 + 0.5, L.z, 1.7, 0.08, 1.3, COL.tarD, L.ry); }
+  { const [x, z] = P(0, L.dp / 2 + 0.45); box(b, x, floor - 0.42, z, L.gap + 0.7, 0.64, 0.6, COL.stone, L.ry, 0, 0, { jitter: 0.06 }); }   // the step up to the door (hallWalk: its top 0.1 under the floor beam)
   // oars on the back wall, a barrel of ale by the door
   for (const u of [-3.2, -2.9, 2.9, 3.2]) { const [x, z] = P(u, -L.dp / 2 + 0.45); box(b, x, floor + 1.9, z, 0.08, 2.6, 0.05, COL.woodL, L.ry, 0, u > 0 ? 0.25 : -0.25); }
   { const [x, z] = P(-L.gap / 2 - 1.1, L.dp / 2 - 1.0); b.add(S.unitCyl, M4(x, y, z, 0, 0, 0, 0.32, 0.8, 0.32), COL.board); }
 }
+/** The hall's floorboards and its door step as walk strips (22 December 2026: there were none, so everybody in the hall stood a foot deep in the boards). */
+export function hallWalk(L, H) {
+  const P = loc(L.x, L.z, L.ry), top = floorOf(L, H) - 0.14, [fx, fz] = P(0, 0.2), [sx, sz] = P(0, L.dp / 2 + 0.05);   // (hall(): the boards' top, 0.11 over its floor)
+  return [...walkStrips(fx, fz, L.ry, L.w / 2 - 0.2, L.dp / 2, top, 0.3), ...walkStrips(sx, sz, L.ry, L.gap / 2 + 0.35, 0.7, top - 0.21, 0.3)];
+}
 /** Where the hall's lamps hang and its hearth burns (the lights draw them). */
-function hallLights(L, H) { const P = loc(L.x, L.z, L.ry), floor = floorOf(L, H) - 0.25, wallH = 3.0; return { floor, lamps: [-5.4, 5.4].map((u) => { const [x, z] = P(u, 0); return { x, y: floor + wallH - 1.12, z }; }), hearthY: floor + 0.18, smokeY: floor + wallH + 3.2 + 0.6 }; }
+function hallLights(L, H) { const P = loc(L.x, L.z, L.ry), floor = floorOf(L, H) - 0.25, wallH = 3.0; return { floor, lamps: [-5.4, 5.4].map((u) => { const [x, z] = P(u, 0); return { x, y: floor + wallH - 1.12, z }; }), hearthY: floor + 0.18, smokeY: floor + wallH + HALL.louvre }; }
 function smokehouse(b, Sm, H) {
   const P = loc(Sm.x, Sm.z, Sm.ry), floor = floorOf(Sm, H) - 0.2, wallH = 2.1;
   box(b, Sm.x, floor - 0.15, Sm.z, Sm.w + 0.3, 0.6, Sm.dp + 0.3, COL.stoneD, Sm.ry, 0, 0, { jitter: 0.1 });
@@ -533,10 +574,18 @@ function shed(b, D, H) {
   { const [x, z] = P(0, -D.dp / 2); box(b, x, floor + wallH / 2, z, D.w, wallH, 0.25, COL.tar, D.ry, 0, 0, { jitter: 0.08 }); }
   for (const s of [-1, 1]) { const [x, z] = P(s * (D.w / 2 - 0.1), D.dp / 2); post(b, x, floor - 0.3, z, floor + wallH, 0.14, COL.woodD); }
   pitched(b, D.x, floor + wallH, D.z, D.ry + Math.PI / 2, D.dp, D.w, 2.6, 'slate', COL.tar, { eave: 0.4 });
+  for (const s of [-1, 1]) {   // its long sides: battens over the boards, two small windows, a pair of oars on pegs
+    for (const v of [-4.6, -1.5, 1.6, 4.7]) { const [x, z] = P(s * (D.w / 2 + 0.14), v); box(b, x, floor + wallH / 2, z, 0.08, wallH, 0.2, COL.woodD, D.ry); }
+    windows(b, P, D.ry, [-3.1, 3.2].map((v) => [s * (D.w / 2 + 0.12), v, s * Math.PI / 2, 2.0]), floor);
+    for (const k of [0, 1]) { const [x, z] = P(s * (D.w / 2 + 0.24), 0.1); box(b, x, floor + 2.45 + k * 0.22, z, 0.05, 0.08, 4.6, COL.woodL, D.ry, 0.03 - k * 0.05); }
+  }
+  for (const v of [-1, 1]) { const [x, z] = P(0, v * (D.dp / 2 - 0.12)); b.add(PRISM, M4(x, floor + wallH - 0.06, z, 0, D.ry + Math.PI / 2, 0, 0.26, 2.62, D.w), COL.tar); }   // the gables, closed on the inside too
   hull(b, D.x, floor + 0.7, D.z, D.ry, 8.4);
   // the slip: timbers laid across the beach from the shed's mouth down into the water
   const s = D.slip, Q = loc(s.x, s.z, s.ry);
   for (let v = -9; v <= 8; v += 1.1) { const [x, z] = Q(0, v); const g = H(x, z); box(b, x, Math.max(g, -1.2) + 0.06, z, 2.6, 0.14, 0.24, COL.woodD, s.ry, 0, 0, { jitter: 0.1 }); }
+  for (const u of [-0.75, 0.75]) for (const [v0, v1] of [[-9, -0.5], [-0.5, 8]]) {   // the two greased ways the keel's cradle runs on, down over the timbers
+    const [x0, z0] = Q(u, v0), [x1, z1] = Q(u, v1), y0 = Math.max(H(x0, z0), -1.2) + 0.2, y1 = Math.max(H(x1, z1), -1.2) + 0.2, L = Math.hypot(v1 - v0, y1 - y0); box(b, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0.18, 0.16, L, COL.woodL, s.ry, -Math.atan2(y1 - y0, v1 - v0)); }
   { const [x, z] = Q(1.8, 3); box(b, x, H(x, z) + 0.3, z, 0.5, 0.6, 0.5, COL.woodL, s.ry + 0.4); }   // a crate of rivets
 }
 function quay(b, Q, H, rng) {
@@ -600,13 +649,15 @@ function quayPosts(Q) {
 }
 function rack(b, R, H) {   // A-frame poles every 3 m, two rails, cod hung in pairs over them, heads down
   const P = loc(R.x, R.z, R.ry), y = H(R.x, R.z), half = R.len / 2;
-  for (let u = -half; u <= half + 0.01; u += 3) for (const s of [-1, 1]) { const [x, z] = P(u, s * 0.6); b.add(S.unitCyl5, M4(x, y - 0.2, z, s * 0.22, R.ry, 0, 0.07, 3.0, 0.07), COL.woodD); }
+  for (let u = -half; u <= half + 0.01; u += 3) for (const s of [-1, 1]) { const [x, z] = P(u + s * 0.06, s * 0.28); box(b, x, y + 1.25, z, 0.11, 2.96, 0.11, COL.woodD, R.ry, -s * 0.235); }   // each pair leans in and crosses over the upper rail
   for (const hgt of [1.55, 2.45]) { const [x, z] = P(0, 0); box(b, x, y + hgt, z, R.len + 0.6, 0.08, 0.08, COL.wood, R.ry); }
   const rng = mulberry(Math.round(R.x * 7 + R.z * 13));
+  const fish = [];
   for (const hgt of [1.55, 2.45]) for (let u = -half + 0.3; u < half - 0.2; u += 0.32) {
     if (rng() < 0.12) continue;
-    for (const s of [-1, 1]) { const [x, z] = P(u, s * 0.09); box(b, x, y + hgt - 0.38, z, 0.13, 0.66, 0.05, rng() < 0.5 ? COL.fish : COL.fishD, R.ry, s * 0.12, (rng() - 0.5) * 0.15, { jitter: 0.12 }); }
+    for (const s of [-1, 1]) { const [x, z] = P(u, s * 0.07); fish.push({ x, y: y + hgt, z, ry: R.ry, w: 0.085 + rng() * 0.03, len: 0.68, lean: s * 0.08, sway: (rng() - 0.5) * 0.1, col: rng() < 0.5 ? COL.fish : COL.fishD }); }
   }
+  hungFish(b, fish);
 }
 function netYard(b, N, H) {   // three poles and a rail, two nets hung to dry: a see-through mesh of cords that sags between the poles (S-05)
   const P = loc(N.x, N.z, N.ry), y = H(N.x, N.z);
@@ -614,8 +665,10 @@ function netYard(b, N, H) {   // three poles and a rail, two nets hung to dry: a
   { const [x, z] = P(0, 0); box(b, x, y + 2.35, z, 8.4, 0.06, 0.06, COL.wood, N.ry); }
   for (const u0 of [-2, 2]) {
     const sag = (u) => 0.25 * (1 - ((u - u0) / 1.9) ** 2), lo = y + 0.35;
-    for (let k = 0; k <= 16; k++) { const u = u0 - 1.85 + k * 3.7 / 16, [x, z] = P(u, 0.05 + (k % 2) * 0.03), hi = y + 2.3 - sag(u) * 0.3; box(b, x, (lo + hi) / 2 - sag(u) * 0.2, z, 0.015, hi - lo - sag(u) * 0.4, 0.015, COL.net, N.ry); }
-    for (let r = 0; r <= 9; r++) { const hgt = y + 0.4 + r * 0.2, [x, z] = P(u0, 0.06); box(b, x, hgt - sag(u0) * (r / 9) * 0.4, z, 3.7, 0.015, 0.015, COL.net, N.ry, 0, 0, { jitter: 0.1 }); }
+    const list = [], at = (u, v, hgt) => { const [x, z] = P(u, v); return [x, hgt, z]; };
+    for (let k = 0; k <= 16; k++) { const u = u0 - 1.85 + k * 3.7 / 16, v = 0.05 + (k % 2) * 0.03; list.push([at(u, v, lo), at(u, v, y + 2.3 - sag(u) * 0.5), 0.011]); }
+    for (let r = 0; r <= 9; r++) { const h0 = y + 0.4 + r * 0.2, d = 0.25 * (r / 9) * 0.5; for (const s of [-1, 1]) list.push([at(u0 + s * 1.85, 0.06, h0), at(u0, 0.06, h0 - d), 0.011]); }   // (each row dips in the middle)
+    cords(b, list, [Math.sin(N.ry), 0, Math.cos(N.ry)], COL.net);
     { const [x, z] = P(u0, 0.06); box(b, x, y + 2.28, z, 3.8, 0.06, 0.05, COL.rope, N.ry); }   // the head rope
   }
   for (let i = 0; i < 7; i++) { const [x, z] = P(-3.5 + i * 1.1, 0.12); b.add(S.unitIco, M4(x, y + 0.35 + (i % 2) * 0.1, z, i, i, 0, 0.12, 0.12, 0.12), COL.flag); }   // the floats
@@ -724,25 +777,51 @@ function gear(b, G, H, rng) {
     { const [x, z] = P(0, 0.85); b.add(S.unitCyl, M4(x, y, z, 0, 0, 0, 0.36, 0.5, 0.36), COL.woodD); }
   }
 }
-function beachBoat(b, x, y, z, ry) {   // a small rowing boat drawn up on the beach, keel up
-  const P = loc(x, z, ry);
-  box(b, x, y + 0.35, z, 1.3, 0.5, 4.2, COL.tar, ry, 0, 0, { jitter: 0.06 });
-  for (const e of [-1, 1]) { const [sx, sz] = P(0, e * 2.25); box(b, sx, y + 0.42, sz, 0.5, 0.42, 0.6, COL.tar, ry, e * 0.3); }
-  box(b, x, y + 0.63, z, 0.12, 0.08, 4.4, COL.woodL, ry);
-}
 const floorOf = (o, H) => { const P = loc(o.x, o.z, o.ry); let m = -1e9; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) { const [x, z] = P(u * o.w / 2, v * o.dp / 2); m = Math.max(m, H(x, z)); } return m + 0.35; };
 export { floorOf };
 
 let LAST_H = null;   // { plan, H }: the ground the town was last built on (dressTown), for its lights
 /** The island build's hook (fjordland.js build): Ravenhithe into K (a shore.js beginIsland record). Yields through K.pace. */
+/** The rough grazing behind the town: from the last gardens and hay racks to the wall's foot, and out along the shelf past both ends of the street. */
+const GRAZE = { from: 116, to: 226, ends: 124, along: 268, tufts: 250, stones: 18 };
+const GRASS = [[S.C('#5f6a3c'), S.C('#b3a964')], [S.C('#6e7442'), S.C('#c6b978')], [S.C('#59683f'), S.C('#94985a')]];   // (foot and tip: the kit's tussock and two neighbours)
+/** Tussocks in drifts, thicker toward the wall, and stones that have rolled down off it lying near its foot; none on a worn path or in a wall. All in the
+ *  town's own mesh (no draw call), low, and nothing that stops a walker. */
+function* graze(b, plan, H, seed, tick) {
+  const rnd = mulberry(seed), g = GRAZE, col = new THREE.Color(), geo = new THREE.BufferGeometry(), segs = [], at = [];
+  const solid = [...plan.boxes.map((q) => ({ x: q.x, z: q.z, r: Math.hypot(q.hw, q.hd) + 0.8 })), ...plan.obstacles.map((o) => ({ x: o.x, z: o.z, r: o.r + 0.8 }))];
+  for (const p of plan.paths) for (let i = 1; i < p.pts.length; i++) segs.push([p.pts[i - 1], p.pts[i], p.w / 2 + 0.7]);
+  let tufts = 0, stones = 0;
+  for (let i = 0; i < 5000 && (tufts < g.tufts || stones < g.stones); i++) {
+    if ((i & 15) === 15) yield* tick();
+    const ds = (rnd() * 2 - 1) * g.along, c = Math.abs(ds) > g.ends ? 20 + rnd() * (g.to - 20) : g.from + rnd() * (g.to - g.from), { x, z } = plan.pt(ds, c), kind = rnd(), up = (c - g.from) / (g.to - g.from);
+    if (rnd() > Math.max(0, Math.min(1, (N(x * 0.028 + 4.1, z * 0.028 - 2.3) + 0.05) * 2.2)) * (0.4 + 0.6 * Math.max(0, up))) continue;
+    if (solid.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r) || segs.some(([p, q, w]) => segD(x, z, p, q) < w)) continue;
+    const y = H(x, z); if (y == null) continue;
+    if (up > 0.62 && kind < 0.35 && stones < g.stones) {
+      const r = 0.22 + rnd() * rnd() * 0.5; stones++; at.push({ x, z, stone: true });
+      b.add(S.unitIco, S.mat(x, y + r * 0.15, z, rnd() * 0.6, rnd() * 6.3, rnd() * 0.6, r * 1.25, r * 0.7, r), col.set('#7b7f84').multiplyScalar(0.8 + rnd() * 0.25).clone()); continue;
+    }
+    if (tufts >= g.tufts) continue;
+    tufts++; at.push({ x, z });
+    const [c0, c1] = GRASS[(rnd() * 3) | 0], h = 0.42 + rnd() * 0.42, v = [], n = 6, a0 = rnd() * 6.3;
+    for (let k = 0; k < n; k++) {   // blades that lean out all round from one foot, no two alike
+      const a = a0 + (k + rnd() * 0.7) * 6.283 / n, s = Math.sin(a), q = Math.cos(a), w = 0.075 + rnd() * 0.04, o = 0.04 + rnd() * 0.08, l = h * (0.7 + rnd() * 0.5), out = o + l * (0.35 + rnd() * 0.4);
+      v.push(x + s * o + q * w, y - 0.05, z + q * o - s * w, x + s * o - q * w, y - 0.05, z + q * o + s * w, x + s * out, y + l, z + q * out);
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.add(geo, null, (p, k) => (k === 2 ? c1 : c0), { double: true });
+  }
+  geo.dispose(); return at;
+}
+
 export function* dressTown(K, I) {
   const plan = townPlan(I); if (!plan) return null;
   const H = K.H, b = K.builder, pace = K.pace, rng = mulberry((I.seed || 1) * 271 + 5);
   const tick = function* () { if (pace.due()) { yield 'town'; pace.resume(); } };
   LAST_H = { plan, H };   // the lights (installTown) stand on the same ground
   // the worn ground first: the paths, the yard in front of the hall, the flagstones at the quay's root round the stall
-  for (const p of plan.paths) { path(b, p.pts, p.w, H); yield* tick(); }
-  path(b, [plan.pt(LAYOUT.yard.ds - 6, LAYOUT.yard.c), plan.pt(LAYOUT.yard.ds + 6, LAYOUT.yard.c)], 2 * plan.yardR - 4, H);
+  for (const p of plan.paths) { path(b, p.pts, p.w, H, p.look); yield* tick(); }
+  { const c = plan.pt(LAYOUT.yard.ds, LAYOUT.yard.c); flags(b, c.x, c.z, plan.hall.ry, 6.4, 5.2, H, rng); }
   { const c = plan.pt(6, 19); flags(b, c.x, c.z, plan.faceAt(6), 12, 5, H, rng); }
   yield* tick();
   for (const h of plan.houses) { house(b, h, H); yield* tick(); }
@@ -760,11 +839,12 @@ export function* dressTown(K, I) {
   for (const G of plan.gear) gear(b, G, H, rng);
   derrick(b, plan.derrick, plan.quay.y);
   for (const L of plan.lanterns) if (L.post) lanternPost(b, L.x, L.on === 'quay' ? plan.quay.y : H(L.x, L.z), L.z, L.yaw); else if (L.on === 'wall') lanternBody(b, L.x, floorOf(plan.hall, H) - 0.25 + L.h, L.z);
-  for (const [ds, c, a] of [[-14, 3, 0.4], [-20, 4, -0.3], [100, 4, 0.2]]) { const p = plan.pt(ds, c); beachBoat(b, p.x, H(p.x, p.z), p.z, plan.faceAt(ds) + Math.PI / 2 + a); K.obstacles.push({ x: p.x, z: p.z, r: 1.4 }); }
   yield* tick();
+  yield* dressStreet(b, plan, H, rng, tick);   // the street's walls, drain and slabs, the green, the drying frame, the boats, what stands by the houses
+  K.anchors.graze = yield* graze(b, plan, H, (I.seed || 1) * 1471 + 19, tick);
   // the walk, the walls, the posts, the quay as a dock (docking.js shoreDockSpec reads the berth)
   const Q = plan.quay;
-  K.walk.push(...plan.walk); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
+  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H)); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
   K.docks.push({ x: Q.end.x - Q.dx * Q.head / 2, z: Q.end.z - Q.dz * Q.head / 2, y: Q.y, heading: Q.ry, berth: { x0: Q.root.x, z0: Q.root.z, dx: Q.dx, dz: Q.dz, len: Q.len, w: Q.w, head: Q.head, headW: Q.w, y: Q.y - 0.06 } });
   K.anchors.ravenhithe = { centre: plan.centre, quay: { ...Q.end }, hall: { x: plan.hall.x, z: plan.hall.z }, shed: { ...plan.shed.door }, stall: { ...plan.stall } };
   K.landmarks.push({ name: 'Ravenhithe', x: plan.centre.x, y: H(plan.centre.x, plan.centre.z), z: plan.centre.z });
@@ -779,7 +859,7 @@ export function* dressTown(K, I) {
  */
 export function lightSpec(plan, H) {
   const owners = [], windows = [], lamps = [], far = [], smoke = [];
-  const seedOf = (id) => { let k = 7; for (const ch of id) k = (k * 31 + ch.charCodeAt(0)) % 9973; return (k % 100) / 100; };
+  const seedOf = (id) => { let k = 7; for (const ch of id) k = (k * 733 + ch.charCodeAt(0) * 421) % 9973; return (k % 100) / 100; };   // (spread over 0..1: neighbours go to bed at different hours)
   const glassAt = (P, ry, [u, v, off, wy = 1.35], floor, owner) => {
     const [gx, gz] = P(u * 1.004, v * 1.006), yaw = ry + off;
     windows.push({ x: gx + Math.sin(yaw) * 0.064, y: floor + wy, z: gz + Math.cos(yaw) * 0.064, yaw, w: 0.7, h: 0.8, owner });
@@ -787,13 +867,15 @@ export function lightSpec(plan, H) {
   for (const h of plan.houses) {
     const o = owners.push({ kind: 'house', id: h.id, seed: seedOf(h.id) }) - 1, P = loc(h.x, h.z, h.ry), floor = floorOf(h, H);
     for (const w of houseWindows(h)) glassAt(P, h.ry, w, floor, o);
-    const [fx, fz] = P(0, h.dp / 2 + 0.4); far.push({ x: fx, y: floor + (h.kind === 'two' ? 3.5 : 1.5), z: fz, size: h.kind === 'long' ? 3.6 : 2.8, owner: o, near: 0 });
+    const [fx, fz] = P(0, h.dp / 2 + 0.4); far.push({ x: fx, y: floor + (h.kind === 'two' ? 3.5 : 1.5 + h.lift), z: fz, size: h.kind === 'long' ? 3.6 : 2.8, owner: o, near: 0 });
     const c = chimneyOf(h), [cx, cz] = P(c.u, c.v); smoke.push({ x: cx, y: floor + c.top + 0.1, z: cz, k: seedOf(h.id + 's') < 0.7 ? 1 : 0.4 });
   }
   const L = plan.hall, HP = loc(L.x, L.z, L.ry), hl = hallLights(L, H), hallO = owners.push({ kind: 'hall', id: 'hall', seed: 0 }) - 1;
   for (const u of [-6, -3.4, 3.4, 6]) glassAt(HP, L.ry, [u, L.dp / 2 + 0.05, 0], hl.floor, hallO);
   for (const u of [-4.7, 4.7]) { const [x, z] = HP(u, L.dp / 2 + 0.4); far.push({ x, y: hl.floor + 1.4, z, size: 4.2, owner: hallO, near: 0 }); }
   { const [x, z] = HP(0, L.dp / 2 + 0.4); far.push({ x, y: hl.floor + 1.2, z, size: 2.6, owner: hallO, near: 0, col: [1.0, 0.5, 0.2] }); }   // the fire through the open door
+  for (const u of HALL.high) { const [x, z] = HP(u, HALL.in + 0.125); windows.push({ x, y: hl.floor + 3 + HALL.high0, z, yaw: L.ry, w: 0.58, h: 0.5, owner: hallO }); }   // the row of small panes under its upper roof
+  { const [x, z] = HP(0, HALL.in + 0.5); far.push({ x, y: hl.floor + 3 + HALL.high0, z, size: 5.2, owner: hallO, near: 0 }); }
   const lampO = owners.push({ kind: 'lamp', id: 'lamps', seed: 0 }) - 1;
   for (const Ln of plan.lanterns) {
     let x = Ln.x, y, z = Ln.z, flat = null;
@@ -806,7 +888,8 @@ export function lightSpec(plan, H) {
       const [a0, a1, hw] = head ? [S.a0, Q.len, Q.w / 2 - S.cut] : [0, S.a0, Q.w / 2], [cx, cz] = QP(0, (a0 + a1) / 2);
       clip = { x: cx, z: cz, ry: Q.ry, hw: hw - 0.05, hd: (a1 - a0) / 2 - 0.05 };
     }
-    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : 4.2, k: 0.75 });
+    lamps.push({ x, y, z, owner: lampO, flat, clip, r: Ln.on === 'wall' ? 3.6 : Ln.on === 'street' ? 5.2 : 4.2, k: 0.75 });
+    if (Ln.on !== 'wall') far.push({ x, y, z, size: 2.4, owner: lampO, near: 0, col: [0.95, 0.62, 0.3] });   // and from out on the water, all night: the street as a row of lights
   }
   for (const p of hl.lamps) lamps.push({ x: p.x, y: p.y, z: p.z, owner: hallO, flat: hl.floor + 0.1, r: 3.4, k: 0.55 });   // the hall's own lamps
   smoke.push({ x: L.x, y: hl.smokeY, z: L.z, k: 1.3, size: 1.3 });
@@ -820,13 +903,19 @@ export function townFar(I, H) {
   const b = new S.Builder(11);
   const block = (o, wallH, rise, wallCol, roof) => { const f = floorOf(o, H); box(b, o.x, f + wallH / 2 - 0.3, o.z, o.w, wallH + 0.6, o.dp, wallCol, o.ry); b.add(PRISM, M4(o.x, f + wallH, o.z, 0, o.ry, 0, o.w + 0.6, rise, o.dp + 0.8), roof); };
   for (const h of plan.houses) {   // each kind as drawn near (S-05): a gable end to the water is the same block turned under its roof
-    const wallH = KIND[h.kind].wallH, rise = riseOf(h), wallCol = h.kind === 'two' ? COL.stone : PAINT[h.paint][0];
+    const wallH = wallOf(h), rise = riseOf(h), wallCol = PAINT[h.paint][0], low = h.kind === 'two' ? 2.3 : h.lift;
+    if (low) { const f = floorOf(h, H); box(b, h.x, f + low / 2 - 0.3, h.z, h.w + 0.24, low + 0.6, h.dp + 0.24, COL.stone, h.ry); }   // the stone storey under it
     if (h.kind === 'gable') { const f = floorOf(h, H); box(b, h.x, f + wallH / 2 - 0.3, h.z, h.w, wallH + 0.6, h.dp, wallCol, h.ry); b.add(PRISM, M4(h.x, f + wallH, h.z, 0, h.ry + Math.PI / 2, 0, h.dp + 0.6, rise, h.w + 0.8), ROOF[h.roof][0]); }
     else block(h, wallH, rise, wallCol, ROOF[h.roof][0]);
   }
   for (const o of plan.sheds) block(o, 1.75, 1.15, COL.tar, COL.turf);
   for (const N of plan.nausts) block({ ...N, ry: N.ry + Math.PI / 2, w: N.dp, dp: N.w }, 1.2, 1.6, COL.stoneD, COL.turf);
-  block(plan.hall, 3.0, 3.2, COL.tar, COL.turf);
+  { const L = plan.hall, y = floorOf(L, H) - 0.25 + 3, K = HALL;   // the hall in its steps, its turret and spire; the mast before it; the tall drying frame
+    box(b, L.x, y - 1.7, L.z, L.w, 3.6, L.dp, COL.tar, L.ry); b.add(TRAP, M4(L.x, y, L.z, 0, L.ry, 0, L.w + 0.4, K.aisle + 0.1, L.dp + 1), COL.turf);
+    box(b, L.x, y + (K.aisle + K.nave) / 2, L.z, L.w - 1.4, K.nave - K.aisle, K.in * 2, COL.tar, L.ry); b.add(PRISM, M4(L.x, y + K.nave - 0.4, L.z, 0, L.ry, 0, L.w - 0.8, K.ridge - K.nave + 0.5, K.in * 2 + 0.9), COL.shingle);
+    box(b, L.x, y + K.louvre - 0.3, L.z, 1.6, 1.8, 1.6, COL.tarD, L.ry); b.add(PYR, M4(L.x, y + K.louvre + 0.5, L.z, 0, L.ry, 0, 2.3, K.spire - K.louvre - 0.5, 2.3), COL.shingle);
+    const M = plan.mast, my = H(M.x, M.z); box(b, M.x, my + M.h / 2, M.z, 0.24, M.h, 0.24, COL.pale, M.ry);
+    const J = plan.hjell; b.add(PRISM, M4(J.x, H(J.x, J.z) + 1.1, J.z, 0, J.ry, 0, J.len, J.h - 1.1, J.half * 1.7), S.C('#8a8670')); }
   block(plan.smokehouse, 2.1, 1.3, COL.tar, COL.turf);
   block({ ...plan.shed, ry: plan.shed.ry + Math.PI / 2, w: plan.shed.dp, dp: plan.shed.w }, 3.6, 2.6, COL.tar, COL.slate);
   const Q = plan.quay; box(b, Q.mid.x, Q.y - 2, Q.mid.z, Q.w, 4, Q.len, COL.stone, Q.ry);
@@ -893,6 +982,42 @@ export function whereAt(P, h, plan, idx = 0, out = {}) {
   return out;
 }
 
+// The days as they are lived (22 December 2026; ../coral/folk-life.js): whereAt's walks and hours, with a spot of one's own at each place
+// (the hall's back bench, a place round the hearth, the front of the counter), soup in the hall at noon, and the way in out of a storm.
+// whereAt itself stays the plain day.
+const BENCH = ['haskel', 'margit', 'sten', 'arne', 'hild', 'liv', 'jorund', 'tove'], HEARTH = ['ragna', 'brenna', 'solveig', 'eskil', 'ulva', 'kettil'];
+const BENCH_U = [-0.9, 0.9, -2.1, 2.1, -3.3, 3.3, -4.5, 4.5];
+const MEAL = { eskil: [12, 13.75, 'hall', 'listen'], haskel: [11.5, 13.3, 'hall', 'listen'], hild: [12, 13.25, 'hall', 'listen'], liv: [12.4, 13.5, 'hall', 'listen'] };
+const SEASIDE = new Set(['quay', 'quayEnd', 'slip', 'lookout']), BY_WATER = new Set(['quay', 'quayEnd', 'slip']);
+export function townDays(plan, H = null) {
+  if (plan.days && plan.days.H === H) return plan.days;
+  const at = (o) => { const P = loc(o.x, o.z, o.ry); return (u, v) => P2(P(u, v)); };
+  const L = plan.hall, HP = at(L), TP = at(plan.stall), CP = at(plan.lookout), G = plan.green, top = (x, z, up) => (H ? H(x, z) + up : null);
+  const hallTop = H ? floorOf(L, H) - 0.25 + 0.6 : null, lived = Object.create(plan);   // (hall(): the back bench's plank over the floor)
+  lived.routeCache = new Map(); lived.places = { ...plan.places, stallFront: { ps: LAYOUT.stall.ds + 3, spur: [TP(2.9, -2.4), TP(2.7, 1.0), TP(0, 1.0)] } };
+  { const s = plan.places.stall.ps, a = plan.pathAt(s), b = plan.pathAt(s + 3), dx = TP(1, 0).x - TP(0, 0).x, dz = TP(1, 0).z - TP(0, 0).z; if ((b.x - a.x) * dx + (b.z - a.z) * dz < 0) lived.places.stallFront.spur = [TP(-2.9, -2.4), TP(-2.7, 1.0), TP(0, 1.0)]; }   // the side the street comes in on
+  function spot(P, i, id, doing) {
+    const pl = plan.places[id];
+    if (id === 'hall' && doing !== 'knead' && doing !== 'carry') {
+      const k = BENCH.indexOf(P.id);
+      if (k >= 0) { const u = BENCH_U[k], s = Math.sign(u), q = HP(u, -3.3), b = HP(u, -4.08); return { ...q, face: L.ry, via: [HP(s * 2.7, 0.2)], seat: { ...b, yaw: L.ry, top: hallTop } }; }
+      const j = Math.max(0, HEARTH.indexOf(P.id)), a = (j % 2 ? -1 : 1) * (0.5 + 0.6 * (j >> 1)), q = HP(2.1 * Math.sin(a), 2.1 * Math.cos(a)); return { ...q, face: Math.atan2(L.x - q.x, L.z - q.z) };
+    }
+    if (id === 'yard' && P.id === 'margit' && G) {   // the old keeper of the hall sits on the green's stone bench, facing the green
+      const B = G.benches[0].pts, a = B[2], c = B[3], m = { x: (a.x + c.x) / 2, z: (a.z + c.z) / 2 }, yaw = Math.atan2(G.x - m.x, G.z - m.z), s = Math.sin(yaw), z = Math.cos(yaw);
+      return { x: m.x + s * 0.75, z: m.z + z * 0.75, face: yaw, seat: { ...m, yaw, top: top(m.x, m.z, 0.53) } };
+    }
+    if (id === 'lookout') { const b = CP(1.8, -1.15), q = CP(1.8, -0.45); return { ...q, face: plan.lookout.ry, via: [CP(3.3, -2.4), CP(3.2, -0.6)], seat: { ...b, yaw: plan.lookout.ry, top: top(b.x, b.z, 0.5) } }; }
+    if (id === 'stall' && P.id !== KEEPER) return { ...TP(P.id === 'hild' ? -0.6 : 0.5, 0.95), face: plan.stall.ry + Math.PI, place: 'stallFront' };
+    if (id.startsWith('home:') && doing !== 'inside') return { x: pl.x, z: pl.z, face: pl.face + Math.PI };   // at their own door of a morning, looking out
+    const q = spotOf(plan, P, id === `home:${P.home}` ? 'home' : id, i), more = P.id === 'ulva' && id === 'shed' ? 1.1 : P.id === 'kettil' && id === 'quay' ? 0.9 : 0, f = plan.faceAt(0);
+    return { x: q.x + Math.sin(f) * more, z: q.z + Math.cos(f) * more, face: q.face ?? q.pl.face };
+  }
+  const shelters = (P) => P.id === KEEPER ? [['stall', 'mend', 1]] : [['home', 'inside', 1], ['hall', 'listen', LIFE.hall]];   // (the stall keeper waits under the stall's own roof: trade-ui.js shuts the panel 14 m from the stall, so trading goes on)
+  const days = createDays({ people: PEOPLE, days: PEOPLE.map((P) => withMeal(P.day, MEAL[P.id])), spot, route: (a, b) => routeBetween(lived, a, b), shelters, seaside: SEASIDE });
+  days.H = H; Object.defineProperty(plan, 'days', { value: days, enumerable: false, configurable: true }); return days;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the region system: the people
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -924,7 +1049,10 @@ export function installTown(ctx = {}) {
   const FA = scene ? folkActs(scene) : null;
   const barker = createBarker({ rng: mulberry(51307), data: Object.fromEntries(PEOPLE.map((P) => [P.id, P.barks])) });
   const people = PEOPLE.map((P, i) => ({ P, i, x: 0, z: 0, yaw: 0, built: false, visible: false, inside: false, doing: null, moving: false,
-    rig: null, anim: null, S: null, fa: null, it: null, rm: null, job: null, talkT: 0, talks: 0, hold: null, bubble: null, w: {} }));
+    rig: null, anim: null, S: null, fa: null, it: null, rm: null, job: null, talkT: 0, talks: 0, hold: null, bubble: null, w: {}, pr: null, ...newLife(i, P) }));
+  const days = plan ? townDays(plan, world && world.groundAt ? (x, z) => world.groundAt(x, z) : null) : null, notice = createNotice({ seed: 51307 }), seen = watchFor(ctx);   // folk-life.js: the day as it is lived, storms, noticing you
+  if (days) days.reset();   // (another region's weather may have been read since)
+  const sev = weather && weather.at && plan ? severity(weather, plan.centre.x, plan.centre.z) : null, standsAt = (a) => !!(ACTS[a] && ACTS[a].ground);
   const groundY = (x, z) => (world && world.walkHeight ? world.walkHeight(x, z) : world && world.groundAt ? world.groundAt(x, z) : 0);
   const steps = [];
 
@@ -990,6 +1118,7 @@ export function installTown(ctx = {}) {
     V.rig = rig; V.anim = createAnimator(rig); V.S = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 };
     scene.add(rig.root);
     V.fa = FA.add(rig, V.anim, { look, kind: 'village', id: V.P.id, seed: V.i, kit: false, S: V.S });
+    V.pr = { rig, anim: V.anim, S: V.S, fa: V.fa };   // (folk-acts.js villager() reads it: without it nobody here ever worked, or had a shadow at their feet)
     if (state && state.addInteractable) {
       V.it = { id: 'ravenhithe-' + V.P.id, region: 'north', x: V.x, z: V.z, r: 2.2, label: `E talk to ${V.P.name}`, enabled: () => !hidden && V.visible && !V.inside, use: () => talk(V.P.id) };
       V.rm = state.addInteractable(V.it);
@@ -999,7 +1128,7 @@ export function installTown(ctx = {}) {
   }
   function unbuild(V) {
     if (V.rm) V.rm(); V.rm = null; V.it = null;
-    if (V.fa && FA) FA.remove(V.fa); V.fa = null;
+    if (V.fa && FA) FA.remove(V.fa); V.fa = null; V.pr = null;
     if (V.rig) { V.rig.root.removeFromParent(); V.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
     V.rig = null; V.job = null; V.built = false; V.visible = false;
     if (V.bubble) { V.bubble.el.remove(); V.bubble = null; }
@@ -1029,12 +1158,12 @@ export function installTown(ctx = {}) {
       if (V) { const w = whereAt(V.P, h, plan, V.i, {}), d = cam ? Math.hypot(cam.x - w.x, cam.z - w.z) : 0;
         frameBudget.run('ravenhithe', 1, () => { if (!V.job) start(V); else { build(V); buildWait = TUNE.buildGap; } }, { d }); }
     }
-    const t = clockT();
+    const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
+    if (T !== null) days.sense(T, sev);
+    notice.step(dt, tNow, people, seen.read(tNow));
     for (const V of people) {
-      const w = whereAt(V.P, h, plan, V.i, V.w);
-      if (V.talkT > 0) { V.talkT -= dt; V.x = V.hold.x; V.z = V.hold.z; V.moving = false; if (player) V.yaw += wrapPi(Math.atan2(player.position.x - V.x, player.position.z - V.z) - V.yaw) * Math.min(1, dt * 4); }
-      else { V.x = w.x; V.z = w.z; V.moving = w.moving; V.yaw += wrapPi(w.yaw - V.yaw) * Math.min(1, dt * (w.moving ? 8 : 3)); }
-      V.inside = w.inside && V.talkT <= 0; V.doing = w.doing;
+      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player);
+      if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;
       V.visible = !hidden && !V.inside && cd < TUNE.drawR;
@@ -1042,12 +1171,14 @@ export function installTown(ctx = {}) {
       if (V.it) { V.it.x = V.x; V.it.z = V.z; }
       if (!V.visible) continue;
       const y = groundY(V.x, V.z);
-      V.rig.root.position.set(V.x, y, V.z); V.rig.root.rotation.y = V.yaw;
-      const sp = V.moving ? TUNE.walk * (V.P.age === 'old' ? 0.8 : 1) : 0;
+      V.rig.root.position.set(V.x, y, V.z); V.rig.root.rotation.y = V.yaw + V.turn;
+      const sp = V.moving ? w.pace : 0;
       V.S.speed += (sp - V.S.speed) * Math.min(1, dt * 6);
       if (cd < TUNE.poseR) V.anim.update(dt, t, V.S);
-      const doing = V.doing, plan2 = doing === 'listen' ? 'fire' : doing ? 'work' : 'home';
-      FA.villager(V, ACT_JOB[doing] ?? null, dt, t, plan2, V.moving, V.talkT > 0, y, cd);
+      const doing = actOf(V, w, V.i, T, standsAt), plan2 = doing === 'listen' ? 'fire' : doing ? 'work' : 'home';
+      FA.villager(V, ACT_JOB[doing] ?? null, dt, t, plan2, V.moving, V.talkT > 0 || V.chat, y, cd);
+      if (V.sit > 0.4 && w.seat && !V.moving) V.S.seat = w.seat.top - y;
+      if (cd < TUNE.poseR) pose(V, dt, t, V.yaw, standsAt);
     }
     // barks: a line as you pass (bark-rules.js: one per person per 90 s, two never at once, only within a few metres)
     if (player && !hidden && !(state && state.paused)) {
@@ -1069,7 +1200,7 @@ export function installTown(ctx = {}) {
     placeBubbles();
   }
   function dispose() {
-    if (disposed) return; disposed = true;
+    if (disposed) return; disposed = true; seen.dispose();
     for (const V of people) unbuild(V);
     if (lights) lights.dispose(); lights = null;
     if (root) { root.remove(); root = null; }
@@ -1080,7 +1211,7 @@ export function installTown(ctx = {}) {
     get said() { return said.slice(); },
     get steps() { return steps.slice(); },
     get lights() { return lights || null; },
-    get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving })); },
+    get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving, sheltering: !!V.w.sheltering, noticing: V.nt.on ? V.nt.mode : null })); },
     person(id) { const V = people.find((q) => q.P.id === id); return V ? { id, x: V.x, z: V.z, visible: V.visible, inside: V.inside, doing: V.doing } : null; },
   };
 }

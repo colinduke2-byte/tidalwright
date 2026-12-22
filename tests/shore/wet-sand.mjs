@@ -4,7 +4,8 @@
 //   1. ground the tide never reaches is never wet, at any phase, any amplitude (it went dark and glossy at every high water);
 //   2. the band is narrow: at spring high water nothing above about 0.9 m is wet, at low water nothing above 0.35 m;
 //   3. it dries from the top as the tide falls, and fast enough that two hours after high water the top of the band is drying;
-//   4. the shader text carries the WET_LOOK numbers and the rock and high-ground detail (ROCK_LOOK).
+//   4. the shader text carries the WET_LOOK numbers and the rock and high-ground detail (ROCK_LOOK);
+//   5. the shore up close (WET_LOOK.v 2): one gated texture read, no derivatives of its own, the band's height left alone; v 1 gives the old text.
 import { wetAt, WET_LOOK } from '../../tide-wet.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const AMPS = [0.6, 0.8, 1.0, 1.15], PH = []; for (let p = 0; p < 1; p += 0.005) PH.push(p);
@@ -43,6 +44,25 @@ ok(WET_LOOK.damp.every((v) => v >= 0.6 && v <= 0.8) && WET_LOOK.damp[0] >= WET_L
   const T = await import('../../terrain.js');
   ok(T.ROCK_LOOK && T.ROCK_LOOK.on && T.ROCK_LOOK.steep[0] > T.ROCK_LOOK.steep[1] && T.ROCK_LOOK.bare[0] <= T.ROCK_LOOK.steep[1], 'rock on steep ground is on, and bare rock only where it is steeper still');
   ok(T.ROCK_LOOK.high[0] > 5, 'the weathered high ground starts well above any beach');
+}
+// 5. the shore up close
+{
+  const { wetFrag2, wetSheen2 } = await import('../../tide-wet.js');
+  const g = wetFrag2({ tex: 'uTwGdTex', rock: true }), b = wetFrag2({ tex: 'uTwRockTex', rock: false }), code = (t) => t.replace(/\/\/.*$/gm, ''), n = (t, re) => (code(t).match(re) || []).length;
+  ok(n(g, /textureGrad\(/g) === 1 && n(g, /texture\(/g) === 0 && n(g, /dFd[xy]|fwidth/g) === 0, 'one texture read, a textureGrad, and no derivatives of its own');
+  ok(code(g).indexOf('if (twWn > 0.0)') > 0 && code(g).indexOf('if (twWn > 0.0)') < code(g).indexOf('textureGrad(') && WET_LOOK.from >= -1 && WET_LOOK.to <= 1.6 && WET_LOOK.near[1] <= 60, 'read only near the camera and within about 1.5 m of the sea\'s level');
+  ok(WET_LOOK.tex.every(Number.isInteger) && n(g, /undefined|NaN/g) === 0 && n(b, /twRockK/g) === 0 && n(b, /uTwGdTex/g) === 0 && n(g, /twRockK/g) === 1, 'the marks keep their place when the origin moves; bare rock only with rock-look v 2');
+  for (const [t, m] of [[g, 'marks'], [b, 'marks without rock'], [wetSheen2(), 'sheen']]) ok(['()', '{}', '[]'].every(([a, z]) => code(t).split(a).length === code(t).split(z).length), `${m}: brackets match`);
+  let up = 1; for (const m of code(g + wetSheen2()).matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)) if (!(+m[1] < +m[2])) up = 0;
+  ok(up, 'every smoothstep rises (a falling one is undefined in GLSL)');
+  // the ragged edge moves the band by at most wanderH either way: dry sand above the reach stays dry
+  ok(WET_LOOK.wanderH <= 0.1, 'the ragged edge moves the band by at most 10 cm of height');
+  let worst = 0; for (const a of AMPS) for (const p of PH) worst = Math.max(worst, wetAt(1.0 - WET_LOOK.wanderH, a, p)); ok(worst === 0, 'nothing a metre above the sea is ever wet, the ragged edge counted in');
+  ok(WET_LOOK.near[0] > 0 && WET_LOOK.runup + 1.15 * WET_LOOK.reach + WET_LOOK.wrackUp < WET_LOOK.to, 'the high-water mark lies just above the highest wet line, inside the band that is drawn');
+  // what the ground's program holds, for both looks
+  const T = await import('../../terrain.js');
+  const frag = (v) => { const was = WET_LOOK.v; WET_LOOK.v = v; try { return T.wetText(); } finally { WET_LOOK.v = was; } };
+  ok(frag(2).includes('twFilm') && !frag(1).includes('twFilm') && /twWetK = twWetAt\(vTwWorld\.y\) \* twLand/.test(frag(1)) && /twWetK \* \(1\.0 - 0\.8 \* uWetNight\)/.test(frag(1)), 'v 2 draws the new shore, v 1 the old text');
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

@@ -67,11 +67,13 @@ ok(MR !== M && MR.uniforms.uRefl.value === 1, 'the reflections on the water have
 ok(Kit.LIGHTS.minPx >= 1 && Kit.LIGHTS.minPx <= 3 && Kit.LIGHTS.fade[0] < Kit.LIGHTS.fade[1] && Kit.LIGHTS.fade[1] < 750, 'the floor is 1 to 3 px; the near town\'s window points are in before the far town takes over (750 m)', Kit.LIGHTS);
 
 // ---- 4. steps and setts
-const rec = (Kx) => { const calls = []; const box = Kx.P.box.bind(Kx.P); Kx.P.box = (...a) => { calls.push(a); return box(...a); }; return calls; };
 {
-  const Ks = Kit.makeKit((x, z) => 0.3 * z), calls = rec(Ks);
+  // (read from the mesh: the treads were boxes, and are now quads let into the ground at both sides; the level faces are the treads)
+  const Ks = Kit.makeKit((x, z) => 0.3 * z);
   Kit.buildStreet(Ks, [{ x: 0, z: 0 }, { x: 0, z: 6 }], { hw: 1.2, steps: true });
-  const treads = calls.filter((c) => Math.abs(c[3] - (2 * 1.2 + 0.12)) < 1e-6).map((c) => c[1] + c[4] / 2).sort((a, b) => a - b);
+  const p = Ks.solid.pos, tops = new Map();   // height -> how far across the way its level faces reach
+  for (let i = 0; i < p.length; i += 9) if (Math.abs(p[i + 1] - p[i + 4]) < 1e-6 && Math.abs(p[i + 1] - p[i + 7]) < 1e-6) { const y = Math.round(p[i + 1] * 1000) / 1000, xs = [p[i], p[i + 3], p[i + 6]], r = tops.get(y) ?? [9, -9]; tops.set(y, [Math.min(r[0], ...xs), Math.max(r[1], ...xs)]); }
+  const treads = [...tops].filter(([, r]) => r[1] - r[0] > 2 * 1.2 - 0.01).map(([y]) => y).sort((a, b) => a - b);
   const rises = treads.slice(1).map((y, i) => y - treads[i]);
   ok(treads.length >= 10 && rises.every((r) => r > 0.1 && r <= 0.181) && Math.max(...rises) - Math.min(...rises) < 0.02, 'a steep street: one full-width tread per step, risers equal and at most 0.18 m', { treads: treads.length, rises: [Math.min(...rises).toFixed(3), Math.max(...rises).toFixed(3)] });
 }

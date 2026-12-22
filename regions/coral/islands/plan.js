@@ -35,9 +35,10 @@ export function ringPlan(I) {
   const AMP = [0.12, -0.17, 0.08, -0.1];
   const bows = gaps.map((g, i) => ({ c: g.c, w: g.len * 0.38, k: AMP[i] ?? 0 }));
   const lobe = (th) => { let v = 0; for (const b of bows) { const e = Math.atan2(Math.sin(th - b.c), Math.cos(th - b.c)) / b.w; v += b.k * Math.exp(-e * e); } return v; };
-  const ringR = (c, s) => R0 * (1 + 0.035 * N(c * 1.3 + 2 + sd, s * 1.3 - 1.4) + 0.015 * N(c * 3.1 + 5, s * 3.1 - 3.5 - sd) + lobe(Math.atan2(s, c)) * free(Math.atan2(s, c)));
+  const ringR = (c, s) => { const th = Math.atan2(s, c); return R0 * (1 + 0.035 * N(c * 1.3 + 2 + sd, s * 1.3 - 1.4) + 0.015 * N(c * 3.1 + 5, s * 3.1 - 3.5 - sd) + lobe(th) * free(th)); };
   const windward = (th) => 0.5 + 0.5 * Math.cos(th - W);
-  const flatW = (c, s, th) => mix(70, 150, windward(th)) + 14 * N(c * 2.2 + 8 + sd, s * 2.2 - 5.6);   // half width of the reef flat
+  // half width of the reef flat: broad to windward, and between the motu and the Gate it swells and pinches by a third either way
+  const flatW = (c, s, th) => (mix(70, 150, windward(th)) + 14 * N(c * 2.2 + 8 + sd, s * 2.2 - 5.6)) * (1 + 0.42 * free(th) * N(c * 2.9 - 4.3, s * 2.9 + 1.7 + sd));
   const at = (th, off = 0) => { const sx = Math.sin(th), cx = Math.cos(th), R = ringR(cx, sx) + off; return { th, R, x: I.x + sx * R, z: I.z + cx * R, nx: sx, nz: cx, tx: cx, tz: -sx }; };
   const motu = spec.map((m, i) => ({ ...m, i, ...at(thG + m.a, m.off), wind: windward(thG + m.a) }));
   const gate = at(thG, 0);
@@ -47,8 +48,17 @@ export function ringPlan(I) {
   // out to sea along its Manta Rock lip, awash, where the swell breaks white
   const gi = at(thG - side * (GATE.edge + 85) / gate.R, -12), gs = at(thG + side * (GATE.edge + 28) / gate.R, 0);
   const gateIslet = { x: gi.x, z: gi.z, r: 24, h: 1.8 }, gateSpur = { side, lat: GATE.edge + 28, x: gs.x, z: gs.z, len: 150 };
-  return { R0, W, thG, ringR, windward, flatW, motu, gate, gateIslet, gateSpur, mantaRock: { x: mr.x, z: mr.z, r: 20, top: -9 } };
+  return { R0, W, thG, ringR, windward, flatW, motu, gate, gateIslet, gateSpur, hoa: HOA, mantaRock: { x: mr.x, z: mr.z, r: 20, top: -9 } };
 }
+
+/**
+ * The hoa: the shallow channels the swell has cut across the reef flat between the motu, { a (rad from the Gate), hw (half width, m),
+ * d (depth, m) }. Too shoal for a keel boat (the Gate stays the only way in), knee to chest deep on foot. Most lie on the broken
+ * leeward half, at no even spacing, and each pushes a tongue of sand out into the lagoon. All keep clear of the story stones
+ * (story.js AT_TH), the motu and the Gate.
+ */
+const HOA = [{ a: -0.3, hw: 11, d: 1.35 }, { a: -0.63, hw: 26, d: 1.6 }, { a: -0.73, hw: 9, d: 1.25 }, { a: -1.12, hw: 15, d: 1.5 }, { a: -1.6, hw: 20, d: 1.45 }, { a: -3.02, hw: 17, d: 1.4 },
+  { a: 0.44, hw: 14, d: 1.45 }, { a: 0.66, hw: 30, d: 1.65 }, { a: 0.79, hw: 10, d: 1.3 }, { a: 1.22, hw: 18, d: 1.55 }, { a: 2.12, hw: 13, d: 1.4 }, { a: 2.42, hw: 24, d: 1.55 }];
 
 /**
  * Shearwater Isle's plan: coast radius by bearing, the spring and the colony. The record may give (layout.js): top or peak (the
