@@ -15,7 +15,7 @@ import * as Kit from './town-kit.js';
 const { PAL, lin, hash, ROOFC } = Kit;
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-export const THATCH = lin('#b59a5e'), SOIL = lin('#4a3a2a'), WATER = lin('#2f6f7a'), WATER_D = lin('#1f4f5c'), SAND = lin('#d9c79a');
+export const THATCH = lin('#bda363'), SOIL = lin('#4a3a2a'), WATER = lin('#2f6f7a'), WATER_D = lin('#1f4f5c'), SAND = lin('#d9c79a');
 const WOOD = PAL.wood, WOOD_D = PAL.woodD, WOOD_L = PAL.woodL, NETC = lin('#5d6b5a');
 
 /** Floor height for a plot: the highest ground under the footprint, a little proud (the downhill side gets a retaining wall). */
@@ -38,6 +38,8 @@ const boards = (base, y, seed, ry) => Kit.boardPaint(base, y, seed, ry);
 // ───────────── small parts (local frame of K.P) ─────────────
 function post(K, lx, lz, y0, y1, t = 0.16, col = WOOD_D) { K.P.box(lx, (y0 + y1) / 2, lz, t, y1 - y0, t, col); }
 /** A post from the floor (local y 0) down into the ground below it, so nothing floats on a slope. */
+/** A beam without its two end faces, for braces and rails whose ends are buried in what they join. */
+function spar(P, a, b, t, col, th = t) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], L = Math.hypot(x, y, z); if (L > 1e-4) P.box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, t, th, L, col, { ry: Math.atan2(x, z), rx: -Math.asin(y / L), skip: '-z+z' }); }
 function footPost(K, f, lx, lz, y1, t = 0.16, col = WOOD_D) {
   const [wx, wz] = toWorld(f, lx, lz), g = K.H(wx, wz) - f.y - 0.3; post(K, lx, lz, Math.min(g, -0.05), y1, t, col);
 }
@@ -157,7 +159,7 @@ function shopBricks(P, W, y0, y1, ops, o) {
   R.forEach(([ya, yb], r) => {
     for (const [a, b] of shopSpans(-W / 2, W / 2, ya, yb, ops)) for (let u = a - (r % 2) * bw / 2; u < b; u += bw) {
       const p = Math.max(a, u) + 0.015, q = Math.min(b, u + bw) - 0.015, k = hash(r, Math.round(u * 9), o.seed); if (q - p < 0.08 || k < (o.skip ?? 0.12)) continue;
-      let c = toneOf(mixc(o.col, lin('#b9775a'), hash(k * 50, r) * 0.45), k, 0.42); if (o.soot) c = mixc(c, PAL.soot, o.soot((p + q) / 2, ya) * 0.8);
+      let c = toneOf(mixc(o.col, lin('#ab7862'), hash(k * 50, r) * 0.45), k, 0.42); if (o.soot) c = mixc(c, PAL.soot, o.soot((p + q) / 2, ya) * 0.8);
       P.quad([p, ya + 0.013, 0.016], [q, ya + 0.013, 0.016], [q, yb - 0.013, 0.016], [p, yb - 0.013, 0.016], c);
     }
   });
@@ -188,7 +190,7 @@ function shopLeaf(P, w, h, col, seed, o = {}) {
   const n = Math.max(2, Math.round(w / 0.24));
   for (let i = 0; i < n; i++) P.box((i + 0.5) * w / n, -h / 2, (i % 2) * 0.008, w / n, h - 0.02 * hash(i, seed), 0.045, toneOf(col, hash(i, seed, 2), 0.3), { skip: (i ? '-x' : '') + (i < n - 1 ? '+x' : '') + (o.one ? '-z' : '') });
   const y = o.ledges ?? [-0.16 * h, -0.84 * h];
-  for (const sz of o.one ? [1] : [1, -1]) { const sk = { skip: sz > 0 ? '-z' : '+z' }; for (const v of y) P.box(w / 2, v, sz * 0.04, w - 0.08, 0.11, 0.035, mulc(col, 0.7), sk); if (o.brace) P.beam([0.1, y[1] + 0.05, sz * 0.038], [w - 0.1, y[0] - 0.05, sz * 0.038], 0.03, mulc(col, 0.74), 0.1); }
+  for (const sz of o.one ? [1] : [1, -1]) { const sk = { skip: sz > 0 ? '-z' : '+z' }; for (const v of y) P.box(w / 2, v, sz * 0.04, w - 0.08, 0.11, 0.035, mulc(col, 0.7), sk); if (o.brace) spar(P, [0.1, y[1] + 0.05, sz * 0.038], [w - 0.1, y[0] - 0.05, sz * 0.038], 0.03, mulc(col, 0.74), 0.1); }
   if (o.straps) for (const v of y) P.box(o.right ? w - w * 0.33 : w * 0.33, v, 0.062, w * 0.62, 0.05, 0.02, PAL.iron, { skip: '-z-y' });
   if (o.ring) P.box(o.right ? 0.14 : w - 0.14, -h * 0.52, 0.05, 0.05, 0.18, 0.05, PAL.iron);
 }
@@ -202,9 +204,9 @@ function shopTool(P, k, x, y) {
   else if (k === 'axe') { P.box(0, -0.3, 0, 0.035, 0.56, 0.035, H, B); P.quad([-0.02, -0.2, 0.01], [-0.02, -0.06, 0.01], [0.17, -0.02, 0.01], [0.17, -0.25, 0.01], M); }
   else if (k === 'square') { P.box(0, -0.2, 0, 0.05, 0.36, 0.025, H, B); P.box(0.13, -0.05, 0, 0.26, 0.05, 0.012, M, B); }
   else if (k === 'chisel') { P.box(0, -0.08, 0, 0.045, 0.15, 0.045, H, B); P.box(0, -0.24, 0, 0.032, 0.18, 0.015, M, B); }
-  else if (k === 'tongs') for (const s of [-1, 1]) { P.beam([s * 0.05, -0.62, 0], [-s * 0.03, -0.16, 0], 0.022, PAL.iron); P.beam([-s * 0.03, -0.16, 0], [s * 0.04, 0, 0], 0.026, PAL.iron); }
+  else if (k === 'tongs') for (const s of [-1, 1]) { spar(P, [s * 0.05, -0.62, 0], [-s * 0.03, -0.16, 0], 0.022, PAL.iron); spar(P, [-s * 0.03, -0.16, 0], [s * 0.04, 0, 0], 0.026, PAL.iron); }
   else if (k === 'coil') { P.push(0, -0.2, 0, 0, Math.PI / 2); P.lathe(0, -0.03, 0, [[0.12, 0], [0.2, 0], [0.2, 0.07], [0.12, 0.07]], 8, PAL.rope); P.pop(); }
-  else if (k === 'brace') { P.box(0, -0.05, 0, 0.09, 0.04, 0.04, H, B); P.beam([0, -0.05, 0], [0, -0.14, 0], 0.025, M); P.beam([0, -0.14, 0], [0.11, -0.16, 0], 0.025, M); P.beam([0.11, -0.16, 0], [0.11, -0.3, 0], 0.03, H); P.beam([0.11, -0.3, 0], [0, -0.32, 0], 0.025, M); P.beam([0, -0.32, 0], [0, -0.55, 0], 0.022, M); }
+  else if (k === 'brace') { P.box(0, -0.05, 0, 0.09, 0.04, 0.04, H, B); spar(P, [0, -0.05, 0], [0, -0.14, 0], 0.025, M); spar(P, [0, -0.14, 0], [0.11, -0.16, 0], 0.025, M); spar(P, [0.11, -0.16, 0], [0.11, -0.3, 0], 0.03, H); spar(P, [0.11, -0.3, 0], [0, -0.32, 0], 0.025, M); spar(P, [0, -0.32, 0], [0, -0.55, 0], 0.022, M); }
   P.pop();
 }
 /** A work bench standing on y0: a thick plank top at h, legs, a shelf, along local x. */
@@ -215,7 +217,7 @@ function shopBench(P, len, dep, h, y0, col, seed, o = {}) {
 }
 function shopVice(P, x, y, z) {   // jaws to the front, the screw and its bar
   const c = lin('#3f5560'); P.box(x, y + 0.09, z - 0.06, 0.2, 0.18, 0.12, c); P.box(x, y + 0.02, z + 0.1, 0.1, 0.1, 0.26, mulc(c, 0.8)); P.box(x, y + 0.09, z + 0.14, 0.2, 0.18, 0.08, c);
-  P.beam([x, y + 0.02, z + 0.2], [x, y + 0.02, z + 0.36], 0.045, IRON_L); P.beam([x - 0.15, y - 0.02, z + 0.34], [x + 0.15, y + 0.06, z + 0.34], 0.025, IRON_L);
+  spar(P, [x, y + 0.02, z + 0.2], [x, y + 0.02, z + 0.36], 0.045, IRON_L); spar(P, [x - 0.15, y - 0.02, z + 0.34], [x + 0.15, y + 0.06, z + 0.34], 0.025, IRON_L);
 }
 /** Trodden ground round a working building: flush with the yard, its edge sunk into the grass, with chips or ash scattered on it. */
 function shopYard(K, f, cx, cz, rx, rz, seed, col, fleck = null, n = 20) {
@@ -272,7 +274,7 @@ function smokeFish(P, x, y, z, ry, seed, s = 1, pale = 0) {
 }
 /** A bar of hanging fish from (x0, y, z0) to (x1, y, z1), n fish turned by ry. */
 function smokeBar(P, x0, z0, x1, z1, y, n, ry, seed, s = 1, pale = 0) {
-  P.beam([x0, y, z0], [x1, y, z1], 0.045, mulc(DRIFT_D, 0.8));
+  spar(P, [x0, y, z0], [x1, y, z1], 0.045, mulc(DRIFT_D, 0.8));
   for (let i = 0; i < n; i++) { const t = (i + 0.5 + 0.3 * (hash(i, seed) - 0.5)) / n; smokeFish(P, x0 + (x1 - x0) * t, y - 0.02, z0 + (z1 - z0) * t, ry, seed * 7 + i, s, pale); }
 }
 /** Local boxes from edges: x0, x1, z0, z1. */
@@ -294,7 +296,7 @@ function shopShelter(K, f, seed) {
   shopCourses(P, [-e, 2.0, zf + 0.72], [e, 2.0, zf + 0.72], [e, hr + 0.1, zr], [-e, hr + 0.1, zr], 4, 9, T);
   shopCourses(P, [e, 1.73, zb - 0.62], [-e, 1.73, zb - 0.62], [-e, hr + 0.1, zr], [e, hr + 0.1, zr], 5, 9, { ...T, seed: seed + 3, moss: 0.12 });
   shopLog(P, [-e - 0.06, hr + 0.14, zr], [e + 0.06, hr + 0.14, zr], 0.15, 0.15, mulc(THATCH, 0.8), 7);
-  for (let i = 0; i < 5; i++) { const x = -2.4 + i * 1.2; P.beam([x - 0.16, hr - 0.08, zr + 0.42], [x + 0.1, hr + 0.36, zr - 0.06], 0.045, DRIFT_D); P.beam([x + 0.16, hr - 0.08, zr - 0.42], [x - 0.1, hr + 0.36, zr + 0.06], 0.045, DRIFT_D); }
+  for (let i = 0; i < 5; i++) { const x = -2.4 + i * 1.2; spar(P, [x - 0.16, hr - 0.08, zr + 0.42], [x + 0.1, hr + 0.36, zr - 0.06], 0.045, DRIFT_D); spar(P, [x + 0.16, hr - 0.08, zr - 0.42], [x - 0.1, hr + 0.36, zr + 0.06], 0.045, DRIFT_D); }
   // a windbreak of odd boards on the weather end and along the back
   P.push(X + 0.02, 0, -0.55, Math.PI / 2); shopBoards(P, 2.1, -0.14, (u) => 1.45 - 0.12 * u, [], { col: DRIFT, seed, rag: 0.22, bw: 0.24, v: 0.45 }); P.box(0, 0.35, -0.05, 2.1, 0.09, 0.05, DRIFT_D); P.box(0, 1.08, -0.05, 2.1, 0.09, 0.05, DRIFT_D); P.pop();
   P.push(0, 0, zb - 0.06, Math.PI); shopLaps(P, 2 * X, 0.25, 1.3, [], { col: DRIFT, seed: seed + 2, v: 0.5, h: 0.26 }); P.pop();
@@ -315,7 +317,7 @@ function shopShelter(K, f, seed) {
   bx.push(wallBox(-0.1, 1.85, 0.42, 1.08));
   // driftwood waiting its turn, a chopping block with the hatchet in it, a bucket
   P.push(-2.1, 0, -0.1, 1.45); for (let i = 0; i < 6; i++) { const z = ((i % 3) - 1) * 0.17 + (i > 2 ? 0.08 : 0), y = i > 2 ? 0.2 : 0.03; shopLog(P, [-0.7 - 0.1 * hash(i, 2), y, z], [0.65 + 0.2 * hash(i, 4), y + 0.02, z + 0.06], 0.085, 0.06, toneOf(DRIFT, hash(i, 6), 0.45), 5); } P.pop();
-  P.lathe(2.0, -0.1, 0.05, [[0.25, 0], [0.23, 0.5], [0, 0.5]], 8, (x, y) => (y > f.y + 0.38 ? CHIP : WOOD)); P.beam([2.0, 0.42, 0.05], [2.22, 0.78, 0.22], 0.04, lin('#a8713f')); P.box(2.0, 0.44, 0.05, 0.05, 0.16, 0.2, IRON_L, { ry: 0.9 });
+  P.lathe(2.0, -0.1, 0.05, [[0.25, 0], [0.23, 0.5], [0, 0.5]], 8, (x, y) => (y > f.y + 0.38 ? CHIP : WOOD)); spar(P, [2.0, 0.42, 0.05], [2.22, 0.78, 0.22], 0.04, lin('#a8713f')); P.box(2.0, 0.44, 0.05, 0.05, 0.16, 0.2, IRON_L, { ry: 0.9 });
   bx.push(wallBox(1.8, 2.25, -0.17, 0.28));
   shopLamp(K, -1.1, 1.82, 0.45, 1.1); shopPool(K, -0.6, 0.3, -0.02, 2.6, 2.0, 0.5); shopHalo(K, -0.6, 1.25, zb + 0.32, 1.7, 0.75, 0.25);
   return { boxes: bx, walk: [{ x0: -3.0, x1: 3.0, z0: -2.0, z1: 2.4, y: -0.045 }], spots: { bench: [-0.6, 0, -0.1], door: [-1.25, 0, 2.7] }, top: f.y + hr + 0.4 };
@@ -333,7 +335,7 @@ function shopGable(P, x0, x1, z0, z1, y, rh, ax, o) {
 /** A shutter over the opening q hung from its head and propped open by a stick. */
 function shopHatch(P, q, col, seed, open = 1.0) {
   const w = q.u1 - q.u0 + 0.12, h = q.v1 - q.v0 + 0.06; P.push(q.u0 - 0.06, q.v1 + 0.02, 0.07, 0, -open); shopLeaf(P, w, h, col, seed); P.pop();
-  const y = q.v1 + 0.02 - h * 0.9 * Math.cos(open), z = 0.07 + h * 0.9 * Math.sin(open); P.beam([q.u1 - 0.12, q.v0 - 0.02, 0.08], [q.u1 - 0.12, y, z - 0.03], 0.035, DRIFT);
+  const y = q.v1 + 0.02 - h * 0.9 * Math.cos(open), z = 0.07 + h * 0.9 * Math.sin(open); spar(P, [q.u1 - 0.12, q.v0 - 0.02, 0.08], [q.u1 - 0.12, y, z - 0.03], 0.035, DRIFT);
 }
 /** Workshop, step 2: lapped boards on a stone sill, shutters propped open on every side, the bench with its vice under a board of tools. */
 function shopToolShop(K, f, seed) {
@@ -366,19 +368,19 @@ function shopToolShop(K, f, seed) {
   // a shelf of tins and a nail chest under the right-hand shutter, a stool
   P.box(2.38, 0.42, 0.5, 0.42, 0.74, 1.7, toneOf(WOOD, 0.4)); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { P.box(2.155, 0.24 + j * 0.33, -0.06 + i * 0.55, 0.03, 0.27, 0.48, toneOf(WOOD_L, hash(i, j)), { skip: '+x' }); P.box(2.13, 0.24 + j * 0.33, -0.06 + i * 0.55, 0.03, 0.04, 0.12, PAL.brass, { skip: '+x-z+z' }); }
   [['#b0402f', 0.0], ['#e0b04a', 0.28], ['#3f6f8a', 0.52], ['#efe6d2', 1.05]].forEach(([c, z], i) => P.lathe(2.4, 0.79, z, [[0.09, 0], [0.09, 0.17], [0, 0.17]], 7, lin(c))); bx.push(wallBox(2.13, 2.6, -0.4, 1.38));
-  P.lathe(-1.2, fl, -0.55, [[0.05, 0], [0.05, 0.5], [0.19, 0.5], [0.19, 0.56], [0, 0.57]], 8, WOOD); for (const a of [0, 2.1, 4.2]) P.beam([-1.2 + Math.cos(a) * 0.2, fl, -0.55 + Math.sin(a) * 0.2], [-1.2 + Math.cos(a) * 0.08, 0.55, -0.55 + Math.sin(a) * 0.08], 0.04, WOOD_D); bx.push(wallBox(-1.36, -1.04, -0.71, -0.39));
+  P.lathe(-1.2, fl, -0.55, [[0.05, 0], [0.05, 0.5], [0.19, 0.5], [0.19, 0.56], [0, 0.57]], 8, WOOD); for (const a of [0, 2.1, 4.2]) spar(P, [-1.2 + Math.cos(a) * 0.2, fl, -0.55 + Math.sin(a) * 0.2], [-1.2 + Math.cos(a) * 0.08, 0.55, -0.55 + Math.sin(a) * 0.08], 0.04, WOOD_D); bx.push(wallBox(-1.36, -1.04, -0.71, -0.39));
   // outside: a rack of planks and oars along the back, a grindstone by the left wall, a crate and a butt by the door
   for (const x of [-1.7, 0, 1.7]) footPost(K, f, x, -Z - 0.62, 1.55, 0.09, WOOD_D);
   P.push(0, 0, -Z - 0.32, Math.PI); for (const x of [-1.7, 0, 1.7]) { for (const y of [0.45, 1.0]) P.box(x, y, 0.02, 0.07, 0.07, 0.6, WOOD_D); }
   for (let i = 0; i < 7; i++) { const r = i < 4 ? 0 : 1; P.box((hash(i, 3) - 0.5) * 0.7, 0.51 + r * 0.55 + (i % 2) * 0.06, (((i * 5) % 4) - 1.5) * 0.12, 4.1 - hash(i, 5) * 0.8, 0.05, 0.13, toneOf(i % 3 ? WOOD_L : DRIFT, hash(i, 7), 0.4)); } P.pop();
   bx.push(wallBox(-2.2, 2.2, -Z - 0.66, -Z - 0.06));
-  P.push(-X - 0.62, 0, 0.95, 0.0); P.push(0, 0.62, 0, 0, 0, Math.PI / 2); P.lathe(0, -0.06, 0, [[0, 0], [0.33, 0], [0.33, 0.12], [0, 0.12]], 12, toneOf(PAL.stoneL, 0.4)); P.pop(); for (const s of [-1, 1]) for (const t of [-1, 1]) P.beam([s * 0.13, -0.1, t * 0.36], [s * 0.13, 0.62, t * 0.05], 0.06, WOOD); P.box(0, 0.2, 0, 0.2, 0.16, 0.62, WOOD_D); P.beam([0.0, 0.62, 0], [-0.3, 0.62, 0], 0.035, PAL.iron); P.beam([-0.3, 0.62, 0], [-0.3, 0.42, 0.06], 0.03, PAL.iron); P.pop(); bx.push(wallBox(-X - 0.95, -X - 0.42, 0.55, 1.35));
+  P.push(-X - 0.62, 0, 0.95, 0.0); P.push(0, 0.62, 0, 0, 0, Math.PI / 2); P.lathe(0, -0.06, 0, [[0, 0], [0.33, 0], [0.33, 0.12], [0, 0.12]], 12, toneOf(PAL.stoneL, 0.4)); P.pop(); for (const s of [-1, 1]) for (const t of [-1, 1]) P.beam([s * 0.13, -0.1, t * 0.36], [s * 0.13, 0.62, t * 0.05], 0.06, WOOD); P.box(0, 0.2, 0, 0.2, 0.16, 0.62, WOOD_D); spar(P, [0.0, 0.62, 0], [-0.3, 0.62, 0], 0.035, PAL.iron); spar(P, [-0.3, 0.62, 0], [-0.3, 0.42, 0.06], 0.03, PAL.iron); P.pop(); bx.push(wallBox(-X - 0.95, -X - 0.42, 0.55, 1.35));
   prop(K, 'barrel', 2.95, Z + 0.35, 0, f, 11); prop(K, 'crate', 2.2, Z + 0.5, 0.25, f, 0.75, 3); bx.push(wallBox(1.9, 3.3, Z + 0.1, Z + 0.8));
   // the sign: a mallet and a chisel crossed on a round board
-  P.beam([0.86, 2.5, Z], [0.86, 2.5, Z + 0.85], 0.045, PAL.iron); P.beam([0.86, 2.2, Z + 0.03], [0.86, 2.48, Z + 0.5], 0.03, PAL.iron); for (const z of [0.4, 0.74]) P.box(0.86, 2.43, Z + z, 0.02, 0.12, 0.02, PAL.iron);
+  spar(P, [0.86, 2.5, Z], [0.86, 2.5, Z + 0.85], 0.045, PAL.iron); spar(P, [0.86, 2.2, Z + 0.03], [0.86, 2.48, Z + 0.5], 0.03, PAL.iron); for (const z of [0.4, 0.74]) P.box(0.86, 2.43, Z + z, 0.02, 0.12, 0.02, PAL.iron);
   P.push(0.86, 2.13, Z + 0.57, Math.PI / 2); P.push(0, 0, 0, 0, Math.PI / 2); P.lathe(0, -0.025, 0, [[0, 0], [0.27, 0], [0.27, 0.05], [0, 0.05]], 10, TRIM); P.pop(); for (const s of [-1, 1]) { P.box(-0.02, 0, s * 0.035, 0.035, 0.34, 0.02, WOOD_D, { rz: 0.7 }); P.box(0.1, 0.12, s * 0.036, 0.17, 0.1, 0.025, WOOD, { rz: 0.7 }); P.box(0.02, 0, s * 0.04, 0.035, 0.36, 0.02, TEAL, { rz: -0.7 }); } P.pop();
   // light: one lantern over the bench, one by the door
-  shopLamp(K, -0.35, 2.12, -0.95, 0.3); P.beam([-0.92, 2.42, Z], [-0.92, 2.42, Z + 0.42], 0.04, PAL.iron); shopLamp(K, -0.92, 2.1, Z + 0.4, 0.04);
+  shopLamp(K, -0.35, 2.12, -0.95, 0.3); spar(P, [-0.92, 2.42, Z], [-0.92, 2.42, Z + 0.42], 0.04, PAL.iron); shopLamp(K, -0.92, 2.1, Z + 0.4, 0.04);
   K.Wl.push(-0.35, 0, -Z + 0.14); shopHalo(K, 0, 1.6, 0, 2.1, 1.0, 0.42); K.Wl.pop(); shopPool(K, -0.3, -0.4, fl + 0.02, 1.9, 1.4, 0.55); shopPool(K, -0.3, Z + 1.3, -0.02, 1.7, 1.25, 0.6);
   return { boxes: bx, walk: [{ x0: -X, x1: X, z0: -Z, z1: Z + 0.15, y: fl }, { x0: -3.4, x1: 3.4, z0: -2.7, z1: 3.3, y: -0.045 }], spots: { bench: [0.4, 0, -0.35], door: [0, 0, Z + 1.3] }, top: f.y + H + rh + 0.3 };
 }
@@ -396,17 +398,17 @@ function shopFloor(P, x0, x1, z0, z1, y, col, seed) {
 /** A ship's wheel in the plane z = 0, r to the rim. */
 function shopWheel(P, x, y, z, r) {
   const c = lin('#8a4f2a'); P.push(x, y, z, 0, Math.PI / 2); P.lathe(0, -0.03, 0, [[r, 0], [r, 0.06], [r * 0.82, 0.06], [r * 0.82, 0]], 12, c); P.lathe(0, -0.05, 0, [[r * 0.2, 0], [r * 0.2, 0.1], [0, 0.12]], 7, PAL.brass); P.pop();
-  P.push(x, y, z); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; P.beam([Math.cos(a) * r * 0.18, Math.sin(a) * r * 0.18, 0], [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, 0], 0.045, mulc(c, 1.15)); } P.pop();
+  P.push(x, y, z); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; spar(P, [Math.cos(a) * r * 0.18, Math.sin(a) * r * 0.18, 0], [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, 0], 0.045, mulc(c, 1.15)); } P.pop();
 }
 /** A smith's hearth: a brick table with the fire on it, a brick hood on iron straps narrowing into the chimney; it faces +z. */
 function shopHearth(K, x, z, w, d, top, seed) {
-  const P = K.P, br = lin('#94503a'), y0 = -0.1, h = 0.84, hy = 1.72, h2 = 2.55, cw = 0.36, soot = (u, y) => (y > 0.5 ? 0.35 : 0);
+  const P = K.P, br = lin('#8b5342'), y0 = -0.1, h = 0.84, hy = 1.72, h2 = 2.55, cw = 0.36, soot = (u, y) => (y > 0.5 ? 0.35 : 0);
   P.push(x, 0, z); K.G.push(x, 0, z); K.Wl.push(x, 0, z);
   shopBrickBox(P, -w / 2, w / 2, -d / 2, d / 2, y0, h, { col: br, seed, soot, ops: { f: [{ u0: -0.28, u1: 0.28, v0: 0.05, v1: 0.45 }] } }); P.box(0, h + 0.03, 0, w + 0.1, 0.07, d + 0.1, PAL.iron);
   P.box(0, 0.2, d / 2 - 0.2, 0.56, 0.5, 0.02, COAL); P.box(0, 0.06, d / 2 - 0.08, 0.5, 0.06, 0.24, mulc(PAL.stoneD, 0.8));
   for (const s of [-1, 1]) { P.box(s * (w / 2 - 0.1), h + 0.14, -0.05, 0.16, 0.18, d - 0.25, br); P.box(s * (w / 2 - 0.04), (h + hy) / 2, d / 2 - 0.05, 0.05, hy - h, 0.05, PAL.iron); }
   P.box(0, (h + hy) / 2, -d / 2 + 0.07, w, hy - h + 0.1, 0.14, mixc(br, PAL.soot, 0.75)); shopEmbers(K, 0, h + 0.11, 0.02, w - 0.44, d - 0.34, seed, 11); for (const [a, b] of [[-0.25, 0.4], [0.22, -0.5]]) P.beam([a - 0.18, h + 0.14, b * 0.2], [a + 0.2, h + 0.2, -b * 0.2], 0.07, COAL);
-  P.beam([0.05, h + 0.17, 0.02], [0.25, h + 0.17, d / 2 + 0.35], 0.03, IRON_L);   // a bar heating in the fire
+  spar(P, [0.05, h + 0.17, 0.02], [0.25, h + 0.17, d / 2 + 0.35], 0.03, IRON_L);   // a bar heating in the fire
   P.box(0, hy, 0, w + 0.08, 0.1, d + 0.08, PAL.iron, { skip: '-y' });
   const c = (yy, a, b) => [[-a, yy, b], [a, yy, b], [a, yy, -b], [-a, yy, -b]], lo = c(hy + 0.05, w / 2, d / 2), hi = c(h2, cw, cw), H1 = 3; for (let i = 0; i < 4; i++) for (let j = 0; j < H1; j++) { const g = (k, t) => [0, 1, 2].map((q) => lo[k % 4][q] + (hi[k % 4][q] - lo[k % 4][q]) * t); P.quad(g(i, j / H1), g(i + 1, j / H1), g(i + 1, (j + 1) / H1), g(i, (j + 1) / H1), toneOf(mixc(br, PAL.soot, j ? 0.05 : 0.3), hash(i, j, seed), 0.35)); }
   shopBrickBox(P, -cw, cw, -cw, cw, h2, top - 0.35, { col: br, seed: seed + 3, h: 0.26, bw: 0.4, skip: 0.42 });
@@ -434,9 +436,9 @@ function shopFitting(K, f, seed) {
   shopGable(P, hx - 0.46, hx + 0.46, hz - 1.25, hz + 1.25, H + rh + 0.43, 0.36, 'z', { col: ROOF, seed: seed + 9, th: 0.04, step: true, v: 0.3, trim: TRIM, rows: 2, cols: 4, oe: 0.2, ov: 0.15 });
   for (const z of [hz - 0.6, hz + 1.2]) { P.box(hx, H - 0.02, z, W - 0.1, 0.17, 0.15, WOOD_D); P.box(hx, H + rh / 2, z, 0.13, rh, 0.13, WOOD_D); for (const s of [-1, 1]) P.beam([hx + s * 1.3, H, z], [hx + s * 0.02, H + rh * 0.62, z], 0.09, WOOD_D); }
   // the wide doors folded back on the front wall, and the hoist over them
-  for (const s of [-1, 1]) { P.push(hx + s * 1.36 - (s < 0 ? 1.2 : 0), 2.52, z1 + 0.17); shopLeaf(P, 1.2, 2.42, RED, seed + s, { brace: true, straps: true, ring: true, right: s < 0, one: true }); P.pop(); }
+  for (const s of [-1, 1]) { P.push(hx + s * 1.36 - (s < 0 ? 1.2 : 0), 2.52, z1 + 0.17); shopLeaf(P, 1.2, 2.42, lin('#b58a3e'), seed + s, { brace: true, straps: true, ring: true, right: s < 0, one: true }); P.pop(); }
   P.box(hx, H + rh - 0.42, z1 + 0.55, 0.17, 0.2, 1.7, WOOD_D); P.beam([hx, H + rh - 1.0, z1 + 0.05], [hx, H + rh - 0.5, z1 + 0.85], 0.1, WOOD_D);
-  { const hy = H + rh - 0.52, zz = z1 + 1.2; P.box(hx, hy - 0.08, zz, 0.04, 0.2, 0.04, PAL.iron); P.box(hx, hy - 0.28, zz, 0.12, 0.26, 0.2, lin('#8a5a34')); for (const s of [-1, 1]) P.box(hx, hy - 0.8, zz + s * 0.07, 0.025, 0.85, 0.025, PAL.rope); P.box(hx, hy - 1.28, zz, 0.12, 0.24, 0.18, lin('#8a5a34')); P.box(hx, hy - 1.47, zz, 0.035, 0.18, 0.035, PAL.iron); P.box(hx + 0.05, hy - 1.56, zz, 0.13, 0.035, 0.035, PAL.iron); P.beam([hx, hy - 0.3, zz], [hx + 1.5, 1.5, z1 + 0.24], 0.022, PAL.rope); P.box(hx + 1.5, 1.45, z1 + 0.25, 0.05, 0.24, 0.05, PAL.iron); }
+  { const hy = H + rh - 0.52, zz = z1 + 1.2; P.box(hx, hy - 0.08, zz, 0.04, 0.2, 0.04, PAL.iron); P.box(hx, hy - 0.28, zz, 0.12, 0.26, 0.2, lin('#8a5a34')); for (const s of [-1, 1]) P.box(hx, hy - 0.8, zz + s * 0.07, 0.025, 0.85, 0.025, PAL.rope); P.box(hx, hy - 1.28, zz, 0.12, 0.24, 0.18, lin('#8a5a34')); P.box(hx, hy - 1.47, zz, 0.035, 0.18, 0.035, PAL.iron); P.box(hx + 0.05, hy - 1.56, zz, 0.13, 0.035, 0.035, PAL.iron); spar(P, [hx, hy - 0.3, zz], [hx + 1.5, 1.5, z1 + 0.24], 0.022, PAL.rope); P.box(hx + 1.5, 1.45, z1 + 0.25, 0.05, 0.24, 0.05, PAL.iron); }
   // the floor and the ramp up to it
   shopFloor(P, x0 + 0.02, x1 - 0.02, z0 + 0.02, z1 - 0.1, fl, toneOf(WOOD_L, 0.25), seed); P.quad([hx - 1.3, -0.06, z1 + 0.6], [hx + 1.3, -0.06, z1 + 0.6], [hx + 1.3, fl, z1 - 0.12], [hx - 1.3, fl, z1 - 0.12], toneOf(PAL.stoneL, 0.3));
   // the long assembly bench across the back: a ship's wheel in hand, a run of brass fittings, two vices
@@ -448,17 +450,17 @@ function shopFitting(K, f, seed) {
   P.push(x0 + 0.05, 0, 0.35, Math.PI / 2); shopBoards(P, 2.5, 1.25, 2.4, [], { col: lin('#d8c79e'), seed: seed + 4, flat: true, v: 0.16, bw: 0.35 }); [['saw', -1.0], ['axe', -0.6], ['hammer', -0.2], ['mallet', 0.18], ['brace', 0.52], ['chisel', 0.82], ['chisel', 0.96]].forEach(([k, x]) => shopTool(P, k, x, 2.3));
   P.box(0, 0.5, 0.24, 2.3, 0.9, 0.44, toneOf(WOOD, 0.4)); for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { P.box(-0.84 + i * 0.56, 0.3 + j * 0.4, 0.475, 0.5, 0.34, 0.03, toneOf(WOOD_L, hash(i, j, 4)), { skip: '-z' }); P.box(-0.84 + i * 0.56, 0.3 + j * 0.4, 0.5, 0.13, 0.04, 0.03, PAL.brass, { skip: '-z-x+x' }); } shopLog(P, [-0.6, 1.02, 0.22], [0.5, 1.02, 0.28], 0.07, 0.05, CHIP); P.pop(); bx.push(wallBox(x0, x0 + 0.56, -0.85, 1.55));
   { const c = lin('#3f5a4a'), X = x1 - 0.55, Zp = 0.2; P.box(X, fl + 0.05, Zp, 0.5, 0.1, 0.6, c); P.lathe(X, fl + 0.1, Zp, [[0.07, 0], [0.07, 1.75]], 7, IRON_L); P.box(X - 0.12, 0.95, Zp, 0.42, 0.06, 0.4, c); P.box(X - 0.12, 1.66, Zp, 0.42, 0.3, 0.24, c); P.lathe(X - 0.26, 1.2, Zp, [[0.02, 0], [0.045, 0.1], [0.045, 0.34]], 6, IRON_L); P.push(X - 0.12, 1.7, Zp + 0.16, 0, Math.PI / 2); P.lathe(0, -0.02, 0, [[0.19, 0], [0.25, 0], [0.25, 0.04], [0.19, 0.04]], 10, RED); P.pop(); P.box(X - 0.12, 1.7, Zp + 0.17, 0.44, 0.03, 0.03, RED); P.box(X - 0.12, 1.7, Zp + 0.17, 0.03, 0.44, 0.03, RED); bx.push(wallBox(X - 0.36, x1, Zp - 0.32, Zp + 0.32)); }
-  for (let i = 0; i < 6; i++) P.beam([x1 - 0.62 + (i % 2) * 0.09, fl, 1.15 + i * 0.13], [x1 - 0.16, 2.55 + 0.35 * hash(i, 4), 1.2 + i * 0.12], 0.045, toneOf(i % 2 ? WOOD_L : DRIFT, hash(i, 2), 0.35), 0.13); bx.push(wallBox(x1 - 0.72, x1, 1.05, 1.9));
+  for (let i = 0; i < 6; i++) spar(P, [x1 - 0.62 + (i % 2) * 0.09, fl, 1.15 + i * 0.13], [x1 - 0.16, 2.55 + 0.35 * hash(i, 4), 1.2 + i * 0.12], 0.045, toneOf(i % 2 ? WOOD_L : DRIFT, hash(i, 2), 0.35), 0.13); bx.push(wallBox(x1 - 0.72, x1, 1.05, 1.9));
   // the forge: brick at the back, a low wall on the weather side, open to the front, the hearth and its bellows, anvil, quench tub
-  const fx = -4.5, fz = 0.95, br = lin('#94503a'), yr = (x) => 1.98 + (x - fx) * 0.27;
+  const fx = -4.5, fz = 0.95, br = lin('#8b5342'), yr = (x) => 1.98 + (x - fx) * 0.27;
   for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const a = fx + i * 0.7, c = z0 + j * 0.67; P.quad([a + 0.015, 0.0, c + 0.655], [a + 0.685, 0.0, c + 0.655], [a + 0.685, 0.0, c + 0.015], [a + 0.015, 0.0, c + 0.015], toneOf(lin('#8d877b'), hash(i, j, 5), 0.3)); } P.box((fx + x0) / 2, -0.07, (z0 + fz) / 2, x0 - fx, 0.12, fz - z0, mulc(PAL.stoneD, 0.6), { skip: '-y' });
-  shopBrickBox(P, fx - 0.1, x0, z0 - 0.08, z0 + 0.14, -0.2, 1.84, { col: br, seed: seed + 6, skip: 0.45, no: 'r' }); P.push((fx + x0) / 2, 0, z0 + 0.02, Math.PI); shopBoards(P, x0 - fx, 1.84, (u) => yr((fx + x0) / 2 - u) - 0.04, [], { col: wall, seed, v: 0.3 }); P.pop();
-  shopBrickBox(P, fx - 0.1, fx + 0.12, z0 + 0.14, fz - 0.08, -0.2, 0.92, { col: br, seed: seed + 7, skip: 0.45, no: 'b' }); P.box(fx + 0.01, 0.95, (z0 + fz) / 2, 0.3, 0.07, fz - z0 + 0.1, PAL.stoneL);
+  shopBrickBox(P, fx - 0.1, x0, z0 - 0.08, z0 + 0.14, -0.2, 1.84, { col: br, seed: seed + 6, skip: 0.52, no: 'r' }); P.push((fx + x0) / 2, 0, z0 + 0.02, Math.PI); shopBoards(P, x0 - fx, 1.84, (u) => yr((fx + x0) / 2 - u) - 0.04, [], { col: wall, seed, v: 0.3 }); P.pop();
+  shopBrickBox(P, fx - 0.1, fx + 0.12, z0 + 0.14, fz - 0.08, -0.2, 0.92, { col: br, seed: seed + 7, skip: 0.52, no: 'b' }); P.box(fx + 0.01, 0.95, (z0 + fz) / 2, 0.3, 0.07, fz - z0 + 0.1, PAL.stoneL);
   for (const [x, z] of [[fx, fz], [x0 - 0.14, fz]]) post(K, x, z, -0.2, yr(x) - 0.05, 0.16, WOOD_D); post(K, fx, -0.75, 0.95, yr(fx) - 0.05, 0.13, WOOD_D); P.beam([fx - 0.2, yr(fx - 0.2) - 0.1, fz], [x0, yr(x0) - 0.1, fz], 0.14, WOOD_D); P.box(fx, yr(fx) - 0.1, (z0 + fz) / 2, 0.14, 0.14, fz - z0, WOOD_D); P.beam([fx + 0.05, 1.45, fz], [fx + 0.6, yr(fx + 0.6) - 0.12, fz], 0.08, WOOD_D);
   shopCourses(P, [fx - 0.45, yr(fx - 0.45), z0 - 0.35], [fx - 0.45, yr(fx - 0.45), fz + 0.4], [x0, yr(x0), fz + 0.4], [x0, yr(x0), z0 - 0.35], 5, 6, { col: ROOF, seed: seed + 2, th: 0.045, rag: 0.25, step: true, v: 0.32, moss: 0.1 });
   for (const z of [z0 - 0.35, fz + 0.4]) P.beam([fx - 0.47, yr(fx - 0.47) - 0.05, z], [x0, yr(x0) - 0.05, z], 0.06, TRIM, 0.17); P.box(fx - 0.46, yr(fx - 0.46) - 0.06, (z0 + fz) / 2, 0.05, 0.12, fz - z0 + 0.75, mulc(TRIM, 0.85));
   shopHearth(K, -2.78, -1.68, 1.4, 1.0, 5.75, seed + 1);
-  P.push(-4.02, 0.98, -1.68, Math.PI / 2); for (const s of [-1, 1]) P.box(0, s * 0.13 + 0.05, -0.1, 0.5, 0.04, 0.6, WOOD, { rx: s * -0.12 }); P.box(0, 0.05, -0.12, 0.44, 0.2, 0.5, lin('#5a2f22')); P.beam([0, 0.05, 0.18], [0, -0.03, 0.62], 0.08, PAL.iron); P.box(0, -0.5, -0.1, 0.4, 0.88, 0.36, WOOD_D); P.beam([0.2, 0.22, -0.3], [0.32, 0.42, 0.75], 0.045, WOOD_L); P.pop();
+  P.push(-4.02, 0.98, -1.68, Math.PI / 2); for (const s of [-1, 1]) P.box(0, s * 0.13 + 0.05, -0.1, 0.5, 0.04, 0.6, WOOD, { rx: s * -0.12 }); P.box(0, 0.05, -0.12, 0.44, 0.2, 0.5, lin('#5a2f22')); P.beam([0, 0.05, 0.18], [0, -0.03, 0.62], 0.08, PAL.iron); P.box(0, -0.5, -0.1, 0.4, 0.88, 0.36, WOOD_D); spar(P, [0.2, 0.22, -0.3], [0.32, 0.42, 0.75], 0.045, WOOD_L); P.pop();
   shopAnvil(P, -3.35, -0.2, 0, 0.35); P.lathe(-4.05, 0, 0.35, [[0.26, 0], [0.31, 0.55], [0.27, 0.55], [0.26, 0.45]], 9, toneOf(WOOD, 0.7)); P.lathe(-4.05, 0.47, 0.35, [[0.27, 0], [0, 0.001]], 9, WATER_D); for (const y of [0.12, 0.42]) P.lathe(-4.05, y, 0.35, [[0.285 + y * 0.09, 0], [0.285 + y * 0.09, 0.05]], 9, PAL.iron);
   P.push(x0 - 0.12, 0, -0.35, -Math.PI / 2); P.box(0, 1.8, 0.03, 1.2, 0.07, 0.05, WOOD); for (const [k, x] of [['tongs', -0.4], ['hammer', -0.05], ['tongs', 0.35]]) shopTool(P, k, x, 1.78); P.pop();
   bx.push(wallBox(fx - 0.12, x0, z0 - 0.1, z0 + 0.16), wallBox(fx - 0.14, fx + 0.14, z0, fz + 0.08), wallBox(-3.52, -2.04, z0, -1.1), wallBox(-4.38, -3.52, z0, -1.35), wallBox(-3.62, -3.05, -0.45, 0.05), wallBox(-4.36, -3.74, 0.05, 0.66), wallBox(x0 - 0.24, x0, fz - 0.1, fz + 0.1));
@@ -466,7 +468,7 @@ function shopFitting(K, f, seed) {
   P.push(x1 + 0.32, 0, -0.1, Math.PI / 2, -0.2); P.box(0, 0.72, 0, 0.1, 1.55, 0.1, PAL.iron); P.box(0, 1.28, 0, 0.09, 0.09, 1.0, WOOD_D); for (const s of [-1, 1]) { P.beam([0, 0.0, 0], [s * 0.38, 0.16, 0], 0.1, PAL.iron); P.beam([s * 0.38, 0.16, 0], [s * 0.5, 0.42, 0], 0.09, PAL.iron); P.box(s * 0.47, 0.36, 0.0, 0.05, 0.22, 0.2, PAL.iron, { rz: s * -0.4 }); } P.pop(); P.push(x1 + 0.3, 1.5, -0.1, 0, 0, Math.PI / 2); P.lathe(0, -0.02, 0, [[0.07, 0], [0.12, 0], [0.12, 0.04], [0.07, 0.04]], 8, PAL.iron); P.pop();
   bx.push(wallBox(x1, x1 + 0.72, -0.65, 0.45));
   // light: a lantern over the bench, one on the hoist beam's side of the doors, the fire in the forge
-  shopLamp(K, hx, 2.35, -0.6, 0.6); P.beam([x0 + 0.02, 2.6, z1], [x0 + 0.02, 2.6, z1 + 0.42], 0.04, PAL.iron); shopLamp(K, x0 + 0.02, 2.28, z1 + 0.4, 0.04);
+  shopLamp(K, hx, 2.35, -0.6, 0.6); spar(P, [x0 + 0.02, 2.6, z1], [x0 + 0.02, 2.6, z1 + 0.42], 0.04, PAL.iron); shopLamp(K, x0 + 0.02, 2.28, z1 + 0.4, 0.04);
   K.Wl.push(hx, 0, z0 + 0.16); shopHalo(K, 0, 1.6, 0, 2.6, 1.25, 0.45); K.Wl.pop(); shopPool(K, hx, 0, fl + 0.02, 2.5, 1.9, 0.6); shopPool(K, hx, z1 + 1.5, -0.02, 2.0, 1.4, 0.75); shopPool(K, -2.9, -0.4, 0.02, 1.5, 1.2, 0.9); shopPool(K, -3.0, 1.7, -0.02, 1.7, 1.0, 0.5);
   return { boxes: bx, walk: [{ x0, x1, z0, z1: z1 + 0.12, y: fl }, { x0: fx, x1: x0, z0, z1: fz, y: 0 }, { x0: -4.6, x1: 4.8, z0: -2.8, z1: 3.9, y: -0.045 }], spots: { bench: [hx, 0, -0.75], door: [hx - 0.4, 0, z1 + 1.4] }, top: f.y + 6.1 };
 }
@@ -494,7 +496,7 @@ function smokeShed(K, f, seed) {
     const C = [s * 0.62, hr + 0.1, E - 0.25], D = [s * 0.62, hr + 0.1, 0.25 - E], R = [0, hr + 0.5, 0.25 - E], S = [0, hr + 0.5, E - 0.25]; if (s > 0) shopCourses(P, C, D, R, S, 2, 6, T); else shopCourses(P, D, C, S, R, 2, 6, T);
     for (const z of [-1.3, 0, 1.3]) shopLog(P, [s * 0.36, hr - 0.32, z], [s * 0.3, hr + 0.3, z], 0.035, 0.035, DRIFT_D, 5);
   }
-  shopLog(P, [0, hr + 0.52, -Z - 0.3], [0, hr + 0.52, Z + 0.3], 0.1, 0.1, mulc(THATCH, 0.78), 7); for (let i = 0; i < 4; i++) { const z = -1.35 + i * 0.9; for (const s of [-1, 1]) P.beam([s * 0.34, hr + 0.36, z - s * 0.1], [-s * 0.08, hr + 0.68, z + s * 0.08], 0.035, DRIFT_D); }
+  shopLog(P, [0, hr + 0.52, -Z - 0.3], [0, hr + 0.52, Z + 0.3], 0.1, 0.1, mulc(THATCH, 0.78), 7); for (let i = 0; i < 4; i++) { const z = -1.35 + i * 0.9; for (const s of [-1, 1]) spar(P, [s * 0.34, hr + 0.36, z - s * 0.1], [-s * 0.08, hr + 0.68, z + s * 0.08], 0.035, DRIFT_D); }
   for (const z of [Z, -Z]) { shopLog(P, [-1.46, H + 0.42, z], [1.46, H + 0.42, z], 0.055, 0.055, dk); shopLog(P, [0, H + 0.42, z], [0, hr + 0.45, z], 0.045, 0.045, DRIFT); }
   // the rack over the fire: four posts, two tiers of bars
   const rx = 0.78, z0 = -0.72, z1 = 0.52;
@@ -515,10 +517,10 @@ function smokeShed(K, f, seed) {
 
 /** The brick smoke room at local x cx: a tall chamber with fish on rails inside, a louvred vent on its tiled roof, and the firebox at its left side. */
 function smokeTower(K, f, cx, seed, H, bx) {
-  const { P, G, Wl } = K, X = 1.38, Z = 1.32, br = lin('#a65d45'), TILE = lin('#b4603f'), DOOR = lin('#5d7f6a'), sy = 0.34, fl = 0.05, sooty = (u, y) => Math.max(0, (y - H + 0.9)) * 0.5, dr = { u0: -0.6, u1: 0.6, v0: fl, v1: 2.06 };
+  const { P, G, Wl } = K, X = 1.38, Z = 1.32, br = lin('#96604d'), TILE = lin('#9c5a44'), DOOR = lin('#5d7f6a'), sy = 0.34, fl = 0.05, sooty = (u, y) => Math.max(0, (y - H + 0.9)) * 0.5, dr = { u0: -0.6, u1: 0.6, v0: fl, v1: 2.06 };
   pushAll(K, cx, 0, 0);
   for (const [x, z, ry, W, ops, k] of [[0, Z, 0, 2 * X, [dr], 0], [0, -Z, Math.PI, 2 * X, [], 1], [X, 0, Math.PI / 2, 2 * Z, [], 2], [-X, 0, -Math.PI / 2, 2 * Z, [], 3]]) {
-    P.push(x, 0, z, ry); shopBricks(P, W, sy, H, ops, { col: br, seed: seed + k, h: 0.21, bw: 0.47, skip: 0.45, soot: sooty });
+    P.push(x, 0, z, ry); shopBricks(P, W, sy, H, ops, { col: br, seed: seed + k, h: 0.21, bw: 0.47, skip: 0.52, soot: sooty });
     if (k === 0) for (const s of [-1, 1]) { P.push(s * (X + 0.6) / 2, 0, 0.03); shopSill(P, X - 0.6 + 0.06, -0.2, sy, 0.22, seed + s); P.pop(); } else { P.push(0, 0, 0.03); shopSill(P, W + 0.08, -0.2, sy, 0.22, seed + k); P.pop(); }
     // corbelled courses under the eaves, an iron tie at the middle of each wall
     P.box(0, H - 0.28, 0.03, W + 0.06, 0.1, 0.06, toneOf(br, 0.8), { skip: '-z' }); P.box(0, H - 0.1, 0.06, W + 0.12, 0.2, 0.12, toneOf(br, 0.35), { skip: '-z' });
@@ -530,9 +532,9 @@ function smokeTower(K, f, cx, seed, H, bx) {
   wq([-q, -r], [q, -r]); wq([q, -r], [q, r]); wq([-q, r], [-q, -r]); wq([q, r], [0.6, r]); wq([-0.6, r], [-q, r]); P.quad([0.6, dr.v1, r], [-0.6, dr.v1, r], [-0.6, H, r], [0.6, H, r], s2);
   for (const s of [-1, 1]) P.quad([s * 0.6, fl, Z], [s * 0.6, dr.v1, Z], [s * 0.6, dr.v1, r], [s * 0.6, fl, r], mulc(br, 0.6)); P.quad([-0.6, dr.v1, Z], [0.6, dr.v1, Z], [0.6, dr.v1, r], [-0.6, dr.v1, r], mulc(br, 0.45));
   shopFlags(P, -q, q, -r, Z + 0.06, fl, seed, lin('#7d7064'));
-  for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.2; P.box(Math.sin(a) * 0.98, dr.v1 - 0.72 + Math.cos(a) * 0.86, Z + 0.03, 0.17, 0.27, 0.07, toneOf(lin('#c07a5c'), hash(i, seed), 0.3), { rz: -a, skip: '-z' }); }   // a shallow arch of brick over the door
+  for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.2; P.box(Math.sin(a) * 0.98, dr.v1 - 0.72 + Math.cos(a) * 0.86, Z + 0.03, 0.17, 0.27, 0.07, toneOf(lin('#b07c64'), hash(i, seed), 0.3), { rz: -a, skip: '-z' }); }   // a shallow arch of brick over the door
   // the fish: three tiers of rails down each side, two across the back, clear down the middle
-  for (const s of [-1, 1]) { for (const z of [-0.95, 0.9]) P.box(s * 0.72, 1.42, z, 0.07, 2.76, 0.07, WOOD_D, { skip: '-y+y' }); for (const [y, i] of [[2.72, 0], [2.14, 1], [1.56, 2]]) { smokeBar(P, s * 0.9, -1.1, s * 0.9, 1.1, y, 6, Math.PI / 2, seed + i + s * 5, 1.05, i === 2 ? 0.3 : 0); if (i) P.beam([s * 0.72, y - 0.05, -1.1], [s * 0.72, y - 0.05, 1.1], 0.05, WOOD_D); } }
+  for (const s of [-1, 1]) { for (const z of [-0.95, 0.9]) P.box(s * 0.72, 1.42, z, 0.07, 2.76, 0.07, WOOD_D, { skip: '-y+y' }); for (const [y, i] of [[2.72, 0], [2.14, 1], [1.56, 2]]) { smokeBar(P, s * 0.9, -1.1, s * 0.9, 1.1, y, 6, Math.PI / 2, seed + i + s * 5, 1.05, i === 2 ? 0.3 : 0); if (i) spar(P, [s * 0.72, y - 0.05, -1.1], [s * 0.72, y - 0.05, 1.1], 0.05, WOOD_D); } }
   for (const [y, i] of [[2.5, 0], [1.9, 1]]) smokeBar(P, -0.7, -0.98, 0.7, -0.98, y, 5, 0, seed + 30 + i, 1.1);
   P.push(-0.62, dr.v1 - 0.02, Z + 0.05, -Math.PI / 2 - 0.12); shopLeaf(P, 1.14, 1.96, DOOR, seed, { brace: true, straps: true, ring: true }); P.pop();
   // the roof: four tiled slopes up to the vent, its louvres, a cap and an iron fish for the wind
@@ -547,14 +549,14 @@ function smokeTower(K, f, cx, seed, H, bx) {
   const fx = -X - 0.56, FZ = 0.86, hole = { u0: -0.29, u1: 0.29, v0: 0.3, v1: 0.84 };
   shopBrickBox(P, fx - 0.55, fx + 0.6, -0.4, FZ, -0.2, 1.16, { col: br, seed: seed + 8, skip: 0.3, no: 'r', ops: { f: [hole] }, soot: (a, y) => (Math.abs(a) < 0.45 && y > 0.6 ? 0.55 : 0) });
   P.push(fx, 0, FZ); P.box(0, 0.27, -0.28, 0.58, 0.05, 0.56, COAL); P.box(0, 0.57, -0.55, 0.6, 0.56, 0.03, COAL); for (const s of [-1, 1]) P.quad([s * 0.29, 0.3, 0], [s * 0.29, 0.84, 0], [s * 0.29, 0.84, -0.55], [s * 0.29, 0.3, -0.55], mixc(br, COAL, 0.6)); P.quad([-0.29, 0.84, 0], [0.29, 0.84, 0], [0.29, 0.84, -0.55], [-0.29, 0.84, -0.55], COAL);
-  for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32; P.box(Math.sin(a) * 0.42, 0.52 + Math.cos(a) * 0.4, 0.03, 0.15, 0.17, 0.06, toneOf(lin('#c07a5c'), hash(i, seed, 2), 0.3), { rz: -a, skip: '-z' }); } P.box(0, 0.25, 0.07, 0.78, 0.07, 0.2, PAL.stoneL);
+  for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32; P.box(Math.sin(a) * 0.42, 0.52 + Math.cos(a) * 0.4, 0.03, 0.15, 0.17, 0.06, toneOf(lin('#b07c64'), hash(i, seed, 2), 0.3), { rz: -a, skip: '-z' }); } P.box(0, 0.25, 0.07, 0.78, 0.07, 0.2, PAL.stoneL);
   P.push(-0.33, 0.57, 0.04, -Math.PI / 2 - 0.5); P.box(0.27, 0, 0, 0.54, 0.5, 0.04, PAL.iron); P.box(0.46, 0, 0.05, 0.04, 0.14, 0.05, PAL.brass); P.pop(); P.pop();
   G.push(fx, 0, FZ - 0.28); P.push(fx, 0, FZ - 0.28); shopEmbers({ P, G }, 0, 0.35, 0, 0.5, 0.46, seed, 7); shopLog(P, [-0.2, 0.42, -0.1], [0.16, 0.47, 0.12], 0.055, 0.05, mixc(WOOD_D, COAL, 0.5), 5); P.pop(); G.pop();
   P.quad([fx - 0.65, 1.13, FZ + 0.1], [-X + 0.02, 1.62, FZ + 0.1], [-X + 0.02, 1.62, -0.5], [fx - 0.65, 1.13, -0.5], PAL.stoneL); for (const z of [FZ + 0.1, -0.5]) P.quad([fx - 0.65, 1.02, z], [-X + 0.02, 1.02, z], [-X + 0.02, 1.62, z], [fx - 0.65, 1.13, z], mulc(PAL.stone, 0.9)); P.quad([fx - 0.65, 1.02, FZ + 0.1], [fx - 0.65, 1.02, -0.5], [fx - 0.65, 1.13, -0.5], [fx - 0.65, 1.13, FZ + 0.1], mulc(PAL.stone, 0.8));
   // cord wood behind the firebox and against the back wall, under a board
   P.push(fx + 0.02, -0.08, -0.92, -Math.PI / 2); shopStack(P, 0.86, 1.0, 1.05, seed + 1); P.pop(); P.push(0, -0.08, -Z - 0.36, Math.PI); shopStack(P, 2.4, 1.05, 0.5, seed + 2, 's'); P.box(0, 1.2, 0.02, 2.7, 0.05, 0.75, toneOf(DRIFT, 0.4), { rx: 0.12 }); for (const s of [-1, 1]) P.box(s * 1.27, 0.58, 0.18, 0.08, 1.22, 0.08, WOOD_D); P.pop();
   // light: the fire's glow out of the firebox, a red warmth in the room, a lantern by the door
-  shopHalo(K, fx, 0.56, FZ + 0.12, 0.62, 0.55, 0.8); shopPool(K, fx, FZ + 0.75, -0.02, 0.95, 0.85, 0.9); shopPool(K, 0, 0, fl + 0.02, 0.62, 1.2, 0.55); shopHalo(K, 0, 1.0, -r + 0.05, 1.05, 1.1, 0.32); P.beam([0.95, 2.36, Z], [0.95, 2.36, Z + 0.36], 0.04, PAL.iron); shopLamp(K, 0.95, 2.04, Z + 0.34, 0.04); shopPool(K, 0.6, Z + 1.1, -0.02, 1.5, 1.05, 0.55);
+  shopHalo(K, fx, 0.56, FZ + 0.12, 0.62, 0.55, 0.8); shopPool(K, fx, FZ + 0.75, -0.02, 0.95, 0.85, 0.9); shopPool(K, 0, 0, fl + 0.02, 0.62, 1.2, 0.55); shopHalo(K, 0, 1.0, -r + 0.05, 1.05, 1.1, 0.32); spar(P, [0.95, 2.36, Z], [0.95, 2.36, Z + 0.36], 0.04, PAL.iron); shopLamp(K, 0.95, 2.04, Z + 0.34, 0.04); shopPool(K, 0.6, Z + 1.1, -0.02, 1.5, 1.05, 0.55);
   popAll(K); const B = (a, b, c, d) => bx.push(wallBox(cx + a, cx + b, c, d));
   B(-X - 0.06, -0.6, r, Z + 0.1); B(0.6, X + 0.06, r, Z + 0.1); B(-X - 0.1, X + 0.1, -Z - 0.72, -r); B(-X - 0.1, -0.68, -Z, Z); B(0.68, X + 0.1, -Z, Z); B(-0.8, -0.64, Z, Z + 1.16); B(fx - 0.66, -X, -0.5, FZ + 0.1); B(fx - 0.56, -X, -1.42, -0.4);
   return yt + 1.9;
@@ -564,13 +566,13 @@ function smokeHouse(K, f, seed) {
   const P = K.P, cx = 0.35, bx = [];
   shopYard(K, f, 0.05, 0.5, 3.2, 3.0, seed, mixc(TROD, lin('#6b6052'), 0.35), lin('#4c443c')); const top = smokeTower(K, f, cx, seed, 3.35, bx);
   P.box(cx, -0.03, 1.72, 1.5, 0.12, 0.7, toneOf(PAL.stoneL, 0.3));
-  P.push(-0.5, 0, 0.1); P.lathe(-2.1, -0.1, 2.0, [[0.27, 0], [0.25, 0.52], [0, 0.52]], 8, toneOf(WOOD, 0.6)); P.beam([-2.1, 0.44, 2.0], [-1.86, 0.84, 2.14], 0.04, lin('#a8713f')); P.box(-2.1, 0.47, 2.0, 0.05, 0.16, 0.2, IRON_L, { ry: 1.0 }); for (let i = 0; i < 4; i++) shopLog(P, [-1.75 - i * 0.24, 0.02, 2.62 + (i % 2) * 0.14], [-1.45 - i * 0.2, 0.05, 2.36 + (i % 2) * 0.2], 0.075, 0.07, toneOf(i % 2 ? CHIP : WOOD, hash(i, 4), 0.3), 5); P.pop(); bx.push(wallBox(-2.85, -2.35, 1.85, 2.35));
+  P.push(-0.5, 0, 0.1); P.lathe(-2.1, -0.1, 2.0, [[0.27, 0], [0.25, 0.52], [0, 0.52]], 8, toneOf(WOOD, 0.6)); spar(P, [-2.1, 0.44, 2.0], [-1.86, 0.84, 2.14], 0.04, lin('#a8713f')); P.box(-2.1, 0.47, 2.0, 0.05, 0.16, 0.2, IRON_L, { ry: 1.0 }); for (let i = 0; i < 4; i++) shopLog(P, [-1.75 - i * 0.24, 0.02, 2.62 + (i % 2) * 0.14], [-1.45 - i * 0.2, 0.05, 2.36 + (i % 2) * 0.2], 0.075, 0.07, toneOf(i % 2 ? CHIP : WOOD, hash(i, 4), 0.3), 5); P.pop(); bx.push(wallBox(-2.85, -2.35, 1.85, 2.35));
   prop(K, 'barrel', cx + 1.72, 1.55, 0, f, 6); P.lathe(cx + 1.72, 0.91, 1.55, [[0.26, 0], [0.12, 0.09], [0, 0.12]], 8, SALT); prop(K, 'fishBox', cx + 1.62, 2.3, 0.35, f, 7); bx.push(wallBox(cx + 1.36, cx + 2.08, 1.2, 1.92));
   return { boxes: bx, walk: [{ x0: cx - 1.2, x1: cx + 1.2, z0: -1.15, z1: 1.4, y: 0.05 }, { x0: cx - 0.75, x1: cx + 0.75, z0: 1.37, z1: 2.07, y: 0.03 }, { x0: -3.0, x1: 3.0, z0: -2.3, z1: 3.3, y: -0.045 }], spots: { racks: [cx + 0.1, 0, 2.05], fire: [cx - 1.94, 0, 1.55], door: [cx + 0.25, 0, 2.85] }, top: f.y + top };
 }
 /** Smokehouse, step 3: the same smoke room with a long tiled wing beside it: the salting bench under cover, then the dry store. */
 function smokeCuring(K, f, seed) {
-  const { P, G } = K, cx = -1.8, bx = [], x0 = cx + 1.38, xm = 1.85, x1 = 4.05, zb = -1.45, zf = 1.4, H = 2.42, rh = 1.2, br = lin('#a65d45'), TILE = lin('#b4603f'), TRIM = lin('#ebe3d0'), GRN = lin('#5d7f6a'), hz = (zb + zf) / 2, D = zf - zb;
+  const { P, G } = K, cx = -1.8, bx = [], x0 = cx + 1.38, xm = 1.85, x1 = 4.05, zb = -1.45, zf = 1.4, H = 2.42, rh = 1.2, br = lin('#96604d'), TILE = lin('#9c5a44'), TRIM = lin('#ebe3d0'), GRN = lin('#5d7f6a'), hz = (zb + zf) / 2, D = zf - zb;
   shopYard(K, f, -0.15, 0.4, 4.0, 2.75, seed, mixc(TROD, lin('#6b6052'), 0.35), lin('#e9e4d6'), 26); const top = smokeTower(K, f, cx, seed, 3.7, bx); P.box(cx, -0.03, 1.72, 1.5, 0.12, 0.7, toneOf(PAL.stoneL, 0.3));
   // the wing's roof, running into the smoke room's wall
   shopGable(P, x0 + 0.28, x1, zb, zf, H, rh, 'x', { col: TILE, seed: seed + 4, th: 0.055, rag: 0.12, step: true, v: 0.34, moss: 0.08, trim: TRIM, rows: 5, cols: 8, oe: 0.45, ov: 0.3, under: lin('#5a4030') });
@@ -583,7 +585,7 @@ function smokeCuring(K, f, seed) {
   P.box(-0.42, q + 0.08, 0, 1.06, 0.16, 0.7, toneOf(WOOD, 0.6), { skip: '-y+y' }); P.quad([-0.92, q + 0.1, 0.33], [0.08, q + 0.1, 0.33], [0.08, q + 0.13, -0.33], [-0.92, q + 0.13, -0.33], SALT); for (let i = 0; i < 4; i++) { P.push(-0.8 + i * 0.24, q + 0.14, -0.22, 0.08 * (i - 1.5), -Math.PI / 2); smokeFish(P, 0, 0, 0, 0, 40 + i, 0.95, 0.75); P.pop(); }
   P.box(0.58, q + 0.03, 0.04, 0.62, 0.05, 0.42, CHIP); P.push(0.42, q + 0.08, -0.14, 0.3, -Math.PI / 2); smokeFish(P, 0, 0, 0, 0, 51, 0.9, 1); P.pop(); P.box(0.76, q + 0.07, 0.1, 0.24, 0.015, 0.045, IRON_L, { ry: 0.9 }); P.box(0.84, q + 0.07, -0.02, 0.1, 0.03, 0.035, WOOD_D, { ry: 0.9 }); P.pop();
   bx.push(wallBox(bc - 1.02, bc + 1.02, zb + 0.1, zb + 0.98)); smokeBar(P, x0 + 0.02, zb + 0.42, xm, zb + 0.42, 2.12, 8, 0, seed + 60, 0.95, 0.85); smokeBar(P, x0 + 0.02, zb + 0.95, xm, zb + 0.95, 2.3, 7, 0, seed + 61, 0.95, 0.7);
-  P.lathe(xm - 0.42, 0.02, 0.35, [[0.3, 0], [0.34, 0.5], [0.3, 0.5], [0.29, 0.42]], 9, toneOf(WOOD, 0.7)); P.lathe(xm - 0.42, 0.45, 0.35, [[0.3, 0], [0.14, 0.11], [0, 0.15]], 9, SALT); P.beam([xm - 0.5, 0.5, 0.42], [xm - 0.2, 0.92, 0.22], 0.035, WOOD_L); for (const y of [0.14, 0.4]) P.lathe(xm - 0.42, y, 0.35, [[0.315 + y * 0.05, 0], [0.315 + y * 0.05, 0.045]], 9, PAL.iron); bx.push(wallBox(xm - 0.76, xm, 0.0, 0.7));
+  P.lathe(xm - 0.42, 0.02, 0.35, [[0.3, 0], [0.34, 0.5], [0.3, 0.5], [0.29, 0.42]], 9, toneOf(WOOD, 0.7)); P.lathe(xm - 0.42, 0.45, 0.35, [[0.3, 0], [0.14, 0.11], [0, 0.15]], 9, SALT); spar(P, [xm - 0.5, 0.5, 0.42], [xm - 0.2, 0.92, 0.22], 0.035, WOOD_L); for (const y of [0.14, 0.4]) P.lathe(xm - 0.42, y, 0.35, [[0.315 + y * 0.05, 0], [0.315 + y * 0.05, 0.045]], 9, PAL.iron); bx.push(wallBox(xm - 0.76, xm, 0.0, 0.7));
   // the dry store: stone to the waist, limewashed boards above, a stable door with its top half open on the shelves
   const sx = (xm + x1) / 2, SW = x1 - xm, ds = { u0: -0.46, u1: 0.46, v0: 0.08, v1: 2.02 }, lv = { u0: -0.42, u1: 0.42, v0: 1.3, v1: 1.95 }, st = 0.82, gab = (u) => H + rh * (1 - Math.abs(u) / (D / 2));
   for (const [x, z, ry, W, ops, k] of [[sx, zf, 0, SW, [ds], 0], [sx, zb, Math.PI, SW, [], 1], [x1, hz, Math.PI / 2, D, [lv], 2]]) {
@@ -621,7 +623,7 @@ function farWorkshop(P, l) {
     farBox(P, -2.62, 2.62, -1.92, 1.92, -0.3, 2.6, lin('#8a6a4a')); farGable(P, -3.05, 3.05, -2.4, 2.4, 2.29, 4.15, 'x', lin('#6f5b48'), lin('#8a6a4a'));
     farPane(P, -0.7, 0.6, 0, 2.1, 1.96, lin('#33261c')); for (const s of [-1, 1]) farPane(P, s * 1.65 - 0.6, s * 1.65 + 0.6, 1.4, 2.0, 1.96, lin('#3f7476'));
   } else {
-    const w = lin('#4b4540'), g = lin('#66786c'), b = lin('#94503a'), R = lin('#a4432f');
+    const w = lin('#4b4540'), g = lin('#66786c'), b = lin('#8b5342'), R = lin('#b58a3e');
     farBox(P, -1.6, 3.6, -2.3, 2.2, -0.3, 3.05, w, '-y+y'); farGable(P, -2.1, 4.1, -2.75, 2.65, 2.76, 5.0, 'z', g, w); farBox(P, 0.56, 1.44, -1.28, 1.18, 4.6, 5.42, w, '-y+y'); farGable(P, 0.34, 1.66, -1.45, 1.35, 5.28, 5.79, 'z', g, null);
     farPane(P, -0.3, 2.3, 0, 2.5, 2.24, lin('#2a211a')); farPane(P, -1.55, -0.3, 0.1, 2.5, 2.24, R); farPane(P, 2.3, 3.55, 0.1, 2.5, 2.24, R);
     P.quad([-4.95, 1.86, -2.75], [-4.95, 1.86, 1.35], [-1.7, 2.73, 1.35], [-1.7, 2.73, -2.75], mulc(g, 0.95)); farPane(P, -4.5, -1.7, -0.3, 2.0, -2.4, b); farBox(P, -4.52, -4.4, -2.3, 0.9, -0.3, 0.95, b); farBox(P, -3.12, -2.44, -2.02, -1.34, 0, 5.8, b);
@@ -632,7 +634,7 @@ function farSmokehouse(P, l) {
     for (const s of [-1, 1]) { P.quad([s * 2.62, 1.36, 2.2], [s * 2.62, 1.36, -2.2], [s * 0.3, 2.97, -2.2], [s * 0.3, 2.97, 2.2], mulc(THATCH, s > 0 ? 1 : 0.86)); P.quad([s * 0.62, 3.22, 1.95], [s * 0.62, 3.22, -1.95], [0, 3.62, -1.95], [0, 3.62, 1.95], mulc(THATCH, s > 0 ? 1 : 0.86)); farBox(P, s * 2.1 - 0.05, s * 2.1 + 0.05, -1.65, 1.65, -0.3, 1.5, DRIFT); farBox(P, s * 0.78 - 0.04, s * 0.78 + 0.04, -0.7, 0.5, 1.3, 2.3, lin('#8a4f28'), '-y+y'); }
     return;
   }
-  const cx = l === 2 ? 0.35 : -1.8, H = l === 2 ? 3.35 : 3.7, b = lin('#955240'), t = lin('#b4603f'), e = 1.78, yt = H + 1.12, ye = H - 0.27;
+  const cx = l === 2 ? 0.35 : -1.8, H = l === 2 ? 3.35 : 3.7, b = lin('#875443'), t = lin('#9c5a44'), e = 1.78, yt = H + 1.12, ye = H - 0.27;
   farBox(P, cx - 1.3, cx + 1.3, -1.24, 1.24, -0.3, H, b, '-y+y'); const C = [[-1, 1], [1, 1], [1, -1], [-1, -1]]; for (let k = 0; k < 4; k++) { const p = C[k], q = C[(k + 1) % 4]; P.quad([cx + p[0] * e, ye, p[1] * (e - 0.06)], [cx + q[0] * e, ye, q[1] * (e - 0.06)], [cx + q[0] * 0.44, yt, q[1] * 0.44], [cx + p[0] * 0.44, yt, p[1] * 0.44], mulc(t, k % 2 ? 0.88 : 1)); P.tri([cx + p[0] * 0.64, yt + 0.7, p[1] * 0.64], [cx + q[0] * 0.64, yt + 0.7, q[1] * 0.64], [cx, yt + 1.22, 0], mulc(t, k % 2 ? 0.88 : 1)); }
   farBox(P, cx - 0.42, cx + 0.42, -0.42, 0.42, yt - 0.05, yt + 0.7, lin('#6f8574'), '-y+y'); farPane(P, cx - 0.6, cx + 0.6, 0, 2.2, 1.28, lin('#2a1c18')); farBox(P, cx - 2.45, cx - 1.3, -0.35, 0.8, -0.3, 1.25, b);
   if (l === 3) { farGable(P, -0.4, 4.35, -1.9, 1.85, 2.02, 3.62, 'x', t, null); P.tri([3.95, 2.3, -1.4], [3.95, 2.3, 1.35], [3.95, 3.5, -0.03], LIME); farBox(P, 1.9, 3.98, -1.38, 1.33, -0.3, 2.35, mulc(LIME, 0.9), '-y+y'); farPane(P, -0.6, 1.9, -0.2, 2.35, -1.4, mulc(LIME, 0.8)); farPane(P, -0.38, -0.22, -0.1, 2.35, 1.35, WOOD_D); farPane(P, 2.5, 3.4, 0.1, 1.05, 1.37, lin('#5d7f6a')); }
@@ -694,12 +696,12 @@ function docksBollard(K, lx, lz, rope = false) {
 }
 /** A big iron ring lying on the deck in its eye, for a bow line. */
 function docksRing(K, lx, y, lz, r = 0.2) {
-  const n = 8; for (let k = 0; k < n; k++) { const a = k / n * 6.2832, b = (k + 1) / n * 6.2832; K.P.beam([lx + Math.cos(a) * r, y, lz + r + Math.sin(a) * r], [lx + Math.cos(b) * r, y, lz + r + Math.sin(b) * r], 0.045, PAL.iron); }
+  const n = 8; for (let k = 0; k < n; k++) { const a = k / n * 6.2832, b = (k + 1) / n * 6.2832; spar(K.P, [lx + Math.cos(a) * r, y, lz + r + Math.sin(a) * r], [lx + Math.cos(b) * r, y, lz + r + Math.sin(b) * r], 0.045, PAL.iron); }
   K.P.box(lx, y, lz, 0.16, 0.09, 0.09, mulc(PAL.iron, 0.8));
 }
 /** Rope fender hanging on the pier's side: two plaited bolsters on a lanyard. sd: which side (-1 | 1). */
 function docksFender(K, x, z, sd) {
-  K.P.beam([x - sd * 0.1, 0.02, z], [x + sd * 0.03, -0.2, z], 0.035, PAL.rope);
+  spar(K.P, [x - sd * 0.1, 0.02, z], [x + sd * 0.03, -0.2, z], 0.035, PAL.rope);
   K.P.lathe(x + sd * 0.02, -0.82, z, [[0, 0], [0.09, 0.1], [0.09, 0.54], [0, 0.64]], 5, (a, y, b) => mulc(PAL.rope, 0.62 + 0.3 * hash(Math.floor(y * 12), 3)));
 }
 /** Coursed stone all round a block x0..x1, z0..z1 from y0 up to y1 (faces listed in sides), weedy by the sea; the top is paved. */
@@ -723,7 +725,7 @@ function docksLantern(K, lx, y, lz, hang = 0) {
   const P = K.P, G = K.G, lit = [1.0, 0.82, 0.5], hot = [1, 0.95, 0.75], off = [0.28, 0.33, 0.37], dim = mulc(off, 0.8);
   P.box(lx, y + 0.02, lz, 0.3, 0.05, 0.3, PAL.iron); P.lathe(lx, y + 0.42, lz, [[0.23, 0], [0.09, 0.13], [0, 0.2]], 4, PAL.iron, {});
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(lx + sx * 0.12, y + 0.23, lz + sz * 0.12, 0.028, 0.4, 0.028, PAL.iron, { skip: '+y-y' });
-  if (hang) P.beam([lx, y + 0.56, lz], [lx, y + 0.56 + hang, lz], 0.03, PAL.iron);
+  if (hang) spar(P, [lx, y + 0.56, lz], [lx, y + 0.56 + hang, lz], 0.03, PAL.iron);
   G.tag = 1; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; G.push(lx + Math.sin(a) * 0.105, y + 0.23, lz + Math.cos(a) * 0.105, a); G.gquad([-0.105, -0.18, 0], [0.105, -0.18, 0], [0.105, 0.18, 0], [-0.105, 0.18, 0], off, off, dim, dim, lit, lit, hot, hot); G.pop(); }
 }
 /** A cask, standing (or lying along local x): fewer faces than the town's, as they stand in heaps here. */
@@ -744,7 +746,7 @@ function docksGlow(K, lx, lz, y, [x0, x1, z0, z1], r = 2.8, strength = 0.5) {
 function docksLamp(K, f, lx, lz, h = 2.1, y = 0, o = {}) {
   K.P.box(lx, y + h / 2, lz, 0.13, h, 0.13, WOOD_D); K.P.beam([lx, y + h - 0.35, lz], [lx, y + h + 0.02, lz], 0.17, WOOD);
   docksLantern(K, lx, y + h + 0.02, lz);
-  const [x, z] = toWorld(f, lx, lz); Kit.lampHalo(K, x, f.y + y + h + 0.26, z, 0.8, 0.6); K.Wl.at(f.x, f.y, f.z, f.ry); docksGlow(K, lx, lz, y + 0.02, o.in ?? [-1.08, 1.08, lz - 2.8, lz + 2.8]);
+  const [x, z] = toWorld(f, lx, lz); Kit.lampHalo(K, x, f.y + y + h + 0.26, z, 0.7, 0.45); K.Wl.at(f.x, f.y, f.z, f.ry); docksGlow(K, lx, lz, y + 0.02, o.in ?? [-1.08, 1.08, lz - 2.8, lz + 2.8]);
 }
 /** Boulders heaped at (lx, lz), half in the sand. */
 function docksRocks(K, f, list, seed) {
@@ -865,8 +867,10 @@ function boatshedBoards(K, ax, az, bx, bz, y0, y1, pitch, col, seed, t = 0.04) {
   for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k, lo = y0(k) + 0.05 * hash(i, seed), hi = y1(k) - 0.04 * hash(i, seed, 3); if (hi - lo > 0.05) K.P.box(x, (lo + hi) / 2, z, alongX ? w : t, hi - lo, alongX ? t : w, mixc(mulc(col, 0.74 + 0.42 * hash(i, seed, 5)), lin('#b5ab98'), 0.22 * hash(i, seed, 6)), { skip: '-y+y' }); }
 }
 /** Step 1: a pole shed over a slip. Boards on the weather side, a walk down either side, a windlass at the head and a punt on its cradle. */
+const SLIP_ROOF = lin('#81766a');
 function boatshedSlip(K, f, seed) {
   const g = (x, z) => boatshedG(K, f, x, z), slip = (z) => -0.33 - 0.101 * (z + 5.5), walk = [], boxes = [], obstacles = [], H = 2.95, w = 2.75, zA = -5.5, zB = 2.7;
+  const pole = (a, b, t, col = lin('#85745f'), th = t) => boatshedPole(K, a, b, t, col, th);   // the first shed is beach timber, like its neighbours
   // the slip: sleepers bedded in the beach, greased ways on them, down into the water
   for (let z = -4.7; z < 10.6; z += 0.95) K.P.box(0.06 * (hash(z, seed) - 0.5), slip(z) - 0.17, z, 2.3 + 0.3 * hash(z, seed, 2), 0.34, 0.24, docksWet(mulc(WOOD_D, 0.9 + 0.5 * hash(z, seed, 3)), seed), { skip: '-y' });
   for (const sx of [-0.62, 0.62]) for (let z = -4.9; z < 10; z += 5.1) K.P.beam([sx, slip(z) + 0.06, z], [sx, slip(z + 5.15) + 0.06, z + 5.15], 0.15, docksWet(WOOD, seed + z), 0.14);
@@ -878,26 +882,26 @@ function boatshedSlip(K, f, seed) {
     st(sd < 0 ? -2.55 : 1.35, sd < 0 ? -1.35 : 2.55, -4.95, 5.0, 4 + sd); walk.push({ x0: sd < 0 ? -2.58 : 1.32, x1: sd < 0 ? -1.32 : 2.58, z0: -4.95, z1: 5.02, y: 0 });
     for (const x of [1.45, 2.45]) { K.P.box(sd * x, -0.17, -0.95, 0.12, 0.15, 11.9, WOOD_D); for (const z of [-6.7, -4.6, -1.4, 1.8, 4.8]) footPost(K, f, sd * x, z, -0.1, 0.15, docksWet(WOOD_D, seed)); }
   }
-  for (const [z, y] of [[-7.12, -0.2], [-7.46, -0.4]]) { K.P.box(0, y - 0.15, z, 2.5, 0.3, 0.34, mulc(WOOD, 0.95)); walk.push({ x0: -1.25, x1: 1.25, z0: z - 0.17, z1: z + 0.17, y }); }   // two sleepers for steps
+  for (const [z, y] of [[-7.12, -0.2], [-7.46, -0.4]]) { K.P.box(0, y - 0.15, z, 2.5, 0.3, 0.34, DRIFT_D); walk.push({ x0: -1.25, x1: 1.25, z0: z - 0.17, z1: z + 0.17, y }); }   // two sleepers for steps
   // the frame: four pairs of driftwood posts with plates, ties, knees and a ridge pole
   const zs = [zA, zA + (zB - zA) / 3, zA + (zB - zA) * 2 / 3, zB];
   for (const [i, z] of zs.entries()) {
-    for (const sd of [-1, 1]) { docksPile(K, f, sd * w, z, H, 0.14, seed + i * 3 + sd, 0.012, 6, lin('#7d6955')); obstacles.push([sd * w, z, 0.13]); boatshedPole(K, [sd * w, H - 0.8, z], [sd * (w - 0.75), H - 0.02, z], 0.1); if (i < 3) boatshedPole(K, [sd * w, H - 0.7, z], [sd * w, H, z + 0.7], 0.09); if (i > 0) boatshedPole(K, [sd * w, H - 0.7, z], [sd * w, H, z - 0.7], 0.09); }
-    boatshedPole(K, [-w - 0.25, H + 0.03, z], [w + 0.25, H + 0.03, z], 0.17); boatshedPole(K, [0, H, z], [0, H + 1.55, z], 0.13);
-    for (const sd of [-1, 1]) boatshedPole(K, [sd * (w + 0.3), H + 0.02, z], [0, H + 1.6, z], 0.11);
+    for (const sd of [-1, 1]) { docksPile(K, f, sd * w, z, H, 0.14, seed + i * 3 + sd, 0.012, 6, lin('#85776a')); obstacles.push([sd * w, z, 0.13]); pole( [sd * w, H - 0.8, z], [sd * (w - 0.75), H - 0.02, z], 0.1); if (i < 3) pole( [sd * w, H - 0.7, z], [sd * w, H, z + 0.7], 0.09); if (i > 0) pole( [sd * w, H - 0.7, z], [sd * w, H, z - 0.7], 0.09); }
+    pole( [-w - 0.25, H + 0.03, z], [w + 0.25, H + 0.03, z], 0.17); pole( [0, H, z], [0, H + 1.55, z], 0.13);
+    for (const sd of [-1, 1]) pole( [sd * (w + 0.3), H + 0.02, z], [0, H + 1.6, z], 0.11);
   }
-  for (const sd of [-1, 1]) boatshedPole(K, [sd * w, H + 0.02, zA - 0.4], [sd * w, H + 0.02, zB + 0.4], 0.16); boatshedPole(K, [0, H + 1.6, zA - 0.4], [0, H + 1.6, zB + 0.4], 0.13);
-  boatshedRoof(K, zA - 0.65, zB + 0.65, w + 0.1, H + 1.74, H + 0.2, roofFn(ROOFC.shingle, seed, 0.55), mulc(WOOD, 1.15));
+  for (const sd of [-1, 1]) pole( [sd * w, H + 0.02, zA - 0.4], [sd * w, H + 0.02, zB + 0.4], 0.16); pole( [0, H + 1.6, zA - 0.4], [0, H + 1.6, zB + 0.4], 0.13);
+  boatshedRoof(K, zA - 0.65, zB + 0.65, w + 0.1, H + 1.74, H + 0.2, roofFn(SLIP_ROOF, seed, 0.4), DRIFT_D);
   // boards: the gable over the head, and the weather side at the landward end
-  boatshedBoards(K, -w, zA - 0.08, w, zA - 0.08, () => H + 0.06, (t) => H + 0.1 + 1.5 * (1 - Math.abs(t * 2 - 1)), 0.34, lin('#a3805a'), seed + 2);
-  boatshedBoards(K, -w - 0.16, zs[0] + 0.1, -w - 0.16, zs[1] - 0.02, (t) => Math.min(-0.35, g(-w - 0.16, zs[0] + 2.6 * t) - 0.1), () => H - 0.02, 0.33, lin('#a3805a'), seed + 3);
-  boxes.push({ x: -w - 0.16, z: (zs[0] + zs[1]) / 2, hw: 0.06, hd: (zs[1] - zs[0]) / 2 }); for (const y of [0.5, 2.0]) boatshedPole(K, [-w - 0.08, y, zs[0]], [-w - 0.08, y, zs[1]], 0.09);
+  boatshedBoards(K, -w, zA - 0.08, w, zA - 0.08, () => H + 0.06, (t) => H + 0.1 + 1.5 * (1 - Math.abs(t * 2 - 1)), 0.34, mulc(DRIFT, 1.05), seed + 2);
+  boatshedBoards(K, -w - 0.16, zs[0] + 0.1, -w - 0.16, zs[1] - 0.02, (t) => Math.min(-0.35, g(-w - 0.16, zs[0] + 2.6 * t) - 0.1), () => H - 0.02, 0.33, mulc(DRIFT, 1.05), seed + 3);
+  boxes.push({ x: -w - 0.16, z: (zs[0] + zs[1]) / 2, hw: 0.06, hd: (zs[1] - zs[0]) / 2 }); for (const y of [0.5, 2.0]) pole( [-w - 0.08, y, zs[0]], [-w - 0.08, y, zs[1]], 0.09);
   K.P.box(-w + 0.08, 1.35, (zs[0] + zs[1]) / 2, 0.24, 0.05, 1.9, WOOD); for (let i = 0; i < 5; i++) K.P.lathe(-w + 0.08, 1.37, zs[0] + 0.6 + i * 0.36, [[0.075, 0], [0.08, 0.16], [0, 0.17]], 6, [lin('#c8603a'), lin('#4f8fa8'), lin('#e6d6b0'), PAL.tar, lin('#5f8a4a')][i]);   // paint tins on a shelf
   // the windlass: a log drum in two cheeks with a crank at each end, its rope to the punt's stem
-  { const z = -5.35, y = 0.72; for (const sx of [-0.62, 0.62]) { boatshedPole(K, [sx, 0, z - 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); boatshedPole(K, [sx, 0, z + 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); K.P.box(sx, 0.07, z, 0.16, 0.14, 0.95, WOOD_D); }
+  { const z = -5.35, y = 0.72; for (const sx of [-0.62, 0.62]) { pole( [sx, 0, z - 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); pole( [sx, 0, z + 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); K.P.box(sx, 0.07, z, 0.16, 0.14, 0.95, WOOD_D); }
     K.P.push(0, y, z, 0, 0, Math.PI / 2); K.P.lathe(0, -0.8, 0, [[0, 0], [0.05, 0], [0.05, 0.2], [0.15, 0.2], [0.15, 1.4], [0.05, 1.4], [0.05, 1.6], [0, 1.6]], 7, WOOD_L); for (let i = 0; i < 4; i++) K.P.lathe(0, -0.2 + i * 0.1, 0, [[0.15, 0], [0.19, 0.05], [0.15, 0.1]], 7, PAL.rope); K.P.pop();
-    for (const sd of [-1, 1]) { boatshedPole(K, [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); boatshedPole(K, [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
-    boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); K.P.beam([0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
+    for (const sd of [-1, 1]) { pole( [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); pole( [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
+    boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); spar(K.P, [0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
   // the punt, bow up, on a cradle with rollers
   { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.5, 0, Math.PI); boatshedHull(K, 3.5, lin('#4f8fa8'), 5, { open: true }); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
   // what lies about: oars against the post, rope, a tar barrel, a hung lamp
@@ -966,29 +970,29 @@ function boatshedDock(K, f, lv, seed) {
 function boatshedYard(K, f, seed, o) {
   const { box, obstacles, spots } = o, P = K.P;
   const top = [0, 6.7, 1.0], feet = 3.05, zf = -0.85;   // sheerlegs: two spars crossed at the head, stayed back to the landward corners
-  for (const sd of [-1, 1]) { P.beam([sd * feet, 0.05, zf], [-sd * 0.16, top[1] + 0.35, top[2] + 0.08], 0.2, mulc(WOOD, 1.05)); P.box(sd * feet, 0.09, zf, 0.5, 0.18, 0.5, WOOD_D); obstacles.push([sd * feet, zf, 0.2]); P.beam([sd * 0.05, top[1] - 0.1, top[2]], [sd * 3.35, 0.06, -5.35], 0.035, PAL.rope); docksRing(K, sd * 3.35, 0.04, -5.42, 0.1); }
+  for (const sd of [-1, 1]) { P.beam([sd * feet, 0.05, zf], [-sd * 0.16, top[1] + 0.35, top[2] + 0.08], 0.2, mulc(WOOD, 1.05)); P.box(sd * feet, 0.09, zf, 0.5, 0.18, 0.5, WOOD_D); obstacles.push([sd * feet, zf, 0.2]); spar(P, [sd * 0.05, top[1] - 0.1, top[2]], [sd * 3.35, 0.06, -5.35], 0.035, PAL.rope); docksRing(K, sd * 3.35, 0.04, -5.42, 0.1); }
   { const t = 0.44, u = 1 - t; for (const [a, b] of [[0.44, 0.44]]) P.beam([-feet * u + 0.1 * t, 6.9 * a, zf + 1.9 * t], [feet * u - 0.1 * t, 6.9 * b, zf + 1.9 * t], 0.13, WOOD); }
   for (const y of [top[1] - 0.05, top[1] - 0.2]) P.box(0, y, top[2], 0.42, 0.09, 0.36, PAL.rope);   // the head lashing
-  P.beam([0, top[1] - 0.2, top[2] + 0.1], [0, top[1] - 0.6, top[2] + 0.15], 0.05, PAL.iron); P.box(0, top[1] - 0.72, top[2] + 0.15, 0.16, 0.34, 0.24, WOOD_D); for (const sx of [-0.06, 0.06]) P.beam([sx, top[1] - 0.8, top[2] + 0.15], [sx, 3.3, top[2] + 0.15], 0.025, PAL.rope);
-  P.box(0, 3.15, top[2] + 0.15, 0.15, 0.3, 0.22, WOOD_D); P.beam([0, 3.02, top[2] + 0.15], [0, 2.82, top[2] + 0.15], 0.05, PAL.iron); P.beam([0, 2.84, top[2] + 0.15], [0, 2.78, top[2] + 0.32], 0.05, PAL.iron);
+  spar(P, [0, top[1] - 0.2, top[2] + 0.1], [0, top[1] - 0.6, top[2] + 0.15], 0.05, PAL.iron); P.box(0, top[1] - 0.72, top[2] + 0.15, 0.16, 0.34, 0.24, WOOD_D); for (const sx of [-0.06, 0.06]) spar(P, [sx, top[1] - 0.8, top[2] + 0.15], [sx, 3.3, top[2] + 0.15], 0.025, PAL.rope);
+  P.box(0, 3.15, top[2] + 0.15, 0.15, 0.3, 0.22, WOOD_D); spar(P, [0, 3.02, top[2] + 0.15], [0, 2.82, top[2] + 0.15], 0.05, PAL.iron); spar(P, [0, 2.84, top[2] + 0.15], [0, 2.78, top[2] + 0.32], 0.05, PAL.iron);
   // the capstan at the head: a ribbed barrel with four bars shipped, its fall led up to the sheers
   const cx = -1.15, cz = -3.5; P.lathe(cx, 0, cz, [[0.42, 0], [0.42, 0.1], [0.24, 0.14], [0.2, 0.55], [0.3, 0.72], [0.34, 0.76], [0.34, 0.98], [0.1, 1.04], [0, 1.04]], 9, (x, y, z) => mulc(WOOD, 0.7 + 0.5 * hash(Math.floor(Math.atan2(z, x) * 200), 3, seed))); P.lathe(cx, 0.8, cz, [[0.35, 0], [0.36, 0.12]], 9, PAL.iron);
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.5; P.beam([cx + Math.cos(a) * 0.2, 0.87, cz + Math.sin(a) * 0.2], [cx + Math.cos(a) * 1.0, 0.89, cz + Math.sin(a) * 1.0], 0.065, WOOD_L); }
-  for (const y of [0.26, 0.36, 0.46]) P.lathe(cx, y, cz, [[0.2, 0], [0.26, 0.05], [0.21, 0.1]], 8, PAL.rope); P.beam([cx + 0.22, 0.42, cz], [0.0, 0.2, -1.75], 0.035, PAL.rope); P.box(0, 0.12, -1.72, 0.14, 0.24, 0.2, PAL.iron); P.beam([0, 0.2, -1.7], [0.05, top[1] - 0.65, top[2] + 0.1], 0.025, PAL.rope);
+  for (const y of [0.26, 0.36, 0.46]) P.lathe(cx, y, cz, [[0.2, 0], [0.26, 0.05], [0.21, 0.1]], 8, PAL.rope); spar(P, [cx + 0.22, 0.42, cz], [0.0, 0.2, -1.75], 0.035, PAL.rope); P.box(0, 0.12, -1.72, 0.14, 0.24, 0.2, PAL.iron); spar(P, [0, 0.2, -1.7], [0.05, top[1] - 0.65, top[2] + 0.1], 0.025, PAL.rope);
   obstacles.push([cx, cz, 0.75]); spots.winch = [cx + 0.2, 0, cz - 1.25];
   // the store: rough stone, a tiled roof, a teal door and a lit window
   const sx = 2.45, sz = -4.4, sw = 2.0, sd = 2.1, h = 2.35, st = Kit.blockPaint(PAL.stoneL, { seed, tide: -9 });
   P.push(sx, 0, sz);
   for (const [w, x, z, ry] of [[sw, 0, sd / 2, 0], [sw, 0, -sd / 2, Math.PI], [sd, sw / 2, 0, Math.PI / 2], [sd, -sw / 2, 0, -Math.PI / 2]]) { P.push(x, 0, z, ry); Kit.blocksFace(P, w, 0, h, (u, y) => { const p = P.W([u, y, 0]); return st(p[0], p[1], p[2]); }, 0.36, 0.7, seed + ry); P.pop(); }
   for (const a of [-1, 1]) for (const b of [-1, 1]) for (let k = 0; k < 4; k++) P.box(a * (sw / 2 - 0.1), 0.3 + k * 0.6, b * (sd / 2 - 0.1), k % 2 ? 0.34 : 0.24, 0.52, k % 2 ? 0.24 : 0.34, mulc(PAL.granite, 0.85 + 0.2 * hash(k, a, b)), { skip: '-y+y' });
-  Kit.roof(P, sw, sd, h, { col: roofFn(ROOFC.pantile, seed, 0.35), wallCol: mulc(PAL.stoneL, 0.8), rh: 1.0, oe: 0.3, ov: 0.22, vent: false, trim: mulc(WOOD, 1.1) });
+  Kit.roof(P, sw, sd, h, { col: roofFn(ROOFC.shingle, seed, 0.35), wallCol: mulc(PAL.stoneL, 0.8), rh: 1.0, oe: 0.3, ov: 0.22, vent: false, trim: mulc(WOOD, 1.1) });
   P.push(-sw / 2, 0, 0.25, -Math.PI / 2); P.box(0, 0.98, 0.03, 1.0, 1.96, 0.07, PAL.granite); for (let i = 0; i < 5; i++) P.box(-0.34 + i * 0.17, 0.92, 0.09, 0.16, 1.8, 0.05, mulc(lin('#3f6f7f'), 0.85 + 0.3 * hash(i, seed))); for (const y of [0.45, 1.45]) P.box(-0.05, y, 0.125, 0.66, 0.06, 0.02, PAL.iron); P.pop();
   P.pop();
   { const q = { u0: -0.35, u1: 0.35, v0: 1.05, v1: 1.75, dp: -0.04 }; pushAll(K, sx, 0, sz + sd / 2); Kit.dressOpening(P, K.G, q, { frame: PAL.trim, wall: PAL.stoneL, noLintel: false }); popAll(K); }
   box(sx, sz, sw / 2 + 0.04, sd / 2 + 0.04);
   // timber and gear along the far side
   for (let i = 0; i < 7; i++) { const row = i < 4 ? 0 : 1; P.box(-3.2 + (row ? 0.13 : 0) + (i - row * 4) * 0.25, 0.13 + row * 0.24, -4.55 + 0.1 * hash(i, seed), 0.23, 0.22, 1.75 + 0.35 * hash(i, seed, 2), mulc(WOOD_L, 0.75 + 0.4 * hash(i, seed, 3))); } box(-2.85, -4.5, 0.55, 1.05);
-  { const ax = -3.25, az = 1.4; P.beam([ax - 0.05, 0.05, az - 0.6], [ax - 0.05, 1.0, az + 0.35], 0.09, PAL.iron); P.beam([ax - 0.35, 0.92, az + 0.3], [ax + 0.25, 0.96, az + 0.34], 0.07, WOOD_D); for (const s2 of [-1, 1]) { P.beam([ax - 0.05, 0.08, az - 0.6], [ax - 0.05 + s2 * 0.38, 0.32, az - 0.42], 0.09, PAL.iron); } P.beam([ax, 0.06, az - 0.4], [ax, 0.95, az + 0.75], 0.05, WOOD_D); obstacles.push([ax, az, 0.35]); }
+  { const ax = -3.25, az = 1.4; P.beam([ax - 0.05, 0.05, az - 0.6], [ax - 0.05, 1.0, az + 0.35], 0.09, PAL.iron); P.beam([ax - 0.35, 0.92, az + 0.3], [ax + 0.25, 0.96, az + 0.34], 0.07, WOOD_D); for (const s2 of [-1, 1]) { P.beam([ax - 0.05, 0.08, az - 0.6], [ax - 0.05 + s2 * 0.38, 0.32, az - 0.42], 0.09, PAL.iron); } spar(P, [ax, 0.06, az - 0.4], [ax, 0.95, az + 0.75], 0.05, WOOD_D); obstacles.push([ax, az, 0.35]); }
   docksCask(K, 3.2, 0, 1.0, 5); docksCask(K, 3.15, 0, 1.8, 8); obstacles.push([3.2, 1.0, 0.34], [3.15, 1.8, 0.34]); prop(K, 'coil', 2.9, 3.4, 0, f, 5);
   for (const [x, z] of [[-3.35, -2.5], [3.35, 4.6], [-3.35, 5.0]]) { docksLamp(K, f, x, z, 2.2, 0, { in: z < 0 ? [-3.5, 0, -5.5, -1.6] : [x < 0 ? -3.5 : 2.3, x < 0 ? -2.3 : 3.5, z - 2.8, Math.min(9.4, z + 2.8)] }); obstacles.push([x, z, 0.1]); }
 }
@@ -1055,7 +1059,7 @@ export function plotWalk(K, f, w, d, s = {}) {
 
 // ───────────── parts for the house, the trophy wall and the lookout (local frame) ─────────────
 // Real courses, boards and stones instead of one painted plane: near by you see laths, tiles and thatch, and they catch the light.
-const HC = { grey: lin('#9c8f7c'), greyD: lin('#75695a'), greyL: lin('#b8ab94'), white: PAL.trim, thatch: lin('#cdb473'), thatchD: lin('#9a8250'), blue: lin('#3f7f96'), oil: lin('#e2b23a'), red: lin('#b8442f'), leaf: lin('#5a8a3a'), leafD: lin('#3f6a30'), canvas: lin('#e6dcc4'), flag: lin('#2e5fa0') };
+const HC = { grey: lin('#9c8f7c'), greyD: lin('#75695a'), greyL: lin('#b8ab94'), white: PAL.trim, thatch: lin('#c4aa69'), thatchD: lin('#9a8250'), blue: lin('#3f7f96'), oil: lin('#e2b23a'), red: lin('#b8442f'), leaf: lin('#5a8a3a'), leafD: lin('#3f6a30'), canvas: lin('#e6dcc4'), flag: lin('#2e5fa0') };
 const houseLerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const HOUSE_LEAF = ['#5a8a3a', '#6d9c45', '#47752f'].map(lin), HOUSE_BLOOM = ['#e86f8f', '#f2c14e', '#f4f0e6', '#e8553d', '#a98be0'].map(lin);
 /** Tile colours: each its own tone, moss low down and in patches. t runs from the eave (0) to the ridge (1). */
@@ -1184,8 +1188,8 @@ function houseDoor(K, q, col, o = {}) {
 }
 /** Warm light falling from an opening onto what lies in front of it: from (x0..x1, z) out along +z. y(x, z) is the surface it falls on. */
 function houseSpill(K, x0, x1, z, len, y, k = 1) {
-  const Wl = K.Wl; Wl.tag = 1; const c0 = [0, 0, 0], C = [0.95, 0.62, 0.36, 0.14, 0].map((q) => mulc(PAL.glow, q * k)), s = 0.3 * len, p = (i, e) => { const t = i / 4, x = e ? x1 + s * t : x0 - s * t, zz = z + len * t; return [x, y(x, zz) + 0.06, zz]; };
-  for (let i = 0; i < 4; i++) Wl.gquad(p(i, 0), p(i, 1), p(i + 1, 1), p(i + 1, 0), c0, c0, c0, c0, C[i], C[i], C[i + 1], C[i + 1]);
+  const Wl = K.Wl; Wl.tag = 1; const c0 = [0, 0, 0], C = [1.2, 0.7, 0.26, 0].map((q) => mulc(PAL.glow, q * k)), E = mulc(PAL.glow, 0.12 * k), s = 0.42 * len, p = (i, e) => { const t = i / 3, x = (x0 + x1) / 2 + e * ((x1 - x0) / 2 + s * t), zz = z + len * t; return [x, y(x, zz) + 0.06, zz]; };
+  for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const a = i ? c0 : E, q = [p(i, 0), p(i, e), p(i + 1, e), p(i + 1, 0)], L = [C[i], a, c0, C[i + 1]]; if (e < 0) { q.reverse(); L.reverse(); } Wl.gquad(...q, c0, c0, c0, c0, ...L); }   // brightest down the middle, soft at the sides
 }
 /** A small lamp (four panes, a cap and a ring) with its foot at y: stands on something, or hangs (hang: the length of its cord). s: size. */
 function houseLamp(K, x, y, z, s = 1, hang = 0) {
@@ -1193,7 +1197,7 @@ function houseLamp(K, x, y, z, s = 1, hang = 0) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(x + sx * w, y + 0.04 + h / 2, z + sz * w, 0.022, h, 0.022, PAL.iron, { skip: '-y+y' });
   G.tag = 1; const off = [0.3, 0.33, 0.34], lit = [1, 0.84, 0.52], hot = [1, 0.95, 0.75];
   for (let i = 0; i < 4; i++) { G.push(x, y + 0.04, z, i * Math.PI / 2); G.gquad([-w, 0, w * 0.94], [w, 0, w * 0.94], [w, h, w * 0.94], [-w, h, w * 0.94], off, off, mulc(off, 0.8), mulc(off, 0.8), hot, hot, lit, lit); G.pop(); }
-  if (hang) P.beam([x, y + h + 0.18 * s, z], [x, y + h + 0.18 * s + hang, z], 0.022, PAL.iron);
+  if (hang) spar(P, [x, y + h + 0.18 * s, z], [x, y + h + 0.18 * s + hang, z], 0.022, PAL.iron);
 }
 /** A soft halo round a lamp at a local point (turned back to the plot's frame after). */
 function houseHalo(K, f, x, y, z, r, k = 0.6) { const [wx, wz] = toWorld(f, x, z); Kit.lampHalo(K, wx, f.y + y, wz, r, k); K.Wl.at(f.x, f.y, f.z, f.ry); }
@@ -1265,7 +1269,7 @@ function houseHut(K, f) {
   face(W / 2, mid, Math.PI / 2, D, (u) => under(mid - u), [], seed + 2, [mid]); face(-W / 2, mid, -Math.PI / 2, D, (u) => under(mid + u), [], seed + 3, [-mid]);
   for (const s of [-1, 1]) for (const z of [zb, zf]) housePole(K, f, s * (W / 2 + 0.02), z, null, z === zb ? y + 0.05 : under(zf), 0.12, HC.greyD, z + s, 0.05);
   // a flap over the window, held up by a stick
-  P.push(1.35, 1.78, zf + 0.06, 0, 0.95); for (let i = 0; i < 4; i++) P.box(-0.36 + i * 0.24, 0, 0.34, 0.225, 0.04, 0.68, drift(0, i + 40)); P.pop(); P.beam([1.68, 1.02, zf + 0.12], [1.68, 1.36, zf + 0.42], 0.035, HC.greyL);
+  P.push(1.35, 1.78, zf + 0.06, 0, 0.95); for (let i = 0; i < 4; i++) P.box(-0.36 + i * 0.24, 0, 0.34, 0.225, 0.04, 0.68, drift(0, i + 40)); P.pop(); spar(P, [1.68, 1.02, zf + 0.12], [1.68, 1.36, zf + 0.42], 0.035, HC.greyL);
   // porch posts, plates, rafters and the ridge poles that cross over the gables
   const pc = [-W / 2 - 0.02, 0.35, W / 2 + 0.02]; for (const [i, x] of pc.entries()) { housePole(K, f, x, 2.0, null, y + 0.02, 0.12, HC.greyL, i + 5, 0.14); houseLash(P, x, y - 0.14, 2.0, 0.115); }
   for (const z of [2.0, -2.0]) houseLog(P, [-W / 2 - 0.5, y - 0.13, z], [W / 2 + 0.5, y - 0.12, z], 0.09, 0.08, HC.grey);
@@ -1276,14 +1280,14 @@ function houseHut(K, f) {
   const o = { n: 6, cols: 13, col: straw, lip: 0.13, rag: 0.55, zig: true, seed }; houseCourses(P, [-xl, ye, 2.45], [xl, ye, 2.45], [xl, y1, 0], [-xl, y1, 0], o); houseCourses(P, [xl, ye, -2.45], [-xl, ye, -2.45], [-xl, y1, 0], [xl, y1, 0], { ...o, seed: seed + 5 });
   for (const d of [-1, 1]) for (const s of [-1, 1]) P.beam([s * xl, ye + 0.0, d * 2.45], [s * xl, y1, 0], 0.1, HC.thatchD, 0.16);
   P.push(0, y1 + 0.04, 0, 0, 0, Math.PI / 2); P.lathe(0, -xl - 0.06, 0, [[0.2, 0], [0.25, 0.12], [0.22, xl * 0.6], [0.25, xl + 0.06], [0.22, xl * 1.4], [0.25, 2 * xl], [0.2, 2 * xl + 0.12]], 7, (x, yy, z) => mulc(HC.thatch, 0.7 + 0.4 * Kit.vnoise(x * 3, z * 3 + yy, 2))); for (const s of [-1, 1]) P.lathe(0, s * (xl + 0.06), 0, [[0, 0], [0.2, 0]], 7, HC.thatchD); P.pop();
-  for (let i = 0; i < 6; i++) { const x = -xl + 0.4 + i * (2 * xl - 0.8) / 5; for (const d of [-1, 1]) P.beam([x + d * 0.13, y1 - 0.42, d * 0.6], [x - d * 0.1, y1 + 0.3, d * -0.02], 0.04, HC.greyL); }
+  for (let i = 0; i < 6; i++) { const x = -xl + 0.4 + i * (2 * xl - 0.8) / 5; for (const d of [-1, 1]) spar(P, [x + d * 0.13, y1 - 0.42, d * 0.6], [x - d * 0.1, y1 + 0.3, d * -0.02], 0.04, HC.greyL); }
   // coat pegs by the door, a bench, a sea chest under the window, a lamp and floats on a line
   P.box(0.2, 1.72, zf + 0.06, 0.95, 0.1, 0.05, HC.greyL); for (let i = 0; i < 4; i++) P.box(-0.14 + i * 0.23, 1.7, zf + 0.12, 0.035, 0.035, 0.12, HC.greyD);
   houseCoat(P, -0.12, 1.68, zf + 0.17, HC.oil); houseCoat(P, 0.36, 1.68, zf + 0.17, lin('#4a6a78'), 0.85); P.lathe(0.58, 1.6, zf + 0.15, [[0.2, 0], [0.12, 0.05], [0.1, 0.14], [0, 0.17]], 7, HC.oil);
   P.box(1.35, 0.32, zf + 0.34, 0.86, 0.42, 0.44, mulc(WOOD, 1.05)); P.box(1.35, 0.57, zf + 0.34, 0.9, 0.09, 0.48, WOOD_L); for (const s of [-0.3, 0.3]) P.box(1.35 + s, 0.36, zf + 0.35, 0.05, 0.5, 0.47, PAL.iron); P.box(1.35, 0.46, zf + 0.58, 0.1, 0.12, 0.03, PAL.brass);
   houseLamp(K, -0.35, 1.72, 1.96, 1, 0.34); houseHalo(K, f, -0.35, 1.9, 1.96, 0.5, 0.7);
-  for (let i = 0; i < 5; i++) P.lathe(0.75 + i * 0.29, y - 0.4 - 0.1 * Math.sin((i + 0.5) / 5 * Math.PI), 1.98, [[0, 0], [0.09, 0.06], [0.09, 0.11], [0, 0.17]], 6, [HC.red, HC.canvas, HC.blue][i % 3]); P.beam([0.45, y - 0.2, 1.98], [2.05, y - 0.2, 1.98], 0.02, PAL.rope);
-  for (const [i, x] of [-1.98, -1.82].entries()) { P.beam([x, fl, 1.2 + i * 0.12], [x - 0.08, 2.9, 0.62 + i * 0.1], 0.035, WOOD_L); }   // rods in the corner
+  for (let i = 0; i < 5; i++) P.lathe(0.75 + i * 0.29, y - 0.4 - 0.1 * Math.sin((i + 0.5) / 5 * Math.PI), 1.98, [[0, 0], [0.09, 0.06], [0.09, 0.11], [0, 0.17]], 6, [HC.red, HC.canvas, HC.blue][i % 3]); spar(P, [0.45, y - 0.2, 1.98], [2.05, y - 0.2, 1.98], 0.02, PAL.rope);
+  for (const [i, x] of [-1.98, -1.82].entries()) { spar(P, [x, fl, 1.2 + i * 0.12], [x - 0.08, 2.9, 0.62 + i * 0.1], 0.035, WOOD_L); }   // rods in the corner
   // the hammock, from the corner post to a leaning driftwood trunk
   housePole(K, f, 4.75, 1.75, null, 1.75, 0.13, HC.greyL, 31, 0.2); houseLog(P, [4.74, 1.0, 1.75], [5.05, 1.95, 1.95], 0.06, 0.03, HC.greyL, 5); houseLash(P, 4.75, 1.42, 1.75, 0.125, 0.2); houseLash(P, W / 2 + 0.02, 1.42, 2.0, 0.115, 0.2);
   houseHammock(P, [W / 2 + 0.12, 1.42, 2.0], [4.64, 1.42, 1.75]);
@@ -1302,7 +1306,7 @@ function houseCoat(P, x, y, z, col, s = 1) {
 function houseHammock(P, A, B) {
   const n = 9, dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, at = (t, s) => { const w = 0.42 * Math.pow(Math.sin(Math.PI * (0.08 + 0.84 * t)), 0.6), y = A[1] + (B[1] - A[1]) * t - 0.78 * Math.sin(Math.PI * t) + Math.abs(s) * 0.16 * Math.sin(Math.PI * t); return [A[0] + dx * t + nx * s * w, y, A[2] + dz * t + nz * s * w]; };
   const T = (i) => 0.12 + 0.76 * i / n; for (let i = 0; i < n; i++) for (const [s0, s1] of [[-1, 0], [0, 1]]) P.quad(at(T(i), s1), at(T(i + 1), s1), at(T(i + 1), s0), at(T(i), s0), i % 3 === 1 ? HC.blue : HC.canvas);
-  for (const [e, t] of [[A, T(0)], [B, T(n)]]) for (const s of [-1, 0, 1]) P.beam(e, at(t, s), 0.022, PAL.rope);
+  for (const [e, t] of [[A, T(0)], [B, T(n)]]) for (const s of [-1, 0, 1]) spar(P, e, at(t, s), 0.022, PAL.rope);
 }
 /** Step 2, the shuttered cottage: limewashed walls on a stone foot, a great hearth stack on the gable, blue shutters, a hooded door. */
 function houseCottage(K, f) {
@@ -1337,7 +1341,7 @@ function houseCottage(K, f) {
   for (let j = 0; j < 4; j++) for (let i = 0; i < 5 - (j % 2); i++) { const z = 1.08 + i * 0.2 + (j % 2) * 0.1, yy = gy(-3.4, 1.4) + 0.1 + j * 0.17; P.push(-W / 2 - 0.12, yy, z, 0, 0, Math.PI / 2); P.lathe(0, 0, 0, [[0.095, 0], [0.095, 0.62 + 0.08 * hash(i, j)]], 5, mulc(WOOD, 0.75 + 0.4 * hash(i, j, 3))); P.lathe(0, 0.64 + 0.08 * hash(i, j) - 0.02, 0, [[0.095, 0], [0, 0.01]], 5, mulc(WOOD_L, 0.9 + 0.3 * hash(i, j, 4))); P.pop(); }
   // hood over the door on brackets, a lamp beside it, the step
   for (const s of [-1, 1]) { P.beam([s * 0.72, 2.0, a + 0.05], [s * 0.72, 2.42, a + 0.62], 0.08, wood); P.box(s * 0.72, 2.2, a + 0.05, 0.09, 0.5, 0.09, wood); P.box(s * 0.72, 2.46, a + 0.36, 0.09, 0.09, 0.72, wood); }
-  { const tn = houseTone(lin('#80685a'), seed + 3, 0.2, 0.34), o = { n: 3, cols: 3, col: tn, lip: 0.04, seed: 5 }, z0 = a, z1 = a + 0.86, e = 2.42, t = 2.98; houseCourses(P, [-0.95, e, z0], [-0.95, e, z1], [0, t, z1], [0, t, z0], o); houseCourses(P, [0.95, e, z1], [0.95, e, z0], [0, t, z0], [0, t, z1], o); P.box(0, t + 0.04, (z0 + z1) / 2, 0.16, 0.08, z1 - z0, lin('#6a564a')); P.tri([-0.82, e + 0.06, z1 - 0.1], [0.82, e + 0.06, z1 - 0.1], [0, t - 0.03, z1 - 0.1], wash); for (const s of [-1, 1]) P.beam([s * 0.97, e - 0.01, z1], [0, t + 0.03, z1], 0.05, lin('#efe6d0'), 0.14); }
+  { const tn = houseTone(lin('#80685a'), seed + 3, 0.2, 0.34), o = { n: 3, cols: 3, col: tn, lip: 0.04, seed: 5 }, z0 = a, z1 = a + 0.86, e = 2.42, t = 2.98; houseCourses(P, [-0.95, e, z0], [-0.95, e, z1], [0, t, z1], [0, t, z0], o); houseCourses(P, [0.95, e, z1], [0.95, e, z0], [0, t, z0], [0, t, z1], o); P.box(0, t + 0.04, (z0 + z1) / 2, 0.16, 0.08, z1 - z0, lin('#6a564a')); P.tri([-0.82, e + 0.06, z1 - 0.1], [0.82, e + 0.06, z1 - 0.1], [0, t - 0.03, z1 - 0.1], wash); for (const s of [-1, 1]) spar(P, [s * 0.97, e - 0.01, z1], [0, t + 0.03, z1], 0.05, lin('#efe6d0'), 0.14); }
   P.box(0.92, 1.95, a + 0.14, 0.04, 0.04, 0.3, PAL.iron); houseLamp(K, 0.92, 1.58, a + 0.27, 0.95); houseHalo(K, f, 0.92, 1.72, a + 0.27, 0.55, 0.7);
   P.box(0, -0.02, a + 0.42, 1.5, 0.24, 0.74, mulc(PAL.stoneL, 0.95), { skip: '-y' });
   // rain barrel under the gutter's pipe, beds along the front and side, a flagged path, washing out of the way at the back
@@ -1346,7 +1350,7 @@ function houseCottage(K, f) {
   for (const x of [-2.95, -0.88, 0.88]) P.box(x, gy(x, a + 0.4) + 0.02, a + 0.36, 0.1, 0.22, 0.5, PAL.stone); for (const [x0, x1] of [[-3, -0.84], [0.84, 2.45]]) for (let i = 0, n = Math.round((x1 - x0) / 0.3); i < n; i++) P.box(x0 + (x1 - x0) * (i + 0.5) / n, gy(x0, a + 0.62) + 0.04, a + 0.64, 0.27, 0.2 + 0.06 * hash(i, seed), 0.12, mulc(PAL.stoneL, 0.75 + 0.3 * hash(i, seed, 2)), { skip: '-y' });
   houseFlags(K, f, 0, a + 0.86, 4.0, seed + 1, 1.15);
   prop(K, 'bench', 1.55, -a - 0.45, Math.PI, f, 1.5, 3);
-  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 1); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
+  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 0.8); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
   { const Wl = K.Wl; Wl.push(W / 2, 0, 0, Math.PI / 2); houseSpill(K, -0.45, 0.45, 0.6, 1.8, (x, z) => gy(W / 2 + z, -x), 0.7); Wl.pop(); }
   return { walk: [{ x0: -0.75, x1: 0.75, z0: a, z1: a + 0.79, y: 0.1 }], boxes: [{ x: 0, z: 0, hw: W / 2 + 0.1, hd: a + 0.1 }, { x: -W / 2 - 0.4, z: -0.1, hw: 0.42, hd: 0.98 }, { x: -W / 2 - 0.42, z: 1.55, hw: 0.36, hd: 0.55 }, { x: 1.55, z: -a - 0.45, hw: 0.75, hd: 0.22 }],
     obstacles: [[W / 2 - 0.1, a + 0.5, 0.36]], spots: { door: [0, 0.1, a + 1.3], bed: [1.4, 0.3, 0] }, top: f.y + y1 + 1.6 };
@@ -1383,14 +1387,14 @@ function houseVeranda(K, f) {
   { const zc = (wz0 + wz1) / 2, L = (wz1 - wz0) / 2 + 0.36, sw = houseTone(lin('#566470'), seed + 7, 0.22, 0.26), ye = y - 0.32 * wl, hipZ = cz - zc; P.push(wx, 0, zc, Math.PI / 2);
     houseRoofPart(P, -L, L, wa, y, rh, { col: sw, trim, oe: 0.32, course: 0.5, tile: 0.92, seed: seed + 7, barge: 'lr', rear: false });
     const c = { n: 4, col: sw, seed: seed + 9 }, zz = -(wa + 0.32); houseCourses(P, [-(zf - zc) + 0.1, ye, zz], [-L, ye, zz], [-L, y1, 0], [-hipZ, y1, 0], { ...c, cols: 3 }); houseCourses(P, [L, ye, zz], [-(zb - zc) - 0.1, ye, zz], [-hipZ, y1, 0], [L, y1, 0], { ...c, cols: 3 }); P.pop(); }
-  P.lathe(wx, y1 - 0.1, wz1 + 0.36, [[0.06, 0], [0.06, 0.45], [0.11, 0.55], [0.03, 0.7], [0, 0.95]], 5, trim); P.beam([wx - 0.62, y1 - 0.92, wz1 + 0.33], [wx + 0.62, y1 - 0.92, wz1 + 0.33], 0.05, trim, 0.1); P.beam([wx, y1 - 0.92, wz1 + 0.33], [wx, y1, wz1 + 0.33], 0.05, trim, 0.08);   // finial and collar
+  P.lathe(wx, y1 - 0.1, wz1 + 0.36, [[0.06, 0], [0.06, 0.45], [0.11, 0.55], [0.03, 0.7], [0, 0.95]], 5, trim); spar(P, [wx - 0.62, y1 - 0.92, wz1 + 0.33], [wx + 0.62, y1 - 0.92, wz1 + 0.33], 0.05, trim, 0.1); spar(P, [wx, y1 - 0.92, wz1 + 0.33], [wx, y1, wz1 + 0.33], 0.05, trim, 0.08);   // finial and collar
   // two dormers over the windows
   P.push(0, 0, cz); K.G.push(0, 0, cz); for (const x of [-3.0 + 0.02, 0.35]) houseDormer(K, x, { y1, sl, trim, clap, blue, col: slate, seed: x }); P.pop(); K.G.pop();
   // the veranda: posts with curved brackets, a slate pent roof, rails with turned balusters
   const vp = [vx0 + 0.1, -2.05, 0.15, vx1 - 0.1], vh = 2.86, pr = vz - 0.12;
   for (const [i, x] of vp.entries()) {
     P.box(x, (fl + vh) / 2, pr, 0.13, vh - fl, 0.13, trim, { skip: '-y+y' }); P.box(x, fl + 0.12, pr, 0.2, 0.24, 0.2, trim, { skip: '-y+y' }); P.box(x, vh - 0.42, pr, 0.18, 0.06, 0.18, trim, { skip: '-y' });
-    for (const s of [-1, 1]) { if ((i === 0 && s < 0) || (i === 3 && s > 0)) continue; P.beam([x, vh - 0.46, pr], [x + s * 0.2, vh - 0.16, pr], 0.05, trim, 0.09); P.beam([x + s * 0.2, vh - 0.16, pr], [x + s * 0.46, vh - 0.02, pr], 0.05, trim, 0.09); }
+    for (const s of [-1, 1]) { if ((i === 0 && s < 0) || (i === 3 && s > 0)) continue; spar(P, [x, vh - 0.46, pr], [x + s * 0.2, vh - 0.16, pr], 0.05, trim, 0.09); spar(P, [x + s * 0.2, vh - 0.16, pr], [x + s * 0.46, vh - 0.02, pr], 0.05, trim, 0.09); }
   }
   P.box((vx0 + vx1) / 2, vh + 0.06, pr, vx1 - vx0, 0.16, 0.12, trim); P.box(vx0 + 0.1, vh + 0.06, (zf + pr) / 2, 0.12, 0.16, pr - zf, trim);
   { const eo = vz + 0.22, hy = y - 0.14, ly = vh + 0.1; houseCourses(P, [vx0 - 0.25, ly, eo], [vx1 + 0.02, ly, eo], [vx1 + 0.02, hy, zf], [vx0 - 0.25, hy, zf], { n: 4, cols: 9, col: houseTone(lin('#566470'), seed + 9, 0.2, 0.26), seed: 9, rag: 0.08 }); P.quad([vx0 - 0.2, ly - 0.03, eo - 0.02], [vx1, ly - 0.03, eo - 0.02], [vx1, hy - 0.05, zf], [vx0 - 0.2, hy - 0.05, zf], lin('#a9c4c2')); P.box((vx0 + vx1) / 2 - 0.12, ly - 0.04, eo, vx1 - vx0 + 0.28, 0.13, 0.05, trim); P.beam([vx0 - 0.25, ly, eo], [vx0 - 0.25, hy, zf], 0.06, trim, 0.18);
@@ -1440,15 +1444,15 @@ function houseDormer(K, x, o) {
   for (const s of [-1, 1]) {
     P.tri([s * hw, yb - 0.1, zf], [s * hw, yt, zf], [s * hw, yt, back(yt)], mulc(o.clap, 0.92)); P.box(s * hw, (yb + yt) / 2, zf, 0.1, yt - yb, 0.1, o.trim, { skip: '-y+y' });
     const e = yt - 0.12, z1 = zf + 0.24, E = [s * (hw + 0.13), e, z1], F = [s * (hw + 0.13), e, back(e)], T = [0, yt + r, z1], U = [0, yt + r, back(yt + r)], c = { n: 3, cols: 2, col: o.col, seed: 4, rag: 0.05, lip: 0.035 };
-    if (s > 0) houseCourses(P, E, F, U, T, c); else houseCourses(P, F, E, T, U, c); P.beam([E[0], E[1] - 0.02, z1], [0, yt + r + 0.02, z1], 0.05, o.trim, 0.13);
+    if (s > 0) houseCourses(P, E, F, U, T, c); else houseCourses(P, F, E, T, U, c); spar(P, [E[0], E[1] - 0.02, z1], [0, yt + r + 0.02, z1], 0.05, o.trim, 0.13);
   }
   P.box(0, yt + r + 0.03, (zf + 0.24 + back(yt + r)) / 2, 0.14, 0.07, zf + 0.24 - back(yt + r), mulc(o.col(0.5, 1, 1, 1), 0.8)); P.pop(); K.G.pop();
 }
 /** A rocking chair. */
 function houseRocker(P, x, y, z, ry) {
   const c = mulc(WOOD, 1.1), d = WOOD_D; P.push(x, y, z, ry);
-  for (const s of [-0.25, 0.25]) { for (const [p, q] of [[[-0.42, 0.13], [-0.15, 0.03]], [[-0.15, 0.03], [0.2, 0.03]], [[0.2, 0.03], [0.42, 0.12]]]) P.beam([s, p[1], p[0]], [s, q[1], q[0]], 0.05, d); P.beam([s, 0.04, 0.2], [s, 0.68, 0.24], 0.05, d); P.beam([s, 0.04, -0.18], [s, 1.15, -0.4], 0.05, d); P.beam([s, 0.68, 0.28], [s, 0.66, -0.3], 0.07, c, 0.04); }
-  P.box(0, 0.42, 0.03, 0.54, 0.06, 0.5, c); for (let i = 0; i < 4; i++) P.beam([-0.17 + i * 0.113, 0.45, -0.24], [-0.17 + i * 0.113, 1.08, -0.38], 0.05, c, 0.025); P.box(0, 1.1, -0.39, 0.56, 0.14, 0.05, c); P.box(0, 0.5, 0.03, 0.44, 0.1, 0.42, HC.blue, { skip: '-y' }); P.pop();
+  for (const s of [-0.25, 0.25]) { for (const [p, q] of [[[-0.42, 0.13], [-0.15, 0.03]], [[-0.15, 0.03], [0.2, 0.03]], [[0.2, 0.03], [0.42, 0.12]]]) spar(P, [s, p[1], p[0]], [s, q[1], q[0]], 0.05, d); spar(P, [s, 0.04, 0.2], [s, 0.68, 0.24], 0.05, d); spar(P, [s, 0.04, -0.18], [s, 1.15, -0.4], 0.05, d); spar(P, [s, 0.68, 0.28], [s, 0.66, -0.3], 0.07, c, 0.04); }
+  P.box(0, 0.42, 0.03, 0.54, 0.06, 0.5, c); for (let i = 0; i < 4; i++) spar(P, [-0.17 + i * 0.113, 0.45, -0.24], [-0.17 + i * 0.113, 1.08, -0.38], 0.05, c, 0.025); P.box(0, 1.1, -0.39, 0.56, 0.14, 0.05, c); P.box(0, 0.5, 0.03, 0.44, 0.1, 0.42, HC.blue, { skip: '-y' }); P.pop();
 }
 /** A life ring on a wall, red and white. */
 function houseRing(P, x, y, z, r) {
@@ -1462,6 +1466,11 @@ function houseVane(P, x, y, z) {
 }
 // ───────────── the trophy wall ─────────────
 const FISH_BACK = ['#3f6f86', '#4a7a5a', '#8a6a3a', '#5a5f8a', '#a8583a', '#4a5a66'].map(lin), FISH_BELLY = ['#e8e4d6', '#f0d9a8', '#dfe8ea', '#e8c9b0'].map(lin), FISH_FIN = ['#e0a33a', '#b8442f', '#38586a', '#7a8a4a'].map(lin);
+/** The near half of a fish's body, head to the left: the other half is against its board. */
+function trophySide(P, x, y, z, L, r, skin) {
+  const R = [[r * 0.22, 0], [r * 0.5, 0.12], [r * 0.9, 0.3], [r, 0.46], [r * 0.82, 0.63], [r * 0.42, 0.77], [0, 0.82]], at = (i, k) => { const a = k / 4 * Math.PI, [q, u] = R[i]; return [x + L * (u - 0.33) * -1, y + Math.cos(a) * q, z + Math.sin(a) * q * 0.42]; };
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 4; k++) if (i < 5) P.quad(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1), skin); else P.tri(at(i, k), at(6, 0), at(i, k + 1), skin);
+}
 /** A mounted fish on its board with a brass plaque, facing +z: t is a trophy ({ speciesId, len }) or null (an empty board with its hooks). Its look comes from the species. */
 function trophyFish(K, f, x, y, z, len, t, n = 0) {
   const P = K.P, L = Math.max(0.42, len), bh = Math.max(0.34, L * 0.36), bw = L * 1.14, wood = mulc(WOOD, 0.9 + 0.2 * hash(n, 5)); let h = 7; for (const ch of String(t ? t.speciesId : '')) h = (h * 31 + ch.charCodeAt(0)) % 9973;
@@ -1470,14 +1479,14 @@ function trophyFish(K, f, x, y, z, len, t, n = 0) {
   if (!t) { for (const s of [-1, 1]) P.box(x + s * L * 0.22, y - 0.03, z + 0.1, 0.03, 0.03, 0.1, PAL.iron); return; }
   const back = FISH_BACK[h % 6], belly = FISH_BELLY[(h >> 2) % 4], fin = FISH_FIN[(h >> 3) % 4], deep = 0.115 + 0.055 * hash(h, 1), zz = z + 0.1, wy = f.y + y, r = L * deep, side = mixc(back, belly, 0.5), bars = h % 3 === 0;
   const skin = (px, py, pz) => { const v = (py - wy) / r, k = bars && Math.sin((px + pz) * 26 / L) > 0.3 ? 0.72 : 1; return mulc(v > 0.35 ? back : v < -0.35 ? belly : side, k); };
-  P.push(x, y, zz, 0, 0, Math.PI / 2); P.lathe(0, -L * 0.33, 0, [[r * 0.22, 0], [r * 0.5, L * 0.12], [r * 0.9, L * 0.3], [r, L * 0.46], [r * 0.82, L * 0.63], [r * 0.42, L * 0.77], [0, L * 0.82]], 8, skin, { sz: 0.42 }); P.pop();   // head to the left
+  trophySide(P, x, y, zz, L, r, skin);   // head to the left
   const T = [x + L * 0.32, y], tail = (dy, k) => P.quad([T[0], T[1] - r * 0.2 * k, zz + 0.012], [T[0] + L * 0.09, T[1] + dy * 0.35, zz + 0.02], [T[0] + L * 0.18, T[1] + dy, zz + 0.035], [T[0], T[1] + r * 0.2 * k, zz + 0.012], mulc(fin, k > 0 ? 1 : 0.85)); tail(r * 1.35, 1); tail(-r * 1.25, -1);
   const fz = zz + 0.008; P.quad([x - L * 0.14, y + r * 0.9, fz], [x + L * 0.14, y + r * 0.72, fz], [x + L * 0.17, y + r * 1.15, fz], [x - L * 0.06, y + r * 1.65, fz], fin); P.tri([x + L * 0.05, y - r * 0.8, fz], [x + L * 0.2, y - r * 0.55, fz], [x + L * 0.17, y - r * 1.3, fz], mulc(fin, 0.85));
   P.tri([x - L * 0.16, y - r * 0.1, zz + r * 0.42], [x - L * 0.02, y - r * 0.5, zz + r * 0.5], [x - L * 0.03, y - r * 0.05, zz + r * 0.5], mulc(fin, 0.9)); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.032, L * 0.032, 0.015, PAL.soot, { skip: '-z' }); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.05, L * 0.05, 0.008, PAL.brass, { skip: '-z' });
 }
 /** Things people keep on a shelf, from x0 to x1 at height y: record books, a jar, floats, a shell, a cup. */
 function trophyShelf(P, x0, x1, y, z, seed, d = 0.24) {
-  P.box((x0 + x1) / 2, y - 0.02, z, x1 - x0, 0.045, d, WOOD_L, { skip: '-z' }); for (let i = 0, n = Math.max(2, Math.round((x1 - x0) / 1.4)); i < n; i++) { const x = x0 + 0.15 + (x1 - x0 - 0.3) * i / (n - 1); P.beam([x, y - 0.25, z - d / 2 + 0.02], [x, y - 0.04, z + d * 0.35], 0.04, WOOD_D); }
+  P.box((x0 + x1) / 2, y - 0.02, z, x1 - x0, 0.045, d, WOOD_L, { skip: '-z' }); for (let i = 0, n = Math.max(2, Math.round((x1 - x0) / 1.4)); i < n; i++) { const x = x0 + 0.15 + (x1 - x0 - 0.3) * i / (n - 1); spar(P, [x, y - 0.25, z - d / 2 + 0.02], [x, y - 0.04, z + d * 0.35], 0.04, WOOD_D); }
   for (let x = x0 + 0.2, i = 0; x < x1 - 0.15; i++) {
     const k = Math.floor(hash(i, seed) * 5);
     if (k === 0) { for (let b = 0; b < 4; b++) P.box(x + b * 0.055, y + 0.1 + 0.02 * (b % 2), z, 0.045, 0.2 + 0.04 * (b % 2), 0.15, [HC.red, HC.blue, HC.oil, lin('#4a6a4a')][(b + seed) % 4], { skip: '-y' }); x += 0.24; }
@@ -1498,9 +1507,9 @@ function trophyBoard(K, f, mounts) {
   P.push(0, 0, z); houseRoof(P, 3.5, 0.62, 2.5, 0.54, { col: houseTone(lin('#8f8069'), seed, 0.3, 0.36), course: 0.24, tile: 0.36, rag: 0.25, lip: 0.045, oe: 0.2, ov: 0.12, ridge: HC.greyD, seed }); P.pop();
   trophyFish(K, f, 0, 1.52, z + 0.15, mounts[0] ? Math.min(2.3, mounts[0].len) : 1.5, mounts[0], 1);
   // net and floats at one end, an oar at the other, a lamp, and a log to sit on
-  for (let i = 0; i < 4; i++) P.beam([1.38, 2.2 - i * 0.02, z + 0.19], [0.92 + i * 0.17, 1.02 + 0.06 * i, z + 0.2], 0.018, PAL.rope); for (let i = 0; i < 4; i++) P.beam([1.33 - i * 0.09, 1.95 - i * 0.26, z + 0.2], [1.39 + 0.02 * i, 1.9 - i * 0.24, z + 0.2], 0.018, PAL.rope); for (let i = 0; i < 3; i++) P.lathe(1.06 + i * 0.16, 0.86 + i * 0.05, z + 0.24, [[0, 0], [0.085, 0.05], [0.085, 0.1], [0, 0.15]], 6, [HC.red, HC.oil, HC.blue][i]);
+  for (let i = 0; i < 4; i++) spar(P, [1.38, 2.2 - i * 0.02, z + 0.19], [0.92 + i * 0.17, 1.02 + 0.06 * i, z + 0.2], 0.018, PAL.rope); for (let i = 0; i < 4; i++) spar(P, [1.33 - i * 0.09, 1.95 - i * 0.26, z + 0.2], [1.39 + 0.02 * i, 1.9 - i * 0.24, z + 0.2], 0.018, PAL.rope); for (let i = 0; i < 3; i++) P.lathe(1.06 + i * 0.16, 0.86 + i * 0.05, z + 0.24, [[0, 0], [0.085, 0.05], [0.085, 0.1], [0, 0.15]], 6, [HC.red, HC.oil, HC.blue][i]);
   P.beam([-1.98, gy(-2, z + 0.3), z + 0.42], [-1.72, 2.35, z + 0.1], 0.055, WOOD_L); P.box(-1.7, 2.45, z + 0.09, 0.17, 0.62, 0.035, HC.red, { rz: -0.11 });
-  P.beam([1.55, 2.32, z + 0.05], [1.55, 2.36, z + 0.62], 0.05, HC.greyD); houseLamp(K, 1.55, 1.82, z + 0.58, 1, 0.08); houseHalo(K, f, 1.55, 1.98, z + 0.58, 0.6, 0.7); houseSpill(K, 0.4, 1.9, z + 0.75, 1.5, gy, 0.5);
+  spar(P, [1.55, 2.32, z + 0.05], [1.55, 2.36, z + 0.62], 0.05, HC.greyD); houseLamp(K, 1.55, 1.82, z + 0.58, 1, 0.08); houseHalo(K, f, 1.55, 1.98, z + 0.58, 0.6, 0.7); houseSpill(K, 0.4, 1.9, z + 0.75, 1.5, gy, 0.5);
   houseLog(P, [-0.75, gy(-0.7, 1.75) + 0.2, 1.72], [0.75, gy(0.7, 1.8) + 0.2, 1.82], 0.21, 0.19, HC.grey, 7); houseBed(K, f, -1.2, z + 0.45, 1.1, z + 0.45, seed, 0.17); houseBed(K, f, 2.05, -0.7, 2.1, 0.5, seed + 2, 0.24);
   return { boxes: [{ x: 0, z: z + 0.05, hw: 1.75, hd: 0.2 }], obstacles: [[-1.55, z - 0.5, 0.2], [1.55, z - 0.5, 0.2]], spots: { wall: [0, 0, 0.75], door: [0, 0, 1.1] }, top: f.y + 3.2 };
 }
@@ -1522,7 +1531,7 @@ function trophyWall(K, f, mounts) {
   // the catch: the best fish over the middle, the others beside it, shelves under them and at the sides
   const zw = zb + 0.06, spot = [[0, 1.68, 2.1], [-1.86, 1.98, 1.12], [1.86, 1.98, 1.12], [-1.86, 1.34, 1.12]]; for (const [i, [x, yy, L]] of spot.entries()) trophyFish(K, f, x, yy, zw, mounts[i] ? Math.min(L, mounts[i].len) : L * 0.7, mounts[i], i + 2);
   trophyShelf(P, -W / 2 + 0.15, W / 2 - 0.15, 0.88, zb + 0.18, seed, 0.28); trophyShelf(P, 1.3, 2.42, 1.42, zb + 0.16, seed + 4, 0.22);
-  for (let i = 0; i < 3; i++) P.beam([-W / 2 + 0.42, fl, 0.62 + i * 0.12], [-W / 2 + 0.1, 2.2, 0.66 + i * 0.1], 0.035, [WOOD_L, HC.red, WOOD_L][i]); P.push(W / 2 - 0.42, fl, zb + 0.5, 0.2); Kit.prop.crate(P, 0.65, 3); P.pop();
+  for (let i = 0; i < 3; i++) spar(P, [-W / 2 + 0.42, fl, 0.62 + i * 0.12], [-W / 2 + 0.1, 2.2, 0.66 + i * 0.1], 0.035, [WOOD_L, HC.red, WOOD_L][i]); P.push(W / 2 - 0.42, fl, zb + 0.5, 0.2); Kit.prop.crate(P, 0.65, 3); P.pop();
   for (const x of [-1.35, 1.35]) { houseLamp(K, x, 2.08, zf - 0.02, 1.0, 0.04); houseHalo(K, f, x, 2.16, zf - 0.02, 0.36, 0.8); houseSpill(K, x - 0.7, x + 0.7, zf + 0.2, 1.5, gy, 0.55); } houseSpill(K, -2.0, 2.0, zb + 0.4, 1.6, () => fl, 0.5);
   for (const s of [-1, 1]) { P.push(s * W / 2, 0, 0, s * Math.PI / 2); trophyCarving(P, 0, y + 0.18, 0.05, 1.05); P.pop(); }
   for (const s of [-1, 1]) { P.push(s * (W / 2 + 0.42), gy(s * 3, 0.9), 0.95); Kit.prop.tub(P, s + 3); P.pop(); }
@@ -1567,7 +1576,7 @@ function trophyGallery(K, f, mounts) {
   for (const s of [-1, 1]) { P.push(s * (W / 2 - 0.15), 0, 0, -s * Math.PI / 2); const U = (u) => u * s; trophyPicture(P, U(-1.32), 1.95, 0.02, 0.62, 0.46, 1 + s); trophyPicture(P, U(-1.32), 1.35, 0.02, 0.5, 0.4, 4 + s); trophyPicture(P, U(1.32), 1.72, 0.02, 0.5, 0.66, 7 + s); P.pop(); }
   P.box(0, fl + 0.45, -0.1, 3.0, 0.08, 0.44, mulc(WOOD, 1.15)); for (const x of [-1.25, 0, 1.25]) { P.box(x, fl + 0.21, -0.1, 0.09, 0.42, 0.36, WOOD_D, { skip: '-y' }); } P.box(0, fl + 0.16, -0.1, 2.5, 0.06, 0.08, WOOD_D);
   P.lathe(2.95, fl, 0.72, [[0.24, 0], [0.07, 0.07], [0.06, 0.95], [0.12, 1.0]], 6, WOOD_D); P.box(2.95, fl + 1.06, 0.72, 0.56, 0.05, 0.42, WOOD, { rx: 0.35 }); for (const s of [-1, 1]) P.box(2.95 + s * 0.12, fl + 1.105, 0.72, 0.225, 0.03, 0.3, HC.canvas, { rx: 0.35, rz: s * 0.05 });
-  P.push(-2.95, fl, 0.7); Kit.prop.barrel(P, 4, 0.7); P.pop(); for (let i = 0; i < 4; i++) P.beam([-2.95 + (i - 1.5) * 0.06, fl + 0.6, 0.7], [-2.95 + (i - 1.5) * 0.17, 2.2 + 0.1 * (i % 2), 0.7 + (i % 2) * 0.12], 0.035, [WOOD_L, HC.red, WOOD_L, HC.blue][i]);
+  P.push(-2.95, fl, 0.7); Kit.prop.barrel(P, 4, 0.7); P.pop(); for (let i = 0; i < 4; i++) spar(P, [-2.95 + (i - 1.5) * 0.06, fl + 0.6, 0.7], [-2.95 + (i - 1.5) * 0.17, 2.2 + 0.1 * (i % 2), 0.7 + (i % 2) * 0.12], 0.035, [WOOD_L, HC.red, WOOD_L, HC.blue][i]);
   for (const x of [-ow, ow]) { P.box(x, y + 0.02, 0, 0.14, 0.18, 2 * a - 0.2, WOOD); P.beam([x, y + 0.1, 0], [x, y1 - 0.12, 0], 0.12, WOOD); } for (const x of [-ow, 0, ow]) { if (!x) P.box(0, y + 0.02, 0, 0.14, 0.18, 2 * a - 0.2, WOOD); houseLamp(K, x, 2.62, 0.1, 1, 0.02); houseHalo(K, f, x, 2.78, 0.1, 0.45, 0.6); }
   houseSpill(K, -2.9, 2.9, -a + 0.35, 2.2, () => fl, 0.6); houseSpill(K, -1.5, 1.5, a, 1.0, () => fl, 0.7); houseSpill(K, -1.3, 1.3, pz + 0.25, 1.6, gy, 0.9); for (const s of [-1, 1]) houseSpill(K, s * 2.62 - 0.5, s * 2.62 + 0.5, a + 0.35, 1.4, gy, 0.8);
   houseFlags(K, f, 0, pz + 0.25, 4.6, seed, 1.5); for (const s of [-1, 1]) { houseBed(K, f, s * 2.15, a + 0.4, s * 3.4, a + 0.4, seed + s, 0.22); houseBed(K, f, s * (W / 2 + 0.4), -1.5, s * (W / 2 + 0.4), 1.5, seed + s + 2, 0.27); }
@@ -1603,37 +1612,37 @@ function lookoutTower(K, f, lv) {
   const tiers = T ? [2.7, 5.0, 7.3] : [2.15, 4.2], joint = (x, y, z) => (T ? P.box(x, y, z, 0.2, 0.2, 0.2, PAL.iron) : houseLash(P, x, y, z, 0.14, 0.2));
   const side = (i, y, t) => { const A = S[i], B = S[(i + 1) % 4], q = at(y) + 0.09, m = t; return [(A[0] + (B[0] - A[0]) * m) * q, y, (A[1] + (B[1] - A[1]) * m) * q]; };
   for (const [k, y] of tiers.entries()) for (let i = 0; i < 4; i++) {
-    houseLog(P, side(i, y, -0.06), side(i, y, 1.06), 0.075, 0.07, colD, 5); joint(S[i][0] * (at(y) + 0.02), y, S[i][1] * (at(y) + 0.02));
-    if (k + 1 < tiers.length) { const y1 = tiers[k + 1]; P.beam(side(i, y + 0.1, 0.03), side(i, y1 - 0.1, 0.97), 0.07, col, 0.11); const A = side(i, y + 0.1, 0.97), B = side(i, y1 - 0.1, 0.03), o = [[0, -0.06], [0.06, 0], [0, 0.06], [-0.06, 0]][i]; P.beam([A[0] + o[0], A[1], A[2] + o[1]], [B[0] + o[0], B[1], B[2] + o[1]], 0.07, mulc(col, 0.85), 0.11); }
-    if (!T && !k) for (const s of [0, 1]) P.beam(side(i, y - 0.85, s ? 0.99 : 0.01), side(i, y - 0.05, s ? 0.72 : 0.28), 0.08, col);   // knee braces, clear of your head
+    houseLog(P, side(i, y, -0.06), side(i, y, 1.06), 0.075, 0.07, colD, 5, false); joint(S[i][0] * (at(y) + 0.02), y, S[i][1] * (at(y) + 0.02));
+    if (k + 1 < tiers.length) { const y1 = tiers[k + 1]; spar(P, side(i, y + 0.1, 0.03), side(i, y1 - 0.1, 0.97), 0.07, col, 0.11); const A = side(i, y + 0.1, 0.97), B = side(i, y1 - 0.1, 0.03), o = [[0, -0.06], [0.06, 0], [0, 0.06], [-0.06, 0]][i]; spar(P, [A[0] + o[0], A[1], A[2] + o[1]], [B[0] + o[0], B[1], B[2] + o[1]], 0.07, mulc(col, 0.85), 0.11); }
+    if (!T && !k) for (const s of [0, 1]) spar(P, side(i, y - 0.85, s ? 0.99 : 0.01), side(i, y - 0.05, s ? 0.72 : 0.28), 0.08, col);   // knee braces, clear of your head
   }
   // the deck on its joists, struts out to its edge
   for (const z of [-b1, 0, b1]) P.box(0, H - 0.17, z, dk * 2, 0.16, 0.13, colD); for (const x of [-b1, b1]) P.box(x, H - 0.31, 0, 0.13, 0.14, dk * 2 - 0.1, colD);
   houseDeck(P, -dk, dk, -dk, dk, H, T ? WOOD_L : HC.greyL, seed); P.quad([dk, H - 0.1, -dk], [-dk, H - 0.1, -dk], [-dk, H, -dk], [dk, H, -dk], mulc(HC.greyL, 0.7));
-  for (let i = 0; i < 4; i++) for (const s of T ? [0, 0.5, 1] : [0, 1]) { const a = side(i, H - 1.0, s), n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i], k = dk - 0.1 - at(H - 1); if (T || s === 0) P.beam(a, [a[0] + n[0] * k, H - 0.12, a[2] + n[1] * k], 0.08, col); }
+  for (let i = 0; i < 4; i++) for (const s of T ? [0, 0.5, 1] : [0, 1]) { const a = side(i, H - 1.0, s), n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i], k = dk - 0.1 - at(H - 1); if (T || s === 0) spar(P, a, [a[0] + n[0] * k, H - 0.12, a[2] + n[1] * k], 0.08, col); }
   // rail all round, a gap at the ladder's head
   const lx = T ? -0.85 : 0, gap = 0.42, r = dk - 0.08, RH = 1.0, rails = [[[-r, -r], [r, -r]], [[r, -r], [r, r]], [[r, r], [lx + gap, r]], [[lx - gap, r], [-r, r]], [[-r, r], [-r, -r]]];
   for (const [i, [a, b]] of rails.entries()) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.15));
     for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (k === n && i !== 2 && i !== 3) continue; if (T) P.box(x, H + RH / 2, z, 0.09, RH, 0.09, col, { skip: '-y' }); else houseLog(P, [x, H - 0.2, z], [x, H + RH + 0.08, z], 0.055, 0.045, HC.greyL, 5); }
-    if (T) { P.beam([a[0], H + RH, a[1]], [b[0], H + RH, b[1]], 0.12, lin('#8a6a4c'), 0.07); P.beam([a[0], H + 0.12, a[1]], [b[0], H + 0.12, b[1]], 0.06, colD); for (let k = 0; k < n; k++) { const q = (t, y) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + y, a[1] + (b[1] - a[1]) * (k + t) / n]; P.beam(q(0.05, 0.16), q(0.95, RH - 0.06), 0.045, colD); P.beam(q(0.95, 0.16), q(0.05, RH - 0.06), 0.045, colD); } }
-    else { houseLog(P, [a[0], H + RH, a[1]], [b[0], H + RH + 0.02, b[1]], 0.055, 0.045, HC.grey, 5); if (lv === 1) for (let k = 0; k < n; k++) { const p = (t) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + 0.55 - 0.09 * Math.sin(Math.PI * t), a[1] + (b[1] - a[1]) * (k + t) / n]; P.beam(p(0), p(0.5), 0.03, PAL.rope); P.beam(p(0.5), p(1), 0.03, PAL.rope); } }
+    if (T) { spar(P, [a[0], H + RH, a[1]], [b[0], H + RH, b[1]], 0.12, lin('#8a6a4c'), 0.07); spar(P, [a[0], H + 0.12, a[1]], [b[0], H + 0.12, b[1]], 0.06, colD); for (let k = 0; k < n; k++) { const q = (t, y) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + y, a[1] + (b[1] - a[1]) * (k + t) / n]; spar(P, q(0.05, 0.16), q(0.95, RH - 0.06), 0.045, colD); spar(P, q(0.95, 0.16), q(0.05, RH - 0.06), 0.045, colD); } }
+    else { houseLog(P, [a[0], H + RH, a[1]], [b[0], H + RH + 0.02, b[1]], 0.055, 0.045, HC.grey, 5); if (lv === 1) for (let k = 0; k < n; k++) { const p = (t) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + 0.55 - 0.09 * Math.sin(Math.PI * t), a[1] + (b[1] - a[1]) * (k + t) / n]; spar(P, p(0), p(0.5), 0.03, PAL.rope); spar(P, p(0.5), p(1), 0.03, PAL.rope); } }
   }
   // the ladder: it leans on the deck's edge and stands a metre proud of it
   const zf = T ? dk + 0.42 : dk + 1.05, zt = dk + 0.1, g = gy(lx, zf) - 0.05, LT = H + 0.95, lz = (y) => zf + (zt - zf) * (y - g) / (LT - g);
   for (const s of [-0.26, 0.26]) P.beam([lx + s, g, zf], [lx + s, LT, zt], 0.08, T ? lin('#8a6a4c') : HC.greyL); for (let y = g + 0.35; y < H + 0.1; y += 0.36) P.box(lx, y, lz(y), 0.5, 0.05, 0.06, T ? col : HC.grey, { skip: '-x+x' });
-  if (T) for (const y of [2.7, 5.0]) for (const s of [-0.26, 0.26]) P.beam([lx + s, y, lz(y)], [lx + s, y, at(y) + 0.05], 0.04, PAL.iron);
+  if (T) for (const y of [2.7, 5.0]) for (const s of [-0.26, 0.26]) spar(P, [lx + s, y, lz(y)], [lx + s, y, at(y) + 0.05], 0.04, PAL.iron);
   const out = { boxes: [], obstacles: S.map(([a, b]) => [a * b0, b * b0, T ? 0.22 : 0.18]), spots: { top: [0, H, 0], ladder: [lx, 0, zf + 0.75], door: [T ? 0.45 : 0, 0, zf + 0.75] }, top: f.y + H }; out.obstacles.push([lx - 0.14, zf - 0.05, 0.2], [lx + 0.14, zf - 0.05, 0.2]);
   if (!T) {
     // a hoist arm with a bucket for the watch's supper, and what gathers under a platform
-    houseLog(P, [0.4, H + 0.85, -0.9], [dk + 0.85, H + 1.35, -0.9], 0.06, 0.05, HC.greyL, 5); P.beam([dk - 0.06, H + 1.0, -0.9], [dk - 0.06, H - 0.05, -0.9], 0.08, HC.grey); P.lathe(dk + 0.75, H + 1.13, -0.9, [[0, 0], [0.09, 0.02], [0.09, 0.08], [0, 0.1]], 6, PAL.iron); P.beam([dk + 0.78, H + 1.15, -0.9], [dk + 0.78, 2.5, -0.9], 0.025, PAL.rope); for (const s of [-1, 1]) P.beam([dk + 0.78, 2.52, -0.9], [dk + 0.78 + s * 0.18, 2.24, -0.9], 0.022, PAL.iron);
+    houseLog(P, [0.4, H + 0.85, -0.9], [dk + 0.85, H + 1.35, -0.9], 0.06, 0.05, HC.greyL, 5); P.beam([dk - 0.06, H + 1.0, -0.9], [dk - 0.06, H - 0.05, -0.9], 0.08, HC.grey); P.lathe(dk + 0.75, H + 1.13, -0.9, [[0, 0], [0.09, 0.02], [0.09, 0.08], [0, 0.1]], 6, PAL.iron); spar(P, [dk + 0.78, H + 1.15, -0.9], [dk + 0.78, 2.5, -0.9], 0.025, PAL.rope); for (const s of [-1, 1]) spar(P, [dk + 0.78, 2.52, -0.9], [dk + 0.78 + s * 0.18, 2.24, -0.9], 0.022, PAL.iron);
     P.lathe(dk + 0.78, 1.98, -0.9, [[0.13, 0], [0.19, 0.3], [0, 0.26]], 7, mulc(WOOD, 1.05)); P.lathe(dk + 0.78, 2.12, -0.9, [[0.165, 0], [0.18, 0.04]], 7, PAL.iron);
     P.push(-0.75, gy(-0.75, -0.8), -0.85, 0.25); Kit.prop.crate(P, 0.85, 4); P.pop(); P.push(-0.05, gy(0, -0.95), -1.0, 0); Kit.prop.barrel(P, 6, 0.85); P.pop(); P.push(0.75, gy(0.7, -0.8), -0.85, 0); Kit.prop.coil(P, 3); P.pop();
     out.boxes.push({ x: -0.75, z: -0.85, hw: 0.36, hd: 0.36 }); out.obstacles.push([-0.05, -1.0, 0.33]);
     lookoutGlass(P, 0.95, H, 0.75, 0.75); P.lathe(-0.2, H, -0.95, [[0.2, 0], [0.17, 0.42], [0.2, 0.46], [0, 0.46]], 7, WOOD);
     if (lv === 1) {   // canvas laced to the weather side, a lamp on a corner, a pennant
       for (const [a, b] of [[[-r, r], [-r, -r]], [[-r, -r], [0.55, -r]]]) for (let k = 0; k < 4; k++) { const p = (t, y) => [a[0] + (b[0] - a[0]) * t, H + y, a[1] + (b[1] - a[1]) * t]; P.quad(p(k / 4, 0.1 + 0.05 * (k % 2)), p((k + 1) / 4, 0.1 + 0.05 * ((k + 1) % 2)), p((k + 1) / 4, 0.94), p(k / 4, 0.94), mulc(HC.canvas, 0.9 + 0.1 * (k % 2))); }
-      houseLog(P, [r, H - 0.2, r], [r, H + 2.1, r], 0.055, 0.045, HC.greyL, 5); houseLamp(K, r - 0.36, H + 1.35, r, 1, 0.02); P.beam([r, H + 1.78, r], [r - 0.44, H + 1.78, r], 0.05, HC.greyL); houseHalo(K, f, r - 0.36, H + 1.5, r, 0.55, 0.7);
+      houseLog(P, [r, H - 0.2, r], [r, H + 2.1, r], 0.055, 0.045, HC.greyL, 5); houseLamp(K, r - 0.36, H + 1.35, r, 1, 0.02); spar(P, [r, H + 1.78, r], [r - 0.44, H + 1.78, r], 0.05, HC.greyL); houseHalo(K, f, r - 0.36, H + 1.5, r, 0.55, 0.7);
       houseLog(P, [-r, H - 0.2, -r], [-r, H + 3.0, -r], 0.055, 0.035, HC.greyL, 5); lookoutFlag(P, [-r, H + 2.95, -r], 0.95, 0.42, [HC.red], 0.6);
     } else {   // half walls of boards, corner posts, a thatched cap, a bench, a bell and the lamp
       const tone = (u, i) => mixc(HC.greyL, lin('#94714e'), 0.15 + 0.6 * hash(i, seed));
@@ -1643,7 +1652,7 @@ function lookoutTower(K, f, lv) {
       for (let i = 0; i < 4; i++) { const A = S[(i + 1) % 4], B = S[i]; houseCourses(P, [A[0] * e, ey, A[1] * e], [B[0] * e, ey, B[1] * e], [0, ay, 0], [0, ay, 0], { n: 5, cols: 7, col: straw, lip: 0.12, rag: 0.5, zig: true, seed: i }); P.beam([A[0] * (e + 0.02), ey + 0.02, A[1] * (e + 0.02)], [0, ay + 0.04, 0], 0.13, HC.thatchD, 0.1); }
       P.lathe(0, ay - 0.35, 0, [[0.36, 0], [0.26, 0.3], [0.13, 0.42], [0.17, 0.52], [0, 0.8]], 7, HC.thatchD); houseLash(P, 0, ay + 0.06, 0, 0.13, 0.12); houseLog(P, [0, ay + 0.3, 0], [0, ay + 1.25, 0], 0.04, 0.025, HC.greyL, 5); lookoutFlag(P, [0, ay + 1.22, 0], 0.85, 0.36, [HC.oil], 0.6);
       P.push(-0.55, H, -r + 0.3); Kit.prop.bench(P, 1.6, 4); P.pop(); houseLamp(K, 0, H + 1.55, 0, 1.15, 0.9); houseHalo(K, f, 0, H + 1.72, 0, 0.7, 0.7); houseSpill(K, -0.7, 0.7, -0.6, 1.6, () => H, 0.6);
-      P.beam([-r + 0.02, ph - 0.36, r + 0.02], [-r + 0.02, ph - 0.36, r + 0.42], 0.05, PAL.iron); P.lathe(-r + 0.02, ph - 0.8, r + 0.34, [[0.17, 0], [0.13, 0.08], [0.1, 0.24], [0.04, 0.32], [0, 0.44]], 8, PAL.brass); P.beam([-r + 0.02, ph - 0.5, r + 0.34], [-r + 0.02, ph - 1.15, r + 0.34], 0.02, PAL.rope);
+      spar(P, [-r + 0.02, ph - 0.36, r + 0.02], [-r + 0.02, ph - 0.36, r + 0.42], 0.05, PAL.iron); P.lathe(-r + 0.02, ph - 0.8, r + 0.34, [[0.17, 0], [0.13, 0.08], [0.1, 0.24], [0.04, 0.32], [0, 0.44]], 8, PAL.brass); spar(P, [-r + 0.02, ph - 0.5, r + 0.34], [-r + 0.02, ph - 1.15, r + 0.34], 0.02, PAL.rope);
     }
     return out;
   }
@@ -1666,7 +1675,7 @@ function lookoutTower(K, f, lv) {
   // the mast on the back corner of the gallery: a yard, and two hoists of signal flags down to the rail
   const mx = dk + 0.12, mz = -dk - 0.12, mt = H + 6.0; houseLog(P, [mx, H - 1.3, mz], [mx, mt, mz], 0.085, 0.045, lin('#b08a62'), 6); for (const y of [H - 0.1, H + 0.95]) P.box(mx - 0.06, y, mz + 0.06, 0.26, 0.09, 0.26, PAL.iron); P.beam([mx, H - 1.2, mz], [b1, H - 1.2, -b1], 0.08, col); P.lathe(mx, mt, mz, [[0, 0], [0.09, 0.07], [0, 0.16]], 6, PAL.brass);
   const ya = H + 4.7, d = 0.72; houseLog(P, [mx - d, ya, mz - d], [mx + d, ya, mz + d], 0.045, 0.045, lin('#b08a62'), 5);
-  const FL = [HC.red, HC.oil, HC.flag, HC.white, lin('#3f7a4a')], line = (a, b, s0) => { P.beam(a, b, 0.018, PAL.rope); for (let k = 0; k < 6; k++) { const t0 = 0.08 + k * 0.145, t1 = t0 + 0.115, p = houseLerp(a, b, t0), r2 = houseLerp(a, b, t1), sag = 0.42, m = houseLerp(p, r2, 0.5), cl = FL[(k + s0) % 5], c2 = FL[(k * 2 + s0 + 3) % 5]; if (k % 3 === 1) P.tri(p, [m[0], m[1] - sag * 1.15, m[2]], r2, cl); else { const pd = [p[0], p[1] - sag, p[2]], rd = [r2[0], r2[1] - sag, r2[2]]; P.quad(pd, houseLerp(pd, rd, 0.5), m, p, cl); P.quad(houseLerp(pd, rd, 0.5), rd, r2, m, k % 3 ? c2 : cl); } } };
+  const FL = [HC.red, HC.oil, HC.flag, HC.white, lin('#3f7a4a')], line = (a, b, s0) => { spar(P, a, b, 0.018, PAL.rope); for (let k = 0; k < 6; k++) { const t0 = 0.08 + k * 0.145, t1 = t0 + 0.115, p = houseLerp(a, b, t0), r2 = houseLerp(a, b, t1), sag = 0.42, m = houseLerp(p, r2, 0.5), cl = FL[(k + s0) % 5], c2 = FL[(k * 2 + s0 + 3) % 5]; if (k % 3 === 1) P.tri(p, [m[0], m[1] - sag * 1.15, m[2]], r2, cl); else { const pd = [p[0], p[1] - sag, p[2]], rd = [r2[0], r2[1] - sag, r2[2]]; P.quad(pd, houseLerp(pd, rd, 0.5), m, p, cl); P.quad(houseLerp(pd, rd, 0.5), rd, r2, m, k % 3 ? c2 : cl); } } };
   line([mx - d, ya, mz - d], [-r, H + RH, -r], 0); line([mx + d, ya, mz + d], [r, H + RH, r], 2); lookoutFlag(P, [mx, mt - 0.08, mz], 1.35, 0.62, [lin('#2f7f7a'), HC.canvas, lin('#2f7f7a')], 0.6);
   // on the gallery: the glass on its stand, a lamp each side of the door
   lookoutGlass(P, 1.5, H, 1.45, 0.75); for (const s of [-0.68, 0.68]) { houseLamp(K, s, H + 1.42, c + 0.16, 0.9); P.box(s, H + 1.4, c + 0.1, 0.05, 0.05, 0.2, PAL.iron); } houseSpill(K, -0.42, 0.42, c + 0.05, 0.8, () => H, 0.8); { for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) { K.Wl.push(0, 0, 0, a); houseSpill(K, -0.8, 0.8, c + 0.03, 0.85, () => H, 0.7); K.Wl.pop(); } }
@@ -1674,7 +1683,7 @@ function lookoutTower(K, f, lv) {
   out.boxes.push({ x: 0, z: 0, hw: b0 + 0.06, hd: b0 + 0.06 }, { x: 0.3, z: -b0 - 0.42, hw: 0.8, hd: 0.36 }); return out;
 }
 /** A brass spyglass on a tripod, its foot at y. */
-function lookoutGlass(P, x, y, z, ry) { for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.4; P.beam([x + Math.cos(a) * 0.26, y, z + Math.sin(a) * 0.26], [x, y + 1.15, z], 0.04, WOOD_D); } P.push(x, y + 1.22, z, ry, Math.PI / 2 - 0.12); P.lathe(0, -0.36, 0, [[0, 0], [0.045, 0], [0.045, 0.34], [0.06, 0.36], [0.06, 0.7], [0.075, 0.74], [0, 0.74]], 7, PAL.brass); P.pop(); }
+function lookoutGlass(P, x, y, z, ry) { for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.4; spar(P, [x + Math.cos(a) * 0.26, y, z + Math.sin(a) * 0.26], [x, y + 1.15, z], 0.04, WOOD_D); } P.push(x, y + 1.22, z, ry, Math.PI / 2 - 0.12); P.lathe(0, -0.36, 0, [[0, 0], [0.045, 0], [0.045, 0.34], [0.06, 0.36], [0.06, 0.7], [0.075, 0.74], [0, 0.74]], 7, PAL.brass); P.pop(); }
 /** A flag blowing from the top of a pole: stripes from top to bottom, a wave along it; it tapers a little. dir: the way it flies. */
 function lookoutFlag(P, p, L, h, cols, dir) {
   const n = 4, at = (t, v) => { const w = 0.1 * Math.sin(t * 5) * t, hh = h * (1 - 0.35 * t); return [p[0] + Math.cos(dir) * L * t - Math.sin(dir) * w, p[1] - v * hh - 0.12 * t * t, p[2] + Math.sin(dir) * L * t + Math.cos(dir) * w]; };
@@ -1923,7 +1932,7 @@ const B = {
       const x0 = -3.4, x1 = 1.7, z0 = 5.3, z1 = 12.0; run('net', [-1.75, z0], [x0, z0], [x0, z1], [-1.6, z1]); run('net', [-0.1, z1], [x1, z1], [x1, z0], [-0.15, z0]);
       gate(-0.95, z0, -1, 'net'); cpWaterGate(K, f, -0.85, z1, seed); boxes.push({ x: -0.85, z: z1, hw: 0.8, hd: 0.07 });
       aqDeck(K, f, 1.88, 3.1, 4.3, 12.1, -0.38, seed, false, 'z'); walk.push({ x0: 1.8, x1: 3.15, z0: 4.2, z1: 12.15, y: -0.38 });
-      for (const z of [4.4, 6.9, 9.4, 12.0]) { const g = cpG(K, f, 3.06, z); P.box(3.06, (g - 0.3 + 0.62) / 2, z, 0.13, 0.92 - g, 0.13, WOOD_D); obstacles.push([3.06, z, 0.09]); if (z < 12) { const m = [3.06, 0.3, z + 1.25]; P.beam([3.06, 0.52, z], m, 0.045, PAL.rope); P.beam(m, [3.06, 0.52, z + 2.5], 0.045, PAL.rope); } }
+      for (const z of [4.4, 6.9, 9.4, 12.0]) { const g = cpG(K, f, 3.06, z); P.box(3.06, (g - 0.3 + 0.62) / 2, z, 0.13, 0.92 - g, 0.13, WOOD_D); obstacles.push([3.06, z, 0.09]); if (z < 12) { const m = [3.06, 0.3, z + 1.25]; spar(P, [3.06, 0.52, z], m, 0.045, PAL.rope); spar(P, m, [3.06, 0.52, z + 2.5], 0.045, PAL.rope); } }
       P.push(2.62, -0.36, 11.3); Kit.prop.coil(P, seed); P.pop(); gdLampPost(K, 3.06, 12.0, -0.1, 1.45); gdSpill(K, f, 2.5, 11.4, 1.9, 0.5, -0.36); cpRing(P, 1.7, 0.42, 7.4, Math.PI / 2);
     }
     return { boxes, obstacles, walk, spots: { pen: [0, 0, 0], gate: [0, 0, 3.5], tidal: [-0.9, -f.y, 8.6], door: [0, 0, 3.5] }, top: f.y + (lv === 3 ? 4.2 : 2.6) };
@@ -1937,7 +1946,7 @@ export const BUILDING_IDS = Object.keys(B);
 
 // ───────────── the ice house and the net loft: parts they share ─────────────
 const ICE = lin('#d3ecf0'), ICE_D = lin('#8fc0d0'), SAWDUST = lin('#c99f60'), IN_DRIFT = lin('#9d8c74'), IN_DRIFT_D = lin('#6f6150'), DOOR_ICE = lin('#3f6f7a');
-const TURF = lin('#6f8f3e'), TURF_D = lin('#4f6d2c'), EARTH = lin('#6b563e'), BARK = lin('#a8653a'), NETG = lin('#3f6d66'), NETD = lin('#4a4b3c'), CORK = lin('#d08a45'), TARRED = lin('#3b332e'), REDOX = lin('#a8452f');
+const TURF = lin('#6f8f3e'), TURF_D = lin('#4f6d2c'), EARTH = lin('#6b563e'), BARK = lin('#a8653a'), NETG = lin('#3f6d66'), NETD = lin('#4a4b3c'), CORK = lin('#d08a45'), TARRED = lin('#3b332e'), NET_TILE = lin('#985842'), NET_BLUE = lin('#3f7f86');
 const icenetStep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const icenetTone = (c, seed, i, j = 0, a = 0.3) => mulc(c, 1 - a / 2 + a * hash(i, j, seed));
 /** A round pole between two points (driftwood, spars, rope at a small radius). */
@@ -1981,10 +1990,10 @@ const icenetThatch = (seed, o = {}) => ({ row: 0.5, cw: 0.25, thick: 0.15, lip: 
 const icenetShingle = (base, seed, o = {}) => ({ row: 0.46, cw: 0.6, thick: 0.05, lip: 0.035, jit: 0.12, seed, col: (i, j) => mixc(icenetTone(base, seed, i, j, 0.42), PAL.moss, hash(i, j, seed + 3) > 1 - (o.moss ?? 0.1) ? 0.45 : 0), ...o });
 
 /** The colours of a coursed stone wall: three warm greys, damp and green at the foot. */
-const icenetStone = (seed, o = {}) => { const T = o.tints ?? [lin('#aaa392'), lin('#bdae90'), lin('#8f918c')]; return (u, y) => { const q = hash(Math.round(u * 5), Math.round(y * 7), seed), c = mulc(T[Math.floor(q * 3) % 3], 0.8 + 0.34 * hash(Math.round(u * 9), Math.round(y * 5), seed + 2)); return mixc(c, PAL.weed, 0.42 * (1 - icenetStep(0.0, 0.9, y)) * (0.5 + 0.5 * q)); }; };
+const icenetStone = (seed, o = {}) => { const T = o.tints ?? [lin('#aaa392'), lin('#b4aa94'), lin('#98968b')]; return (u, y) => { const q = hash(Math.round(u * 5), Math.round(y * 7), seed), c = mulc(T[Math.floor(q * 3) % 3], 0.84 + 0.28 * hash(Math.round(u * 9), Math.round(y * 5), seed + 2)); return mixc(c, PAL.weed, 0.42 * (1 - icenetStep(0.0, 0.9, y)) * (0.5 + 0.5 * q)); }; };
 /** One coursed face in the z = 0 plane with openings ({ u0, u1, v0, v1, dp }) left out, and their stone reveals. */
 function icenetStoneFace(P, W, y0, y1, ops, seed, o = {}) {
-  const col = icenetStone(seed, o), ch = o.ch ?? 0.36, bw = o.bw ?? 0.72, part = (a, b, c, d) => { if (b - a < 0.05 || d - c < 0.05) return; P.push((a + b) / 2, 0, 0); Kit.blocksFace(P, b - a, c, d, (u, y) => col(u + (a + b) / 2, y), ch, bw, seed); P.pop(); };
+  const col = icenetStone(seed, o), ch = o.ch ?? 0.36, bw = o.bw ?? 0.8, part = (a, b, c, d) => { if (b - a < 0.05 || d - c < 0.05) return; P.push((a + b) / 2, 0, 0); Kit.blocksFace(P, b - a, c, d, (u, y) => col(u + (a + b) / 2, y), ch, bw, seed); P.pop(); };
   let u = -W / 2;
   for (const q of [...ops].sort((a, b) => a.u0 - b.u0)) {
     part(u, q.u0, y0, y1); part(q.u0, q.u1, q.v1, y1); part(q.u0, q.u1, y0, q.v0); u = q.u1;
@@ -2027,7 +2036,7 @@ function icenetWindow(K, q, col, o = {}) {
 /** A plank door leaf from u0 to u1, standing in the plane z = 0: boards, ledges, iron straps and a ring. frost: pale rime round its edge. */
 function icenetDoor(P, u0, u1, v0, v1, col, seed, o = {}) {
   const n = Math.max(3, Math.round((u1 - u0) / 0.2)), t = o.t ?? 0.08;
-  for (let i = 0; i < n; i++) { const a = u0 + (u1 - u0) * i / n, b = u0 + (u1 - u0) * (i + 1) / n, c = icenetTone(col, seed, i, 2, 0.35), fr = o.frost ? (x, y) => mixc(c, ICE, 0.6 * (1 - icenetStep(0.0, 0.55, y - o.frost - v0))) : c; P.box((a + b) / 2, (v0 + v1) / 2, t / 2, b - a - 0.012, v1 - v0, t + 0.012 * hash(i, seed), fr, { skip: o.back ? '-y' : '-y-z' }); }
+  for (let i = 0; i < n; i++) { const a = u0 + (u1 - u0) * i / n, b = u0 + (u1 - u0) * (i + 1) / n, c = icenetTone(col, seed, i, 2, 0.35), fr = o.frost ? (x, y) => mixc(c, ICE, 0.6 * (1 - icenetStep(0.0, 0.55, y - o.frost - v0))) : c; P.box((a + b) / 2, (v0 + v1) / 2, t / 2, b - a - 0.012, v1 - v0, t + 0.012 * hash(i, seed), fr, { skip: (o.back ? '-y' : '-y-z') + (i ? '-x' : '') + (i < n - 1 ? '+x' : '') }); }
   for (const k of [0.16, 0.8]) { const y = v0 + (v1 - v0) * k; P.box((u0 + u1) / 2, y, t + 0.02, (u1 - u0) * 0.92, 0.08, 0.025, PAL.iron, { skip: '-z' }); if (o.back) P.box((u0 + u1) / 2, y, -0.02, (u1 - u0) * 0.9, 0.14, 0.04, mulc(col, 0.7)); }
   if (!o.back) P.quad([u0, v0, 0.01], [u1, v0, 0.01], [u1, v1, 0.01], [u0, v1, 0.01], mulc(col, 0.4));   // nothing shows between the boards
   const s = o.ring ?? 1, x = s > 0 ? u1 - 0.14 : u0 + 0.14; P.box(x, v0 + (v1 - v0) * 0.5, t + 0.03, 0.05, 0.2, 0.05, PAL.brass);
@@ -2061,7 +2070,7 @@ function icenetNet(P, S, W, H, col, o = {}) {
 }
 /** Net bunched over a pole: a lumpy roll along x from x0 to x1. */
 function icenetRoll(P, x0, x1, y, z, r, col, seed) { const n = Math.max(2, Math.round((x1 - x0) / 0.5)); let p = [x0, y, z], q = r * 0.6; for (let i = 1; i <= n; i++) { const e = i === n ? r * 0.55 : r * (0.75 + 0.5 * hash(i, seed)), b = [x0 + (x1 - x0) * i / n, y - 0.03 * hash(i, seed, 2), z + 0.03 * (hash(i, seed, 4) - 0.5)]; icenetPole(P, p, b, q, e, icenetTone(col, seed, i, 0, 0.4), 6, i === n); p = b; q = e; } }
-const icenetFloat = (P, x, y, z, r, col) => P.lathe(x, y - r, z, [[0, 0], [r * 0.93, r * 0.52], [r * 0.93, r * 1.48], [0, r * 2]], 6, col);
+const icenetFloat = (P, x, y, z, r, col) => P.lathe(x, y - r, z, [[0, 0], [r * 0.95, r * 0.52], [r * 0.95, r * 1.48], [0, r * 2]], 5, col);
 function icenetBasket(P, x, z, r, h, seed, y = 0) { const c = lin('#b08a52'); P.lathe(x, y - 0.06, z, [[r * 0.78, 0], [r * 0.95, h * 0.4], [r, h], [r * 0.86, h + 0.02], [0, h - 0.08]], 8, (px, py) => mulc(c, 0.75 + 0.4 * hash(Math.floor(py / 0.09), Math.floor(px * 6), seed))); P.lathe(x, y + h - 0.1, z, [[r + 0.02, 0], [r + 0.035, 0.05], [r, 0.07]], 8, mulc(c, 0.7)); }
 
 // ───────────── the ice house ─────────────
@@ -2076,7 +2085,7 @@ function icehouseSledge(P, x, z, ry, y = -0.08) {
   icehouseBlockIce(P, -0.2, 0.26, -0.3, 0.4, 0.36, 0.5, 3, 0.08); icehouseBlockIce(P, 0.21, 0.26, -0.26, 0.36, 0.36, 0.5, 4, -0.05); icehouseBlockIce(P, 0.02, 0.26, 0.28, 0.46, 0.34, 0.44, 5, 0.2);
   icenetPole(P, [-0.36, 0.34, 1.0], [0, 0.12, 1.5], 0.018, 0.018, PAL.rope, 3); icenetPole(P, [0.36, 0.34, 1.0], [0, 0.12, 1.5], 0.018, 0.018, PAL.rope, 3); P.pop();
 }
-function icehouseTongs(P, x, y, z) { P.push(x, y, z); for (const s of [-1, 1]) { P.beam([s * 0.05, 0, 0], [s * 0.14, -0.3, 0], 0.03, PAL.iron); P.beam([s * 0.14, -0.3, 0], [-s * 0.03, -0.5, 0], 0.03, PAL.iron); } P.box(0, 0.0, 0, 0.16, 0.03, 0.03, PAL.iron); P.pop(); }
+function icehouseTongs(P, x, y, z) { P.push(x, y, z); for (const s of [-1, 1]) { spar(P, [s * 0.05, 0, 0], [s * 0.14, -0.3, 0], 0.03, PAL.iron); spar(P, [s * 0.14, -0.3, 0], [-s * 0.03, -0.5, 0], 0.03, PAL.iron); } P.box(0, 0.0, 0, 0.16, 0.03, 0.03, PAL.iron); P.pop(); }
 /** Turf over an earth bank: h(x, z) its height over the floor, in cells over x0..x1, z0..z1; grass tufts and a few flowers on top. */
 function icehouseTurf(K, f, h, x0, x1, z0, z1, seed, m = 12, n = 10, tufts = 16) {
   const P = K.P, G = (x, z) => { const [a, b] = toWorld(f, x, z); return K.H(a, b) - f.y; }, V = [];
@@ -2293,7 +2302,8 @@ function netloftMending(K, f) {
   const qs = [{ u0: -0.55, u1: 0.55, v0: 0, v1: 2.08, dp: 0.25 }, { u0: -2.05, u1: -1.25, v0: 0.95, v1: 1.85, dp: 0.22 }, { u0: 1.25, u1: 2.05, v0: 0.95, v1: 1.85, dp: 0.22 }];
   P.push(0, 0, z1); K.G.push(0, 0, z1); icenetStoneFace(P, 2 * x1, -0.5, y1, qs, seed); for (const q of qs.slice(1)) icenetWindow(K, q, IN_DRIFT_D, { dp: 0.16 }); P.pop(); K.G.pop();
   P.push(0, 0, z1 - 0.22); icenetDoor(P, -0.55, 0.55, 0.02, 2.06, SH, seed); P.pop(); P.push(0, 0, z1); icenetFrame(P, qs[0], IN_DRIFT_D, { t: 0.13 }); P.pop(); P.box(0, -0.02, z1 + 0.16, 1.5, 0.16, 0.6, PAL.stoneL);
-  P.push(0, 0, z0, Math.PI); icenetStoneFace(P, 2 * x1, -0.5, y1, [], seed + 1); P.pop(); for (const s of [-1, 1]) { P.push(s * x1, 0, (z0 + z1) / 2, s * Math.PI / 2); icenetStoneFace(P, z1 - z0, -0.5, y1, [], seed + 2 + s); P.pop(); }
+  { const q = { u0: -1.45, u1: -0.75, v0: 1.1, v1: 1.8, dp: 0.22 }; pushAll(K, 0, 0, z0, Math.PI); icenetStoneFace(P, 2 * x1, -0.5, y1, [q], seed + 1); icenetWindow(K, q, IN_DRIFT_D, { dp: 0.16 }); popAll(K); }   // the back looks on the path from the smokehouse
+  for (const s of [-1, 1]) { P.push(s * x1, 0, (z0 + z1) / 2, s * Math.PI / 2); icenetStoneFace(P, z1 - z0, -0.5, y1, [], seed + 2 + s); P.pop(); }
   // the loft floor on its joists, jettied over the front on brackets
   P.box(0, y1 + 0.06, (z0 + zj) / 2, 2 * x1 + 0.16, 0.18, zj - z0 + 0.16, WOOD_D); for (let i = 0; i < 7; i++) P.box(-2.4 + i * 0.8, y1 - 0.09, (z1 + zj) / 2 + 0.06, 0.13, 0.15, zj - z1 + 0.2, WOOD_D); for (const x of [-2.4, -0.8, 0.8, 2.4]) P.beam([x, 1.98, z1 + 0.03], [x, y1 - 0.1, zj], 0.11, WOOD_D);
   // the boarded room: three broad openings to the front with their shutters propped up, the bench and the nets inside
@@ -2324,7 +2334,7 @@ function netloftMending(K, f) {
 }
 /** Step 3, the full net loft: tarred and tall with its gable to the landing, a hoist beam and tackle over the front, and a clear open floor you can walk in on with a whole net spread out. */
 function netloftFull(K, f) {
-  const P = K.P, seed = 127, x1 = 2.95, z0 = -2.35, z1 = 2.2, y1 = 2.85, ye = 5.35, rh = 2.75, BD = TARRED, DR = REDOX, TR = lin('#b39a78'), G = netloftGable(x1, ye, rh), inside = lin('#8a6c4a');
+  const P = K.P, seed = 127, x1 = 2.95, z0 = -2.35, z1 = 2.2, y1 = 2.85, ye = 5.35, rh = 2.75, BD = TARRED, DR = NET_BLUE, TR = lin('#c6b592'), G = netloftGable(x1, ye, rh), inside = lin('#8a6c4a');
   const big = { u0: -1.45, u1: 1.45, v0: 0, v1: 2.5 }, loft = { u0: -0.8, u1: 0.8, v0: 3.15, v1: 5.05 }, wl = { u0: -2.45, u1: -1.75, v0: 3.6, v1: 4.6 }, wr = { u0: 1.75, u1: 2.45, v0: 3.6, v1: 4.6 }, eye = { u0: -0.36, u1: 0.36, v0: 5.75, v1: 6.4 };
   // stone footing and floor
   for (const s of [-1, 1]) P.box(s * x1, -0.15, (z0 + z1) / 2, 0.36, 0.7, z1 - z0 + 0.36, icenetTone(PAL.stone, seed, s)); P.box(0, -0.15, z0, 2 * x1, 0.7, 0.36, PAL.stone); for (const s of [-1, 1]) P.box(s * 2.25, -0.15, z1, 1.5, 0.7, 0.36, icenetTone(PAL.stone, seed, s, 1));
@@ -2340,7 +2350,7 @@ function netloftFull(K, f) {
   pushAll(K, x1, 0, zc, Math.PI / 2); icenetBoards(P, 2 * a, 0.18, ye, rw, BD, seed + 5, { inside, vary: 0.5, foot: f.y }); icenetWindow(K, rw[0], TR); P.push(0, 0, -0.1); icenetDoor(P, ld.u0, ld.u1, ld.v0, ld.v1, DR, seed + 6); P.pop(); icenetFrame(P, ld, TR); popAll(K);
   const bg = { u0: -1.0, u1: 1.0, v0: 3.5, v1: 4.7 }, bl = { u0: -0.45, u1: 0.45, v0: 1.1, v1: 1.95 }; pushAll(K, 0, 0, z0, Math.PI); icenetBoards(P, 2 * x1, 0.18, G, [bg, bl], BD, seed + 7, { peak: true, inside, vary: 0.5, foot: f.y }); netloftRoom(K, -1.1, 1.1, 3.2, 4.8, 0.9); icenetFrame(P, bg, TR, { sill: true }); netloftFlap(P, -1.03, 1.03, 4.78, 1.22, DR, seed + 8, 1.0); icenetWindow(K, bl, TR); popAll(K);
   for (const sx of [-1, 1]) for (const z of [z0, z1]) P.box(sx * x1, ye / 2, z, 0.18, ye, 0.18, WOOD_D); P.box(0, y1 + 0.02, z1 + 0.03, 2 * x1 + 0.1, 0.14, 0.12, TR);
-  P.push(0, 0, zc, Math.PI / 2); const top = icenetRoof(P, 2 * a, 2 * x1, ye - 0.02, rh, { ...icenetShingle(lin('#b0573a'), seed, { row: 0.56, cw: 0.7, thick: 0.07, lip: 0.06, jit: 0.03, moss: 0.07 }), oe: 0.42, ov: 0.45, verge: TR, ridge: (i) => icenetTone(lin('#9a4a32'), seed, i, 2) }); P.pop();
+  P.push(0, 0, zc, Math.PI / 2); const top = icenetRoof(P, 2 * a, 2 * x1, ye - 0.02, rh, { ...icenetShingle(NET_TILE, seed, { row: 0.6, cw: 0.8, thick: 0.07, lip: 0.06, jit: 0.03, moss: 0.07 }), oe: 0.42, ov: 0.45, verge: TR, ridge: (i) => icenetTone(lin('#844a39'), seed, i, 2) }); P.pop();
   // the ground room: beams overhead, the net spread on the boards with its tear, a bench under the wall, nets and lines hung up
   P.quad([-x1, y1 - 0.1, z0], [-x1, y1 - 0.1, z1], [x1, y1 - 0.1, z1], [x1, y1 - 0.1, z0], inside); for (const z of [-1.5, -0.1, 1.3]) P.box(0, y1 - 0.2, z, 2 * x1, 0.2, 0.18, WOOD_D);
   const tear = (u, v) => Math.hypot((u - 2.3) / 0.42, (v - 1.75) / 0.3) < 1; icenetNet(P, (u, v) => [-2.0 + u + 0.05 * Math.sin(v * 3), 0.045 + 0.012 * Math.sin(u * 4 + v * 3), -1.75 + v + 0.06 * Math.sin(u * 2.4)], 3.7, 3.0, lin('#3a5f5a'), { mesh: 0.3, floats: 0.6, foot: true, seg: 0.75, t: 0.03, gap: tear });
@@ -2358,7 +2368,7 @@ function netloftFull(K, f) {
   // the store for spars and floats along the left, under its own slope of tiles
   const lx = -x1 - 1.15; pushAll(K, -x1 - 0.6, 0, 1.5); icenetBoards(P, 1.1, -0.2, (u) => 2.55 + u * 0.5, [], mulc(BD, 1.35), seed + 9, { foot: f.y }); popAll(K); P.push(-x1 - 0.6, 0, z0 + 0.1, Math.PI); icenetBoards(P, 1.1, -0.2, (u) => 2.55 - u * 0.5, [], mulc(BD, 1.35), seed + 10); P.pop();
   P.push(lx, 0, (1.5 + z0 + 0.1) / 2, -Math.PI / 2); icenetBoards(P, 1.5 - z0 - 0.1, -0.2, 1.0, [], mulc(BD, 1.35), seed + 11); P.pop(); for (const z of [1.45, -0.4, z0 + 0.15]) P.box(lx + 0.03, 1.1, z, 0.13, 2.45, 0.13, WOOD_D); P.box(lx + 0.03, 2.27, -0.4, 0.14, 0.14, 3.9, WOOD_D);
-  icenetSlope(P, [lx - 0.28, 2.18, z0 - 0.15], [lx - 0.28, 2.18, 1.75], [-x1, 2.84, 1.75], [-x1, 2.84, z0 - 0.15], icenetShingle(lin('#b0573a'), seed + 2, { row: 0.46, cw: 0.55, thick: 0.06, lip: 0.05, jit: 0.03, verge: TR }));
+  icenetSlope(P, [lx - 0.28, 2.18, z0 - 0.15], [lx - 0.28, 2.18, 1.75], [-x1, 2.84, 1.75], [-x1, 2.84, z0 - 0.15], icenetShingle(NET_TILE, seed + 2, { row: 0.46, cw: 0.55, thick: 0.06, lip: 0.05, jit: 0.03, verge: TR }));
   for (let i = 0; i < 5; i++) icenetPole(P, [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), z0 + 0.25 + 0.1 * i], [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), 1.42 - 0.12 * i], 0.05, 0.035, icenetTone(IN_DRIFT, seed, i, 7), 5); for (let i = 0; i < 4; i++) icenetFloat(P, lx - 0.12, 0.72, -1.7 + i * 0.75, 0.15, [CORK, lin('#5f9a94'), lin('#c9583f'), lin('#e8dcc0')][i]);
   const st = netloftStair(P, x1 + 0.08, x1 + 1.14, 2.35, -0.55, -1.95, y1 + 0.12, lin('#a5865f'), seed); P.push(3.6, -0.08, -1.45); Kit.prop.barrel(P, 4); P.pop();
   P.push(-2.55, -0.08, 3.35, 0.4); Kit.prop.netHeap(P, 5); P.pop(); netloftGear(P, -3.6, 2.6, 1); icenetBasket(P, 2.35, 3.0, 0.34, 0.45, seed, -0.08); for (let i = 0; i < 4; i++) icenetFloat(P, 2.22 + (i % 2) * 0.24, 0.42, 2.9 + (i >> 1) * 0.2, 0.12, [lin('#5f9a94'), CORK, CORK, lin('#c9583f')][i]);
@@ -2379,10 +2389,10 @@ function netloftShell(P, l) {
     P.box(0, 0.7, -0.1, 5.05, 3.6, 3.55, lin('#a39a86'), { skip: '-y+y' }); P.quad([-0.55, 0, 1.685], [0.55, 0, 1.685], [0.55, 2.1, 1.685], [-0.55, 2.1, 1.685], lin('#3f7f86')); P.box(0, 3.7, 0.15, 5.05, 2.1, 4.05, lin('#8d7658'), { skip: '+y' }); P.push(0, 0, 0.15); icenetShellRoof(P, 5.1, 4.2, 4.77, 1.76, lin('#7d6a55'), lin('#8d7658'), 0.4, 0.42); P.pop();
     P.quad([-2.3, 3.98, 3.2], [2.3, 3.98, 3.2], [2.3, 4.5, 2.3], [-2.3, 4.5, 2.3], lin('#3f7f86')); steps(3.21, 2.1, -0.72, 2.75); icenetShellNet(P, (u, v) => [-3.98, 4.4 - 1.9 * v, -1.6 + 3.2 * u], 4, NETG); for (const z of [-1.35, 1.35]) P.box(-4.05, 2.1, z, 0.13, 4.8, 0.13, IN_DRIFT, { skip: '-y+y' }); return;
   }
-  P.box(0, 2.5, -0.07, 5.75, 5.7, 4.35, TARRED, { skip: '-y+y' }); P.push(0, 0, -0.07, Math.PI / 2); icenetShellRoof(P, 4.4, 5.9, 5.36, 2.78, lin('#b0573a'), TARRED, 0.4, 0.5); P.pop();
-  for (const [a, b, y0, y, c] of [[-1.45, 1.45, 0, 2.5, lin('#8a6c4a')], [-2.8, -1.45, 0, 2.5, REDOX], [1.45, 2.8, 0, 2.5, REDOX], [-0.8, 0.8, 3.1, 5.0, lin('#6b4a33')]]) P.quad([a, y0, 2.115], [b, y0, 2.115], [b, y, 2.115], [a, y, 2.115], c);   // its doors, seen from the water
+  P.box(0, 2.5, -0.07, 5.75, 5.7, 4.35, TARRED, { skip: '-y+y' }); P.push(0, 0, -0.07, Math.PI / 2); icenetShellRoof(P, 4.4, 5.9, 5.36, 2.78, NET_TILE, TARRED, 0.4, 0.5); P.pop();
+  for (const [a, b, y0, y, c] of [[-1.45, 1.45, 0, 2.5, lin('#8a6c4a')], [-2.8, -1.45, 0, 2.5, NET_BLUE], [1.45, 2.8, 0, 2.5, NET_BLUE], [-0.8, 0.8, 3.1, 5.0, lin('#6b4a33')]]) P.quad([a, y0, 2.115], [b, y0, 2.115], [b, y, 2.115], [a, y, 2.115], c);   // its doors, seen from the water
   P.box(0, 6.72, 3.3, 0.24, 0.28, 2.3, WOOD_D, { skip: '-z' }); P.lathe(0, 3.2, 4.25, [[0, 0], [0.5, 0.5], [0, 1.4]], 5, NETD); steps(3.56, 2.35, -0.55, 2.95);
-  P.box(-3.5, 0.9, -0.4, 1.05, 2.5, 3.6, mulc(TARRED, 1.35), { skip: '-y+x' }); P.quad([-4.4, 2.2, -2.5], [-4.4, 2.2, 1.75], [-2.9, 2.88, 1.75], [-2.9, 2.88, -2.5], lin('#b0573a'));
+  P.box(-3.5, 0.9, -0.4, 1.05, 2.5, 3.6, mulc(TARRED, 1.35), { skip: '-y+x' }); P.quad([-4.4, 2.2, -2.5], [-4.4, 2.2, 1.75], [-2.9, 2.88, 1.75], [-2.9, 2.88, -2.5], NET_TILE);
 }
 
 /** Write one building at one level into the kit. Returns its colliders, standing surfaces and named spots in world space. */
@@ -2424,9 +2434,9 @@ const SHELL = {
 
   boatshed: (l) => ({ w: 0, d: 0, h: 0, draw: (P) => {   // the slip shed; the open dock with its sheerlegs, boat and store; the great roof on its shop end
     const gable = (x, z0, z1, w, y0, y1, col) => { for (const sd of [-1, 1]) P.quad([x + sd * w, y0, z0], [x + sd * w, y0, z1], [x, y1, z1], [x, y1, z0], col); for (const z of [z0, z1]) P.tri([x - w, y0, z], [x + w, y0, z], [x, y1, z], mulc(col, 0.8)); };
-    if (l === 1) { gable(0, -6.1, 3.3, 3.15, 2.95, 4.7, ROOFC.shingle); for (const sd of [-1, 1]) { P.box(sd * 1.95, -0.15, -0.9, 1.2, 0.3, 11.9, WOOD_L, { skip: '-y' }); for (const z of [-5.5, 2.7]) P.box(sd * 2.75, 1.2, z, 0.3, 3.6, 0.3, WOOD_D, { skip: '-y+y' }); } return; }
+    if (l === 1) { gable(0, -6.1, 3.3, 3.15, 2.95, 4.7, SLIP_ROOF); for (const sd of [-1, 1]) { P.box(sd * 1.95, -0.15, -0.9, 1.2, 0.3, 11.9, WOOD_L, { skip: '-y' }); for (const z of [-5.5, 2.7]) P.box(sd * 2.75, 1.2, z, 0.3, 3.6, 0.3, DRIFT_D, { skip: '-y+y' }); } return; }
     P.box(0, -0.7, -3.55, 7.2, 1.4, 4.1, PAL.stone, { skip: '-y' }); for (const sd of [-1, 1]) P.box(sd * 2.9, -1.1, 4.05, 1.4, 2.2, 11.1, PAL.stone, { skip: '-y-z' }); P.box(0, -0.9, 8.9, 4.4, 1.8, 0.3, WOOD_D, { skip: '-y' });
-    if (l === 2) { P.box(0, 0.5, 3.6, 2.2, 1.2, 6.0, lin('#d8b45a'), { skip: '-y' }); P.box(2.45, 1.15, -4.4, 2.0, 2.3, 2.1, PAL.stoneL, { skip: '-y+y' }); gable(2.45, -5.6, -3.2, 1.3, 2.3, 3.4, ROOFC.pantile); for (const sd of [-1, 1]) P.beam([sd * 3.05, 0, -0.85], [0, 7, 1.05], 0.24, WOOD); return; }
+    if (l === 2) { P.box(0, 0.5, 3.6, 2.2, 1.2, 6.0, lin('#d8b45a'), { skip: '-y' }); P.box(2.45, 1.15, -4.4, 2.0, 2.3, 2.1, PAL.stoneL, { skip: '-y+y' }); gable(2.45, -5.6, -3.2, 1.3, 2.3, 3.4, ROOFC.shingle); for (const sd of [-1, 1]) P.beam([sd * 3.05, 0, -0.85], [0, 7, 1.05], 0.24, WOOD); return; }
     P.box(0, 2.4, -4.05, 7.2, 4.9, 3.0, BOATSHED_RED, { skip: '-y+y' }); gable(0, -5.95, 9.6, 3.95, 4.9, 7.7, ROOFC.slate); for (const sd of [-1, 1]) for (const z of [3.1, 9.1]) P.box(sd * 3.4, 2.4, z, 0.3, 4.9, 0.3, WOOD_D, { skip: '-y+y' });
   } }),
 
@@ -2484,7 +2494,7 @@ function gdBlob(P, x, y, z, r, sy, seed, cols, rows = 4, n = 7) {
     if (i === 0) P.tri(at(0, 0), at(1, k + 1), at(1, k), c); else if (i === rows - 1) P.tri(at(i, k), at(i, k + 1), at(rows, 0), c); else P.quad(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k), c);
   }
 }
-function gdGem(P, x, y, z, r, col) { const T = [x, y + r, z], B = [x, y - r, z], q = [[x + r, y, z], [x, y, z + r], [x - r, y, z], [x, y, z - r]]; for (let k = 0; k < 4; k++) { const a = q[k], b = q[(k + 1) % 4]; P.tri(b, a, T, mulc(col, 1.1)); P.tri(a, b, B, mulc(col, 0.8)); } }
+function gdGem(P, x, y, z, r, col) { const T = [x, y + r, z], B = [x, y - r, z], q = [0, 1, 2].map((k) => [x + r * 1.1 * Math.cos(k * 2.094), y, z + r * 1.1 * Math.sin(k * 2.094)]); for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; P.tri(b, a, T, mulc(col, 1.1)); P.tri(a, b, B, mulc(col, 0.8)); } }
 /** A small hanging lantern (0.3 m): cage, cap and four lit panes. */
 function gdLamp(K, x, y, z, s = 1) {
   const P = K.P, G = K.G, r = 0.1 * s, h = 0.24 * s, off = [0.42, 0.4, 0.32], lit = [1.0, 0.82, 0.5]; G.tag = 1;
@@ -2509,19 +2519,19 @@ function gdScarecrow(K, x, z, seed) {   // an old oilskin and a straw hat on cro
   const P = K.P, coat = lin('#c98a34'), straw = lin('#d9bd74'); P.push(x, 0, z, 0.12);
   P.box(0, 0.7, 0, 0.08, 1.7, 0.08, WOOD_D); P.beam([-0.72, 1.24, 0], [0.72, 1.32, 0], 0.06, WOOD_D);
   P.lathe(0, 0.6, 0, [[0.34, 0], [0.24, 0.35], [0.2, 0.62], [0.09, 0.76]], 7, (px, py) => mulc(coat, 0.8 + 0.3 * hash(Math.floor(py * 6), Math.floor(px * 9), seed)), { sz: 0.7 });
-  for (const sd of [-1, 1]) { gdLimb(P, [sd * 0.12, 1.24 + sd * 0.01, 0], [sd * 0.56, 1.27 + sd * 0.03, 0.02], 0.11, 0.13, mulc(coat, 0.9)); for (let k = 0; k < 3; k++) P.beam([sd * 0.54, 1.27 + sd * 0.03, 0], [sd * 0.74, 1.17 + k * 0.08, (k - 1) * 0.08], 0.03, straw); }
+  for (const sd of [-1, 1]) { gdLimb(P, [sd * 0.12, 1.24 + sd * 0.01, 0], [sd * 0.56, 1.27 + sd * 0.03, 0.02], 0.11, 0.13, mulc(coat, 0.9)); for (let k = 0; k < 3; k++) spar(P, [sd * 0.54, 1.27 + sd * 0.03, 0], [sd * 0.74, 1.17 + k * 0.08, (k - 1) * 0.08], 0.03, straw); }
   gdBlob(P, 0, 1.5, 0, 0.15, 1.1, seed, [mulc(PAL.rope, 0.8), PAL.rope], 4, 6);
   P.lathe(0, 1.58, 0, [[0.36, 0], [0.15, 0.05], [0.12, 0.2], [0, 0.23]], 8, straw); P.lathe(0, 1.63, 0, [[0.155, 0], [0.145, 0.05]], 8, lin('#a33a2c'));
   P.pop();
 }
 function gdWigwam(K, x, z, seed) {   // canes tied at the top with beans climbing them
   const P = K.P; P.push(x, 0, z);
-  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = [Math.sin(a) * 0.5, -0.1, Math.cos(a) * 0.5], t = [-Math.sin(a) * 0.09, 2.15, -Math.cos(a) * 0.09], at = (q) => b.map((v, i) => v + (t[i] - v) * q); P.beam(b, t, 0.035, WOOD_L); for (let q = 0; q < 3; q++) { const [px, py, pz] = at(0.16 + q * 0.23 + 0.07 * hash(k, q, seed)); gdBlob(P, px, py, pz, 0.17 - q * 0.02, 0.8, seed + k * 3 + q, [lin('#3a6e30'), lin('#7fb050')], 3, 5); if ((k + q) % 2) gdGem(P, px * 1.18, py - 0.06, pz * 1.18, 0.045, lin('#d0462e')); } }
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = [Math.sin(a) * 0.5, -0.1, Math.cos(a) * 0.5], t = [-Math.sin(a) * 0.09, 2.15, -Math.cos(a) * 0.09], at = (q) => b.map((v, i) => v + (t[i] - v) * q); spar(P, b, t, 0.035, WOOD_L); for (let q = 0; q < 3; q++) { const [px, py, pz] = at(0.16 + q * 0.23 + 0.07 * hash(k, q, seed)); gdBlob(P, px, py, pz, 0.17 - q * 0.02, 0.8, seed + k * 3 + q, [lin('#3a6e30'), lin('#7fb050')], 3, 5); if ((k + q) % 2) gdGem(P, px * 1.18, py - 0.06, pz * 1.18, 0.045, lin('#d0462e')); } }
   P.lathe(0, 1.98, 0, [[0.07, 0], [0.07, 0.08]], 6, PAL.rope); P.pop();
 }
 function gdSpade(P, x, z, ry) { P.push(x, 0, z, ry, 0.12); P.box(0, 0.02, 0, 0.18, 0.28, 0.03, PAL.iron); P.box(0, 0.6, 0, 0.04, 0.95, 0.04, WOOD_L); P.box(0, 1.08, 0, 0.18, 0.045, 0.045, WOOD_D); P.pop(); }
-function gdCan(P, x, z, ry) { const c = lin('#6f8a86'); P.push(x, 0, z, ry); P.lathe(0, -0.08, 0, [[0.15, 0], [0.14, 0.32], [0.0, 0.33]], 7, c); gdLimb(P, [0.12, 0.02, 0], [0.36, 0.3, 0], 0.035, 0.025, c, 4); P.box(0.38, 0.32, 0, 0.05, 0.1, 0.1, mulc(c, 0.8)); P.beam([-0.13, 0.05, 0], [-0.22, 0.3, 0], 0.03, mulc(c, 0.7)); P.beam([-0.22, 0.3, 0], [0.05, 0.4, 0], 0.03, mulc(c, 0.7)); P.pop(); }
-function gdBasket(P, seed) { P.lathe(0, -0.08, 0, [[0.2, 0], [0.29, 0.22], [0.26, 0.23], [0.2, 0.17]], 8, (x, y) => mulc(PAL.rope, 0.7 + 0.35 * hash(Math.floor(y * 14), Math.floor(x * 12), seed))); for (let i = 0; i < 6; i++) gdGem(P, Math.sin(i * 1.05) * 0.13, 0.12, Math.cos(i * 1.05) * 0.13, 0.085, [lin('#c9b26a'), lin('#d0462e'), lin('#5f9a3c')][i % 3]); P.beam([-0.26, 0.13, 0], [0, 0.42, 0], 0.03, PAL.rope); P.beam([0, 0.42, 0], [0.26, 0.13, 0], 0.03, PAL.rope); }
+function gdCan(P, x, z, ry) { const c = lin('#6f8a86'); P.push(x, 0, z, ry); P.lathe(0, -0.08, 0, [[0.15, 0], [0.14, 0.32], [0.0, 0.33]], 7, c); gdLimb(P, [0.12, 0.02, 0], [0.36, 0.3, 0], 0.035, 0.025, c, 4); P.box(0.38, 0.32, 0, 0.05, 0.1, 0.1, mulc(c, 0.8)); spar(P, [-0.13, 0.05, 0], [-0.22, 0.3, 0], 0.03, mulc(c, 0.7)); spar(P, [-0.22, 0.3, 0], [0.05, 0.4, 0], 0.03, mulc(c, 0.7)); P.pop(); }
+function gdBasket(P, seed) { P.lathe(0, -0.08, 0, [[0.2, 0], [0.29, 0.22], [0.26, 0.23], [0.2, 0.17]], 8, (x, y) => mulc(PAL.rope, 0.7 + 0.35 * hash(Math.floor(y * 14), Math.floor(x * 12), seed))); for (let i = 0; i < 6; i++) gdGem(P, Math.sin(i * 1.05) * 0.13, 0.12, Math.cos(i * 1.05) * 0.13, 0.085, [lin('#c9b26a'), lin('#d0462e'), lin('#5f9a3c')][i % 3]); spar(P, [-0.26, 0.13, 0], [0, 0.42, 0], 0.03, PAL.rope); spar(P, [0, 0.42, 0], [0.26, 0.13, 0], 0.03, PAL.rope); }
 /** A dry stone wall: two broken courses and uneven coping stones, no two alike. */
 function gdWall(K, x0, z0, x1, z1, h, seed, base = -0.35) {
   const P = K.P, L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(-(z1 - z0), x1 - x0), tone = (a, b) => mixc(mulc(PAL.stone, 0.72 + 0.4 * hash(a, b, seed)), PAL.moss, hash(b, a, seed + 4) > 0.8 ? 0.28 : 0.04); P.push((x0 + x1) / 2, 0, (z0 + z1) / 2, yaw);
@@ -2534,8 +2544,8 @@ function gdWall(K, x0, z0, x1, z1, h, seed, base = -0.35) {
 function gdGate(K, x, z, lv, seed) {
   const P = K.P, c = lin('#4f7f7a'); P.push(x, 0, z); K.G.push(x, 0, z);
   for (const sd of [-1, 1]) { P.box(sd * 0.86, 0.5, 0, 0.18, 1.6, 0.18, WOOD_D); P.lathe(sd * 0.86, 1.3, 0, [[0.16, 0], [0.16, 0.05], [0, 0.17]], 4, WOOD_D); }
-  P.push(-0.88, 0, 0.12, 0); for (let k = 0; k < 6; k++) P.box(0, 0.52 + 0.08 * Math.sin(k / 5 * Math.PI), 0.12 + k * 0.25, 0.04, 0.84 + 0.16 * Math.sin(k / 5 * Math.PI), 0.17, mulc(c, 0.85 + 0.25 * hash(k, seed))); for (const y of [0.3, 0.78]) P.box(0.045, y, 0.72, 0.05, 0.09, 1.42, mulc(c, 0.75)); P.beam([0.045, 0.32, 0.1], [0.045, 0.76, 1.36], 0.05, mulc(c, 0.75), 0.08); P.pop();
-  for (const sd of lv === 3 ? [-1, 1] : [1]) { P.beam([sd * 0.86, 1.2, 0], [sd * 0.86, 1.24, 0.34], 0.045, PAL.iron); P.beam([sd * 0.86, 1.24, 0.32], [sd * 0.86, 1.14, 0.32], 0.02, PAL.iron); gdLamp(K, sd * 0.86, 0.82, 0.32); }
+  P.push(-0.88, 0, 0.12, 0); for (let k = 0; k < 6; k++) P.box(0, 0.52 + 0.08 * Math.sin(k / 5 * Math.PI), 0.12 + k * 0.25, 0.04, 0.84 + 0.16 * Math.sin(k / 5 * Math.PI), 0.17, mulc(c, 0.85 + 0.25 * hash(k, seed))); for (const y of [0.3, 0.78]) P.box(0.045, y, 0.72, 0.05, 0.09, 1.42, mulc(c, 0.75)); spar(P, [0.045, 0.32, 0.1], [0.045, 0.76, 1.36], 0.05, mulc(c, 0.75), 0.08); P.pop();
+  for (const sd of lv === 3 ? [-1, 1] : [1]) { spar(P, [sd * 0.86, 1.2, 0], [sd * 0.86, 1.24, 0.34], 0.045, PAL.iron); spar(P, [sd * 0.86, 1.24, 0.32], [sd * 0.86, 1.14, 0.32], 0.02, PAL.iron); gdLamp(K, sd * 0.86, 0.82, 0.32); }
   P.pop(); K.G.pop();
 }
 /** The rain barrel on its stone, under a shingled catch roof whose gutter runs into it. */
@@ -2587,7 +2597,7 @@ function gdPotting(K, seed) {
   for (let i = 0; i < 7; i++) { const x = -1.26 + i * 0.42; if (i === 2 || i === 5) { P.box(x, 0.88, -4.34, 0.38, 0.1, 0.46, WOOD_D, { skip: '-y' }); for (let q = 0; q < 4; q++) gdBlob(P, x - 0.09 + (q % 2) * 0.18, 0.99, -4.45 + (q >> 1) * 0.22, 0.07, 1.1, seed + q, [lin('#5a9a3a'), lin('#a8d468')], 2, 5); continue; }
     P.lathe(x, 0.83, -4.3 - (i % 2) * 0.12, [[0.075, 0], [0.11, 0.17], [0, 0.16]], 6, mulc(pot, 0.85 + 0.3 * hash(i, seed))); gdBlob(P, x, 1.09, -4.3 - (i % 2) * 0.12, 0.11 + 0.04 * hash(i, seed, 2), 1.15, seed + i, [lin('#3f7a34'), lin('#8fc45a')], 3, 5); }
   for (let i = 0; i < 4; i++) for (let q = 0; q < 2; q++) P.lathe(-1.0 + i * 0.62, 0.33 + q * 0.1, -4.3, [[0.1, 0], [0.13, 0.18], [0, 0.17]], 6, mulc(pot, 0.75 + 0.35 * hash(i, q, seed)));
-  P.beam([0, 2.36, -3.75], [0, 1.98, -3.75], 0.02, PAL.iron); gdLamp(K, 0, 1.68, -3.75, 1.1);
+  spar(P, [0, 2.36, -3.75], [0, 1.98, -3.75], 0.02, PAL.iron); gdLamp(K, 0, 1.68, -3.75, 1.1);
 }
 /** Step 3's young plants in the bed rows that home.js leaves empty (the fruit it counts there grows on the trees). */
 function gdSeedRow(P, cx, cz, seed) { for (let i = 0; i < 6; i++) { const x = cx - 1.17 + i * 0.467, z = cz + (hash(i, seed) - 0.5) * 0.08; gdBlob(P, x, 0.36, z, 0.17, 0.7, seed + i, [lin('#4a7a34'), lin('#9cc65a')], 2, 6); gdGem(P, x + 0.03, 0.5, z, 0.06, i % 2 ? lin('#f0b43c') : lin('#e8743a')); } }
@@ -2629,7 +2639,7 @@ function aqFish(P, x, y, z, ry, L, k, deep = 0.72, small = false) {
   const t = -0.3 * L, e = -0.52 * L; for (const s of [1, -1]) { const V = [[0, 0, t], [0, h * 0.55, e], [0, -h * 0.5, e]], D = [[0, h * 0.48, 0.16 * L], [0, h * 0.8, -0.12 * L], [0, h * 0.3, -0.2 * L]]; for (const T of small ? [V] : [V, D]) P.tri(T[0], s > 0 ? T[1] : T[2], s > 0 ? T[2] : T[1], s > 0 ? back : mulc(back, 0.92)); }
   P.pop();
 }
-function aqRay(P, x, y, z, ry, s, seed) { const c = aqTint(lin('#8a7452'), 0.25), e = mulc(c, 0.8), u = 0.05; P.push(x, y, z, ry); const N = [0, u, s * 0.5], R = [s * 0.55, 0.0, 0], B = [0, u * 0.6, -s * 0.42], L = [-s * 0.55, 0.0, 0], C = [0, u * 1.8, 0.04]; P.tri(N, R, C, c); P.tri(R, B, C, e); P.tri(B, L, C, c); P.tri(L, N, C, e); P.beam([0, 0.03, -s * 0.38], [0.04, 0.01, -s * 1.05], 0.022, e); for (const sx of [-1, 1]) P.box(sx * s * 0.08, u * 1.7, s * 0.2, 0.035, 0.035, 0.05, lin('#2c2620')); P.pop(); }
+function aqRay(P, x, y, z, ry, s, seed) { const c = aqTint(lin('#8a7452'), 0.25), e = mulc(c, 0.8), u = 0.05; P.push(x, y, z, ry); const N = [0, u, s * 0.5], R = [s * 0.55, 0.0, 0], B = [0, u * 0.6, -s * 0.42], L = [-s * 0.55, 0.0, 0], C = [0, u * 1.8, 0.04]; P.tri(N, R, C, c); P.tri(R, B, C, e); P.tri(B, L, C, c); P.tri(L, N, C, e); spar(P, [0, 0.03, -s * 0.38], [0.04, 0.01, -s * 1.05], 0.022, e); for (const sx of [-1, 1]) P.box(sx * s * 0.08, u * 1.7, s * 0.2, 0.035, 0.035, 0.05, lin('#2c2620')); P.pop(); }
 function aqStar(P, x, y, z, r, k) { const c = aqTint([lin('#d8603a'), lin('#a04a78'), lin('#e0a040')][k % 3], 0.3), q = (i) => { const a = i / 10 * Math.PI * 2 + k, d = i % 2 ? r * 0.42 : r; return [x + Math.sin(a) * d, y, z + Math.cos(a) * d]; }; for (let i = 0; i < 10; i++) P.tri(q(i), q(i + 1), [x, y + 0.045, z], i % 2 ? c : mulc(c, 0.85)); }
 /**
  * A tide pool over a polygon (counter-clockwise from above, +z first): coursed sea wall outside, coping stones, a wet inner face with a pale
@@ -2644,11 +2654,11 @@ function aqPool(K, f, pts, o) {
     for (let c = 0; c < nc; c++) for (let k = 0; k < m + (c % 2); k++) {
       const LL = L + 0.34, u0 = Math.max(-LL / 2, -LL / 2 + (k - (c % 2) * 0.5) * LL / m), u1 = Math.min(LL / 2, -LL / 2 + (k + 1 - (c % 2) * 0.5) * LL / m), y0 = g + hgt * c / nc, y1 = g + hgt * (c + 1) / nc; if (u1 - u0 < 0.1) continue;
       const wet = o.low ? 0 : Math.max(0, Math.min(1, (-0.55 - (y0 + y1) / 2) / 0.5)), col = mixc(mulc(PAL.stone, 0.72 + 0.36 * hash(k + i * 7, c, seed)), PAL.weed, wet * 0.55);
-      P.box((u0 + u1) / 2, (y0 + y1) / 2, 0.17 + (o.rough ? 0.05 * hash(k, c, seed + i) : 0), u1 - u0 - 0.025, y1 - y0 - 0.02, 0.3, col, { skip: '-y-z' + (c < nc - 1 ? '+y' : '') });
+      P.box((u0 + u1) / 2, (y0 + y1) / 2, 0.17 + (o.rough ? 0.05 * hash(k, c, seed + i) : 0), u1 - u0 - 0.025, y1 - y0 - 0.02, 0.3, col, { skip: '-y-z' + (c < nc - 1 ? '+y' : '') + (u0 > -LL / 2 + 0.01 ? '-x' : '') + (u1 < LL / 2 - 0.01 ? '+x' : '') });
     }
     P.quad([-L / 2 - 0.1, g, 0.09], [L / 2 + 0.1, g, 0.09], [L / 2 + 0.1, rim - 0.02, 0.09], [-L / 2 - 0.1, rim - 0.02, 0.09], mulc(PAL.stoneD, 0.4));   // the dark behind the joints
     if (o.rough) { const q = Math.max(2, Math.round(L / 0.52)); for (let k = 0; k < q; k++) gdBlob(P, -L / 2 + L * (k + 0.5) / q, 0.02, 0.2, 0.3 + 0.1 * hash(k, i, seed), 0.62, seed + i * 9 + k, [mulc(PAL.stoneD, 0.8), mixc(PAL.stoneL, PAL.stone, hash(k, i, seed + 2))], 3, 6); }
-    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, rim + 0.03, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' }); }
+    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, rim + 0.03, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' + (k ? '-x' : '') + (k < q - 1 ? '+x' : '') }); }
     // the inner face: wet stone, the water line, then the wall going down into the water
     const y0 = Math.min(floor(...a), floor(...b)) - 0.05, x0 = -L / 2, x1 = L / 2, wet = mulc(PAL.stoneD, 0.7), low = aqTint(wet, 0.55, w), face = (ya, yb, ca, cb) => P.gquad([x1, ya, 0], [x0, ya, 0], [x0, yb, 0], [x1, yb, 0], ca, ca, cb, cb);
     face(wy + 0.03, rim, mulc(wet, 0.8), PAL.stone); face(wy - 0.02, wy + 0.03, [0.62, 0.78, 0.74], [0.62, 0.78, 0.74]); face(y0, wy - 0.02, low, aqTint(wet, 0.1, w));
@@ -2674,7 +2684,7 @@ function aqThatch(P, W, D, y0, y1, seed) {   // a thick pent thatch with a ragge
   P.box(0, y0 + 0.02, 0.06, w, 0.14, 0.24, mulc(THATCH, 0.8));
 }
 function aqRail(K, pts, y, seed) {   // posts, a hand rail and a slack rope under it
-  const P = K.P; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; P.box(x, y + 0.45, z, 0.1, 1.0, 0.1, WOOD_D); if (i + 1 < pts.length) { const [bx, bz] = pts[i + 1], m = [(x + bx) / 2, y + 0.42, (z + bz) / 2]; P.beam([x, y + 0.93, z], [bx, y + 0.93, bz], 0.09, WOOD, 0.06); P.beam([x, y + 0.6, z], m, 0.035, PAL.rope); P.beam(m, [bx, y + 0.6, bz], 0.035, PAL.rope); } }
+  const P = K.P; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; P.box(x, y + 0.45, z, 0.1, 1.0, 0.1, WOOD_D); if (i + 1 < pts.length) { const [bx, bz] = pts[i + 1], m = [(x + bx) / 2, y + 0.42, (z + bz) / 2]; spar(P, [x, y + 0.93, z], [bx, y + 0.93, bz], 0.09, WOOD, 0.06); spar(P, [x, y + 0.6, z], m, 0.035, PAL.rope); spar(P, m, [bx, y + 0.6, bz], 0.035, PAL.rope); } }
 }
 /** The gated channel to the sea in the pool's outer wall: stone cheeks, a board gate in a frame; an iron wheel lifts it from step 2 on. */
 function aqSluice(K, f, x, z, lv, seed) {
@@ -2714,7 +2724,7 @@ function aqHall(K, f, seed, boxes, obstacles, walk) {
     // glass: iron-blue frames with one bar, and a thin sheen on the panes
     const pane = (px, pz, ry, w) => {
       P.push(px, 0, pz, ry); W.push(px, 0, pz, ry); const ym = (y0 + y1) / 2, h = y1 - y0;
-      for (const y of [y0 + 0.03, y1 - 0.03]) P.box(0, y, 0, w, 0.07, 0.1, fr); for (const u of [-w / 2 + 0.035, w * 0.02, w / 2 - 0.035]) P.box(u, ym, 0, u === w * 0.02 ? 0.045 : 0.07, h, 0.1, fr, { skip: '-y+y' }); for (const sx of [-1, 1]) for (const y of [y0 + 0.03, y1 - 0.03]) P.box(sx * (w / 2 - 0.035), y, 0.055, 0.06, 0.06, 0.03, PAL.brass, { skip: '-z' });
+      for (const y of [y0 + 0.03, y1 - 0.03]) P.box(0, y, 0, w, 0.07, 0.1, fr, { skip: '-x+x-z' }); for (const u of [-w / 2 + 0.035, w * 0.02, w / 2 - 0.035]) P.box(u, ym, 0, u === w * 0.02 ? 0.045 : 0.07, h, 0.1, fr, { skip: '-y+y-z' }); for (const sx of [-1, 1]) for (const y of [y0 + 0.03, y1 - 0.03]) P.box(sx * (w / 2 - 0.035), y, 0.055, 0.06, 0.06, 0.03, PAL.brass, { skip: '-z' });
       const z = [0, 0, 0], a = [0.035, 0.05, 0.05], b = [0.1, 0.125, 0.12]; W.tag = 1; W.gquad([-w / 2, y0, 0.02], [w / 2, y0, 0.02], [w / 2, y1, 0.02], [-w / 2, y1, 0.02], z, a, a, z, z, z, z, z);
       for (const [u, t] of [[-w * 0.3, 0.2], [w * 0.14, 0.32]]) W.gquad([u, y0, 0.03], [u + t, y0, 0.03], [u + t + 0.5, y1, 0.03], [u + 0.5, y1, 0.03], z, z, b, b, z, z, z, z);
       const gl = [0.01, 0.16, 0.18]; for (const [r0, r1, k0, k1] of [[0.06, 0.8, 1, 0.45], [0.8, 1.9, 0.45, 0]]) for (const e of [-1, 1]) { const y = (ry ? fy : 0) + 0.03, a = [e * w * 0.55, y, r1], b = [0, y, r1], c = [0, y, r0], d = [e * w * 0.5, y, r0], h = mulc(gl, k1), g = mulc(gl, k0); if (e < 0) W.gquad(a, b, c, d, z, z, z, z, z, h, g, z); else W.gquad(b, a, d, c, z, z, z, z, h, z, z, g); }   // blue-green light on the floor at night
@@ -2736,7 +2746,7 @@ function aqHall(K, f, seed, boxes, obstacles, walk) {
   P.push(0, cy + 0.8, -4.5); P.box(0, 0, 0, 2 * cw + 0.3, 0.08, 2 * cd + 0.3, PAL.trim); P.lathe(0, 0.03, 0, [[1.38, 0], [0, 0.62]], 4, roofFn(ROOFC.slate, seed, 0.1), { sx: 1.02, sz: 0.66 });
   P.pop(); P.box(0, cy + 1.6, -4.5, 0.04, 0.6, 0.04, PAL.iron); aqFish(aqBrass(P), 0, cy + 1.9, -4.5, 1.1, 0.75, 0);   // a brass fish for a weather vane
   void R;
-  for (const sx of [-1, 1]) { P.beam([sx * 1.32, 2.15, -7.5], [sx * 1.32, 2.2, -7.85], 0.05, PAL.iron); gdLamp(K, sx * 1.32, 1.82, -7.84, 1.1); P.beam([sx * 1.32, 2.12, -7.84], [sx * 1.32, 2.22, -7.84], 0.03, PAL.iron); }
+  for (const sx of [-1, 1]) { spar(P, [sx * 1.32, 2.15, -7.5], [sx * 1.32, 2.2, -7.85], 0.05, PAL.iron); gdLamp(K, sx * 1.32, 1.82, -7.84, 1.1); spar(P, [sx * 1.32, 2.12, -7.84], [sx * 1.32, 2.22, -7.84], 0.03, PAL.iron); }
   gdSpill(K, f, 0, -8.8, 2.2, 0.5);
 }
 /** Coursed stones on a wall face (local +z), one flat quad a stone with the joint showing between them. */
@@ -2790,7 +2800,7 @@ function cpFence(K, f, ax, az, bx, bz, style, seed) {
       line(h - 0.06, 0, 0, 0.075, style === 'net' ? PAL.rope : WOOD); line(style === 'net' ? 0.35 : 0.2, 0, 0, 0.055, style === 'net' ? PAL.rope : WOOD);
       const m = style === 'net' ? 3 : 4, lo = style === 'net' ? 0.35 : 0.2, hi = h - 0.08, w = 0.016, p = (t, y) => { const q = at(t0 + (t1 - t0) * t); return [q[0], y0 + (y1 - y0) * t + y, q[1]]; }, c = style === 'net' ? lin('#6f8f86') : PAL.rope, dt = (hi - lo) / (L / n);   // cords crossing at about 45 degrees
       for (let q = -Math.ceil(dt * m); q < m; q++) for (const s of [0, 1]) { let a = q / m, b = a + dt, ya = lo, yb = hi; if (b <= 0.01) continue; if (a < 0) { ya = lo + (hi - lo) * (-a / dt); a = 0; } if (b > 1) { yb = lo + (hi - lo) * ((1 - (q / m)) / dt); b = 1; } const A = s ? 1 - a : a, B = s ? 1 - b : b; P.quad([p(A, ya)[0], p(A, ya)[1] - w, p(A, ya)[2]], [p(B, yb)[0], p(B, yb)[1] - w, p(B, yb)[2]], [p(B, yb)[0], p(B, yb)[1] + w, p(B, yb)[2]], [p(A, ya)[0], p(A, ya)[1] + w, p(A, ya)[2]], mulc(c, 0.85 + 0.25 * H(q + s * 5))); }
-      if (style === 'net' && Math.max(y0, y1) < -f.y + 0.02) { const q = at((t0 + t1) / 2, 0.02); gdBlob(P, q[0], -f.y + 0.07, q[1], 0.13, 0.85, seed + k, [lin('#a8452e'), lin('#e8703a')], 3, 5); P.beam([q[0], -f.y + 0.1, q[1]], [q[0], (y0 + y1) / 2 + h - 0.06, q[1]], 0.025, PAL.rope); }
+      if (style === 'net' && Math.max(y0, y1) < -f.y + 0.02) { const q = at((t0 + t1) / 2, 0.02); gdBlob(P, q[0], -f.y + 0.07, q[1], 0.13, 0.85, seed + k, [lin('#a8452e'), lin('#e8703a')], 3, 5); spar(P, [q[0], -f.y + 0.1, q[1]], [q[0], (y0 + y1) / 2 + h - 0.06, q[1]], 0.025, PAL.rope); }
     }
   }
 }
@@ -2799,19 +2809,19 @@ function cpGate(K, f, x, z, sd, style, seed) {
   const P = K.P, g = cpG(K, f, x, z), h = style === 'reed' ? 1.7 : style === 'net' ? 1.6 : 1.2, c = style === 'drift' ? null : style === 'net' ? PAL.tar : WOOD_D;
   for (const s of [-1, 1]) if (c) { P.box(x + s * 0.8, g + (h - 0.35) / 2, z, 0.17, h + 0.35, 0.17, c); P.lathe(x + s * 0.8, g + h, z, [[0.15, 0], [0.15, 0.04], [0, 0.13]], 4, WOOD); } else gdLimb(P, [x + s * 0.82, g - 0.4, z], [x + s * 0.8, g + h, z], 0.12, 0.09, gdDrift(s, seed), 6);
   P.push(x - 0.8, 0, z + sd * 0.12, sd > 0 ? 0 : Math.PI); const ge = cpG(K, f, x - 0.8, z + sd * 0.8), y = Math.max(g, ge) + 0.1, w = 1.3, col = (k) => (c ? mulc(style === 'net' ? CP_BLUE : lin('#6f9a96'), 0.8 + 0.3 * hash(k, seed, 9)) : gdDrift(k + 20, seed)), hh = h - 0.32;
-  for (const u of [0.04, w]) P.box(0, y + hh / 2, u, 0.07, hh, 0.09, col(1)); for (const q of [0.08, hh / 2, hh - 0.06]) P.box(0, y + q, w / 2, 0.05, 0.09, w, col(q * 9), { skip: '-z+z' }); P.beam([0.02, y + 0.1, 0.06], [0.02, y + hh - 0.1, w - 0.04], 0.04, col(5), 0.08); for (let k = 1; k < 4; k++) P.box(-0.03, y + hh / 2, w * k / 4, 0.025, hh - 0.1, 0.13, col(k + 6), { skip: '-y+y' }); P.pop();
+  for (const u of [0.04, w]) P.box(0, y + hh / 2, u, 0.07, hh, 0.09, col(1)); for (const q of [0.08, hh / 2, hh - 0.06]) P.box(0, y + q, w / 2, 0.05, 0.09, w, col(q * 9), { skip: '-z+z' }); spar(P, [0.02, y + 0.1, 0.06], [0.02, y + hh - 0.1, w - 0.04], 0.04, col(5), 0.08); for (let k = 1; k < 4; k++) P.box(-0.03, y + hh / 2, w * k / 4, 0.025, hh - 0.1, 0.13, col(k + 6), { skip: '-y+y' }); P.pop();
 }
 function cpNest(P, x, z, r, seed) {   // straw heaped in a ring, soft in the middle
   const c = lin('#dcc27a'), n = 11, at = (rr, k, y) => { const a = (k % n) / n * Math.PI * 2, j = 0.88 + 0.24 * hash(k % n, seed, y * 10 | 0); return [x + Math.sin(a) * rr * r * j, y, z + Math.cos(a) * rr * r * j]; }, R = [[1.12, -0.1], [0.95, 0.16], [0.7, 0.24], [0.45, 0.08], [0.001, 0.06]];
   for (let i = 0; i < 4; i++) for (let k = 0; k < n; k++) P.quad(at(R[i][0], k, R[i][1]), at(R[i][0], k + 1, R[i][1]), at(R[i + 1][0], k + 1, R[i + 1][1]), at(R[i + 1][0], k, R[i + 1][1]), mulc(c, 0.8 + 0.1 * i + 0.16 * hash(i, k, seed)));
-  for (let k = 0; k < 16; k++) { const a = k * 2.4, d = r * (0.75 + 0.4 * hash(k, seed, 4)), p = [x + Math.sin(a) * d, 0.12 + 0.08 * hash(k, seed, 5), z + Math.cos(a) * d]; P.beam(p, [p[0] + Math.cos(a) * 0.24, p[1] + 0.1 * (hash(k, seed) - 0.3), p[2] - Math.sin(a) * 0.24], 0.018, mulc(c, 1.1)); }
+  for (let k = 0; k < 16; k++) { const a = k * 2.4, d = r * (0.75 + 0.4 * hash(k, seed, 4)), p = [x + Math.sin(a) * d, 0.12 + 0.08 * hash(k, seed, 5), z + Math.cos(a) * d]; spar(P, p, [p[0] + Math.cos(a) * 0.24, p[1] + 0.1 * (hash(k, seed) - 0.3), p[2] - Math.sin(a) * 0.24], 0.018, mulc(c, 1.1)); }
 }
 function cpPerch(P, x, z, seed) {
   gdLimb(P, [x, -0.4, z], [x + 0.03, 1.25, z], 0.075, 0.055, gdDrift(1, seed), 6); gdLimb(P, [x - 0.62, 1.2, z + 0.05], [x + 0.66, 1.27, z - 0.05], 0.05, 0.04, gdDrift(2, seed), 6); gdLimb(P, [x, 0.5, z], [x - 0.5, 0.86, z + 0.32], 0.045, 0.028, gdDrift(3, seed)); gdLimb(P, [x + 0.01, 0.68, z], [x + 0.36, 0.95, z + 0.26], 0.04, 0.025, gdDrift(4, seed));
   P.lathe(x + 0.03, 1.14, z, [[0.085, 0], [0.09, 0.09], [0.08, 0.18]], 6, PAL.rope); for (const s of [-0.4, 0.42]) P.box(x + s, 1.235 + s * 0.05, z - s * 0.08, 0.26, 0.12, 0.12, mulc(PAL.rope, 0.85)); P.box(x, 0.02, z + 0.35, 0.55, 0.012, 0.42, lin('#d9bd74'));
   gdLimb(P, [x + 0.55, -0.2, z + 0.75], [x + 0.55, 0.36, z + 0.72], 0.19, 0.17, gdDrift(6, seed), 7); P.lathe(x + 0.55, 0.355, z + 0.72, [[0.17, 0], [0, 0.01]], 7, gdDrift(9, seed));
 }
-function cpPail(P, seed) { P.lathe(0, 0, 0, [[0.13, 0], [0.18, 0.3], [0.155, 0.3], [0.13, 0.2], [0, 0.19]], 8, lin('#8fa3a0')); for (let i = 0; i < 3; i++) aqFish(P, -0.05 + i * 0.05, 0.24, (i - 1) * 0.05, i * 1.9, 0.24, 3, 0.55, true); P.beam([-0.17, 0.29, 0], [0, 0.42, 0.08], 0.018, PAL.iron); P.beam([0, 0.42, 0.08], [0.17, 0.29, 0], 0.018, PAL.iron); }
+function cpPail(P, seed) { P.lathe(0, 0, 0, [[0.13, 0], [0.18, 0.3], [0.155, 0.3], [0.13, 0.2], [0, 0.19]], 8, lin('#8fa3a0')); for (let i = 0; i < 3; i++) aqFish(P, -0.05 + i * 0.05, 0.24, (i - 1) * 0.05, i * 1.9, 0.24, 3, 0.55, true); spar(P, [-0.17, 0.29, 0], [0, 0.42, 0.08], 0.018, PAL.iron); spar(P, [0, 0.42, 0.08], [0.17, 0.29, 0], 0.018, PAL.iron); }
 /** A carved seabird on a gate post: the pen's mark, driftwood first and painted later. */
 function cpBird(P, x, y, z, s, c, wing) { P.push(x, y, z, 0.7); gdBlob(P, 0, 0.16 * s, 0, 0.2 * s, 0.8, 5, [mulc(c, 0.8), c], 4, 6); gdLimb(P, [0, 0.2 * s, 0.1 * s], [0, 0.42 * s, 0.2 * s], 0.08 * s, 0.065 * s, c); gdBlob(P, 0, 0.46 * s, 0.22 * s, 0.095 * s, 1, 6, [c, c], 3, 5); gdLimb(P, [0, 0.46 * s, 0.28 * s], [0, 0.43 * s, 0.46 * s], 0.035 * s, 0.01, lin('#e0a040'), 4); for (const sd of [-1, 1]) P.tri([sd * 0.13 * s, 0.27 * s, 0.12 * s], [sd * 0.2 * s, 0.14 * s, -0.05 * s], [sd * 0.05 * s, 0.2 * s, -0.46 * s], wing); P.tri([-0.09 * s, 0.2 * s, -0.15 * s], [0.09 * s, 0.2 * s, -0.15 * s], [0, 0.2 * s, -0.42 * s], c); P.pop(); }
 /** The separate shelter: a small boarded hut on corner stones, a dark round-topped doorway full of straw towards the yard. */
@@ -2819,7 +2829,7 @@ function cpHut(K, x, z, seed) {
   const P = K.P, b = (k) => mulc(CP_BLUE, 0.8 + 0.28 * hash(k, seed, 2)), w = 0.6, d = 0.82, h = 1.12; P.push(x - 0.1, 0, z);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * (w - 0.1), -0.02, sz * (d - 0.1), 0.26, 0.26, 0.26, PAL.stoneD);
   P.box(0, 0.13, 0, 2 * w, 0.08, 2 * d, WOOD); for (let k = 0; k < 6; k++) { const u = -d + (k + 0.5) * d / 3; P.box(-w, 0.125 + h / 2, u, 0.05, h - 0.05, d / 3 - 0.012, b(k), { skip: '-y+y-z+z' }); } for (const sz of [-1, 1]) for (let k = 0; k < 4; k++) { const u = -w + (k + 0.5) * w / 2; P.box(u, 0.15 + h / 2, sz * d, w / 2 - 0.012, h, 0.05, b(k + 10 * sz), { skip: '-y-x+x' }); }
-  for (const sz of [-1, 1]) P.box(w, 0.125 + h / 2, sz * (d - 0.2), 0.05, h - 0.05, 0.4, b(20 + sz), { skip: '-y' }); P.box(w, 0.15 + h - 0.18, 0, 0.05, 0.26, 0.86, b(22)); for (const sz of [-1, 1]) P.beam([w + 0.01, 0.82, sz * 0.43], [w + 0.01, 1.03, sz * 0.2], 0.05, b(23), 0.12); P.box(w - 0.03, 0.6, 0, 0.02, 0.94, 0.86, lin('#2a231d')); gdBlob(P, w - 0.2, 0.17, 0, 0.4, 0.45, seed, [lin('#b89a56'), lin('#e0c678')], 4, 9);
+  for (const sz of [-1, 1]) P.box(w, 0.125 + h / 2, sz * (d - 0.2), 0.05, h - 0.05, 0.4, b(20 + sz), { skip: '-y' }); P.box(w, 0.15 + h - 0.18, 0, 0.05, 0.26, 0.86, b(22)); for (const sz of [-1, 1]) spar(P, [w + 0.01, 0.82, sz * 0.43], [w + 0.01, 1.03, sz * 0.2], 0.05, b(23), 0.12); P.box(w - 0.03, 0.6, 0, 0.02, 0.94, 0.86, lin('#2a231d')); gdBlob(P, w - 0.2, 0.17, 0, 0.4, 0.45, seed, [lin('#b89a56'), lin('#e0c678')], 4, 9);
   P.push(0, 0, 0, Math.PI / 2); Kit.roof(P, 2 * d, 2 * w, 0.15 + h, { col: roofFn(ROOFC.shingle, seed, 0.45), wallCol: b(30), rh: 0.5, oe: 0.16, ov: 0.14, vent: false, trim: PAL.trim }); P.pop();
   P.pop();
 }
@@ -2828,24 +2838,25 @@ function cpBay(K, f, seed, boxes, obstacles, walk) {
   const P = K.P, x0 = 3.45, x1 = 5.85, z0 = -2.45, z1 = 0.65, fy = 0.12, cx = (x0 + x1) / 2, b = (k) => mulc(CP_BLUE, 0.78 + 0.3 * hash(k, seed, 12)); aqDeck(K, f, x0 - 0.2, x1 + 0.1, z0 - 0.05, z1 + 0.15, fy, seed, false); walk.push({ x0: x0 - 0.25, x1: x1 + 0.1, z0: z0 - 0.05, z1: z1 + 0.15, y: fy });
   for (const x of [x0, x1]) for (const [z, h] of [[z0, 2.33], [z1, 2.33]]) { footPost(K, f, x, z, h, 0.15); if (z === z1) { obstacles.push([x, z, 0.1]); P.beam([x, 1.95, z], [x + (x === x0 ? 0.42 : -0.42), 2.26, z], 0.08, WOOD); } }
   const nb = 7; for (let k = 0; k < nb; k++) { const w = (x1 - x0) / nb; P.box(x0 + w * (k + 0.5), fy + 1.12, z0, w - 0.005, 2.2, 0.05, b(k), { skip: '-y+y-x+x' }); } for (let k = 0; k < 8; k++) { const w = (z1 - z0) / 8, h = k < 5 ? 2.2 : 1.1; P.box(x1, fy + h / 2, z0 + w * (k + 0.5), 0.05, h, w - 0.005, b(k + 20), { skip: '-y+y-z' }); } P.box(x1, fy + 1.13, z1 - 0.6, 0.12, 0.05, 1.2, WOOD_L);
+  for (const s of [-1, 1]) { P.beam([cx - s * 0.85, fy + 0.45, z0 - 0.05 - 0.03 * (s + 1)], [cx + s * 0.62, fy + 1.75, z0 - 0.05 - 0.03 * (s + 1)], 0.05, WOOD_L); P.box(cx + s * 0.78, fy + 1.89, z0 - 0.05 - 0.03 * (s + 1), 0.46, 0.15, 0.03, PAL.trim, { rz: s * 0.724 }); }   // the skiff's oars, crossed on the wall by the path
   boxes.push({ x: cx, z: z0, hw: (x1 - x0) / 2 + 0.08, hd: 0.08 }, { x: x1, z: (z0 + z1) / 2, hw: 0.08, hd: (z1 - z0) / 2 + 0.08 });
   for (const z of [z0, -0.95, 0.1, z1]) P.box(cx, 2.32, z, x1 - x0 + 0.06, 0.13, 0.12, WOOD); for (const x of [x0, x1]) P.box(x, 2.3, (z0 + z1) / 2, 0.1, 0.14, z1 - z0, WOOD);
   P.push(cx, 0, (z0 + z1) / 2, Math.PI / 2); Kit.roof(P, z1 - z0, x1 - x0, 2.45, { col: roofFn(ROOFC.green, seed, 0.25), wallCol: b(40), rh: 0.95, oe: 0.4, ov: 0.35, vent: false, trim: PAL.trim }); P.pop();
   // the table with a towel and a carrying box on it, shelves of jars, a sink under the shelf
   const tx = 4.75, tz = -0.75; P.box(tx, fy + 0.84, tz, 0.95, 0.07, 1.5, WOOD_L); for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(tx + sx * 0.4, fy + 0.4, tz + sz * 0.66, 0.08, 0.82, 0.08, WOOD_D, { skip: '-y+y' }); P.box(tx, fy + 0.25, tz, 0.8, 0.04, 1.36, WOOD); boxes.push({ x: tx, z: tz, hw: 0.48, hd: 0.76 });
-  P.box(tx - 0.06, fy + 0.9, tz + 0.3, 0.7, 0.05, 0.62, lin('#f0ece0')); P.box(tx, fy + 0.95, tz + 0.12, 0.5, 0.06, 0.14, lin('#d98a72')); P.push(tx + 0.05, fy + 0.875, tz - 0.42, 0.2); P.box(0, 0.17, 0, 0.52, 0.34, 0.42, WOOD); P.box(0, 0.35, 0, 0.44, 0.03, 0.34, lin('#e0c678')); P.beam([-0.24, 0.34, 0], [0, 0.56, 0], 0.03, PAL.rope); P.beam([0, 0.56, 0], [0.24, 0.34, 0], 0.03, PAL.rope); P.pop();
+  P.box(tx - 0.06, fy + 0.9, tz + 0.3, 0.7, 0.05, 0.62, lin('#f0ece0')); P.box(tx, fy + 0.95, tz + 0.12, 0.5, 0.06, 0.14, lin('#d98a72')); P.push(tx + 0.05, fy + 0.875, tz - 0.42, 0.2); P.box(0, 0.17, 0, 0.52, 0.34, 0.42, WOOD); P.box(0, 0.35, 0, 0.44, 0.03, 0.34, lin('#e0c678')); spar(P, [-0.24, 0.34, 0], [0, 0.56, 0], 0.03, PAL.rope); spar(P, [0, 0.56, 0], [0.24, 0.34, 0], 0.03, PAL.rope); P.pop();
   P.push(tx - 0.1, fy + 0.27, tz + 0.2, 0.5); Kit.prop.fishBox(P, 3); P.pop();
-  for (const [y, n] of [[1.25, 6], [1.68, 5]]) { P.box(cx, fy + y, z0 + 0.17, 1.9, 0.045, 0.28, WOOD_L); for (const s of [-1, 1]) P.box(cx + s * 0.8, fy + y - 0.1, z0 + 0.12, 0.05, 0.18, 0.18, WOOD_D); for (let i = 0; i < n; i++) { const c = [lin('#c9762e'), lin('#5a9aa0'), lin('#e9e2cc'), lin('#7f9a4a')][Math.floor(hash(i, seed, y * 7) * 4)], hh = 0.13 + 0.12 * hash(i, seed, 9); P.lathe(cx - 0.75 + i * (1.5 / (n - 1)), fy + y + 0.02, z0 + 0.17, [[0.065, 0], [0.065, hh], [0.035, hh + 0.05], [0, hh + 0.05]], 5, c); } }
+  for (const [y, n] of [[1.25, 6], [1.68, 5]]) { P.box(cx, fy + y, z0 + 0.17, 1.9, 0.045, 0.28, WOOD_L); for (const s of [-1, 1]) P.box(cx + s * 0.8, fy + y - 0.1, z0 + 0.12, 0.05, 0.18, 0.18, WOOD_D); for (let i = 0; i < n; i++) { const c = [lin('#c9762e'), lin('#5a9aa0'), lin('#e9e2cc'), lin('#7f9a4a')][Math.floor(hash(i, seed, y * 7) * 4)], hh = 0.13 + 0.12 * hash(i, seed, 9); P.lathe(cx - 0.75 + i * (1.5 / (n - 1)), fy + y + 0.02, z0 + 0.17, [[0.065, 0], [0.065, hh], [0, hh + 0.06]], 5, c); } }
   P.box(4.0, fy + 0.42, z0 + 0.36, 0.8, 0.84, 0.55, b(50), { skip: '-y' }); P.box(4.0, fy + 0.86, z0 + 0.36, 0.86, 0.05, 0.6, PAL.stoneL); P.box(4.0, fy + 0.89, z0 + 0.38, 0.52, 0.012, 0.36, AQ_WATER); boxes.push({ x: 4.0, z: z0 + 0.36, hw: 0.43, hd: 0.3 });
-  P.beam([5.36, 2.28, 0.1], [5.36, 2.02, 0.1], 0.022, PAL.iron); P.lathe(5.36, 1.88, 0.1, [[0.02, 0], [0.09, 0.03], [0.09, 0.12], [0.02, 0.15]], 7, PAL.brass); for (const s of [-1, 1]) { P.beam([5.36, 1.88, 0.1], [5.36 + s * 0.26, 1.42, 0.1], 0.018, PAL.rope); } P.box(5.36, 1.4, 0.1, 0.56, 0.03, 0.36, lin('#e9e2cc'), { rz: 0.03 });   // the sling balance
-  P.beam([cx, 2.28, -0.95], [cx, 2.2, -0.95], 0.03, PAL.iron); gdLamp(K, cx, 1.86, -0.95, 1.2); gdSpill(K, f, cx, -0.1, 2.6, 0.55, fy);
+  spar(P, [5.36, 2.28, 0.1], [5.36, 2.02, 0.1], 0.022, PAL.iron); P.lathe(5.36, 1.88, 0.1, [[0.02, 0], [0.09, 0.03], [0.09, 0.12], [0.02, 0.15]], 7, PAL.brass); for (const s of [-1, 1]) { spar(P, [5.36, 1.88, 0.1], [5.36 + s * 0.26, 1.42, 0.1], 0.018, PAL.rope); } P.box(5.36, 1.4, 0.1, 0.56, 0.03, 0.36, lin('#e9e2cc'), { rz: 0.03 });   // the sling balance
+  spar(P, [cx, 2.28, -0.95], [cx, 2.2, -0.95], 0.03, PAL.iron); gdLamp(K, cx, 1.86, -0.95, 1.2); gdSpill(K, f, cx, -0.1, 2.6, 0.55, fy);
 }
 /** The gate to the open sea: a netted hatch raised between two tall posts by a rope over a pulley. */
 function cpWaterGate(K, f, x, z, seed) {
   const P = K.P, sea = -f.y, top = sea + 2.35, g = cpG(K, f, x, z); for (const s of [-1, 1]) { P.box(x + s * 0.75, (g - 0.4 + top) / 2, z, 0.17, top - g + 0.4, 0.17, PAL.tar); P.lathe(x + s * 0.75, top, z, [[0.14, 0], [0, 0.12]], 4, PAL.rope); }
   P.box(x, top - 0.1, z, 1.85, 0.15, 0.2, WOOD); P.lathe(x, top - 0.32, z, [[0.03, 0], [0.09, 0.04], [0.03, 0.14]], 6, PAL.brass);
   const y0 = g - 0.05, y1 = sea + 0.62; for (const y of [y0 + 0.1, y1]) P.box(x, y, z, 1.32, 0.09, 0.07, CP_BLUE); for (let k = 0; k < 6; k++) P.box(x - 0.6 + k * 0.24, (y0 + y1) / 2, z, 0.045, y1 - y0, 0.045, mulc(CP_BLUE, 0.85 + 0.25 * hash(k, seed)), { skip: '-y+y' });
-  P.beam([x, y1, z], [x, top - 0.3, z], 0.035, PAL.rope); P.beam([x + 0.05, top - 0.3, z], [x + 0.72, sea + 1.0, z + 0.1], 0.03, PAL.rope);
+  spar(P, [x, y1, z], [x, top - 0.3, z], 0.035, PAL.rope); spar(P, [x + 0.05, top - 0.3, z], [x + 0.72, sea + 1.0, z + 0.1], 0.03, PAL.rope);
 }
 function cpRing(P, x, y, z, ry) { P.push(x, y, z, ry, Math.PI / 2); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2, b = (k + 1) / 10 * Math.PI * 2; gdLimb(P, [Math.sin(a) * 0.27, 0.11, Math.cos(a) * 0.27], [Math.sin(b) * 0.27, 0.11, Math.cos(b) * 0.27], 0.075, 0.075, k % 5 < 1 ? lin('#f1ede2') : lin('#d8492e'), 4); } P.pop(); }   // a life ring
 /** The far version: fence lines, the two or three roofs, and at step 3 the tidal pen's posts and walk. */
