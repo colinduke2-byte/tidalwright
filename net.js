@@ -22,12 +22,20 @@
 //   net.invites.selfName, the player's Steam name
 // net.update(dt)            once per frame (an internal 20 Hz timer also runs, so background tabs and frozen tests keep going)
 // net.clockOffset           host clock minus local clock, ms;  net.rtt  round trip to the host, ms
-// net.stats                 { bytes, maxBytes, sends, sendRate } of our own published presence
+// net.stats                 { bytes, maxBytes, sends, sendRate, perSec } of our own published presence (perSec: bytes in the last second)
 //
 // Wire notes (presence keys must be identifiers on the real room, and peer ids are opaque, so peer ids are never keys):
 //   host w.ack = [[peer, lastReqId], ...]   w.ros = [peer, ...] admitted guests   w.no = [peer, ...] refused (game full)
 //   host w.tp  = [[peer, peerSent, hostRecvClock], ...] for the clock estimate
 //   Fields the host's game code puts in `w` are kept; net adds its own four when it publishes.
+//
+// Parts (wire version 2, `v`). The room sends a presence whole, and refuses one over 4 KiB. Most of it stands still (the home, the
+// homesteads, the paint, the flags), so when everyone in the room can read it (v 2 or more) a presence carries what has to be fresh
+// (CORE, CORE_W) and what changed in the last few sends, and one of the rest in turn: every block comes round in a second or two,
+// so a lost message mends itself. `pt` 1 says that some were left out: the reader keeps what it had of them; `gone` names those that
+// no longer exist ('cr', 'w.hs'). As soon as an older game is in the room everything goes each time, as before; only when that
+// would pass the room's limit are the least needed blocks (LAST) left out, where before the whole presence was refused and every
+// friend froze. createPacker and mergeParts are the two ends (tests/coop/parts-node.mjs).
 //
 // One presence origin (Phase 11 task 4.1, docs/PHASE11.md section 6). Every client keeps its own moving origin (origin.js), so a
 // place in world metres means something only with the frame it was written in. Every presence carries that frame at the top:
@@ -41,7 +49,7 @@
 // draw them, the world chart may. Old clients send no frame: they read as home, ORIGIN 0, as they are.
 //   net.frame()        our own { rg, ox, oz }       net.hostFrame()   the host's { rg, ox, oz } (a guest), or our own (the host)
 //   info.rg / ox / oz / away   each peer's frame
-import { createTransport, jsonBytes } from './net-transport.js';
+import { createTransport } from './net-transport.js';
 import { ORIGIN, SHIFT_STEP, onShift } from './origin.js';
 
 /** Every world-metre place a presence carries (task 4.1). path: keys from the top of a presence ('[]': each item of an array);
@@ -142,6 +150,66 @@ const LOST_AFTER = 2000, GIVE_UP_AFTER = 25000;
 // refused with a line, never queued over an old one: the old one may be coins or an item the guest has already given (Phase 14).
 const MAX_REQ = 16;
 const PRESENCE_BUDGET = 3072;
+/** What this game speaks. 1: every presence whole. 2: it also reads presences in parts (see Parts above). */
+export const WIRE_V = 2;
+export const WIRE_MAX = 3900;       // bytes: never published over this (the room refuses 4096)
+const WIRE_ROOM = 2800;             // bytes in parts: more changed at once than this goes over the next sends
+const RACE_MS = 5000;           // two hosts on one code settle it this soon after opening; later a claim to be host is not a race and changes nothing
+const HOLD = 6, GONE_MS = 60000;    // sends a changed block rides in; how long a block that went is named
+const CORE = new Set(['v', 'sent', 'rg', 'ox', 'oz', 'role', 'name', 'pal', 'req', 'pl', 'cr', 'in', 'w', 'pt', 'gone']);
+const CORE_W = new Set(['ack', 'ros', 'no', 'tp', 'boat', 'clock']);
+/** The blocks a room with an older game in it can do without, the least needed first, when the whole would not be sent at all. */
+const LAST = ['rgb', 'cs', 'tw', 'w.wild', 'w.pet', 'w.vil', 'w.tr', 'w.own', 'w.deck', 'w.bird', 'w.flags', 'w.hs', 'w.lh', 'w.home', 'w.op', 'w.cn', 'w.enc', 'w.rg', 'w.town'];
+const bytesOf = (v) => { const s = JSON.stringify(v); let n = s.length; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c > 127) n += c > 2047 && (c < 0xd800 || c > 0xdfff) ? 2 : 1; } return n; };
+
+/** The sender's end of Parts. pack(out, t, whole) takes blocks out of a finished presence `out` in place and returns its bytes;
+ *  whole: someone in the room cannot read parts. all(): somebody new is here, everything goes again. */
+export function createPacker() {
+  const recs = new Map(), gone = new Map();   // key ('cs', 'w.hs') -> { s, n, left, at }; key -> until
+  let turn = 0;
+  return {
+    all() { for (const r of recs.values()) r.left = HOLD; },
+    reset() { recs.clear(); gone.clear(); turn = 0; },
+    pack(out, t, whole) {
+      turn++;
+      const w = out.w && typeof out.w === 'object' ? out.w : null, here = new Set(); let total = 0, base = 0;
+      const take = (k, v, name) => {
+        const s = JSON.stringify(v); if (s === undefined) return;
+        let r = recs.get(k); if (!r) recs.set(k, r = { s: '', n: 0, left: 0, at: 0, k: name, w: k !== name });
+        if (r.s !== s) { r.s = s; r.n = bytesOf(v) + name.length + 4; r.left = HOLD; }
+        here.add(k); total += r.n; gone.delete(k);
+      };
+      for (const k in out) if (!CORE.has(k)) take(k, out[k], k);
+      if (w) for (const k in w) if (!CORE_W.has(k)) take('w.' + k, w[k], k);
+      for (const k of recs.keys()) if (!here.has(k)) { recs.delete(k); gone.set(k, t + GONE_MS); }
+      for (const [k, until] of gone) if (t > until) gone.delete(k);
+      const cut = (r) => { if (r.w) delete w[r.k]; else delete out[r.k]; out.pt = 1; };
+      if (whole) {
+        for (const r of recs.values()) if (r.left > 0) r.left--;
+        let n = bytesOf(out);
+        for (let i = 0; i < LAST.length && n > WIRE_MAX; i++) { const r = recs.get(LAST[i]); if (r) { cut(r); n -= r.n; } }
+        return out.pt ? bytesOf(out) : n;
+      }
+      base = bytesOf(out) - total; let used = base, spare = 1;
+      if (gone.size) { out.gone = [...gone.keys()].slice(0, 32); used += bytesOf(out.gone) + 8; }
+      for (const r of [...recs.values()].sort((a, b) => (b.left > 0) - (a.left > 0) || a.at - b.at)) {
+        const fresh = r.left > 0;
+        if ((fresh || spare > 0) && used + r.n < (r.at ? WIRE_ROOM : WIRE_MAX - 200)) { used += r.n; r.at = turn; if (fresh) r.left--; else spare--; } else cut(r);
+      }
+      return bytesOf(out);
+    },
+  };
+}
+/** The reader's end: p, a presence just read (already sanitized and in our frame), keeps what `old` (the one before it) had of the
+ *  blocks left out. A stranger cannot make it grow: at most 48 keys, as the sanitizer allows. */
+export function mergeParts(p, old) {
+  const part = p.pt === 1, gone = Array.isArray(p.gone) ? p.gone : []; delete p.pt; delete p.gone;
+  if (!part || !old) return p;
+  const keep = (to, from, core, pre) => { let n = Object.keys(to).length; for (const k of Object.keys(from)) if (n < 48 && !core.has(k) && !Object.prototype.hasOwnProperty.call(to, k) && !gone.includes(pre + k)) { to[k] = from[k]; n++; } };
+  const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  keep(p, old, CORE, ''); if (obj(p.w) && obj(old.w)) keep(p.w, old.w, CORE_W, 'w.');
+  return p;
+}
 export const REQ_FULL = 'Your host has not answered your last requests yet, so that one did not go. Try again in a moment.';
 
 const clampNum = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -163,7 +231,7 @@ function sanitize(v, depth) {
   if (v === null || typeof v === 'boolean') return v;
   if (typeof v === 'number') return Number.isFinite(v) ? Math.min(1e6, Math.max(-1e6, v)) : 0;
   if (typeof v === 'string') return v.length > 64 ? v.slice(0, 64).replace(CTRL, '') : v.replace(CTRL, '');
-  if (depth >= 6 || typeof v !== 'object') return null;
+  if (depth >= 8 || typeof v !== 'object') return null;   // (w.hs: where a homestead's buildings were moved to is six down)
   if (Array.isArray(v)) { const n = Math.min(v.length, 32), out = new Array(n); for (let i = 0; i < n; i++) out[i] = sanitize(v[i], depth + 1); return out; }
   const out = {}; let n = 0;
   for (const k in v) { if (!Object.prototype.hasOwnProperty.call(v, k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue; if (++n > 48) break; out[k] = sanitize(v[k], depth + 1); }
@@ -194,7 +262,7 @@ export async function createNet({ state = null, palettes = null, region = () => 
   let own = {}, dirty = false, lastPub = -1e9, nextPub = 0, pubTimes = [];
   const ownAt = new Map();        // top-level presence key -> [ORIGIN.x, ORIGIN.z] when it was set (task 4.1)
   const myRg = () => { try { return wireRegion(region()); } catch (e) { return 'home'; } };
-  let lastSnapshot = null, myName = '', myPal = 'islander';
+  let hostAt = 0, company = '', lastSnapshot = null, myName = '', myPal = 'islander';
   const infos = new Map();        // peer -> info for everyone we track in the room (admitted or not)
   const all = [];                 // the same infos as an array, so per-frame loops allocate nothing
   const EMPTY = Object.freeze([]);
@@ -213,7 +281,8 @@ export async function createNet({ state = null, palettes = null, region = () => 
   // clock
   let bestRtt = Infinity, bestAt = 0;
   let joinWaiter = null;
-  const stats = { bytes: 0, maxBytes: 0, sends: 0, sendRate: 0, refused: 0 };
+  const stats = { bytes: 0, maxBytes: 0, sends: 0, sendRate: 0, perSec: 0, refused: 0 };
+  const packer = createPacker(); let sentKeys = [], whole = true;   // whole: someone here reads only whole presences (Parts above)
   let warnedSize = false;
 
   const net = {
@@ -227,6 +296,8 @@ export async function createNet({ state = null, palettes = null, region = () => 
     invites: null,
     get room() { return room; },
     get connected() { return mode === 'solo' ? true : conn; },
+    /** True while everyone in the room speaks wire version 2 or newer: what only older games read need not be sent. */
+    get slim() { return !whole; },
   };
 
   function on(ev, fn) { if (!handlers.has(ev)) handlers.set(ev, new Set()); handlers.get(ev).add(fn); return () => off(ev, fn); }
@@ -266,7 +337,7 @@ export async function createNet({ state = null, palettes = null, region = () => 
     dirty = true;
   }
   function buildOut() {
-    own.v = 1; own.sent = clockNow();
+    own.v = WIRE_V; own.sent = clockNow();
     const out = rounded(own);
     // our own frame, and anything set before an origin shift moved into it (task 4.1). The host's world block is not: its writers
     // keep it in the current frame themselves (WIRE_METRES fresh 'frame' or 'home').
@@ -288,13 +359,15 @@ export async function createNet({ state = null, palettes = null, region = () => 
   }
   function publish(t) {
     if (!room || mode === 'solo') return;
-    const out = buildOut();
-    const bytes = jsonBytes(out);
+    const out = buildOut(), bytes = packer.pack(out, t, whole);
+    for (const k of sentKeys) if (!(k in out)) out[k] = null;   // the room keeps a field until it is told that it is gone
+    sentKeys = Object.keys(out).filter((k) => out[k] !== null);
     stats.bytes = bytes; if (bytes > stats.maxBytes) stats.maxBytes = bytes;
     if (bytes > PRESENCE_BUDGET && !warnedSize) { warnedSize = true; console.warn(`Co-op presence is ${bytes} bytes, over the 3 KiB budget.`); }
     dirty = false; lastPub = t; stats.sends++;
-    pubTimes.push(t); while (pubTimes.length && t - pubTimes[0] > 1000) pubTimes.shift();
-    stats.sendRate = pubTimes.length;
+    pubTimes.push(t, bytes); while (pubTimes.length && t - pubTimes[0] > 1000) pubTimes.splice(0, 2);
+    { let n = 0; for (let k = 1; k < pubTimes.length; k += 2) n += pubTimes[k]; stats.perSec = n; }
+    stats.sendRate = pubTimes.length / 2;
     const r = room;
     r.presence(out).catch((e) => {
       if (r !== room) return;
@@ -306,7 +379,7 @@ export async function createNet({ state = null, palettes = null, region = () => 
   // ---------- peers ----------
   function infoFor(peer) {
     let i = infos.get(peer);
-    if (!i) { i = { peer, isMe: false, role: null, name: 'Sailor', pal: 'islander', p: null, raw: null, recvAt: now(), firstAt: now(), conn: 'ok', inSession: false, sent: 0, rg: 'home', ox: 0, oz: 0, away: false }; infos.set(peer, i); all.push(i); }
+    if (!i) { i = { peer, isMe: false, role: null, name: 'Sailor', pal: 'islander', p: null, raw: null, recvAt: now(), firstAt: now(), conn: 'ok', inSession: false, v: 0, sent: 0, rg: 'home', ox: 0, oz: 0, away: false }; infos.set(peer, i); all.push(i); }
     return i;
   }
   function readPresence(i, raw) {
@@ -322,7 +395,8 @@ export async function createNet({ state = null, palettes = null, region = () => 
     const f = frameOf(p), [dx, dz] = frameOffset(f.ox, f.oz);
     i.rg = f.rg; i.ox = f.ox; i.oz = f.oz; i.away = f.rg !== myRg();
     moveWire(p, dx, dz);
-    i.p = p;
+    i.v = Number.isInteger(p.v) ? p.v : 1;
+    i.p = mergeParts(p, i.p);
   }
   // Our origin moved (origin.js): what we hold of everyone else's presence, and our own queued requests, move with it.
   onShift((dx, dz) => {
@@ -348,6 +422,9 @@ export async function createNet({ state = null, palettes = null, region = () => 
       }
     }
     for (let k = all.length - 1; k >= 0; k--) { const i = all[k]; if (i && !seen.has(i.peer)) dropPeer(i.peer, i, 'gone'); }
+    // who can read parts; and whoever is new here gets everything once more
+    let who = '', old = !all.length; for (let k = 0; k < all.length; k++) { who += all[k].peer + ' '; if (all[k].v < 2) old = true; }
+    if (who !== company || old !== whole) { company = who; whole = old; packer.all(); dirty = true; }
   }
   function dropPeer(peer, i, why) {
     infos.delete(peer);
@@ -373,7 +450,7 @@ export async function createNet({ state = null, palettes = null, region = () => 
       const i = all[ix], peer = i.peer;
       if (i.role === 'host' && i.raw) {
         // two hosts on one code: the lowest peer id keeps it
-        if (selfPeer && peer < selfPeer) { lostCodeRace(); return; }
+        if (selfPeer && peer < selfPeer && t - hostAt < RACE_MS) { lostCodeRace(); return; }
         continue;
       }
       if (i.role !== 'guest') continue;
@@ -563,6 +640,7 @@ export async function createNet({ state = null, palettes = null, region = () => 
     net.clockOffset = 0; net.rtt = 0; bestRtt = Infinity; leftLater.length = 0;
     for (const k of ['role', 'w', 'req', 'in']) delete own[k];
     for (const i of leaving) { i.inSession = false; emit('peerLeave', i); }
+    sentKeys = []; packer.reset(); company = ''; whole = true;
     if (r) r.leave().catch(() => {});
   }
   function identity(opts) {
@@ -597,7 +675,7 @@ export async function createNet({ state = null, palettes = null, region = () => 
       }
       mode = 'solo';
       if (taken) { teardown(); continue; }
-      own.role = 'host'; dirty = true; hostPeer = selfPeer;
+      own.role = 'host'; dirty = true; hostPeer = selfPeer; hostAt = now();
       setMode('host');
       pump();
       return { ok: true, code: c, reason: '' };

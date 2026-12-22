@@ -110,12 +110,12 @@ export function createStationDriver(rig, anim = null) {
     } else if (kind === 'wheel') {
       S.mode = 'wheel'; S.rudder = o.rudder || 0; S.heel = o.seatHeel || 0; S.wheelL = o.wheelL || null; S.wheelR = o.wheelR || null;
     } else {
-      S.mode = 'walk'; S.speed = o.speed || 0; S.seat = kind === 'stand' ? o.seat || 0 : 0;   // (sat on the catamaran's stern bench: crew.js)
+      S.mode = 'walk'; S.speed = o.speed || 0; S.lie = kind === 'stand' && o.lie != null ? o.lie : null; S.lieProp = o.lieProp || 0; S.chill = o.chill || 0; S.seat = kind === 'stand' ? o.seat || 0 : 0;   // (sat on the catamaran's stern bench: crew.js)
       if (kind === 'rod') { S.tool = 'rod'; S.rod = o.rs | 0; S.rodPower = o.rodPower || 0; S.rodT = o.rodT || 0; S.rodRun = o.rodRun | 0; S.reel = (S.rod === 6 || S.rod === 8) ? 9 : 0; }
     }
     if (!seated) standUpright(root, o.level ?? 0.5); else root.rotation.x = root.rotation.z = 0;
     anim.update(dt, t, S);
-    if (seated || S.seat > 0) return;
+    if (seated || S.seat > 0 || S.lie != null) return;
 
     // ---- the job: stance and lean on top of the animator's pose ----
     const pull = o.pull || 0, L = rig.LL, R = rig.RL, moving = (o.speed || 0) > 0.25;
