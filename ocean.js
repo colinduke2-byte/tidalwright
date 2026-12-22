@@ -836,7 +836,7 @@ const WATER_FRAG = /* glsl */`
       vec3 Ng = normalize(Nd + vec3(-chop.x, 0.0, -chop.y) * ${(SEA_DETAIL.glintGain - 1).toFixed(2)});
       float hv = dot(Ng, normalize(V + uSun));
       float cut = mix(${SEA_DETAIL.glintCut.toFixed(5)}, ${SEA_DETAIL.glintCutNight.toFixed(5)}, uNight);
-      float aw = max(fwidth(hv) * 1.2, 0.0003);
+      float aw = max(fwidth(hv) * 1.2, mix(0.0003, (1.0 - cut) * 0.9, uNight));   // (the moon's light swells and fades on a wave: a hard cut left pale scraps)
       float facet = smoothstep(cut - aw, cut + aw, hv) * clear * smoothstep(-0.02, 0.06, uSun.y) * mix(1.0, 0.8, uNight);
       facet *= smoothstep(0.0, 0.5, chopK);   // (no chop, no facets: never a lone ring round the mirror point)
       glint = mix(glint, max(facet, roadG * (1.0 - chopK)), uDetailK);
@@ -1764,6 +1764,8 @@ const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 
 // to the eye (its place on the screen stays the same): the water under it never hides it, a hull or a rock in front still does.
 const WAKE_LAY = /* glsl */`
       vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - min((0.5 + 0.02 * l) / l, 0.4)), 1.0); }`;
+/** What lies ahead of her bow is no wake: she has backed off, or been put back, over it. (The strip doubled back on itself there: a pale slab across her stem.) */
+function backOver(trail, pool, x, z, lx, lz) { while (trail.length && (trail[0].x - x) * -lz + (trail[0].z - z) * lx > 0.05) pool.push(trail.shift()); }
 /** The way along a trail from (x, z), m. */
 function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length; i++) { const s = trail[i]; D += Math.hypot(s.x - x, s.z - z); x = s.x; z = s.z; } return D; }
 function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
@@ -1850,6 +1852,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
       wk = widthK; wl = lengthK;
       const last = trail[0];
       if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
+      backOver(trail, pool, bx, bz, lx, lz);
       const big = Math.max(1, lengthK), step = WAKE_STEP * big, life = WAKE_LIFE * Math.sqrt(big);   // (a ship longer than the sloop: samples further apart, kept longer, so her wake reaches well astern of her)
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > step) {
         const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
@@ -1979,6 +1982,7 @@ export function createLongWake(scene, ocean) {
       const s = sstep(W.speedMin, W.speedFull, speed);
       const head = trail[0];
       if (head && (t < head.t || Math.hypot(bx - head.x, bz - head.z) > 40)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
+      backOver(trail, pool, bx, bz, lx, lz);
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > W.step) {
         const e = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
         e.x = bx; e.z = bz; e.lx = lx; e.lz = lz; e.t = t; e.s = s;
