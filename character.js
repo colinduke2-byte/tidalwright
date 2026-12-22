@@ -418,6 +418,7 @@ function lookOf(opts) {
   const hatOpt = opts.hat ?? C.wearsHat ?? true, hasHat = !!hatOpt, hatKind = !hasHat ? 'none' : HATS.includes(hatOpt) ? hatOpt : 'hat';
   const build = BUILDS[opts.build ?? C0.build] ? (opts.build ?? C0.build) : 'average';
   const h = +(opts.height ?? C0.height ?? 1), height = h >= 0.9 && h <= 1.08 ? h : 1;      // the whole figure scaled (A1): 0.92 to 1.06 in the maker
+  C.noKit = opts.kit === false;      // townsfolk and crew do not wear the player's fishing kit (creel and strap, knife, coil of line)
   return { C, F, hairStyle, hasHat, hatKind, build, height };
 }
 // buildCharacter(opts): the rig in one call. buildCharacterSteps(opts) makes the same rig in two steps for a caller that spreads
@@ -559,7 +560,7 @@ function makeCharacter(opts, steps) {
   if (tucked) g.box(0.052, 0.04, 0.016, C.buckle, 0, 1.017, 0.125);
   g.det(() => { if (!tucked) return; g.box(0.03, 0.02, 0.018, C.belt, 0, 1.017, 0.126); g.box(0.03, 0.03, 0.012, C.belt, 0.05, 1.017, 0.122, 0, 0.2, 0); });   // the buckle's window, the belt's tail in its keeper
   // a dive knife in its sheath on the right hip, hung from the belt (not in the maker's picture of the bathing costume: suit.bare)
-  if (!suitBare) {
+  if (!suitBare && !C.noKit) {
   g.box(0.03, 0.15, 0.046, C.strap, -0.172, 0.925, 0.012, 0.12, 0, 0.06);
   g.box(0.026, 0.07, 0.03, C.accent, -0.167, 1.03, 0.026, 0.12, 0, 0.06);
   g.det(() => {
@@ -568,7 +569,7 @@ function makeCharacter(opts, steps) {
     for (const bx of [-0.09, 0.09]) g.box(0.02, 0.058, 0.012, C.shortsShade, bx, 1.017, 0.119 - Math.abs(bx) * 0.08);   // belt loops
   });
   }
-  // a coil of line on the back of the belt, right side
+  if (!C.noKit) {      // a coil of line on the back of the belt, right side
   g.at(TRS(-0.088, 0.945, -0.118, 0.1, 0.42, 0.1));
   g.add(new THREE.TorusGeometry(0.05, 0.0135, lo ? 4 : 5, lo ? 7 : 11), null, C.rope);
   g.det(() => {
@@ -577,6 +578,7 @@ function makeCharacter(opts, steps) {
     g.box(0.03, 0.022, 0.034, C.rope, 0.004, -0.05, -0.004, 0, 0, 0.2);                  // a turn of whipping
   });
   g.at(null);
+  }
 
   // ---- legs ----
   const cloth = legs !== 'shorts', slops = legs === 'slops';      // slops: the wide-legged trousers of sailors of the period
@@ -751,7 +753,7 @@ function makeCharacter(opts, steps) {
   }
   // the creel's strap: over the right shoulder, across the chest and back, down to the left hip
   g.part(hinge(chest, pelvis, 1.06, 0.075), 50);
-  if (!suitBare) {
+  if (!suitBare && !C.noKit) {
     g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
     { const jw = CUT ? CUT[0] + 0.002 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false, f: (i, a) => [1 - 0.09 * Math.max(0, -Math.cos(a)) ** 6, 0] }); }      // (drawn in where it lies on the slope of the shoulder)
     g.det(() => { g.box(0.03, 0.052, 0.014, C.buckle, 0.05, 0, 0.147); g.box(0.016, 0.03, 0.016, C.strap, 0.05, 0, 0.149); });   // its buckle on the chest
@@ -1242,7 +1244,7 @@ function makeCharacter(opts, steps) {
 
   // ---- creel (fish basket) on the left hip ----
   g.part(rigid(creel), 50);
-  {
+  if (!C.noKit) {
     const p = W(creel);
     g.at(TRS(p.x + 0.025, p.y, p.z - 0.03, 0, 0.78, 0));       // flat against the back of the hip
     g.loft([[-0.2, 0.078, 0.044], [-0.16, 0.094, 0.054], [-0.02, 0.088, 0.05]], 8, C.bag, { capTCol: C.gear });
@@ -1920,7 +1922,7 @@ export function createAnimator(rig) {
     const day = st.night < 0.5, list = FID_LIST; list.length = 0;
     if (st.rain > 0.3) list.push('wipe', 'wipe', rig.hasHat ? 'hat' : 'look', 'sky');
     else if (st.night > 0.6) list.push('rub', 'sky', 'look', 'neck', 'stretch');
-    else { list.push('stretch', 'sky', 'look', 'neck', 'knife'); if (day) list.push('shade'); if (rig.hasHat) list.push('hat'); }
+    else { list.push('stretch', 'sky', 'look', 'neck'); if (!rig.palette?.noKit) list.push('knife'); if (day) list.push('shade'); if (rig.hasHat) list.push('hat'); }
     return list[Math.floor(rnd() * list.length) % list.length];
   }
   function fidgetPose(t, w) {
