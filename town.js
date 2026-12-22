@@ -26,11 +26,11 @@ import { folkActs, lookOf as personaOf, lanes } from './folk-acts.js';   // Phas
 import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
 import * as Kit from './town-kit.js';
-import { createTownLights, bakeLamplight, lamplightMaterial, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import * as TP from './town-plan.js';   // the plan of the town: streets, the square, which building stands where
 import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
+import { createTownLights, bakeLamplight, lamplightMaterial, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import { SITES as BAIT_SITES } from './sealife.js';
 import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
@@ -308,7 +308,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const k in B) if (B[k] && !B[k].noDoor) { doors[k] = doorOf(B[k]); doors[k].key = k; }
     cottages.forEach((c, i) => { if (c) { doors['cottage' + i] = doorOf(c); doors['cottage' + i].key = 'cottage' + i; } });
     const ctr = W(40, 0);
-    return { hx, hz, ax, az, px, pz, quay, street, streets, square, net, B, cottages, slip, look, trail, doors, lamps, spots, centre: { x: ctr.x, z: ctr.z }, W, Huv, toUV, hard: TP.HARD };
+    return { hx, hz, ax, az, px, pz, quay, street, streets, square, net, B, cottages, slip, look, trail, doors, lamps, spots, hours: true, centre: { x: ctr.x, z: ctr.z }, W, Huv, toUV, hard: TP.HARD };
   }
 
   // ───────────────────────── geometry ─────────────────────────
@@ -511,16 +511,16 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const mkFlat = (x, y, z, yaw) => P.at(x, y, z, yaw);
     const house = (key) => {
       const sp = specs.find((q) => q.key === key); if (!sp) return null;
-      const f = sp.f, mark = Kit.markOf(Kt), cs = Math.cos(f.ry), sn = Math.sin(f.ry);
+      const f = sp.f, mark = Kit.markOf(Kt), cs = Math.cos(f.ry), sn = Math.sin(f.ry); Kt.key = key;
       if (sp.s.market) { boxes.push(Kit.marketHall(Kt, f, sp.s.seed)); return { f, sp, mark, cs, sn, hid: -1 }; }
-      Kt.key = key; const box = Kit.buildHouse(Kt, f, sp.s);
+      const box = Kit.buildHouse(Kt, f, sp.s);
+      boxes.push(box); const pl = box.plot;
+      boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
+      if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * 0.36 + 0.9; }
       if (DOOR_LAMPS[key]) {   // a small lantern on the wall by the door
         const lx = (sp.s.doorX ?? 0) + DOOR_LAMPS[key], lz = f.d / 2 + 0.01, m0 = Kit.markOf(Kt); Kt.P.at(f.x + lx * cs + lz * sn, f.y + 2.14, f.z - lx * sn + lz * cs, f.ry); Kt.G.at(f.x + lx * cs + lz * sn, f.y + 2.14, f.z - lx * sn + lz * cs, f.ry);
         Kit.prop.doorLantern(Kt.P, Kt.G); const p = Kt.P.W([0, 0.02, 0.27]); Kit.lightPoint(Kt, p[0], p[1], p[2], 0.42, Kit.LIGHTS.lamp.map((c) => c * 0.7)); Kit.winRange(Kt, m0, 'lantern', -1); Kt.doorLamps.push({ x: p[0], y: p[1], z: p[2], key });
       }
-      boxes.push(box); const pl = box.plot;
-      boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
-      if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * 0.36 + 0.9; }
       return { f, sp, mark, cs, sn, hid: f.door ? f.door.hid : -1 };
     };
     const own = (h) => { if (h) Kit.assign(Kt, h.mark, h.hid); };
@@ -718,8 +718,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
     const lampMesh = new THREE.Mesh(new THREE.BufferGeometry(), lampMat); lampMesh.name = 'town-lamplight'; lampMesh.castShadow = lampMesh.receiveShadow = false; lampMesh.renderOrder = 1; lampMesh.visible = false;
     lampMesh.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lampGeo.pos, 3)); lampMesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(lampGeo.col, 3)); lampMesh.geometry.computeBoundingSphere();
-    yield 'lamplight:mesh';
-    const Ks = Kit.makeKit(H); Ks.wins = []; yield* Kit.buildFarSteps(Ks, L, specs, over);
+    yield 'mesh:solid';
+    const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over);
     if (over()) yield 'proxy';
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
     // (P2-03: the shadow proxy and the layers below were one step of about 17 ms; they now give way when the step's time is up)
@@ -808,7 +808,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function* farGen() {
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
-    const H = (x, z) => world.groundAt(x, z), Kt = Kit.makeKit(H); Kt.wins = [];
+    const H = (x, z) => world.groundAt(x, z), Kt = Kit.makeKit(H);
     const specs = houseSpecs(), hs = yield* Kit.buildFarSteps(Kt, L, specs, over);
     yield 'built';
     const solid = new THREE.Mesh(Kt.solid.geometry(), S.mats().solid2); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
@@ -1612,12 +1612,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     g.dispose();
   }
   return {
-    get lights() { return TL; }, get farParts() { return far; },
     warm, update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
     get layout() { return L; }, get built() { return !!built; }, get parts() { return built; }, get farBuilt() { return !!far; }, get farVisible() { return !!far && far.grp.visible; }, get isOpen() { return !!open || scope.on; },
     get sails() { const TR = get('traders'); if (TR) return TR.sails; return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
     computeLayout: () => (L = computeLayout()), scopeTargets: () => (L ? scopeTargets() : []),
+    get lights() { return TL; }, get farParts() { return far; },   // (tests)
   };
 }
 

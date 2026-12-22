@@ -171,7 +171,7 @@ export function dressOpening(P, G, q, o = {}) {
   const w = q.u1 - q.u0, h = q.v1 - q.v0, cu = (q.u0 + q.u1) / 2, cv = (q.v0 + q.v1) / 2, dp = q.dp ?? 0.2, fr = o.frame ?? PAL.trim, ft = 0.06;
   const gz = -dp + 0.02;
   // glass: a dim sky-blue reflection by day (lighter at the bottom), warm gradient when lit (hotter at the sill)
-  const top = mixc(PAL.glassOff, [0.1, 0.14, 0.2], 0.5), bot = mulc(PAL.glassOff, 1.25), lt = o.litTop ?? PAL.glassOnD, lb = o.litBot ?? PAL.glassOn;
+  const top = mixc(PAL.glassOff, [0.1, 0.14, 0.2], 0.5), bot = mulc(PAL.glassOff, 1.25), lt = q.lit?.litTop ?? o.litTop ?? PAL.glassOnD, lb = q.lit?.litBot ?? o.litBot ?? PAL.glassOn;
   G.tag = o.tag ?? 1;
   G.gquad([q.u0, q.v0, gz], [q.u1, q.v0, gz], [q.u1, q.v1, gz], [q.u0, q.v1, gz], bot, bot, top, top, lb, lb, lt, lt);
   // frame, in front of the glass, inside the reveal
@@ -202,9 +202,9 @@ export function dressOpening(P, G, q, o = {}) {
     P.quad([q.u0 + 0.04, q.v0 + 0.05, gz + 0.025], [cu - 0.02, q.v0 + 0.05, gz + 0.025], [cu - 0.02, q.v1 - 0.05, gz + 0.025], [q.u0 + 0.04, q.v1 - 0.05, gz + 0.025], cc);
     P.quad([cu + 0.02, q.v0 + 0.05, gz + 0.025], [q.u1 - 0.04, q.v0 + 0.05, gz + 0.025], [q.u1 - 0.04, q.v1 - 0.05, gz + 0.025], [cu + 0.02, q.v1 - 0.05, gz + 0.025], mulc(cc, 0.9));
   }
-  // at night (o.Wl: the glow target, in the same frame): the room's light through the drawn curtain, softer than bare glass, and on the sill and the jambs
-  if (o.Wl) {
-    const Wl = o.Wl, c0 = [0, 0, 0], z = gz + 0.03, G4 = (a, b, c, d, la, lb2, lc, ld) => Wl.gquad(a, b, c, d, c0, c0, c0, c0, la, lb2, lc, ld); Wl.tag = o.tag ?? 1;
+  // at night (q.lit.Wl: the glow target, in the same frame; buildHouse sets it for a town that lights its windows by the hour): the room's light through the drawn curtain, softer than bare glass, and on the sill and the jambs
+  if (q.lit) {
+    const Wl = q.lit.Wl, c0 = [0, 0, 0], z = gz + 0.03, G4 = (a, b, c, d, la, lb2, lc, ld) => Wl.gquad(a, b, c, d, c0, c0, c0, c0, la, lb2, lc, ld); Wl.tag = o.tag ?? 1;
     if (o.curtain) { const c = o.curtain, lo = [c[0] * 0.7, c[1] * 0.38, c[2] * 0.15], hi = mulc(lo, 0.5); G4([q.u0 + 0.04, q.v0 + 0.05, z], [q.u1 - 0.04, q.v0 + 0.05, z], [q.u1 - 0.04, q.v1 - 0.05, z], [q.u0 + 0.04, q.v1 - 0.05, z], lo, lo, hi, hi); }
     const m = mulc(PAL.glow, o.curtain ? 0.3 : 0.5), s = mulc(m, 0.35);
     G4([q.u0, q.v0 + 0.004, 0.2], [q.u1, q.v0 + 0.004, 0.2], [q.u1, q.v0 + 0.004, -dp + 0.1], [q.u0, q.v0 + 0.004, -dp + 0.1], c0, c0, m, m);
@@ -476,9 +476,9 @@ export function buildHouse(K, f, s) {
         if (!q.planks) P.box(cu, 0.03, -dp / 2 + 0.01, ww, 0.06, dp, PAL.stoneL);
         continue;
       }
-      const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit && !K.wins) ? 0.15 : 1, m0 = markOf(K);   // (with K.wins the hour decides, window by window)
+      const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit && !K.wins) ? 0.15 : 1, m0 = markOf(K); if (K.wins) q.lit = { ...LIT_WIN, Wl };   // (with K.wins the hour decides, window by window)
       const sh = k !== 'f' && k !== s.shutSide ? null : shut && q.stor === 0 && hash(wi, seed, 5) < 0.85 ? shut : (shut && hash(wi, seed, 6) < 0.6 ? shut : null);   // shutters on the street front (and one named side)
-      dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame, ...(K.wins ? LIT_WIN : null), Wl: K.wins ? Wl : null });
+      dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
       winRange(K, m0, q.id ?? `${k}${q.stor}.${wi}`, q.stor);
     }
     popAll(K);
@@ -526,8 +526,8 @@ export function buildHouse(K, f, s) {
     P.box(0, by / 2, bd / 2, bw + 0.1, by, bd + 0.02, mulc(PAL.stone, 0.85));
     const bq = { u0: -bw / 2 + 0.2, u1: bw / 2 - 0.2, v0: by + 0.15, v1: by + bh - 0.1, dp: 0.15 };
     const m0 = markOf(K);
-    if (K.wins) { G.push(0, 0, bd); Wl.push(0, 0, bd); }   // (the pane stood behind the house wall: the bay never lit)
-    P.push(0, 0, bd); wallFace(P, bw, by, by + bh, [bq], wallFn, { floorY: f.y }); dressOpening(P, G, bq, { wall: s.wall, noLintel: true, tag: 1, frame: s.frame, ...(K.wins ? LIT_WIN : null), Wl: K.wins ? Wl : null }); P.pop();
+    if (K.wins) { bq.lit = { ...LIT_WIN, Wl }; G.push(0, 0, bd); Wl.push(0, 0, bd); }   // (the pane stood behind the house wall: the bay never lit)
+    P.push(0, 0, bd); wallFace(P, bw, by, by + bh, [bq], wallFn, { floorY: f.y }); dressOpening(P, G, bq, { wall: s.wall, noLintel: true, tag: 1, frame: s.frame }); P.pop();
     if (K.wins) { G.pop(); Wl.pop(); }
     for (const sd of [-1, 1]) P.box(sd * (bw / 2 - 0.02), by + bh / 2, bd / 2, 0.06, bh, bd, wallFn, {});
     P.push(0, by + bh, 0); leanTo(P, bw, bd, 0.2, -0.1, ROOFC.slateD, PAL.trim); P.pop();
@@ -1197,10 +1197,10 @@ export function buildFar(K, L, specs, hash0 = 3) { const it = buildFarSteps(K, L
 // The same far town in steps (perf review 2, P2-03): yields after a house once over() says the step's time is up; the same work in
 // the same order, so the same bytes (tests/perf/builders-node.mjs). buildFar runs it to the end.
 export function* buildFarSteps(K, L, specs, over = () => false) {
-  const { P, Wl } = K, H = K.H, houses = [];
+  const { P, Wl } = K, H = K.H, houses = []; if (L.hours) K.wins = [];   // L.hours: a town whose windows keep their own hours (winRange, town-light.js)
   P.jit = 0.03;
   for (const sp of specs) {
-    K.key = sp.key; const f = sp.f, s = sp.s, w = f.w, d = f.d, nSt = s.storeys ?? 1, wallH = nSt === 2 ? 5.0 : 2.75, seed = s.seed ?? 1;
+    const f = sp.f, s = sp.s, w = f.w, d = f.d, nSt = s.storeys ?? 1, wallH = nSt === 2 ? 5.0 : 2.75, seed = s.seed ?? 1;
     const wallFn = s.boards ? (() => mulc(s.wall, 0.8)) : wallPaint(s.wall, f.y, seed, { grime: 0.5 }), roofFn = roofPaint(s.roof, seed, { moss: s.moss ?? 0.5 });
     P.at(f.x, f.y, f.z, f.ry); Wl.at(f.x, f.y, f.z, f.ry);
     P.box(0, -0.8 + (wallH + 0.8) / 2, 0, w, wallH + 0.8, d, wallFn, { skip: '-y' });
@@ -1210,7 +1210,7 @@ export function* buildFarSteps(K, L, specs, over = () => false) {
     for (const sgn of (s.chimneys ?? (s.chimney === false ? [] : [-1]))) { const cx = s.ridge === 'z' ? 0 : sgn * (w / 2 - (s.hip ? Math.max(0.9, w / 2 - rf.Lr) : 0.55)), cz = s.ridge === 'z' ? sgn * (d / 2 - (s.hip ? 1 : 0.55)) : 0; P.box(cx, rf.y1 + 0.1, cz, 0.85, 2.2, 0.7, mulc(s.brick ?? PAL.brick, 0.9)); }
     // lit windows on the front wall and the lit doorway: soft points of light (lightsMaterial), one per window; a few stay dark.
     // Over each house a very dim, wide glow: lamplight on the walls and the air round them, so from afar the lights sit on a town.
-    const hi = houses.length; houses.push({ key: sp.key, k: 0, lit: false });
+    K.key = sp.key; const hi = houses.length; houses.push({ key: sp.key, k: 0, lit: false });
     const mark = K.spr.pos.length / 3, rows = nSt === 2 ? [1.5, 3.9] : [1.5], n = Math.max(2, Math.round((w - 1.4) / 2.1)), fz = d / 2 + 0.35;
     for (const [ri, y] of rows.entries()) for (let i = 0; i < n; i++) {
       const u = -w / 2 + 0.9 + (w - 1.8) * i / (n - 1), t = hash(i + ri * 7, seed, 7) < 0.3 ? 0.15 : 1;
