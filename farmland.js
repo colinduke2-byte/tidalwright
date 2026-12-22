@@ -77,7 +77,7 @@ function wallGeo(seed, broken) {
   for (let i = 0; i + 1 < cuts.length; i++) {
     const a = cuts[i], e = cuts[i + 1], h = hs[i], g = hs[i + 1], x0 = batter(foot) - 0.03, x1 = batter(h) - 0.03;
     quad(b, [x0, foot, e], [x0, foot, a], [x1, h, a], [x1, h, e], dark); quad(b, [-x0, foot, a], [-x0, foot, e], [-x1, h, e], [-x1, h, a], dark); const xt = x1 + 0.075; quad(b, [-xt, h, a], [-xt, h, e], [xt, h, e], [xt, h, a], tc);
-    if (g > h) quad(b, [-x1, h, e], [-x1, g, e], [x1, g, e], [x1, h, e], tc); else if (g < h) quad(b, [x1, g, e], [x1, h, e], [-x1, h, e], [-x1, g, e], tc);
+    const xr = x1 + 0.035; if (g > h) quad(b, [-xr, h, e], [-xr, g, e], [xr, g, e], [xr, h, e], tc); else if (g < h) quad(b, [xr, g, e], [xr, h, e], [-xr, h, e], [-xr, g, e], tc);
     // (no end faces: a joint hides them and every free end has a pier, landPier)
   }
   for (const sd of [-1, 1]) for (let j = 0; j < rows; j++) {
@@ -96,7 +96,7 @@ function wallGeo(seed, broken) {
   for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 4);
   return b.geometry();
 }
-const wallFar = (broken) => { const b = new S.Builder(3), L = WALL.seg / 2 + 0.06, h = broken ? 0.62 : 1.0, x = 0.29, lo = C('#b4b1a8'), hi = C('#dedbd3'); quad(b, [x, -0.4, L], [x, -0.4, -L], [x * 0.7, h, -L], [x * 0.7, h, L], lo); quad(b, [-x, -0.4, -L], [-x, -0.4, L], [-x * 0.7, h, L], [-x * 0.7, h, -L], lo); quad(b, [-x * 0.7, h, -L], [-x * 0.7, h, L], [x * 0.7, h, L], [x * 0.7, h, -L], hi); quad(b, [-x, -0.4, L], [x, -0.4, L], [x * 0.7, h, L], [-x * 0.7, h, L], lo); quad(b, [x, -0.4, -L], [-x, -0.4, -L], [-x * 0.7, h, -L], [x * 0.7, h, -L], lo); return b.geometry(); };
+const wallFar = (broken) => { const b = new S.Builder(3), L = WALL.seg / 2 + 0.06, h = broken ? 0.62 : 1.0, x = 0.29, lo = new THREE.Color().setRGB(0.76, 0.75, 0.71), hi = new THREE.Color().setRGB(0.92, 0.91, 0.88); quad(b, [x, -0.4, L], [x, -0.4, -L], [x * 0.7, h, -L], [x * 0.7, h, L], lo); quad(b, [-x, -0.4, -L], [-x, -0.4, L], [-x * 0.7, h, L], [-x * 0.7, h, -L], lo); quad(b, [-x * 0.7, h, -L], [-x * 0.7, h, L], [x * 0.7, h, L], [x * 0.7, h, -L], hi); quad(b, [-x, -0.4, L], [x, -0.4, L], [x * 0.7, h, L], [-x * 0.7, h, L], lo); quad(b, [x, -0.4, -L], [-x, -0.4, -L], [-x * 0.7, h, -L], [x * 0.7, h, -L], lo); return b.geometry(); };
 const WD2 = C('#5f4b38'), WD = C('#6d5640'), WM = C('#8d7356'), WL = C('#a98f6e');
 /** Three rails, RAIL.seg m along z. The posts are not in it: they stand plumb whatever the slope (landPost, in the island's merged mesh). */
 function railGeo(lod) {
@@ -164,7 +164,7 @@ function maizeGeo(lod) {
 }
 function caneGeo(lod) {
   const b = new S.Builder(52), rng = b.rng, c0 = C('#6d8f3c'), c1 = C('#c2d47a'), st = [C('#a39a55'), C('#8fa04e'), C('#b3a562')];
-  if (lod) { for (let i = 0; i < 3; i++) kite(b, (rng() - 0.5) * 0.3, i * 0.46 - 0.46, 2.35 + rng() * 0.3, 0.55, C('#869a4a'), C('#b3c86c'), 0.7, -0.1, i * 0.7); return b.geometry(true); }
+  if (lod) { for (let i = 0; i < 3; i++) kite(b, (rng() - 0.5) * 0.3, i * 0.46 - 0.46, 2.35 + rng() * 0.3, 0.55, C('#a3aa5c'), C('#c6d47e'), 0.7, -0.1, i * 0.7); return b.geometry(true); }
   for (let i = 0; i < 8; i++) {
     const x = (rng() - 0.5) * 0.62, z = (i / 7 - 0.5) * 1.35, h = 1.5 + rng() * 0.75, lx = (rng() - 0.5) * 0.3, lz = (rng() - 0.5) * 0.3;
     stalk(b, x, -0.35, z, h + 0.35, 0.034, st[i % 3], 0.03, lx, lz, 0.028);
@@ -176,7 +176,7 @@ function greensGeo(lod) {
   const b = new S.Builder(53), rng = b.rng, g = [C('#3f8a44'), C('#5a9c58'), C('#4d9450')], hi = C('#b4dc8c');
   for (const [i, z] of [-0.58, -0.02, 0.57].entries()) {
     const x = (rng() - 0.5) * 0.12;
-    if (lod) { blades(b, x, 0, z, 4, 0.42, 0.24, 0.75, g[i], hi, { seg: 1, sw: 0.01 }); continue; }
+    if (lod) { const p = (k) => [x + Math.sin(k * TAU / 4 + i) * 0.38, -0.03, z + Math.cos(k * TAU / 4 + i) * 0.38]; for (let k = 0; k < 4; k++) tri3(b, p(k), p(k + 1), [x, 0.27, z], S.lerpC(g[i], hi, 0.35 + 0.12 * k), () => 0.003); continue; }
     blades(b, x, -0.02, z, 6, 0.4, 0.14, 0.72, g[i], hi, { seg: 2, sw: 0.01, wob: 0.35 });
     const a0 = rng() * 3, p = (k) => [x + Math.sin(a0 + k * TAU / 4) * 0.14, 0.03, z + Math.cos(a0 + k * TAU / 4) * 0.14]; for (let k = 0; k < 4; k++) tri3(b, p(k), p(k + 1), [x, 0.2, z], S.lerpC(hi, g[i], 0.15 + 0.2 * (k % 2)), () => 0.003);   // the heart
   }
@@ -193,7 +193,7 @@ function yamsGeo(lod) {   // hilled earth with vines over it
 function beansGeo(lod) {   // three poles tied at the top, vines climbing them
   const b = new S.Builder(55), rng = b.rng, c0 = C('#3f8a3c'), c1 = C('#a6cf70');
   const cone = (y) => 0.4 * (1 - y / 2.15) + 0.05;
-  if (lod) { const n = 4; for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = cone(y) + 0.1; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; tri3(b, p(i, 0.05), p(i + 1, 0.05), [0, 1.95, 0], i & 1 ? C('#5b9648') : C('#6fa552'), (v) => v[1] * 0.012); } leaves(b, 5, (i) => { const y = 0.25 + i * 0.3, a = i * 2.4, r = cone(y) + 0.1; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.3, Math.cos(a)).normalize()]; }, 0.5, c0, c1); stalk(b, 0, 1.7, 0, 0.45, 0.04, WM, 0); return b.geometry(true); }
+  if (lod) { const n = 4; for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = cone(y) + 0.1; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; tri3(b, p(i, 0.05), p(i + 1, 0.05), [0, 1.95, 0], i & 1 ? C('#66a24e') : C('#7fb35e'), (v) => v[1] * 0.012); } leaves(b, 5, (i) => { const y = 0.25 + i * 0.3, a = i * 2.4, r = cone(y) + 0.1; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.3, Math.cos(a)).normalize()]; }, 0.5, c0, c1); stalk(b, 0, 1.7, 0, 0.45, 0.04, WM, 0); return b.geometry(true); }
   for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, sx = Math.sin(a), cz = Math.cos(a); stalk(b, sx * 0.46, -0.3, cz * 0.46, 2.55, 0.024, i ? WM : WL, 0, -sx * 0.5, -cz * 0.5, 0.02); }
   leaves(b, 42, (i) => { const y = 0.1 + Math.pow(i / 42, 0.9) * 1.75, a = i * 2.05 + rng() * 0.5, r = cone(y) * (0.85 + rng() * 0.35) + 0.04; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.25 + rng() * 0.4, Math.cos(a)).normalize()]; }, 0.27, c0, c1);
   for (let k = 0; k < 7; k++) { const y = 0.5 + rng() * 1.1, a = rng() * TAU, r = cone(y) + 0.13, x = Math.sin(a) * r, z = Math.cos(a) * r; tri3(b, [x - 0.03, y, z], [x + 0.03, y, z], [x, y - (k & 1 ? 0.2 : 0.1), z], k & 1 ? C('#8fb84e') : C('#e0604c'), () => 0.01); }   // pods and scarlet flowers
@@ -587,7 +587,7 @@ function pierStone(b, x, y, z, sx, sy, sz, ry, c, k = 0.06) { stone(b, S.mat(x, 
  */
 function boundary(K, plan, kind, a, b, holes, rng, trails, tumble) {
   const H = K.H, L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1) return;
-  const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ry = Math.atan2(ux, uz), seg = kind === 'rail' ? RAIL.seg : WALL.seg, stone = plan.stone || ['#d8d4c8'], near = trails.filter((T) => Math.max(a[0], b[0]) > T.x0 - 2 && Math.min(a[0], b[0]) < T.x1 + 2 && Math.max(a[1], b[1]) > T.z0 - 2 && Math.min(a[1], b[1]) < T.z1 + 2), at = (s) => [a[0] + ux * s, a[1] + uz * s], hAt = (s) => H(a[0] + ux * s, a[1] + uz * s) ?? 0;
+  const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ry = Math.atan2(ux, uz), seg = kind === 'rail' ? RAIL.seg : WALL.seg, stone = plan.stone || ['#d8d4c8'], near = trails.filter((T) => Math.max(a[0], b[0]) > T.x0 - 2 && Math.min(a[0], b[0]) < T.x1 + 2 && Math.max(a[1], b[1]) > T.z0 - 2 && Math.min(a[1], b[1]) < T.z1 + 2), at = (s) => [a[0] + ux * s, a[1] + uz * s], ruin = kind === 'wall' ? clamp((tumble - 0.12) * 1.5, 0, 1) : 0, fall = Math.min(tumble, 0.3), low = (s) => (ruin ? 0.5 * ruin * patch(K, at(s), 11) : 0), hAt = (s) => (H(a[0] + ux * s, a[1] + uz * s) ?? 0) - low(s);   // low: an old wall has sunk and lost its top in long dips, not tooth by tooth
   const open = (s) => holes.some((h) => s > h[0] && s < h[1]) || near.some((T) => distToTrail(T, a[0] + ux * s, a[1] + uz * s) < TRAIL.hw + 0.55);
   // the stretches between openings, each filled with whole sections squeezed or stretched to fit
   const runs = []; let s0 = null; for (let s = 0; s <= L + 1e-6; s += 0.25) { const o = open(s); if (!o && s0 === null) s0 = s; if ((o || s + 0.25 > L) && s0 !== null) { const e = o ? s - 0.25 : L; if (e - s0 > 0.7) runs.push([s0, e]); s0 = null; } }
@@ -596,7 +596,7 @@ function boundary(K, plan, kind, a, b, holes, rng, trails, tumble) {
     const n = Math.max(1, Math.round((r1 - r0) / seg)), len = (r1 - r0) / n, bed = patch(K, at((r0 + r1) / 2), 3);
     for (let i = 0; i < n; i++) {
       const s = r0 + (i + 0.5) * len, [x, z] = at(s), h0 = hAt(s - len / 2), h1 = hAt(s + len / 2), hm = hAt(s);
-      const fell = kind === 'wall' && rng() < tumble && i > 0 && i < n - 1, k = Math.hypot(len, h1 - h0) / seg, y = (h0 + h1) / 2 - dip - Math.max(0, (h0 + h1) / 2 - hm - 0.25), flip = rng() < 0.5;
+      const fell = kind === 'wall' && rng() < fall && i > 0 && i < n - 1, k = Math.hypot(len, h1 - h0) / seg, y = (h0 + h1) / 2 - dip - Math.max(0, (h0 + h1) / 2 - hm - 0.25), flip = rng() < 0.5;
       const c = kind === 'wall' ? C(stone[((bed + i * 0.13 + rng() * 0.5) * stone.length | 0) % stone.length]).multiplyScalar(0.92 + rng() * 0.13) : new THREE.Color().setScalar(0.88 + rng() * 0.22);
       if (kind === 'wall') c.lerp(STAIN, 0.16 * patch(K, [x, z], 7));   // weathered and lichened in stretches, not stone by stone
       const key = kind === 'wall' ? (fell ? 'field-wallb' : K.landWallC && rng() < 0.4 ? 'field-wallc' : 'field-wall') : kind === 'hedge' ? 'field-hedge' : 'field-rail', tilt = -Math.atan2(h1 - h0, len);
@@ -605,7 +605,7 @@ function boundary(K, plan, kind, a, b, holes, rng, trails, tumble) {
     }
     for (let s = r0; s < r1 - 0.01; s += 12) { const e = Math.min(r1, s + 12), [x, z] = at((s + e) / 2); K.boxes.push({ x, z, hw: kind === 'rail' ? 0.12 : WALL.half, hd: (e - s) / 2, rot: ry, land: true }); }
     if (kind === 'rail') { const q = at(r1); if (postAt(K, q)) landPost(K, q[0], q[1], ry); }
-    if (kind === 'wall') for (const [s, end] of [[r0 + 0.2, r0 > 0.3], [r1 - 0.2, r1 < L - 0.3]]) if (end) { const q = at(s); if (postAt(K, q)) landPier(K, q[0], q[1], ry, K.landPal); }
+    if (kind === 'wall') for (const [s, end] of [[r0 + 0.2, r0 > 0.3], [r1 - 0.2, r1 < L - 0.3]]) if (end) { const q = at(s); if (postAt(K, q)) landPier(K, q[0], q[1], ry, K.landPal, -low(s)); }
   }
 }
 const STAIN = C('#a9a06c');
@@ -637,7 +637,10 @@ function* buildField(K, plan, f, trails, rng) {
   for (let e = 0; e < n; e++) {   // the corners: a pier, a bush or a post
     const p = f.pts[e], ks = [kindOf(e), kindOf((e + n - 1) % n)].filter(Boolean); if (!ks.length || trails.some((T) => distToTrail(T, p[0], p[1]) < TRAIL.hw + 0.8)) continue;
     const q = f.pts[(e + 1) % n], ry = Math.atan2(q[0] - p[0], q[1] - p[1]); if (gates.some((g) => { const u = f.pts[g.e], v = f.pts[(g.e + 1) % n]; return Math.hypot(u[0] + (v[0] - u[0]) * g.t - p[0], u[1] + (v[1] - u[1]) * g.t - p[1]) < 1.4; })) continue;
-    if (ks.includes('wall')) { if (postAt(K, p)) landPier(K, p[0], p[1], ry, K.landPal); } else if (ks.includes('hedge')) { if (postAt(K, p, 'h')) K.sc.add('field-hedge', p[0], (H(p[0], p[1]) ?? 0) - 0.1, p[1], { ry: ry + 0.8, sz: 0.55, sx: 1.05, sy: 1.02, c: new THREE.Color().setScalar(0.95 + rng() * 0.1) }); } else if (postAt(K, p)) landPost(K, p[0], p[1], ry, 1.22, 0.15);
+    if (ks.includes('wall')) {
+      const o = f.pts[(e + n - 1) % n], bend = Math.abs(Math.atan2(Math.sin(ry - Math.atan2(p[0] - o[0], p[1] - o[1])), Math.cos(ry - Math.atan2(p[0] - o[0], p[1] - o[1])))), tb = clamp(((f.tumble ?? 0.04) - 0.12) * 1.5, 0, 1); if (ks.length === 2 && ks[0] === ks[1] && bend < 0.4) continue;   // a gentle bend needs no pier: the sections' cores lap it
+      if (postAt(K, p)) landPier(K, p[0], p[1], ry, K.landPal, -0.5 * tb * patch(K, p, 11));
+    } else if (ks.includes('hedge')) { if (postAt(K, p, 'h')) K.sc.add('field-hedge', p[0], (H(p[0], p[1]) ?? 0) - 0.1, p[1], { ry: ry + 0.8, sz: 0.55, sx: 1.05, sy: 1.02, c: new THREE.Color().setScalar(0.95 + rng() * 0.1) }); } else if (postAt(K, p)) landPost(K, p[0], p[1], ry, 1.22, 0.15);
   }
   const cr = CROPS[f.crop]; if (!cr) return;
   const B = boxOfPts(f.pts, 0), a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), cx = (B[0] + B[1]) / 2, cz = (B[2] + B[3]) / 2, R = Math.hypot(B[1] - B[0], B[3] - B[2]) / 2, row = f.row || cr.row, step = f.step || cr.step, jit = cr.jit ?? 0.12, margin = f.margin ?? (cr.r ? 2.2 : 1.6), even = f.even ?? 0, low = f.crop === 'greens' || f.crop === 'yams', half = cr.r ? 0.3 : 0.7;

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import * as F from '../../farmland.js';
-import { planIslandTrails } from '../../trails.js';
+import { planIslandTrails, LAND_PATHS } from '../../trails.js';
 import { pathToFileURL } from 'node:url';
 import { makeToonMaterial } from '../../shared.js';
 import { N, sm, mulberry } from '../../islands/common.js';
@@ -25,7 +25,7 @@ for (const [side, tag] of [[-1, ''], [1, '~']]) {
   for (const [n, kind] of ['wall', 'hedge', 'rail'].entries()) {
     const [x, z] = spot('edge-' + kind, side * (32 + 34 * n), 52);
     PLAN.fields.push({ id: 'edge-' + kind + tag, pts: rect(x - 7, z, 14, 20, 2), edge: kind, crop: n === 0 ? 'greens' : null, ground: 'pasture', rows: 0, tumble: 0.12, gates: [{ e: 2, t: 0.5 }, { e: 0, t: 0.5, kind: 'stile' }] });
-    PLAN.fields.push({ id: 'edge2-' + kind + tag, pts: [[x, z - 10], [x + 13, z - 12], [x + 15, z + 8], [x - 0.0, z + 9]], edge: [kind, kind, kind, null], ground: 'hay', strips: 4, gates: [{ e: 1, t: 0.4, kind: 'gap' }] });
+    PLAN.fields.push({ id: 'edge2-' + kind + tag, tumble: side > 0 ? 0.75 : 0.05, pts: [[x, z - 10], [x + 13, z - 12], [x + 15, z + 8], [x - 0.0, z + 9]], edge: [kind, kind, kind, null], ground: 'hay', strips: 4, gates: [{ e: 1, t: 0.4, kind: 'gap' }] });
   }
   spot('path', side * 60, 80); PLAN.paths.push({ id: 'way' + tag, pts: [[side * 14, 74], [side * 40, 82], [side * 60, 80], [side * 74, 64], [side * 82, 88], [side * 110, 84]], surface: 'grit' });
   spot('gate', side * 32 - 7, 62);
@@ -36,7 +36,7 @@ export function kitScene() {
   base.color = (x, z, h, ny, out) => land(x, z, h, ny, paint(x, z, h, ny, out));
   const res = S.runToEnd((function* () {
     const K = yield* S.beginIsland(I, base, { makeToonMaterial, THREE, groundAt: null, rng: mulberry(13), shore: S, budget: { ms: 6 } }, { cell: 8 });
-    const t = performance.now(), trails = yield* planIslandTrails(K); yield* F.landDress(K, trails); const ms = performance.now() - t, items = new Map([...K.sc.items].map(([k, l]) => [k, l.slice()])), r = yield* S.finishIsland(K, null); return Object.assign(r, { items, landMs: ms });
+    const t = performance.now(), trails = yield* planIslandTrails(K); yield* F.landDress(K, trails); F.LANDS.delete(I.id); LAND_PATHS.delete(I.id); /* flora.js's own hook, if it is loaded, must not dress it again */ const ms = performance.now() - t, items = new Map([...K.sc.items].map(([k, l]) => [k, l.slice()])), r = yield* S.finishIsland(K, null); return Object.assign(r, { items, landMs: ms });
   })());
   return { I, base, res, at };
 }
