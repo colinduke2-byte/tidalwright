@@ -153,7 +153,7 @@ body.tw-panel > :is(${LIVE.join(', ')}) { opacity: 0 !important; visibility: hid
 body.tw-panel :is(.twg-gear, .twg-fps) { opacity: 0 !important; visibility: hidden !important; }
 body.tw-panel > .tw-mid > :not(.twm-toast) { display: none !important; }
 /* the save notice goes to the bottom corner, clear of a panel's own buttons */
-body.tw-panel > .twm-toast { top: auto; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); right: calc(max(${S.edge}px, env(safe-area-inset-right))); }
+body.tw-panel > .twm-toast { top: auto !important; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); right: calc(max(${S.edge}px, env(safe-area-inset-right))) !important; }
 body.tw-panel > .tw-mid { top: auto; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); z-index: 80; }
 /* a fish is on: only what the fight needs. What waits here is still there when it is over */
 body.tw-fight > :is(.twfh-offer, .twbd-heard, .twmap-open, .twe), body.tw-fight > .tw-col > .twy-hud { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .4s, visibility 0s .4s; }
@@ -179,6 +179,17 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
   body .inv-bar { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
   body .fx-lure { bottom: calc(268px + env(safe-area-inset-bottom, 0px)); }
   body .fx-panel { bottom: calc(310px + env(safe-area-inset-bottom, 0px)); }
+}
+/* a phone on its side: the column stands beside the pause button, the tools and the fishing panel go to the empty bottom left */
+@media (pointer: coarse) and (max-height: 520px) {
+  body .inv-bar { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(${S.edge}px + env(safe-area-inset-bottom, 0px)); width: 296px; box-sizing: border-box; }
+  body .inv-bar .inv-slot { flex: 1; min-width: 0; padding: 6px; } body .inv-bar .inv-slot :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body .fx-lure { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 240px; }
+  body .fx-panel { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: 260px; }
+  body.tw-fight > .twj-toast { visibility: hidden; }
+}
+@media (pointer: coarse) and (max-height: 520px) and (min-width: 761px) {
+  body > .tw-col { top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); right: calc(68px + env(safe-area-inset-right, 0px)); width: 158px; }
 }
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */
 @media (max-width: 760px) { body .hint { display: none; } }

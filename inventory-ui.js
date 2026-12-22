@@ -75,6 +75,7 @@ const CSS = `
 .inv-empty { padding: 18px 14px; color: var(--ui-quiet); text-align: center; }
 .inv-why { margin: 6px ${UI.padX + 2}px 14px; padding: ${UI.padY}px ${UI.padX}px; border-radius: var(--ui-radius-s); background: rgba(255, 210, 122, 0.12); color: var(--ui-accent); }
 .inv-foot { padding: 8px ${UI.padX + 2}px ${UI.padY}px; color: var(--ui-quiet); font-size: ${UI.fontSizeSmall}px; border-top: 1px solid var(--ui-line); }
+@media (pointer: coarse) { .inv-foot { display: none; } }   /* no keyboard: every row has its buttons */
 .inv-panel.knows:not(:has(.inv-row)) .inv-foot { display: none; }   /* the keys pick, move and release a fish: once they are known, a page with no fish on it does not repeat them */
 .inv-lrow { display: grid; grid-template-columns: minmax(0, 1fr) 80px 90px; gap: 8px; padding: 5px 10px; border-radius: var(--ui-radius-s); }
 .inv-lrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

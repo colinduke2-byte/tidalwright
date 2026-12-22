@@ -462,7 +462,7 @@ function injectCss() {
 .twm-panel button[hidden]{display:none}
 .twm-x{padding:4px 9px!important;font-size:12px;color:#a9cbe0!important}
 .twm-groups{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 14px 0}.twm-groups button{border-radius:16px;padding:5px 14px;font-weight:600}.twm-groups button.on{background:#ffd27a;border-color:#ffd27a;color:#2a1c00}
-.twm-keys{margin-left:auto;color:#7f9fb4;font-size:11.5px}
+@media (pointer:coarse){.twm-panel .twm-keys{display:none}}.twm-keys{margin-left:auto;color:#7f9fb4;font-size:11.5px}
 .twm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
 .twm-body{padding:12px 14px;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain;border-top:1px solid rgba(190,230,255,.12)}
 .twm-rows{display:flex;flex-direction:column;gap:8px}

@@ -426,6 +426,7 @@ const CSS = `
 }
 @media (min-width: 761px) and (min-height: 521px) and (max-height: 780px) { .twj-tab { min-height: 1.7em; padding-block: .1em; } .twj-tab.grp { margin-top: 9px; } .twj-tab.grp::before { top: -5px; } }
 @media (max-width: 760px), (max-height: 520px) {
+  .twj-bar p { display: none; }
   .twj-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .twj-tab { flex: none; }
   .twj-bar h1 { font-size: 1.2em; } .twj-bar p { font-size: .8em; }

@@ -30,6 +30,7 @@ const CSS = `
 .twm-col { margin: auto; width: min(24em, 100%); display: flex; flex-direction: column; gap: 1em; }
 .twm[data-view="controls"] .twm-col { width: min(52em, 100%); }
 .twm[data-view="settings"] .twm-col { width: min(21em, 100%); margin: 0 auto auto 0; }
+.twm[data-view="settings"] h1 { font-size: 1.35em; white-space: nowrap; }
 /* title and pause: the one thing to do next at full width, the rest as short buttons in columns; what a button does shows on one line under
    them while it is pointed at or has the focus (a touch screen has neither, so there it stays inside the button) */
 .twm:is([data-view="title"], [data-view="pause"]) .twm-col { width: min(33em, 100%); }
@@ -97,7 +98,7 @@ const CSS = `
 .twm-pause svg { width: 20px; height: 20px; }
 .twm-pause:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
 @media (pointer: coarse) { .twm-menu-hint { display: none; } .twm-pause.show { display: grid; } }
-@media (max-height: 520px) { .twm h1 { font-size: 2.3em; } .twm-wave { height: 1.2em; margin-bottom: 0; } .twm-col { gap: .6em; } .twm-brand p { display: none; } }
+@media (max-height: 520px) { .twm-rest .twm-btn small { display: none; } .twm h1 { font-size: 1.9em; } .twm-wave { height: 1.2em; margin-bottom: 0; } .twm-col { gap: .6em; } .twm-brand p { display: none; } }
 @media (max-width: 460px) { .twm-sec div { grid-template-columns: 1fr; gap: .1em; } }
 @media (prefers-reduced-motion: reduce) { .twm.on { animation: none; } .twm-wave g { animation: none; } .twm-toast { transition: none; } }
 `;
