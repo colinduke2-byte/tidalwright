@@ -936,27 +936,29 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   let lastH = -1;
   function enterAt(F) { const D = doorNow(F); F.x = D.x - D.nx * 0.9; F.z = D.z - D.nz * 0.9; F.y = D.y; }
   // everybody where the hour, the day and the weather have them: when the town is built, and when the clock jumps (a night slept)
+  let toPlace = -1;        // the next one to place after a build: one a frame (a clear spot to stand is a few ms of looking)
   function placeFolk() {
-    const h = hrs(); lastH = h;
-    DAY.frame(1);
+    lastH = hrs(); toPlace = -1; DAY.frame(1);
     for (const F of folk) { F.goal.x = F.goal.z = 0; F.inside = false; F.path.length = 0; FA.release(F); }
-    for (const F of folk) {
-      F.slot = -1; F.re.on = false; F.st = 'out'; F.hold = false; F.lead = 0.6; F.door = null; F.stormed = false; F.wait = 4 + (F.seed * 5) % 11;
-      DAY.plan(F, h);
-      const s = L.spots[F.place] ?? L.spots.head; F.x = s.x; F.z = s.z;
-      if (wantIn(F, h)) F.st = 'in';   // already in for the night
-      else if (DAY.stormIn(F)) { F.st = 'in'; F.door = DAY.stormDoor(F, homeDoor(F)); }
-      else if (F.kind === 'in') { F.st = 'in'; F.door = DAY.slotDoor(F, homeDoor(F)); }
-      else if (built) { const q = DAY.target(F, h); F.x = q.x; F.z = q.z; }
-      if (F.st === 'in') { F.inside = true; enterAt(F); }
-      F.y = world.groundAt(F.x, F.z);
-      if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built, use: () => talk(F) }; state.addInteractable(F.it); }
-    }
+    for (const F of folk) placeOne(F, lastH);
+  }
+  function placeOne(F, h) {
+    F.on = true; F.path.length = 0; F.inside = false; F.via = null;
+    F.slot = -1; F.re.on = false; F.st = 'out'; F.hold = false; F.lead = 0.6; F.door = null; F.stormed = false; F.wait = 4 + (F.seed * 5) % 11;
+    DAY.plan(F, h);
+    const s = L.spots[F.place] ?? L.spots.head; F.x = s.x; F.z = s.z;
+    if (wantIn(F, h)) F.st = 'in';   // already in for the night
+    else if (DAY.stormIn(F)) { F.st = 'in'; F.door = DAY.stormDoor(F, homeDoor(F)); }
+    else if (F.kind === 'in') { F.st = 'in'; F.door = DAY.slotDoor(F, homeDoor(F)); }
+    else { const q = DAY.target(F, h); F.x = q.x; F.z = q.z; }
+    if (F.st === 'in') { F.inside = true; enterAt(F); }
+    F.y = world.groundAt(F.x, F.z); F.rig.root.visible = false;
+    if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built, use: () => talk(F) }; state.addInteractable(F.it); }
   }
   function onBuilt() {
-    for (const F of folk) { group.add(F.rig.root); F.on = true; }
+    for (const F of folk) { group.add(F.rig.root); F.on = false; F.inside = true; F.rig.root.visible = false; F.goal.x = F.goal.z = 0; FA.release(F); }
     for (const F of folk) { const D = homeDoor(F); if (D) D.res = true; }
-    placeFolk();
+    toPlace = 0; lastH = -1;   // updateFolk places them
     if (L.boardAt && missions) missions.setBoard('gull', { x: L.boardAt.x, z: L.boardAt.z, moorX: L.quay.moor.x, moorZ: L.quay.moor.z });
   }
   // path along the streets between two spots: the shortest way through the street network (layout.net: the quay street, the combe street,
@@ -972,13 +974,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     const out = []; for (let k = b; k >= 0; k = prev[k]) { out.push(N[k]); if (k === a) break; } return out.reverse();
   }
+  let measuring = false;   // only asking how long the way home is (each second of an evening): the street's length will do
   function routeTo(F, s) {
     F.path.length = 0;
     if (F.via) { F.path.push({ x: F.via.x, z: F.via.z, tight: true }); F.via = null; }   // up from a bench the way they sat down
     lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.obstacles, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
     if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
-    DAY.round(F.path, F.x, F.z);
+    if (!measuring) DAY.round(F.path, F.x, F.z);
   }
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
   function clearOfProps(s) {
@@ -1050,7 +1053,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
     FCTX.h = h; FCTX.folk = folk; FCTX.benches = built.benches; FCTX.lamps = L.lamps; FCTX.camX = camX; FCTX.camZ = camZ;
     if (lastH >= 0 && Math.abs((h - lastH + 36) % 24 - 12) > 0.75) placeFolk(); lastH = h;   // a night slept, a time skip
-    DAY.frame(dt);
+    if (toPlace === 0) DAY.frame(1); else DAY.frame(dt);
+    if (toPlace >= 0) { placeOne(folk[toPlace], h); if (++toPlace >= folk.length) toPlace = -1; }
     for (const k in L.doors) { const D = L.doors[k]; D.want = false; D.inside = 0; D.lit = false; }
     for (const F of folk) {
       if (!F.on) continue;
@@ -1059,7 +1063,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const HD = doorNow(F);
       // in the evening: how long does the walk home take from here? (checked each second, whatever they are doing) Set off that long before bedtime
       if (F.st === 'out' && h >= F.d.bed - 4 && h < 24 && (F.leadT -= dt) <= 0) {
-        F.leadT = 1; const keep = F.path.slice(); routeDoor(F, homeDoor(F)); F.lead = pathLen(F) / 1.3 * HOURS_PER_S + 0.04; F.path.length = 0; F.path.push(...keep);
+        F.leadT = 1; const keep = F.path.slice(); measuring = true; routeDoor(F, homeDoor(F)); measuring = false; F.lead = pathLen(F) / 1.3 * HOURS_PER_S + 0.04; F.path.length = 0; F.path.push(...keep);
       }
       if (F.st === 'out' && F.path.length && (bed || blow) && !F.path[0].tight) { goIn(F, bed && !blow ? homeDoor(F) : DAY.stormDoor(F, homeDoor(F))); }   // time to go home, or a storm: drop whatever they were doing
       // ---- indoors: wait for the morning, then the door opens and out they come

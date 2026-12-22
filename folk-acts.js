@@ -275,7 +275,7 @@ export const ACTS = {
     const c = (u * 0.42 + p.seed * 0.3) % 1, up = sstep(c < 0.3 ? c / 0.3 : c < 0.45 ? 1 : 1 - (c - 0.45) / 0.3);   // the spoon to the mouth, held there, down again
     P[KI.chX] = 0.2; P[KI.nkX] = 0.24 - 0.12 * up;
     P[KI.aLx] = -0.6; P[KI.eL] = -1.4; P[KI.aLz] = -0.08; P[KI.gL] = 0.7;                       // the bowl in the left hand, over the lap
-    P[KI.aRx] = -0.6 - 0.45 * up; P[KI.eR] = -1.3 - 0.75 * up; P[KI.aRz] = 0.05 + 0.2 * up; P[KI.gR] = 0.9;
+    P[KI.aRx] = -0.6 - 0.8 * up; P[KI.eR] = -1.3 - 0.8 * up; P[KI.aRz] = 0.05 + 0.2 * up; P[KI.gR] = 0.9;
   } },
   wave: { mask: 'upper', props: [], pose(P, u, p) {
     const k = Math.sin(u * 8.5);
@@ -291,7 +291,7 @@ export const ACTS = {
   clap: { mask: 'upper', props: [], pose(P, u, p) {
     const k = Math.abs(Math.sin(u * 8 + p.seed));
     P[KI.chX] = 0.02; P[KI.nkX] = -0.04 + 0.04 * Math.sin(u * 2.1);
-    P[KI.aLx] = P[KI.aRx] = -0.85; P[KI.eL] = P[KI.eR] = -1.15; P[KI.aLz] = 0.02 + 0.26 * k; P[KI.aRz] = -0.02 - 0.26 * k; P[KI.aLy] = -0.35; P[KI.aRy] = 0.35;
+    P[KI.aLx] = P[KI.aRx] = -0.85; P[KI.eL] = P[KI.eR] = -1.15; P[KI.aLz] = 0.02 + 0.3 * k; P[KI.aRz] = -0.02 - 0.3 * k; P[KI.aLy] = -0.42 + 0.45 * k; P[KI.aRy] = 0.42 - 0.45 * k;
   } },
   cheer: { mask: 'upper', props: [], pose(P, u, p) {
     const k = 0.5 + 0.5 * Math.sin(u * 6 + p.seed);

@@ -36,6 +36,7 @@ function build(S, day, h) {
   const L = S.T.computeLayout(), q = L.spots.quayRoot;
   S.player.position.set(L.centre.x + 200, 0, L.centre.z + 200); S.camera.position.set(L.centre.x + 200, 30, L.centre.z + 200);
   for (let n = 0; !S.T.built && n < 4000; n++) { frameBudget.begin(20); S.T.update(1 / 60); }
+  for (let i = 0; i < 16; i++) S.T.update(1 / 60);   // the people are placed one a frame
   void q; return L;
 }
 const step = (S, dt = DT) => { S.t += dt; S.g.time += dt; if (S.g.time >= DAY_SECONDS) { S.g.time -= DAY_SECONDS; S.g.day++; } S.T.update(dt, S.t); };

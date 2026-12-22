@@ -73,11 +73,11 @@ export function clearSpot(T, x, z, { r = 4.5, seed = 0, gap = 1.05, away = null,
       let s = rr;
       if (s >= bs || !clearAt(T, px, pz, gap)) continue;
       if (away && Math.hypot(px - away.x, pz - away.z) < awayR) continue;
-      const y = T.ground(px, pz); if (y < 0.75 || Math.abs(y - y0) > 0.25 + rr * 0.45) continue;
       const d = netDist(T, px, pz); if (d < street) s += (street - d) * 1.6;
       if (s >= bs) continue;
       const q = nodeNear(T, px, pz);
       if (q) { if (!legFree(T, q.x, q.z, px, pz)) continue; if (!propFree(T, q.x, q.z, px, pz)) { s += 3; if (s >= bs) continue; } }   // a straight walk in from the street, if there is one
+      const y = T.ground(px, pz); if (y < 0.75 || Math.abs(y - y0) > 0.25 + rr * 0.45) continue;
       bs = s; bx = px; bz = pz;
     }
   }
@@ -100,9 +100,14 @@ function propFree(T, ax, az, bx, bz, m = 0.29) {
   for (const o of T.obstacles) { const u = clamp(((o.x - ax) * dx + (o.z - az) * dz) / L2, 0, 1); if (Math.hypot(ax + dx * u - o.x, az + dz * u - o.z) < o.r + m) return false; }
   return true;
 }
+const NEAR = { obstacles: [], boxes: [], ground: null };
 /** The point to the side that makes the shortest clear way from a to b, or null. even: over even, dry ground only (off the streets). */
-function around(T, x, z, bx, bz, even) {
+function around(T0, x, z, bx, bz, even) {
   const dx = bx - x, dz = bz - z, L = Math.hypot(dx, dz) || 1; let best = null, bl = Infinity;
+  const mx = (x + bx) / 2, mz = (z + bz) / 2, R = L / 2 + 5.5, T = NEAR;     // only what stands near this leg
+  T.ground = T0.ground; T.obstacles.length = T.boxes.length = 0;
+  for (const o of T0.obstacles) if (Math.abs(o.x - mx) < R + o.r && Math.abs(o.z - mz) < R + o.r) T.obstacles.push(o);
+  for (const b of T0.boxes) { const r = R + Math.hypot(b.hw, b.hd); if (Math.abs(b.x - mx) < r && Math.abs(b.z - mz) < r) T.boxes.push(b); }
   for (let u = 0.2; u < 0.9; u += 0.15) for (let k = 1; k <= 8; k++) for (let sd = -1; sd <= 1; sd += 2) {
     const o = k * 0.6 * sd, qx = x + dx * u - dz / L * o, qz = z + dz * u + dx / L * o, l = Math.hypot(qx - x, qz - z) + Math.hypot(bx - qx, bz - qz);
     if (l >= bl) continue;
@@ -134,9 +139,10 @@ export function roundProps(T, path, x, z) {
 /** A short straight walk over even, dry ground with nothing in the way. */
 function direct(T, ax, az, bx, bz) {
   const L = Math.hypot(bx - ax, bz - az); if (L > 26) return false;
+  if (!propFree(T, ax, az, bx, bz) || !legFree(T, ax, az, bx, bz)) return false;     // (the ground is the dear part: last)
   const y0 = T.ground(ax, az), y1 = T.ground(bx, bz), n = Math.ceil(L); if (Math.abs(y1 - y0) > 0.4 + L * 0.2) return false;
   for (let i = 1; i < n; i++) { const y = T.ground(ax + (bx - ax) * i / n, az + (bz - az) * i / n); if (y < 0.75 || Math.abs(y - y0 - (y1 - y0) * i / n) > 0.35) return false; }
-  return propFree(T, ax, az, bx, bz) && legFree(T, ax, az, bx, bz);
+  return true;
 }
 function netDist(T, x, z) {
   let m = Infinity;
@@ -152,7 +158,10 @@ function netDist(T, x, z) {
  *  route(F, s): walk there by the streets (town.js routeTo) }. */
 export function createDay({ state, player, boat, get, FA, folk, ground, town, route }) {
   const D = { storm: false, stormT: 0, calmT: 999, rain: 0 };
-  const T = { obstacles: [], boxes: [], keep: [], taken: [], nodes: [], adj: [], ground };
+  const T = { obstacles: [], boxes: [], keep: [], taken: [], nodes: [], adj: [], ground: null };
+  // heights for planning a walk, remembered on a 0.25 m grid: the island's height field is dear, and the town does not move
+  const heights = new Map();
+  T.ground = (x, z) => { const a = Math.round(x * 4), b = Math.round(z * 4), k = a * 65536 + b; let y = heights.get(k); if (y === undefined) { if (heights.size > 30000) heights.clear(); heights.set(k, y = ground(a / 4, b / 4)); } return y; };
   const order = folk.map((F) => F);     // the order they come out in after a storm
   let of = null, first = true;
   // one stir at a time: something to look at, for those near it
@@ -163,14 +172,14 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
 
   /** The town's props and walls, once each time it is built. */
   function built() {
-    const { L, built: P } = town(); if (!P || of === P) return; of = P;
+    const { L, built: P } = town(); if (!P || of === P) return; of = P; heights.clear();
     T.obstacles = P.obstacles; T.boxes = P.boxes; T.nodes = L.net.nodes; T.adj = L.net.adj;
     T.keep.length = 0; for (const u of [L.boardAt, L.spots.chandlery, L.look && L.look.tel]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.95 });
     if (L.spots.tavern) T.keep.push({ x: L.spots.tavern.x, z: L.spots.tavern.z, r: 1.5 });   // the tavern's step, where the door is used
     for (const k in L.doors) T.keep.push({ x: L.doors[k].fx, z: L.doors[k].fz, r: 0.9 });     // and every other doorstep
     const Q = L.quay, M = Q.moor, bx = clamp(M.x, Q.x0, Q.x1), bz = clamp(M.z, Q.z0, Q.z1);   // the quay's edge at the berth: where you step ashore
     T.keep.push({ x: bx, z: bz, r: 1.7 });
-    const o = { x: bx + (Q.root.x - Q.end.x) / Q.len * 2.6, z: bz + (Q.root.z - Q.end.z) / Q.len * 2.6 };
+    const cx = clamp(M.x, Q.x0 + 1, Q.x1 - 1), cz = clamp(M.z, Q.z0 + 1, Q.z1 - 1), o = { x: cx + (Q.root.x - Q.end.x) / Q.len * 2.4, z: cz + (Q.root.z - Q.end.z) / Q.len * 2.4 };   // the bollard: a step back from the edge, toward the shore
     FA.readySeats?.(P.benches, (v) => !inWall(T, v.x, v.z, 0.12));
     T.taken.length = 0; bollard = clearSpot(T, o.x, o.z, { r: 3, street: 0 });
     first = true;
