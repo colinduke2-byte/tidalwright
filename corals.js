@@ -988,6 +988,18 @@ function* buildSiteGen(site, ctx) {
   const P0 = ROCKS[type] ?? ROCKS.patch, L = lib(), meshes = []; let rockTris = 0;
   const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry('plain'), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); for (let q = i; q < Math.min(i + 8, rocks.domes.length); q += 2) { rocks.mesh(b, P0, q, q + 2); yield 8; } flush(b, 'coral-rock'); }
+  if (type === 'barrier') {   // the crest grew together: rubble and old coral lie wedged between its heads (never over their tops, and no way through before), so that it is one broken wall and not a row of pipes
+    const b = new GB(site.seed + 77), q = mulberry(site.seed + 78), cr = rocks.domes.filter((d) => d.crest), tc = new THREE.Color();
+    for (let i = 0; i + 1 < cr.length; i++) {
+      const A = cr[i], B = cr[i + 1]; if (Math.hypot(A.x - B.x, A.z - B.z) > 6) continue;
+      for (let k = 0; k < 2; k++) {
+        const f = 0.42 + q() * 0.16, out = (k ? 0.7 + q() * 0.7 : -0.2 + q() * 0.5), x = mix(A.x, B.x, f) + nx * out, z = mix(A.z, B.z, f) + nz * out, g = ground(x, z), h = Math.min(top(A.x, A.z), top(B.x, B.z)) - g, w = 0.8 + q() * 0.5;
+        const y = g + h * (k ? 0.12 + q() * 0.12 : 0.42 + q() * 0.14), sy = h * (k ? 0.26 : 0.36);
+        b.add(blobGeo(1, 0.3, i * 3.7 + k), mat(x, y, z, (q() - 0.5) * 0.5, q() * TAU, (q() - 0.5) * 0.5, w, sy, w), (v) => tc.copy(P0.rock[(i + k) % P0.rock.length]).multiplyScalar(0.72 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(P0.turf, sm(y, y + sy, v.y) * 0.35));
+      }
+    }
+    flush(b, 'coral-rock-blobs'); yield 8;
+  }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
     let q = 0; for (const o of blobs) { b.add(blobGeo(Math.max(o.sx, o.sz) > 1.3 ? 2 : 1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
@@ -1076,7 +1088,7 @@ const DRESS_THEME = {   // reef.js site themes -> what this reef gets more of
   home: { lettuce: 1.2, star: 1.4, pillar: 0.6, zoanthid: 1.2, coralline: 1.2, plate: 0.6, vase: 0.4, whip: 1.2, rope: 0.6, carpet: 0.3 },
 };
 function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k = 1 }) {
-  const rng = mulberry(seed), r = () => rng(), R = reefRecipe('patch', seed), items = {}, big = [], ownAnchors = { anemones: [] };
+  const rng = mulberry(seed), r = () => rng(), R = { ...reefRecipe('patch', seed), pal: reefScheme(x, z).pal }, items = {}, big = [], ownAnchors = { anemones: [] };
   const bleach = [];
   const heads = anchors?.heads ?? [];
   if (heads.length > 3 && r() < bleachChance) { const h = heads[heads.length - 1 - ((r() * Math.min(4, heads.length - 1)) | 0)]; bleach.push({ x: h.x, z: h.z, r: Math.min(5, h.r + 1.5) }); }

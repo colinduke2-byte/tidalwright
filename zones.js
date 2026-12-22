@@ -428,18 +428,19 @@ function kelpGeo(seed, stipes, blades, lod) {
   }
   return b.geometry();
 }
+// Turtle grass: straps as wide at the shoulder as at the foot, lying over together, pale where they leave the sand, brown and worn at the tip.
 function seagrassGeo(seed, blades, segs) {
-  const b = new Mesher(seed), r = b.rng, dark = C('#2f7a44').multiplyScalar(1.15), light = C('#9ad870').multiplyScalar(1.2), tc = new THREE.Color();
+  const b = new Mesher(seed), r = b.rng, foot = C('#6f9a58').multiplyScalar(1.05), mid = C('#4a8a48').multiplyScalar(1.15), top = C('#8aa84c').multiplyScalar(1.15), tip = C('#9a7a48').multiplyScalar(1.1), tc = new THREE.Color(), lean = r() * TAU;
   for (let i = 0; i < blades; i++) {
-    const a = r() * TAU, d = r() * 0.25, yaw = r() * TAU, h = 0.4 + r() * 0.5, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5;
-    const sx = Math.cos(yaw) * 0.04, sz = -Math.sin(yaw) * 0.04, bx = Math.sin(a) * d, bz = Math.cos(a) * d;
-    let px = bx, py = 0, pz = bz, pw = 1;
+    const a = i / blades * TAU + r(), d = 0.05 + r() * 0.2, yaw = lean + (r() - 0.5) * 1.6, h = 0.42 + r() * 0.5, over = 0.18 + r() * 0.34, hw = blades > 4 ? 0.022 : 0.036;
+    const ux = Math.sin(yaw), uz = Math.cos(yaw), face = yaw + (r() - 0.5) * 1.4, sx = Math.cos(face) * hw, sz = -Math.sin(face) * hw, bx = Math.sin(a) * d, bz = Math.cos(a) * d;
+    let px = bx, py = -0.02, pz = bz;
     for (let j = 1; j <= segs; j++) {
-      const s = j / segs, nx = bx + lx * s * s, ny = s * h, nz = bz + lz * s * s, w = 1 - s * 0.8;
-      tc.copy(dark).lerp(light, s);
-      b.tri(px - sx * pw, py, pz - sz * pw, nx - sx * w, ny, nz - sz * w, nx + sx * w, ny, nz + sz * w, tc);
-      b.tri(px - sx * pw, py, pz - sz * pw, nx + sx * w, ny, nz + sz * w, px + sx * pw, py, pz + sz * pw, tc);
-      px = nx; py = ny; pz = nz; pw = w;
+      const s = j / segs, o = over * s * s, nx = bx + ux * o, ny = h * (s - 0.22 * s * s * (over / 0.5)), nz = bz + uz * o, m = (j - 0.5) / segs;
+      tc.copy(foot).lerp(mid, clamp(m * 3.2, 0, 1)).lerp(top, clamp(m * 1.6 - 0.6, 0, 1)); if (j === segs) tc.lerp(tip, 0.25 + 0.4 * r());
+      b.tri(px - sx, py, pz - sz, nx - sx * (j === segs ? 0.5 : 1), ny, nz - sz * (j === segs ? 0.5 : 1), j === segs ? nx + sx * 0.5 : nx + sx, ny, j === segs ? nz + sz * 0.5 : nz + sz, tc);
+      b.tri(px - sx, py, pz - sz, nx + sx * (j === segs ? 0.5 : 1), ny, nz + sz * (j === segs ? 0.5 : 1), px + sx, py, pz + sz, tc);
+      px = nx; py = ny; pz = nz;
     }
   }
   return b.geometry();
@@ -630,6 +631,43 @@ function sbox(b, H, x, y, z, sx, sy, sz, col) {
 // the gun deck and the hold, gun ports let thin light in, and the stern has broken away above the waterline aft of the
 // great cabin, so its window wall looks out to open water. GALLEON_PORTS: shell cells (i) of the gun ports, both sides.
 export const GALLEON = { D: 6.4, gunDeck: 2.9, holdFloor: 1.2, portJ: 4, ports: [9, 11, 13, 19, 21, 23, 25], sternCut: -0.885 };
+// What made her a galleon and not a hull with boxes on it: the frames, wales and mouldings of the stern castle, its window bars, the broken
+// taffrail with its arched crest, brackets under the overhang, the beams that carry the forecastle, timber heads along the rail. Only trim on what already
+// stands: nothing here is in H.solids (no more to bump into than before).
+function galleonTrim(b, H) {
+  const q = mulberry(4417), zs = -H.L * 0.5, bx = (x, y, z, sx, sy, sz, col, rx = 0, ry = 0, rz = 0) => b.add(unitBox, mat(x, y, z, rx, ry, rz, sx, sy, sz), col);
+  const bar = (p0, p1, w, col) => { const d = new V3().subVectors(p1, p0), l = d.length(), m = p0.clone().addScaledVector(d, 0.5); b.add(unitBox, mat(m.x, m.y, m.z, -Math.asin(clamp(d.y / l, -1, 1)), Math.atan2(d.x, d.z), 0, w, w, l), col); };
+  for (let lv = 0; lv < 2; lv++) {
+    const y0 = sheerY(H, -0.75) + lv * 1.6, z0 = zs + 2.4 + lv * 0.6, len = 4.6 - lv * 1.5, w = hullW(H, -0.8, 0.95) * (0.95 - lv * 0.1), yt = y0 + 1.6;
+    for (const s of [-1, 1]) {
+      for (let k = 0; k <= 3; k++) bx(s * (w + 0.1), y0 + 0.76, z0 + 0.1 + k * (len - 0.2) / 3, 0.14, 1.74, 0.2, WOOD_D, 0, 0, s * 0.03);                                          // frames
+      for (const [f, t] of [[0.06, 0.16], [0.42, 0.1], [0.97, 0.2]]) bx(s * (w + 0.13), y0 + 1.6 * f, z0 + len * 0.5, 0.12, t, len + 0.3, f > 0.9 ? WOOD_L : WOOD_D);              // wales
+      for (let k = 0; k < 2 - lv; k++) { const z = z0 + len * (0.32 + k * 0.36); bx(s * (w + 0.1), y0 + 1.05, z, 0.03, 0.5, 0.5, DARK); for (const o of [-0.3, 0.3]) bx(s * (w + 0.12), y0 + 1.05, z + o, 0.08, 0.66, 0.08, WOOD_L); bx(s * (w + 0.13), y0 + 0.74, z, 0.12, 0.08, 0.72, WOOD_L); bx(s * (w + 0.12), y0 + 1.05, z, 0.04, 0.5, 0.04, WOOD_L); }   // side lights
+      bar(new V3(s * w * 0.96, y0 + 0.1, z0 - 0.02), new V3(s * w * 0.86, y0 - 0.95, z0 + 0.75), 0.17, WOOD_D);                                                                    // brackets under the overhang
+      // the taffrail along the side: posts, some gone, and a rail that has dropped where they went
+      let last = null;
+      for (let k = 0; k <= 5; k++) { if (q() < 0.28) { last = null; continue; } const z = z0 + 0.1 + k * (len - 0.2) / 5, hh = 0.42 + q() * 0.25, top = new V3(s * w * 0.99, yt + hh, z); bx(s * w * 0.99, yt + hh * 0.5, z, 0.1, hh, 0.1, WOOD_D, (q() - 0.5) * 0.2, 0, (q() - 0.5) * 0.24); if (last) bar(last, top, 0.1, WOOD); last = top; }
+    }
+    // the stern lights: bars, sills and a carved band over and under them
+    for (let k = 0; k < 4; k++) { const x = -w * 0.75 + k * w * 0.5; bx(x, y0 + 0.9, z0 - 0.1, 0.04, 0.56, 0.04, WOOD_L); bx(x, y0 + 0.93, z0 - 0.1, 0.42, 0.04, 0.04, WOOD_L); bx(x, y0 + 0.58, z0 - 0.12, 0.56, 0.09, 0.16, WOOD_L); for (const o of [-0.25, 0.25]) bx(x + o, y0 + 0.9, z0 - 0.1, 0.08, 0.66, 0.1, WOOD_D); }
+    for (const [y, t] of [[0.2, 0.2], [1.38, 0.18]]) bx(0, y0 + y, z0 - 0.06, w * 2.1, t, 0.16, y > 1 ? WOOD_L : WOOD_D);
+    // the deck over it ends in broken planks
+    for (let k = 0; k < 9; k++) { const x = -w + (k + 0.5) * w * 2 / 9, l = 0.15 + q() * 0.75; bx(x, yt + 0.04 - l * 0.06, z0 + len + l * 0.45, w * 0.19, 0.07, l, q() < 0.5 ? WOOD : WOOD_L, 0.05 + q() * 0.22, (q() - 0.5) * 0.12, 0); }
+    if (lv) {   // the arched crest over the stern, a piece gone from it, and the lantern's iron
+      const pts = []; for (let k = 0; k <= 8; k++) { const u = k / 8 * 2 - 1; pts.push(new V3(u * w * 1.02, yt + 0.12 + 0.85 * Math.cos(u * 1.35), z0 + 0.02)); }
+      for (let k = 0; k < 8; k++) if (k !== 5) { bar(pts[k], pts[k + 1], 0.2, WOOD_L); const a = pts[k], c = pts[k + 1], m = (a.y + c.y) / 2; bx((a.x + c.x) / 2, (yt + m) / 2, z0 + 0.05, w * 0.235, m - yt, 0.08, k % 2 ? WOOD : WOOD_D); }
+      b.add(tubeGeo([new V3(-w * 0.3, yt + 0.8, z0), new V3(-w * 0.3, yt + 1.35, z0 - 0.3), new V3(-w * 0.3, yt + 1.5, z0 - 0.62)], [0.05, 0.045, 0.04], 5), null, IRON); b.add(CYL8, mat(-w * 0.3, yt + 1.02, z0 - 0.66, 0, 0, 0, 0.17, 0.42, 0.17), BRASS);
+    }
+  }
+  // the forecastle: the posts and beams that carry its deck, planks sprung from its edge, a broken rail
+  const yf = sheerY(H, 0.8) + 0.5, zf = H.L * 0.38, wf = hullW(H, 0.75, 0.95) * 0.95;
+  for (let k = 0; k < 4; k++) { const z = zf - 1.6 + k * 1.05; bx(0, yf - 0.16, z, wf * 1.96, 0.2, 0.18, WOOD_D); }
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 4; k++) { const z = zf - 1.6 + k * 1.05, xw = Math.min(wf * 0.95, hullW(H, z / (H.L * 0.5), 0.8) * 0.96), yb = 0.72 * sheerY(H, z / (H.L * 0.5)); bar(new V3(s * xw, yb, z), new V3(s * wf * 0.93, yf - 0.05, z), 0.17, WOOD_D); }
+    let last = null; for (let k = 0; k <= 4; k++) { if (q() < 0.3) { last = null; continue; } const z = zf - 1.65 + k * 0.82, hh = 0.4 + q() * 0.3, t = new V3(s * wf * 0.97, yf + hh, z); bx(s * wf * 0.97, yf + hh * 0.5, z, 0.11, hh, 0.11, WOOD_D, (q() - 0.5) * 0.24, 0, (q() - 0.5) * 0.2); if (last) bar(last, t, 0.1, WOOD); last = t; }
+  }
+  for (let k = 0; k < 8; k++) { const l = 0.2 + q() * 0.8; bx(-wf + (k + 0.5) * wf / 4, yf + 0.03 - l * 0.05, zf - 1.75 - l * 0.45, wf * 0.22, 0.07, l, q() < 0.5 ? WOOD : WOOD_L, -0.05 - q() * 0.2, (q() - 0.5) * 0.12, 0); }
+}
 function* buildGalleon(b, W, cols) {
   const H = { L: 30, B: 8.5, D: GALLEON.D, bowP: 2.2, sternP: 5, transom: 0.75, bilge: 0.42, tumble: 0.1, sheer: 0.6, sternRise: 2.0, bowRise: 1.4 };
   const r = b.rng, plankCol = (zn, yn, j) => (j % 2 ? WOOD : WOOD_L);
@@ -676,6 +714,7 @@ function* buildGalleon(b, W, cols) {
   { const x = 4.5, z = 1.5; b.add(unitBox, mat(x, 0.3, z, 0, 0.4, 0, 1.0, 0.6, 0.7), C('#8a5a3a').multiplyScalar(1.3));
     for (let k = 0; k < 9; k++) b.add(new THREE.IcosahedronGeometry(0.1, 0), mat(x + (r() - 0.5) * 0.7, 0.65 + r() * 0.1, z + (r() - 0.5) * 0.5), BRASS); }
   debris(b, r, 17, 85, [WOOD, WOOD_D, WOOD_L]);
+  yield; galleonTrim(b, H);
   return H;
 }
 function* buildSchooner(b, W, cols, depth) {

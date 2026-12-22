@@ -181,14 +181,14 @@ const ROCK_FRAG = (wet) => `#include <normal_fragment_maps>
       vec3 c = diffuseColor.rgb;
       c *= (1.0 - 0.38 * side * (1.0 - led)) * (1.0 - 0.45 * cr) * (0.78 + 0.44 * s.a) * (0.9 + 0.2 * s.b);
       // the patches: bands of one wandering height, moved by a second, so that neighbours differ and every edge is ragged
-      float q = b.a + (b.r - 0.5) * 0.16 + (s.a - 0.5) * 0.22, e2 = b.b * 0.6 + b.g * 0.4 + (s.a - 0.5) * 0.3, tone = 0.72 + 0.4 * s.a + 0.16 * s.b;
-      float p1 = smoothstep(0.49, 0.56, q) * (0.4 + 0.6 * side), p3 = smoothstep(0.51, 0.43, q) * (1.0 - 0.6 * side);
-      float p2 = smoothstep(0.60, 0.635, q) * (1.0 - 0.45 * side), p4 = smoothstep(0.60, 0.63, e2) * smoothstep(0.30, 0.42, q) * smoothstep(0.62, 0.54, q), p5 = smoothstep(0.335, 0.30, q);
+      float q = b.a + (b.r - 0.5) * 0.16 + (s.a - 0.5) * 0.30 + (s.b - 0.5) * 0.10, e2 = b.b * 0.6 + b.g * 0.4 + (s.a - 0.5) * 0.3, tone = 0.72 + 0.4 * s.a + 0.16 * s.b;
+      float p1 = smoothstep(0.46, 0.59, q) * (0.4 + 0.6 * side), p3 = smoothstep(0.53, 0.41, q) * (1.0 - 0.6 * side);
+      float p2 = smoothstep(0.585, 0.65, q) * (1.0 - 0.45 * side), p4 = smoothstep(0.59, 0.66, e2) * smoothstep(0.30, 0.42, q) * smoothstep(0.62, 0.54, q), p5 = smoothstep(0.35, 0.29, q);
       float ply = smoothstep(0.3, 0.8, s.g), lum = 0.35 + 1.9 * dot(c, vec3(0.3, 0.55, 0.15)) / tone;   // (a crust takes the light and dark of the rock it lies on)
       c = mix(c, uReefC[0] * tone * lum, p1 * 0.52 * foot);
       c = mix(c, uReefC[2] * tone * lum * (0.75 + 0.5 * s.b), p3 * 0.6 * foot);
-      c = mix(c, uReefC[1] * mix(1.0, 0.62 + 0.66 * ply, coN1) * (0.8 + 0.4 * s.a), p2 * 0.8 * foot);
-      c = mix(c, uReefC[3] * tone, p4 * 0.72 * foot);
+      c = mix(c, uReefC[1] * mix(1.0, 0.84 + 0.28 * ply, coN1) * (0.8 + 0.4 * s.a), p2 * 0.8 * foot);
+      c = mix(c, uReefC[3] * tone * (0.8 + 0.4 * s.b), p4 * 0.6 * foot);
       c = mix(c, uReefC[4] * tone * lum, p5 * 0.6 * foot);
       h += p1 * 0.014 + p2 * (0.045 + 0.016 * ply) + p3 * s.b * 0.02 + p4 * 0.028 + p5 * 0.02;
       c *= 1.0 - 0.3 * coN1 * (p2 * (1.0 - p2) + p4 * (1.0 - p4) + p5 * (1.0 - p5)) * 4.0;   // a thin shadow where one grows over another
