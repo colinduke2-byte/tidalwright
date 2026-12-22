@@ -375,13 +375,15 @@ function* buildTrail(K, D) {
 
 /** Take the plants out of the path's corridor: ground cover, shrubs, small rocks and stones (trees with a collider were routed round). */
 function clearCorridor(K, T) {
+  const gone = T.footpath && K.I.kind !== 'home' ? new Set() : null;   // the worked land's footpaths: the colliders of what is taken out go too (nothing unseen to walk into)
   for (const [key, l] of K.sc.items) {
     const f = S.footOf(key); if (f.kind === 'tree' && key !== 'pneumato') continue;
     if (f.kind === 'rock' && f.r > 1.2) continue;
     const keep = [];
-    for (let i = 0; i < l.length; i += 13) { const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) continue; for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
+    for (let i = 0; i < l.length; i += 13) { const x = l[i], z = l[i + 2], r = (f.r || 0.3) * l[i + 4]; if (distToTrail(T, x, z) < TRAIL.clear + r * 0.6) { if (gone) gone.add(x.toFixed(2) + ',' + z.toFixed(2)); continue; } for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
     if (keep.length !== l.length) { l.length = 0; for (const v of keep) l.push(v); }
   }
+  if (gone && gone.size) K.obstacles = K.obstacles.filter((o) => !gone.has(o.x.toFixed(2) + ',' + o.z.toFixed(2)));
 }
 /** The trodden band: three rows of vertices across the path, laid on the ground, a little darker at the edges, its own surface colour. */
 function trodden(K, T, surface, rng) {

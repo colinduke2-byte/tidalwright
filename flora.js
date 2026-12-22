@@ -33,7 +33,8 @@ const OCT = new THREE.OctahedronGeometry(1, 0);   // 8 faces: fruit, flowers and
 /**
  * Per island: which layers, how many, and where. Each layer: key, n (target count; scaled by FLORA_K), band [lo, hi] ground height (m),
  * slope (max), where: a test name in WHERE, size [min, max], tree: true (adds a trunk collider of r m), sea: 0..1 how much it thickens
- * toward the sea-facing rim (veg-kit seaBias), clump (scatterLand clumping), grove: metres between groves.
+ * toward the sea-facing rim (veg-kit seaBias), clump (scatterLand clumping), grove: metres between groves,
+ * close: true (a summit layer: look for places round the summit only, not over the whole island's box, so a few plants do find it).
  */
 export const LAYERS = {
   home: [   // Driftwood Key: the beach strand (keyplan.js): sea grape behind the beach, naupaka seaward of it, morning glory runners on the sand
@@ -59,8 +60,8 @@ export const LAYERS = {
   volcano: [   // Emberpeak: the rain forest in layers on the wet slopes below the treeline
     // (the two trees reach down to the level shelves by the sea and stand in many small groves: they close round the gardens of
     // land-emberpeak.js, which read as clearings from the water)
-    { key: 'canopy', n: 215, band: [5, 70], slope: 0.6, size: [0.7, 1.2], tree: 0.55, where: 'forest', clump: 0.4, grove: 30, sea: 0.8 },
-    { key: 'bayrum', n: 190, band: [4.5, 60], slope: 0.6, size: [0.75, 1.15], tree: 0.3, where: 'forest', clump: 0.4, grove: 20, sea: 0.8 },
+    { key: 'canopy', n: 165, band: [5, 70], slope: 0.6, size: [0.7, 1.2], tree: 0.55, where: 'forest', clump: 0.4, grove: 30, sea: 0.8 },
+    { key: 'bayrum', n: 110, band: [4.5, 60], slope: 0.6, size: [0.75, 1.15], tree: 0.3, where: 'forest', clump: 0.4, grove: 20, sea: 0.8 },
     { key: 'treefern', n: 150, band: [22, 95], slope: 0.7, size: [0.75, 1.25], tree: 0.18, where: 'damp' },
     { key: 'heliconia', n: 190, band: [5, 70], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
   ],
@@ -129,9 +130,9 @@ export const LAYERS = {
 LAYERS.whalebone.push(
   { key: 'dunegrass', n: 220, band: [2.5, 30], slope: 0.4, size: [0.8, 1.4], where: 'inland', clump: 0.85, grove: 26 },   // marram clumps on the old dunes
   { feature: 'pond', n: 1, band: [3, 25], r: 3.5 },
-  { key: 'windtree', n: 1, band: [10, 200], slope: 0.6, size: [1.1, 1.3], tree: 0.45, where: 'summit', r: 28, ry: 'lee' },   // a lone wind-cut tree at the top
-  { key: 'dryscrub', n: 8, band: [10, 200], slope: 0.7, size: [0.6, 1.0], where: 'summit', r: 30 },
-  { key: 'flowers', n: 12, band: [10, 200], slope: 0.6, size: [0.7, 1.1], where: 'summit', r: 18 },
+  { key: 'windtree', n: 1, band: [10, 200], slope: 0.6, size: [1.1, 1.3], tree: 0.45, where: 'summit', r: 28, ry: 'lee', close: true },   // a lone wind-cut tree at the top
+  { key: 'dryscrub', n: 8, band: [10, 200], slope: 0.7, size: [0.6, 1.0], where: 'summit', r: 30, close: true },
+  { key: 'flowers', n: 12, band: [10, 200], slope: 0.6, size: [0.7, 1.1], where: 'summit', r: 18, close: true },
 );
 LAYERS.volcano.push(   // the crater rim: pioneer fern and tussock in the ash where the wind brings the spray (not inside the crater)
   { key: 'fern', n: 40, band: [100, 200], slope: 0.7, size: [0.6, 1.0], where: 'rim', clump: 0.8 },
@@ -579,7 +580,7 @@ function* dress(K) {
     };
     const opts = { clump: L.clump, clumpR: L.grove ? L.grove * 0.5 : undefined, bias: L.sea ? (x, z) => 0.35 + L.sea * 0.65 * seaward(K, x, z) : undefined, under: !!L.tree };
     if (L.pick) yield* scatterPick(K, rng, PICK[L.pick], L, n, Math.max(3000, n * 40), test, opts, ctx);
-    else yield* S.scatterLand(K.sc, rng, box, n, Math.max(4000, n * 60), H, test, K.pace, opts);
+    else yield* S.scatterLand(K.sc, rng, L.close && ctx.summit ? { x0: ctx.summit.x - L.r, x1: ctx.summit.x + L.r, z0: ctx.summit.z - L.r, z1: ctx.summit.z + L.r } : box, n, Math.max(4000, n * 60), H, test, K.pace, opts);
     if (L.key === 'blackmangrove') ctx.black = placed;
     if (L.key === 'manchineel') manchineelPosts(K, placed, keepClear);
     yield 'flora-' + L.key;

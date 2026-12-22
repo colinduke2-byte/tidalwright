@@ -562,10 +562,10 @@ export function landPaint(plan) {
 
 // ───────────────────────── building the land ─────────────────────────
 /** Take the island's own scatter (and the colliders of its trees and rocks) off the plots. */
-function clearPlots(K, plan, paths) {
-  const gone = [], hit = (x, z, r) => inLand(plan, x, z, r) || paths.some((T) => distToTrail(T, x, z) < TRAIL.hw + 0.4 + r);
+function* clearPlots(K, plan, paths) {
+  const gone = [], R = TRAIL.hw + 0.7, onPath = (T, x, z) => x > T.x0 - 2 && x < T.x1 + 2 && z > T.z0 - 2 && z < T.z1 + 2 && distToTrail(T, x, z) < R, hit = (x, z, r) => inLand(plan, x, z, r) || paths.some((T) => onPath(T, x, z));
   for (const [, l] of K.sc.items) {
-    let n = 0; for (let i = 0; i < l.length; i += 13) { if (hit(l[i], l[i + 2], 0.25)) { gone.push(l[i], l[i + 2]); continue; } if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; }
+    let n = 0; for (let i = 0; i < l.length; i += 13) { if ((i & 511) === 0 && K.pace.due()) { yield 'land'; K.pace.resume(); } if (hit(l[i], l[i + 2], 0.25)) { gone.push(l[i], l[i + 2]); continue; } if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; }
     l.length = n;
   }
   if (!gone.length) return;
@@ -676,7 +676,7 @@ export function* landDress(K, trails) {
   const plan = LANDS.get(K.I.id); if (!plan) return null;
   const H = K.H, rng = mulberry((K.I.seed || 1) * 6151 + 19), foot = (trails || []).filter((T) => T.footpath), pal = (plan.stone || ['#d8d4c8', '#c8c2b4', '#e2ded2']).map((c) => C(c)); while (pal.length < 2) pal.push(pal[0]);
   K.landRng = mulberry((K.I.seed || 1) * 733 + 5); K.landPal = pal; K.landPosts = new Set(); K.landWallC = plan.wallVariety ?? planCalls(plan) <= 28;
-  clearPlots(K, plan, foot);
+  yield* clearPlots(K, plan, foot);
   if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   for (const f of plan.fields || []) yield* buildField(K, plan, f, trails || [], rng);
   for (const s of plan.buildings || []) {
