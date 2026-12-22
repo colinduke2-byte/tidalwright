@@ -202,7 +202,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   };
   const cur = anim.cur;   // the blended pose (channel -> value)
   // what animate() tells the animator (see character.js createAnimator), and the same for the seated sailor
-  const AS = { mode: 'walk', speed: 0, vy: 0, yawRate: 0, wade: 0, slope: 0, grounded: true, tool: 'spear', holding: true, charge: 0, throwT: 0, reload: 0,
+  const AS = { mode: 'walk', speed: 0, moveF: 1, moveS: 0, frame: null, vy: 0, yawRate: 0, wade: 0, slope: 0, grounded: true, tool: 'spear', holding: true, charge: 0, throwT: 0, reload: 0,
     rod: 0, rodPower: 0, rodT: 0, rodRun: 0, reel: 0, toolDir: null, transit: null, knocked: 0, strokePh: null,
     stroke: null, glide: 0, duck: 0, gasp: 0, plunge: 0, header: false, airDive: false, gun: null, bed: 0, bedSlope: 0 };
   // a speargun in the hand (AS.gun, see character.js actions): raised to the eye, loading a band, the kick of a shot
@@ -1595,7 +1595,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.knockT > 0) st.knockT = Math.max(0, st.knockT - dt / 1.8);
     AS.mode = m; AS.speed = hs; AS.vy = st.vy; AS.yawRate = st.yawRate; AS.wade = st.wade; AS.slope = st.slope; AS.grounded = st.grounded;
     // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard
-    AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' ? boat.group.matrixWorld : null; AS.indoors = !!player.indoors;
+    AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' ? boat.group.matrixWorld : null;
+    // which way over the ground against the way the body faces: aiming, he steps sideways and back (character.js legPath)
+    { const go = hs > 0.3 && !water, sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), f = go ? (velocity.x * sy + velocity.z * cy) / hs : 1, s = go ? (velocity.x * cy - velocity.z * sy) / hs : 0; AS.moveF += (f - AS.moveF) * damp(14, dt); AS.moveS += (s - AS.moveS) * damp(14, dt); }
+     AS.indoors = !!player.indoors;
     AS.tool = tool; AS.holding = spearSt.state === 'hand'; AS.charge = st.charging ? st.charge : 0; AS.throwT = st.throwT / 0.3;
     AS.reload = tool === 'spear' ? Math.min(1, st.reloadT / RELOAD) : 0; AS.knocked = st.knockT; AS.strokePh = water ? st.ph : null;
     // swimming (agent F): which stroke, gliding, the duck-dive pike, the breath after surfacing, the plunge after a jump in
@@ -1654,13 +1657,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     st.moveBlend = anim.st.mb;
     if (T) return;
     // splashes: a ring per wading step, one where each crawl stroke enters, slow ones while treading water
-    const half = Math.floor(anim.st.ph / Math.PI);
+    const off = water ? 0 : 0.5, half = Math.floor(anim.st.ph / Math.PI - off);   // (on foot: as each foot comes down)
     if (!water) {
-      if (half !== Math.floor(ph0 / Math.PI) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
+      if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
         const gy = world.groundAt(position.x, position.z);
         sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
       }
-      if (half !== Math.floor(ph0 / Math.PI) && st.wade > 0.12 && hs > 0.5) ring(position.x + Math.sin(st.yaw) * 0.3, position.z + Math.cos(st.yaw) * 0.3, t, 0.15, 0.5 + 0.7 * st.wade, 0.7, 0.5);
+      if (half !== Math.floor(ph0 / Math.PI - off) && st.wade > 0.12 && hs > 0.5) ring(position.x + Math.sin(st.yaw) * 0.3, position.z + Math.cos(st.yaw) * 0.3, t, 0.15, 0.5 + 0.7 * st.wade, 0.7, 0.5);
     } else if (m === 'swim' && half !== st.strokeHalf) {
       st.strokeHalf = half;
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
