@@ -35,6 +35,7 @@ import { encodeOutposts, decodeOutposts } from './coophome-rules.js';
 import { tipsOf } from './tips.js';   // discover: which sites you have been near (state.g.tips.outposts)
 import { keeperJetty } from './islands/cays.js';                      // Phase 9: the Cay landing is the keeper's jetty
 import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9: Root landing keeps away from the hidden pools
+import { standNear, clearOf, WALKER } from './home.js';              // where someone can stand among walls: the Key's own check
 import { lightsLayer } from './town-kit.js';                         // the lamps and lit windows as soft points, as the towns and the Key show theirs
 import { SITE_TABLE } from './outposts-sites.js';                    // perf review 2 (P2-07): the sites findSite finds, kept as data
 
@@ -1372,7 +1373,7 @@ export function outpostColliders(P, built, g) {
 // ───────────────────────── The module ─────────────────────────
 export function createOutposts({ scene, world, state, player, boat, market, camera, home = null }) {
   const O = () => { if (!state.g.outposts || state.g.outposts.v !== 1) state.g.outposts = cleanOutposts(state.g.outposts); return state.g.outposts; };
-  state.on('load', () => { state.g.outposts = cleanOutposts(state.g.outposts); moveMats(); rebuildAll(); refreshMap(); });
+  state.on('load', () => { state.g.outposts = cleanOutposts(state.g.outposts); moveMats(); rebuildAll(); refreshMap(); for (const s of sites) s.stood = null; });   // (stood: a save made where a wall stands now)
   const g = (x, z) => world.groundAt(x, z);
   const say = (text) => { if (player && player.say) player.say(text); else state.emit('message', text); };
 
@@ -1382,7 +1383,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     const I = ISLANDS.find((i) => i.id === S.island); if (!I) continue;
     let P = null; try { P = placeSite(g, I, S); } catch (e) { console.warn(`outposts: ${S.id} not placed (${e.message})`); }
     if (!P) { console.info(`outposts: no landing passed the checks on ${I.name}, ${S.name} is left out`); continue; }
-    sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, lights: null, points: null, near: null, far: null, panes: null, key: '', col: null, colKey: null });
+    sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, lights: null, points: null, near: null, far: null, panes: null, key: '', col: null, colKey: null, stood: null });
   }
   const byId = Object.fromEntries(sites.map((s) => [s.id, s]));
   // co-op (coophome.js): a guest sees the host's outposts (hostBuilt), and may sell at their stalls; only the host builds and stores
@@ -1466,6 +1467,33 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   const nearOp = (s, x, z, r) => Math.abs(x - s.hut.x) < 60 + r && Math.abs(z - s.hut.z) < 60 + r;
   if (world.boxesNear) { const o = world.boxesNear.bind(world); world.boxesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).boxes; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.hw + q.hd + r && Math.abs(z - q.z) < q.hw + q.hd + r) out.push(q); } } return out; }; }
   if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).obs; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.r + r && Math.abs(z - q.z) < q.r + r) out.push(q); } } return out; }; }
+
+  // ---- a step goes up where you stand: nobody is left in a wall or under a floor (home.js settle does the same on the Key) ----
+  /** Is (x, z) at what is built on site s, or within a stride of it? */
+  function atWorks(s, x, z) {
+    const L = colOf(s), on = (q, r) => { const c = Math.cos(q.rot), n = Math.sin(q.rot), dx = x - q.x, dz = z - q.z; return Math.abs(dx * c - dz * n) < q.hw + r && Math.abs(dx * n + dz * c) < q.hd + r; };
+    return L.boxes.some((q) => on(q, 1)) || L.walk.some((q) => on(q, 1)) || L.obs.some((q) => Math.hypot(x - q.x, z - q.z) < q.r + 1) || Math.hypot(x - s.x, z - s.z) < s.len + 3;
+  }
+  function settle(s) {
+    if (!player || !world.walkHeight || (player.mode !== 'walk' && player.mode !== 'swim')) return;
+    const p = player.position; if (!nearOp(s, p.x, p.z, 0) || !atWorks(s, p.x, p.z)) return;
+    const R = 9, surface = (x, z) => world.walkHeight(x, z), boxes = (world.boxesNear ? world.boxesNear(p.x, p.z, R) : []).slice(), posts = (world.obstaclesNear ? world.obstaclesNear(p.x, p.z, R) : []).slice();
+    if (player.mode === 'swim' && clearOf(p.x, p.z, boxes, posts)) return;
+    const top = surface(p.x, p.z), y = top > p.y + 0.02 && top - g(p.x, p.z) < WALKER.head ? top : p.y;   // up onto a floor laid over where they stand
+    const m = 0.05, wide = { surface, ground: g, boxes: boxes.map((b) => ({ ...b, hw: b.hw + m, hd: b.hd + m })), posts: posts.map((o) => ({ ...o, r: o.r + m })), R };   // (a gap they only just fit through is no way out)
+    let q = standNear(p.x, p.z, y, wide); if (q && Math.hypot(q.x - p.x, q.z - p.z) < 0.6 && Math.abs(q.y - y) < 0.75 && clearOf(p.x, p.z, boxes, posts)) q = null;   // leaning on a wall is fine
+    if (q) {   // better a place that is not on a bank they slide down, into the corner between it and the wall
+      const e = 0.3, bank = (x, z) => Math.hypot(g(x + e, z) - g(x - e, z), g(x, z + e) - g(x, z - e)) > 2 * e * WALKER.slope, f = standNear(p.x, p.z, y, { ...wide, surface: (x, z) => { const h = surface(x, z); return h > g(x, z) + 0.02 || !bank(x, z) ? h : -99; } }); if (f && Math.hypot(f.x - q.x, f.z - q.z) < 2) q = f;
+    }
+    if (q === false || (!q && y === p.y)) return;
+    const to = q || { x: p.x, y, z: p.z };
+    if (player.mode === 'swim' && player.setMode) player.setMode('walk', { ...to, facing: player.facing }); else { p.x = to.x; p.y = to.y; p.z = to.z; }
+    if (player.velocity) player.velocity.set(0, 0, 0);
+  }
+  /** Look where the player stands at each site whose steps are not the ones they last stood among: built here, seen built by the host, or loaded. */
+  function settleAll() {
+    for (const s of sites) { const k = builtOf(s.id).join(','); if (s.stood === k) continue; s.stood = k; if (k) settle(s); }
+  }
 
   // ---- E at an outpost: at the foot of the hut's steps; the bed answers from there, the porch and inside ----
   for (const s of sites) { const L = hutLevels(s, g), [x, z] = L.F(...L.door), [bx, bz] = L.F(0, -1.0); s.door = { x, z }; s.bed = { x: bx, z: bz, r: Math.max(OUTPOST.useR, Math.hypot(bx - x, bz - z) + 1.5) }; }
@@ -1627,7 +1655,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     if (sig !== hostSig) { hostSig = sig; hostBuilt = hb; rebuildAll(); refreshMap(); tick = 0; }
   }
   function update(dt, t, focus) {
-    coop(dt);
+    coop(dt); if (!state.worldHeld) settleAll();   // (after a load: once the player stands where the save says)
     tick -= dt;
     if (tick <= 0) {
       tick = 0.5;
