@@ -704,7 +704,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield* buildYardsSteps(Kt, yards, { obstacles, boxes }, over); yield 'yards';
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
-    const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
+    // (b.geometry() in two steps, the arrays and then the normals: with the yards the one step was about 35 ms)
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+    yield 'mesh:arrays';
+    sg.computeVertexNormals();
+    const mesh = mkMesh({ geometry: () => sg }, S.mats().solid2, 'town-buildings', false);   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards);
     if (over()) yield 'proxy';
