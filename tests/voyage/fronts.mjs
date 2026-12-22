@@ -4,6 +4,7 @@
 // metres and drifting with the climate's prevailing wind; the barometer (glassNote) warns of one coming; the swell holds
 // state.wave at 1.1..1.4 only while a voyage is set; co-op guests get the host's fronts from snapshot(); and with no voyage the
 // home weather is exactly what it was before this task (pinned hashes taken from weather.js on main at 695d226, before the moving origin; still the same after it).
+import '../region/as-made.mjs';   // the far seas as they were made, each beyond the open sea (the one sea's own planner and chart: tests/oneworld, tests/map)
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
