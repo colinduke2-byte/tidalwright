@@ -13,22 +13,35 @@ const FARM = [
   { id: 'garth-oats', pts: [W, D, E, V], edge: ['wall', 'wall', 'wall', 'wall'], gates: [{ e: 3, t: 0.75, w: 3 }, { e: 0, t: 0.3, w: 3 }], crop: 'hay', tumble: 0.05 },
   { id: 'garth-orchard', pts: [Q, W, V, R], edge: [null, null, 'wall', 'wall'], gates: [{ e: 3, t: 0.45, w: 2.6 }], crop: 'orchard', tumble: 0.03 },
   { id: 'garth-plough', pts: [R, V, E, F, N, M], edge: [null, null, 'wall', 'wall', 'wall', 'wall'], gates: [{ e: 5, t: 0.5, w: 3 }], crop: null, ground: 'soil', rows: 0.42, strips: 2.4, tumble: 0.04 },
-  { id: 'garth-garden', pts: [S, M, N, G], edge: ['wall', null, 'wall', 'wall'], gates: [{ e: 0, t: 0.2, w: 2.4 }], crop: 'greens', row: 2.1, rows: 1.5, margin: 2.4, tumble: 0.02 },
+  { id: 'garth-garden', pts: [S, M, N, G], edge: ['wall', null, 'wall', 'wall'], gates: [{ e: 0, t: 0.2, w: 2.4 }], crop: 'greens', row: 2.6, step: 2, rows: 1.5, margin: 2.4, tumble: 0.02 },
   { id: 'garth-calves', pts: [S, G, H, T], edge: [null, 'wall', 'wall', 'wall'], gates: [{ e: 3, t: 0.6, w: 3 }], crop: null, ground: 'pasture', tumble: 0.05 },
 ];
 const WALKS = [
-  // the north walk: over the top of the down in two halves (the wall between them starts at the garden's corner), its lower wall half gone
-  { id: 'walk-top', pts: [G, J, K, L, [-1592, -3536], [-1668, -3518], [-1690, -3468]], edge: ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 4 }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.18 },
-  { id: 'walk-north', pts: [F, N, G, [-1690, -3468], [-1668, -3518], [-1734, -3484]], edge: [null, null, null, null, 'wall', 'wall'], gates: [{ e: 5, t: 0.4, w: 3.4 }], crop: null, ground: 'green', cover: 0.55, tumble: 0.24 },
-  // the east walk: along the skyline over the town, then down to the fold; its north side is open to the down
-  { id: 'walk-east', pts: [K, [-1536, -3424], [-1470, -3402], [-1448, -3452], [-1454, -3512], [-1500, -3518]], edge: ['wall', 'wall', 'wall', null, null, null], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.16 },
-  { id: 'walk-fold', pts: [[-1470, -3402], [-1404, -3424], [-1374, -3472], [-1412, -3500], [-1454, -3512], [-1448, -3452]], edge: ['wall', 'wall', 'wall', null, null, null], crop: null, ground: 'fallow', cover: 0.5, tumble: 0.2 },
+  // the top walk: from the garden's corner over the summit, its lower wall half gone; the ground west of it was never taken in
+  { id: 'walk-top', pts: [G, J, K, L, [-1592, -3536], [-1668, -3518], [-1690, -3468]], edge: ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 4 }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.3 },
+  // the east walk: along the skyline over the town, then down to the fold
+  { id: 'walk-east', pts: [K, [-1536, -3424], [-1470, -3402], [-1448, -3452], [-1454, -3512], [-1500, -3518]], edge: ['wall', 'wall', 'wall', null, 'wall', 'wall'], gates: [{ e: 5, t: 0.5, w: 4, kind: 'gap' }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.2 },
+  { id: 'walk-fold', pts: [[-1470, -3402], [-1404, -3424], [-1374, -3472], [-1412, -3500], [-1454, -3512], [-1448, -3452]], edge: ['wall', 'wall', 'wall', 'wall', null, null], gates: [{ e: 2, t: 0.45, w: 3.4 }], crop: null, ground: 'fallow', cover: 0.45, tumble: 0.34 },
   { id: 'fold', pts: [[-1371, -3473], [-1366, -3463], [-1354, -3460], [-1343, -3466], [-1341, -3478], [-1350, -3487], [-1363, -3485]], edge: 'wall', gates: [{ e: 6, t: 0.45, w: 2.6 }, { e: 2, t: 0.5, w: 2.4, kind: 'gap' }], crop: null, ground: 'fallow', tumble: 0.08 },
-  // the west walk: the old outfield toward the western cliffs, its seaward walls gone
-  { id: 'walk-west', pts: [[-1800, -3374], [-1850, -3380], [-1912, -3356], [-1928, -3304], [-1884, -3262], [-1826, -3286], [-1802, -3334]], edge: ['wall', 'wall', 'wall', null, null, 'wall', 'wall'], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.28 },
+  // the west walk: the old outfield toward the western cliffs, its seaward walls half fallen
+  { id: 'walk-west', pts: [[-1800, -3374], [-1850, -3380], [-1912, -3356], [-1928, -3304], [-1884, -3262], [-1826, -3286], [-1802, -3334]], edge: 'wall', gates: [{ e: 0, t: 0.3, w: 3.4 }, { e: 3, t: 0.6, w: 16, kind: 'gap' }, { e: 2, t: 0.5, w: 11, kind: 'gap' }, { e: 4, t: 0.35, w: 20, kind: 'gap' }], crop: null, ground: 'pasture', cover: 0.45, tumble: 0.5 },
   // the croft's lost garden and its two rigs, given up long ago
   { id: 'croft-garden', pts: [[-1880, -3575], [-1859, -3572], [-1857, -3553], [-1879, -3550]], edge: 'wall', gates: [{ e: 3, t: 0.5, w: 2.4, kind: 'gap' }], crop: null, ground: 'green', tumble: 0.45 },
   { id: 'croft-rigs', pts: [[-1880, -3547], [-1856, -3550], [-1850, -3526], [-1892, -3514], [-1906, -3534]], edge: [null, 'wall', 'wall', null, 'wall'], crop: null, ground: 'fallow', rows: 0.2, strips: 3.4, tumble: 0.6 },
+];
+// What stands in the walks and beside the ways: field stones too big to shift, a few wind-bent trees, scrub creeping back in.
+const put = (key, r, list) => list.map(([x, z, s = 1, sy = 1]) => ({ key, x, z, s, sy, ry: key === 'windtree' || key === 'buttonwood' ? -0.37 + 0.2 * Math.sin(x) : (x * 0.7 + z) % 6.28, ...(key === 'slab' ? { c: '#d6cfbe' } : {}), ...(r ? { r: r * s } : {}) }));
+const LOOSE = [
+  ...put('windtree', 0.45, [[-1580, -3496, 1.1], [-1574, -3501, 0.9], [-1585, -3504, 1], [-1508, -3441, 1.1], [-1501, -3446, 0.9], [-1868, -3318, 1.1], [-1874, -3324, 0.95], [-1429, -3421, 1]]),
+  ...put('gumbo', 0.4, [[-1671.5, -3403, 0.95], [-1720.5, -3377.5, 0.85], [-1646, -3391, 0.9]]),   // the farm's own shade trees
+  ...put('limeA', 0.95, [[-1613, -3472, 1.4, 0.7], [-1641, -3501, 0.9], [-1553, -3509, 1.1, 0.8], [-1480, -3474, 1.5, 0.7], [-1521, -3493, 0.9], [-1399, -3462, 1, 0.8], [-1838, -3353, 1.6, 0.7], [-1892, -3299, 1.1], [-1869, -3532, 0.9]]),
+  ...put('dryscrub', 0, [[-1441, -3495], [-1436, -3489, 0.8], [-1905, -3331, 1.1], [-1900, -3337, 0.8], [-1721, -3478], [-1597, -3528, 0.9], [-1590, -3524], [-1878, -3556, 0.9], [-1861, -3541], [-1887, -3528, 0.9]]),
+  ...put('tussock', 0, [[-1630, -3478, 1.3], [-1627, -3481], [-1633, -3483, 1.2], [-1660, -3447, 1.2], [-1657, -3444], [-1562, -3520, 1.3], [-1566, -3517], [-1604, -3507, 1.2], [-1601, -3511], [-1490, -3448, 1.3], [-1487, -3452], [-1470, -3440, 1.2], [-1512, -3470, 1.2], [-1509, -3474], [-1420, -3470, 1.3], [-1424, -3467], [-1390, -3448, 1.2], [-1852, -3302, 1.3], [-1849, -3306], [-1830, -3330, 1.2], [-1880, -3345, 1.3], [-1876, -3348], [-1907, -3310, 1.2], [-1870, -3536, 1.3], [-1874, -3539], [-1884, -3536, 1.2]]),
+  ...put('crop-fruit', 0.25, [[-1866, -3565, 1.15, 0.85], [-1873, -3557, 0.8]]),   // the croft's two trees, gone wild
+  ...put('flowers', 0, [[-1863, -3558, 1.2], [-1870, -3568, 1.1], [-1875, -3565], [-1689, -3401.6], [-1678, -3394.4]]),
+  // a leaning marker stone and a flat one to sit on, wherever the path comes to something worth the walk
+  ...put('limeA', 0.6, [[-1279, -3588, 0.62, 2.1], [-1536, -3687, 0.62, 2.2], [-1822, -3671, 0.6, 2.1], [-2010, -3344, 0.65, 2.3], [-1990, -3129, 0.62, 2.1], [-1386, -3646, 0.6, 2.0]]),
+  ...put('slab', 0.7, [[-1276, -3585, 0.8, 0.8], [-1533, -3688, 0.8, 0.8], [-1825, -3668, 0.8, 0.8], [-2011, -3347.5, 0.85, 0.8], [-1991, -3132, 0.8, 0.8], [-1389, -3648, 0.8, 0.8]]),
 ];
 const lee = 4.34;   // facing away from the wind
 export const DOWNS = {
@@ -39,7 +52,7 @@ export const DOWNS = {
     { kind: 'shelter', x: -1412, z: -3440, ry: lee }, { kind: 'ruin', x: -1887, z: -3562, ry: -1.4 }, { kind: 'kiln', x: -1306, z: -3576, ry: 0.4 },
   ],
   props: [
-    { key: 'trough', x: -1699, z: -3377, ry: 0.4, r: 0.8 }, { key: 'woodpile', x: -1675.5, z: -3399.2, ry: 0, r: 0.9 }, { key: 'barrow', x: -1694, z: -3401.5, ry: 2.2 }, { key: 'trough', x: -1418, z: -3431, ry: 1.2, r: 0.8 },
+    { key: 'trough', x: -1699, z: -3377, ry: 0.4, r: 0.8 }, { key: 'woodpile', x: -1675.5, z: -3399.2, ry: 0, r: 0.9 }, { key: 'barrow', x: -1694, z: -3401.5, ry: 2.2 }, { key: 'trough', x: -1418, z: -3431, ry: 1.2, r: 0.8 }, ...LOOSE,
   ],
   paths: [
     { id: 'farm-track', name: 'Up to the farm', pts: [[-1590, -3335], [-1606, -3346], [-1626, -3358], [-1646, -3372], [-1664, -3382], [-1684, -3385], [-1700, -3385]], surface: 'grit' },

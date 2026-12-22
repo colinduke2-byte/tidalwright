@@ -67,13 +67,17 @@ export const LAYERS = {
     { key: 'seagrape', n: 110, band: [1.1, 4.0], slope: 0.5, size: [0.6, 1.2], sea: 0.9, where: 'beachBack' },
   ],
   // Gullhaven (Phase 14, I-02/I-03): the chalk down, Caribbean style: groves of wind-cut buttonwood on the down, dense clumps of dry
-  // scrub, a few more wind-bent trees, a dew pond with reeds in a fold of the down and a tumbled field wall of chalk blocks across it
+  // scrub, a few more wind-bent trees, and a dew pond with reeds in a fold of the down
   cliffs: [
     { key: 'buttonwood', n: 70, band: [5, 60], slope: 0.45, size: [0.8, 1.25], tree: 0.3, where: 'inland', grove: 70, clump: 0.75, ry: 'lee' },
     { key: 'dryscrub', n: 240, band: [6, 70], slope: 0.5, size: [0.7, 1.3], where: 'inland', clump: 0.7, grove: 30 },
     { key: 'windtree', n: 24, band: [8, 55], slope: 0.4, size: [0.8, 1.2], tree: 0.45, where: 'inland', ry: 'lee' },
     { feature: 'pond', n: 1, band: [8, 50], r: 5 },
-    { feature: 'wall', n: 2, band: [6, 60], len: [45, 80], key: 'limeB' },
+    // the dry valleys fill up (December 2026): scrub and bracken-like fern down in the folds out of the wind, tight copses in the deepest.
+    // The scattered walls of chalk blocks that stood here gave way to the real ones (islands-extra/land-gullhaven*.js).
+    { key: 'buttonwood', n: 30, band: [8, 48], slope: 0.6, size: [0.85, 1.35], tree: 0.3, where: 'hollow', grove: 26, clump: 0.7, ry: 'lee' },
+    { key: 'dryscrub', n: 70, band: [8, 45], slope: 0.7, size: [0.8, 1.4], where: 'hollow', clump: 0.55, grove: 24 },
+    { key: 'fern', n: 170, band: [8, 52], slope: 0.7, size: [1.0, 1.8], where: 'hollow', clump: 0.72, grove: 22 },
   ],
   // Stillwater Rock: Turk's cap cactus on the granite ledges, sea purslane on the low shelves
   kelprock: [
