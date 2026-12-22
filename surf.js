@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import { WAVEFIELD_GLSL } from './wavefield.js';
+import { FOAM_GLSL, FOAM_U } from './foamtex.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -187,7 +188,7 @@ function surfMaterial(ocean) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWavePh: U.uWavePh ?? { value: new Array(NWS).fill(0) }, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uFldA: U.uFldA, uFldB: U.uFldB, uFldC: U.uFldC, uFldR: U.uFldR, uFldS: U.uFldS, uSurfA, uSurfB, uSurfC, uSurfD,
       uFoamS: ocean.look?.foam ?? { value: new THREE.Color('#f4fbff') }, uDiveS: SHARED.diveMix,
-      uNightS: SHARED.night });
+      uNightS: SHARED.night, uFoamTex: FOAM_U.uFoamTex });
     const head = `#define NWS ${NWS}\n${WAVEFIELD_GLSL}\n${SURF_GLSL}\nuniform vec4 uSurfC, uSurfD;\nvarying vec4 vSurf;\nvarying float vSurfX;\nvarying float vSurfHs;\n`;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aSurf;\nattribute vec2 aSurfN;\n${head}`)
@@ -222,32 +223,28 @@ function surfMaterial(ocean) {
       .replace('#include <common>', `#include <common>
         uniform vec4 uSurfB, uSurfC, uSurfD; uniform vec3 uFoamS; uniform float uDiveS, uNightS;
         varying vec4 vSurf; varying float vSurfX; varying float vSurfHs;
-        float twSfH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float twSfN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(twSfH(i), twSfH(i + vec2(1, 0)), f.x), mix(twSfH(i + vec2(0, 1)), twSfH(i + vec2(1, 1)), f.x), f.y); }`)
+${FOAM_GLSL}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
         float s = vSurf.x, along = vSurf.y, K = vSurf.z, x = vSurfX;
-        // lace: broken foam that streams landward with the bore; far off it settles to its mean (no shimmer)
-        float sF = mix(0.6, -uSurfB.w, pow(smoothstep(0.2, 1.0, x), 0.75));
-        float n1 = twSfN(vec2(along * 0.55, s * 0.7 - x * 4.0)), n2 = twSfN(vec2(along * 1.7 + 9.0, s * 1.9 + x * 2.0));
-        float fw = clamp(fwidth(along) * 0.6, 0.0, 1.0);
-        float lace = mix(smoothstep(0.32, 0.62, n1 * 0.7 + n2 * 0.3), 0.55, fw);
-        // the lip and the plunge: solid white across the crest
-        float lipW = smoothstep(0.08, 0.17, x) * (1.0 - smoothstep(0.3, 0.46, x)) * (1.0 - smoothstep(1.2, 3.0, abs(s - 0.4)));
+        // the foam is the sea's own (foamtex.js), streaming landward with the bore; what follows is how much of the water is white
+        float sF = mix(0.6, -uSurfB.w, pow(smoothstep(0.2, 1.0, x), 0.75)), fp = max(fwidth(along), fwidth(s)) * 0.7;
+        float fc0 = twFoamTex(vec2(along, s * 1.3 - x * 6.0)).x;
+        // the lip and the plunge: white across the crest
+        float lipW = smoothstep(0.08, 0.17, x) * (1.0 - smoothstep(0.3, 0.46, x)) * (1.0 - smoothstep(1.0, 3.0, abs(s - 0.4)));
         // the bore's leading roll, solid at first and breaking up as it runs in
-        float front = (1.0 - smoothstep(0.4, 1.8 + 1.5 * x, abs(s - sF))) * step(0.18, x) * (1.0 - smoothstep(0.55, 1.0, x));
-        front *= mix(1.0, lace + 0.25, smoothstep(0.3, 0.8, x));
-        // behind it, back toward the crest: a trail of lace that thins with time
-        float trail = step(sF, s) * (1.0 - smoothstep(0.2, 1.6, s)) * (1.0 - smoothstep(0.25, 1.0, x)) * lace * 0.75;
+        float front = (1.0 - smoothstep(0.2, 1.8 + 1.5 * x, abs(s - sF))) * smoothstep(0.16, 0.22, x) * (1.0 - smoothstep(0.55, 1.0, x)) * (1.0 - 0.35 * smoothstep(0.3, 0.8, x));
+        // behind it, back toward the crest: a trail that opens into threads with time
+        float trail = smoothstep(-0.3, 0.3, s - sF) * (1.0 - smoothstep(0.2, 1.8, s)) * (1.0 - smoothstep(0.25, 1.0, x)) * 0.6;
         // a little foam always lies on a working crest (from the last break), more in a big sea
-        float rest = (1.0 - smoothstep(0.0, 2.6, abs(s + 1.2))) * lace * 0.35 * smoothstep(0.1, 0.6, K);
-        float a = max(max(lipW, front), max(trail, rest)) * K;
-        a *= smoothstep(uSurfD.w, uSurfD.w + 3.0, s) * (1.0 - smoothstep(1.6, 3.2, s));   // soft edges at both ends of the ribbon
+        float rest = (1.0 - smoothstep(0.0, 2.6, abs(s + 1.2))) * 0.28 * smoothstep(0.1, 0.6, K);
+        float a = max(max(lipW, front), max(trail, rest)) * min(K * 1.15, 1.0);
+        a *= smoothstep(uSurfD.w, uSurfD.w + 3.0, s) * (1.0 - smoothstep(1.6, 3.2, s));   // both ends of the ribbon fray out
+        a = twFoam(fc0, min(a, 0.96), 0.18, fp);
         a *= 1.0 - uSurfD.z * uDiveS;
         vec3 fc = mix(uFoamS * 0.86, uFoamS, max(lipW, front)) * (1.0 - 0.6 * uNightS);   // dims at night as the water's foam does
         vec4 diffuseColor = vec4(fc, clamp(a, 0.0, 1.0));`);
   };
-  mat.customProgramCacheKey = () => 'tw-surf';
+  mat.customProgramCacheKey = () => 'tw-surf-2';
   mat.userData.uniforms = { uSurfA, uSurfB, uSurfC, uSurfD };
   return mat;
 }
