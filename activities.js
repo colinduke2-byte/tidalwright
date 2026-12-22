@@ -124,9 +124,11 @@ function trapNow() {
 export const trapSpecies = () => trapNow().map((e) => e.id);
 const RARITY_W = { common: 1, uncommon: 0.45, rare: 0.12, legendary: 0.03 };
 
+const KEY_REEF = { x: 60, z: -84, rx: 58, rz: 44 };   // world.js REEF
 /** What kind of bottom a pot at (x, z) sits on: the atlas zone, or, on an island's shelf, flats (shallow) or reef (deeper). null: nothing lives there. */
 export function potZone(x, z, depth) {
   const k = zoneAt(x, z).kind;
+  if (k === 'reef' && depth < 6 && hyp(x, z) < 420 && hyp((x - KEY_REEF.x) / KEY_REEF.rx, (z - KEY_REEF.z) / KEY_REEF.rz) > 1.3) return 'flats';   // the Key's shallows off its own reef are weed and mud (world.js seagrassMask), where the blue crabs are
   if (k && k !== 'open') return k === 'deep' ? null : k;
   const n = islandNear(x, z, 0);
   if (n.island && n.dist < 220) return depth < 6 ? 'flats' : 'reef';

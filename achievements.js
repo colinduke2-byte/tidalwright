@@ -2,6 +2,7 @@ import { RECIPE_BY, isFood } from './cooking.js';
 import { ISLANDS, zoneAt } from './atlas.js';
 import { FRAGMENTS, SITES } from './story.js';
 import { regionState } from './worldchart-rules.js';
+import { REGION } from './region.js';
 
 const TUNING = {
   metresPerSecondToKnots: 1.944,
@@ -105,7 +106,8 @@ const readSite = (state, site) => {
   return frags.length > 0 && frags.every((f) => found['ru:' + f.id]);
 };
 const isle = (id) => ISLANDS.find((i) => i.id === id);
-const regionOf = (tw) => tw.regionLoader?.current?.id ?? null;   // regions/loader.js: the region she is in now ('home', 'open', 'coral', 'north'...)
+// the part of the sea she is in now ('home', 'coral', 'north'...). In the one sea the loader never leaves the home package, and region.js knows the part (regions/near.js).
+const regionOf = (tw) => { const id = tw.regionLoader?.current?.id ?? null; return id === 'home' ? REGION.id : id; };
 const tierOfBoat = (tw, rec) => { try { return tw.tierId?.(rec) ?? null; } catch { return null; } };   // index.html: a yard record's boat id ('sloop'...)
 const inWater = (tw) => tw.player?.mode === 'swim' || tw.player?.mode === 'dive';
 // metres made good this step by the boat in `tw`'s region and tier: shared by #56 and #57, kept in the save (state.g.achProg[key])

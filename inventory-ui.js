@@ -242,7 +242,7 @@ export function createInventoryUI({ state, player, boat, log }) {
     flash(n ? `Moved ${n} fish ${to === 'hold' ? 'to the boat\'s hold' : 'to your bag'}${left ? `, ${left} left (no room)` : ''}.` : (to === 'bag' ? 'Your bag is full.' : 'The hold is full.'));
   }
   const valuable = () => true;   // Phase 14 (E-02): every release asks first (the row's own Release it / Keep; it was only fish of 3 kg and treasure), so a stray Delete never drops a fish
-  function release(f) { state.removeFish([f.id]); confirmId = null; flash(isFind(f) ? BT.thrown(f.name) : `${f.name} released.`); }
+  function release(f) { if (state.removeFish([f.id]) && !isFind(f) && state.emit) state.emit('bag-release', f); confirmId = null; flash(isFind(f) ? BT.thrown(f.name) : `${f.name} released.`); }
   function askRelease(f) {
     if (valuable(f) && confirmId !== f.id) {
       confirmId = f.id; render(); const b = list.querySelector(`[data-id="${f.id}"] .inv-btn.warn`); if (b) b.focus();

@@ -328,6 +328,11 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     state.on('catch', (item) => { if (item) tick({ type: 'catch', sp: item.speciesId, method: item.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });
     const rel = (item) => { if (item) tick({ type: 'release', sp: item.speciesId, t: clock }); };
     state.on('released', rel);
+    state.on('bag-release', rel);   // let go again from the bag (inventory-ui.js)
+    state.on('welled', (c) => { if (c) tick({ type: 'catch', sp: c.speciesId, method: c.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });   // small fish from the net that went live into the bait well (fishing.js)
+    /** fishing.js asks: is this fish to go straight back? Only while a quest stands at the step where you chose to let it go. A small fish
+     *  comes straight to hand (the Y key is for one lying beside the boat), so without this it went into the bag and the step never ended. */
+    state.letGo = (sp, how) => { const d = D(); for (const id of Object.keys(d.a)) { const S = stepOf(BY_ID[id], d.a[id]); if (S && S.k === 'release' && S.sp === sp && (!S.night || (state.isNight && state.isNight()))) return true; } return false; };
     state.on('photo', (p) => { if (p && p.key) tick({ type: 'photo', key: p.key, stars: p.stars, t: clock }); });
   }
   if (state.on) state.on('load', () => { marked = false; });

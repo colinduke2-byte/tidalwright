@@ -753,9 +753,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     let kept = 0, well = 0, freed = 0, full = 0, big = catches[0], tank = false;
     for (const c of catches) {
       if (c.wt > big.wt) big = c;
-      if (ruleOf(c.sp) !== 'keep') { if (handRelease(how, c.sp, c.len, c.wt, 'net') === 'aquarium') tank = true; freed++; continue; }
+      if (ruleOf(c.sp) !== 'keep' || game?.letGo?.(c.sp.id, 'net')) { if (handRelease(how, c.sp, c.len, c.wt, 'net') === 'aquarium') tank = true; freed++; continue; }
       const w = how === 'castnet' ? baitWellFor(c.sp) : null;
-      if (w && tackle.count(w) < 24) { tackle.add(w, 1); well++; note('well:' + w); continue; }
+      if (w && tackle.count(w) < 24) { tackle.add(w, 1); well++; note('well:' + w); game?.emit?.('welled', { speciesId: c.sp.id, method: 'net' }); continue; }
       let where; try { where = log.add({ speciesId: c.sp.id, name: c.sp.name, length: c.len, weight: c.wt, method: 'net' }); } catch (e) { console.error(e); where = null; }
       if (where === null) full++; else kept++;
     }
@@ -1057,7 +1057,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   }
   function landFish(ctx, t) {
     landed.fx = F.x; landed.fy = fish.y; landed.fz = F.z;
-    const rule = ruleOf(fish.sp);
+    const rule = game?.letGo?.(fish.sp.id, 'rod') ? 'release' : ruleOf(fish.sp);   // (a quest you said you would let it go for: quests.js)
     landed.tool = Ld.tool; landed.photo = false; landed.kept = false; landed.byNet = false;
     landed.hazard = handleFish(fish.sp, F.stam <= TUNE.calmNet);
     const entry = { speciesId: fish.sp.id, name: fish.sp.name, length: fish.len, weight: fish.wt, method: 'rod' };
@@ -2099,7 +2099,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     } else if (state === 'landed') {
       text = `${fish.sp.name}, ${Math.round(fish.len * 100)} cm, ${fmtKg(fish.wt)}`; tone = 'gold';
       const hzL = HAZARD[landed.hazard];
-      sub = landed.photo ? (landed.kept ? 'Into the aquarium tank, alive.' : 'Not one to keep. Measured, photographed and let go.') : landed.where === 'well' ? `Into the bait well: ${landed.wellN} ${landed.wellName}${landed.wellN === 1 ? '' : 's'}. Hold T to put one on.` : landed.released ? (fish.wt >= BIG_KG ? 'No room for it, so you let it go.' : 'Your bag is full, so you let it go.') : landed.where === 'hold' ? 'Into the boat\'s hold.' : fish.wt > fish.best && fish.best > 0 ? 'Your biggest one yet.' : 'Into your bag.';
+      sub = landed.photo ? (landed.kept ? 'Into the aquarium tank, alive.' : ruleOf(fish.sp) === 'keep' ? 'Measured, photographed and let go.' : 'Not one to keep. Measured, photographed and let go.') : landed.where === 'well' ? `Into the bait well: ${landed.wellN} ${landed.wellName}${landed.wellN === 1 ? '' : 's'}. Hold T to put one on.` : landed.released ? (fish.wt >= BIG_KG ? 'No room for it, so you let it go.' : 'Your bag is full, so you let it go.') : landed.where === 'hold' ? 'Into the boat\'s hold.' : fish.wt > fish.best && fish.best > 0 ? 'Your biggest one yet.' : 'Into your bag.';
       if (landed.byNet) { text = landed.text; sub = landed.sub; }
       if (hzL) { sub = `${hzL.hit}. ${hzL.tip}`; tone = 'warn'; }
     } else if (state === 'retract') text = '';
