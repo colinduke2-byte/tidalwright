@@ -23,6 +23,8 @@ import { UNDER, HOME_CLEAR, tint } from './veg-kit.js';
 import './flora-cold.js';   // the cold north's plants (Phase 14): registered in the same library, placed by LAYERS below
 import { TAU, mulberry, sm, clamp, fbm, mix } from './islands/common.js';
 import { planIslandTrails, trailClear, MANCHINEEL_TREES } from './trails.js';
+import { landDress } from './farmland.js';
+import './islands-extra/lands.js';   // the islands' field and path plans
 
 const V3 = THREE.Vector3, C = S.C, lerpC = S.lerpC;
 const OCT = new THREE.OctahedronGeometry(1, 0);   // 8 faces: fruit, flowers and bracts (an icosahedron's 20 is wasted on 5 cm)
@@ -528,6 +530,7 @@ function* dress(K) {
   const id = K.I.id, H = K.H, rng = mulberry((K.I.seed || 1) * 4241 + 77);   // its own sequence: the island's own rng is left alone
   swapKeys(K);
   const trails = yield* planIslandTrails(K);
+  const lots = yield* landDress(K, trails);   // fields, walls, sheds and gardens (farmland.js); the plant layers keep off them
   const layers = LAYERS[id] || [];
   if (!layers.length) return;
   const nearWater = waterIndex(K), ext = K.I.r * 1.15, box = { x0: K.I.x - ext, x1: K.I.x + ext, z0: K.I.z - ext, z1: K.I.z + ext };
@@ -551,7 +554,7 @@ function* dress(K) {
   const own = K.floraClear, shp = K.shape;
   // the Lantern Cays' bar that dries at low water (cays.js shape barE, islandsC): the sea covers it at high water, so nothing grows on it
   const onBar = shp && shp.barE && shp.local ? (x, z, r) => { const L = shp.local(x, z); return shp.barE(L.u, L.v) < 4 + r && K.H(x, z) < 0.7; } : null;
-  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6) && !(own && own(x, z, r)) && !(onBar && onBar(x, z, r)) && !keepOut.some(([px, pz, pr]) => (px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2);
+  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6) && !(own && own(x, z, r)) && !(lots && lots(x, z, r)) && !(onBar && onBar(x, z, r)) && !keepOut.some(([px, pz, pr]) => (px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2);
   const lean = windRy(K.I);
   K.floraFrom = new Map([...K.sc.items].map(([k, l]) => [k, l.length]));   // what the island placed itself (tests/flora/regions-node.mjs reads past it)
   for (const L of layers) {

@@ -17,6 +17,8 @@ import * as PP from '../poi-props.js';
 import { softenNormals } from '../cliff-kit.js';
 import { tideHeight, gameHours, hoursUntilBelow } from '../tides.js';
 import { DAY_SECONDS } from '../state.js';
+import { landPaint } from '../farmland.js';
+import { LAND } from './land-gullhaven.js';
 
 export const GULL = ISLANDS.find((I) => I.id === 'cliffs');
 // Arches: a = angle from the harbour axis. W = half the clear width between the pillar faces, spring = height where the
@@ -234,8 +236,9 @@ export function gullShape(I, base) {
   let plan;
   try { plan = gullPlan(I, base); } catch (e) { console.warn(`Gullhaven arches: planning failed (${e.message})`); return base; }
   const height = (x, z) => { const h = base.height(x, z); return h == null || !Number.isFinite(h) ? h : modHeight(plan, x, z, h); };
+  const land = landPaint(LAND);   // the fields and paths of the worked land (land-gullhaven.js)
   const color = (x, z, h, ny, out) => {
-    base.color(x, z, h, ny, out);
+    land(x, z, h, ny, base.color(x, z, h, ny, out));
     const C = plan.cave, e = Math.hypot(x - C.chamber.x, z - C.chamber.z);
     if (e < 9 && h > -0.4) out.lerp(SAND_G, 0.8);
     for (const A of plan.arches) for (const p of [A.p1, A.p2]) if (Math.abs(x - p.x) < A.pr + 3 && Math.abs(z - p.z) < A.pr + 3) out.lerp(CHALK_DARK, sm(A.pr + 3, A.pr, Math.hypot(x - p.x, z - p.z)) * 0.7);

@@ -305,15 +305,18 @@ export function* planIslandTrails(K) {
 
 /** Footpaths per island id: [{ id, name, pts, ys }] (Driftwood Key: keyplan.js PATHS). Not trails to find: just the trodden ways. */
 export const FOOTPATHS = new Map();
+/** Footpaths of the other islands' worked land, by island id (farmland.js registerLand): [{ id, name, pts, surface }]. */
+export const LAND_PATHS = new Map();
 /** Driftwood Key's footpaths: each follows its plan points (smoothed), a trodden sand band with cut steps where it climbs. */
 function* buildFootpaths(K) {
-  if (K.I.kind !== 'home') return [];
+  const list = K.I.kind === 'home' ? KEY_PATHS : LAND_PATHS.get(K.I.id);
+  if (!list || !list.length) return [];
   const H = K.H, rng = mulberry(4411), out = [];
-  for (const P of KEY_PATHS) {
+  for (const P of list) {
     const pts = smoothPath(P.pts, TRAIL.sample, 4), ys = pts.map(([x, z]) => H(x, z));
     const T = { id: 'path-' + P.id, name: P.name, footpath: true, island: K.I.id, pts, ys, steps: [] };
     boxOf(T, TRAIL.clear + 2);
-    clearCorridor(K, T); trodden(K, T, 'sand', rng); cutSteps(K, T, rng);
+    clearCorridor(K, T); trodden(K, T, P.surface || 'sand', rng); cutSteps(K, T, rng);
     out.push(T);
     if (K.pace.due()) { yield; K.pace.resume(); }
   }
