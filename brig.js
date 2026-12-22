@@ -59,7 +59,7 @@ export const BRIG = {
   // mainmast through it; a bulkhead at 8.7 with an open doorway to port of the centre line, and the crew's fo'c'sle beyond it
   // under the deckhouse, to 12.6 (aft of the foremast at 13.7)
   cabin: { sole: -0.5, za: -0.41, zf: 2.3, xs: 0.6, seat: -0.09, shelf: 0.36, berth: -0.05, ladder: 0.12, hatch: 0.58, walkZ1: 1.0,
-    fwd: { z1: 12.6, step: 0.1, name: 'hold', door: 'door', hatch: [2.4, 3.8], part: { z: 8.7, name: "crew's fo'c'sle", dx: 0.5 } } },
+    fwd: { z1: 12.6, step: 0.1, name: 'hold', door: 'door', doorX: 0.3, hatch: [2.4, 3.8], part: { z: 8.7, name: "crew's fo'c'sle", dx: 0.5 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
     L: 24.0, beamK: 2.62, bul: 0.82, rise: 0.95, keelK: 2.85, lift: LIFT, sprit: 7.6, spritUp: 0.14, rollerX: 0.34, ensignOff: 0.5, gaff: true, brig: true, like: 3, partK: 1.4, wheel: { r: 0.5 }, headFoot: [0, 0.42, 1], bowLamp: 0.2, noBurgee: true, taff: 0.3,

@@ -1,7 +1,7 @@
 // The barque's walk forward below (cabins.js walkForward, constrainZones): from the foot of the ladder you walk through the
 // saloon's door into the hold and through the next doorway into the half deck, every step kept in the rooms, through the
 // doorways only, and never into the cargo, the chests or the mast. The walk is searched every 5 cm with the same rule the
-// player's steps use. Every other cabin keeps its single rectangle. No browser.
+// player's steps use. No browser.
 //   node --import ./tests/zone/on-index.mjs tests/cabin/walk-fwd-node.mjs
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -40,9 +40,6 @@ for (const bunk of [0, 1]) {
   const hold = pts.filter(([, z]) => z > P.zf + 0.5 && z < W.zones[2].z1 - 0.3), wide = Math.max(...hold.map((p) => p[0])) - Math.min(...hold.map((p) => p[0]));
   ok(wide > 5, `${tag}: the hold is open to walk about in (${wide.toFixed(1)} m across)`);
 }
-// every other cabin: one rectangle, as before
-let others = 0;
-for (let t = 0; t < Y.TIERS.length; t++) if (t !== T && CAB.hasCabinFor(t)) { const P = CAB.buildInterior(t, {}).plan; if (P.walk.zones || P.sole2 != null) ok(false, `tier ${t}: no walk zones`); others++; }
-ok(others > 5, `every other cabin keeps its single walk (${others} cabins)`);
+// (every other cabin's walk: roam-node.mjs)
 console.log(fails ? `${fails} checks failed` : 'ALL PASS');
 process.exit(fails ? 1 : 0);
