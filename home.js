@@ -479,6 +479,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // ---- the walker's world: boxes, obstacles and what you stand on (terraces, stairs, verandas, the jetty). Only at home (redraw): away, world.boxes is an empty list
   function placeColliders() {
     const drop = (L, gone) => { if (!gone.length) return; const S0 = new Set(gone); let n = 0; for (let i = 0; i < L.length; i++) if (!S0.has(L[i])) L[n++] = L[i]; L.length = n; };
+    const inPlot = (o) => Object.keys(placed.of).some((id) => { const p = plots[id], c = Math.cos(p.ry), s = Math.sin(p.ry), dx = o.x - p.x, dz = o.z - p.z; return Math.abs(dx * c - dz * s) < p.w / 2 && Math.abs(dx * s + dz * c) < p.d / 2; });
     const was = placed.of; drop(world.boxes, placed.boxes); drop(world.obstacles, placed.obstacles);
     for (const o of placed.under) world.obstacles.push(o); placed.under = [];
     placed.boxes = []; placed.obstacles = []; placed.walk = []; placed.floors = []; placed.info = {}; placed.of = {};
@@ -491,8 +492,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       for (const w of I.walk) placed.walk.push({ ...w, p: plots[id] });
       if (c.floors) placed.floors.push(c.floors);
     }
-    // a shore boulder or a palm of the island's own whose middle is under a deck or a wall of ours: the building stands over it, so it stops nobody up there
-    if (placed.boxes.length || placed.floors.length) { placed.under = world.obstacles.filter((o) => !o.home && !o.bush && (walkAt(o.x, o.z) != null || !clearOf(o.x, o.z, placed.boxes, [], 0.1))); drop(world.obstacles, placed.under); }
+    // a shore boulder or a palm of the island's own whose middle is on a built plot, under a deck or under a wall of ours: the building stands over it, so it stops nobody up there
+    if (placed.boxes.length || placed.floors.length) { placed.under = world.obstacles.filter((o) => !o.home && !o.bush && (walkAt(o.x, o.z) != null || inPlot(o) || !clearOf(o.x, o.z, placed.boxes, [], 0.1))); drop(world.obstacles, placed.under); }
     for (const id of IDS) if (was[id] !== placed.of[id]) unsettled.add(id);
     doors.clear();
   }
