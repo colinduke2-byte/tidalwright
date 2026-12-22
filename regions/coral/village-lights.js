@@ -24,6 +24,7 @@ export const LIGHTS = {
   warm: '#ffb45e', fire: '#ff8a3a',
   halo: 0.55, haloK: 0.7,       // m, strength: a lantern's bulb of light
   spill: 3.4, spillK: 0.5,      // m, strength: its pool on the floor under it
+  path: 3.8,                    // m: a path lantern's pool
   pane: 0.7,                    // a lit door or window pane's strength
   fireSpill: 6.5, fireK: 0.75,  // the fire pit's pool
   far: { near: 110, full: 220, fade0: 2600, fade1: 6500, px: 0.0065, min: 1.6 },   // far points: fade in from near to full m; out in the haze; size d * px, at least min m
@@ -67,8 +68,8 @@ export function lightGeometry(plan) {
   };
   // a pool on the floor, deck or ground under a light, in fine rings: where the surface changes (a deck's edge, a step) it goes dark
   // there and stays at the light's floor, so no sheet of light hangs off an edge
-  const spill = (x, fy, z, r, c, o) => {
-    const R = 6, n = 16, s0 = surf(x, z), cs = [];
+  const spill = (x, fy, z, r, c, o, R = 6, n = 16) => {
+    const s0 = surf(x, z), cs = [];
     for (let ri = 0; ri <= R; ri++) { const t = ri / R; cs.push(col(c, ri === R ? 0 : Math.pow(1 - t, 1.6))); }
     const P = (ri, k) => {
       const a = k / n * Math.PI * 2, px = x + Math.cos(a) * r * ri / R, pz = z + Math.sin(a) * r * ri / R, q = surf(px, pz);
@@ -90,10 +91,11 @@ export function lightGeometry(plan) {
   for (const L of plan.lights) {
     const o = L.owner ? houseIx.get(L.owner) ?? -1 : L.kind === 'fire' ? -2 : -1;
     if (L.kind === 'lantern') { halo(L.x, L.y, L.z, LIGHTS.halo, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.spill, col(warm, LIGHTS.spillK), o); }
+    else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK), o, 4, 12); }   // a path lantern: the same light, its pool in fewer pieces
     else if (L.kind === 'fire') spill(L.x, L.fy, L.z, LIGHTS.fireSpill, col(fire, LIGHTS.fireK), o);
     else spill(L.x, L.fy, L.z, 1.6, col(fire, 0.35), o);
   }
-  plan.houses.forEach((h, i) => { for (const g of h.glow || []) pane(g, warm, i); });
+  plan.houses.forEach((h, i) => { for (const g of [...(h.glow || []), ...(h.glowSea || [])]) pane(g, warm, i); });
   return { pos: new Float32Array(pos), lit: new Float32Array(lit), own: new Int16Array(own) };
 }
 
@@ -168,7 +170,8 @@ export function installLights(ctx = {}) {
   const fp = [], fo = [], fc = [], warm = new THREE.Color(LIGHTS.warm), fireC = new THREE.Color(LIGHTS.fire);
   const houseIx = new Map(plan.houses.map((h, i) => [h.id, i]));
   for (const L of plan.lights) if (L.kind !== 'ember') { fp.push(L.x, L.y + (L.kind === 'fire' ? 0.8 : 0), L.z); fo.push(L.owner ? houseIx.get(L.owner) : L.kind === 'fire' ? -2 : -1); fc.push(L.kind === 'fire' ? fireC : warm); }
-  plan.houses.forEach((h, i) => { const g = h.glow && h.glow[0]; if (g) { fp.push(g.x, g.y + 1, g.z); fo.push(i); fc.push(warm); } });
+  plan.houses.forEach((h, i) => { const g = h.glow && h.glow[0]; if (g) { fp.push(g.x, g.y + 1, g.z); fo.push(i); fc.push(warm); }
+    for (const q of h.glowSea || []) { fp.push(q.x + Math.sin(q.ry) * 0.25, q.y + 0.3, q.z + Math.cos(q.ry) * 0.25); fo.push(i); fc.push(warm); } });   // a stilt house's lagoon window (its door faces the shore)
   const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
   const fcol = new THREE.Float32BufferAttribute(new Float32Array(fp.length), 3); fcol.setUsage(THREE.DynamicDrawUsage); fgeo.setAttribute('color', fcol);
   const far = new THREE.Points(fgeo, M.far.clone()); far.name = 'brightwater-far-lights'; far.renderOrder = 3; far.frustumCulled = false; far.visible = false;

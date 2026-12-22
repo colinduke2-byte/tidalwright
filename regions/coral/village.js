@@ -33,6 +33,7 @@ import { mulberry } from '../../islands/common.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
+import { planGrounds, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
@@ -231,7 +232,7 @@ function makePlan(I, H) {
   { const c = pt(LAYOUT.oven.s, LAYOUT.oven.d); plan.oven = { x: c.x, z: c.z, ry: faceL }; plan.obstacles.push({ x: c.x, z: c.z, r: 1.3 });
     const o = { x: c.x + Math.sin(faceL) * 3.0, z: c.z + Math.cos(faceL) * 3.0 }; place('oven', o, faceL + Math.PI, { spread: 2.6, ps: LAYOUT.oven.s, spur: [o] }); }
   { const c = pt(LAYOUT.racks.s, LAYOUT.racks.d); plan.racks = { x: c.x, z: c.z, ry: faceL + Math.PI / 2, len: 9 };
-    const rx = Math.cos(plan.racks.ry), rz = -Math.sin(plan.racks.ry);
+    const rx = Math.cos(faceL), rz = -Math.sin(faceL);   // along the shore, as racks() draws them (they were a quarter turn off: you walked through the poles)
     for (const u of [-4.5, -1.5, 1.5, 4.5]) plan.obstacles.push({ x: c.x + rx * u, z: c.z + rz * u, r: 0.2 });
     const o = { x: c.x + Math.sin(faceL) * 1.6, z: c.z + Math.cos(faceL) * 1.6 }; place('racks', o, faceL + Math.PI, { spread: 2.5, ps: LAYOUT.racks.s, spur: [o] }); }
   { const c = pt(LAYOUT.nets.s, LAYOUT.nets.d); plan.nets = { x: c.x, z: c.z }; place('nets', c, faceL, { spread: 2.2, ps: LAYOUT.nets.s, spur: [c] }); }
@@ -286,10 +287,31 @@ function makePlan(I, H) {
     place('jetty', on, Math.atan2(A[0], A[1]), { deck: true, ps: LAYOUT.jetty.s, spur: [root, on] });
     place('jettyEnd', plan.jetty.end, Math.atan2(A[0], A[1]), { deck: true, spread: 1.4, ps: LAYOUT.jetty.s, spur: [root, on, plan.jetty.end] });
   }
+  // two more places on the green (22 Dec): the seat round the sea almond and the drum corner by the fire (village-green.js)
+  { const c = pt(-8.6, 17.4); place('tree', c, faceL, { ps: -8.6, spur: [c], grounds: true }); }
+  { const c = pt(10.6, 19.0); place('drums', c, Math.atan2(plan.fire.x - c.x, plan.fire.z - c.z), { ps: 11.4, spur: [c], grounds: true }); }
   plan.centre = g; plan.H = H;
+  Object.assign(plan, planting(plan, I, H));
+  planGrounds(plan, H);   // -> plan.grounds: the green, the paths, the yards, the canoes, the nets, the path lanterns, and their colliders
   plan.lights = lightsOf(plan);
   for (const p of Object.values(plan.places)) p.route = routeBetween(plan, 'green', p.id);   // from the green (the tests walk these)
   return plan;
+}
+
+/** The taro patch's leaves and the ten palms along the village (pure: the same random sequence, and so the same palms, as ever). */
+function planting(plan, I, H) {
+  const rng = mulberry((I.seed || 1) * 977 + 23), taroLeaves = [], palmTrees = [];
+  for (let i = 0; i < 30; i++) { const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * plan.taro.r, x = plan.taro.x + Math.sin(a) * r, z = plan.taro.z + Math.cos(a) * r, h = H(x, z); if (h > 0.6) taroLeaves.push({ x, y: h - 0.05, z, ry: rng() * 6.3, s: 1.1 + rng() * 0.5 }); }
+  const busy = (x, z, r) => plan.houses.some((h) => Math.hypot(h.x - x, h.z - z) < (h.kind === 'shore' ? Math.hypot(h.w / 2 + 1.3, h.dp / 2 + h.ver + 1.5) : Math.max(h.w, h.dp) / 2) + r) ||
+    Math.hypot(plan.fire.x - x, plan.fire.z - z) < 3.4 + r || Math.hypot(plan.meeting.x - x, plan.meeting.z - z) < plan.meeting.w / 2 + r ||
+    Math.hypot(plan.shed.x - x, plan.shed.z - z) < plan.shed.w / 2 + r || Math.hypot(plan.stall.x - x, plan.stall.z - z) < plan.stall.r + r ||
+    Object.values(plan.places).some((p) => !p.grounds && Math.hypot(p.x - x, p.z - z) < 3.5 + r) || [plan.oven, plan.racks, plan.nets].some((q) => Math.hypot(q.x - x, q.z - z) < 5 + r);
+  for (let i = 0; i < 120 && palmTrees.length < 10; i++) {
+    const s = -120 + rng() * 240, d = 4 + rng() * 38, p = plan.pt(s, d), h = H(p.x, p.z);
+    if (h < 0.8 || busy(p.x, p.z, 2.5) || Math.abs(d - 12) < 2.5) continue;
+    palmTrees.push({ key: 'palm' + ((rng() * 4) | 0), x: p.x, y: h - 0.1, z: p.z, ry: rng() * 6.3, s: 0.85 + rng() * 0.35, r: 0.45 });
+  }
+  return { taroLeaves, palmTrees };
 }
 
 /**
@@ -303,6 +325,8 @@ function lightsOf(plan) {
   for (const l of plan.jettyLamps) out.push({ x: l.x + Math.sin(l.ry) * LAMP.arm, y: l.y + LAMP.post - 0.18, z: l.z + Math.cos(l.ry) * LAMP.arm, kind: 'lantern', r: 9, owner: null, fy: l.y });
   { const P = loc(M.x, M.z, M.ry); for (const u of [-0.28, 0.28]) { const [x, z] = P(u * M.w, M.dp / 2 - 0.3); out.push({ x, y: M.floor + 2.25, z, kind: 'lantern', r: 10, owner: null, fy: M.floor }); } }
   { const P = loc(T.x, T.z, T.ry), [x, z] = P(1.05, STALL_K.posts[1] + 0.05); out.push({ x, y: H(T.x, T.z) + 1.95, z, kind: 'lantern', r: 8, owner: null, fy: H(T.x, T.z) }); }
+  // the lanterns along the shore path, at the slip and on the far beach (22 Dec): a light every 18 m or less from end to end, all night
+  for (const l of plan.grounds.lamps) out.push({ x: l.x + Math.sin(l.ry) * PLAMP.arm, y: l.y + PLAMP.glass, z: l.z + Math.cos(l.ry) * PLAMP.arm, kind: 'lamp', r: 8, owner: null, fy: l.y });
   out.push({ x: plan.fire.x, y: H(plan.fire.x, plan.fire.z), z: plan.fire.z, kind: 'fire', r: 11, owner: null, fy: H(plan.fire.x, plan.fire.z) });
   out.push({ x: plan.oven.x, y: H(plan.oven.x, plan.oven.z), z: plan.oven.z, kind: 'ember', r: 4, owner: null, fy: H(plan.oven.x, plan.oven.z) });
   for (const h of plan.houses) {
@@ -316,6 +340,7 @@ function lightsOf(plan) {
       { const [x, z] = P(h.w / 2 - 0.35, h.dp / 2 + h.ver - 0.2); out.push({ x, y: TUNE.deckY + 1.85, z, kind: 'lantern', r: 7, owner: h.id, fy: TUNE.deckY }); }
       const [dx, dz] = P(-0.6, h.dp / 2 - 0.1), [wx, wz] = P(1.2, h.dp / 2 + 0.02);
       h.glow = [{ x: dx, y: y + 0.05, z: dz, ry: h.ry, w: 0.86, h: 1.7 }, { x: wx, y: y + 0.85, z: wz, ry: h.ry, w: 0.75, h: 0.5 }];
+      { const [sx, sz] = P(0, -h.dp / 2 - 0.03); h.glowSea = [{ x: sx, y: y + 0.8, z: sz, ry: h.ry + Math.PI, w: 1.3, h: 0.62 }]; }   // the window on the lagoon (22 Dec: from the water the stilt houses showed no light)
     }
   }
   return out;
@@ -398,9 +423,13 @@ function hipGeo(ridge) {
   const pos = []; for (const t of f) for (const i of t) pos.push(...v[i]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
 }
-const HIP = hipGeo(0.32), HIP_LONG = hipGeo(0.4), GABLE = hipGeo(0.5);
+const HIP = hipGeo(0.32), GABLE = hipGeo(0.5);
+// a post without the ends nobody sees (P14's were closed cylinders, 20 triangles): open under a roof or a deck (10), capped where its top shows (13)
+const POST_OPEN = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true).translate(0, 0.5, 0);
+const POST_CAP = (() => { const g = new THREE.BufferGeometry(), q = POST_OPEN.toNonIndexed().attributes.position.array, v = (k) => [Math.sin(k / 5 * Math.PI * 2), 1, Math.cos(k / 5 * Math.PI * 2)];
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...q, ...[1, 2, 3].flatMap((k) => [...v(0), ...v(k), ...v(k + 1)])], 3)); return g; })();
 const { box, cyl, mat: M4 } = S;
-const post = (b, x, y0, z, y1, r = 0.11, col = COL.post) => b.add(S.unitCyl5, M4(x, y0, z, 0, 0, 0, r, y1 - y0, r), col);
+const post = (b, x, y0, z, y1, r = 0.11, col = COL.post, cap = false) => b.add(cap ? POST_CAP : POST_OPEN, M4(x, y0, z, 0, 0, 0, r, y1 - y0, r), col);
 const roof = (b, geo, x, y, z, ry, w, h, d, col = COL.thatch) => b.add(geo, M4(x, y, z, 0, ry, 0, w, h, d), (v) => (v.y > y + h * 0.85 ? COL.ridge : col), { double: true, jitter: 0.08 });
 /** local (u along the house's width, v toward its front) -> world */
 const loc = (x, z, ry) => { const fx = Math.sin(ry), fz = Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry); return (u, v) => [x + rx * u + fx * v, z + rz * u + fz * v]; };
@@ -411,10 +440,12 @@ function frame(b, x, z, ry) {
   return {
     P,
     box: (u, y, v, su, sy, sv, col, rx = 0, rz = 0, o) => { const [px, pz] = P(u, v); box(b, px, y, pz, su, sy, sv, col, ry, rx, rz, o); },
+    wall: (u, y, v, su, sy, sv, col, o) => { const [px, pz] = P(u, v); b.add(SIDES, M4(px, y, pz, 0, ry, 0, su, sy, sv), col, o); },
+    rail: (u, y, v, su, sy, sv, col) => { const [px, pz] = P(u, v); b.add(RAILZ, M4(px, y, pz, 0, ry, 0, su, sy, sv), col); },
     turned: (u, y, v, su, sy, sv, col, dry) => { const [px, pz] = P(u, v); box(b, px, y, pz, su, sy, sv, col, ry + dry); },
-    post: (u, v, y0, y1, r = 0.1, col = COL.post) => { const [px, pz] = P(u, v); post(b, px, y0, pz, y1, r, col); },
-    ico: (u, y, v, sx, sy, sz, col, a = 0) => { const [px, pz] = P(u, v); b.add(S.unitIco, M4(px, y, pz, a, a * 1.3, 0, sx, sy, sz), col); },
-    cylY: (u, y, v, r, h, col) => { const [px, pz] = P(u, v); b.add(S.unitCyl5, M4(px, y, pz, 0, 0, 0, r, h, r), col); },
+    post: (u, v, y0, y1, r = 0.1, col = COL.post, cap = false) => { const [px, pz] = P(u, v); post(b, px, y0, pz, y1, r, col, cap); },
+    ico: (u, y, v, sx, sy, sz, col, a = 0) => { const [px, pz] = P(u, v); lump(b, px, y, pz, sx * 1.02, sy * 1.02, sz * 1.02, col.clone().multiplyScalar(0.9), col, mulberry(((px * 31 + pz * 17 + a * 7) * 10) | 0)); },
+    cylY: (u, y, v, r, h, col) => { const [px, pz] = P(u, v); b.add(POST_CAP, M4(px, y, pz, 0, 0, 0, r, h, r), col); },
   };
 }
 // a wall's paint: darker at its foot, lighter under the eaves (woven pandanus or weathered boards)
@@ -426,20 +457,19 @@ function thatch(F, cx, cz, ry, geo, y, w, d, rh, ridgeL) {
   const [px, pz] = [cx, cz]; box(F.b, px, y + rh + 0.06, pz, w * ridgeL + 0.3, 0.16, 0.26, COL.ridge, ry);   // the ridge cap
 }
 /** A lantern hung (or on a bracket) with its flame at (x, y, z): a cap, a frame of four bars round a pale glass, a hook. */
-function lantern(b, x, y, z, ry = 0) {
-  box(b, x, y + 0.2, z, 0.2, 0.05, 0.2, COL.iron, ry);
-  box(b, x, y, z, 0.15, 0.3, 0.15, COL.glass, ry);
-  box(b, x, y - 0.17, z, 0.19, 0.05, 0.19, COL.iron, ry);
-  box(b, x, y + 0.3, z, 0.03, 0.16, 0.03, COL.iron, ry);
-}
+const lantern = (b, x, y, z, ry = 0) => lampHead(b, x, y, z, ry, 0.12);
 /** A lantern post on the ground or a deck at (x, gy, z): a pole, a bracket and the lantern under it. */
 function lampPost(b, x, gy, z, ry) {
-  post(b, x, gy - 0.3, z, gy + LAMP.post + 0.1, 0.07, COL.postL);
+  post(b, x, gy - 0.3, z, gy + LAMP.post + 0.1, 0.07, COL.postL, true);
   const fx = Math.sin(ry), fz = Math.cos(ry);
   box(b, x + fx * 0.2, gy + LAMP.post + 0.05, z + fz * 0.2, 0.06, 0.06, 0.5, COL.post, ry);
   lantern(b, x + fx * LAMP.arm, gy + LAMP.post - 0.18, z + fz * LAMP.arm, ry);
 }
 
+// a rail between two posts: a box with no ends (8 of 12)
+const RAILZ = (() => { const g = new THREE.BufferGeometry(), p = S.unitBox.toNonIndexed().attributes.position.array, out = []; for (let t = 0; t < p.length; t += 9) if (!(p[t + 2] === p[t + 5] && p[t + 2] === p[t + 8])) out.push(...p.slice(t, t + 9)); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); return g; })();
+// a wall or an upright whose top and bottom are inside something: a box's four sides (8 triangles of 12)
+const SIDES = (() => { const g = new THREE.BufferGeometry(), p = S.unitBox.toNonIndexed().attributes.position.array, out = []; for (let t = 0; t < p.length; t += 9) if (!(p[t + 1] === p[t + 4] && p[t + 1] === p[t + 7])) out.push(...p.slice(t, t + 9)); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); return g; })();
 function shoreHouse(b, h, H) {
   const F = frame(b, h.x, h.z, h.ry), y = h.floor, lk = HOUSE_LOOK[h.look], wH = lk.wallH, w = h.w, dp = h.dp, ver = h.ver, v0 = dp / 2 + ver, rng = mulberry(h.seed * 101 + 7);
   F.b = b;
@@ -452,29 +482,29 @@ function shoreHouse(b, h, H) {
   F.box(0, y - 0.24, v0 - 0.12, w + 0.1, 0.16, 0.16, COL.post);
   // walls: back, sides, and the front in three pieces round a real doorway; corner posts; two battens across the woven front
   const wall = wallPaint(y, lo, hi), wy = y + wH / 2, d0 = h.du - 0.48, d1 = h.du + 0.48, dTop = 1.86;
-  F.box(0, wy, -dp / 2 + 0.06, w, wH, 0.12, wall, 0, 0, { jitter: 0.05 });
-  for (const s of [-1, 1]) F.box(s * (w / 2 - 0.06), wy, 0, 0.12, wH, dp - 0.1, wall, 0, 0, { jitter: 0.05 });
-  F.box((-w / 2 + d0) / 2, wy, dp / 2 - 0.06, d0 + w / 2, wH, 0.12, wall, 0, 0, { jitter: 0.05 });
-  F.box((w / 2 + d1) / 2, wy, dp / 2 - 0.06, w / 2 - d1, wH, 0.12, wall, 0, 0, { jitter: 0.05 });
+  F.wall(0, wy, -dp / 2 + 0.06, w, wH, 0.12, wall, { jitter: 0.05 });
+  for (const s of [-1, 1]) F.wall(s * (w / 2 - 0.06), wy, 0, 0.12, wH, dp - 0.1, wall, { jitter: 0.05 });
+  F.wall((-w / 2 + d0) / 2, wy, dp / 2 - 0.06, d0 + w / 2, wH, 0.12, wall, { jitter: 0.05 });
+  F.wall((w / 2 + d1) / 2, wy, dp / 2 - 0.06, w / 2 - d1, wH, 0.12, wall, { jitter: 0.05 });
   F.box(h.du, y + (dTop + wH) / 2, dp / 2 - 0.06, 0.96, wH - dTop, 0.12, hi);
-  for (const s of [-1, 1]) for (const t of [-1, 1]) F.box(s * (w / 2 - 0.04), wy, t * (dp / 2 - 0.04), 0.16, wH + 0.02, 0.16, COL.post);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) F.wall(s * (w / 2 - 0.04), wy, t * (dp / 2 - 0.04), 0.16, wH + 0.02, 0.16, COL.post);
   if (woven) for (const by of [0.55, 1.45]) F.box(0, y + by, dp / 2 + 0.01, w + 0.04, 0.07, 0.05, COL.postL);
-  else for (let i = 0; i < 4; i++) { const u = -w / 2 + 0.45 + i * (w - 0.9) / 3; if (u > d0 - 0.15 && u < d1 + 0.15) continue; F.box(u, wy, dp / 2 + 0.01, 0.06, wH, 0.04, COL.boardD); }
+  else for (let i = 0; i < 4; i++) { const u = -w / 2 + 0.45 + i * (w - 0.9) / 3; if (u > d0 - 0.15 && u < d1 + 0.15) continue; F.wall(u, wy, dp / 2 + 0.01, 0.06, wH, 0.04, COL.boardD); }
   // the doorway: jambs and a lintel, the door leaf swung in, a bark-cloth curtain inside
-  for (const s of [d0 - 0.05, d1 + 0.05]) F.box(s, y + dTop / 2, dp / 2 - 0.02, 0.1, dTop, 0.18, COL.post);
+  for (const s of [d0 - 0.05, d1 + 0.05]) F.wall(s, y + dTop / 2, dp / 2 - 0.02, 0.1, dTop, 0.18, COL.post);
   F.box(h.du, y + dTop + 0.05, dp / 2 - 0.02, 1.16, 0.1, 0.2, COL.post);
   { const a = 1.15, hx = d1, hz = dp / 2 - 0.1, cu = hx - Math.cos(a) * 0.44, cv = hz - Math.sin(a) * 0.44; F.turned(cu, y + 0.9, cv, 0.88, 1.76, 0.05, COL.door, -a); }
   F.box(h.du, y + 0.95, dp / 2 - 1.0, 1.1, 1.6, 0.03, h.seed % 2 ? COL.tapa : COL.tapaD);
   // the window: a dark pane in a frame, its shutter hinged at the top and propped open on a stick
   { const wu = h.du > 0 ? -w / 2 + 1.25 : w / 2 - 1.25, wy0 = y + 1.12;
     F.box(wu, wy0, dp / 2 + 0.005, 0.8, 0.55, 0.03, COL.dark);
-    for (const s of [-1, 1]) { F.box(wu + s * 0.44, wy0, dp / 2 + 0.02, 0.08, 0.66, 0.06, COL.post); F.box(wu, wy0 + s * 0.31, dp / 2 + 0.02, 0.96, 0.07, 0.07, COL.post); }
+    for (const s of [-1, 1]) { F.wall(wu + s * 0.44, wy0, dp / 2 + 0.02, 0.08, 0.66, 0.06, COL.post); F.box(wu, wy0 + s * 0.31, dp / 2 + 0.02, 0.96, 0.07, 0.07, COL.post); }
     const sa = 0.95, sl = 0.62; F.box(wu, wy0 + 0.33 - Math.cos(sa) * sl / 2, dp / 2 + 0.05 + Math.sin(sa) * sl / 2, 0.86, sl, 0.04, woven ? COL.weaveD : COL.board, -sa);
     F.box(wu + 0.3, wy0 - 0.05, dp / 2 + 0.25, 0.03, 0.62, 0.03, COL.postL, 0.6); }
   // the veranda's rail: top and mid rails each side of the stair, and along both ends; a bench against the wall
   { const s0 = h.du - STALL_GAP, s1 = h.du + STALL_GAP;
     for (const [a, c] of [[-w / 2, s0], [s1, w / 2]]) if (c - a > 0.3) for (const ry2 of [0.9, 0.5]) F.box((a + c) / 2, y + ry2, v0 - 0.08, c - a, 0.06, 0.06, COL.postL);
-    for (const s of [-1, 1]) for (const ry2 of [0.9, 0.5]) F.box(s * (w / 2 + 0.06), y + ry2, dp / 2 + ver / 2, 0.06, 0.06, ver, COL.postL);
+    for (const s of [-1, 1]) for (const ry2 of [0.9, 0.5]) F.rail(s * (w / 2 + 0.06), y + ry2, dp / 2 + ver / 2, 0.06, 0.06, ver, COL.postL);
     const bu = h.du > 0 ? h.du - 1.7 : h.du + 1.7; F.box(bu, y + 0.42, dp / 2 + 0.3, 1.3, 0.07, 0.36, COL.plank); for (const s of [-1, 1]) F.box(bu + s * 0.55, y + 0.2, dp / 2 + 0.3, 0.08, 0.4, 0.3, COL.post); }
   // the stair: two strings from the veranda's edge to the ground, a tread for each step, a flat coral stone at its foot
   { const n = h.treads.length + 1, run = (n - 1) * STAIR.run + 0.15, [fx, fz] = F.P(h.du, v0 + run), gy = H(fx, fz), drop = y - gy, len = Math.hypot(run, drop), pitch = Math.atan2(drop, run);
@@ -500,7 +530,7 @@ function yard(F, h, H, rng) {
     else if (k === 1) { const u = -side * (w / 2 + 0.6), v = -dp / 2 + 0.9, y0 = g(u, v); for (let i = 0; i < 3; i++) F.box(u, y0 + 0.1 + i * 0.17, v + (i % 2) * 0.05, 0.6 - i * 0.1, 0.16, 1.3, COL.wood, 0, 0, { jitter: 0.2 }); }
     else if (k === 2) { const u = side * (w / 2 + 0.8), v = -dp / 2 + 0.4; F.cylY(u, g(u, v), v, 0.3, 0.75, COL.basket); F.cylY(u, g(u, v) + 0.75, v, 0.12, 0.12, COL.basket); }
     else if (k === 3) { const u0 = -side * (w / 2 + 1.2), y0 = g(u0, -dp / 2), y1 = g(u0, dp / 2 - 0.5);
-      F.post(u0, -dp / 2 - 0.5, y0 - 0.2, y0 + 1.9, 0.05, COL.postL); F.post(u0, dp / 2 - 0.5, y1 - 0.2, y1 + 1.9, 0.05, COL.postL);
+      F.post(u0, -dp / 2 - 0.5, y0 - 0.2, y0 + 1.9, 0.05, COL.postL, true); F.post(u0, dp / 2 - 0.5, y1 - 0.2, y1 + 1.9, 0.05, COL.postL, true);
       F.box(u0, (y0 + y1) / 2 + 1.82, -0.5, 0.02, 0.02, dp, COL.rope);
       for (let i = 0; i < 3; i++) F.box(u0, (y0 + y1) / 2 + 1.55, -dp / 2 + 0.3 + i * 1.2, 0.03, 0.5, 0.6 + rng() * 0.3, [COL.tapa, COL.cloth, COL.tapaD][(i + h.seed) % 3]); }
     else if (k === 4) { const u = side * 0.4, v = -dp / 2 - 1.4; F.box(u, g(u, v) + 0.02, v, 2.0, 0.03, 1.2, COL.mat, 0, 0, { jitter: 0.1 }); }
@@ -516,20 +546,23 @@ function stiltHouse(b, h, H) {
   F.box(0, TUNE.deckY - 0.08, dp / 2 + h.ver / 2, w, 0.14, h.ver, COL.plank, 0, 0, { jitter: 0.08 });
   F.box(0, (TUNE.deckY + y) / 2 - 0.04, dp / 2 + 0.12, 1.2, y - TUNE.deckY, 0.24, COL.plank);   // a step up from the veranda to the door
   const wall = wallPaint(y, COL.weaveD, COL.weave), wy = y + wH / 2, du = -0.6, d0 = du - 0.48, d1 = du + 0.48;
-  F.box(0, wy, -dp / 2 + 0.06, w, wH, 0.12, wall, 0, 0, { jitter: 0.05 });
-  for (const s of [-1, 1]) F.box(s * (w / 2 - 0.06), wy, 0, 0.12, wH, dp - 0.1, wall, 0, 0, { jitter: 0.05 });
-  F.box((-w / 2 + d0) / 2, wy, dp / 2 - 0.06, d0 + w / 2, wH, 0.12, wall);
-  F.box((w / 2 + d1) / 2, wy, dp / 2 - 0.06, w / 2 - d1, wH, 0.12, wall);
+  F.wall(0, wy, -dp / 2 + 0.06, w, wH, 0.12, wall, { jitter: 0.05 });
+  for (const s of [-1, 1]) F.wall(s * (w / 2 - 0.06), wy, 0, 0.12, wH, dp - 0.1, wall, { jitter: 0.05 });
+  F.wall((-w / 2 + d0) / 2, wy, dp / 2 - 0.06, d0 + w / 2, wH, 0.12, wall);
+  F.wall((w / 2 + d1) / 2, wy, dp / 2 - 0.06, w / 2 - d1, wH, 0.12, wall);
   F.box(du, y + (1.82 + wH) / 2, dp / 2 - 0.06, 0.96, wH - 1.82, 0.12, COL.weave);
-  for (const s of [-1, 1]) for (const t of [-1, 1]) F.box(s * (w / 2 - 0.04), wy, t * (dp / 2 - 0.04), 0.15, wH + 0.02, 0.15, COL.post);
-  for (const s of [d0 - 0.05, d1 + 0.05]) F.box(s, y + 0.91, dp / 2 - 0.02, 0.1, 1.82, 0.18, COL.post);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) F.wall(s * (w / 2 - 0.04), wy, t * (dp / 2 - 0.04), 0.15, wH + 0.02, 0.15, COL.post);
+  for (const s of [d0 - 0.05, d1 + 0.05]) F.wall(s, y + 0.91, dp / 2 - 0.02, 0.1, 1.82, 0.18, COL.post);
   F.box(du, y + 1.87, dp / 2 - 0.02, 1.16, 0.1, 0.2, COL.post);
   F.box(du, y + 0.92, dp / 2 - 0.55, 0.95, 1.56, 0.03, h.s % 2 ? COL.tapa : COL.tapaD);
   { const wu = 1.2, wy0 = y + 1.1; F.box(wu, wy0, dp / 2 + 0.005, 0.75, 0.5, 0.03, COL.dark);
-    for (const s of [-1, 1]) { F.box(wu + s * 0.42, wy0, dp / 2 + 0.02, 0.08, 0.6, 0.06, COL.post); F.box(wu, wy0 + s * 0.29, dp / 2 + 0.02, 0.9, 0.07, 0.07, COL.post); }
+    for (const s of [-1, 1]) { F.wall(wu + s * 0.42, wy0, dp / 2 + 0.02, 0.08, 0.6, 0.06, COL.post); F.box(wu, wy0 + s * 0.29, dp / 2 + 0.02, 0.9, 0.07, 0.07, COL.post); }
     F.box(wu, wy0 + 0.3 - Math.cos(0.95) * 0.29, dp / 2 + 0.05 + Math.sin(0.95) * 0.29, 0.8, 0.58, 0.04, COL.weaveD, -0.95); }
+  { const wy0 = y + 1.11, v = -dp / 2;   // the long window over the lagoon, its shutter propped out
+    F.box(0, wy0, v - 0.005, 1.3, 0.62, 0.03, COL.dark); for (const s of [-1, 1]) { F.wall(s * 0.7, wy0, v - 0.02, 0.09, 0.78, 0.07, COL.post); F.box(0, wy0 + s * 0.36, v - 0.02, 1.5, 0.08, 0.08, COL.post); }
+    F.box(0, wy0 + 0.38 - Math.cos(1.15) * 0.32, v - 0.05 - Math.sin(1.15) * 0.32, 1.36, 0.64, 0.04, COL.weaveD, 1.15); }
   // the veranda's rail on its two ends (the walkway comes in at the middle of its long side), a ladder down to the water
-  for (const ry2 of [0.9, 0.5]) F.box(w / 2 - 0.05, TUNE.deckY + ry2, dp / 2 + h.ver / 2, 0.06, 0.06, h.ver, COL.postL);
+  for (const ry2 of [0.9, 0.5]) F.rail(w / 2 - 0.05, TUNE.deckY + ry2, dp / 2 + h.ver / 2, 0.06, 0.06, h.ver, COL.postL);
   for (const s of [-1, 1]) for (const ry2 of [0.9, 0.5]) F.box(s * (w / 2 + 0.9) / 2, TUNE.deckY + ry2, dp / 2 + h.ver - 0.05, w / 2 - 0.9, 0.06, 0.06, COL.postL);
   { const lu = -w / 2 - 0.05, lv = dp / 2 + h.ver * 0.5, [lx, lz] = F.P(lu, lv), lo = Math.min(H(lx, lz), 0) - 0.3;
     for (const t of [-1, 1]) F.box(lu, (TUNE.deckY + lo) / 2 + 0.3, lv + t * 0.22, 0.06, TUNE.deckY - lo + 0.6, 0.06, COL.post);
@@ -572,7 +605,7 @@ function stall(b, T, H) {
 /** The fire pit: a ring of coral stones round the ash, logs laid in it, three log seats round. */
 function firePit(b, Fp, H) {
   const y = H(Fp.x, Fp.z);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, x = Fp.x + Math.sin(a) * 0.75, z = Fp.z + Math.cos(a) * 0.75; b.add(S.unitIco, M4(x, y + 0.06, z, a, a, 0, 0.22, 0.17, 0.2), i % 2 ? COL.stone : COL.coralStone); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, x = Fp.x + Math.sin(a) * 0.75, z = Fp.z + Math.cos(a) * 0.75; lump(b, x, y + 0.06, z, 0.23, 0.18, 0.21, COL.stone, i % 2 ? COL.stone : COL.coralStone, mulberry(i + 60)); }
   box(b, Fp.x, y + 0.02, Fp.z, 1.1, 0.06, 1.1, COL.ash, 0.4);
   for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.3; box(b, Fp.x + Math.sin(a) * 0.18, y + 0.14, Fp.z + Math.cos(a) * 0.18, 0.11, 0.11, 0.8, COL.wood, a, 0.45); }
   for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.9, x = Fp.x + Math.sin(a) * 2.4, z = Fp.z + Math.cos(a) * 2.4; b.add(S.unitCyl5, M4(x, H(x, z) + 0.2, z, 0, a, Math.PI / 2, 0.2, 1.6, 0.2).multiply(M4(0, -0.5, 0)), COL.wood); }
@@ -590,8 +623,7 @@ function meetingHouse(b, M, H) {
   for (const [u, v] of [[-0.3, -0.2], [0.35, 0.15], [0, -0.5]]) { const [x, z] = P(u * M.w * 0.6, v * M.dp * 0.6); box(b, x, y + 0.01, z, 2.6, 0.03, 1.8, COL.mat, M.ry + u, 0, 0, { jitter: 0.1 }); }
   for (const p of M.posts) post(b, p.x, y - 0.3, p.z, y + 2.7, 0.15, COL.postL);
   for (const v of [-1, 1]) { const [x, z] = P(0, v * (M.dp / 2 - 0.3)); box(b, x, y + 2.75, z, M.w, 0.2, 0.2, COL.post, M.ry); }   // the plates on the posts
-  roof(b, HIP_LONG, M.x, y + 2.7, M.z, M.ry, M.w + 2.6, 4.4, M.dp + 3.0);
-  b.add(HIP_LONG, M4(M.x, y + 2.56, M.z, 0, M.ry, 0, M.w + 2.72, 4.3, M.dp + 3.12), COL.thatchD, { double: true });   // the thatch's thickness
+  meetingRoof(b, M);   // the tall saddle roof (village-green.js): the shape the village is known by from the lagoon
   // P14 S-04, a hall in use: log benches down the long sides, a slit drum on its stand, a coral step at each open side, woven
   // panels hung between the back posts, the posts bound with sennit near the top, lanterns on the front plate (village-lights.js)
   const F = frame(b, M.x, M.z, M.ry);
@@ -602,37 +634,31 @@ function meetingHouse(b, M, H) {
   for (const p of M.posts) post(b, p.x, y + 2.2, p.z, y + 2.45, 0.17, COL.rope);
   for (const u of [-0.28, 0.28]) { const [x, z] = F.P(u * M.w, M.dp / 2 - 0.3); lantern(b, x, y + 2.25, z, M.ry); }
 }
-function canoe(b, x, y, z, ry, len, H) {
-  const P = loc(x, z, ry);
-  box(b, x, y + 0.25, z, 0.55, 0.45, len, COL.hull, ry, 0, 0, { jitter: 0.06 });
-  for (const v of [-1, 1]) { const [px, pz] = P(0, v * (len / 2 + 0.25)); box(b, px, y + 0.35, pz, 0.35, 0.3, 0.6, COL.hullL, ry, v * 0.35); }   // the upturned ends
-  { const [fx, fz] = P(-1.9, 0); box(b, fx, y + 0.12, fz, 0.22, 0.2, len * 0.55, COL.float, ry); }                 // the float
-  for (const v of [-0.6, 0.6]) { const [bx, bz] = P(-0.95, v); box(b, bx, y + 0.5, bz, 2.1, 0.08, 0.1, COL.postL, ry); }   // the booms
-  for (const v of [-0.35, 0.35]) { const [cx, cz] = P(0, v * len); box(b, cx, (y + H(cx, cz)) / 2 - 0.05, cz, 0.5, Math.max(0.1, y - H(cx, cz) + 0.1), 0.25, COL.post, ry); }   // chocks
-}
 function canoeShed(b, D, H) {
   const P = loc(D.x, D.z, D.ry), y = D.floor;
   for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, z] = P(u * (D.w / 2 - 0.2), v * (D.dp / 2 - 0.2)); post(b, x, H(x, z) - 0.3, z, y + 3.0, 0.14, COL.postL); }
   { const [x, z] = P(0, -D.dp / 2); box(b, x, y + 1.2, z, D.w, 2.4, 0.18, COL.wallD, D.ry, 0, 0, { jitter: 0.06 }); }
   roof(b, GABLE, D.x, y + 2.9, D.z, D.ry, D.w + 1.4, 1.9, D.dp + 1.6);
   // two canoes inside on chocks, bows to the lagoon; a paddle against the wall
-  for (const u of [-2.2, 2.4]) { const [x, z] = P(u, 0.1); canoe(b, x, y + 0.35, z, D.ry, Math.min(D.dp + 1.2, 6.5), H); }
+  for (const u of [-2.2, 2.4]) { const [x, z] = P(u, 0.1); const len = Math.min(D.dp + 1.2, 6.5); hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: y + 0.35, y1: y + 0.35, k: u < 0 ? 0 : 2 });
+    for (const v of [-0.32, 0.32]) { const [cx, cz] = P(u, 0.1 + v * len), g = H(cx, cz); box(b, cx, (y + 0.42 + g) / 2 - 0.05, cz, 0.5, y + 0.42 - g + 0.1, 0.25, COL.post, D.ry); } }   // chocks
   { const [x, z] = P(4.6, -D.dp / 2 + 0.3); box(b, x, y + 0.9, z, 0.12, 1.8, 0.05, COL.postL, D.ry, 0.15); }
 }
 function oven(b, O, H) {
   const y = H(O.x, O.z);
-  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, x = O.x + Math.sin(a) * 0.95, z = O.z + Math.cos(a) * 0.95; b.add(S.unitIco, M4(x, y + 0.05, z, a, a, 0, 0.32, 0.22, 0.3), i % 2 ? COL.stone : COL.stoneD); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, x = O.x + Math.sin(a) * 0.95, z = O.z + Math.cos(a) * 0.95; lump(b, x, y + 0.05, z, 0.33, 0.24, 0.31, COL.stoneD, i % 2 ? COL.stone : COL.stoneD, mulberry(i + 80)); }
   box(b, O.x, y + 0.08, O.z, 1.3, 0.16, 1.3, COL.ember, 0.3);
   box(b, O.x + 0.2, y + 0.25, O.z - 0.1, 1.0, 0.18, 0.8, COL.leafD, 0.7);   // leaves over the food
   const P = loc(O.x, O.z, O.ry);   // a lean-to shelter behind it
   for (const u of [-1, 1]) for (const v of [-1.6, 0.4]) { const [x, z] = P(u * 1.8, v - 1.2); post(b, x, H(x, z) - 0.2, z, y + (v > 0 ? 2.1 : 1.5), 0.08); }
   { const [x, z] = P(0, -1.8); b.add(S.unitBox, M4(x, y + 1.85, z, -0.3, O.ry, 0, 4.2, 0.12, 2.6), COL.thatchD); }
 }
+const FISH = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.5, 0, -0.5, 0.05, 0, 0.5, 0.05, 0, -0.5, 0.05, 0, 0, -0.35, 0, 0.5, 0.05, 0, 0, -0.35, 0, -0.45, -0.55, 0, 0.45, -0.55, 0], 3)); return g; })();   // a split fish hung by its head
 function racks(b, R, H) {
   const P = loc(R.x, R.z, R.ry - Math.PI / 2), y = H(R.x, R.z);
-  for (const u of [-4.5, -1.5, 1.5, 4.5]) { const [x, z] = P(u, 0); post(b, x, H(x, z) - 0.2, z, y + 1.6, 0.06); }
+  for (const u of [-4.5, -1.5, 1.5, 4.5]) { const [x, z] = P(u, 0); post(b, x, H(x, z) - 0.2, z, y + 1.6, 0.06, COL.post, true); }
   for (const hgt of [1.05, 1.5]) { box(b, R.x, y + hgt, R.z, 9.4, 0.06, 0.06, COL.postL, R.ry - Math.PI / 2); }
-  for (let i = 0; i < 16; i++) { const u = -4.2 + i * 0.56, [x, z] = P(u, 0); box(b, x, y + (i % 2 ? 1.25 : 0.8), z, 0.12, 0.42, 0.05, COL.fish, R.ry - Math.PI / 2, 0, 0, { jitter: 0.15 }); }
+  for (let i = 0; i < 16; i++) { const u = -4.2 + i * 0.56, [x, z] = P(u, 0); b.add(FISH, M4(x, y + (i % 2 ? 1.27 : 0.82), z, 0, R.ry - Math.PI / 2 + (i % 3 - 1) * 0.25, 0, 0.17, 0.46, 1), i % 4 ? COL.fish : COL.fishB, { double: true, jitter: 0.15 }); }
 }
 function netShade(b, N, H) {   // a net spread to dry over a low frame, a stool, a basket of floats
   const y = H(N.x, N.z);
@@ -650,7 +676,7 @@ function causeway(b, plan, H) {   // coral rubble across the reef flat, a gravel
   }
   for (let a = 0.8; a < len; a += 2.6) for (const c of [-1, 1]) {
     const [x, z] = at(a + (rng() - 0.5), c * (wd / 2 + 0.45)), s = 0.35 + rng() * 0.25;
-    b.add(S.unitIco, M4(x, r.y - 0.35 - rng() * 0.3, z, rng() * 3, rng() * 3, 0, s * 1.3, s, s * 1.1), rng() < 0.5 ? COL.stone : COL.stoneD);
+    const q = rng() < 0.5 ? COL.stone : COL.stoneD; stone(b, x, r.y - 0.75, z, s * 1.35, 0.4 + rng() * 0.35, q, rng);
   }
 }
 /** Coral-block steps down each side of the causeway near the shore (plan.causeSteps): a block under each tread, down to the sand. */
@@ -679,24 +705,26 @@ export function* dressVillage(K, I) {
   for (const l of plan.jettyLamps) lampPost(b, l.x, l.y, l.z, l.ry);
   yield* tick();
   // a canoe drawn up on the beach by the shed, another at the slip
-  { const s = plan.shed.slip, P = loc(s.x, s.z, s.ry); const [x, z] = P(3.5, 0.5); canoe(b, x, H(x, z) + 0.1, z, s.ry + 0.15, 6.2, H); }
+  { const s = plan.shed.slip, P = loc(s.x, s.z, s.ry); const [x, z] = P(3.5, 0.5), ry = s.ry + 0.15, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: 1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
   const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head });
   { const A = AX[plan.jetty.dir], a = plan.jetty.len - 1.7; dk.dock.x = dk.end.x = plan.jetty.x0 + A[0] * a; dk.dock.z = dk.end.z = plan.jetty.z0 + A[1] * a; }   // the dock's point stays at the head's far end (its berth is the whole head)
   K.walk.push(...dk.walk, ...plan.walk); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
   yield* tick();
-  // the taro patch (broad leaves in rows), palms round the green and along the path, the grove behind kept by villageClear
-  const sc = K.sc, rng = mulberry((I.seed || 1) * 977 + 23);
-  for (let i = 0; i < 30; i++) { const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * plan.taro.r, x = plan.taro.x + Math.sin(a) * r, z = plan.taro.z + Math.cos(a) * r, h = H(x, z); if (h > 0.6) sc.add('fern', x, h - 0.05, z, { ry: rng() * 6.3, s: 1.1 + rng() * 0.5 }); }
-  const busy = (x, z, r) => plan.houses.some((h) => Math.hypot(h.x - x, h.z - z) < (h.kind === 'shore' ? Math.hypot(h.w / 2 + 1.3, h.dp / 2 + h.ver + 1.5) : Math.max(h.w, h.dp) / 2) + r) ||
-    Math.hypot(plan.fire.x - x, plan.fire.z - z) < 3.4 + r || Math.hypot(plan.meeting.x - x, plan.meeting.z - z) < plan.meeting.w / 2 + r ||
-    Math.hypot(plan.shed.x - x, plan.shed.z - z) < plan.shed.w / 2 + r || Math.hypot(plan.stall.x - x, plan.stall.z - z) < plan.stall.r + r ||
-    Object.values(plan.places).some((p) => Math.hypot(p.x - x, p.z - z) < 3.5 + r) || [plan.oven, plan.racks, plan.nets].some((q) => Math.hypot(q.x - x, q.z - z) < 5 + r);
-  let palms = 0;
-  for (let i = 0; i < 120 && palms < 10; i++) {
-    const s = -120 + rng() * 240, d = 4 + rng() * 38, p = plan.pt(s, d), h = H(p.x, p.z);
-    if (h < 0.8 || busy(p.x, p.z, 2.5) || Math.abs(d - 12) < 2.5) continue;
-    sc.add('palm' + ((rng() * 4) | 0), p.x, h - 0.1, p.z, { ry: rng() * 6.3, s: 0.85 + rng() * 0.35 }); K.obstacles.push({ x: p.x, z: p.z, r: 0.45 }); palms++;
-  }
+  // the taro patch (broad leaves in rows), palms along the village; the grove behind is kept by villageClear
+  const sc = K.sc;
+  for (const t of plan.taroLeaves) sc.add('fern', t.x, t.y, t.z, { ry: t.ry, s: t.s });
+  for (const p of plan.palmTrees) { sc.add(p.key, p.x, p.y, p.z, { ry: p.ry, s: p.s }); K.obstacles.push({ x: p.x, z: p.z, r: p.r }); }
+  yield* tick();
+  // the grounds: the green, the paths, the yards, canoes, nets and path lanterns (village-green.js); the motu's grass comes off the paths
+  yield* dressGrounds(b, plan, tick);
+  K.obstacles.push(...plan.grounds.obstacles); K.boxes.push(...plan.grounds.boxes);
+  { const l = sc.items.get('seaweed'); if (l) { const keep = []; let n = 0;   // the village rakes its beach: three in four heaps of stranded weed are gone
+      for (let i = 0; i < l.length; i += 13) { const q = plan.frame.loc(l[i], l[i + 2]), d = Math.abs(q.s) < 95 ? q.c - plan.shoreC(q.s) : 99; if (d < 12 && d > -8 && n++ % 4) continue; for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
+      sc.items.set('seaweed', keep); } }
+  { const on = ribbonClear(plan), R = plan.motu.w + 70;
+    for (const key of ['grass', 'dunegrass', 'flowers', 'fern', 'shrubA', 'shrubB']) { const l = sc.items.get(key); if (!l) continue; const keep = [];
+      for (let i = 0; i < l.length; i += 13) if (Math.hypot(l[i] - plan.centre.x, l[i + 2] - plan.centre.z) > R + 60 || !on(l[i], l[i + 2])) for (let k = 0; k < 13; k++) keep.push(l[i + k]);
+      sc.items.set(key, keep); yield* tick(); } }
   K.anchors.brightwater = { green: plan.centre, stall: plan.stall, shed: plan.shed, meeting: { x: plan.meeting.x, z: plan.meeting.z }, jetty: plan.jetty.end };
   K.landmarks.push({ name: 'Brightwater', x: plan.centre.x, y: H(plan.centre.x, plan.centre.z), z: plan.centre.z });
   yield 'village';
@@ -717,7 +745,7 @@ export function villageFar(I, H) {
       box(b, h.x, h.floor + 1.0, h.z, h.w, 1.95, h.dp, COL.weave, h.ry); b.add(HIP, M4(cx, h.floor + 1.95, cz, 0, h.ry, 0, h.w + 1.4, 2.0, h.dp + 1.4 + h.ver), COL.thatch);
     }
   }
-  const M = plan.meeting; b.add(HIP_LONG, M4(M.x, M.floor + 2.7, M.z, 0, M.ry, 0, M.w + 2.6, 4.4, M.dp + 3.0), COL.thatch);
+  const M = plan.meeting; meetingRoof(b, M, true); almond(b, plan.grounds.tree, true);
   const D = plan.shed; b.add(GABLE, M4(D.x, D.floor + 2.9, D.z, 0, D.ry, 0, D.w + 1.4, 1.9, D.dp + 1.6), COL.thatch);
   for (const r of [plan.causeway, ...plan.jettyWalk]) box(b, (r.x0 + r.x1) / 2, r.y - 0.4, (r.z0 + r.z1) / 2, r.x1 - r.x0, 0.8, r.z1 - r.z0, COL.gravel);
   const mesh = new THREE.Mesh(b.geometry(), S.mats().solid); mesh.name = 'far-brightwater'; mesh.castShadow = false; mesh.receiveShadow = false;
