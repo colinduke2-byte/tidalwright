@@ -1728,7 +1728,7 @@ export function buildBoatModelSteps(LOOK, { wet = HULL_WET } = {}, fine = true) 
   TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
   TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
   HULLS.buildRudderBlade(TB, C.bottom, 0.3, -1.68, 0.95, 0.4);   // rudder blade, under the counter (its post comes up through the deck)
-  tiller.add(TB.mesh(toon(0xffffff, { vertexColors: true })));
+  tiller.add(TB.mesh(makeToonMaterial({ vertexColors: true, key: 'ship-rig', onShader: surfShader })));   // (the wood and brass under your hands: surface.js)
 
   }, function* () {
   // The sailor at the helm is the same character as on foot, in a seated pose with a hand on the tiller.
