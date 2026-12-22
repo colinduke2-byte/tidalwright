@@ -376,7 +376,7 @@ export function applyWaterTint(mat, onShader, key = '') {
             ${glf(SEA_LOOK.washUw)} * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
             * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
-          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * uTwUwFog[1] * (0.75 - 0.6 * up + 0.9 * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
+          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * uTwUwFog[1] * (0.75 - 0.6 * up + 1.7 * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;

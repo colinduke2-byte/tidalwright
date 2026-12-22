@@ -1974,7 +1974,7 @@ function createPlankton(scene, rng) {
   return {
     points: pts,
     update(F) {
-      U.uVis.value = sstep(0.15, 0.8, F.dive);
+      U.uVis.value = F.cy < 0.3 ? sstep(0.15, 0.8, F.dive) : 0;
       pts.visible = U.uVis.value > 0.01 && F.fy < 0.5;
       U.uCenter.value.set(F.fx, Math.min(F.fy, -1), F.fz);
       U.uFloor.value = F.dground;
@@ -2024,7 +2024,7 @@ function createLightShafts(scene, rng) {
     mesh,
     update(F) {
       const sunUp = sstep(0.1, 0.45, SHARED.sunDir.value.y);
-      U.uInt.value = 0.16 * sunUp * (1 - F.night) * sstep(0.3, 0.9, F.dive);
+      U.uInt.value = 0.16 * sunUp * (1 - F.night) * sstep(0.3, 0.9, F.dive) * (F.cy < 0.3 ? 1 : 0);   // (from under water only: from the helm's reef view they were pale smears over the bottom)
       mesh.visible = U.uInt.value > 0.003;
       U.uCenter.value.set(F.fx, 0, F.fz);
       U.uLen.value = clamp(-F.dground, 4, 18);
