@@ -19,6 +19,7 @@
 // The whole bus is scaled by distance when the player is off the boat (silent beyond 80 m, darker as it goes), and closed to a
 // lowpass when the camera is under water.
 import { audio } from './audio.js';
+import { seamless } from './noise.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -33,9 +34,9 @@ export function createBoatSound(ctx, out, opts = {}) {
   const rand = opts.rand || Math.random, log = opts.log || null;
   const sr = ctx.sampleRate;
   const mkBuf = (brown) => {
-    const n = Math.floor(sr * 3), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); let l = 0;
+    const n = Math.floor(sr * 3), d = new Float32Array(n); let l = 0;
     for (let i = 0; i < n; i++) { const w = rand() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; }
-    if (brown) { const f = Math.floor(sr * 0.05); for (let i = 0; i < f; i++) { const k = i / f; d[n - f + i] = d[n - f + i] * (1 - k) + d[i] * k * 0; } }   // fade the tail so the loop point does not click
+    const o = brown ? seamless(d) : d, b = ctx.createBuffer(1, o.length, sr); b.copyToChannel(o, 0);   // loops without a click or a dip (noise.js)
     return b;
   };
   const white = mkBuf(false), brown = mkBuf(true);
@@ -75,6 +76,7 @@ export function createBoatSound(ctx, out, opts = {}) {
     g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
     o.connect(g); g.connect(bus); o.start(at); o.stop(at + dur + 0.03);
   };
+  let big = 1, deep = 1;   // from S.size: big, how much heavier her sounds are; deep, how much lower
   const vary = (x, r = 0.12) => x * (1 + (rand() * 2 - 1) * r);
   const st = { slap: -9, slam: -9, lap: -9, creakH: -9, creakR: -9, crack: -9, tap: -9, line: -9 };
   const stats = { slap: 0, slam: 0, lap: 0, creak: 0, crack: 0, tap: 0, line: 0 };
@@ -83,8 +85,8 @@ export function createBoatSound(ctx, out, opts = {}) {
 
   const slap = (now, k) => {
     if (!gate('slap', now, 0.2)) return; const t = now + 0.004; stats.slap++; note(now, 'slap', k);
-    burst(t, { type: 'bandpass', f0: vary(820), f1: 380, q: 0.9, dur: 0.11, att: 0.004, gain: K.slap * k });
-    tone(t, vary(150), 70, 0.13, K.slap * 0.5 * k);
+    burst(t, { type: 'bandpass', f0: vary(820) * deep, f1: 380 * deep, q: 0.9, dur: 0.11 * big, att: 0.004, gain: K.slap * k });
+    tone(t, vary(150) * deep, 70 * deep, 0.13 * big, K.slap * 0.5 * k);
   };
   const lap = (now, k) => {
     if (!gate('lap', now, 0.35)) return; const t = now + 0.004; stats.lap++; note(now, 'lap', k);
@@ -92,19 +94,19 @@ export function createBoatSound(ctx, out, opts = {}) {
   };
   const slam = (now, k) => {
     if (!gate('slam', now, 0.7)) return; const t = now + 0.004; stats.slam++; note(now, 'slam', k);
-    tone(t, vary(100), 38, 0.45, K.slam * k);
-    burst(t, { type: 'lowpass', f0: vary(1500), f1: 180, q: 0.7, dur: 0.6, att: 0.012, gain: K.slam * 0.9 * k });
+    tone(t, vary(100) * deep, Math.max(24, 38 * deep), 0.45 * big, K.slam * k * big);
+    burst(t, { type: 'lowpass', f0: vary(1500) * deep, f1: 180 * deep, q: 0.7, dur: 0.6 * big, att: 0.012, gain: K.slam * 0.9 * k });
     burst(t + 0.03, { type: 'highpass', f0: 2600, f1: 1400, q: 0.6, dur: 0.5, att: 0.05, gain: K.slam * 0.16 * k });   // spray
   };
   const creak = (now, rig, k) => {
-    const kind = rig ? 'creakR' : 'creakH', dur = rig ? 0.25 + rand() * 0.35 : 0.35 + rand() * 0.55;
+    const kind = rig ? 'creakR' : 'creakH', dur = (rig ? 0.25 + rand() * 0.35 : 0.35 + rand() * 0.55) * big;
     if (!gate(kind, now, dur)) return; stats.creak++; note(now, kind, k);
-    const t = now + 0.005, f0 = rig ? 210 + rand() * 160 : 70 + rand() * 60;
+    const t = now + 0.005, f0 = (rig ? 210 + rand() * 160 : 70 + rand() * 60) * (rig ? Math.sqrt(deep) : deep);
     const o = ctx.createOscillator(), vib = ctx.createOscillator(), vg = ctx.createGain(), lp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
     g.gain.value = 0; o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (0.8 + rand() * 0.5), t + dur);
     vib.frequency.value = 16 + rand() * 16; vg.gain.value = f0 * 0.07; vib.connect(vg); vg.connect(o.frequency);
     lp.type = 'lowpass'; lp.frequency.value = rig ? 3200 : 1500; lp.Q.value = 0.5;
-    bp.type = 'bandpass'; bp.frequency.value = rig ? 900 + rand() * 500 : 300 + rand() * 180; bp.Q.value = 6;
+    bp.type = 'bandpass'; bp.frequency.value = (rig ? 900 + rand() * 500 : 300 + rand() * 180) * Math.sqrt(deep); bp.Q.value = 6;
     const peak = K.creak * (rig ? 0.55 : 1) * k;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(lp); lp.connect(bp); bp.connect(g); g.connect(bus);
@@ -142,9 +144,11 @@ export function createBoatSound(ctx, out, opts = {}) {
     acc: 1, flapNext: 0, lineT: 0, lineOn: false, flapJ: 0, flapT: 0 };
 
   /** S: { speed (m/s, >= 0), heel, pitch, roll (rad, + bow up), heave (m, boat height), luff 0..1, hoist 0..1, sheet (rad), aws (m/s),
-   *  wave (sea state, 1 = fair), anchored, dist (m, listener to boat; 0 aboard), under (camera under water) }. now: the audio clock. */
+   *  wave (sea state, 1 = fair), anchored, dist (m, listener to boat; 0 aboard), under (camera under water),
+   *  size (her length in sloops: 1 = the 7 m sloop; a bigger hull groans, thumps and runs deeper) }. now: the audio clock. */
   function update(now, dt, S) {
     if (!(dt > 0)) return;
+    { const z = clamp(S.size > 0 ? S.size : 1, 0.4, 8); deep = Math.pow(z, -0.38); big = Math.pow(z, 0.22); }
     const v = clamp(S.speed / 7, 0, 1), heelA = Math.abs(S.heel), wave = S.wave > 0 ? S.wave : 1;
     if (m.first || dt > 0.25) { m.first = false; m.pitch = S.pitch; m.roll = S.roll; m.heave = S.heave; m.sheet = S.sheet; m.hoist = S.hoist; m.pv = m.rv = m.hv = m.sr = m.hr = 0; m.armP = m.armR = m.armH = true; }
     const a = 1 - Math.exp(-dt / 0.05), a2 = 1 - Math.exp(-dt / 0.15);
@@ -201,11 +205,11 @@ export function createBoatSound(ctx, out, opts = {}) {
     const T = (p, x, tc = 0.12) => p.setTargetAtTime(x, now, tc);
     const sea = 1 + 0.35 * clamp(wave - 1, 0, 3);
     const lo = K.rushLo * Math.pow(v, 1.3) * sea, hi = K.rushHi * Math.pow(v, 2.4) * sea;
-    T(rushLo.g.gain, lo); T(rushLo.f.frequency, 220 + 900 * v); T(rushHi.g.gain, hi); T(rushHi.f.frequency, 900 + 3200 * v); T(swellG.gain, 0.22 * (lo + hi), 0.3);
+    T(rushLo.g.gain, lo * big); T(rushLo.f.frequency, (220 + 900 * v) * deep); T(rushHi.g.gain, hi); T(rushHi.f.frequency, 900 + 3200 * v); T(swellG.gain, 0.22 * (lo + hi), 0.3);
     T(rustle.g.gain, K.flap * Math.pow(clamp(S.luff, 0, 1), 1.5) * clamp(S.hoist, 0, 1), 0.2);
     const still = 1 - sstep(0.4, 2.5, S.speed);
     T(lapL.g.gain, K.lap * still * (0.6 + 0.2 * Math.min(2, wave)), 0.4); T(lapLg.gain, K.lap * still * 0.4, 0.4);
-    T(whine.g.gain, K.whine * sstep(9, 20, S.aws) * clamp(S.hoist + 0.3, 0, 1), 0.5); T(whine.f.frequency, 520 + 7 * S.aws, 0.3);
+    T(whine.g.gain, K.whine * sstep(9, 20, S.aws) * clamp(S.hoist + 0.3, 0, 1), 0.5); T(whine.f.frequency, (520 + 7 * S.aws) * Math.sqrt(deep), 0.3);
     T(busLp.frequency, S.under ? 520 : lerp(9000, 900, dd), 0.15);
     T(bus.gain, K.bus * near * (S.under ? 0.6 : 1), 0.15);
   }
@@ -214,19 +218,19 @@ export function createBoatSound(ctx, out, opts = {}) {
 
 // ---- the game's instance: built on the shared bus once the context exists
 let eng = null;
-const S = { speed: 0, heel: 0, pitch: 0, roll: 0, heave: 0, luff: 0, hoist: 1, sheet: 0, aws: 0, wave: 1, anchored: false, dist: 0, under: false };
+const S = { speed: 0, heel: 0, pitch: 0, roll: 0, heave: 0, luff: 0, hoist: 1, sheet: 0, aws: 0, wave: 1, anchored: false, dist: 0, under: false, size: 1 };
 audio.onReady((ctx) => { try { eng = createBoatSound(ctx, audio.outside || audio.out); } catch (e) { eng = null; /* sound is a nicety */ } });
 
 export const boatsound = {
   get engine() { return eng; },
-  /** Once a frame. boat: the boat from ocean.js; env: { aboard, camera, wave } (aboard: the player is on or within 6 m of it). */
+  /** Once a frame. boat: the boat from ocean.js; env: { aboard, camera, wave, size } (size: her length in sloops; aboard: the player is on or within 6 m of it). */
   update(dt, boat, env = {}) {
     const c = audio.ctx;
     if (!eng || !c || c.state !== 'running' || audio.muted || !boat) return;
     const g = boat.group, r = g && g.rotation, p = boat.position, cam = env.camera && env.camera.position;
     S.speed = Math.abs(boat.speed) || 0; S.heel = boat.press ?? boat.heel ?? 0; S.pitch = r ? -r.x : 0; S.roll = r ? r.z : 0; S.heave = p ? p.y : 0;
     S.luff = boat.luffing || 0; S.hoist = boat.hoist ?? 1; S.sheet = boat.sheet || 0; S.aws = boat.aws || 0; S.wave = env.wave > 0 ? env.wave : 1;
-    S.anchored = !!boat.anchored; S.under = audio.underwater;
+    S.anchored = !!boat.anchored; S.under = audio.underwater; S.size = env.size > 0 ? env.size : 1;
     S.dist = env.aboard || !cam || !p ? 0 : Math.hypot(cam.x - p.x, cam.y - p.y, cam.z - p.z);
     try { eng.update(c.currentTime, dt, S); } catch (e) { /* sound is a nicety */ }
   },

@@ -14,6 +14,7 @@
 //   rogue.glassNote()             what a barometer adds about it, or ''
 // The wave's shape lives in ocean.js (ocean.setRogue: the surface every boat and swimmer rides); nothing here touches the
 // sea while no wave is running.
+import { seamless } from './noise.js';
 import * as THREE from 'three';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { onShift, shiftXZ, shiftArray } from './origin.js';
@@ -199,8 +200,7 @@ function createRoar() {
       const len = ctx.sampleRate * 3, data = new Float32Array(len), join = Math.min(2000, len >> 1);
       let b = 0, s = 90121;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.035 * (s / 2147483648 - 1)) / 1.035; data[i] = b * 3.4; }
-      for (let i = 0; i < join; i++) { const u = i / join; data[i] = data[i] * u + data[len - join + i] * (1 - u); }   // click-free loop
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate); buf.copyToChannel(data, 0);
+      const loop = seamless(data, join), buf = ctx.createBuffer(1, loop.length, ctx.sampleRate); buf.copyToChannel(loop, 0);
       const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
       filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 90; filter.Q.value = 0.8;
       gain = ctx.createGain(); gain.gain.value = 0;

@@ -5,12 +5,15 @@
 //   quay        Gullhaven quay: talk at the stalls, rope on posts and boxes on boards; from the water the knocks carry after the words blur
 //   surf        surf on the reef: a low hiss across the lagoon, single crashes near the reef, louder with the swell even in light wind
 //   reef        under water near living reef: shrimp snaps and fish grunts, fewer over sand
+//   shore       waves on the nearest beach or rocks, one after another: near and loud at the water's edge, gone a hundred metres off
+//   deckrain, leafrain, roofrain   what the rain falls on where you stand: planks, leaves, or roofs and stones (weather.js has the rain in the air)
 //   palms       wind in palms: a dry rustle as the breeze rises and taps from loose fronds, while you are ashore
 // Each bed is code-made: filtered noise for the steady part and short scheduled hits for the separate sounds. recordings.js can hand
 // a bed a licensed recording (ambience.useRecording(id, buffer)); the recording then loops in place of the noise and the hits stay.
 // soundwire.js feeds the scene a few times a second: ambience.scene(scene, tw, dt). No allocation per frame; at most HIT.max hits
 // per second across all beds.
 import { audio } from './audio.js';
+import { seamless } from './noise.js';
 
 // Every number in one table. Gains are linear, before the master; 0.05 is about -26 dB.
 export const AMB = {
@@ -20,9 +23,13 @@ export const AMB = {
   surf: { gain: 0.06, crashRate: 0.25, crash: 0.55, reefW: 0.15, swellMin: 0.25 },   // reefW: zones.js reef weight at the camera for "near a reef"
   reef: { snapRate: 9, snap: 0.22, gruntRate: 0.25, grunt: 0.35, reefW: 0.3, sandK: 0.25 }, // rates at full reef weight; over sand x sandK
   palms: { gain: 0.04, windFrom: 3, windFull: 11, tapRate: 0.6, tap: 0.3, ground: 0.4 },  // ground: m above sea level that counts as ashore
+  shore: { gain: 0.115, hiss: 0.045, period: 7.6, fall: 14 },   // the waves on the nearest beach or rock: a wash and the hiss that follows it, one every `period` s; half as loud `fall` m off
+  deckrain: { gain: 0.085, dripRate: 5, drip: 0.32 },           // rain on planks underfoot: hollow, with single fat drops
+  leafrain: { gain: 0.060, dripRate: 2, drip: 0.20 },           // rain in the trees, ashore
+  roofrain: { gain: 0.055, dripRate: 3, drip: 0.28 },           // rain on roofs and stones, in a town, and the gutters
   HIT: { max: 14 },                                             // hits per second over all beds
 };
-export const AMB_IDS = ['sailcloth', 'quay', 'surf', 'reef', 'palms'];
+export const AMB_IDS = ['sailcloth', 'quay', 'surf', 'reef', 'palms', 'shore', 'deckrain', 'leafrain', 'roofrain'];
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -45,15 +52,22 @@ export function ambTargets(s, tw, out) {
     (typeof tw?.world?.groundAt === 'function' ? tw.world.groundAt(p.position.x, p.position.z) > A.palms.ground : false);
   const w = clamp01((s.wind - A.palms.windFrom) / (A.palms.windFull - A.palms.windFrom));
   out.palms = ashore ? w : 0; out.tap = ashore ? w * A.palms.tapRate : 0;
+  const near = s.under || !(s.shoreD < 400) ? 0 : 1 / (1 + s.shoreD / A.shore.fall);
+  out.shore = clamp01(near * near * 1.6) * clamp01(0.35 + 0.4 * wave);
+  const rain = s.under ? 0 : clamp01(s.rain * 1.3), deck = p && (p.mode === 'helm' || p.mode === 'crew'), town = s.quayDist < 260 || s.tavernDist < 200;
+  out.deckrain = deck ? rain : 0; out.dripD = out.deckrain * A.deckrain.dripRate;
+  out.roofrain = !deck && town ? rain : 0; out.dripR = out.roofrain * A.roofrain.dripRate;
+  out.leafrain = ashore && !town ? rain : 0; out.dripL = out.leafrain * A.leafrain.dripRate;
   return out;
 }
-export const newAmbTargets = () => ({ sailcloth: 0, flap: 0, quay: 0, knock: 0, rope: 0, surf: 0, crash: 0, snap: 0, grunt: 0, palms: 0, tap: 0 });
+export const newAmbTargets = () => ({ sailcloth: 0, flap: 0, quay: 0, knock: 0, rope: 0, surf: 0, crash: 0, snap: 0, grunt: 0, palms: 0, tap: 0, shore: 0, deckrain: 0, dripD: 0, leafrain: 0, dripL: 0, roofrain: 0, dripR: 0 });
 
 /** The engine on a context (exported for tests with a fake context). */
 export function createAmbience(ctx, out, rng = Math.random) {
   const sr = ctx.sampleRate, A = AMB;
-  const noise = ctx.createBuffer(1, Math.round(sr * 2), sr), nd = noise.getChannelData(0);
-  for (let i = 0, b = 0; i < nd.length; i++) { const w = rng() * 2 - 1; b = 0.97 * b + 0.03 * w; nd[i] = w * 0.6 + b * 2.2; }   // a little weight below
+  const raw = new Float32Array(Math.round(sr * 3.2));
+  for (let i = 0, b = 0; i < raw.length; i++) { const w = rng() * 2 - 1; b = 0.97 * b + 0.03 * w; raw[i] = w * 0.6 + b * 2.2; }   // a little weight below
+  const nd = seamless(raw), noise = ctx.createBuffer(1, nd.length, sr); noise.copyToChannel(nd, 0);
   const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(out);
   const beds = {};
   function bed(id, lo, hi, gain) {
@@ -61,18 +75,20 @@ export function createAmbience(ctx, out, rng = Math.random) {
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = lo;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = hi;
     const g = ctx.createGain(); g.gain.value = 0; src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(bus);
-    src.start(ctx.currentTime);
+    src.start(ctx.currentTime, rng() * 2);   // (each bed from its own place in the noise: two that play together do not beat)
     beds[id] = { src, hp, g, gain, lvl: 0, rec: null };
   }
   bed('sailcloth', A.sailcloth.lo, A.sailcloth.hi, A.sailcloth.gain);
   bed('quay', A.quay.murmurLo, A.quay.murmurHi, A.quay.gain);
   bed('surf', 160, 2600, A.surf.gain);
   bed('palms', 1800, 7000, A.palms.gain);
+  bed('shore', 110, 850, A.shore.gain); bed('shoreHiss', 1400, 6500, A.shore.hiss);
+  bed('deckrain', 220, 1500, A.deckrain.gain); bed('leafrain', 600, 3800, A.leafrain.gain); bed('roofrain', 1100, 6000, A.roofrain.gain);
   let hitsThisSec = 0, secT = 0, hitsAll = 0;
-  const rate = { flap: 0, knock: 0, rope: 0, crash: 0, snap: 0, grunt: 0, tap: 0 };
+  const rate = { flap: 0, knock: 0, rope: 0, crash: 0, snap: 0, grunt: 0, tap: 0, dripD: 0, dripL: 0, dripR: 0 };
   function hit(t, f, q, dur, gain, type = 'bandpass', tone = 0) {   // a short noise hit, or a tone (grunt) when tone > 0
     if (hitsThisSec >= A.HIT.max) return; hitsThisSec++; hitsAll++;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + Math.min(0.01, dur * 0.2));
+    const g = ctx.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + Math.min(0.01, dur * 0.2));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(bus);
     let src;
     if (tone > 0) { src = ctx.createOscillator(); src.type = 'triangle'; src.frequency.setValueAtTime(tone, t); src.frequency.exponentialRampToValueAtTime(tone * 0.7, t + dur); }
@@ -87,6 +103,9 @@ export function createAmbience(ctx, out, rng = Math.random) {
     crash: (t) => hit(t, 500 + rng() * 300, 0.6, 1.6 + rng(), A.surf.crash * A.surf.gain * 6, 'lowpass'),
     snap: (t) => hit(t, 3500 + rng() * 3000, 2, 0.012, A.reef.snap * (0.4 + rng() * 0.6), 'highpass'),
     grunt: (t) => hit(t, 260, 1, 0.18 + rng() * 0.15, A.reef.grunt, 'lowpass', 90 + rng() * 60),
+    dripD: (t) => hit(t, 340 + rng() * 420, 5, 0.06, A.deckrain.drip * A.deckrain.gain * (0.4 + 0.6 * rng()) * 6),
+    dripL: (t) => hit(t, 900 + rng() * 900, 4, 0.04, A.leafrain.drip * A.leafrain.gain * (0.4 + 0.6 * rng()) * 6),
+    dripR: (t) => hit(t, 1300 + rng() * 1500, 7, 0.05, A.roofrain.drip * A.roofrain.gain * (0.4 + 0.6 * rng()) * 6),
     tap: (t) => hit(t, 2400 + rng() * 1200, 2.5, 0.05, A.palms.tap * A.palms.gain * 6),
   };
   return {
@@ -96,9 +115,12 @@ export function createAmbience(ctx, out, rng = Math.random) {
     update(T, dt) {
       const t = ctx.currentTime;
       secT += dt; if (secT >= 1) { secT = 0; hitsThisSec = 0; }
+      // the waves on the shore: each comes in with a rising wash, breaks, and draws back with a hiss; no two alike
+      const ph = t / A.shore.period + 0.11 * Math.sin(t * 0.23), n = Math.floor(ph), u = ph - n, h = Math.sin(n * 91.7) * 43758.5453, size = 0.55 + 0.45 * (h - Math.floor(h));
+      const wash = size * (u < 0.34 ? 0.25 + 0.75 * Math.pow(u / 0.34, 2) : 0.25 + 0.75 * Math.pow(1 - (u - 0.34) / 0.66, 2.2)), draw = size * (u < 0.30 ? 0.12 : 0.12 + 0.88 * Math.sin(Math.PI * Math.min(1, (u - 0.30) / 0.55)) ** 2);
       for (const id in beds) {
-        const B = beds[id], want = (T[id] || 0) * B.gain;
-        if (Math.abs(want - B.lvl) > 1e-4) { B.lvl = want; B.g.gain.setTargetAtTime(want, t, A.tc); }
+        const B = beds[id], sh = id === 'shore' ? wash : id === 'shoreHiss' ? draw : 1, want = (id === 'shoreHiss' ? T.shore || 0 : T[id] || 0) * B.gain * sh;
+        if (Math.abs(want - B.lvl) > 1e-4) { B.lvl = want; B.g.gain.setTargetAtTime(want, t, sh === 1 ? A.tc : 0.3); }
       }
       for (const k in rate) {
         const r = T[k] || 0; if (r <= 0) continue;
