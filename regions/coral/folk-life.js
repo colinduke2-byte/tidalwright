@@ -261,6 +261,7 @@ export function actOf(V, w, i, T, ground) {
   if (N.k > 0.05 && !(act && ground(act)) && !w.moving) { if (N.mode === 'boat' && !N.wave) act = 'watch'; else if (N.wave || N.mode !== 'look') { act = null; talk = false; } }
   V.act = act; V.chat = talk; return act;
 }
+export const WAVE = [-1.1, -0.9, -0.35, -2.0];   // rad: the shoulder's x, y, z and the elbow of a lifted hand
 /** After folk-acts.js has posed them: the head and shoulders toward you, a lifted hand. */
 export function pose(V, dt, t, yaw0, ground) {
   const N = V.nt, k = sstep(N.k), work = V.act && ground(V.act), rig = V.rig;
@@ -269,7 +270,7 @@ export function pose(V, dt, t, yaw0, ground) {
   if (k > 0) { const rel = wrapPi(Math.atan2(N.tx - V.x, N.tz - V.z) - yaw0), body = work || V.sit > 0.3 || V.moving ? 0 : clamp(rel, -2.4, 2.4) * (V.stiff ? 0.85 : 0.6); V.turn = body * k; head = V.stiff ? 0 : clamp(rel - body, -1.1, 1.1) * k; if (V.anim.st && 'lookTY' in V.anim.st) { V.anim.st.lookTY = 0; V.anim.st.lookAt = 0.6; } } else V.turn = 0;
   if (head) { rig.neck.rotation.y += 0.4 * head; rig.head.rotation.y += 0.55 * head; if (!work && V.act !== 'knead') rig.chest.rotation.y += 0.12 * head; }
   const up = k > 0 && N.wave && !work && !V.cane && !V.moving ? 1 : 0; V.wave += (up - V.wave) * Math.min(1, dt * 5);
-  if (V.wave > 0.01) { const q = sstep(V.wave), A = rig.R; A.sh.rotation.x += (-2.45 - A.sh.rotation.x) * q; A.sh.rotation.y *= 1 - q; A.sh.rotation.z += (-0.35 - A.sh.rotation.z) * q; A.el.rotation.x += (-0.55 + 0.22 * Math.sin(t * 8) - A.el.rotation.x) * q; }   // the arm up and a little out, the hand going to and fro
+  if (V.wave > 0.01) { const q = sstep(V.wave), A = rig.R, sw = Math.sin(t * 7); A.sh.rotation.x += (WAVE[0] - A.sh.rotation.x) * q; A.sh.rotation.y += (WAVE[1] + 0.22 * sw - A.sh.rotation.y) * q; A.sh.rotation.z += (WAVE[2] - A.sh.rotation.z) * q; A.el.rotation.x += (WAVE[3] - A.el.rotation.x) * q; }   // the hand up beside the head, the elbow low and bent, going to and fro
 }
 /** Who and what the townsfolk may notice: the player on foot, their boat, a big catch just landed. */
 export function watchFor(ctx) {

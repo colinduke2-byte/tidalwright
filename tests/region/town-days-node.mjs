@@ -9,6 +9,8 @@
 // 5. The weather's own storms over sixty days at both towns: how often they go in, never more than a fair share of the time.
 // 6. Noticing: a few at a time, not everybody, never over a talk or on the move, and with a rest between; a boat coming in once.
 // 7. The cost of a frame.
+// 8. The installed systems on real weather: a guest on another day of their own save, following the host's snapshot, has the same people
+//    going in at the same moment; Ravenhithe's hall has a floor to stand on, a step up to it, and benches at a seat's height over it.
 import { createHash } from 'node:crypto';
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -121,6 +123,19 @@ for (const t of towns) {
     console.log(`      ${name}: ${PE.length} people a frame: whereAt ${t1.toFixed(4)} ms before, the lived day ${fairMs.toFixed(4)} ms, in a storm ${stormMs.toFixed(4)} ms`);
     ok(`${name}: the lived day costs under 0.05 ms a frame`, fairMs < 0.05 && stormMs < 0.05); }
   D.reset();
+
+  // ---- 8. host and guest
+  { const THREE = await import('three'), mk8 = (g, net) => { const ocean = { weather: { windDir: 0.8, windSpeed: 7 }, setWeather() {}, heightAt: () => 0 }, state = { g, hour: () => g.time / 50, addInteractable: () => () => {}, emit() {}, on: () => () => {} };
+      const weather = W.createWeather({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ocean, state, net }), sys = (name === 'Ravenhithe' ? T.installTown : V.installVillage)({ state, weather, player: { position: new THREE.Vector3(9999, 0, 0), mode: 'walk' } });
+      return { g, weather, sys }; };
+    let when = 0; const s = {}; for (let q = 6 * DAY; q < 200 * DAY; q += 10) if (W.weatherSample(plan.centre.x, plan.centre.z, q, s).sigma > FL.LIFE.on && (q % DAY) / 50 > 9 && (q % DAY) / 50 < 14) { when = q; break; }   // a storm of the weather's own by day
+    const day = Math.floor(when / DAY) + 1, time = when % DAY - 120, host = mk8({ day, time }, null), guest = mk8({ day: 3, time: time + 1.5 }, { mode: 'guest' });
+    let worst = 0, in0 = 0, most = 0, t = 0; for (let k = 0; k < 420 * 5; k++) { const dt = 0.2; t += dt; for (const c of [host, guest]) { c.g.time += dt; } host.weather.update(dt, t, plan.centre); guest.weather.apply(JSON.parse(JSON.stringify(host.weather.snapshot()))); guest.weather.update(dt, t, plan.centre); host.sys.update(dt); guest.sys.update(dt);
+      const a = host.sys.people, b = guest.sys.people; if (k > 50) a.forEach((p, i) => { worst = Math.max(worst, Math.hypot(p.x - b[i].x, p.z - b[i].z)); if (p.sheltering !== b[i].sheltering) in0++; }); most = Math.max(most, a.filter((p) => p.sheltering).length); }
+    ok(`${name}: a guest sees the host's people go in from the host's storm (${most} of ${PE.length} sheltering, at most ${f2(worst)} m apart with the guest's clock 1.5 s ahead)`, most >= PE.length - 1 && worst < 4 && in0 < PE.length * 6, `${in0} looks differ`); }
+  if (name === 'Ravenhithe') { const Hl = plan.hall, walk = T.hallWalk(Hl, HN), at = (u, v) => { const c = Math.cos(Hl.ry), q = Math.sin(Hl.ry), x = Hl.x + c * u + q * v, z = Hl.z - q * u + c * v; let y = HN(x, z); for (const r of walk) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) y = Math.max(y, r.y); return y; };
+    const up = []; for (let v = 7; v > -4; v -= 0.1) up.push(at(0, v)); const rise = Math.max(...up.slice(1).map((y, i) => y - up[i])), D8 = t.days(), sit = PE.map((P, i) => D8.at(i, 20.3, null, {})).filter((w) => w.seat).map((w) => { const c = Math.cos(Hl.ry), q = Math.sin(Hl.ry), dx = w.x - Hl.x, dz = w.z - Hl.z; return w.seat.top - at(c * dx - q * dz, q * dx + c * dz); });
+    ok(`the hall has a floor (${f2(at(3, 0) - HN(Hl.x, Hl.z))} m over the ground), every step up to it at most 0.45 m (${f2(rise)}), its bench ${f2(sit[0])} m over it`, at(3, 0) - HN(Hl.x, Hl.z) > 0.2 && rise <= 0.45 && sit.every((v) => v > 0.4 && v < 0.6)); }
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);
