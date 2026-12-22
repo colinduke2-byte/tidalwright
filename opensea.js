@@ -82,11 +82,11 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
     if (kind !== 'chest') for (let k = 0; k < 9; k++) { const a = rng() * TAU, q = rng() * 1.8; b.add(P.coneG(), Math.sin(a) * q, -0.14, Math.cos(a) * q, { rx: Math.PI, sx: 0.3, sy: 0.5, sz: 0.12, color: k % 2 ? '#7a7a34' : '#8f7f3a', jitter: 0.2 }); }   // weed that has begun to grow on it
     return (MODEL[kind] = b.mesh());
   }
-  const LOOT = ['seaglass', 'goblet', 'seaglass', 'compass'], NAMES = { seaglass: ['Sea glass', 0.05, 0.04], goblet: ['Silver goblet', 0.4, 0.18], compass: ['Brass compass', 0.5, 0.12] };
+  const LOOT = ['goblet', 'compass'], NAMES = { goblet: ['Silver goblet', 0.4, 0.18], compass: ['Brass compass', 0.5, 0.12] };
   const foundMap = () => (state.g.found && typeof state.g.found === 'object' ? state.g.found : (state.g.found = {})), key = (id) => 'osd:' + id;
   let chestNear = null;
   function openChest(c) {
-    const loot = LOOT[Math.floor(c.r * 3.99)], [name, weight, length] = NAMES[loot], coins = 25 + Math.round(c.r * 9) * 5, f = foundMap();
+    const loot = LOOT[Math.floor(c.r * 1.99)], [name, weight, length] = NAMES[loot], coins = 25 + Math.round(c.r * 9) * 5, f = foundMap();
     if ((state.bagFull && state.bagFull()) || !state.addLoot || !state.addLoot({ speciesId: 'loot-' + loot, name, length, weight, loot })) { say && say('Your bag is full', `Sell or drop something to make room for the ${name.toLowerCase()}.`, true); return; }
     state.addMoney(coins); say && say(`The chest held ${coins} coins and a ${name.toLowerCase()}`, 'The coins are in your purse; the rest is in your bag.');
     for (const k of Object.keys(f)) if (k.startsWith('osd:') && f[k] < day() - 3) delete f[k];   // (a tangle lasts a day and a half: old ones need no remembering)
