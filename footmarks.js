@@ -17,7 +17,7 @@ function material() {
     uniforms: { uT: { value: 0 }, uSun: SHARED.sunDir },
     vertexShader: /* glsl */`
       attribute vec4 aM; uniform float uT; uniform vec3 uSun; varying vec2 vP; varying vec3 vM; varying vec3 vL;   // born, life, kind (0 sand, 1 wet), strength
-      void main() { vP = position.xz; vL = uSun * mat3(instanceMatrix);   // the light in the print's own frame float u = clamp((uT - aM.x) / aM.y, 0.0, 1.0); vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      void main() { vP = position.xz; vL = uSun * mat3(instanceMatrix);   /* the light in the print's own frame */ float u = clamp((uT - aM.x) / aM.y, 0.0, 1.0); vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         vM = vec3(u, aM.z, aM.w * (1.0 - smoothstep(22.0, 38.0, -mv.z))); if (u >= 1.0 || vM.z <= 0.01) mv.xyz = vec3(0.0, 0.0, 9.0); else mv.xyz *= 1.0 - 0.07 / max(length(mv.xyz), 0.5);   // (a little nearer along the eye's own ray: the drawn sand stands a few centimetres off the height it is asked for)
         gl_Position = projectionMatrix * mv; }`,
     fragmentShader: /* glsl */`

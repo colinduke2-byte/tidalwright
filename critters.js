@@ -436,7 +436,7 @@ function trinketGeo() {   // a gold ring lying flat, and a glint
   b.add(new THREE.OctahedronGeometry(0.012, 0), M(0.03, 0.02, 0), C('#fff4c0'), [1, 0, 0, 0]);
   return b.build(0.1);
 }
-function puffGeo() { const g = new THREE.IcosahedronGeometry(0.5, 0); const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); return g; }
+function puffGeo() { const g = new THREE.IcosahedronGeometry(0.5, 1); const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); return g; }
 
 // Species for the bodies drawn with the fish rig: the critter entries (critters-species.js) resolved by fishrig.js,
 // else an existing species as a stand-in, so a change in the rig never stops the critters loading.
@@ -504,7 +504,10 @@ export function hookInteract(player, { interact, near }) {
 
 // ---- puffs: sand clouds, ink and bubbles -----------------------------------------------------
 function createPuffs(root, cap = 220) {
-  const mat = critMat('puff', { transparent: true, vdecl: 'varying float vPA;', color: 'vPA = aA.x;', fdecl: 'varying float vPA;', frag: 'diffuseColor.a *= vPA;' });
+  // soft clouds, not balls: thin at the rim, thick in the middle, torn by a slow noise that is each puff's own (aA.y: its seed, aA.z: a bubble keeps its rim)
+  const mat = critMat('puff', { transparent: true, vdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;', color: 'vPA = aA; vPO = position; vPN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * position); vPV = -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz;',
+    fdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;\nfloat pn(vec3 p) { vec3 q = p * 5.0 + vPA.y; return sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.4 * sin(q.z * 1.1)) + 0.5 * sin(q.z * 2.3 + q.x * 1.9 + 2.0 * sin(q.y)); }',
+    frag: 'float pf = abs(dot(normalize(vPN), normalize(vPV))); diffuseColor.a *= vPA.x * mix(smoothstep(0.12, 0.95, pf + 0.16 * pn(vPO)), 1.0, vPA.z);' });
   const body = new Body(root, puffGeo(), mat, cap, 'puffs', { colors: true, fixed: true });
   body.mesh.renderOrder = 2;
   const P = new Float32Array(cap * 3), V = new Float32Array(cap * 3), life = new Float32Array(cap), max = new Float32Array(cap), s0 = new Float32Array(cap), s1 = new Float32Array(cap), kind = new Uint8Array(cap);
@@ -537,7 +540,7 @@ function createPuffs(root, cap = 220) {
         const u = 1 - life[i] / max[i], s = s0[i] + (s1[i] - s0[i]) * Math.sqrt(u);
         if (!inView(F, P[k], P[k + 1], P[k + 2], s)) continue;
         const j = body.put(P[k], P[k + 1], P[k + 2], i, i * 0.7, 0, s, s * 0.8, s);
-        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.55) * (1 - u) * Math.min(1, u * 8 + 0.2), 0, 0, 0); body.col(j, cols[kind[i]]);
+        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.55) * (1 - u) * Math.min(1, u * 8 + 0.2), i * 1.37, kind[i] === 2 ? 1 : 0, 0); body.col(j, cols[kind[i]]);
       }
       body.end();
     },
