@@ -35,6 +35,7 @@ import { encodeOutposts, decodeOutposts } from './coophome-rules.js';
 import { tipsOf } from './tips.js';   // discover: which sites you have been near (state.g.tips.outposts)
 import { keeperJetty } from './islands/cays.js';                      // Phase 9: the Cay landing is the keeper's jetty
 import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9: Root landing keeps away from the hidden pools
+import { lightsLayer } from './town-kit.js';                         // the lamps and lit windows as soft points, as the towns and the Key show theirs
 import { SITE_TABLE } from './outposts-sites.js';                    // perf review 2 (P2-07): the sites findSite finds, kept as data
 
 const TAU = Math.PI * 2;
@@ -71,6 +72,8 @@ export const OUTPOST = {
   reach: 150,            // m: how close you (or the boat) must be to build or use an outpost
   useR: 5,               // m: E reach at the hut spot
   drawNear: 1800, drawFar: 2200,   // m: meshes are built inside drawNear and dropped beyond drawFar
+  lodD: 380, lodBack: 430,         // m: nearer than lodD the full mesh, past lodBack the far one (through a lens the distance counts as what it shows)
+  lightD: 750,           // m: the lit panes and the glow on the ground show within this (a beacon's as far as the site is drawn)
   deckY: 1.0,            // jetty deck height above the mean sea level, m
   maxJetty: 34,          // longest jetty, m
   berth: 10,             // m of each side a boat can lie against (S-08, Phase 14): the jetty runs on out until it has them
@@ -487,6 +490,8 @@ function buildHut(B, P, g) {
     B.box(x, (top + bot) / 2, z, 1.1, top - bot, 0.3, ry, jit(COL.deck, 0.1, seed + 11, i));
   }
 }
+// the site's own colours (outpostStyle), for what is drawn outside buildOutpostGeometry
+const siteStyle = (P) => (typeof outpostStyle === 'function' ? outpostStyle(P) : COL);
 // ---- the shared small parts of the stall, store, smokehouse and beacon (local frame: +x right, -z the front, F as frameOf gives it)
 const opAt = (F, lx, y, lz) => { const [x, z] = F(lx, lz); return [x, y, z]; };
 const opMix = (a, b, t) => a.clone().lerp(b, t);
@@ -582,6 +587,7 @@ function opRoof(B, F, { hx, hd, wallTop, rise, over, courses = 5, pieces = 4, co
   for (const s of [-1, 1]) {
     const q = [P(-hx + 0.03, yAt(run) - 0.01, s * run), P(hx - 0.03, yAt(run) - 0.01, s * run), P(hx - 0.03, ridge - 0.01, 0), P(-hx + 0.03, ridge - 0.01, 0)];
     opFace(B, s < 0 ? q : q.reverse(), under);   // the soffit, seen from below
+    { const r = [P(-hx + 0.03, yAt(run) + 0.01, s * run), P(hx - 0.03, yAt(run) + 0.01, s * run), P(hx - 0.03, ridge + 0.01, 0), P(-hx + 0.03, ridge + 0.01, 0)]; opFace(B, s > 0 ? r : r.reverse(), edge); }   // dark behind the joints
     for (let k = 0; k < courses; k++) {
       const v0 = run - (run - gap) * k / courses, v1 = run - (run - gap) * (k + 1) / courses, off = (k & 1) * 0.5;
       for (let j = 0; j < pieces + (k & 1); j++) {
@@ -667,10 +673,10 @@ function buildStall(B, Q, ry, g, st = B.S || COL) {
   for (let k = 0; k < 2; k++) box(0, cH, 0.12 + k * 0.27, 2.62, 0.07, 0.26, jit(st.woodL, 0.08, seed, k + 30));
   { const tl = Math.atan2(0.27, 0.46); box(0, 0.84, -0.24, 2.5, 0.06, 0.6, st.dark, 0, -tl); box(0, 0.875, -0.235, 2.36, 0.06, 0.5, ICE, 0, -tl); box(0, 0.72, -0.5, 2.56, 0.13, 0.05, st.stripe); }
   // the catch on the ice, a basket of shellfish and a cutting board with a knife on the top
-  const up = [0, 0.86, 0], tilt = (v) => 0.93 + (v + 0.235) * 0.587;
+  const tilt = (v) => 0.93 + (v + 0.235) * 0.587;
   for (let k = 0; k < 8; k++) {
     const u = -1.03 + k * 0.29, big = hh(seed, k + 4), v = -0.235 + (hh(k, seed) - 0.5) * 0.06, r = (hh(seed + 3, k) - 0.5) * 0.35, c = Math.cos(ry), s = Math.sin(ry), lx = Math.sin(r), lz = -Math.cos(r);
-    opFish(B, at(u, tilt(v) + 0.012, v), [lx * c + lz * s, -0.587 * Math.cos(r), -lx * s + lz * c], up, 0.4 + big * 0.12, k % 3 === 2 ? opMix(st.fish, st.stripe, 0.3) : st.fish, k % 3 === 2 ? st.stripe : st.fishB);
+    opFish(B, at(u, tilt(v) + 0.006, v), [lx * c + lz * s, -0.5 * Math.cos(r), -lx * s + lz * c], [c, 0, -s], 0.42 + big * 0.12, k % 3 === 2 ? opMix(st.fish, st.stripe, 0.3) : st.fish, k % 3 === 2 ? st.stripe : st.fishB);
   }
   opBasket(B, ...at(0.86, cH + 0.035, 0.24), 0.2, 0.2, st, seed); for (let k = 0; k < 4; k++) { const a = k * 1.7; opTurn(B, ...[0, 2].map((i) => at(0.86 + Math.sin(a) * 0.09, 0, 0.24 + Math.cos(a) * 0.09)[i]), [[0.02, gy + cH + 0.16, EMBER], [0.075, gy + cH + 0.2, EMBER], [0.02, gy + cH + 0.27, EMBER]], 5, a); }
   box(-0.75, cH + 0.05, 0.24, 0.52, 0.03, 0.28, st.wood, 0.12); opFish(B, at(-0.78, cH + 0.1, 0.24), [Math.cos(ry), 0, -Math.sin(ry)], [Math.sin(ry), 0.3, Math.cos(ry)], 0.4, st.fish, st.fishB); box(-0.45, cH + 0.075, 0.26, 0.03, 0.02, 0.24, st.iron, 0.5);
@@ -876,6 +882,147 @@ export function buildOutpostGeometry(P, built, g) {
   buildJettyLamp(B, P);
   return B.geometry();
 }
+// ───────────────────────── After dark ─────────────────────────
+// The panes are found, not listed: while paneLog is set every box drawn in the glass colour (a window, a lantern, the beacon's lamp) is
+// noted, so the lights sit on whatever windows the builders make.
+let paneLog = null;
+{ const draw = Builder.prototype.box; Builder.prototype.box = function (x, y, z, w, h, d, ry, col, tilt = 0) { if (paneLog && (col === COL.glass || (this.S && col === this.S.glass))) paneLog.push({ x, y, z, w, h, d, ry }); draw.call(this, x, y, z, w, h, d, ry, col, tilt); }; }
+/** The glass boxes of a site: [{ x, y, z, w, h, d, ry }]. */
+export function outpostPanes(P, built, g) { const log = paneLog = []; try { buildOutpostGeometry(P, built, g).dispose(); } finally { paneLog = null; } return log; }
+const GLOW = { win: [1.0, 0.62, 0.24], winHi: [1.0, 0.8, 0.45], lamp: [1.0, 0.84, 0.52], spill: [1.0, 0.56, 0.2], fire: [1.0, 0.34, 0.07] };   // linear light
+/**
+ * What shines at a built outpost between dusk and dawn, pure: { glass, glow, points }. glass: the lit panes, a little proud of the day
+ * panes; glow: soft light on the ground, the deck and in the smokehouse, added over what is there; both { pos, col, lit } flat arrays of
+ * triangles (col by day, lit by night). points: town-kit lightsLayer's { pos, lit, size, fade, sway }, the lamps and windows as seen
+ * from far off. panes: outpostPanes, if the caller has them already.
+ */
+export function buildOutpostLights(P, built, g, panes = outpostPanes(P, built, g)) {
+  const glass = { pos: [], col: [], lit: [] }, glow = { pos: [], col: [], lit: [] }, points = { pos: [], lit: [], size: [], fade: [], sway: [] }, has = (s) => built.includes(s);
+  const hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI, put = (T, day, ...v) => { for (const [p, c] of v) { T.pos.push(p[0], p[1], p[2]); T.col.push(day[0], day[1], day[2]); T.lit.push(c[0], c[1], c[2]); } }, off = [0.18, 0.24, 0.27], none = [0, 0, 0], mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+  const quad = (T, day, a, b, c, d) => { put(T, day, a, b, c); put(T, day, a, c, d); };   // corners [point, colour], anticlockwise from outside
+  // what the light falls on under (x, y, z): the hut's porch, else the ground; and whether that is the porch (a patch of light never
+  // hangs from one to the other). The jetty's deck has a pool of its own (below)
+  const Lv = has('hut') ? hutLevels(P, g) : null, D = DIM.hut, deckU = P.keeper ? [P.len - 4.5, P.len] : [-1.9, P.len + 0.05], deckW = P.keeper ? 2.4 : 0.94, deckY = P.keeper ? 1.15 : OUTPOST.deckY + 0.05, dx = Math.sin(P.a), dz = Math.cos(P.a);
+  const porch = (x, z, y) => { if (!Lv || Lv.fy >= y) return false; const ox = x - P.hut.x, oz = z - P.hut.z, c = Math.cos(hry), s = Math.sin(hry), lx = ox * c - oz * s, lz = ox * s + oz * c; return Math.abs(lx) < D.w / 2 + 0.1 && lz < 0 && lz > -D.d / 2 - D.porch; };
+  const under = (x, z, y) => (porch(x, z, y) ? Lv.fy : Math.max(g(x, z), -0.3)) + 0.07, same = (y, ...q) => { const a = porch(q[0][0][0], q[0][0][2], y); return q.every((e) => porch(e[0][0], e[0][2], y) === a && e[0][1] > 0.2); };
+  const point = (x, y, z, r, col, k, fade) => { points.pos.push(x, y, z); points.lit.push(col[0] * k, col[1] * k, col[2] * k); points.size.push(r); points.fade.push(fade); points.sway.push(1); };
+  // a round pool of light under a lamp, brightest in the middle, nothing at its rim: on the ground, or over the boards of the jetty
+  const pool = (x, z, y, r, k, col = GLOW.spill) => {
+    const u0 = (x - P.x) * dx + (z - P.z) * dz, v0 = (x - P.x) * dz - (z - P.z) * dx;
+    if (u0 > deckU[0] && u0 < deckU[1] && Math.abs(v0) < deckW + 0.1) {
+      const nu = 6, nv = 4, a0 = Math.max(deckU[0], u0 - r), a1 = Math.min(deckU[1], u0 + r), at = (i, j) => { const u = a0 + (a1 - a0) * i / nu, v = deckW * (2 * j / nv - 1), f = Math.max(0, 1 - Math.hypot(u - u0, v - v0) / r); return [[P.x + dx * u + dz * v, deckY + 0.05, P.z + dz * u - dx * v], mul(col, k * f * f)]; };
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) quad(glow, none, at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+      return;
+    }
+    const n = 10, F = [0.45, 1], K = [mul(col, k * 0.42), none], at = (j, i) => { const a = i / n * TAU, px = x + Math.sin(a) * r * F[j], pz = z + Math.cos(a) * r * F[j]; return [[px, under(px, pz, y), pz], K[j]]; }, mid = [[x, under(x, z, y), z], mul(col, k)];
+    for (let i = 0; i < n; i++) { const a = at(0, i), b = at(0, i + 1), c = at(1, i + 1), d = at(1, i); if (same(y, mid, a, b)) put(glow, none, mid, a, b); if (same(y, a, d, c, b)) quad(glow, none, a, d, c, b); }
+  };
+  for (const q of panes) {
+    const c = Math.cos(q.ry), s = Math.sin(q.ry), thin = Math.min(q.w, q.d) < 0.08, big = !thin && q.w > 0.35;
+    // the sides it has: a window only the one that faces out of its building, a lamp all four
+    const sides = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([a, b]) => !thin || (q.w > q.d ? a === 0 : b === 0));
+    const home = thin ? [P.hut, P.stall, P.store, P.smoke].reduce((m, b) => (Math.hypot(b.x - q.x, b.z - q.z) < Math.hypot(m.x - q.x, m.z - q.z) ? b : m)) : null;
+    for (const [a, b] of sides) {
+      const nx = a * c + b * s, nz = -a * s + b * c; if (home && nx * (q.x - home.x) + nz * (q.z - home.z) < 0) continue;
+      const e = (a ? q.w : q.d) / 2 + 0.014, hw = (a ? q.d : q.w) / 2, tx = nz, tz = -nx, at = (u, y) => [q.x + nx * e + tx * u, q.y + y, q.z + nz * e + tz * u];   // u to the right as you face it
+      if (thin) {   // a window: four panes round a cross bar, hotter towards the lamp on the sill
+        const m = 0.025; for (const u of [-1, 1]) for (const v of [-1, 1]) { const u0 = u < 0 ? -hw + 0.015 : m, u1 = u < 0 ? -m : hw - 0.015, y0 = v < 0 ? -q.h / 2 + 0.015 : m, y1 = v < 0 ? -m : q.h / 2 - 0.015, col = (y) => (y < 0 ? GLOW.winHi : mul(GLOW.win, 0.8)); quad(glass, off, [at(u0, y0), col(y0)], [at(u1, y0), col(y0)], [at(u1, y1), col(y1)], [at(u0, y1), col(y1)]); }
+        const w = q.x + nx * 0.3, wz = q.z + nz * 0.3; point(w, q.y, wz, 0.45, GLOW.win, 1.5, 0.3);
+        // its light on the ground in front: narrow and bright by the wall, wide and gone three metres out
+        const rows = [[0.12, 0.8, 0.12], [0.75, 1.0, 0.5], [1.6, 1.5, 0.26], [2.9, 2.1, 0]], G = (r, j) => { const [o, wd, k] = rows[r], u = [-1, -0.4, 0.4, 1][j] * (hw + 0.18) * wd * 1.5, px = q.x + nx * o + tx * u, pz = q.z + nz * o + tz * u; return [[px, under(px, pz, q.y), pz], mul(GLOW.spill, j === 0 || j === 3 ? 0 : k)]; };
+        for (let r = 0; r < 3; r++) for (let j = 0; j < 3; j++) { const p = [G(r + 1, j), G(r + 1, j + 1), G(r, j + 1), G(r, j)]; if (same(q.y, ...p)) quad(glow, none, ...p); }
+      } else { const y = q.h / 2 - 0.012, w = hw - 0.012, C = mul(GLOW.lamp, big ? 1.25 : 1.05), E = mul(GLOW.winHi, big ? 1 : 0.85), mid = [at(0, 0), C], R = [at(-w, -y), at(w, -y), at(w, y), at(-w, y)].map((p) => [p, E]); for (let k = 0; k < 4; k++) put(glass, off, R[k], R[(k + 1) % 4], mid); }
+    }
+    if (big) { point(q.x, q.y, q.z, 1.1, GLOW.lamp, 2.2, 0); pool(q.x, q.z, q.y, 4.2, 0.2); }
+    else if (!thin) { point(q.x, q.y, q.z, 0.5, GLOW.lamp, 1.6, 0); pool(q.x, q.z, q.y, 2.3, 0.62); }
+  }
+  // the smokehouse: the fire's bed and the glow in its mouth, a red light behind the fish, and the glow on the ground before it
+  if (has('smoke')) {
+    const D2 = DIM.smoke, { F, fy } = smokeAt(P.smoke, hry, g), d = D2.d / 2, at = (u, y, v) => opAt(F, u, fy + y, v), f = GLOW.fire, n = 7;
+    for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 1) / n * TAU, p = (a, r, y) => at(Math.sin(a) * r, y, -0.82 + Math.cos(a) * r); put(glow, none, [at(0, 0.14, -0.82), mul([1, 0.6, 0.16], 1.3)], [p(a0, 0.18, 0.12), mul(f, 1)], [p(a1, 0.18, 0.12), mul(f, 1)]); quad(glow, none, [p(a0, 0.18, 0.12), mul(f, 1)], [p(a0, 0.36, 0.035), none], [p(a1, 0.36, 0.035), none], [p(a1, 0.18, 0.12), mul(f, 1)]); }
+    { const v = -0.37, m = [at(0, 0.24, v), mul(f, 0.75)], arc = [[0.38, 0.03], [0.38, 0.4], [0.2, 0.64], [-0.2, 0.64], [-0.38, 0.4], [-0.38, 0.03]].map(([u, y]) => [at(-u, y, v), mul(f, 0.12)]); for (let k = 0; k < 6; k++) put(glow, none, m, arc[(k + 1) % 6], arc[k]); }   // the back of the hearth, lit by it
+    { const v = -d + 0.65, y0 = 1.04, y1 = 1.86, e = (u, y, k) => [at(u, y, v), mul(f, k)]; for (const [a, b, ka, kb] of [[-0.95, 0, 0.05, 0.42], [0, 0.95, 0.42, 0.05]]) { quad(glow, none, e(b, y0, kb), e(a, y0, ka), e(a, y1, ka * 0.3), e(b, y1, kb * 0.3)); quad(glow, none, [at(b, 1.012, -d + 0.05), mul(f, kb * 0.35)], [at(a, 1.012, -d + 0.05), mul(f, ka * 0.35)], e(a, 1.012, ka), e(b, 1.012, kb)); } }
+    const rows = [[0.16, 0.45, 0.4], [0.9, 0.75, 0.3], [2.1, 1.3, 0]], G = (r, j) => { const [o, w, k] = rows[r], [x, z] = F([-1, 0, 1][j] * w, -d - o), y = under(x, z, -1e9); return [[x, y, z], mul(f, j === 1 ? k : 0)]; };
+    for (let r = 0; r < 2; r++) for (let j = 0; j < 2; j++) quad(glow, none, G(r, j + 1), G(r, j), G(r + 1, j), G(r + 1, j + 1));
+    const [x, y, z] = at(0, 0.3, -d - 0.25); point(x, y, z, 0.45, f, 1.1, 0.3);
+  }
+  return { glass, glow, points };
+}
+
+// ───────────────────────── From afar ─────────────────────────
+/** A plain gabled building for the far version: walls from y0 to wallTop, gable ends, a roof slab. Its ridge along local x. Colours: wall, roof. */
+function opFarHouse(B, F, { w, d, y0, wallTop, rise, over, wall, roof, edge, t = 0.14 }) {
+  const P = (u, y, v) => opAt(F, u, y, v), hw = w / 2, hd = d / 2, sl = rise / hd, run = hd + over, hx = hw + over, eave = wallTop + rise - run * sl, rg = wallTop + rise + t;
+  for (const s of [-1, 1]) {
+    const f = [P(-hw, y0, s * hd), P(hw, y0, s * hd), P(hw, wallTop, s * hd), P(-hw, wallTop, s * hd)]; opFace(B, s > 0 ? f : f.reverse(), wall);
+    const e = [P(s * hw, y0, hd), P(s * hw, y0, -hd), P(s * hw, wallTop, -hd), P(s * hw, wallTop + rise, 0), P(s * hw, wallTop, hd)]; opFace(B, s > 0 ? e : e.reverse(), wall);
+    const r = [P(-hx, eave + t, s * run), P(hx, eave + t, s * run), P(hx, rg, 0), P(-hx, rg, 0)]; opFace(B, s > 0 ? r : r.reverse(), roof);
+    const u = [P(-hx, eave, s * run), P(hx, eave, s * run), P(hx, rg - 2 * t, 0), P(-hx, rg - 2 * t, 0)]; opFace(B, s > 0 ? u.reverse() : u, edge);
+    const l = [P(-hx, eave, s * run), P(hx, eave, s * run), P(hx, eave + t, s * run), P(-hx, eave + t, s * run)]; opFace(B, s > 0 ? l : l.reverse(), edge);
+    for (const q of [-1, 1]) { const b = [P(q * hx, eave, s * run), P(q * hx, rg - 2 * t, 0), P(q * hx, rg, 0), P(q * hx, eave + t, s * run)]; opFace(B, (s > 0) === (q > 0) ? b : b.reverse(), edge); }
+  }
+}
+/**
+ * The same outpost for anyone further off than OUTPOST.lodD: the same outline and colours in a few hundred triangles, one merged mesh.
+ * Pure. It reads the same sizes and levels as the near builders (DIM, hutLevels, stallAt, storeAt, smokeAt, BEACON).
+ */
+export function buildOutpostFar(P, built, g) {
+  const has = (s) => built.includes(s); if (!has('jetty')) return buildOutpostGeometry(P, built, g);   // the surveyor's stake is a few boxes already
+  const st = siteStyle(P), B = new Builder(st), hry = P.keeper ? -Math.PI / 2 : P.a + Math.PI, mix = opMix;
+  if (!P.keeper) {
+    const dx = Math.sin(P.a), dz = Math.cos(P.a), L = P.len + 2, Y = OUTPOST.deckY; B.box(P.x + dx * (L / 2 - 2), Y - 0.09, P.z + dz * (L / 2 - 2), 1.9, 0.28, L, P.a, mix(st.deck, st.dark, 0.18));
+    for (let s = 1.5; s <= P.len + 0.01; s += 3) for (const v of [-0.85, 0.85]) { const x = P.x + dx * s + dz * v, z = P.z + dz * s - dx * v, y = Math.max(-1.2, Math.min(g(x, z), Y - 0.3) - 0.3); opPole(B, [x, y, z], [x, Y + 0.3, z], 0.12, 4, st.dark); }
+  }
+  { const J = jettyLamp(P); opPole(B, [J.x, J.y - 0.2, J.z], [J.x, J.y + 2.3, J.z], 0.07, 3, st.dark); }
+  if (has('hut')) {
+    const D = DIM.hut, Lv = hutLevels(P, g), { F, fy, lo } = Lv, solid = st.base === 'stone' || st.base === 'coral', post = solid ? mix(st.stone, st.stoneD, 0.4) : st.dark, wall = mix(st.wall === 'stone' ? st.stone : st.wood, st.dark, 0.14), at = (u, y, v) => opAt(F, u, y, v);
+    opFarHouse(B, F, { w: D.w + 0.1, d: D.d + 0.1, y0: solid ? lo - 0.2 : fy - 0.15, wallTop: fy + D.wall, rise: 1.25, over: 0.45, wall, roof: mix(st.thatch, st.thatchD, 0.3), edge: mix(st.thatch, st.dark, 0.35), t: 0.2 });
+    if (!solid) for (const u of [-1, 1]) for (const v of [-D.d / 2 - D.porch + 0.1, D.d / 2 - 0.1]) { const [x, z] = F(u * (D.w / 2 - 0.1), v); opPole(B, [x, g(x, z) - 0.2, z], [x, fy, z], 0.12, 4, post); }
+    B.box(...at(0, fy - 0.08, -D.d / 2 - D.porch / 2), D.w + 0.2, solid ? 0.16 : 0.18, D.porch, hry, mix(st.deck, st.dark, 0.2));
+    if (solid) { const y = (fy - 0.15 + lo - 0.2) / 2; B.box(...at(0, y, -D.d / 2 - D.porch / 2), D.w, fy - 0.15 - lo + 0.2, D.porch - 0.05, hry, post); }
+    for (const u of [-1, 1]) opPole(B, at(u * (D.w / 2 - 0.05), fy, -D.d / 2 - D.porch + 0.08), at(u * (D.w / 2 - 0.05), fy + D.wall - 0.5, -D.d / 2 - D.porch + 0.08), 0.08, 4, st.dark);
+    opFace(B, [at(0.45, fy, -D.d / 2 - 0.09), at(-0.45, fy, -D.d / 2 - 0.09), at(-0.45, fy + 1.85, -D.d / 2 - 0.09), at(0.45, fy + 1.85, -D.d / 2 - 0.09)], st.woodL);
+    { const n = Lv.n, y1 = fy - 0.02, y0 = Math.min(Lv.gF, fy - 0.1), v1 = Lv.front, v0 = Lv.front - 0.3 * n; opFace(B, [at(0.55, y0, v0), at(-0.55, y0, v0), at(-0.55, y1, v1), at(0.55, y1, v1)], mix(st.deck, st.dark, 0.15)); for (const s of [-1, 1]) { const t = [at(s * 0.55, y0, v0), at(s * 0.55, y1, v1), at(s * 0.55, y0 - 0.1, v1)]; opFace(B, s > 0 ? t : t.reverse(), mix(st.deck, st.dark, 0.3)); } }
+  }
+  if (has('stall')) {
+    const { F, gy, L } = stallAt(P.stall, hry, g), at = (u, y, v) => opAt(F, u, gy + y, v), y0 = Math.min(L.lo, gy) - 0.1;
+    B.box(...opAt(F, 0, (y0 + gy + 0.9) / 2, 0), 2.5, gy + 0.9 - y0, 0.84, hry, mix(st.woodL, st.dark, 0.2)); opFace(B, [at(1.2, 0.78, -0.46), at(-1.2, 0.78, -0.46), at(-1.2, 1.0, -0.02), at(1.2, 1.0, -0.02)], mix(ICE, st.fishB, 0.35));
+    for (const u of [-1.3, 1.3]) for (const [v, h] of [[-0.72, 2.2], [0.92, 2.66]]) { const [x, z] = F(u, v); opPole(B, [x, Math.min(g(x, z), gy) - 0.1, z], [x, gy + h, z], 0.075, 4, st.dark); }
+    for (let k = 0; k < 5; k++) { const a = -1.5 + 0.6 * k, b = a + 0.6, c = k & 1 ? st.stripe : mix(st.cloth, st.stripe, 0.12), q = [at(a, 2.05, -1.04), at(a, 2.4, 0.1), at(b, 2.4, 0.1), at(b, 2.05, -1.04)], r = [at(a, 2.4, 0.1), at(a, 2.73, 1.02), at(b, 2.73, 1.02), at(b, 2.4, 0.1)]; for (const e of [q, r]) opFace(B, e, c); }
+    opFace(B, [at(-1.5, 2.04, -1.04), at(1.5, 2.04, -1.04), at(1.5, 2.72, 1.02), at(-1.5, 2.72, 1.02)], mix(st.cloth, st.dark, 0.5)); opBoth(B, [at(1.5, 1.86, -1.06), at(-1.5, 1.86, -1.06), at(-1.5, 2.06, -1.04), at(1.5, 2.06, -1.04)], mix(st.cloth, st.stripe, 0.45));
+    opBoth(B, [at(-0.62, 2.72, -0.74), at(-0.05, 2.52, -0.74), at(0.42, 2.7, -0.74), at(0.42, 2.76, -0.74), at(-0.05, 2.96, -0.74)], st.stripe);
+    for (const [u, v, s, h, c] of [[1.72, -0.22, 0.58, 0.86, st.woodL], [-1.72, 0.1, 0.5, 0.8, st.wood]]) { const [x, z] = F(u, v); B.box(x, g(x, z) + h / 2 - 0.04, z, s, h, s, hry, mix(c, st.dark, 0.15)); }
+  }
+  if (has('store')) {
+    const D = DIM.store, { F, L, fy, front, n } = storeAt(P.store, hry, g), w = D.w / 2, d = D.d / 2, F2 = (u, v) => F(v, -u), at = (u, y, v) => opAt(F, u, fy + y, v), tar = mix(st.tar, st.dark, 0.4);
+    B.box(...opAt(F, 0, (L.lo - 0.1 + fy) / 2, 0), D.w + 0.1, fy - L.lo + 0.1, D.d + 0.1, hry, mix(st.stone, st.stoneD, 0.35));
+    opFarHouse(B, F2, { w: D.d + 0.1, d: D.w, y0: fy, wallTop: fy + 1.72, rise: 1.12, over: 0.28, wall: tar, roof: mix(mix(st.wood, st.tar, 0.35), st.dark, 0.2), edge: mix(st.woodL, st.dark, 0.35), t: 0.09 });
+    for (const [u0, u1, v] of [[-0.58, 0, -0.08], [0.7, 1.26, -0.15]]) opFace(B, [at(u1, 0.02, -d + v), at(u0, 0.02, -d + v), at(u0, 1.5, -d + v), at(u1, 1.5, -d + v)], mix(st.stripe, st.dark, 0.15));
+    opFace(B, [at(0.3, 1.76, -d - 0.08), at(-0.3, 1.76, -d - 0.08), at(-0.3, 2.26, -d - 0.08), at(0.3, 2.26, -d - 0.08)], st.stripe); opPole(B, at(0, 2.64, -d), at(0, 2.67, -d - 0.92), 0.07, 4, st.woodL, st.wood); opPole(B, at(0, 1.75, -d - 0.78), at(0, 2.6, -d - 0.78), 0.05, 3, st.dark);
+    if (n) { const y1 = fy - 0.1, v0 = front - 0.28 * n; opFace(B, [opAt(F, 0.62, L.f(v0), v0), opAt(F, -0.62, L.f(v0), v0), opAt(F, -0.62, y1, front), opAt(F, 0.62, y1, front)], st.stone); for (const s of [-1, 1]) { const t = [opAt(F, s * 0.62, L.f(v0), v0), opAt(F, s * 0.62, y1, front), opAt(F, s * 0.62, L.lo - 0.1, front)]; opFace(B, s > 0 ? t : t.reverse(), st.stoneD); } }
+    for (const [u, v, s, h, c] of [[w + 0.42, -0.45, 0.56, 0.88, st.woodL], [w + 0.45, 0.3, 0.6, 0.6, st.woodL], [-w - 0.4, 0.42, 0.48, 0.8, st.wood]]) { const [x, z] = F(u, v); B.box(x, g(x, z) + h / 2 - 0.04, z, s, h, s, hry, mix(c, st.dark, 0.15)); }
+  }
+  if (has('smoke')) {
+    const D = DIM.smoke, { F, L, fy } = smokeAt(P.smoke, hry, g), w = D.w / 2, d = D.d / 2, at = (u, y, v) => opAt(F, u, fy + y, v), shg = mix(mix(st.thatchD, st.dark, 0.3), st.dark, 0.12);
+    B.box(...opAt(F, 0, (L.lo - 0.1 + fy + 0.94) / 2, 0), D.w + 0.1, fy + 1.04 - L.lo, D.d + 0.1, hry, mix(st.stone, st.stoneD, 0.35));
+    opFarHouse(B, F, { w: D.w, d: D.d, y0: fy + 0.94, wallTop: fy + 1.98, rise: 1.25, over: 0.31, wall: mix(mix(st.dark, st.wood, 0.35), st.soot, 0.2), roof: shg, edge: mix(st.wood, st.dark, 0.5), t: 0.08 });
+    const face = (u0, u1, y0, y1, v, c) => opFace(B, [at(u1, y0, v), at(u0, y0, v), at(u0, y1, v), at(u1, y1, v)], c);
+    face(-0.4, 0.4, 0.03, 0.62, -d - 0.07, st.soot); face(-0.56, 0.56, 1.02, 1.86, -d - 0.03, mix(st.soot, SMOKED2, 0.35)); for (const s of [-1, 1]) face(s * 0.92 - 0.27, s * 0.92 + 0.27, 1.02, 1.86, -d - 0.11, mix(st.stripe, st.dark, 0.1));
+    { const y = fy + 3.01; B.box(...opAt(F, 0, y + 0.26, 0), 1.46, 0.52, 0.46, hry, mix(st.soot, st.wood, 0.3)); for (const s of [-1, 1]) { const q = [opAt(F, -0.86, y + 0.44, s * 0.4), opAt(F, 0.86, y + 0.44, s * 0.4), opAt(F, 0.86, y + 0.84, 0), opAt(F, -0.86, y + 0.84, 0)]; opFace(B, s > 0 ? q : q.reverse(), shg); } }
+    { const u = w + 0.62, yt = Math.max(g(...F(u, -0.85)), g(...F(u, 0.85))) + 1.66; for (const v of [-0.85, 0.85]) { const [x, z] = F(u, v); opPole(B, [x, g(x, z) - 0.1, z], [x, yt + 0.1, z], 0.06, 3, st.dark); } for (const y of [yt, yt - 0.5]) opBoth(B, [opAt(F, u, y - 0.4, -0.75), opAt(F, u, y - 0.4, 0.75), opAt(F, u, y, 0.75), opAt(F, u, y, -0.75)].map((p) => p), mix(SMOKED, st.basket, 0.3)); }
+    { const u = -w - 0.3, [x, z] = F(u, 0); B.box(x, g(x, z) + 0.36, z, 0.48, 0.8, 1.4, hry, mix(st.wood, st.woodL, 0.4)); }
+  }
+  if (has('beacon')) {
+    const Q = P.beacon, F = frameOf(Q, P.a), at = (u, y, v) => opAt(F, u, Q.y + y, v), onDeck = Q.y - g(Q.x, Q.z) > 1.2, top0 = onDeck ? 0.55 : 0.85, yT = BEACON.deck, sq = Math.SQRT2;
+    if (onDeck) B.box(...at(0, 0.3, 0), 1.35, 0.6, 1.35, P.a, mix(st.dark, st.stone, 0.4)); else { let lo = 0; for (let k = 0; k < 6; k++) lo = Math.min(lo, g(Q.x + Math.sin(k / 6 * TAU), Q.z + Math.cos(k / 6 * TAU)) - Q.y); lo = Math.max(lo - 0.15, -2.6); opTurn(B, Q.x, Q.z, [[Math.min(1.42, 0.78 + (top0 - lo) * 0.27), Q.y + lo, st.stone], [0.76, Q.y + top0, mix(st.stone, st.stoneD, 0.35)]], 7); }
+    for (const s of [-1, 1]) for (const t of [-1, 1]) opPole(B, at(s * 0.52, top0 - 0.1, t * 0.52), at(s * 0.44, 2.45, t * 0.44), 0.085, 3, st.dark);
+    const pr = (yT - 0.16 - 2.42) / 3, half = (y) => 0.6 - 0.17 * (y - top0) / (yT - top0);
+    for (let k = 0; k < 3; k++) { const y0 = 2.42 + pr * k, y1 = y0 + pr; opTurn(B, Q.x, Q.z, [[half(y0) * sq, Q.y + y0, st.dark], [half(y1) * sq, Q.y + y1, mix(k & 1 ? st.cloth : st.stripe, st.dark, 0.1)]], 4, P.a); }
+    B.box(...at(0, yT + 0.02, 0), 1.44, 0.12, 1.44, P.a, mix(st.deck, st.dark, 0.1)); for (const s of [-1, 1]) for (const [a, b] of [[[s, -1], [s, 1]], [[-1, s], [1, s]]]) { if (a[1] === -1 && b[1] === -1) continue; opPole(B, at(a[0] * 0.68, yT + 0.58, a[1] * 0.68), at(b[0] * 0.68, yT + 0.58, b[1] * 0.68), 0.035, 3, st.woodL); }
+    opTurn(B, Q.x, Q.z, [[0.31 * sq, Q.y + yT, st.cloth], [0.31 * sq, Q.y + BEACON.lamp - 0.3, st.cloth], [0.31 * sq, Q.y + BEACON.lamp + 0.3, mix(st.glass, st.iron, 0.4)], [0.62, Q.y + BEACON.lamp + 0.3, st.stripe], [0.09, Q.y + BEACON.lamp + 0.82, st.stripe], [0.12, Q.y + BEACON.lamp + 0.98, GILT], [0.01, Q.y + BEACON.lamp + 1.12, GILT]], 4, P.a);
+  }
+  return B.geometry();
+}
 /**
  * What is solid at an outpost for someone on foot (world.boxesNear, world.obstaclesNear): { boxes: [{ x, z, hw, hd, rot }],
  * obs: [{ x, z, r }] }. The same footprints the meshes are drawn with; pure, so node tests read it.
@@ -894,10 +1041,23 @@ export function outpostColliders(P, built, g) {
     put(P.hut, -D.w / 2 - 0.1, D.w / 2 + 0.1, steps, D.d / 2 + 0.1);
     post(P.hut, -D.w / 2 - 0.45, D.d / 2 - 0.35, 0.35);   // the water butt
   }
-  if (has('stall')) { put(P.stall, -1.3, 1.3, -0.55, 1.0); post(P.stall, 1.75, 0.2, 0.38); post(P.stall, -1.8, 0.4, 0.36); post(P.stall, -1.75, -0.6, 0.12); }
-  if (has('store')) { const D = DIM.store; put(P.store, -D.w / 2 - 0.1, D.w / 2 + 0.1, -D.d / 2 - 0.15, D.d / 2 + 0.1); post(P.store, D.w / 2 + 0.45, -0.5, 0.38); post(P.store, D.w / 2 + 0.5, 0.25, 0.38); post(P.store, -D.w / 2 - 0.45, -0.4, 0.33); }
-  if (has('smoke')) { const D = DIM.smoke; put(P.smoke, -D.w / 2 - 0.1, D.w / 2 + 0.1, -D.d / 2 - 0.1, D.d / 2 + 0.1); post(P.smoke, D.w / 2 + 0.7, -0.9, 0.1); post(P.smoke, D.w / 2 + 0.7, 0.9, 0.1); }
-  if (has('beacon')) obs.push({ x: P.beacon.x, z: P.beacon.z, r: 0.75 });
+  if (has('stall')) {   // the counter, reached from in front between the posts; you can walk round behind it
+    put(P.stall, -1.32, 1.32, -0.56, 0.46);
+    for (const u of [-1.3, 1.3]) for (const v of [-0.72, 0.92]) post(P.stall, u, v, 0.1);
+    post(P.stall, 1.72, -0.22, 0.38); post(P.stall, -1.72, 0.1, 0.3);
+  }
+  if (has('store')) {
+    const D = DIM.store, w = D.w / 2, d = D.d / 2, A = storeAt(P.store, hry, g); put(P.store, -w - 0.1, w + 0.1, -d - 0.2, d + 0.1);
+    for (let k = 0; k < A.n; k++) for (const u of [-0.32, 0.32]) post(P.store, u, A.front - 0.14 - 0.28 * k, 0.3);   // the steps up to its door
+    post(P.store, w + 0.42, -0.45, 0.37); post(P.store, w + 0.45, 0.3, 0.38); post(P.store, -w - 0.4, 0.42, 0.3); post(P.store, -w - 0.4, -0.45, 0.2);
+  }
+  if (has('smoke')) {
+    const D = DIM.smoke, w = D.w / 2, d = D.d / 2; put(P.smoke, -w - 0.1, w + 0.1, -d - 0.15, d + 0.1);
+    for (const v of [-0.85, -0.3, 0.3, 0.85]) post(P.smoke, w + 0.62, v, Math.abs(v) > 0.5 ? 0.26 : 0.16);   // the rack
+    for (const v of [-0.55, 0, 0.55]) post(P.smoke, -w - 0.3, v, 0.3);   // the split wood
+  }
+  if (has('beacon')) obs.push({ x: P.beacon.x, z: P.beacon.z, r: P.keeper ? BEACON.rDeck + 0.04 : BEACON.r });
+  if (has('jetty')) { const J = jettyLamp(P); obs.push({ x: J.x, z: J.z, r: 0.09 }); }
   return { boxes, obs };
 }
 
@@ -914,7 +1074,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     const I = ISLANDS.find((i) => i.id === S.island); if (!I) continue;
     let P = null; try { P = placeSite(g, I, S); } catch (e) { console.warn(`outposts: ${S.id} not placed (${e.message})`); }
     if (!P) { console.info(`outposts: no landing passed the checks on ${I.name}, ${S.name} is left out`); continue; }
-    sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, key: '', col: null, colKey: null });
+    sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, lights: null, points: null, near: null, far: null, panes: null, key: '', col: null, colKey: null });
   }
   const byId = Object.fromEntries(sites.map((s) => [s.id, s]));
   // co-op (coophome.js): a guest sees the host's outposts (hostBuilt), and may sell at their stalls; only the host builds and stores
@@ -924,32 +1084,54 @@ export function createOutposts({ scene, world, state, player, boat, market, came
 
   // ---- meshes ----
   const mat = makeToonMaterial({ vertexColors: true });
-  const glowMat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.95, fog: false });
-  const glowGeo = new THREE.SphereGeometry(0.35, 10, 8);
+  // the lit panes and the light on the ground, one mesh a site: added over the dark glass and the boards (home.js glowMat)
+  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const haloTex = (() => {
     if (typeof document === 'undefined') return null;
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
     const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,220,150,1)'); gr.addColorStop(0.3, 'rgba(255,190,100,0.5)'); gr.addColorStop(1, 'rgba(255,170,80,0)');
     c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv);
   })();
-  function dropMesh(s) {
-    if (s.mesh) { scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh = null; }
-    if (s.glow) { scene.remove(s.glow); s.glow = null; }
-    s.key = '';
+  function dropLights(s) {
+    if (s.lights) { scene.remove(s.lights); s.lights.geometry.dispose(); s.lights = null; }
+    if (s.points) { scene.remove(s.points.mesh); s.points.geo.dispose(); s.points = null; }
   }
+  function dropMesh(s) {
+    if (s.mesh) { scene.remove(s.mesh); s.mesh = null; for (const k of ['near', 'far']) if (s[k]) { s[k].dispose(); s[k] = null; } }
+    dropLights(s);
+    if (s.glow) { scene.remove(s.glow); for (const o of s.glow.children) o.material.dispose(); s.glow = null; }
+    s.key = ''; s.panes = null;
+  }
+  // one mesh a site, its geometry the full one or the far one (setLod); the full one is built when you first come that near
   function makeMesh(s) {
     const built = builtOf(s.id), key = built.join(',') || '-';
     if (s.mesh && s.key === key) return;
     dropMesh(s);
-    const m = new THREE.Mesh(buildOutpostGeometry(s, built, g), mat);
+    s.key = key; s.detail = 'far'; s.far = buildOutpostFar(s, built, g);
+    const m = new THREE.Mesh(s.far, mat);
     m.name = 'tw-outpost-' + s.id; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
-    scene.add(m); s.mesh = m; s.key = key;
-    if (built.includes('beacon')) {
-      const G = new THREE.Group(); G.position.set(s.beacon.x, s.beacon.y + 6.0, s.beacon.z);
-      G.add(new THREE.Mesh(glowGeo, glowMat));
-      if (haloTex) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: '#ffcf80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.scale.setScalar(9); G.add(sp); }
+    scene.add(m); s.mesh = m; setLod(s);
+    if (built.includes('beacon') && haloTex) {   // the beacon's halo, seen for miles; the lamp's own panes are in the lights mesh
+      const G = new THREE.Group(); G.position.set(s.beacon.x, s.beacon.y + BEACON.lamp, s.beacon.z);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: '#ffcf80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.scale.setScalar(9); G.add(sp);
       G.visible = false; scene.add(G); s.glow = G;
     }
+  }
+  function nearGeo(s) { if (!s.near) { const log = paneLog = []; try { s.near = buildOutpostGeometry(s, builtOf(s.id), g); } finally { paneLog = null; } s.panes = log; } return s.near; }
+  // The full mesh or the far one, by how big the site looks: its distance, less when a lens is up (birding.js narrows camera.fov). The
+  // swap is well past the sun's near shadow box (lod.js shadowHalf, 90 m), so no shadow changes with it.
+  const FOV0 = Math.tan(38 * Math.PI / 360);   // index.html's camera
+  function setLod(s) {
+    const d = (s.d ?? 0) * (camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1);
+    const want = d < (s.detail === 'near' ? OUTPOST.lodBack : OUTPOST.lodD) ? 'near' : 'far';
+    if (want !== s.detail) { s.detail = want; s.mesh.geometry = want === 'near' ? nearGeo(s) : s.far; }
+  }
+  // the night's lights: made at the first dusk near the site, shown from dusk to dawn
+  function makeLights(s) {
+    nearGeo(s); const L = buildOutpostLights(s, builtOf(s.id), g, s.panes), geo = new THREE.BufferGeometry();   // (the full mesh knows where the panes are; kept for when you land)
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([...L.glass.pos, ...L.glow.pos], 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute([...L.glass.lit, ...L.glow.lit], 3));
+    const m = new THREE.Mesh(geo, lightMat); m.name = 'tw-outpost-lights-' + s.id; m.renderOrder = 2; m.castShadow = m.receiveShadow = false; m.matrixAutoUpdate = false; m.updateMatrix(); scene.add(m); s.lights = m;
+    s.points = lightsLayer(L.points, 'tw-outpost-lamps-' + s.id); s.points.k = -1; scene.add(s.points.mesh);
   }
   function rebuildAll() { for (const s of sites) if (s.mesh) { dropMesh(s); } }
 
@@ -1138,12 +1320,21 @@ export function createOutposts({ scene, world, state, player, boat, market, came
       tick = 0.5;
       const fx = focus ? focus.x : player.position.x, fz = focus ? focus.z : player.position.z;
       for (const s of sites) {
-        const d = Math.hypot(fx - s.x, fz - s.z);
+        const d = s.d = Math.hypot(fx - s.x, fz - s.z);
         if (d < OUTPOST.drawNear) makeMesh(s); else if (d > OUTPOST.drawFar && s.mesh) dropMesh(s);
+        if (s.mesh) setLod(s);
       }
     }
-    const lit = SHARED.night.value > 0.35;
-    for (const s of sites) if (s.glow && s.glow.visible !== lit) s.glow.visible = lit;
+    const lit = SHARED.night.value > 0.35, k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20;   // k: the lamps come up with the dusk, as the Key's do
+    if (lightMat.opacity !== k) lightMat.opacity = k;
+    for (const s of sites) {
+      if (s.glow && s.glow.visible !== lit) s.glow.visible = lit;
+      const on = k > 0 && !!s.mesh && s.key !== '-'; if (on && !s.lights) makeLights(s);
+      if (!s.lights) continue;
+      const near = on && (s.d < OUTPOST.lightD || (!!s.glow && lit)); if (s.lights.visible !== near) s.lights.visible = near;
+      const Ly = s.points; if (Ly.mesh.visible !== on) Ly.mesh.visible = on;
+      if (on && Ly.k !== k) { Ly.k = k; const a = Ly.attr.array; for (let i = 0; i < a.length; i++) a[i] = Ly.lit[i] * k; Ly.attr.needsUpdate = true; }
+    }
   }
 
   const api = {
