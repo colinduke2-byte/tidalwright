@@ -399,15 +399,16 @@ export function createTownLights({ folk = [] } = {}) {
   // falls to nothing as the next lamp in line comes as near as it is, so a hand-over happens in the dark; and no slot changes
   // faster than about a third of a second from nothing to full.
   const slot = [0, 1, 2].map(() => ({ l: null, k: 0, w: 0 })), best = [null, null, null, null], bd = [0, 0, 0, 0], _f = new THREE.Vector3();
-  let waterL = null, wetK = 0, lim = 0, near_ = 0, cx = 0, cz = 0, nx = 0, nz = 0, hold = null;
+  let waterL = null, wetK = 0, soft = 3.5, lim = 0, near_ = 0, cx = 0, cz = 0, nx = 0, nz = 0, hold = null;
   const wanted = (l) => { if (l === waterL) return true; for (let i = 0; i < near_; i++) if (best[i] === l) return true; return false; };
-  const want = (l) => (l === waterL ? wetK : clamp((lim - Math.hypot(l.x - nx, l.z - nz)) / 3.5, 0, 1) * (1 - sstep(200, 260, Math.hypot(l.x - cx, l.z - cz))));
+  const want = (l) => (l === waterL ? wetK : clamp((lim - Math.hypot(l.x - nx, l.z - nz)) / soft, 0, 1) * (1 - sstep(200, 260, Math.hypot(l.x - cx, l.z - cz))));
   const seat = (l) => {
     if (!l || want(l) <= 0) return; for (const s of slot) if (s.l === l) return;
     for (let i = 0; i < 3; i++) if (!slot[i].l && !(hold && hold[1 + i])) { slot[i].l = l; slot[i].k = 0; slot[i].w = l === waterL ? 1 : 0; return; }
   };
-  /** o: { dt, glow, camera, lamps [{ x, y, z, wet (m to the water, 0 = not near it) }] }: writes SHARED.lampPos / lampCol. A held slot (SHARED.lampHold) is left alone. */
+  /** o: { dt, glow, camera, lamps [{ x, y, z, wet (m to the water, 0 = not near it) }], room (true: a room's own lamps) }: writes SHARED.lampPos / lampCol. A held slot (SHARED.lampHold) is left alone. */
   function slots(o) {
+    soft = o.room ? 0.7 : 3.5;   // in a room the lamps hang close together: with the street's wide hand-over none of them ever came to its strength, and people stood blue in a lit inn
     hold = SHARED.lampHold; cx = o.camera.position.x; cz = o.camera.position.z;
     const free = 3 - ((hold && hold[1]) ? 1 : 0) - ((hold && hold[2]) ? 1 : 0) - ((hold && hold[3]) ? 1 : 0);
     _f.set(0, 0, -1).applyQuaternion(o.camera.quaternion); _f.y = 0; const fl = _f.length(); if (fl > 1e-3) _f.multiplyScalar(1 / fl);

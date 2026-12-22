@@ -1335,7 +1335,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
-    SO.dt = dt; SO.glow = glow; SO.lamps = built.rooms.inside ? built.rooms.inside.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
+    SO.dt = dt; SO.glow = glow; SO.room = !!built.rooms.inside; SO.lamps = built.rooms.inside ? built.rooms.inside.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
   }
 
   // ───────────────────────── trading sails ─────────────────────────
