@@ -214,7 +214,7 @@ const journalSpot = (plan, { tier }) => {
 };
 CABIN_HOOKS.plan.push(journalSpot);
 SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', doorX: 0.3, prisms: [6.3, 6.9] } };
-CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
+CABIN_HOOKS.build.push(Object.assign((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null), { pre: true }));   // (in the cabin's own batch)
 export const hasCabinFor = (tier) => !!SPECS[tier];
 export const cabinSpec = (tier) => SPECS[tier] || null;
 
@@ -438,6 +438,19 @@ function drawChart(g, w, h) {   // an old sea chart: soundings, a coast, a compa
   g.strokeStyle = '#5a4330'; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
   g.fillStyle = '#5a4330'; g.font = 'italic bold 17px serif'; g.textAlign = 'left'; g.fillText('The Driftwood Keys', 26, h - 24);
 }
+// Flat pictures on a bulkhead you face looking forward, cut from one sheet: [geometry, x, y, z, u, v, w, h] (the last four on a 512 square).
+function faceSheet(list) {
+  const pos = [], nor = [], uv = [], idx = []; let n = 0;
+  for (const [g, x, y, z, u, v, w, h] of list) {
+    const P = g.attributes.position, T = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { pos.push(x - P.getX(i), y + P.getY(i), z); nor.push(0, 0, -1); uv.push((u + T.getX(i) * w) / 512, 1 - (v + (1 - T.getY(i)) * h) / 512); }
+    for (const k of g.index.array) idx.push(k + n);
+    n += P.count; g.dispose();
+  }
+  const g = new THREE.BufferGeometry(); g.setIndex(idx);
+  for (const [k, a, c] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aDeck', new Array(n).fill(0), 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), c));
+  return g;
+}
 function drawDial(kind) {
   return (g, w, h) => {
     const c = w / 2; g.fillStyle = '#f3ead6'; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
@@ -507,9 +520,9 @@ function eyeLine(plan, roam, ceil, floor, z0, z1) {
 // What each spot acts on, for looking at it: at [x, z], y its height, zr half its length along the boat, r how far off you reach it.
 // A spot that comes without (a build hook's) is taken to stand outboard of its place on the walk, at table height.
 function aimSpots(plan, ctx) {
-  const W = plan.walk, { S, xh, sole, galley, tank, ice, chartY, chartZ, book } = ctx, side = (y, k = 0.2) => (z) => Math.max(S.xs + 0.08, Math.min(S.xs + 0.3, xh(z, y) - k));
+  const W = plan.walk, { S, xh, sole, galley, tank, ice, chartY, chartZ, book } = ctx, chartX = S.chartAt ? S.chartAt.x : 0, side = (y, k = 0.2) => (z) => Math.max(S.xs + 0.08, Math.min(S.xs + 0.3, xh(z, y) - k));
   const AT = {
-    up: () => ({ x: 0, z: plan.za, y: sole + 0.9 }), chart: () => ({ x: 0, z: chartZ, y: chartY(0.36) }),
+    up: () => ({ x: 0, z: plan.za, y: sole + 0.9 }), chart: () => ({ x: chartX, z: chartZ, y: chartY(0.36) }),
     bunk: (sp) => ({ x: S.xs + 0.3, z: (plan.za + 0.5 + plan.zf) / 2, y: S.berth + 0.1, zr: (plan.zf - plan.za - 0.5) / 2 - 0.1, long: true }),
     journal: () => book, stove: () => ({ x: -(S.xs + 0.22), z: (galley.stove.z0 + galley.stove.z1) / 2, y: sole + 0.92 }), sink: () => ({ x: -(S.xs + 0.22), z: galley.sink.z, y: sole + 0.88 }),
     tank: () => ({ x: -(S.xs + 0.1), z: tank.z, y: sole + 0.9 }), ice: () => ({ x: -(S.xs + 0.1), z: ice.z, y: sole + 0.9 }),
@@ -646,8 +659,9 @@ export function buildInterior(tier, up = {}) {
     for (const sx of [1, -1]) { const x = xWall(yc, (za + zr) / 2) - 0.03; B.box(0.05, 0.06, zr - za, PAL.beam, sx * x, yc - 0.03, (za + zr) / 2, 0, 0, 0, PANEL); }
   }
   // forward of the roof: the deck right across, and the step from the ceiling down to it
-  const chartZ = zf > zr + 1e-3 ? zr : zf;
-  const chartY = (hh) => chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
+  const CA = S.chartAt || null, chartX = CA ? CA.x : 0;   // (S.chartAt { x, y, w, dials }: a cabin whose chart hangs beside the door in the forward bulkhead, not on the step over your head)
+  const chartZ = CA ? zf : zf > zr + 1e-3 ? zr : zf;
+  const chartY = (hh) => CA ? sole + CA.y : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
     B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
@@ -910,12 +924,12 @@ export function buildInterior(tier, up = {}) {
       const pm = new THREE.Mesh(pg, picture('plate-' + key, 256, Math.round(256 * hh / w), plaque(text, sub))); pm.position.set(x, y, z); pm.name = 'cabin-plate'; group.add(pm);
     },
   });
-  let clock = null;   // { hour, min, glass }: the hands of the clock and the barometer (lightUp turns them)
+  let clock = null;   // { hour, min, glass }: the hands of the clock and the barometer (lightUp turns them; dir -1: on a bulkhead you face looking forward)
+  const hand = (len, w, col, x, z, y) => { const g = new THREE.BoxGeometry(w, len, 0.003); g.translate(0, len * 0.38, 0); g.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(24), 1)); const m = new THREE.Mesh(g, picture('hand-' + col, 4, 4, (c, a, b) => { c.fillStyle = col; c.fillRect(0, 0, a, b); })); m.position.set(x, y, z); m.name = 'cabin-hand'; group.add(m); return m; };
   // What makes a cabin you move about in a home: a clock and a glass that work, curtains, a rug, grab rails, a reading lamp, boots by the door.
   const roamFit = () => {
     B.tag('cabin-dials');   // on the after bulkhead to starboard, over the settee (under the place of the wall chart)
     const zb = za + 0.014, dy = yseat + 0.32;
-    const hand = (len, w, col, x, z) => { const g = new THREE.BoxGeometry(w, len, 0.003); g.translate(0, len * 0.38, 0); g.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(24), 1)); const m = new THREE.Mesh(g, picture('hand-' + col, 4, 4, (c, a, b) => { c.fillStyle = col; c.fillRect(0, 0, a, b); })); m.position.set(x, dy, z); m.name = 'cabin-hand'; group.add(m); return m; };
     for (const [x, key] of [[-0.62, 'clock'], [-0.84, 'glass']]) {
       const dg = new THREE.CircleGeometry(0.075, 28); dg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(dg.attributes.position.count), 1));
       const dm = new THREE.Mesh(dg, picture('dial-' + key, 256, 256, drawDial(key))); dm.position.set(x, dy, zb + 0.022); dm.name = 'cabin-dial'; group.add(dm);
@@ -923,7 +937,7 @@ export function buildInterior(tier, up = {}) {
       B.geo(new THREE.CylinderGeometry(0.084, 0.09, 0.03, 24, 1, true), COL.brass, B.at(x, dy, zb + 0.016, Math.PI / 2, 0, 0), METAL);
       B.geo(new THREE.TorusGeometry(0.08, 0.009, 6, 26), COL.brass, B.at(x, dy, zb + 0.03), METAL);
     }
-    clock = { hour: hand(0.045, 0.008, '#2a2420', -0.62, zb + 0.026), min: hand(0.066, 0.005, '#2a2420', -0.62, zb + 0.03), glass: hand(0.066, 0.005, '#7a1f17', -0.84, zb + 0.028) };
+    clock = { hour: hand(0.045, 0.008, '#2a2420', -0.62, zb + 0.026, dy), min: hand(0.066, 0.005, '#2a2420', -0.62, zb + 0.03, dy), glass: hand(0.066, 0.005, '#7a1f17', -0.84, zb + 0.028, dy) };
     if (wins) {   // curtains drawn back at the ends of the side windows, on a brass rod
       B.tag('cabin-curtains');
       const yt = WY + WH + 0.035, yb = WY - WH - 0.05, k = xWall(yb, 0) - xWall(yt, 0), a = wins[0][0] - 0.045, b = wins[wins.length - 1][1] + 0.045;
@@ -1090,19 +1104,24 @@ export function buildInterior(tier, up = {}) {
     // roof, at eye height), the clock and the barometer either side
     B.tag('cabin-chart');
     {
-      const cw = 0.5, chh = 0.36, cy = chartY(chh), cz = chartZ - 0.006;
-      const pg = new THREE.PlaneGeometry(cw, chh); pg.rotateY(Math.PI);
-      const pm = new THREE.Mesh(pg, picture('chart', 512, 368, drawChart)); pm.position.set(0, cy, cz); pm.name = 'cabin-chart';
-      const ad = new Float32Array(4); pg.setAttribute('aDeck', new THREE.BufferAttribute(ad, 1)); group.add(pm);
-      for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(x, y, chartZ - 0.008), METAL);
-      for (const [x, key] of [[-0.43, 'clock'], [0.43, 'baro']]) {
-        if (Math.abs(x) + 0.08 > xWall(cy + 0.12, chartZ)) continue;
-        const dg = new THREE.CircleGeometry(0.065, 24); dg.rotateY(Math.PI); dg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(dg.attributes.position.count), 1));
-        const dm = new THREE.Mesh(dg, picture(key, 128, 128, drawDial(key === 'clock' ? 'clock' : 'baro'))); dm.position.set(x, cy + 0.12, chartZ - 0.012); group.add(dm);
-        B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + 0.12, chartZ - 0.012), METAL);
-        B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + 0.12, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
-        Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + 0.12, chartZ - 0.02, 0, Math.PI, 0));
+      const cw = CA ? CA.w : 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;
+      const faces = [[new THREE.PlaneGeometry(cw, chh), 0, 0, 0, 0, 0, 512, 368]];   // the chart and the two dials: one picture, one draw
+      for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(chartX + x, y, chartZ - 0.008), METAL);
+      const one = CA ? CA.dials : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
+      for (const [xs0, key, up2] of [[-0.43, 'clock', 0.1], [0.43, 'baro', -0.1]]) {
+        const x = one ?? xs0, dy = one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
+        if (Math.abs(x) + 0.08 > (CA ? xh(chartZ, cy) : xWall(cy + dy, chartZ))) continue;
+        faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
+        const zh = chartZ - 0.015; clock ||= { dir: -1 };
+        if (key === 'clock') { clock.hour = hand(0.04, 0.008, '#2a2420', x, zh, cy + dy); clock.min = hand(0.056, 0.005, '#2a2420', x, zh - 0.002, cy + dy); } else clock.glass = hand(0.056, 0.005, '#7a1f17', x, zh, cy + dy);
+        B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + dy, chartZ - 0.012), METAL);
+        B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + dy, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
+        Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + dy, chartZ - 0.02, 0, Math.PI, 0));
       }
+      if (clock && !(clock.hour && clock.glass)) clock = null;
+      const pm = new THREE.Mesh(faceSheet(faces), picture('chart-dials', 1024, 1024, (g) => {
+        g.scale(2, 2); drawChart(g, 512, 368); g.translate(0, 376); drawDial('clock')(g, 128, 128); g.translate(136, 0); drawDial('glass')(g, 128, 128);
+      })); pm.name = 'cabin-chart'; pm.position.set(chartX, cy, cz); group.add(pm);
     }
   }
   // The hanging lamp: gimballed from the deckhead (it hangs plumb while the boat rolls about it). Its own group.
@@ -1196,7 +1215,7 @@ export function buildInterior(tier, up = {}) {
   };
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });
   if (bunk) plan.spots.push({ id: 'bunk', x: S.sit ? 0.1 : xs - BODY, z: S.sit ? (za + zf) / 2 : midBunk, zr: S.sit ? 9 : (zf - (za + 0.5)) / 2, r: S.sit ? 9 : 0.4, label: 'E sleep until morning' });
-  if (!S.sit) plan.spots.push({ id: 'chart', x: 0, z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
+  if (!S.sit) plan.spots.push({ id: 'chart', x: clamp(chartX, -plan.walk.x, plan.walk.x), z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
   if (!S.sit) {   // the journal: the starboard bookshelf, else the port one (no bunk), else the shelf over the bunk, by the ladder
     if (bookZ != null) plan.spots.push({ id: 'journal', x: -plan.walk.x, z: bookZ, r: 0.42, label: 'E read the journal' });
     else plan.spots.push({ id: 'journal', x: plan.walk.x, z: bookZ1 != null ? bookZ1 : za + 0.8, r: 0.42, label: 'E read the journal' });
@@ -1617,8 +1636,8 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     U.uSunCol.value.setRGB(lerp(0.55, lerp(1.0, 1.0, warm), day), lerp(0.62, lerp(0.95, 0.8, warm), day), lerp(0.85, lerp(0.84, 0.55, warm), day));
     U.uTime.value = clockT;
     if (P.clock) {   // the clock tells the game's hour; the glass falls as the sky closes in
-      const h = state.hour(), C = P.clock; C.hour.rotation.z = -h / 12 * Math.PI * 2; C.min.rotation.z = -(h % 1) * Math.PI * 2;
-      const g = lerp(0.75, -1.0, clamp(SHARED.overcast ? SHARED.overcast.value : 0, 0, 1)); C.glassA = C.glassA == null ? g : C.glassA + (g - C.glassA) * damp(0.5, dt); C.glass.rotation.z = -C.glassA;
+      const h = state.hour(), C = P.clock, d = C.dir || 1; C.hour.rotation.z = -d * h / 12 * Math.PI * 2; C.min.rotation.z = -d * (h % 1) * Math.PI * 2;
+      const g = lerp(0.75, -1.0, clamp(SHARED.overcast ? SHARED.overcast.value : 0, 0, 1)); C.glassA = C.glassA == null ? g : C.glassA + (g - C.glassA) * damp(0.5, dt); C.glass.rotation.z = -d * C.glassA;
     }
     // the hanging lamp: a damped pendulum toward plumb (world down), in the boat's frame
     _q.copy(boat.group.quaternion).invert();

@@ -121,7 +121,7 @@ check(UP_KEYS.every((k) => partFits(K, k)), 'every part fits her');
   const ids = bunk.plan.spots.map((s) => s.id), labSp = bunk.plan.spots.find((s) => s.id === 'lab');
   check(CAB.hasCabinFor(K) && !plain.plan.sit && plain.plan.room !== undefined, 'a standing saloon under her deckhouse');
   check(['up', 'bunk', 'chart', 'journal', 'stove', 'sink', 'tank', 'ice', 'lab'].every((k) => ids.includes(k)), `saloon, galley, berth and lab: ${ids.join(', ')}`);
-  check(labSp && labSp.say() === labText() && labSp.z <= bunk.plan.walk.z1 + 1e-6 && bunk.group.children.some((m) => m.name === 'cabin-lab'), 'the lab bench is built and E there says what it does');
+  check(labSp && labSp.say() === labText() && labSp.z <= bunk.plan.walk.z1 + 1e-6 && bunk.plan.blocks.length > 0, 'the lab bench is built and E there says what it does');
   check(bunk.plan.lamps.length <= 6, `lamps below: ${bunk.plan.lamps.length} (the cabin's limit is 6)`); }
 
 // ── deck looks and lights ──

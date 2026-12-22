@@ -394,10 +394,10 @@ export const VPLACE = {
   smack:     { seaanchor: [0, -0.05, 0, 'roof'], logline: [-1.3, -1.2, H], chrono: [0.59, 0.12, 1.3, 'fwd'], hold: [-0.8, 4.3, H, '', 2] },   // (B2-10: the sea anchor on the house roof, the hold to starboard by the mast)
   lugger:    { seaanchor: [-0.6, 4, 0], logline: [0, -1, 0], chrono: [0.48, 0.16, 3.3, 'fwd'], hold: [-1.3, 1.53, H, '', 2] },
   catamaran: { seaanchor: [1.1, 3.2, 0], logline: [1.66, -2.9, 0], chrono: [-0.78, 0.12, -0.45], hold: [-1.1, 3, 0, '', 2] },   // (the sea anchor and the hold on the platform forward of the pod)
-  ketch:     { seaanchor: [-0.95, 7.7, 0], logline: [0, -3.7, 0], chrono: [-0.61, 0.42, -0.45], hold: [-0.8, 5.3, 0, '', 3] },
+  ketch:     { seaanchor: [-0.95, 7.7, 0], logline: [0, -3.52, 0], chrono: [-0.61, 0.42, -0.45], hold: [-0.8, 5.3, 0, '', 3] },
   yacht:     { seaanchor: [0.7, 3.7, 0], logline: [-0.8, 0.1, H], chrono: [-0.32, 0.2, 0.62, 'fwd', 'shut'] },   // (B2-05: the chronometer beside the glass on the doghouse's forward face)
   junk:      { seaanchor: [-0.3, 11.9, 0], logline: [-1, -2.6, H], chrono: [0.83, 0.32, 1.9, 'fwd'], hold: [-1.5, 4.2, H, '', 3] },
-  brig:      { seaanchor: [0, 18.3, 0], logline: [0, -3.8, 0], chrono: [-0.55, 0.52, -0.45], hold: [2.4, 7.1, H, '', 3] },
+  brig:      { seaanchor: [0, 18.3, 0], logline: [0, -3.58, 0], chrono: [-0.55, 0.52, -0.45], hold: [2.4, 7.1, H, '', 3] },
   barque:    { seaanchor: [0, 46.6, 0], logline: [-0.9, -4.5, 0], chrono: [-0.9, 0.84, -0.45], hold: [-4.6, 19.8, H, '', 3] },
 };
 const CANVAS = '#d8ccaa', CANVAS2 = '#b9aa84', NYLON = '#c8432f', NYLON2 = '#2f4f7a', LINE = '#ece6d6', LEATHER = '#6a4127', MAHOG = '#6b2f22', LEAD = '#6d7378', COPPER = '#b8743f', WIRE = '#9aa3a8', BUOY = '#e8742c';

@@ -132,7 +132,10 @@ export function buildKetchGear(B, D, G, K, glass) {
       if (y > TOP) { const zp = pts[pts.length - 1].z, yp = pts[pts.length - 1].y; pts.push(V(0, TOP, zp + (z - zp) * (TOP - yp) / (y - yp))); break; }
       pts.push(V(0, y, z));
     }
+    pts.forEach(K.stem); const y1 = K.sheerAt(G.bow) - 0.12, zAt = (y) => { let a = G.bow - 2, b = G.bow; for (let k = 0; k < 24; k++) { const c = (a + b) / 2; if (K.keelAt(c) < y) a = c; else b = c; } return b; };
     for (let i = 1; i < pts.length; i++) B.rod(pts[i - 1], pts[i], 0.045, 0.045, BRONZE, 5, true);
+    let a = pts[pts.length - 1];   // and the oak stem above it, up to her head
+    for (let i = 1; i <= 6; i++) { const y = lerp(TOP, y1, i / 6), b = K.stem(V(0, y, zAt(y))); b.z += 0.01; B.rod(a, b, 0.05, 0.05, OAK, 5, i === 6); a = b; }
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -149,7 +152,7 @@ export function labText() {
  * Returns { spots } for cabins.js: E there says what the bench does (labText).
  */
 export function buildLabBench(c) {
-  const { S, group, lamps, LAMPS, sole, zf, walkX, codes, COL } = c, B = c.makeBatch(), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const { S, lamps, LAMPS, sole, zf, walkX, codes, COL, B } = c, V = (x, y, z) => new THREE.Vector3(x, y, z);
   // on the starboard half of the forward bulkhead, clear of the store room's door to port
   const xe = S.xs - 0.02, xw = 0.03, xb = (xe - xw) / 2 + 0.03, xm = -(xe + xw) / 2, z0 = zf - 0.4, z1 = zf - 0.004, zc = (z0 + z1) / 2, yt = sole + 0.82;
   B.tag('cabin-lab');
@@ -195,6 +198,5 @@ export function buildLabBench(c) {
     B.geo(new THREE.CylinderGeometry(0.02, 0.024, 0.07, 10, 1, true), COL.glowLamp, B.at(x, y + 0.075, z), codes.GLOW);
     if (lamps.length < LAMPS) lamps.push({ local: V(x, y + 0.08, z), col: new THREE.Color('#ffc274'), power: 0.08, flicker: 0.4 });
   }
-  const m = B.mesh(c.mats.body); m.name = 'cabin-lab'; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; group.add(m);
   return { spots: [{ id: 'lab', x: -Math.min(0.2, walkX), z: S.walkZ1 ?? zf - 0.6, r: 0.42, at: [xm, zc], y: yt, label: 'E use the lab bench', say: labText }], blocks: [{ x0: xm - xb, x1: xm + xb, z0, z1: zf }] };
 }
