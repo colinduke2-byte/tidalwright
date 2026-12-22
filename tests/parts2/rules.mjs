@@ -21,7 +21,7 @@ const { createOcean, createBoat } = await import('../../ocean.js');
 let fails = 0;
 const check = (ok, text, v) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${v !== undefined ? ' : ' + JSON.stringify(v) : ''}`); if (!ok) fails++; };
 const FIRST = ['sloop', 'cutter', 'schooner', 'classic', 'dinghy', 'skiff', 'smack', 'lugger', 'catamaran'];
-const SECOND = ['ketch', 'yacht', 'junk'], BIG = ['brig', 'barque'], ALL = [...FIRST, ...SECOND, ...BIG];
+const SECOND = ['ketch', 'yacht', 'junk'], BIG = ['brig', 'barque'], REGION = ['outrigger', 'fjordboat'], ALL = [...FIRST, ...SECOND, ...BIG, ...REGION];
 // what the second wave takes (parts2.js PLACE has where; tests/ship/clip-node.mjs checks each is clear of her)
 const WAVE2 = { ketch: ['chair', 'hauler', 'storm', 'chart', 'bait', 'casks'], yacht: ['chair', 'storm', 'chart'], junk: ['chair', 'hauler', 'chart', 'bait', 'casks'] };
 const OLD = ['keel', 'rudder', 'copper', 'winch', 'vane', 'sonar', 'rods', 'livewell', 'icebox', 'platform', 'crane', 'lights', 'bunk', 'signal', 'nest'];

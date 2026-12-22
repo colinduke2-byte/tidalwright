@@ -1258,7 +1258,7 @@ export function footBundle(Bn, sail, root, gather, lowered, seed) {
   // and a lug's foot runs on forward of the mast.
   const ax = P[0], az = P[2], dx = P[c] - ax, dz = P[c + 2] - az, dd = dx * dx + dz * dz, sc = Math.hypot(_fM.elements[0], _fM.elements[1], _fM.elements[2]) || 1;
   const need = (0.12 + 1.15 * r) / sc, ad = ax * dx + az * dz, disc = ad * ad - dd * (ax * ax + az * az - need * need);
-  const t0 = dd > 1e-9 && disc > 0 ? clamp((-ad + Math.sqrt(disc)) / dd, 0, 0.45) : 0;
+  const t0 = sail.userData.quad && sail.userData.quad.square ? 0 : dd > 1e-9 && disc > 0 ? clamp((-ad + Math.sqrt(disc)) / dd, 0, 0.45) : 0;
   _fA.set(lerp(P[0], P[c], t0), lerp(P[1], P[c + 1], t0), lerp(P[2], P[c + 2], t0)).applyMatrix4(_fM); _fB.set(P[c], P[c + 1], P[c + 2]).applyMatrix4(_fM);
   if (_fA.distanceTo(_fB) < 0.2) return true;
   const sink = (sail.userData.sink || 0) * g * g; _fA.y -= sink; _fB.y -= sink * 1.1;   // the foot stands clear of the boom for its shape while it is set; stowed, the cloth lies on the spar
@@ -2829,7 +2829,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
     if (q.lengthSq() < 1e-12) q.set(1, -0.3, 0.2);
     return q.normalize();
   }));
-  B.tag('hull');
+  B.tag('hull'); if (o.warp) B.warp(o.warp);   // (a drawn curve for the ends, over the same lines)
   const lap = o.lap || 0, fl = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   for (let i = 0; i < zs.length - 1; i++) { if (fine && i && i % SKIN_ROWS === 0) yield; for (let r = 0; r < n; r++) {
     const col = r >= n - (o.sheerN || 0) ? C.stripe : C.hull;
@@ -2906,6 +2906,7 @@ function* buildSmallSkinSteps(B, o, fine = true) {
       const [z0, y0] = at(0, 0), [, y1] = at(0, NY); B.rod(V(0, y1 + 0.01, z0), V(0, y0, z0), 0.016, 0.02, C.bottom, 6, true);   // the after edge, rounded
     }
   }
+  if (o.warp) B.warp(null);
   return { zs, pt, nor, n };
 }
 const DRY = 0.3;   // aDeck flag: wood or paint inside the boat (the wet line of the topsides is not drawn on it)
@@ -3014,7 +3015,7 @@ function buildDinghy(B, D, R, up, glass) {
     B.rod(a, tip, 0.012, 0.005, '#b98a4a', 4); const r = a.clone().lerp(tip, 0.2); D.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.028, 8), C.brass, D.at(r.x, r.y - 0.035, r.z, 0, 0, Math.PI / 2));
   }
   if (!up.stowed) { const [lx, ly, lz] = lanternAt(RIG[4]);   // (stowed: the ship carries the lantern and the ensign)
-    B.tag('lanternpole'); B.rod(V(lx, seat - 0.01, lz), V(lx, ly - 0.085, lz), 0.02, 0.017, C.trim, 5); B.geo(new THREE.CylinderGeometry(0.02, 0.085, 0.06, 6), C.dark, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 6), C.dark, B.at(lx, ly - 0.095, lz));
+    B.tag('lanternpole'); B.rod(V(lx, seat - 0.01, lz), V(lx, ly - 0.085, lz), 0.02, 0.017, C.trim, 5); B.geo(new THREE.CylinderGeometry(0.02, 0.085, 0.06, 8), C.brass, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.062, 0.03, 8), C.brass, B.at(lx, ly - 0.095, lz));
     B.tag('staff'); B.rod(V(-lx, seat - 0.01, lz), V(-lx, 1.08, lz), 0.014, 0.01, C.spar, 5, true); B.geo(new THREE.SphereGeometry(0.02, 6, 4), C.brass, B.at(-lx, 1.09, lz)); }
   if (up.lights) { B.tag('lights'); D.tag('lights');   // a hurricane lamp hung from the mast under the yard, a masthead light
     const y = S.boomY - 0.42, z = mz - 0.14; B.rod(V(0, y + 0.2, mz - 0.03), V(0, y + 0.17, z), 0.008, 0.008, C.metal, 3); B.rod(V(0, y + 0.17, z), V(0, y + 0.09, z), 0.006, 0.006, C.metal, 3);
@@ -3221,7 +3222,7 @@ function buildSkiff(B, D, R, up, glass, G) {
   B.tag('partners'); B.box(0.22, 0.045, zF - m.z + 0.09, C.trim, 0, dy(zF) - 0.03, (zF + m.z) / 2 - 0.045); B.box(0.17, 0.05, 0.17, C.trim, 0, sole + 0.025, m.z);
   // Lantern on a post on the port quarter, the ensign staff raked over the starboard quarter.
   { const [lx, ly, lz] = lanternAt(G), yd = dy(lz);
-    B.tag('lanternpole'); B.rod(V(lx, yd - 0.01, lz), V(lx, ly - 0.085, lz), 0.022, 0.018, C.trim, 5); B.geo(new THREE.CylinderGeometry(0.02, 0.085, 0.06, 6), C.dark, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 6), C.dark, B.at(lx, ly - 0.095, lz));
+    B.tag('lanternpole'); B.rod(V(lx, yd - 0.01, lz), V(lx, ly - 0.085, lz), 0.022, 0.018, C.trim, 5); B.geo(new THREE.CylinderGeometry(0.02, 0.085, 0.06, 8), C.brass, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.062, 0.03, 8), C.brass, B.at(lx, ly - 0.095, lz));
     B.tag('staff'); B.rod(V(0.74, yd - 0.01, -3.22), V(0.8, 1.12, -3.56), 0.015, 0.01, C.spar, 5, true); B.geo(new THREE.SphereGeometry(0.02, 6, 4), C.brass, B.at(0.8, 1.13, -3.563)); }
   // Upgrades. Rod holders on the after deck's edges; a lamp on the mast; a signal gun on the foredeck; the sounder by
   // the helm; livewell and ice chest in the well against the foredeck.
@@ -3809,7 +3810,7 @@ function* refitSteps(model, LOOK, spec, fine) {
         const m = G.masts[0], pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); add(pivot);
         const lug = G.small === 'dinghy' ? buildLug(M.rig) : G.small === 'fjordboat' ? FJORD.buildYard(M.rig, OKIT) : OUTRIG.buildSprit(M.rig, OKIT); pivot.add(lug.boom, lug.yard); far += lug.triangles;
         const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, 6, 7); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
-        sail.userData.quad = lug.quad; sail.userData.bundleR = lug.square ? 0.1 : 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
+        sail.userData.quad = lug.quad; sail.userData.bundleR = lug.square ? 0.1 : 0.07; if (lug.square) sail.userData.sink = 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
         core = { pivot, sail }; X.lug = lug;
       } else core = mkBoom(G.masts[0]);
       tellMain = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], M.tellR); core.pivot.add(tellMain);
