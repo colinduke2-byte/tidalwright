@@ -345,7 +345,7 @@ function* buildFootpaths(K) {
     const home = K.I.kind === 'home', pos = home ? [] : b.pos.splice(n0), col = home ? [] : b.col.splice(n0); b.sway.length = b.pos.length / 3;
     for (const T of out) if (T.mesh) { const g = T.mesh.geometry; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.color.array) col.push(v); K.group.remove(T.mesh); g.dispose(); }
     if (pos.length) {
-      const m = new THREE.Mesh(soup(pos, col), trailMat()); m.name = 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
+      const m = new THREE.Mesh(soup(pos, col), trailMat()); m.name = GROUND_WAYS.on ? 'isle-path-steps' : 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
       if (!home) drawNear(K, m, 320); for (const T of out) T.mesh = m;
     }
   }

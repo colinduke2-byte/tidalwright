@@ -116,11 +116,12 @@ for (const id of Object.keys(EXPECT)) {
   const M = WAYS.live && WAYS.live.id === id ? WAYS.live.M : null;
   if (!!M !== !!trod.length) fail(`${id}: ${trod.length} trodden trails, ${M ? 'a' : 'no'} map of them on the ground`);
   if (M) for (const t of trod) {
+    const beside = [...trails, ...(T.FOOTPATHS.get(id) || [])].filter((o) => o !== t);   // the worked land's footpaths meet the trails and run beside them
     const at = (x, z) => M.data[Math.floor((z - M.z0) / M.cell) * M.nx + Math.floor((x - M.x0) / M.cell)] / 255 * (WAYS_LOOK.hi - WAYS_LOOK.lo) + WAYS_LOOK.lo; let gaps = 0, wide = 0;
     t.pts.forEach(([x, z], i) => {
       if (at(x, z) > 0) gaps++;
       const q = t.pts[Math.min(t.pts.length - 1, i + 1)], p = t.pts[Math.max(0, i - 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
-      for (const s of [-3, 3]) { const u = x - dz / l * s, v = z + dx / l * s; if (T.distToTrail(t, u, v) > 2.4 && at(u, v) < 0.5) wide++; }
+      for (const s of [-3, 3]) { const u = x - dz / l * s, v = z + dx / l * s; if (T.distToTrail(t, u, v) > 2.4 && !beside.some((o) => T.distToTrail(o, u, v) < 2.4) && at(u, v) < 0.5) wide++; }
     });
     if (gaps || wide) fail(`${t.id}: ${gaps} gaps in the way on the ground, ${wide} places where it spreads past its edge`);
     console.log(`  the ground draws ${t.id}: ${M.nx} x ${M.nz} cells of ${M.cell.toFixed(2)} m`);
