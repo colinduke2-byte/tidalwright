@@ -1054,7 +1054,7 @@ function makeDolphins(K, c, forced) {
   const sp = specOf('dolphin'); if (!sp) return null;
   // no two meetings alike: how many come, how long they stay and what they are in the mood for. Playful ones leap often and high, some
   // spin; steady ones sit on the bow wave and hardly leave it; ones passing by take a look, a short ride, and lose interest.
-  const N = 3 + Math.floor(rand() * 4), mq = rand(), M = mq < 0.45 ? { leap: [3, 8], high: [1.2, 2.1], spin: 0.4, side: 0.35, ride: [48, 72] } : mq < 0.75 ? { leap: [9, 18], high: [0.9, 1.5], spin: 0.15, side: 0.2, ride: [58, 85] } : { leap: [6, 13], high: [1.0, 1.7], spin: 0.25, side: 0.5, ride: [28, 42] };
+  const N = 3 + Math.floor(rand() * 4), mq = rand(), M = mq < 0.45 ? { leap: [4, 12], high: [1.2, 2.1], spin: 0.4, side: 0.35, ride: [48, 72] } : mq < 0.75 ? { leap: [9, 18], high: [0.9, 1.5], spin: 0.15, side: 0.2, ride: [58, 85] } : { leap: [6, 13], high: [1.0, 1.7], spin: 0.25, side: 0.5, ride: [28, 42] };
   const herd = new Herd(K.scene, sp, N), B = K.boat, from = rnd(0, TAU), D = [];
   for (let i = 0; i < N; i++) {
     const side = i % 2 ? 1 : -1, a = from + rnd(-0.5, 0.5);   // (they come up together, from one side)

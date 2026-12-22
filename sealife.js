@@ -478,8 +478,8 @@ class Population {
       let speed = sp.speed[0] * (1 - 0.7 * this.sl), bow = false;
       if (B.kind === 'pod') {
         g.modeT -= dt;
-        if (g.modeT < 0) { g.mode = g.mode === 'bow' ? 'roam' : 'bow'; const q = this.r(); g.modeT = g.mode === 'bow' ? 10 + 45 * q * q : 14 + q * 48; }   // (sometimes a short look, sometimes a long ride)
-        bow = g.mode === 'bow' && F.speed > 2 && B.bow !== false;   // only a boat under way has a bow wave to ride
+        if (g.modeT < 0) { g.mode = g.mode === 'bow' ? 'roam' : 'bow'; const q = this.r(); g.modeT = g.mode === 'bow' ? 25 + q * 15 : 20 + q * 25; const e = q * 13.7 % 1; g.cut = 32 * e * e; }   // (cut: they may lose interest this many seconds early: sometimes a short look, sometimes a long ride)
+        bow = g.mode === 'bow' && g.modeT > (g.cut ?? 0) && F.speed > 2 && B.bow !== false;   // only a boat under way has a bow wave to ride
       }
       if (bow) {   // ride ahead of the bow: the pod's home beyond her stem by part of its spread and half a body (a member that drops back is steered off her)
         let tx, tz, ang = F.ang;
