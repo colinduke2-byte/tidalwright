@@ -14,6 +14,7 @@ import { rockTint } from '../rock-kit.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
 import { LAND as WORKED } from '../islands-extra/land-gullhaven.js';
+import { streamShape, streamsBuild } from '../streams.js';
 import { keepClear } from '../town-plan.js';   // the layout wave (W1): the town's ground, kept clear of scatter
 
 const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
@@ -136,8 +137,11 @@ export function shape(I) {
     if (LANDFORMS.on && h > 2.5 && ny < 0.76) STRATA(x, z, h, ny, out, keepWeight(KEEP.cliffs, x, z));
     return out;
   }
-  return gullShape(I, { height, color, plan: P, geo, wear: (x, z) => wear(x, z, geo(x, z)) });
+  return gullShape(I, streamShape(I, { height, color, plan: P, geo, wear: (x, z) => wear(x, z, geo(x, z)) }));   // streams.js: the bourne in the valley west of the harbour mouth
 }
+
+/** The notch where the bourne goes over the cliff: no cliff face is hung across it. */
+const atMouth = (shp, x, z) => (shp.streams || []).some((C) => C.falls.some((F) => Math.hypot(x - F.x, z - F.z) < 6.5));
 
 const STACK_FORMS = [{ lean: 0.12, taper: 0.3, notch: 0 }, { lean: 0, taper: 0.55, notch: 0 }, { lean: 0.05, taper: 0.2, notch: 0.42 }, { lean: -0.1, taper: 0.35, notch: 0 }, { lean: 0, taper: 0.15, notch: 0.6 }, { lean: 0.16, taper: 0.45, notch: 0 }];
 const P_STACKS_I = (k) => Math.round(Math.abs(k.th * 7.3)) ;   // a stable index from the stack's bearing
@@ -190,7 +194,7 @@ export function* build(I, ctx) {
   // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
   const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);
   const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 4, steep: 0.6, ds: 3.2, rows: 9, jag: 1.5, ledge: 0.75, minRun: 5, gap: 3, taper: 4, seed: 5,
-    skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
+    skip: (x, z) => shp.geo(x, z).bay > 0.8 || atMouth(shp, x, z) || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   if (cliffs) K.group.add(cliffs);
   { // p14 (I-15): fallen chalk at the foot of the windward cliffs, big bedded blocks on the wave-cut platform (their own random sequence)
     const fr = mulberry(5309), cp = S.coastPoints(cl, H, 4);
@@ -272,6 +276,7 @@ export function* build(I, ctx) {
   K.anchors.harbour = { x: I.x + P.bs * 260, z: I.z + P.bc * 260, r: 90 };
   K.anchors.townSite = { x: hx - dv[0] * 55, z: hz - dv[1] * 55, r: 40 };
   K.anchors.stacks = P.stacks.map((k) => ({ x: k.x, z: k.z, r: k.r, top: k.h }));
+  yield* streamsBuild(K);
   yield* gullBuild(K);   // islands-extra/gullhaven.js
   K.floraClear = (x, z, r) => inTown(x, z) || meadow(x, z) || nearHead(x, z) || nearDock(x, z);   // flora.js: the town, its green and the quay stay clear
   return yield* S.finishIsland(K, null);
@@ -289,7 +294,7 @@ function* farOnly(I) {
   // so the white cliffs do not change look when the island swaps to its far version, and the coarse far ground does not show its teeth
   const { lines: cl } = yield* S.traceLines(H, I, 560, 6, undefined, 0.6);
   const cf = yield* cliffFaces(cl, H, { minTop: 4, steep: 0.6, ds: 12, rows: 3, jag: 0.5, ledge: 0, minRun: 2, gap: 1, taper: 1, seed: 5,
-    skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
+    skip: (x, z) => shp.geo(x, z).bay > 0.8 || atMouth(shp, x, z) || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   const extra = [m, ...gullFar(I, S, shp)]; if (cf) { cf.castShadow = false; cf.name = 'far-cliffs'; extra.push(cf); }
   // Phase 14 (islandsC, I-11): as many far trees as the near island grows (about 80 wind-bent trees and 20 gumbo-limbo and sea grape
   // in the combes), not the default 716 that put a dark wood along the whole cliff top and vanished when the island loaded

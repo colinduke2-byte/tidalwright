@@ -48,6 +48,14 @@ export const STREAMS = [
     look: { water: '#6fb9ad', deep: '#3f7f77', foam: 0.2, mist: false, stones: 18, ferns: 40 },
     fauna: ['River prawn (Macrobrachium faustinum)', 'River nerite (Neritina punctulata)'],
     swim: 'never', note: 'A spring-fed runnel in a sheltered gully, trickling through gravel into a shallow pocket above the shore. Too shallow to swim; untreated water.' },
+  // A winterbourne on Gullhaven: it rises in the grassy valley west of the harbour mouth, runs down it over flints and drops off the lip of the low cliff
+  // into the sea, where a boat making for the harbour passes it. It has no name, so no map, guide or trail lists it.
+  { id: 'west-bourne', name: null, isle: 'cliffs', kind: 'spring',
+    pts: [[-0.5698, 304.0], [-0.5570, 321.6], [-0.5542, 336.3], [-0.5604, 351.8], [-0.5451, 362.6], [-0.5121, 369.4], [-0.5010, 383.1], [-0.5120, 398.0], [-0.4986, 409.9], [-0.4647, 415.0], [-0.4457, 424.5], [-0.4504, 438.8], [-0.4428, 450.4], [-0.4216, 457.0], [-0.4136, 465.2], [-0.4093, 477.4], [-0.4052, 489.6]],
+    w: [0.8, 1.7], wall: [0.6, 0.8], inc: [0.7, 1.4], grade: 0.02, water: 0.1, rough: 0.4,
+    falls: [{ at: 0.886, drop: 3.2 }], pools: [{ at: 0.5, r: 2.8, depth: 0.4 }],
+    look: { water: '#7fc0b4', deep: '#4a8c86', foam: 0.5, chalk: true, slide: 3.2, mist: false, stones: 26, ferns: 46 },
+    fauna: [], swim: 'never', note: '' },
 ];
 export const STREAM_TUNING = {
   heavyRainHours: 6,      // Shingle run's pool closes for this long after heavy rain
@@ -63,7 +71,7 @@ const polar = (I, th, d) => [I.x + Math.sin(th) * d, I.z + Math.cos(th) * d];
 
 /** The draft's swimming rule. rainHours: hours since the last heavy rain (Infinity if none); checked: the keeper's water check. */
 export function poolOpen(id, { rainHours = Infinity, checked = true } = {}) {
-  const S = STREAMS.find((q) => q.id === id);
+  const S = STREAMS.find((q) => q.id === id && q.name);
   if (!S) return { open: false, why: 'There is no pool by that name.' };
   if (S.swim === 'never') return { open: false, why: S.id === 'fern-fall' ? 'No swimming below Fern fall: the water churns over rock.' : `${S.name} is too shallow to swim.` };
   if (rainHours < STREAM_TUNING.heavyRainHours) return { open: false, why: `The ${S.name} pool is closed after heavy rain.` };
@@ -88,7 +96,7 @@ function channelsFor(I, H0) {
   return list;
 }
 
-const GRAVEL = new THREE.Color('#5f5a52'), DAMP = new THREE.Color('#3e4a2c'), WETROCK = new THREE.Color('#1f1d1d');
+const CHALK = new THREE.Color('#b9b4a4'), CHALKBED = new THREE.Color('#a39f90'), GRAVEL = new THREE.Color('#5f5a52'), DAMP = new THREE.Color('#3e4a2c'), WETROCK = new THREE.Color('#1f1d1d');
 const _q = { d: 0, s: 0, i: 0 };
 /** Wraps an island shape: its height gets the streams cut in, its colour the stony beds and damp banks. */
 export function streamShape(I, base) {
@@ -109,15 +117,15 @@ export function streamShape(I, base) {
     bc(x, z, h, ny, out);
     if (x < x0 || x > x1 || z < z0 || z > z1) return out;
     for (let j = 0; j < chans.length; j++) {
-      const C = chans[j], b = C.box; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+      const C = chans[j], b = C.box, bed = C.def.look.chalk ? CHALKBED : GRAVEL, spray = C.def.look.chalk ? CHALK : WETROCK; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
       const q = C.near(x, z, _q);
       if (q.d < Infinity) {
         const w = C.W[q.i];
         out.lerp(DAMP, sm(w + 10, w + 1.5, q.d) * 0.5 * sm(0.4, 0.75, ny));              // damp soil and moss up the banks
-        out.lerp(GRAVEL, sm(w * 1.05, w * 0.6, q.d) * 0.8);                              // the small stones of the bed
+        out.lerp(bed, sm(w * 1.05, w * 0.6, q.d) * 0.8);                              // the small stones of the bed
       }
-      for (const F of C.falls) { const e = Math.hypot(x - F.x, z - F.z); if (e < 14) out.lerp(WETROCK, sm(14, 4, e) * sm(0.85, 0.5, ny) * 0.8); }   // spray-dark rock round a fall
-      for (const Q of C.pools) { const e = Math.hypot(x - Q.x, z - Q.z); if (e < Q.r * 1.5) out.lerp(GRAVEL, sm(Q.r * 1.5, Q.r * 0.95, e) * 0.7); }
+      for (const F of C.falls) { const e = Math.hypot(x - F.x, z - F.z); if (e < 14) out.lerp(spray, sm(14, 4, e) * sm(0.85, 0.5, ny) * 0.8); }   // spray-dark rock round a fall
+      for (const Q of C.pools) { const e = Math.hypot(x - Q.x, z - Q.z); if (e < Q.r * 1.5) out.lerp(bed, sm(Q.r * 1.5, Q.r * 0.95, e) * 0.7); }
     }
     return out;
   };
@@ -129,6 +137,7 @@ export function streamShape(I, base) {
 export function streamSites(kinds = null) {
   const out = [];
   for (const S of STREAMS) {
+    if (!S.name) continue;
     const I = ISL[S.isle];
     const C = CHANNELS.get(I.id)?.find((c) => c.def === S) || null;
     const site = { id: S.id, name: S.name, isle: S.isle, kind: S.kind, fauna: S.fauna.slice(), swim: S.swim, note: S.note, drink: false };
@@ -201,8 +210,9 @@ function waterGeometry(chans) {
     const inPool = (i) => C.pools.some((Q) => Math.abs(C.s[i] - Q.s) < Q.r * 0.8);
     let prev = -1;
     for (let i = 0; i < n; i++) {
-      const y = C.bed[i] + C.water;
-      if (y < 0.05 || inPool(i)) { prev = -1; continue; }                     // into the sea, or under a pool's still water
+      let lv = C.bed[i] + C.water; if (L.slide) for (const F of C.falls) { const e = C.s[i] - F.s; if (e > -3 && e < L.slide) lv = Math.max(lv, e < 0 ? F.top + 0.3 * sm(-3, -1.6, e) : mix(F.top + 0.3, F.foot, (e / L.slide) ** 1.6)); }   // a low fall leans on its rock, clear of the ground's coarse cells
+      const out = lv < 0.05, y = Math.max(out ? -0.7 : -9, lv);
+      if ((out && prev < 0) || inPool(i)) { prev = -1; continue; }            // past the mouth, or under a pool's still water; the water runs on to just under the sea's level, so low tide shows no gap
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1], l = Math.hypot(dx, dz) || 1;
       const px = -dz / l, pz = dx / l, w = C.W[i] * 0.85;
       const drop = i < n - 1 ? (C.bed[i] - C.bed[i + 1]) / Math.max(0.2, C.s[i + 1] - C.s[i]) : 0, dropB = i > 0 ? (C.bed[i - 1] - C.bed[i]) / Math.max(0.2, C.s[i] - C.s[i - 1]) : 0;
@@ -210,7 +220,7 @@ function waterGeometry(chans) {
       c.copy(wc).lerp(dc, 0.25);
       const l0 = vert(P[i][0] + px * w, y, P[i][1] + pz * w, c, C.s[i], -1, sp), r0 = vert(P[i][0] - px * w, y, P[i][1] - pz * w, c, C.s[i], 1, sp);
       if (prev >= 0) idx.push(prev, l0, prev + 1, prev + 1, l0, r0);
-      prev = l0;
+      prev = out ? -1 : l0;
     }
     for (const Q of C.pools) { // still water: a disc at the pool's level, dark in the middle
       const centre = vert(Q.x, Q.level, Q.z, cd.copy(dc), 0, 0, 0), K = 28, ring = [];
@@ -297,7 +307,7 @@ export function* streamsBuild(K) {
       }
     }
     const Q = C.pools[0], F = C.falls[0], k = F ? F.i : Q ? Q.i : (C.n / 2) | 0;
-    K.landmarks.push({ name: C.def.name, x: C.P[k][0], y: C.bed[k] + C.water, z: C.P[k][1] });
+    if (C.def.name) K.landmarks.push({ name: C.def.name, x: C.P[k][0], y: C.bed[k] + C.water, z: C.P[k][1] });
   }
   K.anchors.streams = streamSites().filter((s) => s.isle === I.id);
 }
