@@ -285,6 +285,10 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       spawnFish(id, { x, z, heading: head }); return;
     }
   }
+  // A fish bears so much and no more: every false cast over it and every hurried step adds to its fright, and stillness wears it off
+  // (in the update). Half way there it stops feeding and its tail goes down, which is the warning to stop.
+  const SCARE = 0.45, CALM = 0.03;   // fright it bears, and what it loses a second
+  function scare(f, by) { f.scare = (f.scare ?? 0) + by; if (f.scare > SCARE * 0.5) f.tailUp = 0; return f.scare >= SCARE; }
   function spook(f, why) {
     if (f.mode === 'spooked' || f.mode === 'hooked') return;
     f.mode = 'spooked'; f.t = 0; f.speed = 3.4;
@@ -300,16 +304,17 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     const speed = wadeSpeed;
     for (let i = fishes.length - 1; i >= 0; i--) {
       const f = fishes[i], S = f.S;
+      if (f.scare) f.scare = Math.max(0, f.scare - CALM * dt);
       f.t += dt; f.ph += dt * 6.2832 * 1.2 * (f.mode === 'spooked' ? 3 : 1);
       if (f.mode === 'hooked') continue;
       const d = Math.hypot(f.x - px, f.z - pz);
       // wading hard at a fish pushes a bow wave that spooks it
-      if (f.mode !== 'spooked' && Math.random() < wadeSpook(f, d, speed) * dt) spook(f, 'wading');
+      if (f.mode !== 'spooked' && scare(f, wadeSpook(f, d, speed) * dt)) spook(f, 'wading');
       if (f.mode === 'show' && f.t > f.life) { f.mode = 'leave'; f.t = 0; }
       let v = f.speed;
       if (f.mode === 'show') {
         // tailers drift slowly and turn as they feed, cruisers hold a course with gentle bends, rollers keep coming
-        if (f.show === 'tail') { f.cycle -= dt; if (f.cycle <= 0) { f.tailUp = f.tailUp > 0 ? 0 : 1; f.cycle = f.tailUp ? rand(2.2, 4.2) : rand(1, 2.4); } v = f.tailUp ? 0.12 : S.speed; f.turn += rand(-0.6, 0.6) * dt; }
+        if (f.show === 'tail') { f.cycle -= dt; if (f.cycle <= 0) { f.tailUp = f.tailUp > 0 || (f.scare ?? 0) > SCARE * 0.5 ? 0 : 1; f.cycle = f.tailUp ? rand(2.2, 4.2) : rand(1, 2.4); } v = f.tailUp ? 0.12 : S.speed; f.turn += rand(-0.6, 0.6) * dt; }
         else f.turn += rand(-0.25, 0.25) * dt;
         f.turn = clamp(f.turn, -0.4, 0.4);
         const a = Math.atan2(f.hx, f.hz) + f.turn * dt; f.hx = Math.sin(a); f.hz = Math.cos(a);
@@ -483,9 +488,10 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     cast.kind = pc.kind; cast.dist = pc.dist; cast.splash = pc.splash;
     let ox = 0, oz = 0;
     if (!dbg.trueCast) {
-      const w = ocean?.wind, cs = castSolve(pc.kind === 'clean' ? 1 : 0.6, 0, pc.dist, castYaw, w ? { speed: w.speed, dir: w.dir } : null, 1, Math.random);
+      const w = ocean?.wind, cs = castSolve(pc.kind === 'clean' ? 1 : 0.6, 0, pc.dist, castYaw, w ? { speed: w.speed, dir: w.dir } : null, 1, () => 0);
       ox = cs.wx * 0.6; oz = cs.wz * 0.6;
-      const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * pc.scatter; ox += Math.sin(a) * r; oz += Math.cos(a) * r;
+      const side = pc.kind === 'early' ? 1 : pc.kind === 'late' ? -1 : 0;   // let go in time it lands on the mark, wind apart; too soon it swings off to the right, too late to the left
+      ox -= Math.cos(castYaw) * side * pc.scatter; oz += Math.sin(castYaw) * side * pc.scatter;
     }
     cast.tx = hand.x + Math.sin(castYaw) * pc.dist + ox; cast.tz = hand.z + Math.cos(castYaw) * pc.dist + oz;
     if (depthAt(cast.tx, cast.tz) < 0.05) { // short of dry land: it lands at the water's edge
@@ -655,7 +661,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         if (u < cast.lastU) {   // a forward stroke ended: the loop turned over in front, more line goes out
           cast.n++; cast.carried = carriedAfter(cast.n);
           try { sfx.cast(0.18); } catch (e) { /* sound is a nicety */ }
-          for (const f of fishes) if ((f.mode === 'show' || f.mode === 'follow') && Math.random() < falseCastSpook(f, hand.x, hand.z, Math.sin(castYaw), Math.cos(castYaw))) spook(f, 'false-cast');
+          for (const f of fishes) if ((f.mode === 'show' || f.mode === 'follow') && scare(f, falseCastSpook(f, hand.x, hand.z, Math.sin(castYaw), Math.cos(castYaw)))) spook(f, 'false-cast');
           note('false:' + cast.n);
         }
         cast.lastU = u; cast.u = u;
