@@ -8,11 +8,16 @@
 // Everything goes in one mesh, and where the far group already has a mesh of the plain solid look (its trees, its cottage) in that one: no draw call.
 // Built once with the far group and freed with it. Each piece is worth the area it shows to the open sea for its triangles: walls hidden behind
 // their own hill are left out first, then the smallest things, until the count is inside the allowance (FAR_MAX).
+// The far trees and the biggest rocks: shore.js's far fur strews its groves by its own rule, thickest along the rim, and where the near island grows
+// its trees elsewhere (Whalebone, Gullhaven, the Tangle Isles) every wood jumped at the swap. islands-extra/far-stands.js holds where the near ones
+// really stand, a mass or so a tree, written by tests/land/far-node.mjs --stands (run it again when an island's planting changes: the test says so).
+//   farStands(I, H) -> a mesh named 'far-fur' (or null), for farIsland's opts.extra with fur off
 //   addFarLand(target, I, H, plan)   target: the far group (or one mesh of it); H: the island's height function. Returns target.
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { BUILD, CROPS, inPoly, edgeDist } from './farmland.js';
 import { twinMaterial } from './shared.js';
+import { STANDS } from './islands-extra/far-stands.js';
 import { clamp } from './islands/common.js';
 
 /** The most triangles an island's far land may cost. */
@@ -92,11 +97,11 @@ export function farLandTris(I, H, plan, o = {}) {
   const mass = (key, x, z, s, share) => { const M = MASS[key], y = h(x, z), k = s * Math.sqrt(Math.min(share, 2.2)), n = M.cone ? 4 : 8; cand.push({ v: worth(x, y + (M.y + M.h) * s, z, 0, 0, M.r * k * 2, M.h * s * 1.4) / n, kind: key, x, z, y, k, s, M, n }); };
   for (const f of plan.fields || []) {
     const cr = CROPS[f.crop]; if (!cr || !MASS[cr.key]) continue;
-    const a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), xs = f.pts.map((p) => p[0]), zs = f.pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, R = Math.hypot(x1 - x0, z1 - z0) / 2, row = f.row || cr.row, step = f.step || cr.step, margin = f.margin ?? 2.2, at = [];
-    for (let u = -R; u <= R; u += row) for (let v = -R; v <= R; v += step) { const x = cx + dz * u + dx * v, z = cz - dx * u + dz * v; if (inPoly(f.pts, x, z) && edgeDist(f.pts, x, z) >= margin) at.push([x, z]); }
+    const a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), xs = f.pts.map((p) => p[0]), zs = f.pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, R = Math.hypot(x1 - x0, z1 - z0) / 2, row = f.row || cr.row, step = f.step || cr.step, margin = f.margin ?? 2.2, at = [], keep = [...(plan.buildings || []).map((b) => [b.x, b.z, 4.5]), ...(f.gates || []).map((g) => { const p = f.pts[g.e], q = f.pts[(g.e + 1) % f.pts.length]; return [p[0] + (q[0] - p[0]) * g.t, p[1] + (q[1] - p[1]) * g.t, 3.4]; })];   // keep: no tree there near, so none here
+    for (let u = -R; u <= R; u += row) for (let v = -R; v <= R; v += step) { const x = cx + dz * u + dx * v, z = cz - dx * u + dz * v; if (inPoly(f.pts, x, z) && edgeDist(f.pts, x, z) >= margin && !keep.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2])) at.push([x, z]); }
     const share = Math.max(1, Math.min(row, step) < 4 ? 3 : 1.7), want = Math.max(1, Math.round(at.length / share)); for (let i = 0; i < want; i++) { const [x, z] = at[Math.floor((i + 0.5) * at.length / want)]; mass(cr.key, x, z, (cr.size[0] + cr.size[1]) / 2, share); }
   }
-  for (const p of plan.props || []) if (MASS[p.key]) mass(p.key, p.x, p.z, p.s || 1, 1);
+  if (!STANDS[I.id]) for (const p of plan.props || []) if (MASS[p.key]) mass(p.key, p.x, p.z, p.s || 1, 1);
   cand.sort((a, b) => b.v - a.v);
   for (const q of cand) {
     const n = q.ends ? 4 : q.n; if (q.v <= 0 || out.length + n > max) continue; o.pieces?.push({ kind: q.kind, x: q.x, z: q.z, n, ends: q.ends });
@@ -112,18 +117,51 @@ export function farLandTris(I, H, plan, o = {}) {
 }
 const VIS = new Uint8Array(8), REACH = [4, 10, 22, 42, 75, 125, 200, 320], DIR = Array.from({ length: 8 }, (_, i) => [Math.sin((i + 0.5) * Math.PI / 4), Math.cos((i + 0.5) * Math.PI / 4)]);
 
-/** Add the plan's far look to an island's far group (or to one mesh of it), in a mesh that is there already where one will take it. */
-export function addFarLand(target, I, H, plan, o = {}) {
-  const t = farLandTris(I, H, plan, o); if (!t.length) return target;
+/** Flat-shaded position, normal and colour arrays of a triangle list. */
+function arraysOf(t) {
   const n = t.length * 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), u = new THREE.Vector3(), v = new THREE.Vector3();
   t.forEach(([a, b, c, k], i) => {
     u.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(v.set(c[0] - a[0], c[1] - a[1], c[2] - a[2])).normalize();
     [a, b, c].forEach((p, j) => { const q = (i * 3 + j) * 3, cl = Array.isArray(k) ? k[j] : k; pos.set(p, q); nor[q] = u.x; nor[q + 1] = u.y; nor[q + 2] = u.z; col[q] = cl.r; col[q + 1] = cl.g; col[q + 2] = cl.b; });
   });
+  return { position: pos, normal: nor, color: col };
+}
+const meshOf = (own, name) => { const g = new THREE.BufferGeometry(); for (const k in own) g.setAttribute(k, new THREE.BufferAttribute(own[k], 3)); const m = new THREE.Mesh(g, twinMaterial(S.mats().solid, 'plain')); m.name = name; m.updateMatrix(); m.matrixAutoUpdate = false; m.userData.staticMatrix = true; return m; };
+
+/** The shapes of the stands: rings from the foot up, [share of the height, share of the radius], and a top; n sides; tree: counts as one. */
+export const STAND = {
+  wind: { rings: [[0.66, 0.95]], foot: 0.34, n: 5, tree: true }, gumbo: { rings: [[0.66, 0.85]], foot: 0.36, n: 5, tree: true }, bush: { rings: [[0.35, 1]], foot: 0, n: 5, tree: true },
+  mangrove: { rings: [[0.12, 0.9], [0.76, 0.86]], foot: null, n: 5, tree: true }, rock: { rings: [[-0.2, 1.05], [0.55, 0.78]], foot: null, n: 5 },
+};
+/** The island's far trees and rocks where the near ones stand (islands-extra/far-stands.js), in one mesh. */
+export function farStands(I, H) {
+  const D = STANDS[I.id]; if (!D) return null;
+  const t = []; let trees = 0;
+  for (const kind in D) {
+    const [hex, list] = D[kind], M = STAND[kind], base = C(hex), n = M.n;
+    for (let i = 0; i < list.length; i += 4) {
+      const x = I.x + list[i], z = I.z + list[i + 1], r = list[i + 2] / 2, h = list[i + 3] / 2, y = H(x, z) ?? 0, v = 0.9 + 0.2 * ((i * 0.1545) % 1), lo = dim(base, 0.84 * v), hi = dim(base, 1.16 * v), a0 = i * 0.7, top = [x, y + h, z];   // (tops are heights over the ground, r and h in half metres)
+      const p = (k, [sy, sr]) => { const a = a0 + k / n * Math.PI * 2, w = r * sr * (0.9 + 0.2 * ((k * 0.618 + i * 0.31) % 1)); return [x + Math.sin(a) * w, y + h * sy, z + Math.cos(a) * w]; }, R = M.rings;
+      for (let k = 0; k < n; k++) {
+        const q = (k + 1) % n, up = R[R.length - 1];
+        if (M.foot !== null) t.push([p(q, R[0]), p(k, R[0]), [x, y + h * M.foot, z], lo]);
+        if (R[1]) { quad(t, p(k, R[0]), p(q, R[0]), p(q, R[1]), p(k, R[1]), dim(base, v)); }
+        t.push([p(k, up), p(q, up), top, [dim(base, v), dim(base, v), hi]]);
+      }
+      if (M.tree) trees++;
+    }
+  }
+  const m = meshOf(arraysOf(t), 'far-fur'); m.userData.trees = trees; return m;
+}
+
+/** Add the plan's far look to an island's far group (or to one mesh of it), in a mesh that is there already where one will take it. */
+export function addFarLand(target, I, H, plan, o = {}) {
+  const t = farLandTris(I, H, plan, o); if (!t.length) return target;
+  const own = arraysOf(t), n = t.length * 3;
   let host = target.isMesh ? target : null; if (!host) for (const m of target.children) if (HOSTS.has(m.name) && m.isMesh && !m.isInstancedMesh && ['position', 'normal', 'color'].every((k) => m.geometry.attributes[k])) { host = m; break; }
-  const own = { position: pos, normal: nor, color: col }, g = new THREE.BufferGeometry(); let base = 0;
-  if (host) { const old = host.geometry, flat = old.index ? old.toNonIndexed() : old; base = flat.attributes.position.count; for (const k in own) { const A = new Float32Array((base + n) * 3); A.set(flat.attributes[k].array.subarray(0, base * 3)); A.set(own[k], base * 3); g.setAttribute(k, new THREE.BufferAttribute(A, 3)); } if (flat !== old) flat.dispose(); old.dispose(); host.geometry = g; }
-  else { for (const k in own) g.setAttribute(k, new THREE.BufferAttribute(own[k], 3)); host = new THREE.Mesh(g, twinMaterial(S.mats().solid, 'plain')); host.name = 'far-farm'; host.updateMatrix(); host.matrixAutoUpdate = false; host.userData.staticMatrix = true; target.add(host); }
+  let base = 0;
+  if (host) { const g = new THREE.BufferGeometry(), old = host.geometry, flat = old.index ? old.toNonIndexed() : old; base = flat.attributes.position.count; for (const k in own) { const A = new Float32Array((base + n) * 3); A.set(flat.attributes[k].array.subarray(0, base * 3)); A.set(own[k], base * 3); g.setAttribute(k, new THREE.BufferAttribute(A, 3)); } if (flat !== old) flat.dispose(); old.dispose(); host.geometry = g; }
+  else { host = meshOf(own, 'far-farm'); target.add(host); }
   host.userData.land = { from: base, count: n };   // where the land's own vertices are, for tests
   if (target.userData.tris) target.userData.tris += t.length;
   return target;

@@ -18,7 +18,7 @@ import { softenNormals } from '../cliff-kit.js';
 import { tideHeight, gameHours, hoursUntilBelow } from '../tides.js';
 import { DAY_SECONDS } from '../state.js';
 import { landPaint } from '../farmland.js';
-import { addFarLand } from '../farmland-far.js';
+import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND } from './land-gullhaven.js';
 
 export const GULL = ISLANDS.find((I) => I.id === 'cliffs');
@@ -333,7 +333,9 @@ export function gullFar(I, S, shp) {
   const b = new S.Builder(5);
   for (const A of plan.arches) archMesh(S, b, A, 0);
   const m = new THREE.Mesh(softenNormals(b.geometry(), 0.75), S.mats().solid); m.name = 'far-arches';
-  return [addFarLand(m, I, shp.height, LAND)];   // and the farms, the walls and the orchards, in the same draw call
+  // the far trees where the near ones stand, in place of the default far fur (cliffs.js asks for 100 of it; kind null on the shape turns it off)
+  const stands = farStands(I, shp.height); if (stands) shp.fur = { kind: null };
+  return [addFarLand(m, I, shp.height, LAND), ...(stands ? [stands] : [])];   // the farms, the walls and the orchards go in the arches' draw call
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

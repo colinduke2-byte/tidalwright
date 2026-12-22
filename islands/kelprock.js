@@ -6,7 +6,7 @@ import * as S from '../shore.js';
 import { dropOverCuts, KEEP, keepWeight, LANDFORMS } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { landPaint } from '../farmland.js';
-import { addFarLand } from '../farmland-far.js';
+import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND as WORKED } from '../islands-extra/land-stillwater.js';
 import { rockPools } from '../streams.js';   // Phase 8 land rework (landforms): rock pools on the lee shelves
 
@@ -215,5 +215,5 @@ function* landmarksI16(K, shp, I, obstacles) {
 /** Far version: surf ring (the tiles draw the rock). */
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 150, 6));
-  return addFarLand(S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 10, fur: false })), I, shp.height, WORKED);   // I-11: no far trees on a rock that grows none
+  return addFarLand(S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 10, fur: false, extra: [farStands(I, shp.height)] })), I, shp.height, WORKED);   // I-11: no far trees on a rock that grows none
 }
