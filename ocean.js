@@ -986,7 +986,7 @@ const WATER_FRAG = /* glsl */`
     float edge = smoothstep(0.0, 0.05, thick) * (1.0 - smoothstep(0.05, 0.36 - 0.1 * drain, thick));
     shore = max(shore, twFoam(fcH, edge * wet * lipS * (0.96 - 0.38 * drain), 0.2, fp) * 0.95);
     lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.80, thick)) * wet * (0.50 + 0.12 * drain) * mix(0.35, 1.0, lipS), 0.2, fp) * 0.6);
-    // Whatever else stands in the water: a sea stack's foot, a cliff, a rock, the legs of a jetty, a swimmer. The picture of the
+    // Whatever else stands in the water: a sea stack's foot, a cliff, a rock, the legs of a jetty. The picture of the
     // scene under the water says how much of it lies in front of them (one read, used again below); where that is next to nothing
     // while the seabed is well down, the sea laps white, wider the bigger the waves and as each crest comes by.
     float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
@@ -996,7 +996,7 @@ const WATER_FRAG = /* glsl */`
     vec3 sP = vWorld - V * (min(thick0, 50.0) / max(toPath, 0.02) * camDist / zW), sN = cross(dFdx(sP), dFdy(sP)); float upK = 1.0 - smoothstep(0.35, 0.7, abs(sN.y) / max(length(sN), 1e-9));
     if (thick0 < 3.0 && min(hullG, hullXG) > 1.0) {
       float lap = uFldS * fldA.w * fldC.z * (0.65 + 0.35 * clamp(h / max(uFldS, 0.2), -1.0, 1.0)), cw = 0.06 + 0.5 * min(lap, 1.4);
-      float stands = upK * smoothstep(0.3, 0.9, thick - thick0 * cosT) * (1.0 - smoothstep(160.0, 420.0, camDist)) * (1.0 - uDive);
+      float stands = upK * smoothstep(0.3, 0.9, thick - thick0 * cosT) * smoothstep(5.5, 9.0, camDist) * (1.0 - smoothstep(160.0, 420.0, camDist)) * (1.0 - uDive);   // (none right before the eye: there it lay as white paint on the swimmer you are)
       foam = max(foam, twFoam(fcH, (1.0 - smoothstep(cw * 0.1, cw, thick0)) * (0.55 + 0.32 * min(lap, 1.0)) * stands, 0.22, fp) * 0.95);
       milk = max(milk, (1.0 - smoothstep(0.0, cw * 2.6, thick0)) * stands * min(0.35 + lap, 0.9));
     }
