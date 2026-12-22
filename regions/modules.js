@@ -272,6 +272,7 @@ export const MODULES = {
   'save-migrate.js': ['global'],
   'save-store.js': ['global'],
   'save-place.js': ['global', 'where the player was in a save, and putting them back (Phase 14)'],
+  'lifefloor.js': ['global', 'the bed under fish and corals'],
   'wavefield.js': ['global', 'depth, shelter and breaking of the swell round the islands it is given'],
   'seaforce.js': ['global', 'surf, currents and wakes at a place'],
   'rockburst.js': ['global'],

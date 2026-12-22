@@ -91,7 +91,10 @@ ok('wrecks.js builds both halves\' interiors (the steamer\'s bow and stern)', SB
   secs().map((s) => s && s.state).join());
 const ids = (s) => (s ? s.pickups.map((p) => p.id.split('/')[1]).sort().join() : '');
 ok('each half has only her points: four in the bow, three in the stern', ids(SB) === 'cashbox,manifest,mate,pearlshell' && ids(SS) === 'log,telegraph,tin', `${ids(SB)} | ${ids(SS)}`);
-ok('no salvage and no fish from the home steamer', SB && SS && SB.salvageDefs.length === 0 && SS.salvageDefs.length === 0 && wrecks.salvage.length === 0 && wrecks.stats.fish === 0);
+ok('no salvage from the home steamer', SB && SS && SB.salvageDefs.length === 0 && SS.salvageDefs.length === 0 && wrecks.salvage.length === 0);
+// (changed: the wreck stood empty of fish; her rooms now hold their own schools and groupers, no more)
+{ const own = [SB, SS].reduce((n, w) => n + (w?.kit?.schools || []).reduce((m, q) => m + q.n, 0) + (w?.kit?.groupers || []).length, 0);
+  ok('fish live in her rooms: their own schools and groupers, no more', own > 0 && wrecks.stats.fish <= own && wrecks.stats.fish > 0, `${wrecks.stats.fish} of ${own}`); }
 {
   const hull = zw.parts.map((p) => { p.mesh.updateMatrixWorld(true); return p.mesh.position.y; });
   ok(`both halves lie on the terrace at 28 to 40 m (${hull.map((y) => (-y).toFixed(1)).join(', ')} m)`, hull.length === 2 && hull.every((y) => y <= -27 && y >= -42), hull.join());
