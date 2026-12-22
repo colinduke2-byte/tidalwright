@@ -69,7 +69,7 @@ export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath',
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
 // may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
-const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
+const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
 const NEWS = ['.tw-col', '.twach-toast', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `
@@ -276,7 +276,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   }
   function screens() {   // which kind of panel is open, if any: the display steps back under it (CSS above)
     const B = document.body.classList, ui = uiOpen(), m = globalThis.__tw?.menu, full = m ? !!m.isOpen : !!state.paused;
-    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused); B.toggle('tw-menu', full);
+    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused || !!(ui && document.querySelector('body > :is(.twm-root, .twt-root, .twb-root, .twy-root)')));   // (every shop shows the purse and the time itself) B.toggle('tw-menu', full);
     B.toggle('tw-fight', globalThis.__tw?.fishing?.state === 'fight');
     const st = col.querySelector('.stats'), no = (e) => !e || e.parentElement.style.display === 'none', c = document.querySelector('.twc');
     if (st) st.classList.toggle('bare', no(st.querySelector('#boatSpd')) && no(st.querySelector('#depth')) && !!c && c.offsetHeight > 0 && getComputedStyle(c).display !== 'none' && c.style.visibility !== 'hidden');

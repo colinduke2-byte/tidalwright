@@ -56,6 +56,7 @@ const CSS = `
 .twg-panel input[type=range]:disabled { opacity: 0.45; }
 .twg-note { color: #a9cbe0; font-size: 11.5px; margin: 3px 0 0; }
 .twg-panel select { background: rgba(255,255,255,0.1); color: #eaf7ff; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.twg-panel #twgFull { font: inherit; background: rgba(255,255,255,0.1); color: #eaf7ff; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 4px 10px; cursor: pointer; } .twg-panel #twgFull:hover { background: rgba(255,255,255,0.18); }
 .twg-panel select option { color: #07202f; }
 .twg-panel input[type=range] { width: 100%; accent-color: #ffd27a; margin: 0; }
 .twg-panel input[type=checkbox] { accent-color: #ffd27a; width: 16px; height: 16px; margin: 0; }
