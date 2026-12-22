@@ -87,7 +87,7 @@ export const HULL = { name: 'fjordboat', paint: { hull: '#a8743f', stripe: '#8c3
 export const YARD = { id: 'fjordboat', name: 'Fjord boat', price: 4800, crew: 3, carries: 4, holdK: 1.1, lengthM: 8.5, regionYard: 'north', mastH: 7.35, draught: 0.8, wide: 2.14,
   text: 'An 8.5 metre open boat from the cold north, double-ended and clinker built, with a high sheer that sweeps up at both ends. She sets one square sail on a yard and steers with a side rudder. She is dry and kind in a steep sea and fast with the wind free, but she will not point: about 65 degrees off the wind is her best. She rows well with three pairs of oars, has a small cuddy forward and a fish well amidships, and carries four people and a middling hold.',
   tune: { hull: 1.12, acc: 0.95, turn: 0.9, turnLag: 0.95, flow: 2.5, heel: 0.75, lee: 1.3, knock: 0.85, gale: 0, point: -0.42, ground: 0.8, punch: 0.6 }, K: 1.05,
-  stats: { speed: 9.7, turn: 5.6, accel: 4.6, heel: 9 } };
+  stats: { speed: 9.7, turn: 8.2, accel: 4.6, heel: 9 } };
 FJORDBOAT.yard = YARD;
 // the mangrove canals (mangroves.js BOATS): her beam and the room she needs with her oars out
 FJORDBOAT.canal = { name: 'fjord boat', beam: 2.14, room: 7.2 };
