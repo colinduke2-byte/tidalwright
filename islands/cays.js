@@ -7,6 +7,7 @@ import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { landPaint } from '../farmland.js';
+import { addFarLand } from '../farmland-far.js';
 import { LAND } from '../islands-extra/land-cays.js';
 import { buildKeeper, farKeeper } from '../islands-extra/keeper.js';
 
@@ -234,5 +235,5 @@ function* farOnly(I) {
   for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
   const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
   const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
-  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] });
+  return addFarLand(yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp, cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] }), I, shp.height, LAND);
 }

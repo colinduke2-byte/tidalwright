@@ -6,6 +6,7 @@ import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { landPaint } from '../farmland.js';
+import { addFarLand } from '../farmland-far.js';
 import { LAND } from '../islands-extra/land-palmring.js';
 
 export const DOCK_LAT = 3.1;   // m of water alongside the dock head at the lowest spring tide (Phase 9: was 1.5)
@@ -205,8 +206,8 @@ function* farOnly(I) {
   for (const s of P.islets) for (let k = 0, n = 0, want = Math.round(s.len * s.w / 98 * mix(0.6, 1.15, s.wind)); k < 900 && n < want; k++) {
     const th = s.th + (r() - 0.5) * 1.8 * s.len / s.R, R = s.R + (r() - 0.6) * 1.2 * s.w, x = I.x + Math.sin(th) * R, z = I.z + Math.cos(th) * R, y = H(x, z), g = groveAt(x, z);
     if (!(y > 1.1) || g < 0.05 || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6)) continue;
-    palms.push({ x, z, y, s: 1.15 + 0.35 * r() + 0.45 * sm(0.1, 0.6, g) }); n++;
+    palms.push({ x, z, y, s: 1.4 + 0.45 * r() + 0.55 * sm(0.1, 0.6, g) }); n++;
   }
   const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
-  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp] });
+  return addFarLand(yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp] }), I, H, LAND);
 }
