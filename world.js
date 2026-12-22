@@ -9,7 +9,7 @@ import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles, seabed as homeSeabed } from './terrain.js';
 import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings that stand on the beach: no palm inside them
 import { nearestAir, HAZE, seaGone } from './horizon.js';
-import { keyFar, stepFade, thinFar } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
+import { keyFar, stepFade, thinFar, thinNear } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -18,11 +18,12 @@ import { here, atHome, gateWorld } from './regiongate.js';   // Phase 11 (2.2): 
 import { REGION, setRegion as switchRegion, onRegionChange } from './region.js';   // Phase 11 (2.1): world.setRegion
 import { ORIGIN, onShift } from './origin.js';
 import HOME_PKG from './regions/home/region.js';
-import { ONE, worldOf } from './oneworld.js';
+import { ONE, worldOf, NOW } from './oneworld.js';
 import { oneFloor } from './oneworld-land.js';
 const ISLANDS = HOME_PKG.atlas.islands;   // the home package's islands (the atlas.js array, and the far islands of the one connected sea): the Key and the home records (2.5)
 import { seabed as openSeabed } from './regions/open/region.js';
 import { createDisposeQueue, treeSteps } from './regions/dispose.js';
+import { createGroundLife } from './groundlife.js';   // grass, weeds, flowers and stones round a walker
 import { watchSceneAdds } from './regions/home-hide.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
@@ -656,7 +657,7 @@ export function createWorld(scene, opts = {}) {
   }
   tiles.prime(spawn);
 
-  let lastT = 0, sunSet = false;
+  let lastT = 0, sunSet = false, life = null;
   // performance: everything of the home island except its terrain (props, reef, scenery, wreck, shore dressing) is hidden
   // once the focus is about 3 km off; its palms still show faintly there, so their far version takes over (farmarks.js keyFar)
   const homeObjs = root.children.filter((c) => c !== tiles.group && c !== islands.group), HOME_HIDE = 3000;
@@ -690,6 +691,7 @@ export function createWorld(scene, opts = {}) {
       tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
       islands.update(dt, t, _focus);
       if (airN++ % 30 === 0) nearestAir(_focus.x, _focus.z);   // horizon.js: whose air shows from here
+      (life ||= createGroundLife({ world: api, parent: root, cold: () => (ONE && worldOf(REGION.id) === 'home' ? NOW.w.north > 0.5 : /^north/.test(REGION.id)) })).update(dt, _focus);
       if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
@@ -737,7 +739,7 @@ export function createWorld(scene, opts = {}) {
     viewStretch: VIEW_STRETCH,   // weather may lower it (1 = sky.js haze as is)
     tileBudgetMs: 4, islandBudgetMs: 6,
     get stats() { return { tiles: tiles.stats, islands: islands.stats }; },
-    get _tiles() { return tiles; }, _islands: islands,
+    get _tiles() { return tiles; }, _islands: islands, get life() { return life; },   // life: groundlife.js (tests)
     /** Phase 11 (2.1): the dispose queue (regions/dispose.js) the region loader runs, 1 ms a frame. */
     disposer,
     /** The region whose terrain and islands are built now (a region package; the home package at start). */
@@ -777,7 +779,7 @@ export function createWorld(scene, opts = {}) {
       cur = { pkg, field: f };
       islands.addRegion(pkg, k, f, records);
     }
-    curField = cur.field;
+    curField = cur.field; life?.clear();
     newTiles(curField);
   }
   onRegionChange((pkg) => adopt(pkg, nextKinds || {}));   // also a switch made straight through region.js (tests): fallback island shapes
@@ -844,7 +846,7 @@ class Islands {
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
       const k = farObj ? stepFade(E.fade || 0, showNear, E.state === 'loaded' ? de : 0, dt) : 0;   // 0 far .. 1 near (farmarks.js: the far trees go one by one)
-      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; }
+      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; if (E.state === 'loaded' && E.res.group) thinNear(E.res.group, k); }
       if (E.state === 'loaded') {
         if (E.res.group) E.res.group.visible = showNear || k > 0 || !(farObj || E.res.far);
         if (E.res.far) E.res.far.visible = !showNear && !farObj;

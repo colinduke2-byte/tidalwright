@@ -34,6 +34,8 @@ import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // trees, hedgebanks and the working ground along the shore
+import { leafTarget, leafMeshes } from './town-leaves.js';   // the town's trees, hedges and garden plants as leaf cards
+import { ROOMS, roomsSteps } from './town-rooms.js';   // the inn, the shop and two homes, furnished, to walk into
 import { splitSolid, splitLamp, createLod } from './town-lod.js';   // the near town by areas, and its small things only as far as they are seen
 import { createTownLights, bakeLamplight, lamplightMaterial, hazed, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import { SITES as BAIT_SITES } from './sealife.js';
@@ -530,7 +532,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
     const H = groundMemo(), rng = mulberry(4242), Q = L.quay;
-    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; const b = Kt.solid, g = Kt.glass, P = Kt.P;
+    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; const b = Kt.solid, g = Kt.glass, P = Kt.P; P.leaves = Object.assign(leafTarget(), { toUV: L.toUV });
     const obstacles = Kt.obstacles, boxes = [], walk = [];
     doorsAcc = [];
     for (const k in L.doors) { const D = L.doors[k]; D.open = 0; D.idle = 0; D.idx = -1; D.inside = 0; delete D.gv; }
@@ -543,12 +545,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const sa = [-Q.dv[1], Q.dv[0]], berth = Math.sign((Q.moor.x - Q.root.x) * sa[0] + (Q.moor.z - Q.root.z) * sa[1]) || 1;
       const at = (a, s, lat) => [Q.root.x + Q.dv[0] * a + sa[0] * s * lat, Q.root.z + Q.dv[1] * a + sa[1] * s * lat];
       const put = (a, s, lat, yaw, r, fn, lift = 0) => { if (a > Q.len - 0.8) return; const [x, z] = at(a, s, lat); P.at(x, Q.y + lift, z, yaw); fn(P); if (r) obstacles.push({ x, z, r }); };
-      put(2.6, berth, 1.0, 0.3, 0.55, (p) => Kit.prop.crate(p, 1, 1)); put(2.7, berth, 1.0, 0.1, 0, (p) => { p.push(0.05, 0.72, 0, 0.5); Kit.prop.crate(p, 0.8, 2); p.pop(); });
-      put(4.2, berth, 1.1, 0, 0.4, (p) => Kit.prop.barrel(p, 3)); put(4.8, berth, 0.95, 0, 0.4, (p) => Kit.prop.barrel(p, 4));
-      put(7, -berth, 1.1, 0, 0.5, (p) => Kit.prop.coil(p, 1));
-      put(9.5, -berth, 1.0, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
-      put(12.4, berth, 1.0, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
-      put(14.2, berth, 1.1, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
+      put(1.35, berth, 1.35, 0.12, 0.55, (p) => Kit.prop.crate(p, 1, 1)); put(1.4, berth, 1.35, -0.1, 0, (p) => { p.push(0.05, 0.72, 0, 0.5); Kit.prop.crate(p, 0.8, 2); p.pop(); });
+      put(4.15, berth, 1.5, 0, 0.4, (p) => Kit.prop.barrel(p, 3)); put(4.85, berth, 1.45, 0, 0.4, (p) => Kit.prop.barrel(p, 4));
+      put(7, -berth, 1.45, 0, 0.5, (p) => Kit.prop.coil(p, 1));
+      put(9.5, -berth, 1.35, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
+      put(11.9, berth, 1.3, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
+      put(14.4, berth, 1.5, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
       if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); { const p = P.W([1.15, 1.72, 0.66]); hangLantern(p[0], p[1], p[2], Math.atan2(sa[0] * berth, sa[1] * berth), 4.5, 0.95); } for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
@@ -563,12 +565,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'street';
     // ── the buildings, each with its plot, steps, windows, spill of light and roof
     const mkFlat = (x, y, z, yaw) => P.at(x, y, z, yaw);
+    const roomed = [];   // the houses with a room to walk into (town-rooms.js)
     const house = (key) => {
       const sp = specs.find((q) => q.key === key); if (!sp) return null;
       const f = sp.f, mark = Kit.markOf(Kt), cs = Math.cos(f.ry), sn = Math.sin(f.ry); Kt.key = key;
       if (sp.s.market) { boxes.push(Kit.marketHall(Kt, f, sp.s.seed)); return { f, sp, mark, cs, sn, hid: -1 }; }
-      const box = Kit.buildHouse(Kt, f, { ...sp.s, ...Dress.kitOptions(key) }); Dress.dressHouse(Kt, f, sp, box, obstacles);
-      boxes.push(box); const pl = box.plot;
+      const box = Kit.buildHouse(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key] }); Dress.dressHouse(Kt, f, sp, box, obstacles);
+      const ri = boxes.length; boxes.push(box); const pl = box.plot; if (ROOMS[key]) roomed.push({ key, f, box, kind: ROOMS[key], from: ri });
       boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
       if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * 0.36 + 0.9; }
       if (DOOR_LAMPS[key]) {   // a small lantern on the wall by the door
@@ -792,6 +795,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const lampParts = lampCut.chunks.map((c) => part('town-lamplight', lampMat, c, 0.5)); for (const m of lampParts) m.visible = false;   // (before the people's contact shadows and the water)
     const lod = createLod([...cut.chunks, ...lampCut.chunks]); cut.tier = null;
     yield 'mesh:solid';
+    const leaves = yield* leafMeshes(P.leaves, over), leafTris = leaves.tris; P.leaves = null; if (over()) yield 'mesh:leaves';
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards); buildGreenFar(Ks, green);
     if (over()) yield 'proxy';
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
@@ -814,18 +818,20 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (over()) yield 'lights:chans';
     glassL.dim = 0.62; TL.layer(glassL, TL.chans(glassL.owner.length, Kt.owner.glass, Kt.wins, 'glass', hidKey)); TL.layer(glowL, TL.chans(glowL.owner.length, Kt.owner.glow, Kt.wins, 'glow', hidKey));
     // the kits' plain arrays (about 25 MB) are in the meshes now: let them go before the townsfolk are made, not after
-    const solidTris = b.tris, allTris = b.tris + Kt.glass.tris + Kt.glow.tris;
+    const solidTris = b.tris, allTris = b.tris + leafTris + Kt.glass.tris + Kt.glow.tris;
     for (const B of [Kt.solid, Kt.glass, Kt.glow, Ks.solid, Ks.glass, Ks.glow]) { B.pos = []; B.col = []; B.sway = []; B.det = null; if (B.lit) B.lit = []; }
     // the doors: one instanced mesh, each door a slab hinged on its left edge (setDoorMatrix)
     const doorGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
     doorGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(doorGeo.attributes.position.count * 3).fill(1), 3));
-    const doorIM = new THREE.InstancedMesh(doorGeo, S.mats().solid2, Math.max(1, doorsAcc.length)); doorIM.name = 'town-doors'; doorIM.frustumCulled = false; doorIM.castShadow = false;
+    const doorIM = new THREE.InstancedMesh(doorGeo, S.mats().solid2, Math.max(1, doorsAcc.length + roomed.length)); doorIM.name = 'town-doors'; doorIM.frustumCulled = false; doorIM.castShadow = false;
     doorsAcc.forEach(({ f, col }, i) => { f.door.idx = i; doorIM.setColorAt(i, col); setDoorMatrix(doorIM, f.door); });
+    // the rooms: their own small meshes, drawn only near their doors; until then a dark board stands in the doorway (the last doors of the mesh)
+    const rooms = yield* roomsSteps(roomed, over); rooms.first = doorsAcc.length; rooms.rooms.forEach((r, i) => { doorIM.setColorAt(rooms.first + i, C('#241c16')); setRoomBoard(doorIM, rooms, i, true); });
     doorIM.instanceMatrix.needsUpdate = true; if (doorIM.instanceColor) doorIM.instanceColor.needsUpdate = true;
     doorsAcc = null;
     if (over()) yield 'doors';
     const signMesh = signAtlas(Kt.signs);
-    const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(...solids, shadowProxy, glass, glowL.mesh, ...lampParts, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
+    const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(...solids, shadowProxy, glass, glowL.mesh, ...lampParts, sprL.mesh, sprL.refl.mesh, doorIM, signMesh); grp.add(...leaves.meshes); freeze(...leaves.meshes);
     freeze(grp, ...lampParts, ...solids, shadowProxy, glass, glowL.mesh, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
     if (over()) yield 'boats';
     // boats at their moorings in the inlet, riding the swell: each its own small mesh (hull colours baked, no shadow)
@@ -854,8 +860,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const gu = S.birds(grp, 12, { x: L.centre.x, z: L.centre.z, y: 22, r: 50, spread: 12 }, mulberry(7));
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
     KT = null;
+    // a house with a room stops the walker at its walls and its furniture, not at its front (the lamplight above was baked against the whole house)
+    const streetBoxes = boxes.slice(), streetObs = obstacles.slice();   // (what the townsfolk walk round: none of them goes into a room, and to them the house is one block)
+    for (const [i, q] of [...roomed.entries()].reverse()) { boxes.splice(q.from, 2, ...rooms.rooms[i].solid); obstacles.push(...rooms.rooms[i].round); }
+    grp.add(rooms.group);
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { lod, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { lod, leaves, rooms, streetObs, streetBoxes, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -977,7 +987,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!built) return;
     group.remove(built.grp);
     for (const Ly of [built.glassL, built.glowL, built.sprL, built.sprL.refl]) TL.drop(Ly);
-    for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
+    built.leaves.dispose(); built.rooms.dispose(); for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
     built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.name === 'town-boat') o.geometry.dispose(); });
     for (const d of disposables) d.dispose(); disposables.length = 0;
     built = null; DAY.drop(); FCTX.benches = FCTX.lamps = null;
@@ -992,6 +1002,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const wh = world.walkHeight.bind(world), on = world.obstaclesNear, bn = world.boxesNear;
     const inTown = (x, z) => !!L && Math.abs(x - L.centre.x) < 420 && Math.abs(z - L.centre.z) < 420, near = (x, z) => !!built && inTown(x, z);
     world.walkHeight = (x, z) => {
+      if (built && inTown(x, z)) { const y = built.rooms.walkAt(x, z); if (y != null) return y; }   // the floors, doorsteps and steps of the rooms (town-rooms.js)
       if (inTown(x, z)) for (const s of built ? built.walk : layoutWalk()) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;   // (the layout's quay until the town is built)
       return wh(x, z);
     };
@@ -1013,18 +1024,19 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // Until then F.rig, F.anim and F.fa are null; nothing reads them before the town is built.
   const folk = FOLK.map((d, i) => {
     const look = personaOf(d.id, { palette: d.pal, kit: false, ...d.look });
-    return { d, look, rig: null, anim: null, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
+    return { d, wear: look, rig: null,      // (wear, not look: F.look is the turn of the head, town-day.js, and it wiped the clothes before the rig was built)
+      anim: null, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
       on: false, inside: false, talkT: 0, planT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: null };
   });
   function* folkGen() {
     for (const F of folk) {
       if (F.rig) continue;
-      const job = buildCharacterSteps(F.look); yield 'folk';
+      const job = buildCharacterSteps(F.wear); yield 'folk';
       const rig = job.finish(); yield 'folk:finish';   // (the longest steps of the build: two of character.js's own, which only it could cut finer)
       rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
       if (F.d.scale) rig.root.scale.setScalar(F.d.scale);   // a child
       F.rig = rig; F.anim = createAnimator(rig);
-      F.fa = FA.add(rig, F.anim, { look: F.look, kind: 'town', id: F.d.id, seed: F.seed, kit: false, S: F.S });
+      F.fa = FA.add(rig, F.anim, { look: F.wear, kind: 'town', id: F.d.id, seed: F.seed, kit: false, S: F.S });
       yield 'folk:acts';
     }
   }
@@ -1084,7 +1096,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function routeTo(F, s) {
     F.path.length = 0;
     if (F.via) { F.path.push({ x: F.via.x, z: F.via.z, tight: true }); F.via = null; }   // up from a bench the way they sat down
-    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.obstacles, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
+    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.streetObs, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
     if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
     if (!measuring) DAY.round(F.path, F.x, F.z);
@@ -1092,7 +1104,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
   function clearOfProps(s) {
     let x = s.x, z = s.z;
-    for (let k = 0; k < 3; k++) for (const o of built.obstacles) {
+    for (let k = 0; k < 3; k++) for (const o of built.streetObs) {
       if (o.r < 0.2) continue;
       const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5;
       if (d < rr) { const m = d > 1e-4 ? 1 / d : 0; x = o.x + (m ? dx * m : 1) * rr; z = o.z + (m ? dz * m : 0) * rr; }
@@ -1112,7 +1124,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function slideFolk(F) {
     for (let k = 0, hit = true; k < 3 && hit; k++) {   // again where one prop has pushed them into the next (the hulls, the slip)
       hit = false;
-      for (const o of built.obstacles) {
+      for (const o of built.streetObs) {
         const dx = F.x - o.x, dz = F.z - o.z, rr = o.r + 0.3;
         if (dx * dx + dz * dz < rr * rr && dx * dx + dz * dz > 1e-8) { const d = Math.sqrt(dx * dx + dz * dz); F.x = o.x + dx / d * rr; F.z = o.z + dz / d * rr; hit = true; }
       }
@@ -1257,15 +1269,27 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     updateDoors(dt);
   }
   // doors: swing open (outward, about the left-hand hinge) while somebody is coming or going, then shut again
-  const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(0.95, 2.0, 0.08);
+  const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(0.95, 2.0, 0.08), _rs = new THREE.Vector3();
   const DOOR_OPEN = 1.75;
   function setDoorMatrix(im, D) {
     const cs = Math.cos(D.ry), sn = Math.sin(D.ry);
     _de.set(0, D.ry - D.open * DOOR_OPEN, 0); _dq.setFromEuler(_de); _dp.set(D.x - 0.475 * cs, D.y, D.z + 0.475 * sn); _dm.compose(_dp, _dq, _ds); im.setMatrixAt(D.idx, _dm);
   }
+  // the dark board in the doorway of a house with a room (town-rooms.js), while the room itself is not drawn
+  function setRoomBoard(im, rooms, i, on) {
+    const r = rooms.rooms[i], D = r.f.door, cs = Math.cos(D.ry), sn = Math.sin(D.ry), back = 0.12; r.board = on;
+    _de.set(0, D.ry, 0); _dq.setFromEuler(_de); _dp.set(D.x - 0.52 * cs - back * sn, D.y, D.z + 0.52 * sn - back * cs); _dm.compose(_dp, _dq, on ? _rs.set(1.04, 2.12, 0.02) : _rs.set(1e-4, 1e-4, 1e-4)); im.setMatrixAt(rooms.first + i, _dm);
+  }
+  let indoors = false;
+  function updateRooms() {
+    const R = built.rooms, P = player && player.mode === 'walk' ? player.position : null, now = R.update(player && player.position, clamp((SHARED.night.value - 0.15) / 0.5, 0, 1));
+    let dirty = false; R.rooms.forEach((r, i) => { if (r.board === r.mesh.visible) { setRoomBoard(built.doorIM, R, i, !r.mesh.visible); dirty = true; } if (P && (r === now || r.near < 2.3)) r.f.door.want = true; });
+    const inn = !!(now && P); if (inn !== indoors) { indoors = inn; SHARED.indoors.value = inn ? 1 : 0; get('audio')?.setIndoors?.(inn); }   // no rain in the room, and the sea and the wind through the walls
+    return dirty;
+  }
   function updateDoors(dt) {
     if (!built || !built.doorIM) return;
-    let dirty = false;
+    let dirty = updateRooms();
     for (const k in L.doors) {
       const D = L.doors[k]; if (D.idx < 0) continue;
       if (D.want) D.idle = 0.9; else D.idle -= dt;
@@ -1309,7 +1333,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
-    SO.dt = dt; SO.glow = glow; SO.lamps = built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
+    SO.dt = dt; SO.glow = glow; SO.lamps = built.rooms.inside ? built.rooms.inside.lamps : built.lampsAll; SO.dusk = night; SO.base = stormK; TL.slots(SO);
   }
 
   // ───────────────────────── trading sails ─────────────────────────
@@ -1366,6 +1390,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (L.boardAt) add({ id: 'board-gull', x: L.boardAt.x, z: L.boardAt.z, r: 2.8, label: 'E read the job board', use: () => missions && missions.openBoard('gull') });
     if (L.spots.tavern) add({ id: 'tavern', x: L.spots.tavern.x, z: L.spots.tavern.z, r: 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') });
     if (L.spots.chandlery) add({ id: 'chandlery', x: L.spots.chandlery.x, z: L.spots.chandlery.z, r: 3, label: 'E open the chandlery', use: () => openPanel('chandlery') });
+    { const r = built && built.rooms.rooms.find((q) => q.kind === 'shop'); if (r && r.at) add({ id: 'chandlery-in', x: r.at.x, z: r.at.z, r: 1.7, label: 'E open the chandlery', use: () => openPanel('chandlery') }); }   // at Elowen's counter
     if (L.spots.slip) add({ id: 'shipwright', x: L.spots.slip.x, z: L.spots.slip.z, r: 3.4, label: 'E talk to the shipwright', use: () => openYard() });
     if (L.spots.slipShed) add({ id: 'shipwright-shed', x: L.spots.slipShed.x, z: L.spots.slipShed.z, r: 3, label: 'E talk to the shipwright', use: () => openYard() });
     if (L.look) add({ id: 'telescope', x: L.look.tel.x, z: L.look.tel.z, r: 2.2, label: 'E look through the telescope', use: () => scope.enter() });
@@ -1739,7 +1764,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const camD = Math.hypot(camera.position.x - L.centre.x, camera.position.z - L.centre.z);
       built.grp.visible = camD < NEAR_VIS || scope.on || !far;
       if (built.grp.visible) for (const g of built.gulls) g(dt, t);
-      if (built.grp.visible) { updateBuoys(t); updateBoats(t); const rn = get('renderer'); built.lod.update(camera, (rn && rn.domElement && rn.domElement.height) || 1080); }
+      if (built.grp.visible) { updateBuoys(t); updateBoats(t); built.leaves.update(camera); const rn = get('renderer'); built.lod.update(camera, (rn && rn.domElement && rn.domElement.height) || 1080); }
       if (!state.paused || scope.on) updateFolk(state.paused ? 0 : dt, t);
     }
     if (built || far) updateLights(state.paused ? 0 : dt);
@@ -1773,6 +1798,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     /** The moored boats as solid hulls (hullcontact.js, by way of damage.js). */
     get moored() { return built && built.boats ? built.boats : null; },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
+    /** For the camera boom (index.html): the walls and the ceiling of the room the player stands in (town-rooms.js). */
+    solidAt: (x, y, z) => !!built && !!player && built.rooms.solidAt(player.position, x, y, z), get room() { return built && built.rooms.inside ? built.rooms.inside.kind : null; },
     computeLayout: () => (L = computeLayout()), scopeTargets: () => (L ? scopeTargets() : []),
     get lights() { return TL; }, get farParts() { return far; },   // (tests)
   };

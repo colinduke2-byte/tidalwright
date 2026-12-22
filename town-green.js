@@ -14,6 +14,7 @@
 import * as Kit from './town-kit.js';
 import * as TP from './town-plan.js';
 import { makeClear, rectDist } from './town-yards.js';
+import { mass } from './town-leaves.js';   // the crowns as leaves (the near town only)
 
 const { hash, lin, vnoise, PAL, prop } = Kit;
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k], mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -176,6 +177,7 @@ const PHI = (1 + Math.sqrt(5)) / 2, ICO = [[-1, PHI, 0], [1, PHI, 0], [-1, -PHI,
 const ICOF = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
 /** A clump of leaves: a knobbly twenty-sided lump, no two alike, flatter underneath. */
 function clump(P, x, y, z, r, ry, seed, col) {
+  if (P.leaves) return mass(P, x, y, z, r, ry, r > 0.6 ? 7 : 5, col(x, y), { cells: ['bushy'], sway: 0.015, belly: 0.8 });
   const V = ICO.map((v, i) => { const k = 0.8 + 0.42 * hash(seed, i, 241), yy = v[1] < 0 ? v[1] * 0.72 : v[1]; return [x + v[0] * r * k, y + yy * ry * (0.86 + 0.3 * hash(seed, i, 242)), z + v[2] * r * k]; });
   for (const [a, b, c] of ICOF) P.tri(V[a], V[b], V[c], col);
 }
@@ -190,12 +192,17 @@ const leafC = (base, lo, hi, y0, ry) => (x, y) => mulc(base, 0.78 + 0.26 * clamp
 function drawTree(P, T) {
   const G = GREENS[T.kind], [lo, hi] = span(T), n = T.small ? 3 : 5;
   T.limbs.forEach((q, i) => limb(P, q, i === 0 ? n : T.small ? 3 : 4, BARK[T.kind]));
+  if (P.leaves) {   // the near town: leaf cards, as every other tree of the islands has
+    for (const q of T.clumps) mass(P, q[0], q[1], q[2], q[3] * 1.04, q[4] * 1.02, T.small ? 10 : T.kind === 'pine' ? 14 : 17, mulc(G[q[5]], 0.86 + 0.2 * clamp((q[1] - lo) / (hi - lo), 0, 1)), { cells: ['bushy'], size: [q[3] * 0.62, q[3] * 0.92], sway: 0.045 });
+    return;
+  }
   T.clumps.forEach((q, i) => clump(P, q[0], q[1], q[2], q[3], q[4], T.seed + i * 13, leafC(G[q[5]], lo, hi, q[1], q[4])));
 }
 /** A length of hedgebank: an earth bank faced with turf and stone, and the hedge on top of it, uneven as a hand-laid one is. */
 const BANK = [[1.05, -0.3], [0.78, 0.55], [1.05, 0.82], [0.5, 1.16], [-0.5, 1.12], [-1.05, 0.82], [-0.78, 0.55], [-1.05, -0.3]];
 function drawHedge(P, q) {
   const c = Math.cos(q.rot), s = Math.sin(q.rot), h = q.top - q.y, ring = (e) => { const u = e * q.hw, X = q.x + u * c, Z = q.z - u * s, kx = Math.round(X * 4), kz = Math.round(Z * 4); return BANK.map(([a, b], i) => { const w = i > 1 && i < 6 ? 0.42 : 0.12, j = 1 + (hash(kx + i, kz, 251) - 0.5) * w, y = b <= 0 ? q.y + b : b < 0.6 ? q.yh + 0.5 + 0.12 * j : q.y + h * (0.62 + (b - 0.72) * 0.8) * (1 + (hash(kx, kz + i, 252) - 0.5) * 0.2); return [X + a * q.hd * j * s, y, Z + a * q.hd * j * c]; }); };
+  if (P.leaves) for (const e of [-0.5, 0.5]) mass(P, q.x + e * q.hw * c, q.y + h * 0.72, q.z - e * q.hw * s, Math.max(q.hw * 0.66, q.hd * 1.25), h * 0.36, 9, mulc(GREENS.hedge[Math.floor(hash(q.seed, e, 258) * 4)], 0.98), { size: [0.5, 0.8], cells: ['bushy'], belly: 0.3, core: 0, sway: 0.012, small: true });   // the hand-laid top is leaves, not a shorn block
   const A = ring(-1), B = ring(1), leaf = (k) => { const g = GREENS.hedge[Math.floor(hash(q.seed, k >> 1, 253) * 4)]; return (x, y) => mulc(g, 0.62 + 0.42 * clamp((y - q.yh - 0.5) / (h - 0.4), 0, 1)); }, bank = (x, y, z) => mixc(mulc(PAL.stoneD, 0.95), GREENS.hedge[1], 0.35 + 0.5 * vnoise(x * 1.2, z * 1.2, 5));
   for (let k = 0; k + 1 < BANK.length; k++) P.quad(A[k], B[k], B[k + 1], A[k + 1], k === 0 || k === 6 ? bank : leaf(k));
   for (const [R, e] of [[A, 0], [B, 1]]) if (q.cap[e]) for (let k = 1; k + 1 < R.length; k++) { if (e) P.tri(R[0], R[k + 1], R[k], bank); else P.tri(R[0], R[k], R[k + 1], bank); }

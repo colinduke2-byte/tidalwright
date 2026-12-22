@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
+import { mass, herb } from './town-leaves.js';   // leaves for the square's tree, the shrubs by the houses and the tubs
 import { noteSmall } from './town-lod.js';   // Gullhaven's near build: which small pieces need not be drawn from afar
 
 const V3 = THREE.Vector3;
@@ -428,7 +429,7 @@ export function plot(K, f, s) {
   const rng = (k) => hash(k, seed, 9);
   for (let k = 0; k < (s.garden === false ? 0 : 5); k++) {   // (working buildings have a yard, not a garden)
     const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6); if (s.bare === side) continue;   // bare: the side a washing line or a lean-to takes up
-    P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
+    if (P.leaves) mass(P, lx, top + 0.33, lz, 0.5, 0.42, 11, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)), { size: [0.3, 0.46], cells: ['bushy', 'glossy'], core: 0.36, sway: 0.01, belly: 0.8 }); else P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
     for (let q = 0; q < 2; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.6, top + 0.5 + rng(q + k) * 0.2, lz + (rng(k * 5 + q) - 0.5) * 0.6, 0.12, 0.12, 0.12, FLOWER[(k + q) % FLOWER.length], { skip: '-y' });
   }
   // retaining wall on each edge, strip by strip; the ground decides the height
@@ -464,7 +465,7 @@ export function plot(K, f, s) {
     P.box(doorX, (topY + g - 0.3) / 2, lz, 1.6, topY - g + 0.3, run - 0.02, mulc(PAL.stoneL, 0.85 + 0.2 * hash(lz, seed, 4)), {});
     for (const sd of [-1, 1]) P.box(doorX + sd * 0.89, (topY + 0.42 + g - 0.3) / 2, lz, 0.2, topY + 0.42 - g + 0.3, run, mulc(PAL.stone, 0.9));
   }
-  f.nSteps = n;
+  f.nSteps = n; f.treads = treads;   // (town-rooms.js walks on them)
   return { n, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
 }
 
@@ -514,7 +515,8 @@ export function buildHouse(K, f, s) {
     pushAll(K, px, 0, pz, pr);
     wallFace(P, W, 0, wallH, ops, wallFn, { floorY: f.y });
     // stone plinth band, proud of the wall
-    P.box(0, 0.22, 0.03, W + 0.1, 0.5, 0.06, (x, y, z) => mulc(PAL.stone, 0.7 + 0.2 * vnoise(x * 2, z * 2, seed)), { skip: '-y' });
+    { const band = (x, y, z) => mulc(PAL.stone, 0.7 + 0.2 * vnoise(x * 2, z * 2, seed)), L = W / 2 + 0.05; let a = -L;   // (it stops at a door: it used to run across the foot of it, knee-high)
+      for (const q of [...ops.filter((o) => o.door && o.v0 < 0.4).sort((p, r) => p.u0 - r.u0), { u0: L, u1: L }]) { if (q.u0 - a > 0.03) P.box((a + q.u0) / 2, 0.22, 0.03, q.u0 - a, 0.5, 0.06, band, { skip: '-y' }); a = q.u1; } }
     if (nSt === 2) P.box(0, 2.62, 0.03, W + 0.08, 0.1, 0.06, s.string ?? PAL.trim);     // string course between storeys
     for (const q of ops) {
       if (q.door) {
@@ -527,7 +529,7 @@ export function buildHouse(K, f, s) {
           P.beam([q.u0, q.v1, -dp + 0.07], [q.u1, q.v0, -dp + 0.07], 0.09, PAL.woodD, 0.03);
         } else {
           // doorway behind the swinging door: dark, warm when the house is lit
-          const m0 = markOf(K); G.tag = 1; G.gquad([q.u0, 0, -dp + 0.02], [q.u1, 0, -dp + 0.02], [q.u1, q.v1, -dp + 0.02], [q.u0, q.v1, -dp + 0.02], lin('#241c16'), lin('#241c16'), lin('#241c16'), lin('#241c16'), PAL.glassOnD, PAL.glassOnD, PAL.glassOnD, PAL.glassOnD); winRange(K, m0, 'door', -1);
+          const m0 = markOf(K); G.tag = 1; if (!s.room) G.gquad([q.u0, 0, -dp + 0.02], [q.u1, 0, -dp + 0.02], [q.u1, q.v1, -dp + 0.02], [q.u0, q.v1, -dp + 0.02], lin('#241c16'), lin('#241c16'), lin('#241c16'), lin('#241c16'), PAL.glassOnD, PAL.glassOnD, PAL.glassOnD, PAL.glassOnD); winRange(K, m0, 'door', -1);
         }
         // frame: posts and lintel, a stone threshold and a lamp
         for (const sd of [-1, 1]) P.box(cu + sd * (ww / 2 + 0.06), hh / 2, 0.03, 0.12, hh + 0.02, 0.12, s.trimDoor ?? PAL.trim);
@@ -759,11 +761,20 @@ export function buildQuay(K, Q, rng) {
   }
   // paving: slabs of slightly different tone inside the coping
   P.at(0, 0, 0, 0);
-  const ix0 = Q.x0 + 0.5, ix1 = Q.x1 - 0.5, iz0 = Q.z0 + 0.5, iz1 = Q.z1 - 0.5, nx = Math.max(1, Math.round((ix1 - ix0) / 0.95)), nz = Math.max(1, Math.round((iz1 - iz0) / 0.95));
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-    const a = ix0 + (ix1 - ix0) * i / nx, b = ix0 + (ix1 - ix0) * (i + 1) / nx, c = iz0 + (iz1 - iz0) * j / nz, e = iz0 + (iz1 - iz0) * (j + 1) / nz, g = 0.012;
-    const k = 0.84 + 0.26 * hash(i, j, 11), col = mixc(mulc(PAL.stoneL, k), PAL.stoneD, 0.12 * hash(j, i, 3));
-    P.quad([a + g, y + 0.005, e - g], [b - g, y + 0.005, e - g], [b - g, y + 0.005, c + g], [a + g, y + 0.005, c + g], col);
+  // (setts in courses across the quay, their joints broken, no two the same length; worn pale down the middle where feet and barrows go,
+  // darker with weed and tar along the coping; a few have sunk or been patched with small stones)
+  const ix0 = Q.x0 + 0.5, ix1 = Q.x1 - 0.5, iz0 = Q.z0 + 0.5, iz1 = Q.z1 - 0.5, alongX = Math.abs(Q.dv[0]) > Math.abs(Q.dv[1]), A0 = alongX ? ix0 : iz0, A1 = alongX ? ix1 : iz1, B0 = alongX ? iz0 : ix0, B1 = alongX ? iz1 : ix1, sett = (a0, a1, b0, b1, h, col) => { const g = 0.011, v = y + h; alongX ? P.quad([a0 + g, v, b1 - g], [a1 - g, v, b1 - g], [a1 - g, v, b0 + g], [a0 + g, v, b0 + g], col) : P.quad([b0 + g, v, a1 - g], [b1 - g, v, a1 - g], [b1 - g, v, a0 + g], [b0 + g, v, a0 + g], col); };
+  for (let a = A0, i = 0; a < A1 - 0.01; i++) {
+    let w = 0.42 + 0.26 * hash(i, 5, 17); if (A1 - a - w < 0.35) w = A1 - a; let b = B0, j = 0;
+    while (b < B1 - 0.01) {
+      let l = 0.55 + 0.6 * hash(i, j, 19); if (j === 0) l *= 0.5 + 0.5 * (i % 2); if (B1 - b - l < 0.3) l = B1 - b;
+      const m = (b + l / 2 - (B0 + B1) / 2) / ((B1 - B0) / 2), worn = Math.exp(-m * m * 5), r = hash(i, j, 23), k = 0.8 + 0.24 * hash(i, j, 11) + 0.1 * worn;
+      let col = mixc(mulc(PAL.stoneL, k), PAL.stoneD, 0.3 * (1 - worn) * hash(j, i, 3)); if (r > 0.93) col = mixc(col, PAL.granite, 0.6); if (Math.abs(m) > 0.62) col = mixc(col, PAL.weed, 0.16 * hash(i, j, 29));
+      if (r < 0.05 && l > 0.6) for (let q = 0; q < 3; q++) for (let n = 0; n < 2; n++) sett(a + w * n / 2, a + w * (n + 1) / 2, b + l * q / 3, b + l * (q + 1) / 3, 0.004 + 0.004 * hash(q, n, i), mulc(col, 0.8 + 0.3 * hash(q, n, j)));
+      else sett(a, a + w, b, b + l, 0.004 + 0.012 * hash(j, i, 31), col);
+      b += l; j++;
+    }
+    a += w;
   }
   P.quad([ix0, y + 0.002, iz1], [ix1, y + 0.002, iz1], [ix1, y + 0.002, iz0], [ix0, y + 0.002, iz0], mulc(PAL.stoneD, 0.5));
   // coping: granite slabs round the edge, each its own tone, a dark joint between
@@ -1056,7 +1067,7 @@ export const prop = {
   },
   fishBox(P, seed = 0) { const c = FISHBOX[Math.floor(hash(seed, 7) * FISHBOX.length)]; P.box(0, 0.11, 0, 0.56, 0.22, 0.38, c); P.box(0, 0.23, 0, 0.5, 0.02, 0.32, mulc(c, 0.7)); },
   tub(P, seed = 0) {
-    P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
+    P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); if (P.leaves) herb(P, 0, 0.34, 0, 0.3, 0.26, lin('#4f7a34'), { cells: ['bushy'], n: 5 }); else P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + seed; P.box(Math.cos(a) * 0.16, 0.52 + 0.08 * hash(i, seed), Math.sin(a) * 0.16, 0.1, 0.1, 0.1, FLOWER[Math.abs(Math.floor(i + seed)) % FLOWER.length]); }
   },
   bench(P, len = 1.7, seed = 0, back = true) {   // legs and a stretcher: it stands on the ground. back false: a plain form, for a table
@@ -1103,6 +1114,7 @@ prop.treeBed = function (P, seed = 0) {
   const lobes = [[0, 4.1, 0, 1.6], [0.95, 3.6, 0.45, 1.15], [-0.85, 3.75, -0.5, 1.2], [0.2, 3.5, -1.0, 1.05], [-0.3, 3.45, 1.0, 1.05], [0.3, 4.8, 0.2, 1.0]];
   for (const [i, [x, y, z, r]] of lobes.entries()) {
     const c0 = leaf[(i + seed) % leaf.length];
+    if (P.leaves) { mass(P, x, y, z, r * 1.05, r * 0.86, 12, c0, { cells: ['bushy', 'twig'], sway: 0.04 }); continue; }
     P.lathe(x, y - r * 0.85, z, [[0.0, 0], [r * 0.62, r * 0.2], [r, r * 0.75], [r * 0.9, r * 1.2], [r * 0.5, r * 1.55], [0.0, r * 1.7]], 8, (px, py, pz) => mulc(c0, 0.78 + 0.3 * sstep(y - r, y + r, py) + 0.1 * hash(Math.floor(px * 2), Math.floor(pz * 2), seed)));
   }
 };

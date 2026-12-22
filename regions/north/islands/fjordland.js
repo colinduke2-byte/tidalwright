@@ -435,7 +435,7 @@ function painter(G) {
     r1: S.C('#4a5057'), r2: S.C('#5a6169'), r3: S.C('#3b4148'), seam: S.C('#262b30'), wet: S.C('#22272b'), weed: S.C('#3d3a25'), stain: S.C('#2e3338'),
     warm: S.C('#5a5852'), scrub: S.C('#3f5a31'), grass: S.C('#5f7c43'), birch: S.C('#6b7f45'),
     snow: S.C('#f8fbfd'), snowShade: S.C('#d6e0ea'), ice: S.C('#d4e6ef'), iceBlue: S.C('#8fbfd8'), crev: S.C('#3f7aa3'), broken: S.C('#9fbccd'), moraine: S.C('#55524e'),
-    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'), drift: S.C('#dfe8f1'), crust: S.C('#ffffff'), stone: S.C('#8b8b84'), stoneDark: S.C('#66675f'),
+    heath: S.C('#5a4c3e'), lichen: S.C('#a9ad96'), rust: S.C('#76583f'), pale: S.C('#868b88'), ledge: S.C('#54702f'), drift: S.C('#dfe8f1'), crust: S.C('#ffffff'), stone: S.C('#8b8b84'), stoneDark: S.C('#66675f'),
   };
   const tc = new THREE.Color(), P = G.P, WX = Math.sin(G.I.wind ?? 0), WZ = Math.cos(G.I.wind ?? 0), iceO = {};
   return (x, z, h, ny, out) => {
@@ -493,6 +493,10 @@ function painter(G) {
       tc.lerp(K.seam, (1 - sm(0.0, 0.14, fq)) * 0.5);
       tc.lerp(K.stain, sm(0.25, 0.75, N(al * 0.07 + side * 9.1, h * 0.0035 + (x - OX) * 0.0004)) * 0.55);   // water stains down the fall line
       if (side > 0) tc.lerp(K.warm, 0.25);                                                           // the sunny shore a little warmer
+      // so the wall is no single grey sheet: beds of pale quartz, iron weeping rust down from some of the seams, and turf on the ledges where a bed has broken back
+      tc.lerp(K.pale, sm(0.62, 0.8, hb > 0 ? hb : -1) * (0.35 + 0.4 * sm(0.1, 0.5, nB + 0.4 * nA)));
+      tc.lerp(K.rust, sm(0.3, 0.7, N(al * 0.021 - 6.3, h * 0.0021 + side * 3.7)) * sm(0.1, 0.55, fq) * 0.5);
+      { const lg = sm(0.8, 0.92, fq + 0.1 * nB) * sm(0.0, 0.35, N(al * 0.013 + 2.7, k * 0.61)) * sm(330, 150, h) * (sea ? sm(8, 24, h) : sm(2, 7, h)) * sm(3.4, 2.0, t); if (lg > 0) tc.lerp(K.ledge, lg * 0.85); }
       tc.multiplyScalar(0.92 + 0.16 * sm(0, 500, h));                                                // a little paler with height (lichen)
       out.lerp(tc, rk);
     }
