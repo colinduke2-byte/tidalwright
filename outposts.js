@@ -320,13 +320,39 @@ const COL = { wood: new THREE.Color('#8a6644'), dark: new THREE.Color('#5a412b')
   stone: new THREE.Color('#8f8f88'), cloth: new THREE.Color('#d9cfb4'), stripe: new THREE.Color('#3f6f9a'), rope: new THREE.Color('#c8b48a'), soot: new THREE.Color('#3a3430'),
   woodL: new THREE.Color('#a98660'), tar: new THREE.Color('#3b3330'), thatchD: new THREE.Color('#a88a52'), glass: new THREE.Color('#2e3a40'),
   stoneD: new THREE.Color('#6f6f69'), fish: new THREE.Color('#a9b8bf'), fishB: new THREE.Color('#5d7f8c'), iron: new THREE.Color('#34373c'), basket: new THREE.Color('#b8955a') };
+// Each site in its island's own stuff (the brief for a site is its `where` and the island round it): colours over COL, what the hut
+// stands on (base), what covers it (roof) and what its walls are (wall). buildOutpostGeometry hands it to every builder as B.S, and
+// boardWall, opening, gableRoof and stoneBase read it there, so a builder gets the site's colours from the helpers without asking.
+//   base: 'stilts' | 'stone' | 'coral' | 'piles'     roof: 'thatch' | 'palm' | 'shingle' | 'slate' | 'turf'     wall: 'boards' | 'lap' | 'stone' | 'wattle'
+const STYLES = {
+  'cay-landing': { base: 'coral', roof: 'shingle', wall: 'lap',      // the keeper's: whitewash and bleached shingle on coral blocks, her lamp-room red
+    col: { wood: '#ddd6c4', woodL: '#ebe5d6', dark: '#a89c86', deck: '#c9b48e', thatch: '#c3b69a', thatchD: '#9d9079', stone: '#d8cdb6', stoneD: '#b3a68e', stripe: '#b5493c', cloth: '#f0e8d4', tar: '#8b8577', basket: '#c9a66a' } },
+  'lee-berth': { base: 'stilts', roof: 'shingle', wall: 'boards',    // whalers' weathered grey boards and split shingles, a faded sea green
+    col: { wood: '#8e8a7f', woodL: '#a39e90', dark: '#5b5850', deck: '#9d988a', thatch: '#7f7a6e', thatchD: '#605c53', stone: '#8d9096', stoneD: '#696d73', stripe: '#4c7a78', cloth: '#d5d2c2', tar: '#3d3e40' } },
+  'cinder-shelter': { base: 'stone', roof: 'turf', wall: 'stone',    // black lava stone, charred timber, ember-red cloth
+    col: { wood: '#6b4c37', woodL: '#86603f', dark: '#3a2b24', deck: '#7d5f47', thatch: '#8a7a4c', thatchD: '#5f5638', stone: '#4a4446', stoneD: '#2f2b2e', stripe: '#b8502e', cloth: '#d8c4a0', tar: '#2a2424' } },
+  'root-landing': { base: 'piles', roof: 'thatch', wall: 'wattle',   // a platform among the mangroves: red-brown poles, green stain, wet thatch
+    col: { wood: '#7d6a4a', woodL: '#94805a', dark: '#4c4230', deck: '#8b8259', thatch: '#a39a5c', thatchD: '#75733f', stone: '#7c806c', stoneD: '#5b6150', stripe: '#6f8f4a', cloth: '#d6d2ac', tar: '#38382c', moss: '#5f7a3c' } },
+  'kelp-steps': { base: 'stone', roof: 'slate', wall: 'stone',       // cut rock and slate, blue-grey, with a kelp-gold trim
+    col: { wood: '#77706a', woodL: '#978b7c', dark: '#454448', deck: '#8b8477', thatch: '#59646f', thatchD: '#414b56', stone: '#8d949a', stoneD: '#636b73', stripe: '#c08a3a', cloth: '#dcd6c4', tar: '#33383e' } },
+  'reef-edge-hut': { base: 'stilts', roof: 'palm', wall: 'wattle',   // driftwood and palm on the sand, lagoon-blue cloth
+    col: { wood: '#b79b74', woodL: '#cdb48c', dark: '#87694a', deck: '#c4a87c', thatch: '#cdb069', thatchD: '#a78847', stone: '#d9cbaa', stoneD: '#b8a888', stripe: '#2f94a0', cloth: '#f1e6c8', basket: '#d0aa62' } },
+};
+const _styles = {};
+/** The site's style: every COL colour (its own where STYLES says so), and { id, base, roof, wall }. The same object each time. */
+export function outpostStyle(P) {
+  const id = P && P.id; if (_styles[id]) return _styles[id];
+  const T = STYLES[id] || { base: 'stilts', roof: 'thatch', wall: 'boards', col: {} }, S = { ...COL, moss: COL.wood, id, base: T.base, roof: T.roof, wall: T.wall };
+  for (const [k, v] of Object.entries(T.col)) S[k] = new THREE.Color(v);
+  return (_styles[id] = S);
+}
 const fract = (x) => x - Math.floor(x);
 const hh = (a, b = 0) => fract(Math.sin(a * 127.1 + b * 311.7 + 1.3) * 43758.5453);
 const _jc = new THREE.Color();
 /** col shaded by up to +-k, the same for the same seed (boards, stones and courses each their own shade). */
 const jit = (col, k, s1, s2 = 0) => _jc.copy(col).multiplyScalar(1 + (hh(s1, s2) - 0.5) * 2 * k).clone();
 class Builder {
-  constructor() { this.p = []; this.c = []; this.i = []; }
+  constructor(S = COL) { this.p = []; this.c = []; this.i = []; this.S = S; }   // S: the site's style (outpostStyle)
   /** A box centred at (x, y, z) in a frame turned by ry about y, size w (along x'), h, d (along z'), optional pitch about x'. */
   box(x, y, z, w, h, d, ry, col, tilt = 0) {
     const cr = Math.cos(ry), sr = Math.sin(ry), ct = Math.cos(tilt), st = Math.sin(tilt), base = this.p.length / 3;
@@ -564,7 +590,7 @@ function buildBeacon(B, Q, ry, g) {
   B.cyl(Q.x, Q.y + 6.39, Q.z, 0.12, 0.22, COL.iron, 6);
 }
 export function buildOutpostGeometry(P, built, g) {
-  const B = new Builder(), a = P.a, dx = Math.sin(a), dz = Math.cos(a), ry = a, has = (s) => built.includes(s);
+  const B = new Builder(outpostStyle(P)), a = P.a, dx = Math.sin(a), dz = Math.cos(a), ry = a, has = (s) => built.includes(s);
   if (!has('jetty')) {   // an unbuilt site: a surveyor's stake with a strip of cloth on the shore (beside the keeper's jetty at the Cays)
     const ox = P.keeper ? -2.2 : 0, y = g(P.x + ox, P.z); B.box(P.x + ox, y + 0.7, P.z, 0.12, 1.8, 0.12, ry, COL.wood); B.box(P.x + ox + 0.25 * Math.cos(a), y + 1.4, P.z - 0.25 * Math.sin(a), 0.45, 0.28, 0.03, ry, COL.stripe);
     return B.geometry();
