@@ -46,7 +46,7 @@ function poseLocal(dt) {   // player.js animateHelm, without the keys
   HS.mode = 'helm';
   { const dx = model.tiller.position.x - cap.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }   // (player.js animateHelm)
   model.tiller.updateWorldMatrix(true, false);
-  HS.tiller = model.tiller.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
+  HS.tiller = model.tiller.localToWorld(model.helmHand ? _till.fromArray(model.helmHand) : _till.set(0, 0.12, model.helmGrip ?? 0.95));
   HS.heel = helmLean(boat); HS.tillerLean = tillerLean(model);
   anim.update(dt, t, HS);
 }

@@ -132,7 +132,10 @@ export function buildKetchGear(B, D, G, K, glass) {
       if (y > TOP) { const zp = pts[pts.length - 1].z, yp = pts[pts.length - 1].y; pts.push(V(0, TOP, zp + (z - zp) * (TOP - yp) / (y - yp))); break; }
       pts.push(V(0, y, z));
     }
+    pts.forEach(K.stem); const y1 = K.sheerAt(G.bow) - 0.34, zAt = (y) => { let a = G.bow - 2, b = G.bow; for (let k = 0; k < 24; k++) { const c = (a + b) / 2; if (K.keelAt(c) < y) a = c; else b = c; } return b; };
     for (let i = 1; i < pts.length; i++) B.rod(pts[i - 1], pts[i], 0.045, 0.045, BRONZE, 5, true);
+    B.tag('hullstem'); let a = pts[pts.length - 1];   // and the oak stem above it, up to her head
+    for (let i = 1; i <= 6; i++) { const y = lerp(TOP, y1, i / 6), b = K.stem(V(0, y, zAt(y))); b.z += 0.01; B.rod(a, b, 0.05, 0.05, OAK, 5, i === 6); a = b; }
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -149,20 +152,21 @@ export function labText() {
  * Returns { spots } for cabins.js: E there says what the bench does (labText).
  */
 export function buildLabBench(c) {
-  const { S, group, lamps, LAMPS, sole, zf, walkX, codes, COL } = c, B = c.makeBatch(), V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const xb = S.xs - 0.02, z0 = zf - 0.4, z1 = zf - 0.004, zc = (z0 + z1) / 2, yt = sole + 0.82;
+  const { S, lamps, LAMPS, sole, zf, walkX, codes, COL, B } = c, V = (x, y, z) => new THREE.Vector3(x, y, z);
+  // on the starboard half of the forward bulkhead, clear of the store room's door to port
+  const xe = S.xs - 0.02, xw = 0.03, xb = (xe - xw) / 2 + 0.03, xm = -(xe + xw) / 2, z0 = zf - 0.4, z1 = zf - 0.004, zc = (z0 + z1) / 2, yt = sole + 0.82;
   B.tag('cabin-lab');
-  B.box(2 * xb, 0.04, z1 - z0, COL.teak, 0, yt - 0.02, zc, 0, 0, 0, codes.PANEL);                       // the bench top
-  B.box(2 * xb, 0.03, 0.016, COL.woodDark, 0, yt + 0.015, z0 + 0.008, 0, 0, 0, codes.PANEL);           // its fiddle
-  B.box(2 * xb - 0.04, yt - 0.04 - sole, 0.02, COL.wood, 0, sole + (yt - 0.04 - sole) / 2, z0 + 0.04, 0, 0, 0, codes.PANEL);   // the locker front
-  B.box(2 * xb - 0.04, 0.08, 0.03, COL.woodDark, 0, sole + 0.04, z0 + 0.05, 0, 0, 0, codes.PANEL);     // its toe kick
+  B.box(2 * xb, 0.04, z1 - z0, COL.teak, xm, yt - 0.02, zc, 0, 0, 0, codes.PANEL);                       // the bench top
+  B.box(2 * xb, 0.03, 0.016, COL.woodDark, xm, yt + 0.015, z0 + 0.008, 0, 0, 0, codes.PANEL);           // its fiddle
+  B.box(2 * xb - 0.04, yt - 0.04 - sole, 0.02, COL.wood, xm, sole + (yt - 0.04 - sole) / 2, z0 + 0.04, 0, 0, 0, codes.PANEL);   // the locker front
+  B.box(2 * xb - 0.04, 0.08, 0.03, COL.woodDark, xm, sole + 0.04, z0 + 0.05, 0, 0, 0, codes.PANEL);     // its toe kick
   for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) {                                            // six drawers with brass pulls
-    const x = (k ? -1 : 1) * xb * 0.5, y = sole + 0.2 + i * 0.2;
+    const x = xm + (k ? -1 : 1) * xb * 0.5, y = sole + 0.2 + i * 0.2;
     B.box(xb * 0.86, 0.16, 0.012, COL.woodDark, x, y, z0 + 0.026, 0, 0, 0, codes.PANEL);
     B.box(0.07, 0.014, 0.016, COL.brass, x, y + 0.03, z0 + 0.015, 0, 0, 0, codes.METAL);
   }
   // the microscope, to port
-  { const x = xb * 0.55, z = zc + 0.02, y = yt;
+  { const x = xm + xb * 0.68, z = zc + 0.02, y = yt;
     B.box(0.1, 0.02, 0.13, COL.iron, x, y + 0.01, z, 0, 0, 0, codes.METAL);
     B.rod(V(x, y + 0.02, z + 0.04), V(x, y + 0.17, z + 0.05), 0.012, 0.012, COL.iron, 6);
     B.box(0.08, 0.008, 0.07, COL.iron, x, y + 0.1, z - 0.01, 0, 0, 0, codes.METAL);                    // the stage
@@ -171,29 +175,28 @@ export function buildLabBench(c) {
     B.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.006, 10), '#d8e4e2', B.at(x, y + 0.035, z - 0.01), codes.METAL);   // the mirror
   }
   // sample jars in a tray, to starboard, and a notebook open between
-  { const x0 = -xb * 0.75, z = zc + 0.03, y = yt, tints = ['#9cc7b8', '#c4d6a0', '#a9c4d8', '#d8c79c', '#b8d4cc'];
-    B.box(0.36, 0.02, 0.14, COL.wood, x0 + 0.13, y + 0.01, z, 0, 0, 0, codes.PANEL);
-    for (let i = 0; i < 5; i++) { const x = x0 + i * 0.065;
+  { const x0 = xm - xb + 0.05, z = zc + 0.1, y = yt, tints = ['#9cc7b8', '#c4d6a0', '#a9c4d8', '#d8c79c', '#b8d4cc'];
+    B.box(0.25, 0.02, 0.12, COL.wood, x0 + 0.095, y + 0.01, z, 0, 0, 0, codes.PANEL);
+    for (let i = 0; i < 4; i++) { const x = x0 + i * 0.065;
       B.geo(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8), tints[i], B.at(x, y + 0.07, z), codes.PAINT);
       B.geo(new THREE.CylinderGeometry(0.027, 0.027, 0.018, 8), COL.brass, B.at(x, y + 0.128, z), codes.METAL); }
-    B.box(0.22, 0.012, 0.15, COL.sheet, -0.02, y + 0.006, zc - 0.02, 0, 0.12, 0, codes.PANEL);         // the notebook, open
-    B.box(0.006, 0.014, 0.15, '#2c4e6e', -0.02, y + 0.007, zc - 0.02, 0, 0.12, 0, codes.PANEL);
-    B.rod(V(0.06, y + 0.016, zc - 0.07), V(0.12, y + 0.016, zc + 0.01), 0.004, 0.004, COL.iron, 4);     // a pencil
+    B.box(0.22, 0.012, 0.15, COL.sheet, xm - 0.02, y + 0.006, zc - 0.08, 0, 0.12, 0, codes.PANEL);         // the notebook, open
+    B.box(0.006, 0.014, 0.15, '#2c4e6e', xm - 0.02, y + 0.007, zc - 0.08, 0, 0.12, 0, codes.PANEL);
+    B.rod(V(xm + 0.11, y + 0.006, zc - 0.14), V(xm + 0.14, y + 0.006, zc - 0.06), 0.004, 0.004, COL.iron, 4);     // a pencil
   }
   // a rack of specimen jars on the bulkhead over the bench (a rail keeps them in at sea)
-  { const y = Math.min(yt + 0.36, c.yd(zf) - 0.2), z = z1 - 0.07, w = xb * 0.8, n = 7;   // (under the deck beams)
-    B.box(2 * w, 0.02, 0.12, COL.wood, 0, y, z, 0, 0, 0, codes.PANEL);
-    B.box(2 * w, 0.016, 0.012, COL.brass, 0, y + 0.07, z - 0.055, 0, 0, 0, codes.METAL);
-    for (let i = 0; i < n; i++) { const x = -w + (i + 0.5) * (2 * w / n);
+  { const y = Math.min(yt + 0.36, c.yd(zf) - 0.2), z = z1 - 0.07, w = xb * 0.9, n = 5;   // (under the deck beams)
+    B.box(2 * w, 0.02, 0.12, COL.wood, xm, y, z, 0, 0, 0, codes.PANEL);
+    B.box(2 * w, 0.016, 0.012, COL.brass, xm, y + 0.07, z - 0.055, 0, 0, 0, codes.METAL);
+    for (let i = 0; i < n; i++) { const x = xm - w + (i + 0.5) * (2 * w / n);
       B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 8), ['#b7d2c8', '#d9cf9e', '#a7c0d6'][i % 3], B.at(x, y + 0.065, z), codes.PAINT);
       B.geo(new THREE.CylinderGeometry(0.031, 0.031, 0.015, 8), COL.woodDark, B.at(x, y + 0.128, z), codes.PANEL); }
   }
   // a small brass lamp on the bench, lit after dark like the cabin's others
-  { const x = xb * 0.1, z = zc + 0.08, y = yt;
+  { const x = xm + 0.06, z = zc + 0.13, y = yt;
     B.geo(new THREE.CylinderGeometry(0.035, 0.045, 0.04, 10), COL.brass, B.at(x, y + 0.02, z), codes.METAL);
     B.geo(new THREE.CylinderGeometry(0.02, 0.024, 0.07, 10, 1, true), COL.glowLamp, B.at(x, y + 0.075, z), codes.GLOW);
     if (lamps.length < LAMPS) lamps.push({ local: V(x, y + 0.08, z), col: new THREE.Color('#ffc274'), power: 0.08, flicker: 0.4 });
   }
-  const m = B.mesh(c.mats.body); m.name = 'cabin-lab'; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; group.add(m);
-  return { spots: [{ id: 'lab', x: Math.min(0.3, walkX), z: S.walkZ1 ?? zf - 0.6, r: 0.42, label: 'E use the lab bench', say: labText }] };
+  return { spots: [{ id: 'lab', x: -Math.min(0.2, walkX), z: S.walkZ1 ?? zf - 0.6, r: 0.42, at: [xm, zc], y: yt, label: 'E use the lab bench', say: labText }], blocks: [{ x0: xm - xb, x1: xm + xb, z0, z1: zf }] };
 }

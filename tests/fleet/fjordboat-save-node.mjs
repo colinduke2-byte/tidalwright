@@ -20,8 +20,12 @@ globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null)
 
 const F = Y.tierOf('fjordboat');
 ok('the fjord boat is a shipyard tier', F > 0 && Y.TIERS[F].id === 'fjordboat' && RIG[F].small === 'fjordboat', `tier ${F}`);
-const up = {}; for (const k of Y.UP_KEYS) if (Y.partFits(F, k)) up[k] = Y.UPGRADES[k].levels.length;
+// every part that fits her; of the deck gear as much as she has slots for (the pot hauler is a third choice for them)
+const up = {}, kinds = {}; for (const k of [...Y.UP_KEYS].sort((p, q) => (p === 'hauler') - (q === 'hauler'))) { const kind = Y.KIND_OF[k]; if (Y.partFits(F, k) && !(k === 'hauler' && kinds[kind] >= Y.slotCap(F, kind))) { up[k] = Y.UPGRADES[k].levels.length; kinds[kind] = (kinds[kind] | 0) + 1; } }
 ok('she takes parts (rudder, copper, lanterns, the bait tub and casks)', ['rudder', 'copper', 'lights', 'bait', 'casks'].every((k) => up[k]), Object.keys(up).join());
+
+{ const all = { ...up, hauler: 3 }, c = Y.cleanYard({ tier: F, owned: [0, F], fleet: { 0: {}, [F]: { up: all } }, store: [], kits: 0, paid: {} }, true), kept = Y.UP_KEYS.filter((k) => c.fleet[F].up[k]).length + c.store.length;
+  ok('one part more than she has slots for goes to storage: nothing is lost', kept === Object.keys(all).length && c.store.length === (up.hauler ? 0 : 1), `${kept} of ${Object.keys(all).length}`); }
 
 // a game aboard her: saved, then loaded into a fresh state
 const S = createGameState();

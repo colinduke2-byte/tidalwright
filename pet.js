@@ -136,10 +136,10 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     // perches for the parrot: the roofs of the deck houses (the crown of the roof, as ship.js draws it), or deck spots on the open boats
     if (!small) for (const h of houses) {
       if (h.low) continue;
-      const zm = (h.z0 + h.z1) / 2, len = h.z1 - h.z0, y = crew.deckY(zm) + h.h + 0.065;
+      const zm = (h.z0 + h.z1) / 2, len = h.z1 - h.z0, y = crew.deckY(zm, 0) + h.h + 0.065;
       for (const f of len > 1.3 ? [0.28, 0.72] : [0.5]) lay.perches.push({ x: 0, z: h.z0 + len * f, y });
     }
-    if (!lay.perches.length) for (const c of [lay.spots.sun, lay.spots.night, lay.spots.stormL]) lay.perches.push({ x: c.x, z: c.z, y: crew.deckY(c.z) });
+    if (!lay.perches.length) for (const c of [lay.spots.sun, lay.spots.night, lay.spots.stormL]) lay.perches.push({ x: c.x, z: c.z, y: crew.deckY(c.z, c.x) });
     lay.perchStorm = lay.perches.reduce((b, p) => (!b || Math.hypot(p.z - lay.spots.stormL.z, p.x) < Math.hypot(b.z - lay.spots.stormL.z, b.x) ? p : b), null);
     return lay;
   }
@@ -391,7 +391,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if (B.fresh) {   // first placement: where it would be now
       B.fresh = false; B.path = null; B.goal = null; B.hop = null;
       if (parrot) { const pi = E.night ? 0 : Math.min(L.perches.length - 1, 1); B.perch = Math.max(0, pi); const p = L.perches[B.perch]; B.x = p.x; B.z = p.z; B.y = p.y; B.yaw = Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); setAct('perch', 3); }
-      else { const s = E.night ? L.spots.night : L.spots.sun; B.x = s.x; B.z = s.z; B.y = crew.deckY(s.z); B.yaw = rnd(-3, 3); setAct(E.night ? 'sleep' : 'idle', 3); B.t = 99; }
+      else { const s = E.night ? L.spots.night : L.spots.sun; B.x = s.x; B.z = s.z; B.y = crew.deckY(s.z, s.x); B.yaw = rnd(-3, 3); setAct(E.night ? 'sleep' : 'idle', 3); B.t = 99; }
     }
     // the cat stays on free cells; if the deck changed under it, it is put on the nearest one
     if (!parrot && !L.isFree(B.x, B.z)) { const c = L.nearest(B.x, B.z); if (c) { B.x = c.x; B.z = c.z; B.path = null; B.goal = null; setAct('idle', 1); } }
@@ -414,7 +414,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
       else chooseCat();
     }
     if (!parrot) {
-      B.y = crew.deckY(B.z) + (PET_HOOKS.bedLift && Math.abs(B.x - L.spots.night.x) < 0.16 && Math.abs(B.z - L.spots.night.z) < 0.16 ? PET_HOOKS.bedLift(L.tier) : 0);   // (curled up in its bed)
+      B.y = crew.deckY(B.z, B.x) + (PET_HOOKS.bedLift && Math.abs(B.x - L.spots.night.x) < 0.16 && Math.abs(B.z - L.spots.night.z) < 0.16 ? PET_HOOKS.bedLift(L.tier) : 0);   // (curled up in its bed)
       // face what it watches or whom it begs from
       if (B.act === 'watch' && E.bird) turnToward(E.bird.x, E.bird.z, 3, dt);
       else if (B.act === 'watch' && E.marine) { B.yaw += clamp(wrapPi((E.heel >= 0 ? 1 : -1) * Math.PI / 2 - B.yaw), -2 * dt, 2 * dt); }
@@ -486,12 +486,12 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
   function place(dt) {
     if (!rig) return;
     const parrot = rec.type === 'parrot', r = rig.root;
-    const y = parrot ? B.y : crew.deckY(B.z);
+    const y = parrot ? B.y : crew.deckY(B.z, B.x);
     r.position.set(B.x, y + 0.001, B.z);
     // follow the slope of the deck (it rises toward the bow), lean a little against the heel
     let rx = 0, rz = 0;
     if (!parrot) {
-      const s = (crew.deckY(B.z + 0.15) - crew.deckY(B.z - 0.15)) / 0.3, cy = Math.cos(B.yaw), sy = Math.sin(B.yaw);
+      const s = (crew.deckY(B.z + 0.15, B.x) - crew.deckY(B.z - 0.15, B.x)) / 0.3, cy = Math.cos(B.yaw), sy = Math.sin(B.yaw);
       rx = -Math.atan(s * cy); rz = Math.atan(s * sy) * 0.0;
     }
     const heel = E.heel * (parrot ? 0.0 : 0.4);
@@ -527,7 +527,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if (G.fresh) { G.x = G.tx; G.z = G.tz; G.y = G.ty; G.yaw = G.tyaw; G.fresh = false; }
     const k = Math.min(1, dt * 9);
     G.x += (G.tx - G.x) * k; G.z += (G.tz - G.z) * k; G.y += (G.ty - G.y) * k; G.yaw += wrapPi(G.tyaw - G.yaw) * k;
-    B.x = G.x; B.z = G.z; B.y = G.type === 'parrot' ? G.y : crew.deckY(G.z); B.yaw = G.yaw;
+    B.x = G.x; B.z = G.z; B.y = G.type === 'parrot' ? G.y : crew.deckY(G.z, G.x); B.yaw = G.yaw;
     const moving = Math.hypot(G.tx - G.x, G.tz - G.z) > 0.02;
     const act = (G.act === 'walk' || G.act === 'trot') && !moving ? 'idle' : G.act;
     B.act = act; if (act === 'eat') B.eatT += dt; else B.eatT = 0;
@@ -767,7 +767,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
       ageBy(days) { if (rec) for (let k = 0; k < 60; k++) ageBy(days / 60); },
       overrides, setOverride(k, v) { if (v === undefined) delete overrides[k]; else overrides[k] = v; },
       force(act, dur = 8) { if (!rec) return; if (!L) ensureLayout(); B.path = null; B.goal = null; B.nextAct = null; B.hop = null; setAct(act, dur); },
-      place(x, z) { if (!L) ensureLayout(); const c = L.nearest(x, z); if (c) { B.x = c.x; B.z = c.z; B.y = crew.deckY(c.z); B.path = null; B.goal = null; } return c; },
+      place(x, z) { if (!L) ensureLayout(); const c = L.nearest(x, z); if (c) { B.x = c.x; B.z = c.z; B.y = crew.deckY(c.z, c.x); B.path = null; B.goal = null; } return c; },
       spot(name) { if (!L) ensureLayout(); return L.spots[name]; },
       perch(i) { if (!L) ensureLayout(); const p = L.perches[i]; if (p) { B.perch = i; B.x = p.x; B.z = p.z; B.y = p.y; } return p; },
       hop(i) { if (!L) ensureLayout(); hopTo(i); },

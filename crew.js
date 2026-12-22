@@ -608,7 +608,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         if (wh) { o.kind = 'wheel'; o.wheelL = o.wheelL || new THREE.Vector3(); o.wheelR = o.wheelR || new THREE.Vector3(); wheelGrips(model, o.wheelL, o.wheelR); o.tiller = null; }
         else if (tobj) {
           { const dx = boat.debug.model.tiller.position.x - cap.position.x; e.side = dx > 0.06 ? 1 : dx < -0.06 ? -1 : e.side; }   // (as player.js animateHelm)
-          tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
+          tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(model.helmHand ? _till.fromArray(model.helmHand) : _till.set(0, 0.12, model.helmGrip ?? 0.95));
         } else o.tiller = null;
         o.tillerSide = e.side; o.tillerLean = tillerLean(model);
       }

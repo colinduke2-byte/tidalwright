@@ -1696,7 +1696,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     else if (tillerObj) {
       { const dx = boat.debug.model.tiller.position.x - captain.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }    // the tiller to port of him: the left hand steers (the fjord boat's is on her starboard quarter: always the right)
       tillerObj.updateWorldMatrix(true, false);
-      HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
+      HS.tiller = tillerObj.localToWorld(boat.debug?.model?.helmHand ? _till.fromArray(boat.debug.model.helmHand) : _till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
     HS.duck = boat.duck ?? 0;   // ocean.js: he ducks while the boom comes across in a tack or a gybe
     HS.heel = helmLean(boat); HS.tillerLean = tillerLean(boat.debug?.model);   // he sits on the seat as she heels, leans his back against it and over to the tiller

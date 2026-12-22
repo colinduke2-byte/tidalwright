@@ -87,7 +87,7 @@ export function deckPlan(tier, geo) {
   const deck = (z) => (geo.deck ? geo.deck(z) : geo.sheer(z) - geo.bul), edge = (z) => geo.half(z, deck(z));   // (geo.deck: a raised sheer leaves the deck below it)
   const P = { tier, rail: { z: zr, y: yr, bx }, grill: null, smoker: null, livewell: null, icebox: null };
   // the kettle grill hangs over the stern from the rail, aft of the cockpit, above the name plate
-  const r = 0.17, gx = geo.grillX ?? (geo.G && geo.G.cat ? geo.G.grillX : GRILL_X(tier, bx));   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
+  const r = own === 0 ? 0.14 : own === 1 || own === 7 ? 0.155 : 0.17, gx = geo.grillX ?? (geo.G && geo.G.cat ? geo.G.grillX : GRILL_X(tier, bx));   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
   P.grill = { x: gx, z: -3.62 + dz, y: Math.max(yr - 0.05, geo.sheer(-3.3 + dz) + 0.3), r };   // (geo.dz: a counter carries the stern aft)
   if (tier >= 2) {
     const at = SMOKER_AT[own] || geo.smoker || (geo.G && geo.G.smoker), sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = deck(sz);
@@ -277,10 +277,10 @@ export function galleyUnit(c, z0, z1) {
   B.geo(new THREE.TorusGeometry(0.022, 0.007, 5, 10), '#e7e2d6', B.at(-(xs + 0.2) - 0.04, yt + 0.045, sb + 0.1, 0, Math.PI / 2, 0));
   const wy = yt + 0.46;
   for (const [z, r, col] of [[zs0 + 0.08, 0.1, COL.iron], [zs0 + 0.34, 0.075, '#4d565c']]) {
-    const x = -((c.counter != null && wy < c.yd(z) ? xh(z, wy) : c.xWall(wy, z)) - 0.014);   // (on the hull lining where it hangs below the side deck)
-    B.geo(new THREE.CylinderGeometry(r, r, 0.014, 14), col, B.at(x, wy, z, 0, 0, Math.PI / 2), code.METAL);
-    B.rod(V(x, wy - r, z), V(x, wy - r - 0.16, z), 0.011, 0.011, COL.woodDark, 5, true);
-    B.geo(new THREE.SphereGeometry(0.012, 5, 4), COL.brass, B.at(x, wy - r - 0.16, z), code.METAL);
+    const wall = (y) => -((c.counter != null && y < c.yd(z) ? xh(z, y) : c.xWall(y, z)) - 0.014), y = c.counter != null ? Math.max(wy - 0.12, c.yd(z) + r + 0.04) : wy - 0.12, yh = y + r + 0.15;   // (on the hull lining where it hangs below the side deck)
+    B.geo(new THREE.CylinderGeometry(r, r * 0.86, 0.026, 16), col, B.at(wall(y) + 0.008, y, z, 0, 0, -Math.PI / 2), code.METAL);
+    B.rod(V(wall(y + r) + 0.012, y + r - 0.01, z), V(wall(yh) + 0.012, yh, z), 0.009, 0.011, COL.woodDark, 6, true);   // hung by its handle on a brass hook
+    B.rod(V(wall(yh) - 0.01, yh - 0.012, z), V(wall(yh) + 0.035, yh - 0.012, z), 0.005, 0.005, COL.brass, 5);
   }
   // a brass oil lamp on gimbals on the hull over the sink
   const lz = sc, ly = yt + 0.22, lx = -(xh(lz, yt + 0.25) - 0.09);
