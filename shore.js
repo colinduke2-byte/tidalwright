@@ -463,6 +463,8 @@ for (const k of ['driftwood']) KIND_OF[k] = 'log';
 const ROCK_DEFS = rockDefs();
 for (const [k, make] of Object.entries(ROCK_DEFS)) { if (k.endsWith('Lo')) continue; libAdd(k, k.startsWith('granite') ? () => wearGeo(make(), 0.55) : make, 'rock', true, ROCK_DEFS[k + 'Lo'] || null); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
+// The beach's small litter is not drawn at all past a distance where a piece is a few pixels: a set wholly beyond it costs no draw call either.
+for (const [k, d] of [['pebbles', 170], ['shell', 150], ['coconut', 190], ['seaweed', 280]]) Object.assign(LIB[k], { makeLod: () => libGeo(k).geo, farD: d, gone: true });
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
 const KIND_OVER = {}, FOOT = {};
@@ -562,7 +564,7 @@ export class Scatter {
       // performance: a big casting set casts only from the instances inside the sun's shadow box (lod.js shadowNear)
       if (e.cast && n >= 12) { const sn = shadowNear(im); group.add(sn.mesh); this.shadowSets.push(sn); }
       // performance (Phase 6): far from the focus a cheaper look-alike is drawn (lod.js lodSplit; finishIsland re-packs it)
-      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
+      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: e.gone ? e.farD : LOD_NEAR_D, farD: e.farD }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
     }
     this.items.clear();
   }
