@@ -1,0 +1,31 @@
+// Node test: the real fishing.js with a boat under it. A gaffed fish must end up on the deck wherever the boat is and however she lies, and a hooked fish is still drawn at its place after the origin has moved.
+//   node --max-old-space-size=1800 --import ./tests/zone/on-index.mjs tests/fishing/gaff-node.mjs
+import { register } from 'node:module';
+register('../ship/hooks.mjs', import.meta.url);
+const ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' || k === 'createImageData' ? (a, b, c, d) => ({ data: new Uint8ClampedArray(4 * (c ?? a) * (d ?? b)) }) : k === 'measureText' ? () => ({ width: 10 }) : () => {}, set: (t, k, v) => { t[k] = v; return true; } });
+const mk = () => ({ style: { setProperty() {} }, className: '', textContent: '', innerHTML: '', dataset: {}, width: 1, height: 1, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, addEventListener() {}, append() {}, prepend() {}, appendChild() {}, insertBefore() {}, removeChild() {}, remove() {}, querySelector: () => mk(), querySelectorAll: () => [], getContext: () => ctx2d, getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }) });
+globalThis.document = { createElement: mk, createElementNS: mk, head: mk(), body: mk(), documentElement: mk(), getElementById: () => null, querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, removeEventListener() {} };
+globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {}; globalThis.innerWidth = 900; globalThis.innerHeight = 600; globalThis.requestAnimationFrame = () => 1; globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+if (!globalThis.localStorage) { const m = new Map(); globalThis.localStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
+const THREE = await import('three'), { createFishing } = await import('../../fishing.js'), { createGameState } = await import('../../state.js'), { RIG } = await import('../../ship.js'), { SLOOP_DECK } = await import('../../crew.js'), O = await import('../../origin.js'), { createAvoid } = await import('../../avoid.js');
+let fails = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? '  ' + i : '')); if (!c) fails++; };
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1.5, 0.1, 500), caught = [];
+const group = new THREE.Group(), boat = { group, position: group.position, heading: 0.6, speed: 0, deck: { ...SLOOP_DECK, rail: RIG[0].deck.rail } }; scene.add(group);
+const F = createFishing({ scene, camera, boat, state: createGameState(), log: { add: (e) => { caught.push(e); return 'hold'; } }, ocean: { heightAt: () => 0, waveHeight: () => 0 }, world: { groundAt: () => -20 }, life: { fishNear: () => [], eat() {}, scare() {} } });
+const avoid = createAvoid({ scene, camera, world: { groundAt: () => -20 }, ocean: { heightAt: () => 0, waveHeight: () => 0, crestMax: () => 0.5 }, boat, player: { position: new THREE.Vector3(0, 50, 0), mode: 'crew' }, yard: null });   // the pass that steers wild animals round her hull runs after the fishing, as in the game
+const d = F.debug; d.safeHands = true; let t = 0;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const ctx = { mode: 'crew', tool: 'rod', get origin() { return boat.group.localToWorld(V(0.96, 2, -1.6)); }, get facing() { return boat.heading + Math.PI / 2; }, boat, held: false, press: false, pressed: new Set() };
+const pose = (x, z, h) => { group.position.set(x, 0.1, z); boat.heading = h; group.rotation.set(0.03, h, 0.05, 'YXZ'); group.updateMatrixWorld(true); };
+const step = (s) => { for (let q = 0; q < s; q += 1 / 30) { t += 1 / 30; F.update(1 / 30, t, { origin: ctx.origin, facing: ctx.facing, boat, mode: 'crew', tool: 'rod', enabled: true, held: false, press: false, pressed: ctx.pressed }); camera.position.copy(group.position).add(V(5, 5, 5)); avoid.update(1 / 30, t); } };
+const drawn = () => { let r = null; scene.traverse((o) => { if (o.isInstancedMesh && o.visible && o.geometry.getAttribute('aSwim')) { o.updateMatrixWorld(true); const M = new THREE.Matrix4(); o.getMatrixAt(0, M); r = V().setFromMatrixPosition(M.premultiply(o.matrixWorld)); } }); return r; };
+for (const [x, z, h] of [[0, 0, 0], [900, -900, 0.6], [-300, 200, 2.5]]) {
+  pose(x, z, h); step(0.2); d.forceSpecies = 'tuna'; d.force('gaff', undefined, { yaw: h + Math.PI / 2 }); step(1); const w = group.worldToLocal(drawn()); d.gaffNow(); caught.length = 0;
+  let top = -9, out = 0; for (let i = 0; i < 40; i++) { step(0.08); const p = drawn(); if (!p || d.rawState !== 'gaff') break; const l = group.worldToLocal(p); top = Math.max(top, l.y); if (d.gaff.phase === 'lift' && d.gaff.t > 0.3) out = Math.max(out, Math.abs(l.x)); if (d.gaff.done) break; }
+  const p = drawn(), l = p && group.worldToLocal(p); ok(`gaffed at ${x}, ${z}: up over the rail and down on the planks`, caught.length === 1 && l && Math.abs(l.x) < 0.9 && l.y > 0.5 && l.y < 1.2 && top > 1.3 && out < 2.2, `alongside ${w.x.toFixed(2)} ${w.y.toFixed(2)}, top ${top.toFixed(2)}, end ${l && l.toArray().map((v) => v.toFixed(2)).join(' ')}`);
+  step(2);
+}
+pose(5000, 0, 0.6); step(0.2); O.shift(4096, 0); pose(904, 0, 0.6); step(0.2); d.forceSpecies = 'tuna'; d.force('gaff', undefined, { yaw: 0.6 + Math.PI / 2 }); step(0.5);
+{ const p = drawn(), l = p && group.worldToLocal(p); ok('after a long passage a hooked fish is drawn where it is', l && Math.hypot(l.x, l.z) < 20, l && l.toArray().map((v) => v.toFixed(1)).join(' ')); }
+{ pose(0, 0, 0); step(0.2); d.forceSpecies = 'amberjack'; d.force('landed', undefined, { yaw: Math.PI / 2 }); let last = null, jump = 0; for (let i = 0; i < 20; i++) { step(1 / 30); const p = drawn(); if (last && i > 12) jump = Math.max(jump, p.distanceTo(last)); last = p; } const s = d.fishSeen; ok('a fish held up is in the hand, not beside it', Math.hypot(last.x - s.x, last.y - s.y, last.z - s.z) < 0.02 && jump < 0.2, `off by ${Math.hypot(last.x - s.x, last.y - s.y, last.z - s.z).toFixed(3)}, step ${jump.toFixed(2)}`); }
+console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

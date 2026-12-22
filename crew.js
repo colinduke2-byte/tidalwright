@@ -577,7 +577,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
   // The line of a remote fisher at the stern rod: from the rod tip to the float they publish (pl.a.bx, bz) while it is out.
   function rodLine(e, pl) {
-    if (!e.line) return;
+    if (!e.line || !e.rod || !e.rod.visible) return;
     const a = pl && pl.a, rs = a ? a.rs | 0 : 0, out = rs >= 3 && rs <= 8 && typeof a.bx === 'number' && typeof a.bz === 'number';
     e.line.visible = out;
     if (!out) return;
@@ -592,8 +592,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const _rail = { x: 0, y: 0, z: 0 }, _till = new THREE.Vector3();
   function showAt(e, seat, c, dt, pl) {
     const root = e.rig.root, fresh = e.seat !== seat, o = e.o;
-    if (e.rod) e.rod.visible = seat === 'rod';
-    if (e.line && seat !== 'rod') e.line.visible = false;
+    const fishes = seat === 'rod' || (seat === 'deck' && !!pl && pl.tool === 'rod' && !(c && Array.isArray(c.b)));   // anyone on deck with a rod out, not only at the stern station
+    if (fishes) rodFor(e).visible = true; else { if (e.rod) e.rod.visible = false; if (e.line) e.line.visible = false; }
     o.speed = 0; o.yawRate = 0; o.pull = 0; o.rail = null; o.level = 0.5; o.lie = null; o.chill = pl && pl.a ? num(pl.a.ch, 0, 1, 0) : 0;
     if (seat === 'haul' || seat === 'look' || seat === 'rod') {
       const K = deckBox(), tx = num(c && c.x, -K.x, K.x, 0), tz = num(c && c.z, K.z0, K.z1, 0), tf = num(c && c.f, -7, 7, 0);
@@ -649,6 +649,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         if (e.sit > 0) { const q = e.sit * e.sit * (3 - 2 * e.sit); seatSpot(DECK, B, e.x, e.z, _seat); root.position.x += (_seat.x - e.x) * q; root.position.z += (_seat.z - e.z) * q; root.position.y += (_seat.y - root.position.y) * q; if (e.sit > 0.35) o.seat = _seat.seat; }
       } else e.rest = e.sit = 0;
     }
+    if (o.kind === 'stand' && fishes && !e.below && o.lie == null) { const a = pl.a; o.kind = 'rod'; o.rs = a ? num(a.rs, 0, 8, 0) | 0 : 0; o.rodT = a ? num(a.rt, 0, 1.2, 0) : 0; o.rodRun = a ? num(a.rf, 0, 2, 0) | 0 : 0; o.rodPower = a ? num(a.c, 0, 1, 0) : 0; }
     if ((o.kind === 'stand' && !e.below && o.lie == null) || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);
     e.drv.update(dt, clock, o);
     if (seat !== 'deck') e.below = false;
@@ -671,7 +672,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f; _trim.st = s;
         showAt(e, seat, _trim, dt);
       } else showAt(e, seat, c, dt, info.p.pl);
-      if (seat === 'rod') rodLine(e, info.p.pl);
+      if (seat === 'rod' || seat === 'deck') rodLine(e, info.p.pl);
       e.seen = syncN;
       if (seat === 'helm') remoteHelm = true;
     }

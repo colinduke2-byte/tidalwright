@@ -702,7 +702,7 @@ homeBound('cliffdive.js', cliffdive); homeBound('nestclimb.js', nests);   // (ph
 // Input
 // keys and pressed hold action tokens (the action's default code, controls-settings.js actionCodes), so a moved key reads as its
 // action everywhere: held(keys, 'forward'), pressed.has(...) through held(pressed, id). Keys that are no action (Esc, arrows) go in as they are.
-const keys = new Set(), pressed = new Set();
+const keys = new Set(), pressed = new Set(); activities.keys = keys;
 const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, state, post, net, menu, renderer, keys, pressed, photo, birding,   // F2 or the pause menu: the paused free camera (photomode.js)
   subjects: () => [{ x: boat.position.x, y: boat.position.y + 1.5, z: boat.position.z, r: ((BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).loa || 8) * 0.5 }, { x: player.position.x, y: player.position.y + 0.9, z: player.position.z, r: 0.9 }],
   canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });

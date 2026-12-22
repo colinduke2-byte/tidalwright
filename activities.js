@@ -22,6 +22,10 @@ import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skil
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
 import { potPlace } from './one-save.js';
+import { HAUL, newHaul, stepHaul, railAt } from './pothaul.js';   // hauling a pot by hand
+import { sfx } from './sfx.js';
+import { rumble } from './rumble.js';
+import { held } from './controls-settings.js';
 import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
 
 const TAU = Math.PI * 2;
@@ -439,10 +443,11 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const local = (x, z) => { const h = boat.heading, c = Math.cos(h), s = Math.sin(h), dx = x - boat.position.x, dz = z - boat.position.z; return { x: dx * c - dz * s, z: dx * s + dz * c }; };
   const world2 = (lx, lz) => { const h = boat.heading, c = Math.cos(h), s = Math.sin(h); return { x: boat.position.x + lx * c + lz * s, z: boat.position.z - lx * s + lz * c }; };
   /** Standing on deck, clear of the helm seat: where pots go over the side. */
+  const SLOOP_RAIL = [[-3.05, 0.87, 1.2], [3.05, 0.4, 1.4]], _rail = { x: 0, y: 0 };   // (without a view to ask)
   const onDeckStation = () => {
     if (!boat || !player || player.mode !== 'crew' || player.indoors) return null;
     const l = local(player.position.x, player.position.z);
-    if (l.z < 0.6 || l.z > 2.6 || Math.abs(l.x) > 1.9) return null;
+    if (l.z < 0.6 || l.z > 2.6 || Math.abs(l.x) > Math.max(1.9, railAt(view && view.railRows ? view.railRows() : SLOOP_RAIL, l.z, _rail).x)) return null;   // (out to her rail on a wide deck)
     return l;
   };
 
@@ -510,12 +515,40 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.onNear = (f) => nearFns.push(f);
   api.prompt = (text) => { if (!player.prompt) player.prompt = text; };
 
+  // hauling by hand: E pulls the line in, held or pressed again and again; the pot hangs on the line while you rest (pothaul.js). The catch
+  // is counted when the pot stands on deck. Walking off, or sailing out of reach, lets it go down again.
+  let hauling = null; const _here = { side: { x: 0, z: 0 }, rail: { x: 0, y: 0, z: 0 }, deck: { x: 0, y: 0, z: 0 } };
+  const pullSound = (f, k) => { try { sfx[f](k); } catch (e) { /* sound is a nicety */ } };
+  const inHand = (p) => { const e = view && view.potPlace && view.potPlace(p.id); if (e && player.fishing && player.fishing.wet) player.fishing.wet(e.x, e.y, e.z, 10); };
+  api.hauling = () => (hauling ? { id: hauling.pot.id, u: hauling.h.u, done: hauling.h.done } : null);
+  function endHaul() { if (!hauling) return; if (view && view.potHeld) view.potHeld(hauling.pot.id, null); hauling = null; }
+  function haulPlace(l) {   // the rail beside you, and where the pot is set down inside it
+    const rows = view && view.railRows ? view.railRows() : SLOOP_RAIL, s = hauling.side; railAt(rows, l.z, _rail);
+    const y = boat.position.y, r = world2(s * _rail.x, l.z), d = world2(s * Math.max(0, _rail.x - 0.5), l.z + 0.55), o = world2(s * (_rail.x + 1), l.z);
+    _here.rail.x = r.x; _here.rail.z = r.z; _here.rail.y = y + _rail.y; _here.side.x = o.x - r.x; _here.side.z = o.z - r.z;
+    _here.deck.x = d.x; _here.deck.z = d.z; _here.deck.y = Math.min(_here.rail.y, player.position.y) + 0.02; return _here;
+  }
+  updaters.push((dt) => {
+    const H = hauling; if (!H) return;
+    const l = onDeckStation(), p = H.pot, d = l ? hyp(p.x - boat.position.x, p.z - boat.position.z) : 1e9;
+    if (!l || !G().pots.includes(p) || d > potReach() + 6) { if (H.h.off && l) pullSound('plop', 0.5); endHaul(); return; }
+    H.tap = Math.max(0, H.tap - dt); const pull = H.tap > 0 || held(api.keys, 'interact'), ev = stepHaul(H.h, pull, dt), at = haulPlace(l);
+    if (pull) { const o = local(at.rail.x, at.rail.z); player.using = { x: o.x, z: o.z, act: 'haul', t: 0.3 }; }
+    if (view && view.potHeld) view.potHeld(p.id, H.h, at);
+    if (ev === 'heave') pullSound('creak', 0.12 + 0.2 * (1 - H.h.u)); else if (ev === 'off') { pullSound('creak', 0.7); rumble('pull'); } else if (ev === 'surface') { pullSound('plop', 0.9); inHand(p); rumble('pull'); }
+    else if (ev === 'in') {
+      pullSound('step', 'wood'); if (view && view.potDone) view.potDone(p.id); hauling = null;
+      const r = api.haulPot(p.id); say(r.ok ? potText(r) : r.reason);
+    }
+  });
   const potReach = () => (boat && boat.potReach ? boat.potReach() : TUNE.potReach);   // parts2.js: a pot hauler reaches further
   api.onInteract(() => {
     const l = onDeckStation(); if (!l) return false;
     const near = nearestPot(boat.position.x, boat.position.z, potReach() + 3);
     if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) {
-      const r = api.haulPot(near.id); say(r.ok ? potText(r) : r.reason); return true;
+      if (!near.catch && !potReady(near, state.g)) { const r = api.haulPot(near.id); say(r.reason); return true; }   // (it says how long it needs)
+      if (!hauling || hauling.pot !== near) { endHaul(); hauling = { pot: near, h: newHaul(near.depth, potReach()), side: local(near.x, near.z).x >= 0 ? 1 : -1, tap: 0 }; }
+      hauling.tap = Math.max(hauling.tap, HAUL.tap); return true;
     }
     const pp = api.peerPot && api.peerPot(boat.position.x, boat.position.z, potReach() + 1.5); if (pp) { pp.use(); return true; }   // co-op: a friend's pot (coophome.js)
     if (api.potsAvailable() <= 0) return false;                 // nothing to set: E does what it did (over the side)
@@ -872,6 +905,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     for (const f of updaters) f(dt, t, focus);
   };
   api.status = () => { const a = G(); return { pots: a.pots.map((p) => ({ id: p.id, x: p.x, z: p.z, depth: p.depth, zone: p.zone, ready: potReady(p, state.g) })), potsOwned: a.potsOwned, stats: { ...a.stats } }; };
+  api.keys = null;   // index.html: the held keys, for hauling a pot
   api.reload = reload;
   state.on('load', reload);
   hook();

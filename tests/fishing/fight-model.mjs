@@ -35,6 +35,7 @@ function fight(sp, o = {}) {
       else if (f.inCover) want = false;
       else if (f.phase === 'run' && f.act === 'cover') want = 0.55 + 0.75 * pull < 0.98 && f.T < 0.9;
       else if (run) want = false;
+      else if (f.sulk > 0) want = t % 1.7 > 0.6;   // down and sulking: eases off and heaves again
       else want = f.T < 0.7;
     }
     q.push([t + (o.react ?? 0.2), want]); while (q.length && q[0][0] <= t) held = q.shift()[1];

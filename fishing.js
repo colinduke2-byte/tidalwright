@@ -39,7 +39,11 @@ import { createNets, NET_TUNE } from './nets.js';
 import { isAction, held as heldKey, kbd, hintKey, getDevice } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 import { atHome } from './regiongate.js';
-import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
+import { layFish, liftAt, liftSecs } from './landing.js';   // a big fish comes over the rail of whichever hull this is
+import { deckY, SLOOP_DECK } from './crew.js';
+import { RIG } from './ship.js';
+import { rumble } from './rumble.js';
+import { onShift, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
 const ROD_L = 2.25, BUTT = 0.42, BLANK0 = 0.24, RAD = 7, FREE_N = 40, WATER_N = 8, GUIDE_N = 6, ARC_N = 16;
@@ -450,13 +454,15 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     return f;
   }
   let fishPhase = 0;
+  const seen = { id: '', cm: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
   function placeFish(f, sp, len, x, y, z, yaw, pitch, roll, amp, dt, freqMul, show = 1) {
     fishPhase += dt * 6.2832 * (sp.swim?.freq ?? 3) * freqMul;
     _e.set(-pitch, yaw, roll, 'YXZ'); _q.setFromEuler(_e);
     _m.compose(_p.set(x, y, z), _q, _s.setScalar((len / sp.length) * (sp.show ?? 1) * show));
     f.mesh.setMatrixAt(0, _m); f.mesh.instanceMatrix.needsUpdate = true;
     f.swim.array[0] = fishPhase; f.swim.array[1] = amp; f.swim.needsUpdate = true;
-    f.mesh.visible = true;
+    f.mesh.visible = true; f.mesh.userData.held = (state === 'gaff' && gf.phase !== 'wait' && gf.phase !== 'leader') || state === 'landed';   // in hand or on deck: avoid.js leaves it there
+    seen.id = sp.id; seen.cm = len * (sp.show ?? 1) * 100; seen.x = x; seen.y = y; seen.z = z; seen.yaw = yaw; seen.pitch = pitch; seen.roll = roll;   // (what a friend is shown: remote-players.js)
   }
   function hideFish() { if (fishMesh) { fishMesh.mesh.visible = false; fishMesh = null; } }
 
@@ -695,16 +701,28 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   const ldCtx = { nearBoat: false, aboard: false };
   const numb = { t: 0, slow: 1, kind: '' };        // a spiked, stung or shocked hand reels slowly for a while
   const cast = { dx: 0, dz: 0, wx: 0, wz: 0, clean: 1, dur: 1, apex: 3, drift: 0, scatter: 0, over: 0, ax: 0, az: 0 };
-  let fightLine = false, instantT = 0, coverWord = '';
+  let fightLine = false, instantT = 0, coverWord = '', thumpT = 1;
+  function setDrag(up) {
+    const was = dragSet; dragSet = clamp(Math.round((dragSet + (up ? 1 : -1) * TUNE.dragStep) * 100) / 100, TUNE.dragMin, TUNE.dragMax); dragShow = 3;
+    if (dragSet !== was) { try { sfx.drag(dragSet > was); } catch (err) { /* sound is a nicety */ } note('drag:' + dragSet.toFixed(2)); }
+  }
   window.addEventListener('wheel', (e) => {   // the drag: wheel up tightens, wheel down eases (the camera does not zoom during a fight)
     if (state !== 'fight' || box.isOpen) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    const was = dragSet; dragSet = clamp(Math.round((dragSet + (e.deltaY < 0 ? 1 : -1) * TUNE.dragStep) * 100) / 100, TUNE.dragMin, TUNE.dragMax); dragShow = 3;
-    if (dragSet !== was) { try { sfx.drag(dragSet > was); } catch (err) { /* sound is a nicety */ } note('drag:' + dragSet.toFixed(2)); }
+    e.preventDefault(); e.stopImmediatePropagation(); setDrag(e.deltaY < 0);
   }, { capture: true, passive: false });
+  {   // on a touch screen the first finger holds the reel and leans the rod; a second one, slid up or down, is the drag (the wheel's job)
+    let first = -1, second = -1, y0 = 0; const STEP = 26;   // px of slide for one step
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return; if (first < 0) { first = e.pointerId; return; }
+      if (second < 0 && state === 'fight' && !box.isOpen && e.target === document.querySelector('canvas')) { second = e.pointerId; y0 = e.clientY; e.stopImmediatePropagation(); }
+    }, true);
+    window.addEventListener('pointermove', (e) => { if (e.pointerId !== second) return; e.stopImmediatePropagation(); while (Math.abs(e.clientY - y0) >= STEP) { const up = e.clientY < y0; y0 += up ? -STEP : STEP; if (state === 'fight') setDrag(up); } }, true);
+    const end = (e) => { if (e.pointerId === second) { second = -1; e.stopImmediatePropagation(); } else if (e.pointerId === first) first = -1; };
+    window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true); window.addEventListener('blur', () => { first = second = -1; });
+  }
   const landed = { where: 'bag', fx: 0, fy: 0, fz: 0, released: false, photo: false, tool: 'net', hazard: '', kept: false, byNet: false, text: '', sub: '' };
   const nst = { text: '', sub: '', tone: '' };
-  const gf = { phase: 'wait', t: 0, x: 0, z: 0, side: 1, sx: 0, sy: 0, sz: 0, done: false, leader: false };
+  const gf = { phase: 'wait', t: 0, x: 0, z: 0, side: 1, sx: 0, sy: 0, sz: 0, done: false, leader: false, L: {}, dur: 0.9, free: 1, beat: 0, p: { x: 0, y: 0, z: 0 } };
   const retract = { sx: 0, sy: 0, sz: 0, dur: 0.45 };
   const dbg = { fastBite: false, tensionPin: -1, pinCharge: false, lastEnd: '', events: [], forceSpecies: null };
   let lastCtx = null, aboard = false, boatSpeed = 0;
@@ -712,10 +730,12 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   function say(s, secs = 2.4, tone = '', sub = '') { msg = s; msgT = secs; msgTone = tone; msgSub = sub; }
   function setState(s) {
     const was = state; state = s; st = 0; api.active = s !== 'idle';
-    if (s !== was) { try { if (s === 'flight') sfx.cast(power); else if (s === 'bite') { if (bite.bp.sweet[0] > 0.12) sfx.nibble(); else sfx.bite(); } else if (s === 'fight' && was !== 'gaff') sfx.hook(hook.q); } catch (e) { /* sound is a nicety */ } }
+    if (s !== was) { if (s === 'bite') rumble(bite.bp.sweet[0] > 0.12 ? 'nibble' : 'take'); else if (s === 'fight' && was !== 'gaff') rumble('hook', 0.4 + 0.6 * hook.q); try { if (s === 'flight') sfx.cast(power); else if (s === 'bite') { if (bite.bp.sweet[0] > 0.12) sfx.nibble(); else sfx.bite(); } else if (s === 'fight' && was !== 'gaff') sfx.hook(hook.q); } catch (e) { /* sound is a nicety */ } }
   }
   function surfaceY(x, z, t) { return ocean.heightAt(x, z, t); }
   function note(ev) { dbg.events.push(ev); if (dbg.events.length > 40) dbg.events.shift(); game?.emit?.('fishing-note', ev); }   // achievements.js
+  /** A pot, a net or a fish coming out of the water: drops and a ring where it breaks the surface. */
+  api.wet = (x, y, z, n = 8) => { splash(x, y, z, n, 1.2); spawnRing(x, z, 1.3, 0.8); };
   const boatRef = () => boat ?? lastCtx?.boat ?? null;
 
   function hideLures() { bobber.visible = false; looks.hideAll(); lureOut = false; }
@@ -944,7 +964,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       else if (ev === 'run' && first) say('It runs', 2.4, '', line);
       if (ev !== 'jump') { bendVY -= 2.2 * (0.4 + F.k); try { sfx.creak(0.4 + 0.6 * F.k); } catch (e) { /* sound is a nicety */ } }
     }
-    else if (ev === 'incover') say(`It is in the ${coverWord}`, 3.4, 'warn', 'Give it slack and wait for it to swim out. Hauling saws the line on the rock.');
+    else if (ev === 'incover') say(`It is in the ${coverWord}`, 3.4, 'warn', env.cover === 'kelp' ? '' : 'Give it slack and wait for it to swim out. Hauling saws the line on the rock.');   // (weed does not saw: a steady heave clears it)
     else if (ev === 'turned') say('You turned it', 2, 'good', `Reel it away from the ${coverWord}.`);
     else if (ev === 'free') say('It is out', 2, 'good', `Reel it away from the ${coverWord}.`);
     else if (ev === 'circle') say('It is circling under you', 3, '', 'Gain line as it swings toward you; hold on as it swings away.');
@@ -976,7 +996,12 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     // leaning on it: the blank creaks as the side pressure bites, and the line grates along the hull
     sideCreak -= dt;
     if (sideCreak <= 0 && ((held && F.opp > 0.6 && F.T > 0.5) || (env.chafe > 0 && F.T > 0.3))) { sideCreak = env.chafe > 0 ? 0.55 : 1.6; if (env.chafe > 0) bendVY -= 1.6; try { sfx.creak(env.chafe > 0 ? 0.9 : 0.25 + 0.4 * F.k); } catch (e) { /* sound is a nicety */ } }
-    if (ev === 'shake') { shakeT = 0.5; bendVY -= 2.5 * (0.4 + F.k); }
+    if (ev === 'shake') { shakeT = 0.5; bendVY -= 2.5 * (0.4 + F.k); rumble('shake', 0.4 + 0.6 * F.k); }
+    if (ev === 'run' || ev === 'sound' || ev === 'cover' || ev === 'surge') rumble('run', 0.5 + 0.5 * F.k);
+    // down and sulking: the rod is hauled over and stays there, with a slow heavy thump of the tail; when it is moved the tip springs up
+    if (ev === 'sulk') { bendVY -= 4 * F.k; thumpT = 0.8; try { sfx.creak(0.6 + 0.4 * F.k); } catch (e) { /* sound is a nicety */ } }
+    else if (ev === 'lifted') { bendVY += 5 * F.k; rumble('lift'); try { sfx.creak(0.45); } catch (e) { /* sound is a nicety */ } }
+    else if (F.sulk > 0 && (thumpT -= dt) <= 0) { thumpT = 1.1 + 0.7 * Math.random(); bendVY -= 2.4 * F.k; rumble('shake', 0.6 * F.k); }
     shakeT = Math.max(0, shakeT - dt);
     const ox = ctx.origin.x, oz = ctx.origin.z, inv = 0.6 / Math.max(F.d, 0.6);
     // the line meets the water just in front of the fish; in a leap it runs to the fish's mouth in the air
@@ -994,7 +1019,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     if (tired && Math.random() < dt * 0.8) spawnRing(F.x, F.z, 0.9, 0.9);
     if (ev === 'tell' || ev === 'notyet') { spawnRing(F.x, F.z, 2.2 + F.k, 0.8); splash(F.x, sy, F.z, 8 + Math.round(10 * F.k), 2 + F.k); }
     if (ev === 'snap') {
-      const lost = loseLure();
+      const lost = loseLure(); rumble('snap');
       try { sfx.lineSnap(); } catch (e) { /* sound is a nicety */ }
       splash(F.x, sy, F.z, 14, 2.5); startRetract('The line snapped', 3.2, 'warn', (F.spool ? 'It took all the line. Slow the boat and let it tire.' : dragSet > 0.9 ? 'The drag was too tight to slip. Ease it with the mouse wheel.' : 'Let go of the button while the fish runs.') + lost); dbg.lastEnd = 'snap'; return;
     }
@@ -1087,15 +1112,16 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   }
 
   // ------------------------------------------------------------------ gaffing a big fish beside the boat
+  const aboardAt = (B, x, y, z, out) => out.set(x, y, z).applyQuaternion(B.group.quaternion).add(B.group.position), deckRails = (B) => (B.deck && B.deck.rail) || RIG[0].deck.rail;
   function gaffSpot(out, B) {
-    const fx = Math.sin(B.heading), fz = Math.cos(B.heading), lx = fz, lz = -fx;   // forward, one beam
-    out.x = B.position.x + lx * gf.side * 2.0 - fx * 1.6; out.z = B.position.z + lz * gf.side * 2.0 - fz * 1.6;
-    return out;
+    return aboardAt(B, gf.L.sx, 0, gf.L.sz, out);   // beside her, outside the rail (landing.js), whatever her beam
   }
   function beginGaff(ctx, t) {
     const B = boatRef();
     const fx = Math.sin(B.heading), fz = Math.cos(B.heading);
     gf.side = ((F.x - B.position.x) * fz - (F.z - B.position.z) * fx) >= 0 ? 1 : -1;
+    const D = B.deck || SLOOP_DECK, o = _v.copy(ctx.origin).sub(B.group.position).applyQuaternion(_q.copy(B.group.quaternion).invert());
+    layFish(D, deckRails(B), gf.side, o, fish.len, deckY, null, gf.L); gf.free = Math.max(0, gf.L.ry); gf.dur = liftSecs(F.k, gf.free); gf.beat = 0;
     gf.phase = 'wait'; gf.t = 0; gf.x = F.x; gf.z = F.z; gf.done = false; gf.leader = false;
     setState('gaff'); hideLures(); arrow.visible = false;
     say('', 0); note('gaff');
@@ -1114,7 +1140,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       loadMag = 0.6; reelRate = 0;
       if (fKey && Ld.tool === 'leader') { gf.phase = 'leader'; gf.t = 0; gf.leader = true; note('leadered'); }
       else if (yKey) { gf.phase = 'leader'; gf.t = 0; gf.leader = true; note('leadered'); note('let-go'); }   // a keeper let go at the boat
-      else if (fKey) { gf.phase = 'swing'; gf.t = 0; gf.leader = false; note('gaffed'); try { sfx.gaff(); } catch (e) { /* sound is a nicety */ } }
+      else if (fKey) { gf.phase = 'swing'; gf.t = 0; gf.leader = false; note('gaffed'); rumble('hit'); try { sfx.gaff(); } catch (e) { /* sound is a nicety */ } }
       else if (ctx.press) say(Ld.tool === 'leader' ? 'Press F to take the leader' : 'Press F to gaff it', 1.6, 'gold');
       else if (gf.t > GAFF_WINDOW) {
         // it gets its breath back and runs again
@@ -1138,13 +1164,16 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (gf.t > 3.4) reset();
       return;
     }
-    // swing: the gaff reaches out and hooks it (0.35 s), then it is heaved over the rail into the hold (0.9 s)
+    // swing: the gaff reaches out and hooks it (0.35 s), then two heaves up her side, over the rail and down on the deck (landing.js)
     if (gf.phase === 'swing' && gf.t >= 0.35) { gf.phase = 'lift'; gf.t = 0; spawnRing(gf.x, gf.z, 2.6, 1); splash(gf.x, sy, gf.z, 30, 3); gf.sx = gf.x; gf.sy = fish.y; gf.sz = gf.z; }
     if (gf.phase === 'lift') {
-      const u = Math.min(1, gf.t / 0.9), e = u * u * (3 - 2 * u);
-      fish.y = lerp(gf.sy, B.position.y + 0.9, e) + 1.6 * Math.sin(Math.PI * u);
-      gf.x = lerp(gf.sx, B.position.x - Math.sin(B.heading) * 1.2, e); gf.z = lerp(gf.sz, B.position.z - Math.cos(B.heading) * 1.2, e);
-      fish.roll = lerp(1.35, 1.5, e);
+      const u = Math.min(1, gf.t / gf.dur), P = liftAt(gf.L, sy - B.group.position.y, u, gf.p); aboardAt(B, P.x, P.y, P.z, _v4);
+      const e = Math.min(1, gf.t * 6);   // (from where it was gaffed to the start of the lift)
+      fish.y = lerp(gf.sy, _v4.y, e); gf.x = lerp(gf.sx, _v4.x, e); gf.z = lerp(gf.sz, _v4.z, e);
+      fish.roll = lerp(1.35, 1.5, u);
+      const beat = u >= 1 ? 3 : u > 0.32 ? 2 : 1;
+      if (beat !== gf.beat) { gf.beat = beat; try { if (beat < 3) sfx.creak(0.35 + 0.5 * F.k); else { sfx.step('wood', 1); sfx.hit(0.5); } } catch (err) { /* sound is a nicety */ } rumble(beat < 3 ? 'lift' : 'hit', F.k); }
+      if (u >= 1) { const q = Math.exp(-(gf.t - gf.dur) * 1.6), w = (gf.t - gf.dur) * 13; fish.y += 0.09 * q * Math.abs(Math.sin(w)); fish.roll += 0.16 * q * Math.sin(w); }   // it beats the planks a few times and lies still
       if (Math.floor(gf.t * 8) !== Math.floor((gf.t - dt) * 8) && u < 0.7) splash(gf.x, fish.y - 0.3, gf.z, 2, 0.5);
       if (u >= 1 && !gf.done) {
         gf.done = true;
@@ -1154,7 +1183,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         dbg.lastEnd = 'gaffed:' + fish.sp.id + ':' + landed.where; note(dbg.lastEnd);
         if (landed.released) { splash(gf.x, sy, gf.z, 20, 2.6); say('No room in the hold', 3, 'warn', 'It slides back into the sea. Sell fish or buy a bigger hold.'); }
       }
-      if (gf.t > 2.2) { reset(); return; }
+      if (gf.t > gf.dur + 1.5) { reset(); return; }
     }
     F.x = gf.x; F.z = gf.z; loadMag = 0.25; reelRate = 0;
   }
@@ -1792,7 +1821,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         bite.gap -= dt;
         if (bite.gap <= 0) {
           if (bite.nibbles > 0) {
-            bite.nibbles--; tapAge = 0; bobDip = 0; twitch = bite.bp.style === 'peck' ? 0.6 : bite.bp.style === 'bill' ? 1.4 : bite.bp.style === 'mouth' || bite.bp.style === 'run' ? 0.25 : 1; sfx.nibble();
+            bite.nibbles--; tapAge = 0; bobDip = 0; rumble('nibble', bite.bp.style === 'mouth' || bite.bp.style === 'run' ? 0.4 : 1); twitch = bite.bp.style === 'peck' ? 0.6 : bite.bp.style === 'bill' ? 1.4 : bite.bp.style === 'mouth' || bite.bp.style === 'run' ? 0.25 : 1; sfx.nibble();
             const loud = bite.bp.style === 'bill' ? 1.7 : bite.bp.style === 'mouth' || bite.bp.style === 'run' ? 0 : bite.bp.style === 'peck' ? 0.6 : 1;
             if (bottom) spawnRing(bob.x, bob.z, 0.6, 0.4); else { spawnRing(bob.x, bob.z, 0.6 + 0.4 * loud, 0.6); if (loud) splash(bob.x, bob.y - 0.08, bob.z, Math.round(3 * loud), 0.9 * loud); }
             bite.gap = bite.nibbles > 0 ? (bite.bp.style === 'peck' ? rand(0.25, 0.7) : rand(0.6, 1.4)) : bite.bp.pause ?? rand(0.6, 1.2);
@@ -1979,13 +2008,19 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     } else if (state === 'gaff' && fishMesh) {
       const B = boatRef();
       const along = B ? B.heading : yaw;
-      placeFish(fishMesh, fish.sp, fish.len, F.x, fish.y, F.z, along + Math.sin(t * 2) * 0.12, gf.phase === 'lift' ? 0.3 : 0, fish.roll, gf.phase === 'wait' ? 0.35 : 0.9, dt, gf.phase === 'wait' ? 0.6 : 2.2);
+      const flat = gf.phase === 'lift' ? clamp((0.95 - gf.t / gf.dur) * 4, 0, 1) : 1;   // it comes level as it goes down, and lies along the planks
+      placeFish(fishMesh, fish.sp, fish.len, F.x, fish.y, F.z, along + Math.sin(t * 2) * 0.12 * flat, gf.phase === 'lift' ? 0.3 * flat : 0, fish.roll, gf.phase === 'wait' ? 0.35 : 0.2 + 0.7 * flat, dt, gf.phase === 'wait' ? 0.6 : 2.2);
       // the gaff from the angler's side to the fish
-      gaff.visible = gf.phase !== 'wait' && gf.phase !== 'leader' && gf.t < 1.6;
+      gaff.visible = gf.phase !== 'wait' && gf.phase !== 'leader' && (gf.phase === 'swing' || gf.t < gf.dur * 0.98);
       if (gaff.visible) {
         _v.set(handPos.x, handPos.y + 0.2, handPos.z);
         const u = gf.phase === 'swing' ? Math.min(1, gf.t / 0.35) : 1;
-        _v2.set(F.x, fish.y + 0.2 * fish.len, F.z);
+        const gs = Math.sin(along), gc = Math.cos(along), reach = clamp((_v.x - F.x) * gs + (_v.z - F.z) * gc, -0.34 * fish.len, 0.34 * fish.len);   // it takes the end nearer the angler
+        _v2.set(F.x + gs * reach, fish.y + 0.08 * fish.len, F.z + gc * reach);
+        if (B && gf.L.ry) {   // a hand well inboard: the pole leans over the rail, not through her side
+          const inv = _q.copy(B.group.quaternion).invert(), h = _v3.copy(_v).sub(B.group.position).applyQuaternion(inv), hx = h.x * gf.side, hy = h.y, hz = h.z, f = _v3.copy(_v2).sub(B.group.position).applyQuaternion(inv), fx = f.x * gf.side, fy = f.y, fz = f.z, rx = Math.abs(gf.L.rx);
+          if (fx > rx && hx < rx) { const k = (fx - rx) / (fx - hx), at = fy + (hy - fy) * k, need = gf.L.ry + 0.05; if (at < need) { const s = 0.85 / Math.max(0.3, Math.hypot(fx - rx, need - fy)), rz = fz + (hz - fz) * k; aboardAt(B, gf.side * (rx - (fx - rx) * s), need + (need - fy) * s, rz + (rz - fz) * s, _v); } }
+        }
         _v3.copy(_v2).sub(_v); const L = _v3.length() || 1;
         gaff.position.copy(_v); gaff.lookAt(_v.x + _v3.x, _v.y + _v3.y, _v.z + _v3.z);
         gaff.scale.set(1, 1, lerp(0.4, L / 1.95, u));
@@ -2074,7 +2109,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       const tired = F.stam < FIGHT.tired;
       if (F.jump >= 0) { text = held ? 'Let go! It is jumping' : 'It jumps'; tone = 'warn'; sub = 'Hold again when it is back in the water.'; }
       else if (F.spool) { text = 'Nearly out of line!'; tone = 'warn'; sub = aboard ? 'Slow the boat or turn toward the fish.' : 'Let it tire.'; }
-      else if (F.inCover) { text = `It is in the ${coverWord}`; tone = 'warn'; sub = held ? 'Let go! A tight line saws through on the rock.' : 'Slack line. Wait for it to swim out.'; }
+      else if (F.inCover) { text = `It is in the ${coverWord}`; tone = 'warn'; sub = env.cover === 'kelp' ? '' : held ? 'Let go! A tight line saws through on the rock.' : 'Slack line. Wait for it to swim out.'; }
       else if (F.phase === 'run' && F.act === 'cover') { text = held ? 'Holding it. Turn it!' : `It is making for the ${coverWord}. Hold to turn it`; tone = 'warn'; sub = held ? 'Watch the line: ease off if it goes red.' : 'If it gets in, the line is in the rocks.'; }
       else if (F.phase === 'run' && F.act === 'sound') { text = held ? 'Let go! It is sounding' : 'It is sounding. Let it go'; tone = held ? 'warn' : ''; sub = `Straight down, ${Math.round(F.dep)} m. Pump it up when it stops.`; }
       else if (F.phase === 'run') {
@@ -2178,6 +2213,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     get state() { return api.state; },
     get rawState() { return state; },
     get tension() { return F.T ?? 0; },
+    get fishSeen() { return (state === 'fight' || state === 'gaff' || state === 'landed') && fishMesh && fishMesh.mesh.visible ? seen : null; },   // the fish as it is drawn now, at its true size
+    get rodYaw() { return yaw; }, get rodPitch() { return pitch; },
     get fishRun() { return (state === 'fight' && (F.phase === 'run' || F.phase === 'tell')) || F.jump >= 0; },
     get phase() { return F.phase; },
     get jumping() { return state === 'fight' && F.jump >= 0; },
@@ -2267,7 +2304,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     for (const o of [rod, bobber, gaff, landNet, marker, cross, ...rings.map((r) => r.m), ...Object.values(lureMeshes)]) {
       if (o && o.parent === scene) { o.position.x -= dx; o.position.z -= dz; }
     }
-    for (const f of fishMeshes.values()) if (f.mesh.parent === scene) { f.mesh.position.x -= dx; f.mesh.position.z -= dz; }
+    for (const f of fishMeshes.values()) shiftInstances(f.mesh, dx, dz, 1);   // (placeFish writes the place into the instance; the mesh itself stays at zero)
+    seen.x -= dx; seen.z -= dz;
     chum.shift(dx, dz); teaser.shift(dx, dz); nets.shift(dx, dz);
   };
   api.offShift = onShift(api.shift, 'fishing');

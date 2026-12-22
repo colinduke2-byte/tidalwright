@@ -43,8 +43,8 @@ if (want('pot')) {
     tw.state.g.day += 1; tw.state.g.time = 9 / 24 * 1200; tw.advance(0.2);
     P.onNear(); out.promptReady = P.prompt;
     const before = tw.state.g.bag.length + tw.state.g.hold.length;
-    P.onInteract(0); out.msgHaul = P.message; out.after = tw.state.g.bag.concat(tw.state.g.hold).filter((f) => f.method === 'trap').map((f) => f.name);
-    out.potsAfter = A.status().pots.length; tw.advance(0.5);
+    const lie = tw.boat.position.clone(); P.onInteract(0); A.keys.add('KeyE'); for (let i = 0; i < 100 && A.status().pots.length; i++) { tw.boat.position.x = lie.x; tw.boat.position.z = lie.z; tw.boat.speed = 0; tw.advance(0.1); }   /* she lies still over it while it comes up */ A.keys.delete('KeyE'); out.msgHaul = P.message; out.after = tw.state.g.bag.concat(tw.state.g.hold).filter((f) => f.method === 'trap').map((f) => f.name);
+    out.potsAfter = A.status().pots.length; tw.advance(2.2);   /* (it stands on deck for a moment first) */
     out.meshesAfter = []; tw.scene.traverse((o) => { if (o.name === 'activity-pot') out.meshesAfter.push(o.name); });
     // the save carries the pot
     A.setPot(B.position.x + 3, B.position.z - 30); const saved = JSON.parse(JSON.stringify(tw.state.g)).activities;

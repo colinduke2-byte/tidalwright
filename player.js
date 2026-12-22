@@ -11,6 +11,7 @@
 // the boat or the dock: reach, pull up, knee over the edge), 'tumble' (knocked overboard by a wave).
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
+import { rumble } from './rumble.js';
 export { PLAIN_PROMPTS, isPlainPrompt } from './prompts.js';   // the one list of plain prompts every layer shares (Phase 14)
 import { handNetOnly } from './fight.js';
 import { makeToonMaterial } from './shared.js';
@@ -847,7 +848,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function isProtected(sp) { return sp.protect ?? (sp.id === 'whaleshark' ? PROTECTED.whaleshark : PROTECTED[sp.family] ?? null); }
   function fishMeshFor(sp) {
     let m = fishMeshes.get(sp.id);
-    if (!m) { m = buildSpeciesMesh(sp, 1); m.castShadow = false; m.visible = false; m.frustumCulled = false; scene.add(m); fishMeshes.set(sp.id, m); }
+    if (!m) { m = buildSpeciesMesh(sp, 1); m.castShadow = false; m.visible = false; m.frustumCulled = false; m.userData.noAvoid = true; scene.add(m); fishMeshes.set(sp.id, m); }   // (it is on the shaft or in the hand: avoid.js must not push it off the diver or the hull)
     if (rel.mesh === m) rel.mesh = null;
     return m;
   }
@@ -1156,7 +1157,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
           S.fishMesh = fm; S.fishScale = h.pop.scale[h.index];
           S.pos.set(h.x, h.y, h.z).addScaledVector(S.dir, -TIP + 0.25);   // the fish sits on the point
           S.shove = 0.32 * v * (S.power ?? 1) / (1.2 + 0.5 * h.weight);   // the shaft's weight carries it back: a small fish a long way, a big one hardly
-          S.state = 'hitstop'; S.t = 0; st.hitT = 1e-4;
+          S.state = 'hitstop'; S.t = 0; st.hitT = 1e-4; rumble('hit', 0.6 + 0.4 * clamp(h.weight / 10, 0, 1));
           bubbles(16, h.x, h.y, h.z, 0.35 + h.radius);
           hitFlash.position.set(h.x, h.y, h.z); hitFlash.visible = true;
           life.scare(h.x, h.y, h.z, 7, 4);
@@ -1193,7 +1194,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const gunOn = isGun();   // a gun reels the shaft back to the muzzle, where it slides into the track (see the hand state)
       if (gunOn) kit.seatFor(_hand, GD, _w, 0.45); else _w.copy(_hand);
       _v.copy(_w).sub(S.pos); const d = _v.length();
-      const step = Math.min(d, (5 + S.t * 26) * kit.haul(S) * dt);  // hauled in hand over hand: 8 m in about 0.7 s (a gun reels; a heavy fish is slow)
+      const step = Math.min(d, (5 + S.t * 26) * kit.haul(S) * (S.hit ? 1 + 0.8 * clamp((S.hit.weight - 1) / 7, 0, 1) * Math.sin(S.t * 8.5) : 1) * dt);   // (a heavy one comes in pull by pull)
+       // hauled in hand over hand: 8 m in about 0.7 s (a gun reels; a heavy fish is slow)
       if (d > 1e-4) S.pos.addScaledVector(_v, step / d);
       if (gunOn && d < 1.6) S.dir.lerp(GD, Math.min(1, dt * 10)).normalize();   // lined up with the barrel for the last bit
       else if (d > 0.6) { _u.copy(_v).divideScalar(-d); S.dir.lerp(_u, Math.min(1, dt * 6)).normalize(); }   // tail first toward the hand
