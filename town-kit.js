@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
+import { noteSmall } from './town-lod.js';   // Gullhaven's near build: which small pieces need not be drawn from afar
 
 const V3 = THREE.Vector3;
 export const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
@@ -131,6 +132,7 @@ export class Poly {
   }
   /** Box centred at (cx, cy, cz). o: rx, ry, rz turn it about its centre; skip: faces to leave out ('-y', '+y', '-z' ...). */
   box(cx, cy, cz, sx, sy, sz, col, o = {}) {
+    const p0 = this.L.pos.length;
     const hx = sx / 2, hy = sy / 2, hz = sz / 2, rot = (o.rx || o.ry || o.rz) ? new THREE.Matrix4().makeRotationFromEuler(this._e.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')) : null;
     const q = (x, y, z) => { if (!rot) return [cx + x, cy + y, cz + z]; const v = _bv.set(x, y, z).applyMatrix4(rot); return [cx + v.x, cy + v.y, cz + v.z]; };
     const sk = o.skip || '', l = o.lit, a = q(-hx, -hy, -hz), b = q(hx, -hy, -hz), c = q(hx, hy, -hz), d = q(-hx, hy, -hz), e = q(-hx, -hy, hz), f = q(hx, -hy, hz), g = q(hx, hy, hz), h = q(-hx, hy, hz);
@@ -140,6 +142,7 @@ export class Poly {
     if (!sk.includes('-y')) this.quad(e, a, b, f, col, l);
     if (!sk.includes('+z')) this.quad(f, g, h, e, col, l);
     if (!sk.includes('-z')) this.quad(a, d, c, b, col, l);
+    if (this.L.det) noteSmall(this.L, p0, sx, sy, sz);
   }
   /** Box between two points (a beam or rail) with a square section. */
   beam(a, b, t, col, th = t) {
@@ -149,12 +152,13 @@ export class Poly {
   }
   /** Lathe about the local y axis: profile = [[radius, y], ...] bottom to top. */
   lathe(cx, cy, cz, profile, sides, col, o = {}) {
-    const sx = o.sx ?? 1, sz = o.sz ?? 1, P = (r, y, a) => [cx + Math.cos(a) * r * sx, cy + y, cz + Math.sin(a) * r * sz];
+    const p0 = this.L.pos.length, sx = o.sx ?? 1, sz = o.sz ?? 1, P = (r, y, a) => [cx + Math.cos(a) * r * sx, cy + y, cz + Math.sin(a) * r * sz];
     for (let i = 0; i + 1 < profile.length; i++) for (let k = 0; k < sides; k++) {
       const a0 = k / sides * Math.PI * 2, a1 = (k + 1) / sides * Math.PI * 2, [r0, y0] = profile[i], [r1, y1] = profile[i + 1];
       if (r1 < 1e-4) this.tri(P(r0, y0, a1), P(r0, y0, a0), P(r1, y1, a0), col); else if (r0 < 1e-4) this.tri(P(r0, y0, a0), P(r1, y1, a0), P(r1, y1, a1), col);
       else this.quad(P(r0, y0, a1), P(r0, y0, a0), P(r1, y1, a0), P(r1, y1, a1), col);
     }
+    if (this.L.det) { let r = 0, lo = Infinity, hi = -Infinity; for (const q of profile) { r = Math.max(r, q[0]); lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); } noteSmall(this.L, p0, 2 * r * Math.abs(sx), hi - lo, 2 * r * Math.abs(sz)); }
   }
   cyl(cx, y0, cz, r, h, col, sides = 6, o = {}) { this.lathe(cx, y0, cz, [[r, 0], [r, h], [0, h]], sides, col, o); this.lathe(cx, y0, cz, [[0, 0], [r, 0]], sides, col, o); }
 }
