@@ -584,8 +584,8 @@ const WATER_FRAG = /* glsl */`
   }
   // The foam a hull makes (her own boat frame b, gap g from her side; Z, M as uHullZ, uHullM; st0: the half breadth of her
   // transom; st1: her half breadth 12 % aft of the stem; fc: the foam pattern here, fp the pixel's size). Returns x: solid foam, y: lace, z: all of it (for the night glow),
-  // w: how much the water right against her side is darkened.
-  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float st1, float fc, float fp) {
+  // w: how much the water right against her side is darkened. rag: large patches of the foam pattern, about -1 .. 1.
+  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float st1, float fc, float rag, float fp) {
     float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z, in0 = step(-0.05, g), go = max(g, 0.0);
     // along her side: a soft skirt of broken water, none when she lies still, thinning toward the stern
     float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02))
@@ -597,9 +597,10 @@ const WATER_FRAG = /* glsl */`
     // torn up lying between it and her. How much is by her speed for her length (a brig ghosting along makes none) and by how
     // full her bow is (st1: her half breadth an eighth of the way aft): a sharp bow slices, a bluff one shoves.
     float full = clamp(st1 / (0.055 * L), 0.6, 1.7), run = smoothstep(0.10, 0.42, V / sqrt(9.81 * L)) * full * smoothstep(-0.2, 0.3, Z.w), aftK = max(along, 0.0);
-    float ridge = go - along * 0.42, rw = 0.05 * K + 0.035 * V + 0.012 * aftK * aftK;
+    // (its line bends aft as it leaves her and wanders with the water's own patches, never a ruled V)
+    float ridge = go - along * 0.42 / (1.0 + 0.6 * aftK / L) + rag * (0.5 * K + 0.22 * aftK) * smoothstep(0.0, 1.5, aftK), rw = 0.05 * K + 0.035 * V + 0.012 * aftK * aftK;
     float bowK = exp(-ridge * ridge / rw) * exp(-aftK / (0.22 * L * (0.5 + 0.5 * run) + 0.4)) * min(run * 1.25, 1.1) * smoothstep(-0.45, 0.1, along);
-    bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
+    bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3 - 0.12 * aftK, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
     bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * smoothstep(-0.9, 0.25, along));
     float aftD = Z.x - b.z;                                                           // behind the transom
     float churnK = smoothstep(0.8, 3.5, V) * smoothstep(-1.5 * K, 0.35 * K, aftD) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
@@ -1091,13 +1092,13 @@ const WATER_FRAG = /* glsl */`
     // churned water under her stern, and spray-white water round the bow when she slams.
     float hullFoam = 0.0, hullFoamX = 0.0;
     if (hullG < 8.0 * uHullM.z + 2.0) {
-      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, twHullSt(mix(uHullZ.y, uHullZ.x, 0.12)).x, fcH, fp);
+      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, twHullSt(mix(uHullZ.y, uHullZ.x, 0.12)).x, fcH, bow, fp);
       col = mix(col, mix(cShallow, uFoam, 0.30), clamp(hf.z, 0.0, 1.0) * 0.4 * lit);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoam = hf.z;
       col *= 1.0 - hf.w;
     }
     if (hullXK >= 0 && hullXG < 8.0 * uHullXM[hullXK].z + 2.0) {   // another boat's
-      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, twHullXSt(hullXK, mix(uHullXZ[hullXK].y, uHullXZ[hullXK].x, 0.12)).x, fcH, fp);
+      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, twHullXSt(hullXK, mix(uHullXZ[hullXK].y, uHullXZ[hullXK].x, 0.12)).x, fcH, bow, fp);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoamX = hf.z * uHullXC[hullXK].w;
       col *= 1.0 - hf.w;
     }
@@ -1817,8 +1818,9 @@ const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 
 // A wake lies on the sea as a coarse strip, straight between its corners, and the sea there is finer and is lifted by her own waves:
 // wherever a wave stood higher than the strip it was hidden, cut off along a dead straight line. So its depth is drawn a little nearer
 // to the eye (its place on the screen stays the same): the water under it never hides it, a hull or a rock in front still does.
+// (Never more than 0.4 m of height: seen from above it would show through a low deck, the catamaran's between her hulls.)
 const WAKE_LAY = /* glsl */`
-      vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - min((0.5 + 0.02 * l) / l, 0.4)), 1.0); }`;
+      vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - min(min((0.5 + 0.02 * l) / l, 0.4), 0.4 / max(abs(cameraPosition.y - w.y), 0.01))), 1.0); }`;
 /** What lies ahead of her bow is no wake: she has backed off, or been put back, over it. (The strip doubled back on itself there: a pale slab across her stem.) */
 function backOver(trail, pool, x, z, lx, lz) { while (trail.length && (trail[0].x - x) * -lz + (trail[0].z - z) * lx > 0.05) pool.push(trail.shift()); }
 /** The way along a trail from (x, z), m. */
@@ -1850,7 +1852,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         // and the churn astern start as one sheet, open into holes and patches as they age, and end as loose flecks.
         vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
         ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
-        float ue = u + (ft.z - 0.5) * 0.24;                                               // ragged, not ruled, edges
+        float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
         float left = 1.0 - age, stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
