@@ -122,6 +122,15 @@ export const PERSONA = {
   jonah: { height: 1.0, build: 'slight', age: 'young', pieces: ['satchel'] },
   esther: { height: 0.94, build: 'slight', age: 'old', pieces: ['shawl', 'specs', 'cane'] },
 };
+// The shape of each face and nose (character.js face.shape, face.nose), where the look does not say. Others: from their colours.
+const FACES = {
+  morwenna: ['long', 'straight'], tam: ['square', 'broad'], jory: ['round', 'broad'], elowen: ['heart', 'long'], piran: ['square', 'straight'], demelza: ['oval', 'button'], lamp: ['long', 'hook'],
+  tegan: ['round', 'button'], loveday: ['heart', 'straight'], pasco: ['square', 'broad'], cador: ['oval', 'long'], treve: ['long', 'hook'], nance: ['round', 'button'], quayle: ['heart', 'long'],
+  hedra: ['heart', 'button'], agnes: ['round', 'straight'], bram: ['square', 'straight'], maud: ['round', 'button'], ansel: ['long', 'long'], cadan: ['oval', 'broad'], hester: ['square', 'broad'],
+  iwan: ['long', 'hook'], nell: ['oval', 'straight'], tilda: ['heart', 'button'], peter: ['round', 'broad'], rosa: ['oval', 'long'],
+  endellion: ['oval', 'button'], sennen: ['long', 'straight'], wilmet: ['heart', 'long'], beatriz: ['round', 'broad'], osei: ['square', 'broad'], dorcas: ['long', 'hook'], merrick: ['square', 'long'],
+  salome: ['oval', 'straight'], jonah: ['round', 'button'], esther: ['heart', 'hook'],
+};
 /** A look with this person's height, build and age fields added (the base look's own fields win where it sets them).
  *  base.tint: colour overrides laid over a named palette (town.js FOLK: pal 'coral' plus their own hair, shirt, ...). */
 export function lookOf(id, base = {}) {
@@ -129,7 +138,9 @@ export function lookOf(id, base = {}) {
   let look = base;
   if (base.tint) { const { tint, ...rest } = base; look = { ...rest, palette: { ...(typeof rest.palette === 'object' ? rest.palette : PALETTES[rest.palette] ?? {}), ...tint } }; }
   if (!P) return look;
-  return { build: P.build, height: P.height, age: P.age, pace: P.age === 'old' ? TUNE.slowOld : 1, ...look };
+  if (FACES[id]) look = { ...look, face: { shape: FACES[id][0], nose: FACES[id][1], ...(look.face ?? {}) } };
+  const pieces = look.pieces ?? P.pieces ?? [], ap = pieces.includes('apron');      // the apron is cloth on the body (character.js), not a board on the hips
+  return { kit: false, build: P.build, height: P.height, age: P.age, pace: P.age === 'old' ? TUNE.slowOld : 1, ...(ap ? { apron: PROP_COL.canvas } : null), ...look, pieces: ap ? pieces.filter((k) => k !== 'apron') : pieces };
 }
 
 // The oilskin a person puts on in a storm: the same look with a long oilskin coat, a sou'wester and boots.
@@ -276,6 +287,18 @@ export const ACTS = {
     P[KI.chX] = 0.2; P[KI.nkX] = 0.24 - 0.12 * up;
     P[KI.aLx] = -0.4; P[KI.aLy] = -0.6; P[KI.eL] = -1.3; P[KI.aLz] = 0.2; P[KI.gL] = 0.7;                       // the bowl in the left hand, over the lap
     P[KI.aRx] = -0.45 - 0.5 * up; P[KI.aRy] = 0.55 - 0.2 * up; P[KI.eR] = -1.35 - 0.8 * up; P[KI.aRz] = -0.2; P[KI.gR] = 0.9;
+  } },
+  // behind a stall's counter (island-stalls.js): setting the goods straight from one end to the other, and a rest with both hands on the board
+  tend: { mask: 'upper', props: [], pose(P, u, p) {
+    const a = u * 0.62 + p.seed, x = Math.sin(a), k = Math.sin(u * 2.7 + p.seed), pick = sstep(Math.sin(u * 1.35 + p.seed) * 2);
+    P[KI.chX] = 0.2; P[KI.chY] = 0.34 * x; P[KI.nkX] = 0.24; P[KI.nkY] = 0.22 * x; P[KI.chZ] = -0.04 * x;
+    P[KI.aRx] = -0.6 - 0.16 * k * (1 - pick) - 0.12 * pick; P[KI.eR] = -0.78 - 0.3 * pick; P[KI.aRz] = -0.12 - 0.14 * Math.max(0, -x); P[KI.gR] = 0.35 + 0.5 * pick;
+    P[KI.aLx] = -0.58 + 0.14 * k * pick; P[KI.eL] = -0.8 - 0.12 * k; P[KI.aLz] = 0.12 + 0.14 * Math.max(0, x); P[KI.gL] = 0.4 + 0.3 * (1 - pick);
+  } },
+  lean: { mask: 'upper', props: [], pose(P, u, p) {
+    const b = Math.sin(u * 0.5 + p.seed);
+    P[KI.chX] = 0.24; P[KI.chZ] = 0.05 * b; P[KI.nkX] = -0.1; P[KI.nkY] = 0.4 * Math.sin(u * 0.27 + p.seed); P[KI.nkZ] = -0.04 * b;
+    P[KI.aRx] = P[KI.aLx] = -0.62; P[KI.eR] = P[KI.eL] = -0.42; P[KI.aRz] = -0.3 - 0.02 * b; P[KI.aLz] = 0.3 - 0.02 * b; P[KI.gR] = P[KI.gL] = 0.25;
   } },
   wave: { mask: 'upper', props: [], pose(P, u, p) {
     const k = Math.sin(u * 8.5);
@@ -599,7 +622,7 @@ function createSystem(scene) {
     // oilskins in a storm: one restyle at a time, people out of sight first
     const wantGear = E.rain > TUNE.rainOn || E.storm > TUNE.stormGear ? true : E.rain < TUNE.rainOff && E.storm < TUNE.stormGear * 0.7 ? false : p.gearWant;
     p.gearWant = wantGear;
-    if (p.gear !== wantGear && p.rig.restyle && !p.child && now() >= restyleAt) {
+    if (p.gear !== wantGear && p.rig.restyle && !p.child && !p.sheltered && now() >= restyleAt) {
       restyleAt = now() + TUNE.restyleGap;
       try { p.rig.restyle(wantGear ? rainLook(p.look, p.id.length + (p.seed | 0)) : p.look); p.gear = wantGear; if (p.rig.parts?.creel && p.noKit) p.rig.parts.creel.scale.setScalar(1e-5); } catch (err) { p.gear = wantGear; }
     }
@@ -730,7 +753,13 @@ function createSystem(scene) {
   // pose: crew-stations.js driveCrewman sets the body at the station after the animator, and an overlay here would undo it.
   function aboard(p, dt, t, visible = true) { p.want = null; p.noShadow = true; p.noPose = true; const o = opt(0, 0, visible); o.noLantern = true; step(p, dt, t, o); }
 
-  return { add, remove, step, town, villager, settler, aboard, seat, benchSeat, readySeats, release, seatOf, people, meshes, shadows, seats,
+  /** Somebody behind a counter under a roof (island-stalls.js): the act asked for, the head turned `look` rad to whoever came up. */
+  function keeper(p, act, look, dt, t, dist, gy, visible = true) {
+    p.want = act; p.sheltered = true; p.lookY += (look - p.lookY) * Math.min(1, dt * 4.5); if (look === 0 && Math.abs(p.lookY) < 0.004) p.lookY = 0;
+    const o = opt(dist, gy, visible); o.noLantern = true; o.outdoors = false; step(p, dt, t, o);
+  }
+
+  return { add, remove, step, town, villager, settler, aboard, keeper, seat, benchSeat, readySeats, release, seatOf, people, meshes, shadows, seats,
     get stats() { let calls = shadows.visible ? 1 : 0, tris = shadows.visible ? shadows.count * 14 : 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
 }
 /** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */

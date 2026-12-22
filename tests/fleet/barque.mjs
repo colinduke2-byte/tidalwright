@@ -65,7 +65,7 @@ function to90(wind = W14) {
 
 // ── her numbers and her rows in the per-boat tables ──
 check(TIERS.slice(B + 1).every((t) => t.regionYard) && T.id === 'barque' && G.barque && !G.brig && G.tier === B && RIG.length === TIERS.length && BR === B - 1, `the four-masted barque is tier ${B}, the last in shipyard.js TIERS and ship.js RIG but for the regions' own boats (${TIERS.slice(B + 1).map((t) => t.id).join(', ')}), after the brigantine (looked up by id)`);
-check(T.price === 150000 && T.crew === 4 && T.lengthM === 55 && G.L === 55 && String(SLOTS[B]) === '8,6,8,10,8', `55 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[B].join('/')}`);
+check(T.price === 125000 && T.crew === 4 && T.lengthM === 55 && G.L === 55 && String(SLOTS[B]) === '8,6,8,10,8', `55 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[B].join('/')}`);
 check(Math.abs(T.holdK * 1000 - 20000) < 1 && TIERS.every((t, i) => i === B || t.holdK < T.holdK), `the biggest hold: ${T.holdK * 1000} kg with the best hold fitted (the next is ${Math.max(...TIERS.filter((t, i) => i !== B).map((t) => t.holdK)) * 1000} kg)`);
 check(TIERS.every((t, i) => i === B || t.price < T.price), `the dearest boat in the yard (the next is ${Math.max(...TIERS.filter((t, i) => i !== B).map((t) => t.price))})`);
 check(/\.$/.test(T.text) && !/[A-Z]{3}/.test(T.text) && T.text.length > 80 && /tow/.test(T.text) && /anchors off/.test(T.text), 'her shipyard listing is plain sentences and says she anchors off and takes a tow');

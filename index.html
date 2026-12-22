@@ -153,6 +153,7 @@ import { createTrails } from './trails.js';                              // Phas
 // ---- Phase 4 modules
 import * as terrainNS from './terrain.js';
 import { installRuinsGround, createRuins } from './ruins.js';            // M: sunken ruins and their story
+import { createOpenSea } from './opensea.js';   // what comes and goes on the open water between the islands
 import { withLandmarks, createLandmarks } from './landmarks.js';        // J: sea landmarks
 import { createAvoid } from './avoid.js';                              // animals steer round each other, boats and the sea floor
 import { touch } from './watertouch.js';
@@ -289,7 +290,7 @@ installRuinsGround(terrainNS);   // M: the Star Ring's drowned hill
 withLandmarks();                 // J: the banks under the sea landmarks
 withSeafloor();                  // L: walls, the canyon, the dune field, the lava bench
 const world = createWorld(scene, { kinds: withDiscoveries(isleKinds), shore: shoreKit });
-let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null, integ = null, caves = null, lagoons = null;
+let openSea = null, discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null, integ = null, caves = null, lagoons = null;
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
@@ -303,6 +304,7 @@ const boatWorld = Object.assign(Object.create(world), {
     const bg = discoveries && discoveries.boatGround(x, z); if (bg != null) return bg;
     const rg = ruins && ruins.boatGround(x, z); if (rg != null) return rg;
     const lg = landmarks && landmarks.boatGround(x, z); if (lg != null) return lg;
+    const og = openSea && openSea.boatGround(x, z); if (og != null) return og;
     const ig = isle && isle.boatGround(x, z); if (ig != null) return ig;
     const mg = mangroves && mangroves.boatGround(x, z); if (mg != null) return mg;
     const cg = caves && (caves.boatGround(x, z) ?? lagoons.boatGround(x, z)); if (cg != null) return cg;   // caves: rock, mouths by tide and swell, lagoon cuts
@@ -433,6 +435,7 @@ const bluewater = createBlueWater({ scene, camera, player, world, ocean, state, 
 landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat });   // J
 pelagic = createPelagic({ scene, world, ocean, camera, player, boat, state, landmarks, birds: false });   // J (the seabirds are S's)
 birds.setSources({ schools, pelagic });
+openSea = createOpenSea({ scene, world, ocean, boat, player, state, encounters, net: () => net, say: landmarks.say });
 const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
@@ -1018,6 +1021,7 @@ function step(dt) {
   else if (net.mode === 'guest') { const hf = net.hostFrame(); encounters.follow(!hf || hf.rg === net.frame().rg ? net.hostPresence()?.w?.enc : NO_ENC); }   // (4.1: not the host's while in another region)
   encounters.update(dt, t);
   touch.boat(boat, dt); touch.update(dt, t);
+  openSea.update(dt, t, focus);
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);
   birds.update(dt, t, focus, player.mode);   // after schools and pelagic: birds work the bait balls
@@ -1147,7 +1151,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { stalls, homestead, homesteadPage, surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { openSea, stalls, homestead, homesteadPage, surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, cold, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, frameBudget, frameGrant, shownMatrices, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
   feel, regionLoader, tierId: (rec) => (BOAT_TIERS[rec?.tier | 0] ?? BOAT_TIERS[0]).id, pauseHolders: () => pauseHolders(state), get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };

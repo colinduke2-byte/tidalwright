@@ -25,6 +25,7 @@
 // (root: x to its left, y up, z the way it faces; the shoulders are at y 1.33).
 import * as THREE from 'three';
 import { createAnimator } from './character.js';
+import { makeToonMaterial } from './shared.js';
 import { RIG } from './ship.js';
 
 const PI = Math.PI;
@@ -144,7 +145,7 @@ export function createStationDriver(rig, anim = null) {
     }
     // heeled and standing still: they crouch and take the rail on that side with the nearer hand (the lifelines are knee-high to
     // a sailor's shoulder, so the reach needs the knees and the back)
-    let slack = REACH_SLACK;
+    let slack = kind === 'haul' || kind === 'head' ? 0.4 : REACH_SLACK;     // the sheet is at arm's length: they stretch for it and never let go (an idle gesture took the hand to the brow, the sheet with it)
     const heeled = d.lean > 0.09 && !moving;
     if (o.rail && kind === 'stand' && heeled) {
       root.updateMatrix(); _m2.copy(root.matrix).invert();
@@ -173,12 +174,35 @@ export function createStationDriver(rig, anim = null) {
   return d;
 }
 
+// The sheet in the hands of whoever works the sails: from a block on the deck through the left fist and the right one, and its tail
+// on the planks. One small mesh (3 lengths of one cylinder, one draw call), carried by the person, so it goes where they go.
+const LINE = { r: 0.011, block: [0.02, 0.03, 0.66], tail: [-0.24, 0.015, 0.3] };
+let lineGeo = null, lineMat = null;
+const _up = new THREE.Vector3(0, 1, 0), _ls = new THREE.Vector3(), _lq = new THREE.Quaternion(), _lm = new THREE.Matrix4(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _d = new THREE.Vector3();
+function sheetLine(d, rig, on) {
+  if (!on) { if (d.line) d.line.visible = false; return; }
+  if (!d.line) {
+    lineGeo ??= new THREE.CylinderGeometry(LINE.r, LINE.r, 1, 5, 1, true).translate(0, 0.5, 0);
+    lineMat ??= makeToonMaterial({ color: '#d2bf8a', key: 'crew-sheet' });
+    d.line = new THREE.InstancedMesh(lineGeo, lineMat, 3); d.line.name = 'crew-sheet'; d.line.castShadow = d.line.receiveShadow = false; d.line.frustumCulled = false;
+    d.line.instanceMatrix.setUsage(THREE.DynamicDrawUsage); rig.root.add(d.line);
+  }
+  d.line.visible = true;
+  rig.root.updateWorldMatrix(false, true); _lm.copy(rig.root.matrixWorld).invert();      // the fists as they are now, in the person's space
+  _p1.setFromMatrixPosition(rig.handL.matrixWorld).applyMatrix4(_lm); _p2.setFromMatrixPosition(rig.hand.matrixWorld).applyMatrix4(_lm);
+  _p0.fromArray(LINE.block); _p3.fromArray(LINE.tail);
+  seg(d.line, 0, _p0, _p1); seg(d.line, 1, _p1, _p2); seg(d.line, 2, _p2, _p3);
+  d.line.instanceMatrix.needsUpdate = true;
+}
+function seg(im, i, a, b) { const l = Math.max(1e-4, _d.subVectors(b, a).length()); im.setMatrixAt(i, _lm.compose(a, _lq.setFromUnitVectors(_up, _d.divideScalar(l)), _ls.set(1, l, 1))); }
+
 // The rescued crew (villagers.js updateAboard): `pr` is { rig, anim, S }. One call per frame, after the person is placed.
 export function driveCrewman(pr, dt, t, station, o = {}) {
   let d = pr.drv;
   if (!d) d = pr.drv = createStationDriver(pr.rig, pr.anim);
   const kind = station === 'look' ? 'look' : station === 'sails' ? 'haul' : station === 'helm' ? 'helmstand' : 'stand';
   d.update(dt, t, { kind, speed: 0, yawRate: 0, pull: station === 'sails' ? (o.pull ?? 0.3) : 0, rail: o.rail || null, level: 0.5 });
+  sheetLine(d, pr.rig, kind === 'haul' && d.wL > 0.9 && d.wR > 0.9);
   return d;
 }
 

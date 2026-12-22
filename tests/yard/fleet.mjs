@@ -97,7 +97,7 @@ const r = await h.ev(async () => {
   o.none = { tier: rec().tier, owned: [...rec().owned], parts: Object.keys(rec().up).length + rec().store.length };
   return o;
 });
-ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2 | 5/3/4/4/5 | 3/3/2/1/1 | 4/3/4/4/5 | 6/5/6/6/6 | 8/6/8/10/8', r.table);   // (the last five: the expedition ketch, the racing yacht, the junk-rigged trader, the brigantine, the barque)
+ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2 | 5/3/4/4/5 | 3/3/2/1/1 | 4/3/4/4/5 | 6/5/6/6/6 | 8/6/8/10/8 | 2/0/1/0/1 | 2/0/1/0/2', r.table);   // (the last five: the expedition ketch, the racing yacht, the junk-rigged trader, the brigantine, the barque)
 ok('the small boats are offered only the parts made for them', r.small.crane && /too small/.test(r.small.crane) && r.small.bunk && /too small|no cabin/.test(r.small.bunk) && r.small.rods === '' && r.small.skiffSonar === '', r.small);
 ok('a save with a part the small boat cannot carry puts it in storage', r.small.moved, r.small);
 ok('all 25 upgrades map to a slot kind (15, parts2.js\'s six and its four voyage parts)', r.mapped && r.nKeys === 25, r.perKind);
@@ -143,7 +143,7 @@ const pt = await h.ev(async () => {
   o.merged = JSON.stringify(yard.record.paid); const m2 = state.g.money; o.free = yard.setLook('flag', 1); o.freeCost = m2 - state.g.money;
   return o;
 });
-ok('the three-master costs 38,000', pt.price === 38000, pt.price);
+ok('the three-master costs 34,000', pt.price === 34000, pt.price);
 ok('a colour bought once is free on every boat', pt.first.ok && pt.cost1 === 200 && pt.second.ok && pt.cost2 === 0 && pt.cutterHull === 2 && pt.sloopStill === 2, pt);
 ok('paid colours are one fleet-wide set', pt.shared === '{"hull":[2]}' && !pt.perBoat, pt.shared);
 ok('a save with colours paid per boat merges them into one set', pt.merged === '{"hull":[2,3],"flag":[1],"sail":[4]}' && pt.free.ok && pt.freeCost === 0, pt.merged);
