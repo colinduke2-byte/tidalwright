@@ -362,13 +362,14 @@ export function specOf(y, cloth = 0) {
 
 // ───────────────────────────── Handling ─────────────────────────────
 const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, wakeW: 1, wakeL: 1, anchorK: 1, twin: 0, punch: 1, twinProfile: null, reefArea: null, reefRate: 1,
-  b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, spar: 0 };
+  cz: 0, b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, spar: 0 };
 const PROBES0 = [3.5, 0, -3.1];
 /** Set boat.tune for a tier and its upgrades. The sloop with no upgrades gets exactly ocean.js's own numbers back. */
 export function applyTune(boat, tier, up = {}) {
   const T = boat.tune; if (!T) return;
   const G = RIG[tier], D = TIERS[tier].tune;
   Object.assign(T, TUNE0, D, heelTune(TIERS[tier].id)); T.tier = tier;
+  T.cz = tier ? G.cz || 0 : 0;   // (ocean.js: she pitches about her middle)
   const raw = up; up = effUp(up);   // rare parts count as a level for sale here, and rareTune adds their own difference at the end   // (rowing.js reads the tier: wear and upgrades scale T.hull, so the hull number alone cannot name her)
   if (G.small) {   // a short hull: her bow wave, and where she touches the bottom, from her own length
     const len = G.bow + 3.3;
@@ -604,7 +605,6 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       else { rud0 = input.rudder; input.rudder = pilot.steer ? pilot.steer(boat, pilot) : clamp(2.6 * (pilot.compass ? wrapPi(pilot.hdg - boat.heading) : wrapPi(boat.twa - pilot.twa)) - 1.4 * boat.yawRate, -1, 1); }   // pilot.steer: travel.js (the same rule, and the vane hangs slack in no wind)
     }
     const h0 = boat.heading, cz = S.tier ? RIG[S.tier].cz : 0;
-    boat.pitchZ = cz || 0;   // a long hull pitches about her middle, not about the helm (ocean.js)
     baseUpdate(dt, t, input);
     if (trim0 !== null) input.trim = trim0;
     if (rud0 !== null) input.rudder = rud0;

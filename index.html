@@ -244,7 +244,7 @@ import { installRepair } from './home-perks.js';                          // hom
 import { TRAVEL } from './travel.js';
 import { getRoster } from './roster.js';
 import { createParts2 } from './parts2.js';   // wave 2: six more boat parts (fighting chair, pot hauler, storm sails, chart table, bait tank, water casks)
-import { createIntegration } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
+import { createIntegration, createQuayGround } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
 import { createSkills } from './skills.js';                              // char: skills that grow with practice
 import { createCharLooks } from './char-ui.js';                          // char: your sailor's look and clothes
 import { installFreshness, createCooking } from './cooking.js';         // cook: recipes and buffs, freshness, markets, orders, the catch register
@@ -289,9 +289,10 @@ let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = n
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
+const regionQuay = createQuayGround(world, here);
 const boatWorld = Object.assign(Object.create(world), {
   groundAt(x, z) {
-    if (!atHome()) return world.groundAt(x, z);   // Phase 11 (2.2): the home sea's docks and rocks below are all home content
+    if (!atHome()) { return regionQuay(x, z) ?? world.groundAt(x, z); }   // Phase 11 (2.2): the home sea's docks and rocks below are all home content (but its own quays are solid: integrate.js)
     if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
     const bg = discoveries && discoveries.boatGround(x, z); if (bg != null) return bg;
     const rg = ruins && ruins.boatGround(x, z); if (rg != null) return rg;
@@ -437,9 +438,9 @@ lagoons = createLagoons({ scene, world, state, player, boat, yard, ui: isle.ui, 
 missions = createMissions({ state, world, boat, player, net, journal, sharedW });   // V: before the lighthouse
 createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, missions, starnav: getStarNav(), uiOpen: panelOpen });   // night voyage offered on the boards
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
-const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
+const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, ocean, quayAt: (x, z) => (atHome() ? [town, integ, home].some((o) => o && o.boatGround(x, z) != null) || (Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) : regionQuay(x, z) != null), uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
 const feel = createFeel({ state, cam, damage, player, boat });   // feel.js: reads damage, the purse and the toasts; plays a sound or nudges the view
-damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
+damage.addSolidSource(() => (atHome() ? town.moored : null)); damage.addSolidSource(() => (atHome() && regatta ? regatta.solid : null));   // (the traders are in ocean.hulls)
 town.install();
 const barks = createBarks({ state, weather, town, player, camera, uiOpen: () => panelOpen() });   // Phase 7 town: speech lines over the townsfolk
 home = createHome({ scene, world, state, player, camera, net, sharedW, market, clock: { get t() { return clock.t; } } });   // home: claim Driftwood Key and build on it
@@ -463,7 +464,7 @@ const cliffdive = createCliffDive({ scene, state, player, ocean, world, weather,
 const nests = createNestClimb({ scene, state, player, world, birding, wildlife, camera });   // nights: E at a nest's path; birding.js judges its pictures
 const glow = createGlowBays({ scene, state, player, boat, ocean, world, weather, rowing, remote, journal, camera, renderer, getFishing: () => fishing });   // glow: Oar bay and Sand bowl (anchoring only at their mooring rings)
 const shipsBoat = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });
-const tow = createTow({ scene, state, boat, player, world, yard, docking, net });   // O at a ship's helm calls the harbour tow (tow.js)   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
+const tow = createTow({ scene, state, boat, player, world, yard, docking, net, ocean });   // O at a ship's helm calls the harbour tow (tow.js)   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal, inv });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.

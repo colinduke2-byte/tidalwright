@@ -844,6 +844,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const mgeo = Kit.boatGeo(kind, Kit.lin(col), seed, { whole: true }), m = new THREE.Mesh(mgeo, solid2Plain()); m.name = 'town-boat'; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
         m.position.set(w.x, 0, w.z); grp.add(m); taken.push(w);
         boats.push({ m, x: w.x, z: w.z, yaw0: hdg + (hashN(k, 5) - 0.5) * 0.5, ph: k * 2.3, len: kind === 'crabber' ? 6.2 : kind === 'gig' ? 5.2 : 3.5 });
+        { const q = boats[boats.length - 1], hl = q.len / 2, b = q.len * 0.17; q.id = 'moored-' + k; q.name = ''; q.h = q.yaw0; q.z0 = -hl; q.z1 = hl; q.half = (z) => b * (z < 0 ? 0.8 + 0.2 * (1 + z / hl) : 1 - (z / hl) ** 2); }
       }
     }
     // buoys in the channel
@@ -944,7 +945,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const hb = oc.heightAt(q.x + fx * h2, q.z + fz * h2, t), hs = oc.heightAt(q.x - fx * h2, q.z - fz * h2, t), hp = oc.heightAt(q.x + fz * 0.8, q.z - fx * 0.8, t), hq = oc.heightAt(q.x - fz * 0.8, q.z + fx * 0.8, t);
         y = (hb + hs + hp + hq) / 4 - 0.02; pitch = -Math.atan2(hb - hs, 2 * h2) * 0.9; roll = Math.atan2(hp - hq, 1.6) * 0.8;
       }
-      _be.set(pitch + Math.sin(t * 0.7 + q.ph) * 0.02, yaw, roll + Math.cos(t * 0.55 + q.ph) * 0.025, 'YXZ'); q.m.quaternion.setFromEuler(_be); q.m.position.y = y;
+      _be.set(pitch + Math.sin(t * 0.7 + q.ph) * 0.02, yaw, roll + Math.cos(t * 0.55 + q.ph) * 0.025, 'YXZ'); q.m.quaternion.setFromEuler(_be); q.m.position.y = y; q.h = yaw;
     }
   }
   function startBuild() { building = buildGen(); }
@@ -1769,6 +1770,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     get day() { return DAY; }, warm, update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
     get layout() { return L; }, get built() { return !!built; }, get parts() { return built; }, get farBuilt() { return !!far; }, get farVisible() { return !!far && far.grp.visible; }, get isOpen() { return !!open || scope.on; },
     get sails() { const TR = get('traders'); if (TR) return TR.sails; return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
+    /** The moored boats as solid hulls (hullcontact.js, by way of damage.js). */
+    get moored() { return built && built.boats ? built.boats : null; },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
     computeLayout: () => (L = computeLayout()), scopeTargets: () => (L ? scopeTargets() : []),
     get lights() { return TL; }, get farParts() { return far; },   // (tests)

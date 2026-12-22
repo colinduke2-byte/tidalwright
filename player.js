@@ -1580,6 +1580,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     position.x += velocity.x * dt; position.z += velocity.z * dt;
     if (ocean.force) { const c = ocean.force.currentAt(position.x, position.z, t, seaCur), k = dive ? Math.exp(Math.min(0, position.y - sea) * 0.9) : 1; position.x += c.x * k * dt; position.z += c.z * k * dt; }   // seaforce.js: surf and the coastal stream carry a swimmer
     collideBoat(position);
+    if (player.collideIce) player.collideIce(position, 0.4);   // bergs and floes (ice.js; only in the cold north)
     // reef rock the height field cannot hold (arch, cave, ledges, overhangs): push the diver out and let them slide
     if (dive && world.reefCollide && world.reefCollide(position, 0.45)) st.vy *= 0.5;
     // caves, tunnels and sea stacks (discoveries.js sets player.collide); also at the surface inside a sea cave

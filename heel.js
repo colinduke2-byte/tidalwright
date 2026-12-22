@@ -35,15 +35,51 @@ export const HEEL_TABLE = {
   outrigger: [0.4, 14, 0.58, 0.8, 0.7, 0, 0, 1],   // (the float to port holds her up: less lean, a little less roll)
   fjordboat: [0.58, 90, 0.8, 0.92, 0.88, 0, 0, 1],   // (an open boat: as the monohulls)
 };
+// How each boat moves in the water, apart from how far she leans (the sailing pass, 22 December 2026). The sloop's row is all ones and
+// noughts: with it ocean.js computes exactly what it did before. Speeds on flat water, turning times and the passage tables do not
+// read any of it. In order:
+//   fit      1: she rides the surface fitted under her whole waterline in every sea, not five points near her helm (a long hull)
+//   heave, pitch, roll   how quickly she answers the water, times the sloop's: a heavy ship is slow, a light boat quick
+//   calm     added to the damping of all three: a heavy hull stops moving sooner
+//   lead     how much of the water's own movement she follows at once, times the sloop's
+//   skid     how far she slides outward in a turn, m/s for each m/s of speed and rad/s of turn: her weight carries on
+//   gripe    how far a gust turns her bow to the wind, rad at 100 % more wind (a 30 % paw: a third of it); it turns back as the paw goes
+//   quarter  how far a sea twisting along her hull swings her, rad for a twist of 1
+//   surf     how readily a following sea carries her, times the sloop's
+//   broach   how hard a face that carries her too fast under too much sail swings her up toward the wind; the helm answers it
+//   dig      how hard her bows dig into the back of the next sea when she runs fast (they stop her, and she bobs up again)
+//   ama      m from her middle to a float to port (0: none): the float rides the water and steadies her
+//   way      how fast she loses her way with her sails down, times the sloop's: a ship carries hers
+const FEEL_COLS = ['fit', 'heaveK', 'pitchK', 'rollK', 'calmK', 'leadK', 'skid', 'gripe', 'quarter', 'surfK', 'broachK', 'dig', 'ama', 'wayK'];
+export const FEEL_TABLE = {
+  //          fit heave pitch  roll calm lead  skid gripe quarter surf broach dig ama way
+  sloop:     [0, 1,    1,    1,    0,    1,    0,    0,    0,    1,    0,   0,   0, 1],
+  cutter:    [0, 0.9,  0.88, 0.86, 0.1,  0.9,  0.03, 0.08, 0.27, 0.9,  0,   0,   0, 0.85],
+  schooner:  [1, 0.75, 0.72, 0.68, 0.2,  0.7,  0.05, 0.05, 0.22, 0.8,  0,   0,   0, 0.65],
+  classic:   [1, 0.7,  0.66, 0.62, 0.25, 0.65, 0.07, 0.04, 0.22, 1,    0,   0,   0, 0.6],
+  dinghy:    [0, 1.25, 1.25, 0.9,  0.35, 0.92, 0.02, 0.3,  0.45, 1.15, 0,   0,   0, 1.1],
+  skiff:     [0, 1.2,  1.2,  0.9,  0.35, 0.92, 0.09, 0.15, 0.36, 1.3,  0,   0,   0, 1],
+  smack:     [1, 0.74, 0.7,  0.68, 0.2,  0.7,  0.05, 0.03, 0.18, 0.5,  0,   0,   0, 0.6],
+  lugger:    [0, 0.9,  0.9,  0.95, 0.15, 0.9,  0.06, 0.06, 0.22, 0.8,  0,   0,   0, 0.8],
+  catamaran: [0, 1.15, 1.05, 1.3,  0.15, 1,    0.06, 0,    0.14, 1.6,  0,   1,   0, 0.9],
+  ketch:     [1, 0.68, 0.65, 0.62, 0.25, 0.6,  0.05, 0.03, 0.18, 0.7,  0,   0,   0, 0.6],
+  junk:      [1, 0.66, 0.62, 0.66, 0.25, 0.6,  0.08, 0.02, 0.14, 0.4,  0,   0,   0, 0.5],
+  brig:      [1, 0.5,  0.48, 0.45, 0.35, 0.4,  0.08, 0,    0.09, 0.5,  0,   0,   0, 0.4],
+  barque:    [1, 0.36, 0.34, 0.3,  0.5,  0.2,  0.1,  0,    0.04, 0.5,  0,   0,   0, 0.25],
+  yacht:     [0, 0.95, 0.88, 0.9,  0.05, 1,    0,    0.3,  0.54, 1.3,  1,   0,   0, 0.7],
+  outrigger: [0, 1.15, 1.1,  1.2,  0.1,  1,    0.06, 0.08, 0.45, 1.3,  0,   0.6, 2.45, 1.1],
+  fjordboat: [0, 0.96, 1,    1,    0.05, 1,    0.05, 0.08, 0.36, 1.1,  0,   0,   0, 0.95],
+};
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there
 const RAD = Math.PI / 180;
 /** The drawing numbers for a boat (shipyard.js tier id) as tune fields, angles in radians: ocean.js reads them from boat.tune. */
 export function heelTune(id) {
   const r = HEEL_TABLE[id] || HEEL_TABLE.default;
-  return { look: r[0], lookMax: r[1] * RAD, waveRoll: r[2], stormRoll: r[3], wavePitch: r[4], lift: r[5] * RAD, liftV0: r[6], liftV1: r[7] };
+  return { look: r[0], lookMax: r[1] * RAD, waveRoll: r[2], stormRoll: r[3], wavePitch: r[4], lift: r[5] * RAD, liftV0: r[6], liftV1: r[7],
+    ...Object.fromEntries(FEEL_COLS.map((k, i) => [k, (FEEL_TABLE[id] || FEEL_TABLE.sloop)[i]])) };
 }
 /** The lean the wind draws on her (rad, signed) from its pressure (rad, signed). */
-export const drawnHeel = (press, T) => Math.max(-T.lookMax, Math.min(T.lookMax, press * T.look));
+export const drawnHeel = (press, T) => Math.max(-T.lookMax, Math.min(T.lookMax, press * T.look * (T.ama && press < 0 ? 0.5 : 1)));   // (a float to port: with the wind on the other side it is pressed into the water and holds her up)
 /** How far her bows are drawn lifted (rad) at speed v (m/s). */
 export function bowLift(v, T) {
   if (!T.lift) return 0;

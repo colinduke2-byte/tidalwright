@@ -211,6 +211,8 @@ export const MODULES = {
   'ground-ways.js': ['global', 'the footpaths of whichever island is nearest, registered as it is built (trails.js); they keep their place in the sea when the origin moves'],
   'gusts.js': ['global'],
   'heel.js': ['global'],
+  'hullcontact.js': ['global'],
+  'boatride.js': ['global'],
   'helmseats.js': ['global'],
   'hud.js': ['global'],
   'hulls.js': ['global'],

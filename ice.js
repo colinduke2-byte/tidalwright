@@ -480,6 +480,8 @@ export function createPack(ice) {
   const d = F.d;
   /** The field's frame at world (x, z) at clock t: the fjord's frame with the field's sway taken off. */
   const frame = (x, z, t = 0) => { const w = sway(t); return F.frame(x - d.x * w, z - d.z * w); };
+  /** 0..1: how far the pack has stilled the sea at world (x, z): from its edge inward, the lead with it. (The tide's sway is left out: it is small beside this.) */
+  const calmAt = (x, z) => { const f = F.frame(x, z); if (f.s < sLo - 60 || f.s > F.len + 60) return 0; const e = edgeS(f.u); return sm(e - 50, e + 240, f.s) * (1 - sm(hw(f.s) + K.margin + 20, hw(f.s) + K.margin + 120, Math.abs(f.u))); };
   const dragAt = (x, z, t = 0) => { const f = frame(x, z, t); return iceAt(f.s, f.u); };
 
   /**
@@ -615,7 +617,7 @@ export function createPack(ice) {
     }
     return { floes, brash };
   }
-  return { ice, K, F, seed, sLo, faceS, edgeS, hw, leadU, leadW, leadGap, dens, iceAt, dragAt, frame, sway, swayV, gen };
+  return { calmAt, ice, K, F, seed, sLo, faceS, edgeS, hw, leadU, leadW, leadGap, dens, iceAt, dragAt, frame, sway, swayV, gen };
 }
 
 // ---- the floes' models ------------------------------------------------------------------------------------------------------------
@@ -1040,12 +1042,30 @@ export function installIce(ctx = {}) {
     return floeObstacles(near, Math.min(reach, 60), out);   // the pack's solid floes (task 3.3)
   }
   let removeObstacles = null;
+  // Solid for a swimmer too: player.js hands over the swimmer's place; she is eased out of the ice at the waterline (and may dive under a floe).
+  const swimIce = (p, r) => {
+    if (hidden || disposed || p.y < -7) return false;
+    let met = false;
+    for (const o of obstacles(p, 12)) {
+      const floe = o.id[0] === 'f', dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), pen = o.r + r - d;
+      if (!(pen > 1e-6) || p.y < (floe ? -1.3 : -Math.min(7, o.r * 0.6))) continue;
+      const k = Math.min(pen, 0.3) / (d || 1);   // (a berg may drift at 2.3 m/s against her 2: at 20 steps a second that is 0.22 m a step)
+      p.x += (d ? dx : 1) * k; p.z += dz * k; met = true;
+    }
+    return met;
+  };
+  if (player) player.collideIce = swimIce;
+  // and it stills the sea it lies in: the drawn sea and the one that is felt (wavefield.js)
+  const field = ocean && ocean.field && PK && typeof ocean.field.setQuiet === 'function' ? ocean.field : null;
+  if (field) { const m = F.at((PK.sLo + F.len) / 2, 0); field.setQuiet({ x: m.x, z: m.z, r: (F.len - PK.sLo) / 2 + 1400, at: PK.calmAt }); }
   if (boat) import('./damage.js').then((D) => { if (!disposed && D.addObstacleSource) removeObstacles = D.addObstacleSource(() => (hidden ? [] : obstacles())); }).catch((e) => console.warn(`The icebergs could not be made solid for boats (${e.message})`));
 
   function hide(on = true) { hidden = !!on; if (group) group.visible = !hidden; }
   function dispose() {
     if (disposed) return; disposed = true;
     if (removeObstacles) removeObstacles();
+    if (player && player.collideIce === swimIce) player.collideIce = null;
+    if (field) field.setQuiet(null);
     for (const V of live.values()) drop(V); live.clear();
     if (pack) for (const T of pack.tiles) for (const m of [T.near, T.far]) if (m) m.geometry.dispose();
     if (group) { for (const m of [show.slab, show.splash, show.ring]) if (m) m.geometry.dispose(); scene.remove(group); }   // (the materials are shore.js's, shared)

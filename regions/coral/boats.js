@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { frameBudget } from '../../lod.js';
+import { createRide, leanOf } from '../../boatride.js';   // how they ride the sea
 import { OUTRIGGER as O } from '../../outrigger.js';
 import { ISLANDS } from './layout.js';
 import { ringPlan } from './islands/plan.js';
@@ -221,7 +222,7 @@ export function installBoats(ctx = {}) {
   let tNow = 0, hidden = false, disposed = false;
   const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (sharedDay(ctx.net, state.g.day, state.g.time, DAY) - 1) * DAY + state.g.time
     : ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : tNow);
-  const boats = BOATS.map((B, i) => ({ B, i, x: 0, z: 0, yaw: 0, moving: false, up: null, down: null, shown: null, visible: false, w: {}, d: 1e9, near: null, noNear: false, nearOn: false }));
+  const boats = BOATS.map((B, i) => ({ B, i, ride: createRide('outrigger', 3.7, 1.2), x: 0, z: 0, yaw: 0, moving: false, up: null, down: null, shown: null, visible: false, w: {}, d: 1e9, near: null, noNear: false, nearOn: false }));
   const order = boats.slice(), wo = {};
   const group = scene ? new THREE.Group() : null;
   if (group) { group.name = 'coral-village-boats'; scene.add(group); }
@@ -268,11 +269,11 @@ export function installBoats(ctx = {}) {
       for (const m of [V.up, V.down]) if (m) m.visible = V.visible && m === want;
       if (V.near) V.near.show(V.visible && V.nearOn);
       const obj = V.nearOn ? V.near.root : want;
-      if (!V.visible || !obj) continue;
-      const sea = ocean && ocean.heightAt ? ocean.heightAt(V.x, V.z, wt) : 0, ph = wt * 0.9 + V.i * 1.7;
-      obj.position.set(V.x, sea + TUNE.bob * Math.sin(ph) - 0.05, V.z);
-      obj.rotation.set(0.02 * Math.sin(ph * 0.8), V.yaw, 0.04 * Math.sin(ph * 0.6), 'YXZ');
-      if (V.nearOn) { const a = windOn(V.yaw, V.w.v, wind, wo); V.near.set({ dt, t: wt, awa: a.awa, aws: a.aws, hoist: sailUp ? 1 : 0, d: V.d }); }
+      if (!V.visible || !obj) { V.ride.reset(); continue; }
+      const a = windOn(V.yaw, V.w.v, wind, wo), q = V.ride.step(dt, ocean, wt, V.x, V.z, V.yaw, sailUp ? leanOf(a.awa, a.aws, V.w.v) : 0, V.nearOn ? V.near.root : null), ph = wt * 0.9 + V.i * 1.7;   // she rides the water (boatride.js)
+      obj.position.set(V.x, q.y + TUNE.bob * 0.3 * Math.sin(ph) - 0.05, V.z);
+      obj.rotation.set(0.006 * Math.sin(ph * 0.8) - q.pitch, V.yaw, 0.012 * Math.sin(ph * 0.6) + q.roll, 'YXZ');
+      if (V.nearOn) { V.near.set({ dt, t: wt, awa: a.awa, aws: a.aws, hoist: sailUp ? 1 : 0, d: V.d }); }
     }
   }
   function hide(on = true) { hidden = !!on; for (const V of boats) { for (const m of [V.up, V.down]) if (m) m.visible = false; if (V.near) V.near.show(false); V.nearOn = false; } }

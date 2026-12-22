@@ -32,7 +32,7 @@ const SHORES = {
 };
 // The record was made in still water: no coastal stream or surf (seaforce.js, tests/water/wavefield-node.mjs checks those), which
 // would carry her a hand's breadth sideways on the way in. Everything about how and where she grounds is checked as before.
-FORCE.stream = FORCE.rush = FORCE.back = 0;
+FORCE.stream = FORCE.rush = FORCE.back = FORCE.shoal = 0;
 function run(tier, shore) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
   const ground = SHORES[shore];
