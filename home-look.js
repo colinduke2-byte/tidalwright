@@ -257,6 +257,193 @@ function docksPlanksX(K, x0, x1, z0, z1, pitch, seed) {
   for (let i = 0; i < n; i++) K.P.box(x0 + (i + 0.5) * p, -0.05, (z0 + z1) / 2, p - 0.02, 0.1, z1 - z0, mixc(mulc(WOOD_L, 0.78 + 0.34 * hash(i, seed, 1)), lin('#b5ab98'), 0.18 + 0.35 * hash(i, seed, 2)), { skip: '-y+x-x' });
 }
 
+// ───────────── the boat shed's parts ─────────────
+const BOATSHED_RED = lin('#8f4a35');
+const boatshedG = (K, f, lx, lz) => { const [wx, wz] = toWorld(f, lx, lz); return K.H(wx, wz) - f.y; };
+/** A squared timber from a to b that is dark on its lower side; used for frames, braces and trusses. */
+function boatshedPole(K, a, b, t, col = WOOD, th = t) { K.P.beam(a, b, t, mulc(col, 0.88 + 0.24 * hash(a[0] + b[2], a[2], b[1])), th); }
+/** One pitched roof over the dock's axis: ridge along local z from z0 to z1, eaves at x = +-w, open gables. Bargeboards from leanTo's trim. */
+function boatshedRoof(K, z0, z1, w, yRidge, yEave, col, trim) {
+  for (const sd of [-1, 1]) { K.P.push(0, 0, (z0 + z1) / 2, sd * Math.PI / 2); Kit.leanTo(K.P, z1 - z0 - 0.5, w, yRidge, yEave, col, trim); K.P.pop(); }
+  K.P.box(0, yRidge + 0.03, (z0 + z1) / 2, 0.3, 0.13, z1 - z0 + 0.06, mulc(col(0, 0, 0), 0.72));
+}
+/** Upright boards with a gap between, from (ax, az) to (bx, bz) along one axis: weathered, ends uneven. y0(t) and y1(t): the foot and the head. */
+function boatshedBoards(K, ax, az, bx, bz, y0, y1, pitch, col, seed, t = 0.04) {
+  const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / pitch)), alongX = Math.abs(bx - ax) > Math.abs(bz - az), w = L / n - 0.015;
+  for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k, lo = y0(k) + 0.05 * hash(i, seed), hi = y1(k) - 0.04 * hash(i, seed, 3); if (hi - lo > 0.05) K.P.box(x, (lo + hi) / 2, z, alongX ? w : t, hi - lo, alongX ? t : w, mixc(mulc(col, 0.74 + 0.42 * hash(i, seed, 5)), lin('#b5ab98'), 0.22 * hash(i, seed, 6)), { skip: '-y+y' }); }
+}
+/** Step 1: a pole shed over a slip. Boards on the weather side, a walk down either side, a windlass at the head and a punt on its cradle. */
+function boatshedSlip(K, f, seed) {
+  const g = (x, z) => boatshedG(K, f, x, z), slip = (z) => -0.33 - 0.101 * (z + 5.5), walk = [], boxes = [], obstacles = [], H = 2.95, w = 2.75, zA = -5.5, zB = 2.7;
+  // the slip: sleepers bedded in the beach, greased ways on them, down into the water
+  for (let z = -4.7; z < 10.6; z += 0.95) K.P.box(0.06 * (hash(z, seed) - 0.5), slip(z) - 0.17, z, 2.3 + 0.3 * hash(z, seed, 2), 0.34, 0.24, docksWet(mulc(WOOD_D, 0.9 + 0.5 * hash(z, seed, 3)), seed), { skip: '-y' });
+  for (const sx of [-0.62, 0.62]) for (let z = -4.9; z < 10; z += 5.1) K.P.beam([sx, slip(z) + 0.06, z], [sx, slip(z + 5.15) + 0.06, z + 5.15], 0.15, docksWet(WOOD, seed + z), 0.14);
+  for (let z = -4.95; z < 9; z += 0.9) walk.push({ x0: -1.3, x1: 1.3, z0: z, z1: z + 0.9, y: slip(z + 0.45) + 0.0 });
+  // the head stage and the two walks beside the slip
+  const st = (x0, x1, z0, z1, s2) => { const n = Math.round((z1 - z0) / 0.32); for (let i = 0; i < n; i++) { const h = hash(i, s2, x0), a = z0 + (z1 - z0) * (i + 0.5) / n; K.P.box((x0 + x1) / 2 + 0.05 * (h - 0.5), -0.05, a, x1 - x0 + 0.1 * hash(i, s2, 2), 0.1, (z1 - z0) / n - 0.03, mixc(mulc(WOOD_L, 0.76 + 0.34 * h), lin('#b5ab98'), 0.2 + 0.4 * hash(i, s2, 3)), { skip: '-y', ry: 0.02 * (h - 0.5) }); } };
+  st(-2.55, 2.55, -6.95, -4.95, 1); walk.push({ x0: -2.58, x1: 2.58, z0: -6.95, z1: -4.95, y: 0 });
+  for (const sd of [-1, 1]) {
+    st(sd < 0 ? -2.55 : 1.35, sd < 0 ? -1.35 : 2.55, -4.95, 5.0, 4 + sd); walk.push({ x0: sd < 0 ? -2.58 : 1.32, x1: sd < 0 ? -1.32 : 2.58, z0: -4.95, z1: 5.02, y: 0 });
+    for (const x of [1.45, 2.45]) { K.P.box(sd * x, -0.17, -0.95, 0.12, 0.15, 11.9, WOOD_D); for (const z of [-6.7, -4.6, -1.4, 1.8, 4.8]) footPost(K, f, sd * x, z, -0.1, 0.15, docksWet(WOOD_D, seed)); }
+  }
+  for (const [z, y] of [[-7.12, -0.2], [-7.46, -0.4]]) { K.P.box(0, y - 0.15, z, 2.5, 0.3, 0.34, mulc(WOOD, 0.95)); walk.push({ x0: -1.25, x1: 1.25, z0: z - 0.17, z1: z + 0.17, y }); }   // two sleepers for steps
+  // the frame: four pairs of driftwood posts with plates, ties, knees and a ridge pole
+  const zs = [zA, zA + (zB - zA) / 3, zA + (zB - zA) * 2 / 3, zB];
+  for (const [i, z] of zs.entries()) {
+    for (const sd of [-1, 1]) { docksPile(K, f, sd * w, z, H, 0.14, seed + i * 3 + sd, 0.012, 6, lin('#7d6955')); obstacles.push([sd * w, z, 0.13]); boatshedPole(K, [sd * w, H - 0.8, z], [sd * (w - 0.75), H - 0.02, z], 0.1); if (i < 3) boatshedPole(K, [sd * w, H - 0.7, z], [sd * w, H, z + 0.7], 0.09); if (i > 0) boatshedPole(K, [sd * w, H - 0.7, z], [sd * w, H, z - 0.7], 0.09); }
+    boatshedPole(K, [-w - 0.25, H + 0.03, z], [w + 0.25, H + 0.03, z], 0.17); boatshedPole(K, [0, H, z], [0, H + 1.55, z], 0.13);
+    for (const sd of [-1, 1]) boatshedPole(K, [sd * (w + 0.3), H + 0.02, z], [0, H + 1.6, z], 0.11);
+  }
+  for (const sd of [-1, 1]) boatshedPole(K, [sd * w, H + 0.02, zA - 0.4], [sd * w, H + 0.02, zB + 0.4], 0.16); boatshedPole(K, [0, H + 1.6, zA - 0.4], [0, H + 1.6, zB + 0.4], 0.13);
+  boatshedRoof(K, zA - 0.65, zB + 0.65, w + 0.1, H + 1.74, H + 0.06, roofFn(ROOFC.shingle, seed, 0.55), mulc(WOOD, 1.15));
+  // boards: the gable over the head, and the weather side at the landward end
+  boatshedBoards(K, -w, zA - 0.08, w, zA - 0.08, () => H + 0.06, (t) => H + 0.1 + 1.5 * (1 - Math.abs(t * 2 - 1)), 0.34, lin('#a3805a'), seed + 2);
+  boatshedBoards(K, -w - 0.16, zs[0] + 0.1, -w - 0.16, zs[1] - 0.02, (t) => Math.min(-0.35, g(-w - 0.16, zs[0] + 2.6 * t) - 0.1), () => H - 0.02, 0.33, lin('#a3805a'), seed + 3);
+  boxes.push({ x: -w - 0.16, z: (zs[0] + zs[1]) / 2, hw: 0.06, hd: (zs[1] - zs[0]) / 2 }); for (const y of [0.5, 2.0]) boatshedPole(K, [-w - 0.08, y, zs[0]], [-w - 0.08, y, zs[1]], 0.09);
+  K.P.box(-w + 0.08, 1.35, (zs[0] + zs[1]) / 2, 0.24, 0.05, 1.9, WOOD); for (let i = 0; i < 5; i++) K.P.lathe(-w + 0.08, 1.37, zs[0] + 0.6 + i * 0.36, [[0.075, 0], [0.08, 0.16], [0, 0.17]], 6, [lin('#c8603a'), lin('#4f8fa8'), lin('#e6d6b0'), PAL.tar, lin('#5f8a4a')][i]);   // paint tins on a shelf
+  // the windlass: a log drum in two cheeks with a crank at each end, its rope to the punt's stem
+  { const z = -5.35, y = 0.72; for (const sx of [-0.62, 0.62]) { boatshedPole(K, [sx, 0, z - 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); boatshedPole(K, [sx, 0, z + 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); K.P.box(sx, 0.07, z, 0.16, 0.14, 0.95, WOOD_D); }
+    K.P.push(0, y, z, 0, 0, Math.PI / 2); K.P.lathe(0, -0.8, 0, [[0, 0], [0.05, 0], [0.05, 0.2], [0.15, 0.2], [0.15, 1.4], [0.05, 1.4], [0.05, 1.6], [0, 1.6]], 7, WOOD_L); for (let i = 0; i < 4; i++) K.P.lathe(0, -0.2 + i * 0.1, 0, [[0.15, 0], [0.19, 0.05], [0.15, 0.1]], 7, PAL.rope); K.P.pop();
+    for (const sd of [-1, 1]) { boatshedPole(K, [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); boatshedPole(K, [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
+    boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); K.P.beam([0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
+  // the punt, bow up, on a cradle with rollers
+  { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.36, 0, Math.PI); Kit.drawBoat(K.P, 'punt', lin('#4f8fa8'), 5); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
+  // what lies about: oars against the post, rope, a tar barrel, a hung lamp
+  K.P.push(w - 0.25, 0, zs[1] + 0.3, -Math.PI / 2); Kit.prop.oars(K.P); K.P.pop(); prop(K, 'coil', 2.0, -6.4, 0, f, 3); docksCask(K, -2.15, 0, -6.45, 4); obstacles.push([-2.15, -6.45, 0.33]); prop(K, 'pot', 1.95, 3.9, 0.7, f, 6); obstacles.push([1.95, 3.9, 0.3]);
+  docksRocks(K, f, [[2.95, 3.9, 0.45], [3.2, 5.1, 0.36], [-3.0, 4.6, 0.4], [-3.35, 3.5, 0.3]], seed);
+  docksLantern(K, -1.4, H - 0.72, zs[1], 0.16); { const [x, z] = toWorld(f, -1.4, zs[1]); Kit.lampHalo(K, x, f.y + H - 0.48, z, 0.7, 0.5); K.Wl.at(f.x, f.y, f.z, f.ry); docksGlow(K, -1.4, zs[1], 0.02, [-2.5, 2.5, -6.9, -4.98], 3.6, 0.4); docksGlow(K, -1.4, zs[1], 0.02, [-2.5, -1.38, -4.95, 0.5], 3.4, 0.5); }
+  return { boxes, obstacles, walk, spots: { slip: [-0.95, slip(0.7), 0.7], winch: [0, 0, -6.25], door: [-1.3, 0, -6.6] }, top: f.y + H + 1.8 };
+}
+/** Stone round the basin: two quays, the head between them, faces down to the seabed. half: basin half width, q: quay outer edge. */
+function boatshedQuays(K, f, seed, half, q, zh, zs, ze) {
+  const g = (x, z) => boatshedG(K, f, x, z), cut = [zs, zh, 3.4, ze];
+  for (const sd of [-1, 1]) for (let i = 0; i + 1 < cut.length; i++) {   // the outer faces follow the beach down in three lengths; the inner ones start at the basin's head
+    const a = cut[i], b = cut[i + 1], lo = Math.min(g(sd * q, a), g(sd * q, b)) - 0.25, li = Math.min(g(sd * half, a), g(sd * half, b)) - 0.2;
+    docksStone(K, f, -q, q, a, b, lo, -0.1, seed + i, { sides: sd > 0 ? '+x' : '-x', ch: 0.4, bw: 1.0 });
+    if (i) { K.P.push(0, 0, 0); docksStone(K, f, sd > 0 ? half : -half - 1, sd > 0 ? half + 1 : -half, a, b, li, -0.1, seed + 7 + i, { sides: sd > 0 ? '-x' : '+x', ch: 0.4, bw: 1.0 }); K.P.pop(); }
+  }
+  docksStone(K, f, -q, q, zs, zh, g(q, zs) - 0.25, -0.1, seed + 3, { sides: '-z', ch: 0.4, bw: 1.0 }); docksStone(K, f, -half, half, zs, zh, -0.9, -0.1, seed + 4, { sides: '+z', ch: 0.4, bw: 1.0 });
+  for (const sd of [-1, 1]) docksStone(K, f, sd > 0 ? half : -q, sd > 0 ? q : -half, zh, ze, g(sd * q, ze) - 0.3, -0.1, seed + 5, { sides: '+z', ch: 0.4, bw: 0.8 });
+  // the pavement, with granite edges standing a little proud
+  docksFlags(K, -q, q, zs, zh, 0.0, seed, 1.05); for (const sd of [-1, 1]) docksFlags(K, sd > 0 ? half : -q, sd > 0 ? q : -half, zh, ze, 0.0, seed + 1 + sd, 1.0);
+  const gr = (x, z, w, d) => K.P.box(x, -0.045, z, w, 0.12, d, (a, b, c) => mulc(PAL.granite, 0.84 + 0.2 * hash(Math.floor(a * 0.9), Math.floor(c * 0.9), seed)), { skip: '-y' });
+  for (const sd of [-1, 1]) { gr(sd * (half + 0.13), (zh + ze) / 2, 0.36, ze - zh); gr(sd * (q - 0.1), (zs + ze) / 2, 0.36, ze - zs); gr(sd * (half + q) / 2, ze - 0.1, q - half, 0.36); } gr(0, zh - 0.13, 2 * half, 0.36); gr(0, zs + 0.1, 2 * q, 0.36);
+}
+/** A lock gate's leaf from (hx, z) to the middle: planks on a frame, iron straps, and a white-tipped balance beam out over the quay. */
+function boatshedGate(K, sd, half, z, y0, y1, reach, seed) {
+  const bow = 0.42, A = [sd * half, z], B = [sd * 0.02, z + bow], n = 7, at = (t, off = 0) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t + off], ry = Math.atan2(-(B[1] - A[1]), B[0] - A[0]), L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+  for (let i = 0; i < n; i++) { const [x, zz] = at((i + 0.5) / n); K.P.box(x, (y0 + y1) / 2, zz, L / n - 0.015, y1 - y0, 0.1, docksWet(mulc(WOOD, 0.75 + 0.5 * hash(i, seed, sd)), seed), { ry, skip: '-y' }); }
+  for (const off of [-0.1, 0.1]) { for (const y of [y1 - 0.12, (y0 + y1) / 2, y0 + 0.25]) { const [x, zz] = at(0.5, off); K.P.box(x, y, zz, L, 0.17, 0.09, docksWet(WOOD_D, seed), { ry }); } const [ax, az] = at(0.04, off), [bx, bz] = at(0.96, off); K.P.beam([ax, y0 + 0.3, az], [bx, y1 - 0.2, bz], 0.09, docksWet(WOOD_D, seed), 0.14); }
+  K.P.lathe(A[0] - sd * 0.02, y0, A[1], [[0.15, 0], [0.15, y1 - y0 + 0.72], [0, y1 - y0 + 0.8]], 7, docksWet(WOOD_D, seed)); K.P.box(B[0] + sd * 0.05, (y0 + y1) / 2 + 0.1, B[1], 0.14, y1 - y0 + 0.2, 0.2, docksWet(WOOD_D, seed), { ry });
+  // the balance beam: in line with the leaf, heavy end out over the quay
+  const dx = Math.cos(ry) * sd * Math.sign(Math.cos(ry)), dz = -(B[1] - A[1]) / L, P0 = [A[0] - dx * 0.9, y1 + 0.55, A[1] - dz * 0.9], P1 = [A[0] + dx * reach, y1 + 0.62, A[1] + dz * reach], P2 = [A[0] + dx * (reach + 0.34), y1 + 0.63, A[1] + dz * (reach + 0.34)];
+  K.P.beam(P0, P1, 0.24, WOOD, 0.26); K.P.beam(P1, P2, 0.3, PAL.trim, 0.32); boatshedPole(K, [P0[0], y1 + 0.5, P0[2]], [P0[0] - dx * 0.1, y1 - 0.05, P0[2]], 0.09, WOOD_D);
+  K.P.beam([A[0] - dx * 0.8, y1 + 0.35, A[1] - dz * 0.8], [A[0] - dx * 0.8, y1 - 0.4, A[1] - dz * 0.8 + 0.12], 0.05, PAL.iron); K.P.box(A[0] - dx * 0.8, y1 + 0.72, A[1] - dz * 0.8, 0.09, 0.26, 0.09, PAL.iron);   // the paddle's rack
+}
+/** A boat on keel blocks with raking shores, level on a floor at floor(z); y: her waterline. */
+function boatshedOnBlocks(K, z, y, floor, col, seed) {
+  for (const dz of [-2.5, -0.9, 0.8, 2.4]) { const a = floor(z + dz), top = y - 0.36 - (dz > 2 ? -0.22 : 0); let h = a - 0.05, i = 0; while (h < top - 0.03) { const t = Math.min(0.22, top - h); K.P.box(0, h + t / 2, z + dz, i % 2 ? 0.34 : 0.95, t - 0.01, i % 2 ? 0.7 : 0.3, docksWet(mulc(WOOD, 0.8 + 0.4 * hash(i, dz, seed)), seed), { skip: '-y' }); h += t; i++; } }
+  K.P.push(0, y, z); Kit.drawBoat(K.P, 'crabber', col, seed); K.P.pop();
+  for (const dz of [-1.9, 0.2, 1.8]) for (const sd of [-1, 1]) { const b = dz > 1 ? 0.86 : 1.02; K.P.beam([sd * b, y + 0.28, z + dz], [sd * (b + 0.42), floor(z + dz) - 0.03, z + dz], 0.1, WOOD_L); K.P.box(sd * (b + 0.42), floor(z + dz) + 0.02, z + dz, 0.3, 0.07, 0.24, WOOD_D); }
+}
+/** Steps 2 and 3: the stone dock. Step 2 stands under the open sky, half full, with sheerlegs and a pantiled store; step 3 is dry under a great trussed roof. */
+function boatshedDock(K, f, lv, seed) {
+  const g = (x, z) => boatshedG(K, f, x, z), dry = lv === 3, half = 2.2, q = 3.6, zs = -5.6, zh = -1.5, zg = 8.7, ze = 9.6, walk = [], boxes = [], obstacles = [], box = (x, z, hw, hd) => boxes.push({ x, z, hw, hd });
+  const floor = (z) => (dry ? -0.7 : -0.66 - 0.113 * (z - zh));
+  boatshedQuays(K, f, seed, half, q, zh, zs, ze);
+  walk.push({ x0: -q - 0.1, x1: q + 0.1, z0: zs - 0.1, z1: zh, y: 0 }, { x0: -q - 0.1, x1: -half, z0: zh, z1: ze + 0.1, y: 0 }, { x0: half, x1: q + 0.1, z0: zh, z1: ze + 0.1, y: 0 });
+  for (const [i, y] of [-0.22, -0.44].entries()) { const z = zs - 0.26 - i * 0.34; K.P.box(0, y - 0.2, z, 2.6, 0.4, 0.36, mulc(PAL.granite, 0.9 - 0.08 * i), { skip: '-y' }); walk.push({ x0: -1.3, x1: 1.3, z0: z - 0.18, z1: z + 0.2, y }); }
+  // the basin floor (stone sets), and steps down to it in the corner
+  const rows = 10; for (let i = 0; i < rows; i++) { const a = zh + (zg - zh) * i / rows, b = zh + (zg - zh) * (i + 1) / rows, n = 4 + (i % 2); for (let k = 0; k < n; k++) { const u = -half + 2 * half * k / n, v = u + 2 * half / n, c0 = mulc(mixc(PAL.stone, PAL.stoneD, 0.35), 0.72 + 0.24 * hash(i, k, seed)), wet = dry ? 0 : Math.max(0, Math.min(1, (i - 2) / 4)), c = mixc(mulc(c0, 1 - 0.3 * wet), PAL.weed, 0.5 * wet * hash(i, k, seed + 2) + (dry ? 0.12 * hash(k, i, seed) : 0.1)); K.P.quad([u, floor(b), b], [v, floor(b), b], [v, floor(a), a], [u, floor(a), a], c); } }
+  for (let z = zh; z < zg - 0.05; z += 0.68) walk.push({ x0: -half, x1: half, z0: z, z1: Math.min(zg, z + 0.68), y: floor(z + 0.34) });
+  for (const [i, y] of [-0.23, -0.46].entries()) { const z = zh + 0.17 + i * 0.34; K.P.box(-half + 0.6, (y + floor(z) - 0.1) / 2, z, 1.2, y - floor(z) + 0.1, 0.34, mulc(PAL.granite, 0.86 - 0.06 * i), { skip: '-y' }); walk.push({ x0: -half, x1: -half + 1.2, z0: z - 0.17, z1: z + 0.17, y }); }
+  // the gates, mitred against the sea, on a granite sill
+  const fl = floor(zg); K.P.box(0, fl - 0.35, zg + 0.25, 2 * half, 0.75, 1.0, docksWet(PAL.granite, seed), { skip: '-y' });
+  for (const sd of [-1, 1]) boatshedGate(K, sd, half, zg, fl - 0.05, 0.02, 1.75, seed);
+  box(0, zg + 0.2, half, 0.35); for (const sd of [-1, 1]) box(sd * (half + 0.9), zg - 0.15, 1.05, 0.3);
+  if (!dry) for (const sd of [-1, 1]) box(sd * (half - 0.03), 7.0, 0.03, 1.7);   // the deep end's walls (deeper than a step, so they need a collider)
+  for (const sd of [-1, 1]) { docksBollard(K, sd * 2.95, 6.9, sd > 0); obstacles.push([sd * 2.95, 6.9, 0.14]); }
+  // a mooring chain's rings and a tide board on the basin wall
+  K.P.box(-half + 0.03, -0.55, 5.2, 0.04, 1.1, 0.16, PAL.trim); for (let i = 0; i < 4; i++) K.P.box(-half + 0.05, -1.0 + i * 0.28, 5.2, 0.04, 0.13, 0.17, i === 3 ? lin('#b8402e') : PAL.tar);
+  const spots = { slip: [0.4, 0, -2.3], door: [-1.3, g(-1.3, -6.75), -6.75], winch: [0, 0, 0] };
+  boatshedOnBlocks(K, 3.55, dry ? 0.12 : -0.1, floor, dry ? lin('#2f6f73') : lin('#d8b45a'), seed + 2); box(0, 3.55, 1.22, 3.0);
+  (dry ? boatshedHall : boatshedYard)(K, f, seed, { half, q, zs, zh, zg, ze, g, floor, box, obstacles, walk, spots });
+  return { boxes, obstacles, walk, spots, top: f.y + (dry ? 8.6 : 6.8) };
+}
+/** Step 2's yard: sheerlegs over the boat, a capstan, a small stone store with a tiled roof, timber and an anchor. */
+function boatshedYard(K, f, seed, o) {
+  const { box, obstacles, spots } = o, P = K.P;
+  const top = [0, 6.7, 1.0], feet = 3.05, zf = -0.85;   // sheerlegs: two spars crossed at the head, stayed back to the landward corners
+  for (const sd of [-1, 1]) { P.beam([sd * feet, 0.05, zf], [-sd * 0.16, top[1] + 0.35, top[2] + 0.08], 0.2, mulc(WOOD, 1.05)); P.box(sd * feet, 0.09, zf, 0.5, 0.18, 0.5, WOOD_D); obstacles.push([sd * feet, zf, 0.2]); P.beam([sd * 0.05, top[1] - 0.1, top[2]], [sd * 3.35, 0.06, -5.35], 0.035, PAL.rope); docksRing(K, sd * 3.35, 0.04, -5.42, 0.1); }
+  { const t = 0.44, u = 1 - t; for (const [a, b] of [[0.44, 0.44]]) P.beam([-feet * u + 0.1 * t, 6.9 * a, zf + 1.9 * t], [feet * u - 0.1 * t, 6.9 * b, zf + 1.9 * t], 0.13, WOOD); }
+  for (const y of [top[1] - 0.05, top[1] - 0.2]) P.box(0, y, top[2], 0.42, 0.09, 0.36, PAL.rope);   // the head lashing
+  P.beam([0, top[1] - 0.2, top[2] + 0.1], [0, top[1] - 0.6, top[2] + 0.15], 0.05, PAL.iron); P.box(0, top[1] - 0.72, top[2] + 0.15, 0.16, 0.34, 0.24, WOOD_D); for (const sx of [-0.06, 0.06]) P.beam([sx, top[1] - 0.8, top[2] + 0.15], [sx, 3.3, top[2] + 0.15], 0.025, PAL.rope);
+  P.box(0, 3.15, top[2] + 0.15, 0.15, 0.3, 0.22, WOOD_D); P.beam([0, 3.02, top[2] + 0.15], [0, 2.82, top[2] + 0.15], 0.05, PAL.iron); P.beam([0, 2.84, top[2] + 0.15], [0, 2.78, top[2] + 0.32], 0.05, PAL.iron);
+  // the capstan at the head: a ribbed barrel with four bars shipped, its fall led up to the sheers
+  const cx = -1.15, cz = -3.5; P.lathe(cx, 0, cz, [[0.42, 0], [0.42, 0.1], [0.24, 0.14], [0.2, 0.55], [0.3, 0.72], [0.34, 0.76], [0.34, 0.98], [0.1, 1.04], [0, 1.04]], 9, (x, y, z) => mulc(WOOD, 0.7 + 0.5 * hash(Math.floor(Math.atan2(z, x) * 200), 3, seed))); P.lathe(cx, 0.8, cz, [[0.35, 0], [0.36, 0.12]], 9, PAL.iron);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.5; P.beam([cx + Math.cos(a) * 0.2, 0.87, cz + Math.sin(a) * 0.2], [cx + Math.cos(a) * 1.0, 0.89, cz + Math.sin(a) * 1.0], 0.065, WOOD_L); }
+  for (const y of [0.26, 0.36, 0.46]) P.lathe(cx, y, cz, [[0.2, 0], [0.26, 0.05], [0.21, 0.1]], 8, PAL.rope); P.beam([cx + 0.22, 0.42, cz], [0.0, 0.2, -1.75], 0.035, PAL.rope); P.box(0, 0.12, -1.72, 0.14, 0.24, 0.2, PAL.iron); P.beam([0, 0.2, -1.7], [0.05, top[1] - 0.65, top[2] + 0.1], 0.025, PAL.rope);
+  obstacles.push([cx, cz, 0.75]); spots.winch = [cx + 0.2, 0, cz - 1.25];
+  // the store: rough stone, a tiled roof, a teal door and a lit window
+  const sx = 2.45, sz = -4.4, sw = 2.0, sd = 2.1, h = 2.35, st = Kit.blockPaint(PAL.stoneL, { seed, tide: -9 });
+  P.push(sx, 0, sz);
+  for (const [w, x, z, ry] of [[sw, 0, sd / 2, 0], [sw, 0, -sd / 2, Math.PI], [sd, sw / 2, 0, Math.PI / 2], [sd, -sw / 2, 0, -Math.PI / 2]]) { P.push(x, 0, z, ry); Kit.blocksFace(P, w, 0, h, (u, y) => { const p = P.W([u, y, 0]); return st(p[0], p[1], p[2]); }, 0.36, 0.7, seed + ry); P.pop(); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (let k = 0; k < 4; k++) P.box(a * (sw / 2 - 0.1), 0.3 + k * 0.6, b * (sd / 2 - 0.1), k % 2 ? 0.34 : 0.24, 0.52, k % 2 ? 0.24 : 0.34, mulc(PAL.granite, 0.85 + 0.2 * hash(k, a, b)), { skip: '-y+y' });
+  Kit.roof(P, sw, sd, h, { col: roofFn(ROOFC.pantile, seed, 0.35), wallCol: mulc(PAL.stoneL, 0.8), rh: 1.0, oe: 0.3, ov: 0.22, vent: false, trim: mulc(WOOD, 1.1) });
+  P.push(-sw / 2, 0, 0.25, -Math.PI / 2); P.box(0, 0.98, 0.03, 1.0, 1.96, 0.07, PAL.granite); for (let i = 0; i < 5; i++) P.box(-0.34 + i * 0.17, 0.92, 0.09, 0.16, 1.8, 0.05, mulc(lin('#3f6f7f'), 0.85 + 0.3 * hash(i, seed))); for (const y of [0.45, 1.45]) P.box(-0.05, y, 0.125, 0.66, 0.06, 0.02, PAL.iron); P.pop();
+  P.pop();
+  { const q = { u0: -0.35, u1: 0.35, v0: 1.05, v1: 1.75, dp: -0.04 }; pushAll(K, sx, 0, sz + sd / 2); Kit.dressOpening(P, K.G, q, { frame: PAL.trim, wall: PAL.stoneL, noLintel: false }); popAll(K); }
+  box(sx, sz, sw / 2 + 0.04, sd / 2 + 0.04);
+  // timber and gear along the far side
+  for (let i = 0; i < 7; i++) { const row = i < 4 ? 0 : 1; P.box(-3.2 + (row ? 0.13 : 0) + (i - row * 4) * 0.25, 0.13 + row * 0.24, -4.55 + 0.1 * hash(i, seed), 0.23, 0.22, 1.75 + 0.35 * hash(i, seed, 2), mulc(WOOD_L, 0.75 + 0.4 * hash(i, seed, 3))); } box(-2.85, -4.5, 0.55, 1.05);
+  { const ax = -3.25, az = 1.4; P.beam([ax - 0.05, 0.05, az - 0.6], [ax - 0.05, 1.0, az + 0.35], 0.09, PAL.iron); P.beam([ax - 0.35, 0.92, az + 0.3], [ax + 0.25, 0.96, az + 0.34], 0.07, WOOD_D); for (const s2 of [-1, 1]) { P.beam([ax - 0.05, 0.08, az - 0.6], [ax - 0.05 + s2 * 0.38, 0.32, az - 0.42], 0.09, PAL.iron); } P.beam([ax, 0.06, az - 0.4], [ax, 0.95, az + 0.75], 0.05, WOOD_D); obstacles.push([ax, az, 0.35]); }
+  docksCask(K, 3.2, 0, 1.0, 5); docksCask(K, 3.15, 0, 1.8, 8); obstacles.push([3.2, 1.0, 0.34], [3.15, 1.8, 0.34]); prop(K, 'coil', 2.9, 3.4, 0, f, 5);
+  for (const [x, z] of [[-3.35, -2.5], [3.35, 4.6], [-3.35, 5.0]]) { docksLamp(K, f, x, z, 2.2, 0, { in: z < 0 ? [-3.5, 0, -5.5, -1.6] : [x < 0 ? -3.5 : 2.3, x < 0 ? -2.3 : 3.5, z - 2.8, Math.min(9.4, z + 2.8)] }); obstacles.push([x, z, 0.1]); }
+}
+/** Step 3's hall: a slated roof on trusses over the whole dock, a boarded shop at its landward end, a hoist with a punt in its slings, a pump and a geared winch. */
+function boatshedHall(K, f, seed, o) {
+  const { q, box, obstacles, spots, zs } = o, P = K.P, H = 4.9, px = q - 0.18, R = H + 2.75, bays = [-5.4, -2.6, 0.2, 3.0, 5.8, 8.35], sl = lin('#7a6350');
+  for (const [i, z] of bays.entries()) {
+    for (const sd of [-1, 1]) {
+      const x = sd * px; P.box(x, 0.2, z, 0.42, 0.42, 0.42, mulc(PAL.granite, 0.9), { skip: '-y' }); P.box(x, H / 2 + 0.2, z, 0.25, H - 0.4, 0.25, sl, { skip: '-y+y' }); obstacles.push([x, z, 0.2]);
+      P.beam([x, H - 1.1, z], [sd * (px - 1.05), H - 0.02, z], 0.14, sl); if (i < 5) P.beam([x, H - 0.95, z], [x, H, z + 0.95], 0.12, sl); if (i > 0) P.beam([x, H - 0.95, z], [x, H, z - 0.95], 0.12, sl);
+      P.beam([sd * (px + 0.35), H + 0.04, z], [0, R - 0.12, z], 0.15, sl, 0.2); P.beam([0, H + 0.25, z], [sd * px * 0.5, H + 1.42, z], 0.11, sl);
+    }
+    P.box(0, H + 0.08, z, 2 * px + 0.4, 0.24, 0.18, sl); P.box(0, (H + R) / 2, z, 0.17, R - H - 0.1, 0.17, sl, { skip: '-y+y' });
+  }
+  for (const sd of [-1, 1]) { P.box(sd * px, H + 0.06, 1.48, 0.22, 0.24, 14.3, sl); P.box(sd * px * 0.52, H + 1.33, 1.48, 0.12, 0.14, 14.6, sl, { skip: '-z+z' }); }
+  const slate = roofFn(ROOFC.slate, seed, 0.28); boatshedRoof(K, zs - 0.35, 9.0, px + 0.2, R, H + 0.12, slate, PAL.trim);
+  // the louvred lantern along the ridge, glazed both sides
+  const l0 = -2.4, l1 = 6.2, lw = 0.72, ly = R - 0.62, lt = R + 0.5; for (const sd of [-1, 1]) { P.box(sd * lw, ly + 0.14, (l0 + l1) / 2, 0.08, 0.28, l1 - l0, PAL.trim); P.box(sd * lw, lt, (l0 + l1) / 2, 0.1, 0.12, l1 - l0, PAL.trim); for (let i = 0; i <= 5; i++) P.box(sd * lw, (ly + lt) / 2 + 0.1, l0 + (l1 - l0) * i / 5, 0.1, lt - ly - 0.2, 0.1, PAL.trim, { skip: '-y+y' });
+    K.G.push(sd * lw, 0, (l0 + l1) / 2, sd * Math.PI / 2); K.G.tag = 1; const hl = (l1 - l0) / 2, t0 = mulc(PAL.glassOff, 1.25), t1 = mulc(PAL.glassOff, 0.8); for (let i = 0; i < 5; i++) { const a = -hl + 2 * hl * i / 5 + 0.05, b = -hl + 2 * hl * (i + 1) / 5 - 0.05; K.G.gquad([a, ly + 0.28, 0], [b, ly + 0.28, 0], [b, lt - 0.06, 0], [a, lt - 0.06, 0], t0, t0, t1, t1, PAL.glassOn, PAL.glassOn, PAL.glassOnD, PAL.glassOnD); } K.G.pop(); }
+  boatshedRoof(K, l0 - 0.2, l1 + 0.2, lw, lt + 0.5, lt + 0.08, slate, PAL.trim); for (const z of [l0, l1]) { P.quad([-lw, ly - 0.2, z], [lw, ly - 0.2, z], [lw, lt + 0.05, z], [-lw, lt + 0.05, z], BOATSHED_RED); P.tri([-lw, lt + 0.05, z], [lw, lt + 0.05, z], [0, lt + 0.48, z], BOATSHED_RED); }
+  // the shop end: red boards on the landward gable (a wide way in the middle) and one bay down each side
+  const paint = boards(BOATSHED_RED, f.y, seed, f.ry), win = { frame: PAL.trim, wall: BOATSHED_RED, noLintel: true };
+  const wall = (W, x, z, ry, ops) => { pushAll(K, x, 0, z, ry); Kit.wallFace(P, W, 0, H, ops, paint, { floorY: 0 }); for (const w of ops) if (!w.door) Kit.dressOpening(P, K.G, w, win); popAll(K); };
+  const gate = { u0: -1.35, u1: 1.35, v0: 0, v1: 3.1, door: true, dp: 0.16 };
+  wall(2 * px, 0, -5.54, Math.PI, [gate, { u0: -2.85, u1: -1.95, v0: 1.0, v1: 2.2, dp: 0.1 }, { u0: 1.95, u1: 2.85, v0: 1.0, v1: 2.2, dp: 0.1 }]);
+  for (const sd of [-1, 1]) { wall(2.8, sd * (px + 0.13), -4.0, sd * Math.PI / 2, [{ u0: -0.95, u1: -0.1, v0: 1.1, v1: 2.3, dp: 0.1 }, { u0: 0.1, u1: 0.95, v0: 1.1, v1: 2.3, dp: 0.1 }]); box(sd * (px + 0.1), -4.0, 0.1, 1.5); box(sd * 2.42, -5.5, 1.06, 0.12); for (const z of [-5.52, -2.6]) P.box(sd * (px + 0.13), H / 2, z, 0.12, H, 0.16, PAL.trim, { skip: '-y+y' }); }
+  P.tri([-px - 0.1, H, -5.56], [px + 0.1, H, -5.56], [0, R - 0.1, -5.56], paint); P.box(0, H + 0.02, -5.6, 2 * px + 0.3, 0.16, 0.08, PAL.trim); for (const sd of [-1, 1]) P.box(sd * 1.42, 1.58, -5.62, 0.16, 3.16, 0.12, PAL.trim, { skip: '-y' }); P.box(0, 3.2, -5.62, 3.0, 0.18, 0.12, PAL.trim);
+  { const w = { u0: -0.5, u1: 0.5, v0: H + 0.55, v1: H + 1.4, dp: -0.03 }; pushAll(K, 0, 0, -5.57, Math.PI); Kit.dressOpening(P, K.G, w, win); popAll(K); }
+  for (const sd of [-1, 1]) { P.box(sd * 2.0, 1.52, -5.68, 1.15, 0.14, 0.05, mulc(BOATSHED_RED, 0.7)); boatshedBoards(K, sd * 1.5, -5.74, sd * 2.75, -5.74, () => 0.05, () => 3.05, 0.25, lin('#6f8f8a'), seed + sd); for (const y of [0.6, 2.4]) P.box(sd * 2.12, y, -5.78, 1.2, 0.12, 0.04, mulc(lin('#6f8f8a'), 0.75)); }   // the sliding doors, run back
+  P.box(0, 3.4, -5.76, 5.7, 0.07, 0.06, PAL.iron);
+  // the hoist: an iron rail under the ties, a trolley, chains and a punt in the slings over the shop floor
+  P.box(0, H - 0.14, 1.3, 0.12, 0.2, 13.0, PAL.iron, { skip: '-z' }); const hz = -3.7, hy = 3.0; P.box(0, H - 0.34, hz, 0.34, 0.22, 0.5, lin('#c9a14a')); for (const x of [-0.07, 0.07]) P.beam([x, H - 0.4, hz], [x, 4.15, hz], 0.03, PAL.iron); P.box(0, 4.08, hz, 0.16, 0.2, 0.2, PAL.iron); P.box(0, 3.94, hz, 0.1, 0.1, 1.7, WOOD_D);
+  for (const dz of [-0.8, 0.8]) for (const sd of [-1, 1]) { P.beam([0, 3.95, hz + dz], [sd * 0.64, hy + 0.5, hz + dz], 0.035, PAL.rope); P.beam([sd * 0.64, hy + 0.5, hz + dz], [0, hy - 0.24, hz + dz], 0.05, PAL.rope); }
+  K.P.push(0, hy, hz); Kit.drawBoat(P, 'punt', lin('#c8603a'), 6); K.P.pop(); for (const dz of [-0.1, 0.06]) P.beam([0.17, H - 0.3, hz + dz], [0.17, 1.3, hz + dz], 0.022, PAL.iron);
+  // the geared winch
+  { const x = -2.55, z = -2.35; for (const s2 of [-0.42, 0.42]) { P.beam([x + s2, 0, z - 0.34], [x + s2, 0.95, z], 0.09, PAL.iron); P.beam([x + s2, 0, z + 0.34], [x + s2, 0.95, z], 0.09, PAL.iron); } P.push(x, 0.86, z, 0, 0, Math.PI / 2); P.lathe(0, -0.36, 0, [[0.2, 0], [0.14, 0.03], [0.14, 0.62], [0.2, 0.65]], 8, PAL.rope); P.lathe(0, 0.4, 0, [[0, 0], [0.38, 0], [0.38, 0.07], [0, 0.07]], 12, lin('#5d6f63')); P.lathe(0, 0.55, 0, [[0, 0], [0.035, 0], [0.035, 0.2], [0, 0.2]], 5, PAL.iron); P.pop(); P.push(x, 0.5, z + 0.27, 0, 0, Math.PI / 2); P.lathe(0, 0.4, 0, [[0, 0], [0.13, 0], [0.13, 0.08], [0, 0.08]], 8, PAL.brass); P.pop(); P.beam([x - 0.7, 0.86, z], [x - 0.7, 0.56, z + 0.25], 0.05, PAL.iron); P.beam([x - 0.7, 0.56, z + 0.25], [x - 0.9, 0.56, z + 0.25], 0.05, WOOD_L); box(x, z, 0.62, 0.36); spots.winch = [x + 0.95, 0, z - 0.3]; }
+  // the hand pump at the basin's head: a long lever, its pipe along the quay and out past the gate
+  { const x = 2.65, z = -2.0, gc = lin('#3d5a4a'); P.lathe(x, 0, z, [[0.3, 0], [0.3, 0.08], [0.17, 0.12], [0.16, 0.95], [0.21, 1.0], [0.21, 1.08], [0, 1.14]], 8, gc); P.beam([x, 1.06, z], [x, 1.32, z], 0.09, PAL.iron); P.beam([x - 0.95, 1.12, z], [x + 0.45, 1.42, z], 0.07, PAL.iron); P.beam([x - 1.05, 1.1, z - 0.3], [x - 1.05, 1.1, z + 0.3], 0.06, WOOD_L); P.beam([x, 0.3, z], [x - 0.35, 0.05, z + 0.62], 0.1, gc); P.beam([x - 0.35, 0.08, z + 0.6], [x - 0.35, -0.6, z + 0.62], 0.1, gc); P.beam([x, 0.72, z], [x + 0.32, 0.72, z + 0.02], 0.1, gc); P.beam([x + 0.3, 0.74, z], [x + 0.3, 0.07, z + 0.02], 0.1, gc); P.beam([x + 0.3, 0.08, z], [x + 0.3, 0.08, 9.8], 0.1, gc); P.beam([x + 0.3, 0.1, 9.75], [x + 0.3, -0.35, 9.86], 0.1, gc); for (const pz of [0.6, 3.4, 6.2]) P.box(x + 0.3, 0.08, pz, 0.17, 0.17, 0.07, PAL.brass); obstacles.push([x, z, 0.3]); }
+  // the bench along one wall with its vice and lamp, planks racked along the other, a ladder to the boat's rail
+  P.push(2.95, 0, -4.15, Math.PI / 2); Kit.prop.table(P, 4); P.box(0.3, 0.88, 0.05, 0.2, 0.16, 0.24, PAL.iron); P.box(-0.35, 0.82, 0, 0.4, 0.06, 0.2, WOOD_L); P.box(-0.1, 0.83, -0.25, 0.3, 0.08, 0.08, lin('#b8402e')); P.pop(); box(2.95, -4.15, 0.47, 0.67);
+  for (const z of [-5.0, -3.4]) for (const y of [0.55, 1.15]) P.beam([-3.4, y, z], [-2.75, y + 0.04, z], 0.08, WOOD_D); for (let i = 0; i < 6; i++) P.box(-3.24 + (i % 3) * 0.2, (i < 3 ? 0.63 : 1.23), -4.2 + 0.12 * (hash(i, seed) - 0.5), 0.18, 0.08, 2.3, mulc(WOOD_L, 0.75 + 0.4 * hash(i, seed, 2))); for (const z of [-5.0, -3.4]) P.box(-2.76, 0.6, z, 0.09, 1.25, 0.09, WOOD_D); box(-3.05, -4.2, 0.36, 1.2);
+  { const x = 1.42, z = 1.2; for (const dz of [-0.2, 0.2]) P.beam([x + 0.35, -0.7, z + dz], [x - 0.3, 1.25, z + dz], 0.06, WOOD_L); for (let i = 1; i < 6; i++) { const t = i / 6; P.box(x + 0.35 - 0.65 * t, -0.7 + 1.95 * t, z, 0.05, 0.05, 0.4, WOOD); } }
+  docksCask(K, 3.1, 0, 1.55, 5); obstacles.push([3.1, 1.55, 0.34]); prop(K, 'coil', -2.9, 1.5, 0, f, 5); { P.push(-2.95, 0, 4.4, 0.1); Kit.prop.crate(P, 0.85, 3); P.pop(); box(-2.95, 4.4, 0.34, 0.34); }
+  // lamps hung from the ties, and their light on the floor
+  for (const [x, z, y, r] of [[-1.7, bays[1], 3.6, [-3.4, 3.4, -5.4, -1.6]], [-2.7, bays[3], 3.5, [-3.5, -2.3, 0.2, 5.9]], [2.7, bays[3], 3.5, [2.3, 3.5, 0.2, 5.9]], [0, bays[5], 3.3, null]]) { docksLantern(K, x, y, z, H - 0.6 - y); const [wx, wz] = toWorld(f, x, z); Kit.lampHalo(K, wx, f.y + y + 0.24, wz, 0.9, 0.55); K.Wl.at(f.x, f.y, f.z, f.ry); if (r) docksGlow(K, x, z, 0.03, r, 3.8, 0.55); }
+}
+
 /**
  * What you stand on and bump into round a Kit.plot (also under Kit.buildHouse): the terrace, its stair down to the ground (one rectangle a
  * tread) and the stair's two side walls. s as passed to Kit.plot: { stoop, doorX }. Returns { walk, boxes } in the plot's local frame.
@@ -337,33 +524,9 @@ const B = {
     }
     return { boxes: [{ x: 0, z: lv === 3 ? -0.4 : 0, hw: w / 2 + 0.2, hd: lv === 3 ? 2.7 : 2.3 }], spots: { bench: [2.6, 0.8, 3.0], door: [0, 0, 3.2] }, top: b.top };
   },
-  boatshed(K, f, lv) {   // on the shore: the slip runs down the local +z axis into the sea
+  boatshed(K, f, lv) {   // on the shore: the slip, later the dock's basin, runs down the local +z axis into the sea
     const seed = 41; frames(K, f.x, f.y, f.z, f.ry);
-    const L = 11, W = 6.4, z0 = -L / 2, z1 = L / 2, sea = z1 + 5, slipY = (z) => f.y - 0.9 - (z - z0) / (sea - z0) * (f.y + 1.6) - f.y;   // local y of the slip
-    // the slip: rails and sleepers from the head of the shed down into the water
-    for (let z = z0 + 0.4; z < sea; z += 0.9) K.P.box(0, slipY(z) - 0.05, z, 2.4, 0.12, 0.22, WOOD_D);
-    for (const sx of [-0.8, 0.8]) K.P.beam([sx, slipY(z0) + 0.05, z0], [sx, slipY(sea) + 0.05, sea], 0.14, WOOD);
-    // walkways either side
-    for (const sd of [-1, 1]) {
-      deck(K, sd * 1.6 - 0.6, sd * 1.6 + 0.6, z0, z1 + 1, 0, WOOD_L, 'z');
-      for (let z = z0 + 0.5; z <= z1 + 1; z += 2.5) footPost(K, f, sd * 1.6, z, 0, 0.14);
-    }
-    if (lv >= 2) {   // stone walls and timber gates enclose the basin
-      for (const sd of [-1, 1]) { K.P.box(sd * 2.6, -0.9, (z0 + sea) / 2 + 0.5, 0.7, 2.4, sea - z0 + 1, (x, y, z) => mulc(PAL.stone, 0.75 + 0.25 * hash(Math.floor(y / 0.4), Math.floor(z / 0.8), seed))); K.P.box(sd * 2.6, 0.32, (z0 + sea) / 2 + 0.5, 0.8, 0.08, sea - z0 + 1.1, PAL.granite); }
-      for (const sd of [-1, 1]) { K.P.box(sd * 1.1, -0.4, sea + 0.6, 2.2, 1.7, 0.18, WOOD_D); K.P.beam([sd * 2.2, 0.4, sea + 0.7], [sd * 0.05, -1.0, sea + 0.7], 0.1, WOOD); }
-      for (let i = 0; i < 3; i++) K.P.box(0, slipY(z0 + 2 + i * 2.4) + 0.25, z0 + 2 + i * 2.4, 1.2, 0.4, 0.4, WOOD);   // keel blocks
-    }
-    const h = lv === 3 ? 5.2 : 3.4;
-    openShed(K, f, W, L, h, lv === 3 ? ROOFC.slate : ROOFC.tarred, seed, { rh: lv === 3 ? 2.0 : 1.5 });
-    // the winch at the head of the slip, a boat on it
-    K.P.box(0, 0.5, z0 - 0.6, 1.4, 0.12, 0.5, WOOD); for (const sx of [-0.6, 0.6]) post(K, sx, z0 - 0.6, 0, 1.1, 0.14);
-    K.P.push(0, 0.9, z0 - 0.6, 0, 0, Math.PI / 2); K.P.lathe(0, -0.5, 0, [[0.22, 0], [0.22, 1.0]], 8, WOOD_D); K.P.pop();
-    K.P.beam([0, 0.9, z0 - 0.4], [0, slipY(z0 + 2) + 0.6, z0 + 2], 0.03, PAL.rope);
-    K.P.push(0, slipY(z0 + 3.2) + 0.55, z0 + 3.2, 0, 0.2, 0); Kit.drawBoat(K.P, 'punt', lin('#4f8fa8'), 5); K.P.pop();
-    if (lv === 3) { K.P.push(2.0, 0, z0 - 0.3); Kit.prop.pump(K.P); K.P.pop(); lantern(K, -1.6, 2.6, z0 + 0.2); }
-    prop(K, 'coil', -1.6, z0 + 1, 0, f, 3);
-    return { boxes: [{ x: -2.2, z: 0, hw: 0.15, hd: L / 2 }, { x: 2.2, z: 0, hw: 0.15, hd: L / 2 }, { x: 0, z: z0 - 0.6, hw: 0.8, hd: 0.3 }], walk: [{ x0: -2.2, x1: -1.0, z0, z1: z1 + 1, y: 0.02 }, { x0: 1.0, x1: 2.2, z0, z1: z1 + 1, y: 0.02 }],
-      spots: { slip: [0, slipY(z0 + 3), z0 + 3], winch: [0, 0.9, z0 - 0.6], door: [-1.6, 0, z0 - 1.2] } };
+    return lv === 1 ? boatshedSlip(K, f, seed) : boatshedDock(K, f, lv, seed);
   },
   docks(K, f, lv) {   // a jetty from the root (local origin) along local +z: the deck at y 0 is set by home.js at 1.2 above the sea
     const seed = 51, len = [12, 26, 34][lv - 1], hw = 1.1, sea = -f.y; frames(K, f.x, f.y, f.z, f.ry);
