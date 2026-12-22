@@ -142,6 +142,13 @@ export function potSpot(groundAt, x, z) {
   if (!potTable(zone, depth).length) return { ok: false, reason: 'Nothing that walks into a pot lives on this bottom.', depth, zone };
   return { ok: true, depth, zone };
 }
+/** How good the ground is for a pot, 0 (flat and bare) .. 1 (the foot of a ledge, the edge of a reef): crabs and lobsters keep to broken
+ *  ground, so where on a zone the pot goes down is the skill. Kept on the pot as q; a pot from an older save has none and fishes as it did. */
+export function potGround(groundAt, x, z) {
+  const h = groundAt(x, z); let up = 0, sum = 0;
+  for (let r = 3; r <= 7; r += 4) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + r, d = groundAt(x + Math.sin(a) * r, z + Math.cos(a) * r) - h; sum += Math.abs(d); if (d > up) up = d; }
+  return clamp(0.55 * sum / 16 / 0.7 + 0.45 * up / 1.8, 0, 1);   // broken all round it, and something that stands above it
+}
 /** The animals a pot can catch on this bottom: [{ sp, w }] (weights: rarity, and night animals count more because a pot soaks overnight). */
 export function potTable(zone, depth) {
   const out = [];
@@ -155,8 +162,9 @@ export function potTable(zone, depth) {
 /** Roll what is in a pot after `days` game days on the bottom. Deterministic from the pot. Returns [{ speciesId, name, length, weight }]. */
 export function rollPot(pot, days) {
   const rng = mulberry(hash3(pot.id, Math.round(pot.setAbs / 60), 7) * 4294967296), table = potTable(pot.zone, pot.depth), out = [];
-  if (!table.length || rng() < TUNE.potEmpty) return out;
-  const n = clamp(Math.round(TUNE.potPerDay * Math.min(TUNE.potDaysCap, days) * (0.4 + rng() * 1.2)), 1, TUNE.potCatchMax);
+  const q = pot.q ?? 1 / 3;   // (a third: the old even chance)
+  if (!table.length || rng() < TUNE.potEmpty * (1.5 - 1.5 * q)) return out;
+  const n = clamp(Math.round(TUNE.potPerDay * Math.min(TUNE.potDaysCap, days) * (0.8 + 0.6 * q) * (0.4 + rng() * 1.2)), 1, TUNE.potCatchMax);
   const total = table.reduce((a, q) => a + q.w, 0);
   for (let i = 0; i < n; i++) {
     let r = rng() * total, pick = table[0];
@@ -448,7 +456,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     if (a.potsOwned - a.pots.length <= 0) return { ok: false, reason: a.potsOwned ? 'All your pots are already down. Haul one first.' : 'You have no pot. The market sells them.' };
     const sp = potSpot(gnd, x, z); if (!sp.ok) return sp;
     for (const p of a.pots) if (hyp(p.x - x, p.z - z) < TUNE.potSpacing) return { ok: false, reason: `Another of your pots is only ${Math.round(hyp(p.x - x, p.z - z))} m away. Keep them ${TUNE.potSpacing} m apart.` };
-    const pot = { id: a.potSeq++, x: +x.toFixed(2), z: +z.toFixed(2), depth: +sp.depth.toFixed(1), zone: sp.zone, setDay: state.g.day, setAbs: absTime(state.g), catch: null };
+    const pot = { id: a.potSeq++, x: +x.toFixed(2), z: +z.toFixed(2), depth: +sp.depth.toFixed(1), zone: sp.zone, setDay: state.g.day, setAbs: absTime(state.g), q: +potGround(gnd, x, z).toFixed(2), catch: null };
     a.pots.push(pot); view && view.potAdded && view.potAdded(pot); state.emit('change');
     return { ok: true, pot, text: `You set the pot in ${Math.round(pot.depth)} m of water on ${potZoneName(pot.zone)}. Come back tomorrow.` };
   };

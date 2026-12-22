@@ -236,7 +236,7 @@ export const NETS = [
     desc: 'A long-handled net and an oil lamp to hang over the side after dark. Flying fish and squid gather in the pool of light.',
     how: 'Use it at night from the boat or a dock. Wait for an animal to swim into the light, then click to dip it out.' },
   { id: 'hand-net', name: 'Aquarium hand net', short: 'Hand net', group: 'nets', mode: 'handnet', best: 'net', price: 60, sold: ['home'],
-    reach: 4.2, water: 3.2, settle: 1.6, chance: 0.4,   // reach (m), deepest water it works in (m), seconds the fish struggles in the mesh, chance a sweep with no fish in sight finds one
+    reach: 4.2, water: 3.2, settle: 1.6,   // reach (m), deepest water it works in (m), seconds the fish struggles in the mesh
     desc: 'A soft, fine net on a short handle for taking small reef fish alive and unharmed. They are measured, photographed and let go, or kept for an aquarium.',
     how: 'Wade or stand over shallow reef, aim at a small fish and click to sweep the net under it.' },
 ];

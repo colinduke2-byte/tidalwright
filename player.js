@@ -937,6 +937,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const tof = Math.max(0, A.lockDist - TIP) / (speedAt(st.charge) * 0.9);
         A.target.set(A.lockPos.x + V[k] * tof, A.lockPos.y + V[k + 1] * tof, A.lockPos.z + V[k + 2] * tof);
         locked = true;
+        // the lock finds the fish and the lead; where along it the point goes is where the crosshair is held. A hand that is only near
+        // the fish gets the middle of the body.
+        const dl = haveRay ? ray.ray.direction : _u, ox = haveRay ? ray.ray.origin : _hand;
+        A.at = aimAlong(L, ox, dl, AA ? 0.5 : 1); A.target.add(_aimOff);
       }
     }
     if (!locked) A.target.copy(A.raw);
@@ -950,6 +954,19 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     player.aimLocked = locked; player.aimInReach = A.inReach;
   }
 
+  // Where along a locked fish the crosshair is held: fills _aimOff (m, from its middle) and returns it as -1 tail .. 1 head.
+  const _aimOff = new THREE.Vector3(), _aimP = new THREE.Vector3();
+  function aimAlong(L, o, d, share) {
+    const sp = L.pop.sp ?? L.species, k = L.index, yaw = L.pop.yaw ? L.pop.yaw[k] : Math.atan2(L.vx || 0, L.vz || 0), hx = Math.sin(yaw), hz = Math.cos(yaw), half = 0.5 * Math.max(0.1, L.length * (sp.show ?? 1));
+    _aimOff.set(0, 0, 0);
+    const wx = A.lockPos.x - o.x, wy = A.lockPos.y - o.y, wz = A.lockPos.z - o.z, b = hx * d.x + hz * d.z, den = 1 - b * b, wd = wx * d.x + wy * d.y + wz * d.z, wh = wx * hx + wz * hz;
+    if (den < 0.02) return 0;   // looking along it: there is no along
+    const s = (b * wd - wh) / den, sc = clamp(s, -half, half), u = Math.max(0, wd + b * sc);   // metres along its axis nearest the crosshair's line
+    const mx = o.x + d.x * u - (A.lockPos.x + hx * sc), my = o.y + d.y * u - A.lockPos.y, mz = o.z + d.z * u - (A.lockPos.z + hz * sc), miss = Math.hypot(mx, my, mz), hh = sp.body && sp.body.depth ? Math.max(...sp.body.depth) * half * kit.outline(sp, sc / half) : L.radius * 0.7;
+    const w = share * (1 - clamp((miss - 0.8 * hh) / (0.2 * hh + 0.04), 0, 1)); if (w <= 0) return 0;   // (hh: the body's half depth just there. Off the drawn fish, the shot goes to the middle)
+    _aimOff.set(hx * sc * w, clamp(my, -0.6 * hh, 0.6 * hh) * w, hz * sc * w);
+    return sc * w / half;
+  }
   // Length of the straight path before it meets the seabed or the beach.
   const _aimO = new THREE.Vector3();   // where the aim helpers start: the hand, or a gun's shaft in its track
   function clipToGround(maxLen) {
@@ -979,11 +996,11 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (aimDrop.visible) { aimDrop.position.copy(_w); aimDrop.scale.set(1, drop, 1); aimFoot.position.set(_w.x, g + 0.06, _w.z); }
     lockRing.visible = A.locked;
     if (A.locked) {
-      lockRing.position.copy(A.lockPos); lockRing.quaternion.copy(camera.quaternion);
+      lockRing.position.copy(A.lockPos).add(_aimOff); lockRing.quaternion.copy(camera.quaternion);
       const r = Math.max(0.42, A.lock.radius + 0.25);
       lockRing.scale.setScalar(A.inReach ? r * (1 + 0.06 * Math.sin(t * 12)) : r * 1.25);
       // the ring tells the shot: green for a clean one (side on behind the gills, the head, or from above), orange for a tail shot
-      const pl = A.inReach ? kit.preview(A.lock, A.dir) : null;
+      const pl = A.inReach ? kit.preview(A.lock, A.dir, _aimP.set(A.lock.x, A.lock.y, A.lock.z).add(_aimOff)) : null;
       lockMat.color.set(!A.inReach ? '#ffffff' : pl === 'tail' ? '#ff9a5a' : pl === 'body' ? '#ffd27a' : '#b9ffb0'); lockMat.opacity = A.inReach ? 0.95 : 0.5;
       aimLead.visible = A.inReach;   // a dot where the point will arrive (the fish swims into it)
       if (A.inReach) { aimLead.position.copy(A.target); aimLead.scale.setScalar(0.06 + 0.012 * A.lockDist); }
@@ -1128,7 +1145,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const hits = targetsNear(mx, my, mz, seg * 0.5 + 2.5);
         for (let i = 0; i < hits.length; i++) {
           const h = hits[i], aimed = h.pop === S.lock && h.index === S.lockIndex;
-          if (segDist(h.x, h.y, h.z, _v, _w) > h.radius + kit.pad(h, aimed) + (aimed && player.aimAssist ? player.aimAssist.pad : 0)) continue;   // (assist.js)
+          if (!kit.touches(h, _v, _w, kit.grace(h, aimed) + (aimed && player.aimAssist ? player.aimAssist.pad : 0))) continue;   // the fish as it is drawn (spear.js); a little more with the helper (assist.js)
+          S.off = kit.offCentre; S.way = v / S.v0;
           const msg = isProtected(h.species);
           if (msg) { life.scare(h.x, h.y, h.z, 8, 4); player.say(msg, t); S.state = 'stop'; S.t = 0; break; }
           S.shot = kit.onHit(S, h, t);   // where the point went in, and whether it holds (spear.js)
@@ -1137,6 +1155,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
           const fm = fishMeshFor(h.species); fm.visible = true;
           S.fishMesh = fm; S.fishScale = h.pop.scale[h.index];
           S.pos.set(h.x, h.y, h.z).addScaledVector(S.dir, -TIP + 0.25);   // the fish sits on the point
+          S.shove = 0.32 * v * (S.power ?? 1) / (1.2 + 0.5 * h.weight);   // the shaft's weight carries it back: a small fish a long way, a big one hardly
           S.state = 'hitstop'; S.t = 0; st.hitT = 1e-4;
           bubbles(16, h.x, h.y, h.z, 0.35 + h.radius);
           hitFlash.position.set(h.x, h.y, h.z); hitFlash.visible = true;
@@ -1166,6 +1185,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (r !== 'fight') { S.state = 'return'; S.t = 0; }
     } else if (S.state === 'stop') {
       S.t += dt;
+      if (S.hit && S.shove > 0.05) { S.pos.addScaledVector(S.dir, S.shove * dt); S.shove *= Math.exp(-7 * dt); }
       if (S.hit && S.shot && !S.shot.hold && S.t > 0.3) tearFree(t, false);   // a bad hold: it thrashes off the point
       if (S.t > (S.hit ? 0.42 : S.stuck ? 0.4 : 0.22)) { S.state = 'return'; S.t = 0; }
     } else if (S.state === 'return') {
