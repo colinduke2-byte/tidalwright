@@ -759,7 +759,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // the lamplight on all of it (whatever stands in the solid target by now), and the door lanterns' into the glow
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
     const lampMesh = new THREE.Mesh(new THREE.BufferGeometry(), lampMat); lampMesh.name = 'town-lamplight'; lampMesh.castShadow = lampMesh.receiveShadow = false; lampMesh.renderOrder = 1; lampMesh.visible = false;
-    lampMesh.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lampGeo.pos, 3)); lampMesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(lampGeo.col, 3)); lampMesh.geometry.computeBoundingSphere();
+    lampMesh.geometry.setAttribute('position', new THREE.BufferAttribute(lampGeo.pos, 3)); lampMesh.geometry.setAttribute('color', new THREE.BufferAttribute(lampGeo.col, 3)); lampMesh.geometry.computeBoundingSphere();
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards);
     if (over()) yield 'proxy';
@@ -779,6 +779,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const glass = glassL.mesh, glassCols = glassL.attr, hidKey = (id) => (houses[id] ? houses[id].key : null);
     if (over()) yield 'lights:chans';
     TL.layer(glassL, TL.chans(glassL.owner.length, Kt.owner.glass, Kt.wins, 'glass', hidKey)); TL.layer(glowL, TL.chans(glowL.owner.length, Kt.owner.glow, Kt.wins, 'glow', hidKey));
+    // the kits' plain arrays (about 25 MB) are in the meshes now: let them go before the townsfolk are made, not after
+    const solidTris = b.tris, allTris = b.tris + Kt.glass.tris + Kt.glow.tris;
+    for (const B of [Kt.solid, Kt.glass, Kt.glow, Ks.solid, Ks.glass, Ks.glow]) { B.pos = []; B.col = []; B.sway = []; if (B.lit) B.lit = []; }
     // the doors: one instanced mesh, each door a slab hinged on its left edge (setDoorMatrix)
     const doorGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
     doorGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(doorGeo.attributes.position.count * 3).fill(1), 3));
@@ -817,7 +820,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
     KT = null;
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: b.tris + Kt.glass.tris + Kt.glow.tris, solidTris: b.tris, specs };
+    return { lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far

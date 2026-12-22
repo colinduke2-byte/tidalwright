@@ -128,7 +128,7 @@ function writeLit(pos, col, A, B, D, floor) {
   }
 }
 /**
- * The lamplight mesh's arrays { pos, col, tris }: the light of the street lamps (posts: the foot of each) on every triangle in the
+ * The lamplight mesh's arrays { pos, col (Float32Array), tris }: the light of the street lamps (posts: the foot of each) on every triangle in the
  * solid target of the kit K, and on the open ground between the streets (which is terrain, not part of the town's mesh) as a
  * draped disc that leaves out what the town's own paving covers. Lanterns owned by a house (K.doorLamps) go to the glow target
  * instead, with that house's name in K.wins, so they come on with it. Yields when over() says the step's time is up.
@@ -184,8 +184,13 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   let floor = F;
   if (pk.length > LAMPLIGHT.cap) { const bins = new Uint32Array(256); for (const m of pk) bins[Math.min(255, Math.floor(m * 512))]++; let left = pk.length, i = 0; while (i < 255 && left > LAMPLIGHT.cap) left -= bins[i++]; floor = i / 512; }
   if (over()) yield 'lamplight:floor';
-  const pos = [], col = [];
-  for (let i = 0; i < pk.length; i++) { if (pk[i] > floor) writeLit(pos, col, pc[i * 3], pc[i * 3 + 1], pc[i * 3 + 2], floor); if ((i & 1023) === 0 && over()) yield 'lamplight:write'; }
+  let n = 0; for (const m of pk) if (m > floor) n++;
+  const pos = new Float32Array(n * 9), col = new Float32Array(n * 9), wp = [], wc = [];
+  for (let i = 0, o = 0; i < pk.length; i++) {
+    if (pk[i] > floor) { wp.length = wc.length = 0; writeLit(wp, wc, pc[i * 3], pc[i * 3 + 1], pc[i * 3 + 2], floor); for (let k = 0; k < 9; k++, o++) { pos[o] = wp[k]; col[o] = wc[k]; } }
+    if ((i & 1023) === 0 && over()) yield 'lamplight:write';
+  }
+  pc.length = pk.length = 0; paved.clear();
   // the door lanterns, each house's into the glow target under its own name
   if (K.doorLamps && K.doorLamps.length && K.wins) {
     const G = K.glow;
