@@ -16,7 +16,7 @@ import { handNetOnly } from './fight.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
-import { buildCharacter, createAnimator, finRest } from './character.js';
+import { buildCharacter, createAnimator, finRest, AIR } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
@@ -1598,7 +1598,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' ? boat.group.matrixWorld : null;
     // which way over the ground against the way the body faces: aiming, he steps sideways and back (character.js legPath)
     { const go = hs > 0.3 && !water && st.charging, sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), f = go ? (velocity.x * sy + velocity.z * cy) / hs : 1, s = go ? (velocity.x * cy - velocity.z * sy) / hs : 0; AS.moveF += (f - AS.moveF) * damp(14, dt); AS.moveS += (s - AS.moveS) * damp(14, dt); }
-    AS.indoors = !!player.indoors;
+    AS.indoors = !!player.indoors; AS.tight = m === 'crew' ? player.tight || 0 : 0;   // (tight: the spear is held upright)
+    { const w = ocean.wind, v = boat.speed || 0; if (w) { AIR.x = Math.sin(w.dir) * w.speed; AIR.z = Math.cos(w.dir) * w.speed; AIR.ax = AIR.x - Math.sin(boat.heading) * v; AIR.az = AIR.z - Math.cos(boat.heading) * v; } }   // what hair and ribbons hang in
     AS.tool = tool; AS.holding = spearSt.state === 'hand'; AS.charge = st.charging ? st.charge : 0; AS.throwT = st.throwT / 0.3;
     AS.reload = tool === 'spear' ? Math.min(1, st.reloadT / RELOAD) : 0; AS.knocked = st.knockT; AS.strokePh = water ? st.ph : null;
     // swimming (agent F): which stroke, gliding, the duck-dive pike, the breath after surfacing, the plunge after a jump in

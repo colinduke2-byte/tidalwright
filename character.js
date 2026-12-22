@@ -46,6 +46,10 @@ import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { createFootPlant } from './footplant.js';
 
+/** The air everybody's hair, ribbons, neckerchief and coat hang in (m/s, world x and z): the wind, and the wind felt aboard
+ *  the moving boat. player.js sets it once a frame. */
+export const AIR = { x: 0, z: 0, ax: 0, az: 0 };
+
 const TAU = Math.PI * 2, PI = Math.PI;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1283,23 +1287,23 @@ function makeCharacter(opts, steps) {
   // the end of updateSecondary with its own inputs, so it needs no state from there. No allocations.
   const CL = { skX: { x: 0, v: 0 }, skZ: { x: 0, v: 0 }, saX: { x: 0, v: 0 }, saZ: { x: 0, v: 0 }, apX: { x: 0, v: 0 }, p3: { x: 0, v: 0 },
     p1x: { x: 0, v: 0 }, p1z: { x: 0, v: 0 }, p2x: { x: 0, v: 0 }, p2z: { x: 0, v: 0 } };
-  function clothMotion(dt, speed, accel, yawRate, water, t, run, flut) {
+  function clothMotion(dt, speed, accel, yawRate, water, t, run, flut, wb, ws) {      // wb, ws: the wind (character.js AIR) from ahead and to the left, -1..1
     if (dt <= 0) return;
     const back = Math.max(0, LL.hip.rotation.x, RL.hip.rotation.x), fwd = Math.min(0, LL.hip.rotation.x, RL.hip.rotation.x);
     if (top0() === 'coat') {
-      spring(CL.skX, clamp(back * 0.8 + speed * 0.05 + flut * run * 0.06 + accel * 0.01 + (water ? 0.6 + Math.sin(t * 1.3) * 0.15 : 0), -0.1, 1.3), 70, 8, dt);
-      spring(CL.skZ, clamp(yawRate * 0.06, -0.3, 0.3), 50, 7, dt);
+      spring(CL.skX, clamp(back * 0.8 + speed * 0.05 + Math.max(0, wb) * 0.3 + flut * run * 0.06 + accel * 0.01 + (water ? 0.6 + Math.sin(t * 1.3) * 0.15 : 0), -0.1, 1.3), 70, 8, dt);
+      spring(CL.skZ, clamp(yawRate * 0.06, -0.3, 0.3) + ws * 0.12, 50, 7, dt);
       skirtL.rotation.set(CL.skX.x + (LL.hip.rotation.x > 0 ? LL.hip.rotation.x * 0.3 : 0), 0, CL.skZ.x); skirtR.rotation.set(CL.skX.x + (RL.hip.rotation.x > 0 ? RL.hip.rotation.x * 0.3 : 0), 0, CL.skZ.x);
     }
     if (C.sash) {
-      spring(CL.saX, clamp(back * 0.5 - fwd * 0.3 + speed * 0.04 + flut * run * 0.1 + (water ? 0.5 + Math.sin(t * 1.5) * 0.2 : 0), -0.3, 1.2), 60, 7, dt);
-      spring(CL.saZ, clamp(yawRate * 0.1 + Math.sin(t * 1.1) * 0.03, -0.6, 0.6), 40, 6, dt);
+      spring(CL.saX, clamp(back * 0.5 - fwd * 0.3 + speed * 0.04 + Math.abs(wb) * 0.2 + flut * run * 0.1 + (water ? 0.5 + Math.sin(t * 1.5) * 0.2 : 0), -0.3, 1.2), 60, 7, dt);
+      spring(CL.saZ, clamp(yawRate * 0.1 + ws * 0.3 + Math.sin(t * 1.1) * 0.03, -0.6, 0.6), 40, 6, dt);
       sash.rotation.set(CL.saX.x, 0, CL.saZ.x);
     }
     if (C.apron) { spring(CL.apX, clamp(fwd * 0.85 - speed * 0.02, -1.1, 0.2), 90, 10, dt); apronB.rotation.x = CL.apX.x; }
     if (LONG[hairStyle]) {       // long hair on its three links: hangs, trails at speed, swings out in a turn, lifts and drifts under water
-      const lift = water ? 0.5 + Math.sin(t * 1.2) * 0.2 : clamp(speed * 0.09, 0, 0.7) + flut * run * 0.08;
-      spring(CL.p1x, lift * 0.6 + accel * 0.01, 50, 7, dt); spring(CL.p1z, clamp(-yawRate * 0.12, -0.6, 0.6) + (water ? Math.sin(t * 0.8) * 0.12 : 0), 38, 6, dt);
+      const lift = water ? 0.5 + Math.sin(t * 1.2) * 0.2 : clamp(speed * 0.09 + wb * 0.4, -0.05, 0.75) + flut * run * 0.08;
+      spring(CL.p1x, lift * 0.6 + accel * 0.01, 50, 7, dt); spring(CL.p1z, clamp(ws * 0.4 - yawRate * 0.12, -0.6, 0.6) + (water ? Math.sin(t * 0.8) * 0.12 : 0), 38, 6, dt);
       spring(CL.p2x, CL.p1x.x * 0.5 + lift * 0.3 + (water ? Math.sin(t * 1.5 + 1) * 0.15 : 0), 36, 5, dt); spring(CL.p2z, CL.p1z.x * 0.7, 30, 5, dt);
       pony1.rotation.set(clamp(CL.p1x.x, -0.2, 1.1), 0, clamp(CL.p1z.x, -0.8, 0.8)); pony2.rotation.set(clamp(CL.p2x.x, -0.4, 0.9), 0, clamp(CL.p2z.x, -0.8, 0.8));
       spring(CL.p3, clamp(pony2.rotation.x * 0.6 + flut * run * 0.15 + (water ? 0.35 + Math.sin(t * 1.7 + 2) * 0.25 : 0), -0.6, 1.2), 32, 5, dt);
@@ -1309,7 +1313,7 @@ function makeCharacter(opts, steps) {
   const top0 = () => C.top;
 
   // ---- secondary motion (no allocations) ----
-  const S = {
+  const S = { wph: 0,
     t: 0, ph: 0, lastSpeed: 0, blinkAt: 2.6, blinkT: -1, seed: (opts.seed ?? 7) * 2654435761 >>> 0, back: 0, over: 0, hang: 0, hangHold: 0,
     hatX: { x: 0, v: 0 }, hatZ: { x: 0, v: 0 }, hrX: { x: 0, v: 0 }, hrZ: { x: 0, v: 0 }, ribX: { x: 0, v: 0 }, ribY: { x: 0, v: 0 },
     t1x: { x: 0, v: 0 }, t1z: { x: 0, v: 0 }, t2x: { x: 0, v: 0 }, t2z: { x: 0, v: 0 }, bagX: { x: 0, v: 0 }, bagZ: { x: 0, v: 0 },
@@ -1317,6 +1321,7 @@ function makeCharacter(opts, steps) {
     talkT: 0, talkOpen: 0, talkGoal: 0, sylT: 0, sylDur: 1,
   };
   const rand = () => { S.seed = (Math.imul(S.seed, 1664525) + 1013904223) >>> 0; return S.seed / 4294967296; };
+  S.wph = (S.seed % 628) / 100;      // everybody's ends flutter in their own time
   // squint 0..1 is for the game to set (glare, rain in the face); the rest of the expression follows the state by itself.
   // mood: a mouth and brow shape for the game to set ('' = none, else a name in MOODS); autoMood is the animator's own
   // (a gasp on surfacing, a grin with a catch, a grimace in a hard fight). talk 0..1: the mouth moves by syllables while a
@@ -1333,6 +1338,13 @@ function makeCharacter(opts, steps) {
     const t = ctx?.t ?? (S.t += dt);
     const accel = dt > 0 ? clamp((speed - S.lastSpeed) / dt, -30, 30) : 0; S.lastSpeed = speed;
     const run = clamp(speed / 6, 0, 1);
+    // the wind on him, in his own frame: wb from ahead (what trails lifts back), ws toward his left; airy: how hard the ends flutter
+    let wb = 0, ws = 0;
+    if (!water && !ctx?.indoors) {
+      const m = ctx?.mode, deck = m === 'crew' || m === 'helm', wx = deck ? AIR.ax : AIR.x, wz = deck ? AIR.az : AIR.z, e = root.matrixWorld.elements, k = 1 / (14 * (Math.hypot(e[8], e[10]) || 1));
+      wb = clamp(-(wx * e[8] + wz * e[10]) * k, -1, 1); ws = clamp((wx * e[0] + wz * e[2]) * k, -1, 1);
+    }
+    const airy = Math.max(run, Math.min(1, Math.hypot(wb, ws)) * (0.75 + 0.25 * Math.sin(t * 0.7 + S.wph)));
     S.ph += speed * dt * (TAU / (speed > 3.5 ? 2.3 : 1.55));
     const step = water ? 0 : Math.sin(S.ph * 2) * Math.min(1, speed * 0.5);     // twice per stride
 
@@ -1381,8 +1393,8 @@ function makeCharacter(opts, steps) {
       if ((X.wetT -= dt) <= 0 || soak) { X.wetT = 0.5; setWet(X.wet); X.wetSet = wetState.w; }
     }
     // hair: the fringe and tufts lag a little behind the head, lift at a run, drift under water
-    spring(S.hrX, clamp(-accel * 0.006 - run * 0.1 + step * 0.03 + (water ? Math.sin(t * 1.3) * 0.07 - 0.06 : 0), -0.22, 0.2), 85, 9, dt);
-    spring(S.hrZ, clamp(-yawRate * 0.03, -0.16, 0.16) + (water ? Math.sin(t * 0.9 + 1) * 0.05 : 0), 70, 8, dt);
+    spring(S.hrX, clamp(-accel * 0.006 - run * 0.1 - wb * 0.09 + Math.sin(t * 7.1 + S.wph) * 0.025 * airy + step * 0.03 + (water ? Math.sin(t * 1.3) * 0.07 - 0.06 : 0), -0.22, 0.2), 85, 9, dt);
+    spring(S.hrZ, clamp(ws * 0.1 - yawRate * 0.03, -0.16, 0.16) + (water ? Math.sin(t * 0.9 + 1) * 0.05 : 0), 70, 8, dt);
     hairB.rotation.set(S.hrX.x, 0, S.hrZ.x);
 
     // hat: leans back when you speed up, into a turn, nods with each step; pushed back on the head while the mask is on or
@@ -1415,30 +1427,30 @@ function makeCharacter(opts, steps) {
         mB2.decompose(pB, qB, sA);
         hatPivot.position.lerp(pB, h); hatPivot.quaternion.slerp(qB, h);
       }
-      spring(S.ribX, clamp(speed * 0.06 + flut * run * 0.12 + accel * 0.008, -0.3, 0.6), 60, 7, dt);
-      spring(S.ribY, clamp(yawRate * 0.12 + flut * 0.05 * run + Math.sin(t * 1.1) * 0.04, -0.7, 0.7), 40, 6, dt);
+      spring(S.ribX, clamp(speed * 0.06 + wb * 0.3 + flut * airy * 0.12 + accel * 0.008, -0.3, 0.6), 60, 7, dt);
+      spring(S.ribY, clamp(yawRate * 0.12 + ws * 0.45 + flut * 0.05 * airy + Math.sin(t * 1.1) * 0.04, -0.7, 0.7), 40, 6, dt);
       ribbon.rotation.set(-S.ribX.x, S.ribY.x, 0);
     }
     // ponytail: two links that trail behind and swing out in a turn
     if (hairStyle === 'pony') {
-      const lift = water ? 0.3 + Math.sin(t * 1.3) * 0.18 : clamp(speed * 0.14, 0, 0.95) + flut * run * 0.1;
+      const lift = water ? 0.3 + Math.sin(t * 1.3) * 0.18 : clamp(speed * 0.14 + wb * 0.6, -0.05, 1) + flut * airy * 0.1;
       spring(S.t1x, lift + accel * 0.012 - step * 0.07, 55, 6.5, dt);
-      spring(S.t1z, clamp(-yawRate * 0.16, -0.8, 0.8) + (water ? Math.sin(t * 0.9) * 0.15 : Math.sin(t * 1.4) * 0.03), 40, 6, dt);
-      spring(S.t2x, S.t1x.x * 0.6 + flut * run * 0.2 + (water ? Math.sin(t * 1.6 + 1) * 0.2 : 0), 38, 5, dt);
+      spring(S.t1z, clamp(ws * 0.55 - yawRate * 0.16, -0.8, 0.8) + (water ? Math.sin(t * 0.9) * 0.15 : Math.sin(t * 1.4) * 0.03), 40, 6, dt);
+      spring(S.t2x, S.t1x.x * 0.6 + flut * airy * 0.2 + (water ? Math.sin(t * 1.6 + 1) * 0.2 : 0), 38, 5, dt);
       spring(S.t2z, S.t1z.x * 0.7, 30, 5, dt);
       pony1.rotation.set(clamp(S.t1x.x, -0.3, 1.3), 0, clamp(S.t1z.x, -1, 1));
       pony2.rotation.set(clamp(S.t2x.x, -0.6, 1.0), 0, clamp(S.t2z.x, -1, 1));
     }
     // neckerchief ends
-    spring(S.scX, clamp(-speed * 0.05 - flut * run * 0.15 - accel * 0.006 - (water ? 0.3 + Math.sin(t * 1.5) * 0.15 : 0), -0.9, 0.3), 70, 8, dt);
-    spring(S.scZ, clamp(yawRate * 0.08, -0.5, 0.5) + flut * run * 0.08, 50, 7, dt);
+    spring(S.scX, clamp(-speed * 0.05 - Math.max(0, -wb) * 0.35 - flut * airy * 0.15 - accel * 0.006 - (water ? 0.3 + Math.sin(t * 1.5) * 0.15 : 0), -0.9, 0.3), 70, 8, dt);
+    spring(S.scZ, clamp(yawRate * 0.08 + ws * 0.45, -0.6, 0.6) + flut * airy * 0.08, 50, 7, dt);
     scarf.rotation.set(S.scX.x, 0, S.scZ.x);
     // creel: bounces with each step, swings out in a turn; in the water it lies back along the body and sways with the swell
     spring(S.bagX, (water ? 0.02 + Math.sin(t * 1.2) * 0.05 : step * 0.16 * (0.5 + run)) + accel * 0.006, water ? 30 : 80, water ? 5 : 8, dt);
     spring(S.bagZ, clamp(yawRate * 0.05, -0.3, 0.3) + (water ? Math.sin(t * 0.9 + 0.6) * 0.12 : Math.cos(S.ph) * 0.05 * Math.min(1, speed)), water ? 24 : 60, water ? 4 : 8, dt);
     creel.rotation.set(clamp(S.bagX.x, -0.2, 0.6), 0, clamp(S.bagZ.x, -0.4, 0.4));
     { const k = ctx?.lie ? Math.max(0.001, 1 - ctx.lie) : 1; if (creel.scale.x !== k) creel.scale.setScalar(k); }      // (put down to lie down)
-    clothMotion(dt, speed, accel, yawRate, water, t, run, flut);     // charbody's cloth and hair springs (A6, B5)
+    clothMotion(dt, speed, accel, yawRate, water, t, airy, flut, wb, ws);     // charbody's cloth and hair springs (A6, B5)
   }
   // restyle(opts): the same rig in another look (the same options as buildCharacter). Only the mesh is remade: the skeleton,
   // the pose, the animator and anything held in the hands stay as they are. About 70 ms (twice that with a suit).
@@ -2217,7 +2229,7 @@ export function createAnimator(rig) {
         if (water) gR.set(-0.1, 0.36, 0.3 - 0.2 * (S.bed ?? 0)); else gR.set(-0.1, 0.0, 0.3);   // (lying on the bottom the butt stays at the belly's own height: the hand does not dig into the sand)
         act = 'load'; P.chX += water ? 0 : 0.1; P.nkX += 0.25;
       } else if (water) gR.set(-0.19, 0.8, 0.13);   // carried ahead along the body
-      else gR.set(-0.24, 0.03 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.24 - 0.05 * Math.sin(st.ph) * st.mb);   // in one hand, forward and down
+      else gR.set(-0.24 - 0.11 * (S.tight ?? 0), 0.03 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.24 + 0.09 * (S.tight ?? 0) - 0.05 * Math.sin(st.ph) * st.mb);   // in one hand, forward and down
       if (G.leftOn) { gL.copy(G.left); world |= 1; wantL = 1; P.gL = 1; }
     } else if (tool === 'spear' && (S.holding ?? true) || thr > 0) {
       P.gR = 1;
@@ -2245,7 +2257,8 @@ export function createAnimator(rig) {
         gR.set(-0.19, 0.8, 0.13); wantR = 1;
         if ((S.reload ?? 0) > 0) { gR.set(-0.2, 0.5, 0.2 - 0.1 * (S.bed ?? 0)); act = 'reload'; }
       } else {                                // carried at the hip, point up and forward; the arm swings a little with the walk
-        gR.set(-0.255, 0.02 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.2 - 0.07 * Math.sin(st.ph) * st.mb); wantR = base === 'air' ? 0.3 * (1 - st.airD) : 1;   // (a header: both arms go ahead, the reach lets go)
+        { const u = S.tight ?? 0; gR.set(-0.255 - 0.11 * u, 0.02 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.2 + 0.13 * u - 0.07 * (1 - u) * Math.sin(st.ph) * st.mb); }   // (tight: the shaft is upright, held out clear of the hat's brim)
+         wantR = base === 'air' ? 0.3 * (1 - st.airD) : 1;   // (a header: both arms go ahead, the reach lets go)
       }
     } else if (tool === 'rod' && !water) {
       const rs = S.rod ?? 0, pw = S.rodPower ?? 0, T = clamp(S.rodT ?? 0, 0, 1.2), run = S.rodRun ?? 0;
