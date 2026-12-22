@@ -1310,7 +1310,7 @@ function makeCharacter(opts, steps) {
 
   // ---- secondary motion (no allocations) ----
   const S = {
-    t: 0, ph: 0, lastSpeed: 0, blinkAt: 2.6, blinkT: -1, seed: (opts.seed ?? 7) * 2654435761 >>> 0, back: 0, hang: 0, hangHold: 0,
+    t: 0, ph: 0, lastSpeed: 0, blinkAt: 2.6, blinkT: -1, seed: (opts.seed ?? 7) * 2654435761 >>> 0, back: 0, over: 0, hang: 0, hangHold: 0,
     hatX: { x: 0, v: 0 }, hatZ: { x: 0, v: 0 }, hrX: { x: 0, v: 0 }, hrZ: { x: 0, v: 0 }, ribX: { x: 0, v: 0 }, ribY: { x: 0, v: 0 },
     t1x: { x: 0, v: 0 }, t1z: { x: 0, v: 0 }, t2x: { x: 0, v: 0 }, t2z: { x: 0, v: 0 }, bagX: { x: 0, v: 0 }, bagZ: { x: 0, v: 0 },
     scX: { x: 0, v: 0 }, scZ: { x: 0, v: 0 }, cordX: { x: 0, v: 0 }, cordZ: { x: 0, v: 0 },
@@ -1321,7 +1321,7 @@ function makeCharacter(opts, steps) {
   // mood: a mouth and brow shape for the game to set ('' = none, else a name in MOODS); autoMood is the animator's own
   // (a gasp on surfacing, a grin with a catch, a grimace in a hard fight). talk 0..1: the mouth moves by syllables while a
   // line is on screen (townsfolk, crew, the player's own barks); tip 0..1 tips the hat back off the brow.
-  const face = { blink: 1, brow: 0, gazeX: 0, gazeY: 0, squint: 0, mood: '', autoMood: '', talk: 0, talkAct: 0, breathe: 0, tip: 0 };
+  const face = { blink: 1, brow: 0, gazeX: 0, gazeY: 0, squint: 0, mood: '', autoMood: '', talk: 0, talkAct: 0, breathe: 0, tip: 0, over: 0 };   // over 0..1: the hat tipped down over the face (dozing)
   const X = { sq: 0, press: 0, effort: 0, joy: 0, wet: 0, wetT: 0, wetSet: 0, sx: 1, sy: 1, dy: 0, br: 0, kn: 0 };   // gaze -1..1: the eyes glance left (+x) / up before the head follows
   // where a hat hangs on its cord at the surface: against the upper back, crown out (chest space)
   const HANG = { y: 0.13, z: -0.165, rx: -1.32 };
@@ -1402,6 +1402,7 @@ function makeCharacter(opts, steps) {
       const b = S.back, e = b * b * (3 - 2 * b);
       hatPivot.position.set(0, -0.02 * e, -0.075 * e);
       hatPivot.rotation.set(clamp(S.hatX.x, -0.35, 0.35) - 0.5 * e + (water ? Math.sin(t * 1.7) * 0.04 * e : 0), 0, clamp(S.hatZ.x, -0.3, 0.3));
+      S.over += (clamp(face.over, 0, 1) - S.over) * damp(3, dt); if (S.over > 0.002 && hatKind !== 'bandana') { const o = S.over * S.over * (3 - 2 * S.over); hatPivot.position.y -= 0.045 * o; hatPivot.position.z += 0.085 * o; hatPivot.rotation.x += 0.95 * o; }
       if (S.hang > 0) {
         // on its cord: the pose against the back, in the hat bone's frame (the hat bone rides the head, so undo the neck)
         const h = S.hang * S.hang * (3 - 2 * S.hang);
@@ -1436,6 +1437,7 @@ function makeCharacter(opts, steps) {
     spring(S.bagX, (water ? 0.02 + Math.sin(t * 1.2) * 0.05 : step * 0.16 * (0.5 + run)) + accel * 0.006, water ? 30 : 80, water ? 5 : 8, dt);
     spring(S.bagZ, clamp(yawRate * 0.05, -0.3, 0.3) + (water ? Math.sin(t * 0.9 + 0.6) * 0.12 : Math.cos(S.ph) * 0.05 * Math.min(1, speed)), water ? 24 : 60, water ? 4 : 8, dt);
     creel.rotation.set(clamp(S.bagX.x, -0.2, 0.6), 0, clamp(S.bagZ.x, -0.4, 0.4));
+    { const k = ctx?.lie ? Math.max(0.001, 1 - ctx.lie) : 1; if (creel.scale.x !== k) creel.scale.setScalar(k); }      // (put down to lie down)
     clothMotion(dt, speed, accel, yawRate, water, t, run, flut);     // charbody's cloth and hair springs (A6, B5)
   }
   // restyle(opts): the same rig in another look (the same options as buildCharacter). Only the mesh is remade: the skeleton,
@@ -1497,6 +1499,9 @@ export function poseAtWheel(rig, L, R) {
 // Animation. createAnimator(rig) -> anim
 //   anim.update(dt, t, S)  poses the rig from the state S and runs rig.updateSecondary. Call it once per frame, then
 //                          root.updateMatrixWorld(true) before reading rig.hand. Every field of S is optional:
+//     lie       null | height (m) of the surface lain on above the root: on the back, hips over the root, feet to its +z, head to its
+//               -z; lieProp 0..1 the back propped up; lieHat 0 keeps the hat off the face (see lie())
+//     chill     0..1 how cold (coldwater.js): hunched, arms hugged, shivering (see chilled())
 //     mode      'walk' | 'crew' (same as walk) | 'swim' | 'dive' | 'helm' (seated at the tiller) | 'sails' (seated at the sheet)
 //               | 'wheel' (standing at a ship's wheel: S.wheelL, S.wheelR, world Vector3s, where the hands hold its rim)
 //     speed     horizontal speed m/s;  vy vertical speed;  yawRate rad/s;  wade 0..1;  slope;  grounded (default true)
@@ -1627,7 +1632,7 @@ export function createAnimator(rig) {
     wvP: 0, wvR: 0, duckK: 0, duckU: 0, duckAuto: 0, wasSwim: false, asc: 0, shal: 0,   // the swimming overhaul (Phase 5)
     turnPh: 0, gv: 0, airSide: 0, stopT: 9, stopAmp: 0, peakHs: 0, runT: 0, tired: 0, rain: 0, storm: 0, wind: 0, night: 0, deck: 0, deckRoll: 0, deckTilt: 0,   // Phase 9 (charanim)
     fid: '', fidU: 0, fidDur: 1, fidW: 0, fidReact: false, fidSide: 1, fidL: new THREE.Vector3(), fidLW: 0, fidNext: 6, stillT: 0, mood: '', brim: 0,
-    sitting: false, sitW: 0, sitSlump: 0, actRaw: null, actName: '', actKind: '', actT: 0, actOff: 0, gestT: 0, gestL: 0, gestR: 0, gL2: 0, gR2: 0, wasClimb: false, breathe: 0 };
+    sitting: false, sitW: 0, sitSlump: 0, actRaw: null, actName: '', actKind: '', actT: 0, actOff: 0, gestT: 0, gestL: 0, gestR: 0, gL2: 0, gR2: 0, wasClimb: false, breathe: 0, chill: 0, hug: 0, hugR: 0, lieT: 0, lieW: 0, wfx: 0, wfz: 0 };
   const AH = { wL: 0, wR: 0 }, fp = createFootPlant(rig);
   const tL = new THREE.Vector3(0.16, 0, 0.28), tR = new THREE.Vector3(-0.16, 0, 0.28), gL = new THREE.Vector3(), gR = new THREE.Vector3();
   const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
@@ -1799,8 +1804,7 @@ export function createAnimator(rig) {
     } else if (k === 'knife') { st.fidLW = e; st.fidL.set(0.12, -0.2, 0.13); P.nkX += 0.5 * e; P.nkY += 0.25 * e; P.chX += 0.08 * e; }
     else if (k === 'neck') { st.fidLW = e; st.fidL.set(0.02, 0.38, -0.04); P.nkZ += 0.3 * Math.sin(u * TAU * 1.5) * e; P.nkX -= 0.12 * e; }
     else if (k === 'rub') {                         // cold: arms across, rubbing the upper arms
-      const r = Math.sin(t * 9) * 0.15;
-      tw('aLx', -0.75 + r); tw('aRx', -0.75 - r); tw('aLz', -0.05); tw('aRz', 0.05); tw('eL', -2.05); tw('eR', -2.05); tw('aLy', 0.6); tw('aRy', -0.6);
+      st.hug = Math.max(st.hug, e); st.hugR = Math.sin(t * 9) * 0.05;
       P.chX += 0.1 * e; P.nkX += 0.12 * e;
     } else if (k === 'wipe') {                      // the forearm across the face
       const sweep = Math.sin(u * PI * 2) * 0.5;
@@ -1835,6 +1839,42 @@ export function createAnimator(rig) {
   // follows the speed. S.glide 0..1: moving without stroking (streamlined). S.duck 0..1: how far through a duck-dive.
   // S.gasp 1..0: just surfaced. S.plunge 0..1: under for a moment after a jump in, S.header: it was head first.
   // Every pull and kick here lines up with the thrust pulses in player.js (strokePulse): crawl pushes as each arm passes
+  // ---- lying down (S.lie: the height of what is lain on above the root, m: a net, a bunk). On the back, the hips over the root, the
+  // head behind it (the root's -z) and the feet ahead: what sitting down there and leaning back comes to. S.lieProp 0..1: how far
+  // the back is propped up (a net's edge, pillows). One knee up, a hand under the head and one on the belly; the legs change over
+  // now and then, the chest rises and falls, and after a while the eyes close under the hat.
+  function lie(dt, t, S) {
+    st.lieT += dt;
+    const h = S.lie, pr = clamp(S.lieProp ?? 0, 0, 1), br = Math.sin(st.breath * 0.7), u = (st.lieT / 17) % 2, k = sstep((u < 1 ? u : 2 - u) * 12 - 5.5), a = 1.16 - 0.3 * pr;   // (k: which knee is up)
+    setP(REST);
+    P.pelvisY = h + 0.13; P.pitch = -PI / 2 + 0.42 * pr; P.chX = 0.05 + 0.16 * pr + 0.018 * br; P.nkX = 0.3 + 0.12 * pr + st.lookX * 0.3; P.nkY = st.lookY * 0.35 - 0.08;
+    const up = -0.42 * pr;      // (the legs stay level however far the back is propped)
+    P.lLx = lerp(-0.03, -a, k) + up; P.kL = lerp(0.1, 1.92, k); P.fL = lerp(0.35, 0.02, k); P.lRx = lerp(-a, -0.03, k) + up; P.kR = lerp(1.92, 0.1, k); P.fR = lerp(0.02, 0.35, k); P.lLz = 0.09; P.lRz = -0.09;
+    P.aLx = -2.2; P.aLz = 0.9; P.eL = -2; P.aRx = -0.2; P.aRz = -0.3; P.eR = -1.3; P.gR = 0.15; P.gL = 0.2;   // (the arms reach: actions)
+    rig.face.over = S.lieHat ?? 1;
+    return 'lie';
+  }
+
+  // ---- cold (S.chill 0..1, player.js from coldwater.js): over whatever the body is doing. Shoulders up and the head drawn in, the arms
+  // hugged across when they are free, the elbows held in when they are not, and a shiver that comes in bouts.
+  function chilled(dt, t, S, base, mb) {
+    st.chill += (clamp(S.chill ?? 0, 0, 1) - st.chill) * damp(1.5, dt);
+    const c = sstep((st.chill - 0.22) / 0.55); if (c < 0.004) return;
+    const water = S.mode === 'swim' || S.mode === 'dive', still = 1 - clamp(mb, 0, 1), bout = 0.35 + 0.65 * sstep(0.5 + 0.9 * Math.sin(t * 1.9) * Math.sin(t * 0.73 + 1)), q = c * bout * (S.mode === 'dive' ? 0.4 : 1), a = Math.sin(t * 61), b = Math.sin(t * 53 + 1);
+    const hug = S.act || S.seat > 0 ? 0 : c * still * (water ? 0.8 : 1), r = Math.sin(t * 8) * 0.035 * bout;
+    P.chX += 0.13 * c * (water ? 0.4 : 1); P.nkX += (water ? -0.05 : 0.12) * c;
+    const L = (key, v, w) => { P[key] += ((WRAPS[key] ? wrapPi(v - P[key]) : v - P[key])) * w; };
+    if (S.mode !== 'dive') {
+      if (still > 0.02) {
+        st.hug = Math.max(st.hug, hug); st.hugR = r;      // (the hands go to the other arm by their reach: actions)
+        if (!water) { P.kL += 0.2 * hug; P.kR += 0.2 * hug; P.lLx -= 0.1 * hug; P.lRx -= 0.1 * hug; P.fL -= 0.1 * hug; P.fR -= 0.1 * hug; P.lLz -= 0.03 * hug; P.lRz += 0.03 * hug; P.pelvisY -= 0.012 * hug; }
+      }
+      if (!water) { const w = c * (1 - still) * 0.6; L('aLz', 0.06, w); L('aRz', -0.06, w); L('eL', -1.25, w); L('eR', -1.25, w); }
+    }
+    P.chY += 0.018 * a * q; P.chZ += 0.012 * b * q; P.nkY += 0.022 * b * q; P.nkX += 0.012 * a * q; P.eL += 0.06 * a * q; P.eR -= 0.06 * b * q; P.aLz += 0.02 * b * q; P.aRz += 0.02 * a * q;
+    if (!st.mood && c > 0.3) st.mood = 'grimace'; if (c > 0.3) { st.fidLW = 0; }
+  }
+
   // straight down, breaststroke on the arm sweep and then the frog kick, fins as each leg comes through.
   const seg = (u, a, b) => sstep((u - a) / (b - a));
   // breaststroke at u = 0..1 of the cycle, written to B: pull (arms sweep out and back), kick (heels up, then the frog
@@ -2251,6 +2291,12 @@ export function createAnimator(rig) {
         wantL = Math.max(two, reel); P.gL = 1;
       }
     }
+    // lying down: a hand under the head, the other on the belly. Cold: each free hand on the other arm
+    if (base === 'lie' && !S.act) { gL.set(0.05, 0.37, -0.13); gR.set(-0.02, -0.16 + 0.004 * Math.sin(st.breath * 0.7), 0.15); wantL = wantR = 1; world = 0; }
+    else if (st.hug > 0.01 && !seated && !S.transit) {
+      if (wantL === 0) { gL.set(-0.15, 0.17 + st.hugR, 0.16); wantL = st.hug; P.gL = 0.45; }
+      if (wantR === 0) { gR.set(0.15, 0.1 - st.hugR, 0.19); wantR = st.hug; P.gR = 0.45; }
+    }
     // the free left hand: an idle from the bank (to the brim, the knife, the brow), or holding the hat on in a blow
     if (wantL === 0 && !water && !seated && !S.transit) {
       if (st.fidLW > 0.01) { gL.copy(st.fidL); wantL = st.fidLW; P.gL = 0.3; }
@@ -2351,7 +2397,7 @@ export function createAnimator(rig) {
     // a blow: a hand on the hat to keep it on (only a free left hand: see actions)
     const blow = rig.hasHat && rig.hat.visible && rig.hatKind !== 'bandana' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel' && (st.storm > 0.45 || st.wind > 12);
     st.brim += ((blow ? 1 : 0) - st.brim) * damp(4, dt);
-    st.mood = ''; st.breathe = 0; st.fidLW = 0; rig.face.tip = 0; rig.face.talkAct = 0;
+    st.mood = ''; st.breathe = 0; st.fidLW = 0; st.hug = 0; rig.face.tip = 0; rig.face.talkAct = 0;
     st.shiftT -= dt; if (st.shiftT <= 0) { st.shiftT = 4 + rnd() * 6; st.shiftGoal = (rnd() < 0.5 ? -1 : 1) * (0.6 + 0.4 * rnd()); }
     st.shift += ((st.shiftGoal ?? 0.7) - st.shift) * damp(1.6, dt);
     st.lookAt -= dt;
@@ -2374,12 +2420,15 @@ export function createAnimator(rig) {
 
     let base;
     st.sitting = !S.transit && !water && mode !== 'helm' && mode !== 'sails' && S.seat > 0;
+    const lying = !S.transit && !water && mode === 'walk' && S.lie != null; st.lieW += ((lying ? 1 : 0) - st.lieW) * damp(3, dt); if (!lying) { st.lieT = 0; rig.face.over = 0; }
     if (S.transit) base = transit(dt, t, S);
     else if (mode === 'helm' || mode === 'sails') base = seat(dt, t, S);
     else if (mode === 'wheel') base = wheelStand(dt, t, S);
     else if (water) base = swim(dt, t, S, hs);
+    else if (lying) base = lie(dt, t, S);
     else if (st.sitting) base = sit(dt, t, S);
     else base = ground(dt, t, S, hs);
+    if ((S.chill || st.chill > 0.004) && !S.transit && mode !== 'helm' && mode !== 'sails' && mode !== 'wheel' && !lying) chilled(dt, t, S, base, st.mb);
     const act = actions(dt, t, S, base);
     anim.state = act ? base + '+' + act : base;
 
@@ -2429,6 +2478,7 @@ export function createAnimator(rig) {
     const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)
     if (rig.hat.visible !== hatOn) rig.hat.visible = hatOn;
 
+    if (st.lieT > 9) rig.face.blink = Math.min(rig.face.blink, 0.1);      // (asleep, or nearly)
     // reach for real things, then line the wrists up with what they hold
     if (st.wL > 0.004 || st.wR > 0.004) {
       rig.chest.updateWorldMatrix(true, false);
@@ -2444,7 +2494,7 @@ export function createAnimator(rig) {
     else { if (st.aimR > 0.004 || rig.R.hand.quaternion.w < 0.9999) rig.R.hand.quaternion.slerp(qFK.identity(), 1 - st.aimR * 0.9); rig.L.hand.quaternion.slerp(qFK.identity(), 1 - st.aimL * 0.9); }
     st.snap = false;
 
-    secCtx.t = t; secCtx.speed = hs; secCtx.mode = mode; secCtx.water = water; secCtx.yawRate = S.yawRate ?? 0;
+    secCtx.t = t; secCtx.speed = hs; secCtx.mode = mode; secCtx.water = water; secCtx.yawRate = S.yawRate ?? 0; secCtx.lie = lying || st.lieW > 0.01 ? st.lieW : 0;
     rig.updateSecondary(dt, secCtx);
   }
   return anim;

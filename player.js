@@ -1610,6 +1610,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // running or jumping off an edge over deep water: a header, not a pencil drop
     AS.airDive = m === 'walk' && !st.grounded && !T && (AS.airDive || (hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5));   // (once it is a header it stays one down to the water)
     AS.rod = 0; AS.toolDir = null; AS.gun = null;
+    AS.chill = player.chill ? player.chill.meter : 0;   // the cold (coldwater.js): he hunches, hugs himself and shivers
+    // lying down (a net, a bunk): whoever puts him there sets player.lie = { h: height of it above his feet (m), prop: 0..1, yaw? }; he gets up when he moves off or aims
+    { const L = player.lie; if (L && ((m !== 'crew' && m !== 'walk') || T || hs > 0.35 || st.charging || !st.grounded)) player.lie = null; AS.lie = player.lie ? player.lie.h : null; AS.lieProp = player.lie ? player.lie.prop ?? 0 : 0; if (player.lie && player.lie.yaw != null) st.yaw += wrap(player.lie.yaw - st.yaw) * damp(5, dt); }
     AS.seat = satDown() ? player.benchSeat : 0;   // sat on the catamaran's stern bench (crew.js)
     // using a fitting aboard (cabins.js sets player.using = { x, z in the boat's frame, act, t s }): turn to it and lean in, until the time is up or you walk off
     { const U = player.using; AS.act = null;
