@@ -47,7 +47,7 @@ function sources(posts, boxes) {
   const solid = boxes.filter((b) => !b.open && b.hw > 0.6 && b.hd > 0.6).map((b) => ({ x: b.x, z: b.z, hw: b.hw - 0.34, hd: b.hd - 0.34, c: Math.cos(b.rot || 0), s: Math.sin(b.rot || 0), top: b.top ?? 1e9, r: Math.hypot(b.hw, b.hd) }));
   return posts.map((p) => {
     const reach = p.reach ?? LAMPLIGHT.reach;
-    return { x: p.x, y: p.y, z: p.z, reach, k: p.k ?? LAMPLIGHT.k, near: solid.filter((b) => b.top > p.y - 6 && Math.hypot(b.x - p.x, b.z - p.z) < reach + b.r) };
+    return { x: p.x, y: p.y, z: p.z, reach, k: p.k ?? LAMPLIGHT.k, last: null, near: solid.filter((b) => b.top > p.y - 6 && Math.hypot(b.x - p.x, b.z - p.z) < reach + b.r) };
   });
 }
 /** Lamplight (a number: the light has one colour) on a point with normal n, from the sources in `near`. */
@@ -57,38 +57,49 @@ function lightAt(near, x, y, z, nx, ny, nz) {
     const dx = l.x - x, dy = l.y - y, dz = l.z - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= l.reach) continue;
     const nl = ((nx * dx + ny * dy + nz * dz) / Math.max(d, 0.05) + w) / (1 + w); if (nl <= 0) continue;
     const f = 1 - d / l.reach, v = l.k * f * f * (nl < 0.25 ? nl * 2.2 : 0.4 + 0.6 * nl); if (v < 0.004) continue;
-    let cut = false; for (const b of l.near) if (cutBy(b, l.x, l.y, l.z, px, py, pz)) { cut = true; break; }
+    let cut = l.last !== null && cutBy(l.last, l.x, l.y, l.z, px, py, pz);   // (the house that was in the way last is most often in the way again)
+    if (!cut) for (let i = 0; i < l.near.length; i++) if (l.near[i] !== l.last && cutBy(l.near[i], l.x, l.y, l.z, px, py, pz)) { cut = true; l.last = l.near[i]; break; }
     if (!cut) sum += v;
   }
-  return sum > 1.1 ? 1.1 + (sum - 1.1) * 0.4 : sum;   // two lamps close together do not burn a wall white
+  return sum > 0.7 ? 0.7 + (sum - 0.7) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(tri positions, light x albedo per corner, peak) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H) {
+  // the sources by 8 m cells, a triangle's length further than they reach (a first look at one corner is enough to pass most of the town by)
+  const CELL = 8, FAR = 11, grid = new Map();
+  for (const l of src) { const R = l.reach + FAR; for (let i = Math.floor((l.x - R) / CELL); i <= Math.floor((l.x + R) / CELL); i++) for (let j = Math.floor((l.z - R) / CELL); j <= Math.floor((l.z + R) / CELL); j++) { const k = i * 65536 + j, g = grid.get(k); if (g) g.push(l); else grid.set(k, [l]); } }
+  for (let t = 0; t < tris; t += 256) { litRun(b, t, Math.min(tris, t + 256), grid, CELL, put, seen, H); if (over()) yield 'lamplight'; }
+}
+/** The triangles [t0, t1) (a plain function: the engine makes it fast, which it does not a loop inside a generator). */
+function litRun(b, t0, t1, grid, CELL, put, seen, H) {
   const P = b.pos, C = b.col, near = [], st = [];
-  for (let t = 0, n = 0; t < tris; t++) {
-    if ((++n & 255) === 0 && over()) yield 'lamplight';
-    const o = t * 9, x0 = P[o], y0 = P[o + 1], z0 = P[o + 2], x1 = P[o + 3], y1 = P[o + 4], z1 = P[o + 5], x2 = P[o + 6], y2 = P[o + 7], z2 = P[o + 8];
+  for (let t = t0; t < t1; t++) {
+    const o = t * 9, x0 = P[o], z0 = P[o + 2], cand = grid.get(Math.floor(x0 / CELL) * 65536 + Math.floor(z0 / CELL)); if (cand === undefined) continue;
+    const y0 = P[o + 1], x1 = P[o + 3], y1 = P[o + 4], z1 = P[o + 5], x2 = P[o + 6], y2 = P[o + 7], z2 = P[o + 8];
     const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3, cz = (z0 + z1 + z2) / 3;
     const r2 = Math.max((x0 - cx) ** 2 + (y0 - cy) ** 2 + (z0 - cz) ** 2, (x1 - cx) ** 2 + (y1 - cy) ** 2 + (z1 - cz) ** 2, (x2 - cx) ** 2 + (y2 - cy) ** 2 + (z2 - cz) ** 2), r = Math.sqrt(r2);
     near.length = 0;
-    for (const l of src) { const dx = l.x - cx, dz = l.z - cz, R = l.reach + r; if (dx * dx + dz * dz < R * R && Math.abs(l.y - cy) < R) near.push(l); }
+    for (let i = 0; i < cand.length; i++) { const l = cand[i], dx = l.x - cx, dz = l.z - cz, R = l.reach + r; if (dx * dx + dz * dz < R * R && Math.abs(l.y - cy) < R) near.push(l); }
     if (!near.length) continue;
     let nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), nz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
     const nl = Math.sqrt(nx * nx + ny * ny + nz * nz); if (nl < 1e-9) continue; nx /= nl; ny /= nl; nz /= nl;
     if (ny < -0.6) { const g = H(cx, cz); if (cy > g - 0.1 && cy < g + 0.35) { nx = -nx; ny = -ny; nz = -nz; } }   // paving wound the wrong way round (the town's material draws both sides): it lies on the ground, so it faces up
     if (seen && ny > 0.6) seen(x0, y0, z0, x1, y1, z1, x2, y2, z2);
-    const lit = (x, y, z) => lightAt(near, x, y, z, nx, ny, nz);
+    const l0 = lightAt(near, x0, y0, z0, nx, ny, nz), l1 = lightAt(near, x1, y1, z1, nx, ny, nz), l2 = lightAt(near, x2, y2, z2, nx, ny, nz), small = r < 0.75;   // (small: no side over about 1.3 m)
+    if (small && Math.max(l0, l1, l2) < LAMPLIGHT.floor) continue;
+    const A0 = [x0, y0, z0, C[o], C[o + 1], C[o + 2], l0], A1 = [x1, y1, z1, C[o + 3], C[o + 4], C[o + 5], l1], A2 = [x2, y2, z2, C[o + 6], C[o + 7], C[o + 8], l2];
+    if (small) { put(A0, A1, A2); continue; }
     // pieces: three corners (x, y, z, r, g, b, light), cut along the longest side while the light bends across it
     st.length = 0;
-    st.push([[x0, y0, z0, C[o], C[o + 1], C[o + 2], lit(x0, y0, z0)], [x1, y1, z1, C[o + 3], C[o + 4], C[o + 5], lit(x1, y1, z1)], [x2, y2, z2, C[o + 6], C[o + 7], C[o + 8], lit(x2, y2, z2)], 0]);
+    st.push([A0, A1, A2, 0]);
     while (st.length) {
       const [A, B, D, depth] = st.pop();
       const ab = (A[0] - B[0]) ** 2 + (A[1] - B[1]) ** 2 + (A[2] - B[2]) ** 2, bd = (D[0] - B[0]) ** 2 + (D[1] - B[1]) ** 2 + (D[2] - B[2]) ** 2, da = (A[0] - D[0]) ** 2 + (A[1] - D[1]) ** 2 + (A[2] - D[2]) ** 2;
       const long = Math.max(ab, bd, da);
       if (depth < 6 && long > LAMPLIGHT.edge ** 2) {
         const [p, q, s] = long === ab ? [A, B, D] : long === bd ? [B, D, A] : [D, A, B];
-        const m = [0, 0, 0, 0, 0, 0, 0]; for (let k = 0; k < 6; k++) m[k] = (p[k] + q[k]) / 2; m[6] = lit(m[0], m[1], m[2]);
-        const c = lit((A[0] + B[0] + D[0]) / 3, (A[1] + B[1] + D[1]) / 3, (A[2] + B[2] + D[2]) / 3);
+        const m = [0, 0, 0, 0, 0, 0, 0]; for (let k = 0; k < 6; k++) m[k] = (p[k] + q[k]) / 2; m[6] = lightAt(near, m[0], m[1], m[2], nx, ny, nz);
+        const c = lightAt(near, (A[0] + B[0] + D[0]) / 3, (A[1] + B[1] + D[1]) / 3, (A[2] + B[2] + D[2]) / 3, nx, ny, nz);
         if (long > 16 || Math.abs(m[6] - (p[6] + q[6]) / 2) > LAMPLIGHT.step || Math.abs(c - (A[6] + B[6] + D[6]) / 3) > LAMPLIGHT.step) { st.push([p, m, s, depth + 1], [m, q, s, depth + 1]); continue; }
       }
       put(A, B, D);
@@ -131,15 +142,18 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   yield 'lamplight:town';
   // the open ground round each lamp
   const EARTH = [0.24, 0.235, 0.13], R = [0, 0.9, 1.8, 2.8, 4, 5.4, 7, 8.6], N = 16;
-  for (const [li, l] of src.entries()) {
+  for (const l of src) {
     const gy = (x, z) => H(x, z); if (Math.abs(gy(l.x, l.z) + LAMPLIGHT.up - l.y) > 0.8) continue;   // on the quay: paved all round
-    const near = src.filter((s) => Math.hypot(s.x - l.x, s.z - l.z) < s.reach + 8.6), pts = R.map((r, ri) => Array.from({ length: N }, (_, k) => {
+    const pts = R.map((r, ri) => Array.from({ length: N }, (_, k) => {
       const a = (k + (ri % 2) * 0.5) / N * Math.PI * 2, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; return [x, gy(x, z) + 0.045, z, ...EARTH, 0]; }));
     // a point of ground takes light only from the lamp whose disc this is, where another lamp's disc lies there too: each ground lamp lays its own
     const own = [l];
     for (let ri = 0; ri < R.length; ri++) for (let k = 0; k < N; k++) {
-      const p = pts[ri][k], e = 0.6, hx = gy(p[0] + e, p[2]) - gy(p[0] - e, p[2]), hz = gy(p[0], p[2] + e) - gy(p[0], p[2] - e), q = Math.hypot(hx, 2 * e, hz);
-      p[6] = lightAt(own, p[0], p[1], p[2], -hx / q, 2 * e / q, -hz / q) * sstep(8.6, 6.2, R[ri]);
+      // the ground's slope from the disc's own points: outward from the ring inside to the ring outside, and round the ring
+      const p = pts[ri][k], c = pts[Math.min(ri + 1, R.length - 1)][k], i0 = pts[Math.max(ri - 1, 0)][k], s0 = pts[Math.max(ri, 1)][(k + 1) % N], s1 = pts[Math.max(ri, 1)][(k + N - 1) % N];
+      const ax = c[0] - i0[0], ay = c[1] - i0[1], az = c[2] - i0[2], bx = s0[0] - s1[0], by = s0[1] - s1[1], bz = s0[2] - s1[2];
+      let mx = ay * bz - az * by, my = az * bx - ax * bz, mz = ax * by - ay * bx; const q = (Math.sqrt(mx * mx + my * my + mz * mz) || 1) * (my < 0 ? -1 : 1); mx /= q; my /= q; mz /= q;
+      p[6] = lightAt(own, p[0], p[1], p[2], mx, my, mz) * (1 - sstep(6.2, 8.6, R[ri]));
     }
     const tri = (A, B, D) => {
       const x = (A[0] + B[0] + D[0]) / 3, z = (A[2] + B[2] + D[2]) / 3, y = (A[1] + B[1] + D[1]) / 3; if (y < 0.12) return;
@@ -151,7 +165,6 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
       if (ri === 0) { tri(a, c1, c); continue; }
       if (o) { tri(a, a1, c); tri(a, c, pts[ri + 1][k]); } else { tri(a, a1, c); tri(a1, c1, c); }
     }
-    void near; void li;
     if (over()) yield 'lamplight:ground';
   }
   // under the cap: the faintest go
@@ -178,7 +191,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
 
 /** The lamplight's material: additive on the surface itself; `color` is the dusk (one uniform, no vertex is rewritten). */
 export function lamplightMaterial() {
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -2 });
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -2 });
   m.name = 'tw-lamplight'; return m;
 }
 

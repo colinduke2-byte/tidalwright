@@ -27,7 +27,8 @@ for (let run = 0; run < 3; run++) {   // three builds: a step's cost is the leas
 }
 ok(T.built, 'the town is built');
 const top = Object.entries(least).sort((a, b) => b[1] - a[1]);
-ok(top.every(([k, v]) => k === 'folk' || v <= 30), 'no build step over 30 ms (least of three runs; the folk step is town-steps.mjs\'s)', top.slice(0, 4).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
+const mine = top.filter(([k]) => /^(lamplight|lights|proxy|layers|doors)/.test(k));   // (every step of the town: tests/region/town-steps.mjs)
+ok(mine.length > 3 && mine[0][1] <= 30, 'no step of the night build over 30 ms (least of three runs)', mine.slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
 const B = T.parts, TL = T.lights;
 const settle = (h, s = 3) => { at(h); for (let i = 0; i < s * 20; i++) T.update(0.05); };
 

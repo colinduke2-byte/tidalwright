@@ -205,7 +205,7 @@ export function dressOpening(P, G, q, o = {}) {
   // at night (o.Wl: the glow target, in the same frame): the room's light through the drawn curtain, softer than bare glass, and on the sill and the jambs
   if (o.Wl) {
     const Wl = o.Wl, c0 = [0, 0, 0], z = gz + 0.03, G4 = (a, b, c, d, la, lb2, lc, ld) => Wl.gquad(a, b, c, d, c0, c0, c0, c0, la, lb2, lc, ld); Wl.tag = o.tag ?? 1;
-    if (o.curtain) { const c = o.curtain, lo = [c[0] * 0.95, c[1] * 0.52, c[2] * 0.2], hi = mulc(lo, 0.5); G4([q.u0 + 0.04, q.v0 + 0.05, z], [q.u1 - 0.04, q.v0 + 0.05, z], [q.u1 - 0.04, q.v1 - 0.05, z], [q.u0 + 0.04, q.v1 - 0.05, z], lo, lo, hi, hi); }
+    if (o.curtain) { const c = o.curtain, lo = [c[0] * 0.7, c[1] * 0.38, c[2] * 0.15], hi = mulc(lo, 0.5); G4([q.u0 + 0.04, q.v0 + 0.05, z], [q.u1 - 0.04, q.v0 + 0.05, z], [q.u1 - 0.04, q.v1 - 0.05, z], [q.u0 + 0.04, q.v1 - 0.05, z], lo, lo, hi, hi); }
     const m = mulc(PAL.glow, o.curtain ? 0.3 : 0.5), s = mulc(m, 0.35);
     G4([q.u0, q.v0 + 0.004, 0.2], [q.u1, q.v0 + 0.004, 0.2], [q.u1, q.v0 + 0.004, -dp + 0.1], [q.u0, q.v0 + 0.004, -dp + 0.1], c0, c0, m, m);
     G4([q.u0 + 0.004, q.v0, -dp + 0.1], [q.u0 + 0.004, q.v1, -dp + 0.1], [q.u0 + 0.004, q.v1, 0], [q.u0 + 0.004, q.v0, 0], m, s, c0, s);
