@@ -2809,7 +2809,7 @@ export function createBoat(scene, ocean, world) {
         // A puff with the wind free lifts a light hull onto her own bow wave and she goes (TU.plane, heel.js): only in a cat's-paw, so it comes to
         // whoever sails for the dark water, and it leaves her a little after the paw has.
         if (TU.plane > 0) {
-          const want = st.gust > 0 && v > 0 ? sstep(0.06, 0.22, st.gust) * sstep(6, 9, wsp) * sstep(1.05, 1.5, Math.abs(twa)) * sstep(0.7, 0.95, v / (HULL_SPEED * TU.hull)) * hoist * st.reefA : 0;
+          const want = st.gust > 0 && v > 0 ? sstep(0.03, 0.14, st.gust) * sstep(5.5, 8, wsp) * sstep(1, 1.4, Math.abs(twa)) * sstep(0.65, 0.9, v / (HULL_SPEED * TU.hull)) * hoist * st.reefA : 0;
           st.plane += (want - st.plane) * Math.min(1, dt * (want > st.plane ? 1.8 : 0.4)); if (want === 0 && st.plane < 1e-4) st.plane = 0;
         }
         const over = Math.max(0, Math.abs(v) - HULL_SPEED * TU.hull * (boat.driveMult ?? 1) * (1 + TU.plane * st.plane));   // better sails also raise the speed where drag bites
