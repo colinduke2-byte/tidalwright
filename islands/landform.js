@@ -9,7 +9,7 @@
 //
 // Every number an island uses lives in the LAND table of that island's own file or in streams.js; the tables here are the
 // places that must not move (KEEP), checked against the modules that own them by tests/land/landforms-node.mjs.
-import { N, fbm, sm, mix, clamp, angDiff } from './common.js';
+import { N, fbm, sm, mix, clamp, angDiff, segDist } from './common.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Places other modules fixed on the ground at set coordinates. The landform changes fade out inside r + 25 m of each, so
@@ -90,6 +90,52 @@ export function keepWeight(list, x, z, fade = KEEP_FADE) {
     const d = Math.sqrt(dx * dx + dz * dz); if (d < R) w = Math.min(w, sm(k.r, R, d));
   }
   return w;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Worked land: 1 on open ground, 0 on a farm's plots, buildings, yards and paths (farmland.js plan data) and within `pad` m of
+// them, rising to 1 over the next `fade` m. `more` ({ x, z, r }) and `lines` ({ pts, r }) are further
+// places to keep. New relief is laid only where it is 1, so walls, crops, yards and ways keep their ground.
+// Kept as a grid of 6 m, each corner worked out the first time a height near it is asked for.
+// ---------------------------------------------------------------------------------------------------------------------
+export function openLand(I, plan, { pad = 3, fade = 22, cell = 6, more = [], lines = [] } = {}) {
+  const ext = I.r * 1.15, n = Math.ceil(2 * ext / cell) + 2, x0 = I.x - ext, z0 = I.z - ext, G = new Float32Array(n * n).fill(-1), far = pad + fade, L = [], out = [0, 0];
+  const add = (pts, closed, r) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } L.push({ pts, closed, r, a: a - far - r, b: b - far - r, c: c + far + r, d: d + far + r }); };
+  for (const f of plan.fields || []) add(f.pts, true, 0);
+  for (const p of plan.paths || []) add(p.pts, false, 2);
+  for (const b of plan.buildings || []) add([[b.x, b.z]], false, 7);
+  for (const y of plan.yards || []) add([[y.x, y.z]], false, y.r);
+  for (const m of more) add([[m.x, m.z]], false, m.r);
+  for (const l of lines) add(l.pts, false, l.r);
+  function at(x, z) {
+    let e = far;
+    for (const q of L) {
+      if (x < q.a || x > q.c || z < q.b || z > q.d) continue;
+      const P = q.pts, m = P.length; let inside = false, d = m === 1 ? Math.hypot(x - P[0][0], z - P[0][1]) : 1e9;
+      for (let i = q.closed ? 0 : 1, j = q.closed ? m - 1 : 0; i < m; j = i++) {
+        const A = P[j], B = P[i]; d = Math.min(d, segDist(x, z, A[0], A[1], B[0], B[1], out));
+        if (q.closed && (A[1] > z) !== (B[1] > z) && x < (B[0] - A[0]) * (z - A[1]) / (B[1] - A[1]) + A[0]) inside = !inside;
+      }
+      e = Math.min(e, inside ? 0 : d - q.r); if (e <= pad) return 0;
+    }
+    return sm(pad, far, e);
+  }
+  const get = (i, j) => { const k = j * n + i, v = G[k]; return v >= 0 ? v : (G[k] = at(x0 + i * cell, z0 + j * cell)); };
+  return (x, z) => {
+    const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 1;
+    const u = fx - i, v = fz - j, a = get(i, j), b = get(i + 1, j), c = get(i, j + 1), d = get(i + 1, j + 1);
+    return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+  };
+}
+/**
+ * Worn slopes: 0 on a spur's crest to 1 in the line of a gully, for ground that drains outward from (cx, cz). The gullies run down hill,
+ * wander, and small ones join them; lines are narrow and the spurs between broad, as rain cuts them. F: about how many round the island.
+ */
+export function worn(dx, dz, d, F, seed = 0) {
+  const c = dz / d, s = dx / d, wa = 0.55 * N(dx * 0.007 + seed, dz * 0.007 - 4), wb = 0.55 * N(dx * 0.007 - 9, dz * 0.007 + seed), f = F * 0.24;
+  const a = Math.abs(N(c * f + wa + seed, s * f + wb - 3)), b = Math.abs(N(c * f * 2.3 + wb * 1.6 - 7, s * f * 2.3 + wa * 1.6 + seed + d * 0.0025));
+  const u = Math.max(0, 1 - a * 3.1), v = Math.max(0, 1 - b * 3.4);
+  return Math.min(1, u * Math.sqrt(u) + 0.42 * v * (0.35 + 0.65 * u));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

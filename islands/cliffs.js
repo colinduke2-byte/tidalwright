@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline, mulberry } from './common.js';
 import * as S from '../shore.js';
-import { KEEP, LANDFORMS, keepWeight, strata } from './landform.js';   // Phase 8 land rework (landforms)
+import { KEEP, LANDFORMS, keepWeight, openLand, worn, strata } from './landform.js';   // Phase 8 land rework (landforms)
 
 // Phase 8 land rework: chalk in beds with dark flint seams wherever the ground is steep (the white cliffs themselves are
 // shore.js cliff meshes; this is the combes, the cliff tops and the slopes the tiles draw). Paint only: the shape is as it was.
@@ -13,6 +13,7 @@ import { cliffFaces } from '../cliff-kit.js';
 import { rockTint } from '../rock-kit.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
+import { LAND as WORKED } from '../islands-extra/land-gullhaven.js';
 import { keepClear } from '../town-plan.js';   // the layout wave (W1): the town's ground, kept clear of scatter
 
 const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
@@ -33,8 +34,10 @@ function plan(I) {
   const bends = [[0.95, -46, 0.05], [1.75, 34, 0.11], [2.25, -38, 0.045], [3.3, -52, 0.06], [3.62, 30, 0.09], [4.45, -40, 0.05], [5.45, 26, 0.1]].map(([a, k, w]) => ({ th: thB + a, k, w }));
   const pinned = (th) => { let p = sm(0.75, 1.0, Math.abs(angDiff(th, thB))); for (const k of stacks) p *= sm(0.05, 0.14, Math.abs(angDiff(th, k.th))); return p; };
   const bend = (th) => { let v = 0; for (const b of bends) { const e = angDiff(th, b.th) / b.w; if (e > -3 && e < 3) v += b.k * Math.exp(-e * e); } return v * pinned(th); };
+  // the open cliffs are cut by the sea into buttresses with narrow clefts between them, 25 to 60 m apart
+  const teeth = (c, s) => { const a = Math.abs(N(c * 15 + 3, s * 15 - 8)), b = Math.abs(N(c * 34 - 6, s * 34 + 2)); return 2.6 - 6.4 * Math.max(0, 1 - a * 4) - 1.6 * Math.max(0, 1 - b * 3.4); };
   const windward = (th) => Math.max(0, Math.cos(th - W)) * pinned(th);
-  return { thB, coast, stacks, bc, bs, Rh: coast(bc, bs, 0), bend, windward };   // Rh: the bay head's distance from the centre along the axis
+  return { thB, coast, stacks, bc, bs, Rh: coast(bc, bs, 0), bend, teeth, pinned, windward };   // Rh: the bay head's distance from the centre along the axis
 }
 
 // The combe's surface: behind = metres inland of the bay head (negative: out along the inlet), l = metres across the axis,
@@ -49,13 +52,13 @@ function combe(x, z, behind, l, up) {
 
 export function shape(I) {
   const P = plan(I), R = I.r * 1.6;
-  const _g = {};
+  const _g = {}, open = LANDFORMS.on ? openLand(I, WORKED) : null, firm = LANDFORMS.on ? openLand(I, WORKED, { pad: 1, fade: 7, cell: 4 }) : null;   // clear of the worked land for hill relief, and for the cliffs' edge
   function geo(x, z) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u, v) + 1e-6, s = u / d, c = v / d;
     const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
     const th = Math.atan2(s, c), kw = LANDFORMS.on ? keepWeight(KEEP.cliffs, x, z) : 0;
     _g.kw = kw; _g.th = th; _g.lift = kw * P.windward(th);
-    _g.d = d; _g.dB = dB; _g.cr = P.coast(c, s, dB) + kw * P.bend(th); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
+    _g.d = d; _g.dB = dB; _g.cr = P.coast(c, s, dB) + kw * P.bend(th) + (kw > 0 && d > 250 ? kw * P.pinned(th) * firm(x, z) * P.teeth(c, s) : 0); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
   }
   // The downs: rolling chalk upland. A few broad hills, and dry valleys running out to the coast, so the cliff top rises and
   // falls along the shore (a row of 'sisters') instead of standing level like a table.
@@ -77,6 +80,15 @@ export function shape(I) {
     const vale = 0.03 * t + plateau * sm(40, 320, t + 120 * (1 - wide)) * 0.95;   // shingle beach, then a broad valley up to the downs
     return mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, wide) * sm(0, 25, t)));
   }
+  // Rain has worn the downs: narrow gullies running to the cliff edge (each leaves a notch in the white face) and, round the harbour, down the
+  // combe's sides to its floor, with broad spurs between. 0 on a spur to 1 in a gully's line; never under a plot, a wall, a yard, a way or a kept place.
+  function wear(x, z, g) {
+    const q = g.kw > 0 ? g.kw * open(x, z) : 0; if (q < 0.01) return 0;
+    const dx = x - I.x, dz = z - I.z, l = dx * P.bc - dz * P.bs, behind = P.Rh - dx * P.bs - dz * P.bc, al = Math.abs(l), cb = behind > -160 ? sm(0.12, 0.5, g.wide) * sm(330, 230, al) : 0;
+    let w = cb < 1 ? worn(dx, dz, g.d, 11, 3.7) * (1 - cb) * sm(30, 120, g.d) : 0;
+    if (cb > 0) { const n = 0.7 * N(x * 0.011 + 6, z * 0.011 - 1), v = Math.max(0, 1 - 2.6 * Math.abs(N(behind * 0.021 + n, l > 0 ? 5.3 : -4.1))); w += cb * v * Math.sqrt(v) * sm(35, 90, al); }
+    return q * w;
+  }
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
     const g = geo(x, z), s = g.d - g.cr, bay = sm(0.2, 0.75, g.bay);
@@ -93,6 +105,7 @@ export function shape(I) {
         const c = combe(x, z, behind, l, up), k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
         h = mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
       }
+      if (h > 5) h -= wear(x, z, g) * Math.min(11, 0.4 * (h - 4)) * sm(5, 16, h);
     } else {
       h = mix(cliffSea(s) + 0.8 * N(x * 0.04, z * 0.04) * sm(3, 20, s), baySea(s), bay);
       h = waterline(h, s, mix(4, 12, bay), mix(0.12, 0.06, bay));   // no lip at the waterline: the beach runs on under the water
@@ -123,7 +136,7 @@ export function shape(I) {
     if (LANDFORMS.on && h > 2.5 && ny < 0.76) STRATA(x, z, h, ny, out, keepWeight(KEEP.cliffs, x, z));
     return out;
   }
-  return gullShape(I, { height, color, plan: P, geo });
+  return gullShape(I, { height, color, plan: P, geo, wear: (x, z) => wear(x, z, geo(x, z)) });
 }
 
 const STACK_FORMS = [{ lean: 0.12, taper: 0.3, notch: 0 }, { lean: 0, taper: 0.55, notch: 0 }, { lean: 0.05, taper: 0.2, notch: 0.42 }, { lean: -0.1, taper: 0.35, notch: 0 }, { lean: 0, taper: 0.15, notch: 0.6 }, { lean: 0.16, taper: 0.45, notch: 0 }];
@@ -176,7 +189,7 @@ export function* build(I, ctx) {
   yield 'stacks';
   // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
   const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);
-  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 4, steep: 0.6, ds: 3.2, rows: 9, jag: 0.8, ledge: 0.6, minRun: 5, gap: 3, taper: 4, seed: 5,
+  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 4, steep: 0.6, ds: 3.2, rows: 9, jag: 1.5, ledge: 0.75, minRun: 5, gap: 3, taper: 4, seed: 5,
     skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   if (cliffs) K.group.add(cliffs);
   { // p14 (I-15): fallen chalk at the foot of the windward cliffs, big bedded blocks on the wave-cut platform (their own random sequence)
@@ -238,7 +251,7 @@ export function* build(I, ctx) {
   const trees = [];
   yield* S.scatterLand(sc, rng, box, 90, 9000, H, (x, z, h) => {
     if (h < 4 || h > 45 || nearDock(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.45) return null;
-    const vale = shp.geo(x, z).bay; if (rng() > 0.15 + vale * 1.5) return null;
+    const vale = shp.geo(x, z).bay; if (rng() > 0.13 + vale * 1.5 + shp.wear(x, z) * 1.1) return null;   // in the combe, and out of the wind in the gullies
     trees.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
     return { key: vale > 0.2 && rng() < 0.6 ? 'pine' : 'windtree', ry: -0.37 + (rng() - 0.5) * 0.4, s: 0.9 + rng() * 0.5 };   // bent away from the prevailing wind
   });
