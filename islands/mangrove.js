@@ -201,15 +201,18 @@ export function shape(I) {
 }
 
 /** Where no mangrove stands though the mud would carry one: the people's clearings and their paths (land-tangle.js), and here and there a
-    stretch of bare bank or an open glade, so the canopy breaks and the edge of an islet is not one even hedge. The canals keep their walls. */
+    stretch of bare bank or an open glade (never near the Still Pool), so the canopy breaks and the edge of an islet is not one even hedge. The canals keep their walls.
+    The forest draws every stand from one run of random numbers, so any change here, to a creek or to the clearings re-deals the fringe round the
+    canal mouths: run tests/row/canals-node.mjs after it (the pinches must stay Heron 12.8, Eel 7.8, Firefly 9.5, Still Pool 8.2, Grandmother 6.4). */
 function openMud(shp) {
-  const paths = LAND.paths.map((p) => { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); return { pts: p.pts, x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 }; }), _o = [0, 0];
+  const still = shp.pools.find((p) => p.id === 'still-pool');
+  const paths = LAND.paths.filter((p) => !p.threads).map((p) => { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); return { pts: p.pts, x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 }; }), _o = [0, 0];
   return (x, z) => {
     if (shp.canalGap(x, z) < 6) return false;   // (these are planted first: the canals' clear water was measured against them)
     if (inLand(LAND, x, z, 3)) return true;
     for (const P of paths) if (x > P.x0 && x < P.x1 && z > P.z0 && z < P.z1) for (let i = 0; i + 1 < P.pts.length; i++) if (segDist(x, z, P.pts[i][0], P.pts[i][1], P.pts[i + 1][0], P.pts[i + 1][1], _o) < 3) return true;
     if (N(x * 0.037 + 21, z * 0.037 - 8) + 0.4 * N(x * 0.1, z * 0.1 + 4) < 0.46) return false;
-    return shp.canalGap(x, z) > 9 && shp.poolDist(x, z) > 18;
+    return shp.canalGap(x, z) > 9 && shp.poolDist(x, z) > 18 && Math.hypot(x - still.x, z - still.z) > 80;   // (no gap in the trees gives the Still Pool away)
   };
 }
 
