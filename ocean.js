@@ -15,7 +15,7 @@ import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
 import { REGION, islands as regionIslands } from './region.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
-import { createSeaForce } from './seaforce.js';   // shelter, surf, currents and wakes at a place
+import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
 import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
 
@@ -2664,7 +2664,7 @@ export function createBoat(scene, ocean, world) {
       let shore = 0;
       if (ocean.force && !moored) {
         const dp = ocean.force.depthAt(pos.x, pos.z);
-        if (dp < 7) { shore = 0.8 * (1 - sstep(2.2, 7, dp)) * sstep(0.35, 0.9, ocean.force.shelterAt(pos.x, pos.z)); surfIn.r = 0; ocean.force.surfAt(pos.x, pos.z, t, surfIn); shore = Math.max(shore, sstep(0.08, 0.45, surfIn.r)); }
+        if (FORCE.shoal > 0 && dp < FORCE.shoalDepth[1]) { shore = FORCE.shoal * (1 - sstep(FORCE.shoalDepth[0], FORCE.shoalDepth[1], dp)) * sstep(0.35, 0.9, ocean.force.shelterAt(pos.x, pos.z)); surfIn.r = 0; ocean.force.surfAt(pos.x, pos.z, t, surfIn); shore = Math.max(shore, sstep(0.08, 0.45, surfIn.r)); }
       }
       const swRide = Math.max(seaway.gate(seaOf()), shore), sw = pup || riding || rowOut ? 0 : swRide;   // 0 in a fair-weather sea
       const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading), lx = fz, lz = -fx;   // forward, port

@@ -14,6 +14,7 @@ export const FORCE = {
   stream: 0.28,               // m/s: the coastal stream at its strongest
   streamDepth: [1.5, 4, 14, 26],   // m of water where it starts, is full, starts to fade, is gone
   period: 745,                // s of play from flood to ebb and back (12.4 game hours at 60 s an hour, as tides.js)
+  shoal: 0.8, shoalDepth: [2.2, 7],   // how far a fair-weather swell over a shoal counts as a seaway for a boat (0..1), and the m of water where it is full, and gone (ocean.js)
   wake: 0.017, wakeMax: 0.3, wakeReach: 95,   // m of wake wave per m/s (for a 7 m hull), the most, and how far astern it is felt
 };
 const CA = Math.cos(35.26 * Math.PI / 180), SA = Math.sin(35.26 * Math.PI / 180), TAN = Math.tan(19.47 * Math.PI / 180);
