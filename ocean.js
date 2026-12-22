@@ -2387,7 +2387,7 @@ export function createBoat(scene, ocean, world) {
     let nx = 0, nz = 0;
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, s = Math.sin(a), c = Math.cos(a); for (const r of [0.6, 1.5]) if (!(groundAt(x + s * r, z + c * r) > WALL)) { nx += s; nz += c; } }
     let n = Math.hypot(nx, nz); if (n < 0.5) { nx = group.position.x - x; nz = group.position.z - z; n = Math.hypot(nx, nz) || 1; }
-    wallT.pen = 1; wallT.nx = nx / n; wallT.nz = nz / n; wallT.px = x; wallT.pz = z;
+    wallT.pen = 0.6; wallT.nx = nx / n; wallT.nz = nz / n; wallT.px = x; wallT.pz = z;
     wallM.v = boat.speed; wallM.lee = st.lee; wallM.yaw = st.yawRate;
     const A = hullAnswer(wallMe, wallM, wallT, still, 0, dt, helm);
     boat.speed = wallM.v; st.lee = wallM.lee; st.yawRate = wallM.yaw;

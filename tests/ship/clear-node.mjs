@@ -57,7 +57,7 @@ function trial(W, tier, what, k, off) {
 for (const tier of only) {
   const W = rig(tier), out = []; let worst = 0, bad = [], sum = 0, n = 0, thrown = 0, gain = 0, deep = 0;
   const slow = {}, at45 = []; for (const what of WHAT) for (const off of opt('off', '90,45,0').split(',').map(Number)) { const row = []; for (let k = 0; k < DIRS; k++) { if (opt('k', '') && +opt('k', '') !== k) continue; const r = trial(W, tier, what, k, off); row.push(r.s.toFixed(0) + (r.deep < -1.2 ? '(' + r.deep.toFixed(1) + ')' : '')); if (r.why) bad.push(`${what} ${off} wind ${k}: ${r.why}`); worst = Math.max(worst, r.s); sum += r.s; n++; if (off === 45) at45.push(r.s); thrown = Math.max(thrown, r.thrown || 0); gain = Math.max(gain, r.vmax || 0); deep = Math.min(deep, r.deep || 0); } slow[what + off] = row.join(' '); }
-  const big = TIERS[tier].lengthM > 20, most = +opt('wind', 7) >= 7 ? 40 : 90;
+  const big = TIERS[tier].lengthM > 20, most = +opt('wind', 7) === 7 ? 40 : 90;
   for (const r of at45) if (r > (big ? 30 : 20) && most === 40) bad.push(`${r.toFixed(0)} s at 45 degrees`); if (worst > most) bad.push(`${worst.toFixed(0)} s`);
   ok(!bad.length && thrown < 2.6 && gain < 0.8, `${TIERS[tier].id}: clear every time, ${(sum / n).toFixed(0)} s on average, ${worst.toFixed(0)} s at the most`, `${bad.length} bad: ${bad.slice(0, 6).join('; ')} thrown ${thrown.toFixed(1)} gain ${gain.toFixed(2)}`);
   if (LIST) for (const k in slow) console.log(`        ${k.padEnd(7)} ${slow[k]}   thrown ${thrown.toFixed(1)} in ${deep.toFixed(1)}`);

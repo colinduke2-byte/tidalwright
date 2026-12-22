@@ -10,7 +10,7 @@
 // float to port (0: none).
 export const TOUCH = {
   stations: 13,        // points along each hull that are tried against the other
-  ease: 0.9,           // m/s: how fast an overlap is eased apart on top of the closing speed
+  ease: 0.9,           // m/s: how fast an overlap is eased apart on top of the closing speed (up to three times that when it is deep: a gale)
   bounce: 0.12,        // of the closing speed given back by a hard touch (bounceAt[1] m/s and over); a soft one (under bounceAt[0]) just stops her
   bounceAt: [0.7, 2],
   rub: 0.12,           // how hard the sides drag along each other, times the push
@@ -102,7 +102,7 @@ export function answer(me, m, T, ov, give, dt, helm = 0) {
   else if (Math.abs(helm) > 0.3 && a > 0 && Math.abs(m.v) < 1.5) {   // her bow lies against it: her helm still turns her, the push off makes the room
     const way = Math.sign(helm), had = Math.min(TOUCH.alongMax * clamp(15 / L, 0.5, 1), yaw0 * way); if (m.yaw * way < had) m.yaw = way * had;
   }
-  const out = Math.min(T.pen, (R.closing + TOUCH.ease) * dt), g = Math.min(out * give, TOUCH.give * dt);
+  const out = Math.min(T.pen, (R.closing + TOUCH.ease * clamp(1 + 2 * (T.pen - 0.6), 1, 3)) * dt), g = Math.min(out * give, TOUCH.give * dt);
   R.dx = T.nx * (out - g); R.dz = T.nz * (out - g); R.ox = -T.nx * g; R.oz = -T.nz * g;
   return R;
 }
