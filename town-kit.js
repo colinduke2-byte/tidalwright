@@ -706,101 +706,184 @@ export function buildQuay(K, Q, rng) {
 }
 
 // ───────────────────────── ground dressing: cobbles, kerbs, verges ─────────────────────────
-/** Cobbles laid along the street polyline, a kerb of granite stones on each side and a grass verge beyond. */
+/** The ground height, remembered per point: neighbouring setts, kerbs and verges ask for the same corners. */
+function heights(H) { const m = new Map(); return (q) => { const k = Math.round(q[0] * 64) * 4194304 + Math.round(q[1] * 64); let h = m.get(k); if (h === undefined) m.set(k, h = H(q[0], q[1])); return h; }; }
+/**
+ * The other paving round a street: a list of strips { x, z, ux, uz, len, hw, join, over, k } from ways ([{ id, pts, hw, rank }], the
+ * lower rank runs through where two meet), the square and the quay's deck. id, rank: the street asking. Square ends, round inner bends.
+ */
+function otherPaving(o, id, rank) {
+  const out = [];
+  for (const w of o.ways ?? []) if (w.id !== id) for (let i = 0; i + 1 < w.pts.length; i++) {
+    const a = w.pts[i], c = w.pts[i + 1], len = Math.hypot(c.x - a.x, c.z - a.z); out.push({ x: a.x, z: a.z, ux: (c.x - a.x) / len, uz: (c.z - a.z) / len, len, hw: w.hw, join: i > 0, over: w.rank < rank, k: 'way' });
+  }
+  const s = o.square, Q = o.quay;
+  if (s) out.push({ x: s.x - s.ax * s.hu, z: s.z - s.az * s.hu, ux: s.ax, uz: s.az, len: 2 * s.hu, hw: s.hv, join: false, over: true, k: 'square' });
+  if (Q) out.push({ x: Q.x0, z: (Q.z0 + Q.z1) / 2, ux: 1, uz: 0, len: Q.x1 - Q.x0, hw: (Q.z1 - Q.z0) / 2, join: false, over: true, k: 'quay' });
+  return out;
+}
+/** Is the point q inside one of the strips, each widened by pad(strip)? (pad < 0 or NaN: the strip does not count) */
+function inPaving(list, q, pad) {
+  for (const w of list) { const e = pad(w); if (!(e >= 0)) continue; const dx = q[0] - w.x, dz = q[1] - w.z, s = dx * w.ux + dz * w.uz, r = w.hw + e, f = w.k === 'way' ? 0 : e;
+    if ((s >= -f && s <= w.len + f && Math.abs(dz * w.ux - dx * w.uz) < r) || (w.join && dx * dx + dz * dz < r * r)) return true; }
+  return false;
+}
+/** The part of the line at(f), f0..f1, that lies clear of the other paving: [from, to], or null when all of it is covered. */
+function clearPart(list, at, f0, f1, pad) {
+  if (!list.length) return [f0, f1];
+  const A = inPaving(list, at(f0), pad), B = inPaving(list, at(f1), pad); if (!A && !B) return [f0, f1]; if (A && B) return null;
+  let ok = A ? f1 : f0, no = A ? f0 : f1; for (let i = 0; i < 7; i++) { const m = (ok + no) / 2; if (inPaving(list, at(m), pad)) no = m; else ok = m; }
+  return A ? [ok, f1] : [f0, ok];
+}
+/** Both sides of a strip cut to their clear parts; a side that is wholly covered closes to a point where the other is clear. */
+function clearPair(a, b, f0, f1) {
+  if (!a && !b) return null; if (a && b) return [a, b];
+  const c = a ?? b, p = c[0] > f0 ? [f1, f1] : c[1] < f1 ? [f0, f0] : null; return p && (a ? [a, p] : [p, b]);
+}
+const OVER = (w) => (w.over ? 0 : -1), KERB = (w) => (w.k === 'square' ? 0.15 : w.over ? 0 : 0.24), VERGE = () => 0.24;
+
+/**
+ * Setts laid along the street polyline, a kerb of granite stones on each side and a grass verge beyond. opt: hw (half the paved
+ * width), steps (a flight of steps where it climbs), and in a town: id, rank, ways, square, quay (the other paving: setts, kerb and
+ * verge stop where it begins, otherPaving above), doors ([{ fx, fz, nx, nz }]: a worn slab and a dropped kerb before each), ends
+ * ([start, end]: a kerb across an end that leads nowhere), seg ([from, to]: only these segments, so a long street can be built in parts).
+ */
 export function buildStreet(K, street, opt = {}) {
-  const { P } = K, H = K.H, hw = opt.hw ?? 1.45, GR = lin('#6d8a3a'), cob = [lin('#a9a090'), lin('#9a9283'), lin('#b6ad9b'), lin('#8e8779'), lin('#a39a86')];
+  const { P } = K, h = heights(K.H), hw = opt.hw ?? 1.45, GR = lin('#6d8a3a'), cob = [lin('#a9a090'), lin('#9a9283'), lin('#b6ad9b'), lin('#8e8779'), lin('#a39a86')], BED = lin('#4a4439'), DRY = [0.55, 0.5, 0.35];
+  const others = otherPaving(opt, opt.id, opt.rank ?? 0), doors = opt.doors ?? [], N = street.length - 1, dir = [];
+  for (let i = 0; i < N; i++) { const a = street[i], c = street[i + 1], len = Math.hypot(c.x - a.x, c.z - a.z); dir.push([(c.x - a.x) / len, (c.z - a.z) / len, len]); }
+  // before a door (within half of w across, 4 m out): where feet leave the street
+  const atDoor = (q, w) => doors.some((D) => { const dx = q[0] - D.fx, dz = q[1] - D.fz, out = dx * D.nx + dz * D.nz; return out > -0.6 && out < 3.4 && Math.abs(dx * D.nz - dz * D.nx) < w; });
   P.at(0, 0, 0, 0); P.jit = 0.06;
-  let acc = 0;
-  for (let i = 0; i + 1 < street.length; i++) {
-    const a = street[i], c = street[i + 1], len = Math.hypot(c.x - a.x, c.z - a.z), ux = (c.x - a.x) / len, uz = (c.z - a.z) / len, nx = -uz, nz = ux, yaw = Math.atan2(ux, uz);
-    const n = Math.max(1, Math.ceil(len / 1.0)), step = len / n;
-    // kerb and verge are laid per segment, the setts per cell over one dark bed of joints per segment
+  const V = (q, y) => [q[0], y, q[1]];
+  let run = 6;   // metres since the last drain cover
+  for (let i = opt.seg?.[0] ?? 0; i < Math.min(N, opt.seg?.[1] ?? N); i++) {
+    const a = street[i], [ux, uz, len] = dir[i], nx = -uz, nz = ux, n = Math.max(1, Math.ceil(len / 1.0)), step = len / n;
+    // the ends of a segment are cut along the bisector of the bend, so setts, kerbs and verges meet there without a gap or an overlap
+    const bend = (j) => { if (j < 0 || j >= N) return 0; const wx = ux + dir[j][0], wz = uz + dir[j][1], d = wx * ux + wz * uz; return d > 0.2 ? -(wx * nx + wz * nz) / d : 0; }, b0 = bend(i - 1), b1 = bend(i + 1);
+    const pt = (f, v) => { const s = v * b0 + (len + v * (b1 - b0)) * f; return [a.x + ux * s + nx * v, a.z + uz * s + nz * v]; };
+    const near = others.filter((w) => Math.hypot(w.x + w.ux * w.len / 2 - a.x - ux * len / 2, w.z + w.uz * w.len / 2 - a.z - uz * len / 2) < (len + w.len) / 2 + w.hw + hw + 3);
+    const cut = (v, f0, f1, pad) => clearPart(near, (f) => pt(f, v), f0, f1, pad);
     for (let k = 0; k < n; k++) {
-      const s0 = k * step, s1 = s0 + step, cols = 3;
-      const ya = opt.steps ? H(a.x + ux * s0, a.z + uz * s0) : 0, yb = opt.steps ? H(a.x + ux * s1, a.z + uz * s1) : 0;
+      const f0 = k / n, f1 = (k + 1) / n, fm = (f0 + f1) / 2, rise = opt.steps ? Math.abs(h(pt(f1, 0)) - h(pt(f0, 0))) / step : 0, stairs = rise > 0.11;
       // where the way climbs steeply (Phase 14, S-09): a regular flight of granite steps the full width of the way, each
       // tread level across, all risers the same height (they were setts laid cell by cell at uneven heights, with loose
       // risers on top: a jumble of slabs). The ground still carries the walker; the treads sit on its highest point.
-      if (opt.steps && Math.abs(yb - ya) / step > 0.11) { flight(K, a, ux, uz, nx, nz, s0, s1, hw, yaw, i * 31 + k); acc += step; continue; }
-      { const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v], q0 = p(s0, -hw), q1 = p(s1, -hw), q2 = p(s1, hw), q3 = p(s0, hw), cm = p((s0 + s1) / 2, 0), dip = Math.max(0, (H(q0[0], q0[1]) + H(q1[0], q1[1]) + H(q2[0], q2[1]) + H(q3[0], q3[1])) / 4 - H(cm[0], cm[1])), gy = (q) => H(q[0], q[1]) + 0.03 - dip;   // (dip: in a hollow the flat bed stood above the setts)
-        P.quad([q0[0], gy(q0), q0[1]], [q3[0], gy(q3), q3[1]], [q2[0], gy(q2), q2[1]], [q1[0], gy(q1), q1[1]], lin('#4a4439'));   // (wound to face up, as the setts and verges below: lamplight goes by the face's own normal)
-      }
-      for (let q = 0; q < cols; q++) {
-        const v0 = -hw + 2 * hw * q / cols, v1 = -hw + 2 * hw * (q + 1) / cols, off = (hash(i, k, q) < 0.5 ? 0 : 0.0);
-        const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v];
-        const c00 = p(s0, v0), c10 = p(s1, v0), c11 = p(s1, v1), c01 = p(s0, v1), cm = p((s0 + s1) / 2, (v0 + v1) / 2);
-        // each sett follows the ground at its corners (lifted over a hump under its middle), so a sloping street is a smooth
-        // run of setts, not a staircase of flat cells at different heights
-        const h00 = H(c00[0], c00[1]), h10 = H(c10[0], c10[1]), h11 = H(c11[0], c11[1]), h01 = H(c01[0], c01[1]);
-        const lift = Math.max(0, H(cm[0], cm[1]) - (h00 + h10 + h11 + h01) / 4) + 0.05 + 0.015 * hash(i, k, q + 9);
-        const mid = 1 - Math.abs((v0 + v1) / (2 * hw)), wear = 0.9 + 0.2 * mid, base = cob[Math.floor(hash(i + 3, k, q) * cob.length)], e = 0.025;
-        const dust = mixc(mulc(base, wear * (0.85 + 0.25 * hash(k, q, i))), GR, (1 - mid) * 0.18 * vnoise(cm[0] * 1.2, cm[1] * 1.2, 4));
-        P.quad([c00[0] + ux * e + nx * e, h00 + lift, c00[1] + uz * e + nz * e], [c01[0] + ux * e - nx * e, h01 + lift, c01[1] + uz * e - nz * e], [c11[0] - ux * e - nx * e, h11 + lift, c11[1] - uz * e - nz * e], [c10[0] - ux * e + nx * e, h10 + lift, c10[1] - uz * e + nz * e], dust);
-        void off;
+      if (stairs) flight(P, h, pt, cut, f0, f1, hw, i * 31 + k);
+      else {
+        // one row of setts over a dark bed of joints. The rows differ: the joints wander, some setts are split, and here and there a
+        // repair in small dark cobbles. The middle is worn pale, the edges are darker and a little green.
+        const mend = opt.ways && hash(i, k, 41) < 0.05, cols = mend ? 5 : 3, parts = mend ? 2 : 1, vs = [];
+        for (let q = 0; q <= cols; q++) vs.push(-hw + 2 * hw * q / cols + (opt.ways && !mend && q && q < cols ? (hash(i, k, q + 50) - 0.5) * 0.24 : 0));
+        const lines = vs.map((v) => cut(v, f0, f1, OVER)), bed = clearPair(lines[0], lines[cols], f0, f1);
+        const mids = (h(pt(f0, -hw)) + h(pt(f1, -hw)) + h(pt(f1, hw)) + h(pt(f0, hw))) / 4, dip = Math.max(0, mids - h(pt(fm, 0)));   // (dip: in a hollow the flat bed stood above the setts)
+        if (bed) { const B = [pt(bed[0][0], -hw), pt(bed[1][0], hw), pt(bed[1][1], hw), pt(bed[0][1], -hw)]; P.quad(...B.map((q) => V(q, h(q) + 0.03 - dip)), BED); }   // (wound to face up, as the setts and verges below: lamplight goes by the face's own normal)
+        for (let q = 0; q < cols; q++) {
+          const L2 = clearPair(lines[q], lines[q + 1], f0, f1); if (!L2) continue; const [r0, r1] = L2, whole = r0[0] === f0 && r1[0] === f0 && r0[1] === f1 && r1[1] === f1;
+          const v0 = vs[q], v1 = vs[q + 1], m = mend ? parts : opt.ways && whole && hash(i, k, q + 60) < 0.3 ? 2 : 1, e = 0.025, ef = e / len;
+          for (let t = 0; t < m; t++) {
+            const g = (r, u) => r[0] + (r[1] - r[0]) * u, u0 = m === 1 ? 0 : t ? 0.4 + 0.2 * hash(i, k, q + 70) : 0, u1 = m === 1 ? 1 : t ? 1 : 0.4 + 0.2 * hash(i, k, q + 70);
+            const c = [pt(g(r0, u0) + ef, v0 + e), pt(g(r1, u0) + ef, v1 - e), pt(g(r1, u1) - ef, v1 - e), pt(g(r0, u1) - ef, v0 + e)], y = [pt(g(r0, u0), v0), pt(g(r1, u0), v1), pt(g(r1, u1), v1), pt(g(r0, u1), v0)].map(h), cm = pt((g(r0, u0) + g(r1, u1)) / 2, (v0 + v1) / 2);   // (heights at the lines the setts share, so a street asks the ground once per corner)
+            // each sett follows the ground at its corners (lifted over a hump under its middle), so a sloping street is a smooth
+            // run of setts, not a staircase of flat cells at different heights
+            const lift = Math.max(0, h(cm) - (y[0] + y[1] + y[2] + y[3]) / 4) + 0.05 + 0.015 * hash(i, k, q + 9 + t * 7);
+            const mid = 1 - Math.abs((v0 + v1) / (2 * hw)), wear = 0.88 + 0.24 * mid, base = mend ? mulc(cob[3], 0.78) : cob[Math.floor(hash(i + 3, k, q + t * 11) * cob.length)];
+            let col = mixc(mulc(base, wear * (0.85 + 0.25 * hash(k, q, i + t))), GR, (1 - mid) * 0.18 * vnoise(cm[0] * 1.2, cm[1] * 1.2, 4));
+            if (!mend && q !== 1 && atDoor(cm, 0.75)) col = mixc(col, PAL.stoneL, 0.55);
+            P.quad(V(c[0], y[0] + lift), V(c[1], y[1] + lift), V(c[2], y[2] + lift), V(c[3], y[3] + lift), col);
+          }
+        }
+        // an iron drain cover by the kerb every so often: a plate with slots
+        run += step;
+        if (opt.ways && run > 17 && !mend && k > 0 && k < n - 1 && lines.every((r) => r && r[0] === f0 && r[1] === f1)) {
+          run = 0; const sd = hash(i, k, 80) < 0.5 ? 1 : -1, v = sd * (hw - 0.26), D = (s, w, y, col, ds = 0) => { const c = [[-s, -w], [-s, w], [s, w], [s, -w]].map(([p, r]) => pt(fm + (ds + p) / len, v + r)); P.quad(...c.map((q) => V(q, h(q) + y)), col); };
+          D(0.3, 0.2, 0.074, PAL.iron); for (let s = -2; s <= 2; s++) D(0.022, 0.14, 0.079, mulc(PAL.tar, 0.45), s * 0.11);
+        }
       }
       // kerb stones and verge on both sides
       for (const sd of [-1, 1]) {
-        const mx = a.x + ux * (s0 + s1) / 2 + nx * sd * (hw + 0.12), mz = a.z + uz * (s0 + s1) / 2 + nz * sd * (hw + 0.12), ky = Math.max(H(mx, mz), H(mx - ux * step / 2, mz - uz * step / 2), H(mx + ux * step / 2, mz + uz * step / 2)) + 0.14;
-        P.box(mx, ky - 0.1, mz, 0.24, 0.2, step - 0.03, mulc(PAL.granite, 0.78 + 0.3 * hash(i, k, sd + 5)), { ry: yaw, skip: '-y-z+z' });
-        const vx = a.x + ux * (s0 + s1) / 2 + nx * sd * (hw + 0.24 + 0.55), vz = a.z + uz * (s0 + s1) / 2 + nz * sd * (hw + 0.24 + 0.55);
-        if ((k + i) % 2 === 0 || true) {
-          const w0 = hw + 0.24, w1 = hw + 1.3, p0 = [a.x + ux * s0 + nx * sd * w0, a.z + uz * s0 + nz * sd * w0], p1 = [a.x + ux * s1 + nx * sd * w0, a.z + uz * s1 + nz * sd * w0], p2 = [a.x + ux * s1 + nx * sd * w1, a.z + uz * s1 + nz * sd * w1], p3 = [a.x + ux * s0 + nx * sd * w1, a.z + uz * s0 + nz * sd * w1];
-          const vy = (q) => H(q[0], q[1]) + 0.05, g2 = mulc(GR, 0.8 + 0.4 * vnoise(vx * 0.8, vz * 0.8, 6));
-          if (H(vx, vz) > 0.9) P.quad(...(sd > 0 ? [p0, p3, p2, p1] : [p0, p1, p2, p3]).map((q) => [q[0], vy(q), q[1]]), mixc(g2, [0.55, 0.5, 0.35], 0.3 * hash(i, k, 8)));
+        const vi = sd * hw, vo = sd * (hw + 0.24), r = cut(sd * (hw + 0.12), f0, f1, KERB);
+        if (r) {
+          const g = 0.012 / len, e0 = r[0] + (r[0] === f0 ? g : 0), e1 = r[1] - (r[1] === f1 ? g : 0), I0 = pt(e0, vi), I1 = pt(e1, vi), O0 = pt(e0, vo), O1 = pt(e1, vo), col = mulc(PAL.granite, 0.78 + 0.3 * hash(i, k, sd + 5));
+          const i0 = h(pt(r[0], vi)), i1 = h(pt(r[1], vi)), o0 = h(pt(r[0], vo)), o1 = h(pt(r[1], vo)), up = (p, q, w) => Math.max(p, q) + (atDoor(w, 0.8) ? 0.075 : stairs ? 0.2 : 0.14), y0 = up(i0, o0, O0), y1 = up(i1, o1, O1), F = (A, B, C, D) => (sd > 0 ? P.quad(A, B, C, D, col) : P.quad(D, C, B, A, col));
+          F(V(I0, y0), V(O0, y0), V(O1, y1), V(I1, y1));
+          F(V(I1, i1 - 0.1), V(I0, i0 - 0.1), V(I0, y0), V(I1, y1)); F(V(O0, o0 - 0.15), V(O1, o1 - 0.15), V(O1, y1), V(O0, y0));
+          if (r[0] > f0 || (i + k === 0)) F(V(I0, i0 - 0.1), V(O0, o0 - 0.1), V(O0, y0), V(I0, y0)); if (r[1] < f1 || (i === N - 1 && k === n - 1)) F(V(O1, o1 - 0.1), V(I1, i1 - 0.1), V(I1, y1), V(O1, y1));
         }
+        const w0 = sd * (hw + 0.24), w1 = sd * (hw + 1.3), vr = clearPair(cut(w0, f0, f1, VERGE), cut(w1, f0, f1, VERGE), f0, f1); if (!vr) continue;
+        const c = [pt(vr[0][0], w0), pt(vr[1][0], w1), pt(vr[1][1], w1), pt(vr[0][1], w0)], vm = pt(fm, sd * (hw + 0.79)); if (c.some((q) => h(q) < 0.85)) continue;   // the beach has none
+        // the far edge goes into the turf; before a door it is trodden to stone
+        const col = atDoor(vm, 0.6) ? mulc(PAL.stoneL, 0.78 + 0.14 * hash(i, k, 90)) : mixc(mulc(GR, 0.8 + 0.4 * vnoise(vm[0] * 0.8, vm[1] * 0.8, 6)), DRY, 0.3 * hash(i, k, 8)), Q = c.map((q, j) => V(q, h(q) + (j === 1 || j === 2 ? 0.012 : 0.05)));
+        if (sd > 0) P.quad(...Q, col); else P.quad(Q[3], Q[2], Q[1], Q[0], col);
       }
-      acc += step;
+    }
+    // a kerb across an end that leads nowhere
+    for (const [on, f, s] of [[opt.ends?.[0] && i === 0, 0, -1], [opt.ends?.[1] && i === N - 1, 1, 1]]) if (on) {
+      const c = pt(f, 0), y = Math.max(h(pt(f, -hw)), h(c), h(pt(f, hw))) + 0.14; P.box(c[0] + ux * s * 0.12, y - 0.13, c[1] + uz * s * 0.12, 2 * hw + 0.48, 0.26, 0.24, mulc(PAL.granite, 0.92), { ry: Math.atan2(ux, uz), skip: '-y' });
     }
   }
   P.jit = 0.04;
 }
 
 /**
- * One stretch [s0, s1] of a street (from a, along (ux, uz), across (nx, nz)) as a flight of steps: treads of equal rise (at most
- * 0.18 m), each a full-width granite slab level across the way at the highest ground under it, its front face down to the tread
- * below. Kerb stones still run along both sides (buildStreet).
+ * One stretch f0..f1 of a street (pt(f, v): the point at the fraction f of the segment, v across) as a flight of steps: treads of equal
+ * rise (at most 0.18 m), each a full-width granite slab level across the way at the highest ground under it, its front down to the
+ * tread below and its sides down into the ground, however that falls away. Kerb stones still run along both sides (buildStreet).
  */
-function flight(K, a, ux, uz, nx, nz, s0, s1, hw, yaw, seed) {
-  const { P } = K, H = K.H, at = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v];
-  const hi = (s) => { let m = -1e9; for (const v of [-hw, 0, hw]) { const q = at(s, v); m = Math.max(m, H(q[0], q[1])); } return m; };
-  const y0 = hi(s0), y1 = hi(s1), nT = Math.max(1, Math.ceil(Math.abs(y1 - y0) / 0.18)), up = y1 > y0 ? 1 : -1;
+function flight(P, h, pt, cut, f0, f1, hw, seed) {
+  const hi = (f) => Math.max(h(pt(f, -hw)), h(pt(f, 0)), h(pt(f, hw))), y0 = hi(f0), y1 = hi(f1), nT = Math.max(1, Math.ceil(Math.abs(y1 - y0) / 0.18)), up = y1 > y0, w = hw + 0.06, V = (q, y) => [q[0], y, q[1]];
   for (let t = 0; t < nT; t++) {
-    const t0 = s0 + (s1 - s0) * t / nT, t1 = s0 + (s1 - s0) * (t + 1) / nT, run = t1 - t0, sm = (t0 + t1) / 2;
-    const top = Math.max(hi(t0), hi(t1), hi(sm)) + 0.06, lo = Math.min(hi(t0), hi(t1)) - 0.25, c = at(sm, 0);
-    const col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
-    P.box(c[0], (top + lo) / 2, c[1], 2 * hw + 0.12, top - lo, run + 0.02, col, { ry: yaw, skip: '-y' });
-    // a darker worn line along the nosing of each tread (the edge you step on)
-    const nose = at(up > 0 ? t0 + 0.06 : t1 - 0.06, 0);
-    P.box(nose[0], top + 0.004, nose[1], 2 * hw, 0.01, 0.1, mulc(col, 0.78), { ry: yaw, skip: '-y' });
+    const t0 = f0 + (f1 - f0) * t / nT, t1 = f0 + (f1 - f0) * (t + 1) / nT, m = cut(0, t0, t1, OVER); if (!m) continue;
+    const a = cut(-w, t0, t1, OVER) ?? m, b = cut(w, t0, t1, OVER) ?? m, top = Math.max(hi(t0), hi(t1), hi((t0 + t1) / 2)) + 0.06, col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
+    const A0 = pt(a[0], -w), A1 = pt(a[1], -w), B0 = pt(b[0], w), B1 = pt(b[1], w), dn = (q) => V(q, h(q) - 0.2), nose = 0.1 / Math.max(0.12, Math.hypot(A1[0] - A0[0], A1[1] - A0[1])), z = (p, q, s) => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
+    // the tread, a darker worn line along its nosing (the edge you step on), the riser under it and the two sides
+    const s = Math.min(0.45, nose), e = up ? s : 1 - s, Am = z(A0, A1, e), Bm = z(B0, B1, e), dark = mulc(col, 0.78);
+    P.quad(V(A0, top), V(B0, top), V(Bm, top), V(Am, top), up ? dark : col); P.quad(V(Am, top), V(Bm, top), V(B1, top), V(A1, top), up ? col : dark);
+    if (up) P.quad(dn(A0), dn(B0), V(B0, top), V(A0, top), mulc(col, 0.9)); else P.quad(dn(B1), dn(A1), V(A1, top), V(B1, top), mulc(col, 0.9));
+    P.quad(dn(B0), dn(B1), V(B1, top), V(B0, top), col); P.quad(dn(A1), dn(A0), V(A0, top), V(A1, top), col);
   }
 }
 
-/** The town square: flagstones in courses draped on the ground (a rectangle in the harbour frame: centre x z, half sizes hu along a, hv along p), a granite kerb. */
-export function buildSquare(K, sq) {
-  const { P } = K, H = K.H, n = Math.ceil(2 * sq.hu / 1.15), m = Math.ceil(2 * sq.hv / 1.15);
+/**
+ * The town square (a rectangle in the harbour frame: centre x z, half sizes hu along a, hv along p), draped on the ground: a walk of
+ * pale worn flags where the street crosses it, a stone gutter down each side of that, flags in courses, a border course of darker
+ * stone, a granite kerb. opt: ways (the streets: the kerb opens where one comes in), rings ([{ u, v, r0, r1, star }]: setts laid in
+ * rings round the pump and the tree, star: with the eight points of the compass, the long ones to the true quarters).
+ */
+export function buildSquare(K, sq, opt = {}) {
+  const { P } = K, h = heights(K.H), hu = sq.hu, hv = sq.hv, B = 0.6, WK = 1.5, GU = 0.26;
   P.at(0, 0, 0, 0);
   const at = (u, v) => [sq.x + sq.ax * u + sq.px * v, sq.z + sq.az * u + sq.pz * v];
-  const gy = (q) => H(q[0], q[1]) + 0.06;
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-    const off = (j % 2) * 0.5, u0 = -sq.hu + 2 * sq.hu * Math.max(0, i - off) / n, u1 = -sq.hu + 2 * sq.hu * Math.min(n, i + 1 - off) / n, v0 = -sq.hv + 2 * sq.hv * j / m, v1 = -sq.hv + 2 * sq.hv * (j + 1) / m;
-    if (u1 - u0 < 0.05) continue;
-    const e = 0.03, c00 = at(u0 + e, v0 + e), c10 = at(u1 - e, v0 + e), c11 = at(u1 - e, v1 - e), c01 = at(u0 + e, v1 - e);
-    const k = 0.82 + 0.26 * hash(i, j, 21), col = mixc(mulc(PAL.stoneL, k), lin('#b8a98a'), 0.3 * hash(j, i, 22));
-    P.quad([c00[0], gy(c00), c00[1]], [c01[0], gy(c01), c01[1]], [c11[0], gy(c11), c11[1]], [c10[0], gy(c10), c10[1]], col);
+  const lay = (c, y, col) => { const Q = c.map((q) => [q[0], h(q) + y, q[1]]), k = (c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]); if (k < 0) P.quad(Q[0], Q[1], Q[2], Q[3], col); else P.quad(Q[3], Q[2], Q[1], Q[0], col); };   // (always face up: lamplight and daylight go by the face's own normal)
+  const e = 0.025, flag = (u0, u1, v0, v1, y, col) => lay([at(u0 + e, v0 + e), at(u1 - e, v0 + e), at(u1 - e, v1 - e), at(u0 + e, v1 - e)], y, col);
+  /** Courses of flags over u0..u1, v0..v1: about du long and dv wide, every other course set half a flag along. */
+  const course = (u0, u1, v0, v1, du, dv, tone) => { const n = Math.max(1, Math.round((u1 - u0) / du)), m = Math.max(1, Math.round((v1 - v0) / dv)); for (let j = 0; j < m; j++) for (let i = 0; i < n + (j % 2); i++) { const o = (j % 2) * 0.5, a = u0 + (u1 - u0) * Math.max(0, i - o) / n, b = u0 + (u1 - u0) * Math.min(n, i + 1 - o) / n, c = v0 + (v1 - v0) * j / m, d = v0 + (v1 - v0) * (j + 1) / m; flag(a, b, c, d, 0.06, tone((a + b) / 2, (c + d) / 2, i, j)); } };
+  const FL = PAL.stoneL, WARM = lin('#b8a98a'), SETT = mulc(PAL.stoneD, 0.95), GUT = mulc(PAL.stoneD, 0.62);
+  // the walk, worn palest down its middle, and trodden ways off it to the pump and the bench under the tree
+  course(-hu, hu, -WK, WK, 1.15, 1.0, (u, v, i, j) => mulc(mixc(FL, WARM, 0.18 * hash(i, j, 31)), 1.02 + 0.12 * hash(i, j, 32) - 0.05 * Math.abs(v)));
+  for (const s of [-1, 1]) {
+    for (let i = 0, n = Math.ceil(2 * hu / 1.6); i < n; i++) flag(-hu + 2 * hu * i / n, -hu + 2 * hu * (i + 1) / n, Math.min(s * WK, s * (WK + GU)), Math.max(s * WK, s * (WK + GU)), 0.048, mulc(GUT, 0.85 + 0.3 * hash(i, s, 33)));
+    const v0 = WK + GU, v1 = hv - B; course(-hu + B, hu - B, s < 0 ? -v1 : v0, s < 0 ? -v0 : v1, 1.15, 1.05, (u, v, i, j) => { const worn = Math.max(0, 1 - Math.abs(u - (s < 0 ? 0 : 1.2)) / 1.3) * 0.5; return mulc(mixc(FL, WARM, 0.35 * hash(j, i, 22)), 0.76 + 0.2 * hash(i, j, 21) + 0.18 * worn); });
+    // the border: a course of darker setts inside the kerb, along the side and round the corners to the gutter
+    for (let i = 0, n = Math.round(2 * hu / 0.95); i < n; i++) flag(-hu + 2 * hu * i / n, -hu + 2 * hu * (i + 1) / n, s < 0 ? -hv : hv - B, s < 0 ? -hv + B : hv, 0.06, mulc(SETT, 0.8 + 0.3 * hash(i, s, 34)));
+    for (const su of [-1, 1]) for (let i = 0, n = 6; i < n; i++) { const a = v0 + (v1 - v0) * i / n, b = v0 + (v1 - v0) * (i + 1) / n; flag(su < 0 ? -hu : hu - B, su < 0 ? -hu + B : hu, s < 0 ? -b : a, s < 0 ? -a : b, 0.06, mulc(SETT, 0.8 + 0.3 * hash(i, s, su + 36))); }
   }
-  // the joints between the flags: a dark bed in 4 m panels just under them (one quad over the whole square would stand above the flags
+  // the joints between the flags: a dark bed in 2 m panels just under them (one quad over the whole square would stand above the flags
   // where the combe's floor dips between its corners)
-  const A = at(-sq.hu, -sq.hv), B = at(sq.hu, -sq.hv), C = at(sq.hu, sq.hv), D = at(-sq.hu, sq.hv), g = (q) => H(q[0], q[1]) + 0.035;
-  const nb = Math.ceil(2 * sq.hu / 4), mb = Math.ceil(2 * sq.hv / 4);
-  for (let i = 0; i < nb; i++) for (let j = 0; j < mb; j++) {
-    const u0 = -sq.hu + 2 * sq.hu * i / nb, u1 = -sq.hu + 2 * sq.hu * (i + 1) / nb, v0 = -sq.hv + 2 * sq.hv * j / mb, v1 = -sq.hv + 2 * sq.hv * (j + 1) / mb;
-    const c00 = at(u0, v0), c10 = at(u1, v0), c11 = at(u1, v1), c01 = at(u0, v1);
-    P.quad([c00[0], g(c00), c00[1]], [c01[0], g(c01), c01[1]], [c11[0], g(c11), c11[1]], [c10[0], g(c10), c10[1]], lin('#5a5246'));
+  const nb = Math.ceil(hu), mb = Math.ceil(hv); for (let i = 0; i < nb; i++) for (let j = 0; j < mb; j++) { const u0 = -hu + 2 * hu * i / nb, u1 = -hu + 2 * hu * (i + 1) / nb, v0 = -hv + 2 * hv * j / mb, v1 = -hv + 2 * hv * (j + 1) / mb; lay([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], 0.025, lin('#5a5246')); }
+  // the rings, laid just over the flags
+  for (const R of opt.rings ?? []) {
+    const c = at(R.u, R.v), pol = (a, r) => [c[0] + Math.sin(a) * r, c[1] - Math.cos(a) * r], n = 20, TA = Math.PI * 2, g = 0.012, r1 = R.r1 - 0.32;   // a: clockwise from north (-z)
+    const ring = (ra, rb, m, o, col) => { for (let k = 0; k < m; k++) { const a0 = (k + o) / m * TA, a1 = (k + 1 + o) / m * TA; lay([pol(a0 + g / ra, ra), pol(a1 - g / ra, ra), pol(a1 - g / rb, rb), pol(a0 + g / rb, rb)], 0.076, mulc(col, 0.82 + 0.3 * hash(k, m, ra * 10))); } };
+    ring(r1 + 0.012, R.r1, n, 0, SETT); if (!R.star) { ring(R.r0, r1 - 0.012, n, 0.5, mulc(SETT, 1.2)); continue; }
+    ring(R.r0, r1 - 0.012, 16, 0, mulc(PAL.granite, 0.95));
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TA, long = k % 2 === 0, tip = pol(a, long ? R.r1 + 0.18 : r1 - 0.1), q0 = pol(a, R.r0), w = long ? 0.3 : 0.2; for (const s of [-1, 1]) { const b = pol(a + s * w / 1, R.r0), T = [q0, b, tip].map((q) => [q[0], h(q) + 0.083, q[1]]), col = s < 0 ? mulc(PAL.slate, long ? 0.8 : 1.1) : mulc(FL, 1.12); if (s < 0) P.tri(T[0], T[1], T[2], col); else P.tri(T[0], T[2], T[1], col); } }
   }
-  // kerb round the edge, stone by stone
-  for (const [p0, p1] of [[A, B], [B, C], [C, D], [D, A]]) {
-    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nS = Math.ceil(len / 1.2), yaw = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
-    for (let q = 0; q < nS; q++) { const t = (q + 0.5) / nS, x = p0[0] + (p1[0] - p0[0]) * t, z = p0[1] + (p1[1] - p0[1]) * t; P.box(x, H(x, z) + 0.06, z, 0.3, 0.18, len / nS - 0.04, mulc(PAL.granite, 0.8 + 0.25 * hash(q, len, 23)), { ry: yaw, skip: '-y' }); }
+  // kerb round the edge, stone by stone, open where a street comes in
+  const ways = otherPaving({ ways: opt.ways }, null, 9), pad = () => 0.24, C = [at(-hu, -hv), at(hu, -hv), at(hu, hv), at(-hu, hv)];
+  for (let i = 0; i < 4; i++) {
+    const p0 = C[i], p1 = C[(i + 1) % 4], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nS = Math.ceil(len / 1.2), yaw = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]), on = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+    for (let q = 0; q < nS; q++) { const r = clearPart(ways, on, q / nS, (q + 1) / nS, pad); if (!r || r[1] - r[0] < 0.1 / len) continue; const c = on((r[0] + r[1]) / 2); P.box(c[0], h(c) + 0.06, c[1], 0.3, 0.18, (r[1] - r[0]) * len - 0.03, mulc(PAL.granite, 0.8 + 0.25 * hash(q, len, 23)), { ry: yaw, skip: '-y' }); }
   }
 }
 

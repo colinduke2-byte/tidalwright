@@ -274,19 +274,34 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (score > ls) { ls = score; look = { x, z, y: h, ry: sea.a }; }
     }
     if (look) { look.tel = { x: look.x + Math.sin(look.ry) * 2.2, z: look.z + Math.cos(look.ry) * 2.2, y: H(look.x + Math.sin(look.ry) * 2.2, look.z + Math.cos(look.ry) * 2.2) }; }
-    // 6. lamps: along the streets (on the verge, clear of the doors), round the square and on the quay
-    const lamps = [];
-    const lampOK = (x, z) => !placed.some((b) => inQuad(TP.corners(b, 0.9), x, z)) && !lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6) && H(x, z) > 0.4;
+    // what is paved, for the builder (town-kit.js buildStreet): the lower rank runs through where two streets meet. The lane goes on past
+    // its ends by the half width of the steps that come up to it, and is kerbed across there, so each corner is paved whole
+    const paving = Object.values(streets).map((S1) => ({ id: S1.id, pts: S1.pts, hw: S1.hw, steps: S1.steps, rank: { quay: 0, lane: 1 }[S1.id] ?? 2 }));
+    { const w = paving.find((q) => q.id === 'lane'), P1 = w.pts.slice(), past = (a, c, d) => { const l = Math.hypot(a.x - c.x, a.z - c.z), x = a.x + (a.x - c.x) / l * d, z = a.z + (a.z - c.z) / l * d; return { x, z, y: H(x, z) }; }, n = P1.length; w.pts = [past(P1[0], P1[1], 0.85), ...P1.slice(1, n - 1), past(P1[n - 1], P1[n - 2], 0.85)]; w.ends = [true, true]; }
+    // 6. lamps: along the streets (on the verge, clear of every street's paving, of the doors and of the ways to them), round the square and on the quay
+    const lamps = [], VERGE = 0.55;   // how far a post stands from the paving's edge (m)
+    const edgeD = (x, z) => { let d = Infinity; for (const w of paving) d = Math.min(d, TP.nearestOnLine(w.pts, x, z).d - w.hw); return d; };
+    const ways = placed.filter((b) => !b.noDoor).map((b) => [{ x: b.x, z: b.z }, { x: b.front.x + b.nx * -2.2, z: b.front.z + b.nz * -2.2 }]);   // from each door out onto the street
+    const inSq = (x, z, pad) => { const [u, v] = toUV(x, z); return Math.abs(u - square.u) < square.hu + pad && Math.abs(v - square.v) < square.hv + pad; };
+    const lampOK = (x, z) => edgeD(x, z) > VERGE - 0.1 && !inSq(x, z, 0.5) && !placed.some((b) => inQuad(TP.corners(b, 0.9), x, z)) && !lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6) && H(x, z) > 0.4
+      && !ways.some((w) => TP.nearestOnLine(w, x, z).d < 1.1) && !TP.STANDING.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1) && !trailPts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2) && !inQuad(TP.corners(slipBox, 1), x, z) && Math.hypot(slip.stand.x - x, slip.stand.z - z) > 3;
     const streetLamps = (S1, every, first = 1) => {
       for (let i = first; i < S1.pts.length; i += every) {
-        const a = S1.pts[Math.max(0, i - 1)], c = S1.pts[Math.min(S1.pts.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1, nx = -(c.z - a.z) / l, nz = (c.x - a.x) / l, q = S1.pts[i];
+        const a = S1.pts[Math.max(0, i - 1)], c = S1.pts[Math.min(S1.pts.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1, tx = (c.x - a.x) / l, tz = (c.z - a.z) / l, q = S1.pts[i];
         if (Math.hypot(q.x - square.x, q.z - square.z) < Math.max(square.hu, square.hv) + 2) continue;   // the square has its own
-        for (const sd of i % 2 ? [1, -1] : [-1, 1]) { const x = q.x + nx * sd * (S1.hw + 0.4), z = q.z + nz * sd * (S1.hw + 0.4); if (lampOK(x, z)) { lamps.push({ x, z, y: H(x, z) }); break; } }
+        // on the verge by the street's point, or the nearest good place a few steps along it
+        place: for (const da of [0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6]) for (const sd of i % 2 ? [1, -1] : [-1, 1]) {
+          const near = TP.nearestOnLine(S1.pts, q.x + tx * da - tz * sd * 0.5, q.z + tz * da + tx * sd * 0.5), A = S1.pts[near.i], C = S1.pts[near.i + 1], m = Math.hypot(C.x - A.x, C.z - A.z), x = near.x - (C.z - A.z) / m * sd * (S1.hw + VERGE), z = near.z + (C.x - A.x) / m * sd * (S1.hw + VERGE);
+          if (lampOK(x, z)) { lamps.push({ x, z, y: H(x, z) }); break place; }
+        }
       }
     };
     streetLamps(streets.quay, 3);
     lamps.push({ x: qx1 - dv[0] * 1.2 + sideA[0] * 1.6, z: qz1 - dv[1] * 1.2 + sideA[1] * 1.6, y: QY }, { x: (qx0 + qx1) / 2 - sideA[0] * 1.6, z: (qz0 + qz1) / 2 - sideA[1] * 1.6, y: QY });
-    for (const k of ['tavern', 'office', 'chandlery']) if (B[k]) { const f = B[k]; lamps.push({ x: f.front.x + Math.cos(f.ry) * (f.w / 2 - 0.4), z: f.front.z - Math.sin(f.ry) * (f.w / 2 - 0.4), y: f.front.y }); }
+    for (const k of ['tavern', 'office', 'chandlery']) if (B[k]) {   // by the corner of the front, back from the street far enough to stand behind its kerb
+      const f = B[k]; let x = f.front.x + Math.cos(f.ry) * (f.w / 2 - 0.4), z = f.front.z - Math.sin(f.ry) * (f.w / 2 - 0.4); for (let i = 0; i < 8 && edgeD(x, z) < VERGE - 0.1; i++) { x += f.nx * 0.1; z += f.nz * 0.1; }
+      lamps.push({ x, z, y: H(x, z) });
+    }
     for (const [su0, sv0] of [[-1, -1], [1, 1]]) { const w = W(square.u + su0 * (square.hu - 0.6), square.v + sv0 * (square.hv - 0.6)); lamps.push({ x: w.x, z: w.z, y: H(w.x, w.z) }); }
     streetLamps(streets.combe, 3, 2); streetLamps(streets.lane, 3, 2); streetLamps(streets.stepsN, 9, 1); streetLamps(streets.stepsS, 9, 1);
     // named spots for the townsfolk and the interactables
@@ -311,7 +326,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const k in B) if (B[k] && !B[k].noDoor) { doors[k] = doorOf(B[k]); doors[k].key = k; }
     cottages.forEach((c, i) => { if (c) { doors['cottage' + i] = doorOf(c); doors['cottage' + i].key = 'cottage' + i; } });
     const ctr = W(40, 0);
-    return { hx, hz, ax, az, px, pz, quay, street, streets, square, net, B, cottages, slip, look, trail, doors, lamps, spots, hours: true, centre: { x: ctr.x, z: ctr.z }, W, Huv, toUV, hard: TP.HARD };
+    return { hx, hz, ax, az, px, pz, quay, street, streets, paving, square, net, B, cottages, slip, look, trail, doors, lamps, spots, hours: true, centre: { x: ctr.x, z: ctr.z }, W, Huv, toUV, hard: TP.HARD };
   }
 
   // ───────────────────────── geometry ─────────────────────────
@@ -517,12 +532,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     yield 'quay';
     Dress.dressQuay(Kt, Q, obstacles, walk); yield 'quay:dress';
-    // the quay street, then the rest, in two steps (no single step over about 30 ms: tests/region/town-steps.mjs); a step
+    // the quay street, then the rest, in a few steps (no single step over about 30 ms: tests/region/town-steps.mjs); a step
     // over the town's 3 ms grant ends its frame, so a step per street would cost the arrival a frame each
-    Kit.buildStreet(Kt, L.street);
-    yield 'street:quay';
-    for (const id in L.streets) if (id !== 'quay') { const St = L.streets[id]; Kit.buildStreet(Kt, St.pts, { hw: St.hw, steps: St.steps }); }
-    Kit.buildSquare(Kt, L.square);
+    { const ways = L.paving, o = { ways, square: L.square, quay: L.quay, doors: Object.values(L.doors) }, lay = (w) => Kit.buildStreet(Kt, w.pts, { ...o, ...w });
+      const half = ways[0].pts.length >> 1; lay({ ...ways[0], seg: [0, half] }); yield 'street:quay'; lay({ ...ways[0], seg: [half] }); yield 'street:quay2';
+      lay(ways[1]); yield 'street:combe'; for (let i = 2; i < ways.length; i++) lay(ways[i]); yield 'street:lane';
+      Kit.buildSquare(Kt, L.square, { ways, rings: [{ u: 0, v: -4.5, r0: 1.16, r1: 2.3, star: true }, { u: -2.2, v: 4.9, r0: 1.66, r1: 2.2 }] }); }
     yield 'street';
     // ── the buildings, each with its plot, steps, windows, spill of light and roof
     const mkFlat = (x, y, z, yaw) => P.at(x, y, z, yaw);
