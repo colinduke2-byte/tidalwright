@@ -25,6 +25,13 @@ if (id === 'stats') {
 }
 if (id === 'check') {   // the rock mesh is the first mesh of the group; props with no collider (birds, plants, rails) are not looked at
   let bad = 0;
+  for (const r of api.recs) {   // the places a diver visits: what is hard notes which triangles of the merged mesh it draws (landmarks.js Hard); above the sea bed they must lie on the collider
+    if (r.L.surface) continue; api.buildNow(r.x, r.z, 5); const S = r.res.solid, D = r.res.hard; if (!D) { console.log(`${S ? 'FAIL' : 'ok  '} ${r.L.id}: nothing hard is noted`); if (S) bad++; continue; }
+    const g = r.res.group.children[0].geometry, p = g.attributes.position, ix = g.index, d = []; let box = 0;
+    for (const [a, b] of D.drawn) for (let t = a; t < b; t += 3) { const v = [0, 1, 2].map((j) => ix.getX(t + j)), q = (f) => (f.call(p, v[0]) + f.call(p, v[1]) + f.call(p, v[2])) / 3, pts = [[p.getX(v[0]), p.getY(v[0]), p.getZ(v[0])], [q(p.getX), q(p.getY), q(p.getZ)]]; for (const [x, y, z] of pts) if (y > H(x, z) + 0.05) { d.push(Math.abs(S(x, y, z))); if (Math.abs(x - r.L.x) > r.d.R || Math.abs(z - r.L.z) > r.d.R || y < r.d.yMin || y > r.d.yMax) box++; } }
+    d.sort((a, b) => a - b); const q = (f) => d[Math.floor(f * (d.length - 1))], close = r.res.pickups.filter((k) => S(k.x, k.y + 0.6, k.z) < 0.2).map((k) => k.id), ok = q(0.95) < 0.35 && q(1) < 0.8 && !box && !close.length; if (!ok) bad++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${r.L.id}: drawn to collider, median ${q(0.5).toFixed(3)} m, 95% ${q(0.95).toFixed(3)}, most ${q(1).toFixed(2)}; ${D.list.length} hard things; drawn outside the box the collider is asked in: ${box}; pickups shut in: ${close.join(' ') || 'none'}`);
+  }
   for (const r of api.recs) {
     if (!r.L.surface || !r.d.solid) continue; api.buildNow(r.x, r.z, 5); if (r.d.pose) continue; const m = r.res.group.children[0], p = m.geometry.attributes.position, ix = m.geometry.index, N = ix ? ix.count : p.count, d = [], v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let t = 0; t < N; t += 3) { for (let j = 0; j < 3; j++) { v[j].fromBufferAttribute(p, ix ? ix.getX(t + j) : t + j); d.push(Math.abs(r.d.solid(v[j].x, v[j].y, v[j].z))); } d.push(Math.abs(r.d.solid((v[0].x + v[1].x + v[2].x) / 3, (v[0].y + v[1].y + v[2].y) / 3, (v[0].z + v[1].z + v[2].z) / 3))); }
@@ -76,7 +83,7 @@ function render(view) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const X = x + 0.5, Y = y + 0.5; let b1 = ((X - q[0]) * (q[7] - q[1]) - (q[6] - q[0]) * (Y - q[1])) / A, b2 = ((q[3] - q[0]) * (Y - q[1]) - (X - q[0]) * (q[4] - q[1])) / A, b0 = 1 - b1 - b2; if (b0 < 0 || b1 < 0 || b2 < 0) continue;
       const d = 1 / (b0 / q[2] + b1 / q[5] + b2 / q[8]), i = y * W + x; if (d >= zb[i]) continue; b0 *= d / q[2]; b1 *= d / q[5]; b2 *= d / q[8];
-      if (o.fan) { const fu = (o.fan[0][0] * b0 + o.fan[1][0] * b1 + o.fan[2][0] * b2), fv = (o.fan[0][1] * b0 + o.fan[1][1] * b1 + o.fan[2][1] * b2), u = fu * 26, v = fv * 18, fr = (t) => Math.abs(t - Math.floor(t) - 0.5); if (fv > 0.08 && Math.min(fr(u + 0.5 * Math.sin(v * 0.7)), fr(v + 0.5 * Math.sin(u * 0.7))) > 0.17) continue; }   // the lace of a sea fan
+      if (o.fan) { const fu = (o.fan[0][0] * b0 + o.fan[1][0] * b1 + o.fan[2][0] * b2), fv = (o.fan[0][1] * b0 + o.fan[1][1] * b1 + o.fan[2][1] * b2), fr = (t) => Math.abs(t - Math.floor(t) - 0.5), n = 5 * 2 ** Math.floor(fv * 3.2), u = fu + 0.012 * Math.sin(fv * 21) + 0.006 * Math.sin(fv * 47 + fu * 9); if ((fv > 0.07 && fr(u * n) < 0.3 - 0.07 * (1 - fv) && fr(fv * 15 + 0.35 * Math.sin(fu * 60)) < 0.33) || fv > 0.9 + 0.1 * Math.sin(fu * 39) * Math.sin(fu * 23 + 1)) continue; }   // the lace of a sea fan
       const cc = (j) => C[0][j] * b0 + C[1][j] * b1 + C[2][j] * b2; let r = cc(0), g = cc(1), b = cc(2);
       if (o.alpha) { const j = i * 3; px[j] = mix(px[j], r, o.alpha); px[j + 1] = mix(px[j + 1], g, o.alpha); px[j + 2] = mix(px[j + 2], b, o.alpha); continue; }
       const dr = r, dg = g, db = b; let NN = null;

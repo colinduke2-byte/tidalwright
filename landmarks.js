@@ -245,22 +245,25 @@ function fanMaterial() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFan;\nvarying vec2 vFan;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFan = aFan.xy;\ntransformed.z += sin(uTwT * 1.1 + aFan.z * 2.7 + transformed.x * 0.6) * 0.12 * aFan.y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFan;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec2 q = vFan * vec2(26.0, 18.0); vec2 f = abs(fract(q + 0.5 * sin(q.yx * 0.7)) - 0.5); if (min(f.x, f.y) > 0.17 && vFan.y > 0.08) discard; }');
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        {   // the lace: branches that fork as they spread from the foot, tied by finer cross threads, and a ragged edge
+          float k = floor(vFan.y * 3.2), n = 5.0 * exp2(k), u = vFan.x + 0.012 * sin(vFan.y * 21.0) + 0.006 * sin(vFan.y * 47.0 + vFan.x * 9.0), f = abs(fract(u * n) - 0.5), c = abs(fract(vFan.y * 15.0 + 0.35 * sin(vFan.x * 60.0)) - 0.5);
+          if (vFan.y > 0.07 && f < 0.5 - 0.2 - 0.07 * (1.0 - vFan.y) && c < 0.33 || vFan.y > 0.9 + 0.1 * sin(vFan.x * 39.0) * sin(vFan.x * 23.0 + 1.0)) discard;
+        }`);
   } });
   return FAN_MAT;
 }
 class FanBatch {
   constructor() { this.pos = []; this.nor = []; this.col = []; this.fan = []; this.idx = []; }
-  /** A fan of radius r standing at (x, y, z), its face toward yaw ry. */
+  /** A fan of radius r standing at (x, y, z), its face toward yaw ry: a stem, then lobes of different heights, the whole blade cupped a little. 63 triangles. */
   add(x, y, z, ry, r, color, rng) {
-    const c = P.C(color), cs = Math.cos(ry), sn = Math.sin(ry), base = this.pos.length / 3, SEG = 9, RINGS = 3, ph = rng() * 6;
-    const wob = [1, 0.8 + rng() * 0.4, 0.8 + rng() * 0.4, 0.85 + rng() * 0.3];
-    this.pos.push(x, y, z); this.nor.push(sn, 0, cs); this.col.push(c.r * 0.7, c.g * 0.7, c.b * 0.7); this.fan.push(0.5, 0, ph);
+    const c = P.C(color), cs = Math.cos(ry), sn = Math.sin(ry), base = this.pos.length / 3, SEG = 13, RINGS = 3, ph = rng() * 6, lob = 2 + (rng() * 2 | 0), wide = 0.8 + rng() * 0.3;
+    this.pos.push(x, y, z); this.nor.push(sn, 0.2, cs); this.col.push(c.r * 0.5, c.g * 0.5, c.b * 0.5); this.fan.push(0.5, 0, ph);
     for (let k = 1; k <= RINGS; k++) for (let i = 0; i <= SEG; i++) {
-      const a = (i / SEG - 0.5) * Math.PI * 0.95, rr = r * k / RINGS * wob[k] * (1 - 0.12 * Math.abs(Math.sin(a * 3 + ph)));
-      const lx = Math.sin(a) * rr, ly = Math.cos(a) * rr * 1.1;
-      this.pos.push(x + lx * cs, y + ly, z - lx * sn); this.nor.push(sn, 0, cs);
-      const j = 0.85 + 0.3 * rng(); this.col.push(c.r * j, c.g * j, c.b * j); this.fan.push(i / SEG, k / RINGS, ph);
+      const f = i / SEG, a = (f - 0.5) * Math.PI * 0.86, q = k / RINGS, rr = r * (0.12 + 0.88 * q) * (1 - 0.3 * q * Math.abs(Math.sin(a * lob + ph)) + 0.05 * Math.sin(i * 2.4 + ph));
+      const lx = Math.sin(a) * rr * wide, ly = Math.cos(a) * rr * 1.12 + 0.1 * r * (1 - q), cup = 0.16 * r * Math.sin(lx / r * 2.6 + ph) * q, tx = -0.42 * Math.cos(lx / r * 2.6 + ph);
+      this.pos.push(x + lx * cs + cup * sn, y + ly, z - lx * sn + cup * cs); this.nor.push(sn + tx * cs, 0.25, cs - tx * sn);
+      const j = (0.72 + 0.34 * q) * (0.94 + 0.12 * rng()); this.col.push(c.r * j, c.g * j, c.b * j); this.fan.push(f, q, ph);
     }
     for (let i = 0; i < SEG; i++) this.idx.push(base, base + 1 + i, base + 2 + i);
     for (let k = 1; k < RINGS; k++) for (let i = 0; i < SEG; i++) { const a0 = base + 1 + (k - 1) * (SEG + 1) + i, b0 = a0 + SEG + 1; this.idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
@@ -275,7 +278,7 @@ class FanBatch {
   }
   get tris() { return this.idx.length / 3; }
 }
-const FAN_COLS = ['#8d4fb0', '#c4503f', '#d68a3a', '#b84a7c', '#d9c14f'];
+const FAN_COLS = ['#a875d8', '#e08268', '#e8a24e', '#d878a8', '#e8d468'];   // light enough that the blue of the depth leaves them a colour
 
 /** Solid from simple shapes (capsules, spheres, boxes). */
 function shapesSolid(caps, sph, boxes) {
@@ -860,6 +863,111 @@ function whirlpool(L, env) {
   return def;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// What the places under the sea are built from: skins over a grid of points, so that rock, bone and shell have a shape of their own and
+// share one vertex a corner (cheap), and a list of what is hard, so the collider is the very shape that is drawn.
+// ---------------------------------------------------------------------------------------------------------------------
+const lerpCol = (out, a, b, t, k = 1) => { setMix(out, a, b, t); out[0] *= k; out[1] *= k; out[2] *= k; return out; };
+/** A skin over rows x cols points, closed round each row. at(i, j) -> [x, y, z]; the columns go round with x = sin, z = cos seen from the
+ *  end the rows start at. top / bot: a point that closes the last / first row. col(i, j, ny, out) colours a vertex. */
+function skin(b, rows, cols, at, col, top = null, bot = null) {
+  const base = b.pos.length / 3, P2 = [], out = [0, 0, 0]; for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) P2.push(at(i, j));
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const p = P2[i * cols + j], l = P2[i * cols + (j + cols - 1) % cols], r = P2[i * cols + (j + 1) % cols], u = i + 1 < rows ? P2[(i + 1) * cols + j] : top || p, d = i ? P2[(i - 1) * cols + j] : bot || p;
+    const ax = r[0] - l[0], ay = r[1] - l[1], az = r[2] - l[2], bx = u[0] - d[0], by = u[1] - d[1], bz = u[2] - d[2]; let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const q = Math.hypot(nx, ny, nz) || 1; nx /= q; ny /= q; nz /= q;
+    col(i, j, ny, out); b.pos.push(p[0], p[1], p[2]); b.nor.push(nx, ny, nz); b.col.push(out[0], out[1], out[2]);
+    if (i + 1 < rows) { const a = base + i * cols + j, c = base + i * cols + (j + 1) % cols; b.idx.push(a, c, c + cols, a, c + cols, a + cols); }
+  }
+  for (const [e, i, s] of [[top, rows - 1, 1], [bot, 0, -1]]) if (e) {
+    const k = b.pos.length / 3, a = P2[i * cols], c = P2[i * cols + (cols / 3 | 0)], d = P2[i * cols + (2 * cols / 3 | 0)], u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let nx = u[1] * v[2] - u[2] * v[1], ny = u[2] * v[0] - u[0] * v[2], nz = u[0] * v[1] - u[1] * v[0]; const q = (Math.hypot(nx, ny, nz) || 1) * s;
+    col(s > 0 ? rows : -1, 0, ny / q, out); b.pos.push(e[0], e[1], e[2]); b.nor.push(nx / q, ny / q, nz / q); b.col.push(out[0], out[1], out[2]);
+    for (let j = 0; j < cols; j++) { const p = base + i * cols + j, r = base + i * cols + (j + 1) % cols; if (s > 0) b.idx.push(p, r, k); else b.idx.push(p, k, r); }
+  }
+}
+/** What is hard at a place: forms (upright solids given by a radius at every bearing and height), capsules and plain functions. */
+class Hard {
+  constructor() { this.list = []; this.drawn = []; }
+  /** note that what has been added to batch b since `from` (b.idx.length) is drawn by a hard thing: the look script's check mode reads it */
+  mark(b, from) { this.drawn.push([from, b.idx.length]); }
+  fn(x, y, z, r, d) { this.list.push({ x, y, z, r, d }); }
+  cap(ax, ay, az, bx, by, bz, r) { this.fn((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, Math.hypot(bx - ax, by - ay, bz - az) / 2 + r, (x, y, z) => sdCapsule(x, y, z, ax, ay, az, bx, by, bz, r)); }
+  /** An upright solid and its skin. F: { x, z, y0 (its foot), h, R(a, t) radius at bearing a and height t (0..1), off(t) -> [ox, oz] where its middle has
+   *  leant to, rows (heights t, rising to 1), cols, color(a, t, ny, x, y, z, out) }. */
+  form(b, F) {
+    const { x, z, y0, h, R, rows, cols } = F, from = b.idx.length, O = [0, 0], off = F.off || (() => O), A = Array.from({ length: cols }, (_, j) => j / cols * TAU);
+    const o1 = off(1), top = [x + o1[0], y0 + h, z + o1[1]]; let far = 0;
+    skin(b, rows.length, cols, (i, j) => { const t = rows[i], r = R(A[j], t), o = off(t); far = Math.max(far, r + Math.hypot(o[0], o[1])); return [x + o[0] + Math.sin(A[j]) * r, y0 + t * h, z + o[1] + Math.cos(A[j]) * r]; },
+      (i, j, ny, out) => { const t = i < rows.length ? rows[i] : 1, r = i < rows.length ? R(A[j], t) : 0; F.color(A[j], t, ny, x + Math.sin(A[j]) * r, y0 + t * h, z + Math.cos(A[j]) * r, out); }, top);
+    this.mark(b, from);
+    this.fn(x, y0 + h / 2, z, Math.hypot(far, h / 2), (px, py, pz) => {
+      const t = clamp((py - y0) / h, 0, 1), o = off(t), dx = px - x - o[0], dz = pz - z - o[1], a = Math.atan2(dx, dz), r = R(a, t), q = Math.hypot(dx, dz) - r, s = (R(a, Math.min(1, t + 0.04)) - R(a, Math.max(0, t - 0.04))) / (0.08 * h), k = 1 / Math.sqrt(1 + s * s), over = py - y0 - h;
+      return over > 0 ? Math.hypot(Math.max(q, 0), over) : Math.max(q * k, over);
+    });
+  }
+  get solid() {
+    const L = this.list; if (!L.length) return null;
+    return (x, y, z) => { let d = 1e9; for (let i = 0; i < L.length; i++) { const e = L[i], far = Math.hypot(x - e.x, y - e.y, z - e.z) - e.r; if (far > 1.5) { if (far < d) d = far; continue; } const q = e.d(x, y, z); if (q < d) d = q; } return d; };
+  }
+}
+/** A bent, tapering tube along pts; w(t) -> [half width across, half width along the other way]; ref: a direction never along it. */
+function tube(b, pts, w, seg, col, ref = [0, 1, 0]) {
+  const n = pts.length, F = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], c = pts[Math.min(n - 1, i + 1)]; let tx = c[0] - a[0], ty = c[1] - a[1], tz = c[2] - a[2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+    let sx = ty * ref[2] - tz * ref[1], sy = tz * ref[0] - tx * ref[2], sz = tx * ref[1] - ty * ref[0]; const m = Math.hypot(sx, sy, sz) || 1; sx /= m; sy /= m; sz /= m; return [sx, sy, sz, sy * tz - sz * ty, sz * tx - sx * tz, sx * ty - sy * tx]; });
+  skin(b, n, seg, (i, j) => { const a = -j / seg * TAU, c = Math.cos(a), s = Math.sin(a), [u, v] = w(i / (n - 1)), f = F[i], p = pts[i]; return [p[0] + f[0] * c * u + f[3] * s * v, p[1] + f[1] * c * u + f[4] * s * v, p[2] + f[2] * c * u + f[5] * s * v]; },
+    typeof col === 'function' ? (i, j, ny, out) => col(clamp(i / (n - 1), 0, 1), ny, out, j) : (i, j, ny, out) => lerpCol(out, col, col, 0, 0.94 + 0.05 * ((i * 7 + j * 3) % 4)), pts[n - 1], pts[0]);
+}
+/** A three-sided spike from its foot to its tip (3 triangles), each end its own colour: blades, branches, small worms. flat: thinner one way. */
+function spike(b, ax, ay, az, bx, by, bz, r, c0, c1, flat = 1) {
+  const base = b.pos.length / 3, A = P.C(c0), B2 = P.C(c1), t = ax * 3.1 + az * 1.7; b.pos.push(bx, by, bz); b.nor.push(0, 1, 0); b.col.push(B2.r, B2.g, B2.b);
+  for (let k = 0; k < 3; k++) { const a = t + k / 3 * TAU, s = Math.sin(a), c = Math.cos(a) * flat; b.pos.push(ax + s * r, ay, az + c * r); b.nor.push(s * 0.8, 0.6, c * 0.8); b.col.push(A.r, A.g, A.b); }
+  b.idx.push(base + 1, base + 2, base, base + 2, base + 3, base, base + 3, base + 1, base);
+}
+/** An uneven patch lying on the sea bed: drifted silt (h high in the middle, its edge going under the sand), a mat, a stain. c0 middle, c1 edge
+ *  (null: the colour of the sea bed right there). */
+function patch(b, env, x, z, r, h, c0, c1, rng, seg = 9, sq = 1, turn = 0) {
+  const base = b.pos.length / 3, out = [0, 0, 0], ph = rng() * 6, cs = Math.cos(turn), sn = Math.sin(turn);
+  const put = (px, pz, up, c) => { const e = 0.5, gx = env.G(px + e, pz) - env.G(px - e, pz), gz = env.G(px, pz + e) - env.G(px, pz - e), l = Math.hypot(gx, 1, gz); b.pos.push(px, env.G(px, pz) + up, pz); b.nor.push(-gx / l, 1 / l, -gz / l); if (c) lerpCol(out, c, c, 0, 0.93 + 0.14 * rng()); else env.sand(px, pz, out); b.col.push(out[0], out[1], out[2]); };
+  put(x, z, h, c0);
+  for (const [q, up] of [[0.55, h * 0.72 + 0.01], [1, -0.05]]) for (let j = 0; j < seg; j++) { const a = j / seg * TAU, rr = r * q * (0.8 + 0.22 * Math.sin(a * 2 + ph) + 0.16 * Math.sin(a * 5 + ph * 2)), u = Math.sin(a) * rr, v = Math.cos(a) * rr * sq; put(x + u * cs + v * sn, z - u * sn + v * cs, up, q < 1 ? c0 : c1); }
+  for (let j = 0; j < seg; j++) { const k = (j + 1) % seg, a = base + 1 + j, c = base + 1 + k; b.idx.push(base, a, c, a, a + seg, c + seg, a, c + seg, c); }
+}
+/** Broken stone lying about: n blocks round (x, z) within r, sunk a little into the bed. */
+function rubble(b, env, x, z, r, n, s, rng, cols, inner = 0) {
+  for (let k = 0; k < n; k++) { const a = rng() * TAU, q = r * (inner + (1 - inner) * Math.sqrt(rng())), px = x + Math.sin(a) * q, pz = z + Math.cos(a) * q, m = s * (0.35 + rng() * rng() * 0.9); b.add(BLOCKS[(rng() * 3) | 0], px, env.G(px, pz) + m * 0.12, pz, { ry: rng() * 6, rx: (rng() - 0.5) * 0.7, rz: (rng() - 0.5) * 0.5, sx: m * (1 + rng() * 0.6), sy: m * (0.45 + rng() * 0.3), sz: m, color: cols[(rng() * cols.length) | 0], jitter: 0.1 }); }
+}
+// Corals and sponges, each with its own way of growing. Paler where it grows and catches the light, dark at the foot.
+/** A boulder coral: a domed head, a little lumpy. 40 triangles. */
+function boulderCoral(b, x, y, z, s, rng, c, dark) { const ph = rng() * 6, k = 0.8 + rng() * 0.35, R = [[-0.1, 0.78], [0.22, 1], [0.6, 0.72]]; skin(b, 3, 8, (i, j) => { const a = j / 8 * TAU, r = R[i][1] * s * (1 + 0.1 * Math.sin(a * 3 + ph)); return [x + Math.sin(a) * r, y + R[i][0] * s * k, z + Math.cos(a) * r * 0.9]; }, (i, j, ny, out) => lerpCol(out, dark, c, [0, 0.6, 0.95, 1][i], 0.94 + 0.12 * ((i * 5 + j * 3) % 4) / 3), [x, y + s * 0.8 * k, z]); }
+/** A thicket of thin branches with pale tips. 3 triangles a branch. */
+function branchCoral(b, x, y, z, s, rng, c, dark, tip, n = 9) { for (let k = 0; k < n; k++) { const a = k * 2.4 + rng() * 0.5, l = 0.25 + 0.75 * Math.sqrt(k / n), q = s * l * 0.75, h = s * (1.15 - 0.6 * l * l + rng() * 0.2), x0 = x + Math.sin(a) * q * 0.35, z0 = z + Math.cos(a) * q * 0.35; spike(b, x0, y - 0.06, z0, x + Math.sin(a) * q, y + h, z + Math.cos(a) * q, s * 0.13, k % 3 ? c : dark, tip); } }
+/** Broad flattened branches held up to the light, the way elkhorn grows. 12 triangles a branch. */
+const PADDLE = (() => { const g = new THREE.BoxGeometry(1, 1, 1), p = g.attributes.position; g.deleteAttribute('uv'); for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (y ? 1 : 0.24), y * (p.getX(i) > 0 ? 1 : 0.82), p.getZ(i) * (y ? 0.5 : 1)); } g.computeVertexNormals(); return g; })();
+function elkCoral(b, x, y, z, s, rng, c, dark) { const n = 4 + (rng() * 3 | 0); b.add(CONE5, x, y + 0.14 * s, z, { sx: 0.6 * s, sy: 0.6 * s, sz: 0.6 * s, color: dark, jitter: 0.1 }); for (let k = 0; k < n; k++) { const a = k / n * TAU + rng() * 0.7, l = 0.7 + rng() * 0.45; b.add(PADDLE, x + Math.sin(a) * 0.08 * s, y + 0.12 * s, z + Math.cos(a) * 0.08 * s, { ry: a, rx: 0.65 + rng() * 0.45, order: 'YXZ', sx: 0.62 * s, sy: s * l, sz: 0.16 * s, color: c, jitter: 0.12 }); } }
+/** Thin plates one above the other, for the walls and the deeper reef. 16 triangles a plate. */
+const PLATE = (() => { const g = new THREE.CylinderGeometry(0.5, 0.12, 1, 8, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.13 * Math.sin(a * 3 + 1); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.setIndex(Array.from(g.index.array).slice(0, 72)); return g; })();
+function plateCoral(b, x, y, z, s, rng, c, dark, n = 3) { for (let k = 0; k < n; k++) { const a = rng() * TAU, q = 0.25 * s * (k ? 1 : 0.2); b.add(PLATE, x + Math.sin(a) * q, y + (0.12 + k * 0.24) * s, z + Math.cos(a) * q, { ry: rng() * 6, rx: (rng() - 0.5) * 0.3, sx: s * (1.35 - k * 0.3), sy: 0.22 * s, sz: s * (1.15 - k * 0.25), color: k % 2 ? dark : c, jitter: 0.16 }); } }
+/** A cluster of tube sponges. 15 triangles a tube. */
+function tubeSponge(b, x, y, z, s, rng, c, dark, n = 4) { for (let k = 0; k < n; k++) { const a = k / n * TAU + rng(), h = s * (0.6 + rng() * 0.7), q = 0.16 * s + rng() * 0.1 * s; tube5(b, x + Math.sin(a) * q, y, z + Math.cos(a) * q, x + Math.sin(a) * q * 2.1, y + h, z + Math.cos(a) * q * 2.1, 0.11 * s, c, dark); } }
+function tube5(b, ax, ay, az, bx, by, bz, r, c, dark) { const base = b.pos.length / 3, A = P.C(dark), B2 = P.C(c); for (const [px, py, pz, q, C] of [[ax, ay, az, r * 0.75, A], [bx, by, bz, r, B2], [bx, by - r * 0.6, bz, r * 0.7, A]]) for (let k = 0; k < 5; k++) { const a = k / 5 * TAU, s = Math.sin(a), c2 = Math.cos(a); b.pos.push(px + s * q, py, pz + c2 * q); b.nor.push(s, 0.2, c2); b.col.push(C.r * (0.94 + 0.03 * k), C.g * (0.94 + 0.03 * k), C.b * (0.94 + 0.03 * k)); }
+  for (const o of [0, 5]) for (let k = 0; k < 5; k++) { const i = base + o + k, j = base + o + (k + 1) % 5; b.idx.push(i, j, j + 5, i, j + 5, i + 5); } b.idx.push(base + 10, base + 11, base + 12, base + 10, base + 12, base + 13, base + 10, base + 13, base + 14); }
+/** A barrel sponge: ribbed, open at the top and dark inside. The barrel is hard. About 150 triangles. */
+function barrel(b, hard, x, y, z, r, h, rng, c = '#b4705a', dark = '#5e3830') {
+  const ph = rng() * 6, C2 = 12, wob = (a) => 1 + 0.05 * Math.sin(a * 2 + ph), R = (a, t) => r * (0.62 + 0.5 * Math.sin(Math.min(1, t * 1.25) * 1.75)) * wob(a), rows = [0, 0.3, 0.68, 1], from = b.idx.length;
+  skin(b, 7, C2, (i, j) => { const a = j / C2 * TAU, rib = j & 1 ? 0.93 : 1.05; if (i < 4) { const q = R(a, rows[i]) * rib; return [x + Math.sin(a) * q, y - 0.1 + rows[i] * (h + 0.1), z + Math.cos(a) * q]; } const q = R(a, 1) * [0.8, 0.62, 0.42][i - 4]; return [x + Math.sin(a) * q, y + h - [0.02, 0.3, 0.55][i - 4] * h, z + Math.cos(a) * q]; },
+    (i, j, ny, out) => (i > 4 ? lerpCol(out, dark, '#241613', (i - 4) / 2) : lerpCol(out, dark, c, 0.25 + 0.75 * Math.min(1, i / 3), j & 1 ? 0.82 : 1.06)), [x, y + h * 0.42, z]);
+  if (hard) { hard.mark(b, from); hard.fn(x, y + h / 2, z, Math.hypot(r * 1.2, h / 2), (px, py, pz) => { const t = clamp((py - y) / h, 0, 1), q = Math.hypot(px - x, pz - z) - R(Math.atan2(px - x, pz - z), t), over = py - y - h; return over > 0 ? Math.hypot(Math.max(q, 0), over) : Math.max(q, over); }); }
+}
+/** Sea whips: a few thin bent stems from one foot. 12 triangles a stem. */
+function whips(b, x, y, z, s, rng, c, n = 5, lean = 0, la = 0) { for (let k = 0; k < n; k++) { const a = rng() * TAU, q = s * (0.1 + 0.3 * rng()), h = s * (0.7 + rng() * 0.6), ex = Math.sin(a) * q + Math.sin(la) * lean * h, ez = Math.cos(a) * q + Math.cos(la) * lean * h; tube(b, [[x, y - 0.05, z], [x + ex * 0.7, y + h * 0.45, z + ez * 0.7], [x + ex, y + h, z + ez]], (t) => { const w = 0.035 * s * (1.15 - 0.5 * t); return [w, w]; }, 3, c, [Math.cos(a), 0, -Math.sin(a)]); } }
+/** A rock with beds: a wide low solid, its beds standing in and out, worn hollow at the foot. Elongated along `turn` by `long`. */
+function bedRock(b, hard, x, y, z, r, h, { long = 1, turn = 0, seed = 1, foot = 0.86, beds = 3, cols = 18, col, lean = 0.2, sink = 0.35, flat = 0.72 }) {
+  const rows = []; for (let k = 0; k < beds; k++) { const lo = k / beds, hi = (k + 1) / beds; rows.push(lo + 0.03, lo + 0.62 / beds, hi - 0.02); } rows[0] = 0; rows[rows.length - 1] = 1;
+  const step = (t) => { const f = (t * beds) % 1, k = Math.min(beds - 1, Math.floor(t * beds)); return (1 - 0.13 * sstep(0.35, 0.02, f) * (k ? 1 : 1.5)) * (1 - 0.17 * ((k * 2654435 + seed * 7919) % 5) / 5); };
+  const R = (a, t) => { const u = Math.cos(a - turn), v = Math.sin(a - turn), el = 1 / Math.sqrt(u * u / (long * long) + v * v), n = noise3(Math.sin(a) * 1.7 + seed * 3.1, t * 1.1 + seed, Math.cos(a) * 1.7) * 0.2 + noise3(Math.sin(a) * 4 + seed, t * 0.5, Math.cos(a) * 4 - seed) * 0.11; return r * el * (mix(foot, 1, sstep(0, 0.35, t)) * step(Math.min(t, 0.999)) * (1 - (1 - flat) * t * t) + n); };
+  hard.form(b, { x, z, y0: y - sink, h: h + sink, R, off: (t) => [Math.sin(turn + 1.4) * lean * t * h, Math.cos(turn + 1.4) * lean * t * h], rows, cols, color: col });
+  return R;
+}
+
 // ---- The Crown: a seamount top grown over with coral; a cleaning station where mantas queue
 function crown(L, env) {
   const st = { x: L.x - 6, z: L.z + 10 }, def = { L, R: 80, yMin: -16, yMax: -2, solid: null };
@@ -917,44 +1025,66 @@ function blueHole(L, env) {
 }
 
 // ---- The Whale Fall: a skeleton on a sandbank, crowded with bone worms, crabs and hagfish
+// She came to rest on her back: the back bone lies half sunk in silt and the ribs stand up out of it in two rows, like the frames of a boat.
 function whaleFall(L, env) {
   const ry = 0.7, fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
   const def = { L, R: 14, yMin: -30, yMax: -20, solid: null };
   def.build = function* (ctx) {
-    const b = new P.Batch(), rng = mulberry(1010), caps = [], BONE = '#e3dccb', BONE2 = '#c9bfa6';
+    const b = new P.Batch(), rng = mulberry(1010), hard = new Hard(), BONE = '#f0eadb', BONE2 = '#cfc6af', OLD = '#a39b86';
     const spine = (t) => { const u = (t - 0.5) * 15, v = 1.1 * Math.sin(t * 3.2); const x = L.x + fx * u + sx * v, z = L.z + fz * u + sz * v; return { x, z, y: env.G(x, z) + 0.45 + 0.25 * Math.sin(t * Math.PI) }; };
-    const worms = [];
-    for (let k = 0; k < 44; k++) {   // vertebrae from the tail (t = 0) to the skull
-      const t = k / 43, p = spine(t), q = spine(Math.min(1, t + 0.02)), r = 0.18 + 0.3 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.5);
-      rod(b, p.x, p.y, p.z, q.x, q.y, q.z, r, k % 2 ? BONE : BONE2);
-      b.add(P.boxG(), p.x, p.y + r + 0.15, p.z, { ry, sx: 0.06, sy: 0.35 * r / 0.3, sz: 0.2, color: BONE2 });
-      if (rng() < 0.5) worms.push(p);
+    const V = (p, f, s, u) => [p.x + fx * f + sx * s, p.y + u, p.z + fz * f + sz * s];
+    const worms = [], crust = (t, ny, out) => lerpCol(out, OLD, BONE, 0.5 + 0.5 * ny);
+    // silt drifted against her on the side the current comes from, deepest over the tail, and pale mats where the bone oil seeps out
+    for (const [t, s, r, h, q] of [[0.02, 0.2, 1.7, 0.5, 0.7], [0.14, 0.5, 2, 0.42, 0.6], [0.3, 0.7, 2.3, 0.34, 0.6], [0.48, 0.1, 2.2, 0.42, 0.45], [0.68, -0.1, 2.2, 0.4, 0.42], [0.88, 0.1, 2.1, 0.42, 0.5], [1.13, 0.4, 2.6, 0.32, 0.7]]) { const p = spine(t); patch(b, env, p.x + sx * s, p.z + sz * s, r, h, null, null, rng, 10, q, ry); }
+    for (let k = 0; k < 15; k++) { const p = spine(0.2 + rng() * 0.85), s = (rng() < 0.5 ? -1 : 1) * (0.9 + rng() * 2.6), f = (rng() - 0.5) * 1.5; patch(b, env, p.x + fx * f + sx * s, p.z + fz * f + sz * s, 0.35 + rng() * 0.65, 0.05, k % 3 ? '#e4dfcc' : '#d8cfa4', '#a8a48e', rng, 8, 0.7, rng() * 3); }
+    if (ctx.clock.over()) yield;
+    // the back bone, tail first: waisted drums a little apart, with a blade and two wings each, smaller toward the tail; two have rolled out of line
+    const N = 34, DRUM = [[-0.5, 0.92], [-0.36, 1], [0, 0.78], [0.36, 1], [0.5, 0.92]];
+    for (let k = 0; k < N; k++) {
+      const t = k / (N - 1), out = k === 3 || k === 9, p = spine(t), q = spine(Math.min(1, t + 0.02)), r = 0.13 + 0.3 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.5), yaw = Math.atan2(q.x - p.x, q.z - p.z) || ry, tw = (rng() - 0.5) * 0.24, len = 0.27 + r * 0.22;
+      if (t === 1) continue; if (out) { p.x += sx * (k === 3 ? -0.8 : 1.1); p.z += sz * (k === 3 ? -0.8 : 1.1); p.y = env.G(p.x, p.z) + r * 0.7; }
+      const a = yaw + (out ? 1.1 : tw), dx = Math.sin(a), dz = Math.cos(a), ex = Math.cos(a), ez = -Math.sin(a), roll = out ? 1.2 : tw * 1.5, cr = Math.cos(roll), sr = Math.sin(roll);
+      skin(b, 5, 8, (i, j) => { const th = j / 8 * TAU, [f, m] = DRUM[i], u = Math.cos(th) * r * m, v = Math.sin(th) * r * m * 0.92; return [p.x + dx * f * len + ex * u, p.y + v, p.z + dz * f * len + ez * u]; }, (i, j, ny, o) => lerpCol(o, OLD, i === 2 ? BONE2 : BONE, 0.55 + 0.45 * ny), [p.x + dx * 0.44 * len, p.y, p.z + dz * 0.44 * len], [p.x - dx * 0.44 * len, p.y, p.z - dz * 0.44 * len]);
+      // blade (she lies on her back, so most lean out to one side) and wings
+      const side = k % 2 ? 1 : -1; b.add(PADDLE, p.x, p.y + r * 0.5, p.z, { ry: a, rz: roll + side * 0.12, rx: -0.5, order: 'YXZ', sx: 0.09, sy: 0.24 + r * 1.05, sz: 0.3 * r / 0.3 + 0.1, color: BONE2, jitter: 0.08 });
+      if (k > 6) for (const s of [-1, 1]) b.add(PADDLE, p.x + ex * s * r * 0.6 * cr, p.y - r * 0.1 + s * sr * r, p.z + ez * s * r * 0.6 * cr, { ry: a, rz: -s * 1.45 + roll, order: 'YXZ', sx: 0.2 + r * 0.35, sy: 0.3 + r * 0.9, sz: 0.1, color: k % 3 ? BONE2 : BONE, jitter: 0.08 });
+      if (rng() < 0.45) worms.push([p.x, p.y + r * 0.8, p.z]);
+      if ((k & 7) === 7 && ctx.clock.over()) yield;
     }
-    const sp0 = spine(0), sp1 = spine(1); caps.push({ ax: sp0.x, ay: sp0.y, az: sp0.z, bx: sp1.x, by: sp1.y, bz: sp1.z, r: 0.5 });
-    // skull and jaw
-    const sk = { x: sp1.x + fx * 1.8, z: sp1.z + fz * 1.8 }, skg = env.G(sk.x, sk.z);
-    b.add(P.sphG(), sk.x, skg + 0.6, sk.z, { ry, sx: 2.2, sy: 1.2, sz: 3.4, color: BONE });
-    for (const sd of [-1, 1]) { const a = { x: sk.x + sx * sd * 0.6, z: sk.z + sz * sd * 0.6 }, e = { x: a.x + fx * 4.2 + sx * sd * 0.5, z: a.z + fz * 4.2 + sz * sd * 0.5 };
-      rod(b, a.x, skg + 0.25, a.z, e.x, env.G(e.x, e.z) + 0.15, e.z, 0.16, BONE2); }
-    // ribs: some still arched over the spine, most fallen outward
-    for (let k = 0; k < 12; k++) for (const sd of [-1, 1]) {
-      const t = 0.55 + k * 0.026, p = spine(t), fallen = rng() < 0.6, R = 2.4 - Math.abs(k - 5) * 0.12;
-      let prev = { x: p.x, y: p.y, z: p.z };
-      for (let j = 1; j <= 5; j++) { const ph = j / 5 * 1.5, out = Math.sin(ph) * R, up = fallen ? 0.1 * (1 - j / 5) : Math.cos(ph) * R * 0.7 - 0.2 * j;
-        const n = { x: p.x + sx * sd * out, z: p.z + sz * sd * out }; n.y = Math.max(env.G(n.x, n.z) + 0.1, p.y + up);
-        rod(b, prev.x, prev.y, prev.z, n.x, n.y, n.z, 0.09, BONE); if (j === 3 && rng() < 0.4) worms.push(n); prev = n; }
+    const sp0 = spine(0), spm = spine(0.5), sp1 = spine(1); hard.cap(sp0.x, sp0.y, sp0.z, spm.x, spm.y, spm.z, 0.36); hard.cap(spm.x, spm.y, spm.z, sp1.x, sp1.y, sp1.z, 0.44);
+    // the ribs: tall in the middle, some still standing, some snapped short, some gone over into the silt
+    const RIBS = 10, gone = { '4,1': 1, '7,-1': 1 }, down = { '0,1': 1, '2,-1': 1, '8,1': 1, '9,-1': 1 }, stub = { '5,-1': 0.55, '1,1': 0.7 };
+    for (let k = 0; k < RIBS; k++) for (const sd of [-1, 1]) {
+      const t = 0.44 + k * 0.051, p = spine(t), key = k + ',' + sd, big = Math.sin((k + 1.6) / (RIBS + 1.6) * Math.PI), H = 1.5 + 1.75 * big, W = 1.25 + 0.75 * big, lean = (rng() - 0.5) * 0.7 - 0.25, cut = stub[key] || 1; if (gone[key]) continue;
+      const pts = []; for (let j = 0; j <= 8; j++) { const q = j / 8 * cut, ph = q * 2.3; if (down[key]) { const s = sd * (0.35 + q * (H + 0.5)), f = lean * 1.6 * q + 0.5 * Math.sin(q * 3), x = p.x + fx * f + sx * s, z = p.z + fz * f + sz * s; pts.push([x, env.G(x, z) + 0.12 + 0.35 * Math.sin(q * 3.1) * (1 - q), z]); }
+        else { const s = sd * (0.3 + W * Math.sin(ph) ), u = -0.05 + H * (1 - Math.cos(ph)) / 1.67; pts.push(V(p, lean * q * q, s, u)); } }
+      tube(b, pts, (q) => { const w = (0.115 - 0.05 * q * q) * (0.8 + 0.3 * big); return [w * 1.45, w]; }, 5, (q, ny, out) => lerpCol(out, OLD, q > 0.9 ? BONE2 : BONE, 0.6 + 0.4 * ny + 0.2 * q), [fx, 0, fz]);
+      if (!down[key]) for (const [i, j] of [[1, 3], [3, 5], [5, 7], [7, 8]]) hard.cap(...pts[i], ...pts[j], 0.09);
+      if (rng() < 0.6) worms.push(pts[1 + (rng() * 2 | 0)]);
       if ((k & 3) === 3 && ctx.clock.over()) yield;
     }
-    // life on the bones: red bone worms, white bacterial mats, crabs, hagfish
-    for (const w of worms) for (let j = 0; j < 4; j++) b.add(CONE5, w.x + (rng() - 0.5) * 0.4, w.y + 0.15, w.z + (rng() - 0.5) * 0.4, { rx: (rng() - 0.5) * 0.6, sx: 0.06, sy: 0.22, sz: 0.06, color: '#c8322c', jitter: 0.15 });
-    for (let k = 0; k < 14; k++) { const a = rng() * TAU, r = 2 + rng() * 8, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; b.add(P.cylG(), x, env.G(x, z) + 0.02, z, { sx: 0.5 + rng() * 0.9, sy: 0.03, sz: 0.4 + rng() * 0.8, color: '#cfc7a8', jitter: 0.25 }); }
-    for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = rng() * 8, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; b.add(ICO, x, env.G(x, z) + 0.08, z, { ry: rng() * 6, sx: 0.28, sy: 0.1, sz: 0.2, color: k % 3 ? '#c46a3a' : '#e8e2d2' }); }
-    for (let k = 0; k < 9; k++) { const a = rng() * TAU, r = 1 + rng() * 6, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z); rod(b, x, g + 0.08, z, x + Math.sin(a * 3) * 0.7, g + 0.1, z + Math.cos(a * 3) * 0.7, 0.05, '#c99a9a'); }
+    // the skull: a broad brain case, then the long upper jaw arching down to the sand; the two great jaw bones bow out on either side of it
+    const H0 = env.G(sp1.x + fx * 2, sp1.z + fz * 2), S0 = { x: sp1.x, y: H0, z: sp1.z }, SK = [[0.35, 0.42, 0.36, 0.62], [0.7, 0.98, 0.6, 0.7], [1.15, 1.18, 0.74, 0.78], [1.7, 0.96, 0.62, 0.86], [2.4, 0.52, 0.36, 0.92], [3.2, 0.36, 0.23, 0.82], [4.1, 0.24, 0.15, 0.55], [4.9, 0.12, 0.08, 0.2]];
+    let from = b.idx.length; skin(b, SK.length, 12, (i, j) => { const a = j / 12 * TAU, [f, w, h, y] = SK[i], c = Math.cos(a), s = Math.sin(a), ridge = s > 0.8 ? 1.12 : s < 0 ? 0.8 : 1; return V(S0, f, c * w * (i === 2 && Math.abs(c) > 0.8 ? 1.12 : 1), y + s * h * ridge); },
+      (i, j, ny, out) => lerpCol(out, OLD, BONE, 0.55 + 0.45 * ny, i === 3 && (j === 0 || j === 6) ? 0.45 : 1), V(S0, 5.0, 0, 0.14), V(S0, 0.3, 0, 0.6));
+    { const m = V(S0, 1.15, 0, 0.72), n = V(S0, 2.2, 0, 0.88), e = V(S0, 4.7, 0, 0.3); hard.cap(...V(S0, 0.95, -0.5, 0.72), ...V(S0, 0.95, 0.5, 0.72), 0.66); hard.cap(...m, ...n, 0.6); hard.cap(...n, ...e, 0.26); } hard.mark(b, from);
+    for (const s of [-1, 1]) for (const [f, w, h] of [[1.75, 0.86, 0.74], [0.42, 0.42, 0.66]]) b.add(OCT, ...V(S0, f, s * w, h), { ry, sx: 0.24, sy: 0.3, sz: 0.46, color: '#4a4438', jitter: 0.05 });   // the eye hollows and the hollows behind them
+    for (const sd of [-1, 1]) { const pts = [[0.75, 1.25, 0.42], [1.5, 1.62, 0.4], [2.6, 1.86, 0.32], [3.8, 1.72, 0.24], [4.9, 1.2, 0.17], [5.7, sd > 0 ? 0.5 : 0.75, 0.1]].map(([f, s, h]) => { const q = V(S0, f, s * sd, 0); q[1] = env.G(q[0], q[2]) + h; return q; });
+      from = b.idx.length; tube(b, pts, (q) => { const w = 0.2 - 0.09 * q; return [w * 0.85, w * 1.3]; }, 6, crust); for (let i = 0; i < 5; i++) hard.cap(...pts[i], ...pts[i + 1], 0.2 - 0.018 * i); hard.mark(b, from); worms.push(pts[1 + (sd > 0 ? 1 : 2)]); }
+    if (ctx.clock.over()) yield;
+    // what came loose: broken ribs and small bones half under the silt, black combs of baleen by the jaw, stones the current has bared
+    for (let k = 0; k < 9; k++) { const a = rng() * TAU, r = 3.4 + rng() * 6, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, d = rng() * 6, l = 0.4 + rng() * 0.8, x2 = x + Math.sin(d) * l, z2 = z + Math.cos(d) * l; tube(b, [[x, env.G(x, z) - 0.05, z], [(x + x2) / 2 + 0.1, env.G(x, z) + 0.16, (z + z2) / 2], [x2, env.G(x2, z2) + 0.05, z2]], () => [0.07, 0.06], 4, BONE2); }
+    for (let k = 0; k < 7; k++) { const q = V(S0, 1.9 + k * 0.36, (k & 1 ? 0.95 : 1.05) + 0.12 * Math.sin(k * 2), 0); b.add(P.boxG(), q[0], env.G(q[0], q[2]) + 0.07 + 0.03 * (k % 3), q[2], { ry: ry + 1.3 + 0.3 * Math.sin(k * 3), rx: 0.16, rz: 0.1 * Math.sin(k), order: 'YXZ', sx: 0.2, sy: 0.035, sz: 0.95 - (k % 3) * 0.16, color: k % 2 ? '#3a372f' : '#57503f', jitter: 0.2 }); }
+    rubble(b, env, L.x, L.z, 12, 22, 0.42, rng, ['#7d7a6c', '#8f8b7a', '#696759'], 0.35);
+    // life on the bones: tufts of red bone worms, crabs, hagfish
+    for (const w of worms) for (let j = 0; j < 8; j++) { const a = rng() * TAU, r = 0.05 + rng() * 0.16, x = w[0] + Math.sin(a) * r, z = w[2] + Math.cos(a) * r; spike(b, x, w[1] - 0.02, z, x + Math.sin(a) * 0.1, w[1] + 0.14 + rng() * 0.16, z + Math.cos(a) * 0.1, 0.035, '#f0b4a4', '#e2503c'); }
+    for (let k = 0; k < 22; k++) { const a = rng() * TAU, r = 1.2 + rng() * 7.5, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, y = env.G(x, z) + 0.07, h = rng() * 6, c = k % 3 ? '#d8764a' : '#efe6d6'; b.add(OCT, x, y, z, { ry: h, sx: 0.28, sy: 0.12, sz: 0.2, color: c }); for (const s of [-1, 1]) { const u = Math.cos(h) * s * 0.15, v = -Math.sin(h) * s * 0.15, m = Math.sin(h) * 0.13, n = Math.cos(h) * 0.13; spike(b, x + u, y, z + v, x + u * 1.2 + m, y + 0.05, z + v * 1.2 + n, 0.05, c, c); spike(b, x + u * 0.6, y, z + v * 0.6, x + u * 2 - m * 0.4, y - 0.07, z + v * 2 - n * 0.4, 0.04, c, c); } }
+    for (let k = 0; k < 8; k++) { const p = spine(0.35 + rng() * 0.7), s = (k & 1 ? 1 : -1) * (0.6 + rng() * 1.2), x = p.x + sx * s, z = p.z + sz * s, a = rng() * 6; tube(b, [0, 1, 2, 3, 4].map((i) => { const u = (i - 2) * 0.2, v = 0.13 * Math.sin(i * 1.7 + k), px = x + Math.sin(a) * u + Math.cos(a) * v, pz = z + Math.cos(a) * u - Math.sin(a) * v; return [px, env.G(px, pz) + 0.09 + 0.03 * i, pz]; }), (q) => { const w = 0.055 * (1 - 0.7 * Math.abs(q - 0.4)); return [w, w]; }, 4, '#d9aaa8'); }
     if (ctx.clock.over()) yield;
     const group = new THREE.Group(); group.add(b.mesh());
     const ap = spine(0.62), ax = ap.x + sx * 1.4, az = ap.z + sz * 1.4, ay = env.G(ax, az);
     const pickups = [{ id: 'wf-ambergris', x: ax, y: ay, z: az, kind: 'loot', loot: 'ambergris', label: 'pick up the grey waxy lump', draw: (q) => q.add(ICO, ax, ay + 0.12, az, { sx: 0.4, sy: 0.25, sz: 0.32, color: '#8d8a7a', jitter: 0.2 }) }];
-    return { group, solid: shapesSolid(caps, [{ x: sk.x, y: skg + 0.6, z: sk.z, r: 1.2 }], []), lightAt: null, pickups, tris: b.tris };
+    return { group, solid: hard.solid, hard, lightAt: null, pickups, tris: b.tris };
   };
   return def;
 }
@@ -1047,7 +1177,10 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   const found = (id) => !!foundMap()[id];
   const ui = makeUI(), audio = makeBell();
   let clockT = 0;
+  const _sand = new THREE.Color('#b9b196'), field = world.field;
   const env = { G, ocean, time: () => clockT,
+    /** the colour of the sea bed at a point, into out: silt drifted against things is the same sand */
+    sand(x, z, out) { if (field && field.paint) field.paint(x, z, G(x, z), 1, _sand); out[0] = _sand.r; out[1] = _sand.g; out[2] = _sand.b; },
     gameTime: () => (state.g.day || 1) * 1200 + (state.g.time || 0),
     bell(x, z, k) { if (!player) return; const d = Math.hypot(x - camera.position.x, z - camera.position.z); if (d < 420) audio.ring(k * Math.pow(1 - d / 420, 2), player.mode === 'dive'); } };
   if (!installed) console.info('Landmarks: withLandmarks() was not called before createWorld; the places sit on the plain sea floor.');
