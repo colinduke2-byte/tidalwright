@@ -359,15 +359,18 @@ function needle(L, env) {
   };
   // the skin: cols columns round, each bed's faces in rows, a flat step from bed to bed, one point on top. Returns ledge spots for the birds.
   const skin = function* (cols, kFrom, rowM, clock) {
-    const pos = [], col = [], grp = [], lit = [], spots = [], out = [0, 0, 0], AL = []; let prev = null;
+    const pos = [], col = [], grp = [], lit = [], spots = [], out = [0, 0, 0]; let prev = null;
     const pt = (k, a, w) => {   // where the ray at bearing a in the bed plane at height w meets bed k's face
       const s = Math.sin(a), c = Math.cos(a), x0 = CX[k], t = s * NEEDLE_DIP[0] + c * NEEDLE_DIP[1], w0 = w + x0 * NEEDLE_DIP[0]; let lo = 0.05, hi = 14;
-      for (let q = 14; q > 0.4; q -= 0.8) if (face(k, x0 + s * q, w0 + t * q, c * q) < 0) { lo = q; hi = q + 0.8; break; }
+      for (let q = Math.min(14, reachOut(k, a) + 1.3); q > 0.4; q -= 0.8) if (face(k, x0 + s * q, w0 + t * q, c * q) < 0) { lo = q; hi = q + 0.8; break; }
       for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (face(k, x0 + s * m, w0 + t * m, c * m) < 0) lo = m; else hi = m; }
       return [x0 + s * lo, w0 + t * lo, c * lo, w, a];
     };
-    const V = (k, p, up, g) => { tint(k, p[0], p[1], p[2], p[3], p[4], up, out); pos.push(L.x + p[0], p[1], L.z + p[2]); col.push(out[0], out[1], out[2]); grp.push(g);
-      const s = Math.sin(p[4]), c = Math.cos(p[4]), q = up > 0 ? [0.5, 1.1] : up < 0 ? [0.5, -0.9] : [1.1, 0.7]; lit.push(0.58 + 0.42 * clamp(stack(L.x + p[0] + s * q[0], p[1] + q[1], L.z + p[2] + c * q[0]) / 0.9, 0, 1)); };
+    let ids = 0;
+    const V = (k, p, up, g) => {   // six corners share a point: its colour and light are worked out once for each kind of face it belongs to
+      if (!p.of) { p.of = new Map(); p.id = ids++; } let q = p.of.get(g);
+      if (!q) { tint(k, p[0], p[1], p[2], p[3], p[4], up, out); const s = Math.sin(p[4]), c = Math.cos(p[4]), h = up > 0 ? 0.5 : up < 0 ? 0.5 : 1.1, v = up > 0 ? 1.1 : up < 0 ? -0.9 : 0.7; p.of.set(g, q = [out[0], out[1], out[2], 0.58 + 0.42 * clamp(stack(L.x + p[0] + s * h, p[1] + v, L.z + p[2] + c * h) / 0.9, 0, 1)]); }
+      pos.push(L.x + p[0], p[1], L.z + p[2]); col.push(q[0], q[1], q[2]); grp.push(p.id * 1024 + g); lit.push(q[3]); };
     for (let k = kFrom; k < NB; k++) {
       const lo = Math.max(NEEDLE_BEDS[k][0], gy - 3), hi = NEEDLE_BEDS[k + 1][0], n = Math.max(1, Math.round((hi - lo) / (hi < -3 ? rowM * 3 : lo < 0 ? rowM * 0.62 : rowM))), A = [], o = OFF[k];
       for (let i = 0; i < cols; i++) A.push(i / cols * TAU);
@@ -375,14 +378,14 @@ function needle(L, env) {
         const j = (i + 1) % NJ, [s1, c1] = JN[i], [s2, c2] = JN[j], D = s1 * c2 - s2 * c1; if (Math.abs(D) < 1e-6) continue;
         const cx = (o[i] * c2 - o[j] * c1) / D, cz = (s1 * o[j] - s2 * o[i]) / D, a = (Math.atan2(cx - CX[k], cz) + TAU) % TAU, q = Math.round(a / TAU * cols) % cols; if (Math.hypot(cx, cz) < 14 && cx * s1 + cz * c1 <= 14 && JN.every(([s3, c3], m) => cx * s3 + cz * c3 < o[m] + 0.05)) A[q] = q === 0 && a > Math.PI ? a - TAU : a;
       }
-      let row = A.map((a) => pt(k, a, lo));
+      let row = []; for (let i = 0; i < cols; i++) { row.push(pt(k, A[i], lo)); if ((i & 15) === 15 && clock && clock.over()) yield; }
       if (prev) for (let i = 0; i < cols; i++) {   // the step between two beds: a ledge where the upper one stands back, an overhang where it stands out
         const j = (i + 1) % cols, a = prev[i], b2 = prev[j], c = row[j], d = row[i], w = (a[0] - d[0]) * Math.sin(a[4]) + (a[2] - d[2]) * Math.cos(a[4]), up = w > 0 ? 1 : -1, kk = up > 0 ? k - 1 : k, g = up > 0 ? 1 : 2;
         for (const p of [a, b2, c, a, c, d]) V(kk, p, up, g + k * 4);
         if (w > 0.55 && a[1] > 3) spots.push([(a[0] * 0.55 + d[0] * 0.45), (a[1] + d[1]) / 2, a[2] * 0.55 + d[2] * 0.45, a[4], w]);
       }
       for (let r = 1; r <= n; r++) {
-        const next = A.map((a) => pt(k, a, r === n ? hi - 1e-3 : mix(lo, hi, r / n)));
+        const next = [], wr = r === n ? hi - 1e-3 : mix(lo, hi, r / n); for (let i = 0; i < cols; i++) { next.push(pt(k, A[i], wr)); if ((i & 15) === 15 && clock && clock.over()) yield; }
         for (let i = 0; i < cols; i++) { const j = (i + 1) % cols; for (const p of (i + r) & 1 ? [row[i], row[j], next[j], row[i], next[j], next[i]] : [row[i], row[j], next[i], row[j], next[j], next[i]]) V(k, p, 0, k * 4); }
         row = next; if (clock && clock.over()) yield;
       }
@@ -390,13 +393,15 @@ function needle(L, env) {
     }
     { const c = [CX[NB - 1], NEEDLE_BEDS[NB][0] + 0.75, 0, 34, 0]; for (let i = 0; i < cols; i++) for (const p of [prev[i], prev[(i + 1) % cols], c]) V(NB - 1, p, 1, 999); }
     // normals: flat, eased toward the mean of the same bed's faces at each point, so a face is one surface and the bed edges stay sharp
-    const n = pos.length / 3, nor = new Float32Array(n * 3), acc = new Map(), key = (i) => `${Math.round(pos[i * 3] * 50)},${Math.round(pos[i * 3 + 1] * 50)},${Math.round(pos[i * 3 + 2] * 50)},${grp[i]}`;
+    const n = pos.length / 3, nor = new Float32Array(n * 3), acc = new Map(), key = (i) => grp[i];
     for (let i = 0; i < n; i += 3) {
       const a = i * 3, ux = pos[a + 3] - pos[a], uy = pos[a + 4] - pos[a + 1], uz = pos[a + 5] - pos[a + 2], vx = pos[a + 6] - pos[a], vy = pos[a + 7] - pos[a + 1], vz = pos[a + 8] - pos[a + 2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      for (let j = 0; j < 3; j++) { nor.set([nx, ny, nz], (i + j) * 3); const q = key(i + j), e = acc.get(q); if (e) { e[0] += nx; e[1] += ny; e[2] += nz; } else acc.set(q, [nx, ny, nz]); }
+      for (let j = 0; j < 3; j++) { const o = (i + j) * 3; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; const q = key(i + j), e = acc.get(q); if (e) { e[0] += nx; e[1] += ny; e[2] += nz; } else acc.set(q, [nx, ny, nz]); }
+      if (i % 3072 === 0 && clock && clock.over()) yield;
     }
     for (let i = 0; i < n; i++) { const e = acc.get(key(i)), l = Math.hypot(e[0], e[1], e[2]) || 1; for (let j = 0; j < 3; j++) nor[i * 3 + j] = nor[i * 3 + j] * 0.45 + e[j] / l * 0.55; }
+    if (clock && clock.over()) yield;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('aLight', new THREE.Float32BufferAttribute(lit, 1)); g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n), 1)); g.computeBoundingSphere();
@@ -411,7 +416,7 @@ function needle(L, env) {
   def.build = function* (ctx) {
     const res = yield* skin(64, 0, 1.25, ctx.clock);
     const group = new THREE.Group(); group.add(rockMesh(res));
-    const b = new P.Batch(), rng = mulberry(101); foot(b);
+    const b = new P.Batch(), rng = mulberry(101); if (ctx.clock.over()) yield; foot(b);
     // the colony: birds in rows along the ledges, more of them higher up, looking out to sea; a few plants where the droppings are thin
     let birds = 0, plants = 0;
     for (let i = res.spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, q = res.spots[i]; res.spots[i] = res.spots[j]; res.spots[j] = q; }
@@ -526,7 +531,7 @@ function lighthouse(L, env) {
     { const p = raw.geometry.attributes.position, n = raw.geometry.attributes.normal; for (let i = 0; i < p.count; i++) { const v = p.getY(i), f = ny0(v), nx = n.getX(i), ny = n.getY(i) * f, nz = n.getZ(i), l = Math.hypot(nx, ny, nz) || 1; n.setXYZ(i, nx / l, ny / l, nz / l); p.setY(i, W2Y(v)); } raw.geometry.computeBoundingSphere(); }
     const res = { geometry: raw.geometry, tris: raw.tris, lightAt: (x, y, z) => raw.lightAt(x, Y2W(y), z) };
     const group = new THREE.Group(); group.add(rockMesh(res));
-    const b = new P.Batch(), rng = mulberry(202); head(b, false);
+    const b = new P.Batch(), rng = mulberry(202); if (ctx.clock.over()) yield; head(b, false); if (ctx.clock.over()) yield;
     // dressed stone round the door and the windows: the arch, its jambs, a lintel and a sill each
     const wallAt = (x, y, z) => { const q = local(x, y, z); return [q.s, bearing(q)]; };
     { const sx = dd.z, sz = -dd.x, rr = Rout(3.4) + 0.02; for (let k = 0; k < 13; k++) { const t = k < 3 ? -1 : k > 9 ? 1 : 0, an = t ? 0 : (k - 6) / 3.6 * Math.PI / 2, u = t ? t * 1.24 : Math.sin(an) * 1.26, v = t ? -0.1 - (t < 0 ? 2 - k : k - 10) * 0.6 : Math.cos(an) * 1.26, r = Math.sqrt(Math.max(1, rr * rr - u * u));
@@ -535,6 +540,7 @@ function lighthouse(L, env) {
       if (ws > 13 && ws < 14) stand(b, P.boxG(), s - 0.35, a + 0.95 / r, r + 0.08, 0.62, 1.15, 0.07, '#5d6b62', 0.2, 0.42); }   // one shutter still hangs by a hinge
     // stairs that broke off inside, above the landing
     for (let k = 0; k < 7; k++) { const s = sLand + 1.2 + k * 0.9, a = k * 0.9, p = AP(s), r = Rout(s) - 1.3; b.add(BLOCKS[0], p.x + Math.sin(a) * r, p.y, p.z + Math.cos(a) * r, { ry: a, sx: 1.25, sy: 0.26, sz: 0.8, color: '#8d897e', jitter: 0.12 }); }
+    if (ctx.clock.over()) yield;
     // the sea has scoured the bank round the foot: heavy footing stones close in, then the fallen masonry, some with the red paint on it, and coral
     for (let k = 0; k < 12; k++) { const a = (k + rng() * 0.6) / 12 * TAU, r = 4.5 + rng() * 1.3; if (Math.cos(a - doorDir) > 0.86) continue; const x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, sz = 1.2 + rng() * 0.7; bedBlock(b, x, env.G(x, z) + 0.25, z, sz, 0.9 + rng() * 0.4, sz * 0.85, a, (rng() - 0.5) * 0.5, rng, k % 3 ? '#7c8270' : '#8f907e'); }
     for (let k = 0; k < 20; k++) { const a = rng() * TAU, r = 6 + rng() * 13, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, gy = env.G(x, z), big = rng() < 0.25;
@@ -774,7 +780,7 @@ function steam(L, env) {
       for (let k = 0; k < 22; k++) { const a = rng() * TAU, r = 3 + rng() * 6, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r, gg = env.G(x, z);
         b.add(ICO, x, gg + 0.1, z, { ry: rng() * 3, sx: 0.8 + rng() * 1.4, sy: 0.3 + rng() * 0.4, sz: 0.8 + rng() * 1.2, color: ['#e9e4d6', '#e0d08a', '#cfa648', '#b06a34', '#6e4a34', '#4d443c'][clamp(Math.floor((r - 3) + rng() * 1.4 - 0.2), 0, 5)], jitter: 0.12 }); }   // sinter, coloured in rings by the heat: white at the vent, yellow, orange, then plain dark rock
       for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, x = v.x + Math.sin(a) * 2.4, z = v.z + Math.cos(a) * 2.4; P.rocks(b, x, env.G(x, z) - 0.2, z, 1.4, rng, '#5a4e44'); }
-      for (let k = 0; k < 4; k++) { const a = k * 1.7 + v.x, r = 0.7 + k * 0.45, h = 1.7 - k * 0.3, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r; b.add(CONE5, x, env.G(x, z) + h * 0.42, z, { ry: a, rx: 0.08, sx: 1.0, sy: h, sz: 0.9, color: k % 2 ? '#d8cfae' : '#c2a868', jitter: 0.2 }); b.add(OCT, x + 0.05, env.G(x, z) + h * 0.86, z, { sx: 0.34, sy: 0.24, sz: 0.34, color: '#4a3a30' }); }   // small spires over the vent
+      for (let k = 0; k < 4; k++) { const a = k * 1.7 + v.x, r = 0.7 + k * 0.45, h = 1.7 - k * 0.3, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r; b.add(CONE5, x, env.G(x, z) + h * 0.42, z, { ry: a, rx: 0.08, sx: 1.0, sy: h, sz: 0.9, color: k % 2 ? '#d8cfae' : '#c2a868', jitter: 0.2 }); }   // small spires over the vent
       b.add(P.cylG(), v.x, g + 0.05, v.z, { sx: 5.5, sy: 0.08, sz: 5.5, color: '#f0ead2', jitter: 0.2 });   // white bacterial mat
       if (ctx.clock.over()) yield;
     }
