@@ -4,7 +4,7 @@ import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const { RIG } = await import('../../ship.js'), C = await import('../../crew.js'), L = await import('../../landing.js'), P = await import('../../pothaul.js');
 let fails = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? '  ' + i : '')); if (!c) fails++; };
-const bad = { hull: [], rail: [], deck: [], feet: [], box: [] };
+const bad = { hull: [], rail: [], deck: [], feet: [], box: [], body: [] };
 RIG.forEach((G, tier) => {
   const D = tier ? G.deck : C.SLOOP_DECK, rows = G.deck.rail; C.setDeck(tier ? D : null);
   for (const len of [1.1, 2, 3.2]) for (const side of [1, -1]) for (const at of [{ x: 0, z: -2.15 }, C.constrain({ x: 9 * side, z: 0 }), C.constrain({ x: 9 * side, z: D.zmax * 0.6 })]) {
@@ -12,6 +12,7 @@ RIG.forEach((G, tier) => {
     P.railAt(rows, o.sz, r);
     if (Math.abs(o.sx) - o.r < r.x + 0.1) bad.hull.push(tag);
     for (let u = 0; u <= 1.0001; u += 0.01) { L.liftAt(o, 0, u, q); if (Math.abs(q.x) - o.r < r.x + 0.03 && Math.abs(q.x) + o.r > r.x - 0.03 && q.y - o.r < r.y - 0.001 && u < 0.7) { bad.rail.push(tag + '@' + u.toFixed(2) + ' y ' + q.y.toFixed(2) + ' rail ' + r.y.toFixed(2)); break; } }
+    for (let u = 0; u <= 1.0001; u += 0.01) { L.liftAt(o, 0, u, q); const dz = Math.max(0, Math.abs(q.z - at.z) - len / 2), dx = Math.max(0, Math.abs(q.x - at.x) - o.r); if (Math.hypot(dx, dz) < 0.12 && !(len > (D.zmax - D.zmin) * 0.42)) { bad.body.push(tag + '@' + u.toFixed(2)); break; } }
     L.liftAt(o, 0, 1, q); if (Math.abs(q.y - o.ey) > 0.01 || Math.abs(q.x) > r.x) bad.deck.push(tag);
     const dz = Math.max(0, Math.abs(q.z - at.z) - len / 2), dx = Math.max(0, Math.abs(q.x - at.x) - o.r);
     if (Math.hypot(dx, dz) < 0.2 && !(len > (D.zmax - D.zmin) * 0.42)) bad.feet.push(tag);   // (a fish near half as long as the boat has nowhere else to go)
@@ -22,6 +23,7 @@ C.setDeck(null);
 ok('on all 16 boats it lies outside her side to be gaffed', !bad.hull.length, bad.hull.join(' '));
 ok('it goes over the rail, never through it', !bad.rail.length, bad.rail.slice(0, 8).join(' | '));
 ok('it ends on her deck, inside the rail', !bad.deck.length, bad.deck.join(' '));
+ok('its way in passes the angler, not through them', !bad.body.length, bad.body.join(' '));
 ok('not on the angler', bad.feet.length === 0, bad.feet.join(' '));
 ok('not in the cabin or a hatch', !bad.box.length, bad.box.join(' '));
 // pots

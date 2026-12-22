@@ -2008,13 +2008,15 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     } else if (state === 'gaff' && fishMesh) {
       const B = boatRef();
       const along = B ? B.heading : yaw;
-      placeFish(fishMesh, fish.sp, fish.len, F.x, fish.y, F.z, along + Math.sin(t * 2) * 0.12, gf.phase === 'lift' ? 0.3 : 0, fish.roll, gf.phase === 'wait' ? 0.35 : 0.9, dt, gf.phase === 'wait' ? 0.6 : 2.2);
+      const flat = gf.phase === 'lift' ? clamp((0.95 - gf.t / gf.dur) * 4, 0, 1) : 1;   // it comes level as it goes down, and lies along the planks
+      placeFish(fishMesh, fish.sp, fish.len, F.x, fish.y, F.z, along + Math.sin(t * 2) * 0.12 * flat, gf.phase === 'lift' ? 0.3 * flat : 0, fish.roll, gf.phase === 'wait' ? 0.35 : 0.2 + 0.7 * flat, dt, gf.phase === 'wait' ? 0.6 : 2.2);
       // the gaff from the angler's side to the fish
       gaff.visible = gf.phase !== 'wait' && gf.phase !== 'leader' && (gf.phase === 'swing' || gf.t < gf.dur * 0.98);
       if (gaff.visible) {
         _v.set(handPos.x, handPos.y + 0.2, handPos.z);
         const u = gf.phase === 'swing' ? Math.min(1, gf.t / 0.35) : 1;
-        _v2.set(F.x, fish.y + 0.08 * fish.len, F.z);
+        const gs = Math.sin(along), gc = Math.cos(along), reach = clamp((_v.x - F.x) * gs + (_v.z - F.z) * gc, -0.34 * fish.len, 0.34 * fish.len);   // it takes the end nearer the angler
+        _v2.set(F.x + gs * reach, fish.y + 0.08 * fish.len, F.z + gc * reach);
         if (B && gf.L.ry) {   // a hand well inboard: the pole leans over the rail, not through her side
           const inv = _q.copy(B.group.quaternion).invert(), h = _v3.copy(_v).sub(B.group.position).applyQuaternion(inv), hx = h.x * gf.side, hy = h.y, hz = h.z, f = _v3.copy(_v2).sub(B.group.position).applyQuaternion(inv), fx = f.x * gf.side, fy = f.y, fz = f.z, rx = Math.abs(gf.L.rx);
           if (fx > rx && hx < rx) { const k = (fx - rx) / (fx - hx), at = fy + (hy - fy) * k, need = gf.L.ry + 0.05; if (at < need) { const s = 0.85 / Math.max(0.3, Math.hypot(fx - rx, need - fy)), rz = fz + (hz - fz) * k; aboardAt(B, gf.side * (rx - (fx - rx) * s), need + (need - fy) * s, rz + (rz - fz) * s, _v); } }
