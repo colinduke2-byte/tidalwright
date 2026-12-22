@@ -74,7 +74,7 @@ export const SMALL_ENTRY = { lines: O.lines, floor: O.floor, sole: O.sole, seat:
 // namePlate: her name on the sternpost's after face, [x, y, z, size]. clear 'free': nothing for the yard to lie against.
 export const RIG_ENTRY = { small: 'fjordboat', L: 8.5, beamK: 0.8, sprit: 0, heads: [], houses: [], clear: 'free', lantern: O.lantern,
   masts: [{ z: O.mastZ, y: O.sq.footY, s: 0.4, sy: 1, top: O.mastTop, name: 'Square sail' }], locks: O.locks,
-  namePlate: [0, 1.14, -3.36, 0.24], compass: [0.22, O.seat, O.mastZ + 0.02, 0.03, 0.75], parts: ['rudder', 'copper', 'lights'] };
+  namePlate: [0, 1.14, -3.36, 0.24], compass: [0, O.seat, 0.1, 0.03, 0.75], parts: ['rudder', 'copper', 'lights'] };
 
 // Her paint as built (hulls.js HULLS, registered under her tier by ship.js): oiled pine, a red ochre sheer strake, a tarred bottom.
 export const HULL = { name: 'fjordboat', paint: { hull: '#a8743f', stripe: '#8c3423', bottom: '#2e2621', boot: '#7d5a36' } };

@@ -63,7 +63,7 @@ export const SMALL_ENTRY = { lines: O.lines, floor: O.floor, sole: O.sole, seat:
 // sy: the sail's height over hers). namePlate: her name on the little flat end aft, [x, y, z, size].
 export const RIG_ENTRY = { small: 'outrigger', L: 7.5, beamK: 0.31, sprit: 0, heads: [], houses: [], clear: 'free', lantern: O.lantern,
   masts: [{ z: O.mastZ, y: O.boomY, s: 0.84, sy: 0.46, top: O.mastTop, name: 'Sprit sail' }], locks: O.locks,
-  namePlate: [0, 0.5, -3.3 - 0.006, 0.2], parts: ['rudder', 'copper', 'lights'] };
+  namePlate: [0, 0.5, -3.3 - 0.006, 0.2], compass: [0.2, O.seat + 0.04, -0.75, 0.03, 0.62], parts: ['rudder', 'copper', 'lights'] };
 
 // Her paint as built (hulls.js HULLS, registered under her tier by ship.js): a timber hull, a dark tarred bottom.
 export const HULL = { name: 'outrigger', paint: { hull: '#7a5434', stripe: '#d8c27e', bottom: '#2b2522', boot: '#c9a36a' } };

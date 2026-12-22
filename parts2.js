@@ -227,7 +227,7 @@ function drawChair(B, D, G, K, [x, z, ry], L) {
 // good: a geared drum with a crank on the post; best: a bronze drum on a longer arm and a spare pot on deck beside it.
 function drawHauler(B, D, G, K, [z, side], L) {
   const open = !!G.small, { V, C } = K, sx = side, edge = open ? K.beamAt(z) : K.deckEdge(z), ys = K.sheerAt(z), yd = open ? ys - 0.1 : K.deckHeight(z), bul = (G.bul || 0) > 0.05;
-  const xp = sx * (edge - (open ? 0.1 : 0.12)), top = Math.max((G.lines0 ? Math.max(yd, ys - G.bul) : yd) + 0.95, ys + 0.45), reach = L >= 3 ? 0.62 : 0.48, best = L >= 3, metal = best ? BRONZE : C.metal;   // (a shaped hull: top over her sheer where it rises above the deck)
+  const xp = sx * (edge - (open ? 0.1 : 0.12)), top = Math.max((G.lines0 && G.bul ? Math.max(yd, ys - G.bul) : yd) + 0.95, ys + 0.45), reach = L >= 3 ? 0.62 : 0.48, best = L >= 3, metal = best ? BRONZE : C.metal;   // (a shaped hull: top over her sheer where it rises above the deck)
   const xo = sx * (K.beamAt(z) + reach);
   const yb = Math.min(yd, ys - (G.bul || 0)) - 0.12;   // its heel, through the deck at the side (the deck falls off to the rail)
   B.rod(V(xp, yb, z), V(xp, top, z), 0.045, 0.04, TEAK, 8, true);                      // the post (an open boat's: stepped in a cleat inside her gunwale)
