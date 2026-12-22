@@ -667,6 +667,7 @@ export function buildInterior(tier, up = {}) {
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
     B.quad(V(-xb, y0, zst), V(xb, y0, zst), V(xt, yc, zst), V(-xt, yc, zst), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
+    { const w = xb + 0.03; B.box(2 * w, 0.03, zr - zst + 0.05, COL.woodDark, 0, y0 + 0.012, (zst + zr) / 2 + 0.018, 0, 0, 0, PANEL); }   // (its sill, closing the way up behind it)
   }
   // (the catamaran's saloon looks forward too: fleet.js 'cathouse', the pair of panes in her front; z = where the outer face is there)
   const fore = S.house && zf <= zr + 1e-3 ? { x: wt * 0.43, w: (wt * 0.76 - 0.07) / 2, y: top - 0.27, h: 0.125, z: h.z1 - rake * (top - 0.27 - deckAt((h.z0 + h.z1) / 2) + 0.02) / (tw - deckAt((h.z0 + h.z1) / 2) + 0.02) } : null;
