@@ -5,7 +5,7 @@ import { pauseHold, pauseRelease } from './pause.js';
 import { priceCell, buyButton, createConfirm, keepScroll, walkButtons, focusFirst, tabStep, fmtCoins } from './shop-ui.js';
 import { isAction } from './controls-settings.js';
 import { makeKit, lin } from './town-kit.js';
-import { drawBuilding } from './home-look.js';
+import { drawBuilding, ISLAND_STYLES } from './home-look.js';
 import { BUILDINGS, IDS, PLOTS, MATERIALS } from './home.js';
 import { PANTRY_BY } from './cooking.js';
 import { KEY, AWAY, HS, PAINTS, paintOf, cropsAtSite } from './homestead.js';
@@ -16,11 +16,11 @@ const list = (o, names) => Object.entries(o).filter(([, n]) => n > 0).map(([k, n
 
 /** A small picture of a building at a step, in the owner's colours: its triangles painted back to front on a 2D canvas. '' without a canvas. */
 const pics = new Map();
-export function picture(b, lv, paint = null, w = 300, h = 190) {
-  const key = `${b}:${lv}:${JSON.stringify(paint)}`; if (pics.has(key)) return pics.get(key); let url = '';
+export function picture(b, lv, paint = null, island = '', w = 300, h = 190) {
+  const key = `${b}:${lv}:${island}:${JSON.stringify(paint)}`; if (pics.has(key)) return pics.get(key); let url = '';
   try {
     const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const x = c.getContext('2d'); if (!x || !x.fill) return '';
-    const P = PLOTS[b], shore = !!P.shore, K = makeKit((px, pz) => (shore ? -1.2 : 0)), p = { id: b, x: 0, z: 0, ry: 0, y: shore ? P.y : 0.15, w: P.w, d: P.d, shore }; drawBuilding(K, p, lv, { trophies: [], paint });   // (its open door shows the dark back of the room)
+    const P = PLOTS[b], shore = !!P.shore, K = makeKit((px, pz) => (shore ? -1.2 : 0)), p = { id: b, x: 0, z: 0, ry: 0, y: shore ? P.y : 0.15, w: P.w, d: P.d, shore }; drawBuilding(K, p, lv, { trophies: [], paint, style: ISLAND_STYLES[island] });   // (its open door shows the dark back of the room)
     const back = b === 'aquarium' || b === 'boatshed' ? Math.PI : 0, A = K.solid.pos.concat(K.glass.pos), C = K.solid.col.concat(K.glass.col), yaw = 0.55 + back, el = 0.36, ca = Math.cos(yaw), sa = Math.sin(yaw), ce = Math.cos(el), se = Math.sin(el), n = A.length / 9, S = new Float32Array(n * 9), T = [];
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < A.length; i += 3) { const X = A[i] * ca - A[i + 2] * sa, Z = A[i] * sa + A[i + 2] * ca, u = X, v = A[i + 1] * ce - Z * se, d = A[i + 1] * se + Z * ce; S[i] = u; S[i + 1] = v; S[i + 2] = d; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
@@ -56,7 +56,7 @@ export function createHomesteadPage({ hs, state, market = null, outposts = null,
       if (!top) h += priceCell(q.coins, state.g.money) + (q.reason ? '' : buyButton({ price: q.coins, money: state.g.money, key: `hs-${site}-${b}`, data: { act: 'hs-buy', b }, label: HT.order, confirm }));
       if (!on) h += `<button data-act="hs-sel" data-b="${b}" data-key="hs-s-${b}" aria-expanded="false" aria-label="${esc(L.name)}">+</button>`;
       else {
-        const url = doc ? picture(b, Math.min(3, lv + 1), b === 'house' ? paint() : null) : '';
+        const url = doc ? picture(b, Math.min(3, lv + 1), b === 'house' ? paint() : null, site === KEY ? '' : islandOf()) : '';
         h += `<div style="flex-basis:100%;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${url ? `<img src="${url}" width="300" height="190" alt="" style="border-radius:8px;background:linear-gradient(#a9d3e6,#d6ebee);max-width:100%">` : ''}<div class="twm-name" style="flex:1 1 180px"><span>${esc(L.text)}</span>${top ? '' : `<span>${esc(HT.days(q.lv))} ${esc(HT.price(fmtCoins(q.coins), q.boat))}</span>${Object.keys(q.use || {}).length ? `<span>${esc(HT.own(list(q.use, MATERIALS)))}</span>` : ''}`}</div></div>`;
       }
       h += '</div>';

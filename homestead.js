@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { makeKit, lin, PAL, drawBoat, hash } from './town-kit.js';
-import { drawBuilding, farShell, floorOf, toWorld, roomSolid } from './home-look.js';
+import { drawBuilding, farShell, floorOf, toWorld, roomSolid, ISLAND_STYLES } from './home-look.js';
 import { BUILDINGS, IDS, PLOTS, MATERIALS, costOf, levelOf, workOrder, countBelow } from './home.js';
 import { PANTRY_BY } from './cooking.js';
 import { frameBudget } from './lod.js';
@@ -206,7 +206,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     const h = H(); let text = HT.done(nameOf(o.b, o.lv), placeName(o.site));
     if (o.site === KEY) {
       if (home.level(o.b) >= o.lv) { state.addMoney(o.coins); for (const m in o.mats) home.addMaterial(m, o.mats[m]); text = HT.refund(o.coins); }
-      else { const by = !away() && player && Math.hypot(player.position.x, player.position.z) < 150, r = home.build(o.b, { free: true, instant: !by }); if (!r.ok) return false; if (by) text = ''; }   // (at the Key it goes up before your eyes, and home.js says so)
+      else { if (home.setRising) home.setRising(null); const r = home.build(o.b, { free: true, instant: true }); if (!r.ok) return false; }   // (it went up day by day, build() above; home.js puts the finished one in its place)
     } else { const s = siteOf(h, o.site); if (o.b === 'garden' && !s.lv.garden) s.cropDay = state.g.day; s.lv[o.b] = Math.max(s.lv[o.b] | 0, o.lv); }
     h.orders.splice(h.orders.indexOf(o), 1); dirty(o.site); if (text) say(text); state.emit('homestead-built', o.site, o.b, o.lv); state.emit('change'); state.save && state.save(); return true;
   }
@@ -216,19 +216,21 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   function drop(L) { for (const k of ['near', 'room3', 'far', 'shade', 'glass', 'glow', 'work', 'old', 'scaf', 'ship']) if (L[k]) { group.remove(L[k]); if (k !== 'shade') L[k].geometry.dispose(); L[k] = null; } L.fresh = L.was = null; L.boxes = []; L.obs = []; L.walk = []; L.spots = {}; L.room = null; }
   const sigOf = (id) => { const q = H().sites[id], o = orderAt(id), p = o ? progress(o, now()) : null; return JSON.stringify([q && q.lv, q && q.at, q && q.paint, o && [o.b, o.lv, p.at, Math.floor(p.k * 8)]]); };
   function build(L) {
-    drop(L); const id = L.id, q = H().sites[id], o = orderAt(id), pr = o ? progress(o, now()) : null, K = makeKit(g), F = makeKit(g), paint = q && paintOf(q.paint), add = (I, p) => { L.boxes.push(...I.boxes); L.obs.push(...I.obstacles); for (const w of I.walk) L.walk.push({ ...w, p }); };
+    drop(L); const id = L.id, q = H().sites[id], o = orderAt(id), pr = o ? progress(o, now()) : null, K = makeKit(g), F = makeKit(g), paint = q && paintOf(q.paint), style = (id !== KEY && ISLAND_STYLES[byId(id).island]) || null, add = (I, p) => { L.boxes.push(...I.boxes); L.obs.push(...I.obstacles); for (const w of I.walk) L.walk.push({ ...w, p }); };
+    const rise = (p, b, lv, paint) => {   // the new step part by part, the old one going the same way
+      const one = (l) => { const k = makeKit(g), I = drawBuilding(k, p, l, { paint, style, trophies: id === KEY && home.trophies ? home.trophies() : [] }), pos = Float32Array.from(k.solid.pos.concat(k.glass.pos)), col = Float32Array.from(k.solid.col.concat(k.glass.col)); let top = 1; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i] - p.y); return { pos, col, I, top }; };
+      const A = one(o.lv), B = lv ? one(lv) : null, top = Math.max(A.top, B ? B.top : 0), cut = (X, from, to) => { const { order, key } = workOrder(X.pos, p, top), i0 = countBelow(key, from), i1 = to >= 1 ? key.length : countBelow(key, to), pos = [], col = []; for (let i = i0; i < i1; i++) for (let j = 0; j < 9; j++) { pos.push(X.pos[order[i] * 9 + j]); col.push(X.col[order[i] * 9 + j]); } return { pos, col }; };
+      const k = Math.max(0.04, Math.floor(pr.k * 8) / 8), a = cut(A, 0, k), c = B ? cut(B, Math.max(0, k - 0.05), 1) : { pos: [], col: [] }; K.solid.pos.push(...a.pos, ...c.pos); K.solid.col.push(...a.col, ...c.col);
+      drawSite(K, p, g, top, costOf(b, o.lv), pr.k); if (id !== KEY || !lv) add(k > 0.5 || !B ? (k > 0.3 ? A.I : { boxes: [], obstacles: [], walk: [] }) : B.I, p); if (lv) farShell(F, p, lv, paint, style);
+    };
     if (id !== KEY) for (const b of AWAY) {
       const lv = (q && q.lv[b]) | 0, rising = o && o.b === b && pr.at === 'work'; if (!lv && !rising) continue; const p = plot(id, b, true); if (!p) continue;
-      if (rising) {   // the new step part by part, the old one going the same way
-        const one = (l) => { const k = makeKit(g), I = drawBuilding(k, p, l, { paint }), pos = Float32Array.from(k.solid.pos.concat(k.glass.pos)), col = Float32Array.from(k.solid.col.concat(k.glass.col)); let top = 1; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i] - p.y); return { pos, col, I, top }; };
-        const A = one(o.lv), B = lv ? one(lv) : null, top = Math.max(A.top, B ? B.top : 0), cut = (X, from, to) => { const { order, key } = workOrder(X.pos, p, top), i0 = countBelow(key, from), i1 = to >= 1 ? key.length : countBelow(key, to), pos = [], col = []; for (let i = i0; i < i1; i++) for (let j = 0; j < 9; j++) { pos.push(X.pos[order[i] * 9 + j]); col.push(X.col[order[i] * 9 + j]); } return { pos, col }; };
-        const k = Math.max(0.04, Math.floor(pr.k * 8) / 8), a = cut(A, 0, k), c = B ? cut(B, Math.max(0, k - 0.05), 1) : { pos: [], col: [] }; K.solid.pos.push(...a.pos, ...c.pos); K.solid.col.push(...a.col, ...c.col);
-        drawSite(K, p, g, top, costOf(b, o.lv), pr.k); add(k > 0.5 || !B ? (k > 0.3 ? A.I : { boxes: [], obstacles: [], walk: [] }) : B.I, p); if (lv) farShell(F, p, lv, paint); L.plots[b] = p; continue;
-      }
-      const I = drawBuilding(K, p, lv, { paint }); add(I, p); farShell(F, p, lv, paint); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.room3 = meshOf(I.inside.pos, I.inside.col, mat, 'homestead-room'); L.room3.receiveShadow = true; L.room3.visible = false; group.add(L.room3); } L.plots[b] = p;
+      if (rising) { rise(p, b, lv, paint); L.plots[b] = p; continue; }
+      const I = drawBuilding(K, p, lv, { paint, style }); add(I, p); farShell(F, p, lv, paint, style); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.room3 = meshOf(I.inside.pos, I.inside.col, mat, 'homestead-room'); L.room3.receiveShadow = true; L.room3.visible = false; group.add(L.room3); } L.plots[b] = p;
     }
+    if (id === KEY && home.setRising) home.setRising(o && pr.at === 'work' && home.level(o.b) ? o.b : null);
     if (o && pr.at === 'work') {
-      if (id === KEY) { const p = { id: o.b, ...PLOTS[o.b] }; p.y = p.shore ? p.y : floorOf(g, p); drawSite(K, p, g, 3.6, costOf(o.b, o.lv), pr.k); }
+      if (id === KEY) { const p = { id: o.b, ...PLOTS[o.b] }; p.y = p.shore ? p.y : floorOf(g, p); rise(p, o.b, home.level(o.b), o.b === 'house' ? paintOf(H().key.paint) : null); }
       const s = id === KEY ? { x: PLOTS.docks.x, z: PLOTS.docks.z, a: PLOTS.docks.ry, len: 14, berth: null } : byId(id), w = supplyBerth(g, s);
       if (w) { const k = makeKit(g); drawSupply(k, pr.k); L.ship = meshOf(k.solid.pos, k.solid.col, mat, 'homestead-supply'); L.ship.position.set(w.x, 0, w.z); L.ship.rotation.y = w.ry; L.ship.userData.at = w; group.add(L.ship); }
     }
@@ -276,10 +278,11 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   // ---- each frame
   if (state.on) state.on('load', () => { state.g.homestead = cleanHomestead(state.g.homestead); for (const L of live.values()) L.sig = ''; keyPaint(); });
   keyPaint(); let tick = 0;
-  const encode = () => { const h = H(); return [sites.map((s) => { const q = h.sites[s.id]; return q && Object.keys(q.lv).length ? [AWAY.map((b) => q.lv[b] | 0).join(''), q.paint, AWAY.map((b) => (q.at[b] ? q.at[b].map((v) => Math.round(v * 100) / 100) : 0))] : 0; }), h.key.paint]; };
+  const encode = () => { const h = H(); return [sites.map((s) => { const q = h.sites[s.id]; return q && (Object.keys(q.lv).length || Object.keys(q.at).length) ? [AWAY.map((b) => q.lv[b] | 0).join(''), q.paint, AWAY.map((b) => (q.at[b] ? q.at[b].map((v) => Math.round(v * 100) / 100) : 0))] : 0; }), h.key.paint, h.orders.map((o) => [o.site === KEY ? -1 : sites.findIndex((s) => s.id === o.site), o.b, o.lv, o.day])]; };
   function decode(w) {
     const h = cleanHomestead(null); if (!Array.isArray(w)) return h; h.key.paint = cleanPaint(w[1]);
     (Array.isArray(w[0]) ? w[0] : []).forEach((q, i) => { if (!sites[i] || !Array.isArray(q)) return; const s = { lv: {}, at: {}, paint: q[1] }; AWAY.forEach((b, j) => { s.lv[b] = +String(q[0])[j] || 0; const a = Array.isArray(q[2]) ? q[2][j] : 0; if (Array.isArray(a) && a.every((v) => Math.abs(v) < 200)) s.at[b] = a; }); h.sites[sites[i].id] = cleanHomestead({ sites: { q: s } }).sites.q; });
+    h.orders = cleanHomestead({ orders: (Array.isArray(w[2]) ? w[2] : []).filter(Array.isArray).map(([i, b, lv, day]) => ({ site: i === -1 ? KEY : sites[i]?.id, b, lv, day })) }).orders;   // (a friend sees the work going up too)
     return h;
   }
   let sent = '';

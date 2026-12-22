@@ -47,7 +47,7 @@ import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import * as S from './shore.js';
 import { SHARED } from './shared.js';
-import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS } from './home-look.js';
+import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS, KEEPSAKES } from './home-look.js';
 import { coopHub } from './coophome.js';
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
@@ -416,6 +416,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
 
   // ---- what is shown: the local save, or the host's island for a co-op guest, or everything (?home=all)
   const guest = () => !!(net && net.mode === 'guest');
+  /** The keepsakes that hang on the Key (quests.js; home-look.js KEEPSAKES), as letters. */
+  const keepNow = () => { const L = state.g.quests && state.g.quests.keep; return Array.isArray(L) && L.length ? Object.keys(KEEPSAKES).filter((k) => L.includes(KEEPSAKES[k])).join('') : ''; };
   function shown() {
     if (SHOW_ALL) return { claimed: true, lv: Object.fromEntries(IDS.map((id) => [id, 3])), trophies: G().trophies };
     if (guest()) {
@@ -423,9 +425,9 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (w && typeof w.l === 'string') IDS.forEach((id, i) => { const n = +w.l[i] || 0; if (n > 0 && n <= 3) lv[id] = n; });
       const tr = Array.isArray(w?.m) ? w.m.filter((x) => Array.isArray(x)).slice(0, 8).map(([len, kg], i) => ({ speciesId: 'host' + i, name: 'A fish', len: Math.max(0.2, Math.min(4, +len || 0.5)), kg: +kg || 1, day: 0 })) : [];
       const b = Array.isArray(w?.b) && IDS[w.b[0]] ? { id: IDS[w.b[0]], level: Math.max(1, Math.min(3, w.b[1] | 0)), t: Math.max(0, +w.b[2] || 0) / 10 } : null;
-      return { claimed: !!(w && w.c), lv, trophies: tr, mat: decodeCounts(MATERIAL_IDS, w?.mt), fund: Math.max(0, +w?.f || 0), crops: decodeCounts(CROPS.map((c) => c.id), w?.cr), b };
+      return { claimed: !!(w && w.c), lv, trophies: tr, keep: typeof w?.k === 'string' ? Object.keys(KEEPSAKES).filter((k) => w.k.includes(k)).join('') : '', mat: decodeCounts(MATERIAL_IDS, w?.mt), fund: Math.max(0, +w?.f || 0), crops: decodeCounts(CROPS.map((c) => c.id), w?.cr), b };
     }
-    const h = G(); return { claimed: h.claimed, lv: h.lv, trophies: h.trophies, mat: h.mat, fund: h.fund | 0, crops: h.crops, b: null };
+    const h = G(); return { claimed: h.claimed, lv: h.lv, trophies: h.trophies, keep: keepNow(), mat: h.mat, fund: h.fund | 0, crops: h.crops, b: null };
   }
   let view = shown();
   const lvOf = (id) => (view.lv[id] | 0);
@@ -444,9 +446,9 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const toArrays = (L) => ({ pos: Float32Array.from(L.pos), col: Float32Array.from(L.col), lit: L.lit ? Float32Array.from(L.lit) : null, tag: L.lit ? Float32Array.from(L.sway) : null });
   let paint = null;   // the house's colours when the owner chose some (homestead.js): { wall, roof, trim }
   function piece(id, lv) {
-    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '';
-    const key = `${id}:${lv}:${sig}`; let c = cache.get(key); if (c) return c;
-    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], paint: id === 'house' ? paint : null });
+    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '', keep = (id === 'house' && lv > 1) || id === 'aquarium' ? view.keep || '' : '';
+    const key = `${id}:${lv}:${sig}${keep && ':' + keep}`; let c = cache.get(key); if (c) return c;
+    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], keep, paint: id === 'house' ? paint : null });
     c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
     c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
@@ -495,6 +497,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); return g; }
   function dropMesh(m) { if (!m) return; group.remove(m); m.geometry.dispose(); }
   let building = null;   // { id, level, t } while a building goes up
+  let rising = null;   // a building whose next step was ordered and is going up over days (homestead.js)
   let stale = false;   // changed while away from home: drawn on coming back
   const unsettled = new Set();   // buildings whose walls and floors have just changed: see that the player is not in one (settle)
   const work = { meshes: [], fresh: null, old: null, scaf: null, solid: false };   // the meshes of the build moment (makeWork below)
@@ -516,6 +519,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
+      if (rising === id) { used.add(piece(id, lv)); continue; }   // the next step is going up day by day: homestead.js draws it, and what is left of this one
       if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
       const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv, id === 'house' ? paint : null);
     }
@@ -905,12 +909,12 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (!net || net.mode === 'solo' || SHOW_ALL) return;
     if (net.mode === 'host' && sharedW) {
       if ((pubT -= dt) > 0) return; pubT = building ? 0.25 : 1;
-      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]),
+      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, k: keepNow(), l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]),
         mt: encodeCounts(MATERIAL_IDS, h.mat), f: h.fund | 0, cr: encodeCounts(CROPS.map((c) => c.id), h.crops), b: building ? [IDS.indexOf(building.id), building.level, Math.round(building.t * 10)] : null };
       return;
     }
     if ((pubT -= dt) > 0) return; pubT = 0.25;
-    const v = shown(), s = (v.claimed ? 'c' : '') + IDS.map((id) => v.lv[id] | 0).join('') + v.trophies.map((t) => t.len).join(',');
+    const v = shown(), s = (v.claimed ? 'c' : '') + IDS.map((id) => v.lv[id] | 0).join('') + v.trophies.map((t) => t.len).join(',') + v.keep;
     const hb = v.b;
     if (s !== sig) {
       sig = s; view = v;
@@ -995,6 +999,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // ---- catches: the biggest of each species goes on the trophy wall
   state.on('catch', (item) => { if (guest()) return; if (addTrophy(G(), item) && lvOf('trophy')) { const was = mountSig(); view = shown(); if (mountSig() !== was) redraw(); emit('change'); } });   // (a fish that hangs on the wall)
   // the garden grows each morning
+  state.on('quest', () => { if (guest()) return; const was = view.keep; view = shown(); if (view.keep !== was) redraw(); });   // (a keepsake to hang up)
   state.on('time', () => { if (guest()) return; if (growCrops(G(), state.g.day)) { placePlants(); emit('change'); } });
 
   function refresh(geo) { view = shown(); if (geo) redraw(); else { placeStakes(); placePlants(); } showHeaps(); emit('change'); }
@@ -1165,6 +1170,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     check(id) { const h = G(), c = checkBuild(h, id, Infinity); return { claimed: !!h.claimed, needs: c.needs && c.needs.length ? c.reason : '' }; },
     /** For the camera boom: the walls, ceiling and roof of the house's room while the player stands in it. */
     solidAt(x, y, z) { const I = placed.of.house, P = player && player.position; return !!(I && I.room && P && roomSolid(I.room, P.x, P.y, P.z, x, y, z)); },
+    /** homestead.js draws building id while its next step goes up over days: it is left out here, but its walls and floors stay. null: none. */
+    setRising(id) { if (id === rising) return; rising = id; redraw(); },
     setPaint(p) { if (JSON.stringify(p) === JSON.stringify(paint)) return; paint = p; if (lvOf('house')) redraw(); },
     capacity,
     spot(id, name) { const I = placed.info[id]; return (I && lvOf(id) && I.spots[name]) ? { ...I.spots[name] } : null; },
