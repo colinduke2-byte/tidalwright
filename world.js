@@ -7,6 +7,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { HAZE, seaGone } from './horizon.js';
+import { keyFar } from './farmarks.js';   // Phase 14 (I-06): the Key's palms from afar
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -646,7 +647,7 @@ export function createWorld(scene, opts = {}) {
 
   let lastT = 0, sunSet = false;
   // performance: everything of the home island except its terrain (props, reef, scenery, wreck, shore dressing) is hidden
-  // once the focus is further away than the haze reaches by day (about 3 km: it is fully faded there, so nothing changes)
+  // once the focus is about 3 km off; its palms still show faintly there, so their far version takes over (farmarks.js keyFar)
   const homeObjs = root.children.filter((c) => c !== tiles.group && c !== islands.group), HOME_HIDE = 3000;
   let homeHidden = false;
   const _focus = { x: spawn.x, y: 0, z: spawn.z };
@@ -664,7 +665,8 @@ export function createWorld(scene, opts = {}) {
       }
       if (focus) { _focus.x = focus.x; _focus.y = focus.y ?? 0; _focus.z = focus.z; }
       { const far = !home || _focus.x * _focus.x + _focus.z * _focus.z > (homeHidden ? HOME_HIDE - 60 : HOME_HIDE) ** 2;   // hidden: away from home, or far from the Key
-        if (far !== homeHidden) { homeHidden = far; for (let i = 0; i < homeObjs.length; i++) homeObjs[i].visible = !far; } }
+        if (far !== homeHidden) { homeHidden = far; for (let i = 0; i < homeObjs.length; i++) homeObjs[i].visible = !far; }
+        islands.showKeyFar(far && home, spots.palms); }
       if (home) for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
       if (home) for (let i = 0; i < rockShadows.length; i++) rockShadows[i].update(_focus, SHARED.sunDir.value);
       tiles.lowSea = SHARED.diveMix.value < 0.01 && SHARED.uw.value.x < 0.5 && _focus.y > -0.6;   // performance: seen from above the water (not the clear dive view) the sea floor is drawn at half resolution
@@ -838,6 +840,11 @@ class Islands {
     const L = this.list.find((E) => E.state === 'loading');
     this.stats.stepMs = 0;
     if (L) { const ms = frameBudget.take('islands', budget, true); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
+  }
+  /** Driftwood Key past the range its own props are drawn at (made the first time; farmarks.js). */
+  showKeyFar(on, palms) {
+    if (on && this.keyFar === undefined) { this.keyFar = keyFar({ ...this.ctx(ISLANDS.find((I) => I.kind === 'home')), palms }); if (this.keyFar) this.group.add(this.keyFar); }
+    if (this.keyFar) this.keyFar.visible = on;
   }
   start(E) {
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
