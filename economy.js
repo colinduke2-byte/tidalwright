@@ -60,14 +60,14 @@ const DAY_S = 20 * 60;   // state.js DAY_SECONDS (kept here so this file needs n
 // ═════════════════════════════ THE TABLE (every number of the trade economy) ═════════════════════════════
 export const ECON = {
   kg: { light: 3, medium: 8, heavy: 20 },          // one parcel with its container, kg
-  want: { light: 8, medium: 6, heavy: 6 },          // parcels a market takes at its best price, by weight class
+  want: { light: 16, medium: 12, heavy: 12 },       // (twice what it was: a bigger hold must be worth filling) parcels a market takes at its best price, by weight class
   stockK: 4,                                        // a maker holds want x stockK parcels at its price
   role: {
     made: { sell: 0.7, buy: 1 },                    // the maker: buys back for 0.7, sells at the table price
     wanted: { sell: 1.6 },                          // an island that needs it (the draft's salt: 10 at the cays, 16 at the Key)
     other: { sell: 1.15 },                          // anywhere else
   },
-  sellSteps: [1, 0.7, 0.4],                         // each further lot of `want` parcels (the draft's flooded market: 16, 11, 6)
+  sellSteps: [1, 0.85, 0.5],                         // each further lot of `want` parcels (the draft's flooded market: 16, 11, 6)
   buySteps: [1, 1.2, 1.5],                          // each further lot of `stock` parcels bought from the maker
   use: 0.5,                                         // a market works through want x use parcels a day of what you sold it
   make: 0.25,                                       // a maker makes stock x make parcels a day of what you bought
@@ -348,6 +348,8 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
 
   // ---- cargo ----
   const lots = () => { const id = boatId() || 'sloop'; return E.cargo[id] || (E.cargo[id] = []); };
+  /** Weight of the trade goods left aboard one of my boats (by her id), sailed or not: shipyard.js asks before it sells her. */
+  const cargoKgOf = (id) => (E.cargo[id] || []).reduce((a, l) => a + l.n * kgOf(l.g), 0);
   const cargoKg = () => lots().reduce((a, l) => a + l.n * kgOf(l.g), 0);
   const cargoCount = (good) => lots().reduce((a, l) => a + (l.g === good ? l.n : 0), 0);
   function freeKg() { const cap = state.stat ? state.stat('holdKg') : 0; return Math.max(0, cap - state.holdKgUsed()); }
@@ -547,7 +549,7 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
   }
 
   return {
-    quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoCount, addCargo, takeCargo, addMarket, traded,
+    quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoKgOf, cargoCount, addCargo, takeCargo, addMarket, traded,
     priceTable, seen, noteSeen, update, freeKg, priceOf,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     marketName: (id) => (markets[id] ? markets[id].name : ''),

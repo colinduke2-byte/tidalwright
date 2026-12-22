@@ -26,7 +26,10 @@ import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: ta
 import { ALL_SPECIES, SPECIES, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
 import { LOOT_PRICES } from './catch.js';
-import { ISLANDS } from './atlas.js';
+import { ISLANDS as NEAR } from './atlas.js';
+import { ONE, FAR_ISLANDS, HARBOURS } from './oneworld.js';
+const ISLANDS = ONE ? [...NEAR, ...FAR_ISLANDS.map((I) => (I.id === 'north-longfjord' ? { ...I, x: HARBOURS.ravenhithe.x, z: HARBOURS.ravenhithe.z, r: 500 } : I))] : NEAR;   // (Longfjord is 9 km across: its goods go to Ravenhithe)
+//   // couriers run to every island of the one connected sea
 import { ENCOUNTERS } from './encounters.js';
 import { TACKLE_BY } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -96,7 +99,8 @@ export const MISSION_TYPES = [
 ];
 
 // difficulty knobs per tier (index 1..3)
-const MULT = [0, 1.5, 1.9, 2.45];          // reward over the market value of the same catch
+const MULT = [0, 1.5, 2.2, 3.25];          // reward over the market value of the same catch
+const COURIER_KM = [0, 55, 80, 120];       // coins a kilometre: a long run must beat staying at home to fish
 const DAYS = [0, [1, 2], [2, 3], [3, 4]];  // deadline: days after today
 const REP = [0, 2, 4, 7];
 const RARITY_OK = [null, ['common'], ['common', 'uncommon'], ['common', 'uncommon', 'rare']];
@@ -231,7 +235,7 @@ export const KINDS = {
     make(T, tier, rng, G) {
       const I = G.island(rng, tier); if (!I) return null;
       const extra = Math.ceil(I.dist / 3000);
-      return { to: I.id, x: I.x, z: I.z, r: I.r, days: extra, pay: 50 + I.dist / 1000 * 42 * (1 + 0.15 * tier), words: { cargo: pick(rng, T.cargo), island: I.name } };
+      return { to: I.id, x: I.x, z: I.z, r: I.r, days: extra, pay: 60 + I.dist / 1000 * COURIER_KM[tier], words: { cargo: pick(rng, T.cargo), island: I.name } };
     },
     unit: (v, j) => (v ? 'delivered' : j.load ? 'aboard, sail it over' : 'load it at the quay (bring the boat close)'),
   },
@@ -377,7 +381,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     const words = { ...f.words, client: pick(rng, T.clients), due: String(due) };
     const title = T.text.replace(/\{(\w+)\}/g, (m, k) => words[k] ?? m);
     const job = { id: `${boardId}${day}-${i}`, t: T.id, k: T.kind, tier, b: boardId, day, due, title: cap(title), client: words.client,
-      pay: Math.max(15, Math.round(f.pay * homeK / 5) * 5), rep: REP[tier] };
+      pay: Math.max(15, Math.round(f.pay * homeK * (tier === 3 && repTier() === 3 ? 1.25 : 1) / 5) * 5), rep: REP[tier] };
     for (const k of ['sp', 'kg', 'n', 'min', 'max', 'how', 'loot', 'pick', 'x', 'z', 'r', 'key', 'to', 'enc', 'byHour', 'ev', 'hint', 'fresh']) if (f[k] != null) job[k] = f[k];
     if (K.coop) job.coop = 1;
     if (tier === 3 && rng() < 0.22) job.bonus = 'rare';   // a rare reward on top, now and then
@@ -420,6 +424,7 @@ export function createMissions({ state, world = null, boat = null, player = null
       island(rng2, tier) {
         const list = ISLANDS.filter((I) => I.id !== (boardId === 'home' ? 'home' : 'cliffs')).map((I) => ({ ...I, dist: Math.hypot(I.x - from.x, I.z - from.z) }))
           .filter((I) => (tier === 1 ? I.dist < 3500 : tier === 2 ? I.dist >= 2000 && I.dist < 6500 : I.dist >= 3500));
+        for (const I of list.slice()) if (I.id === 'kelprock' && state.g.found && state.g.found['place:kelprock']) list.push(I);   // Stillwater Rock, once seen: twice as likely, so there is a reason to go back
         return list.length ? pick(rng2, list) : null;
       },
       storm() {
@@ -515,7 +520,8 @@ export function createMissions({ state, world = null, boat = null, player = null
     return complete(j);
   }
   function complete(j, quiet = false) {
-    const m = M(), i = m.act.indexOf(j); if (i >= 0) m.act.splice(i, 1);
+    const m = M(), i = m.act.indexOf(j); if (i < 0) return { ok: false, reason: 'That job is already finished.' };   // (paid once, whoever calls)
+    m.act.splice(i, 1);
     const before = repTier();
     m.rep += j.rep; m.done++; m.earned += j.pay;
     state.addMoney(j.pay);

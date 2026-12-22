@@ -49,7 +49,7 @@ export const TUNE = {
   alongside: 12, alongsideSpeed: 2,     // metres between the hulls' centres plus your hull's half length; m/s at most
   swimReach: 6, swimHome: 7,            // swimming: how close to the wreck, and to your boat with them in tow
   towLength: 16, towArrive: 150, towBreak: 90, pumpSeconds: 8, diveReach: 7, diveDepth: 1.5,
-  reward: { crew: 120, tow: 200, pump: 220, cut: 200, dive: 160 },   // coins a ship's skipper pays (econ: 30 to 90 minutes of income at the hour; was 40 to 70)
+  reward: { crew: 180, tow: 350, pump: 400, cut: 350, dive: 300 },   // coins a ship's skipper pays: a quarter of an hour's detour must not cost the helper money
   scale: 0.62,                          // trader-boat.js hull (11.6 m) scaled to a small working boat (7.2 m)
 };
 

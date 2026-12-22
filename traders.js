@@ -92,7 +92,7 @@ export const TRADE = {
   stockMin: 4,
 };
 export const JOB = {
-  base: 80, perKm: 45,        // coins: base + perKm x kilometres carried (missions.js couriers pay 50 + 42 a kilometre and up)
+  base: 80, perKm: 60,        // coins: base + perKm x kilometres carried (missions.js couriers pay 50 + 42 a kilometre and up)
   days: 3,                    // game days to deliver
   arriveR: 220,               // m outside an island's radius that counts as there
   again: 2,                   // days before the same job is offered again

@@ -101,9 +101,9 @@ export const BUILDINGS = {
     { name: 'Tool shop', text: 'Shuttered walls surround a stout bench with a vice and pegs for tools.', coins: 3600, mats: { timber: 40, iron: 12, stone: 10 } },
     { name: 'Fitting workshop', text: 'A long assembly bench and a separate metalworking hearth give the island somewhere to make fittings as well as mend them.', coins: 7500, mats: { timber: 50, brick: 60, iron: 24 } }] },
   boatshed: { name: 'Boat shed', levels: [
-    { name: 'Haul-out shed', text: 'A timber roof stands over a sloping slip, with a hand winch to draw small boats clear of the tide.', coins: 3500, mats: { timber: 40, rope: 10, iron: 10 }, needs: { docks: 1, workshop: 1 } },
-    { name: 'Tidal repair dock', text: 'Stone walls and timber gates enclose a basin where a boat can settle on blocks as the tide falls.', coins: 8000, mats: { stone: 80, timber: 40, iron: 16 }, needs: { workshop: 2 } },
-    { name: 'Covered dry dock', text: 'A high roof spans the main berth, and a hand pump clears the water left after the ebb. The boatwright can work under the hull through a shower.', coins: 16000, mats: { timber: 90, iron: 30, rope: 16 }, needs: { workshop: 3 } }] },
+    { name: 'Haul-out shed', text: 'A timber roof stands over a sloping slip, with a hand winch to draw small boats clear of the tide.', coins: 2000, mats: { timber: 40, rope: 10, iron: 10 }, needs: { docks: 1, workshop: 1 } },
+    { name: 'Tidal repair dock', text: 'Stone walls and timber gates enclose a basin where a boat can settle on blocks as the tide falls.', coins: 5000, mats: { stone: 80, timber: 40, iron: 16 }, needs: { workshop: 2 } },
+    { name: 'Covered dry dock', text: 'A high roof spans the main berth, and a hand pump clears the water left after the ebb. The boatwright can work under the hull through a shower.', coins: 10000, mats: { timber: 90, iron: 30, rope: 16 }, needs: { workshop: 3 } }] },
   docks: { name: 'Jetty', levels: [
     { name: 'Shore jetty', text: 'A short timber walk reaches past the stones and provides a ring for a bow line.', coins: 600, mats: { timber: 16, rope: 6, iron: 4 } },
     { name: 'Tide pier', text: 'The pier reaches deeper water and has steps at different heights for boarding as the tide changes.', coins: 1600, mats: { timber: 40, stone: 10, iron: 10, rope: 8 }, needs: { workshop: 1 } },

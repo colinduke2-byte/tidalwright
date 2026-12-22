@@ -10,7 +10,7 @@
 // use of their OWN Key's buildings only (their own save), as with the crops and the crafting levels.
 export const HOME_PERKS = {
   smokeK: [1, 1.06, 1.12],          // by smokehouse step: the value of fish smoked at the Key
-  repairK: [0.85, 0.7, 0.5],        // by boat shed step: share of the shipyard's repair price at the Key
+  repairK: [0.7, 0.55, 0.4],        // by boat shed step: share of the shipyard's repair price at the Key
   careK: [1, 0.75, 0.5],            // by care pen step: share of an animal's stay
   pots: [4, 5, 6, 8],               // by net loft step (0 = none): the pots you can look after
   keyR: 330,                        // m from the middle of the Key: a boat here lies at the Key
