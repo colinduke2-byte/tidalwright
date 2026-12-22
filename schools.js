@@ -178,10 +178,10 @@ function createFoam(scene, ocean) {
 
 // Per-fish parameters of a school (allocated once when a school first comes near).
 function fishParams(n, seed) {
-  const r = mulberry(seed), P = new Float32Array(n * 5);   // angle, height, radial fraction, speed factor, size
+  const r = mulberry(seed), P = new Float32Array(n * 6);   // angle at the start, height, radial fraction, speed factor, size, angle now
   for (let i = 0; i < n; i++) {
-    const o = i * 5;
-    P[o] = r() * TAU; P[o + 1] = r() * 2 - 1; P[o + 2] = 0.35 + 0.65 * Math.cbrt(r());
+    const o = i * 6;
+    P[o] = P[o + 5] = r() * TAU; P[o + 1] = r() * 2 - 1; P[o + 2] = 0.35 + 0.65 * Math.cbrt(r());
     P[o + 3] = 0.8 + 0.4 * r(); P[o + 4] = 0.85 + 0.3 * r();
   }
   return P;
@@ -273,7 +273,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         const K = PRED[k], a = r() * TAU, R = b.r + 5 + r() * 4;
         out.push({ k, K, pool, x: b.x + Math.sin(a) * R, y: b.y + K.slot[0] + r() * (K.slot[1] - K.slot[0]), z: b.z + Math.cos(a) * R,
           vx: Math.cos(a) * K.cruise, vy: 0, vz: -Math.sin(a) * K.cruise, mode: 0, t: 2 + r() * 8, ex: 0, ey: 0, ez: 0,
-          R, dy: K.slot[0] + r() * (K.slot[1] - K.slot[0]), dir: r() < 0.5 ? 1 : -1, phase: r() * 50, scale: 0.85 + r() * 0.3, rnd: r() * 100, breach: 0, py: NaN, bend: 0 });
+          R, dy: K.slot[0] + r() * (K.slot[1] - K.slot[0]), dir: r() < 0.5 ? 1 : -1, phase: r() * 50, scale: 0.85 + r() * 0.3, rnd: r() * 100, breach: 0, py: NaN, bend: 0, hk: 0 });
       }
     }
     return out;
@@ -318,7 +318,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
 
   // ---------------------------------------------------------------- per-frame fish writing
   const cam = new THREE.Vector3();
-  let nightK = 0, timeT = 0;
+  let nightK = -1, nightTo = 0, timeT = 0;
   function nHoles(b, dv) {   // holes: the diver, and every predator inside the ball's reach
     let n = 0;
     if (dv) { holes[0] = dv.x; holes[1] = dv.y; holes[2] = dv.z; holes[3] = dv.r; n = 1; }
@@ -326,7 +326,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       if (n >= MAX_HOLES) break;
       const dx = A.x - b.x, dy = A.y - b.y, dz = A.z - b.z;
       if (dx * dx + dy * dy + dz * dz > (b.r + 3) * (b.r + 3)) continue;
-      const o = n * 4; holes[o] = A.x; holes[o + 1] = A.y; holes[o + 2] = A.z; holes[o + 3] = A.K.hole * (A.mode ? 1.25 : 1); n++;
+      const o = n * 4; holes[o] = A.x; holes[o + 1] = A.y; holes[o + 2] = A.z; holes[o + 3] = A.K.hole * (1 + 0.25 * A.hk); n++;
     }
     return n;
   }
@@ -344,19 +344,33 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
     _push.x = px; _push.y = py; _push.z = pz;
     return Math.sqrt(px * px + py * py + pz * pz);
   }
+  // The way a fish on course (x, y, z) swims round a hole: along its edge, a little outward; never sideways out of it.
+  const _way = { x: 0, y: 0, z: 0 };
+  function round(fx, fy, fz, m) {
+    const nx = _push.x / m, ny = _push.y / m, nz = _push.z / m, w = Math.min(1, m * 1.2), a = Math.min(0, fx * nx + fy * ny + fz * nz);
+    _way.x = fx - nx * a * w + nx * 0.25 * w; _way.y = fy - ny * a * w + ny * 0.25 * w; _way.z = fz - nz * a * w + nz * 0.25 * w;
+  }
   function inView(x, y, z, r) { _sph.center.set(x, y, z); _sph.radius = r; return frustum.intersectsSphere(_sph); }
 
-  function drawBall(b, t, dv, surf) {
+  // How far out a fish of a ball is (0 in it, 1 gone): the ball gathers out of the blue over its first seconds and at the end
+  // its fish stream off again, and one that is eaten or lost goes the same way. None appears or vanishes in plain sight.
+  const AWAY_W = 70, AWAY_R = 34;   // fish leaving at one time; metres out where the water hides them
+  function drawBall(b, t, dt, dv, surf) {
     const pool = pools.bait; if (!pool) return;
     if (!b.P) b.P = fishParams(b.n, b.seed);
     const P = b.P, nh = nHoles(b, dv), R = b.r, spread = 1 + 3 * (1 - b.form) + 2.5 * sstep(0.93, 1, b.age / b.life);
-    const shown = Math.floor(b.n * (1 - 0.55 * b.eaten) * (1 - sstep(0.96, 1, b.age / b.life)));
+    const stay = b.n * (1 - 0.55 * b.eaten) - (b.n * (1 - 0.55 * b.eaten) + AWAY_W) * sstep(0.9, 1, b.age / b.life), come = 1 - sstep(0, 1, b.age / 14);
     const v = 1.3, ct = Math.cos(b.tilt), st = Math.sin(b.tilt), ceil = surf - 0.35;
-    for (let i = 0; i < shown && !pool.full(); i++) {
-      const o = i * 5, hgt = P[o + 1], f = P[o + 2] * spread, rr = R * f * Math.sqrt(1 - hgt * hgt) + 0.15;
-      const th = P[o] + b.spin * t * v * P[o + 3] / rr;
+    let shown = 0;
+    for (let i = 0; i < b.n && !pool.full(); i++) {
+      const o = i * 6, away = Math.max((i - stay) / AWAY_W, come * (0.5 + 0.5 * P[o + 2]));
+      if (away >= 1) continue;
+      shown++;
+      const out = away > 0 ? away * away * AWAY_R : 0;
+      const hgt = P[o + 1], f = P[o + 2] * spread, rr = R * f * Math.sqrt(1 - hgt * hgt) + 0.15 + out;
+      const th = P[o + 5] += b.spin * dt * v * P[o + 3] / rr;   // (kept per fish: its angle never leaps when the ball breathes)
       const cth = Math.cos(th), sth = Math.sin(th);
-      let lx = rr * cth, ly = R * f * hgt * 0.8 + Math.sin(t * 0.9 + P[o] * 3) * 0.12, lz = rr * sth;
+      let lx = rr * cth, ly = R * f * hgt * 0.8 + Math.sin(t * 0.9 + P[o] * 3) * 0.12 - out * 0.12, lz = rr * sth;
       let fx = -sth * b.spin, fy = 0, fz = cth * b.spin;
       // tilt the ring plane a little (the ball wobbles)
       const ty = ly * ct - lz * st, tz = ly * st + lz * ct; ly = ty; lz = tz;
@@ -364,7 +378,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       let x = b.x + lx, y = b.y + ly, z = b.z + lz;
       if (nh) {
         const m = pushOut(x, y, z, nh);
-        if (m > 0.01) { x += _push.x; y += _push.y; z += _push.z; const w = Math.min(1, m * 1.5); fx += (_push.x / m - fx) * w; fy += (_push.y / m - fy) * w * 0.5; fz += (_push.z / m - fz) * w; }
+        if (m > 0.01) { x += _push.x; y += _push.y; z += _push.z; round(fx, fy, fz, m); fx = _way.x; fy = _way.y; fz = _way.z; }
       }
       if (y > ceil) y = ceil - (y - ceil) * 0.2;
       const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
@@ -377,18 +391,18 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
     stats.fish += shown;
   }
 
-  function drawTornado(T, t, dv) {
+  function drawTornado(T, t, dt, dv) {
     const pool = pools[T.pool]; if (!pool) return;
     const P = T.P, n = T.n, nh = nHoles(null, dv), night = nightK;
     const R = T.R * (1 + 2.2 * night), yTop = T.yTop - (T.yTop - T.yBot) * 0.5 * night, yBot = T.yBot, v = (T.pool === 'jack' ? 1.1 : 0.9) * (1 - 0.5 * night);
     for (let i = 0; i < n && !pool.full(); i++) {
-      const o = i * 5, h = (P[o + 1] + 1) * 0.5, f = P[o + 2], rr = R * f * (0.55 + 0.75 * h) + 0.2;
-      const th = P[o] + T.spin * t * v * P[o + 3] / rr, cth = Math.cos(th), sth = Math.sin(th);
+      const o = i * 6, h = (P[o + 1] + 1) * 0.5, f = P[o + 2], rr = R * f * (0.55 + 0.75 * h) + 0.2;
+      const th = P[o + 5] += T.spin * dt * v * P[o + 3] / rr, cth = Math.cos(th), sth = Math.sin(th);
       let x = T.x + rr * cth, y = yBot + (yTop - yBot) * h + Math.sin(t * 0.7 + P[o] * 2) * 0.25, z = T.z + rr * sth;
       let fx = -sth * T.spin, fy = Math.sin(t * 0.5 + P[o]) * 0.08, fz = cth * T.spin;
       if (nh) {
         const m = pushOut(x, y, z, nh);
-        if (m > 0.01) { x += _push.x; y += _push.y; z += _push.z; const w = Math.min(1, m * 1.5); fx += (_push.x / m - fx) * w; fz += (_push.z / m - fz) * w; }
+        if (m > 0.01) { x += _push.x; y += _push.y; z += _push.z; round(fx, fy, fz, m); fx = _way.x; fy = _way.y; fz = _way.z; }
       }
       if (y > -0.4) y = -0.4;
       const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
@@ -430,6 +444,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         const dx = tx - A.x, dz = tz - A.z;
         if (dx * dx + dz * dz < 4 || Math.hypot(A.x - b.x, A.z - b.z) > b.r + 6) { A.mode = 0; A.t = 3 + ((A.rnd * 7.3 + t * 1.7) % 7); A.R = b.r + 5 + ((A.rnd * 3.1) % 4); }
       }
+      A.hk += ((A.mode ? 1 : 0) - A.hk) * Math.min(1, dt * 3);
       let dx = tx - A.x, dy = ty - A.y, dz = tz - A.z; const d = Math.hypot(dx, dy, dz) || 1;
       dx = dx / d * sp; dy = dy / d * sp * 0.6; dz = dz / d * sp;
       const k = Math.min(1, K.agility * dt);
@@ -527,8 +542,9 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       if (sitesN !== SITES.wreck.length) { sitesN = SITES.wreck.length; buildSites(); }
       if ((schedT -= dt) <= 0) { schedT = 1; schedule(fx, fz, G); }
       if ((timeT -= dt) <= 0) {
-        timeT = 2; const h = hourAt(G); nightK = 1 - (h < 12 ? sstep(4.5, 7, h) : 1 - sstep(18, 20.5, h));
+        timeT = 2; const h = hourAt(G); nightTo = 1 - (h < 12 ? sstep(4.5, 7, h) : 1 - sstep(18, 20.5, h));
       }
+      nightK = nightK < 0 ? nightTo : nightK + (nightTo - nightK) * Math.min(1, dt * 0.5);   // (eased: a column widens at dusk, never in steps)
       camera.getWorldPosition(cam);
       _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_pm);
       const under = cam.y < -0.2;
@@ -562,7 +578,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         if (b.dist < 400) {   // predators keep hunting while the player is near (so a ball looks the same when you dive in)
           const draw = sim && inView(b.x, b.y, b.z, b.r + 12);
           stepActors(b, dt, t, surf, draw);
-          if (draw) { stats.simBalls++; drawBall(b, t, dv, surf); }
+          if (draw) { stats.simBalls++; drawBall(b, t, dt, dv, surf); }
           if (dv && b.actors) { sight(pools.bait.sp.id, b.x, b.y, b.z, P); for (const A of b.actors) sight(A.pool.sp.id, A.x, A.y, A.z, P); }
         } else b.actors = null;
       }
@@ -576,7 +592,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         if (!siteReady(T)) continue;
         if (pools[T.pool] && !livesHere(pools[T.pool].sp)) continue;   // Phase 13 fix: only a fish the region lists turns in a tornado here
         if (!inView(T.x, (T.yBot + T.yTop) * 0.5, T.z, T.R * 3 + T.H)) continue;
-        T.active = true; nT++; drawTornado(T, t, dv);
+        T.active = true; nT++; drawTornado(T, t, dt, dv);
         if (dv) sight(pools[T.pool].sp.id, T.x, (T.yBot + T.yTop) * 0.5, T.z, P);
       }
       stats.tornados = nT;

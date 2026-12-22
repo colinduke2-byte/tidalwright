@@ -12,6 +12,7 @@ import SPECIES_DATA, { FAR_CORAL, NORTH, speciesSet } from './species/index.js';
 import CRITTER_DATA from './critters-species.js';   // (Phase 13: life.critters may name critters.js's own animals)
 const CRITTER_IDS = new Set(CRITTER_DATA.map((e) => e.id));
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
+import { floorGrid, turnHunters, addHunter, huntersNear, huntPush, HP3 } from './lifefloor.js';   // the kept sea floor, and the hunters small fish part round
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
@@ -78,7 +79,16 @@ export function sizeRatio(r, sd = 0.13) {
 const wrap = (a) => a - 6.283185307179586 * Math.round(a / 6.283185307179586);   // to [-pi, pi]
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+// The matrix of an animal (yaw, then pitch with the nose up positive, then roll, one scale), straight into an instance array:
+// the same numbers as an Euler 'YXZ' through a quaternion and compose, without the objects.
+function writePose(a, o, x, y, z, yaw, pitch, roll, s) {
+  const A = Math.cos(pitch), B = -Math.sin(pitch), C = Math.cos(yaw), D = Math.sin(yaw), E = Math.cos(roll), F = Math.sin(roll);
+  const ce = C * E, cf = C * F, de = D * E, df = D * F;
+  a[o] = (ce + df * B) * s; a[o + 1] = A * F * s; a[o + 2] = (cf * B - de) * s; a[o + 3] = 0;
+  a[o + 4] = (de * B - cf) * s; a[o + 5] = A * E * s; a[o + 6] = (df + ce * B) * s; a[o + 7] = 0;
+  a[o + 8] = A * D * s; a[o + 9] = -B * s; a[o + 10] = A * C * s; a[o + 11] = 0;
+  a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+}
 const VIEW_R = 60;        // m: nothing appears, vanishes or jumps closer than this to the focus (horizontal)
 const LOD_D = 26;         // m: small fish (detail 0) beyond this from the focus are drawn with the far geometry
 const _off = [0, 0, 0];
@@ -174,7 +184,7 @@ const hashCell = (x, y, z) => Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ 
 class Population {
   constructor(scene, world, sp, seed, F) {
     const B = sp.beh, n = B.groups * B.count, r = mulberry32(seed);
-    Object.assign(this, { sp, B, n, r, world, scene });
+    Object.assign(this, { sp, B, n, r, world, scene }); this.grid = floorGrid(world);
     // Meshes are built lazily (build()) when the species can turn up near the player and disposed a while after it
     // cannot (createSeaLife streams them), so 260 species cost only what the zones around the player need.
     this.mesh = null; this.far = null; this.swimAttr = null; this.farSwim = null; this.bendAttr = null; this.farBend = null; this.idle = 0; this.queued = false;
@@ -200,12 +210,18 @@ class Population {
     this.bTop = 0; this.bBot = 0; this.k12 = this.k3 = this.kP = 0;
     this.gy = new Float32Array(n).fill(NaN);   // seabed height under each animal (NaN = not sampled yet)
     this.zones = new Set(sp.zones ?? ['reef', 'open']);
+    // A fish swims where its nose points: only this much of a sideways velocity moves it (fins sculling, a body slipping out of
+    // a turn). Small fish scull a little, big ones hardly.
+    this.slip = clamp(0.42 - sp.length * 0.2, 0.12, 0.38);
+    this.small = sp.family === 'bony' && sp.length < 0.75 && B.kind !== 'pod';                       // minds hunters
+    this.hunter = (sp.family === 'shark' || (sp.family === 'bony' && sp.length >= 0.8)) && sp.length < 5 && (B.kind === 'patrol' || B.kind === 'cruise' || B.kind === 'school') && B.count < 24;
+    this.skip = 0;
     this.awake = false; this.present = 0;   // asleep: no zone of this species near the focus and nobody in the water
     this.rests = restsAtNight(sp); this.rises = risesAtNight(sp); this.sl = 0; this.offTime = false;   // time of day (rarity.js)
     // Big schools: cohesion and alignment use whole-school averages, separation uses a hash grid, so the
     // cost stays linear in the school size. Small groups use exact neighbour sums.
     this.big = B.count > 32;
-    if (this.big) { this.hMask = 4095; this.hStart = new Int32Array(4097); this.hIdx = new Int32Array(B.count); this.hCell = new Int32Array(B.count); }
+    if (this.big) { this.hMask = B.count > 220 ? 1023 : B.count > 90 ? 511 : 255; this.hStart = new Int32Array(this.hMask + 2); this.hIdx = new Int32Array(B.count); this.hCell = new Int32Array(B.count); }
     let maxS = 1;
     for (let i = 0; i < n; i++) {
       this.scale[i] = sizeRatio(r, sp.sizeVar) * (sp.show ?? 1); if (this.scale[i] > maxS) maxS = this.scale[i];
@@ -276,6 +292,9 @@ class Population {
     g.minD = 1e4; g.retry = retry; g.hidden = true;
     return false;
   }
+  floor(x, z) { return this.grid.q(x, z); }
+  floorNear(x, z, y) { const g = this.grid.q(x, z); return this.grid.steep && y < g + 0.7 ? this.ground(x, z) : g; }   // exact beside a rock
+    // the kept lattice (lifefloor.js): what a swimming animal asks every frame
   ground(x, z) { const g = this.world.groundAt ? this.world.groundAt(x, z) : -30; return Number.isFinite(g) ? g : -30; }
   // Vertical band available to this species above seabed height gy, for an animal of scale sc.
   // Sets this.bTop / this.bBot (no allocation); returns true when the water is deep enough for it.
@@ -289,7 +308,7 @@ class Population {
   // or when the seabed rises faster than the animal can climb this frame.
   blocked(gy, gHere, sc, y, climb) { return (!this.bandAt(gy, sc) && gy > gHere - 0.005) || this.floorAt(gy, sc) > y + climb; }
   pickDepth(x, z) {
-    const gy = this.ground(x, z);
+    const gy = this.floor(x, z);
     this.bandAt(gy, this.sp.show ?? 1);
     const top = this.bTop, bottom = this.bBot;
     let d0 = this.sp.depth[0], d1 = this.sp.depth[1];
@@ -429,8 +448,8 @@ class Population {
       g.ang += dt * sp.speed[0] / g.R * g.dir;
       const R = g.R * (1 + 0.3 * Math.sin(g.ang * 2 + g.seed));
       g.hx = g.cx + Math.sin(g.ang) * R; g.hz = g.cz + Math.cos(g.ang) * R;
-      if (this.ground(g.hx, g.hz) > need) { g.cx += (g.cx - g.hx) * 0.4 * dt; g.cz += (g.cz - g.hz) * 0.4 * dt; }
-      this.bandAt(this.ground(g.hx, g.hz), show);
+      if (this.floor(g.hx, g.hz) > need) { g.cx += (g.cx - g.hx) * 0.4 * dt; g.cz += (g.cz - g.hz) * 0.4 * dt; }
+      this.bandAt(this.floor(g.hx, g.hz), show);
       const y = clamp(-4.5 + 2.5 * Math.sin(t * 0.09 + g.seed), sp.depth[1], sp.depth[0]);
       ty = this.bBot > this.bTop ? this.bTop : clamp(y, this.bBot, this.bTop);
     } else {
@@ -456,10 +475,10 @@ class Population {
         }
         if (this.sp.length >= BIG_SPAWN_L) this.spaceHome(g, dt, speed);   // big animals' groups steer their paths apart (see spaceHome)
         const la = 10 + speed * 3, ax = g.hx + Math.sin(g.head) * la, az = g.hz + Math.cos(g.head) * la;
-        if (this.ground(ax, az) > need || !this.inZone(ax, az)) {     // shallows (or the edge of its zone) ahead: turn toward the deeper side
+        if (this.floor(ax, az) > need || !this.inZone(ax, az)) {     // shallows (or the edge of its zone) ahead: turn toward the deeper side
           if (!g.avoid) {
-            const gl = this.ground(g.hx + Math.sin(g.head + 0.9) * la, g.hz + Math.cos(g.head + 0.9) * la);
-            const gr = this.ground(g.hx + Math.sin(g.head - 0.9) * la, g.hz + Math.cos(g.head - 0.9) * la);
+            const gl = this.floor(g.hx + Math.sin(g.head + 0.9) * la, g.hz + Math.cos(g.head + 0.9) * la);
+            const gr = this.floor(g.hx + Math.sin(g.head - 0.9) * la, g.hz + Math.cos(g.head - 0.9) * la);
             g.avoid = gl < gr ? 1 : -1;
           }
           g.head += g.avoid * 1.4 * dt; speed *= 0.6;
@@ -469,7 +488,7 @@ class Population {
       g.tyT -= dt;
       if (g.tyT < 0) { g.tyT = 8 + this.r() * 12; g.ty = this.pickDepth(g.hx, g.hz); }
       if (B.above != null) g.ty = this.pickDepth(g.hx, g.hz);
-      this.bandAt(this.ground(g.hx, g.hz), show);
+      this.bandAt(this.floor(g.hx, g.hz), show);
       ty = this.bBot > this.bTop ? this.bTop : clamp(g.ty, this.bBot, this.bTop);
     }
     if (HULL.on && B.kind !== 'reef' && g.hy + this.halfH * show + 1.5 > -HULL.dr) {   // the home of a group at her depth goes round the player's boat, not through her (a school deeper than her keel may still pass under her)
@@ -483,9 +502,18 @@ class Population {
     if (hs > cap) { g.hvx *= cap / hs; g.hvz *= cap / hs; }
   }
 
-  update(dt, t, F) {
-    this.fx = F.x; this.fy = F.y ?? 0; this.fz = F.z;
+  update(dt0, t, F) {
+    let dt = dt0; this.fx = F.x; this.fy = F.y ?? 0; this.fz = F.z;
     if (!(dt > 0)) { this.write(); return; }
+    // A species none of whose animals is near the eye is moved every second or third frame, by that much more: at that range the
+    // step is under a pixel or two. (Never for whales and dolphins, nor when frames are long.)
+    if (dt < 0.025 && !this.bigBody && this.B.kind !== 'pod' && !this.B.leap) {
+      let near = Infinity; for (const g of this.groups) if (!g.hidden && g.minD < near) near = g.minD;
+      const every = near > 70 ? 3 : near > (this.sp.speed[0] > 1.2 ? 45 : 28) ? 2 : 1;
+      this.owed = (this.owed ?? 0) + dt;
+      if (every > 1 && ++this.skip % every) return;   // (its matrices stand as they are)
+      dt = this.owed; this.owed = 0;
+    }
     this.sl = this.rests ? ENV.sleep : 0;   // resting at night: slow, low, close to the reef
     const sp = this.sp, B = this.B, p = this.p, v = this.v, fl = this.fl, cruise = sp.speed[0] * (1 - 0.7 * this.sl), vmax = sp.speed[1] * (1 - 0.5 * this.sl);
     const pod = B.kind === 'pod', need = -(B.minWater ?? 2);
@@ -495,6 +523,7 @@ class Population {
     const climb = (vmax * 0.7 + 0.5) * dt + 0.02, kAg = lerpK(B.agility, dt);
     this.k12 = lerpK(12, dt); this.k3 = lerpK(3, dt); this.kP = lerpK(pod ? 6 : 3, dt);   // per-frame smoothing factors for orient()
     let present = 0;
+    const slip = this.slip;
     for (const g of this.groups) {
       // Relocate a group only when every member is well out of view: far away, or left behind a boat.
       const ox = g.hx - F.x, oz = g.hz - F.z, od = Math.hypot(ox, oz);
@@ -512,6 +541,7 @@ class Population {
       }
       this.moveHome(g, dt, t, F);
       const nearHull = HULL.on && Math.hypot(g.hx - HULL.x, g.hz - HULL.z) < g.ext + this.reach + HULL.hl + Math.abs(HULL.mid) + 6 + HULL.sp * 1.5;   // (bodies of this group can reach her this frame or in the next 1.5 s)
+      const hunts = this.small ? huntersNear(g.hx, g.hz, g.ext) : null, hunted = hunts !== null && hunts.length > 0;
       const multi = g.i1 - g.i0 > 1 && !this.big;
       let mcx = 0, mcy = 0, mcz = 0, mvx = 0, mvy = 0, mvz = 0, mn = 0, cs = 1;
       if (this.big) {   // school sums and a separation grid, both from the start-of-frame positions
@@ -610,11 +640,15 @@ class Population {
             dx += ex * f; dy += ey * f * 0.4; dz += ez * f;
           }
         }
+        let dread = 0;
+        if (hunted && huntPush(hunts, px, py, pz) > 0) {   // a hunter near: aside, out of its way, and back together behind it
+          dread = HP3[3]; const f = vmax * 1.6; dx += HP3[0] * f; dy += HP3[1] * f; dz += HP3[2] * f;
+        }
         const fm = Math.sqrt(fl[k] * fl[k] + fl[k + 1] * fl[k + 1] + fl[k + 2] * fl[k + 2]);
-        let fear = 0;
+        let fear = dread;
         if (fm > 0.02) {
           dx += fl[k]; dy += fl[k + 1]; dz += fl[k + 2];
-          fear = Math.min(1, fm / Math.max(cruise, 0.5));
+          fear = Math.max(fear, Math.min(1, fm / Math.max(cruise, 0.5)));
           fl[k] *= kFlee; fl[k + 1] *= kFlee; fl[k + 2] *= kFlee;
         } else if (fm > 0) fl[k] = fl[k + 1] = fl[k + 2] = 0;
         const a = fear > 0 ? lerpK(B.agility + 8 * fear, dt) : kAg;
@@ -626,7 +660,7 @@ class Population {
           vy = clamp(vy, -hs * 0.45 - 0.1 - fm * 0.3, hs * 0.45 + 0.1 + fm * 0.3);   // no steep climbs
           s = Math.sqrt(vx * vx + vy * vy + vz * vz);
         }
-        const cap = vmax + fm;
+        const cap = vmax * (1 + dread) + fm;
         if (s > cap) { const f = cap / s; vx *= f; vy *= f; vz *= f; s = cap; }
         else if (s < vmin) {
           const fx = Math.sin(this.yaw[i]), fz = Math.cos(this.yaw[i]);
@@ -635,21 +669,27 @@ class Population {
         // Horizontal step. Never step into water too shallow for the species, or onto seabed rising
         // faster than the animal can climb: turn down the slope instead (smoothly) and hold position.
         let gP = this.gy[i];
-        if (gP !== gP) gP = this.ground(px, pz);
+        if (gP !== gP) gP = this.floor(px, pz);
         // (positions are stored as float32: test the terrain at exactly the stored point)
         let sdx = 0, sdz = 0;
         if (spaced) {   // and at once, not only through the smoothed steering: a sideways slide of up to 0.8 m/s off the other body, growing with the overlap (the heading is left alone)
           const ax = BIG_SEP[0], az = BIG_SEP[2], am = Math.sqrt(ax * ax + az * az), lim = Math.min(0.8, am * 1.5) * dt;
           if (am > 1e-6) { sdx = ax / am * lim; sdz = az / am * lim; }
         }
-        let nx = Math.fround(px + vx * dt + sdx), nz = Math.fround(pz + vz * dt + sdz), gN = this.ground(nx, nz);
+        // it swims where it points: the forward part of its velocity in full, the sideways part as slip, never backwards
+        let mx = vx, mz = vz;
+        if (!pod) {
+          const fx = Math.sin(this.yaw[i]), fz = Math.cos(this.yaw[i]), fw = Math.max(vx * fx + vz * fz, 0), sd = clamp((vx * fz - vz * fx) * slip, -0.5, 0.5);
+          mx = fx * fw + fz * sd; mz = fz * fw - fx * sd;
+        }
+        let nx = Math.fround(px + mx * dt + sdx), nz = Math.fround(pz + mz * dt + sdz), gN = this.floorNear(nx, nz, py);
         if (!hiding && this.blocked(gN, gP, sc, py, climb)) {   // (a fish ducking behind a head skims up its flank: the floor limit below keeps it off the rock)
-          const gx = this.ground(nx + 1, nz) - this.ground(nx - 1, nz), gz = this.ground(nx, nz + 1) - this.ground(nx, nz - 1);
+          const gx = this.floor(nx + 1, nz) - this.floor(nx - 1, nz), gz = this.floor(nx, nz + 1) - this.floor(nx, nz - 1);
           const gl = Math.hypot(gx, gz), b = lerpK(5, dt);
           if (gl > 1e-6) { vx += (-gx / gl * cruise - vx) * b; vz += (-gz / gl * cruise - vz) * b; }
           else { const c = Math.cos(2 * dt), sn = Math.sin(2 * dt), tx = vx * c - vz * sn; vz = vx * sn + vz * c; vx = tx; }
           fl[k] *= 0.5; fl[k + 2] *= 0.5;
-          nx = Math.fround(px + vx * dt); nz = Math.fround(pz + vz * dt); gN = this.ground(nx, nz);
+          nx = Math.fround(px + vx * dt); nz = Math.fround(pz + vz * dt); gN = this.floorNear(nx, nz, py);
           if (this.blocked(gN, gP, sc, py, climb)) { nx = px; nz = pz; gN = gP; }
         }
         const valid = this.bandAt(gN, sc), floor = this.floorAt(gN, sc);
@@ -681,7 +721,7 @@ class Population {
                 ny = b + (Lp.h - b) * Math.pow(Math.sin(Math.PI * u), 0.4); vyO = (ny - py) / dt; vy = 0;
                 const fx = Math.sin(this.yaw[i]), fz = Math.cos(this.yaw[i]);
                 vx = fx * Lp.speed; vz = fz * Lp.speed; s = Lp.speed;
-                nx = Math.fround(px + vx * dt); nz = Math.fround(pz + vz * dt); gN = this.ground(nx, nz);
+                nx = Math.fround(px + vx * dt); nz = Math.fround(pz + vz * dt); gN = this.floorNear(nx, nz, py);
                 if (gN > -0.3) { nx = px; nz = pz; gN = gP; }
               }
             } else if ((this.arcNext[i] -= dt) < 0 && py > -1.2 && fear < 0.5) { this.arcT[i] = 0; this.arcBase[i] = py; }
@@ -695,9 +735,10 @@ class Population {
           const ux = HP.x / d, uz = HP.z / d, e = d + 0.02; HULL.slides++; if (e > HULL.maxSlide) HULL.maxSlide = e;
           nx = Math.fround(nx + ux * e); nz = Math.fround(nz + uz * e); p[k] = nx; p[k + 2] = nz;
           const vn = (v[k] - HULL.vx) * ux + (v[k + 2] - HULL.vz) * uz; if (vn < 0) { v[k] -= ux * vn; v[k + 2] -= uz * vn; }
-          this.gy[i] = this.ground(nx, nz);
+          this.gy[i] = this.floorNear(nx, nz, ny);
         }
         if (B.leap && this.arcT[i] >= 0) this.amp[i] = this.arcT[i] < 0.2 ? 1.5 : 0.12;   // a few hard beats, then a glide
+        if (this.hunter && this.scale[i] > 0) addHunter(nx, ny, nz, mx, mz, 2.2 + sp.length * 2.4);
         const fx = nx - F.x, fz = nz - F.z, hx = nx - g.hx, hz = nz - g.hz;
         minD2 = Math.min(minD2, fx * fx + fz * fz); ext2 = Math.max(ext2, hx * hx + hz * hz);
       }
@@ -735,7 +776,7 @@ class Population {
       dyaw = wrap(Math.atan2(vx, vz) - this.yaw[i]);
       if (Math.abs(dyaw) > 2.6 && this.yr[i] * dyaw < 0) dyaw -= Math.sign(dyaw) * 6.2832;   // keep turning the same way
     }
-    const maxR = this.yawMax * (1 + 0.6 * fear);
+    const maxR = this.yawMax * (1 + (this.small ? 1.4 : 0.6) * fear);
     this.yr[i] += (clamp(dyaw * 6, -maxR, maxR) - this.yr[i]) * this.k12;
     this.yaw[i] = wrap(this.yaw[i] + this.yr[i] * dt);
     const rate = this.yr[i];
@@ -834,17 +875,15 @@ class Population {
 
   write() {
     if (!this.mesh) return;
-    const sw = this.swimAttr.array, bd = this.bendAttr.array;
+    const sw = this.swimAttr.array, bd = this.bendAttr.array, arr = this.mesh.instanceMatrix.array;
     if (this.far) return this.writeLod();
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
       const k = i * 3, here = !(this.gone[i] > 0);
-      _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
-      _q.setFromEuler(_e);
-      _m.compose(_p.set(this.p[k], this.p[k + 1], this.p[k + 2]), _q, _s.setScalar(here ? this.scale[i] : 0));
-      this.mesh.setMatrixAt(i, _m);
+      const x = this.p[k], y = this.p[k + 1], z = this.p[k + 2];
+      writePose(arr, i * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], here ? this.scale[i] : 0);
       sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i]; if (this.archAttr) this.archAttr.array[i] = this.arch[i];
-      if (here) { const x = _p.x, y = _p.y, z = _p.z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      if (here) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     }
     this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
     if (!this.mesh.visible) return;   // nobody present: not drawn, so nothing to upload (the arrays above stay current for avoid.js)
@@ -861,7 +900,7 @@ class Population {
   }
   // Small fish: present animals packed into the near mesh (within LOD_D of the focus) or the far mesh.
   writeLod() {
-    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, D2 = LOD_D * LOD_D;
+    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, na = near.instanceMatrix.array, fa = far.instanceMatrix.array, D2 = LOD_D * LOD_D;
     let a = 0, b = 0;
     if (!this.slot || this.slot.length < this.n) this.slot = new Int32Array(this.n);
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -870,12 +909,10 @@ class Population {
       const k = i * 3, x = this.p[k], y = this.p[k + 1], z = this.p[k + 2];
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
       const dx = x - this.fx, dy = y - this.fy, dz = z - this.fz, isNear = dx * dx + dy * dy + dz * dz < D2;
-      _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
-      _q.setFromEuler(_e);
-      _m.compose(_p.set(x, y, z), _q, _s.setScalar(this.scale[i]));
+      writePose(isNear ? na : fa, (isNear ? a : b) * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], this.scale[i]);
       this.slot[i] = isNear ? a : ~b;
-      if (isNear) { near.setMatrixAt(a, _m); sw[a * 2] = this.phase[i]; sw[a * 2 + 1] = this.amp[i]; nb[a] = this.bend[i]; a++; }
-      else { far.setMatrixAt(b, _m); fw[b * 2] = this.phase[i]; fw[b * 2 + 1] = this.amp[i]; fb[b] = this.bend[i]; b++; }
+      if (isNear) { sw[a * 2] = this.phase[i]; sw[a * 2 + 1] = this.amp[i]; nb[a] = this.bend[i]; a++; }
+      else { fw[b * 2] = this.phase[i]; fw[b * 2 + 1] = this.amp[i]; fb[b] = this.bend[i]; b++; }
     }
     const shown = near.visible;   // update() set it: anyone present
     near.count = a; far.count = b; far.visible = shown && b > 0; near.visible = shown && a > 0;   // no empty draw calls
@@ -922,7 +959,7 @@ const byDist = (a, b) => a.dist - b.dist;
  */
 export function createSeaLife(scene, world, opts = {}) {
   const t0 = performance.now();
-  const S = world.spawn ?? { x: 0, z: 0, heading: 0 };
+  const S = world.spawn ?? { x: 0, z: 0, heading: 0 }, GRID = floorGrid(world);
   const F = { x: S.x, y: 0, z: S.z, fx: Math.sin(S.heading ?? 0), fz: Math.cos(S.heading ?? 0), ang: S.heading ?? 0,
     speed: 0, moving: false, vx: 0, vz: 0, lx: S.x, lz: S.z, kinds: new Set() };
   // Zone kinds at the focus and on a ring where groups get placed: a species with none of them nearby sleeps
@@ -1214,6 +1251,7 @@ export function createSeaLife(scene, world, opts = {}) {
         } while (queue.length && (PLACE.fixed ? ++nb < 3 : performance.now() - tq < BUILD_MS));
         stats.maxFrameMs = Math.max(stats.maxFrameMs, performance.now() - tq);
       }
+      if (dt > 0) turnHunters(); GRID.tick();
       for (const p of pops) if (p.awake) p.update(dt, t, F);
     },
   };
