@@ -171,6 +171,7 @@ function outerCoast(I, G) {
     cF[i] = Math.max(fH, fP); cK[i] = mix(2.2, 1.9, h);
     cH[i] = mix(mix(C.high[0], C.high[1], 0.5 + 0.5 * N(a * 0.004 + cs * 3, 1.7)), mix(C.points[0], C.points[1], sm(-0.3, 0.6, N(a * 0.004 + k * 5, 5.5))), h);
   }
+  const FX = I.x - 500, FZ = I.z + 500;   // the small bays' noise is read from the island's own place, so the same bays go with it wherever its record puts it (500, -500: where it stood when they were drawn)
   function at(x, z, a, b, g, bits = bitsAt(x, z)) {
     g.f = 0; g.beach = 0; g.cove = 0; g.way = 0; g.off = false; g.w = 0;
     const e0 = g.cE;
@@ -182,7 +183,7 @@ function outerCoast(I, G) {
     let bay = 0;
     if (e0 < 640 && e0 > -50) {
       const m = g.side === tSide ? sm(1900, 2500, g.s) : sm(120, 480, g.s);
-      if (m > 0) { let q = N(x * 0.0026 + 3.1, z * 0.0026 - 1.4) + 0.08; if (e0 < 230 && q > -0.6) q += 0.42 * N(x * 0.0083, z * 0.0083 + 5.2) * sm(230, 120, e0); if (q > 0) bay = C.bays * q * m * (e0 > 260 ? sm(640, 260, e0) : e0 < 0 ? sm(-50, 0, e0) : 1); }
+      if (m > 0) { const X = x - FX, Z = z - FZ; let q = N(X * 0.0026 + 3.1, Z * 0.0026 - 1.4) + 0.08; if (e0 < 230 && q > -0.6) q += 0.42 * N(X * 0.0083, Z * 0.0083 + 5.2) * sm(230, 120, e0); if (q > 0) bay = C.bays * q * m * (e0 > 260 ? sm(640, 260, e0) : e0 < 0 ? sm(-50, 0, e0) : 1); }
     }
     if (!(bits & (COVY | SHEER))) { g.cE = e0 - bay; return; }
     g.w = e0 > 1000 ? sm(INLAND, 1000, e0) : 1;
@@ -930,12 +931,12 @@ export function* build(I, ctx) {
   // outcrops on the walls: big blocks of the rock kit, sunk into the slope, whose facets break up the far tiles' long triangles
   let outcrops = 0;
   for (let i = 0; i < 520 && outcrops < 300; i++) {
+    if ((i & 7) === 7 && pace.due()) { yield; pace.resume(); }   // (at the top of the loop: a place that is turned down has cost as much as one that is not)
     const side = rng() < 0.5 ? -1 : 1, s = mix(0, G.len + 300, rng()), T = G.tops(s, side), c = 35 + rng() * (T / G.kWall(s, side)) * 1.1, p = G.shore(s, side, c);
     if (inTown(p.x, p.z, 40)) continue;
     G.geo(p.x, p.z, g); if ((g.ice && g.cV < 30) || g.cE < 20) continue;
     const sz = 2.5 + Math.pow(rng(), 1.7) * 7, key = rng() < 0.2 ? 'graniteA' : rng() < 0.7 ? 'rockB' : 'slab';
     if (wallRock(sc, H, key, p.x, p.z, sz, Math.atan2(P.d.x, P.d.z) + (rng() - 0.5) * 0.8, tc.copy(cols[(rng() * 4) | 0]).multiplyScalar(0.85 + rng() * 0.2).clone()) != null) outcrops++;
-    if ((i & 15) === 15 && pace.due()) { yield; pace.resume(); }
   }
   yield 'outcrops';
   // the plateau's rock piles: split blocks and slabs on the tors (the record's places, a sequence of its own: nothing planted on the shore moves them)
@@ -955,20 +956,20 @@ export function* build(I, ctx) {
   // birch and pine on the lower slopes and the benches, thicker toward the milder mouth; tussock and fern higher up
   let trees = 0;
   for (let i = 0; i < 6000 && trees < 215; i++) {
+    if ((i & 31) === 31 && pace.due()) { yield; pace.resume(); }
     const side = rng() < 0.5 ? -1 : 1, s = mix(G.len - 400, -200, Math.sqrt(rng())), c = 6 + rng() * 300, p = G.shore(s, side, c), h = H(p.x, p.z);
     if (h == null || h < 2.5 || h > 260 || inTown(p.x, p.z, 8)) continue;
     if (S.slopeAt(H, p.x, p.z, 1.5) > 0.85) continue;
     const pine = rng() < 0.68 + 0.2 * sm(60, 200, h);   // (the birches are flora.js's)
     if (sc.addOn(H, pine ? 'pine' : 'windtree', p.x, p.z, { ry: rng() * TAU, s: (pine ? 0.8 : 0.65) + rng() * 0.4, c: tc.setRGB(0.85 + rng() * 0.2, 0.9 + rng() * 0.15, 0.85 + rng() * 0.15).clone() }) != null) { trees++; obstacles.push({ x: p.x, z: p.z, r: 0.5 }); }
-    if ((i & 31) === 31 && pace.due()) { yield; pace.resume(); }
   }
   let cover = 0;
   for (let i = 0; i < 2400 && cover < 170; i++) {
+    if ((i & 31) === 31 && pace.due()) { yield; pace.resume(); }
     const side = rng() < 0.5 ? -1 : 1, s = mix(0, G.len, rng()), c = 4 + rng() * 420, p = G.shore(s, side, c), h = H(p.x, p.z);
     if (h == null || h < 1.5 || h > 380 || inTown(p.x, p.z, 0)) continue;
     if (S.slopeAt(H, p.x, p.z, 1.5) > 0.9) continue;
     if (sc.addOn(H, rng() < 0.7 ? 'tussock' : 'fern', p.x, p.z, { ry: rng() * TAU, s: 0.7 + rng() * 0.6 }) != null) cover++;
-    if ((i & 31) === 31 && pace.due()) { yield; pace.resume(); }
   }
   yield 'slopes';
   // the Ice Wall and the seracs on the tongue

@@ -73,7 +73,7 @@ const CLUTTER = {
 };
 const CLUTTER_BOX = { bench: [0.8, 0.26], pots: [0.55, 0.36], kegs: [0.62, 0.32], butt: [0.32, 0.32] };
 
-const segD = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, t = L > 1e-9 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L)) : 0; return Math.hypot(x - a.x - dx * t, z - a.z - dz * t); };
+export const segD = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, t = L > 1e-9 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L)) : 0; return Math.hypot(x - a.x - dx * t, z - a.z - dz * t); };
 const boxD = (x, z, b) => { const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), dx = x - b.x, dz = z - b.z; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - b.hw), Math.max(0, Math.abs(dx * s + dz * c) - b.hd)); };
 
 /** Every line people walk: each place's own way off the street, and the worn paths (half a path's width further off). */

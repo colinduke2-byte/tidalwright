@@ -29,7 +29,7 @@
 //                        coldwater.js reads TOWN.fires: the hall's fire and the smokehouse door are warm-up places.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
-import { mulberry } from '../../islands/common.js';
+import { mulberry, N } from '../../islands/common.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
@@ -39,7 +39,7 @@ import { fjordPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
 import { createLights, LIGHT } from './lights.js';
-import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet } from './town-parts.js';
+import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
 
 export const TUNE = {
   walk: 1.2,        // m/s, a townsperson's walking pace (an old person: 0.8 of it)
@@ -775,6 +775,38 @@ export { floorOf };
 
 let LAST_H = null;   // { plan, H }: the ground the town was last built on (dressTown), for its lights
 /** The island build's hook (fjordland.js build): Ravenhithe into K (a shore.js beginIsland record). Yields through K.pace. */
+/** The rough grazing behind the town: from the last gardens and hay racks to the wall's foot, and out along the shelf past both ends of the street. */
+const GRAZE = { from: 116, to: 226, ends: 124, along: 268, tufts: 250, stones: 18 };
+const GRASS = [[S.C('#5f6a3c'), S.C('#b3a964')], [S.C('#6e7442'), S.C('#c6b978')], [S.C('#59683f'), S.C('#94985a')]];   // (foot and tip: the kit's tussock and two neighbours)
+/** Tussocks in drifts, thicker toward the wall, and stones that have rolled down off it lying near its foot; none on a worn path or in a wall. All in the
+ *  town's own mesh (no draw call), low, and nothing that stops a walker. */
+function* graze(b, plan, H, seed, tick) {
+  const rnd = mulberry(seed), g = GRAZE, col = new THREE.Color(), geo = new THREE.BufferGeometry(), segs = [], at = [];
+  const solid = [...plan.boxes.map((q) => ({ x: q.x, z: q.z, r: Math.hypot(q.hw, q.hd) + 0.8 })), ...plan.obstacles.map((o) => ({ x: o.x, z: o.z, r: o.r + 0.8 }))];
+  for (const p of plan.paths) for (let i = 1; i < p.pts.length; i++) segs.push([p.pts[i - 1], p.pts[i], p.w / 2 + 0.7]);
+  let tufts = 0, stones = 0;
+  for (let i = 0; i < 5000 && (tufts < g.tufts || stones < g.stones); i++) {
+    if ((i & 15) === 15) yield* tick();
+    const ds = (rnd() * 2 - 1) * g.along, c = Math.abs(ds) > g.ends ? 20 + rnd() * (g.to - 20) : g.from + rnd() * (g.to - g.from), { x, z } = plan.pt(ds, c), kind = rnd(), up = (c - g.from) / (g.to - g.from);
+    if (rnd() > Math.max(0, Math.min(1, (N(x * 0.028 + 4.1, z * 0.028 - 2.3) + 0.05) * 2.2)) * (0.4 + 0.6 * Math.max(0, up))) continue;
+    if (solid.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r) || segs.some(([p, q, w]) => segD(x, z, p, q) < w)) continue;
+    const y = H(x, z); if (y == null) continue;
+    if (up > 0.62 && kind < 0.35 && stones < g.stones) {
+      const r = 0.22 + rnd() * rnd() * 0.5; stones++; at.push({ x, z, stone: true });
+      b.add(S.unitIco, S.mat(x, y + r * 0.15, z, rnd() * 0.6, rnd() * 6.3, rnd() * 0.6, r * 1.25, r * 0.7, r), col.set('#7b7f84').multiplyScalar(0.8 + rnd() * 0.25).clone()); continue;
+    }
+    if (tufts >= g.tufts) continue;
+    tufts++; at.push({ x, z });
+    const [c0, c1] = GRASS[(rnd() * 3) | 0], h = 0.42 + rnd() * 0.42, v = [], n = 6, a0 = rnd() * 6.3;
+    for (let k = 0; k < n; k++) {   // blades that lean out all round from one foot, no two alike
+      const a = a0 + (k + rnd() * 0.7) * 6.283 / n, s = Math.sin(a), q = Math.cos(a), w = 0.075 + rnd() * 0.04, o = 0.04 + rnd() * 0.08, l = h * (0.7 + rnd() * 0.5), out = o + l * (0.35 + rnd() * 0.4);
+      v.push(x + s * o + q * w, y - 0.05, z + q * o - s * w, x + s * o - q * w, y - 0.05, z + q * o + s * w, x + s * out, y + l, z + q * out);
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.add(geo, null, (p, k) => (k === 2 ? c1 : c0), { double: true });
+  }
+  geo.dispose(); return at;
+}
+
 export function* dressTown(K, I) {
   const plan = townPlan(I); if (!plan) return null;
   const H = K.H, b = K.builder, pace = K.pace, rng = mulberry((I.seed || 1) * 271 + 5);
@@ -802,6 +834,7 @@ export function* dressTown(K, I) {
   for (const L of plan.lanterns) if (L.post) lanternPost(b, L.x, L.on === 'quay' ? plan.quay.y : H(L.x, L.z), L.z, L.yaw); else if (L.on === 'wall') lanternBody(b, L.x, floorOf(plan.hall, H) - 0.25 + L.h, L.z);
   yield* tick();
   yield* dressStreet(b, plan, H, rng, tick);   // the street's walls, drain and slabs, the green, the drying frame, the boats, what stands by the houses
+  K.anchors.graze = yield* graze(b, plan, H, (I.seed || 1) * 1471 + 19, tick);
   // the walk, the walls, the posts, the quay as a dock (docking.js shoreDockSpec reads the berth)
   const Q = plan.quay;
   K.walk.push(...plan.walk); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
