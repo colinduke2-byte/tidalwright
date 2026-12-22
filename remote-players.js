@@ -37,7 +37,9 @@
 //                so a friend's copy steps once a rung on any ladder. Missing: the old fixed three steps over the climb.
 //     ar  1      in the air (a jump or a fall) while m is 'walk'
 //     kn  0..1   just knocked overboard: spluttering, falling to 0
-//   (tk, tu, ar, kn are additions for the new animation clips: an old client ignores them, a new one treats them as 0.)
+//     ch  0..1   how cold they are (coldwater.js): hunched and shivering
+//     li  [h, p] lying down: the height of what they lie on above their feet (m), and how far they are propped up 0..1
+//   (tk, tu, ar, kn, ch, li are additions for the new animation clips: an old client ignores them, a new one treats them as 0.)
 //     fl  [fx, fz, ex, ey, ez]   spearfishing float out (spear.js: a big fish runs with the float line): the float's x and z
 //                (its height is the sea's, worked out here) and the line's other end, the spear in the fish. Sent only then.
 //     sf  [id, cm, id, cm, ...]  the stringer at the hip: up to 4 speared fish, species id and drawn length in cm (spear.js
@@ -152,6 +154,8 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
     if (as.transit === 'ladder' && typeof as.rungPh === 'number' && as.rungPh === as.rungPh) a.rp = r2(as.rungPh);
     if (!as.grounded && pl.m === 'walk' && !as.transit) a.ar = 1;
     if (as.knocked > 0.02) a.kn = r2(as.knocked);
+    if (as.chill > 0.02) a.ch = r2(as.chill);
+    if (as.lie != null && !as.transit) a.li = [r2(as.lie), r2(as.lieProp || 0)];
   }
   return pl;
 }
@@ -427,6 +431,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       B[o + C] = 0; B[o + RT] = 0; B[o + BX] = 0; B[o + BY] = 0; B[o + BZ] = 0; B[o + SN] = 0; B[o + SX] = 0; B[o + SY] = 0; B[o + SZ] = 1;
       B[o + SV] = 0; B[o + SR] = 0; B[o + RS] = 0; B[o + RF] = 0; B[o + GEAR] = 0; B[o + HL] = 0; B[o + TK] = 0; B[o + TU] = 0; B[o + AIR] = 0; B[o + KN] = 0;
     }
+    e.chill = a ? num(a.ch, 0, 1) : 0; e.lie = a && Array.isArray(a.li) ? num(a.li[0], -1, 3) : null; e.lieProp = e.lie != null ? num(a.li[1], 0, 1) : 0;   // (slow: the latest will do)
     B[o + HAS] = 1;
     e.head = (e.head + 1) % CAP; if (e.n < CAP) e.n++;
   }
@@ -576,7 +581,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     S.charge = tool === 1 ? c : 0; S.throwT = e.throwT / 0.3;
     S.rod = tool === 2 ? rs : 0; S.rodPower = c; S.rodT = rt; S.rodRun = rf; S.reel = rs === 6 || rs === 8 ? 9 : 0;
     S.toolDir = tool === 1 && e.hasDir && !kind && e.sp.state === 0 ? e.tdir : null;      // last frame's spear direction (see updateTools)
-    S.knocked = cur[KN];
+    S.knocked = cur[KN]; S.chill = e.chill || 0; S.lie = m === 0 && !kind && hs < 0.35 ? e.lie ?? null : null; S.lieProp = e.lieProp || 0;
     if (m === 1 && ocean) {   // a swimmer lies on the wave face: the slopes along and across the body, read off the local sea (nothing is sent for this)
       const x = cur[X], z = cur[Z], tt = SHARED.time.value, fx = Math.sin(cur[F]), fz = Math.cos(cur[F]);
       const sx = (ocean.heightAt(x + 0.7, z, tt) - ocean.heightAt(x - 0.7, z, tt)) / 1.4, sz = (ocean.heightAt(x, z + 0.7, tt) - ocean.heightAt(x, z - 0.7, tt)) / 1.4;

@@ -33,7 +33,8 @@
 // Authority. The host sails the boat and is the judge of seats: guests ask with net.request('seat', { seat }) and
 // net.request('leaveSeat'); first claim wins; a seat frees when its holder leaves the game or stops sending input.
 // Presence written here:   in: { seat, rudder, trim, seq, sel? }     guest at the helm or a sheet -> host (sel: helm's group)
-//                          cr: { s: seat, x, z, f, st? }             everyone aboard: seat and place on deck in BOAT space
+//                          cr: { s: seat, x, z, f, st?, b? }         everyone aboard: seat and place on deck in BOAT space
+//                              b: [x, y, z, f] while below in the cabin, where they stand there (x, z, f stay at the hatch for older games)
 //                          w.boat (host): { t, x, z, xr, zr, h, hq, spd, sheet, hoist, boom, heel, yr, rud, rf, an, kk,
 //                                           crew: { helm, sails, deck1..3, m1, m2, m3, head, look, rod },
 //                                           cv, sq, aw, as, sp?, cl? }  (peer ids are values, never keys)
@@ -98,6 +99,18 @@ const DZ = [-3.3, -2.6, -1.5, 0, 1.4, 2.5, 3.2, 3.7], DY = [0.67, 0.64, 0.61, 0.
 const DW = [0.752, 0.921, 1.072, 1.128, 0.959, 0.602, 0.282, 0.019];
 let DECK = null;   // a bigger hull's deck from shipyard.js ({ Z, Y, W, zmin, zmax, boxes }); null = the sloop above
 export function setDeck(d) { DECK = d || null; }
+/** The box around every place on this deck a friend's message may name (boat space): { x, z0, z1 }. Wide decks and the boarding
+ *  platform are in it, a damaged message is not. */
+const _box = { d: undefined, on: null, x: 2, z0: -3.4, z1: 14 };
+export function deckBox() {
+  const D = DECK; if (_box.d === D && _box.on === (D && D.swimOn)) return _box;
+  _box.d = D; _box.on = D && D.swimOn; _box.x = 2; _box.z0 = -3.4; _box.z1 = 14;
+  if (D) {
+    _box.x = Math.max(...D.W) + 0.3; _box.z0 = D.zmin - 0.8; _box.z1 = D.zmax + 0.8;
+    if (D.swim && D.swim.walk) for (const r of D.swim.walk) { _box.x = Math.max(_box.x, -r[0], r[1]); _box.z0 = Math.min(_box.z0, r[2]); }
+  }
+  return _box;
+}
 function deckOf(z, arr) {
   const Z = DECK ? DECK.Z : DZ;
   if (DECK) arr = arr === DY ? DECK.Y : DECK.W;
@@ -234,7 +247,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const W = w || {};
   const snap = { t: 0, x: 0, z: 0, xr: 0, zr: 0, h: 0, hq: 0, spd: 0, sheet: 0, hoist: 1, boom: 0, heel: 0, yr: 0, rud: 0, rf: 0, an: 0, kk: 0, crew: seats,
     cv: CREW_V, sq: 0, aw: 0, as: 0, sp: undefined, cl: undefined };
-  const inMsg = { seat: 'helm', rudder: 0, trim: 0, seq: 0, sel: undefined }, crMsg = { s: null, x: 0, z: 0, f: 0, st: undefined };
+  const inMsg = { seat: 'helm', rudder: 0, trim: 0, seq: 0, sel: undefined }, crMsg = { s: null, x: 0, z: 0, f: 0, st: undefined, b: undefined }, below = [0, 0, 0, 0];
   const pW = { w: W }, pIn = { in: inMsg }, pCr = { cr: crMsg }, pNoIn = { in: null }, pNoCr = { cr: null };   // reused patches: nothing allocated per frame
   let sentIn = false, sentCr = false;
   const ins = new Map();   // host: peer -> { seq, at } for input staleness
@@ -581,9 +594,9 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const root = e.rig.root, fresh = e.seat !== seat, o = e.o;
     if (e.rod) e.rod.visible = seat === 'rod';
     if (e.line && seat !== 'rod') e.line.visible = false;
-    o.speed = 0; o.yawRate = 0; o.pull = 0; o.rail = null; o.level = 0.5;
+    o.speed = 0; o.yawRate = 0; o.pull = 0; o.rail = null; o.level = 0.5; o.lie = null; o.chill = pl && pl.a ? num(pl.a.ch, 0, 1, 0) : 0;
     if (seat === 'haul' || seat === 'look' || seat === 'rod') {
-      const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);
+      const K = deckBox(), tx = num(c && c.x, -K.x, K.x, 0), tz = num(c && c.z, K.z0, K.z1, 0), tf = num(c && c.f, -7, 7, 0);
       if (fresh || root.parent !== deckGroup) {
         deckGroup.add(root); e.pull = 0; e.drv.release();
         if (seat === 'haul') e.hd = !!(c && c.st === 'head'); else if (seat === 'rod') rodFor(e).visible = true;
@@ -613,25 +626,29 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         o.tillerSide = e.side; o.tillerLean = tillerLean(model);
       }
     } else {
-      const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);   // (the bigger decks reach 12 m forward)
-      if (fresh || root.parent !== deckGroup) { deckGroup.add(root); e.x = tx; e.z = tz; e.f = tf; e.sp = 0; e.yr = 0; e.drv.release(); }
+      const K = deckBox(), b = c && Array.isArray(c.b) ? c.b : null;   // b: they are below in the cabin
+      const tx = num(b ? b[0] : c && c.x, -K.x, K.x, 0), tz = num(b ? b[2] : c && c.z, K.z0, K.z1, 0), tf = num(b ? b[3] : c && c.f, -7, 7, 0), ty = b ? num(b[1], -6, 6, 0) : 0;
+      if (!!b !== !!e.below) { e.below = !!b; e.x = tx; e.z = tz; e.f = tf; e.y = ty; e.rest = e.sit = 0; }
+      if (fresh || root.parent !== deckGroup) { deckGroup.add(root); e.x = tx; e.z = tz; e.f = tf; e.y = ty; e.sp = 0; e.yr = 0; e.drv.release(); }
       const k = Math.min(1, dt * 12), ox = e.x, oz = e.z, of = e.f;
-      e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.f += wrapPi(tf - e.f) * k;
+      e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.f += wrapPi(tf - e.f) * k; e.y += (ty - e.y) * k;
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       e.sp += (sp - e.sp) * Math.min(1, dt * 10);
       e.yr += ((dt > 0 ? wrapPi(e.f - of) / dt : 0) - e.yr) * Math.min(1, dt * 8);
-      root.position.set(e.x, deckY(e.z, e.x), e.z); root.rotation.set(0, e.f, 0);
+      root.position.set(e.x, b ? e.y : deckY(e.z, e.x), e.z); root.rotation.set(0, e.f, 0);
       o.kind = 'stand'; o.speed = e.sp < 0.05 ? 0 : e.sp; o.yawRate = e.yr;
-      const B = seatAt(DECK, e.x, e.z); o.seat = 0;   // a friend standing still at a seat sits on it, as crewMove does for you
+      const li = pl && pl.a && Array.isArray(pl.a.li) ? pl.a.li : null; if (li) { o.lie = num(li[0], -1, 3, 0); o.lieProp = num(li[1], 0, 1, 0); o.level = 0; }   // on the netting, or in a bunk
+      const B = b || li ? null : seatAt(DECK, e.x, e.z); o.seat = 0;   // a friend standing still at a seat sits on it, as crewMove does for you
       if (B) {
         e.rest = Math.hypot(tx - e.x, tz - e.z) < 0.02 && !(pl && pl.a && pl.a.rs > 0) ? (e.rest || 0) + dt : 0;
         e.sit = clamp((e.sit || 0) + (e.rest > B.wait + 0.1 ? dt * 1.7 : -dt * 3.2), 0, 1);
         if (e.sit > 0) { const q = e.sit * e.sit * (3 - 2 * e.sit); seatSpot(DECK, B, e.x, e.z, _seat); root.position.x += (_seat.x - e.x) * q; root.position.z += (_seat.z - e.z) * q; root.position.y += (_seat.y - root.position.y) * q; if (e.sit > 0.35) o.seat = _seat.seat; }
       } else e.rest = e.sit = 0;
     }
-    if (o.kind === 'stand' || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);
+    if ((o.kind === 'stand' && !e.below && o.lie == null) || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);
     e.drv.update(dt, clock, o);
-    e.seat = seat; root.visible = true;
+    if (seat !== 'deck') e.below = false;
+    e.seat = seat; root.visible = !e.below || !!player.indoors;   // (someone below is seen by whoever is below too)
   }
   function syncVisuals(dt) {
     if (mode === 'solo' || !cap) return;
@@ -1054,6 +1071,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         crMsg.s = 'deck'; crMsg.st = s; crMsg.x = r2(standing ? my.lx : S.x); crMsg.z = r2(standing ? my.lz : S.z);
         crMsg.f = r2(standing ? wrapPi(player.facing - boat.heading) : S.f);
       }
+      crMsg.b = undefined;
+      if (player.indoors && deckGroup) { deckGroup.updateWorldMatrix(true, false); deckGroup.worldToLocal(_tip.copy(player.position)); below[0] = r2(_tip.x); below[1] = r2(_tip.y); below[2] = r2(_tip.z); below[3] = r2(wrapPi(player.facing - boat.heading)); crMsg.b = below; }
       net.setPresence(pCr); sentCr = true;
     } else if (sentCr) { net.setPresence(pNoCr); sentCr = false; }
 
