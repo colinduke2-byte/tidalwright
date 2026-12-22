@@ -373,6 +373,8 @@ const o = cu.uCloudOff.value;
         if (r > wetMem) wetMem += (r - wetMem) * Math.min(1, dt / 5); else wetMem = Math.max(0, wetMem - dt / 240);
         const d0 = state?.g?.day ?? 0, k = sstep(20, 24, ((hour % 24) + 24) % 24), air = lerp(airMass(d0), airMass(d0 + 1), k);
         const dens = clamp(P.hazeK * air * (1 + 0.7 * r) * (1 + 1.2 * f) * (1 - 0.3 * wetMem * (1 - r)) * (1 + 0.12 * wx.cloud), 0.5, 3.2);
+        // A rainbow: the sun out again behind you (under 42 degrees), and the rain that has just gone over still in the air ahead; it goes in a few minutes.
+        const sy = SHARED.sunDir.value.y; cu.uBow.value = 0.95 * sstep(0.3, 0.75, wetMem) * (1 - sstep(0.12, 0.5, r)) * (1 - sstep(0.35, 0.8, wx.cloud)) * (1 - f) * (1 - sstep(0.52, 0.66, sy)) * (1 - sstep(0.05, 0.4, night));
         HAZE.p.value.set(dens, lerp(150, 70, f) * (1 + 0.4 * r), lerp(0.88 - 0.09 * Math.min(1, 2.5 * P.lamp), 0.985, Math.max(f, 0.7 * r)), 0); }
 
       // Water.

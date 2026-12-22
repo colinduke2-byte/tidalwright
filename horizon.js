@@ -258,7 +258,7 @@ export function createSkyDome(scene, shared = {}) {
 function createClouds(scene, geo, sky, shared = null) {
   const u = {
     ...(shared || cloudUniforms()),
-    uHzCol: sky.uHzCol, uGlowCol: sky.uGlowCol, uSkySun: sky.uSkySun, uGlowK: sky.uGlowK,
+    uHzCol: sky.uHzCol, uGlowCol: sky.uGlowCol, uSkySun: sky.uSkySun, uGlowK: sky.uGlowK, uBow: { value: 0 },   // the rainbow, 0..1 (sky.js)
   };
   u.uCloudTex.value = cloudTexture();
   const mat = new THREE.ShaderMaterial({
@@ -267,12 +267,20 @@ function createClouds(scene, geo, sky, shared = null) {
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */`varying vec3 vDir;
       void main() { vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }`,
-    fragmentShader: /* glsl */`uniform float uGlowK; uniform vec3 uHzCol, uGlowCol, uSkySun; varying vec3 vDir;
+    fragmentShader: /* glsl */`uniform float uGlowK; uniform vec3 uHzCol, uGlowCol, uSkySun; uniform float uBow; varying vec3 vDir;
       ${CLOUD_GLSL}
       void main() {
         vec3 d = normalize(vDir);
-        if (d.y < 0.0 || uCloudK < 0.004) discard;
+        if (d.y < 0.0 || (uCloudK < 0.004 && uBow < 0.004)) discard;
         vec4 c = twClouds(d, max(length(dFdx(d)), length(dFdy(d))));
+        if (uBow > 0.004) {   // the rainbow: 42 degrees round the point opposite the sun, red outside; a faint second one at 51, turned about
+          float g = degrees(acos(clamp(-dot(d, uSkySun), -1.0, 1.0))), u = (g - 39.6) / 3.0, w = (54.0 - g) / 4.2, s = u > -0.3 && u < 1.3 ? u : w;
+          float b = (s == u ? 1.0 : 0.28) * smoothstep(-0.12, 0.22, s) * (1.0 - smoothstep(0.84, 1.12, s)) * uBow * smoothstep(0.0, 0.05, d.y);
+          if (b > 0.002) {
+            vec3 h = clamp(vec3(smoothstep(0.40, 0.72, s) + 0.35 * (1.0 - smoothstep(0.0, 0.18, s)), smoothstep(0.16, 0.44, s) * (1.0 - smoothstep(0.66, 0.96, s)), 1.0 - smoothstep(0.24, 0.52, s)), 0.0, 1.0);
+            h = mix(vec3(0.80), h, 0.80); b *= 0.44; c.rgb = mix(c.rgb, h, b / max(b + c.a * (1.0 - b), 1e-4)); c.a = b + c.a * (1.0 - b);
+          } else if (g < 40.0) c = vec4(mix(c.rgb, vec3(1.0), 0.05 * uBow), c.a);   // and it is a little brighter inside it
+        }
         if (c.a < 0.003) discard;
         gl_FragColor = c;
         #include <colorspace_fragment>
