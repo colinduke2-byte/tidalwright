@@ -733,7 +733,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
   function tableNote(tier, look) {
     const S = cabinSpec(tier); if (!S || S.sit || !(look.table | 0) || !(look.chart | 0)) return '';
     const f = forwardPlan(S, { zr: S.zf, zFoot: S.za + 0.5 + S.ladder + 0.2 }, look);
-    return f.table ? '' : 'There is no room for it with the chart table: it is left out while the chart table is there.';
+    return f.table || (S.fwd && (S.fwd.door || 'door') === 'door') ? '' : 'There is no room for it with the chart table: it is left out while the chart table is there.';
   }
   function setOwn(k, i, ctx) {
     const Lk = OWN[k], tier = myTier();
@@ -876,6 +876,12 @@ export function forwardPlan(S, dims, look) {
     }
     return out;
   }
+  if (dims.door && dims.door.kind === 'door') {   // you walk on through a door in the forward bulkhead (cabins.js walkForward): the desk stands beside it to starboard, the table by the berth, half of it over the edge
+    const x1 = dims.door.x0 - 0.03, x0 = Math.max(x1 - N.chartW, -(S.xs - 0.04)), zt = dims.zFoot + 0.42;
+    if (look.chart | 0) out.chart = { z0: zf - 0.01 - N.chartD, z1: zf - 0.01, x0, x1 };
+    if (look.table | 0) out.table = { z0: zt - 0.21, z1: zt + 0.21, x0: S.xs - 0.24, x1: S.xs + 0.16 };
+    return out;
+  }
   let front = zf;
   if (look.chart | 0) { out.chart = { z0: zf - 0.01 - N.chartD, z1: zf - 0.01 }; front = out.chart.z0; }
   if (look.table | 0) { const z1 = out.chart ? out.chart.z0 - 0.08 : zf - 0.05; out.table = { z0: z1 - N.tableD, z1 }; }
@@ -885,8 +891,9 @@ export function forwardPlan(S, dims, look) {
   out.walkZ1 = wz;
   return out;
 }
-function planCabin(plan, c, L, built) {
-  const S = c.S, zFoot = plan.walk.z0, f = forwardPlan(S, { zr: plan.zr, zFoot }, L);
+export function planCabin(plan, c, L, built) {
+  const S = c.S, zFoot = plan.walk.z0, f = forwardPlan(S, { zr: plan.zr, zFoot, door: plan.door }, L), low = S.sit && S.roam && !S.house;
+  for (const q of [f.table, f.chart]) if (q && q.x0 != null) plan.blocks.push({ x0: q.x0 - 0.15, x1: q.x1 + 0.15, z0: q.z0 - 0.15, z1: q.z1 + 0.15 });
   if (!S.sit && f.walkZ1 < plan.walk.z1) {
     plan.walk.z1 = Math.max(zFoot, f.walkZ1);
     for (const sp of plan.spots) {   // what lay ahead of the new end of the walk stays in reach from it
@@ -894,6 +901,8 @@ function planCabin(plan, c, L, built) {
       else if (sp.z > plan.walk.z1 + 0.6 * sp.r) sp.z = plan.walk.z1 + 0.3 * sp.r;
     }
   }
+  const zs = plan.walk.zones;   // (a bulkhead with only a hatch in it, the smack's: the furniture still stands across the way)
+  if (zs && (f.table || f.chart) && (f.table || f.chart).x0 == null && !low && !S.sit) { zs.length = 1; zs[0].z1 = plan.walk.z1; }
   const jr = S.sit ? null : plan.spots.find((sp) => sp.id === 'journal');
   if (jr && plan.walk.z1 - 0.05 < jr.z) jr.z = Math.max(zFoot, plan.walk.z1 - 0.05);   // the shortened walk still reaches the journal, not just the end of its reach
   if (built && built.shelf && built.trophies && !S.sit) {
@@ -915,17 +924,22 @@ function buildCabin(c, L, T) {
   const box = (w, h, d, col, x, y, z, code = codes.PANEL, rx = 0, ry = 0, rz = 0) => B.geo(new THREE.BoxGeometry(w, h, d), col, B.at(x, y, z, rx, ry, rz), code);
   const cyl = (r0, r1, h, col, x, y, z, code = codes.PANEL, seg = 10) => B.geo(new THREE.CylinderGeometry(r1, r0, h, seg), col, B.at(x, y, z), code);
   const wood = '#8a5a34', woodDark = COL.woodDark || '#5b3a22', brass = COL.brass || '#d0a548';
-  const zFoot = za + 0.5 + S.ladder + 0.2, f = forwardPlan(S, { zr, zFoot }, L);
+  const zFoot = za + 0.5 + S.ladder + 0.2, f = forwardPlan(S, { zr, zFoot, door: c.door }, L);
   // ── the saloon table ──
   if (f.table) {
     B.tag('own-table'); const { z0, z1 } = f.table, zc = (z0 + z1) / 2, d = z1 - z0; let lampAt = [0.08, zc + 0.04];
-    if (S.roam) {   // (the catamaran's saloon has a dinette, and you walk where a table down the middle would stand: hers is a bedside table at the foot of the bunk, by the door)
+    if (S.house) {   // (the catamaran's saloon has a dinette, and you walk where a table down the middle would stand: hers is a bedside table at the foot of the bunk, by the door)
       const x0 = 0.4, x1 = 0.76, a = za + 0.05, b = za + 0.38, top = sole + 0.52, xc = (x0 + x1) / 2, zt = (a + b) / 2;
       box(x1 - x0, 0.024, b - a, wood, xc, top - 0.012, zt);
       for (const x of [x0 + 0.007, x1 - 0.007]) box(0.014, 0.024, b - a, woodDark, x, top + 0.012, zt);
       box(0.014, 0.024, x1 - x0, woodDark, xc, top + 0.012, b - 0.007, codes.PANEL, 0, Math.PI / 2);
       for (const x of [x0 + 0.02, x1 - 0.02]) for (const z of [a + 0.02, b - 0.02]) box(0.026, top - 0.024 - sole, 0.026, woodDark, x, (sole + top - 0.024) / 2, z);
       out.table = { x0, x1, y0: sole, y1: top + 0.03, z0: a, z1: b }; lampAt = [xc, zt];
+    } else if (S.sit && S.roam) {   // a low cabin you walk through: a flap hinged on her side over the port berth
+      const top = S.seat + 0.24, xo = Math.min(xh(z0, top), xh(z1, top)) - 0.03, xi = Math.max(S.xs + 0.02, xo - 0.42), xc = (xo + xi) / 2;
+      box(xo - xi, 0.022, d, wood, xc, top - 0.011, zc); box(0.014, 0.03, d, woodDark, xi + 0.007, top + 0.004, zc);
+      for (const sz of [1, -1]) B.rod(V3(xi + 0.05, top - 0.02, zc + sz * (d / 2 - 0.04)), V3(xo - 0.02, S.seat + 0.09, zc + sz * (d / 2 - 0.04)), 0.01, 0.01, brass, 5);
+      out.table = { x0: xi, x1: xo, y0: S.seat, y1: top + 0.03, z0, z1 }; lampAt = [xc, zc];
     } else if (S.sit) {
       const top = S.seat + N.sitTableUp, wmax = Math.min(N.sitTableW, 2 * (S.xs - 0.04), 2 * Math.min(xh(z0, top), xh(z1, top)) - 0.12), w2 = wmax / 2;
       box(wmax, 0.024, d, wood, 0, top - 0.012, zc);
@@ -933,6 +947,13 @@ function buildCabin(c, L, T) {
       cyl(0.035, 0.035, top - 0.024 - sole, woodDark, 0, (sole + top - 0.024) / 2, zc);
       box(0.24, 0.02, 0.2, woodDark, 0, sole + 0.01, zc);
       out.table = { x0: -w2, x1: w2, y0: sole, y1: top + 0.03, z0, z1 };
+    } else if (f.table.x0 != null) {   // by the berth: a leg in the way of your knees and no more, the leaf hanging on the aisle side
+      const { x0, x1 } = f.table, top = sole + N.tableTop, xc = (x0 + x1) / 2;
+      box(x1 - x0, 0.028, d, wood, xc, top - 0.014, zc);
+      box(0.012, N.tableLeaf, d - 0.02, wood, x0 - 0.008, top - 0.03 - N.tableLeaf / 2, zc);
+      for (const x of [x0 + 0.01, x1 - 0.01]) box(0.014, 0.024, d - 0.03, woodDark, x, top + 0.012, zc);
+      for (const sz of [1, -1]) { box(x1 - x0 - 0.03, 0.024, 0.014, woodDark, xc, top + 0.012, zc + sz * (d / 2 - 0.01)); B.rod(V3(x0 + 0.05, sole, zc + sz * (d / 2 - 0.05)), V3(x0 + 0.05, top - 0.028, zc + sz * (d / 2 - 0.05)), 0.02, 0.018, woodDark, 6); }
+      out.table = { x0: x0 - 0.02, x1, y0: sole, y1: top + 0.03, z0, z1 }; lampAt = [xc + 0.03, zc];
     } else {
       const top = sole + N.tableTop, w2 = Math.min(N.tableW / 2, S.xs - 0.1), leaf = N.tableLeaf;
       box(2 * w2, 0.028, d, wood, 0, top - 0.014, zc);
@@ -943,7 +964,7 @@ function buildCabin(c, L, T) {
       out.table = { x0: -w2 - 0.02, x1: w2 + 0.02, y0: sole, y1: top + 0.03, z0, z1 };
     }
     if ((L.table | 0) === 2) {   // an oil lamp on it
-      B.tag('own-tablelamp'); const y = out.table.y1 - (S.roam ? 0.03 : 0.006), [x, z] = lampAt;
+      B.tag('own-tablelamp'); const y = out.table.y1 - (S.house ? 0.03 : 0.006), [x, z] = lampAt;
       cyl(0.045, 0.04, 0.05, brass, x, y + 0.025, z, codes.METAL, 12); cyl(0.012, 0.012, 0.02, brass, x, y + 0.06, z, codes.METAL);
       B.geo(new THREE.CylinderGeometry(0.022, 0.03, 0.09, 12, 1, true), COL.glowLamp || '#ffe0a0', B.at(x, y + 0.11, z), codes.GLOW);
       out.table.y1 = y + 0.16;
@@ -954,23 +975,23 @@ function buildCabin(c, L, T) {
   // ── the chart table (standing cabins): a desk with a sloped lid against the forward bulkhead, a chart on it ──
   if (f.chart) {
     B.tag('own-charttable'); const { z0, z1 } = f.chart, zc = (z0 + z1) / 2, d = z1 - z0;
-    const top = Math.min(sole + N.chartTop, yd(z1) - 0.3), w2 = Math.min(N.chartW / 2, S.xs - 0.08, xh(z1, top) - 0.06, xh(z1, sole + 0.05) - 0.04);
-    box(2 * w2, top - sole - 0.04, d - 0.02, wood, 0, (sole + top - 0.04) / 2, zc + 0.01);
-    for (let k = 0; k < 2; k++) box(2 * w2 - 0.08, 0.1, 0.012, woodDark, 0, top - 0.12 - k * 0.14, z0 + 0.009);   // drawers
-    for (let k = 0; k < 2; k++) B.geo(new THREE.SphereGeometry(0.012, 6, 4), brass, B.at(0, top - 0.12 - k * 0.14, z0 + 0.002), codes.METAL);
+    const top = Math.min(sole + N.chartTop, yd(z1) - 0.3), ch = f.chart, w2 = ch.x0 != null ? (ch.x1 - Math.max(ch.x0, 0.04 - xh(z1, sole + 0.05))) / 2 : Math.min(N.chartW / 2, S.xs - 0.08, xh(z1, top) - 0.06, xh(z1, sole + 0.05) - 0.04), cx = ch.x0 != null ? ch.x1 - w2 : 0;
+    box(2 * w2, top - sole - 0.04, d - 0.02, wood, cx, (sole + top - 0.04) / 2, zc + 0.01);
+    for (let k = 0; k < 2; k++) box(2 * w2 - 0.08, 0.1, 0.012, woodDark, cx, top - 0.12 - k * 0.14, z0 + 0.009);   // drawers
+    for (let k = 0; k < 2; k++) B.geo(new THREE.SphereGeometry(0.012, 6, 4), brass, B.at(cx, top - 0.12 - k * 0.14, z0 + 0.002), codes.METAL);
     const lid = 0.1, lidL = d / Math.cos(lid);
-    box(2 * w2 + 0.02, 0.025, lidL, wood, 0, top - 0.02 + Math.sin(lid) * d / 2 - 0.02, zc, codes.PANEL, -lid);
-    box(2 * w2 + 0.02, 0.03, 0.016, woodDark, 0, top - 0.03 + 0.012, z0 + 0.004);   // the fiddle at its foot
+    box(2 * w2 + 0.02, 0.025, lidL, wood, cx, top - 0.02 + Math.sin(lid) * d / 2 - 0.02, zc, codes.PANEL, -lid);
+    box(2 * w2 + 0.02, 0.03, 0.016, woodDark, cx, top - 0.03 + 0.012, z0 + 0.004);   // the fiddle at its foot
     // a chart on the lid, a pair of dividers and a pencil
     const ly = (z) => top - 0.02 + Math.sin(lid) * (z - z0) - 0.02 + 0.014;
-    box(2 * w2 - 0.12, 0.003, d - 0.1, '#e9dfc2', 0, ly(zc) + 0.002, zc, codes.CLOTH, -lid);
-    box(2 * w2 - 0.24, 0.003, 0.012, '#7fa6b8', 0, ly(zc - 0.06) + 0.004, zc - 0.06, codes.CLOTH, -lid);
-    B.rod(V3(-0.12, ly(zc + 0.02) + 0.006, zc + 0.02), V3(-0.02, ly(zc + 0.08) + 0.006, zc + 0.08), 0.004, 0.004, brass, 4);
-    B.rod(V3(-0.12, ly(zc + 0.02) + 0.006, zc + 0.02), V3(-0.05, ly(zc - 0.04) + 0.006, zc - 0.04), 0.004, 0.004, brass, 4);
-    B.rod(V3(0.1, ly(zc) + 0.008, zc), V3(0.2, ly(zc + 0.03) + 0.008, zc + 0.03), 0.004, 0.004, '#d8b34a', 5);
-    out.chart = { x0: -w2 - 0.01, x1: w2 + 0.01, y0: sole, y1: ly(z1) + 0.02, z0, z1 };
+    box(2 * w2 - 0.12, 0.003, d - 0.1, '#e9dfc2', cx, ly(zc) + 0.002, zc, codes.CLOTH, -lid);
+    box(2 * w2 - 0.24, 0.003, 0.012, '#7fa6b8', cx, ly(zc - 0.06) + 0.004, zc - 0.06, codes.CLOTH, -lid);
+    B.rod(V3(cx + w2 * -0.12 / 0.3, ly(zc + 0.02) + 0.006, zc + 0.02), V3(cx + w2 * -0.02 / 0.3, ly(zc + 0.08) + 0.006, zc + 0.08), 0.004, 0.004, brass, 4);
+    B.rod(V3(cx + w2 * -0.12 / 0.3, ly(zc + 0.02) + 0.006, zc + 0.02), V3(cx + w2 * -0.05 / 0.3, ly(zc - 0.04) + 0.006, zc - 0.04), 0.004, 0.004, brass, 4);
+    B.rod(V3(cx + w2 * 0.1 / 0.3, ly(zc) + 0.008, zc), V3(cx + w2 * 0.2 / 0.3, ly(zc + 0.03) + 0.008, zc + 0.03), 0.004, 0.004, '#d8b34a', 5);
+    out.chart = { x0: cx - w2 - 0.01, x1: cx + w2 + 0.01, y0: sole, y1: ly(z1) + 0.02, z0, z1 };
     if ((L.chart | 0) === 2) {   // a chart lamp on a gooseneck from the bulkhead, its shade low over the chart
-      B.tag('own-chartlamp'); const x = w2 - 0.12, yb = Math.min(top + 0.36, yd(z1) - 0.08, (chartZ === zf ? chartY(0.36) - 0.18 - 0.04 : 9)), zb = z1 - 0.004;
+      B.tag('own-chartlamp'); const x = cx + w2 - 0.12, yb = Math.min(top + 0.36, yd(z1) - 0.08, (chartZ === zf ? chartY(0.36) - 0.18 - 0.04 : 9)), zb = z1 - 0.004;
       box(0.05, 0.05, 0.012, brass, x, yb, zb - 0.006, codes.METAL);
       const p1 = V3(x, yb, zb - 0.012), p2 = V3(x, yb + 0.02, zb - 0.12), p3 = V3(x - 0.02, yb - 0.04, zb - 0.2);
       B.rod(p1, p2, 0.007, 0.007, brass, 5, true); B.rod(p2, p3, 0.007, 0.007, brass, 5, true);
