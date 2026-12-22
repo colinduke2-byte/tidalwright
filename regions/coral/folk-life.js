@@ -275,7 +275,7 @@ export function pose(V, dt, t, yaw0, ground) {
 /** Who and what the townsfolk may notice: the player on foot, their boat, a big catch just landed. */
 export function watchFor(ctx) {
   const { player = null, boat = null, state = null } = ctx, who = { px: 0, pz: 0, foot: false, boat: false, bx: 0, bz: 0, bv: 0, catchAt: -1e9 };
-  let now = 0; const off = state && state.on ? state.on('catch', (item) => { if (item && +item.kg >= NOTICE.catchKg) who.catchAt = now; }) : null;
+  let now = 0; const off = state && state.on ? state.on('catch', (item) => { if (item && +(item.weight ?? item.kg) >= NOTICE.catchKg) who.catchAt = now; }) : null;
   return { who, dispose: () => { if (typeof off === 'function') off(); },
     read(t) { now = t; if (player) { who.px = player.position.x; who.pz = player.position.z; who.foot = !player.mode || player.mode === 'walk'; } const b = boat && boat.position; who.boat = !!b; if (b) { who.bx = b.x; who.bz = b.z; who.bv = Math.abs(+boat.speed || 0); } return who; } };
 }

@@ -37,9 +37,9 @@ const RW = CORAL.atlas.islands.find((I) => I.kind === 'ringatoll'), planC = V.vi
 const FJ = NORTH.atlas.islands.find((I) => I.kind === 'fjordland'), H0 = LF.shape(FJ).height, HN = (x, z) => H0(x, z) ?? NORTH.seabed(x, z), planN = T.ravenhithe();
 const G = planC.grounds;
 const towns = [
-  { name: 'Brightwater', M: V, PE: PC, plan: planC, pkg: CORAL, days: () => { delete planC.days; return V.villageDays(planC); }, roof: (q) => q.place === 'meeting' || q.place === 'shed',
+  { name: 'Brightwater', M: V, PE: PC, plan: planC, pkg: CORAL, days: () => { delete planC.days; return V.villageDays(planC); }, roof: (q) => q.place === 'meeting' || q.place === 'shed' || q.place === 'stall',
     solid: { obstacles: [...planC.obstacles, ...planC.stallBuild.obstacles, ...G.obstacles], boxes: [...planC.boxes, ...planC.stallBuild.boxes, ...G.boxes] } },
-  { name: 'Ravenhithe', M: T, PE: PN, plan: planN, pkg: NORTH, days: () => { T.townDays(planN, HN); planN.days.H = null; return T.townDays(planN, HN); }, roof: (q) => q.place === 'hall',
+  { name: 'Ravenhithe', M: T, PE: PN, plan: planN, pkg: NORTH, days: () => { T.townDays(planN, HN); planN.days.H = null; return T.townDays(planN, HN); }, roof: (q) => q.place === 'hall' || q.place === 'stall',
     solid: { obstacles: [...planN.obstacles, ...planN.stallObstacles], boxes: [...planN.boxes, ...planN.stallBoxes] } },
 ];
 /** What a person standing or walking at (x, z) is in: a wall, a post. Their own radius is 0.2 m (they are drawn 0.4 m broad). */
@@ -92,7 +92,7 @@ for (const t of towns) {
   ok(`${name}: under the roof they stand apart (${f2(close)} m)`, close > 0.65, closeWho);
   ok(`${name}: they are all back at their ordinary day ${Math.round(backAt)} s after it has eased`, !outs.length && backAt > 40 && backAt < 600);
 
-  { D.reset(); const a = S0 + 500, sg = storm(a, a + 400), i = PE.findIndex((P) => P.id === (name === 'Ravenhithe' ? 'brenna' : 'akesin')); for (let q = a - 60; q < a + 300; q += 5) D.sense(q, sg); const w = D.at(i, 16, a + 300, {}); ok(`${name}: the stall keeper waits where she can still be asked to trade (${w.place})`, !w.inside && t.roof(w)); }
+  { D.reset(); const a = S0 + 500, sg = storm(a, a + 400), i = PE.findIndex((P) => P.id === (name === 'Ravenhithe' ? 'brenna' : 'akesin')); for (let q = a - 60; q < a + 300; q += 5) D.sense(q, sg); const w = D.at(i, 16, a + 300, {}); ok(`${name}: the stall keeper waits where she can still be asked to trade (${w.place})`, !w.inside && w.place === 'stall' && Math.hypot(w.x - t.plan.stall.x, w.z - t.plan.stall.z) < 5); }
 
   // ---- 4. two players
   const E = t.days();
@@ -139,5 +139,6 @@ for (const t of towns) {
     const up = []; for (let v = 7; v > -4; v -= 0.1) up.push(at(0, v)); const rise = Math.max(...up.slice(1).map((y, i) => y - up[i])), D8 = t.days(), sit = PE.map((P, i) => D8.at(i, 20.3, null, {})).filter((w) => w.seat).map((w) => { const c = Math.cos(Hl.ry), q = Math.sin(Hl.ry), dx = w.x - Hl.x, dz = w.z - Hl.z; return w.seat.top - at(c * dx - q * dz, q * dx + c * dz); });
     ok(`the hall has a floor (${f2(at(3, 0) - HN(Hl.x, Hl.z))} m over the ground), every step up to it at most 0.45 m (${f2(rise)}), its bench ${f2(sit[0])} m over it`, at(3, 0) - HN(Hl.x, Hl.z) > 0.2 && rise <= 0.45 && sit.every((v) => v > 0.4 && v < 0.6)); }
 }
+{ let fn = null; const W = FL.watchFor({ state: { on: (n, f) => { if (n === 'catch') fn = f; } } }); W.read(50); fn({ weight: 2 }); const small = W.who.catchAt; fn({ weight: 30 }); ok('a big catch is noticed by its weight, as state.js records it, a small one is not', small < 0 && W.who.catchAt === 50); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

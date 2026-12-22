@@ -866,7 +866,7 @@ export function villageDays(plan) {
     }
     const q = spotOf(plan, P, id === `home:${P.home}` ? 'home' : id, i); return { x: q.x, z: q.z, face: q.pl.face };
   }
-  const shelters = (P) => [...(P.id === 'akesin' ? [] : [['home', 'inside', 1]]), ['meeting', 'listen', LIFE.bench], ...(P.id === 'boruan' || P.id === 'tuvan' ? [['shed', 'listen', LIFE.bench]] : [])];   // (the stall keeper waits in the meeting house, so she can still be asked to trade)
+  const shelters = (P) => P.id === 'akesin' ? [['stall', 'mend', 1]] : [['home', 'inside', 1], ['meeting', 'listen', LIFE.bench], ...(P.id === 'boruan' || P.id === 'tuvan' ? [['shed', 'listen', LIFE.bench]] : [])];   // (the stall keeper waits under the stall's own thatch: trade-ui.js shuts the panel 14 m from the stall, so trading goes on)
   const days = createDays({ people: PEOPLE, days: PEOPLE.map((P) => withMeal(P.day, MEAL[P.id])), spot, route: (a, b) => routeBetween(lived, a, b), shelters, seaside: SEASIDE });
   Object.defineProperty(plan, 'days', { value: days, enumerable: false, configurable: true }); return days;
 }
