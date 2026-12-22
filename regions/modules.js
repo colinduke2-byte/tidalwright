@@ -111,6 +111,8 @@ export const MODULES = {
   'town-day.js': ['home-bound', 'the day of Gullhaven\'s townsfolk'],
   'town.js': ['home-bound', 'Gullhaven (cliffs) town; plan 0 lists it'],
   'trade-ui.js': ['home-bound', 'counters by island id; Key stall (:52)'],
+  'island-stalls.js': ['home-bound', 'the counters\' stalls and keepers, placed by island beside each landing; group hidden away'],
+  'home-perks.js': ['generic', 'pure rules over the save: what the Key\'s buildings do in play'],
   'traders.js': ['home-bound', 'eight ships on rounds between the atlas islands (:211)'],
   'villagers.js': ['home-bound', 'people of the Key, mangrove, cays and whalebone'],
   'whalefall.js': ['home-bound', 'the whale fall off Whalebone'],

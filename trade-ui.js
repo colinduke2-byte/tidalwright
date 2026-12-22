@@ -86,8 +86,10 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     : buyButton({ price, money: state.g.money, key, data: { ...data, price }, label, confirm: bigBuy, cls: '' }));
   function addCounter(c) {
     counters.push(c); byMarket[c.market] = c;
-    if (c.it) state.addInteractable({ id: 'trade-' + c.market, x: c.x, z: c.z, r: TRADE_UI.counterR, label: `E trade goods at ${MARKET_NAMES[c.market]}`, use: () => open(c.market) });
+    if (c.it) state.addInteractable(c.at = { id: 'trade-' + c.market, x: c.x, z: c.z, r: TRADE_UI.counterR, label: `E trade goods at ${MARKET_NAMES[c.market]}`, use: () => open(c.market) });
   }
+  /** island-stalls.js stands the counter on level ground near the place above: E answers in front of it. The boat's reach (c.seg) stays the landing's. */
+  function moveCounter(m, x, z) { const c = byMarket[m]; if (!c || !c.at) return false; c.x = c.at.x = x; c.z = c.at.z = z; return true; }
   // Driftwood Key: the fish market's tab (the stall's own E opens it)
   if (market && market.stall && world && world.dock) {
     const d = world.dock, f = market.stall.front;
@@ -523,7 +525,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     return true;
   }
 
-  return { update, open, close, renderBody, act, counters, boatNear, get isOpen() { return isOpen; },
+  return { update, open, close, renderBody, act, counters, moveCounter, boatNear, get isOpen() { return isOpen; },
     openStall, stallAct, stallBody, stallRecord, regionTick, get stall() { return curStall; } };
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
