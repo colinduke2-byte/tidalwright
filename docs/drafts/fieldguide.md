@@ -2685,7 +2685,7 @@ In the islands: Not in the home sea. It is kept in the data for the far coral ch
 Sources: none given; written for this guide from the species facts and the field journal entry.
 
 ### Pennant bannerfish
-In the game: reefs; 3 to 70 m; day; common; 0.12 to 0.2 m long; spear and cast net; about 7 coins.
+In the game: reefs; 3 to 70 m; day; common; 0.12 to 0.2 m long; spear and aquarium hand net; never sold: let go, or kept alive for the aquarium unless speared.
 
 Field note: Two broad black bands cross a white body, and a long white streamer trails from the back fin. It looks like the Moorish idol but has a short snout and a white tail. It forms schools above Indo-Pacific reefs.
 Photo tip: Place a school beside a Moorish idol if you can, and let the tail show which is which.
@@ -2695,7 +2695,7 @@ In the islands: Not in the home sea. It is kept in the data for the far coral ch
 Sources: none given; written for this guide from the species facts and the field journal entry.
 
 ### Clark's anemonefish
-In the game: reefs; 1 to 25 m; day; common; 0.1 to 0.15 m long; rod, spear and cast net; about 8 coins.
+In the game: reefs; 1 to 25 m; day; common; 0.1 to 0.15 m long; spear and aquarium hand net; never sold: let go, or kept alive for the aquarium unless speared.
 
 Field note: A dark brown body with two white bars and a yellow tail marks this anemonefish, the most widespread of its family. Each fish lives in the tentacles of one host anemone and defends it against much larger fish.
 Photo tip: Stay back from the anemone and let the fish come out to look at the lens.
@@ -2715,7 +2715,7 @@ In the islands: Not in the home sea. It is kept in the data for the far coral ch
 Sources: none given; written for this guide from the species facts and the field journal entry.
 
 ### Sea goldie
-In the game: reefs; 2 to 35 m; day; common; 0.07 to 0.12 m long; spear and cast net; about 3 coins.
+In the game: reefs; 2 to 35 m; day; common; 0.07 to 0.12 m long; spear and aquarium hand net; never sold: let go, or kept alive for the aquarium unless speared.
 
 Field note: Orange females form dense clouds above the coral while a few larger, more purple males hold above them. The school drops into the reef at the first alarm. When the male dies, the biggest female changes sex.
 Photo tip: Shoot from below the cloud so the orange stands out against the blue.
