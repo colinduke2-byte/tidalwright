@@ -14,6 +14,7 @@
 //   fitDeck(deck, root)     { deck, boxes, dropped }: deck is the same record when there is nothing to add
 //   reach(deck)             the walk search: { zLo, zHi, cells, n } (tests and fitDeck)
 //   deckAt(deck, x, z)      the walked height at (x, z) (the catamaran's hull decks included: deck.hulls)
+import { stowRest } from './stow.js';
 import * as THREE from 'three';
 
 // The tags of what stands on deck and is walked round. p2*: parts2.js; livewell, icebox: ship.js; ketchcasks: ketch.js;
@@ -90,6 +91,7 @@ export function partPoints(root, tags = TAGS) {
 
 /** The walk boxes of the parts on the model under root, measured against deck record D: [{ cx, hx, z0, z1, top, part }]. */
 export function partBoxes(root, D, tags = TAGS) {
+  if (root.userData.stow) stowRest(root.userData.stow);
   const pts = partPoints(root, tags), out = [], C = BOX.cell;
   for (const tag of Object.keys(pts).sort()) {
     const a = pts[tag], cells = new Map();

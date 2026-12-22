@@ -23,6 +23,7 @@
 // Without economy.js: a good's price is GOODS[id].price times MARKETS (cheap / dear by island), and only the goods that
 // map onto a building material (GOODS[id].mat, home.js) can change hands, through home.addMaterial.
 // Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units }, kg: fresh fish bought that day } } }.
+import { stepStow } from './stow.js';
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
@@ -553,6 +554,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       }
     }
     SHIP.drawExtraRig(model, st, null, null, dt, t, LOOKU.sailGlow.value, null);
+    if (model.extra && model.extra.stow) { const go = Math.abs(v.S.v || 0) > 0.5; stepStow(model.extra.stow, dt, !go, !go); }   // her fenders come in when she sails
     const yaw = Math.atan2(wxl, wzl), k = clamp(aws / 7, 0.12, 1);
     model.pennant.rotation.y = yaw; SHIP.shapeStreamer(model.pennant, t + v.S.i, k);
     model.ensign.rotation.y = yaw; SHIP.shapeStreamer(model.ensign, t + 1.3 + v.S.i, k);

@@ -729,10 +729,11 @@ export function catPlatform(B, D, K, S, lv, glass) {
     for (const q of [-1, 1]) B.box(0.025, T.y - y + 0.02, 0.1, C.metal, x + q * (T.w / 2 - 0.05), (T.y + y) / 2 - 0.02, T.z); }
   B.tag('ladder'); D.tag('ladder');
   const ze = S.z0 - 0.03, foot = lv > 2 ? -1.5 : -0.95, nr = lv > 2 ? 6 : 4;
+  K.hang(B, 'ladder', [0, y + 0.02, ze, 0], () => {   // (folded up on its edge under way: stow.js)
+    for (const s of [1, -1]) B.rod(V(lx + s * 0.17, y + 0.02, ze), V(lx + s * 0.17, foot, ze - 0.04), 0.018, 0.018, C.metal, 6, true);
+    for (let k = 0; k < nr; k++) B.box(0.34, 0.03, 0.07, C.trim, lx, -0.02 - k * 0.24, ze - 0.02 - 0.006 * k); });
   for (const s of [1, -1]) { const x = lx + s * 0.17;
-    B.rod(V(x, y + 0.02, ze), V(x, foot, ze - 0.04), 0.018, 0.018, C.metal, 6, true);
     B.rod(V(x, y - 0.02, S.z0 + 0.05), V(x, y + 0.5, S.z0 + 0.08), 0.018, 0.018, C.metal, 6); B.rod(V(x, y + 0.5, S.z0 + 0.08), V(x, y + 0.5, S.z0 + 0.3), 0.018, 0.018, C.metal, 6, true); B.rod(V(x, y + 0.5, S.z0 + 0.3), V(x, y - 0.02, S.z0 + 0.36), 0.018, 0.018, C.metal, 6); }   // the hoops
-  for (let k = 0; k < nr; k++) B.box(0.34, 0.03, 0.07, C.trim, lx, -0.02 - k * 0.24, ze - 0.02 - 0.006 * k);
   B.tag('platform'); D.tag('platform');
   if (lv > 1) { const x = -S.x + 0.06;   // a hand rail down the starboard end
     for (const z of [S.z0 + 0.08, S.z1 - 0.06]) B.rod(V(x, y - 0.02, z), V(x, y + 0.62, z), 0.018, 0.018, C.metal, 6);

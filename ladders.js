@@ -23,6 +23,7 @@
 //   roll      no ladder: a swimmer rolls in over the gunwale amidships (the small open boats).
 // The ladders are a mesh per material (wood, rope, steel), toon materials sharing the player's program (no new shader).
 import * as THREE from 'three';
+import { stowRest, ladderRig } from './stow.js';
 import { makeToonMaterial } from './shared.js';
 import { deckAt, partBoxes } from './partboxes.js';
 import { FLEET } from './fleet.js';   // the catamaran's hulls (FLEET.cat.off)
@@ -58,7 +59,7 @@ const HULLISH = (n) => n === 'hull' || n === 'cap' || n === 'bulwark' || n.start
 /** Every vertex of the hull and her fittings in boat space, split into the hull itself (hull, cap, bulwark) and the rest,
  *  and every triangle (for the collider). */
 export function scanModel(root, skipObjs = [], lodObjs = []) {   // lodObjs: hidden only while she is far (ocean.js), so scanned anyway
-  root.updateMatrixWorld(true);
+  root.updateMatrixWorld(true); if (root.userData.stow) stowRest(root.userData.stow);   // (measured with her ladder down and her fenders out, as built)
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
   const hull = [], rest = [], restName = [], names = [], tris = [], triPart = [];
   const skip = new Set(skipObjs.filter(Boolean)), lod = new Set(lodObjs.filter(Boolean));
@@ -678,7 +679,7 @@ export function fitBoarding(boat, model, spec = {}) {
   let { G, tierId, deck, up = {}, helmY = 0.8 } = spec;
   const old = boat.group.getObjectByName('tw-boardladders');
   if (old) { boat.group.remove(old); old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
-  boat.boarding = null; boat.boardingWant = null;
+  boat.boarding = null; boat.boardingWant = null; boat.ladderRig = null;
   deck = deck || (tierId === 'sloop' ? SLOOP_DECK : null); G = G || { tier: 0 };
   if (!deck) { boat.boardingWant = spec; return null; }   // (the sloop before crew.js has loaded: ensureBoarding fits her later)
   const own = boat.group.getObjectByName('tw-ladder');
@@ -687,7 +688,8 @@ export function fitBoarding(boat, model, spec = {}) {
   const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail] });
   const g = buildLadders(plan, mats());
   for (const c of g.children) { c.castShadow = false; c.receiveShadow = false; }
-  boat.group.add(g);
+  boat.group.add(g); g.userData.rig = ladderRig(g, plan.points);   // (shipyard.js takes them in under way: stow.js)
+  boat.ladderRig = g.userData.rig;
   boat.boarding = plan;
   return plan;
 }
