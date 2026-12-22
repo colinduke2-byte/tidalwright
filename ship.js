@@ -607,6 +607,13 @@ const SAIL_CLOTH_GLSL = `
           float tn = mix(mix(twHash(ti), twHash(ti + vec2(1.0, 0.0)), tf.x), mix(twHash(ti + vec2(0.0, 1.0)), twHash(ti + vec2(1.0, 1.0)), tf.x), tf.y);
           float tpan = twHash(vec2(floor(vSail.x * uSeamN + 0.5), 3.0));                          // each panel dyed a little differently
           diffuseColor.rgb *= 0.86 + 0.16 * tn + 0.1 * tpan;
+        } else {   // canvas that has been to sea: weathered along the foot and up the luff, more in some panels than others, and here and there a sewn patch
+          vec2 wq = vec2(vSail.x * uSeamN, vSail.y * 3.0), wi = floor(wq), wf = fract(wq); float wh = twHash(wi + 7.0);
+          float wgr = (1.0 - smoothstep(0.02, 0.3, vSail.x + 0.05 * sin(vSail.y * 17.0 + wi.x))) * 0.7 + (1.0 - smoothstep(0.0, 0.12, vSail.y)) * 0.45;
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.9, 0.85, 0.765), clamp(wgr, 0.0, 1.0) * (0.55 + 0.45 * twHash(vec2(wi.x, 5.0))));
+          vec2 wd = abs(wf - 0.5) - vec2(0.33, 0.3), ww = fwidth(wq); float wo = max(wd.x / max(ww.x, 1e-4), wd.y / max(ww.y, 1e-4));   // pixels outside the patch
+          float wp = step(0.955, wh) * step(vSail.x, 0.65) * twNear;
+          diffuseColor.rgb *= 1.0 - wp * (0.045 * (1.0 - smoothstep(-0.5, 0.5, wo)) + 0.13 * (1.0 - smoothstep(0.5, 1.5, abs(wo + 1.0))));
         }`;
 // The cloth's colour in the fragment shader (after <color_fragment>): bands, seams, reef points, the cloth's own look and its
 // self-light. It reads uBand, uReefMarks, uSailPat, uSeamN, uTieN, uCloth and uSailGlow: uniforms on one sail (makeSail), varyings

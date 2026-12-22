@@ -145,18 +145,18 @@ export const idOfRig = (G) => (G.cat ? 'catamaran' : G.lugger ? 'lugger' : G.sma
 export const PLACE = {
   sloop:     { hauler: [1.35, -1], chart: [-0.45, 0.22, -0.45], bait: [0.9, -0.62] },
   cutter:    { chair: [0, -1.05, 0], hauler: [3.3, -1], storm: [0, 3.85, 'roof', Math.PI / 2, 0.9], chart: [-0.56, 0.22, -0.45], bait: [-0.66, 3.6], casks: [-1.02, 0.415, 0, 'stand'] },   // (B2-10: the casks standing against the house to starboard, between the crane and the jib sheet's track; the storm sails lashed athwartships on the forehatch; the port side deck clear)
-  schooner:  { chair: [0, -0.75, 0], hauler: [0.6, -1], storm: [1.15, 0.15, 'deck'], chart: [-0.6, 0.24, -0.45], bait: [1.15, 2.6], casks: [-1.15, 2.6, Math.PI / 2] },
-  classic:   { chair: [0, -0.75, 0], hauler: [4.3, -1], storm: [1.35, 3.0, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
+  schooner:  { chair: [0, -0.75, 0], hauler: [0.6, -1], storm: [1.15, 0.15, 'deck'], chart: [-0.6, 0.24, -0.45], bait: [1.3, 2.56], casks: [-1.15, 2.6, Math.PI / 2] },
+  classic:   { chair: [0, -0.75, 0], hauler: [4.3, -1], storm: [1.35, 3.0, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.3, 1.66], casks: [-1.5, 1.71, Math.PI / 2] },
   smack:     { chair: [0, -1.05, 0], hauler: [2.2, -1], storm: [-0.96, 5.25, 'deck'], chart: [-0.6, 0.34, -0.45], bait: [-1.25, -0.32], casks: [-1.3, 0.84, Math.PI / 2] },   // (B2-04, B2-10: the storm locker on the starboard bow, not through the port bulwark; the bait tank and casks to starboard, the port side deck clear)
   lugger:    { hauler: [3.55, -1], storm: [-1.16, 2.4, 'deck'], chart: [-0.45, 0.26, 3.3, 'fwd'], bait: [-1.15, -0.75], casks: [-1.15, 0.3, Math.PI / 2] },   // (B2-10: her gear to starboard, the port side deck clear)
   catamaran: { chair: [0, -1.0, 0], hauler: [4.2, -1], storm: [-1.45, 0.6, 'deck'], chart: [-0.75, 0.62, -0.45], bait: [1.32, -0.9], casks: [-1.45, -0.8, Math.PI / 2] },   // (on the platform: the bait tank and casks abaft the pod against a hull's inner side, the sail bag beside the pod to starboard)
-  ketch:     { chair: [0, -0.75, 0], hauler: [5.3, -1], storm: [1.35, 2.9, 'deck'], chart: [-0.6, 0.3, 2.3], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
+  ketch:     { chair: [0, -0.75, 0], hauler: [5.3, -1], storm: [1.4, 2.8, 'deck'], chart: [-0.6, 0.3, 2.3], bait: [1.1, 1.51], casks: [-1.3, 1.26, Math.PI / 2] },
   yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0.11, 0.21, 0.62, 'fwd'] },
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
   barque:    { chair: [0, -0.75, 0], hauler: [25.9, -1], storm: [2.6, 21.0, 'deck'], chart: [-0.9, 0.6, -0.45], bait: [2.6, 26.6], casks: [[-2.45, 22.4, Math.PI / 2], [-3.5, 22.4, Math.PI / 2]] },   // (the barque: her waist, about the boat's hatch abaft the mainmast; two cask racks)
   outrigger: { casks: [1.05, 2.05, 0] },   // (the reef outrigger: on her platform forward of the mast, lying fore and aft; outrigger.js stands them on its slats)
   fjordboat: { bait: [0, 1.52], casks: [0.1, 0.56, 0] },   // (the fjord boat: on her floorboards, the tub forward of the mast thwart, the casks between it and the rowers' thwart)
-  brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.4, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.7, 6.0], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
+  brig:      { chair: [0, -0.75, 0], hauler: [7.6, -1], storm: [1.7, 4.4, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.5, 5.99], casks: [-1.7, 4.9, Math.PI / 2] },   // (the brigantine: her waist, between the main hatch and the deckhouse)
 };
 
 // B2-06: the stores and the gear grow with the ship: the storm sails, the bait tank, the casks, the sea anchor and the hold are drawn this
@@ -389,15 +389,15 @@ const H = Math.PI / 2;
 export const VPLACE = {
   sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.03, -2.05, 0, 'rail', 1.25], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
   cutter:    { seaanchor: [0.1, 0.4, 0, 'roof'], logline: [-0.4, -0.4, 0, 'roof'], chrono: [-0.48, 0.12, 2.15, 'fwd'], hold: [-0.6, 2.7, -H, '', 2] },
-  schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.6, 6.1, H, '', 3] },
-  classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-1, 5.3, H, '', 3] },
+  schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.8, 6.45, H, '', 3] },
+  classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-0.9, 5.23, H, '', 3] },
   smack:     { seaanchor: [0, -0.05, 0, 'roof'], logline: [-1.3, -1.2, H], chrono: [0.59, 0.12, 1.3, 'fwd'], hold: [-0.8, 4.3, H, '', 2] },   // (B2-10: the sea anchor on the house roof, the hold to starboard by the mast)
   lugger:    { seaanchor: [-0.6, 4, 0], logline: [0, -1, 0], chrono: [0.48, 0.16, 3.3, 'fwd'], hold: [-1.3, 1.53, H, '', 2] },
   catamaran: { seaanchor: [1.1, 3.2, 0], logline: [1.66, -2.9, 0], chrono: [-0.78, 0.12, -0.45], hold: [-1.1, 3, 0, '', 2] },   // (the sea anchor and the hold on the platform forward of the pod)
   ketch:     { seaanchor: [-0.95, 7.7, 0], logline: [0, -3.52, 0], chrono: [-0.61, 0.42, -0.45], hold: [-0.8, 5.3, 0, '', 3] },
   yacht:     { seaanchor: [0.7, 3.7, 0], logline: [-0.8, 0.1, H], chrono: [-0.32, 0.2, 0.62, 'fwd', 'shut'] },   // (B2-05: the chronometer beside the glass on the doghouse's forward face)
   junk:      { seaanchor: [-0.3, 11.9, 0], logline: [-1, -2.6, H], chrono: [0.83, 0.32, 1.9, 'fwd'], hold: [-1.5, 4.2, H, '', 3] },
-  brig:      { seaanchor: [0, 18.3, 0], logline: [0, -3.58, 0], chrono: [-0.55, 0.52, -0.45], hold: [2.4, 7.1, H, '', 3] },
+  brig:      { seaanchor: [-0.1, 17.76, 0], logline: [0, -3.58, 0], chrono: [-0.55, 0.52, -0.45], hold: [2.4, 7.1, H, '', 3] },
   barque:    { seaanchor: [0, 46.6, 0], logline: [-0.9, -4.5, 0], chrono: [-0.9, 0.84, -0.45], hold: [-4.6, 19.8, H, '', 3] },
 };
 const CANVAS = '#d8ccaa', CANVAS2 = '#b9aa84', NYLON = '#c8432f', NYLON2 = '#2f4f7a', LINE = '#ece6d6', LEATHER = '#6a4127', MAHOG = '#6b2f22', LEAD = '#6d7378', COPPER = '#b8743f', WIRE = '#9aa3a8', BUOY = '#e8742c';

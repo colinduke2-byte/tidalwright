@@ -93,6 +93,8 @@ const PALS = {
   yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f' },
   varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e6dcc6', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f' },
   mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#e2d6bf', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },
+  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
+  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the barque: white and gold, mahogany overhead)
   work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c' },
   white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f' },
   expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f' },
@@ -186,10 +188,10 @@ CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.us
 // forward under her high deck to the bulkhead at 2.3 with the galley along its starboard side (galley.js lays it out as the
 // three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
 // bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
-onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahogany' }; });
+onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin' }; });
 // The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
-onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'mahogany' }; });
+onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon' }; });
 // The journal within reach (Phase 9, Colin's call of 14 December 2026). The barque's bookshelves are far forward of where you
 // could walk below (walkZ1 1.0, as the brigantine's; she now walks forward to the hold, but the book stays where you land),
 // so her ship's journal lies to port by the ladder instead, where you stand:
@@ -660,11 +662,11 @@ export function buildInterior(tier, up = {}) {
   }
   // forward of the roof: the deck right across, and the step from the ceiling down to it
   const CA = S.chartAt || null, chartX = CA ? CA.x : 0;   // (S.chartAt { x, y, w, dials }: a cabin whose chart hangs beside the door in the forward bulkhead, not on the step over your head)
-  const chartZ = CA ? zf : zf > zr + 1e-3 ? zr : zf;
-  const chartY = (hh) => CA ? sole + CA.y : S.board ? clamp(sole + 1.02, yd(zr) + hh / 2 + 0.05, yc - hh / 2 - 0.05) : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
+  const zst = zr - 0.04, chartZ = CA ? zf : zf > zr + 1e-3 ? zst : zf;   // (zst: the step down from the roof stands a hand aft of the raked front, which leaned through it)
+  const chartY = (hh) => CA ? sole + CA.y : S.board ? clamp(sole + 1.02, yd(zr) + hh / 2 + 0.05, yc - hh / 2 - 0.05)   : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
-    B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
+    B.quad(V(-xb, y0, zst), V(xb, y0, zst), V(xt, yc, zst), V(-xt, yc, zst), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
   }
   // (the catamaran's saloon looks forward too: fleet.js 'cathouse', the pair of panes in her front; z = where the outer face is there)
   const fore = S.house && zf <= zr + 1e-3 ? { x: wt * 0.43, w: (wt * 0.76 - 0.07) / 2, y: top - 0.27, h: 0.125, z: h.z1 - rake * (top - 0.27 - deckAt((h.z0 + h.z1) / 2) + 0.02) / (tw - deckAt((h.z0 + h.z1) / 2) + 0.02) } : null;
