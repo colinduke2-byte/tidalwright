@@ -78,6 +78,7 @@ ok('the fire pit is an obstacle off every person\'s route', res.obstacles.some((
 { const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(); camera.position.set(plan.centre.x + 4, 3, plan.centre.z);
   let h = 12; const state = { hour: () => h };
   const S = LI.installLights({ scene, camera, state }), run = (n = 60) => { for (let i = 0; i < n; i++) S.update(0.1); };
+  for (let i = 0; i < 2000 && !S.stats.ready; i++) S.update(0);   // (22 Dec: the lights are prepared in slices from update(), not on arrival)
   const grp = scene.getObjectByName('village-lights-brightwater'), glow = scene.getObjectByName('brightwater-glow'), fire = scene.getObjectByName('brightwater-fire'), far = scene.getObjectByName('brightwater-far-lights');
   SHARED.night.value = 0; run();
   ok('by day nothing is lit or drawn, no lamp slot taken', !!grp && !glow.visible && !fire.visible && !far.visible && S.stats.slots === 0);

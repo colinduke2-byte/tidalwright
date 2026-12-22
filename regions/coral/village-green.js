@@ -144,22 +144,27 @@ export function* planSteps(plan, H) {
   yield;
   // the sea almond west of the meeting spur, a round seat about its trunk
   { const q = pt(-8.6, 20.2); G.tree = { ...flat(q.x, q.z), ry: faceL, seat: 1.35 }; solid(q.x, q.z, 1.6); take(q.x, q.z, 1.7); }
+  yield;
   // the drum corner by the fire: three drums and a stool, a mat before them
   for (const [s, d, r, h, k] of [[12.0, 21.6, 0.34, 0.95, 0], [12.9, 20.6, 0.28, 0.75, 1], [11.2, 22.7, 0.4, 0.62, 2]]) { const q = pt(s, d); G.drums.push({ ...flat(q.x, q.z), r, h, k }); solid(q.x, q.z, r + 0.05); take(q.x, q.z, r + 0.2); }
   // the drying frame: pandanus leaf hung in strips to bleach
   { const c = pt(-14.6, 16.6), P = fr(c.x, c.z, faceL), posts = [-1.5, 0, 1.5].map((u) => { const [x, z] = P(u, 0); return flat(x, z); }); G.frame = { x: c.x, z: c.z, ry: faceL, posts };
     for (const p of posts) solid(p.x, p.z, 0.09); G.boxes.push({ x: c.x, z: c.z, hw: 1.5, hd: 0.08, rot: faceL }); boxes.push(G.boxes[G.boxes.length - 1]); take(c.x, c.z, 1.7); }
+  yield;
   // beds before the meeting house: two at its corners, two between its steps
   { const P = fr(M.x, M.z, M.ry); for (const [u, v, w, d, k] of [[-9.7, 6.7, 2.6, 1.3, 0], [9.7, 6.7, 2.6, 1.3, 1], [-2.25, 5.75, 1.5, 0.7, 2], [2.25, 5.75, 1.5, 0.7, 3]]) { const [x, z] = P(u, v); G.beds.push({ x, z, ry: M.ry, w, d, k }); for (const t of [-0.5, 0, 0.5]) { const [tx, tz] = P(u + t * w * 0.7, v); take(tx, tz, d * 0.75); } } }
   // mats: under the tree, by the fire, before the drums
-  for (const [s, d, a, w, l, k] of [[-3.3, 19.6, 0.5, 1.2, 1.9, 0], [-8.4, 23.4, -0.2, 1.3, 2.0, 1], [2.9, 22.6, 0.15, 1.2, 1.9, 1], [8.9, 16.4, -0.35, 1.1, 1.7, 0], [10.2, 20.4, 0.8, 1.2, 1.8, 2], [-12.2, 20.6, 1.1, 1.0, 1.7, 2]]) { const q = pt(s, d); G.mats.push({ x: q.x, z: q.z, ry: faceL + a, w, l, k }); take(q.x, q.z, l * 0.55); }
+  for (const [s, d, a, w, l, k] of [[-3.3, 19.6, 0.5, 1.2, 1.9, 0], [-8.4, 23.4, -0.2, 1.3, 2.0, 1], [2.9, 22.6, 0.15, 1.2, 1.9, 1], [8.9, 16.4, -0.35, 1.1, 1.7, 0], [10.2, 20.4, 0.8, 1.2, 1.8, 2], [-14.4, 21.4, 1.1, 1.0, 1.7, 2]]) { const q = pt(s, d); G.mats.push({ x: q.x, z: q.z, ry: faceL + a, w, l, k }); take(q.x, q.z, l * 0.55); }
+  yield;
   // canoes drawn up above the tide line, bows to the lagoon, on two rollers each
   for (const [s, d, a, side, k] of CANOES) { const q = pt(s, d), ry = faceL + a, len = 6.2, P = fr(q.x, q.z, ry), [fx, fz] = P(side * 1.75, 0), [bx, bz] = P(0, len / 2), [sx, sz] = P(0, -len / 2);
     G.canoes.push({ x: q.x, z: q.z, ry, len, side, k, y0: g(sx, sz) + 0.16, y1: g(bx, bz) + 0.16, rollers: true });
     const list = [{ x: q.x, z: q.z, hw: 0.36, hd: len / 2 - 0.1, rot: ry }, { x: fx, z: fz, hw: 0.14, hd: 1.75, rot: ry }]; G.boxes.push(...list); boxes.push(...list); for (const v of [-2, 0, 2]) { const [x, z] = P(side * 0.8, v); take(x, z, 1.4); } }
+  yield;
   // nets on poles along the beach
   { const c = pt(60.6, 7.0), P = fr(c.x, c.z, faceL), posts = [-3, 0, 3].map((u) => { const [x, z] = P(u, 0); return flat(x, z); }); G.nets = { x: c.x, z: c.z, ry: faceL, posts }; for (const p of posts) solid(p.x, p.z, 0.09);
     const q = { x: c.x, z: c.z, hw: 3, hd: 0.1, rot: faceL }; G.boxes.push(q); boxes.push(q); take(c.x, c.z, 1.5); }
+  yield;
   // lanterns along the shore path, at the slip and on the far beach
   for (const [s, d] of LAMPS) { const q = pt(s, d), up = d > 50 ? faceL + Math.PI : d < 6 ? faceL : faceL + Math.PI; G.lamps.push({ ...flat(q.x, q.z), ry: up }); solid(q.x, q.z, 0.12); take(q.x, q.z, 0.3); }
 
@@ -197,8 +202,10 @@ export function* planSteps(plan, H) {
   // tufts: thick at the edges of the turf, the ring and the paths, by every post foot; then thinly over the rest of the village
   const put = (x, z, h, n, dry = 0) => { if (H(x, z) > 1.35 && open(x, z, 0.06, 0.04)) G.tufts.push({ ...flat(x, z), h, n, dry }); };
   for (const t of G.turf) if (t.r > 0.4) for (let k = 0; k < 2; k++) { const a = rng() * TAU; put(t.x + Math.sin(a) * t.r * 0.9, t.z + Math.cos(a) * t.r * 0.9, 0.14 + rng() * 0.11, 4); }
+  yield;
   for (let i = 0; i < G.stones.length; i += 3) { const q = G.stones[i], a = rng() * TAU; put(q.x + Math.sin(a) * (q.r + 0.05), q.z + Math.cos(a) * (q.r + 0.05), 0.17 + rng() * 0.1, 4, rng() < 0.3 ? 1 : 0); }
-  for (const h of plan.houses) if (h.kind === 'shore') { const P = fr(h.x, h.z, h.ry); for (let k = 0; k < 7; k++) { const u = (rng() < 0.5 ? -1 : 1) * (h.w / 2 + 0.35 + rng() * 1.2), v = -h.dp / 2 + rng() * h.dp, [x, z] = P(u, v); put(x, z, 0.21 + rng() * 0.12, 4); } }
+  for (const h of plan.houses) if (h.kind === 'shore') { const P = fr(h.x, h.z, h.ry); yield; for (let k = 0; k < 7; k++) { const u = (rng() < 0.5 ? -1 : 1) * (h.w / 2 + 0.35 + rng() * 1.2), v = -h.dp / 2 + rng() * h.dp, [x, z] = P(u, v); put(x, z, 0.21 + rng() * 0.12, 4); } }
+  yield;
   for (let i = 0; i < 40; i++) { const p = pt(-88 + rng() * 178, 13.5 + rng() * 17); put(p.x, p.z, 0.21 + rng() * 0.16, 4, rng() < 0.25 ? 1 : 0); }
   yield;
   // leaf litter under the almond (it drops red and yellow leaves all year), fallen fronds under the palms
@@ -251,13 +258,21 @@ export function almond(b, T, far = false) {
   if (far) { for (const [h, r, t] of [[3.6, 4.0, 0.7], [5.3, 2.9, 0.7], [6.8, 1.6, 0.8]]) lump(b, x, y + h, z, r, t, r, COL.leafA, COL.leafC, rng); return; }
   stick(b, [x, y - 0.3, z], [x + 0.12, y + 3.4, z + 0.05], 0.36, COL.bark, 0.24); stick(b, [x + 0.12, y + 3.4, z + 0.05], [x, y + 6.9, z], 0.24, COL.barkL, 0.08);
   for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3 + rng() * 0.4, L = 0.95 + rng() * 0.3, dx = Math.sin(a), dz = Math.cos(a), p = [x + dx * 0.2, y + 0.95, z + dz * 0.2], q = [x + dx * L, y - 0.05, z + dz * L]; for (const s of [-1, 1]) tri(b, p, q, [x + dx * 0.25 - dz * 0.17 * s, y - 0.05, z + dz * 0.25 + dx * 0.17 * s], COL.bark, [-dz * s, 0.4, dx * s], COL.barkL, COL.bark); }
-  for (const [h, n, R, r] of [[3.55, 7, 2.75, 1.5], [5.15, 5, 1.8, 1.25], [6.6, 3, 0.8, 1.0]]) for (let k = 0; k < n; k++) {
-    const a = k / n * TAU + h + (rng() - 0.5) * 0.4, q = R * (0.9 + rng() * 0.25), lx = x + Math.sin(a) * q, lz = z + Math.cos(a) * q, ly = y + h + (rng() - 0.3) * 0.35;
-    if (h < 6) stick(b, [x, y + h - 0.55, z], [lx, ly - 0.15, lz], 0.09, COL.bark, 0.04);
-    lump(b, lx, ly, lz, r * (0.95 + rng() * 0.2), 0.5, r * (0.95 + rng() * 0.2), COL.leafA, k % 3 ? COL.leafB : COL.leafC, rng);
-    for (let i = 0; i < 6; i++) { const t = a + (i - 2.5) * 0.5, o = r * (0.62 + rng() * 0.3), px = lx + Math.sin(t) * o, pz = lz + Math.cos(t) * o, py = ly + 0.02 + rng() * 0.16, s = 0.42 + rng() * 0.18, c = rng() < 0.12 ? COL.leafR : rng() < 0.1 ? COL.leafY : rng() < 0.5 ? COL.leafB : COL.leafC;
-      tri2(b, [px, py, pz], [px + Math.sin(t + 0.5) * s, py + 0.06, pz + Math.cos(t + 0.5) * s], [px + Math.sin(t - 0.2) * s * 1.7, py - 0.16, pz + Math.cos(t - 0.2) * s * 1.7], c, c, c); }
+  // the crown: whorls of near-level boughs spreading wide, one over another with air between; at the end of each and half way along it a
+  // rosette of five broad leaves, light above and dark beneath, drooping at their tips and overlapping the next, one here and there turned red or gold
+  const rosette = (px, py, pz, r, out) => {
+    const m = 5, a0 = rng() * TAU, top = [px, py + r * 0.24, pz], dark = COL.leafA.clone().multiplyScalar(0.86), mid = COL.leafA.clone().lerp(COL.leafB, rng() * 0.7), tone = 0.2 + rng() * 0.6, E = [];
+    for (let i = 0; i < 2 * m; i++) { const t = a0 + (i + (rng() - 0.5) * 0.6) / (2 * m) * TAU, q = r * (i % 2 ? 0.62 + rng() * 0.12 : 0.98 + rng() * 0.34), y1 = i % 2 ? 0.0 : -0.1 - 0.16 * rng() - 0.12 * Math.cos(t - out); E.push([px + Math.sin(t) * q, py + y1 * r, pz + Math.cos(t) * q]); }
+    for (let i = 0; i < 2 * m; i += 2) { const tip = E[i], s0 = E[(i + 2 * m - 1) % (2 * m)], s1 = E[i + 1], turn = rng(), c = turn < 0.05 ? COL.leafR : turn < 0.1 ? COL.leafY : COL.leafB.clone().lerp(COL.leafC, Math.min(1, tone + 0.4 * rng())), o = [tip[0] - px, r * 3, tip[2] - pz];
+      tri(b, top, s0, tip, mid, o, mid, c); tri(b, top, tip, s1, c.clone().multiplyScalar(0.86), o, c, mid); tri(b, s0, s1, tip, dark, [0, -1, 0]); }
+  };
+  for (const [h, n, R, r] of [[3.3, 7, 3.7, 1.05], [4.3, 7, 3.9, 1.05], [5.25, 6, 3.0, 1.0], [6.05, 4, 1.9, 0.95]]) for (let i = 0; i < n; i++) {
+    const a = (i + 0.35 * rng()) / n * TAU + h * 1.7, L = R * (0.84 + rng() * 0.26), dx = Math.sin(a), dz = Math.cos(a), rise = 0.3 + rng() * 0.3, Y = (t) => y + h + rise * Math.sin(t * 2.2) - 0.12, s = i % 2 ? 1 : -1;
+    stick(b, [x + dx * 0.1, y + h - 0.4, z + dz * 0.1], [x + dx * L * 0.85, Y(0.85), z + dz * L * 0.85], 0.085, COL.bark, 0.03);
+    rosette(x + dx * L, Y(1), z + dz * L, r * (0.85 + rng() * 0.3), a);
+    rosette(x + dx * L * 0.62 + dz * s * r * 0.6, Y(0.62) + 0.16, z + dz * L * 0.62 - dx * s * r * 0.6, r * (0.85 + rng() * 0.25), a + s);
   }
+  rosette(x, y + 6.95, z, 1.0, 0); rosette(x - 0.5, y + 6.65, z + 0.6, 0.9, 2);
   const N = 8, r0 = T.seat - 0.42, r1 = T.seat, sy = y + 0.44;   // the seat: a ring of planks on short legs
   for (let k = 0; k < N; k++) { const a = k / N * TAU, c = (k + 1) / N * TAU, m = (a + c) / 2, P = (t, r, yy) => [x + Math.sin(t) * r, yy, z + Math.cos(t) * r], col = k % 2 ? COL.plank : COL.postL, o = [Math.sin(m), 0, Math.cos(m)];
     quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r0, sy), P(a, r0, sy), col, [0, 1, 0]); quad(b, P(a, r1, sy), P(c, r1, sy), P(c, r1, sy - 0.09), P(a, r1, sy - 0.09), COL.post, o); if (k % 2) pole(b, x + Math.sin(a) * (r1 - 0.12), y - 0.35, z + Math.cos(a) * (r1 - 0.12), sy - 0.02, 0.07, COL.post, false); }
