@@ -74,11 +74,11 @@ for (const [id, plan] of F.LANDS) {
   for (const k in miss) if (miss[k] > (/^crop/.test(k) ? Math.max(1, kinds[k] * 0.2) : (kinds[k] || P.length) * 0.08))   // (the near planting leaves out one tree in twenty at random, and more by the ways)
     fail(`${miss[k]} of ${kinds[k] ?? P.length} far ${k} pieces have no near one within 1.5 m`);
   // the trees and rocks
-  const D = STANDS[id]; if (D) {
+  const D = STANDS[id]; if (D) {   // (a wind-bent tree's crown may hang over a field wall by a couple of metres: on a plot means further in than that)
     const { out } = nearThings(res, H, WANT[id]);
     for (const k in WANT[id]) {
       const N = out[k] || [], M = []; const l = D[k]?.[1] || []; for (let i = 0; i < l.length; i += 4) M.push({ x: I.x + l[i], z: I.z + l[i + 1], r: l[i + 2] / 2 });
-      const lone = M.filter((q) => !N.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < q.r + 3)).length, bare = N.filter((t) => !M.some((q) => Math.hypot(t.x - q.x, t.z - q.z) < q.r + 12)).length, plots = k === 'rock' ? 0 : M.filter((q) => F.inLand(plan, q.x, q.z, -0.7) && !(plan.props || []).some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 6)).length;
+      const lone = M.filter((q) => !N.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < q.r + 3)).length, bare = N.filter((t) => !M.some((q) => Math.hypot(t.x - q.x, t.z - q.z) < q.r + 12)).length, plots = k === 'rock' ? 0 : M.filter((q) => (plan.fields || []).some((f) => F.inPoly(f.pts, q.x, q.z) && F.edgeDist(f.pts, q.x, q.z) > 2.5) && !(plan.props || []).some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 6)).length;
       console.log(`  ${k}: ${M.length} far for ${N.length} near, ${lone} with no near one by them, ${bare} near ones with no far one by them, ${plots} on plots`);
       if (lone > M.length * 0.1 || bare > N.length * (k === 'rock' ? 0.4 : 0.2)) fail(`the far ${k} stands no longer match the near ones: run this test with --stands ${id}`); if (plots > M.length * 0.03) fail(`${plots} far ${k} stands on plots`);
     }

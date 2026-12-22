@@ -10,7 +10,7 @@
 // landproxy.js's coarse islands). A total here is therefore the island's part of a view, not the view.
 // Views: views.mjs's <island>-300m and Gullhaven harbour ones, then the worst place on each planned island: a walker at every yard, building,
 // gate, plot and path bend, looking every way (12 bearings).
-// Fails when a plan adds more than MAX_TRIS triangles or MAX_CALLS draws to any view, or a view whose whole cost is known passes the budget.
+// Fails when a plan adds more than SEA or FOOT triangles or MAX_CALLS draws to any view, or a view whose whole cost is known passes the budget.
 // --keys: the props that cost most in every view (always printed for the dearest and for a view that fails); --all: every island's worst five.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
@@ -22,7 +22,9 @@ import { keyDirAt } from '../../sky.js';
 import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial, SHARED } from '../../shared.js';
 import { mulberry } from '../../islands/common.js';
-export const MAX_TRIS = 120000, MAX_CALLS = 40, BUDGET = { tris: 1.7e6, calls: 400 };
+// What a plan may add to one view: SEA for the views from a boat, FOOT for a walker in the middle of the fields, who sees none of the harbour's ships
+// and little of the town. Both leave Gullhaven's known frames at least 10 % under the budget (the whole-frame checks below are the real limit).
+export const SEA = 135000, FOOT = 280000, MAX_CALLS = 40, BUDGET = { tris: 1.7e6, calls: 400 };
 // Whole frames measured in the real renderer before the plans were made; the plans' difference is added to them. Harbour and cliffs-300m triangles:
 // docs/BACKLOG.md, Phase 14 islands review group B. The rest are the dearest of the runs kept in tests/perf/out (cliffs-300m draws p8shores, the quay polish
 // and barque); the ship is the harbour view plus what the dearest full ship added to it there (55 to 68 k triangles in before.json
@@ -72,9 +74,9 @@ const rows = [];
 function show(name, v, on, off) {
   aim(v, on.H); light(v); const ka = new Map(), kb = new Map(), a = count(on, v, ka), b = count(off, v, kb), dt = a.tris - b.tris, dc = a.calls - b.calls;
   rows.push({ name, dt, dc, on: a, off: b }); console.log(`  ${name.padEnd(30)} with ${M(a.tris)} ${String(a.calls).padStart(3)}   without ${M(b.tris)} ${String(b.calls).padStart(3)}   plan ${D(dt)}, ${dc >= 0 ? '+' : ''}${dc} calls`);
-  const over = dt > MAX_TRIS || dc > MAX_CALLS;
+  const most = /^\w+: /.test(name) || /walk/.test(name) ? FOOT : SEA, over = dt > most || dc > MAX_CALLS;
   if (KEYS || over) { const df = [...new Set([...ka.keys(), ...kb.keys()])].map((k) => { const p = ka.get(k) || [0, 0], q = kb.get(k) || [0, 0]; return [k, p[0] - q[0], p[1] - q[1]]; }).filter((r) => r[1] || r[2]).sort((p, q) => q[2] - p[2]); for (const [k, c, t] of [...df.slice(0, 9), ...df.slice(9).slice(-3)]) console.log(`      ${k.padEnd(28)} ${D(t)}, ${c >= 0 ? '+' : ''}${c}`); }
-  if (dt > MAX_TRIS) fail(`${name}: the plan adds ${dt} triangles (at most ${MAX_TRIS})`); if (dc > MAX_CALLS) fail(`${name}: the plan adds ${dc} draws (at most ${MAX_CALLS})`);
+  if (dt > most) fail(`${name}: the plan adds ${dt} triangles (at most ${most})`); if (dc > MAX_CALLS) fail(`${name}: the plan adds ${dc} draws (at most ${MAX_CALLS})`);
   const w = MEASURED[name]; if (w) { const t = w.tris + dt, c = w.calls ? w.calls + dc : null; console.log(`      whole view: ${M(w.tris)} measured + plan = ${M(t)}${c ? `, ${w.calls} + ${dc} = ${c} calls` : ''} (budget 1.7 M, 400): ${((1 - t / BUDGET.tris) * 100).toFixed(0)} % to spare`); if (t > BUDGET.tris || c > BUDGET.calls) fail(`${name} passes the view budget`); }
 }
 for (const [id, plan] of [...F.LANDS]) {
