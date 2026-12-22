@@ -7,6 +7,8 @@ import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend } from './commo
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
+import { landPaint } from '../farmland.js';
+import { LAND as WORKED } from '../islands-extra/land-whalebone.js';
 import { streamShape, streamsBuild, rockPools } from '../streams.js';                   // Spring cut and the rock pools
 
 // Phase 8 land rework: every landform number in one table. Bearings in radians (0 = +z, pi/2 = +x); the beach side (round
@@ -90,14 +92,15 @@ export function shape(I) {
   const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#55603a'), channels: valleys });
   const paint = makeGroundPainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
     grass: '#8f9a5a', grassDark: '#6d7a46', grassLight: '#b8ad70', rock: '#5f5a54', rockDark: '#47433f', beach: 12, beachMax: 3, rockSlope: 0.78, grassVar: 1.3 });
-  const heather = S.C('#8c6878'), bracken = S.C('#a87e4a');
+  const heather = S.C('#8c6878'), bracken = S.C('#a87e4a'), land = landPaint(WORKED);   // the old station's fields and paths
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h > 6 && ny > 0.8) {
       out.lerp(heather, sm(0.25, 0.65, N(x * 0.02 + 5, z * 0.02 - 3)) * 0.45);
       out.lerp(bracken, sm(0.35, 0.7, N(x * 0.035 - 6, z * 0.035 + 1)) * 0.35);
     }
-    return LANDFORMS.on ? STRATA(x, z, h, ny, out, geo(x, z).bluff * keepWeight(keep, x, z)) : out;
+    if (LANDFORMS.on) STRATA(x, z, h, ny, out, geo(x, z).bluff * keepWeight(keep, x, z));
+    return land(x, z, h, ny, out);
   }
   return streamShape(I, { height, color, coast, geo, plan: P, valleys });
 }
