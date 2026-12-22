@@ -194,10 +194,10 @@ CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.us
 // forward under her high deck to the bulkhead at 2.3 with the galley along its starboard side (galley.js lays it out as the
 // three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
 // bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
-onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin', lamp: 0.46 }; });
+onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin', lamp: 0.56, fill: 1.5 }; });
 // The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
-onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon', lamp: 0.62 }; });
+onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon', lamp: 0.74, fill: 1.6 }; });
 // The journal within reach (Phase 9, Colin's call of 14 December 2026). The barque's bookshelves are far forward of where you
 // could walk below (walkZ1 1.0, as the brigantine's; she now walks forward to the hold, but the book stays where you land),
 // so her ship's journal lies to port by the ladder instead, where you stand:
@@ -828,8 +828,8 @@ export function buildInterior(tier, up = {}) {
   const run = (z0, z1, fn) => { const n = Math.max(2, Math.ceil((z1 - z0) / 0.16)); for (let i = 0; i < n; i++) fn(lerp(z0, z1, i / n), lerp(z0, z1, (i + 1) / n)); };
   const zLadder = za + 0.55 + S.ladder;                  // furniture starts forward of the ladder's foot... the lockers fill the corners beside it
   const zStove0 = zf - 0.42;
-  // A shelf's fiddle: a rail along its inner edge (`in` m in from the hull at the shelf's height ys), following the hull's curve.
-  const fiddle = (sx, z0, z1, ys, inn) => run(z0 + 0.02, z1 - 0.02, (a, b) => { const xa = xh(a, ys) - inn, xb = xh(b, ys) - inn, l = Math.hypot(b - a, xb - xa);
+  // A shelf's fiddle: a rail along its inner edge from end to end (`in` m in from the hull at the shelf's height ys), following the hull's curve.
+  const fiddle = (sx, z0, z1, ys, inn) => run(z0 + 0.002, z1 - 0.002, (a, b) => { const xa = xh(a, ys) - inn, xb = xh(b, ys) - inn, l = Math.hypot(b - a, xb - xa);
     B.box(0.02, 0.05, l + 0.004, COL.wood, sx * (xa + xb) / 2, ys + 0.022, (a + b) / 2, 0, sx * Math.atan2(xb - xa, b - a), 0, PANEL); });
   // Settee: a panelled front, a cushion, a back cushion leaning on the hull, a shelf with a fiddle behind it.
   const endBoard = (sx, z0, z1, front, yTop, col = COL.wood) => {
@@ -1257,7 +1257,7 @@ export function buildInterior(tier, up = {}) {
     room: S.room || 'cuddy',
     spots: [],
     lamps, clock,
-    light: { win: wins ? { x: xWall(WY, (za + zr) / 2), y: WY, h: WH, zs: wins } : null, hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
+    light: { fill: S.fill ?? 1, win: wins ? { x: xWall(WY, (za + zr) / 2), y: WY, h: WH, zs: wins } : null, hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
     rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? (F.part ? [{ name: F.name, z0: zf, z1: F.part.z, seen: true }, { name: F.part.name, z0: F.part.z, z1: zx, seen: true }] : [{ name: F.name, z0: zf, z1: zx, seen: true }]) : []),
     door, zx,
     deckhead: S.house ? null : (() => { const a = yd(za), k = (yd(zf) - a) / (zf - za); let lo = 0; for (let i = 1; i < 8; i++) { const z = za + (zf - za) * i / 8; lo = Math.min(lo, yd(z) - a - k * (z - za)); } return [za, zf, a + lo + 0.01, k]; })(),   // (setCuts: the ship's own fittings are not drawn below it)
@@ -1754,6 +1754,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       const k = L.power * f * (L.stove ? 1 : lit) * (L.stove ? 1 : 1);
       U.uLampC.value[i].copy(L.col).multiplyScalar(k); Fl.r += L.col.r * k * FILL.lamps; Fl.g += L.col.g * k * FILL.lamps * 0.95; Fl.b += L.col.b * k * FILL.lamps * 0.9;
     }
+    Fl.multiplyScalar(P.light.fill);   // (the great cabin and the saloon: large pale rooms, whose far walls no lamp reaches)
   }
 
   const api = {

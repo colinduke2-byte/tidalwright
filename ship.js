@@ -13,6 +13,8 @@ import * as YACHT from './yacht.js';               // the racing yacht's hull, k
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
+import { SURF, SURF_GLSL, surfCode, surfShader } from './surface.js';   // what her wood, canvas and rope look like up close
+import { buildKeepsakes } from './keepsakes.js';
 import * as OUTRIG from './outrigger.js';   // the reef outrigger: her hull, float, booms, sprit sail and steering paddle (Phase 12 task 1.6)
 import * as FJORD from './fjordboat.js';   // the fjord boat: her lapstrake hull, cuddy, square sail on a yard and side rudder (Phase 13 task 1.5)
 import * as BARQUES from './barque.js';   // the four-masted barque: her numbers and her gear (boat 14, docs/LINEUP.md section 4)   // the brigantine: her numbers, bowsprit, gear and square sails (boat 13, docs/LINEUP.md section 4)
@@ -184,6 +186,8 @@ export function makeBatch() {
     const i = len * 3; D[len++] = deck;
     P[i] = p.x; P[i + 1] = p.y; P[i + 2] = p.z; N[i] = nn.x; N[i + 1] = nn.y; N[i + 2] = nn.z; K[i] = col.r; K[i + 1] = col.g; K[i + 2] = col.b;
   };
+  // The surface code (surface.js) of a piece of wood, canvas or rope that has no flag of its own: its colour, and the way it runs (before xform).
+  const surf = (deck, x, y, z) => { if (deck !== 0 && deck !== 0.3) return deck; if (xf) { const E = xf.elements; const a = E[0] * x + E[4] * y + E[8] * z, b = E[1] * x + E[5] * y + E[9] * z; z = E[2] * x + E[6] * y + E[10] * z; x = a; y = b; } const c = surfCode(col.getHex(), x, y, z); return deck && c > SURF.grainZ ? deck : deck + c; };
   const B = {
     // Everything added after xform(m) is placed through the matrix m (null = back to the boat frame).
     xform(m) { xf = m; if (m) xn.getNormalMatrix(m); return B; },
@@ -191,7 +195,7 @@ export function makeBatch() {
     warp(f) { wf = f; return B; },
     geo(g, color, matrix, deck = 0) {
       const p = g.attributes.position, nn = g.attributes.normal, ix = g.index, c = ix ? ix.count : p.count;
-      col.set(color); m3.getNormalMatrix(matrix);
+      col.set(color); m3.getNormalMatrix(matrix); { const k = g.type === 'CylinderGeometry' ? 4 : 8, M = matrix.elements; deck = surf(deck, M[k], M[k + 1], M[k + 2]); }   // (a cylinder's grain runs along it)
       for (let k = 0; k < c; k++) { const i = ix ? ix.getX(k) : k; put(v.fromBufferAttribute(p, i).applyMatrix4(matrix), n.fromBufferAttribute(nn, i).applyMatrix3(m3).normalize(), deck); }
       g.dispose();
       return B;
@@ -201,7 +205,8 @@ export function makeBatch() {
       if (!(w > 0 && h > 0 && dp > 0)) return B.geo(new THREE.BoxGeometry(w, h, dp), color, B.at(x, y, z, rx, ry, rz));   // (a box turned inside out: three's own normals)
       const T = _box || boxTemplate(), hx = Math.fround(w / 2), hy = Math.fround(h / 2), hz = Math.fround(dp / 2);
       mt.compose(mid.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one); col.set(color); m3.getNormalMatrix(mt);
-      for (let i = 0; i < T.c * 3; i += 3) put(v.set(T.p[i] * hx, T.p[i + 1] * hy, T.p[i + 2] * hz).applyMatrix4(mt), n.set(T.n[i], T.n[i + 1], T.n[i + 2]).applyMatrix3(m3).normalize(), 0);
+      const M = mt.elements, k = w > h && w > dp ? 0 : h > dp ? 4 : 8, dk = surf(0, M[k], M[k + 1], M[k + 2]);   // the grain runs along its longest side
+      for (let i = 0; i < T.c * 3; i += 3) put(v.set(T.p[i] * hx, T.p[i + 1] * hy, T.p[i + 2] * hz).applyMatrix4(mt), n.set(T.n[i], T.n[i + 1], T.n[i + 2]).applyMatrix3(m3).normalize(), dk);
       return B;
     },
     // A round bar from a (radius r0) to b (radius r1).
@@ -216,6 +221,7 @@ export function makeBatch() {
       if (n.lengthSq() < 1e-12) { g1.subVectors(c, a); g2.subVectors(dd, a); n.crossVectors(g1, g2); }
       n.normalize();
       col.set(color);
+      if (!Array.isArray(deck)) { g2.subVectors(c, b); const g = g1.subVectors(b, a).lengthSq() > g2.lengthSq() ? g1 : g2; deck = surf(deck, g.x, g.y, g.z); }
       let sw = false;
       if (na && n.dot(na) < 0) { const t = b; b = dd; dd = t; const tn = nb; nb = nd; nd = tn; sw = true; }   // keep the winding and the normals agreeing
       const fa = na || n, fb = nb || n, fc = nc || n, fd = nd || n;
@@ -1559,7 +1565,8 @@ function navMaterial() {
 function cutToon(sh) {
   cutUniforms(sh);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL + SURF_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\n#ifndef USE_INSTANCING\nsurfPaint(diffuseColor.rgb, vCutP, 5.0);\n#endif');   // (the lay of the rope)
 }
 // Where the sun only grazes a side (a hull's topsides under her rail, a trunk's side) the shadow map's texels are longer than the overhang that throws
 // the shadow, and it drew her side in faint slanting stripes. The place a side looks its shadow up is moved out along its normal, the more the lower the
@@ -1568,16 +1575,25 @@ const GRAZE = 6;   // times the light's normal bias, at right angles to the sun
 const SHADOW_VERT = () => THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', `directionalLightShadows[ i ].shadowNormalBias * grazeBias(shadowWorldNormal, directionalShadowMatrix[ i ])`);
 const GRAZE_GLSL = `
         float grazeBias(vec3 n, mat4 m) { float k = 1.0 - smoothstep(0.3, 0.85, abs(dot(n, normalize(vec3(m[0][2], m[1][2], m[2][2]))))); return 1.0 + ${GRAZE.toFixed(1)} * k * (1.0 - smoothstep(0.45, 0.8, n.y)); }`;
+/** Where her deck is worn pale: at the helmsman's feet and before the companionway. */
+function footWear(mat, G) {
+  const f = mat.userData.foot, h = (G.houses || [])[G.cabin || 0]; if (!f) return;
+  f[0].set(-1.55, 0.75, 0.5, G.small ? 0.35 : 0.6);
+  if (h && h.door !== undefined || G.tier === 0) f[1].set((h ? h.z0 : -0.45) - 0.35, 0.4, 0.42, 0.75); else f[1].w = 0;
+}
 function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
+  const foot = { value: [new THREE.Vector4(0, 1, 1, 0), new THREE.Vector4(0, 1, 1, 0)] };   // where her deck is worn (surface.js)
   const patina = patinaUniform();   // this hull's own wear and age (patina.js)
   const mat = makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
-    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; sh.uniforms.uPatina = patina; sh.uniforms.uCutR = SHIP_CUT.uCutR; cutUniforms(sh);
+    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; sh.uniforms.uPatina = patina; sh.uniforms.uFoot = foot; sh.uniforms.uCutR = SHIP_CUT.uCutR; cutUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;' + GRAZE_GLSL).replace('#include <shadowmap_vertex>', SHADOW_VERT())
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vDeck;
         uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ; uniform vec4 uPatina; uniform vec4 uCutR;
         float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        uniform vec4 uFoot[2];
+        ${SURF_GLSL}
         ${CUT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (shipCut(vDeck.xyz) || (uCutOn > 0.5 && vDeck.z > uCutR.x && vDeck.z < uCutR.y && vDeck.y < uCutR.z + uCutR.w * (vDeck.z - uCutR.x)) || (uCutOn > 1.5 && (vDeck.y < 0.05 || (vDeck.y < 0.55 && !gl_FrontFacing)))) discard;   // (2: a cabin drawn lower or fuller than her own bottom (cabins.js deep): her planking is not drawn through it)
@@ -1588,8 +1604,14 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
           float bz = vDeck.z / (1.7 * vDeck.w) + shipHash(vec2(id, 3.0)) * 5.0, ab = fwidth(bz);
           float butt = 1.0 - smoothstep(0.006, 0.006 + ab, abs(fract(bz) - 0.5));
           float tone = 0.93 + 0.12 * shipHash(vec2(id, floor(bz)));
+          float worn = max(surfWorn(vDeck.xyz, uFoot[0]), surfWorn(vDeck.xyz, uFoot[1]));
+          if (near > 0.3) tone += (sfNoise(vec2(vDeck.z * 1.9 + id * 5.0, vDeck.x * 21.0 / vDeck.w)) - 0.5) * 0.1 * near;   // the planks' grain
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.13, 1.16) + 0.02, worn);
           diffuseColor.rgb *= mix(1.0, tone * (1.0 - 0.5 * max(seam, butt)), near);
-        } else if (vDeck.w < -150.0) ${FINISH_GLSL.metal} else {
+        } else if ((vDeck.w > 0.005 && vDeck.w < 0.065) || (vDeck.w > 0.305 && vDeck.w < 0.335)) surfPaint(diffuseColor.rgb, vDeck.xyz, floor(vDeck.w * 100.0 + 0.5) - (vDeck.w > 0.2 ? 30.0 : 0.0));
+        else if (vDeck.w > 0.065 && vDeck.w < 0.075) surfMetal(diffuseColor.rgb, normalize(vNormal), normalize(vViewPosition), viewMatrix[1].xyz);
+        else if (vDeck.w > 0.295 && vDeck.w < 0.305) surfInside(diffuseColor.rgb, vDeck.xyz);
+        else if (vDeck.w < -150.0) ${FINISH_GLSL.metal} else {
           // Up close the paint shows its age: plank lines along the topsides, and flat patches of scuffed, sun-faded colour.
           // The larger hulls carry their strake number in w (-(1 + planks above the boot top)), so the planks follow the sheer.
           float wood = step(vDeck.w, -99.5), dw = vDeck.w + 100.0 * wood;   // varnished topsides carry the strake number 100 lower (hullFlag)
@@ -1620,7 +1642,7 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
         }
         ${PATINA_GLSL}`);
   } });
-  mat.userData.patina = patina;
+  mat.userData.patina = patina; mat.userData.foot = foot.value; footWear(mat, RIG[0]);
   return mat;
 }
 
@@ -1655,7 +1677,7 @@ export function buildBoatModelSteps(LOOK, { wet = HULL_WET } = {}, fine = true) 
   // Standing rig and everything else that fades when it hides a swimmer from the camera.
   fadeMats = [];
   const fading = (m) => { m.transparent = true; m.forceSinglePass = true; fadeMats.push(m); return m; };   // one pass, as the sails (makeSail)
-  const mRig = fading(makeToonMaterial({ vertexColors: true, key: 'boat' }));
+  const mRig = fading(makeToonMaterial({ vertexColors: true, key: 'ship-rig', onShader: surfShader }));
   RB = makeBatch(); yield* buildRigSteps(RB); if (DUE()) yield;
   rig = RB.mesh(mRig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); root.add(rig);
 
@@ -4073,8 +4095,9 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (DUE()) yield;
     buildHelmSeat(HB_, G, KIT); fitHelm(model, G); if (DUE()) yield;
     const cardAt = buildCompass(DB, G, KIT, G.small ? 0 : tier ? roofTop(G, -0.3) : 1.285);   // the steering compass by the helm (helmseats.js; the catamaran's is in her pedestal)
+    buildKeepsakes(DB, tier, V);   // what her people have put down (keepsakes.js)
     if (fine) yield;
-    setHullAge(M.hull, tier);   // her age as built, for the wear the shader draws (patina.js)
+    footWear(M.hull, G); setHullAge(M.hull, tier);   // her age as built, for the wear the shader draws (patina.js)
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     if (DUE()) yield;
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);

@@ -10,6 +10,7 @@
 // goes into the hull's batch B under the house's own tag; panes go to the glass list (the lit glass mesh). No draw calls.
 // Hooks: ship.js buildHouse calls buildDeckhouse for every house but the catamaran's and the junk's (their own agents'), and
 // buildFittings builds the sloop's trunk cabin through it. Boat space: +z bow, +x port, y up.
+import { SURF } from './surface.js';
 import * as THREE from 'three';
 
 // ───────────────────────────── Numbers (one table) ─────────────────────────────
@@ -67,7 +68,7 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   // The roof: a true arc across (the same crown at the middle as before, so ship.js roofTop still finds it), overhanging,
   // with a varnished edge all round. A varnished roof is laid in planks.
   const rz0 = z0 - 0.07, rz1 = z1 - rake + 0.08, rw = wt + 0.07, crown = h.low ? 0.03 : 0.065, nA = HOUSE.arc;
-  const ry = (x) => top + 0.02 + crown * (1 - (x / rw) ** 2), planks = h.roofDark ? 1 : 0;
+  const ry = (x) => top + 0.02 + crown * (1 - (x / rw) ** 2), planks = h.roofDark ? 1 : SURF.canvas;   // (a painted roof is laid with canvas)
   for (let k = 0; k < nA; k++) {
     const xa = rw - (2 * rw * k) / nA, xb = rw - (2 * rw * (k + 1)) / nA, ya = ry(xa), yb = ry(xb);
     const na = V(2 * crown * xa / (rw * rw), 1, 0).normalize(), nb = V(2 * crown * xb / (rw * rw), 1, 0).normalize();
