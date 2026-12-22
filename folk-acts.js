@@ -16,7 +16,7 @@
 //
 // folkActs(scene) -> sys (one per scene)
 //   sys.add(rig, anim, { look, kind, id, seed }) -> person;  sys.remove(person)
-//   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ }
+//   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ, ground }
 //   sys.villager(V, job, dt, t, plan, moving, talking, gy, dist) and sys.settler(W, id, ...the same): Driftwood Key
 //   sys.aboard(person, dt, t, visible): crew on deck (oilskins in a storm; the pose is crew-stations.js's)
 //   sys.seat(F, h, benches, lurk, stop) -> a bench seat to walk to ({ x, z, tight, via, seat }) or null
@@ -383,7 +383,7 @@ const towardL = (L, k, on, dt) => { L[k] += ((on ? 1 : 0) - L[k]) * Math.min(1, 
 
 // ───────────────────────── the system ─────────────────────────
 const systems = new WeakMap();
-const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const env = () => { const w = globalThis.__tw?.weather?.state; return { rain: w ? +w.rain || 0 : 0, storm: w ? (w.kind === 'storm' ? 1 : +w.storm || 0) : 0, night: SHARED.night ? SHARED.night.value : 0 }; };
 const ENV = { rain: 0, storm: 0, night: 0, at: -1 };   // read once a frame
@@ -454,6 +454,7 @@ function createSystem(scene) {
       age: look.age ?? persona?.age ?? 'adult', pieces: (look.pieces ?? persona?.pieces ?? []).slice(), child: s0 < 0.8,
       act: null, want: null, w: 0, u: 0, layers: { lantern: 0, basket: 0, bucket: 0, coilL: 0, ladder: 0, cane: 0 }, stoop: 0, hunch: 0,
       slots: {}, sh: shFree.length ? shFree.pop() : -1, drawn: false, lastT: 0, gear: false, gearWant: false, ground: null, groundBuf: { x: 0, y: 0, z: 0, yaw: 0 }, on: {},
+      gx: 0, gz: 0, tx: Infinity, tz: 0,   // the town only: the ground's slope under them (the shadow lies on it), and where it was read
       lookY: 0, nod: 0,     // the town only (town-day.js): the head turned to somebody (rad), a nod (0..1)
       P: new Float32Array(KEYS.length), A: new Float32Array(KEYS.length), S: o.S ?? null, native: animatorActs(anim) && !!o.S,
     };
@@ -562,7 +563,7 @@ function createSystem(scene) {
     for (const k in p.on) if (p.on[k] && !has(k)) { const K = meshes[k]; K.im.setMatrixAt(p.slots[k], ZERO); upTo(K.im.instanceMatrix, K.im.count); p.on[k] = false; if (--K.shown <= 0) { K.shown = 0; K.im.visible = false; } }
     if (p.sh >= 0 && !p.noShadow) {
       const r = TUNE.shadowR * s * (p.act && ACTS[p.act]?.mask === 'full' ? 1.25 : 1);
-      _m.compose(_p.set(e[12], gy + 0.03, e[14]), _q.identity(), _s.set(r, 1, r)); if (p.sh >= shadows.count) shadows.count = p.sh + 1; shadows.setMatrixAt(p.sh, _m); upTo(shadows.instanceMatrix, shadows.count); shadows.visible = true;
+      _m.compose(_p.set(e[12], gy + 0.03, e[14]), p.gx || p.gz ? _q.setFromUnitVectors(_y, _n.set(-p.gx, 1, -p.gz).normalize()) : _q.identity(), _s.set(r, 1, r)); if (p.sh >= shadows.count) shadows.count = p.sh + 1; shadows.setMatrixAt(p.sh, _m); upTo(shadows.instanceMatrix, shadows.count); shadows.visible = true;
     }
     p.drawn = true;
   }
@@ -690,6 +691,11 @@ function createSystem(scene) {
     }
     p.want = want;
     const cd = Math.hypot(ctx.camX - F.x, ctx.camZ - F.z);
+    if (ctx.ground && cd < TUNE.propR && (F.x - p.tx) ** 2 + (F.z - p.tz) ** 2 > 0.16) {   // up the steps and streets the shadow lies along the ground (not over the quay's edge)
+      p.tx = F.x; p.tz = F.z;
+      p.gx = (ctx.ground(F.x + 0.35, F.z) - ctx.ground(F.x - 0.35, F.z)) / 0.7; p.gz = (ctx.ground(F.x, F.z + 0.35) - ctx.ground(F.x, F.z - 0.35)) / 0.7;
+      if (p.gx * p.gx + p.gz * p.gz > 0.5) p.gx = p.gz = 0;
+    }
     const o = opt(cd, onSeat ? S.y : F.y, rig.root.visible && !F.inside);
     o.carry = carry; o.outdoors = !F.inside;
     if (gyaw !== null) { o.hasGround = true; o.gx = F.x; o.gz = F.z; o.gyaw = gyaw; }

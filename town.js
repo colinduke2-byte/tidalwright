@@ -901,7 +901,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
 
   // ───────────────────────── townsfolk ─────────────────────────
-  const FA = folkActs(scene), FCTX = { h: 0, folk: null, benches: null, lamps: null, camX: 0, camZ: 0 };
+  const FA = folkActs(scene), FCTX = { h: 0, folk: null, benches: null, lamps: null, camX: 0, camZ: 0, ground: (x, z) => (world.walkHeight ? world.walkHeight(x, z) : world.groundAt(x, z)) };
   // Each townsperson's rig is made the first time the town is built, in two ledger steps (character.js buildCharacterSteps, the very
   // rig buildCharacter makes; perf review 2, P2-03 and P2-07: the fourteen rigs were about 0.7 s of boot, 3 km from the start).
   // Until then F.rig, F.anim and F.fa are null; nothing reads them before the town is built.

@@ -143,6 +143,22 @@ for (const at of [9.5, 12.8, 16.4, 18.6]) {
   clean(w, `storm at ${at}`);
 }
 DT = 0.5;
+{ // somebody spoken to on their way to a door stops, answers, and then goes in (they used to be gone at once)
+  setHour(S, 6, 10.5); step(S); watch(S, 10); S.weather.state = { rain: 0.9, storm: 0.8, kind: 'storm' };
+  let f = null; for (let i = 0; i < 40 && !f; i++) { step(S); f = S.T.folk.find((q) => q.st === 'toDoor' && q.path.length > 2) ?? null; }
+  S.player.position.set(f.x + 1.5, f.y, f.z); f.it.use(); step(S); const stood = !f.inside && !f.path.length; watch(S, 3); const talks = !f.inside; S.player.position.set(LA.centre.x + 200, 0, LA.centre.z + 200); watch(S, 60);
+  ok(stood && talks && f.inside, 'spoken to on the way to a door they stop and answer, then go in', [f.d.id, stood, talks, f.inside]);
+  S.weather.state = { rain: 0, storm: 0, kind: 'calm' };
+}
+{ // the camera close by: poses, props and the shadows of a storm and a midday, every step
+  watch(S, 60); setHour(S, 6, 12.6); step(S); const s = LA.spots.tavern; S.camera.position.set(s.x, 6, s.z + 6); let calls = 0;
+  const { folkActs } = await import('../../folk-acts.js'); const sys = folkActs(S.T.folk[0].rig.root.parent.parent);
+  for (let i = 0; i < 60; i++) { step(S, 0.05); sys.shadows.onBeforeRender(); calls = Math.max(calls, sys.stats.calls); }
+  const near = S.T.folk.filter((f) => f.fa.drawn), m = new THREE.Matrix4();
+  ok(near.length >= 4 && sys.shadows.visible && near.every((f) => { sys.shadows.getMatrixAt(f.fa.sh, m); return f.fa.sh < sys.shadows.count && Math.hypot(m.elements[12] - f.x, m.elements[14] - f.z) < 0.05; }), 'near by, everybody has a contact shadow at their feet', { near: near.length, calls, kinds: Object.keys(sys.meshes).filter((k) => sys.meshes[k].im.visible) });
+  ok(near.some((f) => f.fa.want === 'eat' && f.fa.on.bowl), 'and a bowl at midday');
+  S.camera.position.set(LA.centre.x + 200, 30, LA.centre.z + 200); step(S);
+}
 { // built in the middle of a storm, and a night slept
   const Q = makeTown(); Q.weather.state = { rain: 0.9, storm: 0.8, kind: 'storm' }; build(Q, 4, 11); step(Q);
   ok(Q.T.folk.every((f) => f.inside), 'a town built in a storm has everybody indoors');
