@@ -14,8 +14,10 @@ export const TOUCH = {
   bounce: 0.12,        // of the closing speed given back by a hard touch (bounceAt[1] m/s and over); a soft one (under bounceAt[0]) just stops her
   bounceAt: [0.7, 2],
   rub: 0.12,           // how hard the sides drag along each other, times the push
-  along: 0.22,         // rad/s^2: nose on, she is turned along the other side
-  turnMax: 0.5,        // rad/s: the most turn one touch may leave her with
+  along: 0.6,          // rad/s^2: nose on, she is turned along the other side ...
+  alongMax: 0.2,       // rad/s: ... no faster than this (half of it for a ship of 30 m and more)
+  fend: 8, fendYaw: 0.16, fendV: 1.2,   // s, rad/s, m/s: after a touch, while she has less way than this, her people bear her bow off the way the helm says
+  turnMax: 0.5,        // rad/s: the most turn one touch may leave her with (less for a ship)
   back: 1.2,           // m/s: the most sternway a touch may leave her with
   give: 1.5,           // m/s: the fastest another boat is pushed
 };
@@ -71,16 +73,17 @@ export function touch(me, o) {
 }
 /**
  * What a touch does to me. m = { v, lee, yaw } my speed along my heading, to port, and my turn; T a touch; ov = { x, z } the other's own
- * speed over the ground; give: 0 the other does not move .. 1 she weighs nothing. Changes m, and returns
+ * speed over the ground; helm: -1..1, the rudder (nose on, she turns the way it says); give: 0 the other does not move .. 1 she weighs nothing. Changes m, and returns
  * { closing, rub, dx, dz, ox, oz }: the closing speed and the speed along her side before it, how far I move this step, and how far she does.
  */
 const R = { closing: 0, rub: 0, dx: 0, dz: 0, ox: 0, oz: 0, turned: 0 };
-export function answer(me, m, T, ov, give, dt) {
+export function answer(me, m, T, ov, give, dt, helm = 0) {
   const s = Math.sin(me.h), c = Math.cos(me.h), mx = me.x + s * me.cz, mz = me.z + c * me.cz;
   const rx = T.px - mx, rz = T.pz - mz, a = rx * s + rz * c, b = rx * c - rz * s;               // the touch from my middle: ahead, to port
   const nf = T.nx * s + T.nz * c, nl = T.nx * c - T.nz * s, of = ov.x * s + ov.z * c, ol = ov.x * c - ov.z * s;
   const arm = a * nl - b * nf, L = me.z1 - me.z0, kk = 0.07 * L * L;                            // her turning weight, as a length squared
   const vf = m.v - m.yaw * b - of, vl = m.lee + m.yaw * a - ol, vn = vf * nf + vl * nl;          // my side's speed there against hers, out along n
+  const yaw0 = m.yaw;
   R.closing = Math.max(0, -vn); R.rub = Math.abs(vf * -nl + vl * nf); R.ox = R.oz = 0;
   if (vn < 0) {
     const J = -vn * (1 + TOUCH.bounce * clamp((-vn - TOUCH.bounceAt[0]) / (TOUCH.bounceAt[1] - TOUCH.bounceAt[0]), 0, 1)) * (1 - give) / (1 + arm * arm / kk), v0 = m.v, y0 = m.yaw;
@@ -88,9 +91,17 @@ export function answer(me, m, T, ov, give, dt) {
     m.v += J * nf - F * nl; m.lee += J * nl + F * nf; m.yaw += J * arm / kk;
     if (m.v < -TOUCH.back && v0 >= -TOUCH.back) m.v = -TOUCH.back;
     if (R.closing < TOUCH.bounceAt[0] && m.v * v0 <= 0 && v0 >= 0 && of > -0.05) m.v = 0;     // a soft touch on a thing that lies still stops her, no more
-    m.yaw = clamp(m.yaw, Math.min(y0, -TOUCH.turnMax), Math.max(y0, TOUCH.turnMax));
+    const tm = TOUCH.turnMax * clamp(15 / L, 0.3, 1); m.yaw = clamp(m.yaw, Math.min(y0, -tm), Math.max(y0, tm));
   }
-  if (nf < -0.5 && a > 0) m.yaw += (nl >= 0 ? 1 : -1) * TOUCH.along * dt;                       // nose on: along her side, the shorter way
+  // nose on, her bow falls off along the side: the shorter way, or the way her helm says when she is near square to it
+  // (no touch takes that turn from her again: square to a face, both bows of a catamaran would hold each other)
+  if (nf < -0.35 && a > 0) {
+    const way = Math.abs(helm) > 0.3 && Math.abs(nl) < 0.6 ? Math.sign(helm) : nl >= 0 ? 1 : -1, most = TOUCH.alongMax * clamp(15 / L, 0.5, 1), had = Math.min(most, yaw0 * way);
+    m.yaw = way * Math.max(m.yaw * way, had, Math.min(most, m.yaw * way + TOUCH.along * dt));
+  }
+  else if (Math.abs(helm) > 0.3 && a > 0 && Math.abs(m.v) < 1.5) {   // her bow lies against it: her helm still turns her, the push off makes the room
+    const way = Math.sign(helm), had = Math.min(TOUCH.alongMax * clamp(15 / L, 0.5, 1), yaw0 * way); if (m.yaw * way < had) m.yaw = way * had;
+  }
   const out = Math.min(T.pen, (R.closing + TOUCH.ease) * dt), g = Math.min(out * give, TOUCH.give * dt);
   R.dx = T.nx * (out - g); R.dz = T.nz * (out - g); R.ox = -T.nx * g; R.oz = -T.nz * g;
   return R;

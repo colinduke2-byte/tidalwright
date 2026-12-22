@@ -15,6 +15,7 @@ import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
 import { REGION, islands as regionIslands } from './region.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
+import { answer as hullAnswer, TOUCH } from './hullcontact.js';   // what a touch does to her
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
 import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
@@ -2377,6 +2378,35 @@ export function createBoat(scene, ocean, world) {
     return maskData[i * 4 + k] + (maskData[i * 4 + 4 + k] - maskData[i * 4 + k]) * f;
   };
   const hullHalf = (zb, yb) => { const sh = hullSt(zb, 1), kl = hullSt(zb, 2); return hullSt(zb, 0) * Math.pow(clamp((yb - kl) / Math.max(sh - kl, 1e-3), 0, 1), hullSt(zb, 3)); };
+  // Things that stand out of the water (a quay, a jetty, a sea stack: the ground there reads over WALL) meet her hull and not only her middle line:
+  // she is pushed off, her bow falls off along the face and she slides clear (hullcontact.js, as with other boats). A shelving shore is not
+  // this: there she grounds, below. Her sides are felt a point at a time until something is near.
+  const WALL = 0.5, WALL_U = [0.72, 0.4, 0.05, -0.35, -0.75], wallMe = { h: 0, x: 0, z: 0, z0: 0, z1: 1, cz: 0 }, wallM = { v: 0, lee: 0, yaw: 0 }, wallT = { pen: 0, nx: 0, nz: 0, px: 0, pz: 0 }, still = { x: 0, z: 0 };
+  let wallTurn = 0, wallCd = 0; const wallOut = { x: 0, z: 0 };
+  function wallPoint(x, z, dt, helm) {   // her point (x, z) is in it: the way out from the ground round about, and what it does to her
+    let nx = 0, nz = 0;
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, s = Math.sin(a), c = Math.cos(a); for (const r of [0.6, 1.5]) if (!(groundAt(x + s * r, z + c * r) > WALL)) { nx += s; nz += c; } }
+    let n = Math.hypot(nx, nz); if (n < 0.5) { nx = group.position.x - x; nz = group.position.z - z; n = Math.hypot(nx, nz) || 1; }
+    wallT.pen = 1; wallT.nx = nx / n; wallT.nz = nz / n; wallT.px = x; wallT.pz = z;
+    wallM.v = boat.speed; wallM.lee = st.lee; wallM.yaw = st.yawRate;
+    const A = hullAnswer(wallMe, wallM, wallT, still, 0, dt, helm);
+    boat.speed = wallM.v; st.lee = wallM.lee; st.yawRate = wallM.yaw;
+    if (Math.abs(A.dx) > Math.abs(wallOut.x)) wallOut.x = A.dx; if (Math.abs(A.dz) > Math.abs(wallOut.z)) wallOut.z = A.dz;
+    return A.closing;
+  }
+  st.wallNear = st.fend = 0;
+  function meetWall(pos, fx, fz, lx, lz, dt, helm) {
+    st.wallNear = Math.max(0, st.wallNear - dt); wallCd = Math.max(0, wallCd - dt); wallOut.x = wallOut.z = 0;
+    wallMe.h = boat.heading; wallMe.x = pos.x; wallMe.z = pos.z; wallMe.z0 = maskZ.z0; wallMe.z1 = maskZ.z1; wallMe.cz = TU.cz || 0;
+    let hard = 0, any = false; const near = st.wallNear > 0;
+    const at = (u, v) => { const x = pos.x + fx * u + lx * v, z = pos.z + fz * u + lz * v; if (groundAt(x, z) > WALL) { any = true; hard = Math.max(hard, wallPoint(x, z, dt, helm)); } };
+    if (near || boat.speed >= 0) { const u = TU.probes[0] ?? maskZ.z1; if (TU.twin) { at(u, TU.twin); at(u, -TU.twin); } else at(u, 0); if (TU.spar) at(TU.spar, 0); }
+    if (near || boat.speed < 0) { if (TU.twin) { at(maskZ.z0, TU.twin); at(maskZ.z0, -TU.twin); } else at(maskZ.z0, 0); }
+    if (near) for (let i = 0; i < WALL_U.length; i++) { const u = WALL_U[i] * (WALL_U[i] > 0 ? maskZ.z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, b); at(u, -b); }
+    else { wallTurn = (wallTurn + 1) % (WALL_U.length * 2); const u = WALL_U[wallTurn >> 1] * (wallTurn >> 1 < 3 ? maskZ.z1 : -maskZ.z0), b = (TU.twin ? Math.max(TU.twin, hullSt(u, 0)) : hullSt(u, 0)) * 0.92; at(u, wallTurn & 1 ? b : -b); }
+    if (any) { st.wallNear = 2; st.fend = TOUCH.fend; if (hard > 0.3 && wallCd <= 0) { wallCd = 0.8; st.wallHit = hard; st.pitchV -= Math.min(0.8, hard * 0.3); st.heaveV += 0.4 * Math.min(1, hard); } }
+    return any;
+  }
   const insideHull = (p) => {   // world point inside her, below the deck (spray that would show through the hull)
     hb_.copy(p).applyMatrix4(hullInv);
     if (hb_.z < maskZ.z0 || hb_.z > maskZ.z1 || hb_.y > hullSt(hb_.z, 1) - 0.03) return false;
@@ -2762,6 +2792,11 @@ export function createBoat(scene, ocean, world) {
         const flow = clamp(Math.abs(v) / TU.flow, 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
         let yawTarget = rudder * TURN_RATE * TU.turn * steer;
         if (Math.abs(twa) < NO_GO_IN + 0.1 - TU.point && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
+        if (st.fend > 0) {   // just off a quay or another boat, with hardly any way on: her bow is borne off the way the helm says, also in irons
+          st.fend -= dt; const k = 1 - sstep(0.5 * TOUCH.fendV, TOUCH.fendV, Math.abs(v)), way = Math.abs(rudder) > 0.3 ? Math.sign(rudder) : Math.abs(twa) < NO_GO_OUT - TU.point ? (twa >= 0 ? -1 : 1) : 0;
+          if (k > 0 && way) yawTarget += (way * Math.max(TOUCH.fendYaw * clamp(15 / (maskZ.z1 - maskZ.z0), 0.5, 1), Math.abs(yawTarget)) - yawTarget) * k;
+          if (Math.abs(twa) < NO_GO_OUT - TU.point) st.fend = Math.max(st.fend, 0.5);   // (until her sails can draw)
+        }
         if (st.broach > 0) yawTarget = yawTarget * (1 - 0.8 * st.broach) + (twa >= 0 ? 1 : -1) * 0.5 * st.broach;   // she rounds up, the rudder barely bites
         else if (st.gale > 0 && Math.abs(twa) < NO_GO_OUT - TU.point) yawTarget -= (twa >= 0 ? 1 : -1) * 0.22 * st.gale;      // a gale blows the bow off: no lying in irons
         // A face that carries her too fast under too much sail (TU.broachK, the racing yacht): her stern lifts, the rudder loses its bite and
@@ -2796,6 +2831,8 @@ export function createBoat(scene, ocean, world) {
       }
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; st.lee = 0; }
 
+      st.helm = rudder;
+      if (!pup && !moored && meetWall(pos, fx, fz, lx, lz, dt, rudder)) { pos.x += wallOut.x; pos.z += wallOut.z; }
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
@@ -2803,11 +2840,12 @@ export function createBoat(scene, ocean, world) {
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
-      if (TU.spar && !pup && !moored && boat.speed >= 0 && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
+      const low = (x, z, top) => { const g = groundAt(x, z); return g > top && !(g > WALL); };   // (what stands out of the water she has met already)
+      if (TU.spar && !pup && !moored && boat.speed >= 0 && low(nx + fx * TU.spar, nz + fz * TU.spar, -0.25)) hit = 1;
       // (a probe at one end does not stop her going the other way: she backs off what her bow touched, or rows off what her stern did)
-      for (const o of TU.probes) if (!pup && !moored && !hit && o * boat.speed >= 0 && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      for (const o of TU.probes) if (!pup && !moored && !hit && o * boat.speed >= 0 && low(nx + fx * o, nz + fz * o, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (TU.twin && !pup && !moored && !hit) for (const o of TU.probes) for (let sd = -1; sd <= 1 && !hit; sd += 2)   // the catamaran: each hull touches for itself
-        if (o * boat.speed >= 0 && groundAt(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+        if (o * boat.speed >= 0 && low(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);

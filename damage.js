@@ -29,7 +29,7 @@ import { oncePerStep } from './hour-flag.js';   // the guided first hour holds r
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
 import { hullMaskProfile, HULL_MASK_N } from './ship.js';
-import { touch, answer, halfOf } from './hullcontact.js';   // hulls against hulls
+import { touch, answer, halfOf, TOUCH } from './hullcontact.js';   // hulls against hulls
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
@@ -133,6 +133,8 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     // ocean.js bounces her off rock with speed *= -0.35 in one step: a sign flip at that ratio is a hard touch, whatever the cause
     const s1 = boat.speed;
     if (Math.abs(s0) >= BUMP_MIN && s1 * s0 < 0 && Math.abs(s1 / s0 + 0.35) < 0.1) { const h = groundHit(s0, placeOf()); if (h) hit(h, placeOf()); }
+    const wall = boat.debug ? boat.debug.st.wallHit : 0;   // (a quay or a standing rock: ocean.js meetWall, the speed she met it with)
+    if (wall > 0) { boat.debug.st.wallHit = 0; if (wall >= BUMP_MIN) { const pl = placeOf(), h = groundHit(wall, pl); if (h) hit(h, pl); } }
     bottomTick(dt, s1 * s0 < 0 ? s0 : s1);
   };
   boat.knock = function (dx, dz, strength = 1, from = 'wave') {
@@ -173,7 +175,8 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   function meet(o, give, push, dt) {
     const T = touch(me, o); if (!T) return -1;
     const st = boat.debug ? boat.debug.st : noSt; mv.v = boat.speed; mv.lee = st.lee; mv.yaw = st.yawRate;
-    const A = answer(me, mv, T, ov, give, dt);
+    if (boat.debug) st.fend = TOUCH.fend;
+    const A = answer(me, mv, T, ov, give, dt, st.helm || 0);
     boat.speed = mv.v; st.lee = mv.lee; st.yawRate = mv.yaw;
     const p = boat.position, fx = Math.sin(me.h), fz = Math.cos(me.h);   // never pushed onto the ground
     let clear = true;
