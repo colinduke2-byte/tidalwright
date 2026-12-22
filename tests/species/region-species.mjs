@@ -21,7 +21,8 @@ const hash = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex')
 // Sea life work (7.10, 7.05): the run pin was repinned (b14fd96568ba -> 71728715b0c7): fish swim where they point and more mid-size fish live on the home reef.
 // Prices: d4cea7c3b9c5 -> c46eae3b4e78 with e021198 (the big game fish pay for the fight and the hold space). With catch.js from before that
 // commit the home prices hash to d4cea7c3b9c5 again, and only tuna, swordfish, marlin, sailfish, opah, stripedmarlin and spearfish differ.
-const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'c46eae3b4e78', run: '71728715b0c7' };
+// Big animals: the run pin was repinned (71728715b0c7 -> 152badedf173): pods come up to breathe at a pace that fits their size (with the old arc numbers put back the old hash returns).
+const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'c46eae3b4e78', run: '152badedf173' };
 
 const SL = await imp('sealife.js');
 const F = await imp('fishing.js');

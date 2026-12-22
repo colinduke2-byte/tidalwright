@@ -281,6 +281,7 @@ export const MODULES = {
   'reflect.js': ['global'],
   'remote-players.js': ['global'],
   'rigging.js': ['global'],
+  'animalwater.js': ['global', 'no atlas read'],
   'ripples.js': ['global'],
   'rock-kit.js': ['global'],
   'rock-look.js': ['global', 'the stone drawn on steep ground and cliff faces'],

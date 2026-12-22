@@ -18,6 +18,7 @@
 // Performance: one InstancedMesh per body plan (all species of that plan share it through a palette), all islands share
 // them, instances are compacted every frame (only visible, in-frustum animals are drawn), behaviour runs only near the
 // player, no allocation per frame.
+import { SEA } from './animalwater.js';
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { BendTracker, turnRef } from './swimbend.js';
@@ -1758,7 +1759,7 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     px: 0, py: 0, pz: 0, mode: 'walk', boat: false, fearK: 1, night: 0, hour: 12, rain: 0, t: 0, rep: null,
     g: (x, z) => world.groundAt(x, z),
     sea: (x, z) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, E.t) : 0),
-    splash: (x, y, z, s) => { if (hyp(x - E.px, z - E.pz) < 160) splashes.add(x, y, z, s); },
+    splash: (x, y, z, s) => { if (hyp(x - E.px, z - E.pz) >= 160) return; if (SEA) SEA.plunge(x, z, 0.04 + 0.16 * Math.min(s, 1.2), 1.2 + 5 * Math.min(s, 1.2)); else splashes.add(x, y, z, s); },   // (animalwater.js: drops and torn foam in the light of the hour)
     call: (kind, x, y, z) => sound.call(kind, x, y, z, camera),
   };
 
