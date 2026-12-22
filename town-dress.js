@@ -53,6 +53,9 @@ const D = {
 /** The kit options (town-kit.js buildHouse) this file wants for a house, over the ones it has. */
 export const kitOptions = (key) => { const d = D[key]; return d ? { rainPipe: d.gutter === false, quoins: false } : null; };
 
+/** The upper wall of a house hung with slates or boards all round, for the far town (town-kit.js buildFarSteps s.upper): from what height, what colour. */
+export const upperWall = (key) => { const c = D[key]?.clad; return c && c.faces.length === 4 ? { y: 2.7, col: c.kind === 'slate' ? mul(ROOFC.slate, 1.05) : c.col } : undefined; };
+
 // ───────────────────────── walls ─────────────────────────
 /** The parts of a wall from u0 to u1 between heights va and vb that no opening takes (pad: how far to stay off one). */
 function free(ops, u0, u1, va, vb, pad = 0) {
@@ -510,14 +513,14 @@ const SMOKE_VERT = /* glsl */`
   void main() {
     float life = 9.0 + 3.0 * aS.y, age = fract(uT / life + aS.x), up = uUp[int(aS.w + 0.5)] * aS.z, sp = min(uWind.z, 14.0);
     // it leaves the pot straight up and bends over: more wind, flatter and longer
-    float rise = (5.2 - 0.24 * sp) * (1.0 - exp(-age * 2.0)), run = (0.8 + 0.95 * sp) * age * (0.35 + 0.65 * age);
+    float rise = (6.2 - 0.28 * sp) * (1.0 - exp(-age * 2.0)), run = (0.8 + 0.95 * sp) * age * (0.35 + 0.65 * age);
     float wob = sin(uT * 0.7 + aS.y * 40.0 + age * 7.0) * 0.5 * age;
     vec3 p = position + vec3(uWind.x * run - uWind.y * wob, rise, uWind.y * run + uWind.x * wob);
     vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp;
     vec3 cr = wp.xyz - cameraPosition;
     float hd = length(cr), d = max(-mv.z, 0.5), rw = (0.2 + 1.25 * pow(age, 0.75)) * (0.85 + 0.3 * aS.y) * uScale / d, r = max(rw, 1.0);
     float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
-    float a = 0.36 * up * smoothstep(0.0, 0.07, age) * pow(1.0 - age, 1.25) * (rw / r) * smoothstep(1.5, 6.0, d) * (1.0 - smoothstep(${(SMOKE_FAR * 0.6).toFixed(1)}, ${SMOKE_FAR.toFixed(1)}, hd));
+    float a = 0.42 * up * smoothstep(0.0, 0.07, age) * pow(1.0 - age, 1.25) * (rw / r) * smoothstep(1.5, 6.0, d) * (1.0 - smoothstep(${(SMOKE_FAR * 0.6).toFixed(1)}, ${SMOKE_FAR.toFixed(1)}, hd));
     // lit by the sky it hangs in: near white by day, the horizon's own colour toward dusk, a dim grey at night
     vec3 c = mix(vec3(0.80, 0.81, 0.83), uHzCol, 0.38) * mix(1.0, 0.08, uNight) * (0.9 + 0.16 * aS.y);
     vC = vec4(mix(c, twHorizon(-cr), hk), a);

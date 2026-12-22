@@ -1175,12 +1175,13 @@ export function* buildFarSteps(K, L, specs, over = () => false) {
   P.jit = 0.03;
   for (const sp of specs) {
     const f = sp.f, s = sp.s, w = f.w, d = f.d, nSt = s.storeys ?? 1, wallH = nSt === 2 ? 5.0 : 2.75, seed = s.seed ?? 1;
-    const wallFn = s.boards ? (() => mulc(s.wall, 0.8)) : wallPaint(s.wall, f.y, seed, { grime: 0.5 }), roofFn = roofPaint(s.roof, seed, { moss: s.moss ?? 0.5 });
+    const wallFn = s.boards ? (() => mulc(s.wall, 0.8)) : wallPaint(s.wall, f.y, seed, { grime: 0.5 }), roofFn = roofPaint(s.roof, seed, { moss: s.moss ?? 0.5 }), gableFn = s.upper ? s.upper.col : wallFn;
     P.at(f.x, f.y, f.z, f.ry); Wl.at(f.x, f.y, f.z, f.ry);
     P.box(0, -0.8 + (wallH + 0.8) / 2, 0, w, wallH + 0.8, d, wallFn, { skip: '-y' });
+    if (s.upper) P.box(0, (s.upper.y + wallH) / 2, 0, w + 0.1, wallH - s.upper.y, d + 0.1, s.upper.col, { skip: '-y+y' });   // an upper wall hung with slates or boards (town-dress.js)
     let rf;
-    if (s.ridge === 'z') { P.push(0, 0, 0, Math.PI / 2); rf = roof(P, d, w, wallH, { col: roofFn, wallCol: wallFn, hip: s.hip, rh: s.rh, coarse: true, vent: false }); P.pop(); }
-    else rf = roof(P, w, d, wallH, { col: roofFn, wallCol: wallFn, hip: s.hip, rh: s.rh, coarse: true, vent: false });
+    if (s.ridge === 'z') { P.push(0, 0, 0, Math.PI / 2); rf = roof(P, d, w, wallH, { col: roofFn, wallCol: gableFn, hip: s.hip, rh: s.rh, coarse: true, vent: false }); P.pop(); }
+    else rf = roof(P, w, d, wallH, { col: roofFn, wallCol: gableFn, hip: s.hip, rh: s.rh, coarse: true, vent: false });
     for (const sgn of (s.chimneys ?? (s.chimney === false ? [] : [-1]))) { const cx = s.ridge === 'z' ? 0 : sgn * (w / 2 - (s.hip ? Math.max(0.9, w / 2 - rf.Lr) : 0.55)), cz = s.ridge === 'z' ? sgn * (d / 2 - (s.hip ? 1 : 0.55)) : 0; P.box(cx, rf.y1 + 0.1, cz, 0.85, 2.2, 0.7, mulc(s.brick ?? PAL.brick, 0.9)); }
     // lit windows on the front wall and the lit doorway: soft points of light (lightsMaterial), one per window; a few stay dark.
     // Over each house a very dim, wide glow: lamplight on the walls and the air round them, so from afar the lights sit on a town.
