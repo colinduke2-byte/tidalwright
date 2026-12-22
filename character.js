@@ -1655,7 +1655,7 @@ export function createAnimator(rig) {
   const tL = new THREE.Vector3(0.16, 0, 0.28), tR = new THREE.Vector3(-0.16, 0, 0.28), gL = new THREE.Vector3(), gR = new THREE.Vector3();
   const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vx = new THREE.Vector3(), dirL = new THREE.Vector3();
-  const ZAX = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(0, 0, 0, 'ZXY'), secCtx = { t: 0, speed: 0, mode: 'walk', water: false, yawRate: 0 };
+  const ZAX = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(0, 0, 0, 'ZXY'), secCtx = { t: 0, speed: 0, mode: 'walk', water: false, indoors: false, yawRate: 0 };
   const rnd = () => { st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0; return st.seed / 4294967296; };
   st.seed = (st.seed ^ Math.imul((rig.bones?.length ?? 0) + Math.round((rig.root.id ?? 0) * 7919), 2654435761)) >>> 0;   // each person a little different
   st.sitSlump = rnd(); st.actOff = rnd() * 40; st.fidNext = 5 + rnd() * 6;
@@ -2513,7 +2513,7 @@ export function createAnimator(rig) {
     else { if (st.aimR > 0.004 || rig.R.hand.quaternion.w < 0.9999) rig.R.hand.quaternion.slerp(qFK.identity(), 1 - st.aimR * 0.9); rig.L.hand.quaternion.slerp(qFK.identity(), 1 - st.aimL * 0.9); }
     st.snap = false;
 
-    secCtx.t = t; secCtx.speed = hs; secCtx.mode = mode; secCtx.water = water; secCtx.yawRate = S.yawRate ?? 0; secCtx.lie = lying || st.lieW > 0.01 ? st.lieW : 0;
+    secCtx.t = t; secCtx.speed = hs; secCtx.mode = mode; secCtx.water = water; secCtx.indoors = !!S.indoors; secCtx.yawRate = S.yawRate ?? 0; secCtx.lie = lying || st.lieW > 0.01 ? st.lieW : 0;
     rig.updateSecondary(dt, secCtx);
   }
   return anim;

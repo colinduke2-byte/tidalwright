@@ -88,6 +88,7 @@ const SAILS_SPOT = { x: 0.55, z: -1.05 };   // where E offers the sails seat: th
 const BESIDE = { x: 0.45, z: -1.95 };    // where E at the helm stands you up: in the cockpit beside the tiller (still within reach of it)
 const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.PI / 2 }, deck3: { x: -0.8, z: 0.9, f: -Math.PI / 2 } };
 const SEAT_REACH = 0.75;                 // how close to a seat E takes it, m
+const NET_REST = 6;   // s of standing still on the catamaran's netting before you lie down on it
 const DECK_WALK = 1.7, DECK_ACC = 14;    // walking on deck: m/s, m/s^2
 const INTERP_DELAY = 0.12, EXTRAP_MAX = 0.25, T_WRAP = 600000, NBUF = 32, NOFF = 40;
 const INPUT_STALE = 1.5, SEAT_STALE = 6, REQ_TIMEOUT = 2.5;
@@ -489,6 +490,10 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       my.nv = ((my.nv || 0) + (to - (my.ny || 0)) * 160 * h) / (1 + 9 * h); my.ny = clamp((my.ny || 0) + my.nv * h, -0.09, 0.03);
       if (!on && Math.abs(my.ny) < 0.001 && Math.abs(my.nv) < 0.01) my.ny = my.nv = 0;
       up += my.ny;
+      // Stand still on the netting for a while with room for a body and nothing doing: he lies down on it, feet to the bow (player.js player.lie). A step and he is up
+      const room = on && !has && my.lz > N.start + 0.9 && my.lz < N.end - 0.95 && Math.abs(my.lx) > N.edge + 0.3 && deckY(my.lz, my.lx + 0.32 * Math.sign(my.lx)) < deckY(my.lz, 0) + 0.005;
+      my.netT = room && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend ? (my.netT || 0) + dt : 0;
+      if (my.netT > NET_REST) { if (!player.lie) player.lie = my.lie = { h: 0.02, prop: 0, yaw: boat.heading }; my.lie.yaw = boat.heading; } else if (my.lie) { if (player.lie === my.lie) player.lie = null; my.lie = null; }
     }
     if (my.ex || my.ez) { const k = Math.exp(-dt * 9); my.ex *= k; my.ez *= k; if (Math.abs(my.ex) + Math.abs(my.ez) < 0.004) my.ex = my.ez = 0; }
     // A seat (seatAt): stand still at it with nothing in hand and you sit down on it; a step and you are up again

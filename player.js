@@ -1058,7 +1058,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
 
   // where the spear in the hand points: along the aim while drawing, else carried (see below)
-  const satDown = () => player.mode === 'crew' && player.benchSeat > 0 && !st.charging && !st.transit && spearSt.state === 'hand';   // on the catamaran's bench: the spear is laid by
+  const satDown = () => (player.lie || (player.mode === 'crew' && player.benchSeat > 0)) && !st.charging && !st.transit && spearSt.state === 'hand';   // on the catamaran's bench, or lying down: the spear is laid by
   function spearDir(out) {
     if (isGun()) return out.copy(GD);
     if (st.charging) return out.copy(A.dir);
@@ -1614,7 +1614,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     AS.chill = player.chill ? player.chill.meter : 0;   // the cold (coldwater.js): he hunches, hugs himself and shivers
     // lying down (a net, a bunk): whoever puts him there sets player.lie = { h: height of it above his feet (m), prop: 0..1, yaw? }; he gets up when he moves off or aims
     { const L = player.lie; if (L && ((m !== 'crew' && m !== 'walk') || T || hs > 0.35 || st.charging || !st.grounded)) player.lie = null; AS.lie = player.lie ? player.lie.h : null; AS.lieProp = player.lie ? player.lie.prop ?? 0 : 0; if (player.lie && player.lie.yaw != null) st.yaw += wrap(player.lie.yaw - st.yaw) * damp(5, dt); }
-    AS.seat = satDown() ? player.benchSeat : 0;   // sat on the catamaran's stern bench (crew.js)
+    AS.seat = satDown() ? player.benchSeat || 0 : 0;   // sat on the catamaran's stern bench (crew.js)
     // using a fitting aboard (cabins.js sets player.using = { x, z in the boat's frame, act, t s }): turn to it and lean in, until the time is up or you walk off
     { const U = player.using; AS.act = null;
       if (U) {
