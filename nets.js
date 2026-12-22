@@ -133,7 +133,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
     if (host.isWater(nx, nz) && host.depthAt(nx, nz) > 0.3) { V.x = nx; V.z = nz; } else V.a += 2.2;
     const sy = host.surfaceY(V.x, V.z, t), y = Math.max(sy - (V.k === 'c' ? 0.28 : 0.4), -host.depthAt(V.x, V.z) + 0.12);
     if (V.mesh) host.placeFish(V.mesh, V.sp, V.len, V.x, y, V.z, V.a, 0, 0, 1, dt, V.flee ? 3 : 1.2);
-    V.ring -= dt; if (V.ring <= 0) { const m = V.off[Math.floor(Math.random() * V.off.length)]; V.ring = V.k === 'c' ? rand(0.12, 0.34) : rand(0.9, 1.8); host.ring(V.x + m[0], V.z + m[1], V.k === 'c' ? 0.45 : 0.35, 0.6); if (V.k === 'c' && Math.random() < 0.16) host.splash(V.x + m[0], sy, V.z + m[1], 2, 0.8); }
+    V.ring -= dt; if (V.ring <= 0) { const m = V.off[Math.floor(Math.random() * V.off.length)]; V.ring = V.k === 'c' ? rand(0.1, 0.2) : rand(0.9, 1.8); host.ring(V.x + m[0], V.z + m[1], V.k === 'c' ? rand(0.45, 0.8) : 0.5, V.k === 'c' ? 1.1 : 0.9); if (V.k === 'c' && Math.random() < 0.3) host.splash(V.x + m[0], sy, V.z + m[1], 3, 1.3); }
   }
   const lists = { n: -1, c: [], d: [], h: [] };
   const dbg = { force: null, events: [] };
