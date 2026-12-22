@@ -30,7 +30,7 @@ const build = (tier, up) => { refitBoatModel(model, ocean.look, Y.specOf(Y.clean
 const deckOf = (tier) => (tier ? RIG[tier].deck : CR.SLOOP_DECK);
 const BOXK = ['chair', 'storm', 'bait', 'casks', 'seaanchor', 'logline', 'chrono', 'hold', 'livewell', 'icebox'];
 const levels = (k) => Y.UPGRADES[k].levels.filter((L) => !L.rare).length;
-const WAIT = new Set(['sloop', 'skiff', 'lugger']);   // (B2-10: parts2.js placement, group A)
+const WAIT = new Set();   // (was the sloop, the skiff and the lugger, 113 fit-outs: partboxes.js now draws a box in, never past its part's middle, before it leaves one out)
 const WAIT_SOLO = new Set();
 const mid = (b) => ({ x: b.cx, z: (b.z0 + b.z1) / 2 });
 const inside = (p, b) => Math.abs(p.x - b.cx) < b.hx && p.z > b.z0 && p.z < b.z1;
@@ -80,14 +80,16 @@ for (let tier = 0; tier < Y.TIERS.length; tier++) {
     for (const s of sets) for (let m = 0; m < 1 << ks.length; m++) { const pick = ks.filter((_, i) => m >> i & 1); if (pick.length <= cap) next.push(s.concat(pick)); }
     sets = next;
   }
-  let lost = 0, dropFits = 0; const dropParts = new Map();
+  let lost = 0, dropFits = 0, thin = 0; const dropParts = new Map();
   for (const s of sets) {
     const f = PB.fitBoxes(D, bare.concat(s.flatMap((k) => union[k]))), R = PB.reach(f.deck);
     nFits++;
     if (R.zLo > R0.zLo + 0.11 || R.zHi < R0.zHi - 0.11) lost++;
+    if (f.boxes.some((b) => { const q = bare.concat(s.flatMap((k) => union[k])).find((o) => o.part === b.part && b.z0 >= o.z0 - 1e-3 && b.z1 <= o.z1 + 1e-3 && Math.abs(o.cx - b.cx) <= o.hx); if (!q) return true; const rail = 2 * q.hx > q.w + 0.21, m = rail ? q.cx - Math.sign(q.cx) * (q.hx - 0.1 - q.w / 2) : q.cx; return !(Math.abs(m - b.cx) < b.hx && (q.z0 + q.z1) / 2 > b.z0 && (q.z0 + q.z1) / 2 < b.z1); })) thin++;
     if (f.dropped.length) { dropFits++; nDrop++; const key = s.join('+') + ' drops ' + [...new Set(f.dropped.map((b) => b.part))].join(','); if (!dropParts.has(key)) dropParts.set(key, 1); }
   }
   ok(!lost, `${id}: the walker reaches her stern and her bow in all ${sets.length} legal fit-outs (bare ${R0.zLo.toFixed(1)} to ${R0.zHi.toFixed(1)} m)`, lost ? `${lost} lose an end` : '');
+  ok(!thin, `${id}: a box drawn in to keep the way still holds the middle of its part`, thin ? `${thin} fit-outs` : '');
   if (dropFits) {
     const eg = [...dropParts.keys()].sort((a, b) => a.length - b.length).slice(0, 3).join('; ');
     if (WAIT.has(id) && !strict) waitRows.push(`WAIT ${id}: ${dropFits} of ${sets.length} legal fit-outs leave a box out to keep the way, e.g. ${eg}`);

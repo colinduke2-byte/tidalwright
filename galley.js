@@ -407,7 +407,7 @@ export function iceUnit(c, z0, z1, tier) {
   // a caged cold lamp over the door
   B.box(0.05, 0.012, 0.09, COL.iron, -(xs - 0.02), yT + 0.012, mid, 0, 0, 0, code.METAL);
   B.geo(new THREE.SphereGeometry(0.022, 6, 4), '#d8f1ff', B.at(-(xs - 0.05), yT + 0.03, mid), code.GLOW);
-  c.lamps.push({ local: V(-(xs - 0.12), yT + 0.02, mid), col: new THREE.Color('#bfe6ff'), power: 0.05, flicker: 0.1 });
+  c.lamps.push({ local: V(-(xs - 0.06), yT + 0.1, mid), col: new THREE.Color('#d6ecff'), power: 0.03, flicker: 0.1 });
   return { z: mid, zr: (z1 - z0) / 2 };
 }
 

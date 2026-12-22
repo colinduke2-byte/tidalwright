@@ -18,7 +18,8 @@
 // is), so her helm and sails are idle. O again casts it off where she is (no refund). Solo games only for now; a loaded game
 // starts with no tow.
 import * as THREE from 'three';
-import { makeToonMaterial } from './shared.js';
+import { makeToonMaterial, SHARED } from './shared.js';
+import { buildTug as tugBoat, tugLights } from './trader-boat.js';
 import { TIERS } from './shipyard.js';
 import { BARQUE } from './barque.js';
 import { RIG } from './ship.js';
@@ -53,16 +54,10 @@ export function dockHeads(berths) {
   return [...by.values()];
 }
 
-/** The tug: a small black hull, a white wheelhouse, a funnel with a red band; and the towline. */
+/** The tug (trader-boat.js buildTug) and the towline. */
 function buildTug() {
-  const g = new THREE.Group(); g.name = 'harbour-tug';
-  const mat = (c) => makeToonMaterial({ color: c, key: 'tow-' + c });
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.0, 13), mat('#1f2326')); hull.position.y = 0.4; g.add(hull);
-  const house = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.2, 4.2), mat('#ece6d8')); house.position.set(0, 2.5, 1.6); g.add(house);
-  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 2.6, 10), mat('#b8322a')); funnel.position.set(0, 3.6, -1.6); g.add(funnel);
-  for (const m of [hull, house, funnel]) { m.castShadow = true; m.receiveShadow = true; }
-  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5), mat('#c9b182')); line.name = 'towline';
-  return { g, line };
+  const T = tugBoat(), line = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5), makeToonMaterial({ color: '#c9b182', key: 'tow-#c9b182' })); line.name = 'towline';
+  return { ...T, line };
 }
 
 export function createTow({ scene, state, boat, player, world, yard, docking = null, net = null, ocean = null }) {
@@ -226,6 +221,7 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     if (ld > reach) { T.x = bx + lx / ld * reach; T.z = bz + lz / ld * reach; }   // the line is taut: she drags it along
     const th = ld > 0.5 ? Math.atan2(T.x - bx, T.z - bz) : P.h, q = ride.step(dt, ocean, t, T.x, T.z, th, 0);
     tug.g.position.set(T.x, q.y, T.z); tug.g.rotation.set(-q.pitch, th, q.roll, 'YXZ');
+    tugLights(tug, SHARED.night.value);
     _a.set(bx, 3, bz); _b.set(bx + (T.x - bx) * (TOW.rope / reach), 1.2 + q.y, bz + (T.z - bz) * (TOW.rope / reach));
     tug.line.position.copy(_a).lerp(_b, 0.5); tug.line.scale.set(1, _a.distanceTo(_b), 1);
     tug.line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _b.clone().sub(_a).normalize());
