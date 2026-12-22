@@ -885,7 +885,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
       // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
       { const step = clamp(T - wetT, 0, DAY_SECONDS), wetRain = cur.rain * (1 - cur.snow); wetT = T; wet = stepWet(wet, step, wetRain, 1 - SHARED.night.value - 0.6 * cur.cloud, wind.speed);
-        WET.k.value.set(SHARED.indoors.value > 0.5 ? 0 : wet, wetRain, t % 3600, 0);
+        WET.k.value.set(SHARED.indoors.value > 0.5 ? 0 : wet, wetRain, t % 3600, WET.k.value.w);
 WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x; WET.hull.value.set(z.z > 0.5 ? Math.max(1.2, L * 0.24) : 0, z.x - 1.5, z.y + 2); }
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
       audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);   // snow falls quietly

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { createSkyDome, HAZE } from './horizon.js';
-import { SHADE } from './wet.js';
+import { SHADE, WET } from './wet.js';
 import { onShift, shiftXZ, shiftArray, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lanterns light only the home sea
 
@@ -338,7 +338,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       const night = nightAt(hour);
       sky.night = night; sky.isNight = state?.isNight ? state.isNight() : night > 0.5; sky.lamp = P.lamp;
       SHARED.night.value = night;
-      SHARED.lamp.value = P.lamp;
+      SHARED.lamp.value = P.lamp; WET.k.value.w = SHARED.indoors?.value > 0.5 ? 0 : sstep(0.2, 0.8, P.lamp);
 
       // Key light: direction follows the sun or moon (a full moon lights the night, a thin one hardly); it fades to almost nothing where the two swap.
       keyDirAt(hour, SHARED.sunDir.value);
