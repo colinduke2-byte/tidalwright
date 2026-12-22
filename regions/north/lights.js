@@ -53,7 +53,7 @@ function pane(G, W, own) {
   quad(G, P(-hw * 0.55, -hh * 0.6), P(hw * 0.55, -hh * 0.6), P(hw * 0.55, hh * 0.35), P(-hw * 0.55, hh * 0.35), hi, hi, hi, hi, own);
 }
 /** A pool of light on the ground round (x, z): a fan of rings, brightest in the middle, nothing at the rim. ground(x, z) the height. */
-function spill(G, x, z, r, k, ground, own, clip = null) {
+function spill(G, x, z, r, k, ground, own, clip = null, lift = 0.08) {
   const n = 14, rings = [0, r * 0.35, r * 0.7, r], ks = [1, 0.55, 0.18, 0].map((q) => [0.9 * k * q, 0.55 * k * q, 0.22 * k * q]);
   // clip { x, z, ry, hw, hd }: the pool is held inside that turned rectangle (a lantern on the quay lights the quay, not the air beside it)
   const inside = (px, pz) => {
@@ -62,8 +62,8 @@ function spill(G, x, z, r, k, ground, own, clip = null) {
     const u = Math.max(-clip.hw, Math.min(clip.hw, dx * c - dz * s)), v = Math.max(-clip.hd, Math.min(clip.hd, dx * s + dz * c));
     return [clip.x + c * u + s * v, clip.z - s * u + c * v];
   };
-  const at = (ri, i) => { const a = i / n * Math.PI * 2, [px, pz] = inside(x + Math.cos(a) * rings[ri], z + Math.sin(a) * rings[ri]); return [px, ground(px, pz) + 0.08, pz]; };
-  const c = [x, ground(x, z) + 0.08, z];
+  const at = (ri, i) => { const a = i / n * Math.PI * 2, [px, pz] = inside(x + Math.cos(a) * rings[ri], z + Math.sin(a) * rings[ri]); return [px, ground(px, pz) + lift, pz]; };
+  const c = [x, ground(x, z) + lift, z];
   for (let i = 0; i < n; i++) {
     quad(G, c, at(1, i + 1), at(1, i), c, ks[0], ks[1], ks[1], ks[0], own);
     for (let ri = 1; ri < 3; ri++) quad(G, at(ri, i), at(ri, i + 1), at(ri + 1, i + 1), at(ri + 1, i), ks[ri], ks[ri], ks[ri + 1], ks[ri + 1], own);
@@ -170,7 +170,7 @@ export function createLights(spec) {
   // ---- glow: panes, bulbs and pools
   const G = { pos: [], col: [], own: [] };
   for (const W of spec.windows) pane(G, W, W.owner);
-  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip); }
+  for (const L of spec.lamps) { bulb(G, L.x, L.y, L.z, 0.11, L.owner ?? lampOwner); spill(G, L.x, L.z, L.r ?? 4.2, L.k ?? 0.8, (x, z) => (L.flat != null ? L.flat : spec.ground(x, z)), L.owner ?? lampOwner, L.clip, L.flat != null ? 0.08 : 0.15); }   // (over the street and the flagstones, which lie up to 0.12 m over the ground)
   if (spec.hearth) spill(G, spec.hearth.x, spec.hearth.z, 3.4, 0.9, () => spec.hearth.y, -2);   // the hearth's glow on the floor (flickers)
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
