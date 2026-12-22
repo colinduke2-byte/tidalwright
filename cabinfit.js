@@ -130,7 +130,7 @@ function homely(c, t, id, out) {
       for (const k of [-1, 1]) B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.022, 10), '#d8a93e', B.at(x, y + k * 0.083, z), K.METAL);
       B.rod(V(x, y - 0.09, z), V(x, y - 0.2, z), 0.006, 0.014, '#d8a93e', 5, true);
     }
-    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs + 0.12, yc - 0.27, za + 0.85), col: new THREE.Color('#ff7a4a'), power: 0.09, flicker: 0.4 });
+    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs - 0.08, yc - 0.42, za + 0.95), col: new THREE.Color('#ff7a4a'), power: 0.09, flicker: 0.4 });
     const y = sole + 1.32, z = za + 0.012, x = -(xs + 0.12);   // the scroll on the after bulkhead: a mountain and a sail in ink
     box(0.24, 0.44, 0.004, '#ece2c8', x, y, z, K.CLOTH); for (const k of [-1, 1]) B.rod(V(x - 0.14, y + k * 0.225, z + 0.008), V(x + 0.14, y + k * 0.225, z + 0.008), 0.011, 0.011, COL.woodDark, 6, true);
     for (const [px, py2, w, h, rz] of [[-0.03, 0.06, 0.012, 0.15, 0.6], [0.045, 0.05, 0.012, 0.17, -0.65], [0.0, -0.1, 0.13, 0.008, 0.05], [-0.02, -0.06, 0.05, 0.05, 0.78], [0.07, -0.16, 0.022, 0.022, 0]]) box(w, h, 0.003, px === 0.07 ? '#b5382c' : '#33322f', x + px, y + py2, z + 0.004, K.CLOTH, 0, 0, rz);
