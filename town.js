@@ -204,6 +204,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const su = TP.SLIP_U, sv = shoreV(su, 1), stop = W(su, sv + 7), sbot = W(su, sv - 12);
     const slip = { x0: stop.x, z0: stop.z, x1: sbot.x, z1: sbot.z, y0: Math.max(0.6, H(stop.x, stop.z)), y1: -1.6, x: (stop.x + sbot.x) / 2, z: (stop.z + sbot.z) / 2, ry: Math.atan2(sbot.x - stop.x, sbot.z - stop.z) };
     slip.stand = W(su, sv + 9.5); slip.stand.y = H(slip.stand.x, slip.stand.z);
+    const hull = { ...W(su - 3, sv + 14.6), ry: Math.atan2(ax, az) }; hull.y = H(hull.x, hull.z);   // the boat the shipwright is building: beside his shed, off the street
 
     // 4. the buildings, each on its street (town-plan.js): a few metres of search round the planned place for the best ground, the front
     // turned to the street, the floor never below the ground under the footprint (nothing buried) and the plinth kept low
@@ -306,8 +307,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     };
     streetLamps(streets.quay, 3);
     lamps.push({ x: qx1 - dv[0] * 1.2 + sideA[0] * 1.6, z: qz1 - dv[1] * 1.2 + sideA[1] * 1.6, y: QY }, { x: (qx0 + qx1) / 2 - sideA[0] * 1.6, z: (qz0 + qz1) / 2 - sideA[1] * 1.6, y: QY });
-    for (const k of ['tavern', 'office', 'chandlery']) if (B[k]) {   // by the corner of the front, back from the street far enough to stand behind its kerb
-      const f = B[k]; let x = f.front.x + Math.cos(f.ry) * (f.w / 2 - 0.4), z = f.front.z - Math.sin(f.ry) * (f.w / 2 - 0.4); for (let i = 0; i < 8 && edgeD(x, z) < VERGE - 0.1; i++) { x += f.nx * 0.1; z += f.nz * 0.1; }
+    for (const k of ['tavern', 'office', 'chandlery']) if (B[k]) {   // by the corner of the front (at the office past the end of the notice board, which it lights), back from the street far enough to stand behind its kerb
+      const f = B[k]; const at = f.w / 2 + (k === 'office' ? 1.05 : -0.4); let x = f.front.x + Math.cos(f.ry) * at, z = f.front.z - Math.sin(f.ry) * at; for (let i = 0; i < 8 && edgeD(x, z) < VERGE - 0.1; i++) { x += f.nx * 0.1; z += f.nz * 0.1; }
       lamps.push({ x, z, y: H(x, z) });
     }
     for (const [su0, sv0] of [[-1, -1], [1, 1]]) { const w = W(square.u + su0 * (square.hu - 0.6), square.v + sv0 * (square.hv - 0.6)); lamps.push({ x: w.x, z: w.z, y: H(w.x, w.z) }); }
@@ -334,7 +335,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const k in B) if (B[k] && !B[k].noDoor) { doors[k] = doorOf(B[k]); doors[k].key = k; }
     cottages.forEach((c, i) => { if (c) { doors['cottage' + i] = doorOf(c); doors['cottage' + i].key = 'cottage' + i; } });
     const ctr = W(40, 0);
-    return { hx, hz, ax, az, px, pz, quay, street, streets, paving, square, net, B, cottages, slip, look, trail, doors, lamps, spots, hours: true, centre: { x: ctr.x, z: ctr.z }, W, Huv, toUV, hard: TP.HARD };
+    return { hx, hz, ax, az, px, pz, quay, street, streets, paving, square, net, B, cottages, slip, hull, look, trail, doors, lamps, spots, hours: true, centre: { x: ctr.x, z: ctr.z }, W, Huv, toUV, hard: TP.HARD };
   }
 
   // ───────────────────────── geometry ─────────────────────────
@@ -491,7 +492,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     add('chandlery', Bs.chandlery, { garden: false, storeys: 1, ridge: 'z', wall: lin('#b6d0d6'), roof: R.slate, door: lin('#355e45'), shutters: lin('#355e45'), awning: { u: 2.1, w: 1.5, col: lin('#b8402f') }, sign: { u: -2.75, y: 2.65, w: 1.0, h: 0.6, id: 'chandlery' }, chimneys: [1], moss: 0.5 });
     add('loft1', Bs.loft1, { garden: false, storeys: 2, ridge: 'z', boards: true, wall: lin('#3a3431'), roof: R.tarred, door: lin('#5a4636'), loft: true, hoist: true, chimney: false, trimDoor: lin('#8a7a62'), frame: lin('#8a7a62'), roofTrim: lin('#6a5c4a'), moss: 0.2 });
     add('loft2', Bs.loft2, { garden: false, storeys: 2, ridge: 'z', boards: true, wall: lin('#8d9890'), roof: R.green, door: lin('#6e5a2a'), loft: true, hoist: true, chimney: false, moss: 0.6 });
-    add('slipShed', Bs.slipShed, { garden: false, storeys: 1, ridge: 'z', boards: true, wall: lin('#6f7873'), roof: R.shingle, door: lin('#5a4636'), big: { u: 2.2 }, leanTo: { w: 2.3, d: 3.0, h: 1.9, col: lin('#8a7b66') }, chimney: false, sign: { u: -2.7, y: 2.6, w: 1.1, h: 0.6, id: 'shipwright' }, moss: 0.5, trimDoor: lin('#c9c2b0') });
+    add('slipShed', Bs.slipShed, { garden: false, storeys: 1, ridge: 'z', boards: true, wall: lin('#6f7873'), roof: R.shingle, door: lin('#5a4636'), big: { u: 2.2 }, leanTo: { w: 2.3, d: 3.0, h: 1.9, col: lin('#8a7b66'), seated: true }, chimney: false, sign: { u: -2.7, y: 2.6, w: 1.1, h: 0.6, id: 'shipwright' }, moss: 0.5, trimDoor: lin('#c9c2b0') });
     // the civic buildings the jobs and the talk name (town-plan.js): cannery and fish market on the quay, ice house by the slip, the school up
     // the hill, the harbour museum and the aquarium on the square
     add('cannery', Bs.cannery, { garden: false, storeys: 2, ridge: 'x', wall: lin('#ddd6c6'), roof: R.slate, door: lin('#3d3a36'), big: { u: -3.4 }, hoist: true, chimney: false, board: { y: 3.95, w: 2.4, h: 0.62, id: 'cannery' }, shutters: null, moss: 0.35, fade: 0.1, stack: true });
@@ -506,7 +507,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       if (!c) return;
       const k = { ...kinds[i % kinds.length] }, wash = Kit.WASH[(i * 3 + 2) % Kit.WASH.length];
       if (k.dormers === 'one') k.dormers = [0]; else if (k.dormers === 'two') k.dormers = [-c.w * 0.27, c.w * 0.27];
-      if (k.leanTo) k.leanTo = { w: 2.0, d: 2.8, h: 1.9, col: wash };
+      if (k.leanTo) { k.leanTo = { w: 2.0, d: 2.8, h: 1.9, col: wash, seated: true }; k.bare = 1; } if (i % 3 === 0 || i === 4) k.bare = 1;   // (the washing line's side)
       add('cottage' + i, c, { wall: wash, roof: roofs[i % roofs.length], door: DOORC[i % DOORC.length], shutters: i % 2 ? lin('#35506a') : lin('#4e6b4a'), moss: 0.4 + (i % 3) * 0.15, fade: 0.14, ...k });
     });
     return out;
@@ -579,23 +580,24 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     let h;
     if ((h = house('office'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
-      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); obstacles.push({ x: bx, z: bz, r: 0.6 });
+      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); for (const e of [-0.42, 0, 0.42]) obstacles.push({ x: bx + e * cs, z: bz - e * sn, r: 0.3 });
       L.boardAt = { x: bx + 0.9 * sn, z: bz + 0.9 * cs };
       own(h);
     }
     yield 'office';
     if ((h = house('tavern'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
-      // the terrace: tables with benches that stand on legs, a barrel and a lit lantern on each table
-      for (const [lx, lz] of [[-2.6, 1.6], [2.6, 1.6], [0, 3.6]]) {
+      // tables with benches that stand on legs, one past the corner of the house and two over the street by the water (the street and the way
+      // to the door stay open), a barrel by the bay and the pump at the corner
+      for (const [lx, lz] of [[7.4, 0.75], [-1.2, 6.7], [3.9, 6.7]]) {
         const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs;
         Kit.onGround(Kt, tx, tz, f.ry, 0.9, 0.7); Kit.prop.table(P, lx);
-        for (const sd of [-1, 1]) { const bx = tx + sd * 0.82 * sn, bz = tz + sd * 0.82 * cs, gb = Kit.onGround(Kt, bx, bz, f.ry + (sd < 0 ? Math.PI : 0), 0.8, 0.7); Kit.prop.bench(P, 1.3, lx + sd); benches.push({ x: bx, z: bz, y: gb.y }); }
-        obstacles.push({ x: tx, z: tz, r: 0.75 });
+        for (const sd of [-1, 1]) { const bx = tx + sd * 0.82 * sn, bz = tz + sd * 0.82 * cs, gb = Kit.onGround(Kt, bx, bz, f.ry, 0.8, 0.7); Kit.prop.bench(P, 1.3, lx + sd, false); benches.push({ x: bx, z: bz, y: gb.y }); }
+        obstacles.push({ x: tx, z: tz, r: 0.75 }); for (const sd of [-1, 1]) for (const e of [-0.4, 0.4]) obstacles.push({ x: tx + sd * 0.8 * sn + e * cs, z: tz + sd * 0.8 * cs - e * sn, r: 0.26 });
         Kit.onGround(Kt, tx, tz, 0, 0.3, 0.7); P.push(0, 0.8, 0); P.box(0, 0.08, 0, 0.14, 0.16, 0.14, C('#8a6a46').toArray()); P.pop();
       }
       { const bx = f.front.x - 3.4 * cs - 0.6 * sn, bz = f.front.z + 3.4 * sn - 0.6 * cs; Kit.onGround(Kt, bx, bz, 0, 0.4, 0.6); Kit.prop.barrel(P, 7); obstacles.push({ x: bx, z: bz, r: 0.4 }); }
-      { const px = f.front.x + 3.6 * cs, pz = f.front.z - 3.6 * sn; Kit.onGround(Kt, px, pz, f.ry, 0.3, 0.5); Kit.prop.pump(P); obstacles.push({ x: px, z: pz, r: 0.35 }); }
+      { const px = f.front.x - 4.9 * cs - 0.7 * sn, pz = f.front.z + 4.9 * sn - 0.7 * cs; Kit.onGround(Kt, px, pz, f.ry, 0.3, 0.5); Kit.prop.pump(P); obstacles.push({ x: px, z: pz, r: 0.35 }); }
       own(h);
     }
     yield 'tavern';
@@ -616,7 +618,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const nx = f.x + (f.w / 2 + 1.9) * cs, nz = f.z - (f.w / 2 + 1.9) * sn, ny = H(nx, nz);
       b.add(S.unitBox, S.mat(nx, ny + 1.5, nz, 0, f.ry + Math.PI / 2, 0.08, 2.4, 1.6, 0.04), NET, { double: true, jitter: 0.1 });
       for (let i = 0; i < 6; i++) S.box(b, nx + (i - 2.5) * 0.4 * sn, ny + 2.25, nz + (i - 2.5) * 0.4 * cs, 0.14, 0.14, 0.14, i % 2 ? C('#e8553d') : C('#f2c14e'));
-      { const x = f.front.x - 1.9 * cs, z = f.front.z + 1.9 * sn; Kit.onGround(Kt, x, z, 0.3, 0.4, 0.6); Kit.prop.barrel(P, k === 'loft1' ? 12 : 13); obstacles.push({ x, z, r: 0.4 }); }
+      { const x = f.front.x - 1.9 * cs - 0.55 * sn, z = f.front.z + 1.9 * sn - 0.55 * cs; Kit.onGround(Kt, x, z, 0.3, 0.4, 0.6); Kit.prop.barrel(P, k === 'loft1' ? 12 : 13); obstacles.push({ x, z, r: 0.4 }); }
       { const x = f.front.x + 1.8 * cs - 0.5 * sn, z = f.front.z - 1.8 * sn - 0.5 * cs; Kit.onGround(Kt, x, z, 0.8, 0.5, 0.6); Kit.prop.netHeap(P, 5 + (k === 'loft2' ? 1 : 0)); obstacles.push({ x, z, r: 0.6 }); }
       own(h); yield 'loft';
     }
@@ -626,7 +628,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       h = house('cottage' + i); if (!h) continue;
       const f = h.f, cs = h.cs, sn = h.sn, py = f.y - 0.03;
       for (const sd of i % 3 === 2 ? [-1, 1] : [i % 2 ? 1 : -1]) { const lx = sd * 1.35, lz = f.d / 2 + 0.22, x = f.x + lx * cs + lz * sn, z = f.z - lx * sn + lz * cs; mkFlat(x, py, z, i); Kit.prop.tub(P, i + sd); }   // a tub of flowers by the door (two at some)
-      if (i % 2 === 0) { const lx = -f.w / 2 + 0.6, lz = f.d / 2 + 0.05, x = f.x + lx * cs + lz * sn, z = f.z - lx * sn + lz * cs; mkFlat(x, py, z, f.ry); P.push(0, 0, 0, 0, 0.0, 0.08); Kit.prop.oars(P); P.pop(); }
+      if (i % 2 === 0) { const lx = -f.w / 2 + 0.2, lz = f.d / 2 + 0.52, x = f.x + lx * cs + lz * sn, z = f.z - lx * sn + lz * cs; mkFlat(x, py, z, f.ry + Math.PI);   // (feet out, blades against the wall)
+        P.push(0, 0, 0, 0, 0.0, 0.08); Kit.prop.oars(P); P.pop(); }
       if (i % 3 === 0 || i === 4) {   // a washing line down the side yard
         const lx = f.w / 2 + 0.85, mk = (lz) => [f.x + lx * cs + lz * sn, f.z - lx * sn + lz * cs]; const a = mk(-f.d / 2 + 0.6), bb = mk(f.d / 2 - 0.7);
         Kit.washing(Kt, a[0], a[1], bb[0], bb[1], i, py);
@@ -651,19 +654,19 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       own(h);
     }
     yield 'civic';
-    if ((h = house('icehouse'))) {   // a hand barrow for the ice and fish boxes waiting
-      const f = h.f; putAt(f, f.w / 2 + 1.1, f.d / 2 + 0.2, -0.4, 0.9, (p) => Kit.prop.cart(p));
+    if ((h = house('icehouse'))) {   // fish boxes waiting for ice (the other side is the way to the cottage's gate)
+      const f = h.f;
       putAt(f, -f.w / 2 - 1.6, f.d / 2 + 0.4, 0.2, 0.45, (p) => { for (let i = 0; i < 2; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 9); p.pop(); } });
       own(h);
     }
     yield 'icehouse';
     if ((h = house('school'))) {   // a bench under the windows
-      const f = h.f; const [bx, bz] = loc(f, -3.0, f.d / 2 + 1.4), gb = Kit.onGround(Kt, bx, bz, f.ry + Math.PI, 0.8, 0.7); Kit.prop.bench(P, 1.6, 5); benches.push({ x: bx, z: bz, y: gb.y }); obstacles.push({ x: bx, z: bz, r: 0.7 });
+      const f = h.f; const [bx, bz] = loc(f, -3.0, f.d / 2 + 1.4), gb = Kit.onGround(Kt, bx, bz, f.ry, 0.8, 0.7); Kit.prop.bench(P, 1.6, 5); benches.push({ x: bx, z: bz, y: gb.y, face: f.ry }); obstacles.push({ x: bx, z: bz, r: 0.7 });
       own(h);
     }
     yield 'school';
     if ((h = house('museum'))) {   // an old anchor laid out on the forecourt
-      const f = h.f, [ax0, az0] = loc(f, 3.0, f.d / 2 + 1.6); Kit.onGround(Kt, ax0, az0, f.ry + 0.5, 1.2, 0.5);
+      const f = h.f, [ax0, az0] = loc(f, 3.0, f.d / 2 + 1.6); Kit.onGround(Kt, ax0, az0, f.ry + 1.45, 1.2, 0.5);
       P.box(0, 0.12, 0, 0.16, 0.16, 2.6, Kit.PAL.iron); P.box(0, 0.2, -1.2, 1.9, 0.14, 0.14, Kit.PAL.woodD);
       for (const sd of [-1, 1]) P.beam([0, 0.12, 1.25], [sd * 0.75, 0.12, 0.65], 0.14, Kit.PAL.iron, 0.14);
       P.lathe(0, 0.1, -1.42, [[0.0, -0.06], [0.16, 0], [0.0, 0.06]], 6, Kit.PAL.iron);
@@ -681,12 +684,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const Sq = L.square, at = (u, v) => [Sq.x + L.ax * u + L.px * v, Sq.z + L.az * u + L.pz * v], yaw = Math.atan2(L.ax, L.az);
       { const [x, z] = at(0, -4.5); Kit.onGround(Kt, x, z, yaw, 0.5, 0); P.box(0, 0.12, 0, 1.6, 0.24, 1.6, Kit.PAL.granite); P.push(0, 0.24, 0); Kit.prop.pump(P); P.pop(); P.box(0.45, 0.36, 0, 0.6, 0.24, 0.5, Kit.PAL.stoneD); obstacles.push({ x, z, r: 0.9 }); }
       for (const [u, v, ry] of [[-Sq.hu + 1.2, -4.5, 0], [Sq.hu - 1.2, -4.5, Math.PI], [-Sq.hu + 1.2, 4.8, 0]]) { const [x, z] = at(u, v), gb = Kit.onGround(Kt, x, z, yaw + ry, 0.8, 0.7); Kit.prop.bench(P, 1.6, u + v); benches.push({ x, z, y: gb.y, face: yaw + ry }); obstacles.push({ x, z, r: 0.7 }); }
-      { const [x, z] = at(4, Sq.hv - 2.2); Kit.onGround(Kt, x, z, yaw + 1.9, 1.0, 1); Kit.prop.cart(P); obstacles.push({ x, z, r: 1.0 }); }
+      { const [x, z] = at(4, Sq.hv - 2.9); Kit.onGround(Kt, x, z, yaw + 1.9, 1.0, 1); Kit.prop.cart(P); obstacles.push({ x, z, r: 1.0 }, { x: x + Math.sin(yaw + 1.9) * 1.6, z: z + Math.cos(yaw + 1.9) * 1.6, r: 0.55 }); }
       // (S-09: the square was a bare paved slab) a tree in a raised bed on the east half, a grower's barrow under an awning
       // facing the pump, and tubs of flowers at the corners where the lanes come in
       { const [x, z] = at(-2.2, 4.9); Kit.onGround(Kt, x, z, yaw, 1.5, 0); Kit.prop.treeBed(P, 2); obstacles.push({ x, z, r: 1.6 }); }
       { const [x, z] = at(4.2, -6.4); Kit.onGround(Kt, x, z, yaw + Math.PI / 2, 1.1, 0); Kit.prop.barrow(P, 1); obstacles.push({ x, z, r: 1.1 }, { x: at(4.2, -5.6)[0], z: at(4.2, -5.6)[1], r: 0.7 }); }
-      for (const [u, v] of [[Sq.hu - 0.9, Sq.hv - 0.9], [-Sq.hu + 0.9, -Sq.hv + 0.9]]) { const [x, z] = at(u, v); if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < 1.4)) continue; Kit.onGround(Kt, x, z, 0, 0.4, 0); Kit.prop.tub(P, u > 0 ? 3 : 4); obstacles.push({ x, z, r: 0.45 }); }
+      for (const [u, v] of [[Sq.hu - 1.7, Sq.hv - 0.8], [-Sq.hu + 1.7, -Sq.hv + 0.8]]) { const [x, z] = at(u, v); if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < 1.4)) continue; Kit.onGround(Kt, x, z, 0, 0.4, 0); Kit.prop.tub(P, u > 0 ? 3 : 4); obstacles.push({ x, z, r: 0.45 }); }
     }
     // ── the harbour edge of the quay street: bollards, coils of rope, pots and nets along the water side
     {
@@ -697,7 +700,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         if (len > 20) continue;   // not across the head of the inlet (the hard is open)
         const sd = sideOf(a), nx0 = -uz, nz0 = ux, flip = (nx0 * L.px + nz0 * L.pz) * sd > 0 ? 1 : -1, nx = nx0 * flip, nz = nz0 * flip;
         for (let s0 = 2.5; s0 < len; s0 += 6.5) {
-          const x = a.x + ux * s0 + nx * 2.35, z = a.z + uz * s0 + nz * 2.35; if (H(x, z) < 0.55 || Math.hypot(x - Q.root.x, z - Q.root.z) < 5) continue;
+          const x = a.x + ux * s0 + nx * 2.35, z = a.z + uz * s0 + nz * 2.35; if (H(x, z) < 0.55 || Math.hypot(x - Q.root.x, z - Q.root.z) < 5 || (L.slip && TP.nearestOnLine([{ x: L.slip.x0, z: L.slip.z0 }, { x: L.slip.x1, z: L.slip.z1 }], x, z).d < 2.7)) continue;
           if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2) || L.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.5)) continue;
           const k = [0, 1, 0, 2, 0, 4][n++ % 6];
           Kit.onGround(Kt, x, z, Math.atan2(ux, uz) + hashN(i, s0), 0.4, 0.3);
@@ -711,16 +714,19 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'square'; Dress.dressFront(Kt, L, obstacles); yield 'front';
     // ── the shipyard: the slip ramp into the water, a cradle with a half-planked hull, the shed
     if (L.slip && L.B.slipShed) {
-      const s = L.slip, len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), ry = s.ry;
-      for (let a = 0; a < len; a += 1.2) { const t = a / len, x = s.x0 + (s.x1 - s.x0) * t, z = s.z0 + (s.z1 - s.z0) * t, y = s.y0 + (s.y1 - s.y0) * t; S.box(b, x, y - 0.12, z, 3.6, 0.2, 1.1, WOOD, ry, -Math.atan2(s.y0 - s.y1, len)); }
-      for (const sd of [-1, 1]) S.box(b, s.x + sd * 1.9 * Math.cos(ry), (s.y0 + s.y1) / 2 - 0.25, s.z - sd * 1.9 * Math.sin(ry), 0.25, 0.25, len, WOOD_D, ry, -Math.atan2(s.y0 - s.y1, len));
+      // the ramp lies on the shore as it falls, from the street's kerb into the water: planks across, a rail down each side
+      const s = L.slip, len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), ry = s.ry, sx = Math.sin(ry), cx = Math.cos(ry), at = (a) => { const x = s.x0 + sx * a, z = s.z0 + cx * a; return [x, Math.max(H(x, z), H(x + cx * 1.6, z - sx * 1.6), H(x - cx * 1.6, z + sx * 1.6)), z]; };
+      let a0 = 0; while (a0 < len && TP.nearestOnLine(L.streets.quay.pts, at(a0)[0], at(a0)[2]).d < L.streets.quay.hw + 0.95 || a0 < 2) a0 += 0.1;
+      for (let a = a0; a < len; a += 1.2) { const [x, y, z] = at(a), t = Math.atan2(at(a - 0.6)[1] - at(a + 0.6)[1], 1.2); S.box(b, x, y - 0.05, z, 3.6, 0.2, 1.1, WOOD, ry, t); }
+      for (const sd of [-1, 1]) for (let a = a0 - 0.5; a < len - 0.5; a += 3.6) { const p = at(a), q = at(Math.min(a + 3.62, len + 0.5)), o = sd * 1.9; P.at(0, 0, 0, 0); P.beam([p[0] + o * cx, p[1], p[2] - o * sx], [q[0] + o * cx, q[1], q[2] - o * sx], 0.25, Kit.PAL.woodD, 0.25); }
       if ((h = house('slipShed'))) own(h);
-      // a hull in frame on the upper slip: keel, ribs, a few planks
-      const hx0 = s.x0 + (s.x1 - s.x0) * 0.2, hz0 = s.z0 + (s.z1 - s.z0) * 0.2, hy = s.y0 - 0.1;
-      S.box(b, hx0, hy + 0.3, hz0, 0.25, 0.3, 7, WOOD_D, ry);
-      for (let i = -3; i <= 3; i++) { const ox = hx0 + Math.sin(ry) * i, oz = hz0 + Math.cos(ry) * i, wdt = 1.3 * Math.cos(i / 4.2); for (const sd of [-1, 1]) S.box(b, ox + sd * wdt * Math.cos(ry), hy + 1.0, oz - sd * wdt * Math.sin(ry), 0.12, 1.5, 0.12, WOOD, ry, 0, sd * 0.35); }
-      for (const sd of [-1, 1]) S.box(b, hx0 + sd * 1.05 * Math.cos(ry), hy + 0.55, hz0 - sd * 1.05 * Math.sin(ry), 0.08, 0.35, 5.2, C('#b48a5e'), ry, 0, sd * 0.4);
-      obstacles.push({ x: hx0, z: hz0, r: 1.6 }, { x: hx0 + Math.sin(ry) * 2.5, z: hz0 + Math.cos(ry) * 2.5, r: 1.3 }, { x: hx0 - Math.sin(ry) * 2.5, z: hz0 - Math.cos(ry) * 2.5, r: 1.3 });
+      // a hull in frame on the hard standing beside the shed: keel, ribs, a few planks
+      const hu = L.hull, hy = hu.y - 0.1, hx0 = hu.x, hz0 = hu.z, hr = hu.ry, hs = Math.sin(hr), hc = Math.cos(hr);
+      S.box(b, hx0, hy + 0.3, hz0, 0.25, 0.3, 7, WOOD_D, hr);
+      for (let i = -2; i <= 2; i += 2) S.box(b, hx0 + hs * i, hy + 0.05, hz0 + hc * i, 0.7, 0.3, 0.3, WOOD_D, hr);   // the blocks it stands on
+      for (let i = -3; i <= 3; i++) { const ox = hx0 + hs * i, oz = hz0 + hc * i, wdt = 1.3 * Math.cos(i / 4.2); for (const sd of [-1, 1]) S.box(b, ox + sd * wdt * hc, hy + 1.0, oz - sd * wdt * hs, 0.12, 1.5, 0.12, WOOD, hr, 0, sd * 0.35); }
+      for (const sd of [-1, 1]) S.box(b, hx0 + sd * 1.05 * hc, hy + 0.55, hz0 - sd * 1.05 * hs, 0.08, 0.35, 5.2, C('#b48a5e'), hr, 0, sd * 0.4);
+      for (const i of [-2.4, 0, 2.4]) obstacles.push({ x: hx0 + hs * i, z: hz0 + hc * i, r: 1.45 });
     }
     yield 'slip';
     // ── the lookout: a round stone platform, a low wall, a bench, the brass telescope on a tripod, a flagstaff
@@ -748,9 +754,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'lookout';
     { const m0 = Kit.markOf(Kt); if (L.trail) trailProps(b, g, [], obstacles, L.trail, rng, H); Kit.assign(Kt, m0, -1); }
     yield 'trail';
-    // ── lamps along the street and the quay, and a market cart at the root of the quay
+    // ── lamps along the street and the quay, and a market cart past the end of the street, clear of the market's steps
     { const m0 = Kit.markOf(Kt); for (const l of L.lamps) { lampPost(b, g, l.x, l.y, l.z); obstacles.push({ x: l.x, z: l.z, r: 0.12 }); } Kit.assign(Kt, m0, -1); }
-    { const sa = [-Q.dv[1], Q.dv[0]], x = Q.root.x - Q.dv[0] * 3.5 + sa[0] * 2.6, z = Q.root.z - Q.dv[1] * 3.5 + sa[1] * 2.6; if (H(x, z) > 0.8) { Kit.onGround(Kt, x, z, Math.atan2(Q.dv[0], Q.dv[1]) + 0.3, 1.0, 1); Kit.prop.cart(P); obstacles.push({ x, z, r: 1.0 }); } }
+    { const { x, z } = L.W(75, -61.6); if (H(x, z) > 0.8) { const yaw = Math.atan2(Q.dv[0], Q.dv[1]) + 0.3; Kit.onGround(Kt, x, z, yaw, 1.0, 1); Kit.prop.cart(P); obstacles.push({ x, z, r: 1.0 }, { x: x + Math.sin(yaw) * 1.6, z: z + Math.cos(yaw) * 1.6, r: 0.55 }); } }
     // boats drawn up on the hard at the head of the inlet, bows up the shingle, and net racks with nets drying (town-plan.js HARD)
     for (const [i, [u, v, off, kind, col]] of L.hard.boats.entries()) {
       const w = L.W(u, v); if (H(w.x, w.z) < -0.4 || obstacles.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < 2.5)) continue;

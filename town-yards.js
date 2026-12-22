@@ -87,6 +87,7 @@ export function makeClear(L, H, plats) {
   for (const o of TP.STANDING) pts.push([o.x, o.z, o.r + 1.6]);
   for (const [u, v] of L.hard.boats) pt(L.W(u, v), 4.2); for (const [u, v] of L.hard.racks) pt(L.W(u, v), 3.4);
   pt(L.slip, 0); segs.push([L.slip.x0, L.slip.z0, L.slip.x1, L.slip.z1, 4, 'slip'], [L.slip.x0, L.slip.z0, L.slip.stand.x, L.slip.stand.z, 3.6, 'slip']);
+  if (L.hull) { const h = L.hull, s = Math.sin(h.ry) * 2.9, c = Math.cos(h.ry) * 2.9; segs.push([h.x - s, h.z - c, h.x + s, h.z + c, 2.4, 'hull']); }   // the boat being built by the slip
   const Q = L.quay, sq = L.square, rects = [{ x: (Q.x0 + Q.x1) / 2, z: (Q.z0 + Q.z1) / 2, ry: 0, hw: (Q.x1 - Q.x0) / 2, hd: (Q.z1 - Q.z0) / 2, pad: 3 }];
   { const { x, z } = Q.root; pts.push([x, z, 6]); }
   // what stands beside the working buildings (racks, barrows, boxes, tables: town.js buildGen): their yards stay open
@@ -279,6 +280,8 @@ export function* planYardsSteps(L, H, over = () => false) {
   { const S = L.streets.lane.pts; for (let i = 0; i + 1 < S.length; i++) for (const t of [0.3, 0.75]) { const a = S[i], b = S[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), e = hash(i, t, 45) < 0.5 ? 1 : -1, q = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, F = frame(a.x + (b.x - a.x) * t - (b.z - a.z) / len * e * 2.7, a.z + (b.z - a.z) * t + (b.x - a.x) / len * e * 2.7, 0); round(F, 'tub', 0, 0, 0.36, 0.6) ?? round(frame(2 * q.x - F(0, 0).x, 2 * q.z - F(0, 0).z, 0), 'tub', 0, 0, 0.36, 0.6); } }
   // walls whose neighbours were refused: a lone stub in the grass goes (it reads as a mistake, not a wall)
   { const cnt = {}; for (const q of items) if (q.k === 'wall') cnt[q.run] = (cnt[q.run] ?? 0) + 1; for (let i = items.length - 1; i >= 0; i--) { const q = items[i]; if (q.k === 'wall' && (q.own.startsWith('st') ? cnt[q.run] < 3 && q.n > 2 : cnt[q.run] === 1 && q.n > 2)) items.splice(i, 1); } }
+  // and the same along the lanes for a wall that turns a corner or two: fewer than three pieces standing together go
+  { const W = items.filter((q) => q.k === 'wall' && q.own.startsWith('st')), seen = new Set(); for (const q of W) { if (seen.has(q)) continue; const mine = [q]; seen.add(q); for (const p of mine) for (const n of W) if (!seen.has(n) && Math.hypot(n.x - p.x, n.z - p.z) < p.hw + n.hw + 0.35) { seen.add(n); mine.push(n); } if (mine.length < 3) for (const p of mine) items.splice(items.indexOf(p), 1); } }
   { const cnt = {}; for (const q of items) if (q.k === 'terrace') cnt[q.own] = (cnt[q.own] ?? 0) + 1; for (let i = items.length - 1; i >= 0; i--) if (items[i].k === 'terrace' && cnt[items[i].own] < 4) { if (items[i].tree) items.splice(i + 1, 1); items.splice(i, 1); } }
   // where a length meets the next at about the same height nothing shows of its end: cap = [near end, far end] is drawn only where it does
   for (let i = 0; i < items.length; i++) { const q = items[i]; if (q.k !== 'wall' && q.k !== 'terrace') continue; const same = (n) => n && n.k === q.k && n.own === q.own && n.run === q.run && Math.hypot(n.x - q.x, n.z - q.z) < q.hw + n.hw + 0.1 && Math.abs(n.top - q.top) < 0.09; q.cap = [!same(items[i - 1]), !same(items[i + 1])]; }

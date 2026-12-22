@@ -80,7 +80,7 @@ export const BUILDINGS = [
  *  Clear of the streets (tests/town/plan-node.mjs): the walkers' route along the quay street passes between them. */
 export const HARD = {
   boats: [[3, -14, 0.3, 'punt', '#c8513d'], [3.5, -9, -0.2, 'punt', '#5f8a6a'], [2.5, 12, 0.25, 'gig', '#2f5f7a'], [3.5, 17, -0.35, 'punt', '#e0c36a']],
-  racks: [[-2, -22, 0.4], [1, -30, -0.3]],
+  racks: [[-2, -21.6, 0.4], [0.4, -26.4, -0.3]],
 };
 
 /** Things in the town that are not the town's: the Scorpion carved stone by the quay (carvings.js, site). World x, z; no wall within r m. */

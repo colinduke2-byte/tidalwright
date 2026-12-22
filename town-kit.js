@@ -399,7 +399,7 @@ export function plot(K, f, s) {
   // garden: low shrubs and flower specks along the back and the sides
   const rng = (k) => hash(k, seed, 9);
   for (let k = 0; k < (s.garden === false ? 0 : 5); k++) {   // (working buildings have a yard, not a garden)
-    const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6);
+    const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6); if (s.bare === side) continue;   // bare: the side a washing line or a lean-to takes up
     P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
     for (let q = 0; q < 2; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.6, top + 0.5 + rng(q + k) * 0.2, lz + (rng(k * 5 + q) - 0.5) * 0.6, 0.12, 0.12, 0.12, FLOWER[(k + q) % FLOWER.length], { skip: '-y' });
   }
@@ -571,8 +571,14 @@ export function buildHouse(K, f, s) {
     const wallL = s.boards ? wallFn : wallPaint(L.col, f.y, seed + 4, { grime: 0.7 });
     P.box(0, hy / 2, ld / 2, lw, hy, 0.12, wallL, {}); P.box(0, hy / 2, -ld / 2, lw, hy, 0.12, wallL, {});
     P.box(lw / 2, hy / 2, 0, 0.12, hy, ld, wallL, {});
-    P.box(-0.0, hy / 2, ld / 2 + 0.01, 0.9, 2.0, 0.06, PAL.woodD, {});
-    P.push(0, 0, 0, Math.PI / 2); leanTo(P, ld, lw, wallH - 0.3, hy + 0.1, roofFn, PAL.trim); P.pop();
+    P.box(-0.0, hy / 2, ld / 2 + (L.seated ? 0.05 : 0.01), 0.9, L.seated ? hy - 0.1 : 2.0, 0.06, PAL.woodD, {});
+    if (L.seated) {   // (the town's: the roof meets the house, its two ends are walled up to it, and it stands on a footing where the plot stops short)
+      let g = 0; for (const a of [-1, 0, 1]) for (const c of [-1, 1]) g = Math.min(g, gy(K, a * (lw / 2 + 0.1), c * (ld / 2 + 0.1)) - f.y); const r = lw + 0.3, yh = wallH - 0.32, yl = hy + 0.08, ya = yh + (yl - yh) * lw / r;
+      if (g < -0.1) P.box(0, (g - 0.35 + 0.02) / 2, 0, lw + 0.2, 0.37 - g, ld + 0.2, blockPaint(PAL.stone, { tide: -9, seed, course: 0.38 }), { skip: '-x-y' });
+      for (const e of [-1, 1]) { const z = e * (ld / 2 + 0.06), q = [[-lw / 2, hy - 0.01, z], [lw / 2, hy - 0.01, z], [lw / 2, ya, z], [-lw / 2, yh, z]]; if (e > 0) P.quad(...q, wallL); else P.quad(q[1], q[0], q[3], q[2], wallL); }
+      const x = lw / 2 + 0.06; P.quad([x, hy - 0.01, ld / 2], [x, hy - 0.01, -ld / 2], [x, ya, -ld / 2], [x, ya, ld / 2], wallL);
+    }
+    P.push(L.seated ? -lw / 2 : 0, 0, 0, Math.PI / 2); leanTo(P, ld, lw, wallH - 0.3, hy + 0.1, roofFn, PAL.trim); P.pop();
     P.lathe(lw * 0.3, hy + 0.1, ld * 0.2, [[0.09, 0], [0.09, 1.6], [0.14, 1.65], [0.0, 1.75]], 6, PAL.iron);
     popAll(K); popAll(K);
   }
@@ -820,11 +826,11 @@ export function* buildStreetSteps(K, street, opt = {}, over = () => false) {
     const cut = (v, f0, f1, pad) => clearPart(near, (f) => pt(f, v), f0, f1, pad);
     for (let k = 0; k < n; k++) {
       if (over()) yield 'street';
-      const f0 = k / n, f1 = (k + 1) / n, fm = (f0 + f1) / 2, rise = opt.steps ? Math.abs(h(pt(f1, 0)) - h(pt(f0, 0))) / step : 0, stairs = rise > 0.11;
+      const f0 = k / n, f1 = (k + 1) / n, fm = (f0 + f1) / 2, climb = (p, q) => (opt.steps ? Math.abs(h(pt(q, 0)) - h(pt(p, 0))) / step : 0), stairs = climb(f0, f1) > 0.11;
       // where the way climbs steeply (Phase 14, S-09): a regular flight of granite steps the full width of the way, each
       // tread level across, all risers the same height (they were setts laid cell by cell at uneven heights, with loose
       // risers on top: a jumble of slabs). The ground still carries the walker; the treads sit on its highest point.
-      if (stairs) flight(P, h, pt, cut, f0, f1, hw, i * 31 + k);
+      if (stairs) flight(P, h, pt, cut, f0, f1, hw, i * 31 + k, opt.ways ? 0.65 : 0, opt.ways && [k === 0 || climb(f0 - 1 / n, f0) <= 0.11, k === n - 1 || climb(f1, f1 + 1 / n) <= 0.11]);
       else {
         // one row of setts over a dark bed of joints. The rows differ: the joints wander, some setts are split, and here and there a
         // repair in small dark cobbles. The middle is worn pale, the edges are darker and a little green.
@@ -884,18 +890,21 @@ export function* buildStreetSteps(K, street, opt = {}, over = () => false) {
  * One stretch f0..f1 of a street (pt(f, v): the point at the fraction f of the segment, v across) as a flight of steps: treads of equal
  * rise (at most 0.18 m), each a full-width granite slab level across the way at the highest ground under it, its front down to the
  * tread below and its sides down into the ground, however that falls away. Kerb stones still run along both sides (buildStreet).
+ * lean: where the way climbs a hillside aslant, how much of the ground's fall across it the treads take (0 level, 1 all of it), so that the
+ * lower side does not stand half a metre in the air. ends: [does the flight begin here, does it end here]: its top end is closed there.
  */
-function flight(P, h, pt, cut, f0, f1, hw, seed) {
+function flight(P, h, pt, cut, f0, f1, hw, seed, lean = 0, ends = null) {
   const hi = (f) => Math.max(h(pt(f, -hw)), h(pt(f, 0)), h(pt(f, hw))), y0 = hi(f0), y1 = hi(f1), nT = Math.max(1, Math.ceil(Math.abs(y1 - y0) / 0.18)), up = y1 > y0, w = hw + 0.06, V = (q, y) => [q[0], y, q[1]];
   for (let t = 0; t < nT; t++) {
     const t0 = f0 + (f1 - f0) * t / nT, t1 = f0 + (f1 - f0) * (t + 1) / nT, m = cut(0, t0, t1, OVER), ab = clearPair(cut(-w, t0, t1, OVER), cut(w, t0, t1, OVER), t0, t1) ?? (m && [m, m]); if (!ab) continue;
-    const [a, b] = ab, top = Math.max(hi(t0), hi(t1), hi((t0 + t1) / 2)) + 0.06, col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
+    const [a, b] = ab, top = Math.max(hi(t0), hi(t1), hi((t0 + t1) / 2)) + 0.06, sg = (v) => Math.max(h(pt(t0, v)), h(pt(t1, v))), ga = sg(-hw), gb = sg(hw), hump = Math.max(0, sg(0) - (ga + gb) / 2) + 0.06, ta = top + (ga + hump - top) * lean, tb = top + (gb + hump - top) * lean, col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
     const A0 = pt(a[0], -w), A1 = pt(a[1], -w), B0 = pt(b[0], w), B1 = pt(b[1], w), dn = (q) => V(q, h(q) - 0.2), nose = 0.1 / Math.max(0.12, Math.hypot(A1[0] - A0[0], A1[1] - A0[1])), z = (p, q, s) => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
     // the tread, a darker worn line along its nosing (the edge you step on), the riser under it and the two sides
     const s = Math.min(0.45, nose), e = up ? s : 1 - s, Am = z(A0, A1, e), Bm = z(B0, B1, e), dark = mulc(col, 0.78);
-    P.quad(V(A0, top), V(B0, top), V(Bm, top), V(Am, top), up ? dark : col); P.quad(V(Am, top), V(Bm, top), V(B1, top), V(A1, top), up ? col : dark);
-    if (up) P.quad(dn(A0), dn(B0), V(B0, top), V(A0, top), mulc(col, 0.9)); else P.quad(dn(B1), dn(A1), V(A1, top), V(B1, top), mulc(col, 0.9));
-    P.quad(dn(B0), dn(B1), V(B1, top), V(B0, top), col); P.quad(dn(A1), dn(A0), V(A0, top), V(A1, top), col);
+    P.quad(V(A0, ta), V(B0, tb), V(Bm, tb), V(Am, ta), up ? dark : col); P.quad(V(Am, ta), V(Bm, tb), V(B1, tb), V(A1, ta), up ? col : dark);
+    const foot = () => P.quad(dn(A0), dn(B0), V(B0, tb), V(A0, ta), mulc(col, 0.9)), head = () => P.quad(dn(B1), dn(A1), V(A1, ta), V(B1, tb), mulc(col, 0.9)); if (up) foot(); else head();
+    if (ends && (up ? ends[1] && t === nT - 1 : ends[0] && t === 0)) { if (up) head(); else foot(); }
+    P.quad(dn(B0), dn(B1), V(B1, tb), V(B0, tb), col); P.quad(dn(A1), dn(A0), V(A0, ta), V(A1, ta), col);
   }
 }
 
@@ -1007,9 +1016,9 @@ export const prop = {
     P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + seed; P.box(Math.cos(a) * 0.16, 0.52 + 0.08 * hash(i, seed), Math.sin(a) * 0.16, 0.1, 0.1, 0.1, FLOWER[Math.abs(Math.floor(i + seed)) % FLOWER.length]); }
   },
-  bench(P, len = 1.7, seed = 0) {   // legs and a stretcher: it stands on the ground
+  bench(P, len = 1.7, seed = 0, back = true) {   // legs and a stretcher: it stands on the ground. back false: a plain form, for a table
     const c = mulc(PAL.wood, 0.9 + 0.2 * hash(seed, 8));
-    P.box(0, 0.44, 0, len, 0.07, 0.36, c); P.box(0, 0.5, -0.17, len, 0.3, 0.05, mulc(c, 0.85), { rx: -0.2 });
+    P.box(0, 0.44, 0, len, 0.07, 0.36, c); if (back) P.box(0, 0.5, -0.17, len, 0.3, 0.05, mulc(c, 0.85), { rx: -0.2 });
     for (const sd of [-1, 1]) { P.box(sd * (len / 2 - 0.2), 0.2, 0.0, 0.07, 0.4, 0.3, PAL.woodD); }
     P.box(0, 0.2, 0, len - 0.4, 0.05, 0.06, PAL.woodD);
   },

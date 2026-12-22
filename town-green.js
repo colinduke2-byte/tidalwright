@@ -116,10 +116,11 @@ export function* planGreenSteps(L, H, yards, over = () => false) {
     return !blocks(q);
   });
   const seaward = (x, z) => { const [u, v] = L.toUV(x, z), q = TP.nearestOnLine(L.streets.quay.pts, x, z), [, b] = L.toUV(q.x, q.z); return u > -7.5 && Math.abs(v) < Math.abs(b) + 0.5; };   // the hard and the water side of the quay street stay open
+  const fruit = yards.items.filter((q) => q.k === 'tree');   // the yards' own trees keep their crowns to themselves
   const plant = (kind, u, v, s, slack, apart) => {
     for (let k = 0; k < (slack ? 14 : 1); k++) {
       const a = k * 2.4, d = slack * Math.sqrt(k / 13), w = L.W(u + Math.cos(a) * d, v + Math.sin(a) * d), sd = Math.round(w.x * 7 + w.z * 3), size = s, r = (kind === 'thorn' ? 0.24 : kind === 'tamarisk' ? 0.42 : 0.42) * size;
-      if (seaward(w.x, w.z) || !stands(w.x, w.z, r) || trees.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < apart * (t.small || kind === 'thorn' || kind === 'tamarisk' ? 0.7 : 1))) continue;
+      if (seaward(w.x, w.z) || !stands(w.x, w.z, r) || trees.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < apart * (t.small || kind === 'thorn' || kind === 'tamarisk' ? 0.7 : 1)) || fruit.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 3.2)) continue;
       const y = Math.min(H(w.x + r, w.z), H(w.x - r, w.z), H(w.x, w.z + r), H(w.x, w.z - r)), T = grow(kind, w.x, y, w.z, size, sd); if (!crownOK(T)) continue;
       trees.push({ kind, x: w.x, z: w.z, y, r, size, seed: sd, small: kind === 'thorn' || kind === 'tamarisk', ...T }); circles.push({ x: w.x, z: w.z, r }); return true;
     }
@@ -159,7 +160,7 @@ export function* planGreenSteps(L, H, yards, over = () => false) {
     if (over()) yield 'green:plan';
     const a = u + (hash(u, v, 231) - 0.5), b = v + (hash(u, v, 232) - 0.5), w = L.W(a, b), g = H(w.x, w.z), d = TP.nearestOnLine(Q, w.x, w.z).d - L.streets.quay.hw, r = hash(u, v, 233); if (g < 0.35 || g > 1.9 || d < 1.0 || d > 6.5 || !TP.keepClear(a, b)) continue;
     const reed = Math.abs(b) < 26 && Math.abs(b) > 5.5 && g < 0.95 && r < 0.3; if (!reed && r > (g < 1.3 ? 0.22 : 0.1)) continue;
-    if (L.hard.boats.some(([p, q]) => Math.hypot(a - p, b - q) < 2.6) || Object.values(L.spots).some((s) => Math.hypot(s.x - w.x, s.z - w.z) < 2.4) || (L.slip && TP.nearestOnLine([{ x: L.slip.x0, z: L.slip.z0 }, { x: L.slip.x1, z: L.slip.z1 }], w.x, w.z).d < 3.2) || near(plats, w.x, w.z, 0.3) || wayD(w.x, w.z) < 0.8 || ownBox(w.x, w.z, 0.2) || L.net.nodes.some((n) => Math.hypot(n.x - w.x, n.z - w.z) < 1.4)) continue;
+    if (L.hard.boats.some(([p, q]) => Math.hypot(a - p, b - q) < 2.6) || Object.values(L.spots).some((s) => Math.hypot(s.x - w.x, s.z - w.z) < 2.4) || (L.slip && TP.nearestOnLine([{ x: L.slip.x0, z: L.slip.z0 }, { x: L.slip.x1, z: L.slip.z1 }], w.x, w.z).d < 3.2) || near(plats, w.x, w.z, 0.3) || near(wayR, w.x, w.z, 0.35) || near(built, w.x, w.z, 0.5) || wayD(w.x, w.z) < 0.8 || ownBox(w.x, w.z, 0.2) || L.net.nodes.some((n) => Math.hypot(n.x - w.x, n.z - w.z) < 1.4)) continue;
     tufts.push({ k: reed ? 'reed' : k++ % 5 < 3 ? 'thrift' : 'beet', x: w.x, z: w.z, y: g, s: 0.75 + 0.5 * hash(u, v, 234) });
   }
   if (over()) yield 'green:plan';
@@ -234,10 +235,10 @@ const DRAW = {   // each in its own frame, y measured from the ground at its low
 };
 /** The near green into kit K, in steps: out.obstacles and out.boxes get what is solid. over() says a step's time is up. */
 export function* buildGreenSteps(K, plan, out, over = () => false) {
-  const { P } = K; P.at(0, 0, 0, 0); P.jit = 0.09;
+  const { P } = K, props = out.obstacles.slice(); P.at(0, 0, 0, 0); P.jit = 0.09;
   for (const T of plan.trees) { P.at(0, 0, 0, 0); drawTree(P, T); if (over()) yield 'green'; }
   for (const [i, q] of plan.hedges.entries()) { P.at(0, 0, 0, 0); drawHedge(P, q); if (i % 6 === 5 && over()) yield 'green'; }
-  for (const [i, q] of plan.tufts.entries()) { P.at(0, 0, 0, 0); TUFT[q.k](P, q, i); if (i % 8 === 7 && over()) yield 'green'; }
+  for (const [i, q] of plan.tufts.entries()) { P.at(0, 0, 0, 0); if (!props.some((o) => Math.abs(o.x - q.x) < 2.5 && Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.25)) TUFT[q.k](P, q, i); if (i % 8 === 7 && over()) yield 'green'; }
   for (const q of plan.ivy) { drawIvy(P, q); } if (over()) yield 'green';
   P.jit = 0.04;
   for (const q of plan.shore) {

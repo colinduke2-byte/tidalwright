@@ -124,11 +124,12 @@ function quoins(P, w, d, top, seed, out = 0.035) {   // out: how proud of the wa
 function creeper(P, W, H, ops, s, rose, seed) {
   const u0 = s * (W / 2 - 0.35), rise = H * (rose ? 0.86 : 0.94), n = Math.round(rise * 26);
   P.beam([u0, 0, 0.05], [u0 - s * 0.15, rise * 0.5, 0.05], 0.06, PAL.woodD); P.beam([u0 - s * 0.15, rise * 0.5, 0.05], [u0 - s * 0.5, rise * 0.85, 0.05], 0.045, PAL.woodD);
-  P.beam([u0 - s * 0.1, rise * 0.35, 0.05], [u0 - s * W * 0.3, rise * 0.7, 0.05], 0.04, PAL.woodD);
+  const over = (u, v, r) => ops.some((q) => u > q.u0 - r && u < q.u1 + r && v > q.v0 - r - 0.05 && v < q.v1 + r + 0.08);   // over a window, its frame or its lintel
+  { let ok = true; for (let t = 0; t <= 1; t += 0.1) if (over(u0 - s * (0.1 + (W * 0.3 - 0.1) * t), rise * (0.35 + 0.35 * t), 0.1)) ok = false; if (ok) P.beam([u0 - s * 0.1, rise * 0.35, 0.05], [u0 - s * W * 0.3, rise * 0.7, 0.05], 0.04, PAL.woodD); }
   for (let i = 0; i < n; i++) {
     const a = hash(i, 1, seed), b = hash(i, 2, seed), v = 0.15 + a * rise, reach = W * (0.16 + 0.42 * Math.sin(Math.PI * Math.min(1, a * 0.9 + 0.12))), u = u0 + s * 0.25 - s * Math.pow(b, 1.4) * reach;
     const r = 0.13 + 0.12 * hash(i, 3, seed);
-    if (Math.abs(u) > W / 2 - r * 0.6 || v > H - 0.36 || ops.some((q) => u > q.u0 - r && u < q.u1 + r && v > q.v0 - r - 0.05 && v < q.v1 + r)) continue;
+    if (Math.abs(u) > W / 2 - r * 0.6 || v > H - 0.36 || over(u, v, r + 0.14)) continue;
     const c = mul(LEAF[Math.floor(hash(i, 4, seed) * 4)], 0.8 + 0.35 * hash(i, 5, seed)), t = hash(i, 6, seed) * 6.3, out = 0.09 + 0.09 * hash(i, 7, seed), p = (k) => [u + Math.cos(t + k * 1.571) * r, v + Math.sin(t + k * 1.571) * r, 0.025];
     for (let k = 0; k < 4; k++) P.tri(p(k), p(k + 1), [u, v + 0.03, out], k % 2 ? c : mul(c, 0.86));
     if (rose && hash(i, 8, seed) < 0.34) { const z = out + 0.03, f = 0.055, fc = hash(i, 9, seed) < 0.75 ? lin('#e59aa8') : lin('#f4e6e2'); P.quad([u - f, v, z], [u, v - f, z], [u + f, v, z], [u, v + f, z], fc); }
@@ -426,7 +427,7 @@ export function dressQuay(K, Q, obstacles, walk) {
 // [segment of the quay street, metres along it, metres out toward the water, what, room it takes (m)]: chosen in the gaps the harbour
 // edge's own bollards and coils leave (town.js), three metres clear of every spot. One that finds something in its way is left out.
 const FRONT = [
-  [1, 5.4, 2.8, 'boxes', 0.9], [2, 6.4, 2.85, 'net', 1.9], [3, 6.3, 2.75, 'dans', 1.0], [4, 5.9, 2.8, 'barrow', 0.9], [5, 6.7, 2.85, 'sail', 1.9], [6, 5.0, 2.7, 'barrels', 0.8],
+  [1, 5.4, 2.8, 'boxes', 0.9], [2, 6.4, 2.85, 'net', 1.9], [3, 6.3, 2.75, 'dans', 1.0], [4, 5.9, 2.8, 'barrow', 0.9], [5, 6.7, 2.85, 'sail', 1.9], [6, 3.7, 2.7, 'barrels', 0.8],
   [7, 7.3, 2.95, 'trestles', 2.0], [14, 6.2, 2.95, 'spars', 2.4], [15, 6.6, 2.8, 'barrow', 0.9], [16, 6.2, 2.85, 'net', 1.9], [17, 6.3, 2.8, 'pots', 1.2],
 ];
 /** Dress the water side of the quay street (L: town.js layout). Everything here stands on its own ground and brings its circles. */
