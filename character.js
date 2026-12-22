@@ -165,6 +165,7 @@ class Geo {
   }
   _push(x, y, z, c) {
     if (this.m) { _v.set(x, y, z).applyMatrix4(this.m); x = _v.x; y = _v.y; z = _v.z; }
+    if (this.tuck) { _v.set(x, y, z); this.tuck(_v); x = _v.x; y = _v.y; z = _v.z; }     // hair pressed flat under a hat
     const o = this._o; this.skin(x, y, z, o);
     if (this.n === this.cap) this._grow(this.cap * 2);
     const v = this.n++;
@@ -386,6 +387,14 @@ const COATS = { jacket: 1, coat: 1, oilskin: 1, smock: 1 };      // tops that ar
 function lookOf(opts) {
   const C0 = resolvePalette(opts.palette);
   const F = { eyes: 'almond', brows: 'soft', nose: 'straight', beard: 'none', freckles: false, lashes: false, shape: 'oval', age: opts.age ?? '', ...(C0.face ?? {}), ...(opts.face ?? {}) };
+  // everybody but a player (opts.vary: a name; or a townsperson's opts, which carry kit or age): what their look leaves open about the
+  // face is drawn from their own colours, so no two people share one. A player's face is what the maker shows.
+  if (opts.vary || opts.kit === false || opts.age !== undefined) {
+    const own = { ...(C0.face ?? {}), ...(opts.face ?? {}) }, src = String(opts.vary ?? '') + C0.skin + C0.hair + C0.shirt + C0.shorts; let h = 2166136261; for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 16777619) >>> 0;
+    if (!own.shape) F.shape = ['oval', 'square', 'heart', 'round', 'long'][h % 5];
+    if (!own.nose) F.nose = ['straight', 'button', 'long', 'broad', 'straight', 'hook'][(h >>> 5) % 6];
+    F.mw = 0.92 + ((h >>> 9) % 17) / 100; F.set = ((h >>> 14) % 9 - 4) / 4;
+  }
   const pale = col(C0.hair).getHSL({}).l > 0.6;        // white or blond hair: the brows and lashes want to be darker than the hair
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   const top = pick(opts.top ?? C0.top, TOPS, 'camp');
@@ -399,11 +408,11 @@ function lookOf(opts) {
     // painted wear (A6): fade = [colour, amount] the shoulders are bleached toward; patch: 'elbows' | 'cuff' (a top's); knees: the
     // trousers' knees patched; salt: 0..1 on the legs' hems
     fade: Array.isArray(opts.fade ?? C0.fade) ? (opts.fade ?? C0.fade) : null, patch: opts.patch ?? C0.patch ?? null, knees: !!(opts.knees ?? C0.knees), salt: clamp(+(opts.salt ?? C0.salt ?? 0) || 0, 0, 1),
-    blush: mixHex(C0.skin, '#ff6a5a', 0.3), cheek: mixHex(C0.skin, '#ff6a5a', 0.13), lip: mixHex(C0.skin, '#b8483f', 0.36), lipUp: mixHex(mixHex(C0.skin, '#b8483f', 0.34), C0.skinShade, 0.45), mouth: mixHex(C0.skinShade, '#3d1614', 0.62), skinMid: mixHex(C0.skin, C0.skinShade, 0.55),
-    lid: mixHex(C0.skin, C0.skinShade, 0.4), lidUp: mixHex(C0.skin, C0.skinShade, 0.68), lidLow: mixHex(C0.skin, C0.skinShade, 0.5), lash: mixHex(pale ? mixHex(C0.hair, '#3a2a22', 0.7) : C0.hair, '#0c0a0c', 0.45), brow: pale ? mixHex(C0.hair, '#4a3a30', 0.62) : mixHex(C0.hair, '#000000', 0.12),
+    blush: mixHex(C0.skin, '#ff6a5a', 0.1 + 0.26 * col(C0.skin).getHSL({}).l), cheek: mixHex(C0.skin, '#ff6a5a', 0.13), lip: mixHex(C0.skin, '#b8483f', 0.36), lipUp: mixHex(mixHex(C0.skin, '#b8483f', 0.34), C0.skinShade, 0.45), mouth: mixHex(C0.skinShade, '#3d1614', 0.62), skinMid: mixHex(C0.skin, C0.skinShade, 0.55),
+    lid: mixHex(C0.skin, C0.skinShade, 0.4), lidUp: mixHex(C0.skin, C0.skinShade, 0.68), lidLow: mixHex(C0.skin, C0.skinShade, 0.5), lash: mixHex(pale ? mixHex(C0.hair, '#3a2a22', 0.7) : C0.hair, '#0c0a0c', 0.45 + 0.3 * col(C0.hair).getHSL({}).l), brow: pale ? mixHex(C0.hair, '#4a3a30', 0.62) : mixHex(C0.hair, '#000000', 0.12),
     freckle: mixHex(C0.skinShade, '#8a4a2a', 0.45), stubble: mixHex(C0.skin, C0.hair, 0.3),
-    shirtShade: mixHex(C0.shirt, '#10131c', 0.22), shortsShade: mixHex(C0.shorts, '#10131c', 0.25), hairLight: mixHex(C0.hair, '#ffffff', 0.16), hairMid: mixHex(C0.hair, pale ? '#8a7a66' : '#ffffff', pale ? 0.1 : 0.035), sole: mixHex(C0.sandal, '#000000', 0.25),
-    irisRim: mixHex(C0.iris ?? '#5b3f2b', '#0c0a10', 0.62), irisLight: mixHex(C0.iris ?? '#5b3f2b', '#ffe2b0', 0.26), eyeShade: mixHex(C0.eyeWhite, '#6a5a66', 0.3),
+    shirtShade: mixHex(C0.shirt, '#10131c', 0.22), shortsShade: mixHex(C0.shorts, '#10131c', 0.25), hairLight: mixHex(C0.hair, '#ffffff', 0.03 + 0.2 * col(C0.hair).getHSL({}).l), hairShine: mixHex(C0.hair, pale ? '#ffffff' : '#ffe6cc', pale ? 0.4 : 0.022 + 0.3 * col(C0.hair).getHSL({}).l), hatUnder: mixHex(C0.hatEdge, C0.hat, 0.42), hatUnder2: mixHex(C0.hatEdge, C0.hat, 0.26), hairMid: mixHex(C0.hair, pale ? '#8a7a66' : '#ffffff', pale ? 0.1 : 0.01 + 0.12 * col(C0.hair).getHSL({}).l), sole: mixHex(C0.sandal, '#000000', 0.25),
+    irisRim: mixHex(C0.iris ?? '#5b3f2b', '#0c0a10', 0.62), irisLight: mixHex(C0.iris ?? '#5b3f2b', '#ffe2b0', 0.17), eyeShade: mixHex(C0.eyeWhite, '#6a5a66', 0.3),
     beltLight: mixHex(C0.belt, '#ffffff', 0.14), accentLight: mixHex(C0.accent, '#ffffff', 0.18), ropeShade: mixHex(C0.rope, '#5a4630', 0.3), bootLight: mixHex(C0.boot, '#ffffff', 0.2) };
   const hairStyle = HAIR_STYLES.includes(opts.hair) ? opts.hair : (HAIR_STYLES.includes(C.hairStyle) ? C.hairStyle : 'tousle');
   const hatOpt = opts.hat ?? C.wearsHat ?? true, hasHat = !!hatOpt, hatKind = !hasHat ? 'none' : HATS.includes(hatOpt) ? hatOpt : 'hat';
@@ -512,7 +521,7 @@ function makeCharacter(opts, steps) {
   // colour gradients (C3): cloth a shade darker toward the hem and on the inner side of the limbs and under folds, a
   // little lighter where it faces the sky; plus the item's painted wear (A6). Skin, the face and the hair are left as they are.
   { const TOPC = new Set([C.shirt, C.stripe, C.shirtShade, C.trim]), LEGC = new Set([C.shorts, C.shortsTrim, C.shortsShade]), SKINC = new Set([C.skin, C.skinShade, C.skinMid, C.blush, C.cheek, C.freckle, C.stubble]);
-    const HAIRC = new Set([C.hair, C.hairMid, C.hairLight]);
+    const HAIRC = new Set([C.hair, C.hairMid, C.hairLight, C.hairShine]);
     g.dryOf = new Set([C.skin, C.skinShade, C.blush, C.cheek, C.lip, C.lipUp, C.skinMid, C.lid, C.lidUp, C.lidLow, C.freckle, C.stubble, C.eyeWhite, C.eyeShade, C.eyeLight, C.iris, C.irisRim, C.irisLight, C.eye, C.mouth]);
     g.kindOf = (hex) => (SKINC.has(hex) ? 4 : HAIRC.has(hex) ? 5 : TOPC.has(hex) ? 1 : LEGC.has(hex) ? 2 : 3);
     const bl = col(C.blush), ss = col(C.skinShade), G2 = (x, y, sx, sy) => Math.exp(-(x * x) / (sx * sx) - (y * y) / (sy * sy));
@@ -576,13 +585,12 @@ function makeCharacter(opts, steps) {
     g.part(rigid(lg.hip));      // shorts leg: a ball at the hip so it stays sealed when the thigh swings, baggy at the hem
     g.loft([cloth ? [0.535, 0.09, 0.097, 0.002, hx + s * 0.004] : [0.535, 0.108, 0.118, 0.002, hx + s * 0.012], cloth ? [0.58, 0.096, 0.104, 0.002, hx + s * 0.007] : [0.56, 0.108, 0.118, 0.002, hx + s * 0.012], [0.64, 0.102, 0.112, 0, hx + s * 0.008], [0.8, 0.099, 0.108, 0, hx + s * 0.003], [0.88, 0.094, 0.103, 0, hx],
       [0.925, 0.07, 0.08, 0, hx], [0.95, 0.03, 0.035, 0, hx]], N, [cloth ? C.shorts : C.shortsTrim, C.shorts, C.shorts, C.shorts, C.shorts, C.shorts],
-    { capBCol: C.shortsShade, f: (i, a) => (i <= 2 ? [1 + (i === 2 ? 0.012 : 0.03) * Math.sin(5 * a + s), 0] : [1, 0]) });
+    { capBCol: C.shortsShade, f: lo ? (i, a) => (i <= 2 ? [1 + (i === 2 ? 0.012 : 0.03) * Math.sin(5 * a + s), 0] : [1, 0]) : (i, a) => (i <= 4 ? [1 + [0.034, 0.034, 0.03, 0.03, 0.012][i] * Math.sin(4 * a + s + i * 0.9), 0] : [1, 0]) });
     g.det(() => {       // a cargo pocket with a buttoned flap on the outside of each leg
       const px = hx + s * 0.104;
       g.box(0.014, 0.105, 0.098, C.shortsShade, px, 0.705, 0.004, 0, 0, s * 0.03);
       g.box(0.02, 0.034, 0.106, C.shortsTrim, px + s * 0.002, 0.762, 0.004, 0, 0, s * 0.03);
       g.box(0.012, 0.014, 0.014, C.buckle, px + s * 0.012, 0.752, 0.004);
-      g.box(0.01, 0.2, 0.008, C.shortsShade, hx - s * 0.02, 0.72, 0.113, 0, 0, s * 0.04);    // a crease down the front
     });
     g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
     // the leg: ankle, calf, knee, thigh. Trousers are the same tube in cloth, rolled above the ankle; boots take the bottom of it.
@@ -591,8 +599,9 @@ function makeCharacter(opts, steps) {
     const LS = [[0.06, 0.042, 0.046, -0.004], [0.1, 0.043, 0.047, -0.004], [0.245, 0.058, 0.064, -0.011], [0.35, 0.068, 0.077, -0.016], [0.43, 0.061, 0.067, -0.002], [0.47, 0.065, 0.069, 0.007], [0.52, 0.07, 0.075, 0.002], [0.6, 0.078, 0.084, 0]];   // stronger calves and ankles (A1)
     const cuffY = C.roll ? (slops ? 0.3 : 0.245) : 0.1;     // rolled above the ankle, or down to it (over the boots)
     const cp = cloth ? padAt(cuffY) - 0.017 : 0;            // a wide leg's cuff is wider
-    g.loft(LS.map((r, i) => { const w = ((boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0) + (cloth && r[0] > cuffY ? padAt(r[0]) : 0); return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), 10,
-      LS.map((r) => (cloth && r[0] >= cuffY ? C.shorts : (boot || shoe) && r[0] < shod ? C.boot : C.skin)));
+    const legF = lo || !cloth ? undefined : (i, a) => (LS[i][0] < cuffY ? [1, 0] : [1 + (LS[i][0] > 0.4 && LS[i][0] < 0.5 ? 0.05 : 0.032) * Math.sin(3 * a + i * 2.1 + s) + 0.02 * Math.sin(5 * a - i * 1.7), 0]);      // cloth: it bunches at the knee and over the cuff
+    g.loft(LS.map((r, i) => { const w = ((boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0) + (cloth && r[0] > cuffY ? padAt(r[0]) : 0); return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), lo || !cloth ? 10 : 12,
+      LS.map((r) => (cloth && r[0] >= cuffY ? C.shorts : (boot || shoe) && r[0] < shod ? C.boot : C.skin)), { f: legF });
     g.part(rigid(lg.knee), 50);
     if (cloth) g.loft([[cuffY - 0.012, 0.075 + cp, 0.081 + cp, -0.011, hx], [cuffY - 0.002, 0.082 + cp, 0.088 + cp, -0.011, hx], [cuffY + 0.034, 0.083 + cp, 0.089 + cp, -0.012, hx], [cuffY + 0.044, 0.077 + cp, 0.083 + cp, -0.012, hx]], 10, C.shortsTrim, { capBCol: C.shortsShade, capT: false });   // the rolled cuff
     if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.073, 0.079, -0.011, hx], [0.262, 0.076, 0.082, -0.011, hx], [0.272, 0.069, 0.075, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
@@ -607,22 +616,20 @@ function makeCharacter(opts, steps) {
       g.loft([[-0.072, 0.03, 0.022, 0.03], [-0.052, 0.048, 0.04, 0.024], [0.0, 0.054, 0.046, 0.016], [0.06, 0.056, 0.036, 0.026], [0.12, 0.058, 0.03, 0.032], [0.165, 0.052, 0.026, 0.036], [0.19, 0.032, 0.016, 0.042]], 10, C.boot);
       g.at(TRS(hx, 0, 0));
       g.prism([[-0.05, -0.08], [0.05, -0.08], [0.064, 0.06], [0.06, 0.16], [0.034, 0.2], [-0.034, 0.2], [-0.06, 0.16], [-0.064, 0.06]], 0.0, 0.022, C.sole, C.sole);
-      if (boot) g.det(() => g.box(0.012, 0.11, 0.012, C.bootLight, 0, 0.14, -0.078));   // pull tab (the old toe cap poked a grey sliver out of the toe)
+      if (boot) g.det(() => g.box(0.105, 0.012, 0.012, C.bootLight, 0, 0.07, 0.055, -0.5));   // the seam over the instep
       else if (feet === 'moc') g.det(() => { g.at(TRS(hx, 0.084, 0.11, -0.32)).add(new THREE.RingGeometry(0.028, 0.034, 8, 1, 0, PI), TRS(0, 0, 0, -PI / 2, 0, PI), C.bootLight).at(TRS(hx, 0, 0)); });   // soft deck shoes: no laces, a stitched seam over the toes
       else g.det(() => { for (let k = 0; k < 3; k++) g.box(0.07, 0.008, 0.012, C.bootLight, 0, 0.075 - k * 0.006, 0.07 + k * 0.03, -0.5); });   // laces
     } else {
       g.at(TRS(hx, 0.06, 0, PI / 2, 0, 0));          // loft axis (y) -> forward (z); loft z -> down
       g.loft([[-0.062, 0.024, 0.016, 0.03], [-0.045, 0.038, 0.03, 0.026], [0.0, 0.043, 0.036, 0.02], [0.05, 0.047, 0.027, 0.03], [0.1, 0.051, 0.019, 0.036], [0.145, 0.047, 0.014, 0.04], [0.172, 0.03, 0.009, 0.043]], 10, C.skin);
       g.at(TRS(hx, 0, 0));
-      g.det(() => { for (let k = 0; k < 4; k++) g.box(0.017, 0.012, 0.02, C.skinShade, -0.03 + k * 0.02, 0.03, 0.176 - Math.abs(k - 1.5) * 0.008); });   // toes
+      g.det(() => { for (let k = 0; k < 4; k++) { const q = -lg.side * (k - 1.5), big = k === 0 ? 1.35 : 1 - k * 0.07; g.blob(q * 0.0215, 0.026, 0.168 - k * 0.0065, 0.0105 * big, 0.0095 * big, 0.018, C.skin, 0.15, 0, 0, 5, 3); } });   // toes
       if (feet === 'sandal') {
         g.prism([[-0.044, -0.07], [0.044, -0.07], [0.058, 0.06], [0.054, 0.15], [0.03, 0.185], [-0.03, 0.185], [-0.054, 0.15], [-0.058, 0.06]], 0.0, 0.018, C.sole, C.sandal);
-        g.box(0.112, 0.014, 0.03, C.accent, 0, 0.047, 0.075, -0.18);          // strap over the forefoot
-        g.det(() => {
-          g.box(0.014, 0.012, 0.11, C.accent, 0, 0.04, 0.125, 0.22);          // toe post
-          g.box(0.012, 0.05, 0.012, C.accent, 0.05, 0.04, -0.03, 0.5); g.box(0.012, 0.05, 0.012, C.accent, -0.05, 0.04, -0.03, 0.5);   // heel straps
-          g.box(0.105, 0.012, 0.012, C.accent, 0, 0.075, -0.066);
-        });
+        // two straps crossed over the forefoot and one round the ankle, lying on the skin
+        const strap = (za, zb) => { const n = lo ? 2 : 6, r = (dz) => Array.from({ length: n + 1 }, (_, k) => { const x = lerp(-0.056, 0.056, k / n), z = lerp(za, zb, k / n) + dz, m = clamp((z - 0.02) / 0.13, 0, 1), top = lerp(0.062, 0.036, m), c = lerp(0.03, 0.022, m); return [x, Math.max(0.017, c + (top - c) * Math.sqrt(Math.max(0, 1 - (x / 0.0535) ** 2)) + 0.003), z]; }); g.ribbon([r(0.012), r(-0.012)], C.accent); };
+        strap(0.045, 0.125); strap(0.125, 0.045);
+        g.det(() => { g.loft([[0.076, 0.05, 0.052, -0.005], [0.09, 0.049, 0.051, -0.005]], 9, C.accent, { capB: false, capT: false }); g.ribbon([[[0.014, 0.02, -0.062], [-0.014, 0.02, -0.062]], [[0.01, 0.083, -0.058], [-0.01, 0.083, -0.058]]], C.accent); });
       }
     }
     g.setBase(null);
@@ -637,11 +644,14 @@ function makeCharacter(opts, steps) {
   }
 
   // ---- torso: a camp shirt, a striped jersey or a work vest; tucked into the belt or worn loose ----
-  g.part(hinge(chest, pelvis, 1.06, 0.075), 58);
+  const loose = !tucked && (C.top === 'camp' || C.top === 'jersey' || C.top === 'vest' || C.top === 'waistcoat');
+  { const hg = hinge(chest, pelvis, 1.06, 0.075), sl = skirtL.userData.i, sr = skirtR.userData.i, pi = pelvis.userData.i;      // a shirt worn loose: its tail hangs behind on the two bones the coat's skirts use
+    g.part(loose ? (x, y, z, o) => { if (y < 1.0 && z < -0.02) { o[0] = pi; o[1] = x > 0 ? sl : sr; o[2] = sstep((1.0 - y) / 0.05) * sstep((-z - 0.02) / 0.08) * sstep(Math.abs(x) / 0.02); } else hg(x, y, z, o); } : hg, 58); }
   const TP = tucked
     ? [[1.038, 0.15, 0.11, 0.004], [1.056, 0.178, 0.132, 0.005], [1.085, 0.177, 0.131, 0.005], [1.15, 0.16, 0.119, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]]
-    : [[0.965, 0.19, 0.143, 0.004], [1.0, 0.185, 0.139, 0.004], [1.08, 0.176, 0.132, 0.005], [1.15, 0.163, 0.12, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]];
+    : [[lo ? 0.965 : 0.938, 0.193, 0.147, 0.003], [1.0, 0.185, 0.139, 0.004], [1.08, 0.176, 0.132, 0.005], [1.15, 0.163, 0.12, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]];
   TP.push([1.275, 0.197, 0.133, 0.01], [1.31, 0.205, 0.132, 0.009], [1.35, 0.207, 0.123, 0.005], [1.385, 0.184, 0.106, 0], [1.415, 0.132, 0.092, -0.004], [1.442, 0.084, 0.076, -0.006]);   // a broader chest over a narrower waist (A1)
+  if (C.top === 'vest') TP.splice(TP.findIndex((r) => r[0] === 1.415), 0, [1.4, 0.158, 0.099, -0.002]);      // (the ring its bound neck starts from)
   // the coats (A6): each its own cut. A short wool jacket ends just over the hips; the pilot's coat a little lower, with two
   // skirts at the back that swing; the oilskin and the smock are cut loose and long, flaring over the hips
   const coat = !!COATS[top], CUT = { jacket: [0.014, 0.93, 0.198, 0.152], coat: [0.018, 0.92, 0.204, 0.158], oilskin: [0.024, 0.865, 0.236, 0.184], smock: [0.022, 0.855, 0.232, 0.18] }[top];
@@ -651,6 +661,8 @@ function makeCharacter(opts, steps) {
   const hemF = top === 'waistcoat' ? (i, a) => [1, i === 0 ? -0.045 * Math.max(0, Math.sin(a)) ** 6 : 0]      // the waistcoat's front comes down to a point
     : (i, a) => (tucked ? (i === 1 || i === 2 ? [1 + 0.016 * Math.sin(7 * a + 0.6), i === 1 ? 0.004 * Math.sin(5 * a) : 0] : [1, 0])
     : (i === 0 ? [1 + 0.04 * Math.sin(6 * a + 0.6), 0.006 * Math.sin(3 * a)] : i === 1 ? [1 + 0.022 * Math.sin(6 * a + 0.6), 0] : i === 2 ? [1 + 0.008 * Math.sin(6 * a + 0.6), 0] : [1, 0]));
+  // the pull of the cloth: long folds that wind up from the belt (or fall from the chest), flat over the ribs
+  const fold = (y, a) => 0.021 * Math.exp(-(((y - (tucked ? 1.1 : 1.06)) / (tucked ? 0.055 : 0.1)) ** 2)) * (Math.sin(5 * a + y * 26) + 0.5 * Math.sin(3 * a - y * 17 + 1)) * (0.45 + 0.55 * Math.abs(Math.cos(a)));
   let TS = TP, TC;
   if (top === 'jersey') {         // hoops all the way up: more rings, alternating colours
     const y0 = TP[0][0]; TS = [];
@@ -659,20 +671,25 @@ function makeCharacter(opts, steps) {
     TS.push(TP[TP.length - 4], TP[TP.length - 3], TP[TP.length - 2], TP[TP.length - 1]);
     TC = TS.map((r, i) => (i < ys.length - 1 ? (i % 2 ? C.stripe : C.shirt) : C.shirt));
   } else if (top === 'vest') {    // a sleeveless work vest: bare shoulders
-    TC = TP.map((r) => (r[0] >= 1.385 ? C.skin : C.shirt));
+    TC = TP.map((r) => (r[0] >= 1.415 ? C.skin : r[0] === 1.4 ? C.trim : C.shirt));
   } else if (top === 'smock') TC = TP.map((r, i) => (i === 0 ? C.shirtShade : r[0] >= 1.31 ? C.trim : C.shirt));   // the yoke across the shoulders in a darker cloth
   else if (top === 'waistcoat') TC = TP.map((r) => (r[0] >= 1.385 ? C.stripe : C.shirt));   // the shirt shows at the shoulders
   else if (coat) TC = TP.map((r, i) => (i === 0 ? C.shirtShade : C.shirt));   // a coat in one cloth, its hem a shade darker
   else TC = TP.map((r) => (r[0] === 1.2 ? C.stripe : C.shirt));      // camp shirt with one chest band
-  g.loft(TS, 14, TC, { e: 0.9, capBCol: C.shirtShade, capT: false, f: hemF });
+  g.loft(TS, lo ? 14 : 20, TC, { e: 0.9, capBCol: C.shirtShade, capT: false, f: lo ? hemF : (i, a) => { const h = hemF(i, a); if (TS[i][0] > 1.045 && TS[i][0] < 1.25) h[0] += coat ? 0 : fold(TS[i][0], a); return h; } });
+  // the front of the torso at a height and a distance from the middle; a patch of cloth laid on it; a button
+  const frontZ = (y, x) => { const r = torsoAt(y), q = clamp(Math.abs(x) / r[1], 0, 0.98); return r[3] + r[2] * Math.pow(1 - Math.pow(q, 2 / 0.9), 0.45) * (y > 1.045 && y < 1.25 ? 1 + fold(y, Math.PI / 2 - x * 4) : 1); };
+  const patch = (x0, x1, y0, y1, off, hex, ny = 1, nx = 2) => { const R = []; for (let i = 0; i <= ny; i++) { const y = lerp(y0, y1, i / ny), r = []; for (let j = 0; j <= nx; j++) { const x = lerp(x0, x1, j / nx); r.push([x, y, frontZ(y, x) + off]); } R.push(r); } g.ribbon(R, hex); };
+  const stud = (x, y, off, hex = C.buckle, r = 0.0088) => { const z = frontZ(y, x) + off, c = [x, y, z + 0.0045]; for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, b = (k + 1) / 6 * TAU; g.tri(c, [x + r * Math.cos(a), y + r * Math.sin(a), z], [x + r * Math.cos(b), y + r * Math.sin(b), z], hex); } };
   g.part(rigid(chest), 40);
   if (top === 'camp') {
-    g.box(0.026, 0.21, 0.012, C.trim, 0, 1.262, 0.139, -0.03);                                   // placket
+    if (lo) g.box(0.026, 0.21, 0.012, C.trim, 0, 1.262, 0.139, -0.03);                                   // placket
     g.det(() => {
-      g.box(0.062, 0.058, 0.012, C.shirtShade, 0.1, 1.305, 0.13, -0.04, 0.3, 0);                // pocket
-      g.box(0.066, 0.014, 0.016, C.trim, 0.1, 1.335, 0.132, -0.04, 0.3, 0);
-      g.box(0.012, 0.012, 0.008, C.buckle, 0.1, 1.322, 0.139, -0.04, 0.3, 0);
-      for (const y of [1.19, 1.262, 1.33]) g.box(0.016, 0.016, 0.008, C.buckle, 0, y, 0.148 - (y - 1.19) * 0.04);   // buttons
+      patch(-0.014, 0.014, tucked ? 1.052 : 0.985, 1.372, 0.0045, C.trim, 7, 1);
+      patch(0.066, 0.134, 1.268, 1.332, 0.0035, C.shirtShade, 2, 2); patch(0.063, 0.137, 1.318, 1.337, 0.0065, C.trim, 1, 2);                // pocket
+      stud(0.1, 1.325, 0.0065, C.buckle, 0.006);
+      for (const y of [...(tucked ? [1.09] : [1.02, 1.09]), 1.165, 1.24, 1.315]) stud(0, y, 0.0045);   // buttons
+      g.ribbon([[[-0.13, 1.372, -0.0985], [0, 1.366, -0.107], [0.13, 1.372, -0.0985]], [[-0.13, 1.378, -0.097], [0, 1.372, -0.1055], [0.13, 1.378, -0.097]]].map((r) => r.slice().reverse()), C.shirtShade);     // the yoke's seam across the back
     });
     if (C.collar) {     // a collar stand round the neck, and the two wings folded down on it (they no longer float off the neck)
       g.loft([[1.398, 0.094, 0.086, -0.006], [1.428, 0.086, 0.08, -0.006], [1.446, 0.08, 0.075, -0.007]], 12, C.trim, { capB: false, capT: false, f: (i, a) => [Math.sin(a) > 0.9 ? 0.93 : 1, 0] });
@@ -682,8 +699,9 @@ function makeCharacter(opts, steps) {
   } else if (top === 'waistcoat') {      // a long waistcoat over a shirt: the shirt's collar and the V of its front, five buttons, two welt pockets
     for (const s of [1, -1]) { g.at(TRS(s * 0.058, 1.418, 0.078, -1.12, s * 0.42, s * -0.3)); g.prism([[-0.046, -0.04], [0.05, -0.022], [0.03, 0.046], [-0.046, 0.022]], -0.006, 0.006, C.stripe); }
     g.at(null);
-    g.box(0.022, 0.36, 0.012, C.shirtShade, 0, 1.13, 0.135, -0.03);
-    g.det(() => { for (const y of [0.99, 1.07, 1.15, 1.23, 1.31]) g.box(0.017, 0.017, 0.01, C.buckle, 0, y, 0.144 - (y - 0.99) * 0.02); for (const s of [1, -1]) g.box(0.07, 0.012, 0.012, C.shirtShade, s * 0.09, 1.06, 0.13, 0, s * 0.3, 0); });
+    if (lo) g.box(0.022, 0.36, 0.012, C.shirtShade, 0, 1.13, 0.135, -0.03);
+    g.det(() => { patch(-0.012, 0.012, 0.97, 1.225, 0.004, C.shirtShade, 6, 1); for (const y of [0.99, 1.05, 1.11, 1.17, 1.225]) stud(0, y, 0.004);
+      for (const s of [1, -1]) { const x0 = s > 0 ? 0.055 : -0.125, x1 = s > 0 ? 0.125 : -0.055; patch(x0, x1, 1.05, 1.066, 0.005, C.shirtShade, 1, 2); patch(x0 + 0.01, x1 - 0.01, 1.27, 1.284, 0.005, C.shirtShade, 1, 2); } });
   } else if (top === 'oilskin') {      // the oilskin: a stiff high collar, a broad flap over the front, three wooden toggles in loops
     g.loft([[1.392, 0.15, 0.112, -0.004], [1.43, 0.112, 0.098, -0.006], [1.53, 0.092, 0.088, -0.01], [1.545, 0.083, 0.08, -0.01]], 12, C.trim, { capB: false, capT: false });
     g.box(0.06, 0.52, 0.016, C.trim, 0.018, 1.13, 0.19, -0.05);
@@ -711,18 +729,15 @@ function makeCharacter(opts, steps) {
       g.part(rigid(chest), 40);
     }
   } else if (top === 'jersey') {      // a knitted jersey goes on over the head: a rolled neck, no buttons
-    g.loft([[1.404, 0.142, 0.099, -0.003], [1.42, 0.134, 0.101, -0.004], [1.438, 0.106, 0.09, -0.006], [1.45, 0.084, 0.078, -0.006]], 14, C.stripe, { capB: false, capT: false });
+    g.loft([[1.394, 0.173, 0.1075, -0.001], [1.412, 0.147, 0.1045, -0.003], [1.436, 0.109, 0.092, -0.006], [1.45, 0.084, 0.078, -0.006]], lo ? 14 : 20, C.stripe, { e: 0.9, capB: false, capT: false });
   } else {
-    g.loft([[1.378, 0.172, 0.105, 0], [1.392, 0.166, 0.102, 0]], 12, C.trim, { capB: false, capT: false, e: 0.9 });        // the vest's top edge
-    g.box(0.018, 0.3, 0.012, C.trim, 0, 1.225, 0.134, -0.03);                                    // the button placket (no zips in this century)
-    g.det(() => { for (const y of [1.12, 1.2, 1.28, 1.35]) g.box(0.014, 0.014, 0.008, C.buckle, 0, y, 0.142 - (y - 1.12) * 0.04); });
-    g.det(() => { for (const s of [1, -1]) { g.box(0.07, 0.06, 0.014, C.shirtShade, s * 0.092, 1.14, 0.118, 0, s * 0.3, 0); g.box(0.074, 0.016, 0.018, C.trim, s * 0.092, 1.172, 0.12, 0, s * 0.3, 0); } });   // two flapped pockets
+    if (lo) g.box(0.018, 0.3, 0.012, C.trim, 0, 1.225, 0.134, -0.03);                                    // the button placket (no zips in this century)
+    g.det(() => {
+      patch(-0.011, 0.011, tucked ? 1.052 : 0.985, 1.36, 0.0045, C.trim, 7, 1);
+      for (const y of [1.05, 1.12, 1.19, 1.26, 1.33]) if (y > 1.06 || !tucked) stud(0, y, 0.0045);
+      for (const s of [1, -1]) { const x0 = s > 0 ? 0.056 : -0.128, x1 = s > 0 ? 0.128 : -0.056; patch(x0, x1, 1.1, 1.17, 0.0035, C.shirtShade, 2, 2); patch(x0 - 0.002, x1 + 0.002, 1.158, 1.176, 0.0065, C.trim, 1, 2); }   // two flapped pockets
+    });
   }
-  g.det(() => {       // folds: creases where the cloth pulls at the waist and under the arms
-    g.box(0.012, 0.1, 0.008, C.shirtShade, -0.108, 1.135, 0.119, 0, -0.25, 0.1); g.box(0.012, 0.085, 0.008, C.shirtShade, 0.112, 1.12, 0.117, 0, 0.25, -0.12);
-    g.box(0.012, 0.12, 0.008, C.shirtShade, 0.02, 1.16, -0.123, 0, 0, 0.05); g.box(0.012, 0.09, 0.008, C.shirtShade, -0.06, 1.25, -0.122, 0, 0, -0.2);
-    g.box(0.008, 0.07, 0.012, C.shirtShade, 0.176, 1.2, 0.02, 0, 0, 0.12); g.box(0.008, 0.07, 0.012, C.shirtShade, -0.176, 1.2, 0.02, 0, 0, -0.12);
-  });
   // open neck
   if (top === 'camp' || top === 'vest' || top === 'waistcoat') g.tri([-0.054, 1.424, 0.086], [0, top === 'vest' ? 1.35 : 1.325, 0.138], [0.054, 1.424, 0.086], C.skin);
   if (top === 'waistcoat') { g.tri([-0.07, 1.4, 0.11], [0, 1.2, 0.142], [0, 1.325, 0.139], C.stripe); g.tri([0.07, 1.4, 0.11], [0, 1.325, 0.139], [0, 1.2, 0.142], C.stripe); }   // the shirt in the V of the waistcoat
@@ -773,17 +788,20 @@ function makeCharacter(opts, steps) {
     const s = ar.side, ax = s * DIM.shX;
     g.part(rigid(ar.sh));
     const dome = [[1.29, 0.066, 0.072, 0, ax + s * 0.001], [1.345, 0.061, 0.067, 0, ax - s * 0.004], [1.378, 0.047, 0.053, 0, ax - s * 0.011], [1.395, 0.022, 0.026, 0, ax - s * 0.02]];   // (the seam lies on the slope of the shoulder: no ball standing up beside the neck)
-    const rollF = (i, a) => (i <= 1 ? [1 + 0.03 * Math.sin(4 * a + s), 0] : [1, 0]);
+    const rollF = lo ? (i, a) => (i <= 1 ? [1 + 0.03 * Math.sin(4 * a + s), 0] : [1, 0]) : (i, a) => [1 + (i < 4 ? 0.032 : 0) * Math.sin(3 * a + s + i * 1.4), 0];      // (loose cloth: the folds wind round the arm)
+    const hoops = (k) => (k ? [C.shirt, C.stripe, C.shirt, C.stripe, C.shirt, C.stripe, C.shirt, C.shirt] : [C.stripe, C.shirt, C.stripe, C.shirt, C.shirt]);
     if (sleeve === 'none') {      // bare shoulder
       g.loft([[1.24, 0.05, 0.053, 0, ax], [1.3, 0.057, 0.061, 0, ax + s * 0.002], [1.365, 0.056, 0.06, 0, ax], [1.4, 0.04, 0.044, 0, ax - s * 0.004], [1.414, 0.018, 0.02, 0, ax - s * 0.006]], 10, C.skin, { capB: false });
     } else if (sleeve === 'elbow' || sleeve === 'long') {   // pushed up to just above the elbow, or (long) on down to the wrist
       const band = top === 'jersey';
-      g.loft([[1.092, 0.064, 0.068, 0, ax + s * 0.003], [1.13, 0.063, 0.067, 0, ax + s * 0.003], [1.19, 0.066, 0.071, 0, ax + s * 0.004], [1.245, 0.069, 0.074, 0, ax + s * 0.004], ...dome], 10,
+      if (band && !lo) g.loft([[1.092, 0.064, 0.068, 0, ax + s * 0.003], [1.105, 0.064, 0.068, 0, ax + s * 0.003], [1.15, 0.064, 0.068, 0, ax + s * 0.003], [1.195, 0.067, 0.071, 0, ax + s * 0.004], [1.24, 0.069, 0.074, 0, ax + s * 0.004], [1.285, 0.066, 0.072, 0, ax + s * 0.001], ...dome.slice(1)], 12, hoops(1), { capBCol: C.shirtShade, f: rollF });      // the body's hoops, carried on round the arm
+      else g.loft([[1.092, 0.064, 0.068, 0, ax + s * 0.003], [1.13, 0.063, 0.067, 0, ax + s * 0.003], [1.19, 0.066, 0.071, 0, ax + s * 0.004], [1.245, 0.069, 0.074, 0, ax + s * 0.004], ...dome], lo ? 10 : 12,
         [SC, band ? C.stripe : SC, SC, band ? C.stripe : SC, SC, SC, SC], { capBCol: C.shirtShade, f: rollF });
       if (C.patch === 'elbows') g.at(TRS(ax + s * 0.008, 1.112, -0.066, 0, PI, 0)).add(new THREE.CircleGeometry(0.034, 7), TRS(0, 0, 0, 0, 0, 0, 1, 1.3, 1), mixHex(C.shirt, '#000000', 0.18)).at(null);   // a neat patch on each elbow
       if (sleeve === 'elbow') g.det(() => g.loft([[1.082, 0.066, 0.07, 0, ax + s * 0.003], [1.094, 0.072, 0.076, 0, ax + s * 0.003], [1.122, 0.072, 0.076, 0, ax + s * 0.003], [1.134, 0.066, 0.07, 0, ax + s * 0.003]], 10, C.trim, { capT: false, capBCol: C.shirtShade }));
     } else {                       // short and rolled
-      g.loft([[1.192, 0.074, 0.079, 0, ax + s * 0.006], [1.215, 0.074, 0.079, 0, ax + s * 0.006], ...dome], 10, [C.trim, SC, SC, SC, SC], { capBCol: C.shirtShade, f: rollF });
+      if (top === 'jersey' && !lo) g.loft([[1.192, 0.074, 0.079, 0, ax + s * 0.006], [1.24, 0.073, 0.078, 0, ax + s * 0.005], [1.285, 0.066, 0.072, 0, ax + s * 0.001], ...dome.slice(1)], 12, hoops(0), { capBCol: C.shirtShade, f: rollF });
+      else g.loft([[1.192, 0.074, 0.079, 0, ax + s * 0.006], [1.215, 0.074, 0.079, 0, ax + s * 0.006], ...dome], lo ? 10 : 12, [C.trim, SC, SC, SC, SC], { capBCol: C.shirtShade, f: rollF });
       g.det(() => g.loft([[1.186, 0.078, 0.083, 0, ax + s * 0.006], [1.2, 0.083, 0.088, 0, ax + s * 0.006], [1.222, 0.083, 0.088, 0, ax + s * 0.006], [1.234, 0.076, 0.081, 0, ax + s * 0.005]], 10, C.trim, { capT: false, capBCol: C.shirtShade }));
     }
     g.part(hinge(ar.sh, ar.el, 1.08, 0.04), 60);
@@ -809,11 +827,14 @@ function makeCharacter(opts, steps) {
     g.det(() => g.blob(0.012, -0.045, 0.026, 0.015, 0.027, 0.017, C.skin, 0, 0, 0, 7, 4));     // the ball of the thumb
     // the mitten of three fingers: knuckle to the middle joint (f1), then on to the tips (f2)
     const mz = -0.0105;
-    g.part(rigid(ar.f1), 70);
-    g.loft(LO([[-0.134, 0.0118, 0.0295, mz], [-0.11, 0.0128, 0.031, mz], [-0.088, 0.0136, 0.031, mz + 0.0005]]), lo ? 5 : 8, C.skin, { e: 0.9, capT: false });
-    g.part(rigid(ar.f2), 70);
-    g.loft(lo ? [[-0.168, 0.008, 0.02, mz - 0.003], [-0.132, 0.0118, 0.0295, mz]] : [[-0.17, 0.006, 0.014, mz - 0.003], [-0.164, 0.0095, 0.024, mz - 0.002], [-0.15, 0.0112, 0.028, mz], [-0.132, 0.0118, 0.0295, mz]], lo ? 5 : 8, C.skin, { e: 0.9, capT: false });
-    g.det(() => { for (const dz of [-0.0105, 0.0095]) g.box(0.004, 0.034, 0.0022, C.skinShade, 0.0105, -0.146, mz + dz); });   // the gaps between the fingers, on the back of the hand
+    if (lo) {
+      g.part(rigid(ar.f1), 70); g.loft([[-0.134, 0.0118, 0.0295, mz], [-0.088, 0.0136, 0.031, mz + 0.0005]], 5, C.skin, { e: 0.9, capT: false });
+      g.part(rigid(ar.f2), 70); g.loft([[-0.168, 0.008, 0.02, mz - 0.003], [-0.132, 0.0118, 0.0295, mz]], 5, C.skin, { e: 0.9, capT: false });
+    } else for (const [fz, fl, fr] of [[0.0095, 1, 1.02], [-0.011, 0.97, 0.98], [-0.031, 0.84, 0.88]]) {     // middle, ring and little finger, curling together
+      const at = (y) => -0.132 + (y + 0.132) * fl, r = 0.0108 * fr;
+      g.part(rigid(ar.f1), 70); g.loft([[-0.133, r * 1.08, r * 0.96, fz], [-0.112, r * 1.13, r, fz], [-0.084, r * 1.2, r * 1.04, fz * 0.98]], 6, C.skin, { capT: false });
+      g.part(rigid(ar.f2), 70); g.loft([[at(-0.17), r * 0.55, r * 0.55, fz * 0.97], [at(-0.158), r * 0.92, r * 0.88, fz * 0.97], [-0.131, r * 1.08, r * 0.96, fz]], 6, C.skin, { capT: false });
+    }
     // the index finger, a little apart, on its own bones
     const iz = 0.031;
     g.part(rigid(ar.i1), 70);
@@ -873,18 +894,18 @@ function makeCharacter(opts, steps) {
   if (F.freckles) g.det(() => { for (const [fx, fy] of [[0.03, -0.03], [0.045, -0.022], [0.058, -0.034], [0.04, -0.042], [-0.03, -0.03], [-0.045, -0.022], [-0.058, -0.034], [-0.04, -0.042], [0.012, -0.02], [-0.012, -0.02]]) g.at(TRS(fx, EY + fy, faceZ(fx, EY + fy) + 0.0012, 0, faceYaw(fx, EY + fy), 0)).add(new THREE.CircleGeometry(0.0027, 6), null, C.freckle).at(null); });   // soft round freckles, not square pixels
   if (F.beard !== 'none') {        // a short full beard round the jaw with a moustache, or just a shadow of stubble
     g.part(rigid(head), 70);
-    const full = F.beard === 'full', k = full ? 1.085 : 1.016, uTop = full ? -0.2 : -0.36, uLip = full ? -0.7 : -0.74;
+    const full = F.beard === 'full', k = full ? 1.085 : 1.024, uTop = full ? -0.2 : -0.36, uLip = full ? -0.7 : -0.74;
     const us = lo ? [-0.995, -0.7, uTop] : [-0.995, -0.88, -0.7, -0.5, uTop];
     const lim = (a) => { const fr = Math.sin(a); return fr > 0.2 ? lerp(uTop, uLip, sstep((fr - 0.2) / 0.4)) : uTop; };      // under the mouth at the front, up to the ears at the sides
-    g.loft(us.map((u) => { const h = headRing(u, 1); return [h[0] - (u < -0.9 && full ? 0.012 : 0), h[1] * k, h[2] * k, h[3] + (full ? 0.004 : 0.001)]; }), 16, full ? C.hair : C.stubble,
-      { capT: false, f: (i, a) => { const u = us[i], ul = lim(a), fr = Math.sin(a), tuck = lerp(1, 0.9 / k, sstep((-fr - 0.05) / 0.45));   // tucks smoothly under the skin round the nape: no thin sheet at its back edge
+    g.loft(us.map((u) => { const h = headRing(u, 1); return [h[0] - (u < -0.9 && full ? 0.012 : 0), h[1] * k, h[2] * k, h[3] + (full ? 0.004 : 0.001)]; }), lo ? 16 : 20, full ? C.hair : C.stubble,
+      { capT: false, mv: lo ? null : (p) => { if (p[2] > 0.03) p[2] += bump(p[0], p[1]) * sstep((p[2] - 0.03) / 0.04); }, f: (i, a) => { const u = us[i], ul = lim(a), fr = Math.sin(a), tuck = lerp(1, 0.9 / k, sstep((-fr - 0.05) / 0.45));   // tucks smoothly under the skin round the nape: no thin sheet at its back edge
         if (u <= ul) return [tuck * (1 + (full && fr > 0 ? 0.02 * Math.sin(9 * a) : 0)), 0]; const A = headRing(u), B = headRing(ul); return [tuck * (B[1] / A[1] + B[2] / A[2]) / 2, B[0] - A[0]]; } });
     if (full) for (const s of [1, -1]) g.box(0.032, 0.012, 0.01, C.hair, s * 0.018, EY - 0.0715, faceZ(s * 0.018, EY - 0.0715) + 0.002, 0, s * 0.3, s * -0.3);
   }
   // mouth (its own bone, its corners on two more): a closed line that dips in the middle and thins to the corners, a shaped upper
   // lip and a fuller lower one. Opened (the bone's height), the line is the dark of the mouth.
   {
-    const my = HEAD.MY, mb = mouth.userData.i, lb = mouthL.userData.i, rb = mouthR.userData.i, mw = 0.0345;
+    const my = HEAD.MY, mb = mouth.userData.i, lb = mouthL.userData.i, rb = mouthR.userData.i, mw = 0.0345 * (F.mw ?? 1);
     g.proxy(null);
     g.part((x, y, z, o) => { o[0] = mb; o[1] = x > 0 ? lb : rb; o[2] = sstep((Math.abs(x) - 0.006) / 0.02); }, 60);
     const X = lo ? [-1, 0, 1] : [-1, -0.62, -0.25, 0, 0.25, 0.62, 1], P = (q, dy, off) => [q * mw, my + dy, faceZ(q * mw, my + dy) + off];
@@ -942,7 +963,7 @@ function makeCharacter(opts, steps) {
   }
   // brows: one tapering stroke each, raised in the middle, on a bone of its own
   for (const s of [1, -1]) {
-    const thick = F.brows === 'thick' ? 1.45 : F.brows === 'fine' ? 0.62 : 1, arch = F.brows === 'arched' ? 1 : 0, by = HEAD.BY + (F.eyes === 'round' ? 0.002 : 0);
+    const thick = F.brows === 'thick' ? 1.45 : F.brows === 'fine' ? 0.62 : 1, arch = F.brows === 'arched' ? 1 : 0, by = HEAD.BY + (F.eyes === 'round' ? 0.002 : 0) + 0.0022 * (F.set ?? 0);
     g.part(rigid(s > 0 ? browL : browR), 60);
     const T = lo ? [0, 0.55, 1] : [0, 0.12, 0.35, 0.6, 0.82, 1], X = (t) => s * (0.0195 + 0.064 * t), Y = (t) => by - 0.0048 + (0.0062 + 0.0055 * arch) * Math.sin(PI * Math.min(1, 0.08 + t * 0.74)) - 0.005 * t * t, H = (t) => thick * (0.0024 + 0.0034 * Math.sin(PI * clamp(0.3 + t * 0.55, 0, 1))) * (1 - 0.72 * t ** 3);
     const row = (e, d) => { const r = T.map((t) => { const x = X(t), y = Y(t) + e * H(t); return [x, y, faceZ(x, y) + d]; }); return s > 0 ? r : r.reverse(); };
@@ -975,9 +996,11 @@ function makeCharacter(opts, steps) {
   // ---- hair ----
   // The scalp: a shell over the skull whose lower edge is the hairline. line(a) = hairline height (u) at angle a (PI/2 = front).
   const hairline = (uFront, uSide, uBack, peak = 0) => (a) => { const fr = Math.sin(a); return fr > 0 ? lerp(uSide, uFront, sstep((fr - 0.18) / 0.62)) - peak * Math.max(0, fr - 0.93) * 3 : lerp(uSide, uBack, sstep(-fr / 0.7)); };
-  const scalp = (k, line, colTop = C.hair) => {
+  const scalp = (k, line) => {
     const us = lo ? [-0.6, -0.2, 0.2, 0.6, 0.9, 0.998] : [-0.62, -0.38, -0.14, 0.1, 0.32, 0.52, 0.7, 0.85, 0.95, 0.998];
-    g.loft(us.map((u) => headRing(u, k)), 16, us.map((u) => (u > 0.8 ? colTop : C.hair)), { capB: false,
+    const n = lo ? 16 : 18;
+    g.loft(us.map((u) => headRing(u, k)), n, C.hair, { capB: false,
+      colAt: lo ? null : (i, a) => { const q = Math.floor(a / TAU * n); return us[i] >= 0.5 && us[i] < 0.8 && (us[i] < 0.6 ? q % 3 !== 0 : q % 3 === 1) ? C.hairShine : q % 2 && us[i] < 0.8 ? C.hairMid : C.hair; },
       f: (i, a) => { const u = us[i], ul = line(a); if (u >= ul) return [1, 0]; const A = headRing(u, k), B = headRing(ul, k); return [(B[1] / A[1] + B[2] / A[2]) / 2, B[0] - A[0]]; } });
   };
   // A lock of hair rooted on the scalp at angle az (PI/2 = front) and height u, flowing down the head and round it by
@@ -1000,25 +1023,32 @@ function makeCharacter(opts, steps) {
   const OC = 1.63;
   g.proxy(HAIRP);
   g.part(rigid(head), 66);
+  // under anything worn close to the head the hair lies flat against the skull, so nothing comes through the cloth
+  if (hatKind !== 'none' && hatKind !== 'hat' && hairStyle !== 'headscarf' && !(hatKind === 'bandana' && hairStyle === 'curls')) {
+    const y0 = hatKind === 'bandana' ? 1.668 : hatKind === 'watch' ? 1.672 : 1.682;
+    g.tuck = (p) => { const w = sstep((p.y - y0 - (hatKind === 'cap' || hatKind === 'bandana' ? 0.1 * Math.max(0, p.z - 0.02) : 0)) / 0.035); if (w <= 0) return; const q = Math.hypot(p.x / HEAD.RX, (p.y - HC) / HEAD.RY, (p.z - 0) / HEAD.RZ); if (q > 1.035) p.set(p.x, p.y - HC, p.z - 0).multiplyScalar(lerp(1, 1.035 / q, w)).add(_a.set(0, HC, 0)); };
+  }
   if (hairStyle === 'tousle') {
     // short and tousled: a full scalp, a ring of thick locks round the sides and back, a side-swept fringe, a messy crown
     scalp(1.085, hairline(0.62, 0.02, -0.5, 0.05));
     for (let i = 0; i < 7; i++) { const az = PI * 1.5 + (i - 3) * 0.44; lock(az, 0.22 - 0.1 * Math.cos((i - 3) * 0.44), 0.25 * (i % 2 ? 1 : -1), 0.085, 0.05, 0.22, i % 2 ? C.hairMid : C.hair, 1.07); }   // the back and round to the ears
     g.part(rigid(hairB), 66);
-    for (let i = 0; i < 8; i++) { const az = 0.2 + i * TAU / 8; lock(az, 0.62, 0.3 + 0.25 * Math.sin(i * 2.4), Math.sin(az) > 0.3 ? 0.062 : 0.09, 0.056, 0.3 * flat, i % 2 ? C.hair : C.hairMid, 1.08); }
+    for (let i = 0; i < 8; i++) { const az = 0.2 + i * TAU / 8; if ((hatKind === 'cap' || hatKind === 'watch') && Math.sin(az) > 0.75) continue; lock(az, hatKind === 'cap' || hatKind === 'watch' ? 0.34 : 0.62, 0.3 + 0.25 * Math.sin(i * 2.4), Math.sin(az) > 0.3 ? 0.062 : 0.09, 0.056, 0.3 * flat, i % 2 ? C.hair : C.hairMid, 1.08); }
     if (hatKind !== 'cap' && hatKind !== 'watch') {
     lock(PI / 2 - 0.42, 0.74, 0.75, 0.085, 0.058, 0.35 * flat, C.hairMid, 1.09); lock(PI / 2 + 0.3, 0.78, 0.85, 0.08, 0.055, 0.3 * flat, C.hair, 1.09);      // the fringe, swept to one side
     for (let i = 0; i < 5; i++) { const az = 0.9 + i * TAU / 5; lock(az, 0.9, 0.5, 0.085, 0.06, (0.35 + 0.3 * (i % 2)) * flat, i % 2 ? C.hairMid : C.hair, 1.09); }           // the crown
     lock(PI * 1.5, 0.985, 0, 0.07, 0.055, 0.75 * flat, C.hair, 1.08);
     }
   } else if (hairStyle === 'pony') {
-    scalp(1.065, hairline(0.56, -0.05, -0.4), C.hairLight);
+    scalp(1.065, hairline(0.56, -0.05, -0.4));
     g.setBase(OLD);
+    if (hatKind !== 'none') {
     g.blob(0.045, OC + 0.118, 0.105, 0.105, 0.04, 0.07, C.hair, -0.5, 0, -0.35, 8, 5);        // swept fringe
     g.blob(-0.075, OC + 0.105, 0.1, 0.06, 0.035, 0.06, C.hair, -0.5, 0, 0.5, 8, 5);
-    if (hatKind === 'none') {      // a headband: it follows the head, higher at the brow than at the nape
-      g.setBase(null); const bu = [0.5, 0.64], at = (i, a) => bu[i] - 0.2 * (0.5 - 0.5 * Math.sin(a));
-      g.loft(bu.map((u) => headRing(u, 1.1)), 16, C.accent, { capB: false, capT: false, f: (i, a) => { const A = headRing(bu[i], 1.1), B = headRing(at(i, a), 1.1); return [(B[1] / A[1] + B[2] / A[2]) / 2, B[0] - A[0]]; } });
+    } else {      // a headband: it follows the head, higher at the brow than at the nape, with a few strands out under it at the temples
+      g.setBase(null); g.det(() => { lock(PI / 2 - 0.62, 0.6, -0.42, 0.085, 0.034, 0.1, C.hair, 1.07); lock(PI / 2 + 0.66, 0.6, 0.42, 0.08, 0.032, 0.1, C.hairMid, 1.07); lock(PI / 2 + 0.34, 0.6, 0.85, 0.075, 0.034, 0.16, C.hair, 1.08); });
+      const bu = [0.62, 0.77], at = (i, a) => bu[i] - 0.26 * (0.5 - 0.5 * Math.sin(a));
+      g.loft(bu.map((u) => headRing(u, 1.105)), 18, C.accent, { capB: false, capT: false, f: (i, a) => { const A = headRing(bu[i], 1.105), B = headRing(at(i, a), 1.105); return [(B[1] / A[1] + B[2] / A[2]) / 2, B[0] - A[0]]; } });
       g.setBase(OLD);
     }
     g.blob(0, OC + 0.075, -0.168, 0.036, 0.036, 0.03, C.accent);                               // hair tie
@@ -1030,11 +1060,11 @@ function makeCharacter(opts, steps) {
     g.loft([[-0.2, 0.012, 0.012], [-0.1, 0.036, 0.032], [-0.0, 0.048, 0.044]], 8, [C.hairMid, C.hair], { capT: false });
     g.setBase(null);
   } else if (hairStyle === 'bob') {
-    scalp(1.075, hairline(0.5, 0.2, 0.2), C.hairLight);
+    scalp(1.075, hairline(0.5, 0.2, 0.2));
     g.setBase(OLD);
     // a curtain round the back and sides down to the jaw; at the front it tucks inside the head
-    const cur = (i, a) => { const front = Math.sin(a); return [front > 0.42 ? 0.78 : 1 + (i === 0 ? 0.05 : 0.02) * Math.sin(7 * a), 0]; };
-    g.loft([[OC - 0.135, 0.156, 0.16, -0.03], [OC - 0.1, 0.173, 0.178, -0.026], [OC - 0.02, 0.172, 0.178, -0.022], [OC + 0.06, 0.168, 0.174, -0.02]], 14, [C.hairLight, C.hair, C.hair], { capT: false, capBCol: C.hair, f: cur });
+    const nb = lo ? 14 : 20, cur = (i, a) => { const front = Math.sin(a); return [front > 0.42 ? 0.78 : 1 + (i === 0 ? 0.05 : 0.018) * Math.sin(nb / 2 * a), i === 0 && front <= 0.42 ? 0.012 * Math.sin(nb / 4 * a + 1) + 0.03 * Math.max(0, -front) : 0]; };
+    g.loft([[OC - 0.15, 0.146, 0.15, -0.026], [OC - 0.105, 0.172, 0.177, -0.026], [OC - 0.02, 0.174, 0.18, -0.022], [OC + 0.06, 0.168, 0.174, -0.02]], nb, C.hair, { capT: false, capBCol: C.hairMid, f: cur, colAt: lo ? null : (i, a) => (i === 2 && Math.floor(a / TAU * nb) % 3 === 0 ? C.hairShine : Math.floor(a / TAU * nb) % 2 ? C.hairMid : C.hair) });
     g.part(rigid(hairB), 66);
     g.blob(0.02, OC + 0.1, 0.116, 0.13, 0.05, 0.05, C.hair, -0.35, 0, -0.12, 10, 5);             // a side-swept fringe
     g.setBase(null);
@@ -1045,10 +1075,10 @@ function makeCharacter(opts, steps) {
     const puff = (x, y, z, r, c = C.hair) => g.add(new THREE.IcosahedronGeometry(r, lo ? 0 : 1), TRS(x, OC + y * (y > 0.1 ? flat : 1), z), c);
     puff(0, 0.16, 0.02, 0.1, C.hairLight); puff(0.1, 0.13, 0.05, 0.08); puff(-0.1, 0.13, 0.05, 0.08, C.hairLight); puff(0.13, 0.08, -0.05, 0.085); puff(-0.13, 0.08, -0.05, 0.085);
     puff(0.07, 0.15, -0.09, 0.09); puff(-0.07, 0.15, -0.09, 0.09); puff(0, 0.07, -0.15, 0.095); puff(0.1, 0.0, -0.12, 0.075); puff(-0.1, 0.0, -0.12, 0.075);
-    puff(0.045, 0.125, 0.12, 0.062); puff(-0.05, 0.12, 0.118, 0.06); puff(0.155, 0.02, 0.0, 0.055); puff(-0.155, 0.02, 0.0, 0.055);
+    { const up = hatKind === 'bandana' ? 0.045 : 0; puff(0.045, 0.125 + up, 0.12 - up * 0.6, 0.062); puff(-0.05, 0.12 + up, 0.118 - up * 0.6, 0.06); } puff(0.155, 0.02, 0.0, 0.055); puff(-0.155, 0.02, 0.0, 0.055);
     g.setBase(null);
   } else if (hairStyle === 'crop') {
-    scalp(1.035, hairline(0.64, 0.05, -0.35, 0.05), C.hairLight);       // close to the head: a rounder, smaller silhouette than the tousle
+    scalp(1.035, hairline(0.64, 0.05, -0.35, 0.05));       // close to the head: a rounder, smaller silhouette than the tousle
     g.part(rigid(hairB), 66);
     for (let i = 0; i < 3; i++) lock(PI / 2 + (i - 1) * 0.5, 0.68, PI - 0.3 * (i - 1), 0.04, 0.046, 0.4 * flat, i === 1 ? C.hairMid : C.hair, 1.035);     // a short brushed-up front
   } else {
@@ -1066,14 +1096,14 @@ function makeCharacter(opts, steps) {
     };
     const braid = (i, a) => [1 + 0.12 * Math.cos(2 * a) * (i % 2 ? 1 : -1), 0];     // plaited: the strands bulge in turn
     if (hairStyle === 'plait') {
-      scalp(1.06, hairline(0.56, -0.05, -0.4), C.hairMid);
+      scalp(1.06, hairline(0.56, -0.05, -0.4));
       g.setBase(OLD); g.blob(0.03, OC + 0.118, 0.105, 0.11, 0.038, 0.07, C.hair, -0.5, 0, -0.3, 8, 5); g.setBase(null);    // a parting swept to the side
       const bands = (k) => Array.from({ length: k }, (_, i) => (i % 2 ? C.hairMid : C.hair));
       strand(pony1, P1, P2, [[-0.15, 0.05, 0.035], [0.15, 0.045, 0.034], [0.4, 0.042, 0.032], [0.65, 0.04, 0.03], [1, 0.038, 0.029]], bands(4), 8, braid);
       strand(pony2, P2, P3, [[0, 0.038, 0.029], [0.35, 0.036, 0.028], [0.7, 0.034, 0.027], [1, 0.032, 0.025]], bands(3), 8, braid);
       strand(pony3, P3, P4, [[0, 0.032, 0.025], [0.3, 0.03, 0.024], [0.55, 0.027, 0.022], [0.62, 0.03, 0.026], [0.7, 0.03, 0.026], [0.78, 0.022, 0.018], [1, 0.03, 0.02]], [C.hair, C.hairMid, C.hair, C.accent, C.accent, C.hair], 8);   // a ribbon near the end, and the tuft
     } else if (hairStyle === 'bun') {
-      scalp(1.062, hairline(0.56, -0.02, -0.42), C.hairMid);
+      scalp(1.062, hairline(0.56, -0.02, -0.42));
       g.setBase(OLD);
       g.blob(0, OC + 0.115, -0.16, 0.075, 0.07, 0.06, C.hair, -0.3, 0, 0, 10, 7);         // the bun, high at the back
       g.det(() => { g.blob(0.02, OC + 0.135, -0.19, 0.05, 0.02, 0.04, C.hairMid, -0.6, 0.4, 0, 7, 4); g.loft([[OC + 0.075, 0.07, 0.06, -0.15], [OC + 0.09, 0.073, 0.063, -0.15]], 10, C.accent, { capB: false, capT: false }); });   // a twist in it, and its band
@@ -1081,9 +1111,9 @@ function makeCharacter(opts, steps) {
       g.blob(0.04, OC + 0.115, 0.108, 0.1, 0.036, 0.065, C.hair, -0.5, 0, -0.35, 8, 5);
       g.setBase(null);
     } else if (hairStyle === 'long') {
-      scalp(1.07, hairline(0.52, 0.1, 0.1), C.hairMid);
+      scalp(1.07, hairline(0.52, 0.1, 0.1));
       g.setBase(OLD);
-      const cur = (i, a) => { const front = Math.sin(a); return [front > (i <= 1 ? 0.05 : 0.42) ? 0.78 : 1 + (i === 0 ? 0.05 : 0.02) * Math.sin(7 * a), 0]; };      // below the ears it stays behind them (no beard of hair)
+      const cur = (i, a) => { const front = Math.sin(a); return [front > (i <= 1 ? 0.05 : 0.42) ? (i === 0 ? 0.4 : 0.78) : 1 + (i === 0 ? 0.05 : 0.02) * Math.sin(7 * a), 0]; };      // below the ears it stays behind them (no beard of hair)
       g.loft([[OC - 0.17, 0.16, 0.165, -0.035], [OC - 0.1, 0.175, 0.18, -0.026], [OC - 0.02, 0.174, 0.18, -0.022], [OC + 0.06, 0.168, 0.174, -0.02]], 14, [C.hairLight, C.hair, C.hair], { capT: false, capBCol: C.hair, f: cur });   // down past the jaw at the sides
       g.part(rigid(hairB), 66);
       g.blob(-0.02, OC + 0.1, 0.112, 0.13, 0.05, 0.05, C.hair, -0.35, 0, 0.12, 10, 5);
@@ -1092,13 +1122,13 @@ function makeCharacter(opts, steps) {
       strand(pony2, P2, P3, [[0, 0.13, 0.04], [0.5, 0.128, 0.036], [1, 0.12, 0.032]], [C.hair, C.hairMid], 10);
       strand(pony3, P3, P4, [[0, 0.12, 0.032], [0.6, 0.1, 0.026], [1, 0.06, 0.014]], [C.hairMid, C.hair], 10, (i, a) => [1 + (i === 2 ? 0.25 * Math.sin(5 * a) : 0), 0]);
     } else if (hairStyle === 'queue') {
-      scalp(1.045, hairline(0.6, -0.02, -0.4, 0.04), C.hairMid);       // a sailor's queue: combed back tight, tied with a ribbon at the nape
+      scalp(1.045, hairline(0.6, -0.02, -0.4, 0.04));       // a sailor's queue: combed back tight, tied with a ribbon at the nape
       g.setBase(OLD); g.blob(0, OC + 0.07, -0.17, 0.034, 0.032, 0.026, C.accent); g.det(() => { g.blob(0.04, OC + 0.07, -0.175, 0.03, 0.016, 0.01, C.accent, 0, 0, 0.5, 6, 4); g.blob(-0.04, OC + 0.07, -0.175, 0.03, 0.016, 0.01, C.accent, 0, 0, -0.5, 6, 4); }); g.setBase(null);
       strand(pony1, P1.clone().add(_v.set(0, -0.04, -0.012)), P2, [[0, 0.026, 0.024], [1, 0.024, 0.022]], C.hair, 7);
       strand(pony2, P2, P3, [[0, 0.024, 0.022], [1, 0.02, 0.018]], C.hair, 7);
       strand(pony3, P3, P4, [[0, 0.02, 0.018], [0.7, 0.016, 0.014], [1, 0.004, 0.004]], [C.hair, C.hairMid], 7);
     } else if (hairStyle === 'headscarf') {
-      scalp(1.06, hairline(0.56, -0.02, -0.4), C.hairMid);
+      scalp(1.06, hairline(0.56, -0.02, -0.4));
       g.part(rigid(head), 60); g.proxy(null);
       g.setBase(OLD);     // the scarf over the crown, knotted at the nape; the long hair comes out below the knot
       g.loft([[OC + 0.03, 0.172, 0.18, -0.012], [OC + 0.08, 0.182, 0.19, -0.012], [OC + 0.14, 0.15, 0.158, -0.016], [OC + 0.18, 0.06, 0.066, -0.02]], 14, [C.accent, C.accentLight, C.accent], { capB: false, f: (i, a) => [i === 0 && Math.sin(a) > 0.6 ? 0.98 : 1, i === 0 ? 0.03 * Math.max(0, Math.sin(a)) : 0] });
@@ -1109,13 +1139,14 @@ function makeCharacter(opts, steps) {
       strand(pony2, P2, P3, [[0, 0.08, 0.032], [1, 0.085, 0.03]], [C.hair, C.hairMid], 8);
       strand(pony3, P3, P4, [[0, 0.085, 0.03], [0.6, 0.07, 0.024], [1, 0.03, 0.012]], C.hair, 8);
     } else {      // 'shaved': the sides cut close, a long top swept over to one side
-      scalp(1.025, hairline(0.62, 0.3, 0.0, 0.05), C.hairMid);                  // the shaved sides and back, a shade of the hair
+      scalp(1.025, hairline(0.62, 0.3, 0.0, 0.05));                  // the shaved sides and back, a shade of the hair
       g.part(rigid(hairB), 66);
       for (let i = 0; i < 6; i++) lock(PI / 2 - 0.9 + i * 0.36, 0.86 - 0.04 * Math.abs(i - 2.5), 1.25, 0.13, 0.065, 0.55 * flat, i % 2 ? C.hairMid : C.hair, 1.1);
       lock(PI / 2 + 0.55, 0.74, 1.4, 0.12, 0.06, 0.6 * flat, C.hair, 1.1);
     }
     g.proxy(HAIRP);
   }
+  g.tuck = null;
 
   // ---- headwear (fitted to the old head, mapped onto this one) ----
   g.proxy(null);
@@ -1135,11 +1166,11 @@ function makeCharacter(opts, steps) {
   } else if (hatKind === 'cap') {
     // a soft sailor's cap: a low crown, a band and a short peak
     g.part(rigid(hatPivot), 50);
-    g.at(TRS(0, hpY + 0.004, hpZ - 0.004, -0.1));
-    g.loft([[-0.012, 0.166, 0.174], [0.03, 0.168, 0.176], [0.05, 0.19, 0.196], [0.085, 0.186, 0.19], [0.118, 0.13, 0.136]], 14, [C.accent, C.hat, C.hat, C.hatLight], { capB: false, capTCol: C.hatLight, f: (i, a) => (i >= 2 ? [1 + 0.03 * Math.sin(3 * a + 1), i === 2 ? 0.008 * Math.sin(2 * a) : 0] : [1, 0]) });
-    g.at(TRS(0, hpY + 0.004, hpZ - 0.004, 0.16));
+    g.at(TRS(0, hpY - 0.004, hpZ - 0.004, -0.03));
+    g.loft([[-0.02, 0.168, 0.176], [0.03, 0.168, 0.176], [0.05, 0.19, 0.196], [0.085, 0.186, 0.19], [0.118, 0.13, 0.136]], 14, [C.accent, C.hat, C.hat, C.hatLight], { capB: false, capTCol: C.hatLight, f: (i, a) => (i >= 2 ? [1 + 0.03 * Math.sin(3 * a + 1), i === 2 ? 0.008 * Math.sin(2 * a) : 0] : [1, 0]) });
+    g.at(TRS(0, hpY + 0.006, hpZ - 0.004, 0.1));
     g.prism([[-0.13, 0.118], [-0.075, 0.2], [0, 0.225], [0.075, 0.2], [0.13, 0.118], [0.07, 0.15], [-0.07, 0.15]].reverse(), -0.016, -0.004, C.hatEdge, C.hatEdge);
-    g.det(() => g.box(0.03, 0.03, 0.012, C.buckle, 0, 0.012, 0.176));
+    g.at(TRS(0, hpY - 0.004, hpZ - 0.004, -0.03)); g.det(() => g.blob(0, 0.008, 0.177, 0.017, 0.017, 0.006, C.buckle, 0, 0, 0, 8, 4));
     g.at(null);
   } else if (hatKind === 'watch') {
     // a knitted watch cap: a round crown pulled well down, the rim folded up thick
@@ -1162,10 +1193,17 @@ function makeCharacter(opts, steps) {
     // straw hat: a floppy brim, a band, ribbon ends off the back
     g.part(rigid(hatPivot), 50);
     g.at(TRS(0, hpY + 0.014, hpZ - 0.012, -0.16));
-    const brim = (i, a) => (i <= 3 ? [1 + 0.04 * Math.sin(3 * a + 0.7) + 0.025 * Math.sin(5 * a + 2), (i <= 2 ? 0.024 : 0.01) * Math.sin(2 * a + 0.4) - (i <= 2 ? 0.01 : 0)] : [1, 0]);
-    g.loft([[-0.026, 0.33, 0.33], [-0.008, 0.372, 0.37], [0.004, 0.358, 0.356], [0.022, 0.262, 0.262], [0.036, 0.19, 0.192],
-      [0.085, 0.182, 0.184], [0.14, 0.164, 0.166], [0.172, 0.1, 0.105]], 14,
-    [C.hatEdge, C.hatEdge, C.hatLight, C.hat, C.accent, C.hat, C.hatLight], { f: brim, capBCol: C.hatEdge, capTCol: C.hatLight });
+    const wave = (a) => [1 + 0.03 * Math.sin(3 * a + 0.7) + 0.015 * Math.sin(5 * a + 2), 0.024 * Math.sin(2 * a + 0.4) - 0.01], nh = lo ? 14 : 22;
+    { // the brim bends in two halves, front and back, on its own bones: more toward the edge
+      const hb = hatPivot.userData.i, fb = brimF.userData.i, bb = brimB.userData.i, cz = hpZ * HEAD.SZ;
+      g.part((x, y, z, o) => { const dz = z - cz, r = Math.hypot(x, dz); o[0] = hb; o[1] = dz > 0 ? fb : bb; o[2] = sstep((r - 0.165) / 0.12) * sstep(Math.abs(dz) / 0.2); }, 50);
+      // (plaited straw: rings of two shades, above and below)
+      const BR = lo ? [[-0.004, 0.17, 0.172, 0], [-0.026, 0.33, 0.33, 1], [-0.008, 0.372, 0.37, 1], [0.004, 0.358, 0.356, 1], [0.024, 0.19, 0.192, 0]]
+        : [[-0.004, 0.17, 0.172, 0], [-0.014, 0.225, 0.225, 0.4], [-0.02, 0.28, 0.28, 0.75], [-0.026, 0.335, 0.334, 1], [-0.012, 0.37, 0.368, 1], [0.001, 0.362, 0.36, 1], [0.011, 0.306, 0.305, 0.8], [0.02, 0.25, 0.25, 0.45], [0.028, 0.19, 0.192, 0]];
+      g.loft(BR.map((r) => [r[0], r[1], r[2]]), nh, lo ? [C.hatUnder, C.hatEdge, C.hatEdge, C.hatLight] : [C.hatUnder2, C.hatUnder, C.hatUnder2, C.hatEdge, C.hatEdge, C.hatLight, C.hat, C.hatLight], { capBCol: C.hatEdge, capT: false, f: (i, a) => { const w = wave(a), k = BR[i][3]; return [1 + (w[0] - 1) * k, w[1] * k]; } });
+    }
+    g.part(rigid(hatPivot), 50);
+    g.loft([[0.022, 0.19, 0.192], [0.036, 0.188, 0.19], [0.082, 0.183, 0.185], [0.09, 0.176, 0.178], [0.14, 0.164, 0.166], [0.166, 0.128, 0.132], [0.17, 0.06, 0.063]].filter((r, i) => !lo || i % 2 === 0 || i === 5), lo ? 14 : 18, lo ? [C.accent, C.hat, C.hatLight, C.hatLight] : [C.hatUnder, C.accent, C.accent, C.hat, C.hatLight, C.hat], { capB: false, capTCol: C.hatLight, f: (i, a) => [i >= 4 ? 1 - 0.05 * Math.max(0, Math.sin(a)) ** 4 : 1, i === 6 ? -0.012 * Math.max(0, Math.sin(a)) : 0] });
     g.box(0.06, 0.042, 0.034, C.accent, 0, 0.06, -0.186);
     g.part(rigid(ribbon), 40);
     g.at(TRS(0, rpY, rpZ, -0.12));
@@ -1367,8 +1405,9 @@ function makeCharacter(opts, steps) {
   function clothMotion(dt, speed, accel, yawRate, water, t, run, flut, wb, ws) {      // wb, ws: the wind (character.js AIR) from ahead and to the left, -1..1
     if (dt <= 0) return;
     const back = Math.max(0, LL.hip.rotation.x, RL.hip.rotation.x), fwd = Math.min(0, LL.hip.rotation.x, RL.hip.rotation.x);
-    if (top0() === 'coat') {
-      spring(CL.skX, clamp(back * 0.8 + speed * 0.05 + Math.max(0, wb) * 0.3 + flut * run * 0.06 + accel * 0.01 + (water ? 0.6 + Math.sin(t * 1.3) * 0.15 : 0), -0.1, 1.3), 70, 8, dt);
+    if (top0() === 'coat' || (!C.tuck && !COATS[C.top])) {      // a coat's skirts, or the tail of a shirt worn loose (lighter: it lifts and flutters sooner)
+      const lt = top0() === 'coat' ? 1 : 1.5;
+      spring(CL.skX, clamp(back * 0.8 + speed * 0.05 + Math.max(0, wb) * 0.3 * lt + flut * run * 0.06 * lt * lt + accel * 0.01 + (water ? 0.6 + Math.sin(t * 1.3) * 0.15 : 0), -0.1, 1.3), 70, 8, dt);
       spring(CL.skZ, clamp(yawRate * 0.06, -0.3, 0.3) + ws * 0.12, 50, 7, dt);
       skirtL.rotation.set(CL.skX.x + (LL.hip.rotation.x > 0 ? LL.hip.rotation.x * 0.3 : 0), 0, CL.skZ.x); skirtR.rotation.set(CL.skX.x + (RL.hip.rotation.x > 0 ? RL.hip.rotation.x * 0.3 : 0), 0, CL.skZ.x);
     }
@@ -1393,7 +1432,7 @@ function makeCharacter(opts, steps) {
   const S = { wph: 0,
     t: 0, ph: 0, lastSpeed: 0, blinkAt: 2.6, blinkT: -1, seed: (opts.seed ?? 7) * 2654435761 >>> 0, back: 0, over: 0, hang: 0, hangHold: 0,
     hatX: { x: 0, v: 0 }, hatZ: { x: 0, v: 0 }, hrX: { x: 0, v: 0 }, hrZ: { x: 0, v: 0 }, ribX: { x: 0, v: 0 }, ribY: { x: 0, v: 0 },
-    t1x: { x: 0, v: 0 }, t1z: { x: 0, v: 0 }, t2x: { x: 0, v: 0 }, t2z: { x: 0, v: 0 }, bagX: { x: 0, v: 0 }, bagZ: { x: 0, v: 0 },
+    brF: { x: 0, v: 0 }, brB: { x: 0, v: 0 }, t1x: { x: 0, v: 0 }, t1z: { x: 0, v: 0 }, t2x: { x: 0, v: 0 }, t2z: { x: 0, v: 0 }, bagX: { x: 0, v: 0 }, bagZ: { x: 0, v: 0 },
     scX: { x: 0, v: 0 }, scZ: { x: 0, v: 0 }, cordX: { x: 0, v: 0 }, cordZ: { x: 0, v: 0 },
     talkT: 0, talkOpen: 0, talkGoal: 0, sylT: 0, sylDur: 1,
   };
@@ -1404,7 +1443,7 @@ function makeCharacter(opts, steps) {
   // (a gasp on surfacing, a grin with a catch, a grimace in a hard fight). talk 0..1: the mouth moves by syllables while a
   // line is on screen (townsfolk, crew, the player's own barks); tip 0..1 tips the hat back off the brow.
   const face = { blink: 1, brow: 0, gazeX: 0, gazeY: 0, squint: 0, mood: '', autoMood: '', talk: 0, talkAct: 0, breathe: 0, tip: 0, over: 0 };   // over 0..1: the hat tipped down over the face (dozing)
-  const X = { sq: 0, press: 0, effort: 0, joy: 0, wet: 0, wetT: 0, wetSet: 0, sx: 1, sy: 1, dy: 0, br: 0, kn: 0, sl: 0, cn: 0.16 };   // gaze -1..1: the eyes glance left (+x) / up before the head follows
+  const X = { sq: 0, press: 0, effort: 0, joy: 0, wet: 0, wetT: 0, wetSet: 0, sx: 1, sy: 1, dy: 0, br: 0, kn: 0, sl: 0, cn: 0.3 };   // gaze -1..1: the eyes glance left (+x) / up before the head follows
   // where a hat hangs on its cord at the surface: against the upper back, crown out (chest space)
   const HANG = { y: 0.13, z: -0.165, rx: -1.32 };
   const mA = new THREE.Matrix4(), mB2 = new THREE.Matrix4(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), pA = new THREE.Vector3(), pB = new THREE.Vector3(), sA = new THREE.Vector3(), eA = new THREE.Euler();
@@ -1505,6 +1544,12 @@ function makeCharacter(opts, steps) {
         mB2.copy(hat.matrixWorld).invert().multiply(chest.matrixWorld).multiply(mA);       // hat bone <- world <- chest <- hang
         mB2.decompose(pB, qB, sA);
         hatPivot.position.lerp(pB, h); hatPivot.quaternion.slerp(qB, h);
+      }
+      if (hatKind === 'hat') {      // the brim gives: the front lifts to a head wind and a run, the back to a following one, both dip with each step
+        const w = S.hang > 0.5 ? 0 : 1, gust = flut * airy;
+        spring(S.brF, clamp(-(Math.max(0, wb) * 0.34 + run * 0.12) * w + gust * 0.05 + step * 0.05 + (water ? Math.sin(t * 1.4) * 0.05 : 0), -0.42, 0.2), 110, 8, dt);
+        spring(S.brB, clamp((Math.max(0, -wb) * 0.34 - Math.max(0, wb) * 0.1) * w - gust * 0.06 - step * 0.05 + (water ? Math.sin(t * 1.1 + 1) * 0.05 : 0), -0.2, 0.42), 100, 7, dt);
+        brimF.rotation.x = S.brF.x; brimB.rotation.x = S.brB.x; brimF.rotation.z = brimB.rotation.z = clamp(ws * 0.12, -0.12, 0.12) * w;
       }
       spring(S.ribX, clamp(speed * 0.06 + wb * 0.3 + flut * airy * 0.12 + accel * 0.008, -0.3, 0.6), 60, 7, dt);
       spring(S.ribY, clamp(yawRate * 0.12 + ws * 0.45 + flut * 0.05 * airy + Math.sin(t * 1.1) * 0.04, -0.7, 0.7), 40, 6, dt);
@@ -1679,7 +1724,7 @@ const ROD_PITCH = [0.95, 0.95, 0.5, 0.62, 0.62, 0.6, 0.6, 1.3, 0.9];
 // Mouth and brow shapes (rig.face.mood / autoMood): [mouth width, mouth height, mouth up (m), brows up, brows knit, the brows' slant (+ the
 // inner ends down: angry, - up: worried), the corners of the mouth (+ up)]
 export const MOODS = {
-  '': [1, 1, 0, 0, 0, 0, 0.16], smile: [1.12, 1, 0.0008, 0.25, 0, -0.1, 0.85], grin: [1.28, 1.9, 0.0008, 0.45, 0, 0, 1.15], laugh: [1.22, 2.6, 0, 0.6, 0, -0.1, 1.2],
+  '': [1, 1, 0, 0, 0, 0, 0.3], smile: [1.12, 1, 0.0008, 0.25, 0, -0.1, 0.85], grin: [1.28, 1.9, 0.0008, 0.45, 0, 0, 1.15], laugh: [1.22, 2.6, 0, 0.6, 0, -0.1, 1.2],
   gasp: [0.78, 3.0, -0.002, 0.75, 0, -0.5, -0.2], O: [0.7, 2.6, -0.0015, 0.3, 0, -0.2, 0], shout: [1.15, 2.8, -0.002, -0.3, 0.8, 1, -0.3],
   frown: [0.9, 0.8, -0.0016, -0.35, 0.7, 0.8, -0.9], grimace: [1.35, 0.7, 0, -0.5, 0.9, 0.9, -0.7], worry: [0.92, 1, -0.0008, 0.4, 0.6, -1, -0.65],
 };

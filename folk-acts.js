@@ -122,6 +122,15 @@ export const PERSONA = {
   jonah: { height: 1.0, build: 'slight', age: 'young', pieces: ['satchel'] },
   esther: { height: 0.94, build: 'slight', age: 'old', pieces: ['shawl', 'specs', 'cane'] },
 };
+// The shape of each face and nose (character.js face.shape, face.nose), where the look does not say. Others: from their colours.
+const FACES = {
+  morwenna: ['long', 'straight'], tam: ['square', 'broad'], jory: ['round', 'broad'], elowen: ['heart', 'long'], piran: ['square', 'straight'], demelza: ['oval', 'button'], lamp: ['long', 'hook'],
+  tegan: ['round', 'button'], loveday: ['heart', 'straight'], pasco: ['square', 'broad'], cador: ['oval', 'long'], treve: ['long', 'hook'], nance: ['round', 'button'], quayle: ['heart', 'long'],
+  hedra: ['heart', 'button'], agnes: ['round', 'straight'], bram: ['square', 'straight'], maud: ['round', 'button'], ansel: ['long', 'long'], cadan: ['oval', 'broad'], hester: ['square', 'broad'],
+  iwan: ['long', 'hook'], nell: ['oval', 'straight'], tilda: ['heart', 'button'], peter: ['round', 'broad'], rosa: ['oval', 'long'],
+  endellion: ['oval', 'button'], sennen: ['long', 'straight'], wilmet: ['heart', 'long'], beatriz: ['round', 'broad'], osei: ['square', 'broad'], dorcas: ['long', 'hook'], merrick: ['square', 'long'],
+  salome: ['oval', 'straight'], jonah: ['round', 'button'], esther: ['heart', 'hook'],
+};
 /** A look with this person's height, build and age fields added (the base look's own fields win where it sets them).
  *  base.tint: colour overrides laid over a named palette (town.js FOLK: pal 'coral' plus their own hair, shirt, ...). */
 export function lookOf(id, base = {}) {
@@ -129,6 +138,7 @@ export function lookOf(id, base = {}) {
   let look = base;
   if (base.tint) { const { tint, ...rest } = base; look = { ...rest, palette: { ...(typeof rest.palette === 'object' ? rest.palette : PALETTES[rest.palette] ?? {}), ...tint } }; }
   if (!P) return look;
+  if (FACES[id]) look = { ...look, face: { shape: FACES[id][0], nose: FACES[id][1], ...(look.face ?? {}) } };
   return { build: P.build, height: P.height, age: P.age, pace: P.age === 'old' ? TUNE.slowOld : 1, ...look };
 }
 
