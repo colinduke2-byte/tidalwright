@@ -59,7 +59,7 @@ function plan(I, even = false) {
 // has run (onFinishIsland), so nothing the island, its trails or its plants draw at random moves. Only a block that stands in the water gets a
 // collider: the plates are knee high at most and are stepped over, and dry sand stays as it was for the birds that nest on it.
 const V3 = THREE.Vector3, C = S.C;
-const ROCKS = { dry: C('#c9bb9a'), pale: C('#e2d8bf'), wet: C('#8d8268'), weed: C('#5f6340'), under: C('#4f4838'), lime: C('#f4f2ea') };
+const ROCKS = { dry: C('#c9bb9a'), pale: C('#e2d8bf'), wet: C('#8d8268'), weed: C('#5f6340'), under: C('#6a5f49'), lime: C('#f4f2ea') };
 const OCT = new THREE.OctahedronGeometry(1, 0), TRI = [];
 const _c = new THREE.Color(), _d = new THREE.Color();
 /** The colour of shore rock at height y: weed and wet stone near the water, bleached above it. */
@@ -67,16 +67,17 @@ export const rockAt = (y, tone, out) => out.copy(ROCKS.weed).lerp(ROCKS.wet, sm(
 const soup = (b, col, jitter = 0) => { const g = new THREE.BufferGeometry().setFromPoints(TRI); b.add(g, null, col, { jitter }); g.dispose(); TRI.length = 0; };
 /**
  * One plate of beachrock at (x, z): (ax, az) the way to the sea, L m along the shore, W m across. Its landward edge stands `back` over the sand
- * and its seaward edge `lip`, so it dips with the beach or hangs over it; under a short square edge the rock is cut away. 25 triangles.
+ * and its seaward edge `lip`, so it dips with the beach or hangs over it; under a short square edge the rock is cut away. level: laid flat, for a
+ * pool to lie in its hollow. 25 triangles. Returns the height of its middle.
  */
-export function plate(b, H, r, x, z, ax, az, L, W, back, lip, lime = 0) {
-  const n = 5 + (r() < 0.35 ? 1 : 0), roll = (r() - 0.5) * 0.12, tw = (r() - 0.5) * 0.5, c = Math.cos(tw), s = Math.sin(tw), ux = ax * c - az * s, uz = az * c + ax * s, P = [], tone = 0.88 + r() * 0.2, th = 0.13 + r() * 0.09, a0 = r() * TAU;
-  const yS = Math.max(H(x + ux * W / 2, z + uz * W / 2), H(x, z) - W * 0.4) + lip, yL = H(x - ux * W / 2, z - uz * W / 2) + back, low = Math.min(yS - lip, yL - back) - 0.25;
+export function plate(b, H, r, x, z, ax, az, L, W, back, lip, lime = 0, level = false) {
+  const n = 5 + (r() < 0.35 ? 1 : 0), roll = (r() - 0.5) * 0.12, tw = (r() - 0.5) * 0.5, c = Math.cos(tw), s = Math.sin(tw), ux = ax * c - az * s, uz = az * c + ax * s, P = [], tone = 0.88 + r() * 0.2, th = 0.13 + r() * 0.09, a0 = r() * TAU, k1 = level ? 0 : 1;
+  let yS = Math.max(H(x + ux * W / 2, z + uz * W / 2), H(x, z) - W * 0.4) + lip, yL = H(x - ux * W / 2, z - uz * W / 2) + back, low = Math.min(yS - lip, yL - back) - 0.25; if (level) yS = yL = Math.max(yS, yL) - 0.05;
   for (let i = 0; i < n; i++) {
     const a = a0 + (i + (r() - 0.5) * 0.55) / n * TAU, k = 0.86 + r() * 0.24, sq = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), f = k * mix(1, sq, 0.6), u = Math.cos(a) * f * W / 2, v = Math.sin(a) * f * L / 2;
-    P.push([u, v, mix(yL, yS, u / W + 0.5) + roll * v + (r() - 0.5) * 0.05]);
+    P.push([u, v, mix(yL, yS, u / W + 0.5) + (roll * v + (r() - 0.5) * 0.05) * k1]);
   }
-  const at = (u, v, y) => new V3(x + ux * u - uz * v, y, z + uz * u + ux * v), mid = at(0, 0, (yS + yL) / 2 + 0.03);
+  const at = (u, v, y) => new V3(x + ux * u - uz * v, y, z + uz * u + ux * v), mid = at(0, 0, (yS + yL) / 2 + (level ? -0.02 : 0.03));
   for (let i = 0; i < n; i++) {
     const p = P[i], q = P[(i + 1) % n], p0 = at(p[0], p[1], p[2]), q0 = at(q[0], q[1], q[2]);
     TRI.push(mid, q0, p0);
@@ -91,7 +92,8 @@ export function plate(b, H, r, x, z, ax, az, L, W, back, lip, lime = 0) {
     const p = P[i], q = P[(i + 1) % n], y0 = Math.min(low, p[2] - th - 0.05), p1 = at(p[0] * 0.98, p[1] * 0.98, p[2] - th), q1 = at(q[0] * 0.98, q[1] * 0.98, q[2] - th), p2 = at(p[0] * 0.66, p[1] * 0.66, y0), q2 = at(q[0] * 0.66, q[1] * 0.66, y0);
     TRI.push(p1, q1, p2, q1, q2, p2);
   }
-  soup(b, ROCKS.under);
+  soup(b, (v) => _c.copy(ROCKS.under).multiplyScalar(mix(0.6, 1.05, sm(low, low + 0.7, v.y))));
+  return (yS + yL) / 2;
 }
 /** A block the storms tore off the reef edge, s m across: a waist cut by the tides, weed below, bleached (or, lime, whitened by birds) above. 80 triangles, or 20 under about 0.7 m. */
 export function block(b, H, r, x, z, s, lime = 0) {
@@ -124,7 +126,7 @@ export function fallenPalm(b, H, r, x, z, dx, dz, L) {
   const pts = [], rad = []; for (let i = 0; i <= 4; i++) { const f = i / 4, q = 0.5 * Math.sin(f * 2.6), px = x + dx * L * f - dz * q, pz = z + dz * L * f + dx * q; pts.push(new V3(px, Math.max(H(px, pz) + 0.1, -0.45) + 0.12 * (1 - f), pz)); rad.push(0.24 - 0.11 * f); }
   b.add(S.tubeGeo(pts, rad, 6, true), null, (v) => _c.copy(WOODD).lerp(WOOD, 0.5 + 0.5 * Math.sin((v.x * dx + v.z * dz) * 9)));
   const p = pts[0]; b.add(S.unitIco, S.mat(p.x, p.y + 0.05, p.z, 0, r() * 6, 0, 0.42, 0.4, 0.42), ROOTD, { jitter: 0.3 });
-  for (let k = 0; k < 5; k++) { const a = r() * TAU, e = 0.25 + r() * 0.5; b.add(S.tubeGeo([p, new V3(p.x - dx * (0.4 + e * 0.6) + dz * Math.sin(a) * e, p.y + Math.cos(a) * e, p.z - dz * (0.4 + e * 0.6) - dx * Math.sin(a) * e)], [0.05, 0.015], 3, false), null, ROOT); }
+  for (let k = 0; k < 8; k++) { const a = r() * TAU, e = 0.45 + r() * 0.5; b.add(S.tubeGeo([p, new V3(p.x - dx * (0.4 + e * 0.6) + dz * Math.sin(a) * e, p.y + Math.cos(a) * e, p.z - dz * (0.4 + e * 0.6) - dx * Math.sin(a) * e)], [0.05, 0.015], 3, false), null, ROOT); }
 }
 /** The roots of a palm at the beach edge, washed bare on the side of the sea (ax, az). About 110 triangles. */
 export function bareRoots(b, H, r, x, z, ax, az, s = 1) {
@@ -137,6 +139,16 @@ export function bareRoots(b, H, r, x, z, ax, az, s = 1) {
 /** Drift along the storm line at (x, z), the shore running along (tx, tz): a few sticks and splinters. 6 triangles each. */
 export function sticks(b, H, r, x, z, tx, tz, n) {
   for (let k = 0; k < n; k++) { const u = (r() - 0.5) * 2.2, w = (r() - 0.5) * 0.7, a = (r() - 0.5) * 1.1, L = 0.25 + r() * 0.65, c = Math.cos(a), s = Math.sin(a), px = x + tx * u - tz * w, pz = z + tz * u + tx * w, ex = (tx * c - tz * s) * L, ez = (tz * c + tx * s) * L; b.add(S.tubeGeo([new V3(px, H(px, pz) + 0.03, pz), new V3(px + ex, H(px + ex, pz + ez) + 0.04, pz + ez)], [0.035, 0.022], 3, false), null, r() < 0.6 ? WOOD : WOODD, { jitter: 0.25 }); }
+}
+const DEAD = new THREE.Color().setRGB(1.95, 0.62, 0.9), DEAD2 = new THREE.Color().setRGB(1.35, 0.46, 0.62);   // over the fern's greens: the brown of a dry frond
+/** Dry fronds lying under the palms, n of them, thickest where the palms stand close (the library's fern, laid flat and browned). */
+export function* deadFronds(K, r, n, room) {
+  const P = []; for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = K.sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) P.push([l[i], l[i + 2]]); }
+  for (let t = 0, k = 0; t < n * 6 && k < n && P.length; t++) {
+    if ((t & 15) === 0 && K.pace.due()) { yield 'shore'; K.pace.resume(); }
+    const p = P[(r() * P.length) | 0], near = P.reduce((a, q) => a + ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 64), 0), a = r() * TAU, d = 0.9 + r() * 3, x = p[0] + Math.sin(a) * d, z = p[1] + Math.cos(a) * d; if (r() * 5 > near || K.H(x, z) < 1.2 || !room.free(x, z, 0.25)) continue;
+    K.sc.addOn(K.H, 'fern', x, z, { ry: r() * TAU, s: 0.8 + r() * 0.6, sy: 0.22, c: r() < 0.6 ? DEAD : DEAD2 }); k++;
+  }
 }
 /** What an island's shore work may stand on: free(x, z, r) false by anything built, planted, trodden or kept (spots: [[x, z, r], ...]); clearFlat drops the shells and weed that a plate would bury. */
 export function shoreRoom(K, spots) {
@@ -157,7 +169,7 @@ export function shoreRoom(K, spots) {
 }
 /** The coast points of an island within `half` m of (x, z), in the order they run: [[x, z, nx, nz (inland)], ...], ds apart. */
 export function stretch(pts, x, z, half) { const out = []; for (let i = 0; i < pts.length; i += 4) if (Math.hypot(pts[i] - x, pts[i + 1] - z) < half) out.push([pts[i], pts[i + 1], pts[i + 2], pts[i + 3]]); return out; }
-/** A bed of beachrock along coast points c: rows of plates from the wash to the top of the wet sand, broken and gappy toward the ends. rock: pavement instead (bigger, flatter, with a lip over the beach). Returns the hollows left for pools. */
+/** A bed of beachrock along coast points c: rows of plates from the wash to the top of the wet sand, broken and gappy toward the ends. rock: pavement instead (bigger, flatter, with a lip over the beach). Returns the pools in its hollows: [[x, y, z, r], ...]. */
 export function beachrock(b, H, r, c, room, rock = false) {
   const n = c.length, rows = rock ? [[-2.4, 0.1, 0.34], [0.2, 0.12, 0.42], [2.7, 0.16, 0.34]] : [[-2.3, 0.05, 0.18], [-0.6, 0.18, 0.14], [1.0, 0.24, 0.12], [2.5, 0.26, 0.08]], pools = [];   // [m inland of the waterline, back, lip]
   for (let k = 0; k < rows.length; k++) for (let i = k % 2; i < n; i += rock ? 1.5 : 1.2) {
@@ -165,8 +177,8 @@ export function beachrock(b, H, r, c, room, rock = false) {
     if (gap > 0.35 + 0.6 * end || N(q[0] * 0.16 + k, q[1] * 0.16) < -0.42 || !room.free(x, z, W * 0.5)) continue;
     room.clearFlat(x, z, W * 0.55);
     const up = r() < (rock ? 0.04 : 0.1) ? 0.35 + r() * 0.25 : 0;   // here and there one has been lifted and dropped on its neighbour
-    plate(b, H, r, x, z, -q[2], -q[3], L, W, rows[k][1] + r() * 0.08 + up, rows[k][2] + r() * 0.08 + up * 0.3);
-    if (rock && k === 1 && i > 2 && i < n - 3 && r() < 0.3) pools.push([x, z, q[2], q[3]]);
+    const pool = rock && k === 1 && i > 2 && i < n - 3 && r() < 0.36 && H(x + q[2] * W / 2, z + q[3] * W / 2) < 0.75, y = plate(b, H, r, x, z, -q[2], -q[3], pool ? L + 0.5 : L, pool ? W + 0.4 : W, rows[k][1] + r() * 0.08 + up, rows[k][2] + r() * 0.08 + up * 0.3, 0, pool);
+    if (pool) pools.push([x, y + 0.015, z, W * (0.24 + 0.06 * r())]);
   }
   return pools;
 }
@@ -350,7 +362,7 @@ function* shoreWork(K) {
   const edge = ({ m, f, side }) => { const s = P.islets[m], da = f * s.len; let x, z; for (let d = 0; d < 70; d += 0.5) { const o = side * d - da * da / (2 * s.R); x = s.cx + s.tx * da + s.nx * o; z = s.cz + s.tz * da + s.nz * o; if (H(x, z) < 0) break; } return [x, z]; };
   for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
     const pools = beachrock(b, H, r, stretch(pts, ...edge(q), q.half), room, rock); if (due()) { yield 'shore'; pace.resume(); }
-    for (const [x, z, nx, nz] of pools) { const px = x + nx * 1.4, pz = z + nz * 1.4; sc.add('pool', px, H(px, pz) + 0.2, pz, { s: 0.7 + r() * 0.4, ry: r() * TAU }); }
+    for (const [x, y, z, s] of pools) sc.add('pool', x, y, z, { s, ry: r() * TAU });
   }
   for (const q of SHORE.banks) {   // the ramparts stand off the ocean beach with a strip of quiet water behind them
     const c = stretch(pts, ...edge({ ...q, side: 1 }), q.half).map(([x, z, nx, nz]) => { const o = q.off + 1.6 * N(x * 0.06, z * 0.06); return [x - nx * o, z - nz * o, nx, nz]; });
@@ -378,14 +390,14 @@ function* shoreWork(K) {
     sticks(b, H, r, px, pz, -nz, nx, 2 + ((r() * 3) | 0));
     if (q2 < 0.07 && logs < 9 && room.free(px, pz, 1.2)) { const lx = px - nx * 0.9, lz = pz - nz * 0.9; sc.add('driftwood', lx, H(lx, lz) - 0.05, lz, { ry: Math.atan2(nx, nz) + (r() - 0.5) * 0.4, s: 1.1 + r() * 0.6 }); logs++; }   // (it lies along the shore, so it needs no tilt)
   }
-  let bare = 0, down = 0;
+  let down = 0;
   for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) {
     const x = l[i], z = l[i + 2], y = H(x, z); if (y > 1.75) continue;
     const n = [0, 0]; S.inland(H, x, z, n, 1.6); if (H(x - n[0] * 7, z - n[1] * 7) > 0.5 || onMarkedWay(x, z, 1)) continue;
-    bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]); bare++;
+    bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]);
     const fx = x - n[0] * 2 + n[1] * 5, fz = z - n[1] * 2 - n[0] * 5; if (down < 5 && r() < 0.3 && room.free(fx - n[0] * 2.5, fz - n[1] * 2.5, 2.6)) { const a = (r() - 0.5) * 0.9, c = Math.cos(a), s = Math.sin(a); fallenPalm(b, H, r, fx, fz, -n[0] * c + n[1] * s, -n[1] * c - n[0] * s, 5 + r() * 2.5); down++; }
   } }
-  K.anchors.shoreWork = { bare, down, logs };
+  yield* deadFronds(K, r, 45, room);
 }
 
 /** Far version (A builds it once when the island comes into view; the terrain tiles draw the land): surf and palms. */

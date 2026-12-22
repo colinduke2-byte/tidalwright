@@ -163,12 +163,12 @@ function lighthouse(b, rng, x, y, z) { // octagonal stone tower, top fallen in, 
   }
   if (!hooks.tower) S.cyl(b, x, y - 0.6, z, 3.6, 0.9, stoneD);                 // plinth
   for (let k = 0; k < (hooks.tower ? 0 : 8); k++) { const a = (k / 8) * TAU; S.box(b, x + Math.sin(a) * 2.6, y + H - 0.6, z + Math.cos(a) * 2.6, 0.12, 1.6, 0.12, dark, a, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5); }   // bent railing posts
-  // no fallen block lies through a wall or across a floor: x, z and half sizes of the cottage, her store (islands-extra/keeper.js) and the garden shed (land-cays.js), and the tower's foot
+  // no fallen block lies through a wall or across a floor: x, z and half sizes of the cottage, her store (islands-extra/keeper.js) and the garden shed (land-cays.js); the tower's foot is clear already (d)
   const built = [[x + 8.5, z + 2, 3.25, 2.75], [x + 9.1, z - 2.75, 1.4, 1.1], ...LAND.buildings.filter((q) => q.kind === 'shed').map((q) => [q.x, q.z, 1.9, 1.5])];
-  const inBuilt = (px, pz, r) => Math.hypot(px - x, pz - z) < 3.6 + r || built.some(([bx, bz, hw, hd]) => Math.hypot(Math.max(0, Math.abs(px - bx) - hw), Math.max(0, Math.abs(pz - bz) - hd)) < r);
+  const inBuilt = (px, pz, r) => built.some(([bx, bz, hw, hd]) => Math.hypot(Math.max(0, Math.abs(px - bx) - hw), Math.max(0, Math.abs(pz - bz) - hd)) < r);
   for (let i = 0; i < 26; i++) { const a = rng() * TAU, d = (hooks.tower ? 5.3 : 3.8) + rng() * 6, s = 0.25 + rng() * 0.45, k = rng(); if (hooks.tower && i % 2) continue;   // fallen blocks, half sunk in the turf
     const col = tc.copy(k < 0.2 ? red : stoneD).multiplyScalar(0.8 + 0.2 * rng()).clone(), ry = rng() * 3, rx = rng() * 0.5, rz = rng() * 0.5, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
-    if (inBuilt(px, pz, 0.6 + (hooks.tower ? s * 0.95 : 0))) { for (let q = 0; q < 12; q++) b.rng(); continue; }   // (every draw is still made, so nothing after it changes)
+    if (inBuilt(px, pz, 0.6 + s * 0.95)) { for (let q = 0; q < 12; q++) b.rng(); continue; }   // (every draw is still made, so nothing after it changes)
     S.box(b, px, y + s * 0.12, pz, s * 1.6, s, s, col, ry, rx, rz, { jitter: 0.1 }); }
   // the keeper's cottage and store are islands-extra/keeper.js (built by build() once the jetty and path are known)
   return { tower: { x, z, r: 3.4 }, cottage: { x: x + 8.5, z: z + 2 } };
@@ -246,7 +246,7 @@ function* shoreWork(K) {
   const edge = (q) => { let p = null; for (let d = 0; d < 60; d += 0.5) { p = P2(q, d); if (H(...p) < 0) break; } return p; };
   for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
     const pools = CS.beachrock(b, H, r, CS.stretch(pts, ...edge(q), q.half), room, rock); if (due()) { yield 'shore'; pace.resume(); }
-    for (const [x, z, nx, nz] of pools) { const px = x + nx * 1.4, pz = z + nz * 1.4; sc.add('pool', px, H(px, pz) + 0.2, pz, { s: 0.7 + r() * 0.4, ry: r() * TAU }); }
+    for (const [x, y, z, s] of pools) sc.add('pool', x, y, z, { s, ry: r() * TAU });
   }
   for (const q of SHORE.banks) {
     let run = []; const lay = () => { if (run.length > 5) CS.rampart(b, H, r, run, 1.4, 2.5, 7); run = []; };
@@ -266,7 +266,7 @@ function* shoreWork(K) {
     for (let k = 0; k < 7; k++) { const a = r() * TAU, d = BIRD_ROCK.r * (1.0 + 0.45 * r()), [x, z] = at(Math.cos(a) * d * 1.15, Math.sin(a) * d); CS.block(b, H, r, x, z, 0.75 + r() * 0.8, 1); } }
   if (due()) { yield 'shore'; pace.resume(); }
   // the drift along the storm line, and the palms whose roots the sea has bared
-  let logs = 0, bare = 0, down = 0;
+  let logs = 0, down = 0;
   for (let i = 0; i < pts.length; i += 4) {
     if ((i & 127) === 0 && due()) { yield 'shore'; pace.resume(); }
     const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3], q = r(), q2 = r(); if (N(x * 0.05 + 9, z * 0.05) < 0 || q > (shp.local(x, z).v > 0 ? 0.6 : 0.25)) continue;
@@ -278,10 +278,10 @@ function* shoreWork(K) {
   for (const key of ['palm0', 'palm1', 'palm2', 'palm3']) { const l = sc.items.get(key) || []; for (let i = 0; i < l.length; i += 13) {
     const x = l[i], z = l[i + 2], y = H(x, z); if (y > 1.75) continue;
     const n = [0, 0]; S.inland(H, x, z, n, 1.6); if (H(x - n[0] * 9, z - n[1] * 9) > 0.5 || onMarkedWay(x, z, 1)) continue;
-    CS.bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]); bare++;
+    CS.bareRoots(b, H, r, x, z, -n[0], -n[1], 0.85 + 0.3 * l[i + 4]);
     const fx = x - n[0] * 2 + n[1] * 5, fz = z - n[1] * 2 - n[0] * 5; if (down < 3 && r() < 0.45 && room.free(fx - n[0] * 2.5, fz - n[1] * 2.5, 2.6)) { CS.fallenPalm(b, H, r, fx, fz, -n[0], -n[1], 5 + r() * 2); down++; }
   } }
-  K.anchors.shoreWork = { bare, down, logs };
+  yield* CS.deadFronds(K, r, 48, room);
 }
 
 function farLighthouse(x, y, z) {
