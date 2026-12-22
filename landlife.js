@@ -159,8 +159,10 @@ function boxDist(B, k, x, z) { const dx = x - B[k], dz = z - B[k + 1], a = Math.
  *   built(x, z, r)  is there a building within r m (up to 3.2)?
  *   stay(p, x, z, r) may a grazing animal of r m stand there and still be in its plot p?
  *   plots           [{ id, f, P (outline), tilled, graze, garden, area, trough }]; spots: { build, well, garden, path, flutter, skep, trough } lists of { x, z }
+ * A generator: it yields when `pace` says this frame has had enough.
  */
-export function makeFarm(plan, boxes = [], obstacles = []) {
+export function* makeFarm(plan, boxes = [], obstacles = [], pace = null) {
+  const rest = function* () { if (pace && pace.due()) { yield 'farm'; pace.resume(); } };
   const plots = (plan.fields || []).map((f) => {
     const ground = f.ground || CROPS[f.crop]?.ground || 'pasture', trees = !!CROPS[f.crop]?.r, P = Float64Array.from(f.pts.flat()); let area = 0; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) area += P[j] * P[i + 1] - P[i] * P[j + 1];
     const tilled = f.crop ? !trees : /soil/.test(ground);
@@ -168,7 +170,7 @@ export function makeFarm(plan, boxes = [], obstacles = []) {
   });
   const W = Float64Array.from(boxes.flatMap((b) => [b.x, b.z, Math.cos(b.rot || 0), Math.sin(b.rot || 0), b.hw, b.hd])), blds = plan.buildings || [];
   const B = Float64Array.from(blds.flatMap((b) => { const [w, d] = b.size || BUILD[b.kind].size; return [b.x, b.z, Math.cos(b.ry || 0), Math.sin(b.ry || 0), w / 2, d / 2]; }));
-  const trunks = obstacles.filter((o) => inLand(plan, o.x, o.z, 2)), O = Float64Array.from(trunks.flatMap((o) => [o.x, o.z, o.r || 0.5]));
+  const trunks = []; for (let i = 0; i < obstacles.length; i++) { if (inLand(plan, obstacles[i].x, obstacles[i].z, 2)) trunks.push(obstacles[i]); if ((i & 63) === 63) yield* rest(); } const O = Float64Array.from(trunks.flatMap((o) => [o.x, o.z, o.r || 0.5]));
   // the grid: each square lists what can touch it (walls and buildings with the room the widest test needs)
   let X0 = Infinity, Z0 = Infinity, X1 = -Infinity, Z1 = -Infinity; const grow = (x, z, r) => { X0 = Math.min(X0, x - r); X1 = Math.max(X1, x + r); Z0 = Math.min(Z0, z - r); Z1 = Math.max(Z1, z + r); };
   for (let k = 0; k < W.length; k += 6) grow(W[k], W[k + 1], Math.hypot(W[k + 4], W[k + 5]) + 2); for (let k = 0; k < B.length; k += 6) grow(B[k], B[k + 1], 9); for (const p of plots) for (let i = 0; i < p.P.length; i += 2) grow(p.P[i], p.P[i + 1], 1); for (let k = 0; k < O.length; k += 3) grow(O[k], O[k + 1], O[k + 2] + 1);
@@ -176,7 +178,7 @@ export function makeFarm(plan, boxes = [], obstacles = []) {
   const each = (x0, x1, z0, z1, fn) => { for (let j = Math.max(0, Math.floor((z0 - Z0) / GRID)); j <= Math.min(nz - 1, Math.floor((z1 - Z0) / GRID)); j++) for (let i = Math.max(0, Math.floor((x0 - X0) / GRID)); i <= Math.min(nx - 1, Math.floor((x1 - X0) / GRID)); i++) fn(j * nx + i, X0 + (i + 0.5) * GRID, Z0 + (j + 0.5) * GRID); };
   const HALF = GRID * Math.SQRT1_2, sq = (id) => (cells[id] ||= { w: [], b: [], o: [], t: [] });
   const lay = (L, key, pad) => { for (let k = 0; k < L.length; k += 6) { const r = Math.hypot(L[k + 4], L[k + 5]) + pad; each(L[k] - r, L[k] + r, L[k + 1] - r, L[k + 1] + r, (id, cx, cz) => { if (boxDist(L, k, cx, cz) < HALF + pad) sq(id)[key].push(k); }); } };
-  lay(W, 'w', 1.3); lay(B, 'b', 3.3); for (let k = 0; k < O.length; k += 3) { const r = O[k + 2] + 0.6; each(O[k] - r, O[k] + r, O[k + 1] - r, O[k + 1] + r, (id) => sq(id).o.push(k)); }
+  yield* rest(); lay(W, 'w', 1.3); yield* rest(); lay(B, 'b', 3.3); for (let k = 0; k < O.length; k += 3) { const r = O[k + 2] + 0.6; each(O[k] - r, O[k] + r, O[k + 1] - r, O[k + 1] + r, (id) => sq(id).o.push(k)); }
   for (const p of plots) if (p.tilled) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.P.length; i += 2) { x0 = Math.min(x0, p.P[i]); x1 = Math.max(x1, p.P[i]); z0 = Math.min(z0, p.P[i + 1]); z1 = Math.max(z1, p.P[i + 1]); } each(x0, x1, z0, z1, (id) => sq(id).t.push(p)); }
   const at = (x, z) => (x >= X0 && x < X1 && z >= Z0 && z < Z1 ? cells[Math.floor((z - Z0) / GRID) * nx + Math.floor((x - X0) / GRID)] : null);
   function hit(x, z, r) {
@@ -195,6 +197,7 @@ export function makeFarm(plan, boxes = [], obstacles = []) {
     stay: (p, x, z, r) => inFlat(p.P, x, z) && sideDist(p.P, x, z) > r + 0.35 && !hit(x, z, r),
     spots: { build: [], well: [], garden: [], path: [], flutter: [], skep: [], trough: [] },
   };
+  yield* rest();
   // the places, in order round the plan (each clear of everything by a small body's width)
   const S = farm.spots, put = (x, z, ...lists) => { if (!hit(x, z, 0.35)) for (const l of lists) l.push({ x, z }); }, ring = (x, z, r, n, ...lists) => { for (let i = 0; i < n; i++) { const a = (i + 0.3) / n * TAU; put(x + Math.sin(a) * r, z + Math.cos(a) * r, ...lists); } };
   blds.forEach((b, k) => {
@@ -203,7 +206,7 @@ export function makeFarm(plan, boxes = [], obstacles = []) {
   });
   for (const p of plan.props || []) if (p.key === 'trough') { ring(p.x, p.z, 1.5, 6, S.trough); const q = plots.find((o) => o.graze && inPoly(o.f.pts, p.x, p.z)); if (q) q.trough = p; } else if (p.key === 'skep') ring(p.x, p.z, 1.3, 5, S.skep, S.flutter);
   for (const p of plots) {
-    const n = p.f.pts.length, trees = p.garden && !p.tilled;
+    yield* rest(); const n = p.f.pts.length, trees = p.garden && !p.tilled;
     for (let e = 0; e < n; e++) {
       const a = p.f.pts[e], b = p.f.pts[(e + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, kind = Array.isArray(p.f.edge) ? p.f.edge[e] : p.f.edge; if (!p.garden && kind !== 'hedge') continue;
       const sd = inFlat(p.P, a[0] + ux * L / 2 + uz * 0.4, a[1] + uz * L / 2 - ux * 0.4) ? 1 : -1;
@@ -215,13 +218,15 @@ export function makeFarm(plan, boxes = [], obstacles = []) {
   return farm;
 }
 const farms = new WeakMap();   // world -> Map(island id -> { n, farm })
-/** The farm of island I ({ id, x, z, r }), or null when it has no plan. Made once, and again when the island's colliders have come or gone. */
-export function farmOf(world, I) {
+/** Generator: the farm of island I ({ id, x, z, r }), or null when it has no plan. Made once, and again when the island's colliders have come or gone. */
+export function* farmSteps(world, I, pace = null) {
   const plan = LANDS.get(I.id); if (!plan || !(plan.fields?.length || plan.buildings?.length || plan.paths?.length)) return null;
   const R = I.r * 1.5, bs = world.boxesNear ? world.boxesNear(I.x, I.z, R) : [], n = bs.length; let M = farms.get(world); if (!M) farms.set(world, M = new Map());
   const have = M.get(I.id); if (have && have.n === n && have.farm.plan === plan) return have.farm;
-  const boxes = bs.slice(), farm = makeFarm(plan, boxes, world.obstaclesNear ? world.obstaclesNear(I.x, I.z, R) : []); M.set(I.id, { n, farm }); return farm;
+  const farm = yield* makeFarm(plan, bs.slice(), world.obstaclesNear ? world.obstaclesNear(I.x, I.z, R).slice() : [], pace); M.set(I.id, { n, farm }); return farm;
 }
+/** The same, all at once (tests). */
+export function farmOf(world, I) { const it = farmSteps(world, I); let r; do r = it.next(); while (!r.done); return r.value; }
 
 // =============================================================================================
 // Models: small merged meshes with vertex colours, built 1 m long facing +z, y up
@@ -412,7 +417,7 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
     return a;
   }
   function spawnOne(isle, A) {
-    const t0 = performance.now(), rec = isle.rec, farm = isle.farm === undefined ? (isle.farm = farmOf(world, isle.rec)) : isle.farm, day = state && state.g ? state.g.day | 0 : 0;
+    const t0 = performance.now(), rec = isle.rec, farm = isle.farm, day = state && state.g ? state.g.day | 0 : 0;
     const n = countFor(A, rec.id, day);
     const rng = mulberry(hashStr(A.id + ':' + rec.id) ^ (A.rare ? Math.imul(day, 2654435761) : 0));
     const taken = animals.filter((a) => a.isle === rec.id);
@@ -556,7 +561,13 @@ export function createLandlife({ scene, world, camera, state, player, weather = 
         islands.set(rec.id, { rec, queue: list.slice(), day: state && state.g ? state.g.day | 0 : 0 }); stats.islands = islands.size;
       }
     }
-    for (const isle of islands.values()) if (isle.queue.length) { spawnOne(isle, isle.queue.shift()); break; }   // one species a frame
+    for (const isle of islands.values()) if (isle.queue.length) {
+      if (isle.farm === undefined) {   // its worked land first, a couple of milliseconds a frame (no plan: none, and no wait)
+        const pace = { t: performance.now(), due() { return performance.now() - this.t > 2; }, resume() {} }; isle.job ||= { it: farmSteps(world, isle.rec, { due: () => isle.job.pace.due(), resume() {} }), pace }; isle.job.pace = pace;
+        const r = isle.job.it.next(); if (!r.done) break; isle.farm = r.value; isle.job = null;
+      }
+      spawnOne(isle, isle.queue.shift()); break;   // one species a frame
+    }
     stats.islands = islands.size; stats.live = animals.length;
   }
 

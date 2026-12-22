@@ -24,7 +24,7 @@ import { BendTracker, turnRef } from './swimbend.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
 import { frameBudget } from './lod.js';
-import { landHas, farmOf } from './landlife.js';   // landlife.js's own iguanas, geckos and land hermit crabs: ours step aside where it has them; and the island's worked land (null without a plan)
+import { landHas, farmSteps } from './landlife.js';   // landlife.js's own iguanas, geckos and land hermit crabs: ours step aside where it has them; and the island's worked land (null without a plan)
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -1767,7 +1767,7 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
   function* buildColony(I, res, pace) {
     const t0 = performance.now(), rng = mulberry(I.seed * 1013 + 7);
     const S = yield* survey(I, world, res, rng, pace); yield 'survey-done';
-    const C = new Colony(I, world, kitFor, rng); C.hadRes = !!res; C.setRocks(S.rocksAll); C.farm = farmOf(world, I);
+    const C = new Colony(I, world, kitFor, rng); C.hadRes = !!res; C.setRocks(S.rocksAll); C.farm = yield* farmSteps(world, I, pace);
     for (const k of ['wet', 'beach', 'shallow', 'rock', 'grass']) {   // drop points inside boulders, a slice at a time
       const src = S[k], out = [];
       const F = k === 'shallow' ? null : C.farm;   // on worked land nobody starts, stands or feeds inside a wall, a building or a tilled plot (birds.js reads these lists too)
