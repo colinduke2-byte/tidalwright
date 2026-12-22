@@ -477,7 +477,7 @@ function buildDetails(B, up = {}) {
   for (const sx of [1, -1]) for (const z of [-1.25, 0.95]) {
     const y = sheerAt(z) - 0.42, x = sx * (halfBreadth(z, y) + 0.115);
     hang(B, 'fender', [sx * (beamAt(z) - 0.03), sheerAt(z) + 0.02, z], () => {
-    B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.36, 8), WHITE, B.at(x, y, z));
+    B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.36, 8, 1, true), WHITE, B.at(x, y, z));
     B.geo(new THREE.CylinderGeometry(0.05, 0.085, 0.07, 8), BLUE, B.at(x, y + 0.215, z)); B.geo(new THREE.CylinderGeometry(0.085, 0.05, 0.07, 8), BLUE, B.at(x, y - 0.215, z));
     { const o = V(sx * (beamAt(z) + 0.055), sheerAt(z) + 0.03, z); B.rod(V(x, y + 0.25, z), o, 0.008, 0.008, C.rope, 3); B.rod(o, V(sx * (beamAt(z) - 0.03), sheerAt(z) + 0.3, z), 0.008, 0.008, C.rope, 3); }   // (over the cap rail to the lifeline)
     });
@@ -2246,7 +2246,7 @@ function buildBigDetails(B, G) {
   B.tag('fenders'); for (const sx of [1, -1]) for (const z of G.fenders || [G.fenderAft ?? (G.smack ? -0.45 : -1.25), bow * 0.28, bow * 0.6]) {   // fenders (the smack's and the cutter's first are moved forward, out of the helm sweep's reach: fenderAft)
     const y = sheerAt(z) - 0.5, x = sx * (Math.max(halfBreadth(z, y), beamAt(z)) + 0.1);
     hang(B, 'fender', [sx * (beamAt(z) - 0.05), sheerAt(z) - 0.06, z], () => {
-    B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), WHITE, B.at(x, y, z));
+    B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8, 1, true), WHITE, B.at(x, y, z));
     B.geo(new THREE.CylinderGeometry(0.06, 0.1, 0.07, 8), BLUE, B.at(x, y + 0.245, z)); B.geo(new THREE.CylinderGeometry(0.1, 0.06, 0.07, 8), BLUE, B.at(x, y - 0.245, z));
     B.rod(V(x, y + 0.28, z), V(sx * (beamAt(z) + 0.004), sheerAt(z) - 0.02, z), 0.008, 0.008, C.rope, 3);   // made fast outside the cap rail
     });
@@ -2554,18 +2554,44 @@ const lanternAt = (G) => (G && G.lantern) || [-0.62, 1.82, STERN_Z + 0.45];
 function spritAt(G, z) { if (G.cat) return FLEET.FLEET.cat.beam.y;   // (her bow lantern hangs from an iron on the crossbeam)
   if (G.yacht) return YACHT.lampY(G, KIT, z);   // (on the yacht's stem head)
   const pz = G.bow - 1.25, y0 = deckHeight(pz) + 0.24, y1 = sheerAt(G.bow - 0.12) + 0.4 + 0.07 * G.sprit; return lerp(y0, y1, (z - pz - 0.05) / (G.bow + G.sprit - pz - 0.05)) + (G.spritUp || 0); }   // (spritUp: the brigantine's heavier spar sits higher on her stem)
-// A figurehead under the bowsprit (kind 1 dolphin, 2 mermaid, 3 sea horse): a few carved, gilded shapes.
+// A figurehead under the bowsprit (kind 1 dolphin, 2 mermaid, 3 sea horse), carved in the round, painted and gilded, on a scrolled
+// bracket against her stem. Drawn in its own frame: k the size, (y up, z forward) from the stem head; the back lies along the stem.
 function buildFigurehead(B, G, kind) {
   if (!kind) return;
-  const z = G.bow + 0.08, y = sheerAt(G.bow - 0.1) - 0.02, k = 0.75 + 0.25 * G.beamK, gold = '#e2b84a';
-  const col = [null, '#5b8fb0', '#f0c9a0', '#d98a3c'][kind] || gold;
+  const H = G.cat ? null : HULLS.hullOf(G.tier), clip = H && H.bow === 'clipper' ? H.knee * HL.dk : 0, k = (0.75 + 0.25 * G.beamK) * (G.barque ? 1.35 : clip ? 0.8 : 1), gold = '#e2b84a';
+  // (on a clipper's bow it sits at the head of her knee; everywhere clear under the bowsprit)
+  const z = G.bow + 0.08 + clip * (G.barque ? 1.0 : 0.62), y = Math.min(sheerAt(G.bow - 0.1) - 0.02, G.cat || G.yacht || !G.sprit ? 99 : spritAt(G, z + 0.42 * k) - (G.brig || G.barque ? 0.22 : 0.11) - 0.4 * k);
+  const P = (x, py, pz) => V(x * k, y + py * k, z + pz * k);
   B.tag('figurehead');
-  B.rod(V(0, y - 0.55 * k, z - 0.22 * k), V(0, y - 0.05 * k, z + 0.32 * k), 0.13 * k, 0.1 * k, col, 7, true);
-  B.geo(new THREE.SphereGeometry(0.13 * k, 8, 6), col, B.at(0, y + 0.04 * k, z + 0.42 * k, -0.4, 0, 0, 1, 1, kind === 1 ? 1.5 : 1.1));
-  if (kind === 1) { B.rod(V(0, y + 0.02 * k, z + 0.5 * k), V(0, y - 0.02 * k, z + 0.72 * k), 0.06 * k, 0.03 * k, col, 6, true); B.box(0.02, 0.2 * k, 0.16 * k, col, 0, y - 0.1 * k, z + 0.02 * k, -0.9, 0, 0); }
-  if (kind === 2) { B.geo(new THREE.SphereGeometry(0.15 * k, 7, 5), gold, B.at(0, y + 0.07 * k, z + 0.36 * k, 0, 0, 0, 1.05, 1, 0.9)); for (const sx of [1, -1]) B.rod(V(sx * 0.1 * k, y - 0.22 * k, z + 0.2 * k), V(sx * 0.2 * k, y - 0.45 * k, z + 0.04 * k), 0.04 * k, 0.03 * k, col, 5, true); B.rod(V(0, y - 0.55 * k, z - 0.22 * k), V(0, y - 0.8 * k, z - 0.42 * k), 0.12 * k, 0.04 * k, '#3f9c8a', 6, true); }
-  if (kind === 3) { B.rod(V(0, y + 0.02 * k, z + 0.46 * k), V(0, y - 0.14 * k, z + 0.66 * k), 0.07 * k, 0.045 * k, col, 6, true); for (let i = 0; i < 4; i++) B.box(0.02, 0.1 * k, 0.07 * k, gold, 0, y + (0.12 - 0.13 * i) * k, z + (0.3 - 0.12 * i) * k, -0.8, 0, 0); }
-  B.geo(new THREE.TorusGeometry(0.15 * k, 0.03 * k, 5, 10), gold, B.at(0, y - 0.36 * k, z - 0.08 * k, 0.95, 0, 0));
+  // a limb: [y, z, radius] from point to point, tapering, round in section, its joints filled
+  const limb = (Q, col, seg = 7, x = 0) => { for (let i = 0; i + 1 < Q.length; i++) { const a = Q[i], b = Q[i + 1]; B.rod(P(a[3] ?? x, a[0], a[1]), P(b[3] ?? x, b[0], b[1]), a[2] * k, b[2] * k, col, seg); if (i) ball(a[3] ?? x, a[0], a[1], a[2] * 1.01, col, 1, 1, seg, 4); } };
+  const ball = (x, py, pz, r, col, sy = 1, sz = 1, seg = 8, ring = 6, rx = 0) => B.geo(new THREE.SphereGeometry(r * k, seg, ring), col, B.at(x * k, y + py * k, z + pz * k, rx, 0, 0, 1, sy, sz));
+  const fin = (a, b, c, col) => { const [p, q, r] = [a, b, c].map((v) => P(...v)); B.tri(p, q, r, col); };
+  // the bracket: a scroll under the figure, its curl at the foot, gilded
+  limb([[-0.36, -0.1, 0.05], [-0.62, -0.26, 0.06], [-0.76, -0.4, 0.035]], gold, 6);
+  B.geo(new THREE.TorusGeometry(0.07 * k, 0.026 * k, 5, 9), gold, B.at(0, y - 0.7 * k, z - 0.24 * k, 0, Math.PI / 2, 0));
+  if (kind === 1) {   // a dolphin leaping: back arched, beak out ahead, flukes turned up against the stem
+    const c = '#4f86a8', pale = '#cfe0e2';
+    limb([[-0.56, -0.2, 0.045], [-0.4, -0.02, 0.085], [-0.2, 0.14, 0.13], [0.0, 0.28, 0.14], [0.08, 0.42, 0.115], [0.05, 0.54, 0.07]], c, 8);
+    ball(0, 0.07, 0.46, 0.115, c, 0.95, 1.1); limb([[0.03, 0.54, 0.045], [-0.01, 0.72, 0.02]], c, 6); ball(0, -0.1, 0.27, 0.115, pale, 1.25, 0.95, 7, 5, 0.6);
+    fin([0, 0.1, 0.2], [0, 0.02, 0.06], [0, 0.22, 0.06], c);
+    for (const s of [1, -1]) { fin([s * 0.1, -0.02, 0.36], [s * 0.1, -0.12, 0.24], [s * 0.21, -0.2, 0.18], c); fin([0, -0.54, -0.18], [s * 0.05, -0.6, -0.24], [s * 0.19, -0.5, -0.3], c); ball(s * 0.095, 0.09, 0.5, 0.016, '#22262a', 1, 1, 5, 4); }
+  } else if (kind === 2) {   // a mermaid: her arms at her sides, her hair blown back, her tail round the stem
+    const skin = '#eec39a', tail = '#3f9c8a', hair = '#b8702e';
+    limb([[-0.2, 0.1, 0.105], [-0.34, -0.02, 0.1], [-0.52, -0.18, 0.07], [-0.7, -0.34, 0.035]], tail, 8);
+    limb([[-0.18, 0.12, 0.09], [-0.06, 0.22, 0.085], [0.06, 0.31, 0.11], [0.13, 0.36, 0.045], [0.18, 0.39, 0.04]], skin, 8);
+    ball(0, 0.24, 0.43, 0.082, skin, 1.15, 1); ball(0, 0.27, 0.385, 0.095, hair, 1.1, 1.05);
+    limb([[0.24, 0.31, 0.075], [0.1, 0.2, 0.065], [-0.06, 0.09, 0.03]], hair, 6);
+    B.geo(new THREE.TorusGeometry(0.098 * k, 0.018 * k, 4, 10), gold, B.at(0, y - 0.19 * k, z + 0.11 * k, 0.95, 0, 0));
+    for (const s of [1, -1]) { ball(s * 0.05, 0.045, 0.385, 0.05, gold, 1, 1, 6, 5); limb([[0.08, 0.3, 0.036, s * 0.11], [-0.08, 0.2, 0.032, s * 0.155], [-0.22, 0.17, 0.026, s * 0.11]], skin, 5); fin([0, -0.66, -0.3], [s * 0.03, -0.74, -0.38], [s * 0.18, -0.68, -0.44], tail); }
+  } else {   // a sea horse: neck arched, muzzle tucked, a gilt crest, the tail curled forward
+    const c = '#d98a3c', pale = '#efc98a';
+    limb([[-0.56, 0.0, 0.03], [-0.62, -0.08, 0.04], [-0.54, -0.17, 0.055], [-0.36, -0.08, 0.09], [-0.16, 0.08, 0.125], [0.02, 0.22, 0.105], [0.13, 0.34, 0.075]], c, 8);
+    ball(0, 0.14, 0.41, 0.095, c, 0.95, 1.15); limb([[0.1, 0.48, 0.05], [-0.02, 0.62, 0.034]], c, 6); ball(0, -0.03, 0.635, 0.042, c, 1, 1, 6, 4);
+    ball(0, -0.18, 0.13, 0.1, pale, 1.35, 0.9, 7, 5, 0.65);
+    const crest = [[0.27, 0.42], [0.2, 0.28], [0.07, 0.14], [-0.08, 0.01], [-0.24, -0.12]]; for (let i = 0; i < 4; i++) fin([0, crest[i][0] - 0.05, crest[i][1]], [0, crest[i + 1][0] - 0.03, crest[i + 1][1] + 0.03], [0, crest[i][0] + 0.03, crest[i + 1][1] + 0.02], gold);
+    for (const s of [1, -1]) { fin([s * 0.1, 0.0, 0.14], [s * 0.1, -0.16, 0.02], [s * 0.21, -0.02, -0.02], gold); ball(s * 0.075, 0.17, 0.47, 0.018, '#22262a', 1, 1, 5, 4); }
+  }
 }
 
 // ───────────────────────────── Gaff rig (the classic three-master) ─────────────────────────────
