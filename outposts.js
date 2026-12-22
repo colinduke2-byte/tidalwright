@@ -973,7 +973,11 @@ export function buildOutpostFar(P, built, g) {
     const dx = Math.sin(P.a), dz = Math.cos(P.a), L = P.len + 2, Y = OUTPOST.deckY; B.box(P.x + dx * (L / 2 - 2), Y - 0.09, P.z + dz * (L / 2 - 2), 1.9, 0.28, L, P.a, mix(st.deck, st.dark, 0.18));
     for (let s = 1.5; s <= P.len + 0.01; s += 3) for (const v of [-0.85, 0.85]) { const x = P.x + dx * s + dz * v, z = P.z + dz * s - dx * v, y = Math.max(-1.2, Math.min(g(x, z), Y - 0.3) - 0.3); opPole(B, [x, y, z], [x, Y + 0.3, z], 0.12, 4, st.dark); }
   }
-  { const J = jettyLamp(P); opPole(B, [J.x, J.y - 0.2, J.z], [J.x, J.y + 2.3, J.z], 0.07, 3, st.dark); }
+  else {   // (the jetty itself is islands/cays.js's: the new planks on it, and the fresh piles)
+    const Y = 1.15, fresh = new THREE.Color('#d9c29a'); for (let s = 1.5; s < P.len - 1; s += 2.6 + (Math.floor(s) % 3) * 0.7) { const h = 0.11 + 0.1 * ((Math.floor(s * 3.1) % 3) / 2), z = P.z + s; opFace(B, [[P.x - 1.02, Y, z + h], [P.x + 1.02, Y, z + h], [P.x + 1.02, Y, z - h], [P.x - 1.02, Y, z - h]], fresh); }
+    for (let s = 4; s < P.len - 2; s += 9.6) for (const u of [-1.2, 1.2]) opPole(B, [P.x + u, Math.max(-1.2, Math.min(g(P.x + u, P.z + s), 0.4) - 0.3), P.z + s], [P.x + u, Y + 0.3, P.z + s], 0.15, 4, st.wood, st.wood);
+  }
+  { const J = jettyLamp(P), [ax, az] = frameOf(J, J.a)(-0.4, 0); opPole(B, [J.x, J.y - 0.2, J.z], [J.x, J.y + 2.3, J.z], 0.07, 3, st.dark); opTurn(B, ax, az, [[0.13, J.y + 1.7, st.iron], [0.13, J.y + 2.15, st.iron]], 4); }
   if (has('hut')) {
     const D = DIM.hut, Lv = hutLevels(P, g), { F, fy, lo } = Lv, solid = st.base === 'stone' || st.base === 'coral', post = solid ? mix(st.stone, st.stoneD, 0.4) : st.dark, wall = mix(st.wall === 'stone' ? st.stone : st.wood, st.dark, 0.14), at = (u, y, v) => opAt(F, u, y, v);
     opFarHouse(B, F, { w: D.w + 0.1, d: D.d + 0.1, y0: solid ? lo - 0.2 : fy - 0.15, wallTop: fy + D.wall, rise: 1.25, over: 0.45, wall, roof: mix(st.thatch, st.thatchD, 0.3), edge: mix(st.thatch, st.dark, 0.35), t: 0.2 });
@@ -983,6 +987,10 @@ export function buildOutpostFar(P, built, g) {
     for (const u of [-1, 1]) opPole(B, at(u * (D.w / 2 - 0.05), fy, -D.d / 2 - D.porch + 0.08), at(u * (D.w / 2 - 0.05), fy + D.wall - 0.5, -D.d / 2 - D.porch + 0.08), 0.08, 4, st.dark);
     opFace(B, [at(0.45, fy, -D.d / 2 - 0.09), at(-0.45, fy, -D.d / 2 - 0.09), at(-0.45, fy + 1.85, -D.d / 2 - 0.09), at(0.45, fy + 1.85, -D.d / 2 - 0.09)], st.woodL);
     { const n = Lv.n, y1 = fy - 0.02, y0 = Math.min(Lv.gF, fy - 0.1), v1 = Lv.front, v0 = Lv.front - 0.3 * n; opFace(B, [at(0.55, y0, v0), at(-0.55, y0, v0), at(-0.55, y1, v1), at(0.55, y1, v1)], mix(st.deck, st.dark, 0.15)); for (const s of [-1, 1]) { const t = [at(s * 0.55, y0, v0), at(s * 0.55, y1, v1), at(s * 0.55, y0 - 0.1, v1)]; opFace(B, s > 0 ? t : t.reverse(), mix(st.deck, st.dark, 0.3)); } }
+  }
+  if (has('hut')) {   // the logs of the path up from the jetty (their stakes left out)
+    const dx = Math.sin(P.a), dz = Math.cos(P.a), Lv = hutLevels(P, g), [fx, fz] = Lv.F(0, Lv.front - 0.3 * Lv.n - 0.3);
+    logSteps({ S: st, box: (x, y, z, w, ...o) => { if (w > 0.5) B.box(x, y, z, w, ...o); } }, g, { x: P.x - dx * 1.5, z: P.z - dz * 1.5 }, { x: fx, z: fz }, 1);
   }
   if (has('stall')) {
     const { F, gy, L } = stallAt(P.stall, hry, g), at = (u, y, v) => opAt(F, u, gy + y, v), y0 = Math.min(L.lo, gy) - 0.1;
