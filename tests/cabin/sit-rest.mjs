@@ -3,18 +3,19 @@
 // gets you up; by day the bunk says "E rest until evening" and wakes you at 18:00, saved; then it says "E sleep until morning".
 //   bash blane.sh node --import ./tests/zone/on-index.mjs tests/cabin/sit-rest.mjs [boat ids]      SHOTS=dir: a picture seated at each table
 import { open } from '../zone/harness.mjs'; import fs from 'node:fs';
-const h = await open('index.html', 'play=1', { width: 960, height: 540 }), ids = (process.argv[2] || 'sloop,cutter,schooner,classic,smack,lugger,catamaran,ketch,yacht,junk,brig,barque').split(','), SH = process.env.SHOTS;
+const h = await open('index.html', 'play=1', process.env.SHOTS ? { width: 640, height: 360 } : { width: 320, height: 180 }), ids = (process.argv[2] || 'sloop,cutter,schooner,classic,smack,lugger,catamaran,ketch,yacht,junk,brig,barque').split(','), SH = process.env.SHOTS;
+const T0 = performance.now(), took = (w) => console.log(`     ${w}: ${((performance.now() - T0) / 1000).toFixed(0)} s`); h.page.on('console', (m) => { if (m.text().startsWith('sit-rest ')) took(m.text().slice(9)); });
 let fails = 0; const ok = (c, m, x) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}${c || x === undefined ? '' : ' ' + JSON.stringify(x)}`); if (!c) fails++; };
 await h.ev((s) => { window.__shots = s; }, !!SH);
 for (const id of ids) {
   const r = await h.ev(async (id) => {
     const tw = window.__tw, Y = await import('./shipyard.js'), { RIG } = await import('./ship.js'), O = {}; tw.freeze = true; tw.noRender = true; const t = Y.tierOf(id), adv = (s) => tw.advance(s);
     tw.state.g.yard = Y.cleanYard({ tier: t, owned: [0, t], up: { bunk: 1 } }, true); tw.yard.preview(null); (tw.ownership || tw.yard.own).giveAll({ table: 1 }); adv(0.2);
-    tw.weather.force('calm', { instant: true }); tw.state.g.time = 11 * 50; tw.player.setMode('helm'); tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; tw.boat.setAnchor(true); adv(3);
+    tw.weather.force('calm', { instant: true }); tw.state.g.time = 11 * 50; tw.player.setMode('helm'); tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; tw.boat.setAnchor(true); adv(1); console.log(`sit-rest ${id} built`);
     const press = (c, s = 0.12) => { tw.pressed.add(c); tw.keys.add(c); adv(s); tw.keys.delete(c); };
     const G = RIG[t], hs = G.houses[G.cabin || 0]; tw.crew.standAt(0, hs.z0 - 0.3); adv(0.3); O.at = tw.player.prompt; press('KeyE'); adv(3); O.below = tw.cabins.below; O.msg = tw.player.message;
     const P = tw.cabins.plan, inB = (v) => { tw.boat.group.updateMatrixWorld(); return v.clone().applyMatrix4(tw.boat.group.matrixWorld.clone().invert()).toArray().map((q) => +q.toFixed(2)); };
-    O.sits = [];
+    O.sits = []; console.log(`sit-rest ${id} below`);
     for (const sp of P.spots.filter((s) => s.seat)) {
       // walk up to it: the nearest place on the sole it answers from
       const W = P.walk; let best = null; for (let x = -2.2; x <= 2.2; x += 0.1) for (let z = P.za; z < P.zx; z += 0.1) { const d = Math.hypot(x - sp.at[0], z - sp.at[1]); if (d > sp.reach - 0.05 || (best && d >= best[2])) continue; tw.cabins.standAt(x, z); const l = tw.cabins.local; if (Math.hypot(l.x - x, l.z - z) < 0.02) best = [x, z, d]; }
@@ -26,7 +27,7 @@ for (const id of ids) {
       press('KeyE'); adv(0.9); q.upE = [tw.player.benchSeat || 0, inB(tw.camera.position), eye0]; q.back = [tw.cabins.local.x, tw.cabins.local.z];
       tw.cabins.lookAtSpot(sp.id); adv(0.3); press('KeyE'); adv(1); q.again = tw.player.benchSeat > 0; tw.keys.add('KeyS'); adv(0.5); tw.keys.delete('KeyS'); q.upW = tw.player.benchSeat || 0; adv(0.4);
     }
-    const b = P.spots.find((s) => s.id === 'bunk'), look = () => { for (const [x, z] of [[b.x, b.z], [0, b.at[1]], [0, b.at[1] - 0.5], [-0.3, b.at[1] - 0.4]]) { tw.cabins.standAt(x, z); tw.cabins.lookAtSpot('bunk'); adv(0.35); if (/rest|sleep/.test(tw.player.prompt)) break; } return tw.player.prompt; };
+    console.log(`sit-rest ${id} sat`); const b = P.spots.find((s) => s.id === 'bunk'), look = () => { for (const [x, z] of [[b.x, b.z], [0, b.at[1]], [0, b.at[1] - 0.5], [-0.3, b.at[1] - 0.4]]) { tw.cabins.standAt(x, z); tw.cabins.lookAtSpot('bunk'); adv(0.35); if (/rest|sleep/.test(tw.player.prompt)) break; } return tw.player.prompt; };
     O.day = look(); O.d0 = tw.state.g.day; O.h0 = tw.state.hour(); let saves = 0; const sv = tw.state.save; tw.state.save = function (...a) { saves++; return sv.apply(this, a); }; press('KeyE', 0.2); adv(1.5); O.lie = !!tw.player.lie; O.saves = () => 0; window.__saves = () => saves; delete O.saves; O.busy = tw.travel.busy;
     return O;
   }, id).catch((e) => ({ err: e.message.slice(0, 400) }));
