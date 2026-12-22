@@ -393,6 +393,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function lampPost(b, g, x, y, z) {
     const quay = L && y >= L.quay.y - 0.01, P = KT.P;
     if (quay) P.at(x, y, z, 0); else Kit.onGround(KT, x, z, 0, 0.2, 0);
+    KT.G.at(0, 0, 0, 0); KT.G.m.copy(P.m);   // (the glass has a frame of its own: without this the panes stood wherever the last house had left it, and the lantern was empty)
     const m0 = Kit.markOf(KT), ph = duskPhase(L.toUV(x, z)[0]); Kit.prop.lantern(P, KT.G);
     Kit.lampLight(KT, x, y, z); Kit.lampRange(KT, m0, ph);
     KT.posts.push({ x, y, z, wet: 0, ph });   // its light on the street and the walls is baked from the finished town (bakeLamplight)
@@ -560,7 +561,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       put(9.5, -berth, 1.0, 0.4, 0.6, (p) => { Kit.prop.pot(p, 1); p.push(0.8, 0, 0.1, 0.5); Kit.prop.pot(p, 2); p.pop(); p.push(0.3, 0.38, 0.0, 0.8); Kit.prop.pot(p, 3); p.pop(); });
       put(12.4, berth, 1.0, 1.0, 0.7, (p) => Kit.prop.netHeap(p, 2));
       put(14.2, berth, 1.1, 0.4, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i); p.pop(); } });
-      if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); { const p = P.W([1.15, 1.72, 0.66]); hangLantern(p[0], p[1], p[2], Math.atan2(sa[0] * berth, sa[1] * berth), 4.5, 1.1); } for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
+      if (Q.len > 20) { const [x, z] = at(17.5, -berth, 1.0); const dx = -sa[0] * -berth, dz = -sa[1] * -berth; P.at(x, Q.y, z, Math.atan2(sa[0] * berth, sa[1] * berth)); Kit.stall(P, Kt.G, 5); { const p = P.W([1.15, 1.72, 0.66]); hangLantern(p[0], p[1], p[2], Math.atan2(sa[0] * berth, sa[1] * berth), 4.5, 0.95); } for (const da of [-1, 0, 1]) { const [ox, oz] = at(17.5 + da, -berth, 1.0); obstacles.push({ x: ox, z: oz, r: 0.75 }); } void dx; void dz; }
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
     yield 'quay';
@@ -592,7 +593,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     let h;
     if ((h = house('office'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
-      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); hangLantern(bx + 0.1 * sn, H(bx, bz) + 2.32, bz + 0.1 * cs, f.ry, 4.2, 1.15); obstacles.push({ x: bx, z: bz, r: 0.6 });
+      const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); hangLantern(bx + 0.1 * sn, H(bx, bz) + 2.32, bz + 0.1 * cs, f.ry, 4.2, 0.95); obstacles.push({ x: bx, z: bz, r: 0.6 });
       L.boardAt = { x: bx + 0.9 * sn, z: bz + 0.9 * cs };
       own(h);
     }

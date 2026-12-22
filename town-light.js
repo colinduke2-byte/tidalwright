@@ -72,7 +72,8 @@ function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), lis
   for (let t = 0; t < tris; t += 256) { litRun(b, t, Math.min(tris, t + 256), grid, CELL, put, seen, H, list); if (over()) yield 'lamplight'; }
 }
 // the sources by 8 m cells, a triangle's length further than they reach (a first look at one corner is enough to pass most of the town by)
-const CELL = 8, FAR = 11;
+const CELL = 8, FAR = 11, SMALL = 0.06;   // SMALL: m2
+
 function gridOf(src) {
   const grid = new Map();
   for (const l of src) { const R = l.reach + FAR; for (let i = Math.floor((l.x - R) / CELL); i <= Math.floor((l.x + R) / CELL); i++) for (let j = Math.floor((l.z - R) / CELL); j <= Math.floor((l.z + R) / CELL); j++) { const k = i * 65536 + j, g = grid.get(k); if (g) g.push(l); else grid.set(k, [l]); } }
@@ -168,7 +169,12 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   };
   // first the pieces with their peak light, then a floor that keeps the count under the cap
   const pc = [], pk = [];
-  const put = (A, B, D) => { const m = Math.max(topOf(A), topOf(B), topOf(D)); if (m > F) { pc.push(A, B, D); pk.push(m); } };
+  // (a piece the size of a hand counts for less than its light: under the cap, dim bolts, leaves and box corners go before the dim edge of a pool on the paving)
+  const put = (A, B, D) => {
+    const m = Math.max(topOf(A), topOf(B), topOf(D)); if (m <= F) return;
+    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2], a4 = ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2) / 4;   // (its area, squared)
+    pc.push(A, B, D); pk.push(a4 >= SMALL * SMALL ? m : m * Math.sqrt(Math.sqrt(a4) / SMALL));
+  };
   yield* litTriangles(b, tris, src, put, over, seen, H);
   yield 'lamplight:town';
   // the open ground round each lamp
@@ -201,7 +207,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   for (const d of K.doorFaces ?? []) litDoor(d, src, put);
   // under the cap: the faintest go
   let floor = F;
-  if (pk.length > LAMPLIGHT.cap) { const bins = new Uint32Array(256); for (const m of pk) bins[Math.min(255, Math.floor(m * 512))]++; let left = pk.length, i = 0; while (i < 255 && left > LAMPLIGHT.cap) left -= bins[i++]; floor = i / 512; }
+  if (pk.length > LAMPLIGHT.cap) { const bins = new Uint32Array(1024); for (const m of pk) bins[Math.min(1023, Math.floor(m * 2048))]++; let left = pk.length, i = 0; while (i < 1023 && left > LAMPLIGHT.cap) left -= bins[i++]; floor = i / 2048; }
   if (over()) yield 'lamplight:floor';
   let n = 0; for (const m of pk) if (m > floor) n++;
   const pos = new Float32Array(n * 9), col = new Float32Array(n * 9), wp = [], wc = [];
@@ -286,6 +292,7 @@ export function createTownLights({ folk = [] } = {}) {
     const H = w.H, r3 = w.r3, door = w.ri < 0, main = door || w.id === 'bay';
     if (w.id === 'lantern') return (!!H.ev && inSpan(h, H.ev[0], H.ev[1] - 0.1)) || storm > 0.25 || (!!H.am && inSpan(h, H.am[0], H.am[1]));
     if (LATE[H.key] && w.late && inSpan(h, 21.2, LATE[H.key])) return true;
+    if (H.key === 'aquarium' && w.id === 'f0.0') return inSpan(h, 17, 30.6);   // the light over the tanks is left on
     if (up && (door || r3 > 0.6 || w.id === 'f0.0')) return true;
     if (storm > 0.25 && h > 6 && h < 22 && (H.ev || H.am) && w.ri <= 0 && !door && w.r1 < 0.33) return true;
     if (H.tavern) {

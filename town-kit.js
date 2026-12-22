@@ -194,7 +194,7 @@ export function wallFace(P, W, y0, y1, openings, col, o = {}) {
 function roomGlass(G, q, gz, bot, top, o) {
   const w = q.u1 - q.u0, h = q.v1 - q.v0, r = q.lit.r ?? 0.5, T = q.lit.tone, left = (r * 7) % 1 < 0.5, um = q.u0 + w * (left ? 0.3 : 0.7), vm = q.v0 + h * 0.42, mid = mixc(bot, top, 0.42);
   // (dimmer light is also redder: the green and blue go sooner)
-  const L = (k) => [T[0] * k, T[1] * k * (0.72 + 0.28 * k), T[2] * k * (0.5 + 0.5 * k)], near = left ? [0.82, 0.74, 0.4] : [0.5, 0.46, 0.2], far = left ? [0.5, 0.46, 0.2] : [0.82, 0.74, 0.4], cen = [0.96, 1.0, 0.5];
+  const L = (k) => [T[0] * k, T[1] * k * (0.72 + 0.28 * k), T[2] * k * (0.5 + 0.5 * k)], near = left ? [0.8, 0.64, 0.32] : [0.46, 0.38, 0.15], far = left ? [0.46, 0.38, 0.15] : [0.8, 0.64, 0.32], cen = [0.92, 0.94, 0.4];
   for (const [u0, u1, a, b] of [[q.u0, um, near, cen], [um, q.u1, cen, far]]) {
     G.gquad([u0, q.v0, gz], [u1, q.v0, gz], [u1, vm, gz], [u0, vm, gz], bot, bot, mid, mid, L(a[0]), L(b[0]), L(b[1]), L(a[1]));
     G.gquad([u0, vm, gz], [u1, vm, gz], [u1, q.v1, gz], [u0, q.v1, gz], mid, mid, top, top, L(a[1]), L(b[1]), L(b[2]), L(a[2]));
@@ -466,13 +466,13 @@ export function plot(K, f, s) {
 
 // ───────────────────────── the house ─────────────────────────
 /** Sign positions are collected in K.signs: { x, y, z, ry, w, id } (town.js makes one atlas mesh from them). */
-const TONES = [[1.12, 0.74, 0.32], [1.08, 0.84, 0.5], [1.0, 0.56, 0.2]], TANK = [0.3, 0.82, 0.95];   // lamplight, a paler lamp, a low fire; and the light over the aquarium's tanks
+const TONES = [[1.1, 0.66, 0.24], [1.06, 0.78, 0.42], [0.98, 0.5, 0.15]], TANK = [0.2, 0.62, 0.74];   // lamplight, a paler lamp, a low fire; and the light over the aquarium's tanks
 /** What the hour lights in one window of a house: its tone and its furniture, by the house's seed and the window's number. */
-const litWin = (s, wi, Wl) => { const r = hash(wi, s.seed ?? 1, 13), t = hash(wi, s.seed ?? 1, 17); return { ...LIT_WIN, Wl, r, tone: s.tanks && t < 0.7 ? TANK : TONES[t < 0.5 ? 0 : t < 0.8 ? 1 : 2] }; };
+const litWin = (s, wi, Wl, tank = false) => { const r = hash(wi, s.seed ?? 1, 13), t = hash(wi, s.seed ?? 1, 17); return { ...LIT_WIN, Wl, r: s.tanks && tank ? 0.5 : r, tone: s.tanks && tank ? TANK : TONES[t < 0.5 ? 0 : t < 0.8 ? 1 : 2] }; };
 const LIT_WIN = { litBot: [1.12, 0.74, 0.32], litTop: mulc(PAL.glassOnD, 0.72) };   // a lit pane by the hour: bright at the sill where the lamp stands, dimmer toward the lintel
 /** The light of a window or a doorway on the ground before it: brightest a step out from the wall, and gone to nothing at its sides and its end (three strips by three rows, no edge). */
 function softSpill(Wl, pt, cu, z0, len, hw, spread, k) {
-  const c0 = [0, 0, 0], C = [0.42, 0.225, 0.082], rows = [[0, 0.5, 0.0, 0.5], [0.3, 0.8, 0.25, 0.42], [0.62, 0.9, 0.7, 0.17], [1, 1, 1, 0]];   // [how far out, half width of the bright strip, share of the spread, strength]
+  const c0 = [0, 0, 0], C = [0.62, 0.34, 0.125], rows = [[0, 0.5, 0.0, 0.5], [0.3, 0.8, 0.25, 0.42], [0.62, 0.9, 0.7, 0.17], [1, 1, 1, 0]];   // [how far out, half width of the bright strip, share of the spread, strength]
   const at = rows.map(([f, a, b, s]) => { const i = hw * a + spread * b * 0.4, o = hw + 0.18 + spread * b, z = z0 + len * f, c = mulc(C, s * k); return { p: [pt(cu - o, z), pt(cu - i, z), pt(cu + i, z), pt(cu + o, z)], c: [c0, c, c, c0] }; });
   for (let r = 0; r < 3; r++) for (let j = 0; j < 3; j++) { if (r === 2 && j !== 1 && !at[r].c[j]) continue; const A = at[r], B = at[r + 1]; Wl.gquad(A.p[j], A.p[j + 1], B.p[j + 1], B.p[j], c0, c0, c0, c0, A.c[j], A.c[j + 1], B.c[j + 1], B.c[j]); }
 }
@@ -532,10 +532,10 @@ export function buildHouse(K, f, s) {
         if (!q.planks) P.box(cu, 0.03, -dp / 2 + 0.01, ww, 0.06, dp, PAL.stoneL);
         continue;
       }
-      const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit && !K.wins) ? 0.15 : 1, m0 = markOf(K); if (K.wins) q.lit = litWin(s, wi, Wl);   // (with K.wins the hour decides, window by window)
+      const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit && !K.wins) ? 0.15 : 1, m0 = markOf(K); if (K.wins) q.lit = litWin(s, wi, Wl, q.stor === 0);   // (with K.wins the hour decides, window by window)
       const sh = k !== 'f' && k !== s.shutSide ? null : shut && q.stor === 0 && hash(wi, seed, 5) < 0.85 ? shut : (shut && hash(wi, seed, 6) < 0.6 ? shut : null);   // shutters on the street front (and one named side)
       q.shut = !!sh;
-      dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
+      dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && !s.tanks && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
       winRange(K, m0, q.id ?? `${k}${q.stor}.${wi}`, q.stor);
     }
     popAll(K);
@@ -1396,7 +1396,7 @@ export function* buildFarSteps(K, L, specs, over = () => false) {
       const u = -w / 2 + 0.9 + (w - 1.8) * i / (n - 1), t = hash(i + ri * 7, seed, 7) < 0.3 ? 0.15 : 1;
       if (ri === 0 && Math.abs(u - (s.doorX ?? 0)) < (K.wins ? 1.25 : 1.2)) continue;
       if (K.wins && (s.blind || s.market || (ri === 0 && (s.big || (s.bayAt != null && Math.abs(u - s.bayAt) < 1.6))) || (ri === 1 && s.loft))) continue;   // only where the near house has a window (buildHouse)
-      const m0 = markOf(K); lightPointAt(K, P, [u, y, fz], 1.0, s.tanks && i % 3 !== 1 ? TANK.map((c) => c * 0.8) : LIGHTS.window, { tag: K.wins ? 1 : t, kind: 0 }); winRange(K, m0, `f${ri}.${i}`, ri);
+      const m0 = markOf(K); lightPointAt(K, P, [u, y, fz], 1.0, s.tanks && ri === 0 ? TANK.map((c) => c * 0.8) : LIGHTS.window, { tag: K.wins ? 1 : t, kind: 0 }); winRange(K, m0, `f${ri}.${i}`, ri);
     }
     if (K.wins && s.bayAt != null) { const m0 = markOf(K); lightPointAt(K, P, [s.bayAt, 1.5, fz + 0.8], 1.2, LIGHTS.window, { kind: 0 }); winRange(K, m0, 'bay', 0); }
     const md = markOf(K); if (!(K.wins && s.market)) lightPointAt(K, P, [s.doorX ?? 0, 1.1, fz], 0.9, LIGHTS.window.map((c) => c * 0.8), { kind: 0 }); winRange(K, md, 'door', -1);
