@@ -834,8 +834,8 @@ function makeCharacter(opts, steps) {
       g.part(rigid(ar.f2), 70); g.loft([[-0.168, 0.008, 0.02, mz - 0.003], [-0.132, 0.0118, 0.0295, mz]], 5, C.skin, { e: 0.9, capT: false });
     } else for (const [fz, fl, fr] of [[0.0095, 1, 1.02], [-0.011, 0.97, 0.98], [-0.031, 0.84, 0.88]]) {     // middle, ring and little finger, curling together
       const at = (y) => -0.132 + (y + 0.132) * fl, r = 0.0108 * fr;
-      g.part(rigid(ar.f1), 70); g.loft([[-0.133, r * 1.08, r * 0.96, fz], [-0.112, r * 1.13, r, fz], [-0.084, r * 1.2, r * 1.04, fz * 0.98]], 6, C.skin, { capT: false });
-      g.part(rigid(ar.f2), 70); g.loft([[at(-0.17), r * 0.55, r * 0.55, fz * 0.97], [at(-0.158), r * 0.92, r * 0.88, fz * 0.97], [-0.131, r * 1.08, r * 0.96, fz]], 6, C.skin, { capT: false });
+      g.part(rigid(ar.f1), 70); g.loft([[-0.1405, r * 0.6, r * 0.6, fz], [-0.133, r * 1.1, r * 0.98, fz], [-0.112, r * 1.13, r, fz], [-0.084, r * 1.2, r * 1.04, fz * 0.98]], 6, C.skin, { capB: false, capT: false });
+      g.part(rigid(ar.f2), 70); g.loft([[at(-0.17), r * 0.55, r * 0.55, fz * 0.97], [at(-0.158), r * 0.92, r * 0.88, fz * 0.97], [-0.133, r * 1.1, r * 0.98, fz], [-0.1245, r * 0.7, r * 0.7, fz]], 6, C.skin, { capT: false });
     }
     // the index finger, a little apart, on its own bones
     const iz = 0.031;
@@ -2374,7 +2374,7 @@ export function createAnimator(rig) {
         if (water) {
           gR.set(-0.2, lerp(0.84, 0.44, c), lerp(0.12, 0.2, c)); P.aLx = -2.7; P.aLz = 0.25; P.eL = -0.15; P.chY += -0.2 * c;
         } else {
-          gR.set(lerp(-0.2, -0.31, c), lerp(0.3, 0.54, c), lerp(0.22, -0.24, c) + (c >= 1 ? Math.sin(t * 40) * 0.006 : 0));
+          gR.set(lerp(-0.2, -0.36, c), lerp(0.3, 0.47, c), lerp(0.22, -0.24, c) + (c >= 1 ? Math.sin(t * 40) * 0.006 : 0));
           P.chY += -0.55 * c; P.twist += -0.2 * c; P.chX += -0.1 * c; P.pitch += -0.05 * c; P.roll += 0.04 * c;
           P.aLx = lerp(P.aLx, -1.35, c); P.aLz = lerp(P.aLz, 0.62, c); P.eL = lerp(P.eL, -0.2, c); P.aLy = 0;
           P.lLx -= 0.18 * c; P.lRx += 0.16 * c; P.kR += 0.2 * c; P.kL += 0.12 * c; P.lLz += 0.06 * c; P.lRz -= 0.1 * c;     // a braced stance
@@ -2396,12 +2396,13 @@ export function createAnimator(rig) {
       let two = 0, reel = 0;
       gR.set(-0.17, 0.01, 0.31);     // at rest: the reel hand out in front of the shirt, not in it
       if (rs === 1) {            // wind-up: the rod goes back over the shoulder, the weight onto the back foot
-        gR.set(lerp(-0.15, -0.2, pw), lerp(0.03, 0.47, pw), lerp(0.27, 0.02, pw)); two = pw;
+        const o = sstep(pw / 0.22); gR.set(lerp(-0.17, -0.47, o), lerp(0.03, 0.45, pw), lerp(0.3, 0.04, pw)); two = 0;      // (out beside the hat before the rod comes up: it went through the brim)
+        P.aLx += -0.5 * pw; P.aLz += 0.3 * pw; P.eL += -0.5 * pw;      // the other arm out for balance
         P.chX += -0.2 * pw; P.chY += -0.3 * pw; P.pitch += -0.06 * pw; P.lLx -= 0.14 * pw; P.lRx += 0.12 * pw; P.kR += 0.22 * pw; P.nkX += 0.1 * pw;
         act = 'cast'; brow = -0.4 * pw;
       } else if (rs === 2) {     // the release: both arms snap the rod forward, then follow through
         const u = clamp(st.whipT / 0.3, 0, 1), e = sstep(u / 0.4), back = sstep((u - 0.5) / 0.5);
-        gR.set(-0.16, lerp(0.47, 0.2, e) - 0.06 * back, lerp(0.02, 0.5, e) - 0.14 * back); two = 1 - back;
+        gR.set(lerp(-0.47, -0.17, sstep((u - 0.3) / 0.35)), lerp(0.45, 0.2, e) - 0.06 * back, lerp(0.04, 0.5, e) - 0.14 * back); two = sstep((u - 0.45) / 0.2) * (1 - back);
         P.chX += lerp(-0.2, 0.32, e) * (1 - 0.6 * back); P.chY += lerp(-0.3, 0.2, e) * (1 - back); P.pitch += 0.1 * e * (1 - back);
         P.lLx -= 0.2 * e * (1 - back); P.kL += 0.25 * e * (1 - back); P.lRx += 0.18 * e * (1 - back);
         act = 'cast'; brow = -0.5;
