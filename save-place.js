@@ -86,14 +86,19 @@ export function cleanPlace(w) {
 }
 
 /** A boat saved where a later version of the sea has dry land (a shore that grew a headland): she is set in the nearest water that floats
- *  her, before anyone is put aboard. Only from ground that is dry at any tide, where no boat can have been left: one on a beach or a bar stays. */
+ *  her, before anyone is put aboard. Only from ground above 0.2 m under the water, where no hull can have been left (the shallowest floats in 0.25 m). A boat
+ *  saved at anchor is anchored again where she now lies (her anchor was let go at the old place), in water an anchor reaches when there is some. */
 export function floatFree(boat, world, deep = -4, reach = 260) {
   if (!boat?.position || !world?.groundAt) return false;
-  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > 1.2)) return false;
-  for (let r = 6; r <= reach; r += 6) for (let k = 0, n = Math.max(8, Math.round(r / 3)); k < n; k++) {
-    const a = k / n * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (!(world.groundAt(px, pz) < deep)) continue;
-    let ok = true; for (let q = 0; q < 8 && ok; q++) ok = world.groundAt(px + Math.sin(q * 0.785) * 12, pz + Math.cos(q * 0.785) * 12) < deep + 1;   // room for her all round
-    if (ok) { boat.position.x = px; boat.position.z = pz; return true; }
+  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > -0.2)) return false;
+  const held = !!(boat.anchored && boat.restoreRig);
+  for (const floor of held ? [-32, -Infinity] : [-Infinity]) for (let r = 6; r <= reach; r += 6) for (let k = 0, n = Math.max(8, Math.round(r / 3)); k < n; k++) {
+    const a = k / n * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, g = world.groundAt(px, pz); if (!(g < deep) || g < floor) continue;
+    let ok = true; for (let q = 0; q < 8 && ok; q++) { const e = world.groundAt(px + Math.sin(q * 0.785) * 12, pz + Math.cos(q * 0.785) * 12); ok = e < deep + 1 && e > floor - 6; }   // room for her all round, and her bow over ground an anchor reaches
+    if (!ok) continue;
+    boat.position.x = px; boat.position.z = pz;
+    if (held) { boat.restoreRig({ anchor: 0 }); boat.restoreRig({ anchor: 1 }); }
+    return true;
   }
   return false;
 }
