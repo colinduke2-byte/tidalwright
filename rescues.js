@@ -29,6 +29,8 @@ import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts
 import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
 import { getRoster } from './roster.js';
+import { floatOn } from './boatride.js';
+const ADRIFT_FLOAT = { half: 2.8, beam: 1, share: 0.7, lag: 0.2 }, SUNK_FLOAT = { half: 2.8, beam: 1, share: 0.45, lag: 0.6 }, _xAxis = new THREE.Vector3(1, 0, 0);
 import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
 import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
@@ -367,6 +369,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     else if (inc.type === 'sinking') { const k = 1 - Math.max(0, inc.sink) / TUNE.sinkSeconds; y = wy - 0.25 - 1.4 * k; pitch = -0.06 - 0.22 * k; }
     _e.set(pitch, B.h, roll, 'YXZ');
     B.root.position.set(B.x, y, B.z); B.root.quaternion.setFromEuler(_e);
+    if (inc.type !== 'wreck') { const full = inc.type === 'sinking'; floatOn(B.root, ocean, t, B.x, B.z, B.h, full ? SUNK_FLOAT : ADRIFT_FLOAT); if (full) { _q.setFromAxisAngle(_xAxis, pitch); B.root.quaternion.multiply(_q); } B.root.position.y += y - wy; }   // (on the water under her: the fuller she is the slower she answers it)
     B.cloth.rotation.y = Math.sin(t * 5.3) * 0.35 + 0.4;
     // people wave (the last one on the boat), and stand still otherwise
     for (let i = 0; i < B.people.length; i++) {

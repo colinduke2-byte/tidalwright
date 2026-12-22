@@ -41,7 +41,7 @@ import { CLIMATE } from './atlas.js';
 import { TIERS, tierOf, UPGRADES } from './shipyard.js';
 import { makeToonMaterial } from './shared.js';
 import { audio } from './audio.js';
-import { createRide, leanOf } from './boatride.js';   // how the past boats and the committee boat ride the sea
+import { createRide, leanOf, floatOn } from './boatride.js';   // how the past boats and the committee boat ride the sea
 import { cleanCook } from './cooking.js';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { GHOSTS } from './regatta-ghosts.js';
@@ -187,7 +187,7 @@ export const POLARS = {
   lugger: { bare: [[1.51,2.91,3.49,3.27,2.42,2.38],[3.14,4.1,4.54,4.33,4.01,4.07],[4.09,4.95,5.52,5.32,5.38,5.25]], up: [[2.05,3,3.63,3.36,2.42,2.38],[3.78,4.3,4.73,4.49,4.13,4.15],[4.61,5.19,5.7,5.48,5.51,5.37]] },
   catamaran: { bare: [[1.272,3.222,4.607,4.725,2.69,2.123],[2.654,5.83,6.874,6.869,5.781,4.173],[4.573,7.017,8.14,7.973,6.975,6.269]], up: [[1.937,3.344,4.724,4.79,2.69,2.12],[4.054,6.192,7.224,7.206,5.879,4.172],[6.359,7.468,8.564,8.32,7.264,6.413]] },
   ketch: { bare: [[2.07,3.302,4.303,3.78,2.506,2.427],[4.49,5.327,5.822,5.562,4.765,4.5],[5.554,6.292,6.892,6.568,6.145,6.114]], up: [[2.462,3.389,4.387,3.805,2.503,2.422],[5.068,5.607,6.107,5.813,4.895,4.515],[6.079,6.596,7.179,6.826,6.339,6.284]] },
-  yacht: { bare: [[3.212,4.35,4.615,2.89,1.999,1.964],[5.413,5.882,5.711,5.269,4.056,3.878],[6.381,6.769,5.607,6.289,5.771,5.591]], up: [[3.276,4.441,4.755,2.91,2,1.963],[5.698,6.183,6.031,5.486,4.063,3.884],[6.708,7.082,6.882,6.548,5.932,5.754]] },
+  yacht: { bare: [[3.243,4.385,4.688,2.911,2.03,1.927],[5.651,6.143,6.121,5.458,4.172,3.92],[6.665,7.044,6.764,6.532,5.939,5.737]], up: [[3.298,4.472,4.797,2.915,2.033,1.928],[5.926,6.461,6.442,5.664,4.176,3.924],[6.983,7.216,7.073,6.814,6.126,5.891]] },
   junk: { bare: [[1.039,2.481,3.54,3.108,2.265,2.241],[2.414,4.204,4.78,4.564,4.093,4.084],[3.935,5.096,5.733,5.538,5.443,5.275]], up: [[1.535,2.549,3.621,3.153,2.263,2.236],[3.446,4.417,4.988,4.75,4.206,4.164],[4.628,5.353,5.974,5.727,5.586,5.411]] },
   brig: { bare: [[0.577,1.733,3.158,3.524,2.765,2.61],[1.397,3.783,5.949,6.482,5.738,4.789],[2.625,6.019,7.668,7.913,7.424,7.194]], up: [[0.837,1.768,3.176,3.545,2.763,2.603],[1.944,3.859,6.041,6.659,5.761,4.786],[3.549,6.227,8.005,8.249,7.685,7.39]] },
   barque: { bare: [[0.194,1.292,2.948,3.571,3.134,3.118],[0.514,2.865,5.803,6.934,6.126,5.615],[1.062,5.161,8.756,9.423,8.961,8.67]], up: [[0.369,1.34,3.015,3.642,3.149,3.111],[0.976,2.951,5.863,6.986,6.089,5.603],[2.067,5.294,9.094,9.828,9.248,8.795]] },
@@ -577,9 +577,10 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
   function teardown() { group.visible = false; buoys.count = 0; ghostHull.count = 0; ghostSail.count = 0; beacon.visible = false; if (steward) { group.remove(steward.root); steward.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); steward = null; } }
   function bob(t) {
     if (!R || !ocean || !ocean.heightAt) return;
-    const G = R.C._geo; let i = 0;
-    for (const M of G.marks) { if (M.kind === 'land') continue; buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _p.y = ocean.heightAt(M.x, M.z, t) - 0.35; _s.setFromMatrixScale(_m); _m.compose(_p, _q.identity(), _s); buoys.setMatrixAt(i, _m); i++; }
-    for (; i < buoys.count; i++) { buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _p.y = ocean.heightAt(_p.x, _p.z, t) - 0.35; _s.setFromMatrixScale(_m); _m.compose(_p, _q.identity(), _s); buoys.setMatrixAt(i, _m); }
+    let i = 0;
+    for (; i < buoys.count; i++) {   // (marks on the land have no buoy) each lies on the water, a little behind it, and leans with the wind
+      buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _s.setFromMatrixScale(_m); floatOn(_fl, ocean, t, _p.x, _p.z, 0, MARK_FLOAT); _m.compose(_p, _fl.quaternion, _s); buoys.setMatrixAt(i, _m);
+    }
     buoys.instanceMatrix.needsUpdate = true;
     { const g = committee.group, q = cRide.step(rideDt, ocean, t, g.position.x, g.position.z, g.rotation.y, 0); committee.bob(q.y, q.pitch, q.roll); }   // at anchor on the swell (boatride.js)
     if (steward) {
@@ -587,6 +588,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
       if (player && Math.hypot(player.position.x - p.x, player.position.z - p.z) < 120) steward.anim.update(1 / 30, t, steward.S);   // idle, only when someone is near
     }
   }
+  const _fl = { position: _p, quaternion: _q }, MARK_FLOAT = { half: 0.9, beam: 0.9, sink: 0.35, share: 0.7, lag: 0.15, wind: 0.09 };
   let rideDt = 0; const cRide = createRide('dinghy', 3.5, 1.2), _ge = new THREE.Euler();
   const cSolid = [{ id: 'committee', name: '', x: 0, z: 0, h: 0, z0: -3.5, z1: 3.5, half: () => 1.2 }];   // the committee boat is solid while she lies there (damage.js addSolidSource)
   function drawGhosts(rt, t) {

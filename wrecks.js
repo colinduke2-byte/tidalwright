@@ -100,10 +100,11 @@ export const WRECK_LOOT = {
   binoculars: { name: 'Officer\'s binoculars', weight: 1.1, length: 0.2 },
 };
 // Too heavy to carry: raised with a lift bag (market, Salvage tab), towed home behind the boat and sold at the dock.
+// drag: what each costs a boat of the sloop's length that tows it (1/s, boat.towLoad): one takes 6 % of her speed, a big hull hardly feels it
 export const SALVAGE = {
-  cannon:  { name: 'Bronze cannon', price: 900 },
-  swivel:  { name: 'Swivel gun', price: 420 },
-  statue:  { name: 'Bronze statue', price: 1400 },
+  cannon:  { name: 'Bronze cannon', price: 900, drag: 0.05 },
+  swivel:  { name: 'Swivel gun', price: 420, drag: 0.025 },
+  statue:  { name: 'Bronze statue', price: 1400, drag: 0.05 },
 };
 export const LIFT_BAG = { price: 150, max: 3 };
 
@@ -1346,7 +1347,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     return Math.hypot(boat.position.x - dk.x, boat.position.z - z) <= 30;
   }
   function stepSalvage(dt, t) {
-    let towK = 0;
+    let towK = 0, load = 0;
     for (const it of salv) {
       if (it.state === 'seabed') continue;
       const sea = ocean ? ocean.heightAt(it.x, it.z, t) : 0;
@@ -1363,7 +1364,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
           ui.toast(`The ${SALVAGE[it.kind].name.toLowerCase()} is in tow`, 'Sail her home to the dock and sell it at the market, Salvage tab.'); state.save();
         }
       } else if (it.state === 'tow' && boat) {
-        const h = boat.heading, d = 7 + towK * 3.2; towK++;
+        const h = boat.heading, d = 7 + towK * 3.2; towK++; load += SALVAGE[it.kind].drag || 0;
         const tx = boat.position.x - Math.sin(h) * d, tz = boat.position.z - Math.cos(h) * d, k = Math.min(1, dt * 1.2);
         it.x += (tx - it.x) * k; it.z += (tz - it.z) * k; it.y = sea - 1.6;
         const rec = W().salvage[it.id]; if (rec) { rec.x = it.x; rec.z = it.z; }
@@ -1376,6 +1377,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       if (it.mesh) { it.mesh.position.set(it.x, it.y, it.z); it.mesh.rotation.set(0.05 * Math.sin(t * 0.7), it.ry, 0.04 * Math.sin(t * 0.5)); }
       const la = it.line.geometry.attributes.position.array; la[0] = it.x; la[1] = it.y + 0.35; la[2] = it.z; la[3] = it.x; la[4] = by - 0.4; la[5] = it.z; it.line.geometry.attributes.position.needsUpdate = true;
     }
+    if (boat) boat.towLoad = load / Math.pow(((boat.hullBow ?? 3.5) + 3.3) / 6.8, 1.5);   // (ocean.js: what she pulls slows her, a small boat most)
   }
   function sellTow() {
     if (!boatAtDock()) return { note: 'Bring the boat to the dock first: the salvage is towed behind her.', bad: true };
