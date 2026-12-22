@@ -468,6 +468,7 @@ export function buildHouse(K, f, s) {
       }
       const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit) ? 0.15 : 1;
       const sh = k !== 'f' && k !== s.shutSide ? null : shut && q.stor === 0 && hash(wi, seed, 5) < 0.85 ? shut : (shut && hash(wi, seed, 6) < 0.6 ? shut : null);   // shutters on the street front (and one named side)
+      q.shut = !!sh;
       dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
     }
     popAll(K);
@@ -591,9 +592,9 @@ export function buildHouse(K, f, s) {
       P.box(sx * (w / 2 + 0.01), y, sz * (d / 2 - (lg ? 0.17 : 0.0)), 0.06, 0.4, lg ? 0.28 : 0.55, mulc(PAL.stoneL, 0.85 + 0.2 * hash(i, sx - sz, seed)), { skip: '-x-y' });
     }
   }
-  // rain pipe at a corner
-  { const sx = (hash(seed, 1) < 0.5 ? -1 : 1); P.box(sx * (w / 2 + 0.03), wallH / 2, d / 2 - 0.12, 0.07, wallH, 0.07, PAL.iron); }
-  return { x: f.x, z: f.z, hw: w / 2 + 0.25, hd: d / 2 + 0.25, rot: f.ry, top: f.y + wallH + (rf.rh ?? 2.5) + 1.2, wallH, rf, plot: pl };
+  // rain pipe at a corner (rainPipe: false leaves it to the caller: town-dress.js hangs gutters and pipes of its own)
+  if (s.rainPipe !== false) { const sx = (hash(seed, 1) < 0.5 ? -1 : 1); P.box(sx * (w / 2 + 0.03), wallH / 2, d / 2 - 0.12, 0.07, wallH, 0.07, PAL.iron); }
+  return { x: f.x, z: f.z, hw: w / 2 + 0.25, hd: d / 2 + 0.25, rot: f.ry, top: f.y + wallH + (rf.rh ?? 2.5) + 1.2, wallH, rf, plot: pl, faces: cfg };
 }
 
 // ───────────────────────── the kit context ─────────────────────────
@@ -1079,7 +1080,7 @@ export function boatGeo(kind, hullCol, seed = 1) {
   drawBoat(P, kind, hullCol, seed); return b.geometry(false);
 }
 /** The same boat written into any Poly in its current frame (a boat hauled up on the shingle is merged into the town mesh). */
-export function drawBoat(P, kind, hullCol, seed = 1) {
+export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: the hull alone, without oars and gear (a boat turned over)
   const o = { punt: { len: 3.5, beam: 1.35, draft: 0.2, free: 0.5 }, gig: { len: 5.2, beam: 1.3, draft: 0.18, free: 0.42 }, crabber: { len: 6.2, beam: 2.3, draft: 0.5, free: 0.95 } }[kind];
   const N = 10, rings = [], inner = [], hullC = hullCol, anti = kind === 'crabber' ? lin('#7a2c24') : lin('#3d4a3a'), white = lin('#eee9dc');
   const bw = (t) => (o.beam / 2) * Math.pow(Math.sin(Math.PI * (0.07 + 0.88 * t)), 0.5) * (t > 0.97 ? 0.3 : 1);
@@ -1110,6 +1111,7 @@ export function drawBoat(P, kind, hullCol, seed = 1) {
   for (const sd of [-1, 1]) for (let i = 0; i + 1 < N; i++) P.beam([sd * bw(i / (N - 1)) , sh(i / (N - 1)) + 0.02, rings[i][0][2]], [sd * bw((i + 1) / (N - 1)), sh((i + 1) / (N - 1)) + 0.02, rings[i + 1][0][2]], 0.07, PAL.woodD, 0.05);
   const thw = kind === 'crabber' ? [0.18] : [0.3, 0.54, 0.76];
   for (const t of thw) P.box(0, sh(t) * 0.58, -o.len / 2 + o.len * t, bw(t) * 1.8, 0.05, 0.28, wood);
+  if (opt.bare) return;
   if (kind !== 'crabber') {
     for (const sd of [-1, 1]) { const z0 = -o.len / 2 + o.len * 0.42; P.beam([sd * 0.12, sh(0.4) * 0.65, z0 - 0.5], [sd * (bw(0.5) + 0.7), sh(0.5) + 0.06, z0 + 0.4], 0.05, PAL.woodL); P.box(sd * (bw(0.5) + 0.75), sh(0.5) + 0.06, z0 + 0.45, 0.14, 0.03, 0.4, PAL.woodL); P.box(sd * bw(0.45), sh(0.45) + 0.1, z0, 0.05, 0.1, 0.05, PAL.iron); }
     P.push(0, sh(0.9) * 0.55, o.len * 0.38); prop.coil(P, seed); P.pop();
