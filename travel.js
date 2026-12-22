@@ -680,11 +680,12 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       const q = outposts.quote(s.id, st.id), done = built.includes(st.id);
       h += `<div class="twv-row"><div><b>${esc(st.name)}</b>${done ? ' <em>built</em>' : ''}<small>${esc(st.does)}${done ? '' : ` ${coins(st.coins)} and ${matsText(st.mats)}; ${st.hours} hours of work.`}</small>${!done && !q.ok ? `<small class="twv-why">${esc(q.reason)}</small>` : ''}</div>${done ? '' : btn('Build', 'build', { step: st.id }, !q.ok)}</div>`;
     }
+    if (outposts.homePage && built.includes('hut')) h += `<div class="twv-row"><div><b>${esc(outposts.homePage.label)}</b></div>${btn('Open', 'homepage')}</div>`;   // homestead-ui.js, when it is on
     if (built.includes('hut')) h += `<h3>Hut</h3><div class="twv-row"><div><small>A dry bed. Sleep here after dark (E at the hut), or save the game now.</small></div>${btn('Save here', 'save')}</div>`;
     if (built.includes('stall')) h += renderStall(s);
     if (built.includes('store')) {
       const st = (outposts.save.sites[s.id] || {}).store || [];
-      h += `<h3>Storage</h3><p class="twv-q">${Math.round(outposts.storeKg(s.id))} of ${OUT_STORE_KG()} kg used.${built.includes('smoke') ? ' Fish here hang in the smoke and keep their freshness.' : ''}</p>`;
+      h += `<h3>Storage</h3><p class="twv-q">${Math.round(outposts.storeKg(s.id))} of ${outposts.storeMax ? outposts.storeMax(s.id) : OUT_STORE_KG()} kg used.${built.includes('smoke') ? ' Fish here hang in the smoke and keep their freshness.' : ''}</p>`;
       h += `<div class="twv-row"><div><small>Leave every fish from your bag${outposts.holdHere(s.id) ? ' and the hold' : ''} here.</small></div>${btn('Store', 'store', {}, !state.g.bag.length && !(outposts.holdHere(s.id) && state.g.hold.length))}</div>`;
       if (st.length) h += `<div class="twv-row"><div><small>${st.length} fish stored: ${esc([...new Set(st.map((f) => f.name))].slice(0, 4).join(', '))}.</small></div>${btn('Take all', 'unstore')}</div>`;
     }
@@ -776,6 +777,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
           return { title: `${q.step.name}, ${s.name}`, lines: [`${q.step.work}. It takes ${q.hours} hours.`, `${q.step.done || q.step.name + ' built'}. Game saved.`] }; });
         return;
       }
+    } else if (a === 'homepage') { const id = siteId; close(); return outposts.homePage.open(id);
     } else if (a === 'save') { const ok = state.save(); r = { ok, text: ok ? 'Game saved.' : 'Saving is not available here.' }; }
     else if (a === 'sell') { stallConfirm = ''; r = outposts.sell(siteId, d.ids ? String(d.ids).split(',').map(Number) : d.where); }
     else if (a === 'sell-all') { stallConfirm = siteId; r = { ok: true, text: '' }; }

@@ -440,10 +440,11 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
   const mountSig = () => mountsAt(lvOf('trophy')).map((t) => Math.round(t.len * 20)).join(',');
   const toArrays = (L) => ({ pos: Float32Array.from(L.pos), col: Float32Array.from(L.col), lit: L.lit ? Float32Array.from(L.lit) : null, tag: L.lit ? Float32Array.from(L.sway) : null });
+  let paint = null;   // the house's colours when the owner chose some (homestead.js): { wall, roof, trim }
   function piece(id, lv) {
-    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : '';
+    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '';
     const key = `${id}:${lv}:${sig}`; let c = cache.get(key); if (c) return c;
-    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [] });
+    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], paint: id === 'house' ? paint : null });
     c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
     c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
@@ -514,7 +515,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
       if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
-      const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv);
+      const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv, id === 'house' ? paint : null);
     }
     for (const [k, c] of cache) if (!used.has(c)) cache.delete(k);   // steps that are gone
     if (parts.length) {
@@ -1152,6 +1153,9 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     get claimed() { return !!view.claimed; },
     has: (id) => lvOf(id) > 0,
     level: (id) => lvOf(id),
+    /** The next step of a building for the homestead page: { claimed, needs: what must stand first, in words, or '' }. */
+    check(id) { const h = G(), c = checkBuild(h, id, Infinity); return { claimed: !!h.claimed, needs: c.needs && c.needs.length ? c.reason : '' }; },
+    setPaint(p) { if (JSON.stringify(p) === JSON.stringify(paint)) return; paint = p; if (lvOf('house')) redraw(); },
     capacity,
     spot(id, name) { const I = placed.info[id]; return (I && lvOf(id) && I.spots[name]) ? { ...I.spots[name] } : null; },
     plot: (id) => (plots[id] ? { ...plots[id] } : null),

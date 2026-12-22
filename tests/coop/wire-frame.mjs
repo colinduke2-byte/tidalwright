@@ -178,7 +178,7 @@ if (!isMainThread) {
     'w.clock': 'the time of day', 'w.sea': 'the season offset', 'w.dmg': 'damage numbers', 'w.dock': 'a berth id, side and angle',
     'w.home': 'claim and levels', 'w.pet': 'the pet in BOAT space (pet.js clamps it to the deck)', 'w.rg': 'regatta state (touched is a count)',
     'w.deck': 'the deck look', 'w.flags': 'the flags', 'w.yard': 'the boat record', 'w.lh': 'lighthouse parts', 'w.ct': 'the trade book',
-    'w.bird': 'the bird on the boat: side and boat-space z', 'w.cg': 'gifts', 'w.cn': 'contest table', 'w.econ': 'market supply', 'w.op': 'outpost steps',
+    'w.bird': 'the bird on the boat: side and boat-space z', 'w.cg': 'gifts', 'w.cn': 'contest table', 'w.econ': 'market supply', 'w.op': 'outpost steps', 'w.hs': 'the homestead: steps, colours and offsets from each jetty root',
     'w.stl': 'settler houses', 'w.vil': 'villagers', 'w.wf': 'whale fall day and hour', 'w.wild': 'pens and aquarium', 'w.zg': 'a counter', 'w.wt': 'the watch question (voyage.js)', 'w.vy': 'the host\'s voyage stores: food, water, crew and level (voyage.js)', 'w.vs': 'the host\'s voyage seed (voyage.js)',
   };
   const found = new Set();

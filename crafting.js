@@ -295,10 +295,13 @@ const CSS = `
 .twk-root .ui-btn.go { background: var(--ui-accent); color: #2a1c00; font-weight: 600; }
 ${UI_BASE_CSS('.twk-root')}`;
 
+
+/** moreLevel() -> the step of a workshop bench in reach that is not the Key's (homestead.js), or null. */
+export const craftHooks = { moreLevel: null };
 export function createCrafting({ state, player = null, home = null, market = null, get = (k) => (typeof window !== 'undefined' && window.__tw ? window.__tw[k] ?? null : null) } = {}) {
   let priceSource = null;
   const G = () => state.g, H = () => home || get('home');
-  const level = () => { const h = H(); return h && h.level ? h.level('workshop') | 0 : 0; };
+  const level = () => { const h = H(); return Math.max(h && h.level ? h.level('workshop') | 0 : 0, craftHooks.moreLevel ? craftHooks.moreLevel() : 0); };   // moreLevel: a workshop on another island (homestead.js)
   const lim = () => { const w = get('wrecks'); return { potMax: potMaxOf(state.g), liftBags: w?.LIFT_BAG?.max ?? LIMITS.liftBags }; };
   const price = (m, base) => { if (priceSource) { try { const p = priceSource(m, base); if (Number.isFinite(p) && p > 0) return p; } catch (e) { /* fall back to the local table */ } } return base; };
   const now = () => get('clock')?.t ?? 0;
