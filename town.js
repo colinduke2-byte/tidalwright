@@ -18,7 +18,6 @@ import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: ta
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { SHARED, LAYER, twinMaterial } from './shared.js';
-import { HAZE } from './horizon.js';   // the air: what it takes from the lamplight (airOf)
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { atHome } from './regiongate.js';   // Phase 14: a save on the quay lays the town out at once, only in the home sea
@@ -36,7 +35,7 @@ import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // trees, hedgebanks and the working ground along the shore
 import { splitSolid, splitLamp, createLod } from './town-lod.js';   // the near town by areas, and its small things only as far as they are seen
-import { createTownLights, bakeLamplight, lamplightMaterial, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
+import { createTownLights, bakeLamplight, lamplightMaterial, hazed, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import { SITES as BAIT_SITES } from './sealife.js';
 import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
@@ -351,7 +350,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const STONE = C('#b9b3a6'), WOOD = C('#7a5b44'), WOOD_D = C('#4e3a2c'), TRIM = C('#f7f4ec'), ROPE = C('#cdb98f'), NET = C('#5d6b5a');
   const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   // the warm spill of window and lamp light on the ground: additive, no depth write, drawn just above the ground (a vertex-colour gradient)
-  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const glowMat = hazed(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'tw-town-glow-air');
   const lampMat = lamplightMaterial();   // the lamplight on the town's own surfaces (town-light.js): one colour for the dusk
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   // perf review 2 (P2-01 b): what the town builds once and never moves composes its matrix once (as world.js freezeMatrix);
@@ -1155,6 +1154,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     F.talkT = 4; F.path.length = 0; F.re.on = false; F.slot = -1; if (!F.inside) F.st = 'out';   // (then back to their day: caught on the way to a door they are still in the street)
   }
   const _v = new THREE.Vector3();
+  const PAVE_H = 0.055;
+  const onPaving = (x, z) => {
+    const Sq = L.square, dx = x - Sq.x, dz = z - Sq.z; if (Math.abs(dx * L.ax + dz * L.az) < Sq.hu && Math.abs(dx * L.px + dz * L.pz) < Sq.hv) return true;
+    for (const w of L.paving) if (TP.nearestOnLine(w.pts, x, z).d < w.hw) return true; return false;
+  };
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
     FCTX.h = h; FCTX.folk = folk; FCTX.benches = built.benches; FCTX.lamps = L.lamps; FCTX.camX = camX; FCTX.camZ = camZ;
@@ -1239,6 +1243,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const dd = ex * D.nx + ez * D.nz, lat = Math.abs(ex * D.nz - ez * D.nx);
         if (lat < 1.3 && dd < D.stair && dd > -1.2) { const kk = clamp(1 - dd / D.stair, 0, 1); F.y = Math.max(F.y, F.y + (D.y - F.y) * kk); }
       }
+      if (Math.abs(F.x - (F.px ?? 1e9)) + Math.abs(F.z - (F.pz ?? 1e9)) > 0.4) { F.px = F.x; F.pz = F.z; F.lift = onPaving(F.x, F.z) ? PAVE_H : 0; }   // on the setts, not in them (they stand proud of the ground), and their contact shadow with them
+      F.y += F.lift ?? 0;
       F.rig.root.position.set(F.x, F.y, F.z); F.rig.root.rotation.y = F.yaw;
       if (F.it) { F.it.x = F.x; F.it.z = F.z; }
       // animate only near the camera (they hold their pose further off)
@@ -1277,12 +1283,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // windows come on too, dimmer (the weather's dark: stormDark).
   const LO = { dt: 0, h: 0, glow: 0, storm: 0, doors: null, dusk: 0, base: 0 }, SO = { dt: 0, glow: 0, camera, lamps: null };
   let stormK = 0;
-  /** The share of light that the haze lets through from the town at d metres (shared.js: the toon materials' haze, for one height), to nothing at NEAR_VIS. */
-  function airOf(d, y) {
-    const Hh = HAZE.p.value.y, a = Math.max(y, 0) / Hh, b = 6 / Hh, e = b - a, m = (Math.abs(e) < 0.002 ? Math.exp(-0.5 * (a + b)) : (Math.exp(-a) - Math.exp(-b)) / e) * HAZE.p.value.x;
-    const u = clamp((d * m - HAZE.near.value) / Math.max(1e-3, HAZE.far.value - HAZE.near.value), 0, 1), hk = clamp(u * u * (3 - 2 * u) * HAZE.p.value.z, 0, 1), v = clamp((NEAR_VIS - 10 - d) / 240, 0, 1);
-    return (1 - hk) * v * v * (3 - 2 * v);
-  }
+  /** The lamplight goes out over the last stretch before the far town takes over (the haze is in the materials' own shaders: hazed, town-light.js). */
+  function airOf(d) { const v = clamp((NEAR_VIS - 10 - d) / 240, 0, 1); return v * v * (3 - 2 * v); }
   /** The moored crabbers' riding lights: each point over its wheelhouse (on the turning axis, so the swing does not leave it behind), and a lamp the slots may borrow. */
   function rideLights(B) {
     B.lampsAll = [...B.posts]; let i = B.sprL.ride0; const A = B.sprL.geo.attributes.position;
@@ -1302,9 +1304,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // by day none of it is drawn (four draws fewer): the light on the walls, the spill, the points and their streaks
     const cx = camera.position.x, cz = camera.position.z, d = Math.hypot(cx - L.centre.x, cz - L.centre.z);
     built.lampMesh.visible = glow > 0; for (let i = 0; i < built.lampParts.length; i++) built.lampParts[i].visible = glow > 0; built.glowL.mesh.visible = built.sprL.mesh.visible = built.sprL.refl.mesh.visible = glow > 0;
-    // the air takes the light from afar as it takes the walls it lies on (they have the haze in their shader, these two layers do not:
-    // rain and fog hid the walls and left their lamplight hanging in the grey), and it is gone where the far town takes over
-    const air = airOf(d, camera.position.y);
+    const air = airOf(d);
     lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)

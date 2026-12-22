@@ -984,7 +984,7 @@ export function buildSquare(K, sq, opt = {}) {
     const ring = (ra, rb, m, o, col) => { for (let k = 0; k < m; k++) { const a0 = (k + o) / m * TA, a1 = (k + 1 + o) / m * TA; lay([pol(a0 + g / ra, ra), pol(a1 - g / ra, ra), pol(a1 - g / rb, rb), pol(a0 + g / rb, rb)], 0.076, mulc(col, 0.82 + 0.3 * hash(k, m, ra * 10))); } };
     ring(r1 + 0.012, R.r1, n, 0, SETT); if (!R.star) { ring(R.r0, r1 - 0.012, n, 0.5, mulc(SETT, 1.2)); continue; }
     ring(R.r0, r1 - 0.012, 16, 0, mulc(PAL.granite, 0.95));
-    for (let k = 0; k < 8; k++) { const a = k / 8 * TA, long = k % 2 === 0, tip = pol(a, long ? R.r1 + 0.18 : r1 - 0.1), q0 = pol(a, R.r0), w = long ? 0.3 : 0.2; for (const s of [-1, 1]) { const b = pol(a + s * w / 1, R.r0), T = [q0, b, tip].map((q) => [q[0], h(q) + 0.083, q[1]]), col = s < 0 ? mulc(PAL.slate, long ? 0.8 : 1.1) : mulc(FL, 1.12); if (s < 0) P.tri(T[0], T[1], T[2], col); else P.tri(T[0], T[2], T[1], col); } }
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TA, long = k % 2 === 0, tip = pol(a, long ? R.r1 + 0.18 : r1 - 0.1), q0 = pol(a, R.r0), w = long ? 0.3 : 0.2; for (const s of [-1, 1]) { const b = pol(a + s * w / 1, R.r0), T = [q0, b, tip].map((q) => [q[0], h(q) + 0.083, q[1]]), col = s < 0 ? mulc(PAL.slate, long ? 0.8 : 1.1) : mulc(FL, 1.12); if (s < 0) P.tri(T[0], T[2], T[1], col); else P.tri(T[0], T[1], T[2], col); } }
   }
   // kerb round the edge, stone by stone, open where a street comes in
   const ways = otherPaving({ ways: opt.ways }, null, 9), pad = () => 0.24, C = [at(-hu, -hv), at(hu, -hv), at(hu, hv), at(-hu, hv)];

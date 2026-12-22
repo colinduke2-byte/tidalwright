@@ -11,6 +11,7 @@
 // The lamplight is baked: a street lamp never moves, so its light on a wall is a copy of the wall's own triangles, coloured by
 // albedo x light, drawn additively exactly on the surface and dimmed as a whole by one material colour with the dusk. The shared
 // shader has six lamp slots for the whole game; they are left to what moves (people, the player, boats) and to the water.
+import { HAZE } from './horizon.js';
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 import * as Kit from './town-kit.js';
@@ -101,7 +102,6 @@ function litRun(b, t0, t1, grid, CELL, put, seen, H, list = null) {
     if (!near.length) continue;
     let nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), nz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
     const nl = Math.sqrt(nx * nx + ny * ny + nz * nz); if (nl < 1e-9) continue; nx /= nl; ny /= nl; nz /= nl;
-    if (ny < -0.6) { const g = H(cx, cz); if (cy > g - 0.1 && cy < g + 0.35) { nx = -nx; ny = -ny; nz = -nz; } }   // paving wound the wrong way round (the town's material draws both sides): it lies on the ground, so it faces up
     if (seen && ny > 0.6) seen(x0, y0, z0, x1, y1, z1, x2, y2, z2);
     const l0 = lightAt(near, x0, y0, z0, nx, ny, nz), l1 = lightAt(near, x1, y1, z1, nx, ny, nz), l2 = lightAt(near, x2, y2, z2, nx, ny, nz), small = r < 0.75;   // (small: no side over about 1.3 m)
     if (small && Math.max(l0, l1, l2) < LAMPLIGHT.floor) continue;
@@ -237,6 +237,26 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   return { pos, col, src: from, tris: pos.length / 9, floor };
 }
 
+/**
+ * The haze for an additive layer that lies on the town's surfaces: what the air takes from the wall it takes from the light on it
+ * (the toon materials' own terms, shared.js; no haze colour is added, the wall under it brings that). Worked out at each corner, so a
+ * lamp beside you in the fog stays bright and one across the harbour goes with its wall. Chains after an onBeforeCompile already set.
+ */
+export function hazed(m, key) {
+  const before = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    before?.call(m, sh, r);
+    sh.uniforms.uTownHazeN = HAZE.near; sh.uniforms.uTownHazeF = HAZE.far; sh.uniforms.uTownHazeP = HAZE.p;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+uniform float uTownHazeN, uTownHazeF; uniform vec4 uTownHazeP;
+float townAir(vec3 p) {
+  float a = max(cameraPosition.y, 0.0) / uTownHazeP.y, b = max(p.y, 0.0) / uTownHazeP.y, d = b - a;
+  float s = (abs(d) < 0.002 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d) * uTownHazeP.x;
+  return 1.0 - clamp(smoothstep(uTownHazeN, uTownHazeF, distance(p, cameraPosition) * s) * uTownHazeP.z, 0.0, 1.0);
+}`).replace('#include <project_vertex>', '#include <project_vertex>\n  vColor.rgb *= townAir((modelMatrix * vec4(position, 1.0)).xyz);');
+  };
+  m.customProgramCacheKey = () => key; return m;
+}
 /** The lamplight's material: additive on the surface itself; `color` is the dusk (one uniform, no vertex is rewritten). */
 export function lamplightMaterial() {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -2 });
@@ -250,8 +270,7 @@ export function lamplightMaterial() {
       { float ph = clamp((82.0 - (position.x * uWaveAx.x + position.z * uWaveAx.y + uWaveAx.z)) / 180.0, 0.0, 1.0), up = smoothstep(0.0, 1.0, (uWaveDusk - ph * 0.78) / 0.22);
         vColor.rgb *= max(up, uWaveBase) / max(max(uWaveDusk, uWaveBase), 0.001); }`);
   };
-  m.customProgramCacheKey = () => 'tw-lamplight-wave';
-  m.name = 'tw-lamplight'; return m;
+  m.name = 'tw-lamplight'; return hazed(m, 'tw-lamplight-wave-air');
 }
 
 /** Give the lamplight's material the town's own axis (u = x ax + z az + c, L from town.js). */

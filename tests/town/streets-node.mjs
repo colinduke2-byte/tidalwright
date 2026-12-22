@@ -49,4 +49,9 @@ ok(!down.length, 'setts, treads, kerb tops, grass and flags all face up', down.s
   const y = [...new Set(tris(K).filter((t) => Math.abs(t.p[1] - t.p[4]) < 1e-6 && Math.abs(t.p[1] - t.p[7]) < 1e-6).map((t) => Math.round(t.p[1] * 1000) / 1000))].sort((a, b) => a - b), r = y.slice(1).map((v, i) => v - y[i]);
   ok(y.length >= 10 && r.every((v) => v > 0.1 && v <= 0.181) && Math.max(...r) - Math.min(...r) < 0.02, 'a steep street climbs in level treads with equal risers of at most 0.18 m', { treads: y.length, rise: [f2(Math.min(...r)), f2(Math.max(...r))] });
 }
+{ // the square with its rings and the compass star: every flat stone faces up (the moving lamps light by the way a face is wound)
+  const K = Kit.makeKit((x, z) => 0.02 * x); Kit.buildSquare(K, { x: 0, z: 0, ax: 1, az: 0, px: 0, pz: 1, hu: 8, hv: 8.5 }, { ways: [], rings: [{ u: 0, v: -4.5, r0: 1.16, r1: 2.3, star: true }, { u: -2.2, v: 4.9, r0: 1.66, r1: 2.2 }] });
+  const q = K.solid.pos; let down = 0, n = 0; for (let i = 0; i < q.length; i += 9) { const ny = (q[i + 5] - q[i + 2]) * (q[i + 6] - q[i]) - (q[i + 3] - q[i]) * (q[i + 8] - q[i + 2]), nx = (q[i + 4] - q[i + 1]) * (q[i + 8] - q[i + 2]) - (q[i + 5] - q[i + 2]) * (q[i + 7] - q[i + 1]); if (Math.abs(ny) > 4 * Math.abs(nx)) { n++; if (ny < 0) down++; } }
+  ok(n > 300 && !down, 'the square, its rings and its star face up', { flat: n, down });
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
