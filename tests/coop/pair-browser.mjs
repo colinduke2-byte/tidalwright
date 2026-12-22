@@ -22,9 +22,9 @@ const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { awai
 try {
   // ---- 1
   const setup = await A.evaluate(async () => { const T = __tw, g = T.state.g, O = await import('/homestead.js'), Y = await import('/shipyard.js'); g.money = 9000; g.day = 12; T.home.claim(); for (const k of ['house', 'garden', 'workshop']) if (g.home && g.home.lv) g.home.lv[k] = 2;
-    const n = Y.TIERS.findIndex((t) => t.id === 'catamaran'); g.money = 999999; T.yard.buyTier(n); g.money = 9000;
+    const n = Y.TIERS.findIndex((t) => t.id === 'catamaran'); g.money = 999999; let buy = T.yard.buyTier(n); if (!T.yard.own || T.state.g.yard.tier !== n) { const Q = T.yard.own; Q.owned.push(n); Q.fleet[n] = Q.fleet[n] || { up: {}, look: {}, hold: [] }; buy = [buy, T.yard.buyTier(n)]; } g.money = 9000; T.advance(0.5); T.advance(0.5);
     const h = O.homesteadOf(g), ids = (T.outposts?.sites || T.homestead?.sites || []).map((s) => s.id); for (const id of ids) { const s = O.siteOf(h, id); s.lv = { house: 3, garden: 2, workshop: 1 }; s.paint = [2, 1, 3]; s.at = { garden: [1.25, -2.5, 0.75] }; }
-    return { tier: T.boat.deck && T.boat.deck.W ? Math.max(...T.boat.deck.W) : 0, sites: ids.length, yard: Object.keys(T.yard).slice(0, 60) }; });
+    return { tier: T.boat.deck && T.boat.deck.W ? Math.max(...T.boat.deck.W) : 0, sites: ids.length, tierNow: T.state.g.yard.tier, buy }; });
   console.log('host', JSON.stringify(setup).slice(0, 700));
   const own0 = await B.evaluate(() => { const g = __tw.state.g; g.money = 777; return JSON.stringify([g.home, g.homestead, g.yard, g.bag, g.hold, g.money]); });
   await adv(1);
@@ -52,8 +52,8 @@ try {
   await B.evaluate(() => { delete __tw.player.chill; __tw.player.chill = null; const P = __tw.cabins.plan; if (P) __tw.crew.standAt(P.deckSpot.x, P.deckSpot.z); else __tw.crew.standAt(0, 0); __tw.cabins.goBelow(); }); await adv(4);
   const inB = await B.evaluate(() => [__tw.cabins.below, __tw.player.indoors]); f = await friend(A); ok('host on deck: the friend below is not drawn standing at the hatch', inB[0] && f && !f.vis, { inB, f });
   await A.evaluate(() => { __tw.crew.standAt(0, 0); }); await adv(1.5); await A.evaluate(() => { const P = __tw.cabins.plan; if (P) __tw.crew.standAt(P.deckSpot.x, P.deckSpot.z); __tw.cabins.goBelow(); }); await adv(4);
-  f = await friend(A); const fb = await friend(B); const both = await A.evaluate(() => __tw.cabins.below), me = await B.evaluate(() => { const c = __tw.boat.group.worldToLocal(__tw.player.position.clone()); return [c.x, c.y, c.z]; });
-  ok('both below: each sees the other in the cabin', both && f && fb && f.vis && fb.vis && Math.hypot(f.x - me[0], f.y - me[1], f.z - me[2]) < 0.2, { both, f, me, fb }); console.log(secs());
+  f = await friend(A); const fb = await friend(B); const both = await A.evaluate(() => __tw.cabins.below), me = await B.evaluate(() => { const c = __tw.boat.group.worldToLocal(__tw.player.position.clone()); return [c.x, c.y, c.z]; }), him = await A.evaluate(() => { const c = __tw.boat.group.worldToLocal(__tw.player.position.clone()); return [c.x, c.y, c.z]; });
+  ok('both below: each sees the other in the cabin', both && f && fb && f.vis && fb.vis && Math.hypot(f.x - me[0], f.y - me[1], f.z - me[2]) < 0.2 && fb.chill === 0 && Math.hypot(fb.x - him[0], fb.y - him[1], fb.z - him[2]) < 0.2, { both, f, me, fb, him }); console.log(secs());
   // ---- 3
   const own1 = await B.evaluate(() => { const g = __tw.state.g; return JSON.stringify([g.home, g.homestead, g.yard, g.bag, g.hold, g.money]); }); ok("the guest's own save kept its own", own1 === own0, own1 === own0 ? '' : [own0.slice(0, 200), own1.slice(0, 200)]);
   const e0 = errs.length;

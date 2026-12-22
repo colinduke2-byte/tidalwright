@@ -43,4 +43,6 @@ for (const [n, cr, a] of [['junk place', { s: 'deck', x: 'a', z: null, f: {}, b:
 { f.p = {}; R.hold = null; const b0 = { x: boat.position.x, z: boat.position.z, h: boat.heading }; boat.puppet = { ...b0, spd: 1, sheet: 0.5, hoist: 0, yawRate: 0, anchor: 0 };   // as tow.js holds her
   for (let i = 0; i < 60; i++) { if (boat.puppet) boat.puppet.x += 1 / 30; step(); }
   const s = own.w && own.w.boat; ok('the host under tow: the friends are told where she goes', !!boat.puppet && s && Math.abs(s.x - (b0.x + 2)) < 0.1, s && [s.x, b0.x]); boat.puppet = null; }
+{ boat.puppet = null; player.setMode('helm'); crew.debug.my.seat = crew.debug.my.want = 'helm'; crew.debug.claim('a', 'helm'); step(3); const s0 = own.cr && own.cr.s; crew.standAt(0, 0); step(3);
+  ok('put on deck from the helm: the helm is free and the friends see you on deck', s0 === 'helm' && own.cr.s.startsWith('deck') && crew.debug.claim('b', 'helm') === 'helm', [s0, own.cr]); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
