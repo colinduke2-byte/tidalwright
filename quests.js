@@ -255,7 +255,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   let hinted = '', hintT = -99;
   const ctx = { pos: { x: 0, z: 0 }, mode: 'walk', rowing: false, night: false, bag: [], t: 0, day: 1, hour: 12, dt: 0, speed: 0, under: false, look: null, inc: null, whale: false, crab: null,
     has: (n) => !parts.missing(n), missing: parts.missing, fits: parts.fits, choiceOf: (id) => (D().d[id] || {}).c, done: (Q, rec, S) => {
-      parts.effects(Q, rec, S); const p = S.k === 'route' ? null : S.at; if (S.island && S.island !== Q.island) return;
+      parts.effects(Q, rec, S); const p = S.k === 'route' || S.k === 'shot' ? null : S.at; if (S.island && S.island !== Q.island) return;
       const P = p || (S.k === 'route' && (Array.isArray(S.pts) ? S.pts[S.pts.length - 1] : null)); if (P) rec.mp = [P[0], P[1]]; },   // (a mark is drawn where the last of the work was done)
     hint: (t) => { if (!t.trim() || (t === hinted && clock - hintT < 25)) return; hinted = t; hintT = clock; if (player && player.say) player.say(t); lines.push(t); } };
   function readCtx() {
@@ -274,7 +274,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     const d = D(); readCtx();
     return list.filter((Q) => !d.a[Q.id] && !d.d[Q.id] && atIsland(Q.island, 'any', ctx) && open(Q, d));
   };
-  const env = { season: '', guest: false };
+  const env = { season: '', guest: false, has: (id) => !!BY_ID[id] };
   let seasonDay = -1;
   /** May Q be offered at all now (quest-parts.js canOffer: the hours played, the quest before it, the season, a building)? */
   function open(Q, d = D()) {

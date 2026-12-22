@@ -2,7 +2,7 @@
 //   go      { at, r, on, slow?, secs?, night?, evening?, has?, take?, give?, say? }   be at a spot (island metres), slowly, for secs seconds
 //   route   { pts, r, on, slow?, secs? } or { by, pts: { a, b } }   the spots in order (by: the way chosen in an earlier quest)
 //   use     { at, r, label, days?, has?, take?, give? }             press E at a spot (days: not before that many game days later)
-//   shot    { at, r, on, look }   a photograph from a spot, facing the point `look`       own { has }   have these things
+//   shot    { at, r, on, look, stars? }   a photograph from a spot, facing the point `look`       own { has }   have these things
 //   cook    { sp, where, take? }  a dish made with this fish at such a place              pot { at, r } haul a pot set near a spot
 //   reach / rescue { boat }       a named boat (rescues.js quest sites)                   crab / whale  the black land crabs, a whale from shore
 //   photo   { key, stars, n, apart }   n pictures at places apart metres from each other  skip  nothing to do on this branch
@@ -26,10 +26,10 @@ export function playHours(g) {
   for (let i = 1; i < CURVE.length; i++) if (e <= CURVE[i][0]) { const [a, x] = CURVE[i - 1], [b, y] = CURVE[i]; h = x + (e - a) / (b - a) * (y - x); break; }
   return Math.max(Math.min(h, clock), clock / 2);
 }
-/** May this quest be offered now? done: { id: record }; env: { season, guest }. Quests without a WHEN entry (the first ten) always may. */
+/** May this quest be offered now? done: { id: record }; env: { season, guest, has(id): is that quest in the game }. Quests without a WHEN entry (the first ten) always may. */
 export function canOffer(id, g, done, env = {}) {
   const W = WHEN[id]; if (!W) return true;
-  if (W.after && !done[W.after]) return false;
+  if (W.after && !done[W.after] && !(env.has && !env.has(W.after))) return false;
   if (playHours(g) < W.from) return false;
   switch (W.need) {
     case undefined: return true;
@@ -78,7 +78,7 @@ export function partDone(Q, S, c, ev, rec) {
     }
     case 'use': return !!ev && ev.type === 'use' && ev.id === Q.id && useReady(S, c, rec) && !c.missing(S.has) && !c.missing(S.take) && !c.fits(S.give);
     case 'shot': {
-      if (!ev || ev.type !== 'photo' || !atSpot(Q, S, c)) return false;
+      if (!ev || ev.type !== 'photo' || (ev.stars || 0) < (S.stars || 0) || !atSpot(Q, S, c)) return false;
       const w = spotXZ(Q, S, S.look), dx = w.x - c.pos.x, dz = w.z - c.pos.z, d = Math.hypot(dx, dz);
       return d < PART.shotNear || !c.look || (dx * c.look.x + dz * c.look.z) / d / (Math.hypot(c.look.x, c.look.z) || 1) > PART.shotCos;
     }

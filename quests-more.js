@@ -1,5 +1,5 @@
 // Tidewright: the 26 side quests of docs/drafts/phase7-side-quests.md that waited for parts of the game which now exist (quests.js runs
-// them; quest-parts.js does the new kinds of step). Titles, opening and closing lines are the draft's, letter for letter. Everything else a
+// them; quest-parts.js does the new kinds of step). Titles, opening and closing lines are the draft's, letter for letter (its coins are paid at PAY). Everything else a
 // player reads here (steps, choices, keepsakes, E labels, the boats' names and lines, SAY) is new and is off until it is approved.
 //
 // QUEST_ON is the switch, one line a quest: false, and the quest is not offered, not counted and not drawn (quests.js lists it in WAITING).
@@ -13,16 +13,19 @@ export const questOn = (id, search = typeof location !== 'undefined' ? location.
 
 // When a quest may first be offered: hours of play, worked out from what the player has earned (quest-parts.js playHours, from
 // tests/econ/sim.mjs). Nothing else new comes at about hours 19.5 to 23.5 and 34 to 42, so most of them come then. The order is the order they
-// are offered in where one place has two; after: the quest that must be done first; need: see quest-parts.js canOffer.
+// are offered in where one place has two; after: the quest that must be done first (when it is switched on); need: see quest-parts.js canOffer.
 export const WHEN = {
-  q25: { from: 15 }, q01: { from: 15.5 }, q36: { from: 16 }, q13: { from: 16.5 }, q26: { from: 17, after: 'q25' }, q09: { from: 17.5 }, q02: { from: 18, after: 'q01' },
-  q27: { from: 18.5 }, q17: { from: 19, need: 'rains' }, q16: { from: 19.5 }, q31: { from: 19.8 }, q14: { from: 20.2, after: 'q13' }, q04: { from: 20.7, need: 'host' },
+  q25: { from: 15 }, q01: { from: 15.7 }, q13: { from: 16.5 }, q26: { from: 17.2, after: 'q25' }, q02: { from: 18, after: 'q01' },
+  q17: { from: 19, need: 'rains' }, q16: { from: 19.5 }, q31: { from: 19.8 }, q14: { from: 20.2, after: 'q13' }, q04: { from: 20.7, need: 'host' },
   q19: { from: 21.3 }, q33: { from: 21.9 }, q20: { from: 22.6, after: 'q19', need: 'light' }, q35: { from: 23.2 },
-  q11: { from: 25.4, need: 'aquarium' }, q03: { from: 27 }, q07: { from: 30, need: 'house' },
-  q34: { from: 34, need: 'dry' }, q21: { from: 34.5, need: 'host' }, q08: { from: 36, after: 'q07', need: 'smokehouse' }, q32: { from: 37.5, after: 'q31', need: 'host' },
-  q18: { from: 38.5 }, q30: { from: 39.5, after: 'q27' },
+  q27: { from: 24.4 }, q11: { from: 25.4, need: 'aquarium' }, q03: { from: 27 }, q36: { from: 28.3 }, q09: { from: 29.4 }, q07: { from: 30.8, need: 'house' }, q18: { from: 32.6 },
+  q34: { from: 34, need: 'dry' }, q21: { from: 34.5, need: 'host' }, q08: { from: 36, after: 'q07', need: 'smokehouse' }, q32: { from: 37.5, after: 'q31', need: 'host' }, q30: { from: 39.5, after: 'q27' },
 };
 export const ORDER = Object.keys(WHEN);
+
+/** Coins: the draft's figures come to 8 % of what a player earns between hours 15 and 45 (tests/econ/sim.mjs). At this share they come to under 5 %. */
+export const PAY = 0.6;
+const pay = (coins) => Math.round(coins * PAY / 10) * 10;
 
 /** The few shared lines (quest-parts.js). */
 export const SAY = {
@@ -58,7 +61,7 @@ export const QUEST_BOATS = {
 
 // Places are metres from the middle of the island (x east, z south). `at` is a spot, drawn on the chart while its step stands.
 // Step kinds beside those of quests.js: go, route, use, shot, own, cook, pot, reach, rescue, crab, whale, skip (quest-parts.js).
-export const MORE = [
+const LIST = [
   { id: 'q01', n: 1, title: 'Soundings at the quay', island: 'cliffs', giver: 'Morwenna', coins: 180,
     start: 'Take the lead line out to the quay marks and tell me which side still has water.',
     choice: { a: 'Mark the shallow way in for small boats', b: 'Mark the deep way in for loaded boats' },
@@ -120,14 +123,14 @@ export const MORE = [
     keep: { a: 'Chive seedlings', b: 'Pepper seedlings' },
     close: { a: 'These can go straight in the pot. You\'ve saved me the walk.', b: 'Those peppers stayed clear of the wash. We\'ll use that bed again.' },
     learn: 'A raised bed drains well where the ground stays wet.',
-    props: [{ k: 'bed', c: 'a', at: [18.6, -7], ry: 0.6, from: 4, keep: true }, { k: 'bedpep', c: 'b', at: [-19.5, 9.5], ry: 0.8, from: 4, keep: true }],
+    props: [{ k: 'bed', c: 'a', at: [16.2, -8], ry: 0.6, from: 4, keep: true }, { k: 'bedpep', c: 'b', at: [-19.5, 9.5], ry: 0.8, from: 4, keep: true }],
     steps: [
-      { k: 'use', at: [17.4, -5.8], r: 3.2, label: 'E look at the ground', text: 'Look at the ground by the kitchen wall on Driftwood Key.' },
+      { k: 'use', at: [15.4, -6.6], r: 3.2, label: 'E look at the ground', text: 'Look at the ground by the kitchen wall on Driftwood Key.' },
       { k: 'use', at: [-18.2, 8.4], r: 3.2, label: 'E look at the ground', text: 'Look at the ground above the garden path.' },
       { k: 'choose', text: 'Decide: by the kitchen wall, or above the path.' },
-      { k: 'branch', a: { k: 'use', at: [17.4, -5.8], r: 3.2, take: { mat: { timber: 4 } }, label: 'E build the raised bed', text: 'Bring 4 sawn timber to the kitchen wall, build the bed and plant the chives.' },
+      { k: 'branch', a: { k: 'use', at: [15.4, -6.6], r: 3.2, take: { mat: { timber: 4 } }, label: 'E build the raised bed', text: 'Bring 4 sawn timber to the kitchen wall, build the bed and plant the chives.' },
         b: { k: 'use', at: [-18.2, 8.4], r: 3.2, take: { mat: { timber: 4 } }, label: 'E build the raised bed', text: 'Bring 4 sawn timber to the place above the path, build the bed and plant the peppers.' } },
-      { k: 'branch', a: { k: 'use', at: [17.4, -5.8], r: 3.2, days: 1, give: { pantry: { herbs: 3 } }, label: 'E pick the chives', text: 'Come back another day and pick the first chives.' },
+      { k: 'branch', a: { k: 'use', at: [15.4, -6.6], r: 3.2, days: 1, give: { pantry: { herbs: 3 } }, label: 'E pick the chives', text: 'Come back another day and pick the first chives.' },
         b: { k: 'use', at: [-18.2, 8.4], r: 3.2, days: 1, give: { pantry: { pepper: 3 } }, label: 'E pick the peppers', text: 'Come back another day and pick the first peppers.' } },
     ] },
   { id: 'q08', n: 8, title: 'A side bench for Tilda', island: 'home', giver: 'Tilda', coins: 360,
@@ -253,6 +256,7 @@ export const MORE = [
       { k: 'branch', a: { k: 'use', at: [22.6, 6.4], r: 3, take: { cargo: [['sailcloth', 1]] }, label: 'E fit the cover', text: 'Fit the cover over the oil store beside the keeper\'s cottage. Keep the boat at the jetty.' },
         b: { k: 'use', at: [-18, 24], r: 3, take: { cargo: [['sailcloth', 1]] }, label: 'E fit the cover', text: 'Fit the cover over the lamp by the jetty. Keep the boat there.' } },
     ] },
+  // q20: its steps and choices are approved (22 December 2026). Its opening and closing lines, keepsakes and fact are not, so it is off.
   { id: 'q20', n: 20, title: 'The light from the water', island: 'cays', giver: 'Ada Marrow', coins: 360, night: true,
     start: 'Go out after dark and tell me where the lamp first comes clear of the old notch.',
     choice: { a: 'Publish the bearing', b: 'Keep it on Ada\'s card' },
@@ -261,8 +265,8 @@ export const MORE = [
     learn: 'Two marks in one line give a boat a bearing to steer by.',
     props: [{ k: 'notch', at: [-14, 27], ry: 0.64, from: 0, keep: true }, { k: 'float', at: [-73, 113], from: 0, to: 3 }],
     steps: [
-      { k: 'go', at: [-74, 112], r: 14, on: 'row', night: true, text: 'Row out from Lantern Cays after dark, to the cork float off the jetty.' },
-      { k: 'shot', at: [-74, 112], look: [10, 0], r: 24, on: 'water', night: true, text: 'From the float, photograph the light where it stands clear of the notched stone on the shore.' },
+      { k: 'go', at: [-74, 112], r: 60, on: 'row', night: true, text: 'Row out from Lantern Cays after dark.' },
+      { k: 'shot', at: [10, 0], look: [10, 0], r: 260, on: 'any', stars: 2, night: true, text: 'Photograph the lighthouse after dark (two stars or more).' },
       { k: 'choose', text: 'Decide: publish the bearing, or keep it on Ada\'s card.' },
     ] },
   { id: 'q21', n: 21, title: 'The stranded sprat boat', island: 'cays', giver: 'Ada Marrow', coins: 520, boat: 'q21',
@@ -415,3 +419,4 @@ export const MORE = [
         b: { k: 'photo', key: 'land:anole', stars: 1, n: 2, apart: 40, text: 'Photograph a Dominican anole by day in two places, at least 40 m apart.' } },
     ] },
 ];
+export const MORE = LIST.map((q) => ({ ...q, coins: pay(q.coins) }));

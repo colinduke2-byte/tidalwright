@@ -74,7 +74,7 @@ export function doStep(R, Q, S, rec, c) {
   if (S.k === 'route') { for (const p of routePts(S, (id) => (R.quests.data().d[id] || {}).c)) { const v = spotXZ(Q, S, p); R.at(v.x, v.z, on, S.slow ? 0 : 3); R.tick(2 + Math.ceil((S.secs || 0) * 4)); } return true; }
   if (S.k === 'use') { if (S.take && S.take.cargo) { const b = R.boat.position; b.set(w.x + 40, 0, w.z); } grant(R, S.has); grant(R, S.take); if (S.days) st.g.day += S.days; R.at(w.x, w.z, 'land'); R.tick(2); return R.press(); }
   if (S.k === 'own') { grant(R, S.has); if (S.has.cargo) R.at(R.player.position.x, R.player.position.z, 'boat'); R.tick(2); return true; }
-  if (S.k === 'shot') { R.at(w.x, w.z, on === 'water' ? 'boat' : on); const l = spotXZ(Q, S, S.look); R.look(l.x, l.z); R.tick(1); st.emit('photo', { key: 'scene:sea', stars: 2 }); return true; }
+  if (S.k === 'shot') { if (on !== 'any') R.at(w.x, w.z, on === 'water' ? 'boat' : on); const l = spotXZ(Q, S, S.look); R.look(l.x, l.z); R.tick(1); st.emit('photo', { key: 'scene:sea', stars: 2 }); return true; }
   if (S.k === 'photo') { for (let i = 0; i < (S.n || 1); i++) { R.player.position.x += 60; R.tick(1); st.emit('photo', { key: S.key, stars: S.stars || 2 }); } return true; }
   if (S.k === 'catch') { const f = { ...fish(S.sp), method: S.method || 'rod', caughtDay: st.g.day }; st.g.bag.push(f); st.emit('catch', f, 'bag'); return true; }
   if (S.k === 'cook') { grant(R, S.take); const r = { grill: 'muttonlime', campfire: 'campparrot', stove: 'fishbroth' }[S.where[0]]; st.emit('cooked-from', { r, q: 1 }, [fish(S.sp)], {}); return true; }
