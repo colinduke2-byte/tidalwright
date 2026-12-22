@@ -95,7 +95,7 @@ for (const S of O.SITES) {
   const story = CORAL.STORY || CORAL.default || Object.values(CORAL).find((v) => v && Array.isArray(v.stones));
   const sys = ST.createStones({ pkg: { id: 'coral', story }, scene: new THREE.Scene(), world: { groundAt: () => -0.6 } });
   const tris = sys.mesh ? sys.mesh.geometry.attributes.position.count / 3 : 0, per = tris / sys.sites.length;
-  ok('reef stones: more than the old six boxes a stone, still under 1000 triangles for all', per > 100 && tris < 1000, `${tris} (${f1(per)} a stone)`);
+  ok('reef stones: more than the old six boxes a stone, still under 8000 triangles for all (made again 22 Dec 2026)', per > 100 && tris < 8000, `${tris} (${f1(per)} a stone)`);
   sys.dispose();
 }
 

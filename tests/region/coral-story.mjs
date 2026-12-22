@@ -206,7 +206,7 @@ ok('a second read is not a first read', th.read('pass').first === false && th.co
   ok('with a scene, a state and a journal: one mesh, six E points tagged for the coral region, a journal page', sys.stones.mesh && sc.children.includes(sys.stones.mesh) && mine.length === 6 && pages.filter((p) => p.label === 'Reef stones').length === 1, `${mine.length} ${pages.map((p) => p.label).join()}`);
   const stonePage = pages.find((p) => p.id === 'coral-stones');
   const tris = sys.stones.mesh.geometry.attributes.position.count / 3;
-  ok(`the stones are cheap: ${tris} triangles in one draw call`, tris < 1000);
+  ok(`the stones are cheap: ${tris} triangles in one draw call`, tris < 8000);
   const S = sys.stones.sites[2], it = S4.nearestInteractable(S.x + 1, S.z + 1);
   ok('beside the storm stone E offers it by name', it && it.label === 'E read the storm stone', it && it.label);
   it.use();

@@ -4,7 +4,8 @@
 // between them. Basalt sea cliffs on the windward side, where the seabird colony nests on the cliff top (anchors.colony); a sand bay
 // with a fringing reef flat in the lee, black boulder coves, wave-cut benches with tide pools. The freshwater spring is a still pool
 // on a level terrace in the valley (anchors.spring); its stream comes out of a cleft in the head wall and runs to the sand bay, and a
-// path climbs from that bay past the spring to the summit, with a branch to the bird cliff.
+// path climbs from that bay past the spring to the summit, with a branch to the bird cliff. places() dresses where it goes: basalt columns as a
+// gate at the landing, a wall behind the spring with its falls, a crown on the summit and seats at the bird cliff.
 //
 // The islands/ contract: shape(I), build(I, ctx) (a generator), buildFar(I, ctx). Global kits only (shore.js, islands/common.js,
 // ground-paint.js): no home-bound module.
@@ -238,7 +239,7 @@ export function* build(I, ctx) {
   const { sc, rng, obstacles } = K, rockCols = ['#5f5a53', '#6d675f', '#4f4b46', '#7a7369'].map(S.C);
   const rockC = () => rockCols[(rng() * 4) | 0].clone().multiplyScalar(0.9 + rng() * 0.2);
   const offWay = (x, z, r = 0) => shp.onPath(x, z) > 1.7 + r && shp.onStream(x, z) > 2.2 + r;   // the path and the stream's bed keep clear
-  K.floraClear = (x, z, r) => !offWay(x, z, r * 0.8);
+  K.floraClear = (x, z, r) => !offWay(x, z, r * 0.8) || Math.hypot(x - shp.summit.x, z - shp.summit.z) < 17 + r || near(x, z, 5.2 + r * 0.5);   // nor do the plants stand on the summit's crown or over the spring
   const sw = yield* S.swashMesh(K.lines, H, { pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
   const foot = (yield* basaltCliffs(K, shp)) || [];
@@ -352,12 +353,83 @@ export function* build(I, ctx) {
   }, undefined, { clump: 0.3 });
   K.updaters.push(S.birds(K.group, 24, { x: co.x, z: co.z, y: cy + 22, r: 45, spread: 18 }, rng));
   yield 'colony';
+  yield* places(K, shp, { rng, offWay });
   const top = { ...shp.summit, y: H(shp.summit.x, shp.summit.z) };
   K.anchors.summit = top;
   K.anchors.spring = { x: sp.x, y: sp.y, z: sp.z, r: 2.6 };
   K.anchors.colony = { x: co.x, y: cy, z: co.z, r: 45 };
   K.landmarks.push({ name: I.name || 'The high island', x: top.x, y: top.y + 2, z: top.z }, { name: 'The spring', x: sp.x, y: sp.y + 1, z: sp.z });
   return yield* S.finishIsland(K, null);
+}
+
+/** A six-sided basalt column, foot at 0, top (a little broken) at 1, radius 1: 16 triangles, no underside. */
+const COLUMN = (() => {
+  const p = [], at = (i, y, r) => [Math.sin(i * TAU / 6) * r, y, Math.cos(i * TAU / 6) * r], put = (...v) => { for (const q of v) p.push(...q); };
+  for (let i = 0; i < 6; i++) put(at(i, 0, 1.04), at(i + 1, 0, 1.04), at(i + 1, 1 - 0.02 * (i % 3), 0.97), at(i, 0, 1.04), at(i + 1, 1 - 0.02 * (i % 3), 0.97), at(i, 1 - 0.02 * ((i + 5) % 3), 0.97));
+  for (let i = 1; i < 5; i++) put(at(0, 1 - 0.02 * 2, 0.97), at(i, 1 - 0.02 * ((i + 5) % 3), 0.97), at(i + 1, 1 - 0.02 * (i % 3), 0.97));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g;
+})();
+/**
+ * The places the path goes to (22 Dec 2026), in the merged props mesh: basalt columns, the old volcano's plug, stand as a crown behind the summit and on
+ * the horn (the two tops as they show from the sea), in a low wall behind the spring with its water falling over the lip, as a gate at the
+ * landing and as seats at the bird cliff. All of it clear of the path and solid.
+ */
+function* places(K, shp, { rng, offWay }) {
+  const { H, sc, obstacles, pace } = K, b = K.builder, B = BASALT.map(S.C), moss = S.C('#5f7a42'), white = S.C('#dedbd0'), tc = new THREE.Color();
+  const taken = (x, z, r) => obstacles.some((o) => !o.bush && Math.hypot(o.x - x, o.z - z) < (o.r || 0) + r);
+  /** One column at (x, z), its top `up` over the ground there; cap: the colour its top is stained with. */
+  const column = (x, z, r, up, cap, k = 0.4) => {
+    const y = H(x, z), gx = H(x + r, z) - H(x - r, z), gz = H(x, z + r) - H(x, z - r), low = y - Math.hypot(gx, gz) * 0.6 - 0.25, h = y + up - low, base = B[(rng() * 4) | 0], j = 0.94 + rng() * 0.22;
+    b.add(COLUMN, S.mat(x, low, z, (rng() - 0.5) * 0.07, rng() * TAU, (rng() - 0.5) * 0.07, r * (0.94 + rng() * 0.1), h, r), (v) => { tc.copy(base).multiplyScalar(j * (v.y > low + h * 0.9 ? 1.18 : v.y < low + 0.6 ? 0.8 : 1)); return v.y > low + h * 0.9 && cap ? tc.lerp(cap, k) : tc; });
+    obstacles.push({ x, z, r: r * 0.98 });
+  };
+  /** Columns packed side by side round (cx, cz), tallest at the middle, standing in broken steps. */
+  const cluster = (cx, cz, R, r, tall, cap, keep = () => true, ref = null) => {   // ref: tops measured from this height, not from the falling ground
+    const st = r * 1.76, n = Math.ceil(R / st) + 1, a0 = rng() * TAU, c = Math.cos(a0), s = Math.sin(a0);
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const u = (i + (j & 1) * 0.5) * st, v = j * st * 0.87, d = Math.hypot(u, v) / R + 0.3 * N(cx + u * 0.5, cz + v * 0.5); if (d > 1) continue;
+      const x = cx + u * c + v * s, z = cz - u * s + v * c, rise = tall * (1 - Math.pow(Math.max(0, d), 1.4)) * (0.72 + 0.45 * rng()) + 0.12, up = ref === null ? rise : Math.max(0.2, Math.min(6, ref - 2.2 * Math.max(0, d) + rise - H(x, z)));
+      if (!offWay(x, z, r + 0.2) || !keep(x, z)) continue; column(x, z, r, up, cap);
+    }
+  };
+  // a low worn stone, sides and a flat top (a six-sided column laid wide)
+  const flag = (x, z, r, h, c) => b.add(COLUMN, S.mat(x, H(x, z) - 0.12, z, 0, rng() * TAU, 0, r, h + 0.12, r * (0.7 + rng() * 0.25)), c, { jitter: 0.06 });
+  const near = (x, z) => Math.hypot(x - shp.spring.x, z - shp.spring.z) < 6, T = shp.summit, way = shp.paths[0], from = way[Math.max(0, way.length - 5)];
+  // ---- the summit: the crown stands behind the end of the path, higher to windward, worn flags where people stand to look out
+  { const a = Math.atan2(T.x - from[0], T.z - from[1]), T0 = H(T.x, T.z) - 0.4, at = (t, d) => [T.x + Math.sin(a + t) * d, T.z + Math.cos(a + t) * d], keep = (x, z) => Math.hypot(x - T.x, z - T.z) > 2.6;
+    cluster(...at(0.3, 6.4), 5.2, 0.66, 3.4, moss, keep, T0); cluster(...at(1.45, 5.2), 2.7, 0.52, 1.5, moss, keep, T0); cluster(...at(-1.0, 5.4), 2.3, 0.5, 1.1, moss, keep, T0);
+    for (let i = 0; i < 6; i++) { const [x, z] = at(i * 1.05, i ? 1.25 : 0); flag(x, z, 0.62 + rng() * 0.12, 0.05, S.C('#8d867b')); }
+    for (let i = 0; i < 12; i++) { const [x, z] = at(rng() * TAU, 3 + rng() * 6); if (offWay(x, z, 0.4) && !taken(x, z, 0.3)) sc.addOn(H, 'tussock', x, z, { ry: rng() * TAU, s: 0.5 + rng() * 0.4 }); } }
+  yield 'summit';
+  { // the horn: its own top, found by walking up from where the plan has it
+    const PL = shp.plan, W = PL.W, Rc0 = PL.Rc0; let x = K.I.x + (NODES.horn[0] * Math.sin(W) + NODES.horn[1] * Math.cos(W)) * Rc0, z = K.I.z + (NODES.horn[0] * Math.cos(W) - NODES.horn[1] * Math.sin(W)) * Rc0;
+    for (let k = 0, st = 8; k < 60 && st > 0.5; k++) { let bx = x, bz = z, h = H(x, z); for (let q = 0; q < 8; q++) { const px = x + Math.sin(q * TAU / 8) * st, pz = z + Math.cos(q * TAU / 8) * st, y = H(px, pz); if (y > h) { h = y; bx = px; bz = pz; } } if (bx === x && bz === z) st /= 2; x = bx; z = bz; }
+    cluster(x, z, 7.5, 0.8, 2.6, moss); cluster(x + 5, z - 4, 4, 0.7, 1.8, moss); if (pace.due()) { yield; pace.resume(); } }
+  // ---- the spring: a wall of columns on its uphill side, the water coming over its lip in three thin falls, mossy stones round the pool
+  { const sp = shp.spring, L = shp.stream; let up = L[0]; for (const p of L) { const d = Math.hypot(p[0] - sp.x, p[1] - sp.z); if (d < 9) { up = p; break; } }
+    const a = Math.atan2(up[0] - sp.x, up[1] - sp.z), at = (t, d) => [sp.x + Math.sin(a + t) * d, sp.z + Math.cos(a + t) * d], W3 = S.C('#d4ecec'), W4 = S.C('#8fc4c8');
+    for (let row = 0; row < 2; row++) for (let i = -4; i <= 4; i++) { const t = (i + row * 0.5) * (row ? 0.215 : 0.26), [x, z] = at(t, 3.25 + row * 0.86), e = Math.abs(t); if (!offWay(x, z, 0.5) && shp.onPath(x, z) < 2.4) continue; column(x, z, 0.5, sp.y - H(x, z) + (row ? 0.35 : 0) + (e < 0.3 ? 1.15 : 1.75 - Math.abs(e - 0.5) * 1.1 + (rng() - 0.5) * 0.4), moss, 0.7); }
+    for (const [t, w, dy, k] of [[-0.2, 0.2, 0.05, 0.75], [-0.1, 0.24, 0.0, 1], [0.0, 0.3, 0.04, 0.86], [0.11, 0.26, -0.03, 1], [0.21, 0.18, 0.02, 0.7]]) {   // the falls: five strands down the columns' face, white where they leave the lip and where they meet the pool
+      const [x, z] = at(t, 2.7 - 0.05 * k), y0 = sp.y - 0.12, y1 = sp.y + 1.1 + dy, ry = a + Math.PI, tint = W4.clone().multiplyScalar(k);
+      b.add(new THREE.PlaneGeometry(w, y1 - y0, 1, 3), S.mat(x, (y0 + y1) / 2, z, -0.05, ry + (k - 0.85) * 0.8, 0), (v) => (v.y > y1 - 0.1 || v.y < y0 + 0.2 ? W3 : tint));
+      const [tx, tz] = at(t, 2.98), [fx, fz] = at(t * 1.5, 2.4 + 0.12 * k); b.add(new THREE.PlaneGeometry(w * 1.05, 0.62), S.mat(tx, y1 + 0.01, tz, -Math.PI / 2, a, 0), W4);
+      b.add(COLUMN, S.mat(fx, sp.y - 0.12, fz, 0, t * 9, 0, 0.13 + 0.09 * k, 0.07, 0.16), W3);   // foam
+    }
+    for (let i = 0; i < 16; i++) { const t = 0.95 + i / 15 * (TAU - 1.9), [x, z] = at(t, 2.75 + rng() * 0.25), q = 0.2 + rng() * 0.2; b.add(COLUMN, S.mat(x, H(x, z) - 0.15, z, (rng() - 0.5) * 0.3, rng() * TAU, (rng() - 0.5) * 0.3, q * 1.2, q * 0.9 + 0.35, q), tc.copy(B[(rng() * 4) | 0]).lerp(moss, 0.3 + rng() * 0.5).clone(), { jitter: 0.1 }); }
+    for (let i = 0; i < 9; i++) { const [x, z] = at((i < 6 ? 0.75 + rng() * 0.6 : 1.4 + rng()) * (i % 2 ? 1 : -1), 4 + rng() * 1.6); if (offWay(x, z, 0.6) && !taken(x, z, 0.2)) sc.addOn(H, i % 3 ? 'fern' : 'reeds', x, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.5 }); } }
+  yield 'spring wall';
+  // ---- the landing: two stands of columns the path goes up between, drift logs on the strand, flat stones down to the water
+  { let k = 0; while (k < way.length - 3 && H(...way[k]) < 1.7) k++; const [x, z] = way[k], q = way[k + 2], l = Math.hypot(q[0] - x, q[1] - z), dx = (q[0] - x) / l, dz = (q[1] - z) / l;
+    cluster(x - dz * 4.4, z + dx * 4.4, 1.9, 0.48, 2.3, null); cluster(x + dz * 4.2 + dx * 1.2, z - dx * 4.2 + dz * 1.2, 1.5, 0.48, 1.5, null);
+    for (let i = 0; i < k * 2; i++) { const p = way[Math.min(k, i >> 1)], o = (i & 1 ? 0.75 : -0.7) + (rng() - 0.5) * 0.3; if (H(p[0], p[1]) > -0.2) flag(p[0] - dz * o, p[1] + dx * o, 0.5 + rng() * 0.18, 0.05, S.C('#6b655d')); }
+    for (const [o, u, r0, len] of [[8.2, -1.6, 0.2, 4.6], [-9, -1.2, 0.15, 3.4], [10.4, -0.6, 0.11, 2.4]]) { const cx = x - dz * o + dx * u, cz = z + dx * o + dz * u, P = [-1, -0.2, 0.5, 1].map((t, i) => { const px = cx - dz * t * len / 2 + dx * (i === 1 ? 0.18 : 0), pz = cz + dx * t * len / 2 + dz * (i === 1 ? 0.18 : 0); return new THREE.Vector3(px, H(px, pz) + r0 * 0.6 + (i === 3 ? 0.18 : 0), pz); }); b.add(S.tubeGeo(P, [r0, r0 * 1.05, r0 * 0.8, r0 * 0.4], 5), null, S.C('#a89a86'), { jitter: 0.12 }); for (const p of P) obstacles.push({ x: p.x, z: p.z, r: r0 + 0.1 }); } }
+  // ferns in twos and threes along the way up to the spring and past it
+  for (let i = 9, n = 0; i < 74 && n < 24; i += 3 + ((rng() * 4) | 0)) { const [x, z] = way[i], q = way[i + 1], l = Math.hypot(q[0] - x, q[1] - z) || 1, sd = rng() < 0.5 ? -1 : 1; for (let k = 0, m = 2 + (rng() < 0.4); k < m; k++) { const o = sd * (2.3 + rng() * 1.3), u = (k - 0.5) * 1.3, px = x - (q[1] - z) / l * o + (q[0] - x) / l * u, pz = z + (q[0] - x) / l * o + (q[1] - z) / l * u; if (H(px, pz) > 4 && S.slopeAt(H, px, pz) < 0.9 && offWay(px, pz, 0.3) && !near(px, pz) && !taken(px, pz, 0.3)) { sc.addOn(H, 'fern', px, pz, { ry: rng() * TAU, s: 0.75 + rng() * 0.6 }); n++; } } }
+  yield 'landing';
+  // ---- the bird cliff: the path ends among low column tops at the edge, white where the birds sit
+  { const P = shp.paths[1], e = P[P.length - 1], q = P[P.length - 4], l = Math.hypot(e[0] - q[0], e[1] - q[1]), dx = (e[0] - q[0]) / l, dz = (e[1] - q[1]) / l;
+    cluster(e[0] - dz * 4 + dx * 2.4, e[1] + dx * 4 + dz * 2.4, 2.5, 0.5, 1.5, white); cluster(e[0] + dz * 3.8 + dx * 3, e[1] - dx * 3.8 + dz * 3, 1.9, 0.46, 0.9, white); }
+  yield 'bird cliff';
 }
 
 /** Far version: the surf ring and the trees on its green slopes (the streamed tiles draw the land). */

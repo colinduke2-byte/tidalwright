@@ -265,6 +265,27 @@ export function* build(I, ctx) {
     }
     yield 'backs';
   }
+  // the backs underfoot: thin beds of the rock breaking out along the grain, each a flat plate with a sharp lee edge, split by frost, with chips
+  // lying off it. They lie in the ground's own slope and stand at most a hand high, so nobody trips; in the merged props mesh
+  { const r = mulberry(((I.seed || 1) * 389 + 7) | 0), tc = new THREE.Color(), tone = ['#8f9192', '#7f8283', '#9a9b98', '#74777a'].map(S.C), lich = S.C('#b78a48');
+    const plate = (x, z, l, w, ry, up, c) => {
+      const cs = Math.cos(ry), sn = Math.sin(ry), n = 6, top = [], foot = [], e = 0.7, gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), y0 = H(x, z), p = [];
+      for (let i = 0; i < n; i++) { const a = -(i + 0.5 + (r() - 0.5) * 0.7) / n * TAU, k = 0.85 + r() * 0.25, u = Math.cos(a) * l * k, v = Math.sin(a) * w * k, px = x + cs * u + sn * v, pz = z - sn * u + cs * v, y = y0 + gx * (px - x) + gz * (pz - z); top.push([px + (x - px) * 0.05, Math.min(y + up, H(px, pz) + 0.17), pz + (z - pz) * 0.05]); foot.push([px, Math.min(y, H(px, pz)) - 0.12, pz]); }
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; p.push(...foot[i], ...foot[j], ...top[j], ...foot[i], ...top[j], ...top[i]); } for (let i = 1; i < n - 1; i++) p.push(...top[0], ...top[i], ...top[i + 1]);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const hi = c.clone().multiplyScalar(1.08), lo = c.clone().multiplyScalar(0.62), o = r() < 0.2 ? lich : null; let q = 0;
+      K.builder.add(g, null, () => (q++ < n * 6 ? lo : o ? tc.copy(hi).lerp(o, 0.4) : hi), { jitter: 0.06 }); g.dispose();
+    };
+    for (const q of P.islets) if (!q.stack && !q.seals) {
+      const ry = Math.atan2(q.gc, q.gs) - Math.PI / 2, want = Math.round(q.rad * 0.12);
+      for (let i = 0, k = 0; i < 400 && k < want; i++) {
+        const a = r() * TAU, d = Math.sqrt(r()) * q.rad * 0.95; let x = q.x + Math.sin(a) * d, z = q.z + Math.cos(a) * d; if (!(H(x, z) > 1.1) || S.slopeAt(H, x, z) > 0.4 || N(x * 0.06 + 3, z * 0.06) < -0.1) continue;
+        k++; const m = 3 + ((r() * 3) | 0), c = tone[(r() * 4) | 0]; let l = 1.1 + r() * 1.1;   // a run of plates end to end along the bed, each a little lower than wide
+        for (let t = 0; t < m; t++) { const cx = q.gc, cz = -q.gs; if (!onLanding(x, z, l + 0.3) && !onLedge(x, z, 3 + l) && H(x, z) > 0.9 && S.slopeAt(H, x, z) < 0.5 && !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + l * 0.6)) plate(x, z, l, l * (0.4 + r() * 0.25), ry + (r() - 0.5) * 0.35, 0.11 + r() * 0.06, tc.copy(c).multiplyScalar(0.92 + r() * 0.16).clone()); const st = l * 1.7; l *= 0.7 + r() * 0.4; x += cx * st + q.gs * (r() - 0.5); z += cz * st + q.gc * (r() - 0.5); }
+        for (let t = 0; t < 2; t++) { const px = x + (r() - 0.5) * 3, pz = z + (r() - 0.5) * 3, s = 0.1 + r() * 0.14, h = H(px, pz); if (h > 0.9 && !onLanding(px, pz, 0.4)) K.builder.add(cob[(r() * 3) | 0], S.mat(px, h + s * 0.1, pz, (r() - 0.5) * 0.6, r() * TAU, 0, s * 1.4, s, s), c, { jitter: 0.12 }); }
+        if (pace.due()) { yield; pace.resume(); }
+      }
+      yield 'beds';
+    } }
   K.floraClear = (x, z, r) => onLanding(x, z, r);
   K.updaters.push(S.birds(K.group, 18, { x: st.x, z: st.z, y: st.top + 18, r: 55, spread: 26 }, rng));
   // anchors for the colony and the seals (2.3), Kelp Sound (2.1), the dressing of later tasks
