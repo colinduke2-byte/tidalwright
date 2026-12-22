@@ -432,7 +432,7 @@ function swimRoute(plan, fx, fz, P) {
     pts.push([lx, fz], [lx, az]);
   } else {   // round her stern (from forward of her middle on the far side: round her bow)
     const round = P.kind === 'transom' || fz < (PR.zAft + PR.zFwd) / 2 ? 'aft' : 'fwd';
-    const zr = round === 'aft' ? PR.zAft - 0.3 - BOARD.STAND : PR.zFwd + 0.3 + BOARD.STAND;
+    const zr = round === 'aft' ? (plan.swim ? Math.min(PR.zAft, plan.swim.z0 - 0.15) : PR.zAft) - 0.3 - BOARD.STAND : PR.zFwd + 0.3 + BOARD.STAND;   // (clear of a boarding platform's ladder too)
     const l1 = lane(sf, Math.min(fz, zr), Math.max(fz, zr));
     pts.push([l1, fz], [l1, zr]);
     if (P.kind !== 'transom') { const l2 = lane(P.side, Math.min(zr, az), Math.max(zr, az)); pts.push([l2, zr], [l2, az]); }
