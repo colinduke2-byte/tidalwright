@@ -103,7 +103,7 @@ export function planStreet(plan) {
   { const L = st.hjell, c = pt(L.ds, L.c), ry = faceAt(L.ds), P = loc(c.x, c.z, ry); plan.hjell = { x: c.x, z: c.z, ry, len: L.len, half: L.half, h: L.h, frames: L.frames };
     for (let i = 0; i < L.frames; i++) for (const s of [-1, 1]) { const [x, z] = P(-L.len / 2 + i * L.len / (L.frames - 1), s * L.half); plan.obstacles.push({ x, z, r: 0.18 }); } }
   // the boats on the beach: keel up on the shingle, or drawn up with their bows inland
-  plan.boats = st.boats.map(([ds, c, a, up]) => { const p = pt(ds, c), ry = faceAt(ds) + Math.PI / 2 + a; if (!up) plan.obstacles.push({ x: p.x, z: p.z, r: 1.4 }); else plan.boxes.push({ x: p.x, z: p.z, hw: 0.7, hd: 2.2, rot: ry }); return { x: p.x, z: p.z, ry, up: !!up }; });
+  plan.boats = st.boats.map(([ds, c, a, up]) => { const p = pt(ds, c), ry = faceAt(ds) + Math.PI / 2 + a; plan.boxes.push({ x: p.x, z: p.z, hw: 0.7, hd: 2.2, rot: ry }); return { x: p.x, z: p.z, ry, up: !!up }; });
   // the open ground behind the town: hay drying on its racks, a round fold for the sheep with a gate toward the water
   plan.hay = st.hay.map(([ds, c, a]) => { const p = pt(ds, c), ry = faceAt(ds) + a; plan.boxes.push({ x: p.x, z: p.z, hw: st.hayLen / 2 + 0.1, hd: 0.45, rot: ry }); return { x: p.x, z: p.z, ry, len: st.hayLen }; });
   { const L = st.fold, c = pt(L.ds, L.c), ry = faceAt(L.ds), P = loc(c.x, c.z, ry), g = L.gate / L.r, n = 60, pts = []; plan.fold = { x: c.x, z: c.z, r: L.r };

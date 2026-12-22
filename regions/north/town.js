@@ -283,7 +283,7 @@ function makePlan(I) {
   for (const S of plan.sheds) { const P = loc(S.x, S.z, S.ry); spur(P2(P(0, S.dp / 2 + 0.4)), P2(P(0, S.dp / 2 + 4)), 0.9); }
   spur(pt(-1, 23.6), down(-3.4), 2.4); spur(up(-5), pt(-5.6, 33.2), 2.4);                       // the quay to the green ...
   { const HP = loc(plan.hall.x, plan.hall.z, plan.hall.ry); spur(P2(HP(-0.6, 9.9)), plan.hall.door, 2.2); }   // ... and the green to the hall's door
-  spur(down(-27), pt(-27, 18), pt(-30, 9), 1.6);
+  spur(down(-26.8), pt(-26.6, 18), pt(-25.5, 9.5), 1.6);   // (down beside the boat shed, not through its wall)
   spur(down(LAYOUT.smokehouse.ds), plan.smokehouse.door, 1.2);
   spur(down(62), pt(62, 25), pt(55, 25), 1.4);
   spur(down(88), pt(88, 20), 1.2);
@@ -294,7 +294,8 @@ function makePlan(I) {
   // the nets; and thin footpaths on from both ends of the street to the ends of the shelf
   const trail = (list, w, look) => plan.paths.push({ pts: list.map(([ds, c]) => pt(ds, c)), w, look });
   trail([[-66, 62], [-46, 61], [-24, 62.5], [10, 62.5], [30, 63], [50, 62], [70, 61.5], [90, 58], [97, 44], [100, 31.2]], 1.1, FOOT);
-  trail([[-46, 64.5], [-56, 80], [-66, 83.5]], 0.8, FOOT); trail([[30, 63], [22, 79], [10, 84.5]], 0.8, FOOT); trail([[84, 60], [80, 76], [70, 83.5]], 0.8, FOOT);
+  trail([[-54.5, 61.6], [-55.5, 71], [-56, 80], [-66, 83.5]], 0.8, FOOT); trail([[22, 62.8], [21.5, 71], [22, 79], [10, 84.5]], 0.8, FOOT);   // (up between the back row's houses, clear of their corners)
+  trail([[84, 60], [80, 76], [70, 83.5]], 0.8, FOOT);
   trail([[22, 79], [23, 95], [21, 105]], 0.8, FOOT);   // up to the sheepfold and the hay
   trail([[-1.6, 41.6], [1.6, 41.5]], 0.9, FOOT);   // the green to the well
   trail([[-24, 9], [-14, 13.5], [-5, 15.5]], 1.1, FOOT); trail([[8, 14.5], [22, 11.5], [36, 7.5], [53, 7], [70, 8.5], [84, 11], [96, 20], [100, 28.8]], 1.1, FOOT);
