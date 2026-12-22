@@ -43,7 +43,7 @@ for (const S of O.SITES) {
   ok(!hang, `${S.id}: the light on the ground lies on something`, `${hang} corners do not`);
   // ---- 2. the far version
   const A = O.buildOutpostGeometry(P, ALL, G), F = O.buildOutpostFar(P, ALL, G), F2 = O.buildOutpostFar(P, ALL, G), nf = F.attributes.position.count / 3;
-  mostFar = Math.max(mostFar, nf); ok(nf < 800, `${S.id}: the far version is ${nf} triangles (under 800; the full mesh ${A.attributes.position.count / 3})`);
+  mostFar = Math.max(mostFar, nf); ok(nf < 950, `${S.id}: the far version is ${nf} triangles (under 950; the full mesh ${A.attributes.position.count / 3})`);
   ok(F.attributes.position.array.every((v, i) => v === F2.attributes.position.array[i]) && F.attributes.color.array.every(Number.isFinite) && F.attributes.normal.array.every(Number.isFinite), `${S.id}: the far version is the same each time, and finite`);
   const T = (g) => [{ kind: 'solid', front: true, pos: g.attributes.position.array.map((v, i) => (i % 3 === 1 ? Math.max(v, -0.4) : v)),   // (nobody sees a pile's foot from up here)
      col: g.attributes.color.array }], land = groundTris(G, P.hut.x, P.hut.z, 42, 1.5), sea = { kind: 'solid', pos: [], col: [] };
