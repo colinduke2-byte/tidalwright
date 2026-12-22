@@ -614,6 +614,39 @@ function smokeCuring(K, f, seed) {
   return { boxes: bx, walk: [{ x0: cx - 1.2, x1: cx + 1.2, z0: -1.15, z1: 1.4, y: 0.05 }, { x0: cx - 0.75, x1: cx + 0.75, z0: 1.37, z1: 2.07, y: 0.03 }, { x0, x1: xm, z0: zb, z1: zf + 0.25, y: 0.02 }, { x0: -4.0, x1: 3.9, z0: -2.3, z1: 3.1, y: -0.045 }],
     spots: { racks: [cx + 0.1, 0, 2.05], fire: [cx - 1.94, 0, 1.55], door: [-0.2, 0, 2.9], bench: [bc - 0.3, 0, 0.1] }, top: f.y + top };
 }
+// Far shells of the two (also the shadow casters near by, so they stand just inside the real walls and leave the open sides open).
+function farBox(P, x0, x1, z0, z1, y0, y1, col, skip = '-y') { P.box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, { skip }); }
+/** Two roof planes and the gables under them; ridge along 'x' or 'z', ye at the eaves (x0..x1, z0..z1 to the overhang), yr at the ridge; wall: gable colour. */
+function farGable(P, x0, x1, z0, z1, ye, yr, ax, col, wall, inset = 0.4) {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, dk = mulc(col, 0.86), k = 1 - 0.03;
+  if (ax === 'x') { P.quad([x0, ye, z1], [x1, ye, z1], [x1, yr, cz], [x0, yr, cz], col); P.quad([x1, ye, z0], [x0, ye, z0], [x0, yr, cz], [x1, yr, cz], dk); if (wall) for (const x of [x0 + inset, x1 - inset]) P.tri([x, ye, z0], [x, ye, z1], [x, yr * k, cz], wall); }
+  else { P.quad([x1, ye, z1], [x1, ye, z0], [cx, yr, z0], [cx, yr, z1], col); P.quad([x0, ye, z0], [x0, ye, z1], [cx, yr, z1], [cx, yr, z0], dk); if (wall) for (const z of [z0 + inset, z1 - inset]) P.tri([x0, ye, z], [x1, ye, z], [cx, yr * k, z], wall); }
+}
+const farPane = (P, x0, x1, y0, y1, z, col) => P.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], col);
+function farWorkshop(P, l) {
+  if (l === 1) {
+    P.quad([-3.0, 2.0, 2.32], [3.0, 2.0, 2.32], [3.0, 3.3, 0.45], [-3.0, 3.3, 0.45], THATCH); P.quad([3.0, 1.73, -2.22], [-3.0, 1.73, -2.22], [-3.0, 3.3, 0.45], [3.0, 3.3, 0.45], mulc(THATCH, 0.86));
+    for (const x of [-2.5, 0, 2.5]) for (const z of [-1.6, 1.6]) P.box(x, z < 0 ? 0.85 : 1.05, z, 0.15, z < 0 ? 1.9 : 2.3, 0.15, DRIFT_D, { skip: '-y+y' }); farPane(P, -2.5, 2.5, 0.2, 1.3, -1.66, DRIFT); farBox(P, -1.8, 1.1, -1.3, -0.7, 0.68, 0.84, DRIFT, '-y');
+  } else if (l === 2) {
+    farBox(P, -2.62, 2.62, -1.92, 1.92, -0.3, 2.6, lin('#8a6a4a')); farGable(P, -3.05, 3.05, -2.4, 2.4, 2.29, 4.15, 'x', lin('#6f5b48'), lin('#8a6a4a'));
+    farPane(P, -0.7, 0.6, 0, 2.1, 1.96, lin('#33261c')); for (const s of [-1, 1]) farPane(P, s * 1.65 - 0.6, s * 1.65 + 0.6, 1.4, 2.0, 1.96, lin('#3f7476'));
+  } else {
+    const w = lin('#4b4540'), g = lin('#66786c'), b = lin('#94503a'), R = lin('#a4432f');
+    farBox(P, -1.6, 3.6, -2.3, 2.2, -0.3, 3.05, w, '-y+y'); farGable(P, -2.1, 4.1, -2.75, 2.65, 2.76, 5.0, 'z', g, w); farBox(P, 0.56, 1.44, -1.28, 1.18, 4.6, 5.42, w, '-y+y'); farGable(P, 0.34, 1.66, -1.45, 1.35, 5.28, 5.79, 'z', g, null);
+    farPane(P, -0.3, 2.3, 0, 2.5, 2.24, lin('#2a211a')); farPane(P, -1.55, -0.3, 0.1, 2.5, 2.24, R); farPane(P, 2.3, 3.55, 0.1, 2.5, 2.24, R);
+    P.quad([-4.95, 1.86, -2.75], [-4.95, 1.86, 1.35], [-1.7, 2.73, 1.35], [-1.7, 2.73, -2.75], mulc(g, 0.95)); farPane(P, -4.5, -1.7, -0.3, 2.0, -2.4, b); farBox(P, -4.52, -4.4, -2.3, 0.9, -0.3, 0.95, b); farBox(P, -3.12, -2.44, -2.02, -1.34, 0, 5.8, b);
+  }
+}
+function farSmokehouse(P, l) {
+  if (l === 1) {
+    for (const s of [-1, 1]) { P.quad([s * 2.62, 1.36, 2.2], [s * 2.62, 1.36, -2.2], [s * 0.3, 2.97, -2.2], [s * 0.3, 2.97, 2.2], mulc(THATCH, s > 0 ? 1 : 0.86)); P.quad([s * 0.62, 3.22, 1.95], [s * 0.62, 3.22, -1.95], [0, 3.62, -1.95], [0, 3.62, 1.95], mulc(THATCH, s > 0 ? 1 : 0.86)); farBox(P, s * 2.1 - 0.05, s * 2.1 + 0.05, -1.65, 1.65, -0.3, 1.5, DRIFT); farBox(P, s * 0.78 - 0.04, s * 0.78 + 0.04, -0.7, 0.5, 1.3, 2.3, lin('#8a4f28'), '-y+y'); }
+    return;
+  }
+  const cx = l === 2 ? 0.35 : -1.8, H = l === 2 ? 3.35 : 3.7, b = lin('#955240'), t = lin('#b4603f'), e = 1.78, yt = H + 1.12, ye = H - 0.27;
+  farBox(P, cx - 1.3, cx + 1.3, -1.24, 1.24, -0.3, H, b, '-y+y'); const C = [[-1, 1], [1, 1], [1, -1], [-1, -1]]; for (let k = 0; k < 4; k++) { const p = C[k], q = C[(k + 1) % 4]; P.quad([cx + p[0] * e, ye, p[1] * (e - 0.06)], [cx + q[0] * e, ye, q[1] * (e - 0.06)], [cx + q[0] * 0.44, yt, q[1] * 0.44], [cx + p[0] * 0.44, yt, p[1] * 0.44], mulc(t, k % 2 ? 0.88 : 1)); P.tri([cx + p[0] * 0.64, yt + 0.7, p[1] * 0.64], [cx + q[0] * 0.64, yt + 0.7, q[1] * 0.64], [cx, yt + 1.22, 0], mulc(t, k % 2 ? 0.88 : 1)); }
+  farBox(P, cx - 0.42, cx + 0.42, -0.42, 0.42, yt - 0.05, yt + 0.7, lin('#6f8574'), '-y+y'); farPane(P, cx - 0.6, cx + 0.6, 0, 2.2, 1.28, lin('#2a1c18')); farBox(P, cx - 2.45, cx - 1.3, -0.35, 0.8, -0.3, 1.25, b);
+  if (l === 3) { farGable(P, -0.4, 4.35, -1.9, 1.85, 2.02, 3.62, 'x', t, null); P.tri([3.95, 2.3, -1.4], [3.95, 2.3, 1.35], [3.95, 3.5, -0.03], LIME); farBox(P, 1.9, 3.98, -1.38, 1.33, -0.3, 2.35, mulc(LIME, 0.9), '-y+y'); farPane(P, -0.6, 1.9, -0.2, 2.35, -1.4, mulc(LIME, 0.8)); farPane(P, -0.38, -0.22, -0.1, 2.35, 1.35, WOOD_D); farPane(P, 2.5, 3.4, 0.1, 1.05, 1.37, lin('#5d7f6a')); }
+}
 // (end of the workshop and the smokehouse)
 function waterQuad(K, x0, x1, z0, z1, y, col = WATER) { K.P.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], col); }
 /** Stone pool: rim walls 0.35 thick round x0..x1, z0..z1 from deep below up to the rim height, a water surface at wy. */
@@ -932,6 +965,7 @@ export function farShell(K, plot, level) {
   if (sz.h > 0) P.box(sz.ox ?? 0, (sz.h - 1.2) / 2, sz.oz ?? 0, sz.w, sz.h + 1.2, sz.d, col, { skip: '-y' });
   if (sz.roof) { P.push(sz.ox ?? 0, 0, sz.oz ?? 0); Kit.roof(P, sz.w, sz.d, sz.h, { col: () => sz.roof, wallCol: col, coarse: true, vent: false, rh: sz.rh, hip: sz.hip }); P.pop(); }
   if (sz.deck) { const L = sz.deck; P.box(0, -0.05, L / 2 - 0.75, 2.2, 0.12, L + 1.5, WOOD_L); }
+  if (sz.more) sz.more(P);   // what a box and a roof cannot say (drawn in the plot's frame)
   P.at(0, 0, 0, 0);
 }
 const SHELL = {
@@ -939,11 +973,11 @@ const SHELL = {
 
   // smokehouse
 
-  smokehouse: (l) => (l === 1 ? { w: 3.6, d: 3.0, h: 1.9, roof: THATCH, rh: 0.9 } : { w: 4.0, d: 3.4, h: 2.75, col: lin('#9a5a44'), roof: ROOFC.pantile }),
+  smokehouse: (l) => ({ h: 0, more: (P) => farSmokehouse(P, l) }),
 
   // workshop
 
-  workshop: (l) => (l === 1 ? { w: 4.4, d: 3.2, h: 2.3, roof: THATCH, rh: 1.0 } : { w: l === 2 ? 5.4 : 7.0, d: 4.2, h: 2.75, col: lin('#7d6a52'), roof: ROOFC.tarred }),
+  workshop: (l) => ({ h: 0, more: (P) => farWorkshop(P, l) }),
 
   // boatshed
 
