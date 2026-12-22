@@ -223,7 +223,7 @@ class Population {
     // a turn). Small fish scull a little, big ones hardly.
     this.slip = clamp(0.42 - sp.length * 0.2, 0.12, 0.38);
     this.small = sp.family === 'bony' && sp.length < 0.75 && B.kind !== 'pod';                       // minds hunters
-    this.hunter = (sp.family === 'shark' || (sp.family === 'bony' && sp.length >= 0.8)) && sp.length < 5 && (B.kind === 'patrol' || B.kind === 'cruise' || B.kind === 'school') && B.count < 24;
+    this.hunter = (sp.family === 'shark' || (sp.family === 'bony' && sp.length >= 0.8)) && sp.length < 5 && (B.kind === 'patrol' || B.kind === 'cruise' || B.kind === 'school') && B.count < 24 && sp.id !== 'mola';
     this.skip = 0;
     this.awake = false; this.present = 0;   // asleep: no zone of this species near the focus and nobody in the water
     this.rests = restsAtNight(sp); this.rises = risesAtNight(sp); this.sl = 0; this.offTime = false;   // time of day (rarity.js)
@@ -747,7 +747,7 @@ class Population {
           this.gy[i] = this.floorNear(nx, nz, ny);
         }
         if (B.leap && this.arcT[i] >= 0) this.amp[i] = this.arcT[i] < 0.2 ? 1.5 : 0.12;   // a few hard beats, then a glide
-        if (this.hunter && this.scale[i] > 0) addHunter(nx, ny, nz, mx, mz, 2.2 + sp.length * 2.4);
+        if (this.hunter && (i - g.i0) % 5 === 0 && this.scale[i] > 0 && (nx - F.x) ** 2 + (nz - F.z) ** 2 < 4900) addHunter(nx, ny, nz, mx, mz, 2.2 + sp.length * 2.4);   // (one in five of a hunting school, near enough to be seen: the table holds 24, and two tuna schools filled it)
         const fx = nx - F.x, fz = nz - F.z, hx = nx - g.hx, hz = nz - g.hz;
         minD2 = Math.min(minD2, fx * fx + fz * fz); ext2 = Math.max(ext2, hx * hx + hz * hz);
       }

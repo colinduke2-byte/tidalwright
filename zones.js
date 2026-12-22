@@ -1276,7 +1276,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       const te = performance.now(), sy = stats.sys, ek = 0.05;
       sy.stream += ((tw - t0 - reefMs) - sy.stream) * ek; sy.reef += (reefMs - sy.reef) * ek; sy.wreck += ((tb - tw) - sy.wreck) * ek; sy.weed += ((te - tb) - sy.weed) * ek;
       // underwater extras
-      const dive = SHARED.diveMix.value, sunUp = sm(0.1, 0.45, SHARED.sunDir.value.y), night = SHARED.night.value;
+      const dive = SHARED.uw.value.x > 0.5 ? SHARED.diveMix.value : 0, sunUp = sm(0.1, 0.45, SHARED.sunDir.value.y), night = SHARED.night.value;
       const under = mode === 'dive' || mode === 'swim' ? 1 : 0;
       shafts.U.uInt.value = kelpHidden() ? 0 : 0.24 * W.kelp * sunUp * (1 - night) * sm(0.3, 0.9, dive);
       shafts.mesh.visible = shafts.U.uInt.value > 0.004;

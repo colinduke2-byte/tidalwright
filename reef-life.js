@@ -798,11 +798,11 @@ function createSchools(scene, A, world, rng, indo = false) {
             home = den > 0.04 + 0.86 * (ph / TAU) ? 1 : 0;
             if (IN[i]) {
               if (home) { inN++; if (fresh) writeHidden(arr, i * 16); continue; }
-              IN[i] = 0; P[k] = hX; P[k + 2] = hZ; P[k + 1] = fq(hX, hZ) - L * 0.5; V[k] = V[k + 2] = 0; V[k + 1] = 0.35;   // out of the hole, nose up
+              IN[i] = 0; P[k] = hX; P[k + 2] = hZ; P[k + 1] = Math.min(fq(hX, hZ), gy(hX, hZ)) - L * 0.5; V[k] = V[k + 2] = 0; V[k + 1] = 0.35;   // out of the hole, nose up
             } else if (home) {
               if (fresh) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
-              hX = P[k] + V[k] * 0.4; hZ = P[k + 2] + V[k + 2] * 0.4; hY = fl - 1; vmax = Math.max(vmax, 0.9);
-              if (P[k + 1] < fl - 0.1 - L * 0.55) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
+              hX = P[k] + V[k] * 0.4; hZ = P[k + 2] + V[k + 2] * 0.4; hY = Math.min(fl, P[k + 1]) - 1; vmax = Math.max(vmax, 0.9);
+              if (P[k + 1] < fl - 0.1 - L * 0.55 && P[k + 1] < gy(P[k], P[k + 2]) - L * 0.4) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
             }
           }
           if (!home && hY < fl) hY = fl;
