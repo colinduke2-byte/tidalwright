@@ -610,8 +610,8 @@ function makeCharacter(opts, steps) {
   g.part(hinge(chest, pelvis, 1.06, 0.075), 58);
   const TP = tucked
     ? [[1.038, 0.15, 0.11, 0.004], [1.056, 0.178, 0.132, 0.005], [1.085, 0.177, 0.131, 0.005], [1.15, 0.16, 0.119, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]]
-    : [[0.965, 0.19, 0.143, 0.004], [1.0, 0.183, 0.137, 0.004], [1.08, 0.168, 0.124, 0.005], [1.15, 0.163, 0.12, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]];
-  TP.push([1.275, 0.197, 0.133, 0.01], [1.31, 0.205, 0.132, 0.009], [1.35, 0.204, 0.123, 0.005], [1.385, 0.177, 0.104, 0], [1.415, 0.13, 0.09, -0.004], [1.442, 0.084, 0.076, -0.006]);   // a broader chest over a narrower waist (A1)
+    : [[0.965, 0.19, 0.143, 0.004], [1.0, 0.185, 0.139, 0.004], [1.08, 0.176, 0.132, 0.005], [1.15, 0.163, 0.12, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.186, 0.129, 0.009]];
+  TP.push([1.275, 0.197, 0.133, 0.01], [1.31, 0.205, 0.132, 0.009], [1.35, 0.207, 0.123, 0.005], [1.385, 0.184, 0.106, 0], [1.415, 0.132, 0.092, -0.004], [1.442, 0.084, 0.076, -0.006]);   // a broader chest over a narrower waist (A1)
   // the coats (A6): each its own cut. A short wool jacket ends just over the hips; the pilot's coat a little lower, with two
   // skirts at the back that swing; the oilskin and the smock are cut loose and long, flaring over the hips
   const coat = !!COATS[top], CUT = { jacket: [0.014, 0.93, 0.198, 0.152], coat: [0.018, 0.92, 0.204, 0.158], oilskin: [0.024, 0.865, 0.236, 0.184], smock: [0.022, 0.855, 0.232, 0.18] }[top];
@@ -680,6 +680,8 @@ function makeCharacter(opts, steps) {
       g.det(() => g.box(0.02, 0.02, 0.01, C.buckle, sx * 0.06, 0.99, -0.188));
       g.part(rigid(chest), 40);
     }
+  } else if (top === 'jersey') {      // a knitted jersey goes on over the head: a rolled neck, no buttons
+    g.loft([[1.404, 0.142, 0.099, -0.003], [1.42, 0.134, 0.101, -0.004], [1.438, 0.106, 0.09, -0.006], [1.45, 0.084, 0.078, -0.006]], 14, C.stripe, { capB: false, capT: false });
   } else {
     g.loft([[1.378, 0.172, 0.105, 0], [1.392, 0.166, 0.102, 0]], 12, C.trim, { capB: false, capT: false, e: 0.9 });        // the vest's top edge
     g.box(0.018, 0.3, 0.012, C.trim, 0, 1.225, 0.134, -0.03);                                    // the button placket (no zips in this century)
@@ -706,7 +708,7 @@ function makeCharacter(opts, steps) {
   g.part(hinge(chest, pelvis, 1.06, 0.075), 50);
   if (!suitBare) {
     g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
-    { const jw = CUT ? CUT[0] + 0.002 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false }); }
+    { const jw = CUT ? CUT[0] + 0.002 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false, f: (i, a) => [1 - 0.09 * Math.max(0, -Math.cos(a)) ** 6, 0] }); }      // (drawn in where it lies on the slope of the shoulder)
     g.det(() => { g.box(0.03, 0.052, 0.014, C.buckle, 0.05, 0, 0.147); g.box(0.016, 0.03, 0.016, C.strap, 0.05, 0, 0.149); });   // its buckle on the chest
   }
   g.at(null);
@@ -740,7 +742,7 @@ function makeCharacter(opts, steps) {
   for (const ar of [L, R]) {
     const s = ar.side, ax = s * DIM.shX;
     g.part(rigid(ar.sh));
-    const dome = [[1.3, 0.068, 0.073, 0, ax + s * 0.002], [1.37, 0.063, 0.068, 0, ax], [1.403, 0.046, 0.05, 0, ax - s * 0.004], [1.418, 0.02, 0.022, 0, ax - s * 0.006]];
+    const dome = [[1.29, 0.066, 0.072, 0, ax + s * 0.001], [1.345, 0.061, 0.067, 0, ax - s * 0.004], [1.378, 0.047, 0.053, 0, ax - s * 0.011], [1.395, 0.022, 0.026, 0, ax - s * 0.02]];   // (the seam lies on the slope of the shoulder: no ball standing up beside the neck)
     const rollF = (i, a) => (i <= 1 ? [1 + 0.03 * Math.sin(4 * a + s), 0] : [1, 0]);
     if (sleeve === 'none') {      // bare shoulder
       g.loft([[1.24, 0.05, 0.053, 0, ax], [1.3, 0.057, 0.061, 0, ax + s * 0.002], [1.365, 0.056, 0.06, 0, ax], [1.4, 0.04, 0.044, 0, ax - s * 0.004], [1.414, 0.018, 0.02, 0, ax - s * 0.006]], 10, C.skin, { capB: false });
@@ -848,7 +850,7 @@ function makeCharacter(opts, steps) {
     const my = HEAD.MY;
     g.part(rigid(mouth), 40);
     g.box(0.038, 0.0052, 0.006, C.mouth, 0, my, faceZ(0, my) + 0.0005);
-    for (const s of [1, -1]) g.box(0.013, 0.0046, 0.006, C.mouth, s * 0.0238, my + 0.001, faceZ(s * 0.0238, my) - 0.0002, 0, s * 0.42, s * 0.17);
+    for (const s of [1, -1]) g.box(0.013, 0.0046, 0.006, C.mouth, s * 0.0238, my + 0.0021, faceZ(s * 0.0238, my) - 0.0002, 0, s * 0.42, s * 0.3);
     g.det(() => {
       g.blob(0, my - 0.0092, faceZ(0, my - 0.0092) - 0.0025, 0.0165, 0.0058, 0.005, C.lip, -0.25, 0, 0, 8, 4);
       g.box(0.017, 0.0032, 0.004, C.skinShade, 0, my - 0.0195, faceZ(0, my - 0.0195) + 0.0002, -0.3);
@@ -869,9 +871,9 @@ function makeCharacter(opts, steps) {
       p = P3(0.0052 - s * 0.0015, 0.0066, 0.0048); g.blob(p[0], p[1], p[2], 0.0042, 0.0046, 0.0025, C.eyeLight, 0, yw, 0, 6, 4);
     });
     g.part(rigid(lids), 50);
-    p = P3(0, eh * 1.2, -0.003); g.blob(p[0], p[1], p[2], ew * 1.1, 0.0075, 0.0095, C.lid, 0, yw, s * -0.04, 8, 4);            // the upper lid
-    p = P3(s * 0.001, eh * 0.93, 0.0046); g.box(ew * 2.04, F.lashes ? 0.0058 : 0.0046, 0.005, C.lash, p[0], p[1], p[2], -0.15, yw, s * -0.05);   // the lash line
-    g.det(() => { if (F.lashes) { p = P3(s * (ew + 0.002), eh * 0.93 + 0.003, 0.003); g.box(0.011, 0.005, 0.005, C.lash, p[0], p[1], p[2], 0, yw, s * 0.5); } });
+    p = P3(0, eh * 1.3, -0.003); g.blob(p[0], p[1], p[2], ew * 1.1, 0.0075, 0.0095, C.lid, 0, yw, s * -0.04, 8, 4);            // the upper lid
+    p = P3(s * 0.001, eh * 1.02, 0.0042); g.box(ew * 2.04, F.lashes ? 0.0058 : 0.0046, 0.005, C.lash, p[0], p[1], p[2], -0.15, yw, s * -0.05);   // the lash line
+    g.det(() => { if (F.lashes) { p = P3(s * (ew + 0.002), eh * 1.02 + 0.003, 0.003); g.box(0.011, 0.005, 0.005, C.lash, p[0], p[1], p[2], 0, yw, s * 0.5); } });
     g.part(rigid(head), 50);
     g.det(() => { p = P3(0, -eh * 0.99, 0.001); g.box(ew * 1.3, 0.0026, 0.004, C.skinMid, p[0], p[1], p[2], 0.2, yw, 0); });     // the lower lid
   }
@@ -942,7 +944,11 @@ function makeCharacter(opts, steps) {
     g.setBase(OLD);
     g.blob(0.045, OC + 0.118, 0.105, 0.105, 0.04, 0.07, C.hair, -0.5, 0, -0.35, 8, 5);        // swept fringe
     g.blob(-0.075, OC + 0.105, 0.1, 0.06, 0.035, 0.06, C.hair, -0.5, 0, 0.5, 8, 5);
-    if (hatKind === 'none') g.loft([[OC + 0.065, 0.168, 0.175, -0.02], [OC + 0.1, 0.162, 0.169, -0.02]], 14, C.accent, { capB: false, capT: false });   // headband
+    if (hatKind === 'none') {      // a headband: it follows the head, higher at the brow than at the nape
+      g.setBase(null); const bu = [0.5, 0.64], at = (i, a) => bu[i] - 0.2 * (0.5 - 0.5 * Math.sin(a));
+      g.loft(bu.map((u) => headRing(u, 1.1)), 16, C.accent, { capB: false, capT: false, f: (i, a) => { const A = headRing(bu[i], 1.1), B = headRing(at(i, a), 1.1); return [(B[1] / A[1] + B[2] / A[2]) / 2, B[0] - A[0]]; } });
+      g.setBase(OLD);
+    }
     g.blob(0, OC + 0.075, -0.168, 0.036, 0.036, 0.03, C.accent);                               // hair tie
     g.part(rigid(pony1), 66);
     g.at(TRS(0, OC + 0.075, -0.172, 0.28));
