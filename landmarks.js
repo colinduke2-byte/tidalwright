@@ -416,12 +416,12 @@ function needle(L, env) {
     let birds = 0, plants = 0;
     for (let i = res.spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, q = res.spots[i]; res.spots[i] = res.spots[j]; res.spots[j] = q; }
     for (const [x, y, z, a, w] of res.spots) {
-      if (birds < 96 && rng() < 0.2 + 0.55 * sstep(5, 20, y)) { const o = w > 1.2 ? (rng() - 0.5) * 0.7 : 0; perchedBird(b, L.x + x + Math.sin(a) * o, y - 0.02, L.z + z + Math.cos(a) * o, a + (rng() - 0.5) * 2.2, 0.95 + rng() * 0.3); birds++; }
-      else if (plants < 16 && y < 19 && w > 0.6 && rng() < 0.4) { tuft(b, L.x + x * 0.96, y, L.z + z * 0.96, 0.9 + rng() * 0.7, rng, rng() < 0.6 ? '#7f9648' : '#98a05a'); plants++; }
+      if (birds < 90 && rng() < 0.2 + 0.55 * sstep(5, 20, y)) { const o = w > 1.2 ? (rng() - 0.5) * 0.7 : 0; perchedBird(b, L.x + x + Math.sin(a) * o, y - 0.02, L.z + z + Math.cos(a) * o, a + (rng() - 0.5) * 2.2, 0.95 + rng() * 0.3); birds++; }
+      else if (plants < 14 && y < 19 && w > 0.6 && rng() < 0.4) { tuft(b, L.x + x * 0.96, y, L.z + z * 0.96, 0.9 + rng() * 0.7, rng, rng() < 0.6 ? '#7f9648' : '#98a05a'); plants++; }
     }
     if (ctx.clock.over()) yield;
     // the talus: blocks off the beds above, biggest close in, on the sea floor all round
-    for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = 10.5 + rng() * rng() * 13, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, s = 3.4 - (r - 10) * 0.12 + rng() * 0.9; bedBlock(b, x, env.G(x, z) + s * 0.16, z, s, s * 0.55, s * 0.8, rng() * TAU, (rng() - 0.5) * 0.7, rng, k % 3 ? '#77766a' : '#8a8472', s > 2.6 ? '#8f8a78' : null);
+    for (let k = 0; k < 28; k++) { const a = rng() * TAU, r = 10.5 + rng() * rng() * 13, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, s = 3.4 - (r - 10) * 0.12 + rng() * 0.9; bedBlock(b, x, env.G(x, z) + s * 0.16, z, s, s * 0.55, s * 0.8, rng() * TAU, (rng() - 0.5) * 0.7, rng, k % 3 ? '#77766a' : '#8a8472', s > 2.6 ? '#8f8a78' : null);
       if (rng() < 0.3) P.coral(b, x + 1.6, env.G(x + 1.6, z) - 0.1, z, 0.8, rng); }
     if (ctx.clock.over()) yield;
     group.add(b.mesh());
@@ -454,8 +454,8 @@ function lighthouse(L, env) {
     const q = local(x, y, z), Ro = Rout(q.s);
     let d = Math.max(q.rr - Ro, Ro - WALL - q.rr, -q.s, q.s - H);
     d += 0.12 * noise3(x * 0.8, y * 0.8, z * 0.8) * sstep(4, 0, Math.abs(q.s - 12));
-    // the landing: half a floor just above the water inside
-    const land = Math.max(q.rr - (Ro - 0.6), Math.abs(q.s - sLand) - 0.22, -(q.rx * side.x + q.rz * side.z) - 0.6);
+    // the landing: half a floor just above the water inside (0.74 m thick, so that the 0.42 m grid never misses it and leaves a hole)
+    const land = Math.max(q.rr - (Ro - 0.6), Math.abs(q.s - sLand + 0.15) - 0.37, -(q.rx * side.x + q.rz * side.z) - 0.6);
     d = Math.min(d, land);
     let cut = sdCapsule(x, y, z, door.x - dd.x * 1.5, door.y, door.z - dd.z * 1.5, door.x + dd.x * 5, door.y, door.z + dd.z * 5, 1.05);
     cut = Math.min(cut, sdBox(x, y, z, door.x + dd.x * 3, door.y - 0.9, door.z + dd.z * 3, 0.95, 0.9, 2.2, doorDir));
@@ -480,7 +480,7 @@ function lighthouse(L, env) {
     if (y < 0.85) { setMix(out, '#8b8878', '#6d6b5e', nf + 0.5); return; }
     const band = s > 15.2 && s < 18.6;
     setMix(out, band ? '#ab4a3c' : '#ece7da', band ? '#93453a' : '#d3cbb9', n + 0.5);
-    if (nf + 0.35 * sstep(9, 1, y) - 0.12 * sstep(12, 20, s) > 0.42) setMix(out, '#a59a86', '#857b69', noise3(x * 1.7, y * 3.2, z * 1.7) + 0.5);   // the render has fallen: bare stone, in courses
+    if (nf + 0.35 * sstep(9, 1, y) - 0.12 * sstep(12, 20, s) > 0.5) setMix(out, '#a59a86', '#857b69', noise3(x * 1.7, y * 3.2, z * 1.7) + 0.5);   // the render has fallen: bare stone, in courses
     const green = sstep(5.5, 1, y) * sstep(0.35, -0.7, Math.sin(a + 0.6)); if (green > 0.05) { _c1.copy(P.C('#7d8a5c')); const g = green * (0.55 + 0.4 * n); for (let i = 0; i < 3; i++) out[i] = mix(out[i], i ? (i > 1 ? _c1.b : _c1.g) : _c1.r, g); }
     let rust = st > 0.12 ? sstep(H - 1.5 - 9 * (st + 0.2), H, s) * 0.75 : 0;
     for (const [ws, wa] of wins) { const da = Math.abs(((a - wa + tb + 9 * Math.PI) % TAU) - Math.PI); if (da < 0.13 && s < ws - 0.6) rust = Math.max(rust, 0.65 * sstep(ws - 4.5, ws - 0.6, s)); }
@@ -536,8 +536,8 @@ function lighthouse(L, env) {
     // stairs that broke off inside, above the landing
     for (let k = 0; k < 7; k++) { const s = sLand + 1.2 + k * 0.9, a = k * 0.9, p = AP(s), r = Rout(s) - 1.3; b.add(BLOCKS[0], p.x + Math.sin(a) * r, p.y, p.z + Math.cos(a) * r, { ry: a, sx: 1.25, sy: 0.26, sz: 0.8, color: '#8d897e', jitter: 0.12 }); }
     // the sea has scoured the bank round the foot: heavy footing stones close in, then the fallen masonry, some with the red paint on it, and coral
-    for (let k = 0; k < 14; k++) { const a = (k + rng() * 0.6) / 14 * TAU, r = 4.5 + rng() * 1.3; if (Math.cos(a - doorDir) > 0.86) continue; const x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, sz = 1.2 + rng() * 0.7; bedBlock(b, x, env.G(x, z) + 0.25, z, sz, 0.9 + rng() * 0.4, sz * 0.85, a, (rng() - 0.5) * 0.5, rng, k % 3 ? '#7c8270' : '#8f907e'); }
-    for (let k = 0; k < 24; k++) { const a = rng() * TAU, r = 6 + rng() * 13, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, gy = env.G(x, z), big = rng() < 0.25;
+    for (let k = 0; k < 12; k++) { const a = (k + rng() * 0.6) / 12 * TAU, r = 4.5 + rng() * 1.3; if (Math.cos(a - doorDir) > 0.86) continue; const x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, sz = 1.2 + rng() * 0.7; bedBlock(b, x, env.G(x, z) + 0.25, z, sz, 0.9 + rng() * 0.4, sz * 0.85, a, (rng() - 0.5) * 0.5, rng, k % 3 ? '#7c8270' : '#8f907e'); }
+    for (let k = 0; k < 20; k++) { const a = rng() * TAU, r = 6 + rng() * 13, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, gy = env.G(x, z), big = rng() < 0.25;
       b.add(BLOCKS[(rng() * 2) | 0], x, gy + (big ? 0.3 : 0.16), z, { ry: rng() * 3, rx: (rng() - 0.5) * 0.7, sx: (big ? 1.7 : 0.85) + rng() * 0.6, sy: (big ? 0.9 : 0.45) + rng() * 0.3, sz: (big ? 1.2 : 0.55) + rng() * 0.4, color: rng() < 0.25 ? '#a35a4a' : rng() < 0.5 ? '#c2bcab' : '#9c9c88', jitter: 0.12 });
       if (rng() < 0.4) P.coral(b, x + 0.6, gy, z, 0.6, rng); }
     { const x = L.x - 7, z = L.z + 9; P.anchor(b, x, env.G(x, z), z, 1.3, 0.9); }
@@ -566,16 +566,27 @@ function lighthouse(L, env) {
 function bellBuoy(L, env) {
   const gy = env.G(L.x, L.z), pos = { x: L.x, y: 0, z: L.z }, sink = { x: L.x + 4, z: L.z - 3 };
   const def = { L, R: 8, yMin: gy - 1, yMax: 6, solid: null };
-  function buoyBatch(b, far) {
-    b.add(P.cylG(), 0, -0.35, 0, { sx: 2.3, sy: 1.5, sz: 2.3, color: '#a8392c', jitter: 0.1 });
-    b.add(P.cylG(), 0, 0.42, 0, { sx: 2.5, sy: 0.14, sz: 2.5, color: '#3c3a38' });
-    if (far) { b.add(P.coneG(), 0, 1.9, 0, { sx: 1.6, sy: 3, sz: 1.6, color: '#8c3328' }); return; }
-    b.add(P.cylG(), 0, -1.25, 0, { sx: 1.5, sy: 0.4, sz: 1.5, color: '#5a4a40' });
-    for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.785; rod(b, Math.sin(a) * 0.9, 0.5, Math.cos(a) * 0.9, Math.sin(a) * 0.25, 3.4, Math.cos(a) * 0.25, 0.06, k % 2 ? '#8c3328' : '#6e2a22'); }
-    for (const y of [1.3, 2.4]) for (let k = 0; k < 4; k++) { const a0 = k * TAU / 4 + 0.785, a1 = a0 + TAU / 4, r = mix(0.9, 0.25, (y - 0.5) / 2.9); rod(b, Math.sin(a0) * r, y, Math.cos(a0) * r, Math.sin(a1) * r, y, Math.cos(a1) * r, 0.045, '#6e2a22'); }
-    b.add(P.boxG(), 0, 3.7, 0, { sx: 0.7, sy: 0.6, sz: 0.7, color: '#a8392c' });                       // topmark
-    b.add(P.cylG(), 0, 3.42, 0, { sx: 0.6, sy: 0.08, sz: 0.6, color: '#3c3a38' });
-    for (let k = 0; k < 10; k++) b.add(ICO, Math.sin(k) * 1.1, -0.8 - (k % 3) * 0.2, Math.cos(k) * 1.1, { sx: 0.25, sy: 0.15, sz: 0.25, color: '#2c3a40' });   // mussels at the waterline
+  const DRUM = new THREE.CylinderGeometry(0.5, 0.5, 1, 14), ROD4 = new THREE.CylinderGeometry(0.5, 0.5, 1, 4, 1, true);
+  const leg = (k, y) => { const a = k * TAU / 4 + 0.785, r = mix(0.92, 0.3, (y - 0.5) / 2.9); return [Math.sin(a) * r, y, Math.cos(a) * r]; };
+  function buoyBatch(b, far) {   // near and far share the drum, the deck, the four legs and the topmark, so the shape does not change at the swap
+    const drum = far ? P.cylG() : DRUM, bar = (p, q, r, c) => rod(b, ...p, ...q, r, c, ROD4, 0.12), red = '#a8392c', dark = '#6e2a22', rust = '#8a5030';
+    const cross = (w) => { for (const r of [Math.PI / 4, -Math.PI / 4]) for (const ry of [0.785, 2.356]) b.add(P.boxG(), 0, 3.88, 0, { ry, rz: r, order: 'YXZ', sx: 0.84, sy: w, sz: w * 0.5, color: ry > 1 ? '#8c3328' : red, jitter: 0.12 }); };   // the topmark: a cross of plates
+    b.add(drum, 0, -0.62, 0, { sx: 2.3, sy: 0.96, sz: 2.3, color: '#3f4636', jitter: 0.25 });               // weed and slime below the waterline
+    b.add(drum, 0, -0.04, 0, { sx: 2.3, sy: 0.22, sz: 2.3, color: '#6d4a34', jitter: 0.25 });               // the rusted wet band
+    b.add(drum, 0, 0.23, 0, { sx: 2.3, sy: 0.34, sz: 2.3, color: red, jitter: 0.16 });
+    b.add(drum, 0, 0.42, 0, { sx: 2.5, sy: 0.14, sz: 2.5, color: '#4a3c34', jitter: 0.15 });
+    for (let k = 0; k < 4; k++) bar(leg(k, 0.5), leg(k, 3.4), far ? 0.08 : 0.065, k % 2 ? '#8c3328' : dark);
+    if (far) { b.add(P.coneG(), 0, 2.55, 0, { sx: 0.75, sy: 0.9, sz: 0.75, color: '#7d6a3a' }); for (let k = 0; k < 4; k++) bar(leg(k, 1.7), leg(k + 1, 1.7), 0.06, dark); cross(0.12); return; }
+    b.add(drum, 0, -1.25, 0, { sx: 1.5, sy: 0.4, sz: 1.5, color: '#4a4438', jitter: 0.2 });
+    for (const y of [1.35, 2.35]) for (let k = 0; k < 4; k++) bar(leg(k, y), leg(k + 1, y), 0.045, dark);
+    for (let k = 0; k < 4; k++) { bar(leg(k, 0.52), leg(k + 1, 1.35), 0.03, k % 2 ? rust : dark); bar(leg(k + 1, 0.52), leg(k, 1.35), 0.03, dark); }   // cross bracing under the bell
+    b.add(DRUM, 0, 3.42, 0, { sx: 0.78, sy: 0.08, sz: 0.78, color: '#4a3c34' });
+    b.add(P.boxG(), 0, 3.52, 0, { sx: 0.2, sy: 0.18, sz: 0.2, color: '#3c3a38' }); cross(0.1);
+    for (let k = 0; k < 2; k++) { const a = k * Math.PI + 0.3, x = Math.sin(a) * 1.02, z = Math.cos(a) * 1.02; b.add(P.boxG(), x, 0.56, z, { ry: a, sx: 0.34, sy: 0.2, sz: 0.1, color: '#5a4438' }); b.add(P.boxG(), x, 0.68, z, { ry: a, sx: 0.44, sy: 0.07, sz: 0.1, color: rust }); }   // lifting eyes
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + 0.2, h = 0.14 + (k * 7 % 5) * 0.05; b.add(P.boxG(), Math.sin(a) * 1.135, 0.33 - h / 2, Math.cos(a) * 1.135, { ry: a, sx: 0.1 + (k % 3) * 0.06, sy: h, sz: 0.05, color: rust, jitter: 0.2 }); }   // rust weeping from the deck bolts
+    for (let k = 0; k < 16; k++) { const a = k * 2.4; b.add(OCT, Math.sin(a) * 1.13, -0.16 - (k % 5) * 0.16, Math.cos(a) * 1.13, { ry: a, sx: 0.3, sy: 0.16 + (k % 3) * 0.05, sz: 0.16, color: k % 4 ? '#2c3a40' : '#c9c2ae' }); }   // mussels and barnacles
+    for (let k = 0; k < 14; k++) { const a = k * 1.93; b.add(CONE3, Math.sin(a) * 1.02, -1.2 - (k % 4) * 0.1, Math.cos(a) * 1.02, { ry: a, rx: Math.PI + 0.12, order: 'YXZ', sx: 0.22, sy: 0.7 + (k % 3) * 0.35, sz: 0.08, color: k % 2 ? '#59662f' : '#70702f', jitter: 0.15 }); }   // weed streaming off the bilge
+    perchedBird(b, 0.72, 0.49, -0.62, 2.2, 0.8, '#8a8c90');
   }
   def.build = function* (ctx) {
     const group = new THREE.Group();
@@ -587,7 +598,7 @@ function bellBuoy(L, env) {
     const bell = new THREE.Group(); bell.position.set(0, 2.95, 0); bell.add(bb.mesh()); buoy.add(bell);
     // the bridle under the buoy, then the long chain down to the sinker
     const s = new P.Batch(), sg = env.G(sink.x, sink.z);
-    s.add(P.boxG(), sink.x, sg + 0.45, sink.z, { ry: 0.3, sx: 2.1, sy: 1.1, sz: 2.1, color: '#8d8a80', jitter: 0.12 });
+    s.add(BLOCKS[0], sink.x, sg + 0.4, sink.z, { ry: 0.3, rx: 0.06, sx: 2.4, sy: 1.25, sz: 2.4, color: '#85846f', jitter: 0.16 }); for (let k = 0; k < 7; k++) P.rocks(s, sink.x + Math.sin(k * 0.9) * 1.7, sg - 0.15, sink.z + Math.cos(k * 0.9) * 1.7, 0.9, () => ((k * 0.37 + 0.2) % 1), '#6f7060');   // the sinker, sunk a little into the bank with stones washed against it
     for (let k = 0; k < 18; k++) s.add(ICO, sink.x + Math.sin(k * 2.3) * 1.0, sg + 0.95 + (k % 3) * 0.1, sink.z + Math.cos(k * 2.3) * 1.0, { sx: 0.3, sy: 0.18, sz: 0.3, color: k % 4 ? '#2c3a40' : '#b56a4a' });
     const mid = { x: mix(sink.x, L.x, 0.55) + 2, y: mix(sg + 1.1, -3, 0.45), z: mix(sink.z, L.z, 0.55) };
     P.chain(s, sink.x, sg + 1.1, sink.z, mid.x, mid.y, mid.z, 0.34); P.chain(s, mid.x, mid.y, mid.z, L.x + 0.6, -3.2, L.z - 0.4, 0.34);
@@ -634,15 +645,24 @@ function raft(L, env) {
   def.pose = () => raftPose(L, env.gameTime(), pose);
   def.build = function* (ctx) {
     const b = new P.Batch(), rng = mulberry(404);
-    for (let k = 0; k < 9; k++) { const z = (k - 4) * 0.48 + (rng() - 0.5) * 0.15, len = 4 + rng() * 2.8, r = 0.18 + rng() * 0.14, a = (rng() - 0.5) * 0.4, ox = (rng() - 0.5) * 1.2;
-      rod(b, ox - Math.cos(a) * len / 2, 0.02, z + Math.sin(a) * len / 2, ox + Math.cos(a) * len / 2, 0.06, z - Math.sin(a) * len / 2, r, k % 3 ? '#8a7356' : '#a08a6a'); }
-    rod(b, -1.6, 0.35, -2.2, -0.8, 0.4, 2.1, 0.22, '#7a6248'); rod(b, 1.4, 0.33, -2, 1.9, 0.3, 2.2, 0.2, '#8f7a5c');           // cross logs
-    rod(b, 0.5, 0.3, 0.2, 0.9, 2.6, -0.4, 0.09, '#6e5a44');                                                                   // a broken spar
-    for (let k = 0; k < 14; k++) b.add(ICO, (rng() - 0.5) * 4, 0.22, (rng() - 0.5) * 3, { ry: rng() * 3, sx: 0.9 + rng() * 0.8, sy: 0.14, sz: 0.6 + rng() * 0.6, color: k % 3 ? '#3e7f86' : '#d08a3a', jitter: 0.12 });   // old net
+    const LOG = new THREE.CylinderGeometry(0.42, 0.5, 1, 9, 2, true), END = new THREE.CylinderGeometry(0.5, 0.42, 1, 7), stub = (x, y, z, dx, dy, dz, r, c) => rod(b, x, y, z, x + dx, y + dy, z + dz, r, c, CONE5, 0.1);
+    // drift logs: tapered, bleached on the sunny side, dark and slimy at the water, pale broken ends, a stub of a branch here and there
+    const log = (ax2, ay, az, bx, by, bz, r, c) => { rod(b, ax2, ay, az, bx, by, bz, r, c, LOG, 0.16); const l = Math.hypot(bx - ax2, by - ay, bz - az), u = [(bx - ax2) / l, (by - ay) / l, (bz - az) / l];
+      rod(b, bx - u[0] * 0.05, by - u[1] * 0.05, bz - u[2] * 0.05, bx + u[0] * 0.02, by + u[1] * 0.02, bz + u[2] * 0.02, r * 0.84, '#c2ab84', END); rod(b, ax2 + u[0] * 0.05, ay + u[1] * 0.05, az + u[2] * 0.05, ax2 - u[0] * 0.02, ay - u[1] * 0.02, az - u[2] * 0.02, r, '#b79c74', END); return u; };
+    for (let k = 0; k < 9; k++) { const z = (k - 4) * 0.48 + (rng() - 0.5) * 0.15, len = 4 + rng() * 2.8, r = 0.19 + rng() * 0.13, a = (rng() - 0.5) * 0.4, ox = (rng() - 0.5) * 1.2, ca = Math.cos(a), sa = Math.sin(a), y = 0.16 - r * 0.45;
+      log(ox - ca * len / 2, y, z + sa * len / 2, ox + ca * len / 2, y + 0.05, z - sa * len / 2, r, ['#7b664c', '#988364', '#a8977a', '#6e5b45'][k % 4]);
+      if (k === 0) for (let i = 0; i < 6; i++) { const t = i / 6 * TAU; rod(b, ox - ca * len / 2 + 0.1, y, z + sa * len / 2, ox - ca * len / 2 - 0.3, y + Math.sin(t) * 0.5 + 0.08, z + sa * len / 2 + Math.cos(t) * 0.5, 0.1, '#6a5743', CONE5); }   // one tree still has its root plate
+      if (k % 2) stub(ox + ca * len * 0.3, y + r * 0.6, z - sa * len * 0.3, 0.12, 0.3, (rng() - 0.5) * 0.4, 0.07, '#7a664e'); }
+    log(-1.6, 0.42, -2.2, -0.8, 0.46, 2.1, 0.2, '#6f5a43'); log(1.4, 0.4, -2, 1.9, 0.38, 2.2, 0.18, '#8f7a5c');               // cross logs
+    for (const [x0, x1] of [[-1.6, -0.8], [1.4, 1.9]]) for (let k = 0; k < 6; k++) { const t = (k + 0.6) / 6.4, x = mix(x0, x1, t), z = mix(-2.1, 2.1, t); b.add(P.boxG(), x, 0.38, z, { ry: 0.12 - (k & 1) * 0.3, rz: 0.785, sx: 0.4, sy: 0.4, sz: 0.09, color: k % 3 ? '#b7a478' : '#4f8a86', jitter: 0.15 }); }   // lashings of old rope
+    log(0.5, 0.3, 0.2, 0.9, 2.6, -0.4, 0.09, '#6e5a44'); rod(b, 0.62, 1.55, 0.02, 1.7, 0.42, -1.2, 0.018, '#b7a478', CONE3);   // a broken spar with a tail of its rigging
+    for (let k = 0; k < 14; k++) b.add(ICO, (rng() - 0.5) * 4, 0.24, (rng() - 0.5) * 3, { ry: rng() * 3, sx: 0.9 + rng() * 0.8, sy: 0.14, sz: 0.6 + rng() * 0.6, color: k % 4 ? (k % 2 ? '#3b6f73' : '#4f8580') : '#b98446', jitter: 0.2 });   // old net in heaps
+    for (let k = 0; k < 7; k++) { const x = -1.9 + k * 0.62; rod(b, x, 0.34, 1.7, x + 0.35, -0.75 - (k % 3) * 0.2, 2.35, 0.02, '#4f8580', CONE3); rod(b, x + 0.62, 0.34, 1.7, x + 0.1, -0.7, 2.35, 0.02, '#3b6f73', CONE3); }   // and hanging over the side
+    for (const [x, z] of [[-1.7, 2.1], [0.2, 2.2], [1.6, 2.0]]) b.add(OCT, x, 0.12, z, { sx: 0.24, sy: 0.24, sz: 0.24, color: '#c98a4a' });   // cork floats
     b.add(P.boxG(), -1.3, 0.45, 0.6, { ry: 0.4, rz: 0.1, sx: 0.7, sy: 0.45, sz: 0.5, color: '#9c8462' });                     // fish crate
     b.add(P.sphG(), 1.6, 0.38, -0.8, { sx: 0.32, sy: 0.3, sz: 0.3, color: '#6b4a2e' });                                       // a sprouting coconut
     for (let k = 0; k < 4; k++) b.add(CONE5, 1.6 + Math.sin(k * 1.6) * 0.25, 0.75, -0.8 + Math.cos(k * 1.6) * 0.25, { rx: Math.sin(k * 1.6) * 0.7, rz: -Math.cos(k * 1.6) * 0.7, sx: 0.12, sy: 0.8, sz: 0.05, color: '#6f9a4a' });
-    for (let k = 0; k < 22; k++) b.add(CONE5, (rng() - 0.5) * 5, -0.6 - rng() * 0.6, (rng() - 0.5) * 3.6, { rx: Math.PI + (rng() - 0.5) * 0.4, sx: 0.12, sy: 0.9 + rng() * 1.2, sz: 0.05, color: k % 2 ? '#8a7a2e' : '#a8913a' });   // weed hanging under it
+    for (let k = 0; k < 20; k++) b.add(CONE3, (rng() - 0.5) * 3.8, -0.45 - rng() * 0.6, (rng() - 0.5) * 3.4, { rx: Math.PI + (rng() - 0.5) * 0.4, sx: 0.16, sy: 0.9 + rng() * 1.2, sz: 0.05, color: k % 2 ? '#8a7a2e' : '#a8913a' });   // weed hanging under it
     for (let k = 0; k < 16; k++) b.add(ICO, (rng() - 0.5) * 4.2, -0.2, (rng() - 0.5) * 3, { sx: 0.12, sy: 0.25, sz: 0.12, color: '#d8d2c2' });   // goose barnacles
     const perch = [[-2, 0.35, -1.6], [-0.6, 0.42, 1.8], [0.9, 2.6, -0.4], [2.2, 0.36, 1.2], [-2.6, 0.3, 0.5]];
     for (const [x, y, z] of perch) perchedBird(b, x, y, z, rng() * TAU, 0.75, '#8a8c90');
@@ -695,10 +715,23 @@ function breaker(L, env) {
     const sw = yield* swashMesh(lines, (x, z) => env.G(x, z), { pace, maxReach: 3.6 }); if (sw) group.add(sw);
     const foam = foamRibbon(lines, 2.2, 0.12, 0.55); if (foam) group.add(foam);
     const b = new P.Batch(), rng = mulberry(505), caps = [];
-    // rubble and dead coral on the crest, live coral down the flanks
-    for (let k = 0; k < 60; k++) { const p = W((rng() - 0.5) * 140, (rng() - 0.5) * 16), g = env.G(p.x, p.z); if (g < -0.6) continue; P.rocks(b, p.x, g - 0.15, p.z, 0.8 + rng() * 1.2, rng, rng() < 0.5 ? '#d8d2c0' : '#8c877a'); }
+    // the crest: heads of old reef rock, undercut at the tide and dark where they stay wet, broken plates between them; live coral down the flanks
+    const head = (x, g, z, r) => { const top = Math.max(0.35, g) + r * 0.42, ry = rng() * 6, k = 0.7 + rng() * 0.4, c = rng() < 0.5 ? '#a0967f' : '#8a826f', a = rng() * TAU;
+      b.add(ICO, x, g + 0.05, z, { ry, sx: r * 1.3, sy: Math.max(0.6, (top - g) * 1.7), sz: r * 1.3 * k, color: '#47463a', jitter: 0.2 });                     // the wet foot, eaten back
+      b.add(ICO, x, top, z, { ry, rx: (rng() - 0.5) * 0.3, order: 'YXZ', sx: r * 2, sy: r * 0.72, sz: r * 2 * k, color: c, jitter: 0.2 });                     // the overhanging cap
+      b.add(ICO, x + Math.sin(a) * r * 0.55, top + r * 0.06, z + Math.cos(a) * r * 0.5, { ry: ry + 1, sx: r * 1.2, sy: r * 0.7, sz: r * 1.05, color: '#beb59f', jitter: 0.16 }); };
+    for (let k = 0; k < 90; k++) { const p = W((rng() - 0.5) * 146, (rng() - 0.5) * 15), g = env.G(p.x, p.z); if (g < -0.7) continue;
+      if (k % 3 === 0) head(p.x, g, p.z, 0.5 + rng() * 0.5); else for (let i = 0; i < 3; i++) b.add(BLOCKS[0], p.x + (rng() - 0.5) * 2.4, g + 0.08, p.z + (rng() - 0.5) * 2.4, { ry: rng() * 6, rx: (rng() - 0.5) * 0.4, sx: 0.5 + rng() * 0.8, sy: 0.16 + rng() * 0.2, sz: 0.4 + rng() * 0.6, color: ['#e0d9c6', '#c9bfa8', '#a69d88'][i], jitter: 0.1 }); }
     if (ctx.clock.over()) yield;
-    for (let k = 0; k < 170; k++) { const p = W((rng() - 0.5) * 170, (rng() - 0.5) * 90), g = env.G(p.x, p.z); if (g > -1.3 || g < -16) continue; P.coral(b, p.x, g - 0.1, p.z, 0.6 + rng() * 0.9, rng); if ((k & 15) === 15 && ctx.clock.over()) yield; }
+    // table corals and stubby branches where the surf breaks, boulder corals lower down (drawn from simpler shapes: there are a lot of them)
+    const DOME = new THREE.SphereGeometry(0.5, 8, 4, 0, TAU, 0, 1.9), RC = ['#c9707a', '#d99a58', '#8f72b4', '#6aa48e', '#d8c878', '#b98a5e'];
+    for (let k = 0; k < 170; k++) {
+      const p = W((rng() - 0.5) * 170, (rng() - 0.5) * 90), g = env.G(p.x, p.z), sz = 0.7 + rng() * 1.0, c = RC[(rng() * 6) | 0]; if (g > -1.3 || g < -16) continue;
+      if (g > -6 && rng() < 0.45) { b.add(CONE5, p.x, g + 0.2 * sz, p.z, { rx: Math.PI, sx: 0.5 * sz, sy: 0.6 * sz, sz: 0.5 * sz, color: '#6d6a55' }); b.add(P.coneG(), p.x, g + 0.52 * sz, p.z, { rx: Math.PI + (rng() - 0.5) * 0.25, ry: rng() * 6, sx: 1.7 * sz, sy: 0.3 * sz, sz: 1.5 * sz, color: c, jitter: 0.16 }); }
+      else if (rng() < 0.5) for (let i = 0; i < 6; i++) { const a = i * 1.05 + rng() * 0.6; b.add(CONE3, p.x + Math.sin(a) * 0.25 * sz, g + 0.35 * sz, p.z + Math.cos(a) * 0.25 * sz, { rx: Math.cos(a) * 0.5, rz: -Math.sin(a) * 0.5, sx: 0.3 * sz, sy: 0.75 * sz, sz: 0.3 * sz, color: c, jitter: 0.12 }); }
+      else { b.add(DOME, p.x, g + 0.1 * sz, p.z, { ry: rng() * 6, sx: 1.3 * sz, sy: 0.95 * sz, sz: 1.15 * sz, color: c, jitter: 0.22 }); }
+      if ((k & 15) === 15 && ctx.clock.over()) yield;
+    }
     // the guns: six cannons and a pile of ballast stones on the lee slope
     const gun = (u, v, a) => {
       const p = W(u, v), g = env.G(p.x, p.z), fx = Math.sin(a), fz = Math.cos(a);
@@ -739,8 +772,9 @@ function steam(L, env) {
     for (const v of vents) {
       const g = env.G(v.x, v.z);
       for (let k = 0; k < 22; k++) { const a = rng() * TAU, r = 3 + rng() * 6, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r, gg = env.G(x, z);
-        b.add(ICO, x, gg + 0.1, z, { ry: rng() * 3, sx: 0.8 + rng() * 1.4, sy: 0.3 + rng() * 0.4, sz: 0.8 + rng() * 1.2, color: ['#d9c24a', '#c46a2c', '#e9e4d6', '#8a5a2c', '#e0d48a'][(rng() * 5) | 0], jitter: 0.15 }); }
+        b.add(ICO, x, gg + 0.1, z, { ry: rng() * 3, sx: 0.8 + rng() * 1.4, sy: 0.3 + rng() * 0.4, sz: 0.8 + rng() * 1.2, color: ['#e9e4d6', '#e0d08a', '#cfa648', '#b06a34', '#6e4a34', '#4d443c'][clamp(Math.floor((r - 3) + rng() * 1.4 - 0.2), 0, 5)], jitter: 0.12 }); }   // sinter, coloured in rings by the heat: white at the vent, yellow, orange, then plain dark rock
       for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, x = v.x + Math.sin(a) * 2.4, z = v.z + Math.cos(a) * 2.4; P.rocks(b, x, env.G(x, z) - 0.2, z, 1.4, rng, '#5a4e44'); }
+      for (let k = 0; k < 4; k++) { const a = k * 1.7 + v.x, r = 0.7 + k * 0.45, h = 1.7 - k * 0.3, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r; b.add(CONE5, x, env.G(x, z) + h * 0.42, z, { ry: a, rx: 0.08, sx: 1.0, sy: h, sz: 0.9, color: k % 2 ? '#d8cfae' : '#c2a868', jitter: 0.2 }); b.add(OCT, x + 0.05, env.G(x, z) + h * 0.86, z, { sx: 0.34, sy: 0.24, sz: 0.34, color: '#4a3a30' }); }   // small spires over the vent
       b.add(P.cylG(), v.x, g + 0.05, v.z, { sx: 5.5, sy: 0.08, sz: 5.5, color: '#f0ead2', jitter: 0.2 });   // white bacterial mat
       if (ctx.clock.over()) yield;
     }
@@ -784,7 +818,7 @@ function whirlpool(L, env) {
   def.build = function* (ctx) {
     const b = new P.Batch(), rng = mulberry(707), gb = env.G(L.x, L.z);
     for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = rng() * 7, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z);
-      if (k % 3 === 0) rod(b, x - 1, g + 0.15, z, x + 1.2, g + 0.2, z + 0.4, 0.12, '#6a5642');
+      if (k % 3 === 0) { const t = a * 3.7 + k, l = 0.9 + rng() * 0.7, dx = Math.sin(t) * l, dz = Math.cos(t) * l, c = ['#6a5642', '#7d6c55', '#53483a'][(k / 3) % 3]; rod(b, x - dx, env.G(x - dx, z - dz) + 0.12, z - dz, x + dx, env.G(x + dx, z + dz) + 0.1, z + dz, 0.09 + rng() * 0.08, c); if (k % 2) rod(b, x, g + 0.15, z, x + dz * 0.5, g + 0.75, z - dx * 0.5, 0.06, c, CONE5); }   // drowned timber, lying as it fell
       else if (k % 3 === 1) P.bottle(b, x, g, z, rng() * 6);
       else P.rocks(b, x, g - 0.1, z, 0.8, rng, '#6f6c66'); }
     P.anchor(b, L.x + 4, env.G(L.x + 4, L.z - 2), L.z - 2, 2.1, 0.8);
