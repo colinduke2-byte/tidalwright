@@ -133,7 +133,7 @@ export const SIGHTS = [
 // Harbours a voyage aims for, { id, x, z, name }, in water a keel boat can lie in (4 to 40 m), outside every island's reach so
 // they stand on the seabed whatever the generators do.
 export const APPROACHES = [
-  { id: 'ringwater-gate', name: 'Ringwater, off the Gate', ...off(RW, RW.gate - 0.12, RW.r * 1.6 + 250) },
+  { id: 'ringwater-gate', name: 'Ringwater, off the Gate', ...off(RW, RW.gate - 0.12, ONE ? RW.r + 400 : RW.r * 1.6 + 250) },
   { id: 'shearwater-lee', name: 'Shearwater Isle, the lee', ...off(SW, LEE, SW.r * 1.6 + 200) },
   { id: 'longreef-inside', name: 'The Long Reef, inside', x: crestX(LONG_REEF.z - 600) - 700, z: LONG_REEF.z - 600 },
 ];

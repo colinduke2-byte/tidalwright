@@ -20,6 +20,7 @@ import { DAY_SECONDS } from './state.js';
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
+import { potPlace } from './one-save.js';
 import { ORIGIN, onShift } from './origin.js';     // the moving origin (PHASE11.md): debris is hashed by global place
 
 const TAU = Math.PI * 2;
@@ -847,6 +848,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   // ---- per frame
   function reload() {
     const a = G();
+    if (Array.isArray(a.v3pots)) { for (const p of a.pots) Object.assign(p, potPlace(p, a.v3pots, -gnd(p.x, p.z))); delete a.v3pots; }   // (a save of before the seas were one)
     if (view && view.reset) view.reset();
     for (const p of a.pots) view && view.potAdded && view.potAdded(p);
     for (const f of loaders) f();

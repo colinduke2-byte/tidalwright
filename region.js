@@ -5,7 +5,8 @@
 // at home they read the very atlas.js arrays and away they read the current package's.
 //
 //   REGION.id           the current package's id ('home' now); REGION.pkg is the package itself
-//   isHome()            true while the current region is the home sea
+//   isHome()            true while the current region is the home sea (where the home look and life rule, in the one connected sea)
+//   worldId()           the id a place is saved and sent under ('home' anywhere in the one connected sea)
 //   onRegionChange(fn)  fn(pkg, previous) after a change; returns the function that unsubscribes
 //   onWorldChange(fn)   the same, but only when the layout changes too (inside the one connected sea it does not)
 //   islands(), zones(), climate(), worldHalf()   the current region's layout, the very arrays of its package's atlas
@@ -38,6 +39,8 @@ import { worldOf, ONE, NOW } from './oneworld.js';
 export const REGION = { id: HOME.id, pkg: HOME };
 const listeners = new Set();
 
+/** The id a place is saved and sent under: the world whose metres it is in. */
+export const worldId = () => worldOf(REGION.id);
 export const isHome = () => REGION.id === 'home';
 export const current = () => REGION.pkg;
 export const islands = () => REGION.pkg.atlas.islands;

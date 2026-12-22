@@ -592,17 +592,17 @@ function coverWorld(on) {
 }
 function savedPlace(w) {
   const id = w && typeof w.region === 'string' ? w.region : 'home', o = w && w.origin;
-  return { id, ox: o && Number.isInteger(o.ix) ? o.ix * SHIFT_STEP : 0, oz: o && Number.isInteger(o.iz) ? o.iz * SHIFT_STEP : 0 };
+  return { id, ox: o && Number.isInteger(o.ix) ? o.ix * SHIFT_STEP : 0, oz: o && Number.isInteger(o.iz) ? o.iz * SHIFT_STEP : 0, get gx() { return w && w.boat ? this.ox + w.boat.x : NaN; }, get gz() { return w && w.boat ? this.oz + w.boat.z : NaN; } };   // (gx, gz: the boat in the sea's metres)
 }
 function applyWorld() {
   const w = state.g.world, at = savedPlace(w), ticket = ++worldWait;
-  if (regionLoader.ready(at.id)) { placeWorld(w, at); return; }
+  if (regionLoader.ready(at.id, at.gx, at.gz)) { placeWorld(w, at); return; }
   pauseHold(state, 'world-load', () => ticket === worldWait); coverWorld(true);
-  regionLoader.prefetch(at.id).then(() => { if (ticket !== worldWait) return; coverWorld(false); pauseRelease(state, 'world-load'); placeWorld(w, at); });
+  regionLoader.prefetch(at.id, at.gx, at.gz).then(() => { if (ticket !== worldWait) return; coverWorld(false); pauseRelease(state, 'world-load'); placeWorld(w, at); });
 }
 function placeWorld(w, at) {
   try {
-    const text = regionLoader.enter(at.id, at.ox, at.oz);   // the origin first: the boat is placed in its frame
+    const text = regionLoader.enter(at.id, at.ox, at.oz, at.gx, at.gz);   // the origin first: the boat is placed in its frame
     resetWorld(); if (!w) return;
     if (text) player.say(text, clock.t);
     const dx = at.ox - ORIGIN.x, dz = at.oz - ORIGIN.z;   // the saved frame to this one (0 at home, and wherever the origin is the saved one)

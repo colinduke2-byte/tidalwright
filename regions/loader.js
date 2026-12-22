@@ -28,6 +28,7 @@
 //
 // A fetch that fails (a dropped connection, a missing file) is tried again (Phase 14): on the next approach (the focus has gone
 // beyond FETCH_AT and comes back), after RETRY_AFTER seconds still in reach, or when a save in that region is loaded.
+//                              (gx, gz: the boat's sea metres; in the one connected sea the far shores in reach of it count too)
 //   loader.enter(id, ox, oz)   a loaded save: put the world in region id at once, before the boat is placed. ox, oz: the saved origin
 //                              (global metres, whole 4096 m steps), used on the open sea; a content region stands on its own `at`.
 //                              A region this build cannot load: the open sea at the saved origin. Returns null, or the sentence
@@ -52,15 +53,17 @@ import HOME from './home/region.js';
 import OPEN from './open/region.js';
 import { ONE } from '../oneworld.js';
 import { createNear } from './near.js';
+import { PART_AREA } from '../places.js';
 
 export const RING_MARGIN = 7500, LEAVE_HYST = 500, FETCH_AT = 40000, SLICE_MS = 1, RETRY_AFTER = 30;
 
-/** The regions a voyage can reach: id, centre (global m) and how to fetch the package. */
+/** The regions a voyage can reach: id, centre (global m) and how to fetch the package. In the one connected sea the far coral chain and the
+ *  north share the home sea's metres (at), and `mid` ({ x, z, r }) says where in it they lie. */
 export const KNOWN = [
   { id: 'home', at: HOME.at, load: async () => HOME },
   { id: 'test', at: { x: 98304, z: -40960 }, dev: true, load: () => import('./test/region.js').then((m) => m.default) },
-  { id: 'coral', at: { x: -90112, z: 77824 }, load: () => import('./coral/region.js').then((m) => m.default) },   // Phase 12: the far coral chain
-  { id: 'north', at: { x: 16384, z: -131072 }, load: () => import('./north/region.js').then((m) => m.default) },   // Phase 13: the cold north
+  { id: 'coral', at: ONE ? HOME.at : { x: -90112, z: 77824 }, mid: ONE ? PART_AREA.coral : null, load: () => import('./coral/region.js').then((m) => m.default) },   // Phase 12: the far coral chain
+  { id: 'north', at: ONE ? HOME.at : { x: 16384, z: -131072 }, mid: ONE ? PART_AREA.north : null, load: () => import('./north/region.js').then((m) => m.default) },   // Phase 13: the cold north
 ];
 
 /** A region's ring: its furthest island edge from its centre plus RING_MARGIN (home: Whalebone's edge, 6203 m, + 7500). */
@@ -171,9 +174,9 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     /** The record of a region or of a far shore (its pkg, sys, status). */
     of: (id) => (near && near.get(id)) || regs.get(id) || null,
     want(id) { if (!regs.has(id)) return false; wanted = id; return true; },
-    ready(id) { if (near && near.get(id)) id = 'home'; const R = regs.get(id); return !R || R.status === 'ready'; },
-    prefetch(id) { if (near && near.get(id)) id = 'home'; const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },   // (fetch tries a failed one again)
-    enter(id, ox = 0, oz = 0) {
+    ready(id, gx = NaN, gz = NaN) { if (near && near.get(id)) id = 'home'; if (near && id === 'home' && Number.isFinite(gx + gz) && !near.readyAt(gx, gz)) return false; const R = regs.get(id); return !R || R.status === 'ready'; },
+    prefetch(id, gx = NaN, gz = NaN) { if (near && near.get(id)) id = 'home'; if (near && id === 'home') return (Number.isFinite(gx + gz) ? near.fetchAt(gx, gz) : Promise.resolve()).then(() => true); const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },   // (fetch tries a failed one again)
+    enter(id, ox = 0, oz = 0, gx = NaN, gz = NaN) {
       if (near && near.get(id)) id = 'home';   // (one sea: state.js has put the boat's place in its metres)
       const R = regs.get(id), text = R || id === OPEN.id || id === 'open-sea' ? null : `This save was made in ${id}, which this build cannot load. Your boat is on the open sea where it was saved.`;   // ('open-sea': the first v3 saves' name for it)
       if (R && R.status === 'ready' && R.pkg) {
@@ -182,6 +185,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
           if (warmer) while (warmer.pending) warmer.step();
           arrive(R); note('load ' + id);
         }
+        if (near && id === 'home') near.placeAt(Number.isFinite(gx + gz) ? gx : 0, Number.isFinite(gx + gz) ? gz : 0);
         state = R.id; return null;   // (home's state is 'home', as its id)
       }
       if (cur !== OPEN) leave(regs.get(cur.id));

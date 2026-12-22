@@ -19,7 +19,8 @@
 import * as THREE from 'three';
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry, livesHere } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
-import { zones as regionZones, zoneAt, inShape, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
+import { partOf } from './oneworld.js';
+import { zones as regionZones, zoneAt, inShape, isHome, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TAU = Math.PI * 2;
@@ -292,7 +293,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
     const per = { 'reef-atoll': 9, 'reef-cays': 7, 'kelp': 6, 'reef-home': 2 }, perKind = { reef: 6, kelp: 6 };   // by home zone id; elsewhere by kind (2.5)
     const home = isHome();
     for (const Z of regionZones()) {
-      const n = per[Z.id] ?? (home ? 0 : perKind[Z.kind] ?? 0);
+      const n = per[Z.id] ?? ((partOf(Z.id) || (home ? 'home' : '')) === 'home' ? 0 : perKind[Z.kind] ?? 0);
       for (let i = 0; i < n; i++) {
         const a = (i + hash(i, 3, Z.x | 0) * 0.6) / n * TAU, rx = Z.r ?? Z.rx, rz = Z.r ?? Z.rz;
         const f = Z.kind === 'kelp' ? 0.25 + 0.5 * hash(i, 5, 1) : 0.55 + 0.35 * hash(i, 5, 2);
@@ -473,7 +474,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
   }, 'schools');
   // Another region (2.5): its funnels are built afresh at the next update (wrecks and zones of the new region), and a cell that
   // was found empty under the old region's zones is asked again.
-  const offRegion = onRegionChange(() => { sitesN = -1; for (const [k, b] of balls) if (b.dead) balls.delete(k); });
+  const offRegion = onWorldChange(() => { sitesN = -1; for (const [k, b] of balls) if (b.dead) balls.delete(k); });
   const api = {
     offRegion,
     offShift,

@@ -329,6 +329,7 @@ export const MODULES = {
   'regions/near.js': ['global', 'the far shores of the one connected sea by distance: fetch, install, hide, free their systems; whose look and life rule'],
   'places.js': ['global', 'where the far islands lie in the one connected sea: the one table of positions, no imports'],
   'oneworld.js': ['global', 'the one connected sea: the far islands\' records, climate by place, which regions share the world'],
+  'one-save.js': ['global', 'an old save brought into the one connected sea (save version 3 to 4)'],
   'oneworld-land.js': ['global', 'the one connected sea\'s floor, and the far islands\' generators'],
   'regiongate.js': ['global', 'the region gate (task 2.2): here(), homeBound(), homeLayer(), gateWorld(); away from home the home-bound modules rest'],
   'regions/home/region.js': ['global', 'the home package: the same atlas arrays; region.js reads it'],

@@ -1400,7 +1400,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const K = KNOWN.find((k) => k.id === F.region), known = state.g.chart && state.g.chart.regions && state.g.chart.regions[F.region];
       if (!K || (known && (known.state || known.explored)) || (F.from && (state.g.day | 0) < F.from)) continue;
       out.push({ id: 'far-' + F.region, src: 'farsea', region: F.region, name: F.name, x: NaN, z: NaN, timely: (state.g.day | 0) >= (F.from || FAR_DAY),
-        text: F.text(bearingWord(GULL.x, GULL.z, K.at.x, K.at.z), Math.round(Math.hypot(K.at.x - GULL.x, K.at.z - GULL.z) / 10000) * 10) });
+        text: ((M) => F.text(bearingWord(GULL.x, GULL.z, M.x, M.z), Math.round(Math.hypot(M.x - GULL.x, M.z - GULL.z) / 10000) * 10))(K.mid || K.at) });
     }
     // rumour sources registered by other modules: town.addRumours({ source, list() -> [{ id, text, where?: {x, z}, heard? }], hear(id) })
     for (const P of providers) {

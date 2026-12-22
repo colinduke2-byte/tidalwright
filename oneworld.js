@@ -15,6 +15,8 @@ export const FAR_WRECKS = [...CORAL_WRECKS, ...NORTH_WRECKS];
 export const PARTS = { home: 1, coral: 1, north: 1 };
 /** The world a region belongs to: the one sea's three answer 'home'; a region apart (the open sea, a test region) its own id. */
 export const worldOf = (id) => (ONE && PARTS[id] ? 'home' : id);
+/** Which part of the one sea a thing of the layout (an island, zone or wreck id) belongs to; null while the regions are apart. */
+export const partOf = (id) => (!ONE ? null : /^(coral|north)-/.test(id) ? id.slice(0, 5) : 'home');
 /** The one sea's atlas over the home one: every island, zone, wreck and stormy place. The home entries keep their order and come first. */
 export function oneAtlas(A) {
   if (!ONE) return A;

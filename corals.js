@@ -22,6 +22,7 @@
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
+import { partOf } from './oneworld.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
 // every frame. Every one is marked; tests/perf/static-matrix.mjs recomposes each marked object on a tour and checks it still matches.
@@ -1662,7 +1663,7 @@ export function loadRegionReefs(id) {
 onRegionChange((pkg) => { if (pkg && REGION_PLANS[pkg.id]) loadRegionReefs(pkg.id); });
 /** The reef.js hook for a zone of the current region; null at home and in a region without a reef plan or without this zone. */
 export function regionReefFor(zone, ctx) {
-  const id = CUR_REGION.id; if (!REGION_PLANS[id] || !zone || zone.kind !== 'reef') return null;
+  const id = partOf(zone && zone.id) || CUR_REGION.id; if (!REGION_PLANS[id] || !zone || zone.kind !== 'reef') return null;
   loadRegionReefs(id);
   const e = regionPlans.get(id);
   if (e.mod && !e.mod.ZONES?.[zone.id]) return null;   // the plan is here and has nothing for this zone: decline

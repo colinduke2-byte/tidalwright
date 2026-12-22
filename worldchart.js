@@ -15,7 +15,9 @@
 import { UI, UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { ENCOUNTERS, SEA_ENCOUNTERS } from './encounters.js';
 import { isAction } from './controls-settings.js';
-import { isHome, onRegionChange, home as homeRegion } from './region.js';
+import { worldId, onRegionChange, home as homeRegion } from './region.js';
+import { ONE, worldOf, partOf } from './oneworld.js';
+import { PART_AREA } from './places.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): the regions a voyage can reach
 import { chartById } from './charts.js';
 import { ORIGIN } from './origin.js';   // Phase 13 (3.1): where the boat is now, in global metres (the save's origin is written only on a save)
@@ -58,8 +60,9 @@ export function createWorldChart({ state, map = null, boat = null, player = null
     return out;
   };
   const homePkg = () => {
-    if (isHome() || !map) return { id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: map && map.bounds ? map.bounds.maxX : 8000,
-      approaches: (map && map.foundIslands ? map.foundIslands : []).map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) };
+    if (worldId() === 'home' || !map) return { id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: ONE ? homeRegion().half : map && map.bounds ? map.bounds.maxX : 8000,
+      approaches: (map && map.foundIslands ? map.foundIslands : []).filter((I) => (partOf(I.id) || 'home') === 'home')   // (a far shore's harbours come with its own entry)
+        .map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) };
     return { id: 'home', name: 'The home sea', at: { x: 0, z: 0 }, half: homeRegion().half || 8000, approaches: homeFound().map((I) => ({ id: I.id, x: I.x, z: I.z, name: I.name })) };
   };
   const others = packages.filter((p) => p && p.id !== 'home');
@@ -75,6 +78,8 @@ export function createWorldChart({ state, map = null, boat = null, player = null
     if (!p || !m || m === 'helm' || m === 'crew' || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return me();
     return { x: ORIGIN.x + p.x, z: ORIGIN.z + p.z };
   };
+  // where a region is drawn: its square, or in the one connected sea the far part's own waters
+  const boxOf = (r) => { const M = ONE && PART_AREA[r.id]; return M ? { x: M.x, z: M.z, half: M.r } : { x: r.at.x, z: r.at.z, half: r.half }; };
   const regions = () => listRegions(C(), [homePkg(), ...others]);
 
   // ---- journal page: the voyages (journal.js addPage) ----
@@ -119,7 +124,7 @@ export function createWorldChart({ state, map = null, boat = null, player = null
 
   function fit() {
     let x0 = -STEP, x1 = STEP, z0 = -STEP, z1 = STEP;
-    for (const r of regions()) if (r.state !== 'unknown') { x0 = Math.min(x0, r.at.x - r.half); x1 = Math.max(x1, r.at.x + r.half); z0 = Math.min(z0, r.at.z - r.half); z1 = Math.max(z1, r.at.z + r.half); }
+    for (const r of regions()) if (r.state !== 'unknown') { const b = boxOf(r); x0 = Math.min(x0, b.x - b.half); x1 = Math.max(x1, b.x + b.half); z0 = Math.min(z0, b.z - b.half); z1 = Math.max(z1, b.z + b.half); }
     const pad = 1.35; view.cx = (x0 + x1) / 2; view.cz = (z0 + z1) / 2; view.s = Math.min(W / ((x1 - x0) * pad), H / ((z1 - z0) * pad));
   }
   function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -148,12 +153,12 @@ export function createWorldChart({ state, map = null, boat = null, player = null
     planEl.innerHTML = `<p class="twwc-big">${p.dest.name}</p><dl>
       <dt>Distance</dt><dd>${fmtKm(p.metres)}</dd><dt>Bearing</dt><dd>${String(Math.round(p.bearing) % 360).padStart(3, '0')}°</dd>
       <dt>At sea</dt><dd>about ${fmtHours(p.hours)} at this boat's cruising speed</dd><dt>On watch</dt><dd>${fmtMin(p.passageMin)} of play</dd>
-      <dt>Stores needed</dt><dd>${p.need.food} food and ${p.need.water} water crew-days</dd><dt>Stores aboard</dt>${st}${fc ? `<dt>Forecast</dt><dd>${fc}</dd>` : ''}</dl>`;
+      ${ONE && worldOf(p.dest.region) === 'home' && worldId() === 'home' ? '' : `<dt>Stores needed</dt><dd>${p.need.food} food and ${p.need.water} water crew-days</dd><dt>Stores aboard</dt>${st}`}${fc ? `<dt>Forecast</dt><dd>${fc}</dd>` : ''}</dl>`;
   }
-  const wpRegionHome = (d) => d.region === 'home';
+  const wpRegionHome = (d) => worldOf(d.region) === 'home';
   function setWaypoint() {
     const p = lastPlan; if (!p) return;
-    if (wpRegionHome(p.dest) && map && isHome()) map.setWaypoint(p.dest.local.x, p.dest.local.z);
+    if (wpRegionHome(p.dest) && map && worldId() === 'home') map.setWaypoint(p.dest.local.x, p.dest.local.z);
     else state.g.waypoint = { x: Math.round(p.dest.local.x), z: Math.round(p.dest.local.z), region: p.dest.region, gx: Math.round(p.dest.x), gz: Math.round(p.dest.z) };   // the compass points at it once the origin makes it local (3.x); gx, gz: its global place, the voyage's destination (voyage.js)
     state.emit('message', `Waypoint set: ${p.dest.name}.`);
   }
@@ -176,7 +181,7 @@ export function createWorldChart({ state, map = null, boat = null, player = null
     cx.setLineDash([6, 8]); cx.strokeStyle = 'rgba(169,203,224,0.25)'; cx.strokeRect(toX(-os), toY(-os), os * 2 * view.s, os * 2 * view.s); cx.setLineDash([]);
     label('Open sea', toX(0), toY(-os) + 20, 'rgba(169,203,224,0.55)', 'center', 12);
     for (const r of regions()) {
-      const x = toX(r.at.x - r.half), y = toY(r.at.z - r.half), w = r.half * 2 * view.s;
+      const b = boxOf(r), x = toX(b.x - b.half), y = toY(b.z - b.half), w = b.half * 2 * view.s;
       if (r.state === 'charted') { cx.fillStyle = 'rgba(70,160,170,0.22)'; cx.fillRect(x, y, w, w); cx.strokeStyle = '#7fd3cf'; cx.lineWidth = 2; cx.strokeRect(x, y, w, w); label(r.name, x + w / 2, y + w / 2 - 4, UI.ink, 'center', 14); label('charted', x + w / 2, y + w / 2 + 14, UI.quiet, 'center', 11); }
       else if (r.state === 'heard') { cx.setLineDash([5, 6]); cx.strokeStyle = UI.accent; cx.lineWidth = 1.5; cx.strokeRect(x, y, w, w); cx.setLineDash([]); label(r.name, x + w / 2, y + w / 2 - 4, UI.accent, 'center', 14); label('heard of', x + w / 2, y + w / 2 + 14, UI.quiet, 'center', 11); }
     }

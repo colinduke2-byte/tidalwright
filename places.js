@@ -18,6 +18,10 @@ export const PLACE = {
 };
 /** Which island each region's places go with when nothing nearer says. */
 export const MAIN = { coral: 'coral-ringwater', north: 'north-longfjord' };
+/** The circle a chart of a far part covers, and where people say it lies. */
+export const PART_AREA = { coral: { x: 8800, z: 1900, r: 5000 }, north: { x: -300, z: -9600, r: 5600 } };
+/** The map's square: its middle and half its side. The one sea's takes in every island, reef and named water; all the old home map is in it. */
+export const CHART = ONE ? { x: 4000, z: -4500, half: 13000 } : { x: 0, z: 0, half: 8000 };
 const NONE = { x: 0, z: 0 };
 /** Metres to add to a package's coordinates round island `id` (none while the regions are apart). */
 export const shiftOf = (id) => (ONE && PLACE[id]) || NONE;

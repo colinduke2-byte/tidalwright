@@ -44,7 +44,7 @@ import { keyDirAt } from './sky.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
 import { atHome } from './regiongate.js';               // the sky split (task 3.2): away from home the sky part steps alone
-import { look as regionLook } from './region.js';       // the current region's look.sky (task 3.2)
+import { look as regionLook, isHome } from './region.js';       // the current region's look.sky (task 3.2)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -708,7 +708,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
   // ---- sky state for the current night
   const skyNow = { night: null, aurora: 0, meteors: 0, ecl: 0, moon: 0, cover: 0, fireAt: -1, fireIdx: -1, aurVis: 0 };
   /** The region's aurora odds (look.sky.aurora), or null for home's nights (home itself, the open sea, the coral chain). */
-  const auroraOdds = () => { if (atHome()) return null; const a = regionLook()?.sky?.aurora; return Number.isFinite(a) ? a : null; };
+  const auroraOdds = () => { if (isHome()) return null; const a = regionLook()?.sky?.aurora; return Number.isFinite(a) ? a : null; };
   function nightFor(G) {
     const h = ((G % 24) + 24) % 24, d = dayOf(G);
     const nd = h < 12 ? d - 1 : d;   // a night belongs to the day it started on

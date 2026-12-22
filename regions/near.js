@@ -14,6 +14,8 @@
 //   const near = createNear({ world, warmer, ctx, shared });
 //   near.update(dt, x, z)      once a frame inside the one sea; sea metres
 //   near.fetch(id), near.put(id)   dev, tests and loads: fetch; make it installed and ruling now (the caller moves the boat there)
+//   near.readyAt(x, z), near.fetchAt(x, z), near.placeAt(x, z)   a loaded save there: are the shores in reach fetched; fetch them; install
+//                                                                 them and let the place's tables rule now, before the boat is placed
 //   near.rest()                the boat has left the one sea: everything hidden, home's tables rule again
 //   near.get(id)               { id, pkg, status, sys, shown, dist }
 import { REGION, setRegion } from '../region.js';
@@ -64,6 +66,13 @@ export function createNear({ world, warmer = null, ctx = {}, shared = () => [], 
   return {
     list, stats, get: (id) => by.get(id) || null, has: (pkg) => list.some((R) => R.pkg && R.pkg === pkg), fetch: (id) => { const R = by.get(id); return R ? Promise.resolve(fetch(R)) : Promise.resolve(null); },
     async put(id) { const R = by.get(id), pkg = await fetch(R); if (!pkg) throw new Error(`The ${id} region could not be loaded.`); while (warmer && warmer.pending) warmer.step(); show(R); return pkg; },
+    readyAt(x, z) { const d = partDistance(x, z); return list.every((R) => d[R.id] > INSTALL_AT || R.status === 'ready'); },
+    fetchAt(x, z) { const d = partDistance(x, z); return Promise.all(list.filter((R) => d[R.id] <= INSTALL_AT).map((R) => { if (R.status === 'failed') R.status = 'far'; return fetch(R); })); },
+    placeAt(x, z) {
+      const d = partDistance(x, z); setNow(x, z);
+      for (const R of list) { R.dist = d[R.id]; if (R.status === 'ready' && R.dist <= INSTALL_AT) { while (warmer && warmer.pending) warmer.step(); if (!R.shown) show(R); } else if (R.shown && R.dist > HIDE_AT) hide(R); }
+      rule();
+    },
     rest() { for (const R of list) hide(R); if (REGION.pkg !== HOME && by.has(REGION.id)) setRegion(HOME); },
     update(dt, x, z) {
       setNow(x, z);

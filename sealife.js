@@ -4,6 +4,7 @@
 // Local model space: nose toward +z, y up, x to the animal's left. Spine coordinate s: 0 nose -> 1 tail tip.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
+import { worldOf } from './oneworld.js';
 import { zones as regionZones, inShape, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
@@ -145,6 +146,11 @@ export function regionKelpSites(pkg) {
   return K && Array.isArray(K.clearings) ? K.clearings.map((c) => ({ x: c.x, z: c.z, r: c.r, id: `kelp-${pkg.id}-${c.id}` })) : [];
 }
 onRegionChange((pkg, prev) => {
+  if (prev && worldOf(pkg.id) === worldOf(prev.id)) {   // another shore of the one connected sea: the home sites stay, a forest of its own joins them
+    for (let i = SITES.kelp.length - 1; i >= 0; i--) if (SITES.kelp[i].far) SITES.kelp.splice(i, 1);
+    for (const s of regionKelpSites(pkg)) SITES.kelp.push({ ...s, far: true });
+    return;
+  }
   const home = pkg.id === 'home', was = !prev || prev.id === 'home';
   if (was && !home) for (const k of HOME_ONLY_SITES) { keptSites[k] = SITES[k].slice(); SITES[k].length = 0; }
   else if (home && !was) for (const k of HOME_ONLY_SITES) if (keptSites[k]) { SITES[k].length = 0; SITES[k].push(...keptSites[k]); delete keptSites[k]; }
@@ -1048,7 +1054,7 @@ export function createSeaLife(scene, world, opts = {}) {
   // A region change (2.5): the zones round the focus are another sea's, so every group starts afresh at the next update
   // (as after a teleport: reset), in the zones that suit it there.
   let regionReset = false;
-  const offRegion = onRegionChange(() => { applyRegion(); regionReset = true; });   // (1.4: the region's species first; readRegionSpecies ran before, at import)
+  const offRegion = onRegionChange((pkg, prev) => { applyRegion(); if (!prev || worldOf(pkg.id) !== worldOf(prev.id)) regionReset = true; });   // (1.4: the region's species first; readRegionSpecies ran before, at import)
   const api = {
     populations: pops, offShift, offRegion,
     /** Zone kinds near the focus (from the last check) and the species currently awake, for debugging and HUDs. */
