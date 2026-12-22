@@ -267,7 +267,7 @@ export function layoutFacts() {
 
 // ═════════════════════════════ walls, floors and the walker (pure) ═════════════════════════════
 /** The walker, as player.js has it: radius, a step up (in the water), the shallowest swim, room to stand under a floor; cell: the flood's grid. */
-export const WALKER = { r: 0.35, up: 0.45, upWade: 0.7, wade: -0.9, head: 1.95, cell: 0.25 };
+export const WALKER = { r: 0.35, up: 0.45, upWade: 0.7, wade: -0.9, head: 1.95, cell: 0.28 };
 /** Is a walker at (x, z) clear of these boxes and posts? (bushes are soft) */
 export function clearOf(x, z, boxes, posts, r = WALKER.r) {
   for (let i = 0; i < boxes.length; i++) {
@@ -283,12 +283,12 @@ export function clearOf(x, z, boxes, posts, r = WALKER.r) {
  * there when they come from height y. y: the height they are at now (a place much higher or lower is another floor). min: the lowest
  * ground that will do. Returns null when (x, z) itself is fine, else the nearest place { x, y, z }, or false when there is none.
  */
-export function standNear(x, z, y, { surface, boxes, posts, R = 12, min = WALKER.wade }) {
+export function standNear(x, z, y, { surface, boxes, posts, R = 9, min = WALKER.wade }) {
   const C = WALKER.cell, n = Math.ceil(R / C), N = 2 * n + 1, ys = new Float32Array(N * N).fill(NaN), queue = [];
   const visit = (i, j, from) => {
     const k = i * N + j; if (ys[k] === ys[k]) return;
-    const px = x + (i - n) * C, pz = z + (j - n) * C, h = surface(px, pz, from); if (h < WALKER.wade || h - from > (from < 0.15 ? WALKER.upWade : WALKER.up)) return;
-    if (!clearOf(px, pz, boxes, posts)) return;
+    const px = x + (i - n) * C, pz = z + (j - n) * C; if (!clearOf(px, pz, boxes, posts)) { ys[k] = -Infinity; return; }
+    const h = surface(px, pz, from); if (h < WALKER.wade || h - from > (from < 0.15 ? WALKER.upWade : WALKER.up)) return;
     ys[k] = h; queue.push(k);
   };
   for (let i = 0; i < N; i++) for (const [a, b] of [[i, 0], [i, N - 1], [0, i], [N - 1, i]]) visit(a, b, surface(x + (a - n) * C, z + (b - n) * C, 1e9));
@@ -316,7 +316,7 @@ export const shownAt = (t) => Math.max(0, Math.min(1, (t / BUILD_SECONDS - WORK.
 export function workOrder(pos, p, top, along = false) {
   const n = pos.length / 9, c = Math.cos(p.ry), s = Math.sin(p.ry), key = new Float32Array(n), par = new Int32Array(n), cl = (v) => Math.max(0, Math.min(1, v));
   const Y = (v) => pos[v * 3 + 1] - p.y, X = (v) => (pos[v * 3] - p.x) * c - (pos[v * 3 + 2] - p.z) * s, Z = (v) => (pos[v * 3] - p.x) * s + (pos[v * 3 + 2] - p.z) * c;
-  if (along) for (let t = 0; t < n; t++) key[t] = cl(((Z(t * 3) + Z(t * 3 + 1) + Z(t * 3 + 2)) / 3 + 2) / (top + 2)) * 0.98 + 0.01;
+  if (along) for (let t = 0; t < n; t++) key[t] = cl((Math.max(Z(t * 3), Z(t * 3 + 1), Z(t * 3 + 2)) + 2) / (top + 2)) * 0.98 + 0.01;   // (a long beam when the planks reach its end)
   else {
     // a part: triangles written close together that share a corner (a box is twelve of them)
     const root = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, same = (a, b) => Math.abs(pos[a * 3] - pos[b * 3]) + Math.abs(pos[a * 3 + 1] - pos[b * 3 + 1]) + Math.abs(pos[a * 3 + 2] - pos[b * 3 + 2]) < 2e-3;
@@ -329,7 +329,8 @@ export function workOrder(pos, p, top, along = false) {
       const lo = big ? Math.min(Y(v), Y(v + 1), Y(v + 2)) : B[2], hi = big ? Math.max(Y(v), Y(v + 1), Y(v + 2)) : B[3], y = (lo + hi) / 2;
       const ax = pos[v * 3 + 3] - pos[v * 3], ay = pos[v * 3 + 4] - pos[v * 3 + 1], az = pos[v * 3 + 5] - pos[v * 3 + 2], bx = pos[v * 3 + 6] - pos[v * 3], by = pos[v * 3 + 7] - pos[v * 3 + 1], bz = pos[v * 3 + 8] - pos[v * 3 + 2];
       const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, flat = Math.abs(ny) > 0.3 * Math.hypot(nx, ny, nz);
-      key[t] = hi < 0.3 ? 0.01 + 0.13 * cl((y + 1.5) / 1.8) : d[0] > 0.9 && d[1] < 0.3 ? 0.12 + 0.4 * cl(lo / top) : d[0] < 1.2 && lo < 0.4 && hi < 1.5 ? 0.88 + 0.1 * hash2(B[0], B[4])
+      key[t] = hi < 0.3 ? 0.01 + 0.13 * cl((y + 1.5) / 1.8) : d[0] > 0.9 && d[1] < 0.3 ? (lo > 1.6 && lo > top * 0.5 && hi - lo < 0.4 ? 0.6 + 0.2 * cl(lo / top) : 0.12 + 0.4 * cl(lo / top))   // (a ridge or a purlin waits for the walls)
+        : d[0] < 1.2 && lo < (top < 3.2 ? 1.1 : 0.4) && hi < 1.5 ? 0.88 + 0.1 * hash2(B[0], B[4])
         : y > top * 0.5 && y > 1.6 && flat && d[1] > 0.3 ? 0.7 + 0.2 * cl((y - top * 0.5) / (top * 0.5)) : 0.26 + 0.44 * cl(y / top);
     }
   }
@@ -525,15 +526,24 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   /** What someone coming from height y stands on at (x, z), and the walls round there. */
   const surface = (x, z, y) => { const q = baseWalk ? baseWalk.call(world, x, z) : H(x, z), w = walkAt(x, z, y); return w != null && w > q ? w : q; };
   const wallsBy = (x, z, R) => ({ surface, boxes: (world.boxesNear ? world.boxesNear(x, z, R) : world.boxes).slice(), posts: (world.obstaclesNear ? world.obstaclesNear(x, z, R) : world.obstacles).slice(), R });
+  /** Is (x, z) in or right beside what stands of building id? */
+  function reachOf(id, x, z) {
+    const I = placed.of[id], p = plots[id]; if (!I) return false;
+    for (const b of I.boxes) if ((b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + 2) ** 2) return true;
+    for (const o of I.obstacles) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 2) ** 2) return true;
+    const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (Math.abs(lx) < p.w / 2 + 1 && Math.abs(lz) < p.d / 2 + 1) return true;   // (shut in by walls further off)
+    return I.walk.some((w) => lx > w.x0 - 1 && lx < w.x1 + 1 && lz > w.z0 - 1 && lz < w.z1 + 1);
+  }
   /** The walls and floors have changed: a player on foot where a wall stands now, or under a new low floor, or shut in, goes to the nearest place to stand. */
   function settle() {
     if (!player || (player.mode !== 'walk' && player.mode !== 'swim')) return;
-    const p = player.position, near1 = [...unsettled].some((id) => { const q = plots[id], R = Math.hypot(q.w, q.d) / 2 + (id === 'docks' ? 42 : 7); return (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < R * R; }); if (!near1) return;
-    const W = wallsBy(p.x, p.z, 13);
+    const p = player.position, near1 = [...unsettled].some((id) => reachOf(id, p.x, p.z)); if (!near1) return;
+    const W = wallsBy(p.x, p.z, 9);
     if (player.mode === 'swim' && clearOf(p.x, p.z, W.boxes, W.posts)) return;
     const top = walkAt(p.x, p.z), g = baseWalk ? baseWalk.call(world, p.x, p.z) : H(p.x, p.z);
     const y = top != null && top > p.y + 0.02 && top - g < WALKER.head ? top : p.y, up = clearOf(p.x, p.z, W.boxes, W.posts) && Math.abs(surface(p.x, p.z, y) - y) < 0.3 && y - g > WALKER.head;
-    const q = up ? null : standNear(p.x, p.z, y, { ...W, R: 12 });   // y: up onto a floor laid over where they stand; up: at the top of a tower, by its ladder, they are well placed
+    const q = up ? null : standNear(p.x, p.z, y, W);   // y: up onto a floor laid over where they stand; up: at the top of a tower, by its ladder, they are well placed
     if (q === false) return;
     if (!q && y === p.y) return;
     const to = q || { x: p.x, y, z: p.z };
@@ -654,8 +664,15 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     let q = doors.get(id); if (q) return q;
     const I = placed.info[id], p = plots[id], d = lvOf(id) && I && (I.spots.door || I.spots.root), [x, z] = d ? [d.x, d.z] : toWorld(p, 0, p.shore ? -p.d / 2 - 1.2 : p.d / 2 + 1.6), y = d ? d.y : p.y;
     q = { x, y, z };
-    if (atHome()) { const s = standNear(x, z, surface(x, z, y), { ...wallsBy(x, z, 7), R: 6, min: 0.15 }); if (s) q = s; doors.set(id, q); }
-    return q;
+    if (!atHome()) return q;
+    const W = wallsBy(x, z, 6), h = surface(x, z, y);
+    if (h < 0.15 || !clearOf(x, z, W.boxes, W.posts) || !wayOut(x, z, h, W)) { const s = standNear(x, z, h, { ...W, min: 0.15 }); if (s) q = s; }
+    doors.set(id, q); return q;
+  }
+  /** Four metres straight ahead one way or another: enough to know a place is not shut in, for much less than the flood. */
+  function wayOut(x, z, y, W) {
+    for (let a = 0; a < 12; a++) { const dx = Math.sin(a * Math.PI / 6), dz = Math.cos(a * Math.PI / 6); let h = y, d = 0.25; for (; d <= 4; d += 0.25) { const n = surface(x + dx * d, z + dz * d, h); if (n < 0 || n - h > 0.35 || !clearOf(x + dx * d, z + dz * d, W.boxes, W.posts)) break; h = n; } if (d > 4) return true; }
+    return false;
   }
   for (const id of IDS) {
     const it = { id: 'home-plot-' + id, x: 0, z: 0, r: 2.4, get label() { return lvOf(id) ? `E ${nameOf(id)}: ${BUILDINGS[id].levels[lvOf(id) - 1].name.toLowerCase()}` : `E build here: the ${nameOf(id)}`; },
@@ -705,7 +722,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (!at[i]) return; const [lx, lz] = at[i]; P.push(lx, gy(lx, lz), lz, 0.4 * (hash2(i, p.w) - 0.5));
       if (m === 'stone') for (let k = 0; k < 6; k++) P.box((k % 3 - 1) * 0.42, 0.14 + (k > 2 ? 0.26 : 0), (k % 2 - 0.5) * 0.3, 0.4, 0.3, 0.42, mul(Kit.PAL.stone, 0.8 + 0.3 * hash2(k, 3)), { ry: hash2(k, 5) });
       else if (m === 'brick') for (let k = 0; k < 6; k++) P.box(0, 0.08 + k * 0.13, 0, 1.0 - (k === 5 ? 0.5 : 0), 0.12, 0.55, mul(Kit.PAL.brick, 0.85 + 0.25 * hash2(k, 7)));
-      else if (m === 'thatch') for (let k = 0; k < 5; k++) P.lathe((k % 3 - 1) * 0.36 + (k > 2 ? 0.18 : 0), k > 2 ? 0.34 : 0, 0, [[0.2, 0], [0.17, 0.3], [0.21, 0.62]], 6, mul(Kit.lin('#b59a5e'), 0.8 + 0.3 * hash2(k, 9)), { sz: 1 });
+      else if (m === 'thatch') for (let k = 0; k < 5; k++) { P.push(-0.55, 0.17 + (k > 2 ? 0.27 : 0), (k % 3 - 1) * 0.36 + (k > 2 ? 0.18 : 0), 0.1 * (hash2(k, 8) - 0.5), 0, -Math.PI / 2); P.lathe(0, 0, 0, [[0, 0], [0.21, 0.02], [0.14, 0.5], [0.2, 1.1], [0, 1.12]], 6, mul(Kit.lin('#b59a5e'), 0.8 + 0.3 * hash2(k, 9))); P.pop(); }   // tied bundles lying side by side
       else if (m === 'rope') P.lathe(0, 0, 0, [[0.3, 0], [0.36, 0.1], [0.32, 0.22], [0.16, 0.24], [0.14, 0.06]], 8, Kit.PAL.rope);
       else if (m === 'iron' || m === 'glass') { P.box(0, 0.24, 0, 0.7, 0.44, 0.5, poleD); P.box(0, 0.48, 0, 0.76, 0.05, 0.56, plank); }
       else for (let k = 0; k < 7; k++) P.box(0.1 * (hash2(k, 2) - 0.5), 0.08 + Math.floor(k / 3) * 0.14, (k % 3 - (k > 5 ? 0 : 1)) * 0.24, 1.9, 0.12, 0.2, mul(m === 'timber' ? plank : Kit.lin('#b9ad98'), 0.82 + 0.3 * hash2(k, 4)));
