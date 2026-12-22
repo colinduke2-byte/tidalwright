@@ -4504,7 +4504,7 @@ life's frame-to-frame spread (+2 invalidateFramebuffer a frame, one depth resolv
 - tests/shops/p14-shopsc-browser.mjs picks the market's group before its Tackle tab (SH-03).
 
 ## After Phase 14 (carried forward)
-- I-06 low islands from a distance: partial work on wip/p14-islandsD (7bd1646), unfinished, not merged.
+- I-06 low islands from a distance: done on duet-far in the haze itself (horizon.js LOW_LAND; numbers in tests/shore/far-shore.mjs). wip/p14-islandsD (7bd1646) is not needed. Still to see on screen: tests/water/farland.mjs, the horizon at dusk from the helm, and the 1.6 s change from a far island to the near one (farmarks.js).
 - I-13 Longfjord coast: wip/p14-fjord (b0ac5e2) has the bend, arms, coves, cliffs and stack; held back because terrain height costs 1.5x (north-ice field's slowest frame 18.5 to 26.5 ms), a plateau rock pile went missing, and the plateau and arm shores need dressing.
 - Remaining hitches (hitchD, not started): rig start step 21-29 ms (character.js), north.boats update 45-54 ms outside the ledger, region crossing 77 ms, 6 north programs compiling after the warm, folk-shadows never drawing.
 - fullrun is flaky when a random sea encounter starts as the boat arrives in the north (the arrival waits and the run times out); one run failed this way, the rerun passed.
