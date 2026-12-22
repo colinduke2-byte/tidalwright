@@ -14,10 +14,12 @@
 //   - before and after: tiers 0 to 5 on every bottom, and the smack at the roots, ground at exactly the frame and position
 //     recorded from the code before the smack fix (tests/ship/ground-old.json, written with --record), bit for bit.
 import { FORCE } from '../../seaforce.js';
+import { WINDF } from '../../windfield.js';
 import { register } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 register('./hooks.mjs', import.meta.url);
 const THREE = await import('three');
+const { GUST } = await import('../../gusts.js');
 const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat } = await import('../../ocean.js');
 const { RIG } = await import('../../ship.js');
@@ -33,6 +35,9 @@ const SHORES = {
 // The record was made in still water: no coastal stream or surf (seaforce.js, tests/water/wavefield-node.mjs checks those), which
 // would carry her a hand's breadth sideways on the way in. Everything about how and where she grounds is checked as before.
 FORCE.stream = FORCE.rush = FORCE.back = FORCE.shoal = 0;
+// And in the even wind and the cat's-paws of that day (windfield.js and gusts.js have their own checks, tests/wx/windfield-node.mjs).
+WINDF.lee = 1; WINDF.funnel = WINDF.corner = WINDF.cushion = WINDF.ahead = WINDF.behind = 0;
+Object.assign(GUST, { cell: 200, fill: 0.6, life: [24, 40], radius: [0.2, 0.3], fan: 0 });
 function run(tier, shore) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
   const ground = SHORES[shore];
