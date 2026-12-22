@@ -188,6 +188,21 @@ export function createPadMapper({ layout = null } = {}) {
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 /** cam: camera.js; player: player.js (tool); photo: photocam.js (look while the camera is at the eye); photoZoom: its zoom;
  *  lensZoom: the binoculars' or wildlife camera's zoom (the stick looks finer through them; the mouse is left as it was). */
+/** The nearest box to boxes[from] in an arrow's direction (index, or -1 when there is none that way): distance along the arrow, and twice
+ *  the sideways gap, so a button in the same row or column wins over a nearer one off to the side. */
+export function towards(boxes, from, arrow) {
+  const a = boxes[from], x = arrow === 'ArrowLeft' || arrow === 'ArrowRight', s = arrow === 'ArrowLeft' || arrow === 'ArrowUp' ? -1 : 1;
+  const mid = (b, h) => (h ? (b.left + b.right) / 2 : (b.top + b.bottom) / 2), gap = (b, h) => (h ? Math.max(0, b.left - a.right, a.left - b.right) : Math.max(0, b.top - a.bottom, a.top - b.bottom));
+  let best = -1, least = Infinity;
+  boxes.forEach((b, i) => {
+    if (i === from || (mid(b, x) - mid(a, x)) * s < 2 || gap(b, x) <= 0 && gap(b, !x) > 0) return;   // behind, or beside rather than ahead
+    const k = gap(b, x) + 2 * gap(b, !x) + 0.05 * Math.abs(mid(b, !x) - mid(a, !x));
+    if (x && gap(b, false) > 0) return;   // left and right stay in the row
+    if (k < least) { least = k; best = i; }
+  });
+  return best;
+}
+
 export function createGamepad({ cam = null, player = null, state = null, uiOpen = () => false, canvas = null, photo = null, photoZoom = () => 1, lensZoom = () => 1, controls = null } = {}) {
   let has = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && typeof window !== 'undefined';
   let store = null; try { store = typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { store = null; }
@@ -228,10 +243,11 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
   function focusables(root) {
     return [...root.querySelectorAll(FOCUSABLE)].filter((e) => !e.disabled && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden');
   }
-  function moveFocus(d) {
+  function moveFocus(d, dir = '') {   // dir: an arrow's name, so the focus goes where the thumb points; without one, the next in order
     const a = document.activeElement, start = a && a !== document.body ? a : document.elementFromPoint(innerWidth / 2, innerHeight / 2);
     const list = focusables(container(start || document.body)); if (!list.length) return;
-    const i = list.indexOf(a), n = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
+    const i = list.indexOf(a), to = dir && i >= 0 ? towards(list.map((e) => e.getBoundingClientRect()), i, dir) : -1;
+    const n = to >= 0 ? list[to] : list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
     n.focus(); if (n.scrollIntoView) n.scrollIntoView({ block: 'nearest' });
   }
   function nudgeValue(el, d) {
@@ -258,7 +274,7 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
       if (ev.down && !e.defaultPrevented && ev.code.startsWith('Arrow')) {   // nobody took the arrow: move the focus, or change a slider or a list
         const a = document.activeElement, h = ev.code === 'ArrowLeft' ? -1 : ev.code === 'ArrowRight' ? 1 : 0;
         if (h && a && nudgeValue(a, h)) return;
-        moveFocus(ev.code === 'ArrowUp' || ev.code === 'ArrowLeft' ? -1 : 1);
+        moveFocus(ev.code === 'ArrowUp' || ev.code === 'ArrowLeft' ? -1 : 1, ev.code);
       }
     } else if (ev.t === 'menu') { if (ev.what === 'confirm') confirm(); else moveFocus(ev.what === 'prev' ? -1 : 1); }
     else if (ev.t === 'look') {
