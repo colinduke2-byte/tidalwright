@@ -132,7 +132,11 @@ const out = await h.ev(async () => {
   ok('dip net: a flying fish (release only) is dipped out, photographed and let go', lit && d.lastEnd === 'net:dipnet:0:0:1' && bagN() === bag0, `lit ${lit}, end ${d.lastEnd}, bag ${bag0} -> ${bagN()}`);
   adv(3.6); nd.force = 'reefsquid'; bag0 = bagN();
   if (nd.state !== 'wait') click();
-  until(() => !!nd.dip.sp && nd.dip.near, 14); click(); until(() => /net:dipnet:[01]:0:0/.test(d.lastEnd), 3);
+  // (a squid can slip the hoop: about three dips in four take it, so up to six tries, as a player would)
+  for (let k = 0; k < 6 && d.lastEnd !== 'net:dipnet:1:0:0'; k++) {
+    if (nd.state !== 'wait') { click(); adv(0.2); }
+    until(() => !!nd.dip.sp && nd.dip.near, 14); click(); until(() => /net:dipnet:[01]:0:0/.test(d.lastEnd), 3);
+  }
   ok('dip net: a reef squid is kept', d.lastEnd === 'net:dipnet:1:0:0' && bagN() === bag0 + 1, `end ${d.lastEnd}, bag ${bag0} -> ${bagN()}, net state ${nd.state}, dip ${nd.dip.sp?.id} near ${nd.dip.near} next ${nd.dip.next?.toFixed?.(1)}, events ${d.events.slice(-8).join(' ')}`);
   adv(3.6); reel(); adv(0.5);
 
