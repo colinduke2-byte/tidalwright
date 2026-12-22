@@ -390,10 +390,11 @@ function trodden(K, T, surface, rng) {
   const rows = [];
   for (let i = 0; i < n; i++) {
     const p = T.pts[i], q = T.pts[Math.min(n - 1, i + 1)], o = T.pts[Math.max(0, i - 1)], dx = q[0] - o[0], dz = q[1] - o[1], l = Math.hypot(dx, dz) || 1, sx = -dz / l, sz = dx / l;
-    const w = TRAIL.hw * (0.9 + 0.25 * fbm(p[0] * 0.2, p[1] * 0.2, 2)), row = [];
+    const w = TRAIL.hw * (0.9 + (T.footpath ? 0.45 : 0.25) * fbm(p[0] * 0.2, p[1] * 0.2, 2)), row = [];
     for (const k of [-1.25, -0.6, 0, 0.6, 1.25]) {
       const x = p[0] + sx * w * k, z = p[1] + sz * w * k, y = (H(x, z) ?? 0) + 0.035, edge = Math.abs(k) > 1;
       const c = tc.copy(A).lerp(B, clamp(0.5 + 0.8 * fbm(x * 0.7, z * 0.7, 2), 0, 1));
+      if (T.footpath) c.multiplyScalar(k === 0 ? 1.03 : 0.95);   // trodden pale down the middle
       if (edge && paint) { paint(x, z, y, 1, _gc); c.lerp(_gc, 0.85); }   // the outer edge takes the ground's own colour: no hard border
       else if (Math.abs(k) > 0.5 && paint) { paint(x, z, y, 1, _gc); c.lerp(_gc, 0.3); }
       row.push([x, y, z, c.r, c.g, c.b]);
@@ -422,7 +423,10 @@ function cutSteps(K, T, rng) {
     if (gr < TRAIL.step) { rise = 0; continue; }
     rise += Math.abs(dy); if (rise < TRAIL.stepRise) continue; rise = 0;
     const [x, z] = P[i], ry = Math.atan2(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-    S.box(b, x, (H(x, z) ?? 0) - 0.02, z, TRAIL.hw * 2.1, 0.12, 0.16, rng() < 0.5 ? WOOD : WOOD_D, ry);
+    // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
+    const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
+    S.box(b, x, y - 0.02, z, w * 2, 0.15, 0.16, col, ry, 0, rz);
+    if (T.footpath) for (const q of [-0.62, 0.62]) { const px = x + c * q + sn * dn * 0.11, pz = z - sn * q + c * dn * 0.11; S.box(b, px, (H(px, pz) ?? 0) - 0.03, pz, 0.06, 0.26, 0.06, WOOD_D, ry); }
     T.steps.push(i);
   }
 }

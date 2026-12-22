@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import * as S from './shore.js';
 import { leafBlob } from './foliage.js';
 import { TAU, mulberry, clamp, sm, fbm, N, segDist } from './islands/common.js';
-import { LAND_PATHS, distToTrail, TRAIL } from './trails.js';
+import { LAND_PATHS, distToTrail, TRAIL, smoothPath } from './trails.js';
 
 const V3 = THREE.Vector3, C = S.C;
 /** island id -> its plan (the islands-extra/land-*.js files call registerLand). */
@@ -525,7 +525,7 @@ export function landPaint(plan) {
     const gk = f.ground || CROPS[f.crop]?.ground || 'pasture', g = GROUND[gk], a = f.rows ?? 0; let area = 0, per = 0; f.pts.forEach((p, i) => { const q = f.pts[(i + 1) % f.pts.length]; area += p[0] * q[1] - q[0] * p[1]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); });
     const soil = /soil|cane/.test(gk) && f.crop; return { f, box: boxOfPts(f.pts, 1), A: C(g[0]), B: C(g[1]), k: f.cover ?? g[2], ca: Math.cos(a), sa: Math.sin(a), strips: f.strips || 0, head: soil ? Math.min(f.head ?? 1.3, Math.abs(area) / per * 0.3) : 0 };   // head: the headland's width (m), less in a small garden
   });
-  const paths = (plan.paths || []).map((p) => ({ p, c: C({ sand: '#d9c89a', grit: '#ccc5b2', soil: '#5a4a3c', coral: '#e8dabb' }[p.surface || 'grit'] || '#ccc5b2') }));
+  const paths = (plan.paths || []).map((p) => ({ p: { pts: p.pts.length > 1 ? smoothPath(p.pts, TRAIL.sample, 4).filter((q, i, l) => i % 2 === 0 || i === l.length - 1) : p.pts }, c: C({ sand: '#d9c89a', grit: '#ccc5b2', soil: '#5a4a3c', coral: '#e8dabb' }[p.surface || 'grit'] || '#ccc5b2') }));   // along the same smoothed line as the trodden band trails.js lays
   const gates = []; for (const f of plan.fields || []) for (const g of f.gates || []) { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; if (!a || !b) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = g.kind === 'stile' ? 0.5 : 1; gates.push({ x: a[0] + (b[0] - a[0]) * g.t, z: a[1] + (b[1] - a[1]) * g.t, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, a: 1 / ((g.w || 3) * 0.62 * s), c: 1 / (3.6 * s) }); }
   const all = [...F.map((q) => q.box), ...paths.map((q) => boxOfPts(q.p.pts, 3)), ...gates.map((g) => [g.x - 4, g.x + 4, g.z - 4, g.z + 4])]; for (const y of plan.yards || []) all.push([y.x - y.r, y.x + y.r, y.z - y.r, y.z + y.r]); for (const b of plan.buildings || []) all.push([b.x - 6, b.x + 6, b.z - 6, b.z + 6]);
   if (!all.length) return (x, z, h, ny, out) => out;
@@ -553,7 +553,7 @@ export function landPaint(plan) {
     for (const b of c.b) { const d = Math.hypot(x - b.x, z - b.z); if (d < 6) w = Math.max(w, sm(6, 3, d) * 0.6); }
     for (const g of c.g) { const dx = x - g.x, dz = z - g.z, u = (dx * g.ux + dz * g.uz) * g.a, v = (dz * g.ux - dx * g.uz) * g.c, d = Math.sqrt(u * u + v * v); if (d < 1) w = Math.max(w, sm(1, 0.35, d) * 0.72); }
     if (w > 0) out.lerp(WORN, w);
-    for (let i = 0; i < c.p.length; i += 2) { const d2 = nearSeg2(c.p[i + 1], x, z); if (d2 < 3.24) out.lerp(c.p[i], 0.7 * sm(1.8, 0.5, Math.sqrt(d2))); }
+    for (let i = 0; i < c.p.length; i += 2) { const d2 = nearSeg2(c.p[i + 1], x, z); if (d2 < 3.24) out.lerp(c.p[i], 0.62 * sm(1.7, 0.45, Math.sqrt(d2))); }
     return out;
   };
 }
