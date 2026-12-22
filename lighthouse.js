@@ -31,7 +31,7 @@ import { WRECKS } from './zones.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
-import { lightsLayer, lightPoint, LIGHTS } from './town-kit.js';   // the soft light points (the lamp and the stair windows at night, near and far)
+import { lightsLayer, lightPoint, LIGHTS, hash, vnoise } from './town-kit.js';   // the soft light points (the lamp and the stair windows at night, near and far)
 
 CAYS.hooks.tower = true;   // this module draws the tower (see the header)
 
@@ -149,6 +149,40 @@ class MB {
       this.v(_v.x, _v.y, _v.z, _n.x, _n.y, _n.z, color, j);
     }
   }
+  /** Quad with a colour per corner (courses, stains, damp): cs = [ca, cb, cc, cd]; faces toward `face`, normals ns or flat. */
+  cquad(a, b, c, d, cs, face, ns = null) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+    let n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx]; const l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
+    let P = [a, b, c, d], K = cs, N = ns; if (n[0] * face[0] + n[1] * face[1] + n[2] * face[2] < 0) { P = [a, d, c, b]; K = [cs[0], cs[3], cs[2], cs[1]]; if (ns) N = [ns[0], ns[3], ns[2], ns[1]]; n = n.map((v) => -v); }
+    for (const i of [0, 1, 2, 0, 2, 3]) { const q = P[i], m = N ? N[i] : n; this.v(q[0], q[1], q[2], m[0], m[1], m[2], K[i]); }
+  }
+  /** A box standing at angle `a`, `r` out from the tower's axis (its middle), x along the wall, z outward; `skip` leaves out hidden faces, tilt leans its top inward. */
+  bx(a, r, y, sx, sy, sz, col, { skip = '', x = 0, tilt = 0, roll = 0 } = {}) {
+    const sa = Math.sin(a), ca = Math.cos(a), ct = Math.cos(tilt), st = Math.sin(tilt), cr = Math.cos(roll), sr = Math.sin(roll);
+    const D = (px, py, pz) => { const qx = px * cr - py * sr, q0 = px * sr + py * cr, qy = q0 * ct + pz * st, qz = pz * ct - q0 * st; return [qx * ca + qz * sa, qy, qz * ca - qx * sa]; };
+    const W = (px, py, pz) => { const v = D(px, py, pz); return [T.X + sa * r + ca * x + v[0], y + v[1], T.Z + ca * r - sa * x + v[2]]; };
+    const h = [sx / 2, sy / 2, sz / 2], V = (i, sg, j, u, k, w) => { const v = [0, 0, 0]; v[i] = sg * h[i]; v[j] = u * h[j]; v[k] = w * h[k]; return W(...v); };
+    for (const [nm, i, sg] of [['+x', 0, 1], ['-x', 0, -1], ['+y', 1, 1], ['-y', 1, -1], ['+z', 2, 1], ['-z', 2, -1]]) {
+      if (skip.includes(nm)) continue; const j = (i + 1) % 3, k = (i + 2) % 3, f = [0, 0, 0]; f[i] = sg;
+      this.quad(V(i, sg, j, -1, k, -1), V(i, sg, j, 1, k, -1), V(i, sg, j, 1, k, 1), V(i, sg, j, -1, k, 1), col, D(...f));
+    }
+  }
+  /** Rings round a vertical axis at (x, z): prof = [[radius, y], ...], smooth round the ring; `inside` turns them to face the axis. col: a Colour or (i, k) => Colour. */
+  rings(x, z, prof, n, col, { a0 = 0, inside = false } = {}) {
+    for (let i = 0; i + 1 < prof.length; i++) {
+      const [r0, y0] = prof[i], [r1, y1] = prof[i + 1], l = Math.hypot(r1 - r0, y1 - y0) || 1, s = inside ? -1 : 1, nr = (y1 - y0) / l * s, ny = -(r1 - r0) / l * s;
+      for (let k = 0; k < n; k++) {
+        const a = a0 + k * TAU / n, b = a0 + (k + 1) * TAU / n, c = typeof col === 'function' ? col(i, k) : col, Q = (t, r, y) => [x + Math.sin(t) * r, y, z + Math.cos(t) * r];
+        const na = [Math.sin(a) * nr, ny, Math.cos(a) * nr], nb = [Math.sin(b) * nr, ny, Math.cos(b) * nr], m = (a + b) / 2, f = [Math.sin(m) * nr, ny, Math.cos(m) * nr];
+        if (r1 < 1e-4) this.tri3(Q(a, r0, y0), Q(b, r0, y0), Q(a, 0, y1), c, f, [na, nb, f]); else if (r0 < 1e-4) this.tri3(Q(a, r1, y1), Q(b, r1, y1), Q(a, 0, y0), c, f, [na, nb, f]);
+        else this.quad(Q(a, r0, y0), Q(b, r0, y0), Q(b, r1, y1), Q(a, r1, y1), c, f, [na, nb, nb, na]);
+      }
+    }
+  }
+  tri3(a, b, c, col, f, ns) {
+    const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const P = nx * f[0] + ny * f[1] + nz * f[2] < 0 ? [0, 2, 1] : [0, 1, 2], V = [a, b, c]; for (const i of P) this.v(...V[i], ...ns[i], col);
+  }
   get tris() { return this.p.length / 9; }
   geometry() {
     const g = new THREE.BufferGeometry();
@@ -184,6 +218,23 @@ export function towerWindows() {
   }
   return out;
 }
+const mixC = (a, b, t) => a.clone().lerp(b, clamp(t, 0, 1)), dim = (c, k) => c.clone().multiplyScalar(k);
+const STAIN = C('#a3683f'), DAMP = C('#8b9270'), FADE = C('#cf8f7c'), SOOT = C('#6a665c'), LEAD = C('#59646a'), INNER = C('#d9d2c2');
+// The outside of the wall, course by course. The tower is limewashed ashlar, so the joints show only as a faint line: every course is a shade
+// darker along its foot and at one end of each stone (stones are two wall segments long and break joint). Over that lies the weather: rust run
+// down from the gallery irons, damp at the foot, the red band bleached on its sunny side.
+const FLARE = 0.24, BASE_H = 1.25;                                             // the battered base: how far it stands out at the floor, and its height
+const rwAt = (y) => { const f = clamp(1 - (y - T.FLOOR) / BASE_H, 0, 1); return roAt(y) + FLARE * f * Math.sqrt(f); };
+const CPR = 2, CRH = RH / CPR;                                                  // courses to a wall row
+function stoneCol(j, y, c, stone, foot, end) {
+  const a = (j % T.SEG) * T.STEP, h = y - T.FLOOR, row = Math.floor(c / CPR), band = row === 9 || row === 10, n = vnoise(Math.sin(a) * 2.3 + 7, Math.cos(a) * 2.3 + y * 0.35, 4), t = hash(stone, c, 5);
+  let k = band ? (t < 0.2 ? COL.redD.clone() : COL.red.clone()) : row < 1 ? COL.stoneD.clone() : t < 0.16 ? COL.stoneT.clone() : COL.stone.clone();
+  if (band) k.lerp(FADE, 0.5 * sstep(0.45, 0.8, n));
+  const run = hash(j % T.SEG, 3, 8);                                            // some corners carry a run of rust from the irons above
+  if (run > 0.55) k.lerp(STAIN, 0.42 * (run - 0.3) * sstep(3.6 + run, 0, T.H - h) + 0.05);
+  k.lerp(DAMP, 0.4 * sstep(2.6, 0, h) * n);
+  return k.multiplyScalar((0.965 + 0.07 * t) * (foot ? 0.92 : 1) * (end ? 0.96 : 1) * (0.94 + 0.1 * n));
+}
 function buildTower() {
   const b = new MB(), X = T.X, Z = T.Z, F = T.FLOOR, STEP = T.STEP;
   const door = (j, r) => r < 2 && (j === Math.round(T.DOOR_A / STEP + T.SEG) % T.SEG || j === (Math.round(T.DOOR_A / STEP + T.SEG) - 1) % T.SEG);
@@ -191,94 +242,174 @@ function buildTower() {
   const WINS = towerWindows(), WIN = new Set(WINS.map((w) => w.j + w.r * 100));
   const hole = (j, r) => door(j, r) || WIN.has(j + r * 100);
   const P = (a, r, y) => [X + Math.sin(a) * r, y, Z + Math.cos(a) * r];
-  for (let r = 0; r < ROWS; r++) {
-    const y0 = F + r * RH, y1 = y0 + RH, ro0 = roAt(y0), ro1 = roAt(y1), band = r === 9 || r === 10;
+  const nOut = (a, s = 1) => [Math.sin(a) * s, 0.04 * s, Math.cos(a) * s];
+  for (let c = 0; c < ROWS * CPR; c++) {
+    const y0 = F + c * CRH, y1 = y0 + CRH, r0 = rwAt(y0), r1 = rwAt(y1);
     for (let j = 0; j < T.SEG; j++) {
-      const a0 = j * STEP, a1 = a0 + STEP;
-      // (Phase 14, S-13: whole wall panels in a darker stone read as dark stickers on the tower; the weathering is now a faint
-      //  tone from course to course and the per-corner jitter below)
-      const col = band ? ((j + r) % 5 === 0 ? COL.redD : COL.red) : (r < 1 ? COL.stoneD : (j * 7 + r * 3) % 11 === 0 ? COL.stoneT : COL.stone);
-      if (hole(j, r)) {   // jambs, sill and lintel of the opening
-        if (!hole((j + T.SEG - 1) % T.SEG, r)) b.quad(P(a0, T.RI, y0), P(a0, ro0, y0), P(a0, ro1, y1), P(a0, T.RI, y1), COL.stoneD, [Math.cos(a0), 0, -Math.sin(a0)]);
-        if (!hole((j + 1) % T.SEG, r)) b.quad(P(a1, T.RI, y0), P(a1, ro0, y0), P(a1, ro1, y1), P(a1, T.RI, y1), COL.stoneD, [-Math.cos(a1), 0, Math.sin(a1)]);
-        if (r + 1 < ROWS && !hole(j, r + 1)) b.quad(P(a0, T.RI, y1), P(a1, T.RI, y1), P(a1, ro1, y1), P(a0, ro1, y1), COL.stoneD, [0, -1, 0]);
-        if (r > 0 && !hole(j, r - 1)) b.quad(P(a0, T.RI, y0), P(a1, T.RI, y0), P(a1, ro0, y0), P(a0, ro0, y0), COL.stoneD, [0, 1, 0]);
-        continue;
-      }
-      const n0 = [Math.sin(a0), 0.04, Math.cos(a0)], n1 = [Math.sin(a1), 0.04, Math.cos(a1)];
-      b.quad(P(a0, ro0, y0), P(a1, ro0, y0), P(a1, ro1, y1), P(a0, ro1, y1), col, [Math.sin(a0 + STEP / 2), 0, Math.cos(a0 + STEP / 2)], [n0, n1, n1, n0], 0.05);
-      const i0 = [-n0[0], 0, -n0[2]], i1 = [-n1[0], 0, -n1[2]], ic = r < 1 ? COL.stoneW : C('#d9d2c2');
-      b.quad(P(a0, T.RI, y0), P(a1, T.RI, y0), P(a1, T.RI, y1), P(a0, T.RI, y1), ic, [-Math.sin(a0 + STEP / 2), 0, -Math.cos(a0 + STEP / 2)], [i0, i1, i1, i0], 0.06);
+      if (hole(j, Math.floor(c / CPR))) continue;
+      const a0 = j * STEP, a1 = a0 + STEP, st = Math.floor((j + c % 2) / 2) % (T.SEG / 2), end = (j + c) % 2 === 0, n0 = nOut(a0), n1 = nOut(a1);
+      b.cquad(P(a0, r0, y0), P(a1, r0, y0), P(a1, r1, y1), P(a0, r1, y1), [stoneCol(j, y0, c, st, 1, end), stoneCol(j + 1, y0, c, st, 1, 0), stoneCol(j + 1, y1, c, st, 0, 0), stoneCol(j, y1, c, st, 0, end)],
+        [Math.sin(a0 + STEP / 2), 0, Math.cos(a0 + STEP / 2)], [n0, n1, n1, n0]);
     }
   }
-  // each window: a projecting stone sill under it and a lintel over it, so it reads as an opening in a thick wall
-  for (const w of WINS) {
-    const ro0 = roAt(w.y0), ro1 = roAt(w.y1), ch = 2 * ro0 * Math.sin(STEP / 2);
-    b.geo(BOX(), X + Math.sin(w.a) * (ro0 + 0.02), w.y0 - 0.06, Z + Math.cos(w.a) * (ro0 + 0.02), { ry: w.a, sx: ch + 0.28, sy: 0.12, sz: 0.38, color: COL.stoneD, jitter: 0.05 });
-    b.geo(BOX(), X + Math.sin(w.a) * (ro1 - 0.04), w.y1 + 0.09, Z + Math.cos(w.a) * (ro1 - 0.04), { ry: w.a, sx: ch + 0.2, sy: 0.18, sz: 0.24, color: COL.stoneW, jitter: 0.05 });
+  for (let r = 0; r < ROWS; r++) {
+    const y0 = F + r * RH, y1 = y0 + RH, ro0 = rwAt(y0), ro1 = rwAt(y1), rev = dim(COL.stoneD, 0.94);
+    for (let j = 0; j < T.SEG; j++) {
+      const a0 = j * STEP, a1 = a0 + STEP;
+      if (hole(j, r)) {   // jambs, sill and lintel of the opening, darker toward the inside
+        const inn = dim(rev, 0.72), cs = [inn, rev, rev, inn];
+        if (!hole((j + T.SEG - 1) % T.SEG, r)) b.cquad(P(a0, T.RI, y0), P(a0, ro0, y0), P(a0, ro1, y1), P(a0, T.RI, y1), cs, [Math.cos(a0), 0, -Math.sin(a0)]);
+        if (!hole((j + 1) % T.SEG, r)) b.cquad(P(a1, T.RI, y0), P(a1, ro0, y0), P(a1, ro1, y1), P(a1, T.RI, y1), cs, [-Math.cos(a1), 0, Math.sin(a1)]);
+        if (r + 1 < ROWS && !hole(j, r + 1)) b.quad(P(a0, T.RI, y1), P(a1, T.RI, y1), P(a1, ro1, y1), P(a0, ro1, y1), dim(rev, 0.8), [0, -1, 0]);
+        if (r > 0 && !hole(j, r - 1)) b.quad(P(a0, T.RI, y0), P(a1, T.RI, y0), P(a1, ro0, y0), P(a0, ro0, y0), COL.stoneT, [0, 1, 0]);
+        continue;
+      }
+      // inside: limewash over rubble, a grey dado at the foot, damp low down and lamp soot under the lamp room
+      const ic = (jj, y, foot) => { const h = y - F, n = vnoise((jj % T.SEG) * 0.9 + 3, y * 0.8, 6); return mixC(mixC(INNER, SOOT, 0.5 * sstep(4, 0, T.H - h) * n), DAMP, 0.45 * sstep(3, 0, h) * n).multiplyScalar((r < 1 && foot ? 0.84 : 1) * (foot ? 0.93 : 1) * (0.92 + 0.14 * n)); };
+      const two = r % 2 === 0 && !hole(j, r + 1); if (r % 2 && !hole(j, r - 1)) continue;   // two rows to a panel where no opening breaks them
+      const yt = two ? y1 + RH : y1; b.cquad(P(a0, T.RI, y0), P(a1, T.RI, y0), P(a1, T.RI, yt), P(a0, T.RI, yt), [ic(j, y0, 1), ic(j + 1, y0, 1), ic(j + 1, yt, 0), ic(j, yt, 0)], [-Math.sin(a0 + STEP / 2), 0, -Math.cos(a0 + STEP / 2)], [nOut(a0, -1), nOut(a1, -1), nOut(a1, -1), nOut(a0, -1)]);
+    }
   }
-  // plinth (a stone drum the tower stands on; its top is the ground floor inside)
-  b.geo(CYL(24), X, (F + T.G0 - 1.2) / 2, Z, { sx: T.PLINTH * 2, sy: F - T.G0 + 1.2, sz: T.PLINTH * 2, color: COL.stoneW, jitter: 0.08 });
-  b.geo(CYL(24), X, (F - 0.25 + T.G0 - 1.4) / 2, Z, { sx: T.APRON * 2, sy: F - 0.25 - T.G0 + 1.4, sz: T.APRON * 2, color: C('#b9b09c'), jitter: 0.1 });   // the step round it
-  b.geo(CYL(24), X, F - 0.02, Z, { sx: T.RI * 2 - 0.02, sy: 0.02, sz: T.RI * 2 - 0.02, color: C('#a89f8c') });   // flagstones
-  // newel and the stair
-  b.geo(CYL(10), X, F + T.H / 2, Z, { sx: T.NEWEL * 2, sy: T.H, sz: T.NEWEL * 2, color: COL.stoneD });
+  // the string course that caps the battered base (it stops at the doorway)
+  { const y = F + BASE_H, r = rwAt(y); for (let j = 0; j < T.SEG; j++) { if (hole(j, 0)) continue; const a0 = j * STEP, a1 = a0 + STEP, am = a0 + STEP / 2, o = [Math.sin(am), 0, Math.cos(am)], ns = [nOut(a0), nOut(a1), nOut(a1), nOut(a0)];
+    b.quad(P(a0, r + 0.1, y - 0.07), P(a1, r + 0.1, y - 0.07), P(a1, r + 0.1, y + 0.06), P(a0, r + 0.1, y + 0.06), COL.stoneT, o, ns, 0.05);
+    b.quad(P(a0, r + 0.1, y + 0.06), P(a1, r + 0.1, y + 0.06), P(a1, r - 0.01, y + 0.13), P(a0, r - 0.01, y + 0.13), COL.stone, [0, 1, 0]);
+    b.quad(P(a0, r, y - 0.07), P(a1, r, y - 0.07), P(a1, r + 0.1, y - 0.07), P(a0, r + 0.1, y - 0.07), COL.stoneW, [0, -1, 0]); } }
+  // each window: a stone sill and lintel, a weathered sash set deep in the thick wall, and storm shutters pinned back on the wall beside it
+  const chI = Math.cos(STEP / 2), SHUT = [dim(COL.green, 0.95), C('#54786a'), C('#487061'), C('#5d7d6c'), COL.green];
+  for (const [i, w] of WINS.entries()) {
+    const ro0 = rwAt(w.y0), ro1 = rwAt(w.y1), ch = 2 * ro0 * Math.sin(STEP / 2), ym = (w.y0 + w.y1) / 2, rm = rwAt(ym), rs = rm - 0.42, sw = 2 * rs * Math.sin(STEP / 2), fr = C('#d8d2c0'), H1 = w.y1 - w.y0;
+    b.bx(w.a, ro0 + 0.02, w.y0 - 0.06, ch + 0.28, 0.12, 0.38, COL.stoneT, { skip: '-z' });
+    b.bx(w.a, ro1 - 0.04, w.y1 + 0.09, ch + 0.2, 0.18, 0.24, COL.stoneW, { skip: '-z' });
+    for (const s of [-1, 1]) b.bx(w.a, rs, ym, 0.07, H1, 0.07, fr, { x: s * (sw / 2 - 0.03), skip: '+y-y' + (s < 0 ? '-x' : '+x') });
+    for (const y of [w.y0 + 0.05, w.y0 + H1 * 0.52, w.y1 - 0.05]) b.bx(w.a, rs, y, sw - 0.1, y === w.y0 + H1 * 0.52 ? 0.05 : 0.09, 0.06, fr, { skip: '+x-x' });
+    b.bx(w.a, rs, ym, 0.04, H1 - 0.1, 0.05, fr, { skip: '+y-y' });
+    for (const s of [-1, 1]) {
+      const a = w.a + s * STEP, half = rm * Math.sin(STEP / 2), sg = SHUT[i], slip = i === 3 && s > 0 ? 0.07 : 0, o = { x: -s * (half - 0.27), tilt: 0.04, roll: slip };
+      b.bx(a, rm * chI + 0.05, ym - slip, 0.44, H1 - 0.06, 0.05, sg, { ...o, skip: '-z' });
+      for (const y of [-0.42, 0.42]) b.bx(a, rm * chI + 0.085 - y * 0.04, ym + y - slip, 0.42, 0.09, 0.03, dim(sg, 0.72), { ...o, skip: '-z+x-x-y' });
+    }
+    // the run of damp and rust under the sill, fading into the wall
+    const y0 = w.y0 - 0.12, y1 = y0 - 1.5, q = (y, x) => { const r = rwAt(y) * chI + 0.02; return [X + Math.sin(w.a) * r + Math.cos(w.a) * x, y, Z + Math.cos(w.a) * r - Math.sin(w.a) * x]; }, base = Math.floor((y1 - F) / RH) === 9 || Math.floor((y1 - F) / RH) === 10 ? COL.red : COL.stone;
+    b.cquad(q(y1, -0.1), q(y1, 0.14), q(y0, 0.3), q(y0, -0.26), [base, base, mixC(base, STAIN, 0.45), mixC(base, STAIN, 0.45)], nOut(w.a));
+  }
+  // the doorway: dressed quoins, a lintel with a keystone, a lead-covered hood on two brackets and a worn threshold
+  { const A = T.DOOR_A, half = (r) => r * Math.sin(STEP), rr = rwAt(F + 1.9) * Math.cos(STEP);
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const y = F + 0.25 + k * 0.5, r = rwAt(y), w = k % 2 ? 0.3 : 0.5; b.bx(A + s * STEP * 1.5, r * chI + 0.03, y, w, 0.47, 0.14, dim(COL.stoneT, 0.94 + 0.1 * hash(k, s, 2)), { x: -s * (r * Math.sin(STEP / 2) - w / 2 + 0.01), tilt: 0.04, skip: '-z' }); }
+    b.bx(A, rr + 0.12, F + 2.68, half(3.2) * 2 + 0.56, 0.36, 0.42, COL.stoneT, { skip: '-z' }); b.bx(A, rr + 0.2, F + 2.7, 0.34, 0.46, 0.42, COL.stone, { skip: '-z' });
+    b.bx(A, rr + 0.56, F + 3.14, half(3.2) * 2 + 0.7, 0.09, 1.0, LEAD, { tilt: -0.3 }); b.bx(A, rr + 1.02, F + 2.98, half(3.2) * 2 + 0.74, 0.12, 0.07, dim(LEAD, 0.8), { skip: '-z' });
+    for (const s of [-1, 1]) { const x = s * (half(3.2) + 0.14); b.bx(A, rr + 0.2, F + 2.78, 0.12, 0.62, 0.12, COL.woodD, { x, skip: '-z' }); b.bx(A, rr + 0.52, F + 2.74, 0.1, 0.12, 0.86, COL.wood, { x, tilt: 0.55, skip: '-z' }); }
+    b.bx(A, 3.4, F + 0.015, half(3.2) * 2 - 0.02, 0.05, 1.06, COL.stoneT, { skip: '-y' }); }
+  // the plinth the tower stands on (its top is the ground floor inside) and the step round it, paved with worn slabs
+  const slab = (c, s) => (i, k) => dim(c, 0.9 + 0.18 * hash(k, i, s));
+  b.rings(X, Z, [[T.PLINTH, T.G0 - 1.2], [T.PLINTH, F - 0.05], [T.PLINTH - 0.05, F], [T.RO0 - 0.1, F]], T.SEG, slab(COL.stoneW, 1));
+  b.rings(X, Z, [[T.APRON, T.G0 - 1.4], [T.APRON, F - 0.29], [T.APRON - 0.04, F - 0.25], [T.PLINTH - 0.05, F - 0.25]], T.SEG, slab(C('#b9b09c'), 2));
+  b.rings(X, Z, [[T.RI + 0.12, F - 0.01], [1.15, F - 0.01], [0, F - 0.01]], 12, slab(C('#a89f8c'), 3), { a0: T.DOOR_A });   // flagstones
+  { const a = T.DOOR_A, h = half2(T.RO0); b.quad(...[[-h, T.RI - 0.1], [h, T.RI - 0.1], [h, T.RO0], [-h, T.RO0]].map(([x, r]) => [X + Math.sin(a) * r + Math.cos(a) * x, F - 0.005, Z + Math.cos(a) * r - Math.sin(a) * x]), C('#aaa18e'), [0, 1, 0]); }   // the passage floor through the wall
+  // newel and the stair: solid stone winders, dressed to a smooth soffit underneath, hollowed and paler where feet go
+  b.rings(X, Z, [0, 0.33, 0.67, 1].map((f) => [T.NEWEL, F + T.H * f]), 10, (i, k) => dim(COL.stoneD, 0.94 + 0.05 * ((i + k) % 3)));
   for (let i = 0; i < T.N_ST; i++) {
-    const a = T.TH0 + (i + 0.5) * T.DTH, rm = (T.NEWEL + T.RI) / 2, top = F + (i + 1) * T.RISE;
-    b.geo(BOX(), X + Math.sin(a) * rm, top - 0.09, Z + Math.cos(a) * rm, { ry: a, sx: 0.47, sy: 0.18, sz: T.RI - T.NEWEL + 0.05, color: i % 2 ? COL.stoneD : COL.stoneW, jitter: 0.06 });
+    const a0 = T.TH0 + i * T.DTH - 0.02, a1 = T.TH0 + (i + 1) * T.DTH, top = F + (i + 1) * T.RISE, bot = Math.max(F - 0.02, top - T.RISE - 0.16), bot1 = Math.max(F - 0.02, top - 0.16), r0 = T.NEWEL - 0.02, r1 = T.RI + 0.03, k = 0.93 + 0.12 * hash(i, 4), edge = dim(COL.stoneW, k * 0.92), mid = dim(COL.stoneT, k), fr = dim(COL.stoneD, k * 0.95);
+    b.cquad(P(a0, r0, top), P(a0, r1, top), P(a1, r1, top), P(a1, r0, top), [edge, mid, edge, edge], [0, 1, 0]);
+    b.cquad(P(a0, r0, bot), P(a0, r1, bot), P(a0, r1, top), P(a0, r0, top), [dim(fr, 0.82), dim(fr, 0.82), fr, fr], [-Math.cos(a0), 0, Math.sin(a0)]);
+    if (i) b.quad(P(a0, r0, bot), P(a0, r1, bot), P(a1, r1, bot1), P(a1, r0, bot1), dim(COL.stoneW, 0.8 + 0.06 * k), [0, -1, 0]);
   }
+  // the rope rail up the wall side, through iron eyes
+  { const rr = T.RI - 0.09, at = (i) => [T.TH0 + (i + 0.5) * T.DTH, F + (i + 1) * T.RISE + 0.92], rope = C('#b9a47a');
+    for (let i = 1; i < T.N_ST - 5; i += 2) { const [a0, y0] = at(i), [a1, y1] = at(i + 2);
+      const A = [P(a0, rr - 0.035, y0), P(a0, rr + 0.02, y0 + 0.035), P(a0, rr + 0.02, y0 - 0.035)], B = [P(a1, rr - 0.035, y1), P(a1, rr + 0.02, y1 + 0.035), P(a1, rr + 0.02, y1 - 0.035)], s = Math.sin((a0 + a1) / 2), q = Math.cos((a0 + a1) / 2);
+      b.quad(A[0], B[0], B[1], A[1], rope, [-s, 1, -q]); b.quad(A[0], B[0], B[2], A[2], dim(rope, 0.8), [-s, -1, -q]);
+      if (i % 4 === 1 && !WINS.some((w) => y0 > w.y0 - 0.2 && y0 < w.y1 + 0.2 && Math.abs(wrap(a0 - w.a + Math.PI) - Math.PI) < STEP * 0.7)) b.bx(a0, rr + 0.03, y0, 0.05, 0.12, 0.14, COL.iron, { skip: '+z' }); } }
+  // the store at the foot of the stair, along the wall where the treads are high overhead: a shelf of oil jugs, a coil and an oilskin on pegs, a long chest
+  { const a = T.TH0 + 4.25, sh = F + 1.4; b.bx(a, T.RI - 0.2, sh, 1.0, 0.04, 0.26, COL.wood, { skip: '+z' }); for (const s of [-1, 1]) b.bx(a, T.RI - 0.16, sh - 0.12, 0.05, 0.2, 0.16, COL.woodD, { x: s * 0.36, skip: '+y+z' });
+    for (let k = 0; k < 4; k++) { const x = -0.36 + k * 0.23, cx = X + Math.sin(a) * (T.RI - 0.22) + Math.cos(a) * x, cz = Z + Math.cos(a) * (T.RI - 0.22) - Math.sin(a) * x, y = sh + 0.02, c = [C('#8a5a3a'), COL.brassD, C('#6f7f78'), C('#8a5a3a')][k], h = 0.2 + 0.07 * (k % 2); b.rings(cx, cz, [[0.075, y], [0.085, y + h * 0.6], [0.03, y + h], [0, y + h]], 6, c); }
+    b.bx(a, T.RI - 0.22, F + 0.2, 1.05, 0.38, 0.32, COL.chest, { skip: '+z-y' }); b.bx(a, T.RI - 0.22, F + 0.41, 1.1, 0.05, 0.35, COL.woodD, { skip: '+z' }); for (const s of [-1, 1]) b.bx(a, T.RI - 0.385, F + 0.22, 0.05, 0.36, 0.02, COL.rust, { x: s * 0.36, skip: '+z-y+y' });
+    const c = T.TH0 + 3.45; b.bx(c, T.RI - 0.08, F + 1.75, 0.9, 0.09, 0.05, COL.woodD, { skip: '+z' });   // the peg board
+    b.bx(c, T.RI - 0.13, F + 1.18, 0.34, 1.05, 0.12, C('#a98f3e'), { x: 0.24, skip: '+z', tilt: 0.05 }); b.bx(c, T.RI - 0.14, F + 1.6, 0.2, 0.2, 0.14, C('#96803a'), { x: 0.24, skip: '+z' });   // Ada's oilskin
+    for (let k = 0; k < 9; k++) { const t0 = k * TAU / 9, t1 = t0 + TAU / 9, q = (t, r, d) => { const x = -0.2 + Math.cos(t) * r, y = F + 1.42 + Math.sin(t) * r * 1.15; return [X + Math.sin(c) * (T.RI - d) + Math.cos(c) * x, y, Z + Math.cos(c) * (T.RI - d) - Math.sin(c) * x]; }, inw = [-Math.sin(c), 0, -Math.cos(c)];
+      b.quad(q(t0, 0.27, 0.08), q(t1, 0.27, 0.08), q(t1, 0.22, 0.17), q(t0, 0.22, 0.17), C('#b9a47a'), inw); b.quad(q(t0, 0.22, 0.17), q(t1, 0.22, 0.17), q(t1, 0.15, 0.09), q(t0, 0.15, 0.09), C('#9c8961'), inw); } }
   // the lamp-room floor (with the stairwell hole) and its underside
   const TOP = T.TOP, h0 = T.TH0 + T.N_ST * T.DTH, span = TAU - (T.N_ST - T.HOLE0) * T.DTH, NF = 18;
   for (let k = 0; k < NF; k++) {
     const a0 = h0 + span * k / NF, a1 = h0 + span * (k + 1) / NF;
-    b.quad([X, TOP, Z], P(a0, T.RI, TOP), P(a1, T.RI, TOP), [X, TOP, Z], C('#8f8676'), [0, 1, 0]);
+    b.quad([X, TOP, Z], P(a0, T.RI, TOP), P(a1, T.RI, TOP), [X, TOP, Z], dim(C('#8f8676'), 0.93 + 0.12 * hash(k, 6)), [0, 1, 0]);
     b.quad([X, TOP - 0.22, Z], P(a0, T.RI, TOP - 0.22), P(a1, T.RI, TOP - 0.22), [X, TOP - 0.22, Z], COL.stoneW, [0, -1, 0]);
   }
   { const a0 = h0, a1 = h0 + span; b.quad(P(a0, 0, TOP - 0.22), P(a0, T.RI, TOP - 0.22), P(a0, T.RI, TOP), P(a0, 0, TOP), COL.stoneW, [Math.cos(a0), 0, -Math.sin(a0)]);
     b.quad(P(a1, 0, TOP - 0.22), P(a1, T.RI, TOP - 0.22), P(a1, T.RI, TOP), P(a1, 0, TOP), COL.stoneW, [-Math.cos(a1), 0, Math.sin(a1)]); }
-  // gallery deck, corbels and railing
+  // gallery: a slab deck with a moulded edge on stepped stone corbels, and an iron railing of standards and three rails, rusting at the feet
+  const ironR = mixC(COL.iron, COL.rust, 0.45), RM = T.RAIL * chI, rch = 2 * T.RAIL * Math.sin(STEP / 2);
   for (let j = 0; j < T.SEG; j++) {
-    const a0 = j * STEP, a1 = a0 + STEP, am = a0 + STEP / 2;
-    b.quad(P(a0, T.RI, TOP), P(a1, T.RI, TOP), P(a1, T.RG, TOP), P(a0, T.RG, TOP), C('#9b9282'), [0, 1, 0]);
-    b.quad(P(a0, T.RO1 - 0.05, TOP - 0.3), P(a1, T.RO1 - 0.05, TOP - 0.3), P(a1, T.RG, TOP - 0.3), P(a0, T.RG, TOP - 0.3), COL.stoneD, [0, -1, 0]);
-    b.quad(P(a0, T.RG, TOP - 0.3), P(a1, T.RG, TOP - 0.3), P(a1, T.RG, TOP), P(a0, T.RG, TOP), COL.stone, [Math.sin(am), 0, Math.cos(am)]);
-    if (j % 2 === 0) b.geo(BOX(), X + Math.sin(am) * (T.RO1 + 0.45), TOP - 0.75, Z + Math.cos(am) * (T.RO1 + 0.45), { ry: am, sx: 0.32, sy: 0.9, sz: 0.9, rx: 0.5, color: COL.stoneD });
-    b.geo(BOX(), X + Math.sin(a0) * T.RAIL, TOP + 0.5, Z + Math.cos(a0) * T.RAIL, { ry: a0, sx: 0.07, sy: 1.0, sz: 0.07, color: COL.iron });
-    const ch = 2 * T.RAIL * Math.sin(STEP / 2);
-    for (const yy of [0.98, 0.55]) b.geo(BOX(), X + Math.sin(am) * T.RAIL * Math.cos(STEP / 2), TOP + yy, Z + Math.cos(am) * T.RAIL * Math.cos(STEP / 2), { ry: am, sx: ch + 0.04, sy: 0.05, sz: 0.05, color: COL.iron });
+    const a0 = j * STEP, a1 = a0 + STEP, am = a0 + STEP / 2, o = [Math.sin(am), 0, Math.cos(am)], ns = [nOut(a0), nOut(a1), nOut(a1), nOut(a0)], dk = dim(C('#9b9282'), 0.93 + 0.13 * hash(j, 7)), rim = mixC(dk, STAIN, 0.25);
+    b.cquad(P(a0, T.RI, TOP), P(a1, T.RI, TOP), P(a1, T.RG, TOP), P(a0, T.RG, TOP), [dk, dk, rim, rim], [0, 1, 0]);
+    b.quad(P(a0, T.RO1 - 0.05, TOP - 0.3), P(a1, T.RO1 - 0.05, TOP - 0.3), P(a1, T.RG - 0.06, TOP - 0.3), P(a0, T.RG - 0.06, TOP - 0.3), COL.stoneD, [0, -1, 0]);
+    b.quad(P(a0, T.RG - 0.06, TOP - 0.3), P(a1, T.RG - 0.06, TOP - 0.3), P(a1, T.RG - 0.03, TOP - 0.13), P(a0, T.RG - 0.03, TOP - 0.13), COL.stoneD, o, ns);
+    b.quad(P(a0, T.RG + 0.03, TOP - 0.13), P(a1, T.RG + 0.03, TOP - 0.13), P(a1, T.RG, TOP), P(a0, T.RG, TOP), COL.stone, o, ns, 0.05);
+    if (j % 2 === 0) { b.bx(am, (T.RO1 + T.RG) / 2 - 0.12, TOP - 0.44, 0.36, 0.3, T.RG - T.RO1 + 0.02, COL.stoneT, { skip: '+y-z' }); b.bx(am, T.RO1 + 0.24, TOP - 0.75, 0.32, 0.34, 0.62, COL.stoneD, { skip: '+y-z' }); b.bx(am, T.RO1 + 0.07, TOP - 1.03, 0.28, 0.24, 0.3, COL.stoneW, { skip: '+y-z' });
+      const y0 = TOP - 1.15, y1 = y0 - 1.3 - 1.1 * hash(j, 9), q = (y, x) => { const r = rwAt(y) * chI + 0.022; return [X + Math.sin(am) * r + Math.cos(am) * x, y, Z + Math.cos(am) * r - Math.sin(am) * x]; }, top = mixC(COL.red, STAIN, 0.6), end = y1 - F < 11.25 ? COL.stone : COL.red; if (hash(j, 11) > 0.4) b.cquad(q(y1, -0.03), q(y1, 0.05), q(y0, 0.12), q(y0, -0.1), [end, end, top, top], nOut(am)); }
+    const main = j % 2 === 0, w = main ? 0.085 : 0.05;
+    b.bx(a0, T.RAIL, TOP + 0.5, w, main ? 1.06 : 0.96, w, COL.iron, { skip: '-y' }); if (main) b.bx(a0, T.RAIL, TOP + 0.03, 0.17, 0.06, 0.17, ironR, { skip: '-y' });
+    for (const [yy, t] of [[0.98, 0.06], [0.66, 0.035], [0.34, 0.035]]) b.bx(am, RM, TOP + yy, rch, t, t, yy > 0.9 ? COL.iron : ironR, { skip: yy > 0.9 ? '+x-x' : '+x-x-y' });
   }
-  // lantern: a low iron wall, mullions, roof, ventilator ball
-  const LH = T.LANT_H, RL = T.RI + 0.05;
+  // lantern: a low iron wall with a rolled sill, mullions and astragals, a gutter ring, a seamed roof and a vented cap under the ball and rod
+  const LH = T.LANT_H, RL = T.RI + 0.05, rusty = mixC(COL.glassFrame, COL.rust, 0.5), inP = C('#4a5452');
   for (let j = 0; j < T.SEG; j++) {
-    const a0 = j * STEP, a1 = a0 + STEP, am = a0 + STEP / 2;
+    const a0 = j * STEP, a1 = a0 + STEP, am = a0 + STEP / 2, o = [Math.sin(am), 0, Math.cos(am)], ii = [-o[0], 0, -o[2]];
     if (Math.abs(((am - T.GAL_A + Math.PI * 3) % TAU) - Math.PI) < STEP * 0.99) continue;   // the door to the gallery
-    b.quad(P(a0, RL, TOP), P(a1, RL, TOP), P(a1, RL, TOP + 0.6), P(a0, RL, TOP + 0.6), COL.glassFrame, [Math.sin(am), 0, Math.cos(am)]);
-    b.quad(P(a0, RL - 0.06, TOP), P(a1, RL - 0.06, TOP), P(a1, RL - 0.06, TOP + 0.6), P(a0, RL - 0.06, TOP + 0.6), C('#4a5452'), [-Math.sin(am), 0, -Math.cos(am)]);
+    const k = mixC(COL.glassFrame, rusty, hash(j, 13) * 1.3);
+    b.cquad(P(a0, RL, TOP), P(a1, RL, TOP), P(a1, RL, TOP + 0.56), P(a0, RL, TOP + 0.56), [rusty, k, COL.glassFrame, COL.glassFrame], o);
+    b.cquad(P(a0, RL - 0.06, TOP), P(a1, RL - 0.06, TOP), P(a1, RL - 0.06, TOP + 0.56), P(a0, RL - 0.06, TOP + 0.56), [dim(inP, 0.75), dim(inP, 0.75), inP, inP], ii);
+    b.quad(P(a0, RL - 0.1, TOP + 0.62), P(a1, RL - 0.1, TOP + 0.62), P(a1, RL + 0.08, TOP + 0.6), P(a0, RL + 0.08, TOP + 0.6), dim(COL.glassFrame, 1.35), [0, 1, 0]);
+    b.quad(P(a0, RL + 0.08, TOP + 0.54), P(a1, RL + 0.08, TOP + 0.54), P(a1, RL + 0.08, TOP + 0.6), P(a0, RL + 0.08, TOP + 0.6), COL.glassFrame, o);
+    b.quad(P(a0, RL - 0.1, TOP + 0.55), P(a1, RL - 0.1, TOP + 0.55), P(a1, RL - 0.1, TOP + 0.62), P(a0, RL - 0.1, TOP + 0.62), COL.glassFrame, ii);
   }
-  for (let j = 0; j < 12; j++) { const a = T.GAL_A - STEP + j * 2 * STEP; b.geo(BOX(), X + Math.sin(a) * RL, TOP + 0.6 + (LH - 0.6) / 2, Z + Math.cos(a) * RL, { ry: a, sx: 0.07, sy: LH - 0.6, sz: 0.09, color: COL.glassFrame }); }
-  b.geo(CYL(T.SEG), X, TOP + LH + 0.05, Z, { sx: RL * 2 + 0.2, sy: 0.12, sz: RL * 2 + 0.2, color: COL.glassFrame });
-  b.geo(CONE(T.SEG), X, TOP + LH + 0.11 + 0.65, Z, { sx: RL * 2 + 0.3, sy: 1.3, sz: RL * 2 + 0.3, color: COL.roof, jitter: 0.08 });
-  b.geo(SPH(10), X, TOP + LH + 1.55, Z, { sx: 0.42, sy: 0.42, sz: 0.42, color: COL.roof });
-  b.geo(CYL(6), X, TOP + LH + 1.95, Z, { sx: 0.05, sy: 0.6, sz: 0.05, color: COL.iron });
-  // the lamp room: pedestal, the empty clockwork casing, shards of the broken lens on the floor (the restored parts are separate)
-  b.geo(CYL(12), X, TOP + 0.45, Z, { sx: T.PED * 2, sy: 0.9, sz: T.PED * 2, color: C('#5a5f5c') });
-  b.geo(BOX(), X + 0.0, TOP + 0.35, Z - 0.75, { sx: 0.7, sy: 0.7, sz: 0.4, color: C('#4a4f4c') });
-  b.geo(CYL(8), X, TOP + 0.95, Z, { sx: 0.95, sy: 0.08, sz: 0.95, color: COL.brassD });   // the lens table
-  // cottage things: try-pot by the cottage wall, a bench
-  { const c = T.cottage, px = c.x + 4.1, pz = c.z - 1.2, g = SITE.y; b.geo(SPH(10), px, g + 0.35, pz, { sx: 1.0, sy: 0.7, sz: 1.0, color: COL.iron });
-    b.geo(TORUS(), px, g + 0.68, pz, { rx: Math.PI / 2, sx: 1.0, sy: 1.0, sz: 1.0, color: C('#2a2a2c') });
-    for (let k = 0; k < 3; k++) { const a = k * TAU / 3; b.geo(BOX(), px + Math.sin(a) * 0.45, g + 0.12, pz + Math.cos(a) * 0.45, { ry: a, sx: 0.4, sy: 0.24, sz: 0.25, color: C('#8a8578') }); } }
+  for (const s of [-1, 1]) b.bx(T.GAL_A + s * STEP, RL - 0.02, TOP + LH / 2, 0.09, LH, 0.16, COL.glassFrame, { skip: '+y-y' });   // the gallery door's posts and head
+  b.bx(T.GAL_A, RL * Math.cos(STEP), TOP + 2.12, 2 * RL * Math.sin(STEP), 0.09, 0.09, COL.glassFrame, { skip: '+x-x' });
+  const RB = RL * Math.cos(STEP), bw = 2 * RL * Math.sin(STEP);
+  for (let j = 1; j < 12; j++) {
+    const a = T.GAL_A - STEP + j * 2 * STEP; if (j > 1) b.bx(a, RL, TOP + 0.6 + (LH - 0.6) / 2, 0.07, LH - 0.6, 0.09, COL.glassFrame, { skip: '+y-y' });
+    for (const y of [1.26, 1.93]) b.bx(a + STEP, RB, TOP + y, bw, 0.045, 0.06, COL.glassFrame, { skip: '+x-x' });
+  }
+  b.rings(X, Z, [[RL - 0.12, TOP + LH - 0.06], [RL + 0.12, TOP + LH - 0.02], [RL + 0.24, TOP + LH + 0.05], [RL + 0.24, TOP + LH + 0.15], [1.25, TOP + LH + 0.66], [0.42, TOP + LH + 1.02]], T.SEG, (i, k) => (i < 3 ? COL.glassFrame : dim(mixC(COL.roof, COL.rust, 0.3 * sstep(0.6, 0.9, hash(Math.floor(k / 2), 3))), 0.93 + 0.14 * hash(Math.floor(k / 2), i, 1))));
+  b.rings(X, Z, [[RL + 0.06, TOP + LH - 0.03], [0, TOP + LH - 0.03]], 12, C('#3a4442'), { inside: true });   // the ceiling, sooted over the lamp
+  b.rings(X, Z, [[0.42, TOP + LH - 0.24], [0.2, TOP + LH - 0.02]], 10, COL.brassD); b.rings(X, Z, [[0.42, TOP + LH - 0.24], [0.2, TOP + LH - 0.02]], 10, C('#2c2a26'), { inside: true });   // the smoke cowl
+  for (let k = 0; k < 12; k++) { const a = T.GAL_A - STEP + k * 2 * STEP, pr = [[RL + 0.24, 0.15], [1.25, 0.66], [0.42, 1.02]], w = 0.045, sd = (s) => ([r, y]) => [X + Math.sin(a) * r + Math.cos(a) * w * s, TOP + LH + y, Z + Math.cos(a) * r - Math.sin(a) * w * s], up = ([r, y]) => P(a, r, TOP + LH + y + 0.055);   // the standing seams
+    for (let i = 0; i < 2; i++) for (const s of [-1, 1]) b.quad(sd(s)(pr[i]), sd(s)(pr[i + 1]), up(pr[i + 1]), up(pr[i]), dim(COL.roof, 1.25), [Math.cos(a) * s, 0.5, -Math.sin(a) * s]); }
+  b.rings(X, Z, [[0.36, TOP + LH + 0.98], [0.36, TOP + LH + 1.32]], 12, (i, k) => (k % 2 ? C('#141a19') : COL.roof));   // the vent's slots
+  b.rings(X, Z, [[0.34, TOP + LH + 1.26], [0.58, TOP + LH + 1.26], [0.5, TOP + LH + 1.38], [0.14, TOP + LH + 1.6]], 12, (i) => (i ? dim(COL.roof, 1.1) : C('#1d2423')));
+  b.geo(SPH(7), X, TOP + LH + 1.7, Z, { sx: 0.3, sy: 0.3, sz: 0.3, color: COL.brassD });
+  b.geo(CYL(5), X, TOP + LH + 1.98, Z, { sx: 0.05, sy: 0.54, sz: 0.05, color: COL.iron });
+  for (const f of [[0, 0, 1], [0, 0, -1]]) b.quad([X - 0.42, TOP + LH + 2.0, Z], [X + 0.3, TOP + LH + 2.0, Z], [X + 0.42, TOP + LH + 2.1, Z], [X - 0.42, TOP + LH + 2.2, Z], mixC(COL.brassD, COL.iron, 0.5), f);   // the vane
+  // the lamp room: the lamp's iron pedestal, the empty clockwork casing against it (clear of the stairwell), shards of the broken lens on the
+  // floor (buildLens) and a locker under the glass (the restored parts are separate)
+  b.rings(X, Z, [[T.PED + 0.06, TOP], [T.PED + 0.06, TOP + 0.07], [T.PED - 0.06, TOP + 0.12], [T.PED - 0.06, TOP + 0.8], [T.PED, TOP + 0.86], [T.PED, TOP + 0.9], [0, TOP + 0.9]], 12, (i, k) => dim(C('#5a5f5c'), (i === 2 && k % 3 === 0 ? 0.8 : 1) * (0.95 + 0.08 * hash(k, i, 4))));
+  { const o = { skip: '-y' }; b.bx(CLOCK_A, CLOCK_R, TOP + 0.34, 0.7, 0.68, 0.36, C('#4a4f4c'), o); b.bx(CLOCK_A, CLOCK_R, TOP + 0.7, 0.76, 0.05, 0.42, COL.brassD, o); b.bx(CLOCK_A, CLOCK_R + 0.19, TOP + 0.37, 0.52, 0.46, 0.02, C('#1f2322'), { skip: '-z' });
+    for (const s of [-1, 1]) b.bx(CLOCK_A, CLOCK_R + 0.19, TOP + 0.37, 0.05, 0.52, 0.05, COL.brassD, { x: s * 0.28, skip: '-z' }); b.bx(CLOCK_A, CLOCK_R, TOP + 0.42, 0.14, 0.04, 0.04, COL.iron, { x: 0.41 }); b.bx(CLOCK_A, CLOCK_R + 0.02, TOP + 0.36, 0.04, 0.16, 0.04, COL.iron, { x: 0.48 }); }   // the winding handle
+  b.rings(X, Z, [[0.475, TOP + 0.9], [0.475, TOP + 0.99], [0, TOP + 0.99]], 16, (i, k) => (i || k % 2 ? COL.brassD : dim(COL.brassD, 0.7)));   // the lens table and its toothed ring
+  { const a = -0.62; b.bx(a, T.RI - 0.2, TOP + 0.2, 0.95, 0.4, 0.3, dim(COL.green, 0.8), { skip: '+z-y' }); b.bx(a, T.RI - 0.2, TOP + 0.42, 1.0, 0.04, 0.34, COL.wood, { skip: '+z' }); b.bx(a, T.RI - 0.355, TOP + 0.24, 0.02, 0.36, 0.015, COL.woodD, { skip: '+z' });
+    b.bx(a, T.RI - 0.2, TOP + 0.46, 0.24, 0.05, 0.18, C('#b8ad98'), { x: -0.28, roll: 0.05, skip: '-y' }); b.rings(X + Math.sin(a + 0.12) * 1.86, Z + Math.cos(a + 0.12) * 1.86, [[0.08, TOP + 0.44], [0.08, TOP + 0.58], [0.02, TOP + 0.68], [0, TOP + 0.68]], 7, COL.brassD); }
+  // cottage things: the try-pot by the cottage wall, an open iron cauldron on three stones over old ash and charred driftwood
+  { const c = T.cottage, px = c.x + 4.1, pz = c.z - 1.2, g = SITE.y; const so = C('#26262a');
+    b.rings(px, pz, [[0.12, g + 0.1], [0.34, g + 0.16], [0.5, g + 0.36], [0.48, g + 0.62], [0.55, g + 0.68], [0.55, g + 0.72], [0.46, g + 0.7]], 10, (i, k) => (i < 2 ? so : i > 3 ? dim(COL.iron, 1.25) : mixC(COL.iron, COL.rust, 0.35 * hash(k, i, 6))));
+    b.rings(px, pz, [[0.46, g + 0.7], [0.44, g + 0.5], [0, g + 0.46]], 10, (i) => (i ? C('#4b4634') : C('#2e2d2c')));
+    b.rings(px, pz, [[0.62, g + 0.01], [0, g + 0.07]], 8, C('#6f6a62'));
+    for (const s of [-1, 1]) b.geo(BOX(), px + s * 0.56, g + 0.6, pz, { sx: 0.1, sy: 0.05, sz: 0.16, color: COL.iron });
+    for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + 0.3; b.geo(BOX(), px + Math.sin(a) * 0.44, g + 0.12, pz + Math.cos(a) * 0.44, { ry: a, sx: 0.36, sy: 0.3, sz: 0.26, color: dim(C('#8a8578'), 0.85 + 0.12 * k) }); if (k) b.geo(BOX(), px + Math.sin(a + 1) * 0.42, g + 0.09, pz + Math.cos(a + 1) * 0.42, { ry: a + 1.2, rx: 0.12, sx: 0.09, sy: 0.09, sz: 0.62, color: C('#3a302a') }); } }
   return b;
 }
+/** The clockwork casing (and the works fitted into it) stands against the pedestal on the seaward side, on solid floor: the stairwell takes the other half. */
+const CLOCK_A = 0, CLOCK_R = 0.78;
+const half2 = (r) => r * Math.sin(T.STEP) - 0.01;
 function buildFarTower() {
-  const b = new MB(), X = T.X, Z = T.Z, F = T.FLOOR;
-  b.geo(new THREE.CylinderGeometry(T.RO1, T.RO0, T.H * 0.6, 12, 1, true), X, F + T.H * 0.3, Z, { color: COL.stone, jitter: 0.03 });
-  b.geo(new THREE.CylinderGeometry(T.RO1 + 0.01, T.RO0 - (T.RO0 - T.RO1) * 0.6, T.H * 0.2, 12, 1, true), X, F + T.H * 0.7, Z, { color: COL.red, jitter: 0.03 });
-  b.geo(new THREE.CylinderGeometry(T.RO1, T.RO1 + 0.08, T.H * 0.2, 12, 1, true), X, F + T.H * 0.9, Z, { color: COL.stone, jitter: 0.03 });
-  b.geo(CYL(12), X, T.TOP - 0.15, Z, { sx: T.RG * 2, sy: 0.3, sz: T.RG * 2, color: COL.stoneD });
-  b.geo(CYL(12), X, T.TOP + T.LANT_H / 2, Z, { sx: T.RI * 2, sy: T.LANT_H, sz: T.RI * 2, color: C('#5d6a68') });
-  b.geo(CONE(12), X, T.TOP + T.LANT_H + 0.65, Z, { sx: T.RI * 2 + 0.3, sy: 1.3, sz: T.RI * 2 + 0.3, color: COL.roof });
-  b.geo(CYL(12), X, (F + T.G0 - 1.2) / 2, Z, { sx: T.PLINTH * 2, sy: F - T.G0 + 1.2, sz: T.PLINTH * 2, color: COL.stoneW });
+  const b = new MB(), X = T.X, Z = T.Z, F = T.FLOOR, TOP = T.TOP, LH = T.LANT_H, N = 12, st = dim(COL.stone, 0.97);
+  b.rings(X, Z, [[T.APRON, T.G0 - 1], [T.APRON, F - 0.25], [T.PLINTH - 0.3, F]], N, COL.stoneW);
+  b.rings(X, Z, [[rwAt(F), F], [rwAt(F + BASE_H) + 0.05, F + BASE_H], [roAt(F + BASE_H), F + BASE_H], [roAt(F + 9 * RH), F + 9 * RH], [roAt(F + 11 * RH), F + 11 * RH], [T.RO1, TOP - 1.0], [T.RG - 0.1, TOP - 0.3], [T.RG, TOP]], N,
+    (i, k) => dim([COL.stoneD, COL.stoneD, st, COL.red, st, dim(COL.stoneW, 0.86), COL.stone][i], 0.98 + 0.04 * (k % 2)));
+  b.rings(X, Z, [[T.RAIL, TOP + 0.9], [T.RAIL, TOP + 1.0]], N, COL.iron);                                             // the top rail, seen as a line
+  b.rings(X, Z, [[T.RI + 0.05, TOP], [T.RI + 0.05, TOP + 0.6], [T.RI + 0.05, TOP + LH]], N, (i, k) => (i ? (k % 2 ? C('#8ba3a6') : C('#75898b')) : COL.glassFrame));
+  b.rings(X, Z, [[T.RI + 0.29, TOP + LH], [T.RI + 0.29, TOP + LH + 0.13], [0.42, TOP + LH + 1.02]], N, (i) => (i ? COL.roof : COL.glassFrame));
+  b.rings(X, Z, [[0.4, TOP + LH + 1.0], [0.55, TOP + LH + 1.35], [0, TOP + LH + 1.8]], 6, COL.roof);
+  for (const w of towerWindows()) { const r = roAt(w.y0) + 0.02, h = 0.4; b.quad(...[[-h, w.y0], [h, w.y0], [h, w.y1], [-h, w.y1]].map(([x, y]) => [X + Math.sin(w.a) * r + Math.cos(w.a) * x, y, Z + Math.cos(w.a) * r - Math.sin(w.a) * x]), C('#4c5856'), [Math.sin(w.a), 0, Math.cos(w.a)]); }
   return b;
 }
 /** Glass panes of the lantern: whole, or with some panes smashed. */
@@ -311,12 +442,15 @@ function buildFitted() {
   const X = T.X, Z = T.Z, TOP = T.TOP, out = {};
   { const b = new MB(); b.geo(CYL(10), X, TOP + 1.35, Z, { sx: 0.26, sy: 0.3, sz: 0.26, color: COL.brass }); b.geo(CYL(10), X, TOP + 1.65, Z, { sx: 0.12, sy: 0.35, sz: 0.12, color: COL.brassD });
     b.geo(SPH(8), X, TOP + 1.2, Z, { sx: 0.34, sy: 0.14, sz: 0.34, color: COL.brass }); out.lamp = b; }
-  { const b = new MB(); b.geo(BOX(), X, TOP + 0.35, Z - 0.75, { sx: 0.72, sy: 0.72, sz: 0.42, color: COL.brassD });
-    for (let k = 0; k < 3; k++) b.geo(CYL(12), X - 0.2 + k * 0.2, TOP + 0.45 - k * 0.05, Z - 0.98, { rx: Math.PI / 2, sx: 0.3 - k * 0.06, sy: 0.04, sz: 0.3 - k * 0.06, color: COL.brass });
-    for (const s of [-1, 1]) { b.geo(CYL(6), X + s * 0.22, TOP - 1.4, Z - 0.75, { sx: 0.02, sy: 2.8, sz: 0.02, color: COL.iron }); b.geo(CYL(10), X + s * 0.22, TOP - 3.1, Z - 0.75, { sx: 0.26, sy: 0.6, sz: 0.26, color: COL.iron }); }
+  { const b = new MB(), at = (x, d) => [X + Math.sin(CLOCK_A) * (CLOCK_R + d) + Math.cos(CLOCK_A) * x, Z + Math.cos(CLOCK_A) * (CLOCK_R + d) - Math.sin(CLOCK_A) * x];
+    b.bx(CLOCK_A, CLOCK_R + 0.2, TOP + 0.37, 0.5, 0.44, 0.02, C('#6d5a30'), { skip: '-z' });                         // the works' back plate
+    for (let k = 0; k < 3; k++) { const [gx, gz] = at(-0.15 + k * 0.15, 0.23); b.geo(CYL(12), gx, TOP + 0.44 - k * 0.07, gz, { rx: Math.PI / 2, ry: CLOCK_A, sx: 0.27 - k * 0.05, sy: 0.03, sz: 0.27 - k * 0.05, color: k % 2 ? COL.brassD : COL.brass }); }
+    for (const s of [-1, 1]) { const [wx, wz] = at(s * 0.2, 0); b.geo(CYL(5), wx, TOP - 0.47, wz, { sx: 0.025, sy: 0.5, sz: 0.025, color: COL.iron }); b.geo(CYL(10), wx, TOP - 0.93, wz, { sx: 0.24, sy: 0.46, sz: 0.24, color: COL.iron }); b.geo(CYL(10), wx, TOP - 0.72, wz, { sx: 0.27, sy: 0.05, sz: 0.27, color: COL.brassD }); }   // wound up under the floor, over the heads of whoever climbs
     out.weights = b; }
   { const b = new MB(), a = T.GAL_A + 0.55, bx = X + Math.sin(a) * (T.RAIL - 0.05), bz = Z + Math.cos(a) * (T.RAIL - 0.05);
-    b.geo(BOX(), bx, TOP + 1.55, bz, { ry: a, sx: 0.08, sy: 0.08, sz: 0.7, color: COL.iron }); b.geo(BOX(), bx, TOP + 1.05, bz, { ry: a, sx: 0.08, sy: 1.0, sz: 0.08, color: COL.iron });
+    b.geo(BOX(), bx, TOP + 1.55, bz, { ry: a, sx: 0.08, sy: 0.08, sz: 0.7, color: COL.iron }); b.bx(a, T.RAIL - 0.05, TOP + 0.78, 0.08, 1.54, 0.08, COL.iron, { skip: '-y' });   // the post stands on the deck
+    for (const s of [-1, 1]) b.bx(a, T.RAIL - 0.05 + s * 0.13, TOP + 1.41, 0.05, 0.34, 0.05, mixC(COL.iron, COL.rust, 0.5), { tilt: -s * 0.72 });   // braces under the arm
+    b.bx(a, T.RAIL + 0.25, TOP + 1.5, 0.04, 0.1, 0.04, COL.iron);
     out.bellAt = { x: bx + Math.sin(a) * 0.3, y: TOP + 1.5, z: bz + Math.cos(a) * 0.3 }; out.bracket = b; }
   { const b = new MB(); b.geo(BELL(), 0, -0.58, 0, { color: COL.bronze, jitter: 0.04 }); b.geo(SPH(6), 0, -0.55, 0, { sx: 0.12, sy: 0.12, sz: 0.12, color: COL.iron }); out.bell = b; }
   { const b = new MB(); const a = T.GAL_A + Math.PI * 0.7, x = X + Math.sin(a) * 1.4, z = Z + Math.cos(a) * 1.4;
@@ -327,7 +461,7 @@ function buildFitted() {
 function buildPickup(id, s) {
   const b = new MB(), x = s.x, y = s.y, z = s.z;
   if (id === 'log') {
-    b.geo(BOX(), x, y - 0.3, z, { sx: 0.9, sy: 0.5, sz: 0.55, color: COL.chest }); b.geo(BOX(), x, y - 0.03, z, { sx: 0.95, sy: 0.06, sz: 0.6, color: COL.woodD });
+    // (her sea chest is part of the cottage, islands-extra/keeper.js, and stays when the log is taken)
     b.geo(BOX(), x + 0.05, y + 0.04, z, { ry: 0.3, sx: 0.32, sy: 0.07, sz: 0.24, color: C('#4f3b2a') }); b.geo(BOX(), x + 0.05, y + 0.08, z, { ry: 0.3, sx: 0.3, sy: 0.01, sz: 0.22, color: COL.paper });
   } else if (id === 'lens') {
     b.geo(BOX(), x, y + 0.25, z, { ry: 0.4, rz: 0.2, sx: 0.9, sy: 0.5, sz: 0.6, color: C('#6b6a52') });
@@ -432,8 +566,11 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
   const bracket = mk(fitted.bracket, 'lh-bracket'); near.add(bellPivot, bracket);
   // the door: a plank door on its hinge, rusted shut
   const doorPivot = new THREE.Group(); { const a = T.DOOR_A - T.STEP, hx = T.X + Math.sin(a) * (T.RO0 - 0.35), hz = T.Z + Math.cos(a) * (T.RO0 - 0.35); doorPivot.position.set(hx, T.FLOOR, hz); doorPivot.rotation.y = T.DOOR_A; }   // local x runs across the doorway, local z outward
-  { const b = new MB(), wd = 2 * (T.RO0 - 0.35) * Math.sin(T.STEP); b.geo(BOX(), wd / 2, 1.2, 0, { sx: wd, sy: 2.4, sz: 0.1, color: COL.wood, jitter: 0.12 });
-    for (const yy of [0.4, 1.2, 2.0]) b.geo(BOX(), wd / 2, yy, 0.07, { sx: wd * 0.95, sy: 0.12, sz: 0.04, color: COL.rust }); doorPivot.add(mk(b, 'lh-door')); }
+  { const b = new MB(), wd = 2 * (T.RO0 - 0.35) * Math.sin(T.STEP); 
+    for (let k = 0; k < 6; k++) b.geo(BOX(), (k + 0.5) * wd / 6, 1.2, 0, { sx: wd / 6 - 0.012, sy: 2.4 - 0.05 * (k % 2), sz: 0.12, color: dim(mixC(COL.wood, COL.green, 0.5), 0.85 + 0.25 * hash(k, 7)), jitter: 0.04 });   // planks with the last of the green paint
+    for (const yy of [0.42, 2.0]) { b.geo(BOX(), wd * 0.46, yy, 0.075, { sx: wd * 0.9, sy: 0.1, sz: 0.04, color: COL.rust }); b.geo(BOX(), wd * 0.5, yy, -0.08, { sx: wd * 0.94, sy: 0.16, sz: 0.05, color: COL.woodD }); }
+    b.geo(BOX(), wd * 0.5, 1.2, -0.08, { rz: 0.78, sx: wd * 1.3, sy: 0.13, sz: 0.04, color: COL.woodD });
+    b.geo(BOX(), wd * 0.86, 1.12, 0.07, { sx: 0.16, sy: 0.26, sz: 0.03, color: COL.rust }); b.geo(BOX(), wd * 0.86, 1.18, 0.11, { sx: 0.05, sy: 0.14, sz: 0.05, color: COL.iron }); doorPivot.add(mk(b, 'lh-door')); }
   near.add(doorPivot);
   const doorClosedYaw = doorPivot.rotation.y;
 
