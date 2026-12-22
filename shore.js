@@ -1206,9 +1206,27 @@ const FINISH_HOOKS = [];
 /** fn(K): a generator run on every island at the start of finishIsland, before the props are instanced (K as from beginIsland). */
 export function onFinishIsland(fn) { if (!FINISH_HOOKS.includes(fn)) FINISH_HOOKS.push(fn); }
 
+/** Things a farm has only a handful of (gates, troughs, woodpiles) go into the island's one props mesh: the same triangles in the
+ *  same places, without a draw call and a shadow call of their own for three or four of them. */
+const FEW = ['field-gate', 'field-stile', 'woodpile', 'trough', 'skep', 'barrow', 'creels', 'scarecrow'];
+function bakeFew(K) {
+  if (!K.builder) return;
+  const B = K.builder, m = new THREE.Matrix4(), v = new V3();
+  for (const key of FEW) {
+    const l = K.sc.items.get(key); if (!l) continue;
+    const e = libGeo(key), p = e.geo.attributes.position, c = e.geo.attributes.color, ix = e.geo.index, n = ix ? ix.count : p.count;
+    for (let o = 0; o < l.length; o += 13) {
+      const s = l[o + 4]; _e.set(l[o + 8], l[o + 3], l[o + 9], 'YXZ'); _q.setFromEuler(_e);
+      m.compose(_p.set(l[o], l[o + 1], l[o + 2]), _q, _s.set(s * l[o + 5], s * l[o + 6], s * l[o + 7]));
+      for (let i = 0; i < n; i++) { const k = ix ? ix.getX(i) : i; v.fromBufferAttribute(p, k).applyMatrix4(m); B.pos.push(v.x, v.y, v.z); B.col.push(c.getX(k) * l[o + 10], c.getY(k) * l[o + 11], c.getZ(k) * l[o + 12]); B.sway.push(0); }
+    }
+    K.sc.items.delete(key);
+  }
+}
 /** Finish: instanced props and merged unique geometry go into the group; returns the contract result. */
 export function* finishIsland(K, far) {
   for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
+  bakeFew(K);
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
   if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
