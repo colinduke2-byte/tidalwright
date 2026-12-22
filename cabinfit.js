@@ -246,7 +246,7 @@ function mk(c, blocks = []) {
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.12 * Math.cos(p.getY(i) / h * Math.PI); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
     g.computeVertexNormals();
     B.geo(g, FIT.cask, B.at(x, y, z, lying ? Math.PI / 2 : 0, 0, 0), K.PANEL);
-    for (const f of [-0.32, 0.32]) B.geo(new THREE.TorusGeometry(r * (1 + 0.12 * Math.cos(f * Math.PI)), 0.008, 3, 12), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? 0 : Math.PI / 2, 0, 0), K.METAL);
+    for (const f of [-0.32, 0.32]) { const R = (q) => r * (1 + 0.12 * Math.cos((f + q) * Math.PI)) + 0.006; B.geo(new THREE.CylinderGeometry(R(0.03), R(-0.03), 0.024, 12, 1, true), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? Math.PI / 2 : 0, 0, 0), K.METAL); }
   };
   return { box, berth, oilskin, lantern, chest, sailbag, cask, block };
 }
@@ -460,7 +460,8 @@ function catDinette(c, t) {
 
 /** An upholstered shape w x h x d about its middle: rounded all over, boxy with a high p (a seat pad about 7), plump with a low one
  *  (a loose cushion about 3). Its normals are its own, so it shades softly with few triangles. */
-export function softPad(w, h, d, p = 7, seg = 18) {
+// hide: [axis 0 x, 1 y; sign; from]: the side that lies against the seat or the hull, never seen, is left out beyond `from` of its half thickness
+export function softPad(w, h, d, p = 7, seg = 18, hide = null) {
   const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.6)), P = g.attributes.position, N = g.attributes.normal, half = [w / 2, h / 2, d / 2], q = [0, 0, 0], m = [0, 0, 0];
   for (let i = 0; i < P.count; i++) {
     q[0] = P.getX(i); q[1] = P.getY(i); q[2] = P.getZ(i);
@@ -469,6 +470,7 @@ export function softPad(w, h, d, p = 7, seg = 18) {
     for (let k = 0; k < 3; k++) { q[k] *= r; m[k] = Math.sign(q[k]) * Math.abs(q[k]) ** (p - 1) / half[k]; l += m[k] * m[k]; }
     l = Math.sqrt(l) || 1; P.setXYZ(i, q[0] * half[0], q[1] * half[1], q[2] * half[2]); N.setXYZ(i, m[0] / l, m[1] / l, m[2] / l);
   }
+  if (hide) { const [k, sg, f] = hide, I = g.index, get = k ? (i) => P.getY(i) : (i) => P.getX(i), keep = []; for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.some((v) => get(v) * sg < f * half[k])) keep.push(...t); } g.setIndex(keep); }
   return g;
 }
 

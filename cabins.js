@@ -796,7 +796,7 @@ export function buildInterior(tier, up = {}) {
   else for (const sx of [1, -1]) for (const z of portsIn) {
     const x0 = xWall(py, z), len = 0.13;
     B.geo(new THREE.CylinderGeometry(PR + 0.004, PR + 0.004, len, 16, 1, true), COL.brass, B.at(sx * (x0 + len / 2 - 0.01), py, z, 0, 0, Math.PI / 2), METAL);
-    B.geo(new THREE.TorusGeometry(PR + 0.018, 0.014, 6, 20), COL.brass, B.at(sx * (x0 - 0.004), py, z, 0, Math.PI / 2, 0), METAL);
+    B.geo(new THREE.TorusGeometry(PR + 0.018, 0.014, 5, 20), COL.brass, B.at(sx * (x0 - 0.004), py, z, 0, Math.PI / 2, 0), METAL);
     B.box(0.02, 0.03, 0.05, COL.brass, sx * (x0 - 0.01), py - PR - 0.035, z, 0, 0, 0, METAL);   // the dog that clamps it shut
     Bg.geo(new THREE.CircleGeometry(PR, 16), '#ffffff', Bg.at(sx * (x0 + 0.05), py, z, 0, Math.PI / 2, 0));
   }
@@ -845,9 +845,9 @@ export function buildInterior(tier, up = {}) {
     const np = Math.max(1, Math.round((z1 - z0) / 0.62)), lp = (z1 - z0) / np;
     for (let i = 0; i < np; i++) {
       const a = z0 + i * lp, b = a + lp, zm = (a + b) / 2, x0 = xs - 0.022, x1 = Math.min(xh(a, yseat), xh(b, yseat)) - 0.08;
-      if (x1 - x0 > 0.15) B.geo(softPad(x1 - x0, 0.1, lp - 0.008), COL.cushion, B.at(sx * (x0 + x1) / 2, yseat - 0.04, zm), CLOTH);
+      if (x1 - x0 > 0.15) B.geo(softPad(x1 - x0, 0.1, lp - 0.008, 7, 18, [1, -1, 0.1]), COL.cushion, B.at(sx * (x0 + x1) / 2, yseat - 0.04, zm), CLOTH);
       const lo = xh(zm, yseat) - 0.1, hi = xh(zm, ysh) - 0.17, hb = ysh - 0.03 - yseat, tilt = Math.atan2(hi - lo, hb), yaw = Math.atan2((xh(b, yseat) - xh(a, yseat)), lp), xm = (lo + hi) / 2 - 0.012, ym = yseat + hb / 2 + 0.005;
-      B.geo(softPad(0.085, hb, lp - 0.014, 5), COL.cushionB, B.at(sx * xm, ym, zm, 0, sx * yaw, -sx * tilt), CLOTH);
+      B.geo(softPad(0.085, hb, lp - 0.014, 5, 18, [0, sx, 0.25]), COL.cushionB, B.at(sx * xm, ym, zm, 0, sx * yaw, -sx * tilt), CLOTH);
       for (const o of [-0.22, 0.22]) B.geo(new THREE.SphereGeometry(0.011, 6, 4), COL.brass, B.at(sx * (xm - 0.043) + sx * o * lp * Math.sin(yaw), ym + 0.02, zm + o * lp), METAL);
     }
     // its ends closed in with a board, from the sole up behind the back pads to the shelf (the hull's white lining showed past them)
@@ -940,8 +940,8 @@ export function buildInterior(tier, up = {}) {
     const head = (z) => (z < zst - r ? yc : yd(z)), low = (z) => (z < zst - r ? yc - 0.055 : yd(z) - 0.07) - r - 0.015, yT = head(fz), run = Math.hypot(fx - a.x, fz - a.z);
     let y1 = lerp(a.y, yT, 0.78); for (let i = 0; i <= 12; i++) y1 = Math.min(y1, low(lerp(a.z, fz, i / 12)));
     const b = V(a.x, Math.max(a.y + 0.03, Math.min(run > 0.7 ? y1 : lerp(a.y, y1, 0.6), y1 - (run > 0.7 ? 0.12 : 0.45) * run)), a.z), c = V(fx, y1, fz), d = V(fx, yT + 0.03, fz);
-    B.rod(a, b, r, r, COL.iron, 9); B.rod(b, c, r, r, COL.iron, 9); B.rod(c, d, r, r, COL.iron, 9);
-    for (const q of [b, c]) B.geo(new THREE.SphereGeometry(r * 1.12, 9, 6), COL.iron, B.at(q.x, q.y, q.z), METAL);   // the elbows
+    B.rod(a, b, r, r, COL.iron, 8); B.rod(b, c, r, r, COL.iron, 8); B.rod(c, d, r, r, COL.iron, 8);
+    for (const q of [b, c]) B.geo(new THREE.SphereGeometry(r * 1.12, 8, 4), COL.iron, B.at(q.x, q.y, q.z), METAL);   // the elbows
     B.geo(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.02, 10, 1, true), COL.brass, B.at(fx, lerp(c.y, d.y, 0.35), fz), METAL);   // a brass band
     B.geo(new THREE.CylinderGeometry(r + 0.03, r + 0.034, 0.015, 12), COL.brass, B.at(fx, yT - 0.01, fz), METAL);   // the deck iron
     pipe = { a, b, c, d, r, low };
@@ -1019,7 +1019,7 @@ export function buildInterior(tier, up = {}) {
       faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
       const zh = chartZ - 0.015; clock ||= { dir: -1 };
       if (key === 'clock') { clock.hour = hand(0.04, 0.008, '#2a2420', x, zh, cy + dy); clock.min = hand(0.056, 0.005, '#2a2420', x, zh - 0.002, cy + dy); } else clock.glass = hand(0.056, 0.005, '#7a1f17', x, zh, cy + dy);
-      B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + dy, chartZ - 0.012), METAL);
+      B.geo(new THREE.TorusGeometry(0.072, 0.012, 5, 22), COL.brass, B.at(x, cy + dy, chartZ - 0.012), METAL);
       B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + dy, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
       Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + dy, chartZ - 0.02, 0, Math.PI, 0));
     }
@@ -1170,7 +1170,7 @@ export function buildInterior(tier, up = {}) {
     L.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 12, 1, true), COL.brass, L.at(0, -drop + 0.03, 0, 0, 0, 0, 1, 1, 1), METAL);   // the chimney's cage
     L.geo(new THREE.CylinderGeometry(0.055, 0.045, 0.06, 12), COL.brass, L.at(0, -drop - 0.06, 0), METAL);   // the font
     L.geo(new THREE.SphereGeometry(0.018, 8, 6), COL.glowLamp, L.at(0, -drop + 0.0, 0, 0, 0, 0, 1, 1.6, 1), GLOW);   // the flame
-    for (const a of [0, Math.PI / 2]) L.geo(new THREE.TorusGeometry(0.075, 0.006, 4, 20), COL.brass, L.at(0, -drop - 0.03, 0, Math.PI / 2, 0, a), METAL);
+    for (const a of [0, Math.PI / 2]) L.geo(new THREE.TorusGeometry(0.075, 0.006, 4, 16), COL.brass, L.at(0, -drop - 0.03, 0, Math.PI / 2, 0, a), METAL);
     const lm = L.mesh(M.body); lm.castShadow = lm.receiveShadow = false; lampG.add(lm);
     const LG = makeBatch(); LG.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 12, 1, true), '#ffffff', LG.at(0, -drop + 0.02, 0));
     const lgm = LG.mesh(M.glass); lgm.castShadow = lgm.receiveShadow = false; lgm.renderOrder = 2; lampG.add(lgm);
