@@ -1187,8 +1187,8 @@ function houseDoor(K, q, col, o = {}) {
 }
 /** Warm light falling from an opening onto what lies in front of it: from (x0..x1, z) out along +z. y(x, z) is the surface it falls on. */
 function houseSpill(K, x0, x1, z, len, y, k = 1) {
-  const Wl = K.Wl; Wl.tag = 1; const c0 = [0, 0, 0], C = [0.95, 0.62, 0.36, 0.14, 0].map((q) => mulc(PAL.glow, q * k)), s = 0.3 * len, p = (i, e) => { const t = i / 4, x = e ? x1 + s * t : x0 - s * t, zz = z + len * t; return [x, y(x, zz) + 0.06, zz]; };
-  for (let i = 0; i < 4; i++) Wl.gquad(p(i, 0), p(i, 1), p(i + 1, 1), p(i + 1, 0), c0, c0, c0, c0, C[i], C[i], C[i + 1], C[i + 1]);
+  const Wl = K.Wl; Wl.tag = 1; const c0 = [0, 0, 0], C = [1.2, 0.7, 0.26, 0].map((q) => mulc(PAL.glow, q * k)), E = mulc(PAL.glow, 0.12 * k), s = 0.42 * len, p = (i, e) => { const t = i / 3, x = (x0 + x1) / 2 + e * ((x1 - x0) / 2 + s * t), zz = z + len * t; return [x, y(x, zz) + 0.06, zz]; };
+  for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const a = i ? c0 : E, q = [p(i, 0), p(i, e), p(i + 1, e), p(i + 1, 0)], L = [C[i], a, c0, C[i + 1]]; if (e < 0) { q.reverse(); L.reverse(); } Wl.gquad(...q, c0, c0, c0, c0, ...L); }   // brightest down the middle, soft at the sides
 }
 /** A small lamp (four panes, a cap and a ring) with its foot at y: stands on something, or hangs (hang: the length of its cord). s: size. */
 function houseLamp(K, x, y, z, s = 1, hang = 0) {
@@ -1349,7 +1349,7 @@ function houseCottage(K, f) {
   for (const x of [-2.95, -0.88, 0.88]) P.box(x, gy(x, a + 0.4) + 0.02, a + 0.36, 0.1, 0.22, 0.5, PAL.stone); for (const [x0, x1] of [[-3, -0.84], [0.84, 2.45]]) for (let i = 0, n = Math.round((x1 - x0) / 0.3); i < n; i++) P.box(x0 + (x1 - x0) * (i + 0.5) / n, gy(x0, a + 0.62) + 0.04, a + 0.64, 0.27, 0.2 + 0.06 * hash(i, seed), 0.12, mulc(PAL.stoneL, 0.75 + 0.3 * hash(i, seed, 2)), { skip: '-y' });
   houseFlags(K, f, 0, a + 0.86, 4.0, seed + 1, 1.15);
   prop(K, 'bench', 1.55, -a - 0.45, Math.PI, f, 1.5, 3);
-  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 0.6); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
+  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 0.8); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
   { const Wl = K.Wl; Wl.push(W / 2, 0, 0, Math.PI / 2); houseSpill(K, -0.45, 0.45, 0.6, 1.8, (x, z) => gy(W / 2 + z, -x), 0.7); Wl.pop(); }
   return { walk: [{ x0: -0.75, x1: 0.75, z0: a, z1: a + 0.79, y: 0.1 }], boxes: [{ x: 0, z: 0, hw: W / 2 + 0.1, hd: a + 0.1 }, { x: -W / 2 - 0.4, z: -0.1, hw: 0.42, hd: 0.98 }, { x: -W / 2 - 0.42, z: 1.55, hw: 0.36, hd: 0.55 }, { x: 1.55, z: -a - 0.45, hw: 0.75, hd: 0.22 }],
     obstacles: [[W / 2 - 0.1, a + 0.5, 0.36]], spots: { door: [0, 0.1, a + 1.3], bed: [1.4, 0.3, 0] }, top: f.y + y1 + 1.6 };
@@ -2301,7 +2301,7 @@ function netloftMending(K, f) {
   const qs = [{ u0: -0.55, u1: 0.55, v0: 0, v1: 2.08, dp: 0.25 }, { u0: -2.05, u1: -1.25, v0: 0.95, v1: 1.85, dp: 0.22 }, { u0: 1.25, u1: 2.05, v0: 0.95, v1: 1.85, dp: 0.22 }];
   P.push(0, 0, z1); K.G.push(0, 0, z1); icenetStoneFace(P, 2 * x1, -0.5, y1, qs, seed); for (const q of qs.slice(1)) icenetWindow(K, q, IN_DRIFT_D, { dp: 0.16 }); P.pop(); K.G.pop();
   P.push(0, 0, z1 - 0.22); icenetDoor(P, -0.55, 0.55, 0.02, 2.06, SH, seed); P.pop(); P.push(0, 0, z1); icenetFrame(P, qs[0], IN_DRIFT_D, { t: 0.13 }); P.pop(); P.box(0, -0.02, z1 + 0.16, 1.5, 0.16, 0.6, PAL.stoneL);
-  { const q = { u0: 0.7, u1: 1.4, v0: 1.1, v1: 1.8, dp: 0.22 }; pushAll(K, 0, 0, z0, Math.PI); icenetStoneFace(P, 2 * x1, -0.5, y1, [q], seed + 1); icenetWindow(K, q, IN_DRIFT_D, { dp: 0.16 }); popAll(K); }   // the back looks on the path from the smokehouse
+  { const q = { u0: -1.45, u1: -0.75, v0: 1.1, v1: 1.8, dp: 0.22 }; pushAll(K, 0, 0, z0, Math.PI); icenetStoneFace(P, 2 * x1, -0.5, y1, [q], seed + 1); icenetWindow(K, q, IN_DRIFT_D, { dp: 0.16 }); popAll(K); }   // the back looks on the path from the smokehouse
   for (const s of [-1, 1]) { P.push(s * x1, 0, (z0 + z1) / 2, s * Math.PI / 2); icenetStoneFace(P, z1 - z0, -0.5, y1, [], seed + 2 + s); P.pop(); }
   // the loft floor on its joists, jettied over the front on brackets
   P.box(0, y1 + 0.06, (z0 + zj) / 2, 2 * x1 + 0.16, 0.18, zj - z0 + 0.16, WOOD_D); for (let i = 0; i < 7; i++) P.box(-2.4 + i * 0.8, y1 - 0.09, (z1 + zj) / 2 + 0.06, 0.13, 0.15, zj - z1 + 0.2, WOOD_D); for (const x of [-2.4, -0.8, 0.8, 2.4]) P.beam([x, 1.98, z1 + 0.03], [x, y1 - 0.1, zj], 0.11, WOOD_D);
