@@ -1447,11 +1447,11 @@ function cutToon(sh) {
 }
 // Where the sun only grazes a side (a hull's topsides under her rail, a trunk's side) the shadow map's texels are longer than the overhang that throws
 // the shadow, and it drew her side in faint slanting stripes. The place a side looks its shadow up is moved out along its normal, the more the lower the
-// sun stands to it; a deck in full sun keeps the light's own bias, so what stands on it keeps its contact shadow. Every boat's hull has it.
-const GRAZE = 4;   // times the light's normal bias, at right angles to the sun
+// sun stands to it; a deck keeps the light's own bias, so what stands on it keeps its contact shadow. Every boat's hull has it.
+const GRAZE = 6;   // times the light's normal bias, at right angles to the sun
 const SHADOW_VERT = () => THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', `directionalLightShadows[ i ].shadowNormalBias * grazeBias(shadowWorldNormal, directionalShadowMatrix[ i ])`);
 const GRAZE_GLSL = `
-        float grazeBias(vec3 n, mat4 m) { float k = 1.0 - abs(dot(n, normalize(vec3(m[0][2], m[1][2], m[2][2])))); return 1.0 + ${GRAZE.toFixed(1)} * k * k; }`;
+        float grazeBias(vec3 n, mat4 m) { float k = 1.0 - smoothstep(0.3, 0.85, abs(dot(n, normalize(vec3(m[0][2], m[1][2], m[2][2]))))); return 1.0 + ${GRAZE.toFixed(1)} * k * (1.0 - smoothstep(0.45, 0.8, n.y)); }`;
 function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
   const patina = patinaUniform();   // this hull's own wear and age (patina.js)
   const mat = makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {

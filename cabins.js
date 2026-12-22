@@ -241,7 +241,7 @@ const U = {
   uWin: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWinZ: { value: Array.from({ length: 3 }, () => new THREE.Vector2(0, 0)) },
 };
-const FILL = { lamps: 0.32, windows: 0.27, wood: [1, 0.9, 0.76] };   // the share of the lamps' power, and of the daylight at the windows, that comes back off the wood
+const FILL = { lamps: 0.32, windows: 0.36, wood: [1, 0.9, 0.76] };   // the share of the lamps' power, and of the daylight at the windows, that comes back off the wood
 const OPENS = 4;
 const CABIN_GLSL = `
   uniform vec3 uDayCol; uniform vec4 uLampP[7]; uniform vec3 uLampC[7]; uniform vec3 uFill; uniform vec4 uWin; uniform vec2 uWinZ[3]; uniform vec2 uSole; uniform float uLampOn;
