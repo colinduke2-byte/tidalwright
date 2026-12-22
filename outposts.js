@@ -521,12 +521,13 @@ function opTurn(B, x, z, rings, n = 8, ry = 0) {
   }
   const [rt, yt, ct] = rings[rings.length - 1]; if (rt > 1e-3) opFace(B, Array.from({ length: n }, (_, k) => P(rt, yt, k)), ct);
 }
-/** A pole, spar or rope from a to b (world points), radius r (r2 at b), n sides; end: the colour of its cut ends (none: left open). */
-function opPole(B, a, b, r, n, col, end = null, r2 = r) {
+/** A pole, spar or rope from a to b (world points), radius r (r2 at b), n sides; end: the colour of its cut ends (none: left
+ *  open); both false: only the end at b is seen. */
+function opPole(B, a, b, r, n, col, end = null, r2 = r, both = true) {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), v = d.clone().cross(u);
   const P = (q, rr, k) => { const t = (k + 0.5) / n * TAU, c = Math.cos(t) * rr, s = Math.sin(t) * rr; return [q[0] + u.x * c + v.x * s, q[1] + u.y * c + v.y * s, q[2] + u.z * c + v.z * s]; };
   for (let k = 0; k < n; k++) opFace(B, [P(a, r, k), P(a, r, k + 1), P(b, r2, k + 1), P(b, r2, k)], col);
-  if (end) { opFace(B, Array.from({ length: n }, (_, k) => P(b, r2, k)), end); opFace(B, Array.from({ length: n }, (_, k) => P(a, r, n - 1 - k)), end); }
+  if (end) { opFace(B, Array.from({ length: n }, (_, k) => P(b, r2, k)), end); if (both) opFace(B, Array.from({ length: n }, (_, k) => P(a, r, n - 1 - k)), end); }
 }
 /** A fish: a plump lozenge and a tail. c the middle, dir the way its head points (world unit vector), up its back. */
 function opFish(B, c, dir, up, L, col, colB) {
@@ -537,18 +538,17 @@ function opFish(B, c, dir, up, L, col, colB) {
   B.tri(P(-L * 0.24, 0, 0), P(-L * 0.54, h * 1.15, 0), P(-L * 0.54, -h * 1.15, 0), colB);
 }
 /** A barrel, bellied, with two iron hoops. y the ground under it. */
-function opBarrel(B, x, y, z, r, h, col, top, iron, n = 8) {
-  const d = opMix(col, iron, 0.35);
-  opTurn(B, x, z, [[r * 0.84, y, col], [r * 0.95, y + h * 0.2, col], [r * 1.02, y + h * 0.2, iron], [r * 1.05, y + h * 0.28, iron], [r, y + h * 0.28, col], [r, y + h * 0.7, col], [r * 1.05, y + h * 0.7, iron], [r * 1.02, y + h * 0.78, iron], [r * 0.84, y + h, d]], n);
-  opTurn(B, x, z, [[r * 0.74, y + h - 0.01, top], [r * 0.74, y + h + 0.012, top]], n);
+function opBarrel(B, x, y, z, r, h, col, top, iron, n = 7) {
+  opTurn(B, x, z, [[r * 0.84, y, col], [r * 1.02, y + h * 0.2, col], [r * 1.05, y + h * 0.29, iron], [r * 1.05, y + h * 0.7, col], [r * 1.02, y + h * 0.79, iron], [r * 0.84, y + h, col]], n);
+  { const c = [x, y + h + 0.012, z], a = (k) => (k + 0.5) / n * TAU; opFace(B, Array.from({ length: n }, (_, k) => [c[0] + Math.sin(a(k)) * r * 0.72, c[1], c[2] + Math.cos(a(k)) * r * 0.72]), top); }
 }
 function opBasket(B, x, y, z, r, h, st, seed) {
-  opTurn(B, x, z, [[r * 0.72, y, st.basket], [r * 0.95, y + h * 0.55, st.basket], [r, y + h * 0.8, opMix(st.basket, st.dark, 0.3)], [r * 1.08, y + h * 0.82, st.rope], [r * 1.08, y + h, st.rope], [r * 0.9, y + h, opMix(st.basket, st.dark, 0.55)]], 8, hh(seed, 1));
+  opTurn(B, x, z, [[r * 0.72, y, st.basket], [r, y + h * 0.75, st.basket], [r * 1.08, y + h, st.rope], [r * 0.9, y + h, opMix(st.basket, st.dark, 0.55)]], 7, hh(seed, 1));
 }
-/** A crate: a box with a lip and foot rail of darker battens. y its foot. */
+/** A crate: a box with a lip of darker battens. y its foot. */
 function opCrate(B, x, y, z, w, h, d, ry, st, seed) {
   B.box(x, y + h / 2, z, w, h, d, ry, jit(st.woodL, 0.12, seed, w * 7 + h));
-  for (const yy of [0.07, h - 0.05]) B.box(x, y + yy, z, w + 0.05, 0.09, d + 0.05, ry, jit(st.wood, 0.1, seed, yy * 9));
+  B.box(x, y + h - 0.05, z, w + 0.05, 0.1, d + 0.05, ry, jit(st.wood, 0.1, seed, h * 9));
 }
 /** A lantern hanging from (x, y, z) (the ring it hangs by): a peaked iron cap, a pane each side, a base. Its panes are st.glass, so
  *  buildOutpostLights finds and lights them. About 0.42 m high at s = 1. */
@@ -560,7 +560,7 @@ function opLantern(B, x, y, z, ry, st, s = 1) {
 }
 /** A wall of upright boards with battens over the joints, seen from outside only: along local x (ax 'x') or z at `at`, facing out (+-1),
  *  from y0 (a height or a function of u) to top (the same). holes: [{ u0, u1, y0, y1 }] in world heights. */
-function opBoards(B, F, ax, at, out, u0, u1, y0, top, holes, col, bat, seed, bw = 0.3) {
+function opBoards(B, F, ax, at, out, u0, u1, y0, top, holes, col, bat, seed, bw = 0.32) {
   const f = (h, u) => (typeof h === 'function' ? h(u) : h), cuts = [u0, u1, ...holes.flatMap((h) => [h.u0, h.u1])].sort((a, b) => a - b), us = [];
   for (let k = 0; k + 1 < cuts.length; k++) { const n = Math.max(1, Math.round((cuts[k + 1] - cuts[k]) / bw)); for (let j = 0; j < n; j++) us.push(cuts[k] + (cuts[k + 1] - cuts[k]) * j / n); }
   us.push(u1);
@@ -623,7 +623,7 @@ function opNook(B, at, u0, u1, y0, y1, v0, v1, col, floor = col) {
 /** Dressed stones round a footprint from the ground up to top: a dark core, and stones standing out of it in rows; nothing under the
  *  ground is built. holes: [{ ax, at, u0, u1, y0, y1 }] a gap in a side (the mouth of the fire). taper: how far it draws in per metre. */
 function opStones(B, F, g, hw, hd, lo, top, st, seed, o = {}) {
-  const rh = o.rh ?? 0.31, rows = Math.max(1, Math.round((top - lo) / rh)), h = (top - lo) / rows, core = opMix(st.stoneD, st.soot, 0.45), k0 = 0.05;
+  const rh = o.rh ?? 0.37, rows = Math.max(1, Math.round((top - lo) / rh)), h = (top - lo) / rows, core = opMix(st.stoneD, st.soot, 0.45), k0 = 0.05;
   for (const [ax, out, half, along] of [['x', -1, hd, hw], ['x', 1, hd, hw], ['z', -1, hw, hd], ['z', 1, hw, hd]]) {
     const at = out * half, G = (u) => { const [x, z] = ax === 'x' ? F(u, at) : F(at, u); return g(x, z); }, hole = (o.holes || []).find((q) => q.ax === ax && q.out === out);
     for (const [a, b, y0, y1] of hole ? [[-along, hole.u0, lo, top], [hole.u1, along, lo, top], [hole.u0, hole.u1, lo, hole.y0], [hole.u0, hole.u1, hole.y1, top]] : [[-along, along, lo, top]]) {
@@ -633,7 +633,7 @@ function opStones(B, F, g, hw, hd, lo, top, st, seed, o = {}) {
     for (let r = 0; r < rows; r++) {
       const y0 = lo + h * r + 0.012, y1 = lo + h * (r + 1) - 0.012; let u = -along - k0, j = 0;
       while (u < along + k0 - 0.01) {
-        let e = u + 0.42 + 0.36 * hh(seed + r * 3.1 + out, j * 1.7 + half * 5 + (ax === 'x' ? 0 : 9)); if (along + k0 - e < 0.3) e = along + k0;
+        let e = u + 0.52 + 0.44 * hh(seed + r * 3.1 + out, j * 1.7 + half * 5 + (ax === 'x' ? 0 : 9)); if (along + k0 - e < 0.3) e = along + k0;
         const a = u + (u > -along ? 0.012 : 0), b = e - (e < along ? 0.012 : 0), m = (a + b) / 2; u = e; j++;
         if (y1 < Math.min(G(a), G(b), G(m)) - 0.02) continue;
         const c = jit(hh(seed + j, r + half) < 0.22 ? st.stoneD : st.stone, 0.12, seed + r * 7, j * 3 + out), d = k0 + 0.03 * hh(seed + j * 2, r * 5), sag = 0.02 * (hh(seed + j, r + 40) - 0.5);
@@ -678,21 +678,21 @@ function buildStall(B, Q, ry, g, st = B.S || COL) {
     const u = -1.03 + k * 0.29, big = hh(seed, k + 4), v = -0.235 + (hh(k, seed) - 0.5) * 0.06, r = (hh(seed + 3, k) - 0.5) * 0.35, c = Math.cos(ry), s = Math.sin(ry), lx = Math.sin(r), lz = -Math.cos(r);
     opFish(B, at(u, tilt(v) + 0.006, v), [lx * c + lz * s, -0.5 * Math.cos(r), -lx * s + lz * c], [c, 0, -s], 0.42 + big * 0.12, k % 3 === 2 ? opMix(st.fish, st.stripe, 0.3) : st.fish, k % 3 === 2 ? st.stripe : st.fishB);
   }
-  opBasket(B, ...at(0.86, cH + 0.035, 0.24), 0.2, 0.2, st, seed); for (let k = 0; k < 4; k++) { const a = k * 1.7; opTurn(B, ...[0, 2].map((i) => at(0.86 + Math.sin(a) * 0.09, 0, 0.24 + Math.cos(a) * 0.09)[i]), [[0.02, gy + cH + 0.16, EMBER], [0.075, gy + cH + 0.2, EMBER], [0.02, gy + cH + 0.27, EMBER]], 5, a); }
+  opBasket(B, ...at(0.86, cH + 0.035, 0.24), 0.2, 0.2, st, seed); for (let k = 0; k < 3; k++) { const a = k * 2.1; opTurn(B, ...[0, 2].map((i) => at(0.86 + Math.sin(a) * 0.09, 0, 0.24 + Math.cos(a) * 0.09)[i]), [[0.085, gy + cH + 0.18, EMBER], [0.0001, gy + cH + 0.29, EMBER]], 5, a); }
   box(-0.75, cH + 0.05, 0.24, 0.52, 0.03, 0.28, st.wood, 0.12); opFish(B, at(-0.78, cH + 0.1, 0.24), [Math.cos(ry), 0, -Math.sin(ry)], [Math.sin(ry), 0.3, Math.cos(ry)], 0.4, st.fish, st.fishB); box(-0.45, cH + 0.075, 0.26, 0.03, 0.02, 0.24, st.iron, 0.5);
   // four posts from the ground, roped at their heads, and the poles the awning is laced to
   const fH = 2.2, bH = 2.66, vF = -0.72, vB = 0.92, pu = 1.3;
   for (const s of [-1, 1]) for (const [v, h] of [[vF, fH], [vB, bH]]) {
-    const [x, z] = F(s * pu, v), y = Math.min(g(x, z), gy) - 0.25; opPole(B, [x, y, z], [x, gy + h + 0.06, z], 0.075, 6, st.dark, st.woodL, 0.06);
-    opTurn(B, x, z, [[0.085, gy + h - 0.2, st.rope], [0.095, gy + h - 0.13, st.rope], [0.085, gy + h - 0.06, st.rope]], 6);
+    const [x, z] = F(s * pu, v), y = Math.min(g(x, z), gy) - 0.25; opPole(B, [x, y, z], [x, gy + h + 0.06, z], 0.075, 5, st.dark, st.woodL, 0.06, false);
+    opTurn(B, x, z, [[0.085, gy + h - 0.2, st.rope], [0.095, gy + h - 0.06, st.rope]], 5);
   }
   for (const s of [-1, 1]) opPole(B, at(s * pu, 1.62, vB), at(s * pu, 2.3, -0.02), 0.04, 4, st.dark);   // a brace each side
-  opPole(B, at(-pu - 0.22, fH, vF), at(pu + 0.22, fH, vF), 0.045, 6, st.wood, st.woodL); opPole(B, at(-pu - 0.22, bH, vB), at(pu + 0.22, bH, vB), 0.045, 6, st.wood, st.woodL);
+  opPole(B, at(-pu - 0.22, fH, vF), at(pu + 0.22, fH, vF), 0.045, 5, st.wood, st.woodL); opPole(B, at(-pu - 0.22, bH, vB), at(pu + 0.22, bH, vB), 0.045, 5, st.wood, st.woodL);
   // the awning: nine stripes of cloth hanging in a shallow curve between the poles, their front ends in points
   const N = 9, aw = (f) => [vB + 0.1 + (vF - 0.32 - vB - 0.1) * f, bH + 0.07 + (fH - 0.1 - bH) * f - 0.15 * Math.sin(Math.PI * Math.min(1, f * 1.15))], uA = (k) => -1.5 + 3.0 * k / N;
   for (let k = 0; k < N; k++) {
     const a = uA(k), b = uA(k + 1), c = jit(k & 1 ? st.stripe : st.cloth, 0.05, seed, k), cu = opMix(c, st.dark, 0.35);
-    for (let j = 0; j < 4; j++) { const [v0, y0] = aw(j / 4), [v1, y1] = aw((j + 1) / 4); const q = [at(a, y1, v1), at(a, y0, v0), at(b, y0, v0), at(b, y1, v1)]; opFace(B, [...q].reverse(), c); opFace(B, q.map((p) => [p[0], p[1] - 0.012, p[2]]), cu); }
+    for (let j = 0; j < 3; j++) { const [v0, y0] = aw(j / 3), [v1, y1] = aw((j + 1) / 3); const q = [at(a, y1, v1), at(a, y0, v0), at(b, y0, v0), at(b, y1, v1)]; opFace(B, [...q].reverse(), c); opFace(B, q.map((p) => [p[0], p[1] - 0.012, p[2]]), cu); }
     const [v1, y1] = aw(1); opBoth(B, [at(a, y1, v1), at(a, y1 - 0.15, v1 - 0.02), at((a + b) / 2, y1 - 0.25, v1 - 0.03), at(b, y1 - 0.15, v1 - 0.02), at(b, y1, v1)], c);
   }
   // the cut-out fish over the front pole, painted, on two short stays
@@ -704,10 +704,10 @@ function buildStall(B, Q, ry, g, st = B.S || COL) {
   // the scale: a brass beam on a chain from the front pole, a pan on each end, over the tray
   { const u = 0.62, v = vF, y = fH - 0.42, tip = 0.03, arm = 0.24;
     opPole(B, at(u, fH, v), at(u, y, v), 0.012, 3, st.iron); opPole(B, at(u - arm, y + tip, v), at(u + arm, y - tip, v), 0.018, 4, BRASS, BRASS);
-    for (const s of [-1, 1]) { const px = u + s * arm, py = y - s * tip, pan = py - 0.3, [cx, , cz] = at(px, 0, v); for (const a of [0.5, 2.6, 4.7]) opPole(B, at(px, py, v), [cx + Math.sin(a) * 0.1, gy + pan + 0.02, cz + Math.cos(a) * 0.1], 0.006, 3, st.iron); opTurn(B, cx, cz, [[0.001, gy + pan - 0.02, BRASS], [0.07, gy + pan - 0.015, BRASS], [0.12, gy + pan + 0.025, BRASS], [0.105, gy + pan + 0.02, BRASS], [0.001, gy + pan - 0.005, BRASS]], 7); } }
+    for (const s of [-1, 1]) { const px = u + s * arm, py = y - s * tip, pan = py - 0.3, [cx, , cz] = at(px, 0, v); for (const a of [0.5, 2.6, 4.7]) opPole(B, at(px, py, v), [cx + Math.sin(a) * 0.1, gy + pan + 0.02, cz + Math.cos(a) * 0.1], 0.006, 3, st.iron); opTurn(B, cx, cz, [[0.0001, gy + pan - 0.025, BRASS], [0.12, gy + pan + 0.02, BRASS], [0.0001, gy + pan, BRASS]], 6); } }
   { const [x, y, z] = at(-0.62, fH - 0.02, vF); opLantern(B, x, y, z, ry, st, 1.05); }
   // fish hung to dry along the back pole, a stool behind, crates and a barrel at the ends
-  for (let k = 0; k < 4; k++) { const u = 0.15 + k * 0.24, [x, y, z] = at(u, bH - 0.03, vB); opPole(B, [x, y, z], [x, y - 0.14, z], 0.008, 3, st.rope); opFish(B, [x, y - 0.33, z], [0, -1, 0], [Math.cos(ry), 0, -Math.sin(ry)], 0.4, k & 1 ? SMOKED : st.fish, k & 1 ? SMOKED2 : st.fishB); }
+  for (let k = 0; k < 3; k++) { const u = 0.2 + k * 0.3, [x, y, z] = at(u, bH - 0.03, vB); opPole(B, [x, y, z], [x, y - 0.14, z], 0.008, 3, st.rope); opFish(B, [x, y - 0.33, z], [0, -1, 0], [Math.cos(ry), 0, -Math.sin(ry)], 0.4, k & 1 ? SMOKED : st.fish, k & 1 ? SMOKED2 : st.fishB); }
   const gr = (u, v) => { const [x, z] = F(u, v); return [x, g(x, z) - 0.04, z]; };
   opCrate(B, ...gr(1.72, -0.22), 0.6, 0.46, 0.5, ry + 0.12, st, seed); { const [x, y, z] = gr(1.72, -0.22); opCrate(B, x, y + 0.45, z, 0.54, 0.4, 0.46, ry - 0.1, st, seed + 1); }
   { const [x, y, z] = gr(-1.72, 0.1); opBarrel(B, x, y, z, 0.28, 0.78, st.wood, ICE, st.iron); for (const [dx, dz, a] of [[-0.06, 0.05, 0.4], [0.08, -0.04, -0.5], [0, -0.1, 0.1]]) opFish(B, [x + dx, y + 0.84, z + dz], [Math.sin(a) * 0.4, 0.9, Math.cos(a) * 0.4], [Math.cos(a), 0, -Math.sin(a)], 0.34, st.fish, st.fishB); }
@@ -721,8 +721,8 @@ function buildStore(B, Q, ry, g, st = B.S || COL) {
   // walls: tarred boards with paler battens, the gable ends boarded up to the ridge, the doorway and the loft door left open in front
   const tar = opMix(st.tar, st.dark, 0.25), bat = opMix(st.tar, st.dark, 0.7);
   opBoards(B, F, 'x', -d, -1, -w, w, fy, gab(0.02), [{ u0: -dx, u1: dx, y0: fy, y1: fy + dh }, { u0: -0.3, u1: 0.3, y0: fy + Wh + 0.02, y1: fy + Wh + 0.55 }], tar, bat, seed);
-  opBoards(B, F, 'x', d, 1, -w, w, fy, gab(0.02), [], tar, bat, seed + 1);
-  for (const s of [-1, 1]) opBoards(B, F, 'z', s * w, s, -d, d, fy, fy + Wh, [], tar, bat, seed + 2 + s);
+  opBoards(B, F, 'x', d, 1, -w, w, fy, gab(0.02), [], tar, bat, seed + 1, 0.52);
+  for (const s of [-1, 1]) opBoards(B, F, 'z', s * w, s, -d, d, fy, fy + Wh, [], tar, bat, seed + 2 + s, 0.37);
   for (const u of [-1, 1]) for (const v of [-1, 1]) box(u * w, Wh / 2, v * d, 0.14, Wh, 0.14, st.wood);
   // the doorway: a pale frame, the dark inside with crates and a barrel in it, the left leaf shut, the right one folded back
   opNook(B, at, -w + 0.08, w - 0.08, 0.012, Wh, -d + 0.005, 0.1, st.soot, opMix(st.deck, st.soot, 0.55));
@@ -737,13 +737,13 @@ function buildStore(B, Q, ry, g, st = B.S || COL) {
   { const [x, y, z] = at(0, hb - 0.03, -d - 0.78); opPole(B, [x, y, z], [x, y - 0.12, z], 0.012, 3, st.iron); B.box(x, y - 0.2, z, 0.09, 0.17, 0.12, ry, st.dark); for (const s of [-0.035, 0.035]) { const [px, pz] = F(s, -d - 0.78); opPole(B, [px, y - 0.26, pz], [px, y - 0.62, pz], 0.012, 3, st.rope); } B.box(x, y - 0.68, z, 0.1, 0.14, 0.1, ry, st.dark); opPole(B, [x, y - 0.74, z], [x, y - 0.86, z], 0.015, 4, st.iron); B.box(...opAt(F, 0.035, y - 0.87, -d - 0.78), 0.1, 0.03, 0.03, ry, st.iron); }
   // the roof: boards in courses, tarred at the ridge; its ridge runs front to back, so it is laid in a frame turned a quarter
   const F2 = (u, v) => F(v, -u), over2 = 0.36;
-  { const R = opRoof(B, F2, { hx: d + over2, hd: w, wallTop: fy + Wh, rise, over, courses: 5, pieces: 3, col: opMix(st.wood, st.tar, 0.35), edge: st.dark, under: opMix(st.dark, st.soot, 0.4), seed, t: 0.055 }); opTrim(B, F2, R, d + over2, 0.055, st.woodL); }
+  { const R = opRoof(B, F2, { hx: d + over2, hd: w, wallTop: fy + Wh, rise, over, courses: 5, pieces: 2, col: opMix(st.wood, st.tar, 0.35), edge: st.dark, under: opMix(st.dark, st.soot, 0.4), seed, t: 0.055 }); opTrim(B, F2, R, d + over2, 0.055, st.woodL); }
   opStepBlocks(B, F, L, fy, front, n, 1.25, ry, st, seed);
   // outside: crates and a sack at one end, a barrel, a coil of rope on its peg and two oars at the other
   const gr = (u, v) => { const [x, z] = F(u, v); return [x, g(x, z) - 0.05, z]; };
   { const a = gr(w + 0.42, -0.45), b = gr(w + 0.45, 0.3); opCrate(B, ...a, 0.58, 0.5, 0.52, ry + 0.08, st, seed + 5); opCrate(B, a[0], a[1] + 0.49, a[2], 0.5, 0.4, 0.46, ry - 0.16, st, seed + 6); opCrate(B, ...b, 0.6, 0.46, 0.56, ry + 0.25, st, seed + 7); opTurn(B, b[0], b[2], [[0.2, b[1] + 0.46, st.cloth], [0.24, b[1] + 0.58, st.cloth], [0.17, b[1] + 0.74, st.cloth], [0.06, b[1] + 0.79, st.rope], [0.1, b[1] + 0.87, st.cloth]], 6); }
   { const [x, y, z] = gr(-w - 0.4, 0.42); opBarrel(B, x, y, z, 0.27, 0.8, st.wood, st.dark, st.iron); }
-  for (let k = 0; k < 6; k++) { const a0 = k / 6 * TAU, a1 = (k + 1) / 6 * TAU, p = (a) => at(-w - 0.07, 1.15 + Math.cos(a) * 0.2, 0.42 + Math.sin(a) * 0.16); opPole(B, p(a0), p(a1), 0.05, 4, st.rope); }
+  for (let k = 0; k < 7; k++) { const a0 = k / 7 * TAU, a1 = (k + 1) / 7 * TAU, p = (a) => at(-w - 0.07, 1.15 + Math.cos(a) * 0.2, 0.42 + Math.sin(a) * 0.16); opPole(B, p(a0), p(a1), 0.05, 3, st.rope); }
   for (const [v, t] of [[-0.55, 0.1], [-0.36, -0.06]]) { const a = gr(-w - 0.42, v + t), top = at(-w - 0.05, Wh - 0.16, v); opPole(B, a, top, 0.025, 4, st.woodL); const f = 0.24, m = [a[0] + (top[0] - a[0]) * f, a[1] + (top[1] - a[1]) * f, a[2] + (top[2] - a[2]) * f]; B.box((a[0] + m[0]) / 2, (a[1] + m[1]) / 2 + 0.06, (a[2] + m[2]) / 2, 0.035, 0.52, 0.17, ry, st.stripe); }
 }
 // The smokehouse: a stone fire box to the waist with an arched mouth, dark boards over it, the hatch open on fish hanging in the smoke,
@@ -762,15 +762,15 @@ function buildSmoke(B, Q, ry, g, st = B.S || COL) {
   // dark boards, smoke-stained; the hatch in front stands open on two bars of fish
   const wall = opMix(st.dark, st.wood, 0.35), hu = 0.56, h0 = sH + 0.1, h1 = Wh - 0.12;
   opBoards(B, F, 'x', -d, -1, -w, w, fy + sH + 0.06, fy + Wh, [{ u0: -hu, u1: hu, y0: fy + h0, y1: fy + h1 }], wall, st.soot, seed);
-  opBoards(B, F, 'x', d, 1, -w, w, fy + sH + 0.06, fy + Wh, [], wall, st.soot, seed + 1);
-  for (const s of [-1, 1]) opBoards(B, F, 'z', s * w, s, -d, d, fy + sH + 0.06, gab, [], wall, st.soot, seed + 2 + s);
+  opBoards(B, F, 'x', d, 1, -w, w, fy + sH + 0.06, fy + Wh, [], wall, st.soot, seed + 1, 0.48);
+  for (const s of [-1, 1]) opBoards(B, F, 'z', s * w, s, -d, d, fy + sH + 0.06, gab, [], wall, st.soot, seed + 2 + s, 0.4);
   for (const u of [-1, 1]) for (const v of [-1, 1]) box(u * w, (sH + Wh) / 2, v * d, 0.15, Wh - sH, 0.15, st.wood);
   opNook(B, at, -w + 0.1, w - 0.1, h0 - 0.02, Wh, -d + 0.01, -d + 0.66, st.soot);
-  for (const [v, y] of [[-d + 0.12, h1 - 0.07], [-d + 0.38, h1 - 0.02]]) { opPole(B, at(-hu - 0.1, y, v), at(hu + 0.1, y, v), 0.022, 4, st.iron); for (let k = 0; k < 5; k++) { const u = -0.44 + k * 0.22 + (v > -d + 0.2 ? 0.1 : 0); if (u > hu) continue; const [x, yy, z] = at(u, y - 0.25 - hh(seed + k, v) * 0.05, v); opFish(B, [x, yy, z], [0, -1, 0], [Math.cos(ry), 0, -Math.sin(ry)], 0.46, SMOKED, SMOKED2); } }
+  for (const [v, y] of [[-d + 0.12, h1 - 0.07], [-d + 0.38, h1 - 0.02]]) { opPole(B, at(-hu - 0.1, y, v), at(hu + 0.1, y, v), 0.022, 4, st.iron); for (let k = 0; k < 4; k++) { const u = -0.42 + k * 0.26 + (v > -d + 0.2 ? 0.13 : 0); if (u > hu || (k & 1 && v > -d + 0.2)) continue; const [x, yy, z] = at(u, y - 0.25 - hh(seed + k, v) * 0.05, v); opFish(B, [x, yy, z], [0, -1, 0], [Math.cos(ry), 0, -Math.sin(ry)], 0.46, SMOKED, SMOKED2); } }
   for (const s of [-1, 1]) { box(s * (hu + 0.04), (h0 + h1) / 2, -d - 0.03, 0.09, h1 - h0, 0.12, st.wood); const m = s * (hu + 0.36), lw = 0.54; for (let k = 0; k < 2; k++) box(m + (k - 0.5) * lw / 2, (h0 + h1) / 2, -d - 0.09, lw / 2 - 0.012, h1 - h0 - 0.02, 0.04, jit(st.stripe, 0.1, seed, k + s * 3)); for (const y of [h0 + 0.14, h1 - 0.14]) box(m, y, -d - 0.12, lw - 0.03, 0.07, 0.03, st.iron); }
   for (const y of [h0 - 0.03, h1 + 0.04]) box(0, y, -d - 0.04, 2 * hu + 0.3, 0.09, 0.15, st.wood);
   // the roof in split shingles, blackening to the ridge, and the vent: two louvred sides under a cap of its own
-  const hx = w + 0.3, shg = opMix(st.thatchD, st.dark, 0.3), R = opRoof(B, F, { hx, hd: d, wallTop: fy + Wh, rise, over: 0.32, courses: 6, pieces: 4, col: shg, edge: st.dark, under: st.soot, seed, t: 0.05, gap: 0.12 });
+  const hx = w + 0.3, shg = opMix(st.thatchD, st.dark, 0.3), R = opRoof(B, F, { hx, hd: d, wallTop: fy + Wh, rise, over: 0.32, courses: 5, pieces: 3, col: shg, edge: st.dark, under: st.soot, seed, t: 0.05, gap: 0.12 });
   opTrim(B, F, R, hx, 0.05, st.wood);
   { const y0 = R.ridge - 0.22, vw = 0.72, vd = 0.24, vh = 0.52; box(0, y0 + vh / 2 - fy, 0, 2 * vw - 0.06, vh, 2 * vd - 0.08, st.soot);
     for (const s of [-1, 1]) { for (let k = 0; k < 3; k++) box(0, y0 + 0.22 + k * 0.12 - fy, s * (vd - 0.02), 2 * vw - 0.04, 0.03, 0.12, st.wood, 0, s * 0.6); for (const u of [-1, 1]) box(u * (vw - 0.03), y0 + vh / 2 - fy, s * (vd - 0.02), 0.08, vh, 0.08, st.dark); }
@@ -780,10 +780,10 @@ function buildSmoke(B, Q, ry, g, st = B.S || COL) {
   // the drying rack: two crossed frames, two bars, the split fish over them
   { const u = w + 0.62, gy = (v, o) => { const [x, z] = F(u + o, v); return [x, g(x, z) - 0.12, z]; }, yt = Math.max(gy(-0.85, 0)[1], gy(0.85, 0)[1]) + 1.78, P = (o, y, v) => { const [x, z] = F(u + o, v); return [x, y, z]; };
     for (const v of [-0.85, 0.85]) for (const s of [-1, 1]) opPole(B, gy(v, s * 0.26), P(-s * 0.1, yt + 0.12, v), 0.04, 5, st.dark, st.woodL);
-    for (const [o, y] of [[0, yt], [-0.17, yt - 0.5]]) { opPole(B, P(o, y, -1.02), P(o, y, 1.02), 0.03, 5, st.wood, st.woodL); for (let k = 0; k < 6; k++) opFish(B, P(o, y - 0.23, -0.66 + k * 0.26 + (o ? 0.1 : 0)), [0, -1, 0], [Math.sin(ry), 0, Math.cos(ry)], 0.42, k & 1 ? SMOKED : opMix(SMOKED, st.basket, 0.6), k & 1 ? SMOKED2 : SMOKED); } }
+    for (const [o, y] of [[0, yt], [-0.17, yt - 0.5]]) { opPole(B, P(o, y, -1.02), P(o, y, 1.02), 0.03, 5, st.wood, st.woodL); for (let k = 0; k < 5; k++) opFish(B, P(o, y - 0.23, -0.66 + k * 0.32 + (o ? 0.1 : 0)), [0, -1, 0], [Math.sin(ry), 0, Math.cos(ry)], 0.42, k & 1 ? SMOKED : opMix(SMOKED, st.basket, 0.6), k & 1 ? SMOKED2 : SMOKED); } }
   // split wood against the other end, between two stakes
   { const u = -w - 0.3, base = (v) => { const [x, z] = F(u, v); return g(x, z); }, y0 = Math.min(base(-0.6), base(0.6)) - 0.02; let i = 0;
-    for (let r = 0; r < 4; r++) for (let k = 0; k < 6 - (r & 1); k++) { const v = -0.62 + (k + (r & 1) * 0.5) * 0.235, y = Math.max(y0, base(v) - 0.06) + 0.1 + r * 0.195, e = (hh(seed, i) - 0.5) * 0.08; if (r === 3 && hh(seed + 5, i) < 0.4) { i++; continue; } const [ax, az] = F(u - 0.25 + e, v), [bx, bz] = F(u + 0.24 + e, v); opPole(B, [bx, y, bz], [ax, y, az], 0.112, 5, jit(st.wood, 0.15, seed, i), jit(st.woodL, 0.12, seed, i + 40)); i++; }
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 5 - (r & 1); k++) { const v = -0.58 + (k + (r & 1) * 0.5) * 0.29, y = Math.max(y0, base(v) - 0.06) + 0.13 + r * 0.25, e = (hh(seed, i) - 0.5) * 0.08; if (r === 2 && k === 4) continue; const [ax, az] = F(u - 0.25 + e, v), [bx, bz] = F(u + 0.24 + e, v); opPole(B, [bx, y, bz], [ax, y, az], 0.142, 5, jit(st.wood, 0.15, seed, i), jit(st.woodL, 0.12, seed, i + 40), 0.142, false); i++; }
     for (const v of [-0.8, 0.8]) opPole(B, opAt(F, u, base(v) - 0.1, v), opAt(F, u, base(v) + 0.95, v), 0.045, 5, st.dark, st.woodL); }
 }
 // The beacon: an island light. A cairn of dressed stone, four raking legs up to a gallery, slats across them painted in bands (the
@@ -797,8 +797,8 @@ function buildBeacon(B, Q, ry, g, st = B.S || COL) {
     const c = BEACON.rDeck - 0.12; for (let k = 0; k < 3; k++) for (const s of [-1, 1]) { box(s * c, 0.09 + k * 0.19, 0, 0.17, 0.17, 2 * c + 0.3, jit(st.dark, 0.1, seed, k + s)); box(0, 0.09 + k * 0.19 + 0.02, s * c, 2 * c + 0.3, 0.15, 0.17, jit(st.wood, 0.1, seed, k * 3 + s)); }
     for (let k = 0; k < 9; k++) { const u = ((k % 3) - 1) * 0.32, v = (Math.floor(k / 3) - 1) * 0.32; box(u + (hh(seed, k) - 0.5) * 0.08, 0.46, v, 0.33, 0.2 + 0.12 * hh(k, seed), 0.33, jit(k & 1 ? st.stone : st.stoneD, 0.12, seed, k + 9), hh(seed, k + 3)); }
   } else {   // on the ground: rings of wedge stones, drawing in, from the lowest ground up
-    const n = 9, rAt = (y) => 0.74 + (top0 - y) * 0.27; let lo = Infinity; for (let k = 0; k < n; k++) lo = Math.min(lo, g(Q.x + Math.sin(k / n * TAU) * 1.0, Q.z + Math.cos(k / n * TAU) * 1.0) - Q.y);
-    lo = Math.max(lo - 0.15, -2.6); const rows = Math.max(3, Math.round((top0 - lo) / 0.32)), h = (top0 - lo) / rows, core = opMix(st.stoneD, st.soot, 0.45);
+    const n = 8, rAt = (y) => 0.74 + (top0 - y) * 0.27; let lo = Infinity; for (let k = 0; k < n; k++) lo = Math.min(lo, g(Q.x + Math.sin(k / n * TAU) * 1.0, Q.z + Math.cos(k / n * TAU) * 1.0) - Q.y);
+    lo = Math.max(lo - 0.15, -2.6); const rows = Math.max(3, Math.round((top0 - lo) / 0.38)), h = (top0 - lo) / rows, core = opMix(st.stoneD, st.soot, 0.45);
     opTurn(B, Q.x, Q.z, [[Math.min(1.4, rAt(lo)) - 0.05, Q.y + lo, core], [rAt(top0) - 0.05, Q.y + top0 - 0.02, st.stoneD]], n);
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) {
       const y0 = lo + r * h + 0.012, y1 = y0 + h - 0.024, a0 = (k + (r & 1) * 0.5) / n * TAU + 0.02, a1 = (k + 1 + (r & 1) * 0.5) / n * TAU - 0.02, bump = 0.04 * hh(seed + r, k), R0 = Math.min(1.4, rAt(y0)) + bump, R1 = Math.min(1.4, rAt(y1)) + bump, P = (a, rr, y) => [Q.x + Math.sin(a) * rr, Q.y + y, Q.z + Math.cos(a) * rr];
@@ -811,18 +811,18 @@ function buildBeacon(B, Q, ry, g, st = B.S || COL) {
   // the legs, a cross of ties at the foot of the slats, and the slats in bands on the three sides the sea sees
   const half = (y) => legs + (legT - legs) * (y - top0) / (yT - top0);
   for (const s of [-1, 1]) for (const t of [-1, 1]) opPole(B, at(s * (legs + 0.02), top0 - 0.15, t * (legs + 0.02)), at(s * legT, yT, t * legT), 0.085, 5, st.dark, null, 0.07);
-  for (const y of [1.35, 2.1]) for (const s of [-1, 1]) { const h = half(y); box(0, y, s * h, 2 * h, 0.08, 0.06, st.dark); box(s * h, y - 0.09, 0, 0.06, 0.08, 2 * h, st.dark); }
-  const N = 9, sy0 = 2.42, pitch = (yT - 0.16 - sy0) / N;
+  for (const y of [1.35, 2.1]) for (const s of [-1, 1]) { const h = half(y); opPole(B, at(-h, y, s * h), at(h, y, s * h), 0.045, 4, st.dark); opPole(B, at(s * h, y - 0.09, -h), at(s * h, y - 0.09, h), 0.045, 4, st.dark); }
+  const N = 6, sy0 = 2.42, pitch = (yT - 0.16 - sy0) / N;
   for (let k = 0; k < N; k++) {
-    const y = sy0 + pitch * (k + 0.5), h = half(y) + 0.1, sh = pitch - 0.05, c = jit(Math.floor(k / 3) & 1 ? st.cloth : st.stripe, 0.05, seed, k + 90);
+    const y = sy0 + pitch * (k + 0.5), h = half(y) + 0.1, sh = pitch - 0.05, c = jit(Math.floor(k / 2) & 1 ? st.cloth : st.stripe, 0.05, seed, k + 90);
     for (const [ax, out] of [['x', 1], ['z', 1], ['z', -1]]) { const e = h - (ax === 'z' ? 0.03 : -0.02); opSlab(B, F, ax, out, out * (h - 0.035), out * h, [[-e, Q.y + y - sh / 2], [e, Q.y + y - sh / 2], [e, Q.y + y + sh / 2], [-e, Q.y + y + sh / 2]], c); const q = [[-e, y - sh / 2], [e, y - sh / 2], [e, y + sh / 2], [-e, y + sh / 2]].map(([u, yy]) => (ax === 'x' ? at(u, yy, out * (h - 0.036)) : at(out * (h - 0.036), yy, u))); opFace(B, (ax === 'x') === (out > 0) ? q.reverse() : q, opMix(c, st.dark, 0.5)); }
   }
   // the ladder up the land side, through the gallery's floor
-  { const y0 = top0 - 0.1, v0 = -legs - 0.17, v1 = -legT - 0.15, vA = (y) => v0 + (v1 - v0) * (y - y0) / (yT - y0); for (const s of [-1, 1]) opPole(B, at(s * 0.19, y0, v0), at(s * 0.19, yT + 0.75, vA(yT + 0.75)), 0.03, 4, st.woodL, st.wood); for (let y = y0 + 0.3; y < yT + 0.1; y += 0.34) box(0, y, vA(y), 0.4, 0.045, 0.045, st.wood);
+  { const y0 = top0 - 0.1, v0 = -legs - 0.17, v1 = -legT - 0.15, vA = (y) => v0 + (v1 - v0) * (y - y0) / (yT - y0); for (const s of [-1, 1]) opPole(B, at(s * 0.19, y0, v0), at(s * 0.19, yT + 0.75, vA(yT + 0.75)), 0.03, 4, st.woodL, st.wood); for (let y = y0 + 0.3; y < yT + 0.1; y += 0.36) opPole(B, at(-0.2, y, vA(y)), at(0.2, y, vA(y)), 0.028, 3, st.wood);
     for (const y of [1.35, 3.6]) for (const s of [-1, 1]) box(s * 0.19, y, vA(y) + 0.08, 0.05, 0.05, 0.2, st.dark); }
   // the gallery: brackets, a floor of planks, a rail
   const gw = BEACON.rDeck; for (const s of [-1, 1]) for (const t of [-1, 1]) opPole(B, at(s * half(yT - 0.55), yT - 0.55, t * half(yT - 0.55)), at(s * (gw - 0.08), yT - 0.04, t * (gw - 0.08)), 0.035, 4, st.dark);
-  for (let k = 0; k < 5; k++) box(0, yT + 0.02, -gw + (k + 0.5) * gw * 0.4, 2 * gw, 0.09, gw * 0.4 - 0.02, jit(st.deck, 0.1, seed, k + 50));
+  for (let k = 0; k < 4; k++) box(0, yT + 0.02, -gw + (k + 0.5) * gw * 0.5, 2 * gw, 0.09, gw * 0.5 - 0.02, jit(st.deck, 0.1, seed, k + 50));
   for (const s of [-1, 1]) for (const t of [-1, 1]) opPole(B, at(s * (gw - 0.05), yT, t * (gw - 0.05)), at(s * (gw - 0.05), yT + 0.62, t * (gw - 0.05)), 0.035, 4, st.woodL, st.woodL);
   for (const y of [0.32, 0.6]) { opPole(B, at(-gw, yT + y, gw - 0.05), at(gw, yT + y, gw - 0.05), 0.022, 4, st.woodL); for (const s of [-1, 1]) { opPole(B, at(s * (gw - 0.05), yT + y, -gw), at(s * (gw - 0.05), yT + y, gw), 0.022, 4, st.woodL); opPole(B, at(s * gw, yT + y, -gw + 0.05), at(s * 0.21, yT + y, -gw + 0.05), 0.022, 4, st.woodL); } }
   // the lamp house: a painted base, a pane each side in an iron frame, a peaked cap with a vent ball
@@ -886,7 +886,7 @@ export function buildOutpostGeometry(P, built, g) {
 // The panes are found, not listed: while paneLog is set every box drawn in the glass colour (a window, a lantern, the beacon's lamp) is
 // noted, so the lights sit on whatever windows the builders make.
 let paneLog = null;
-{ const draw = Builder.prototype.box; Builder.prototype.box = function (x, y, z, w, h, d, ry, col, tilt = 0) { if (paneLog && (col === COL.glass || (this.S && col === this.S.glass))) paneLog.push({ x, y, z, w, h, d, ry }); draw.call(this, x, y, z, w, h, d, ry, col, tilt); }; }
+{ const draw = Builder.prototype.box; Builder.prototype.box = function (x, y, z, w, h, d, ry, col, ...o) { if (paneLog && (col === COL.glass || (this.S && col === this.S.glass))) paneLog.push({ x, y, z, w, h, d, ry }); draw.call(this, x, y, z, w, h, d, ry, col, ...o); }; }
 /** The glass boxes of a site: [{ x, y, z, w, h, d, ry }]. */
 export function outpostPanes(P, built, g) { const log = paneLog = []; try { buildOutpostGeometry(P, built, g).dispose(); } finally { paneLog = null; } return log; }
 const GLOW = { win: [1.0, 0.62, 0.24], winHi: [1.0, 0.8, 0.45], lamp: [1.0, 0.84, 0.52], spill: [1.0, 0.56, 0.2], fire: [1.0, 0.34, 0.07] };   // linear light
@@ -903,7 +903,7 @@ export function buildOutpostLights(P, built, g, panes = outpostPanes(P, built, g
   // what the light falls on under (x, y, z): the hut's porch, else the ground; and whether that is the porch (a patch of light never
   // hangs from one to the other). The jetty's deck has a pool of its own (below)
   const Lv = has('hut') ? hutLevels(P, g) : null, D = DIM.hut, deckU = P.keeper ? [P.len - 4.5, P.len] : [-1.9, P.len + 0.05], deckW = P.keeper ? 2.4 : 0.94, deckY = P.keeper ? 1.15 : OUTPOST.deckY + 0.05, dx = Math.sin(P.a), dz = Math.cos(P.a);
-  const porch = (x, z, y) => { if (!Lv || Lv.fy >= y) return false; const ox = x - P.hut.x, oz = z - P.hut.z, c = Math.cos(hry), s = Math.sin(hry), lx = ox * c - oz * s, lz = ox * s + oz * c; return Math.abs(lx) < D.w / 2 + 0.1 && lz < 0 && lz > -D.d / 2 - D.porch; };
+  const porch = (x, z, y) => { if (!Lv || Lv.fy >= y) return false; const q = Lv.Q || P.hut, ox = x - q.x, oz = z - q.z, c = Math.cos(hry), s = Math.sin(hry), lx = ox * c - oz * s, lz = ox * s + oz * c; return Math.abs(lx) < D.w / 2 + 0.1 && lz < 0 && lz > -D.d / 2 - D.porch; };
   const under = (x, z, y) => (porch(x, z, y) ? Lv.fy : Math.max(g(x, z), -0.3)) + 0.07, same = (y, ...q) => { const a = porch(q[0][0][0], q[0][0][2], y); return q.every((e) => porch(e[0][0], e[0][2], y) === a && e[0][1] > 0.2); };
   const point = (x, y, z, r, col, k, fade) => { points.pos.push(x, y, z); points.lit.push(col[0] * k, col[1] * k, col[2] * k); points.size.push(r); points.fade.push(fade); points.sway.push(1); };
   // a round pool of light under a lamp, brightest in the middle, nothing at its rim: on the ground, or over the boards of the jetty
@@ -980,7 +980,7 @@ export function buildOutpostFar(P, built, g) {
   { const J = jettyLamp(P), [ax, az] = frameOf(J, J.a)(-0.4, 0); opPole(B, [J.x, J.y - 0.2, J.z], [J.x, J.y + 2.3, J.z], 0.07, 3, st.dark); opTurn(B, ax, az, [[0.13, J.y + 1.7, st.iron], [0.13, J.y + 2.15, st.iron]], 4); }
   if (has('hut')) {
     const D = DIM.hut, Lv = hutLevels(P, g), { F, fy, lo } = Lv, solid = st.base === 'stone' || st.base === 'coral', post = solid ? mix(st.stone, st.stoneD, 0.4) : st.dark, wall = mix(st.wall === 'stone' ? st.stone : st.wood, st.dark, 0.14), at = (u, y, v) => opAt(F, u, y, v);
-    opFarHouse(B, F, { w: D.w + 0.1, d: D.d + 0.1, y0: solid ? lo - 0.2 : fy - 0.15, wallTop: fy + D.wall, rise: 1.25, over: 0.45, wall, roof: mix(st.thatch, st.thatchD, 0.3), edge: mix(st.thatch, st.dark, 0.35), t: 0.2 });
+    opFarHouse(B, F, { w: D.w + 0.1, d: D.d + 0.1, y0: solid ? lo - 0.2 : fy - 0.15, wallTop: fy + D.wall, rise: D.rise || 1.25, over: 0.45, wall, roof: mix(st.thatch, st.thatchD, 0.3), edge: mix(st.thatch, st.dark, 0.35), t: 0.2 });
     if (!solid) for (const u of [-1, 1]) for (const v of [-D.d / 2 - D.porch + 0.1, D.d / 2 - 0.1]) { const [x, z] = F(u * (D.w / 2 - 0.1), v); opPole(B, [x, g(x, z) - 0.2, z], [x, fy, z], 0.12, 4, post); }
     B.box(...at(0, fy - 0.08, -D.d / 2 - D.porch / 2), D.w + 0.2, solid ? 0.16 : 0.18, D.porch, hry, mix(st.deck, st.dark, 0.2));
     if (solid) { const y = (fy - 0.15 + lo - 0.2) / 2; B.box(...at(0, y, -D.d / 2 - D.porch / 2), D.w, fy - 0.15 - lo + 0.2, D.porch - 0.05, hry, post); }
@@ -989,7 +989,7 @@ export function buildOutpostFar(P, built, g) {
     { const n = Lv.n, y1 = fy - 0.02, y0 = Math.min(Lv.gF, fy - 0.1), v1 = Lv.front, v0 = Lv.front - 0.3 * n; opFace(B, [at(0.55, y0, v0), at(-0.55, y0, v0), at(-0.55, y1, v1), at(0.55, y1, v1)], mix(st.deck, st.dark, 0.15)); for (const s of [-1, 1]) { const t = [at(s * 0.55, y0, v0), at(s * 0.55, y1, v1), at(s * 0.55, y0 - 0.1, v1)]; opFace(B, s > 0 ? t : t.reverse(), mix(st.deck, st.dark, 0.3)); } }
   }
   if (has('hut')) {   // the logs of the path up from the jetty (their stakes left out)
-    const dx = Math.sin(P.a), dz = Math.cos(P.a), Lv = hutLevels(P, g), [fx, fz] = Lv.F(0, Lv.front - 0.3 * Lv.n - 0.3);
+    const dx = Math.sin(P.a), dz = Math.cos(P.a), Lv = hutLevels(P, g), [fx, fz] = Lv.F(...(Lv.door || [0, Lv.front - 0.3 * Lv.n - 0.3]));
     logSteps({ S: st, box: (x, y, z, w, ...o) => { if (w > 0.5) B.box(x, y, z, w, ...o); } }, g, { x: P.x - dx * 1.5, z: P.z - dz * 1.5 }, { x: fx, z: fz }, 1);
   }
   if (has('stall')) {
