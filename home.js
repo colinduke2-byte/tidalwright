@@ -53,6 +53,7 @@ import { REQ_FULL } from './net.js';   // the line when the host has not answere
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { iceList, iceUsed, cleanIce, iceStore, iceTake, HOME_PERKS } from './home-perks.js';   // what the buildings do in play
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
@@ -188,7 +189,7 @@ export const TROPHY_KEEP = 24;
 
 // ═════════════════════════════ rules (pure; node tests use these) ═════════════════════════════
 export function defaultHome() {
-  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0, fund: 0, gifts: {} };
+  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0, fund: 0, gifts: {}, ice: [] };
 }
 const int = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
 /** An older save (or none) becomes a valid home: every field present, levels 0..3, counts whole and not negative. */
@@ -203,6 +204,7 @@ export function migrateHome(h) {
     .map((t) => ({ speciesId: t.speciesId, name: String(t.name || t.speciesId).slice(0, 40), kg: +t.kg, len: Number.isFinite(t.len) ? +t.len : 0.5, day: int(t.day, 0, 1e6) }));
   out.fund = int(h.fund, 0, 1e7);   // co-op: coins friends gave to the Key (and what is left of them)
   if (h.gifts && typeof h.gifts === 'object') for (const k of Object.keys(h.gifts).slice(-8)) { const n = int(h.gifts[k], 0, 1e7); if (n && k.length <= 16) out.gifts[k] = n; }
+  out.ice = cleanIce(h.ice);   // fish left in the ice house (home-perks.js)
   if (!out.claimed) out.lv = {};   // nothing stands on an unclaimed Key
   return out;
 }
@@ -1016,6 +1018,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (a === 'go') { openId = d.id; note = ''; return render(); }
     if (a === 'plan') { openId = null; note = ''; return render(); }
     if (a === 'sleep') { close(); if (market && market.sleep) market.sleep(); else state.sleep(); return; }
+    if (a === 'ice-store' || a === 'ice-take') { const r = iceAct(a); if (r) { note = r.text; noteBad = !r.ok; } return render(); }
     if (a === 'buy') { const r = shopAct('home-buy', d); note = r.note; noteBad = r.bad; return render(); }
   }
   const matLine = (mats, have) => Object.entries(mats).map(([m, n]) => { const hv = (have[m] | 0); return `<span class="${hv >= n ? 'ok' : 'short'}">${esc(MATERIALS[m].name)} ${Math.min(hv, n)}/${n}</span>`; }).join(' ');
@@ -1063,9 +1066,26 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       return `<section><h3>In the garden store</h3><ul class="list">${cs.map((c) => `<li>${esc(c.name)}: ${(h.crops[c.id] | 0)} of ${c.cap}</li>`).join('')}</ul><p class="q">The beds give a little every morning.</p></section>`;
     }
     if (id === 'lookout') { const S2 = sightings(); return `<section><h3>From the lookout</h3>${S2.length ? `<ul class="list">${S2.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="q">Nothing in sight just now.</p>'}<p class="q">The watch reaches about ${(CAPACITY.lookout.range[lv - 1] / 1000).toFixed(1)} km.</p></section>`; }
+    if (id === 'icehouse' && !guest()) return iceHtml(lv);
     const cap = capacity(id), keys = Object.keys(cap); if (!keys.length) return '';
     const words = { racks: 'fish racks', benches: 'work benches', boats: 'boats on the slip', dryDock: 'dry dock', berths: 'berths', length: 'metres of jetty', pools: 'pools', fish: 'fish in the pools', animals: 'animals in care', swimmers: 'swimmers in the tidal pen', iceKg: 'kg of fish on ice', nets: 'nets on the racks', beds: 'beds' };
     return `<section><h3>What it holds</h3><p class="q">${keys.filter((k) => cap[k]).map((k) => (k === 'dryDock' ? 'A dry dock' : `${cap[k]} ${words[k] || k}`)).join(', ')}.</p></section>`;
+  }
+  // the ice house keeps fish (home-perks.js): the same words and buttons as an outpost's storage (travel.js)
+  const boatAtKey = () => { const b = get('boat'); return !!(b && b.position && atHome() && Math.hypot(b.position.x, b.position.z) < HOME_PERKS.keyR); };
+  const iceable = (l) => (l || []).filter((f) => !f.loot);
+  function iceHtml(lv) {
+    const g = state.g, l = iceList(g), max = CAPACITY.icehouse.iceKg[lv - 1], hold = boatAtKey(), any = iceable(g.bag).length || (hold && iceable(g.hold).length);
+    return `<section><h3>Storage</h3><p class="q">${Math.round(iceUsed(g))} of ${max} kg used.</p>
+      <p>Leave every fish from your bag${hold ? ' and the hold' : ''} here. <button data-act="ice-store"${any ? '' : ' disabled'}>Store</button></p>
+      ${l.length ? `<p>${l.length} fish stored: ${esc([...new Set(l.map((f) => f.name))].slice(0, 4).join(', '))}. <button data-act="ice-take">Take all</button></p>` : ''}</section>`;
+  }
+  function iceAct(a) {
+    const g = state.g, max = CAPACITY.icehouse.iceKg[Math.max(1, lvOf('icehouse')) - 1]; let r;
+    if (guest() || !lvOf('icehouse')) return null;
+    if (a === 'ice-store') { const n = iceStore(g, [...iceable(g.bag), ...(boatAtKey() ? iceable(g.hold) : [])], max, (id) => state.removeFish([id])); r = { ok: n > 0, text: n ? `Left ${n} fish in the store at Driftwood Key.` : `The store is full: it holds ${max} kg.` }; }
+    else { const n = iceTake(g, () => state.bagFull(), (f) => g.bag.push(f)); r = { ok: n > 0, text: n ? `Took ${n} fish from the store into your bag.` : 'Your fish bag is full.' }; }
+    state.emit('change'); state.save && state.save(); return r;
   }
   function planHtml() {
     const h = G();
@@ -1169,7 +1189,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (focus) lod(focus);
       lights();
     },
-    open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
+    ice: { act: iceAct, html: iceHtml }, open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
     get building() { return building ? { ...building } : null; },
     refresh: () => refresh(true),
     _plots: plots, _placed: placed, _group: group, _near: near, _spots: spots, _sharedW: sharedW,

@@ -236,6 +236,7 @@ import { createUsedBoats } from './usedboats.js';   // Phase 7 gear: second-hand
 import { createMastHands } from './crew.js';   // Phase 7 gear: hands stationed per mast
 import { createDeepGear } from './dive.js';   // Phase 7 gear: the diving stone and the shot line
 import { yardPanels, yardHooks, tierOf as yardTierOf } from './shipyard.js';
+import { installRepair } from './home-perks.js';                          // homestead: what the Key's buildings do
 import { TRAVEL } from './travel.js';
 import { getRoster } from './roster.js';
 import { createParts2 } from './parts2.js';   // wave 2: six more boat parts (fighting chair, pot hauler, storm sails, chart table, bait tank, water casks)
@@ -478,6 +479,7 @@ const tips = createTips({ state, player, boat, travel, outposts, busy: () => sta
 state.on('load', () => tips.reset());
 const parts2 = createParts2({ state, boat, yard, player, weather, events, wrecks, modes });   // after integ: it chains modes.caskExtra
 // Phase 7 gear: after parts2 (it wraps boat.fightTire and boat.biteQuiet after parts2's), ownership (burgees) and travel (pilot.steer)
+installRepair(yardHooks, state, boat, () => !atHome());   // the boat shed on the Key: cheaper repairs (home-perks.js)
 const rare = createRareParts({ state, boat, yard, player, scene, world, events, travelVane: TRAVEL.vane, yardHooks, yardPanels, tiers: BOAT_TIERS });
 const used = createUsedBoats({ state, yard, tiers: BOAT_TIERS, tierOf: yardTierOf, yardPanels, yardHooks, roster: getRoster(state), rare, player });
 const mastHands = createMastHands({ boat, yard, player, roster: getRoster(state), net });

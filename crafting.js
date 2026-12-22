@@ -25,6 +25,7 @@
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import { TACKLE_BY, NET_BY, normalizeTackle, addItem as addTackle, gearOf } from './tackle.js';
 import { FLY_BY, normalizeFly } from './fly-rules.js';
+import { potMaxOf } from './home-perks.js';   // the net loft on the Key: more pots
 import { TUNE as ACT_TUNE, ensure as ensureActivities, FIND } from './activities.js';
 import { LAMPS, LAMP_BY, normalizeLamps } from './divelights.js';
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
@@ -298,7 +299,7 @@ export function createCrafting({ state, player = null, home = null, market = nul
   let priceSource = null;
   const G = () => state.g, H = () => home || get('home');
   const level = () => { const h = H(); return h && h.level ? h.level('workshop') | 0 : 0; };
-  const lim = () => { const w = get('wrecks'); return { potMax: LIMITS.potMax, liftBags: w?.LIFT_BAG?.max ?? LIMITS.liftBags }; };
+  const lim = () => { const w = get('wrecks'); return { potMax: potMaxOf(state.g), liftBags: w?.LIFT_BAG?.max ?? LIMITS.liftBags }; };
   const price = (m, base) => { if (priceSource) { try { const p = priceSource(m, base); if (Number.isFinite(p) && p > 0) return p; } catch (e) { /* fall back to the local table */ } } return base; };
   const now = () => get('clock')?.t ?? 0;
   const say = (t) => { if (player && player.say) player.say(t, now()); };
