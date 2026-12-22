@@ -17,7 +17,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if
 const frag = D.frag(), code = (D.fragHead() + frag).replace(/\/\/.*$/gm, ''), n = (r) => (code.match(r) || []).length, at = (s) => code.indexOf(s);
 ok(n(/textureGrad\(uTwGdTex/g) === 2 && n(/textureGrad\(/g) === 2 && n(/texture(2D|Lod)?\(/g) === 0, 'two reads of the ground\'s texture, both with their own derivatives');
 ok(at('textureGrad(') > at('if (sbK > 0.004'), 'and none outside the range');
-ok(n(/dFd[xy]\(/g) === 2 && code.lastIndexOf('dFd') < at('if (') && n(/fwidth/g) === 0, 'derivatives are taken before the first branch');
+ok(n(/dFd[xy]\(/g) === 0 && n(/fwidth/g) === 0 && n(/= twDx, sbY = twDy/g) === 1, 'no derivatives of its own: terrain.js takes them once, before any branch');
 ok(n(/\{/g) === n(/\}/g) && n(/\(/g) === n(/\)/g) && !/undefined|NaN|\[object/.test(code), 'braces and numbers are whole');
 ok(!/[^\w.-]\d+(?![\w.])(?!\s*\/)/.test(code.replace(/vec\d|mat\d/g, '')), 'every number is a float');
 const used = new Set(code.match(/\bsb\w+/g)), made = new Set([...code.matchAll(/(?:float|vec[234]|bool) ([^;]*);/g)].flatMap((m) => m[1].match(/\bsb\w+(?= =)/g) || []));
