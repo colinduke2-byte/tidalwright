@@ -5,7 +5,7 @@ import { TAU, N, fbm, sm, mix, polyDist, segDist, edgeBlend } from './common.js'
 import * as S from '../shore.js';
 import { dropOverCuts, keepWeight } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
-import { dressForest } from '../mangroves.js';
+import { dressForest, CLEARINGS } from '../mangroves.js';
 import { palmSize } from '../veg-kit.js';
 import { landPaint, inLand } from '../farmland.js';
 import { addFarLand, farStands } from '../farmland-far.js';
@@ -33,7 +33,7 @@ const CREEKS = [
   // the land head start (December 2026): the big middle islets were still solid blocks between the channels, so each has a creek of its own
   // that forks and narrows (the second line of each pair is the fork). They keep 75 m and more from the Still Pool, and off the canals
   [[[-46, -8], [-53, -23], [-43, -35], [-47, -49], [-37, -60]], 3.2],                                        // the north-west islet
-  [[[46, -8], [36, -22], [47, -36], [38, -52], [46, -66], [36, -78]], 4], [[[45, -36], [57, -40], [62, -52]], 2.4],   // the north-east islet
+  [[[60, -5], [53, -20], [57, -35], [46, -50], [49, -66], [38, -78]], 4], [[[56, -36], [67, -42], [69, -54]], 2.4],   // the north-east islet
   [[[-58, 121], [-52, 106], [-62, 95], [-52, 82], [-58, 70]], 3.8], [[[-56, 90], [-40, 86], [-32, 76]], 2.4],   // the south-west islet
   [[[-16, 128], [2, 122], [12, 132], [28, 124], [40, 134]], 3.6], [[[10, 130], [16, 114], [30, 106]], 2.4],     // the south-east islet
   [[[62, -170], [50, -184], [54, -198], [38, -208], [44, -224]], 3.8], [[[49, -202], [28, -196], [18, -184]], 2.4],   // the north islet
@@ -47,6 +47,11 @@ const BANK_KEEP = [
   { x: 170, z: 46, r: 42, what: 'cliffdive.js Root Bridge' }, { x: -12, z: -134, r: 26, what: 'outposts.js Root landing' }, { x: -262, z: 5, r: 25, what: 'carvings.js the Sickle stone' },
   { x: 78, z: 26, r: 26, what: 'the Grandmother Tree and her pool' }, { x: -119, z: -70, r: 34, what: 'the Still Pool' },
   { x: -40, z: -98, r: 34, what: 'the end of Heron Run' }, { x: -2, z: 57, r: 30, what: 'the mouths of Eel Cut and Firefly Reach' }, { x: 138, z: 78, r: 30, what: 'Firefly Reach at the channel' },
+  // guides.js siteLagoon picks the most enclosed shallow pool on a 40 m grid: the crossing, at (5, 5), which it finds shut in by mud on all 12
+  // bearings at 35, 70 or 110 m. These four bits of bank shut it in where nothing else does (the oysters, the black pearl, the dolphins and
+  // the map pin stand at that pool); the north-east islet's creek keeps off the third for the same reason
+  { x: 5, z: 115, r: 5, what: 'guides.js lagoon, south' }, { x: 115, z: 5, r: 5, what: 'guides.js lagoon, east' },
+  { x: 35, z: -12.5, r: 5, what: 'guides.js lagoon, east-north-east' }, { x: -30, z: -55.6, r: 5, what: 'guides.js lagoon, north-north-west' },
 ];
 // Mangrove canals (agent U): narrow winding water lanes through the big islets, lined with prop roots, roofed by canopy in
 // the tunnels (tun: [from, to] as fractions of the canal's length). Too tight to sail (the branches snag the sails); you row
@@ -201,6 +206,14 @@ export function shape(I) {
   return { height, color, chanDist, chans, canals, canalDist, canalGap, canalNear: near, pools, poolDist, creekCut };
 }
 
+// The red-footed booby's hide (nestclimb.js NESTS.sites 'redfoot'): the trees between the hide and the nest, and round the foot of its path, are
+// taken out once the forest stands (world metres), or the hide looks into leaves
+CLEARINGS.push({ ax: 2368.5, az: 2584, bx: 2391, bz: 2597, r: 4.5 }, { ax: 2368.5, az: 2584, bx: 2372.5, bz: 2580, r: 4 });
+// The Still Pool spur has no width to spare (the sloop needs 6 m): a fringe tree dealt a step inside its banks is taken out too
+CLEARINGS.push({ ax: 2171, az: 2406, bx: 2178, bz: 2420, r: 4.6 });
+/** In one of the forest's clearings (the hide's, cliffdive.js's Root Bridge), grown by r m. */
+const inClearing = (x, z, r = 0) => CLEARINGS.some((c) => segDist(x, z, c.ax, c.az, c.bx, c.bz, _cl) < c.r + r), _cl = [0, 0];
+
 /** Where no mangrove stands though the mud would carry one: the people's clearings and their paths (land-tangle.js), and here and there a
     stretch of bare bank or an open glade (never near the Still Pool), so the canopy breaks and the edge of an islet is not one even hedge. The canals keep their walls.
     The forest draws every stand from one run of random numbers, so any change here, to a creek or to the clearings re-deals the fringe round the
@@ -225,6 +238,9 @@ export function* build(I, ctx) {
   // roots, snorkel roots, fiddler crabs, nursery fish, the Grandmother Tree and the Still Pool
   // (the forest asks chanDist how near the open water is before it plants: open mud answers as open water)
   const bare = openMud(shp), forest = yield* dressForest(K, { ...shp, chanDist: (x, z) => (bare(x, z) ? 0 : shp.chanDist(x, z)) });
+  // the trees taken out of the clearings left their trunks' colliders standing; nothing else is on the island yet, so all there go. Nor may flora.js plant there
+  for (let i = obstacles.length - 1; i >= 0; i--) if (inClearing(obstacles[i].x, obstacles[i].z)) obstacles.splice(i, 1);
+  K.floraClear = inClearing;
   yield 'mangroves';
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 0.15, rockBias: -0.5, wrack: 0.15, pools: 0, grass: 'reeds', grassH: 0.4, grassK: 0.2,
     rockCols: ['#6f6656', '#5e584c'], shellCols: ['#e8dcc8', '#cfc0a8'], skip: (x, z) => shp.chanDist(x, z) < 9 || shp.canalGap(x, z) < -0.4, seed: 4 });
@@ -232,7 +248,7 @@ export function* build(I, ctx) {
   // islet interiors: a few tall trees, ferns, reeds, shrubs on the mud; reeds in the shallows
   const box = { x0: I.x - 340, x1: I.x + 340, z0: I.z - 340, z1: I.z + 340 }, trees = [];
   yield* S.scatterLand(sc, rng, box, 46, 12000, H, (x, z, h) => {   // palms on the highest mud, in small groves (scatterLand clumps them), young and old
-    if (h < 0.9 || !forest.free(x, z, 3)) return null;
+    if (h < 0.9 || !forest.free(x, z, 3) || inClearing(x, z, 1)) return null;
     const key = 'palm' + ((rng() * 4) | 0), s = palmSize(rng, key);
     trees.push({ x, z, y: h, s }); obstacles.push({ x, z, r: 0.5 });
     return { key, ry: rng() * TAU, s, dy: -0.6 };

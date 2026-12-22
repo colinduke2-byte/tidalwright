@@ -12,13 +12,13 @@ export const LAND = {
     { id: 'creek-bed', pts: [[2218, 2588], [2227, 2589], [2228, 2594], [2220, 2594]], edge: null, crop: 'yams', ground: 'darksoil', rows: 1.6, margin: 0.9 },
     { id: 'reach-bed', pts: [[2340, 2584], [2350, 2582], [2351, 2589], [2342, 2591]], edge: null, crop: 'greens', ground: 'darksoil', rows: 1.4, margin: 0.9 },
     { id: 'reach-yams', pts: [[2329, 2585], [2337, 2584], [2339, 2591], [2331, 2593]], edge: null, crop: 'yams', ground: 'darksoil', rows: 0.2, margin: 0.9 },
-    { id: 'reach-bananas', pts: [[2362, 2579], [2376, 2579], [2378, 2587], [2366, 2587]], edge: null, crop: 'bananas', ground: 'green', margin: 1.4 },
+    { id: 'reach-bananas', pts: [[2313.5, 2579], [2325, 2580], [2326.5, 2588.5], [2315, 2589]], edge: null, crop: 'bananas', ground: 'green', margin: 1.4 },
   ],
   buildings: [
     { kind: 'thatch', x: 2094.5, z: 2434, ry: -0.5 },                                            // the honey-gatherer's, off the Root walk
     { kind: 'thatch', x: 2320, z: 2453, ry: -0.6 }, { kind: 'dryrack', x: 2309, z: 2463, ry: 0.35 },   // the crabbers' camp below the Root landing
     { kind: 'thatch', x: 2221, z: 2580, ry: 1.3 }, { kind: 'dryrack', x: 2231, z: 2577.5, ry: 0.2 },    // on the creek of the south-west islet
-    { kind: 'thatch', x: 2357, z: 2584, ry: -0.2 },                                              // the gardens south of Firefly Reach
+    { kind: 'thatch', x: 2355, z: 2585, ry: -0.2 },                                              // the gardens south of Firefly Reach: all of it 9 m or more from the red-footed booby hide (nestclimb.js)
     { kind: 'thatch', x: 2142, z: 2639, ry: 0.4 }, { kind: 'dryrack', x: 2149, z: 2645, ry: 1.3 },   // the far south-west islet
   ],
   props: [
@@ -27,18 +27,18 @@ export const LAND = {
     { key: 'creels', x: 2315.5, z: 2461.5, ry: 0.4, r: 0.7 }, { key: 'creels', x: 2323.5, z: 2459, ry: 1.9, r: 0.7 }, { key: 'creels', x: 2302, z: 2454.5, ry: 0.9, r: 0.7 }, { key: 'woodpile', x: 2325.5, z: 2453, ry: 0.9, r: 0.9 },
     { key: 'creels', x: 2236, z: 2581, ry: 1.2, r: 0.7 }, { key: 'creels', x: 2235, z: 2587, ry: 0.2, r: 0.7 }, { key: 'woodpile', x: 2218.5, z: 2584, ry: 1.3, r: 0.9 },
     ...[[2374, 2594.5, 2.4], [2376.6, 2595, 2.6], [2379, 2594.8, 2.9]].map(([x, z, ry]) => ({ key: 'skep', x, z, ry, r: 0.45 })),
-    { key: 'creels', x: 2320, z: 2589.5, ry: 0.3, r: 0.7 }, { key: 'woodpile', x: 2352.5, z: 2580, ry: 0.1, r: 0.9 },
+    { key: 'creels', x: 2320, z: 2591, ry: 0.3, r: 0.7 }, { key: 'woodpile', x: 2351.5, z: 2580.5, ry: 0.1, r: 0.9 },
     { key: 'creels', x: 2137, z: 2652, ry: 0.7, r: 0.7 }, { key: 'woodpile', x: 2137, z: 2638, ry: 0.4, r: 0.9 },
     ...[[2133, 2643, 1.2], [2132.4, 2646, 1.5]].map(([x, z, ry]) => ({ key: 'skep', x, z, ry, r: 0.45 })),
   ],
   paths: [
-    { id: 'tangle-honey', name: 'the honey-gatherer\'s way', threads: true, surface: 'soil', pts: [[2081, 2424.5], [2084, 2428.5], [2086.5, 2433], [2089.5, 2437.5]] },   // (threads: it goes between the trees; clearing them would move the Root walk, which is routed round them)
+    { id: 'tangle-honey', name: 'the honey-gatherer\'s way', threads: true, surface: 'soil', pts: [[2080.7, 2424], [2080.2, 2427.2], [2082.8, 2431.2], [2086.6, 2434], [2089.5, 2437.5]] },   // (threads: it goes between the trees; clearing them would move the Root walk, which is routed round them)
     { id: 'tangle-landing', name: 'the way from the Root landing to the crabbers\' camp', surface: 'soil', pts: [[2291, 2382], [2288, 2392], [2290, 2402], [2294, 2410], [2297, 2416], [2300, 2422], [2303, 2428], [2307, 2436], [2311, 2446], [2313.5, 2455]] },
     { id: 'tangle-crossing', name: 'the crabbers\' way down to the channel', surface: 'soil', pts: [[2313, 2457], [2307, 2456], [2299.5, 2457.5]] },
     { id: 'tangle-creek', name: 'the way down to the creek', surface: 'soil', pts: [[2226, 2582], [2232, 2584], [2238, 2584]] },
-    { id: 'tangle-reach', name: 'the way across the garden islet', surface: 'soil', pts: [[2318, 2593], [2327, 2597.5], [2338, 2597.5], [2348, 2594.5], [2357, 2590.5], [2368, 2591.5], [2380, 2590.5], [2390, 2587]] },
+    { id: 'tangle-reach', name: 'the way across the garden islet', surface: 'soil', pts: [[2318, 2593], [2327, 2597.5], [2338, 2597.5], [2348, 2595.5], [2357, 2592.5], [2368, 2593.8], [2380, 2592], [2390, 2587]] },
     { id: 'tangle-far', name: 'the way down to the far creek', surface: 'soil', pts: [[2143, 2643.5], [2141, 2649], [2140, 2655]] },
   ],
-  yards: [{ x: 2091, z: 2438, r: 8 }, { x: 2314, z: 2457, r: 9 }, { x: 2226, z: 2582, r: 8 }, { x: 2357, z: 2589, r: 7 }, { x: 2142, z: 2643, r: 7 }],
+  yards: [{ x: 2091, z: 2438, r: 8 }, { x: 2314, z: 2457, r: 9 }, { x: 2226, z: 2582, r: 8 }, { x: 2355, z: 2590, r: 7 }, { x: 2142, z: 2643, r: 7 }],
   joins: [[2288, 2371, 14], [2297, 2458, 6], [2240, 2584, 6], [2317, 2592, 6], [2392, 2586, 6], [2140, 2657, 6]],   // the Root landing, and the banks where the punts tie up
 };
