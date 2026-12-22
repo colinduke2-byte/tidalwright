@@ -10,7 +10,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export function createBedSettle(ch, world) {
-  const B = { w: 0, slope: 0, lift: 0, margin: 0.03, reach: 0.35, maxLift: 0.8, maxLiftRock: 0.5 };
+  const B = { w: 0, slope: 0, lift: 0, margin: 0.03, reach: 0.35, maxLift: 0.8, maxLiftRock: 0.5, soft: 0 };   // (soft, s: just off the feet from wading, a fin in the sand eases the body up instead of jolting it)
   const _bp = new THREE.Vector3(), _bq = new THREE.Vector3();
   let pts = null;
   // [bone, offset in the bone's frame, radius of flesh or gear around it]; the fin: the blade's middle and the middle and corners of its end (foot frame: y up the shin, z toes-ward)
@@ -61,6 +61,7 @@ export function createBedSettle(ch, world) {
       if (hard) target = Math.max(target, need);
     }
     const before = B.lift;
+    if (B.soft > 0) { B.soft -= dt; if (hard) hard = false; }
     if (hard) B.lift = target;   // out of it at once
     else if (target > B.lift) B.lift += (target - B.lift) * damp(14, dt);
     else B.lift += (target - B.lift) * damp(target < 0.001 ? 3 : 6, dt);
