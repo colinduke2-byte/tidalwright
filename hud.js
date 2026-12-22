@@ -185,7 +185,7 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
   body .inv-bar { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(${S.edge}px + env(safe-area-inset-bottom, 0px)); width: 296px; box-sizing: border-box; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; padding: 6px; } body .inv-bar .inv-slot :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body .fx-lure { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 240px; }
-  body .fx-panel { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: 220px; }
+  body .fx-panel { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: 220px !important; }
   body > :is(.msg, .inv-note, .poi-toast, .geo-toast, .wk-toast, .lm-toast, .ru-toast, .tw-tip-toast) { max-width: 46vw; }
   body.tw-fight > .twj-toast { visibility: hidden; }
 }
@@ -194,7 +194,9 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
 }
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */
 @media (max-width: 760px) { body .hint { display: none; } }
-@media (min-width: 981px) {
+/* a low window: passing notices keep to the sky, on one line where they can, well clear of the middle of the picture */
+@media not (pointer: coarse) { @media (max-height: 620px) and (min-width: 761px) { body > .msg { max-width: min(560px, calc(100vw - 440px)); } } }
+@media (min-width: 761px) {
   body .inv-bar, body .fx-panel, body .fx-lure { box-sizing: border-box; width: ${S.width}px; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; }
   /* three slots (spear, rod, camera) share the bar: one line each, so the bar stays 60 px tall and the gear row above it keeps its 8 px gap */
@@ -267,7 +269,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.tw-tip-toast', '.twc-hint', '.twb-toast', '.rp-toasts'];
   function stackCentre() {
     if (narrow || typeof getComputedStyle !== 'function') return;
-    let y = 132;
+    let y = innerHeight < 620 ? 96 : 132;   // under the compass and the tide line; a low window has no height to spare
     for (const sel of CENTRE) {
       const e = document.querySelector('body > ' + sel); if (!e) continue;
       if (parseFloat(getComputedStyle(e).opacity) < 0.05 || !e.offsetHeight) continue;
