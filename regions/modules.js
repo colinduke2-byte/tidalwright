@@ -318,6 +318,7 @@ export const MODULES = {
   'regions/coral/life.js': ['global', 'the far coral chain\'s life table: its species, Manta Rock\'s station, the lagoon turtles, the whale sharks, the reef shark patrol, the colony and life.critters (data)'],
   'regions/coral/village-green.js': ['global', 'Brightwater\'s grounds: the green, the paths, the yards, the canoes and nets on the beach, the path lanterns, the meeting house\'s roof; planned and drawn for village.js'],
   'regions/coral/village-lights.js': ['global', 'Brightwater\'s lights at night (P14 S-02): lantern glow, lit doors and windows, the fire pit, far points, two shared lamp slots; drawn from village.js\'s plan'],
+  'regions/coral/folk-life.js': ['global', 'how the people of Brightwater and Ravenhithe live their day: spots, meals, the way in out of a storm (from the shared weather clock), noticing you; village.js and regions/north/town.js run on it'],
   'regions/coral/people.js': ['global', 'Brightwater\'s people: their days, barks and talk (data; village.js runs them)'],
   'regions/coral/trade.js': ['global', 'Brightwater\'s stall and canoe shed: the lines, the pure price rules and the system that opens them'],
   'regions/coral/recipes.js': ['global', 'the far coral chain\'s five dishes and their teachers (data; cooking.js REGION_RECIPES reads them)'],

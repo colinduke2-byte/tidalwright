@@ -31,13 +31,14 @@ import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { mulberry, N } from '../../islands/common.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
-import { folkActs } from '../../folk-acts.js';
+import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
+import { createDays, createNotice, withMeal, severity, newLife, live, actOf, pose, watchFor, LIFE } from '../coral/folk-life.js';
 import { kitWarm } from '../../boatkit.js';
 import { fjordPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
-import { PEOPLE } from './people.js';
+import { PEOPLE, KEEPER } from './people.js';
 import { createLights, LIGHT } from './lights.js';
 import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
 
@@ -536,9 +537,15 @@ function hall(b, L, H) {
   // S-03: tie beams across under the roof, two oil lamps hung from them (the smoke goes up through the louvred turret, hallRoof)
   for (const u of [-5.4, -1.8, 1.8, 5.4]) { const [x, z] = P(u, 0); box(b, x, floor + wallH - 0.1, z, 0.22, 0.24, L.dp - 0.2, COL.woodD, L.ry); }
   for (const u of [-5.4, 5.4]) { const [x, z] = P(u, 0); box(b, x, floor + wallH - 0.6, z, 0.02, 0.8, 0.02, COL.iron, L.ry); box(b, x, floor + wallH - 1.12, z, 0.24, 0.3, 0.24, COL.lamp, L.ry); box(b, x, floor + wallH - 0.94, z, 0.3, 0.06, 0.3, COL.iron, L.ry); }
+  { const [x, z] = P(0, L.dp / 2 + 0.45); box(b, x, floor - 0.42, z, L.gap + 0.7, 0.64, 0.6, COL.stone, L.ry, 0, 0, { jitter: 0.06 }); }   // the step up to the door (hallWalk: its top 0.1 under the floor beam)
   // oars on the back wall, a barrel of ale by the door
   for (const u of [-3.2, -2.9, 2.9, 3.2]) { const [x, z] = P(u, -L.dp / 2 + 0.45); box(b, x, floor + 1.9, z, 0.08, 2.6, 0.05, COL.woodL, L.ry, 0, u > 0 ? 0.25 : -0.25); }
   { const [x, z] = P(-L.gap / 2 - 1.1, L.dp / 2 - 1.0); b.add(S.unitCyl, M4(x, y, z, 0, 0, 0, 0.32, 0.8, 0.32), COL.board); }
+}
+/** The hall's floorboards and its door step as walk strips (22 December 2026: there were none, so everybody in the hall stood a foot deep in the boards). */
+export function hallWalk(L, H) {
+  const P = loc(L.x, L.z, L.ry), top = floorOf(L, H) - 0.14, [fx, fz] = P(0, 0.2), [sx, sz] = P(0, L.dp / 2 + 0.05);   // (hall(): the boards' top, 0.11 over its floor)
+  return [...walkStrips(fx, fz, L.ry, L.w / 2 - 0.2, L.dp / 2, top, 0.3), ...walkStrips(sx, sz, L.ry, L.gap / 2 + 0.35, 0.7, top - 0.21, 0.3)];
 }
 /** Where the hall's lamps hang and its hearth burns (the lights draw them). */
 function hallLights(L, H) { const P = loc(L.x, L.z, L.ry), floor = floorOf(L, H) - 0.25, wallH = 3.0; return { floor, lamps: [-5.4, 5.4].map((u) => { const [x, z] = P(u, 0); return { x, y: floor + wallH - 1.12, z }; }), hearthY: floor + 0.18, smokeY: floor + wallH + HALL.louvre }; }
@@ -837,7 +844,7 @@ export function* dressTown(K, I) {
   K.anchors.graze = yield* graze(b, plan, H, (I.seed || 1) * 1471 + 19, tick);
   // the walk, the walls, the posts, the quay as a dock (docking.js shoreDockSpec reads the berth)
   const Q = plan.quay;
-  K.walk.push(...plan.walk); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
+  K.walk.push(...plan.walk, ...hallWalk(plan.hall, H)); K.boxes.push(...plan.boxes, ...plan.stallBoxes); K.obstacles.push(...plan.obstacles, ...plan.stallObstacles);
   K.docks.push({ x: Q.end.x - Q.dx * Q.head / 2, z: Q.end.z - Q.dz * Q.head / 2, y: Q.y, heading: Q.ry, berth: { x0: Q.root.x, z0: Q.root.z, dx: Q.dx, dz: Q.dz, len: Q.len, w: Q.w, head: Q.head, headW: Q.w, y: Q.y - 0.06 } });
   K.anchors.ravenhithe = { centre: plan.centre, quay: { ...Q.end }, hall: { x: plan.hall.x, z: plan.hall.z }, shed: { ...plan.shed.door }, stall: { ...plan.stall } };
   K.landmarks.push({ name: 'Ravenhithe', x: plan.centre.x, y: H(plan.centre.x, plan.centre.z), z: plan.centre.z });
@@ -975,6 +982,42 @@ export function whereAt(P, h, plan, idx = 0, out = {}) {
   return out;
 }
 
+// The days as they are lived (22 December 2026; ../coral/folk-life.js): whereAt's walks and hours, with a spot of one's own at each place
+// (the hall's back bench, a place round the hearth, the front of the counter), soup in the hall at noon, and the way in out of a storm.
+// whereAt itself stays the plain day.
+const BENCH = ['haskel', 'margit', 'sten', 'arne', 'hild', 'liv', 'jorund', 'tove'], HEARTH = ['ragna', 'brenna', 'solveig', 'eskil', 'ulva', 'kettil'];
+const BENCH_U = [-0.9, 0.9, -2.1, 2.1, -3.3, 3.3, -4.5, 4.5];
+const MEAL = { eskil: [12, 13.75, 'hall', 'listen'], haskel: [11.5, 13.3, 'hall', 'listen'], hild: [12, 13.25, 'hall', 'listen'], liv: [12.4, 13.5, 'hall', 'listen'] };
+const SEASIDE = new Set(['quay', 'quayEnd', 'slip', 'lookout']), BY_WATER = new Set(['quay', 'quayEnd', 'slip']);
+export function townDays(plan, H = null) {
+  if (plan.days && plan.days.H === H) return plan.days;
+  const at = (o) => { const P = loc(o.x, o.z, o.ry); return (u, v) => P2(P(u, v)); };
+  const L = plan.hall, HP = at(L), TP = at(plan.stall), CP = at(plan.lookout), G = plan.green, top = (x, z, up) => (H ? H(x, z) + up : null);
+  const hallTop = H ? floorOf(L, H) - 0.25 + 0.6 : null, lived = Object.create(plan);   // (hall(): the back bench's plank over the floor)
+  lived.routeCache = new Map(); lived.places = { ...plan.places, stallFront: { ps: LAYOUT.stall.ds + 3, spur: [TP(2.9, -2.4), TP(2.7, 1.0), TP(0, 1.0)] } };
+  { const s = plan.places.stall.ps, a = plan.pathAt(s), b = plan.pathAt(s + 3), dx = TP(1, 0).x - TP(0, 0).x, dz = TP(1, 0).z - TP(0, 0).z; if ((b.x - a.x) * dx + (b.z - a.z) * dz < 0) lived.places.stallFront.spur = [TP(-2.9, -2.4), TP(-2.7, 1.0), TP(0, 1.0)]; }   // the side the street comes in on
+  function spot(P, i, id, doing) {
+    const pl = plan.places[id];
+    if (id === 'hall' && doing !== 'knead' && doing !== 'carry') {
+      const k = BENCH.indexOf(P.id);
+      if (k >= 0) { const u = BENCH_U[k], s = Math.sign(u), q = HP(u, -3.3), b = HP(u, -4.08); return { ...q, face: L.ry, via: [HP(s * 2.7, 0.2)], seat: { ...b, yaw: L.ry, top: hallTop } }; }
+      const j = Math.max(0, HEARTH.indexOf(P.id)), a = (j % 2 ? -1 : 1) * (0.5 + 0.6 * (j >> 1)), q = HP(2.1 * Math.sin(a), 2.1 * Math.cos(a)); return { ...q, face: Math.atan2(L.x - q.x, L.z - q.z) };
+    }
+    if (id === 'yard' && P.id === 'margit' && G) {   // the old keeper of the hall sits on the green's stone bench, facing the green
+      const B = G.benches[0].pts, a = B[2], c = B[3], m = { x: (a.x + c.x) / 2, z: (a.z + c.z) / 2 }, yaw = Math.atan2(G.x - m.x, G.z - m.z), s = Math.sin(yaw), z = Math.cos(yaw);
+      return { x: m.x + s * 0.75, z: m.z + z * 0.75, face: yaw, seat: { ...m, yaw, top: top(m.x, m.z, 0.53) } };
+    }
+    if (id === 'lookout') { const b = CP(1.8, -1.15), q = CP(1.8, -0.45); return { ...q, face: plan.lookout.ry, via: [CP(3.3, -2.4), CP(3.2, -0.6)], seat: { ...b, yaw: plan.lookout.ry, top: top(b.x, b.z, 0.5) } }; }
+    if (id === 'stall' && P.id !== KEEPER) return { ...TP(P.id === 'hild' ? -0.6 : 0.5, 0.95), face: plan.stall.ry + Math.PI, place: 'stallFront' };
+    if (id.startsWith('home:') && doing !== 'inside') return { x: pl.x, z: pl.z, face: pl.face + Math.PI };   // at their own door of a morning, looking out
+    const q = spotOf(plan, P, id === `home:${P.home}` ? 'home' : id, i), more = P.id === 'ulva' && id === 'shed' ? 1.1 : P.id === 'kettil' && id === 'quay' ? 0.9 : 0, f = plan.faceAt(0);
+    return { x: q.x + Math.sin(f) * more, z: q.z + Math.cos(f) * more, face: q.face ?? q.pl.face };
+  }
+  const shelters = (P) => [...(P.id === KEEPER ? [] : [['home', 'inside', 1]]), ['hall', 'listen', LIFE.hall]];   // (the stall keeper waits in the hall, so she can still be asked to trade)
+  const days = createDays({ people: PEOPLE, days: PEOPLE.map((P) => withMeal(P.day, MEAL[P.id])), spot, route: (a, b) => routeBetween(lived, a, b), shelters, seaside: SEASIDE });
+  days.H = H; Object.defineProperty(plan, 'days', { value: days, enumerable: false, configurable: true }); return days;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the region system: the people
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -1006,7 +1049,10 @@ export function installTown(ctx = {}) {
   const FA = scene ? folkActs(scene) : null;
   const barker = createBarker({ rng: mulberry(51307), data: Object.fromEntries(PEOPLE.map((P) => [P.id, P.barks])) });
   const people = PEOPLE.map((P, i) => ({ P, i, x: 0, z: 0, yaw: 0, built: false, visible: false, inside: false, doing: null, moving: false,
-    rig: null, anim: null, S: null, fa: null, it: null, rm: null, job: null, talkT: 0, talks: 0, hold: null, bubble: null, w: {} }));
+    rig: null, anim: null, S: null, fa: null, it: null, rm: null, job: null, talkT: 0, talks: 0, hold: null, bubble: null, w: {}, pr: null, ...newLife(i, P) }));
+  const days = plan ? townDays(plan, world && world.groundAt ? (x, z) => world.groundAt(x, z) : null) : null, notice = createNotice({ seed: 51307 }), seen = watchFor(ctx);   // folk-life.js: the day as it is lived, storms, noticing you
+  if (days) days.reset();   // (another region's weather may have been read since)
+  const sev = weather && weather.at && plan ? severity(weather, plan.centre.x, plan.centre.z) : null, standsAt = (a) => !!(ACTS[a] && ACTS[a].ground);
   const groundY = (x, z) => (world && world.walkHeight ? world.walkHeight(x, z) : world && world.groundAt ? world.groundAt(x, z) : 0);
   const steps = [];
 
@@ -1072,6 +1118,7 @@ export function installTown(ctx = {}) {
     V.rig = rig; V.anim = createAnimator(rig); V.S = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 };
     scene.add(rig.root);
     V.fa = FA.add(rig, V.anim, { look, kind: 'village', id: V.P.id, seed: V.i, kit: false, S: V.S });
+    V.pr = { rig, anim: V.anim, S: V.S, fa: V.fa };   // (folk-acts.js villager() reads it: without it nobody here ever worked, or had a shadow at their feet)
     if (state && state.addInteractable) {
       V.it = { id: 'ravenhithe-' + V.P.id, region: 'north', x: V.x, z: V.z, r: 2.2, label: `E talk to ${V.P.name}`, enabled: () => !hidden && V.visible && !V.inside, use: () => talk(V.P.id) };
       V.rm = state.addInteractable(V.it);
@@ -1081,7 +1128,7 @@ export function installTown(ctx = {}) {
   }
   function unbuild(V) {
     if (V.rm) V.rm(); V.rm = null; V.it = null;
-    if (V.fa && FA) FA.remove(V.fa); V.fa = null;
+    if (V.fa && FA) FA.remove(V.fa); V.fa = null; V.pr = null;
     if (V.rig) { V.rig.root.removeFromParent(); V.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
     V.rig = null; V.job = null; V.built = false; V.visible = false;
     if (V.bubble) { V.bubble.el.remove(); V.bubble = null; }
@@ -1111,12 +1158,12 @@ export function installTown(ctx = {}) {
       if (V) { const w = whereAt(V.P, h, plan, V.i, {}), d = cam ? Math.hypot(cam.x - w.x, cam.z - w.z) : 0;
         frameBudget.run('ravenhithe', 1, () => { if (!V.job) start(V); else { build(V); buildWait = TUNE.buildGap; } }, { d }); }
     }
-    const t = clockT();
+    const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
+    if (T !== null) days.sense(T, sev);
+    notice.step(dt, tNow, people, seen.read(tNow));
     for (const V of people) {
-      const w = whereAt(V.P, h, plan, V.i, V.w);
-      if (V.talkT > 0) { V.talkT -= dt; V.x = V.hold.x; V.z = V.hold.z; V.moving = false; if (player) V.yaw += wrapPi(Math.atan2(player.position.x - V.x, player.position.z - V.z) - V.yaw) * Math.min(1, dt * 4); }
-      else { V.x = w.x; V.z = w.z; V.moving = w.moving; V.yaw += wrapPi(w.yaw - V.yaw) * Math.min(1, dt * (w.moving ? 8 : 3)); }
-      V.inside = w.inside && V.talkT <= 0; V.doing = w.doing;
+      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player);
+      if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;
       V.visible = !hidden && !V.inside && cd < TUNE.drawR;
@@ -1124,12 +1171,14 @@ export function installTown(ctx = {}) {
       if (V.it) { V.it.x = V.x; V.it.z = V.z; }
       if (!V.visible) continue;
       const y = groundY(V.x, V.z);
-      V.rig.root.position.set(V.x, y, V.z); V.rig.root.rotation.y = V.yaw;
-      const sp = V.moving ? TUNE.walk * (V.P.age === 'old' ? 0.8 : 1) : 0;
+      V.rig.root.position.set(V.x, y, V.z); V.rig.root.rotation.y = V.yaw + V.turn;
+      const sp = V.moving ? w.pace : 0;
       V.S.speed += (sp - V.S.speed) * Math.min(1, dt * 6);
       if (cd < TUNE.poseR) V.anim.update(dt, t, V.S);
-      const doing = V.doing, plan2 = doing === 'listen' ? 'fire' : doing ? 'work' : 'home';
-      FA.villager(V, ACT_JOB[doing] ?? null, dt, t, plan2, V.moving, V.talkT > 0, y, cd);
+      const doing = actOf(V, w, V.i, T, standsAt), plan2 = doing === 'listen' ? 'fire' : doing ? 'work' : 'home';
+      FA.villager(V, ACT_JOB[doing] ?? null, dt, t, plan2, V.moving, V.talkT > 0 || V.chat, y, cd);
+      if (V.sit > 0.4 && w.seat && !V.moving) V.S.seat = w.seat.top - y;
+      if (cd < TUNE.poseR) pose(V, dt, t, V.yaw, standsAt);
     }
     // barks: a line as you pass (bark-rules.js: one per person per 90 s, two never at once, only within a few metres)
     if (player && !hidden && !(state && state.paused)) {
@@ -1151,7 +1200,7 @@ export function installTown(ctx = {}) {
     placeBubbles();
   }
   function dispose() {
-    if (disposed) return; disposed = true;
+    if (disposed) return; disposed = true; seen.dispose();
     for (const V of people) unbuild(V);
     if (lights) lights.dispose(); lights = null;
     if (root) { root.remove(); root = null; }
@@ -1162,7 +1211,7 @@ export function installTown(ctx = {}) {
     get said() { return said.slice(); },
     get steps() { return steps.slice(); },
     get lights() { return lights || null; },
-    get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving })); },
+    get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving, sheltering: !!V.w.sheltering, noticing: V.nt.on ? V.nt.mode : null })); },
     person(id) { const V = people.find((q) => q.P.id === id); return V ? { id, x: V.x, z: V.z, visible: V.visible, inside: V.inside, doing: V.doing } : null; },
   };
 }

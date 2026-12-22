@@ -36,9 +36,10 @@ import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
 import { planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
-import { folkActs } from '../../folk-acts.js';
+import { folkActs, ACTS } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
 import { frameBudget } from '../../lod.js';
+import { createDays, createNotice, withMeal, ringSpot, severity, newLife, live, actOf, pose, watchFor, LIFE } from './folk-life.js';
 
 export const TUNE = {
   walk: 1.2,        // m/s, a villager's walking pace (an old person: 0.8 of it)
@@ -832,6 +833,44 @@ export function whereAt(P, h, plan, idx = 0, out = {}) {
   return out;
 }
 
+// The days as they are lived (22 December 2026; folk-life.js): whereAt's walks and hours, with a spot of one's own at each place, the
+// noon meal at the oven, and the way in out of a storm. whereAt itself stays the plain day.
+const TREE_SEATS = ['boruan', 'fetuen', 'nauren', 'kesol'], FIRE_RING = ['okelan', 'sinaret', 'akesin', 'paivan', 'lomeret', 'ilomet'], OVEN_RING = ['nauren', 'kesol', 'halisen', 'tuvan', 'boruan', 'lomeret', 'paivan'];
+const JETTY = { sinaret: [2.4, 0.75], lomeret: [3.6, -0.7], tuvan: [4.6, 0.75], okelan: [6.0, -0.7], paivan: [7.2, 0.75] };   // m out along the causeway, and to which side
+const MEAL = { boruan: [11.75, 13.5, 'oven'], lomeret: [12, 13.5, 'oven'], tuvan: [12.9, 13.5, 'oven'], kesol: [12.4, 13.5, 'oven'], halisen: [12, 13.5, 'oven'] };   // (those near enough to walk there and back)
+const SEASIDE = new Set(['jetty', 'jettyEnd', 'slip', 'beach', 'lookout']), BY_WATER = new Set(['jetty', 'jettyEnd', 'slip', 'beach']);
+export function villageDays(plan) {
+  if (plan.days) return plan.days;
+  const at = (x, z, ry) => { const P = loc(x, z, ry); return (u, v) => { const [a, b] = P(u, v); return { x: a, z: b }; }; };
+  const T = plan.stall, TP = at(T.x, T.z, T.ry), M = plan.meeting, MP = at(M.x, M.z, M.ry), D = plan.shed, DP = at(D.x, D.z, D.ry), A = AX[plan.dir], J = plan.jetty.root;
+  const tree = plan.pt(-8.6, 20.2), treeTop = plan.H(tree.x, tree.z) + 0.44, lived = Object.create(plan);   // (village-green.js: the seat round the sea almond)
+  lived.routeCache = new Map(); lived.places = { ...plan.places, stallFront: { ps: LAYOUT.stall.s + 3, spur: [TP(-2.7, -1.2), TP(-2.6, 1.0), TP(0, 1.0)] } };
+  if (Math.hypot(TP(-2.7, -1.2).x - plan.places.stall.spur[0].x, TP(-2.7, -1.2).z - plan.places.stall.spur[0].z) > 1.5) lived.places.stallFront.spur = [TP(2.7, -1.2), TP(2.6, 1.0), TP(0, 1.0)];   // the side the path comes in on
+  const onTree = (a) => { const s = Math.sin(a), c = Math.cos(a); return { x: tree.x + s * 1.78, z: tree.z + c * 1.78, face: a, seat: { x: tree.x + s * 1.2, z: tree.z + c * 1.2, yaw: a, top: treeTop } }; };
+  function spot(P, i, id, doing) {
+    const pl = plan.places[id];
+    if (id === 'green' && doing === 'listen') {
+      const k = TREE_SEATS.indexOf(P.id), g = plan.places.green; if (k >= 0) return onTree(Math.atan2(g.x - tree.x, g.z - tree.z) + (k - 1.5) * 0.6);
+      return ringSpot(plan.fire, 2.0, Math.atan2(g.x - plan.fire.x, g.z - plan.fire.z), Math.max(0, FIRE_RING.indexOf(P.id)), 0.6);
+    }
+    if (id === 'tree') return onTree(Math.atan2(pl.x - tree.x, pl.z - tree.z));
+    if (id === 'oven' && OVEN_RING.includes(P.id)) return ringSpot(plan.oven, 2.4, Math.atan2(pl.x - plan.oven.x, pl.z - plan.oven.z), OVEN_RING.indexOf(P.id), 0.44);
+    if (id === 'meeting') { const a = (i + 0.5) / PEOPLE.length * Math.PI * 2, q = MP(4.6 * Math.sin(a), 2.7 * Math.cos(a)); return { ...q, face: Math.atan2(M.x - q.x, M.z - q.z) }; }
+    if (id === 'shed' && doing === 'listen') return { ...DP(P.id === 'tuvan' ? -0.15 : -1.25, D.dp / 2 - 1.2), face: D.ry };   // under the roof, between the hulls, looking out
+    if (id === 'jetty' && JETTY[P.id]) { const [a, c] = JETTY[P.id], s = Math.sign(c); return { x: J.x + A[0] * (a + 3) - A[1] * c, z: J.z + A[1] * (a + 3) + A[0] * c, face: Math.atan2(-A[1] * s + A[0] * 0.5, A[0] * s + A[1] * 0.5) }; }
+    if (id === 'stall' && P.id !== 'akesin') { const q = TP(P.id === 'nauren' ? 0.5 : -0.5, 0.75); return { ...q, face: T.ry + Math.PI, place: 'stallFront' }; }
+    if (id.startsWith('home:') && doing !== 'inside') {   // on their own veranda of a morning, looking out; two of a house side by side
+      const h = plan.houses.find((q) => q.id === P.home), second = PEOPLE.findIndex((q) => q.home === P.home) !== i;
+      if (h.kind !== 'shore') return { x: pl.x, z: pl.z, face: h.ry };
+      return { ...at(h.x, h.z, h.ry)(h.du + (second ? (h.du > 0 ? -1 : 1) : 0), h.dp / 2 + 0.75), face: h.ry };
+    }
+    const q = spotOf(plan, P, id === `home:${P.home}` ? 'home' : id, i); return { x: q.x, z: q.z, face: q.pl.face };
+  }
+  const shelters = (P) => [...(P.id === 'akesin' ? [] : [['home', 'inside', 1]]), ['meeting', 'listen', LIFE.bench], ...(P.id === 'boruan' || P.id === 'tuvan' ? [['shed', 'listen', LIFE.bench]] : [])];   // (the stall keeper waits in the meeting house, so she can still be asked to trade)
+  const days = createDays({ people: PEOPLE, days: PEOPLE.map((P) => withMeal(P.day, MEAL[P.id])), spot, route: (a, b) => routeBetween(lived, a, b), shelters, seaside: SEASIDE });
+  Object.defineProperty(plan, 'days', { value: days, enumerable: false, configurable: true }); return days;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the region system: the people
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -877,7 +916,10 @@ export function installVillage(ctx = {}) {
   const FA = scene ? folkActs(scene) : null;
   const barker = createBarker({ rng: mulberry(20230), data: Object.fromEntries(PEOPLE.map((P) => [P.id, P.barks])) });
   const people = PEOPLE.map((P, i) => ({ P, i, x: 0, z: 0, yaw: 0, built: false, visible: false, inside: false, doing: null, moving: false,
-    rig: null, anim: null, S: null, fa: null, pr: null, it: null, rm: null, talkT: 0, talks: 0, hold: null, bubble: null, w: {} }));
+    rig: null, anim: null, S: null, fa: null, pr: null, it: null, rm: null, talkT: 0, talks: 0, hold: null, bubble: null, w: {}, ...newLife(i, P) }));
+  const days = plan ? villageDays(plan) : null, notice = createNotice({ seed: 20230 }), seen = watchFor(ctx);   // folk-life.js: the day as it is lived, storms, noticing you
+  if (days) days.reset();   // (another region's weather may have been read since)
+  const sev = weather && weather.at && plan ? severity(weather, plan.centre.x, plan.centre.z) : null, standsAt = (a) => !!(ACTS[a] && ACTS[a].ground);
   const groundY = (x, z) => (world && world.walkHeight ? world.walkHeight(x, z) : world && world.groundAt ? world.groundAt(x, z) : 0);
 
   // ---- bubbles: one element each, made the first time a person speaks
@@ -969,12 +1011,12 @@ export function installVillage(ctx = {}) {
       const V = people.find((q) => !q.built);
       if (V) frameBudget.run('brightwater', 1, () => { if (!V.job) start(V); else { build(V); buildWait = TUNE.buildGap; } }, { d: Math.max(0, dVill - 150) });
     }
-    const t = clockT();
+    const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
+    if (T !== null) days.sense(T, sev);
+    notice.step(dt, tNow, people, seen.read(tNow));
     for (const V of people) {
-      const w = whereAt(V.P, h, plan, V.i, V.w);
-      if (V.talkT > 0) { V.talkT -= dt; V.x = V.hold.x; V.z = V.hold.z; V.moving = false; if (player) V.yaw += wrapPi(Math.atan2(player.position.x - V.x, player.position.z - V.z) - V.yaw) * Math.min(1, dt * 4); }
-      else { V.x = w.x; V.z = w.z; V.moving = w.moving; V.yaw += wrapPi(w.yaw - V.yaw) * Math.min(1, dt * (w.moving ? 8 : 3)); }
-      V.inside = w.inside && V.talkT <= 0; V.doing = w.doing;
+      const w = days.at(V.i, h, T, V.w); live(V, w, dt, player);
+      if (!V.moving) V.quay = BY_WATER.has(w.place);
       if (!V.built) continue;
       const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;
       V.visible = !hidden && !V.inside && cd < TUNE.drawR;
@@ -982,12 +1024,14 @@ export function installVillage(ctx = {}) {
       if (V.it) { V.it.x = V.x; V.it.z = V.z; }
       if (!V.visible) continue;
       const y = groundY(V.x, V.z);
-      V.rig.root.position.set(V.x, y, V.z); V.rig.root.rotation.y = V.yaw;
-      const sp = V.moving ? TUNE.walk * (V.P.age === 'old' ? 0.8 : 1) : 0;
+      V.rig.root.position.set(V.x, y, V.z); V.rig.root.rotation.y = V.yaw + V.turn;
+      const sp = V.moving ? w.pace : 0;
       V.S.speed += (sp - V.S.speed) * Math.min(1, dt * 6);
       if (cd < TUNE.poseR) V.anim.update(dt, t, V.S);
-      const doing = V.doing, plan2 = doing === 'listen' ? 'fire' : doing ? 'work' : 'home';
-      FA.villager(V, ACT_JOB[doing] ?? null, dt, t, plan2, V.moving, V.talkT > 0, y, cd);
+      const doing = actOf(V, w, V.i, T, standsAt), plan2 = doing === 'listen' ? 'fire' : doing ? 'work' : 'home';
+      FA.villager(V, ACT_JOB[doing] ?? null, dt, t, plan2, V.moving, V.talkT > 0 || V.chat, y, cd);
+      if (V.sit > 0.4 && w.seat && !V.moving) V.S.seat = w.seat.top - y;
+      if (cd < TUNE.poseR) pose(V, dt, t, V.yaw, standsAt);
     }
     // barks: a line as you pass (bark-rules.js: one per person per 90 s, two never at once, only within a few metres)
     if (player && !hidden && !(state && state.paused)) {
@@ -1008,7 +1052,7 @@ export function installVillage(ctx = {}) {
     placeBubbles();
   }
   function dispose() {
-    if (disposed) return; disposed = true;
+    if (disposed) return; disposed = true; seen.dispose();
     for (const V of people) unbuild(V);
     if (root) { root.remove(); root = null; }
   }
@@ -1016,7 +1060,7 @@ export function installVillage(ctx = {}) {
     update, hide, dispose, talk, plan,
     bark(id) { const V = people.find((q) => q.P.id === id); if (!V) return null; refreshBarkCtx(); const r = barker.tryBark(id, id, tNow, barkCtx); if (r) speak(V, r); return r; },
     get said() { return said.slice(); },
-    get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving })); },
+    get people() { return people.map((V) => ({ id: V.P.id, name: V.P.name, x: V.x, z: V.z, built: V.built, visible: V.visible, inside: V.inside, doing: V.doing, moving: V.moving, sheltering: !!V.w.sheltering, noticing: V.nt.on ? V.nt.mode : null })); },
     person(id) { const V = people.find((q) => q.P.id === id); return V ? { id, x: V.x, z: V.z, visible: V.visible, inside: V.inside, doing: V.doing } : null; },
   };
 }
