@@ -131,14 +131,15 @@ const meshOf = (own, name) => { const g = new THREE.BufferGeometry(); for (const
 /** The shapes of the stands: rings from the foot up, [share of the height, share of the radius], and a top; n sides; tree: counts as one. */
 export const STAND = {
   wind: { rings: [[0.66, 0.95]], foot: 0.34, n: 5, tree: true }, gumbo: { rings: [[0.66, 0.85]], foot: 0.36, n: 5, tree: true }, bush: { rings: [[0.35, 1]], foot: 0, n: 5, tree: true },
-  mangrove: { rings: [[0.12, 0.9], [0.76, 0.86]], foot: null, n: 5, tree: true }, rock: { rings: [[-0.2, 1.05], [0.55, 0.78]], foot: null, n: 5 },
+  canopy: { rings: [[0.74, 0.95]], foot: 0.42, n: 5, tree: true }, palm: { rings: [[0.84, 0.95]], foot: 0.76, n: 5, tree: true }, shrub: { rings: [[0, 0.85], [0.6, 0.85]], foot: null, n: 4 },   // (Emberpeak's)
+  mangrove: { rings: [[0.14, 0.8], [0.62, 0.95]], foot: null, n: 5, k: 1.12, tree: true }, rock: { rings: [[-0.2, 1.05], [0.55, 0.78]], foot: null, n: 5 },
 };
 /** The island's far trees and rocks where the near ones stand (islands-extra/far-stands.js), in one mesh. */
 export function farStands(I, H) {
   const D = STANDS[I.id]; if (!D) return null;
   const t = []; let trees = 0;
   for (const kind in D) {
-    const [hex, list] = D[kind], M = STAND[kind], base = C(hex), n = M.n;
+    const [hex, list] = D[kind], M = STAND[kind], base = dim(C(hex), M.k ?? 1), n = M.n;
     for (let i = 0; i < list.length; i += 4) {
       const x = I.x + list[i], z = I.z + list[i + 1], r = list[i + 2] / 2, h = list[i + 3] / 2, y = H(x, z) ?? 0, v = 0.9 + 0.2 * ((i * 0.1545) % 1), lo = dim(base, 0.84 * v), hi = dim(base, 1.16 * v), a0 = i * 0.7, top = [x, y + h, z];   // (tops are heights over the ground, r and h in half metres)
       const p = (k, [sy, sr]) => { const a = a0 + k / n * Math.PI * 2, w = r * sr * (0.9 + 0.2 * ((k * 0.618 + i * 0.31) % 1)); return [x + Math.sin(a) * w, y + h * sy, z + Math.cos(a) * w]; }, R = M.rings;

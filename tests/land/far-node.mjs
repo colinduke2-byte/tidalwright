@@ -22,8 +22,9 @@ let SNAP = null; S.onFinishIsland(function* (K) { SNAP = new Map([...K.sc.items]
 const nearOf = async (I) => { const mod = await modOf(I), res = S.runToEnd(mod.build(I, ctxOf(I))); res.group.updateMatrixWorld(true); return { mod, res, snap: SNAP, H: mod.shape(I).height }; };
 
 // ── the near trees and rocks of an island, by the kind of far mass that stands for them
-const KIND = (name) => (/^isle-windtree$/.test(name) ? 'wind' : /^isle-(gumbo|pine)$/.test(name) ? 'gumbo' : /^isle-(buttonwood|seagrape)$/.test(name) ? 'bush' : /^mangrove-crown(-inland)?$|^isle-blackmangrove$/.test(name) ? 'mangrove' : /^isle-(rock[ABC]|slab|limeA)$/.test(name) ? 'rock' : null);
-const WANT = { whalebone: { wind: 40, gumbo: 40, bush: 30, rock: 40 }, cliffs: { wind: 90, gumbo: 12, bush: 60, rock: 24 }, mangrove: { mangrove: 290 }, kelprock: { rock: 60 } };   // the most masses of each kind
+const KIND = (name) => (/^isle-windtree$/.test(name) ? 'wind' : /^isle-(gumbo|pine)$/.test(name) ? 'gumbo' : /^isle-(buttonwood|seagrape)$/.test(name) ? 'bush' : /^mangrove-crown(-inland)?$|^isle-blackmangrove$/.test(name) ? 'mangrove' : /^isle-(rock[ABC]|slab|limeA)$/.test(name) ? 'rock' : /^isle-(canopy|bayrum)$/.test(name) ? 'canopy' : /^isle-palm\d$/.test(name) ? 'palm' : name === 'isle-shrubA' ? 'shrub' : null);
+const WANT = { whalebone: { wind: 40, gumbo: 40, bush: 30, rock: 40 }, cliffs: { wind: 90, gumbo: 12, bush: 60, rock: 24 }, mangrove: { mangrove: 290 }, kelprock: { rock: 60 },
+  volcano: { canopy: 170, palm: 36, shrub: 170 } };   // the most masses of each kind
 function nearThings(res, H, kinds) {
   const out = {}, m = new THREE.Matrix4(), bb = new THREE.Box3(), col = {}, ic = new THREE.Color();
   res.group.traverse((o) => {
@@ -44,7 +45,7 @@ function merge(list, max) {   // the biggest first, each taking in those within 
   }
 }
 if (write) {
-  const all = { ...STANDS }; for (const id in WANT) { if (only.length && !only.includes(id)) continue; const I = ISLANDS.find((i) => i.id === id), { res, H } = await nearOf(I), { out, col } = nearThings(res, H, WANT[id]); all[id] = {};
+  const all = { ...STANDS }; for (const id in WANT) { if (only.length ? !only.includes(id) : !STANDS[id]) continue; const I = ISLANDS.find((i) => i.id === id), { res, H } = await nearOf(I), { out, col } = nearThings(res, H, WANT[id]); all[id] = {};
     for (const k in WANT[id]) if (out[k]) { const M = merge(out[k], WANT[id][k]), c = col[k], hex = '#' + new THREE.Color(c[0] / c[3], c[1] / c[3], c[2] / c[3]).getHexString(); all[id][k] = [hex, M.flatMap((q) => [Math.round(q.x - I.x), Math.round(q.z - I.z), Math.round(q.r * 2), Math.max(1, Math.round(q.h * 2))])]; console.log(`${id} ${k}: ${out[k].length} near, ${M.length} far, ${hex}`); } }
   const head = "// Tidewright: where the home islands' far trees and big rocks stand (farmland-far.js farStands). Written by tests/land/far-node.mjs --stands from the\n// near islands: do not edit by hand. kind: [mean colour, [x, z from the island's middle (m), radius, height (half metres), ...]]\n";
   writeFileSync(new URL('../../islands-extra/far-stands.js', import.meta.url), head + 'export const STANDS = {\n' + Object.entries(all).map(([id, D]) => `  ${id}: {\n` + Object.entries(D).map(([k, [hex, l]]) => `    ${k}: ['${hex}', [${l.join(',')}]],`).join('\n') + '\n  },').join('\n') + '\n};\n'); process.exit(0);
@@ -68,9 +69,9 @@ for (const [id, plan] of F.LANDS) {
       for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[2] + (b[2] - a[2]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; if (nearest(L, x, z)[0] > 1.5) off++; if (Math.abs(y - H(x, z)) > 1) bump('ground'); }
       if (off > 7 || off > n * 0.6) bump(p.kind); continue;
     }
-    if (nearest(at(new RegExp(`^${p.kind}$`)), p.x, p.z)[0] > 1.5) bump(p.kind);
+    if (nearest(at(new RegExp(`^${p.kind}$`)), p.x, p.z)[0] > 1.5) { bump(p.kind); if (args.includes('--say')) console.log('  no near', p.kind, p.x.toFixed(1), p.z.toFixed(1)); }
   }
-  for (const k in miss) if (miss[k] > Math.max(/^crop/.test(k) ? 1 : 0, (kinds[k] || P.length) * 0.08))   // (the near planting leaves out one tree in twenty at random)
+  for (const k in miss) if (miss[k] > (/^crop/.test(k) ? Math.max(1, kinds[k] * 0.2) : (kinds[k] || P.length) * 0.08))   // (the near planting leaves out one tree in twenty at random, and more by the ways)
     fail(`${miss[k]} of ${kinds[k] ?? P.length} far ${k} pieces have no near one within 1.5 m`);
   // the trees and rocks
   const D = STANDS[id]; if (D) {
@@ -84,7 +85,7 @@ for (const [id, plan] of F.LANDS) {
   }
   // the group: calls, numbers, time. The old time is the group's now, less what this work takes, plus the default far fur where the stands took its place
   const ctx = ctxOf(I), g0 = mod.buildFar(I, ctx), g = g0.group || g0, [calls, all, nan] = far3(g); if (calls > ALLOW_CALLS[id]) fail(`${calls} far draw calls (${ALLOW_CALLS[id]} allowed)`); if (nan) fail(`${nan} far attributes hold NaN`);
-  const shp = mod.shape(I), furred = D && id !== 'kelprock'; let whole = Infinity, own = Infinity, fur = furred ? Infinity : 0; for (let k = 0; k < 5; k++) { let t = performance.now(); const q = mod.buildFar(I, ctx); whole = Math.min(whole, performance.now() - t); S.disposeTree(q.group || q); t = performance.now(); FF.farLandTris(I, H, plan); FF.farStands(I, H); own = Math.min(own, performance.now() - t); if (furred) { t = performance.now(); const m = S.farFur(I, { ...shp, fur: undefined }, id === 'mangrove' ? { count: 650 } : { count: 110 }); fur = Math.min(fur, performance.now() - t); m?.geometry.dispose(); } }
+  const shp = mod.shape(I), furred = D && id !== 'kelprock'; let whole = Infinity, own = Infinity, fur = furred ? Infinity : 0; for (let k = 0; k < 5; k++) { let t = performance.now(); const q = mod.buildFar(I, ctx); whole = Math.min(whole, performance.now() - t); S.disposeTree(q.group || q); t = performance.now(); FF.farLandTris(I, H, plan); FF.farStands(I, H); own = Math.min(own, performance.now() - t); if (furred) { t = performance.now(); const m = S.farFur(I, { ...shp, fur: undefined }, id === 'mangrove' ? { count: 650 } : id === 'volcano' ? {} : { count: 110 }); fur = Math.min(fur, performance.now() - t); m?.geometry.dispose(); } }
   const land = []; g.traverse((o) => { if (o.userData.land) land.push(o.name); });
   console.log(`  far group: ${calls} calls, ${Math.round(all)} triangles${land.length ? `, the land in ${land[0]}` : ', no far land yet'}; built in ${whole.toFixed(0)} ms, ${own.toFixed(1)} of it for this (${(whole - own + fur).toFixed(0)} ms without it)`);
   if (land.length) { const old = whole - own + fur; if (whole > old * 1.3 + 2) fail(`the far group takes ${(whole / old).toFixed(2)} times as long to build`); }
