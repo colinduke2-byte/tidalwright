@@ -106,7 +106,7 @@ export function createSeaForce({ field, swell, main, hulls, broke, breaking, hei
      * All 0 on a straight course: she meets only what she laid on another heading, or long ago. cross: only the second.
      */
     ownWake(x, z, fx, fz, lx, lz, t, zb, zs, b, cross) {
-      const len = own.len; OW.on = false; if (track.n < 3 || !track.near(x, z, len)) { OW.h = OW.p = OW.r = OW.twist = OW.amp = 0; return OW; }
+      const len = Math.max(own.len, zb + zs); OW.on = false; if (track.n < 3 || !track.near(x, z, len)) { OW.h = OW.p = OW.r = OW.twist = OW.amp = 0; return OW; }
       const ro = roughOf(), nx = cross ? 0 : fx, nz = cross ? 0 : fz, bp = track.at(x + fx * zb + lx * b * 0.7, z + fz * zb + lz * b * 0.7, t, ro, nx, nz, len), bs = track.at(x + fx * zb - lx * b * 0.7, z + fz * zb - lz * b * 0.7, t, ro, nx, nz, len);
       const m = (zb - zs) / 2, mp = track.at(x + fx * m + lx * b, z + fz * m + lz * b, t, ro, nx, nz, len), ms = track.at(x + fx * m - lx * b, z + fz * m - lz * b, t, ro, nx, nz, len);
       const sp = track.at(x - fx * zs + lx * b, z - fz * zs + lz * b, t, ro, nx, nz, len), ss = track.at(x - fx * zs - lx * b, z - fz * zs - lz * b, t, ro, nx, nz, len);

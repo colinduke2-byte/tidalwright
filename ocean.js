@@ -2862,8 +2862,9 @@ export function createBoat(scene, ocean, world) {
         st.lee += (leeTarget - st.lee) * Math.min(1, dt * 2);   // the keel resists, a little leeway remains
 
         // Rudder needs water flow; a becalmed bow slowly falls off the wind so nobody gets stuck in irons.
-        const flow = clamp(Math.abs(v) / (TU.flow * TU.flowK), 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
-        let yawTarget = rudder * TURN_RATE * TU.turn * TU.rateK * steer;   // (rateK, lagK, flowK, turnDrag, skid, turnLean: how a hull of her size turns, heel.js HELM_TABLE)
+        const off = st.fend > 0 ? Math.min(1, st.fend) : 0;   // (being borne off a quay or a boat she is as handy as she can be)
+        const flow = clamp(Math.abs(v) / (TU.flow * lerp(TU.flowK, Math.min(1, TU.flowK), off)), 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
+        let yawTarget = rudder * TURN_RATE * TU.turn * lerp(TU.rateK, 1, off) * steer;   // (rateK, lagK, flowK, turnDrag, skid, turnLean: how a hull of her size turns, heel.js HELM_TABLE)
         if (Math.abs(twa) < NO_GO_IN + 0.1 - TU.point && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
         if (st.fend > 0) {   // just off a quay or another boat, with hardly any way on: her bow is borne off the way the helm says, also in irons
           st.fend -= dt; const k = 1 - sstep(0.5 * TOUCH.fendV, TOUCH.fendV, Math.abs(v)), way = Math.abs(rudder) > 0.3 ? Math.sign(rudder) : Math.abs(twa) < NO_GO_OUT - TU.point ? (twa >= 0 ? -1 : 1) : 0;
@@ -2879,7 +2880,7 @@ export function createBoat(scene, ocean, world) {
           st.swing += (load - st.swing) * Math.min(1, dt * 1.5);
           if (st.swing > 1e-4) yawTarget = yawTarget * (1 - 0.35 * st.swing) + up * 0.38 * TU.broachK * st.swing;
         }
-        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5 * TU.turnLag * TU.lagK);
+        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5 * TU.turnLag * lerp(TU.lagK, 1, off));
         st.heap += (sstep(0.35, 1.5, Math.abs(st.yawRate) * TU.b1) - st.heap) * Math.min(1, dt * 0.8);   // (as the foam drawn along that side)
         boat.heading += st.yawRate * dt;
         // A paw turns her bow a little to the wind and lets it back as it goes by; a sea on her quarter swings her and swings her back
