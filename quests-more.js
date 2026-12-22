@@ -37,9 +37,9 @@ export const SAY = {
   fish: (name) => `You need a fresh ${name} for this.`,
   cloth: 'You need a length of sailcloth in the hold, and the boat close by.',
   stop: (n, of) => `${n} of ${of}.`,
+  bag: 'Your fish bag is full. Put fish in the boat\'s hold or sell them.',
   loaded: 'The load is aboard.',
   landed: 'The load is ashore.',
-  photo: 'That picture will do.',
   visit: 'That is the first visit. Come back on another day for the second.',
   crab: 'The lobster and crabs from the pot go back in the water.',
 };

@@ -123,7 +123,7 @@ export function createParts({ state, player = null, get, say, press, scene = nul
   function fits(give) {
     if (!give) return '';
     if (give.cargo) { const E = tw().economy; if (!E) return ' '; const kg = give.cargo.reduce((a, [g, n]) => a + kgOf(g) * n, 0); if (E.freeKg() < kg) return SAY.room(Math.ceil(kg)); }
-    if (give.cured && state.bagFull && state.bagFull()) return 'Your fish bag is full. Put fish in the boat\'s hold or sell them.';
+    if (give.cured && state.bagFull && state.bagFull()) return SAY.bag;
     return '';
   }
   function take(spec, rec) {
