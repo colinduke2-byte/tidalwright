@@ -13,6 +13,8 @@
 //
 // Nothing here feeds back into the scripts: positions, RNG and the script's own phase are untouched, so the co-op replay
 // and every script decision stay the same. No allocation per frame.
+import { bendParams } from './swimbend.js';
+
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const wrap = (a) => a - TAU * Math.round(a / TAU);
@@ -43,12 +45,28 @@ export function poseGroup(sp) {
   return null;
 }
 
+// How often a tail beats: an animal of length L goes about two thirds to three quarters of its length forward with every beat,
+// whatever its size, so the beat follows from speed over length: a dolphin's is quick, a blue whale's slow and heavy, and none
+// slides through the water on a tail that does not match. Below that a slow idle beat (slower in a big animal), above it a top
+// rate it cannot beat faster than. Sharks work the same way in sharks.js.
+export function beatHz(L, U) {
+  const idle = 0.3 / Math.sqrt(L), top = 5.2 / Math.sqrt(L), f = idle + 0.95 * Math.max(0, U) / L;
+  return f < top * 0.6 ? f : top * (1 - 0.4 * Math.exp(-(f / top - 0.6) / 0.4));
+}
+/** The species whose drawn beat follows that law (the others keep their own rate): everything big that swims with its tail. */
+export const tailDriven = (sp) => !!sp && (sp.swim?.mode === 'vertical' || (sp.swim?.mode === 'lateral' && (sp.family === 'shark' || sp.family === 'seal' || sp.length > 1.2)));
+// The curve of the body along its own path: a whale that rolls over the top of a rise lies bent along it, nose and tail low (or
+// high, at the bottom of a dive). pr: drawn pitch rate (rad/s), v: speed (m/s), w: the shader's arch weight (swimbend.js).
+const archAlong = (pr, v, L, w, max) => clamp(0.7 * pr / Math.max(v, 0.5) * L / (2 * w), -max, max);
+
 export class PoseFilter {
   /** n animals of one species. sp: resolved species (its cruise speed sets the beat's reference). */
   constructor(n, sp, group = poseGroup(sp)) {
     this.n = n; this.C = POSE[group] ?? null; this.group = group;
     this.vref = sp?.speed ? Math.max(0.2, (sp.speed[0] + sp.speed[1]) / 2) : 1;
-    this.freq = sp?.swim?.freq ?? 1;
+    this.freq = sp?.swim?.freq ?? 1; this.L = sp?.length ?? 1; this.tail = tailDriven(sp);
+    this.archW = this.tail && sp.swim.mode === 'vertical' ? bendParams(sp)[3] : 0;   // (cetaceans: the body lies along its path)
+    this.sp3 = new Float32Array(n);   // smoothed speed along the path (m/s)
     const f = () => new Float32Array(n);
     this.yaw = f(); this.pitch = f(); this.roll = f();       // drawn pose
     this.yr = f(); this.pr = f(); this.rr = f();             // drawn rates (rad/s)
@@ -66,7 +84,7 @@ export class PoseFilter {
     if (!this.seen[i] || !(dt > 1e-4)) {
       if (!this.seen[i]) {
         this.seen[i] = 1; this.yaw[i] = yaw; this.pitch[i] = pitch; this.roll[i] = roll;
-        this.yr[i] = this.pr[i] = this.rr[i] = 0; this.spd[i] = this.vref; this.arch[i] = 0; this.bank[i] = 0; this.amp[i] = 1;
+        this.yr[i] = this.pr[i] = this.rr[i] = 0; this.spd[i] = this.sp3[i] = this.vref; this.arch[i] = 0; this.bank[i] = 0; this.amp[i] = 1;
         this.px[i] = x; this.py[i] = y; this.pz[i] = z;
       }
       return true;
@@ -87,16 +105,25 @@ export class PoseFilter {
     this.rr[i] += (clamp(er * k * 1.5, -C.roll, C.roll) - this.rr[i]) * Math.min(1, dt * k * 2.4);
     this.roll[i] += this.rr[i] * dt;
     if (Math.abs(this.roll[i]) > 50) this.roll[i] = wrap(this.roll[i]);
-    // arch: the drawn pitch rate, smoothed, as a -1..1 body curve
-    this.arch[i] += (clamp(this.pr[i] * C.arch, -1, 1) - this.arch[i]) * Math.min(1, dt * 4);
+    // arch: the drawn pitch rate, smoothed, as a body curve (cetaceans: the curve of the path itself)
+    this.arch[i] += ((this.archW ? archAlong(this.pr[i], this.sp3[i], this.L, this.archW, 3.2) : clamp(this.pr[i] * C.arch, -1, 1)) - this.arch[i]) * Math.min(1, dt * 4);
     // speed over the ground (horizontal: a leap's fall is not swimming)
     const hs = Math.hypot(x - this.px[i], z - this.pz[i]) / dt;
+    const vs = (y - this.py[i]) / dt, s3 = Math.sqrt(hs * hs + vs * vs);
     this.px[i] = x; this.py[i] = y; this.pz[i] = z;
+    if (s3 < 60) this.sp3[i] += (s3 - this.sp3[i]) * Math.min(1, dt * 3);
     if (hs < 60) this.spd[i] += (hs - this.spd[i]) * Math.min(1, dt * 2);
     return true;
   }
-  /** Advance the drawn stroke phase: rate is the script's own beat multiplier; the speed scales frequency and amplitude. */
-  beat(i, dt, rate = 1, glide = 1) {
+  /** Advance the drawn stroke phase: rate is the script's own beat multiplier; the speed sets frequency and amplitude.
+   *  s: the animal's scale. For what swims with its tail rate only slackens the beat (below 1): the speed says the rest. */
+  beat(i, dt, rate = 1, glide = 1, s = 1) {
+    if (this.tail) {
+      const L = this.L * s, U = this.sp3[i], k = Math.min(1, rate) * glide;
+      this.ph[i] = (this.ph[i] + dt * TAU * beatHz(L, U) * (0.35 + 0.65 * k)) % 6283.1853;
+      this.amp[i] += (clamp(0.62 + 0.38 * U / this.vref, 0.5, 1.3) * (0.25 + 0.75 * k) - this.amp[i]) * Math.min(1, dt * 1.5);
+      return this.ph[i];
+    }
     const C = this.C, rel = this.spd[i] / this.vref, b = C ? C.beat : 0;
     const fk = clamp(1 - b + b * rel, 0.3, 2.2) * (0.4 + 0.6 * glide), ak = clamp(1 - 0.6 * b + 0.6 * b * rel, 0.35, 1.35) * glide;
     this.ph[i] = (this.ph[i] + dt * TAU * this.freq * rate * fk) % 6283.1853;

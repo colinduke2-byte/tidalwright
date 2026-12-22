@@ -1,0 +1,320 @@
+// Tidewright animal water: what the big animals do to the sea, and what it does to them. Looks only: nothing here is read by a
+// script, a catch or a save, and it draws no random number of the game's (its own generator), so co-op replays stay the same.
+//
+//   WaterFx            one pooled, instanced mesh of quads (one draw call however much there is, none when nothing is alive;
+//                      nothing allocated per frame): drops, foam, mist, fish, bubbles, a whale's smooth footprint, small crests
+//   createAnimalWater  the shared one (encounters.js makes it; encounters.water), with
+//     touch(b, G, x, y, z, yaw, pitch, roll, scale, dt)   one animal this frame, wherever its script put it: where its body comes
+//                      through the sea it opens a crown of drops, a back that is out sheds water down its flanks, a fluke lets a
+//                      curtain fall, a body that drops back throws a sheet along its whole length (so a dolphin that goes in nose
+//                      first makes a small clean hole and a whale on its side a wall), a fin cuts a small V, a whale leaves its
+//                      smooth footprint. b: a small object the caller keeps for the animal; G: shapeOf(species)
+//     blow(b, G, ...)  a breath: a column of fine drops and thin mist that swells, leans with the wind and fades
+//     lift(x, z, y, L) how much the real sea (its waves) lifts an animal whose script was written for a flat one
+//     splash, foamAt, crown, mist, bubbles  the pieces, for scripts that know better
+//     update(dt, t), shift(dx, dz), stats()
+//
+// Everything stands on ocean.heightAt (the sea as it is drawn). An animal deep down, far off or high up costs one comparison.
+import * as THREE from 'three';
+import { SHARED } from './shared.js';
+import { bodyFrame } from './fishrig.js';
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/** Kinds of quad:
+ *    0 drop    a small translucent drop, drawn out along its path, falling under gravity
+ *    1 foam    a lacy patch lying on the water (it rides the sea), spreading and thinning as it ages
+ *    2 fish    a herring in the air: a small silver sliver along its path
+ *    3 mist    a thin puff of fine drops: a blow, the haze over a splash. Never a solid white body
+ *    4 bubble  a bubble under water, rising
+ *    5 slick   the smooth round patch a whale's tail leaves on the sea, with a faint edge
+ *    6 crest   a short low wave lying on the water, its length along `turn` */
+export const WK = { drop: 0, foam: 1, fish: 2, mist: 3, bubble: 4, slick: 5, crest: 6 };
+
+const LOOKS = { col: new THREE.Color('#e6f4f7'), sea: new THREE.Color('#5fa8b8') };
+let WATER_MAT = null;
+/** The one material (kept: a disposed one would release its program). Lit by the hour through the sea's own spray colour. */
+export function waterMaterial(look = null) {
+  if (WATER_MAT) { if (look) { WATER_MAT.uniforms.uCol.value = look.col; WATER_MAT.uniforms.uSea.value = look.sea; } return WATER_MAT; }
+  WATER_MAT = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: (look || LOOKS).col }, uSea: { value: (look || LOOKS).sea } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      attribute vec4 aA, aB, aC; varying vec2 vUv; varying vec4 vK; varying vec2 vFar;
+      void main() {
+        float kind = aC.x, u = aB.w; vec4 c; vFar = vec2(1.0, 0.0);
+        if ((kind > 0.5 && kind < 1.5) || kind > 4.5) {       // lying on the water: foam, slick, crest
+          float a = kind > 5.5 ? aC.w : aC.y * 6.2832, cs = cos(a), sn = sin(a), r = aA.w * (kind > 5.5 ? 1.0 : 0.5 + 0.5 * sqrt(u));
+          vec2 e = kind > 5.5 ? vec2(0.24 + 0.2 * u, 1.0) * r : vec2(r), p = position.xy * e;
+          vec2 q = vec2(p.x * cs + p.y * sn, -p.x * sn + p.y * cs);
+          c = viewMatrix * vec4(aA.x + q.x, aA.y, aA.z + q.y, 1.0);
+          c.xyz *= 1.0 - min(0.02, 0.12 / max(-c.z, 1.0));    // a hair nearer the eye, or a wave's back hides it far off
+        } else {                                              // the rest face the camera
+          c = viewMatrix * vec4(aA.xyz, 1.0);
+          float far = smoothstep(25.0, 170.0, -c.z), r = aA.w * (1.0 + 1.6 * far);
+          if (kind > 2.5 && kind < 3.5) r = aA.w * (0.4 + 1.5 * sqrt(u));
+          vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
+          vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
+          float st = kind < 0.5 ? min(sp * 0.022, r * 2.6) : (kind > 1.5 && kind < 2.5 ? r * 1.5 : 0.0);
+          c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
+          vFar = vec2(kind > 3.5 ? exp(0.035 * c.z) : 1.0, far);
+        }
+        vUv = position.xy; vK = vec4(u, kind, aC.z, aC.y);
+        gl_Position = projectionMatrix * c;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uCol, uSea; varying vec2 vUv; varying vec4 vK; varying vec2 vFar;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+      float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main() {
+        float r2 = dot(vUv, vUv), kind = vK.y; if (r2 > 1.0) discard;
+        float u = vK.x, a; vec3 col = uCol;
+        float fade = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.6, 1.0, u));
+        if (kind < 0.5) { a = (1.0 - smoothstep(0.15, 1.0, r2)) * 0.8 * fade; }
+        else if (kind < 1.5) {
+          vec2 p = vUv * 2.3 + vK.w * 37.0;
+          float n = vn(p) * 0.6 + vn(p * 2.7 + 11.0) * 0.4, th = mix(0.2, 0.62, u);
+          a = smoothstep(th, th + 0.16, n * (1.0 - r2 * r2) * 1.45) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.75, 1.0, u)) * 0.9;
+          col *= 0.96;
+        } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }
+        else if (kind < 3.5) {
+          // fine drops, one to a cell of a jittered grid, in a haze torn into wisps: light passes through it
+          vec2 g = vUv * 3.4 + vK.w * 37.0, id = floor(g), h = h22(id); float rad = (0.07 + 0.12 * h.x) / (0.6 + u), re = max(rad, fwidth(vUv.x) * 3.4 * 0.7);
+          float drop = (1.0 - smoothstep(re * 0.5, re, length(fract(g) - 0.5 - (h - 0.5) * 0.6))) * (rad * rad) / (re * re) * (1.0 - vFar.y);
+          float wisp = smoothstep(0.22, 0.78, vn(vUv * 1.7 + vK.w * 19.0 + u * 0.6) * 0.65 + vn(vUv * 4.1 - vK.w * 23.0) * 0.35);
+          float haze = exp(-r2 * 2.6) * (1.0 - r2);
+          a = (haze * wisp * 0.62 + drop * haze * 0.55 * (1.0 - smoothstep(0.2, 0.7, u))) * smoothstep(0.0, 0.05, u) * (1.0 - u) * (1.0 - u * u);
+          col *= 0.94 + 0.08 * vUv.y;
+        } else if (kind < 4.5) { a = (0.25 + 0.6 * smoothstep(0.45, 0.95, r2)) * (1.0 - smoothstep(0.9, 1.0, r2)) * fade * vFar.x; col = uCol * vec3(0.76, 0.92, 0.97); }
+        else if (kind < 5.5) {
+          // glass smooth inside a soft uneven edge; the edge carries a thread of foam while it is young
+          float r = sqrt(r2) + (vn(vUv * 2.6 + vK.w * 31.0) - 0.5) * 0.24, in1 = 1.0 - smoothstep(0.62, 0.86, r), rim = exp(-pow((r - 0.8) * 13.0, 2.0));
+          float br = rim * smoothstep(0.35, 0.7, vn(vUv * 6.0 + vK.w * 11.0)) * (1.0 - smoothstep(0.1, 0.55, u)) * 0.5;
+          a = max(in1 * 0.42, br) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u)) * (1.0 - smoothstep(0.88, 1.0, sqrt(r2)));
+          col = mix(uSea, uCol, br / max(in1 * 0.42 + br, 1e-3));
+        } else {
+          float e = 1.0 - smoothstep(0.2, 1.0, abs(vUv.y)), l = exp(-pow((vUv.x - 0.1) * 4.0, 2.0)), d = exp(-pow((vUv.x + 0.45) * 3.4, 2.0));
+          a = (l * 0.5 + d * 0.22) * e * smoothstep(0.0, 0.12, u) * (1.0 - u); col = mix(uSea * 0.55, uCol, l / max(l + d * 0.45, 1e-3));
+        }
+        a *= vK.z; if (a <= 0.006) discard;
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  WATER_MAT.name = 'encounter-water';
+  return WATER_MAT;
+}
+
+export class WaterFx {
+  constructor(scene, n = 2600, look = null) {
+    this.n = n; this.scene = scene;
+    const g = this.geo = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const at = (name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+    this.aA = at('aA'); this.aB = at('aB'); this.aC = at('aC'); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    this.mesh = new THREE.Mesh(g, waterMaterial(look)); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.mesh.name = 'encounter-water'; this.mesh.castShadow = false;
+    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3); this.age = new Float32Array(n); this.life = new Float32Array(n);
+    this.size = new Float32Array(n); this.kind = new Uint8Array(n); this.seed = new Float32Array(n); this.alpha = new Float32Array(n);
+    this.grav = new Float32Array(n); this.drag = new Float32Array(n); this.floor = new Float32Array(n); this.turn = new Float32Array(n);
+    this.next = 0; this.hi = 0; this.live = 0; this.foam = 0; this.frame = 0; this.wx = 0; this.wz = 0;   // (wx, wz: the wind the mist drifts to, m/s)
+    scene.add(this.mesh);
+  }
+  /** One quad of `kind` at (x, y, z) moving at (vx, vy, vz): size (m, its radius), life (s), alpha; a drop or a fish ends at `floor` (the sea). */
+  spawn(kind, x, y, z, vx, vy, vz, size, life, alpha = 1, grav = 9.8, drag = 0.4, floor = -1e9, turn = 0) {
+    let i = this.next, tries = 0;
+    while (this.life[i] > 0 && tries++ < 8) i = (i + 1) % this.n;   // a free slot near the cursor, else the oldest there is overwritten
+    this.next = (i + 1) % this.n; if (i + 1 > this.hi) this.hi = i + 1;
+    const k = i * 3; this.p[k] = x; this.p[k + 1] = y; this.p[k + 2] = z; this.v[k] = vx; this.v[k + 1] = vy; this.v[k + 2] = vz;
+    this.age[i] = 0; this.life[i] = life; this.size[i] = size; this.kind[i] = kind; this.seed[i] = (i * 0.61803398875) % 1; this.alpha[i] = alpha;
+    this.grav[i] = grav; this.drag[i] = drag; this.floor[i] = floor; this.turn[i] = turn;
+  }
+  /** Step and draw. surf(x, z): the sea's height (what lies on the water rides it; a third of it is re-read each frame). */
+  update(dt, surf) {
+    if (!this.hi && !this.live) return;   // nothing alive: nothing to do, nothing drawn
+    const A = this.aA.array, B = this.aB.array, C = this.aC.array, f3 = this.frame++ % 3;
+    let j = 0, foam = 0, hi = 0;
+    for (let i = 0; i < this.hi; i++) {
+      if (this.life[i] <= 0) continue;
+      const age = (this.age[i] += dt), u = age / this.life[i], k = i * 3, kd = this.kind[i];
+      if (u >= 1) { this.life[i] = 0; continue; }
+      const dr = Math.exp(-this.drag[i] * dt), w = kd === WK.mist ? 1 - dr : 0;   // mist is slowed to the wind's own pace, not to a stop
+      this.v[k] = this.v[k] * dr + this.wx * w; this.v[k + 2] = this.v[k + 2] * dr + this.wz * w; this.v[k + 1] = this.v[k + 1] * dr - this.grav[i] * dt;
+      this.p[k] += this.v[k] * dt; this.p[k + 1] += this.v[k + 1] * dt; this.p[k + 2] += this.v[k + 2] * dt;
+      if (kd === WK.foam || kd > WK.bubble) { if (kd === WK.foam) foam++; if (i % 3 === f3) this.p[k + 1] = surf(this.p[k], this.p[k + 2]) + (kd === WK.slick ? 0.04 : 0.07); }
+      else if (this.p[k + 1] < this.floor[i]) { this.life[i] = 0; continue; }
+      hi = i + 1;
+      const o = j * 4; j++;
+      A[o] = this.p[k]; A[o + 1] = this.p[k + 1]; A[o + 2] = this.p[k + 2]; A[o + 3] = this.size[i];
+      B[o] = this.v[k]; B[o + 1] = this.v[k + 1]; B[o + 2] = this.v[k + 2]; B[o + 3] = u;
+      C[o] = kd; C[o + 1] = this.seed[i]; C[o + 2] = this.alpha[i]; C[o + 3] = this.turn[i];
+    }
+    this.hi = hi; this.live = j; this.foam = foam; this.geo.instanceCount = j; this.mesh.visible = j > 0;
+    if (j) { this.aA.needsUpdate = this.aB.needsUpdate = this.aC.needsUpdate = true; for (const a of [this.aA, this.aB, this.aC]) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, j * 4); } }
+  }
+  shift(dx, dz) { for (let i = 0; i < this.hi * 3; i += 3) { this.p[i] -= dx; this.p[i + 2] -= dz; } const A = this.aA.array; for (let k = 0; k < this.live; k++) { A[k * 4] -= dx; A[k * 4 + 2] -= dz; } if (this.live) this.aA.needsUpdate = true; }
+  clear() { this.life.fill(0); this.hi = this.live = this.foam = 0; this.geo.instanceCount = 0; this.mesh.visible = false; }
+  dispose() { this.scene.remove(this.mesh); this.geo.dispose(); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shape of an animal as the water sees it: seven stations along the body with how far it reaches up, down and out there, its
+// tallest back fin, its tail's half span, and how it breathes.
+export const STATIONS = [0.03, 0.14, 0.3, 0.46, 0.64, 0.82, 0.97];
+const NS = STATIONS.length;
+const BLOW = {   // height (m) and width of a blow, how far forward it leans, how many puffs, seconds it lasts
+  humpback: { h: 3.0, w: 1.0, lean: 0, n: 22, T: 0.9 }, bluewhale: { h: 8.5, w: 0.7, lean: 0, n: 34, T: 1.3 }, spermwhale: { h: 3.4, w: 0.8, lean: 0.85, side: 0.35, n: 22, T: 0.9 },
+  graywhale: { h: 3.0, w: 1.05, lean: 0, n: 20, T: 0.8 }, orca: { h: 2.0, w: 0.7, lean: 0, n: 14, T: 0.5 },
+};
+const shapes = new WeakMap();
+export function shapeOf(sp) {
+  let G = shapes.get(sp); if (G) return G;
+  const F = bodyFrame(sp), L = sp.length, T = sp.tail && sp.tail.kind !== 'none' ? sp.tail : null, cet = sp.family === 'cetacean';
+  G = { L, id: sp.id, cet, seal: sp.family === 'seal', z: [], up: [], down: [], w: [], fin: null, tail: T ? (T.span ?? 0.2) * L * 0.5 : 0, flat: cet,   // flat: the tail lies level (a fluke)
+    print: cet && L > 5 && L * 0.16, blow: cet && !/manatee|dugong/.test(sp.id) ? BLOW[sp.id] ?? { h: clamp(L * 0.35, 0.5, 3), w: 0.6, lean: 0, n: 6, T: 0.22 } : null, hole: L * (0.42 - (sp.id === 'spermwhale' ? 0.02 : 0.13)) };
+  for (const s of STATIONS) { const q = F.sec(Math.min(1, s / F.bodyEnd)); G.z.push(F.zOf(s)); G.up.push(q.cy + q.dt); G.down.push(q.db - q.cy); G.w.push(q.w); }
+  for (const f of sp.fins || []) if (f.t === 'dorsal' && f.h * L > 0.03 * L && !(G.fin && G.fin.h > f.h * L)) { const q = F.sec(Math.min(1, f.at / F.bodyEnd)); G.fin = { z: F.zOf(f.at + (f.root ?? 0.05) * 0.7), h: f.h * L, top: q.cy + q.dt + f.h * L * 0.92, root: (f.root ?? 0.06) * L }; }
+  shapes.set(sp, G); return G;
+}
+/** How much of the sea's height an animal takes on: all of it at the surface and in the air, none well below (y: its height in its script, L its length). */
+export const liftShare = (y, L) => 1 - sstep(0.3 * L + 1.2, 0.5 * L + 5, -y);
+
+/** The one that createEncounters made (null before that, and in tests without one): sealife.js, sharks.js and pelagic.js use it. */
+export let SEA = null;
+
+export const REACH = 240;   // metres from the eye within which animals move the water
+
+export function createAnimalWater({ scene, ocean, camera, ground = null, n = 1800 }) {
+  const spray = ocean && ocean.sprayFx && ocean.sprayFx.drops ? ocean.sprayFx.drops.material.uniforms.uCol.value : LOOKS.col;   // sky.js tints it by the hour
+  const mid = ocean && ocean.uniforms && ocean.uniforms.uMid ? ocean.uniforms.uMid.value : LOOKS.sea;
+  const fx = new WaterFx(scene, n, { col: spray, sea: mid });
+  fx.mesh.name = 'animal-water'; fx.mesh.visible = false; fx.mesh.userData.twOrigin = true;
+  let T = 0, seed = 24036583, quiet = false;
+  const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, rr = (a, b) => a + (b - a) * r();
+  const surf = (x, z) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, T) : 0);
+  const jets = []; for (let i = 0; i < 10; i++) jets.push({ t: 1, T: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 0, fz: 0, B: null, s: 1, acc: 0 });
+
+  const near = (x, z) => { const c = camera.position, d = Math.hypot(x - c.x, z - c.z); return d < REACH ? 1 - 0.65 * sstep(60, REACH, d) : 0; };   // the share of the drops made at a place
+  const foamAt = (x, z, rad, size, life, alpha = 0.8, drift = 0.4) => { const a = r() * TAU, q = rad * Math.sqrt(r()), px = x + Math.sin(a) * q, pz = z + Math.cos(a) * q, d = drift * r(); fx.spawn(WK.foam, px, surf(px, pz) + 0.07, pz, Math.sin(a) * d, 0, Math.cos(a) * d, size * rr(0.7, 1.25), life * rr(0.75, 1.2), alpha, 0, 0.6); };
+  const drop = (x, y, z, vx, vy, vz, size, sea) => fx.spawn(WK.drop, x, y, z, vx, vy, vz, size * rr(0.6, 1.25), rr(0.6, 1.5), rr(0.4, 0.75), 9.8, 0.3, sea - 0.1);
+  const crown = (m, x, y, z, rad, up, out, size, vx = 0, vz = 0) => { for (let k = 0; k < m; k++) { const a = r() * TAU, o = out * rr(0.3, 1), q = rad * rr(0.6, 1.1); drop(x + Math.sin(a) * q, y + 0.05, z + Math.cos(a) * q, Math.sin(a) * o + vx, up * rr(0.4, 1.1), Math.cos(a) * o + vz, size, y); } };
+  const mist = (m, x, y, z, rad, up, size, life, alpha = 0.3) => { for (let k = 0; k < m; k++) { const a = r() * TAU, q = rad * r(); fx.spawn(WK.mist, x + Math.sin(a) * q, y + rr(0, 0.4) * size, z + Math.cos(a) * q, Math.sin(a) * rr(0, 0.6), up * rr(0.5, 1.1), Math.cos(a) * rr(0, 0.6), size * rr(0.7, 1.3), life * rr(0.7, 1.2), alpha, 0.25, 1.3); } };
+  const bubbles = (m, x, y, z, rad, size = 0.05, up = 0.9) => { for (let k = 0; k < m; k++) fx.spawn(WK.bubble, x + rr(-rad, rad), y + rr(-rad, rad) * 0.6, z + rr(-rad, rad), rr(-0.15, 0.15), up * rr(0.7, 1.2), rr(-0.15, 0.15), size * rr(0.5, 1.4), clamp(-y / up, 0.4, 3), 0.7, 0, 0.1); };
+  const crest = (x, z, dir, vx, vz, size, life, alpha) => fx.spawn(WK.crest, x, surf(x, z) + 0.07, z, vx, 0, vz, size, life, alpha, 0, 0.35, -1e9, dir);
+
+  /** A breath from the animal b of shape G at its blowhole. s: its scale. (b.vx, b.vz from touch: the column leaves a moving animal.) */
+  function blow(b, G, x, y, z, yaw, pitch, s = 1) {
+    if (quiet || !G.blow) return; const k = near(x, z); if (!(k > 0)) return;
+    const fz = Math.cos(yaw), fxx = Math.sin(yaw), hx = x + fxx * Math.cos(pitch) * G.hole * s, hz = z + fz * Math.cos(pitch) * G.hole * s;
+    let j = jets[0]; for (const q of jets) { if (q.t >= q.T) { j = q; break; } if (q.t > j.t) j = q; }
+    j.t = 0; j.T = G.blow.T * (0.7 + 0.3 * s); j.x = hx; j.z = hz; j.y = Math.max(surf(hx, hz) + 0.05, y + Math.sin(pitch) * G.hole * s); j.vx = b && Number.isFinite(b.vx) ? b.vx : 0; j.vz = b && Number.isFinite(b.vz) ? b.vz : 0; j.fx = fxx; j.fz = fz; j.B = G.blow; j.s = s; j.acc = 0; j.k = k;
+  }
+  function stepJets(dt) {
+    for (const j of jets) {
+      if (j.t >= j.T) continue;
+      const u = j.t / j.T, B = j.B, s = Math.sqrt(j.s), H = B.h * s, D = 2.7, v0 = H * D * (1 - 0.55 * u) * 1.12; j.t += dt; j.x += j.vx * dt; j.z += j.vz * dt;
+      const ln = B.lean, sd = B.side || 0, dx = (j.fx * ln + j.fz * sd), dz = (j.fz * ln - j.fx * sd);
+      j.acc += B.n / j.T * dt * (1.5 - u); let m = Math.min(6, Math.floor(j.acc)); j.acc -= m;
+      for (; m > 0; m--) {   // puffs shot up in a tight column that slow, swell and hang; each with some fine drops about it
+        const a = r() * TAU, o = H * 0.12 * B.w * r(), v = v0 * rr(0.45, 1.08);
+        fx.spawn(WK.mist, j.x, j.y + 0.1, j.z, j.vx + dx * v * 0.8 + Math.sin(a) * o * D, v, j.vz + dz * v * 0.8 + Math.cos(a) * o * D, H * 0.21 * B.w * rr(0.7, 1.25), rr(1.5, 2.9) * (0.6 + 0.4 * s), 0.44, 0.35, D);
+        for (let q = 0; q < 3 * j.k; q++) { const c = r() * TAU, e = H * 0.35 * r() * B.w; drop(j.x, j.y + 0.1, j.z, j.vx + dx * v * 0.6 + Math.sin(c) * e, v0 * rr(0.35, 0.72), j.vz + dz * v * 0.6 + Math.cos(c) * e, 0.018 + 0.008 * H, j.y - 0.4); }
+      }
+    }
+  }
+
+  /** One animal's body and the sea, this frame (see the header). The pose is the drawn one: nose +z, pitch > 0 lifts the nose. */
+  function touch(b, G, x, y, z, yaw, pitch, roll, s, dt) {
+    const L = G.L * s, c = camera.position;
+    if (quiet || !(dt > 0) || y < -0.62 * L - 1.5 || y > L + 12 || Math.abs(x - c.x) > REACH || Math.abs(z - c.z) > REACH) { b.on = false; return; }
+    const k = near(x, z); if (!(k > 0)) { b.on = false; return; }
+    if (!b.out) { b.out = new Uint8Array(NS); b.wet = new Float32Array(NS); b.top = new Float32Array(NS); b.acc = new Float32Array(6); b.vx = b.vz = b.vy = 0; b.slick = 0; }
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), fxx = sy * cp, fzz = cy * cp, lx = cy, lz = -sy;   // f: the nose, l: its left
+    const cr = Math.abs(Math.cos(roll)), sr = Math.abs(Math.sin(roll)), belly = Math.cos(roll) < 0;
+    const zn = G.z[0] * s, zt = G.z[NS - 1] * s, seaN = surf(x + fxx * zn, z + fzz * zn), seaT = L > 3 ? surf(x + fxx * zt, z + fzz * zt) : seaN;
+    const first = !b.on || Math.hypot(x - b.x, z - b.z) > 6 + 30 * dt;   // new here (or it was moved): no wake from nowhere
+    if (first) { b.on = true; b.vx = b.vz = b.vy = 0; b.slick = 1; } else { const q = Math.min(1, dt * 6); b.vx += ((x - b.x) / dt - b.vx) * q; b.vz += ((z - b.z) / dt - b.vz) * q; }
+    b.x = x; b.y = y; b.z = z;
+    const U = Math.min(12, Math.hypot(b.vx, b.vz)), big = Math.min(1.6, Math.sqrt(L / 13)), ds = 0.02 + 0.045 * big, A = b.acc;   // ds: a drop's size
+    let front = -1, back = -1, prevUnder = true, spill = 0;
+    for (let i = 0; i < NS; i++) {
+      const zi = G.z[i] * s, up = (belly ? G.down[i] : G.up[i]) * s, dn = (belly ? G.up[i] : G.down[i]) * s, w = G.w[i] * s, half = cr * up + sr * w, low = cr * dn + sr * w, wide = Math.max(0.03, cr * w + sr * (up + dn) * 0.5);
+      const sea = seaN + (seaT - seaN) * (i / (NS - 1)), my = y + sp * zi, top = my + cp * half - sea, bot = my - cp * low - sea, px = x + fxx * zi, pz = z + fzz * zi;
+      const vs = first ? 0 : (top - b.top[i]) / dt, was = b.out[i]; b.top[i] = top;
+      const now = top <= 0.02 ? 0 : bot > 0 ? 2 : 1;   // under, awash, clear
+      if (!now) { b.wet[i] = 1; } else b.wet[i] *= Math.exp(-dt / (0.7 + 0.8 * big));
+      if (!first && now !== was) {
+        if (now > was && vs > 0.9) {   // coming up through it: a crown of drops, a little foam
+          const v = Math.min(vs, 9), m = Math.round(k * wide * v * (now === 2 ? 5 : 3.2)) + 1; crown(Math.min(m, 40), px, sea, pz, wide, v * 0.62, v * 0.3 + 0.3, ds, b.vx * 0.5, b.vz * 0.5); if (wide > 0.1) foamAt(px, pz, wide, 0.25 + wide * 0.8, 1.6 + 2.2 * big, 0.7);
+        } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k, ds, big);   // coming down on it
+        b.out[i] = now;
+      } else if (first) b.out[i] = now;
+      if (now) {
+        if (front < 0) front = i; back = i;
+        // the water it carried up runs off: down its flanks, and off a level fluke as a curtain
+        const fl = i === NS - 1 && G.flat && top > 0.1, wt = b.wet[i];
+        if (wt > 0.04 && top > 0.06) {
+          let m = k * wt * dt * (fl ? 150 * G.tail * s * 0.45 : 46 * Math.sqrt(wide) * Math.min(1, top * 1.5)); m = Math.floor(m) + (r() < m % 1 ? 1 : 0);
+          for (; m > 0; m--) {
+            if (fl) { const e = rr(-1, 1) * G.tail * s; drop(px + lx * e - fxx * rr(0, 0.05) * L, my + rr(-0.05, 0.05), pz + lz * e - fzz * rr(0, 0.05) * L, b.vx * 0.5, rr(-0.8, 0.1), b.vz * 0.5, ds, sea); }
+            else { const sd = r() < 0.5 ? -1 : 1, e = rr(-0.5, 0.5) * L / NS, h = Math.max(0.03, Math.min(top * 0.6, top - half * 0.75)); drop(px + fxx * e + lx * sd * wide * 0.95, sea + h * rr(0.5, 1.1), pz + fzz * e + lz * sd * wide * 0.95, b.vx * 0.6 + lx * sd * rr(0, 0.5), rr(-0.7, 0.2), b.vz * 0.6 + lz * sd * rr(0, 0.5), ds * 0.9, sea); }
+          }
+        }
+        // white water where the skin meets the sea, more the faster it goes
+        if (now === 1) { let m = k * dt * (0.25 + Math.min(U, 5) * 0.42) * (0.7 + big); m = r() < m ? 1 : 0; if (m) { const sd = r() < 0.5 ? -1 : 1, ex = lx * sd, ez = lz * sd; const qx = px + ex * wide, qz = pz + ez * wide; fx.spawn(WK.foam, qx, sea + 0.07, qz, ex * 0.25 + b.vx * 0.08, 0, ez * 0.25 + b.vz * 0.08, (0.14 + 0.42 * wide) * rr(0.7, 1.3), rr(1.6, 2.8) * (0.6 + 0.6 * big), 0.62, 0, 0.5); } }
+        prevUnder = false;
+      }
+    }
+    // the first of it to part the water, and a back fin on its own, push a small V
+    const h = Math.atan2(b.vx, b.vz);
+    if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.3 + 0.75 * big, 0.55 * k); } }
+    else if (G.fin && U > 0.35 && front < 0) {
+      const F = G.fin, fy = y + sp * F.z * s + cp * Math.cos(roll) * F.top * s, qx = x + fxx * F.z * s, qz = z + fzz * F.z * s, sea = seaN + (seaT - seaN) * 0.4;
+      const o = fy - sea; if (o > 0.02 && o < 3) {
+        A[1] += dt * (2 + 1.6 * U); if (A[1] > 1) { A[1] = 0; vee(qx, qz, h, U, 0.03 + 0.02 * L, 0.2 + 0.32 * big, 0.6 * k); }
+        A[2] += dt * (1 + 1.5 * U) * k; if (A[2] > 1) { A[2] = 0; fx.spawn(WK.foam, qx - fxx * F.root * s, sea + 0.07, qz - fzz * F.root * s, 0, 0, 0, 0.1 + 0.16 * big, rr(1.2, 2.2), 0.5, 0, 0.5); if (U > 1.4) drop(qx, sea + 0.05, qz, b.vx * 0.5 + rr(-0.3, 0.3), rr(0.5, 1.1), b.vz * 0.5 + rr(-0.3, 0.3), 0.022, sea); }
+      }
+    }
+    // a whale's footprint: each beat of the fluke close under the sea turns up a round smooth patch, and one more as it goes under
+    if (G.print) {
+      const ty = y + sp * G.z[5] * s; b.slick -= dt * (0.35 + 0.3 * Math.min(U, 3));
+      if (b.slick <= 0 && ty < -0.02 * L + seaT && ty > seaT - 0.22 * L && U > 0.3) { b.slick = 1; fx.spawn(WK.slick, x + fxx * G.z[5] * s, seaT + 0.04, z + fzz * G.z[5] * s, 0, 0, 0, G.print * s * rr(0.85, 1.2), rr(9, 13), 0.9 * Math.min(1, 1 + (ty - seaT) / (0.25 * L)) + 0.1, 0, 1); }
+    }
+    if (c.y < 0 && y < 0.5 && U > 1.5 && back >= 0 && r() < dt * 14 * k) bubbles(1 + (U > 4 ? 2 : 0), x + fxx * zt * rr(-0.6, 0.6), Math.min(-0.25, y - 0.1), z + fzz * zt * rr(-0.6, 0.6), 0.12 + 0.1 * big, 0.02 + 0.03 * big);
+    b.spill = spill;   // how hard it came down this frame (m2/s2 of body, about): for its sound
+  }
+  /** Both arms of a V from (x, z) for something going the way h at U m/s. */
+  function vee(x, z, h, U, w, size, alpha) {
+    const a = 0.42, out = Math.min(U, 5) * 0.3 + 0.12;
+    for (let sd = -1; sd <= 1; sd += 2) { const ox = Math.cos(h) * sd, oz = -Math.sin(h) * sd, d = h + Math.PI - sd * a; crest(x + ox * w + Math.sin(d) * size * 0.8, z + oz * w + Math.cos(d) * size * 0.8, d, ox * out, oz * out, size, 1.1 + size * 0.9, alpha); }
+  }
+  /** A length of body coming down on the water at v m/s: sheets thrown out to both sides, foam that stays, haze over a big one. */
+  function splashAt(x, sea, z, lx, lz, wide, len, v, k, ds, big) {
+    v = Math.min(v, 14); const m = Math.min(90, Math.round(k * (2 + wide * v * v * 1.5)));
+    for (let q = 0; q < m; q++) { const sd = r() < 0.5 ? -1 : 1, e = rr(-0.5, 0.5) * len, o = v * rr(0.12, 0.55), fx1 = lz * -1, fz1 = lx; drop(x + lx * sd * wide * rr(0.7, 1.15) + fx1 * e, sea + 0.05, z + lz * sd * wide * rr(0.7, 1.15) + fz1 * e, lx * sd * o + rr(-0.4, 0.4), v * rr(0.25, 0.85), lz * sd * o + rr(-0.4, 0.4), ds * rr(0.8, 1.5), sea); }
+    const f = Math.round(1 + wide * v * 0.28); for (let q = 0; q < Math.min(f, 7); q++) foamAt(x, z, wide * 1.6 + 0.1, 0.25 + wide * 0.75, (1.6 + 3.4 * big), 0.85, 0.3 + v * 0.12);
+    if (wide * v > 5) mist(3, x, sea + 0.2, z, wide * 1.4, v * 0.35, 0.5 + wide * 0.7, 1.5, 0.3);
+    if (camera.position.y < 0) bubbles(Math.min(10, 2 + Math.round(wide * v * 2)), x, sea - 0.3 - wide * 0.4, z, wide + 0.1, 0.03 + 0.05 * big);
+    return wide * v * v;
+  }
+
+  const api = {
+    fx, touch, blow, foamAt: (...a) => { if (!quiet && near(a[0], a[1])) foamAt(...a); }, crown: (...a) => { if (!quiet && near(a[1], a[3])) crown(...a); }, mist: (...a) => { if (!quiet && near(a[1], a[3])) mist(...a); }, bubbles: (...a) => { if (!quiet && near(a[1], a[3])) bubbles(...a); }, vee: (...a) => { if (!quiet && near(a[0], a[1])) vee(...a); },
+    /** Something of half breadth w (m) falling flat on the water at v m/s, or slipping in (a seal off a rock). */
+    splash(x, z, w, v) { const k = quiet ? 0 : near(x, z); if (k > 0) { const a = r() * TAU, big = Math.min(1.6, Math.sqrt(w)); splashAt(x, surf(x, z), z, Math.cos(a), -Math.sin(a), w, w * 2, v, k, 0.025 + 0.03 * big, big); splashAt(x, surf(x, z), z, -Math.sin(a), -Math.cos(a), w, w * 2, v, k * 0.6, 0.025 + 0.03 * big, big); } },
+    lift: (x, z, y, L) => { let k = liftShare(y, L); if (k > 0 && ground) k *= clamp(-ground(x, z) / 1.5, 0, 1); return k > 0 ? surf(x, z) * k : 0; },   // (none on the rocks and the beach)
+    surf, get quiet() { return quiet; }, set quiet(v) { quiet = !!v; },
+    update(dt, t) {
+      T = t; const W = ocean && ocean.wind; if (W && Number.isFinite(W.dir) && Number.isFinite(W.speed)) { fx.wx = Math.sin(W.dir) * W.speed * 0.3; fx.wz = Math.cos(W.dir) * W.speed * 0.3; }
+      if (dt > 0) { stepJets(dt); fx.update(Math.min(dt, 0.1), surf); }
+    },
+    setTime(t) { T = t; },
+    shift(dx, dz) { fx.shift(dx, dz); for (const j of jets) { j.x -= dx; j.z -= dz; } },
+    stats: () => ({ live: fx.live, foam: fx.foam, cap: fx.n }), clear() { fx.clear(); for (const j of jets) j.t = j.T; },
+    dispose() { fx.dispose(); if (SEA === api) SEA = null; },
+  };
+  return (SEA = api);
+}

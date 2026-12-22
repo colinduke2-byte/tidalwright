@@ -39,6 +39,7 @@ import * as SEALIFE from './sealife.js';
 import { addHunter } from './lifefloor.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
 import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
+import { SEA, shapeOf } from './animalwater.js';   // the fin's wake
 import { sharedDay } from './net.js';   // Phase 12 (3.3): a co-op guest runs the patrols on the host's day
 import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 const SITES = SEALIFE.SITES;
@@ -543,6 +544,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       let m = null;
       if (sp && SEALIFE.buildSpeciesMesh) { try { m = buildDataMesh(K, sp); K.name = sp.name ?? K.name; } catch (e) { console.warn(`Shark model for ${K.sid} failed (${e.message}); using the built-in one.`); } }
       meshes[K.id] = m ?? buildSharkMesh(K); root.add(meshes[K.id]);
+      meshes[K.id].userData.shape = m && sp ? shapeOf(sp) : null;   // (animalwater.js: the fin's wake)
     }
     return meshes[K.id];
   }
@@ -978,6 +980,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       followPose(s.draw ?? (s.draw = {}), dt, s.yaw, s.pitch, s.roll + s.flinch * 0.5 * s.dir, POSE[s.K.L > 5 ? 'bigshark' : 'shark']);
       _e.set(-s.draw.dPitch, s.draw.dYaw, s.draw.dRoll);
       _m.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e), _s.setScalar(data ? s.scale * s.K.L / mesh.userData.len : s.scale));
+      if (SEA && mesh.userData.shape) SEA.touch(s.wet ?? (s.wet = {}), mesh.userData.shape, s.x, s.y, s.z, s.draw.dYaw, s.draw.dPitch, s.draw.dRoll, _s.x, dt);   // its fin cuts the water it is in
       mesh.setMatrixAt(k, _m); s.dmesh = mesh; s.dslot = k;   // (avoid.js moves the drawn animal: jabs and thrown spears meet it where it is drawn)
       if (data) {
         const A = mesh.geometry.attributes.aSwim.array, B = mesh.geometry.attributes.aShk.array;

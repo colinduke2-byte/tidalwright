@@ -25,6 +25,8 @@ import { warmWater, onRegionChange } from './region.js';   // Phase 14: warm-wat
 import { speciesById, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
 import { libGeo, mats as shoreMats } from './shore.js';
 import { turnRef, bendAttr } from './swimbend.js';   // bodies curve into turns
+import { beatHz, tailDriven } from './swimpose.js';
+import { SEA, shapeOf } from './animalwater.js';   // what the big ones do to the sea
 import { SURFACE, span, glideY, glidePitch, leapY, leapPitch, shallowKind, eagleDepth, breathY } from './surfacelife-rules.js';
 import { createRipples } from './ripples.js';
 import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places local; the cells hashed by global place)
@@ -291,7 +293,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
       const full = mesh; mesh = new THREE.InstancedMesh(geo, full.material, cap); full.geometry.dispose();
     }
     mesh.name = 'pelagic-' + key;
-    pools[key] = new Pool(root, mesh, (sp.show ?? 1) * scale, vis); pools[key].ref = turnRef(sp.length);
+    pools[key] = new Pool(root, mesh, (sp.show ?? 1) * scale, vis); pools[key].ref = turnRef(sp.length); pools[key].L = sp.length; pools[key].tail = tailDriven(sp); pools[key].arch = mesh.geometry.getAttribute('aArch');
+    if (sp.length > 0.6 && !lo && key !== 'grouper' && key !== 'jack') pools[key].shape = shapeOf(sp);   // what of it reaches the surface moves the water (animalwater.js)
   }
   speciesPool('bait', 'sardine', 300, 320);
   speciesPool('turtle', 'turtle', 20, 420);   // 16 in open water and at the gardens, up to 4 more grazing the shallows
@@ -317,7 +320,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
 
   // agents and groups, preallocated
   const A = []; for (let i = 0; i < MAX_AGENTS; i++) A.push({ on: false, pool: null, i: -1, beh: 0, g: null, r: 0, w: 0, a: 0, ph: 0, s: 1, ox: 0, oy: 0, oz: 0, bob: 0, f: 1,
-    x: 0, y: 0, z: 0, yaw: 0, pitch: 0, st: 0, t: 0, k: 0, sx: 0, sy: 0, sz: 0, vx: 0, vz: 0, vis: false, pt: 0, lt: 0, w2: 0, taxi: false });
+    x: 0, y: 0, z: 0, yaw: 0, pitch: 0, st: 0, t: 0, k: 0, sx: 0, sy: 0, sz: 0, vx: 0, vz: 0, vis: false, pt: 0, lt: 0, w2: 0, taxi: false, wet: {} });
   const freeA = []; for (let i = MAX_AGENTS - 1; i >= 0; i--) freeA.push(A[i]);
   const live = [];   // active agents (array reused, order not kept)
   const GR = []; for (let i = 0; i < MAX_GROUPS; i++) GR.push({ on: false, kind: '', key: 0, spot: null, x: 0, z: 0, ox: 0, oz: 0, gy: 0, bx: 0, by: -2.5, bz: 0, ph: 0, n: 0, ag: new Array(GROUP_CAP).fill(null), stamp: 0, far: LM_NEAR, cx: 0, cz: 0, hd: 0, strikeT: 0, inshore: false, ringT: 0 });
@@ -342,7 +345,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     const pool = pools[poolKey]; if (!pool || (g && g.n >= GROUP_CAP)) return null;
     const a = freeA.pop(); if (!a) return null;
     const i = pool.alloc(); if (i < 0) { freeA.push(a); return null; }
-    a.on = true; a.pool = pool; a.i = i; a.beh = beh; a.g = g; a.st = 0; a.t = 0; a.k = 0; a.vis = false; a.s = pool.scale; a.f = 1; a.bob = 0; a.pitch = 0; a.vx = 0; a.vz = 0;
+    a.on = true; a.wet.on = false; a.pool = pool; a.i = i; a.beh = beh; a.g = g; a.st = 0; a.t = 0; a.k = 0; a.vis = false; a.s = pool.scale; a.f = 1; a.bob = 0; a.pitch = 0; a.vx = 0; a.vz = 0;
     a.ph = rnd() * TAU; a.a = rnd() * TAU; a.ox = 0; a.oz = 0; a.py = NaN; a.bk = 0; a.pt = 0; a.lt = 0; a.w2 = 0; a.taxi = false;
     if (pool.sw) { pool.sw[i * 2] = rnd() * TAU; pool.sw[i * 2 + 1] = 1; }
     if (g) g.ag[g.n++] = a;
@@ -531,9 +534,10 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     }
     if (d2 > a.pool.vis2) { if (a.vis) { writeHidden(a.pool.arr, a.i * 16); a.vis = false; } return; }
     a.vis = true; a.pool.shown++;
+    if (SEA && a.pool.shape && d2 < 57600) SEA.touch(a.wet, a.pool.shape, x, y, z, yaw, -pitch, roll, sx, dtNow);
     writeTRS(a.pool.arr, a.i * 16, x, y, z, yaw, pitch, roll, sx, sy ?? sx, sz ?? sx);
   }
-  function swim(a, dt, k) { const sw = a.pool.sw; if (sw) { sw[a.i * 2] += dt * TAU * a.f * k; sw[a.i * 2 + 1] = 1; } }
+  function swim(a, dt, k, amp = 1) { const sw = a.pool.sw; if (sw) { sw[a.i * 2] += dt * TAU * a.f * k; sw[a.i * 2 + 1] = amp; } }
 
   let dtNow = 0;
   function update(dt, t, focus, mode = 'helm') {
@@ -616,7 +620,9 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           const x = cx + Math.sin(a.a) * rr, z = cz + Math.cos(a.a) * rr, y = a.oy + Math.sin(t * 0.3 + a.ph) * a.bob;
           const vy = Math.cos(t * 0.3 + a.ph) * a.bob * 0.3;
           place(a, x, y, z, a.a + (a.w > 0 ? Math.PI / 2 : -Math.PI / 2), -Math.atan(vy / Math.max(0.3, Math.abs(a.w * rr))), (a.w > 0 ? -0.12 : 0.12), a.s);
-          swim(a, dt, 1); break;
+          // the big ones' tails beat with their speed (swimpose.js), a manta's wings with a pause between a few strokes
+          if (a.pool.tail) a.f = beatHz(a.pool.L * a.s, Math.abs(a.w * rr));
+          const gl = a.pool.tail ? 1 : 0.55 + 0.45 * sstep(-0.5, 0.3, Math.sin(t * 0.31 + a.ph * 3)); swim(a, dt, gl, a.pool.tail ? 1 : gl); break;
         }
         case BAIT: {
           a.a += a.w * dt;
@@ -661,7 +667,9 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           a.yaw += turn * dt;
           // speed, climb and pitch all ease (a.sp, a.vy, a.pitch), so the turtle noses up to breathe and tips back down
           // smoothly instead of flicking its pitch when it reaches the surface or leaves it
-          const spT = a.st === 2 ? 0.25 : 0.7; a.sp = (a.sp ?? spT) + (spT - (a.sp ?? spT)) * (1 - Math.exp(-dt * 0.8)); const sp = a.sp;
+          // a few long rows of the front flippers, then a glide with them held out, slowing a little
+          const row = a.st === 2 ? 0.3 : 0.25 + 0.75 * sstep(-0.35, 0.25, Math.sin(t * 0.42 + a.ph * 2.3) + 0.3 * Math.sin(t * 0.17 + a.ph)); a.row = (a.row ?? row) + (row - (a.row ?? row)) * (1 - Math.exp(-dt * 2.5));
+          const spT = a.st === 2 ? 0.25 : 0.5 + 0.28 * a.row; a.sp = (a.sp ?? spT) + (spT - (a.sp ?? spT)) * (1 - Math.exp(-dt * 0.8)); const sp = a.sp;
           a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
           a.t -= dt;
           // breathing (Phase 9 G): the shell just awash and the head out of the water, nose up, a ring as it breaks the
@@ -682,7 +690,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           // nose up while it breathes; the pitch goes through two lags so it never jerks as the turtle arrives or leaves
           const pT = a.st === 2 ? -TU.pitch : clamp(-Math.atan(a.vy / 0.7) * 0.8, -0.5, 0.5);
           a.pt += (pT - a.pt) * (1 - Math.exp(-dt * 1.5)); a.pitch += (a.pt - a.pitch) * (1 - Math.exp(-dt * 2));
-          place(a, a.x, a.y, a.z, a.yaw, a.pitch, Math.sin(t * 0.4 + a.ph) * 0.08, a.s); swim(a, dt, a.st === 2 ? 0.4 : 1); break;
+          place(a, a.x, a.y, a.z, a.yaw, a.pitch, Math.sin(t * 0.4 + a.ph) * 0.08, a.s); swim(a, dt, 0.25 + 0.95 * a.row, 0.3 + 0.8 * a.row); break;
         }
         case JELLY: {
           const x = g.x + a.ox + Math.sin(t * 0.021 + a.ph) * 5, z = g.z + a.oz + Math.cos(t * 0.017 + a.ph) * 5;

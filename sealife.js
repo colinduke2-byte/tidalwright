@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { isHome, zones as regionZones, inShape, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
-import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
-import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
+import { bendAttr, bendParams } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
+import { POSE, poseGroup, beatHz, tailDriven } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
+import { SEA, shapeOf } from './animalwater.js';   // the sea round the big ones: their wakes, splashes and breath
 import SPECIES_DATA, { FAR_CORAL, NORTH, speciesSet } from './species/index.js';
 import CRITTER_DATA from './critters-species.js';   // (Phase 13: life.critters may name critters.js's own animals)
 const CRITTER_IDS = new Set(CRITTER_DATA.map((e) => e.id));
@@ -211,6 +212,12 @@ class Population {
     this.gone = new Float32Array(n);   // seconds until a caught animal reappears (0 = present)
     this.arcT = new Float32Array(n).fill(-1); this.arcNext = new Float32Array(n); this.arcBase = new Float32Array(n);
     this.halfH = Math.max(...sp.body.depth) * sp.length * 0.5;
+    if (B.kind === 'pod') {   // how one comes up for air: a dolphin in a second and a half, a whale in six, only its back out (a species' beh.arc says otherwise)
+      const L = sp.length * (sp.show ?? 1), k = Math.max(1, Math.sqrt(L / 2.6)), A = B.arc;
+      this.arcP = { T: A?.T ?? 1.6 * k * (L > 4 ? 1.25 : 1), top: A?.top ?? (L > 4 ? 0.06 * L - this.halfH : 0.12), base: A?.base ?? (L > 4 ? -0.32 * L : -2.4), every: A?.every ?? [2 * k, 7 * k] };
+    }
+    this.wet = B.kind === 'pod' || sp.length > 1.2 ? { G: shapeOf(sp), b: Array.from({ length: n }, () => ({})), up: new Float32Array(n), air: new Uint8Array(n) } : null;   // moves the water at the surface (animalwater.js)
+    this.tail = tailDriven(sp); this.archW = this.tail && sp.swim.mode === 'vertical' ? bendParams(sp)[3] : 0; this.dtw = 0;
     this.halfW = Math.max(...sp.body.width) * sp.length * 0.5;
     this.yawMax = clamp(4.5 / Math.sqrt(sp.length * (sp.show ?? 1)), 0.6, 7);   // rad/s: big animals turn slowly
     this.pitchMax = POSE[poseGroup(sp)]?.pitch ?? 99;   // rad/s: the drawn pitch (render only; pitch does not steer)
@@ -530,7 +537,7 @@ class Population {
     const kFlee = Math.exp(-FLEE_DECAY * dt), vmin = cruise * (B.kind === 'reef' ? 0.25 : 0.45);
     const R2 = (B.radius ?? 1) ** 2, rs2 = (B.sep ?? 1) ** 2, sk = (B.sepK ?? 1) * (B.sep ?? 1) * cruise * 0.3;
     const climb = (vmax * 0.7 + 0.5) * dt + 0.02, kAg = lerpK(B.agility, dt);
-    this.k12 = lerpK(12, dt); this.k3 = lerpK(3, dt); this.kP = lerpK(pod ? 6 : 3, dt);   // per-frame smoothing factors for orient()
+    this.dtw = dt; this.k12 = lerpK(12, dt); this.k3 = lerpK(3, dt); this.kP = lerpK(pod ? 6 : 3, dt);   // per-frame smoothing factors for orient()
     let present = 0;
     const slip = this.slip;
     for (const g of this.groups) {
@@ -761,18 +768,19 @@ class Population {
   // Dolphins: cruise at a shallow depth, then arc up so the back and fin break the surface, then dive.
   // The arc is base + h * sin^2(pi u): it leaves and rejoins the cruise depth with zero vertical speed.
   porpoise(i, dt, y, bottom, hold = false) {   // hold: touching another big body, so no new arc starts (it would rise or dive through it)
-    const A = this.B.arc, T = A?.T ?? 1.6, peak = A?.top ?? 0.25, ev = A?.every ?? [2, 7];
-    const top = -0.6 - this.halfH, base = Math.min(Math.max(A?.base ?? -2.4, bottom), top);
+    const A = this.arcP, T = A.T, peak = A.top, ev = A.every;
+    const top = -0.6 - this.halfH, base = Math.min(Math.max(A.base, bottom), top);
     if (this.arcT[i] >= 0) {
       this.arcT[i] += dt;
       const u = this.arcT[i] / T;
       if (u >= 1) { this.arcT[i] = -1; this.arcNext[i] = ev[0] + this.r() * (ev[1] - ev[0]); return this.arcBase[i]; }
+      if (u > 0.4 && this.wet && this.wet.air[i] === 0) this.wet.air[i] = 1;   // its blowhole is clear: it breathes out (write)
       const sn = Math.sin(Math.PI * u);
       return this.arcBase[i] + (peak - this.arcBase[i]) * sn * sn;
     }
     this.arcNext[i] -= dt;
     const yy = y + clamp((base - y) * lerpK(1.5, dt), -this.vr * dt, this.vr * dt);
-    if (this.arcNext[i] < 0 && !hold && Math.abs(yy - base) < 0.4) { this.arcT[i] = 0; this.arcBase[i] = yy; }
+    if (this.arcNext[i] < 0 && !hold && Math.abs(yy - base) < 0.4) { this.arcT[i] = 0; this.arcBase[i] = yy; if (this.wet) this.wet.air[i] = 0; }
     return yy;
   }
 
@@ -792,12 +800,12 @@ class Population {
     const pt = clamp(Math.atan2(vy, Math.max(hs, 0.05)), pod ? -1 : -0.5, pod ? 1 : 0.5), pmax = Math.min(pod ? 2.5 : 1.2, this.pitchMax) * dt;
     const dp = clamp((pt - this.pitch[i]) * this.kP, -pmax, pmax);
     this.pitch[i] += dp;
-    if (dt > 1e-4) this.arch[i] += (clamp(dp / dt * 0.8, -1, 1) - this.arch[i]) * this.k3;   // render only: the body arches with its pitch rate
+    if (dt > 1e-4) this.arch[i] += ((this.archW ? clamp(0.7 * dp / dt / Math.max(Math.sqrt(s * s + vy * vy), 0.5) * this.sp.length * this.scale[i] / (2 * this.archW), -3.2, 3.2) : clamp(dp / dt * 0.8, -1, 1)) - this.arch[i]) * this.k3;   // render only: the body arches with its pitch rate
     const rt = clamp(-rate * (this.sp.family === 'ray' ? 0.9 : 0.35), -0.6, 0.6);
     this.roll[i] += (rt - this.roll[i]) * this.k3;
-    const rel = s / cruise, W = this.sp.swim, u = this.arcT[i] / (this.B.arc?.T ?? 1.6);
+    const rel = s / cruise, W = this.sp.swim, u = this.arcT[i] / (this.arcP ? this.arcP.T : 1.6);
     const glide = pod && u > 0.35 && u < 0.9 ? 0.35 : 1;
-    this.phase[i] += dt * 6.2832 * W.freq * clamp(0.55 + 0.45 * rel, 0.4, 2);
+    this.phase[i] += dt * 6.2832 * (this.tail ? beatHz(this.sp.length * this.scale[i], pod ? Math.sqrt(s * s + vy * vy) : s) * (0.35 + 0.65 * glide) : W.freq * clamp(0.55 + 0.45 * rel, 0.4, 2));   // big swimmers: the beat follows from speed over length (swimpose.js)
     this.amp[i] += (clamp(0.75 + 0.3 * (rel - 1) + Math.abs(rate) * 0.5, 0.5, 1.5) * glide - this.amp[i]) * this.k3;
     this.bend[i] += (clamp(rate / (this.yawMax * 0.65), -1, 1) - this.bend[i]) * this.k3;   // the body curves into the turn
   }
@@ -882,6 +890,19 @@ class Population {
     return drawnOff(this.mesh, i, out);
   }
 
+  /** Render side: animal i near the surface rides the real sea (the simulation's is flat; in the air it keeps the height it left at),
+   *  and its body, fin and breath move the water. Returns the height to draw it at. */
+  onSea(i, here, x, y, z) {
+    const Q = this.wet, dt = this.dtw, b = Q.b[i]; if (!SEA || !here) { b.on = false; return y; }
+    const L = this.sp.length * this.scale[i]; if (y < -0.62 * L - 5) { b.on = false; Q.up[i] = 0; return y; }
+    if (y < 0.2) { const w = SEA.lift(x, z, y, L); Q.up[i] += (w - Q.up[i]) * Math.min(1, dt * (L > 6 ? 1.6 : 5)); }
+    y += Q.up[i];
+    if (this.gy[i] === this.gy[i]) y = Math.max(y, Math.min(this.gy[i] + this.halfH * this.scale[i], this.p[i * 3 + 1]));   // a trough never sets it on the bottom
+    SEA.touch(b, Q.G, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], this.scale[i], dt);
+    if (Q.air[i] === 1) { Q.air[i] = 2; SEA.blow(b, Q.G, x, y, z, this.yaw[i], this.pitch[i], this.scale[i]); }
+    return y;
+  }
+
   write() {
     if (!this.mesh) return;
     const sw = this.swimAttr.array, bd = this.bendAttr.array, arr = this.mesh.instanceMatrix.array;
@@ -889,7 +910,8 @@ class Population {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
       const k = i * 3, here = !(this.gone[i] > 0);
-      const x = this.p[k], y = this.p[k + 1], z = this.p[k + 2];
+      const x = this.p[k], z = this.p[k + 2]; let y = this.p[k + 1];
+      if (this.wet) y = this.onSea(i, here, x, y, z);
       writePose(arr, i * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], here ? this.scale[i] : 0);
       sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i]; if (this.archAttr) this.archAttr.array[i] = this.arch[i];
       if (here) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
