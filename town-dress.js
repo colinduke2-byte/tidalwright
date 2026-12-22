@@ -82,7 +82,10 @@ const boardTone = (col) => (h, u, v) => mix(mul(col, 0.8 + 0.4 * h), PAL.weed, 0
 /** Hang a wall face (its own frame, W wide) with slates or boards from height v0 up to v1, round its openings; a drip board at the foot. */
 function clad(P, W, v0, v1, ops, o, seed) {
   const slate = o.kind === 'slate', n = Math.max(1, Math.round((v1 - v0) / (slate ? 0.3 : 0.24))), dy = (v1 - v0) / n, tone = slate ? slateTone : boardTone(o.col);
-  for (let r = 0; r < n; r++) { const va = v0 + dy * r, vb = va + dy; course(P, free(ops, -W / 2, W / 2, va, vb), va - 0.015, vb, slate ? 0.75 : 2.6, 0.048, seed, r, tone); }
+  for (let r = 0; r < n; r++) {
+    const va = v0 + dy * r, vb = va + dy, lay = (spans, a, b) => course(P, spans, a, b, slate ? 0.75 : 2.6, 0.048, seed, r, tone); lay(free(ops, -W / 2, W / 2, va, vb), va - 0.015, vb);
+    for (const q of ops) { if (q.v0 > va + 0.02 && q.v0 < vb) lay([[q.u0, q.u1]], va - 0.015, q.v0); if (q.v1 > va && q.v1 < vb - 0.02) lay([[q.u0, q.u1]], q.v1, vb); }   // cut slates under a sill and over a head
+  }
   for (const [a, b] of free(ops, -W / 2 - 0.05, W / 2 + 0.05, v0 - 0.06, v0)) P.box((a + b) / 2, v0 - 0.03, 0.035, b - a, 0.06, 0.09, slate ? LEAD : mul(PAL.trim, 0.85), { skip: '-z' });
 }
 /** Boards over a gable's triangle (base W wide at height y, rh high). */
@@ -110,11 +113,11 @@ function surround(P, q, seed, fine) {
   if (fine) P.box(cu, q.v1 + 0.1, 0.04, 0.2, 0.24, 0.09, PAL.stoneL, { skip: '-z-y' });
 }
 /** Corner stones, long and short by turns, on all four corners up to height top. */
-function quoins(P, w, d, top, seed) {
+function quoins(P, w, d, top, seed, out = 0.035) {   // out: how proud of the wall
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 12; i++) {
     const y = 0.7 + i * 0.44; if (y > top - 0.2) break;
     const lg = i % 2 === 0, lx = lg ? 0.52 : 0.3, lz = lg ? 0.3 : 0.52, c = mul(PAL.stoneL, 0.82 + 0.24 * hash(i, sx * 2 + sz, seed));
-    P.box(sx * (w / 2 + 0.035 - lx / 2), y, sz * (d / 2 + 0.035 - lz / 2), lx, 0.4, lz, c, { skip: sx > 0 ? '-x-y' : '+x-y' });
+    P.box(sx * (w / 2 + out - lx / 2), y, sz * (d / 2 + out - lz / 2), lx, 0.4, lz, c, { skip: sx > 0 ? '-x-y' : '+x-y' });
   }
 }
 /** Ivy or a climbing rose over a wall face: a stem and leafy clumps thinning upward, off the openings. s: which half of the wall it grows from. */
@@ -301,7 +304,7 @@ export function dressHouse(K, f, sp, box, obstacles) {
   }
   if (s.dormers && !z) for (const lx of s.dormers) dormerBack(P, rf, lx, Kit.wallPaint(s.wall, f.y, seed, {}));
   if (o.logs) { P.push(o.logs * w, 0, -d / 2, Math.PI); logStack(P, seed); P.pop(); }
-  if (o.quoins) quoins(P, w, d, o.quoins === true ? wallH : o.quoins, seed);
+  if (o.quoins) quoins(P, w, d, o.quoins === true ? wallH : o.quoins, seed, o.clad && o.quoins === true ? 0.066 : 0.035);
   if (o.gutter !== false) rainwater(P, f, s, rf, wallH, { butt: !!o.butt, left: !!o.stair });
   P.push(0, 0, 0, z ? Math.PI / 2 : 0);
   if (o.lead) leadRidge(P, s, rf);
