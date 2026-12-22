@@ -7,6 +7,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearRock } from './rock-look.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
+import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings that stand on the beach: no palm inside them
 import { HAZE, seaGone } from './horizon.js';
 import { keyFar, stepFade, thinFar } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
@@ -367,6 +368,7 @@ function buildProps(spots) {
   const free = (x, z, pad = 2.2) => ok(x, z) && KEY.pathDist(x, z) > pad && KEY.zoneAt(x, z, groundAt(x, z)) !== 'clearing';
   const trees = []; let tries = 0;
   const palmAt = (x, z, h, lean) => {
+    const q = offShorePlots(x, z, 1.2); if (q) { [x, z] = q; h = groundAt(x, z); }   // (one stood in the aquarium's hall)
     const gx = groundAt(x + 1.5, z) - groundAt(x - 1.5, z), gz = groundAt(x, z + 1.5) - groundAt(x, z - 1.5);
     trees.push([x, z]); obs.push({ x, z, r: 0.5 }); addPalm(b, rng, x, h, z, Math.atan2(-gx, -gz) + (rng() - 0.5) * 0.6, lean);
   };
