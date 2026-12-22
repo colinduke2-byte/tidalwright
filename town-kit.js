@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
+import { mass, herb } from './town-leaves.js';   // leaves for the square's tree, the shrubs by the houses and the tubs
 import { noteSmall } from './town-lod.js';   // Gullhaven's near build: which small pieces need not be drawn from afar
 
 const V3 = THREE.Vector3;
@@ -428,7 +429,7 @@ export function plot(K, f, s) {
   const rng = (k) => hash(k, seed, 9);
   for (let k = 0; k < (s.garden === false ? 0 : 5); k++) {   // (working buildings have a yard, not a garden)
     const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6); if (s.bare === side) continue;   // bare: the side a washing line or a lean-to takes up
-    P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
+    if (P.leaves) mass(P, lx, top + 0.33, lz, 0.5, 0.42, 11, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)), { size: [0.3, 0.46], cells: ['bushy', 'glossy'], core: 0.36, sway: 0.01, belly: 0.8 }); else P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
     for (let q = 0; q < 2; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.6, top + 0.5 + rng(q + k) * 0.2, lz + (rng(k * 5 + q) - 0.5) * 0.6, 0.12, 0.12, 0.12, FLOWER[(k + q) % FLOWER.length], { skip: '-y' });
   }
   // retaining wall on each edge, strip by strip; the ground decides the height
@@ -1056,7 +1057,7 @@ export const prop = {
   },
   fishBox(P, seed = 0) { const c = FISHBOX[Math.floor(hash(seed, 7) * FISHBOX.length)]; P.box(0, 0.11, 0, 0.56, 0.22, 0.38, c); P.box(0, 0.23, 0, 0.5, 0.02, 0.32, mulc(c, 0.7)); },
   tub(P, seed = 0) {
-    P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
+    P.lathe(0, 0, 0, [[0.26, 0], [0.34, 0.36], [0.32, 0.4], [0.0, 0.4]], 8, mulc(BARREL, 0.9)); if (P.leaves) herb(P, 0, 0.34, 0, 0.3, 0.26, lin('#4f7a34'), { cells: ['bushy'], n: 5 }); else P.lathe(0, 0.38, 0, [[0.3, 0], [0.0, 0.05]], 8, lin('#3d5a28'));
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + seed; P.box(Math.cos(a) * 0.16, 0.52 + 0.08 * hash(i, seed), Math.sin(a) * 0.16, 0.1, 0.1, 0.1, FLOWER[Math.abs(Math.floor(i + seed)) % FLOWER.length]); }
   },
   bench(P, len = 1.7, seed = 0, back = true) {   // legs and a stretcher: it stands on the ground. back false: a plain form, for a table
@@ -1103,6 +1104,7 @@ prop.treeBed = function (P, seed = 0) {
   const lobes = [[0, 4.1, 0, 1.6], [0.95, 3.6, 0.45, 1.15], [-0.85, 3.75, -0.5, 1.2], [0.2, 3.5, -1.0, 1.05], [-0.3, 3.45, 1.0, 1.05], [0.3, 4.8, 0.2, 1.0]];
   for (const [i, [x, y, z, r]] of lobes.entries()) {
     const c0 = leaf[(i + seed) % leaf.length];
+    if (P.leaves) { mass(P, x, y, z, r * 1.05, r * 0.86, 12, c0, { cells: ['bushy', 'twig'], sway: 0.04 }); continue; }
     P.lathe(x, y - r * 0.85, z, [[0.0, 0], [r * 0.62, r * 0.2], [r, r * 0.75], [r * 0.9, r * 1.2], [r * 0.5, r * 1.55], [0.0, r * 1.7]], 8, (px, py, pz) => mulc(c0, 0.78 + 0.3 * sstep(y - r, y + r, py) + 0.1 * hash(Math.floor(px * 2), Math.floor(pz * 2), seed)));
   }
 };
