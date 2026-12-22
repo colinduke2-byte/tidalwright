@@ -181,6 +181,7 @@ export const MODULES = {
   'gamepad.js': ['global'],
   'ground-detail.js': ['global'],
   'ground-paint.js': ['global'],
+  'ground-tex.js': ['global', 'one small painted texture for ground and rock, made at load'],
   'ground-ways.js': ['global', 'the footpaths of whichever island is nearest, registered as it is built (trails.js); they keep their place in the sea when the origin moves'],
   'gusts.js': ['global'],
   'heel.js': ['global'],
