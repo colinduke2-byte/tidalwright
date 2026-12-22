@@ -4,7 +4,8 @@
 // between them. Basalt sea cliffs on the windward side, where the seabird colony nests on the cliff top (anchors.colony); a sand bay
 // with a fringing reef flat in the lee, black boulder coves, wave-cut benches with tide pools. The freshwater spring is a still pool
 // on a level terrace in the valley (anchors.spring); its stream comes out of a cleft in the head wall and runs to the sand bay, and a
-// path climbs from that bay past the spring to the summit, with a branch to the bird cliff.
+// path climbs from that bay past the spring to the summit, with a branch to the bird cliff. places() dresses where it goes: basalt columns as a
+// gate at the landing, a wall behind the spring with its falls, a crown on the summit and seats at the bird cliff.
 //
 // The islands/ contract: shape(I), build(I, ctx) (a generator), buildFar(I, ctx). Global kits only (shore.js, islands/common.js,
 // ground-paint.js): no home-bound module.
@@ -393,7 +394,7 @@ function* places(K, shp, { rng, offWay }) {
   };
   // a low worn stone, sides and a flat top (a six-sided column laid wide)
   const flag = (x, z, r, h, c) => b.add(COLUMN, S.mat(x, H(x, z) - 0.12, z, 0, rng() * TAU, 0, r, h + 0.12, r * (0.7 + rng() * 0.25)), c, { jitter: 0.06 });
-  const T = shp.summit, way = shp.paths[0], from = way[Math.max(0, way.length - 5)];
+  const near = (x, z) => Math.hypot(x - shp.spring.x, z - shp.spring.z) < 6, T = shp.summit, way = shp.paths[0], from = way[Math.max(0, way.length - 5)];
   // ---- the summit: the crown stands behind the end of the path, higher to windward, worn flags where people stand to look out
   { const a = Math.atan2(T.x - from[0], T.z - from[1]), T0 = H(T.x, T.z) - 0.4, at = (t, d) => [T.x + Math.sin(a + t) * d, T.z + Math.cos(a + t) * d], keep = (x, z) => Math.hypot(x - T.x, z - T.z) > 2.6;
     cluster(...at(0.3, 6.4), 5.2, 0.66, 3.4, moss, keep, T0); cluster(...at(1.45, 5.2), 2.7, 0.52, 1.5, moss, keep, T0); cluster(...at(-1.0, 5.4), 2.3, 0.5, 1.1, moss, keep, T0);
@@ -422,6 +423,8 @@ function* places(K, shp, { rng, offWay }) {
     cluster(x - dz * 4.4, z + dx * 4.4, 1.9, 0.48, 2.3, null); cluster(x + dz * 4.2 + dx * 1.2, z - dx * 4.2 + dz * 1.2, 1.5, 0.48, 1.5, null);
     for (let i = 0; i < k * 2; i++) { const p = way[Math.min(k, i >> 1)], o = (i & 1 ? 0.75 : -0.7) + (rng() - 0.5) * 0.3; if (H(p[0], p[1]) > -0.2) flag(p[0] - dz * o, p[1] + dx * o, 0.5 + rng() * 0.18, 0.05, S.C('#6b655d')); }
     for (const [o, u, r0, len] of [[8.2, -1.6, 0.2, 4.6], [-9, -1.2, 0.15, 3.4], [10.4, -0.6, 0.11, 2.4]]) { const cx = x - dz * o + dx * u, cz = z + dx * o + dz * u, P = [-1, -0.2, 0.5, 1].map((t, i) => { const px = cx - dz * t * len / 2 + dx * (i === 1 ? 0.18 : 0), pz = cz + dx * t * len / 2 + dz * (i === 1 ? 0.18 : 0); return new THREE.Vector3(px, H(px, pz) + r0 * 0.6 + (i === 3 ? 0.18 : 0), pz); }); b.add(S.tubeGeo(P, [r0, r0 * 1.05, r0 * 0.8, r0 * 0.4], 5), null, S.C('#a89a86'), { jitter: 0.12 }); for (const p of P) obstacles.push({ x: p.x, z: p.z, r: r0 + 0.1 }); } }
+  // ferns in twos and threes along the way up to the spring and past it
+  for (let i = 9, n = 0; i < 74 && n < 24; i += 3 + ((rng() * 4) | 0)) { const [x, z] = way[i], q = way[i + 1], l = Math.hypot(q[0] - x, q[1] - z) || 1, sd = rng() < 0.5 ? -1 : 1; for (let k = 0, m = 2 + (rng() < 0.4); k < m; k++) { const o = sd * (2.3 + rng() * 1.3), u = (k - 0.5) * 1.3, px = x - (q[1] - z) / l * o + (q[0] - x) / l * u, pz = z + (q[0] - x) / l * o + (q[1] - z) / l * u; if (H(px, pz) > 4 && S.slopeAt(H, px, pz) < 0.9 && offWay(px, pz, 0.3) && !near(px, pz) && !taken(px, pz, 0.3)) { sc.addOn(H, 'fern', px, pz, { ry: rng() * TAU, s: 0.75 + rng() * 0.6 }); n++; } } }
   yield 'landing';
   // ---- the bird cliff: the path ends among low column tops at the edge, white where the birds sit
   { const P = shp.paths[1], e = P[P.length - 1], q = P[P.length - 4], l = Math.hypot(e[0] - q[0], e[1] - q[1]), dx = (e[0] - q[0]) / l, dz = (e[1] - q[1]) / l;
