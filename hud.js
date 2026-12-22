@@ -69,7 +69,7 @@ export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath',
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
 // What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
 // may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
-const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.tw-mid', '.inv-bar', '.twg-gear', '.twg-fps', '.twmap-open', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
+const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.tw-mid', '.inv-bar', '.twmap-open', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
 const NEWS = ['.tw-col', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `
@@ -150,8 +150,9 @@ body.tw-underway > .tw-tide { opacity: 0; }
 }
 /* a panel is open: the display steps back, so nothing shows through or beside it */
 body.tw-panel > :is(${LIVE.join(', ')}) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; transition: opacity .15s, visibility 0s .15s; }
+body.tw-panel :is(.twg-gear, .twg-fps) { opacity: 0 !important; visibility: hidden !important; }
 body.tw-stopped > .tw-col, body.tw-menu > :is(${NEWS.join(', ')}) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
-body.tw-menu.tw-fpsview > .twg-fps { opacity: 1 !important; visibility: visible !important; }
+body.tw-panel.tw-fpsview .twg-fps { opacity: 1 !important; visibility: visible !important; }
 body.tw-nohud > .tw-touch2 button:not(.tw-eye) { visibility: hidden; }
 body.tw-nohud > .tw-touch2 .tw-eye { opacity: 0.45; }
 /* ---- the bottom-right group in the column's style: tool bar, then gear and frame rate, then lure chip, then the fishing panel */
@@ -256,8 +257,8 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
     }
   }
   function screens() {   // which kind of panel is open, if any: the display steps back under it (CSS above)
-    const B = document.body.classList, ui = uiOpen(), m = globalThis.__tw?.menu, full = !!(m && m.isOpen) || (!m && state.paused);
-    B.toggle('tw-panel', ui || full); B.toggle('tw-stopped', state.paused && (ui || full)); B.toggle('tw-menu', full); B.toggle('tw-fpsview', full && !!m && m.view === 'settings');
+    const B = document.body.classList, ui = uiOpen(), m = globalThis.__tw?.menu, full = m ? !!m.isOpen : !!state.paused;
+    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused); B.toggle('tw-menu', full); B.toggle('tw-fpsview', full && !!m && m.view === 'settings');
   }
   function apply() {
     screens();
