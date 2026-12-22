@@ -294,7 +294,7 @@ function* farOnly(I) {
   // the cliff faces as the near version draws them (same contour, bands and ledges), at a quarter of the columns and a third of the rows,
   // so the white cliffs do not change look when the island swaps to its far version, and the coarse far ground does not show its teeth
   const { lines: cl } = yield* S.traceLines(H, I, 560, 6, undefined, 0.6);
-  const cf = yield* cliffFaces(cl, H, { minTop: 4, steep: 0.6, ds: 12, rows: 3, jag: 0.5, ledge: 0, minRun: 2, gap: 1, taper: 1, seed: 5,
+  const cf = yield* cliffFaces(cl, H, { minTop: 4, steep: 0.6, ds: 12, rows: 3, cap: 0.13, jag: 0.5, ledge: 0, minRun: 2, gap: 1, taper: 1, seed: 5,
     skip: (x, z) => shp.geo(x, z).bay > 0.8 || atMouth(shp, x, z) || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   const extra = [m, ...gullFar(I, S, shp)]; if (cf) { cf.castShadow = false; cf.name = 'far-cliffs'; extra.push(cf); }
   // Phase 14 (islandsC, I-11): as many far trees as the near island grows (about 80 wind-bent trees and 20 gumbo-limbo and sea grape
