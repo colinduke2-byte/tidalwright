@@ -7,7 +7,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { HAZE, seaGone } from './horizon.js';
-import { keyFar } from './farmarks.js';   // Phase 14 (I-06): the Key's palms from afar
+import { keyFar, stepFade, thinFar } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -830,9 +830,10 @@ class Islands {
         try { E.far = E.mod.buildFar(E.I, this.ctx(E.I, E.field)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
-      if (farObj) farObj.visible = !showNear && de < Infinity;
+      const k = farObj ? stepFade(E.fade || 0, showNear, E.state === 'loaded' ? de : 0, dt) : 0;   // 0 far .. 1 near (farmarks.js: the far trees go one by one)
+      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; }
       if (E.state === 'loaded') {
-        if (E.res.group) E.res.group.visible = showNear || !(farObj || E.res.far);
+        if (E.res.group) E.res.group.visible = showNear || k > 0 || !(farObj || E.res.far);
         if (E.res.far) E.res.far.visible = !showNear && !farObj;
         if (E.res.update) E.res.update(dt, t, f);
       }
@@ -906,7 +907,7 @@ class Islands {
         if (far.parent) far.parent.remove(far);
         this.queue.push(this.shore && this.shore.disposeTree ? () => this.shore.disposeTree(far) : treeSteps(far), `island ${E.I.id} (far)`);
       }
-      E.far = null;
+      E.far = null; E.fade = 0;
     }
     this.list = this.list.filter((q) => q.region !== id);
     for (let i = records.length - 1; i >= 0; i--) if (records[i].region === id) records.splice(i, 1);
