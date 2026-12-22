@@ -548,7 +548,7 @@ function opBasket(B, x, y, z, r, h, st, seed) {
 /** A crate: a box with a lip of darker battens. y its foot. */
 function opCrate(B, x, y, z, w, h, d, ry, st, seed) {
   B.box(x, y + h / 2, z, w, h, d, ry, jit(st.woodL, 0.12, seed, w * 7 + h));
-  B.box(x, y + h - 0.05, z, w + 0.05, 0.1, d + 0.05, ry, jit(st.wood, 0.1, seed, h * 9));
+  B.box(x, y + h - 0.035, z, w + 0.05, 0.1, d + 0.05, ry, jit(st.wood, 0.1, seed, h * 9));
 }
 /** A lantern hanging from (x, y, z) (the ring it hangs by): a peaked iron cap, a pane each side, a base. Its panes are st.glass, so
  *  buildOutpostLights finds and lights them. About 0.42 m high at s = 1. */
