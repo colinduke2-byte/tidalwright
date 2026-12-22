@@ -15,7 +15,7 @@
 // deep enough for her; at the anchorage already, it takes her out TOW.out from the head to open water and casts off, her
 // anchor up and her sails ready. It tows her in a straight line at TOW.speed and turns her gently; if the line crosses water
 // shallower than her draught it says so and does not go. She is held by boat.puppet while it tows (as a co-op guest's boat
-// is), so her helm and sails are idle. O again casts it off where she is (no refund). Solo games only for now; a loaded game
+// is), so her helm and sails are idle. O again casts it off where she is (no refund). In co-op the host calls it, not a guest; a loaded game
 // starts with no tow.
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
@@ -62,7 +62,7 @@ function buildTug() {
 
 export function createTow({ scene, state, boat, player, world, yard, docking = null, net = null, ocean = null }) {
   const ride = createRide('smack', 6.5, 2.2);
-  const solo = () => !net || (net.mode !== 'host' && net.mode !== 'guest');
+  const solo = () => !net || net.mode !== 'guest';   // solo, and the host: she is the host's ship, and guests follow her place as ever
   const tierNow = () => (yard && yard.shown ? yard.shown.tier | 0 : 0);
   const aboardShip = () => !(yard && yard.tender) && takesTow(tierNow());
   const draught = () => (TIERS[tierNow()] && TIERS[tierNow()].draught) || 5;
