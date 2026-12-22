@@ -3,7 +3,8 @@
 // shore just inside the mouth): a stone quay out to water a boat can lie in, a street along the shore, twelve houses of dark tarred
 // timber and red ochre boards under turf and slate, the hall with its fire, the smokehouse, the boat shed and its slip, three fish
 // racks of drying cod, a net yard, a tar pot and a lookout cairn toward the mouth. Fourteen people (people.js) live there, each with
-// a day of their own, barks and talk. Original to Tidewright: no real town is copied.
+// a day of their own, barks and talk. Original to Tidewright: no real town is copied. The street's walls, drain and lanterns, the green
+// before the hall, the tall drying frame, the beach boats, the hay and the house fronts are in town-parts.js, on the same plan.
 //
 // Built only from global kits (shore.js, character.js, folk-acts.js, bark-rules.js, lod.js, boatkit.js, islands/common.js) and the
 // package's own plan: nothing home-bound (tests/region/north-town.mjs checks).
@@ -38,7 +39,7 @@ import { fjordPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
 import { createLights, LIGHT } from './lights.js';
-import { COL, loc, P2, post, path, hungFish, cords, planStreet, dressStreet } from './town-parts.js';
+import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet } from './town-parts.js';
 
 export const TUNE = {
   walk: 1.2,        // m/s, a townsperson's walking pace (an old person: 0.8 of it)
@@ -92,7 +93,7 @@ const STALL = { posts: [[-1.75, 0.35], [1.75, 0.35], [-1.75, -2.0], [1.75, -2.0]
 /** A house's wall height: its kind's, and in the back row a cellar of dressed stone under it (lift, m: the door leads into that), so the row stands over the one in front. */
 const wallOf = (h) => KIND[h.kind].wallH + (h.lift || 0);
 const riseOf = (h) => (h.kind === 'gable' ? 2.6 : h.kind === 'long' ? 2.3 : h.roof === 'turf' ? 1.95 : 2.3);
-const FOOT = { step: 5, lift: 0.05 };   // how a thin footpath is laid (town-parts.js path)
+const FOOT = { step: 5, lift: 0.045 };   // how a thin footpath is laid (town-parts.js path)
 const rect = (x0, z0, x1, z1, y) => ({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y });
 /**
  * An oriented rectangle as axis-aligned walk strips (world.js walk lists hold only those): strips `step` m wide in x, each the part of
@@ -275,26 +276,30 @@ function makePlan(I) {
   }
   // the worn paths: the street, a spur to every door, the quay to the yard and the hall, and out to the shed, the racks, the nets, the tar pot, the lookout
   plan.paths = [];
-  { const P = []; for (let ds = -100; ds <= 120; ds += 5) P.push(pathAt(ds)); plan.paths.push({ pts: P, w: 3.0, look: { mid: COL.gravel, lift: 0.07 } }); }
-  for (const h of plan.houses) plan.paths.push({ pts: [pathAt(h.ds + h.doorU * 0.3), h.door], w: 1.2 });
-  for (const S of plan.sheds) { const P = loc(S.x, S.z, S.ry); plan.paths.push({ pts: [P2(P(0, S.dp / 2 + 0.4)), P2(P(0, S.dp / 2 + 4))], w: 0.9 }); }
-  plan.paths.push({ pts: [pt(0, 15), pt(-1, 24), pt(LAYOUT.yard.ds, LAYOUT.yard.c), plan.hall.door], w: 2.2 });
-  plan.paths.push({ pts: [pathAt(-27), pt(-27, 18), pt(-30, 9)], w: 1.6 });
-  plan.paths.push({ pts: [pathAt(LAYOUT.smokehouse.ds), plan.smokehouse.door], w: 1.2 });
-  plan.paths.push({ pts: [pathAt(62), pt(62, 25), pt(55, 25)], w: 1.4 });
-  plan.paths.push({ pts: [pathAt(88), pt(88, 20)], w: 1.2 });
-  plan.paths.push({ pts: [pathAt(-50), pt(-50, 19)], w: 1.0 });
-  plan.paths.push({ pts: [pathAt(-78), pt(-78, 22), pt(-78, 15)], w: 1.0 });
-  plan.paths.push({ pts: [pathAt(-64), pt(-64, 11)], w: 1.4 }, { pts: [pathAt(114), pt(114, 11)], w: 1.4 });
+  { const P = []; for (let ds = -100; ds <= 120; ds += 5) P.push(pathAt(ds)); plan.paths.push({ pts: P, w: 3.0, look: { mid: COL.gravel, lift: 0.095, step: 5.5 } }); }
+  // (each spur starts at the street's edge, not its middle, and what crosses lies a little higher or lower, so no two lie in one plane)
+  const up = (ds) => pt(ds, TUNE.street + 1.2), down = (ds) => pt(ds, TUNE.street - 1.2), spur = (...pts) => plan.paths.push({ pts: pts.slice(0, -1), w: pts.at(-1) });
+  for (const h of plan.houses) spur(up(h.ds + h.doorU * 0.3), h.door, 1.2);
+  for (const S of plan.sheds) { const P = loc(S.x, S.z, S.ry); spur(P2(P(0, S.dp / 2 + 0.4)), P2(P(0, S.dp / 2 + 4)), 0.9); }
+  spur(pt(-1, 23.6), down(-3.4), 2.4); spur(up(-5), pt(-5.6, 33.2), 2.4);                       // the quay to the green ...
+  { const HP = loc(plan.hall.x, plan.hall.z, plan.hall.ry); spur(P2(HP(-0.6, 9.9)), plan.hall.door, 2.2); }   // ... and the green to the hall's door
+  spur(down(-27), pt(-27, 18), pt(-30, 9), 1.6);
+  spur(down(LAYOUT.smokehouse.ds), plan.smokehouse.door, 1.2);
+  spur(down(62), pt(62, 25), pt(55, 25), 1.4);
+  spur(down(88), pt(88, 20), 1.2);
+  spur(down(-50), pt(-50, 19), 1.0);
+  spur(down(-78), pt(-78, 22), pt(-78, 15), 1.0);
+  spur(down(-64), pt(-64, 11), 1.4); spur(down(114), pt(114, 11), 1.4);
   // the way round behind the front houses, past the back row's doors and the gardens; the waterfront, from the shed by the smokehouse to
   // the nets; and thin footpaths on from both ends of the street to the ends of the shelf
   const trail = (list, w, look) => plan.paths.push({ pts: list.map(([ds, c]) => pt(ds, c)), w, look });
-  trail([[-66, 62], [-46, 61], [-24, 62.5], [10, 62.5], [30, 63], [50, 62], [70, 61.5], [90, 58], [97, 44], [100, 30]], 1.1, FOOT);
+  trail([[-66, 62], [-46, 61], [-24, 62.5], [10, 62.5], [30, 63], [50, 62], [70, 61.5], [90, 58], [97, 44], [100, 31.2]], 1.1, FOOT);
   trail([[-46, 64.5], [-56, 80], [-66, 83.5]], 0.8, FOOT); trail([[30, 63], [22, 79], [10, 84.5]], 0.8, FOOT); trail([[84, 60], [80, 76], [70, 83.5]], 0.8, FOOT);
-  trail([[-24, 9], [-14, 13.5], [-5, 15.5]], 1.1, FOOT); trail([[8, 14.5], [22, 11.5], [36, 7.5], [53, 7], [70, 8.5], [84, 11], [96, 20], [100, 30]], 1.1, FOOT);
+  trail([[22, 79], [23, 95], [21, 105]], 0.8, FOOT);   // up to the sheepfold and the hay
+  trail([[-24, 9], [-14, 13.5], [-5, 15.5]], 1.1, FOOT); trail([[8, 14.5], [22, 11.5], [36, 7.5], [53, 7], [70, 8.5], [84, 11], [96, 20], [100, 28.8]], 1.1, FOOT);
   trail([[-100, 30], [-130, 25], [-165, 30], [-205, 24], [-245, 27]], 0.9, FOOT); trail([[120, 30], [150, 34], [185, 27], [225, 31], [255, 26]], 0.9, FOOT);
   plan.yardR = 7;
-  planStreet(plan, LAYOUT);
+  planStreet(plan);
   plan.centre = pt(LAYOUT.yard.ds, LAYOUT.yard.c);
   plan.facing = faceAt(0);
   for (const p of Object.values(plan.places)) p.route = routeBetween(plan, 'yard', p.id);   // from the yard (the tests walk these)
@@ -383,7 +388,7 @@ export function houseWindows(h) {
 export function chimneyOf(h) {
   const wallH = wallOf(h), rise = riseOf(h);
   const [u, v] = h.kind === 'gable' ? [0, -h.dp / 2 + 1.4] : h.kind === 'long' ? [1.6, -0.3] : h.kind === 'two' ? [-h.w / 2 + 1.2, -0.3] : [h.w / 2 - 1.3, -0.4];
-  return { u, v, top: wallH + rise * 1.15 };
+  return { u, v, top: wallH + rise * 1.12 + 0.5 };
 }
 function house(b, h, H) {
   const P = loc(h.x, h.z, h.ry), [wc, wd] = PAINT[h.paint], floor = floorOf(h, H), wallH = wallOf(h), rise = riseOf(h), W = h.w / 2, D = h.dp / 2;
@@ -408,7 +413,7 @@ function house(b, h, H) {
   windows(b, P, h.ry, houseWindows(h), floor);
   if (h.kind === 'gable') pitched(b, h.x, floor + wallH, h.z, h.ry + Math.PI / 2, h.dp, h.w, rise, h.roof, wc, { eave: 0.4 });
   else pitched(b, h.x, floor + wallH, h.z, h.ry, h.w, h.dp, rise, h.roof, wc, { eave: h.kind === 'long' ? 0.6 : 0.45 });
-  { const c = chimneyOf(h), [x, z] = P(c.u, c.v); box(b, x, floor + wallH + rise * 0.7, z, 0.7, rise * 0.9, 0.7, COL.stoneD, h.ry, 0, 0, { jitter: 0.1 }); box(b, x, floor + c.top - 0.02, z, 0.82, 0.08, 0.82, COL.stone, h.ry); }
+  { const c = chimneyOf(h), [x, z] = P(c.u, c.v); { const y0 = floor + wallH + rise * 0.4, y1 = floor + c.top; box(b, x, (y0 + y1) / 2, z, 0.76, y1 - y0, 0.76, COL.stone, h.ry, 0, 0, { jitter: 0.16 }); } box(b, x, floor + c.top - 0.02, z, 0.94, 0.12, 0.94, COL.stoneL, h.ry); }
   if (h.kind === 'long') {   // a porch of boards over the door
     const [x, z] = P(h.doorU, D + 0.55); box(b, x, floor + 2.0, z, 1.7, 0.08, 1.1, COL.board, h.ry, -0.25);
     for (const s of [-1, 1]) { const [px, pz] = P(h.doorU + s * 0.75, D + 1.0); post(b, px, H(px, pz) - 0.1, pz, floor + 1.95, 0.06, COL.woodD); }
@@ -457,7 +462,7 @@ function flags(b, cx, cz, ry, hu, hv, H, rng) {
   const P = loc(cx, cz, ry), pos = [], cols = [];
   for (let u = -hu; u < hu - 0.1; u += 1.3) for (let v = -hv; v < hv - 0.1; v += 1.1) {
     const o = (Math.round(v / 1.1) % 2) * 0.35, c = (rng() < 0.5 ? COL.stone : COL.stoneL).clone().multiplyScalar(0.8 + rng() * 0.22);
-    const q = [[u + o, v], [u + o + 1.22, v], [u + o + 1.22, v + 1.02], [u + o, v + 1.02]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.07, z]; });
+    const q = [[u + o, v], [u + o + 1.22, v], [u + o + 1.22, v + 1.02], [u + o, v + 1.02]].map(([a, d]) => { const [x, z] = P(a, d); return [x, H(x, z) + 0.12, z]; });
     const up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0;   // the normal's y of 0 1 2
     for (const i of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos.push(...q[i]); cols.push(c); }
   }
@@ -474,15 +479,19 @@ const TRAP = (() => {   // a closed trapezoid prism: x -0.5..0.5, y 0..1, z -0.5
 })();
 function hallRoof(b, L, P, y) {
   const w = L.w, d = L.dp / 2, K = HALL, nw = w - 1.4;
-  b.add(TRAP, M4(L.x, y, L.z, 0, L.ry, 0, w, K.aisle + 0.02, L.dp), COL.tar);   // the lower gable ends, and the ceiling over the benches
+  // open to the ridge inside: the lower gable ends, the shelf of roof past the raised middle's ends, and a lining of boards under every slope
+  for (const u of [-1, 1]) { const [x, z] = P(u * (w / 2 - 0.1), 0), [sx, sz] = P(u * (w / 2 - 0.38), 0); b.add(TRAP, M4(x, y, z, 0, L.ry, 0, 0.2, K.aisle + 0.02, L.dp), COL.tar); box(b, sx, y + K.aisle + 0.05, sz, 0.8, 0.1, K.in * 2 + 0.2, COL.shingleD, L.ry); }
+  { const Q = new Quads(), at = (u, v, h) => { const [x, z] = P(u, v); return [x, y + h - 0.03, z]; };
+    for (const s of [-1, 1]) for (const [hw, v0, h0, v1, h1] of [[w / 2, d, 0, K.in, K.aisle], [nw / 2, K.in, K.nave, 0, K.ridge]]) Q.quad(at(-hw, s * v0, h0), at(hw, s * v0, h0), at(hw, s * v1, h1), at(-hw, s * v1, h1), [0, -1, 0], COL.woodD, COL.woodD, COL.board, COL.board);
+    Q.flush(b); }
   { const run = d - K.in, eave = 0.6, ang = Math.atan2(K.aisle, run), len = Math.hypot(run + eave, K.aisle * (run + eave) / run), v = (d + eave + K.in) / 2, cy = y + K.aisle * (1 - (run + eave) / (2 * run)) + 0.17;
     for (const s of [-1, 1]) { const [x, z] = P(0, s * v); box(b, x, cy, z, w + 0.5, 0.34, len + 0.1, COL.turf, L.ry, s * ang, 0, { jitter: 0.14 });
       const [ex, ez] = P(0, s * (d + eave - 0.05)); box(b, ex, y - K.aisle * eave / run + 0.2, ez, w + 0.45, 0.16, 0.16, COL.woodD, L.ry);
       for (const u of [-1, 1]) { const [bx, bz] = P(u * (w / 2 + 0.26), s * v); box(b, bx, cy + 0.12, bz, 0.08, 0.26, len + 0.3, COL.board, L.ry, s * ang); } } }
-  box(b, L.x, y + (K.aisle + K.nave) / 2, L.z, nw, K.nave - K.aisle, K.in * 2, COL.tar, L.ry, 0, 0, { jitter: 0.08 });   // the raised middle
+  for (const s of [-1, 1]) { const [x, z] = P(0, s * (K.in - 0.08)), [ex, ez] = P(s * (nw / 2 - 0.08), 0), m = y + (K.aisle + K.nave) / 2, h = K.nave - K.aisle + 0.06; box(b, x, m, z, nw, h, 0.16, COL.tar, L.ry, 0, 0, { jitter: 0.08 }); box(b, ex, m, ez, 0.16, h, K.in * 2, COL.tar, L.ry); }   // the raised middle's walls
   for (const u of K.high) { const [x, z] = P(u, K.in + 0.04); box(b, x, y + K.high0, z, 0.8, 0.72, 0.1, COL.trim, L.ry); const [gx, gz] = P(u, K.in + 0.07); box(b, gx, y + K.high0, gz, 0.6, 0.52, 0.1, COL.glass, L.ry); }
   { const rise = K.ridge - K.nave, eave = 0.5, ang = Math.atan2(rise, K.in), len = Math.hypot(K.in + eave, rise * (K.in + eave) / K.in), cy = y + K.nave + rise * (1 - (K.in + eave) / (2 * K.in));
-    b.add(PRISM, M4(L.x, y + K.nave, L.z, 0, L.ry, 0, nw, rise, K.in * 2), COL.tar);
+    for (const u of [-1, 1]) { const [x, z] = P(u * (nw / 2 - 0.1), 0); b.add(PRISM, M4(x, y + K.nave, z, 0, L.ry, 0, 0.2, rise, K.in * 2), COL.tar); }
     for (const s of [-1, 1]) {
       const [x, z] = P(0, s * (K.in + eave) / 2); box(b, x, cy + 0.08, z, nw + 0.6, 0.16, len, COL.shingle, L.ry, s * ang, 0, { jitter: 0.1 });
       for (let k = 1; k < 4; k++) { const t = k / 4, [cx, cz] = P(0, s * ((K.in + eave) * t + 0.1)); box(b, cx, y + K.ridge - rise * (K.in + eave) / K.in * t + 0.21, cz, nw + 0.62, 0.05, 0.12, COL.shingleD, L.ry, s * ang); }   // the courses of shingle
@@ -494,7 +503,8 @@ function hallRoof(b, L, P, y) {
   { const [x, z] = [L.x, L.z], y0 = y + K.ridge - 0.7;   // the turret: louvred on all sides, a skirt of shingle, the spire and its iron vane
     box(b, x, (y0 + y + K.louvre + 0.55) / 2, z, 1.5, y + K.louvre + 0.55 - y0, 1.5, COL.tarD, L.ry);
     for (let k = 0; k < 4; k++) box(b, x, y + K.louvre - 0.42 + k * 0.27, z, 1.72, 0.07, 1.72, COL.woodL, L.ry);
-    b.add(PYR, M4(x, y + K.louvre + 0.5, z, 0, L.ry, 0, 2.3, K.spire - K.louvre - 0.5, 2.3), COL.shingle, { jitter: 0.1 });
+    box(b, x, y + K.louvre + 0.5, z, 2.3, 0.1, 2.3, COL.shingleD, L.ry);   // (the spire's underside)
+    b.add(PYR, M4(x, y + K.louvre + 0.55, z, 0, L.ry, 0, 2.3, K.spire - K.louvre - 0.5, 2.3), COL.shingle, { jitter: 0.1 });
     box(b, x, y + K.spire + 0.35, z, 0.05, 1.0, 0.05, COL.iron, L.ry); { const [vx, vz] = P(0.24, 0); box(b, vx, y + K.spire + 0.62, vz, 0.62, 0.24, 0.03, COL.lamp, L.ry); }
   }
   { // the porch: a small gable over the way in, on two carved posts
@@ -555,10 +565,18 @@ function shed(b, D, H) {
   { const [x, z] = P(0, -D.dp / 2); box(b, x, floor + wallH / 2, z, D.w, wallH, 0.25, COL.tar, D.ry, 0, 0, { jitter: 0.08 }); }
   for (const s of [-1, 1]) { const [x, z] = P(s * (D.w / 2 - 0.1), D.dp / 2); post(b, x, floor - 0.3, z, floor + wallH, 0.14, COL.woodD); }
   pitched(b, D.x, floor + wallH, D.z, D.ry + Math.PI / 2, D.dp, D.w, 2.6, 'slate', COL.tar, { eave: 0.4 });
+  for (const s of [-1, 1]) {   // its long sides: battens over the boards, two small windows, a pair of oars on pegs
+    for (const v of [-4.6, -1.5, 1.6, 4.7]) { const [x, z] = P(s * (D.w / 2 + 0.14), v); box(b, x, floor + wallH / 2, z, 0.08, wallH, 0.2, COL.woodD, D.ry); }
+    windows(b, P, D.ry, [-3.1, 3.2].map((v) => [s * (D.w / 2 + 0.12), v, s * Math.PI / 2, 2.0]), floor);
+    for (const k of [0, 1]) { const [x, z] = P(s * (D.w / 2 + 0.24), 0.1); box(b, x, floor + 2.45 + k * 0.22, z, 0.05, 0.08, 4.6, COL.woodL, D.ry, 0.03 - k * 0.05); }
+  }
+  for (const v of [-1, 1]) { const [x, z] = P(0, v * (D.dp / 2 - 0.12)); b.add(PRISM, M4(x, floor + wallH - 0.06, z, 0, D.ry + Math.PI / 2, 0, 0.26, 2.62, D.w), COL.tar); }   // the gables, closed on the inside too
   hull(b, D.x, floor + 0.7, D.z, D.ry, 8.4);
   // the slip: timbers laid across the beach from the shed's mouth down into the water
   const s = D.slip, Q = loc(s.x, s.z, s.ry);
   for (let v = -9; v <= 8; v += 1.1) { const [x, z] = Q(0, v); const g = H(x, z); box(b, x, Math.max(g, -1.2) + 0.06, z, 2.6, 0.14, 0.24, COL.woodD, s.ry, 0, 0, { jitter: 0.1 }); }
+  for (const u of [-0.75, 0.75]) for (const [v0, v1] of [[-9, -0.5], [-0.5, 8]]) {   // the two greased ways the keel's cradle runs on, down over the timbers
+    const [x0, z0] = Q(u, v0), [x1, z1] = Q(u, v1), y0 = Math.max(H(x0, z0), -1.2) + 0.2, y1 = Math.max(H(x1, z1), -1.2) + 0.2, L = Math.hypot(v1 - v0, y1 - y0); box(b, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0.18, 0.16, L, COL.woodL, s.ry, -Math.atan2(y1 - y0, v1 - v0)); }
   { const [x, z] = Q(1.8, 3); box(b, x, H(x, z) + 0.3, z, 0.5, 0.6, 0.5, COL.woodL, s.ry + 0.4); }   // a crate of rivets
 }
 function quay(b, Q, H, rng) {

@@ -1,14 +1,14 @@
 // Tidewright: Ravenhithe's street, green and waterfront (the town's second file; town.js holds the buildings, the plan and the people).
 // What it adds round the houses: dry-stone walls along the street and up the lanes, with a gap wherever anybody walks; the street's
 // drain and its slabs; lanterns down the street; the green before the hall (paved, two stone benches, the well, the mast); the tall
-// drying frame; boats drawn up on the beach; and what stands against each house's front. All of it goes into the island's merged
+// drying frame; boats drawn up on the beach; hay racks and a sheepfold on the open ground behind; and what stands against each house's front. All of it goes into the island's merged
 // props mesh (shore.js Builder): no material and no draw call of its own.
 //
-//   planStreet(plan, D)   adds to town.js's plan (D: its LAYOUT): street { walls, drain, slabs }, lanterns, green, hjell, boats,
+//   planStreet(plan)      adds to town.js's plan: street { walls, drain, slabs }, lanterns, green, hjell, hay, fold, boats,
 //                         clutter, and their boxes and obstacles. Called once the places, the paths and every other wall are in the
 //                         plan, because a wall or a lantern keeps clear of all of them (CLEAR). Pure: no heights, no three.js scene.
 //   dressStreet(b, plan, H, rng, tick)   draws it (a generator: yields through tick).
-//   COL, loc, P2, post, PRISM             shared with town.js
+//   COL, loc, P2, post, path, hungFish, cords, Quads   shared with town.js
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 
@@ -19,7 +19,7 @@ export const COL = {
   slate: C('#47505a'), slateD: C('#3a4249'), board: C('#2a2420'), stone: C('#6c6e6c'), stoneD: C('#555856'), stoneL: C('#858784'),
   wet: C('#3a3d3a'), weed: C('#3d3a25'), iron: C('#2a2c2e'), wood: C('#6a5440'), woodD: C('#4a3a2c'), woodL: C('#8a7258'),
   fish: C('#b8ae98'), fishD: C('#8e8470'), mud: C('#5e5546'), mudEdge: C('#55603a'), birch: C('#cfc6b2'), canvas: C('#d9cfb8'), silver: C('#d6dde2'), lamp: C('#e8c27a'), ember: C('#c4542a'), ash: C('#3a3532'), rope: C('#b8a47a'), net: C('#5a5a4e'), flag: C('#6a6458'),
-  gravel: C('#7b7263'), moss: C('#5c6446'), drain: C('#33362f'), shingle: C('#4a3d33'), shingleD: C('#372d26'), red: C('#a8402e'),
+  gravel: C('#7b7263'), moss: C('#5c6446'), drain: C('#33362f'), shingle: C('#4a3d33'), shingleD: C('#372d26'), red: C('#a8402e'), hay: C('#8f8250'),
 };
 const { box, mat: M4 } = S;
 export const post = (b, x, y0, z, y1, r = 0.1, col = COL.woodD) => b.add(S.unitCyl5, M4(x, y0, z, 0, 0, 0, r, y1 - y0, r), col);
@@ -28,7 +28,7 @@ export const loc = (x, z, ry) => { const fx = Math.sin(ry), fz = Math.cos(ry), r
 export const P2 = (a) => ({ x: a[0], z: a[1] });
 
 /** Quads gathered with their own colours (one per corner), then added to a Builder in one go: each is turned to face the way n points. */
-class Quads {
+export class Quads {
   constructor() { this.pos = []; this.cols = []; }
   quad(a, b, c, d, n, ca, cb = ca, cc = ca, cd = cb) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -59,6 +59,8 @@ export const STREET = {
   green: { ds: -8, c: 38, bench: 6.6, arc: 0.62 },
   mast: { ds: -18, c: 36.2, h: 10.5 }, well: { ds: 3.4, c: 41.5 },
   hjell: { ds: 45, c: 13.5, len: 11, half: 3.7, h: 5.7, frames: 5 },
+  hay: [[-92, 98, 0.12], [-44, 101, -0.1], [-30, 107, 0.08], [44, 101, 0.1], [57, 107, -0.06], [98, 84, 0.1]], hayLen: 9,   // the hay racks on the open ground behind: ds, c, turn
+  fold: { ds: 20, c: 112, r: 4.6, gate: 1.1 },
   boats: [[-14, 3, 0.4, 0], [-20, 4, -0.3, 0], [100, 4, 0.2, 0], [23, 4.6, 1.35, 1], [75, 5, 1.7, 1], [80, 4.6, 1.45, 1]],   // ds, c, turn, right way up?
 };
 // how far each kind of thing stays from the line anybody walks
@@ -83,7 +85,7 @@ function walkLines(plan) {
 }
 const lineClear = (lines, x, z, d) => lines.every(([a, b, w]) => segD(x, z, a, b) >= d + w);
 
-export function planStreet(plan, D) {
+export function planStreet(plan) {
   const { pt, faceAt } = plan, st = STREET;
   const lines = walkLines(plan), street = plan.street = { walls: [], drain: [], slabs: [] };
   // the green before the hall: paved, a curved stone bench either side, the well and the mast outside them. The middle stays open.
@@ -102,6 +104,11 @@ export function planStreet(plan, D) {
     for (let i = 0; i < L.frames; i++) for (const s of [-1, 1]) { const [x, z] = P(-L.len / 2 + i * L.len / (L.frames - 1), s * L.half); plan.obstacles.push({ x, z, r: 0.18 }); } }
   // the boats on the beach: keel up on the shingle, or drawn up with their bows inland
   plan.boats = st.boats.map(([ds, c, a, up]) => { const p = pt(ds, c), ry = faceAt(ds) + Math.PI / 2 + a; if (!up) plan.obstacles.push({ x: p.x, z: p.z, r: 1.4 }); else plan.boxes.push({ x: p.x, z: p.z, hw: 0.7, hd: 2.2, rot: ry }); return { x: p.x, z: p.z, ry, up: !!up }; });
+  // the open ground behind the town: hay drying on its racks, a round fold for the sheep with a gate toward the water
+  plan.hay = st.hay.map(([ds, c, a]) => { const p = pt(ds, c), ry = faceAt(ds) + a; plan.boxes.push({ x: p.x, z: p.z, hw: st.hayLen / 2 + 0.1, hd: 0.45, rot: ry }); return { x: p.x, z: p.z, ry, len: st.hayLen }; });
+  { const L = st.fold, c = pt(L.ds, L.c), ry = faceAt(L.ds), P = loc(c.x, c.z, ry), g = L.gate / L.r, n = 60, pts = []; plan.fold = { x: c.x, z: c.z, r: L.r };
+    for (let i = 0; i <= n; i++) { const a = g + (Math.PI * 2 - 2 * g) * i / n; pts.push(P2(P(Math.sin(a) * L.r, Math.cos(a) * L.r))); }
+    plan.fold.pts = pts; for (let i = 0; i < n; i += 5) { const a = pts[i], b = pts[i + 5]; plan.boxes.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, hw: st.thick, hd: Math.hypot(b.x - a.x, b.z - a.z) / 2 + 0.05, rot: Math.atan2(b.x - a.x, b.z - a.z) }); } }
   // what stands against the houses
   plan.clutter = [];
   for (const h of plan.houses) for (const [kind, u] of CLUTTER[h.id] || []) {
@@ -161,7 +168,7 @@ function drystone(b, pts, hgt, half, H, rng, every = 2) {
 }
 /** A worn path along points: a bare middle fading into the grass at both edges, laid on the ground. step: m between its cross lines. */
 export function path(b, pts, w, H, o = {}) {
-  const Q = new Quads(), step = o.step ?? 3, mid = o.mid ?? COL.mud, edge = o.edge ?? COL.mudEdge, lift = o.lift ?? 0.06;
+  const Q = new Quads(), step = o.step ?? 3, mid = o.mid ?? COL.mud, edge = o.edge ?? COL.mudEdge, lift = o.lift ?? 0.07;
   for (let i = 1; i < pts.length; i++) {
     const A = pts[i - 1], B = pts[i], L = Math.hypot(B.x - A.x, B.z - A.z); if (L < 0.05) continue;
     const n = Math.max(1, Math.ceil(L / step)), nx = -(B.z - A.z) / L, nz = (B.x - A.x) / L;
@@ -248,6 +255,18 @@ function hjell(b, J, H, rng) {
   }
   hungFish(b, fish);
 }
+/** A hay rack: cut grass hung thick over wires between poles, a long shaggy ridge the height of a man. */
+function hayRack(b, R, H, rng) {
+  const Q = new Quads(), P = loc(R.x, R.z, R.ry), n = 9, rows = [], n0 = [Math.sin(R.ry), 0.35, Math.cos(R.ry)], n1 = [-n0[0], 0.35, -n0[2]], tone = () => shade(rng() < 0.5 ? COL.turfDry : COL.hay, 0.86 + rng() * 0.26);
+  for (let i = 0; i <= n; i++) {
+    const u = -R.len / 2 + i * R.len / n, end = i === 0 || i === n ? 0.75 : 1, top = (1.5 + rng() * 0.22) * end, w = (0.4 + rng() * 0.1) * end, at = (v, h) => { const [x, z] = P(u, v); return [x, H(x, z) + h, z]; };
+    rows.push([at(w, 0.22 + rng() * 0.16), at(w * 0.72, 1.0), at(0, top), at(-w * 0.72, 1.0), at(-w, 0.22 + rng() * 0.16)]);
+  }
+  for (let i = 1; i < rows.length; i++) for (let k = 0; k < 4; k++) { const A = rows[i - 1], B = rows[i], t = tone(), lo = shade(t, 0.72); Q.quad(A[k], B[k], B[k + 1], A[k + 1], k < 2 ? n0 : n1, k === 0 ? lo : t, k === 0 ? lo : t, k === 3 ? lo : t, k === 3 ? lo : t); }
+  for (const [E, s] of [[rows[0], -1], [rows[n], 1]]) { const N = [Math.cos(R.ry) * s, 0, -Math.sin(R.ry) * s]; Q.quad(E[0], E[1], E[3], E[4], N, shade(COL.turfDry, 0.7)); Q.quad(E[1], E[2], E[2], E[3], N, shade(COL.turfDry, 0.85)); }
+  Q.flush(b);
+  for (let i = 0; i <= 3; i++) { const [x, z] = P(-R.len / 2 - 0.05 + i * (R.len + 0.1) / 3, 0); box(b, x, H(x, z) + 0.9, z, 0.09, 2.1, 0.09, COL.woodD, R.ry); }
+}
 /** The green: flagstones, the two curved benches (dry stone, a plank seat), the mast with its long pennant, the well under its own roof. */
 function green(b, plan, H, rng) {
   const G = plan.green;
@@ -300,6 +319,9 @@ export function* dressStreet(b, plan, H, rng, tick) {
   yield* tick();
   green(b, plan, H, rng); yield* tick();
   hjell(b, plan.hjell, H, rng); yield* tick();
+  for (const R of plan.hay) hayRack(b, R, H, rng);
+  yield* tick();
+  drystone(b, plan.fold.pts, 1.05, STREET.thick, H, rng); yield* tick();
   for (const B of plan.boats) faering(b, B, H, rng);
   yield* tick();
   for (const q of plan.clutter) clutter(b, q, H, rng);

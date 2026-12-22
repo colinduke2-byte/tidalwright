@@ -77,7 +77,7 @@ const push = (p) => {
   ok('no townsperson walks through or stands in a wall or a post at any hour', !stuck.size, [...stuck].slice(0, 5).join(' | '));
   // an old save: anywhere on foot in the town, every half metre
   let worst = 0, at = '', inside = 0;
-  for (let ds = -110.13; ds <= 122; ds += 0.5) for (let c = 1.07; c <= 96; c += 0.5) {
+  for (let ds = -110.13; ds <= 122; ds += 0.5) for (let c = 1.07; c <= 120; c += 0.5) {
     const q = plan.pt(ds, c); if (!hit(q.x, q.z, PR - 0.01)) continue; inside++;
     const inHouse = [...plan.houses, ...plan.sheds, plan.smokehouse].some((o) => boxGap(q.x, q.z, { x: o.x, z: o.z, rot: o.ry, hw: o.w / 2 + 0.1, hd: o.dp / 2 + 0.1 }) < PR); if (inHouse) continue;   // (nobody could stand there before either)
     const p = { ...q }; let k = 0; for (; k < 40 && hit(p.x, p.z, PR - 0.02); k++) push(p);
@@ -93,6 +93,7 @@ const push = (p) => {
   ok(`the drain (${st.drain.length} lengths) has a slab over it at every way across (${st.slabs.length})`, st.drain.length >= 6 && st.slabs.length >= 6);
   ok('the green: two benches with their boxes, the well and the mast posts, the middle open', plan.green.benches.length === 2 && [plan.well, plan.mast].every((q) => K.obstacles.some((o) => o.x === q.x && o.z === q.z)) && !hit(plan.places.yard.x, plan.places.yard.z, 4));
   ok(`the drying frame stands on ${plan.hjell.frames * 2} feet, each a post, on dry ground`, K.obstacles.filter((o) => Math.hypot(o.x - plan.hjell.x, o.z - plan.hjell.z) < 7).length >= plan.hjell.frames * 2 && H(plan.hjell.x, plan.hjell.z) > 0.8);
+  ok(`${plan.hay.length} hay racks and the sheepfold on dry ground behind the town, walled`, [...plan.hay, ...plan.fold.pts].every((q) => H(q.x, q.z) > 2 && K.boxes.some((B) => boxGap(q.x, q.z, B) < 0.12)) && !hit(plan.fold.x, plan.fold.z, 3));
   ok(`${plan.boats.length} boats on the beach, over the waterline`, plan.boats.length >= 5 && plan.boats.every((q) => H(q.x, q.z) > 0.1));
   const lamps = plan.lanterns.filter((l) => l.on === 'street').map((l) => shelf(l)[0]).sort((p, q) => p - q), gaps = lamps.slice(1).map((s, i) => s - lamps[i]);
   ok(`${lamps.length} lanterns down the street from ${f1(lamps[0])} to ${f1(lamps.at(-1))}, never more than 30 m apart (${f1(Math.max(...gaps))})`, lamps.length >= 9 && lamps[0] < -80 && lamps.at(-1) > 95 && Math.max(...gaps) <= 30);
