@@ -27,7 +27,7 @@ for (const id of ids) {
       press('KeyE'); adv(0.9); q.upE = [tw.player.benchSeat || 0, inB(tw.camera.position), eye0]; q.back = [tw.cabins.local.x, tw.cabins.local.z];
       tw.cabins.lookAtSpot(sp.id); adv(0.3); press('KeyE'); adv(1); q.again = tw.player.benchSeat > 0; tw.keys.add('KeyS'); adv(0.5); tw.keys.delete('KeyS'); q.upW = tw.player.benchSeat || 0; adv(0.4);
     }
-    console.log(`sit-rest ${id} sat`); const b = P.spots.find((s) => s.id === 'bunk'), look = () => { for (const [x, z] of [[b.x, b.z], [0, b.at[1]], [0, b.at[1] - 0.5], [-0.3, b.at[1] - 0.4]]) { tw.cabins.standAt(x, z); tw.cabins.lookAtSpot('bunk'); adv(0.35); if (/rest|sleep/.test(tw.player.prompt)) break; } return tw.player.prompt; };
+    console.log(`sit-rest ${id} sat`); const b = P.spots.find((s) => s.id === 'bunk'), look = window.__look = () => { for (const [x, z] of [[b.x, b.z], [0, b.at[1]], [0, b.at[1] - 0.5], [-0.3, b.at[1] - 0.4]]) { tw.cabins.standAt(x, z); tw.cabins.lookAtSpot('bunk'); adv(0.35); if (/rest|sleep/.test(tw.player.prompt)) break; } return tw.player.prompt; };
     O.day = look(); O.d0 = tw.state.g.day; O.h0 = tw.state.hour(); let saves = 0; const sv = tw.state.save; tw.state.save = function (...a) { saves++; return sv.apply(this, a); }; press('KeyE', 0.2); adv(1.5); O.lie = !!tw.player.lie; O.saves = () => 0; window.__saves = () => saves; delete O.saves; O.busy = tw.travel.busy;
     return O;
   }, id).catch((e) => ({ err: e.message.slice(0, 400) }));
@@ -45,7 +45,8 @@ for (const id of ids) {
   }
   ok(r.day === 'E rest until evening', `${id}: by day the bunk says "${r.day}"`);
   await h.page.waitForFunction(() => { const t = window.__tw; return !t.travel.busy && !t.state.paused; }, null, { timeout: 15000 }).catch(() => {});
-  const e = await h.ev(() => { const tw = window.__tw; tw.advance(0.4); return { hour: tw.state.hour(), day: tw.state.g.day, below: tw.cabins.below, saves: window.__saves(), prompt: tw.player.prompt }; });
+  const e = await h.ev(() => { const tw = window.__tw; tw.advance(0.4); const hour = tw.state.hour(), prompt = window.__look();   // (he wakes facing the cabin: look at the bunk again)
+    return { hour, day: tw.state.g.day, below: tw.cabins.below, saves: window.__saves(), prompt }; });
   ok(r.lie && Math.abs(e.hour - 18) < 0.1 && e.day === r.d0 && e.saves > 0 && e.below, `${id}: he lies down, rests from ${r.h0.toFixed(1)} to ${e.hour.toFixed(2)} the same day, and the game is saved`, { ...e, lie: r.lie, busy: r.busy });
   ok(e.prompt === 'E sleep until morning', `${id}: in the evening the bunk says "${e.prompt}"`);
 }
