@@ -85,9 +85,23 @@ export function cleanPlace(w) {
   return out;
 }
 
+/** A boat saved where a later version of the sea has dry land (a shore that grew a headland): she is set in the nearest water that floats
+ *  her, before anyone is put aboard. Only from ground that is dry at any tide, where no boat can have been left: one on a beach or a bar stays. */
+export function floatFree(boat, world, deep = -4, reach = 260) {
+  if (!boat?.position || !world?.groundAt) return false;
+  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > 1.2)) return false;
+  for (let r = 6; r <= reach; r += 6) for (let k = 0, n = Math.max(8, Math.round(r / 3)); k < n; k++) {
+    const a = k / n * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (!(world.groundAt(px, pz) < deep)) continue;
+    let ok = true; for (let q = 0; q < 8 && ok; q++) ok = world.groundAt(px + Math.sin(q * 0.785) * 12, pz + Math.cos(q * 0.785) * 12) < deep + 1;   // room for her all round
+    if (ok) { boat.position.x = px; boat.position.z = pz; return true; }
+  }
+  return false;
+}
+
 /** Put the player where the save says (after the region is entered and the boat is placed; index.html placeWorld). dx, dz: the
  *  saved frame to this one. Returns where they are now. Anything it cannot place puts them at the helm, as the load already has. */
 export function resumePlace(w, { player, boat, crew = null, cabins = null, world, dx = 0, dz = 0 }) {
+  floatFree(boat, world);
   const P = cleanPlace(w);
   if (!P || P.mode === 'helm') return 'helm';
   const x = P.x + dx, z = P.z + dz;
