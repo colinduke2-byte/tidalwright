@@ -742,18 +742,16 @@ export function catPlatform(B, D, K, S, lv, glass) {
 }
 // Her rudders: one hung on each hull's transom, a stock up past her deck with a tiller forward over the deck, and the tiller
 // bar across the boat joining the two tillers' ends; the helm's own tiller (ship.js) is pinned to the bar's middle, so as it
-// swings the bar slides across and turns both rudders. All of it is one skinned mesh (one draw call): a bone for each rudder
-// and one for the bar. Returns [steer] with .triangles: ship.js drawExtraRig sets steer.rotation.y to the helm's tiller angle
+// swings the bar slides across and turns both rudders. All of it goes into the skinned mesh of her moving deck gear (ship.js
+// movingPart, on the hull batch H; one draw call for the lot): a bone for each rudder and one for the bar. Returns [steer]: ship.js drawExtraRig sets steer.rotation.y to the helm's tiller angle
 // (no allocation: the setter only moves the bones). lv: the rudder part's level, as the monohulls' (ship.js buildRudderTier): 1 a
 // broader blade with an iron end plate; 2 bronze straps across the blade and a brass cap on the stock; 3 a broader blade again
 // with a balance ahead of the stock and a wide bronze end plate.
-export function buildCatRudders(G, K, material, add, lv) {
-  const { V, C } = K, T = FLEET.cat, R = T.rudder, B = K.makeBatch(), rw = lv > 2 ? 1.45 : lv ? 1.3 : 1, top = R.top, La = R.bar - R.z;
+export function buildCatRudders(H, G, K, lv) {
+  const { V, C } = K, T = FLEET.cat, R = T.rudder, rw = lv > 2 ? 1.45 : lv ? 1.3 : 1, top = R.top, La = R.bar - R.z;
   const BRONZE = '#a8763a', yf = -0.1 - R.deep, zc = -R.wide * rw / 2 + 0.06;   // (the blade's foot and the middle of its chord)
-  const at = (x, y, z) => B.xform(new THREE.Matrix4().makeTranslation(x, y, z));
-  const ends = [];
   for (const sx of [1, -1]) {
-    at(sx * T.off, R.y, R.z); B.tag('catrudder');
+    const B = K.movingPart(H, sx > 0 ? 'rudderL' : 'rudderR', [sx * T.off, R.y, R.z]); B.tag('catrudder');
     B.rod(V(0, -0.4, 0), V(0, top, 0), 0.046, 0.042, C.trim, 8, true);                                              // the stock, up past the deck
     K.rudderBlade(B, lv ? C.bottom : C.trim, zc, -0.1 - R.deep / 2, R.deep, R.wide * rw, 0.085);   // a shaped blade: full at the stock, fine aft, its foot rounded (hulls.js)
     B.box(0.06, 0.05, R.wide * rw, C.trim, 0, -0.1, -R.wide * rw / 2 + 0.06);                                  // the blade's head
@@ -764,33 +762,19 @@ export function buildCatRudders(G, K, material, add, lv) {
     for (const y of [-0.02, -0.3, 0.3]) B.box(0.085, 0.035, 0.16, C.metal, 0, y, 0.03);                        // pintle straps
     B.geo(new THREE.SphereGeometry(0.052, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), C.brass, B.at(0, top, 0, 0, 0, 0, 1, 0.7, 1));   // a turned cap on the stock's head
     B.rod(V(0, 0.04, 0.04), V(0, 0.04, La - 0.04), 0.024, 0.02, C.metal, 5, true);                            // its arm, in through the transom to the bar
-    ends.push(B.triangles * 3);
   }
   // the tiller bar, at the tillers' ends: a varnished spar with an iron jaw at each end and the pin down to the helm's tiller
-  at(0, 0, 0); B.tag('cattillerbar');
+  const B = K.movingPart(H, 'rudderBar', [0, 0, 0]); B.tag('cattillerbar');
   const yb = R.y + 0.04, zb = R.bar;   // (under the platform's slats, its ends inside the hulls)
   B.rod(V(-T.off - 0.06, yb, zb), V(T.off + 0.06, yb, zb), 0.022, 0.022, C.metal, 8, true);
   for (const sx of [1, -1]) B.box(0.09, 0.1, 0.1, C.metal, sx * T.off, yb - 0.02, zb);
   if (!G.wheel) B.rod(V(0, yb, zb), V(0, R.pin, zb), 0.02, 0.02, C.metal, 5, true); B.box(0.12, 0.05, 0.08, C.metal, 0, yb - 0.01, zb);
-  B.xform(null);
-  const mesh = B.mesh(material), g = mesh.geometry, n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { si[i * 4] = i < ends[0] ? 0 : i < ends[1] ? 1 : 2; sw[i * 4] = 1; }
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  const sk = new THREE.SkinnedMesh(g, material); sk.name = 'ship-rudder'; sk.castShadow = false; sk.receiveShadow = true; sk.userData.parts = mesh.userData.parts;
-  const bones = [new THREE.Bone(), new THREE.Bone(), new THREE.Bone()];
-  bones[0].position.set(T.off, R.y, R.z); bones[1].position.set(-T.off, R.y, R.z);
-  for (const b of bones) sk.add(b);
-  sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones));
-  sk.frustumCulled = false;   // (the bones move the bar off the geometry's bounds)
-  add(sk);
   // The helm's tiller turns about its head (ship.js: z = -2.9); at the bar it has swung Lc sin(a) across; the bar slides that
   // far, and each rudder's tiller, La long, follows it.
   const Lc = zb - R.helm; let a0 = 0;
   const steer = { rotation: { get y() { return a0; }, set y(a) {
     a0 = a; const dx = Lc * Math.sin(a), f = Math.asin(clamp(dx / La, -1, 1));
-    bones[0].rotation.y = f; bones[1].rotation.y = f; bones[2].position.set(dx, 0, La * (Math.cos(f) - 1));
-  } } };
-  sk.userData.steer = steer;   // (tests/fleet/cat-build.mjs turns it)
-  const out = [steer]; out.triangles = B.triangles;
-  return out;
+    const b = steer.bones; b[0].rotation.y = f; b[1].rotation.y = f; b[2].position.set(dx, 0, La * (Math.cos(f) - 1));
+  } }, bones: null, bind(X) { steer.bones = [X.rudderL, X.rudderR, X.rudderBar]; } };   // (bind: ship.js, once the moving gear's mesh is made. tests/fleet/cat-build.mjs turns it)
+  return [steer];
 }

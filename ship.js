@@ -3719,7 +3719,9 @@ function* refitSteps(model, LOOK, spec, fine) {
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
     far += HB_.triangles + RB.triangles; near += DB.triangles;
     X.wind = X.lid = X.well = X.fish = X.crankL = X.crankR = null;   // the catamaran's moving deck gear (movingPart): the bone of each part
-    if (HB_.moving) { const [m, bones] = movingMesh(HB_.moving, M.hull); add(m); Object.assign(X, bones); far += HB_.moving.b.triangles; }
+    if (G.cat) X.rudders = FLEET.buildCatRudders(HB_, G, KIT, up.rudder | 0);   // her rudders and her wheel belong to the same mesh
+    if (G.cat && G.wheel) { const H = model.helmWheel; buildWheel(G, KIT, movingPart(HB_, 'wheel', [H.x, H.y, H.z])); }
+    if (HB_.moving) { const [m, bones] = movingMesh(HB_.moving, M.hull); add(m); Object.assign(X, bones); if (G.cat) { m.castShadow = true; X.rudders[0].bind(X); m.userData.steer = X.rudders[0]; } X.movingMesh = m; far += HB_.moving.b.triangles; }
     model.shipsBoat = null; model.shipsBoatFalls = null;
     if (G.shipsBoat) { const sb = buildShipsBoat(G, keepC, M.hull); add(sb.mesh); far += sb.triangles; model.shipsBoat = sb.mesh; if (sb.falls) { add(sb.falls); model.shipsBoatFalls = sb.falls; } }   // (shipsboat.js hides it while she is in the water)
     if (G.lugger) { X.flaps = FLEET.buildFlaps(G, KIT, M.hull, add); far += X.flaps.triangles; }   // her dive platforms (shipyard.js folds them)
@@ -3857,7 +3859,7 @@ function* refitSteps(model, LOOK, spec, fine) {
     } else {
     TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
     TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02); }
-    if (G.cat) { model.tiller.position.z += 0.3; X.rudders = FLEET.buildCatRudders(G, KIT, M.tiller, add, up.rudder | 0); far += X.rudders.triangles; }
+    if (G.cat) { model.tiller.position.z += 0.3; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)
     if (G.junk) JUNKS.buildJunkRudder(TB, G, KIT, up.rudder | 0); else {   // (her big rudder hangs abaft her transom)
     const ly = G.lift || 0;   // (the brigantine's tiller stands G.lift higher over the same blade: its stock comes down to it)
@@ -3867,9 +3869,10 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (ly) TB.rod(V(0, -0.2, -0.02), V(0, -1.215 - ly + (G.post || 0), 0.3 + 0.14), 0.07, 0.07, C.trim, 6);   // her rudder stock, down through the counter
     buildRudderTier(TB, G, up.rudder | 0);
     } } }
-    X.wheel = null; X.card = null;
+    if (!G.cat) X.wheel = null; X.card = null;
     if (G.cat && G.wheel) { X.card = compassCard(makeToonMaterial); X.cardA = null; X.cardV = 0; add(X.card); far += 28; }   // the steering compass's card
-    if (model.helmWheel) {   // the ships' wheel (helmseats.js) in the rudder's mesh, on a bone of its own that shapeExtraRig turns
+    if (G.cat && G.wheel) { const H = model.helmWheel; H.obj = X.movingMesh; H.bone = X.wheel; X.wheel = { bone: H.bone, fixed: true }; }   // (on the boat, not on the tiller's frame)
+    else if (model.helmWheel) {   // the ships' wheel (helmseats.js) in the rudder's mesh, on a bone of its own that shapeExtraRig turns
       const H = model.helmWheel, tp = model.tiller.position, n0 = TB.triangles * 3;
       TB.xform(new THREE.Matrix4().makeTranslation(H.x - tp.x, H.y - tp.y, H.z - tp.z)); buildWheel(G, KIT, TB); TB.xform(null);
       const mesh = TB.mesh(M.tiller), g = mesh.geometry, n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
@@ -3881,7 +3884,7 @@ function* refitSteps(model, LOOK, spec, fine) {
       for (const b of bones) sk.add(b);
       sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones)); sk.frustumCulled = false;   // (the bone moves the wheel off the rudder's bounds)
       model.tiller.add(sk); H.obj = sk; H.bone = bones[1]; X.wheel = { bone: bones[1], rest: bones[1].position.clone() };
-    } else model.tiller.add(TB.mesh(M.tiller));
+    } else if (TB.triangles) model.tiller.add(TB.mesh(M.tiller));
     far += TB.triangles;
     { const rig = model.captain.children[0] && model.captain.children[0].userData.rig;   // the helmsman as he is until the animator has him: standing at her wheel, or seated again
       if (rig && model.helmWheel) { root.updateMatrixWorld(true); poseAtWheel(rig, wheelGrips(model, new THREE.Vector3(), _wr), _wr); rig.atWheel = true; }
@@ -4083,7 +4086,8 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
   }
   if (X.wheel) {   // a ship's wheel turns with her rudder (helmseats.js): its bone takes the tiller frame's turn back off, then turns about z
     const th = model.tiller.rotation.y, a = th * WHEEL.ratio, b = X.wheel.bone; model.helmWheel.turn = a;
-    b.position.copy(X.wheel.rest).applyAxisAngle(_YAX, -th); b.quaternion.setFromAxisAngle(_YAX, -th).multiply(_wq.setFromAxisAngle(_ZAX, a));
+    if (X.wheel.fixed) b.rotation.z = a; else {
+    b.position.copy(X.wheel.rest).applyAxisAngle(_YAX, -th); b.quaternion.setFromAxisAngle(_YAX, -th).multiply(_wq.setFromAxisAngle(_ZAX, a)); }
   }
   const hs = st.hoist, hoist = hs * hs * (3 - 2 * hs), awa = st.awa, aws = st.aws, A = Math.abs(awa), windward = awa >= 0 ? 1 : -1;
   const gust = clamp(aws / 7, 0.4, 1.3), kf = Math.min(1, dt * 5), wxl = -Math.sin(awa), wzl = -Math.cos(awa), far = st.far;

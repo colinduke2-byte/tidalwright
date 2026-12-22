@@ -33,8 +33,8 @@ const model = boat.debug.model;
 for (const lv of [0, 3]) {
   const up = {}; for (const k of Y.UP_KEYS) up[k] = Math.min(lv, Y.UPGRADES[k].levels.length);
   refitBoatModel(model, ocean.look, Y.specOf(Y.cleanYard({ tier: CAT, owned: [CAT], up, look: {}, name: 'Sea Otter' }), 3));
-  const rud = []; model.root.traverse((o) => { if (o.name === 'ship-rudder') rud.push(o); });
-  check(rud.length === 1 && rud[0].isSkinnedMesh && rud[0].skeleton.bones.length === 3, `parts at level ${lv}: both rudders and the tiller bar are one skinned mesh (${rud.length} found)`);
+  const rud = []; model.root.traverse((o) => { if (o.name === 'ship-moving' && o.userData.steer) rud.push(o); });
+  check(rud.length === 1 && rud[0].isSkinnedMesh && rud[0].userData.steer.bones.length === 3, `parts at level ${lv}: both rudders, the bar between them and the wheel are in the one skinned mesh of her moving gear (${rud.length} found)`);
   const parts = []; model.root.traverse((o) => { if (o.isMesh && o.userData.parts) parts.push(o); });
   const range = (name) => { for (const m of parts) { const p = m.userData.parts, i = p.findIndex((q) => q[0] === name); if (i >= 0) return [m, p[i][1], i + 1 < p.length ? p[i + 1][1] : m.geometry.attributes.position.count]; } return null; };
   const rails = range('rails');   let nRail = 0; if (rails) nRail = rails[2] - rails[1];
@@ -45,10 +45,10 @@ for (const lv of [0, 3]) {
   let worst = 0, a0 = 0;
   for (const a of [-0.45, -0.2, 0, 0.3, 0.45]) {
     st.rotation.y = a; sk.updateMatrixWorld(true);
-    const bar = sk.skeleton.bones[2].position, dx = Lc * Math.sin(a);
+    const bar = st.bones[2].position, dx = Lc * Math.sin(a);
     worst = Math.max(worst, Math.abs(bar.x - dx));
-    for (const b of sk.skeleton.bones.slice(0, 2)) { const e = new THREE.Vector3(0, 0, La).applyQuaternion(b.quaternion); worst = Math.max(worst, Math.abs(e.x - bar.x), Math.abs(e.z - La - bar.z)); }
-    a0 = Math.max(a0, Math.abs(sk.skeleton.bones[0].rotation.y));
+    for (const b of st.bones.slice(0, 2)) { const e = new THREE.Vector3(0, 0, La).applyQuaternion(b.quaternion); worst = Math.max(worst, Math.abs(e.x - bar.x), Math.abs(e.z - La - bar.z)); }
+    a0 = Math.max(a0, Math.abs(st.bones[0].rotation.y));
   }
   check(worst < 1e-6 && a0 > 0.12, `the bar slides with the helm's tiller and both rudders follow it (worst gap ${worst.toExponential(1)} m, the rudders turn to ${a0.toFixed(2)} rad)`);
 }
