@@ -809,6 +809,9 @@ export function buildInterior(tier, up = {}) {
   const run = (z0, z1, fn) => { const n = Math.max(2, Math.ceil((z1 - z0) / 0.16)); for (let i = 0; i < n; i++) fn(lerp(z0, z1, i / n), lerp(z0, z1, (i + 1) / n)); };
   const zLadder = za + 0.55 + S.ladder;                  // furniture starts forward of the ladder's foot... the lockers fill the corners beside it
   const zStove0 = zf - 0.42;
+  // A shelf's fiddle: a rail along its inner edge (`in` m in from the hull at the shelf's height ys), following the hull's curve.
+  const fiddle = (sx, z0, z1, ys, inn) => run(z0 + 0.02, z1 - 0.02, (a, b) => { const xa = xh(a, ys) - inn, xb = xh(b, ys) - inn, l = Math.hypot(b - a, xb - xa);
+    B.box(0.02, 0.05, l + 0.004, COL.wood, sx * (xa + xb) / 2, ys + 0.022, (a + b) / 2, 0, sx * Math.atan2(xb - xa, b - a), 0, PANEL); });
   // Settee: a panelled front, a cushion, a back cushion leaning on the hull, a shelf with a fiddle behind it.
   let bookZ = null, bookZ1 = null;   // the open bookshelf to starboard (the journal lives there), or the port one when the starboard side has none
   const settee = (sx, z0, z1) => {
@@ -836,8 +839,7 @@ export function buildInterior(tier, up = {}) {
       for (const o of [-0.22, 0.22]) B.geo(new THREE.SphereGeometry(0.011, 6, 4), COL.brass, B.at(sx * (xm - 0.043) + sx * o * lp * Math.sin(yaw), ym + 0.02, zm + o * lp), METAL);
     }
     // the fiddle along the shelf's edge
-    const xf = xh((z0 + z1) / 2, ysh) - 0.17;
-    B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * xf, ysh + 0.022, (z0 + z1) / 2, 0, 0, 0, PANEL);
+    fiddle(sx, z0, z1, ysh, 0.17);
   };
   // Bunk: the made-up berth with a lee board, mattress, patchwork quilt turned down at the head, a pillow forward.
   const bunkAt = (sx, z0, z1) => {
@@ -871,7 +873,7 @@ export function buildInterior(tier, up = {}) {
     }
     // a shelf along the hull above the bunk, and its fiddle
     run(z0, z1, (a, b) => { const n = V(0, 1, 0), ys = ysh + 0.06, x0a = xh(a, ys) - 0.15, x0b = xh(b, ys) - 0.15; B.quad(V(sx * x0a, ys, a), V(sx * x0b, ys, b), V(sx * xh(b, ys), ys, b), V(sx * xh(a, ys), ys, a), COL.wood, n, n, n, n, PANEL); });
-    B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * (xh((z0 + z1) / 2, ysh + 0.06) - 0.15), ysh + 0.082, (z0 + z1) / 2, 0, 0, 0, PANEL);
+    fiddle(sx, z0, z1, ysh + 0.06, 0.15);
   };
   // Books, jars and a shell on a shelf (x0 = the shelf's inner edge at the middle).
   const shelfThings = (sx, z0, z1, ys, seed) => {
@@ -879,12 +881,12 @@ export function buildInterior(tier, up = {}) {
     let z = z0, k = seed;
     const rnd = () => { k = (k * 9301 + 49297) % 233280; return k / 233280; };
     while (z < z1 - 0.05) {
-      const xin = xh(z, ys + 0.1) - 0.15;
+      const inAt = (q) => Math.min(xh(q, ys + 0.1), xh(q, ys + 0.002)) - 0.15, xin = Math.min(inAt(z), inAt(z + 0.08));   // (they stand on the shelf: where the hull flares, set out by its width higher up, their feet were behind the lining)
       if (rnd() < 0.78) {   // a run of books
         const n = 3 + Math.floor(rnd() * 6);
         for (let i = 0; i < n && z < z1 - 0.04; i++) {
           const t = 0.022 + rnd() * 0.02, hgt = 0.13 + rnd() * 0.07, d = 0.1 + rnd() * 0.03, lean = i === n - 1 ? 0.18 : 0;
-          B.box(d, hgt, t, COL.books[Math.floor(rnd() * COL.books.length)], sx * (xin + 0.02 + d / 2), ys + hgt / 2 + 0.002, z + t / 2, lean, 0, 0);
+          B.box(d, hgt, t, COL.books[Math.floor(rnd() * COL.books.length)], sx * (inAt(z + t / 2) + 0.02 + d / 2), ys + hgt / 2 + 0.002, z + t / 2, lean, 0, 0);
           z += t + 0.002;
         }
         z += 0.03 + rnd() * 0.05;
@@ -1009,7 +1011,7 @@ export function buildInterior(tier, up = {}) {
       B.tag('cabin-chart'); for (const [x, z] of [[0.03, -0.12], [0.37, -0.12], [0.37, 0.12]]) B.geo(new THREE.CylinderGeometry(0.018, 0.022, 0.018, 10), COL.brass, B.at(0.2 + (x - 0.2) * 0.98, sole + 0.647, zf - 0.76 + z), METAL);   // brass weights on its corners
       roamFit();
     }
-    shelfThings(1, za + 0.5, zf - 0.1, ysh, 29);
+    shelfThings(1, za + 0.5, zf - 0.1, bunk ? ysh + 0.06 : ysh, 29);
     if (CA) chartBoard();   // (the chart and the dials on her forward bulkhead)
     if (S.roam && !S.house) {   // a rug between the berths; a grab rail each side under the deckhead
       B.tag('cabin-rug'); B.box(2 * xs - 0.08, 0.006, zf - za - 0.75, COL.rug, 0, sole + 0.003, (za + zf) / 2 + 0.14, 0, 0, 0, RUG);
