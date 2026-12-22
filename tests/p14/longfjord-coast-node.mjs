@@ -8,7 +8,8 @@
 //    shallows but at the rocks and the stack themselves;
 // 4. walking: from a cove's shore the backs cannot be walked straight up, but for the way up behind a beach, which can;
 // 5. the plateau: the rock piles stand on the record's tors (the three the plateau has always had among them);
-// 6. the cost: a point in the channel, the town, over the ice or on the inner plateau reads no cove, cliff or rock (the grid's bits).
+// 6. the walls: hanging valleys lower their skyline, gullies wander as they climb but not at the foot nor by the town;
+// 7. the cost: a point in the channel, the town, over the ice or on the inner plateau reads no cove, cliff or rock (the grid's bits).
 import { readFileSync } from 'node:fs';
 const LY = await import('../../regions/north/layout.js');
 const FL = await import('../../regions/north/islands/fjordland.js');
@@ -141,7 +142,17 @@ const st = G.stack;
   ok(`the tors stand up out of the snow (${rise} of ${G.outer.tors.length} over 6 m)`, rise >= G.outer.tors.length - 1);
 }
 
-// ---- 6. the cost ----
+// ---- 6. the fjord's walls: hanging valleys in the skyline, gullies that wander ----
+{
+  const V = LF.fjord.hanging, wall = (s, side, c) => { const p = G.shore(s, side, c); return ground(p.x, p.z); }, plain = FL.shape({ ...LF, fjord: { ...LF.fjord, hanging: [] } });
+  const low = V.map((q) => { const c = 330, s = q.s + q.lean * c, p = G.shore(s, q.side, c); return (plain.height(p.x, p.z) ?? 0) - wall(s, q.side, c); });
+  ok(`hanging valleys: the wall's top is lower where each comes in (${low.map((d) => d.toFixed(0)).join(', ')} m)`, V.length >= 5 && low.every((d) => d > 60));
+  let off = 0, foot = 0, town = 0; for (let s = 2300; s < 6800; s += 100) for (const side of [-1, 1]) { if (Math.abs(G.crook(s, side, 220)) > 8) off++; if (G.crook(s, side, 8) !== 0) foot++; }
+  for (let s = 300; s < 1900; s += 50) if (G.crook(s, G.tSide, 200) !== 0) town++;
+  ok(`the gullies lean and crook up the walls (${off} of 90 places over 8 m), but not at the foot or by the town`, off > 45 && !foot && !town);
+}
+
+// ---- 7. the cost ----
 {
   let n = 0, busy = 0; const look = (p) => { n++; if (G.outer.bits(p.x, p.z) & ~(1 << 27)) { busy++; if (process.env.TW_DETAIL) console.log(P.frame(p.x, p.z), G.outer.bits(p.x, p.z).toString(2)); } };
   for (let s = 2400; s <= 5600; s += 40) for (let u = -1; u <= 1; u += 0.1) look(P.at(s, u * P.halfW(s)));

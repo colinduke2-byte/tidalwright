@@ -136,7 +136,7 @@ const CELL = 96, ROCKY = 1 << 30, SHEER = 1 << 29, COVY = (1 << 27) - 1, COAST =
 const COASTS = new WeakMap();
 function outerCoast(I, G) {
   const { P, wob, coastAt, tSide, sd } = G, CO = I.coast;
-  const none = { coves: [], rocks: [], stack: null, tors: [], tor: () => 0, torAt: () => 0, at(x, z, a, b, g) { g.f = 0; g.beach = 0; g.cove = 0; g.off = false; g.w = 0; g.ca = 0; g.cs = -1; }, bits: () => 0 };
+  const none = { coves: [], rocks: [], stack: null, tors: [], tor: () => 0, torAt: () => 0, at(x, z, a, b, g) { g.f = 0; g.beach = 0; g.cove = 0; g.off = false; g.w = 0; g.ca = 0; g.cs = -1; }, bits: () => 0, sandy: 0, rocky: ROCKY };
   if (!CO) return none;
   // the waterline by bearing (the stretched frame's), measured from each side's headland: the first point off the fjord's own water
   const NT = 720, TB = new Float32Array(NT + 1), pt = [], tip = [0, 0];
@@ -197,7 +197,7 @@ function outerCoast(I, G) {
       if (W.beach > 0 && ou < 0 && dq < W.r + 450) { const v = sm(W.r * 0.5, W.r * 0.18, Math.abs(al - W.way * W.r)); if (v > 0) way = Math.max(way, v * sm(W.r + 450, W.r + 60, dq)); }
     }
     g.cove = mark; g.way = way; g.cE = e0 + (cE - e0) * g.w - bay;
-    if ((g.cE < -130 && g.beach <= 0) || e0 > SHEERLAND) return;   // (deep water off a foot, or inland of the cliffs)
+    if ((g.cE < 0 && g.beach <= 0 && (g.cE < -130 || OUTER(-g.cE) <= g.sb)) || e0 > SHEERLAND) return;   // (deep water off a foot, or inland of the cliffs)
     const fr = ((Math.atan2(b, a) + Math.PI) / TAU) * NT, i = Math.min(NT - 1, fr | 0), q = fr - i;
     g.cs = fr < NT / 2 ? -1 : 1; const v = TB[i] + (TB[i + 1] - TB[i]) * q; g.ca = g.cs < 0 ? v - tip[0] : TB[NT] - v - tip[1];
     // the cliff: the coast's own, a lower one round a cove, with a way up through it behind a beach
@@ -250,7 +250,8 @@ function outerCoast(I, G) {
   const bitsAt = (x, z) => { const i = Math.floor((x - X0) / CELL), j = Math.floor((z - Z0) / CELL); return i < 0 || j < 0 || i >= NX || j >= NX ? 0 : grid[j * NX + i]; };
   /** How much of a cove's shingle lies at (x, z) (0..1): for the painter. */
   const shingle = (x, z) => { const bits = bitsAt(x, z); let k = 0; if (bits & 0xffff) for (let i = 0; i < coves.length; i++) if (bits & (1 << i) && coves[i].beach > 0) { const W = coves[i], ex = x - W.x, ez = z - W.z, r = W.r * 1.5 + 60, d2 = ex * ex + ez * ez; if (d2 < r * r) k = Math.max(k, W.beach * sm(r, r - 60, Math.sqrt(d2))); } return k; };
-  return { coves, rocks, stack, tors, tor, torAt, cliff: C, onCoast, at, bits: bitsAt, shingle };
+  let sandy = 0; coves.forEach((W, k) => { if (W.beach > 0) sandy |= 1 << k; });   // the bits of the coves with a beach
+  return { sandy, rocky: ROCKY, coves, rocks, stack, tors, tor, torAt, cliff: C, onCoast, at, bits: bitsAt, shingle };
 }
 /** The outer coast's floor e metres out from the waterline: deeper at once under a cliff, shelving off a cove's beach. */
 function outerFloor(e, g) {
@@ -293,7 +294,7 @@ function offshore(G, x, z) {
 export function shape(I) {
   const G = longfjord(I), P = G.P, M = P.M, d = P.d, n = P.n, len = G.len, R1 = I.r * 1.6;
   // (the point's own record, every field there from the start: one shape for the engine, whichever way a point goes)
-  const g = { s: 0.5, u: 0.5, side: 1, ice: false, g: 0.5, hw: 0.5, cV: 0.5, cE: 0.5, x: 0.5, z: 0.5, co: 0.5, a: 0.5, b: 0.5, f: 0.5, Hc: 0.5, kC: 0.5, beach: 0.5, cove: 0.5, way: 0.5, cq: 0.5, ca: 0.5, cs: 1, w: 0.5, off: false };
+  const g = { s: 0.5, u: 0.5, side: 1, ice: false, g: 0.5, hw: 0.5, cV: 0.5, cE: 0.5, x: 0.5, z: 0.5, co: 0.5, a: 0.5, b: 0.5, f: 0.5, Hc: 0.5, kC: 0.5, beach: 0.5, cove: 0.5, way: 0.5, cq: 0.5, ca: 0.5, cs: 1, w: 0.5, off: false, sb: 0.5 };
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R1 * R1) return null;
     // where the point lies: G.geo, written out so that each place pays only for what it needs
@@ -306,8 +307,14 @@ export function shape(I) {
       g.f = 0; g.beach = 0; g.off = false;
       return ice && cV < 0 ? glacierOrRock(x, z, s, side, g) : land(x, z, s, side, cV, g);
     }
-    coastIn(g); G.outer.at(x, z, g.a, g.b, g);
-    return near(x, z, s, side, cV, chan, g.cE, g);
+    const e0 = coastIn(g), bits = G.outer.bits(x, z); let sb = NaN;
+    if (e0 < 0 && (e0 >= -320 || bits & ROCKY)) {
+      // off the coast and off every beach: where the coast's own foot is under the seabed there, so is all that the coves and cliffs make of it
+      sb = seabed(x, z);
+      if (!(bits & G.outer.sandy) && OUTER(-e0) <= sb && (!chan || G.shelfK(s, side) <= 0)) return bits & G.outer.rocky && !chan ? Math.max(sb, offshore(G, x, z)) : e0 < -320 ? null : sb;
+    }
+    g.sb = sb; G.outer.at(x, z, g.a, g.b, g, bits);
+    return near(x, z, s, side, cV, chan, g.cE, g, sb);
   }
   /** Metres in from the capsule's own coast (worked out once a point). */
   function coastIn(gg) {
@@ -316,14 +323,14 @@ export function shape(I) {
     return gg.cE = G.wob(a / l, b / l) - gg.co;
   }
   const KE = 0.6, KW = 1.04, TMIN = (I.top ?? [400, 700])[0];   // the least the outer slope's and the walls' steepness, and the tops, ever are
-  function near(x, z, s, side, cV, chan, cE, gg) {
+  function near(x, z, s, side, cV, chan, cE, gg, sb) {   // (sb: the seabed here, if it is worked out already)
     // under water: the outer coast's first metres (outside the coast) and the walls' foot (in the channel), each down until it
     // meets the seabed, then the seabed's own; off Ravenhithe a shelving beach
     if (cE < 0 || chan) {
       if (cE < -320) return null;
       const e = -cV, hO = cE < 0 ? outerFloor(-cE, gg) : Infinity;
       if (cE >= 0 && e > FOOT) return null;
-      const sb = seabed(x, z);
+      if (sb !== sb) sb = seabed(x, z);
       if (!chan) return gg.off ? Math.max(sb, hO, offshore(G, x, z)) : Math.max(sb, hO);
       const k = G.shelfK(s, side);
       if (k <= 0 && (hO <= sb || -KW * e <= sb)) return cE < 0 ? sb : null;   // (the wall is under the seabed even at its gentlest)
@@ -930,7 +937,7 @@ export function* build(I, ctx) {
   yield 'tors';
   // birch and pine on the lower slopes and the benches, thicker toward the milder mouth; tussock and fern higher up
   let trees = 0;
-  for (let i = 0; i < 6000 && trees < 250; i++) {
+  for (let i = 0; i < 6000 && trees < 215; i++) {
     const side = rng() < 0.5 ? -1 : 1, s = mix(G.len - 400, -200, Math.sqrt(rng())), c = 6 + rng() * 300, p = G.shore(s, side, c), h = H(p.x, p.z);
     if (h == null || h < 2.5 || h > 260 || inTown(p.x, p.z, 8)) continue;
     if (S.slopeAt(H, p.x, p.z, 1.5) > 0.85) continue;
@@ -939,7 +946,7 @@ export function* build(I, ctx) {
     if ((i & 31) === 31 && pace.due()) { yield; pace.resume(); }
   }
   let cover = 0;
-  for (let i = 0; i < 2400 && cover < 300; i++) {
+  for (let i = 0; i < 2400 && cover < 170; i++) {
     const side = rng() < 0.5 ? -1 : 1, s = mix(0, G.len, rng()), c = 4 + rng() * 420, p = G.shore(s, side, c), h = H(p.x, p.z);
     if (h == null || h < 1.5 || h > 380 || inTown(p.x, p.z, 0)) continue;
     if (S.slopeAt(H, p.x, p.z, 1.5) > 0.9) continue;
