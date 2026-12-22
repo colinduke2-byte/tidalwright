@@ -108,8 +108,8 @@ export function waterMaterial(look = null) {
           float y = vUv.y * 0.5 + 0.5, sd = vK.w * 41.0, x = vUv.x * vFar.x / (0.75 + 0.5 * y), fing = vn(vec2(x * 2.3 + sd, 1.3 + u * 0.7)) * 0.68 + vn(vec2(x * 6.0 + sd, 7.0 + u * 1.5)) * 0.32;
           float top = (0.25 + 0.95 * fing) * sqrt(max(1.0 - vUv.x * vUv.x, 0.0)), lip = smoothstep(top - 0.32, top - 0.06, y), in1 = 1.0 - smoothstep(top - 0.16, top, y);
           float thr = vn(vec2(x * 8.0 + sd, y * 1.8 - u * 2.2)) * 0.5 + vn(vec2(x * 21.0 - sd, y * 5.5 - u * 3.4)) * 0.5, hole = smoothstep(0.75 - 0.75 * u, 1.15 - 0.6 * u, 1.0 - thr + 0.35 * lip);
-          a = in1 * (1.0 - hole) * (0.2 + 0.3 * lip + 0.62 * smoothstep(0.42, 0.72, thr) + 0.12 * (1.0 - smoothstep(0.0, 0.4, y))) * smoothstep(0.0, 0.22, y + 0.14 * (vn(vec2(x * 9.0 + sd, 3.0)) - 0.35)) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.72, 1.0, u));
-          col = mix(uSea, uCol, 0.4 + 0.6 * smoothstep(0.3, 0.65, thr + 0.25 * lip));
+          a = in1 * (1.0 - hole) * (0.27 + 0.26 * lip + 0.5 * smoothstep(0.42, 0.72, thr) + 0.12 * (1.0 - smoothstep(0.0, 0.4, y))) * smoothstep(0.0, 0.22, y + 0.14 * (vn(vec2(x * 9.0 + sd, 3.0)) - 0.35)) * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.72, 1.0, u));
+          col = mix(uSea, uCol, 0.28 + 0.72 * smoothstep(0.34, 0.74, thr + 0.25 * lip));
         } else {
           float e = (1.0 - smoothstep(0.2, 1.0, abs(vUv.y))) * (0.35 + 0.95 * smoothstep(0.3, 0.7, vn(vUv * vec2(2.5, 5.0) + vK.w * 29.0))), l = exp(-pow((vUv.x - 0.1) * 4.0, 2.0)), d = exp(-pow((vUv.x + 0.45) * 3.4, 2.0));
           a = (l * 0.5 + d * 0.22) * e * smoothstep(0.0, 0.12, u) * (1.0 - u); col = mix(uSea * 0.55, uCol, l / max(l + d * 0.45, 1e-3));
@@ -323,8 +323,9 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
         if (now > was && vs > 0.9) {   // coming up through it: a crown of drops, a little foam
           const v = Math.min(vs, 9), m = Math.round(k * wide * v * (now === 2 ? 9 : 6)) + 2; crown(Math.min(m, 60), px, sea, pz, wide, v * 0.62, v * 0.3 + 0.3, ds, b.vx * 0.5, b.vz * 0.5); if (wide > 0.1) foamAt(px, pz, wide, 0.25 + wide * 0.8, 1.6 + 2.2 * big, 0.7);
           if (vs > 2.2 && L < 6 && i < 3 && !(b.sheetT > T - 0.35 && b.sheetT <= T)) { b.sheetT = T; for (let q = 0; q < 2; q++) sheet(px + rr(-1, 1) * wide * 0.7, pz + rr(-1, 1) * wide * 0.7, 0.12 + 0.07 * vs, 0.7, 0.5, b.vx * 0.45, b.vz * 0.45); }
-        } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k * (L < 6 ? 0.6 - 0.52 * clean : 1), ds, big);
-        if (now < was && vs < -1 && b.high >= (L < 6 ? 4 : 3) && b.vy < -1 && !(b.trail > 0)) {   // back from the air: the one blow of the whole body, and the bubbles it drags down
+        } else if (now < was && was === 2 && vs < -1) spill += splashAt(px, sea, pz, lx, lz, wide, L / NS, -vs, k * (L < 6 ? 0.6 - 0.52 * clean : 0.75), ds, big);
+        if (now < was && vs < -1 && b.high >= (L < 6 ? 4 : 3) && b.vy < -1 && !(b.trail > 0) && (L < 6 || i <= 2)) {   // (a whale topples: the great blow is when the chest comes down, not the tail that never quite left)
+            // back from the air: the one blow of the whole body, and the bubbles it drags down
           b.high = 0; b.trail = 1.5; b.hit = V3 * (1 + (1 - clean)); impact(px, pz, Math.max(...HALF(G)) * s * (0.8 + 0.4 * (1 - clean)), L, V3, b.vx, b.vz, clean, k, 1);
         }   // coming down on it
         b.out[i] = now;
