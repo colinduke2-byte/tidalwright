@@ -209,11 +209,16 @@ export class GB {
     for (let i = 0; i < n * 3; i += 9) { const ux = X[i + 3] - X[i], uy = X[i + 4] - X[i + 1], uz = X[i + 5] - X[i + 2], vx = X[i + 6] - X[i], vy = X[i + 7] - X[i + 1], vz = X[i + 8] - X[i + 2]; const q = i / 3; FN[q] = uy * vz - uz * vy; FN[q + 1] = uz * vx - ux * vz; FN[q + 2] = ux * vy - uy * vx; }
     const N = new Float32Array(n * 3), cr = o.flat ? 2 : o.crease ?? -2;
     if (cr < 1) {   // corners at one place share their faces' normals, weighed by area
-      const at = new Map(); for (let i = 0; i < n; i++) { const key = Math.round(X[i * 3] * 8192) + ',' + Math.round(X[i * 3 + 1] * 8192) + ',' + Math.round(X[i * 3 + 2] * 8192); const l = at.get(key); if (l) l.push(i); else at.set(key, [i]); }
-      for (const l of at.values()) for (const i of l) {
-        const f = i - i % 3, fl = Math.hypot(FN[f], FN[f + 1], FN[f + 2]) || 1; let x = 0, y = 0, z = 0;
-        for (const j of l) { const e = j - j % 3; if (cr > -1 && e !== f) { const el = Math.hypot(FN[e], FN[e + 1], FN[e + 2]) || 1; if ((FN[f] * FN[e] + FN[f + 1] * FN[e + 1] + FN[f + 2] * FN[e + 2]) / fl / el < cr) continue; } x += FN[e]; y += FN[e + 1]; z += FN[e + 2]; }
-        let L = Math.hypot(x, y, z); if (L < 1e-9) { x = FN[f]; y = FN[f + 1]; z = FN[f + 2]; L = fl; } N[i * 3] = x / L; N[i * 3 + 1] = y / L; N[i * 3 + 2] = z / L;
+      const at = new Map(), id = new Int32Array(n), x0 = X[0], y0 = X[1], z0 = X[2]; let c = 0;   // (half a millimetre apart is one place; one number per place, not a string: this runs over every coral at load)
+      for (let i = 0; i < n; i++) { const key = Math.round((X[i * 3] - x0) * 2048) * 17179869184 + Math.round((X[i * 3 + 1] - y0) * 2048) * 131072 + Math.round((X[i * 3 + 2] - z0) * 2048); let q = at.get(key); if (q === undefined) at.set(key, q = c++); id[i] = q; }
+      const put = (i, x, y, z) => { let L = Math.sqrt(x * x + y * y + z * z); const f = i - i % 3; if (L < 1e-9) { x = FN[f]; y = FN[f + 1]; z = FN[f + 2]; L = Math.sqrt(x * x + y * y + z * z) || 1; } N[i * 3] = x / L; N[i * 3 + 1] = y / L; N[i * 3 + 2] = z / L; };
+      if (cr < -1) {
+        const A = new Float32Array(c * 3); for (let i = 0; i < n; i++) { const f = i - i % 3, q = id[i] * 3; A[q] += FN[f]; A[q + 1] += FN[f + 1]; A[q + 2] += FN[f + 2]; }
+        for (let i = 0; i < n; i++) { const q = id[i] * 3; put(i, A[q], A[q + 1], A[q + 2]); }
+      } else {
+        const L = Array.from({ length: c }, () => []); for (let i = 0; i < n; i++) L[id[i]].push(i - i % 3);
+        for (let i = 0; i < n; i++) { const f = i - i % 3, fl = Math.hypot(FN[f], FN[f + 1], FN[f + 2]) || 1; let x = 0, y = 0, z = 0;
+          for (const e of L[id[i]]) { if (e !== f && (FN[f] * FN[e] + FN[f + 1] * FN[e + 1] + FN[f + 2] * FN[e + 2]) / fl / (Math.hypot(FN[e], FN[e + 1], FN[e + 2]) || 1) < cr) continue; x += FN[e]; y += FN[e + 1]; z += FN[e + 2]; } put(i, x, y, z); }
       }
     } else for (let i = 0; i < n; i++) { const f = i - i % 3, L = Math.hypot(FN[f], FN[f + 1], FN[f + 2]) || 1; N[i * 3] = FN[f] / L; N[i * 3 + 1] = FN[f + 1] / L; N[i * 3 + 2] = FN[f + 2] / L; }
     const pat = o.pat ?? 0, an = o.anim ?? 0, isF = typeof color === 'function';
