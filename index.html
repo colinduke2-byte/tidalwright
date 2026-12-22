@@ -472,7 +472,7 @@ const voyage = window.__twVoyage = createVoyage({ state, boat, ocean, player, ya
   fleet: { jump: (id) => regionLoader.jump(id), aboard: () => crew.standAt(0, 0), name: (id) => { const R = regionLoader.regions.get(id); return (R && R.pkg && R.pkg.name) || id; } },
   tierId: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).id, draught: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught ?? 1.2 });
 const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop', fishPrice: (it) => market.price(it), partPrice: (k, lv) => UPGRADES[k]?.levels[lv - 1]?.price });   // market: the trade economy (one API)
-const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts });   // market: the trade counters
+const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts, boats: { names: BOAT_TIERS.map((T) => T.name), parts: Object.keys(UPGRADES).length } });   // market: the trade counters
 const stalls = createIslandStalls({ scene, world, state, player, camera, trade, outposts, town });   // homestead: the trade counters stand where you can see them
 integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
 const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen(),
