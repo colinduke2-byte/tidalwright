@@ -29,7 +29,7 @@ export const BOX = {
   lost: 0.6,      // m2: the most of the walked deck a box may cut off (slivers between boxes, a dead end beside a house)
 };
 
-const tab = (Z, A, z) => { if (z <= Z[0]) return A[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return A[i - 1] + (A[i] - A[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return A[A.length - 1]; };
+export const tab = (Z, A, z) => { if (z <= Z[0]) return A[0]; for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return A[i - 1] + (A[i] - A[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return A[A.length - 1]; };
 /** The walked deck's height at (x, z): the deck table, or a catamaran's hull deck outboard of its inner edge (deck.hulls). */
 export function hullRampWidth(H, z) {
   const L = H.landing;

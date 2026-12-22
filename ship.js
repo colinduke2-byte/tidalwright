@@ -1736,7 +1736,7 @@ export const RIG = [
   // (her lines here are the envelope of both hulls: fleet.js catLines) and hangs a rudder on each hull. beamK: her waterline's
   // half width for the sea's ride (shipyard.js). stem: where the forestay comes down; roller: the anchor's; plateY: her name's height.
   { tier: 8, L: 12.0, beamK: 2.4, bul: 0.02, rise: 0, keelK: 0.8, sprit: 0, cat: true, landOnDeck: true, like: 2, wheel: { r: 0.4 },   // (steered standing at a pedestal wheel: helmseats.js)
-    masts: [{ z: 3.0, y: 2.87, s: 1.4, sy: 1.6, name: 'Mainsail' }], heads: ['Jib'],
+    masts: [{ z: 3.0, y: 2.87, s: 1.4, sy: 1.6, name: 'Mainsail', chain: { x: 1.775, y: 1.07 } }], heads: ['Jib'],   // (chain: the shrouds' feet on the hulls' inner rails)
     houses: [{ z0: -0.45, z1: 2.45, w: 1.15, h: 0.9, door: true, doorH: 0.78, varnish: true, sky: 1.55, ports: [0.15, 0.95, 1.75] }],   // (a low pod on the platform the helmsman sees over, windows in its fore face (fleet.js); h: sitting headroom in her saloon, cabins.js; doorH: its door comes down to the deck)
     stem: [0, 1.53, 7.75], roller: [0.16, 1.6, 7.95], plateY: 0.5, backX: 2.02, rods: [0.1, 0.5], lampZ: 7.95, under: 2.23, tankIn: 1.07, headGap: 0.8, grillX: -1.56, lantern: [-1.9, 1.82, -2.92],   // (grillX: her grill on the starboard length of the stern rail, clear of the way down to the platform; backX: the backstay's feet, on the hulls' inner edges; rods: the rod holders on the stern rail, either side of a rudder's tiller; lampZ: the bow lantern, on an iron ahead of the crossbeam; tankIn: her tanks stand on the platform against a hull's inner side; headGap: her jib's clew stays this far ahead of the mast; under: what hangs under a keelboat's hull hangs under her port hull)
     parts: ['rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'crane', 'lights', 'signal', 'nest', 'bunk', 'sonar', 'livewell', 'icebox'] },
@@ -1862,7 +1862,13 @@ function catDeck(G, D) {
   if (D.Z.length !== T.hullB.length) return;   // (her stations are the hulls' stations)
   D.zmax = Math.min(D.zmax, b.z - b.r - 0.22);
   D.windlass = { x: G.roller[0], z: b.z - T.windlassInset };
-  D.sternBench = { z: -2.55, half: 0.65, top: 0.94, foot: 0.07 };   // the cushioned locker behind the wheel (fleet.js): sat on (crew.js)
+  // Where you sit down when you stand still with nothing in hand (crew.js seatAt). zone: [x0, x1, z0, z1] stood in; at: [x, z] of the seat (null: where
+  // you stand, kept `in` from the zone's ends); f: the way you face; top: the seat's height, foot: how far what is under the feet stands over the deck; wait: s
+  D.seats = [{ zone: [-0.8, 0.8, -2.65, -1.93], at: [null, -2.51], in: 0.4, f: 0, top: 0.94, foot: 0.07, wait: 2.5 }];   // the cushioned locker behind the wheel (fleet.js)
+  for (const sx of [1, -1]) {
+    D.seats.push({ zone: sx > 0 ? [1.18, 1.62, 3.95, 5.5] : [-1.62, -1.18, 3.95, 5.5], at: ['hull', null], in: 0.1, f: -sx * Math.PI / 2, wait: 4 });   // on a hull's inner rail with your feet on the net, over the water going by
+    D.seats.push({ zone: sx > 0 ? [2.68, 3.1, 1.2, 3.75] : [-3.1, -2.68, 1.2, 3.75], at: [sx * (T.off + 0.1), null], in: 0.2, f: sx * Math.PI / 2, wait: 4 });   // on a trunk's cushions, looking out over the side
+  }
   D.trampoline = { start: T.z1 + 0.05, end: b.z - b.r - 0.03, edge: T.spine / 2, sag: T.netSag };
   D.holdHatches = [-1, 1].map(side => ({ x: side * T.off, z: T.holdZ, reach: 0.72 }));
   D.hulls = { X: T.hullB.map((w) => +(T.off - w).toFixed(3)), Y: T.hullS.map((s) => +(s - T.hullBul).toFixed(3)), ramp: 0.15, landing: T.landing };
@@ -1956,6 +1962,7 @@ function unitChains(m) {
       const ground = wx < deckEdge(wz) - 0.02 ? deckHeight(wz) : wx < beamAt(wz) + 0.02 ? sheerAt(wz) + 0.015 * dk : sheerAt(wz) - 0.12 * dk;
       if (wy <= ground) { foot = P.clone(); if (wx >= beamAt(wz) + 0.02) out.channels.push([wz, wx]); }
     }
+    if (m.chain) foot = V(Math.sign(P.x) * m.chain.x / m.s, BOOM_Y + (m.chain.y - m.y) / m.sy, S.z);   // (a wide boat's: her shrouds stand on a rail of their own, clear of the way along the deck)
     out[key].push(foot || S.clone());
   }
   return out;
@@ -1986,6 +1993,7 @@ function buildMastUnit(B, staff, i, m, D = null, G = null) {
     for (const c of [chain, chainAft]) {   // a deadeye and lanyard at each foot, standing on the rail or the channel
       const d = tip.clone().sub(c).normalize(), up = c.clone().addScaledVector(d, 0.26 / m.sy);
       B.rod(c, up, 0.026 * w, 0.026 * w, C.dark, 5, true);
+      if (m.chain) B.box(0.012 / m.s, 0.3 / m.sy, 0.05 / m.s, C.metal, c.x - Math.sign(c.x) * 0.02, c.y - 0.12 / m.sy, c.z);   // its chain plate, down the hull's inner side
     }
   });
   B.tag('mast' + i); bermudaFittings(B, sides);
