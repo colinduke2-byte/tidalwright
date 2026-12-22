@@ -1454,6 +1454,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     return out;
   }
 
+  const LET_GO = 1.25, LET_AIR = 0.5;   // seconds a fish that goes back is held up, and in the air on its way
   const tHold = { t: 0, pending: false };
   box.onPick = (it) => { box.close(); tHold.pending = false; if (it) changeTo(it.id); };
   api.update = function update(dt, t, ctx) {
@@ -1601,10 +1602,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       }
       case 'landed': {
         lineEnd = null; loadMag = 0.25 + 0.4 * Math.min(1, fish.wt / 10);
-        if (landed.released && st > 1.2) {   // bag full: it drops back into the water
-          if (st - dt <= 1.2) splash(tip.x, surfaceY(tip.x, tip.z, t), tip.z, 8, 1.6);
+        if (landed.released && st >= LET_GO + LET_AIR && st - dt < LET_GO + LET_AIR) {   // let go: it goes in where it came out, and swims off
+          spawnRing(landed.fx, landed.fz, 1.2 + fish.len, 0.9); splash(landed.fx, surfaceY(landed.fx, landed.fz, t), landed.fz, 10 + Math.round(8 * fish.len), 1.5); try { sfx.plop(0.5); } catch (e) { /* sound is a nicety */ }
         }
-        if (st > (landed.photo ? 3 : 2.4) && !dbg.pinCharge) { reset(); hideFish(); }
+        if (st > (landed.released ? 3.4 : landed.photo ? 3 : 2.4) && !dbg.pinCharge) { reset(); hideFish(); }
         break;
       }
       case 'retract': {
@@ -1983,14 +1984,22 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       const inHand = !!(ctx && ctx.handL) && !landed.byNet;
       if (inHand) ctx.handL.getWorldPosition(_hold).y -= hang * 0.6; else _hold.set(tip.x, tip.y - 0.5 - hang, tip.z);
       let x = lerp(landed.fx, _hold.x, s), y = lerp(landed.fy, _hold.y, s) + 1.4 * s * (1 - s), z = lerp(landed.fz, _hold.z, s);
-      if (landed.released && st > 1.2) { const u = Math.min(1, (st - 1.2) / 0.4); y = lerp(_hold.y, surfaceY(x, z, clockT) - 0.5, u * u); }
-      if (landed.released && st > 1.6) f.mesh.visible = false;
+      const off = landed.released ? st - LET_GO : -1, away = Math.atan2(landed.fx - handPos.x, landed.fz - handPos.z);
+      if (off > LET_AIR) {   // under again: a still moment, a kick of the tail, and away into the deep
+        const u = off - LET_AIR, go = Math.max(0, u - 0.15), run = 0.4 * u + 3.2 * go * go, sx = landed.fx + Math.sin(away) * run, sz = landed.fz + Math.cos(away) * run, sy = surfaceY(sx, sz, clockT);
+        const dy = Math.max(sy - 0.3 - 0.12 * fish.len - 0.9 * go * go, world.groundAt(sx, sz) + 0.12);
+        if (go > 1.6 || !isWater(sx, sz)) f.mesh.visible = false; else placeFish(f, fish.sp, fish.len, sx, dy, sz, away + 0.35 * Math.sin(u * 9) * Math.exp(-u * 2), -0.25 * Math.min(1, go * 2), lerp(0.5, 0, Math.min(1, u * 3)), 1.2, dt, 2.4);
+      }
+      else if (off > 0) {   // swung out over the side, head down
+        const u = off / LET_AIR, xx = lerp(_hold.x, landed.fx, u), zz = lerp(_hold.z, landed.fz, u), yy = lerp(_hold.y + hang * 0.6, surfaceY(landed.fx, landed.fz, clockT) - 0.1, u) + 1.1 * u * (1 - u);
+        placeFish(f, fish.sp, fish.len, xx, yy, zz, away, lerp(0.7, -0.9, u), lerp(1.1, 0.1, u), 1.1, dt, 2.2, lerp(big, 1, u));
+      }
       else {
         // shown broadside to the camera: lying across the view with its flank turned up, tail flapping
-        const camYaw = Math.atan2(camera.position.x - x, camera.position.z - z), up = s * (landed.released && st > 1.2 ? 0 : 1);
+        const camYaw = Math.atan2(camera.position.x - x, camera.position.z - z), up = s;
         placeFish(f, fish.sp, fish.len, x, y + hang * 0.6 * up, z, camYaw + Math.PI / 2 + sw * 1.5, lerp(Math.PI / 2 - 0.15, 0.35, up), lerp(sw, 1.25, up), 0.8, dt, 1.4, big);
       }
-      if (Math.floor(st * 6) !== Math.floor((st - dt) * 6) && st < 1.6) splash(x, y - hang, z, 1, 0.4);   // drips
+      if (Math.floor(st * 6) !== Math.floor((st - dt) * 6) && st < 1.6 && off < 0) splash(x, y - hang, z, 1, 0.4);   // drips
       // the landing net comes up under it, sized to the fish
       landNet.visible = landed.tool === 'net' && st < 1.1 && f.mesh.visible;
       if (landNet.visible) {
