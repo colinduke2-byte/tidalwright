@@ -2659,9 +2659,13 @@ export function createBoat(scene, ocean, world) {
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; if (pup.hoist >= 0) st.hoist = clamp(pup.hoist, 0, 1); }
       const hoist = st.hoist * st.hoist * (3 - 2 * st.hoist);
       const wind = windOf(t);
-      // Where the swell breaks on a shoal she is in a seaway whatever the weather: she rides the real surface, and it lifts and carries her.
+      // Over a shoal the swell stands up, shorter and steeper, and on a bar it breaks: there she is in a seaway whatever the weather. She
+      // rides the real surface, and it checks her, lifts her and carries her. (Nothing of it behind land, and exactly 0 in open water.)
       let shore = 0;
-      if (ocean.force && !moored && ocean.force.depthAt(pos.x, pos.z) < 9) { surfIn.r = 0; ocean.force.surfAt(pos.x, pos.z, t, surfIn); shore = sstep(0.08, 0.45, surfIn.r); }
+      if (ocean.force && !moored) {
+        const dp = ocean.force.depthAt(pos.x, pos.z);
+        if (dp < 7) { shore = 0.8 * (1 - sstep(2.2, 7, dp)) * sstep(0.35, 0.9, ocean.force.shelterAt(pos.x, pos.z)); surfIn.r = 0; ocean.force.surfAt(pos.x, pos.z, t, surfIn); shore = Math.max(shore, sstep(0.08, 0.45, surfIn.r)); }
+      }
       const swRide = Math.max(seaway.gate(seaOf()), shore), sw = pup || riding || rowOut ? 0 : swRide;   // 0 in a fair-weather sea
       const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading), lx = fz, lz = -fx;   // forward, port
 
