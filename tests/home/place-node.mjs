@@ -60,7 +60,7 @@ home.claim(); upTo(home, 'house', 1); upTo(home, 'docks', 1); upTo(home, 'worksh
 // ---- 2. nobody ends up in a wall
 /** Clear of walls, on the floor there, and a way out of the place. */
 const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.walkHeight(p.x, p.z), g = W.groundAt(p.x, p.z); if (p.y < g - 0.05) return 'under the ground'; if (h > p.y + 0.1 && h - g < WALKER.head) return `under a floor ${(h - p.y).toFixed(2)} m up`;
-  if (p.y - g > WALKER.head) return ''; const q = standNear(p.x, p.z, p.y, { surface: (x, z) => W.walkHeight(x, z), boxes: W.boxes, posts: W.obstacles, R: 11 }); return q ? 'shut in' : ''; };
+  if (p.y - g > WALKER.head) return ''; const q = standNear(p.x, p.z, p.y, { surface: (x, z) => W.walkHeight(x, z), ground: (x, z) => W.groundAt(x, z), boxes: W.boxes, posts: W.obstacles, R: 11 }); return q ? 'shut in' : ''; };
 { const worst = []; let n = 0, moved = 0, far = 0, tMax = 0, tSum = 0;
   for (const lv of [1, 2, 3]) for (const id of IDS) {
     const p = PLOTS[id], before = lv > 1 ? { [id]: lv - 1 } : {}, bits = [];
@@ -76,7 +76,7 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
   ok(!worst.length, `${n} places on the plots when a step appears: the player ends standing free each time (${moved} moved, at most ${far.toFixed(1)} m)`, worst.slice(0, 8)); ok(far < 14, 'never far'); console.log(`     (the check took ${(tSum / n).toFixed(1)} ms on average, once a change)`);
 }
 { player.position.set(500, 0, 500); loadLv(state, {}); A.frame(0.05); const p = PLOTS.house, x = p.x + 14, z = p.z - 3; player.position.set(x, W.groundAt(x, z), z); player.velocity.set(1, 0, 1); loadLv(state, ALL(3)); A.frame(0.05); ok(player.position.x === x && player.position.z === z && player.velocity.x === 1, 'someone well clear of it all is not touched');
-  for (const m of ['helm', 'crew', 'dive']) { player.mode = m; player.position.set(PLOTS.house.x, 3, PLOTS.house.z); loadLv(state, ALL(2)); A.frame(0.05); if (player.position.x !== PLOTS.house.x) ok(false, `a player in mode ${m} is moved`); } ok(true, 'at the helm, on deck and diving: left alone'); player.mode = 'walk'; }
+  const left = []; for (const m of ['helm', 'crew', 'dive']) { player.mode = m; player.position.set(PLOTS.house.x, 3, PLOTS.house.z); loadLv(state, ALL(2)); A.frame(0.05); if (player.position.x !== PLOTS.house.x) left.push(m); } ok(!left.length, 'at the helm, on deck and diving: left alone', left); player.mode = 'walk'; }
 { // a save made where a wall stands now: put right once the world is placed, not before
   state.worldHeld = true; loadLv(state, { house: 3 }); player.position.set(PLOTS.house.x, 6, PLOTS.house.z); A.frame(0.2); const still = player.position.x === PLOTS.house.x; player.position.y = W.groundAt(PLOTS.house.x, PLOTS.house.z); state.worldHeld = false; A.frame(0.1); ok(still && !fine(player.position, home), 'a save made inside a later wall: moved out after the load, once the world is placed', fine(player.position, home)); }
 
@@ -84,8 +84,10 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
 { const wrong = [], E = (id) => state.interactables.find((i) => i.id === 'home-plot-' + id); player.position.set(500, 0, 500); let tAll = 0;
   for (const n of [0, 1, 2, 3]) { loadLv(state, n ? ALL(n) : {}); A.frame(0.05);
     for (const id of IDS) { const it = E(id), t0 = performance.now(), x = it.x, z = it.z; tAll += performance.now() - t0; const y = W.walkHeight(x, z), p = PLOTS[id], d = Math.hypot(x - p.x, z - p.z);
-      const q = standNear(x, z, y, { surface: (a, b) => W.walkHeight(a, b), boxes: W.boxes, posts: W.obstacles, R: 14, min: 0.1 }); if (!clear(x, z) || y < 0.1 || q || d > 12) wrong.push([id, n, y.toFixed(2), clear(x, z) ? 'clear' : 'in a wall', q === null ? 'reached' : 'no way there', d.toFixed(1)]); } }
+      const q = standNear(x, z, y, { surface: (a, b) => W.walkHeight(a, b), ground: (a, b) => W.groundAt(a, b), boxes: W.boxes, posts: W.obstacles, R: 14, min: 0.1 }); if (!clear(x, z) || y < 0.1 || q || d > 12) wrong.push([id, n, y.toFixed(2), clear(x, z) ? 'clear' : 'in a wall', q === null ? 'reached' : 'no way there', d.toFixed(1)]); } }
   ok(!wrong.length, 'every plot\'s E point, unbuilt and at each step: dry, clear and to be walked to', wrong); console.log(`     (48 of them found in ${tAll.toFixed(0)} ms)`);
+  const shut = []; for (const n of [1, 2, 3]) { loadLv(state, ALL(n)); A.frame(0.05); for (const id of IDS) { const d = home.spot(id, 'door'), it = E(id); if (d && Math.hypot(d.x - it.x, d.z - it.z) > 0.05) shut.push([id, n]); } }
+  ok(!shut.length, 'and it is the door itself where there is one (a door that cannot be walked to sends E to the nearest place that can)', shut);
   loadLv(state, ALL(3)); A.frame(0.05); const inside = home._spots.filter((s) => !clear(s.x, s.z)).map((s) => s.id); ok(!inside.length, 'no driftwood, stone or fronds to gather inside a finished building', inside);
   loadLv(state, ALL(1)); A.frame(0.05); }
 

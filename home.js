@@ -266,8 +266,8 @@ export function layoutFacts() {
 }
 
 // ═════════════════════════════ walls, floors and the walker (pure) ═════════════════════════════
-/** The walker, as player.js has it: radius, a step up (in the water), the shallowest swim, room to stand under a floor; cell: the flood's grid. */
-export const WALKER = { r: 0.35, up: 0.45, upWade: 0.7, wade: -0.9, head: 1.95, cell: 0.28 };
+/** The walker, as player.js has it: radius, a step up (in the water), the steepest natural ground, the shallowest swim, room to stand under a floor; cell: the flood's grid. */
+export const WALKER = { r: 0.35, up: 0.45, upWade: 0.7, slope: 1.1, wade: -0.9, head: 1.95, cell: 0.28 };
 /** Is a walker at (x, z) clear of these boxes and posts? (bushes are soft) */
 export function clearOf(x, z, boxes, posts, r = WALKER.r) {
   for (let i = 0; i < boxes.length; i++) {
@@ -280,15 +280,16 @@ export function clearOf(x, z, boxes, posts, r = WALKER.r) {
 /**
  * Where someone can stand near (x, z), walking in from outside: a flood over a grid of half size R round the place, from its rim, that steps up
  * no more than the walker does and never through a wall, so a place shut in by walls does not count. surface(x, z, y): what they stand on
- * there when they come from height y. y: the height they are at now (a place much higher or lower is another floor). min: the lowest
+ * there when they come from height y; ground(x, z): the natural ground, which they climb only up to WALKER.slope. y: the height they are at now (a place much higher or lower is another floor). min: the lowest
  * ground that will do. Returns null when (x, z) itself is fine, else the nearest place { x, y, z }, or false when there is none.
  */
-export function standNear(x, z, y, { surface, boxes, posts, R = 9, min = WALKER.wade }) {
+export function standNear(x, z, y, { surface, ground = null, boxes, posts, R = 9, min = WALKER.wade }) {
   const C = WALKER.cell, n = Math.ceil(R / C), N = 2 * n + 1, ys = new Float32Array(N * N).fill(NaN), queue = [];
   const visit = (i, j, from) => {
     const k = i * N + j; if (ys[k] === ys[k]) return;
     const px = x + (i - n) * C, pz = z + (j - n) * C; if (!clearOf(px, pz, boxes, posts)) { ys[k] = -Infinity; return; }
     const h = surface(px, pz, from); if (h < WALKER.wade || h - from > (from < 0.15 ? WALKER.upWade : WALKER.up)) return;
+    if (ground && from > 0.15 && h - from > WALKER.slope * C && h < ground(px, pz) + 0.02) return;
     ys[k] = h; queue.push(k);
   };
   for (let i = 0; i < N; i++) for (const [a, b] of [[i, 0], [i, N - 1], [0, i], [N - 1, i]]) visit(a, b, surface(x + (a - n) * C, z + (b - n) * C, 1e9));
@@ -525,7 +526,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   }
   /** What someone coming from height y stands on at (x, z), and the walls round there. */
   const surface = (x, z, y) => { const q = baseWalk ? baseWalk.call(world, x, z) : H(x, z), w = walkAt(x, z, y); return w != null && w > q ? w : q; };
-  const wallsBy = (x, z, R) => ({ surface, boxes: (world.boxesNear ? world.boxesNear(x, z, R) : world.boxes).slice(), posts: (world.obstaclesNear ? world.obstaclesNear(x, z, R) : world.obstacles).slice(), R });
+  const wallsBy = (x, z, R) => ({ surface, ground: H, boxes: (world.boxesNear ? world.boxesNear(x, z, R) : world.boxes).slice(), posts: (world.obstaclesNear ? world.obstaclesNear(x, z, R) : world.obstacles).slice(), R });
   /** Is (x, z) in or right beside what stands of building id? */
   function reachOf(id, x, z) {
     const I = placed.of[id], p = plots[id]; if (!I) return false;
@@ -671,7 +672,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   }
   /** Four metres straight ahead one way or another: enough to know a place is not shut in, for much less than the flood. */
   function wayOut(x, z, y, W) {
-    for (let a = 0; a < 12; a++) { const dx = Math.sin(a * Math.PI / 6), dz = Math.cos(a * Math.PI / 6); let h = y, d = 0.25; for (; d <= 4; d += 0.25) { const n = surface(x + dx * d, z + dz * d, h); if (n < 0 || n - h > 0.35 || !clearOf(x + dx * d, z + dz * d, W.boxes, W.posts)) break; h = n; } if (d > 4) return true; }
+    for (let a = 0; a < 12; a++) { const dx = Math.sin(a * Math.PI / 6), dz = Math.cos(a * Math.PI / 6); let h = y, d = 0.25; for (; d <= 4; d += 0.25) { const n = surface(x + dx * d, z + dz * d, h); if (n < 0 || Math.abs(n - h) > 0.35 || !clearOf(x + dx * d, z + dz * d, W.boxes, W.posts)) break; h = n; } if (d > 4) return true; }
     return false;
   }
   for (const id of IDS) {
