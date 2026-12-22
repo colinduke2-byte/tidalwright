@@ -309,7 +309,7 @@ function* granite(K, shp, I, top, seals) {
   for (const T of TORS) {
     yield 'tor';
     const cx = I.x + T[0], cz = I.z + T[1], a = T[2], b = a * 0.75, rad = (th, q) => Math.pow(q / (Math.pow(Math.abs(Math.sin(th)) / a, 4) + Math.pow(Math.abs(Math.cos(th)) / b, 4)), 0.25);
-    const step = 2.5; let th = rng() * 0.4;
+    let th = rng() * 0.4;
     while (th < TAU) {
       const r = rad(th, 1.25), w = 1.2 + rng() * 1.1, ux = Math.sin(th), uz = Math.cos(th), x = cx + ux * r, z = cz + uz * r; th += (w * 2 + 0.05) / r;
       const lo = hc(cx + ux * (r + 1.3), cz + uz * (r + 1.3)), hi = Math.min(hc(cx + ux * (r - 1.4), cz + uz * (r - 1.4)), Math.hypot(x - top.x, z - top.z) < 9 ? top.y - 2.8 : 99), rise = hi - lo; if (rise < 1.1 || !free(x, z, 1.2, 1)) continue;
