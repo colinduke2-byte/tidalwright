@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 const { SHARED } = await import('../../shared.js');
 const { SEA_DETAIL, chopRms, seaDetailFields, makeSeaDetailTexture, seaDetailUniforms, SEA_DETAIL_GLSL } = await import('../../seadetail.js');
-const { createOcean, createBoat, LONG_WAKE, kelvinWidth, divergingWavelength, createLongWake } = await import('../../ocean.js');
+const { createOcean, createBoat, LONG_WAKE, kelvinWidth, createLongWake } = await import('../../ocean.js');
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 
@@ -65,9 +65,6 @@ const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') +
   const t35 = Math.tan(LONG_WAKE.halfAngle * Math.PI / 180);
   ok('Kelvin wedge: half angle 19.47 degrees', Math.abs(kelvinWidth(10) - 10 * t35) < 1e-9 && Math.abs(t35 - 1 / Math.sqrt(8)) < 1e-4);
   ok('the wedge stops widening at its widest', kelvinWidth(1000) === LONG_WAKE.widthMax && kelvinWidth(1000, 0.5) === LONG_WAKE.widthMax * 0.5);
-  const L5 = divergingWavelength(5), want = 2 * Math.PI * 25 / 9.81 * Math.cos(35.26 * Math.PI / 180) ** 2;
-  ok('diverging waves: wavelength 2 pi v^2 / g cos^2 35 degrees', Math.abs(L5 - want) < 1e-6 && Math.abs(divergingWavelength(10) / L5 - 4) < 1e-9, `${L5.toFixed(2)} m at 5 m/s`);
-
   const scene = new THREE.Scene(), ocean = createOcean(scene), lw = createLongWake(scene, ocean);
   const waterOrder = Math.max(...scene.children.filter((o) => o.name === 'tw-water').map((o) => o.renderOrder));
   ok('one mesh, named, drawn after the water and before the white wake', lw.mesh.name === 'tw-long-wake' && lw.mesh.renderOrder > waterOrder && lw.mesh.renderOrder < 2 && scene.children.includes(lw.mesh), `water ${waterOrder}, long wake ${lw.mesh.renderOrder}`);
@@ -77,8 +74,9 @@ const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('the trail is bounded', lw.samples > 20 && lw.samples <= LONG_WAKE.max - 1, `${lw.samples} samples`);
   ok('buffers are not reallocated as she sails', lw.mesh.geometry.attributes.position.array === pos0 && lw.mesh.geometry.attributes.aData.array === dat0);
   ok('the drawn range covers the trail', lw.mesh.geometry.drawRange.count === lw.samples * 12);
-  const L = lw.uniforms.uWaveL.value;
-  ok('crest spacing follows her speed', Math.abs(L - divergingWavelength(5)) < 0.05, `${L.toFixed(2)} m`);
+  // (changed: its waves were short crests across the arms, spaced by her speed now, so the whole trail bunched into a comb of dark
+  //  bars when she slowed. The swells along the arms are measured in metres from the edge: nothing in the picture follows her speed)
+  ok('no pattern of the old trail follows her speed of the moment', !('uWaveL' in lw.uniforms) && !/uWaveL/.test(lw.mesh.material.fragmentShader));
   // the wedge opens astern: the outer vertices at the end are wider than near the bow, and never past the widest
   const P = pos0, last = lw.samples;
   const half = (i) => Math.hypot(P[(i * 3) * 3] - P[(i * 3 + 2) * 3], P[(i * 3) * 3 + 2] - P[(i * 3 + 2) * 3 + 2]) / 2;

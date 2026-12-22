@@ -763,7 +763,8 @@ const WATER_FRAG = /* glsl */`
     float tw_ = fwidth(tilt) * 0.7;
     // (the bright band's threshold wanders with a slow noise, so its peaks do not line up in the wave set's lattice)
     float b2t = 0.085 + (n1 - 0.5) * 0.07 + (0.5 - d1.g) * 0.05;
-    float b1 = smoothstep(0.030 - tw_, 0.042 + tw_, tilt), b2 = smoothstep(b2t - tw_, b2t + 0.015 + tw_, tilt), bd = smoothstep(0.035 - tw_, 0.050 + tw_, -tilt);
+    // (eased over a good part of the slope, not switched on at it: near by, hard edges cut the sea into pale flat scraps)
+    float b1 = smoothstep(0.010 - tw_, 0.072 + tw_, tilt), b2 = smoothstep(b2t - 0.020 - tw_, b2t + 0.050 + tw_, tilt), bd = smoothstep(0.018 - tw_, 0.072 + tw_, -tilt);
     // Under the moon in a stiff breeze the lit faces of the chop lie in a regular lattice of pale stripes across the whole sea:
     // fainter there, and broken into patches by a slow noise.
     float bandN = uNight * smoothstep(0.8, 1.5, uWind);
@@ -1064,7 +1065,8 @@ const WATER_FRAG = /* glsl */`
       vec3 lf = foamC * (0.70 + 0.30 * fl) + skyRef * 0.12;
       foamC = mix(foamC, lf, uDetailK);
     }
-    col = mix(col, foamC, white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
+    // (thin foam lets the lit water through: it is pale sea green, not the lilac that white over deep blue makes)
+    col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC, smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
     white = max(white, glint * 0.9);
     col *= 1.0 - spoutDark * (1.0 - white);   // the dark spot and dark streaks under a waterspout
@@ -1574,7 +1576,7 @@ function createHulls(scene, sprayFx = null) {
         }
         U.uHullXC.value[k].set(e[12] + e[8] * zm, e[14] + e[10] * zm, reach * reach, sstep(0.4, 2.6, Math.abs(V)));
         if (h.wake) {
-          if (!h._wake) h._wake = createWake(scene, sea, 84);
+          if (!h._wake) h._wake = createWake(scene, sea, h.noBow ? 150 : 84);
           const fl = Math.hypot(e[8], e[10]) || 1, pl = Math.hypot(e[0], e[2]) || 1;
           h._wake.update(t, e[12] + e[8] * P.z1, e[14] + e[10] * P.z1, e[0] / pl, e[2] / pl, sstep(0.3, 3.2, Math.abs(V)) * (fl > 0 ? 1 : 0));
         } else if (h._wake) h._wake.clear();
@@ -1758,7 +1760,7 @@ const REEF_AREA = [1, 0.8, 0.6, 0.38];     // sail area left at each reef (0 = f
 const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at each reef
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
-const WAKE_LIFE = 9, WAKE_ARMS = 6, WAKE_STEP = 0.5;   // the V arms fade in 6 s, the foam trail lingers for 9
+const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 s, the foam trail lingers for 13
 function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -1785,7 +1787,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         // How much of the water is white (0..1), the same foam the whitecaps are cut from (foamtex.js): the two arms of the V
         // and the churn astern start as one sheet, open into holes and patches as they age, and end as loose flecks.
         vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
-        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.78 + (ft.x - 0.5) * 0.42, 0.0, 1.0);   // smaller holes than the open sea's: no gap as wide as the wake
+        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
         float ue = u + (ft.z - 0.5) * 0.24;                                               // ragged, not ruled, edges
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
@@ -1794,8 +1796,8 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
         float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
         float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
-        float soft = 0.10 + 0.14 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.6, age);
-        float milk = m * (1.0 - 0.5 * age) * 0.42 * (1.0 - uBio);                         // the air in the water between the patches: one soft wake, not scraps
+        float soft = 0.13 + 0.20 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.5, age);
+        float milk = m * (1.0 - 0.35 * age) * 0.58 * (1.0 - uBio) * (1.0 - smoothstep(0.42, 0.95, u + (ft.z - 0.5) * 0.7 + (ft.x - 0.5) * 0.25));                         // the air in the water between the patches: one soft wake, not scraps
         float a = max(foamA * 0.92, milk); a = mix(a, a * 0.4, uDive);
         vec3 col = mix(mix(uShallow, uFoam, 0.45), uFoam, smoothstep(0.0, 0.5, foamA));
         if (uBio > 0.0) {
@@ -1859,8 +1861,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
 }
 
 // The long wake (the sea surface pass, the player's boat only): what a moving hull leaves on the sea after the foam has gone.
-// The Kelvin wedge (19.5 deg each side of her track) with the feathered crests of her diverging waves along its edges, their
-// spacing set by her speed as real ship waves' is, and down the middle a darker, smoother slick with soft drifts of old foam that
+// The Kelvin wedge (19.5 deg each side of her track) with long, low, broken swells lying along its edges, and down the middle a darker, smoother slick with soft drifts of old foam that
 // lasts long after the white wake. One ribbon of 3 vertices across (the middle rides the waves too), one draw call, samples
 // pooled (nothing allocated as she sails). Look only: nothing reads it.
 //   const lw = createLongWake(scene, ocean); lw.update(t, sternX, sternZ, portX, portZ, speed, widthK, lengthK); lw.clear()
@@ -1872,15 +1873,10 @@ export const LONG_WAKE = {
   widthMax: 22,     // m, the wedge stops widening here (its edges have faded by then anyway)
   speedMin: 0.6,    // m/s: slower than this she leaves no wake waves
   speedFull: 3.0,   // m/s: from here the waves are at full strength
-  crestAngle: 35.26,// deg between her track and the diverging waves' direction (so their crests run at about 55 deg to it)
   fadeFar: [150, 420],   // m from the camera: the ribbon fades out here (so it never draws over the haze)
 };
 export function kelvinWidth(d, widthK = 1) {   // half width of the wedge d m astern of her bow
   return Math.min(d * Math.tan(LONG_WAKE.halfAngle * Math.PI / 180), LONG_WAKE.widthMax * widthK);
-}
-export function divergingWavelength(speed) {   // m between the crests of her diverging waves (deep water): 2 pi v^2 / g * cos^2
-  const c = Math.cos(LONG_WAKE.crestAngle * Math.PI / 180);
-  return 2 * Math.PI * speed * speed / 9.81 * c * c;
 }
 export function createLongWake(scene, ocean) {
   const W = LONG_WAKE, M = W.max;
@@ -1893,9 +1889,8 @@ export function createLongWake(scene, ocean) {
   const U = ocean.uniforms;
   const uniforms = {
     uFoam: LOOK.foam, uMid: U.uMid, uDeep: U.uDeep, uDive: SHARED.diveMix, uT: SHARED.time, uNight: SHARED.night, uWindK: LOOK.windK,
-    uSeaDetail: U.uSeaDetail, uDetailK: U.uDetailK, uSdOrg: U.uSdOrg, uNzO: NZ_O, uWaveL: { value: 8 }, uWidthK: { value: 1 }, ...HULL, ...HULLX,
+    uSeaDetail: U.uSeaDetail, uDetailK: U.uDetailK, uSdOrg: U.uSdOrg, uNzO: NZ_O, uWidthK: { value: 1 }, ...HULL, ...HULLX,
   };
-  const ca = Math.cos(W.crestAngle * Math.PI / 180), sa = Math.sin(W.crestAngle * Math.PI / 180);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
@@ -1905,7 +1900,7 @@ export function createLongWake(scene, ocean) {
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${SEA_DETAIL_GLSL}
-      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWaveL, uWidthK; varying vec4 vData; varying vec3 vP;
+      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWidthK; varying vec4 vData; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;
@@ -1915,11 +1910,15 @@ export function createLongWake(scene, ocean) {
         float rough = smoothstep(1.0, 1.8, uWindK);                       // a rough sea hides her waves sooner
         float fadeAge = (1.0 - smoothstep(0.35 - 0.2 * rough, 0.85 - 0.3 * rough, age));
         float fadeFar = 1.0 - smoothstep(${W.fadeFar[0].toFixed(1)}, ${W.fadeFar[1].toFixed(1)}, distance(cameraPosition, vP));
-        // The diverging waves: short crests in echelon along each edge of the wedge, standing still to her as she sails.
-        float ph = (d * ${ca.toFixed(4)} + w * ${sa.toFixed(4)}) / max(uWaveL, 0.3) * 6.2832 + (n - 0.5) * 1.2;
-        float edge = smoothstep(0.50, 0.86, u + (n - 0.5) * 0.08) * (1.0 - smoothstep(0.93, 1.0, u));
-        float cw = cos(ph), crest = pow(max(cw, 0.0), 5.0) * edge * (0.45 + 0.9 * smoothstep(0.3, 0.7, n)), trough = smoothstep(0.45, 0.85, -cw) * edge;
-        float waveK = s * smoothstep(4.0, 12.0, d) * pow(8.0 / max(d, 8.0), 0.33) * fadeAge * (1.0 - 0.6 * rough);
+        // The two arms: long low swells she pushes out, lying along the edges of the wedge and following each other in. Measured in
+        // metres from the edge, so they never bunch up when she slows or stretch as the wedge widens, and broken along their length by
+        // the noise. (Not the short crests across the arms that a real wake has: from above those read as a comb of dark bars.)
+        float hw = w / max(u, 0.02), q = hw - w + (n - 0.5) * 1.5;        // m in from the edge
+        float brk = smoothstep(0.36, 0.68, ${nz('vP.xz', 0.12, '+ 7.0')} * 0.62 + n * 0.38);
+        float wd = 0.55 + 0.035 * hw, q1 = (q - 1.4 * wd) / wd, q2 = (q - 5.4 * wd) / (wd * 1.25), qt = (q - 3.4 * wd) / (wd * 1.2);
+        float crest = exp(-q1 * q1) * (0.25 + 0.75 * brk) + exp(-q2 * q2) * 0.5 * brk, trough = exp(-qt * qt) * (0.35 + 0.65 * brk);
+        crest *= 1.0 - smoothstep(0.9, 1.0, u); trough *= smoothstep(0.15, 0.4, u);
+        float waveK = s * smoothstep(5.0, 16.0, d) * pow(8.0 / max(d, 8.0), 0.33) * fadeAge * (1.0 - 0.6 * rough);
         // The slick down the middle: darker, glassy water where she smoothed the chop, with threads of old foam on it.
         float slick = (1.0 - smoothstep(0.18, 0.45, u + (n - 0.5) * 0.15)) * smoothstep(6.0, 14.0, d) * s * (1.0 - smoothstep(0.5, 1.0, age));
         // (soft drifts of old bubbles that break up and sink: no threads, they read as a net from above)
@@ -1931,10 +1930,10 @@ export function createLongWake(scene, ocean) {
         }
         vec3 pale = mix(uMid * 1.25, uFoam, 0.3), dark = mix(uDeep, uMid, 0.2);
         vec3 col = dark; float a = 0.0;
-        a = trough * waveK * 0.30; col = dark;
-        float ac = crest * waveK * 0.24; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
+        a = trough * waveK * 0.13; col = dark;
+        float ac = crest * waveK * 0.26; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
         float asl = slick * 0.18; col = mix(col, mix(uDeep, uMid, 0.5), asl / max(a + asl, 1e-4)); a = max(a, asl);
-        float al = lace * 0.34; col = mix(col, uFoam * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
+        float al = lace * 0.30; col = mix(col, mix(uMid, uFoam, 0.6) * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
         a *= fadeFar * (1.0 - uDive);
         if (a < 0.006) discard;
         gl_FragColor = vec4(col, a);
@@ -1944,7 +1943,7 @@ export function createLongWake(scene, ocean) {
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, last = -1;
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
     const w = kelvinWidth(d / wl, wk);
@@ -1979,10 +1978,6 @@ export function createLongWake(scene, ocean) {
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
-      // the crest spacing follows her speed, eased so a gust does not make the pattern jump
-      const L = divergingWavelength(Math.max(speed, W.speedMin)) * lengthK;
-      uniforms.uWaveL.value = last < 0 ? L : uniforms.uWaveL.value + (L - uniforms.uWaveL.value) * Math.min(1, Math.max(0, t - last) * 0.8);
-      last = t;
       n = 0; d = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, s);
       for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s); }
