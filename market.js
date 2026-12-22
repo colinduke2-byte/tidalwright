@@ -226,14 +226,14 @@ export function createMarket({ scene, world, state, camera, boat }) {
 
   function open() {
     if (isOpen || sleeping) return;
-    isOpen = true; tab = 'sell'; note = ''; noteBad = false; confirmAll = false; undo = null; confirm.clear();
+    isOpen = true; pauseHold(state, 'market', () => isOpen); tab = 'sell'; note = ''; noteBad = false; confirmAll = false; undo = null; confirm.clear();
     noteVisit(state.g);   // market-tabs-rules.js: visits help unlock the later tabs
     document.body.appendChild(root); render(); state.save();
     focusFirst(panel, '.twm-tabs button.on');   // SH-12: the keyboard starts on the current tab
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
+    if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'market'); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
   }
 
   const boatAtDock = () => {
