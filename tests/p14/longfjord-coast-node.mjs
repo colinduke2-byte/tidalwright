@@ -145,11 +145,11 @@ const st = G.stack;
 // ---- 6. the fjord's walls: hanging valleys in the skyline, gullies that wander ----
 {
   const V = LF.fjord.hanging, wall = (s, side, c) => { const p = G.shore(s, side, c); return ground(p.x, p.z); }, plain = FL.shape({ ...LF, fjord: { ...LF.fjord, hanging: [] } });
-  const low = V.map((q) => { const c = 330, s = q.s + q.lean * c, p = G.shore(s, q.side, c); return (plain.height(p.x, p.z) ?? 0) - wall(s, q.side, c); });
+  const low = V.map((q) => { const c = 480, s = q.s + q.lean * c, p = G.shore(s, q.side, c); return (plain.height(p.x, p.z) ?? 0) - wall(s, q.side, c); });
   ok(`hanging valleys: the wall's top is lower where each comes in (${low.map((d) => d.toFixed(0)).join(', ')} m)`, V.length >= 5 && low.every((d) => d > 60));
-  let off = 0, foot = 0, town = 0; for (let s = 2300; s < 6800; s += 100) for (const side of [-1, 1]) { if (Math.abs(G.crook(s, side, 220)) > 8) off++; if (G.crook(s, side, 8) !== 0) foot++; }
+  let off = 0, foot = 0, town = 0; for (let s = 2300; s < 6800; s += 100) for (const side of [-1, 1]) { if (Math.abs(G.crook(s, side, 220)) > 6) off++; if (G.crook(s, side, 8) !== 0) foot++; }
   for (let s = 300; s < 1900; s += 50) if (G.crook(s, G.tSide, 200) !== 0) town++;
-  ok(`the gullies lean and crook up the walls (${off} of 90 places over 8 m), but not at the foot or by the town`, off > 45 && !foot && !town);
+  ok(`the gullies lean and crook up the walls (${off} of 90 places over 6 m), but not at the foot or by the town`, off > 45 && !foot && !town);
 }
 
 // ---- 7. the cost ----

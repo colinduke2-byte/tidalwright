@@ -88,7 +88,7 @@ export function longfjord(I) {
    *  floor climbs back to the plateau over a kilometre, running in at a slant. */
   const hang = (s, side, c) => {
     if (c > 1100) return 0; let d = 0;
-    for (const V of HANG) { const q = Math.abs(s - V.s - V.lean * c) / V.w; if (V.side === side && q < 1) d = Math.max(d, V.drop * sm(1, 0.2, q) * sm(1100, 250, c)); }
+    for (const V of HANG) { const q = Math.abs(s - V.s - V.lean * c) / V.w; if (V.side === side && q < 1) d = Math.max(d, V.drop * sm(1, 0.2, q) * sm(60, 400, c) * sm(1100, 400, c)); }
     return d;
   };
   const wob = (ca, sa) => 70 * N(ca * 2.1 + sd, sa * 2.1 - 1.3) + 28 * N(ca * 6.3 - 2, sa * 6.3 + sd);   // coves and points, by bearing
