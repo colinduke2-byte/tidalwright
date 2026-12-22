@@ -136,6 +136,15 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
   const dim = [], light = {}; for (const id of IDS) { light[id] = []; for (const n of [1, 2, 3]) { loadLv(state, { [id]: n }); const g = (N) => { SHARED.night.value = N; A.frame(0.05); return [cols('home-glass'), cols('home-glow')]; }, d = g(0), v = g(1), up = (k) => v[k].reduce((t, q, i) => t + Math.max(0, q - d[k][i]), 0); light[id].push(Math.round(up(0) + 3 * up(1))); } if (!(light[id][1] >= light[id][0] && light[id][2] > light[id][1])) dim.push(id); }
   ok(!dim.length, 'by night every building is brighter a step up', Object.fromEntries(dim.map((id) => [id, light[id]]))); SHARED.night.value = 0; }
 
+// ---- 5c. far away: the shells, with the same silhouette as the buildings, and the shadow cast by the same shells near by
+{ const G = home._group, seen = (d) => { A.frame(0.05, 0.05, { x: d, z: 0 }); return ['home-buildings', 'home-far', 'home-shadow', 'home-lights'].map((n) => (G.getObjectByName(n).visible ? 1 : 0)).join(''); }, S0 = [];
+  loadLv(state, ALL(3)); S0.push(seen(0), seen(519), seen(530), seen(700), seen(530), seen(500), seen(3300));
+  ok(S0.join() === '1011,1011,1011,0101,0101,1011,0000' || S0.join() === '1011,1011,0101,0101,0101,1011,0000', 'near: the buildings with the shells\' shadow; past 520 m the shells; past 3.2 km nothing; no flicker at the edge', S0);
+  ok(G.getObjectByName('home-shadow').geometry === G.getObjectByName('home-far').geometry && G.getObjectByName('home-shadow').castShadow && !G.getObjectByName('home-buildings').castShadow, 'the shadow is the shells\' own geometry');
+  const off = []; for (const id of IDS) for (const n of [1, 2, 3]) { loadLv(state, { [id]: n }); A.frame(0.05); const p = home._plots[id], ext = (m) => { const P = G.getObjectByName(m).geometry.attributes.position.array, c = Math.cos(p.ry), s = Math.sin(p.ry); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y1 = -1e9; for (let i = 0; i < P.length; i += 3) { const dx = P[i] - p.x, dz = P[i + 2] - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; y1 = Math.max(y1, P[i + 1] - p.y); if (P[i + 1] - p.y < 0.8) continue; x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); z0 = Math.min(z0, lz); z1 = Math.max(z1, lz); } return [x0, x1, z0, z1, y1]; };
+    const a = ext('home-buildings'), b = ext('home-far'); if ((b[4] < a[4] * 0.6 - 0.3 && id !== 'docks' && id !== 'garden') || b[4] > a[4] + 0.8 || b[1] - b[0] > a[1] - a[0] + 1.2 || b[3] - b[2] > a[3] - a[2] + 1.2) off.push([id, n, 'top ' + a[4].toFixed(1) + ' / ' + b[4].toFixed(1), 'wide ' + (a[1] - a[0]).toFixed(1) + ' / ' + (b[1] - b[0]).toFixed(1), 'deep ' + (a[3] - a[2]).toFixed(1) + ' / ' + (b[3] - b[2]).toFixed(1)]); }
+  ok(!off.length, 'each shell is as high as its building (but for the jetty\'s lamp posts and the garden\'s poles) and no wider (building / shell)', off); }
+
 // ---- 6. co-op: a guest on the host's Key
 { const gW = () => JSON.parse(JSON.stringify(sharedW.home)), sharedW = {}, fns = [], hNet = { mode: 'host', peers: () => [], on() {}, onRequest() {}, hostPresence: () => null };
   loadLv(state, {}); A.frame(0.05); A.home._group.visible = false;

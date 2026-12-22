@@ -64,8 +64,8 @@ ok(D1.can && /Shore hut/.test(D1.text) && /1200 coins/.test(D1.text), 'the panel
 await click('.twh-panel button[data-act="build"]');
 const D2 = await h.ev(() => { const T = window.__tw, H = T.home, ev = []; H.on('built', (id, l) => ev.push([id, l])); window.__homeEv = ev;
   const r = { open: !!document.querySelector('.twh-panel'), building: H.building, money: T.state.g.money, rising: !!H._group.getObjectByName('home-rising') };
-  T.advance(3); r.half = H._group.getObjectByName('home-rising')?.scale.y; return r; });
-ok(!D2.open && D2.building && D2.building.id === 'house' && D2.rising && D2.money === 1e6 - 1200, 'Build closes the panel and the hut starts going up', D2);
+  T.advance(3); { const m = H._group.getObjectByName('home-rising'); r.half = m ? m.geometry.drawRange.count / m.geometry.attributes.position.count : null; } return r; });
+ok(!D2.open && D2.building && D2.building.id === 'house' && D2.rising && D2.half > 0.1 && D2.half < 0.9 && D2.money === 1e6 - 1200, 'Build closes the panel and the hut starts going up', D2);
 await pose(-15 + 10, 16, 1 + 14, -15, 11, 1);
 await shot('house-going-up');
 const D3 = await h.ev(() => { const T = window.__tw, H = T.home; for (let i = 0; i < 12; i++) T.advance(0.5); return { lv: H.level('house'), ev: window.__homeEv, rising: !!H._group.getObjectByName('home-rising'), building: H.building, has: H.has('house'), door: H.spot('house', 'door') }; });

@@ -332,7 +332,7 @@ export function workOrder(pos, p, top, along = false) {
       const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, flat = Math.abs(ny) > 0.3 * Math.hypot(nx, ny, nz);
       key[t] = hi < 0.3 ? 0.01 + 0.13 * cl((y + 1.5) / 1.8) : d[0] > 0.9 && d[1] < 0.3 ? (lo > 1.6 && lo > top * 0.5 && hi - lo < 0.4 ? 0.6 + 0.2 * cl(lo / top) : 0.12 + 0.4 * cl(lo / top))   // (a ridge or a purlin waits for the walls)
         : d[0] < 1.2 && lo < (top < 3.2 ? 1.1 : 0.4) && hi < 1.5 ? 0.88 + 0.1 * hash2(B[0], B[4])
-        : y > top * 0.5 && y > 1.6 && flat && d[1] > 0.3 ? 0.7 + 0.2 * cl((y - top * 0.5) / (top * 0.5)) : 0.26 + 0.44 * cl(y / top);
+        : y > top * 0.5 && y > 1.6 && flat && d[1] > 0.3 ? 0.7 + 0.2 * cl((y - top * 0.5) / (top * 0.5)) : y > top * 0.68 && top > 3.2 ? 0.73 + 0.15 * cl((y / top - 0.68) / 0.32) : 0.26 + 0.44 * cl(y / top / (top > 3.2 ? 0.68 : 1));   // (a turret or a gable's peak goes up with the roof)
     }
   }
   const order = Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => key[a] - key[b] || a - b);
