@@ -226,7 +226,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     if (id !== KEY) for (const b of AWAY) {
       const lv = (q && q.lv[b]) | 0, rising = o && o.b === b && pr.at === 'work'; if (!lv && !rising) continue; const p = plot(id, b, true); if (!p) continue;
       if (rising) { rise(p, b, lv, paint); L.plots[b] = p; continue; }
-      const I = drawBuilding(K, p, lv, { paint, style }); add(I, p); farShell(F, p, lv, paint, style); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.room3 = meshOf(I.inside.pos, I.inside.col, mat, 'homestead-room'); L.room3.receiveShadow = true; L.room3.visible = false; group.add(L.room3); } L.plots[b] = p;
+      const I = drawBuilding(K, p, lv, { paint, style }); add(I, p); farShell(F, p, lv, paint, style); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.room3 = meshOf(I.inside.pos, I.inside.col, mat, 'homestead-room'); L.inn = I.inside; L.kr = 0; L.room3.receiveShadow = true; L.room3.visible = false; group.add(L.room3); } L.plots[b] = p;
     }
     if (id === KEY) { L.rise = o && pr.at === 'work' && home.level(o.b) ? o.b : null; if (L.riseOn && home.setRising) home.setRising(L.rise); }   // (home.js leaves it out while this draws it; from far off home.js draws the old one: update())
     if (o && pr.at === 'work') {
@@ -304,7 +304,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     const k = Math.round(Math.max(0, Math.min(1, (SHARED.night.value - 0.15) / 0.5)) * 20) / 20; if (glowMat.opacity !== k) glowMat.opacity = k;
     for (const L of live.values()) {
       if (!L.near && !L.ship) continue; const on = L.d < HS.drawR && !(L.rise && !L.riseOn), near = on && (L.d < (L.isNear ? HS.nearBack : HS.nearR) || !L.far); L.isNear = near;
-      if (L.room3) L.room3.visible = near && Math.hypot(p.x - L.plots.house.x, p.z - L.plots.house.z) < 40; if (L.near) L.near.visible = near; if (L.far) { L.far.visible = on && !near; L.shade.visible = near; } if (L.glass) { L.glass.visible = near; if (near && L.k !== k) { L.k = k; const a = L.glass.geometry.attributes.color; for (let v = 0; v < L.tag.length; v++) for (let c = 0; c < 3; c++) a.array[v * 3 + c] = L.base[v * 3 + c] + (L.lit[v * 3 + c] - L.base[v * 3 + c]) * k * L.tag[v]; a.needsUpdate = true; } } if (L.glow) L.glow.visible = near && k > 0;
+      if (L.room3) L.room3.visible = near && Math.hypot(p.x - L.plots.house.x, p.z - L.plots.house.z) < 40; if (L.room3 && L.room3.visible && L.kr !== k) { L.kr = k; const a = L.room3.geometry.attributes.color, { col, lit } = L.inn; for (let i = 0; i < col.length; i++) a.array[i] = col[i] + (lit[i] - col[i]) * k; a.needsUpdate = true; } if (L.near) L.near.visible = near; if (L.far) { L.far.visible = on && !near; L.shade.visible = near; } if (L.glass) { L.glass.visible = near; if (near && L.k !== k) { L.k = k; const a = L.glass.geometry.attributes.color; for (let v = 0; v < L.tag.length; v++) for (let c = 0; c < 3; c++) a.array[v * 3 + c] = L.base[v * 3 + c] + (L.lit[v * 3 + c] - L.base[v * 3 + c]) * k * L.tag[v]; a.needsUpdate = true; } } if (L.glow) L.glow.visible = near && k > 0;
       if (L.ship) { const w = L.ship.userData.at, clear = !boat || Math.hypot(boat.position.x - w.x, boat.position.z - w.z) > 9; L.ship.visible = on && clear; L.ship.position.y = 0.05 * Math.sin(t * 1.1); L.ship.rotation.z = 0.03 * Math.sin(t * 0.9 + 1); }
     }
   }

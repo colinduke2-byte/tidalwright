@@ -438,7 +438,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true });   // both sides: the town kit's lamp spill is wound face down
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const solidMat = S.mats().solid2;
-  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
+  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null, room: null };
   let farMesh = null, shadowMesh = null;
   const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info, floors }
   const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
@@ -515,7 +515,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const parts = [], farK = Kit.makeKit(H), used = new Set();
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
-    if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
+    if (near.detail) { dropMesh(near.detail.mesh); near.detail = near.room = null; }
     dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
@@ -532,7 +532,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
         const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
         const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
-        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '', room: inn ? { at: roomAt, n: inn.pos.length / 9 } : null };
+        near.room = inn ? { m, at: roomAt * 9, base: inn.col, lit: inn.lit } : null; near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '', room: inn ? { at: roomAt, n: inn.pos.length / 9 } : null };
       }
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
@@ -870,6 +870,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       for (let v = 0, i = 0; v < tag.length; v++, i += 3) { const k = g * tag[v]; a[i] = base[i] + (lit[i] - base[i]) * k; a[i + 1] = base[i + 1] + (lit[i + 1] - base[i + 1]) * k; a[i + 2] = base[i + 2] + (lit[i + 2] - base[i + 2]) * k; }
       m.geometry.attributes.color.needsUpdate = true;
     }
+    if (near.room) { const { m, at, base, lit } = near.room, A = m.geometry.attributes.color; for (let i = 0; i < base.length; i++) A.array[at + i] = base[i] + (lit[i] - base[i]) * g; A.needsUpdate = true; }   // the room by lamplight
     if (near.glow) near.glow.material.visible = g > 0 || near.glowDay;   // by day the lamps' spill adds nothing: drawn only for what shines by day too (the sheen on the pools)
     if (near.lights) { const Ly = near.lights, a = Ly.attr.array; for (let v = 0; v < Ly.tag.length; v++) for (let c = 0; c < 3; c++) a[v * 3 + c] = Ly.lit[v * 3 + c] * g * Ly.tag[v]; Ly.attr.needsUpdate = true; }
   }

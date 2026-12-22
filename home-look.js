@@ -1371,6 +1371,7 @@ function houseHammock(P, A, B) {
  * Windows are bright panes by day and dark ones at night. Returns { walk, boxes, obstacles, bed, room } for the walker and the camera (roomSolid).
  */
 const ROOM_T = 0.22;
+const ROOM_LIT = [7.5, 4.6, 2.0];   // how much the lamp adds to a surface right beside it at night (times its own colour)
 function houseInside(K0, R, col, seed) {
   // (the room itself in its own arrays, `inside`: drawn only near the house, its panes and light with the house's own)
   const K1 = Kit.makeKit(K0.H); frames(K1, R.f.x, R.f.y, R.f.z, R.f.ry); const K = { ...K0, P: K1.P, solid: K1.solid }, { P, G } = K, t = ROOM_T, X0 = R.x0 + t, X1 = R.x1 - t, Z0 = R.z0 + t, Z1 = R.z1 - t, fl = R.fl, h = R.h, lime = lin('#d9cfb8'), dado = lin('#7d8f8a'), wood = lin('#8a6a48'), dark = lin('#5e4632'), [d0, d1, dt] = R.door;
@@ -1410,8 +1411,10 @@ function houseInside(K0, R, col, seed) {
     if (keep.includes('b')) { P.beam([-0.36, fl + 2.2, 0.03], [-0.36, fl + 1.55, 0.03], 0.03, dark); for (const [a, b, c] of [[0, 1, HC.white], [0.34, 0.66, lin('#b5493c')]]) P.quad([-0.35, fl + 2.15 - 0.5 * b, 0.02 + a * 0.01], [0.35, fl + 1.97 - 0.14 * b, 0.02 + a * 0.01], [0.35, fl + 1.97 - 0.14 * a, 0.02 + a * 0.01], [-0.35, fl + 2.15 - 0.5 * a, 0.02 + a * 0.01], c); }
     if (keep.includes('n')) { P.box(0, fl + 1.32, 0.03, 0.44, 0.07, 0.02, lin('#d9b27a')); P.tri([0.22, fl + 1.285, 0.04], [0.32, fl + 1.32, 0.04], [0.22, fl + 1.355, 0.04], lin('#d9b27a')); P.box(0.02, fl + 1.32, 0.045, 0.26, 0.075, 0.012, NETC); }
     P.pop(); }
-  P.beam([rx, h, rz], [rx, h - 0.42, rz], 0.02, PAL.iron); houseLamp(K, rx, h - 0.8, rz, 0.95); houseHalo(K, R.f, rx, h - 0.66, rz, 0.8, 0.8); houseSpill(K, rx - 0.5, rx + 0.5, rz - 1.1, 2.1, () => fl + 0.035, 0.8);
-  return { inside: { pos: K.solid.pos, col: K.solid.col }, walk: [{ x0: X0, x1: X1, z0: Z0, z1: Z1, y: fl }, { x0: d0, x1: d1, z0: Z1, z1: R.z1 + 0.12, y: fl }], bed: [bx - 0.3, fl, bz + 0.95],
+  houseLamp(K, rx, h - 0.44, rz, 0.55);   // (small, and close under the beam: out of the camera's way. No halo in here: the room itself brightens, below)
+  houseSpill(K, rx - 0.5, rx + 0.5, rz - 1.1, 2.1, () => fl + 0.035, 0.8);
+  const lit = K.solid.col.slice(), [lx, lz] = toWorld(R.f, rx, rz), ly = R.f.y + h - 0.4, q = K.solid.pos; for (let i = 0; i < q.length; i += 3) { const u = Math.hypot(q[i] - lx, q[i + 1] - ly, q[i + 2] - lz) / 2.6, e = 1 / (1 + u * u); for (let c = 0; c < 3; c++) lit[i + c] *= 1 + ROOM_LIT[c] * e; }   // by lamplight
+  return { inside: { pos: K.solid.pos, col: K.solid.col, lit }, walk: [{ x0: X0, x1: X1, z0: Z0, z1: Z1, y: fl }, { x0: d0, x1: d1, z0: Z1, z1: R.z1 + 0.12, y: fl }], bed: [bx - 0.3, fl, bz + 0.95],
     boxes: [{ x: (R.x0 + R.x1) / 2, z: (R.z0 + Z0) / 2 - 0.03, hw: (R.x1 - R.x0) / 2 + 0.06, hd: t / 2 + 0.03 }, ...[[R.x0 - 0.06, X0], [X1, R.x1 + 0.06]].map(([a, b]) => ({ x: (a + b) / 2, z: (R.z0 + R.z1) / 2, hw: (b - a) / 2, hd: (R.z1 - R.z0) / 2 + 0.06 })), ...[[R.x0 - 0.06, d0], [d1, R.x1 + 0.06]].map(([a, b]) => ({ x: (a + b) / 2, z: (Z1 + R.z1) / 2 + 0.05, hw: (b - a) / 2, hd: t / 2 + 0.05 })),
       { x: X0 + 0.24, z: hz, hw: 0.28, hd: 0.86 }, { x: bx, z: bz, hw: 1.0, hd: 0.5, top: fl + 0.7 }, { x: bx - 1.42, z: bz, hw: 0.28, hd: 0.42, top: fl + 0.5 }, { x: tx, z: tz, hw: 0.56, hd: 0.36, top: fl + 0.8 }].map((b) => ({ top: h + 0.6, ...b })), obstacles: [[tx - 0.72, tz, 0.18]],
     room: { x0: X0, x1: X1, z0: Z0, z1: Z1, y0: fl, y1: h - 0.18, ox0: R.x0, ox1: R.x1, oz0: R.z0, oz1: R.z1, d0, d1, dt } };
