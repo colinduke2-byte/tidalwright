@@ -443,12 +443,14 @@ function trodden(K, T, surface, rng) {
 }
 /** Timber steps across the path where it climbs faster than TRAIL.step: one every TRAIL.stepRise of rise, sunk into the slope. */
 function cutSteps(K, T, rng) {
-  const H = K.H, b = K.builder, P = T.pts; let rise = 0;
+  const H = K.H, b = K.builder, P = T.pts, laid = K.stepsLaid || (K.stepsLaid = []); let rise = 0;
   for (let i = 1; i < P.length; i++) {
     const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) || 1, dy = T.ys[i] - T.ys[i - 1], gr = Math.abs(dy) / d;
     if (gr < TRAIL.step) { rise = 0; continue; }
     rise += Math.abs(dy); if (rise < TRAIL.stepRise) continue; rise = 0;
-    const [x, z] = P[i], ry = Math.atan2(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    const [x, z] = P[i], e = P[Math.min(P.length - 1, i + 1)], ry = Math.atan2(e[0] - P[i - 1][0], e[1] - P[i - 1][1]);   // square to the way as it goes on, not to the last metre of it
+    if (laid.some((q) => q[2] !== T && Math.hypot(q[0] - x, q[1] - z) < TRAIL.hw * 2)) continue;   // where two ways meet the first one's steps serve both: timbers never cross
+    laid.push([x, z, T]);
     // the timber lies along the ground's own cross fall, so neither end stands out of a hillside; two pegs hold it on the downhill side
     const c = Math.cos(ry), sn = Math.sin(ry), w = TRAIL.hw * 1.05, hR = H(x + c * w, z - sn * w) ?? 0, hL = H(x - c * w, z + sn * w) ?? 0, rz = clamp(Math.atan2(hR - hL, 2 * w), -0.45, 0.45), y = Math.min(H(x, z) ?? 0, (hR + hL) / 2 + 0.04), col = rng() < 0.5 ? WOOD : WOOD_D, dn = dy > 0 ? -1 : 1;
     S.box(b, x, y - 0.02, z, w * 2, 0.15, 0.16, col, ry, 0, rz);

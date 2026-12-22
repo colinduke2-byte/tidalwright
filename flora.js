@@ -53,6 +53,8 @@ export const LAYERS = {
   cays: [   // Lantern Cays: naupaka on the upper beach, morning glory on the open sand, sea purslane on the salty flats
     { key: 'naupaka', n: 110, band: [1.0, 2.6], slope: 0.4, size: [0.6, 1.15], sea: 0.7, where: 'any' },
     { key: 'glory', n: 120, band: [0.8, 1.8], slope: 0.3, size: [0.7, 1.3], where: 'sand' },
+    { key: 'seagrape', n: 60, band: [1.2, 4], slope: 0.5, size: [0.6, 1.2], sea: 0.6, where: 'beachBack', clump: 0.6, grove: 20 },
+    { key: 'buttonwood', n: 26, band: [1.8, 12], slope: 0.45, size: [0.6, 1.0], tree: 0.28, where: 'any', clump: 0.7, grove: 18, ry: 'lee' },
     { key: 'purslane', n: 90, band: [0.35, 1.1], slope: 0.25, size: [0.7, 1.2], where: 'any' },
   ],
   mangrove: [   // Tangle Isles: black mangrove behind the red, its pencil roots in the mud round it, sea purslane on the salty mud

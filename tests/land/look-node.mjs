@@ -22,6 +22,11 @@ import { frameBudget } from '../../lod.js';
 import { leafAtlas } from '../../foliage.js';
 const args = process.argv.slice(2), flags = new Set(args.filter((a) => a.startsWith('--'))), [id, outFile, ...views] = args.filter((a) => !a.startsWith('--'));
 const isle = async () => {
+  if (id === 'home') {   // Driftwood Key is the world's own (world.js), not an island module: the whole world is built and stood round the Key
+    const { W: world } = await import('../layout/world-node.mjs'), f = world.field; for (let i = 0; i < 40; i++) { frameBudget.begin(1000); world.update(1 + i * 0.05, { x: 0, y: 5, z: 20 }); }
+    const root = world.life.group.parent; root.traverse((o) => { if (/^(terrain|tile|life-)/.test(o.name)) o.visible = false; }); world.life.group.visible = false;
+    return { I: ISLANDS.find((i) => i.id === id), base: { height: (x, z) => world.groundAt(x, z), color: (x, z, h, ny, out) => f.paint(x, z, h, ny, out) }, res: { group: root, walk: [], obstacles: world.obstacles, boxes: world.boxes, stats: { near: null } }, at: {} };
+  }
   const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`), base = mod.shape(I);
   return { I, base, res: S.runToEnd(mod.build(I, { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } })), at: {} };
 };
@@ -41,7 +46,7 @@ if (flags.has('--gull')) {   // Gullhaven as it is really built (town.js), stood
   res.group.add(T.parts.grp); for (const m of T.parts.leaves.meshes) m.visible = true; console.log('town', T.parts.tris, 'leaves', T.parts.leaves.tris, 'quayRoot', q.x.toFixed(0), q.z.toFixed(0), JSON.stringify(Object.fromEntries(Object.entries(C.town.spots).map(([k, s]) => [k, [Math.round(s.x), Math.round(s.z)]]))));
 }
 if (flags.has('--life')) {   // the ring round a walker, with this island's own colliders, floors and ways
-  const { W: world } = await import('../layout/world-node.mjs'), { createGroundLife } = await import('../../groundlife.js'), sc = new THREE.Scene(); sc.add(res.group); res.group.updateMatrixWorld(true);
+  const { W: world } = await import('../layout/world-node.mjs'), { createGroundLife } = await import('../../groundlife.js'), sc = new THREE.Scene(); if (id !== 'home') sc.add(res.group); res.group.updateMatrixWorld(true);
   const wk = (x, z) => { for (const w of res.walk) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1) return typeof w.y === 'function' ? w.y(x, z) : w.y; return world.groundAt(x, z); };
   const near = (l, r0) => (x, z, r) => l.filter((o) => Math.hypot(o.x - x, o.z - z) < r + r0(o));
   life = createGroundLife({ world: { groundAt: world.groundAt, field: world.field, walkHeight: wk, obstaclesNear: near(res.obstacles, (o) => o.r), boxesNear: near(res.boxes, (b) => Math.hypot(b.hw, b.hd)) }, parent: sc });
