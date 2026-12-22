@@ -321,7 +321,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
         <p class="twm-menu-note">Star data from the HYG database by David Nash (CC BY-SA 4.0). Constellation lines from d3-celestial by Olaf Frohn (BSD licence).</p>`;
     }
     if (view === 'settings') {
-      return `<div class="twm-bar"><div><h1 id="twmH">Graphics settings</h1></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
+      return `<div class="twm-bar"><div><h1 id="twmH">Settings</h1></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
     }
     if (view === 'restore') {
       const list = listBackups(store());

@@ -233,7 +233,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function logHTML(chart, names = {}) {
   const legs = chart.log.filter((L) => !L.open);
   const open = openLeg(chart);
-  if (!legs.length && !open) return '<p class="twj-empty">No voyages yet. When you sail between seas, each passage is written here.</p>';
+  if (!legs.length && !open) return '<p class="twj-empty">No voyages yet. When you sail between the home islands and the far shores, each passage is written here.</p>';
   const row = (L) => `<li><b>${esc(L.from)} to ${esc(L.to)}</b> · day ${L.day0}${L.day1 != null && L.day1 !== L.day0 ? ` to ${L.day1}` : ''} · ${L.km.toFixed(L.km >= 10 ? 0 : 1)} km${L.hrs ? ` · ${fmtHours(L.hrs)} under way` : ''}${L.stores ? ` · ${L.stores.food} food, ${L.stores.water} water crew-days used` : ''}${L.enc && L.enc.length ? ` · ${[...new Set(L.enc)].map((id) => esc(names[id] || id)).join(', ')}` : ''}</li>`;
   return `<ul>${open ? `<li><b>${esc(open.from)} to ${esc(open.to)}</b> · under way since day ${open.day0} · ${open.km.toFixed(1)} km</li>` : ''}${legs.slice().reverse().map(row).join('')}</ul>`;
 }

@@ -57,7 +57,7 @@ export const OUTPOST_STEPS = [
   { id: 'smoke', name: 'Smokehouse', coins: 1200, mats: { wood: 12, stone: 20 }, hours: 4, needs: ['store'],
     does: 'A low shed with a fire pit and bars for hanging fish. Fish in storage here stop losing freshness.', work: 'You lay the fire pit and hang the bars' },
   { id: 'beacon', name: 'Beacon', coins: 900, mats: { wood: 10, stone: 12, rope: 8 }, hours: 3, needs: ['hut'],
-    does: 'An oil lamp on a tall post, lit from dusk to dawn. Fast travel to here costs a quarter less.', work: 'You raise the post and hang the lamp' },
+    does: 'An oil lamp in a small light tower, lit from dusk to dawn. Fast travel to here costs a quarter less.', work: 'You raise the tower and light the lamp' },
 ];
 export const STEP = Object.fromEntries(OUTPOST_STEPS.map((s) => [s.id, s]));
 /** The steps as a site shows them: a site may word a step its own way (the Cays repair the keeper's jetty), the costs stay the same. */

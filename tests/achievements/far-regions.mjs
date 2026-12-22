@@ -2,7 +2,7 @@
 //   node --import ./tests/zone/on-index.mjs tests/achievements/far-regions.mjs
 // Each one is unlocked on a fresh game by the event or samples its real detection path reads (voyage.js's 'landfall' event, the
 // shipsboat event, the samples over window.__tw's regionLoader, yard, cold and rowing; fakes stand in for them), and ONLY it
-// unlocks (54 with 53, which a 100 km leg earns too): no other achievement is earned on the way. 58 and 60 are the hidden ones. Their text is the approved wording, word for word.
+// unlocks (54 with 53, which a 10 km leg earns too): no other achievement is earned on the way. 58 and 60 are the hidden ones. Their text is the approved wording, word for word.
 import assert from 'node:assert/strict';
 import { ACHIEVEMENTS, createAchievements } from '../../achievements.js';
 import { STEAM_NAMES } from '../../achievements-steam.js';
@@ -14,7 +14,7 @@ globalThis.localStorage = { getItem: (k) => (storage.has(k) ? storage.get(k) : n
 const WORDS = {
   51: ['A far shore', 'Sail yourself from the home sea to the coral chain and make landfall.'],
   52: ['The cold coast', 'Make landfall in the north after a voyage.'],
-  53: ['A day by the vane', 'Sail a voyage leg of 100 km with the vane or course keeper steering.'],
+  53: ['A day by the vane', 'Sail a voyage leg of 10 km with the vane or course keeper steering.'],
   54: ['Stores to spare', 'Make landfall after a long voyage with the water and food not yet low.'],
   55: ['Every sea charted', 'Chart the coral chain and the north.'],
   56: ['The long paddle', 'Sail the reef outrigger three kilometres in the coral chain.'],
@@ -66,12 +66,12 @@ for (const a of NEW) {
   const g = game();
   assert.equal(g.ach.dayOf(a.id), null);
   paths[a.number](g);
-  assert.deepEqual(g.notices, a.number === 54 ? [53, 54] : [a.number], `${a.number} ${a.id} unlocks by itself`);   // (a 100 km leg that ends with the stores not low earns 53 as well as 54)
+  assert.deepEqual(g.notices, a.number === 54 ? [53, 54] : [a.number], `${a.number} ${a.id} unlocks by itself`);   // (a 10 km leg that ends with the stores not low earns 53 as well as 54)
   assert.equal(g.ach.dayOf(a.id), 5);
 }
 
 // near misses that must stay locked
-{ const g = game(); land(g, { from: 'north', to: 'coral' }); land(g, { to: 'cay', km: 99 }); land(g, { tier: 'brig' }); assert.deepEqual(g.notices, [], 'near landfalls earn nothing'); land(g, { km: 150, stores: 1 }); assert.deepEqual(g.notices, [53], 'a long leg with the stores low earns 53 but not 54'); }
+{ const g = game(); land(g, { from: 'north', to: 'coral' }); land(g, { to: 'cay', km: 9 }); land(g, { tier: 'brig' }); assert.deepEqual(g.notices, [], 'near landfalls earn nothing'); land(g, { km: 150, stores: 1 }); assert.deepEqual(g.notices, [53], 'a long leg with the stores low earns 53 but not 54'); }
 { const g = game(); g.state.g.chart = { regions: { coral: { state: 'charted' }, north: { state: 'heard' } }, log: [] }; g.ach.update(0.1); assert.deepEqual(g.notices, [], 'a sea only heard of is not charted'); }
 { const g = game(); g.tw.cold = { meter: 0.7, temp: 4 }; g.ach.update(0.1); g.tw.cold.meter = 0; g.ach.update(0.1); assert.deepEqual(g.notices, [], '58 needs the chill to nearly full first'); }
 { const g = game(); g.state.emit('shipsboat', true); g.state.emit('shipsboat', false); assert.deepEqual(g.notices, [], '61 is the barque\'s boat only'); }

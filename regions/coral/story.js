@@ -64,6 +64,6 @@ export const STORY = {
   stones: STONES,
   pages: [
     { id: 'line', title: 'The line of stones', needs: 'all',
-      text: 'Six stones on Ringwater\'s rim, from the pass round the north side to the far end of the long motu. Each notch lines up on the next one, and the last points out to sea, north-east, toward home. Eleven Tavari boats lived here for eight summers. Nine went back, steering for the fire on the Tide Stair and the gate of Tavaren.' },
+      text: 'Six stones on Ringwater\'s rim, from the pass round the north side to the far end of the long motu. Each notch lines up on the next one, and the last points out to sea, south-west, toward home. Eleven Tavari boats lived here for eight summers. Nine went back, steering for the fire on the Tide Stair and the gate of Tavaren.' },
   ],
 };

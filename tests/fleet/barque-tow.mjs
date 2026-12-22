@@ -50,7 +50,7 @@ let r = tow.call();
 check(!r.ok && /400 coins and you have 100/.test(r.text) && !tow.on, `without the fee it does not come ("${r.text}")`);
 state.g.money = 1000;
 net.mode = 'guest'; r = tow.call(); net.mode = 'solo';
-check(!r.ok && /solo/.test(r.text), `a co-op guest cannot call it, and is told ("${r.text}")`);
+check(!r.ok && /Only the host/.test(r.text), `a co-op guest cannot call it, and is told ("${r.text}")`);
 net.mode = 'host'; r = tow.plan(); net.mode = 'solo';
 check(r.ok && r.kind === 'in', `a co-op host can: she is the host's ship`);
 shallow = [-200, 200, 200, 260]; r = tow.call();

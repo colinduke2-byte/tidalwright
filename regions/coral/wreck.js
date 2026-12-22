@@ -21,7 +21,7 @@ export const WRECK = {
     { id: 'manifest', title: 'A copra manifest',
       text: 'Steamer Helford, round the far islands and back to Gullhaven. Copra, three hundred sacks. Pearl shell, eleven crates. Dried fish, forty bales. Mail, one bag in and two bags out. Deck passengers, six, and a pig that is not on this manifest. Wind fresh from the east. Glass steady.' },
     { id: 'mate', title: 'The mate\'s pocket book',
-      text: 'The stones on the reef by the pass are not channel marks, whatever the old man says. I took bearings off six of them with the hand compass. They stand on one line round the north side of the ring, and the last one points out to sea, north-east, at nothing at all. I have copied the knot cut on it. E. Fenwick, mate.' },
+      text: 'The stones on the reef by the pass are not channel marks, whatever the old man says. I took bearings off six of them with the hand compass. They stand on one line round the north side of the ring, and the last one points out to sea, south-west, at nothing at all. I have copied the knot cut on it. E. Fenwick, mate.' },
     { id: 'log', title: 'The last page of the log',
       text: 'Fast on the crest of the Long Reef in the middle watch. The current set us east faster than the log allowed. The engine room is flooding. All hands and the six passengers are in the boats for the lagoon. The pig swam. When the tide makes she will slide off the face. I am leaving the log on the stand. J. Treloar, master.' },
   ],

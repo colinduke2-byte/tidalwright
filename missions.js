@@ -530,7 +530,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     const extras = [];
     if (j.bonus) { const r = grantRare(true); if (r) extras.push(r); }
     for (const R of RARE_REWARDS) if (m.rep >= R.at && !m.got.includes(R.id)) { const r = grantRare(false, R.id); if (r) extras.push(r); }
-    const up = repTier() > before ? `You are now a ${REP_TIERS[repTier()].name.toLowerCase()} in Gullhaven.` : '';
+    const up = repTier() > before ? `You are now a ${REP_TIERS[repTier()].name.toLowerCase()} in Gullhaven.${repTier() >= 2 ? ' The harbour master trusts you with larger consignments.' : ''}` : '';
     toast(`Job done: <b>${esc(j.title)}</b><span>${j.pay} coins · reputation +${j.rep}${up ? ' · ' + esc(up) : ''}${extras.map((e) => '<br>' + esc(e)).join('')}</span>`);
     state.emit('mission', 'done', j);
     state.emit('change'); state.save && state.save();

@@ -92,7 +92,7 @@ export const P2_KIND = Object.fromEntries(P2_KEYS.map((k) => [k, PARTS2[k].kind]
 const BIG_BOATS = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'yacht', 'junk', 'brig', 'barque'];
 export const VOYAGE_PARTS = {
   seaanchor: { name: 'Sea anchor', kind: 'deck', boats: BIG_BOATS,
-    does: 'A cone of canvas streamed from the bow holds her head to the sea: sleep aboard on the open sea, more than 3 km from land, with no anchor down.',
+    does: 'A cone of canvas streamed from the bow holds her head to the sea: sleep aboard with no anchor down (on a star voyage, more than 3 km from land).',
     levels: [{ name: 'Canvas drogue', price: 350, text: 'A canvas cone on a long warp. Sleep at sea; a blow that would wake you at anchor wakes you here too.' },
       { name: 'Parachute sea anchor', price: 1050, text: 'A nylon parachute on a bridle. Sleep at sea through a fresh gale.' },
       { name: 'Storm sea anchor', price: 3150, text: 'A big parachute with a swivel, a trip line and a chafe guard. Sleep at sea through all but a storm.' }] },

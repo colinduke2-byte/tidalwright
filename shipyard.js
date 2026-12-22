@@ -135,7 +135,7 @@ export const UPGRADES = {
     levels: [{ name: 'Depth sounder', price: 900, text: 'Depth and bottom profile.' }, { name: 'Fish finder', price: 2600, text: 'Fish under and around the boat.' },
       { name: 'Scanning sonar', price: 7800, text: 'A second screen and a scanning head. Finds fish twice as far out, and reports the nearest wreck or bait ball within 600 metres.' }] },
   rods:     { name: 'Rod holders', does: 'Extra lines troll by themselves while you sail. Fish under 12 kg go straight to the hold; bigger ones break the line.',
-    levels: [{ name: 'Two rod holders', price: 450, text: 'Two more lines astern: a fish every few minutes under sail.' }, { name: 'Four rod holders', price: 1100, text: 'Four more lines astern.' },
+    levels: [{ name: 'Two rod holders', price: 450, text: 'Two lines fish behind you while you sail. Leave room in the hold for their catch.' }, { name: 'Four rod holders', price: 1100, text: 'Four lines fish behind you while you sail.' },
       { name: 'Four rods and outriggers', price: 3300, text: 'Bamboo outriggers spread four heavy lines wide of the wake. They land fish up to 20 kg.' }] },
   livewell: { name: 'Livewell', does: 'Small fish in the hold stay alive, up to what the tank holds, and sell for a fifth more.',
     levels: [{ name: 'Livewell', price: 800, text: 'A tank of running sea water on deck. Keeps fish under 3 kg alive.' }, { name: 'Large livewell', price: 2400, text: 'A longer tank with an aerator pipe. Keeps fish under 6 kg alive.' },
@@ -1140,7 +1140,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const ry = place && place.yard;   // a region's own yard: its boats and yours only
     if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
-      <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a kit</button></div></div>
+      <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a wear kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a wear kit</button></div></div>
       <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
     if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
     TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)

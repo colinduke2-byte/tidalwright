@@ -4,5 +4,5 @@ const MQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motio
 export const COMFORT = { flash: false, motion: false };        // the player's own choices
 export const softFlash = () => COMFORT.flash || !!(MQ && MQ.matches);      // lightning: one slow, faint brightening instead of three hard flashes
 export const steadyCamera = () => COMFORT.motion || !!(MQ && MQ.matches);  // no float under water, no heave with the swell, no jolts
-// The settings' words, waiting for approval: while they are empty the two rows are not drawn and nothing else changes.
-export const COMFORT_TEXT = { flash: '', flashNote: '', motion: '', motionNote: '' };
+// The settings' words (an empty one is not drawn).
+export const COMFORT_TEXT = { flash: 'Softer lightning', flashNote: 'One slow, faint glow instead of flashes.', motion: 'Steadier camera', motionNote: 'No sway with the swell, no float under water, no jolts.' };

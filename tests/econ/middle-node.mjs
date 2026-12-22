@@ -25,6 +25,8 @@ ok('no boat costs more than it did, and the catamaran costs the same', Object.ke
 ok('no good can be bought and sold round for a profit on its own island', ECON.role.made.sell * ECON.sellSteps[0] < ECON.role.made.buy);
 { const s = createGameState(); s.newGame(); let id = 'smack'; const E = createEconomy({ state: s, boatId: () => id }); s.g.upgrades && (s.g.upgrades.hold = 3);
   const n = E.addCargo(GOODS[0].id, 2); id = 'sloop'; ok('the goods left in another boat are counted for her sale', n > 0 && E.cargoKgOf('smack') > 0 && E.cargoKgOf('sloop') === 0, `${n} ${E.cargoKgOf('smack')}`); }
+{ const s = createGameState(); s.newGame(); s.g.town = { m: { rep: 0 } }; const E = createEconomy({ state: s, boatId: () => 'smack' }), at = (rep) => { s.g.town.m.rep = rep; const u = E.quote('home', 'salt', 40, 'sell').units; return u.filter((v) => v === u[0]).length; };
+  ok('a trusted captain sells more at the best price: 12, 18 and 24 sacks of salt', at(0) === 12 && at(35) === 18 && at(80) === 24, [at(0), at(35), at(80)].join()); }
 // jobs
 { const s = createGameState(); s.newGame(); s.g.town = { m: { v: 1, seed: 7, act: [], rep: 40, done: 0, earned: 0, got: ['lure', 'chart', 'sail'], tags: {}, hist: [], bucket: false, taken: {} } };
   const boat = { position: { x: 0, y: 0, z: 0 }, speed: 0 }, M = createMissions({ state: s, boat, player: { mode: 'helm', position: { x: 0, y: 0, z: 0 } }, get: () => null });
