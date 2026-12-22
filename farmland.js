@@ -82,7 +82,7 @@ function wallGeo(seed, broken) {
     const y0 = j ? H * j / rows + 0.008 : foot, y1 = H * (j + 1) / rows + (j === rows - 1 ? 0.012 : -0.008); let z = -L;
     while (z < L - 1e-3) {
       const w = 0.42 + rng() * 0.44, z1 = L - z - w < 0.24 ? L : z + w, m = (z + z1) / 2, o = 0.01 + rng() * (j === rows - 1 ? 0.03 : 0.05), dy = j === rows - 1 ? 0 : (rng() - 0.5) * 0.03, c = tone(rng, 0.7, 1.02, 0.03); if (rng() < 0.12) c.lerp(LICHEN, 0.3); if (j === 0) c.multiplyScalar(0.9).lerp(MOSS, rng() * 0.22);
-      if (!broken || y1 < top(m) + 0.12) { const x0 = sd * (batter(y0) + o), x1 = sd * (batter(y1) + o * 0.7), g = 0.011, A = [x0, y0, z + g], B = [x0, y0, z1 - g], D = [x1, y1 + dy, z + g], E = [x1, y1 + dy, z1 - g]; if (sd > 0) quad(b, B, A, D, E, c); else quad(b, A, B, E, D, c); }
+      if (!broken || cuts.every((q, i) => i + 1 >= cuts.length || cuts[i + 1] <= z || q >= z1 || y1 < hs[i] + 0.05)) { const x0 = sd * (batter(y0) + o), x1 = sd * (batter(y1) + o * 0.7), g = 0.011, A = [x0, y0, z + g], B = [x0, y0, z1 - g], D = [x1, y1 + dy, z + g], E = [x1, y1 + dy, z1 - g]; if (sd > 0) quad(b, B, A, D, E, c); else quad(b, A, B, E, D, c); }
       z = z1;
     }
   }
@@ -95,7 +95,7 @@ function wallGeo(seed, broken) {
   return b.geometry();
 }
 const wallFar = (broken) => { const b = new S.Builder(3), L = WALL.seg / 2 + 0.06, h = broken ? 0.62 : 1.0, x = 0.29, lo = C('#b4b1a8'), hi = C('#dedbd3'); quad(b, [x, -0.4, L], [x, -0.4, -L], [x * 0.7, h, -L], [x * 0.7, h, L], lo); quad(b, [-x, -0.4, -L], [-x, -0.4, L], [-x * 0.7, h, L], [-x * 0.7, h, -L], lo); quad(b, [-x * 0.7, h, -L], [-x * 0.7, h, L], [x * 0.7, h, L], [x * 0.7, h, -L], hi); quad(b, [-x, -0.4, L], [x, -0.4, L], [x * 0.7, h, L], [-x * 0.7, h, L], lo); quad(b, [x, -0.4, -L], [-x, -0.4, -L], [-x * 0.7, h, -L], [x * 0.7, h, -L], lo); return b.geometry(); };
-const WD = C('#6d5640'), WM = C('#8d7356'), WL = C('#a98f6e');
+const WD2 = C('#5f4b38'), WD = C('#6d5640'), WM = C('#8d7356'), WL = C('#a98f6e');
 /** Three rails, RAIL.seg m along z. The posts are not in it: they stand plumb whatever the slope (landPost, in the island's merged mesh). */
 function railGeo(lod) {
   const b = new S.Builder(41), rng = b.rng, L = RAIL.seg;
@@ -311,94 +311,188 @@ for (const [k, [make, m, cast, lod, kind, farD]] of Object.entries(PROPS)) S.add
 export function frameAt(b, x, y, z, ry = 0) {
   const M = S.mat(x, y, z, 0, ry, 0), v = new V3(), w = (p) => { v.set(p[0], p[1], p[2]).applyMatrix4(M); return [v.x, v.y, v.z]; };
   return {
-    M, b, box: (lx, ly, lz, sx, sy, sz, c, rx = 0, r = 0, rz = 0) => b.add(S.unitBox, M.clone().multiply(S.mat(lx, ly, lz, rx, r, rz, sx, sy, sz)), c, { jitter: 0.06 }),
+    M, b, ground: () => 0 /* the ground's height under (lx, lz) from the floor; landDress fills it in */, seed: Math.round(x * 3 + z * 7), stone: (lx, ly, lz, sx, sy, sz, c, k = 0.06, r = 0, rz = 0) => stone(b, M.clone().multiply(S.mat(lx, ly, lz, 0, r, rz, sx, sy, sz)), c, k),
+    box: (lx, ly, lz, sx, sy, sz, c, rx = 0, r = 0, rz = 0) => b.add(S.unitBox, M.clone().multiply(S.mat(lx, ly, lz, rx, r, rz, sx, sy, sz)), c, { jitter: 0.06 }),
     add: (geo, m, c, o) => b.add(geo, M.clone().multiply(m), c, o), quad: (p, q, r, s, c) => quad(b, w(p), w(q), w(r), w(s), c), at: (lx, lz) => { const p = w([lx, 0, lz]); return [p[0], p[2]]; },
   };
 }
-/** Rubble stone walls round a w by d rectangle, y0 to y1, stone by stone in colour; pal: [colour, ...]. */
-export function stoneWalls(F, w, d, y0, y1, pal, rng, sides = 'nsew') {
-  const face = (ax, az, bx, bz) => {
-    const L = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.round(L / 0.62)), m = Math.max(2, Math.round((y1 - y0) / 0.42));
-    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
-      const o = (j % 2) * 0.5, t0 = clamp((i - o) / n, 0, 1), t1 = i === n - 1 ? 1 : clamp((i + 1 - o) / n, 0, 1), ya = y0 + (y1 - y0) * j / m, yb = y0 + (y1 - y0) * (j + 1) / m, c = pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.86 + rng() * 0.2);
-      F.quad([ax + (bx - ax) * t0, ya, az + (bz - az) * t0], [ax + (bx - ax) * t1, ya, az + (bz - az) * t1], [ax + (bx - ax) * t1, yb, az + (bz - az) * t1], [ax + (bx - ax) * t0, yb, az + (bz - az) * t0], c);
+const JOINT = C('#625a4e');
+/**
+ * A stone face from (ax, az) to (bx, bz) in the frame F, seen with a on the left: stones of uneven length set out over dark joints, damp and
+ * mossy at the foot. y0 the foot, ya and yb the top at each end (a rake where they differ). o: { ch: course height, wide: stone length, tint }.
+ */
+export function stoneFace(F, ax, az, bx, bz, y0, ya, yb, pal, rng, o = {}) {
+  const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, lo = -0.02, ch = o.ch ?? 0.4, wide = o.wide ?? 0.66, P = (s, y, q) => [ax + ux * s - uz * q, y, az + uz * s + ux * q], top = (s) => ya + (yb - ya) * s / L, hi = Math.max(ya, yb), e = 0.013;
+  F.quad(P(0, y0, -0.02), P(L, y0, -0.02), P(L, Math.max(y0, yb), -0.02), P(0, Math.max(y0, ya), -0.02), o.joint || JOINT);
+  for (let y = y0, j = 0; y < hi - 0.03; j++) {
+    const h = y < -0.5 ? 0.6 : ch * (0.86 + 0.28 * rng()), y1 = hi - y - h < 0.16 ? hi : y + h; let s = -rng() * wide * 0.7;
+    while (s < L - 0.01) {
+      let s1 = s + wide * (y < -0.5 ? 1.7 : 0.62 + rng() * 0.8); if (L - s1 < 0.22) s1 = L; const a = Math.max(0, s), b = Math.min(L, s1), ta = Math.min(y1, top(a)), tb = Math.min(y1, top(b));
+      if (Math.max(ta, tb) > y + 0.03 && b - a > 0.05) {
+        const q = 0.004 + rng() * 0.028, c = pal[(rng() * pal.length) | 0].clone().multiplyScalar((0.84 + rng() * 0.2) * (1 - 0.2 * sm(0.6, -0.1, y))); if (y < 0.5) c.lerp(MOSS, 0.12 + rng() * 0.16); if (rng() < 0.07) c.lerp(LICHEN, 0.3);
+        const a1 = a ? a + e : lo, b1 = b < L ? b - e : L - lo; F.quad(P(a1, y + e, q), P(b1, y + e, q), P(b1, Math.max(y + e, tb - e), q), P(a1, Math.max(y + e, ta - e), q), c);   // (at a corner the end stones lap the turn, so no light shows through it)
+      }
+      s = s1;
     }
-  };
-  const x = w / 2, z = d / 2;
-  if (sides.includes('s')) face(-x, z, x, z); if (sides.includes('n')) face(x, -z, -x, -z); if (sides.includes('e')) face(x, z, x, -z); if (sides.includes('w')) face(-x, -z, -x, z);
-}
-/** A gable roof, ridge along x: two pitched layers of courses, gable ends filled with colour g. */
-export function gableRoof(F, w, d, y, rise, col, g, over = 0.3, courses = 4) {
-  const hw = w / 2 + over, hz = d / 2 + over, k = rise / (d / 2), yE = y - over * k, yR = y + rise, tc = new THREE.Color();
-  for (const s of [-1, 1]) for (let i = 0; i < courses; i++) {
-    const t0 = i / courses, t1 = (i + 1) / courses, za = s * hz * (1 - t0), zb = s * hz * (1 - t1), ya = yE + (yR - yE) * t0 + 0.12, yb = yE + (yR - yE) * t1 + 0.08, c = tc.copy(col).multiplyScalar(0.88 + 0.07 * i + 0.05 * F.b.rng()).clone();
-    if (s > 0) { F.quad([-hw, ya, za], [hw, ya, za], [hw, yb, zb], [-hw, yb, zb], c); F.quad([-hw, ya - 0.1, za], [hw, ya - 0.1, za], [hw, ya, za], [-hw, ya, za], c); }
-    else { F.quad([hw, ya, za], [-hw, ya, za], [-hw, yb, zb], [hw, yb, zb], c); F.quad([hw, ya - 0.1, za], [-hw, ya - 0.1, za], [-hw, ya, za], [hw, ya, za], c); }
+    y = y1;
   }
-  const un = tc.copy(col).multiplyScalar(0.55).clone();   // the underside, seen from below the eaves
-  F.quad([hw, yE, hz], [-hw, yE, hz], [-hw, yR, 0], [hw, yR, 0], un); F.quad([-hw, yE, -hz], [hw, yE, -hz], [hw, yR, 0], [-hw, yR, 0], un);
-  if (g) for (const s of [-1, 1]) { const x = s * w / 2, a = [x, y, s * d / 2], c = [x, y, -s * d / 2], r = [x, y + rise, 0]; F.quad(a, c, r, r, g); }
-  F.box(0, yR + 0.1, 0, w + over * 2 + 0.05, 0.1, 0.24, un);
+}
+/** Rubble stone walls round a w by d rectangle, y0 to y1, with dressed corner stones; pal: [colour, ...]; o.quoins: false leaves the corners plain. */
+export function stoneWalls(F, w, d, y0, y1, pal, rng, sides = 'nsew', o = {}) {
+  const x = w / 2, z = d / 2, f = (a, b, c, e) => stoneFace(F, a, b, c, e, y0, y1, y1, pal, rng, o);
+  if (sides.includes('s')) f(-x, z, x, z); if (sides.includes('n')) f(x, -z, -x, -z); if (sides.includes('e')) f(x, z, x, -z); if (sides.includes('w')) f(-x, -z, -x, z);
+  if (o.quoins === false) return;
+  for (const [sx, sz, need] of [[1, 1, 'se'], [-1, 1, 'sw'], [1, -1, 'ne'], [-1, -1, 'nw']]) if (sides.includes(need[0]) && sides.includes(need[1])) for (let y = -1.0, i = 3 + ((sx + sz) >> 1); y < y1 - 0.12; i++) { const h = Math.min(0.42, y1 - y), l = i & 1; F.stone(sx * (x + 0.02 - (l ? 0.29 : 0.17)), y + h / 2, sz * (z + 0.02 - (l ? 0.17 : 0.29)), l ? 0.62 : 0.38, h - 0.02, l ? 0.38 : 0.62, pal[i % pal.length].clone().multiplyScalar(0.92 + rng() * 0.1), 0.03); y += h; }
+}
+/**
+ * A gable roof, ridge along x: two pitched slopes laid in courses with a real thickness (fascia, verges and a soffit), eaves and ridge a little
+ * out of true, each patch its own tone. g: the gable ends' colour, or the walls' palette for stone gables, or null for none (a roof on posts).
+ * o: { thatch: a thick ragged coat, moss: 0..1 }.
+ */
+export function gableRoof(F, w, d, y, rise, col, g, over = 0.3, courses = 4, o = {}) {
+  const rng = mulberry(((w * 97 + d * 31 + y * 7 + (F.seed || 0)) * 1009) | 0), hw = w / 2 + over, hz = d / 2 + over, k = rise / (d / 2), yE = y - over * k, yR = y + rise, th = o.thatch ? 0.22 : 0.1, lap = o.thatch ? 0.07 : 0.05, rag = o.thatch ? 0.13 : 0.05, nc = Math.max(2, Math.round(2 * hw / (o.thatch ? 0.75 : 1.2)));
+  const un = col.clone().multiplyScalar(0.5), sag = (c) => -(o.sag ?? 0.022 * Math.min(4, w)) * Math.sin(Math.PI * c / nc), low = o.moss ?? 0.35;
+  for (const s of [-1, 1]) {
+    const dy = [], dz = []; for (let c = 0; c <= nc; c++) { dy.push((rng() - 0.5) * rag); dz.push((rng() - 0.35) * rag * 1.4); }
+    const p = (c, t, lift) => [-hw + 2 * hw * c / nc, yE + (yR - yE) * t + sag(c) * t + lift + (t === 0 ? dy[c] : 0), s * (hz * (1 - t) + (t === 0 ? dz[c] : 0))], face = (a, b, c, e, q) => (s > 0 ? F.quad(a, b, c, e, q) : F.quad(b, a, e, c, q));
+    for (let i = 0; i < courses; i++) {
+      const t0 = i / courses, t1 = (i + 1) / courses;
+      for (let c = 0; c < nc; c++) {
+        const q = col.clone().multiplyScalar(0.84 + 0.05 * i + rng() * 0.2); if (rng() < low * (0.8 - t0)) q.lerp(MOSS, 0.2 + rng() * 0.25);
+        face(p(c, t0, th + lap), p(c + 1, t0, th + lap), p(c + 1, t1, th), p(c, t1, th), q); face(p(c, t0, i ? th - 0.01 : 0), p(c + 1, t0, i ? th - 0.01 : 0), p(c + 1, t0, th + lap), p(c, t0, th + lap), q.clone().multiplyScalar(0.72));
+      }
+      for (const e of [0, nc]) { const a = p(e, t0, 0), b = p(e, t1, 0), c = p(e, t1, th), f = p(e, t0, th + lap), q = o.thatch ? col.clone().multiplyScalar(0.7) : un; if ((e > 0) === (s > 0)) F.quad(a, b, c, f, q); else F.quad(b, a, f, c, q); }
+    }
+    for (let c = 0; c < nc; c++) face(p(c + 1, 0, 0), p(c, 0, 0), p(c, 1, 0), p(c + 1, 1, 0), un);
+  }
+  if (g) for (const s of [-1, 1]) {
+    const x = s * w / 2, z = d / 2;
+    if (Array.isArray(g)) { if (s > 0) { stoneFace(F, x, z, x, 0, y, y, yR, g, rng); stoneFace(F, x, 0, x, -z, y, yR, y, g, rng); } else { stoneFace(F, x, -z, x, 0, y, y, yR, g, rng); stoneFace(F, x, 0, x, z, y, yR, y, g, rng); } }
+    else { const n = Math.max(2, Math.round(d / 0.5)); for (let i = 0; i < n; i++) { const z0 = -z + d * i / n, z1 = -z + d * (i + 1) / n, h = (q) => y + rise * (1 - Math.abs(q) / z), c = g.clone().multiplyScalar(0.88 + rng() * 0.2); if (s > 0) F.quad([x, y, z1], [x, y, z0], [x, h(z0), z0], [x, h(z1), z1], c); else F.quad([x, y, z0], [x, y, z1], [x, h(z1), z1], [x, h(z0), z0], c); } }   // upright boards, cut to the rake
+  }
+  for (let c = 0; c < nc; c++) F.box(-hw + 2 * hw * (c + 0.5) / nc, yR + th + 0.03 + (sag(c) + sag(c + 1)) / 2, 0, 2 * hw / nc + 0.03, o.thatch ? 0.16 : 0.1, o.thatch ? 0.52 : 0.26, col.clone().multiplyScalar(0.66 + rng() * 0.14), 0, 0, Math.atan2(sag(c + 1) - sag(c), 2 * hw / nc));
+  if (o.thatch) for (let i = 0; i < nc; i++) F.box(-hw + 2 * hw * (i + 0.5) / nc, yR + th + 0.12 + sag(i + 0.5), 0, 0.05, 0.05, 0.7, WD, 0, i % 2 ? 0.5 : -0.5);
+}
+/** A single-pitch roof over w by d, yb high at the back (-z) and yf at the front, with thickness and an uneven eave. */
+export function monoRoof(F, w, d, yb, yf, col, over = 0.28, o = {}) {
+  const rng = mulberry(((w * 53 + d * 17 + (F.seed || 0)) * 911) | 0), hw = w / 2 + over, hz = d / 2 + over, k = (yf - yb) / d, nc = Math.max(3, Math.round(2 * hw / 0.8)), nr = 3, th = 0.09, un = col.clone().multiplyScalar(0.52), jy = [], jz = []; for (let c = 0; c <= nc; c++) { jy.push((rng() - 0.5) * 0.05); jz.push((rng() - 0.3) * 0.09); }
+  const p = (c, t, l) => { const z = hz - 2 * hz * t + (t === 0 ? jz[c] : t === 1 ? -jz[c] : 0); return [-hw + 2 * hw * c / nc, (yb + yf) / 2 + k * z + l + (t === 0 || t === 1 ? jy[c] : 0), z]; };
+  for (let c = 0; c < nc; c++) {
+    for (let r = 0; r < nr; r++) { const q = col.clone().multiplyScalar(0.86 + rng() * 0.24); if (rng() < 0.2) q.lerp(MOSS, 0.3); F.quad(p(c, r / nr, th), p(c + 1, r / nr, th), p(c + 1, (r + 1) / nr, th), p(c, (r + 1) / nr, th), q); }
+    F.quad(p(c + 1, 0, 0), p(c, 0, 0), p(c, 1, 0), p(c + 1, 1, 0), un); F.quad(p(c, 0, 0), p(c + 1, 0, 0), p(c + 1, 0, th), p(c, 0, th), un); F.quad(p(c + 1, 1, 0), p(c, 1, 0), p(c, 1, th), p(c + 1, 1, th), un);
+  }
+  F.quad(p(nc, 0, 0), p(nc, 1, 0), p(nc, 1, th), p(nc, 0, th), un); F.quad(p(0, 1, 0), p(0, 0, 0), p(0, 0, th), p(0, 1, th), un);
+  const a = Math.atan(k); for (let i = 0; i < 3; i++) { const x = (i - 1) * w * 0.4 + (rng() - 0.5) * 0.3; F.box(x, (yb + yf) / 2 + th + 0.04, 0, 0.09, 0.07, d + over * 1.4, WM, -a); if (o.stones !== false) for (const z of [-0.36, 0.32]) F.stone(x + 0.03, (yb + yf) / 2 + k * z * d + th + 0.14, z * d, 0.3, 0.17, 0.26, o.pal ? o.pal[i % o.pal.length].clone() : C('#a8a498'), 0.2); }   // battens and the stones that hold it down in a gale
 }
 export function plankDoor(F, x, y, z, w, h, c = WM, face = 1) {
   F.box(x, y + h / 2, z, w + 0.22, h + 0.12, 0.1, WD); const n = Math.max(3, Math.round(w / 0.24));
   for (let i = 0; i < n; i++) F.box(x - w / 2 + (i + 0.5) * w / n, y + h / 2 - 0.03, z + 0.05 * face, w / n - 0.02, h - 0.04, 0.06, c.clone().multiplyScalar(0.9 + 0.18 * ((i * 7) % 3) / 2));
   for (const q of [0.22, 0.78]) F.box(x, y + h * q, z + 0.09 * face, w, 0.1, 0.03, WD);
 }
-const DARK = C('#241d18'), THATCH = C('#b79a5c'), SHINGLE = C('#7a6654');
+const DARK = C('#241d18'), THATCH = C('#b79a5c'), SHINGLE = C('#7a6654'), IRON = C('#4a4c50');
+/** Which of n looks a building takes: spec.look if the plan names one (0, 1, ...), else by its place, so the same plan always gives the same one. */
+const lookOf = (s, n) => (s.look !== undefined ? s.look % n : Math.floor(Math.abs(Math.sin((s.x || 0) * 12.99 + (s.z || 0) * 78.23)) * 4375.85) % n);
+/** A deep dark opening with a stone lintel and jambs in a front wall at z. */
+function stoneOpening(F, x, y, z, w, h, pal, lintel = true) { F.box(x, y + h / 2, z, w, h, 0.05, DARK); if (lintel) F.stone(x, y + h + 0.13, z + 0.02, w + 0.5, 0.28, 0.2, pal[0].clone().multiplyScalar(1.04), 0.03); }
 /** Every building: fn(F, spec, rng, pal) draws it with its floor at y = 0 and its plinth to -1.4; size: [w, d] its footprint (m); solid: false for things you walk under. */
 export const BUILD = {
-  /** A stone byre with a timber door, a hay loft hatch and slit windows. */
+  /** A stone byre: a timber door, slit windows and a loft hatch; its second look is a thatched cart byre with a wide open bay. */
   byre: { size: [7.2, 4.8], draw(F, s, rng, pal) {
-    const [w, d] = s.size || BUILD.byre.size; stoneWalls(F, w, d, -1.4, 2.3, pal, rng); gableRoof(F, w, d, 2.3, 1.7, C(s.roof || '#7a6654'), pal[0].clone().multiplyScalar(0.92), 0.28, 5);
-    plankDoor(F, -w * 0.18, 0, d / 2 + 0.03, 1.7, 2.0, C(s.door || '#6f7f6a')); for (const x of [w * 0.2, w * 0.38]) F.box(x, 1.45, d / 2 + 0.01, 0.22, 0.6, 0.06, DARK);
-    for (const q of [-1, 1]) { F.box(q * (w / 2 + 0.02), 2.75, 0, 0.08, 0.9, 0.85, WD); F.box(q * (w / 2 + 0.05), 2.75, 0, 0.06, 0.8, 0.72, WM); }
-    F.box(-w * 0.18, -0.08, d / 2 + 0.6, 2.1, 0.24, 1.1, pal[1]);
+    const [w, d] = s.size || BUILD.byre.size, look = lookOf(s, 2), f = d / 2, door = C(s.door || '#6f7f6a'); stoneWalls(F, w, d, -1.4, 2.3, pal, rng);
+    if (look === 0) {
+      gableRoof(F, w, d, 2.3, 1.7, C(s.roof || '#7a6654'), pal, 0.3, 5); const x = -w * 0.18;
+      plankDoor(F, x, 0, f + 0.04, 1.7, 1.95, door); F.stone(x, 2.14, f + 0.05, 2.3, 0.26, 0.22, pal[0].clone().multiplyScalar(1.05), 0.03); for (const q of [0.45, 1.5]) F.box(x - 0.3, q, f + 0.16, 1.0, 0.07, 0.03, IRON);
+      for (const q of [w * 0.2, w * 0.38]) { stoneOpening(F, q, 1.1, f + 0.02, 0.24, 0.66, pal, false); F.stone(q, 1.87, f + 0.04, 0.6, 0.18, 0.14, pal[1].clone(), 0.04); F.stone(q, 1.02, f + 0.05, 0.56, 0.12, 0.18, pal[1].clone(), 0.04); }
+      stoneOpening(F, w * 0.1, 1.2, -f - 0.02, 0.24, 0.6, pal, false);
+    } else {
+      gableRoof(F, w, d, 2.3, 1.95, C(s.roof || '#b0935a'), pal, 0.42, 5, { thatch: true }); const x = w * 0.12, W2 = 2.5;
+      stoneOpening(F, x, 0, f + 0.02, W2, 2.05, pal, false); F.box(x, 2.13, f + 0.06, W2 + 0.7, 0.24, 0.26, WD); for (const q of [-1, 1]) F.stone(x + q * (W2 / 2 + 0.14), 1.0, f + 0.04, 0.32, 2.05, 0.2, pal[(q + 1) >> 1].clone().multiplyScalar(1.03), 0.04);
+      const n = 5, W1 = W2 / 2, a = 2.0; for (const q of [-1, 1]) for (let i = 0; i < n; i++) { const r = (i + 0.5) * W1 / n, sx = x + q * W2 / 2, ox = q * Math.cos(a) * -r, oz = Math.sin(a) * r; F.box(sx + ox * (q > 0 ? 1 : 1), 0.98, f + 0.08 + oz, W1 / n - 0.015, 1.86, 0.06, door.clone().multiplyScalar(0.88 + rng() * 0.22), 0, Math.atan2(-oz, ox)); }   // both leaves folded back
+      for (const [hx, r, q] of [[x - 0.45, 0.78, 0.62], [x + 0.35, 0.7, 0.4], [x + 0.85, 0.4, 0.22]]) { const g = S.blobGeo(0, 0.22, hx * 7 + q, -0.2); F.add(g, S.mat(hx, 0.1, f, 0, hx, 0, r, q, 0.3), C('#c0a65c'), { jitter: 0.45 }); g.dispose(); }   // hay spilling from the bay
+      stoneOpening(F, -w * 0.32, 1.15, f + 0.02, 0.5, 0.55, pal); for (const q of [-0.12, 0.12]) F.box(-w * 0.32 + q, 1.42, f + 0.06, 0.04, 0.55, 0.04, WD); F.stone(-w / 2 - 0.2, 0.4, f - 0.7, 0.5, 2.4, 0.9, pal[0].clone().multiplyScalar(0.92), 0.14);
+    }
+    for (const q of [-1, 1]) { F.box(q * (w / 2 + 0.03), 2.8, 0, 0.08, 0.92, 0.88, WD); F.box(q * (w / 2 + 0.06), 2.8, 0, 0.06, 0.8, 0.72, WM); F.box(q * (w / 2 + 0.3), 3.42, 0, 0.7, 0.1, 0.1, WD); }
+    const dx = look ? w * 0.12 : -w * 0.18; for (let i = 0; i < 3; i++) F.stone(dx + (i - 1) * 0.72, -0.12, f + 0.5 + (i & 1) * 0.06, 0.7, 0.26, 0.86, pal[i % pal.length].clone().multiplyScalar(0.78), 0.08);
   } },
-  /** A tarred or silvered plank shed with a lean of tools against it. */
+  /** A plank shed: upright boards under a gable, tools leaning on it; its second look is a tarred lapboard shed with a weighted single-pitch roof. */
   shed: { size: [3.8, 3.0], draw(F, s, rng, pal) {
-    const [w, d] = s.size || BUILD.shed.size, c = C(s.wall || '#9a8468'), t = new THREE.Color(); F.box(0, -0.65, 0, w + 0.12, 1.4, d + 0.12, pal[0]);
-    const n = Math.round(w / 0.42), m = Math.round(d / 0.42);
-    for (const z of [-1, 1]) for (let i = 0; i < n; i++) F.box(-w / 2 + (i + 0.5) * w / n, 1.05, z * d / 2, w / n - 0.015, 2.1, 0.07, t.copy(c).multiplyScalar(0.84 + rng() * 0.26).clone());
-    for (const x of [-1, 1]) for (let i = 0; i < m; i++) F.box(x * w / 2, 1.05, -d / 2 + (i + 0.5) * d / m, 0.07, 2.1, d / m - 0.015, t.copy(c).multiplyScalar(0.84 + rng() * 0.26).clone());
-    gableRoof(F, w, d, 2.1, 0.95, C(s.roof || '#6b5a4c'), c.clone().multiplyScalar(0.85), 0.25, 3); plankDoor(F, 0.3, 0.03, d / 2 + 0.05, 1.0, 1.85, C(s.door || '#5f8a8a'));
-    F.box(-w * 0.3, 1.35, d / 2 + 0.05, 0.6, 0.5, 0.06, C('#e8e2d2')); F.box(-w * 0.3, 1.35, d / 2 + 0.08, 0.48, 0.38, 0.04, C('#33444c'));
-    F.box(-w / 2 - 0.16, 0.75, 0.3, 0.05, 1.7, 0.05, WL, 0, 0, -0.16); F.box(-w / 2 - 0.2, 0.7, 0.7, 0.05, 1.6, 0.05, WM, 0, 0, -0.2); F.box(-w / 2 - 0.35, 0.05, 0.7, 0.08, 0.28, 0.22, C('#6a6c70'), 0, 0, -0.2);
+    const [w, d] = s.size || BUILD.shed.size, look = lookOf(s, 2), c = C(s.wall || (look ? '#5f564c' : '#9a8468')), f = d / 2, t = (v = 0.84, r = 0.26) => c.clone().multiplyScalar(v + rng() * r); stoneWalls(F, w + 0.12, d + 0.12, -1.4, 0.08, pal, rng, 'nsew', { quoins: false }); F.box(0, 0.05, 0, w + 0.1, 0.06, d + 0.1, pal[0].clone().multiplyScalar(0.8));
+    F.box(0, 1.05, 0, w - 0.02, 2.0, d - 0.02, c.clone().multiplyScalar(0.4));   // the dark inside, behind the gaps between the boards
+    if (look === 0) {
+      const n = Math.round(w / 0.42), m = Math.round(d / 0.42);
+      for (const z of [-1, 1]) for (let i = 0; i < n; i++) F.box(-w / 2 + (i + 0.5) * w / n, 1.08 - rng() * 0.05, z * f, w / n - 0.015, 2.06, 0.07, t()); for (const x of [-1, 1]) for (let i = 0; i < m; i++) F.box(x * w / 2, 1.08 - rng() * 0.05, -f + (i + 0.5) * d / m, 0.07, 2.06, d / m - 0.015, t());
+      for (const x of [-1, 1]) for (const z of [-1, 1]) F.box(x * (w / 2), 1.05, z * f, 0.13, 2.1, 0.13, c.clone().multiplyScalar(0.72));
+      gableRoof(F, w, d, 2.1, 0.95, C(s.roof || '#6b5a4c'), c.clone().multiplyScalar(0.92), 0.27, 3); plankDoor(F, 0.3, 0.06, f + 0.06, 1.0, 1.82, C(s.door || '#5f8a8a'));
+    } else {
+      const yb = 1.95, yf = 2.35, rows = 7, wall = (ax, az, bx, bz, ha, hb) => { const ry = Math.atan2(-(bz - az), bx - ax), L = Math.hypot(bx - ax, bz - az); for (let j = 0; j < rows; j++) { const y = 0.08 + (j + 0.5) * 0.29; if (y > Math.max(ha, hb) + 0.02) break; F.box((ax + bx) / 2, y, (az + bz) / 2, L + 0.06, 0.31, 0.06, t(0.86, 0.24), 0.09, ry); } };
+      wall(-w / 2, f, w / 2, f, yf, yf); wall(w / 2, -f, -w / 2, -f, yb, yb); wall(w / 2, f, w / 2, -f, yf, yb); wall(-w / 2, -f, -w / 2, f, yb, yf); F.box(0, yf - 0.1, f - 0.02, w, 0.3, 0.08, c.clone().multiplyScalar(0.8)); for (const q of [-1, 1]) for (const z of [-1, 1]) F.box(q * w / 2, 1.0 + (z > 0 ? 0.14 : -0.02), z * f, 0.15, 2.1 + (z > 0 ? 0.2 : 0), 0.15, C('#d8d2c0').multiplyScalar(0.9));
+      for (const q of [-1, 1]) F.quad(...(q > 0 ? [[w / 2, 1.9, f], [w / 2, 1.9, -f], [w / 2, yb + 0.02, -f], [w / 2, yf + 0.02, f]] : [[-w / 2, 1.9, -f], [-w / 2, 1.9, f], [-w / 2, yf + 0.02, f], [-w / 2, yb + 0.02, -f]]), c.clone().multiplyScalar(0.85));
+      monoRoof(F, w, d, yb, yf, C(s.roof || '#7d7468'), 0.24, { pal }); plankDoor(F, 0.75, 0.06, f + 0.08, 0.72, 1.8, C(s.door || '#a4583e')); plankDoor(F, 0.02, 0.06, f + 0.08, 0.72, 1.8, C(s.door || '#a4583e'));
+    }
+    const wx = -w * 0.3; F.box(wx, 1.35, f + 0.06, 0.6, 0.5, 0.06, C('#e8e2d2')); F.box(wx, 1.35, f + 0.085, 0.48, 0.38, 0.04, C('#33444c')); F.box(wx, 1.35, f + 0.11, 0.04, 0.4, 0.03, C('#e8e2d2')); F.box(wx, 1.07, f + 0.12, 0.72, 0.05, 0.16, C('#d8d2c0'));
+    F.box(-w / 2 - 0.16, 0.75, 0.3, 0.05, 1.7, 0.05, WL, 0, 0, -0.16); F.box(-w / 2 - 0.2, 0.7, 0.7, 0.05, 1.6, 0.05, WM, 0, 0, -0.2); F.box(-w / 2 - 0.35, 0.05, 0.7, 0.08, 0.28, 0.22, C('#6a6c70'), 0, 0, -0.2); F.stone(0.35, -0.1, f + 0.42, 1.3, 0.24, 0.6, pal[1].clone().multiplyScalar(0.78), 0.08);
   } },
-  /** An open-fronted field shelter on posts, its back to the wind, with hay in it. */
+  /** An open-fronted field shelter: three stone walls, its back to the wind, a weighted roof rising to the open side, and hay in it. */
   shelter: { size: [5.0, 2.8], draw(F, s, rng, pal) {
-    const [w, d] = s.size || BUILD.shelter.size, r = C(s.roof || '#8a7458'); stoneWalls(F, w, d, -1.4, 1.5, pal, rng, 'nw'); stoneWalls(F, w, d, -1.4, 1.5, pal, rng, 'e');
-    for (const [a, b2, q] of [[-w / 2, -w / 2 + 0.35, 1], [w / 2 - 0.35, w / 2, 1]]) F.box((a + b2) / 2, 0.3, d / 2 - 0.1, 0.35, 3.4, 0.35, pal[q]);
-    F.box(0, 0.05, -d / 2 + 0.17, w - 0.1, 2.9, 0.3, pal[0].clone().multiplyScalar(0.7)); for (const x of [-1, 1]) F.box(x * (w / 2 - 0.17), 0.05, -0.1, 0.3, 2.9, d - 0.3, pal[0].clone().multiplyScalar(0.72));
-    F.box(0, 1.92, d / 2 - 0.1, w, 0.18, 0.2, WD); F.box(0, 1.98, 0, w + 0.5, 0.12, d + 0.7, r, 0.17); F.box(0, 2.06, 0, w + 0.4, 0.05, d + 0.55, r.clone().multiplyScalar(1.15), 0.17);
-    F.box(-w * 0.2, 0.35, -d * 0.18, w * 0.42, 0.8, d * 0.45, C('#d2b868'), 0, 0.06); F.box(-0.2, 0, 0, w - 0.4, 0.06, d - 0.3, C('#a88f60'));
+    const [w, d] = s.size || BUILD.shelter.size, x = w / 2, z = d / 2, t = 0.38, yb = 1.7, yf = 2.2, h = (q) => yb + (yf - yb) * (q + z) / d, inn = pal.map((c) => c.clone().multiplyScalar(0.72));
+    stoneFace(F, x, -z, -x, -z, -1.4, yb, yb, pal, rng); stoneFace(F, x, z, x, -z, -1.4, yf, yb, pal, rng); stoneFace(F, -x, -z, -x, z, -1.4, yb, yf, pal, rng);
+    stoneFace(F, -x + t, -z + t, x - t, -z + t, -0.1, h(-z + t), h(-z + t), inn, rng); stoneFace(F, -x + t, z, -x + t, -z + t, -0.1, yf, h(-z + t), inn, rng); stoneFace(F, x - t, -z + t, x - t, z, -0.1, h(-z + t), yf, inn, rng);
+    for (const q of [-1, 1]) for (let y = -1.2, i = 0; y < yf - 0.1; i++) { const k = Math.min(0.46, yf - y); F.stone(q * (x - (i & 1 ? 0.24 : 0.2)), y + k / 2, z - 0.16, i & 1 ? 0.52 : 0.44, k - 0.02, 0.4, pal[i % pal.length].clone().multiplyScalar(0.96 + rng() * 0.08), 0.03); y += k; }
+    F.box(0, 0.8, z - 0.14, 0.17, 2.75, 0.17, WD); F.box(0, yf - 0.1, z - 0.14, w - 0.6, 0.18, 0.2, WD); for (let i = 0; i < 5; i++) F.box(-x + w * (i + 0.5) / 5, (yb + yf) / 2 - 0.05, 0, 0.09, 0.11, d + 0.36, WM, -Math.atan((yf - yb) / d));
+    monoRoof(F, w, d, yb + 0.03, yf + 0.03, C(s.roof || '#8a7458'), 0.26, { pal }); F.box(0, 0.0, 0.05, w - t * 2, 0.06, d - t, C('#a88f60'));
+    const hay = C('#d2b868'); for (const [hx, hz, r, q] of [[-w * 0.27, -d * 0.12, 0.72, 0.62], [-w * 0.1, -d * 0.2, 0.62, 0.45], [-w * 0.2, -d * 0.16, 0.45, 0.95]]) { const g = S.blobGeo(0, 0.18, hx * 3 + q, -0.3); F.add(g, S.mat(hx, 0.18 + q * 0.4, hz, 0, hx * 5, 0, r, q, r * 0.85), hay, { jitter: 0.28 }); g.dispose(); }
+    F.box(w * 0.26, 0.42, -d * 0.2, 1.3, 0.08, 0.5, WM); for (const q of [-1, 1]) { F.box(w * 0.26 + q * 0.55, 0.2, -d * 0.2, 0.08, 0.45, 0.4, WD); F.box(w * 0.26, 0.52, -d * 0.2 + q * 0.24, 1.3, 0.16, 0.04, WL); }   // a manger
   } },
   /** A palm-thatched garden hut on posts with half walls of woven cane. */
-  thatch: { size: [3.6, 3.0], solid: false, posts: true, draw(F, s) {
-    const [w, d] = s.size || BUILD.thatch.size; for (const x of [-1, 1]) for (const z of [-1, 1]) F.box(x * (w / 2 - 0.1), 0.5, z * (d / 2 - 0.1), 0.14, 3.2, 0.14, WD);
-    for (const x of [-1, 1]) F.box(x * (w / 2 - 0.1), 0.45, 0, 0.06, 0.85, d - 0.3, C('#c0a468')); F.box(0, 0.45, -d / 2 + 0.1, w - 0.3, 0.85, 0.06, C('#b89c60'));
-    F.box(0, 0.42, -d / 2 + 0.5, w - 0.5, 0.08, 0.5, WL); for (const z of [-1, 1]) F.box(0, 2.05, z * (d / 2 - 0.1), w, 0.12, 0.12, WD); gableRoof(F, w, d, 2.05, 1.35, THATCH, null, 0.5, 4);
+  thatch: { size: [3.6, 3.0], solid: false, posts: true, draw(F, s, rng) {
+    const [w, d] = s.size || BUILD.thatch.size, x = w / 2 - 0.1, z = d / 2 - 0.1, cane = [C('#c0a468'), C('#a98c52'), C('#cdb47a')]; for (const a of [-1, 1]) for (const b of [-1, 1]) { F.box(a * x, 0.5, b * z, 0.14, 3.2, 0.14, WD, 0, 0.2 * a * b); F.box(a * (x - 0.28), 1.82, b * z, 0.06, 0.75, 0.06, WM, 0, 0, a * 0.85); }
+    const weave = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 0.3), ry = Math.atan2(-(bz - az), bx - ax); for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, o = (i + j) & 1, q = L / n / 2 + 0.005, y0 = 0.02 + j * 0.22, y1 = y0 + 0.22, ex = (bx - ax) / L, ez = (bz - az) / L, mx = ax + (bx - ax) * u, mz = az + (bz - az) * u, c = cane[(o + (rng() < 0.2 ? 2 : 0)) % 3], k = 0.03, W = (e, y, r) => [mx + ex * e - ez * r, y, mz + ez * e + ex * r]; F.quad(W(-q, y0, k), W(q, y0, k), W(q, y1, k), W(-q, y1, k), c); F.quad(W(q, y0, -k), W(-q, y0, -k), W(-q, y1, -k), W(q, y1, -k), c); } F.box((ax + bx) / 2, 0.93, (az + bz) / 2, L, 0.07, 0.1, WM, 0, ry); };
+    weave(-x, z - 0.1, -x, -z); weave(x, -z, x, z - 0.1); weave(x, -z, -x, -z);
+    F.box(0, 0.42, -z + 0.42, w - 0.5, 0.07, 0.5, WL); for (const q of [-1, 0, 1]) F.box(q * w * 0.36, 0.2, -z + 0.42, 0.08, 0.45, 0.4, WD); for (const b of [-1, 1]) F.box(0, 2.05, b * z, w + 0.2, 0.12, 0.12, WD); for (const a of [-1, 1]) F.box(a * x, 2.12, 0, 0.12, 0.12, d + 0.1, WD);
+    gableRoof(F, w, d, 2.1, 1.35, C(s.roof || '#b79a5c'), null, 0.5, 4, { thatch: true });
+    const g = S.blobGeo(0, 0.15, 3, -0.4); for (const [px, pz, r, c] of [[x - 0.45, -z + 0.45, 0.2, '#a8623e'], [x - 0.85, -z + 0.4, 0.16, '#b8794a']]) F.add(g, S.mat(px, 0.45 + r * 0.8, pz, 0, px, 0, r, r * 1.05, r), C(c), { jitter: 0.1 }); g.dispose();   // two clay pots on the bench
   } },
-  /** Racks of split fish or herbs under a strip of roof: two trestles and three rails. */
+  /** Racks of split fish or herbs: three trestles and three rails. */
   dryrack: { size: [4.4, 1.4], draw(F, s, rng) {
-    const w = 4.4, c = [C('#e2d2b0'), C('#cdb488'), C('#b89a70')]; for (const x of [-1, 0, 1]) for (const z of [-1, 1]) F.box(x * (w / 2 - 0.15), 0.6, z * 0.42, 0.09, 2.6, 0.09, WD, z * -0.2);
-    for (const [y, z] of [[1.1, 0.3], [1.1, -0.3], [1.65, 0]]) { F.box(0, y, z, w, 0.06, 0.06, WM); for (let i = 0; i < 11; i++) if (rng() < 0.85) F.box(-w / 2 + 0.35 + i * 0.37, y - 0.2, z, 0.17, 0.36, 0.035, c[(rng() * 3) | 0], 0, 0, (rng() - 0.5) * 0.2); }
+    const w = 4.4, c = [C('#e2d2b0'), C('#cdb488'), C('#b89a70')]; for (const x of [-1, 0, 1]) { for (const z of [-1, 1]) F.box(x * (w / 2 - 0.15), 0.6, z * 0.42, 0.09, 2.6, 0.09, WD, z * -0.2); F.box(x * (w / 2 - 0.15), 0.62, 0, 0.06, 0.06, 0.9, WM); }
+    for (const [y, z] of [[1.1, 0.34], [1.1, -0.34], [1.68, 0.14], [1.68, -0.14]]) { F.box(0, y, z, w, 0.055, 0.055, WM, 0, 0, (rng() - 0.5) * 0.015); for (let i = 0; i < 12; i++) if (rng() < 0.85) { const x = -w / 2 + 0.3 + i * 0.35, q = c[(rng() * 3) | 0], l = 0.38 + rng() * 0.12, a = 0.09, b = (rng() - 0.5) * 0.05, k = (p) => [x + p[0], y - 0.02 - p[1] * l, z + 0.035 + p[2]]; const P = [[-0.03, 0, 0], [0.03, 0, 0], [a, 0.62, b], [0, 1, 0], [-a, 0.62, b]]; F.quad(k(P[0]), k(P[4]), k(P[2]), k(P[1]), q); F.quad(k(P[4]), k(P[3]), k(P[3]), k(P[2]), q); F.quad(k(P[1]), k(P[2]), k(P[4]), k(P[0]), q.clone().multiplyScalar(0.85)); F.quad(k(P[2]), k(P[3]), k(P[3]), k(P[4]), q.clone().multiplyScalar(0.85)); } }
   } },
-  /** A round stone well with a windlass. */
+  /** A round stone well with a windlass, a crank and a shingled hood. */
   well: { size: [2.0, 2.0], draw(F, s, rng, pal) {
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const a = (i + j * 0.5) / 9 * TAU; F.box(Math.sin(a) * 0.8, -0.35 + j * 0.36, Math.cos(a) * 0.8, 0.56, 0.36, 0.3, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.85 + rng() * 0.2), 0, a); }
-    F.add(S.unitCyl, S.mat(0, 0.12, 0, 0, 0, 0, 0.68, 0.02, 0.68), C('#1d3038')); for (const x of [-1, 1]) F.box(x * 0.82, 1.0, 0, 0.12, 1.7, 0.12, WD); F.add(S.unitCyl, S.mat(0.95, 1.55, 0, 0, 0, Math.PI / 2, 0.09, 1.9, 0.09), WM);
-    F.box(0, 1.2, 0, 0.03, 0.7, 0.03, C('#cdb88a')); F.add(S.unitCyl, S.mat(0, 0.72, 0, 0, 0, 0, 0.16, 0.26, 0.16), WL); gableRoof(F, 1.7, 1.2, 1.85, 0.5, SHINGLE, null, 0.2, 2);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const a = (i + j * 0.5) / 9 * TAU; F.stone(Math.sin(a) * 0.8, -0.36 + j * 0.36, Math.cos(a) * 0.8, 0.6, 0.37, 0.32, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.82 + rng() * 0.2 - (j ? 0 : 0.08)), 0.06, a); }
+    for (let i = 0; i < 8; i++) { const a = (i + 0.3) / 8 * TAU; F.stone(Math.sin(a) * 0.8, 0.6, Math.cos(a) * 0.8, 0.68, 0.11, 0.42, pal[i % pal.length].clone().multiplyScalar(1.02), 0.05, a); }
+    F.add(S.unitCyl, S.mat(0, 0.12, 0, 0, 0, 0, 0.68, 0.02, 0.68), C('#1d3038')); for (const x of [-1, 1]) F.box(x * 0.86, 1.0, 0, 0.13, 1.75, 0.13, WD); F.add(S.unitCyl, S.mat(0.98, 1.5, 0, 0, 0, Math.PI / 2, 0.09, 1.96, 0.09), WM); F.box(0.99, 1.4, 0, 0.05, 0.3, 0.05, IRON); F.box(1.12, 1.27, 0, 0.26, 0.045, 0.045, WL);
+    F.add(S.unitCyl, S.mat(0.2, 1.5, 0, 0, 0, Math.PI / 2, 0.125, 0.4, 0.125), C('#cdb88a')); F.box(0, 1.2, 0.1, 0.03, 0.62, 0.03, C('#cdb88a')); F.add(S.unitCyl, S.mat(0, 0.74, 0.1, 0, 0, 0, 0.15, 0.24, 0.15), WL); F.add(S.unitCyl, S.mat(0, 0.9, 0.1, 0, 0, 0, 0.16, 0.04, 0.16), IRON); gableRoof(F, 1.8, 1.2, 1.86, 0.52, C(s.roof || '#7a6654'), C('#8a7458'), 0.22, 3);
   } },
-  /** An old lime kiln: a squat round tower of stone with a dark draw arch. */
+  /** An old lime kiln: a squat battered tower of stone, a stoked arch in front and a charging mouth black with soot on top. */
   kiln: { size: [4.2, 4.2], draw(F, s, rng, pal) {
-    const n = 14; for (let j = 0; j < 7; j++) for (let i = 0; i < n; i++) { const a = (i + (j % 2) * 0.5) / n * TAU, y0 = -1.4 + j * 0.62, r = 2.1 - 0.05 * j; F.box(Math.sin(a) * (r - 0.2), y0 + 0.31, Math.cos(a) * (r - 0.2), 0.96, 0.64, 0.5, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.84 + rng() * 0.22 - (j > 5 ? 0.12 : 0)), 0, a); }
-    F.box(0, 0.75, 1.95, 1.3, 1.5, 0.35, DARK); F.box(0, 1.62, 2.0, 1.8, 0.35, 0.45, pal[1]); F.add(S.unitCyl, S.mat(0, 2.7, 0, 0, 0, 0, 1.6, 0.06, 1.6), C('#3a342e'));
+    const n = 13, R = (y) => 2.12 - 0.11 * (y + 0.4), ys = [-1.4, -0.7, -0.15, 0.3, 0.74, 1.17, 1.6, 2.02, 2.42, 2.78], dark = C('#3f3a33');
+    for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = R(y) - 0.075; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; F.quad(p(i, -1.4), p(i + 1, -1.4), p(i + 1, 2.8), p(i, 2.8), JOINT); }   // the dark core behind the joints
+    for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i < n; i++) {
+      const w = TAU / n, a0 = (i + (j % 2) * 0.5) * w, a1 = a0 + w, y0 = ys[j], y1 = ys[j + 1], p = (a, y, o) => [Math.sin(a) * (R(y) + o), y, Math.cos(a) * (R(y) + o)], soot = sm(1.7, 2.7, y1) * 0.4, o = 0.005 + rng() * 0.035, e = 0.006; let c = pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.82 + rng() * 0.22); if (y0 < 0.4) c.lerp(MOSS, 0.1 + rng() * 0.2); c.lerp(dark, soot);
+      F.quad(p(a0 + e, y0 + 0.015, o), p(a1 - e, y0 + 0.015, o), p(a1 - e, y1 - 0.015, o), p(a0 + e, y1 - 0.015, o), c);
+    }
+    for (let i = 0; i < 12; i++) { const a = (i + 0.5) / 12 * TAU; F.stone(Math.sin(a) * 1.55, 2.82, Math.cos(a) * 1.55, 0.86, 0.24, 0.6, pal[i % pal.length].clone().multiplyScalar(0.86).lerp(dark, 0.3 + rng() * 0.3), 0.12, a); }
+    F.add(S.unitCyl, S.mat(0, 2.68, 0, 0, 0, 0, 1.45, 0.06, 1.45), C('#2b2622'));
+    const z = 1.98; F.box(0, 0.5, z, 1.16, 1.3, 0.5, DARK); for (let i = 0; i < 3; i++) F.box(0, 1.2 + i * 0.13, z, 1.06 - i * 0.24, 0.16, 0.5, DARK);   // the draw arch, its stones in a half ring
+    for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * Math.PI; F.stone(Math.sin(a) * 0.74, 1.02 + Math.cos(a) * 0.68, z + 0.12, 0.34, 0.36, 0.46, pal[i % pal.length].clone().multiplyScalar(1.02), 0.05, 0, -a); } for (const q of [-1, 1]) for (let j = 0; j < 3; j++) F.stone(q * 0.76, -0.2 + j * 0.42, z + 0.12, 0.36, 0.4, 0.46, pal[(j + 1) % pal.length].clone().multiplyScalar(0.96), 0.05);
+    const g = S.blobGeo(0, 0.25, 9, -0.2); F.add(g, S.mat(0.15, 0.02, z + 0.55, 0, 0, 0, 0.55, 0.28, 0.42), C('#e4e0d4'), { jitter: 0.15 }); g.dispose();   // burnt lime raked out
   } },
-  /** A roofless old croft: two gables and broken walls. */
+  /** A roofless old croft: two gables, broken walls, a doorway and a fallen beam, the stone going back to the ground. */
   ruin: { size: [6.4, 4.2], solid: false, draw(F, s, rng, pal) {
-    const [w, d] = [6.4, 4.2], t = 0.5; const run = (x0, z0, x1, z1, hf) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 0.62), a = Math.atan2(x1 - x0, z1 - z0); for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, h = hf(u), m = Math.max(1, Math.round((h + 0.7) / 0.5)); for (let j = 0; j < m; j++) F.box(x0 + (x1 - x0) * u + (rng() - 0.5) * 0.05, -0.45 + j * 0.5, z0 + (z1 - z0) * u, t, 0.5, L / n, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.84 + rng() * 0.2), 0, a); } };
-    run(-w / 2, -d / 2, -w / 2, d / 2, (u) => 2 + 1.5 * (1 - Math.abs(u - 0.5) * 2)); run(w / 2, -d / 2, w / 2, d / 2, (u) => 1.4 + 1.2 * (1 - Math.abs(u - 0.4) * 2)); run(-w / 2, -d / 2, w / 2, -d / 2, (u) => 1.7 - 0.9 * Math.sin(u * 3)); run(-w / 2, d / 2, -0.6, d / 2, (u) => 1.6 - u * 0.6); run(0.7, d / 2, w / 2, d / 2, (u) => 0.5 + u);
+    const [w, d] = [6.4, 4.2], t = 0.5, ch = 0.4;
+    const run = (x0, z0, x1, z1, hf, skip) => {   // a double-faced wall whose top follows hf(u), stone by stone
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 0.6), ux = (x1 - x0) / L, uz = (z1 - z0) / L, P = (r, y, q) => [x0 + ux * r - uz * q, y, z0 + uz * r + ux * q], mid = (i, j) => (i + 0.5 + (j & 1) * 0.5) / n, has = (i, j) => { const u = mid(i, j); return i >= -(j & 1) && u > -0.01 && i < n && j * ch - 0.6 < hf(clamp(u, 0, 1)) && !(skip && skip(u, j * ch - 0.6)); };
+      for (let j = 0; j < 12; j++) for (let i = -1; i < n; i++) if (has(i, j)) {
+        const a = clamp((i + (j & 1) * 0.5) / n, 0, 1) * L, b = clamp((i + 1 + (j & 1) * 0.5) / n, 0, 1) * L; if (b - a < 0.02) continue; const y0 = -1.0 + j * ch, n0 = has(i, j + 1), n1 = has(i + (j & 1 ? 1 : -1), j + 1), y1 = y0 + ch + (n0 || n1 ? 0 : (rng() - 0.6) * 0.14), h = t / 2, e = 0.012, up = !(n0 && n1), c = pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.8 + rng() * 0.22), g = c.clone(); if (up) g.lerp(MOSS, 0.25 + rng() * 0.4); if (y0 < 0.3) c.lerp(MOSS, 0.1 + rng() * 0.22);
+        for (const q of [1, -1]) { const r = h + rng() * 0.035, A = P(a, y0, q * h), B = P(b, y0, q * h), D = P(b, y1, q * h), E = P(a, y1, q * h), A2 = P(a + e, y0 + e, q * (r + 0.004)), B2 = P(b - e, y0 + e, q * (r + 0.004)), D2 = P(b - e, y1 - e, q * (r + 0.004)), E2 = P(a + e, y1 - e, q * (r + 0.004)); if (q > 0) { F.quad(A, B, D, E, JOINT); F.quad(A2, B2, D2, E2, c); } else F.quad(B, A, E, D, g); }
+        if (up) F.quad(P(a, y1, h + 0.036), P(b, y1, h + 0.036), P(b, y1, -h), P(a, y1, -h), g); if (!has(i + 1, j)) F.quad(P(b, y0, h), P(b, y0, -h), P(b, y1, -h), P(b, y1, h), c); if (!has(i - 1, j)) F.quad(P(a, y0, -h), P(a, y0, h), P(a, y1, h), P(a, y1, -h), c);
+      }
+    };
+    const x = w / 2, z = d / 2; run(-x, -z - 0.25, -x, z + 0.25, (u) => 1.9 + 1.5 * (1 - Math.abs(u - 0.5) * 2), (u, y) => Math.abs(u - 0.5) < 0.1 && y > 0.7 && y < 1.5); run(x, z + 0.25, x, -z - 0.25, (u) => 1.2 + 1.3 * (1 - Math.abs(u - 0.62) * 2));
+    run(x - 0.25, -z, -x + 0.25, -z, (u) => 1.6 - 1.0 * Math.sin(u * 3)); run(-x + 0.25, z, -0.6, z, (u) => 1.2 + u * 0.5); run(0.7, z, x - 0.25, z, (u) => 1.7 - Math.sin(u * 3) * 0.95);
+    F.stone(0.05, 1.52, z, 2.0, 0.26, 0.5, pal[0].clone().multiplyScalar(1.02), 0.04); F.box(0.9, 0.6 + F.ground(0.9, -0.35) * 0.5, -0.35, 0.17, 0.17, 3.9, WD2, 0.3, 0.5); F.stone(0.05, 0, z + 0.05, 1.2, 0.2, 0.7, pal[1].clone().multiplyScalar(0.9), 0.08);   // the lintel still holds; a roof beam lies across the floor
+    for (let i = 0; i < 11; i++) { const a = rng() * TAU, r = i < 6 ? 0.9 + rng() * 0.8 : 1; const px = i < 6 ? Math.sin(a) * r * 1.4 : (rng() < 0.5 ? -1 : 1) * (x + 0.45 + rng() * 0.3), pz = i < 6 ? Math.cos(a) * r * 0.7 - 0.5 : (rng() - 0.5) * d; F.stone(px, F.ground(px, pz) + 0.06, pz, 0.34 + rng() * 0.25, 0.3, 0.3 + rng() * 0.2, pal[i % pal.length].clone().multiplyScalar(0.82).lerp(MOSS, rng() * 0.35), 0.2, rng() * 3); }
   }, boxes: [[-3.2, 0, 0.3, 2.3], [3.2, 0, 0.3, 2.3], [0, -2.1, 3.2, 0.3], [-1.9, 2.1, 1.3, 0.3], [1.95, 2.1, 1.25, 0.3]] },
 };
 
@@ -455,7 +549,6 @@ function clearPlots(K, plan, paths) {
 }
 /** A plumb timber post at (x, z), its top h m over the ground, in the island's merged mesh (rails, gates: a post never leans with the slope). */
 function landPost(K, x, z, ry, h = 1.15, w = 0.13) { const y = K.H(x, z) ?? 0, v = K.landRng(); S.box(K.builder, x, y + h / 2 - 0.25, z, w, h + 0.5, w, v < 0.5 ? WD : v < 0.8 ? WD2 : WM, ry); }
-const WD2 = C('#5f4b38');
 /** A pier of big stones where a wall ends or turns a corner: it covers the ends of the sections, so walls meet without a gap at any angle. */
 function landPier(K, x, z, ry, pal, tall = 0) {
   const b = K.builder, H = K.H, rng = K.landRng; let y = Math.min(H(x, z) ?? 0, H(x + 0.4, z) ?? 0, H(x - 0.4, z) ?? 0, H(x, z + 0.4) ?? 0, H(x, z - 0.4) ?? 0) - 0.25; const top = (H(x, z) ?? 0) + WALL.h * 0.86 + tall, n = 3, h = (top - y) / n;
@@ -556,7 +649,7 @@ export function* landDress(K, trails) {
     const D = BUILD[s.kind]; if (!D) continue;
     const [w, d] = s.size || D.size, ry = s.ry || 0, c = Math.cos(ry), sn = Math.sin(ry); let hi = -Infinity;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) hi = Math.max(hi, H(s.x + i * w / 2 * c + j * d / 2 * sn, s.z - i * w / 2 * sn + j * d / 2 * c) ?? 0);
-    const F = frameAt(K.builder, s.x, hi + (s.dy ?? 0.04), s.z, ry); D.draw(F, s, rng, pal);
+    const F = frameAt(K.builder, s.x, hi + (s.dy ?? 0.04), s.z, ry), y0 = hi + (s.dy ?? 0.04); F.ground = (lx, lz) => { const [x, z] = F.at(lx, lz); return (H(x, z) ?? y0) - y0; }; D.draw(F, s, rng, pal);
     const put = (lx, lz, hw, hd) => { const [x, z] = F.at(lx, lz); K.boxes.push({ x, z, hw, hd, rot: ry, land: true }); };
     if (D.boxes) for (const q of D.boxes) put(...q); else if (D.solid !== false) put(0, 0, w / 2 + 0.06, d / 2 + 0.06); else if (D.posts) for (const x of [-1, 1]) for (const z of [-1, 1]) K.obstacles.push({ x: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[0], z: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[1], r: 0.12 });
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }

@@ -17,7 +17,7 @@ const at = {}, rect = (x, z, w, d, k = 0) => [[x - w / 2, z - d / 2 + k], [x + w
 export const PLAN = { stone: ['#efeadd', '#dcd6c6', '#f4f0e6', '#cfc8b6'], fields: [], buildings: [], props: [], paths: [], yards: [], joins: [] };
 for (const [side, tag] of [[-1, ''], [1, '~']]) {
   let i = 0; const spot = (n, x, z) => { at[n + tag] = [x, z]; return [x, z]; };
-  for (const kind of Object.keys(F.BUILD)) { const [x, z] = spot(kind, side * (20 + 13 * (i % 8)), -62 + 16 * Math.floor(i / 8)); PLAN.buildings.push({ kind, x, z, ry: 0.35 }); i++; }
+  for (const kind of Object.keys(F.BUILD)) { const [x, z] = spot(kind, side * (20 + 13 * (i % 8)), -62 + 16 * Math.floor(i / 8)); PLAN.buildings.push({ kind, x, z, ry: 0.35, look: side < 0 ? 0 : 1 }); i++; }
   i = 0; for (const key of Object.keys(F.LAND_PROPS)) { if (/^(field|crop)-/.test(key)) continue; const [x, z] = spot(key, side * (20 + 4 * (i % 24)), -34 + 5 * Math.floor(i / 24)); PLAN.props.push({ key, x, z, ry: 0.5 }); i++; }
   i = 0; for (const crop of Object.keys(F.CROPS)) { const [x, z] = spot(crop, side * (24 + 19 * (i % 6)), -10 + 22 * Math.floor(i / 6)); PLAN.fields.push({ id: crop + tag, pts: rect(x, z, 17, 18, 1), crop, rows: 0.2, edge: null }); i++; }
   for (const [n, kind] of ['wall', 'hedge', 'rail'].entries()) {
