@@ -278,7 +278,7 @@ export function shape(I) {
           if (worn === undefined) { worn = villageGround(I, height) || null; vp = worn ? villagePlan(I, height) : null; }
           if (worn) {
             const yd = sm(136, 104, a) * sm(-10, -24, ac + 5 * n) * sm(0.7, 1.1, h);
-            if (a < 104) w = Math.max(w, worn(x, z));
+            if (a < 104 && ac < -24) w = Math.max(w, worn(x, z));   // (none of the village's own paths reach further in than the meeting house, at -31)
             if (yd > 0) {
               // open swept ground round the green and the houses; the grass keeps to a ragged verge either side of the path (dp: metres off it) and
               // to broad islands, and closes up toward the palms
