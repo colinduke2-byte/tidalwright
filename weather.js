@@ -39,6 +39,7 @@ import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
 import { createRogue } from './rogue.js';
+import { softFlash } from './comfort.js';
 import { createWaterspouts } from './waterspouts.js';
 import { createSqualls, squallFlash } from './squalls.js';
 import { WET, stepWet } from './wet.js';
@@ -753,6 +754,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       if (u > 0.11) f = Math.max(f, 0.75 * Math.exp(-(u - 0.11) * 20));
       if (u > 0.27) f = Math.max(f, 0.5 * Math.exp(-(u - 0.27) * 9));
     }
+    if (f > 0 && softFlash()) f = 0.22 * Math.sin(Math.PI * Math.min(1, u / 1.2));   // comfort.js: one slow, faint brightening
     L.flash = f < 0.01 ? 0 : f;
     bolt.show(u < 0.45 ? L.flash : 0);
   }

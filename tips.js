@@ -107,11 +107,13 @@ export function createTips({ state, player, boat, travel = null, outposts = null
   let mTick = 0;
   const seeIt = (flag) => { tipsOf(state).seen[flag] = 1; };
 
+  // one thing at a time: a tip waits while a fish is on or the guided first hour is being offered
+  const wait = () => busy() || !!(doc && doc.querySelector && doc.querySelector('.twfh-offer.on')) || globalThis.__tw?.fishing?.state === 'fight';
   function pump(dt) {
     if (toastT > 0) { toastT -= dt; if (toastT <= 0 && toastEl) { toastEl.classList.remove('show'); gapT = TIPS.gap; } }
     if (cardT > 0) { cardT -= dt; if (cardT <= 0 && cardEl) cardEl.classList.remove('show'); }
     if (gapT > 0) gapT -= dt;
-    if (toastT <= 0 && gapT <= 0 && queue.length && !busy() && !guiding(state)) {
+    if (toastT <= 0 && gapT <= 0 && queue.length && !wait() && !guiding(state)) {
       const q = queue.shift(); seeIt(q.flag);
       if (toastEl) { toastEl.innerHTML = `<b>${esc(q.title)}</b>${esc(keyText(q.line))}`; toastEl.classList.add('show'); }
       toastT = TIPS.toastS;
@@ -120,7 +122,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
 
   function morning() {
     const T = tipsOf(state);
-    if (T.cardDay === state.g.day || state.hour() < TIPS.cardFrom || state.hour() > 12 || busy() || guiding(state) || toastT > 0 || queue.length) return;
+    if (T.cardDay === state.g.day || state.hour() < TIPS.cardFrom || state.hour() > 12 || wait() || guiding(state) || toastT > 0 || queue.length) return;
     const mode = state.g.mode && state.g.mode.id || 'normal', tip = nextCardTip(mode, T.card);
     T.cardDay = state.g.day;                      // one look per morning, found or not
     if (!tip) return;

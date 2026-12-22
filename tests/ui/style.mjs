@@ -61,10 +61,12 @@ for (const [w, hgt] of [[1280, 720], [390, 800]].filter(([w]) => !ONLY || String
       await h.ev((p) => { __tw.journal.close(); __tw.journal.open(p); }, p); await h.page.waitForTimeout(120);
       const o = await h.ev(() => { const sc = document.querySelector('.twj-scroll'), tabs = document.querySelector('.twj-tabs'), tr = tabs.getBoundingClientRect(), sr = sc.getBoundingClientRect();
         return { doc: document.documentElement.scrollWidth, vw: innerWidth, scrollX: sc.scrollWidth - sc.clientWidth,
-          tabsIn: [...tabs.children].every((b) => { const q = b.getBoundingClientRect(); return q.left >= sr.left - 0.5 && q.right <= sr.right + 0.5 && q.width > 20 && q.height > 10; }), tabsSX: tabs.scrollWidth - tabs.clientWidth,
+          // narrow and low windows: one row of tabs that slides sideways inside its own box, the open page's tab always in it; else all in view
+          slides: getComputedStyle(tabs).flexDirection === 'row' && getComputedStyle(tabs).overflowX === 'auto',
+          tabsIn: [...tabs.children].every((b) => { const q = b.getBoundingClientRect(), row = getComputedStyle(tabs).flexDirection === 'row' && !b.classList.contains('on'); return (row || q.left >= sr.left - 0.5 && q.right <= sr.right + 0.5) && q.width > 20 && q.height > 10; }), tabsSX: tabs.scrollWidth - tabs.clientWidth,
           wide: [...document.querySelectorAll('.twj-page *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && e.closest('.twj-page') && !e.closest('[hidden]') && e.getBoundingClientRect().width > 0).length };
       });
-      ok(`[${w}] journal page ${p}: no sideways scroll, tabs in view`, o.doc <= o.vw && o.scrollX <= 1 && o.tabsIn && o.tabsSX <= 1 && o.wide === 0, o);
+      ok(`[${w}] journal page ${p}: no sideways scroll, tabs in view`, o.doc <= o.vw && o.scrollX <= 1 && o.tabsIn && (o.slides || o.tabsSX <= 1) && o.wide === 0, o);
     }
     await h.ev(() => { __tw.journal.close(); __tw.journal.open('creatures'); }); await h.page.waitForTimeout(100);
     const jf = await h.ev(() => { document.querySelector('.twj-tab').focus(); const out = [];

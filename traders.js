@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { GOOD as ECON_GOOD } from './economy.js';
 import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the fish a ship buys at sea, and at what share of the Key's price
+import { fishPic, goodPic } from './shop-pics.js';
 import { sellRow, ensureShopCss, buyButton } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
 import { SEA_TEXT } from './trade-words.js';   // Phase 14: the words of fresh fish sold at sea
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
@@ -745,7 +746,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       const lots = [...new Set([1, Math.min(TRADE.lot, sells ? left : Math.min(left, have))])].filter((n) => n >= 1);
       const btns = lots.map((n) => sells ? buyButton({ price: n * q.price, money: state.g.money, key: `tb-${g}-${n}`, data: { act: 'buy', good: g, n }, label: `Buy ${n} for ${n * q.price}` })
         : `<button data-act="sell" data-good="${g}" data-n="${n}"${have < n ? ' disabled' : ''}>Sell ${n} for ${n * q.price}</button>`).join('');
-      return `<div class="twm-row"><div class="twm-name"><b>${esc(cap(gName(g)))}</b><small>you have ${unitW(g, have)}</small><span>${sells ? 'She sells' : 'She buys'} at ${q.price} coins each${left <= 0 ? (sells ? '. None left to spare today.' : '. She has all she wants today.') : `, ${left} more today`}.</span></div>${left > 0 && (sells || have > 0) ? btns : `<button disabled>${sells ? 'Buy' : 'Sell'}</button>`}</div>`; }).join('');
+      return `<div class="twm-row">${goodPic(g)}<div class="twm-name"><b>${esc(cap(gName(g)))}</b><small>you have ${unitW(g, have)}</small><span>${sells ? 'She sells' : 'She buys'} at ${q.price} coins each${left <= 0 ? (sells ? '. None left to spare today.' : '. She has all she wants today.') : `, ${left} more today`}.</span></div>${left > 0 && (sells || have > 0) ? btns : `<button disabled>${sells ? 'Buy' : 'Sell'}</button>`}</div>`; }).join('');
     const fish = seaFishOf(i), kinds = new Map(); for (const f of fish) { let k = kinds.get(f.speciesId); if (!k) kinds.set(f.speciesId, (k = { name: f.name, items: [] })); k.items.push(f); }
     const room = Math.floor(kgLeft(D)), seaTot = (list) => seaTake(list, kgLeft(D)).reduce((a, f) => a + seaPrice(keyPrice(f)), 0);
     const seaRule = [SEA_TEXT.rule(COOK.atSea.kgDay, room), boatBy(i) ? '' : SEA_TEXT.hold].filter(Boolean).join(' ');
@@ -754,7 +755,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     else {
       fishHtml += '<div class="twm-rows">' + [...kinds.values()].map((k) => { const n = k.items.length, one = seaTake(k.items.slice(0, 1), kgLeft(D)).length ? seaPrice(keyPrice(k.items[0])) : 0;
         const kg = k.items.reduce((a, f) => a + (f.weight || 0), 0), kgW = kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10;
-        const row = sellRow({ key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
+        const row = sellRow({ pic: fishPic(k.items[0].speciesId), key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
           oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${kgW} kg.` });
         return one ? row : row.replace('<button', '<button disabled'); }).join('') + '</div>';
       fishHtml += fishAll ? `<div class="twm-confirm"><span>Sell her what fits of ${fish.length} fish for <b>${seaTot(fish)} coins</b>?</span><button class="go" data-act="fish-ok">Confirm</button><button data-act="fish-no">Cancel</button></div>`

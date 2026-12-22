@@ -43,6 +43,7 @@ import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the part
 import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
+import { boatPic, slotPic } from './shop-pics.js';   // small pictures for the cards
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -1153,7 +1154,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
       const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
         : buyBtn({ act: 'tier', i }, T.price, `tier:${i}`);
-      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div><p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
+      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div>${boatPic(T.id)}<p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
     });
     return h + '</div>';
   }
@@ -1175,7 +1176,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       // the tiers of this part: a chip each (basic, good, best), filled up to the one fitted
       const LV = U.levels, nT = LV.length, alt = altOf(k, lv), tierWord = (n) => (nT > 1 ? TIER_WORDS[nT === 2 && n === 1 ? 2 : n] : '');
       const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${alt ? 'a rare find fitted' : lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${LV.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv && !Lv.rare ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.rare ? 'not for sale' : `${Lv.price.toLocaleString('en-US')} coins`}">${tierWord(n)}</span>`).join('')}</div>` : '';
-      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(levelOf(k, lv).name)} fitted` : 'Not fitted'}</small></div>
+      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead">${slotPic(kind)}<div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(levelOf(k, lv).name)} fitted` : 'Not fitted'}</small></div>
         ${nx ? buyBtn({ act: 'up', k }, nx.price, `up:${k}`, full) : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
         ${chips}<p>${esc(keyText(U.does))}${alt ? `<br><span class="twy-stored">${esc(levelOf(k, lv).name)}, a rare find: ${esc(keyText(levelOf(k, lv).text))}</span>` : ''}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(keyText(nx.text))}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
     }
@@ -1251,7 +1252,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}
       <div class="twy-body">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : tab === 'fitting' ? renderFitting() : renderPaint()}</div>
       ${note ? `<div class="twy-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
-    const body = panel.querySelector('.twy-body'); if (body) body.scrollTop = scroll;
+    const body = panel.querySelector('.twy-body'); if (body) {   // a card with a lot to say goes without its picture where the two together would be taller than the list
+      for (const e of [...body.querySelectorAll('.twy-card>.sh-boat')].filter((e) => e.parentElement.offsetHeight > body.clientHeight)) e.remove();
+      body.scrollTop = scroll;
+    }
     if (focusKey) { const f = panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { f.focus({ preventScroll: true }); if (sel !== null && f.tagName === 'INPUT') f.value = sel; } }
   }
 
@@ -1357,8 +1361,11 @@ function injectCss() {
 @media (max-width:760px){.twy-cards{grid-template-columns:1fr}}
 .twy-card{padding:.7em .8em;border-radius:.6em;background:rgba(190,230,255,.07)}
 .twy-card.here{box-shadow:inset 0 0 0 1px rgba(156,240,180,.45);background:rgba(156,240,180,.07)}
+.twy-card>.sh-boat{margin:.6em 0 0}
+/* a low window: the picture beside the words, so a whole card still fits */
+@media (max-height:860px){.twy-card>.sh-boat{float:right;width:36%;margin:.5em 0 .2em .7em}.twy-card>:not(.sh-boat,p,.twy-cardhead){clear:both}}
 .twy-card p{margin:.45em 0 0;color:#c9e0ee;font-size:.94em}.twy-card p span{color:#a9cbe0}
-.twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child{flex:1;min-width:0}
+.twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child,.twy-cardhead>.sh-pic+div{flex:1;min-width:0}
 .twy-cardhead b{display:block;font-size:1.05em}.twy-cardhead small{color:#a9cbe0;font-size:.86em}
 .twy-try{display:flex;flex-wrap:wrap;align-items:center;gap:.4em .7em;margin-top:.55em;padding:.45em .6em;border-radius:.5em;background:rgba(255,210,122,.12);color:#ffe7ad}.twy-try>span{flex:1 1 10em}
 .twy-price{color:#ffd27a;font-weight:600;text-align:right;white-space:nowrap}.twy-price small{color:#a9cbe0;font-weight:400}.twy-price.dim{color:#a9cbe0}

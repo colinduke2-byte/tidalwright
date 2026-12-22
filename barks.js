@@ -48,7 +48,7 @@ export function createBarks({ state, weather, town, player, camera, uiOpen = () 
   }
   function speak(F, role, r) {
     const B = bubbleFor(F);
-    B.role = role; B.sit = r.sit; B.text = r.line; B.t = now; B.nameEl.textContent = F.d.name; B.textEl.textContent = r.line;
+    B.role = role; B.sit = r.sit; B.text = r.line; B.t = now; B.top = 0; B.nameEl.textContent = F.d.name; B.textEl.textContent = r.line;
     return B;
   }
 
@@ -74,7 +74,8 @@ export function createBarks({ state, weather, town, player, camera, uiOpen = () 
       if (live) {
         const F = B.F; _v.set(F.x, F.y + 2.15 * F.rig.root.scale.y, F.z).project(camera);
         const vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05;
-        if (vis) { B.el.style.transform = `translate(${Math.round((_v.x * 0.5 + 0.5) * w)}px,${Math.round((-_v.y * 0.5 + 0.5) * h)}px) translate(-50%,-100%)`; }
+        if (vis) { B.top ||= B.el.offsetHeight + 8;   // kept clear of the top edge, and of the compass
+          B.el.style.transform = `translate(${Math.round((_v.x * 0.5 + 0.5) * w)}px,${Math.max(B.top + (Math.abs(_v.x) < 0.36 ? 54 : 0), Math.round((-_v.y * 0.5 + 0.5) * h))}px) translate(-50%,-100%)`; }
         if (vis !== B.shown) { B.shown = vis; B.el.classList.toggle('on', vis); }
       } else if (B.shown) { B.shown = false; B.el.classList.remove('on'); }
     }
