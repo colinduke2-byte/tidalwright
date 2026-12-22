@@ -3,7 +3,7 @@
 // On the beach lies the island's namesake, the bleached skeleton of a giant whale (about 26 m), ribs arching high
 // enough to walk under. An old jetty with a broken end stands a little along the beach.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend, mulberry, resample } from './common.js';
+import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend, mulberry, resample, angDiff } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
@@ -66,8 +66,8 @@ export const ROCK = {
   // wet ground where a hollow holds the rain: [x, z, radius]; the second has open water in it
   flushes: [[632, 5806, 13], [785, 5899, 11], [776, 5735, 9], [932, 5881, 11], [668, 5893, 9], [517, 5611, 9]], pool: { x: 785, z: 5899, r: 3 },
   // the landing under the bluffs: [x, z, radius of the sand] (the south cove has none: its valley ends in a step of five metres over deep water); and thickets in the lee of a rise: [x, z, radius, how many]
-  coves: [[931, 5611, 34]],
-  lees: [[728, 5806, 8, 5], [874, 5812, 8, 5], [604, 5792, 7, 4], [842, 5764, 6, 3], [686, 5866, 6, 3], [934, 5866, 7, 4], [752, 5868, 6, 3]],
+  coves: [[924, 5594, 40]],
+  lees: [[728, 5806, 8, 4], [874, 5812, 8, 4], [604, 5792, 7, 4], [842, 5764, 6, 3], [686, 5866, 6, 3], [934, 5866, 7, 4], [752, 5868, 6, 3]],
 };
 /** Where the wind goes (the trees lean this way): off the sea on the beach side and across the moor. */
 const DOWNWIND = [0.35, 0.94];
@@ -245,7 +245,8 @@ function* moorStones(K) {
   const { H, sc, I } = K, rng = mulberry(90211), nq = { d: 0, s: 0, i: 0 }, pos = [], col = [], keep = KEEP.whalebone, ways = [...(LIVE.get(I.id) || []), ...(FOOTPATHS.get(I.id) || [])];
   const hit = new Map(), HK = (x, z) => Math.floor(x / 12) + ',' + Math.floor(z / 12); for (const o of K.obstacles) { const k = HK(o.x, o.z); if (!hit.has(k)) hit.set(k, []); hit.get(k).push(o); }
   const free = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of hit.get(HK(x + i * 12, z + j * 12)) || []) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return false; return true; };
-  const open = (x, z, r) => { for (const T of ways) if (distToTrail(T, x, z) < r + 1.3) return false; return !inLand(WORKED, x, z, r + 0.6) && !K.boxes.some((b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(b.hw, b.hd) + r + 0.5) && free(x, z, r); };
+  const G0 = K.ctx?.groundAt, cut = (x, z) => typeof G0 === 'function' && H(x, z) - G0(x, z) > 0.5;   // another module has cut the ground away here (a dive pool, a hole)
+  const open = (x, z, r) => { if (cut(x, z)) return false; for (const T of ways) if (distToTrail(T, x, z) < r + 1.3) return false; return !inLand(WORKED, x, z, r + 0.6) && !K.boxes.some((b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(b.hw, b.hd) + r + 0.5) && free(x, z, r); };
   const solid = (x, z, r) => { const o = { x, z, r }, k = HK(x, z); K.obstacles.push(o); if (!hit.has(k)) hit.set(k, []); hit.get(k).push(o); };
   const grad = (x, z, e = 2) => { const gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), s = Math.hypot(gx, gz) || 1e-6; return [gx / s, gz / s, s]; };
   const breathe = function* () { if (K.pace.due()) { yield 'stones'; K.pace.resume(); } };
@@ -257,7 +258,7 @@ function* moorStones(K) {
       for (let d = 0; d < len; d += 1.15) {
         yield* breathe();
         const f = d / len, mx = mix(ax, bx, f), mz = mix(az, bz, f), g = grad(mx, mz, 3); run += 1.15; if (g[2] < 0.42 || N(run * 0.11 + L[0][0], 2) < -0.42) continue;
-        const ranks = g[2] > 0.75 ? 3 : 2;
+        const ranks = g[2] > 0.92 ? 3 : 2;
         for (let r = 0; r < ranks; r++) {
           if (rng() < 0.16) continue;
           const off = (r - (ranks - 1) / 2) * 2.1 + (rng() - 0.5) * 0.7, x = mx + g[0] * off + (rng() - 0.5) * 0.35, z = mz + g[1] * off + (rng() - 0.5) * 0.35, R = 0.5 + rng() * 0.22;
@@ -294,20 +295,22 @@ function* moorStones(K) {
   }
   yield 'stone runs';
   // the bluffs: columns stand out of the face in ledges, at the foot blocks lie where they fell
+  const pools = K.anchors.tidePools || [], dry = (x, z, r) => !cut(x, z) && pools.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > ((p.r || 1) + r) ** 2);   // the rock pools stay in the open
   for (const L of K.bluffLines) {
     for (const [x0, z0] of resample(L.pts, 1.9, L.closed)) {
       yield* breathe();
       const G = K.shape.geo(x0, z0); if (G.bluff < 0.35 || keepWeight(keep, x0, z0) < 0.3 || K.shape.valleys.some((V) => V.near(x0, z0, nq).d < V.W[nq.i] + 3)) continue;   // (the mouths of the dry valleys stay open)
-      const m = N(x0 * 0.045 + 3, z0 * 0.045 - 6), g = grad(x0, z0, 1.5); if (g[2] < 0.3) continue;
-      let tp = 0, far = 0; for (let s = 2; s <= 16; s += 2) { const h = H(x0 + g[0] * s, z0 + g[1] * s); if (h - tp < 0.9 && s > 4) break; tp = h; far = s; }
+      const shelf = LAND.benches.some((B) => Math.abs(angDiff(Math.atan2(x0 - I.x, z0 - I.z), B.th)) < B.w * 1.6), m = N(x0 * 0.045 + 3, z0 * 0.045 - 6) + (shelf ? 0.45 : 0), l = Math.hypot(x0 - I.x, z0 - I.z), g = shelf ? [(I.x - x0) / l, (I.z - z0) / l, 1] : grad(x0, z0, 1.5); if (g[2] < 0.3) continue;
+      let s0 = 0; if (shelf) while (s0 < 10 && H(x0 + g[0] * s0, z0 + g[1] * s0) < 1.7) s0 += 1;   // a wave-cut platform: the wall stands at the back of it
+      let tp = 0, far = 0; for (let s = s0 + 2; s <= s0 + 16; s += 2) { const h = H(x0 + g[0] * s, z0 + g[1] * s); if (h - tp < 0.9 && s > s0 + 4) break; tp = h; far = s; }
       if (tp < 5) continue;
       for (const [lift, seed] of [[0.28, 0], [0.55, 4], [0.8, 9]]) {
-        if (N(x0 * 0.05 + seed, z0 * 0.05 + seed * 2) + m < 0.2 || rng() < 0.06) continue;
-        const y1 = Math.min(tp - 1.2, tp * (lift + 0.12 * N(x0 * 0.1 + seed, z0 * 0.1)) + rng() * 1.1); let s = 0; while (s < far && H(x0 + g[0] * s, z0 + g[1] * s) < y1 - 0.4) s += 0.8;
+        if (N(x0 * 0.05 + seed, z0 * 0.05 + seed * 2) + m < 0.3 || rng() < 0.06) continue;
+        const y1 = Math.min(tp - 1.2, tp * (lift + 0.12 * N(x0 * 0.1 + seed, z0 * 0.1)) + rng() * 1.1); let s = s0; while (s < far && H(x0 + g[0] * s, z0 + g[1] * s) < y1 - 0.4) s += 0.8;
         const out = 1.75 + rng() * 0.5 + 1.2 * (1 - sm(-1, 7, y1)), x = x0 + g[0] * (s - out), z = z0 + g[1] * (s - out), y0 = Math.max(-1.4, y1 - 5.5);
-        if (y1 - y0 < 1) continue; column(pos, col, x, y0, z, y1, 1.08 + rng() * 0.32, rng() * TAU, rng, { sides: 5, skip: [g[0], g[1]], wet: y0 < 0.6, slant: 0.22, moss: 0.6 });
+        if (y1 - y0 < 1 || !dry(x, z, 1.3)) continue; column(pos, col, x, y0, z, y1, 1.08 + rng() * 0.32, rng() * TAU, rng, { sides: 5, skip: [g[0], g[1]], wet: y0 < 0.6, slant: 0.22, moss: 0.6 });
       }
-      if (rng() < 0.12) { const o = 1.5 + rng() * 3, x = x0 - g[0] * o, z = z0 - g[1] * o, h = H(x, z), r = 0.5 + rng() * 0.7; if (h > -1.6) drum(pos, col, x, Math.max(h, -0.6) + r * 0.45, z, r, r * (1.8 + rng() * 2), rng() * TAU, (rng() - 0.5) * 0.7, rng, true); }
+      if (rng() < 0.12) { const o = 1.5 + rng() * 3, x = x0 - g[0] * o, z = z0 - g[1] * o, h = H(x, z), r = 0.5 + rng() * 0.7; if (h > -1.6 && dry(x, z, r + 0.8)) drum(pos, col, x, Math.max(h, -0.6) + r * 0.45, z, r, r * (1.8 + rng() * 2), rng() * TAU, (rng() - 0.5) * 0.7, rng, true); }
     }
   }
   yield 'bluff columns';
@@ -335,21 +338,21 @@ function* moorStones(K) {
     if (k === 0) { if (sc.addOn(H, 'windtree', x, z, { ry: -0.95 + (rng() - 0.5) * 0.3, s: 0.65 + rng() * 0.25 }) !== null) solid(x, z, 0.4); } else sc.addOn(H, 'dryscrub', x, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6, sy: 0.75 + rng() * 0.2 });
   }
   // marram on the blown sand, behind the beach and round the bones
-  for (let k = 0, n = 0; k < 700 && n < 56; k++) {
+  for (let k = 0, n = 0; k < 700 && n < 48; k++) {
     yield* breathe(); const bones = k % 5 === 0, a = K.shape.plan.thB + (rng() - 0.5) * 1.5, s = Math.sin(a), c = Math.cos(a), d = K.shape.coast(c, s) - 24 - rng() * 62, x = bones ? 714 + (rng() - 0.5) * 52 : I.x + s * d, z = bones ? 5407 + (rng() - 0.5) * 36 : I.z + c * d, h = H(x, z);
     if (h < 1.9 || h > 11 || (!bones && N(x * 0.07, z * 0.07 + 4) < 0) || !open(x, z, bones ? 0.9 : 0.4)) continue; plant('dunegrass', x, z, 0.8 + rng() * 0.7); n++;
   }
   // the coves: a strand line of drift, and what the sea has brought in from the bones
   for (const [cx, cz, cr] of ROCK.coves) {
     let logs = 0, wrack = 0;
-    for (let k = 0; k < 160 && (logs < 4 || wrack < 7); k++) {
-      yield* breathe(); const a = rng() * TAU, d = Math.sqrt(rng()) * cr * 1.3, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d, h = H(x, z), g = grad(x, z, 1); if (h < 0.9 || h > 2.3 || g[2] > 0.55 || !open(x, z, 0.6)) continue;
-      if (logs < 4 && h > 1.2) { sc.addOn(H, 'driftwood', x, z, { ry: Math.atan2(g[0], g[1]) + Math.PI / 2 + (rng() - 0.5) * 0.7, s: 0.9 + rng() * 0.8, dy: -0.05 }); logs++; }
-      else if (wrack < 7) { sc.add('seaweed', x, h + 0.01, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6 }); wrack++; }
+    for (let k = 0; k < 900 && (logs < 4 || wrack < 4); k++) {
+      yield* breathe(); const a = rng() * TAU, d = Math.sqrt(rng()) * cr * 1.3, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d, h = H(x, z), g = grad(x, z, 1); if (h < 0.9 || h > 2.3 || g[2] > 0.75 || !open(x, z, 0.6)) continue;
+      if (logs < 4 && h > 1.2) { sc.add('driftwood', x, h - 0.04, z, { ry: Math.atan2(g[0], g[1]) + (rng() - 0.5) * 0.2, s: 0.8 + rng() * 0.7, tilt: (rng() - 0.5) * 0.2, c: S.C('#d8cfbf') }); logs++; }   // along the shore, where the tide left it
+      else if (wrack < 4) { sc.add('seaweed', x, h + 0.01, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6 }); wrack++; }
     }
     let n = 0; const bone = S.C('#ddd3b8'), old = S.C('#a29a78'), tc = new THREE.Color();
-    for (let k = 0; k < 90 && n < 4; k++) {
-      const a = rng() * TAU, d = Math.sqrt(rng()) * cr, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d, h = H(x, z), g = grad(x, z, 1); if (h < 1.3 || h > 2.6 || g[2] > 0.4 || !open(x, z, 0.8)) continue;
+    for (let k = 0; k < 700 && n < 4; k++) {
+      const a = rng() * TAU, d = Math.sqrt(rng()) * cr, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d, h = H(x, z), g = grad(x, z, 1); if (h < 1.3 || h > 2.9 || g[2] > 0.7 || !open(x, z, 0.8)) continue;
       const c = (v) => S.lerpC(old, bone, (v.y - h) / 0.5, tc), ry = rng() * TAU, s = Math.sin(ry), q = Math.cos(ry);
       if (n++ % 2) K.builder.add(VERT(), S.mat(x, h + 0.1, z, 0.5, ry, 0.3, 0.3, 0.28, 0.4), c); else K.builder.add(boneTube([-1.3, -0.5, 0.4, 1.2].map((t, i) => new THREE.Vector3(x + s * t, H(x + s * t, z + q * t) + [-0.1, 0.24, 0.3, 0.02][i], z + q * t)), [0.12, 0.17, 0.15, 0.09], 6, new THREE.Vector3(q, 0, -s), 0.7), null, c);
     }
@@ -506,9 +509,11 @@ export function* build(I, ctx) {
   yield 'jetty';
   // dark basalt bluffs on the far side
   const { lines: cl } = yield* S.traceLines(H, I, 400, 3, K.pace, 0.6);
-  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 6, maxTop: 26, ds: 3, rows: 6, jag: 1.1, apron: 1.2, minRun: 6, gap: 1, seed: 8,   // (the kit's faces: no single slabs standing in a slope)
+  const _nq = { d: 0, s: 0, i: 0 }, atMouth = (x, z, r) => shp.valleys.some((V) => V.near(x, z, _nq).d < V.W[_nq.i] + r);   // where a dry valley reaches the sea no face is hung across it
+  const _in = [0, 0], onBench = (x, z) => { if (!LAND.benches.some((B) => Math.abs(angDiff(Math.atan2(x - I.x, z - I.z), B.th)) < B.w * 2)) return false; S.inland(H, x, z, _in, 1.2); return H(x + _in[0] * 4, z + _in[1] * 4) < 2.2; };   // nor out along the edge of a wave-cut platform (columns stand at the back of it: moorStones)
+  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 6, maxTop: 26, ds: 3, rows: 6, jag: 1.1, apron: 1.2, minRun: 6, gap: 0, seed: 8,   // (the kit's faces: no single slabs standing in a slope)
     bands: ['#4a4640', '#57524b', '#3e3a36', '#625c54'],
-    lip: '#7d8a50', foot: '#2f2c2a', skip: (x, z) => shp.geo(x, z).beach > 0.15 });
+    lip: '#7d8a50', foot: '#2f2c2a', skip: (x, z) => shp.geo(x, z).beach > 0.15 || atMouth(x, z, 7) || onBench(x, z) });
   if (cliffs) K.group.add(cliffs);
   K.bluffLines = cl;   // for moorStones
   yield 'bluffs';
