@@ -5,6 +5,8 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry } from './common.js'
 import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
+import { landPaint } from '../farmland.js';
+import { LAND } from '../islands-extra/land-palmring.js';
 
 export const DOCK_LAT = 3.1;   // m of water alongside the dock head at the lowest spring tide (Phase 9: was 1.5)
 const outer = profile([[0, -0.55], [6, -2.6], [20, -9], [55, -19], [120, -30], [230, -44]]);
@@ -18,6 +20,15 @@ const ringR = (c, s) => 262 + 22 * N(c * 1.3 + 2, s * 1.3 - 1.4) + 8 * N(c * 3.1
 const WIND = 1.2, WC = Math.cos(WIND), WS = Math.sin(WIND);
 const windward = (c, s) => 0.5 + 0.5 * (c * WC + s * WS);
 const flatW = (c, s) => mix(27, 58, windward(c, s)) + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);
+// The lee rim (December 2026): from above the ring still read as compass work, eight motus evenly spaced round an even lagoon edge. In the lee,
+// from past the reef edge hut round to short of the pass, the flat now runs in to the lagoon in lobes of sand, and the three small motus there
+// are drawn together, two in a pair, with a long bare reach of reef between them and the pass. lee(c, s) is 0 at every place anything stands
+// on (the hut, the pass, the dock and all the windward side); the outer edge and its slope are as they were all the way round.
+// (Those three motus stand toward the lagoon side of the flat on purpose: nearer the outer edge, outposts.js findSite would choose one of
+// them for the Reef edge hut, whose place is saved.)
+const LEE_TH = -2.05, LC = Math.cos(LEE_TH), LS = Math.sin(LEE_TH);
+const lee = (c, s) => sm(0.6, 0.88, c * LC + s * LS);
+const apron = (c, s) => lee(c, s) * (14 + 42 * sm(-0.55, 0.75, N(c * 2.1 + 11, s * 2.1 - 3)) + 7 * N(c * 5 + 2, s * 5));
 const flatW0 = (c, s) => 40 + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);   // the even ring as it was before Phase 9
 // Sand bowl (glowbays.js, local 150, 172, its steps up to 202, 153) keeps the lagoon corner, the islet and the sand steps it was
 // placed on: inside this circle the ring is the old even one, fading into the lopsided one over `fade` m (tests/glow/rules.mjs)
@@ -28,8 +39,8 @@ function plan(I, even = false) {
   const frame = (th, off) => { const sx = Math.sin(th), cx = Math.cos(th), R = ringR(cx, sx) + off; return { th, R, cx: I.x + sx * R, cz: I.z + cx * R, nx: sx, nz: cx, tx: cx, tz: -sx }; };
   const islets = [ // angle offset from the passage (rad), half-length along the ring (m), half-width, height, across offset
     { a: 0.42, len: 95, w: 27, hmax: 3.6, off: -16 }, { a: 1.12, len: 70, w: 22, hmax: 2.6, off: 4 }, { a: 1.85, len: 120, w: 26, hmax: 3.4, off: -3 },
-    { a: 2.65, len: 55, w: 18, hmax: 2.2, off: 6 }, { a: 3.35, len: 110, w: 25, hmax: 3.2, off: 0 }, { a: 4.2, len: 80, w: 21, hmax: 2.8, off: -4 },
-    { a: 5.0, len: 60, w: 19, hmax: 2.4, off: 3 }, { a: 5.62, len: 38, w: 14, hmax: 1.8, off: 2 },
+    { a: 2.65, len: 55, w: 18, hmax: 2.2, off: 6 }, { a: 3.35, len: 110, w: 25, hmax: 3.2, off: 0 }, { a: 4.12, len: 92, w: 22, hmax: 2.8, off: -14, rough: 0.34, hook: -1.5 },
+    { a: 4.82, len: 66, w: 19, hmax: 2.4, off: -8, rough: 0.4, hook: 1.4 }, { a: 5.13, len: 36, w: 15, hmax: 1.9, off: -9, rough: 0.35 },   // rough: how ragged its shore is; hook: its end (- the near one, + the far one round the ring) curls in to the lagoon
   ].map((o) => {   // windward motus longer, wider and higher, lee ones small and low (the dock motu by the passage is about as it was)
     const th = thP + o.a, k = mix(0.66, 1.28, windward(Math.cos(th), Math.sin(th)));
     const q = even ? o : { ...o, len: o.len * k, w: o.w * mix(0.85, 1.15, (k - 0.66) / 0.62), hmax: o.hmax * mix(0.8, 1.2, (k - 0.66) / 0.62) };
@@ -38,11 +49,13 @@ function plan(I, even = false) {
   return { thP, islets, pass: frame(thP, 0) };
 }
 
+/** > 0 in a palm grove, < 0 in a clearing: groves 25 to 40 m through with open ground between them, near and far version alike. */
+export const groveAt = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
 export function shape(I) {
   const P = plan(I), P0 = plan(I, true), R = I.r * 1.6, ps = P.pass;
   function geo(x, z, out, fw = flatW) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u / 1.06, v) + 1e-6, sx = u / d / 1.06, cx = v / d, Rr = ringR(cx, sx);
-    out.d = d; out.Rr = Rr; out.q = d - Rr; out.hw = fw(cx, sx); out.cx = cx; out.sx = sx; return out;
+    out.d = d; out.Rr = Rr; out.q = d - Rr; out.hw = fw(cx, sx); out.cx = cx; out.sx = sx; out.ap = fw === flatW && out.q < 0 ? apron(cx, sx) : 0; return out;
   }
   const _g = {}, KS = KEEP_SAND;
   function height(x, z) {
@@ -53,24 +66,26 @@ export function shape(I) {
     return w >= 1 ? h0 : mix(raw(x, z, P, flatW, true), h0, w);
   }
   function raw(x, z, P, fw, gaps) {
-    const g = geo(x, z, _g, fw), e = Math.abs(g.q) - g.hw;
+    const g = geo(x, z, _g, fw), e = Math.abs(g.q) - g.hw - g.ap;
     let h = -0.55 + 0.22 * N(x * 0.05, z * 0.05);
     if (e > 0) h = g.q > 0 ? outer(e) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e) : inner(e) + 0.4 * N(x * 0.04 + 3, z * 0.04);
     else {
       h += 0.15 * sm(-6, 0, e);
+      if (g.ap > 0) h -= 0.75 * sm(-4, g.ap, -g.q - g.hw);   // the sand lobes shelve toward the lagoon
       // the lee flat is broken: shallow gaps across it (a dinghy at half tide, never a keel boat: the passage stays the one way in)
       const lee = gaps ? 1 - sm(0.25, 0.55, windward(g.cx, g.sx)) : 0;
       if (lee > 0) { const gap = sm(0.15, 0.5, N(g.cx * 6.5 + 3, g.sx * 6.5 + 1.7) + 0.3 * N(x * 0.05, z * 0.05)) * lee; if (gap > 0) h = mix(h, -1.7 + 0.25 * N(x * 0.1, z * 0.1), gap); }
     }
-    if (g.q < -g.hw - 20) { // coral heads in the lagoon (stay deep enough to sail over)
+    if (g.q < -g.hw - g.ap - 20) { // coral heads in the lagoon (stay deep enough to sail over)
       const k = sm(0.62, 0.9, N(x * 0.045 + 5, z * 0.045 - 2));
       if (k > 0) h = Math.max(h, mix(h, -2.5 + 0.4 * N(x * 0.2, z * 0.2), k));
     }
     // islets: local frame along the ring, bent to follow its curve
     if (Math.abs(g.q) < 60) for (let i = 0; i < P.islets.length; i++) {
       const s = P.islets[i], ex = x - s.cx, ez = z - s.cz; if (ex * ex + ez * ez > s.reach2) continue;
-      const da = ex * s.tx + ez * s.tz, ac = ex * s.nx + ez * s.nz + (da * da) / (2 * s.R);
-      const m = 1 - (da / s.len) ** 2 - (ac / s.w) ** 2 + 0.12 * N(x * 0.035 + s.a, z * 0.035);
+      const da = ex * s.tx + ez * s.tz; let ac = ex * s.nx + ez * s.nz + (da * da) / (2 * s.R);
+      if (s.hook) ac += Math.abs(s.hook) * s.w * Math.max(0, Math.sign(s.hook) * da / s.len - 0.3) ** 2 * 1.6;
+      const m = 1 - (da / s.len) ** 2 - (ac / s.w) ** 2 + (s.rough || 0.12) * N(x * 0.035 + s.a, z * 0.035);
       if (m > -0.25) {
         const land = -0.55 + (s.hmax + 0.6) * Math.pow(sm(-0.05, 0.7, m), 0.85) + 0.35 * fbm(x * 0.06, z * 0.06, 2) * sm(0.3, 0.7, m);
         if (land > h) h = land;
@@ -84,17 +99,18 @@ export function shape(I) {
     return edgeBlend(h, g.d, I.r);
   }
   const paint = makeGroundPainter({ sand: '#f5e3b6', sandHi: '#fbf0d2', wet: '#cfb383', shallow: '#f0e1b8', reef: '#d9c49a', deep: '#9a9886', beach: 14, beachMax: 2.4, grass: '#86c46a', grassDark: '#5aa458' });
-  const rubble = S.C('#b89a78'), coral = S.C('#d89a8a'), algae = S.C('#8a9a5a');
+  const rubble = S.C('#b89a78'), coral = S.C('#d89a8a'), algae = S.C('#8a9a5a'), land = landPaint(LAND);   // land: the copra yard, the garden pit and the paths (land-palmring.js)
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -0.2 && h > -3.5) { // reef flat and coral heads: rubble, pink coral and algae patches
       const g = geo(x, z, _g);
-      if (Math.abs(g.q) < g.hw + 6 || (h > -3 && g.q < -g.hw - 20)) {
+      if (Math.abs(g.q) < g.hw + 6 || (h > -3 && g.q < -g.hw - g.ap - 20)) {
         const n = N(x * 0.09, z * 0.09), n2 = N(x * 0.3 + 4, z * 0.3);
-        out.lerp(rubble, 0.45 + 0.2 * n).lerp(coral, sm(0.2, 0.6, n2) * 0.45).lerp(algae, sm(0.3, 0.7, -n) * 0.4);
+        const k = g.ap > 0 ? sm(g.hw + 6, g.hw - 14, Math.abs(g.q) + 9 * n) : 1;   // the lee's coral thins out into the sand lobes
+        out.lerp(rubble, (0.45 + 0.2 * n) * k).lerp(coral, sm(0.2, 0.6, n2) * 0.45 * k).lerp(algae, sm(0.3, 0.7, -n) * 0.4 * k);
       }
     }
-    return out;
+    return land(x, z, h, ny, out);
   }
   return { height, color, plan: P };
 }
@@ -126,18 +142,18 @@ export function* build(I, ctx) {
   // islet vegetation in zones (Phase 9): palm groves on the crown and the lagoon side with clearings between them, a hedge of salt
   // scrub on the ocean side facing the surf, grass and flowers in the clearings; the windward motus are thick with palms, the lee
   // ones thin. grove(x, z): > 0 in a grove, < 0 in a clearing
-  const palms = [], grove = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
+  const palms = [], grove = groveAt;
   for (const s of P.islets) {
     const scx = s.cx, scz = s.cz, ext = s.len + 10;
     const box = { x0: scx - ext, x1: scx + ext, z0: scz - ext, z1: scz + ext };
     const area = s.len * s.w, sea = (x, z) => ((x - scx) * s.nx + (z - scz) * s.nz) / s.w;   // across the motu: > 0 toward the ocean
-    const palmBias = (x, z) => sm(-0.45, 0.15, grove(x, z)) * sm(0.75, 0.2, sea(x, z)) * mix(0.55, 1, s.wind);
+    const palmBias = (x, z) => (0.03 + 0.97 * sm(-0.12, 0.3, grove(x, z))) * sm(0.8, 0.25, sea(x, z)) * mix(0.55, 1, s.wind);   // (0.03: a few palms stand alone)
     const scrubBias = (x, z) => Math.max(sm(0.0, 0.6, sea(x, z)), 0.35 * sm(0.1, -0.4, grove(x, z)));
     const clearBias = (x, z) => 0.25 + 0.75 * sm(0.1, -0.35, grove(x, z));
     yield* S.scatterLand(sc, rng, box, Math.round(area / 95 * mix(0.6, 1.15, s.wind)), 5000, H, (x, z, h) => {
-      if (h < 0.8 || nearDock(x, z) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
+      if (h < 0.8 || nearDock(x, z) || palms.some((p) => { const q = grove(x, z) > 0.25 ? 3.2 : 4.6; return Math.abs(p.x - x) < q && Math.abs(p.z - z) < q; })) return null;
       const gx = H(x + 1.5, z) - H(x - 1.5, z), gz = H(x, z + 1.5) - H(x, z - 1.5);
-      const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
+      const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.78 + rng() * 0.36 + 0.3 * sm(0.1, 0.6, grove(x, z)), dy: -0.1 };   // the tall old palms in the heart of a grove, young ones round it
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
     }, undefined, { bias: palmBias });
     yield* S.scatterLand(sc, rng, box, Math.round(area / 140), 4000, H, (x, z, h) => (h < 1.4 || nearDock(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }), undefined, { bias: scrubBias });
@@ -184,10 +200,13 @@ export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, P = shp.plan;
   const { lines } = yield* S.traceLines(H, I, 340, 10);
-  const palms = [];
-  for (const s of P.islets) for (let k = -2; k <= 2; k++) {
-    const th = s.th + (k * s.len * 0.3) / s.R, x = I.x + Math.sin(th) * s.R, z = I.z + Math.cos(th) * s.R, y = H(x, z);
-    if (y > 0.8) palms.push({ x: x + k * 2, z, y, s: 0.9 + 0.2 * Math.abs(k % 2) });
+  // far palms where the near groves stand and as many (they were five to a motu, evenly spaced, with 200 more of the default far fur along the rims), thinned toward the lee as the near ones are
+  const palms = [], r = mulberry(4177);
+  for (const s of P.islets) for (let k = 0, n = 0, want = Math.round(s.len * s.w / 98 * mix(0.6, 1.15, s.wind)); k < 900 && n < want; k++) {
+    const th = s.th + (r() - 0.5) * 1.8 * s.len / s.R, R = s.R + (r() - 0.6) * 1.2 * s.w, x = I.x + Math.sin(th) * R, z = I.z + Math.cos(th) * R, y = H(x, z), g = groveAt(x, z);
+    if (!(y > 1.1) || g < 0.05 || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6)) continue;
+    palms.push({ x, z, y, s: 1.15 + 0.35 * r() + 0.45 * sm(0.1, 0.6, g) }); n++;
   }
-  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm')] });
+  const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
+  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp] });
 }
