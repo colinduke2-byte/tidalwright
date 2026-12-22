@@ -346,7 +346,7 @@ const B = {
     run(wall, [-0.8, zb], [xl, zb], [xl, zf]); run(front, [xl, zf], [-0.8, zf]); run(front, [0.8, zf], [xr, zf]);
     if (lv < 3) run(wall, [xr, zf], [xr, zb], [0.8, zb]); else { run(wall, [xr, zb], [0.8, zb]); run(front, [xr, zf], [xr, 0.55]); }
     gate(0, zf, 1, front); gate(0, zb, -1, wall);
-    for (let k = 0; k < 16; k++) { const x = -0.6 + 1.2 * hash(k, seed), z = -2.4 + k * 0.33, a = hash(k, seed, 2) * 3, w = 0.16 + 0.12 * hash(k, seed, 3); P.quad([x - w, -0.045, z + w * 0.6], [x + w, -0.045, z + w * 0.8], [x + w * 0.8, -0.045, z - w * 0.6], [x - w * 0.9, -0.045, z - w * 0.7], mulc(lin('#d8c9a2'), 0.8 + 0.12 * a)); }   // shell grit trodden along the walk
+    for (let k = 0; k < 16; k++) { const x = -0.6 + 1.2 * hash(k, seed), z = -2.4 + k * 0.33, a = hash(k, seed, 2) * 3, w = 0.16 + 0.12 * hash(k, seed, 3), q = (u, v) => [x + u * w, cpG(K, f, x + u * w, z + v * w) + 0.03, z + v * w]; P.quad(q(-1, 0.6), q(1, 0.8), q(0.8, -0.6), q(-0.9, -0.7), mulc(lin('#d8c9a2'), 0.8 + 0.12 * a)); }   // shell grit trodden along the walk
     // the shade: thatch on driftwood posts over a deep straw bed
     const sx0 = -3.05, sx1 = -1.05; for (const x of [sx0, sx1]) for (const [z, y] of [[-2.3, 2.2], [-0.45, 1.85]]) { gdLimb(P, [x + 0.04, -0.4, z], [x - 0.02, y, z], 0.095, 0.07, lv === 1 ? gdDrift(x + z, seed) : WOOD_D, 6); obstacles.push([x, z, 0.09]); }
     for (const [z, y] of [[-2.3, 2.2], [-0.45, 1.85]]) P.beam([sx0 - 0.25, y, z], [sx1 + 0.25, y + 0.02, z], 0.11, gdDrift(z, seed)); for (const x of [sx0, sx1]) P.beam([x, 2.24, -2.45], [x, 1.84, -0.3], 0.08, gdDrift(x, seed));
@@ -706,7 +706,7 @@ function aqPool(K, f, pts, o) {
   for (let i = 0; i < n; i++) {
     const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), [wx, wz] = toWorld(f, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), g = Math.min(K.H(wx, wz) - f.y - 0.3, o.low ? -0.25 : -0.7);
     P.push((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, yaw);   // local x along the edge, +z outwards
-    const hgt = rim - g, nc = Math.max(1, Math.round(hgt / 0.44)), m = Math.max(1, Math.round((L + 0.3) / (o.rough ? 0.85 : 1.25)));
+    const hgt = rim - g, nc = o.low ? 1 : Math.max(1, Math.round(hgt / 0.44)), m = Math.max(1, Math.round((L + 0.3) / (o.rough ? 0.85 : 1.25)));
     for (let c = 0; c < nc; c++) for (let k = 0; k < m + (c % 2); k++) {
       const LL = L + 0.34, u0 = Math.max(-LL / 2, -LL / 2 + (k - (c % 2) * 0.5) * LL / m), u1 = Math.min(LL / 2, -LL / 2 + (k + 1 - (c % 2) * 0.5) * LL / m), y0 = g + hgt * c / nc, y1 = g + hgt * (c + 1) / nc; if (u1 - u0 < 0.1) continue;
       const wet = o.low ? 0 : Math.max(0, Math.min(1, (-0.55 - (y0 + y1) / 2) / 0.5)), col = mixc(mulc(PAL.stone, 0.72 + 0.36 * hash(k + i * 7, c, seed)), PAL.weed, wet * 0.55);
@@ -869,8 +869,8 @@ function cpGate(K, f, x, z, sd, style, seed) {
 }
 function cpNest(P, x, z, r, seed) {   // straw heaped in a ring, soft in the middle
   const c = lin('#dcc27a'), n = 11, at = (rr, k, y) => { const a = (k % n) / n * Math.PI * 2, j = 0.88 + 0.24 * hash(k % n, seed, y * 10 | 0); return [x + Math.sin(a) * rr * r * j, y, z + Math.cos(a) * rr * r * j]; }, R = [[1.12, -0.1], [0.95, 0.16], [0.7, 0.24], [0.45, 0.08], [0.001, 0.06]];
-  for (let i = 0; i < 4; i++) for (let k = 0; k < n; k++) P.quad(at(R[i][0], k, R[i][1]), at(R[i][0], k + 1, R[i][1]), at(R[i + 1][0], k + 1, R[i + 1][1]), at(R[i + 1][0], k, R[i + 1][1]), mulc(c, 0.72 + 0.4 * hash(i, k, seed)));
-  for (let k = 0; k < 9; k++) { const a = k * 2.4, d = r * (0.75 + 0.4 * hash(k, seed, 4)), p = [x + Math.sin(a) * d, 0.12 + 0.08 * hash(k, seed, 5), z + Math.cos(a) * d]; P.beam(p, [p[0] + Math.cos(a) * 0.24, p[1] + 0.1 * (hash(k, seed) - 0.3), p[2] - Math.sin(a) * 0.24], 0.018, mulc(c, 1.1)); }
+  for (let i = 0; i < 4; i++) for (let k = 0; k < n; k++) P.quad(at(R[i][0], k, R[i][1]), at(R[i][0], k + 1, R[i][1]), at(R[i + 1][0], k + 1, R[i + 1][1]), at(R[i + 1][0], k, R[i + 1][1]), mulc(c, 0.8 + 0.1 * i + 0.16 * hash(i, k, seed)));
+  for (let k = 0; k < 16; k++) { const a = k * 2.4, d = r * (0.75 + 0.4 * hash(k, seed, 4)), p = [x + Math.sin(a) * d, 0.12 + 0.08 * hash(k, seed, 5), z + Math.cos(a) * d]; P.beam(p, [p[0] + Math.cos(a) * 0.24, p[1] + 0.1 * (hash(k, seed) - 0.3), p[2] - Math.sin(a) * 0.24], 0.018, mulc(c, 1.1)); }
 }
 function cpPerch(P, x, z, seed) {
   gdLimb(P, [x, -0.4, z], [x + 0.03, 1.25, z], 0.075, 0.055, gdDrift(1, seed), 6); gdLimb(P, [x - 0.62, 1.2, z + 0.05], [x + 0.66, 1.27, z - 0.05], 0.05, 0.04, gdDrift(2, seed), 6); gdLimb(P, [x, 0.5, z], [x - 0.5, 0.86, z + 0.32], 0.045, 0.028, gdDrift(3, seed)); gdLimb(P, [x + 0.01, 0.68, z], [x + 0.36, 0.95, z + 0.26], 0.04, 0.025, gdDrift(4, seed));
@@ -884,8 +884,8 @@ function cpBird(P, x, y, z, s, c, wing) { P.push(x, y, z, 0.7); gdBlob(P, 0, 0.1
 function cpHut(K, x, z, seed) {
   const P = K.P, b = (k) => mulc(CP_BLUE, 0.8 + 0.28 * hash(k, seed, 2)), w = 0.6, d = 0.82, h = 1.12; P.push(x - 0.1, 0, z);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * (w - 0.1), -0.02, sz * (d - 0.1), 0.26, 0.26, 0.26, PAL.stoneD);
-  P.box(0, 0.13, 0, 2 * w, 0.08, 2 * d, WOOD); for (let k = 0; k < 6; k++) { const u = -d + (k + 0.5) * d / 3; P.box(-w, 0.125 + h / 2, u, 0.05, h - 0.05, d / 3 - 0.012, b(k), { skip: '-y+y-z+z' }); } for (const sz of [-1, 1]) for (let k = 0; k < 4; k++) { const u = -w + (k + 0.5) * w / 2; P.box(u, 0.125 + h / 2, sz * d, w / 2 - 0.012, h - 0.05, 0.05, b(k + 10 * sz), { skip: '-y-x+x' }); }
-  for (const sz of [-1, 1]) P.box(w, 0.125 + h / 2, sz * (d - 0.2), 0.05, h - 0.05, 0.4, b(20 + sz), { skip: '-y' }); P.box(w, 0.15 + h - 0.18, 0, 0.05, 0.26, 0.86, b(22)); for (const sz of [-1, 1]) P.beam([w + 0.01, 0.82, sz * 0.43], [w + 0.01, 1.03, sz * 0.2], 0.05, b(23), 0.12); P.box(w - 0.03, 0.6, 0, 0.02, 0.94, 0.86, lin('#2a231d')); gdBlob(P, w - 0.08, 0.2, 0, 0.36, 0.5, seed, [lin('#a88c4c'), lin('#e0c678')], 3, 7);
+  P.box(0, 0.13, 0, 2 * w, 0.08, 2 * d, WOOD); for (let k = 0; k < 6; k++) { const u = -d + (k + 0.5) * d / 3; P.box(-w, 0.125 + h / 2, u, 0.05, h - 0.05, d / 3 - 0.012, b(k), { skip: '-y+y-z+z' }); } for (const sz of [-1, 1]) for (let k = 0; k < 4; k++) { const u = -w + (k + 0.5) * w / 2; P.box(u, 0.15 + h / 2, sz * d, w / 2 - 0.012, h, 0.05, b(k + 10 * sz), { skip: '-y-x+x' }); }
+  for (const sz of [-1, 1]) P.box(w, 0.125 + h / 2, sz * (d - 0.2), 0.05, h - 0.05, 0.4, b(20 + sz), { skip: '-y' }); P.box(w, 0.15 + h - 0.18, 0, 0.05, 0.26, 0.86, b(22)); for (const sz of [-1, 1]) P.beam([w + 0.01, 0.82, sz * 0.43], [w + 0.01, 1.03, sz * 0.2], 0.05, b(23), 0.12); P.box(w - 0.03, 0.6, 0, 0.02, 0.94, 0.86, lin('#2a231d')); gdBlob(P, w - 0.2, 0.17, 0, 0.4, 0.45, seed, [lin('#b89a56'), lin('#e0c678')], 4, 9);
   P.push(0, 0, 0, Math.PI / 2); Kit.roof(P, 2 * d, 2 * w, 0.15 + h, { col: roofFn(ROOFC.shingle, seed, 0.45), wallCol: b(30), rh: 0.5, oe: 0.16, ov: 0.14, vent: false, trim: PAL.trim }); P.pop();
   P.pop();
 }
@@ -922,5 +922,5 @@ function cpFar(P, lv) {
   P.box(-4.1, 0.6, 0.55, 1.2, 1.3, 1.6, CP_BLUE, { skip: '-y+y' }); P.push(-4.12, 0, 0.55, Math.PI / 2); aqFarHip(P, 1.9, 1.5, 1.2, 0.55, ROOFC.shingle); P.pop(); P.quad([1.0, 0.3, 2.0], [2.75, 0.3, 2.0], [2.75, 0.3, 0.25], [1.0, 0.3, 0.25], AQ_WATER);
   if (lv === 2) return;
   P.box(4.65, 1.1, -2.45, 2.4, 2.5, 0.1, CP_BLUE, { skip: '-y+y' }); P.box(5.85, 1.1, -1.1, 0.1, 2.5, 2.6, CP_BLUE, { skip: '-y+y' }); P.push(4.65, 0, -0.9, Math.PI / 2); aqFarHip(P, 3.8, 3.2, 2.15, 1.25, ROOFC.green); P.pop();
-  P.box(2.5, -0.45, 8.2, 1.25, 0.12, 7.8, WOOD_L, { skip: '-y' }); for (const x of [-3.4, 1.7]) for (const z of [8.6, 12]) P.box(x, -0.9, z, 0.14, 2.4, 0.14, PAL.tar, { skip: '-y+y' });
+  P.box(2.5, -0.45, 8.2, 1.25, 0.12, 7.8, WOOD_L, { skip: '-y' }); for (const [x, z] of [[-3.4, 12], [-3.4, 8], [1.7, 12]]) P.box(x, -0.9, z, 0.14, 2.4, 0.14, PAL.tar, { skip: '-y+y' });
 }
