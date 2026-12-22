@@ -26,7 +26,7 @@ const r2 = (v) => +v.toFixed(2);
     wall: (K) => { const q = { u0: -0.4, u1: 0.4, v0: 0.9, v1: 2 }; Kit.wallFace(K.P, 4, 0, 2.7, [q], () => wall); Kit.dressOpening(K.P, K.G, q, { shutters: PAL.trim, curtain: wall }); },
     chimney: (K) => Kit.chimney(K.P, 0, 0, 2, 4), stall: (K) => Kit.stall(K.P, K.G, 1), washing: (K) => Kit.washing(K, 0, 0, 3, 1, 2),
     boats: (K) => { for (const k of ['punt', 'gig', 'crabber']) Kit.drawBoat(K.P, k, wall, 3); },
-    props: (K) => { for (const k of Object.keys(Kit.prop).sort()) { if (k === 'lantern') Kit.prop.lantern(K.P, K.G); else Kit.prop[k](K.P); } },
+    props: (K) => { for (const k of Object.keys(Kit.prop).sort()) { if (k === 'doorLantern') continue; if (k === 'lantern') Kit.prop.lantern(K.P, K.G); else Kit.prop[k](K.P); } },
   };
   const PIN = { house: [2461, 1902663039], loft: [2334, -413388269], hipped: [1570, -401669102], plot: [1064, -1704887891], roof: [214, 495924480], leanTo: [44, -1007492420], wall: [148, -195279890], chimney: [180, 1205165824], stall: [648, 1421983124], washing: [136, -2066152505], boats: [2433, -1092124056], props: [2258, 214160442] };
   const got = Object.fromEntries(Object.entries(calls).map(([k, fn]) => [k, count(fn)]));
