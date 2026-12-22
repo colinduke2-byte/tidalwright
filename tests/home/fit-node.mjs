@@ -36,7 +36,7 @@ for (const id of H.IDS) {
 if (!only.length) {
   const sum = (f) => drawn.reduce((v, q) => v + f(q), 0), sea = sum((q) => q.always); let most = 0, at = '';
   for (let x = -70; x <= 80; x += 2) for (let z = -70; z <= 80; z += 2) { if (W.walkHeight(x, z) < -1) continue;   // (wading, and off the beach in a boat, too; what stays on when you walk away: DETAIL.sizes' farther number)
-    const n = sea + sum((q) => { const k = H.detailFrom(q.p, q.solid.box, x, z, 1, 9), G2 = q.glass.ends; return q.solid.ends[k] - q.solid.ends[0] + (G2[k] ?? G2[0]) - G2[0]; }); if (n > most) { most = n; at = `${x}, ${z}`; } }
+    const n = sea + sum((q) => { const k = H.detailFrom(q.p, q.solid.box, x, z, 1, 9), G2 = q.glass.ends; return q.solid.ends[k] - q.solid.ends[0] + (q.glass.box ? G2[H.detailFrom(q.p, q.glass.box, x, z, 1, 9)] - G2[0] : 0); }); if (n > most) { most = n; at = `${x}, ${z}`; } }
   ok(sea < MAX_SEA, `the whole Key at its finest from the sea: ${sea} triangles drawn of ${sum((q) => q.all)} (under ${MAX_SEA})`);
   ok(most < MAX_ASHORE, `and ashore at most ${most}, at (${at}) (under ${MAX_ASHORE})`);
   const far = drawn.filter((q) => H.detailFrom(q.p, q.solid.box, q.p.x + 100, q.p.z, 1, 9)).map((q) => q.p.id); ok(!far.length, `no small parts from 80 m and more${far.length ? ': ' + far : ''}`);

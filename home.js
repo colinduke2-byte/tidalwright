@@ -343,10 +343,11 @@ export function countBelow(key, v) { let a = 0, b = key.length; while (a < b) { 
 
 // ═════════════════════════════ the small parts (pure) ═════════════════════════════
 /** What is only drawn near by: bottles, lamps, flowers, glazing bars, tools... tris: more triangles than this for each square metre it covers
- *  (so tiles, boards and wall stones, which make a surface, never count); span: at most this long, m; high: nothing over this share of the
- *  building's height (it stands against the sky). sizes: [up to so many m2, shown nearer than this, hidden farther than this]: m from the
- *  building, so that each size comes when it is about as big to the eye, too small to be missed. */
-export const DETAIL = { tris: 50, span: 1.6, high: 0.65, sizes: [[0.45, 61, 68], [0.2, 36, 40], [0.1, 23.5, 26], [0.05, 16, 18], [0.02, 10.5, 12]] };
+ *  (so tiles, boards and wall stones, which make a surface, never count), and more than few; span: at most this long, m; high: nothing over
+ *  this share of the building's height (it stands against the sky). long: a thin part counts as (long x its length) squared, if that is more.
+ *  sizes: [up to so many m2, shown nearer than this, hidden farther than this]: m from the building's small parts, so that each size comes
+ *  and goes when it is about as big to the eye. */
+export const DETAIL = { tris: 44, few: 2, long: 0.4, span: 1.6, high: 0.65, sizes: [[0.45, 60, 66], [0.2, 35, 39], [0.1, 21, 23], [0.05, 14.5, 16], [0.02, 9.5, 10.5]] };
 /** Which triangles are small parts. pos: world corners, nine numbers a triangle; p: the plot. A part is what shares corners (to 2 mm).
  *  Returns { order: triangle numbers, the big parts' first, then each of DETAIL.sizes; ends: how many up to the end of each; box: how far
  *  the small parts reach in the plot's frame, [x0, x1, z0, z1] }. */
@@ -368,8 +369,8 @@ export function smallParts(pos, p, o = DETAIL) {
   const kind = new Uint8Array(n), order = new Uint32Array(n), ends = new Array(o.sizes.length + 1).fill(0), box = [1e9, -1e9, 1e9, -1e9];
   for (let t = 0; t < n; t++) {
     const b = root(t) * 7, x = B[b + 3] - B[b], y = B[b + 4] - B[b + 1], z = B[b + 5] - B[b + 2], long = Math.max(x, y, z), thin = Math.min(x, y, z), area = Math.max(1e-4, long * (x + y + z - long - thin));
-    if (area < o.sizes[0][0] && Math.hypot(x, y, z) < o.span && B[b + 6] > o.tris * area && !(long > 0.3 && B[b + 1] > top * o.high)) {
-      while (kind[t] < o.sizes.length && area < o.sizes[kind[t]][0]) kind[t]++;
+    if (area < o.sizes[0][0] && Math.hypot(x, y, z) < o.span && B[b + 6] > o.few && B[b + 6] > o.tris * area && !(long > 0.3 && B[b + 1] > top * o.high)) {
+      const eye = Math.max(area, (o.long * long) ** 2); kind[t] = 1; while (kind[t] < o.sizes.length && eye < o.sizes[kind[t]][0]) kind[t]++;   // (a thin bar across a pane shows further than its area says)
       box[0] = Math.min(box[0], B[b]); box[1] = Math.max(box[1], B[b + 3]); box[2] = Math.min(box[2], B[b + 2]); box[3] = Math.max(box[3], B[b + 5]);
     }
     ends[kind[t]]++;
@@ -520,7 +521,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
         const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
         const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
-        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '' };
+        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '' };
       }
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
@@ -873,10 +874,11 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const D = near.detail; if (!D) return; if (!on) { D.mesh.visible = false; return; }
     const e = camera ? camera.position : focus, k = camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1; let key = '';
     for (const q of D.of) key += sizes[q.id] = q.box[0] > q.box[1] ? 0 : detailFrom(plots[q.id], q.box, e.x, e.z, k, sizes[q.id], camera ? e.y : 0);
+    if (D.fish) key += sizes.fish = detailFrom(plots.aquarium, D.fish, e.x, e.z, k, sizes.fish, camera ? e.y : 0);
     if (key !== D.key) {
       D.key = key; const g = D.mesh.geometry, I = g.index.array; let n = 0;
       for (const q of D.of) for (let v = q.at * 3, end = (q.at + q.ends[sizes[q.id]] - q.ends[0]) * 3; v < end; v++) I[n++] = v;
-      g.index.needsUpdate = true; g.setDrawRange(0, n); if (D.glass && near.glass) near.glass.geometry.setDrawRange(0, D.glass[sizes.aquarium]);   // (the fish are last in the panes' mesh)
+      g.index.needsUpdate = true; g.setDrawRange(0, n); if (D.glass && near.glass) near.glass.geometry.setDrawRange(0, D.glass[sizes.fish]);   // (the fish are last in the panes' mesh)
     }
     D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
   }

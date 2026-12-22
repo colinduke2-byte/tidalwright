@@ -88,6 +88,11 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
   ok(!wrong.length, 'every plot\'s E point, unbuilt and at each step: dry, clear and to be walked to', wrong); console.log(`     (48 of them found in ${tAll.toFixed(0)} ms)`);
   const shut = []; for (const n of [1, 2, 3]) { loadLv(state, ALL(n)); A.frame(0.05); for (const id of IDS) { const d = home.spot(id, 'door'), it = E(id); if (d && Math.hypot(d.x - it.x, d.z - it.z) > 0.05) shut.push([id, n]); } }
   ok(!shut.length, 'and it is the door itself where there is one (a door that cannot be walked to sends E to the nearest place that can)', shut);
+  // the veranda house: up the stone stair in the bank, and along the grass from either side, in plain straight lines at a walk
+  { const p = PLOTS.house, c = Math.cos(p.ry), sn = Math.sin(p.ry), stop = []; loadLv(state, ALL(3)); A.frame(0.05);
+    for (const [name, L] of Object.entries({ 'up the stair': [[-0.95, 9], [-0.95, 2.3]], 'from the right': [[5, 3.75], [-0.95, 3.75], [-0.95, 2.3]], 'from the left': [[-4.6, 3.75], [-0.95, 3.75], [-0.95, 2.3]] })) {
+      let y = null; for (let i = 0; i + 1 < L.length; i++) for (let t = 0; t <= 1; t += 0.02) { const lx = L[i][0] + (L[i + 1][0] - L[i][0]) * t, lz = L[i][1] + (L[i + 1][1] - L[i][1]) * t, x = p.x + lx * c + lz * sn, z = p.z - lx * sn + lz * c, h = W.walkHeight(x, z); if (!clear(x, z) || (y !== null && Math.abs(h - y) > 0.32)) stop.push([name, +lx.toFixed(2), +lz.toFixed(2), clear(x, z) ? (h - y).toFixed(2) : 'wall']); y = h; } }
+    ok(!stop.length, 'the veranda house: you walk straight to its door up the stair, from the right and from the left', stop.slice(0, 6)); }
   loadLv(state, ALL(3)); A.frame(0.05); const inside = home._spots.filter((s) => !clear(s.x, s.z)).map((s) => s.id); ok(!inside.length, 'no driftwood, stone or fronds to gather inside a finished building', inside);
   loadLv(state, ALL(1)); A.frame(0.05); }
 
@@ -157,7 +162,7 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
   for (const id of IDS) { const p = PLOTS[id], [, n] = at(p.x, p.z), seen = new Set(); for (let i = 0; i < n; i++) seen.add(D.index.array[i * 3]); if (seen.size !== n) wrong.push([id, 'one twice']); most = Math.max(most, n);
     let all = 0, here = 0; const q = home._near.detail.of.find((o) => o.id === id), len = q.ends[q.ends.length - 1] - q.ends[0]; for (let i = 0; i < len; i++) { all++; if (seen.has((q.at + i) * 3)) here++; } if (here !== all) wrong.push([id, 'missing at the door', all - here]); for (let i = 0; i < n; i += 7) { const [x, z] = tri(i); if (Math.hypot(x - p.x, z - p.z) > 110) wrong.push([id, 'one far off']); } }
   ok(!wrong.length && draws() <= d0 + 1, `standing by any building all of it is drawn, each part once (at most ${most} small ones in all), in one more draw`, wrong);
-  const J = home.jetty(), end = at(J.end.x, J.end.z)[1]; ok(end > 0, 'at the end of the jetty too');
+  const J = home.jetty(), end = at(J.root.x + Math.sin(J.heading) * J.len, J.root.z + Math.cos(J.heading) * J.len)[1]; ok(end > 0, 'at the end of the jetty too');
   { const L = []; for (let x = 60; x < 130; x += 0.5) L.push(at(x, 8)[1]); const B = []; for (let x = 130; x > 60; x -= 0.5) B.push(at(x, 8)[1]); B.reverse(); ok(L.every((v, i) => !i || v <= L[i - 1] + 700) && L.at(-1) === 0 && L.some((v, i) => v > B[i]) && L.every((v, i) => v >= B[Math.min(i + 1, B.length - 1)]), 'they go a size at a time as you leave, and come back a little nearer than they went: no flicker'); }
   const lens = await mkHome(W, { camera: { fov: 38, position: new THREE.Vector3(190, 4, 60) } }), LG = lens.home._group, up = (fov) => { lens.camera.fov = fov; lens.frame(0.05); return LG.getObjectByName('home-detail').visible; }; lens.state.g.home = { ...defaultHome(), claimed: true, lv: ALL(3) }; lens.state.emit('load', lens.state.g); const bare = up(38), glass = up(38 / 8), after = up(38); lens.state.g.home = null; lens.state.emit('load', lens.state.g); lens.frame(0.05); LG.visible = false;
   ok(!bare && glass && !after, 'through a lens from the sea the small parts show, and go when it is lowered');
