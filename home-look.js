@@ -248,19 +248,19 @@ function shopLamp(K, x, y, z, up = 0.4, tag = 1) {
 /** Warm light on the floor (seen from above) round (x, z), fading out over r (rx, rz when not round); additive, lit at night. */
 function shopPool(K, x, z, y, rx, rz, s, tag = 1, n = 12) {
   const Wl = K.Wl, c0 = [0, 0, 0], C = [s, s * 0.55, 0].map((k) => mulc(PAL.glow, k)), p = (r, k) => { const a = k / n * Math.PI * 2; return [x + Math.sin(a) * rx * r, y, z + Math.cos(a) * rz * r]; }; Wl.tag = tag;
-  for (let k = 0; k < n; k++) { Wl.gquad([x, y, z], p(0.5, k), p(0.5, k + 1), [x, y, z], c0, c0, c0, c0, C[0], C[1], C[1], C[0]); Wl.gquad(p(0.5, k), p(1, k), p(1, k + 1), p(0.5, k + 1), c0, c0, c0, c0, C[1], C[2], C[2], C[1]); }
+  for (let k = 0; k < n; k++) { if (k % 2) Wl.gquad([x, y, z], p(0.5, k - 1), p(0.5, k), p(0.5, k + 1), c0, c0, c0, c0, C[0], C[1], C[1], C[1]); Wl.gquad(p(0.5, k), p(1, k), p(1, k + 1), p(0.5, k + 1), c0, c0, c0, c0, C[1], C[2], C[2], C[1]); }
 }
 /** A soft glow in the air in front of a fire, facing the frame's +z at z. */
 function shopHalo(K, x, y, z, rx, ry, s, tag = 1, n = 12) {
   const Wl = K.Wl, c0 = [0, 0, 0], C = [s, s * 0.4, 0].map((k) => mulc(PAL.glow, k)), p = (r, k) => { const a = k / n * Math.PI * 2; return [x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r, z]; }; Wl.tag = tag;
-  for (let k = 0; k < n; k++) { Wl.gquad([x, y, z], p(0.45, k), p(0.45, k + 1), [x, y, z], c0, c0, c0, c0, C[0], C[1], C[1], C[0]); Wl.gquad(p(0.45, k), p(1, k), p(1, k + 1), p(0.45, k + 1), c0, c0, c0, c0, C[1], C[2], C[2], C[1]); }
+  for (let k = 0; k < n; k++) { if (k % 2) Wl.gquad([x, y, z], p(0.45, k - 1), p(0.45, k), p(0.45, k + 1), c0, c0, c0, c0, C[0], C[1], C[1], C[1]); Wl.gquad(p(0.45, k), p(1, k), p(1, k + 1), p(0.45, k + 1), c0, c0, c0, c0, C[1], C[2], C[2], C[1]); }
 }
 /** A bed of coals w x d at (x, y, z): glowing lumps, dull red by day and bright at night, on a dark bed. */
 function shopEmbers(K, x, y, z, w, d, seed, n = 9) {
   K.P.box(x, y - 0.03, z, w, 0.06, d, COAL); K.G.tag = 1;
   for (let i = 0; i < n; i++) {
-    const h = hash(i, seed, 1), px = x + (hash(i, seed, 2) - 0.5) * w * 0.78, pz = z + (hash(i, seed, 3) - 0.5) * d * 0.78, r = (0.09 + 0.07 * h) * Math.min(1.2, w * 1.4), t = 0.05 + 0.06 * h, dk = lin('#5a1c0c'), md = lin('#e0641c'), lo = lin('#a8300c'), hi = lin('#ffb04a');
-    for (let k = 0; k < 4; k++) { const a = k * 1.571 + h * 3, b = a + 1.571; K.G.gquad([px + Math.sin(a) * r, y - 0.005, pz + Math.cos(a) * r], [px + Math.sin(b) * r, y - 0.005, pz + Math.cos(b) * r], [px, y + t, pz], [px, y + t, pz], dk, dk, md, md, lo, lo, hi, hi); }
+    const h = hash(i, seed, 1), px = x + (hash(i, seed, 2) - 0.5) * w * 0.78, pz = z + (hash(i, seed, 3) - 0.5) * d * 0.78, r = (0.09 + 0.07 * h) * Math.min(1.2, w * 1.4), t = 0.05 + 0.06 * h, dk = lin('#5a1c0c'), md = lin('#e0641c'), lo = lin('#d0501a'), hi = lin('#ffd27a'), q = (k) => [px + Math.sin(k * 1.571 + h * 3) * r, y - 0.005, pz + Math.cos(k * 1.571 + h * 3) * r];
+    for (const k of [0, 2]) K.G.gquad([px, y + t, pz], q(k), q(k + 1), q(k + 2), md, dk, dk, dk, hi, lo, lo, lo);
   }
 }
 /** Cord wood stacked along local x: len long, h high, dep deep, log ends to +z. Only the top row and the outer logs are whole; the rest are ends on a dark core. */
