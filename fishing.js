@@ -702,12 +702,24 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   const numb = { t: 0, slow: 1, kind: '' };        // a spiked, stung or shocked hand reels slowly for a while
   const cast = { dx: 0, dz: 0, wx: 0, wz: 0, clean: 1, dur: 1, apex: 3, drift: 0, scatter: 0, over: 0, ax: 0, az: 0 };
   let fightLine = false, instantT = 0, coverWord = '', thumpT = 1;
+  function setDrag(up) {
+    const was = dragSet; dragSet = clamp(Math.round((dragSet + (up ? 1 : -1) * TUNE.dragStep) * 100) / 100, TUNE.dragMin, TUNE.dragMax); dragShow = 3;
+    if (dragSet !== was) { try { sfx.drag(dragSet > was); } catch (err) { /* sound is a nicety */ } note('drag:' + dragSet.toFixed(2)); }
+  }
   window.addEventListener('wheel', (e) => {   // the drag: wheel up tightens, wheel down eases (the camera does not zoom during a fight)
     if (state !== 'fight' || box.isOpen) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    const was = dragSet; dragSet = clamp(Math.round((dragSet + (e.deltaY < 0 ? 1 : -1) * TUNE.dragStep) * 100) / 100, TUNE.dragMin, TUNE.dragMax); dragShow = 3;
-    if (dragSet !== was) { try { sfx.drag(dragSet > was); } catch (err) { /* sound is a nicety */ } note('drag:' + dragSet.toFixed(2)); }
+    e.preventDefault(); e.stopImmediatePropagation(); setDrag(e.deltaY < 0);
   }, { capture: true, passive: false });
+  {   // on a touch screen the first finger holds the reel and leans the rod; a second one, slid up or down, is the drag (the wheel's job)
+    let first = -1, second = -1, y0 = 0; const STEP = 26;   // px of slide for one step
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return; if (first < 0) { first = e.pointerId; return; }
+      if (second < 0 && state === 'fight' && !box.isOpen && e.target === document.querySelector('canvas')) { second = e.pointerId; y0 = e.clientY; e.stopImmediatePropagation(); }
+    }, true);
+    window.addEventListener('pointermove', (e) => { if (e.pointerId !== second) return; e.stopImmediatePropagation(); while (Math.abs(e.clientY - y0) >= STEP) { const up = e.clientY < y0; y0 += up ? -STEP : STEP; if (state === 'fight') setDrag(up); } }, true);
+    const end = (e) => { if (e.pointerId === second) { second = -1; e.stopImmediatePropagation(); } else if (e.pointerId === first) first = -1; };
+    window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true); window.addEventListener('blur', () => { first = second = -1; });
+  }
   const landed = { where: 'bag', fx: 0, fy: 0, fz: 0, released: false, photo: false, tool: 'net', hazard: '', kept: false, byNet: false, text: '', sub: '' };
   const nst = { text: '', sub: '', tone: '' };
   const gf = { phase: 'wait', t: 0, x: 0, z: 0, side: 1, sx: 0, sy: 0, sz: 0, done: false, leader: false, L: {}, dur: 0.9, free: 1, beat: 0, p: { x: 0, y: 0, z: 0 } };

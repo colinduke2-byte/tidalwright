@@ -2462,6 +2462,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
     B.tag('rods');
     const a = V(x + sx * 0.02, ry - 0.08 + (G.rodLift || 0), z - 0.02), tip = V(x + sx * (0.9 + 0.5 * i), 0, z - 0.45);   // (rodLift: the barque's butts sit higher in their holders, over her heavy taffrail)
     tip.y = Math.min(ry + 1.5 - 0.35 * i, boomCeiling(G, tip.x, tip.z) - 0.05);
+    (G.rodTips ??= [])[k] = [tip.x, tip.y, tip.z];   // (trollstrike.js: the line to a fish on it)
     GEAR.trollingRod(B, D, a, tip, (n) => { B.tag(n); D.tag(n); });
   }
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit

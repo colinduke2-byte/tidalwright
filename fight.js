@@ -75,11 +75,12 @@ export const TUNE = {
   },
   // a heavy fish that has gone down and will not budge (profile sulk): the reel wins nothing and it gets its breath back until it is moved.
   // Three things move it: easing off and heaving again (the button alone), a lift of the rod, the rod swung over to the other side.
-  sulk: { from: 0.5, all: 0.75, most: 3, heave: 0.38, lift: 0.34, swing: 0.24, stay: [7, 34], breath: 0.9, back: 0.16, tire: 0.05, hook: 0.014, short: 0.13 },   // (short: such a fish is spent this much sooner for it, so a fight lasts as long as before)
+  sulk: { from: 0.5, all: 0.75, most: 2, heave: 0.38, lift: 0.34, swing: 0.24, stay: [7, 20], breath: 0.9, back: 0.16, tire: 0.05, short: 0.13 },   // (short: such a fish is spent this much sooner for it, so a fight lasts as long as before)
+  grip: [7, 0.012, 0.6],    // a reel never let go of works the hook of a big fish loose: s of holding without a break before it starts, wear a second, from which size (fightK)
   wind: 0.55,               // a big fish on a light strain hardly tires: this share off, all of it at the lightest drag
   // a giant on line too light for it: [kilograms a plain line is made for, wear a second at a full strain when the fish is twice that]. The
   // strain it is fought on wears it, so an even hand and a short fight are what bring a marlin in on a beginner's rod, now and then.
-  over: [90, 0.012],
+  over: [90, 0.0165],
   weed: [0.2, 2.4, 1.7],    // weed instead of rock: how fast the line wears there, how fast steady pressure clears it, how much longer slack takes
   airGrace: 0.34,           // seconds of a leap before a held rod counts: nobody lets go before they have seen it
   jumpCost: 0.42,            // hook hold a leap costs when it is held hard all the way (more on a poor hook), rod level
@@ -504,7 +505,7 @@ export function newFight(f, wt, x, z, ox, oz, rnd, profile = null, opts = null) 
   f.acc = 0; f.t = 0; f.first = true; f.dep = opts?.dep ?? 0.6; f.cov = 0; f.inCover = false; f.covT = 0; f.covOut = 0; f.covWait = 0; f.fray = 0; f.turn = 0;
   f.urge = 1; f.hook = opts?.hook ?? 0.8; f.rod = 0.3; f.surge = 0; f.circ = 0; f.circling = false; f.surged = false; f.rejump = 0; f.L = f.d; f.towT = 0;
   f.sulk = 0; f.sulks = 0; f.sulkT = 0; f.low = false;
-  f.wornAt = 0.7 + 0.6 * rnd(); f.face = rnd() < 0.5 ? -1 : 1; f.faceT = P.way.turn * (0.6 + 0.6 * rnd()); f.opp = 0; f.pry = 0; f.pryRef = 0; f.side = 0; f.lift = 0; f.airHeld = 0; f.jinkT = 1;
+  f.heldT = 0; f.wornAt = 0.7 + 0.6 * rnd(); f.face = rnd() < 0.5 ? -1 : 1; f.faceT = P.way.turn * (0.6 + 0.6 * rnd()); f.opp = 0; f.pry = 0; f.pryRef = 0; f.side = 0; f.lift = 0; f.airHeld = 0; f.jinkT = 1;
   return f;
 }
 function runDir(f, ux, uz, env, outward) {
@@ -579,7 +580,7 @@ function tick(f, held, dt, env) {
     if (held && lv > 0.4) { f.sulk -= SK.lift * lv * dt; f.nudged = Math.max(f.nudged, 0.4); }
     if (held && Math.abs(sv) > 0.8) { f.sulk -= SK.swing * Math.abs(sv) * dt; f.nudged = Math.max(f.nudged, 0.4); }
     f.nudged = Math.max(0, f.nudged - dt * 0.7);
-    if (f.nudged <= 0) { f.stam = Math.max(f.stam, Math.min(1, f.sulkAt + SK.back * k, f.stam + SK.breath * dt / f.tire)); if (held && f.sulkT > 3) { f.hook -= SK.hook * k * dt * HK; if (f.hook <= 0) return 'pulled'; } }
+    if (f.nudged <= 0) { f.stam = Math.max(f.stam, Math.min(1, f.sulkAt + SK.back * k, f.stam + SK.breath * dt / f.tire)); }
     if (f.sulk <= 0 || f.sulkT > SK.stay[0] + SK.stay[1] * (k - SK.from)) {
       const moved = f.sulk <= 0; f.sulk = 0; f.act = ''; f.pt = moved ? 2.4 + 1.6 * rnd() : 0.2; if (moved) f.stam = Math.max(0, f.stam - SK.tire); ev = moved ? 'lifted' : '';
     }
@@ -740,6 +741,8 @@ function tick(f, held, dt, env) {
   const light = Math.min(1, Math.max(0, k - 0.6) * 4) * TUNE.wind * Math.min(1, Math.max(0, 0.56 - f.T) / 0.14);
   if (f.T >= FIGHT.slackT && !f.inCover && !(f.sulk > 0)) f.stam = Math.max(0, f.stam - work * (held ? 1 - light : 1) * dt / f.tire);
   if (f.T > 0.4) { const ov = Math.min(1.05, f.kg / (TUNE.over[0] * Math.pow(LS, 1.5)) - 1); if (ov > 0) { f.worn += dt * TUNE.over[1] * ov * Math.min(1, (f.T - 0.4) / 0.2); if (f.worn >= f.wornAt) return 'snap'; } }
+  f.heldT = held ? f.heldT + dt : 0;
+  if (f.heldT > TUNE.grip[0] && k > TUNE.grip[2]) { f.hook -= TUNE.grip[1] * Math.min(1, (k - TUNE.grip[2]) * 5) * dt * HK; if (f.hook <= 0) return 'pulled'; }
   // snap and slack (no slack count while it is in the air or in cover)
   if (f.T > FIGHT.snapT * (1 - TUNE.fraySnap * f.fray)) f.over += dt; else f.over = Math.max(0, f.over - dt * 2);
   if (f.T < FIGHT.slackT && f.jump < 0 && !f.inCover) f.slack += dt; else f.slack = Math.max(0, f.slack - dt * 2);
