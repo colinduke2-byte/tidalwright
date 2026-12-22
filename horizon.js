@@ -140,7 +140,8 @@ export const LOW_LAND = { on: true, from: [1100, 1600], ramp: [2600, 5000], gap:
 export function seaGone(near, far, density) { return LOW_LAND.on ? (near + 0.713 * (far - near)) / Math.max(density, 0.1) : 0; }
 const gl2 = ([a, b]) => `${a.toFixed(4)}, ${b.toFixed(4)}`;
 
-export const HAZE_GLSL = /* glsl */`
+// MELT_GLSL: the part that needs no sky and no camera (landproxy.js draws the mirrored land with it too).
+export const MELT_GLSL = /* glsl */`
   uniform vec4 uHazeP;
   float twHazeScale(float h0, float h1) {
     float H = uHazeP.y, a = max(h0, 0.0) / H, b = max(h1, 0.0) / H, d = b - a;
@@ -175,6 +176,8 @@ export const HAZE_GLSL = /* glsl */`
       * (1.0 - smoothstep(${gl2(LOW_LAND.gap)}, max(eye, 0.3) * (1.0 / uHazeP.w - 1.0 / dist))) * (1.0 - smoothstep(${gl2(LOW_LAND.thick)}, uHazeP.z));
     return mix(sea, 1.0, gone) * exp(-max(y, 0.0) / (1.5 + dist * (0.006 + 0.12 * tall)));
   }
+`;
+export const HAZE_GLSL = /* glsl */`${MELT_GLSL}
   float twFarHaze(float dist, float s, float seaFog) { return twFootMelt(dist, cameraPosition.y - s * dist, cameraPosition.y, seaFog); }
   float twFarHaze(float dist, float s) { return twFarHaze(dist, s, 0.0); }
   // The air of the island a far thing stands on (ISLE_AIR above): rgb multiplies the haze colour there, a is its low mist.

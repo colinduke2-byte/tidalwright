@@ -57,7 +57,7 @@ ok(seaBand(100, 0.001) === 0, 'no melt close by');
 
 // ---- 1c. low land from afar (horizon.js LOW_LAND) ----
 {
-  const { HAZE, LOW_LAND, seaGone, HAZE_GLSL } = await import('../../horizon.js'), { VIEW_STRETCH } = await import('../../world.js');
+  const { HAZE, LOW_LAND, seaGone, HAZE_GLSL, MELT_GLSL } = await import('../../horizon.js'), { VIEW_STRETCH } = await import('../../world.js');
   const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
   // the air as sky.js sets it (fogNear, fogRange and hazeK of its DAY, MORNING and dusk palettes; rain and fog as applyWeather), stretched by world.js, the camera 80 m off its focus
   const air = (n, r, k, day = 1, rain = 0, fog = 0) => { const w = Math.max(fog, 0.8 * rain), near = 80 + lerp(n, 4, w), far = near + lerp(r, lerp(230, 75, fog), w) * VIEW_STRETCH;
@@ -92,7 +92,14 @@ ok(seaBand(100, 0.001) === 0, 'no melt close by');
   LOW_LAND.on = false; ok(seaGone(170, 3110, 1) === 0, 'LOW_LAND.on = false gives no sea line'); LOW_LAND.on = true;
   // a cut-out over pale sea is what the tall melt is for: from 40 m up at dusk the last water and a foot 3 km off are 19 rows apart, and the melt there is the old one
   { const A = AIR.dusk; ok(Math.abs(shows(A, 3000, 12, 40) - shows(A, 3000, 12, 40, false)) < 1e-9, 'from 40 m up at dusk a low island 3 km off keeps the tall soft foot'); }
-  ok(/uHazeP\.w > 0\.0/.test(HAZE_GLSL) && LOW_LAND.gap.every((v) => HAZE_GLSL.includes(v.toFixed(4))) && LOW_LAND.ramp.every((v) => HAZE_GLSL.includes(v.toFixed(4))), 'the shader has the same terms');
+{ // the shader's own text, run as JS, against farHaze (and what landproxy.js and the toon haze both draw with)
+    const js = MELT_GLSL.replace(/uniform vec4 uHazeP;/, '').replace(/float (tw\w+)\(([^)]*)\) \{/g, (m, n, a) => `function ${n}(${a.replace(/float /g, '')}) {`).replace(/\bfloat /g, 'let ');
+    const melt = new Function('uHazeP', 'smoothstep', 'mix', 'max', 'abs', 'exp', `${js}\nreturn twFootMelt;`)(HAZE.p.value, ss, lerp, Math.max, Math.abs, Math.exp); let diff = 0, n = 0;
+    for (const A of Object.values(AIR)) { HAZE.p.value.set(...A.p, seaGone(A.near, A.far, A.p[0])); for (const eye of [0.2, 3, 15, 40]) for (const f of [0, 0.6, 0.95, 1]) for (let d = 150; d < 8000; d += 130) for (const y of [0, 3, 12, 90]) { diff = Math.max(diff, Math.abs(melt(d, y, eye, f) - farHaze(d, y, eye, f))); n++; } }
+    ok(diff < 1e-9 && HAZE_GLSL.includes(MELT_GLSL), `the shader's melt is the one tested here (${n} points)`);
+    const land = await (await import('fs')).promises.readFile(new URL('../../landproxy.js', import.meta.url), 'utf8');
+    ok(land.includes('${MELT_GLSL}') && land.includes('twFootMelt(d, vW.y, eye'), 'the mirrored land (landproxy.js) fades by the same melt');
+  }
   HAZE.p.value.set(1, 150, 0.9, 0);
 }
 
