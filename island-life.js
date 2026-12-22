@@ -1409,7 +1409,7 @@ export function* farmPerches(farm, res, g, pace) {
     for (const t of f.gates || []) if (t.e === e && t.kind !== 'gap' && t.kind !== 'stile') { const s = t.t * L - (t.w || 3) / 2 + 0.14, x = a[0] + ux * s, z = a[1] + uz * s; out.push({ x, y: g(x, z) + 1.42, z, yaw: Math.atan2(uz, -ux), occ: null, on: 'post' }); }
   }
   // roofs, a fifth of a building's length at a time: along the ridge (the island's merged mesh near the middle line), or for a roof of one pitch its high edge
-  const mesh = group.getObjectByName('isle-props'), hi = new Map(); if (!mesh) return out;
+  const mesh = group.getObjectByName('isle-land') || group.getObjectByName('isle-props'), hi = new Map(); if (!mesh) return out;
   mesh.updateWorldMatrix(true, false); const M = mesh.matrixWorld.elements, P = mesh.geometry.attributes.position, V = P.array, B = farm.B, st = P.itemSize;
   for (let i = 0; i < P.count; i++) {
     if ((i & 2047) === 0 && pace && pace.due()) { yield 'farm-roofs'; pace.resume(); }

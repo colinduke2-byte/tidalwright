@@ -240,8 +240,11 @@ export function* build(I, ctx) {
   yield 'bluffs';
   const sw = yield* S.swashMesh(K.lines, H, { skip: (x, z) => nearDock(x, z) || shp.geo(x, z).bluff > 0.5, pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
+  const ob0 = obstacles.length;
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: (x, z) => nearDock(x, z) || nearSkel(x, z), rocks: 0.9, rockBias: 0.2, rockSize: 1.3, wrack: 1, pools: 0.6,
     rockCols: ['#4e4a46', '#5d5852', '#3f3c3a', '#6a645c'], shellCols: ['#efe9dc', '#d8ccb8', '#c4b8cc'], grass: 'dunegrass', grassH: 1.2, grassK: 0.6, seed: 8 });
+  // dressShore leaves a collider where a rock was refused (a cliff edge): none of those by the foot of the climb to the tropicbirds (nestclimb.js)
+  for (let i = obstacles.length - 1; i >= ob0; i--) if (Math.hypot(obstacles[i].x - 1017.5, obstacles[i].z - 5777) < obstacles[i].r + 3) obstacles.splice(i, 1);
   yield 'shore';
   // dunes and moorland
   const box = { x0: I.x - 380, x1: I.x + 380, z0: I.z - 380, z1: I.z + 380 };

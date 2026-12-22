@@ -8,6 +8,7 @@ import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild, nearestTrail, TRAIL_W, LAKE } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Phase 8 (landforms): Fern fall and Shingle run
 import { landPaint } from '../farmland.js';
+import { addFarLand, farStands } from '../farmland-far.js';
 import { LAND as WORKED } from '../islands-extra/land-emberpeak.js';   // the terraced gardens, the cane ground and the paths
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';
 
@@ -370,7 +371,7 @@ export function* build(I, ctx) {
 /** Far version: surf and a steam plume over the crater (the tiles draw the cone). */
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 330, 10));
-  const grp = S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 16 }));
+  const grp = addFarLand(S.runToEnd(S.farIsland(I, shp, { lines, surfDs: 16, fur: false, extra: [farStands(I, shp.height)] })), I, shp.height, WORKED);   // farmland-far.js: the far trees stand where the near ones do
   const steam = S.plume(I.x + 8, PEAK - 20, I.z - 6, { count: 18, rise: 60, spread: 26, size: 34, life: 14, opacity: 0.45 });
   grp.add(steam.obj);
   grp.userData.update = (dt, t) => steam.update(dt, t);   // optional: animate if the world calls it

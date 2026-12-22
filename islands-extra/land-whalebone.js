@@ -17,7 +17,7 @@ export const LAND = {
     { id: 'long-field', pts: [[704, 5461], [764, 5465], [770, 5487], [757, 5503], [712, 5493]], edge: [w, w, w, w, null], gates: [{ e: 1, t: 0.5, w: 4, kind: 'gap' }], ground: G, tumble: 0.5, strips: 8, rows: 1.35, cover: 0.55 },
     { id: 'heather-field', pts: [[665, 5501], [712, 5493], [724, 5534], [699, 5545], [675, 5537]], edge: [null, w, w, w, w], gates: [{ e: 4, t: 0.4, w: 4, kind: 'gap' }], ground: G, tumble: 0.6, cover: 0.4 },
     // the salt pans on the dry sand above the tide wrack, silted up
-    { id: 'salt-pan-w', pts: [[628, 5412], [645, 5413], [645, 5423], [630, 5423]], edge: [w, null, w, w], gates: [], ground: 'sand', tumble: 0.9 },
+    { id: 'salt-pan-w', pts: [[628, 5412], [645, 5413], [645, 5423], [630, 5423]], edge: [w, null, w, w], gates: [{ e: 0, t: 0.5, w: 3, kind: 'gap' }], ground: 'sand', tumble: 0.9 },
     { id: 'salt-pan-e', pts: [[645, 5413], [664, 5411], [665, 5421], [645, 5423]], edge: [w, w, w, w], gates: [{ e: 1, t: 0.5, w: 3, kind: 'gap' }], ground: 'sand', tumble: 0.9 },
     // the goat keeper's pen above the Lee berth, its walls kept up
     { id: 'goat-pen', pts: [[492, 5762], [511, 5759], [517, 5771], [508, 5782], [493, 5778]], edge: [w, 'rail', w, w, w], gates: [{ e: 4, t: 0.5, w: 3 }], ground: 'stubble', tumble: 0.08, cover: 0.6 },

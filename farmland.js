@@ -566,7 +566,7 @@ export function landPaint(plan) {
 function* clearPlots(K, plan, paths) {
   const gone = [], R = TRAIL.hw + 0.7, onPath = (T, x, z) => x > T.x0 - 2 && x < T.x1 + 2 && z > T.z0 - 2 && z < T.z1 + 2 && distToTrail(T, x, z) < R, hit = (x, z, r) => inLand(plan, x, z, r) || paths.some((T) => onPath(T, x, z));
   for (const [, l] of K.sc.items) {
-    let n = 0; for (let i = 0; i < l.length; i += 13) { if ((i & 511) === 0 && K.pace.due()) { yield 'land'; K.pace.resume(); } if (hit(l[i], l[i + 2], 0.25)) { gone.push(l[i], l[i + 2]); continue; } if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; }
+    let n = 0; for (let i = 0; i < l.length; i += 13) { if (i % 416 === 0 && K.pace.due()) { yield 'land'; K.pace.resume(); } if (hit(l[i], l[i + 2], 0.25)) { gone.push(l[i], l[i + 2]); continue; } if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; }
     l.length = n;
   }
   if (!gone.length) return;
@@ -604,7 +604,7 @@ function boundary(K, plan, kind, a, b, holes, rng, trails, tumble) {
       K.sc.add(key, x, y, z, { ry: ry + (flip ? Math.PI : 0), sz: k, sx: kind === 'hedge' ? 0.9 + rng() * 0.25 : 1, sy: kind === 'hedge' ? 0.85 + rng() * 0.3 : kind === 'wall' ? 0.98 + rng() * 0.04 : 1, tilt: flip ? -tilt : tilt, c });
       if (kind === 'rail') { const q = at(s - len / 2); if (postAt(K, q)) landPost(K, q[0], q[1], ry); }
     }
-    for (let s = r0; s < r1 - 0.01; s += 12) { const e = Math.min(r1, s + 12), [x, z] = at((s + e) / 2); K.boxes.push({ x, z, hw: kind === 'rail' ? 0.12 : WALL.half, hd: (e - s) / 2, rot: ry, land: true }); }
+    for (let s = r0; s < r1 - 0.01; s += 12) { const e = Math.min(r1, s + 12), [x, z] = at((s + e) / 2); K.boxes.push({ x, z, hw: kind === 'rail' ? 0.12 : WALL.half, hd: (e - s) / 2, rot: ry, land: true, top: Math.max(H(...at(s)) ?? 0, H(...at(e)) ?? 0) + 1.1 }); }   // top: the camera sees over it
     if (kind === 'rail') { const q = at(r1); if (postAt(K, q)) landPost(K, q[0], q[1], ry); }
     if (kind === 'wall') for (const [s, end] of [[r0 + 0.2, r0 > 0.3], [r1 - 0.2, r1 < L - 0.3]]) if (end) { const q = at(s); if (postAt(K, q)) landPier(K, q[0], q[1], ry, K.landPal, -low(s)); }
   }

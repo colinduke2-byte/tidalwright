@@ -329,7 +329,10 @@ function* buildFootpaths(K) {
     const pts = smoothPath(P.pts, TRAIL.sample, 4), ys = pts.map(([x, z]) => H(x, z));
     const T = { id: 'path-' + P.id, name: P.name, footpath: true, island: K.I.id, pts, ys, steps: [] };
     boxOf(T, TRAIL.clear + 2);
-    clearCorridor(K, T); trodden(K, T, P.surface || 'sand', rng); cutSteps(K, T, rng);
+    const rest = K.I.kind !== 'home';   // (between the parts of each path: the worked land has many)
+    clearCorridor(K, T); if (rest && K.pace.due()) { yield; K.pace.resume(); }
+    trodden(K, T, P.surface || 'sand', rng); if (rest && K.pace.due()) { yield; K.pace.resume(); }
+    cutSteps(K, T, rng);
     out.push(T);
     if (K.pace.due()) { yield; K.pace.resume(); }
   }

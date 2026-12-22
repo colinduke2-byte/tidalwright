@@ -15,6 +15,8 @@ import '../../flora.js';
 import { ISLANDS } from '../../atlas.js';
 import { CARVINGS } from '../../carvings.js';
 import { SITES, findSite } from '../../outposts.js';
+import { NESTS } from '../../nestclimb.js';
+import { DIVE } from '../../cliffdive.js';
 import { makeToonMaterial } from '../../shared.js';
 import { mulberry, segDist } from '../../islands/common.js';
 export const ADD_TRIS = 260000, ADD_CALLS = 34;   // near-group totals with every instance at full detail; the view budget itself is tests/perf/views.mjs
@@ -66,6 +68,8 @@ for (const [id, plan] of [...F.LANDS]) {
   // fixed places: carved stones, outpost sites, docks, landmarks
   const spots = [...CARVINGS.filter((c) => Math.hypot(c.site.x - I.x, c.site.z - I.z) < I.r * 1.4).map((c) => ['the ' + c.name, c.site.x, c.site.z, 2.5]), ...R.res.docks.map((d) => ['a dock', d.x, d.z, 6])];
   for (const s of SITES) if (s.island === id) { try { const f = findSite((x, z) => H(x, z) ?? -40, I, s); if (f) spots.push([`the outpost ${s.name}`, f.hut?.x ?? f.x, f.hut?.z ?? f.z, 12]); } catch { /* needs the whole world: tests/layout covers it */ } }
+  for (const n of NESTS.sites) if (n.isle === id) for (const k of ['nest', 'view', 'foot', 'feather']) spots.push([`the ${n.id} nest's ${k}`, n[k].x, n[k].z, 3]);
+  for (const d of DIVE.spots) if (d.isle === id) spots.push([`the dive mark ${d.name}`, d.x, d.z, 3], ...(d.foot ? [[`the foot of ${d.name}`, d.foot.x, d.foot.z, 3]] : []));
   for (const [n, x, z, r] of spots) if (F.inLand(plan, x, z, r)) fail(`${n} (${x.toFixed(0)}, ${z.toFixed(0)}) is under the worked land`);
   // the named trails did not move
   for (const a of bare.trails) { const b = R.trails.find((t) => t.id === a.id); if (!b) fail(`trail ${a.id} is gone`); else if (a.pts.length !== b.pts.length || a.pts.some((p, i) => Math.hypot(p[0] - b.pts[i][0], p[1] - b.pts[i][1]) > 0.01)) fail(`trail ${a.id} moved`); }
@@ -79,6 +83,18 @@ for (const [id, plan] of [...F.LANDS]) {
   // every plot with a boundary: a walker (0.4 m) gets from outside its gate to its middle
   const solid = (x, z) => R.boxes.some((b) => { const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.hw + 0.4 && Math.abs(dx * s + dz * c) < b.hd + 0.4; }) || R.res.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.38);
   for (const f of fields) for (const [i, g] of (f.gates || []).entries()) { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = a[0] + (b[0] - a[0]) * g.t, mz = a[1] + (b[1] - a[1]) * g.t, nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L; let ok = false; for (const off of [-0.8, -0.4, 0, 0.4, 0.8]) { let clear = true; for (let s = -2.2; s <= 2.2; s += 0.2) if (solid(mx + nx * s + nz * off, mz + nz * s - nx * off)) { clear = false; break; } if (clear) ok = true; } if (!ok) fail(`${f.id}: gate ${i} is blocked`); }
+  // nobody is shut in: from the middle of every plot, and beside every building, a walker finds a way 30 m clear of the plot (an open side may be a neighbour's wall)
+  for (const f of fields) {
+    const xs = f.pts.map((p) => p[0]), zs = f.pts.map((p) => p[1]), x0 = Math.min(...xs) - 30, z0 = Math.min(...zs) - 30, c = 0.4, nx = Math.ceil((Math.max(...xs) + 30 - x0) / c), nz = Math.ceil((Math.max(...zs) + 30 - z0) / c), seen = new Uint8Array(nx * nz);
+    let st = null; for (let k = 0; k < 400 && !st; k++) { const u = (k * 0.618) % 1, v = (k * 0.7549) % 1, x = Math.min(...xs) + u * (Math.max(...xs) - Math.min(...xs)), z = Math.min(...zs) + v * (Math.max(...zs) - Math.min(...zs)); if (F.inPoly(f.pts, x, z) && F.edgeDist(f.pts, x, z) > 1 && !solid(x, z)) st = [x, z]; }
+    if (!st) { if (xs.some((x, i) => i && Math.hypot(x - xs[i - 1], zs[i] - zs[i - 1]) < 2.4)) continue; fail(`${f.id}: no free ground in it`); continue; }   // (a wall drawn as a plot a metre or two deep has no inside)
+    const near = R.boxes.filter((b) => b.x > x0 - 15 && b.x < x0 + nx * c + 15 && b.z > z0 - 15 && b.z < z0 + nz * c + 15), obs = R.res.obstacles.filter((o) => o.x > x0 - 5 && o.x < x0 + nx * c + 5 && o.z > z0 - 5 && o.z < z0 + nz * c + 5);
+    for (const b of near) { const co = Math.cos(b.rot || 0), si = Math.sin(b.rot || 0), e = b.hw + b.hd + 1; for (let i = Math.max(0, ((b.x - e - x0) / c) | 0); i < Math.min(nx, (b.x + e - x0) / c); i++) for (let j = Math.max(0, ((b.z - e - z0) / c) | 0); j < Math.min(nz, (b.z + e - z0) / c); j++) { const dx = x0 + i * c - b.x, dz = z0 + j * c - b.z; if (Math.abs(dx * co - dz * si) < b.hw + 0.35 && Math.abs(dx * si + dz * co) < b.hd + 0.35) seen[j * nx + i] = 2; } }
+    for (const o of obs) { const e = o.r + 0.35; for (let i = Math.max(0, ((o.x - e - x0) / c) | 0); i < Math.min(nx, (o.x + e - x0) / c); i++) for (let j = Math.max(0, ((o.z - e - z0) / c) | 0); j < Math.min(nz, (o.z + e - z0) / c); j++) if ((x0 + i * c - o.x) ** 2 + (z0 + j * c - o.z) ** 2 < e * e) seen[j * nx + i] = 2; }
+    const q = [(((st[1] - z0) / c) | 0) * nx + (((st[0] - x0) / c) | 0)]; let out = false; seen[q[0]] = 1;
+    while (q.length && !out) { const k = q.pop(), i = k % nx, j = (k / nx) | 0; if (i < 2 || j < 2 || i > nx - 3 || j > nz - 3) { out = true; break; } for (const d of [1, -1, nx, -nx]) if (!seen[k + d]) { seen[k + d] = 1; q.push(k + d); } }
+    if (!out) fail(`${f.id}: shut in, no way out for a walker`);
+  }
   // paths
   const ends = [...R.res.docks.map((d) => [d.x, d.z, 26]), ...R.res.landmarks.map((l) => [l.x, l.z, 16]), ...blds.map((b) => [b.x, b.z, 9]), ...(plan.yards || []).map((y) => [y.x, y.z, y.r + 2]), ...(plan.joins || []).map((j) => [j[0], j[1], j[2] || 6]), ...fields.flatMap((f) => (f.gates || []).map((g) => { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; return [a[0] + (b[0] - a[0]) * g.t, a[1] + (b[1] - a[1]) * g.t, 6]; }))];
   for (const p of R.foot) {
