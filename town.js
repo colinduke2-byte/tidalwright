@@ -325,6 +325,19 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   let stepUntil = Infinity;
   const over = () => performance.now() > stepUntil;
   const mkMesh = (b, mat, name, shadow = true) => { const m = new THREE.Mesh(b.geometry(), mat); m.name = name; m.castShadow = shadow; m.receiveShadow = true; return m; };
+  /** The near town's solid mesh, as shore.js Builder.geometry makes it, in steps: the arrays, then the normals (three vertices a face, none shared) a stretch at a time. */
+  function* solidGeo(b) {
+    if (b.lf && b.lf.length) return b.geometry();   // (leaf cards bring normals of their own)
+    const geo = new THREE.BufferGeometry(), pa = Float32Array.from(b.pos); geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); yield 'mesh:pos';
+    geo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(b.col), 3)); yield 'mesh:col';
+    const na = new Float32Array(pa.length), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3();
+    for (let i = 0; i < pa.length; i += 9) {
+      if (i % 90000 === 0 && i && over()) yield 'mesh:normals';
+      P0.fromArray(pa, i); P1.fromArray(pa, i + 3); P2.fromArray(pa, i + 6); P2.sub(P1); P0.sub(P1); P2.cross(P0).normalize();
+      for (let k = 0; k < 9; k += 3) P2.toArray(na, i + k);
+    }
+    geo.setAttribute('normal', new THREE.BufferAttribute(na, 3)); return geo;
+  }
   let doorsAcc = null;   // while the town builds: the houses' doors, to become one instanced mesh that swings (see buildGen)
   let KT = null;         // the kit being built (trail lamps and signs write into it)
   const GLASS_OFF = Kit.PAL.glassOff;
@@ -707,7 +720,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'props';
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
-    const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
+    const mesh = new THREE.Mesh(yield* solidGeo(b), S.mats().solid2); mesh.name = 'town-buildings'; mesh.castShadow = false; mesh.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over);
     if (over()) yield 'proxy';

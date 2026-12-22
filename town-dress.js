@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
+import { SHARED } from './shared.js';
 
 const { PAL, ROOFC, lin, hash, vnoise, prop } = Kit;
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -25,8 +26,8 @@ const LEAF = ['#4f7a34', '#5d8a3a', '#3f6429', '#6a8f42'].map(lin);
 // clad: { faces, from (storey line, m), kind: slate | board, col }. gable: faces whose gable is boarded; hatch: a loft hatch in it.
 // butt: a water butt under the front downpipe. surround: stone round the windows that have no shutters. band: a skirting painted along the foot of the walls. creeper: [face, side, kind].
 const D = {
-  office: { lead: true, surround: true },
-  tavern: { butt: true, band: TARRED, creeper: ['r', 1, 'rose'], lead: true, ladder: -1, scraper: true, surround: true },
+  office: { quoins: true, lead: true, surround: true },
+  tavern: { butt: true, quoins: true, logs: 0.2, band: TARRED, creeper: ['r', 1, 'rose'], lead: true, ladder: -1, scraper: true, surround: true },
   chandlery: { butt: true, band: lin('#355e45'), floats: ['r'], hatch: ['f'], scraper: true, surround: true },
   loft1: { stair: true, pots: 1, oarsOn: 'l' },
   loft2: { butt: true, stage: true, pots: 1, oarsOn: 'r', floats: ['l'] },
@@ -34,23 +35,23 @@ const D = {
   cannery: { vents: true, surround: true, band: lin('#6d6a62') },
   icehouse: { quoins: true, gutter: false },
   school: { vane: true, quoins: true, surround: true, dove: 'l', scraper: true },
-  museum: { lead: true, surround: true },
+  museum: { quoins: true, lead: true, surround: true },
   aquarium: { band: lin('#46707f'), gable: ['l', 'r'], gableCol: LIME, surround: true },
   cottage0: { band: TARRED, ladder: 1, floats: ['b'], bench: 1, hatch: ['r'], gable: ['l'], gableCol: lin('#6b6f70') },
-  cottage1: { butt: true, clad: { faces: 'fbrl', kind: 'slate' }, quoins: 2.6, surround: true },
+  cottage1: { logs: 0.24, butt: true, clad: { faces: 'fbrl', kind: 'slate' }, quoins: 2.6, surround: true },
   cottage2: { quoins: true, surround: true, creeper: ['l', 1, 'ivy'], lead: true },
   cottage3: { gable: ['f', 'b'], gableCol: lin('#7a5b44'), hatch: ['f'], band: lin('#5b6a72'), surround: true },
   cottage4: { butt: true, clad: { faces: 'fbrl', kind: 'board', col: TARRED }, surround: true, bench: 1 },
   cottage5: { butt: true, creeper: ['l', -1, 'rose'], band: lin('#4a5a68'), hatch: ['r', 'l'], surround: true },
   cottage6: { butt: true, quoins: true, surround: true, ladder: 1, floats: ['l'] },
   cottage7: { band: TARRED, gable: ['l', 'r'], gableCol: lin('#8d9890'), creeper: ['b', -1, 'ivy'], surround: true },
-  cottage8: { clad: { faces: 'bl', kind: 'slate' }, quoins: true, surround: true },
-  cottage9: { butt: true, band: lin('#6a3d34'), hatch: ['l', 'r'], surround: true, ladder: 1, bench: -1 },
+  cottage8: { ladder: 1, clad: { faces: 'bl', kind: 'slate' }, quoins: true, surround: true },
+  cottage9: { butt: true, band: lin('#6a3d34'), hatch: ['l', 'r'], surround: true, bench: -1 },
   cottage10: { gable: ['f', 'b'], gableCol: ROOFC.slate, hatch: ['f'], quoins: true, surround: true },
-  cottage11: { butt: true, clad: { faces: 'fbrl', kind: 'board', col: lin('#c9c4b4') }, band: TARRED, surround: true, floats: ['r'] },
+  cottage11: { logs: -0.05, butt: true, clad: { faces: 'fbrl', kind: 'board', col: lin('#c9c4b4') }, band: TARRED, surround: true, floats: ['r'] },
 };
 /** The kit options (town-kit.js buildHouse) this file wants for a house, over the ones it has. */
-export const kitOptions = (key) => { const d = D[key]; return d && d.gutter !== false ? { rainPipe: false } : null; };
+export const kitOptions = (key) => { const d = D[key]; return d ? { rainPipe: d.gutter === false, quoins: false } : null; };
 
 // ───────────────────────── walls ─────────────────────────
 /** The parts of a wall from u0 to u1 between heights va and vb that no opening takes (pad: how far to stay off one). */
@@ -69,7 +70,7 @@ function course(P, spans, va, vb, len, out, seed, r, tone, narrow = 0) {
     while (u < b - 0.02) {
       const l = Math.min(b - u, len * (0.7 + 0.6 * hash(r, k + Math.floor(a * 5), seed))), e = b - u - l < 0.2 ? b : u + l, c = tone(hash(k * 3 + r, r, seed), u, va);
       const n0 = narrow && u === a ? narrow : 0, n1 = narrow && e === b ? narrow : 0;   // (in a gable the ends follow the rake)
-      P.quad([u, va, out], [e, va, out], [e - n1, vb, 0.018], [u + n0, vb, 0.018], c); u = e; k++;
+      P.quad([u, va, out], [e, va, out], [e - n1, vb, 0.026], [u + n0, vb, 0.026], c); u = e; k++;
     }
   }
 }
@@ -78,14 +79,14 @@ const boardTone = (col) => (h, u, v) => mix(mul(col, 0.8 + 0.4 * h), PAL.weed, 0
 /** Hang a wall face (its own frame, W wide) with slates or boards from height v0 up to v1, round its openings; a drip board at the foot. */
 function clad(P, W, v0, v1, ops, o, seed) {
   const slate = o.kind === 'slate', n = Math.max(1, Math.round((v1 - v0) / (slate ? 0.3 : 0.24))), dy = (v1 - v0) / n, tone = slate ? slateTone : boardTone(o.col);
-  for (let r = 0; r < n; r++) { const va = v0 + dy * r, vb = va + dy; course(P, free(ops, -W / 2, W / 2, va, vb, 0.02), va - 0.015, vb, slate ? 0.75 : 2.6, 0.042, seed, r, tone); }
+  for (let r = 0; r < n; r++) { const va = v0 + dy * r, vb = va + dy; course(P, free(ops, -W / 2, W / 2, va, vb), va - 0.015, vb, slate ? 0.75 : 2.6, 0.048, seed, r, tone); }
   for (const [a, b] of free(ops, -W / 2 - 0.05, W / 2 + 0.05, v0 - 0.06, v0)) P.box((a + b) / 2, v0 - 0.03, 0.035, b - a, 0.06, 0.09, slate ? LEAD : mul(PAL.trim, 0.85), { skip: '-z' });
 }
 /** Boards over a gable's triangle (base W wide at height y, rh high). */
 function gableBoards(P, W, y, rh, col, seed) {
   const n = Math.max(3, Math.round(rh / 0.24)), dy = rh * 0.93 / n, half = (v) => (W / 2) * (1 - (v - y) / rh);
-  for (let r = 0; r < n; r++) { const va = y + dy * r, vb = va + dy; course(P, [[-half(va), half(va)]], va, vb, 2.4, 0.036, seed, r, boardTone(col), half(va) - half(vb)); }
-  P.box(0, y - 0.03, 0.035, W + 0.04, 0.09, 0.08, mul(PAL.trim, 0.85), { skip: '-z' });
+  for (let r = 0; r < n; r++) { const va = y + dy * r, vb = va + dy; course(P, [[-half(va), half(va)]], va - (r ? 0.012 : 0), vb, 2.4, 0.036, seed, r, boardTone(col), half(va) - half(vb)); }
+  P.box(0, y - 0.06, 0.035, W + 0.04, 0.09, 0.08, mul(PAL.trim, 0.85), { skip: '-z' });
 }
 /** A loft hatch in a gable: boards on strap hinges in a frame, an iron ring to haul on. */
 function hatch(P, y, seed) {
@@ -121,7 +122,7 @@ function creeper(P, W, H, ops, s, rose, seed) {
   for (let i = 0; i < n; i++) {
     const a = hash(i, 1, seed), b = hash(i, 2, seed), v = 0.15 + a * rise, reach = W * (0.16 + 0.42 * Math.sin(Math.PI * Math.min(1, a * 0.9 + 0.12))), u = u0 + s * 0.25 - s * Math.pow(b, 1.4) * reach;
     const r = 0.13 + 0.12 * hash(i, 3, seed);
-    if (Math.abs(u) > W / 2 - r * 0.6 || ops.some((q) => u > q.u0 - r && u < q.u1 + r && v > q.v0 - r - 0.05 && v < q.v1 + r)) continue;
+    if (Math.abs(u) > W / 2 - r * 0.6 || v > H - 0.36 || ops.some((q) => u > q.u0 - r && u < q.u1 + r && v > q.v0 - r - 0.05 && v < q.v1 + r)) continue;
     const c = mul(LEAF[Math.floor(hash(i, 4, seed) * 4)], 0.8 + 0.35 * hash(i, 5, seed)), t = hash(i, 6, seed) * 6.3, out = 0.09 + 0.09 * hash(i, 7, seed), p = (k) => [u + Math.cos(t + k * 1.571) * r, v + Math.sin(t + k * 1.571) * r, 0.025];
     for (let k = 0; k < 4; k++) P.tri(p(k), p(k + 1), [u, v + 0.03, out], k % 2 ? c : mul(c, 0.86));
     if (rose && hash(i, 8, seed) < 0.34) { const z = out + 0.03, f = 0.055, fc = hash(i, 9, seed) < 0.75 ? lin('#e59aa8') : lin('#f4e6e2'); P.quad([u - f, v, z], [u, v - f, z], [u + f, v, z], [u, v + f, z], fc); }
@@ -157,8 +158,8 @@ function rainwater(P, f, s, rf, wallH, o) {
   for (const sd of [-1, 1]) P.box(0, y, sd * zg, 2 * rf.ex + (hip ? 0.2 : 0.04), 0.09, 0.11, c);
   if (hip) for (const sx of [-1, 1]) P.box(sx * (rf.ex + 0.05), y, 0, 0.11, 0.09, 2 * zg, c);
   P.pop();
-  const sx = s.leanTo ? -1 : 1;
-  for (const [k, sz] of [[sx, 1], [s.leanTo ? -1 : -sx, -1]]) {   // (a lean-to takes the back of the right-hand wall)
+  const left = s.leanTo || o.left, sx = left ? -1 : 1;
+  for (const [k, sz] of [[sx, 1], [left ? -1 : -sx, -1]]) {   // (a lean-to or the loft's stair takes the right-hand wall)
     const px = k * (w / 2 + 0.07), pz = sz * (d / 2 - 0.13), top = y - 0.5;
     if (z) P.beam([k * (w / 2 + 0.47), y - 0.03, pz], [px, top, pz], 0.075, c); else P.beam([px, y - 0.03, sz * zg], [px, top, pz], 0.075, c);
     const foot = sz > 0 && o.butt ? 0.95 : 0.12;
@@ -208,6 +209,26 @@ function dovecote(P, y) {
   for (const [u, yy] of [[-0.3, 0.05], [0.24, 0.34]]) { P.lathe(u, y + yy, 0.19, [[0, 0], [0.06, 0.04], [0.05, 0.09], [0, 0.13]], 5, lin('#eef0f0'), { sz: 1.5 }); P.lathe(u, y + yy + 0.1, 0.25, [[0, 0], [0.032, 0.03], [0, 0.065]], 4, lin('#e2e6e8')); }
 }
 
+/**
+ * Close the back of a dormer (town-kit.js dormer). It is as deep as it is tall, so on a low roof it runs on past the ridge, and from the lane
+ * and the hill one looked into its open end over a gap: fill the cheeks down to the back slope and wall up the end.
+ */
+function dormerBack(P, rf, lx, wall) {
+  const sl = rf.slope, zf = (rf.ze - 0.42) * 0.38, ysf = rf.y1 - zf * sl, yt = ysf + 1.45, zb = zf - (1.45 / sl + 0.1), hw = 0.625; if (zb > -0.05) return;
+  const yb = rf.y1 + zb * sl, y2 = yt + hw * 0.8 - 0.02;
+  for (const s of [-1, 1]) P.quad([lx + s * hw, rf.y1 - 0.02, 0.02], [lx + s * hw, yb, zb], [lx + s * hw, yt, zb], [lx + s * hw, yt, zb + 0.12], wall);
+  P.quad([lx + hw, yb - 0.03, zb], [lx - hw, yb - 0.03, zb], [lx - hw, yt, zb], [lx + hw, yt, zb], wall); P.tri([lx + hw, yt, zb], [lx - hw, yt, zb], [lx, y2, zb], wall);
+  P.push(lx, 0, zb, Math.PI); clad(P, 2 * hw, yb + 0.06, yt, [], { kind: 'slate' }, lx * 7); P.pop();   // hung with slates against the hill's weather
+  P.box(lx, yb + 0.02, zb - 0.06, 2 * hw + 0.1, 0.05, 0.16, LEAD, { skip: '+z' });
+}
+/** Split logs stacked against a wall under a strip of old boards (wall frame, centred on u = 0). */
+function logStack(P, seed) {
+  const W = 1.9, R = 5, h = 0.19;
+  P.box(0, h * R / 2, 0.24, W, h * R, 0.4, mul(PAL.woodD, 0.6), { skip: '-z-y' });
+  for (let r = 0; r < R; r++) for (let i = 0; i < 9; i++) { const u = (i - 4 + (r % 2) * 0.35 - 0.17) * 0.205, q = 0.085 + 0.015 * hash(i, r, seed), y = h * (r + 0.5), c = mul(PAL.woodL, 0.75 + 0.5 * hash(i, r, seed + 1)); P.quad([u - q, y - q * 0.9, 0.45], [u + q, y - q * 0.7, 0.45], [u + q * 0.8, y + q, 0.45], [u - q * 0.9, y + q * 0.85, 0.45], c); }
+  P.box(0, h * R + 0.05, 0.26, W + 0.16, 0.04, 0.52, mul(PAL.wood, 0.8), { rx: 0.12, skip: '-y' });
+}
+
 // ───────────────────────── at the doors, on the lofts ─────────────────────────
 function scraper(P, u, z) { for (const s of [-1, 1]) P.box(u + s * 0.12, 0.08, z, 0.03, 0.2, 0.04, PAL.iron, { skip: '-y' }); P.box(u, 0.12, z, 0.24, 0.025, 0.03, PAL.iron, { skip: '-x+x' }); P.box(u, 0, z, 0.36, 0.05, 0.2, PAL.stoneD, { skip: '-y' }); }
 function porchBench(P, u, z, seed) {
@@ -217,16 +238,16 @@ function porchBench(P, u, z, seed) {
 }
 /** The outside stair of a net loft: up its right-hand wall from the front to a landing with a plank door at the back. Local frame of that wall. */
 function loftStair(P, W, seed) {
-  const wd = 0.62, y1 = 2.72, u0 = W / 2 - 0.15, u1 = -W / 2 + 1.05, n = 13, c = lin('#6a5743'), post = mul(c, 0.75);   // local u falls from the front (+) to the back (-)
+  const wd = 0.62, y1 = 2.72, u0 = -W / 2 + 0.15, u1 = W / 2 - 1.05, n = 13, c = lin('#6a5743'), post = mul(c, 0.75);   // local u runs from the front (-) to the back (+)
   const du = (u1 - u0) / n, dy = y1 / n;
   for (let i = 0; i < n; i++) P.box(u0 + du * (i + 0.5), dy * (i + 1) - 0.02, 0.05 + wd / 2, Math.abs(du) + 0.05, 0.045, wd, mul(c, 0.85 + 0.3 * hash(i, seed, 71)));
-  for (const z of [0.07, wd + 0.05]) P.beam([u0 + 0.1, -0.05, z], [u1, y1 - 0.12, z], 0.05, post, 0.2);
-  P.box((u1 - W / 2) / 2 - 0.02, y1, 0.05 + wd / 2, u1 + W / 2 + 0.06, 0.06, wd + 0.04, c);                                                      // the landing
-  for (const u of [-W / 2 + 0.06, u1]) { P.box(u, y1 / 2 - 0.02, wd, 0.1, y1, 0.1, post); P.box(u, y1 + 0.48, wd + 0.02, 0.06, 0.95, 0.06, post); }
-  P.beam([-W / 2 + 0.06, 0.9, wd], [u1, 2.1, wd], 0.06, post, 0.08);
-  P.beam([u0, dy + 0.9, wd + 0.04], [u1, y1 + 0.9, wd + 0.04], 0.05, c, 0.07); P.beam([u1, y1 + 0.92, wd + 0.03], [-W / 2 + 0.03, y1 + 0.92, wd + 0.03], 0.05, c, 0.07); P.beam([-W / 2 + 0.03, y1 + 0.92, wd + 0.03], [-W / 2 + 0.03, y1 + 0.92, 0], 0.05, c, 0.07);
+  for (const z of [0.07, wd + 0.05]) P.beam([u0 - 0.1, -0.05, z], [u1, y1 - 0.12, z], 0.05, post, 0.2);
+  P.box((u1 + W / 2) / 2 + 0.02, y1, 0.05 + wd / 2, W / 2 - u1 + 0.06, 0.06, wd + 0.04, c);                                                      // the landing
+  for (const u of [W / 2 - 0.06, u1]) { P.box(u, y1 / 2 - 0.02, wd, 0.1, y1, 0.1, post); P.box(u, y1 + 0.48, wd + 0.02, 0.06, 0.95, 0.06, post); }
+  P.beam([W / 2 - 0.06, 0.9, wd], [u1, 2.1, wd], 0.06, post, 0.08);
+  P.beam([u0, dy + 0.9, wd + 0.04], [u1, y1 + 0.9, wd + 0.04], 0.05, c, 0.07); P.beam([u1, y1 + 0.92, wd + 0.03], [W / 2 - 0.03, y1 + 0.92, wd + 0.03], 0.05, c, 0.07); P.beam([W / 2 - 0.03, y1 + 0.92, wd + 0.03], [W / 2 - 0.03, y1 + 0.92, 0], 0.05, c, 0.07);
   for (let i = 0; i < 4; i++) { const k = 1 + i * 3.4, u = u0 + du * k; P.box(u, dy * k + 0.47, wd + 0.04, 0.05, 0.92, 0.05, post); }
-  const dc = (u1 - W / 2) / 2 - 0.02;                                                                                                             // the door at its head
+  const dc = (u1 + W / 2) / 2 + 0.02;                                                                                                             // the door at its head
   P.box(dc, y1 + 0.95, 0.03, 0.86, 1.86, 0.05, lin('#8a7a62'), { skip: '-z' }); for (let i = 0; i < 4; i++) P.box(dc + (i - 1.5) * 0.18, y1 + 0.92, 0.06, 0.165, 1.74, 0.03, mul(PAL.wood, 0.85 + 0.3 * hash(i, seed, 72)), { skip: '-z' });
   for (const k of [0.4, 1.5]) P.box(dc, y1 + k, 0.08, 0.66, 0.05, 0.015, PAL.iron, { skip: '-z' });
 }
@@ -259,7 +280,7 @@ export function dressHouse(K, f, sp, box, obstacles) {
   for (const k of 'fbrl') on(k, (W, ops) => {
     if (o.band) for (const [a, b] of free(ops, -W / 2 - 0.02, W / 2 + 0.02, 0.47, 0.8, k === 'f' ? 0.13 : 0)) P.box((a + b) / 2, 0.63, 0.012, b - a, 0.34, 0.024, (x, y, zz) => mul(o.band, 0.85 + 0.35 * vnoise(x * 1.7, zz * 1.7, seed)), { skip: '-z-y' });
     const cl = o.clad && o.clad.faces.includes(k) ? o.clad : null;
-    if (cl) clad(P, W, two ? 2.72 : 1.0, wallH, ops, cl, seed + k.charCodeAt(0));
+    if (cl) clad(P, W, two ? 2.72 : 1.0, wallH - 0.05, ops, cl, seed + k.charCodeAt(0));
     if (o.surround) for (const q of ops) if (!q.door && !q.shut) surround(P, q, seed, k === 'f');
     if (cl && gables.includes(k)) gableBoards(P, W, wallH, rf.rh, cl.col ?? ROOFC.slate, seed);
     else if (o.gable?.includes(k) && gables.includes(k)) gableBoards(P, W, wallH, rf.rh, o.gableCol, seed);
@@ -267,12 +288,18 @@ export function dressHouse(K, f, sp, box, obstacles) {
     if (o.dove === k) dovecote(P, wallH + 0.3);
     if (o.creeper && o.creeper[0] === k) creeper(P, W, wallH, ops, o.creeper[1], o.creeper[2] === 'rose', seed);
     if (o.oarsOn === k) wallOars(P, W, two ? 2.3 : 2.28, seed);
-    if (o.floats?.includes(k)) floats(P, -W * 0.36, W * 0.36, two ? 2.95 : 2.5, seed + 3);
+    if (o.floats?.includes(k)) floats(P, k === 'b' ? 0 : -W * 0.36, k === 'b' ? W * 0.43 : W * 0.36, two ? 2.95 : 2.5, seed + 3);
     if (o.stair && k === 'r') loftStair(P, W, seed);
     if (o.stage && k === 'f') loftStage(P, seed);
   });
+  if (o.clad) for (const [k, sx, sz] of [['fr', 1, 1], ['fl', -1, 1], ['br', 1, -1], ['bl', -1, -1]]) {   // a corner board where a hung wall ends (corner stones do it on the others)
+    if (o.quoins === true || !(o.clad.faces.includes(k[0]) || o.clad.faces.includes(k[1]))) continue;
+    P.box(sx * (w / 2 + 0.005), (2.7 + wallH) / 2 - 0.03, sz * (d / 2 + 0.005), 0.13, wallH - 2.76, 0.13, o.clad.kind === 'slate' ? mul(LEAD, 0.75) : mul(o.clad.col, 1.12), { skip: '-y+y' });
+  }
+  if (s.dormers && !z) for (const lx of s.dormers) dormerBack(P, rf, lx, Kit.wallPaint(s.wall, f.y, seed, {}));
+  if (o.logs) { P.push(o.logs * w, 0, -d / 2, Math.PI); logStack(P, seed); P.pop(); }
   if (o.quoins) quoins(P, w, d, o.quoins === true ? wallH : o.quoins, seed);
-  if (o.gutter !== false) rainwater(P, f, s, rf, wallH, { butt: !!o.butt });
+  if (o.gutter !== false) rainwater(P, f, s, rf, wallH, { butt: !!o.butt, left: !!o.stair });
   P.push(0, 0, 0, z ? Math.PI / 2 : 0);
   if (o.lead) leadRidge(P, s, rf);
   if (o.ladder) roofLadder(P, rf, o.ladder * (rf.Lr - 1.75));
@@ -365,7 +392,7 @@ export function dressQuay(K, Q, obstacles, walk) {
   dryingRail(P, [20.45, 21.4, 22.35].map((a) => [X(-1.82), 0, a]), 2.2, 'net', 4);
   for (const a of [20.45, 21.0, 21.4, 21.8, 22.35]) { const [x, z] = wx(a, -1.82); obstacles.push({ x, z, r: 0.2 }); }
   // turns of rope on most of the bollards, the tail led off along the coping
-  for (let a = 3, i = 0; a < Q.len - 0.5; a += 5) for (const l of [-1.68, 1.68]) if (hash(i++, 88) < 0.72) P.push(X(l), 0, a), ropeTurns(P, i), P.beam([0.14, 0.17, 0.1], [0.05 * l, 0.045, 0.75], 0.04, PAL.rope), P.beam([0.05 * l, 0.045, 0.75], [-0.06 * l, 0.045, 1.35], 0.04, PAL.rope), P.pop();
+  for (let a = 3, i = 0; a < Q.len - 0.5; a += 5) for (const l of [-1.68, 1.68]) if (hash(i++, 88) < 0.72) P.push(X(l), 0, a), ropeTurns(P, i), P.beam([0.14, 0.17, 0.1], [0.05 * l, 0.03, 0.75], 0.04, PAL.rope), P.beam([0.05 * l, 0.03, 0.75], [-0.06 * l, 0.03, 1.35], 0.04, PAL.rope), P.pop();
   // rope fenders between the fender timbers (no prouder than those, docking.js quaySpec) and tufts of weed along the tide line
   for (const l of [-1, 1]) {
     const gate = l > 0 ? Q.len - 5.5 : Q.len - 9.5;   // the ladder on that side
@@ -405,7 +432,7 @@ export function dressFront(K, L, obstacles) {
     const x = a.x + ux * s + nx * off, z = a.z + uz * s + nz * off, yaw = Math.atan2(ux, uz), at = (l, o = 0) => [x + ux * l + nx * o, z + uz * l + nz * o];
     if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + room) || L.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < room + 0.3)) continue;
     const y = H(x, z), g = (l, o) => { const [gx, gz] = at(l, o); return H(gx, gz) - y; }, ox = Math.cos(yaw) * nx - Math.sin(yaw) * nz > 0 ? 1 : -1;   // local x toward the water
-    const block = (l, r, o = 0) => { const [bx, bz] = at(l, o); obstacles.push({ x: bx, z: bz, r }); };
+    const block = (l, r, o = 0) => { const [bx, bz] = at(l, o); obstacles.push({ x: bx, z: bz, r, front: true }); };   // (marked for the test)
     const seat = (l, o, turn, fn, r) => { const [gx, gz] = at(l, o); Kit.onGround(K, gx, gz, yaw + turn, 0.35, 0.7); fn(P); if (r) block(l, r, o); };
     if (what === 'net' || what === 'sail') {
       const ls = [-1.7, 0, 1.7]; P.at(x, y, z, yaw); dryingRail(P, ls.map((l) => [0, g(l, 0), l]), 2.25, what, n);
@@ -415,6 +442,7 @@ export function dressFront(K, L, obstacles) {
       P.at(x, y, z, yaw);
       for (const l of [-0.85, 0.85]) { const b0 = g(l, 0); P.box(0, 0.66, l, 1.5, 0.09, 0.12, PAL.woodL); for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.beam([sx * 0.6, 0.64, l], [sx * 0.68, b0 - 0.05, l + sz * 0.24], 0.06, PAL.woodD); }
       P.push(0, 1.29, 0, 0, 0.02, Math.PI); Kit.drawBoat(P, 'punt', lin('#39606e'), 41, { bare: true }); P.pop();
+      P.beam([0, 1.5, -1.6], [0, 1.47, 1.25], 0.07, PAL.woodD, 0.09); for (const q of [-1, 1]) { P.beam([q * 0.36, 1.45, -1.55], [q * 0.3, 1.43, 1.0], 0.04, PAL.woodD, 0.04); P.beam([q * 0.62, 1.13, -1.5], [q * 0.6, 1.1, 0.9], 0.03, lin('#c9d3cf'), 0.07); }
       P.lathe(0.95 * ox, g(0.2, 0.95) - 0.02, 0.2, [[0.13, 0], [0.16, 0.24], [0.14, 0.24], [0, 0.19]], 7, PAL.tar); P.beam([0.95 * ox, 0.12, 0.2], [0.86 * ox, 0.5, 0.26], 0.03, PAL.woodL);
       for (const l of [-1.2, -0.4, 0.4, 1.2]) block(l, 0.75);
     } else if (what === 'spars') {   // masts and spars seasoning on bearers for the shipwright
@@ -436,10 +464,10 @@ export function dressFront(K, L, obstacles) {
     else if (what === 'boxes') { seat(-0.4, 0, 0.1, (p) => stack(p, 5, n + 30), 0.42); seat(0.35, 0.1, -0.15, (p) => stack(p, 3, n + 33), 0.42); }
     else if (what === 'barrels') { seat(-0.42, 0, 0, (p) => prop.barrel(p, n), 0.4); seat(0.42, 0.08, 0, (p) => prop.barrel(p, n + 2, 0.8), 0.4); }
   }
-  const M = L.B.market;   // boxes stacked against the market's back corner, ready for the carts
-  if (M) for (const [lx, lz, nB] of [[-M.w / 2 - 0.75, -0.6, 4], [-M.w / 2 - 0.75, -1.25, 5]]) {
+  const M = L.B.market;   // boxes stacked against the market's side by the office, ready for the carts
+  if (M) for (const [lx, lz, nB] of [[M.w / 2 + 0.78, -0.35, 4], [M.w / 2 + 0.78, -1.05, 5]]) {
     const cs = Math.cos(M.ry), sn = Math.sin(M.ry), x = M.x + lx * cs + lz * sn, z = M.z - lx * sn + lz * cs;
-    Kit.onGround(K, x, z, M.ry + Math.PI / 2, 0.35, 0.5); stack(P, nB, nB + 40); obstacles.push({ x, z, r: 0.4 });
+    Kit.onGround(K, x, z, M.ry + Math.PI / 2, 0.35, 0.5); stack(P, nB, nB + 40); obstacles.push({ x, z, r: 0.4, front: true });
   }
 }
 function potStackAlong(P, n, seed) {
@@ -491,7 +519,7 @@ const SMOKE_VERT = /* glsl */`
     float hk = clamp(smoothstep(uTwHzNear, uTwHzFar, hd * twHazeScale(cameraPosition.y, max(wp.y, 0.0))) * uHazeP.z, 0.0, 1.0);
     float a = 0.36 * up * smoothstep(0.0, 0.07, age) * pow(1.0 - age, 1.25) * (rw / r) * smoothstep(1.5, 6.0, d) * (1.0 - smoothstep(${(SMOKE_FAR * 0.6).toFixed(1)}, ${SMOKE_FAR.toFixed(1)}, hd));
     // lit by the sky it hangs in: near white by day, the horizon's own colour toward dusk, a dim grey at night
-    vec3 c = mix(vec3(0.80, 0.81, 0.83), uHzCol, 0.38) * mix(1.0, 0.13, uNight) * (0.9 + 0.16 * aS.y);
+    vec3 c = mix(vec3(0.80, 0.81, 0.83), uHzCol, 0.38) * mix(1.0, 0.08, uNight) * (0.9 + 0.16 * aS.y);
     vC = vec4(mix(c, twHorizon(-cr), hk), a);
     gl_Position = projectionMatrix * mv; gl_PointSize = 2.0 * r;
     if (a < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // a cold hearth: off screen, nothing drawn
@@ -510,7 +538,7 @@ export function smokeMaterial() {
   _smokeMat = new THREE.ShaderMaterial({
     uniforms: {
       uT: { value: 0 }, uScale: { value: 400 }, uNight: { value: 0 }, uUp: { value: new Array(MAXH).fill(0) }, uWind: { value: new THREE.Vector3(0, 1, 3) },
-      uHzCol: HAZE.hz, uZenCol: HAZE.zen, uGlowCol: HAZE.glow, uGlowK: HAZE.glowK, uBandK: HAZE.bandK, uSkySun: { value: new THREE.Vector3(0, 1, 0) }, uHazeP: HAZE.p, uTwHzNear: HAZE.near, uTwHzFar: HAZE.far,
+      uHzCol: HAZE.hz, uZenCol: HAZE.zen, uGlowCol: HAZE.glow, uGlowK: HAZE.glowK, uBandK: HAZE.bandK, uSkySun: SHARED.sunDir, uIsleAir: HAZE.isle, uIsleTint: HAZE.isleTint, uHazeP: HAZE.p, uTwHzNear: HAZE.near, uTwHzFar: HAZE.far,
     },
     vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
   });
