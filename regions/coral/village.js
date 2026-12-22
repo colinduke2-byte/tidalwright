@@ -34,7 +34,7 @@ import { mulberry } from '../../islands/common.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
-import { planGrounds, planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
+import { planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
@@ -58,6 +58,7 @@ const HOUSE_LOOK = {
   plank: { ver: 1.5, wallH: 2.15, roof: 'gable', rh: 2.0, over: 0.7, walls: 'plank' },
   tall: { ver: 1.9, wallH: 1.75, roof: 'hip', rh: 3.1, over: 1.1, walls: 'woven', eavePosts: true },
 };
+const KERB = { w: 0.5, d: 0.24 };   // m: the step round the meeting house's floor: how wide, how far under it (it shows where the ground falls away)
 const STAIR = { run: 0.3, rise: 0.3, w: 1.1, walkW: 1.6 };   // m: a tread's depth, the highest riser, the stair's width (and the width walked)
 // The stall in its own frame (u across, v toward the lagoon from STALL's middle): its posts' v, the counter's v span, half its width.
 const STALL_K = { posts: [-2.0, -0.05], counter: [-0.6, -0.12], hw: 1.55 };
@@ -112,7 +113,7 @@ const LAYOUT = {
   ],
   green: { s: 0, d: 13 }, meeting: { s: 0, d: 33, w: 15, dp: 9.5 },
   shed: { s: -62, d: 6, w: 11, dp: 5.5 }, oven: { s: -22, d: 21 }, racks: { s: 46, d: 30 }, nets: { s: 28, d: 26 },
-  stall: { s: 20, d: 11, r: 3.5 }, fire: { s: 6, d: 19 }, jetty: { s: 8 }, taro: { s: -30, d: 52 }, palms: { s: 36, d: 56 }, lookout: { s: -6, c: 46 }, beach: { s: -10 },
+  stall: { s: 20, d: 11, r: 3.5 }, fire: { s: 6, d: 19 }, jetty: { s: 8 }, taro: { s: -30, d: 52 }, palms: { s: 36, d: 56 }, lookout: { s: -6, c: 46, ps: -11.4, way: [[-11.6, 20], [-12.5, 25.5], [-12.5, 29], [-10.4, 33.5], [-10.2, 42]] }, beach: { s: -10 },
 };
 
 /**
@@ -139,7 +140,7 @@ export function* prepareVillage(I, H, pace) {
   for (let s = -140; s <= 140; s += 2) { shoreC(s); if (pace && pace.due()) { yield 'village plan'; pace.resume(); } }
   const plan = villagePlan(I, H);
   if (pace) { yield 'village plan'; pace.resume(); }
-  if (!plan.hasGrounds()) { const it = planSteps(plan, H); for (;;) { const s = it.next(); if (s.done) { plan.grounds = s.value; break; } if (pace && pace.due()) { yield 'village grounds'; pace.resume(); } } }
+  while (!plan.stepGrounds()) if (pace && pace.due()) { yield 'village grounds'; pace.resume(); }
   return plan;
 }
 const PLANS = new WeakMap();   // island record -> { H, plan }: the build, its clear test and the far model share one plan
@@ -221,6 +222,9 @@ function makePlan(I, H) {
     for (const v of [-0.33, 0.33]) for (const u of [-1, 1]) posts.push([u * (M.w / 2 - 0.3), v * (M.dp / 2 - 0.3)]);
     plan.meeting.posts = posts.map(([u, v]) => ({ x: c.x + rx * u + fx * v, z: c.z + rz * u + fz * v }));
     for (const p of plan.meeting.posts) plan.obstacles.push({ x: p.x, z: p.z, r: 0.25 });
+    // the woven panels at the back are walls; the floor, a coral gravel step above the ground, is walked on (it had no surface: you stood in it)
+    for (const u of [-0.81, -0.41, 0.41, 0.81]) { const a = u * (M.w / 2 - 0.3), v = -(M.dp / 2 - 0.3); plan.boxes.push({ x: c.x + rx * a + fx * v, z: c.z + rz * a + fz * v, hw: M.w * 0.09, hd: 0.08, rot: ry }); }
+    { const U = M.w / 2 + 0.6, V = M.dp / 2 + 0.6, y = plan.meeting.floor; plan.meeting.walk = cellsOf(c.x, c.z, ry, [{ u0: -U, u1: U, v0: -V, v1: V, y }, ...[-0.3, 0, 0.3].map((u) => ({ u0: u * M.w - 1.2, u1: u * M.w + 1.2, v0: V, v1: V + 0.25, y })), { u0: -U - KERB.w, u1: U + KERB.w, v0: -V - KERB.w, v1: V + KERB.w, y: y - KERB.d }]); plan.walk.push(...plan.meeting.walk); }
     place('meeting', c, ry + Math.PI, { spread: 3.6, ps: 0, spur: [g, c] });
   }
   // the canoe shed on the beach: open toward the lagoon, a back wall, two canoes on chocks
@@ -230,9 +234,13 @@ function makePlan(I, H) {
     plan.shed = { x: c.x, z: c.z, ry, w: D.w, dp: D.dp, door, slip: { x: slip.x, z: slip.z, ry }, floor: groundMax(c.x, c.z, 5) };
     plan.boxes.push({ x: c.x - fx * (D.dp / 2), z: c.z - fz * (D.dp / 2), hw: D.w / 2, hd: 0.2, rot: ry });   // the back wall
     for (const u of [-1, 1]) for (const v of [-1, 1]) plan.obstacles.push({ x: c.x + Math.cos(ry) * u * (D.w / 2 - 0.2) + fx * v * (D.dp / 2 - 0.2), z: c.z - Math.sin(ry) * u * (D.w / 2 - 0.2) + fz * v * (D.dp / 2 - 0.2), r: 0.22 });
-    const side = [pt(D.s + 6.7, 10), pt(D.s + 6.7, 2.6)];   // round the end of the shed (22 Dec: the way in went through its back wall)
-    place('shed', door, ry + Math.PI, { spread: 2.4, ps: D.s + 6.7, spur: [...side, door] });
-    place('slip', slip, ry, { spread: 2.2, ps: D.s + 6.7, spur: [...side, slip] });
+    // the canoes: two in the shed on chocks, one drawn up by the slip (canoeShed and dressVillage draw these), solid along the hull and the float
+    { const S0 = loc(c.x, c.z, ry), S1 = loc(slip.x, slip.z, ry), len = Math.min(D.dp + 1.2, 6.5);
+      plan.shed.canoes = [...[-2.2, 2.4].map((u) => { const [x, z] = S0(u, 0.1); return { x, z, ry, len, u }; }), (() => { const [x, z] = S1(3.5, 0.5); return { x, z, ry: ry + 0.15, len: 6.2 }; })()];
+      for (const q of plan.shed.canoes) { const [x, z] = loc(q.x, q.z, q.ry)(-1.75, 0.08); plan.boxes.push({ x: q.x, z: q.z, hw: 0.36, hd: q.len / 2 - 0.1, rot: q.ry }, { x, z, hw: 0.14, hd: 1.7, rot: q.ry }); } }
+    const [wx, wz] = loc(c.x, c.z, ry)(-0.3, D.dp / 2 + 0.95), work = { x: wx, z: wz }, side = [pt(D.s + 6.7, 10), pt(D.s + 6.7, 1.9), pt(D.s + 1.2, 1.7)];   // round the end of the shed (22 Dec: the way in went through its back wall)
+    place('shed', work, ry + Math.PI, { spread: 1.2, ps: D.s + 6.7, spur: [...side, work] });   // people work before the bows, between the two hulls
+    place('slip', slip, ry, { spread: 1.2, ps: D.s + 6.7, spur: [...side, slip] });
   }
   // the earth oven and its shelter, the fish racks, the net-mending shade, the taro patch, the palm grove, the lookout
   { const c = pt(LAYOUT.oven.s, LAYOUT.oven.d); plan.oven = { x: c.x, z: c.z, ry: faceL }; plan.obstacles.push({ x: c.x, z: c.z, r: 1.3 });
@@ -244,7 +252,11 @@ function makePlan(I, H) {
   { const c = pt(LAYOUT.nets.s, LAYOUT.nets.d); plan.nets = { x: c.x, z: c.z }; place('nets', c, faceL, { spread: 2.2, ps: LAYOUT.nets.s, spur: [c] }); }
   { const c = pt(LAYOUT.taro.s, LAYOUT.taro.d); plan.taro = { x: c.x, z: c.z, r: 7 }; place('taro', c, faceL, { spread: 3, ps: LAYOUT.taro.s, spur: [pt(LAYOUT.taro.s, 32), c] }); }
   { const c = pt(LAYOUT.palms.s, LAYOUT.palms.d); plan.palms = { x: c.x, z: c.z, r: 14 }; place('palms', c, faceL, { spread: 4, ps: LAYOUT.palms.s, spur: [pt(LAYOUT.palms.s, 32), c] }); }
-  { const L2 = LAYOUT.lookout, c = F.at(L2.s, L2.c); place('lookout', c, faceSea, { spread: 3, ps: L2.s, spur: [pt(L2.s, 40), pt(L2.s, 70), c] }); }
+  { const L2 = LAYOUT.lookout, c = F.at(L2.s, L2.c); // (22 Dec: round the end of the meeting house, not under it, then the trodden track over the ridge: ringatoll.js trail() paints the very same line, plan.lane)
+    const way = L2.way.map(([s, d]) => pt(s, d)), last = F.loc(way[way.length - 1].x, way[way.length - 1].z), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    plan.lane = { from: last.c, s: (q) => last.s + (L2.s - last.s) * sm(last.c, last.c + 18, q) + 5 * Math.sin(q * 0.07 + L2.s) * sm(last.c, last.c + 15, q) * sm(44, 32, q) };
+    for (let q = last.c + 4; q < L2.c - 2; q += 4) way.push(F.at(plan.lane.s(q), q));
+    place('lookout', c, faceSea, { spread: 3, ps: L2.ps, spur: [...way, c] }); }
   { const c = pt(LAYOUT.beach.s, 3); place('beach', c, faceL, { spread: 3.5, ps: LAYOUT.beach.s, spur: [c] }); }
   // the stall by the green, facing the lagoon (P14 S-07): a thatched market stall, its counter between the keeper (1.2 m behind the
   // middle) and the customer. Its own colliders go apart from the plan's (plan.stallBuild; the plan's boxes keep clear of STALL).
@@ -300,8 +312,9 @@ function makePlan(I, H) {
   Object.assign(plan, planting(plan, I, H));
   // plan.grounds (the green, the paths, the yards, the canoes, the nets, the path lanterns, and their colliders) and plan.lights are
   // worked out when first asked for: the ground's colour needs only the rest, and the island build does the grounds in slices first
-  let grounds = null, lights = null;
-  Object.defineProperty(plan, 'grounds', { enumerable: true, get: () => grounds || (grounds = planGrounds(plan, H)), set: (v) => { grounds = v; } });
+  let grounds = null, lights = null, job = null;   // job: the grounds' steps, shared by the island build and the lights (village-lights.js), whichever gets there first
+  Object.defineProperty(plan, 'grounds', { enumerable: true, get: () => { while (!plan.stepGrounds()); return grounds; } });
+  plan.stepGrounds = () => { if (grounds) return true; const s = (job || (job = planSteps(plan, H))).next(); if (s.done) { grounds = s.value; job = null; } return !!grounds; };
   Object.defineProperty(plan, 'lights', { enumerable: true, get: () => lights || (lights = lightsOf(plan)) });
   plan.hasGrounds = () => !!grounds;
   for (const p of Object.values(plan.places)) p.route = routeBetween(plan, 'green', p.id);   // from the green (the tests walk these)
@@ -632,6 +645,7 @@ function walkway(b, r, A, H) {
 function meetingHouse(b, M, H) {
   const P = loc(M.x, M.z, M.ry), y = M.floor;
   box(b, M.x, y - 0.35, M.z, M.w + 1.2, 0.7, M.dp + 1.2, COL.gravel, M.ry, 0, 0, { jitter: 0.05 });   // the raised coral gravel floor
+  box(b, M.x, y - KERB.d - 0.25, M.z, M.w + 1.2 + 2 * KERB.w, 0.5, M.dp + 1.2 + 2 * KERB.w, COL.coralStone, M.ry, 0, 0, { jitter: 0.05 });
   for (const [u, v] of [[-0.3, -0.2], [0.35, 0.15], [0, -0.5]]) { const [x, z] = P(u * M.w * 0.6, v * M.dp * 0.6); box(b, x, y + 0.01, z, 2.6, 0.03, 1.8, COL.mat, M.ry + u, 0, 0, { jitter: 0.1 }); }
   for (const p of M.posts) post(b, p.x, y - 0.3, p.z, y + 2.7, 0.15, COL.postL);
   for (const v of [-1, 1]) { const [x, z] = P(0, v * (M.dp / 2 - 0.3)); box(b, x, y + 2.75, z, M.w, 0.2, 0.2, COL.post, M.ry); }   // the plates on the posts
@@ -719,7 +733,7 @@ export function* dressVillage(K, I) {
   for (const l of plan.jettyLamps) lampPost(b, l.x, l.y, l.z, l.ry);
   yield* tick();
   // a canoe drawn up on the beach by the shed, another at the slip
-  { const s = plan.shed.slip, P = loc(s.x, s.z, s.ry); const [x, z] = P(3.5, 0.5), ry = s.ry + 0.15, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: -1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
+  { const s2 = plan.shed.canoes[2]; const { x, z, ry } = s2, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: -1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
   const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head, crates: false });   // (no crate: it stood in the middle of the 2.2 m neck)
   { const A = AX[plan.jetty.dir], a = plan.jetty.len - 1.7; dk.dock.x = dk.end.x = plan.jetty.x0 + A[0] * a; dk.dock.z = dk.end.z = plan.jetty.z0 + A[1] * a; }   // the dock's point stays at the head's far end (its berth is the whole head)
   K.walk.push(...dk.walk, ...plan.walk); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
@@ -732,9 +746,9 @@ export function* dressVillage(K, I) {
   // the grounds: the green, the paths, the yards, canoes, nets and path lanterns (village-green.js); the motu's grass comes off the paths
   yield* dressGrounds(b, plan, tick);
   K.obstacles.push(...plan.grounds.obstacles); K.boxes.push(...plan.grounds.boxes);
-  { const l = sc.items.get('seaweed'); if (l) { const keep = []; let n = 0;   // the village rakes its beach: three in four heaps of stranded weed are gone
+  { const l = sc.items.get('weedRing'); if (l) { const keep = []; let n = 0;   // the village rakes its beach: three in four heaps of stranded weed are gone
       for (let i = 0; i < l.length; i += 13) { const q = plan.frame.loc(l[i], l[i + 2]), d = Math.abs(q.s) < 95 ? q.c - plan.shoreC(q.s) : 99; if (d < 12 && d > -8 && n++ % 4) continue; for (let k = 0; k < 13; k++) keep.push(l[i + k]); }
-      sc.items.set('seaweed', keep); } }
+      sc.items.set('weedRing', keep); } }
   { const on = ribbonClear(plan), R = plan.motu.w + 70;
     for (const key of ['grass', 'dunegrass', 'flowers', 'fern', 'shrubA', 'shrubB']) { const l = sc.items.get(key); if (!l) continue; const keep = [];
       for (let i = 0; i < l.length; i += 13) if (Math.hypot(l[i] - plan.centre.x, l[i + 2] - plan.centre.z) > R + 60 || !on(l[i], l[i + 2])) for (let k = 0; k < 13; k++) keep.push(l[i + k]);

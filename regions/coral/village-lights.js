@@ -44,7 +44,10 @@ export function houseLit(i, h) {
 export const fireLit = (h) => h >= LIGHTS.fireHours[0] && h < LIGHTS.fireHours[1];
 
 /** The glow geometry and the owner of each vertex (-1: dusk to dawn; -2: the fire; i >= 0: house i). Pure. */
-export function lightGeometry(plan) {
+export function lightGeometry(plan) { const it = lightSteps(plan); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+/** The same in slices: a generator that yields after each light (and at each step of the grounds, whose lanterns it needs). */
+export function* lightSteps(plan) {
+  while (!plan.stepGrounds()) yield;
   const pos = [], lit = [], own = [], H = plan.H, warm = new THREE.Color(LIGHTS.warm), fire = new THREE.Color(LIGHTS.fire);
   const houseIx = new Map(plan.houses.map((h, i) => [h.id, i]));
   const tri = (a, b, c, ca, cb, cc, o) => { pos.push(...a, ...b, ...c); lit.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); own.push(o, o, o); };
@@ -62,8 +65,9 @@ export function lightGeometry(plan) {
   };
   // what a point stands on: a deck or veranda (a walk rectangle: its height), the meeting house's raised floor, or the ground
   const rects = [...plan.walk, ...(plan.jettyWalk || [])], Mh = plan.meeting, mc = Math.cos(Mh.ry), ms = Math.sin(Mh.ry), top = plan.grounds ? plan.grounds.ground : H;
+  let by = rects;   // those a light can reach (spill sets it: there are some hundreds)
   const surf = (x, z) => {
-    for (const r of rects) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return { y: r.y, deck: true };
+    for (const r of by) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return { y: r.y, deck: true };
     const dx = x - Mh.x, dz = z - Mh.z, u = dx * mc - dz * ms, v = dx * ms + dz * mc;
     if (Math.abs(u) < Mh.w / 2 + 0.6 && Math.abs(v) < Mh.dp / 2 + 0.6) return { y: Mh.floor, deck: true };
     return { y: top(x, z) + 0.02, deck: false };   // the ground as it is drawn, over the path laid on it (22 Dec)
@@ -71,6 +75,7 @@ export function lightGeometry(plan) {
   // a pool on the floor, deck or ground under a light, in fine rings: where the surface changes (a deck's edge, a step) it goes dark
   // there and stays at the light's floor, so no sheet of light hangs off an edge
   const spill = (x, fy, z, r, c, o, R = 6, n = 16) => {
+    by = rects.filter((q) => x + r >= q.x0 && x - r <= q.x1 && z + r >= q.z0 && z - r <= q.z1);
     const s0 = surf(x, z), cs = [];
     for (let ri = 0; ri <= R; ri++) { const t = ri / R; cs.push(col(c, ri === R ? 0 : Math.pow(1 - t, 1.6))); }
     const P = (ri, k) => {
@@ -96,6 +101,7 @@ export function lightGeometry(plan) {
     else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK), o, 4, 12); }   // a path lantern: the same light, its pool in fewer pieces
     else if (L.kind === 'fire') spill(L.x, L.fy, L.z, LIGHTS.fireSpill, col(fire, LIGHTS.fireK), o);
     else spill(L.x, L.fy, L.z, 1.6, col(fire, 0.35), o);
+    yield;
   }
   plan.houses.forEach((h, i) => { for (const g of [...(h.glow || []), ...(h.glowSea || [])]) pane(g, warm, i); });
   for (const g of plan.meeting.glow || []) pane(g, warm, -2, LIGHTS.hall);   // the meeting house's back panels, warm with the evening's light while the fire burns: the hall shows from the lagoon
@@ -151,17 +157,34 @@ export function lightsWarm() {
   return [new THREE.Mesh(g, M.glow), new THREE.Mesh(g, M.flame), far];
 }
 
+/**
+ * The lights system. The geometry (and the grounds its lanterns stand in) is prepared in slices of SLICE ms from update(), so arriving in the
+ * region pays for none of it: stats.ready turns true a second or so later, still far out at sea.
+ */
+const SLICE = 1.5;
 export function installLights(ctx = {}) {
+  const plan = brightwater(), stats = { ready: false, glowK: 0, fire: false, lit: [], slots: 0, farVisible: false, tris: 0 };
+  if (!ctx.scene || !plan) { stats.ready = true; return { update() {}, hide() {}, dispose() {}, stats, group: null }; }
+  let job = lightSteps(plan), real = null, hidden = false, gone = false;
+  return {
+    stats, get group() { return real ? real.group : null; },
+    update(dt = 0) {
+      if (gone) return; if (real) return real.update(dt);
+      const t0 = performance.now();
+      do { const s = job.next(); if (s.done) { job = null; real = makeLights(ctx, plan, s.value, stats); stats.ready = true; if (hidden) real.hide(true); return; } } while (performance.now() - t0 < SLICE);
+    },
+    hide(on = true) { hidden = !!on; if (real) real.hide(on); },
+    dispose() { gone = true; job = null; if (real) real.dispose(); },
+  };
+}
+function makeLights(ctx, plan, G, stats) {
   const { scene = null, state = null, camera = null } = ctx;
-  const plan = brightwater();
-  const stats = { glowK: 0, fire: false, lit: [], slots: 0, farVisible: false, tris: 0 };
-  if (!scene || !plan || !plan.lights) return { update() {}, hide() {}, dispose() {}, stats };
   const hour = () => (state && typeof state.hour === 'function' ? state.hour() : 12);
-  const M = lightMaterials(), G = lightGeometry(plan);
+  const M = lightMaterials();
   const group = new THREE.Group(); group.name = 'village-lights-brightwater';   // (not 'brightwater-...': the village test counts those as its people)
   // the glow mesh: its colour is the lit colour times its owner's amount, rewritten only when an amount changes
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
-  const colA = new THREE.Float32BufferAttribute(new Float32Array(G.lit.length), 3); colA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('color', colA);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(G.pos, 3));
+  const colA = new THREE.BufferAttribute(new Float32Array(G.lit.length), 3); colA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('color', colA);
   geo.computeBoundingSphere();
   const glow = new THREE.Mesh(geo, M.glow); glow.name = 'brightwater-glow'; glow.renderOrder = 2; glow.frustumCulled = true; glow.castShadow = glow.receiveShadow = false;
   stats.tris = G.pos.length / 9;

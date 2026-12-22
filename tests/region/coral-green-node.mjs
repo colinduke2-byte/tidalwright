@@ -48,6 +48,23 @@ for (const p of Object.values(plan.places)) {
 { const bad = new Set(); PEOPLE.forEach((Q, i) => { for (let m = 0; m < 24 * 60; m += 5) { const w = V.whereAt(Q, m / 60, plan, i); if (w.inside || w.moving) continue; const own = [...G.obstacles, ...G.boxes].some((o) => (o.hw ? inBox(o, w.x, w.z, 0.2) : Math.hypot(o.x - w.x, o.z - w.z) < o.r + 0.2)); if (own) bad.add(`${Q.id} at ${w.place} ${sd(w.x, w.z)}`); } });
   ok('no villager stands in anything of the grounds, at any hour', !bad.size, [...bad].join(' | ')); }
 
+{ const bad = new Set(), M = plan.meeting, P2 = (q) => { const dx = q.x - M.x, dz = q.z - M.z, c = Math.cos(M.ry), s = Math.sin(M.ry); return [dx * c - dz * s, dx * s + dz * c]; };
+  // the lookout's way goes round the meeting house, and it is the very line the ground is trodden along (ringatoll.js trail): one path
+  const T = shp.trail(), c0 = T.cross[0], g = {}; let under = 0, off = 0, n = 0;
+  for (const q of V.routePoints(plan.places.lookout.spur, 0.5)) { const [u, v] = P2(q); if (Math.abs(u) < M.w / 2 + 0.6 && Math.abs(v) < M.dp / 2 + 0.6) under++;
+    shp.geo(q.x, q.z, g); const da = Math.atan2(Math.sin(g.th - T.m.th), Math.cos(g.th - T.m.th)) * shp.plan.R0, ac = g.q - T.m.off; if (ac > c0.from + 0.5 && ac < 44) { n++; off = Math.max(off, Math.abs(da - T.crossDa(c0, ac))); } }
+  ok(`the way to the lookout keeps out from under the meeting house (${under}) and is the trodden track itself (at most ${f2(off)} m apart over ${n} points)`, !under && n > 80 && off < 0.4);
+  ok('each woven panel of the meeting house is a wall', [-0.81, -0.41, 0.41, 0.81].every((k) => { const u = k * (M.w / 2 - 0.3), v = -(M.dp / 2 - 0.3), x = M.x + Math.cos(M.ry) * u + Math.sin(M.ry) * v, z = M.z - Math.sin(M.ry) * u + Math.cos(M.ry) * v; return res.boxes.some((b) => inBox(b, x, z, 0)); }));
+  let low = 0, edge = 0; for (let u = -M.w / 2 - 0.4; u <= M.w / 2 + 0.4; u += 0.4) for (let v = -M.dp / 2 - 0.4; v <= M.dp / 2 + 0.4; v += 0.4) { const x = M.x + Math.cos(M.ry) * u + Math.sin(M.ry) * v, z = M.z - Math.sin(M.ry) * u + Math.cos(M.ry) * v; if (Math.abs(stand(x, z) - M.floor) > 0.02) low++; }
+  for (let i = 0; i < 80; i++) { const t = i / 80 * Math.PI * 2, c = Math.cos(M.ry), s = Math.sin(M.ry); let y = null; for (let r = 14; r > 4; r -= 0.05) { const u = Math.sin(t) * r, v = Math.cos(t) * r, h = stand(M.x + c * u + s * v, M.z - s * u + c * v); if (y !== null) edge = Math.max(edge, h - y); y = h; } }
+  ok(`you stand on the meeting house's floor, and step up to it from any side (${low} places under it, the highest step ${f2(edge)} m)`, !low && edge <= 0.45);
+  const sl = plan.shed.slip, near = res.obstacles.filter((o) => Math.hypot(o.x - sl.x, o.z - sl.z) < 4 + o.r && !plan.obstacles.includes(o) && !G.obstacles.includes(o)); ok(`no boulder on the canoe slip (${near.length})`, !near.length);
+  ok('the two canoes in the shed and the one by the slip are solid along hull and float', plan.shed.canoes.length === 3 && plan.shed.canoes.every((q) => { const fx = Math.sin(q.ry), fz = Math.cos(q.ry); return [-2.6, 0, 2.6].every((v) => hits(q.x + fx * v, q.z + fz * v, 0.01).length) && hits(q.x - fz * 1.75, q.z + fx * 1.75, 0.01).length; }));
+  PEOPLE.forEach((Q, i) => { for (let m = 0; m < 24 * 60; m += 5) { const w = V.whereAt(Q, m / 60, plan, i); if (!w.inside && !w.moving && ['shed', 'slip', 'lookout', 'meeting'].includes(w.place) && hits(w.x, w.z, 0.2).length) bad.add(`${Q.id} at ${w.place} ${sd(w.x, w.z)}`); } });
+  ok('nobody at the shed, the slip, the lookout or the meeting house stands in a hull or a wall', !bad.size, [...bad].join(' | ')); }
+{ const a = RA.shape(RW), I2 = { ...RW }, b = RA.shape(I2); let d = 0; for (let i = 0; i < 4000; i++) { const t = i * 2.399, r = RW.r * 1.3 * Math.sqrt(((i * 37) % 4000) / 4000), x = RW.x + Math.sin(t) * r, z = RW.z + Math.cos(t) * r; void b.height(RW.x - Math.sin(t) * r, RW.z + Math.cos(t) * r); if (a.height(x, z) !== b.height(x, z)) d++; }
+  ok('one shape a record, shared; and the same ground whatever order it is asked for in', a === shp && b !== a && d === 0); }
+
 // ---- 2. the colliders ------------------------------------------------------------------------------------------------------------
 const same = (a, b) => Object.keys(a).every((k) => Math.abs(a[k] - b[k]) < 1e-9);
 ok(`every collider of the grounds is the island's (${G.obstacles.length} round, ${G.boxes.length} boxes)`, G.obstacles.every((o) => res.obstacles.some((q) => same(o, q))) && G.boxes.every((o) => res.boxes.some((q) => same(o, q))));
@@ -87,12 +104,18 @@ ok('five shore houses, five yards, each its own kind', G.yards.length === 5 && n
   ok('the meeting house\'s back panels are lit of an evening', plan.meeting.glow.length === 4);
   ok('every stilt house shows a window to the lagoon', plan.houses.filter((h) => h.kind === 'stilt').every((h) => h.glowSea && h.glowSea.length === 1 && Math.abs(Math.cos(h.glowSea[0].ry - h.ry) + 1) < 1e-9));
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(); camera.position.set(plan.centre.x + 100, 3, plan.centre.z + 900);
-  const S = LI.installLights({ scene, camera, state: { hour: () => 21 } }), far = scene.getObjectByName('brightwater-far-lights'), n = far.geometry.attributes.position.count;
+  const S = LI.installLights({ scene, camera, state: { hour: () => 21 } }); { let worst = 0, n = 0; while (!S.stats.ready && n++ < 2000) { const t = performance.now(); S.update(0); worst = Math.max(worst, performance.now() - t); } ok(`the lights are prepared in slices from update() (${n} frames, the longest ${f1(worst)} ms)`, S.stats.ready && n > 3); }
+  const far = scene.getObjectByName('brightwater-far-lights'), n = far.geometry.attributes.position.count;
   ok(`a far point for every light and lit window (${n}), the glow ${S.stats.tris} triangles`, n === plan.lights.filter((l) => l.kind !== 'ember').length + plan.houses.length + 3 && S.stats.tris < 11000); S.dispose(); }
 
 // ---- 5. cost and sameness ----------------------------------------------------------------------------------------------------------
 { let props = 0, calls = 0; res.group.traverse((o) => { if (o.isMesh) { calls++; if (o.name === 'isle-props') props = o.geometry.attributes.position.count / 3; } });
-  ok(`the village's merged props: ${props} triangles (under 26,500), one mesh`, props > 15000 && props < 26500);
+  // the village's share alone (22 Dec: the island's merged mesh now holds the atoll's own dressing too): dressVillage run into an empty island record
+  const run = (g) => { for (;;) { const s = g.next(); if (s.done) return s.value; } }, K = run(shore.beginIsland(RW, shp, { ...ctx, rng: mulberry(5) }, { extent: 8, cell: 4 })), before = K.builder.tris;
+  for (let i = 0; i < 40; i++) { const p = plan.pt(-88 + i * 4.4, 2); K.sc.add('weedRing', p.x, H(p.x, p.z), p.z, {}); } for (let i = 0; i < 9; i++) { const p = plan.pt(110 + i, 2); K.sc.add('weedRing', p.x, 0.4, p.z, {}); }
+  run(V.dressVillage(K, RW)); const share = K.builder.tris - before, left = K.sc.items.get('weedRing').length / 13;
+  ok(`the village's merged props: ${share} triangles (under 26,500) of the island's ${props}, one mesh`, share > 15000 && share < 26500);
+  ok(`the village rakes its beach: ${left - 9} of 40 heaps of weed left on it, the 9 beyond it untouched`, left === 19);
   const far = V.villageFar(RW, H), t = far.geometry.attributes.position.count / 3; ok(`the far model: ${t} triangles (192 before, at most 300 more)`, t <= 492); }
 { const strip = (g) => JSON.stringify({ ...g, ground: null }), RW2 = { ...RW }, p2 = V.villagePlan(RW2, RA.shape(RW2).height); ok('two plans of the same record are the same to the last digit', p2 !== plan && strip(p2.grounds) === strip(G)); }
 { const on = VG.ribbonClear(plan); let n = 0; const m = new THREE.Matrix4(); res.group.traverse((o) => { if (o.isInstancedMesh && /^isle-(grass|dunegrass|flowers|shrubA|shrubB)$/.test(o.name)) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); if (on(m.elements[12], m.elements[14])) n++; } }); ok(`no grass or scrub of the motu on the paths (${n})`, n === 0); }

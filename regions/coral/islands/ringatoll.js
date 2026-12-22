@@ -51,32 +51,36 @@ const villageFree = (m, da, ac) => (m.i === 0 && m.id === 'brightwater' ? Math.m
 const TRACKS = [-6, 322, -258];   // m along the village motu: where the footpath's three tracks come over to the ocean beach (the ledge is broken there)
 const RIM_N = 4096, RIMS = new WeakMap();
 /**
- * The rim by bearing, worked out once per record (every ground sample reads it): R the flat's centre line, hw its half width as planned
+ * The rim by bearing, once per record (every ground sample reads it): R the flat's centre line, hw its half width as planned
  * (plan.js), hi and ho the half widths the sea has left on the lagoon side (lobes of sand and coral, and notches) and on the ocean
  * side (spurs and grooves), ap how far a sand apron runs out into the lagoon (0..1), hoa the depth of a channel across it. All of it
  * fades out round the Gate, and round the middle of the village motu on the lagoon side, so the pass, the jetty and the berths keep their water.
+ * Each block of 64 bearings is worked out the first time a sample falls in it (T.need(i), under a millisecond), so arriving in the region pays
+ * for none of it up front; every entry is a function of the record and its own bearing alone, so the order they are asked for in changes nothing.
  */
 function rimOf(I, P) {
   let T = RIMS.get(I); if (T) return T;
   T = { R: new Float32Array(RIM_N + 2), hw: new Float32Array(RIM_N + 2), hi: new Float32Array(RIM_N + 2), ho: new Float32Array(RIM_N + 2), ap: new Float32Array(RIM_N + 2), hoa: new Float32Array(RIM_N + 2), wnd: new Float32Array(RIM_N + 2) };
   const v = P.motu[0], village = v.id === 'brightwater', R0 = P.R0;
   // the plan's own slow curves are read at every fourth bearing and drawn through (Catmull-Rom, within a centimetre)
-  const NC = RIM_N / 4, cr = new Float64Array(NC), cw = new Float64Array(NC), cd = new Float64Array(NC);
-  for (let i = 0; i < NC; i++) { const th = (i / NC) * TAU - Math.PI, s = Math.sin(th), c = Math.cos(th); cr[i] = P.ringR(c, s); cw[i] = P.flatW(c, s, th); cd[i] = Math.pow(P.windward(th), 1.5); }
+  const NC = RIM_N / 4, cr = new Float64Array(NC), cw = new Float64Array(NC), cd = new Float64Array(NC), have = new Uint8Array(NC), done = new Uint8Array((RIM_N >> 6) + 1);
+  const knot = (k) => { if (have[k]) return; have[k] = 1; const th = (k / NC) * TAU - Math.PI, s = Math.sin(th), c = Math.cos(th); cr[k] = P.ringR(c, s); cw[k] = P.flatW(c, s, th); cd[k] = Math.pow(P.windward(th), 1.5); };
   const curve = (A, i) => { const k = i >> 2, f = (i & 3) / 4, a = A[(k + NC - 1) % NC], b = A[k % NC], c = A[(k + 1) % NC], d = A[(k + 2) % NC]; return f ? b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))) : b; };
-  for (let i = 0; i <= RIM_N; i++) {
+  const one = (i, j) => {   // bearing i's values into place j
+    for (let q = -1; q < 3; q++) knot(((i >> 2) + q + NC) % NC);
     const th = (i / RIM_N) * TAU - Math.PI, s = Math.sin(th), c = Math.cos(th), X = c * R0, Z = s * R0;
     const dg = Math.abs(angDiff(th, P.thG)) * R0, gk = sm(470, 700, dg), vk = village ? sm(210, 420, Math.abs(angDiff(th, v.th)) * R0) : 1, ki = gk * vk;
     const R = curve(cr, i), hw = curve(cw, i);
     let hoa = 0, delta = 0; const rel = angDiff(th, P.thG);
     for (const H of P.hoa) { let d = Math.abs(rel - H.a); if (d > Math.PI) d = TAU - d; d *= R0; if (d < H.hw * 6) { hoa = Math.max(hoa, H.d * sm(H.hw * 1.25, H.hw * 0.6, d)); delta = Math.max(delta, Math.min(1, H.hw / 22) * sm(H.hw * 5, H.hw * 0.8, d + 14 * N(X * 0.02, Z * 0.02))); } }
-    T.R[i] = R; T.hw[i] = hw; T.hoa[i] = hoa;
-    T.hi[i] = hw + ki * (24 * N(X * 0.0061 + 3, Z * 0.0061) + 12 * N(X * 0.019, Z * 0.019 + 7) + 5 * N(X * 0.055 + 1, Z * 0.055));
-    T.ho[i] = hw + gk * (9 * N(X * 0.0085, Z * 0.0085 - 4) + 12 * sm(-0.35, 0.5, N(X * 0.007 - 6, Z * 0.007)) * N(X * 0.036 + 6, Z * 0.036));
-    T.ap[i] = Math.max(ki * sm(0.05, 0.55, N(X * 0.0036 - 8, Z * 0.0036 + 2)), gk * delta);
-    T.wnd[i] = curve(cd, i);
-  }
-  for (const k in T) T[k][RIM_N + 1] = T[k][1];   // (a bearing of exactly PI reads one past the end)
+    T.R[j] = R; T.hw[j] = hw; T.hoa[j] = hoa;
+    T.hi[j] = hw + ki * (24 * N(X * 0.0061 + 3, Z * 0.0061) + 12 * N(X * 0.019, Z * 0.019 + 7) + 5 * N(X * 0.055 + 1, Z * 0.055));
+    T.ho[j] = hw + gk * (9 * N(X * 0.0085, Z * 0.0085 - 4) + 12 * sm(-0.35, 0.5, N(X * 0.007 - 6, Z * 0.007)) * N(X * 0.036 + 6, Z * 0.036));
+    T.ap[j] = Math.max(ki * sm(0.05, 0.55, N(X * 0.0036 - 8, Z * 0.0036 + 2)), gk * delta);
+    T.wnd[j] = curve(cd, i);
+  };
+  const fill = (b) => { done[b] = 1; const lo = b << 6; if (lo === RIM_N) { one(RIM_N, RIM_N); one(1, RIM_N + 1); return; } for (let i = lo; i <= lo + 64; i++) one(i, i); };   // (a bearing of exactly PI reads one past the end)
+  T.need = (i) => { if (!done[i >> 6]) fill(i >> 6); };
   RIMS.set(I, T); return T;
 }
 
@@ -110,7 +114,10 @@ function swapKey(sc, from, to) { const l = sc.items.get(from); if (!l) return; s
 
 setShape(shape);   // village.js works out Brightwater's plan from this island's own ground (no import cycle)
 
-export function shape(I) {
+/** One shape a record: the terrain field, the island build and the village's own plan (village.js brightwater) share it, and so its tables and plan. */
+const SHAPES = new WeakMap();
+export function shape(I) { let s = SHAPES.get(I); if (!s) SHAPES.set(I, s = makeShape(I)); return s; }
+function makeShape(I) {
   const P = ringPlan(I), Rmax = I.r * 1.6, floor = I.floor ?? -450, sd = (I.seed || 1) * 0.61;
   const shelf = (h) => (h < floor + 6 ? floor + 6 * Math.exp((h - floor) / 6 - 1) : h);   // the outer faces level out on the floor
   const MR = P.mantaRock, G = P.gate;
@@ -118,13 +125,13 @@ export function shape(I) {
   /** where (x, z) lies on the ring: d, th, q (radial offset from the flat's centre line, > 0 outside), hw (flat half width as planned),
    *  e (metres outside the flat's own edge on that side, negative on it), i and f (the place in the rim table) */
   function geo(x, z, out) {
-    const u = x - I.x, v = z - I.z, d = Math.sqrt(u * u + v * v) + 1e-6, th = Math.atan2(u, v), t = (th + Math.PI) * (RIM_N / TAU), i = t | 0, f = t - i, R = T.R[i] + (T.R[i + 1] - T.R[i]) * f, q = d - R, E = q > 0 ? T.ho : T.hi;
+    const u = x - I.x, v = z - I.z, d = Math.sqrt(u * u + v * v) + 1e-6, th = Math.atan2(u, v), t = (th + Math.PI) * (RIM_N / TAU), i = t | 0, f = t - i; T.need(i); const R = T.R[i] + (T.R[i + 1] - T.R[i]) * f, q = d - R, E = q > 0 ? T.ho : T.hi;
     out.d = d; out.th = th; out.R = R; out.q = q; out.hw = T.hw[i] + (T.hw[i + 1] - T.hw[i]) * f; out.i = i; out.f = f;
     out.e = Math.abs(q) - (E[i] + (E[i + 1] - E[i]) * f); return out;
   }
   const rim = (A, g) => A[g.i] + (A[g.i + 1] - A[g.i]) * g.f;
   const lagoonFloor = (x, z) => Math.max(-28.5, Math.min(-16.5, -22.5 + 4.5 * fbm(x * 0.0025 + sd, z * 0.0025 - 3, 2) + 1.2 * N(x * 0.02 + 1, z * 0.02 + sd)));
-  const rimAtTh = (A, th) => { let t = (th + Math.PI) * (RIM_N / TAU); if (t < 0) t += RIM_N; else if (t >= RIM_N) t -= RIM_N; const i = t | 0; return A[i] + (A[i + 1] - A[i]) * (t - i); };
+  const rimAtTh = (A, th) => { let t = (th + Math.PI) * (RIM_N / TAU); if (t < 0) t += RIM_N; else if (t >= RIM_N) t -= RIM_N; const i = t | 0; T.need(i); return A[i] + (A[i + 1] - A[i]) * (t - i); };
   const _m = { ax: 0, wd: 1, k: 0 };
   /** where a place lies on a motu: ax, across it from its (hooked) middle line, > 0 toward the ocean; wd, its half width there on that side; k, 1 on the
    *  crown to about 0.12 at the waterline. The village keeps the old outline exactly (villageFree). */
@@ -222,22 +229,27 @@ export function shape(I) {
   function trail() {
     if (_trail !== undefined) return _trail;
     const m = P.motu[0]; if (m.id !== 'brightwater') return _trail = null;
-    const MS = MOTU_LOOK[0], st = 6, half = Math.ceil(m.len * 1.04 / st), n = 2 * half + 1, raw = new Float32Array(n), F = new Float32Array(n);
-    for (let j = 0; j < n; j++) {
+    // each entry of the line is worked out when it is first read (raw: from the ground; F: smoothed, and drawn to the village's own path)
+    const MS = MOTU_LOOK[0], st = 6, half = Math.ceil(m.len * 1.04 / st), n = 2 * half + 1, raw = new Float32Array(n).fill(NaN), F = new Float32Array(n).fill(NaN), g = {};
+    const rawAt = (j) => {
+      if (raw[j] === raw[j]) return raw[j];
       const da = (j - half) * st, au = Math.abs(da / m.len), bend = sm(0.55, 1.15, au), mid = -MS.hook[da < 0 ? 0 : 1] * bend * bend;
-      let ac = mid; for (let q = 0; q < 45; q++) { const p = toXZ(m, da, ac - 2); if (height(p.x, p.z) < 0.3) break; ac -= 2; }
-      raw[j] = mix(Math.min(mid, ac + 12), mid, sm(0.78, 0.92, au));
-    }
-    for (let j = 0; j < n; j++) { let v = 0, w = 0; for (let k = -4; k <= 4; k++) if (raw[j + k] !== undefined) { v += raw[j + k]; w++; } F[j] = v / w; }
-    const at = (da) => { const t = Math.max(0, Math.min(n - 1.001, da / st + half)), i = t | 0; return F[i] + (F[i + 1] - F[i]) * (t - i); };
-    const vpl = villagePlan(I, height), g = {}, ends = [-1, 1].map((sd) => {   // it leaves the village exactly where the village's own path stops
+      const wet = (q) => { const p = toXZ(m, da, mid - 2 * q); return height(p.x, p.z) < 0.3; };
+      let k = 1; while (k < 45 && !wet(k)) k += 4; if (k > 45) k = 45; let ac = k;   // the last dry place within 90 m, in 2 m steps: found by strides of 8 m, then back over the last one
+      for (let q = Math.max(1, k - 3); q <= k; q++) if (wet(q)) { ac = q - 1; break; }
+      ac = mid - 2 * ac;
+      return raw[j] = mix(Math.min(mid, ac + 12), mid, sm(0.78, 0.92, au)), raw[j];
+    };
+    const smooth = (j) => { let v = 0, w = 0; for (let k = -4; k <= 4; k++) if (j + k >= 0 && j + k < n) { v += rawAt(j + k); w++; } return v / w; };
+    const between = (f, da) => { const t = Math.max(0, Math.min(n - 1.001, da / st + half)), i = t | 0, a = f(i); return a + (f(i + 1) - a) * (t - i); };
+    const vpl = villagePlan(I, height), offs = [0, 0], ends = [-1, 1].map((sd, i) => {   // it leaves the village exactly where the village's own path stops
       const p = vpl ? vpl.pathAt(90 * sd) : null; if (!p) return 90 * sd;
-      geo(p.x, p.z, g); const e = angDiff(g.th, m.th) * P.R0, off = g.q - m.off - at(e);
-      for (let j = 0; j < n; j++) { const da = (j - half) * st; if (da * sd > 0) F[j] += off * sm(70, 0, Math.abs(da) - Math.abs(e)); }
-      return e;
+      geo(p.x, p.z, g); const e = angDiff(g.th, m.th) * P.R0; offs[i] = g.q - m.off - between(smooth, e); return e;
     });
-    const cross = TRACKS.map((da, i) => ({ da, from: i ? at(da) : -25, to: [62, 54, 58][i] }));
-    const crossDa = (c, ac) => c.da + 5 * Math.sin(ac * 0.07 + c.da) * sm(c.from, c.from + 15, ac);
+    const lineAt = (j) => { if (F[j] === F[j]) return F[j]; const da = (j - half) * st, i = da < 0 ? 0 : 1; F[j] = smooth(j) + (da ? offs[i] * sm(70, 0, Math.abs(da) - Math.abs(ends[i])) : 0); return F[j]; };
+    const at = (da) => between(lineAt, da);
+    const lane = vpl && vpl.lane, cross = TRACKS.map((da, i) => ({ da, from: i ? at(da) : lane ? lane.from : -25, to: [62, 54, 58][i], line: i ? null : lane }));   // the middle one is the village's own way to the lookout (village.js lane), carried on to the sand
+    const crossDa = (c, ac) => c.line ? c.line.s(ac) : c.da + 5 * Math.sin(ac * 0.07 + c.da) * sm(c.from, c.from + 15, ac);
     for (const c of cross) { let ac = 30; for (; ac < c.to; ac += 1) { const p = toXZ(m, crossDa(c, ac), ac); if (height(p.x, p.z) < 0.8) break; } c.to = ac; }   // to the top of the ocean beach
     const k = (da, ac) => {
       let v = 0; const a = Math.abs(da);
@@ -345,6 +357,10 @@ export function* build(I, ctx) {
     for (const key of ['rockA', 'slab']) { const l = sc.items.get(key), to = sc.items.get('rockB'); if (l && to && l.length > 11 * 13) to.push(...l.splice(11 * 13)); }   // (a dozen of a kind would cast from a shadow set of its own: one more draw call)
     let w = 0; for (const o of obstacles) if (offTrail(o.x, o.z, 0.8 + 1.4 * o.r)) obstacles[w++] = o; obstacles.length = w;
   }
+  { const vp = villagePlan(I, H), sl = vp && vp.shed.slip; if (sl) {   // no boulder or driftwood on the canoe slip, nor where a hull is run down it
+    const off = (x, z, r) => Math.hypot(x - sl.x, z - sl.z) > 4 + r;
+    for (const key of ['rockA', 'rockB', 'rockC', 'slab', 'driftwood']) { const l = sc.items.get(key); if (!l) continue; let w = 0; for (let i = 0; i < l.length; i += 13) if (off(l[i], l[i + 2], 0.6 * l[i + 4])) { for (let k = 0; k < 13; k++) l[w + k] = l[i + k]; w += 13; } l.length = w; }
+    let w = 0; for (const o of obstacles) if (off(o.x, o.z, o.r)) obstacles[w++] = o; obstacles.length = w; } }
   const vClear0 = villageClear(I, H), vClear = Object.assign((x, z) => vClear0(x, z) || !offTrail(x, z, 1.7), { on: vClear0.on });   // Brightwater's footprint: no palms or scrub where the village stands (task 2.3)
   for (const m of P.motu) {
     const ext = m.len + 10, box = { x0: m.x - ext, x1: m.x + ext, z0: m.z - ext, z1: m.z + ext }, area = m.len * m.w * thin * (m.i === 0 && vClear.on ? 0.78 : 1);   // less to scatter where the village stands
