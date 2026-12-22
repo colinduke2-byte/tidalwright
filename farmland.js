@@ -8,11 +8,13 @@
 //                edge: 'wall' | 'hedge' | 'rail' | null, or one per side [side 0 is pts[0] to pts[1]]
 //                gates: [{ e, t, w, kind }],   on side e at t (0..1), w m wide (default 3): 'bars' (a five-bar gate standing open), 'gap', 'stile'
 //                crop: a CROPS key or null, rows: the rows' bearing (ry, radians), strips: m (bands of two tones, seen from the sea),
-//                ground: a GROUND key (default the crop's), tumble: 0..1 how much of the wall has fallen }],
-//     buildings: [{ kind: a BUILD key, x, z, ry, ... }]          the front faces (sin ry, cos ry)
+//                ground: a GROUND key (default the crop's), tumble: 0..1 how much of the wall has fallen,
+//                even: 0..1 how even the crop stands (default 0: it grows in patches), head: m of grassy headland inside a cropped plot (default 1.3) }],
+//     buildings: [{ kind: a BUILD key, x, z, ry, look, ... }]    the front faces (sin ry, cos ry); look: 0 or 1 picks a byre's or a shed's look (else its place does)
 //     props: [{ key: any shore.js prop key, x, z, ry, s, sy, c, r }]   r: a collider of r m
 //     paths: [{ id, name, pts: [[x, z], ...], surface: trails.js SURF key }]   trodden footpaths (trails.js builds them)
 //     yards: [{ x, z, r }]                     worn ground
+//     wallVariety: true | false                a second wall model (3 more draw calls; default: when the plan's keys leave room for it)
 //     joins: [[x, z, r]]                       places a path may end at that no other list holds (a viewpoint, a street's end); tests only
 //   }
 // How it is wired: flora.js calls landDress(K, trails) in its finishing hook, after the trails and before its plant layers: the island's
@@ -396,9 +398,9 @@ const lookOf = (s, n) => (s.look !== undefined ? s.look % n : Math.floor(Math.ab
 function stoneOpening(F, x, y, z, w, h, pal, lintel = true) { F.box(x, y + h / 2, z, w, h, 0.05, DARK); if (lintel) F.stone(x, y + h + 0.13, z + 0.02, w + 0.5, 0.28, 0.2, pal[0].clone().multiplyScalar(1.04), 0.03); }
 /** Every building: fn(F, spec, rng, pal) draws it with its floor at y = 0 and its plinth to -1.4; size: [w, d] its footprint (m); solid: false for things you walk under. */
 export const BUILD = {
-  /** A stone byre: a timber door, slit windows and a loft hatch; its second look is a thatched cart byre with a wide open bay. */
+  /** A stone byre: a timber door, slit windows and a loft hatch; its second look is a thatched cart byre with a wide open bay (a plan that names the roof's colour gets the first, unless it says look: 1). */
   byre: { size: [7.2, 4.8], draw(F, s, rng, pal) {
-    const [w, d] = s.size || BUILD.byre.size, look = lookOf(s, 2), f = d / 2, door = C(s.door || '#6f7f6a'); stoneWalls(F, w, d, -1.4, 2.3, pal, rng);
+    const [w, d] = s.size || BUILD.byre.size, look = s.roof && s.look === undefined ? 0 : lookOf(s, 2), f = d / 2, door = C(s.door || '#6f7f6a'); stoneWalls(F, w, d, -1.4, 2.3, pal, rng);
     if (look === 0) {
       gableRoof(F, w, d, 2.3, 1.7, C(s.roof || '#7a6654'), pal, 0.3, 5); const x = -w * 0.18;
       plankDoor(F, x, 0, f + 0.04, 1.7, 1.95, door); F.stone(x, 2.14, f + 0.05, 2.3, 0.26, 0.22, pal[0].clone().multiplyScalar(1.05), 0.03); for (const q of [0.45, 1.5]) F.box(x - 0.3, q, f + 0.16, 1.0, 0.07, 0.03, IRON);
@@ -678,6 +680,8 @@ export function* landDress(K, trails) {
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   }
   for (const p of plan.props || []) { K.sc.addOn(H, p.key, p.x, p.z, { ry: p.ry || 0, s: p.s || 1, sy: p.sy || 1, c: p.c ? C(p.c) : undefined }); if (p.r) K.obstacles.push({ x: p.x, z: p.z, r: p.r }); }
+  // the plant layers test their own spot, but the undergrowth they strew round a tree outside a wall can land inside it: refuse it here
+  const sc = K.sc, addOn = sc.addOn; sc.addOn = function (H2, key, x, z, o) { return inLand(plan, x, z, 0) ? null : addOn.call(this, H2, key, x, z, o); };
   yield 'land';
   return (x, z, r) => inLand(plan, x, z, r);
 }
