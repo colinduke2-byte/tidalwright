@@ -831,16 +831,16 @@ function siltPoints() {
   g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(SILT_N), 1));
   g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(SILT_N), 1));
   const m = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(COL.silt) }, uAmb: { value: new THREE.Color('#3a6a78') }, uScale: { value: 600 }, uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol },
-    vertexShader: `attribute float aA; attribute float aS; attribute float aL; uniform float uScale; uniform vec4 uSpotPos; uniform vec4 uSpotDir; uniform vec3 uSpotCol;
+    uniforms: { uCol: { value: new THREE.Color(COL.silt) }, uAmb: { value: new THREE.Color('#3a6a78') }, uScale: { value: 600 }, uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol, uAbs: SHARED.uwAbs },
+    vertexShader: `uniform vec3 uAbs; varying vec3 vW; attribute float aA; attribute float aS; attribute float aL; uniform float uScale; uniform vec4 uSpotPos; uniform vec4 uSpotDir; uniform vec3 uSpotCol;
       varying float vA; varying float vL; varying float vSp;
-      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aA; vL = aL;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aA; vL = aL; vW = exp(-max(-position.y, 0.0) * uAbs);   // (the daylight left at its depth: open-water silt was brown and dark in blue water)
         vec3 d = position - uSpotPos.xyz; float dl = length(d);
         vSp = uSpotPos.w > 0.0 ? smoothstep(uSpotDir.w, mix(uSpotDir.w, 1.0, 0.5), dot(d / max(dl, 0.01), uSpotDir.xyz)) * (1.0 - smoothstep(uSpotPos.w * 0.5, uSpotPos.w, dl)) : 0.0;
         gl_PointSize = aS * uScale / max(0.4, -mv.z); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 uCol; uniform vec3 uAmb; uniform vec3 uSpotCol; varying float vA; varying float vL; varying float vSp;
+    fragmentShader: `uniform vec3 uCol; uniform vec3 uAmb; uniform vec3 uSpotCol; varying vec3 vW; varying float vA; varying float vL; varying float vSp;
       void main() { vec2 q = gl_PointCoord - 0.5; float r = length(q); if (r > 0.5) discard; float a = smoothstep(0.5, 0.05, r) * vA;
-        vec3 c = mix(uAmb * 0.35, uCol * 0.55 + uAmb * 0.3, vL) + uCol * uSpotCol * vSp * 0.9; gl_FragColor = vec4(c, a); }`,
+        vec3 c = mix(uAmb * 0.35, uCol * vW * 0.7 + uAmb * 0.75, vL) + uCol * uSpotCol * vSp * 0.9; gl_FragColor = vec4(c, a); }`,
     transparent: true, depthWrite: false, fog: false,
   });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 4; pts.name = 'wrecks-silt';
