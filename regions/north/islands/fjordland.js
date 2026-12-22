@@ -80,6 +80,9 @@ export function longfjord(I) {
   const tops = (s, side) => clamp(mix(top[0] + 30, top[1] - 120, sm(0, len + 400, s)) + 55 * N(s * 0.0008 + sd + side * 3.3, 1.1 + side), top[0], top[1] - 90);
   const kWall = (s, side) => 1.24 + 0.12 * N(s * 0.0011 + side * 5.1, sd);
   const gully = (s, side) => { const r = ridged(s * 0.0042 + side * 11.3, sd * 2 + 0.7); return r * r * r * r; };
+  /** How far a gully has wandered along the wall (m of s) by c metres in from the water: none at the foot, so the shore, its scree and falls stay
+   *  where they are; none by the town. A gully leans and crooks as it climbs instead of standing as a ruled line. */
+  const crook = (s, side, c) => (c <= 10 || (side === tSide && s < 1900) ? 0 : (34 * N(c * 0.0058 + side * 3.7, s * 0.0021 + 1.3) + 9 * N(c * 0.021, s * 0.004 - side)) * sm(10, 130, c) * (side === tSide ? sm(1900, 2200, s) : 1));
   const wob = (ca, sa) => 70 * N(ca * 2.1 + sd, sa * 2.1 - 1.3) + 28 * N(ca * 6.3 - 2, sa * 6.3 + sd);   // coves and points, by bearing
   const shelfK = (s, side) => (side !== tSide ? 0 : sm(tS - SHELF.len / 2 - 130, tS - SHELF.len / 2, s) * sm(tS + SHELF.len / 2 + 130, tS + SHELF.len / 2, s));
   const shelfRise = (c) => (c < 14 ? 1.8 * sm(0, 14, c) : 1.8 + (SHELF.top - 1.8) * Math.min(1, (c - 14) / (SHELF.depth - 14)));
@@ -104,7 +107,7 @@ export function longfjord(I) {
     return { x: I.x + dx * lo, z: I.z + dz * lo };
   };
   let OC = COASTS.get(I); if (!OC) COASTS.set(I, OC = outerCoast(I, { P, wob, coastAt, tSide, sd }));   // (once a record: the shape is made for the field, the build and the far model)
-  return { P, I, sd, len, front, snow, tS, tSide, hwH, GL, hwG, tops, kWall, gully, shelfK, shelfRise, iceAt: ICE, wob, geo, shore, coastAt,
+  return { P, I, sd, len, front, snow, tS, tSide, hwH, GL, hwG, tops, kWall, gully, crook, shelfK, shelfRise, iceAt: ICE, wob, geo, shore, coastAt,
     outer: OC, coves: OC.coves, rocks: OC.rocks, stack: OC.stack };
 }
 
@@ -365,7 +368,7 @@ export function shape(I) {
       if (gg.ice) { const a = gg.g; base = G.iceAt(a) * mix(sm(0, 6, a), sm(0, 90, a), sm(0, 60, cV)); }
       // gullies cut back into the wall; buttresses and ribs stand out from it between them, slanting a little as they climb
       const Tl = Math.max(T - base, 60), cut = sm(10, 120, cV), o1 = sm(6, 60, cV), o2 = 1 - sm(Tl * 0.55, Tl * 0.9, cV * kW);
-      let c2 = cV; if (cut > 0) c2 -= 26 * G.gully(s, side) * cut;
+      let c2 = cV; if (cut > 0) c2 -= 26 * G.gully(s + G.crook(s, side, cV), side) * cut;
       if (o1 > 0 && o2 > 0) c2 += 16 * (ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3) - 0.45) * o1 * o2;
       hV = base + wallRise(c2, Tl, kW);
       // benches: soft steps up the wall in places (steeper risers, gentler treads)
@@ -424,7 +427,7 @@ function painter(G) {
     if (h + 70 > G.snow - 200) {
       const sl = G.snow + 55 * N(x * 0.0021 + 5, z * 0.0021) + 25 * nA;
       if (h + 70 > sl - 90) sk = sm(sl - 90, sl + 60, h + 50 * N(x * 0.012, z * 0.012)) * sm(1.25 + 0.2 * nB, 0.7, t);
-      if (sk < 1 && h > 70 && f.s > -200 && f.s < G.len + 200) sk = Math.max(sk, sm(0.6, 0.9, G.gully(f.s, side) + 0.12 * nB) * sm(130, 230, h + 40 * nA) * sm(1.9, 1.1, t) * sm(-0.2, 0.3, N(f.s * 0.04 + side, h * 0.012)));
+      if (sk < 1 && h > 70 && f.s > -200 && f.s < G.len + 200) sk = Math.max(sk, sm(0.6, 0.9, G.gully(f.s + G.crook(f.s, side, Math.abs(f.u) - P.halfW(Math.max(0, f.s))), side) + 0.12 * nB) * sm(130, 230, h + 40 * nA) * sm(1.9, 1.1, t) * sm(-0.2, 0.3, N(f.s * 0.04 + side, h * 0.012)));
     }
     if (sk * 1.15 < 1) { base(x, z, h, ny, out); bare(x, z, h, t, f, side, nA, nB, out); }
     if (sk > 0) { tc.copy(K.snowShade).lerp(K.snow, sm(0.3, 0.9, ny)); if (sk * 1.15 < 1) out.lerp(tc, sk * 1.15); else out.copy(tc); }
@@ -787,8 +790,9 @@ function fallMesh(b, G, H, f) {
   const V3 = THREE.Vector3, k = G.kWall(f.s, f.side), cTop = (f.top / k) * 1.25, white = S.C('#f3f7f9'), blue = S.C('#c4d9e6'), tc = new THREE.Color();
   let prev = null, topY = 0;
   for (let c = cTop; c >= -1; c -= 3) {
-    const p = G.shore(f.s, f.side, c), y = (H(p.x, p.z) ?? 0) + (c < 2 ? 0.15 : 1.4), w = 1.6 + 2.6 * sm(cTop, 0, c);
-    const a = G.shore(f.s - w, f.side, c), bb = G.shore(f.s + w, f.side, c), row = [new V3(a.x, y, a.z), new V3(bb.x, y, bb.z)];
+    let s = f.s; for (let i = 0; i < 4; i++) s = f.s - G.crook(s, f.side, c);   // (down the gully's own bed, which wanders)
+    const p = G.shore(s, f.side, c), y = (H(p.x, p.z) ?? 0) + (c < 2 ? 0.15 : 1.4), w = 1.6 + 2.6 * sm(cTop, 0, c);
+    const a = G.shore(s - w, f.side, c), bb = G.shore(s + w, f.side, c), row = [new V3(a.x, y, a.z), new V3(bb.x, y, bb.z)];
     if (!prev) topY = y;
     else { const g = new THREE.BufferGeometry().setFromPoints([prev[0], row[0], prev[1], prev[1], row[0], row[1]]); b.add(g, null, (v) => tc.copy(white).lerp(blue, 0.5 + 0.5 * Math.sin(v.y * 0.7 + v.x * 0.3)), { double: true }); g.dispose(); }
     prev = row;
