@@ -17,7 +17,7 @@ import { ROOT, importsOf } from './graph.mjs';
 
 const THREE = await import('three');
 const shore = await import('../../shore.js');
-const { makeToonMaterial } = await import('../../shared.js');
+const { makeToonMaterial, twinBase } = await import('../../shared.js');
 const { mulberry, sm, mix } = await import('../../islands/common.js');
 const R = await import('../../region.js');
 const { default: HOME } = await import('../../regions/home/region.js');
@@ -154,7 +154,9 @@ for (const S of shapes) {
   const fr = mod.buildFar(I, ctx), fg = fr && (fr.group || fr);
   if (fg) fg.traverse((o) => { if (o.isMesh || o.isLine) { far++; for (const m of [].concat(o.material)) mats.add(m); } });
   ok(`${I.id}: buildFar() makes a far group (${far} meshes)`, !!fg && far > 0);
-  const own = [...mats].filter((m) => !shared.has(m));
+  // A twin of a shared material counts as that material (90ee05b: the kit draws its plain and coloured instanced sets with shared.js
+  // twinMaterial copies, the same program and uniforms, at home too). A twin of anything else still fails.
+  const own = [...mats].filter((m) => !shared.has(twinBase(m) ?? m));
   ok(`${I.id}: every material is one the home islands already draw (nothing for warm() to add)`, !own.length, own.map((m) => m.name || m.type).join(', '));
   r.update(0.1, 1, { x: I.x, z: I.z }); r.dispose();
 }
