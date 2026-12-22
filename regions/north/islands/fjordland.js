@@ -64,7 +64,7 @@ const CLIFFU = profile([[0, 0], [4, -7], [25, -21], [90, -45], [260, -200]]);   
 const BEACHU = profile([[0, 0], [35, -1.6], [110, -6], [220, -15], [330, -40]]);  // ... off a cove's beach
 const WOB = 150;      // m: more than the outer coast ever strays from the capsule (wob, below: 98 m of noise that stays under 1.5)
 const INLAND = 1400;  // m in from the outer coast: past this nothing of its coves is left in the ground (they fade out from 1000) ...
-const SHEERLAND = 950;   // ... and past this nothing of its cliffs (from 600)
+const SHEERLAND = 850;   // ... and past this nothing of its cliffs (from 500) or its small bays
 
 /**
  * The generator's own view of the plan: plan.js fjordPlan (P: the frame, the capsule, the places) and what the walls need: the tops,
@@ -163,35 +163,37 @@ function outerCoast(I, G) {
     const e0 = g.cE;
     if (bits === 0 || bits === TOR || e0 > INLAND) return;
     g.off = (bits & ROCKY) !== 0;
-    if (!(bits & COVY) && (e0 > SHEERLAND || e0 < -130)) return;
+    if (e0 < -130 || (e0 > SHEERLAND && !(bits & COVY))) return;   // (that far out the coves' beaches are behind, and every foot is under the seabed)
     // small bays bitten into the coast all along it (never out past it: the water a boat may lie in stays water), so it is nowhere the
     // capsule's smooth line: none by the mouth, nor behind Ravenhithe
     let bay = 0;
-    if (e0 < SHEERLAND && e0 > -130) {
+    if (e0 < 640 && e0 > -50) {
       const m = g.side === tSide ? sm(1900, 2500, g.s) : sm(120, 480, g.s);
-      if (m > 0) { const q = N(x * 0.0026 + 3.1, z * 0.0026 - 1.4) + 0.42 * N(x * 0.0083, z * 0.0083 + 5.2) + 0.08; if (q > 0) bay = C.bays * q * m * (e0 > 500 ? sm(SHEERLAND, 500, e0) : e0 < 0 ? sm(-130, 0, e0) : 1); }
+      if (m > 0) { let q = N(x * 0.0026 + 3.1, z * 0.0026 - 1.4) + 0.08; if (e0 < 230 && q > -0.6) q += 0.42 * N(x * 0.0083, z * 0.0083 + 5.2) * sm(230, 120, e0); if (q > 0) bay = C.bays * q * m * (e0 > 260 ? sm(640, 260, e0) : e0 < 0 ? sm(-50, 0, e0) : 1); }
     }
     if (!(bits & (COVY | SHEER))) { g.cE = e0 - bay; return; }
     g.w = e0 > 1000 ? sm(INLAND, 1000, e0) : 1;
-    const fr = ((Math.atan2(b, a) + Math.PI) / TAU) * NT, i = Math.min(NT - 1, fr | 0), q = fr - i;
-    g.cs = fr < NT / 2 ? -1 : 1; const v = TB[i] + (TB[i + 1] - TB[i]) * q; g.ca = g.cs < 0 ? v - tip[0] : TB[NT] - v - tip[1];
     let way = 0, mark = 0, cE = e0;
     for (let k = 0; k < coves.length; k++) {
       if (!(bits & (1 << k))) continue;
       // (an uneven bowl, wider along the coast than it is deep when flat < 1, a slot when it is over 1: e is m from its edge, roughly)
       const W = coves[k], ex = x - W.x, ez = z - W.z, dq = Math.sqrt(ex * ex + ez * ez), ou = ex * W.ox + ez * W.oz, al = ex * W.oz - ez * W.ox, d1 = dq || 1;
       const dE = Math.sqrt(ou * ou + al * al * W.flat * W.flat);
-      if (dE - W.r * 1.42 > cE + 50 && dq > W.r + 280) continue;
-      const e = dE - W.r * (1 + sm(0, W.r * 0.7, dq) * (0.2 * N((al / d1) * 1.4 + k * 4.1, (ou / d1) * 1.4 + 0.3) + 0.08 * N((al / d1) * 4.2 - k, (ou / d1) * 4.2 + k * 2.3)));
+      if (dE - W.r * 1.36 > cE + 50 && dq > W.r + 280) continue;
+      const e = dE - W.r * (1 + sm(0, W.r * 0.7, dq) * 0.24 * N((al / d1) * 1.5 + k * 4.1, (ou / d1) * 1.5 + 0.3));
       if (e < cE + 50) cE = qmin(cE, e, 50);
-      if (dq < W.r + 280) { const m = sm(W.r + 280, W.r + 60, dq); if (m > mark) { mark = m; g.beach = W.beach > 0 ? m * W.beach * sm(W.r * 1.3, W.r * 0.85, Math.abs(al)) * sm(W.r * 0.5, W.r * 0.05, ou) : 0; g.cq = W.r + ou; way = W.beach > 0 ? m * sm(W.r * 0.5, W.r * 0.18, Math.abs(al - W.way * W.r)) : 0; } }
+      if (dq < W.r + 280) { const m = sm(W.r + 280, W.r + 60, dq); if (m > mark) { mark = m; g.beach = W.beach > 0 ? m * W.beach * sm(W.r * 1.3, W.r * 0.85, Math.abs(al)) * sm(W.r * 0.5, W.r * 0.05, ou) : 0; g.cq = W.r + ou; } }
+      if (W.beach > 0 && ou < 0 && dq < W.r + 450) { const v = sm(W.r * 0.5, W.r * 0.18, Math.abs(al - W.way * W.r)); if (v > 0) way = Math.max(way, v * sm(W.r + 450, W.r + 60, dq)); }
     }
     g.cove = mark; g.way = way; g.cE = e0 + (cE - e0) * g.w - bay;
+    if ((g.cE < -130 && g.beach <= 0) || e0 > SHEERLAND) return;   // (deep water off a foot, or inland of the cliffs)
+    const fr = ((Math.atan2(b, a) + Math.PI) / TAU) * NT, i = Math.min(NT - 1, fr | 0), q = fr - i;
+    g.cs = fr < NT / 2 ? -1 : 1; const v = TB[i] + (TB[i + 1] - TB[i]) * q; g.ca = g.cs < 0 ? v - tip[0] : TB[NT] - v - tip[1];
     // the cliff: the coast's own, a lower one round a cove, with a way up through it behind a beach
     let f = cF[i] + (cF[i + 1] - cF[i]) * q, Hc = cH[i] + (cH[i + 1] - cH[i]) * q; const fN = mark * (1 - way);
     if (mark > 0) { Hc = mix(Hc, Math.min(Hc, C.points[1]), mark); f = mix(f, fN, mark); }
     if (g.ca < C.reach) { f *= sm(25, 95, g.ca); if (g.cs > 0 && g.side === tSide) f *= sm(420, 220, g.s); }   // (off the headlands' very tips, where the last cairn stands, and clear of the town's ground)
-    g.f = e0 > 600 ? f * sm(SHEERLAND, 600, e0) : e0 < -90 ? f * sm(-130, -90, e0) : f; g.Hc = Hc; g.kC = cK[i] + (cK[i + 1] - cK[i]) * q;
+    g.f = e0 > 500 ? f * sm(SHEERLAND, 500, e0) : e0 < -90 ? f * sm(-130, -90, e0) : f; g.Hc = Hc; g.kC = cK[i] + (cK[i + 1] - cK[i]) * q;
   }
   // the plateau's tors: knolls of split rock the wind keeps bare, at fixed places in the fjord's frame (the record's `tors`)
   const tors = (CO.tors || []).map((T) => { const p = P.at(T.s, T.u); return { r: 60, top: 12, ...T, x: p.x, z: p.z }; });
@@ -201,7 +203,7 @@ function outerCoast(I, G) {
     let k = 0; torO.top = 0;
     for (const T of tors) {
       const dx = x - T.x, dz = z - T.z, d2 = dx * dx + dz * dz; if (d2 > T.r * T.r * 2.2) continue;
-      const q = sm(1, 0.25, Math.sqrt(d2) / T.r + 0.42 * N(x * 0.021 + T.r, z * 0.021) + 0.14 * N(x * 0.07, z * 0.07)); if (q > k) { k = q; torO.top = T.top; }
+      const q = sm(1, 0.25, Math.sqrt(d2) / T.r + 0.42 * N(x * 0.021 + T.r, z * 0.021) + 0.05 * N(x * 0.06, z * 0.06)); if (q > k) { k = q; torO.top = T.top; }
     }
     return k;
   };
@@ -209,7 +211,7 @@ function outerCoast(I, G) {
   const torAt = (x, z) => {
     const k = tor(x, z); if (k <= 0) return 0;
     const y = (torO.top * k * (0.55 + 0.6 * ridged(x * 0.019 + 2, z * 0.019))) / 3.4, f = Math.floor(y);   // ledges 3.4 m high
-    return 3.4 * (f + mix(y - f, sm(0.35, 0.65, y - f), 0.7));
+    return 3.4 * (f + mix(y - f, sm(0.2, 0.8, y - f), 0.3));
   };
   // the grid: which features can matter in a cell. Judged at its middle, with room for its corners.
   const near = new Uint8Array(NT + 1); for (let i = 0; i <= NT; i++) if (cF[i] > 0) near.fill(1, Math.max(0, i - 4), Math.min(NT, i + 4) + 1);
@@ -225,10 +227,11 @@ function outerCoast(I, G) {
     const x = X0 + (i + 0.5) * CELL, z = Z0 + (j + 0.5) * CELL, px = x - I.x, pz = z - I.z, a = px * P.d.x + pz * P.d.z, b = px * P.n.x + pz * P.n.z, a1 = Math.max(0, Math.abs(a) - P.core);
     const cE = P.wide - Math.sqrt(a1 * a1 + b * b);   // (without its wobble: WOB more or less)
     if (cE > INLAND + WOB + pad || cE < -330 - WOB - pad) continue;
+    const a2 = a / P.half, b2 = b / P.wide, l2 = Math.sqrt(a2 * a2 + b2 * b2) || 1, cW = cE + wob(a2 / l2, b2 / l2);   // (and with it)
     let m = cE < SHEERLAND + WOB + pad ? COAST : 0;
     for (let k = 0; k < coves.length; k++) {   // a cove matters where its edge is nearer than the coast's (or its beach's bay reaches)
       const W = coves[k], ex = x - W.x, ez = z - W.z, ou = ex * W.ox + ez * W.oz, al = ex * W.oz - ez * W.ox;
-      if (Math.sqrt(ou * ou + al * al * W.flat * W.flat) - W.r * 1.42 < cE + WOB + 50 + 2 * pad || ex * ex + ez * ez < (W.r + 280 + pad) ** 2) m |= 1 << k;
+      if (Math.sqrt(ou * ou + al * al * W.flat * W.flat) - W.r * 1.36 < cW + 50 + 2.4 * pad || ex * ex + ez * ez < (W.r + 280 + pad) ** 2) m |= 1 << k;
     }
     if (cE < SHEERLAND + WOB + pad && near[Math.round(((Math.atan2(b / P.wide, a / P.half) + Math.PI) / TAU) * NT)]) m |= SHEER;
     grid[j * NX + i] |= m;
@@ -343,7 +346,7 @@ export function shape(I) {
   // buttressed and gullied, standing in front of it; a shingle beach at the back of a cove, all of that standing back behind it
   function outerRise(cE, T, kE, gg) {
     if (gg.f <= 0 && gg.beach <= 0) return wallRise(cE, T, kE);
-    const c0 = Math.max(0, cE - 50 * gg.beach) * (1 - 0.42 * gg.way); let c = c0;   // (way: a little valley runs up behind the beach)
+    const c0 = Math.max(0, cE - 50 * gg.beach) * (1 - 0.5 * gg.way); let c = c0;   // (way: a little valley runs up behind the beach)
     if (gg.f > 0) {
       const br = sm(4, 40, c0) * sm(260, 140, c0), cr = br > 0 ? c0 + gg.f * 18 * (ridged(gg.ca * 0.013 + gg.cs * 3.1, G.sd) - 0.45) * br : c0;   // (the noise only near the face)
       c = mix(c0, qmin((cr * gg.kC) / kE, gg.Hc / kE + cr - gg.Hc / gg.kC, 12), gg.f);
@@ -386,7 +389,9 @@ export function shape(I) {
     }
     return Math.max(h, 0.02 * Math.min(c, 10));
   }
-  return { height, color: painter(G), plan: G, geo: (x, z, o = {}) => G.geo(x, z, o), fur: null, landR: I.r * 1.25, scour: G.outer.tors.length ? G.outer.tor : scour };
+  /** How sharply the ground bends at (x, z) (m over 1.6 m each way: a ledge's edge, a cliff's lip). */
+  function bent(x, z) { const h = height(x, z), e = 1.6; return Math.abs(height(x + e, z) + height(x - e, z) - 2 * h) + Math.abs(height(x, z + e) + height(x, z - e) - 2 * h); }
+  return { height, color: painter(G), plan: G, geo: (x, z, o = {}) => G.geo(x, z, o), fur: null, bent, landR: I.r * 1.25, scour: G.outer.tors.length ? G.outer.tor : scour };
 }
 
 // ---- the painter ------------------------------------------------------------------------------------------------------------------
@@ -495,14 +500,16 @@ function painter(G) {
  */
 export function* coastLines(G, ds, pace = null) {
   const lines = [], g = {};
+  const gap = Math.max(20, ds * 3) ** 2, apart = (run, x, z) => run.length > 1 && (x - run[run.length - 2]) ** 2 + (z - run[run.length - 1]) ** 2 > gap;   // (a ray can jump over a bay's mouth: the line breaks there)
   const flush = (run, extra) => { if (run.length >= 8) lines.push(Object.assign({ pts: new Float32Array(run), closed: false }, extra)); };
   const n = Math.ceil((Math.PI * (G.P.half + G.P.wide) * 1.1) / ds), xs = new Float32Array(n * 2), keep = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const w = G.coastAt((i / n) * TAU); G.geo(w.x, w.z, g);
     if (g.cE < 0 && g.cE > -400 && (g.cV > 2 || g.ice)) {   // in a small bay: the waterline lies a little way in along the ray
       const l = Math.hypot(w.x - G.I.x, w.z - G.I.z), ux = (G.I.x - w.x) / l, uz = (G.I.z - w.z) / l; let lo = 0, hi = -1;
-      for (let t = 12; t < 420; t += 12) { if (G.geo(w.x + ux * t, w.z + uz * t, g).cE >= 0) { hi = t; break; } lo = t; }
-      if (hi > 0) { for (let k = 0; k < 13; k++) { const m = (lo + hi) / 2; if (G.geo(w.x + ux * m, w.z + uz * m, g).cE < 0) lo = m; else hi = m; } w.x += ux * hi; w.z += uz * hi; G.geo(w.x, w.z, g); }
+      const st = ds > 20 ? 30 : 12, fine = ds > 20 ? 7 : 13;   // (the far model's line is coarse)
+      for (let t = st; t < 420; t += st) { if (G.geo(w.x + ux * t, w.z + uz * t, g).cE >= 0) { hi = t; break; } lo = t; }
+      if (hi > 0) { for (let k = 0; k < fine; k++) { const m = (lo + hi) / 2; if (G.geo(w.x + ux * m, w.z + uz * m, g).cE < 0) lo = m; else hi = m; } w.x += ux * hi; w.z += uz * hi; G.geo(w.x, w.z, g); }
     }
     xs[i * 2] = w.x; xs[i * 2 + 1] = w.z;
     // (not in a cove, whose own line is traced below, nor where a cove's edge has moved the waterline)
@@ -511,7 +518,7 @@ export function* coastLines(G, ds, pace = null) {
   }
   const s0 = keep.indexOf(0);
   if (s0 < 0) lines.push({ pts: xs, closed: true, fjord: 0 });
-  else { let run = []; for (let k = 1; k <= n; k++) { const i = (s0 + k) % n; if (keep[i]) run.push(xs[i * 2], xs[i * 2 + 1]); else { flush(run, { fjord: 0 }); run = []; } } flush(run, { fjord: 0 }); }
+  else { let run = []; for (let k = 1; k <= n; k++) { const i = (s0 + k) % n; if (!keep[i] || apart(run, xs[i * 2], xs[i * 2 + 1])) { flush(run, { fjord: 0 }); run = []; } if (keep[i]) run.push(xs[i * 2], xs[i * 2 + 1]); } flush(run, { fjord: 0 }); }
   for (const side of [-1, 1]) {
     let run = [];
     for (let s = -300; s <= G.len; s += ds) {
@@ -525,14 +532,15 @@ export function* coastLines(G, ds, pace = null) {
   // the coves' own waterlines, by bisection out from their water
   const wet = (x, z) => G.geo(x, z, g).cE < 0;
   for (const C of G.coves) {
-    let run = []; const n = Math.ceil((TAU * C.r * 1.3) / ds), st = Math.max(6, ds * 0.4), end = () => { flush(run, { fjord: 0, cove: C.beach + 0.01 }); run = []; };
+    let run = []; const n = Math.ceil((TAU * C.r * 1.3) / ds), st = ds > 20 ? 40 : Math.max(6, ds * 0.4), cuts = ds > 20 ? 8 : 24, end = () => { flush(run, { fjord: 0, cove: C.beach + 0.01 }); run = []; };
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * TAU, dx = Math.sin(a), dz = Math.cos(a); let lo = 0, hi = -1;
       for (let t = st; t <= C.r * 1.8; t += st) { if (!wet(C.x + dx * t, C.z + dz * t)) { hi = t; break; } lo = t; }
       if (pace && (i & 7) === 7 && pace.due()) { yield; pace.resume(); }
       if (hi < 0) { end(); continue; }
-      for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (wet(C.x + dx * m, C.z + dz * m)) lo = m; else hi = m; }
-      if (hi < C.r + 60) run.push(C.x + dx * hi, C.z + dz * hi); else end();
+      for (let k = 0; k < cuts; k++) { const m = (lo + hi) / 2; if (wet(C.x + dx * m, C.z + dz * m)) lo = m; else hi = m; }
+      if (hi >= C.r + 60 || apart(run, C.x + dx * hi, C.z + dz * hi)) end();
+      if (hi < C.r + 60) run.push(C.x + dx * hi, C.z + dz * hi);
     }
     end();
   }
@@ -835,7 +843,7 @@ export function* build(I, ctx) {
   }
   yield 'apron';
   // Ravenhithe's beach and the coves': the only swash (the walls drop straight into deep water)
-  const townLines = lines.map((L) => { const pts = []; for (let i = 0; i < L.pts.length; i += 2) if (inTown(L.pts[i], L.pts[i + 1], 120)) pts.push(L.pts[i], L.pts[i + 1]); return { pts: new Float32Array(pts), closed: false }; }).filter((L) => L.pts.length >= 8);
+  const townLines = fjordL.map((L) => { const pts = []; for (let i = 0; i < L.pts.length; i += 2) if (inTown(L.pts[i], L.pts[i + 1], 120)) pts.push(L.pts[i], L.pts[i + 1]); return { pts: new Float32Array(pts), closed: false }; }).filter((L) => L.pts.length >= 8);
   const beaches = [];   // (the coves': only where the floor shelves, not under a bay's steep sides)
   for (const C of G.coves) if (C.beach > 0.3) for (const L of lines) {
     if (!L.cove) continue;
@@ -844,6 +852,7 @@ export function* build(I, ctx) {
       const x = L.pts[i], z = L.pts[i + 1], dx = C.x - x, dz = C.z - z, l = Math.sqrt(dx * dx + dz * dz) || 1;
       if (l < C.r * 1.6 && (H(x + (dx / l) * 14, z + (dz / l) * 14) ?? -9) > -1.7) run.push(x, z);
       else { if (run.length >= 12) beaches.push({ pts: new Float32Array(run), closed: false }); run = []; }
+      if ((i & 63) === 0 && pace.due()) { yield; pace.resume(); }
     }
     if (run.length >= 12) beaches.push({ pts: new Float32Array(run), closed: false });
     if (pace.due()) { yield; pace.resume(); }
@@ -898,6 +907,7 @@ export function* build(I, ctx) {
     const tr = mulberry((I.seed || 1) * 613 + ti * 97 + 11), n = T.blocks ?? 7;
     for (let i = 0, k = 0; k < n && i < n * 90; i++) {
       const a = tr() * TAU, d = Math.pow(tr(), 0.8) * T.r * 0.85, big = k < n * 0.25, x = T.x + Math.sin(a) * d * (big ? 0.5 : 1), z = T.z + Math.cos(a) * d * (big ? 0.5 : 1), key = tr() < 0.55 ? 'graniteA' : tr() < 0.5 ? 'slab' : 'rockB', sz = big ? 2.4 + tr() * 2.2 : 0.7 + tr() * tr() * 2.2;
+      if ((i & 7) === 7 && pace.due()) { yield; pace.resume(); }
       if (G.outer.tor(x, z) < 0.3) continue;
       if (sc.addOn(H, key, x, z, { ry: tr() * TAU, s: sz, sy: 0.6 + tr() * 0.4, c: tc.set(TOR_COLS[(tr() * TOR_COLS.length) | 0]).multiplyScalar(0.92 + tr() * 0.2).clone(), sink: 0.3 }) == null) continue;
       k++; piled++; if (sz > 0.8) obstacles.push({ x, z, r: sz * 0.9 });
@@ -948,7 +958,8 @@ export function* build(I, ctx) {
   const mid = P.at(G.tS, 0);
   K.landmarks.push({ name: 'The Ice Wall', x: P.head.x, y: G.front, z: P.head.z }, { name: I.name || 'The fjord', x: mid.x, y: 0, z: mid.z });
   yield 'anchors';
-  K.floraClear = (x, z, r) => inTown(x, z, 12 + r) || STORY.cairns.some((c) => Math.hypot(c.x - x, c.z - z) < 7 + r) || DISCS.some((d) => d.site?.land && Math.hypot(d.site.x - x, d.site.z - z) < 4 + r);   // flora.js: Ravenhithe, the cairns and a disc on the ground stay clear
+  K.floraClear = (x, z, r) => inTown(x, z, 12 + r) || STORY.cairns.some((c) => Math.hypot(c.x - x, c.z - z) < 7 + r) || DISCS.some((d) => d.site?.land && Math.hypot(d.site.x - x, d.site.z - z) < 4 + r)
+    || (r > 0 && (H(x, z) > 300 ? r < 0.55 && S.slopeAt(H, x, z, r / 0.6) * r > 0.066 : shp.bent(x, z) > 0.8));   // flora.js: Ravenhithe, the cairns and a disc on the ground stay clear; and nothing is planted (r > 0) on a cliff's lip, nor the tops' flat lichen where the ground falls away under it (it would hang or be swallowed)
   return yield* S.finishIsland(K, null);
 }
 

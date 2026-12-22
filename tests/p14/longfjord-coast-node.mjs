@@ -73,7 +73,7 @@ const st = G.stack;
   ok(`the mouth's south-east headland: sea cliffs (the steepest stretch ${deg(best).toFixed(0)} degrees)`, deg(best) > 60);
 }
 
-{   // the waterline wanders: longer than the capsule's own by a tenth or more, with bays all along it
+{   // the waterline wanders: longer than the capsule's own (its lines break where a ray jumps over a bay's mouth), with bays all along it
   let len = 0, base = 0, bays = 0, inBay = false; const n = 1800, g = {}; let a = null;
   const lines = S.runToEnd(FL.coastLines(G, 12)).filter((L) => !L.fjord);
   for (const L of lines) for (let i = 2; i < L.pts.length; i += 2) len += Math.hypot(L.pts[i] - L.pts[i - 2], L.pts[i + 1] - L.pts[i - 1]);
@@ -82,7 +82,7 @@ const st = G.stack;
     if (a) base += Math.hypot(w.x - a.x, w.z - a.z); a = w;
     const wet = depth(w) > 1; if (wet && !inBay) bays++; inBay = wet;
   }
-  ok(`the waterline: ${(len / 1000).toFixed(1)} km where the capsule's own is ${(base / 1000).toFixed(1)} km, with ${bays} bays and coves bitten into it`, len > base * 1.1 && bays >= 20);
+  ok(`the waterline: ${(len / 1000).toFixed(1)} km where the capsule's own is ${(base / 1000).toFixed(1)} km, with ${bays} bays and coves bitten into it`, len > base * 1.05 && bays >= 20);
 }
 
 // ---- 3. what must not change ----
