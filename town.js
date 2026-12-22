@@ -1023,18 +1023,19 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // Until then F.rig, F.anim and F.fa are null; nothing reads them before the town is built.
   const folk = FOLK.map((d, i) => {
     const look = personaOf(d.id, { palette: d.pal, kit: false, ...d.look });
-    return { d, look, rig: null, anim: null, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
+    return { d, wear: look, rig: null,      // (wear, not look: F.look is the turn of the head, town-day.js, and it wiped the clothes before the rig was built)
+      anim: null, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
       on: false, inside: false, talkT: 0, planT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: null };
   });
   function* folkGen() {
     for (const F of folk) {
       if (F.rig) continue;
-      const job = buildCharacterSteps(F.look); yield 'folk';
+      const job = buildCharacterSteps(F.wear); yield 'folk';
       const rig = job.finish(); yield 'folk:finish';   // (the longest steps of the build: two of character.js's own, which only it could cut finer)
       rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
       if (F.d.scale) rig.root.scale.setScalar(F.d.scale);   // a child
       F.rig = rig; F.anim = createAnimator(rig);
-      F.fa = FA.add(rig, F.anim, { look: F.look, kind: 'town', id: F.d.id, seed: F.seed, kit: false, S: F.S });
+      F.fa = FA.add(rig, F.anim, { look: F.wear, kind: 'town', id: F.d.id, seed: F.seed, kit: false, S: F.S });
       yield 'folk:acts';
     }
   }
