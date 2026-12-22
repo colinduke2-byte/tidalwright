@@ -535,11 +535,12 @@ const WATER_FRAG = /* glsl */`
   #endif
   // One wave's whitecaps: wave c with the two it runs with, o1 and o2. x: how much of the water here is white now; y: how old the
   // foam is, 0 (just broken) .. 1 (gone). thr: how high (against the swell) a crest must stand to break; life: seconds it lasts;
-  // surf: how readily this wave breaks on the bottom (the field knows where the depth is breaking the swell).
+  // surf: how readily this wave breaks on the bottom (the field knows where the depth is breaking the swell). bow: how far (rad) the
+  // breaking edge runs ahead of the crest or lags it here, so it is never the ruled line the crest itself is.
   float twWaveAt(int i, vec2 p, float t) { vec4 a = uWaveA[i]; return a.w * twAm(i) * sin(a.z * dot(a.xy, p) - uWaveB[i].x * t + uWavePh[i] + twPh(i)); }
-  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf, float fp) {
+  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf, float fp, float bow) {
     vec4 a = uWaveA[c]; float w = uWaveB[c].x, T = 6.2831853 / w;
-    float ag = mod(1.85 - (a.z * dot(a.xy, p) - w * uT + uWavePh[c] + twPh(c)), 6.2831853) / w, tc = uT - ag;   // (1.85: it spills a little ahead of the very top)
+    float ag = mod(1.85 + bow - (a.z * dot(a.xy, p) - w * uT + uWavePh[c] + twPh(c)), 6.2831853) / w, tc = uT - ag;   // (1.85: it spills a little ahead of the very top)
     float u = ag / T; surf *= step(0.05, fldC.w);
     if (u > 0.97 || ag > life * 5.0) return vec2(0.0, u);                                     // its foam is gone
     float hi = (a.w * twAm(c) + twWaveAt(o1, p, tc) + twWaveAt(o2, p, tc)) / max(uFldS, 0.12);
@@ -730,36 +731,35 @@ const WATER_FRAG = /* glsl */`
     float thick = depth + vWorld.y * fine;
     float wet = step(-1.5, depth);            // not under the land
 
-    // Toon bands from the slope facing the sun. Their edges widen with the pixel footprint, so far water settles to its
-    // mean colour instead of shimmering stripes.
-    // The bands read the short waves and the ripples, with only a share of the long swell: where the long waves of the
-    // set line up (their beat runs in long straight lines across the sea) a hard threshold on the full slope drew a
-    // pale band right across open water. The swell's own slope shades the sea softly instead (swellT below).
+    // Light and shade on the water, from the same slopes the waves have. Three soft tones, never cut out: the faces turned to the
+    // light, the few that catch it full, the faces turned away. The bands read the short waves and the wind's chop (a natural
+    // sea of many small waves, seadetail.js); the plain sines of the ripples, which draw a weave from above, count for little
+    // once the chop is there. The long swell is told by its own height and slope: clear and green up in the crests, deep in the
+    // hollows. Edges widen with the pixel's footprint, so far water settles to its mean colour.
     vec2 sunH0 = normalize(uSun.xz);
     float tiltL = dot(-vec2(sx, sz) + sS, sunH0);                    // the long waves' slope toward the light
-    // The capillary noise slope joins in, so the facets are not the regular lattice of the few wave components.
-    float tilt = dot(-(sS + rip + det * 0.4 + chop * ${SEA_DETAIL.bandShare.toFixed(3)}), sunH0) + 0.1 * tiltL;   // (and a share of the chop: no lattice)
+    vec2 fineS = det * 0.4 + rip * mix(1.0, 0.25, uDetailK) + chop * 0.9;
+    float tilt = (dot(-(sS + fineS), sunH0) + 0.35 * tiltL) * 1.25 / (0.55 + 0.7 * clamp(uWind, 0.5, 2.6));   // (a steeper sea has a longer scale of tones, or every facet would be one flat colour or the other)
     float tw_ = fwidth(tilt) * 0.7;
-    // (the bright band's threshold wanders with a slow noise, so its peaks do not line up in the wave set's lattice)
-    float b2t = 0.085 + (n1 - 0.5) * 0.07 + (0.5 - d1.g) * 0.05;
-    // (eased over a good part of the slope, not switched on at it: near by, hard edges cut the sea into pale flat scraps)
-    float b1 = smoothstep(0.010 - tw_, 0.072 + tw_, tilt), b2 = smoothstep(b2t - 0.020 - tw_, b2t + 0.050 + tw_, tilt), bd = smoothstep(0.018 - tw_, 0.072 + tw_, -tilt);
+    float b2t = 0.13 + (d1.r - 0.5) * 0.05;
+    float b1 = smoothstep(-0.03 - tw_, 0.18 + tw_, tilt), b2 = smoothstep(b2t - 0.03 - tw_, b2t + 0.22 + tw_, tilt), bd = smoothstep(0.0 - tw_, 0.16 + tw_, -tilt);
     // Under the moon in a stiff breeze the lit faces of the chop lie in a regular lattice of pale stripes across the whole sea:
     // fainter there, and broken into patches by a slow noise.
     float bandN = uNight * smoothstep(0.8, 1.5, uWind);
     if (bandN > 0.0) { float bg = smoothstep(0.35, 0.7, ${nz('p', 0.035, '+ vec2(5.1, -uT * 0.03)')}); b1 *= 1.0 - bandN * (0.85 - 0.5 * bg); b2 *= 1.0 - bandN * (0.9 - 0.5 * bg); }
     // with a low sun the lit faces take the warm light, not the shallow-water teal
     float lowLight = (1.0 - smoothstep(0.25, 0.65, uSun.y)) * uKeyK;
-    vec3 cShB = mix(cShallow, cMid * 1.12, deepK * 0.7);   // in deep water the pale bands are not the shallows' teal
-    vec3 hi1 = mix(mix(cShB, uFoam, 0.18), mix(cMid, uGlint, 0.30), lowLight * 0.8);
-    vec3 hi2 = mix(mix(cShB, uFoam, 0.50), mix(cMid, uGlint, 0.50), lowLight * 0.8);
-    vec3 col = mix(cMid, cShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
-    col = mix(col, mix(cMid, cDeep, 0.35), deepK * 0.45);
-    float swellT = clamp(tiltL * 9.0, -1.0, 1.0);                     // soft light and shade of the long swell
-    col *= 1.0 + 0.10 * swellT * uKeyK;
-    col = mix(col, hi1, b1 * 0.55 * lit);   // highlight bands take the time-of-day foam colour (white by day)
-    col = mix(col, hi2, b2 * 0.65 * lit);
-    col = mix(col, mix(cDeep, cMid, 0.45), bd * 0.5);
+    vec3 cShB = mix(cShallow, cMid * 1.35, deepK * 0.55);   // in deep water the lit faces are a brighter blue-green, not the shallows' teal
+    vec3 hi1 = mix(mix(cShB, uFoam, 0.05), mix(cMid, uGlint, 0.26), lowLight * 0.8);
+    vec3 hi2 = mix(mix(cShB * 1.08, uFoam, 0.26), mix(cMid, uGlint, 0.50), lowLight * 0.8);
+    float hN = clamp(h / max(uFldS, 0.25), -1.3, 1.3), crestK = smoothstep(0.1, 1.2, hN + pinch * 0.6), hollow = smoothstep(0.1, -1.1, hN);
+    vec3 col = mix(cMid, cShallow, clamp(0.16 + 0.6 * shallow + 0.22 * crestK * uKeyK, 0.0, 1.0));
+    col = mix(col, mix(cMid, cDeep, 0.35), deepK * (0.42 - 0.25 * crestK));
+    col = mix(col, cDeep, hollow * 0.22);
+    col *= 1.0 + 0.16 * clamp(tiltL * 7.0, -1.0, 1.0) * uKeyK;        // soft light and shade of the long swell
+    col = mix(col, hi1, b1 * 0.50 * lit);   // highlight bands take the time-of-day foam colour (white by day)
+    col = mix(col, hi2, b2 * 0.55 * lit);
+    col = mix(col, mix(cDeep, cMid, 0.40), bd * 0.50);
     col = mix(col, mix(cDeep, cMid, 0.4), paw * 0.7);   // seaway: a cat's-paw has no light swell bands, only ripples
     col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
@@ -788,7 +788,8 @@ const WATER_FRAG = /* glsl */`
     float back = max(dot(-V.xz, sunH), 0.0) * (1.2 - uSun.y);
     float sss = back * smoothstep(0.0, 0.09, -tilt) * smoothstep(0.0, 0.22, pinch + h * 0.15) * clear * lit;
     // (in deep water the light through a crest is blue-green, not the shallows' teal: a lone cyan patch over 40 m of water)
-    col = mix(col, mix(mix(cShallow, cMid * 1.2, deepK * 0.6), uGlint, 0.30) * 1.15, smoothstep(0.10, 0.16, sss) * 0.26 + smoothstep(0.32, 0.40, sss) * 0.30);
+    // (one soft ramp: two hard steps drew flat grey scraps with an outline on the backs of the waves)
+    col = mix(col, mix(mix(cShallow, cMid * vec3(1.0, 1.7, 1.45), deepK * 0.5), uGlint, 0.12) * 1.1, smoothstep(0.03, 0.55, sss) * 0.62);
 
     // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
     float cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
@@ -845,11 +846,12 @@ const WATER_FRAG = /* glsl */`
     // horses in the fair breeze, many in a blow, and none in a lee, where the waves are small.
     float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
     float capT = mix(1.16, 0.60, capK) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
-    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp);
+    float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;
+    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp, bow);
     #ifdef TW_ZONE_TINT
-    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
+    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp, bow * 0.7) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp, bow * 0.7);
     #else
-    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
+    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp, bow * 0.7);
     #endif
     if (cap2.x > cap.x) cap = cap2;
     float capFade = 1.0 - 0.5 * smoothstep(150.0, 900.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
@@ -942,7 +944,8 @@ const WATER_FRAG = /* glsl */`
     // Sky reflection: fresnel by day (far water pales toward the horizon, glassy patches mirror the sky), and the
     // dawn, dusk and night sky colouring the whole sea.
     vec3 R = reflect(-V, Nd);
-    float ndv = max(dot(Nd, V), 0.0);
+    // (near by, a face of the chop that leans away from the eye still shows some water: taken as a mirror it was a flat pale scrap of sky)
+    float ndv = dot(Nd, V); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
     float fres = pow(1.0 - ndv, 3.0);
     // The sky itself, as the sea mirrors it (the same gradient and glow as the sky dome): at grazing angles the far sea
     // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
@@ -1045,7 +1048,7 @@ const WATER_FRAG = /* glsl */`
       foamC = mix(foamC, lf, uDetailK);
     }
     // (thin foam lets the lit water through: it is pale sea green, not the lilac that white over deep blue makes)
-    col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC, smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
+    col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC * mix(vec3(0.84, 1.0, 0.95), vec3(1.0), smoothstep(0.35, 0.9, white)), smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
     white = max(white, glint * 0.9);
     col *= 1.0 - spoutDark * (1.0 - white);   // the dark spot and dark streaks under a waterspout
