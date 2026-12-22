@@ -18,7 +18,7 @@
 // trails the diver softly and floats a little. It is kept out of the seabed, the reef rock, wrecks (world.reefCollide),
 // the boat's hull and the surface by shortening the boom, and it moves in by itself in tight places (caves, hulls).
 // SHARED.uw.x says whether the camera itself is under water this frame; dive.js builds the underwater look on that.
-// The old top-down dive view is gone on foot; the Space "dive view" at the helm looks straight down on the boat (HELM_DIVE_*).
+// The old top-down dive view is gone on foot; the Space "dive view" at the helm looks steeply down into the water ahead of the bow, the boat low in the picture (HELM_DIVE_*).
 // update(dt) allocates nothing.
 import * as THREE from 'three';
 import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
@@ -54,7 +54,7 @@ const DIVE_NEAR = 0.16;                       // near plane under water (the far
 const STAND_UP = { rate: 1.2, shape: 1.5 };
 const smoother01 = (x) => x * x * x * (x * (x * 6 - 15) + 10);
 const HELM_SAIL_PITCH = 0.185, HELM_SAIL_DIST = 78, HELM_LEAD = [0.27, 0.335], HELM_LEAD_SPEED = 5;   // look-ahead: fraction of the boom, at rest .. at 5 m/s
-const HELM_DIVE_PITCH = 1.5, HELM_DIVE_DIST = 28, HELM_DIVE_MIN = 22, HELM_DIVE_LEAD = 0.05;          // MIN: the boom never gets shorter (clear of the masthead)
+const HELM_DIVE_PITCH = 1.1, HELM_DIVE_DIST = 34, HELM_DIVE_MIN = 28, HELM_DIVE_LEAD = 0.36;          // MIN: the boom never gets shorter (clear of the masthead)
 const helmPitchBase = (m) => lerp(HELM_SAIL_PITCH, HELM_DIVE_PITCH, m);
 const HELM_ZOOM = 1.5;   // the wheel's setting until the player turns it (117 m astern of the sloop). The user keeps this default (docs/PHASE8.md); what the wheel is turned to is remembered from one session to the next.
 const HELM_IDLE = 2.0, HELM_SAILING = 0.8;   // drift back behind the boat after 2 s without looking, when moving faster than 0.8 m/s

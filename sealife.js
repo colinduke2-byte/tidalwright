@@ -34,6 +34,11 @@ export function speciesById(id) { return BY_ID.get(id) ?? null; }
 // everywhere, so a far coral fish in a save, the journal or the market is known at home too.
 export const FAR_SPECIES = resolveAll([...SPECIES_DATA, ...FAR_CORAL, ...NORTH]).slice(SPECIES_DATA.length);   // Phase 13 (1.4): the northern species (species/north.js) are kept out the same way, after the far coral ones
 for (const sp of FAR_SPECIES) if (!BY_ID.has(sp.id)) BY_ID.set(sp.id, sp);
+// The reef's middle sizes (0.3 to 0.7 m) were too few between the small shoals and the big hunters: one more animal in the pairs and
+// loners, fuller groups of parrotfish, snappers and spadefish. [groups, animals in a group]
+const MID = { queenangel: [2, 2], frenchangel: [2, 2], nassaugrouper: [3, 1], hogfish: [3, 1], queentrigger: [3, 1], stoplightparrot: [3, 5], blueparrot: [2, 5], muttonsnapper: [3, 4],
+  schoolmaster: [3, 9], greysnapper: [3, 8], spadefish: [2, 14], unicornfish: [2, 6], sweetlips: [2, 3], coraltrout: [3, 1] };
+for (const id in MID) { const sp = BY_ID.get(id); if (sp && sp.beh) [sp.beh.groups, sp.beh.count] = MID[id]; }
 const FAR_IDS = new Set(FAR_SPECIES.map((sp) => sp.id));
 // The current region's species (its package's life.species, species/index.js speciesSet): null is the home rules (every species
 // but the far coral ones). key counts the changes, for the caches of other modules (fishing.js rodSpecies).
@@ -148,6 +153,9 @@ export const SITES = { wreck: [], kelp: [], baitball: [], bommie: [] };   // bom
 // current region's (zones.js refills SITES.wreck); the bait balls follow the focus (schools.js).
 // Phase 13 (2.1): a region with a kelp forest of its own (its package's life.kelp, kelpforest.js section 6) lists that forest's
 // clearings as its kelp sites instead, from the package's data, so they are there from the region's first frame.
+// The cold north's wreck stood empty: no species there lives in a 'wreck' zone. These gather round it too, as round any rock
+// (away from home only: in home waters they keep to the kelp).
+const WRECK_TOO = new Set(['pollack', 'saithe', 'atlanticcod', 'haddock', 'wolffish', 'lingcod']);
 const HOME_ONLY_SITES = ['kelp', 'bommie'], keptSites = {};
 /** The kelp sites of a region's own forest: its clearings ({ x, z, r, id }), none for home or a region without one. */
 export function regionKelpSites(pkg) {
@@ -210,6 +218,7 @@ class Population {
     this.bTop = 0; this.bBot = 0; this.k12 = this.k3 = this.kP = 0;
     this.gy = new Float32Array(n).fill(NaN);   // seabed height under each animal (NaN = not sampled yet)
     this.zones = new Set(sp.zones ?? ['reef', 'open']);
+    this.wreckToo = WRECK_TOO.has(sp.id);
     // A fish swims where its nose points: only this much of a sideways velocity moves it (fins sculling, a body slipping out of
     // a turn). Small fish scull a little, big ones hardly.
     this.slip = clamp(0.42 - sp.length * 0.2, 0.12, 0.38);
@@ -283,8 +292,8 @@ class Population {
     return b;
   }
 
-  inZone(x, z) { return this.zones.has(zoneKindAt(x, z)); }
-  wants(kinds) { for (const k of this.zones) if (kinds.has(k)) return true; return false; }
+  inZone(x, z) { const k = zoneKindAt(x, z); return this.zones.has(k) || (this.wreckToo && k === 'wreck' && !isHome()); }
+  wants(kinds) { for (const k of this.zones) if (kinds.has(k)) return true; return this.wreckToo && kinds.has('wreck') && !isHome(); }
   // Take a group out of the water until a later relocation finds a place for it.
   hide(g, F, retry) {
     for (let i = g.i0; i < g.i1; i++) this.gone[i] = 1e9;

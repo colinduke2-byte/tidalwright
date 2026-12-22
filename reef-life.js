@@ -491,9 +491,27 @@ function inView(F, x, y, z, r) {
 
 // ---- the named schools: bluehead wrasse, sergeant majors, grunts, yellowtail, blue tang, squirrelfish ----------------
 // (Phase 9: these replace the generic "tiny fish" clouds. REEF_FISH at the top of the file has every number.)
-const RF = REEF_FISH, RFK = RF.kinds, RF_KIND = Object.fromEntries(RFK.map((k, i) => [k.id, i]));
-const RF_COLS = RFK.flatMap((k) => k.cols.map((h) => C(h)));
-const RF_PARAM = RFK.map((k) => new THREE.Vector4(k.fork, k.eye, k.wig[0], k.wig[1]));
+// The same seven parts played by fish of the far coral chain (species/farcoral.js and the shared Indo-Pacific ones), in the same order:
+// over the head, the cloud on it, the still school and those mixed in, the hoverers, the roving herd, the night shift.
+const INDO_KINDS = [
+  { id: 'greenchromis', len: [0.07, 0.11], deep: 1.2, slim: 0.8, mode: 'top', night: 'shelter', kick: 1.1, fork: 0.6, eye: 0.036, wig: [1, 1],
+    cols: ['#2fb89a', '#72dcc0', '#d8f8ee', '#46c8e0', '#5ad2b0', '#8ff0e0', '#ffffff', '#ffffff'] },
+  { id: 'lyretailanthias', len: [0.08, 0.13], deep: 0.95, slim: 0.8, mode: 'cloud', night: 'bury', kick: 1.5, fork: 0.7, eye: 0.036, wig: [1.1, 1.1], male: 0.1,
+    cols: ['#f08a2a', '#f6a23a', '#f8cfa0', '#e86a70', '#f6b04a', '#b43a9a', '#d868b8', '#f0b0c0'] },
+  { id: 'bluestripesnapper', len: [0.2, 0.32], deep: 0.98, slim: 0.9, mode: 'hang', night: 'out', kick: 1.0, fork: 0.25, eye: 0.034, wig: [0.6, 0.7],
+    cols: ['#f2d02a', '#f6dc3a', '#fbf0c0', '#3a7ae0', '#f6d440', '#ffffff', '#ffffff', '#ffffff'] },
+  { id: 'pennantbanner', len: [0.14, 0.2], deep: 1.5, slim: 0.6, mode: 'hang', night: 'out', kick: 1.0, fork: 0.15, eye: 0.034, wig: [0.6, 0.6],
+    cols: ['#f6f4ea', '#f8f6ee', '#fbfaf4', '#1c1c22', '#f2cc2a', '#f2cc2a', '#ffffff', '#ffffff'] },
+  { id: 'redtoothtrigger', len: [0.24, 0.38], deep: 1.25, slim: 0.75, mode: 'hover', night: 'awake', kick: 1.2, fork: 0.8, eye: 0.028, wig: [0.8, 0.85],
+    cols: ['#262a8a', '#3a44b0', '#5a68c8', '#3aa8a8', '#4aa8b8', '#4a86d8', '#ffffff', '#ffffff'] },
+  { id: 'yellowtang', len: [0.14, 0.2], deep: 1.5, slim: 0.65, mode: 'rove', night: 'shelter', kick: 1.6, fork: 0.1, eye: 0.03, wig: [0.9, 0.9], juv: 0.0,
+    cols: ['#f4d014', '#fadf28', '#fcec6a', '#f0c818', '#f6d820', '#f6d820', '#ffffff', '#ffffff'] },
+  { id: 'soldierfish', len: [0.2, 0.28], deep: 1.1, slim: 0.85, mode: 'night', night: 'emerge', kick: 1.4, fork: 0.45, eye: 0.056, wig: [0.8, 0.8],
+    cols: ['#c81e22', '#e0383a', '#f2a0a0', '#8a1014', '#a81418', '#f6f0f0', '#ffffff', '#ffffff'] },
+];
+const RF = REEF_FISH, RFK = RF.kinds;
+const K_TOP = 0, K_CLOUD = 1, K_HANG = 2, K_HANG2 = 3, K_HOVER = 4, K_ROVE = 5, K_NIGHT = 6;   // places in the list of kinds
+const rfCols = (ks) => ks.flatMap((k) => k.cols.map((h) => C(h))), rfParam = (ks) => ks.map((k) => new THREE.Vector4(k.fork, k.eye, k.wig[0], k.wig[1]));
 // Sightings: index.html points this at state.emit('sighting', id) (journal.js logs the species as seen). One clock for
 // every reef, so the home reef and the outer sites do not log the same species twice within `every` seconds.
 const SIGHT = { fn: null, last: new Map() };
@@ -508,7 +526,7 @@ function sighted(id, t) {
 }
 const RF_GLSL_DECL = /* glsl */`
 varying vec3 vRL; varying vec3 vRK;
-uniform vec3 uRFC[${RF_COLS.length}]; uniform vec4 uRFP[${RF_PARAM.length}];`;
+uniform vec3 uRFC[${RFK.length * 8}]; uniform vec4 uRFP[${RFK.length}];`;
 // Painted in the fragment shader from the fish's own body coordinates (vRL), its kind and variant (vRK.xy) and part (vRK.z).
 const RF_FRAG = /* glsl */`{
   int rk = int(vRK.x + 0.5), rb = rk * 8; vec3 p = vRL; float part = vRK.z, var = vRK.y;
@@ -556,8 +574,34 @@ const RF_FRAG = /* glsl */`{
   }
   diffuseColor.rgb *= col;
 }`;
+// The far chain's fish: the same painting with their own marks (the part between the tail and the eye).
+const RF_FRAG_INDO = (() => {
+  const a = RF_FRAG.indexOf('    if (part < 1.5) {'), b = RF_FRAG.indexOf('  if (part < 0.5 && abs(p.x) > 0.045)');
+  return RF_FRAG.slice(0, a) + /* glsl */`    if (part < 1.5) {
+      if (p.z < -0.52 + 0.3 * prm.x * (1.0 - clamp(abs(p.y) / 0.17, 0.0, 1.0))) discard;
+      if (rk == 1 && var > 1.0 - ${INDO_KINDS[1].male.toFixed(3)}) col = cC;
+    } else if (rk == 3 && p.y > 0.2) col = cBelly;                 // bannerfish: the white streamer
+    else if (rk == 1 && var > 1.0 - ${INDO_KINDS[1].male.toFixed(3)}) col = cB;
+  } else if (rk == 0) {   // blue-green chromis: a shine of blue along the scales
+    if (fract(hn * 4.0 + 0.3) < 0.3 && hn > -0.3) col = mix(col, cMark, 0.55);
+  } else if (rk == 1) {   // sea goldie: orange, a rose line behind the eye; the few big males are purple
+    if (var > 1.0 - ${INDO_KINDS[1].male.toFixed(3)}) col = mix(cB, cA, smoothstep(-0.4, 0.5, hn));
+    else if (u > 0.55 && abs(hn - 0.12 - (u - 0.8) * 0.8) < 0.1) col = cMark;
+  } else if (rk == 2) {   // bluestripe snapper: four blue stripes on yellow
+    if (hn > -0.45 && u < 0.93 && fract(hn * 3.3 + 0.18) < 0.26) col = cMark;
+  } else if (rk == 3) {   // pennant bannerfish: two broad black bands, yellow behind
+    if (abs(u - 0.66 - hn * 0.05) < 0.085 || abs(u - 0.3 - hn * 0.1) < 0.09) col = cMark; else if (u < 0.22) col = cA;
+  } else if (rk == 4) {   // redtooth triggerfish: deep blue, turning sea green toward the tail
+    col = mix(col, cMark, (1.0 - smoothstep(0.03, 0.22, u)) * 0.7);
+    if (u > 0.84 && abs(hn + 0.05) < 0.12) col = cA;
+  } else if (rk == 6) {   // soldierfish: a dark bar behind the head
+    if (abs(u - 0.62) < 0.05) col = cMark;
+  }
+` + RF_FRAG.slice(b);
+})();
 
-function createSchools(scene, A, world, rng) {
+function createSchools(scene, A, world, rng, indo = false) {
+  const RFK = indo ? INDO_KINDS : RF.kinds;
   const heads = spread(A.heads, RF.heads, RF.headGap), H = heads.length;
   const gy = (x, z) => world.groundAt(x, z), GRID = floorGrid(world), fq = GRID.q;
   // ---- groups (one school each) and their fish
@@ -566,17 +610,17 @@ function createSchools(scene, A, world, rng) {
   const per = (m, r) => RF.perHead[m][0] + RF.perHead[m][1] * Math.min(r, RF.rCap);
   for (let h = 0; h < H; h++) {
     const r = heads[h].r;
-    addGroup(RF_KIND.blueheadwrasse, 'cloud', h, per('cloud', r));
-    addGroup(RF_KIND.sergeantmajor, 'top', h, per('top', r));
-    if (h % 2 === 0) addGroup(RF_KIND.frenchgrunt, 'hang', h, per('hang', r));
-    if (h % 3 === 1) addGroup(RF_KIND.yellowtail, 'hover', h, per('hover', r));
-    addGroup(RF_KIND.squirrelfish, 'night', h, per('night', r));
+    addGroup(K_CLOUD, 'cloud', h, per('cloud', r));
+    addGroup(K_TOP, 'top', h, per('top', r));
+    if (h % 2 === 0) addGroup(K_HANG, 'hang', h, per('hang', r));
+    if (h % 3 === 1) addGroup(K_HOVER, 'hover', h, per('hover', r));
+    addGroup(K_NIGHT, 'night', h, per('night', r));
   }
-  for (let k = 0; k < Math.min(RF.herds, H); k++) addGroup(RF_KIND.atlanticbluetang, 'rove', (k * 7) % H, RF.herdSize[0] + rng() * (RF.herdSize[1] - RF.herdSize[0]));
+  for (let k = 0; k < Math.min(RF.herds, H); k++) addGroup(K_ROVE, 'rove', (k * 7) % H, RF.herdSize[0] + rng() * (RF.herdSize[1] - RF.herdSize[0]));
   const G = groups.length;
   let n = 0; for (const g of groups) { g.i0 = n; n += g.n; g.i1 = n; }
-  const mat = lifeMat('swarm', {
-    uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: RF_COLS }, uRFP: { value: RF_PARAM } },
+  const mat = lifeMat(indo ? 'swarm-indo' : 'swarm', {
+    uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: rfCols(RFK) }, uRFP: { value: rfParam(RFK) } },
     vdecl: 'uniform vec3 uSun; uniform float uNight; attribute vec2 aKind;' + RF_GLSL_DECL,
     vert: `vec4 rfP = uRFP[int(aKind.x + 0.5)];
       float rlPh = uTime * 15.0 * rfP.w + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
@@ -586,7 +630,7 @@ function createSchools(scene, A, world, rng) {
       float rlG = pow(abs(dot(rlSide, normalize(uSun))), 5.0) * (1.0 - uNight);
       vColor.rgb *= 1.0 + 0.6 * rlG; }`,
     fdecl: RF_GLSL_DECL,
-    frag: RF_FRAG,
+    frag: indo ? RF_FRAG_INDO : RF_FRAG,
   });
   const geo = reefFishGeo();
   const kindAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 2), 2);
@@ -627,7 +671,7 @@ function createSchools(scene, A, world, rng) {
       else if (g.mode === 'rove') { const L = 1.4 + g.n * 0.05; O[k] = ux * L; O[k + 1] = uy * 0.5; O[k + 2] = uz * L; }
       else { const a = rng() * TAU, rr = r * (0.85 + rng() * 0.45); O[k] = Math.sin(a) * rr; O[k + 1] = -0.35 * r + rng() * (0.35 * r + 0.5); O[k + 2] = Math.cos(a) * rr; }
       let kind = g.kind;
-      if (g.mode === 'hang' && rng() < RF.hangMix) kind = RF_KIND.bluestripedgrunt;
+      if (g.mode === 'hang' && rng() < RF.hangMix) kind = K_HANG2;
       KD[i] = kind;
       const KK = RFK[kind];
       S[i] = KK.len[0] + rng() * (KK.len[1] - KK.len[0]); PH[i] = rng() * TAU; Y[i] = rng() * TAU;
@@ -2003,6 +2047,11 @@ const PROFILES = {
   anchor: { puffers: 2, boxfish: 1, turtles: 1, rays: 1, parrot: 2, octopus: true, spawn: 0.8 },
   // Phase 12 (2.2): a region's own sites (region.js life(): stations and lagoons). bigOnly: only the big animals, none of the
   // home reef's small fish and critters (the Caribbean schools, eels, crabs ...), which a far region does not have.
+  // the far coral chain's dive sites (regions/coral/reefs.js): Indo-Pacific fish (INDO_KINDS); no Caribbean parrotfish, eel or moray
+  'indo-wall': { indo: true, puffers: 2, boxfish: 1, turtles: 1, rays: 0, octopus: true, spawn: 1 },
+  'indo-spurs': { indo: true, puffers: 2, boxfish: 2, turtles: 1, rays: 1, octopus: true, spawn: 1.3 },
+  'indo-heart': { indo: true, puffers: 1, boxfish: 2, turtles: 0, rays: 1, octopus: true, spawn: 1.4 },
+  'indo-gate': { indo: true, puffers: 1, boxfish: 0, turtles: 1, rays: 0, octopus: false, spawn: 0.6 },
   'region-station': { mantas: 3, bigOnly: true },
   'region-lagoon': { turtles: 3, bigOnly: true },
 };
@@ -2040,11 +2089,11 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
   fx.puff = particles.puff; fx.ink = particles.ink; fx.bubbles = particles.bubbles; fx.ripple = particles.ripple; fx.bundle = particles.bundle;
   yield;
   const small = !PR.bigOnly;   // (Phase 12: a region site's big animals alone; every other profile builds exactly as before)
-  const swarms = small ? createSchools(root, A, world, rng) : null; yield;   // the named schools (REEF_FISH)
+  const swarms = small ? createSchools(root, A, world, rng, !!PR.indo) : null; yield;   // the named schools (REEF_FISH)
   // Clownfish are Indo-Pacific; every reef here is Caribbean, so none live in the anemones unless a profile says clown: true
   const clown = PR.clown ? createClownfish(root, A, rng) : null; yield;
   const eels = small ? createGardenEels(root, A, world, rng, features.eelField ?? null) : null; yield;
-  const morays = small ? createMorays(root, A, world, rng) : null; yield;
+  const morays = small && !PR.indo ? createMorays(root, A, world, rng) : null; yield;
   const crabs = small ? createCrabs(root, A, world, rng, fx) : null; yield;
   const bottom = small ? createBottom(root, A, world, rng) : null; yield;
   const shrimp = small ? createShrimp(root, A, rng) : null; yield;
