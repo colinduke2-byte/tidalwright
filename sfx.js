@@ -2,7 +2,9 @@
 // the cast and the bite. All made in code (filtered noise and short sine thumps), no files. Each call is cheap, rate-limited, and
 // does nothing before the first click or key, while muted, or without Web Audio.
 //
-//   sfx.step(kind, k)        kind 'wood' (boat deck, dock), 'sand' (beach), 'ground' (grass, rock) or 'water' (wading); k 0..1 loudness
+//   sfx.step(kind, k, far)   kind 'wood' (boat deck, dock), 'sand' (beach), 'ground' (grass, rock) or 'water' (wading); k 0..1 loudness.
+//                            far: a friend's footstep, { who, near } (near 1 beside you to 0 out of earshot), limited apart from your own
+//   sfx.click()              a small quiet tick for a button in a shop or a menu (every button clicked in the page, below)
 //   sfx.stroke(kind)         a swimming stroke at the surface: 'crawl', 'breast' or 'tread'
 //   sfx.splash(s, under)     a body or a hand into the water, s 0 (slap) .. 1 (jump from the dock)
 //   sfx.oar(inWater, back)   an oar blade going in (with the knock of the oarlock) or coming out (a drip)
@@ -46,9 +48,10 @@ function thump(c, at, f0, f1, dur, gain, type = 'sine') {
 }
 
 export const sfx = {
-  step(kind = 'ground', k = 1) {
-    const c = ready(); if (!c || !gate(c, 'step', 0.1)) return;
-    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.2, k));
+  step(kind = 'ground', k = 1, far = null) {
+    const c = ready(); if (!c || !gate(c, far ? 'step:' + far.who : 'step', 0.1)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.2, k)) * (far ? Math.min(1, Math.max(0, far.near)) : 1);
+    if (!(v > 0.01)) return;
     try {
       if (kind === 'wood') {
         thump(c, t, vary(125), 70, 0.09, 0.045 * v);
@@ -65,6 +68,11 @@ export const sfx = {
         thump(c, t, vary(95), 60, 0.07, 0.04 * v);
       }
     } catch (e) { /* sound is a nicety */ }
+  },
+  click() {
+    const c = ready(); if (!c || !gate(c, 'click', 0.05)) return;
+    const t = c.currentTime + 0.005;
+    try { thump(c, t, vary(520, 0.06), 300, 0.03, 0.022, 'triangle'); burst(c, t, { type: 'bandpass', f0: 2600, q: 1.6, dur: 0.018, att: 0.002, gain: 0.018 }); } catch (e) { /* sound is a nicety */ }
   },
   stroke(kind = 'crawl') {
     const c = ready(); if (!c || !gate(c, 'stroke', 0.25)) return;
@@ -272,3 +280,9 @@ export const sfx = {
 };
 // (the offline audio test reaches the cues from here)
 (globalThis.__twAudio ??= {}).sfx = sfx;
+
+// Every button in a shop or a menu ticks as it is pressed (mouse, touch, keys or controller: all end in a click). Caught on the way
+// down, since the panels stop the event from travelling back up.
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button'); if (b && !b.disabled) sfx.click(); }, true);
+}
