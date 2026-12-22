@@ -75,8 +75,8 @@ export const LAYERS = {
     { feature: 'pond', n: 1, band: [8, 50], r: 5 },
     // the dry valleys fill up (December 2026): scrub and bracken-like fern down in the folds out of the wind, tight copses in the deepest.
     // The scattered walls of chalk blocks that stood here gave way to the real ones (islands-extra/land-gullhaven*.js).
-    { key: 'buttonwood', n: 30, band: [8, 48], slope: 0.6, size: [0.85, 1.35], tree: 0.3, where: 'hollow', grove: 26, clump: 0.7, ry: 'lee' },
-    { key: 'dryscrub', n: 70, band: [8, 45], slope: 0.7, size: [0.8, 1.4], where: 'hollow', clump: 0.55, grove: 24 },
+    { key: 'buttonwood', n: 30, band: [5, 60], slope: 0.6, size: [0.85, 1.35], tree: 0.3, where: 'hollow', grove: 26, clump: 0.7, ry: 'lee' },
+    { key: 'dryscrub', n: 70, band: [6, 70], slope: 0.7, size: [0.8, 1.4], where: 'hollow', clump: 0.55, grove: 24 },
     { key: 'fern', n: 170, band: [8, 52], slope: 0.7, size: [1.0, 1.8], where: 'hollow', clump: 0.72, grove: 22 },
   ],
   // Stillwater Rock: Turk's cap cactus on the granite ledges, sea purslane on the low shelves
