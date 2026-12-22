@@ -58,7 +58,7 @@ export const GEAR = [
   { id: 'pneu', name: 'Pneumatic gun', mode: 'gun', charge: 0.22, reload: 0.3, haul: 0.85, big: 20, line: 20, bands: 1, bandTime: 1.0,
     text: 'Compressed air: one push loads it and every shot is at full power. The fastest shaft. Holds fish to 20 kg.' },
 ];
-/** Spear points. hold[placement] is the chance the fish stays on, for small fish and for big ones. */
+/** Spear points. */
 export const TIPS = {
   flopper: { name: 'Single flopper', price: 0, text: 'The all-round point: one barb that opens behind the fish.' },
   paralyser: { name: 'Paralyser', price: 60, text: 'Three short prongs. A wider point that never loses a small reef fish, but it tears out of anything over 4 kg.' },
@@ -66,7 +66,8 @@ export const TIPS = {
 };
 export const FLOAT_PRICE = 180;
 const PLACE_TEXT = { head: 'Head shot', spine: 'Spine shot from above', gill: 'Clean shot behind the gill plate', body: 'Body shot', tail: 'Tail shot' };
-const HOLD = { head: 1, spine: 1, gill: 0.97, body: 0.88, tail: 0.5 };
+const GRIP = { head: 1, spine: 1, gill: 0.97, body: 0.8, tail: 0.5 };   // how well the point sits there, in the middle of the body at full power
+const WEAR_ALL = 0.88;   // what a whole fight on a tight line wears off it; swimming with the fish, or a float, wears about a third of that
 const CELL = 80;   // m: hunting pressure is kept per 80 m square
 
 export function createSpearKit({ scene, state, life, world, ocean, camera, player, bubbles, spear }) {
@@ -128,7 +129,12 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       played: 0,
       creak(c) { this.played++; tone(140 + 260 * c, 170 + 300 * c, 0.07, 0.07, 'triangle'); hiss(900 + 1400 * c, 4, 0.05, 0.035); },   // the rubber or the arm tightening
       release(gear, p) { this.played++; if (gear.id === 'pneu') { hiss(700, 0.8, 0.22, 0.3); tone(220, 60, 0.12, 0.2); } else if (gear.mode === 'gun' || gear.id === 'sling') { tone(420 * (0.7 + 0.3 * p), 110, 0.16, 0.22, 'triangle'); hiss(2400, 1, 0.09, 0.12); } else hiss(1500, 0.7, 0.14, 0.1 + 0.08 * p); },
-      thunk(kg) { this.played++; const f = clamp(150 - kg * 4, 60, 150); tone(f, f * 0.45, 0.18, 0.5); hiss(420, 1.2, 0.06, 0.3); },
+      /** The point going in: kind 1 through bone (a hard knock on top), 0 held (a dull blow), -1 a poor hold (a slap, no body in it). */
+      thunk(kg, kind = 0) {
+        this.played++; const f = clamp(150 - kg * 4, 60, 150);
+        tone(f, f * 0.45, 0.18, kind < 0 ? 0.24 : 0.5); hiss(kind < 0 ? 900 : 420, 1.2, kind < 0 ? 0.12 : 0.06, 0.3);
+        if (kind > 0) { hiss(1900, 5, 0.03, 0.34); tone(520, 190, 0.05, 0.22, 'triangle'); }
+      },
       sand() { this.played++; hiss(520, 0.6, 0.2, 0.14, 0, 'lowpass'); },
       band(i) { this.played++; tone(300 + 90 * i, 520 + 90 * i, 0.09, 0.09, 'triangle'); hiss(2300, 1.6, 0.04, 0.08, 0.08); },
       pump() { this.played++; hiss(500, 1, 0.5, 0.1); tone(90, 150, 0.5, 0.08); },
@@ -319,26 +325,49 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     if (dir.y < -0.62) return s < -0.42 ? 'tail' : 'spine';   // from above, into the back (unless it is the tail it crosses)
     return s > 0.55 ? 'head' : s > -0.02 ? 'gill' : s > -0.42 ? 'body' : 'tail';
   }
-  /** Decide a hit: { place, hold, stoned, fight, tearAt, big, ratio, text }. power 0..1. */
-  function rollShot(h, place, power, opts = {}) {
-    const g = opts.gear ?? K.gear, tip = opts.tip ?? K.tip, float = opts.float ?? !!data().float, kg = h.weight;
-    const small = kg < 1.5, big = kg >= g.big, ratio = kg / g.big;
-    let p = HOLD[place];
-    if (small) p = place === 'tail' ? 0.78 : 1;
-    if (tip === 'paralyser') p = small ? 1 : kg > 4 ? p * 0.55 : p;
-    else if (tip === 'slip' && kg >= 4) p = place === 'tail' ? 0.88 : 1;
-    p *= 0.8 + 0.2 * power;
-    if (ratio > 1 && tip !== 'slip') p /= 1 + 0.12 * (ratio - 1);
-    const stoned = (place === 'head' || place === 'spine') && rng() < (big ? 0.45 : 0.8);   // a stone shot: it does not fight at all
-    const hold = stoned || rng() < p;
-    let tearAt = -1;
-    if (big && !stoned && hold) {
-      let pt = (1 - HOLD[place]) * 1.3 + 0.1 + 0.14 * clamp(ratio - 1, 0, 2.5);
-      if (tip === 'slip') pt *= 0.3; else if (tip === 'paralyser') pt = Math.min(0.95, pt * 2.2);
-      if (float) pt *= 0.4;
-      if (rng() < clamp(pt, 0, 0.95)) tearAt = 0.15 + 0.7 * rng();   // it tears free when the fish has this much fight left
+  /** How thick the drawn body is at s (-1 tail .. 1 head), as a share of its thickest: its own outline, and a narrow tail behind it. */
+  function outline(sp, s) {
+    const B = sp.body; if (!B || !B.at || !B.depth) return 1;
+    const T = sp.tail ? sp.tail.len ?? 0 : 0, b = (0.5 - 0.5 * s) / Math.max(0.3, 1 - T); if (b >= 1) return 0.3;
+    const at = B.at, d = B.depth; let i = 0; while (i < at.length - 2 && b > at[i + 1]) i++;
+    const u = clamp((b - at[i]) / Math.max(1e-6, at[i + 1] - at[i]), 0, 1); return Math.max(0.25, lerp(d[i], d[i + 1], u) / Math.max(...d));
+  }
+  const _t = { off: 0 };
+  /** Does the shaft's path from v to w touch the fish as it is drawn: a long body with its own outline, head to tail, not a ball round its middle.
+   *  extra: metres of grace round it. off: 0 through the middle of the body .. 1 at its skin. */
+  function touches(h, v, w, extra = 0) {
+    const sp = h.pop.sp ?? h.species, B = sp.body, abx = w.x - v.x, aby = w.y - v.y, abz = w.z - v.z, l2 = abx * abx + aby * aby + abz * abz || 1e-9;
+    if (!B || !B.width || !B.depth) { const u = clamp(((h.x - v.x) * abx + (h.y - v.y) * aby + (h.z - v.z) * abz) / l2, 0, 1); const d = Math.hypot(h.x - v.x - abx * u, h.y - v.y - aby * u, h.z - v.z - abz * u); _t.off = Math.min(1, d / Math.max(0.05, h.radius)); return d <= h.radius + extra; }
+    const yaw = h.pop.yaw ? h.pop.yaw[h.index] : Math.atan2(h.vx, h.vz), hx = Math.sin(yaw), hz = Math.cos(yaw), drawn = Math.max(0.1, h.length * (sp.show ?? 1)), half = drawn * 0.5;
+    const hw = Math.max(0.02, Math.max(...B.width) * 0.5 * drawn), hh = Math.max(0.03, Math.max(...B.depth) * 0.5 * drawn);
+    // where the two lines come nearest, and ten more places along the body for a path that stops short or runs along it
+    const L = Math.sqrt(l2), ax = abx / L, ay = aby / L, az = abz / L, b = ax * hx + az * hz, den = 1 - b * b, wx = v.x - h.x, wy = v.y - h.y, wz = v.z - h.z;
+    const near = den > 1e-4 ? clamp((wx * hx + wz * hz - b * (wx * ax + wy * ay + wz * az)) / den / half, -1, 1) : 0;
+    let best = 1e9, off = 9;
+    for (let i = 0; i <= 11; i++) {
+      const s = i === 11 ? near : i / 5 - 1, qx = h.x + hx * s * half, qz = h.z + hz * s * half, u = clamp(((qx - v.x) * abx + (h.y - v.y) * aby + (qz - v.z) * abz) / l2, 0, 1);
+      const dx = v.x + abx * u - qx, dy = v.y + aby * u - h.y, dz = v.z + abz * u - qz, d = Math.hypot(dx, dy, dz), al = dx * hx + dz * hz, lat = Math.hypot(dx * hz - dz * hx, al), k = outline(sp, s);
+      const r = d > 1e-6 ? k / Math.hypot(lat / d / hw, dy / d / hh) : k * hw;
+      if (d - r < best) best = d - r; if (d / r < off) off = d / r;
     }
-    return { place, hold, stoned, fight: big && hold && !stoned, tearAt, big, ratio, float,
+    _t.off = Math.min(1, off); return best <= extra;
+  }
+  /**
+   * What a hit does. No dice: it follows from where the point went in, how near the middle of the body, how much way the shaft still had,
+   * the size of the fish and the point on the shaft.
+   *   place: placement(); power 0..1: the shot as it left; opts: { off 0 (dead centre) .. 1 (the skin), way 0..1 (speed left at the fish), gear, tip, float }
+   * grip is how well it holds, need what this fish asks for. The fight wears the grip: last is how much of that it can stand (spear fight()).
+   * Returns { place, hold, stoned, fight, tearAt (fight left when it tears if the line is tight all the way, -1 never), big, ratio, grip, last, text ... }.
+   */
+  function rollShot(h, place, power, opts = {}) {
+    const g = opts.gear ?? K.gear, tip = opts.tip ?? K.tip, float = opts.float ?? !!data().float, kg = h.weight, off = opts.off ?? 0.3, pen = power * (opts.way ?? 1);
+    const small = kg < 1.5, big = kg >= g.big, ratio = kg / g.big;
+    const stoned = (place === 'head' || place === 'spine') && off < (big ? 0.42 : 0.8) && pen >= (big ? 0.6 : 0.3);   // through the head or the spine, square on: it does not fight at all
+    let grip = GRIP[place] * (1 - 0.45 * off * off) * clamp(0.5 + 0.75 * pen, 0, 1), need = small ? 0.2 : big ? 0.42 + 0.12 * clamp(ratio - 1, 0, 3) : 0.36;
+    if (tip === 'paralyser') { if (small) need = 0.05; else if (kg > 4) need += 0.24; }   // three prongs: they hold any small fish, and rip out of a heavy one
+    else if (tip === 'slip' && kg >= 4) { grip = 0.35 + 0.65 * grip; need -= 0.1; }      // it toggles behind the skin wherever it went in
+    const hold = stoned || grip >= need, last = stoned ? 9 : 0.32 + 1.5 * (grip - need);
+    return { place, hold, stoned, fight: big && hold && !stoned, tearAt: big && hold && !stoned && last < WEAR_ALL ? clamp(1 - last / WEAR_ALL, 0.04, 0.9) : -1, big, ratio, float, grip, need, last, off,
       monster: ratio >= 2.5 && !float, text: stoned ? PLACE_TEXT[place] + '. Stone dead.' : PLACE_TEXT[place] + (hold ? '.' : ': it will not hold.') };
   }
 
@@ -346,7 +375,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     GEAR, TIPS, K, snd, craft: true,   // craft: false switches the wariness and stillness behaviour off (tests compare with it)
     get gear() { return K.gear; }, get tip() { return K.tip; }, get bands() { return K.bands; },
     get hide() { return K.hide; }, get lost() { return K.lost; }, get fighting() { return K.fight.on; }, counts: K.counts,
-    set rng(f) { rng = f ?? Math.random; }, wariness, pressureAt, addPressure, placement, rollShot, data, sandPuff,
+    set rng(f) { rng = f ?? Math.random; }, wariness, pressureAt, addPressure, placement, rollShot, touches, get offCentre() { return _t.off; }, data, sandPuff,
     /** 0..1 strength of a shot released now. */
     power(charge) {
       const g = K.gear;
@@ -363,8 +392,10 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     },
     rockEntry,
     pad(h, aimed) { if (K.hiders.length && covered(h)) return -h.radius - 1; return (aimed ? 0.3 : 0.12) + (K.tip === 'paralyser' && h.length < 0.45 ? 0.14 : 0); },
-    /** What a shot at this fish along dir would be (for the aim ring). */
-    preview(h, dir) { return placement(h, dir, h.x, h.y, h.z); },
+    /** Metres of grace round the drawn body: a little for the fish that is aimed at, next to none for one that swims into the way. */
+    grace(h, aimed) { if (K.hiders.length && covered(h)) return -99; return (aimed ? 0.1 : 0.03) + (K.tip === 'paralyser' ? 0.12 : 0); },
+    /** What a shot at this fish along dir would be (for the aim ring). at: the point it is aimed at (the middle of the fish without it). */
+    preview(h, dir, at = h) { return placement(h, dir, at.x, at.y, at.z); },
     /** Hauling speed factor on the way back (a gun reels, a heavy fish is slow). */
     haul(S) { return K.gear.haul / (1 + (S.hit ? S.hit.weight / 14 : 0)); },
 
@@ -377,22 +408,22 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (lock && lock.pop.gone[lock.index] <= 0) {
         const sp = lock.species, far = clamp((lockDist - 0.45 * S.range) / (0.55 * S.range + 0.01), 0, 1);
         const alert = clamp(0.2 + 0.12 * (wariness(sp) - 3.6) + 0.45 * clamp(K.fastT, 0, 1) + 0.12 * K.press - 0.5 * K.hide, 0, 1);
-        const m = 4.2 * alert * far * (0.6 + 0.8 * rng());
+        const m = 4.2 * alert * far * (0.75 + 0.5 * ((lock.index * 0.618) % 1));   // (each fish its own nerve, the same every time)
         if (m > 0.5) {
           const k = lock.index * 3, V = lock.pop.v, side = (V[k] * -S.dir.z + V[k + 2] * S.dir.x) >= 0 ? 1 : -1;
-          push(lock, -S.dir.z * side, (rng() - 0.5) * 0.6, S.dir.x * side, m); K.counts.dodges++;
+          push(lock, -S.dir.z * side, 0.3 * ((lock.index * 0.381) % 1) - 0.15, S.dir.x * side, m); K.counts.dodges++;
         }
       }
     },
     /** A fish is hit. Returns the shot (see rollShot); player.js keeps it on the spear state. */
     onHit(S, h, t) {
       _a.copy(S.pos).addScaledVector(S.dir, TIP); nearMiss(S, _a.x, _a.y, _a.z); K.hiders.length = 0;
-      const place = placement(h, S.dir, _a.x, _a.y, _a.z), shot = rollShot(h, place, S.power ?? 1);
+      const place = placement(h, S.dir, _a.x, _a.y, _a.z), shot = rollShot(h, place, S.power ?? 1, { off: S.off, way: S.way });
       K.shot = shot; K.counts.hits++;
-      snd.thunk(h.weight); addPressure(h.x, h.z, 1);
+      snd.thunk(h.weight, shot.stoned ? 1 : shot.hold ? 0 : -1); addPressure(h.x, h.z, 1);
       if (shot.fight) {
         const F = K.fight; F.on = true; F.t = 0; F.stam = 1; F.T = clamp(4 + 1.6 * Math.sqrt(h.weight), 5, 20); F.taut = 0; F.tautT = 0; F.kg = h.weight;
-        F.name = String(h.species.name).toLowerCase(); F.float = shot.float; F.pay = 0; F.said = 0; F.wob = rng() * 6;
+        F.name = String(h.species.name).toLowerCase(); F.float = shot.float; F.pay = 0; F.said = 0; F.wear = 0; F.wob = (h.index * 1.7) % 6;
         const dx = h.x - player.position.x, dz = h.z - player.position.z, d = Math.hypot(dx, dz) || 1; F.fx = dx / d; F.fz = dz / d;
         K.counts.fights++;
         player.say(shot.float ? `${shot.text.replace(/\.$/, '')}: a big ${F.name}. It runs with the float. Let it tire.` : `${shot.text.replace(/\.$/, '')}: a big ${F.name}. Hold on.`, t);
@@ -459,7 +490,9 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       S.dir.copy(_a).divideScalar(d);
       if (!F.float && taut >= 1 && F.said === 0 && F.tautT > 0.4) { F.said = 1; player.say(`The ${F.name} is towing you. Hold on until it tires.`, t); }
       if (shot.monster && F.tautT > 2.2 * E.hold) { F.on = false; return 'lost'; }
-      if (shot.tearAt >= 0 && F.stam <= shot.tearAt * E.tear) { F.on = false; return 'tear'; }
+      // a tight line works the point loose; swimming with the fish, or a float, spares it (E.tear: the helper)
+      F.wear += dt / F.T * E.drain * (0.3 + 1.2 * taut) * E.tear;
+      if (shot.last < 9 && F.wear >= shot.last) { F.on = false; return 'tear'; }
       if (F.stam <= 0) { F.on = false; player.say(`The ${F.name} is spent. Hauling it in.`, t); return 'land'; }
       return 'fight';
     },

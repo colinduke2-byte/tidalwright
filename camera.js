@@ -173,8 +173,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   function hush() { hintT = 0; if (hintShown) { hintShown = false; hintEl.classList.remove('show'); } }
 
   // ---------------- looking ----------------
+  const rodIn = { x: 0, y: 0 }, FIGHT_LOOK = 0.35;
   /** Turn the view by angles in radians: dyaw > 0 turns right, dpitch > 0 tilts the view down (the camera rises). */
   function turn(dyaw, dpitch) {
+    // a fish on: the same movement leans the rod (rodhand.js takes rodIn), and the view turns less, so the fish stays in it
+    const fz = getFishing();
+    if (fz && fz.state === 'fight') { rodIn.x += dyaw; rodIn.y -= dpitch; dyaw *= FIGHT_LOOK; dpitch *= FIGHT_LOOK; }
     if (player.mode === 'helm') {
       orbit = wrap(orbit - dyaw);
       const base = helmPitchBase(diveMix);
@@ -744,6 +748,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     update, shift, offShift,
     /** cabins.js: (dt, camYaw, pitchFoot, camera) => { dist, fov, near }, placing the camera itself; null on deck. */
     room: null,
+    rodIn,                                              // what the view was asked to turn while a fish is on: right +, up + (radians); the reader empties it
     get yaw() { return camYaw; },                       // camera heading; pass to player.update as camYaw
     get pitch() { return pitchNow; },                   // elevation of the camera above its look point, radians
     get distance() { return distNow * pull; },

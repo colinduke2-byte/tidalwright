@@ -18,6 +18,7 @@ import { speciesById, buildSpeciesMesh, weightOf } from './sealife.js';
 import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { here } from './regiongate.js';   // Phase 11 (2.2): only this region's interactables count as "something else near"
 import { newFight, stepFight, startJump, profileOf, FIGHT, TUNE, castSolve, ruleOf, hazardOf, HAZARD } from './fight.js';
+import { createRodHand } from './rodhand.js';   // the rod's angle in a fight
 import { held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FLY, FLIES, FLY_BY, FLY_SPECIES, normalizeFly, kitReady, nextFly, flyMatch, strokePhase, rodElevation, loopProgress,
   carriedAfter, castReach, presentCast, judgeCast, falseCastSpook, wadeSpook, interestOnStrip, interestSitting, strikeHold, flyRule,
@@ -162,7 +163,8 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // the hooked fish
   const F = {}, hook = { sp: null, len: 0, wt: 0, q: 0, fish: null, y: 0, backing: false, pressT: -1, held: 0 };
   const env = { ox: 0, oz: 0, rnd: Math.random, lineStrength: FLY.fight.strength, reelSpeed: FLY.fight.reel, depthAt, landR: FLY.fight.landR, drag: FLY.fight.drag,
-    jumper: false, awayV: 0, maxLine: FLY.line.len + FLY.line.backing, cover: '', coverDist: TUNE.coverDist, landStam: FIGHT.tired };
+    jumper: false, awayV: 0, maxLine: FLY.line.len + FLY.line.backing, cover: '', coverDist: TUNE.coverDist, landStam: FIGHT.tired, side: 0, lift: 0 };
+  const rodHand = createRodHand(); let wayT = 0, lastFace = 0;
   let dragSet = FLY.fight.drag, dragShow = 0, lastEv = '';
   const landed = { sp: null, len: 0, wt: 0, rule: 'choice', decided: false, kept: false, t: 0 };
   let lastCtx = null, heldT = 0, wadeSpeed = 0;
@@ -618,7 +620,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ per frame
   const _aim = new THREE.Vector3();
   api.update = function update(dt, t, ctx) {
-    dt = clamp(dt, 0, 0.05); lastCtx = ctx; st += dt; heldT = ctx.held ? heldT + dt : 0;
+    dt = clamp(dt, 0, 0.05); lastCtx = ctx; st += dt; if (raw !== 'fight' && api.on) rodHand.update(dt, false, ctx, 0); heldT = ctx.held ? heldT + dt : 0;
     wadeSpeed = player ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
     if (panelHold > 0) panelHold -= dt;
@@ -722,6 +724,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       }
       case 'fight': {
         env.ox = hand.x; env.oz = hand.z; env.drag = dragSet;
+        rodHand.update(dt, true, ctx, Math.atan2(F.x - hand.x, F.z - hand.z)); env.side = rodHand.side; env.lift = rodHand.lift;
         const ev = stepFight(F, held, dt, env);
         if (ev) { lastEv = ev; note('ev:' + ev); }
         if (ev === 'jump') { ring(F.x, F.z, 1.6, 0.9, 1.3); try { sfx.splash(0.7); } catch (e) { /* sound is a nicety */ } say('It jumps! Let go', 1.4, 'warn'); }
@@ -733,9 +736,12 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
         let y = sy - Math.min(F.dep, Math.max(0.15, wd - 0.12)), pitch = 0, roll = 0;
         if (F.jump >= 0) { const u = F.jump / F.jumpDur; y = sy + Math.sin(u * Math.PI) * F.jumpH; pitch = 0.9 * (1 - 2 * u); roll = 0.6 * Math.sin(u * 7); }
         hook.y = y;
-        if (f) { const a = F.phase === 'run' ? Math.atan2(F.rdx, F.rdz) : Math.atan2(hand.x - F.x, hand.z - F.z); f.yaw += wrap(a - f.yaw) * Math.min(1, dt * 5); f.x = F.x; f.z = F.z; drawFish(f.m, f.slot, F.x, y, F.z, f.yaw, pitch, roll, f.len, F.phase === 'run' ? 1.5 : 0.8, f.ph += dt * 9); }
+        if (f) { const a = F.phase === 'run' ? Math.atan2(F.rdx, F.rdz) : Math.atan2(hand.x - F.x, hand.z - F.z) + (F.face || 0) * (1.15 - 0.5 * Math.max(0, F.opp)) * clamp(F.stam * 1.6, 0, 1); f.yaw += wrap(a - f.yaw) * Math.min(1, dt * 5); f.x = F.x; f.z = F.z; drawFish(f.m, f.slot, F.x, y, F.z, f.yaw, pitch, roll, f.len, F.phase === 'run' ? 1.5 : 0.8, f.ph += dt * 9); }
         if (Math.random() < dt * (F.phase === 'run' ? 6 : 1.5)) ring(F.x, F.z, 0.5 + F.k, 0.35, 0.9);
-        elevT = F.phase === 'run' || F.jump >= 0 ? 0.75 : 1.15 - 0.3 * F.T; vis = placeRod(dt, elevT, 6);
+        elevT = F.phase === 'run' || F.jump >= 0 ? 0.75 : 1.15 - 0.3 * F.T;
+        elevT = Math.max(0.12, (elevT + (F.lift > 0 ? 0.35 * F.lift : (elevT - 0.12) * F.lift)) * (1 - 0.45 * Math.abs(F.side))); castYaw = Math.atan2(F.x - hand.x, F.z - hand.z) - F.side * 1.05;   // the rod goes where it is leaned
+        { const w = F.P.way, was = wayT; wayT += dt * w.beat * (F.phase === 'run' ? 1.35 : 1); if (Math.floor(wayT) !== Math.floor(was) && F.jump < 0) bendAmt += 0.12 * w.knock * F.T; if (F.face !== lastFace) { if (lastFace) ring(F.x, F.z, 0.9 + F.k, 0.5, 0.9); lastFace = F.face; } }
+        vis = placeRod(dt, elevT, 6);
         tightLine(F.x, y, F.z, F.T, t);
         lineColours(vis, 0.15, F.L > FLY.line.len ? (F.L - FLY.line.len) / F.L : 0);
         flyMesh.visible = false; api.active = true;
