@@ -60,7 +60,7 @@ const res = make(), again = make(), props = (r) => { let g = null; r.group.trave
   ok('built twice, every prop is in the same place (co-op)', same && res.obstacles.length === again.obstacles.length);
   const t = shore.stats(res.group); console.log(`the near group: ${t.tris} triangles, ${t.calls} calls`);
   ok('the near group is under its 250 000 triangles', t.tris < 250000, String(t.tris));
-  ok('the well, the log seat and the old outrigger stand on dry ground, clear of the village', res.anchors.sights.length === 3 && res.anchors.sights.every((s) => H(s.x, s.z) > 0.7 && Math.hypot(s.x - m.x, s.z - m.z) > 200), res.anchors.sights.map((s) => H(s.x, s.z).toFixed(2)).join(' '));
+  ok('the well, the log seat, the old outrigger and the hearth stand on dry ground, clear of the village', res.anchors.sights.length === 4 && res.anchors.sights.every((s) => H(s.x, s.z) > 0.7 && Math.hypot(s.x - m.x, s.z - m.z) > 200), res.anchors.sights.map((s) => H(s.x, s.z).toFixed(2)).join(' '));
 }
 
 // ---- 3. the footpath ---------------------------------------------------------------------------------------------------------------

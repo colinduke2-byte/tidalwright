@@ -48,6 +48,7 @@ const MOTU_LOOK = [
 /** The part of the village motu that keeps the exact ground Brightwater was planned on (village.js): 0 there, 1 well clear of it. */
 const villageFree = (m, da, ac) => (m.i === 0 && m.id === 'brightwater' ? Math.max(sm(140, 200, Math.abs(da)), sm(6, 20, ac)) : 1);
 
+const TRACKS = [-6, 322, -258];   // m along the village motu: where the footpath's three tracks come over to the ocean beach (the ledge is broken there)
 const RIM_N = 4096, RIMS = new WeakMap();
 /**
  * The rim by bearing, worked out once per record (every ground sample reads it): R the flat's centre line, hw its half width as planned
@@ -59,17 +60,21 @@ function rimOf(I, P) {
   let T = RIMS.get(I); if (T) return T;
   T = { R: new Float32Array(RIM_N + 2), hw: new Float32Array(RIM_N + 2), hi: new Float32Array(RIM_N + 2), ho: new Float32Array(RIM_N + 2), ap: new Float32Array(RIM_N + 2), hoa: new Float32Array(RIM_N + 2), wnd: new Float32Array(RIM_N + 2) };
   const v = P.motu[0], village = v.id === 'brightwater', R0 = P.R0;
+  // the plan's own slow curves are read at every fourth bearing and drawn through (Catmull-Rom, within a centimetre)
+  const NC = RIM_N / 4, cr = new Float64Array(NC), cw = new Float64Array(NC), cd = new Float64Array(NC);
+  for (let i = 0; i < NC; i++) { const th = (i / NC) * TAU - Math.PI, s = Math.sin(th), c = Math.cos(th); cr[i] = P.ringR(c, s); cw[i] = P.flatW(c, s, th); cd[i] = Math.pow(P.windward(th), 1.5); }
+  const curve = (A, i) => { const k = i >> 2, f = (i & 3) / 4, a = A[(k + NC - 1) % NC], b = A[k % NC], c = A[(k + 1) % NC], d = A[(k + 2) % NC]; return f ? b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))) : b; };
   for (let i = 0; i <= RIM_N; i++) {
     const th = (i / RIM_N) * TAU - Math.PI, s = Math.sin(th), c = Math.cos(th), X = c * R0, Z = s * R0;
     const dg = Math.abs(angDiff(th, P.thG)) * R0, gk = sm(470, 700, dg), vk = village ? sm(210, 420, Math.abs(angDiff(th, v.th)) * R0) : 1, ki = gk * vk;
-    const R = P.ringR(c, s), hw = P.flatW(c, s, th);
+    const R = curve(cr, i), hw = curve(cw, i);
     let hoa = 0, delta = 0; const rel = angDiff(th, P.thG);
     for (const H of P.hoa) { let d = Math.abs(rel - H.a); if (d > Math.PI) d = TAU - d; d *= R0; if (d < H.hw * 6) { hoa = Math.max(hoa, H.d * sm(H.hw * 1.25, H.hw * 0.6, d)); delta = Math.max(delta, Math.min(1, H.hw / 22) * sm(H.hw * 5, H.hw * 0.8, d + 14 * N(X * 0.02, Z * 0.02))); } }
     T.R[i] = R; T.hw[i] = hw; T.hoa[i] = hoa;
     T.hi[i] = hw + ki * (24 * N(X * 0.0061 + 3, Z * 0.0061) + 12 * N(X * 0.019, Z * 0.019 + 7) + 5 * N(X * 0.055 + 1, Z * 0.055));
     T.ho[i] = hw + gk * (9 * N(X * 0.0085, Z * 0.0085 - 4) + 12 * sm(-0.35, 0.5, N(X * 0.007 - 6, Z * 0.007)) * N(X * 0.036 + 6, Z * 0.036));
     T.ap[i] = Math.max(ki * sm(0.05, 0.55, N(X * 0.0036 - 8, Z * 0.0036 + 2)), gk * delta);
-    T.wnd[i] = Math.pow(P.windward(th), 1.5);
+    T.wnd[i] = curve(cd, i);
   }
   for (const k in T) T[k][RIM_N + 1] = T[k][1];   // (a bearing of exactly PI reads one past the end)
   RIMS.set(I, T); return T;
@@ -144,7 +149,8 @@ export function shape(I) {
         if (MS.sump) { const b = Math.hypot((u - MS.sump.u) * m.len * 0.6, q.ax - 0.08 * q.wd) / MS.sump.r; if (b < 1.5) land = Math.min(land, mix(land, MS.sump.h + 0.12 * N(x * 0.2, z * 0.2), sm(1.5, 0.6, b))); }
         if (q.ax > 0 && k < 0.3 && k > -0.2) {   // the ledge of old reef rock along the ocean shore, broken into stretches
           const st = sm(-0.05, 0.2, N(da * 0.017 + m.i * 5.3, 4.4) + MS.ledge) * sm(1.02, 0.85, Math.abs(u)) * vf;
-          if (st > 0) land = Math.max(land, mix(-0.85, 0.3 + 0.13 * N(x * 0.33, z * 0.33), st * sm(0, 0.045, k + 0.13 + 0.09 * N(da * 0.09, 1.7))));
+          let gap = 1; if (vf > 0 && m.id === 'brightwater') for (let i = 0; i < 3; i++) { const d = Math.abs(da - TRACKS[i]); if (d < 15) gap = sm(7, 15, d); }
+          if (st * gap > 0) land = Math.max(land, mix(-0.85, 0.3 + 0.13 * N(x * 0.33, z * 0.33), st * gap * sm(0, 0.045, k + 0.13 + 0.09 * N(da * 0.09, 1.7))));
         }
       }
       if (MS.pond) { const pu = (u - MS.pond.u) * m.len, pv = ac + m.w * 0.12, e = Math.hypot(pu / 1.6, pv) / (m.w * MS.pond.r); if (e < 1.4) land = mix(land, -0.35 + 0.1 * N(x * 0.2, z * 0.2), sm(1.4, 0.75, e)); }
@@ -230,7 +236,7 @@ export function shape(I) {
       for (let j = 0; j < n; j++) { const da = (j - half) * st; if (da * sd > 0) F[j] += off * sm(70, 0, Math.abs(da) - Math.abs(e)); }
       return e;
     });
-    const cross = [{ da: -6, from: -25, to: 62 }, { da: 322, from: at(322), to: 54 }, { da: -258, from: at(-258), to: 58 }];
+    const cross = TRACKS.map((da, i) => ({ da, from: i ? at(da) : -25, to: [62, 54, 58][i] }));
     const crossDa = (c, ac) => c.da + 5 * Math.sin(ac * 0.07 + c.da) * sm(c.from, c.from + 15, ac);
     for (const c of cross) { let ac = 30; for (; ac < c.to; ac += 1) { const p = toXZ(m, crossDa(c, ac), ac); if (height(p.x, p.z) < 0.8) break; } c.to = ac; }   // to the top of the ocean beach
     const k = (da, ac) => {
@@ -419,8 +425,8 @@ const spar = (b, a, c, r0, r1, col) => b.add(S.tubeGeo([new THREE.Vector3(...a),
 /**
  * The land's own dressing, all of it in the island's merged props mesh or as more of props it already draws (no new draw call): coral
  * rubble on each storm ridge and slabs prised off the ledge; storm blocks out on the reef flat; palms leaning over the lagoon; and
- * along the village motu's footpath a well in the hollow, a log seat and an old outrigger at one tip, a fish weir of coral stone below
- * the other, and a line of stakes from each tip toward the story stone beyond it, to wade by. Its own random sequences.
+ * along the village motu's footpath a well in the hollow, a log seat and an old outrigger at one tip, a hearth and a net rack toward
+ * the other, a fish weir of coral stone in the shallows between, and a line of stakes from each tip toward the story stone beyond it, to wade by. Its own random sequences.
  */
 function* dressMotu(K, shp, palms) {
   const { I, H, sc, builder: b, obstacles, boxes } = K, P = shp.plan, r = mulberry((I.seed || 1) * 431 + 17), C = Object.fromEntries(Object.entries({ ...ROCKS, ...TIMBER }).map(([k, v]) => [k, S.C(v)]));
@@ -513,6 +519,22 @@ function* dressMotu(K, shp, palms) {
     yield* lay([[pen[0] - 2, pen[1] + 6.2], [da0 - 9, sh0 - 26], [da0 - 34, sh0 - 12]]);
     for (const [u, v] of [[2.2, 6.3], [-2.2, 6.3], [0, -6.6]]) { const p = at(pen[0] + u, pen[1] + v); spar(b, [p.x, p.y - 0.4, p.z], [p.x + (r() - 0.5) * 0.2, 1.35 + r() * 0.5, p.z + (r() - 0.5) * 0.2], 0.06, 0.04, C.dark); obstacles.push({ x: p.x, z: p.z, r: 0.12 }); }
   }
+  // toward the other tip, where the weir's catch comes ashore: a hearth of coral stones, a log to sit on, and a rack with a net over it
+  {
+    const da = -m.len * 0.84, h = at(da, TR.at(da) - 4.6), d = Math.atan2(m.tx, m.tz), ux = Math.sin(d), uz = Math.cos(d), vx = uz, vz = -ux; sights.push({ x: h.x, z: h.z, r: 4.4 });
+    const put = (u, v) => { const x = h.x + ux * u + vx * v, z = h.z + uz * u + vz * v; return [x, H(x, z), z]; };
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, p = put(Math.sin(a) * 0.62, Math.cos(a) * 0.62); chunk(b, r, p[0], p[1] - 0.05, p[2], 0.3, 0.2, 0.24, a + d, i % 3 ? C.grey : C.dark); }
+    b.add(new THREE.CircleGeometry(0.55, 8).rotateX(-Math.PI / 2), S.mat(h.x, h.y + 0.04, h.z), S.C('#4a4440'));
+    for (const e of [0.3, 1.9, 3.3]) { const p = put(Math.cos(e) * 0.4, Math.sin(e) * 0.4); spar(b, [p[0], p[1] + 0.05, p[2]], [h.x - (p[0] - h.x) * 0.5, h.y + 0.16, h.z - (p[2] - h.z) * 0.5], 0.05, 0.04, S.C('#2f2822')); }
+    const l0 = put(-1.2, 1.7), l1 = put(1.1, 1.9); spar(b, [l0[0], l0[1] + 0.14, l0[2]], [l1[0], l1[1] + 0.13, l1[2]], 0.19, 0.16, C.grey);
+    const p0 = put(-1.5, -2.3), p1 = put(1.5, -2.5), top = Math.max(p0[1], p1[1]) + 1.55;
+    for (const p of [p0, p1]) { spar(b, [p[0], p[1] - 0.4, p[2]], [p[0], top + 0.12, p[2]], 0.06, 0.05, C.dark); obstacles.push({ x: p[0], z: p[2], r: 0.13 }); }
+    spar(b, [p0[0] - ux * 0.3, top, p0[2] - uz * 0.3], [p1[0] + ux * 0.3, top, p1[2] + uz * 0.3], 0.045, 0.04, C.grey);
+    const net = S.C('#8fa39a'), P2 = [], n = 9;   // the net, hung over the bar to dry in uneven folds
+    for (let i = 0; i <= n; i++) { const t = i / n, x = mix(p0[0], p1[0], t), z = mix(p0[2], p1[2], t), len = 0.75 + 0.3 * Math.sin(i * 1.9) + 0.25 * Math.sin(t * Math.PI); P2.push([x, z, len]); }
+    for (let i = 0; i < n; i++) { const [x0, z0, a0] = P2[i], [x1, z1, a1] = P2[i + 1], q = [[x0, top + 0.03, z0], [x0, top - a0, z0], [x1, top + 0.03, z1], [x1, top + 0.03, z1], [x0, top - a0, z0], [x1, top - a1, z1]]; b.add(new THREE.BufferGeometry().setFromPoints(q.map((v) => new THREE.Vector3(...v))), null, i % 3 === 1 ? S.C('#7c9087') : net, { double: true, jitter: 0.22 }); }
+  }
+  yield 'hearth';
   // stakes to wade by, from each tip across the awash flat to the story stone beyond, a strip of red cloth on each
   for (const [sd, id] of [[1, 'knot'], [-1, 'home']]) {
     const st = STORY.stones.find((s) => s.id === id), a = at(sd * m.len * 1.02, TR.at(sd * m.len * 1.02)); if (!st) continue;
