@@ -1516,8 +1516,8 @@ function makeBarnacle(K, c, forced) {
       // a few long rows of the front flippers, then a glide on them (looks only: its way and pace are the script's)
       const row = sstep(-0.35, 0.3, Math.sin(t * 0.5) + 0.35 * Math.sin(t * 0.19 + 1) + (T.v > 1.6 ? 0.8 : 0)); T.row = (T.row ?? row) + (row - (T.row ?? row)) * damp(2, dt); herd.amp[0] = 0.3 + 0.85 * T.row;
       herd.stroke(0, dt, (0.5 + T.v * 0.5) * (0.3 + 0.9 * T.row)); herd.set(0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); herd.flush();
-      // the barnacle crust rides the shell (same transform as the instance)
-      writeTRS(crust.matrix.elements, 0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); crust.matrixWorldNeedsUpdate = true;
+      // the barnacle crust rides the shell (where the turtle is drawn: on the real sea, its pose eased)
+      for (let q = 0; q < 16; q++) crust.matrix.elements[q] = herd.m[q]; crust.matrixWorldNeedsUpdate = true;
       return E.t < 900;
     },
     shift(dx, dz) {
@@ -2231,7 +2231,7 @@ function makeBubbleNet(K, c, forced) {
         w.lunging = Ti >= BN.rise && Ti < BN.rest;
         if (w.lunging) {
           herd.hide(i);
-          writeTRS(_arr16, 0, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1); _mA.fromArray(_arr16); _mA.toArray(M.body.instanceMatrix.array, o);
+          writeTRS(_arr16, 0, w.x, w.y + (WATER ? WATER.lift(w.x, w.z, w.y, L) : 0), w.z, w.yaw, w.pitch, w.roll, 1); _mA.fromArray(_arr16); _mA.toArray(M.body.instanceMatrix.array, o);
           // the jaw drops about its hinge (31 to 39 degrees: both jaws still point up out of the water) and the throat under it deepens and widens as it fills
           _mB.makeTranslation(0, 0, HINGE * L); _mC.makeRotationX(w.gape * w.open); _mB.multiply(_mC); _mC.makeScale(0.86 + 0.14 * w.puff, 0.5 + 0.5 * w.puff, 1); _mB.multiply(_mC);
           _mD.makeTranslation(0, 0, -HINGE * L); _mE.copy(_mA).multiply(_mB).multiply(_mD); _mE.toArray(M.jaw.instanceMatrix.array, o);
