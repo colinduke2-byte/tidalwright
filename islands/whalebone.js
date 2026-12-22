@@ -332,10 +332,10 @@ function* moorStones(K) {
     for (let k = 0; k < 6; k++) { const a = rng() * TAU, d = fr * (0.5 + rng() * 0.6); plant('tussock', fx + Math.sin(a) * d, fz + Math.cos(a) * d, 1 + rng() * 0.7); }
   }
   // thickets in the lee of the tors and scarps, their backs to the wind: scrub in a wedge, a bent tree or two where it is deepest
-  const back = Math.atan2(DOWNWIND[0], DOWNWIND[1]);
+  const back = Math.atan2(DOWNWIND[0], DOWNWIND[1]); let bush = 'dryscrub'; try { S.libGeo(bush); } catch { bush = 'gorse'; }   // (flora.js brings the scrub; without it, as in some tests, the island's own bush)
   for (const [lx, lz, lr, n] of ROCK.lees) for (let k = 0; k < n; k++) {
     yield* breathe(); const a = back + (rng() - 0.5) * 1.5, d = rng() * lr, x = lx + Math.sin(a) * d, z = lz + Math.cos(a) * d; if (!open(x, z, 1.1)) continue;
-    if (k === 0) { if (sc.addOn(H, 'windtree', x, z, { ry: -0.95 + (rng() - 0.5) * 0.3, s: 0.65 + rng() * 0.25 }) !== null) solid(x, z, 0.4); } else sc.addOn(H, 'dryscrub', x, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6, sy: 0.75 + rng() * 0.2 });
+    if (k === 0) { if (sc.addOn(H, 'windtree', x, z, { ry: -0.95 + (rng() - 0.5) * 0.3, s: 0.65 + rng() * 0.25 }) !== null) solid(x, z, 0.4); } else sc.addOn(H, bush, x, z, { ry: rng() * TAU, s: 0.8 + rng() * 0.6, sy: 0.75 + rng() * 0.2 });
   }
   // marram on the blown sand, behind the beach and round the bones
   for (let k = 0, n = 0; k < 700 && n < 48; k++) {
