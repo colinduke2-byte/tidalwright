@@ -239,10 +239,13 @@ function coralMaterial(kind) {
     },
   });
 }
+// The flat patches are there to read as colour from the boat: a diver's own neighbourhood has the corals themselves, so there they dissolve.
+const patchLook = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (uTwUw.x > 0.5 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(16.0, 30.0, length(vTwWorld - cameraPosition))) discard;`); };
 let LIB = null;
 function lib() {
   if (LIB) return LIB;
-  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch' }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
+  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch', onShader: patchLook }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
   return LIB;
 }
 /** What a region's warm list needs from the kit (task 3.4b): the three coral materials as the pools draw them (instanced, with an
@@ -984,10 +987,10 @@ function* buildSiteGen(site, ctx) {
   // ---------------- meshes: rock (chunks of 16 domes), blobs, far colour patches ----------------
   const P0 = ROCKS[type] ?? ROCKS.patch, L = lib(), meshes = []; let rockTris = 0;
   const flush = (b, name, m = L.rockMat, cast = false) => { if (!b.tris) return; const mm = new THREE.Mesh(b.geometry('plain'), m); mm.name = name; mm.castShadow = cast; mm.receiveShadow = true; group.add(freezeMatrix(mm)); meshes.push(mm); rockTris += b.tris; };
-  for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); rocks.mesh(b, P0, i, i + 8); yield 8; flush(b, 'coral-rock'); }
+  for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); for (let q = i; q < Math.min(i + 8, rocks.domes.length); q += 2) { rocks.mesh(b, P0, q, q + 2); yield 8; } flush(b, 'coral-rock'); }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
-    for (const o of blobs) b.add(blobGeo(1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 });
+    let q = 0; for (const o of blobs) { b.add(blobGeo(1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
     flush(b, 'coral-rock-blobs');
   }
   yield 9;
@@ -995,18 +998,21 @@ function* buildSiteGen(site, ctx) {
   {
     const n = patches.length / 6, pos = new Float32Array(n * 7 * 9), col = new Float32Array(n * 7 * 9);
     // a patch ends where the rock falls away or rises (its corner stood out in the water as a dark flap)
-    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 5 && Math.abs(y - top(x + dx * k, z + dz * k)) > 0.2 + 0.7 * k * Math.hypot(dx, dz); q++) k *= 0.55; return k; };
+    const lies = (x, y, z, dx, dz) => { const len = Math.hypot(dx, dz), g = top(x + dx, z + dz); return Math.abs(y - g) < 0.12 + 0.3 * len && Math.abs((y + Math.max(y, g)) / 2 - top(x + dx / 2, z + dz / 2)) < 0.1 + 0.15 * len; };
+    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 6 && !lies(x, y, z, dx * k, dz * k); q++) k *= 0.55; return k; }, rim = new Float64Array(24);
     let o = 0;
     for (let i = 0; i < n; i++) {
-      if (i % 150 === 149) yield 9;
+      if (i % 50 === 49) yield 9;
       const x = patches[i * 6], z = patches[i * 6 + 1], rr = patches[i * 6 + 2], y = top(x, z) + 0.04;
       if (!Number.isFinite(y)) continue;
       const cr = patches[i * 6 + 3] * 0.8, cg = patches[i * 6 + 4] * 0.8, cb = patches[i * 6 + 5] * 0.8, a0 = r() * TAU;
+      for (let k = 0; k < 7; k++) {   // each corner once: two triangles share it
+        const a = a0 + k / 7 * TAU, r1 = rr * (0.8 + 0.3 * Math.sin(a * 3 + i)), dx = Math.sin(a) * r1, dz = Math.cos(a) * r1, q = onRock(x, y, z, dx, dz);
+        rim[k * 3] = x + dx * q; rim[k * 3 + 2] = z + dz * q; rim[k * 3 + 1] = Math.max(y, top(rim[k * 3], rim[k * 3 + 2]) + 0.03);
+      }
       for (let k = 0; k < 7; k++) {
-        const a = a0 + k / 7 * TAU, b = a0 + (k + 1) / 7 * TAU, r1 = rr * (0.8 + 0.3 * Math.sin(a * 3 + i)), r2 = rr * (0.8 + 0.3 * Math.sin(b * 3 + i));
-        const ka = onRock(x, y, z, Math.sin(a) * r1, Math.cos(a) * r1), kb = onRock(x, y, z, Math.sin(b) * r2, Math.cos(b) * r2);
-        const ax = x + Math.sin(a) * r1 * ka, az = z + Math.cos(a) * r1 * ka, bx = x + Math.sin(b) * r2 * kb, bz = z + Math.cos(b) * r2 * kb;
-        pos.set([x, y + 0.08, z, bx, Math.max(y, top(bx, bz) + 0.03), bz, ax, Math.max(y, top(ax, az) + 0.03), az], o);
+        const a = k * 3, b = (k + 1) % 7 * 3;
+        pos.set([x, y + 0.08, z, rim[b], rim[b + 1], rim[b + 2], rim[a], rim[a + 1], rim[a + 2]], o);
         col.set([cr, cg, cb, cr * 0.85, cg * 0.85, cb * 0.85, cr * 0.85, cg * 0.85, cb * 0.85], o); o += 9;
       }
     }

@@ -35,6 +35,7 @@
 // Conventions: y up, sea level 0, metres. Model space faces +z. Headings: forward = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
+import { rockLook } from './coral-look.js';
 import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf, livesHere, regionSpeciesKey, speciesById } from './sealife.js';   // (livesHere: the region's species, Phase 13 leak fix)
 import { zoneAt } from './region.js';   // Phase 11 (2.5): the current region's layout (region.js; the atlas itself at home)
 import { frameBudget } from './lod.js';
@@ -115,6 +116,7 @@ function critMat(key, o = {}) {
       sh.vertexShader = vs;
       if (o.frag) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${o.fdecl ?? ''}`)   // the toon fragment shader already has uTime
         .replace('#include <color_fragment>', `#include <color_fragment>\n${o.frag}`);
+      o.look?.(sh);
     },
   });
   if (o.transparent) { m.transparent = true; m.depthWrite = false; }
@@ -378,6 +380,12 @@ function seatY(world, x, z, r) {
   let g = world.groundAt(x, z);
   for (let k = 0; k < 6; k++) { const a = k * TAU / 6; g = Math.min(g, world.groundAt(x + Math.sin(a) * r, z + Math.cos(a) * r)); }
   return g;
+}
+/** The den stones wear the reef rock's surface (coral-look.js); the hole itself stays dark. */
+function denLook(sh) {
+  rockLook(sh, true);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 crKeep = diffuseColor.rgb;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ndiffuseColor.rgb = mix(crKeep, diffuseColor.rgb, smoothstep(0.01, 0.04, crKeep.g));');
 }
 /** Rock with a dark hole on its +z face (morays and octopus dens). The hole's mouth is at ROCK_HOLE. */
 const ROCK_HOLE = { y: 0.34, z: 0.74 };
@@ -1712,7 +1720,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   }
 
   const puffs = createPuffs(root);
-  const rocks = new Body(root, rockGeo(), critMat('rock'), 8, 'rocks', { anim: false, fixed: true });
+  const rocks = new Body(root, rockGeo(), critMat('rock', { look: denLook }), 8, 'rocks', { anim: false, fixed: true });
   const hermits = createHermits(root, world, puffs, stats);
   const octopus = createOctopus(root, world, puffs, stats, rocks, memory);
   const seahorses = createSeahorses(root, world, stats, (id) => { sighting(id); sayOnce('seahorse', 'A seahorse, its tail wrapped round a blade of seagrass.', 120); });

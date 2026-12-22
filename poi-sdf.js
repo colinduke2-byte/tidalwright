@@ -71,7 +71,7 @@ export function rockMaterial() {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoiLight = aLight;\nvPoiGlow = aGlow;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPoiLight;\nvarying float vPoiGlow;')
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n        gl_FragColor.rgb *= mix(vPoiLight, 1.0, clamp(dot(twLamp + twSpot(vTwWorld, twNn), vec3(0.4)) * 1.6, 0.0, 1.0));\n        if (uTwUw.x > 0.5) gl_FragColor.rgb += (diffuseColor.rgb + 0.05) * uTwUwFog[1] * (0.55 + 0.45 * twNn.y) * (0.30 + 0.45 * vPoiLight);   // by day the water itself lights rock a little: black rock keeps its shape\n        gl_FragColor.rgb += vec3(0.08, 0.75, 0.6) * vPoiGlow * (0.75 + 0.25 * sin(uTime * 0.9 + vTwWorld.x * 0.7 + vTwWorld.z * 0.5));');
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n        gl_FragColor.rgb *= mix(vPoiLight, 1.0, clamp(dot(twLamp + twSpot(vTwWorld, twNn), vec3(0.4)) * 1.6, 0.0, 1.0));\n        if (uTwUw.x > 0.5) { vec3 pr = sqrt(max(diffuseColor.rgb, vec3(0.0))); gl_FragColor.rgb += pr * (1.0 - 0.5 * pr) * (1.0 + 2.6 * (1.0 - smoothstep(0.15, 0.5, pr.g))) * uTwUwFog[1] * (0.9 + 0.4 * twNn.y) * (0.45 + 0.45 * vPoiLight) * exp(-length(vViewPosition) * 0.04); }   // by day the water itself lights rock a little, black rock most: it keeps its shape\n        gl_FragColor.rgb += vec3(0.08, 0.75, 0.6) * vPoiGlow * (0.75 + 0.25 * sin(uTime * 0.9 + vTwWorld.x * 0.7 + vTwWorld.z * 0.5));');
   } });
   return ROCK;
 }

@@ -689,7 +689,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
   }
   const structGeo = sb.geometry('plain');
   mark('structures');
-  const structMesh = new THREE.Mesh(structGeo, makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: rockLook }));
+  const structMesh = new THREE.Mesh(structGeo, makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: (sh) => rockLook(sh, true) }));
   structMesh.castShadow = structMesh.receiveShadow = true; structMesh.name = 'reef-rock'; group.add(structMesh);
   // one of a kind: the old brain coral, a dome the size of a small car on the lagoon sand (its own rng, so the rest
   // of the reef keeps its layout). Chosen here so its collider joins the grid; the instance is placed with the kinds.
@@ -1447,7 +1447,7 @@ function* buildSiteGen(site, P, ctx) {
 }
 const tmpC = new THREE.Color();
 let ROCK_MAT = null;
-const siteRockMat = () => ROCK_MAT ??= makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: rockLook });
+const siteRockMat = () => ROCK_MAT ??= makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: (sh) => rockLook(sh, true) });
 
 /** Streams the dive sites of one atlas reef zone near the focus. See the block comment above. */
 export function buildReefFor(zone, ctx) {
