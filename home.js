@@ -910,7 +910,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (!net || net.mode === 'solo' || SHOW_ALL) return;
     if (net.mode === 'host' && sharedW) {
       if ((pubT -= dt) > 0) return; pubT = building ? 0.25 : 1;
-      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, k: keepNow(), l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]),
+      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, ...(keepNow() ? { k: keepNow() } : {}), l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]),
         mt: encodeCounts(MATERIAL_IDS, h.mat), f: h.fund | 0, cr: encodeCounts(CROPS.map((c) => c.id), h.crops), b: building ? [IDS.indexOf(building.id), building.level, Math.round(building.t * 10)] : null };
       return;
     }
