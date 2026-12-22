@@ -54,7 +54,8 @@ function pane(G, W, own) {
 }
 /** A pool of light on the ground round (x, z): a fan of rings, brightest in the middle, nothing at the rim. ground(x, z) the height. */
 function spill(G, x, z, r, k, ground, own, clip = null, lift = 0.08) {
-  const n = 14, rings = [0, r * 0.35, r * 0.7, r], ks = [1, 0.55, 0.18, 0].map((q) => [0.9 * k * q, 0.55 * k * q, 0.22 * k * q]);
+  // (1 - t2)^4: it dies away so gently that the eye, which sees the dark in steps of its own, finds no rim; over a wider ground than r so as much of it is lit
+  const n = 16, M = 6, rings = [], ks = []; for (let i = 0; i <= M; i++) { const t = i / M, q = k * 0.8 * (1 - t * t) ** 4; rings.push(r * 1.6 * t); ks.push([0.9 * q, 0.54 * q, 0.2 * q]); }
   // clip { x, z, ry, hw, hd }: the pool is held inside that turned rectangle (a lantern on the quay lights the quay, not the air beside it)
   const inside = (px, pz) => {
     if (!clip) return [px, pz];
@@ -66,7 +67,7 @@ function spill(G, x, z, r, k, ground, own, clip = null, lift = 0.08) {
   const c = [x, ground(x, z) + lift, z];
   for (let i = 0; i < n; i++) {
     quad(G, c, at(1, i + 1), at(1, i), c, ks[0], ks[1], ks[1], ks[0], own);
-    for (let ri = 1; ri < 3; ri++) quad(G, at(ri, i), at(ri, i + 1), at(ri + 1, i + 1), at(ri + 1, i), ks[ri], ks[ri], ks[ri + 1], ks[ri + 1], own);
+    for (let ri = 1; ri < M; ri++) quad(G, at(ri, i), at(ri, i + 1), at(ri + 1, i + 1), at(ri + 1, i), ks[ri], ks[ri], ks[ri + 1], ks[ri + 1], own);
   }
 }
 /** A lantern's flame seen through its glass: two small crossed quads. */

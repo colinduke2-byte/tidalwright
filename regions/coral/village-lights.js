@@ -24,11 +24,11 @@ import { brightwater } from './village.js';
 export const LIGHTS = {
   warm: '#ffb45e', fire: '#ff8a3a',
   halo: 0.55, haloK: 0.7,       // m, strength: a lantern's bulb of light
-  spill: 3.4, spillK: 0.5,      // m, strength: its pool on the floor under it
-  path: 3.8,                    // m: a path lantern's pool
+  spill: 4.6, spillK: 0.5,      // m, strength: its pool on the floor under it
+  path: 5.6,                    // m: a path lantern's pool
   hall: 0.28,                   // the meeting house's panels, a share of a pane
   pane: 0.7,                    // a lit door or window pane's strength
-  fireSpill: 6.5, fireK: 0.75,  // the fire pit's pool
+  fireSpill: 9.5, fireK: 0.75,  // the fire pit's pool
   far: { near: 110, full: 220, fade0: 2600, fade1: 6500, px: 0.0065, min: 1.6 },   // far points: fade in from near to full m; out in the haze; size d * px, at least min m
   pool: { reach: 200, slots: [1, 2], lantern: 8.5, fire: 11, k: 1.5 },               // the shared lamp slots
   fireHours: [17.6, 23.4],      // the fire pit burns
@@ -77,7 +77,7 @@ export function* lightSteps(plan) {
   const spill = (x, fy, z, r, c, o, R = 6, n = 16) => {
     by = rects.filter((q) => x + r >= q.x0 && x - r <= q.x1 && z + r >= q.z0 && z - r <= q.z1);
     const s0 = surf(x, z), cs = [];
-    for (let ri = 0; ri <= R; ri++) { const t = ri / R; cs.push(col(c, ri === R ? 0 : Math.pow(1 - t, 1.6))); }
+    for (let ri = 0; ri <= R; ri++) { const t = ri / R; cs.push(col(c, 0.9 * (1 - t * t) ** 4)); }   // (dies away so gently that no rim shows in the dark)
     const P = (ri, k) => {
       const a = k / n * Math.PI * 2, px = x + Math.cos(a) * r * ri / R, pz = z + Math.sin(a) * r * ri / R, q = surf(px, pz);
       const same = q.deck === s0.deck && (!q.deck || Math.abs(q.y - s0.y) < 0.05);
@@ -98,7 +98,7 @@ export function* lightSteps(plan) {
   for (const L of plan.lights) {
     const o = L.owner ? houseIx.get(L.owner) ?? -1 : L.kind === 'fire' ? -2 : -1;
     if (L.kind === 'lantern') { halo(L.x, L.y, L.z, LIGHTS.halo, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.spill, col(warm, LIGHTS.spillK), o); }
-    else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK), o, 4, 12); }   // a path lantern: the same light, its pool in fewer pieces
+    else if (L.kind === 'lamp') { halo(L.x, L.y, L.z, LIGHTS.halo * 0.9, col(warm, LIGHTS.haloK), o); spill(L.x, L.fy, L.z, LIGHTS.path, col(warm, LIGHTS.spillK), o, 5, 12); }   // a path lantern: the same light, its pool in fewer pieces
     else if (L.kind === 'fire') spill(L.x, L.fy, L.z, LIGHTS.fireSpill, col(fire, LIGHTS.fireK), o);
     else spill(L.x, L.fy, L.z, 1.6, col(fire, 0.35), o);
     yield;
