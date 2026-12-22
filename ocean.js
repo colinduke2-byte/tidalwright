@@ -268,7 +268,7 @@ export const HULL_GLSL = /* glsl */`
     float off = max(g, 0.0), fall = exp(-off / (0.35 * K + 0.12 * lam));
     float ahead = smoothstep(-1.2 * K, 0.0, along);                       // nothing ahead of the stem
     float aft = 1.0 - smoothstep(L + 0.4 * lam, L + 1.4 * lam, along);    // and it runs out astern
-    float side = 1.0 + clamp(M.x * sign(b.x), -0.6, 0.6) * 1.4;          // the low side heaps up more water
+    float side = 1.0 + clamp(M.x * clamp(b.x / (0.7 * K), -1.0, 1.0), -0.6, 0.6) * 1.4;   // the low side heaps up more water (eased across her middle line: a jump there drew a straight crease ahead of her stem and far astern)
     float tw = cos(6.2832 * along / lam) * fall * ahead * aft;
     // the bow wave proper: a ridge peeling off the stem at a little under the Kelvin angle
     float ridge = off - along * 0.42, bw = exp(-ridge * ridge / (0.08 * K + 0.02 * V)) * exp(-along / (0.25 * L + 0.4)) * ahead;
@@ -551,20 +551,24 @@ const WATER_FRAG = /* glsl */`
     return vec2(on * smoothstep(0.0, 0.07, u) * exp(-ag / life) * (1.0 - smoothstep(0.6, 0.97, u)), u);
   }
   // The foam a hull makes (her own boat frame b, gap g from her side; Z, M as uHullZ, uHullM; st0: the half breadth of her
-  // transom; fc: the foam pattern here, fp the pixel's size). Returns x: solid foam, y: lace, z: all of it (for the night glow),
+  // transom; st1: her half breadth 12 % aft of the stem; fc: the foam pattern here, fp the pixel's size). Returns x: solid foam, y: lace, z: all of it (for the night glow),
   // w: how much the water right against her side is darkened.
-  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float fc, float fp) {
+  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float st1, float fc, float fp) {
     float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z, in0 = step(-0.05, g), go = max(g, 0.0);
     // along her side: a soft skirt of broken water, none when she lies still, thinning toward the stern
-    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02)) * step(-0.4, along);
-    // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft
-    float ridge = go - along * 0.42;
-    float bowK = exp(-ridge * ridge / (0.05 * K + 0.035 * V)) * exp(-max(along, 0.0) / (0.20 * L + 0.4)) * smoothstep(1.0, 4.0, V) * step(-0.3, along);
-    bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * step(-0.8, along));
+    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02)) * smoothstep(-0.6, 0.3, along);
+    // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft, with the water it has
+    // torn up lying between it and her. How much is by her speed for her length (a brig ghosting along makes none) and by how
+    // full her bow is (st1: her half breadth an eighth of the way aft): a sharp bow slices, a bluff one shoves.
+    float full = clamp(st1 / (0.055 * L), 0.6, 1.7), run = smoothstep(0.10, 0.42, V / sqrt(9.81 * L)) * full, aftK = max(along, 0.0);
+    float ridge = go - along * 0.42, rw = 0.05 * K + 0.035 * V + 0.012 * aftK * aftK;
+    float bowK = exp(-ridge * ridge / rw) * exp(-aftK / (0.22 * L * (0.5 + 0.5 * run) + 0.4)) * min(run * 1.25, 1.1) * smoothstep(-0.45, 0.1, along);
+    bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
+    bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * smoothstep(-0.9, 0.25, along));
     float aftD = Z.x - b.z;                                                           // behind the transom
     float churnK = smoothstep(0.8, 3.5, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
       * (1.0 - smoothstep(st0 * 0.7 + aftD * 0.18, st0 * 1.35 + aftD * 0.32 + 0.35, abs(b.x)));
-    float solid = twFoam(fc, clamp(max(bowK * 0.95, sideK * 0.7), 0.0, 1.0) * in0, 0.10, fp), churn = twFoam(fc, clamp(churnK * 0.85, 0.0, 1.0), 0.16, fp);
+    float solid = twFoam(fc, clamp(max(bowK * 0.9, sideK * 0.62), 0.0, 0.86) * in0, 0.14, fp), churn = twFoam(fc, clamp(churnK * 0.72, 0.0, 0.8), 0.20, fp);
     // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
     float shade = 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, g)) * in0;
     return vec4(solid * 0.95, churn * 0.85, max(solid, churn), shade);
@@ -1022,14 +1026,15 @@ const WATER_FRAG = /* glsl */`
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
     // measured at the water's own height), lace streaming along her sides and a bow wave that grow with speed, the
     // churned water under her stern, and spray-white water round the bow when she slams.
-    float hullFoam = 0.0, hullFoamX = 0.0;
+    float hullFoam = 0.0, hullFoamX = 0.0, fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: this foam is made a hand's breadth at a time, not in the sea's big patches)
     if (hullG < 8.0 * uHullM.z + 2.0) {
-      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, ft.x, fp);
+      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, twHullSt(mix(uHullZ.y, uHullZ.x, 0.12)).x, fcH, fp);
+      col = mix(col, mix(cShallow, uFoam, 0.30), clamp(hf.z, 0.0, 1.0) * 0.4 * lit);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoam = hf.z;
       col *= 1.0 - hf.w;
     }
     if (hullXK >= 0 && hullXG < 8.0 * uHullXM[hullXK].z + 2.0) {   // another boat's
-      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, ft.x, fp);
+      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, twHullXSt(hullXK, mix(uHullXZ[hullXK].y, uHullXZ[hullXK].x, 0.12)).x, fcH, fp);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoamX = hf.z * uHullXC[hullXK].w;
       col *= 1.0 - hf.w;
     }
@@ -1737,6 +1742,8 @@ const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
 const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 s, the foam trail lingers for 13
+/** The way along a trail from (x, z), m. */
+function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length; i++) { const s = trail[i]; D += Math.hypot(s.x - x, s.z - z); x = s.x; z = s.z; } return D; }
 function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -1795,14 +1802,15 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
     const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
+    const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
@@ -1827,6 +1835,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         trail.unshift(s);
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
+      D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
       for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s); }
@@ -1919,14 +1928,14 @@ export function createLongWake(scene, ocean) {
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = kelvinWidth(d / wl, wk);
+    const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, D - d);
     for (let j = 0; j < 3; j++) {
       const side = j - 1, o = n * 3 + j, vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = d / wl;
+      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = d / wl;
     }
     n++;
   }
@@ -1954,6 +1963,7 @@ export function createLongWake(scene, ocean) {
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
+      D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, s);
       for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s); }
