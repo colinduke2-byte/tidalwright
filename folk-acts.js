@@ -274,13 +274,13 @@ export const ACTS = {
     sitAt(P, TUNE.seatH + 0.08, p.s);
     const c = (u * 0.42 + p.seed * 0.3) % 1, up = sstep(c < 0.3 ? c / 0.3 : c < 0.45 ? 1 : 1 - (c - 0.45) / 0.3);   // the spoon to the mouth, held there, down again
     P[KI.chX] = 0.2; P[KI.nkX] = 0.24 - 0.12 * up;
-    P[KI.aLx] = -0.6; P[KI.eL] = -1.4; P[KI.aLz] = -0.08; P[KI.gL] = 0.7;                       // the bowl in the left hand, over the lap
-    P[KI.aRx] = -0.6 - 0.8 * up; P[KI.eR] = -1.3 - 0.8 * up; P[KI.aRz] = 0.05 + 0.2 * up; P[KI.gR] = 0.9;
+    P[KI.aLx] = -0.4; P[KI.aLy] = -0.6; P[KI.eL] = -1.3; P[KI.aLz] = 0.2; P[KI.gL] = 0.7;                       // the bowl in the left hand, over the lap
+    P[KI.aRx] = -0.45 - 0.5 * up; P[KI.aRy] = 0.55 - 0.2 * up; P[KI.eR] = -1.35 - 0.8 * up; P[KI.aRz] = -0.2; P[KI.gR] = 0.9;
   } },
   wave: { mask: 'upper', props: [], pose(P, u, p) {
     const k = Math.sin(u * 8.5);
     P[KI.chX] = -0.02; P[KI.nkX] = -0.06; P[KI.nkZ] = 0.06; P[KI.chZ] = 0.04;
-    P[KI.aRx] = -2.3; P[KI.aRz] = -0.5 + 0.16 * k; P[KI.eR] = -0.75 + 0.2 * k; P[KI.gR] = 0;
+    P[KI.aRx] = -0.2; P[KI.aRy] = -1.6; P[KI.aRz] = -1.6; P[KI.eR] = -1.6 + 0.3 * k; P[KI.gR] = 0;      // the elbow out to the side, the forearm up and swinging
   } },
   point: { mask: 'upper', props: [], pose(P, u, p) {
     const k = sstep(Math.sin(u * 0.9 + p.seed) * 2 + 1.2);      // the arm out, dropped and out again
@@ -296,7 +296,7 @@ export const ACTS = {
   cheer: { mask: 'upper', props: [], pose(P, u, p) {
     const k = 0.5 + 0.5 * Math.sin(u * 6 + p.seed);
     P[KI.chX] = -0.1; P[KI.nkX] = -0.14;
-    P[KI.aLx] = P[KI.aRx] = -2.55 - 0.2 * k; P[KI.eL] = P[KI.eR] = -0.55 + 0.3 * k; P[KI.aLz] = 0.42; P[KI.aRz] = -0.42; P[KI.gL] = P[KI.gR] = 0.8;
+    P[KI.aLx] = P[KI.aRx] = 0; P[KI.aLy] = 1.6; P[KI.aRy] = -1.6; P[KI.aLz] = 2.3 + 0.3 * k; P[KI.aRz] = -2.3 - 0.3 * k; P[KI.eL] = P[KI.eR] = -0.4 - 0.5 * (1 - k); P[KI.gL] = P[KI.gR] = 0.8;
   } },
 };
 // Layers over the walk and the stand (one arm, or an added lean): what is carried, a lantern, a stoop, a hunch in the rain.
@@ -349,7 +349,7 @@ const PROPS = {
   book: { at: 'L', geo: () => solid([[box(0.2, 0.035, 0.27), 'leather', M(-0.05, 0.03, 0.04, 0, 0, 0.2)], [box(0.19, 0.04, 0.25), 'paper', M(-0.05, 0.05, 0.04, 0, 0, 0.2)]]) },
   taper: { at: 'R', geo: () => solid([[cyl(0.015, 0.012, 1.5), 'woodL', M(0, -0.55, 0)], [box(0.03, 0.06, 0.03), 'brass', M(0, -1.3, 0.02)]]) },
   mug: { at: 'R', geo: () => solid([[cyl(0.04, 0.036, 0.1, 7), 'tin', M(0.0, 0.0, 0.0, Math.PI / 2, 0, 0)], [box(0.015, 0.015, 0.05), 'tin', M(0.05, 0, 0)]]) },
-  bowl: { at: 'L', geo: () => solid([[cyl(0.075, 0.045, 0.06, 8), 'clay', M(0, 0.0, 0.05, Math.PI / 2 - 0.35, 0, 0)], [cyl(0.066, 0.066, 0.008, 8), 'straw', M(0, 0.012, 0.082, Math.PI / 2 - 0.35, 0, 0)]]) },
+  bowl: { at: 'hangL', geo: () => solid([[cyl(0.085, 0.045, 0.06, 9), 'canvas', M(-0.02, 0.05, 0.02)], [cyl(0.074, 0.074, 0.008, 9), 'clay', M(-0.02, 0.079, 0.02)]]) },
   spoon: { at: 'R', geo: () => solid([[box(0.012, 0.012, 0.17), 'woodL', M(0, 0, 0.08)], [box(0.03, 0.012, 0.045), 'woodL', M(0, 0, 0.17)]]) },
   pipeHand: { at: 'R', geo: () => solid([[cyl(0.006, 0.006, 0.16, 4), 'woodD', M(0, 0, 0.06, Math.PI / 2, 0, 0)], [cyl(0.018, 0.014, 0.04, 6), 'woodD', M(0, 0.02, 0.14)]]) },
   line: { at: 'R', geo: () => solid([[cyl(0.012, 0.012, 1.4, 4), 'rope', M(0, -0.45, 0.6, 0.85, 0, 0)]]) },
@@ -542,7 +542,7 @@ function createSystem(scene) {
     const act = p.act && ACTS[p.act];
     if (act && p.w > 0.5) putAll(act.props);
     for (let li = 0; li < LAYER_NAMES.length; li++) if (p.layers[LAYER_NAMES[li]] > 0.5 && !(act && p.w > 0.5)) putAll(LAYERS[LAYER_NAMES[li]].props);
-    for (let i = 0; i < p.pieces.length; i++) { const k = p.pieces[i]; if (PROPS[k] && k !== 'cane' && !(k === 'pipe' && has('pipeHand'))) put(k); }
+    for (let i = 0; i < p.pieces.length; i++) { const k = p.pieces[i]; if (PROPS[k] && k !== 'cane' && !(k === 'pipe' && (has('pipeHand') || has('bowl')))) put(k); }
     if (p.layers.lantern > 0.5 && act && p.w > 0.5 && act.mask !== 'full' && !ARMS_BUSY[p.act]) { put('lantern'); put('glow'); }
     rig.root.updateWorldMatrix(true, true);
     const e = rig.root.matrixWorld.elements, yaw = Math.atan2(e[8], e[10]), s = p.s;
