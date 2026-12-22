@@ -72,7 +72,7 @@ ok(count[21] > all * 0.4 && count[20.3] > all * 0.35, 'most of the evening windo
 ok(count[23] > 8 && count[23] < count[21] * 0.75, 'at eleven people are going to bed', count[23]);
 ok(count[3] >= 1 && count[3] <= 3, 'at three only one or two windows', count[3]);
 ok(count[6] > 4 && count[6] < count[21], 'at six the early risers', count[6]);
-{ settle(12); const g = B.glassL, a = g.attr.array; let lit = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - g.base[i]) > 0.01) lit++; ok(lit === 0 && !M.visible && !B.glowL.mesh.visible && !B.sprL.mesh.visible, 'at noon nothing is lit and no light mesh is drawn', { lit, windows: count[12] }); }
+{ settle(12); const g = B.glassL, a = g.attr.array; let lit = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - g.base[i]) > 0.01) lit++; ok(lit === 0 && !M.visible && B.lampParts.every((m) => !m.visible) && !B.glowL.mesh.visible && !B.sprL.mesh.visible, 'at noon nothing is lit and no light mesh is drawn', { lit, windows: count[12] }); }
 // one at a time: the greatest number of windows that change in one tenth of an hour (five seconds) of the evening
 {
   let was = null, most = 0, changes = 0; for (let h = 20.5; h < 25; h += 0.1) { const s = TL.wins.map((w) => TL.winLit(w, h % 24)); if (was) { let c = 0; s.forEach((v, i) => { if (v !== was[i]) c++; }); most = Math.max(most, c); changes += c; } was = s; }

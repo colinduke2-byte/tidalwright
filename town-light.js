@@ -67,7 +67,7 @@ function lightAt(near, x, y, z, nx, ny, nz) {
   }
   return sum > 0.55 ? 0.55 + (sum - 0.55) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
-/** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(tri positions, light x albedo per corner, peak) takes each lit piece. */
+/** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(three corners: x, y, z, r, g, b, light; the triangle's number) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {
   for (let t = 0; t < tris; t += 256) { litRun(b, t, Math.min(tris, t + 256), grid, CELL, put, seen, H, list); if (over()) yield 'lamplight'; }
 }
@@ -106,7 +106,7 @@ function litRun(b, t0, t1, grid, CELL, put, seen, H, list = null) {
     const l0 = lightAt(near, x0, y0, z0, nx, ny, nz), l1 = lightAt(near, x1, y1, z1, nx, ny, nz), l2 = lightAt(near, x2, y2, z2, nx, ny, nz), small = r < 0.75;   // (small: no side over about 1.3 m)
     if (small && Math.max(l0, l1, l2) < LAMPLIGHT.floor) continue;
     const A0 = [x0, y0, z0, C[o], C[o + 1], C[o + 2], l0], A1 = [x1, y1, z1, C[o + 3], C[o + 4], C[o + 5], l1], A2 = [x2, y2, z2, C[o + 6], C[o + 7], C[o + 8], l2];
-    if (small) { put(A0, A1, A2); continue; }
+    if (small) { put(A0, A1, A2, t); continue; }
     // pieces: three corners (x, y, z, r, g, b, light), cut along the longest side while the light bends across it
     st.length = 0;
     st.push([A0, A1, A2, 0]);
@@ -120,7 +120,7 @@ function litRun(b, t0, t1, grid, CELL, put, seen, H, list = null) {
         const c = lightAt(near, (A[0] + B[0] + D[0]) / 3, (A[1] + B[1] + D[1]) / 3, (A[2] + B[2] + D[2]) / 3, nx, ny, nz);
         if (long > 16 || Math.abs(m[6] - (p[6] + q[6]) / 2) > LAMPLIGHT.step || Math.abs(c - (A[6] + B[6] + D[6]) / 3) > LAMPLIGHT.step) { st.push([p, m, s, depth + 1], [m, q, s, depth + 1]); continue; }
       }
-      put(A, B, D);
+      put(A, B, D, t);
     }
   }
 }
@@ -146,7 +146,7 @@ function litDoor(d, src, put) {
   for (let i = 0; i < nU; i++) for (let j = 0; j < nV; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), e = at(i, j + 1); put(a, b, c); put(a, c, e); }
 }
 /**
- * The lamplight mesh's arrays { pos, col (Float32Array), tris }: the light of the street lamps (posts: the foot of each) on every triangle in the
+ * The lamplight mesh's arrays { pos, col (Float32Array), src (the town's triangle under each piece, or -1), tris }: the light of the street lamps (posts: the foot of each) on every triangle in the
  * solid target of the kit K, and on the open ground between the streets (which is terrain, not part of the town's mesh) as a
  * draped disc that leaves out what the town's own paving covers. Lanterns owned by a house (K.doorLamps) go to the glow target
  * instead, with that house's name in K.wins, so they come on with it. Yields when over() says the step's time is up.
@@ -168,12 +168,12 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
     }
   };
   // first the pieces with their peak light, then a floor that keeps the count under the cap
-  const pc = [], pk = [];
+  const pc = [], pk = [], ps = [];
   // (a piece the size of a hand counts for less than its light: under the cap, dim bolts, leaves and box corners go before the dim edge of a pool on the paving)
-  const put = (A, B, D) => {
+  const put = (A, B, D, t = -1) => {
     const m = Math.max(topOf(A), topOf(B), topOf(D)); if (m <= F) return;
     const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2], a4 = ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2) / 4;   // (its area, squared)
-    pc.push(A, B, D); pk.push(a4 >= SMALL * SMALL ? m : m * Math.sqrt(Math.sqrt(a4) / SMALL));
+    pc.push(A, B, D); ps.push(t); pk.push(a4 >= SMALL * SMALL ? m : m * Math.sqrt(Math.sqrt(a4) / SMALL));
   };
   yield* litTriangles(b, tris, src, put, over, seen, H);
   yield 'lamplight:town';
@@ -210,12 +210,12 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   if (pk.length > LAMPLIGHT.cap) { const bins = new Uint32Array(1024); for (const m of pk) bins[Math.min(1023, Math.floor(m * 2048))]++; let left = pk.length, i = 0; while (i < 1023 && left > LAMPLIGHT.cap) left -= bins[i++]; floor = i / 2048; }
   if (over()) yield 'lamplight:floor';
   let n = 0; for (const m of pk) if (m > floor) n++;
-  const pos = new Float32Array(n * 9), col = new Float32Array(n * 9), wp = [], wc = [];
+  const pos = new Float32Array(n * 9), col = new Float32Array(n * 9), from = new Int32Array(n), wp = [], wc = [];
   for (let i = 0, o = 0; i < pk.length; i++) {
-    if (pk[i] > floor) { wp.length = wc.length = 0; writeLit(wp, wc, pc[i * 3], pc[i * 3 + 1], pc[i * 3 + 2], floor); for (let k = 0; k < 9; k++, o++) { pos[o] = wp[k]; col[o] = wc[k]; } }
+    if (pk[i] > floor) { from[o / 9] = ps[i]; wp.length = wc.length = 0; writeLit(wp, wc, pc[i * 3], pc[i * 3 + 1], pc[i * 3 + 2], floor); for (let k = 0; k < 9; k++, o++) { pos[o] = wp[k]; col[o] = wc[k]; } }
     if ((i & 1023) === 0 && over()) yield 'lamplight:write';
   }
-  pc.length = pk.length = 0; paved.clear();
+  pc.length = pk.length = ps.length = 0; paved.clear();
   // the door lanterns, each house's into the glow target under its own name
   if (K.doorLamps && K.doorLamps.length && K.wins) {
     const G = K.glow;
@@ -234,7 +234,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
       if (over()) yield 'lamplight:door';
     }
   }
-  return { pos, col, tris: pos.length / 9, floor };
+  return { pos, col, src: from, tris: pos.length / 9, floor };
 }
 
 /** The lamplight's material: additive on the surface itself; `color` is the dusk (one uniform, no vertex is rewritten). */

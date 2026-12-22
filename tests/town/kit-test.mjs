@@ -23,7 +23,7 @@ const A = await h.ev(async () => {
   const bn = parts.benches.filter((b) => !b.platform), benchHi = Math.max(...bn.map((b) => b.y - H(b.x, b.z))), benchLo = Math.min(...bn.map((b) => b.y - H(b.x, b.z)));
   const specSig = new Set(); // silhouettes: ridge direction, hip, storeys, dormers, lean-to, turret, boards, big door
   const spec = {}; for (const m of parts.specs) { const s = m.s; specSig.add([s.ridge, !!s.hip, s.storeys, (s.dormers || []).length, !!s.leanTo, !!s.turret, !!s.boards, !!s.big, !!s.bayAt].join()); spec[m.key] = 1; }
-  const near = T.scene.getObjectByName('town-near'); let meshes = 0, tris = 0; near.traverse((o) => { if (o.isMesh && o.geometry && o.visible) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  const near = T.scene.getObjectByName('town-near'); let meshes = 0, tris = 0; near.traverse((o) => { if (o.isMesh && o.geometry && o.visible) { meshes++; tris += Math.min(o.geometry.drawRange.count, o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });   // (the town's areas share one buffer: each counts its own stretch)
   const bld = T.scene.getObjectByName('town-buildings'), sh = T.scene.getObjectByName('town-shadow');
   const oc = T.ocean; let boatErr = 0; T.advance(0.5);
   for (const q of parts.boats) { const hh = oc.heightAt(q.x, q.z, T.clock ? T.clock.t : 0); boatErr = Math.max(boatErr, Math.abs(q.m.position.y - hh)); }

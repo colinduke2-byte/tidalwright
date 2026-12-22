@@ -35,6 +35,7 @@ import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { greenOf, buildGreenSteps, buildGreenFar } from './town-green.js';   // trees, hedgebanks and the working ground along the shore
+import { splitSolid, splitLamp, createLod } from './town-lod.js';   // the near town by areas, and its small things only as far as they are seen
 import { createTownLights, bakeLamplight, lamplightMaterial, lampWave, duskPhase, stormDark } from './town-light.js';   // the town at night: windows by the hour, lamplight on the streets and walls
 import { SITES as BAIT_SITES } from './sealife.js';
 import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
@@ -372,19 +373,6 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   let stepUntil = Infinity;
   const over = () => performance.now() > stepUntil;
   const mkMesh = (b, mat, name, shadow = true) => { const m = new THREE.Mesh(b.geometry(), mat); m.name = name; m.castShadow = shadow; m.receiveShadow = true; return m; };
-  /** The near town's solid mesh, as shore.js Builder.geometry makes it, in steps: the arrays, then the normals (three vertices a face, none shared) a stretch at a time. */
-  function* solidGeo(b) {
-    if (b.lf && b.lf.length) return b.geometry();   // (leaf cards bring normals of their own)
-    const geo = new THREE.BufferGeometry(), pa = new Float32Array(b.pos); geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); yield 'mesh:pos';
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.col), 3)); yield 'mesh:col';
-    const na = new Float32Array(pa.length), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3();
-    for (let i = 0; i < pa.length; i += 9) {
-      if (i % 90000 === 0 && i && over()) yield 'mesh:normals';
-      P0.fromArray(pa, i); P1.fromArray(pa, i + 3); P2.fromArray(pa, i + 6); P2.sub(P1); P0.sub(P1); P2.cross(P0).normalize();
-      for (let k = 0; k < 9; k += 3) P2.toArray(na, i + k);
-    }
-    geo.setAttribute('normal', new THREE.BufferAttribute(na, 3)); return geo;
-  }
   let doorsAcc = null;   // while the town builds: the houses' doors, to become one instanced mesh that swings (see buildGen)
   const TL = createTownLights({ folk: FOLK });   // the windows by the hour and the borrowed lamp slots (town-light.js), for the near and the far town together
   let KT = null;         // the kit being built (trail lamps and signs write into it)
@@ -543,7 +531,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
     const H = groundMemo(), rng = mulberry(4242), Q = L.quay;
-    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; const b = Kt.solid, g = Kt.glass, P = Kt.P;
+    const Kt = Kit.makeKit(H); KT = Kt; Kt.wins = []; Kt.posts = []; Kt.hung = []; Kt.doorLamps = []; Kt.solid.det = []; const b = Kt.solid, g = Kt.glass, P = Kt.P;
     const obstacles = Kt.obstacles, boxes = [], walk = [];
     doorsAcc = [];
     for (const k in L.doors) { const D = L.doors[k]; D.open = 0; D.idle = 0; D.idx = -1; D.inside = 0; delete D.gv; }
@@ -792,20 +780,24 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield* buildGreenSteps(Kt, green, { obstacles, boxes }, over); yield 'green';
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
-    const mesh = new THREE.Mesh(yield* solidGeo(b), S.mats().solid2); mesh.name = 'town-buildings'; mesh.castShadow = false; mesh.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
+    // It is drawn by areas (town-lod.js): `mesh` is the whole of it and stands in no scene; the chunks are stretches of the same buffer, and they do.
+    const cut = yield* splitSolid(b, L, over), part = (name, mat, c, order = 0) => { const m = new THREE.Mesh(c.geo, mat); m.name = name; m.userData.area = c.name; m.castShadow = false; m.receiveShadow = false; m.renderOrder = order; c.mesh = m; return m; };
+    const mesh = new THREE.Mesh(cut.whole, S.mats().solid2), solids = cut.chunks.map((c) => part('town-buildings', S.mats().solid2, c)); for (const m of solids) m.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:town';
     // which lamps stand by the water, and how far from it (m): they may take the slot that lights it (town-light.js)
     for (const p of Kt.posts) { for (const d of p.y < 1.75 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
     // the lamplight on all of it (whatever stands in the solid target by now), and the door lanterns' into the glow
     Kt.doorFaces = doorsAcc.map(({ f, col }) => ({ key: f.door.key, x: f.door.x, y: f.door.y, z: f.door.z, nx: f.door.nx, nz: f.door.nz, col: [col.r, col.g, col.b] }));
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
-    const lampMesh = new THREE.Mesh(new THREE.BufferGeometry(), lampMat); lampMesh.name = 'town-lamplight'; lampMesh.castShadow = lampMesh.receiveShadow = false; lampMesh.renderOrder = 0.5;   // (before the people's contact shadows and the water)
-    lampMesh.visible = false;
-    lampMesh.geometry.setAttribute('position', new THREE.BufferAttribute(lampGeo.pos, 3)); lampMesh.geometry.setAttribute('color', new THREE.BufferAttribute(lampGeo.col, 3)); lampMesh.geometry.computeBoundingSphere();
+    const lampCut = yield* splitLamp(lampGeo, cut.tier, L, over), lampMesh = new THREE.Mesh(lampCut.whole, lampMat); lampMesh.visible = false;   // (the whole of it, in no scene, as `mesh`)
+    const lampParts = lampCut.chunks.map((c) => part('town-lamplight', lampMat, c, 0.5)); for (const m of lampParts) m.visible = false;   // (before the people's contact shadows and the water)
+    const lod = createLod([...cut.chunks, ...lampCut.chunks]); cut.tier = null;
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards); buildGreenFar(Ks, green);
     if (over()) yield 'proxy';
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
+    // it draws nothing in the picture itself (no colour, no depth), so there it need not send its triangles either: all of them for the shadow map, none for the eye
+    { const range = shadowProxy.geometry.drawRange; shadowProxy.onBeforeShadow = () => { range.count = Infinity; }; shadowProxy.onBeforeRender = () => { range.count = 0; }; }
     // (P2-03: the shadow proxy and the layers below were one step of about 17 ms; they now give way when the step's time is up)
     if (over()) yield 'layers';
     const plain = (B) => { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); return gg; };
@@ -824,7 +816,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     glassL.dim = 0.62; TL.layer(glassL, TL.chans(glassL.owner.length, Kt.owner.glass, Kt.wins, 'glass', hidKey)); TL.layer(glowL, TL.chans(glowL.owner.length, Kt.owner.glow, Kt.wins, 'glow', hidKey));
     // the kits' plain arrays (about 25 MB) are in the meshes now: let them go before the townsfolk are made, not after
     const solidTris = b.tris, allTris = b.tris + Kt.glass.tris + Kt.glow.tris;
-    for (const B of [Kt.solid, Kt.glass, Kt.glow, Ks.solid, Ks.glass, Ks.glow]) { B.pos = []; B.col = []; B.sway = []; if (B.lit) B.lit = []; }
+    for (const B of [Kt.solid, Kt.glass, Kt.glow, Ks.solid, Ks.glass, Ks.glow]) { B.pos = []; B.col = []; B.sway = []; B.det = null; if (B.lit) B.lit = []; }
     // the doors: one instanced mesh, each door a slab hinged on its left edge (setDoorMatrix)
     const doorGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
     doorGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(doorGeo.attributes.position.count * 3).fill(1), 3));
@@ -834,8 +826,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     doorsAcc = null;
     if (over()) yield 'doors';
     const signMesh = signAtlas(Kt.signs);
-    const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(mesh, shadowProxy, glass, glowL.mesh, lampMesh, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
-    freeze(grp, lampMesh, mesh, shadowProxy, glass, glowL.mesh, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
+    const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(...solids, shadowProxy, glass, glowL.mesh, ...lampParts, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
+    freeze(grp, ...lampParts, ...solids, shadowProxy, glass, glowL.mesh, sprL.mesh, sprL.refl.mesh, doorIM, signMesh);
     if (over()) yield 'boats';
     // boats at their moorings in the inlet, riding the swell: each its own small mesh (hull colours baked, no shadow)
     const boats = [], taken = [];
@@ -863,7 +855,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
     KT = null;
     yield* folkGen();   // the townsfolk, two ledger steps a rig, the first time the town is built (P2-07: they were built at boot)
-    return { lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
+    return { lod, lampParts, lampMesh, posts: Kt.posts, lampTris: lampGeo.tris, benches, grp, buoys, boats, mesh, shadowProxy, glass, glassCols, base: glassL.base, owner: glassL.owner, glassL, glowL, sprL, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: allTris, solidTris, specs };
   }
   const hashN = (a, b) => Kit.hash(a, b, 4);
   // The near town's light points (one Points draw): its own lanterns (owner -1, from KT), then the windows and the lift of the far
@@ -985,7 +977,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!built) return;
     group.remove(built.grp);
     for (const Ly of [built.glassL, built.glowL, built.sprL, built.sprL.refl]) TL.drop(Ly);
-    built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
+    for (const c of built.lod.chunks) c.geo.dispose(); built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
     built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.name === 'town-boat') o.geometry.dispose(); });
     for (const d of disposables) d.dispose(); disposables.length = 0;
     built = null; DAY.drop(); FCTX.benches = FCTX.lamps = null;
@@ -1309,7 +1301,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const U = lampMat.userData.wave; U.x.value = night; U.y.value = stormK; if (built.signs) built.signs.material.color.setScalar(1 - 0.42 * night);   // (the boards take no light: by night they are as bright as a board in lamplight, not as by day)
     // by day none of it is drawn (four draws fewer): the light on the walls, the spill, the points and their streaks
     const cx = camera.position.x, cz = camera.position.z, d = Math.hypot(cx - L.centre.x, cz - L.centre.z);
-    built.lampMesh.visible = glow > 0; built.glowL.mesh.visible = built.sprL.mesh.visible = built.sprL.refl.mesh.visible = glow > 0;
+    built.lampMesh.visible = glow > 0; for (let i = 0; i < built.lampParts.length; i++) built.lampParts[i].visible = glow > 0; built.glowL.mesh.visible = built.sprL.mesh.visible = built.sprL.refl.mesh.visible = glow > 0;
     // the air takes the light from afar as it takes the walls it lies on (they have the haze in their shader, these two layers do not:
     // rain and fog hid the walls and left their lamplight hanging in the grey), and it is gone where the far town takes over
     const air = airOf(d, camera.position.y);
@@ -1746,7 +1738,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const camD = Math.hypot(camera.position.x - L.centre.x, camera.position.z - L.centre.z);
       built.grp.visible = camD < NEAR_VIS || scope.on || !far;
       if (built.grp.visible) for (const g of built.gulls) g(dt, t);
-      if (built.grp.visible) { updateBuoys(t); updateBoats(t); }
+      if (built.grp.visible) { updateBuoys(t); updateBoats(t); const rn = get('renderer'); built.lod.update(camera, (rn && rn.domElement && rn.domElement.height) || 1080); }
       if (!state.paused || scope.on) updateFolk(state.paused ? 0 : dt, t);
     }
     if (built || far) updateLights(state.paused ? 0 : dt);
