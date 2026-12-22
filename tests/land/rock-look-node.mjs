@@ -27,7 +27,7 @@ ok(ROCK_LOOK === R.ROCK_LOOK && ROCK_LOOK.on && ROCK_LOOK.v === 2, 'ROCK_LOOK is
   const H = R.STONE_HEAD(), F = R.ROCK_FRAG2(), all = H + F;
   ok(!/\btexture\(|texture2D\(/.test(all) && count(all, /fwidth/g) === 0, 'v 2 reads the texture with textureGrad only');
   ok(count(H, /textureGrad\(/g) === 3 && count(F, /textureGrad\(/g) === 1, 'three reads on rock (mottle, blocks, facets), one more on weathered high ground');
-  const i = F.indexOf('if (vTwWorld.y'); ok(!/dFd[xy]/.test(F.slice(i)) && /dFdx/.test(F.slice(0, i)), 'the derivatives are taken before the first branch');
+  const g = ground().fragmentShader; ok(!/dFd[xy]/.test(F) && g.indexOf('vec3 twDx = dFdx(vTwWorld)') > 0 && g.indexOf('vec3 twDx = dFdx(vTwWorld)') < g.indexOf('float twRockK = 0.0;'), 'the derivatives are taken once by terrain.js, before the first branch');
 }
 { // 3
   const T = groundTex(), g = ground(), f = compile(K.chalkMaterial()), r = compile(S.mats().rock);

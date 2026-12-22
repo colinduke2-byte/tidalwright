@@ -253,6 +253,7 @@ export const MODULES = {
   'save-store.js': ['global'],
   'save-place.js': ['generic', 'where the player was in a save, and putting them back (Phase 14)'],
   'seabed.js': ['global'],
+  'seabed-detail.js': ['global', 'the sea floor painted per pixel near the camera, wherever the ground tiles are'],
   'seadetail.js': ['global'],
   'settings.js': ['global', 'graphics panel'],
   'sfx.js': ['global'],

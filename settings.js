@@ -5,6 +5,7 @@
 // Optional: import { savedAntialias } from './settings.js' and pass it to `new THREE.WebGLRenderer({ antialias })`.
 import { audio } from './audio.js';
 import { music } from './music.js';
+import { GROUND_DETAIL } from './ground-detail.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 const KEY = 'tidewright.graphics.v1';
@@ -98,7 +99,7 @@ export function createSettings({ renderer, scene, sun, camera }) {
     }
   }
   let fx = null;   // { mirror, farShadow, seaDetail } (index.html hands them over with attachFx once they exist)
-  function applyFx() { if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; if (fx.seaDetail) fx.seaDetail.enabled = !!st.reflections; }
+  function applyFx() { GROUND_DETAIL.setQuality(!st.reflections ? 0.5 : st.shadowSize <= 1024 ? 0.7 : 1); if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; if (fx.seaDetail) fx.seaDetail.enabled = !!st.reflections; }
   applyScale(); applyShadows();
 
   // ---------- DOM ----------
@@ -227,7 +228,7 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   el.shadows.addEventListener('change', () => { st.shadows = el.shadows.checked; applyShadows(); applyFx(); commit(); });
   el.farSh.addEventListener('change', () => { st.farShadows = el.farSh.checked; applyFx(); commit(); });
   el.refl.addEventListener('change', () => { st.reflections = el.refl.checked; applyFx(); commit(); });
-  el.shadowQ.addEventListener('change', () => { st.shadowSize = Number(el.shadowQ.value); applyShadows(); commit(); });
+  el.shadowQ.addEventListener('change', () => { st.shadowSize = Number(el.shadowQ.value); applyShadows(); applyFx(); commit(); });
   el.aa.addEventListener('change', () => { st.antialias = el.aa.value === '1'; commit(); });
   el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
   el.vol.addEventListener('input', () => audio.setVolume(Number(el.vol.value) / 100));
