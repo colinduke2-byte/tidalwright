@@ -35,21 +35,23 @@ uniform sampler2D uTwRockTex;
 float twRockMottle(vec3 p, vec3 dx, vec3 dy) {
   return textureGrad(uTwRockTex, (p.xz + p.y * vec2(0.35, -0.6)) * 0.0244140625, (dx.xz + dx.y * vec2(0.35, -0.6)) * 0.0244140625, (dy.xz + dy.y * vec2(0.35, -0.6)) * 0.0244140625).a;
 }
-// p: world position; n: unit normal; fw: metres a pixel covers; m: twRockMottle; dark: 1 on dark lava.
+// p: world position; n: unit normal; fw: metres a pixel covers; m: twRockMottle; kind: 1 on dark lava, -1 on white chalk, 0 on any other stone.
 // Returns x: the tone (1 is the ground's own colour), y: 1 on the worn top edge of a bed, z: grass strokes (-0.5 to 0.5), w: the blocks and their facets (about -0.7 to 0.7), which move an edge about at two scales
-vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float dark) {
-  float y = p.y + (m - 0.5) * 2.4, q = y / ${gf(ROCK_LOOK.bed)}; q += 0.3 * sin(q * 2.1 + 1.0);      // beds of uneven depth that wander
+vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float kind) {
+  bool lava = kind > 0.5, chalk = kind < -0.5;                                                       // chalk: broad faces, thin level lines of flint, a few clean upright breaks
+  float y = p.y + (m - 0.5) * (chalk ? 0.8 : 2.4), q = y / (chalk ? 3.7 : ${gf(ROCK_LOOK.bed)}); q += 0.3 * sin(q * 2.1 + 1.0);      // beds of uneven depth that wander
   float k = floor(q), f = fract(q), up = step(0.5, f);
   vec2 h = fract(sin(vec2(k, k + up * 2.0 - 1.0) * 12.9898 + 4.1) * 43758.5453);                    // this bed's number and the next one's
   vec3 a = abs(n); float j = (m - 0.5) * 0.7;
   bool top = n.y + j * 0.3 > 0.77, side = a.x + j > a.z;
   vec2 u = top ? p.xz : vec2(side ? p.z : p.x, y), ux = top ? dx.xz : vec2(side ? dx.z : dx.x, dx.y), uy = top ? dy.xz : vec2(side ? dy.z : dy.x, dy.y);
   if (top) u += 0.7 * sin(u.yx * 0.44945536 + vec2(0.0, 2.0));        // slabs drawn out here, crowded there (whole waves in 4096 m)
-  else u.x += h.x * 23.0;                                                                      // each bed has joints of its own
-  vec2 s = top ? vec2(0.05859375, 0.09765625) : dark > 0.5 && h.x > 0.42 ? vec2(0.1298828125, 0.036) : vec2(0.05859375, 0.185);   // slabs; columns in some lava flows
-  float b1 = textureGrad(uTwRockTex, u * s, ux * s, uy * s).b - 0.5; b1 = max(b1, mix(-0.12, top ? -0.26 : -0.34, smoothstep(0.38, 0.62, m)));   // the joints close up here and there
+  else if (!chalk) u.x += h.x * 23.0;                                                                      // each bed has joints of its own
+  bool cols = lava && !top && h.x > 0.3;                                                            // upright columns in most lava flows, rubble between them
+  vec2 s = top ? vec2(0.05859375, 0.09765625) : cols ? vec2(0.2197265625, 0.034) : chalk ? vec2(0.0390625, 0.011) : vec2(0.05859375, 0.185);
+  float b1 = textureGrad(uTwRockTex, u * s, ux * s, uy * s).b - 0.5; b1 = max(b1, mix(-0.12, top ? -0.26 : cols ? -0.55 : -0.34, smoothstep(0.38, 0.62, m)));   // the joints close up here and there
   bool near = fw < 0.13;
-  vec2 s2 = near ? vec2(0.3173828125, 0.439453125) : vec2(0.0146484375, 0.030517578125);
+  vec2 s2 = near ? (cols ? vec2(0.439453125, 0.17) : vec2(0.3173828125, 0.439453125)) : cols ? vec2(0.048828125, 0.014) : chalk ? vec2(0.01953125, 0.0146484375) : vec2(0.0146484375, 0.030517578125);
   vec4 t2 = textureGrad(uTwRockTex, u * s2 + u.yx * s2 * 0.2 + 0.37 + b1 * 0.12, ux * s2 + ux.yx * s2 * 0.2, uy * s2 + uy.yx * s2 * 0.2);
   float b2 = max(t2.b - 0.5, mix(-0.06, -0.5, smoothstep(0.4, 0.62, t2.a))), k2 = near ? mix(0.3, 0.75, smoothstep(0.35, 0.65, m)) * (1.0 - smoothstep(0.05, 0.125, fw)) : 0.5 * smoothstep(0.135, 0.4, fw);
   float beds = (1.0 - smoothstep(0.5, 1.5, fw)) * (1.0 - smoothstep(0.78, 0.9, n.y)), fine = beds * (1.0 - smoothstep(0.12, 0.5, fw));
@@ -61,6 +63,8 @@ vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float dark) {
   float seam = (1.0 - smoothstep(0.012, 0.05 + fw * 0.15, e)) * fine;
   float t = 1.0 + 0.3 * beds * (h.x - 0.5) + 0.72 * b1 + k2 * b2 + 0.45 * (m - 0.5);
   t *= (1.0 + 0.2 * lip) * (1.0 - 0.34 * under) * (1.0 - 0.38 * seam);
+  if (chalk) t = (1.03 + 0.07 * beds * (h.x - 0.5) + 0.36 * b1 + 0.3 * k2 * b2 + 0.2 * (m - 0.5)) * (1.0 - 0.1 * under) * (1.0 - 0.6 * (1.0 - smoothstep(0.008, 0.028 + fw * 0.15, e)) * fine * smoothstep(-0.12, 0.08, near ? b2 : 0.0));   // (flint lies in nodules)
+  else if (lava) t += 0.2 * b1 + (near ? 0.35 * (t2.g - 0.5) * (1.0 - smoothstep(0.02, 0.06, fw)) : 0.0);
   return vec4(max(t, 0.3), lip, near ? (t2.r - 0.5) * (1.0 - smoothstep(0.04, 0.125, fw)) : 0.0, b1 + 0.55 * b2);
 }
 // a stone colour with its tone laid on: shadows a little cooler, lights a little warmer, as they are painted
@@ -75,8 +79,9 @@ export const ROCK_FRAG2 = () => `
           float twRl = dot(twRc, vec3(0.3, 0.55, 0.15));
           float twRgr = (twRc.g - max(twRc.r, twRc.b)) / max(twRc.g, 0.001), twRg = clamp(twRgr * 2.2, 0.0, 1.0);        // how much of the colour is turf
           float twRgrey = 1.0 - smoothstep(0.36, 0.48, (twRc.r - twRc.b) / max(max(twRc.r, twRc.b), 0.001));   // painted as stone (or stone and turf), not sand or earth
+          float twDark = 1.0 - smoothstep(0.075, 0.095, twRl);                                                 // lava, or black sand: that stays sand until it is steeper and higher
           float twRsl = max(1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y),
-            twRgrey * (1.0 - smoothstep(0.96, 0.997, twRn.y)) * smoothstep(0.8, 2.0, vTwWorld.y));
+            twRgrey * (1.0 - smoothstep(0.96 - 0.07 * twDark, 0.997 - 0.03 * twDark, twRn.y)) * smoothstep(0.8 + 1.6 * twDark, 2.0 + 2.4 * twDark, vTwWorld.y));
           // snow lies on stone the way turf does: white and not warm (chalk is), it stays on all but the steepest ground and breaks off with an edge
           float twSnow = smoothstep(0.3, 0.6, twRl) * (1.0 - smoothstep(0.05, 0.11, (twRc.r - twRc.b) / max(twRc.r, 0.001)));
           float twRb = max((1.0 - max(smoothstep(0.25, 0.95, twRg), twSnow)) * twRsl, 0.95 * (1.0 - twSnow) * (1.0 - smoothstep(${gf(ROCK_LOOK.bare[1])}, ${gf(ROCK_LOOK.bare[0])}, twRn.y)));
@@ -97,7 +102,7 @@ export const ROCK_FRAG2 = () => `
               twRb = max(twRb, twOut);
             }
             if (twRb > 0.02) {
-              vec4 twS = twStone(vTwWorld, twRn, twRdx, twRdy, twFw, twRm, 1.0 - smoothstep(0.075, 0.095, twRl));
+              vec4 twS = twStone(vTwWorld, twRn, twRdx, twRdy, twFw, twRm, twDark > 0.5 ? 1.0 : twRl > 0.5 && twSnow < 0.5 ? -1.0 : 0.0);
               twEdge = max(twEdge, clamp(twSnow * 8.0, 0.0, 1.0));
               float twT = twRb + ${gf(ROCK_LOOK.ragged)} * (twS.w * (twOut > 0.001 ? 1.1 : 0.45) + (twRm - 0.5) * 0.9 - (twS.z * 0.55 + twS.y * 0.25) * twEdge);   // turf keeps to the ledges
               float twEw = 0.05 + min(0.4, twFw * (twOut > 0.001 ? 2.2 : 0.7)) + 0.16 * (1.0 - twEdge) * (1.0 - step(0.001, twOut));      // sand and earth give way more softly
@@ -123,14 +128,15 @@ export const FACE_FRAG2 = (c, foot) => `
         float sQ = (vTwWorld.y + 2.5 + (sM - 0.5) * 4.0) / 4.5 + 0.8 * sin(vTwWorld.x * 0.031 + vTwWorld.z * 0.027);   // the colour bands, about 4.5 m deep
         float sH = fract(sin(floor(sQ) * 12.9898 + 4.1) * 43758.5453), sL = dot(${c[0]}, vec3(0.3, 0.55, 0.15));
         vec3 sB = sH < 0.25 ? ${c[0]} : sH < 0.5 ? ${c[1]} : sH < 0.75 ? ${c[2]} : ${c[3]};
-        vec4 sS = twStone(vTwWorld, normalize(vTwNormal), sDx, sDy, sFw, sM, sL < 0.085 ? 1.0 : 0.0);
+        vec4 sS = twStone(vTwWorld, normalize(vTwNormal), sDx, sDy, sFw, sM, sL < 0.085 ? 1.0 : sL > 0.5 ? -1.0 : 0.0);
         float sG = clamp(((sC.g - max(sC.r, sC.b)) / max(sC.g, 0.001) - 0.02) * 8.0, 0.0, 1.0), sN = normalize(vTwNormal).y;   // the green lip along the top: turf that hangs over the edge in clumps
         float sT = 1.0 - sG * mix(0.58, 1.0, smoothstep(0.35, 0.75, sN)) + ${gf(ROCK_LOOK.ragged)} * (sS.w * 0.5 + (sM - 0.5) * 0.9 - sS.z * 0.6), sE = 0.06 + min(0.3, sFw * 0.7), sK = smoothstep(0.5 - sE, 0.5 + sE, sT);
-        vec3 sR = ${c[0]} * (0.96 + 0.08 * sM) * mix(vec3(1.0), sB / max(vec3(0.01), ${c[0]}), 0.8);
-        sR = mix(sR, min(sC, vec3(1.0)) * sB / max(vec3(0.01), ${c[0]}), step(sG, 0.001));      // (where there is no green, the face's own wash)
+        vec3 sR = ${c[0]} * (0.96 + 0.08 * sM) * mix(vec3(1.0), sB / max(vec3(0.01), ${c[0]}), sL > 0.5 ? 0.3 : 0.8);
+        sR = mix(sR, min(sC, vec3(1.0)) * mix(vec3(1.0), sB / max(vec3(0.01), ${c[0]}), sL > 0.5 ? 0.3 : 1.0), step(sG, 0.001));      // (where there is no green, the face's own wash)
         sR = mix(twStoneTint(sR, sS.x), sR * vec3(0.72, 0.92, 0.42), 0.35 * sS.y * smoothstep(0.5, 0.62, sM));
+        if (sL > 0.5) sR *= vec3(1.05, 1.07, 1.12);                                               // chalk is white, not cream
         sR *= 1.0 - 0.3 * clamp(sG * 12.0, 0.0, 1.0) * (1.0 - smoothstep(0.5, 0.72, sT));     // the shade under the turf
-        sR = mix(${foot} * mix(1.0, sS.x, 0.7), sR, smoothstep(-0.4, 1.1, vTwWorld.y + (sM - 0.5)));    // the wet foot, at the tide
+        sR = mix(${foot} * mix(1.0, sS.x, 0.7) * (sL > 0.5 ? 0.72 : 1.0), sR, smoothstep(-0.2, 1.3, vTwWorld.y + (sM - 0.5) * 1.6 + sS.w * 0.8));    // the wet foot, at the tide
         diffuseColor.rgb = mix(sC, sR, sK);
       }`;
 
