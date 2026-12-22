@@ -374,13 +374,15 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     }
   }
   const walkAt = (x, z) => {
+    let y = null;   // the highest surface there (a terrace over its stair's top tread); never under the ground (the wrapper below)
     for (const w of placed.walk) {
-      const p = w.p, dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
-      if (lx >= w.x0 && lx <= w.x1 && lz >= w.z0 && lz <= w.z1) return w.y;
+      const p = w.p, dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > 2500) continue;
+      const c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (lx >= w.x0 && lx <= w.x1 && lz >= w.z0 && lz <= w.z1 && (y == null || w.y > y)) y = w.y;
     }
-    return null;
+    return y;
   };
-  if (world.walkHeight) { const base = world.walkHeight; world.walkHeight = (x, z) => { const y = placed.walk.length ? walkAt(x, z) : null; return y != null ? y : base.call(world, x, z); }; }
+  if (world.walkHeight) { const base = world.walkHeight; world.walkHeight = (x, z) => { const y = placed.walk.length ? walkAt(x, z) : null; const q = base.call(world, x, z); return y != null && y > q ? y : q; }; }
 
   // ---- instanced bits: plot stakes, gather heaps, scaffolding, garden crops
   const stakeGeo = (() => { const b = new S.Builder(5), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.box(0, 0.55, 0, 0.09, 1.3, 0.09, Kit.PAL.woodL); P.box(0.02, 1.12, 0.06, 0.05, 0.22, 0.14, Kit.lin('#d8492e')); return b.geometry(); })();

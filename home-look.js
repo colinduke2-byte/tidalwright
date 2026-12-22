@@ -107,6 +107,23 @@ function prop(K, name, lx, lz, ry, f, ...a) {   // a town-kit prop standing on t
 }
 function lantern(K, lx, ly, lz) { K.P.push(lx, ly, lz); K.G.push(lx, ly, lz); Kit.prop.lantern(K.P, K.G, 0.6); K.P.pop(); K.G.pop(); }
 
+/**
+ * What you stand on and bump into round a Kit.plot (also under Kit.buildHouse): the terrace, its stair down to the ground (one rectangle a
+ * tread) and the stair's two side walls. s as passed to Kit.plot: { stoop, doorX }. Returns { walk, boxes } in the plot's local frame.
+ */
+export function plotWalk(K, f, w, d, s = {}) {
+  const x0 = -w / 2 - 1.0, x1 = w / 2 + 1.0, z0 = -d / 2 - 0.9, z1 = d / 2 + (s.stoop ?? 0.5), top = -0.03, doorX = s.doorX ?? 0, walk = [{ x0, x1, z0, z1, y: top }], boxes = [];
+  let zEnd = z1;
+  for (let i = 0; i < 24; i++) {   // town-kit.js plot(): the same treads
+    const lz = z1 + 0.18 + i * 0.36, y = top - (i + 1) * 0.22, [wx, wz] = toWorld(f, doorX, lz), g = K.H(wx, wz) - f.y;
+    if (g > y - 0.02) break;
+    walk.push({ x0: doorX - 0.8, x1: doorX + 0.8, z0: lz - 0.18, z1: lz + 0.18, y }); zEnd = lz + 0.18;
+    if (y - g < 0.27) break;
+  }
+  if (zEnd > z1) for (const sd of [-1, 1]) boxes.push({ x: doorX + sd * 0.89, z: (z1 + zEnd) / 2, hw: 0.1, hd: (zEnd - z1) / 2 });
+  return { walk, boxes };
+}
+
 // ───────────── the buildings ─────────────
 // Each returns { boxes: local [{ x, z, hw, hd }], spots: local { name: [lx, ly, lz] } }; drawBuilding turns them to world space.
 const B = {
@@ -418,15 +435,48 @@ export function farShell(K, plot, level) {
 }
 const SHELL = {
   house: (l) => [{ w: 4.4, d: 3.6, h: 2.75, col: lin('#8a6a4a'), roof: THATCH }, { w: 6.0, d: 4.6, h: 2.75, col: lin('#e6d6b0'), roof: ROOFC.shingle }, { w: 7.4, d: 5.0, h: 2.75, col: lin('#dfe6e0'), roof: ROOFC.slate }][l - 1],
+
+  // smokehouse
+
   smokehouse: (l) => (l === 1 ? { w: 3.6, d: 3.0, h: 1.9, roof: THATCH, rh: 0.9 } : { w: 4.0, d: 3.4, h: 2.75, col: lin('#9a5a44'), roof: ROOFC.pantile }),
+
+  // workshop
+
   workshop: (l) => (l === 1 ? { w: 4.4, d: 3.2, h: 2.3, roof: THATCH, rh: 1.0 } : { w: l === 2 ? 5.4 : 7.0, d: 4.2, h: 2.75, col: lin('#7d6a52'), roof: ROOFC.tarred }),
+
+  // boatshed
+
   boatshed: (l) => ({ w: 6.4, d: 11, h: l === 3 ? 5.2 : 3.4, roof: l === 3 ? ROOFC.slate : ROOFC.tarred, rh: l === 3 ? 2.0 : 1.5, col: WOOD_D }),
+
+  // docks
+
   docks: (l) => ({ w: 0, d: 0, h: 0, deck: [12, 26, 34][l - 1] }),
+
+  // garden
+
   garden: (l) => ({ w: 8, d: 6, h: l >= 2 ? 0.76 : 0.3, col: l >= 2 ? PAL.stone : WOOD }),
+
+  // aquarium
+
   aquarium: (l) => (l === 3 ? { w: 9.2, d: 2.2, h: 2.6, oz: -6.4, col: PAL.stone, roof: ROOFC.slate, rh: 0.4 } : { w: 9.2, d: 1.4, h: 2.3, oz: -3.0, col: WOOD, roof: THATCH, rh: 0.3 }),
+
+  // carepen
+
   carepen: () => ({ w: 3.4, d: 2.0, h: 1.9, ox: -1.2, oz: -1.1, col: WOOD, roof: THATCH, rh: 0.4 }),
+
+  // trophy
+
   trophy: (l) => [{ w: 3.0, d: 0.4, h: 2.4, oz: -0.3, col: WOOD }, { w: 5.0, d: 1.6, h: 2.8, col: WOOD, roof: ROOFC.slate }, { w: 7.0, d: 3.6, h: 3.0, col: lin('#d8d0bc'), roof: ROOFC.slate }][l - 1],
+
+  // lookout
+
   lookout: (l) => ({ w: 3.4, d: 3.4, h: l === 3 ? 9.0 : 6.0, col: WOOD_D, roof: l >= 2 ? ROOFC.shingle : null, hip: true, rh: 1.2 }),
+
+  // icehouse
+
   icehouse: (l) => [{ w: 3.2, d: 2.8, h: 2.75, col: lin('#6f6150'), roof: THATCH }, { w: 4.6, d: 4.0, h: 1.8, col: lin('#5d7a34') }, { w: 4.0, d: 3.6, h: 2.75, col: lin('#b3ad9e'), roof: ROOFC.slateD }][l - 1],
+
+  // netloft
+
   netloft: (l) => (l === 1 ? { w: 4.4, d: 1.6, h: 2.2, roof: THATCH, rh: 0.6, col: NETC } : { w: 5.4, d: 4.0, h: 5.0, col: lin('#5f574c'), roof: ROOFC.tarred }),
 };
