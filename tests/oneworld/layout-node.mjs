@@ -27,7 +27,7 @@ for (const [r, ids] of Object.entries(O.PARTS)) {
 }
 // shore outlines: land samples of each island
 const land = {};
-for (const I of ALL) { const R = I.r * 1.3, st = Math.max(12, I.r / 60), P = []; if (I.id === 'home') { for (let a = 0; a < 40; a++) P.push([Math.sin(a) * 150, Math.cos(a) * 150]); land.home = P; continue; }
+for (const I of ALL) { const R = I.r * 1.3, st = I.kind === 'ringatoll' ? 14 : Math.max(12, I.r / 60), P = []; if (I.id === 'home') { for (let a = 0; a < 40; a++) P.push([Math.sin(a) * 150, Math.cos(a) * 150]); land.home = P; continue; }
   for (let x = I.x - R; x <= I.x + R; x += st) for (let z = I.z - R; z <= I.z + R; z += st) if (Math.hypot(x - I.x, z - I.z) < R && field.meshHeight(x, z) > 0) P.push([x, z, field.meshHeight(x, z)]); land[I.id] = P; }
 const gap = (a, b) => { let d = Infinity, p; for (const q of land[a]) for (const r of land[b]) { const e = (q[0] - r[0]) ** 2 + (q[1] - r[1]) ** 2; if (e < d) { d = e; p = [q, r]; } } return { d: Math.sqrt(d), p }; };
 // 3

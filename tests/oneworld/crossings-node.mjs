@@ -12,16 +12,16 @@ const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--$
 const H = O.HARBOURS, G = (id, x, z) => ({ x: x + O.PLACE[id].x, z: z + O.PLACE[id].z });
 const { SITES, APPROACHES } = await import('../../regions/coral/layout.js');
 const gateOut = G('coral-ringwater', APPROACHES[0].x, APPROACHES[0].z), gate = G('coral-ringwater', SITES.gate.x, SITES.gate.z), lagoon = G('coral-ringwater', SITES.gate.x + 450, SITES.gate.z);
-const shLee = G('coral-shearwater', APPROACHES[1].x, APPROACHES[1].z), shEast = { x: 6100, z: 4150 };
+const shLee = G('coral-shearwater', APPROACHES[1].x, APPROACHES[1].z), shNorth = { x: 5750, z: 3600 };
 export const LEGS = [
   { id: 'gull-raven', name: 'Gullhaven to Ravenhithe', to: 'far', path: [H.gullhaven, { x: -760, z: -3000 }, { x: -760, z: -3900 }, H.mouth, H.ravenhithe] },
   { id: 'gull-skerries', name: 'Gullhaven to the Skerries', path: [H.gullhaven, { x: -2350, z: -2750 }, { x: -2600, z: -3600 }, H.skerries] },
-  { id: 'still-skerries', name: 'Stillwater Rock to the Skerries', path: [H.stillwater, { x: -3700, z: -2600 }, H.skerries] },
+  { id: 'still-skerries', name: 'Stillwater Rock to the Skerries', path: [{ x: -3700, z: -2600 }, H.skerries] },
   { id: 'skerries-raven', name: 'The Skerries to Ravenhithe', path: [H.skerries, H.mouth, H.ravenhithe] },
   { id: 'cays-ring', name: 'Lantern Cays to Ringwater', path: [H.cays, { x: 5100, z: 700 }, gateOut, gate, lagoon] },
   { id: 'tangle-shear', name: 'Tangle Isles to Shearwater Isle', path: [H.tangle, shLee] },
   { id: 'whale-shear', name: 'Whalebone to Shearwater Isle', path: [H.whalebone, shLee] },
-  { id: 'shear-ring', name: 'Shearwater Isle to Ringwater', path: [shEast, { x: 5800, z: 2200 }, gateOut, gate, lagoon] },
+  { id: 'shear-ring', name: 'Shearwater Isle to Ringwater', path: [shNorth, { x: 6500, z: 1000 }, gate, lagoon] },
   { id: 'ring-raven', name: 'Ringwater to Ravenhithe, direct', path: [lagoon, gate, gateOut, { x: 5000, z: -1500 }, { x: 100, z: -6200 }, H.mouth, H.ravenhithe], long: true },
 ];
 const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), D = Math.PI / 180;
@@ -36,7 +36,8 @@ export function sail(leg, tierId, wind, back = false, h = 1 / 30, max = 5400) {
   const boat = createBoat(scene, ocean, { groundAt: field.groundAt, spawn: { x: A.x, z: A.z, heading: 0 } });
   boat.position.set(A.x, 0, A.z); applyTune(boat, tier, {}); const plan = createSailPlan(boat, tier); if (plan) plan.auto = true; boat.autoTrim = true; boat.driveMult = 1;
   boat.heading = Math.atan2(path[1].x - A.x, path[1].z - A.z);
-  let t = 0, i = 1, tack = 1, slow = 0, open = 0, dist = 0, tacks = 0, aground = 0; const track = [], px = { x: A.x, z: A.z }, hi = HIGH[tierId] * D;
+  { const F = w.dir + Math.PI, o = wrap(boat.heading - F); if (Math.abs(o) < HIGH[tierId] * D) boat.heading = F + (Math.sign(o) || 1) * (HIGH[tierId] + 8) * D; boat.speed = 2.5; }   // she starts with way on, never head to wind
+  let t = 0, i = 1, tack = Math.sign(wrap(boat.heading - w.dir - Math.PI)) || 1, slow = 0, open = 0, dist = 0, tacks = 0, aground = 0; const track = [], px = { x: A.x, z: A.z }, hi = HIGH[tierId] * D;
   for (let n = 0; t < max; n++) {
     const p = boat.position; let M = path[i], P0 = path[i - 1], d = Math.hypot(M.x - p.x, M.z - p.z);
     const lx = M.x - P0.x, lz = M.z - P0.z, ll = Math.hypot(lx, lz), along = ((p.x - P0.x) * lx + (p.z - P0.z) * lz) / ll;
@@ -48,16 +49,19 @@ export function sail(leg, tierId, wind, back = false, h = 1 / 30, max = 5400) {
       const cross = ((p.x - P0.x) * lz - (p.z - P0.z) * lx) / ll, lane = Math.min(350, Math.max(60, d * 0.35));
       const hd = F + tack * hi, side = Math.sin(hd - Math.atan2(lx, lz));   // + : this tack carries her toward +cross
       if ((side > 0 ? cross : -cross) > lane || (Math.abs(wrap(b - (F - tack * hi))) < 3 * D && d > 80)) { if (t - slow > 25) { tack = -tack; tacks++; slow = t; } }
+      if (n % 15 === 0 && t - slow > 20) { const sh = (k) => Math.max(...[60, 120, 180].map((m) => field.groundAt(p.x + Math.sin(F + k * hi) * m, p.z + Math.cos(F + k * hi) * m))); if (sh(tack) > -5 && sh(-tack) < sh(tack)) { tack = -tack; tacks++; slow = t; } }   // shoal ahead: go about
       want = F + tack * hi;
     } else tack = Math.sign(off) || 1;
+    if (t > 30 && boat.speed < 0.8 && Math.abs(wrap(boat.heading - F)) < 75 * D) want = F + tack * 85 * D;   // lost way in stays: bear off and gather speed
     t += h; SHARED.time.value = t; if (n % 30 === 0) ocean.update(t, p); if (plan) plan.dt = h;
     boat.update(h, t, { rudder: Math.max(-1, Math.min(1, 3 * wrap(want - boat.heading) - 1.5 * boat.yawRate)), trim: 0, crewed: true });
     dist += Math.hypot(p.x - px.x, p.z - px.z); px.x = p.x; px.z = p.z;
     if (boat.speed < 0.3 && t > 40) aground += h;
+    if (aground > 60) break;
     if (n % 30 === 0) { if (landD(p.x, p.z) > 600) open += 30 * h; }
     if (n % Math.round(60 / h) === 0) track.push([Math.round(p.x), Math.round(p.z), +boat.speed.toFixed(2), +wrap(boat.heading).toFixed(2), Math.round(Math.abs(boat.twa) / D)]);
   }
-  return { ok: t < max, min: t / 60, open: open / 60, km: dist / 1000, kn: dist / t, tacks, aground: aground / 60, track, end: [boat.position.x | 0, boat.position.z | 0] };
+  return { ok: t < max && aground < 60, min: t / 60, open: open / 60, km: dist / 1000, kn: dist / t, tacks, aground: aground / 60, track, end: [boat.position.x | 0, boat.position.z | 0] };
 }
 if (process.argv[1].endsWith('crossings-node.mjs')) {
   const boats = arg('boats', 'cutter,sloop,catamaran').split(','), winds = arg('winds', 'place,fair,foul').split(','), only = arg('only', ''), dt = 1 / Number(arg('dt', 30)), out = [];

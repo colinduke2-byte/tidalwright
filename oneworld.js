@@ -18,7 +18,7 @@ export const ONE = flag();
 /** Metres each far island is moved from its package's own metres to its place in the one sea. */
 export const PLACE = {
   'coral-ringwater':  { x: 10550, z: 400 },     // centre (9050, 700); its Long Reef, wall and wreck go with it
-  'coral-shearwater': { x: 9600,  z: -100 },    // centre (5600, 4700); 1500 m nearer Tangle Isles than in its package
+  'coral-shearwater': { x: 10000, z: -600 },    // centre (6000, 4200), 3.4 km off Ringwater's rim (4.6 in its package, and 3.9 in the first try: too long a beat to the Gate)
   'north-longfjord':  { x: 1040,  z: -10490 },  // centre (1540, -10990), the mouth at (-1500, -7950)
   'north-skerries':   { x: 2200,  z: -12400 },  // centre (-3700, -6500), 2.3 km off Longfjord's coast instead of 4.8 km off its mouth
 };
