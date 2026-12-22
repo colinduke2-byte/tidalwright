@@ -14,6 +14,7 @@ const argv = process.argv.slice(2), root = argv.find((a) => !a.startsWith('--'))
 const opt = (n) => (argv.find((a) => a.startsWith(`--${n}=`)) || '').slice(n.length + 3);
 const THREE = await import('three');
 const { SHARED } = await import(at('shared.js')), { createOcean, createBoat } = await import(at('ocean.js')), { TIERS, applyTune, createSailPlan } = await import(at('shipyard.js')), { RIG, refitBoatModel } = await import(at('ship.js'));
+{ const F = (await import(at('seaforce.js'))).FORCE; if (F && !argv.includes('--shoal')) F.shoal = 0; }   // she starts at home's shallows: the open sea is measured here (shoals: shoal-node.mjs)
 const h = 1 / 60, D = Math.PI / 180, wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), cl = (x) => Math.max(-1, Math.min(1, x));
 export const SEAS = [[7, 1, 0], [9.5, 1.4, 0], [12.6, 2, 1], [16, 3.1, 2]];
 export function make(tier, ws, wave, twa, reef = 0, opts = {}) {
@@ -60,7 +61,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const f = (x, d = 1, w = 6) => (Number.isFinite(x) ? x.toFixed(d) : '-').padStart(w);
   console.log('boat         kn   to90  coast   half   loss    dia   skid  yaw63   tack    low   back');
   for (const i of only) { const r = out[TIERS[i].id] = flat(i); console.log(TIERS[i].id.padEnd(9) + f(r.kn) + f(r.to90, 1, 7) + f(r.coast, 1, 7) + f(r.half, 1, 7) + f(r.loss, 0, 7) + f(r.dia, 0, 7) + f(r.skid, 2, 7) + f(r.yaw63, 2, 7) + f(r.tack, 1, 7) + f(r.low, 2, 7) + f(r.back, 1, 7)); }
-  if (!argv.includes('--flat')) for (let k = 0; k < SEAS.length; k++) {
+  if (!argv.includes('--flat')) for (let k = 0; k < SEAS.length; k++) { if (opt('sea') && !opt('sea').split(',').includes(String(k))) continue;
     console.log(`\nwind ${SEAS[k][0]} m/s, wave ${SEAS[k][1]}, reef ${SEAS[k][2]}\nboat       roll   (max)  pitch  (max)  heave     run  swing    top  yaw    us`);
     for (const i of only) { const r = sea(i, k); out[TIERS[i].id]['sea' + k] = r; console.log(TIERS[i].id.padEnd(9) + f(r.roll, 2) + f(r.rollMax, 1, 8) + f(r.pitch, 2, 7) + f(r.pitchMax, 1, 7) + f(r.heave, 2, 7) + f(r.run, 1, 8) + f(r.swing, 2, 7) + f(r.top, 1, 7) + f(r.yaw, 1, 5) + f(r.us, 0, 6)); }
   }
