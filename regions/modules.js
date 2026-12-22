@@ -246,7 +246,7 @@ export const MODULES = {
   'rowing.js': ['global'],
   'save-migrate.js': ['global'],
   'save-store.js': ['global'],
-  'save-place.js': ['generic', 'where the player was in a save, and putting them back (Phase 14)'],
+  'save-place.js': ['global', 'where the player was in a save, and putting them back (Phase 14)'],
   'seabed.js': ['global'],
   'seadetail.js': ['global'],
   'settings.js': ['global', 'graphics panel'],
@@ -341,6 +341,7 @@ export const MODULES = {
   // Phase 12 task 2.7
   'regions/coral/boats.js': ['global', 'Ringwater\'s village outriggers: two fish the lagoon, two sail between the motu, placed by the game clock; a far model (systems.js)'],
   // Phase 12 task 2.7 (near boats)
+  'boatgear.js': ['global', 'fittings drawn on every boat (parts of a boat model); reads no geography'],
   'boatkit.js': ['global', 'the boat kit handed to region systems as ctx.boatKit: a full boat model of any yard tier (ship.js) and her sail; reads nothing of any region'],
 
   // Phase 12 task 2.6
