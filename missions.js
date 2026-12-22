@@ -32,6 +32,7 @@ const ISLANDS = ONE ? [...NEAR, ...FAR_ISLANDS.map((I) => (I.id === 'north-longf
 //   // couriers run to every island of the one connected sea
 import { ENCOUNTERS } from './encounters.js';
 import { TACKLE_BY } from './tackle.js';
+import { turns } from './reward-turns.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
@@ -187,7 +188,7 @@ export const KINDS = {
         return { sp: sp.id, n: 1, how: 'spear', pay: priceOf(sp, typKg(sp)) * MULT[tier] * 1.4 + 20, words: { a: article(spName(sp)), species: spName(sp) } };
       }
       const sp = G.species(rng, tier, 'rod', (s) => P.lureList(s).some((l) => LURE_FAMS[l])); if (!sp) return null;
-      const fams = P.lureList(sp).filter((l) => LURE_FAMS[l]), fam = pick(rng, fams);
+      const fams = P.lureList(sp).filter((l) => LURE_FAMS[l]), fam = pick(rng, G.lead ? G.lead.lures(fams) : fams);
       return { sp: sp.id, n: 1, how: 'rod:' + fam, pay: priceOf(sp, typKg(sp)) * MULT[tier] * 1.4 + 25, words: { A: cap(article(spName(sp))), species: spName(sp), lure: LURE_FAMS[fam] } };
     },
     match: (j, it, M) => it.speciesId === j.sp && M.tagOf(it).startsWith(j.how), measure: (j, items) => items.length, need: () => 1,
@@ -284,6 +285,24 @@ export const KINDS = {
   },
 };
 
+// ───────────────────────────── jobs that lead somewhere ─────────────────────────────
+// The board leans towards jobs that take this player to a place they have not been, or to a piece of gear they do not have and can pay for
+// now (the shop price, not a coin of it taken). Pay, tiers, deadlines and words are the same jobs' as before. With friends in the game the
+// board is the host's for everyone and nothing leans.
+const FAM_BY = { spoon: ['spoon'], popper: ['popper'], jig: ['jig'], plug: ['plug'] };
+export function leadOf(g) {
+  const money = +g?.money || 0, up = (g?.yard && g.yard.up) || {}, own = new Set((g?.tackle && g.tackle.own) || []), been = new Set(['home']);
+  const m = String(g?.explored || '').match(/;i=([^;]*)/); if (m) for (const id of m[1].split('.')) if (id) been.add(id);   // map.js: the islands found
+  const tank = !!up.livewell || !!(g?.town && g.town.m && g.town.m.bucket), missing = ISLANDS.some((I) => !been.has(I.id));
+  const wants = (fam) => (FAM_BY[fam] || []).some((id) => TACKLE_BY[id] && !own.has(id) && money >= (TACKLE_BY[id].price || 0));
+  return {
+    been,
+    type: (t) => (t.kind === 'courier' ? (missing ? 1.5 : 1) : t.kind === 'survey' ? 1.5 : t.kind === 'live' ? (!tank && money >= LEAD_TANK ? 1.6 : 1) : 1),
+    lures(fams) { const L = fams.filter(wants); return L.length ? [...fams, ...L] : fams; },
+  };
+}
+const LEAD_TANK = 40;   // coins: the chandler's bait bucket, the first thing that keeps a fish alive (town.js BUCKET_PRICE)
+
 // ───────────────────────────── createMissions ─────────────────────────────
 export function createMissions({ state, world = null, boat = null, player = null, net = null, journal = null, sharedW = null,
   get = (k) => (typeof window !== 'undefined' && window.__tw ? window.__tw[k] ?? null : null) } = {}) {
@@ -327,13 +346,13 @@ export function createMissions({ state, world = null, boat = null, player = null
 
   // ---- the board generator. Same (seed, day, board, flags) -> same jobs; then a per-player solvability filter.
   function genParams() {
-    if (net && net.mode === 'guest') { const w = net.hostPresence()?.w?.town; if (w && Number.isFinite(w.s) && Number.isFinite(w.d)) return { seed: w.s | 0, day: w.d | 0, coop: !!w.c }; }
-    return { seed: seed6(), day: state.g.day | 0, coop: has('session') };
+    if (net && net.mode === 'guest') { const w = net.hostPresence()?.w?.town; if (w && Number.isFinite(w.s) && Number.isFinite(w.d)) return { seed: w.s | 0, day: w.d | 0, coop: !!w.c, shared: true }; }
+    return { seed: seed6(), day: state.g.day | 0, coop: has('session'), shared: has('session') };
   }
   const cache = new Map();
   const seed6 = () => Math.abs(M().seed | 0) % 1000000;   // net.js clamps shared numbers to 1e6: the board seed fits under it
   function offers(boardId) {
-    const P = genParams(), key = `${boardId}:${P.seed}:${P.day}:${P.coop ? 1 : 0}:${has('wrecks') ? 1 : 0}${has('landmarks') ? 1 : 0}${has('critters') ? 1 : 0}${has('encounters') ? 1 : 0}${has('weather') ? 1 : 0}${has('events') ? 1 : 0}`;
+    const P = genParams(), key = `${boardId}:${P.seed}:${P.day}:${P.coop ? 1 : 0}${P.shared ? 's' : ''}:${has('wrecks') ? 1 : 0}${has('landmarks') ? 1 : 0}${has('critters') ? 1 : 0}${has('encounters') ? 1 : 0}${has('weather') ? 1 : 0}${has('events') ? 1 : 0}`;
     let list = cache.get(key);
     if (!list) { list = generate(boardId, P); cache.set(key, list); if (cache.size > 12) cache.delete(cache.keys().next().value); }
     const act = M().act, taken = M().taken;
@@ -348,13 +367,14 @@ export function createMissions({ state, world = null, boat = null, player = null
     const [lo, hi] = B.size, count = lo + Math.floor(rng() * (hi - lo + 1));
     const types = MISSION_TYPES.filter((T) => T.boards.includes(boardId) && (T.needs ?? []).every((n) => n === 'session' ? P.coop : has(n)));
     const out = [], usedSp = new Set(), usedKinds = {};
-    const G = genContext(boardId, rng, usedSp, P);
+    const lead = P.shared ? null : leadOf(state.g), G = genContext(boardId, rng, usedSp, P, lead);
     for (let tries = 0; out.length < count && tries < 60; tries++) {
       // the first two jobs on every board are ones a newcomer can take (tier 1)
       const pickFrom = out.length < 2 ? types.filter((t) => t.tiers[0] <= 1) : types;
-      let tw = 0; for (const T of pickFrom) tw += T.weight / (1 + (usedKinds[T.id] ?? 0) * 2.5);
+      const wOf = (t) => t.weight * (lead ? lead.type(t) : 1);
+      let tw = 0; for (const T of pickFrom) tw += wOf(T) / (1 + (usedKinds[T.id] ?? 0) * 2.5);
       let r = rng() * tw, T = pickFrom[0];
-      for (const t of pickFrom) { r -= t.weight / (1 + (usedKinds[t.id] ?? 0) * 2.5); if (r <= 0) { T = t; break; } }
+      for (const t of pickFrom) { r -= wOf(t) / (1 + (usedKinds[t.id] ?? 0) * 2.5); if (r <= 0) { T = t; break; } }
       if (!T) break;
       // tiers spread across the board: the first job is easy, later ones harder (the home dock tops out at tier 2)
       const maxT = boardId === 'home' ? 2 : 3, want = out.length < 2 ? 1 : clamp(1 + Math.floor((out.length / Math.max(1, count - 1)) * maxT + rng() * 0.8), 1, maxT);
@@ -387,11 +407,11 @@ export function createMissions({ state, world = null, boat = null, player = null
     if (tier === 3 && rng() < 0.22) job.bonus = 'rare';   // a rare reward on top, now and then
     return job;
   }
-  function genContext(boardId, rng, usedSp, P) {
+  function genContext(boardId, rng, usedSp, P, lead = null) {
     const B = boards[boardId], from = { x: Number.isFinite(B.x) ? B.x : boardId === 'home' ? 0 : -1600, z: Number.isFinite(B.z) ? B.z : boardId === 'home' ? 0 : -3300 };
     const P0 = pools();
     return {
-      groups: extra.groups,
+      groups: extra.groups, lead,
       species(rng2, tier, how, extraOk = null) {
         const pool = (P0[how] ?? P0.rod).filter((sp) => RARITY_OK[tier].includes(sp.rarity) && !usedSp.has(sp.id) && (!extraOk || extraOk(sp)));
         if (!pool.length) return null;
@@ -425,6 +445,7 @@ export function createMissions({ state, world = null, boat = null, player = null
         const list = ISLANDS.filter((I) => I.id !== (boardId === 'home' ? 'home' : 'cliffs')).map((I) => ({ ...I, dist: Math.hypot(I.x - from.x, I.z - from.z) }))
           .filter((I) => (tier === 1 ? I.dist < 3500 : tier === 2 ? I.dist >= 2000 && I.dist < 6500 : I.dist >= 3500));
         for (const I of list.slice()) if (I.id === 'kelprock' && state.g.found && state.g.found['place:kelprock']) list.push(I);   // Stillwater Rock, once seen: twice as likely, so there is a reason to go back
+        if (lead) for (const I of list.slice()) if (!lead.been.has(I.id)) list.push(I);   // an island you have not been to: twice as likely
         return list.length ? pick(rng2, list) : null;
       },
       storm() {
@@ -750,7 +771,8 @@ export function createMissions({ state, world = null, boat = null, player = null
   }
   const toastEl = document.createElement('div'); toastEl.className = 'twb-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl);
   let toastTimer = 0;
-  function toast(html, warn = false) {
+  const toast = (html, warn = false) => turns.take(() => putToast(html, warn), 5200, 'missions');   // (two jobs done by one landfall: one after the other)
+  function putToast(html, warn) {
     toastEl.innerHTML = html; toastEl.classList.toggle('warn', !!warn); toastEl.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 5200);
   }
