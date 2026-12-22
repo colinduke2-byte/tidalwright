@@ -124,29 +124,421 @@ export function plotWalk(K, f, w, d, s = {}) {
   return { walk, boxes };
 }
 
+// ───────────── parts for the house, the trophy wall and the lookout (local frame) ─────────────
+// Real courses, boards and stones instead of one painted plane: near by you see laths, tiles and thatch, and they catch the light.
+const HC = { grey: lin('#9c8f7c'), greyD: lin('#75695a'), greyL: lin('#b8ab94'), white: PAL.trim, thatch: lin('#cdb473'), thatchD: lin('#9a8250'), blue: lin('#3f7f96'), oil: lin('#e2b23a'), red: lin('#b8442f'), leaf: lin('#5a8a3a'), leafD: lin('#3f6a30'), canvas: lin('#e6dcc4'), flag: lin('#2e5fa0') };
+const houseLerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const HOUSE_LEAF = ['#5a8a3a', '#6d9c45', '#47752f'].map(lin), HOUSE_BLOOM = ['#e86f8f', '#f2c14e', '#f4f0e6', '#e8553d', '#a98be0'].map(lin);
+/** Tile colours: each its own tone, moss low down and in patches. t runs from the eave (0) to the ridge (1). */
+const houseTone = (base, seed, moss = 0.3, spread = 0.24) => (u, t, k, j) => {
+  const c = mulc(base, 1 - spread / 2 + spread * hash(k, j, seed)), m = Kit.vnoise(u * 7 + seed, t * 4, 3) - 0.35 - t * 0.35 + 0.15 * hash(k, j, 5);
+  return m > 0 ? mixc(c, PAL.moss, Math.min(0.7, m * 2.4) * moss * 2) : c;
+};
+/**
+ * One roof slope laid in courses: A, B the eave (left, right seen from outside), C, D the ridge (right, left). Every course laps the one
+ * below and stands proud of it by `lip`; `rag` lets the lower edge wander (thatch: a ragged fringe, shingles: uneven butts).
+ * o: { n, cols, col(u, t, k, j), lip, rag, zig, seed }
+ */
+function houseCourses(P, A, B, C, D, o) {
+  const pt = (u, t) => houseLerp(houseLerp(A, B, u), houseLerp(D, C, u), t), e1 = [0, 1, 2].map((i) => B[i] - A[i]), e2 = [0, 1, 2].map((i) => D[i] + C[i] - A[i] - B[i]);
+  const N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], nl = Math.hypot(...N), up = (p, h) => [0, 1, 2].map((i) => p[i] + N[i] / nl * h);
+  const { n, cols, seed = 0 } = o, lip = o.lip ?? 0.045, rag = o.rag ?? 0.12;
+  for (let j = 0; j < n; j++) {
+    const sh = (j % 2) * 0.5, E = [0]; for (let k = 0; k <= cols; k++) { const u = (k + sh) / cols; if (u > 0.02 && u < 0.98) E.push(u); } E.push(1);
+    const lo = (k) => (j - 0.12 * (j ? 1 : 0) - rag * hash(k, j, seed + 3)) / n, t1 = (j + 1) / n;
+    for (let k = 0; k + 1 < E.length; k++) {
+      const u0 = E[k], u1 = E[k + 1], ta = o.zig ? lo(k) : lo(k), tb = o.zig ? lo(k + 1) : ta, a0 = pt(u0, ta), b0 = pt(u1, tb), a = up(a0, lip), b = up(b0, lip), c = up(pt(u1, t1), 0.012), d = up(pt(u0, t1), 0.012);
+      const cl = o.col((u0 + u1) / 2, j / n, k, j), lit = mulc(cl, 1.08), shade = mulc(cl, 0.7), dark = mulc(cl, 0.52);
+      P.gquad(a, b, c, d, lit, lit, shade, shade); P.gquad(a0, b0, b, a, dark, dark, mulc(cl, 0.8), mulc(cl, 0.8));
+      if (!k) P.tri(a0, a, d, dark); if (k + 2 === E.length) P.tri(b0, c, b, dark);
+    }
+  }
+}
+/**
+ * A pitched roof in courses, ridge along local x, centred on z 0: walls end at half depth a and height y; oe, ov the overhangs at eaves and
+ * verges (ovL, ovR for each side); valF, valB: where the front or back eave stops short at a valley. front, rear: false leaves a slope out. Returns { slope, y1, ze } (also what Kit.dormer reads).
+ */
+function houseRoof(P, W, a, y, rh, o) {
+  const sl = rh / a, oe = o.oe ?? 0.4, xl = -W / 2 - (o.ovL ?? o.ov ?? 0.3), xr = W / 2 + (o.ovR ?? o.ov ?? 0.3), y1 = y + rh, ze = a + oe, ye = y - oe * sl, L = Math.hypot(ze, y1 - ye), n = o.n ?? Math.max(3, Math.round(L / (o.course ?? 0.42))), cols = o.cols ?? Math.max(4, Math.round((xr - xl) / (o.tile ?? 0.6)));
+  const back = o.oeB ?? oe, zb = -a - back, yb = y - back * sl;
+  const vf = o.valF ?? xr, vb = o.valB ?? xr, wf = o.valFL ?? xl; if (o.front !== false) houseCourses(P, [wf, ye, ze], [vf, ye, ze], [xr, y1, 0], [xl, y1, 0], { ...o, n, cols });
+  if (o.rear !== false) houseCourses(P, [vb, yb, zb], [xl, yb, zb], [xl, y1, 0], [xr, y1, 0], { ...o, n, cols, seed: (o.seed ?? 0) + 17 });
+  const trim = o.trim, soff = mulc(trim || WOOD_D, 0.62);
+  P.quad([xl, ye - 0.05, ze - 0.03], [vf, ye - 0.05, ze - 0.03], [vf, y - 0.05, a - 0.05], [xl, y - 0.05, a - 0.05], soff); P.quad([vb, yb - 0.05, zb + 0.03], [xl, yb - 0.05, zb + 0.03], [xl, y - 0.05, -a + 0.05], [vb, y - 0.05, -a + 0.05], soff);
+  if (trim) {   // fascia and bargeboards with a little depth
+    P.box((xl + vf) / 2, ye - 0.05, ze - 0.03, vf - xl, 0.14, 0.05, trim); P.box((xl + vb) / 2, yb - 0.05, zb + 0.03, vb - xl, 0.14, 0.05, trim);
+    for (const [x, on] of [[xl, o.bargeL ?? 1], [xr, o.bargeR ?? 1]]) if (on) { P.beam([x, ye - 0.02, ze], [x, y1 + 0.02, 0], 0.07, trim, 0.22); P.beam([x, yb - 0.02, zb], [x, y1 + 0.02, 0], 0.07, trim, 0.22); }
+  }
+  const rc = o.ridge ?? mulc(o.col(0.5, 0.99, 1, 1), 0.8), rn = Math.max(3, Math.round((xr - xl) / 1.0));   // ridge tiles
+  for (let i = 0; i < rn; i++) { const w = (xr - xl) / rn; P.box(xl + w * (i + 0.5), y1 + 0.05, 0, w + 0.02, 0.1 + 0.03 * (i % 2), 0.26, mulc(rc, 0.88 + 0.24 * hash(i, o.seed ?? 0, 4))); }
+  return { slope: sl, y1, ze: a + 0.42, ye };
+}
+/** Vertical boards on the face z = 0 (facing +z), from y0 up to top(u), cut round the openings; each board its own width, tone and depth. */
+function houseBoards(P, W, y0, top, ops, col, o = {}) {
+  const bw = o.bw ?? 0.24, seed = o.seed ?? 0, cuts = [-W / 2, W / 2, ...(o.cuts || []), ...ops.flatMap((q) => [q.u0, q.u1])].filter((u) => u >= -W / 2 - 1e-6 && u <= W / 2 + 1e-6).sort((a, b) => a - b); let id = 0;
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const L = cuts[i + 1] - cuts[i]; if (L < 0.02) continue; const n = Math.max(1, Math.round(L / bw)), w = []; let s = 0; for (let k = 0; k < n; k++) { w.push(0.7 + 0.6 * hash(k, i, seed)); s += w[k]; }
+    let u = cuts[i];
+    for (let k = 0; k < n; k++) {
+      const a = u, b = u + w[k] / s * L, m = (a + b) / 2, z = 0.012 + 0.03 * hash(++id, seed, 2), c = col(m, id), rough = (o.rough ?? 0) * (hash(id, seed, 6) - 0.5); u = b;
+      const holes = ops.filter((q) => m > q.u0 && m < q.u1).sort((p, q) => p.v0 - q.v0), seg = []; let y = y0; for (const h of holes) { if (h.v0 > y + 0.02) seg.push([y, h.v0, 0]); y = Math.max(y, h.v1); } seg.push([y, null, 1]);
+      for (const [ya, yb, end] of seg) {
+        const ta = end ? top(a) + rough : yb, tb = end ? top(b) + rough : yb; if (Math.max(ta, tb) < ya + 0.02) continue;
+        const foot = mulc(mixc(c, PAL.weed, ya <= y0 + 0.01 ? 0.25 : 0), ya <= y0 + 0.01 ? 0.62 : 1), hi = mulc(c, 1.08);
+        P.gquad([a, ya, z], [b, ya, z], [b, tb, z], [a, ta, z], foot, foot, hi, hi);
+        P.quad([b, ya, z], [b, ya, -0.03], [b, tb, -0.03], [b, tb, z], mulc(c, 0.5)); P.quad([a, ya, -0.03], [a, ya, z], [a, ta, z], [a, ta, -0.03], mulc(c, 0.5));
+      }
+    }
+  }
+}
+/** Lapped weatherboards on the face z = 0, y0 to y1; half(y) gives half the wall's width at a height (a gable narrows), centred on u = cu. */
+function houseClap(P, y0, y1, half, ops, base, seed, o = {}) {
+  const n = Math.round((y1 - y0) / (o.h ?? 0.29)), h = (y1 - y0) / n, cu = o.cu ?? 0;
+  for (let j = 0; j < n; j++) {
+    const ya = y0 + j * h, yb = ya + h, wa = half(ya + 0.01), wb = half(yb - 0.01); if (wa < 0.04) continue;
+    const cut = ops.filter((q) => q.v0 < (ya + yb) / 2 && q.v1 > (ya + yb) / 2).sort((p, q) => p.u0 - q.u0), runs = []; let u = cu - wa; for (const q of cut) { if (q.u0 > u + 0.02) runs.push([u, q.u0]); u = q.u1; } if (cu + wa > u + 0.02) runs.push([u, cu + wa]);
+    for (const [a, b] of runs) {
+      const c = mulc(base, 0.93 + 0.1 * hash(j, Math.round(a * 9), seed)), low = ya - y0 < 0.7 && !o.noGrime ? 1 - (0.7 - (ya - y0)) * 0.45 : 1, cc = mulc(c, low), a1 = a <= cu - wa + 1e-6 ? cu - wb : a, b1 = b >= cu + wa - 1e-6 ? cu + wb : b;
+      P.gquad([a, ya, 0.035], [b, ya, 0.035], [b1, yb, 0.008], [a1, yb, 0.008], mulc(cc, 1.05), mulc(cc, 1.05), mulc(cc, 0.8), mulc(cc, 0.8)); P.quad([a, ya, 0], [b, ya, 0], [b, ya, 0.035], [a, ya, 0.035], mulc(cc, 0.45));
+    }
+  }
+}
+/** The sides of an opening, `dp` deep (a door has no bottom). */
+function houseReveal(P, q, col) {
+  const d = q.dp ?? 0.16, { u0, u1, v0, v1 } = q, k = mulc(col, 0.55);
+  P.quad([u0, v0, -d], [u0, v1, -d], [u0, v1, 0.03], [u0, v0, 0.03], k); P.quad([u1, v0, 0.03], [u1, v1, 0.03], [u1, v1, -d], [u1, v0, -d], k); P.quad([u0, v1, -d], [u1, v1, -d], [u1, v1, 0.03], [u0, v1, 0.03], mulc(k, 0.7));
+  if (!q.door) P.quad([u0, v0, 0.03], [u1, v0, 0.03], [u1, v0, -d], [u0, v0, -d], mulc(col, 0.8));
+}
+/** A window in an opening of the face: glass that lights at night, frame, bars, sill and head. o: { trim, shut (colour), box (flowers), curtain, tag, bars: [across, up] } */
+function houseWindow(K, q, o = {}) {
+  const { P, G } = K, d = q.dp ?? 0.16, w = q.u1 - q.u0, h = q.v1 - q.v0, cu = (q.u0 + q.u1) / 2, cv = (q.v0 + q.v1) / 2, tr = o.trim ?? PAL.trim, [nb, nv] = o.bars ?? [2, 2], gz = -d + 0.02, bot = mulc(PAL.glassOff, 1.3), top = mixc(PAL.glassOff, [0.1, 0.14, 0.2], 0.5);
+  G.tag = o.tag ?? 1; G.gquad([q.u0, q.v0, gz], [q.u1, q.v0, gz], [q.u1, q.v1, gz], [q.u0, q.v1, gz], bot, bot, top, top, PAL.glassOn, PAL.glassOn, PAL.glassOnD, PAL.glassOnD);
+  if (o.curtain) for (const s of [-1, 1]) P.gquad([cu + s * w * 0.48, q.v0 + 0.03, gz + 0.012], [cu + s * w * 0.3, q.v0 + 0.03, gz + 0.012], [cu + s * w * 0.12, q.v1 - 0.03, gz + 0.012], [cu + s * w * 0.48, q.v1 - 0.03, gz + 0.012], mulc(o.curtain, 0.8), mulc(o.curtain, 0.8), o.curtain, o.curtain);
+  const bar = (u0, u1, v0, v1, z) => P.quad([u0, v0, z], [u1, v0, z], [u1, v1, z], [u0, v1, z], tr), fz = gz + 0.05;
+  for (const s of [-1, 1]) P.box(cu + s * (w / 2 - 0.035), cv, fz - 0.02, 0.07, h, 0.05, tr, { skip: s > 0 ? '-z-y+y+x' : '-z-y+y-x' });
+  P.box(cu, q.v0 + 0.035, fz - 0.02, w, 0.07, 0.05, tr, { skip: '-z-x+x-y' }); bar(q.u0, q.u1, q.v1 - 0.07, q.v1, fz);
+  for (let i = 1; i < nb; i++) { const u = q.u0 + w * i / nb; bar(u - 0.02, u + 0.02, q.v0, q.v1, fz - 0.01); }
+  for (let i = 1; i < nv; i++) { const y = q.v0 + h * i / nv; bar(q.u0, q.u1, y - 0.02, y + 0.02, fz - 0.012); }
+  const f = o.face ?? 0.04, tc = o.case ?? tr;   // casing on the wall
+  for (const s of [-1, 1]) P.box(cu + s * (w / 2 + 0.05), cv, f, 0.1, h + 0.02, 0.06, tc, { skip: '-z-y+y' });
+  P.box(cu, q.v1 + 0.07, f + 0.01, w + 0.3, 0.14, 0.09, tc, { skip: '-z' }); P.box(cu, q.v0 - 0.045, f + 0.05, w + 0.3, 0.09, 0.2, o.sill ?? tc, { skip: '-z' });
+  if (o.shut) for (const s of [-1, 1]) {   // board shutters on strap hinges, standing a little off the wall
+    P.push(cu + s * (w / 2 + 0.12), cv, f + 0.03, s * -0.16); const sw = w / 2 + 0.02, sc = o.shut;
+    for (let i = 0; i < 3; i++) P.box(s * sw * (i + 0.5) / 3, 0, 0, sw / 3 - 0.012, h + 0.04, 0.035, mulc(sc, 0.88 + 0.22 * hash(i, Math.round(cu * 10 + s), 4)), { skip: i === 2 ? (s > 0 ? '-z-x-y+y' : '-z+x-y+y') : '-z-x+x-y+y' });
+    for (const y of [-0.32, 0.32]) { P.box(s * sw / 2, y * h, 0.03, sw - 0.04, 0.09, 0.03, mulc(sc, 0.8), { skip: '-z-x+x+y' }); P.box(s * sw * 0.36, y * h, 0.05, sw * 0.72, 0.035, 0.012, PAL.iron, { skip: '-z-x+x-y+y' }); }
+    P.pop();
+  }
+  if (o.box) houseFlowers(P, cu, q.v0 - 0.2, f + 0.2, w + 0.16, o.box);
+}
+/** A small bloom: an open four sided cup. */
+const houseBloom = (P, x, y, z, r, col) => P.lathe(x, y, z, [[0, 0], [r * 1.15, r * 1.3]], 4, col);
+/** A planter full of leaves and flowers (a window box, or a tub's top): its board front faces +z. */
+function houseFlowers(P, x, y, z, w, seed, bare) {
+  if (!bare) { P.box(x, y, z, w, 0.22, 0.24, mulc(WOOD, 0.95)); for (const s of [-1, 1]) P.box(x + s * w * 0.36, y - 0.15, z - 0.08, 0.05, 0.14, 0.1, WOOD_D); }
+  const n = Math.max(3, Math.round(w / 0.26));
+  for (let i = 0; i < n; i++) {
+    const px = x - w / 2 + w * (i + 0.5) / n, r = 0.15 + 0.05 * hash(i, seed), pz = z + 0.03 * (hash(i, seed, 2) - 0.5);
+    P.lathe(px, y + 0.06, pz, [[r, 0], [r * 0.85, r * 0.9], [0, r * 1.7]], 5, mulc(HOUSE_LEAF[(i + seed) % 3], 0.85 + 0.3 * hash(i, seed, 3)));
+    for (let k = 0; k < 2; k++) houseBloom(P, px + (hash(i, k, seed) - 0.5) * 0.2, y + 0.15 + r * hash(k, i, seed), pz + 0.05 + 0.09 * hash(i, k, seed + 1), 0.06, HOUSE_BLOOM[(i + k + seed) % 5]);
+  }
+}
+/** A plank door shut in its opening: boards, ledges, strap hinges, a ring, casing and a threshold. o.pane: a lit pane in the upper half. */
+function houseDoor(K, q, col, o = {}) {
+  const { P, G } = K, d = q.dp ?? 0.16, w = q.u1 - q.u0, h = q.v1 - q.v0, cu = (q.u0 + q.u1) / 2, cv = (q.v0 + q.v1) / 2, tr = o.trim ?? PAL.trim, n = 5, z = -d + 0.05, f = o.face ?? 0.04;
+  for (let i = 0; i < n; i++) P.box(q.u0 + w * (i + 0.5) / n, cv, z, w / n - 0.012, h, 0.05, mulc(col, 0.85 + 0.28 * hash(i, q.v1, 7)), { skip: '-z-y' });
+  P.quad([q.u0, q.v0, z - 0.01], [q.u1, q.v0, z - 0.01], [q.u1, q.v1, z - 0.01], [q.u0, q.v1, z - 0.01], PAL.soot);
+  for (const y of [0.2, o.pane ? 0.5 : 0.8]) { P.box(cu, q.v0 + h * y, z + 0.035, w - 0.08, 0.14, 0.04, mulc(col, 0.8), { skip: '-z' }); P.box(cu - 0.06, q.v0 + h * y, z + 0.06, w - 0.2, 0.035, 0.012, PAL.iron, { skip: '-z' }); }
+  if (o.pane) { G.tag = 1; const a = cu - w * 0.27, b = cu + w * 0.27, y0 = q.v0 + h * 0.6, y1 = q.v0 + h * 0.9, zz = z + 0.034, off = PAL.glassOff; G.gquad([a, y0, zz], [b, y0, zz], [b, y1, zz], [a, y1, zz], off, off, off, off, PAL.glassOn, PAL.glassOn, PAL.glassOnD, PAL.glassOnD); P.box(cu, (y0 + y1) / 2, zz + 0.01, 0.035, y1 - y0, 0.03, tr, { skip: '-z' }); P.box(cu, (y0 + y1) / 2, zz + 0.01, b - a, 0.035, 0.03, tr, { skip: '-z' }); for (const y of [y0, y1]) P.box(cu, y, zz + 0.012, b - a + 0.1, 0.05, 0.04, tr, { skip: '-z' }); for (const x of [a, b]) P.box(x, (y0 + y1) / 2, zz + 0.012, 0.05, y1 - y0, 0.04, tr, { skip: '-z' }); }
+  P.lathe(q.u1 - 0.13, q.v0 + h * 0.46, z + 0.05, [[0, -0.05], [0.05, 0], [0, 0.05]], 6, PAL.brass, { sz: 0.8 });
+  for (const s of [-1, 1]) P.box(cu + s * (w / 2 + 0.07), cv, f, 0.14, h, 0.09, tr, { skip: '-z' });
+  P.box(cu, q.v1 + 0.09, f + 0.01, w + 0.4, 0.18, 0.12, tr, { skip: '-z' }); P.box(cu, q.v0 + 0.015, -d / 2 + 0.06, w + 0.2, 0.05, d + 0.14, o.step ?? PAL.stoneL);
+}
+/** Warm light falling from an opening onto what lies in front of it: from (x0..x1, z) out along +z. y(x, z) is the surface it falls on. */
+function houseSpill(K, x0, x1, z, len, y, k = 1) {
+  const Wl = K.Wl; Wl.tag = 1; const c0 = [0, 0, 0], C = [0.95, 0.62, 0.36, 0.14, 0].map((q) => mulc(PAL.glow, q * k)), s = 0.3 * len, p = (i, e) => { const t = i / 4, x = e ? x1 + s * t : x0 - s * t, zz = z + len * t; return [x, y(x, zz) + 0.06, zz]; };
+  for (let i = 0; i < 4; i++) Wl.gquad(p(i, 0), p(i, 1), p(i + 1, 1), p(i + 1, 0), c0, c0, c0, c0, C[i], C[i], C[i + 1], C[i + 1]);
+}
+/** A small lamp (four panes, a cap and a ring) with its foot at y: stands on something, or hangs (hang: the length of its cord). s: size. */
+function houseLamp(K, x, y, z, s = 1, hang = 0) {
+  const { P, G } = K, w = 0.11 * s, h = 0.26 * s; P.box(x, y + 0.02, z, w * 2.7, 0.04, w * 2.7, PAL.iron); P.lathe(x, y + h + 0.04, z, [[w * 1.6, 0], [w * 0.5, 0.12 * s], [0, 0.17 * s]], 4, PAL.brass);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(x + sx * w, y + 0.04 + h / 2, z + sz * w, 0.022, h, 0.022, PAL.iron, { skip: '-y+y' });
+  G.tag = 1; const off = [0.3, 0.33, 0.34], lit = [1, 0.84, 0.52], hot = [1, 0.95, 0.75];
+  for (let i = 0; i < 4; i++) { G.push(x, y + 0.04, z, i * Math.PI / 2); G.gquad([-w, 0, w * 0.94], [w, 0, w * 0.94], [w, h, w * 0.94], [-w, h, w * 0.94], off, off, mulc(off, 0.8), mulc(off, 0.8), hot, hot, lit, lit); G.pop(); }
+  if (hang) P.beam([x, y + h + 0.18 * s, z], [x, y + h + 0.18 * s + hang, z], 0.022, PAL.iron);
+}
+/** A soft halo round a lamp at a local point (turned back to the plot's frame after). */
+function houseHalo(K, f, x, y, z, r, k = 0.6) { const [wx, wz] = toWorld(f, x, z); Kit.lampHalo(K, wx, f.y + y, wz, r, k); K.Wl.at(f.x, f.y, f.z, f.ry); }
+/** A rough round post, a little bent (driftwood), from y0 to y1; sinks to the ground when y0 is null. */
+function housePole(K, f, x, z, y0, y1, r, col, seed = 0, lean = 0) {
+  const b = y0 ?? K.H(...toWorld(f, x, z)) - f.y - 0.25, H = y1 - b, P = K.P, bx = (hash(seed, 1) - 0.5) * lean, bz = (hash(seed, 2) - 0.5) * lean, n = lean ? 3 : 1, at = (t) => [x + bx * Math.sin(t * Math.PI), b + H * t, z + bz * Math.sin(t * Math.PI)];
+  for (let i = 0; i < n; i++) houseLog(P, at(i / n), at((i + 1) / n), r * (1 - 0.18 * i / n), r * (1 - 0.18 * (i + 1) / n), mulc(col, 0.9 + 0.2 * hash(i, seed, 3)), 6, i === n - 1);
+}
+/** A round log between two points. */
+function houseLog(P, a, b, ra, rb, col, sides = 6, cap = true) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, yaw = Math.atan2(d[0], d[2]), pitch = Math.acos(Math.max(-1, Math.min(1, d[1] / L)));
+  P.push(a[0], a[1], a[2], yaw, pitch); P.lathe(0, 0, 0, cap ? [[ra, 0], [rb, L], [0, L]] : [[ra, 0], [rb, L]], sides, col); if (cap) P.lathe(0, 0, 0, [[0, 0], [ra, 0]], sides, mulc(col, 1.2)); P.pop();
+}
+/** Rope wound round a post or a joint. */
+const houseLash = (P, x, y, z, r, h = 0.16) => P.lathe(x, y - h / 2, z, [[r, 0], [r + 0.03, h * 0.3], [r + 0.03, h * 0.7], [r, h]], 5, PAL.rope);
+/** A line of boulders along a wall's foot. */
+function houseBoulders(K, f, x0, z0, x1, z1, seed, r = 0.2, step = 0.46) {
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / step));
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, q = r * (0.8 + 0.5 * hash(i, seed)), g = K.H(...toWorld(f, x, z)) - f.y; K.P.push(x, g - 0.08, z, hash(i, seed, 2) * 3); K.P.lathe(0, 0, 0, [[q * 1.1, 0], [q * 0.85, q * 0.8], [0, q * 1.15]], 5, mulc(PAL.stone, 0.72 + 0.4 * hash(i, seed, 3))); K.P.pop(); }
+}
+/** A chimney stack of real stones from y0 to y1, w along x and d along z, narrowing at the shoulders [y, w, d]. Returns the top. */
+function houseStack(P, x, z, y0, y1, steps, seed, o = {}) {
+  const base = o.col ?? PAL.stone, ch = o.course ?? 0.3, n = Math.round((y1 - y0) / ch), h = (y1 - y0) / n;
+  for (let j = 0; j < n; j++) {
+    const y = y0 + (j + 0.5) * h, s = steps.filter((q) => q[0] <= y).pop() || steps[0], w = s[1], d = s[2], xo = s[3] ?? 0, m = Math.max(1, Math.round(Math.max(w, d) / 0.55)), long = d >= w, sh = (hash(j, seed) - 0.5) * 0.25, soot = Math.max(0, 1 - (y1 - y) / 1.0) * 0.5;
+    for (let k = 0; k < m; k++) {
+      const L = long ? d : w, c0 = k ? -L / 2 + L * (k / m) + sh * L / m : -L / 2, c1 = k < m - 1 ? -L / 2 + L * ((k + 1) / m) + sh * L / m : L / 2, c = mixc(mulc(base, 0.74 + 0.42 * hash(j, k, seed)), PAL.soot, soot), out = 0.03 * hash(j, k, seed + 2);
+      if (long) P.box(x + xo, y, z + (c0 + c1) / 2, w + out, h - 0.012, c1 - c0 - 0.004, c, { skip: '-y' + (k ? '-z' : '') + (k < m - 1 ? '+z' : '') }); else P.box(x + xo + (c0 + c1) / 2, y, z, c1 - c0 - 0.004, h - 0.012, d + out, c, { skip: '-y' + (k ? '-x' : '') + (k < m - 1 ? '+x' : '') });
+    }
+  }
+  const s = steps[steps.length - 1], X = x + (s[3] ?? 0); P.box(X, y1 + 0.05, z, s[1] + 0.2, 0.12, s[2] + 0.2, PAL.stoneL);
+  const pots = o.pots ?? 2; for (let i = 0; i < pots; i++) { const pz = z + (pots === 1 ? 0 : (i - 0.5) * s[2] * 0.5); P.lathe(X, y1 + 0.1, pz, [[0.14, 0], [0.12, 0.3], [0.16, 0.36], [0.1, 0.36]], 7, PAL.brick); P.lathe(X, y1 + 0.43, pz, [[0.1, 0], [0, 0]], 7, PAL.soot); }
+}
+/** The coursed stone foot of a building: a band out to the ground on all four sides, with a dressed top. x0..x1, z0..z1, from below the ground to y. */
+function houseFoot(K, f, x0, x1, z0, z1, y, seed, o = {}) {
+  const lo = o.lo ?? -0.3, F = [[(x0 + x1) / 2, z1, 0, x1 - x0], [(x0 + x1) / 2, z0, Math.PI, x1 - x0], [x1, (z0 + z1) / 2, Math.PI / 2, z1 - z0], [x0, (z0 + z1) / 2, -Math.PI / 2, z1 - z0]];
+  for (const [i, [x, z, ry, L]] of F.entries()) { if ((o.skip || '').includes('fbrl'[i])) continue; K.P.push(x, 0, z, ry); Kit.blocksFace(K.P, L, lo, y, (u, v) => mixc(mulc(o.col ?? PAL.stone, 0.72 + 0.4 * hash(Math.round(u * 5), Math.round(v * 9), seed + i)), PAL.moss, v < 0.1 ? 0.18 : 0), 0.26, o.bw ?? 0.62, seed + i); K.P.box(0, y, -0.03, L + 0.06, 0.07, 0.12, o.cap ?? PAL.stoneL, { skip: '-y' }); K.P.pop(); }
+}
+/** Floor boards along z between x0..x1, z0..z1 with their tops at y, and their ends showing at the front. */
+function houseDeck(P, x0, x1, z0, z1, y, col, seed = 0) {
+  const n = Math.max(1, Math.round((x1 - x0) / 0.3)), w = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) { const a = x0 + w * i, b = a + w - 0.018, c = mulc(col, 0.82 + 0.3 * hash(i, seed, 3)); P.quad([a, y, z1], [b, y, z1], [b, y, z0], [a, y, z0], c); P.quad([a, y - 0.1, z1], [b, y - 0.1, z1], [b, y, z1], [a, y, z1], mulc(c, 0.8)); }
+  P.quad([x0, y - 0.03, z1 - 0.01], [x1, y - 0.03, z1 - 0.01], [x1, y - 0.03, z0], [x0, y - 0.03, z0], mulc(col, 0.4)); for (const x of [x0, x1]) P.quad([x, y - 0.1, z0], [x, y - 0.1, z1], [x, y, z1], [x, y, z0], mulc(col, 0.75));
+}
+/** Flagstones set in the grass along the local z axis from the door out. */
+function houseFlags(K, f, x, z0, z1, seed, w = 1.0) {
+  for (let z = z0, i = 0; z < z1; i++) { const l = 0.42 + 0.2 * hash(i, seed), ox = x + (hash(i, seed, 2) - 0.5) * 0.3, g = K.H(...toWorld(f, ox, z + l / 2)) - f.y; K.P.box(ox, g - 0.02, z + l / 2, w * (0.75 + 0.3 * hash(i, seed, 3)), 0.12, l - 0.05, mulc(PAL.stoneL, 0.78 + 0.25 * hash(i, seed, 4)), { skip: '-y', ry: (hash(i, seed, 5) - 0.5) * 0.3 }); z += l + 0.05; }
+}
+/** Low planting along a line: leafy mounds with flowers, on the ground (knee high, so you can brush past). */
+function houseBed(K, f, x0, z0, x1, z1, seed, r = 0.24) {
+  const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / (r * 1.7)));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, q = r * (0.75 + 0.55 * hash(i, seed)), g = K.H(...toWorld(f, x, z)) - f.y - 0.04; K.P.lathe(x, g, z, [[q, 0], [q * 0.8, q * 1.1], [0, q * 1.55]], 5, mulc(HOUSE_LEAF[(i + seed) % 3], 0.8 + 0.3 * hash(i, seed, 3)));
+    if (i % 3 !== 2) for (let k = 0; k < 3; k++) { const a = k * 2.1 + i; houseBloom(K.P, x + Math.cos(a) * q * 0.6, g + q * (1.05 + 0.3 * hash(k, i, seed)), z + Math.sin(a) * q * 0.6, 0.065, HOUSE_BLOOM[(i + seed) % 5]); }
+  }
+}
+const houseGround = (K, f) => (x, z) => K.H(...toWorld(f, x, z)) - f.y;
+/** Step 1, the shore hut: a driftwood room under one deep thatch that reaches out over a porch, a hammock slung from its corner. */
+function houseHut(K, f) {
+  const { P } = K, seed = 11, gy = houseGround(K, f); frames(K, f.x, f.y, f.z, f.ry);
+  const W = 4.2, zb = -2.0, zf = 0.55, a = 2.0, y = 2.4, rh = 1.8, sl = rh / a, fl = 0.08, drift = (u, i) => mixc(mixc(HC.grey, lin('#8a6a4a'), hash(i, seed) * 0.75), HC.greyL, 0.35 * hash(i, seed, 5));
+  const under = (z) => y + (a - Math.abs(z)) * sl - 0.02;
+  houseBoulders(K, f, -W / 2, zb - 0.08, W / 2, zb - 0.08, seed); houseBoulders(K, f, -W / 2 - 0.08, zb, -W / 2 - 0.08, 2.1, seed + 1); houseBoulders(K, f, W / 2 + 0.08, zb, W / 2 + 0.08, 2.1, seed + 2);
+  deck(K, -W / 2 - 0.1, W / 2 + 0.1, zf - 0.05, 2.15, fl, HC.greyL, 'x'); P.box(0, -0.08, 2.12, W + 0.2, 0.24, 0.1, HC.greyD);
+  // the room: board walls, a door, a window with its flap propped open
+  const door = { u0: -1.42, u1: -0.52, v0: fl, v1: 1.95, dp: 0.12, door: true }, win = { u0: 0.95, u1: 1.75, v0: 0.95, v1: 1.7, dp: 0.12 }, back = { u0: -0.9, u1: -0.2, v0: 1.0, v1: 1.7, dp: 0.12 }, mid = (zf + zb) / 2, D = zf - zb;
+  const face = (x, z, ry, L, top, ops, sd, cuts) => { pushAll(K, x, 0, z, ry); houseBoards(P, L, -0.05, top, ops, drift, { seed: sd, cuts }); for (const q of ops) houseReveal(P, q, HC.grey); if (sd === seed) { houseDoor(K, door, lin('#7a5a3a'), { trim: HC.greyL, step: HC.greyL }); houseWindow(K, win, { trim: HC.greyL, bars: [2, 1], curtain: lin('#c46a5a') }); } if (sd === seed + 1) houseWindow(K, back, { trim: HC.greyL, bars: [2, 1] }); popAll(K); };
+  face(0, zf, 0, W, () => under(zf), [door, win], seed); face(0, zb, Math.PI, W, () => y, [back], seed + 1);
+  face(W / 2, mid, Math.PI / 2, D, (u) => under(mid - u), [], seed + 2, [mid]); face(-W / 2, mid, -Math.PI / 2, D, (u) => under(mid + u), [], seed + 3, [-mid]);
+  for (const s of [-1, 1]) for (const z of [zb, zf]) housePole(K, f, s * (W / 2 + 0.02), z, null, z === zb ? y + 0.05 : under(zf), 0.12, HC.greyD, z + s, 0.05);
+  // a flap over the window, held up by a stick
+  P.push(1.35, 1.78, zf + 0.06, 0, 0.95); for (let i = 0; i < 4; i++) P.box(-0.36 + i * 0.24, 0, 0.34, 0.225, 0.04, 0.68, drift(0, i + 40)); P.pop(); P.beam([1.68, 1.02, zf + 0.12], [1.68, 1.36, zf + 0.42], 0.035, HC.greyL);
+  // porch posts, plates, rafters and the ridge poles that cross over the gables
+  const pc = [-W / 2 - 0.02, 0.35, W / 2 + 0.02]; for (const [i, x] of pc.entries()) { housePole(K, f, x, 2.0, null, y + 0.02, 0.12, HC.greyL, i + 5, 0.14); houseLash(P, x, y - 0.14, 2.0, 0.115); }
+  for (const z of [2.0, -2.0]) houseLog(P, [-W / 2 - 0.5, y - 0.13, z], [W / 2 + 0.5, y - 0.12, z], 0.09, 0.08, HC.grey);
+  for (const s of [-1, 1]) { const x = s * (W / 2 + 0.36); for (const d of [-1, 1]) houseLog(P, [x, y - 0.42, d * 2.44], [x + s * 0.02, y + rh + 0.34, d * -0.42], 0.07, 0.05, HC.greyL, 5); houseLash(P, x, y + rh + 0.0, 0, 0.13, 0.26); houseLog(P, [s * W / 2, y, -1.9], [s * W / 2, y, 2.0], 0.075, 0.07, HC.greyD, 5); }
+  for (let i = 0; i < 5; i++) { const x = -1.7 + i * 0.85; houseLog(P, [x, y - 0.02, 2.05], [x, under(zf) - 0.1, zf], 0.045, 0.045, HC.grey, 4, false); }
+  // the thatch: thick ragged courses, then a rolled ridge tied down with rope
+  const straw = (u, t, k, j) => { const c = mixc(mulc(HC.thatch, 0.8 + 0.36 * hash(k, j, seed)), HC.thatchD, 0.45 * hash(k, j, 9)); return mixc(c, HC.grey, t > 0.7 ? 0.1 : 0.3 * hash(k, j, 2)); }, xl = W / 2 + 0.42, ye = y - 0.45 * sl, y1 = y + rh;
+  const o = { n: 6, cols: 13, col: straw, lip: 0.13, rag: 0.55, zig: true, seed }; houseCourses(P, [-xl, ye, 2.45], [xl, ye, 2.45], [xl, y1, 0], [-xl, y1, 0], o); houseCourses(P, [xl, ye, -2.45], [-xl, ye, -2.45], [-xl, y1, 0], [xl, y1, 0], { ...o, seed: seed + 5 });
+  for (const d of [-1, 1]) for (const s of [-1, 1]) P.beam([s * xl, ye + 0.0, d * 2.45], [s * xl, y1, 0], 0.1, HC.thatchD, 0.16);
+  P.push(0, y1 + 0.04, 0, 0, 0, Math.PI / 2); P.lathe(0, -xl - 0.06, 0, [[0.2, 0], [0.25, 0.12], [0.22, xl * 0.6], [0.25, xl + 0.06], [0.22, xl * 1.4], [0.25, 2 * xl], [0.2, 2 * xl + 0.12]], 7, (x, yy, z) => mulc(HC.thatch, 0.7 + 0.4 * Kit.vnoise(x * 3, z * 3 + yy, 2))); for (const s of [-1, 1]) P.lathe(0, s * (xl + 0.06), 0, [[0, 0], [0.2, 0]], 7, HC.thatchD); P.pop();
+  for (let i = 0; i < 6; i++) { const x = -xl + 0.4 + i * (2 * xl - 0.8) / 5; for (const d of [-1, 1]) P.beam([x + d * 0.13, y1 - 0.42, d * 0.6], [x - d * 0.1, y1 + 0.3, d * -0.02], 0.04, HC.greyL); }
+  // coat pegs by the door, a bench, a sea chest under the window, a lamp and floats on a line
+  P.box(0.2, 1.72, zf + 0.06, 0.95, 0.1, 0.05, HC.greyL); for (let i = 0; i < 4; i++) P.box(-0.14 + i * 0.23, 1.7, zf + 0.12, 0.035, 0.035, 0.12, HC.greyD);
+  houseCoat(P, -0.12, 1.68, zf + 0.17, HC.oil); houseCoat(P, 0.36, 1.68, zf + 0.17, lin('#4a6a78'), 0.85); P.lathe(0.58, 1.6, zf + 0.15, [[0.2, 0], [0.12, 0.05], [0.1, 0.14], [0, 0.17]], 7, HC.oil);
+  P.box(1.35, 0.32, zf + 0.34, 0.86, 0.42, 0.44, mulc(WOOD, 1.05)); P.box(1.35, 0.57, zf + 0.34, 0.9, 0.09, 0.48, WOOD_L); for (const s of [-0.3, 0.3]) P.box(1.35 + s, 0.36, zf + 0.35, 0.05, 0.5, 0.47, PAL.iron); P.box(1.35, 0.46, zf + 0.58, 0.1, 0.12, 0.03, PAL.brass);
+  houseLamp(K, -0.35, 1.72, 1.96, 1, 0.34); houseHalo(K, f, -0.35, 1.9, 1.96, 0.5, 0.7);
+  for (let i = 0; i < 5; i++) P.lathe(0.75 + i * 0.29, y - 0.4 - 0.1 * Math.sin((i + 0.5) / 5 * Math.PI), 1.98, [[0, 0], [0.09, 0.06], [0.09, 0.11], [0, 0.17]], 6, [HC.red, HC.canvas, HC.blue][i % 3]); P.beam([0.45, y - 0.2, 1.98], [2.05, y - 0.2, 1.98], 0.02, PAL.rope);
+  for (const [i, x] of [-1.98, -1.82].entries()) { P.beam([x, fl, 1.2 + i * 0.12], [x - 0.08, 2.9, 0.62 + i * 0.1], 0.035, WOOD_L); }   // rods in the corner
+  // the hammock, from the corner post to a leaning driftwood trunk
+  housePole(K, f, 4.75, 1.75, null, 1.75, 0.13, HC.greyL, 31, 0.2); houseLog(P, [4.74, 1.0, 1.75], [5.05, 1.95, 1.95], 0.06, 0.03, HC.greyL, 5); houseLash(P, 4.75, 1.42, 1.75, 0.125, 0.2); houseLash(P, W / 2 + 0.02, 1.42, 2.0, 0.115, 0.2);
+  houseHammock(P, [W / 2 + 0.12, 1.42, 2.0], [4.64, 1.42, 1.75]);
+  prop(K, 'coil', -2.75, 1.55, 0, f, 2); P.push(-2.85, gy(-2.85, 0.3), 0.3, 0.3); Kit.prop.barrel(P, 3, 0.8); P.pop(); houseLog(P, [-3.1, gy(-3.1, -1.5) + 0.12, -1.7], [-2.6, gy(-2.6, -0.6) + 0.14, -0.35], 0.13, 0.1, HC.greyL);
+  houseFlags(K, f, -0.97, 2.35, 3.9, seed, 0.9); houseBed(K, f, 2.6, -1.7, 2.6, 0.2, seed, 0.26);
+  houseSpill(K, -1.5, 0.3, 2.2, 1.7, gy, 0.6); houseSpill(K, 0.95, 1.75, zf + 0.6, 0.95, () => fl, 0.7); houseSpill(K, -0.85, 0.15, zf + 0.15, 1.4, () => fl, 0.6);
+  return { walk: [{ x0: -W / 2 - 0.1, x1: W / 2 + 0.1, z0: zf, z1: 2.17, y: fl }],
+    boxes: [{ x: 0, z: mid, hw: W / 2 + 0.12, hd: D / 2 + 0.08 }, { x: 1.35, z: zf + 0.34, hw: 0.45, hd: 0.26 }, { x: 3.4, z: 1.88, hw: 1.2, hd: 0.3 }, { x: -2.85, z: 0.3, hw: 0.32, hd: 0.32 }],
+    obstacles: [...pc.map((x) => [x, 2.0, 0.14]), [4.75, 1.75, 0.16]], spots: { door: [-0.97, fl, 1.35], bed: [0, 0.3, mid] }, top: f.y + y1 + 0.5 };
+}
+/** A coat on a peg: its collar at (x, y, z), hanging down. */
+function houseCoat(P, x, y, z, col, s = 1) {
+  P.push(x, y - 0.95 * s, z); P.lathe(0, 0, 0, [[0.21 * s, 0], [0.19 * s, 0.4 * s], [0.17 * s, 0.7 * s], [0.06 * s, 0.9 * s], [0, 0.95 * s]], 7, (px, py) => col, { sz: 0.42 }); for (const d of [-1, 1]) P.beam([d * 0.14 * s, 0.76 * s, 0], [d * 0.24 * s, 0.22 * s, 0.03], 0.09 * s, mulc(col, 0.86)); P.box(0, 0.45 * s, 0.085 * s, 0.03, 0.75 * s, 0.02, mulc(col, 0.6), { skip: '-z' }); P.pop();
+}
+/** A striped canvas hammock slung between two points. */
+function houseHammock(P, A, B) {
+  const n = 9, dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, at = (t, s) => { const w = 0.42 * Math.pow(Math.sin(Math.PI * (0.08 + 0.84 * t)), 0.6), y = A[1] + (B[1] - A[1]) * t - 0.78 * Math.sin(Math.PI * t) + Math.abs(s) * 0.16 * Math.sin(Math.PI * t); return [A[0] + dx * t + nx * s * w, y, A[2] + dz * t + nz * s * w]; };
+  const T = (i) => 0.12 + 0.76 * i / n; for (let i = 0; i < n; i++) for (const [s0, s1] of [[-1, 0], [0, 1]]) P.quad(at(T(i), s1), at(T(i + 1), s1), at(T(i + 1), s0), at(T(i), s0), i % 3 === 1 ? HC.blue : HC.canvas);
+  for (const [e, t] of [[A, T(0)], [B, T(n)]]) for (const s of [-1, 0, 1]) P.beam(e, at(t, s), 0.022, PAL.rope);
+}
+/** Step 2, the shuttered cottage: limewashed walls on a stone foot, a great hearth stack on the gable, blue shutters, a hooded door. */
+function houseCottage(K, f) {
+  const { P } = K, seed = 12, gy = houseGround(K, f); frames(K, f.x, f.y, f.z, f.ry);
+  const W = 6.0, D = 4.4, a = D / 2, y = 2.75, rh = 2.05, sl = rh / a, fl = 0.1, foot = 0.55, wash = lin('#ecdfc0'), paint = Kit.wallPaint(wash, f.y + foot, seed, { grime: 0.45, fade: 0.1 }), y1 = y + rh;
+  houseFoot(K, f, -W / 2 - 0.05, W / 2 + 0.05, -a - 0.05, a + 0.05, foot, seed);
+  const door = { u0: -0.5, u1: 0.5, v0: fl, v1: 2.12, dp: 0.2, door: true }, w1 = { u0: -2.45, u1: -1.45, v0: 0.95, v1: 2.05, dp: 0.2 }, w2 = { u0: 1.45, u1: 2.45, v0: 0.95, v1: 2.05, dp: 0.2 }, wb = [{ u0: -2.0, u1: -1.2, v0: 1.0, v1: 1.95, dp: 0.2 }, { u0: 1.0, u1: 1.8, v0: 1.0, v1: 1.95, dp: 0.2 }], wr = { u0: -0.45, u1: 0.45, v0: 0.95, v1: 1.95, dp: 0.2 }, loft = { u0: -0.3, u1: 0.3, v0: 3.15, v1: 3.8, dp: 0.16 };
+  const blue = HC.blue, wood = lin('#8a6a48'), face = (x, z, ry, L, ops, fn) => { pushAll(K, x, 0, z, ry); Kit.wallFace(P, L, foot - 0.02, y, ops.filter((q) => q !== loft), paint, { floorY: f.y + foot, cellU: 1.2 }); fn && fn(); popAll(K); };
+  const curt = (i) => [lin('#c46a5a'), lin('#e8d9c0')][i % 2];
+  face(0, a, 0, W, [door, w1, w2], () => {
+    P.box(0, 0.32, -0.2, 1.0, 0.7, 0.02, PAL.soot); houseDoor(K, door, blue, { trim: wood, pane: true }); for (const [i, q] of [w1, w2].entries()) houseWindow(K, q, { shut: blue, box: i + 3, curtain: curt(i), case: wood, sill: PAL.stoneL });
+    for (const s of [-1, 1]) P.quad([s * 0.5, fl, 0.06], [s * 0.5, foot + 0.05, 0.06], [s * 0.5, foot + 0.05, -0.2], [s * 0.5, fl, -0.2], mulc(PAL.stone, 0.6));
+  });
+  face(0, -a, Math.PI, W, wb, () => { for (const [i, q] of wb.entries()) houseWindow(K, q, { shut: i ? null : blue, case: wood, sill: PAL.stoneL, curtain: curt(i + 1) }); });
+  face(W / 2, 0, Math.PI / 2, D, [wr], () => { houseWindow(K, wr, { shut: blue, box: 7, case: wood, sill: PAL.stoneL, curtain: curt(1) }); });
+  face(-W / 2, 0, -Math.PI / 2, D, []);
+  // the gables above: rendered, with a little loft window at the right
+  for (const s of [-1, 1]) {
+    pushAll(K, s * W / 2, 0, 0, s * Math.PI / 2); const h = (v) => (y1 - v) / sl, vs = [y, 3.15, 3.8, y1];
+    for (let i = 0; i < 3; i++) { const A = h(vs[i]), B = h(vs[i + 1]), hole = s > 0 && i === 1; for (const [u0, u1, t0, t1] of hole ? [[-A, -0.3, -B, -0.3], [0.3, A, 0.3, B]] : [[-A, 0, -B, 0], [0, A, 0, B]]) P.quad([u0, vs[i], 0], [u1, vs[i], 0], [t1, vs[i + 1], 0], [t0, vs[i + 1], 0], paint); }
+    if (s > 0) { houseReveal(P, loft, wash); houseWindow(K, loft, { case: wood, bars: [2, 2], sill: PAL.stoneL }); }
+    popAll(K);
+  }
+  // dressed corner stones, and patches where the render has worn off the stone
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 5; i++) { const lg = i % 2, h = 0.4, yy = foot + 0.24 + i * 0.43, c = mulc(PAL.stoneL, 0.8 + 0.25 * hash(i, sx * 2 + sz, seed)); P.box(sx * (W / 2 + 0.03 - (lg ? 0.24 : 0.15)), yy, sz * (a + 0.0), lg ? 0.52 : 0.34, h, 0.07, c, { skip: sz > 0 ? '-z-y+y' : '+z-y+y' }); P.box(sx * (W / 2 + 0.0), yy, sz * (a + 0.03 - (lg ? 0.15 : 0.24)), 0.07, h, lg ? 0.34 : 0.52, c, { skip: sx > 0 ? '-x-y+y' : '+x-y+y' }); }
+  for (const [x, z, ry, u, v] of [[0, a, 0, 0.98, 0.82], [W / 2, 0, Math.PI / 2, 1.3, 2.25]]) { P.push(x, 0, z, ry); for (const [i, [q, r, l]] of [[0, 0, 0.3], [0.32, 0.01, 0.2], [-0.1, 0.14, 0.22], [0.14, 0.15, 0.34], [0.06, 0.29, 0.24]].entries()) { const p = [u + q, v + r]; P.quad([p[0], p[1], 0.012], [p[0] + l, p[1], 0.012], [p[0] + l - 0.02, p[1] + 0.12, 0.012], [p[0] + 0.02, p[1] + 0.12, 0.012], mulc(PAL.stone, 0.75 + 0.35 * hash(i, u, v))); } P.pop(); }
+  // roof of split shingles
+  houseRoof(P, W, a, y, rh, { col: houseTone(lin('#80685a'), seed, 0.35, 0.34), trim: lin('#efe6d0'), course: 0.41, tile: 0.56, rag: 0.16, lip: 0.05, oe: 0.42, ov: 0.24, ovL: 0.2, seed });
+  // the hearth stack, shouldered in twice on its way up, and the woodpile in its lee
+  houseStack(P, -W / 2 - 0.34, -0.1, -0.35, y1 + 0.95, [[-1, 0.86, 1.9], [1.75, 0.8, 1.45, 0.02], [2.65, 0.72, 0.95, 0.04]], seed, { course: 0.36 });
+  for (const [yy, d0, d1, w] of [[1.72, 1.9, 1.45, 0.86], [2.62, 1.45, 0.95, 0.8]]) for (const s of [-1, 1]) P.quad([-W / 2 - 0.34 - w / 2, yy, -0.1 + s * d0 / 2], [-W / 2 + 0.02, yy, -0.1 + s * d0 / 2], [-W / 2 + 0.02, yy + 0.32, -0.1 + s * d1 / 2], [-W / 2 - 0.34 - w / 2 + 0.03, yy + 0.32, -0.1 + s * d1 / 2], PAL.stoneL);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 5 - (j % 2); i++) { const z = 1.08 + i * 0.2 + (j % 2) * 0.1, yy = gy(-3.4, 1.4) + 0.1 + j * 0.17; P.push(-W / 2 - 0.12, yy, z, 0, 0, Math.PI / 2); P.lathe(0, 0, 0, [[0.095, 0], [0.095, 0.62 + 0.08 * hash(i, j)]], 5, mulc(WOOD, 0.75 + 0.4 * hash(i, j, 3))); P.lathe(0, 0.64 + 0.08 * hash(i, j) - 0.02, 0, [[0.095, 0], [0, 0.01]], 5, mulc(WOOD_L, 0.9 + 0.3 * hash(i, j, 4))); P.pop(); }
+  // hood over the door on brackets, a lamp beside it, the step
+  for (const s of [-1, 1]) { P.beam([s * 0.72, 2.0, a + 0.05], [s * 0.72, 2.42, a + 0.62], 0.08, wood); P.box(s * 0.72, 2.2, a + 0.05, 0.09, 0.5, 0.09, wood); P.box(s * 0.72, 2.46, a + 0.36, 0.09, 0.09, 0.72, wood); }
+  { const tn = houseTone(lin('#80685a'), seed + 3, 0.2, 0.34), o = { n: 3, cols: 3, col: tn, lip: 0.04, seed: 5 }, z0 = a, z1 = a + 0.86, e = 2.42, t = 2.98; houseCourses(P, [-0.95, e, z0], [-0.95, e, z1], [0, t, z1], [0, t, z0], o); houseCourses(P, [0.95, e, z1], [0.95, e, z0], [0, t, z0], [0, t, z1], o); P.box(0, t + 0.04, (z0 + z1) / 2, 0.16, 0.08, z1 - z0, lin('#6a564a')); P.tri([-0.82, e + 0.06, z1 - 0.1], [0.82, e + 0.06, z1 - 0.1], [0, t - 0.03, z1 - 0.1], wash); for (const s of [-1, 1]) P.beam([s * 0.97, e - 0.01, z1], [0, t + 0.03, z1], 0.05, lin('#efe6d0'), 0.14); }
+  P.box(0.92, 1.95, a + 0.14, 0.04, 0.04, 0.3, PAL.iron); houseLamp(K, 0.92, 1.58, a + 0.27, 0.95); houseHalo(K, f, 0.92, 1.72, a + 0.27, 0.55, 0.7);
+  P.box(0, -0.02, a + 0.42, 1.5, 0.24, 0.74, mulc(PAL.stoneL, 0.95), { skip: '-y' });
+  // rain barrel under the gutter's pipe, beds along the front and side, a flagged path, washing out of the way at the back
+  P.box(W / 2 - 0.12, 1.75, a + 0.09, 0.08, 1.75, 0.08, PAL.iron); P.push(W / 2 - 0.1, gy(W / 2, a + 0.5), a + 0.5, 0); Kit.prop.barrel(P, 5, 0.95); P.pop();
+  houseBed(K, f, -2.9, a + 0.34, -0.95, a + 0.34, seed, 0.21); houseBed(K, f, 0.95, a + 0.34, 2.4, a + 0.34, seed + 2, 0.21); houseBed(K, f, W / 2 + 0.36, -1.8, W / 2 + 0.36, 1.9, seed + 4, 0.25);
+  for (const x of [-2.95, -0.88, 0.88]) P.box(x, gy(x, a + 0.4) + 0.02, a + 0.36, 0.1, 0.22, 0.5, PAL.stone); for (const [x0, x1] of [[-3, -0.84], [0.84, 2.45]]) for (let i = 0, n = Math.round((x1 - x0) / 0.3); i < n; i++) P.box(x0 + (x1 - x0) * (i + 0.5) / n, gy(x0, a + 0.62) + 0.04, a + 0.64, 0.27, 0.2 + 0.06 * hash(i, seed), 0.12, mulc(PAL.stoneL, 0.75 + 0.3 * hash(i, seed, 2)), { skip: '-y' });
+  houseFlags(K, f, 0, a + 0.86, 4.0, seed + 1, 1.15);
+  prop(K, 'bench', 1.55, -a - 0.45, Math.PI, f, 1.5, 3);
+  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 1); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
+  { const Wl = K.Wl; Wl.push(W / 2, 0, 0, Math.PI / 2); houseSpill(K, -0.45, 0.45, 0.6, 1.8, (x, z) => gy(W / 2 + z, -x), 0.7); Wl.pop(); }
+  return { walk: [{ x0: -0.75, x1: 0.75, z0: a, z1: a + 0.79, y: 0.1 }], boxes: [{ x: 0, z: 0, hw: W / 2 + 0.1, hd: a + 0.1 }, { x: -W / 2 - 0.4, z: -0.1, hw: 0.42, hd: 0.98 }, { x: -W / 2 - 0.42, z: 1.55, hw: 0.36, hd: 0.55 }, { x: 1.55, z: -a - 0.45, hw: 0.75, hd: 0.22 }],
+    obstacles: [[W / 2 - 0.1, a + 0.5, 0.36]], spots: { door: [0, 0.1, a + 1.3], bed: [1.4, 0.3, 0] }, top: f.y + y1 + 1.6 };
+}
+/**
+ * Step 3, the veranda house: weatherboards and slate, the cottage's hearth stack kept, a tall cross gable on the right for the spare room
+ * and a veranda you can walk along the whole front. The floor stands 0.34 m up on a stone foot; one tread leads to the veranda.
+ */
+function houseVeranda(K, f) {
+  const { P } = K, seed = 13, gy = houseGround(K, f); frames(K, f.x, f.y, f.z, f.ry);
+  const fl = 0.34, x0 = -4.0, x1 = 2.0, cz = -0.6, a = 2.0, zf = cz + a, zb = cz - a, y = 3.3, rh = 2.2, sl = rh / a, y1 = y + rh;   // the main house
+  const wx = 3.45, wa = 1.45, wz0 = zb, wz1 = 2.5, wl = rh / wa, vz = 3.3, vx0 = -4.2, vx1 = 2.0, dx = -0.95;                             // the spare room wing, the veranda, the door
+  const clap = lin('#cfdcd6'), trim = PAL.trim, blue = lin('#33677d'), red = lin('#8a3a2a'), slate = houseTone(lin('#566470'), seed, 0.22, 0.26), curt = [lin('#e8d9c0'), lin('#c46a5a'), lin('#8aa7b8')];
+  // stone foot, floor boards
+  houseFoot(K, f, x0 - 0.04, x1, zb - 0.04, zf, fl, seed, { skip: 'fr', bw: 0.8 }); houseFoot(K, f, x1 - 0.02, wx + wa + 0.04, wz0 - 0.04, wz1 + 0.04, fl, seed + 2, { bw: 0.8 });
+  houseDeck(P, vx0, vx1, zf - 0.02, vz, fl, lin('#b08a62'), seed);
+  houseFoot(K, f, vx0 + 0.06, vx1, zf, vz - 0.06, fl - 0.1, seed + 5, { skip: 'br', cap: WOOD_D });
+  // the walls
+  const win = (u, w = 0.95, v0 = 0.8, v1 = 2.0) => ({ u0: u - w / 2, u1: u + w / 2, v0: fl + v0, v1: fl + v1, dp: 0.14 }), wide = { bars: [2, 3], trim, curtain: curt[0] };
+  const face = (x, z, ry, half, top, ops, fn, sd) => { pushAll(K, x, 0, z, ry); houseClap(P, fl, top, half, ops, clap, sd, { h: 0.33 }); for (const q of ops) houseReveal(P, q, clap); fn && fn(); popAll(K); };
+  const mx = (x0 + x1) / 2, mw = (x1 - x0) / 2, door = { u0: dx - mx - 0.55, u1: dx - mx + 0.55, v0: fl, v1: fl + 2.1, dp: 0.16, door: true }, fw = [win(-2.0, 1.0, 0.55), win(2.0, 1.0, 0.55)];
+  face(mx, zf, 0, () => mw, y, [door, ...fw], () => { houseDoor(K, door, red, { trim, pane: true, step: WOOD_L }); for (const [i, q] of fw.entries()) houseWindow(K, q, { ...wide, shut: blue, curtain: curt[i] }); }, seed);
+  const bw = [win(-1.8, 0.8, 1.0), win(1.4, 0.8, 1.0)]; face(mx, zb, Math.PI, () => mw, y, bw, () => { for (const q of bw) houseWindow(K, q, { trim, bars: [2, 2], shut: blue, curtain: curt[2] }); }, seed + 1);
+  face(x0, cz, -Math.PI / 2, (v) => (v < y ? a : (y1 - v) / sl), y1 - 0.05, [], null, seed + 2);
+  const gw = (v) => (v < y ? wa : (y1 - v) / wl), spare = win(0, 1.35, 0.7, 2.1), attic = { u0: -0.28, u1: 0.28, v0: 3.75, v1: 4.45, dp: 0.12 };
+  face(wx, wz1, 0, gw, y1 - 0.05, [spare, attic], () => { houseWindow(K, spare, { trim, bars: [3, 3], shut: blue, box: 4, curtain: curt[1] }); houseWindow(K, attic, { trim, bars: [2, 2] }); }, seed + 3);
+  face(wx, wz0, Math.PI, gw, y1 - 0.05, [win(0, 0.8, 1.0)], () => houseWindow(K, win(0, 0.8, 1.0), { trim, bars: [2, 2], shut: blue }), seed + 4);
+  const sw = [win(-0.9, 0.9), win(1.25, 0.9)]; face(wx + wa, (wz0 + wz1) / 2, Math.PI / 2, () => (wz1 - wz0) / 2, y, sw, () => { for (const [i, q] of sw.entries()) houseWindow(K, q, { trim, bars: [2, 3], shut: blue, curtain: curt[i + 1] }); }, seed + 5);
+  face(wx - wa, (zf + wz1) / 2, -Math.PI / 2, () => (wz1 - zf) / 2, y, [], null, seed + 6);
+  for (const [x, z] of [[x0, zf], [x0, zb], [wx - wa, wz1], [wx + wa, wz1], [wx + wa, wz0]]) P.box(x, (fl + y) / 2 - 0.12, z, 0.17, y - fl - 0.2, 0.17, trim, { skip: '-y+y' });   // corner boards
+  // the roofs: the main ridge runs into the cross gable's
+  P.push(0, 0, cz); { const xm = (x0 - 0.32 + wx) / 2, val = (oe) => wx - xm - (rh + oe * sl) / wl + 0.06; houseRoofPart(P, x0 - 0.32, wx, a, y, rh, { col: slate, trim, oe: 0.12, oeB: 0.42, valF: val(0.12), valB: val(0.3), course: 0.5, tile: 0.92, seed, barge: 'l' }); } P.pop();
+  // the wing's ridge runs along z: its east slope whole, its west one only where it shows, before and behind the main roof
+  { const zc = (wz0 + wz1) / 2, L = (wz1 - wz0) / 2 + 0.36, sw = houseTone(lin('#566470'), seed + 7, 0.22, 0.26), ye = y - 0.32 * wl, hipZ = cz - zc; P.push(wx, 0, zc, Math.PI / 2);
+    houseRoofPart(P, -L, L, wa, y, rh, { col: sw, trim, oe: 0.32, course: 0.5, tile: 0.92, seed: seed + 7, barge: 'lr', rear: false });
+    const c = { n: 4, col: sw, seed: seed + 9 }, zz = -(wa + 0.32); houseCourses(P, [-(zf - zc) + 0.1, ye, zz], [-L, ye, zz], [-L, y1, 0], [-hipZ, y1, 0], { ...c, cols: 3 }); houseCourses(P, [L, ye, zz], [-(zb - zc) - 0.1, ye, zz], [-hipZ, y1, 0], [L, y1, 0], { ...c, cols: 3 }); P.pop(); }
+  P.lathe(wx, y1 - 0.1, wz1 + 0.36, [[0.06, 0], [0.06, 0.45], [0.11, 0.55], [0.03, 0.7], [0, 0.95]], 5, trim); P.beam([wx - 0.62, y1 - 0.92, wz1 + 0.33], [wx + 0.62, y1 - 0.92, wz1 + 0.33], 0.05, trim, 0.1); P.beam([wx, y1 - 0.92, wz1 + 0.33], [wx, y1, wz1 + 0.33], 0.05, trim, 0.08);   // finial and collar
+  // two dormers over the windows
+  P.push(0, 0, cz); K.G.push(0, 0, cz); for (const x of [-3.0 + 0.02, 0.35]) houseDormer(K, x, { y1, sl, trim, clap, blue, col: slate, seed: x }); P.pop(); K.G.pop();
+  // the veranda: posts with curved brackets, a slate pent roof, rails with turned balusters
+  const vp = [vx0 + 0.1, -2.05, 0.15, vx1 - 0.1], vh = 2.86, pr = vz - 0.12;
+  for (const [i, x] of vp.entries()) {
+    P.box(x, (fl + vh) / 2, pr, 0.13, vh - fl, 0.13, trim, { skip: '-y+y' }); P.box(x, fl + 0.12, pr, 0.2, 0.24, 0.2, trim, { skip: '-y+y' }); P.box(x, vh - 0.42, pr, 0.18, 0.06, 0.18, trim, { skip: '-y' });
+    for (const s of [-1, 1]) { if ((i === 0 && s < 0) || (i === 3 && s > 0)) continue; P.beam([x, vh - 0.46, pr], [x + s * 0.2, vh - 0.16, pr], 0.05, trim, 0.09); P.beam([x + s * 0.2, vh - 0.16, pr], [x + s * 0.46, vh - 0.02, pr], 0.05, trim, 0.09); }
+  }
+  P.box((vx0 + vx1) / 2, vh + 0.06, pr, vx1 - vx0, 0.16, 0.12, trim); P.box(vx0 + 0.1, vh + 0.06, (zf + pr) / 2, 0.12, 0.16, pr - zf, trim);
+  { const eo = vz + 0.22, hy = y - 0.14, ly = vh + 0.1; houseCourses(P, [vx0 - 0.25, ly, eo], [vx1 + 0.02, ly, eo], [vx1 + 0.02, hy, zf], [vx0 - 0.25, hy, zf], { n: 4, cols: 9, col: houseTone(lin('#566470'), seed + 9, 0.2, 0.26), seed: 9, rag: 0.08 }); P.quad([vx0 - 0.2, ly - 0.03, eo - 0.02], [vx1, ly - 0.03, eo - 0.02], [vx1, hy - 0.05, zf], [vx0 - 0.2, hy - 0.05, zf], lin('#a9c4c2')); P.box((vx0 + vx1) / 2 - 0.12, ly - 0.04, eo, vx1 - vx0 + 0.28, 0.13, 0.05, trim); P.beam([vx0 - 0.25, ly, eo], [vx0 - 0.25, hy, zf], 0.06, trim, 0.18);
+    P.quad([vx0 + 0.1, vh, zf], [vx0 + 0.1, vh, pr], [vx0 + 0.1, ly + 0.03, pr], [vx0 + 0.1, hy, zf], clap); }
+  const bal = (ax, az, bx, bz) => { const D = Math.hypot(bx - ax, bz - az), n = Math.round(D / 0.27); P.beam([ax, fl + 0.92, az], [bx, fl + 0.92, bz], 0.1, trim, 0.07); P.beam([ax, fl + 0.14, az], [bx, fl + 0.14, bz], 0.06, trim, 0.06); for (let i = 1; i < n; i++) P.box(ax + (bx - ax) * i / n, fl + 0.53, az + (bz - az) * i / n, 0.045, 0.74, 0.045, trim, { skip: '-y+y' }); };
+  bal(vp[0], pr, vp[1], pr); bal(vp[2], pr, vp[3], pr); bal(vp[0], zf + 0.05, vp[0], pr);
+  // the steps, flags and beds in front
+  { const g = gy(dx, vz + 0.4); P.box(dx, (0.12 + g - 0.2) / 2, vz + 0.2, 2.0, 0.12 - g + 0.2, 0.42, mulc(PAL.stoneL, 0.98), { skip: '-y' }); }
+  for (const s of [-1, 1]) { const x = dx + s * 1.18; P.lathe(x, gy(x, vz + 0.25) - 0.03, vz + 0.25, [[0.17, 0], [0.24, 0.34], [0.26, 0.4], [0.2, 0.4]], 6, PAL.brick); P.lathe(x, 0.27, vz + 0.25, [[0.24, 0], [0.28, 0.2], [0, 0.48]], 6, HOUSE_LEAF[1]); for (let k = 0; k < 6; k++) houseBloom(P, x + Math.cos(k * 1.05) * 0.2, 0.46 + 0.05 * (k % 2), vz + 0.25 + Math.sin(k * 1.05) * 0.2, 0.07, HOUSE_BLOOM[k % 2 ? 0 : 2]); }
+  houseBed(K, f, vx0 + 0.1, vz + 0.2, -2.4, vz + 0.2, seed, 0.25); houseBed(K, f, 0.5, vz + 0.2, 2.0, vz + 0.2, seed + 1, 0.25); houseBed(K, f, 2.3, wz1 + 0.35, 4.7, wz1 + 0.35, seed + 2, 0.28);
+  // on the veranda: a bench by the window, a rocking chair and a little table, a lamp each side of the door, a life ring on the rail
+  P.push(-3.0, fl, zf + 0.32); Kit.prop.bench(P, 1.5, 3); P.pop(); P.box(-3.35, fl + 0.55, zf + 0.33, 0.36, 0.14, 0.3, HC.red, { ry: 0.2, skip: '-y' }); P.box(-2.68, fl + 0.55, zf + 0.33, 0.34, 0.14, 0.3, HC.oil, { ry: -0.15, skip: '-y' });
+  houseRocker(P, 1.3, fl, zf + 0.95, -0.5); P.lathe(0.55, fl, zf + 0.5, [[0.2, 0], [0.05, 0.06], [0.05, 0.5], [0.27, 0.52], [0.27, 0.57], [0, 0.57]], 8, WOOD); P.lathe(0.5, fl + 0.57, zf + 0.5, [[0.05, 0], [0.06, 0.1], [0, 0.1]], 6, HC.blue);
+  for (const x of [dx - 1.6, dx + 1.75]) { houseLamp(K, x, 2.3, 2.45, 1.05, 0.24); houseHalo(K, f, x, 2.46, 2.45, 0.5, 0.7); }
+  houseRing(P, -3.08, fl + 0.55, pr + 0.06, 0.26);
+  // chimneys: the cottage's hearth stack on the left gable, a small brick one at the back of the wing; a vane on the ridge
+  houseStack(P, x0 - 0.3, cz, -0.4, y1 + 1.0, [[-1, 0.8, 1.8], [2.0, 0.74, 1.35, 0.02], [3.1, 0.66, 0.9, 0.06]], seed, { course: 0.54 });
+  for (const [yy, d0, d1, w] of [[1.95, 1.8, 1.35, 0.8], [3.05, 1.35, 0.9, 0.74]]) for (const s of [-1, 1]) P.quad([x0 - 0.3 - w / 2, yy, cz + s * d0 / 2], [x0 + 0.02, yy, cz + s * d0 / 2], [x0 + 0.02, yy + 0.36, cz + s * d1 / 2], [x0 - 0.3 - w / 2 + 0.03, yy + 0.36, cz + s * d1 / 2], PAL.stoneL);
+  Kit.chimney(P, wx, wz0 + 1.0, y1 - 0.5, y1 + 0.95, { w: 0.62, d: 0.62, pots: 1, seed }); houseVane(P, 0.0 - 1.3, y1 + 0.1, cz);
+  // light on the boards and the grass
+  houseSpill(K, dx - 0.55, dx + 0.55, zf + 0.1, 1.75, () => fl, 1); for (const q of fw) houseSpill(K, mx + q.u0, mx + q.u1, zf + 0.1, 1.75, () => fl, 0.85);
+  houseSpill(K, dx - 0.9, dx + 0.9, vz + 0.45, 1.3, gy, 0.7); houseSpill(K, wx - 0.67, wx + 0.67, wz1 + 0.15, 1.7, gy, 0.9);
+  { const Wl = K.Wl, X = wx + wa; Wl.push(X, 0, 0.0, Math.PI / 2); for (const q of sw) houseSpill(K, q.u0 + 0.05, q.u1 + 0.05, 0.15, 1.6, (x, z) => gy(X + z, -x), 0.7); Wl.pop(); }
+  const rb = (ax, bx) => ({ x: (ax + bx) / 2, z: pr, hw: (bx - ax) / 2 + 0.07, hd: 0.08 });
+  return { walk: [{ x0: vx0, x1: vx1, z0: zf, z1: vz, y: fl }, { x0: dx - 1, x1: dx + 1, z0: vz, z1: vz + 0.41, y: 0.12 }],
+    boxes: [{ x: mx, z: cz, hw: mw + 0.06, hd: a + 0.06 }, { x: x0 - 0.35, z: cz, hw: 0.4, hd: 0.94 }, { x: wx, z: (wz0 + wz1) / 2, hw: wa + 0.08, hd: (wz1 - wz0) / 2 + 0.08 }, rb(vp[0], vp[1]), rb(vp[2], vp[3]), { x: vp[0], z: (zf + pr) / 2, hw: 0.08, hd: (pr - zf) / 2 }, { x: -3.0, z: zf + 0.3, hw: 0.76, hd: 0.22 }],
+    obstacles: [[1.3, zf + 0.95, 0.34], [0.55, zf + 0.5, 0.27], [dx - 1.18, vz + 0.25, 0.26], [dx + 1.18, vz + 0.25, 0.26]], spots: { door: [dx, fl, zf + 0.85], bed: [wx, fl, 0], }, top: f.y + y1 + 1.6 };
+}
+/** A roof between xl and xr like houseRoof, with bargeboards only where asked ('l', 'r') and no fascia where another roof meets it. */
+function houseRoofPart(P, xl, xr, a, y, rh, o) { P.push((xl + xr) / 2, 0, 0); houseRoof(P, xr - xl, a, y, rh, { ...o, ov: 0, bargeL: o.barge.includes('l') ? 1 : 0, bargeR: o.barge.includes('r') ? 1 : 0 }); P.pop(); }
+/** A gabled dormer on the front slope of a roof (ridge at y1, z 0, slope sl), its window looking out along +z. */
+function houseDormer(K, x, o) {
+  const { P } = K, zf = 1.42, yb = o.y1 - zf * o.sl, hw = 0.52, yt = yb + 0.92, r = 0.52, back = (v) => (o.y1 - v) / o.sl, q = { u0: -0.32, u1: 0.32, v0: yb + 0.16, v1: yb + 0.84, dp: 0.1 };
+  P.push(x, 0, 0); K.G.push(x, 0, 0); P.push(0, 0, zf); K.G.push(0, 0, zf);
+  houseClap(P, yb - 0.1, yt, () => hw, [q], o.clap, 3, { noGrime: true }); houseReveal(P, q, o.clap); houseWindow(K, q, { trim: o.trim, bars: [2, 2] }); P.tri([-hw, yt, 0], [hw, yt, 0], [0, yt + r - 0.04, 0], o.clap); P.pop(); K.G.pop();
+  for (const s of [-1, 1]) {
+    P.tri([s * hw, yb - 0.1, zf], [s * hw, yt, zf], [s * hw, yt, back(yt)], mulc(o.clap, 0.92)); P.box(s * hw, (yb + yt) / 2, zf, 0.1, yt - yb, 0.1, o.trim, { skip: '-y+y' });
+    const e = yt - 0.12, z1 = zf + 0.24, E = [s * (hw + 0.13), e, z1], F = [s * (hw + 0.13), e, back(e)], T = [0, yt + r, z1], U = [0, yt + r, back(yt + r)], c = { n: 3, cols: 2, col: o.col, seed: 4, rag: 0.05, lip: 0.035 };
+    if (s > 0) houseCourses(P, E, F, U, T, c); else houseCourses(P, F, E, T, U, c); P.beam([E[0], E[1] - 0.02, z1], [0, yt + r + 0.02, z1], 0.05, o.trim, 0.13);
+  }
+  P.box(0, yt + r + 0.03, (zf + 0.24 + back(yt + r)) / 2, 0.14, 0.07, zf + 0.24 - back(yt + r), mulc(o.col(0.5, 1, 1, 1), 0.8)); P.pop(); K.G.pop();
+}
+/** A rocking chair. */
+function houseRocker(P, x, y, z, ry) {
+  const c = mulc(WOOD, 1.1), d = WOOD_D; P.push(x, y, z, ry);
+  for (const s of [-0.25, 0.25]) { for (const [p, q] of [[[-0.42, 0.13], [-0.15, 0.03]], [[-0.15, 0.03], [0.2, 0.03]], [[0.2, 0.03], [0.42, 0.12]]]) P.beam([s, p[1], p[0]], [s, q[1], q[0]], 0.05, d); P.beam([s, 0.04, 0.2], [s, 0.68, 0.24], 0.05, d); P.beam([s, 0.04, -0.18], [s, 1.15, -0.4], 0.05, d); P.beam([s, 0.68, 0.28], [s, 0.66, -0.3], 0.07, c, 0.04); }
+  P.box(0, 0.42, 0.03, 0.54, 0.06, 0.5, c); for (let i = 0; i < 4; i++) P.beam([-0.17 + i * 0.113, 0.45, -0.24], [-0.17 + i * 0.113, 1.08, -0.38], 0.05, c, 0.025); P.box(0, 1.1, -0.39, 0.56, 0.14, 0.05, c); P.box(0, 0.5, 0.03, 0.44, 0.1, 0.42, HC.blue, { skip: '-y' }); P.pop();
+}
+/** A life ring on a wall, red and white. */
+function houseRing(P, x, y, z, r) {
+  const p = (k, q, d) => [x + Math.cos(k / 8 * Math.PI * 2) * q, y + Math.sin(k / 8 * Math.PI * 2) * q, z + d];
+  for (let k = 0; k < 8; k++) { const c = k % 2 ? HC.white : HC.red; P.quad(p(k, r + 0.07, 0), p(k + 1, r + 0.07, 0), p(k + 1, r, 0.07), p(k, r, 0.07), c); P.quad(p(k, r, 0.07), p(k + 1, r, 0.07), p(k + 1, r - 0.07, 0), p(k, r - 0.07, 0), mulc(c, 0.85)); }
+}
+/** A weather vane: a brass fish over an iron cross, on a rod from y. */
+function houseVane(P, x, y, z) {
+  P.lathe(x, y - 0.15, z, [[0.035, 0], [0.025, 1.15], [0, 1.25]], 5, PAL.iron); P.box(x, y + 0.45, z, 0.62, 0.03, 0.03, PAL.iron); P.box(x, y + 0.45, z, 0.03, 0.03, 0.62, PAL.iron);
+  P.push(x, y + 0.86, z, 0.5, 0, Math.PI / 2); P.lathe(0, -0.42, 0, [[0, 0], [0.13, 0.14], [0.15, 0.34], [0.05, 0.66], [0, 0.68]], 6, PAL.brass, { sz: 0.3 }); P.tri([0, 0.2, 0], [0.17, 0.42, 0], [-0.17, 0.42, 0], PAL.brass); P.pop();
+}
+// ───────────── far versions (also the shadow casters): what a box and a roof can't say ─────────────
+const shellBox = (P, x, y0, y1, z, w, d, col) => P.box(x, (y0 + y1) / 2, z, w, y1 - y0, d, col, { skip: '-y' });
+/** A plain gable roof for the far view: ridge along x between x0 and x1, half depth a at height y, rising rh to z 0; w: the ends' wall colour. */
+function shellRoof(P, x0, x1, a, y, rh, col, w, zf = a) {
+  const e = [[x0, y, a], [x1, y, a], [x1, y + rh, 0], [x0, y + rh, 0], [x0, y, -a], [x1, y, -a]], yf = y - (zf - a) * rh / a; P.quad([x0, yf, zf], [x1, yf, zf], e[2], e[3], col); P.quad(e[5], e[4], e[3], e[2], mulc(col, 0.92));
+  if (w) { P.tri(e[1], e[5], e[2], w); P.tri(e[4], e[0], e[3], w); }
+}
+const NOBOX = { w: 0, d: 0, h: 0 };
+const houseShell = (l) => (l === 1 ? { w: 4.2, d: 2.55, oz: -0.73, h: 2.44, col: lin('#85776a'), draw: (P) => { shellRoof(P, -2.5, 2.5, 2.0, 2.45, 1.85, HC.thatch, lin('#85776a'), 2.45); for (const x of [-2.1, 0.35, 2.1]) shellBox(P, x, -0.3, 2.25, 2.0, 0.22, 0.22, HC.grey); } }
+  : l === 2 ? { w: 6.0, d: 4.4, h: 2.79, col: lin('#e6d9ba'), draw: (P) => { shellRoof(P, -3.2, 3.24, 2.2, 2.8, 2.05, lin('#7a6456'), lin('#e6d9ba'), 2.6); shellBox(P, -3.36, -0.3, 5.75, -0.1, 0.8, 1.2, PAL.stone); } }
+    : { w: 6.0, d: 4.0, ox: -1.0, oz: -0.6, h: 3.33, col: lin('#cfdcd6'), draw: (P) => {
+      const s = lin('#4f5d68'), c = lin('#cfdcd6'); P.push(0, 0, -0.6); shellRoof(P, -4.32, 3.4, 2.0, 3.34, 2.2, s, c); P.pop(); P.push(3.45, 0, -0.05, Math.PI / 2); shellRoof(P, -2.6, 2.6, 1.45, 3.34, 2.2, s, c, 1.7); P.pop();
+      shellBox(P, 3.45, -0.3, 3.33, -0.05, 2.84, 5.0, c); P.quad([-4.4, 2.96, 3.5], [2, 2.96, 3.5], [2, 3.2, 1.4], [-4.4, 3.2, 1.4], s); shellBox(P, -1.1, -0.3, 0.32, 2.35, 6.2, 1.8, WOOD_L); for (const x of [-4.1, -2.05, 0.15, 1.9]) shellBox(P, x, 0.3, 2.95, 3.18, 0.16, 0.16, HC.white); shellBox(P, -4.3, -0.3, 6.5, -0.6, 0.75, 1.1, PAL.stone);
+    } });
+
 // ───────────── the buildings ─────────────
 // Each returns { boxes: local [{ x, z, hw, hd }], spots: local { name: [lx, ly, lz] } }; drawBuilding turns them to world space.
 const B = {
-  house(K, f, lv) {
-    const seed = 11, s = lv === 1
-      ? { boards: true, wall: lin('#8a6a4a'), roof: THATCH, moss: 0.15, chimney: false, canopy: false, seed, door: lin('#5a3d28'), stoop: 0.6 }
-      : lv === 2 ? { wall: lin('#e6d6b0'), roof: ROOFC.shingle, shutters: lin('#3f6f7f'), chimneys: [-1], seed, door: lin('#3f6f7f'), quoins: true, moss: 0.3 }
-        : { boards: true, wall: lin('#dfe6e0'), roof: ROOFC.slate, shutters: lin('#3f6f7f'), chimneys: [-1, 1], seed, door: lin('#7a3a2a'), canopy: false, stoop: 2.3,
-          leanTo: { w: 2.6, d: 4.0, h: 2.6, col: lin('#dfe6e0') } };
-    const w = [4.4, 6.0, 7.4][lv - 1], d = [3.6, 4.6, 5.0][lv - 1], fx = { ...f, w, d, x: f.x, z: f.z };
-    const b = Kit.buildHouse(K, fx, s);
-    frames(K, f.x, f.y, f.z, f.ry);
-    if (lv === 3) {   // the veranda: a deck along the front, posts, a pent roof and a rail
-      deck(K, -w / 2 - 0.2, w / 2 + 0.2, d / 2, d / 2 + 2.0, 0.08, WOOD_L);
-      for (let i = 0; i <= 4; i++) { const x = -w / 2 + w * i / 4; post(K, x, d / 2 + 1.9, 0, 2.55, 0.14, PAL.trim); }
-      K.P.push(0, 0, d / 2); Kit.leanTo(K.P, w + 0.4, 2.0, 2.9, 2.5, roofFn(ROOFC.slate, seed, 0.2), PAL.trim); K.P.pop();
-      rail(K, [[-w / 2, d / 2 + 1.9], [-0.7, d / 2 + 1.9]], 0.9, PAL.trim); rail(K, [[0.7, d / 2 + 1.9], [w / 2, d / 2 + 1.9]], 0.9, PAL.trim);
-      prop(K, 'bench', -w / 2 + 1.3, d / 2 + 0.5, Math.PI, f, 1.6, 3);
-    }
-    if (lv === 1) { prop(K, 'coil', w / 2 + 0.6, d / 2 + 0.3, 0, f, 2); }
-    if (lv >= 2) { prop(K, 'tub', -w / 2 - 0.4, d / 2 + 0.6, 0, f, 4); }
-    return { boxes: [{ x: 0, z: 0, hw: w / 2 + (lv === 3 ? 2.6 : 0.2), hd: d / 2 + 0.2 }], spots: { door: [0, 0, d / 2 + (lv === 3 ? 2.6 : 1.4)], bed: [0, 0.3, 0] }, top: b.top };
-  },
+  house(K, f, lv) { return [houseHut, houseCottage, houseVeranda][lv - 1](K, f); },
   smokehouse(K, f, lv) {
     const seed = 21; frames(K, f.x, f.y, f.z, f.ry);
     if (lv === 1) {   // a low timber shed with a fire pit and bars of split fish
@@ -430,11 +822,12 @@ export function farShell(K, plot, level) {
   P.at(f.x, f.y, f.z, f.ry);
   if (sz.h > 0) P.box(sz.ox ?? 0, (sz.h - 1.2) / 2, sz.oz ?? 0, sz.w, sz.h + 1.2, sz.d, col, { skip: '-y' });
   if (sz.roof) { P.push(sz.ox ?? 0, 0, sz.oz ?? 0); Kit.roof(P, sz.w, sz.d, sz.h, { col: () => sz.roof, wallCol: col, coarse: true, vent: false, rh: sz.rh, hip: sz.hip }); P.pop(); }
+  if (sz.draw) sz.draw(P);   // what a box and a roof can't say (verandas, legs, open fronts)
   if (sz.deck) { const L = sz.deck; P.box(0, -0.05, L / 2 - 0.75, 2.2, 0.12, L + 1.5, WOOD_L); }
   P.at(0, 0, 0, 0);
 }
 const SHELL = {
-  house: (l) => [{ w: 4.4, d: 3.6, h: 2.75, col: lin('#8a6a4a'), roof: THATCH }, { w: 6.0, d: 4.6, h: 2.75, col: lin('#e6d6b0'), roof: ROOFC.shingle }, { w: 7.4, d: 5.0, h: 2.75, col: lin('#dfe6e0'), roof: ROOFC.slate }][l - 1],
+  house: houseShell,
 
   // smokehouse
 
