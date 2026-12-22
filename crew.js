@@ -110,6 +110,11 @@ export const SLOOP_DECK = { Z: DZ, Y: DY, W: DW, zmin: -2.6, zmax: 3.0, boxes: [
 setSloopDeck(SLOOP_DECK);   // ladders.js plans her boarding on it
 // Keep a point on the walkable deck: inside the rail, outside the cabin.
 export function constrain(p) {
+  if (DECK && DECK.swimOn && p.z < DECK.zmin) {   // aft of the walked deck: past her bench, through the gap in the stern rail and down onto her boarding platform (deck.swim.walk: the open floor there)
+    let bd = p.z > DECK.zmin - 0.5 ? DECK.zmin - p.z : Infinity, bx = p.x, bz = DECK.zmin; const R = DECK.swim.walk;
+    for (let i = 0; i < R.length; i++) { const r = R[i], x = clamp(p.x, r[0], r[1]), z = clamp(p.z, r[2], r[3]), d = Math.hypot(x - p.x, z - p.z); if (d < bd - 1e-9) { bd = d; bx = x; bz = z; } }
+    p.x = bx; p.z = bz; if (bz < DECK.zmin) return p;
+  }
   p.z = clamp(p.z, DECK ? DECK.zmin : -2.6, DECK ? DECK.zmax : 3.0);
   for (let i = 0, n = DECK ? DECK.boxes.length : 1; i < n; i++) {
     const B = DECK ? DECK.boxes[i] : CABIN;

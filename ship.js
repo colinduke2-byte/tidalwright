@@ -328,27 +328,29 @@ function paintBands(B, P, Nm, lv, cuts, paints, mir) {
 function buildBigHull(B) {
   const dk = HL.dk, sub = HL.sub || Math.max(3, Math.round(3 * HL.k)), zs = [];   // (HL.sub: a ship's own count between stations, G.hullSub: the barque's 55 m would otherwise have one every 0.3 m)
   if (HL.stern < HL.Z[0]) { const n = Math.max(3, Math.round((HL.Z[0] - HL.stern) / 0.2)); for (let k = 0; k < n; k++) zs.push(lerp(HL.stern, HL.Z[0], k / n)); }   // the counter
-  { const HZ = HL.Z; for (let i = 0; i < HZ.length - 1; i++) for (let k = 0; k < sub; k++) zs.push(lerp(HZ[i], HZ[i + 1], k / sub));
+  { const HZ = HL.Z; for (let i = 0; i < HZ.length - 1; i++) for (let k = 0, m = HL.subs ? HL.subs[i] : sub; k < m; k++) zs.push(lerp(HZ[i], HZ[i + 1], k / m));   // (HL.subs: a hull's own count for each run between stations, more where she bends)
     zs.push(HZ[HZ.length - 1]); }
   if (HL.raised) { for (const z of raisedBreaks(HL.raised)) if (!zs.some((q) => Math.abs(q - z) < 0.02)) zs.push(z); zs.sort((a, b) => a - b); }   // (a raised deck's breaks: a station at each end of the ramp, so the step is square)
-  if (HL.ctr) B.warp(rakePoint);
+  if (HL.ctr) B.warp(rakePoint); else if (HL.stem) B.warp(HL.stem);   // (HL.stem: a drawn curve for the stem, p -> p in the hull's own frame)
   // Rows from the keel up: the bottom (5), the waterline, the boot top, the topsides (3), the sheer stripe, a white band, the
   // varnished top strake up to the sheer.
   const HG = RIG.find((g) => g.lines === HL), sBand = HG && HULLS.hullOf(HG.tier)?.band;   // (band: a hull's own sheer stripe, m below the sheer [top, bottom]: the barque's white band)
   const rowY = (z) => {
-    const k = keelAt(z), s = sheerAt(z), wl = Math.max(0.06, k + 0.1), boot = wl + 0.07 * dk, st0 = s - (sBand ? sBand[1] : 0.36 * dk), st1 = s - (sBand ? sBand[0] : 0.22 * dk);
+    const k = keelAt(z), s = sheerAt(z), wl = HL.stem ? Math.max(0.06, k + 0.006) : Math.max(0.06, k + 0.1), boot = HL.stem ? Math.max(0.13, k + 0.012) : wl + 0.07 * dk, st0 = s - (sBand ? sBand[1] : 0.36 * dk), st1 = s - (sBand ? sBand[0] : 0.22 * dk);
     return [k, lerp(k, wl, 0.22), lerp(k, wl, 0.45), lerp(k, wl, 0.66), lerp(k, wl, 0.85), wl, boot, lerp(boot, st0, 0.34), lerp(boot, st0, 0.68), st0, st1, s - 0.1 * dk, s];
   };
   const NR = 13, STRIPE = 9;
   const band = [C.bottom, C.bottom, C.bottom, C.bottom, C.bottom, C.boot, C.hull, C.hull, C.hull, C.wale || C.stripe, C.hull, C.trim];   // (C.wale: her own sheer stripe, hulls.js)
   const pt = zs.map((z) => rowY(z).map((y) => V(halfBreadth(z, y), y, z)));
-  const nor = pt.map((row, i) => row.map((p, r) => {
-    const a = pt[Math.max(0, i - 1)][r], b = pt[Math.min(zs.length - 1, i + 1)][r];
+  const wp = HL.stem ? pt.map((row) => row.map((p) => HL.stem(p.clone()))) : pt;   // (the normals are the drawn shape's)
+  const nor = wp.map((row, i) => row.map((p, r) => {
+    const a = wp[Math.max(0, i - 1)][r], b = wp[Math.min(zs.length - 1, i + 1)][r];
     const c = row[Math.max(0, r - 1)], dd = row[Math.min(NR - 1, r + 1)];
     const n = new THREE.Vector3().subVectors(dd, c).cross(new THREE.Vector3().subVectors(b, a));
     if (n.lengthSq() < 1e-10) n.set(1, -0.3, 0.2);
     return n.normalize();
   }));
+  if (HL.stem) for (let r = 1, e = nor.length - 1; r < NR; r++) for (let i = e; i >= e - 2; i--) if (nor[i][r].x < nor[i - 1][r].x * 0.8) nor[i][r].copy(nor[i - 1][r]);   // (at the stem's own edge the side's normal carries on: no dark crease)
   // Strake coordinate for the plank lines (hull material): -(1 + planks above the boot top), the same count at every station.
   const midS = sheerAt(0.5 * (HL.stern + HL.bow)), nPl = Math.max(4, Math.round((midS - 0.2) / (0.15 * dk)));
   const strake = (i, r) => { const ys = rowY(zs[i]), boot = ys[6], s = ys[NR - 1]; return r < 6 ? 0 : -(1 + nPl * clamp((pt[i][r].y - boot) / (s - boot), 0, 1)); };
@@ -1736,7 +1738,7 @@ export const RIG = [
   { tier: 8, L: 12.0, beamK: 2.4, bul: 0.02, rise: 0, keelK: 0.8, sprit: 0, cat: true, landOnDeck: true, like: 2, wheel: { r: 0.4 },   // (steered standing at a pedestal wheel: helmseats.js)
     masts: [{ z: 3.0, y: 2.87, s: 1.4, sy: 1.6, name: 'Mainsail' }], heads: ['Jib'],
     houses: [{ z0: -0.45, z1: 2.45, w: 1.15, h: 0.9, door: true, doorH: 0.78, varnish: true, sky: 1.55, ports: [0.15, 0.95, 1.75] }],   // (a low pod on the platform the helmsman sees over, windows in its fore face (fleet.js); h: sitting headroom in her saloon, cabins.js; doorH: its door comes down to the deck)
-    stem: [0, 1.53, 7.75], roller: [0.16, 1.6, 7.95], plateY: 0.5, backX: 2.02, rods: [0.1, 0.5], lampZ: 7.95, under: 2.23, tankIn: 1.07, headGap: 0.8, grillX: -1.42, lantern: [-1.06, 1.82, -2.85],   // (grillX: her grill on the starboard length of the stern rail, clear of the way down to the platform; backX: the backstay's feet, on the hulls' inner edges; rods: the rod holders on the stern rail, either side of a rudder's tiller; lampZ: the bow lantern, on an iron ahead of the crossbeam; tankIn: her tanks stand on the platform against a hull's inner side; headGap: her jib's clew stays this far ahead of the mast; under: what hangs under a keelboat's hull hangs under her port hull)
+    stem: [0, 1.53, 7.75], roller: [0.16, 1.6, 7.95], plateY: 0.5, backX: 2.02, rods: [0.1, 0.5], lampZ: 7.95, under: 2.23, tankIn: 1.07, headGap: 0.8, grillX: -1.56, lantern: [-1.9, 1.82, -2.92],   // (grillX: her grill on the starboard length of the stern rail, clear of the way down to the platform; backX: the backstay's feet, on the hulls' inner edges; rods: the rod holders on the stern rail, either side of a rudder's tiller; lampZ: the bow lantern, on an iron ahead of the crossbeam; tankIn: her tanks stand on the platform against a hull's inner side; headGap: her jib's clew stays this far ahead of the mast; under: what hangs under a keelboat's hull hangs under her port hull)
     parts: ['rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'crane', 'lights', 'signal', 'nest', 'bunk', 'sonar', 'livewell', 'icebox'] },
   // The expedition ketch, 15 m on deck: a gaff ketch for long voyages and research (ketch.js has her numbers and her own gear).
   // KETCH.rig: her hull (a deep long keel, a counter stern, a high strong bow), a mizzen stepped through her doghouse forward
@@ -1864,6 +1866,7 @@ function catDeck(G, D) {
   D.trampoline = { start: T.z1 + 0.05, end: b.z - b.r - 0.03, edge: T.spine / 2, sag: T.netSag };
   D.holdHatches = [-1, 1].map(side => ({ x: side * T.off, z: T.holdZ, reach: 0.72 }));
   D.hulls = { X: T.hullB.map((w) => +(T.off - w).toFixed(3)), Y: T.hullS.map((s) => +(s - T.hullBul).toFixed(3)), ramp: 0.15, landing: T.landing };
+  D.swim = T.swim;   // her boarding platform, walked onto when it is fitted (partboxes.js fitDeck sets swimOn)
   D.gear = ['smoker', 'crane'];   // solid too (partboxes.js): there is room to walk round them
   D.trunks = { x: T.off, w: R.w, h: R.h, z0: R.z0, z1: R.z1, slope: 0.42 };   // each hull's low cabin trunk: walked over (partboxes.js deckAt)
   for (const sx of [1, -1]) {
@@ -2376,7 +2379,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
     B.box(0.02, 0.62, 0.3, '#f08a3c', x, y0 + 1.1, z - 0.05, 0.12, 0, 0); B.box(0.09, 0.07, 0.09, C.dark, x, y0 + 0.78, z);
     B.box(0.035, 1.0, 0.16, C.bottom, x, y0 - 0.75, z + 0.02);
   }
-  if (up.platform) { B.tag('platform'); D.tag('platform');   // dive platform across the transom on brackets, a swim ladder to port of the name
+  if (up.platform && !G.cat) { B.tag('platform'); D.tag('platform');   // (the catamaran's is fleet.js catPlatform)  dive platform across the transom on brackets, a swim ladder to port of the name
     const lx = plateR + 0.22, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
     for (const [a, b] of cuts) { B.box(b - a, 0.05, 0.62, C.deck, (a + b) / 2, y, z); B.box(b - a + (a <= -w / 2 + 1e-6 ? 0.02 : 0) + (b >= w / 2 - 1e-6 ? 0.02 : 0), 0.035, 0.05, C.trim, (a + b) / 2, y + 0.01, z - 0.31); }
@@ -3494,7 +3497,8 @@ function buildPartTiers(B, D, G, up, glass) {
     }
   }
 
-  if (lv('platform') > 1) { B.tag('platform'); D.tag('platform');   // teak platform: a grating and a hand rail by the ladder; diver's platform: a longer ladder and a lamp under the boards
+  if (G.cat && lv('platform')) FLEET.catPlatform(B, D, KIT, FLEET.FLEET.cat.swim, lv('platform'), glass);
+  if (lv('platform') > 1 && !G.cat) { B.tag('platform'); D.tag('platform');   // teak platform: a grating and a hand rail by the ladder; diver's platform: a longer ladder and a lamp under the boards
     const bq = beamAt(-3.05 + sternD()), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
     for (const [a, b] of cuts) for (let k = 0; k < 5; k++) D.box(b - a - 0.05, 0.014, 0.062, C.margin, (a + b) / 2, y + 0.03, z - 0.24 + k * 0.118);   // the grating
@@ -3846,8 +3850,7 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : SMALL[G.small].tillerY ?? 0.52, STERN_Z); smallTiller(TB, G, up);
       if (SMALL[G.small].tillerAt) { model.tiller.position.fromArray(SMALL[G.small].tillerAt); model.helmGrip = FJORD.HELM_GRIP; } }   // (the fjord boat's side rudder: the tiller's frame stands on its stock)
     else {
-    if (G.cat && G.wheel) {   // the catamaran's: a short arm from the head to the tiller bar's pin (fleet.js buildCatRudders); her wheel ropes run under the platform
-      TB.rod(V(0, 0.02, 0), V(0, 0.1, 0.24), 0.03, 0.026, C.metal, 6, true); TB.box(0.1, 0.2, 0.1, C.trim, 0, -0.1, 0);
+    if (G.cat && G.wheel) {   // the catamaran's: nothing stands on deck; her wheel's ropes run under the platform to the bar between her rudders (fleet.js buildCatRudders)
     } else if (G.wheel) {   // a ship steered from the wheel (helmseats.js): a quadrant on the rudder head where the tiller was, for the wheel ropes
       TB.box(0.16, 0.2, 0.16, C.trim, 0, -0.1, 0); TB.geo(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 8, 1, false, -0.6, 1.2), C.trim, TB.at(0, -0.12, 0));
       TB.rod(V(0, -0.095, 0), V(0, -0.095, 0.5), 0.035, 0.03, C.metal, 4); TB.box(0.06, 0.07, 0.06, C.metal, 0, -0.07, 0);

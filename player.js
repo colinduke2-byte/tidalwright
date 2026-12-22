@@ -23,7 +23,7 @@ import { held, toggleOn } from './controls-settings.js';   // the player's chose
 import { helmLean, HELM as HELMSEAT, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
-import { ensureBoarding, boardRoute, descendRoute, jumpRoute, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
+import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
 import { onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
@@ -775,7 +775,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       // On wide decks E is a contextual action. Space remains an explicit dive.
       N.railJump = true;
       if (m === 'crew' && plan?.points[0]?.landOnDeck && !N.shore) {
-        N.railJump = !N.ladderDown && !player.indoors && Math.abs(_pa.x) >= plan.deck.w(_pa.z) - 0.65;
+        N.railJump = !N.ladderDown && !player.indoors && (Math.abs(_pa.x) >= plan.deck.w(_pa.z) - 0.65 || onSwimDeck(plan, _pa.z));   // (from her boarding platform too)
       }
       player.prompt = N.shore ? 'E step ashore' : N.ladderDown ? 'E climb down the ladder' : N.railJump ? 'E jump overboard' : '';
       if (player.onNear) player.onNear();

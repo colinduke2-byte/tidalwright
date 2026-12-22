@@ -183,10 +183,10 @@ export function buildWheel(G, K, B = K.makeBatch()) {
   B.tag('helmwheel');
   if (G.cat) {   // the catamaran's: a slim laminated rim with a brass band let into it, six turned spokes, a rope turk's head on the king spoke
     const teak = col(K, 'margin');
-    B.geo(new THREE.TorusGeometry(r, 0.021, 8, 40), teak, B.at(0, 0, 0)); B.geo(new THREE.TorusGeometry(r, 0.0215, 4, 40).scale(1, 1, 0.35), brass, B.at(0, 0, -0.016));
+    B.geo(new THREE.TorusGeometry(r, 0.021, 6, 32), teak, B.at(0, 0, 0)); B.geo(new THREE.RingGeometry(r - 0.009, r + 0.009, 32, 1).rotateY(Math.PI), brass, B.at(0, 0, -0.0215));
     for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, sx = Math.sin(a), sy = Math.cos(a), p = (q) => V(q * sx, q * sy, 0);
-      B.rod(p(0.05), p(r * 0.42), 0.014, 0.022, teak, 7); B.rod(p(r * 0.42), p(r - 0.015), 0.022, 0.013, teak, 7);
-      B.rod(p(r + 0.015), p(r + 0.05), 0.011, 0.011, brass, 6); B.rod(p(r + 0.05), p(r + 0.12), 0.013, 0.019, teak, 7, true); }
+      B.rod(p(0.05), p(r * 0.42), 0.014, 0.022, teak, 5); B.rod(p(r * 0.42), p(r - 0.015), 0.022, 0.013, teak, 5);
+      B.rod(p(r + 0.015), p(r + 0.05), 0.011, 0.011, brass, 5); B.rod(p(r + 0.05), p(r + 0.12), 0.013, 0.019, teak, 6, true); }
     B.rod(V(0, 0, -0.045), V(0, 0, 0.09), 0.06, 0.06, brass, 14, true); B.geo(new THREE.SphereGeometry(0.03, 10, 6), brass, B.at(0, 0, -0.05));
     B.rod(V(0, r + 0.052, 0), V(0, r + 0.085, 0), 0.024, 0.024, '#efe6cf', 8, true);
     return B;

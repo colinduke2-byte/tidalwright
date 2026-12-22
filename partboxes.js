@@ -46,6 +46,7 @@ function trunkRise(T, a, z) {
   return e * e * (3 - 2 * e) * (T.h * (0.35 + 0.65 * u * (2 - u)) + 0.05 * Math.min(1, u * u) + 0.035 * pad);
 }
 export function deckAt(D, x, z) {
+  if (D.swimOn && z < D.swim.z1 + 0.2 && Math.abs(x) < D.swim.x + 0.1) { const S = D.swim, y0 = tab(D.Z, D.Y, z), u = Math.max(0, Math.min(1, (S.z1 + 0.2 - z) / 0.42)); return y0 + (S.y - y0) * u * u * (3 - 2 * u); }   // (down the step onto her boarding platform)
   const y = tab(D.Z, D.Y, z), H = D.hulls;
   if (!H) return y;
   const xi = tab(D.Z, H.X, z), a = Math.abs(x);
@@ -171,6 +172,7 @@ function keepsWay(R0, D2) {
 /** The deck to walk with the parts on the model under root: { deck, boxes, dropped }. deck is D itself when nothing is added. */
 export function fitDeck(D, root, tags = TAGS) {
   if (!D || !root) return { deck: D, boxes: [], dropped: [] };
+  if (D.swim && !D.swimOn) { let on = false; root.traverse((o) => { if (!on && o.isMesh && o.userData.parts) on = o.userData.parts.some((p) => p[0] === 'platform'); }); if (on) D = { ...D, swimOn: true }; }   // (a boarding platform she is fitted with: walked onto)
   const boxes = partBoxes(root, D, D.gear ? new Set([...tags, ...D.gear]) : tags);   // (gear: what else this hull has the room to walk round)
   return fitBoxes(D, boxes);
 }

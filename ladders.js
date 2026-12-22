@@ -201,7 +201,7 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
     DK.gear = (x, z, pad = 0) => gear.some(b =>
       Math.abs(x - b.cx) < b.hx + pad && z > b.z0 - pad && z < b.z1 + pad);
   }
-  const plan = { kind, tierId, freeboard: fb, points: [], prof: PR, deck: DK, helm, col, rollSides: BOARD.ROLL_SIDES[tierId] || [1, -1], rollZ: null, notes: [] };
+  const plan = { kind, tierId, freeboard: fb, points: [], prof: PR, deck: DK, helm, col, rollSides: BOARD.ROLL_SIDES[tierId] || [1, -1], rollZ: null, notes: [], swim: deck.swimOn ? deck.swim : null };
   if (kind === 'roll') {   // amidships, where her gunwale is low and a swimmer can come over it onto a clear floor near the helm
     let run = [], bestRun = [];
     for (let z = Math.max(PR.zAft + 0.6, DK.zmin); z <= Math.min(PR.zFwd - 0.6, DK.zmax) + 1e-6; z += DZ) {
@@ -318,7 +318,11 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
       P.approach = [xp, BOARD.FOOT, zp - BOARD.OFF - BOARD.STAND];
     }
   }
-  return [P];
+  if (!(G.cat && plat && plan.swim)) return [P];
+  // Her boarding platform is a way aboard of its own: up its ladder and onto its boards, from there she is walked up into (crew.js).
+  const W = plan.swim, zl2 = W.z0 - 0.05, L2 = []; for (let y = BOARD.FOOT; y < W.y - 0.05; y += BOARD.RUNG) L2.push([W.ladder, y, zl2 - BOARD.FOFF]); L2.push([W.ladder, W.y - 0.04, zl2 - BOARD.FOFF]);
+  return [P, point('swim', 'transom', 1, L2, [[W.ladder, W.y + 0.06, W.z0 + 0.08]], [W.ladder, W.y, W.z0 + 0.42], { out: [0, -1], landOnDeck: true, ladder: { none: true, x: W.ladder, z: zl2, top: W.y, foot: L2[0][1], rungs: [], across: [1, 0],
+    grips: [[W.ladder - 0.17, W.y + 0.5, W.z0 + 0.1], [W.ladder + 0.17, W.y + 0.5, W.z0 + 0.1]] } })];
 }
 
 // How far out from her middle her side stands at (y, z) on a side: a level line in from outboard to her first surface.
@@ -560,7 +564,11 @@ export function plainJump(from, side, n = 12) {   // player.js's own jump over t
   for (let k = 0; k <= n; k++) { const f = k / n; out.push([lerp(from.x, tx, 0.4 * f * f + 0.6 * f), lerp(from.y + 0.06, -0.95, f * f) + 4 * f * (1 - f), from.z]); }
   return out;
 }
+/** Is z on her boarding platform (deck.swim, when it is fitted)? */
+export const onSwimDeck = (plan, z) => !!plan.swim && z < plan.swim.z1 + 0.1;
 export function jumpRoute(plan, from, side) {
+  if (onSwimDeck(plan, from.z)) { const S = plan.swim, x = from.x, near = Math.abs(x - S.ladder) < 0.4 ? S.ladder - Math.sign(S.ladder - x || 1) * 0.55 : x;   // straight off its after edge, beside the ladder
+    return [{ x, y: from.y, z: from.z, w: false, u: 0 }, { x: near, y: S.y, z: S.z0 + 0.12, w: false, u: 0.3 }, { x: near, y: -0.95, z: S.z0 - 1.5, w: true, u: 1, arc: 0.5 }]; }
   const PR = plan.prof, C = plan.col, z = from.z, low = PR.at(PR.low, z, 0.6);
   if (arcClear(C, plainJump(from, side)) && Math.abs(from.x + side * 2.2) > low + 0.4) return null;
   const hb = PR.at(PR.hb, z, 0.3);
