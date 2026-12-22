@@ -32,6 +32,8 @@ ok('the same shot twice does the same thing', JSON.stringify(shot(snap, { s: -0.
 { const T = [['pole', 0, 'flopper', false], ['pole, slip tip', 0, 'slip', false], ['pneumatic, float', 3, 'flopper', true]], big = byId('amberjack') ?? byId('almaco');
   for (const [n, gear, tip, float] of T) for (const L of [0.6, 0.9]) { const o = (s, swim, y = 0) => shot(big, { L, s, y, gear, tip, float, swim }).out; console.log(`  ${fish(big, L, 0).weight.toFixed(1)} kg ${big.id}, ${n}: gills ${o(0.2, 0)}; body ${o(-0.2, 0)}, swum with ${o(-0.2, 2.6)}; tail ${o(-0.7, 0)}, swum with ${o(-0.7, 2.6)}`); }
   ok('swimming with a big fish saves a middling shot that hanging on would tear', shot(snap, { L: 0.86, s: -0.3, y: 0.4, swim: 0 }).out === 'tore in the fight' && shot(snap, { L: 0.86, s: -0.3, y: 0.4, swim: 3 }).out === 'landed', `${fish(snap, 0.86, 0).weight.toFixed(1)} kg: ${shot(snap, { L: 0.86, s: -0.3, y: 0.4 }).out} / ${shot(snap, { L: 0.86, s: -0.3, y: 0.4, swim: 3 }).out}`); }
+{ const kg = SP.GEAR[0].big * 1.12, L = snap.length * Math.cbrt(kg / SL.weightOf(snap, snap.length)), o = (x) => shot(snap, { L, D: 3.2, ...x }).out;
+  ok('a snapper a little over the pole spear, hit soundly in the body, outlasts the fight without being chased', [90, 60].every((ang) => [-0.25, 0.1].every((s) => o({ s, ang, y: 0.3 }) === 'landed')), `${fish(snap, L, 0).weight.toFixed(1)} kg: ${[90, 60].map((ang) => o({ s: -0.25, ang, y: 0.3 })).join(', ')}`); }
 // every species a spear may take, by skill
 const list = SL.ALL_SPECIES.filter((s) => s.body && s.body.width && !s.lake && FM.ruleOf(s) === 'keep' && SL.weightOf(s, s.length) < 60 && !FM.handNetOnly(s)), rows = [];
 for (const sp of list) { const R = { id: sp.id, kg: SL.weightOf(sp, sp.length) };

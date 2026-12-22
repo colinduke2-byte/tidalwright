@@ -363,7 +363,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     const g = opts.gear ?? K.gear, tip = opts.tip ?? K.tip, float = opts.float ?? !!data().float, kg = h.weight, off = opts.off ?? 0.3, pen = power * (opts.way ?? 1);
     const small = kg < 1.5, big = kg >= g.big, ratio = kg / g.big;
     const stoned = (place === 'head' || place === 'spine') && off < (big ? 0.42 : 0.8) && pen >= (big ? 0.6 : 0.3);   // through the head or the spine, square on: it does not fight at all
-    let grip = GRIP[place] * (1 - 0.45 * off * off) * clamp(0.5 + 0.75 * pen, 0, 1), need = small ? 0.2 : big ? 0.42 + 0.12 * clamp(ratio - 1, 0, 3) : 0.36;
+    let grip = GRIP[place] * (1 - 0.45 * off * off) * clamp(0.5 + 0.75 * pen, 0, 1), need = small ? 0.2 : big ? (ratio < 1.4 ? 0.3 + 0.42 * (ratio - 1) : 0.42 + 0.12 * clamp(ratio - 1, 0, 3)) : 0.36;   // (just over the gear's weight a sound hit still outlasts the fight)
     if (tip === 'paralyser') { if (small) need = 0.05; else if (kg > 4) need += 0.24; }   // three prongs: they hold any small fish, and rip out of a heavy one
     else if (tip === 'slip' && kg >= 4) { grip = 0.35 + 0.65 * grip; need -= 0.1; }      // it toggles behind the skin wherever it went in
     const hold = stoned || grip >= need, last = stoned ? 9 : 0.32 + 1.5 * (grip - need);
