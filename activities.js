@@ -441,10 +441,11 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const local = (x, z) => { const h = boat.heading, c = Math.cos(h), s = Math.sin(h), dx = x - boat.position.x, dz = z - boat.position.z; return { x: dx * c - dz * s, z: dx * s + dz * c }; };
   const world2 = (lx, lz) => { const h = boat.heading, c = Math.cos(h), s = Math.sin(h); return { x: boat.position.x + lx * c + lz * s, z: boat.position.z - lx * s + lz * c }; };
   /** Standing on deck, clear of the helm seat: where pots go over the side. */
+  const SLOOP_RAIL = [[-3.05, 0.87, 1.2], [3.05, 0.4, 1.4]], _rail = { x: 0, y: 0 };   // (without a view to ask)
   const onDeckStation = () => {
     if (!boat || !player || player.mode !== 'crew' || player.indoors) return null;
     const l = local(player.position.x, player.position.z);
-    if (l.z < 0.6 || l.z > 2.6 || Math.abs(l.x) > 1.9) return null;
+    if (l.z < 0.6 || l.z > 2.6 || Math.abs(l.x) > Math.max(1.9, railAt(view && view.railRows ? view.railRows() : SLOOP_RAIL, l.z, _rail).x)) return null;   // (out to her rail on a wide deck)
     return l;
   };
 
@@ -514,8 +515,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
 
   // hauling by hand: E pulls the line in, held or pressed again and again; the pot hangs on the line while you rest (pothaul.js). The catch
   // is counted when the pot stands on deck. Walking off, or sailing out of reach, lets it go down again.
-  const SLOOP_RAIL = [[-3.05, 0.87, 1.2], [3.05, 0.4, 1.4]];   // (without a view to ask)
-  let hauling = null; const _rail = { x: 0, y: 0 }, _here = { side: { x: 0, z: 0 }, rail: { x: 0, y: 0, z: 0 }, deck: { x: 0, y: 0, z: 0 } };
+  let hauling = null; const _here = { side: { x: 0, z: 0 }, rail: { x: 0, y: 0, z: 0 }, deck: { x: 0, y: 0, z: 0 } };
   const pullSound = (f, k) => { try { sfx[f](k); } catch (e) { /* sound is a nicety */ } };
   const inHand = (p) => { const e = view && view.potPlace && view.potPlace(p.id); if (e && player.fishing && player.fishing.wet) player.fishing.wet(e.x, e.y, e.z, 10); };
   api.hauling = () => (hauling ? { id: hauling.pot.id, u: hauling.h.u, done: hauling.h.done } : null);

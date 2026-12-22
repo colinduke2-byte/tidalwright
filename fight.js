@@ -8,7 +8,7 @@
 //   canBag(sp)               false for release and aquarium species: they never enter the bag or the hold
 //   rodCatchable(sp)         can it be hooked on a rod at all
 //   profileOf(sp)            the fight numbers the model uses
-//   newFight(f, wt, x, z, ox, oz, rnd, profile?, opts?), stepFight(f, held, dt, env) -> '' or an event
+//   newFight(f, wt, x, z, ox, oz, rnd, profile?, opts?), stepFight(f, held, dt, env) -> '' or an event   (events: run sound cover jump shake tell rest sulk lifted ... and the ends land snap thrown pulled cut)
 //   biteProfile(sp), hookQuality(profile, t)     how the bite reads and how well a strike at time t sets the hook
 //   landingFor(sp, wt, len, gear, ctx)           net, gaff, leader or beach, and how tired the fish must be
 //   hazardOf(sp), castSolve(...)                 landing hazards; the cast's wind drift and scatter
