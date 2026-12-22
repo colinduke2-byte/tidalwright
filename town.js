@@ -27,6 +27,7 @@ import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
 import * as Kit from './town-kit.js';
 import * as TP from './town-plan.js';   // the plan of the town: streets, the square, which building stands where
+import { yardsOf, buildYardsSteps, buildYardsFar } from './town-yards.js';   // the ground between and behind the buildings: gardens, lane walls, terraces
 import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
@@ -698,11 +699,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       { const x = w.x + 0.9 * sn, z = w.z + 0.9 * cs; Kit.onGround(Kt, x, z, yaw, 0.6, 0.6); Kit.prop.netHeap(P, 11 + i); obstacles.push({ x, z, r: 0.6 }); }
     }
     yield 'props';
+    // ── the yards (town-yards.js): gardens, lane walls, terraces
+    const yards = yield* yardsOf(L, H, over); yield 'yards:plan';
+    yield* buildYardsSteps(Kt, yards, { obstacles, boxes }, over); yield 'yards';
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
     const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:solid';
-    const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over);
+    const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards);
     if (over()) yield 'proxy';
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
     // (P2-03: the shadow proxy and the layers below were one step of about 17 ms; they now give way when the step's time is up)
@@ -788,7 +792,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (!L) { const l0 = yield* layoutGen(); if (!L) L = l0; }   // the far and near builds may both start from nothing: the first layout stays
     yield 'layout';
     const H = (x, z) => world.groundAt(x, z), Kt = Kit.makeKit(H);
-    const specs = houseSpecs(), hs = yield* Kit.buildFarSteps(Kt, L, specs, over);
+    const specs = houseSpecs(), hs = yield* Kit.buildFarSteps(Kt, L, specs, over), yards = yield* yardsOf(L, H, over);
+    yield 'yards:far';
+    buildYardsFar(Kt, yards);
     yield 'built';
     const solid = new THREE.Mesh(Kt.solid.geometry(), S.mats().solid2); solid.name = 'town-far-shell'; solid.castShadow = false; solid.receiveShadow = false;
     // the lights: soft points (windows, doorways, lamps and the dim lift over each lit house), and under the lights low enough to
