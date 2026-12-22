@@ -115,6 +115,7 @@ export const MODULES = {
   'town-green.js': ['home-bound', 'Gullhaven trees, hedgebanks and boat park'],
   'town-dress.js': ['home-bound', 'Gullhaven houses, quay and street dressing, chimney smoke'],
   'town-light.js': ['home-bound', 'Gullhaven lamplight and lit windows'],
+  'town-indoors.js': ['generic', 'the keepers and guests in those rooms'],
   'town-rooms.js': ['generic', 'furnished rooms to walk into, for a town built with town-kit.js'],
   'town-leaves.js': ['generic', 'leaf cards for a town built with town-kit.js'],
   'town-lod.js': ['home-bound', 'Gullhaven drawn by areas (the harbour frame)'],
