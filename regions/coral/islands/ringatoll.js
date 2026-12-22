@@ -344,7 +344,7 @@ export function* build(I, ctx) {
   K.lines = lines;
   const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 3 }); if (sw) K.group.add(sw);   // ds: the waterline is traced in 2.5 m cells, so a finer ribbon only cut the same straight runs smaller
   yield 'swash';
-  yield* S.dressShore(sc, lines, { pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.11,
+  yield* S.dressShore(sc, lines, { at: [OX, OZ], pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.11,
     rockCols: ['#dccfb4', '#cdbfa3', '#c2b8a2', '#e2d8c2'], seed: 23 });
   swapKey(sc, 'shell', 'shellRing'); swapKey(sc, 'seaweed', 'weedRing');
   yield 'shore';

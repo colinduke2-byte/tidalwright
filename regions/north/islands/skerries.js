@@ -213,7 +213,7 @@ export function* build(I, ctx) {
     yield 'stack';
   }
   // bare rock shores: boulders and slabs and weed (no tide pools: the kit's pools hold warm-water anemones); nothing on the seal ledges
-  yield* S.dressShore(sc, lines, { pace, rng, H, obstacles, anchors: K.anchors, rocks: 1, rockK: 0.32, rockBias: 0.4, rockSize: 1.1, rockKit: ['rockA', 'rockB', 'rockC', 'graniteA', 'rockB', 'rockC'],
+  yield* S.dressShore(sc, lines, { at: [OX, OZ], pace, rng, H, obstacles, anchors: K.anchors, rocks: 1, rockK: 0.32, rockBias: 0.4, rockSize: 1.1, rockKit: ['rockA', 'rockB', 'rockC', 'graniteA', 'rockB', 'rockC'],
     rockCols: ['#7c7f80', '#6f7273', '#8a8c8b', '#646768'], rockSink: 0.3, wrack: 0.5, pools: 0, seed: 43, skip: (x, z) => onLedge(x, z, 6) || onLanding(x, z, 2) });
   yield 'shore';
   // Small loose stone goes into the merged props mesh, not the 80-triangle rock keys: cobbles (20 triangles, worn round) and plucked

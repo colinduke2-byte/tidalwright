@@ -111,7 +111,7 @@ export function createIceClock(ice, ground) {
     const squeeze = 1 - 0.82 * sm(P.sill[0] - 260, P.sill[0], s) * sm(P.sill[1] + 260, P.sill[1], s);   // over the Sill: its deep middle
     let u = (q.lane * 0.85 * maxU + 0.06 * hw(s) * Math.sin(s / 700 + q.wob)) * squeeze;
     u = mix(clamp(q.u0, -m0, m0), u, sm(0, 420, P.from - s));   // off the Ice Wall it starts where its slab fell
-    if (s < 0) u += -s * Math.tan(q.fan * P.fan);                  // past the mouth the lanes fan out
+    if (s < 0) u += -s * Math.tan(q.fan * P.fan) + (P.turn ? P.turn * s * s / (400 - s) : 0);                  // past the mouth the lanes fan out
     return u;
   }
   const _p = { x: 0, z: 0 };

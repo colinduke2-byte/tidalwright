@@ -179,7 +179,7 @@ function sharkRig(seed, x, z) {
   return { sharks, state, player, step };
 }
 {
-  const z0 = 800, x0 = LY.crestX(z0) + 240;
+  const z0 = 800 + (await import('../../places.js')).shiftOf('coral-ringwater').z, x0 = LY.crestX(z0) + 240;
   const A = sharkRig(5, x0, z0), B = sharkRig(77, x0, z0);
   let off = 0, n = 0, kinds = new Set(), maxOff = 0, pairs = 0, worst = 0; const along = new Map();
   // B is a second player at the same place with other random seeds, stepped in lockstep: co-op

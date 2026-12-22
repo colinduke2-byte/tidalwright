@@ -33,7 +33,7 @@ performance.now = () => clockMs;
 // Pinned on main at cec246d, before the fix.
 const PIN = {
   home: { critters: 'fd5e5db75f37', sharks: '2d1007a23cd8', schools: 'd5e74bc5998b' },
-  coral: { critters: 'bc93d2f7df3d', sharks: '58e8a736bd5f', schools: '43162e41f972', life: '0f8a6bd47d00', rod: '46d7eb2f4824' }   // rod: Phase 14 trade2 made three coral fish aquarium fish (hand net only),
+  coral: { critters: 'f1dc47317be1', sharks: '58e8a736bd5f', schools: 'c33693236c80', life: '0f8a6bd47d00', rod: '46d7eb2f4824' }   // (critters, schools: seeded by where they are, so new values where the chain lies in the one sea; the kinds are the same)  rod: Phase 14 trade2 made three coral fish aquarium fish (hand net only),
 };
 
 // schools.js draws its foam on a canvas: a do-nothing 2D context is enough here (nothing is rendered)
@@ -157,7 +157,7 @@ const bad = (ids, set) => [...ids].filter((id) => !set.has(id));
 const F = await imp('fishing.js');
 const got = {};
 R.setRegion(R.home());
-const HOME_PTS = [[60, -84], ...zonePoints(R.home())];
+const HOME_PTS = [[60, -84], ...zonePoints({ atlas: { zones: R.home().atlas.zones.filter((Z) => !/^(coral|north)-/.test(Z.id)) } })];   // (the home sea's own zones: the far shores stand in the same atlas now)
 const home = critterRun(HOME_PTS);
 const homeSharks = sharkCensus(HOME_PTS), homeSchools = schoolsRun(HOME_PTS);
 got.home = { critters: hash(home.seen), sharks: hash(homeSharks.out), schools: hash(homeSchools.out) };
@@ -209,7 +209,7 @@ for (const [pkg, extra] of [[NORTH, 'the north'], [CORAL, 'the far coral chain']
   const top = lifeRun(pts, 900, -1);
   ok(`${extra}: at the surface sealife.js wakes only species of life.species (${top.size}), no dolphin the region does not list`, bad(top, list).length === 0 && ['spinner', 'dolphin'].every((id) => list.has(id) || !top.has(id)), bad(top, list).join(' '));
   const G = await imp('regiongate.js');
-  ok(`${extra}: the home encounter kinds (dolphins on the bow, mantas, whale shark, turtles nesting, sea lions, Old Barnacle) do not roll here`, !G.here({}) && !G.here({ region: 'home' }));
+  ok(`${extra}: the home encounter kinds (dolphins on the bow, mantas, whale shark, turtles nesting, sea lions, Old Barnacle) do not roll here`, (await imp('places.js')).ONE ? !R.isHome() && G.here({}) : !G.here({}) && !G.here({ region: 'home' }));   // (one sea: encounters.js seaTable, the open sea's table wherever isHome() is false)
   const enc = [...EN.SEA_ENCOUNTERS, ...Object.keys(EN.regionKindsOf(pkg)).map((id) => EN.ENCOUNTERS.find((e) => e.id === id))].filter((e) => e && e.species);
   ok(`${extra}: the encounters that can roll here show only listed species (${enc.map((e) => e.species).join(' ')})`, enc.every((e) => list.has(e.species)), enc.filter((e) => !list.has(e.species)).map((e) => e.species).join(' '));
 }

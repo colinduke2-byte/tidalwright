@@ -246,7 +246,7 @@ export function* build(I, ctx) {
   yield 'swash';
   const foot = (yield* basaltCliffs(K, shp)) || [];
   // the shore: black rock and boulders along the coast, none on the path's landing; pools on the wave-cut benches only (below)
-  yield* S.dressShore(sc, K.lines, { pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.8, rockK: 0.3, rockBias: 0.2, rockSize: 1.1, coconuts: true, wrack: 0.7, pools: 0,
+  yield* S.dressShore(sc, K.lines, { at: [OX, OZ], pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.8, rockK: 0.3, rockBias: 0.2, rockSize: 1.1, coconuts: true, wrack: 0.7, pools: 0,
     rockCols: ['#5f5a53', '#6d675f', '#4f4b46', '#7a7369'], seed: 29, skip: (x, z) => shp.onPath(x, z) < 9 || (shp.shore(x, z).sand > 0.6 && rng() < 0.75) });
   yield 'shore';
   // boulders: fallen blocks at the cliffs' feet (big ones low, smaller against the wall) and the black boulder beaches in the coves

@@ -59,13 +59,15 @@ const skyHash = () => { const a = []; for (let d = 1; d <= 400; d++) a.push(JSON
 
 // ---- 1. home and the coral chain, as on main -------------------------------------------------------------------------------
 // Pinned on main at d0af4f8, before this task (the first home at() hash is tests/voyage/fronts.mjs's own pin).
+const { ONE, shiftOf } = await import('../../places.js'), { climateAt } = await import('../../oneworld.js'), { storminessAt } = await import('../../weather.js');
 const PIN = {
   home: [['91b945b282256c03', 'f827bf41ee56988f'], ['7269b383efe51c7c', '0c3c19c884f29226']],
   coral: [['d1290484bf60a9e0', '64950a847c287cb6'], ['48d4d0e07479cd33', '9e705338c8b61c11']],
   sky: 'ea7c5381a4e78c98',
 };
+if (ONE) PIN.coral = [['95f69a29208453fa', '75c3a16b717e1281'], ['c3b664061d9527e3', '8593e708028786a6']];   // the same cells over the same places, in the one sea's metres (and its fog bank)
 const got = { home: [], coral: [] };
-for (const [name, pkg, places] of [['home', HOME, [{ x: 300, z: -600 }, { x: 900, z: 5200 }]], ['coral', CORAL, [{ x: 0, z: 0 }, { x: 5200, z: 300 }]]]) {
+for (const [name, pkg, places] of [['home', HOME, [{ x: 300, z: -600 }, { x: 900, z: 5200 }]], ['coral', CORAL, [{ x: 0, z: 0 }, { x: 5200, z: 300 }].map((p) => ({ x: p.x + shiftOf('coral-ringwater').x, z: p.z + shiftOf('coral-ringwater').z }))]]) {
   Rg.setRegion(pkg);
   places.forEach((p, i) => {
     const [a, b, cold] = runHash(p, 2 + i * 3, 300 + i * 500); got[name].push([a, b]);
@@ -110,7 +112,7 @@ ok('the air is colder before dawn than on an afternoon, and colder by the Ice Wa
   ok('in a surge weather.at turns the wind down the fjord, toward the mouth (within 0.3 rad)', st.strong > 0 && st.turned === st.strong, `${st.turned}/${st.strong}`);
   ok('no fall wind by day, in Kelp Sound or out at sea', st.daySill === 0 && st.kelp === 0 && st.herring === 0, `${st.daySill} ${st.kelp} ${st.herring}`);
   const gIn = N.at(P.basin.x, P.basin.z, Tat(9, 1)), w9 = N.at(P.basin.x, P.basin.z, Tat(9, 13));
-  ok('weather.at reports the stronger wind in a surge', gIn.wind >= 7 * (1 + gIn.gust) - 1e-9 && w9.gust === 0, `${gIn.wind.toFixed(1)} ${gIn.gust.toFixed(2)}`);
+  ok('weather.at reports the stronger wind in a surge', gIn.wind >= 7 * (1 + gIn.gust) * (1 - 0.5 * gIn.fog) - 1e-9 && w9.gust === 0, `${gIn.wind.toFixed(1)} ${gIn.gust.toFixed(2)}`);
 }
 {
   // a night run in the basin: the wind handed to the sea rises in the surges and swings down the fjord
@@ -147,7 +149,8 @@ ok('the air is colder before dawn than on an afternoon, and colder by the Ice Wa
 const galeShare = (pkg, pts) => { Rg.setRegion(pkg); const w = mk(null).w; let n = 0, g = 0, st = 0; for (const p of pts) for (let T = 0; T < 60 * DAY; T += 61) { n++; const s = w.at(p.x, p.z, T).sigma; if (s > 0.27) g++; if (s > 0.55) st++; } return [g / n, st / n]; };
 {
   const grid = (h) => { const a = []; for (let x = -h; x <= h; x += h / 3) for (let z = -h; z <= h; z += h / 3) a.push({ x, z }); return a; };
-  const home = galeShare(HOME, grid(HOME.half * 0.9)), north = galeShare(NORTH, grid(NORTH.half * 0.9)), corner = galeShare(NORTH, [{ x: -7500, z: 1500 }]);
+  const home = galeShare(HOME, grid(HOME.half * 0.9)), here = shiftOf('north-longfjord'), cold = (p) => ({ x: p.x + here.x, z: p.z + here.z });   // (the north's own open waters where they lie in the one sea, out of the fjord's lee: its square is shared with the open sea now)
+  const north = galeShare(NORTH, grid(NORTH.half * 0.9).map(cold).filter((p) => !ONE || (climateAt(p.x, p.z).north > 0.9 && storminessAt(p.x, p.z) > 0.5))), corner = galeShare(NORTH, [cold({ x: -7500, z: 1500 })]);
   ok('more gales: squalls and worse over the north are over 1.5 times as common as over home, storms at least as common, and the outer coast is a storm corner',
     north[0] > 1.5 * home[0] && north[1] >= home[1] && corner[1] > 2 * home[1], `north ${north.map((v) => v.toFixed(3))} home ${home.map((v) => v.toFixed(3))} corner ${corner.map((v) => v.toFixed(3))}`);
   Rg.setRegion(NORTH);

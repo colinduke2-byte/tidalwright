@@ -6,7 +6,7 @@
 //                      anchorages, wading water); further out it is drawn in toward that island (PULL), since the waters between
 //                      the shores are narrower now, so nobody wakes on another island
 //   on the open sea    the approach of the shore the voyage was bound for; with no voyage, of the shore she was nearest to
-// What moves: the boat and the player, the ship at anchor while her boat is out, the waypoint, the charts of the far regions (into the one
+// What moves: the boat and the player, the ship at anchor while her boat is out, salvage in tow, the waypoint, the charts of the far regions (into the one
 // map), the route log's points. A voyage under way is over (the crossing needs no stores now). Nothing is dropped but the open water that
 // is no longer there. Pots carry no region, so activities.js settles them when it can see the sea floor (activities.v3pots).
 import { FAR_ISLANDS, partDistance } from './oneworld.js';
@@ -93,6 +93,11 @@ export function toOneWorld(g) {
     }
     out.world = W;
   }
+  // salvage in tow, or afloat beside her, goes with her (wrecks.js keeps it without a region)
+  if (boatMove && (boatMove.dx || boatMove.dz) && isObj(g.wrecks) && isObj(g.wrecks.salvage)) {
+    const sv = {}; for (const [id, r] of Object.entries(g.wrecks.salvage)) sv[id] = isObj(r) && fin(r.x) && fin(r.z) && r.s !== 'seabed' && (r.s === 'tow' || Math.hypot(r.x - boatMove.x, r.z - boatMove.z) < 1500) ? { ...r, x: r.x + boatMove.dx, z: r.z + boatMove.dz } : r;
+    out.wrecks = { ...g.wrecks, salvage: sv };
+  }
   const S = g.shipsBoat;
   if (isObj(S) && fin(S.x) && fin(S.z)) {
     const rg = typeof S.region === 'string' ? S.region : 'home', ax = isObj(S.origin) ? (S.origin.ix | 0) * STEP : 0, az = isObj(S.origin) ? (S.origin.iz | 0) * STEP : 0;
@@ -103,7 +108,7 @@ export function toOneWorld(g) {
   const P = g.waypoint;
   if (isObj(P) && fin(P.x) && fin(P.z)) {
     const rg = typeof P.region === 'string' ? P.region : 'home', m = rg === 'home' ? { dx: 0, dz: 0 } : moveFor(rg, P.x, P.z, fin(P.ox) ? P.ox * STEP : fin(P.gx) ? P.gx - P.x : 0, fin(P.oz) ? P.oz * STEP : fin(P.gz) ? P.gz - P.z : 0);
-    out.waypoint = { x: Math.round((P.x + m.dx) * 10) / 10, z: Math.round((P.z + m.dz) * 10) / 10 };
+    out.waypoint = { x: Math.round((P.x + m.dx) * 10) / 10, z: Math.round((P.z + m.dz) * 10) / 10, region: 'home' };
   }
   // the charts: the far regions' own fog, islands and zones join the home sea's on the one map
   const C = isObj(g.chart) ? g.chart : { regions: {}, log: [] }, regions = { ...(isObj(C.regions) ? C.regions : {}) };

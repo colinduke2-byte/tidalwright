@@ -48,7 +48,7 @@ for (const mode of ['swim', 'dive']) {
 // crew.js uses them where the session starts and ends
 {
   const src = readFileSync(new URL('../../crew.js', import.meta.url), 'utf8');
-  ok('crew.js records our boat on joining, before the host\'s boat takes her place', /if \(to === 'guest' && from === 'solo'\) ownBoat = ownBoatRecord\(boat, ORIGIN, REGION\.id\);/.test(src));
+  ok('crew.js records our boat on joining, before the host\'s boat takes her place', /if \(to === 'guest' && from === 'solo'\) ownBoat = ownBoatRecord\(boat, ORIGIN, worldId\(\)\);/.test(src));
   ok('crew.js puts her back or anchors her when a guest\'s session ends', /if \(wasGuest\) ownBoatBack\(\);/.test(src) && /boat\.speed = 0;/.test(src) && /boat\.restoreRig\(\{ reef: to\.reef, anchor: 1 \}\)/.test(src));
 }
 

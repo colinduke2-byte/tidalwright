@@ -38,6 +38,7 @@ import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { climate as regionClimate, worldHalf, islandNear, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
+import { PLACE } from './places.js';
 import { ONE, climateAt, currentFog, turnAt, TURN, BASE_STORMY } from './oneworld.js';
 import { atHome } from './regiongate.js';
 import { createRogue } from './rogue.js';
@@ -90,6 +91,16 @@ function fromCell(c, x, z) {
   }
   _dc.dx = dx; _dc.dz = dz; return _dc;
 }
+// The run of the cells is made for the home square, and they grow in and die out at its ends. So each far shore has a square of its own laid
+// over it, as when it was a sea of its own: past mid-channel the place is read in that square, and the cells of either fade out toward
+// the change-over. dx, dz: what to take off a place to be in its square; k: how strong its cells are there. Over the home islands 0, 0, 1.
+const VIEWS = { coral: PLACE['coral-ringwater'], north: PLACE['north-longfjord'] }, _vw = { dx: 0, dz: 0, k: 1 }, _vc = { home: 1, coral: 0, north: 0 };
+function viewAt(x, z) {
+  _vw.dx = _vw.dz = 0; _vw.k = 1; if (!ONE || !atHome()) return _vw;
+  climateAt(x, z, _vc); const id = _vc.north > 0.5 ? 'north' : _vc.coral > 0.5 ? 'coral' : null, w = id ? _vc[id] : Math.max(_vc.north, _vc.coral);
+  if (id) { _vw.dx = VIEWS[id].x; _vw.dz = VIEWS[id].z; }
+  _vw.k = sstep(0, 0.5, Math.abs(2 * w - 1)); return _vw;
+}
 const _cell = { x: 0, z: 0, r: 0, e: 0, veer: 0, fog: false, env: 0 };
 export { WET_CELLS, cellAt, sample as weatherSample };   // waterspouts.js grows its spouts under these cells (and tests read them)
 function cellAt(i, T) {
@@ -111,15 +122,15 @@ const regionDX = () => ORIGIN.x - REGION_FRAME.x, regionDZ = () => ORIGIN.z - RE
 function sampleLocal(x, z, T, out) { return sample(x + regionDX(), z + regionDZ(), T, out); }
 /** A cell (as cellAt) in local metres. */
 const FOCUS = { x: 0, z: 0 };   // where the boat or the swimmer is (weather.update): of a cell's images, the one nearest it
-function cellLocal(i, T) { const c = cellAt(i, T); if (ONE && atHome()) { const d = fromCell(c, FOCUS.x, FOCUS.z); c.x = FOCUS.x - d.dx; c.z = FOCUS.z - d.dz; } const dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
+function cellLocal(i, T) { const c = cellAt(i, T); if (ONE && atHome()) { const V = viewAt(FOCUS.x, FOCUS.z), d = fromCell(c, FOCUS.x - V.dx, FOCUS.z - V.dz); c.x = FOCUS.x - d.dx; c.z = FOCUS.z - d.dz; c.env *= V.k; } const dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
 /** Weather of a place at weather time T, before any easing: sigma (wet severity 0..1), fog 0..1, veer (rad). Region-local metres. */
 function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
   const k = storminessAt(x, z), bite = lerp(0.42, 1.5, k);
-  let sigma = 0, fog = 0, veer = 0;
+  let sigma = 0, fog = 0, veer = 0; const V = viewAt(x, z), vx = x - V.dx, vz = z - V.dz, vk = V.k;
   for (let i = 0; i < CELLS; i++) {
-    const c = cellAt(i, T), { dx, dz } = fromCell(c, x, z), d = Math.hypot(dx, dz);
+    const c = cellAt(i, T), { dx, dz } = fromCell(c, vx, vz), d = Math.hypot(dx, dz);
     if (d >= c.r) continue;
-    const w = (1 - sstep(0.35 * c.r, c.r, d)) * c.env;
+    const w = (1 - sstep(0.35 * c.r, c.r, d)) * c.env * vk;
     if (c.fog) { fog = Math.max(fog, w * Math.min(1, c.e * 1.6)); continue; }
     sigma = Math.max(sigma, w * c.e * bite);
     // The wind backs or veers under a cell, and swings as its front passes over.

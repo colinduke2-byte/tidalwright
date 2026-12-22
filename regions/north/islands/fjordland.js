@@ -913,8 +913,8 @@ export function* build(I, ctx) {
   // talus along the walls' foot, weed and wrack on the few gentle stretches; fewer rocks on the long outer coast
   const shoreOpts = { pace, rng, H, obstacles, anchors: K.anchors, rockKit: ['rockA', 'rockB', 'graniteA'], rockCols: GN_COLS, rockSink: 0.3, wrack: 0.35, pools: 0, grass: 'tussock', grassH: 2, grassK: 0.2, seed: 31 };
   // (piece by piece: dressShore resamples its lines in one step)
-  for (const piece of fjordP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: 0.75, rockK: 0.09, rockBias: 0.3, rockSize: 1.4, skip: (x, z) => inTown(x, z, 10) || nearFront(x, z) }); yield 'shore'; }
-  for (const piece of outerP) { yield* S.dressShore(sc, [piece], { ...shoreOpts, rocks: piece.cove ? 0.3 : 0.5, rockK: 0.05, rockBias: 0.1, rockSize: 1.3, wrack: piece.cove ? 0.03 : 0.08, grassK: piece.cove ? 0.008 : 0.04 }); yield 'shore'; }
+  for (const piece of fjordP) { yield* S.dressShore(sc, [piece], { at: [OX, OZ], ...shoreOpts, rocks: 0.75, rockK: 0.09, rockBias: 0.3, rockSize: 1.4, skip: (x, z) => inTown(x, z, 10) || nearFront(x, z) }); yield 'shore'; }
+  for (const piece of outerP) { yield* S.dressShore(sc, [piece], { at: [OX, OZ], ...shoreOpts, rocks: piece.cove ? 0.3 : 0.5, rockK: 0.05, rockBias: 0.1, rockSize: 1.3, wrack: piece.cove ? 0.03 : 0.08, grassK: piece.cove ? 0.008 : 0.04 }); yield 'shore'; }
   yield 'shore';
   // scree under every deep gully: a fan of fallen blocks at the wall's foot (only on the shape's own ground: the channel is seabed.js's)
   let scree = 0;

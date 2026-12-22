@@ -191,7 +191,7 @@ const nearTo = (i, d, t) => { const w = B.boatAt(i, t, {}); return [w.x + d, 3, 
     ok(`real kit: on the swell where boatAt says (y ${n.root.position.y.toFixed(2)}, sea ${sea.toFixed(2)})`, Math.abs(n.root.position.x - w.x) < 1e-6 && Math.abs(n.root.position.y - sea) < 0.11 && Math.abs(n.root.rotation.y - w.yaw) < 1e-9);
     const boom = n.model.boomPivot.rotation.y;
     ok(`real kit: her boom is out to leeward on her tack (apparent wind ${wa.awa.toFixed(2)} rad, boom ${boom.toFixed(2)} rad), the sail up`, Math.sign(boom) === Math.sign(wa.awa) && Math.abs(boom) > 0.1 && n.st.hoist > 0.99 && n.model.main.visible);
-    n.model.root.updateMatrixWorld(true);
+    n.root.updateMatrixWorld(true);   // (the boat herself: her model alone left the cloth measured from the origin)
     const bb = new THREE.Box3().setFromObject(n.model.main), mid = bb.getCenter(new THREE.Vector3());
     const lee = new THREE.Vector3(-Math.sign(wa.awa), 0, 0).applyEuler(n.root.rotation).multiplyScalar(1);   // the boat's leeward side, in the world
     ok('real kit: the cloth lies to leeward of the mast', mid.clone().sub(new THREE.Vector3(w.x, mid.y, w.z)).dot(lee) > 0.2);

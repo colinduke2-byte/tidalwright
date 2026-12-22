@@ -18,10 +18,12 @@ const ok = (name, cond, why = '') => { if (!cond) fails++; console.log(`${cond ?
 
 // the package
 ok('the package is region 0 at the origin', HOME.id === 'home' && HOME.at.x === 0 && HOME.at.z === 0 && HOME.at.x % 4096 === 0 && HOME.half === A.WORLD_HALF);
-ok('atlas.islands is the ISLANDS array itself', HOME.atlas.islands === A.ISLANDS);
-ok('atlas.zones is the ZONES array itself', HOME.atlas.zones === A.ZONES);
-ok('atlas.climate is the CLIMATE object itself', HOME.atlas.climate === A.CLIMATE);
-ok('atlas.wrecks is the WRECKS array itself', HOME.atlas.wrecks === Z.WRECKS);
+// in the one connected sea (oneworld.js oneAtlas) the far shores follow home's own records, which are the same objects in the same order
+const first = (all, own) => all === own || own.every((q, i) => all[i] === q) && all.slice(own.length).every((q) => /^(coral|north)-/.test(q.id));
+ok('atlas.islands is the ISLANDS array itself, then the far islands', first(HOME.atlas.islands, A.ISLANDS));
+ok('atlas.zones is the ZONES array itself, then the far zones', first(HOME.atlas.zones, A.ZONES));
+ok('atlas.climate is home\'s climate: the same wind, the same stormy places first', HOME.atlas.climate.prevailingDir === A.CLIMATE.prevailingDir && Object.keys(A.CLIMATE).every((k) => k === 'storminess' ? A.CLIMATE.storminess.every((q, i) => HOME.atlas.climate.storminess[i] === q) : HOME.atlas.climate[k] === A.CLIMATE[k]));
+ok('atlas.wrecks is the WRECKS array itself, then the far wrecks', first(HOME.atlas.wrecks, Z.WRECKS));
 for (const k of ['id', 'name', 'version', 'at', 'half', 'atlas', 'kinds', 'approaches', 'systems', 'warm', 'look', 'life']) ok(`the package has "${k}"`, k in HOME);
 
 // kinds: the generators index.html loads, and the same module instances
@@ -40,10 +42,10 @@ ok('warm() returns an array (empty at home)', Array.isArray(w) && w.length === 0
 
 // region.js
 ok('REGION.id is home and isHome() is true', R.REGION.id === 'home' && R.isHome());
-ok('islands(), zones(), climate() are the atlas objects', R.islands() === A.ISLANDS && R.zones() === A.ZONES && R.climate() === A.CLIMATE && R.worldHalf() === A.WORLD_HALF);
-let zdiff = 0, n = 0;
-for (let x = -9000; x <= 9000; x += 125) for (let z = -9000; z <= 9000; z += 125) { n++; const a = A.zoneAt(x, z), b = R.zoneAt(x, z); if (a.kind !== b.kind || a.id !== b.id) zdiff++; }
-ok(`region.zoneAt equals atlas.zoneAt on ${n} points`, zdiff === 0, `${zdiff} differ`);
+ok('islands(), zones(), climate() are the atlas objects', R.islands() === HOME.atlas.islands && R.zones() === HOME.atlas.zones && R.climate() === HOME.atlas.climate && R.worldHalf() === A.WORLD_HALF);
+let zdiff = 0, n = 0, far = 0;
+for (let x = -9000; x <= 9000; x += 125) for (let z = -9000; z <= 9000; z += 125) { n++; const a = A.zoneAt(x, z), b = R.zoneAt(x, z); if (/^(coral|north)-/.test(b.id || '')) { far++; continue; } if (a.kind !== b.kind || a.id !== b.id) zdiff++; }
+ok(`region.zoneAt equals atlas.zoneAt on ${n - far} points (${far} more lie in a far shore's zone)`, zdiff === 0, `${zdiff} differ`);
 let heard = null;
 const off = R.onRegionChange((p, prev) => { heard = [p.id, prev.id]; });
 const other = { ...HOME, id: 'test-probe' };
@@ -55,16 +57,21 @@ let threw = false; try { R.setRegion({ id: 'x' }); } catch { threw = true; }
 ok('setRegion refuses a package with no atlas', threw && R.isHome());
 
 // the height field: same hash from the game's kinds and from the package's kinds
-const hash = (groundAt) => {
+// (in the one connected sea the old square's outer water has other shores in it: the hash is over the home waters, oneworld-land.js homeOut,
+// north of z -3600 the foot of the Skerries' slope lifts the floor under 40 m and more of water,
+// and its pin was read off the separate home sea over the same points)
+const { ONE } = await import('../../places.js'), { homeOut } = await import('../../oneworld-land.js');
+const hash = (groundAt, all = !ONE) => {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) {
+    if (!all && homeOut(-8000 + i * 250 + 0.5, -8000 + j * 250 + 0.5) > 0 || !all && j * 250 < 4400) continue;
     const v = Math.round(groundAt(-8000 + i * 250 + 0.5, -8000 + j * 250 + 0.5) * 1e6);
     h = Math.imul(h ^ (v & 0xffff), 16777619) >>> 0; h = Math.imul(h ^ ((v >> 16) & 0xffff), 16777619) >>> 0;
   }
   return h.toString(16);
 };
 const { T, field } = await loadField();
-const PINNED = 'b76ed86c';
+const PINNED = ONE ? '68fbfc02' : 'b76ed86c';
 const hGame = hash(field.groundAt);
 const kinds = {}; for (const k of wanted.filter((q) => q !== 'home')) kinds[k] = await HOME.kinds[k]();
 const D = await import('../../discoveries.js');

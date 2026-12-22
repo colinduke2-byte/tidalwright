@@ -62,6 +62,8 @@ function migrateTo3(o) { let g = clone(o); const base = createGameState().g; for
 {
   const g = clone(cor); g.shipsBoat = { out: 1, x: g.world.boat.x + 90, z: g.world.boat.z - 40, h: 1, tier: 'yacht', region: 'coral', origin: { ...g.world.origin } };
   const n = toOneWorld(g); ok("the ship at anchor lies where she lay to the ship's boat", Math.abs(n.shipsBoat.x - n.world.boat.x - 90) < 1e-6 && Math.abs(n.shipsBoat.z - n.world.boat.z + 40) < 1e-6 && n.shipsBoat.region === 'home' && n.shipsBoat.out === 1);
+  { const t = clone(cor), b = t.world.boat; t.wrecks = { bags: 1, salvage: { a: { s: 'tow', kind: 'cannon', x: b.x - 9, z: b.z + 4 }, b: { s: 'surface', kind: 'statue', x: 500, z: 7000 }, c: { s: 'seabed' } } }; const m = toOneWorld(t), q = m.wrecks.salvage;
+    ok('salvage in tow comes with her; a piece left afloat at home stays there', Math.abs(q.a.x - m.world.boat.x + 9) < 1e-6 && Math.abs(q.a.z - m.world.boat.z - 4) < 1e-6 && q.b.x === 500 && q.b.z === 7000 && q.c.s === 'seabed' && m.wrecks.bags === 1); }
   const h = toOneWorld({ ...clone(cor), world: { ...clone(JSON.parse(fx('history/v2-home.json'))).world, region: 'home', origin: { ix: 0, iz: 0 } }, waypoint: { x: 100, z: 200, region: 'home' } });
   ok('a home save keeps its boat, player and waypoint to the metre', h.world.boat.x === JSON.parse(fx('history/v2-home.json')).world.boat.x && h.waypoint.x === 100 && h.waypoint.z === 200);
   const I = old('north-longfjord'), hb = O.FAR_ISLANDS.find((q) => q.id === 'north-longfjord');

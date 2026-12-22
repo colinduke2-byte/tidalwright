@@ -85,9 +85,10 @@ function h19(h) { return h; }
   ok(`two to four boats are under way at every moment from 8 to 17 h over twelve days (least ${least}, most ${most})`, least >= 2 && most <= 4); }
 { const q = LY.SITES.ravenhithe; let best = 1e9; for (const i of [0, 2]) for (let t = h2t(8); t < h2t(17); t += 2) best = Math.min(best, dist(B.boatAt(i, t, {}), { x: FJ.harbour.x, z: FJ.harbour.z }));
   ok(`the fishing and the rowing boat work off the quay (within 450 m of the anchorage; least ${f1(best)} m, the town at ${f1(dist(q, FJ.harbour))} m)`, best < 450); }
-{ const stops = [0, 1, 2, 3].map((d) => B.boatAt(3, d * DAY + h2t(21), {})), q = B.boatAt(3, h2t(4), {});
+{ const B1 = (await import('../../places.js')).ONE;   // in the one sea the Skerries lie nearer the mouth, so the half way stop is nearer too
+  const stops = [0, 1, 2, 3].map((d) => B.boatAt(3, d * DAY + h2t(21), {})), q = B.boatAt(3, h2t(4), {});
   ok(`the sailing boat's round: half way, the Skerries, half way, the quay (${stops.map((s) => `${f1(dist(s, q) / 1000)} km`).join(', ')} from the quay; the last stop ${f1(dist(stops[1], SK.sound))} m off Kelp Sound's middle)`,
-    dist(stops[3], q) < 1e-3 && dist(B.boatAt(3, 4 * DAY + h2t(4), {}), q) < 1e-3 && dist(stops[0], stops[2]) < 1e-3 && dist(stops[1], SK.sound) > 1000 && dist(stops[1], SK.sound) < 1400 && dist(stops[0], q) > 1500 && dist(stops[0], q) < 3000); }
+    dist(stops[3], q) < 1e-3 && dist(B.boatAt(3, 4 * DAY + h2t(4), {}), q) < 1e-3 && dist(stops[0], stops[2]) < 1e-3 && dist(stops[1], SK.sound) > 1000 && dist(stops[1], SK.sound) < 1400 && dist(stops[0], q) > (B1 ? 900 : 1500) && dist(stops[0], q) < 3000); }
 { const q = B.boatAt(3, h2t(4), {}); ok(`she starts at the quay: ${f1(dist(q, FJ.harbour))} m from the anchorage, and the full leg is under 5 km (${f1(dist(B.boatAt(3, DAY * 2 + h2t(21), {}), q) / 1000)} km out)`, dist(q, FJ.harbour) < 300); }
 
 // ---- 4. the far model

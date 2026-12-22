@@ -238,7 +238,7 @@ function pierCase(name, p, mustBuild) {
   const LD = createRegionLoader({ world: W, warmer: createWarmer({ renderer: { info: { programs: [] }, compile() {}, initTexture() {} }, scene, camera: new THREE.PerspectiveCamera() }) });
   await LD.prefetch('north'); await LD.prefetch('coral');
   { const { default: NP } = await import('../../regions/north/region.js'); const { TOWN } = await import('../../regions/north/town.js'); const LY = await import('../../regions/north/layout.js');
-    LD.enter('north', NP.at.x, NP.at.z); ok('the north entered as a load does (the origin on its `at`)', Rg.REGION.id === 'north' && O.ORIGIN.x === NP.at.x);
+    const ONE = NP.at.x === 0, Q0 = TOWN.quay; if (ONE) await LD.prefetch('home', Q0.x, Q0.z); LD.enter(ONE ? 'home' : 'north', NP.at.x, NP.at.z, Q0.x, Q0.z); ok('the north entered as a load does (the origin on its `at`)', Rg.REGION.id === 'north' && O.ORIGIN.x === NP.at.x);
     const QY = TOWN.quay, f = 0.95, q = { x: QY.x + Math.sin(QY.heading) * QY.len * f, z: QY.z + Math.cos(QY.heading) * QY.len * f, y: QY.y };
     pierCase('Ravenhithe\'s quay head', { ...q, g: W.groundAt(q.x, q.z), y: QY.y + 0.0 }, null);
     // the Kenwyn: a new dive save resumes under water over her; an older one (walk, no depth) at the helm, as the guide said
@@ -248,7 +248,7 @@ function pierCase(name, p, mustBuild) {
     const built0 = W.stats.islands.loaded, b = SP.resumePlace({ mode: 'walk', x: WR.x, z: WR.z }, { player: pl, boat, world: W });
     ok('the Kenwyn: an older save there (written as walk, no depth) resumes at the helm, and builds nothing', b === 'helm' && W.stats.islands.loaded === built0); }
   { const { default: CP } = await import('../../regions/coral/region.js'); const RA = await import('../../regions/coral/islands/ringatoll.js'); const V = await import('../../regions/coral/village.js');
-    LD.enter('coral', CP.at.x, CP.at.z);
+    const R0 = CP.atlas.islands.find((I) => I.kind === 'ringatoll'); if (CP.at.x === 0) await LD.prefetch('home', R0.x, R0.z); LD.enter(CP.at.x === 0 ? 'home' : 'coral', CP.at.x, CP.at.z, R0.x, R0.z);
     const RW = CP.atlas.islands.find((I) => I.kind === 'ringatoll'), plan = V.villagePlan(RW, RA.shape(RW).height), je = plan.jetty.end;
     const E = W._islands.list.find((e) => e.I.id === RW.id); ok('the village\'s island is not built yet', E && E.state !== 'loaded');
     let p = null; for (let k = 0; k <= 10 && !p; k++) { const u = 1 - k * 0.05, x = plan.jetty.x0 + (je.x - plan.jetty.x0) * u, z = plan.jetty.z0 + (je.z - plan.jetty.z0) * u; if (W.groundAt(x, z) < SP.LAND) p = { x, z }; }

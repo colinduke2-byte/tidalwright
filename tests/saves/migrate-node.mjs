@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { createGameState, SAVE_KEY, SAVE_VERSION } from '../../state.js';
 import { STEPS, migrateSave, versionOf, refusedVersion } from '../../save-migrate.js';
+import { readFog } from '../../one-save.js';
 import { createSaveStore, BACKUP_KEEP, backupKey, BEFORE_UPDATE_KEY, BACKUP_EVERY_MS } from '../../save-store.js';
 const require = createRequire(import.meta.url);
 
@@ -16,7 +17,7 @@ const fx = (f) => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
 
-ok('the save version is 3 and there is one step for each version before it', SAVE_VERSION === 3 && STEPS.length === SAVE_VERSION);
+ok('the save version is 4 and there is one step for each version before it', SAVE_VERSION === 4 && STEPS.length === SAVE_VERSION);
 
 // ---- every older shape ----
 const SHAPES = [
@@ -65,33 +66,33 @@ for (const sh of SHAPES) {
   const base = createGameState().g, old = JSON.parse(fx('old-version.json'));
   const trail = []; let cur = old;
   for (let v = versionOf(old); v < SAVE_VERSION; v++) { cur = { ...STEPS[v](cur, base), version: v + 1 }; trail.push(v + '->' + (v + 1)); }
-  ok('an unversioned save goes 0->1, 1->2 then 2->3', trail.join() === '0->1,1->2,2->3');
+  ok('an unversioned save goes 0->1, 1->2, 2->3 then 3->4', trail.join() === '0->1,1->2,2->3,3->4');
   const whole = migrateSave(JSON.parse(fx('old-version.json')), base);
   ok('the steps by hand match migrateSave (apart from the species moves that always run)', whole.version === cur.version && whole.money === cur.money && whole.day === cur.day && Object.keys(whole).sort().join() === Object.keys(cur).sort().join());
   const one = migrateSave(JSON.parse(fx('history/v1-phase3.json')), base);
-  ok('a version 1 save takes the last two steps', one.version === 3 && one.found['place:temple'] === 5);
+  ok('a version 1 save takes the last three steps', one.version === 4 && one.found['place:temple'] === 5);
   const two = migrateSave(JSON.parse(fx('history/v2-home.json')), base);
-  ok('a version 2 save takes only the last step', two.version === 3);
+  ok('a version 2 save takes the last two steps', two.version === 4);
 }
+const sameFog = (a, b) => { const A = readFog(a), B = readFog(b); return a === b || !!A && !!B && A.cells.every(([x, z]) => B.cells.some(([p, q]) => Math.abs(p - x) < 1 && Math.abs(q - z) < 1)) && A.islands.join() === B.islands.join() && A.zones.join() === B.zones.join(); };   // (the one sea's map is a wider square: one-save.js)
 // ---- the 2 -> 3 step (regions, docs/PHASE11.md section 7) ----
 {
   const base = createGameState().g, v2 = JSON.parse(fx('history/v2-home.json'));
   const g = migrateSave(JSON.parse(fx('history/v2-home.json')), base);
-  ok('v2-home: the version is 3', v2.version === 2 && g.version === 3);
+  ok('v2-home: the version is 4', v2.version === 2 && g.version === 4);
   ok('v2-home: the world is region home at origin 0 and the boat, player and rig are unchanged', g.world.region === 'home' && g.world.origin.ix === 0 && g.world.origin.iz === 0 && JSON.stringify(g.world.boat) === JSON.stringify(v2.world.boat) && JSON.stringify(g.world.player) === JSON.stringify(v2.world.player));
   ok('v2-home: the waypoint keeps its place and is marked home', g.waypoint.x === v2.waypoint.x && g.waypoint.z === v2.waypoint.z && g.waypoint.region === 'home');
   ok('v2-home: the ship\'s boat keeps its place and is marked home', g.shipsBoat.region === 'home' && g.shipsBoat.x === v2.shipsBoat.x && g.shipsBoat.z === v2.shipsBoat.z && g.shipsBoat.h === v2.shipsBoat.h && g.shipsBoat.tier === v2.shipsBoat.tier && g.shipsBoat.out === 1);
   ok('v2-home: the trails keep their found marks and positions and are marked home', g.trails.region === 'home' && JSON.stringify(g.trails.pos) === JSON.stringify(v2.trails.pos) && JSON.stringify(g.trails.found) === JSON.stringify(v2.trails.found));
-  ok('v2-home: no voyage, an empty chart, and the home fog and everything else untouched', g.voyage === null && JSON.stringify(g.chart) === '{"regions":{},"log":[]}' && g.explored === v2.explored && JSON.stringify(g.bag) === JSON.stringify(v2.bag) && g.money === v2.money);
+  ok('v2-home: no voyage, an empty chart, every place of the home map still known, and everything else untouched', g.voyage === null && JSON.stringify(g.chart) === '{"regions":{},"log":[]}' && sameFog(v2.explored, g.explored) && JSON.stringify(g.bag) === JSON.stringify(v2.bag) && g.money === v2.money);
   // a save with none of those parts stays without them (nothing is invented)
   const bare = migrateSave({ version: 2, money: 5 }, base);
   ok('a save with no world, waypoint, boat or trails gets none made up', !bare.world && !bare.waypoint && !('shipsBoat' in bare && bare.shipsBoat) && !('trails' in bare && bare.trails));
-  // the v3 sea save is current: it loads as it is, with its region and voyage intact, and no spare copy
+  // the v3 sea save takes the last step: off the shore she was nearest to in the one sea, the voyage over, and a spare copy kept (every region: tests/oneworld/saves-node.mjs)
   const text = fx('history/v3-sea.json'), s3 = JSON.parse(text), kept = [];
   const S = createGameState(); store.clear(); store.set(SAVE_KEY, text); S.store = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k), keepOriginal: (k, t) => kept.push([k, t]) };
-  ok('v3-sea: loads, is current, and no spare copy is made', S.load() === true && S.g.version === 3 && kept.length === 0);
-  ok('v3-sea: the region, origin, voyage, chart, waypoint and trails mark are kept exactly', S.g.world.region === 'open-sea' && S.g.world.origin.ix === 14 && S.g.world.origin.iz === 3 && JSON.stringify(S.g.voyage) === JSON.stringify(s3.voyage) && JSON.stringify(S.g.chart) === JSON.stringify(s3.chart) && S.g.waypoint.region === 'open-sea' && S.g.trails.region === 'home' && JSON.stringify(S.g.world) === JSON.stringify(s3.world));
-  ok('v3-sea: it is 60 km out along the voyage', S.g.voyage.legKm === 60 && S.g.voyage.from === 'home');
+  ok('v3-sea: loads at the current version, and the old text is kept once', S.load() === true && S.g.version === 4 && kept.length === 1 && kept[0][1] === text);
+  ok('v3-sea: she lies in the home sea, the voyage over, the log, the money, the day and the trails kept', S.g.world.region === 'home' && S.g.world.origin.ix === 0 && S.g.world.origin.iz === 0 && Math.hypot(S.g.world.boat.x, S.g.world.boat.z) < 21000 && S.g.voyage === null && S.g.chart.log.length === s3.chart.log.length && S.g.money === s3.money && S.g.day === s3.day && S.g.waypoint.region === 'home' && JSON.stringify(S.g.trails) === JSON.stringify(s3.trails));
   S.save(); ok('v3-sea: saving and loading again is the same game', (() => { const T = createGameState(); T.store = S.store; return T.load() && JSON.stringify(T.g) === JSON.stringify(S.g); })());
   ok('v3-sea: migrating again changes nothing', JSON.stringify(migrateSave(JSON.parse(JSON.stringify(S.g)), base)) === JSON.stringify(S.g));
   const bad = migrateSave({ version: 2, world: { boat: { x: 1, z: 2, heading: 0 }, region: 7, origin: { ix: 'a' } }, waypoint: { x: 1, z: 2, region: 4 }, voyage: 'x', chart: { regions: [], log: 'q' } }, base);

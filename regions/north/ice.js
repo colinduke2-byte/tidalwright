@@ -8,7 +8,8 @@
 //             draft (m: the deepest a new berg reaches; deeper than the Sill, so the big ones ground there), path: { from (s up the
 //             fjord where a berg starts, just off the Ice Wall), to (s, outside the mouth: there it has melted), margin (m kept
 //             off the walls' foot), sill: [s0, s1] (where the lanes close in to the Sill's deep middle), town (m kept off
-//             Ravenhithe's harbour shelf), fan (rad: how far the lanes spread out past the mouth), ground: { s (the Sill's crest),
+//             Ravenhithe's harbour shelf), fan (rad: how far the lanes spread out past the mouth), turn (how
+//             far they then swing across the fjord's line: in the one sea the Skerries' shoal lies before the mouth, and the ice goes round it), ground: { s (the Sill's crest),
 //             hours: [min, max] (game hours a big berg sits on it) } }, drift: { base, ebb } (m/s: the fjord's steady outflow, and
 //             what the ebb adds at its strongest; the flood adds nothing), melt (the share of its size a berg loses over its life),
 //             nearIn, nearOut, nearMax, drawR, buildR (m, see ice.js) }                                           task 2.2
@@ -34,6 +35,7 @@
 //             tile (m: the field is drawn in tiles this long up the fjord, two across), nearIn, nearOut (m from a tile to the
 //             camera where its full model is drawn), nearMax, drawR }                                              task 3.3
 import { FJORD, ISLANDS } from './layout.js';
+import { ONE } from '../../places.js';
 import { longfjord, iceWallPlan } from './islands/fjordland.js';
 
 // The Ice Wall's face line, from the islands' own plan (fjordland.js iceWallPlan, the same seed the wall is built with): out(u) is how
@@ -50,7 +52,7 @@ export const ICE = {
     life: 9000,                             // s: seven and a half game days from the Ice Wall to melting outside the mouth
     size: [16, 62], draft: 48,
     path: { from: FJORD.len - 100,   // (clear of the face: it stands up to 45 m out and a berg is up to 31 m from its middle to its end)
-            to: -2300, margin: 95, sill: [-250, 760], town: 300, fan: 0.16,
+            to: -2300, margin: 95, sill: [-250, 760], town: 300, fan: 0.16, turn: ONE ? -1.4 : 0,
       ground: { s: FJORD.sill.s, hours: [5, 14] } },
     drift: { base: 0.42, ebb: 2.3 },        // mean about 1.15 m/s; out fastest at mid-ebb, slowest on the flood
     melt: 0.35,
