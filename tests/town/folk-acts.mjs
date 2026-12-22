@@ -79,6 +79,7 @@ for (let i = 0; i < 5; i++) { t += 1 / 30; for (const q of [a, b]) { q.anim.upda
 const shIdx = (q) => q.p.sh, scaleOf = (i) => { const m = new THREE.Matrix4(); sys.shadows.getMatrixAt(i, m); return m.elements[0]; };
 ok('contact shadows: one instanced mesh, one slot each', sys.shadows.isInstancedMesh && shIdx(a) >= 0 && shIdx(b) >= 0 && shIdx(a) !== shIdx(b) && scaleOf(shIdx(a)) > 0.3);
 run(a, 'coil', 3);   // b is not stepped any more (its island unloaded)
+ok('contact shadows: they are drawn (the mesh counts every slot in use)', sys.shadows.count > Math.max(shIdx(a), shIdx(b)) && sys.shadows.count <= 64, String(sys.shadows.count));
 ok('a person nobody steps loses props and shadow', !b.p.drawn && scaleOf(shIdx(b)) === 0 && b.p.on.pipe === false, `${b.p.drawn} ${scaleOf(shIdx(b))}`);
 sys.remove(b.p); scene.remove(b.rig.root);
 ok('remove frees the slots', !sys.people.has(b.p));
