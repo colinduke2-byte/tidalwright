@@ -55,6 +55,7 @@ const SPRINT_AIR = 16;                       // seconds of surface sprint on a f
 const WINDED = 0.12, RECOVERED = 0.45;       // breath below which a sprint ends, and above which you can sprint again
 const DUCK_TIME = 0.55, DUCK_V = 2.7;        // duck-dive: pike for half a second, then you are going down at 2.7 m/s
 const WAVE_PUSH = 1.6;                       // m/s^2 per unit of wave slope: you slide a little down the face of a wave
+const seaCur = { x: 0, z: 0 };               // scratch: how the water itself moves here (seaforce.js)
 const FLOAT = 0.1;                           // m: a swimmer's root rides this far below the surface
 const BUOY_DEPTH = 2.2, BUOY_RISE = 0.4;     // idle within 2.2 m of the surface: float up at 0.4 m/s
 const BREATH_REFILL = 3.5;                   // seconds to refill at the surface
@@ -1557,6 +1558,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       velocity.y = st.vy;
     }
     position.x += velocity.x * dt; position.z += velocity.z * dt;
+    if (ocean.force) { const c = ocean.force.currentAt(position.x, position.z, t, seaCur), k = dive ? Math.exp(Math.min(0, position.y - sea) * 0.9) : 1; position.x += c.x * k * dt; position.z += c.z * k * dt; }   // seaforce.js: surf and the coastal stream carry a swimmer
     collideBoat(position);
     // reef rock the height field cannot hold (arch, cave, ledges, overhangs): push the diver out and let them slide
     if (dive && world.reefCollide && world.reefCollide(position, 0.45)) st.vy *= 0.5;

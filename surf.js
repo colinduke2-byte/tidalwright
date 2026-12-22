@@ -15,6 +15,7 @@
 // and the swell come from the ocean's own uniforms.
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
+import { WAVEFIELD_GLSL } from './wavefield.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -184,16 +185,16 @@ function surfMaterial(ocean) {
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWavePh: U.uWavePh ?? { value: new Array(NWS).fill(0) }, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uSurfA, uSurfB, uSurfC, uSurfD,
+    Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWavePh: U.uWavePh ?? { value: new Array(NWS).fill(0) }, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uFldA: U.uFldA, uFldB: U.uFldB, uFldC: U.uFldC, uFldR: U.uFldR, uFldS: U.uFldS, uSurfA, uSurfB, uSurfC, uSurfD,
       uFoamS: ocean.look?.foam ?? { value: new THREE.Color('#f4fbff') }, uDiveS: SHARED.diveMix,
       uNightS: SHARED.night });
-    const head = `#define NWS ${NWS}\n${SURF_GLSL}\nuniform vec4 uSurfC, uSurfD;\nvarying vec4 vSurf;\nvarying float vSurfX;\nvarying float vSurfHs;\n`;
+    const head = `#define NWS ${NWS}\n${WAVEFIELD_GLSL}\n${SURF_GLSL}\nuniform vec4 uSurfC, uSurfD;\nvarying vec4 vSurf;\nvarying float vSurfX;\nvarying float vSurfHs;\n`;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aSurf;\nattribute vec2 aSurfN;\n${head}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec2 p0 = (modelMatrix * vec4(transformed, 1.0)).xz;
-          float s = aSurf.x;
+          float s = aSurf.x; twField(p0);
           vec2 cyc = twSurfCycle(p0 - aSurfN * s, aSurfN, aSurf.y, aSurf.z, aSurf.w);
           float x = cyc.x, K = cyc.y, hs = twSurfHs();
           vec3 d = vec3(0.0);
@@ -202,7 +203,7 @@ function surfMaterial(ocean) {
             vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
             float dist = length(p0 - uFocus.xz);   // (the water's own fade: short waves leave its coarse far grid)
             float fade = (1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832)) * (1.0 - smoothstep(2600.0, 4200.0, dist));
-            float f = a.z * dot(a.xy, p0) - b.x * uT + uWavePh[i];
+            float f = a.z * dot(a.xy, p0) - b.x * uT + uWavePh[i] + twPh(i); fade *= twAm(i);
             d.xz += a.xy * (b.y * cos(f) * fade); d.y += a.w * sin(f) * fade;
           }
           // the lip stands up on the seaward rows as the crest arrives, then pitches over
