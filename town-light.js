@@ -27,7 +27,8 @@ export const LAMPLIGHT = {
   floor: 0.012,                 // less light than this (albedo x light, brightest channel) is left out, and taken off the rest so there is no rim
   edge: 1.35, step: 0.07,       // a triangle with a longer edge (m) is cut where the light on it bends by more than this
   cap: 38000,                   // triangles at most (the faintest go first)
-  slot: 0.7, slotReach: 9, water: 1.25, waterReach: 11.5,   // the borrowed slots: on people and boats (the town itself has the baked light), and the one by the water
+  slot: 0.7, slotReach: 9,       // the borrowed slots, on people and boats (the town itself has the baked light) ...
+  water: 1.25, waterReach: 11.5, waterFar: 0.95,   // ... and the one by the water: on the quay, and (strength) from a lamp back on the street, whose reach grows with its way to the water
 };
 
 // ───────────────────────── the light on the town's own surfaces ─────────────────────────
@@ -62,7 +63,7 @@ function lightAt(near, x, y, z, nx, ny, nz) {
   return sum > 1.1 ? 1.1 + (sum - 1.1) * 0.4 : sum;   // two lamps close together do not burn a wall white
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(tri positions, light x albedo per corner, peak) takes each lit piece. */
-function* litTriangles(b, tris, src, put, over, seen) {
+function* litTriangles(b, tris, src, put, over, seen, H) {
   const P = b.pos, C = b.col, near = [], st = [];
   for (let t = 0, n = 0; t < tris; t++) {
     if ((++n & 255) === 0 && over()) yield 'lamplight';
@@ -74,6 +75,7 @@ function* litTriangles(b, tris, src, put, over, seen) {
     if (!near.length) continue;
     let nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), nz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
     const nl = Math.sqrt(nx * nx + ny * ny + nz * nz); if (nl < 1e-9) continue; nx /= nl; ny /= nl; nz /= nl;
+    if (ny < -0.6) { const g = H(cx, cz); if (cy > g - 0.1 && cy < g + 0.35) { nx = -nx; ny = -ny; nz = -nz; } }   // paving wound the wrong way round (the town's material draws both sides): it lies on the ground, so it faces up
     if (seen && ny > 0.6) seen(x0, y0, z0, x1, y1, z1, x2, y2, z2);
     const lit = (x, y, z) => lightAt(near, x, y, z, nx, ny, nz);
     // pieces: three corners (x, y, z, r, g, b, light), cut along the longest side while the light bends across it
@@ -125,7 +127,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   // first the pieces with their peak light, then a floor that keeps the count under the cap
   const pc = [], pk = [];
   const put = (A, B, D) => { const m = Math.max(topOf(A), topOf(B), topOf(D)); if (m > F) { pc.push(A, B, D); pk.push(m); } };
-  yield* litTriangles(b, tris, src, put, over, seen);
+  yield* litTriangles(b, tris, src, put, over, seen, H);
   yield 'lamplight:town';
   // the open ground round each lamp
   const EARTH = [0.24, 0.235, 0.13], R = [0, 0.9, 1.8, 2.8, 4, 5.4, 7, 8.6], N = 16;
@@ -166,7 +168,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
       yield* litTriangles(b, tris, [s], (A, B, D) => {
         if (Math.max(topOf(A), topOf(B), topOf(D)) <= F * 1.6) return;
         const n0 = G.lit.length; writeLit(G.pos, G.lit, A, B, D, F * 1.6); for (let i = n0; i < G.lit.length; i++) G.col.push(0); G.sway.push(1, 1, 1);
-      }, over, null);
+      }, over, null, H);
       Kit.winRange(K, m0, 'lantern', -1, d.key);
       if (over()) yield 'lamplight:door';
     }
@@ -176,7 +178,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
 
 /** The lamplight's material: additive on the surface itself; `color` is the dusk (one uniform, no vertex is rewritten). */
 export function lamplightMaterial() {
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -2 });
   m.name = 'tw-lamplight'; return m;
 }
 
@@ -216,7 +218,7 @@ export function createTownLights({ folk = [] } = {}) {
     if (w.id === 'lantern') return (!!H.ev && inSpan(h, H.ev[0], H.ev[1] - 0.1)) || storm > 0.25 || (!!H.am && inSpan(h, H.am[0], H.am[1]));
     if (LATE[H.key] && w.late && inSpan(h, 21.2, LATE[H.key])) return true;
     if (up && (door || r3 > 0.6 || w.id === 'f0.0')) return true;
-    if (storm > 0.25 && h > 6 && h < 22 && (H.ev || H.am) && w.ri <= 0 && !door && w.r1 < 0.5) return true;
+    if (storm > 0.25 && h > 6 && h < 22 && (H.ev || H.am) && w.ri <= 0 && !door && w.r1 < 0.33) return true;
     if (H.tavern) {
       if (w.ri === 1) return r3 > 0.18 && inSpan(h, 19.4 + w.r1 * 2.6, 22.6 + w.r2 * 2.7);
       return inSpan(h, 17, 25.5 - (main ? 0 : w.r2 * 0.4)) || (r3 > 0.4 && inSpan(h, 5.2 + w.r1 * 0.5, 8));
@@ -307,7 +309,7 @@ export function createTownLights({ folk = [] } = {}) {
     if (!l || want(l) <= 0) return; for (const s of slot) if (s.l === l) return;
     for (let i = 0; i < 3; i++) if (!slot[i].l && !(hold && hold[1 + i])) { slot[i].l = l; slot[i].k = 0; slot[i].w = l === waterL ? 1 : 0; return; }
   };
-  /** o: { dt, glow, camera, lamps [{ x, y, z, wet }] }: writes SHARED.lampPos / lampCol. A held slot (SHARED.lampHold) is left alone. */
+  /** o: { dt, glow, camera, lamps [{ x, y, z, wet (m to the water, 0 = not near it) }] }: writes SHARED.lampPos / lampCol. A held slot (SHARED.lampHold) is left alone. */
   function slots(o) {
     hold = SHARED.lampHold; cx = o.camera.position.x; cz = o.camera.position.z;
     const free = 3 - ((hold && hold[1]) ? 1 : 0) - ((hold && hold[2]) ? 1 : 0) - ((hold && hold[3]) ? 1 : 0);
@@ -331,9 +333,9 @@ export function createTownLights({ folk = [] } = {}) {
       if (!s.l) { P.w = 0; Cc.set(0, 0, 0); continue; }
       const t = wanted(s.l) ? want(s.l) : 0, wt = s.l === waterL ? 1 : 0;
       s.k += clamp(t - s.k, -rate, rate); s.w += clamp(wt - s.w, -rate, rate);
-      const L = LAMPLIGHT, a = s.k * (L.slot + (L.water - L.slot) * s.w) * o.glow;
+      const L = LAMPLIGHT, back = clamp((s.l.wet - 1.5) / 6, 0, 1), a = s.k * (L.slot + (L.water + (L.waterFar - L.water) * back - L.slot) * s.w) * o.glow;
       if (a <= 0.0005) { P.w = 0; Cc.set(0, 0, 0); continue; }
-      P.set(s.l.x, s.l.y + 2.8, s.l.z, L.slotReach + (L.waterReach - L.slotReach) * s.w); Cc.set(LAMP[0] * a, LAMP[1] * a, LAMP[2] * a);
+      P.set(s.l.x, s.l.y + 2.8, s.l.z, L.slotReach + (Math.max(L.waterReach, 8 + s.l.wet * 0.6) - L.slotReach) * s.w); Cc.set(LAMP[0] * a, LAMP[1] * a, LAMP[2] * a);
     }
   }
   return { house, chans, layer, drop, update, slots, winLit, stats, slot, get wins() { return wins; }, houses, valueOf: (c) => val[c], chan };

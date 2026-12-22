@@ -716,13 +716,14 @@ export function buildStreet(K, street, opt = {}) {
     // kerb and verge are laid per segment, the setts per cell over one dark bed of joints per segment
     for (let k = 0; k < n; k++) {
       const s0 = k * step, s1 = s0 + step, cols = 3;
-      const ya = H(a.x + ux * s0, a.z + uz * s0), yb = H(a.x + ux * s1, a.z + uz * s1);
+      const ya = opt.steps ? H(a.x + ux * s0, a.z + uz * s0) : 0, yb = opt.steps ? H(a.x + ux * s1, a.z + uz * s1) : 0;
       // where the way climbs steeply (Phase 14, S-09): a regular flight of granite steps the full width of the way, each
       // tread level across, all risers the same height (they were setts laid cell by cell at uneven heights, with loose
       // risers on top: a jumble of slabs). The ground still carries the walker; the treads sit on its highest point.
       if (opt.steps && Math.abs(yb - ya) / step > 0.11) { flight(K, a, ux, uz, nx, nz, s0, s1, hw, yaw, i * 31 + k); acc += step; continue; }
-      { const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v], q0 = p(s0, -hw), q1 = p(s1, -hw), q2 = p(s1, hw), q3 = p(s0, hw), gy = (q) => H(q[0], q[1]) + 0.03;
-        P.quad([q0[0], gy(q0), q0[1]], [q1[0], gy(q1), q1[1]], [q2[0], gy(q2), q2[1]], [q3[0], gy(q3), q3[1]], lin('#4a4439')); }
+      { const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v], q0 = p(s0, -hw), q1 = p(s1, -hw), q2 = p(s1, hw), q3 = p(s0, hw), cm = p((s0 + s1) / 2, 0), dip = Math.max(0, (H(q0[0], q0[1]) + H(q1[0], q1[1]) + H(q2[0], q2[1]) + H(q3[0], q3[1])) / 4 - H(cm[0], cm[1])), gy = (q) => H(q[0], q[1]) + 0.03 - dip;   // (dip: in a hollow the flat bed stood above the setts)
+        P.quad([q0[0], gy(q0), q0[1]], [q3[0], gy(q3), q3[1]], [q2[0], gy(q2), q2[1]], [q1[0], gy(q1), q1[1]], lin('#4a4439'));   // (wound to face up, as the setts and verges below: lamplight goes by the face's own normal)
+      }
       for (let q = 0; q < cols; q++) {
         const v0 = -hw + 2 * hw * q / cols, v1 = -hw + 2 * hw * (q + 1) / cols, off = (hash(i, k, q) < 0.5 ? 0 : 0.0);
         const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v];
@@ -733,7 +734,7 @@ export function buildStreet(K, street, opt = {}) {
         const lift = Math.max(0, H(cm[0], cm[1]) - (h00 + h10 + h11 + h01) / 4) + 0.05 + 0.015 * hash(i, k, q + 9);
         const mid = 1 - Math.abs((v0 + v1) / (2 * hw)), wear = 0.9 + 0.2 * mid, base = cob[Math.floor(hash(i + 3, k, q) * cob.length)], e = 0.025;
         const dust = mixc(mulc(base, wear * (0.85 + 0.25 * hash(k, q, i))), GR, (1 - mid) * 0.18 * vnoise(cm[0] * 1.2, cm[1] * 1.2, 4));
-        P.quad([c00[0] + ux * e + nx * e, h00 + lift, c00[1] + uz * e + nz * e], [c10[0] - ux * e + nx * e, h10 + lift, c10[1] - uz * e + nz * e], [c11[0] - ux * e - nx * e, h11 + lift, c11[1] - uz * e - nz * e], [c01[0] + ux * e - nx * e, h01 + lift, c01[1] + uz * e - nz * e], dust);
+        P.quad([c00[0] + ux * e + nx * e, h00 + lift, c00[1] + uz * e + nz * e], [c01[0] + ux * e - nx * e, h01 + lift, c01[1] + uz * e - nz * e], [c11[0] - ux * e - nx * e, h11 + lift, c11[1] - uz * e - nz * e], [c10[0] - ux * e + nx * e, h10 + lift, c10[1] - uz * e + nz * e], dust);
         void off;
       }
       // kerb stones and verge on both sides
@@ -744,7 +745,7 @@ export function buildStreet(K, street, opt = {}) {
         if ((k + i) % 2 === 0 || true) {
           const w0 = hw + 0.24, w1 = hw + 1.3, p0 = [a.x + ux * s0 + nx * sd * w0, a.z + uz * s0 + nz * sd * w0], p1 = [a.x + ux * s1 + nx * sd * w0, a.z + uz * s1 + nz * sd * w0], p2 = [a.x + ux * s1 + nx * sd * w1, a.z + uz * s1 + nz * sd * w1], p3 = [a.x + ux * s0 + nx * sd * w1, a.z + uz * s0 + nz * sd * w1];
           const vy = (q) => H(q[0], q[1]) + 0.05, g2 = mulc(GR, 0.8 + 0.4 * vnoise(vx * 0.8, vz * 0.8, 6));
-          if (H(vx, vz) > 0.9) P.quad([p0[0], vy(p0), p0[1]], [p1[0], vy(p1), p1[1]], [p2[0], vy(p2) , p2[1]], [p3[0], vy(p3), p3[1]], mixc(g2, [0.55, 0.5, 0.35], 0.3 * hash(i, k, 8)));
+          if (H(vx, vz) > 0.9) P.quad(...(sd > 0 ? [p0, p3, p2, p1] : [p0, p1, p2, p3]).map((q) => [q[0], vy(q), q[1]]), mixc(g2, [0.55, 0.5, 0.35], 0.3 * hash(i, k, 8)));
         }
       }
       acc += step;

@@ -337,9 +337,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (quay) P.at(x, y, z, 0); else Kit.onGround(KT, x, z, 0, 0.2, 0);
     Kit.prop.lantern(P, KT.G);
     Kit.lampLight(KT, x, y, z);
-    // its light on the street and the walls is baked from the finished town (bakeLamplight); wet: it stands by the water, and may light it
-    let wet = quay; for (let k = 0; k < 8 && !wet; k++) wet = KT.H(x + Math.cos(k * 0.785) * 5.5, z + Math.sin(k * 0.785) * 5.5) < -0.15;
-    KT.posts.push({ x, y, z, wet });
+    KT.posts.push({ x, y, z, wet: 0 });   // its light on the street and the walls is baked from the finished town (bakeLamplight)
   }
   // the sign atlas: every painted board in the town on one canvas, one mesh
   const SIGNS = { office: ['Harbour office', 'Gullhaven', '#2c4a5e'], tavern: ['The Gull and Anchor', 'ales · rumours · warm fire', '#5a2e26'], chandlery: ['Chandlery', 'rope · bait · lamp oil', '#34503e'],
@@ -714,6 +712,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
     const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:solid';
+    // which lamps stand by the water, and how far from it (m): they may take the slot that lights it (town-light.js)
+    for (const p of Kt.posts) { for (const d of p.y < 2.2 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
     // the lamplight on all of it (whatever stands in the solid target by now), and the door lanterns' into the glow
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
     const lampMesh = new THREE.Mesh(new THREE.BufferGeometry(), lampMat); lampMesh.name = 'town-lamplight'; lampMesh.castShadow = lampMesh.receiveShadow = false; lampMesh.renderOrder = 1; lampMesh.visible = false;
