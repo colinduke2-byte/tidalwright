@@ -389,7 +389,7 @@ const H = Math.PI / 2;
 export const VPLACE = {
   sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.03, -2.05, 0, 'rail', 1.25], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
   cutter:    { seaanchor: [0.1, 0.4, 0, 'roof'], logline: [-0.4, -0.4, 0, 'roof'], chrono: [-0.48, 0.12, 2.15, 'fwd'], hold: [-0.6, 2.7, -H, '', 2] },
-  schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.8, 6.45, H, '', 3] },
+  schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.75, 6.45, H, '', 3] },
   classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-0.9, 5.23, H, '', 3] },
   smack:     { seaanchor: [0, -0.05, 0, 'roof'], logline: [-1.3, -1.2, H], chrono: [0.59, 0.12, 1.3, 'fwd'], hold: [-0.8, 4.3, H, '', 2] },   // (B2-10: the sea anchor on the house roof, the hold to starboard by the mast)
   lugger:    { seaanchor: [-0.6, 4, 0], logline: [0, -1, 0], chrono: [0.48, 0.16, 3.3, 'fwd'], hold: [-1.3, 1.53, H, '', 2] },
