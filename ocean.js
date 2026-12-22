@@ -535,14 +535,16 @@ const WATER_FRAG = /* glsl */`
   // foam is, 0 (just broken) .. 1 (gone). thr: how high (against the swell) a crest must stand to break; life: seconds it lasts;
   // surf: how readily this wave breaks on the bottom (the field knows where the depth is breaking the swell).
   float twWaveAt(int i, vec2 p, float t) { vec4 a = uWaveA[i]; return a.w * twAm(i) * sin(a.z * dot(a.xy, p) - uWaveB[i].x * t + uWavePh[i] + twPh(i)); }
-  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf) {
+  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf, float fp) {
     vec4 a = uWaveA[c]; float w = uWaveB[c].x, T = 6.2831853 / w;
     float ag = mod(1.85 - (a.z * dot(a.xy, p) - w * uT + uWavePh[c] + twPh(c)), 6.2831853) / w, tc = uT - ag;   // (1.85: it spills a little ahead of the very top)
+    float u = ag / T; surf *= step(0.05, fldC.w);
+    if (u > 0.97 || ag > life * 5.0) return vec2(0.0, u);                                     // its foam is gone
     float hi = (a.w * twAm(c) + twWaveAt(o1, p, tc) + twWaveAt(o2, p, tc)) / max(uFldS, 0.12);
-    float pt = texture2D(uFoamTex, (p + uWindDir * (3.7 * tc)) * 0.00390625).r;              // which stretch of the crest breaks
+    if (hi * 0.5 + 0.8 < thr && surf == 0.0) return vec2(0.0, u);                            // too low to break: most of the sea
+    float pt = textureLod(uFoamTex, (p + uWindDir * (3.7 * tc)) * 0.00390625, log2(max(fp, 1.0))).r;              // which stretch of the crest breaks
     float on = smoothstep(thr, thr + 0.28, hi * 0.5 + pt * 0.8);
     on = max(on, surf * smoothstep(0.25, 0.8, fldC.w + (pt - 0.5) * 0.3));
-    float u = ag / T;
     return vec2(on * smoothstep(0.0, 0.07, u) * exp(-ag / life) * (1.0 - smoothstep(0.6, 0.97, u)), u);
   }
   // The foam a hull makes (her own boat frame b, gap g from her side; Z, M as uHullZ, uHullM; st0: the half breadth of her
@@ -840,11 +842,11 @@ const WATER_FRAG = /* glsl */`
     // horses in the fair breeze, many in a blow, and none in a lee, where the waves are small.
     float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
     float capT = mix(1.16, 0.60, capK) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
-    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0);
+    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp);
     #ifdef TW_ZONE_TINT
-    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6);
+    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
     #else
-    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6);
+    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
     #endif
     if (cap2.x > cap.x) cap = cap2;
     float capFade = 1.0 - 0.5 * smoothstep(150.0, 900.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
