@@ -1348,7 +1348,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   const findFns = [];
   const clock = { t0: 0, ms: 4, over() { return performance.now() - this.t0 > this.ms; } };
   const stats = { live: 0, far: 0, building: null, maxStepMs: 0, buildMs: {}, tris: {} };
-  let building = null;
+  let building = null, farJob = null;
   const rumoured = (L) => { const R = L.rumour; if (!R) return false; if (R.note) return found(R.note); const ch = state.g.charts; return Array.isArray(ch) && ch.includes(R.chart); };
 
   // ---- build and dispose
@@ -1497,7 +1497,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   }
   const api = {
     LANDMARKS, places, stats, recs, NOTES, LOOT, darkness: 0,
-    collide, solidAt, boatGround, mapPlaces, lifeSpots,
+    collide, solidAt, boatGround, mapPlaces, lifeSpots, say: ui.toast,
     onFind(fn) { findFns.push(fn); return () => { const i = findFns.indexOf(fn); if (i >= 0) findFns.splice(i, 1); }; },
     isFound(id) { return found('lm:' + id) || found(id); },
     isRumoured(id) { return byId[id] ? rumoured(byId[id].L) : false; },
@@ -1522,7 +1522,8 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
         else if (r.state !== 'far' && d > loadR + UNLOAD_PAD) dispose(r);
         if (r.d.far) {
           const farR = r.far ? (r.far.userData.farR ?? FAR_R) : FAR_R;
-          if (!r.far && r.far !== false && d < FAR_R + 200) { try { r.far = r.d.far({ clock }) || false; if (r.far) { root.add(r.far); stats.far++; } } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; } }
+          if (r.d.farGen) { if (!r.far && r.far !== false && d < FAR_R + 200 && !farJob) farJob = { r, g: r.d.farGen({ clock }) }; }   // (made a little a frame, below)
+          else if (!r.far && r.far !== false && d < FAR_R + 200) { try { r.far = r.d.far({ clock }) || false; if (r.far) { root.add(r.far); stats.far++; } } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; } }
           if (r.far) {
             const show = d < farR && (r.far.userData.always || r.state !== 'live');
             r.far.visible = show;
@@ -1538,6 +1539,12 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
         catch (e) { console.error(`Landmarks: building ${building.L.id} failed:`, e); building.state = 'failed'; building = null; s = null; }
         const ms = performance.now() - clock.t0; stats.maxStepMs = Math.max(stats.maxStepMs, ms);
         if (building) { building.ms += ms; if (s && s.done) { stats.buildMs[building.L.id] = Math.round(building.ms); finishBuild(building, s.value); } }
+      }
+      if (farJob && !building) {
+        const { r, g } = farJob; clock.t0 = performance.now(); let s = null;
+        try { s = g.next(); } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; farJob = null; }
+        const ms = performance.now() - clock.t0; stats.maxFarStepMs = Math.max(stats.maxFarStepMs || 0, ms);
+        if (s && s.done) { farJob = null; r.far = s.value; root.add(r.far); stats.far++; }
       }
       stats.building = building ? building.L.id : null;
       for (const r of recs) if (r.state === 'live') {

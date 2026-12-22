@@ -73,9 +73,9 @@ export function seaPlaces(env, kit) {
     const d = { L, R: 60, yMin: -12, yMax: 26 };
     const STONE = ['#a9a493', '#9a9586', '#b5ae9b', '#8f8a7c', '#a39a86'], QUOIN = ['#c6bea8', '#bcb39c'];
     /** square wall in courses from y0 to y1; hole(side, u, y) leaves a gap; half width hwAt(y) */
-    function walls(b, rng, y0, y1, hole, h = 0.8) {
+    function* walls(b, rng, y0, y1, hole, clock, h = 0.8) {
       const n = Math.round((y1 - y0) / h);
-      for (let c = 0; c < n; c++) { const y = y0 + (c + 0.5) * h, w = hw - 0.12 * sstep(0, 14, y);
+      for (let c = 0; c < n; c++) { if (clock.over()) yield; const y = y0 + (c + 0.5) * h, w = hw - 0.12 * sstep(0, 14, y);
         for (let s = 0; s < 4; s++) { const a = s * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a); let u = -w; const bel = y > 8.6 && y < 12.2 ? 1.05 : 0;
           while (u < w - 0.1) { let end = bel && u < -bel + 0.01 ? -bel : w; if (bel && u > -bel - 0.02 && u < bel) { u = bel; continue; } let len = Math.min(u === -w && (c + s) % 2 ? 0.7 : 1 + rng() * 0.7, end - u); if (end - u - len < 0.4) len = end - u; const m = u + len / 2, q = u <= -w + 0.4 || u + len > w - 0.4; u += len; if (hole(s, m, y)) continue;
             const out = w - 0.28 + (rng() - 0.5) * 0.09 + (q ? 0.07 : 0), p = W(m * ca + out * sa, -m * sa + out * ca, y), dry = q ? QUOIN[(rng() * 2) | 0] : STONE[(rng() * 5) | 0];
@@ -83,9 +83,9 @@ export function seaPlaces(env, kit) {
     }
     const slit = (s, u, y) => Math.abs(u) < 0.3 && ((s === 0 && y > 3.6 && y < 5.4) || (s === 1 && y > 5 && y < 6.6));
     const course = (b, y, out, h, col) => { for (let s = 0; s < 4; s++) { const a = s * Math.PI / 2, p = W(Math.sin(a) * (hw + out - 0.4), Math.cos(a) * (hw + out - 0.4), y); b.add(P.boxG(), p.x, y, p.z, { ry: yaw + a, sx: (hw + out) * 2, sy: h, sz: 0.8, color: col, jitter: 0.08 }); } };
-    d.far = () => {
+    d.far = function* (ctx) {
       const b = new P.Batch(), rng = mulberry(811);
-      walls(b, rng, -1.6, H, slit);
+      yield* walls(b, rng, -1.6, H, slit, ctx.clock);
       for (let s = 0; s < 4; s++) { const a = s * Math.PI / 2, put = (u, y, o, z) => { const q = W(u * Math.cos(a) + (hw - 0.3) * Math.sin(a), -u * Math.sin(a) + (hw - 0.3) * Math.cos(a), y); b.add(P.boxG(), q.x, y, q.z, { ry: yaw + a, sz: z, jitter: 0.07, ...o }); };
         for (const e of [-1, 1]) { put(e * 0.62, 11.75, { rz: e * 0.86, order: 'YXZ', sx: 0.42, sy: 1.75, color: QUOIN[0] }, 0.8); put(e * 0.98, 10, { sx: 0.24, sy: 3, color: QUOIN[1] }, 0.78); } put(0, 8.5, { sx: 2.5, sy: 0.26, color: QUOIN[0] }, 0.95); put(0, 10, { sx: 0.17, sy: 3.2, color: QUOIN[1] }, 0.3);   // a pointed head, dressed jambs, a sill and a mullion to each opening
         const q = W(Math.sin(a) * (hw - 0.75), Math.cos(a) * (hw - 0.75), 3); b.add(P.boxG(), q.x, 3, q.z, { ry: yaw + a, sx: 5, sy: 9.4, sz: 0.1, color: '#2c2f2b' }); }
@@ -93,6 +93,7 @@ export function seaPlaces(env, kit) {
       // floors inside, so that no daylight falls down the tower; louvres still in one opening
       for (const y of [7.6, H - 0.4]) { const p = W(0, 0, y); b.add(P.boxG(), p.x, y, p.z, { ry: yaw, sx: hw * 2 - 1, sy: 0.3, sz: hw * 2 - 1, color: '#5b4a38' }); }
       for (let k = 0; k < 5; k++) { const y = 9 + k * 0.62, p = W(hw - 0.75, 0, y); if (k !== 3) b.add(P.boxG(), p.x, y, p.z, { ry: yaw + Math.PI / 2, rx: 0.7, order: 'YXZ', sx: 2.2, sy: 0.08, sz: 0.55, color: '#6f6a5c' }); }
+      if (ctx.clock.over()) yield;
       // the parapet: battlements, two of them down, and a pinnacle on each corner but one
       for (let s = 0; s < 4; s++) for (const u of [-2.1, -0.7, 0.7, 2.1]) { if (rng() < 0.2) continue; const a = s * Math.PI / 2, p = W(u * Math.cos(a) + hw * Math.sin(a), -u * Math.sin(a) + hw * Math.cos(a), H + 0.8); b.add(P.boxG(), p.x, H + 0.75, p.z, { ry: yaw + a, sx: 0.85, sy: 0.9, sz: 0.5, color: STONE[(rng() * 5) | 0], jitter: 0.1 }); }
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1]]) { const p = W(u * hw, v * hw, H + 1); b.add(P.boxG(), p.x, H + 0.9, p.z, { ry: yaw, sx: 0.75, sy: 1.5, sz: 0.75, color: QUOIN[0] }); b.add(CONE4, p.x, H + 2.35, p.z, { ry: yaw + Math.PI / 4, sx: 0.85, sy: 1.5, sz: 0.85, color: QUOIN[1] }); }
@@ -104,6 +105,7 @@ export function seaPlaces(env, kit) {
         const t = at(rows - 1, 0), y = H + SH - 0.4; rod(b, t.x, y - 0.6, t.z, t.x + 0.9, y + 2.3, t.z + 0.3, 0.05, '#3c3f3c');   // the vane's rod, bent, with its ship on it
         b.add(P.boxG(), t.x + 0.62, y + 1.7, t.z + 0.2, { ry: yaw, rz: -0.3, sx: 1.1, sy: 0.12, sz: 0.06, color: '#b98f3c' }); b.add(CONE3, t.x + 0.55, y + 2.15, t.z + 0.2, { ry: yaw, rz: -0.3, sx: 0.8, sy: 0.9, sz: 0.08, color: '#c9a04a' });
       }
+      if (ctx.clock.over()) yield;
       // the gable end of the nave, all that is left of it above the water, with its round window
       for (let r = 0; r < 6; r++) { const y = -1.4 + r * 0.8, w = 5.4 * (1 - (r + 0.4) / 6.6); for (let u = -w; u < w - 0.2; u += 1.15) { if (Math.hypot(u + 0.55, y - 0.7) < 1.0 || rng() < 0.05) continue; const p = W(u + 0.57, 24, -8); b.add(P.boxG(), p.x, y, p.z, { ry: yaw, sx: 1.1, sy: 0.76, sz: 0.7, color: wetCol(y + 0.2, STONE[(rng() * 5) | 0], rng), jitter: 0.1 }); } }
       { const p = W(0, 24, -8); b.add(P.boxG(), p.x, 3.9, p.z, { ry: yaw, sx: 0.2, sy: 1.3, sz: 0.2, color: '#b5ae9b' }); b.add(P.boxG(), p.x, 4.1, p.z, { ry: yaw, sx: 0.75, sy: 0.2, sz: 0.2, color: '#b5ae9b' }); }
@@ -113,7 +115,7 @@ export function seaPlaces(env, kit) {
     };
     d.build = function* (ctx) {
       const b = new P.Batch(), rng = mulberry(812), G = env.G;
-      walls(b, rng, T0 - 0.4, -1.6, (s, u, y) => s === 2 && Math.abs(u) < 0.9 && y < -5.4); if (ctx.clock.over()) yield;
+      yield* walls(b, rng, T0 - 0.4, -1.6, (s, u, y) => s === 2 && Math.abs(u) < 0.9 && y < -5.4, ctx.clock); if (ctx.clock.over()) yield;
       // the bell on its beam
       { const p = W(0, 0, 10); b.add(P.boxG(), p.x, 11.9, p.z, { ry: yaw, sx: 5.4, sy: 0.35, sz: 0.35, color: '#5b4a38' }); b.add(P.coneG(), p.x, 10.95, p.z, { sx: 1.7, sy: 1.6, sz: 1.7, color: '#6f7a4c', jitter: 0.05 }); b.add(P.cylG(), p.x, 10.1, p.z, { sx: 1.9, sy: 0.18, sz: 1.9, color: '#7d8a58' }); b.add(P.sphG(), p.x, 9.95, p.z, { sx: 0.3, sy: 0.4, sz: 0.3, color: '#3c3a38' }); }
       // the nave: its walls to the height of the window sills, piers inside, the altar, the roof beams fallen in
@@ -159,16 +161,18 @@ export function seaPlaces(env, kit) {
       }
       for (let t = z0; t < z1 - 0.02; t += 0.035) for (const s of [1, -1]) { let a = null; for (let j = 0; j <= 6; j++) { const p = sec(t, j / 6), c = [s * (p[0] - 0.14), p[1], t * LEN]; if (a && (s > 0 ? t > 0.55 && t < 0.76 : z0 === 0 && t < 0.12)) rod(q, ...a, ...c, 0.09, '#4a3129', P.boxG()); a = c; } }
     }
-    d.far = () => {
-      const q = new P.Batch(), rng = mulberry(821), b = new P.Batch(); shell(q, LOW, 1, rng);
+    d.far = function* (ctx) {
+      const q = new P.Batch(), rng = mulberry(821), b = new P.Batch(); shell(q, LOW, 1, rng); if (ctx.clock.over()) yield;
       // the deck, the step up to her forecastle, coaming, windlass and bitts
       for (let i = 0; i < 16; i++) { const t = mix(LOW, 0.985, i / 16), W = w(t) - 0.1, z = t * LEN; q.add(P.boxG(), 0, top(t) - 0.75, z + 0.7, { sx: Math.max(0.3, W * 2), sy: 0.14, sz: 1.45, color: i % 3 ? '#6d5a44' : '#594a3a', jitter: 0.14 }); }
       q.add(P.boxG(), 0, 6.9, 0.655 * LEN, { sx: 7, sy: 2.4, sz: 0.2, color: '#8a5a40' }); q.add(P.boxG(), 1.6, 6.8, 0.65 * LEN, { sx: 0.95, sy: 1.8, sz: 0.2, color: '#2a2422' }); q.add(P.boxG(), -1.6, 7.1, 0.65 * LEN, { sx: 0.8, sy: 0.8, sz: 0.2, color: '#2a2422' });
       q.add(P.boxG(), 0, 6.5, 0.57 * LEN, { sx: 4.4, sy: 1, sz: 5, color: '#74452f' }); q.add(P.boxG(), 0, 7.02, 0.57 * LEN, { sx: 3.8, sy: 0.1, sz: 4.4, color: '#1f1b1a' });
       q.add(P.cylG(), 0, 9, 0.83 * LEN, { rz: Math.PI / 2, sx: 1.1, sy: 3, sz: 1.1, color: '#4d3a32' }); for (const s of [1, -1]) { q.add(P.boxG(), s * 1.6, 8.8, 0.83 * LEN, { sx: 0.3, sy: 1.3, sz: 1.2, color: '#5c3b30' }); for (const e of [0, 0.8]) q.add(P.cylG(), s * 1.9, 9, 0.89 * LEN + e, { sx: 0.36, sy: 1.1, sz: 0.36, color: '#5a4238' }); }
+      if (ctx.clock.over()) yield;
       // bulwark rail, some of it hanging; the bow's jackstaff
       for (const s of [1, -1]) { let a = null; for (let i = 0; i < 13; i++) { const t = mix(0.68, 0.985, i / 12), p = [s * (sec(t, 1)[0] - 0.05), top(t) + 0.95, t * LEN + sec(t, 1)[2]], bent = (i === 4 || i === 5) && s > 0; if (bent) p[0] += 0.9; rod(q, p[0] - (bent ? 0.9 : 0), top(t) - 0.1, p[2], ...p, 0.045, '#6d4a3a', P.boxG()); if (a && !(i === 9 && s < 0)) rod(q, ...a, ...p, 0.04, '#8a5a40', P.boxG()); a = p; } }
       rod(q, 0, top(1), LEN + 0.7, 0.3, top(1) + 3.2, LEN + 1.8, 0.06, '#5a4238');
+      if (ctx.clock.over()) yield;
       // the foremast, fallen aft against its last shrouds, with its derrick
       rod(q, 0, 6, 0.6 * LEN, 1.4, 21, 0.47 * LEN, 0.34, '#6f4a37'); rod(q, -1.9, 17.2, 0.505 * LEN, 4.2, 17.6, 0.495 * LEN, 0.12, '#5a4238'); rod(q, 0.2, 7.2, 0.6 * LEN, -4.6, 12.5, 0.44 * LEN, 0.16, '#7d5a42');
       for (const s of [1, -1]) for (const e of [0, 1.1, 2.2]) if (!(s > 0 && e > 1)) rod(q, s * 3.9, 7, 0.62 * LEN + e, 1.2, 18.5, 0.49 * LEN, 0.035, '#332c28', CONE3);
@@ -206,12 +210,12 @@ export function seaPlaces(env, kit) {
     for (let i = -14; i <= 14; i++) for (let j = -12; j <= 12; j++) { const x = (i + (j & 1) * 0.5) * r * 1.74, z = j * r * 1.51; let h = hgt(x, z); if (h < -7 || Math.abs(x - 0.6 + z * 0.12) < 3.4) continue; if (h < -1.2 && rng() < 0.35) continue; h += (rng() - 0.5) * 2.2 + (rng() < 0.12 ? 1.8 : 0); COL.push({ x, z, h: Math.round(h / 0.55) * 0.55, lx: (x + (x < 0 ? 9 : -9.5)) * 0.035 + (x < 0 ? 0.05 : -0.04), lz: z * 0.02 }); }
     { const at = new Map(COL.map((c) => [Math.round(c.x * 4) + ',' + Math.round(c.z * 4), c])), w = r * 1.74, e = r * 1.51; for (const c of COL) { let m = 99; for (const [a, z] of [[w, 0], [-w, 0], [w / 2, e], [-w / 2, e], [w / 2, -e], [-w / 2, -e]]) { let n = null; for (const i of [0, -1, 1]) for (const j of [0, -1, 1]) n = n || at.get(Math.round((c.x + a) * 4) + i + ',' + (Math.round((c.z + z) * 4) + j)); m = Math.min(m, n ? n.h : -99); } c.low = m - 0.9; } }   // the lowest of its neighbours: below that nothing of it shows
     const pillar = (b, c, y0, y1, k) => { const m = (y0 + y1) / 2, h = y1 - y0, X = L.x + c.x - c.lx * (m + 4), Z = L.z + c.z - c.lz * (m + 4); b.add(HEX, X, m, Z, { rz: c.lx, rx: -c.lz, sx: r * 2, sy: h, sz: r * 2, color: k, jitter: 0.05 }); return [X, Z]; };
-    d.far = () => {
+    d.far = function* (ctx) {
       const b = new P.Batch(), q = mulberry(832), GR = ['#5c6063', '#50555a', '#676a69', '#4a4e53'];
-      COL.forEach((c, i) => { if (c.h < -0.6) return; const g = GR[i % 4]; if (c.low < 0.7) pillar(b, c, -1.8, Math.min(c.h, 0.7), '#2f3a34');
+      for (let i = 0; i < COL.length; i++) { const c = COL[i]; if (i % 12 === 0 && ctx.clock.over()) yield; if (c.h < -0.6) continue; const g = GR[i % 4]; if (c.low < 0.7) pillar(b, c, -1.8, Math.min(c.h, 0.7), '#2f3a34');
         if (c.h > 0.7) { const cut = Math.min(c.h, 1.6); if (c.low < 1.6) pillar(b, c, 0.7, cut, '#6a7064'); if (c.h > 1.6) { let y = Math.max(1.6, c.low); while (y < c.h - 0.05) { const e = Math.min(c.h, y + 4 + q() * 4); pillar(b, c, y, e - 0.04, y > c.h - 1.2 ? '#7d8082' : g); y = e; } } }
         if (c.h > 3.6 && q() < 0.5) { const [X, Z] = pillar(b, c, c.h - 0.1, c.h + 0.1, '#d4d1c4'); if (q() < 0.5) b.add(P.boxG(), X + Math.sin(i) * r * 0.86, c.h - 0.7, Z + Math.cos(i) * r * 0.86, { ry: i, sx: 0.5, sy: 1.5 + q(), sz: 0.12, color: '#dcd8c8' }); if (q() < 0.5) perchedBird(b, X, c.h + 0.1, Z, q() * 6, 1.1, q() < 0.5 ? '#2c3230' : '#8d9296'); }
-        else if (c.h > 3 && q() < 0.12) tuft(b, L.x + c.x - c.lx * (c.h + 4), c.h, L.z + c.z - c.lz * (c.h + 4), 1.3, q, '#8a9a58'); });
+        else if (c.h > 3 && q() < 0.12) tuft(b, L.x + c.x - c.lx * (c.h + 4), c.h, L.z + c.z - c.lz * (c.h + 4), 1.3, q, '#8a9a58'); }
       return far(b, 2600);
     };
     d.build = function* (ctx) {
@@ -261,9 +265,10 @@ export function seaPlaces(env, kit) {
     const MA = [{ z: 11, h: 31.5 }, { z: -1, h: 34 }, { z: -12.5, h: 28 }], DECK = 7.2, WAT = -KEEL - 1.5;   // heights above her keel; the sea is at about 20.6
     const YARD = [[0, 24.6, 5.2, 0.1], [0, 29.4, 3.8, -0.12], [1, 26, 5.6, 0.05], [1, 31.2, 4, 0.16], [2, 24.2, 4.4, -0.2]];
     const dressed = (k) => { const y = YARD[k], m = MA[y[0]], c = Math.cos(y[3]), s = Math.sin(y[3]); return [[-y[2] * c, y[1] - y[2] * s * 0.6, m.z + 0.3], [y[2] * c, y[1] + y[2] * s * 0.6, m.z + 0.3]]; };
-    d.far = () => {
+    d.far = function* (ctx) {
       const q = new P.Batch(), b = new P.Batch(), rng = mulberry(842);
-      for (const m of MA) { spar(q, [0, WAT, m.z], [0, m.h, m.z - 0.5], 0.3, 0.12, '#8d7a5e'); q.add(P.cylG(), 0, 22.6 + (m.z === -1 ? 0.8 : 0), m.z - 0.1, { sx: 2.2, sy: 0.2, sz: 2.2, color: '#6b5641' }); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; rod(q, Math.sin(a) * 1, 22.6, m.z + Math.cos(a), Math.sin(a) * 1.15, 23.7, m.z + Math.cos(a) * 1.15, 0.05, '#7d684c', P.boxG()); } b.x = 0; }
+      for (const m of MA) { spar(q, [0, WAT, m.z], [0, m.h, m.z - 0.5], 0.3, 0.12, '#8d7a5e'); q.add(P.cylG(), 0, 22.6 + (m.z === -1 ? 0.8 : 0), m.z - 0.1, { sx: 2.2, sy: 0.2, sz: 2.2, color: '#6b5641' }); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; rod(q, Math.sin(a) * 1, 22.6, m.z + Math.cos(a), Math.sin(a) * 1.15, 23.7, m.z + Math.cos(a) * 1.15, 0.05, '#7d684c', P.boxG()); } }
+      if (ctx.clock.over()) yield;
       YARD.forEach((y, k) => { const [a, c] = dressed(k); spar(q, a, c, 0.14, 0.09, k % 2 ? '#9a8566' : '#85704f'); });
       for (const m of MA) for (const s of [1, -1]) for (const e of [-0.9, 0, 0.9]) rod(q, s * 2.6, WAT - 1, m.z + e, s * 0.12, m.h - 5, m.z - 0.3, 0.035, '#3c362c', CONE3);   // shrouds, with rungs between them
       for (const m of MA) for (const s of [1, -1]) for (let y = WAT + 1; y < 25; y += 1.1) { const u = (y - WAT + 1) / (m.h - 4 - WAT), x = mix(2.6, 0.12, u); rod(q, s * x, y, m.z - 0.9 * (1 - u), s * x, y, m.z + 0.9 * (1 - u), 0.028, '#4a4236', CONE3); }
@@ -302,9 +307,9 @@ export function seaPlaces(env, kit) {
     const d = { L, R: 60, yMin: -70, yMax: 18, moving: true }, S = { x: L.x, z: L.z, yaw: 0.6, y: 0, pit: 0, rol: 0 };
     d.solid = (x, y, z) => { const c = Math.cos(S.yaw), s = Math.sin(S.yaw), dx = x - S.x, dz = z - S.z, u = dx * c - dz * s, v = dx * s + dz * c; return Math.min(sdBox(u, y, v, 0, S.y + 0.3, 0, 2.5, 1.5, 10.2), sdBox(u, y, v, 0, S.y + 2.6, -3.5, 1.7, 1.2, 2.6)); };
     const move = (t) => { const o = env.ocean, h = (x, z) => (o ? o.heightAt(x, z, t) : 0); S.yaw = 0.6 + 0.3 * Math.sin(t * 0.013) + 0.05 * Math.sin(t * 0.11); S.x = L.x + 5 * Math.sin(t * 0.017); S.z = L.z + 4 * Math.cos(t * 0.021); const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), a = h(S.x + fx * 7, S.z + fz * 7), b = h(S.x - fx * 7, S.z - fz * 7), p = h(S.x + fz * 2.4, S.z - fx * 2.4), q = h(S.x - fz * 2.4, S.z + fx * 2.4); S.y = (a + b + p + q) / 4 * 0.85; S.pit = -Math.atan((a - b) / 14) * 0.8; S.rol = Math.atan((p - q) / 4.8) * 0.8 + 0.03 * Math.sin(t * 0.8); };
-    d.far = () => {
+    d.far = function* (ctx) {
       const q = new P.Batch(), rng = mulberry(851), RED = ['#a8392c', '#9c3327', '#b0483a', '#8f3a2c'];
-      const H = shipHull(q, { len: 21, beam: 2.7, deep: 4.2, n: 20, k: 9, stem: 0.15, stemCol: '#7a2f25', cols: (t, g) => (g < 0.36 ? '#3f4636' : g < 0.44 ? '#5a5040' : g > 0.93 ? '#e6dcc4' : g > 0.62 && g < 0.8 && ((t > 0.3 && t < 0.66)) ? '#e6dcc4' : RED[(Math.floor(t * 5 + g * 23) + Math.floor(g * 9) * 2) % 4]) }, rng), D = 3.35;   // keel at 0; she floats at 1.7
+      const H = shipHull(q, { len: 21, beam: 2.7, deep: 4.2, n: 20, k: 9, stem: 0.15, stemCol: '#7a2f25', cols: (t, g) => (g < 0.36 ? '#3f4636' : g < 0.44 ? '#5a5040' : g > 0.93 ? '#e6dcc4' : g > 0.62 && g < 0.8 && ((t > 0.3 && t < 0.66)) ? '#e6dcc4' : RED[(Math.floor(t * 5 + g * 23) + Math.floor(g * 9) * 2) % 4]) }, rng), D = 3.35; if (ctx.clock.over()) yield;   // keel at 0; she floats at 1.7
       for (let z = -9.6; z < 9.8; z += 0.9) { const t = z / 21 + 0.5; q.add(P.boxG(), 0, D, z, { sx: Math.max(0.3, H.w(t) * 2 - 0.25), sy: 0.1, sz: 0.88, color: rng() < 0.5 ? '#94805c' : '#83714f', jitter: 0.1 }); }
       for (let k = 0; k < 40; k++) { const s = rng() < 0.5 ? 1 : -1, p = H.pt(rng() * 0.96, 0.45 + rng() * 0.4, s), h = 0.3 + rng() * 0.9; q.add(P.boxG(), p.x + s * 0.02, p.y - h / 2, p.z, { sx: 0.06, sy: h, sz: 0.1 + rng() * 0.2, color: '#8a5030', jitter: 0.15 }); }   // rust weeping down her sides
       // the deckhouse, its galley pipe, skylight, the windlass, rails with a lifebuoy
@@ -312,6 +317,7 @@ export function seaPlaces(env, kit) {
       rod(q, -1, D + 2.1, -5.4, -1, D + 3.5, -5.4, 0.12, '#3a3f42'); q.add(P.coneG(), -1, D + 3.6, -5.4, { sx: 0.5, sy: 0.3, sz: 0.5, color: '#3a3f42' }); q.add(P.boxG(), 0, D + 0.35, 5, { sx: 1.4, sy: 0.7, sz: 1.6, color: '#7a5a3c' }); q.add(P.cylG(), 0, D + 0.55, 7.6, { rz: Math.PI / 2, sx: 0.7, sy: 1.8, sz: 0.7, color: '#4d3a32' });
       for (const s of [1, -1]) { let a = null; for (let i = 0; i <= 13; i++) { const t = 0.06 + i / 13 * 0.9, p = H.pt(t, 1, s), e = [p.x, H.top(t) + 0.75, p.z]; rod(q, p.x, H.top(t) - 0.05, p.z, ...e, 0.035, '#d8ceb4', P.boxG()); if (a) { rod(q, ...a, ...e, 0.035, '#e6dcc4', P.boxG()); } a = e; } }
       for (let k = 0; k < 10; k++) { const a = k / 10 * TAU, e = (k + 1) / 10 * TAU; rod(q, 1.72, D + 1.1 + Math.sin(a) * 0.38, -3.3 + Math.cos(a) * 0.38, 1.72, D + 1.1 + Math.sin(e) * 0.38, -3.3 + Math.cos(e) * 0.38, 0.09, k % 5 < 2 ? '#a8392c' : '#efe8d6'); }
+      if (ctx.clock.over()) yield;
       // the light tower amidships: a lattice of iron with a gallery and the lamp room on it
       { const TH = 8.8, leg = (k, u) => { const a = k * TAU / 4 + 0.785, r = mix(1.7, 0.72, u); return [Math.sin(a) * r, D + u * TH, 1.6 + Math.cos(a) * r]; };
         for (let k = 0; k < 4; k++) { rod(q, ...leg(k, 0), ...leg(k, 1), 0.09, '#8f3a2c'); for (let j = 0; j < 4; j++) { const u = j / 4, e = (j + 1) / 4; rod(q, ...leg(k, u), ...leg(k + 1, e), 0.045, '#7a3327', P.boxG()); rod(q, ...leg(k + 1, u), ...leg(k, e), 0.045, '#7a3327', P.boxG()); rod(q, ...leg(k, e), ...leg(k + 1, e), 0.055, '#8f3a2c', P.boxG()); } }
@@ -347,8 +353,8 @@ export function seaPlaces(env, kit) {
     const COLS = []; { const rng = mulberry(861); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { if (i > 0 && i < 5 && j > 0 && j < 3) continue; const u = -12.5 + i * 5, v = -8.5 + j * 5.67, whole = (j === 0 && i < 4) || (i === 0 && j < 3); COLS.push({ u, v, i, j, h: whole ? 7.2 : rng() < 0.3 ? 0.9 : 1.6 + rng() * 4, whole }); } }
     const shaft = (b, x, z, h, whole, rng) => { const r = 0.72, n = Math.max(1, Math.round(h / 1.45)); b.add(P.boxG(), x, FL + 0.25, z, { ry: yaw, sx: 2, sy: 0.5, sz: 2, color: PALE[1] }); for (let k = 0; k < n; k++) { const y = FL + 0.5 + (k + 0.5) * h / n, w = r * 2 * (1 - 0.035 * k), o = (rng() - 0.5) * 0.09; b.add(P.cylG(), x + o, y, z + o, { ry: rng() * 3, sx: w, sy: h / n - 0.035, sz: w, color: y < 0.7 ? WET[k % 3] : PALE[(rng() * 4) | 0], jitter: 0.09 }); }
       if (whole) { b.add(P.cylG(), x, FL + 0.7 + h, z, { sx: 1.9, sy: 0.4, sz: 1.9, color: PALE[0] }); b.add(P.boxG(), x, FL + 1.05 + h, z, { ry: yaw, sx: 2.1, sy: 0.34, sz: 2.1, color: PALE[3] }); } else b.add(BLOCKS[1], x, FL + 0.55 + h, z, { ry: rng() * 5, rx: 0.3, sx: 1.3, sy: 0.6, sz: 1.3, color: PALE[2] }); };
-    d.far = () => {
-      const b = new P.Batch(), rng = mulberry(862); for (const c of COLS) { const p = W(c.u, c.v); shaft(b, p.x, p.z, c.h, c.whole, rng); }
+    d.far = function* (ctx) {
+      const b = new P.Batch(), rng = mulberry(862); for (const c of COLS) { const p = W(c.u, c.v); shaft(b, p.x, p.z, c.h, c.whole, rng); if (ctx.clock.over()) yield; }
       const beam = (a, c, y, h = 0.95, w = 1.5, col = PALE[0]) => { const p = W(...a), q = W(...c), l = Math.hypot(q.x - p.x, q.z - p.z); b.add(P.boxG(), (p.x + q.x) / 2, y, (p.z + q.z) / 2, { ry: Math.atan2(q.x - p.x, q.z - p.z), sx: w, sy: h, sz: l - 0.06, color: col, jitter: 0.07 }); };
       const y = FL + 7.2 + 1.7; for (let i = 0; i < 3; i++) { const v = -8.5, u = -12.5 + i * 5; beam([u - (i ? 0 : 0.9), v], [u + 5, v], y); beam([u - (i ? 0 : 1.1), v], [u + 5, v], y + 0.68, 0.36, 1.9, PALE[3]); for (let k = 0; k < 3; k++) { const p = W(u + 0.9 + k * 1.6, v - 0.8); b.add(k % 2 ? P.cylG() : P.boxG(), p.x, y, p.z, k % 2 ? { ry: yaw, rx: Math.PI / 2, order: 'YXZ', sx: 0.7, sy: 0.16, sz: 0.7, color: '#b9ac8a' } : { ry: yaw, sx: 0.5, sy: 0.7, sz: 0.12, color: '#c2b594' }); } }   // the turning knot and the bar, carved along it
       beam([-12.5, -8.5], [-12.5, -2.8], y); beam([-12.5, -2.8], [-12.5, 2.9], y - 0.02); { const a = W(1.2, -8.5), g = W(3.4, -8.5); rod(b, a.x, y + 0.2, a.z, g.x, FL + 6.4, g.z, 0.5, PALE[2], P.boxG()); }
@@ -386,13 +392,14 @@ export function seaPlaces(env, kit) {
     const yaw = 0.85, M = pose(L.x, -4.1, L.z, yaw, -0.09, -0.42), at = via(M), d = { L, R: 85, yMin: -14, yMax: 26 }, LEN = 34;
     const gone = (t, g, s) => (s > 0 ? (t > 0.36 && t < 0.62 && g > 0.18 && g < 0.86) || (t > 0.3 && t < 0.36 && g > 0.5 && g < 0.8) || (t > 0.62 && t < 0.7 && g > 0.7) : (t > 0.5 && t < 0.64 && g > 0.66) || (t < 0.1 && g > 0.8));
     const D = 5.7;
-    d.far = () => {
+    d.far = function* (ctx) {
       const q = new P.Batch(), b = new P.Batch(), rng = mulberry(872), WD = ['#8a7354', '#7b664a', '#97805e', '#6f5c44'];
       const H = shipHull(q, { len: LEN, beam: 4.4, deep: 6.6, n: 22, k: 11, gone, rib: (t, s) => (s > 0 ? 0.8 + 0.2 * Math.sin(t * 40) : 1), ribCol: '#a08a68', cols: (t, g) => (g < 0.3 ? (g < 0.2 ? '#4a4a38' : '#5f5a43') : g > 0.92 ? '#5a4836' : g > 0.74 && g < 0.83 ? '#cfc3a0' : WD[(Math.floor(t * 4 + Math.floor(g * 11) * 0.37) + Math.floor(g * 11) * 3) % 4]) }, rng);
       for (let z = -15; z < 15.5; z += 0.7) { const t = z / LEN + 0.5; if ((z > -3 && z < 1.4) || rng() < 0.12) continue; q.add(P.boxG(), 0, D, z, { sx: H.w(t) * 2 - 0.3, sy: 0.12, sz: 0.62, color: rng() < 0.5 ? '#b0a07c' : '#9a8a68', jitter: 0.1 }); }
       for (let z = -3; z < 1.6; z += 1.1) q.add(P.boxG(), 0, D - 0.1, z, { sx: 8.2, sy: 0.24, sz: 0.24, color: '#6b5641' });
       q.add(P.boxG(), 0, D + 1.2, -12.6, { sx: 5.4, sy: 2.3, sz: 5, color: '#8d7a5a', jitter: 0.08 }); q.add(P.boxG(), 0, D + 2.42, -12.6, { sx: 5.9, sy: 0.16, sz: 5.4, color: '#b0a07c' }); for (const x of [-1.5, 1.5]) q.add(P.boxG(), x, D + 1.3, -10.06, { sx: 0.8, sy: 0.7, sz: 0.1, color: '#2a2622' }); q.add(P.boxG(), 0, D + 1, -10.06, { sx: 0.9, sy: 1.8, sz: 0.1, color: '#2a2622' });
       for (let k = 0; k < 4; k++) q.add(P.boxG(), -1.95 + k * 1.3, D + 0.9, -17.6, { sx: 0.8, sy: 0.8, sz: 0.3, color: '#38424a' });   // her stern windows
+      if (ctx.clock.over()) yield;
       // the mainmast leans but holds; the fore is broken off and hangs in its own rigging; the mizzen is a stump
       spar(q, [0, D - 1, 0], [0.4, 24, -2.6], 0.4, 0.16, '#a08a68'); q.add(P.cylG(), 0.2, 15.6, -1.6, { sx: 2.3, sy: 0.22, sz: 2.3, color: '#7d684c' });
       const Y1 = [[-6, 12.2, -0.9], [6, 14.4, -0.9]], Y2 = [[-4, 19.2, -2], [4.2, 18, -2]]; spar(q, ...Y1, 0.17, 0.1, '#8a7354'); spar(q, ...Y2, 0.13, 0.08, '#8a7354');
@@ -442,7 +449,8 @@ export function seaPlaces(env, kit) {
       h = ssub(h, sdEllipsoid(ax, Y, Z, 0.85, 3.85, 2.55, 0.58, 0.32, 0.45), 0.15); h = Math.min(h, sdEllipsoid(ax, Y, Z, 0.85, 3.82, 2.36, 0.42, 0.22, 0.3)); h = smin(h, sdEllipsoid(ax, Y, Z, 2.25, 3.6, 0.3, 0.32, 1.05, 0.55), 0.2);
       h = smin(h, sdEllipsoid(X, Y, Z, 0, 6.6, -0.2, 2.62, 1.1, 2.92), 0.5); h = Math.min(h, sdEllipsoid(X, Y, Z, 0, 6.05, -0.2, 2.8, 0.34, 3.1));
       return h * 1.6 * HS; };
-    const sdf = (x, y, z) => Math.min(arm(x, y, z), head(x, y, z)) + 0.05 * noise3(x * 0.8, y * 0.8, z * 0.8) + 0.025 * noise3(x * 2.9, y * 2.9, z * 2.9);
+    const R0 = (x, z, a, r) => Math.hypot(x - a.x, z - a.z) - r;   // (each is asked only near itself: the sums are long)
+    const sdf = (x, y, z) => { const a = R0(x, z, AXY(y), 3.9), h = R0(x, z, HD, 5.6); return Math.min(a > 1.2 ? a : arm(x, y, z), h > 1.2 ? h : y > 9.5 ? y - 8 : head(x, y, z)) + 0.05 * noise3(x * 0.8, y * 0.8, z * 0.8) + 0.025 * noise3(x * 2.9, y * 2.9, z * 2.9); };
     const color = (x, y, z, nx, ny, nz, light, out) => {
       const n = fbm3(x * 0.7, y * 0.35, z * 0.7), onArm = arm(x, y, z) < head(x, y, z), c = Math.floor((y + 20) / 1.9), a = AXY(y), sec = Math.floor((Math.atan2(x - a.x, z - a.z) + (c & 1) * 0.5) / 1.05), tone = onArm && y < 10.4 ? noise3(c * 3.7, sec * 5.1, 1.3) : 0, fy = ((y + 20) / 1.9) % 1;
       kit.setMix(out, '#b3a079', '#dccda6', 0.55 + n * 0.6 + tone * 0.7); let k = onArm && y < 10.4 && (fy < 0.1 || fy > 0.94) ? 0.72 : 1; if (noise3(x * 1.6, y * 0.18, z * 1.6) > 0.25 && y > 1) k *= 0.86;   // built of great blocks, course on course, and stained by the rain
@@ -454,9 +462,9 @@ export function seaPlaces(env, kit) {
       for (let i = 0; i < 3; i++) out[i] *= k;
     };
     const B0 = AXY(BOWL), lamp = { x: B0.x + 0.35 * sa, y: BOWL + 0.9, z: B0.z + 0.35 * ca }, RES = { near: null }, BOX = { x0: L.x - 10.5, x1: L.x + 11.5, z0: L.z - 9, z1: L.z + 11 };
-    d.far = () => {
-      const it = meshSDF({ sdf, ...BOX, y0: -2, y1: 18.5, h: 0.75, color, clock: { over: () => false } }); let s; do { s = it.next(); } while (!s.done);
-      const m = new THREE.Mesh(s.value.geometry, rockMaterial()); m.matrixAutoUpdate = false; m.updateMatrix();
+    d.far = function* (ctx) {
+      const far = yield* meshSDF({ sdf, ...BOX, y0: -2, y1: 18.5, h: 0.75, color, clock: ctx.clock });
+      const m = new THREE.Mesh(far.geometry, rockMaterial()); m.matrixAutoUpdate = false; m.updateMatrix();
       const g = group(m), lp = lampPoints([{ x: lamp.x, y: lamp.y, z: lamp.z, size: 6.5, color: '#ffa040' }]); g.add(lp); g.userData.farR = 2800; g.userData.always = true; g.userData.tick = (t) => { lp.userData.tick(t); m.visible = !(RES.near && RES.near.parent && RES.near.parent.parent); }; return g;
     };
     d.build = function* (ctx) {
@@ -474,5 +482,6 @@ export function seaPlaces(env, kit) {
   }
 
   const MAKE = { steeple, steamer, organ, masts, lightship, temple, wreck, watchman };
-  return PLACES.map((p) => ({ L: { id: p.id, name: p.id, kind: p.kind, note: '', surface: true, quiet: true, x: p.x, z: p.z, findR: p.findR, life: p.life }, d: MAKE[p.kind]({ id: p.id, x: p.x, z: p.z }) }));
+  const run = (g) => { let s; do { s = g.next(); } while (!s.done); return s.value; };
+  return PLACES.map((p) => ({ p, d: MAKE[p.kind]({ id: p.id, x: p.x, z: p.z }) })).map(({ p, d }) => ({ d: { ...d, farGen: d.far, far: (ctx) => run(d.far(ctx || { clock: { over: () => false } })) }, L: { id: p.id, name: p.id, kind: p.kind, note: '', surface: true, quiet: true, x: p.x, z: p.z, findR: p.findR, life: p.life } }));
 }
