@@ -11,7 +11,7 @@
 //    the view within its share of the coral budget (1.2 M triangles and 300 calls a view), few build steps over 4 ms, nothing
 //    out of the water. The wall dive: outcrops, overhangs and giant fans on the face, and the face reads from 30 m out (rock,
 //    coral colour and coral drawn down the face in view). A diver is pushed out of an outcrop.
-// 5. Reef life: the plan's own dive sites stay off (REEF_LIFE; with it on a site loads with anchors once its coral is built), and
+// 5. Reef life: the plan's own dive sites carry the chain's own fish only (a site loads with anchors once its coral is built), and
 //    task 2.2's region life sites (Manta Rock's cleaning station) build through the same zone handle as the coral.
 // 6. A cell builds the same on every visit (hash of two builds); dispose frees everything.
 import { register } from 'node:module';
@@ -60,8 +60,8 @@ if (!QUICK) {   // the home coral reefs as on main: every spot built and the hom
   const mixF = (a) => { for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (Math.round(a[i] * 1000) | 0), 16777619) >>> 0; };
   for (const [, p] of [...corals.pools.pools.entries()].sort()) for (const c of p.chunks) { mixF(c.M); mixF(c.Cc); }
   const hex = h.toString(16), items = corals.pools.count();
-  // (18d96ba0 until the home islands' land work: the lagoon floor by Palm Ring's ragged lee motus moved 298 of the colonies up or down by 6 cm at most, none sideways)
-  ok(`the home coral reefs are as on main (hash ${hex}, ${items} colonies; main 6bb9be86, 13787)`, hex === '6bb9be86' && items === 13787);
+  // (18d96ba0 at first; 6bb9be86 after the home islands' land work moved 298 colonies by 6 cm at most; 1fc59662 with the ridges of the home reef rounded alone; both together:)
+  ok(`the home coral reefs are as they were pinned (hash ${hex}, ${items} colonies; de00dd58, 13787)`, hex === 'de00dd58' && items === 13787);
   corals.dispose();
 }
 
@@ -180,10 +180,19 @@ if (wallKeep) {
 }
 
 // ---- 5. reef life ----------------------------------------------------------------------------------------------------------------
-// The plan's own dive sites are off (reefs.js REEF_LIFE: reef-life.js's site profiles are the home sea's Caribbean fish). With them
-// on, a site loads with anchors from its built coral. Either way task 2.2's own life sites (life.js stations and lagoons) come
+// The plan's own dive sites are on, with reef-life.js's Indo-Pacific profiles. A site loads with anchors from its built coral. Either way task 2.2's own life sites (life.js stations and lagoons) come
 // through the same zone handle as the coral: at Manta Rock both the dressing and the cleaning station build.
-ok('the plan hands no dive site to reef-life.js (REEF_LIFE off: no Caribbean reef fish in the chain)', PLAN.REEF_LIFE === false);
+{
+  // (Changed when the Indo-Pacific profiles came: the sites are on, and what is checked is what the switch was off for.)
+  const themes = new Set(Object.values(PLAN.ZONES).flatMap((Z) => Z.sites().map((x) => x.theme)));
+  ok('the plan hands its dive sites to reef-life.js with the Indo-Pacific profiles alone', PLAN.REEF_LIFE === true && [...themes].every((t) => t.startsWith('indo-')), [...themes].join(', '));
+  const { createReefLife } = await import('../../reef-life.js'), { livesHere } = await import('../../sealife.js');
+  const site = PLAN.ZONES['coral-longreef'].sites()[0], y = groundAt(site.x, site.z), g = new THREE.Group();
+  const L = createReefLife({ scene: g, world, ocean: null, camera, anchors: { heads: [0, 1, 2, 3].map((i) => ({ x: site.x + i * 9, y: y + 1, z: site.z, r: 2.5 })), sand: [{ x: site.x, z: site.z + 12, r: 4 }] }, profile: site.theme, centre: site });
+  const t = L.systems.swarms.tally(), bad = Object.keys(t).filter((id) => !livesHere(id));
+  ok('every shoal at such a site is a species of the chain (no Caribbean reef fish)', Object.keys(t).length === 7 && !bad.length, JSON.stringify(t) + ' ' + bad.join());
+  L.dispose();
+}
 {
   const site = PLAN.ZONES['coral-wall'].sites().find((s) => Math.abs(s.z - 800) < 500) ?? PLAN.ZONES['coral-wall'].sites()[0];
   const Z = reefZones.find((q) => q.id === 'coral-wall'), root = new THREE.Group(), loaded = [];

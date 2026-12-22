@@ -43,21 +43,40 @@ export const TUNE = {
   turnT: 0.66, turnHold: [0.5, 0.9],   // hold this tension for [0] + [1] * k seconds to turn a fish from cover
   frayRate: 0.09, frayTwist: 1.6, frayIdle: 0.1,   // line wear per second in cover under tension; twisting fish; slack line
   fraySnap: 0.35,           // a fully frayed line parts at this much less tension
-  pryChance: [0.05, 0.22],  // chance per second that steady pressure drags it out of cover: [0] + [1] * (1 - k)
+  pryChance: [0.07, 0.25],  // share of the way out of cover steady pressure wins per second: [0] + [1] * (1 - k)
   slackOut: [3.5, 5.5],     // seconds of slack line before it swims out of cover by itself
   coverStay: [6, 14],       // it leaves cover by itself after this long whatever the angler does
   coverAgain: 0.6,          // each time it is got out of cover it is this much less keen to go back
   // line, drag, rod, hook
   dragDefault: 0.8, dragMin: 0.45, dragMax: 1.1, dragStep: 0.05,
-  dragSlip: 0.5,            // share of the pull above the drag setting that still reaches the line while the drag slips
+  dragSlip: 0.35,           // share of the pull above the drag setting that still reaches the line while the drag slips
   dragGive: [1.25, 0.875, 0.3, 0.9],   // share of a run's speed the fish keeps against a held reel: clamp([0] - drag * [1], [2], [3])
   surge: [0.1, 0.22],       // tension spike at the start of a run, as a share of the pull: later runs, first run
   rodCushion: 0.7,          // share of a spike an unloaded rod soaks up
   hookSlackShake: 0.06, hookTightShake: 0.05, hookShake: 0.004,   // hook hold lost per head shake: slack, over-tight, fair
-  hookLoose: [0.5, 0.2],    // below a hold of [0] each head shake can throw the hook: chance (that - hold) * [1], doubled on a slack line
+  hookLoose: [0.5, 0.1],    // below a hold of [0] each head shake works it looser still: (that - hold) * [1], doubled on a slack line; at 0 it is out
   hookSoft: 1.8,            // soft mouths lose it this much faster
   hookTear: [0.02, 0.12],   // hold lost per second above 0.8 tension: firm mouth, soft mouth
-  hookJump: 0.45,           // chance to throw the hook on landing from a leap that was held hard, at a fair hook (worse on a poor one)
+  // the rod's angle (env.side -1..1 across the line, env.lift -1..1 down or up; both 0 when the angler leaves the rod alone, and
+  // then nothing below changes the fight). side works against the way the fish is heading, or with it if the rod is on the wrong side.
+  rod: {
+    work: [1.1, 0.35],      // side pressure tires the fish this much faster (against it), slower (with it)
+    breath: 0.25,           // a big fish left to swim as it likes gets its breath back: this share off what tires it (none under 8 kg, all of it at 100 kg)
+    hold: 0.35,             // and takes this share off a run against a held reel
+    turn: 0.6,              // radians a second it swings a running fish's head round (a small fish; half that for the biggest)
+    load: 0.1,              // tension it adds in a run
+    cover: [1.6, 0.12],     // a fish bolting for its hole turns this much sooner, and at this much less tension
+    pry: 2.2,               // working the rod from side to side frees a holed fish this much faster
+    lift: 0.35,             // a high rod stops a sounding fish by this share; a low one lets it go
+    pump: 1.3,              // metres of line a full lift of the rod (low to high) wins from a big fish that is not running (then reel as it comes down)
+    keepDown: 0.6,          // a low rod keeps a jumper in the water: share off (or, held high, on) its leaps
+    bow: [0.3, 1.4],        // what a held leap costs the hook with the rod bowed to the fish, and with it held high (1 = left level)
+    cushion: 0.35,          // a high rod soaks up more of a surge, one pointed at the fish less
+  },
+  airGrace: 0.34,           // seconds of a leap before a held rod counts: nobody lets go before they have seen it
+  jumpCost: 0.42,            // hook hold a leap costs when it is held hard all the way (more on a poor hook), rod level
+  leapLoose: 0.15,          // a hook with no more hold than this left comes out in the next leap it is held through
+  chafe: 0.06,              // line wear per second when it drags under the boat (env.chafe 0..1)
   // landing (fishing.js)
   bigKg: 12,                // fish this heavy are brought alongside a boat and gaffed (keep) or released on the leader
   netKg: [4, 15], netLen: [0.6, 1.3],   // what the hand net and the boat net hold: kilograms and metres
@@ -67,6 +86,7 @@ export const TUNE = {
   // cast (castSolve)
   castSweet: [0.72, 1.0],   // power band of a clean cast
   castOver: 0.9,            // seconds at full power before the wind-up starts to wobble
+  castShort: 0.55, castSway: 0.13,   // castTiming: share of the distance lost by letting go at once; swing to the side of a cast held far too long
   scatter: [0.012, 0.06],   // landing scatter as a share of the distance: clean cast, worst cast
   floatDrift: 0.02,         // m/s a float drifts downwind per m/s of wind
   windDrift: 0.3,           // metres of drift per m/s of cross wind per second of flight, for a light lure
@@ -427,6 +447,15 @@ export function castSolve(power, over, d, yaw, wind, light, rnd, out = {}) {
   out.clean = clean; out.dur = dur; out.apex = apex; out.drift = Math.hypot(wx, wz); out.scatter = sc;
   return out;
 }
+/** Where the moment of letting go sends a cast that is aimed at a point d metres off (maxD: as far as this rod casts). A short lob needs
+ *  less of a wind-up than a long throw. Let go too soon and it drops short; hold the loaded rod too long and it starts to sway, so the
+ *  lure goes off to whichever side it was on. In between it lands on the mark, every time. Returns { along, side (m), need, power (as castSolve wants it) }. */
+export function castTiming(power, over, d, maxD, out = {}) {
+  const need = 0.3 + (TUNE.castSweet[0] - 0.3) * Math.min(1, Math.max(0, d / Math.max(1, maxD))), rel = Math.min(1, power / need), late = Math.max(0, over - TUNE.castOver);
+  out.need = need; out.along = -d * TUNE.castShort * (1 - rel); out.side = d * TUNE.castSway * Math.min(1, late / 1.6) * Math.sin(late * 3.4);
+  out.power = rel < 1 ? rel * TUNE.castSweet[0] : Math.max(power, TUNE.castSweet[0]);
+  return out;
+}
 /** How light an item is in the air, 0 (a heavy jig) .. 1 (a fly), from its tackle.js entry. */
 export function lureLight(it) {
   if (!it) return 0.5;
@@ -438,12 +467,20 @@ export function lureLight(it) {
 }
 
 // ------------------------------------------------------------------ the fight model
-const NEUTRAL = { stam: 1, run: 1, jump: null, shake: 0.5, sound: 0, cover: 0, circle: false, boat: false, weight: false, jet: false, twist: false, surface: false, soft: false };
+const NEUTRAL = { stam: 1, run: 1, jump: null, shake: 0.5, sound: 0, cover: 0, circle: false, boat: false, weight: false, jet: false, twist: false, surface: false, soft: false, way: { kind: 'plain', turn: 2.8, across: 0.6, knock: 0.5, beat: 3.6, jink: 0 } };
 /** The fight numbers of a species (cached on its behaviour row). */
 export function profileOf(sp) {
   const b = behaviourOf(sp);
   return b._p ?? (b._p = { stam: b.dur, run: b.run, jump: b.jump, shake: b.shake, sound: b.sound, cover: b.cover, circle: b.flags.includes('c'), boat: b.flags.includes('b'),
-    weight: b.flags.includes('w'), jet: b.flags.includes('j'), twist: b.flags.includes('t'), surface: b.flags.includes('s'), soft: b.mouth === 'soft' });
+    weight: b.flags.includes('w'), jet: b.flags.includes('j'), twist: b.flags.includes('t'), surface: b.flags.includes('s'), soft: b.mouth === 'soft', way: wayOf(b) });
+}
+// How a fish swims between its runs, so that each kind is known by the line and the rod tip: [seconds between turns, m/s across, knock of
+// the tip, knocks a second, jinks inside a run]. A mackerel darts from side to side, a jack leans one way in long sweeps, a ray hardly
+// moves and never knocks, an eel winds, a squid pulses.
+const WAY = { jet: [2.2, 0.35, 0.5, 1.1, 0], wind: [2.6, 0.3, 0.55, 2.2, 0], heavy: [6, 0.3, 0.12, 0.7, 0], sweep: [4.4, 1.15, 0.25, 1.6, 0], leap: [2.4, 0.9, 0.7, 4.2, 1], dart: [1.2, 0.85, 0.5, 6.5, 1], bore: [5.2, 0.55, 0.6, 2.8, 0], plain: [2.8, 0.6, 0.5, 3.6, 0] };
+function wayOf(b) {
+  const f = b.flags, w = f.includes('j') ? 'jet' : f.includes('t') ? 'wind' : f.includes('w') ? 'heavy' : b.jump >= 0.6 ? 'leap' : f.includes('c') ? 'sweep' : b.cover >= 0.7 ? 'bore' : b.run >= 1 || b.dur <= 0.5 ? 'dart' : 'plain';
+  return { kind: w, turn: WAY[w][0], across: WAY[w][1], knock: WAY[w][2] * (0.6 + 0.5 * b.shake), beat: WAY[w][3], jink: WAY[w][4] };
 }
 export function fightK(wt) { return Math.min(1, Math.max(0, Math.log10(1 + wt * 10) / Math.log10(1201))); }
 /** Start a fight. profile: profileOf(sp) (without it the fish is a plain one, as in Phase 3). opts: { hook 0..1 (how well it was struck), dep (m) }. */
@@ -456,6 +493,7 @@ export function newFight(f, wt, x, z, ox, oz, rnd, profile = null, opts = null) 
   f.jump = -1; f.jumpDur = 0; f.jumpH = 0; f.jumpHeld = false; f.jumps = 0; f.shake = 1 + rnd(); f.slip = 0;
   f.acc = 0; f.t = 0; f.first = true; f.dep = opts?.dep ?? 0.6; f.cov = 0; f.inCover = false; f.covT = 0; f.covOut = 0; f.covWait = 0; f.fray = 0; f.turn = 0;
   f.urge = 1; f.hook = opts?.hook ?? 0.8; f.rod = 0.3; f.surge = 0; f.circ = 0; f.circling = false; f.surged = false; f.rejump = 0; f.L = f.d; f.towT = 0;
+  f.face = rnd() < 0.5 ? -1 : 1; f.faceT = P.way.turn * (0.6 + 0.6 * rnd()); f.opp = 0; f.pry = 0; f.pryRef = 0; f.side = 0; f.lift = 0; f.airHeld = 0; f.jinkT = 1;
   return f;
 }
 function runDir(f, ux, uz, env, outward) {
@@ -480,7 +518,7 @@ export function startJump(f, rnd) {
 }
 const TERMINAL = { snap: 1, thrown: 1, pulled: 1, cut: 1, land: 1 };
 /** One frame. env: { ox, oz, rnd, lineStrength, reelSpeed, depthAt(x,z), landR, drag?, jumper?, awayV?, maxLine?, cover? ('reef' | 'wreck' | 'kelp' | ''),
- *  coverDist? (m), landStam? }. Returns '' or an event: tell, run, sound, cover, incover, turned, free, jump, splash, shake, circle, surge, rest,
+ *  coverDist? (m), landStam?, side? and lift? (the rod's angle, TUNE.rod; side is positive to the right seen from the angler), chafe? }. Returns '' or an event: tell, run, sound, cover, incover, turned, free, jump, splash, shake, circle, surge, rest,
  *  tired, notyet, and the endings land, snap (line parted), cut (frayed through in cover), thrown (slack line or a leap), pulled (the hook tore out). */
 export function stepFight(f, held, dt, env) {
   const h = TUNE.step;
@@ -501,15 +539,24 @@ function tick(f, held, dt, env) {
   const ux = d > 1e-4 ? dx / d : 0, uz = d > 1e-4 ? dz / d : 1;
   const water = env.depthAt(f.x, f.z), hasCover = !!env.cover && P.cover > 0 && water > 1.5;
   f.pt -= dt; f.notYet -= dt; f.t += dt;
+  // the rod: how far it is laid over against the fish's own heading (f.opp, -1 with it .. 1 against it), and how high it is held
+  const RD = TUNE.rod, W = P.way;
+  const lv = Math.max(-3.5, Math.min(3.5, ((env.lift || 0) - f.lift) * 9)); f.lift += lv * dt; f.side += Math.max(-4, Math.min(4, ((env.side || 0) - f.side) * 9)) * dt;   // a rod takes a moment to swing
+  const side = f.side, lift = f.lift;
+  const px = -uz, pz = ux;                                            // to the right, seen from the angler (forward is sin yaw, cos yaw with y up, so right of +z is -x)
+  const across = f.phase === 'run' ? f.rdx * px + f.rdz * pz : f.face * 0.8;
+  const opp = f.opp = f.inCover || f.jump >= 0 ? 0 : Math.max(-1, Math.min(1, -side * across * 1.25)), on = Math.max(0, opp);
   if (f.inCover) {
     // holed up: steady pressure may drag it out, slack lets it swim out, a tight line saws on the rock
     f.covT += dt;
     if (held) { f.covWait = 0; f.fray += dt * TUNE.frayRate * (P.twist ? TUNE.frayTwist : 1) / LS; }
     else { f.covWait += dt; f.fray += dt * TUNE.frayRate * TUNE.frayIdle / LS; }
     if (f.fray >= 1) return 'cut';
-    const pry = held && rnd() < (TUNE.pryChance[0] + TUNE.pryChance[1] * (1 - k)) * dt;
+    f.pryRef += (side - f.pryRef) * Math.min(1, dt / 0.9);
+    if (held) f.pry += (TUNE.pryChance[0] + TUNE.pryChance[1] * (1 - k)) * (1 + RD.pry * Math.min(1, Math.abs(side - f.pryRef))) * dt;
+    const pry = f.pry >= 1;
     if (pry || f.covWait > f.covOut || f.covT > f.covStay) {
-      f.inCover = false; f.cov = pry ? 0 : 0.15; f.urge *= TUNE.coverAgain; f.phase = 'rest'; f.act = ''; f.pt = 1.2 + rnd(); f.stam = Math.max(0, f.stam - (pry ? 0.08 : 0.03));
+      f.inCover = false; f.pry = 0; f.cov = pry ? 0 : 0.15; f.urge *= TUNE.coverAgain; f.phase = 'rest'; f.act = ''; f.pt = 1.2 + rnd(); f.stam = Math.max(0, f.stam - (pry ? 0.08 : 0.03));
       ev = 'free';
     }
   } else if (f.pt <= 0) {
@@ -531,7 +578,9 @@ function tick(f, held, dt, env) {
       f.surge = TUNE.surge[f.first ? 1 : 0] * (0.35 + 0.65 * k) * f.runPow * P.run / LS;
       ev = f.act === 'run' || !f.act ? 'run' : f.act; f.rejump = TUNE.rejump;
       const pj = P.jump ?? (env.jumper ? 0.6 : 0);
-      if (pj > 0 && f.act !== 'sound' && f.act !== 'cover' && f.stam > 0.2 && rnd() < pj * (TUNE.jumpChance[0] + TUNE.jumpChance[1] * f.stam)) { startJump(f, rnd); ev = 'jump'; }
+      const across0 = f.rdx * px + f.rdz * pz; if (Math.abs(across0) > 0.15) f.face = Math.sign(across0);   // it goes on the way it was heading
+      f.faceT = W.turn * (0.7 + 0.6 * rnd()); f.jinkT = 0.55 + 0.5 * rnd();
+      if (pj > 0 && f.act !== 'sound' && f.act !== 'cover' && f.stam > 0.2 && rnd() < pj * (1 + RD.keepDown * lift) * (TUNE.jumpChance[0] + TUNE.jumpChance[1] * f.stam)) { startJump(f, rnd); ev = 'jump'; }
       f.first = false;
     } else {
       f.phase = 'rest'; f.act = ''; f.pt = (1.6 + 1.6 * rnd()) * (1.3 - 0.5 * k) * (1 + 0.8 * (1 - f.stam));
@@ -541,15 +590,16 @@ function tick(f, held, dt, env) {
   // the repeat jumpers leave the water again and again inside one run
   if (f.phase === 'run' && f.jump < 0 && f.act === 'run' && (P.jump ?? 0) >= 0.7 && f.stam > 0.25) {
     f.rejump -= dt;
-    if (f.rejump <= 0) { f.rejump = TUNE.rejump * (0.8 + 0.6 * rnd()); if (rnd() < 0.55 * f.stam + 0.1) { startJump(f, rnd); ev = 'jump'; } }
+    if (f.rejump <= 0) { f.rejump = TUNE.rejump * (0.8 + 0.6 * rnd()); if (rnd() < (0.55 * f.stam + 0.1) * (1 + RD.keepDown * lift)) { startJump(f, rnd); ev = 'jump'; } }
   }
   // a leap: holding hard while it is in the air can pull the hook out when it lands
   if (f.jump >= 0) {
-    f.jump += dt; if (held && f.jump > 0.12) f.jumpHeld = true;
+    f.jump += dt; if (held && f.jump > TUNE.airGrace) { f.jumpHeld = true; f.airHeld += dt * (lift < 0 ? 1 + (1 - RD.bow[0]) * lift : 1 + (RD.bow[1] - 1) * lift); }
     if (f.jump >= f.jumpDur) {
       f.jump = -1;
-      if (f.jumpHeld && rnd() < Math.min(0.9, TUNE.hookJump * (1.8 - f.hook)) * HK) return 'thrown';
-      f.hook -= 0.02 * (P.soft ? TUNE.hookSoft : 1) * HK;
+      // every leap that is held hard costs the hook some of its hold; when that is gone, it is thrown
+      if (f.airHeld > 0) { f.hook -= TUNE.jumpCost * (1.9 - f.hook) * Math.min(1.2, f.airHeld / (f.jumpDur - TUNE.airGrace)) * HK; f.airHeld = 0; if (f.hook <= TUNE.leapLoose) return 'thrown'; }
+      f.hook -= 0.012 * (P.soft ? TUNE.hookSoft : 1) * HK;
       if (!ev) ev = 'splash';
     }
   }
@@ -559,7 +609,8 @@ function tick(f, held, dt, env) {
     if (f.shake <= 0) {
       f.shake = TUNE.shakeGap[0] + TUNE.shakeGap[1] * rnd(); f.T += held ? 0.05 + 0.05 * P.shake : 0.03;
       f.hook -= (f.T < 0.25 ? TUNE.hookSlackShake : f.T > 0.85 ? TUNE.hookTightShake : TUNE.hookShake) * (P.soft ? TUNE.hookSoft : 1) * (0.5 + P.shake) * HK;
-      if (f.hook < TUNE.hookLoose[0] && rnd() < (TUNE.hookLoose[0] - f.hook) * TUNE.hookLoose[1] * (f.T < 0.25 ? 2 : 1) * (0.5 + P.shake) * HK) return 'pulled';
+      if (f.hook < TUNE.hookLoose[0]) f.hook -= (TUNE.hookLoose[0] - f.hook) * TUNE.hookLoose[1] * (f.T < 0.25 ? 2 : 1) * (0.5 + P.shake) * HK;
+      if (f.hook <= 0) return 'pulled';
       if (!ev) ev = 'shake';
     }
   }
@@ -578,9 +629,14 @@ function tick(f, held, dt, env) {
     let rs = (TUNE.runSpeed[0] + TUNE.runSpeed[1] * k) * f.runPow * (0.7 + 0.3 * P.run) * (P.weight ? 0.78 : 1);
     if (P.jet) rs *= Math.sin(f.t * 7) > 0 ? 1.6 : 0.3;
     const give = env.drag != null ? Math.min(TUNE.dragGive[3], Math.max(TUNE.dragGive[2], TUNE.dragGive[0] - env.drag * TUNE.dragGive[1])) : 0.3;
-    outV = held ? rs * give : rs;
+    outV = held ? rs * give * (1 - RD.hold * on) : rs;
+    if (f.act === 'sound' && held) outV *= 1 - RD.lift * lift;
+    // held over against it, the rod swings its head round; the darting kinds turn by themselves in the middle of a run
+    if (held && on > 0) { const s = Math.sign(side) * RD.turn * (1 - 0.5 * k) * on * dt, x = f.rdx + px * s, z = f.rdz + pz * s, l = Math.hypot(x, z) || 1; f.rdx = x / l; f.rdz = z / l; }
+    if (W.jink && f.act === 'run' && f.jump < 0) { f.jinkT -= dt; if (f.jinkT <= 0) { f.jinkT = 0.7 + 0.6 * rnd(); const a = f.rdx * ux + f.rdz * uz, b = f.rdx * px + f.rdz * pz; const nx = a * ux - b * px, nz = a * uz - b * pz; if (env.depthAt(f.x + nx * 3, f.z + nz * 3) > 0.6) { f.rdx = nx; f.rdz = nz; f.face = -f.face; } } }
   } else if (held) inV = reelV * (f.phase === 'tell' ? 0.5 : 1);
   else outV = 0.25 * f.stam;
+  if (lv > 0.05 && held && !f.inCover && f.phase !== 'run' && f.jump < 0 && f.T > FIGHT.slackT) inV += lv * RD.pump * 0.5 * (0.35 + 0.65 * k);   // the pump: the lift itself brings the fish, reel or no reel
   f.outV = outV; f.inV = inV;
   if (outV > 0) {
     if (f.phase === 'run' && f.act === 'sound') {
@@ -602,6 +658,13 @@ function tick(f, held, dt, env) {
         }
       }
     }
+  }
+  // between runs it swims across, first one way and then the other; side pressure holds it back and brings the turn sooner
+  if (f.phase !== 'run' && !f.inCover && f.jump < 0 && !f.circling) {
+    f.faceT -= dt * (1 + 0.8 * on * (held ? 1 : 0.3));
+    if (f.faceT <= 0) { f.faceT = W.turn * (0.7 + 0.6 * rnd()); f.face = -f.face; }
+    const s = f.face * W.across * (0.25 + 0.75 * f.stam) * Math.min(1, d / 6) * (1 - 0.5 * on) * dt, nx = f.x + px * s, nz = f.z + pz * s;
+    if (env.depthAt(nx, nz) > 0.4) { f.x = nx; f.z = nz; } else f.face = -f.face;
   }
   if (f.circling) { const s = 1.4 * (0.4 + f.stam) * dt; const nx = f.x - uz * s, nz = f.z + ux * s; if (env.depthAt(nx, nz) > 0.6) { f.x = nx; f.z = nz; } }
   if (inV > 0) {
@@ -627,7 +690,9 @@ function tick(f, held, dt, env) {
   else tgt = held ? 0.4 + 0.18 * k * f.stam + 0.12 * steep * (0.5 + k) : 0.08 + 0.06 * f.stam;
   if (f.circling) tgt += 0.14 * Math.max(0, -circ) * (held ? 1 : 0.3);
   f.surge *= Math.exp(-5 * dt);
-  if (held && f.phase === 'run' && f.jump < 0) tgt += f.surge * (1 - TUNE.rodCushion * (1 - f.rod));
+  if (held && f.phase === 'run' && f.jump < 0) tgt += f.surge * (1 - TUNE.rodCushion * (1 + RD.cushion * lift) * (1 - f.rod));
+  if (held && on > 0 && f.phase === 'run' && f.jump < 0) tgt += RD.load * on;
+  if (lv > 0.05 && held && !f.inCover && f.jump < 0) tgt += 0.06 * lv; else if (lv < -0.05 && !held && f.jump < 0) tgt = Math.max(0.05, tgt + 0.04 * lv);   // the lift loads the rod, dropping it lets the line fall slack
   f.towT = away > 2 ? (f.towT || 0) + dt : Math.max(0, (f.towT || 0) - 2 * dt);   // grace after a strike at speed, while the boat slows
   if (away > 1.5) tgt += 0.45 * Math.min(1.5, (away - 1.5) / 2) * (0.4 + 0.6 * k) * Math.min(1, Math.max(0.15, (f.towT - 6) / 8));
   if (f.spool) tgt += 0.45;
@@ -636,11 +701,12 @@ function tick(f, held, dt, env) {
   f.rod += (Math.min(1, f.T / FIGHT.snapT) - f.rod) * Math.min(1, dt * 6);
   // turning a fish from cover: enough pressure, held long enough, swings its head
   if (f.phase === 'run' && f.act === 'cover') {
-    if (held && f.T >= TUNE.turnT) { f.turn += dt; if (f.turn > TUNE.turnHold[0] + TUNE.turnHold[1] * k) { f.phase = 'rest'; f.act = ''; f.pt = 1 + rnd(); f.stam = Math.max(0, f.stam - 0.04); ev = 'turned'; } }
+    if (held && f.T >= TUNE.turnT - RD.cover[1] * on) { f.turn += dt * (1 + (opp > 0 ? RD.cover[0] : 0.5) * opp); if (f.turn > TUNE.turnHold[0] + TUNE.turnHold[1] * k) { f.phase = 'rest'; f.act = ''; f.pt = 1 + rnd(); f.stam = Math.max(0, f.stam - 0.04); ev = 'turned'; } }
     else f.turn = Math.max(0, f.turn - dt * 0.5);
   }
   // stamina: pressure tires it, runs tire it more, a tighter line tires it faster
-  const work = (f.phase === 'run' ? 1.6 : f.phase === 'tell' || held ? 1 : 0.2) * (0.6 + 0.6 * f.T);
+  const work = (f.phase === 'run' ? 1.6 : f.phase === 'tell' || held ? 1 : 0.2) * (0.6 + 0.6 * f.T) * (held ? 1 + (opp > 0 ? RD.work[0] : RD.work[1]) * opp : 1) * (1 - RD.breath * Math.min(1, Math.max(0, k - 0.62) * 2.6) * (1 - Math.min(1, on * 2.5)));
+  if (env.chafe > 0 && f.T > 0.3) f.fray = Math.min(0.99, f.fray + dt * TUNE.chafe * env.chafe / LS);   // dragged under the hull
   if (f.T >= FIGHT.slackT && !f.inCover) f.stam = Math.max(0, f.stam - work * dt / f.tire);
   // snap and slack (no slack count while it is in the air or in cover)
   if (f.T > FIGHT.snapT * (1 - TUNE.fraySnap * f.fray)) f.over += dt; else f.over = Math.max(0, f.over - dt * 2);

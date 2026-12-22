@@ -36,6 +36,7 @@ import { zoneAt, isHome, home as homeRegion, life as regionLife } from './region
 import { FAR_CORAL } from './species/index.js';   // Phase 12 (2.2): the far coral grey reef shark's model (until sealife resolves FAR_CORAL)
 import { resolveAll } from './fishrig.js';
 import * as SEALIFE from './sealife.js';
+import { addHunter } from './lifefloor.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
 import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
 import { sharedDay } from './net.js';   // Phase 12 (3.3): a co-op guest runs the patrols on the host's day
@@ -606,6 +607,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     s.speed += (sp * (shallow && Math.abs(dy) > 1 ? 0.5 : 1) - s.speed) * damp(sp > s.speed ? 2.6 : 1.4, dt);
     s.vx = Math.sin(s.yaw) * s.speed; s.vz = Math.cos(s.yaw) * s.speed;
     s.x += s.vx * dt; s.z += s.vz * dt;
+    addHunter(s.x, s.y, s.z, s.vx, s.vz, 2.6 + K.L * 2.0);   // small fish part round it (lifefloor.js)
     // highest it swims: back awash, so the dorsal fin cuts the surface
     const sea = ocean && s.y > -1.6 ? ocean.heightAt(s.x, s.z, G.t) : 0;
     const lo = Math.max(g, gA) + 0.45 + K.L * 0.12, hi = sea - 0.07 * K.L * K.shape.girth * s.scale;

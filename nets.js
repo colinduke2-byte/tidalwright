@@ -27,15 +27,20 @@ export const NET_TUNE = {
   minOpen: 0.4,             // share of the full radius a feeble throw opens to
   flight: [0.45, 0.8],      // seconds in the air: shortest throw, longest
   castDepth: 7,             // deepest water (m) a cast net reaches a school in
-  blind: { flats: 0.5, reef: 0.3, kelp: 0.25, open: 0.12, wreck: 0.15, deep: 0.05 },   // chance a clean throw with no school in sight still finds fish
-  blindMax: 4,              // most fish from such a throw
+  hold: 0.7, holdOut: 1.1, holdMin: 0.6,   // a net held wound up longer than hold seconds begins to tangle: down to holdMin of its width holdOut seconds later
+  // nervous water: a small school (or for the hand net one shy fish) that comes by while you stand still with a net in hand, seen as
+  // rings on the surface and a shape below. What a throw takes is what is under it when it lands: there is no luck in the throw.
+  come: { flats: 6, reef: 9, kelp: 10, open: 20, wreck: 16, deep: 40 },   // seconds between them, on average
+  schoolN: [2, 5], schoolR: 0.75, schoolV: 0.4, schoolStay: [12, 20],   // fish in it, how tight it swims (m), how fast (m/s), seconds before it moves off
+  shyStay: [9, 15], shyHoop: 0.6, shyDart: 1.0, shyWalk: 1.7,   // the shy fish: how near the hoop must pass (m), how fast it backs away from you once the net moves, the pace of yours that frightens it
+  dipHoop: 0.24,            // how near the hoop an animal in the lamplight must be when the net comes up (m)
   scare: 14,                // metres: fish this close to a thrown net stay wary (seconds below)
   lampR: 3.2,               // radius of the lamp's pool of light on the water (m)
   dipSwing: 0.35,           // seconds of the dip
   dipAgain: [3, 8],         // seconds before the next animal comes after one leaves or is taken
   dipScare: 5,              // seconds a clumsy dip adds
   sweep: 0.45,              // seconds of a hand-net sweep
-  handR: 1.3,               // metres round the sweep point a small fish is taken from
+  handR: 1.3, handRun: 0.75,   // metres round the sweep point a small fish is taken from, standing still and on the move
   handSpine: 0.35,          // chance a spiny or venomous fish gets you through the fine mesh
 };
 
@@ -45,6 +50,20 @@ const lampR = () => LAMP.r ?? NET_TUNE.lampR;
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rand = (a, b) => a + Math.random() * (b - a);
 const isNight = (h, [a, b]) => h == null ? false : a > b ? (h >= a || h < b) : (h >= a && h < b);
+
+/** Share of its full width a cast net opens to: a feeble wind-up throws it in a heap, one held too long begins to tangle. */
+export function netOpen(power, over = 0) {
+  const c = power >= NET_TUNE.sweet ? 1 : lerp(NET_TUNE.minOpen, 1, power / NET_TUNE.sweet);
+  return c * (1 - (1 - NET_TUNE.holdMin) * clamp((over - NET_TUNE.hold) / NET_TUNE.holdOut, 0, 1));
+}
+/** How fast (radians a second) an animal goes round in the lamplight at time t: a squid shoots off and then hangs still, a flying fish glides
+ *  and slows at the turn. The net is quick enough only while it is slow. */
+export function lampPace(kind, t) {
+  if (kind === 'squid') { const u = (t % 1.7) / 1.7; return u < 0.34 ? 3.4 * Math.sin(u / 0.34 * Math.PI) + 0.3 : 0.3; }
+  return 1.35 - 1.05 * Math.cos(t * 2.6);
+}
+/** How many of a school (offsets [x, z] from its middle at sx, sz) are under a net of radius R that comes down at x, z. */
+export function underNet(off, sx, sz, x, z, R) { let n = 0; for (const [a, b] of off) if (Math.hypot(sx + a - x, sz + b - z) <= R) n++; return n; }
 
 export function createNets({ scene, ocean, world, life, camera, host }) {
   // ---- meshes: the cast net is one set of line segments (rings and spokes on a unit disc), the hand and dip nets a hoop on a pole
@@ -82,8 +101,40 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   let state = 'idle', st = 0, power = 0, kind = '';
   const tgt = new THREE.Vector3(), from = new THREE.Vector3(), _v = new THREE.Vector3();
   const throwS = { R: 1, dur: 0.6, done: false };
-  const dip = { next: 0, sp: null, len: 0.2, t: 0, stay: 0, ang: 0, swing: -1, got: false, mesh: null };
+  const dip = { next: 0, sp: null, len: 0.2, t: 0, stay: 0, ang: 0, swing: -1, got: false, mesh: null, ph: 0, pace: 0, hx: 0, hz: 0, done: false };
   const sweep = { hit: null, sp: null, len: 0.1, got: false };
+  const V = { on: false, k: '', sp: null, len: 0.2, x: 0, z: 0, a: 0, t: 0, stay: 0, next: 3, off: [], mesh: null, flee: 0, ring: 0 };   // what has come by (NET_TUNE.come)
+  let over = 0, walk = 0, lastX = NaN, lastZ = NaN, mark = 0;
+  function sendOff() { if (V.mesh) V.mesh.mesh.visible = false; V.mesh = null; V.on = false; V.sp = null; }
+  /** The school or the shy fish near the angler: comes, mills about, goes; frightened by quick steps and by a net that missed it. */
+  function visit(dt, t, ctx, k, net) {
+    const o = ctx.origin;
+    if (V.on && V.k !== k) sendOff();
+    if (!V.on) {
+      if (state !== 'idle' || walk > NET_TUNE.shyWalk) return;
+      V.next -= dt; if (V.next > 0) return;
+      const far = k === 'c' ? net.range[1] : net.reach, a = (ctx.facing ?? 0) + rand(-0.7, 0.7), d = k === 'c' ? rand(net.range[0] + 0.6, far) : rand(1.1, far), x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d;
+      const dep = host.isWater(x, z) ? host.depthAt(x, z) : -1; V.next = 0.6;   // (no good place that way: look again shortly)
+      if (dep < 0.35 || dep > (k === 'c' ? NET_TUNE.castDepth : net.water)) return;
+      const zone = host.zoneAt(x, z), C = k === 'h' && !['reef', 'flats', 'kelp'].includes(zone) ? [] : candidates(k, zone);
+      V.next = (NET_TUNE.come[zone] ?? 20) * rand(0.6, 1.4) * (k === 'h' ? 0.8 : 1); if (!C.length) return;
+      V.on = true; V.k = k; V.sp = C[Math.floor(Math.random() * C.length)]; V.len = sizeOf(V.sp); V.x = x; V.z = z; V.a = Math.random() * 6.283; V.t = 0; V.flee = 0; V.ring = 0;
+      V.stay = k === 'c' ? rand(...NET_TUNE.schoolStay) : rand(...NET_TUNE.shyStay); V.mesh = host.meshFor(V.sp); V.off = [[0, 0]];
+      if (k === 'c') { const n = Math.round(rand(...NET_TUNE.schoolN)); while (V.off.length < n) { const r = NET_TUNE.schoolR * Math.sqrt(-2 * Math.log(Math.random() + 1e-6)) * 0.7, q = Math.random() * 6.283; V.off.push([Math.sin(q) * r, Math.cos(q) * r]); } }
+      host.note('sign:' + V.sp.id); return;
+    }
+    V.t += dt; if (walk > NET_TUNE.shyWalk && V.k === 'h' && Math.hypot(V.x - o.x, V.z - o.z) < 3) V.flee = Math.max(V.flee, 0.01);
+    let v = V.k === 'c' ? NET_TUNE.schoolV : 0.12;
+    if (V.t > V.stay && !V.flee) V.flee = 0.01;
+    if (V.flee) { V.flee += dt; V.a = Math.atan2(V.x - o.x, V.z - o.z); v = 3.2; if (V.flee > 1.1) { sendOff(); V.next = (NET_TUNE.come.reef) * rand(0.5, 1); return; } }
+    else if (state === 'flight' && V.k === 'h') { V.a = Math.atan2(V.x - o.x, V.z - o.z); v = NET_TUNE.shyDart; }   // it backs off from you as the net comes: sweep behind it
+    else V.a += Math.sin(V.t * 0.7 + V.stay) * 0.9 * dt;
+    const nx = V.x + Math.sin(V.a) * v * dt, nz = V.z + Math.cos(V.a) * v * dt;
+    if (host.isWater(nx, nz) && host.depthAt(nx, nz) > 0.3) { V.x = nx; V.z = nz; } else V.a += 2.2;
+    const sy = host.surfaceY(V.x, V.z, t), y = Math.max(sy - (V.k === 'c' ? 0.28 : 0.4), -host.depthAt(V.x, V.z) + 0.12);
+    if (V.mesh) host.placeFish(V.mesh, V.sp, V.len, V.x, y, V.z, V.a, 0, 0, 1, dt, V.flee ? 3 : 1.2);
+    V.ring -= dt; if (V.ring <= 0) { const m = V.off[Math.floor(Math.random() * V.off.length)]; V.ring = V.k === 'c' ? rand(0.1, 0.2) : rand(0.9, 1.8); host.ring(V.x + m[0], V.z + m[1], V.k === 'c' ? rand(0.45, 0.8) : 0.5, V.k === 'c' ? 1.1 : 0.9); if (V.k === 'c' && Math.random() < 0.3) host.splash(V.x + m[0], sy, V.z + m[1], 3, 1.3); }
+  }
   const lists = { n: -1, c: [], d: [], h: [] };
   const dbg = { force: null, events: [] };
   function candidates(k, zone) {
@@ -98,6 +149,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   const set = (s) => { state = s; st = 0; };
   function reset() {
     set('idle'); power = 0; castNet.visible = false; pole.visible = false; lamp.visible = false; pool.visible = false;
+    sendOff(); over = 0;
     if (dip.mesh) { dip.mesh.mesh.visible = false; dip.mesh = null; } dip.sp = null; dip.swing = -1;
   }
   /** Where a net aimed with the crosshair (or straight ahead) comes down, at most `reach` metres out. */
@@ -122,15 +174,19 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   function castUpdate(dt, t, ctx, net) {
     if (state === 'idle') {
       castNet.visible = false;
-      if (ctx.press && !ctx.cancel) { power = 0; set('charge'); }
+      if (ctx.press && !ctx.cancel) { power = 0; over = 0; mark = 0; set('charge'); }
       return;
     }
     if (state === 'charge') {
+      if (power >= 1) over += dt;
       power = Math.min(1, power + dt / NET_TUNE.chargeTime);
-      aimPoint(ctx, lerp(net.range[0], net.range[1], power), lerp(net.range[0], net.range[1], power), tgt);
+      const far = lerp(net.range[0], net.range[1], Math.min(1, power / NET_TUNE.sweet));
+      if (ctx.aimRay) { aimPoint(ctx, far, null, tgt); if (Math.hypot(tgt.x - ctx.origin.x, tgt.z - ctx.origin.z) < net.range[0]) aimPoint(ctx, net.range[0], net.range[0], tgt); }   // it goes where you look, as far as the swing carries it
+      else aimPoint(ctx, lerp(net.range[0], net.range[1], power), lerp(net.range[0], net.range[1], power), tgt);
+      mark -= dt; if (mark <= 0 && host.isWater(tgt.x, tgt.z)) { mark = 0.22; host.ring(tgt.x, tgt.z, net.open * netOpen(power, over), 0.3); }   // a faint ring as wide as the net would open now
       if (ctx.release || !ctx.held) {
         if (!host.isWater(tgt.x, tgt.z)) { reset(); host.say('No water there to throw into', 2.6, 'warn', 'Face the shallows and throw again.'); return; }
-        const clean = power >= NET_TUNE.sweet ? 1 : lerp(NET_TUNE.minOpen, 1, power / NET_TUNE.sweet);
+        const clean = netOpen(power, over);
         throwS.R = net.open * clean; throwS.dur = lerp(NET_TUNE.flight[0], NET_TUNE.flight[1], power); throwS.done = false;
         from.copy(ctx.handPos); set('flight'); host.sfx('netThrow', power); host.note('net-throw:' + throwS.R.toFixed(2));
       }
@@ -169,10 +225,15 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
         if (Math.hypot(h.x - tgt.x, h.z - tgt.z) > throwS.R || !netCatchable(h.species, 'c')) continue;
         life.take(h, 90); caught.push({ sp: h.species, len: h.length, wt: h.weight });
       }
-      if (!caught.length && (dbg.force || Math.random() < (NET_TUNE.blind[zone] ?? 0.1) * (throwS.R / net.open))) {
+      if (V.on && V.k === 'c' && !dbg.force) {   // the school that was showing: those the net came down over
+        const n = Math.min(net.max - caught.length, underNet(V.off, V.x, V.z, tgt.x, tgt.z, throwS.R));
+        for (let i = 0; i < n; i++) { const len = i ? sizeOf(V.sp) : V.len; caught.push({ sp: V.sp, len, wt: weightOf(V.sp, len) }); }
+        if (n >= V.off.length) { sendOff(); V.next = 5; } else V.flee = 0.01;   // the rest scatter
+      }
+      if (!caught.length && dbg.force) {   // (test hook)
         const C = candidates('c', zone);
         if (C.length) {
-          const sp = C[Math.floor(Math.random() * C.length)], n = dbg.force ? 3 : 1 + Math.floor(Math.random() * NET_TUNE.blindMax * (throwS.R / net.open));
+          const sp = C[Math.floor(Math.random() * C.length)], n = 3;
           for (let i = 0; i < n; i++) { const len = sizeOf(sp); caught.push({ sp, len, wt: weightOf(sp, len) }); }
         }
       }
@@ -204,24 +265,32 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       dip.next -= dt;
       if (dip.next <= 0) {
         const C = candidates('d', null);
-        if (C.length) { dip.sp = C[Math.floor(Math.random() * C.length)]; dip.len = sizeOf(dip.sp); dip.t = 0; dip.stay = dbg.fast ? 30 : rand(net.pass[0], net.pass[1]) + 2.4; dip.ang = Math.random() * 6.283; dip.mesh = host.meshFor(dip.sp); host.note('dip-come:' + dip.sp.id); }
+        if (C.length) { dip.sp = C[Math.floor(Math.random() * C.length)]; dip.len = sizeOf(dip.sp); dip.t = 0; dip.stay = dbg.fast ? 30 : rand(net.pass[0], net.pass[1]) + 3.6; dip.ang = Math.random() * 6.283; dip.ph = Math.random() * 6; dip.mesh = host.meshFor(dip.sp); host.note('dip-come:' + dip.sp.id); }
         else dip.next = 5;
       }
     } else if (dip.swing < 0) {
       dip.t += dt;
       const inn = clamp(dip.t / 1.2, 0, 1), out = clamp((dip.t - dip.stay + 1.2) / 1.2, 0, 1), r = lerp(lampR() + 3, 0.9, inn) + out * (lampR() + 3);
-      const an = dip.ang + dip.t * 0.9, x = tgt.x + Math.sin(an) * r, z = tgt.z + Math.cos(an) * r;
+      dip.pace = lampPace(/squid|cuttle/.test(dip.sp.id) || dip.sp.family === 'squid' ? 'squid' : 'fish', dip.t + dip.ph); dip.ang += dip.pace * dt;
+      const an = dip.ang, x = tgt.x + Math.sin(an) * r, z = tgt.z + Math.cos(an) * r;
       host.placeFish(dip.mesh, dip.sp, dip.len, x, sy - 0.25, z, an + Math.PI / 2, 0, 0, 1, dt, 1.4);
-      dip.x = x; dip.z = z; dip.near = r < net.reach * 0.6;
+      dip.x = x; dip.z = z; dip.near = r < net.reach * 0.6 && dip.pace < 0.75;   // in reach, and slow enough for the net
       if (Math.random() < dt * 1.5) host.ring(x, z, 0.5, 0.6);
       if (dip.t > dip.stay) { dip.mesh.mesh.visible = false; dip.mesh = null; dip.sp = null; dip.next = rand(NET_TUNE.dipAgain[0], NET_TUNE.dipAgain[1]); host.note('dip-gone'); }
     }
     // the net: held ready over the pool; a click dips it
     if (dip.swing < 0) {
       placePole(ctx, lerp(o.x, tgt.x, 0.7) + Math.sin(a) * 0.1, sy + 0.9, lerp(o.z, tgt.z, 0.7));
-      if (ctx.press) { dip.swing = 0; dip.got = !!dip.sp && dip.near; host.note(dip.got ? 'dip-hit' : 'dip-miss'); }
+      if (ctx.press) { dip.swing = 0; dip.got = false; dip.hx = dip.sp ? dip.x : tgt.x; dip.hz = dip.sp ? dip.z : tgt.z; if (Math.hypot(dip.hx - tgt.x, dip.hz - tgt.z) > net.reach) { dip.hx = tgt.x; dip.hz = tgt.z; } dip.done = false; }
     } else {
-      dip.swing += dt; const u = Math.min(1, dip.swing / NET_TUNE.dipSwing), px = dip.got ? dip.x : tgt.x, pz = dip.got ? dip.z : tgt.z;
+      dip.swing += dt; const u = Math.min(1, dip.swing / NET_TUNE.dipSwing);
+      if (dip.sp && !dip.got && !dip.done) {   // it swims on until the net comes up: was it still there?
+        dip.t += dt; dip.pace = lampPace(/squid|cuttle/.test(dip.sp.id) || dip.sp.family === 'squid' ? 'squid' : 'fish', dip.t + dip.ph); dip.ang += dip.pace * dt;
+        const r = Math.hypot(dip.x - tgt.x, dip.z - tgt.z); dip.x = tgt.x + Math.sin(dip.ang) * r; dip.z = tgt.z + Math.cos(dip.ang) * r;
+        host.placeFish(dip.mesh, dip.sp, dip.len, dip.x, sy - 0.25, dip.z, dip.ang + Math.PI / 2, 0, 0, 1, dt, 1.4);
+        if (u >= 0.5) { dip.done = true; dip.got = Math.hypot(dip.x - dip.hx, dip.z - dip.hz) < NET_TUNE.dipHoop; host.note(dip.got ? 'dip-hit' : 'dip-miss'); }
+      } else if (!dip.sp && !dip.done) { dip.done = true; host.note('dip-miss'); }
+      const px = dip.got ? dip.x : dip.hx, pz = dip.got ? dip.z : dip.hz;
       placePole(ctx, px, sy + lerp(0.9, -0.3, Math.sin(u * Math.PI)), pz);
       if (u >= 0.5 && dip.swing - dt < NET_TUNE.dipSwing * 0.5) { host.splash(px, sy, pz, 10, 1.4); host.ring(px, pz, 1, 0.7); host.sfx('netScoop'); }
       if (u >= 1) {
@@ -248,11 +317,12 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       const dep = host.depthAt(tgt.x, tgt.z);
       if (dep > net.water) { host.say('Too deep for the hand net', 2.8, 'warn', 'It works in water you can wade, or reach from a dock or a rock.'); host.note('hand-deep'); return; }
       sweep.hit = null; sweep.sp = null; sweep.got = false;
-      const hits = life.fishNear(tgt.x, -Math.min(1, dep * 0.5), tgt.z, NET_TUNE.handR);
-      for (const h of hits) if (netCatchable(h.species, 'h')) { sweep.hit = h; sweep.sp = h.species; sweep.len = h.length; break; }
-      if (!sweep.sp) {
+      // the nearest small fish to the hoop: a slow hand gets close, one that comes splashing up does not
+      const R = lerp(NET_TUNE.handR, NET_TUNE.handRun, clamp(walk / NET_TUNE.shyWalk, 0, 1)), hits = life.fishNear(tgt.x, -Math.min(1, dep * 0.5), tgt.z, R); let near = 1e9;
+      for (const h of hits) if (netCatchable(h.species, 'h')) { const q = Math.hypot(h.x - tgt.x, h.z - tgt.z); if (q < near && q <= R) { near = q; sweep.hit = h; sweep.sp = h.species; sweep.len = h.length; } }
+      if (!sweep.sp && dbg.force) {   // (test hook)
         const zone = host.zoneAt(tgt.x, tgt.z), C = zone === 'reef' || zone === 'flats' || zone === 'kelp' || dbg.force ? candidates('h', dbg.force ? null : zone) : [];
-        if (C.length && (dbg.force || Math.random() < net.chance)) { sweep.sp = C[Math.floor(Math.random() * C.length)]; sweep.len = sizeOf(sweep.sp); }
+        if (C.length) { sweep.sp = C[Math.floor(Math.random() * C.length)]; sweep.len = sizeOf(sweep.sp); }
       }
       set('flight'); host.note('sweep');
       return;
@@ -261,7 +331,9 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
     if (state === 'flight') {
       const u = Math.min(1, st / NET_TUNE.sweep);
       placePole(ctx, tgt.x + Math.sin(u * 3.1) * 0.4 - 0.2, sy - 0.35 * Math.sin(u * Math.PI), tgt.z);
-      if (u >= 0.5 && st - dt < NET_TUNE.sweep * 0.5) { host.splash(tgt.x, sy, tgt.z, 8, 1.2); host.ring(tgt.x, tgt.z, 0.9, 0.7); host.sfx('netScoop'); }
+      if (u >= 0.5 && st - dt < NET_TUNE.sweep * 0.5) {
+        if (!sweep.sp && V.on && V.k === 'h') { if (Math.hypot(V.x - tgt.x, V.z - tgt.z) < NET_TUNE.shyHoop) { sweep.sp = V.sp; sweep.len = V.len; sendOff(); V.next = NET_TUNE.come.reef; } else V.flee = 0.01; }   // the shy fish, if the hoop came up under it
+        host.splash(tgt.x, sy, tgt.z, 8, 1.2); host.ring(tgt.x, tgt.z, 0.9, 0.7); host.sfx('netScoop'); }
       if (u >= 1) {
         if (!sweep.sp) { reset(); host.say('Nothing in the net', 2, '', 'Get close to a small fish and sweep under it.'); host.note('sweep-empty'); return; }
         if (sweep.hit) life.take(sweep.hit, 120);
@@ -281,7 +353,8 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
   const api = {
     /** The origin moved (origin.js, called by fishing.js): the throw, the lamp and the nets move by (-dx, -dz). */
     shift(dx, dz) {
-      for (const v of [tgt, from, dip, pole.position, lamp.position, pool.position, castNet.position]) { v.x -= dx; v.z -= dz; }
+      dip.hx -= dx; dip.hz -= dz; lastX -= dx; lastZ -= dz;
+      for (const v of [tgt, from, dip, V, pole.position, lamp.position, pool.position, castNet.position]) { v.x -= dx; v.z -= dz; }
     },
     get state() { return state; },
     get busy() { return state !== 'idle'; },
@@ -291,6 +364,8 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       if (net.mode !== kind) { reset(); kind = net.mode; }
       st += dt;
       if (ctx.cancel && state !== 'idle') { reset(); host.say('Net put away', 1.4); return; }
+      { const o = ctx.origin, d = dt > 1e-5 ? Math.hypot(o.x - lastX, o.z - lastZ) / dt : 0; if (Number.isFinite(d)) walk += (Math.min(6, d) - walk) * Math.min(1, dt * 5); lastX = o.x; lastZ = o.z; }
+      if (kind === 'castnet') visit(dt, t, ctx, 'c', net); else if (kind === 'handnet') visit(dt, t, ctx, 'h', net); else if (V.on) sendOff();
       if (kind === 'castnet') castUpdate(dt, t, ctx, net); else if (kind === 'dipnet') dipUpdate(dt, t, ctx, net); else handUpdate(dt, t, ctx, net);
     },
     /** Panel text for the net in hand. */
@@ -319,7 +394,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       return `${K('Left mouse')} sweep the hand net under a small fish · ${K('T')} change, hold for the tackle box`;
     },
     debug: {
-      get state() { return state; }, get dip() { return dip; }, get caught() { return caught; }, get target() { return tgt; }, get radius() { return throwS.R; },
+      get state() { return state; }, get dip() { return dip; }, get sign() { return V; }, get caught() { return caught; }, get target() { return tgt; }, get radius() { return throwS.R; },
       set force(v) { dbg.force = v || null; }, set night(v) { dbg.night = !!v; }, set fast(v) { dbg.fast = !!v; },
       candidates: (k, zone) => candidates(k, zone).map((sp) => sp.id), rule: (id) => ruleOf(id),
     },

@@ -16,7 +16,9 @@
 import { sm, mix, clamp, N, fbm, polyDist, segDist } from './islands/common.js';
 
 const g = (d, w) => Math.exp(-(d * d) / (2 * w * w));
-const ang = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+// (a and b are bearings from atan2, so one turn at most to take off. This file is asked for the sea bed under every fish and hull
+// many hundred times a frame, so the sines and the bell curves too far off to count, under 1e-15, are left out)
+const ang = (a, b) => { const d = a - b; return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d; };
 /** The wind blows toward this bearing (home.js WIND_TOWARD); the weather side faces the other way. */
 const WX = Math.sin(0.8), WZ = Math.cos(0.8);
 
@@ -34,15 +36,16 @@ export const COAST = [
 /** 0..1: how much (x, z) faces the weather (west round to north-west), less inside the cove. */
 export function weather(x, z) {
   const r = Math.hypot(x, z) || 1, dot = (x * WX + z * WZ) / r;
-  const cove = g(ang(Math.atan2(x, z), Math.PI), 0.42) * sm(60, 30, r);
-  return clamp(-dot * 1.5 - 0.15, 0, 1) * (1 - cove);
+  const f = clamp(-dot * 1.5 - 0.15, 0, 1); if (f === 0 || r >= 60) return f;
+  return f * (1 - g(ang(Math.atan2(x, z), Math.PI), 0.42) * sm(60, 30, r));
 }
 /** Signed distance to the new coast (negative inland), from the old one s0 at (x, z). */
 export function coast(x, z, s0) {
   const r = Math.hypot(x, z), th = Math.atan2(x, z);
   let dR = 0;
-  for (const c of COAST) dR += c.add * g(ang(th, c.th), c.w);
-  dR += 2.2 * weather(x, z) * N(Math.cos(th) * 6.1 + 3, Math.sin(th) * 6.1 - 1);   // the weather shore is ragged
+  for (let i = 0; i < COAST.length; i++) { const c = COAST[i], d = ang(th, c.th); if (d < 8.5 * c.w && d > -8.5 * c.w) dR += c.add * g(d, c.w); }
+  const w = weather(x, z);
+  if (w > 0) dR += 2.2 * w * N(Math.cos(th) * 6.1 + 3, Math.sin(th) * 6.1 - 1);   // the weather shore is ragged
   return s0 - dR * sm(3, 16, r);
 }
 

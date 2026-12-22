@@ -160,10 +160,9 @@ let ringMemo = null;
 const ring = () => (ringMemo ??= ringCells(RINGWATER));
 
 // ---- the dive sites (reef life) -------------------------------------------------------------------------------------------------
-// REEF_LIFE: whether the builder hands these sites to reef-life.js (zones.js hook). Off: its site profiles (spurs, wall, fans,
-// heart, eels) are the home sea's Caribbean small fish, which task 2.2 keeps out of the chain (its own stations and lagoons,
-// life.js, come through the same zone handles either way). Turn it on once reef-life.js has an Indo-Pacific profile.
-export const REEF_LIFE = false;
+// REEF_LIFE: whether the builder hands these sites to reef-life.js (zones.js hook). It was off while reef-life.js knew only the home
+// sea's Caribbean small fish; its 'indo-' profiles are this chain's own (sea goldies, chromis, bluestripe snappers, bannerfish ...).
+export const REEF_LIFE = true;
 // A site's reef life (reef-life.js, task 2.2's) is built once the cells within its r are built near. theme: a reef-life profile.
 // seek: the builder moves the site onto the highest ground within that many metres (the lagoon's sites: onto a coral head).
 // No site carries features.station: the mantas of Manta Rock are task 2.2's own station.
@@ -172,24 +171,24 @@ function wallSites() {
   for (let q = -3600, i = 1; q <= 3600; q += 800, i++) {
     const z = q + LONG_REEF.z, F = reefFrame(z), wz = WRECKS.some((W) => Math.abs(W.z - z) < 300);
     if (wz) continue;
-    out.push({ id: `blue-edge-${i}`, name: 'The Blue Edge', theme: 'wall', x: F.x + F.tz * 262, z: z - F.tx * 262, r: 45 });
+    out.push({ id: `blue-edge-${i}`, name: 'The Blue Edge', theme: 'indo-wall', x: F.x + F.tz * 262, z: z - F.tx * 262, r: 45 });
   }
   return out;
 }
 function longSites() {
   const out = [];
-  for (let q = -3150, i = 1; q <= 3600; q += 900, i++) { const z = q + LONG_REEF.z, F = reefFrame(z); out.push({ id: `long-reef-${i}`, name: 'The Long Reef', theme: 'spurs', x: F.x + F.tz * 60, z: z - F.tx * 60, r: 45 }); }
-  for (const q of [-1800, 1400]) { const z = q + LONG_REEF.z, F = reefFrame(z); out.push({ id: `back-reef-${q}`, name: 'The back reef', theme: 'heart', x: F.x - F.tz * 230, z: z + F.tx * 230, r: 45 }); }
+  for (let q = -3150, i = 1; q <= 3600; q += 900, i++) { const z = q + LONG_REEF.z, F = reefFrame(z); out.push({ id: `long-reef-${i}`, name: 'The Long Reef', theme: 'indo-spurs', x: F.x + F.tz * 60, z: z - F.tx * 60, r: 45 }); }
+  for (const q of [-1800, 1400]) { const z = q + LONG_REEF.z, F = reefFrame(z); out.push({ id: `back-reef-${q}`, name: 'The back reef', theme: 'indo-heart', x: F.x - F.tz * 230, z: z + F.tx * 230, r: 45 }); }
   return out;
 }
 function ringSites() {
   const { plan: P } = ring(), out = [];
-  out.push({ id: 'the-gate', name: SITES.gate.name, theme: 'fans', x: P.gate.x + P.gate.nx * 120, z: P.gate.z + P.gate.nz * 120, r: 45 });
+  out.push({ id: 'the-gate', name: SITES.gate.name, theme: 'indo-gate', x: P.gate.x + P.gate.nx * 120, z: P.gate.z + P.gate.nz * 120, r: 45 });
   const lag = [[0.6, 700], [2.2, 900], [-1.4, 600], [-2.6, 1000]];
-  lag.forEach(([a, d], i) => out.push({ id: `lagoon-${i + 1}`, name: SITES.lagoon.name, theme: i % 2 ? 'eels' : 'heart', x: RINGWATER.x + Math.sin(a) * d, z: RINGWATER.z + Math.cos(a) * d, r: 50, seek: 300 }));
+  lag.forEach(([a, d], i) => out.push({ id: `lagoon-${i + 1}`, name: SITES.lagoon.name, theme: 'indo-heart', x: RINGWATER.x + Math.sin(a) * d, z: RINGWATER.z + Math.cos(a) * d, r: 50, seek: 300 }));
   for (const a of [-0.5, 0.3, 1.1]) {   // the windward wall and the outer face: bearings from the wind
     const th = P.W + a, R = P.ringR(Math.cos(th), Math.sin(th)) + P.flatW(Math.cos(th), Math.sin(th), th) + 120;
-    out.push({ id: `ringwater-wall-${a}`, name: 'Ringwater\'s wall', theme: 'wall', x: RINGWATER.x + Math.sin(th) * R, z: RINGWATER.z + Math.cos(th) * R, r: 45 });
+    out.push({ id: `ringwater-wall-${a}`, name: 'Ringwater\'s wall', theme: 'indo-wall', x: RINGWATER.x + Math.sin(th) * R, z: RINGWATER.z + Math.cos(th) * R, r: 45 });
   }
   return out;
 }

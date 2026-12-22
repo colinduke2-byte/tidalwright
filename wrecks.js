@@ -50,13 +50,14 @@
 // Saved state: a region pick or page is found under `<wreck id>/<point id>` (or `<wreck id>/<page id>`) in state.g.found, so
 // wreck ids must be unique across regions (prefix them with the region id, as 'test-schooner'). The journal's
 // api.stories lists the home stories first, then each region wreck with pages read this session (its pages' ids are the
-// saved keys). Region wrecks have no salvage and no fish; a falling beam in a region interior saves under the wreck id too.
+// saved keys). Region wrecks have no salvage; the glassy fish and the big grouper live in theirs where the region's waters have such fish; a falling beam in a region interior saves under the wreck id too.
 // The module is home-bound (regions/modules.js): the region gate skips its home step away from home, and wrecks.js runs
 // its region step after the gated one (see `api.update` below). At home nothing of this runs.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { hullW, sheerY, wreckMaterial, GALLEON } from './zones.js';
 import { sdCapsule, pushOut, noise3 } from './poi-sdf.js';
+import { livesHere } from './sealife.js';
 import * as P from './poi-props.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
@@ -831,16 +832,16 @@ function siltPoints() {
   g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(SILT_N), 1));
   g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(SILT_N), 1));
   const m = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(COL.silt) }, uAmb: { value: new THREE.Color('#3a6a78') }, uScale: { value: 600 }, uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol },
-    vertexShader: `attribute float aA; attribute float aS; attribute float aL; uniform float uScale; uniform vec4 uSpotPos; uniform vec4 uSpotDir; uniform vec3 uSpotCol;
+    uniforms: { uCol: { value: new THREE.Color(COL.silt) }, uAmb: { value: new THREE.Color('#3a6a78') }, uScale: { value: 600 }, uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol, uAbs: SHARED.uwAbs },
+    vertexShader: `uniform vec3 uAbs; varying vec3 vW; attribute float aA; attribute float aS; attribute float aL; uniform float uScale; uniform vec4 uSpotPos; uniform vec4 uSpotDir; uniform vec3 uSpotCol;
       varying float vA; varying float vL; varying float vSp;
-      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aA; vL = aL;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aA; vL = aL; vW = exp(-max(-position.y, 0.0) * uAbs);   // (the daylight left at its depth: open-water silt was brown and dark in blue water)
         vec3 d = position - uSpotPos.xyz; float dl = length(d);
         vSp = uSpotPos.w > 0.0 ? smoothstep(uSpotDir.w, mix(uSpotDir.w, 1.0, 0.5), dot(d / max(dl, 0.01), uSpotDir.xyz)) * (1.0 - smoothstep(uSpotPos.w * 0.5, uSpotPos.w, dl)) : 0.0;
         gl_PointSize = aS * uScale / max(0.4, -mv.z); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 uCol; uniform vec3 uAmb; uniform vec3 uSpotCol; varying float vA; varying float vL; varying float vSp;
+    fragmentShader: `uniform vec3 uCol; uniform vec3 uAmb; uniform vec3 uSpotCol; varying vec3 vW; varying float vA; varying float vL; varying float vSp;
       void main() { vec2 q = gl_PointCoord - 0.5; float r = length(q); if (r > 0.5) discard; float a = smoothstep(0.5, 0.05, r) * vA;
-        vec3 c = mix(uAmb * 0.35, uCol * 0.55 + uAmb * 0.3, vL) + uCol * uSpotCol * vSp * 0.9; gl_FragColor = vec4(c, a); }`,
+        vec3 c = mix(uAmb * 0.35, uCol * vW * 1.1 + uAmb * 1.1, vL) + uCol * uSpotCol * vSp * 0.9; gl_FragColor = vec4(c, a); }`,
     transparent: true, depthWrite: false, fog: false,
   });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 4; pts.name = 'wrecks-silt';
@@ -1054,7 +1055,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     const t0 = performance.now(); refreshPickups(s); const t1 = performance.now();
     if (s.zw) s.zw.interior = true;   // zones.js stops using its rough shell spheres for this wreck
     for (const sd of s.salvageDefs) salvageSeabed(s, sd); const t2 = performance.now();
-    if (!s.region) spawnFish(s); stats.finishParts = [t1 - t0, t2 - t1, performance.now() - t2].map((v) => +v.toFixed(1)).join('/');
+    if (!s.region || livesHere('glassfish')) spawnFish(s); stats.finishParts = [t1 - t0, t2 - t1, performance.now() - t2].map((v) => +v.toFixed(1)).join('/');
   }
   function disposeSection(s) {
     if (s.state === 'building') { building = null; s.gen = null; }
@@ -1123,7 +1124,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
   const grMesh = new THREE.InstancedMesh(fishGeo('grouper'), fishMaterial('wrecks-grouper'), GR_CAP);
   for (const [m, n] of [[swMesh, SW_CAP], [grMesh, GR_CAP]]) {
     m.geometry.setAttribute('aWkL', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1));
-    m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); root.add(m);
+    m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); aroot.add(m);   // (not in root, which is put away outside home waters)
   }
   swMesh.name = 'wrecks-sweepers'; grMesh.name = 'wrecks-groupers';
   const fish = [];   // { s, kind, x, y, z (local), vx, vy, vz, yaw, pitch, lo, hi, ... }
@@ -1589,7 +1590,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       if (vis) { const day = sstep(0.05, 0.4, SHARED.sunDir.value.y) * (1 - SHARED.night.value); for (const m of s.shafts) { m.userData.tick(t); m.material.uniforms.uK.value = 0.3 * day; m.visible = day > 0.02; } if (s.glints) s.glints.userData.tick(t); }
       for (const a of s.air) a.surf.visible = vis;
     }
-    stepBeams(dt);
+    stepFish(dt, t); stepBeams(dt);
     if (!player) return;
     const pos = player.position, m = player.mode;
     api.darkness = m === 'dive' ? 1 - lightAtWorld(pos) : 0;

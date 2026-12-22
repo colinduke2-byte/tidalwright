@@ -47,12 +47,13 @@ import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import * as S from './shore.js';
 import { SHARED } from './shared.js';
-import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
+import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS } from './home-look.js';
 import { coopHub } from './coophome.js';
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { iceList, iceUsed, cleanIce, iceStore, iceTake, HOME_PERKS } from './home-perks.js';   // what the buildings do in play
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
@@ -81,6 +82,8 @@ export const GATHER = {
 export const CLAIM = { coins: 0, x: -5, z: -21 };
 /** Seconds a building takes to go up once paid for. */
 export const BUILD_SECONDS = 7;
+/** The house's room is drawn within this of the camera (m). */
+const ROOM_D = 40;
 // The twelve buildings. Coins from docs/PROGRESSION.md section 3.3 (first step; later steps cost more, about 2.5 and 5 times);
 // care pen, ice house and net loft are not in that table: priced alongside. needs: what must stand first (building: level).
 // Names and texts: docs/drafts/phase6-boat-home-skills.md section C.
@@ -188,7 +191,7 @@ export const TROPHY_KEEP = 24;
 
 // ═════════════════════════════ rules (pure; node tests use these) ═════════════════════════════
 export function defaultHome() {
-  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0, fund: 0, gifts: {} };
+  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0, fund: 0, gifts: {}, ice: [] };
 }
 const int = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
 /** An older save (or none) becomes a valid home: every field present, levels 0..3, counts whole and not negative. */
@@ -203,6 +206,7 @@ export function migrateHome(h) {
     .map((t) => ({ speciesId: t.speciesId, name: String(t.name || t.speciesId).slice(0, 40), kg: +t.kg, len: Number.isFinite(t.len) ? +t.len : 0.5, day: int(t.day, 0, 1e6) }));
   out.fund = int(h.fund, 0, 1e7);   // co-op: coins friends gave to the Key (and what is left of them)
   if (h.gifts && typeof h.gifts === 'object') for (const k of Object.keys(h.gifts).slice(-8)) { const n = int(h.gifts[k], 0, 1e7); if (n && k.length <= 16) out.gifts[k] = n; }
+  out.ice = cleanIce(h.ice);   // fish left in the ice house (home-perks.js)
   if (!out.claimed) out.lv = {};   // nothing stands on an unclaimed Key
   return out;
 }
@@ -438,10 +442,11 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
   const mountSig = () => mountsAt(lvOf('trophy')).map((t) => Math.round(t.len * 20)).join(',');
   const toArrays = (L) => ({ pos: Float32Array.from(L.pos), col: Float32Array.from(L.col), lit: L.lit ? Float32Array.from(L.lit) : null, tag: L.lit ? Float32Array.from(L.sway) : null });
+  let paint = null;   // the house's colours when the owner chose some (homestead.js): { wall, roof, trim }
   function piece(id, lv) {
-    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : '';
+    const tro = id === 'trophy' ? mountsAt(lv) : null, sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : id === 'house' && paint ? Object.values(paint).join('') : '';
     const key = `${id}:${lv}:${sig}`; let c = cache.get(key); if (c) return c;
-    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [] });
+    const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [], paint: id === 'house' ? paint : null });
     c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
     c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
@@ -512,16 +517,18 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
       if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
-      const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv);
+      const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv, id === 'house' ? paint : null);
     }
     for (const [k, c] of cache) if (!used.has(c)) cache.delete(k);   // steps that are gone
     if (parts.length) {
       const sA = concat(parts, 'solid', 'big'), dA = concat(parts, 'solid', 'small'), fish = ids.indexOf('aquarium'), gA = concat(fish < 0 ? parts : [...parts.filter((c, i) => i !== fish), parts[fish]], 'glass'), wA = concat(parts, 'glow');
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
+      const inn = (parts[ids.indexOf('house')] || { info: {} }).info.inside, roomAt = dA.n / 3;   // the house's room: last in the small parts' mesh, shown only from near by (details), so it asks for no draw of its own
+      if (inn) { const P = Float32Array.from(inn.pos), add = { pos: P, col: Float32Array.from(inn.col), nrm: flatNormals(P) }; for (const f in add) { const a = new Float32Array(dA[f].length + add[f].length); a.set(dA[f]); a.set(add[f], dA[f].length); dA[f] = a; } dA.n += P.length / 3; }
       if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
         const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
         const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
-        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '' };
+        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '', room: inn ? { at: roomAt, n: inn.pos.length / 9 } : null };
       }
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
@@ -723,6 +730,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
 
   // ---- interactables: the marker post, and one at each plot's front
   state.addInteractable({ id: 'home-claim', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E claim Driftwood Key', enabled: () => !view.claimed && !guest(), use: () => open(null) });
+  { const bed = { id: 'home-bed', r: 1.6, label: 'E sleep until morning', enabled: () => { const hr = state.hour(); return !!placed.of.house && !!placed.of.house.room && (hr >= 18 || hr < 5) && !(market && market.sleeping); }, use: () => { if (market && market.sleep) market.sleep(); else state.sleep(); } };   // by the bed in the house (its room: home-look.js houseInside)
+    for (const k of ['x', 'z']) Object.defineProperty(bed, k, { get: () => (placed.of.house && placed.of.house.room ? placed.of.house.spots.bed[k] : 1e9) }); state.addInteractable(bed); }
   state.addInteractable({ id: 'home-plan', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E open the building plan for the Key', enabled: () => view.claimed, use: () => open(null) });
   // where E answers at a plot: the building's door, or before it stands the ground before the plot; somewhere dry you can stand and walk to
   const doors = new Map();
@@ -875,9 +884,11 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const e = camera ? camera.position : focus, k = camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1; let key = '';
     for (const q of D.of) key += sizes[q.id] = q.box[0] > q.box[1] ? 0 : detailFrom(plots[q.id], q.box, e.x, e.z, k, sizes[q.id], camera ? e.y : 0);
     if (D.fish) key += sizes.fish = detailFrom(plots.aquarium, D.fish, e.x, e.z, k, sizes.fish, camera ? e.y : 0);
+    const inRoom = D.room && Math.hypot(e.x - plots.house.x, e.z - plots.house.z) < ROOM_D; if (inRoom) key += 'r';
     if (key !== D.key) {
       D.key = key; const g = D.mesh.geometry, I = g.index.array; let n = 0;
       for (const q of D.of) for (let v = q.at * 3, end = (q.at + q.ends[sizes[q.id]] - q.ends[0]) * 3; v < end; v++) I[n++] = v;
+      if (inRoom) for (let v = D.room.at * 3, end = v + D.room.n * 3; v < end; v++) I[n++] = v;
       g.index.needsUpdate = true; g.setDrawRange(0, n); if (D.glass && near.glass) near.glass.geometry.setDrawRange(0, D.glass[sizes.fish]);   // (the fish are last in the panes' mesh)
     }
     D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
@@ -1016,6 +1027,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (a === 'go') { openId = d.id; note = ''; return render(); }
     if (a === 'plan') { openId = null; note = ''; return render(); }
     if (a === 'sleep') { close(); if (market && market.sleep) market.sleep(); else state.sleep(); return; }
+    if (a === 'ice-store' || a === 'ice-take') { const r = iceAct(a); if (r) { note = r.text; noteBad = !r.ok; } return render(); }
     if (a === 'buy') { const r = shopAct('home-buy', d); note = r.note; noteBad = r.bad; return render(); }
   }
   const matLine = (mats, have) => Object.entries(mats).map(([m, n]) => { const hv = (have[m] | 0); return `<span class="${hv >= n ? 'ok' : 'short'}">${esc(MATERIALS[m].name)} ${Math.min(hv, n)}/${n}</span>`; }).join(' ');
@@ -1063,9 +1075,26 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       return `<section><h3>In the garden store</h3><ul class="list">${cs.map((c) => `<li>${esc(c.name)}: ${(h.crops[c.id] | 0)} of ${c.cap}</li>`).join('')}</ul><p class="q">The beds give a little every morning.</p></section>`;
     }
     if (id === 'lookout') { const S2 = sightings(); return `<section><h3>From the lookout</h3>${S2.length ? `<ul class="list">${S2.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="q">Nothing in sight just now.</p>'}<p class="q">The watch reaches about ${(CAPACITY.lookout.range[lv - 1] / 1000).toFixed(1)} km.</p></section>`; }
+    if (id === 'icehouse' && !guest()) return iceHtml(lv);
     const cap = capacity(id), keys = Object.keys(cap); if (!keys.length) return '';
     const words = { racks: 'fish racks', benches: 'work benches', boats: 'boats on the slip', dryDock: 'dry dock', berths: 'berths', length: 'metres of jetty', pools: 'pools', fish: 'fish in the pools', animals: 'animals in care', swimmers: 'swimmers in the tidal pen', iceKg: 'kg of fish on ice', nets: 'nets on the racks', beds: 'beds' };
     return `<section><h3>What it holds</h3><p class="q">${keys.filter((k) => cap[k]).map((k) => (k === 'dryDock' ? 'A dry dock' : `${cap[k]} ${words[k] || k}`)).join(', ')}.</p></section>`;
+  }
+  // the ice house keeps fish (home-perks.js): the same words and buttons as an outpost's storage (travel.js)
+  const boatAtKey = () => { const b = get('boat'); return !!(b && b.position && atHome() && Math.hypot(b.position.x, b.position.z) < HOME_PERKS.keyR); };
+  const iceable = (l) => (l || []).filter((f) => !f.loot);
+  function iceHtml(lv) {
+    const g = state.g, l = iceList(g), max = CAPACITY.icehouse.iceKg[lv - 1], hold = boatAtKey(), any = iceable(g.bag).length || (hold && iceable(g.hold).length);
+    return `<section><h3>Storage</h3><p class="q">${Math.round(iceUsed(g))} of ${max} kg used.</p>
+      <p>Leave every fish from your bag${hold ? ' and the hold' : ''} here. <button data-act="ice-store"${any ? '' : ' disabled'}>Store</button></p>
+      ${l.length ? `<p>${l.length} fish stored: ${esc([...new Set(l.map((f) => f.name))].slice(0, 4).join(', '))}. <button data-act="ice-take">Take all</button></p>` : ''}</section>`;
+  }
+  function iceAct(a) {
+    const g = state.g, max = CAPACITY.icehouse.iceKg[Math.max(1, lvOf('icehouse')) - 1]; let r;
+    if (guest() || !lvOf('icehouse')) return null;
+    if (a === 'ice-store') { const n = iceStore(g, [...iceable(g.bag), ...(boatAtKey() ? iceable(g.hold) : [])], max, (id) => state.removeFish([id])); r = { ok: n > 0, text: n ? `Left ${n} fish in the store at Driftwood Key.` : `The store is full: it holds ${max} kg.` }; }
+    else { const n = iceTake(g, () => state.bagFull(), (f) => g.bag.push(f)); r = { ok: n > 0, text: n ? `Took ${n} fish from the store into your bag.` : 'Your fish bag is full.' }; }
+    state.emit('change'); state.save && state.save(); return r;
   }
   function planHtml() {
     const h = G();
@@ -1132,6 +1161,11 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     get claimed() { return !!view.claimed; },
     has: (id) => lvOf(id) > 0,
     level: (id) => lvOf(id),
+    /** The next step of a building for the homestead page: { claimed, needs: what must stand first, in words, or '' }. */
+    check(id) { const h = G(), c = checkBuild(h, id, Infinity); return { claimed: !!h.claimed, needs: c.needs && c.needs.length ? c.reason : '' }; },
+    /** For the camera boom: the walls, ceiling and roof of the house's room while the player stands in it. */
+    solidAt(x, y, z) { const I = placed.of.house, P = player && player.position; return !!(I && I.room && P && roomSolid(I.room, P.x, P.y, P.z, x, y, z)); },
+    setPaint(p) { if (JSON.stringify(p) === JSON.stringify(paint)) return; paint = p; if (lvOf('house')) redraw(); },
     capacity,
     spot(id, name) { const I = placed.info[id]; return (I && lvOf(id) && I.spots[name]) ? { ...I.spots[name] } : null; },
     plot: (id) => (plots[id] ? { ...plots[id] } : null),
@@ -1169,7 +1203,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (focus) lod(focus);
       lights();
     },
-    open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
+    ice: { act: iceAct, html: iceHtml }, open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
     get building() { return building ? { ...building } : null; },
     refresh: () => refresh(true),
     _plots: plots, _placed: placed, _group: group, _near: near, _spots: spots, _sharedW: sharedW,

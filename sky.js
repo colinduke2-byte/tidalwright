@@ -11,6 +11,7 @@ import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's lantern
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 export const SUNRISE = 5.5, SUNSET = 20.0;           // hours
 const ARC_C = Math.cos(0.913), ARC_S = Math.sin(0.913);   // turns the arcs so midday matches the original sun azimuth
@@ -343,6 +344,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       const swap = Math.min(sstep(0, 0.3, Math.abs(h - MOON_UP)), sstep(0, 0.3, Math.abs(h - MOON_DOWN)));
       if (sun) { sun.color.copy(P.key); sun.intensity = P.keyI * (0.06 + 0.94 * swap); }
       if (hemi) { hemi.color.copy(P.hemiSky); hemi.groundColor.copy(P.hemiGround); hemi.intensity = P.hemiI; }
+      SHARED.seaKey.value = Math.min(1.1, (lum(P.key) * P.keyI * (0.06 + 0.94 * swap) * Math.max(0.1, SHARED.sunDir.value.y) + lum(P.hemiSky) * P.hemiI) / 2.55);   // how brightly the sea bed is lit (ocean.js: the dive view and the reefs' dark)
 
       // Background and fog: the haze starts just beyond the focus, wherever the camera is.
       if (scene.background?.isColor) scene.background.copy(P.bg);

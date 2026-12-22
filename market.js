@@ -21,7 +21,7 @@ import { PADS as KEY_PADS } from './keyplan.js';   // the house's terrace: the s
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
 // Fish weights come from sealife (about 13 * length^3 kg for bony fish): sardine ~0.1 kg, snapper ~3 kg, tuna ~120 kg.
-//   sardine  ~4    snapper ~30    tuna ~110-200 (the jackpot)    clownfish ~8
+//   sardine  ~4    snapper ~30    tuna ~160-270 (the jackpot)    clownfish ~8
 // A first trip (a few sardines and snappers) is worth 60-120, enough for the first upgrade or two. Upgrade prices
 // (state.js) total about 8,700 coins: roughly 15 good trips, a few hours.
 // ---------------------------------------------------------------------------------------------
@@ -29,7 +29,7 @@ export const PRICES = {
   sardine:   { base: 2,  perKg: 18 },
   clownfish: { base: 7,  perKg: 60 },
   snapper:   { base: 12, perKg: 6.5 },
-  tuna:      { base: 30, perKg: 1.0 },
+  tuna:      { base: 35, perKg: 1.5 },
   ...ZONE_PRICES,   // Phase 3 zone species (catch.js)
   ...LOOT_PRICES,   // treasure found while diving (discoveries.js)
   ...CORAL_FINDS,   // Phase 12 (2.4): pandanus mats and pearl shell bought at Brightwater sell here (new ids only; nothing else changes)

@@ -24,6 +24,7 @@ import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { buildReefFor } from './reef.js';
 import { frameBudget } from './lod.js';
 import { zones as regionZones, life as regionLife, inShape } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home); Phase 12 (2.2): its life table
+import { floorGrid, huntersNear, huntPush, HP3 } from './lifefloor.js';   // the kept sea floor, and the hunters the schools part round
 import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and colours
 
 // ---------------------------------------------------------------------------------------------
@@ -490,9 +491,27 @@ function inView(F, x, y, z, r) {
 
 // ---- the named schools: bluehead wrasse, sergeant majors, grunts, yellowtail, blue tang, squirrelfish ----------------
 // (Phase 9: these replace the generic "tiny fish" clouds. REEF_FISH at the top of the file has every number.)
-const RF = REEF_FISH, RFK = RF.kinds, RF_KIND = Object.fromEntries(RFK.map((k, i) => [k.id, i]));
-const RF_COLS = RFK.flatMap((k) => k.cols.map((h) => C(h)));
-const RF_PARAM = RFK.map((k) => new THREE.Vector4(k.fork, k.eye, k.wig[0], k.wig[1]));
+// The same seven parts played by fish of the far coral chain (species/farcoral.js and the shared Indo-Pacific ones), in the same order:
+// over the head, the cloud on it, the still school and those mixed in, the hoverers, the roving herd, the night shift.
+const INDO_KINDS = [
+  { id: 'greenchromis', len: [0.07, 0.11], deep: 1.2, slim: 0.8, mode: 'top', night: 'shelter', kick: 1.1, fork: 0.6, eye: 0.036, wig: [1, 1],
+    cols: ['#2fb89a', '#72dcc0', '#d8f8ee', '#46c8e0', '#5ad2b0', '#8ff0e0', '#ffffff', '#ffffff'] },
+  { id: 'lyretailanthias', len: [0.08, 0.13], deep: 0.95, slim: 0.8, mode: 'cloud', night: 'bury', kick: 1.5, fork: 0.7, eye: 0.036, wig: [1.1, 1.1], male: 0.1,
+    cols: ['#f08a2a', '#f6a23a', '#f8cfa0', '#e86a70', '#f6b04a', '#b43a9a', '#d868b8', '#f0b0c0'] },
+  { id: 'bluestripesnapper', len: [0.2, 0.32], deep: 0.98, slim: 0.9, mode: 'hang', night: 'out', kick: 1.0, fork: 0.25, eye: 0.034, wig: [0.6, 0.7],
+    cols: ['#f2d02a', '#f6dc3a', '#fbf0c0', '#3a7ae0', '#f6d440', '#ffffff', '#ffffff', '#ffffff'] },
+  { id: 'pennantbanner', len: [0.14, 0.2], deep: 1.5, slim: 0.6, mode: 'hang', night: 'out', kick: 1.0, fork: 0.15, eye: 0.034, wig: [0.6, 0.6],
+    cols: ['#f6f4ea', '#f8f6ee', '#fbfaf4', '#1c1c22', '#f2cc2a', '#f2cc2a', '#ffffff', '#ffffff'] },
+  { id: 'redtoothtrigger', len: [0.24, 0.38], deep: 1.25, slim: 0.75, mode: 'hover', night: 'awake', kick: 1.2, fork: 0.8, eye: 0.028, wig: [0.8, 0.85],
+    cols: ['#262a8a', '#3a44b0', '#5a68c8', '#3aa8a8', '#4aa8b8', '#4a86d8', '#ffffff', '#ffffff'] },
+  { id: 'yellowtang', len: [0.14, 0.2], deep: 1.5, slim: 0.65, mode: 'rove', night: 'shelter', kick: 1.6, fork: 0.1, eye: 0.03, wig: [0.9, 0.9], juv: 0.0,
+    cols: ['#f4d014', '#fadf28', '#fcec6a', '#f0c818', '#f6d820', '#f6d820', '#ffffff', '#ffffff'] },
+  { id: 'soldierfish', len: [0.2, 0.28], deep: 1.1, slim: 0.85, mode: 'night', night: 'emerge', kick: 1.4, fork: 0.45, eye: 0.056, wig: [0.8, 0.8],
+    cols: ['#c81e22', '#e0383a', '#f2a0a0', '#8a1014', '#a81418', '#f6f0f0', '#ffffff', '#ffffff'] },
+];
+const RF = REEF_FISH, RFK = RF.kinds;
+const K_TOP = 0, K_CLOUD = 1, K_HANG = 2, K_HANG2 = 3, K_HOVER = 4, K_ROVE = 5, K_NIGHT = 6;   // places in the list of kinds
+const rfCols = (ks) => ks.flatMap((k) => k.cols.map((h) => C(h))), rfParam = (ks) => ks.map((k) => new THREE.Vector4(k.fork, k.eye, k.wig[0], k.wig[1]));
 // Sightings: index.html points this at state.emit('sighting', id) (journal.js logs the species as seen). One clock for
 // every reef, so the home reef and the outer sites do not log the same species twice within `every` seconds.
 const SIGHT = { fn: null, last: new Map() };
@@ -507,7 +526,7 @@ function sighted(id, t) {
 }
 const RF_GLSL_DECL = /* glsl */`
 varying vec3 vRL; varying vec3 vRK;
-uniform vec3 uRFC[${RF_COLS.length}]; uniform vec4 uRFP[${RF_PARAM.length}];`;
+uniform vec3 uRFC[${RFK.length * 8}]; uniform vec4 uRFP[${RFK.length}];`;
 // Painted in the fragment shader from the fish's own body coordinates (vRL), its kind and variant (vRK.xy) and part (vRK.z).
 const RF_FRAG = /* glsl */`{
   int rk = int(vRK.x + 0.5), rb = rk * 8; vec3 p = vRL; float part = vRK.z, var = vRK.y;
@@ -555,27 +574,53 @@ const RF_FRAG = /* glsl */`{
   }
   diffuseColor.rgb *= col;
 }`;
+// The far chain's fish: the same painting with their own marks (the part between the tail and the eye).
+const RF_FRAG_INDO = (() => {
+  const a = RF_FRAG.indexOf('    if (part < 1.5) {'), b = RF_FRAG.indexOf('  if (part < 0.5 && abs(p.x) > 0.045)');
+  return RF_FRAG.slice(0, a) + /* glsl */`    if (part < 1.5) {
+      if (p.z < -0.52 + 0.3 * prm.x * (1.0 - clamp(abs(p.y) / 0.17, 0.0, 1.0))) discard;
+      if (rk == 1 && var > 1.0 - ${INDO_KINDS[1].male.toFixed(3)}) col = cC;
+    } else if (rk == 3 && p.y > 0.2) col = cBelly;                 // bannerfish: the white streamer
+    else if (rk == 1 && var > 1.0 - ${INDO_KINDS[1].male.toFixed(3)}) col = cB;
+  } else if (rk == 0) {   // blue-green chromis: a shine of blue along the scales
+    if (fract(hn * 4.0 + 0.3) < 0.3 && hn > -0.3) col = mix(col, cMark, 0.55);
+  } else if (rk == 1) {   // sea goldie: orange, a rose line behind the eye; the few big males are purple
+    if (var > 1.0 - ${INDO_KINDS[1].male.toFixed(3)}) col = mix(cB, cA, smoothstep(-0.4, 0.5, hn));
+    else if (u > 0.55 && abs(hn - 0.12 - (u - 0.8) * 0.8) < 0.1) col = cMark;
+  } else if (rk == 2) {   // bluestripe snapper: four blue stripes on yellow
+    if (hn > -0.45 && u < 0.93 && fract(hn * 3.3 + 0.18) < 0.26) col = cMark;
+  } else if (rk == 3) {   // pennant bannerfish: two broad black bands, yellow behind
+    if (abs(u - 0.66 - hn * 0.05) < 0.085 || abs(u - 0.3 - hn * 0.1) < 0.09) col = cMark; else if (u < 0.22) col = cA;
+  } else if (rk == 4) {   // redtooth triggerfish: deep blue, turning sea green toward the tail
+    col = mix(col, cMark, (1.0 - smoothstep(0.03, 0.22, u)) * 0.7);
+    if (u > 0.84 && abs(hn + 0.05) < 0.12) col = cA;
+  } else if (rk == 6) {   // soldierfish: a dark bar behind the head
+    if (abs(u - 0.62) < 0.05) col = cMark;
+  }
+` + RF_FRAG.slice(b);
+})();
 
-function createSchools(scene, A, world, rng) {
+function createSchools(scene, A, world, rng, indo = false) {
+  const RFK = indo ? INDO_KINDS : RF.kinds;
   const heads = spread(A.heads, RF.heads, RF.headGap), H = heads.length;
-  const gy = (x, z) => world.groundAt(x, z);
+  const gy = (x, z) => world.groundAt(x, z), GRID = floorGrid(world), fq = GRID.q;
   // ---- groups (one school each) and their fish
   const groups = [];
   const addGroup = (kind, mode, h, count) => { count = Math.max(1, Math.round(count)); groups.push({ kind, mode, h, n: count }); };
   const per = (m, r) => RF.perHead[m][0] + RF.perHead[m][1] * Math.min(r, RF.rCap);
   for (let h = 0; h < H; h++) {
     const r = heads[h].r;
-    addGroup(RF_KIND.blueheadwrasse, 'cloud', h, per('cloud', r));
-    addGroup(RF_KIND.sergeantmajor, 'top', h, per('top', r));
-    if (h % 2 === 0) addGroup(RF_KIND.frenchgrunt, 'hang', h, per('hang', r));
-    if (h % 3 === 1) addGroup(RF_KIND.yellowtail, 'hover', h, per('hover', r));
-    addGroup(RF_KIND.squirrelfish, 'night', h, per('night', r));
+    addGroup(K_CLOUD, 'cloud', h, per('cloud', r));
+    addGroup(K_TOP, 'top', h, per('top', r));
+    if (h % 2 === 0) addGroup(K_HANG, 'hang', h, per('hang', r));
+    if (h % 3 === 1) addGroup(K_HOVER, 'hover', h, per('hover', r));
+    addGroup(K_NIGHT, 'night', h, per('night', r));
   }
-  for (let k = 0; k < Math.min(RF.herds, H); k++) addGroup(RF_KIND.atlanticbluetang, 'rove', (k * 7) % H, RF.herdSize[0] + rng() * (RF.herdSize[1] - RF.herdSize[0]));
+  for (let k = 0; k < Math.min(RF.herds, H); k++) addGroup(K_ROVE, 'rove', (k * 7) % H, RF.herdSize[0] + rng() * (RF.herdSize[1] - RF.herdSize[0]));
   const G = groups.length;
   let n = 0; for (const g of groups) { g.i0 = n; n += g.n; g.i1 = n; }
-  const mat = lifeMat('swarm', {
-    uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: RF_COLS }, uRFP: { value: RF_PARAM } },
+  const mat = lifeMat(indo ? 'swarm-indo' : 'swarm', {
+    uniforms: { uSun: SHARED.sunDir, uNight: SHARED.night, uRFC: { value: rfCols(RFK) }, uRFP: { value: rfParam(RFK) } },
     vdecl: 'uniform vec3 uSun; uniform float uNight; attribute vec2 aKind;' + RF_GLSL_DECL,
     vert: `vec4 rfP = uRFP[int(aKind.x + 0.5)];
       float rlPh = uTime * 15.0 * rfP.w + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
@@ -585,7 +630,7 @@ function createSchools(scene, A, world, rng) {
       float rlG = pow(abs(dot(rlSide, normalize(uSun))), 5.0) * (1.0 - uNight);
       vColor.rgb *= 1.0 + 0.6 * rlG; }`,
     fdecl: RF_GLSL_DECL,
-    frag: RF_FRAG,
+    frag: indo ? RF_FRAG_INDO : RF_FRAG,
   });
   const geo = reefFishGeo();
   const kindAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 2), 2);
@@ -593,11 +638,11 @@ function createSchools(scene, A, world, rng) {
   const mesh = makeInstanced(geo, mat, n, 'swarm');
   scene.add(mesh);
   const P = new Float32Array(n * 3), V = new Float32Array(n * 3), O = new Float32Array(n * 3), Y = new Float32Array(n), S = new Float32Array(n), PH = new Float32Array(n);
-  const VS = new Float32Array(n * 2), WY = new Float32Array(n), KD = new Uint8Array(n);
+  const WY = new Float32Array(n), KD = new Uint8Array(n), IN = new Uint8Array(n), PT = new Float32Array(n);   // IN: 1 = in its hole or under the sand, not drawn
   // per group: centre (cx, cy, cz), its home and night spots, alarm, spin, physics/shown flags, its own clock
   for (const g of groups) {
     const hd = heads[g.h], K = RFK[g.kind], r = hd.r;
-    g.alarm = 0; g.phys = 0; g.shown = 0; g.dt = 0; g.spin = (rng() < 0.5 ? -1 : 1) * (0.05 + rng() * 0.06); g.def = -1; g.defT = 0; g.defWait = 0; g.cur = 0; g.fl = -1e3; g.flx = 1e9; g.flz = 1e9; g.flt = 0; g.rad = 0;
+    g.alarm = 0; g.phys = 0; g.shown = 0; g.dt = 0; g.spin = (rng() < 0.5 ? -1 : 1) * (0.05 + rng() * 0.06); g.def = -1; g.defT = 0; g.defWait = 0; g.cur = 0; g.inN = 0; g.fl = -1e3; g.flx = 1e9; g.flz = 1e9; g.flt = 0; g.rad = 0;
     g.hx = hd.x; g.hy = hd.y; g.hz = hd.z; g.ext = r + 3;
     if (g.mode === 'top') { g.hy = Math.min(hd.y + 0.6 + r * 0.35, -0.9); g.spin *= 0.6; }
     else if (g.mode === 'hang') {
@@ -626,7 +671,7 @@ function createSchools(scene, A, world, rng) {
       else if (g.mode === 'rove') { const L = 1.4 + g.n * 0.05; O[k] = ux * L; O[k + 1] = uy * 0.5; O[k + 2] = uz * L; }
       else { const a = rng() * TAU, rr = r * (0.85 + rng() * 0.45); O[k] = Math.sin(a) * rr; O[k + 1] = -0.35 * r + rng() * (0.35 * r + 0.5); O[k + 2] = Math.cos(a) * rr; }
       let kind = g.kind;
-      if (g.mode === 'hang' && rng() < RF.hangMix) kind = RF_KIND.bluestripedgrunt;
+      if (g.mode === 'hang' && rng() < RF.hangMix) kind = K_HANG2;
       KD[i] = kind;
       const KK = RFK[kind];
       S[i] = KK.len[0] + rng() * (KK.len[1] - KK.len[0]); PH[i] = rng() * TAU; Y[i] = rng() * TAU;
@@ -654,23 +699,25 @@ function createSchools(scene, A, world, rng) {
         const vis = nearFocus(F, g.cx, g.cz, R_FAR) && inView(F, g.cx, g.cy + 1, g.cz, g.cull);
         // what the night does to this school (0 by day .. 1 at night)
         const nt = K.night === 'emerge' ? ACT.emerge : K.night === 'out' ? ACT.out : K.night === 'awake' ? 0 : ACT.shelter;
-        const gone = (K.night === 'bury' && nt > 0.97) || (K.night === 'emerge' && nt < 0.03);
+        // wrasse go under the sand at dusk and squirrelfish come out of their holes: each at its own moment, by swimming there
+        const den = K.night === 'bury' ? nt : K.night === 'emerge' ? 1 - nt : -1;
+        const gone = den > 0.999 && (g.inN === g.n || !g.shown);
+        if (gone && den > 0.999) { g.inN = g.n; for (let i = g.i0; i < g.i1; i++) IN[i] = 1; }
         if (!vis || gone) { if (g.shown) { for (let i = g.i0; i < g.i1; i++) writeHidden(arr, i * 16); g.shown = 0; dirty = true; } if (!vis) g.dt = 0; continue; }
         const dd = diverDist(F, g.cx, g.cy, g.cz);
         const usePhys = F.din && dd < g.ext + 11;
         // far schools move at 30 Hz (every other frame, a double step); near ones and those round the diver every frame
-        if (!usePhys && ((gi + frame) & 1) && g.shown && Math.hypot(F.cx - g.cx, F.cy - g.cy, F.cz - g.cz) > RF.far) { any = true; continue; }
-        const dt = Math.min(g.dt, 0.1); g.dt = 0;
+        if (!usePhys && g.shown) { const cd = Math.hypot(F.cx - g.cx, F.cy - g.cy, F.cz - g.cz) - g.rad; if (cd > RF.far - 6 && (gi + frame) % (cd > 34 ? 3 : 2)) { any = true; continue; } }
+        const dt = Math.min(g.dt, 0.1), fresh = !g.shown; g.dt = 0;
         g.shown = 1; any = true; dirty = true;
         // ---- the school as a whole
         const thr = g.mode === 'hang' ? 0.6 : g.mode === 'hover' ? 0.4 : 1;   // grunts and yellowtails let a slow diver come closer
         const threat = (dd < g.ext * 0.5 + 2 * thr ? (F.dsp > 1.3 ? 1 : 0.5 * thr) : dd < g.ext * 0.5 + 4.5 && F.dsp > 1.8 ? 0.7 : 0);
         g.alarm += ((threat > g.alarm ? threat : 0) - g.alarm) * lerpK(threat > g.alarm ? 4 : 0.35, dt);
-        let tx = g.hx, ty = g.hy, tz = g.hz, follow = 0.25, tight = 1, drop = 0, face = F.curYaw, spread = 0.5, scale = 1;
+        let tx = g.hx, ty = g.hy, tz = g.hz, follow = 0.25, tight = 1, drop = 0, face = F.curYaw, spread = 0.5;
         if (g.mode === 'cloud' || g.mode === 'top') {
           tight = (1 - 0.72 * nt) * (1 - 0.5 * g.alarm); drop = nt * (0.7 + hd.r * 0.25) + g.alarm * 0.35;
           if (g.mode === 'top') drop = nt * Math.max(0, g.hy - hd.y - 0.5) + g.alarm * 0.35;   // down to the head at night
-          if (K.night === 'bury') scale = 1 - nt;
         } else if (g.mode === 'hang') {
           tx = g.hx + (g.nx - g.hx) * nt; ty = g.hy + (g.ny - g.hy) * nt; tz = g.hz + (g.nz - g.hz) * nt; follow = 0.12;
           tight = (1 + 2.2 * nt) * (1 - 0.3 * g.alarm); spread = 0.15 + 0.9 * nt;
@@ -697,7 +744,7 @@ function createSchools(scene, A, world, rng) {
           follow = 0.25; tight = (1 - 0.5 * nt) * (1 - 0.3 * g.alarm); spread = 0.6;
           if (ul > 1.5) face = Math.atan2(ux, uz);
         } else {   // night: squirrelfish come out of the holes
-          scale = nt * (1 - 0.4 * g.alarm); tight = 1 - 0.3 * g.alarm; spread = 0.9;
+          tight = 1 - 0.3 * g.alarm; spread = 0.9;
         }
         g.cull = Math.max(g.ext, g.rad * Math.max(tight, 1) + 1);   // a spread night school is culled by its real size
         const ek = lerpK(follow, dt);
@@ -717,52 +764,77 @@ function createSchools(scene, A, world, rng) {
           if (usePhys && g.def < 0 && g.defWait <= 0 && dd < DA.r && F.dsp < DA.slow && nt < 0.5) { g.def = g.i0 + ((rnd() * g.n) | 0); g.defT = DA.time; g.defWait = DA.wait[0] + rnd() * (DA.wait[1] - DA.wait[0]); }
         }
         // the diver saw it: log the species (journal.js) for a school in view and close
-        if (F.din && dd < RF.sight.r + g.ext * 0.4 && scale > 0.4 && inView(F, g.cx, g.cy, g.cz, 0.5)) sighted(K.id, F.t);
+        if (F.din && dd < RF.sight.r + g.ext * 0.4 && den < 0.6 && inView(F, g.cx, g.cy, g.cz, 0.5)) sighted(K.id, F.t);
         // ---- each fish
         const ang = (g.mode === 'cloud' || g.mode === 'top' || g.mode === 'night' || g.mode === 'hover') ? F.t * g.spin : 0;
         const rot = g.mode === 'hang' ? -F.curYaw : 0;   // a grunt school lies across the current (local x across, z along it)
         const cs = Math.cos(ang + rot), sn = Math.sin(ang + rot);
-        if (usePhys && !g.phys) for (let i = g.i0; i < g.i1; i++) { V[i * 3] = V[i * 3 + 1] = V[i * 3 + 2] = 0; }
         g.phys = usePhys ? 1 : 0;
-        const sc = F.boost * (1 - 0.3 * nt * (K.night === 'shelter' ? 1 : 0)) * scale;
-        const R2 = K.kick + 0.55 * F.dsp, kick = 9 + 5 * F.dsp;
+        const sc = F.boost, R2 = K.kick + 0.55 * F.dsp, kick = 1.1 + 0.9 * F.dsp;   // m/s: how fast a fish wants out of the diver's way
         const gyF = g.mode === 'hang' || g.mode === 'night';
+        const hunts = huntersNear(g.cx, g.cz, g.rad + 1), hunted = hunts.length > 0;
+        const kV = lerpK(usePhys || hunted ? 7 : 3.5, dt), graze = g.mode === 'rove' && nt < 0.5, pick = g.mode === 'cloud' || g.mode === 'top';
+        const cruise = g.mode === 'rove' ? RF.move.rove * (1.5 + g.alarm) : 0.35 + 0.9 * g.alarm, t = F.t;
+        let inN = 0;
         for (let i = g.i0; i < g.i1; i++) {
-          const k = i * 3, ph = PH[i], t = F.t;
+          const k = i * 3, ph = PH[i], KK = RFK[KD[i]], L = S[i];
           const ox = O[k] * tight, oz = O[k + 2] * tight;
-          const hX = g.cx + ox * cs - oz * sn + Math.sin(t * 0.7 + ph) * 0.18 * spread * 2;
+          let hX = g.cx + ox * cs - oz * sn + Math.sin(t * 0.7 + ph) * 0.18 * spread * 2;
           let hY = g.cy + O[k + 1] * (g.mode === 'cloud' ? 0.35 + 0.65 * tight : tight) - drop + Math.sin(t * 0.9 + ph * 1.3) * 0.1;
-          const hZ = g.cz + ox * sn + oz * cs + Math.cos(t * 0.6 + ph) * 0.18 * spread * 2;
+          let hZ = g.cz + ox * sn + oz * cs + Math.cos(t * 0.6 + ph) * 0.18 * spread * 2;
           if (gyF) hY = Math.max(hY, g.cy - 0.6);
-          if (hY < g.fl) hY = g.fl;
-          let yawT, pitch = 0;
+          const fl = fq(P[k], P[k + 2]) + 0.1 + L * KK.deep * 0.2;   // the rock or sand right under it
+          let feed = 0, vmax = cruise + 0.5;
+          if (graze || pick) {   // now and then a fish breaks off for a bite: a peck at the rock (tangs), a dart at a crumb in the water
+            const q = t * (graze ? 0.16 : 0.21) + ph * 1.7, nq = Math.floor(q), u = q - nq;
+            if (u < (graze ? 0.42 : 0.12)) {
+              const h1 = Math.sin(nq * 12.9 + ph * 78.2) * 43758.5, r1 = (h1 - Math.floor(h1)) * TAU;
+              if (graze) { hY = fl + 0.03; feed = P[k + 1] < fl + 0.25 ? 1 : 0; hX += Math.sin(r1) * 0.3; hZ += Math.cos(r1) * 0.3; }
+              else { hX += Math.sin(r1) * 0.45; hZ += Math.cos(r1) * 0.45; hY += Math.sin(r1 * 3) * 0.2; vmax += 0.5; }
+            }
+          }
+          let home = 0;
+          if (den >= 0) {   // to bed: each fish at its own moment (its phase), down to a hole under its spot
+            home = den > 0.04 + 0.86 * (ph / TAU) ? 1 : 0;
+            if (IN[i]) {
+              if (home) { inN++; if (fresh) writeHidden(arr, i * 16); continue; }
+              IN[i] = 0; P[k] = hX; P[k + 2] = hZ; P[k + 1] = Math.min(fq(hX, hZ), gy(hX, hZ)) - L * 0.5; V[k] = V[k + 2] = 0; V[k + 1] = 0.35;   // out of the hole, nose up
+            } else if (home) {
+              if (fresh) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
+              hX = P[k] + V[k] * 0.4; hZ = P[k + 2] + V[k + 2] * 0.4; hY = Math.min(fl, P[k + 1]) - 1; vmax = Math.max(vmax, 0.9);
+              if (P[k + 1] < fl - 0.1 - L * 0.55 && P[k + 1] < gy(P[k], P[k + 2]) - L * 0.4) { IN[i] = 1; inN++; writeHidden(arr, i * 16); continue; }
+            }
+          }
+          if (!home && hY < fl) hY = fl;
+          if (hY < g.fl && g.mode === 'hover') hY = g.fl;
+          if (fresh && !home && den < 0.02) { P[k] = hX; P[k + 1] = hY; P[k + 2] = hZ; V[k] = V[k + 1] = V[k + 2] = 0; Y[i] = face + Math.sin(ph * 7.3) * spread; WY[i] = 0; }   // (it was out of sight: it starts where it lives)
+          // what it wants: back to its place in the school, away from a diver or a hunter
+          let wx = (hX - P[k]) * 1.1, wy = (hY - P[k + 1]) * 1.1, wz = (hZ - P[k + 2]) * 1.1;
+          { const m2 = wx * wx + wy * wy + wz * wz; if (m2 > vmax * vmax) { const f = vmax / Math.sqrt(m2); wx *= f; wy *= f; wz *= f; } }
+          let scared = 0;
           if (usePhys) {
-            let ax = (hX - P[k]) * 3.2 - V[k] * 2.2, ay = (hY - P[k + 1]) * 3.2 - V[k + 1] * 2.2, az = (hZ - P[k + 2]) * 3.2 - V[k + 2] * 2.2;
             const rx = P[k] - F.dx, ry = P[k + 1] - F.dy, rz = P[k + 2] - F.dz, d2 = rx * rx + ry * ry + rz * rz;
             if (i === g.def) {   // the guard: straight at the diver's mask, then back
-              const d = Math.sqrt(d2) || 1; if (d > 0.55) { const pl = RF.move.dash.pull; ax += -rx / d * pl; ay += -ry / d * pl * 0.7; az += -rz / d * pl; } else g.defT = Math.min(g.defT, 0.15);
-            } else if (d2 < R2 * R2 && d2 > 1e-4) { const d = Math.sqrt(d2), f = kick * (1 - d / R2) / d; ax += rx * f; ay += ry * f * 0.6; az += rz * f; }
-            V[k] += ax * dt; V[k + 1] += ay * dt; V[k + 2] += az * dt;
-            const sp2 = V[k] * V[k] + V[k + 1] * V[k + 1] + V[k + 2] * V[k + 2];
-            if (sp2 > 12) { const f = 3.46 / Math.sqrt(sp2); V[k] *= f; V[k + 1] *= f; V[k + 2] *= f; }
-            P[k] += V[k] * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += V[k + 2] * dt;
-            if (P[k + 1] < g.fl) { P[k + 1] = g.fl; if (V[k + 1] < 0) V[k + 1] = 0; }   // a diver above does not push it into the bottom
-            const hs = V[k] * V[k] + V[k + 2] * V[k + 2];
-            yawT = hs > 0.09 ? Math.atan2(V[k], V[k + 2]) : face + Math.sin(ph * 7.3) * spread;
-            pitch = clamp(V[k + 1] * 0.5, -0.6, 0.6);
-          } else {
-            // carried with the school: a fish moving faster than a drift faces the way it goes; hanging still, it faces the
-            // school's way (into the current, along its path, or at the diver)
-            if (dt > 1e-5) { const vx = (hX - P[k]) / dt, vz = (hZ - P[k + 2]) / dt; if (vx * vx + vz * vz < 4) { const e = lerpK(1.5, dt); VS[i * 2] += (vx - VS[i * 2]) * e; VS[i * 2 + 1] += (vz - VS[i * 2 + 1]) * e; } }
-            P[k] = hX; P[k + 1] = hY; P[k + 2] = hZ;
-            yawT = face + Math.sin(ph * 7.3 + t * 0.3) * spread;
-            const ms = Math.hypot(VS[i * 2], VS[i * 2 + 1]), wv = clamp((ms - 0.08) / 0.12, 0, 1); if (wv > 0) yawT += wrapA(Math.atan2(VS[i * 2], VS[i * 2 + 1]) - yawT) * wv;
+              const d = Math.sqrt(d2) || 1; if (d > 0.55) { const pl = 2.6; wx = -rx / d * pl; wy = -ry / d * pl * 0.7; wz = -rz / d * pl; scared = 0.6; } else g.defT = Math.min(g.defT, 0.15);
+            } else if (d2 < R2 * R2 && d2 > 1e-4) { const d = Math.sqrt(d2), q = 1 - d / R2, f = kick * Math.min(1, q * 1.6) / d; scared = Math.min(1, q * 2); wx += rx * f; wy += ry * f * 0.6; wz += rz * f; }
           }
-          { const wm = usePhys ? 5 : 1.5, ac = (usePhys ? 40 : 6) * dt, want = clamp(wrapA(yawT - Y[i]) * 4, -wm, wm); WY[i] += clamp(want - WY[i], -ac, ac); Y[i] += WY[i] * dt; }   // eased turn rate
-          const KK = RFK[KD[i]], s = S[i] * sc;
-          if (s < 1e-3) { writeHidden(arr, i * 16); continue; }
-          writeTRS(arr, i * 16, P[k], Math.min(P[k + 1], -0.25), P[k + 2], Y[i], -pitch, 0, s * KK.slim, s * KK.deep, s);
+          if (hunted && huntPush(hunts, P[k], P[k + 1], P[k + 2]) > 0) { wx += HP3[0] * 2.4; wy += HP3[1] * 2; wz += HP3[2] * 2.4; if (HP3[3] > scared) scared = HP3[3]; }
+          const e = scared > 0 ? Math.min(1, kV * (1 + scared)) : kV;
+          V[k] += (wx - V[k]) * e; V[k + 1] += (wy - V[k + 1]) * e; V[k + 2] += (wz - V[k + 2]) * e;
+          // the nose follows the way it goes (at rest: the school's way), with an eased turn rate; and it goes where the nose points,
+          // sculling only a little sideways
+          const hs2 = V[k] * V[k] + V[k + 2] * V[k + 2], hs = Math.sqrt(hs2);
+          let yT = face + Math.sin(ph * 7.3 + t * 0.3) * spread;
+          const wv = clamp((hs - 0.05) / 0.12, 0, 1); if (wv > 0) yT += wrapA(Math.atan2(V[k], V[k + 2]) - yT) * wv;
+          { const wm = 2.2 + 6 * scared, ac = (14 + 60 * scared) * dt, want = clamp(wrapA(yT - Y[i]) * 5, -wm, wm); WY[i] += clamp(want - WY[i], -ac, ac); Y[i] += WY[i] * dt; }
+          const nx = Math.sin(Y[i]), nz = Math.cos(Y[i]), fw = Math.max(V[k] * nx + V[k + 2] * nz, 0), sd = clamp((V[k] * nz - V[k + 2] * nx) * 0.3, -0.12 - 0.5 * scared, 0.12 + 0.5 * scared);
+          P[k] += (nx * fw + nz * sd) * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += (nz * fw - nx * sd) * dt;
+          if (!home && P[k + 1] < fl) { P[k + 1] = Math.min(fl, P[k + 1] + (den < 0 ? 1.2 * dt + Math.max(0, fl - P[k + 1] - 0.25) : 0.5 * dt)); if (V[k + 1] < 0) V[k + 1] = 0; }   // over the rock, never into it (one coming out of its hole: up)
+          const pitch = home && P[k + 1] < fl + 0.4 ? -0.9 : feed ? -0.75 : clamp(V[k + 1] / Math.max(hs, 0.25) * 0.8, -0.7, 0.7);
+          PT[i] += (pitch - PT[i]) * Math.min(1, dt * 6);
+          writeTRS(arr, i * 16, P[k], Math.min(P[k + 1], -0.25), P[k + 2], Y[i], -PT[i], clamp(-WY[i] * 0.08, -0.35, 0.35), L * sc * KK.slim, L * sc * KK.deep, L * sc);
         }
+        g.inN = inN;
       }
       mesh.visible = any;
       if (dirty) mesh.instanceMatrix.needsUpdate = true;
@@ -1793,13 +1865,15 @@ function createParticles(scene, A, world, rng) {
   geo.setAttribute('aCol', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aKind', new THREE.BufferAttribute(kindA, 1).setUsage(THREE.DynamicDrawUsage));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const U = { uScale: { value: 600 } };
+  const U = { uScale: { value: 600 }, uAbs: SHARED.uwAbs, uFogs: SHARED.uwFog, uUw: SHARED.uw };
   const mat = new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: `attribute float aSize; attribute vec4 aCol; attribute float aKind; uniform float uScale;
+    vertexShader: `uniform vec3 uAbs; uniform vec3 uFogs[3]; uniform vec4 uUw; attribute float aSize; attribute vec4 aCol; attribute float aKind; uniform float uScale;
       varying vec4 vCol; varying float vKind;
       void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = max(aSize * uScale / max(-mv.z, 0.1), aSize > 0.0 ? 1.5 : 0.0); vCol = aCol; vKind = aKind; }`,
+        gl_PointSize = max(aSize * uScale / max(-mv.z, 0.1), aSize > 0.0 ? 1.5 : 0.0); vCol = aCol; vKind = aKind;
+        // stirred-up sand and the rest take the water's colour with depth and distance, like all else down there (they were drawn as in air: orange clouds in blue water)
+        if (uUw.x > 0.5) { vCol.rgb *= exp(-max(-(modelMatrix * vec4(position, 1.0)).y, 0.0) * uAbs); vCol.rgb = mix(vCol.rgb, uFogs[1], 1.0 - exp(mv.z * uUw.y)); } }`,
     fragmentShader: `varying vec4 vCol; varying float vKind;
       void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard;
         float a;
@@ -1820,7 +1894,7 @@ function createParticles(scene, A, world, rng) {
     age[i] = 0; life[i] = lf; s0[i] = sa; s1[i] = sb; kind[i] = k; a0[i] = a; wob[i] = rng() * TAU;
     col[i * 4] = r; col[i * 4 + 1] = g; col[i * 4 + 2] = b; kindA[i] = k;
   }
-  const sandCol = new THREE.Color('#e3cfa0');
+  const sandCol = new THREE.Color('#e3cfa0').convertLinearToSRGB();   // (written straight to the screen, so in display values)
   // (Crevices and caves used to puff streams of bubbles here. Rock does not breathe out air, and the streams read as rings
   // floating up round the rocks, so they are gone; the draws stay so every creature placed after this keeps its place.)
   for (let i = 0, n = A.holes.length + A.caves.length; i < n; i++) rng();
@@ -1900,7 +1974,7 @@ function createPlankton(scene, rng) {
   return {
     points: pts,
     update(F) {
-      U.uVis.value = sstep(0.15, 0.8, F.dive);
+      U.uVis.value = F.cy < 0.3 ? sstep(0.15, 0.8, F.dive) : 0;
       pts.visible = U.uVis.value > 0.01 && F.fy < 0.5;
       U.uCenter.value.set(F.fx, Math.min(F.fy, -1), F.fz);
       U.uFloor.value = F.dground;
@@ -1950,7 +2024,7 @@ function createLightShafts(scene, rng) {
     mesh,
     update(F) {
       const sunUp = sstep(0.1, 0.45, SHARED.sunDir.value.y);
-      U.uInt.value = 0.16 * sunUp * (1 - F.night) * sstep(0.3, 0.9, F.dive);
+      U.uInt.value = 0.16 * sunUp * (1 - F.night) * sstep(0.3, 0.9, F.dive) * (F.cy < 0.3 ? 1 : 0);   // (from under water only: from the helm's reef view they were pale smears over the bottom)
       mesh.visible = U.uInt.value > 0.003;
       U.uCenter.value.set(F.fx, 0, F.fz);
       U.uLen.value = clamp(-F.dground, 4, 18);
@@ -1975,6 +2049,11 @@ const PROFILES = {
   anchor: { puffers: 2, boxfish: 1, turtles: 1, rays: 1, parrot: 2, octopus: true, spawn: 0.8 },
   // Phase 12 (2.2): a region's own sites (region.js life(): stations and lagoons). bigOnly: only the big animals, none of the
   // home reef's small fish and critters (the Caribbean schools, eels, crabs ...), which a far region does not have.
+  // the far coral chain's dive sites (regions/coral/reefs.js): Indo-Pacific fish (INDO_KINDS); no Caribbean parrotfish, eel or moray
+  'indo-wall': { indo: true, puffers: 2, boxfish: 1, turtles: 1, rays: 0, octopus: true, spawn: 1 },
+  'indo-spurs': { indo: true, puffers: 2, boxfish: 2, turtles: 1, rays: 1, octopus: true, spawn: 1.3 },
+  'indo-heart': { indo: true, puffers: 1, boxfish: 2, turtles: 0, rays: 1, octopus: true, spawn: 1.4 },
+  'indo-gate': { indo: true, puffers: 1, boxfish: 0, turtles: 1, rays: 0, octopus: false, spawn: 0.6 },
   'region-station': { mantas: 3, bigOnly: true },
   'region-lagoon': { turtles: 3, bigOnly: true },
 };
@@ -2012,11 +2091,11 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
   fx.puff = particles.puff; fx.ink = particles.ink; fx.bubbles = particles.bubbles; fx.ripple = particles.ripple; fx.bundle = particles.bundle;
   yield;
   const small = !PR.bigOnly;   // (Phase 12: a region site's big animals alone; every other profile builds exactly as before)
-  const swarms = small ? createSchools(root, A, world, rng) : null; yield;   // the named schools (REEF_FISH)
+  const swarms = small ? createSchools(root, A, world, rng, !!PR.indo) : null; yield;   // the named schools (REEF_FISH)
   // Clownfish are Indo-Pacific; every reef here is Caribbean, so none live in the anemones unless a profile says clown: true
   const clown = PR.clown ? createClownfish(root, A, rng) : null; yield;
   const eels = small ? createGardenEels(root, A, world, rng, features.eelField ?? null) : null; yield;
-  const morays = small ? createMorays(root, A, world, rng) : null; yield;
+  const morays = small && !PR.indo ? createMorays(root, A, world, rng) : null; yield;
   const crabs = small ? createCrabs(root, A, world, rng, fx) : null; yield;
   const bottom = small ? createBottom(root, A, world, rng) : null; yield;
   const shrimp = small ? createShrimp(root, A, rng) : null; yield;

@@ -71,7 +71,9 @@ const s = sec();
 ok('wrecks.js streams her interior away from home (a schooner hold, built over frames)', s && s.state === 'live' && s.type === 'schooner' && s.region && s.kit.rooms.length === 2, s ? s.state : 'no section');
 const ids = s ? s.pickups.map((p) => p.id).sort() : [];
 ok('her pickups are her own two, saved under her id; none of the home schooner\'s', ids.join() === 'test-schooner/compass,test-schooner/log', ids.join());
-ok('no salvage and no fish from the home schooner', s && s.salvageDefs.length === 0 && wrecks.stats.fish === 0 && wrecks.salvage.length === 0);
+ok('no salvage from the home schooner', s && s.salvageDefs.length === 0 && wrecks.salvage.length === 0);
+// (changed: region wrecks stood empty of fish; the ones in waters that have such fish now hold their own)
+ok('fish live in the region wreck: its rooms\' schools and groupers, no more', s && wrecks.stats.fish === s.kit.schools.reduce((n, q) => n + q.n, 0) + s.kit.groupers.length && wrecks.stats.fish > 0, String(wrecks.stats.fish));
 ok('her own loot is priced on the market', LOOT_PRICES['loot-test-compass'] && LOOT_PRICES['loot-test-compass'].base === 90);
 ok('her interior hangs in the region group, which the region gate leaves shown', s && s.group.parent && s.group.parent.name === 'wrecks-region' && s.group.parent.parent === scene);
 ok('measure() counts the region interior', wrecks.measure().tris > 1000, JSON.stringify(wrecks.measure()));

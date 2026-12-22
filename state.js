@@ -263,6 +263,7 @@ export function createGameState() {
 function otherHolds(g) {
   const fl = g.yard && g.yard.fleet, op = g.outposts && g.outposts.sites;   // (and fish left in outpost storage, outposts.js)
   const stored = op && typeof op === 'object' ? Object.values(op).flatMap((s) => (s && Array.isArray(s.store) ? s.store.filter((f) => f && Number.isFinite(f.id)) : [])) : [];
+  if (g.home && Array.isArray(g.home.ice)) stored.push(...g.home.ice.filter((f) => f && Number.isFinite(f.id)));   // (and on ice at the Key, home-perks.js)
   if (!fl || typeof fl !== 'object') return stored;
   return Object.values(fl).flatMap((b) => (b && Array.isArray(b.hold) ? b.hold.filter((f) => f && Number.isFinite(f.id)) : [])).concat(stored);
 }

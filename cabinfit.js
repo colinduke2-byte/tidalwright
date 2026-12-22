@@ -130,7 +130,7 @@ function homely(c, t, id, out) {
       for (const k of [-1, 1]) B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.022, 10), '#d8a93e', B.at(x, y + k * 0.083, z), K.METAL);
       B.rod(V(x, y - 0.09, z), V(x, y - 0.2, z), 0.006, 0.014, '#d8a93e', 5, true);
     }
-    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs + 0.12, yc - 0.27, za + 0.85), col: new THREE.Color('#ff7a4a'), power: 0.09, flicker: 0.4 });
+    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs - 0.08, yc - 0.42, za + 0.95), col: new THREE.Color('#ff7a4a'), power: 0.09, flicker: 0.4 });
     const y = sole + 1.32, z = za + 0.012, x = -(xs + 0.12);   // the scroll on the after bulkhead: a mountain and a sail in ink
     box(0.24, 0.44, 0.004, '#ece2c8', x, y, z, K.CLOTH); for (const k of [-1, 1]) B.rod(V(x - 0.14, y + k * 0.225, z + 0.008), V(x + 0.14, y + k * 0.225, z + 0.008), 0.011, 0.011, COL.woodDark, 6, true);
     for (const [px, py2, w, h, rz] of [[-0.03, 0.06, 0.012, 0.15, 0.6], [0.045, 0.05, 0.012, 0.17, -0.65], [0.0, -0.1, 0.13, 0.008, 0.05], [-0.02, -0.06, 0.05, 0.05, 0.78], [0.07, -0.16, 0.022, 0.022, 0]]) box(w, h, 0.003, px === 0.07 ? '#b5382c' : '#33322f', x + px, y + py2, z + 0.004, K.CLOTH, 0, 0, rz);
@@ -213,13 +213,13 @@ function mk(c, blocks = []) {
     box(0.65, 0.04, 0.39, c.PAL.beam, x, y + 0.37, z, K.PANEL, 0, ry, 0);
     for (const s of [1, -1]) B.geo(new THREE.TorusGeometry(0.05, 0.012, 4, 8, Math.PI), FIT.rope, B.at(x + Math.cos(ry) * s * 0.33, y + 0.28, z - Math.sin(ry) * s * 0.33, 0, ry + Math.PI / 2, 0));
   };
-  const sailbag = (x, y, z, s = 1, col = FIT.bag, rz = 0) => {
+  const sailbag = (x, y, z, s = 1, col = FIT.bag, rz = 0, binned = false) => {   // (binned: one of many behind boards, only its top seen: fewer triangles, no neck)
     block(x - 0.2 * s, x + 0.2 * s, z - 0.32 * s, z + 0.34 * s, y);
-    const g = new THREE.SphereGeometry(0.2 * s, 10, 7), p = g.attributes.position;
+    const g = binned ? new THREE.SphereGeometry(0.2 * s, 9, 4, 0, Math.PI * 2, 0, Math.PI * 0.62) : new THREE.SphereGeometry(0.2 * s, 10, 7), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setY(i, yy * (yy > 0 ? 0.75 : 0.55)); p.setX(i, p.getX(i) * (1 + 0.08 * Math.sin(i * 1.7))); }
     g.computeVertexNormals();
     B.geo(g, col, B.at(x, y + 0.1 * s, z, 0, 0.4, rz, 1, 1, 1.6), K.CLOTH);
-    B.rod(V(x, y + 0.24 * s, z + 0.28 * s), V(x, y + 0.27 * s, z + 0.36 * s), 0.02 * s, 0.01, FIT.rope, 5, true);   // the neck, tied
+    if (!binned) B.rod(V(x, y + 0.24 * s, z + 0.28 * s), V(x, y + 0.27 * s, z + 0.36 * s), 0.02 * s, 0.01, FIT.rope, 5, true);   // the neck, tied
   };
   const cask = (x, y, z, r = 0.16, h = 0.42, lying = false) => {
     block(x - r * 1.12, x + r * 1.12, z - (lying ? h / 2 : r * 1.12), z + (lying ? h / 2 : r * 1.12), y - r);
@@ -227,7 +227,7 @@ function mk(c, blocks = []) {
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.12 * Math.cos(p.getY(i) / h * Math.PI); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
     g.computeVertexNormals();
     B.geo(g, FIT.cask, B.at(x, y, z, lying ? Math.PI / 2 : 0, 0, 0), K.PANEL);
-    for (const f of [-0.32, 0.32]) B.geo(new THREE.TorusGeometry(r * (1 + 0.12 * Math.cos(f * Math.PI)), 0.008, 4, 14), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? 0 : Math.PI / 2, 0, 0), K.METAL);
+    for (const f of [-0.32, 0.32]) B.geo(new THREE.TorusGeometry(r * (1 + 0.12 * Math.cos(f * Math.PI)), 0.008, 3, 12), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? 0 : Math.PI / 2, 0, 0), K.METAL);
   };
   return { box, berth, oilskin, lantern, chest, sailbag, cask, block };
 }
@@ -356,8 +356,8 @@ function junkHold(c, t) {
     for (const z of [a, b]) for (let k = 0; k < 3; k++) { const x1 = xh(z, y + 0.09 + k * 0.17) - 0.03; if (x1 > x0 + 0.1) t.box(x1 - x0, 0.15, 0.03, FIT.crate, sx * (x0 + x1) / 2, y + 0.09 + k * 0.17, z); }
     t.block(sx * x0, sx * 9, a, b);
     for (let i = 0, z = a + 0.32; z < b - 0.25; z += 0.42, i++) {
-      if ((i + (sx > 0 ? 0 : 1)) % 3 === 2) { for (const dx of [0.22, 0.48]) { const g = new THREE.LatheGeometry([[0.01, 0], [0.09, 0], [0.16, 0.14], [0.17, 0.28], [0.1, 0.42], [0.07, 0.45], [0.09, 0.48]].map((q) => new THREE.Vector2(q[0], q[1])), 12); B.geo(g, i % 2 ? '#6d4a34' : '#4f5b45', B.at(sx * (x0 + dx), y, z), K.PAINT); B.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), FIT.canvas, B.at(sx * (x0 + dx), y + 0.485, z), K.CLOTH); } }   // glazed oil jars, tied down with cloth
-      else for (const [dx, dy, s] of [[0.24, 0, 0.95], [0.56, 0.02, 0.95], [0.38, 0.24, 0.85]]) t.sailbag(sx * (x0 + dx), y + dy, z, s, i % 2 ? FIT.sack : '#b9a273', 0.15);
+      if ((i + (sx > 0 ? 0 : 1)) % 3 === 2) { for (const dx of [0.22, 0.48]) { const g = new THREE.LatheGeometry([[0.09, 0], [0.16, 0.14], [0.17, 0.28], [0.1, 0.42], [0.07, 0.45], [0.09, 0.48]].map((q) => new THREE.Vector2(q[0], q[1])), 9); B.geo(g, i % 2 ? '#6d4a34' : '#4f5b45', B.at(sx * (x0 + dx), y, z), K.PAINT); B.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), FIT.canvas, B.at(sx * (x0 + dx), y + 0.485, z), K.CLOTH); } }   // glazed oil jars, tied down with cloth
+      else for (const [dx, dy, s] of [[0.24, 0, 0.95], [0.56, 0.02, 0.95], [0.38, 0.24, 0.85]]) t.sailbag(sx * (x0 + dx), y + dy, z, s, i % 2 ? FIT.sack : '#b9a273', 0.15, true);
     }
   }
   for (const [x, z] of [[0.62, mz - 0.28], [0.62, mz + 0.24], [-0.62, mz - 0.28]]) t.cask(x, y + 0.24, z, 0.18, 0.48);

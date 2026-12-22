@@ -1,0 +1,9 @@
+// A quest's mark goes on the chart where the work was done: node --import ./tests/zone/on-index.mjs tests/story/marks-node.mjs
+const Qm = await import('../../quests.js'), { ISLANDS } = await import('../../atlas.js');
+let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${x ? `  [${x}]` : ''}`); };
+const L = new Map(), st = { g: { day: 1, money: 0, bag: [], hold: [] }, isNight: () => true, on(e, f) { L.set(e, [...(L.get(e) || []), f]); }, emit(e, ...a) { for (const f of L.get(e) || []) f(...a); }, addMoney(n) { this.g.money += n; }, save() {} };
+const I = ISLANDS.find((i) => i.id === 'mangrove'), p = { mode: 'walk', position: { x: I.x + 60, z: I.z - 20 } }, world = { mapPlaces: [{ id: 'other', name: 'Other' }] }, q = Qm.createQuests({ state: st, player: p, get: () => ({ world }) });
+ok('taken on', q.take('q28').ok); q.update(1); q.event({ type: 'spot', bird: 'cuckoo' }); q.choose('q28', 'b'); p.position.x = I.x + 110; q.update(60); q.event({ type: 'spot', bird: 'cuckoo' }); q.update(60); q.event({ type: 'spot', bird: 'cuckoo' }); q.update(1);
+const m = world.mapPlaces.find((x) => x.quest); ok('the listening stop is on the chart, where the birds were named', !!m && m.name === 'Listening stop' && m.x === I.x + 110 && m.z === I.z - 20, JSON.stringify(m)); ok('other marks stay', world.mapPlaces.some((x) => x.id === 'other'));
+const g2 = JSON.parse(JSON.stringify(st.g)); world.mapPlaces.length = 0; st.g = g2; st.emit('load'); q.update(1); ok('still there after a load, once', world.mapPlaces.filter((x) => x.quest).length === 1); st.g = { quests: { d: { q28: { c: 'b', day: 2 } }, a: {}, keep: ['A listening stop'] } }; st.emit('load'); q.update(1); ok('an old save without a place loads with no mark', !world.mapPlaces.some((x) => x.quest) && st.g.quests.keep.length === 1);
+console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);
