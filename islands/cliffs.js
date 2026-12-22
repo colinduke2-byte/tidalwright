@@ -53,7 +53,8 @@ function combe(x, z, behind, l, up) {
 
 export function shape(I) {
   const P = plan(I), R = I.r * 1.6;
-  const _g = {}, look = [{ x: I.x + 382, z: I.z + 55, r: 62 }], open = LANDFORMS.on ? openLand(I, WORKED, { more: look }) : null, firm = LANDFORMS.on ? openLand(I, WORKED, { pad: 1, fade: 7, cell: 4, more: look }) : null;   // look: the town's lookout on the east headland (town.js finds it by the ground); clear of the worked land for hill relief, and for the cliffs' edge
+  const way = [{ r: 8, pts: [[-1448, -3111], [-1427, -3129], [-1403, -3141], [-1391, -3144], [-1386, -3172], [-1386, -3200], [-1384, -3213], [-1364, -3234], [-1345, -3253], [-1333, -3261], [-1320, -3266], [-1306, -3266], [-1295, -3259], [-1269, -3251], [-1243, -3260], [-1228, -3274]] }];   // the trail up to the lookout (gullhaven.js plans it on this ground)
+  const _g = {}, look = [{ x: I.x + 382, z: I.z + 55, r: 62 }], open = LANDFORMS.on ? openLand(I, WORKED, { more: look, lines: way }) : null, firm = LANDFORMS.on ? openLand(I, WORKED, { pad: 1, fade: 7, cell: 4, more: look, lines: way }) : null;   // look: the town's lookout on the east headland (town.js finds it by the ground); clear of the worked land for hill relief, and for the cliffs' edge
   function geo(x, z) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u, v) + 1e-6, s = u / d, c = v / d;
     const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
@@ -254,7 +255,7 @@ export function* build(I, ctx) {
   yield 'shrubs';
   const trees = [];
   yield* S.scatterLand(sc, rng, box, 90, 9000, H, (x, z, h) => {
-    if (h < 4 || h > 45 || nearDock(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.45) return null;
+    if (h < 4 || h > 45 || nearDock(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.45 || Math.min(H(x + 5, z), H(x - 5, z), H(x, z + 5), H(x, z - 5)) < h - 4) return null;   // (nor on the brink)
     const vale = shp.geo(x, z).bay; if (rng() > 0.13 + vale * 1.5 + shp.wear(x, z) * 1.1) return null;   // in the combe, and out of the wind in the gullies
     trees.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
     return { key: vale > 0.2 && rng() < 0.6 ? 'pine' : 'windtree', ry: -0.37 + (rng() - 0.5) * 0.4, s: 0.9 + rng() * 0.5 };   // bent away from the prevailing wind

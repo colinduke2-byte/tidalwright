@@ -128,12 +128,15 @@ export function shape(I) {
   // The moor is old lava lying in flows: on open ground it climbs in low steps, a riser and a tread to each flow, and rain has cut gullies
   // through them. Clear of the station's land and of everything ROCK places by hand.
   const LEE = Array.from({ length: 12 }, (_, i) => { const th = -2.5 + i * 0.17; return polar([th, geo(I.x + Math.sin(th) * 200, I.z + Math.cos(th) * 200).shore]); });   // the lee shore, where outposts.js looks for the Lee berth
+  const RISE = [[586, 5413], [608, 5433], [630, 5453], [648, 5477], [660, 5505], [669, 5533], [666, 5562], [665, 5591], [673, 5619], [686, 5646], [703, 5671], [721, 5694], [745, 5711], [756, 5739], [774, 5763],
+    [789, 5789], [802, 5816], [815, 5843], [839, 5861], [866, 5873], [892, 5888], [911, 5911], [927, 5936], [944, 5952]];   // the way trails.js finds from shore to shore; the station's paths join it
   const at = (r) => ([x, z]) => ({ x, z, r }), open = LANDFORMS.on ? openLand(I, WORKED, { pad: 2, fade: 16, more: [...ROCK.scarps.flat().map(at(6)), ...ROCK.tors.map(at(5)), ...ROCK.runs.flatMap((q) => q.pts).map(at(6)), ...ROCK.flushes.map(([x, z, r]) => ({ x, z, r })), ...ROCK.lees.map(([x, z, r]) => ({ x, z, r }))],
-    lines: [...LAND.valleys.map((v) => ({ pts: v.pts.map(polar), r: 20 })), { pts: LEE, r: 40 }] }) : null;
+    lines: [...LAND.valleys.map((v) => ({ pts: v.pts.map(polar), r: 20 })), { pts: LEE, r: 40 }, { pts: RISE, r: 16 }, { pts: [[875, 5747], [945, 5745]], r: 40 }] }) : null;
   const FLOW = 5.2;
   function flows(x, z, h) {
     const k = open(x, z); if (k < 0.01) return h;
-    const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, v = h - k * sm(35, 110, d) * worn(dx, dz, d, 9, 1.3) * Math.min(5, 0.3 * (h - 4)) * sm(5, 13, h);
+    const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6;
+    const v = h - k * sm(35, 110, d) * worn(dx, dz, d, 9, 1.3) * Math.min(5, 0.3 * (h - 4)) * sm(5, 13, h);
     const q = (v + 1.6 * N(x * 0.012 - 3, z * 0.012 + 5)) / FLOW, f = q - Math.floor(q);
     return v + k * 0.62 * sm(6, 11, h) * FLOW * (sm(0.5, 0.95, f) - f);
   }

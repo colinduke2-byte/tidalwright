@@ -1,7 +1,7 @@
 // Stillwater Rock: a bare, rounded granite islet (about 20 m high) with tors and boulders, lichen and bird lime, low
 // rock shelves where seals haul out, gulls overhead and a stone cairn on top. The kelp forest around it is zones.js.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline, mulberry } from './common.js';
+import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline, mulberry, segDist } from './common.js';
 import * as S from '../shore.js';
 import { dropOverCuts, KEEP, keepWeight, LANDFORMS, openLand } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
@@ -40,6 +40,9 @@ function blocks(x, z) {
   _b[1] = Math.max(sm(0.12, 0.03, Math.abs(u - i - 0.5)), sm(0.09, 0.025, Math.abs(v - j - 0.5)));
   return _b;
 }
+
+/** Metres from (x, z) to the nearest of the rock's own ways. */
+const wayD = (x, z) => { let d = 1e9; for (const p of WORKED.paths) for (let i = 1; i < p.pts.length; i++) d = Math.min(d, segDist(x, z, ...p.pts[i - 1], ...p.pts[i], _b)); return d; };
 
 export function shape(I) {
   const open = LANDFORMS.on ? openLand(I, WORKED, { pad: 2, fade: 8, cell: 4, more: [{ x: I.x - 21, z: I.z + 5, r: 9 }] }) : null;
@@ -147,7 +150,7 @@ export function* build(I, ctx) {
   // granite tors and boulders over the dome
   const box = { x0: I.x - 110, x1: I.x + 110, z0: I.z - 110, z1: I.z + 110 };
   yield* S.scatterLand(sc, rng, box, 120, 4000, H, (x, z, h) => {
-    if (h < 1.5) return null; const s = 0.6 + Math.pow(rng(), 2.2) * 3.4; if (s > 0.7) obstacles.push({ x, z, r: s * 0.9 });
+    if (h < 1.5) return null; const s = 0.6 + Math.pow(rng(), 2.2) * 3.4; if (wayD(x, z) < s * 0.9 + 0.8) return null; if (s > 0.7) obstacles.push({ x, z, r: s * 0.9 });
     return { key: rng() < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 1.1, sy: 0.7 + rng() * 0.3, dy: -s * 0.25, c: S.C(rng() < 0.5 ? '#b8aca4' : '#a39890') };
   }, undefined, { clump: 0.85, clumpR: 7, bias: (x, z) => 0.2 + 0.8 * Math.max(...TORS.map((T) => sm(26, 8, Math.hypot(x - I.x - T[0], z - I.z - T[1])))) });   // Phase 9: boulder fields round the tors
   yield* S.scatterLand(sc, rng, box, 260, 5000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.6 ? null : { key: rng() < 0.75 ? 'tussock' : 'heath', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }),
@@ -210,7 +213,7 @@ function* landmarksI16(K, shp, I, obstacles) {
   K.anchors.rainPools = pools;
   for (const sl of LAND.slabs) {   // big slabs, several metres long, lying tilted against the slope below the summit
     const x = I.x + Math.sin(sl.th) * sl.d, z = I.z + Math.cos(sl.th) * sl.d; if (!kw(x, z)) continue;
-    const s = 2.6 + rng() * 1.2;
+    const s = Math.min(2.6 + rng() * 1.2, (wayD(x, z) - 0.8) / 1.2); if (s < 1) continue;   // (never over a way)
     sc.addOn(H, 'slab', x, z, { ry: sl.th + (rng() - 0.5) * 0.8, s, sx: 1.6, sy: 0.5, sz: 1.1, c: cols[1] });
     sc.addOn(H, 'rockB', x + Math.sin(sl.th) * s * 1.1, z + Math.cos(sl.th) * s * 1.1, { ry: rng() * TAU, s: s * 0.4, c: cols[2] });
     obstacles.push({ x, z, r: s * 1.2 });
