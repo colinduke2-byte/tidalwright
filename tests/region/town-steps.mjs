@@ -10,6 +10,7 @@ const { collect } = await import('../layout/collect-node.mjs');
 const C = await collect(), W = C.W;
 const { createTown } = await import('../../town.js');
 const { frameBudget } = await import('../../lod.js');
+const { buildCharacter } = await import('../../character.js');
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : stub()), apply: () => stub() });
@@ -17,6 +18,7 @@ const state = new Proxy({ g: { found: {}, time: 400, day: 1 }, hour: () => 11, a
 const player = { mode: 'walk', position: new THREE.Vector3() };
 const make = () => createTown({ scene: new THREE.Scene(), world: W, state, player, boat: { position: new THREE.Vector3(), heading: 0 }, camera: new THREE.PerspectiveCamera(), cam: null, net: null, get: () => null });
 const q = make().computeLayout().spots.quayRoot; player.position.set(q.x, 0, q.z);   // on the quay
+for (let i = 0; i < 3; i++) buildCharacter({});   // (as in the game, where the player's own rig is long built when the town comes: the first ones made are three times as slow)
 const least = {};
 let parts = null, frames = 0;
 for (let run = 0; run < 3; run++) {
@@ -27,7 +29,7 @@ for (let run = 0; run < 3; run++) {
   parts = T.parts; frames = n;
 }
 const top = Object.entries(least).sort((a, b) => b[1] - a[1]);
-ok('street:quay' in least && 'mesh:solid' in least && 'done' in least, 'the build has its split steps (street:quay, mesh:solid) and finishes', top.length);
+ok(['street:quay', 'mesh:solid', 'folk:finish', 'done'].every((k) => k in least), 'the build has its split steps (street:quay, mesh:solid, folk:finish) and finishes', top.length);
 ok(top[0][1] <= 30, 'no build step over 30 ms (least of three runs)', top.slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
 ok(parts.tris === 154119 && parts.mesh.geometry.attributes.position.count === 443754, 'the same town as pinned',
   { tris: parts.tris, verts: parts.mesh.geometry.attributes.position.count });

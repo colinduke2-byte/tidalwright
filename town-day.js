@@ -184,6 +184,8 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     T.taken.length = 0; bollard = clearSpot(T, o.x, o.z, { r: 3, street: 0 });
     first = true;
   }
+  /** The town is unloaded: let go of its parts (the meshes hang on them), or they stay in memory until it is built again. */
+  const drop = () => { of = null; bollard = null; T.obstacles = []; T.boxes = []; T.keep.length = T.taken.length = 0; heights.clear(); };
   const takenBut = (F) => { T.taken.length = 0; for (const G of folk) if (G !== F && !G.inside) T.taken.push(G.goal.x || G.goal.z ? G.goal : G); };
 
   // ---- the storm
@@ -361,7 +363,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
   /** The fields this module keeps on a person. */
   function init(F) { F.slot = -1; F.place = null; F.kind = null; F.goal = { x: 0, z: 0 }; F.re = { on: false, act: null, t: 0, lx: 0, lz: 0, boat: false }; F.look = 0; F.lookT = 0; F.restT = 0; F.nT = F.seed * 0.021; F.waveT = 0; F.nodT = 0; F.met = false; F.seen = 0; F.rest = 3; F.stormed = false; F.door = null; }
   for (const F of folk) init(F);
-  return { frame, person, round: (path, x, z) => { if (T.nodes.length) roundProps(T, path, x, z); }, plan, target, slotDoor, stormIn, stormDoor, turnsTo, T, D, B, stir, get wet() { return D.rain > TUNE.rainSit; }, get storm() { return D.storm; } };
+  return { frame, person, drop, round: (path, x, z) => { if (T.nodes.length) roundProps(T, path, x, z); }, plan, target, slotDoor, stormIn, stormDoor, turnsTo, T, D, B, stir, get wet() { return D.rain > TUNE.rainSit; }, get storm() { return D.storm; } };
 }
 // the boats' lengths by tier (shipyard.js TIERS); the later ones, ketch and up, are long
 const BOAT_LEN = [7, 9.4, 13, 14.6, 3.5, 6, 12.2, 10, 12];

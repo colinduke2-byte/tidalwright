@@ -941,7 +941,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     built.lampMesh.geometry.dispose(); built.mesh.geometry.dispose(); built.shadowProxy.geometry.dispose(); built.glassL.geo.dispose(); built.glowL.geo.dispose(); built.sprL.geo.dispose(); built.sprL.refl.geo.dispose(); built.doorGeo.dispose();
     built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.name === 'town-boat') o.geometry.dispose(); });
     for (const d of disposables) d.dispose(); disposables.length = 0;
-    built = null;
+    built = null; DAY.drop(); FCTX.benches = FCTX.lamps = null;
     for (const F of folk) { group.remove(F.rig.root); F.on = false; }
   }
 
@@ -1011,7 +1011,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   function placeOne(F, h) {
     F.on = true; F.path.length = 0; F.inside = false; F.via = null;
-    F.slot = -1; F.re.on = false; F.st = 'out'; F.hold = false; F.lead = 0.6; F.door = null; F.stormed = false; F.wait = 4 + (F.seed * 5) % 11;
+    F.slot = -1; F.re.on = false; F.st = 'out'; F.hold = false; F.lead = 0.6; F.leadX = NaN; F.door = null; F.stormed = false; F.wait = 4 + (F.seed * 5) % 11;
     DAY.plan(F, h);
     const s = L.spots[F.place] ?? L.spots.head; F.x = s.x; F.z = s.z;
     if (wantIn(F, h)) F.st = 'in';   // already in for the night
@@ -1130,7 +1130,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const HD = doorNow(F);
       // in the evening: how long does the walk home take from here? (checked each second, whatever they are doing) Set off that long before bedtime
       if (F.st === 'out' && h >= F.d.bed - 4 && h < 24 && (F.leadT -= dt) <= 0) {
-        F.leadT = 1; const keep = F.path.slice(); measuring = true; routeDoor(F, homeDoor(F)); measuring = false; F.lead = pathLen(F) / 1.3 * HOURS_PER_S + 0.04; F.path.length = 0; F.path.push(...keep);
+        F.leadT = 1; if (F.leadX !== F.x || F.leadZ !== F.z) {   // (the same way as a second ago for who has not moved)
+        F.leadX = F.x; F.leadZ = F.z; const keep = F.path.slice(); measuring = true; routeDoor(F, homeDoor(F)); measuring = false; F.lead = pathLen(F) / 1.3 * HOURS_PER_S + 0.04; F.path.length = 0; F.path.push(...keep); }
       }
       if (F.st === 'out' && F.path.length && (bed || blow) && !F.path[0].tight) { goIn(F, bed && !blow ? homeDoor(F) : DAY.stormDoor(F, homeDoor(F))); }   // time to go home, or a storm: drop whatever they were doing
       // ---- indoors: wait for the morning, then the door opens and out they come
@@ -1693,7 +1694,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     scopeTick(dt);
     coopTick(dt);
     if (open === 'tavern' && net && net.mode !== 'solo') { tavernRefresh -= dt; if (tavernRefresh <= 0) { tavernRefresh = 1; render(); } }
-    stats.built = !!built; stats.tris = built ? built.tris : 0; stats.folk = folk.filter((F) => F.on && !F.inside).length;
+    stats.built = !!built; stats.tris = built ? built.tris : 0; stats.folk = 0; for (let i = 0; i < folk.length; i++) if (folk[i].on && !folk[i].inside) stats.folk++;
   }
   let tavernRefresh = 0, smoke = null;
   if (Array.isArray(world.mapPlaces) || true) setTimeout(restoreMarks, 500);
