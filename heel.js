@@ -42,7 +42,6 @@ export const HEEL_TABLE = {
 //   heave, pitch, roll   how quickly she answers the water, times the sloop's: a heavy ship is slow, a light boat quick
 //   calm     added to the damping of all three: a heavy hull stops moving sooner
 //   lead     how much of the water's own movement she follows at once, times the sloop's
-//   skid     how far she slides outward in a turn, m/s for each m/s of speed and rad/s of turn: her weight carries on
 //   gripe    how far a gust turns her bow to the wind, rad at 100 % more wind (a 30 % paw: a third of it); it turns back as the paw goes
 //   quarter  how far a sea twisting along her hull swings her, rad for a twist of 1
 //   surf     how readily a following sea carries her, times the sloop's
@@ -52,25 +51,55 @@ export const HEEL_TABLE = {
 //   way      how fast she loses her way with her sails down, times the sloop's: a ship carries hers. With nobody aboard she runs on
 //            for about her own length; with sails up and her bow in the wind a heavy hull carries on by her own weight (tune.acc) and none of this
 //   plane    a light hull in a puff with the wind free lifts and goes: how far her hull speed rises in a strong paw, as a share (0: she does not)
-const FEEL_COLS = ['fit', 'heaveK', 'pitchK', 'rollK', 'calmK', 'leadK', 'skid', 'gripe', 'quarter', 'surfK', 'broachK', 'dig', 'ama', 'wayK', 'plane'];
+const FEEL_COLS = ['fit', 'heaveK', 'pitchK', 'rollK', 'calmK', 'leadK', 'gripe', 'quarter', 'surfK', 'broachK', 'dig', 'ama', 'wayK', 'plane'];
 export const FEEL_TABLE = {
-  //          fit heave pitch  roll calm lead  skid gripe quarter surf broach dig ama way plane
-  sloop:     [0, 1,    1,    1,    0,    1,    0,    0,    0,    1,    0,   0,   0, 1, 0],
-  cutter:    [0, 0.9,  0.88, 0.86, 0.1,  0.9,  0.03, 0.08, 0.27, 0.9,  0,   0,   0, 0.7, 0],
-  schooner:  [1, 0.75, 0.72, 0.68, 0.2,  0.7,  0.05, 0.05, 0.22, 0.8,  0,   0,   0, 0.42, 0],
-  classic:   [1, 0.7,  0.66, 0.62, 0.25, 0.65, 0.07, 0.04, 0.22, 1,    0,   0,   0, 0.38, 0],
-  dinghy:    [0, 1.25, 1.25, 0.9,  0.35, 0.92, 0.02, 0.3,  0.45, 1.15, 0,   0,   0, 1.1, 0.3],
-  skiff:     [0, 1.2,  1.2,  0.9,  0.35, 0.92, 0.09, 0.15, 0.36, 1.3,  0,   0,   0, 1, 0.38],
-  smack:     [1, 0.74, 0.7,  0.68, 0.2,  0.7,  0.05, 0.03, 0.18, 0.5,  0,   0,   0, 0.42, 0],
-  lugger:    [0, 0.9,  0.9,  0.95, 0.15, 0.9,  0.06, 0.06, 0.22, 0.8,  0,   0,   0, 0.65, 0],
-  catamaran: [0, 1,    1,    1,    0,    1,    0,    0,    0,    1,    0,   0,   0, 1, 0],   // (as she was in version 69, on purpose: the player finds her right, tests/ship/cat-same-node.mjs)
-  ketch:     [1, 0.68, 0.65, 0.62, 0.25, 0.6,  0.05, 0.03, 0.18, 0.7,  0,   0,   0, 0.36, 0],
-  junk:      [1, 0.66, 0.62, 0.66, 0.25, 0.6,  0.08, 0.02, 0.14, 0.4,  0,   0,   0, 0.34, 0],
-  brig:      [1, 0.5,  0.48, 0.45, 0.35, 0.4,  0.08, 0,    0.09, 0.5,  0,   0,   0, 0.2, 0],
-  barque:    [1, 0.36, 0.34, 0.3,  0.5,  0.2,  0.1,  0,    0.04, 0.5,  0,   0,   0, 0.12, 0],
-  yacht:     [0, 0.95, 0.88, 0.9,  0.05, 1,    0,    0.3,  0.54, 1.3,  1,   0,   0, 0.42, 0.22],
-  outrigger: [0, 1.15, 1.1,  1.2,  0.1,  1,    0.06, 0.08, 0.45, 1.3,  0,   0.6, 2.45, 1.1, 0.26],
-  fjordboat: [0, 0.96, 1,    1,    0.05, 1,    0.05, 0.08, 0.36, 1.1,  0,   0,   0, 0.8, 0.1],
+  //          fit heave pitch  roll calm lead  gripe quarter surf broach dig ama way plane
+  sloop:     [0, 1,    1,    1,    0,    1,    0,    0,    1,    0,   0,   0, 1, 0],
+  cutter:    [0, 0.9,  0.88, 0.86, 0.1,  0.9, 0.08, 0.27, 0.9,  0,   0,   0, 0.7, 0],
+  schooner:  [1, 0.75, 0.72, 0.68, 0.2,  0.7, 0.05, 0.22, 0.8,  0,   0,   0, 0.42, 0],
+  classic:   [1, 0.7,  0.66, 0.62, 0.25, 0.65, 0.04, 0.22, 1,    0,   0,   0, 0.38, 0],
+  dinghy:    [0, 1.25, 1.25, 0.9,  0.35, 0.92, 0.3,  0.45, 1.15, 0,   0,   0, 1.1, 0.3],
+  skiff:     [0, 1.2,  1.2,  0.9,  0.35, 0.92, 0.15, 0.36, 1.3,  0,   0,   0, 1, 0.38],
+  smack:     [1, 0.74, 0.7,  0.68, 0.2,  0.7, 0.03, 0.18, 0.5,  0,   0,   0, 0.42, 0],
+  lugger:    [0, 0.9,  0.9,  0.95, 0.15, 0.9, 0.06, 0.22, 0.8,  0,   0,   0, 0.65, 0],
+  catamaran: [0, 1,    1,    1,    0,    1,    0,    0,    1,    0,   0,   0, 1, 0],   // (as she was in version 69, on purpose: the player finds her right, tests/ship/cat-same-node.mjs)
+  ketch:     [1, 0.68, 0.65, 0.62, 0.25, 0.6, 0.03, 0.18, 0.7,  0,   0,   0, 0.36, 0],
+  junk:      [1, 0.66, 0.62, 0.66, 0.25, 0.6, 0.02, 0.14, 0.4,  0,   0,   0, 0.34, 0],
+  brig:      [1, 0.5,  0.48, 0.45, 0.35, 0.4, 0,    0.09, 0.5,  0,   0,   0, 0.2, 0],
+  barque:    [1, 0.36, 0.34, 0.3,  0.5,  0.2,  0,    0.04, 0.5,  0,   0,   0, 0.12, 0],
+  yacht:     [0, 0.95, 0.88, 0.9,  0.05, 1,    0.3,  0.54, 1.3,  1,   0,   0, 0.42, 0.22],
+  outrigger: [0, 1.15, 1.1,  1.2,  0.1,  1, 0.08, 0.45, 1.3,  0,   0.6, 2.45, 1.1, 0.26],
+  fjordboat: [0, 0.96, 1,    1,    0.05, 1, 0.08, 0.36, 1.1,  0,   0,   0, 0.8, 0.1],
+};
+// How each boat turns (22 December 2026: they all came round like toys, a 7 m sloop at 38 degrees a second in little more than her own
+// length). Her tune's turn, turnLag and flow (shipyard.js, and the rudders fitted) say how she stands to the others; these bring them all
+// to what a hull of her length, weight and keel does. Measured by tests/ship/turn-bench.mjs. In order:
+//   rateK    her rate of turn under full helm, times her tune's
+//   lagK     how quickly that rate builds and dies away, times her tune's: long and heavy hulls start late and swing on after the helm is let go
+//   flowK    the speed at which the rudder has its full bite, times her tune's: with little way on it does less
+//   turnDrag what a turn costs her in speed (drag for each rad/s)
+//   skid     how far she slides outward in it, m/s for each m/s of speed and rad/s of turn: a deep fin holds, a flat floor slides. Her stern
+//            swings wide and she turns about a point this many metres for each m/s of speed ahead of her middle
+//   turnLean how far it leans her outward, rad for each m/s and rad/s; below 0 she leans into it (the crew's weight in a light boat)
+const HELM_COLS = ['rateK', 'lagK', 'flowK', 'turnDrag', 'skid', 'turnLean'];
+export const HELM_TABLE = {
+  //          rate  lag   flow  drag  skid  lean
+  sloop:     [0.7,  0.5,  1.2,  0.26, 0.24, 0.022],
+  cutter:    [0.68, 0.52, 1.15, 0.26, 0.28, 0.024],
+  schooner:  [0.68, 0.5,  1.1,  0.3,  0.36, 0.028],
+  classic:   [0.68, 0.52, 1.1,  0.32, 0.42, 0.028],
+  dinghy:    [0.66, 0.5,  1.3,  0.2,  0.16, -0.012],
+  skiff:     [0.7,  0.52, 1.25, 0.22, 0.3,  -0.012],
+  smack:     [0.68, 0.52, 1.1,  0.32, 0.36, 0.03],
+  lugger:    [0.68, 0.5,  1.15, 0.28, 0.3,  0.022],
+  catamaran: [1,    1,    1,    0.12, 0,    -0.02],   // (as she was in version 69, on purpose: the player finds her right, tests/ship/cat-same-node.mjs)
+  ketch:     [0.67, 0.5,  1.1,  0.32, 0.38, 0.028],
+  junk:      [0.68, 0.5,  1.05, 0.34, 0.44, 0.03],
+  brig:      [0.74, 0.5,  1.05, 0.38, 0.5,  0.034],
+  barque:    [0.94, 0.7,  1,    0.5,  0.6,  0.036],
+  yacht:     [0.6,  0.42, 1.25, 0.22, 0.14, 0.022],
+  outrigger: [0.68, 0.5,  1.25, 0.24, 0.28, 0.012],
+  fjordboat: [0.7,  0.52, 1.15, 0.24, 0.3,  0.018],
 };
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there
 const RAD = Math.PI / 180;
@@ -78,7 +107,8 @@ const RAD = Math.PI / 180;
 export function heelTune(id) {
   const r = HEEL_TABLE[id] || HEEL_TABLE.default;
   return { look: r[0], lookMax: r[1] * RAD, waveRoll: r[2], stormRoll: r[3], wavePitch: r[4], lift: r[5] * RAD, liftV0: r[6], liftV1: r[7],
-    ...Object.fromEntries(FEEL_COLS.map((k, i) => [k, (FEEL_TABLE[id] || FEEL_TABLE.sloop)[i]])) };
+    ...Object.fromEntries(FEEL_COLS.map((k, i) => [k, (FEEL_TABLE[id] || FEEL_TABLE.sloop)[i]])),
+    ...Object.fromEntries(HELM_COLS.map((k, i) => [k, (HELM_TABLE[id] || HELM_TABLE.sloop)[i]])) };
 }
 /** The lean the wind draws on her (rad, signed) from its pressure (rad, signed). */
 export const drawnHeel = (press, T) => Math.max(-T.lookMax, Math.min(T.lookMax, press * T.look * (T.ama && press < 0 ? 0.5 : 1)));   // (a float to port: with the wind on the other side it is pressed into the water and holds her up)
