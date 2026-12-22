@@ -78,7 +78,8 @@ export const SURF_GLSL = `
 export const surfWarm = (f) => `
   #if NUM_DIR_LIGHTS > 0
     totalEmissiveRadiance += diffuseColor.rgb * vec3(0.3, 0.17, 0.05) * directionalLights[0].color * (${f} * RECIPROCAL_PI);
-  #endif`;
+  #endif
+`;   // (ends its line: nothing may follow #endif)
 /** For a toon material of the boat's that carries aDeck but not the hull's own shader (the masts and spars). */
 export function surfShader(sh) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck; varying vec4 vSurf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = vec4(position, aDeck);');
