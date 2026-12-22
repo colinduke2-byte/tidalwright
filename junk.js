@@ -307,7 +307,7 @@ export function buildJunkGear(B, D, G, K) {
     B.box(2 * bm + 0.04, 0.045, 0.07, C.trim, 0, y + Q.h * 0.42, z + 0.004);
     for (let k = -2; k <= 2; k++) D.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.012, 8), C.brass, D.at(k * bm * 0.4, y + Q.h * 0.2, z - 0.02, Math.PI / 2, 0, 0));
     // her transom's planks run across it: the seams under her name, a gilt bead over them
-    const hb = (q) => K.halfBreadth(z + 0.001, q) - 0.03, yb = y - 0.62;
+    const hb = (q) => K.halfBreadth(z + 0.001, q) - 0.03, yb = y - 0.9;
     B.box(2 * hb(yb), 0.035, 0.03, C.brass, 0, yb, z - 0.012);
     for (let q = yb - 0.2; q > 0.34; q -= 0.2) D.box(2 * hb(q), 0.014, 0.012, '#3f2a1c', 0, q, z - 0.003);
   }

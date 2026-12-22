@@ -30,6 +30,12 @@ for (let t = 0; t < Y.TIERS.length; t++) {
     ok(pts.every(([, z]) => P.eyeY(z) > P.sole + 0.55), `${name}: your eyes stay above your knees`);
     const lost = P.spots.filter((sp) => !pts.some(([x, z]) => { const dx = sp.at[0] - x, dz = sp.at[1] - z; return CAB.pickSpot(P, { x, z }, Math.atan2(dx, dz), Math.max(-1.1, Math.min(0.9, Math.atan2(P.eyeY(z) - sp.y, Math.max(0.25, Math.hypot(dx, dz))))), { night: true }) === sp; }));
     ok(!lost.length, `${name}: all ${P.spots.length} things E uses answer when you walk up and look at them`, lost.map((s) => s.id));
+    if (!setOut) {   // and from the place each names for itself (where the browser test stands: x, z), as far as the furniture lets you stand there
+      const Z = W.zones || [{ x0: -W.x, x1: W.x, z0: W.z0, z1: W.z1 }];
+      const mute = P.spots.filter((sp) => { if (sp.x == null || sp.id === 'fit-look' || (sp.id === 'hold')) return false; const p = CAB.constrainZones({ x: sp.x, z: sp.z }, 0, W.z0, Z, P.blocks || []), dx = sp.at[0] - p.x, dz = sp.at[1] - p.z;
+        const got = CAB.pickSpot(P, p, Math.atan2(dx, dz), Math.max(-1.1, Math.min(0.9, Math.atan2(P.eyeY(p.z) - sp.y, Math.max(0.25, Math.hypot(dx, dz))))), { night: sp.id === 'bunk' }); return !got || got.id !== sp.id; });
+      ok(!mute.length, `${name}: each answers from its own place`, mute.map((s) => s.id));
+    }
   }
 }
 ok(n >= 40, `(${n} cabins as fitted)`);
