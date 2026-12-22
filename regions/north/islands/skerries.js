@@ -155,13 +155,14 @@ export function shape(I) {
     const bare = sm(0.97, 0.82, ny) + sm(5, 2.6, h) + sm(0.15, -0.35, N(x * 0.045 + 7, z * 0.045 - h * 0.1));   // bare rock but for caps of turf on the higher flat tops
     out.lerp(tc.copy(K.granite).lerp(K.granite2, 0.5 + 0.5 * n1), Math.min(1, bare) * 0.85);
     out.lerp(K.barnacle, (1 - sm(0.1, 0.6, Math.abs(h - 0.25))) * 0.5);                           // the barnacles at the tide
-    out.lerp(K.lichenBlack, sm(0.35, 0.8, h) * sm(2.6 + 0.6 * n1, 1.6 + 0.4 * n1, h) * (0.5 + 0.35 * nw + 0.25 * N(x * 0.06, z * 0.06 + 9)));               // the black lichen band above it
+    out.lerp(K.lichenBlack, sm(0.35, 0.8, h) * sm(2.6 + 0.6 * n1, 1.6 + 0.4 * n1, h) * (0.5 + 0.35 * nw + 0.25 * n2));               // the black lichen band above it
     out.lerp(K.lichenOrange, sm(2.2, 3.5, h) * sm(0.35, 0.75, n2) * 0.55);                        // orange lichen on the backs
     for (const q of P.landings) {   // the landings' floors: grey cobbles
-      const dx = x - q.x, dz = z - q.z, L = q.landing, a = dx * L.s + dz * L.c, b = Math.abs(dx * L.c - dz * L.s + 1.6 * Math.sin(a * 0.12));
-      if (a > L.R - 26 && a < L.R + 14 && b < 7) out.lerp(tc.copy(K.cobble).lerp(K.cobble2, 0.5 + 0.5 * nw), sm(6, 3.6, b + 0.5 * nw) * sm(L.R - 25, L.R - 18, a) * 0.85);
+      const dx = x - q.x, dz = z - q.z, L = q.landing, a = dx * L.s + dz * L.c; if (a < L.R - 26 || a > L.R + 14) continue;
+      const b = Math.abs(dx * L.c - dz * L.s + 1.6 * Math.sin(a * 0.12));
+      if (b < 7) out.lerp(tc.copy(K.cobble).lerp(K.cobble2, 0.5 + 0.5 * nw), sm(6, 3.6, b + 0.5 * nw) * sm(L.R - 25, L.R - 18, a) * 0.85);
     }
-    if (h < 9.5 && ds > st.rad * 1.2) out.lerp(K.guano, 0.55 * sm(0.45, 0.75, N(x * 0.13 + 4, z * 0.13)) * sm(2, 3.5, h));   // where the gulls stand
+    if (h > 2 && h < 9.5 && ds > st.rad * 1.2) out.lerp(K.guano, 0.55 * sm(0.45, 0.75, N(x * 0.13 + 4, z * 0.13)) * sm(2, 3.5, h));   // where the gulls stand
     if (ds < st.rad * 1.1) {   // Puffin Stack: white-streaked ledges, the turf cap
       out.lerp(K.guano, sm(8, 18, h) * sm(0.8, 0.45, ny) * sm(0.2, 0.7, N(x * 0.4, z * 0.4) + 0.15) * 0.6);
       out.lerp(K.turf, sm(st.top - 16, st.top - 11, h) * sm(0.6, 0.85, ny));   // the cap (its top tilts from about 57 m to 51 m)

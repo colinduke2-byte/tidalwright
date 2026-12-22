@@ -92,11 +92,12 @@ export function shape(I) {
   const wayC = [[0.05, -0.09], [0.13, -0.14], [0.22, -0.13], [0.3, -0.07], [0.35, 0.03], [0.42, 0.1], [0.5, 0.09], [0.6, 0.03], [0.72, 0.01], [cr * 0.84, cs * 0.84]];
   const VS = { k: 1 }, shelf = (h) => (h < floor + 6 ? floor + 6 * Math.exp((h - floor) / 6 - 1) : h);   // the slopes level out on the floor
   // which 8 m squares the stream or the path runs near: everywhere else height() skips both
-  const GC = 8, gn = Math.ceil(Rc0 * 2.9 / GC), g0x = I.x - gn * GC / 2, g0z = I.z - gn * GC / 2, near = new Uint8Array(gn * gn);
-  const flag = (pts, bit) => { for (const [x, z] of pts) { const i = ((x - g0x) / GC) | 0, j = ((z - g0z) / GC) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) near[(j + b) * gn + i + a] |= bit; } };
+  const GC = 8, gn = Math.ceil(Rc0 * 2.9 / GC), g0x = I.x - gn * GC / 2, g0z = I.z - gn * GC / 2, near = new Uint8Array(gn * gn), span = [0, 1, 2].map(() => new Int16Array(gn * gn * 2));   // span: the part of the line that comes by the square
+  const flag = (pts, k) => pts.forEach(([x, z], n) => { const i = ((x - g0x) / GC) | 0, j = ((z - g0z) / GC) | 0, bit = 1 << k, sp = span[k]; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const c = (j + b) * gn + i + a; if (!(near[c] & bit)) { near[c] |= bit; sp[c * 2] = n; } sp[c * 2 + 1] = n; } });
+  const cellAt = (x, z) => Math.floor((z - g0z) / GC) * gn + Math.floor((x - g0x) / GC);
   const nearAt = (x, z) => { const i = Math.floor((x - g0x) / GC), j = Math.floor((z - g0z) / GC); return i < 0 || j < 0 || i >= gn || j >= gn ? 0 : near[j * gn + i]; };
   const hit = [0, 0];   // distance to a line and how far along it (in points)
-  const lineAt = (L, x, z) => { let bd = 1e9, bk = 0; for (let i = 0; i + 1 < L.length; i++) { const ax = L[i][0], az = L[i][1], dx = L[i + 1][0] - ax, dz = L[i + 1][1] - az, px = x - ax, pz = z - az; if (px * px + pz * pz > 400) continue; let t = (px * dx + pz * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, d = ex * ex + ez * ez; if (d < bd) { bd = d; bk = i + t; } } hit[0] = Math.sqrt(bd); hit[1] = bk; return hit; };
+  const lineAt = (L, x, z, k) => { const c = cellAt(x, z) * 2; let bd = 1e9, bk = 0; for (let i = Math.max(0, span[k][c] - 1), e = Math.min(L.length - 1, span[k][c + 1] + 1); i < e; i++) { const ax = L[i][0], az = L[i][1], dx = L[i + 1][0] - ax, dz = L[i + 1][1] - az, px = x - ax, pz = z - az; let t = (px * dx + pz * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, d = ex * ex + ez * ez; if (d < bd) { bd = d; bk = i + t; } } hit[0] = Math.sqrt(bd); hit[1] = bk; return hit; };
   const bed = [];   // the stream's bed, point by point, falling all the way (filled once the ridges are scaled)
   function raw(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.sqrt(dx * dx + dz * dz) + 1e-6; let th = Math.atan2(dx, dz); if (th < 0) th += TAU;
@@ -111,7 +112,7 @@ export function shape(I) {
       let h = -0.5 + VS.k * P * (R - 0.05) * e + 2.5 * sm(-4 * sand, 17 + 9 * sand, si) * (1 - e) + cl * sm(0, 9, si) * (1 - sm(0.1, 0.5, sg / Rc));
       h += (10 * (ridged(x * 0.021 + sd, z * 0.021 - 2) - 0.45) * R * 1.6 + 2.2 * N(x * 0.055, z * 0.055)) * e2;   // gullies down the flanks, broken ground
       if (nearAt(x, z) & 1) {   // the stream's bed: a deep cleft in the head wall, a shallow bed below the spring
-        const L = lineAt(stream, x, z), up = 1 - sm(0.3, 0.52, L[1] / stream.length), w = 3 + 4 * up;
+        const L = lineAt(stream, x, z, 0), up = 1 - sm(0.3, 0.52, L[1] / stream.length), w = 3 + 4 * up;
         if (L[0] < w * 2.4) { const k = Math.min(bed.length - 2, L[1] | 0), y = mix(bed[k], bed[k + 1], L[1] - k); if (h > y) h = mix(h, y, sm(w * 2.4, w * 0.3, L[0])); }
       }
       return h > bench ? h : bench;
@@ -132,21 +133,21 @@ export function shape(I) {
   { let lo = 1e9; const y0 = stream.map(([x, z], i) => { const up = 1 - sm(0.3, 0.52, i / stream.length); return raw(x, z) - 1.1 - 7 * up; });
     for (const y of y0) { lo = Math.min(lo, Math.max(y, -0.6)); bed.push(lo); }
     for (let it = 0; it < 6; it++) for (let i = 1; i + 1 < bed.length; i++) bed[i] = (bed[i - 1] + 2 * bed[i] + bed[i + 1]) / 4;
-    flag(stream, 1); }
+    flag(stream, 0); }
   // the spring: a level terrace in the valley with a shallow dip for the pool
   const hs = raw(SP.x, SP.z);
   // the path: a bench trodden and cut into the ground, its own height an even grade over the bumps
   const paths = [way, wayC].map((c, k) => { const L = c.map(([u, v]) => uv(u, v)); if (k === 0) L[L.length - 1] = [top.x, top.z]; return spline(L, 3); });
   const yOf = paths.map((L) => { let y = L.map(([x, z]) => raw(x, z)); for (let it = 0; it < 50; it++) y = y.map((h, i) => (i === 0 || i === y.length - 1 ? h : (y[i - 1] + 2 * h + y[i + 1]) / 4)); return y; });
-  { const L = lineAt(paths[0], ...paths[1][0]), i = L[1] | 0, y = yOf[0][i], Y = yOf[1]; for (let k = 0; k < 14 && k < Y.length; k++) Y[k] = mix(y, Y[k], sm(0, 14, k)); }   // the way to the bird cliff leaves the first path under the summit
-  paths.forEach((L, k) => flag(L, 2 << k));
-  const onPath = (x, z) => { const f = nearAt(x, z); let d = 1e9; if (f & 2) d = lineAt(paths[0], x, z)[0]; if (f & 4) d = Math.min(d, lineAt(paths[1], x, z)[0]); return d; };
-  const onStream = (x, z) => (nearAt(x, z) & 1 ? lineAt(stream, x, z)[0] : 1e9);
+  { const L = (flag(paths[0], 1), lineAt(paths[0], ...paths[1][0], 1)), i = L[1] | 0, y = yOf[0][i], Y = yOf[1]; for (let k = 0; k < 14 && k < Y.length; k++) Y[k] = mix(y, Y[k], sm(0, 14, k)); }   // the way to the bird cliff leaves the first path under the summit
+  flag(paths[1], 2);
+  const onPath = (x, z) => { const f = nearAt(x, z); let d = 1e9; if (f & 2) d = lineAt(paths[0], x, z, 1)[0]; if (f & 4) d = Math.min(d, lineAt(paths[1], x, z, 2)[0]); return d; };
+  const onStream = (x, z) => (nearAt(x, z) & 1 ? lineAt(stream, x, z, 0)[0] : 1e9);
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z, d2 = dx * dx + dz * dz; if (d2 > Rmax * Rmax) return null;
     let h = raw(x, z);
     const f = nearAt(x, z);
-    if (f > 1) for (let k = 0; k < 2; k++) if (f & (2 << k)) { const L = lineAt(paths[k], x, z); if (L[0] < 5) { const i = Math.min(yOf[k].length - 2, L[1] | 0), y = mix(yOf[k][i], yOf[k][i + 1], L[1] - i); h = mix(h, y, sm(5, 1.5, L[0])); } }
+    if (f > 1) for (let k = 0; k < 2; k++) if (f & (2 << k)) { const L = lineAt(paths[k], x, z, k + 1); if (L[0] < 5) { const i = Math.min(yOf[k].length - 2, L[1] | 0), y = mix(yOf[k][i], yOf[k][i + 1], L[1] - i); h = mix(h, y, sm(5, 1.5, L[0])); } }
     const ds = Math.hypot(x - SP.x, z - SP.z);
     if (ds < 10) { h = mix(h, hs, 1 - sm(5, 10, ds)); h -= 0.5 * (1 - sm(1.5, 3.4, ds)); }
     return d2 > I.r * I.r * 1.5 ? edgeBlend(h, Math.sqrt(d2), I.r, floor) : h;
@@ -161,12 +162,12 @@ export function shape(I) {
     const n1 = N(x * 0.4, z * 0.4);
     if (h < 4.5) {   // the shore: sand only at the heads of the lee bays, black boulders in the others, dark rock along the rest
       const sand = tb(th, 3), cob = tb(th, 4), k = (1 - sand) * sm(4.2, 2.2, h + 0.7 * n1) * sm(-1.1, -0.3, h + 0.2 * n1);
-      if (k > 0) { tc.copy(Q.basalt).lerp(Q.basalt2, 0.5 + 0.5 * N(x * 0.16 + 3, z * 0.16)).lerp(Q.cobble, cob * 0.8); if (h > 0.5) tc.multiplyScalar(1 + 0.12 * n1); out.lerp(tc, k * (h < 0 ? 0.6 : 0.94)); }
+      if (k > 0) { tc.copy(Q.basalt).lerp(Q.basalt2, 0.5 + 0.5 * N(x * 0.16 + 3, z * 0.16)).lerp(Q.cobble, cob * 0.8); if (h > 0.5) tc.multiplyScalar(1 + 0.12 * n1); out.lerp(tc, k * (h < 0 ? 0.88 : 0.94)); }
     }
     if (h > 1) {
       const f = nearAt(x, z);
       if (f & 1) {   // the stream: a wet dark bed between mossy banks, the valley floor greener round it
-        const d = lineAt(stream, x, z)[0];
+        const d = lineAt(stream, x, z, 0)[0];
         if (ny > 0.75) out.lerp(Q.lush, 0.35 * sm(14, 4, d));
         out.lerp(Q.moss, 0.7 * sm(4.6, 2.6, d + 0.6 * n1)); out.lerp(Q.wetRock, 0.85 * sm(2.1, 1.0, d + 0.4 * n1));
       }
@@ -248,7 +249,7 @@ export function* build(I, ctx) {
     const x = L.pts[i], z = L.pts[i + 1], q = shp.shore(x, z), d = Math.hypot(x - I.x, z - I.z), ux = (x - I.x) / d, uz = (z - I.z) / d;
     const put = (out, s, key) => { const px = x + ux * out + (rng() - 0.5) * 3, pz = z + uz * out + (rng() - 0.5) * 3, y = H(px, pz); if (y < -1.3 || !offWay(px, pz, s)) return; sc.addOn(H, key, px, pz, { ry: rng() * TAU, s, sx: 0.9 + rng() * 0.5, sy: 0.7 + rng() * 0.4, c: rockC(), sink: 0.28 }); if (s > 0.65) obstacles.push({ x: px, z: pz, r: s * 0.95 }); };
     if (q.cliff > 7 && N(x * 0.035 + 5, z * 0.035) > 0.02 && rng() < 0.34) { put(1.5 + rng() * 3.5, 1.1 + Math.pow(rng(), 2) * 2.2, rng() < 0.6 ? 'rockC' : 'rockA'); if (rng() < 0.6) put(0.5 + rng() * 2, 0.5 + rng() * 0.5, 'rockB'); }
-    else if (q.cobble > 0.35 && rng() < 0.5) for (let k = 0; k < 2; k++) put(-3.5 + rng() * 6.5, 0.35 + Math.pow(rng(), 2) * 0.9, 'rockB');
+    else if (q.cobble > 0.35 && rng() < 0.6) for (let k = 0; k < 4; k++) put(-3.5 + rng() * 7.5, 0.4 + Math.pow(rng(), 2) * 1.2, rng() < 0.75 ? 'rockB' : 'rockA');
   }
   yield 'boulders';
   { // the wave-cut benches: a few tide pools where the rock lies level, slabs along the lip
@@ -273,18 +274,33 @@ export function* build(I, ctx) {
     obstacles.push({ x, z, r: 0.45 }); return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.8 + rng() * 0.4, dy: -0.1 };
   }, undefined, { bias: (x, z) => 0.03 + 0.12 * lee(x, z) + 0.85 * shp.shore(x, z).sand, clump: 0.4, clumpR: 26 });
   yield 'palms';
-  yield* S.scatterLand(sc, rng, box, 165, 9000, H, (x, z, h) => {
+  yield* S.scatterLand(sc, rng, box, 150, 9000, H, (x, z, h) => {
     if (h < 5 || S.slopeAt(H, x, z) > 0.75 || near(x, z, 9) || !offWay(x, z, 1)) return null;
     obstacles.push({ x, z, r: 0.6 }); return { key: 'windtree', ry: PL.W + Math.PI + (rng() - 0.5) * 0.6, s: 0.8 + rng() * 0.5 };
   }, undefined, { bias: (x, z) => 0.3 + 0.7 * wet(x, z), clump: 0.5, clumpR: 30, under: false });   // (the ferns and shrubs below are their undergrowth)
-  yield* S.scatterLand(sc, rng, box, 95, 6000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.8 || near(x, z, 6) || !offWay(x, z, 0.7) ? null : { key: rng() < 0.5 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }), undefined, { bias: (x, z) => 0.3 + 0.7 * wet(x, z) });
+  yield* S.scatterLand(sc, rng, box, 76, 6000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.8 || near(x, z, 6) || !offWay(x, z, 0.7) ? null : { key: rng() < 0.5 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }), undefined, { bias: (x, z) => 0.3 + 0.7 * wet(x, z) });
   yield* S.scatterLand(sc, rng, box, 190, 7000, H, (x, z, h) => (h < 4 || S.slopeAt(H, x, z) > 0.9 || !offWay(x, z, 0.2) ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: (x, z) => 0.12 + 0.88 * wet(x, z) });
-  yield* S.scatterLand(sc, rng, box, 100, 4000, H, (x, z, h) => (h < PL.P * 0.5 || !offWay(x, z) ? null : { key: 'tussock', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
+  yield* S.scatterLand(sc, rng, box, 80, 4000, H, (x, z, h) => (h < PL.P * 0.5 || !offWay(x, z) ? null : { key: 'tussock', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
   // the steep ground's rock: crags bedded in the head wall and along the crests, in broken lines, and scree below them
-  yield* S.scatterLand(sc, rng, box, 70, 6000, H, (x, z, h) => {
-    const sl = S.slopeAt(H, x, z, 2); if (h < PL.P * 0.25 || sl < 0.8 || sl > 2.4 || near(x, z, 14) || !offWay(x, z, 3.5)) return null;
-    const s = 1.8 + Math.pow(rng(), 1.5) * 3; obstacles.push({ x, z, r: s * 0.8 }); return { key: rng() < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 0.9 + rng() * 0.7, sy: 0.6 + rng() * 0.35, sink: 0.45, c: rockC() };
-  }, undefined, { clump: 0.6, clumpR: 14 });
+  // (placed by hand: Scatter.addOn leaves a rock off ground this steep). Each is a bed of old lava breaking out along the slope: a run of
+  // long blocks end to end on the contour, bedded in deep, with a shorter run above some of them
+  const beds = [];
+  for (let i = 0, n = 0; i < 4000 && n < 78; i++) {
+    if (!(i & 15) && K.pace.due()) { yield; K.pace.resume(); }
+    const a = rng() * TAU, d = Math.sqrt(rng()) * PL.Rc0 * 1.1, x0 = I.x + Math.sin(a) * d, z0 = I.z + Math.cos(a) * d, h0 = H(x0, z0);
+    if (h0 < 14 || S.slopeAt(H, x0, z0, 2.5) < 0.95 || (shp.shore(x0, z0).cliff > 6 && h0 < 38) || beds.some((b) => Math.hypot(b[0] - x0, b[1] - z0) < 24)) continue;
+    beds.push([x0, z0]);
+    for (let t = 0, tiers = rng() < 0.5 ? 2 : 1; t < tiers; t++) {
+      let x = x0, z = z0; const big = 1.5 + rng() * 1.3, m = 3 + ((rng() * 4) | 0) - t;
+      for (let k = 0; k < m; k++) {
+        const gx = (H(x + 3, z) - H(x - 3, z)) / 6, gz = (H(x, z + 3) - H(x, z - 3)) / 6, g = Math.hypot(gx, gz) || 1, tx = -gz / g, tz = gx / g, s = big * (0.7 + rng() * 0.5), px = x + gx / g * t * big * 2.2, pz = z + gz / g * t * big * 2.2;
+        x += tx * s * 2.3; z += tz * s * 2.3;
+        if (g < 0.75 || near(px, pz, 14) || !offWay(px, pz, s * 1.6 + 1)) continue;
+        sc.add(rng() < 0.6 ? 'rockC' : 'rockA', px, H(px, pz) - s * 0.42, pz, { ry: Math.atan2(-tz, tx) + (rng() - 0.5) * 0.3, s, sx: 1.4 + rng() * 0.6, sz: 1.05, sy: 0.75 + rng() * 0.35, tz: (rng() - 0.5) * 0.2, c: S.C('#7d766c').multiplyScalar(0.92 + rng() * 0.2) });
+        obstacles.push({ x: px, z: pz, r: s * 1.1 }); n++;
+      }
+    }
+  }
   yield* S.scatterLand(sc, rng, box, 70, 5000, H, (x, z, h) => {
     const sl = S.slopeAt(H, x, z, 2); if (h < PL.P * 0.15 || sl < 0.35 || sl > 0.95 || near(x, z, 9) || !offWay(x, z, 0.8)) return null;
     const s = 0.4 + rng() * 0.9; if (s > 0.65) obstacles.push({ x, z, r: s * 0.8 }); return { key: 'rockB', ry: rng() * TAU, s, sy: 0.75, c: rockC() };
