@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs';
 import { O, field, ALL } from './lib.mjs';
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).split('=')[1];
-const H = O.HARBOURS, G = (id, x, z) => ({ x: x + O.PLACE[id].x, z: z + O.PLACE[id].z });
+const H = O.HARBOURS, G = (id, x, z) => ({ x, z });
 const { SITES, APPROACHES } = await import('../../regions/coral/layout.js');
 const gateOut = G('coral-ringwater', APPROACHES[0].x, APPROACHES[0].z), gate = G('coral-ringwater', SITES.gate.x, SITES.gate.z), lagoon = G('coral-ringwater', SITES.gate.x + 450, SITES.gate.z);
 const shLee = G('coral-shearwater', APPROACHES[1].x, APPROACHES[1].z), shNorth = { x: 5750, z: 3600 };

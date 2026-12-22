@@ -1627,7 +1627,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       scope.on = true; pauseHold(state, 'telescope', () => scope.on);
       scope.yaw = L.look.ry; scope.pitch = -0.03; scope.fov = 9;
       scope.saveFov = camera.fov; scope.saveFar = camera.far; scope.saveStretch = world.viewStretch ?? 4.2;
-      world.viewStretch = 10;
+      world.viewStretch = Math.max(10, scope.saveStretch);
       document.body.appendChild(scopeUI); scope.keys.clear();
     },
     exit() {

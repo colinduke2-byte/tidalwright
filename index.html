@@ -200,6 +200,8 @@ import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, ha
 import { createBoatKit } from './boatkit.js';   // Phase 12 (2.7 near): full boat models for a region's own boats (regionCtx.boatKit)
 
 import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
+import { ONE, worldOf } from './oneworld.js';
+import { farKinds } from './oneworld-land.js';
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
 import { createContests } from './contests.js';   // contests: friendly co-op contests
@@ -248,7 +250,8 @@ for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelp
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
 }
 
-const oneWorld = new URLSearchParams(location.search).get('oneworld') === '1' ? await (await import('./oneworld-install.js')).install(isleKinds) : null;   // ?oneworld=1: the rough one-sea version (off for everyone else)
+if (ONE) { const { saveStore } = await import('./save-store.js'); saveStore.setItem = () => {}; saveStore.removeItem = () => {}; }   // the trial never touches a save
+if (ONE) try { Object.assign(isleKinds, await farKinds()); } catch (e) { console.error(`The far islands: ${e.message}`); }   // the far islands stand in the same sea
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
 
@@ -364,7 +367,7 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
 
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
-const net = await createNet({ state, region: () => REGION.id });   // (4.1: every presence carries our region and origin; net.js converts places)
+const net = await createNet({ state, region: () => worldOf(REGION.id) });   // (4.1: every presence carries our region and origin; net.js converts places)
 const lobby = createLobbyUI({ net, state, menu });
 // Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
 menu.extras.push({
@@ -577,7 +580,7 @@ function resetWorld() {
 state.writeWorld = () => worldForSave({ guest: net.mode === 'guest', saved: state.g.world, own: ownWorld });
 const ownWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading, anchor: boat.anchored ? 1 : 0, reef: boat.reef },
   player: writePlace({ player, boat, crew, cabins, world }),
-  region: REGION.id, origin: { ix: Math.round(ORIGIN.x / SHIFT_STEP), iz: Math.round(ORIGIN.z / SHIFT_STEP) } });
+  region: worldOf(REGION.id), origin: { ix: Math.round(ORIGIN.x / SHIFT_STEP), iz: Math.round(ORIGIN.z / SHIFT_STEP) } });
 // Loading: the region loader puts the world in the saved region, with the origin set, before the boat is placed. A region whose
 // package is not here yet is fetched first; until then the game waits behind a plain cover (nothing runs or is drawn at home).
 // A home save (region 'home', origin 0) takes the same road as before: nothing moves and the boat goes where it was saved.
@@ -769,7 +772,7 @@ const devRegion = q.get('region');
 if (devRegion && devRegion !== 'home') {
   menu.skipTitle();
   regionLoader.jump(devRegion).then((pkg) => {
-    const a = (pkg.approaches || [])[0] || { x: 0, z: 0 }, I = (pkg.atlas.islands || [])[0];
+    const a = (pkg.approaches || [])[0] || { x: 0, z: 0 }, I = ((pkg.own || pkg.atlas).islands || [])[0];
     const x = q.get('x') ? Number(q.get('x')) : a.x, z = q.get('z') ? Number(q.get('z')) : a.z;
     boat.position.set(x, 0, z); boat.speed = 0;
     boat.heading = q.get('h') ? Number(q.get('h')) : I ? Math.atan2(I.x - x, I.z - z) : 0;
@@ -1127,7 +1130,6 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-oneWorld?.start({ world, boat });
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, cold, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, frameBudget, frameGrant, shownMatrices, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,

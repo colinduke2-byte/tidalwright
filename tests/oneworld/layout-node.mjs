@@ -11,19 +11,17 @@ let n = 0, bad = 0, worst = 0, at = null;
 for (let x = -8000; x <= 8000; x += 40) for (let z = -8000; z <= 8000; z += 40) { if (L.homeOut(x, z) > 0) continue; n++; const d = Math.abs(field.meshHeight(x, z) - homeField.meshHeight(x, z)); if (d > 1e-9) { bad++; if (d > worst) { worst = d; at = [x, z]; } } }
 ok('the home waters are unchanged', bad === 0, `${n} places, ${bad} differ, worst ${worst.toFixed(1)} m at ${at}`);
 // 2 the package's own field against the moved land
-const pk = {};
-for (const [r, ids] of Object.entries(O.PARTS)) {
-  const lay = await import(`../../regions/${r}/layout.js`), sb = await import(`../../regions/${r}/seabed.js`), ks = {};
-  for (const I of lay.ISLANDS) ks[I.kind] = await import(`../../regions/${r}/islands/${I.kind}.js`);
-  const f = T.createField({ kinds: ks, islands: lay.ISLANDS, seabed: sb.seabed, zones: lay.ZONES, mods: false });
-  for (const id of ids) {
-    const I = lay.ISLANDS.find((q) => q.id === id), P = O.PLACE[id]; let m = 0, wrong = 0, wd = 0, ll = 0, wl = 0;
-    for (let x = I.x - I.r * 1.6; x <= I.x + I.r * 1.6; x += I.r / 60) for (let z = I.z - I.r * 1.6; z <= I.z + I.r * 1.6; z += I.r / 60) {
-      if (Math.hypot(x - I.x, z - I.z) > I.r * 1.6 || O.FAR_ISLANDS.some((Q) => Q.id !== id && Math.hypot(x + P.x - Q.x, z + P.z - Q.z) < Q.r * 1.6 && Q.r < I.r)) continue;   // (not the smaller neighbour that now stands in its reach)
-      const a = f.meshHeight(x, z), b = field.meshHeight(x + P.x, z + P.z);
-      if (a > -8) { m++; const d = Math.abs(a - b); if (d > 0.05) wrong++; wd = Math.max(wd, d); } if (a > 0 !== b > 0 && Math.abs(a - b) > 0.05) wl++; }
-    ok(`${id}: land and shallows (above -8 m) as made`, wrong / Math.max(1, m) < 0.01 && wl < 3, `${m} places, ${wrong} differ, worst ${wd.toFixed(2)} m, ${wl} change between land and water`);
+const { execFileSync } = await import('node:child_process');
+const mb = execFileSync(process.execPath, [new URL('./made.mjs', import.meta.url).pathname], { maxBuffer: 1 << 26 }), made = new Float32Array(mb.buffer.slice(mb.byteOffset, mb.byteOffset + mb.length)); let mi = 0;
+for (const I of O.FAR_ISLANDS) {
+  let m = 0, wrong = 0, wd = 0, wl = 0;
+  for (let i = -96; i <= 96; i++) for (let j = -96; j <= 96; j++) {
+    const a = made[mi++], x = I.x + i * I.r / 60, z = I.z + j * I.r / 60;
+    if (Math.hypot(x - I.x, z - I.z) > I.r * 1.6 || O.FAR_ISLANDS.some((Q) => Q !== I && Math.hypot(x - Q.x, z - Q.z) < Q.r * 1.6 && Q.r < I.r)) continue;   // (not the smaller neighbour that now stands nearer)
+    const b = field.meshHeight(x, z), d = Math.abs(a - b);
+    if (a > -8) { m++; if (d > 0.05) wrong++; wd = Math.max(wd, d); } if (a > 0 !== b > 0 && d > 0.05) wl++;
   }
+  ok(`${I.id}: land and shallows (above -8 m) as made`, wrong / Math.max(1, m) < 0.01 && wl < 3, `${m} places, ${wrong} differ, worst ${wd.toFixed(2)} m, ${wl} change between land and water`);
 }
 // shore outlines: land samples of each island
 const land = {};

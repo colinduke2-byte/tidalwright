@@ -35,14 +35,14 @@ import { REGION } from './region.js';
 //   const M = floorMemo(world, ground)   M.q(x, z) the floor at the centre of (x, z)'s cell;  M.frame() once a frame;  M.clear()
 export function floorMemo(world, ground, CAP = 60000) {
   const memo = new Map();
-  let seq = groundDirtySince(Infinity).seq, region = REGION.pkg, fn = world?.groundAt;
+  let seq = groundDirtySince(Infinity).seq, region = REGION.pkg.atlas, fn = world?.groundAt;
   const S = { hits: 0, misses: 0, clears: 0 };
   const clear = () => { if (memo.size) S.clears++; memo.clear(); };
   return {
     stats: S, get size() { return memo.size; }, clear,
     frame() {
       const g = groundDirtySince(seq).seq;
-      if (g !== seq || REGION.pkg !== region || world?.groundAt !== fn || memo.size > CAP) { seq = g; region = REGION.pkg; fn = world?.groundAt; clear(); }
+      if (g !== seq || REGION.pkg.atlas !== region || world?.groundAt !== fn || memo.size > CAP) { seq = g; region = REGION.pkg.atlas; fn = world?.groundAt; clear(); }
     },
     q(x, z) {
       const ix = Math.floor(x * 2), iz = Math.floor(z * 2), k = (ix + 1048576) * 2097152 + (iz + 1048576);   // (exact and unique within 524 km)

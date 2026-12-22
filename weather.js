@@ -37,7 +37,9 @@ import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
-import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
+import { climate as regionClimate, worldHalf, islandNear, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
+import { ONE, climateAt, currentFog, turnAt, TURN, BASE_STORMY } from './oneworld.js';
+import { atHome } from './regiongate.js';
 import { createRogue } from './rogue.js';
 import { createWaterspouts } from './waterspouts.js';
 
@@ -60,7 +62,7 @@ let TRACK = 2 * (WORLD_HALF + 3000);          // a cell's run across the map, m
 // the waves run along it). atlas CLIMATE.prevailingDir is documented as FROM, so it is turned by PI here.
 let PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI;
 let DRIFT_X = Math.sin(PREVAILING_TOWARD), DRIFT_Z = Math.cos(PREVAILING_TOWARD);   // the fronts drift downwind
-onRegionChange(() => {
+onWorldChange(() => {
   CLIMATE = regionClimate(); WORLD_HALF = worldHalf() || HOME_HALF; TRACK = 2 * (WORLD_HALF + 3000);
   PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI; DRIFT_X = Math.sin(PREVAILING_TOWARD); DRIFT_Z = Math.cos(PREVAILING_TOWARD);
 });
@@ -69,10 +71,25 @@ const hash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7)
 /** Storminess of a place, 0 calm .. 1 often stormy (atlas CLIMATE). */
 export function storminessAt(x, z) {
   let k = CLIMATE.baseStorminess;
+  if (ONE && atHome()) { climateAt(x, z, _cw); k = lerp(lerp(k, BASE_STORMY.coral, _cw.coral), BASE_STORMY.north, _cw.north); }
   for (const S of CLIMATE.storminess) k = lerp(k, S.k, 1 - sstep(0.45 * S.r, S.r, Math.hypot(x - S.x, z - S.z)));
   return k;
 }
 
+const _cw = { home: 1, coral: 0, north: 0 };
+// In the one connected sea the pattern of cells repeats beyond the square it was made for (every TRACK along the drift, every ACROSS
+// across it), so the far islands have weather of the same kind; at a place the nearest image of each cell counts. Over the home islands
+// that is always the cell itself, so their weather is what it was.
+const ACROSS = 2 * (HOME_HALF + 3000), _dc = { dx: 0, dz: 0 };
+function fromCell(c, x, z) {
+  let dx = x - c.x, dz = z - c.z;
+  if (ONE && atHome()) {
+    let a = dx * DRIFT_X + dz * DRIFT_Z, b = dx * DRIFT_Z - dz * DRIFT_X;
+    const i = Math.round(a / TRACK), j = Math.round(b / ACROSS);
+    if (i || j) { a -= i * TRACK; b -= j * ACROSS; dx = DRIFT_X * a + DRIFT_Z * b; dz = DRIFT_Z * a - DRIFT_X * b; }
+  }
+  _dc.dx = dx; _dc.dz = dz; return _dc;
+}
 const _cell = { x: 0, z: 0, r: 0, e: 0, veer: 0, fog: false, env: 0 };
 export { WET_CELLS, cellAt, sample as weatherSample };   // waterspouts.js grows its spouts under these cells (and tests read them)
 function cellAt(i, T) {
@@ -93,13 +110,14 @@ const regionDX = () => ORIGIN.x - REGION_FRAME.x, regionDZ = () => ORIGIN.z - RE
 /** Weather of a (local) place: as sample() with the place moved into the region's frame. */
 function sampleLocal(x, z, T, out) { return sample(x + regionDX(), z + regionDZ(), T, out); }
 /** A cell (as cellAt) in local metres. */
-function cellLocal(i, T) { const c = cellAt(i, T), dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
+const FOCUS = { x: 0, z: 0 };   // where the boat or the swimmer is (weather.update): of a cell's images, the one nearest it
+function cellLocal(i, T) { const c = cellAt(i, T); if (ONE && atHome()) { const d = fromCell(c, FOCUS.x, FOCUS.z); c.x = FOCUS.x - d.dx; c.z = FOCUS.z - d.dz; } const dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
 /** Weather of a place at weather time T, before any easing: sigma (wet severity 0..1), fog 0..1, veer (rad). Region-local metres. */
 function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
   const k = storminessAt(x, z), bite = lerp(0.42, 1.5, k);
   let sigma = 0, fog = 0, veer = 0;
   for (let i = 0; i < CELLS; i++) {
-    const c = cellAt(i, T), dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+    const c = cellAt(i, T), { dx, dz } = fromCell(c, x, z), d = Math.hypot(dx, dz);
     if (d >= c.r) continue;
     const w = (1 - sstep(0.35 * c.r, c.r, d)) * c.env;
     if (c.fog) { fog = Math.max(fog, w * Math.min(1, c.e * 1.6)); continue; }
@@ -116,11 +134,13 @@ function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
     veer += own * 0.45 * Math.sin(T * TAU / 620);
   }
   if (WEATHER_HOOKS.adjust) { _adj.sigma = sigma; _adj.fog = fog; _adj.veer = veer; WEATHER_HOOKS.adjust(x, z, T, _adj); sigma = _adj.sigma; fog = _adj.fog; veer = _adj.veer; }
+  if (ONE && atHome()) fog = Math.max(fog, 0.45 * currentFog(x, z) * (0.5 + 0.5 * Math.sin(T / 170)));   // the fog bank where the warm and the cold water meet, coming and going
   // A cold climate (task 3.2): the fall wind down a fjord at night, and sea smoke in still cold air. Neither row: nothing here runs.
   out.fall = 0; out.smoke = 0;
   if (CLIMATE.falls) { fallAt(x, z, T, Math.min(1, sigma), _fl); out.fall = _fl.k; out.fallDir = _fl.dir; }
-  if (CLIMATE.air && CLIMATE.smoke) {
-    const S = CLIMATE.smoke, diff = S.water - airAt(x, z, T);
+  const ta = CLIMATE.air && CLIMATE.smoke ? airAt(x, z, T) : null;
+  if (ta !== null) {
+    const S = CLIMATE.smoke, diff = S.water - ta;
     out.smoke = sstep(S.from, S.full, diff) * (1 - sstep(0.08, 0.3, sigma)) * (1 - 0.5 * Math.min(1, out.fall));
     if (out.smoke > 0) fog = Math.max(fog, out.smoke * S.fog);
   }
@@ -142,10 +162,12 @@ const hourOf = (T) => (((T % DAY_SECONDS) + DAY_SECONDS) % DAY_SECONDS) / DAY_SE
 export function airAt(x, z, T) {
   const A = CLIMATE.air;
   if (!A) return null;
+  const w = ONE && atHome() ? climateAt(x, z, _cw).north : 1; if (w < 0.02) return null;   // (the one connected sea: only the north has an air of its own)
   let t = A.mean + A.swing * Math.cos(TAU * (hourOf(T) - A.warmest) / 24);
   if (A.cold) for (const C of A.cold) t += C.k * (1 - sstep(0.4 * C.r, C.r, Math.hypot(x - C.x, z - C.z)));
-  return t;
+  return w < 1 ? lerp(WARM_AIR, t, w) : t;   // colder and colder on the way in
 }
+const WARM_AIR = 22;   // degrees C: the home sea's air, where the north's begins
 /** The share of rain falling as snow (0..1) at air temperature t (degrees C); 0 where the climate sets no air. */
 export function snowShare(t) { const A = CLIMATE.air; return A && t !== null ? sstep(A.rain, A.snow, t) : 0; }
 const _fl = { k: 0, dir: 0 };
@@ -170,7 +192,7 @@ function fallAt(x, z, T, sigma, out) {
 }
 // seasons.js (Phase 8): the season's fronts and the storm season. adjust(x, z, T, o) changes o = { sigma, fog, veer } in place
 // (a calm sample stays calm unless a season storm is over it). Null: the weather is exactly as before.
-export const WEATHER_HOOKS = { adjust: null, turn: null };   // turn(x, z): rad the steady wind is turned by at a place (?oneworld=1 only, oneworld-install.js)
+export const WEATHER_HOOKS = { adjust: null };
 const _adj = { sigma: 0, fog: 0, veer: 0 };
 const kindOf = (sigma, fog) => (sigma > 0.55 ? 'storm' : sigma > 0.27 ? 'squall' : fog > 0.45 ? 'fog' : sigma > 0.06 ? 'breezy' : 'calm');
 
@@ -780,6 +802,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     at(x, z, when = T) {
       const o = sampleHere(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ());
       // Task 3.2: the fall wind turns the veer toward its run and strengthens the wind; the air, the snow share and the sea smoke.
+      const turn = ONE && atHome() ? turnAt(x + regionDX(), z + regionDZ()) : 0; o.veer += turn;   // (the one connected sea: the north's own steady wind)
       o.gust = o.fall; if (o.fall > 0) o.veer += fallTurn(o.fall, o.fallDir, o.veer);
       o.wind = BASE_SPEED * WIND_K(o.sigma) * (1 - 0.5 * o.fog) * (1 + o.fall);
       o.air = airAt(x + regionDX(), z + regionDZ(), when); o.snow = snowShare(o.air);
@@ -807,6 +830,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // Where the weather is read: the boat or the player, whichever the game is following.
       // (region-local: origin.js; at home exactly the focus)
       const fx = (focus ? focus.x : 0) + regionDX(), fz = (focus ? focus.z : 0) + regionDZ();
+      FOCUS.x = fx; FOCUS.z = fz;
       if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; tgt.fall = 0; tgt.smoke = 0; }
       else sample(fx, fz, T, tgt, voy ? voy.fronts : null, toGlobalX(focus ? focus.x : 0), toGlobalZ(focus ? focus.z : 0));
       if (tgt.fall > 0) fallDir = tgt.fallDir;
@@ -836,13 +860,13 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // Squalls and storms are gusty on top of the ocean's own gusts; fair weather adds nothing.
       const gust = cur.sigma > 0 ? 1 + cur.sigma * (0.11 * Math.sin(t * TAU / 9.3 + 1) + 0.05 * Math.sin(t * TAU / 5.1) + 0.06 * Math.sin(t * TAU / 23)) : 1;
       let dir = cur.veer === 0 ? BASE_DIR : BASE_DIR + cur.veer;
-      if (WEATHER_HOOKS.turn) dir += WEATHER_HOOKS.turn(fx, fz);
+      const turn = ONE && atHome() ? turnAt(fx, fz) : 0; dir += turn;   // the steady wind of the place (oneworld.js)
       let speed = BASE_SPEED * cur.speedK * gust, chopNow = cur.chop, capNow = cur.cap;
       if (cur.fall > 0) {   // task 3.2: the fall wind off the walls (never at home: cur.fall stays exactly 0)
         const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);
-        dir += fallTurn(cur.fall, fallDir, cur.veer); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
+        dir += fallTurn(cur.fall, fallDir, cur.veer + turn); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
       }
-      ocean.setWeather?.({ windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain, cap: capNow,
+      ocean.setWeather?.({ turned: turn / TURN, windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain, cap: capNow,
         murk: 0.8 * cur.cloud * cur.cloud });
 
       lightning(dt, t);

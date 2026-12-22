@@ -12,16 +12,21 @@
 // Every test reads these from the package (regions/coral/region.js), never as copied numbers.
 import { WRECK } from './wreck.js';
 import { ringPlan, highPlan } from './islands/plan.js';
+import { ONE, shiftOf } from '../../places.js';
+
+// In the one connected sea (places.js) every place below is in the sea's metres: made in the package's own, then moved with its island.
+const A = shiftOf('coral-ringwater'), B = shiftOf('coral-shearwater');   // the Long Reef, the wall and the wreck go with Ringwater
 
 /** The chain's centre, in global metres (-22 and 19 times 4096: about 119 km from home). Colin's choice; one constant. */
-export const AT = { x: -90112, z: 77824 };
+export const MADE_AT = { x: -90112, z: 77824 };
+export const AT = ONE ? { x: 0, z: 0 } : MADE_AT;
 export const HALF = 8000;   // the 16 km fog grid of map.js still fits
 
 // atlas.js CLIMATE shape. prevailingDir is where the wind blows FROM (weather.js turns it by PI): about east, the trades.
 // The Blue Edge is the squally corner; the lagoon side is fair.
 export const CLIMATE = {
   prevailingDir: 1.6,
-  storminess: [{ x: 5600, z: 0, r: 3200, k: 0.45 }, { x: -1500, z: 300, r: 3500, k: 0.15 }],
+  storminess: [{ x: 5600 + A.x, z: A.z, r: 3200, k: 0.45 }, { x: -1500 + A.x, z: 300 + A.z, r: 3500, k: 0.15 }],
   baseStorminess: 0.25,
 };
 /** A bearing (rad, the climate's convention: x = sin, z = cos) as a unit step. */
@@ -46,7 +51,7 @@ const LEE = CLIMATE.prevailingDir + Math.PI;   // the way the wind blows toward:
 // below read too, so every island site is where the generator put it. rimW, gateW and gateDepth are the layout's word only:
 // the generator's flat is 140 to 300 m wide (wider to windward), the Gate 110 m across its floor and about 20 m deep.
 export const ISLANDS = [
-  { id: 'coral-ringwater', name: 'Ringwater', kind: 'ringatoll', x: -1500, z: 300, r: 2200, seed: 1201, wind: CLIMATE.prevailingDir, floor: -34,
+  { id: 'coral-ringwater', name: 'Ringwater', kind: 'ringatoll', x: -1500 + A.x, z: 300 + A.z, r: 2200, seed: 1201, wind: CLIMATE.prevailingDir, floor: -34,
     note: 'A great atoll, a reef ring about 3.5 km across round a clear lagoon, with one deep pass on the lee side and three motu on the rim',
     rim: 1750, rimW: 160, lagoon: [15, 30], gate: LEE, gateW: 120, gateDepth: [10, 22],
     motu: [
@@ -54,7 +59,7 @@ export const ISLANDS = [
       { id: 'little-motu', name: 'The little motu', at: LEE + 1.7, len: 520 },
       { id: 'windward-motu', name: 'The windward motu', at: LEE + 2.95, len: 420 },
     ] },
-  { id: 'coral-shearwater', name: 'Shearwater Isle', kind: 'highisle', x: -4000, z: 4800, r: 450, seed: 1202, wind: CLIMATE.prevailingDir, floor: -34,
+  { id: 'coral-shearwater', name: 'Shearwater Isle', kind: 'highisle', x: -4000 + B.x, z: 4800 + B.z, r: 450, seed: 1202, wind: CLIMATE.prevailingDir, floor: -34,
     note: 'A small, worn high island with a seabird colony on its windward cliffs and a freshwater spring',
     top: 130, spring: LEE + 0.4, colony: CLIMATE.prevailingDir },
 ];
@@ -66,28 +71,28 @@ export const off = (I, a, d) => ({ x: I.x + Math.sin(a) * d, z: I.z + Math.cos(a
 // ---- the Long Reef -------------------------------------------------------------------------------------------------------------
 // The crest line, x as a function of z: a gentle bow toward the atoll. u = x - crestX(z) is the distance across the reef (negative
 // on the lagoon side, positive out over the Blue Edge). seabed.js shapes the reef and the wall from u.
-export const LONG_REEF = { x: 3000, bow: 150, z0: -4700, z1: 4700 };
-export const crestX = (z) => LONG_REEF.x + LONG_REEF.bow * Math.cos(z / 2600);
+export const LONG_REEF = { x: 3000 + A.x, z: A.z, bow: 150, z0: -4700 + A.z, z1: 4700 + A.z, half: 4700 };   // z: its middle; half: half its length
+export const crestX = (z) => LONG_REEF.x + LONG_REEF.bow * Math.cos((z - LONG_REEF.z) / 2600);
 
 // ---- the zones -----------------------------------------------------------------------------------------------------------------
 // atlas.js ZONES shape { id, name, kind, x, z, r | rx, rz, rot, note }; later zones win (region.js zoneAt). The Blue Edge's face
 // has kind 'reef' (id coral-wall) and not 'wall': zones.js KINDS has no 'wall' channel, so a 'wall' zone would bake the water tint
 // to black there. Task 2.1 may give it its own kind once zones.js knows one.
 export const ZONES = [
-  { id: 'coral-blue', name: 'The deep blue', kind: 'deep', x: 5800, z: 0, rx: 1900, rz: 4800, rot: 0,
+  { id: 'coral-blue', name: 'The deep blue', kind: 'deep', x: 5800 + A.x, z: A.z, rx: 1900, rz: 4800, rot: 0,
     note: 'Beyond the Blue Edge the floor is lost past 500 m. Pelagic fish.' },
   { id: 'coral-ringwater-reef', name: 'Ringwater reef', kind: 'reef', x: RW.x, z: RW.z, r: RW.rim + 450,
     note: 'The reef ring of Ringwater, its lagoon 15 to 30 m and the Gate.' },
-  { id: 'coral-longreef', name: 'The Long Reef', kind: 'reef', x: LONG_REEF.x + 30, z: 0, rx: 560, rz: 4650, rot: 0,
+  { id: 'coral-longreef', name: 'The Long Reef', kind: 'reef', x: LONG_REEF.x + 30, z: LONG_REEF.z, rx: 560, rz: 4650, rot: 0,
     note: 'A barrier reef, its crest awash, its back slope falling to the shelf at 30 m.' },
-  { id: 'coral-wall', name: 'The Blue Edge', kind: 'reef', x: LONG_REEF.x + 420, z: 0, rx: 260, rz: 4300, rot: 0,
+  { id: 'coral-wall', name: 'The Blue Edge', kind: 'reef', x: LONG_REEF.x + 420, z: LONG_REEF.z, rx: 260, rz: 4300, rot: 0,
     note: 'The outer face of the Long Reef drops past 300 m within 400 m of the crest.' },
 ];
 
 // ---- the wreck -----------------------------------------------------------------------------------------------------------------
 // zones.js WRECKS shape { id, type, name, x, z, heading, roll, r, seed }, plus wreck.js (task 2.6, with task 1.7's loot, pick and
 // pages) merged over it. She lies on the terrace of the wall, 170 m out from the crest, at 28 to 40 m.
-const WZ = -1500;
+const WZ = -1500 + A.z;
 export const WRECKS = [
   { id: 'coral-steamer', type: 'steamer', name: 'The inter-island steamer', x: crestX(WZ) + 170, z: WZ, heading: 0.12, roll: 0.18, r: 26, seed: 1203, ...WRECK },
 ];
@@ -108,10 +113,10 @@ export const SITES = {
   lagoon: { name: 'Ringwater lagoon', x: RW.x, z: RW.z, depth: RW.lagoon, island: RW.id },
   brightwater: { name: 'Brightwater', ...bright, land: true, island: RW.id },
   whaleSharks: { name: 'Off the Gate', ...off(RW, RW.gate, RW.r * 1.6 + 700), r: 600, depth: [20, 60] },   // afternoons (2.2)
-  crest: { name: 'The Long Reef crest', x: crestX(0), z: 0, depth: [0.3, 3] },
-  wall: { name: 'The Blue Edge', x: crestX(800) + 320, z: 800, depth: [120, 330] },
+  crest: { name: 'The Long Reef crest', x: crestX(LONG_REEF.z), z: LONG_REEF.z, depth: [0.3, 3] },
+  wall: { name: 'The Blue Edge', x: crestX(LONG_REEF.z + 800) + 320, z: LONG_REEF.z + 800, depth: [120, 330] },
   wreck: { name: 'The inter-island steamer', x: WRECKS[0].x, z: WRECKS[0].z, depth: [28, 40] },
-  blue: { name: 'The deep blue', x: 5800, z: 0, depth: [500, 2200] },
+  blue: { name: 'The deep blue', x: 5800 + A.x, z: A.z, depth: [500, 2200] },
   spring: { name: 'Shearwater spring', x: HP.spring.x, z: HP.spring.z, land: true, island: SW.id },
 };
 
@@ -130,5 +135,17 @@ export const SIGHTS = [
 export const APPROACHES = [
   { id: 'ringwater-gate', name: 'Ringwater, off the Gate', ...off(RW, RW.gate - 0.12, RW.r * 1.6 + 250) },
   { id: 'shearwater-lee', name: 'Shearwater Isle, the lee', ...off(SW, LEE, SW.r * 1.6 + 200) },
-  { id: 'longreef-inside', name: 'The Long Reef, inside', x: crestX(-600) - 700, z: -600 },
+  { id: 'longreef-inside', name: 'The Long Reef, inside', x: crestX(LONG_REEF.z - 600) - 700, z: LONG_REEF.z - 600 },
 ];
+
+// ---- the look of the water and the air (regions/coral/region.js look) ---------------------------------------------------------------
+export const LOOK = {
+  // The clearest water in the game: brighter and bluer than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2).
+  tint: { shallow: '#6fe8e0', open: '#1f8fd0', deep: '#0b4a92' },
+  // Underwater visibility in metres for dive.js (task 1.3 reads it; home keeps dive.js VIS, 105 m).
+  water: { vis: 140 },
+  haze: {   // horizon.js ISLE_AIR shape, by island id
+    'coral-ringwater': { tint: '#fffaec', mist: 0.15, height: 6 },    // bright salt haze off the reef ring
+    'coral-shearwater': { tint: '#eef2ea', mist: 0.22, height: 32 },  // damp air on the green slopes
+  },
+};

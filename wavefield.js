@@ -16,6 +16,7 @@ import { ORIGIN } from './origin.js';
 
 export const FIELD = {
   cell: 12, n: 256,          // m a cell, cells a side of the window (3 km)
+  coarse: [2500, 4],         // an island of this reach (m) or more is worked out in cells this many times as wide (Longfjord, 20 km of sea: 8 MB, not 130)
   move: 25,                  // cells the focus may drift from the window's middle before it is laid again
   reach: 5200,               // m: patches of islands nearer than this are worked out
   ahead: 1.1, side: 1.6, lee: 4.0, pad: 130,   // a patch's size: island radii upwave, to each side, down the lee, and metres more
@@ -50,9 +51,10 @@ const CH = 12;
 /**
  * createWaveField({ waves, groundAt, islands })
  *   waves     [{ dx, dz, k }] the eight waves of ocean.js (0..4 fair weather, 5..7 storm)
+ *   wavesAt   (I) => the waves as they run at that island (the same eight; the north's seas run another way)
  *   islands   () => [{ id, x, z, r }] in local metres of the current origin (region.js islands())
  */
-export function createWaveField({ waves, islands, onChange = null } = {}) {
+export function createWaveField({ waves, wavesAt = () => waves, islands, onChange = null } = {}) {
   const N = FIELD.n, C = FIELD.cell, patches = new Map(), queue = [];
   const tex = [0, 1, 2].map((i) => { const t = new THREE.DataTexture(new Float32Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.name = 'tw-wavefield-' + i; return t; });
   let front = new Float32Array(N * N * CH), back = new Float32Array(N * N * CH);
@@ -64,8 +66,8 @@ export function createWaveField({ waves, islands, onChange = null } = {}) {
   for (let i = 0; i < N * N; i++) neutral(front, i * CH);
 
   // ── one patch, as a generator: it yields often, so update() can stop when the frame's share is used ──
-  const W0 = waves[0];
   function* solve(P) {
+    const C = P.c, waves = P.waves;   // (this patch's own cell and sea)
     const { nxC, nzC, x0, z0 } = P, D = new Float32Array(nxC * nzC), data = new Float32Array(nxC * nzC * CH);
     const at = (i, j) => -world.groundAt(x0 + i * C - ORIGIN.x, z0 + j * C - ORIGIN.z);
     // depth: every fourth cell, then the ones between only where it is shallow enough to matter (nxC, nzC are 4 n + 1)
@@ -77,7 +79,7 @@ export function createWaveField({ waves, islands, onChange = null } = {}) {
           if (i % q === 0 && j % q === 0) continue;
           const i0 = i - i % q, j0 = j - j % q, i1 = i % q ? i0 + q : i0, j1 = j % q ? j0 + q : j0;
           const a = D[j0 * nxC + i0], b = D[j0 * nxC + i1], c = D[j1 * nxC + i0], d = D[j1 * nxC + i1];
-          D[j * nxC + i] = Math.min(a, b, c, d) > (q === 4 ? 36 : 30) ? (a + b + c + d) / 4 : at(i, j);
+          D[j * nxC + i] = C === FIELD.cell && Math.min(a, b, c, d) > (q === 4 ? 36 : 30) ? (a + b + c + d) / 4 : at(i, j);
         }
         if (!(j & 1)) yield;
       }
@@ -167,12 +169,12 @@ export function createWaveField({ waves, islands, onChange = null } = {}) {
       const d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; if (d > FIELD.reach) continue;
       const k = keyOf(I); let P = patches.get(k);
       if (!P) {
-        const r = I.r, gx = I.x + ORIGIN.x, gz = I.z + ORIGIN.z, ax = W0.dx, az = W0.dz;
+        const r = I.r, gx = I.x + ORIGIN.x, gz = I.z + ORIGIN.z, ws = wavesAt(I), ax = ws[0].dx, az = ws[0].dz, m = r >= FIELD.coarse[0] ? FIELD.coarse[1] : 1, C = FIELD.cell * m;
         // the patch is a box on the world's lattice round: upwave, both sides and the lee along the main swell
         const a0 = -(r * FIELD.ahead + FIELD.pad), a1 = r * FIELD.lee + FIELD.pad, b0 = r * FIELD.side + FIELD.pad; let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
         for (const a of [a0, a1]) for (const b of [-b0, b0]) { const s = a === a1 ? 0.72 : 1, x = gx + ax * a + az * b * s, z = gz + az * a - ax * b * s; X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
         const i0 = Math.floor(X0 / C), j0 = Math.floor(Z0 / C);
-        P = { key: k, id: I.id, i0, j0, x0: i0 * C, z0: j0 * C, nxC: Math.ceil((X1 / C - i0) / 4) * 4 + 1, nzC: Math.ceil((Z1 / C - j0) / 4) * 4 + 1, data: null, gen: null, ms: 0 };
+        P = { key: k, id: I.id, c: C, m, waves: ws, i0, j0, x0: i0 * C, z0: j0 * C, nxC: Math.ceil((X1 / C - i0) / 4) * 4 + 1, nzC: Math.ceil((Z1 / C - j0) / 4) * 4 + 1, data: null, gen: null, ms: 0 };
         patches.set(k, P);
       }
       if (!P.data) { P.d = d; queue.push(P); }
@@ -186,12 +188,26 @@ export function createWaveField({ waves, islands, onChange = null } = {}) {
       if (r.done) queue.shift();
     }
   }
+  // one row of a coarse patch, read between its cells
+  const _cs = new Float64Array(CH);
+  function layCoarse(P, j, i0, j0, o0) {
+    const v = (j0 + j) / P.m - P.j0, b = Math.floor(v), fv = v - b, D = P.data; if (!D || b < 0 || b >= P.nzC - 1) return;
+    for (let i = 0; i < N; i++) {
+      const u = (i0 + i) / P.m - P.i0, a = Math.floor(u), fu = u - a; if (a < 0 || a >= P.nxC - 1) continue;
+      const q = (b * P.nxC + a) * CH, r = P.nxC * CH, o = o0 + i * CH;
+      for (let c = 0; c < 10; c++) _cs[c] = (D[q + c] * (1 - fu) + D[q + CH + c] * fu) * (1 - fv) + (D[q + r + c] * (1 - fu) + D[q + r + CH + c] * fu) * fv;
+      for (const c of [0, 1, 2, 4, 5, 6]) back[o + c] += _cs[c];
+      for (const c of [3, 7, 8]) back[o + c] *= _cs[c];
+      if (_cs[9] < back[o + 9]) back[o + 9] = _cs[9];
+    }
+  }
   // ── the window: patches laid over one another (leads add, strengths multiply, the least depth) ──
   function layRows(count) {
     const i0 = nx - N / 2, j0 = nz - N / 2;
     for (const end = Math.min(N, row + count); row < end; row++) {
       const j = row, o0 = j * N * CH; for (let i = 0; i < N; i++) neutral(back, o0 + i * CH);
       for (const P of patches.values()) {
+        if (P.m > 1) { layCoarse(P, j, i0, j0, o0); continue; }
         const pj = j0 + j - P.j0; if (!P.data || pj < 0 || pj >= P.nzC) continue;
         for (let i = Math.max(0, P.i0 - i0), e = Math.min(N, P.i0 + P.nxC - i0); i < e; i++) {
           const q = (pj * P.nxC + i0 + i - P.i0) * CH, o = o0 + i * CH, D = P.data;

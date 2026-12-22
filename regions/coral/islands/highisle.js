@@ -20,6 +20,8 @@ import * as S from '../../../shore.js';
 import { makeGroundPainter } from '../../../ground-paint.js';
 import { cliffFaces } from '../../../cliff-kit.js';
 import { highPlan } from './plan.js';
+import { shiftOf } from '../../../places.js';
+const { x: OX, z: OZ } = shiftOf('coral-shearwater');   // the ground's noise is read in the metres the island was made in
 
 export { highPlan as plan } from './plan.js';
 
@@ -105,13 +107,13 @@ export function shape(I) {
     let q = th * TAUN, i = q | 0; if (i >= NT) i = NT - 1; q -= i; const o = i * 7, Rc = TB[o] + (TB[o + 7] - TB[o]) * q, s = Rc - d;
     if (s > 0) {
       const cl = TB[o + 1] + (TB[o + 8] - TB[o + 1]) * q, bn = TB[o + 5] + (TB[o + 12] - TB[o + 5]) * q, si = s - bn;   // si: metres in from the cliff's foot
-      const bench = bn > 0.5 ? mix(-0.5, 0.55 + 0.18 * N(x * 0.16, z * 0.16), sm(0, 4, s)) : -0.5;
+      const bench = bn > 0.5 ? mix(-0.5, 0.55 + 0.18 * N((x - OX) * 0.16, (z - OZ) * 0.16), sm(0, 4, s)) : -0.5;
       if (si <= 0) return bench;
       const w1 = N(dx * 0.011 + sd, dz * 0.011 - 1), w2 = N(dx * 0.011 - 6, dz * 0.011 + sd), u = (dx * sW + dz * cW) / Rc0 + 0.055 * w1, v = (dx * cW - dz * sW) / Rc0 + 0.055 * w2;
       const sand = TB[o + 3] + (TB[o + 10] - TB[o + 3]) * q, sg = Math.min(si * 2, TB[o + 6] + (TB[o + 13] - TB[o + 6]) * q - d - bn - 12 * sand);   // a sand bay's strand lies nearly level before the ground rises
       const R = ridgeAt(u, v), e = sm(-0.02, 0.3, sg / Rc), e2 = sm(0.04, 0.22, si / Rc);
       let h = -0.5 + VS.k * P * (R - 0.05) * e + 2.5 * sm(-4 * sand, 17 + 9 * sand, si) * (1 - e) + cl * sm(0, 9, si) * (1 - sm(0.1, 0.5, sg / Rc));
-      h += (10 * (ridged(x * 0.021 + sd, z * 0.021 - 2) - 0.45) * R * 1.6 + 2.2 * N(x * 0.055, z * 0.055)) * e2;   // gullies down the flanks, broken ground
+      h += (10 * (ridged((x - OX) * 0.021 + sd, (z - OZ) * 0.021 - 2) - 0.45) * R * 1.6 + 2.2 * N((x - OX) * 0.055, (z - OZ) * 0.055)) * e2;   // gullies down the flanks, broken ground
       if (nearAt(x, z) & 1) {   // the stream's bed: a deep cleft in the head wall, a shallow bed below the spring
         const L = lineAt(stream, x, z, 0), up = 1 - sm(0.3, 0.52, L[1] / stream.length), w = 3 + 4 * up;
         if (L[0] < w * 2.4) { const k = Math.min(bed.length - 2, L[1] | 0), y = mix(bed[k], bed[k + 1], L[1] - k); if (h > y) h = mix(h, y, sm(w * 2.4, w * 0.3, L[0])); }
@@ -119,9 +121,9 @@ export function shape(I) {
       return h > bench ? h : bench;
     }
     const out = -s, flat = TB[o + 2] + (TB[o + 9] - TB[o + 2]) * q;   // metres out from the coast; the fringing flat
-    if (out < flat) return mix(-0.5, -1.4, sm(0, 12, out)) + 0.2 * N(x * 0.08, z * 0.08);
+    if (out < flat) return mix(-0.5, -1.4, sm(0, 12, out)) + 0.2 * N((x - OX) * 0.08, (z - OZ) * 0.08);
     const e = out - flat;
-    return shelf(mix(slopeLee(e), slopeWind(e), PL.windward(th)) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e));
+    return shelf(mix(slopeLee(e), slopeWind(e), PL.windward(th)) + 0.8 * N((x - OX) * 0.03, (z - OZ) * 0.03) * sm(4, 30, e));
   }
   const top = { x: I.x, z: I.z, y: -1e9 };
   for (let pass = 0; pass < 2; pass++) { // the summit at the record's top (the layout's word, and the charts'): scale the ridges to it
@@ -153,17 +155,17 @@ export function shape(I) {
     if (ds < 10) { h = mix(h, hs, 1 - sm(5, 10, ds)); h -= 0.5 * (1 - sm(1.5, 3.4, ds)); }
     return d2 > I.r * I.r * 1.5 ? edgeBlend(h, Math.sqrt(d2), I.r, floor) : h;
   }
-  const base = makeGroundPainter({ sand: SEA.sand, sandHi: '#f2e4c2', wet: '#bfa57c', shallow: '#e0cfa6', reef: '#cdb88f', deep: '#8f8c7a',
+  const base = makeGroundPainter({ at: { x: OX, z: OZ }, sand: SEA.sand, sandHi: '#f2e4c2', wet: '#bfa57c', shallow: '#e0cfa6', reef: '#cdb88f', deep: '#8f8c7a',
     rock: '#6f6a62', rockDark: '#57534d', beach: 10, beachMax: 2.4, grass: '#6fae5a', grassDark: '#4a8c48', grassLight: '#93c56e', rockSlope: 0.7 });
   const Q = Object.fromEntries(Object.entries(SEA).map(([k, c]) => [k, S.C(c)])), tc = S.C('#000');
   function color(x, z, h, ny, out) {
     base(x, z, h, ny, out);
     if (h < -4) return out;
     const dx = x - I.x, dz = z - I.z; let th = Math.atan2(dx, dz); if (th < 0) th += TAU;
-    const n1 = N(x * 0.4, z * 0.4);
+    const n1 = N((x - OX) * 0.4, (z - OZ) * 0.4);
     if (h < 4.5) {   // the shore: sand only at the heads of the lee bays, black boulders in the others, dark rock along the rest
       const sand = tb(th, 3), cob = tb(th, 4), k = (1 - sand) * sm(4.2, 2.2, h + 0.7 * n1) * sm(-1.1, -0.3, h + 0.2 * n1);
-      if (k > 0) { tc.copy(Q.basalt).lerp(Q.basalt2, 0.5 + 0.5 * N(x * 0.16 + 3, z * 0.16)).lerp(Q.cobble, cob * 0.8); if (h > 0.5) tc.multiplyScalar(1 + 0.12 * n1); out.lerp(tc, k * (h < 0 ? 0.88 : 0.94)); }
+      if (k > 0) { tc.copy(Q.basalt).lerp(Q.basalt2, 0.5 + 0.5 * N((x - OX) * 0.16 + 3, (z - OZ) * 0.16)).lerp(Q.cobble, cob * 0.8); if (h > 0.5) tc.multiplyScalar(1 + 0.12 * n1); out.lerp(tc, k * (h < 0 ? 0.88 : 0.94)); }
     }
     if (h > 1) {
       const f = nearAt(x, z);
@@ -214,11 +216,11 @@ function* basaltCliffs(K, shp) {
       }
       const x = p[i], z = p[i + 2], dx = I.x - x, dz = I.z - z, l = Math.hypot(dx, dz), back = H(x + dx / l * 4, z + dz / l * 4) ?? 99;
       if (p[i + 1] > 5 && p[i + 1] > back + 0.3) p[i + 1] = Math.max(4, back + 0.15);   // no tooth of the lip stands up over the turf behind it
-      const y = p[i + 1], bed = (y + 1.6 * N(x * 0.02, z * 0.02) + 40) / 3.6, k = Math.floor(bed), f = bed - k;
-      tc.copy(B[((k * 7) % 4 + 4) % 4]).lerp(B[(((k + 1) * 7) % 4 + 4) % 4], sm(0.75, 1, f)).multiplyScalar(0.95 + 0.14 * N(x * 0.13, z * 0.13 + y * 0.08));
+      const y = p[i + 1], bed = (y + 1.6 * N((x - OX) * 0.02, (z - OZ) * 0.02) + 40) / 3.6, k = Math.floor(bed), f = bed - k;
+      tc.copy(B[((k * 7) % 4 + 4) % 4]).lerp(B[(((k + 1) * 7) % 4 + 4) % 4], sm(0.75, 1, f)).multiplyScalar(0.95 + 0.14 * N((x - OX) * 0.13, (z - OZ) * 0.13 + y * 0.08));
       tc.lerp(foot, sm(2.4, 0.4, y));
-      const near = sm(60, 25, Math.hypot(x - co.x, z - co.z)); if (near > 0) tc.lerp(white, near * 0.8 * sm(5, 12, y) * sm(0.1, 0.45, N(x * 0.3 + z * 0.3, y * 0.05)));   // the birds' streaks under the colony
-      tc.lerp(turf, 0.92 * sm(-1.7, -0.5, y - back + 0.5 * N(x * 0.2, z * 0.2)) * sm(6, 8, y));   // the turf hangs over the lip
+      const near = sm(60, 25, Math.hypot(x - co.x, z - co.z)); if (near > 0) tc.lerp(white, near * 0.8 * sm(5, 12, y) * sm(0.1, 0.45, N((x - OX) * 0.3 + (z - OZ) * 0.3, y * 0.05)));   // the birds' streaks under the colony
+      tc.lerp(turf, 0.92 * sm(-1.7, -0.5, y - back + 0.5 * N((x - OX) * 0.2, (z - OZ) * 0.2)) * sm(6, 8, y));   // the turf hangs over the lip
       col.push(tc.r, tc.g, tc.b);
       if (!(i % 600) && pace.due()) { yield; pace.resume(); }
     }
@@ -252,7 +254,7 @@ export function* build(I, ctx) {
     if (K.pace.due()) { yield; K.pace.resume(); }
     const x = L.pts[i], z = L.pts[i + 1], q = shp.shore(x, z), d = Math.hypot(x - I.x, z - I.z), ux = (x - I.x) / d, uz = (z - I.z) / d;
     const put = (out, s, key) => { const px = x + ux * out + (rng() - 0.5) * 3, pz = z + uz * out + (rng() - 0.5) * 3, y = H(px, pz); if (y < -1.3 || !offWay(px, pz, s)) return; sc.addOn(H, key, px, pz, { ry: rng() * TAU, s, sx: 0.9 + rng() * 0.5, sy: 0.7 + rng() * 0.4, c: rockC(), sink: 0.28 }); if (s > 0.65) obstacles.push({ x: px, z: pz, r: s * 0.95 }); };
-    if (q.cliff > 7 && N(x * 0.035 + 5, z * 0.035) > 0.02 && rng() < 0.34) { put(1.5 + rng() * 3.5, 1.1 + Math.pow(rng(), 2) * 2.2, rng() < 0.6 ? 'rockC' : 'rockA'); if (rng() < 0.6) put(0.5 + rng() * 2, 0.5 + rng() * 0.5, 'rockB'); }
+    if (q.cliff > 7 && N((x - OX) * 0.035 + 5, (z - OZ) * 0.035) > 0.02 && rng() < 0.34) { put(1.5 + rng() * 3.5, 1.1 + Math.pow(rng(), 2) * 2.2, rng() < 0.6 ? 'rockC' : 'rockA'); if (rng() < 0.6) put(0.5 + rng() * 2, 0.5 + rng() * 0.5, 'rockB'); }
     else if (q.cobble > 0.35 && rng() < 0.6) for (let k = 0; k < 4; k++) put(-3.5 + rng() * 7.5, 0.4 + Math.pow(rng(), 2) * 1.2, rng() < 0.75 ? 'rockB' : 'rockA');
   }
   yield 'boulders';
@@ -387,7 +389,7 @@ function* places(K, shp, { rng, offWay }) {
   const cluster = (cx, cz, R, r, tall, cap, keep = () => true, ref = null) => {   // ref: tops measured from this height, not from the falling ground
     const st = r * 1.76, n = Math.ceil(R / st) + 1, a0 = rng() * TAU, c = Math.cos(a0), s = Math.sin(a0);
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
-      const u = (i + (j & 1) * 0.5) * st, v = j * st * 0.87, d = Math.hypot(u, v) / R + 0.3 * N(cx + u * 0.5, cz + v * 0.5); if (d > 1) continue;
+      const u = (i + (j & 1) * 0.5) * st, v = j * st * 0.87, d = Math.hypot(u, v) / R + 0.3 * N(cx - OX + u * 0.5, cz - OZ + v * 0.5); if (d > 1) continue;
       const x = cx + u * c + v * s, z = cz - u * s + v * c, rise = tall * (1 - Math.pow(Math.max(0, d), 1.4)) * (0.72 + 0.45 * rng()) + 0.12, up = ref === null ? rise : Math.max(0.2, Math.min(6, ref - 2.2 * Math.max(0, d) + rise - H(x, z)));
       if (!offWay(x, z, r + 0.2) || !keep(x, z)) continue; column(x, z, r, up, cap);
     }

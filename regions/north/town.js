@@ -38,6 +38,8 @@ import { createDays, createNotice, withMeal, severity, newLife, live, actOf, pos
 import { kitWarm } from '../../boatkit.js';
 import { fjordPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
+import { shiftOf } from '../../places.js';
+const { x: OX, z: OZ } = shiftOf('north-longfjord');
 import { PEOPLE, KEEPER } from './people.js';
 import { createLights, LIGHT } from './lights.js';
 import { COL, loc, P2, post, path, hungFish, cords, Quads, planStreet, dressStreet, segD } from './town-parts.js';
@@ -795,7 +797,7 @@ function* graze(b, plan, H, seed, tick) {
   for (let i = 0; i < 5000 && (tufts < g.tufts || stones < g.stones); i++) {
     if ((i & 15) === 15) yield* tick();
     const ds = (rnd() * 2 - 1) * g.along, c = Math.abs(ds) > g.ends ? 20 + rnd() * (g.to - 20) : g.from + rnd() * (g.to - g.from), { x, z } = plan.pt(ds, c), kind = rnd(), up = (c - g.from) / (g.to - g.from);
-    if (rnd() > Math.max(0, Math.min(1, (N(x * 0.028 + 4.1, z * 0.028 - 2.3) + 0.05) * 2.2)) * (0.4 + 0.6 * Math.max(0, up))) continue;
+    if (rnd() > Math.max(0, Math.min(1, (N((x - OX) * 0.028 + 4.1, (z - OZ) * 0.028 - 2.3) + 0.05) * 2.2)) * (0.4 + 0.6 * Math.max(0, up))) continue;
     if (solid.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r) || segs.some(([p, q, w]) => segD(x, z, p, q) < w)) continue;
     const y = H(x, z); if (y == null) continue;
     if (up > 0.62 && kind < 0.35 && stones < g.stones) {

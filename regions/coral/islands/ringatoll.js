@@ -24,6 +24,8 @@ import { makeGroundPainter } from '../../../ground-paint.js';
 import { ringPlan, GATE } from './plan.js';
 import { STORY } from '../story.js';
 import { prepareVillage, dressVillage, villageFar, villageClear, villageGround, villagePlan, setShape } from '../village.js';   // Brightwater (task 2.3): its dressing hooks
+import { shiftOf } from '../../../places.js';
+const { x: OX, z: OZ } = shiftOf('coral-ringwater');   // the ground's noise is read in the metres the island was made in
 
 export { WIND, GATE, ringPlan as plan } from './plan.js';
 
@@ -130,7 +132,7 @@ function makeShape(I) {
     out.e = Math.abs(q) - (E[i] + (E[i + 1] - E[i]) * f); return out;
   }
   const rim = (A, g) => A[g.i] + (A[g.i + 1] - A[g.i]) * g.f;
-  const lagoonFloor = (x, z) => Math.max(-28.5, Math.min(-16.5, -22.5 + 4.5 * fbm(x * 0.0025 + sd, z * 0.0025 - 3, 2) + 1.2 * N(x * 0.02 + 1, z * 0.02 + sd)));
+  const lagoonFloor = (x, z) => Math.max(-28.5, Math.min(-16.5, -22.5 + 4.5 * fbm((x - OX) * 0.0025 + sd, (z - OZ) * 0.0025 - 3, 2) + 1.2 * N((x - OX) * 0.02 + 1, (z - OZ) * 0.02 + sd)));
   const rimAtTh = (A, th) => { let t = (th + Math.PI) * (RIM_N / TAU); if (t < 0) t += RIM_N; else if (t >= RIM_N) t -= RIM_N; const i = t | 0; T.need(i); return A[i] + (A[i + 1] - A[i]) * (t - i); };
   const _m = { ax: 0, wd: 1, k: 0 };
   /** where a place lies on a motu: ax, across it from its (hooked) middle line, > 0 toward the ocean; wd, its half width there on that side; k, 1 on the
@@ -139,7 +141,7 @@ function makeShape(I) {
     const MS = MOTU_LOOK[m.i] || MOTU_LOOK[0], u = da / m.len, vf = villageFree(m, da, ac), bend = sm(0.55, 1.15, Math.abs(u));
     const ax = ac + MS.hook[u < 0 ? 0 : 1] * bend * bend;
     const wd = m.w * (1 - MS.taper * sm(0.1, 1, u * MS.dir)) * (1 + (ax > 0 && m.i === 0 ? vf * sm(15, 70, Math.abs(da)) : vf) * MS.wob * N(da * 0.0125 + m.i * 9.7, ax > 0 ? 3.3 : 11.8));
-    out.ax = ax; out.wd = wd; out.vf = vf; out.k = 1 - u * u - (ax / wd) ** 2 + MS.rag * N(x * MS.ragF + m.a, z * MS.ragF); return out;
+    out.ax = ax; out.wd = wd; out.vf = vf; out.k = 1 - u * u - (ax / wd) ** 2 + MS.rag * N((x - OX) * MS.ragF + m.a, (z - OZ) * MS.ragF); return out;
   }
   /** The ground of a motu at (x, z), da along it and ac across it from the middle of its place on the rim; -999 where it has none. */
   // p14 (I-08): the three differ: the village motu a broad palm-forested crown, the little motu ragged and scrubby with a
@@ -149,18 +151,18 @@ function makeShape(I) {
     const MS = MOTU_LOOK[m.i] || MOTU_LOOK[0], u = da / m.len, q = motuAt(m, x, z, da, ac, _m), k = q.k, vf = q.vf;
     let land = -999;
     if (k > -0.25) {
-      land = -0.85 + (m.hmax * MS.hk + 0.85) * Math.pow(sm(-0.05, 0.7, k), 0.85) + 0.35 * fbm(x * 0.06, z * 0.06, 2) * sm(0.3, 0.7, k);
+      land = -0.85 + (m.hmax * MS.hk + 0.85) * Math.pow(sm(-0.05, 0.7, k), 0.85) + 0.35 * fbm((x - OX) * 0.06, (z - OZ) * 0.06, 2) * sm(0.3, 0.7, k);
       if (vf > 0) {
         const kin = vf * sm(0.2, 0.55, k), r = (q.ax - 0.64 * q.wd) / (0.16 * q.wd), l = (q.ax - 0.1 * q.wd) / (0.34 * q.wd);
         if (kin > 0) land += kin * (MS.ridge * (0.7 + 0.6 * N(da * 0.024 + 5, m.i * 3.1)) * Math.exp(-r * r) - MS.low * Math.exp(-l * l));
-        if (MS.sump) { const b = Math.hypot((u - MS.sump.u) * m.len * 0.6, q.ax - 0.08 * q.wd) / MS.sump.r; if (b < 1.5) land = Math.min(land, mix(land, MS.sump.h + 0.12 * N(x * 0.2, z * 0.2), sm(1.5, 0.6, b))); }
+        if (MS.sump) { const b = Math.hypot((u - MS.sump.u) * m.len * 0.6, q.ax - 0.08 * q.wd) / MS.sump.r; if (b < 1.5) land = Math.min(land, mix(land, MS.sump.h + 0.12 * N((x - OX) * 0.2, (z - OZ) * 0.2), sm(1.5, 0.6, b))); }
         if (q.ax > 0 && k < 0.3 && k > -0.2) {   // the ledge of old reef rock along the ocean shore, broken into stretches
           const st = sm(-0.05, 0.2, N(da * 0.017 + m.i * 5.3, 4.4) + MS.ledge) * sm(1.02, 0.85, Math.abs(u)) * vf;
           let gap = 1; if (vf > 0 && m.id === 'brightwater') for (let i = 0; i < 3; i++) { const d = Math.abs(da - TRACKS[i]); if (d < 15) gap = sm(7, 15, d); }
-          if (st * gap > 0) land = Math.max(land, mix(-0.85, 0.3 + 0.13 * N(x * 0.33, z * 0.33), st * gap * sm(0, 0.045, k + 0.13 + 0.09 * N(da * 0.09, 1.7))));
+          if (st * gap > 0) land = Math.max(land, mix(-0.85, 0.3 + 0.13 * N((x - OX) * 0.33, (z - OZ) * 0.33), st * gap * sm(0, 0.045, k + 0.13 + 0.09 * N(da * 0.09, 1.7))));
         }
       }
-      if (MS.pond) { const pu = (u - MS.pond.u) * m.len, pv = ac + m.w * 0.12, e = Math.hypot(pu / 1.6, pv) / (m.w * MS.pond.r); if (e < 1.4) land = mix(land, -0.35 + 0.1 * N(x * 0.2, z * 0.2), sm(1.4, 0.75, e)); }
+      if (MS.pond) { const pu = (u - MS.pond.u) * m.len, pv = ac + m.w * 0.12, e = Math.hypot(pu / 1.6, pv) / (m.w * MS.pond.r); if (e < 1.4) land = mix(land, -0.35 + 0.1 * N((x - OX) * 0.2, (z - OZ) * 0.2), sm(1.4, 0.75, e)); }
     }
     const au = Math.abs(u);
     if (au > 0.8) {   // the sand spit running on from each end, bending in with it: dry at its root, awash past its tip
@@ -174,20 +176,20 @@ function makeShape(I) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > Rmax * Rmax) return null;
     const g = geo(x, z, _g), e = g.e;
     let h;
-    if (e <= 0) h = -0.85 + 0.2 * N(x * 0.05, z * 0.05) - 0.2 * sm(-8, 0, e);   // the reef flat, awash at low water
-    else if (g.q > 0) h = shelf(mix(wallL(e), wallW(e), T.wnd[g.i]) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e));
+    if (e <= 0) h = -0.85 + 0.2 * N((x - OX) * 0.05, (z - OZ) * 0.05) - 0.2 * sm(-8, 0, e);   // the reef flat, awash at low water
+    else if (g.q > 0) h = shelf(mix(wallL(e), wallW(e), T.wnd[g.i]) + 0.8 * N((x - OX) * 0.03, (z - OZ) * 0.03) * sm(4, 30, e));
     else {
       const run = 48 * rim(T.ap, g), fall = 1.3 * sm(0, 16, run), top = e < run ? -0.9 - fall * e / run : inner(e - run) - (fall > 0 ? fall * Math.exp((run - e) / 50) : 0);   // a sand apron, then the slope
-      h = (e > 260 ? lagoonFloor(x, z) : e < 120 ? top : mix(top, lagoonFloor(x, z), sm(120, 260, e))) + 0.4 * N(x * 0.04 + 3, z * 0.04) * sm(2, 20, e);
+      h = (e > 260 ? lagoonFloor(x, z) : e < 120 ? top : mix(top, lagoonFloor(x, z), sm(120, 260, e))) + 0.4 * N((x - OX) * 0.04 + 3, (z - OZ) * 0.04) * sm(2, 20, e);
       if (e > 140) {   // coral heads in the lagoon, their tops 4.5 m or more under the surface; none in the lane in from the Gate
         const ca = Math.cos(g.th - P.thG), lane = ca > 0 && g.d > P.R0 - 900 ? sm(140, 220, g.d * Math.abs(Math.sin(g.th - P.thG))) : 1;
-        const k = sm(0.62, 0.84, N(x * 0.011 + 5 + sd, z * 0.011 - 2)) * lane;
-        if (k > 0) h = Math.max(h, mix(h, -6 + 1.2 * N(x * 0.15, z * 0.15), k));
+        const k = sm(0.62, 0.84, N((x - OX) * 0.011 + 5 + sd, (z - OZ) * 0.011 - 2)) * lane;
+        if (k > 0) h = Math.max(h, mix(h, -6 + 1.2 * N((x - OX) * 0.15, (z - OZ) * 0.15), k));
       }
     }
     if (e < 30) {   // the hoa: channels across the flat, winding a little
       const w = rimAtTh(T.hoa, g.th + (7 * Math.sin(g.q * 0.031) + 5 * Math.sin(g.q * 0.083 + 2)) / P.R0) * sm(30, 0, e);
-      if (w > 0.05) h = Math.min(h, mix(h, -w + 0.12 * N(x * 0.07 + 2, z * 0.07), sm(0.05, 0.6, w)));
+      if (w > 0.05) h = Math.min(h, mix(h, -w + 0.12 * N((x - OX) * 0.07 + 2, (z - OZ) * 0.07), sm(0.05, 0.6, w)));
     }
     // the motu: an oval in the ring's own frame (along it by arc length, across it by q)
     if (Math.abs(g.q) < g.hw + 60) for (let i = 0; i < P.motu.length; i++) {
@@ -200,26 +202,26 @@ function makeShape(I) {
       const dl = angDiff(g.th, P.thG) * g.d, dp = Math.abs(dl), out = g.q - g.hw, flare = sm(0, 260, out);
       const SP = P.gateSpur, sl = dl * SP.side - SP.lat;   // across the spur's line (m)
       if (out > -25 && out < SP.len && Math.abs(sl) < 26) {
-        const tw = 12 * (1 - 0.55 * sm(0, SP.len, out)), top = -0.45 + 0.3 * N(x * 0.08, z * 0.08) - 1.8 * sm(SP.len * 0.6, SP.len, out);
-        h = Math.max(h, mix(h, top, sm(tw * 1.6, tw * 0.6, Math.abs(sl + 4 * N(x * 0.03 + 9, z * 0.03)))));
+        const tw = 12 * (1 - 0.55 * sm(0, SP.len, out)), top = -0.45 + 0.3 * N((x - OX) * 0.08, (z - OZ) * 0.08) - 1.8 * sm(SP.len * 0.6, SP.len, out);
+        h = Math.max(h, mix(h, top, sm(tw * 1.6, tw * 0.6, Math.abs(sl + 4 * N((x - OX) * 0.03 + 9, (z - OZ) * 0.03)))));
       }
       if (dp < GATE.edge + 120) {
         const ed = GATE.edge + 70 * flare, hw0 = GATE.halfWidth + 30 * sm(40, 300, out);
-        const w = (1 - sm(hw0, ed, dp + 9 * N(x * 0.035, z * 0.035) + 4 * N(x * 0.12 + 2, z * 0.12))) * sm(-g.hw - 320, -g.hw - 220, g.q);   // fades out on the lagoon floor
-        if (w > 0) h = mix(h, Math.min(h, -GATE.depth + 1.2 * N(x * 0.03 + 4, z * 0.03)), w);
+        const w = (1 - sm(hw0, ed, dp + 9 * N((x - OX) * 0.035, (z - OZ) * 0.035) + 4 * N((x - OX) * 0.12 + 2, (z - OZ) * 0.12))) * sm(-g.hw - 320, -g.hw - 220, g.q);   // fades out on the lagoon floor
+        if (w > 0) h = mix(h, Math.min(h, -GATE.depth + 1.2 * N((x - OX) * 0.03 + 4, (z - OZ) * 0.03)), w);
       }
       const mx = x - MR.x, mz = z - MR.z, dm = Math.hypot(mx, mz);   // Manta Rock, a bommie on the pass's flank
-      if (dm < MR.r + 4) h = Math.max(h, mix(h, MR.top + 0.6 * N(x * 0.2, z * 0.2), 1 - sm(8, MR.r, dm)));
+      if (dm < MR.r + 4) h = Math.max(h, mix(h, MR.top + 0.6 * N((x - OX) * 0.2, (z - OZ) * 0.2), 1 - sm(8, MR.r, dm)));
     }
     const GI = P.gateIslet, gx = x - GI.x, gz = z - GI.z;   // the Gate's palm islet (a small sand cay on the flat)
     if (gx * gx + gz * gz < (GI.r * 1.6) ** 2) {
       const nx = P.gate.nx, nz = P.gate.nz, du = gx * nz - gz * nx, dv = gx * nx + gz * nz;   // longer along the rim than across it, ragged, a little tail of sand to the lagoon
-      const k = 1 - (du * du * 0.72 + dv * dv * (dv < 0 ? 1.0 : 1.5)) / (GI.r * GI.r) + 0.32 * N(x * 0.058 + 3, z * 0.058);
+      const k = 1 - (du * du * 0.72 + dv * dv * (dv < 0 ? 1.0 : 1.5)) / (GI.r * GI.r) + 0.32 * N((x - OX) * 0.058 + 3, (z - OZ) * 0.058);
       if (k > -0.25) h = Math.max(h, -0.85 + (GI.h + 0.85) * Math.pow(sm(-0.05, 0.75, k), 0.85));
     }
     return edgeBlend(h, g.d, I.r, floor);
   }
-  const paint = makeGroundPainter({ sand: '#f7e8c2', sandHi: '#fdf4dc', wet: '#d6bc8e', shallow: '#f1e3bc', reef: '#dcc8a0', deep: '#a19f8c', beach: 16, beachMax: 2.4, grass: '#86c46a', grassDark: '#5aa458' });
+  const paint = makeGroundPainter({ at: { x: OX, z: OZ }, sand: '#f7e8c2', sandHi: '#fdf4dc', wet: '#d6bc8e', shallow: '#f1e3bc', reef: '#dcc8a0', deep: '#a19f8c', beach: 16, beachMax: 2.4, grass: '#86c46a', grassDark: '#5aa458' });
   // ---- the footpath of the village motu -------------------------------------------------------------------------------------------
   // One trodden line along the lagoon side, 12 m in from the water, carrying on from both ends of the village's own path to the sand
   // at the motu's two tips, and three tracks across to the ocean beach: over the ridge by the village lookout, and one toward each end.
@@ -275,7 +277,7 @@ function makeShape(I) {
     if (h > -0.05) {   // the motu
       for (let i = 0; i < P.motu.length; i++) {
         const m = P.motu[i], da = angDiff(g.th, m.th) * P.R0, ac = g.q - m.off; if (Math.abs(da) > m.len * 1.25) continue;
-        const MS = MOTU_LOOK[m.i] || MOTU_LOOK[0], q = motuAt(m, x, z, da, ac, _q), r = q.ax / q.wd, n = N(x * 0.47, z * 0.47), gv = N(x * 0.028 + 7, z * 0.028 - 2);   // gv: the palms' own groves (build)
+        const MS = MOTU_LOOK[m.i] || MOTU_LOOK[0], q = motuAt(m, x, z, da, ac, _q), r = q.ax / q.wd, n = N((x - OX) * 0.47, (z - OZ) * 0.47), gv = N((x - OX) * 0.028 + 7, (z - OZ) * 0.028 - 2);   // gv: the palms' own groves (build)
         const rb = q.vf * sm(0.4, 0.58, r + 0.13 * n) * sm(0.7, 1.3, h);   // the storm ridge: coral rubble, pale and grey, thrown up by the sea
         if (h > 0.9) {
           const lt = sm(-0.35, 0.2, gv + 0.25 * n) * sm(0.7, 0.3, r) * sm(1.6, 2.4, h) * m.wind;   // brown litter and bare soil under the palms
@@ -294,7 +296,7 @@ function makeShape(I) {
             if (yd > 0) {
               // open swept ground round the green and the houses; the grass keeps to a ragged verge either side of the path (dp: metres off it) and
               // to broad islands, and closes up toward the palms
-              const dg = Math.hypot(x - vp.centre.x, z - vp.centre.z), lq = vp.frame.loc(x, z), dp = lq.c - vp.shoreC(lq.s) - 12, open = sm(-28, -46, ac), verge = dp > 0 ? sm(1.5, 3.2, dp) * sm(10, 6.5, dp) : sm(-1.5, -2.6, dp) * sm(-7, -5, dp), gi = N(x * 0.085 + 3, z * 0.085) + 0.16 * n - 0.6 * w - 0.42 * open + 0.3 * sm(-40, -22, ac) + 0.62 * verge - 0.7 * sm(16, 8, dg);
+              const dg = Math.hypot(x - vp.centre.x, z - vp.centre.z), lq = vp.frame.loc(x, z), dp = lq.c - vp.shoreC(lq.s) - 12, open = sm(-28, -46, ac), verge = dp > 0 ? sm(1.5, 3.2, dp) * sm(10, 6.5, dp) : sm(-1.5, -2.6, dp) * sm(-7, -5, dp), gi = N((x - OX) * 0.085 + 3, (z - OZ) * 0.085) + 0.16 * n - 0.6 * w - 0.42 * open + 0.3 * sm(-40, -22, ac) + 0.62 * verge - 0.7 * sm(16, 8, dg);
               const gk = sm(-0.06, 0.05, gi);   // a crisp edge: it turns within a cell or two
               _t.copy(col.yard).lerp(col.yardLo, sm(-0.3, 0.6, n) * 0.6).lerp(col.trod, 0.35 * sm(-0.16, -0.05, gi));   // sand, scuffed darker in places, bare along the grass
               if (dg < 15) _t.multiplyScalar(1 + 0.06 * Math.sin(dg * 1.45) * sm(15, 9, dg));   // rake marks, ring within ring round the green
@@ -310,13 +312,13 @@ function makeShape(I) {
       return out;
     }
     if (h > -0.2) return out;
-    const n = N(x * 0.3 + 4, z * 0.3);
+    const n = N((x - OX) * 0.3 + 4, (z - OZ) * 0.3);
     if (g.e > 45) {   // the lagoon's coral heads
-      const nb = N(x * 0.09, z * 0.09); return out.lerp(col.rubble, 0.45 + 0.2 * nb).lerp(col.coral, sm(0.2, 0.6, n) * 0.45).lerp(col.algae, sm(0.3, 0.7, -nb) * 0.4);
+      const nb = N((x - OX) * 0.09, (z - OZ) * 0.09); return out.lerp(col.rubble, 0.45 + 0.2 * nb).lerp(col.coral, sm(0.2, 0.6, n) * 0.45).lerp(col.algae, sm(0.3, 0.7, -nb) * 0.4);
     }
     // the reef flat, from the sea to the lagoon: the pink and ochre lip the surf breaks on, tongues of rubble the storms have thrown
     // back from it, sand and weed, and the lagoon's own coral edge; streaked across the flat, the way the water runs
-    const hw = Math.abs(g.q) - g.e, t = g.q / hw, s = g.th * P.R0, na = 0.7 * N(s * 0.021, g.q * 0.013 + 9) + 0.45 * N(s * 0.052, g.q * 0.019 - 5), nb = N(x * 0.017 + 2, z * 0.017);
+    const hw = Math.abs(g.q) - g.e, t = g.q / hw, s = g.th * P.R0, na = 0.7 * N(s * 0.021, g.q * 0.013 + 9) + 0.45 * N(s * 0.052, g.q * 0.019 - 5), nb = N((x - OX) * 0.017 + 2, (z - OZ) * 0.017);
     const rub = sm(-0.02, 0.3, t - 0.36 - 0.5 * na + 0.1 * n) * sm(45, 20, g.e), lip = sm(0.78, 0.95, t + 0.07 * n) * sm(45, 14, g.e), wd = sm(0.1, 0.42, nb + 0.35 * n) * sm(0.5, 0.2, t) * sm(30, -8, g.e), lag = sm(-0.88, -0.98, t + 0.08 * n) * sm(24, 6, g.e);
     out.lerp(col.sandy, 0.5 * (1 - rub) * sm(20, 0, g.e));
     if (rub > 0) out.lerp(_t.copy(col.rubble).lerp(col.rubbleLo, sm(-0.1, 0.5, n)), rub * 0.72);
@@ -348,7 +350,7 @@ export function* build(I, ctx) {
   yield 'shore';
   // palms on the crown and the lagoon side, salt scrub facing the surf, grass and flowers in the clearings (as Palm Ring's motu)
   // (the counts go by area, thinned when the motu are larger than the default three, so the near group keeps to its budget)
-  const palms = [], grove = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
+  const palms = [], grove = (x, z) => N((x - OX) * 0.028 + 7, (z - OZ) * 0.028 - 2) + 0.35 * N((x - OX) * 0.09, (z - OZ) * 0.09);
   const thin = Math.min(1, 28000 / P.motu.reduce((a, m) => a + m.len * m.w, 0));
   yield* prepareVillage(I, H, K.pace);   // Brightwater's plan, measured in slices
   yield 'trail'; const TR = shp.trail(), offTrail = (x, z, r) => !(TR && TR.near(x, z, r));
@@ -412,7 +414,7 @@ export function* build(I, ctx) {
   K.anchors.village = { x: vin.x, z: vin.z, motu: 0 };
   K.landmarks.push({ name: `${I.name || 'The atoll'} lagoon`, x: I.x, y: 0, z: I.z }, { name: 'The Gate', x: P.gate.x, y: 0, z: P.gate.z });
   yield 'anchors';
-  const v0 = P.motu[0], kept = v0.id === 'brightwater' ? (x, z) => Math.hypot(x - v0.x, z - v0.z) < 185 && N(x * 0.045 + 3, z * 0.045 + 8) > 0 : () => false;   // round the village the thickets are cut back to stands (and their near models with them)
+  const v0 = P.motu[0], kept = v0.id === 'brightwater' ? (x, z) => Math.hypot(x - v0.x, z - v0.z) < 185 && N((x - OX) * 0.045 + 3, (z - OZ) * 0.045 + 8) > 0 : () => false;   // round the village the thickets are cut back to stands (and their near models with them)
   K.floraClear = (x, z, r) => vClear(x, z) || kept(x, z) || !offTrail(x, z, 1.5 + r) || K.anchors.sights.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r) || Math.hypot(x - P.gateIslet.x, z - P.gateIslet.z) < P.gateIslet.r * 1.3 + r;   // flora.js: Brightwater's ground, the stones and the Gate's palm islet (a pilot's mark) stay clear
   yield* bakeProps(K.builder, K.pace);
   const res = yield* S.finishIsland(K, null);   // the far version comes from buildFar

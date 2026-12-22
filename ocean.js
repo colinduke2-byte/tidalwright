@@ -14,6 +14,7 @@ import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } 
 import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
 import { REGION, islands as regionIslands } from './region.js';
+import { TURN, turnAt } from './oneworld.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
 import { createSeaForce } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
@@ -84,6 +85,26 @@ const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L
   return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, storm: true, ph: 0 };
 });
 const ALL_WAVES = [...WAVES, ...STORM_WAVES];
+// The north's seas run with its own steady wind (oneworld.js TURN, about 60 degrees round from home's). On the way in the waves change
+// over one after the other, the short wind sea first and the long swell last: each dies away, takes its new direction and rises again
+// (TURN_AT: at what share of the way), so half way there are cross seas, as where two winds meet. The share of the way is a function of
+// the place alone, so two boats side by side ride the same sea. At share 0 (home, the coral chain) every number is what it was.
+const TURN_AT = [0.66, 0.54, 0.42, 0.3, 0.2, 0.8, 0.74, 0.6], TURN_W = 0.07;
+let TURNED = 0;
+ALL_WAVES.forEach((w) => { const a = Math.atan2(w.dx, w.dz) + TURN; w.home = [w.dx, w.dz]; w.north = [Math.sin(a), Math.cos(a)]; });
+/** The eight waves as they run at a place's own shores (the wave field solves each island with its own sea). */
+const NORTH_WAVES = ALL_WAVES.map((w) => ({ ...w, dx: w.north[0], dz: w.north[1] }));
+const HOME_WAVES = ALL_WAVES.map((w) => ({ ...w }));
+const wavesAt = (I) => (turnAt(I.x, I.z) > TURN / 2 ? NORTH_WAVES : HOME_WAVES);
+function turnSeas() {
+  let a = 0, b = 0;
+  ALL_WAVES.forEach((w, i) => {
+    const d = TURNED < TURN_AT[i] ? w.home : w.north, m = TURNED > 0 ? sstep(0, TURN_W, Math.abs(TURNED - TURN_AT[i])) : 1;
+    w.dx = d[0]; w.dz = d[1]; a += w.A * w.A; w.A *= m; w.Ah *= m; b += w.A * w.A;
+  });
+  if (b < a) { const g = Math.min(1.25, Math.sqrt(a / b)); for (const w of ALL_WAVES) { w.A *= g; w.Ah *= g; } }   // (the others stand up a little for the one that is down)
+  setWavePhases();
+}
 // The moving origin (origin.js): a wave's phase is k (d . global) - w t. Positions here are local (global - ORIGIN), so each
 // wave carries the phase it has gained at local zero, w.ph = (k (d . ORIGIN)) mod 2 pi in float64, added as a separate last
 // term on the CPU and as uWavePh in every shader that rides the swell (here, dive.js, surf.js). At the home origin it is
@@ -101,6 +122,7 @@ function applySea() {
     w.A = w.storm ? w.A0 * u : w.A0 * (s < 1 ? s : 1 + (s - 1) * w.gain) * (w.small ? small : 1);
     w.Ah = w.A * (w.storm ? 1.1 : sharp);
   }
+  if (TURNED > 0 || WAVES[4].dx !== WAVES[4].home[0]) turnSeas();
   SEA = u > 0 ? ALL_WAVES : WAVES;
   let a2 = 0; for (const w of SEA) a2 += w.A * w.A;
   SWELL = SWELL_U.value = 1.4 * Math.sqrt(a2);   // (half the swell's height: 2.8 times the rms amplitude, as surf.js has it)
@@ -1289,7 +1311,7 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
   // cells inside it, and a new world, an origin shift or a region change clears them all.
   const pub = tex.image.data, prevOk = new Uint8Array(DEPTH_N * DEPTH_N), backOk = new Uint8Array(DEPTH_N * DEPTH_N);
   const colSrc = new Int32Array(DEPTH_N), rowSrc = new Int32Array(DEPTH_N);
-  let groundSeen = groundDirtySince(Infinity).seq, regionSeen = REGION.pkg;
+  let groundSeen = groundDirtySince(Infinity).seq, regionSeen = REGION.pkg.atlas;
   const stats = { groundAt: 0, reused: 0 };
   const xAt = (c, i) => c + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL;   // (the exact expressions the bake samples at)
   const forget = () => { prevOk.fill(0); backOk.fill(0); };
@@ -1301,7 +1323,7 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     }
   };
   const checkChanges = () => {
-    if (REGION.pkg !== regionSeen) { regionSeen = REGION.pkg; forget(); }
+    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); }
     const g = groundDirtySince(groundSeen);
     if (g.seq === groundSeen) return;
     if (g.boxes.length < g.seq - groundSeen) forget();   // some boxes already fell off terrain.js's list: trust nothing
@@ -1399,16 +1421,18 @@ function createZoneTint(uniforms) {
   uniforms.uZoneRect = { value: new THREE.Vector3(0, 0, 1 / ZONE_SIZE) };
   uniforms.uOrgZone = { value: new THREE.Vector2() };   // (the moving origin: createOcean keeps it)
   return (fn, centre = null) => {   // centre {x, z}: bake round this local place (a region change, Phase 11 2.5); else where R is
-    const keys = ['shallow', 'mid', 'deep'], data = keys.map(() => new Uint16Array(ZONE_N * ZONE_N * 4)), R = uniforms.uZoneRect.value;
+    const N = centre && centre.n || ZONE_N, SIZE = ZONE_SIZE * N / ZONE_N;   // centre.n: a wider map (the one connected sea), its cells the same size
+    const keys = ['shallow', 'mid', 'deep'], data = keys.map(() => new Uint16Array(N * N * 4)), R = uniforms.uZoneRect.value;
+    R.z = 1 / SIZE;
     if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.z)) { R.x = centre.x; R.y = centre.z; }
-    for (let j = 0, o = 0; j < ZONE_N; j++) for (let i = 0; i < ZONE_N; i++, o += 4) {
-      const t = fn(R.x + ((i + 0.5) / ZONE_N - 0.5) * ZONE_SIZE, R.y + ((j + 0.5) / ZONE_N - 0.5) * ZONE_SIZE);   // (R: home, or where a shift left it)
+    for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
+      const t = fn(R.x + ((i + 0.5) / N - 0.5) * SIZE, R.y + ((j + 0.5) / N - 0.5) * SIZE);   // (R: home, or where a shift left it)
       for (let k = 0; k < 3; k++) {
         const c = t[keys[k]], d = data[k];
         d[o] = THREE.DataUtils.toHalfFloat(c.r); d[o + 1] = THREE.DataUtils.toHalfFloat(c.g); d[o + 2] = THREE.DataUtils.toHalfFloat(c.b); d[o + 3] = one;
       }
     }
-    texs.forEach((tex, k) => { tex.image = { data: data[k], width: ZONE_N, height: ZONE_N }; tex.needsUpdate = true; });
+    texs.forEach((tex, k) => { tex.image = { data: data[k], width: N, height: N }; if (tex.image.width !== tex.userData.n) { tex.dispose(); tex.userData.n = N; } tex.needsUpdate = true; });
   };
 }
 
@@ -1570,7 +1594,7 @@ export function createOcean(scene, world = null) {
     ...seaDetailUniforms(makeSeaDetailTexture()),
   };
   const bakeZoneTint = createZoneTint(uniforms);
-  const field = createWaveField({ waves: ALL_WAVES, islands: regionIslands });   // the waves near land (wavefield.js)
+  const field = createWaveField({ waves: HOME_WAVES, wavesAt, islands: regionIslands });   // the waves near land (wavefield.js)
   Object.assign(uniforms, field.uniforms, { uFldS: SWELL_U }); FLD = field;
   const depthMap = createDepthMap(uniforms), farDepth = createDepthMap(uniforms, FAR_N, FAR_CELL, FAR_REBAKE, FAR_ROWS, '2', 'uDepthSoft');
   if (world) { depthMap.attach(world); farDepth.attach(world); field.attach(world); }
@@ -1657,10 +1681,14 @@ export function createOcean(scene, world = null) {
       uniforms.uWind.value = WX.windSpeed / WIND_SPEED;   // look only: whitecaps, wind streaks, glassy patches
       LOOK.windK.value = uniforms.uWind.value;
       const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
-      if (wave === WX.wave && chop === WX.chop) return;
-      WX.wave = wave; WX.chop = chop; uniforms.uChop.value = chop;
+      const turned = Number.isFinite(o.turned) ? clamp(o.turned, 0, 1) : TURNED;   // how far the seas have turned with the wind (weather.js): 0 home's way, 1 the north's
+      if (wave === WX.wave && chop === WX.chop && turned === TURNED) return;
+      if (turned !== TURNED) {   // the ripples and streaks change over at half way, in a slick of smooth water where the two seas meet
+        const a = WIND_DIR + (turned > 0.5 ? TURN : 0); uniforms.uWindDir.value.set(Math.sin(a), Math.cos(a)); TURNED = turned;
+      }
+      WX.wave = wave; WX.chop = chop; uniforms.uChop.value = turned > 0 && turned < 1 ? chop * (0.2 + 0.8 * sstep(0.01, 0.07, Math.abs(turned - 0.5))) : chop;
       applySea();
-      for (let i = 0; i < ALL_WAVES.length; i++) { uniforms.uWaveA.value[i].w = ALL_WAVES[i].A; uniforms.uWaveB.value[i].y = ALL_WAVES[i].Ah; }
+      for (let i = 0; i < ALL_WAVES.length; i++) { const A = uniforms.uWaveA.value[i]; A.x = ALL_WAVES[i].dx; A.y = ALL_WAVES[i].dz; A.w = ALL_WAVES[i].A; uniforms.uWaveB.value[i].y = ALL_WAVES[i].Ah; }
       uniforms.uWaveN.value = SEA.length;
     },
     // setRogue({ x, z, dx, dz, t0, speed, amp, life }): one big wave starting at (x, z) at time t0, running along (dx, dz).

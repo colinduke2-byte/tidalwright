@@ -19,7 +19,7 @@
 // nothing extra sent. Each player's game moves its own boat. Nothing here touches the sea, the wind or the boat while no
 // spout is near (the sailing trace stays identical).
 import * as THREE from 'three';
-import { climate as regionClimate, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate and islands (the atlas itself at home)
+import { climate as regionClimate, islandNear, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's climate and islands (the atlas itself at home)
 import { audio as sharedAudio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { holdsScreen } from './rogue.js';   // the newest held warning owns the screen
@@ -86,7 +86,7 @@ export const spoutChance = (T) => lerp(SPOUT.chance.cool, SPOUT.chance.warm, cla
 // ───────────────────────── When and where (pure: tests/wx/spout-rules.mjs) ─────────────────────────
 const sitesOf = (C) => (C && C.storminess ? C.storminess : []).filter((s) => s.k >= SPOUT.site.k);
 let SITES = sitesOf(regionClimate());   // the current region's stormy places (region-local, as its climate is); rebuilt on a change
-onRegionChange(() => { SITES = sitesOf(regionClimate()); });
+onWorldChange(() => { SITES = sitesOf(regionClimate()); });
 /** How many places can grow a spout: the weather's wet cells, then the stormy places. */
 export const spoutParents = (cells) => cells + SITES.length;
 
@@ -317,7 +317,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   // drift: a number, or a function read each time (weather.js: the current region's prevailing wind, 2.5)
   const P = { cells, cellAt, weatherAt, get drift() { return typeof drift === 'function' ? drift() : drift; } }, MAX = 6;
   let NP = spoutParents(cells);
-  const offRegion = onRegionChange(() => { NP = spoutParents(cells); });   // (the region's stormy places: after the module's own listener)
+  const offRegion = onWorldChange(() => { NP = spoutParents(cells); });   // (the region's stormy places: after the module's own listener)
   // The weather's own spouts form only while auto is on and the weather is not forced fair (quiet(), weather.js); hand-made ones always.
   let auto = true;
   const own = () => auto && !(quiet && quiet()) && !(guided() && noteHeld('spout'));   // (not while the guided first hour runs: hour-flag.js)

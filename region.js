@@ -7,6 +7,7 @@
 //   REGION.id           the current package's id ('home' now); REGION.pkg is the package itself
 //   isHome()            true while the current region is the home sea
 //   onRegionChange(fn)  fn(pkg, previous) after a change; returns the function that unsubscribes
+//   onWorldChange(fn)   the same, but only when the layout changes too (inside the one connected sea it does not)
 //   islands(), zones(), climate(), worldHalf()   the current region's layout, the very arrays of its package's atlas
 //   zoneAt(x, z)        { kind, id } at a point: the same rule as atlas.js zoneAt (later zones win, 'open' elsewhere)
 //   islandNear(x, z, pad)  { island, dist }: the same rule as atlas.js islandNear over the current islands (island null, dist
@@ -32,6 +33,7 @@
 import { inShape } from './atlas.js';
 export { inShape };
 import HOME from './regions/home/region.js';
+import { worldOf, ONE, NOW } from './oneworld.js';
 
 export const REGION = { id: HOME.id, pkg: HOME };
 const listeners = new Set();
@@ -43,7 +45,8 @@ export const zones = () => REGION.pkg.atlas.zones;
 export const climate = () => REGION.pkg.atlas.climate;
 export const worldHalf = () => REGION.pkg.half;
 export const wrecks = () => REGION.pkg.atlas.wrecks || [];
-export const look = () => REGION.pkg.look || null;
+/** The look where the boat or the swimmer is. In the one connected sea it is blended by place (oneworld.js); null in the home sea's own waters. */
+export const look = () => (ONE && worldOf(REGION.id) === 'home' ? NOW.look : REGION.pkg.look || null);
 /** Degrees C at or above which the water counts as warm (the same line as coldwater.js COLD.warmAt). */
 export const WARM_AT = 20;
 /** True where the sea is warm: a region that sets no water temperature (home, the open sea, the coral chain) or one at WARM_AT and
@@ -70,6 +73,9 @@ export function islandNear(x, z, pad = 0) {
   return { island: best, dist: bd };
 }
 
+/** fn(pkg, previous) when the boat has changed to another WORLD: another layout, floor and frame. Coming under the coral or the northern
+ *  look and life inside the one connected sea is a region change but not a world change: the islands, zones and floor are the same. */
+export const onWorldChange = (fn) => onRegionChange((pkg, prev) => { if (!prev || worldOf(pkg.id) !== worldOf(prev.id)) fn(pkg, prev); });
 export function onRegionChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 export function setRegion(pkg) {

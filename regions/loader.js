@@ -50,6 +50,8 @@ import { ORIGIN, AUTO_SHIFT, shiftTo, setRegionFrame } from '../origin.js';
 import { frameBudget } from '../lod.js';
 import HOME from './home/region.js';
 import OPEN from './open/region.js';
+import { ONE } from '../oneworld.js';
+import { createNear } from './near.js';
 
 export const RING_MARGIN = 7500, LEAVE_HYST = 500, FETCH_AT = 40000, SLICE_MS = 1, RETRY_AFTER = 30;
 
@@ -69,6 +71,10 @@ export function ringOf(pkg) {
 }
 
 export function createRegionLoader({ world, warmer = null, canCross = () => true, known = KNOWN, ctx = {}, shared = () => [] } = {}) {
+  // The one connected sea (oneworld.js): the coral chain and the north lie in the home sea. No crossing leads to them; near.js brings
+  // their people and life in by distance. The crossings below are for the sea outside it and the test region.
+  const near = ONE && known === KNOWN ? createNear({ world, warmer, ctx, shared }) : null;
+  if (near) known = known.filter((K) => !near.get(K.id));
   const regs = new Map(known.map((K) => [K.id, { ...K, pkg: K.id === 'home' ? HOME : null, kinds: null, sysMod: null, sys: null, status: K.id === 'home' ? 'ready' : 'far', ring: K.id === 'home' ? ringOf(HOME) : null, warmed: K.id === 'home' }]));
   let cur = REGION.pkg, state = cur === HOME ? 'home' : cur === OPEN ? 'sea' : cur.id, wanted = null;
   const stats = { leaves: 0, arrivals: 0, fetches: 0, failed: 0, events: [], sliceMs: 0, lastSlice: 0 };
@@ -98,6 +104,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     try { R.sys = R.sysMod.install({ world, pkg: R.pkg, ...ctx }); } catch (e) { console.warn(`The ${R.id} region's systems failed to start (${e.message})`); R.sys = null; }
   }
   function leave(R, g = null) {
+    if (near && R && R.id === 'home') near.rest();
     if (R && R.sys) { const s = R.sys; R.sys = null; try { s.hide(true); } catch (e) { /* the dispose below still runs */ } disposer.push(() => s.dispose(), `${R.id} systems`); }
     world.setRegion(OPEN);
     cur = OPEN; AUTO_SHIFT.on = true; stats.leaves++; note('leave ' + (R ? R.id : '?'), g);
@@ -133,13 +140,15 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
   function crossing(fn) { frameBudget.take('region-cross', 0, true); try { fn(); } finally { stats.lastCross = frameBudget.spend('region-cross'); } }
   const gdist = (R, gx, gz) => Math.hypot(gx - R.at.x, gz - R.at.z);
   function update(dt, focus) {
-    if (REGION.pkg !== cur) { state = 'held'; slice(); return; }   // switched by someone else (a test): wait until it is back
+    const inside = near && cur === HOME;
+    if (REGION.pkg !== cur && !(inside && near.has(REGION.pkg))) { state = 'held'; slice(); return; }   // switched by someone else (a test): wait until it is back
     const gx = focus.x + ORIGIN.x, gz = focus.z + ORIGIN.z;
+    if (inside) near.update(dt, gx, gz);
     if (cur !== OPEN) {
       const R = regs.get(cur.id);
       if (R && R.sys) R.sys.update(dt);
       if (R && gdist(R, gx, gz) > R.ring + LEAVE_HYST && canCross('leave', R)) crossing(() => leave(R, [gx, gz]));
-      state = cur === OPEN ? 'sea' : cur.id;
+      state = cur === OPEN ? 'sea' : inside ? REGION.id : cur.id;
     } else {
       let near = null;
       const order = [...regs.values()].sort((a, b) => (b.id === wanted) - (a.id === wanted) || gdist(a, gx, gz) - gdist(b, gx, gz));
@@ -156,13 +165,16 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
   }
 
   return {
-    update, stats, regions: regs,
+    update, stats, regions: regs, near,
     get state() { return state; },
     get current() { return cur; },
+    /** The record of a region or of a far shore (its pkg, sys, status). */
+    of: (id) => (near && near.get(id)) || regs.get(id) || null,
     want(id) { if (!regs.has(id)) return false; wanted = id; return true; },
-    ready(id) { const R = regs.get(id); return !R || R.status === 'ready'; },
-    prefetch(id) { const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },   // (fetch tries a failed one again)
+    ready(id) { if (near && near.get(id)) id = 'home'; const R = regs.get(id); return !R || R.status === 'ready'; },
+    prefetch(id) { if (near && near.get(id)) id = 'home'; const R = regs.get(id); return R ? Promise.resolve(fetch(R)).then(() => true) : Promise.resolve(true); },   // (fetch tries a failed one again)
     enter(id, ox = 0, oz = 0) {
+      if (near && near.get(id)) id = 'home';   // (one sea: state.js has put the boat's place in its metres)
       const R = regs.get(id), text = R || id === OPEN.id || id === 'open-sea' ? null : `This save was made in ${id}, which this build cannot load. Your boat is on the open sea where it was saved.`;   // ('open-sea': the first v3 saves' name for it)
       if (R && R.status === 'ready' && R.pkg) {
         if (cur !== R.pkg) {
@@ -179,6 +191,12 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
     },
     /** Dev and tests: cross to region `id` at once (leaving the current one for the open sea first). Resolves to its package. */
     async jump(id) {
+      if (near && near.get(id)) {   // a far shore of the one sea: the boat lies off its first approach
+        const pkg = await near.put(id), a = pkg.approaches[0];
+        if (cur !== HOME) { if (cur !== OPEN) leave(regs.get(cur.id)); arrive(regs.get('home')); }
+        const b = ctx.boat, p = ctx.player; if (b) { b.position.set(a.x, 0, a.z); b.speed = 0; } if (p && b && p.mode !== 'helm') p.setMode?.('helm');
+        near.update(0, a.x, a.z); note('jump ' + id, [a.x, a.z]); state = REGION.id; return pkg;
+      }
       const R = regs.get(id); if (!R) throw new Error(`There is no region called ${id}.`);
       const pkg = await fetch(R); if (!pkg && R.status !== 'ready') throw new Error(`The ${id} region could not be loaded.`);
       if (cur === R.pkg) return R.pkg;
