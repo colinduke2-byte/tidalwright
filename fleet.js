@@ -540,7 +540,7 @@ export function buildCatDeck(B, D, G, K, glass) {
       catTrunk(B, D, K, x, hd);
       B.box(0.42, 0.05, 0.62, C.trim, x, hd(R.z0 + 0.4) + R.h + 0.03, R.z0 + 0.4);                         // the sliding hatch
       for (const dx of [-0.23, 0.23]) B.box(0.03, 0.04, 1.1, C.trim, x + dx, hd(R.z0 + 0.6) + R.h + 0.02, R.z0 + 0.6);   // its runners
-      for (const z of [1.3, 2.4, 3.5]) for (const s2 of [1, -1]) { const y = hd(z) + R.h * 0.5; B.geo(new THREE.CylinderGeometry(0.092, 0.092, 0.02, 10), C.brass, B.at(x + s2 * (R.w + 0.008), y, z, 0, 0, Math.PI / 2)); glass.push([x + s2 * (R.w + 0.02), y, z, 8, 0, Math.PI / 2]); }
+      for (const z of [1.3, 2.4, 3.5]) for (const s2 of [1, -1]) { const y = hd(z) + R.h * 0.5; D.tag('housetrunk'); D.geo(new THREE.CylinderGeometry(0.086, 0.086, 0.02, 10, 1, true), C.brass, D.at(x + s2 * (R.w + 0.008), y, z, 0, 0, Math.PI / 2)); glass.push([x + s2 * (R.w + 0.02), y, z, 8, 0, Math.PI / 2]); }
       D.tag('housetrunk');
       const lid = hd(R.z0 + 0.4) + R.h + 0.055;
       for (let i = -2; i <= 2; i++) D.box(0.069, 0.01, 0.54, i % 2 ? C.margin : C.trim, x + i * 0.073, lid + 0.004, R.z0 + 0.4);
@@ -673,11 +673,11 @@ export function buildCatDeck(B, D, G, K, glass) {
     D.geo(new THREE.CylinderGeometry(0.056, 0.056, 0.008, 12), '#e9e1c8', D.at(x, y, z - 0.026, Math.PI / 2, 0, 0));
     D.box(0.006, 0.07, 0.004, '#b8322a', x, y, z - 0.031); D.box(0.07, 0.004, 0.004, C.dark, x, y, z - 0.031); }
   // Mooring cleats on the hulls' decks, a stern rail round each hull's quarter, the stern lantern's pole.
-  B.tag('cleats');
+  B.tag('cleats'); D.tag('cleats');
   for (const z of [-2.4, 2.4, 6.6]) for (const sx of [1, -1]) {
     const x = sx * (T.off + catHalf(G, z, hd(z)) - 0.12), y = hd(z);
-    B.box(0.074, 0.014, 0.18, C.metal, x, y + 0.007, z);
-    for (const end of [-1, 1]) B.box(0.038, 0.045, 0.034, C.dark, x, y + 0.035, z + end * 0.046);
+    D.box(0.074, 0.014, 0.18, C.metal, x, y + 0.007, z);
+    for (const end of [-1, 1]) D.box(0.038, 0.045, 0.034, C.dark, x, y + 0.035, z + end * 0.046);
     B.box(0.04, 0.028, 0.22, C.dark, x, y + 0.067, z);
   }
   for (const sx of [1, -1]) for (const [x, y, z] of [T.moor.bow, T.moor.stern]) { B.box(0.05, 0.05, 0.05, C.dark, sx * x, y - 0.035, z); B.box(0.22, 0.03, 0.04, C.dark, sx * x, y, z); }   // the dock lines' cleats
