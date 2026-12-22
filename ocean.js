@@ -626,7 +626,7 @@ const WATER_FRAG = /* glsl */`
     float pinch = 1.0 - (jxx * jzz - jxz * jxz);          // > 0 where the surface bunches up into crests
 
     // Fragment-only ripples: cat's-paw detail that gives the toon bands and glints something to bite on.
-    float n1 = ${nz('p', 0.11, '+ uWindDir * uT * 0.35')}, n2 = ${nz('p', 0.9, '- uWindDir * uT * 0.5')};
+    float n1 = ${nz('p', 0.11, '+ uWindDir * uT * 0.35')};
     float gustN = ${nz('p', 0.018, '- uWindDir * uT * 0.12')};
     float gust = smoothstep(0.25, 0.75, gustN);
     // Seaway: the cat's-paws the boat feels (gusts.js). Inside one the water is ruffled (no glassy sheen, stronger ripples)
@@ -813,7 +813,8 @@ const WATER_FRAG = /* glsl */`
     // Stylised sun glint: hard-edged sparkles in a patch between the view reflection and the sun.
     vec3 L = normalize(mix(reflect(-V, vec3(0.0, 1.0, 0.0)), uSun, 0.3));
     float lobe = pow(max(dot(N, normalize(V + L)), 0.0), 500.0);
-    float tw = ${nz('p', 2.3, '+ uWindDir * uT * 0.8')} * ${nz('p', 3.9, '- uT * 0.6')};
+    float tw = 0.36;   // (the sparkles' own twinkle: only where the chop's facets do not make the glitter, and round lamps after dark)
+    if (chopK < 0.999 || uNight > 0.02) tw = ${nz('p', 2.3, '+ uWindDir * uT * 0.8')} * ${nz('p', 3.9, '- uT * 0.6')};
     float glintC = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe * ruffleK)) * (1.0 - 0.85 * uNight);   // (the moon lights no scatter of sparkles over the whole sea: only its path)
     // The glitter path: the true mirror of the sun or moon in the ripples, a road of sparkles that grows long when the
     // light is low, with a soft sheen under it.
@@ -844,7 +845,7 @@ const WATER_FRAG = /* glsl */`
 
     // Foam (foamtex.js). Everything white on the water is cut from one pattern, read once here: how much of the water is
     // white (0..1) is worked out below for each cause, and the pattern turns that into a sheet with holes, ragged patches or loose flecks.
-    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55);
+    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55), n2 = ft.x;
     float fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: the foam at a hull, a rock and a beach is made a hand's breadth at a time, not in the sea's big patches)
     vec2 fdx = dFdx(p), fdy = dFdy(p); float fp = sqrt(length(fdx) * length(fdy));          // the pixel's size on the water (m)
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
@@ -1758,6 +1759,11 @@ const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
 const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 s, the foam trail lingers for 13
+// A wake lies on the sea as a coarse strip, straight between its corners, and the sea there is finer and is lifted by her own waves:
+// wherever a wave stood higher than the strip it was hidden, cut off along a dead straight line. So its depth is drawn a little nearer
+// to the eye (its place on the screen stays the same): the water under it never hides it, a hull or a rock in front still does.
+const WAKE_LAY = /* glsl */`
+      vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - min((0.5 + 0.02 * l) / l, 0.4)), 1.0); }`;
 /** The way along a trail from (x, z), m. */
 function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length; i++) { const s = trail[i]; D += Math.hypot(s.x - x, s.z - z); x = s.x; z = s.z; } return D; }
 function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
@@ -1771,8 +1777,8 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
     uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;
-      void main() { vData = aData; vW = position.xz; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
+      void main() { vData = aData; vW = position.xz; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
@@ -1895,8 +1901,8 @@ export function createLongWake(scene, ocean) {
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec3 vP;
-      void main() { vData = aData; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      attribute vec4 aData; varying vec4 vData; varying vec3 vP;${WAKE_LAY}
+      void main() { vData = aData; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}

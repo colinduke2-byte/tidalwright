@@ -244,7 +244,7 @@ ${FOAM_GLSL}`)
         vec3 fc = mix(uFoamS * 0.86, uFoamS, max(lipW, front)) * (1.0 - 0.6 * uNightS);   // dims at night as the water's foam does
         vec4 diffuseColor = vec4(fc, clamp(a, 0.0, 1.0));`);
   };
-  mat.customProgramCacheKey = () => 'tw-surf-2';
+  mat.customProgramCacheKey = () => 'tw-surf';
   mat.userData.uniforms = { uSurfA, uSurfB, uSurfC, uSurfD };
   return mat;
 }
