@@ -24,19 +24,19 @@ export function cloudTexture() {
     const x0 = Math.floor(x - r), x1 = Math.ceil(x + r), y0 = Math.floor(y - r), y1 = Math.ceil(y + r), ir = 1 / r;
     for (let j = y0; j <= y1; j++) {
       if (!wrapY && (j < 0 || j >= H)) continue;
-      const jj = wrapY ? ((j % H) + H) % H : j, cut = base < 0 ? 1 : Math.min(1, (j - base) / 9);
+      const row = (wrapY ? j & (H - 1) : j) * W, cut = base < 0 ? 1 : Math.min(1, (j - base) / 9);
       if (cut <= 0) continue;
-      const dy = (j - y) * ir;
+      const dy = (j - y) * ir, dy2 = dy * dy; if (dy2 >= 1) continue;
       for (let i = x0; i <= x1; i++) {
-        const dx = (i - x) * ir, d2 = dx * dx + dy * dy; if (d2 >= 1) continue;
-        const o = jj * W + (((i % W) + W) % W), h = Math.sqrt(1 - d2) * r + z, f = Math.min(cut, (1 - Math.sqrt(d2)) * r / 16);
-        if (f > F[o]) F[o] = f;
+        const dx = (i - x) * ir, d2 = dx * dx + dy2; if (d2 >= 1) continue;
+        const o = row + (i & (W - 1)), h = Math.sqrt(1 - d2) * r + z;
+        if (F[o] < cut) { const f = Math.min(cut, (1 - Math.sqrt(d2)) * r / 16); if (f > F[o]) F[o] = f; }
         if (h > Z[o]) { Z[o] = h; R[o] = rank; }
       }
     }
   };
   const bake = (layer, k) => {   // Z -> slopes, softened a little
-    const S = new Float32Array(W * H), at = (i, j) => ((j + H) % H) * W + ((i + W) % W);
+    const S = new Float32Array(W * H), at = (i, j) => (j & (H - 1)) * W + (i & (W - 1));   // (both powers of two)
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) S[j * W + i] = (Z[j * W + i] * 4 + Z[at(i - 1, j)] * 2 + Z[at(i + 1, j)] * 2 + Z[at(i, j - 1)] * 2 + Z[at(i, j + 1)] * 2 + Z[at(i - 2, j)] + Z[at(i + 2, j)] + Z[at(i, j - 2)] + Z[at(i, j + 2)]) / 16;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const o = j * W + i, q = (layer * W * H + o) * 4;
