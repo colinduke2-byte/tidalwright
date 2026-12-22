@@ -1007,7 +1007,8 @@ export function buildOutpostFar(P, built, g) {
   }
   if (has('hut')) {   // the logs of the path up from the jetty (their stakes left out)
     const dx = Math.sin(P.a), dz = Math.cos(P.a), Lv = hutLevels(P, g), [fx, fz] = Lv.F(...(Lv.door || [0, Lv.front - 0.3 * Lv.n - 0.3]));
-    logSteps({ S: st, box: (x, y, z, w, ...o) => { if (w > 0.5) B.box(x, y, z, w, ...o); } }, g, { x: P.x - dx * 1.5, z: P.z - dz * 1.5 }, { x: fx, z: fz }, 1);
+    const ax = P.x - dx * 1.5, az = P.z - dz * 1.5, L = Math.hypot(fx - ax, fz - az), ux = (fx - ax) / L, uz = (fz - az) / L, r2 = Math.atan2(ux, uz);
+    if (L > 1.5) for (let t = 0.6; t < L - 0.6; t += 0.8) { const x = ax + ux * t, z = az + uz * t, y = g(x, z); if (Math.abs(g(x + ux * 0.8, z + uz * 0.8) - y) >= 0.24) B.box(x, y + 0.03, z, 1.1, 0.16, 0.22, r2, st.dark); }
   }
   if (has('stall')) {
     const { F, gy, L } = stallAt(P.stall, hry, g), at = (u, y, v) => opAt(F, u, gy + y, v), y0 = Math.min(L.lo, gy) - 0.1;
