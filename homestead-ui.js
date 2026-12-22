@@ -42,7 +42,7 @@ export function createHomesteadPage({ hs, state, market = null, outposts = null,
   const islandOf = () => hs.sites.find((s) => s.id === site)?.island;
   function does(b, lv) {
     if (site === KEY) return HT.key[b] || ''; const D = HT.does;
-    return b === 'house' ? D.house(HS.storeKg[lv - 1]) : b === 'garden' ? D.garden(list(cropsAtSite(islandOf(), lv), PANTRY_BY)) : D.workshop(Math.round((1 - HS.repairK[lv - 1]) * 100));
+    return b === 'house' ? D.house(HS.storeKg[lv - 1]) : b === 'garden' ? D.garden(HS.crops[lv - 1], Object.keys(cropsAtSite(islandOf(), lv)).map((c) => PANTRY_BY[c].name.toLowerCase()).join(', ')) : D.workshop(Math.round((1 - HS.repairK[lv - 1]) * 100));
   }
   const paint = () => paintOf((site === KEY ? hs.save.key : hs.save.sites[site] || {}).paint);
   function render() {
