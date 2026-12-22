@@ -133,7 +133,7 @@ export function shape(I) {
   const FLOW = 5.2;
   function flows(x, z, h) {
     const k = open(x, z); if (k < 0.01) return h;
-    const dx = x - I.x, dz = z - I.z, v = h - k * worn(dx, dz, Math.hypot(dx, dz) + 1e-6, 9, 1.3) * Math.min(5, 0.3 * (h - 4)) * sm(5, 13, h);
+    const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, v = h - k * sm(35, 110, d) * worn(dx, dz, d, 9, 1.3) * Math.min(5, 0.3 * (h - 4)) * sm(5, 13, h);
     const q = (v + 1.6 * N(x * 0.012 - 3, z * 0.012 + 5)) / FLOW, f = q - Math.floor(q);
     return v + k * 0.62 * sm(6, 11, h) * FLOW * (sm(0.5, 0.95, f) - f);
   }

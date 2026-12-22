@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline, mulberry } from './common.js';
 import * as S from '../shore.js';
-import { dropOverCuts, KEEP, keepWeight, LANDFORMS } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
+import { dropOverCuts, KEEP, keepWeight, LANDFORMS, openLand } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { twinMaterial, SHARED } from '../shared.js';
 import { landPaint } from '../farmland.js';
@@ -31,7 +31,18 @@ function jointAt(x, z) {
   return Math.max(sm(0.035, 0.008, 0.5 - j1), sm(0.03, 0.006, 0.5 - j2)) * sm(-0.1, 0.3, N(x * 0.04 + 2, z * 0.04 - 5));
 }
 
+/** How far the blocks between the main joints stand up or have dropped (-1..1), with an open crack along each joint: what makes a granite hill a castle and not a dome. */
+const lot = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+const _b = [0, 0];
+function blocks(x, z) {
+  const w = 0.3 * N(x * 0.02, z * 0.02), u = (x * 0.81 + z * 0.59) / 15 + w, v = (x * -0.52 + z * 0.85) / 19 + w, i = Math.floor(u), j = Math.floor(v), a = sm(0.43, 0.57, u - i), b = sm(0.44, 0.56, v - j);
+  _b[0] = mix(mix(lot(i, j), lot(i + 1, j), a), mix(lot(i, j + 1), lot(i + 1, j + 1), a), b);
+  _b[1] = Math.max(sm(0.12, 0.03, Math.abs(u - i - 0.5)), sm(0.09, 0.025, Math.abs(v - j - 0.5)));
+  return _b;
+}
+
 export function shape(I) {
+  const open = LANDFORMS.on ? openLand(I, WORKED, { pad: 2, fade: 8, cell: 4, more: [{ x: I.x - 21, z: I.z + 5, r: 9 }] }) : null;
   const R = I.r * 1.6;
   const coast = (c, s) => 72 + 14 * N(c * 1.4 + 9, s * 1.4 - 2) + 6 * N(c * 4.1 - 3, s * 4.1 + 6);
   function height(x, z) {
@@ -58,6 +69,7 @@ export function shape(I) {
       h = Math.max(shelf, dome + lumps * sm(0, 10, t) * (1 - 0.5 * ws)) + 0.04 * Math.min(t, 30);   // (0.04 * t made a star of creases at the centre)
       // tors: stacked blocks with flat tops and steep sides
       for (const T of TORS) { const ex = x - (I.x + T[0]), ez = z - (I.z + T[1]); const q = Math.pow(Math.abs(ex) / T[2], 4) + Math.pow(Math.abs(ez) / (T[2] * 0.75), 4); if (q < 1.6) h = Math.max(h, h + T[3] * sm(1.6, 0.85, q) * sm(0.3, 0.6, N(ex * 0.4 + T[0], 0.5)) + T[3] * 0.5 * sm(1.3, 0.6, q)); }
+      if (open) { const q = sm(7, 16, t) * open(x, z) * keepWeight(KEEP.kelprock, x, z, 6); if (q > 0) { const B = blocks(x, z); h = Math.max(Math.min(h, 1.6), h + q * (3 * B[0] - 2 * B[1])); } }
     } else h = waterline(sea(e) + 1.2 * N(x * 0.06 + 1, z * 0.06) * sm(2, 15, e) + 1.6 * sm(0.55, 0.85, N(x * 0.03 - 4, z * 0.03 + 2)) * sm(60, 10, e), e, 5);   // no lip at the waterline
     if (LANDFORMS.on) h = zawnCut(x, z, h);
     return edgeBlend(h, d, I.r, -30);
@@ -144,6 +156,7 @@ export function* build(I, ctx) {
   // cairn on the summit
   let top = { x: I.x, z: I.z, y: H(I.x, I.z) };
   for (let i = 0; i < 400; i++) { const x = I.x + (rng() - 0.5) * 80, z = I.z + (rng() - 0.5) * 80, y = H(x, z); if (y > top.y) top = { x, z, y }; }
+  { let y = -1; for (let a = -8; a <= 8; a += 0.5) for (let b = -8; b <= 8; b += 0.5) { const x = I.x - 33 + a, z = I.z + 11 + b, h = H(x, z); if (h > y) { y = h; top = { x, z, y }; } } }   // always the peak the cairn path climbs to, whichever the draw came nearest
   for (let i = 0; i < 7; i++) { const r = 1.1 - i * 0.13; K.builder.add(S.blobGeo(0, 0.15, i), S.mat(top.x + (rng() - 0.5) * 0.2, top.y + 0.2 + i * 0.36, top.z + (rng() - 0.5) * 0.2, 0, rng() * 6, 0, r, 0.3, r), S.C(i & 1 ? '#a39890' : '#8f857e'), { jitter: 0.1 }); }
   obstacles.push({ x: top.x, z: top.z, r: 1.2 });
   // seals on the low ledges near the water
