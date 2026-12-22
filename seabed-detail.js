@@ -31,14 +31,15 @@ export const SEABED_LOOK = {
   mud: [17, 30], mudKeep: 0.35,   // m deep: from here the floor is mud, and this much of the sand's marks is left
   grain: 0.3, blotch: 0.2,        // sand: the grain, and the soft lumps
   dark: 1.7, pale: 0.62,          // both, and the ripples, that much stronger on black sand, and weaker on the whitest (it is near full brightness as it is)
+  darkRock: 1.35,                 // and the marks of black rock
   shell: 0.4, pebble: 0.24,      // broken shell (light) and pebbles (dark), in drifts
   ripple: 0.15, rippleK: [9240, 6580],    // small ripples: how strong, and crests in 4096 m along x and z (0.36 m apart; whole numbers again)
   rippleBend: [4.6, 2.4], rippleWave: [71, 97, -133, 58],   // how the crests swing: two slow waves (whole waves in 4096 m along x, z), in crests of shift
   rippleHug: 4,                   // crests of shift per metre of height: on a slope they turn to run along it
   rippleFlat: [0.94, 0.985], rippleDepth: [14, 24],         // only where it lies this flat, and down to these depths
-  knob: [1.5, 1.6], knobAt: 0.13, knobTop: 0.3, knobMean: 0.162,   // rock: rounded knobs with dark creases round them, a metre or two across and a hand across: how strong; the blotches' level the creases follow (near it the mean of the marks and the mark of the mean agree, so nothing darkens as it blurs), where the rounding stops, and the mean, taken off
+  knob: [1.4, 1.3], knobAt: 0.13, knobTop: 0.3, knobMean: 0.162,   // rock: rounded knobs with dark creases round them, a metre or two across and a hand across: how strong; the blotches' level the creases follow (near it the mean of the marks and the mark of the mean agree, so nothing darkens as it blurs), where the rounding stops, and the mean, taken off
   stone: [0.22, 0.2], stoneSteep: 1.9,        // its flat facets, the large and the small, that much stronger on a wall
-  pit: 0.2, stoneBlotch: 0.3,
+  pit: 0.2, stoneBlotch: 0.3, stoneLift: 0.009,  // pits, blotches, and what evens out the mean
   crust: [[1.16, 0.93, 1.03], [0.93, 1.04, 0.86]], crustK: 0.8,   // the crust on it: pink (coralline) and olive
   foot: 0.16,                     // the shade where sand meets rock
   fibre: [[0.8, 0.84, 0.87], [1.2, 1.16, 1.13]],              // the green floor: the tone between the fibres, and theirs; they average 1
@@ -68,9 +69,9 @@ const FRAG = () => { const L = SEABED_LOOK, W = L.rippleWave; return `
             }
             vec4 sb1 = textureGrad(uTwGdTex, ${m2(L.fine)} * sbP, ${m2(L.fine)} * sbA, ${m2(L.fine)} * sbB) - 0.5;
             vec4 sb2 = textureGrad(uTwGdTex, ${m2(L.broad)} * sbP, ${m2(L.broad)} * sbA, ${m2(L.broad)} * sbB) - 0.5;
-            // what is it? rock (steep, or grey in the shallows), green floor, or sand; the edge of the rock follows its own facets
+            // what is it? rock (steep, or grey in the shallows), green floor, or sand; the edge of the rock follows its own knobs
             float sbR = max(${dn(L.rock, 'sbN.y')}, 0.75 * ${dn(L.grey, 'sbS')} * (1.0 - smoothstep(8.0, 15.0, sbH)) * smoothstep(0.1, 0.16, sbL) * (1.0 - smoothstep(0.42, 0.6, sbL)));
-            sbR = smoothstep(0.36, 0.64, sbR + (sb2.b * 0.7 + sb2.a * 0.8 + sb1.b * 0.35) * min(1.0, 5.0 * sbR * (1.0 - sbR)));
+            sbR = smoothstep(0.36, 0.64, sbR + (sb2.b * 0.2 + sb2.a * 0.85 + sb1.b * 0.25 + sb1.a * 0.4) * min(1.0, 5.0 * sbR * (1.0 - sbR)));
             float sbG = ${ss(L.green, '(sbC.g - sbC.r) / sbL')} * (1.0 - sbR);
             // sand
             float sbV = mix(${f(L.dark)}, 1.0, smoothstep(0.04, 0.3, sbL)) * mix(1.0, ${f(L.pale)}, smoothstep(0.55, 1.0, sbL)), sbD = mix(1.0, ${f(L.mudKeep)}, ${ss(L.mud, 'sbH')});
@@ -94,11 +95,11 @@ const FRAG = () => { const L = SEABED_LOOK, W = L.rippleWave; return `
             // rock
             if (sbR > 0.0) {
               vec2 sbY2 = min(abs(vec2(sb2.a, sb1.a) - ${f(L.knobAt)}), ${f(L.knobTop)}) - ${f(L.knobMean)};
-              float sbY1 = 1.0 + dot(sbY2, vec2(${L.knob.map(f).join(', ')})) + dot(vec2(max(sb2.b, -0.22), sb1.b), vec2(${L.stone.map(f).join(', ')})) * mix(${f(L.stoneSteep)}, 1.0, smoothstep(0.45, 0.8, sbN.y))
+              float sbY1 = ${f(1 + L.stoneLift)} + dot(sbY2, vec2(${L.knob.map(f).join(', ')})) + dot(vec2(max(sb2.b, -0.22), sb1.b), vec2(${L.stone.map(f).join(', ')})) * mix(${f(L.stoneSteep)}, 1.0, smoothstep(0.45, 0.8, sbN.y))
                 + (sb2.a + 0.06 * sbW.y) * ${f(L.stoneBlotch)} - ${f(L.pit)} * smoothstep(0.1, 0.3, -sb1.g) * smoothstep(-0.1, 0.15, sb2.a);
               float sbX1 = sb2.a * 0.75 + sb1.a * 0.45 + 0.05 * sbW.x;
               vec3 sbZ3 = mix(mix(vec3(1.0), ${v3(L.crust[0])}, ${f(L.crustK)} * smoothstep(0.05, 0.13, sbX1)), ${v3(L.crust[1])}, ${f(L.crustK)} * smoothstep(0.05, 0.13, -sbX1));
-              sbQ3 = mix(sbQ3, sbY1 * sbZ3, sbR);
+              sbQ3 = mix(sbQ3, (1.0 + (sbY1 - 1.0) * mix(${f(L.darkRock)}, 1.0, smoothstep(0.04, 0.2, sbL))) * sbZ3, sbR);
             }
             sbQ3 *= 1.0 - ${f(L.foot)} * 4.0 * sbR * (1.0 - sbR);
             diffuseColor.rgb *= max(mix(vec3(1.0), sbQ3, sbK), 0.0);
