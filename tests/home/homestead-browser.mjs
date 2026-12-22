@@ -5,7 +5,7 @@ const arg = (k, d) => { const a = process.argv.find((s) => s.startsWith(`--${k}=
 let fails = 0; const ok = (c, m, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const h = await open('index.html', 'play=1&hour=11' + '&homestead=1', { width: 960, height: 560 }); console.log('loaded');
 await h.ev(() => { const T = window.__tw; T.freeze = true; T.noRender = true; T.state.newGame(); T.state.g.money = 60000; window.__fov = T.camera.fov; });
-const settle = (x, z, n = 14) => h.ev(([x, z, n]) => { const T = window.__tw; __twTeleport(x, z, 'walk'); for (let i = 0; i < n; i++) T.advance(0.3); }, [x, z, n]);
+const settle = (x, z, n = 14) => h.ev(([x, z, n]) => { const T = window.__tw; __twTeleport(x, z, 'walk'); for (let i = 0; i < n; i++) T.advance(0.3); const S = T.world.stats.islands; for (let i = 0; i < 400 && S.loading; i++) T.advance(0.1); if (S.loading) console.error('still loading ' + S.loading); }, [x, z, n]);   // until the island's near version stands
 async function shot(name, eye, at, pic = true) {   // pic false: only counted
   await h.ev(([e, a]) => { const T = window.__tw, c = T.camera; c.position.set(...e); c.fov = 52; c.updateProjectionMatrix(); c.lookAt(...a); T.noRender = false; }, [eye, at]);
   await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
