@@ -5,6 +5,8 @@ import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry } from './common.js'
 import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
+import { landPaint } from '../farmland.js';
+import { LAND } from '../islands-extra/land-palmring.js';
 
 export const DOCK_LAT = 3.1;   // m of water alongside the dock head at the lowest spring tide (Phase 9: was 1.5)
 const outer = profile([[0, -0.55], [6, -2.6], [20, -9], [55, -19], [120, -30], [230, -44]]);
@@ -84,7 +86,7 @@ export function shape(I) {
     return edgeBlend(h, g.d, I.r);
   }
   const paint = makeGroundPainter({ sand: '#f5e3b6', sandHi: '#fbf0d2', wet: '#cfb383', shallow: '#f0e1b8', reef: '#d9c49a', deep: '#9a9886', beach: 14, beachMax: 2.4, grass: '#86c46a', grassDark: '#5aa458' });
-  const rubble = S.C('#b89a78'), coral = S.C('#d89a8a'), algae = S.C('#8a9a5a');
+  const rubble = S.C('#b89a78'), coral = S.C('#d89a8a'), algae = S.C('#8a9a5a'), land = landPaint(LAND);   // land: the copra yard, the garden pit and the paths (land-palmring.js)
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -0.2 && h > -3.5) { // reef flat and coral heads: rubble, pink coral and algae patches
@@ -94,7 +96,7 @@ export function shape(I) {
         out.lerp(rubble, 0.45 + 0.2 * n).lerp(coral, sm(0.2, 0.6, n2) * 0.45).lerp(algae, sm(0.3, 0.7, -n) * 0.4);
       }
     }
-    return out;
+    return land(x, z, h, ny, out);
   }
   return { height, color, plan: P };
 }

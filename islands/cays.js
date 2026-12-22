@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import * as S from '../shore.js';
 import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
+import { landPaint } from '../farmland.js';
+import { LAND } from '../islands-extra/land-cays.js';
 import { buildKeeper, farKeeper } from '../islands-extra/keeper.js';
 
 const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
@@ -98,7 +100,7 @@ export function shape(I) {
         const rk = -1.2 + (BIRD_ROCK.h + 1.2) * mix(k, st, 0.55) + 0.25 * N(x * 0.4 + 2, z * 0.4); if (rk > h) h = rk; } }
     return edgeBlend(h, Math.sqrt(d2), I.r, -44);
   }
-  const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
+  const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' }), land = landPaint(LAND);   // land: the keeper's garden, yards and paths (land-cays.js)
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h > -0.8 && h < 1.6) { const L = local(x, z, _l); for (const c of CAYS) if (c.rock) {   // the beachrock ledge
@@ -108,7 +110,7 @@ export function shape(I) {
     if (h > -1 && h < BIRD_ROCK.h + 1) { const L = local(x, z, _l), dd = Math.hypot((L.u - BIRD_ROCK.u) * 0.8, L.v - BIRD_ROCK.v) / BIRD_ROCK.r;
       if (dd < 1.4) { const r = sm(1.35, 1.0, dd); out.lerp(ROCK_C, r * 0.9); out.lerp(LIME_C, r * sm(0.6, 2.4, h) * sm(0.3, 0.7, N(x * 0.35 - 1, z * 0.35 + 3)) * 0.85); } }
     if (h < -2 && h > -12) { const L = local(x, z, _l); if (barE(L.u, L.v) > 0) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
-    return out;
+    return land(x, z, h, ny, out);
   }
   const toWorld = (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR];
   // toBar: world x, z of a place given in the bar's own frame (u along it, v across it from its wandering axis), as height() reads them

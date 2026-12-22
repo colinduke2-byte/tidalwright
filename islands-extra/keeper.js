@@ -91,6 +91,11 @@ export function buildKeeper(builder, H, site, path, rng) {
   P.at(sx, sy, sz, 0); roof(P, sw, sd, sh, { col: roofPaint(TAR, seed + 7, { moss: 0.4 }), wallCol: bc2, trim: PAL.woodD, vent: false, rh: 0.8, oe: 0.25, ov: 0.2 });
   boxes.push({ x: sx, z: sz, hw: sw / 2, hd: sd / 2, rot: 0 });
   for (const [dx, dz, k] of [[-1.7, 0.6, 0], [-1.7, -0.3, 1]]) { P.at(sx + dx, H(sx + dx, sz + dz), sz + dz, rng() * 3); k ? prop.barrel(P, 5) : prop.crate(P, 0.9, 4); obstacles.push({ x: sx + dx, z: sz + dz, r: 0.45 }); }
+  // the rain butt at the cottage's north-west corner, under a board gutter along the north eave and its spout: the only fresh water on the cays
+  { const bx = c.x - 3.75, bz = c.z - 3.2, g = H(bx, bz), eave = y + top - 0.35 * rise / 2.75 - 0.02;
+    P.at(bx, g, bz, 0); P.box(0, 0.12, 0, 0.95, 0.3, 0.95, mulc(PAL.stone, 0.9)); P.at(bx, g + 0.26, bz, 0.4); prop.barrel(P, 3); obstacles.push({ x: bx, z: bz, r: 0.5 });
+    P.at(c.x - 0.1, eave, c.z - 3.16, 0); P.box(0, 0, 0, 7.3, 0.05, 0.16, PAL.woodD, { rz: 0.012 }); P.box(0, 0.07, -0.09, 7.3, 0.12, 0.03, PAL.wood, { rz: 0.012 });   // the gutter, falling to the corner
+    P.at(bx, (eave + g + 1.2) / 2, c.z - 3.16, 0); P.box(0, 0, 0, 0.09, Math.max(0.2, eave - g - 1.2), 0.09, PAL.woodD); }
   // a low drystone yard wall from the shed round the east side of the cottage (the try-pot stands inside it)
   const yard = [[sx + sw / 2 + 0.3, sz], [c.x + 5.6, c.z - 4.2], [c.x + 5.8, c.z + 1.0], [c.x + 4.6, c.z + 3.6]];
   for (let i = 0; i + 1 < yard.length; i++) {
