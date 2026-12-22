@@ -25,7 +25,7 @@ function wall(P, cx, y0, cz, nx, nz, out, Wo, Wi, top, openings, colO, colI, t, 
   P.jit = j0;
   P.at(cx + nx * (out - t / 2), y0, cz + nz * (out - t / 2), ry);   // the cap, broken into a few uneven stones
   const n = Math.ceil(Wo / 0.6);
-  for (let i = 0; i < n; i++) { const u = -Wo / 2 + (i + 0.5) * Wo / n, k = hash(i, cx, nz), h = cap ? 0.1 + 0.08 * k : 0.12 + 0.2 * k * hash(i, 7); P.box(u, top + h / 2 - 0.01, 0, Wo / n + 0.02 - 0.05 * k, h, t + 0.04 - 0.08 * k * !cap, mulc(PAL.stoneL, 0.85 + 0.15 * k), { skip: '-y' }); }
+  for (let i = 0; i < n; i++) { const u = -Wo / 2 + (i + 0.5) * Wo / n, k = hash(i, cx, nz), h = cap === 2 ? 0.05 : cap ? 0.1 + 0.08 * k : 0.12 + 0.2 * k * hash(i, 7); P.box(u, top + h / 2 - 0.01, 0, Wo / n + 0.02 - 0.05 * k, h, t + 0.04 - 0.08 * k * !cap, mulc(PAL.stoneL, 0.85 + 0.15 * k), { skip: '-y' }); }
   // the face: a footing course, and patches where the limewash has come away from the rubble
   P.at(cx + nx * out, y0, cz + nz * out, ry);
   const door = openings.find((q) => q.door), runs = door ? [[-Wo / 2 - 0.08, door.u0], [door.u1, Wo / 2 + 0.08]] : [[-Wo / 2 - 0.08, Wo / 2 + 0.08]];
@@ -62,8 +62,9 @@ function gable(P, cx, yE, cz, nx, out, halfW, rise, t, col) {
   P.at(cx + nx * (out - t / 2), yE, cz, ry);
   const s = Math.atan2(rise, halfW), L = Math.hypot(rise, halfW), n = 4;
   for (const sd of [-1, 1]) {
-    for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; P.box(sd * halfW * (1 - f), rise * f + 0.06, 0, L / n - 0.015, 0.11, t + 0.08, mulc(PAL.stoneL, 0.82 + 0.16 * hash(i, sd, nx)), { rz: -sd * s, skip: '-y' }); }
-    P.box(sd * (halfW - 0.02), 0.06, 0, 0.42, 0.24, t + 0.1, mulc(PAL.stoneL, 0.9));
+    const lo = sd * nx > 0 ? 0.1 : 0;   // the north side's coping lies under the slates
+    for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; P.box(sd * halfW * (1 - f), rise * f + 0.06 - lo, 0, L / n - 0.015, 0.11, t + 0.08, mulc(PAL.stoneL, 0.82 + 0.16 * hash(i, sd, nx)), { rz: -sd * s, skip: '-y' }); }
+    P.box(sd * (halfW - 0.02), 0.06 - lo * 1.9, 0, 0.42, 0.24, t + 0.1, mulc(PAL.stoneL, 0.9));
   }
 }
 
@@ -75,9 +76,10 @@ function slope(P, x0, x1, yR, zE, yE, col, under, lost = 0) {
     const f0 = j / nz, f1 = (j + 1) / nz, za = zE * f0, zb = zE * f1, ya = yR + (yE - yR) * f0, yb = yR + (yE - yR) * f1, nx = Math.round((x1 - x0) / 0.62), off = j % 2 ? 0.5 : 0; let run = x0;
     for (let i = 0; i <= nx; i++) {
       const xa = Math.max(x0, x0 + (x1 - x0) * (i - off) / nx), xb = Math.min(x1, x0 + (x1 - x0) * (i + 1 - off) / nx); if (i === nx && !off) break;
-      const gone = j > 0 && hash(i, j, 31 + (up ? 0 : 5)) < lost, c = gone ? mulc(PAL.woodD, 0.55) : col((xa + xb) / 2, (ya + yb) / 2, (za + zb) / 2), k = 0.9 + 0.2 * hash(i, j, 32), y1 = gone ? 0 : lap;
+      const last = j === nz - 1, gone = j > 0 && !(last && (i === 0 || xb > x1 - 0.01)) && hash(i, j, 31 + (up ? 0 : 5)) < lost, c = gone ? mulc(PAL.woodD, 0.55) : col((xa + xb) / 2, (ya + yb) / 2, (za + zb) / 2), k = 0.9 + 0.2 * hash(i, j, 32), y1 = gone ? 0 : lap;
       Q(xa, xb, za, ya, zb, yb + y1, mulc(c, k));
-      if (gone || xb > x1 - 0.01) { const lo = j === nz - 1 ? yb - 0.06 : yb, e = [[run, lo, zb], [gone ? xa : xb, lo, zb], [gone ? xa : xb, yb + lap, zb], [run, yb + lap, zb]]; P.quad(...(up ? e.reverse() : e), mulc(c, gone ? 1.3 : 0.7)); run = xb; }   // the lap's edge, one strip between the gaps
+      if (gone && last) { const e = [[xa, yb - 0.06, zb], [xb, yb - 0.06, zb], [xb, yb, zb], [xa, yb, zb]]; P.quad(...(up ? e.reverse() : e), mulc(PAL.woodD, 0.9)); }
+      if (gone || xb > x1 - 0.01) { const lo = last ? yb - 0.06 : yb, e = [[run, lo, zb], [gone ? xa : xb, lo, zb], [gone ? xa : xb, yb + lap, zb], [run, yb + lap, zb]]; P.quad(...(up ? e.reverse() : e), mulc(c, gone ? 1.3 : 0.7)); run = xb; }   // the lap's edge, one strip between the gaps
     }
   }
   if (up) P.quad([x0, yE - 0.06, zE], [x1, yE - 0.06, zE], [x1, yR - 0.1, 0], [x0, yR - 0.1, 0], under); else P.quad([x0, yR - 0.1, 0], [x1, yR - 0.1, 0], [x1, yE - 0.06, zE], [x0, yE - 0.06, zE], under);
@@ -109,7 +111,7 @@ export function buildKeeper(builder, H, site, path, rng) {
   const T = top + 0.35;   // wall faces start 0.35 m below the floor
   const wS = { u0: -1.6, u1: -0.8, v0: 1.25, v1: 2.2 }, wN = { u0: -1.4, u1: -0.6, v0: 1.25, v1: 2.2 }, wE = { u0: -1.5, u1: -0.9, v0: 1.4, v1: 2.1 };
   wall(P, c.x, y0, c.z, 0, 1, 2.75, 6.5, 5.5, T, [wS], colO, colI, t, false);          // south: a window
-  wall(P, c.x, y0, c.z, 0, -1, 2.75, 6.5, 5.5, T, [wN], colO, colI, t);         // north: a window
+  wall(P, c.x, y0, c.z, 0, -1, 2.75, 6.5, 5.5, T, [wN], colO, colI, t, 2);       // north: a window
   wall(P, c.x, y0, c.z, 1, 0, 3.25, 5.5, 4.5, T, [wE], colO, colI, t);           // east: a small window
   wall(P, c.x, y0, c.z, -1, 0, 3.25, 5.5, 4.5, T, [{ u0: -0.95, u1: 0.95, v0: 0, v1: 2.5, door: true }], colO, colI, t);   // west: the doorway
   P.at(c.x, y0, c.z + 2.75, 0); dressHole(P, wS, { shut: [1, 2] }); P.at(c.x, y0, c.z - 2.75, Math.PI); dressHole(P, wN, { shut: [1, 0] }); P.at(c.x + 3.25, y0, c.z, Math.PI / 2); dressHole(P, wE, { bar: false, shut: [1, 1] });
@@ -216,10 +218,10 @@ export function buildKeeper(builder, H, site, path, rng) {
   { const [jx, jz] = path[0], lx = jx + 2.1, lz = jz - 1.2, g = H(lx, lz); P.at(lx, g, lz, 0.2);
     P.box(0, 0.05, 0, 0.42, 0.24, 0.42, mulc(PAL.stone, 0.9), { skip: '-y' }); P.box(0, 1.25, 0, 0.13, 2.3, 0.13, mulc(OLD, 0.85), { skip: '-y' }); P.beam([0, 2.15, 0], [0, 2.3, 0.42], 0.05, PAL.iron); P.beam([0, 1.8, 0.05], [0, 2.2, 0.3], 0.035, RUST);
     P.lathe(0, 1.78, 0.42, [[0.1, 0], [0.12, 0.05], [0.13, 0.32], [0.17, 0.33], [0.05, 0.46], [0, 0.48]], 6, (x, yy) => (yy > g + 1.82 && yy < g + 2.08 ? lin('#5f7274') : mix3(PAL.iron, RUST, 0.3))); obstacles.push({ x: lx, z: lz, r: 0.2 });
-    const bx = jx + 8.4, bz = jz - 1.0, bg = Math.max(H(bx - 1, bz), H(bx + 1, bz), H(bx, bz)); P.at(bx, bg, bz, 1.35);
-    for (const v of [-0.85, 0.85]) P.box(0, 0.02, v, 1.0, 0.4, 0.16, PAL.woodD, { skip: '-y' });
+    const bx = jx + 8.4, bz = jz - 1.0, bg = (H(bx - 1.2, bz) + H(bx + 1.2, bz) + H(bx, bz - 0.5) + H(bx, bz + 0.5)) / 4; P.align(bx, bg, bz, 1.35, (H(bx - 1.2, bz) - H(bx + 1.2, bz)) / 2.4, 1, H(bx, bz - 0.5) - H(bx, bz + 0.5));   // she lies to the slope of the beach
+    for (const v of [-0.85, 0.85]) P.box(0, 0.07, v, 1.0, 0.34, 0.16, PAL.woodD, { skip: '-y' });
     const N = 6, ring = (i) => { const f = i / (N - 1), z = -1.75 + 3.5 * f, w = 0.66 * Math.pow(Math.sin(Math.PI * (0.16 + 0.8 * f)), 0.55), d = 0.5 - 0.16 * Math.max(0, f - 0.6) / 0.4; return [[-w, 0.24, z], [-w * 0.86, 0.24 + d * 0.62, z], [0, 0.24 + d, z], [w * 0.86, 0.24 + d * 0.62, z], [w, 0.24, z]]; };
-    for (let i = 0; i + 1 < N; i++) { const A = ring(i), B = ring(i + 1); for (let k = 0; k < 4; k++) { const cc = mulc(k === 0 || k === 3 ? lin('#6f98a3') : mix3(lin('#6f98a3'), OLD, 0.55), 0.8 + 0.25 * hash(i, k, 81)); P.quad(A[k], A[k + 1], B[k + 1], B[k], cc); } P.beam([0, A[2][1] + 0.02, A[2][2]], [0, B[2][1] + 0.02, B[2][2]], 0.05, PAL.woodD, 0.07); }
+    for (let i = 0; i + 1 < N; i++) { const A = ring(i), B = ring(i + 1); for (let k = 0; k < 4; k++) { const cc = mulc(k === 0 || k === 3 ? lin('#6f98a3') : mix3(lin('#6f98a3'), OLD, 0.55), 0.8 + 0.25 * hash(i, k, 81)); P.quad(A[k], B[k], B[k + 1], A[k + 1], cc); } P.beam([0, A[2][1] + 0.02, A[2][2]], [0, B[2][1] + 0.02, B[2][2]], 0.05, PAL.woodD, 0.07); }
     for (const [R0, f] of [[ring(0), 1], [ring(N - 1), 0]]) for (let k = 0; k < 4; k++) { const e = [[0, 0.24, R0[0][2]], R0[k], R0[k + 1]]; P.tri(...(f ? e : [e[0], e[2], e[1]]), mulc(lin('#6f98a3'), 0.85)); }
     P.beam([-0.95, 0.03, -1.1], [-0.75, 0.05, 1.2], 0.05, PAL.woodL);   // an oar beside her
     for (const v of [-0.9, 0, 0.9]) obstacles.push({ x: bx + Math.sin(1.35) * v, z: bz + Math.cos(1.35) * v, r: 0.7 }); }

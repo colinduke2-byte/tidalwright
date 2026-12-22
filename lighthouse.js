@@ -436,7 +436,7 @@ function buildLens(broken) {
     b.geo(g, X, yy, Z, { color: mid ? C('#ffffff') : C('#d6f0f4'), jitter: 0.02 });
   }
   if (!broken) { b.geo(CYL(16), X, y0 + H + 0.05, Z, { sx: 0.5, sy: 0.1, sz: 0.5, color: C('#a9c9cc') }); b.geo(CYL(16), X, y0 - 0.02, Z, { sx: 0.9, sy: 0.06, sz: 0.9, color: C('#a9c9cc') }); }
-  else for (let i = 0; i < 9; i++) { const a = i * 2.3, d = 0.7 + (i % 3) * 0.35; b.geo(BOX(), X + Math.sin(a) * d, T.TOP + 0.03, Z + Math.cos(a) * d, { ry: a, rx: 0.3, sx: 0.16, sy: 0.03, sz: 0.1, color: C('#d6f0f4') }); }
+  else for (let i = 0; i < 9; i++) { const a = i * 2.3, d = 0.7 + (i % 3) * 0.35; if (inHole(a)) continue; b.geo(BOX(), X + Math.sin(a) * d, T.TOP + 0.03, Z + Math.cos(a) * d, { ry: a, rx: 0.3, sx: 0.16, sy: 0.03, sz: 0.1, color: C('#d6f0f4') }); }
   return b;
 }
 /** The fitted parts (each its own small mesh so it can appear when fitted). */
