@@ -64,7 +64,7 @@ const hash = (groundAt) => {
   return h.toString(16);
 };
 const { T, field } = await loadField();
-const PINNED = 'b76ed86c';
+const PINNED = '139e4ff6';   // (was b76ed86c, then b8a7fe9a: the ground of the home islands was improved on purpose in December 2026)
 const hGame = hash(field.groundAt);
 const kinds = {}; for (const k of wanted.filter((q) => q !== 'home')) kinds[k] = await HOME.kinds[k]();
 const D = await import('../../discoveries.js');

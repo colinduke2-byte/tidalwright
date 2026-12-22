@@ -163,10 +163,10 @@ setDeck(BD);
     yard.shown = { tier: tierOf('dinghy'), up: {} }; setDeck(RIG[tierOf('dinghy')].deck);
     const how = SP.resumePlace(rec, { player: dpl, boat, crew, cabins, world: anyWorld });
     ok(`a save below aboard a boat that has no cabin now resumes on her deck (${how})`, how === 'deck' && dpl.mode === 'crew' && !cabins.below); }
-  // the sloop's cuddy: below you sit on the berth
+  // the sloop's cuddy: she has no standing room, but you can move about in it now (roam), so a save keeps its spot inside (it was: always on the berth)
   { yard.shown = { tier: 0, up: {} }; setDeck(null); dpl.setMode('helm');
-    const got = cabins.restoreBelow(0, 0, boat.heading), P = cabins.plan;
-    ok(`the sloop's cuddy: a save below sits on the berth (${P && P.sit ? 'sitting' : 'not sitting'})`, got && P.sit && near(cabins.local.x, P.seat.x) && near(cabins.local.z, P.seat.z));
+    const got = cabins.restoreBelow(0, 0.4, boat.heading), P = cabins.plan, L = { ...cabins.local };
+    ok(`the sloop's cuddy: a save below resumes inside it at its spot (${L.x.toFixed(2)}, ${L.z.toFixed(2)})`, got && P.sit && cabins.below && dpl.indoors && Math.hypot(L.x, L.z - 0.4) < 0.35 && L.z > -0.41 && L.z < 1.32);
     cabins.debug.my.below = false; dpl.indoors = false; }
   setDeck(null);
 }
