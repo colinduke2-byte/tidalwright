@@ -68,6 +68,10 @@ function hit(a, b) { return corners(a).some(([x, z]) => inside(b, x, z)) || corn
   const k0 = state.g.money, k = X.order('key', 'house'); ok('the Key: ordered without gathering', k.ok && state.g.money < k0 && home.level('house') === 0, `${k.coins} coins`); state.g.day = 14; tick(); ok('and it stands three mornings on', home.level('house') === 1); M.frame(9, 0.5);
   const g1 = X.order('key', 'garden'); home.build('garden', { free: true, instant: true }); const b4 = state.g.money; state.g.day = 17; tick(); ok('built by hand meanwhile: the coins come back', state.g.money === b4 + g1.coins && home.level('garden') === 1); }
 
+// ---- an island built later leaves the plots free
+{ const P = [{ x: 10, z: 10, ry: 0.4, w: 7, d: 5 }], it = (x, z) => [x, 1, z, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1], K = { sc: { items: new Map([['bush', [...it(10, 11), ...it(40, 40), ...it(8, 9)]], ['rock', it(10, 10)]]) }, obstacles: [{ x: 10, z: 11, r: 1 }, { x: 40, z: 40, r: 1 }] };
+  ok('plants and stones leave the plot, the rest stay', HS.clearPlots(K, P) === 3 && K.sc.items.get('bush').length === 13 && K.sc.items.get('bush')[0] === 40 && !K.sc.items.has('rock') && K.obstacles.length === 1); }
+
 // ---- pictures
 if (arg('out')) {
   const cells = [], only = arg('only'), lv = +arg('lv', '3'), paint = arg('paint') ? HS.paintOf(arg('paint').split(',').map(Number)) : null;

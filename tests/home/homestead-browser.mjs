@@ -9,7 +9,7 @@ const settle = (x, z, n = 14) => h.ev(([x, z, n]) => { const T = window.__tw; __
 async function shot(name, eye, at) {
   await h.ev(([e, a]) => { const T = window.__tw, c = T.camera; c.position.set(...e); c.fov = 52; c.updateProjectionMatrix(); c.lookAt(...a); T.noRender = false; }, [eye, at]);
   await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const i = await h.ev(() => { const r = window.__tw.renderer.info.render; window.__tw.noRender = true; return `${r.calls} calls, ${r.triangles} triangles in the last pass`; });
+  const i = await h.ev(() => new Promise((done) => requestAnimationFrame(() => { const I = window.__tw.renderer.info; I.autoReset = false; I.reset(); requestAnimationFrame(() => { const r = I.render; done(`${r.calls} calls, ${r.triangles} triangles a frame`); I.autoReset = true; window.__tw.noRender = true; }); })));   // one frame of the game, all its passes
   await h.page.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 82, timeout: 90000 }); console.log('      ' + name, i);
 }
 if (part === 'stalls') {

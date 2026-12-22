@@ -19,6 +19,7 @@ import { drawBuilding, farShell, floorOf, toWorld, roomSolid } from './home-look
 import { BUILDINGS, IDS, PLOTS, MATERIALS, costOf, levelOf, workOrder, countBelow } from './home.js';
 import { PANTRY_BY } from './cooking.js';
 import { frameBudget } from './lod.js';
+import { onFinishIsland } from './shore.js';
 import { coopHub } from './coophome.js';
 import { craftHooks } from './crafting.js';
 import { HT } from './homestead-text.js';
@@ -151,6 +152,13 @@ export function supplyBerth(g, s, deep = 0.8) {
 }
 const meshOf = (pos, col, mat, name) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, mat); m.name = name; return m; };
 
+/** Take an island's plants, stones and their colliders off the homestead's plots, as the island is built (shore.js onFinishIsland: K.sc.items
+ *  and K.obstacles, before they become meshes). plots: [{ x, z, ry, w, d }]. Returns how many went. */
+export function clearPlots(K, plots, pad = 1.4) {
+  const on = (x, z) => plots.some((p) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < p.w / 2 + pad && lz > -p.d / 2 - pad && lz < p.d / 2 + pad + 1.6; }); let n = 0;
+  if (plots.length) for (const [key, l] of K.sc.items) { let w = 0; for (let i = 0; i < l.length; i += 13) { if (on(l[i], l[i + 2])) { n++; continue; } if (w !== i) for (let j = 0; j < 13; j++) l[w + j] = l[i + j]; w += 13; } if (w !== l.length) { if (w) l.length = w; else K.sc.items.delete(key); } }
+  if (n) K.obstacles = K.obstacles.filter((o) => !on(o.x, o.z)); return n;
+}
 export function createHomestead({ scene, world, state, player = null, boat = null, camera = null, home, outposts, stalls = null, crafting = () => null, cooking = null, yardHooks = null, away = () => false } = {}) {
   const group = new THREE.Group(); group.name = 'homestead'; scene.add(group);
   const mat = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), glassMat = new THREE.MeshBasicMaterial({ vertexColors: true }), proxy = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -171,6 +179,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   }
   function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = plotFor(g, s, q, b, q && q.at[b] ? [] : keepNow(s)); if (p && fix && !guest()) siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; return p; }
 
+  onFinishIsland(function* (K) { const L = []; for (const s of sites) if (s.island === K.I.id && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (a) L.push({ x: s.x + a[0], z: s.z + a[1], ry: a[2], w: PLOTS[b].w, d: PLOTS[b].d }); } clearPlots(K, L); });   // (a plot chosen from afar, before the island's plants were there)
   // ---- buying
   function quote(id, b) {
     const key = id === KEY, lv = levelAt(id, b) + 1, q = lv <= 3 ? priceOf(b, lv, key, home.materials()) : null, no = (reason) => ({ ok: false, reason, ...(q || { lv: 4 }) });
