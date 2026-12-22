@@ -612,7 +612,7 @@ export function makePainter(P = {}) {
 const NOPACE = { due: () => false, resume() {} };
 /** A time budget for build generators: if (pace.due()) { yield; pace.resume(); } keeps each chunk under ms, and ends it
  *  sooner when the taker running it (world.js islands) has used its slice of the frame's build ledger (lod.js). */
-export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms || frameBudget.over(), resume() { t = performance.now(); } }; }
+export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms * frameBudget.share || frameBudget.over(), resume() { t = performance.now(); } }; }
 /** Coast points at spacing ds with inland normals: flat array [x, z, nx, nz, ...]. */
 export function coastPoints(lines, H, ds, minLen = 6) {
   const out = [], n = [0, 0];

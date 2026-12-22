@@ -159,16 +159,30 @@ const FINISH_GLSL = {
 
 // ───────────────────────────── Geometry batching ─────────────────────────────
 // Everything static that shares a material goes into one mesh (position, normal, colour, and a flag for planked deck).
+// The vertices go straight into typed arrays that grow by half (they were four plain lists, copied at the end: a third of a ship's
+// build and most of its garbage); mesh() copies out what is filled. A box is one unit box scaled: the same corners, in the same order.
+let _box = null;
+function boxTemplate() {
+  const g = new THREE.BoxGeometry(2, 2, 2).toNonIndexed(), t = { p: g.attributes.position.array, n: g.attributes.normal.array, c: g.attributes.position.count };
+  return (_box = t);
+}
 export function makeBatch() {
-  const P = [], N = [], K = [], D = [], parts = [];   // parts: [name, first vertex] (tests/ship/clip.mjs reads them)
+  let cap = 1536, len = 0, P = new Float32Array(cap * 3), N = new Float32Array(cap * 3), K = new Float32Array(cap * 3), D = new Float32Array(cap);
+  const parts = [];   // parts: [name, first vertex] (tests/ship/clip.mjs reads them)
   const col = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), m3 = new THREE.Matrix3(), mt = new THREE.Matrix4();
   const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
   const d = new THREE.Vector3(), mid = new THREE.Vector3(), g1 = new THREE.Vector3(), g2 = new THREE.Vector3();
   let xf = null, wf = null; const xn = new THREE.Matrix3(), xp = new THREE.Vector3(), xv = new THREE.Vector3(), xw = new THREE.Vector3();
+  const grow = () => {
+    cap = Math.ceil(cap * 1.5); const w = (a, k) => { const b = new Float32Array(cap * k); b.set(a); return b; };
+    P = w(P, 3); N = w(N, 3); K = w(K, 3); D = w(D, 1);
+  };
   const put = (p, nn, deck) => {
     if (xf) { p = xp.copy(p).applyMatrix4(xf); nn = xv.copy(nn).applyMatrix3(xn).normalize(); }   // a part built in another frame (a scaled mast)
     if (wf) p = wf(xw.copy(p));   // a warp of the boat frame (the raked counter: ship.js rakePoint)
-    P.push(p.x, p.y, p.z); N.push(nn.x, nn.y, nn.z); K.push(col.r, col.g, col.b); D.push(deck);
+    if (len === cap) grow();
+    const i = len * 3; D[len++] = deck;
+    P[i] = p.x; P[i + 1] = p.y; P[i + 2] = p.z; N[i] = nn.x; N[i + 1] = nn.y; N[i + 2] = nn.z; K[i] = col.r; K[i + 1] = col.g; K[i + 2] = col.b;
   };
   const B = {
     // Everything added after xform(m) is placed through the matrix m (null = back to the boat frame).
@@ -176,15 +190,20 @@ export function makeBatch() {
     // Everything added after warp(f) has its position passed through f(p) -> p (null: none). Normals are kept.
     warp(f) { wf = f; return B; },
     geo(g, color, matrix, deck = 0) {
-      const src = g.index ? g.toNonIndexed() : g, p = src.attributes.position, nn = src.attributes.normal;
+      const p = g.attributes.position, nn = g.attributes.normal, ix = g.index, c = ix ? ix.count : p.count;
       col.set(color); m3.getNormalMatrix(matrix);
-      for (let i = 0; i < p.count; i++) put(v.fromBufferAttribute(p, i).applyMatrix4(matrix), n.fromBufferAttribute(nn, i).applyMatrix3(m3).normalize(), deck);
-      if (src !== g) src.dispose();
+      for (let k = 0; k < c; k++) { const i = ix ? ix.getX(k) : k; put(v.fromBufferAttribute(p, i).applyMatrix4(matrix), n.fromBufferAttribute(nn, i).applyMatrix3(m3).normalize(), deck); }
       g.dispose();
       return B;
     },
     at(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) { return mt.compose(mid.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), d.set(sx, sy, sz)).clone(); },
-    box(w, h, dp, color, x, y, z, rx = 0, ry = 0, rz = 0) { return B.geo(new THREE.BoxGeometry(w, h, dp), color, B.at(x, y, z, rx, ry, rz)); },
+    box(w, h, dp, color, x, y, z, rx = 0, ry = 0, rz = 0) {
+      if (!(w > 0 && h > 0 && dp > 0)) return B.geo(new THREE.BoxGeometry(w, h, dp), color, B.at(x, y, z, rx, ry, rz));   // (a box turned inside out: three's own normals)
+      const T = _box || boxTemplate(), hx = Math.fround(w / 2), hy = Math.fround(h / 2), hz = Math.fround(dp / 2);
+      mt.compose(mid.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one); col.set(color); m3.getNormalMatrix(mt);
+      for (let i = 0; i < T.c * 3; i += 3) put(v.set(T.p[i] * hx, T.p[i + 1] * hy, T.p[i + 2] * hz).applyMatrix4(mt), n.set(T.n[i], T.n[i + 1], T.n[i + 2]).applyMatrix3(m3).normalize(), 0);
+      return B;
+    },
     // A round bar from a (radius r0) to b (radius r1).
     rod(a, b, r0, r1, color, seg = 5, caps = false) {
       d.subVectors(b, a); const len = d.length();
@@ -221,14 +240,14 @@ export function makeBatch() {
       return B;
     },
     // Names what is added from here on (no effect on the geometry): tests/ship/clip.mjs checks named parts against each other.
-    tag(name) { if (parts.length && parts[parts.length - 1][1] === P.length / 3) parts.pop(); parts.push([name, P.length / 3]); return B; },
-    get triangles() { return P.length / 9; },
+    tag(name) { if (parts.length && parts[parts.length - 1][1] === len) parts.pop(); parts.push([name, len]); return B; },
+    get triangles() { return len / 3; },
     mesh(material) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
-      g.setAttribute('aDeck', new THREE.Float32BufferAttribute(D, 1));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P.subarray(0, len * 3), 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(N.subarray(0, len * 3), 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(K.subarray(0, len * 3), 3));
+      g.setAttribute('aDeck', new THREE.Float32BufferAttribute(D.subarray(0, len), 1));
       const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true;
       m.userData.parts = parts.slice();
       return m;

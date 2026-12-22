@@ -32,15 +32,18 @@ const rigHash = (rig) => {
 };
 const looks = PEOPLE.map((p) => [p.id, { ...p.look, age: p.age, kit: false }]);
 looks.push(['default', {}], ['stout', { build: 'stout', hat: 'cap', hair: 'long' }], ['suit', LK.lookOpts({ ...LK.defaultLook(), dive: LK.WARDROBE.find((w) => w.look && w.look.suit).id })]);
-let same = 0; const differ = [];
+let same = 0; const differ = [], slices = [];
 for (const [name, o] of looks) {
   const a = rigHash(CH.buildCharacter(o));
   const job = CH.buildCharacterSteps(o);
   CH.buildCharacter({ palette: 'islander', hair: 'curls', build: 'sturdy' });   // another build between the two steps
   const b = rigHash(job.finish());
-  if (a === b) same++; else differ.push(name);
+  const fine = CH.buildCharacterSteps(o); let n = 0; while (!fine.step(-1)) if (++n % 40 === 0) CH.buildCharacter({ palette: 'islander', hair: 'curls' });   // a slice at every place it may stop, with other rigs built in between
+  const c = rigHash(fine.finish()); slices.push(n);
+  if (a === b && a === c) same++; else differ.push(name);
 }
 ok(`two steps give the same rig as one call, byte for byte (${same} of ${looks.length} looks)`, same === looks.length, differ.join(', '));
+ok(`and so do slices at every place a build may stop (${Math.min(...slices)} to ${Math.max(...slices)} a rig)`, Math.min(...slices) > 60);
 ok('the default rig is the same built twice', rigHash(CH.buildCharacter()) === rigHash(CH.buildCharacter()));
 { const job = CH.buildCharacterSteps({}), r1 = job.finish(); ok('finish() twice returns the one rig', job.finish() === r1); }
 

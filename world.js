@@ -690,7 +690,7 @@ export function createWorld(scene, opts = {}) {
       // While an island builds, the two budgets share the frame (they used to add up to 10 ms). They come first in the frame's
       // build ledger (lod.js frameBudget): booked there as free takers on this rule of their own, so the builders after them
       // share what is left, as with the old FRAME_WORK.
-      tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
+      tiles.update(_focus, (islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs) * frameBudget.share, true);
       islands.update(dt, t, _focus);
       if (airN++ % 30 === 0) nearestAir(_focus.x, _focus.z);   // horizon.js: whose air shows from here
       (life ||= createGroundLife({ world: api, parent: root, cold: () => (ONE && worldOf(REGION.id) === 'home' ? NOW.w.north > 0.5 : /^north/.test(REGION.id)) })).update(dt, _focus);
@@ -786,7 +786,7 @@ export function createWorld(scene, opts = {}) {
   }
   onRegionChange((pkg) => adopt(pkg, nextKinds || {}));   // also a switch made straight through region.js (tests): fallback island shapes
   onShift((dx, dz) => tiles.shift(dx, dz), 'world terrain');   // the open sea: the tiles keep their place in the sea (terrain.js shift)
-  islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs);
+  islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs) * frameBudget.share;
   // Phase 11 (2.2), regiongate.js: away from home the Key's anchors read null, its lists read empty, groundAt answers the
   // region's floor, and walking and colliders answer from the current region's loaded islands only (none of the home chain).
   const NONE = [];
