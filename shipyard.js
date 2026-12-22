@@ -44,6 +44,7 @@ import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the part
 import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
+import { createTrollStrike } from './trollstrike.js';   // a fish on a rod in its holder, drawn in
 import { boatPic, slotPic } from './shop-pics.js';   // small pictures for the cards
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
@@ -510,7 +511,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   let tender = null;   // shipsboat.js: the ship's boat this player is in, drawn and sailed instead of the ship (useTender)
   let setDeck = null, sloopDeck = null;   // crew.js: the walkable deck of the hull that is drawn; the sloop's own
   let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
-  state.on('load', () => { const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; pilot.on = false; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
+  state.on('load', () => { strike.drop(); const was = Y; Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (S === was) S = Y; pilot.on = false; if (isOpen) render(); });   // (the drawn boat is the loaded record from now: voyage.js resume() and the vane read S before the next update)
   const cloth = () => state.upgradeLevel('sails');
   const up = (k) => effLv(k, S.up[k] | 0);               // level of an upgrade on the boat that is drawn (a rare part counts as the level it acts as)
 
@@ -702,6 +703,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   const lines = [], table = { ids: [], w: [], W: 0, mean: Infinity };
   let bigToldT = -999;
+  const strike = createTrollStrike({ boat, ocean, wet: (x, y, z, k) => { const f = player && player.fishing; if (f && f.wet) f.wet(x, y, z, k); } });
   function stepLines(dt) {
     const n = Math.min(2, Y.up.rods | 0) * 2, bigKg = BIG_KG[Y.up.rods | 0];
     if (!n || S !== Y || !aboard() || !log) return;
@@ -725,8 +727,9 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         const len = fsp.length * lerp(0.7, 1.05, (Math.random() + Math.random()) / 2), wt = SL.weightOf(fsp, len);
         if (wt >= bigKg) big = fsp; else got = { speciesId: fsp.id, name: fsp.name, length: len, weight: wt, method: 'rod', prefer: 'hold' };
       }
-      if (got) log.add(got);
-      else if (big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
+      if (got) { const g = got, fsp = SL.speciesById(g.speciesId); if (!fsp || !strike.show(fsp, g.length, i, Y.tier, () => log.add(g))) log.add(g); }   // seen coming in over the stern, then counted (trollstrike.js)
+      else if (big && !strike.busy) strike.part(i, Y.tier);
+      if (!got && big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
     }
   }
 
@@ -862,7 +865,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w && !lookPreview) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
-    stepLines(dt);
+    stepLines(dt); if (strike.busy) strike.update(dt, clockT);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
     // (a refit at night) and keeping it.
@@ -1004,7 +1007,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const now = clamp(was + points, 0, 100); if (now === was) return now;
     w[part] = now;
     const the = part === 'hull' ? 'The hull is' : 'The sails are', them = part === 'hull' ? 'it' : 'them', by = why ? ` (${why})` : '';
-    for (const [lim, text] of [[75, `${the} badly worn. A shipyard or a repair kit will put ${them} right.`], [50, `${the} getting worn${by}.`], [25, `${the.replace(' is', '').replace(' are', '')} ${part === 'hull' ? 'shows' : 'show'} some wear${by}.`]]) {
+    for (const [lim, text] of [[75, `${the} badly worn. A shipyard or a wear kit will put ${them} right.`], [50, `${the} getting worn${by}.`], [25, `${the.replace(' is', '').replace(' are', '')} ${part === 'hull' ? 'shows' : 'show'} some wear${by}.`]]) {
       if (was < lim && now >= lim) { say(text); break; }
     }
     state.emit('change'); return now;
@@ -1021,21 +1024,21 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return { ok: true, text: `The shipwright repaired the ${boatName(t)} for ${cost} coins.` };
   }
   function buyKit(n = 1) {
-    if (!Number.isInteger(n) || n < 1) return { ok: false, reason: 'Choose a whole number of repair kits, one or more.' };
-    if (Y.kits + n > 99) return { ok: false, reason: Y.kits >= 99 ? 'You already carry 99 repair kits, the most the locker holds.' : `The locker holds 99 repair kits and you have ${Y.kits}. There is room for ${99 - Y.kits} more.` };
-    const r = pay(KIT_PRICE * n, n > 1 ? `${n} repair kits` : 'a repair kit'); if (!r.ok) return r;
+    if (!Number.isInteger(n) || n < 1) return { ok: false, reason: 'Choose a whole number of wear kits, one or more.' };
+    if (Y.kits + n > 99) return { ok: false, reason: Y.kits >= 99 ? 'You already carry 99 wear kits, the most the locker holds.' : `The locker holds 99 wear kits and you have ${Y.kits}. There is room for ${99 - Y.kits} more.` };
+    const r = pay(KIT_PRICE * n, n > 1 ? `${n} wear kits` : 'a wear kit'); if (!r.ok) return r;
     Y.kits = Math.min(99, Y.kits + n); done();
-    return { ok: true, text: `Bought ${n > 1 ? `${n} repair kits` : 'a repair kit'}. You have ${Y.kits}.` };
+    return { ok: true, text: `Bought ${n > 1 ? `${n} wear kits` : 'a wear kit'}. You have ${Y.kits}.` };
   }
-  /** Use a repair kit on the boat I sail, at sea or in port: takes the worse of hull and sails down by KIT_POINTS. */
+  /** Use a wear kit on the boat I sail, at sea or in port: takes the worse of hull and sails down by KIT_POINTS. */
   function useKit() {
     if (mode() === 'guest') return { ok: false, reason: 'You are crewing a friend\'s boat. Use the kit on your own.' };
-    if (Y.kits <= 0) return { ok: false, reason: 'No repair kits. The shipyard sells them.' };
+    if (Y.kits <= 0) return { ok: false, reason: 'No wear kits. The shipyard sells them.' };
     const w = wearOf(Y.tier), part = w.hull >= w.sail ? 'hull' : 'sail';
     if (w[part] <= 0) return { ok: false, reason: 'Nothing to repair: hull and sails are as good as new. The kit is kept.' };
     if (w[part] <= wearFloor(Y.tier, part)) return { ok: false, reason: `A kit cannot mend what is wrong with the ${part === 'hull' ? 'hull' : 'sails'}: the shipwright has to fix it.` };
     const was = w[part]; w[part] = Math.max(wearFloor(Y.tier, part), w[part] - KIT_POINTS); Y.kits--; done();
-    return { ok: true, text: `Repair kit used: the ${part === 'hull' ? 'hull is' : 'sails are'} ${was - w[part]} points better. ${Y.kits} ${Y.kits === 1 ? 'kit' : 'kits'} left.` };
+    return { ok: true, text: `Wear kit used: the ${part === 'hull' ? 'hull is' : 'sails are'} ${was - w[part]} points better. ${Y.kits} ${Y.kits === 1 ? 'kit' : 'kits'} left.` };
   }
   function setLook(k, i) {
     const Lk = LOOKS[k]; if (!Lk || !(i >= 0 && i < Lk.opts.length)) return { ok: false, reason: 'No such paint.' };
@@ -1142,7 +1145,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
       <div class="twy-btns">${buyBtn({ act: 'kitbuy' }, KIT_PRICE, 'kitbuy', false, 'Buy a wear kit')}<button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a wear kit</button></div></div>
-      <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
+      <p>${Y.kits} ${Y.kits === 1 ? 'wear kit' : 'wear kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat. These kits are for wear. The chandlery in Gullhaven and the market's Kits tab sell other kits, for knocks at sea.</p></div>`;
     if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
     TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
       const T = TIERS[i];

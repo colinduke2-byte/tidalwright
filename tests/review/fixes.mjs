@@ -30,7 +30,7 @@ try {
     o.bad = [-1, 0, 1.5, '2', NaN, null].map((n) => { const m = state.g.money, k = yard.wear().kits, r = yard.buyKit(n); return { n: String(n), ok: r.ok, reason: r.reason, paid: m - state.g.money, kits: yard.wear().kits - k }; });
     return o;
   });
-  check(kit.first.ok && kit.paid > 0, '7: a repair kit can be bought at the yard', { paid: kit.paid });
+  check(kit.first.ok && kit.paid > 0, '7: a wear kit can be bought at the yard', { paid: kit.paid });
   check(kit.kits === 99 && !kit.atCap.ok && kit.capPaid === 0 && kit.kitsAfter === 99 && /99/.test(kit.atCap.reason || ''), '7: at 99 kits the next one is refused, no money taken, the cause is named', { reason: kit.atCap.reason, paid: kit.capPaid });
   check(kit.bad.every((b) => !b.ok && b.paid === 0 && b.kits === 0 && b.reason), '7: a count that is not a positive whole number is refused, no money moves', kit.bad.map((b) => `${b.n}: ${b.paid}`).join(', '));
 

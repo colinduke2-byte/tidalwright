@@ -26,7 +26,7 @@ export const NOTES = [
     title: 'Closed beta 0.9.8',
     lead: 'A second far sea to sail to, with colder water than anywhere else. Here is what is in this build.',
     items: [
-      { head: 'The cold north', text: 'A cold coast with a long fjord, a glacier at its head and a fishing town lies about 130 km north. Old Tam at the tavern tells of it from day ten. Plan the voyage on the world chart and stand a watch to get there.' },
+      { head: 'The cold north', text: 'A cold coast with a long fjord, a glacier at its head and a fishing town lies about 11 km north. Old Tam at the tavern tells of it from day ten. Plan the voyage on the world chart and stand a watch to get there.' },
       { head: 'Cold water and the drysuit', text: 'The water there is about 4 degrees. A cold bar fills beside the breath bar, and without a suit you must get out after about three minutes. With the drysuit from Ravenhithe it is about 25. A hot drink warms you at once.' },
       { head: 'Ravenhithe', text: 'Tie up at the stone quay. Fourteen people live in the town and five of them teach a dish. Brenna\'s stall sells the drysuit, stockfish, wool and tar, and buys your cod, halibut and herring.' },
       { head: 'The fjord boat', text: 'An open clinker boat with one square sail and three pairs of oars, sold only at the Ravenhithe boat shed. She takes four and is fast with the wind free, but she will not point.' },
@@ -58,7 +58,7 @@ export const NOTES = [
     title: 'Closed beta 0.9.6',
     lead: 'A new place to sail to. Here is what is in this build.',
     items: [
-      { head: 'The far coral chain', text: 'A chain of coral atolls with the clearest water in the game lies 120 km south-west. Old Tam at the tavern tells of it from day seven. Plan the voyage on the world chart and stand a watch to get there.' },
+      { head: 'The far coral chain', text: 'A chain of coral atolls with the clearest water in the game lies about 9 km east. Old Tam at the tavern tells of it from day seven. Plan the voyage on the world chart and stand a watch to get there.' },
       { head: 'Ringwater and Brightwater', text: 'Sail in by the Gate, the one pass into the lagoon, and tie up at Brightwater. The village has a dozen people, a stall that trades local goods and a canoe shed.' },
       { head: 'The reef outrigger', text: 'A slim canoe with a float on long booms, sold only at the Brightwater canoe shed. She takes two, floats in a third of a metre of water and is very fast on a reach.' },
       { head: 'Diving', text: 'Dive Manta Rock, where mantas wait their turn to be cleaned, and the Blue Edge, a wall that drops past 300 m. A whale shark may pass the Gate in the afternoon.' },

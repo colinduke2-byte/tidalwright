@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { moonAt } from './tides.js';
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
+import { touch } from './watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -134,9 +135,7 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
   const baitMesh = new THREE.InstancedMesh(baitGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }), NIGHT.baitN);
   baitMesh.frustumCulled = false; baitMesh.count = 0; root.add(baitMesh);
   { const c = new THREE.Color(); for (let i = 0; i < NIGHT.baitN; i++) baitMesh.setColorAt(i, c.set(i % 4 === 0 ? '#e8bfa4' : '#cfe3ea')); }   // one in four a squid
-  const SW_N = 3, swGeo = new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2);
-  const swMesh = new THREE.InstancedMesh(swGeo, new THREE.MeshBasicMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.55, depthWrite: false }), SW_N);
-  swMesh.frustumCulled = false; swMesh.count = SW_N; root.add(swMesh);
+  const SW_N = 3;   // the predators' swirls (watertouch.js draws them)
   const sw = Array.from({ length: SW_N }, () => ({ x: 0, z: 0, t: 9, s: 1 }));
   const bait = Array.from({ length: NIGHT.baitN }, (_, i) => ({ a: Math.random() * 6.283, r: 0.3 + Math.random(), w: 0.6 + Math.random() * 0.9, y: 0.1 + Math.random() * 0.5, ph: i * 1.7, scat: 0 }));
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -258,13 +257,9 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
       const S = sw.find((q) => q.t > 1.2) || sw[0], a = Math.random() * 6.283, r = T.r * (0.7 + Math.random() * 0.5);
       S.x = L.px + Math.sin(a) * r; S.z = L.pz + Math.cos(a) * r; S.t = 0; S.s = 0.6 + Math.random() * 0.8;
       for (const b of bait) b.scat = 1;
-      D().swirls++;
+      D().swirls++; touch.ring(S.x, S.z, 1.9 * S.s, 1.6, 1); touch.ring(S.x, S.z, 1.0 * S.s, 1.1, 0.7); touch.foam(2, S.x, S.z, 0.3 * S.s, 0.16 * S.s, 1.8, 0.5); touch.drops(5, S.x, sy, S.z, 0.18, 1.1 + 0.6 * S.s, 0.5, 0.011);
     }
-    for (let i = 0; i < SW_N; i++) {
-      const S = sw[i]; S.t += dt; const u = Math.min(1, S.t / 1.2);
-      _p.set(S.x, sy + 0.06, S.z); _m.compose(_p, _q.identity(), _s.setScalar(u >= 1 ? 0.0001 : S.s * (0.3 + 1.7 * u))); swMesh.setMatrixAt(i, _m);
-    }
-    swMesh.instanceMatrix.needsUpdate = true; swMesh.material.opacity = 0.55;
+    for (let i = 0; i < SW_N; i++) sw[i].t += dt;
   }
   function checkLamp() {
     if (L.boat) {
@@ -305,7 +300,7 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
     update, hang, takeIn, buy, shopHtml, shopAct, data: D,
     get hung() { return L.on; }, get lamp() { return lampId(); }, get level() { return { bait: L.bait, pred: L.pred, t: L.s }; },
     hint: (K) => (L.on ? `${NIGHT.lamps[L.id].name} over the ${L.boat ? 'side' : 'water'}: cast near the light` : ''),
-    debug: { L, dbg, lightHere, chain, myWeight, mySpeed, owned, root, baitMesh, swMesh, sync: syncNets },
+    debug: { L, dbg, lightHere, chain, myWeight, mySpeed, owned, root, baitMesh, sync: syncNets },
   };
 }
 

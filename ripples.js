@@ -6,6 +6,7 @@
 // API: const ripples = createRipples({ scene, ocean, camera })
 //   ripples.add(x, z, size = 1, mode = 'ring')   mode: 'ring' | 'splash' | 'wade' (life and size from SURFACE.ripples)
 //   ripples.soft(x, z, r, life = 1.4, k = 1)    small waves running out to r metres, k: how plain they are (0..1) (watertouch.js)
+//                                               (y: the level of a pool or a lake that is not the sea)
 //   ripples.update(dt, t)                        once a frame (t: the clock the sea's heightAt uses; without it, its own)
 //   ripples.stats                                { live, added, dropped }
 //   ripples.shift(dx, dz)                        the origin moved (origin.js; registered with onShift on creation)
@@ -81,13 +82,13 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
   const M = mesh.instanceMatrix.array, A = ring.array;
   for (let i = 0; i < cap; i++) { const o = i * 16; M[o] = M[o + 5] = M[o + 10] = M[o + 15] = 1; M[o + 13] = -9999; }
   // ring slots: x, z, end time (0 free)
-  const X = new Float32Array(cap), Z = new Float32Array(cap), END = new Float64Array(cap);
+  const Y = new Float32Array(cap).fill(NaN), X = new Float32Array(cap), Z = new Float32Array(cap), END = new Float64Array(cap);
   let clock = 0, live = 0, next = 0;
   const stats = { live: 0, added: 0, dropped: 0, tris: 2 };
   const H = (x, z) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, clock) : 0);
 
   /** Small waves running out to r metres from (x, z) over `life` s. k: how plain (0..1). */
-  function soft(x, z, r, life = 1.4, k = 1) { return add(x, z, r / 1.85, 'soft', life, k); }
+  function soft(x, z, r, life = 1.4, k = 1, y = NaN) { const ok = add(x, z, r / 1.85, 'soft', life, k); if (ok) Y[(next + cap - 1) % cap] = y; return ok; }
   function add(x, z, size = 1, mode = 'ring', lifeS = 0, k = 1) {
     if (camera) { const dx = x - camera.position.x, dz = z - camera.position.z; if (dx * dx + dz * dz > R.near * R.near) return false; }
     const m = MODES[mode] ?? 0, spec = R[mode] || R.ring;
@@ -97,7 +98,7 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
     if (i < 0) { let old = 0; for (let k = 1; k < cap; k++) if (END[k] < END[old]) old = k; i = old; stats.dropped++; }
     next = (i + 1) % cap;
     const life = lifeS > 0 ? lifeS : spec.life * (0.85 + 0.3 * ((i * 0.618) % 1));
-    X[i] = x; Z[i] = z; END[i] = clock + life;
+    X[i] = x; Z[i] = z; Y[i] = NaN; END[i] = clock + life;
     A[i * 4] = clock; A[i * 4 + 1] = life; A[i * 4 + 2] = m === 3 ? size : spec.size * size; A[i * 4 + 3] = m === 3 ? 3 + 0.98 * Math.min(1, Math.max(0.02, k)) : m;
     const o = i * 16; M[o + 12] = x; M[o + 13] = H(x, z) + 0.04; M[o + 14] = z;
     ring.needsUpdate = true; stats.added++;
@@ -113,7 +114,7 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
     live = 0; let hi = 0;
     for (let i = 0; i < cap; i++) {
       const o = i * 16;
-      if (END[i] > clock) { live++; hi = i + 1; M[o + 13] = H(X[i], Z[i]) + 0.04; }
+      if (END[i] > clock) { live++; hi = i + 1; M[o + 13] = (Y[i] === Y[i] ? Y[i] : H(X[i], Z[i])) + 0.04; }
       else if (M[o + 13] > -9000) { M[o + 13] = -9999; END[i] = 0; }
     }
     mesh.count = hi; mesh.visible = live > 0 && !under;

@@ -22,7 +22,8 @@ export function fight(sp, who, o = {}) {
     const air = f.jump >= 0, run = f.phase === 'run' || f.phase === 'tell', pull = (0.35 + 0.65 * f.k) * f.runPow / env.lineStrength; let want, side = 0, lift = 0;
     const what = air ? 'air' : run ? 'run' : ''; if (what !== was) { was = what; miss = !!what && !!W.miss && rnd2() < W.miss; }
     if (miss) want = true; else if (air) want = false; else if (f.inCover) want = !!W.rod && f.k < 0.55 && !f.P.twist; else if (W.reads && f.phase === 'run' && f.act === 'cover') want = 0.55 + 0.75 * pull < 1 && f.T < 0.9;
-    else if (run) want = W.rod && f.phase === 'run' ? 0.65 + 0.75 * pull < 0.92 && f.T < 0.88 : false; else want = f.T < W.ease;
+    else if (run) want = W.rod && f.phase === 'run' ? 0.65 + 0.75 * pull < 0.92 && f.T < 0.88 : false; else if (f.sulk > 0 && W.reads) want = !!W.rod || t % 1.5 > 0.55;   // down and sulking: ease off and heave (the angler lifts and swings)
+    else want = f.T < W.ease;
     if (W.rod) {
       const dx = f.x, dz = f.z, d = Math.hypot(dx, dz) || 1, across = f.phase === 'run' ? (f.rdx * -dz + f.rdz * dx) / d : f.face;
       side = f.inCover ? Math.sign(Math.sin(t * 3.4)) : -Math.sign(across) * 0.9;

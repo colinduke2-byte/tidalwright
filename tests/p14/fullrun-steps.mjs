@@ -680,7 +680,7 @@ async function yardCrewPet(C) {
     const dk = await G.ev(() => { const T = window.__tw; T.crew.standAt(0.6, 1.6); T.advance(0.3); return { mode: T.player.mode, prompt: T.player.prompt || '', day: T.state.g.day }; });
     ok('beside the buoy the next day the game offers to haul the pot', /haul/i.test(dk.prompt), JSON.stringify(dk));
     const n0 = await G.ev(() => window.__tw.state.g.bag.length + window.__tw.state.g.hold.length);
-    await G.press('KeyE'); await G.tick(0.5);
+    for (let i = 0; i < 40; i++) { await G.press('KeyE'); await G.tick(0.5); if (await G.ev(() => window.__tw.state.g.activities.pots.length === 0)) break; }   // a pull of the line for each press
     const hp = await G.ev(() => ({ pots: window.__tw.state.g.activities.pots.length, n: window.__tw.state.g.bag.length + window.__tw.state.g.hold.length, msg: window.__tw.player.message || '', free: window.__tw.activities.potsAvailable() }));
     ok('E hauls it: the pot is back aboard', hp.pots === 0 && hp.free >= 1, `${JSON.stringify(hp)}; ${hp.n - n0} in the catch`);
     await takeHelm(C);

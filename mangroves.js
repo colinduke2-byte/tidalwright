@@ -31,6 +31,7 @@ import { BARQUE, onBarqueTier } from './barque.js';   // the barque: wider still
 import { KETCH } from './ketch.js';   // the expedition ketch's beam and canal room
 import { OUTRIGGER, onOutriggerTier } from './outrigger.js';   // Phase 12 task 1.6: the reef outrigger, her float out to port
 import { FJORDBOAT, onFjordTier } from './fjordboat.js';   // Phase 13 task 1.5: the fjord boat
+import { touch } from './watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
@@ -104,7 +105,6 @@ function mats() {
   const bark = makeToonMaterial({ vertexColors: true, key: 'mangrove-bark' });
   const crab = makeToonMaterial({ vertexColors: true, key: 'mangrove-crab' });
   const fish = makeToonMaterial({ vertexColors: true, key: 'mangrove-fish' });
-  const ring = new THREE.MeshBasicMaterial({ color: '#e8f4ee', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
   const fly = new THREE.ShaderMaterial({
     uniforms: { uTime: SHARED.time, uNight: SHARED.night, uSize: { value: 420 } },
     vertexShader: `attribute float aPh; uniform float uTime; uniform float uNight; uniform float uSize; varying float vA;
@@ -121,7 +121,7 @@ function mats() {
         gl_FragColor = vec4(vec3(0.85, 1.0, 0.45), vA * (1.0 - d * 2.0)); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  MATS = { canopy, canopyFar, bark, crab, fish, ring, fly };
+  MATS = { canopy, canopyFar, bark, crab, fish, fly };
   return MATS;
 }
 
@@ -222,7 +222,6 @@ function* geosG() {   // built once per session, a piece per step
   GEO = {
     hi: hi.geometry(), lo: lo.geometry(), trunkX: tx.geometry(), crown: crown.geometry(true), crownFar: crownFar.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
     pneu: pneu.geometry(), crab: crab.geometry(), claw: claw.geometry(), fish: fish.geometry(),
-    ring: new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2),
   };
   for (const k in GEO) { const g = GEO[k]; g.userData.tris = (g.index ? g.index.count : g.attributes.position.count) / 3; }
   return GEO;
@@ -464,10 +463,9 @@ export function* dressForest(K, shp) {
     K.landmarks.push({ name: 'The Grandmother Tree', x: ax, y: 12, z: az });
   }
   const still = pools.find((p) => p.id === 'still-pool');
-  let big = null, ring = null;
+  let big = null;
   if (still) {
     big = new THREE.Mesh(G.fish, MT.fish); big.scale.setScalar(13); big.name = 'mangrove-still-fish'; group.add(big);
-    ring = new THREE.Mesh(G.ring, MT.ring.clone()); ring.name = 'mangrove-ring'; ring.renderOrder = 2; group.add(ring);
     K.landmarks.push({ name: 'The Still Pool', x: still.x, y: 0, z: still.z });
   }
   // fireflies over the pools (at night)
@@ -551,15 +549,13 @@ export function* dressForest(K, shp) {
     // the Still Pool: a big shadow circles under the surface; now and then a boil of rings where it takes something
     if (still && big) {
       const near = (still.x - f.x) ** 2 + (still.z - f.z) ** 2 < 160 * 160;
-      big.visible = ring.visible = near;
+      big.visible = near;
       if (near) {
         const a = t * 0.16, r = still.r * 0.5 + Math.sin(t * 0.05) * 2;
         big.position.set(still.x + Math.cos(a) * r, -1.1 + Math.sin(t * 0.3) * 0.15, still.z + Math.sin(a) * r);
         dir.set(-Math.sin(a), 0, Math.cos(a)); big.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
         ringT -= dt;
-        if (ringT <= 0) { ringT = 7 + 6 * Math.abs(Math.sin(t * 1.3)); ringX = big.position.x + dir.x * 0.8; ringZ = big.position.z + dir.z * 0.8; }
-        const age = 7 - ringT, k = clamp(age / 2.5, 0, 1);
-        ring.position.set(ringX, 0.08, ringZ); ring.scale.setScalar(0.3 + k * 3.2); ring.material.opacity = age < 2.5 ? (1 - k) * 0.6 : 0;
+        if (ringT <= 0) { ringT = 7 + 6 * Math.abs(Math.sin(t * 1.3)); ringX = big.position.x + dir.x * 0.8; ringZ = big.position.z + dir.z * 0.8; touch.ring(ringX, ringZ, 3, 2.6, 1); touch.ring(ringX, ringZ, 1.5, 1.6, 0.8); touch.foam(2, ringX, ringZ, 0.3, 0.2, 2, 0.5); }
       }
     }
     let fl = false; if (SHARED.night.value > 0.2) for (let i = 0; i < pools.length; i++) if ((pools[i].x - f.x) ** 2 + (pools[i].z - f.z) ** 2 < 260 * 260) fl = true;

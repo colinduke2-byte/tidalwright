@@ -107,7 +107,7 @@ const u = await h.ev(async () => {
   yard.close(); return o;
 });
 ok('the Boats tab has a Repairs card, wear bars and each hold', u.repairs && u.bars.length === 4 && u.hold.length === 2 && /12 of/.test(u.hold[0]), u);
-ok('buy a kit, use it, repair a boat from the panel', /repair kit/.test(u.kitNote) && /Repair kit used/.test(u.useNote) && /repaired the cutter/.test(u.repNote) && u.cutterClean === 0, [u.kitNote, u.useNote, u.repNote]);
+ok('buy a kit, use it, repair a boat from the panel', /wear kit/.test(u.kitNote) && /Wear kit used/.test(u.useNote) && /repaired the cutter/.test(u.repNote) && u.cutterClean === 0, [u.kitNote, u.useNote, u.repNote]);
 const errs = h.errors.filter((e) => !/favicon|404/.test(String(e)));
 ok('no console errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 await h.close();

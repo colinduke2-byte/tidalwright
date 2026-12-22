@@ -37,6 +37,7 @@ import { sfx } from './sfx.js';
 import { audio } from './audio.js';
 import { hookInteract } from './nightfish.js';
 import { homeHooks } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { touch } from './watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -371,17 +372,14 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
     if (C.through) { const p = worldOf(C, C.len * 0.6, 0, { x: 0, z: 0 }); group.add(PP.lightShaft(p.x, C.spring + C.rise - 0.2, p.z, -1.4, C.W * 0.5, C.W * 0.9, '#bff6ee', 0.18)); }
     // drips: a few points falling from the roof of the chamber
     if (C.chamber) {
-      const n = 10, g = new THREE.BufferGeometry(), arr = new Float32Array(n * 3);
-      g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#dff4ff', size: 0.09, transparent: true, opacity: 0.8, depthWrite: false }));
-      pts.frustumCulled = false; pts.name = 'cave-drips-' + C.id; group.add(pts);
+      const n = 10;
       const src = [];
       for (let i = 0; i < n; i++) {
         const a = i * 2.39, r = Math.sqrt((i + 0.5) / n) * 0.7, s = C.chamber.at + Math.cos(a) * r * C.chamber.rz, u = Math.sin(a) * r * C.chamber.rx;
         const p = worldOf(C, s, u, { x: 0, z: 0 }); let y = 0.5; for (let k = 0; k < 60 && sdf(p.x, y, p.z) > 0.05; k++) y += 0.15;
         src.push({ x: p.x, z: p.z, top: y - 0.1, ph: (i * 0.37) % 1 });
       }
-      E.drips = { pts, arr, src };
+      E.drips = { src };
     }
     yield;
     // the animals (the game's own species models; a species another agent has not added yet falls back to the next id)
@@ -419,13 +417,12 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
       mesh.instanceMatrix.needsUpdate = true; sw.needsUpdate = true;
     }
     if (E.drips) {
-      const { arr, src, pts } = E.drips;
+      const { src } = E.drips;
       for (let i = 0; i < src.length; i++) {
         const S = src[i], per = mix(K.drip[0], K.drip[1], S.ph), f = ((t / per + S.ph) % 1), fall = f < 0.7 ? 0 : (f - 0.7) / 0.3;
-        arr[i * 3] = S.x; arr[i * 3 + 1] = S.top - fall * fall * (S.top + 0.05) - (f < 0.7 ? 0 : 0); arr[i * 3 + 2] = S.z;
+        if (fall > 0 && !S.let) { S.let = true; touch.drip(S.x, S.top, S.z); } else if (fall === 0) S.let = false;
         if (fall > 0.97 && !S.rang && E.inside) { S.rang = true; drip(S.x, S.z); } else if (fall < 0.5) S.rang = false;
       }
-      pts.geometry.attributes.position.needsUpdate = true;
     }
     E.group.traverse((o) => { if (o.userData.tick) o.userData.tick(t); });
   }

@@ -65,7 +65,7 @@ export const touch = {
     }
     if (own && SEA === own) own.update(dt, t);
   },
-  ring(x, z, rad, life = 1.3, k = 1) { if (!D || far(x, z, 120)) return; const R = D.ripples && D.ripples(); if (R && R.soft) { touch.stats.calls++; R.soft(x, z, rad, life, k); } },
+  ring(x, z, rad, life = 1.3, k = 1, y = NaN) { if (!D || far(x, z, 120)) return; const R = D.ripples && D.ripples(); if (R && R.soft) { touch.stats.calls++; R.soft(x, z, rad, life, k, y); } },
   silt(n, x, y, z, v = 0.5, size = 0.4) { if (!D || !D.silt || far(x, z, 40)) return; touch.stats.calls++; D.silt(x, y, z, n, v, size); },
   /** (dx, dz): the way the water runs, unit; w: half its width, m. The stream pushes out over the sea in tongues, with lace where the two meet; a fall beats it white. */
   source(o) { const q = { w: 1.5, dx: 0, dz: 0, kind: 'run', acc: 0, n: 0, ...o }; sources.push(q); return () => { const i = sources.indexOf(q); if (i >= 0) sources.splice(i, 1); }; },
@@ -83,6 +83,10 @@ export const touch = {
     if (n >= 24) { const W = water(); if (W) W.plunge(x, z, 0.07 + 0.16 * big, 2 + v, 0, 0, 0.25); n *= 0.5; }
     touch.drops(Math.min(n * 0.7, 40), x, s, z, r0 + 0.04, up, 0.35 + v * spread * 0.5, 0.011 + 0.011 * big);
     if (n >= 5) touch.foam(n >= 14 ? 3 : 1, x, z, r0 + 0.08, 0.12 + 0.2 * big, 1.6 + 1.6 * big, 0.7);
+  },
+  /** Water running off a big thing lifted out of the sea: a body len long lying along (ux, uz), its underside at y. k: how wet it still is (1 just out, 0 dry). */
+  stream(o, x, y, z, ux, uz, len, k, dt) {
+    if (!D || !(k > 0) || far(x, z, 60)) return; for (o.run = (o.run || 0) + dt * 34 * k * Math.min(2, 0.5 + len); o.run > 1; o.run--) { const a = rr(-0.5, 0.5); touch.drip(x + ux * len * a + rr(-0.05, 0.05), y, z + uz * len * a + rr(-0.05, 0.05), null, 0, 0, r() < 0.3 ? 0.2 : 0); }
   },
   hoop(x, z, R) {
     if (!D || far(x, z, 120)) return; const n = Math.min(30, Math.round(8 + R * 9));

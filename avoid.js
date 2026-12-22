@@ -661,6 +661,15 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   const find = (k) => { while (bigs[k].par !== k) { bigs[k].par = bigs[bigs[k].par].par; k = bigs[k].par; } return k; };
   const rigid = (b) => b.grp >= 0 && b.lead !== b && b.lead.cls.id === 'whale' && b.L < 0.6 * b.lead.L;
 
+  /** A fish on the gaff, on deck or in the hand (fishing.js sets userData.held each frame): it is where the angler has it, hull or no hull. What it was pushed off by fades out. */
+  function letGo(m, dt) {
+    const r = recs.get(m); if (!r || !r.live[0]) return;
+    const q = Math.exp(-dt * 8), a = m.instanceMatrix.array, st = r.st; let s = 0;
+    for (let k = 0; k < 3; k++) { st[k] *= q; s += Math.abs(st[k]); }
+    if (s < 0.01) { r.live[0] = 0; st.fill(0, 0, 12); r.pn = 0; return; }
+    a[12] += st[0]; a[13] += st[1]; a[14] += st[2]; m.instanceMatrix.needsUpdate = true;
+  }
+
   // ---- per frame
   function update(dt, t) {
     if (!api.enabled || !(dt > 0)) return;
@@ -672,6 +681,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     // pass 1: read every near animal's raw matrix (or keep the raw one when its system did not rewrite it)
     for (const m of list) {
       if (!m.visible) { const r0 = recs.get(m); if (r0 && r0.pn) { r0.live.fill(0, 0, r0.pn); r0.pn = 0; } continue; }
+      if (m.userData.held) { letGo(m, dt); continue; }
       const r = recOf(m), a = m.instanceMatrix.array, n = Math.min(m.count, r.cap), raw = r.raw, last = r.last, st = r.st;
       if (r.pn > n) r.live.fill(0, n, r.pn); r.pn = n;   // slots that fell out of the drawn range (an animal moved to the far mesh) are no longer ours
       for (let i = 0; i < n; i++) {

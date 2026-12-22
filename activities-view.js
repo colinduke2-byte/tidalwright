@@ -8,6 +8,7 @@ import * as Kit from './town-kit.js';
 import { flameMesh, beachFireGeometry } from './islands-extra/camp.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { RIG } from './ship.js';
+import { potPlace } from './pothaul.js';
 import { SHARED } from './shared.js';
 import { floatOn } from './boatride.js';
 const LOG_FLOAT = { half: 1.5, beam: 0.35, sink: 0.12, share: 0.85, lag: 0.25 }, LOG_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);   // (its geometry lies along x)
@@ -53,8 +54,12 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     const line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xcdb88a })); line.frustumCulled = false;
     root.add(pot, buoy, line); pots.set(p.id, { pot, buoy, line, p });
   };
+  const spent = [], place = { x: 0, y: 0, z: 0 };   // spent: a pot just hauled stands on deck a moment before it is stowed
+  view.potHeld = (id, h, at) => { const e = pots.get(id); if (!e) return; e.h = h; e.at = at; if (!h) { e.pot.position.set(e.p.x, world.groundAt(e.p.x, e.p.z) + 0.02, e.p.z); e.pot.rotation.z = 0; } };
+  view.potDone = (id) => { const e = pots.get(id); if (!e || !boat) return; e.keep = true; e.pot.userData.at = boat.group.worldToLocal(e.pot.position.clone()); };
+  view.potPlace = (id) => { const e = pots.get(id); return e ? e.pot.position : null; };
   view.potRemoved = (id) => {
-    const e = pots.get(id); if (!e) return; root.remove(e.pot, e.buoy, e.line); e.line.geometry.dispose(); e.line.material.dispose(); pots.delete(id);
+    const e = pots.get(id); if (!e) return; root.remove(e.pot, e.buoy, e.line); if (e.keep) { spent.push(e.pot); root.add(e.pot); e.pot.userData.t = 1.6; } e.line.geometry.dispose(); e.line.material.dispose(); pots.delete(id);
   };
 
 
@@ -238,6 +243,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   updates.push((dt, t) => { if (fireGroup && fireGroup.visible) { const fl = fireGroup.children[1]; fl.scale.set(0.9 + 0.1 * Math.sin(t * 9), 0.9 + 0.2 * Math.sin(t * 13 + 1) * Math.sin(t * 5), 0.9 + 0.1 * Math.sin(t * 11)); glow.material.opacity = 0.16 + 0.05 * Math.sin(t * 7); fireLamp(true, t); } });
 
   view.reset = () => { for (const id of [...pots.keys()]) view.potRemoved(id); view.setFinds([]); deb = []; fall.length = 0; if (fireGroup) fireGroup.visible = false; fireLamp(false); if (birdMesh) birdMesh.visible = perchMesh.visible = false; for (const f of resets) f(); };
+  view.railRows = () => (boat && boat.deck && boat.deck.rail) || RIG[0].deck.rail;
   view.addReset = (f) => resets.push(f);
   view.addUpdate = (f) => updates.push(f);
   view.THREE = THREE; view.S = S; view.Kit = Kit;
@@ -247,10 +253,18 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     for (const e of pots.values()) {
       const p = e.p, d = Math.hypot(p.x - focus.x, p.z - focus.z), vis = d < DRAW.pot;
       e.pot.visible = e.buoy.visible = e.line.visible = vis; if (!vis) continue;
+      if (e.h) {   // on its way up: the line runs over the rail to the hands, the buoy is already aboard
+        const A = e.at, sea = ocean ? ocean.heightAt(A.rail.x + A.side.x * 0.55, A.rail.z + A.side.z * 0.55, t) : 0;
+        place.y = world.groundAt(p.x, p.z) + 0.02; place.x = p.x; place.z = p.z; potPlace(e.h, place, A.rail, A.side, A.deck, sea, e.pot.position);
+        e.pot.rotation.z = 0.12 * Math.sin(t * 2.3) * Math.min(1, e.h.u * 4) * (1 - e.h.u); e.buoy.position.set(A.deck.x, A.deck.y + 0.15, A.deck.z); e.buoy.rotation.set(0, 0, 1.4); e.buoy.visible = e.h.u < 0.9;
+        const a = e.line.geometry.attributes.position; a.setXYZ(0, A.rail.x, A.rail.y + 0.05, A.rail.z); a.setXYZ(1, e.pot.position.x, e.pot.position.y + 0.3, e.pot.position.z); a.needsUpdate = true;
+        continue;
+      }
       const ready = info && info.ready(p); e.buoy.position.set(p.x, 0, p.z); floatOn(e.buoy, ocean, t, p.x, p.z, p.id, POT_FLOAT); const by = e.buoy.position.y;   // a light buoy: flat on the water, leaning downwind
       e.buoy.scale.setScalar(ready ? 1.12 : 1);
       const a = e.line.geometry.attributes.position; a.setXYZ(0, p.x, by, p.z); a.setXYZ(1, p.x, e.pot.position.y + 0.3, p.z); a.needsUpdate = true;
     }
+    for (let i = spent.length - 1; i >= 0; i--) { const m = spent[i]; if ((m.userData.t -= dt) <= 0) { root.remove(m); spent.splice(i, 1); } else boat.group.localToWorld(m.position.copy(m.userData.at)); }
     for (const f of updates) f(dt, t, focus, info);
   };
   return view;

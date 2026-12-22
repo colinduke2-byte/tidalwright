@@ -34,6 +34,7 @@ import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdEllipsoid, smin,
 import * as P from './poi-props.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
+import { touch } from './watertouch.js';   // splashes, rings, drips, sand: one look for all of them
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -871,7 +872,7 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
       q.surf = surf + q.bump - q.pit;
     }
   }
-  const dune = { live: false, group: null, set: null, ov: null, ovKey: '', ovJob: null, puff: null, puffT: 0, puffV: null };
+  const dune = { live: false, group: null, set: null, ov: null, ovKey: '', ovJob: null };
   function setPhase(ph) {
     if (ph === DYN.phase && dune.synced) return;
     DYN.phase = ph; dune.synced = true; duneSync();
@@ -886,12 +887,7 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
     if (dune.set) dune.set.glint();
     state.save && state.save();
   }
-  function puff(x, y, z) {
-    if (!dune.puff) return;
-    const a = dune.puff.geometry.attributes.position, v = dune.puffV;
-    for (let i = 0; i < a.count; i++) { const an = hash1(i * 1.7) * TAU, r = 0.3 + 0.9 * hash1(i * 3.3); a.setXYZ(i, x + Math.cos(an) * r * 0.4, y + 0.1 * hash1(i), z + Math.sin(an) * r * 0.4); v[i * 3] = Math.cos(an) * r * 1.6; v[i * 3 + 1] = 0.5 + 1.3 * hash1(i * 5.1); v[i * 3 + 2] = Math.sin(an) * r * 1.6; }
-    a.needsUpdate = true; dune.puffT = 1.8; dune.puff.visible = true; dune.puff.material.opacity = 0.75;
-  }
+  function puff(x, y, z) { touch.silt(26, x, y, z, 1.5, 1.4); }
   function buildDunes() {
     const g = new THREE.Group(); g.name = 'geo-dunes'; root.add(g); dune.group = g; dune.live = true;
     const b = new P.Batch(), set = dune.set = makePickSet(g);
@@ -910,11 +906,8 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
       set.add({ id: 'geo:fan-' + q.k, x: q.x, y: q.surf, z: q.z, fan: true, q, reach: 2.8, ready: () => q.st === 'mound' && !found(q.id), label: 'fan the sand off the mound', use: () => { dig(q); return false; } });
     }
     g.add(b.mesh()); set.glint();
-    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(70 * 3), 3));
-    dune.puff = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#eadbb0', size: 0.55, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true }));
-    dune.puff.frustumCulled = false; dune.puff.visible = false; dune.puffV = new Float32Array(70 * 3); g.add(dune.puff);
   }
-  function dropDunes() { if (!dune.live) return; if (dune.ovJob) { dune.ovJob.dead = true; dune.ovJob = null; } dune.set.dispose(); freeMesh(dune.group); dune.group = null; dune.set = null; dune.ov = null; dune.ovKey = ''; dune.puff = null; dune.live = false; }
+  function dropDunes() { if (!dune.live) return; if (dune.ovJob) { dune.ovJob.dead = true; dune.ovJob = null; } dune.set.dispose(); freeMesh(dune.group); dune.group = null; dune.set = null; dune.ov = null; dune.ovKey = ''; dune.live = false; }
   const OV = 64, OVV = OV + 1;
   function* buildOverlay(cx, cz) {   // the sand right round the diver, drawn again with ripples: the same 1 m lattice as the finest terrain tiles
     const x0 = cx - OV / 2, z0 = cz - OV / 2, W2 = OVV + 2, H = new Float32Array(W2 * W2);
@@ -958,12 +951,6 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
     }
     if (dune.ov) dune.ov.visible = wantOv;
     RIPPLE.phase.value = DYN.phase * 1.7 + simT * 0.04;
-    if (dune.puffT > 0) {
-      dune.puffT -= dt; const a = dune.puff.geometry.attributes.position, v = dune.puffV, k = Math.exp(-dt * 2.2);
-      for (let i = 0; i < a.count; i++) { v[i * 3] *= k; v[i * 3 + 1] = v[i * 3 + 1] * k - 0.25 * dt; v[i * 3 + 2] *= k; a.array[i * 3] += v[i * 3] * dt; a.array[i * 3 + 1] += v[i * 3 + 1] * dt; a.array[i * 3 + 2] += v[i * 3 + 2] * dt; }
-      a.needsUpdate = true; dune.puff.material.opacity = 0.75 * clamp(dune.puffT / 1.2, 0, 1); dune.puff.material.size = 0.55 + 0.6 * (1.8 - dune.puffT);
-      if (dune.puffT <= 0) dune.puff.visible = false;
-    }
   }
 
   // ---- the lava bench off Emberpeak: pillow lava, fissures, hot water, eruptions
