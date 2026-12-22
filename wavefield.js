@@ -199,6 +199,13 @@ export function createWaveField({ waves, islands, onChange = null } = {}) {
           back[o + 3] *= D[q + 3]; back[o + 7] *= D[q + 7]; back[o + 8] *= D[q + 8]; if (D[q + 9] < back[o + 9]) back[o + 9] = D[q + 9];
         }
       }
+      if (F.quiet) {   // ice on the water (ice.js): it takes the short waves first and lets some of the long swell through
+        const Q = F.quiet, z = (j0 + j) * C - ORIGIN.z, x0 = i0 * C - ORIGIN.x;
+        if (Math.abs(z - Q.z) < Q.r) for (let i = Math.max(0, Math.ceil((Q.x - Q.r - x0) / C)), e = Math.min(N, (Q.x + Q.r - x0) / C); i < e; i++) {
+          const k = Q.at(x0 + i * C, z); if (!(k > 0)) continue;
+          const o = o0 + i * CH; back[o + 3] *= 1 - 0.65 * k; back[o + 7] *= 1 - 0.85 * k; back[o + 8] *= 1 - 0.95 * k;
+        }
+      }
       for (let i = 0; i < N; i++) {   // ease back to the open sea at the window's own edge; mark the blocks where anything differs
         const o = o0 + i * CH, k = sm(0, 18, Math.min(i, j, N - 1 - i, N - 1 - j));
         if (k < 1) { for (const c of [0, 1, 2, 4, 5, 6]) back[o + c] *= k; for (const c of [3, 7, 8]) back[o + c] = 1 + (back[o + c] - 1) * k; back[o + 9] = 60 + (back[o + 9] - 60) * k; }
@@ -219,6 +226,8 @@ export function createWaveField({ waves, islands, onChange = null } = {}) {
   const place = () => { uniforms.uFldR.value.set((wx - 0.5) * C - ORIGIN.x, (wz - 0.5) * C - ORIGIN.z, 1 / (N * C), on && F.any && F.enabled ? 1 : 0); };
   const S = new Float64Array(CH);
   const F = {
+    quiet: null,   // { x, z, r, at(x, z) -> 0..1 } in local metres: where something on the water stills it (setQuiet)
+    setQuiet(q) { F.quiet = q || null; stale = true; },
     uniforms, patches, any: false, enabled: true, busy: () => queue.length > 0 || row >= 0 || stale,
     attach(w) { if (w === world) return; world = w; patches.clear(); sig = ''; },
     /** Forget what was worked out (a changed seabed): it is all built again, the old one shown until then. */
