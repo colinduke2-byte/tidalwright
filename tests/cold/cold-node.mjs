@@ -26,6 +26,7 @@ globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null)
 
 const C = await import('../../coldwater.js');
 const Rg = await import('../../region.js');
+const { setNow } = await import('../../oneworld.js');
 const { createGameState } = await import('../../state.js');
 const { stationsOf } = await import('../../galley.js');
 const { default: HOME } = await import('../../regions/home/region.js');
@@ -91,12 +92,12 @@ ok('a bad temp reads as none', [undefined, null, '4', NaN, Infinity].every((v) =
 
 // the cold north's own package (task 1.1): 4 degrees, 3 minutes
 {
-  Rg.setRegion(NORTH);
+  Rg.setRegion(NORTH); setNow(-1245, -8900);   // (in the one sea the water's cold goes by the place: off Ravenhithe)
   const g = mkGame(); g.player.mode = 'swim';
   ok('the cold north reads look.water.temp 4', g.cold.temp === 4, String(g.cold.temp));
   const t = run(g, 600, () => g.player.chill && g.player.chill.full);
   ok(`in the cold north a swimmer is full in about 3 minutes (${t.toFixed(1)} s); its town stub (no fires) is harmless`, near(t, 180, 2) && g.cold.warmHere === false);
-  Rg.setRegion(COLDTEST);
+  setNow(0, 0); Rg.setRegion(COLDTEST);
 }
 
 // ---- 3. warm-up places ---------------------------------------------------------------------------------------------------------

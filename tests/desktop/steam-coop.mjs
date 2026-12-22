@@ -216,7 +216,7 @@ B.ctl.declineInvite();
 // invites that must be refused
 const errs = [];
 netB.on('invite', (v) => { if (v.error) errs.push(v.error); });
-const other = await C.client.matchmaking.createLobby(1, 4); other.mergeFullData({ tw_game: 'somethingelse', tw_room: 'tw-abcd', tw_proto: '1' });
+const other = await C.client.matchmaking.createLobby(1, 4); other.mergeFullData({ tw_game: 'somethingelse', tw_room: 'tw-abcd', tw_proto: '2' });
 steam.invite(B.id, other.id, C.id);
 await until(() => errs.length >= 1, 2000);
 const old = await C.client.matchmaking.createLobby(1, 4); old.mergeFullData({ tw_game: 'tidewright', tw_room: 'tw-abcd', tw_proto: '0' });

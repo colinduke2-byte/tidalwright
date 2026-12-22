@@ -20,6 +20,7 @@
 //   carvings.js says when a stone is read (state.emit('carving', { id, name, from, to, star })), a one-line hook.
 //   Phase 9 milestones: miles { sun, swell, notch, agree: day earned } (MILESTONES: Home by the sun, Swell under cloud, Stack in
 //   the notch, Two signs agree). Absent until one is earned; the tries under way are kept in memory only.
+import { atHome } from './regiongate.js';
 import { islands as regionIslands, climate as regionClimate, isHome, home as homeRegion } from './region.js';   // Phase 11 (2.5)
 // The signs read the current region's islands and climate; the star paths, the milestones and the landfalls are the home sea's
 // (stones on the Key, paths between home islands, saved by home island id): they run only at home.
@@ -384,7 +385,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
     journal.toast(h, 12);
   }
   function update() {
-    if (!on() || !boat || state.paused || !isHome()) return;   // (the star paths and milestones are the home sea's, 2.5)
+    if (!on() || !boat || state.paused || !atHome()) return;   // (the star paths and milestones are the home sea's, 2.5)
     const p = player && player.mode !== 'helm' && player.mode !== 'crew' ? player.position : boat.position, g = W();
     const r = pathStep(g, { x: p.x, z: p.z, hour: state.hour(), now: nowDays() });
     if (r && r.kind === 'sailed') { sailed(r); state.emit('change'); }

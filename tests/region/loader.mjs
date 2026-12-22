@@ -15,6 +15,7 @@
 // ocean), landproxy.js, horizon.js's island air, sealife.js's zone kind and sites, weather.js and waterspouts.js's climate,
 // rarity.js, travel.js and sharks.js. On the open sea none of the home sea's shows; at the proving ground its own zones, wreck,
 // kelp, islands and air show and none of home's; back home every one of them is as it was (the zones hash is pinned).
+import './as-made.mjs';
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 

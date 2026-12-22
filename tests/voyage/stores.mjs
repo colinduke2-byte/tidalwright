@@ -11,6 +11,7 @@ import * as SR from '../../stores-rules.js';
 import { createModes, newGameMode, litresFor, SURVIVAL } from '../../modes.js';
 import { islands as regionIslands } from '../../region.js';
 import { setGuided } from '../../hour-flag.js';
+import { ONE as ONE_SEA } from '../../places.js';
 import { voyageStores as encStores, addStores as encAdd } from '../../encounters.js';
 import { VOYAGE_PARTS, VP_KEYS, VP_KIND, P2_KEYS } from '../../parts2.js';
 
@@ -230,6 +231,7 @@ const S = createGameState(); S.g.day = 3; S.g.time = 300;
   const res = TR.sleep(); await new Promise((d) => setTimeout(d, 2800));
   ok('travel.sleep works at sea: the night passes, she lies to the sea anchor where she was', res.ok && res.sea && T.g.day === day0 + 1 && near(T.hour(), 6) && boat.speed === 0 && boat.position.x === far.x);
   T.g.time = 21 / 24 * DAY_SECONDS; boat.position.x = 0; boat.position.z = 0;
+  if (ONE_SEA) ok('in the one connected sea an ordinary night on the sea anchor needs no sea room', TR.sleepRule().ok); T.g.town ||= {}; T.g.town.m = { ...(T.g.town.m || {}), act: [{ k: 'starvoyage' }] };   // the rule holds on the harbor master's star voyage
   const near1 = TR.sleepRule();
   ok('the sea anchor needs sea room: refused within 3 km of land, with the reason', !near1.ok && /^The sea anchor needs open water, more than 3 km from land\./.test(near1.text), `${landKm(0, 0).toFixed(1)} km: ${near1.text}`);
   ok('each sea anchor rides out more wind; the basic one as much as an anchor', TRAVEL.sleep.seaStorm[1] === TRAVEL.sleep.storm && TRAVEL.sleep.seaStorm[3] > TRAVEL.sleep.seaStorm[2] && TRAVEL.sleep.seaStorm[2] > TRAVEL.sleep.seaStorm[1]);

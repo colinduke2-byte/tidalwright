@@ -22,6 +22,8 @@ import { cliffFaces, strataMaterial } from '../../../cliff-kit.js';
 import { seabed } from '../seabed.js';
 import { skerryPlan, GNEISS } from './plan.js';
 import { splitShores } from './fjordland.js';
+import { shiftOf } from '../../../places.js';
+const { x: OX, z: OZ } = shiftOf('north-skerries');   // the ground's noise is read in the metres the island was made in
 
 /** The stack's cliff faces share Longfjord's gneiss strata material (one program for the region). */
 export function warm() { return [strataMaterial(GNEISS.bands.map(S.C), S.C(GNEISS.foot))]; }
@@ -80,18 +82,18 @@ export function shape(I) {
         // puffins on the rim show from a boat on their own side (the top's tilt)
         const f = Math.min(1, (1 - d) / 0.38), g = 1 - f, wall = 1 - Math.pow(g, 2.2);
         const along = (dx * q.tilt.x + dz * q.tilt.z) / R, lean = 4 * along - 1;   // the top: high over the sea, lower to landward
-        h = TALUS * g * g + (q.top + lean) * wall + 1.5 * N(x * 0.15, z * 0.15) * sm(1, 0.7, d);
+        h = TALUS * g * g + (q.top + lean) * wall + 1.5 * N((x - OX) * 0.15, (z - OZ) * 0.15) * sm(1, 0.7, d);
         if (d < 0.95) {
           // the crown (22 Dec 2026): two horns of rock and turf, one to seaward and one toward the sound, and a notch right across the top between them that
           // shows the sky from the sea. They stand just inland of the rim, and the notch stops above the highest shelves, so the birds keep their wall
-          const u = (dx * q.tilt.z - dz * q.tilt.x) / R - 0.1 + 0.15 * along, cr = 0.9 * N(x * 0.12 + 9, z * 0.12) + 0.5 * N(x * 0.3, z * 0.3);
+          const u = (dx * q.tilt.z - dz * q.tilt.x) / R - 0.1 + 0.15 * along, cr = 0.9 * N((x - OX) * 0.12 + 9, (z - OZ) * 0.12) + 0.5 * N((x - OX) * 0.3, (z - OZ) * 0.3);
           const horn = (u0, a0, ru, ra, t) => t * Math.max(0, 1 - Math.sqrt(((u - u0) / ru) ** 2 + ((along - a0) / ra) ** 2) * (1 + 0.16 * cr));
           h += (Math.max(horn(0.4, 0.26, 0.34, 0.6, 9), horn(-0.42, -0.26, 0.36, 0.6, 11)) + 1.2 * cr * sm(0.6, 0.3, d)) * sm(0.85, 0.62, d);
           h = Math.min(h, q.top - 5.6 + 44 * Math.max(0, Math.abs(u + 0.02 * cr) - 0.05));
         }
-      } else h = Math.max(TALUS - (d - 1) * R * 1.5, 0.45 - (d - 1) * R * 0.55) + (1.2 * N(x * 0.1, z * 0.1) - 0.4) * sm(1, 1.12, d);   // the skirt round its foot, then a low apron of boulders
+      } else h = Math.max(TALUS - (d - 1) * R * 1.5, 0.45 - (d - 1) * R * 0.55) + (1.2 * N((x - OX) * 0.1, (z - OZ) * 0.1) - 0.4) * sm(1, 1.12, d);   // the skirt round its foot, then a low apron of boulders
       const nd = q.needle, e = Math.hypot(x - nd.x, z - nd.z) / nd.r;   // the needle: a sheer pillar off the seaward foot
-      if (e < 1.6) h = Math.max(h, e < 1 ? nd.top * Math.sqrt(1 - e * e * e) + 0.8 * N(x * 0.4, z * 0.4) : -(e - 1) * nd.r * 2);
+      if (e < 1.6) h = Math.max(h, e < 1 ? nd.top * Math.sqrt(1 - e * e * e) + 0.8 * N((x - OX) * 0.4, (z - OZ) * 0.4) : -(e - 1) * nd.r * 2);
       return h;
     }
     const gs = q.gs, gc = q.gc;
@@ -112,7 +114,7 @@ export function shape(I) {
         const bi = Math.floor((al + 0.35 * ac) / 6.5), bj = Math.floor((ac - 0.2 * al) / 8), o = (((bi * 73856093) ^ (bj * 19349663)) >>> 0) % 89 / 89 * 0.8, v = h / q.bed + o, f = Math.floor(v);
         h = mix(h, Math.max(0.15, (f - o + sm(0.5, 1, v - f)) * q.bed), lee * 0.92);
       }
-      h += (0.3 * n1 + 0.2 * N(x * 0.5, z * 0.5)) * (1 - 0.6 * lee);
+      h += (0.3 * n1 + 0.2 * N((x - OX) * 0.5, (z - OZ) * 0.5)) * (1 - 0.6 * lee);
     } else h = -(d - 1) * Math.min(ra, q.rad * q.w) * 0.5 + 0.3 * n1;
     for (let k = 0; k < q.joints.length; k++) {   // the joints: narrow gullies the sea runs up
       const J = q.joints[k], e = Math.abs(al * J.s + ac * J.c - J.off - 2.5 * n1), w = J.w; if (e > w * 2.2 || h < J.y) continue;
@@ -120,7 +122,7 @@ export function shape(I) {
     }
     if (q.landing) {
       const L = q.landing, a = dx * L.s + dz * L.c, b = dx * L.c - dz * L.s + 1.6 * Math.sin(a * 0.12);
-      if (a > 2 && b < 9 && b > -9) { const fl = 0.17 * (L.R - a) - 0.25 + 0.12 * N(x * 0.4, z * 0.4), e = Math.abs(b); if (h > fl || a > L.R - 6) h = mix(h, Math.min(Math.max(h, fl - 0.2), fl), sm(L.w + 4.5, L.w, e) * sm(L.R + 22, L.R + 10, a) * sm(2, 12, a)); }
+      if (a > 2 && b < 9 && b > -9) { const fl = 0.17 * (L.R - a) - 0.25 + 0.12 * N((x - OX) * 0.4, (z - OZ) * 0.4), e = Math.abs(b); if (h > fl || a > L.R - 6) h = mix(h, Math.min(Math.max(h, fl - 0.2), fl), sm(L.w + 4.5, L.w, e) * sm(L.R + 22, L.R + 10, a) * sm(2, 12, a)); }
     }
     return h;
   }
@@ -134,7 +136,7 @@ export function shape(I) {
       let v = smax(sb, islet(q, x, z), 2);
       if (q.ledge) {   // the seal ledge: a flat shelf just above high water
         const L = q.ledge, e = Math.hypot(x - L.x, z - L.z);
-        if (e < L.r + 9) v = mix(v, L.y + 0.08 * N(x * 0.3, z * 0.3), sm(L.r + 9, L.r, e));
+        if (e < L.r + 9) v = mix(v, L.y + 0.08 * N((x - OX) * 0.3, (z - OZ) * 0.3), sm(L.r + 9, L.r, e));
       }
       v = mix(v, sb, sm(2.0, REACH - 0.05, dn));
       h = h === null ? v : Math.max(h, v);
@@ -144,26 +146,26 @@ export function shape(I) {
       for (const R of P.reefs) {
         const ax = R.A.x, az = R.A.z, bx = R.B.x - ax, bz = R.B.z - az, l2 = bx * bx + bz * bz, t = ((x - ax) * bx + (z - az) * bz) / l2;
         if (t < 0 || t > 1) continue;
-        const e = Math.abs((x - ax) * bz - (z - az) * bx) / Math.sqrt(l2), w = R.w * (1 + 0.35 * N(x * 0.04 + 2, z * 0.04));
+        const e = Math.abs((x - ax) * bz - (z - az) * bx) / Math.sqrt(l2), w = R.w * (1 + 0.35 * N((x - OX) * 0.04 + 2, (z - OZ) * 0.04));
         if (e > w) continue;
-        const top = Math.min(-0.15, -0.5 + 0.35 * N(x * 0.09, z * 0.09) + 0.15 * N(x * 0.3, z * 0.3));
+        const top = Math.min(-0.15, -0.5 + 0.35 * N((x - OX) * 0.09, (z - OZ) * 0.09) + 0.15 * N((x - OX) * 0.3, (z - OZ) * 0.3));
         h = Math.max(h, mix(h, top, sm(w, w * 0.45, e) * (1 - sm(2.0, REACH - 0.05, dnMin))));
       }
     }
     return h;
   }
-  const base = makeGroundPainter({ sand: '#8e877c', sandHi: '#a19a8e', wet: '#4f4c45', shallow: '#6c6a5c', reef: '#5d5c4f', deep: '#3f403d',
+  const base = makeGroundPainter({ at: { x: OX, z: OZ }, sand: '#8e877c', sandHi: '#a19a8e', wet: '#4f4c45', shallow: '#6c6a5c', reef: '#5d5c4f', deep: '#3f403d',
     rock: '#857c75', rockDark: '#625b56', grass: '#5f7449', grassDark: '#4a5c3b', grassLight: '#7c8a5a', soil: '#6a665c', dry: '#857f6c', wrack: '#3c3a2c',
     beach: 3, beachMax: 1.2, rockSlope: 0.92 });
   const K = { lichenBlack: S.C('#2b2a29'), lichenOrange: S.C('#c48a3c'), barnacle: S.C('#a9a59a'), granite: S.C('#7c7f80'), granite2: S.C('#929594'), guano: S.C('#ecebe4'), turf: S.C('#5f8446'), weed: S.C('#4b4a22'), weed2: S.C('#6d6428'), cobble: S.C('#6b6a68'), cobble2: S.C('#8d8b86') };
   const tc = new THREE.Color(), st = P.stack;
   function color(x, z, h, ny, out) {
     base(x, z, h, ny, out);
-    const nw = N(x * 0.3, z * 0.3);
+    const nw = N((x - OX) * 0.3, (z - OZ) * 0.3);
     if (h < 0.3 && h > -2.2) out.lerp(tc.copy(K.weed).lerp(K.weed2, 0.5 + 0.5 * nw), sm(-2.2, -1.1, h) * sm(0.3, -0.05, h) * (0.6 + 0.4 * nw));   // the weed below the barnacles
     if (h < -0.3) return out;
-    const n1 = N(x * 0.09 + h * 0.2, z * 0.09 - h * 0.15), n2 = N(x * 0.35, z * 0.35 + h * 0.3), ds = Math.hypot(x - st.x, z - st.z);
-    const bare = sm(0.97, 0.82, ny) + sm(5, 2.6, h) + sm(0.15, -0.35, N(x * 0.045 + 7, z * 0.045 - h * 0.1));   // bare rock but for caps of turf on the higher flat tops
+    const n1 = N((x - OX) * 0.09 + h * 0.2, (z - OZ) * 0.09 - h * 0.15), n2 = N((x - OX) * 0.35, (z - OZ) * 0.35 + h * 0.3), ds = Math.hypot(x - st.x, z - st.z);
+    const bare = sm(0.97, 0.82, ny) + sm(5, 2.6, h) + sm(0.15, -0.35, N((x - OX) * 0.045 + 7, (z - OZ) * 0.045 - h * 0.1));   // bare rock but for caps of turf on the higher flat tops
     out.lerp(tc.copy(K.granite).lerp(K.granite2, 0.5 + 0.5 * n1), Math.min(1, bare) * 0.85);
     out.lerp(K.barnacle, (1 - sm(0.1, 0.6, Math.abs(h - 0.25))) * 0.5);                           // the barnacles at the tide
     out.lerp(K.lichenBlack, sm(0.35, 0.8, h) * sm(2.6 + 0.6 * n1, 1.6 + 0.4 * n1, h) * (0.5 + 0.35 * nw + 0.25 * n2));               // the black lichen band above it
@@ -173,9 +175,9 @@ export function shape(I) {
       const b = Math.abs(dx * L.c - dz * L.s + 1.6 * Math.sin(a * 0.12));
       if (b < 7) out.lerp(tc.copy(K.cobble).lerp(K.cobble2, 0.5 + 0.5 * nw), sm(6, 3.6, b + 0.5 * nw) * sm(L.R - 25, L.R - 18, a) * 0.85);
     }
-    if (h > 2 && h < 9.5 && ds > st.rad * 1.2) out.lerp(K.guano, 0.55 * sm(0.45, 0.75, N(x * 0.13 + 4, z * 0.13)) * sm(2, 3.5, h));   // where the gulls stand
+    if (h > 2 && h < 9.5 && ds > st.rad * 1.2) out.lerp(K.guano, 0.55 * sm(0.45, 0.75, N((x - OX) * 0.13 + 4, (z - OZ) * 0.13)) * sm(2, 3.5, h));   // where the gulls stand
     if (ds < st.rad * 1.1) {   // Puffin Stack: white-streaked ledges, the turf cap
-      out.lerp(K.guano, sm(8, 18, h) * sm(0.8, 0.45, ny) * sm(0.2, 0.7, N(x * 0.4, z * 0.4) + 0.15) * 0.6);
+      out.lerp(K.guano, sm(8, 18, h) * sm(0.8, 0.45, ny) * sm(0.2, 0.7, N((x - OX) * 0.4, (z - OZ) * 0.4) + 0.15) * 0.6);
       out.lerp(K.turf, sm(st.top - 16, st.top - 11, h) * sm(0.6, 0.85, ny));   // the cap (its top tilts from about 57 m to 51 m)
     }
     return out;
@@ -211,7 +213,7 @@ export function* build(I, ctx) {
     yield 'stack';
   }
   // bare rock shores: boulders and slabs and weed (no tide pools: the kit's pools hold warm-water anemones); nothing on the seal ledges
-  yield* S.dressShore(sc, lines, { pace, rng, H, obstacles, anchors: K.anchors, rocks: 1, rockK: 0.32, rockBias: 0.4, rockSize: 1.1, rockKit: ['rockA', 'rockB', 'rockC', 'graniteA', 'rockB', 'rockC'],
+  yield* S.dressShore(sc, lines, { at: [OX, OZ], pace, rng, H, obstacles, anchors: K.anchors, rocks: 1, rockK: 0.32, rockBias: 0.4, rockSize: 1.1, rockKit: ['rockA', 'rockB', 'rockC', 'graniteA', 'rockB', 'rockC'],
     rockCols: ['#7c7f80', '#6f7273', '#8a8c8b', '#646768'], rockSink: 0.3, wrack: 0.5, pools: 0, seed: 43, skip: (x, z) => onLedge(x, z, 6) || onLanding(x, z, 2) });
   yield 'shore';
   // Small loose stone goes into the merged props mesh, not the 80-triangle rock keys: cobbles (20 triangles, worn round) and plucked
@@ -278,7 +280,7 @@ export function* build(I, ctx) {
     for (const q of P.islets) if (!q.stack && !q.seals) {
       const ry = Math.atan2(q.gc, q.gs) - Math.PI / 2, want = Math.round(q.rad * 0.12);
       for (let i = 0, k = 0; i < 400 && k < want; i++) {
-        const a = r() * TAU, d = Math.sqrt(r()) * q.rad * 0.95; let x = q.x + Math.sin(a) * d, z = q.z + Math.cos(a) * d; if (!(H(x, z) > 1.1) || S.slopeAt(H, x, z) > 0.4 || N(x * 0.06 + 3, z * 0.06) < -0.1) continue;
+        const a = r() * TAU, d = Math.sqrt(r()) * q.rad * 0.95; let x = q.x + Math.sin(a) * d, z = q.z + Math.cos(a) * d; if (!(H(x, z) > 1.1) || S.slopeAt(H, x, z) > 0.4 || N((x - OX) * 0.06 + 3, (z - OZ) * 0.06) < -0.1) continue;
         k++; const m = 3 + ((r() * 3) | 0), c = tone[(r() * 4) | 0]; let l = 1.1 + r() * 1.1;   // a run of plates end to end along the bed, each a little lower than wide
         for (let t = 0; t < m; t++) { const cx = q.gc, cz = -q.gs; if (!onLanding(x, z, l + 0.3) && !onLedge(x, z, 3 + l) && H(x, z) > 0.9 && S.slopeAt(H, x, z) < 0.5 && !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + l * 0.6)) plate(x, z, l, l * (0.4 + r() * 0.25), ry + (r() - 0.5) * 0.35, 0.11 + r() * 0.06, tc.copy(c).multiplyScalar(0.92 + r() * 0.16).clone()); const st = l * 1.7; l *= 0.7 + r() * 0.4; x += cx * st + q.gs * (r() - 0.5); z += cz * st + q.gc * (r() - 0.5); }
         for (let t = 0; t < 2; t++) { const px = x + (r() - 0.5) * 3, pz = z + (r() - 0.5) * 3, s = 0.1 + r() * 0.14, h = H(px, pz); if (h > 0.9 && !onLanding(px, pz, 0.4)) K.builder.add(cob[(r() * 3) | 0], S.mat(px, h + s * 0.1, pz, (r() - 0.5) * 0.6, r() * TAU, 0, s * 1.4, s, s), c, { jitter: 0.12 }); }

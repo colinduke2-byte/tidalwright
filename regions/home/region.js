@@ -4,6 +4,7 @@
 // the sea) still read their own files; later tasks fill them in for new regions only.
 import { WORLD_HALF, ISLANDS, ZONES, CLIMATE } from '../../atlas.js';
 import { WRECKS } from './wrecks.js';   // (zones.js re-exports the same array)
+import { oneAtlas } from '../../oneworld.js';
 
 const KIND_IDS = ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone'];   // index.html isleKinds
 const kinds = Object.fromEntries(KIND_IDS.map((k) => [k, () => import(`../../islands/${k}.js`)]));
@@ -13,7 +14,7 @@ const harbour = (id, name) => { const I = isle(id); return { id, x: I.x, z: I.z,
 export default {
   id: 'home', name: 'The home sea', version: 1,
   at: { x: 0, z: 0 }, half: WORLD_HALF,
-  atlas: { islands: ISLANDS, zones: ZONES, climate: CLIMATE, wrecks: WRECKS },
+  atlas: oneAtlas({ islands: ISLANDS, zones: ZONES, climate: CLIMATE, wrecks: WRECKS }),   // in the one connected sea: the far islands, zones, wrecks and stormy places too (atlas.js stays the home list)
   kinds,
   seabed: null,
   look: null,

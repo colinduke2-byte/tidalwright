@@ -42,7 +42,7 @@ const SHARE = { tris: 0.45e6, calls: 90 };      // the reef dressing's share of 
 // ---- 1. home ---------------------------------------------------------------------------------------------------------------------
 ok('at home the current region is home', R.isHome());
 const homeReefs = R.zones().filter((Z) => Z.kind === 'reef');
-ok('at home regionReefFor answers no zone (home has no reef plan)', R.zones().every((Z) => C.regionReefFor(Z, { groundAt: () => -10, parent: null }) === null));
+ok('at home regionReefFor answers no zone (home has no reef plan)', R.zones().filter((Z) => !/^(coral|north)-/.test(Z.id)).every((Z) => C.regionReefFor(Z, { groundAt: () => -10, parent: null }) === null));
 const g0 = new THREE.Group();
 const atoll = REEF.buildReefFor(homeReefs.find((Z) => Z.id === 'reef-atoll'), { groundAt: () => -10, parent: g0 });
 ok('reef.js still builds the home outer reefs itself (Palm Ring: its own personality, no region reef)', !!atoll && !atoll.regionReef && atoll.personality?.island === 'atoll');

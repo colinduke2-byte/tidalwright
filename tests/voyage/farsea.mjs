@@ -9,6 +9,7 @@
 //    waypoints are saved as before, and voyage.js reads the global place.
 // 5. The landfall cue: on the open sea, land within 30 km of the chain's islands brings coconuts and birds that point at it;
 //    mid-ocean there is no land within reach and over thousands of checks neither comes.
+import '../region/as-made.mjs';   // the far seas as they were made, each beyond the open sea (the one sea's own planner and chart: tests/oneworld, tests/map)
 import * as THREE from 'three';
 import { createGameState, DAY_SECONDS } from '../../state.js';
 import * as R from '../../worldchart-rules.js';

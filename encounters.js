@@ -49,6 +49,7 @@ import { audio } from './audio.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { voyageStores, addStores } from './stores-rules.js';   // the voyage's stores (Phase 11 3.3)
 import { atHome, here, EVERYWHERE } from './regiongate.js';   // Phase 11 (3.4): the open-sea table only away from home
+import { ONE, partOf } from './oneworld.js';
 import { onRegionChange, islands as regionIslands, worldHalf, current as regionPkg } from './region.js';   // (current: Phase 12 2.2, a region's own kinds)
 import { buildTrader, becalmTrader, dismastTrader } from './trader-boat.js';   // the voyage trader and the derelict
 import { buildPerson, pickCastaway, takeCastaway } from './rescues.js';      // the castaway on the raft
@@ -601,6 +602,7 @@ export function landNear(x, z) {
   let d = Infinity, best = null;
   for (const I of landIslands(x, z)) { const e = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (e < d) { d = e; best = I; } }
   if (!best) return { d: Infinity, cold: false, region: null };
+  if (ONE && atHome()) return { d: Math.max(0, d), cold: partOf(best.id) === 'north', region: partOf(best.id) };
   return { d: Math.max(0, d), cold: inRegion ? coldPkg(P) : !!best.cold, region: inRegion ? (P ? P.id : null) : best.region || null };
 }
 
@@ -821,7 +823,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   let seaRng = null, seaFrom = '', landAt = null, seaN = 0, seaAct = null;
   /** Roll the open-sea table? Away from home; or on a voyage outside the home square (before a loader switches the region). */
   function seaTable(c) {
-    if (!atHome()) return true;
+    if (!isHome()) return true;   // (in the one connected sea: off a far shore, whose own kinds are rolled with the sea's)
     const v = state.g && state.g.voyage, h = worldHalf();
     return !!(v && typeof v === 'object') && (Math.abs(c.x) > h || Math.abs(c.z) > h);
   }
@@ -851,7 +853,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     if (landAt) return landAt(x, z);
     let best = null, bd = LAND_SIGNS;
     const P = regionPkg(), here = !P || !P.open ? coldPkg(P) : null;   // (in a region its own sea says; on the open sea each island's)
-    for (const I of landIslands(x, z)) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id, cold: here ?? !!I.cold }; } }
+    for (const I of landIslands(x, z)) { const d = Math.hypot(x - I.x, z - I.z) - (I.r || 0); if (d < bd) { bd = d; best = { x: I.x, z: I.z, name: I.name || I.id, cold: ONE && atHome() ? partOf(I.id) === 'north' : here ?? !!I.cold }; } }
     return best;
   };
   // E and the prompt: one layer in front of the others, answering only while an open-sea encounter offers something here.
@@ -872,7 +874,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     },
   });
   // Leaving home: what was tied to the home sea (the beach, the sea lions' rock, a guide to a home place) ends.
-  const offRegion = onRegionChange((pkg) => { if (pkg.id !== 'home') for (const id of [...active.keys()]) if (!SEA_KINDS[id]) end(id); });
+  const offRegion = onRegionChange((pkg) => { if (ONE && atHome()) { for (const id of [...active.keys()]) if (!kindOf(id)) end(id); } else if (pkg.id !== 'home') for (const id of [...active.keys()]) if (!SEA_KINDS[id]) end(id); });   // (inside the one connected sea only a far shore's own kinds end as it is left)
   return api;
 }
 const _v = new THREE.Vector3();

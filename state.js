@@ -65,6 +65,15 @@ export function createGameState() {
   // place. A save asked for by the load's own events is owed and written once the world is applied; any other save meanwhile
   // (closing the window while a region loads) writes the loaded world as it is, never writeWorld().
   const loadHold = { on: false, inLoad: false, owed: false };
+  // The text of a loaded save from an older version, until a copy of it is safely stored (save-store.js keepOriginal). True when nothing is
+  // waiting. While the copy cannot be made, save() leaves the old save as it is and says that saving failed.
+  let unkept = null;
+  const keepUnkept = () => {
+    if (!unkept) return true;
+    let ok = false; try { ok = S.store.keepOriginal(unkept.key, unkept.raw) !== false; } catch (e) { ok = false; }
+    if (ok || unkept.key !== S.saveKey || !SAVE_SLOTS.includes(unkept.key)) unkept = null;
+    return !unkept;
+  };
   const interactables = [];
   /** True when the stored save is one this page neither loaded nor wrote: another tab saved since. */
   const otherTabSaved = () => {
@@ -202,6 +211,7 @@ export function createGameState() {
       // over: the player pressed Save, so it may replace a save another tab made (that one goes to the backups first). Any other
       // save leaves it alone and says so ('savefail', 'tab'): two open tabs would otherwise undo each other's progress.
       if (loadHold.inLoad && !now) { loadHold.owed = true; return true; }
+      if (!keepUnkept()) { S.emit('savefail', 'store'); return false; }   // (the save of before the update could not be copied: it is not written over)
       loadHold.owed = false;
       const tab = otherTabSaved();
       if (tab && !over) { S.emit('savefail', 'tab'); return false; }
@@ -227,7 +237,7 @@ export function createGameState() {
       try {
         const raw = S.store.getItem(S.saveKey); if (!raw) return false;
         const parsed = JSON.parse(raw), g = migrate(parsed); if (!g) return false;
-        if (versionOf(parsed) < SAVE_VERSION && S.store.keepOriginal) { try { S.store.keepOriginal(S.saveKey, raw); } catch (e) { /* a failed spare copy never stops the load */ } }   // an older save: keep its text as it was, once, before the first save over it
+        unkept = null; if (versionOf(parsed) < SAVE_VERSION && S.store.keepOriginal) { unkept = { key: S.saveKey, raw }; keepUnkept(); }   // an older save: keep its text as it was, once, before the first save over it
         const id = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));   // before S.g changes: a bad save fails without leaving half of itself loaded
         S.g = g; nextId = id; loadHold.on = !!S.writeWorld; loadHold.owed = false;
         for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // (creative.js may move a loaded game to its own slot)
@@ -243,7 +253,7 @@ export function createGameState() {
     newGame() {
       loadHold.on = false; loadHold.owed = false;
       for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // New game was confirmed over these
-      S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
+      unkept = null; S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
     deleteSave() { try { S.store.removeItem(S.saveKey); } catch (e) { /* storage blocked */ } },
   };
   return S;

@@ -9,6 +9,7 @@
 // 4. The compass shows the map's waypoint, a far region's included; without a map it shows a home waypoint only, as before.
 // 5. The landfall signs of a cold coast: near the north, ice drifting from land and puffins point at it, the sea turns cold once on a
 //    voyage bound there, and no coconuts drift from it; near the coral chain and mid-ocean none of the cold signs comes.
+import '../region/as-made.mjs';   // the far seas as they were made, each beyond the open sea (the one sea's own planner and chart: tests/oneworld, tests/map)
 import * as THREE from 'three';
 import { createGameState, DAY_SECONDS } from '../../state.js';
 import * as R from '../../worldchart-rules.js';

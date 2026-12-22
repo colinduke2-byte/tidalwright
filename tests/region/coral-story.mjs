@@ -170,7 +170,7 @@ for (const S of sites) {
   ok(`the last stone's notch points out to sea at the Long Gate of Tavaren (${deg(Math.abs(angDiff(last.face, bearing(last, T))))} deg off; ${(Math.hypot(T.x - last.x, T.z - last.z) / 1000).toFixed(0)} km)`,
     Math.abs(angDiff(last.face, bearing(last, T))) < 0.002 && last.next === null);
   ok('the Long Gate target lies on the trench lip south of Whalebone, at home', WB && TG.z > WB.z && Math.hypot(TG.x - WB.x, TG.z - WB.z) > WB.r && Math.hypot(TG.x - WB.x, TG.z - WB.z) < 1500);
-  ok('home is north-east of the last stone (+x east, -z north)', Math.sin(last.face) > 0.5 && Math.cos(last.face) < -0.4);
+  ok(`home is south-west of the last stone (+x east, -z north), since the seas are one (${deg(last.face)} deg from south toward east)`, Math.sin(last.face) < -0.3 && Math.cos(last.face) > 0.3, `${last.face}`);   // (its page still says north-east: reports/world.md, words to change)
 }
 
 // ---- 5. read in order, saved ----

@@ -11,6 +11,7 @@
 // 3. Both islands build headless through their kinds (build and buildFar, as world.js Islands drives them). Until task 1.2's
 //    generators land, regions/north/islands/ holds placeholders (they export PLACEHOLDER): their ground is checked, and the
 //    drawing checks print WAIT instead of running.
+import './as-made.mjs';
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';

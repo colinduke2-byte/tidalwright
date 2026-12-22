@@ -742,7 +742,7 @@ export function* dressShore(sc, lines, o) {
   const shellCols = (o.shellCols ?? ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff']).map(C);
   const wood = C('#ffffff'), tmp = new THREE.Color(), kinds = o.rockKit ?? ['rockA', 'rockB', 'rockC'];
   const pools = o.anchors ? (o.anchors.tidePools ??= []) : [];
-  const rockiness = (x, z) => sm(-0.15, 0.35, N(x * 0.018 + (o.seed ?? 0), z * 0.018) + (o.rockBias ?? 0));
+  const at = o.at ?? [0, 0], rockiness = (x, z) => sm(-0.15, 0.35, N((x - at[0]) * 0.018 + (o.seed ?? 0), (z - at[1]) * 0.018) + (o.rockBias ?? 0));   // (at: how far the island has been moved from where its stones were dealt)
   for (let pi = 0; pi < pts.length; pi += 4) {
     if (pace.due()) { yield; pace.resume(); }
     const x = pts[pi], z = pts[pi + 1], nx = pts[pi + 2], nz = pts[pi + 3], slope = Math.hypot(H(x + nx * 1.2, z + nz * 1.2) - H(x - nx * 1.2, z - nz * 1.2)) / 2.4;

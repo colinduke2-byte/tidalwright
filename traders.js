@@ -28,6 +28,7 @@ import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
+import { ONE } from './places.js';
 import { GOOD as ECON_GOOD } from './economy.js';
 import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the fish a ship buys at sea, and at what share of the Key's price
 import { fishPic, goodPic } from './shop-pics.js';
@@ -331,12 +332,16 @@ export function liveSpouts(list, out = []) {
   return out;
 }
 const _sa = { turn: 0, near: false };
+/** In the one connected sea four of the ships stand out toward the far shores on one leg of their round, so the long crossings have a sail on
+ *  them: ship id: { leg (the port she is then bound for, as an index of her route), at: [x, z] }. Their ports and trade stay as they were. */
+export const VIA = ONE ? { whitesquall: { leg: 1, at: [6900, 1000] }, ebbtern: { leg: 0, at: [4900, 3500] }, skylark: { leg: 0, at: [-900, -6300] }, stanne: { leg: 2, at: [-1700, -5900] } } : {};
 export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null } = {}) {
   const fleet = ships.map((D, i) => {
     const R = D.route.map((id) => islandOf(id, islands)), n = R.length;
     const wp = R.map((I, k) => standOffPoint(I, R[(k + n - 1) % n], R[(k + 1) % n], depthAt));
-    let len = 0; const legs = wp.map((p, k) => { const q = wp[(k + 1) % n], l = Math.hypot(q.x - p.x, q.z - p.z); len += l; return l; });
-    return { i, D, wp, legs, len, cruise: SAIL.cruise * (D.speed || 1), x: wp[0].x, z: wp[0].z, h: 0, v: 0, leg: 1 % n, mode: 'sail', wait: 0, hold: 0,
+    const V = VIA[D.id], via = V && { leg: V.leg % n, x: V.at[0], z: V.at[1] };
+    let len = 0; const legs = wp.map((p, k) => { const q = wp[(k + 1) % n], l = via && via.leg === (k + 1) % n ? Math.hypot(via.x - p.x, via.z - p.z) + Math.hypot(q.x - via.x, q.z - via.z) : Math.hypot(q.x - p.x, q.z - p.z); len += l; return l; });
+    return { i, D, wp, legs, len, via, out: false, cruise: SAIL.cruise * (D.speed || 1), x: wp[0].x, z: wp[0].z, h: 0, v: 0, leg: 1 % n, mode: 'sail', wait: 0, hold: 0,
       pt: i * 0.07, shy: 0, shyT: 0, twa: 0, tx: wp[0].x, tz: wp[0].z, th: 0, tv: 0, got: false };
   });
   const pushOut = (S) => {
@@ -346,7 +351,9 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
     for (const S of fleet) {
       const n = S.wp.length; let s = (((clock * S.cruise * 0.8 / S.len + S.i * 0.37) % 1) + 1) % 1 * S.len, k = 0;
       while (k < n - 1 && s > S.legs[k]) { s -= S.legs[k]; k++; }
-      const a = S.wp[k], b = S.wp[(k + 1) % n], f = clamp(s / (S.legs[k] || 1), 0, 1);
+      let a = S.wp[k], b = S.wp[(k + 1) % n], l = S.legs[k];
+      S.out = false; if (S.via && S.via.leg === (k + 1) % n) { const o = Math.hypot(S.via.x - a.x, S.via.z - a.z); if (s < o) { b = S.via; l = o; S.out = true; } else { a = S.via; s -= o; l -= o; } }   // out: still standing out to it
+      const f = clamp(s / (l || 1), 0, 1);
       S.x = a.x + (b.x - a.x) * f; S.z = a.z + (b.z - a.z) * f; S.h = Math.atan2(b.x - a.x, b.z - a.z); S.leg = (k + 1) % n;
       S.v = S.cruise * 0.8; S.mode = 'sail'; S.wait = 0; S.hold = 0; S.shyT = 0; pushOut(S);
       S.tx = S.x; S.tz = S.z; S.th = S.h; S.tv = S.v;
@@ -355,13 +362,13 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
   function step(dt, env) {
     const wd = env.windDir || 0, ws = env.windSpeed ?? SAIL.windRef, hasP = Number.isFinite(env.px) && Number.isFinite(env.pz);
     for (let i = 0; i < fleet.length; i++) {
-      const S = fleet[i], W = S.wp[S.leg], dx = W.x - S.x, dz = W.z - S.z, d = Math.hypot(dx, dz);
+      const S = fleet[i], W = S.out ? S.via : S.wp[S.leg], dx = W.x - S.x, dz = W.z - S.z, d = Math.hypot(dx, dz);
       const pdx = hasP ? env.px - S.x : 1e9, pdz = hasP ? env.pz - S.z : 1e9, pd = Math.hypot(pdx, pdz);
       if (env.hail === i) S.hold = SAIL.holdSecs;
       if (S.hold > 0) { S.hold -= dt; if (pd > SAIL.holdR) S.hold = 0; }
       if (S.mode === 'port') {
         S.wait -= dt; S.v = Math.max(0, S.v - SAIL.acc * 2 * dt);
-        if (S.wait <= 0 && S.hold <= 0) { S.mode = 'sail'; S.leg = (S.leg + 1) % S.wp.length; }
+        if (S.wait <= 0 && S.hold <= 0) { S.mode = 'sail'; S.leg = (S.leg + 1) % S.wp.length; S.out = !!S.via && S.via.leg === S.leg; }
         S.x += Math.sin(S.h) * S.v * dt; S.z += Math.cos(S.h) * S.v * dt;
         continue;
       }
@@ -410,7 +417,7 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
       if (S.hold > 0) target = SAIL.hoveSpeed;
       S.v += clamp(target - S.v, -SAIL.acc * 2 * dt, SAIL.acc * dt);
       S.x += Math.sin(S.h) * S.v * dt; S.z += Math.cos(S.h) * S.v * dt;
-      if (d < SAIL.arrive && S.hold <= 0) { S.mode = 'port'; S.wait = SAIL.portSecs; }
+      if (S.out) { if (d < SAIL.arrive * 3) S.out = false; } else if (d < SAIL.arrive && S.hold <= 0) { S.mode = 'port'; S.wait = SAIL.portSecs; }
     }
   }
   // co-op: five whole numbers a ship (x, z, heading in hundredths of a radian, speed in tenths, leg * 4 + port + 2 * hove to),

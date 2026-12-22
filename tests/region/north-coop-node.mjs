@@ -29,6 +29,7 @@ globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null)
 const THREE = await import('three');
 const { createField } = await import('../../terrain.js');
 const R = await import('../../region.js');
+const { setNow } = await import('../../oneworld.js');
 const { default: HOME } = await import('../../regions/home/region.js');
 const { default: P } = await import('../../regions/north/region.js');
 const LY = await import('../../regions/north/layout.js');
@@ -126,7 +127,7 @@ const hostNet = (reqs) => ({ mode: 'host', onRequest: (fn) => reqs.push(fn), hos
 
 // ---- 3. Ravenhithe's stall: the host's, each player trading for themselves ---------------------------------------------------------
 {
-  R.setRegion(P);
+  R.setRegion(P); setNow(-1245, -8900);
   const W = {}, reqs = [], sent = [];
   const hub = (mode) => ({ mode, publish: (k, v) => { if (mode === 'host') { if (v === null) delete W[k]; else W[k] = v; } }, hostW: (k) => (mode === 'guest' ? W[k] ?? null : null),
     send: (kind, args) => { sent.push({ k: kind, ...args }); } });   // (a request reaches the host later, as over the network)
@@ -191,7 +192,7 @@ const hostNet = (reqs) => ({ mode: 'host', onRequest: (fn) => reqs.push(fn), hos
 
 // ---- 5. each player's own cold meter -------------------------------------------------------------------------------------------------
 {
-  R.setRegion(P);
+  R.setRegion(P); setNow(-1245, -8900);
   const DOC = globalThis.document; delete globalThis.document;   // (coldwater.js draws its meter only on a real page)
   const four = DAYS.map((d, i) => {
     const state = createGameState(); state.g.day = d; state.g.time = hostClock.time;
@@ -219,7 +220,7 @@ const mods = { fjordland: await import('../../regions/north/islands/fjordland.js
 const F = createField({ kinds: mods, islands: LY.ISLANDS, seabed: P.seabed, zones: LY.ZONES, mods: false });
 const world = { groundAt: (x, z) => F.groundAt(x, z) };
 const ocean = { heightAt: () => 0, setZoneTint() {} };
-R.setRegion(P);
+R.setRegion(P); setNow(-1245, -8900);
 
 // ---- 6. the icebergs and the town boats ----------------------------------------------------------------------------------------------
 {
@@ -342,7 +343,7 @@ R.setRegion(P);
   ok('a game holds four players at most, so a fifth is never in the room (net.js maxPlayers; the host refuses one: "This game is full (4 players).")', room === 4, room);
 }
 
-R.setRegion(HOME);
+R.setRegion(HOME); setNow(0, 0);
 console.error = cerr;
 ok('no console errors', errors.length === 0, errors.slice(0, 4).join(' | '));
 console.log(`${((performance.now() - t0) / 1000).toFixed(1)} s`);

@@ -29,7 +29,7 @@ const { PEOPLE: PN } = await import('../../regions/north/people.js');
 let fails = 0;
 const ok = (name, cond, why = '') => { if (!cond) fails++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond ? '' : '  ' + why}`); };
 const PRINT = process.argv.includes('--print');
-const WAS = { Brightwater: '3377fc22cbc14da1', Ravenhithe: '803f7d028fd7ef40' };
+const WAS = { Brightwater: 'a3e80a29ff5855ea', Ravenhithe: 'cff054cd1c98d717' };   // (the same day, in the one sea's metres)
 const f2 = (v) => v.toFixed(2), DAY = 1200;
 const inBox = (b, x, z, r = 0) => { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0); return Math.abs(dx * c - dz * s) <= b.hw + r && Math.abs(dx * s + dz * c) <= b.hd + r; };
 

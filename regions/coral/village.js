@@ -31,6 +31,7 @@
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { mulberry } from '../../islands/common.js';
+import { shiftOf } from '../../places.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
@@ -69,14 +70,14 @@ const STALL_K = { posts: [-2.0, -0.05], counter: [-0.6, -0.12], hw: 1.55 };
  * meet at the same height. regions: [{ u0, u1, v0, v1, y }] in the frame of (cx, cz) turned by ry (u across, v to the front).
  */
 function cellsOf(cx, cz, ry, regions) {
-  const C2 = 0.3, rx = Math.cos(ry), rz = -Math.sin(ry), fx = Math.sin(ry), fz = Math.cos(ry);
+  const C2 = 0.3, ox = shiftOf('coral-ringwater').x % C2, oz = shiftOf('coral-ringwater').z % C2, rx = Math.cos(ry), rz = -Math.sin(ry), fx = Math.sin(ry), fz = Math.cos(ry);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const r of regions) for (const u of [r.u0, r.u1]) for (const v of [r.v0, r.v1]) { const x = cx + rx * u + fx * v, z = cz + rz * u + fz * v; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const out = [];
-  for (let j = Math.floor(z0 / C2); j * C2 < z1; j++) {
-    let run = null; const z = j * C2;
-    for (let i = Math.floor(x0 / C2); i * C2 < x1 + C2; i++) {
-      const x = i * C2;
+  for (let j = Math.floor((z0 - oz) / C2); j * C2 + oz < z1; j++) {   // (ox, oz: the squares lie on the village as they were made, wherever it stands)
+    let run = null; const z = j * C2 + oz;
+    for (let i = Math.floor((x0 - ox) / C2); i * C2 + ox < x1 + C2; i++) {
+      const x = i * C2 + ox;
       const mx = x + C2 / 2 - cx, mz = z + C2 / 2 - cz, u = mx * rx + mz * rz, v = mx * fx + mz * fz;
       const r = regions.find((q) => u >= q.u0 && u <= q.u1 && v >= q.v0 && v <= q.v1), y = r ? r.y : null;
       if (run && (y === null || y !== run.y)) { out.push(run); run = null; }

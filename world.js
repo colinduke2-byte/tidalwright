@@ -6,9 +6,9 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearRock } from './rock-look.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
-import { createField, createTerrainTiles } from './terrain.js';
+import { createField, createTerrainTiles, seabed as homeSeabed } from './terrain.js';
 import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings that stand on the beach: no palm inside them
-import { HAZE, seaGone } from './horizon.js';
+import { nearestAir, HAZE, seaGone } from './horizon.js';
 import { keyFar, stepFade, thinFar } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
@@ -18,7 +18,9 @@ import { here, atHome, gateWorld } from './regiongate.js';   // Phase 11 (2.2): 
 import { REGION, setRegion as switchRegion, onRegionChange } from './region.js';   // Phase 11 (2.1): world.setRegion
 import { ORIGIN, onShift } from './origin.js';
 import HOME_PKG from './regions/home/region.js';
-const ISLANDS = HOME_PKG.atlas.islands;   // the home sea's islands (the very atlas.js array): the Key and the home records (2.5)
+import { ONE, worldOf } from './oneworld.js';
+import { oneFloor } from './oneworld-land.js';
+const ISLANDS = HOME_PKG.atlas.islands;   // the home package's islands (the atlas.js array, and the far islands of the one connected sea): the Key and the home records (2.5)
 import { seabed as openSeabed } from './regions/open/region.js';
 import { createDisposeQueue, treeSteps } from './regions/dispose.js';
 import { watchSceneAdds } from './regions/home-hide.js';
@@ -570,7 +572,7 @@ export function createWorld(scene, opts = {}) {
   REEF_PLAN = planReef({ REEF, wreck, baseHeight, reefMask });   // after the wreck is sited, so it stays where it was
 
   // The whole 16 km sea: home terrain exactly as before inside 480 m, atlas islands and zone floors beyond (terrain.js).
-  const field = createField({ kinds, home: { mesh: terrainAt, solid: (x, z, h) => (REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h), paint, r0: 480, r1: 760 } });
+  const field = createField({ ...(ONE ? { islands: ISLANDS, seabed: oneFloor(homeSeabed), zones: HOME_PKG.atlas.zones } : {}), kinds, home: { mesh: terrainAt, solid: (x, z, h) => (REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h), paint, r0: 480, r1: 760 } });
   const terrainMat = makeToonMaterial({ vertexColors: true, key: 'tw-terrain' });
   let tiles = createTerrainTiles({ field, material: terrainMat, parent: root }), curField = field;   // both swap with the region (setRegion)
 
@@ -659,6 +661,7 @@ export function createWorld(scene, opts = {}) {
   // once the focus is about 3 km off; its palms still show faintly there, so their far version takes over (farmarks.js keyFar)
   const homeObjs = root.children.filter((c) => c !== tiles.group && c !== islands.group), HOME_HIDE = 3000;
   let homeHidden = false;
+  let airN = 0;
   const _focus = { x: spawn.x, y: 0, z: spawn.z };
   const api = {
     spawn, groundAt: field.groundAt, update(t, focus) {
@@ -686,6 +689,7 @@ export function createWorld(scene, opts = {}) {
       // share what is left, as with the old FRAME_WORK.
       tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs, true);
       islands.update(dt, t, _focus);
+      if (airN++ % 30 === 0) nearestAir(_focus.x, _focus.z);   // horizon.js: whose air shows from here
       if (home && islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
@@ -763,10 +767,10 @@ export function createWorld(scene, opts = {}) {
     if (sunSet) tiles.setSun(SHARED.sunDir.value, sunShadowHalf(root));
   }
   function adopt(pkg, k = {}) {
-    if (!pkg || pkg === cur.pkg) return;
+    if (!pkg || pkg === cur.pkg || (cur === homeRegion && worldOf(pkg.id) === 'home')) return;   // (inside the one sea the land and the tiles stay)
     const prev = cur;
     if (prev !== homeRegion) islands.dropRegion(prev.pkg.id, records);
-    if (pkg.id === 'home') cur = homeRegion;
+    if (worldOf(pkg.id) === 'home') cur = homeRegion;
     else {
       const own = typeof pkg.seabed === 'function' ? pkg.seabed : null;
       const f = createField({ kinds: k, islands: pkg.atlas.islands, seabed: own || openLocal, zones: own ? pkg.atlas.zones : [], mods: false });
@@ -793,7 +797,7 @@ export function createWorld(scene, opts = {}) {
 // ---------- view distance above water ----------
 // sky.js sets a short haze for the home waters (about 800 m). At the surface we stretch it so islands read on the horizon
 // a few km away; underwater (or in the dive view) it stays exactly as sky.js set it.
-export const VIEW_STRETCH = 4.2;
+export const VIEW_STRETCH = ONE ? 4.2 * 2.7 : 4.2;   // (the one connected sea: a clear day's haze ends near 8 km, so the far coasts show from the home islands and grow as you near them)
 function extendView(scene, camera, look, k) {
   const fog = scene.fog; if (!fog || !fog.isFog) return;
   if (camera.position.y < 0.2 || SHARED.diveMix.value > 0.5) return;

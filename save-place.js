@@ -87,15 +87,19 @@ export function cleanPlace(w) {
 
 /** A boat saved where a later version of the sea has dry land (a shore that grew a headland): she is set in the nearest water that floats
  *  her, before anyone is put aboard. Only from ground above 0.2 m under the water, where no hull can have been left (the shallowest floats in 0.25 m). A boat
- *  saved at anchor is anchored again where she now lies (her anchor was let go at the old place), in water an anchor reaches when there is some. */
-export function floatFree(boat, world, deep = -4, reach = 260) {
+ *  saved at anchor is anchored again where she now lies (her anchor was let go at the old place), in water an anchor reaches when there is some.
+ *  hull { bow, stern, draught, ground } (m, shipyard.js TIERS; ground: the water that stops her): given for a save brought from the old far seas (one-save.js `moved`), whose shores have
+ *  grown rock since: then she is moved too when any of her would lie on the bottom, and is set where all of her floats. */
+const touches = (hull, h, x, z, world, spare) => { const fx = Math.sin(h || 0), fz = Math.cos(h || 0); for (let o = -hull.stern; o < hull.bow + 0.5; o += 0.5) if (world.groundAt(x + fx * o, z + fz * o) > -spare) return true; return false; };
+export function floatFree(boat, world, deep = -4, reach = 260, hull = null) {
   if (!boat?.position || !world?.groundAt) return false;
-  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > -0.2)) return false;
+  const x = boat.position.x, z = boat.position.z; if (!(world.groundAt(x, z) > -0.2) && !(hull && touches(hull, boat.heading, x, z, world, hull.ground))) return false;
+  if (hull) deep = Math.min(deep, -hull.draught - 1);
   const held = !!(boat.anchored && boat.restoreRig);
   for (const floor of held ? [-32, -Infinity] : [-Infinity]) for (let r = 6; r <= reach; r += 6) for (let k = 0, n = Math.max(8, Math.round(r / 3)); k < n; k++) {
     const a = k / n * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, g = world.groundAt(px, pz); if (!(g < deep) || g < floor) continue;
     let ok = true; for (let q = 0; q < 8 && ok; q++) { const e = world.groundAt(px + Math.sin(q * 0.785) * 12, pz + Math.cos(q * 0.785) * 12); ok = e < deep + 1 && e > floor - 6; }   // room for her all round, and her bow over ground an anchor reaches
-    if (!ok) continue;
+    if (!ok || hull && (touches(hull, boat.heading, px, pz, world, hull.draught + 0.5) || Array.from({ length: 16 }, (_, q) => world.groundAt(px + Math.sin(q * 0.3927) * 12, pz + Math.cos(q * 0.3927) * 12)).some((e) => e > deep + 1))) continue;
     boat.position.x = px; boat.position.z = pz;
     if (held) { boat.restoreRig({ anchor: 0 }); boat.restoreRig({ anchor: 1 }); }
     return true;
@@ -105,8 +109,8 @@ export function floatFree(boat, world, deep = -4, reach = 260) {
 
 /** Put the player where the save says (after the region is entered and the boat is placed; index.html placeWorld). dx, dz: the
  *  saved frame to this one. Returns where they are now. Anything it cannot place puts them at the helm, as the load already has. */
-export function resumePlace(w, { player, boat, crew = null, cabins = null, world, dx = 0, dz = 0 }) {
-  floatFree(boat, world);
+export function resumePlace(w, { player, boat, crew = null, cabins = null, world, dx = 0, dz = 0, hull = null }) {
+  floatFree(boat, world, -4, hull ? 400 : 260, hull);
   const P = cleanPlace(w);
   if (!P || P.mode === 'helm') return 'helm';
   const x = P.x + dx, z = P.z + dz;

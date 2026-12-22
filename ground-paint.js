@@ -29,7 +29,9 @@ export function makeGroundPainter(P = {}) {
   const hwm = P.highWater ?? 1.05, beach = P.beach ?? 12, beachMax = P.beachMax ?? 3.2, rockSlope = P.rockSlope ?? 0.74, grassVar = P.grassVar ?? 1;
   const tRock = Math.sqrt(1 - rockSlope * rockSlope) / rockSlope;   // the slope (rise over run) where rock starts
   const tc = new THREE.Color(), to = new THREE.Color();
-  const fn = (x, z, h, ny, out) => {
+  const { x: AX, z: AZ } = P.at || { x: 0, z: 0 };   // at: metres to take off before the noise is read (a far island moved to its place in the one sea)
+  const fn = (X, Z, h, ny, out) => {
+    const x = X - AX, z = Z - AZ;
     const nS = N(x * 0.21 + 9, z * 0.21 + 2), nF = N(x * 0.6 + 3, z * 0.6 - 7);
     if (h >= -0.05) {
       const nL = fbm(x * 0.007 + 3.1, z * 0.007 - 1.7, 2);              // large patches (about 150 m)

@@ -1401,7 +1401,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const K = KNOWN.find((k) => k.id === F.region), known = state.g.chart && state.g.chart.regions && state.g.chart.regions[F.region];
       if (!K || (known && (known.state || known.explored)) || (F.from && (state.g.day | 0) < F.from)) continue;
       out.push({ id: 'far-' + F.region, src: 'farsea', region: F.region, name: F.name, x: NaN, z: NaN, timely: (state.g.day | 0) >= (F.from || FAR_DAY),
-        text: F.text(bearingWord(GULL.x, GULL.z, K.at.x, K.at.z), Math.round(Math.hypot(K.at.x - GULL.x, K.at.z - GULL.z) / 10000) * 10) });
+        text: ((M) => F.text(bearingWord(GULL.x, GULL.z, M.x, M.z), Math.round(Math.hypot(M.x - GULL.x, M.z - GULL.z) / 10000) * 10))(K.mid || K.at) });
     }
     // rumour sources registered by other modules: town.addRumours({ source, list() -> [{ id, text, where?: {x, z}, heard? }], hear(id) })
     for (const P of providers) {
@@ -1628,7 +1628,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       scope.on = true; pauseHold(state, 'telescope', () => scope.on);
       scope.yaw = L.look.ry; scope.pitch = -0.03; scope.fov = 9;
       scope.saveFov = camera.fov; scope.saveFar = camera.far; scope.saveStretch = world.viewStretch ?? 4.2;
-      world.viewStretch = 10;
+      world.viewStretch = Math.max(10, scope.saveStretch);
       document.body.appendChild(scopeUI); scope.keys.clear();
     },
     exit() {

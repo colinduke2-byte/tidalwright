@@ -19,6 +19,7 @@
 //    the loaded game has the same floes in the same places round her as the saved one, none of them over her.
 // 4. Co-op: a guest's trades go to the host's stall and never into the guest's own save; a guest's own north stall (from its own
 //    solo play) comes back from its save unchanged (trade-ui.js stallRecord, as for the coral chain).
+import './as-made.mjs';
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 register('../ship/hooks.mjs', import.meta.url);

@@ -61,6 +61,7 @@ import { livesHere } from './sealife.js';
 import * as P from './poi-props.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
+import { partOf } from './oneworld.js';
 import { homeLayer, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 import { LOOT_PRICES } from './catch.js';   // Phase 12 (1.7): a region wreck's own loot gets its price there
 import { upTo } from './instup.js';   // perf review 2 (P2-05): only the drawn instances are sent
@@ -928,7 +929,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
     if (ev === 'in') {
       if (!w.parts) return;
       const type = w.type === 'steamer' ? null : w.type;
-      const reg = atHome() ? null : readRegionWreck(w);
+      const reg = atHome() && (partOf(w.id) || 'home') === 'home' ? null : readRegionWreck(w);
       for (const p of w.parts) {
         let t = w.type === 'steamer' ? 'steamer-' + p.half : type;
         if (reg && !defs[t] && reg.picks.some((q) => q.part === p.half)) t = 'bare';

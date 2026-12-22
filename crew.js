@@ -63,7 +63,7 @@ import { RIG, headSheetLead } from './ship.js';
 import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phase 14: a guest's own boat when the session ends
-import { REGION } from './region.js';
+import { worldId } from './region.js';
 import { helmLean, tillerLean, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
 import { deckAt, tab } from './partboxes.js';   // the walked height across a catamaran's hulls
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
@@ -803,7 +803,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   function ownBoatBack() {
     const rec = ownBoat; ownBoat = null;
     const dist = Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z);
-    const to = boatAfterSession(rec, { mode: player.mode, dist, origin: ORIGIN, region: REGION.id, boat });
+    const to = boatAfterSession(rec, { mode: player.mode, dist, origin: ORIGIN, region: worldId(), boat });
     ownBoatEnd = to.kind;
     if (to.kind === 'stay') return;
     boat.position.x = to.x; boat.position.z = to.z; boat.heading = to.heading; boat.speed = 0;
@@ -830,7 +830,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       return;
     }
     if (from === 'solo') baseAuto = boat.autoTrim;
-    if (to === 'guest' && from === 'solo') ownBoat = ownBoatRecord(boat, ORIGIN, REGION.id);   // before the host's boat takes her place
+    if (to === 'guest' && from === 'solo') ownBoat = ownBoatRecord(boat, ORIGIN, worldId());   // before the host's boat takes her place
     ensureExtras();
     if (to === 'host') {
       boat.puppet = null;

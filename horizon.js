@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { CLOUD_GLSL, cloudUniforms, cloudTexture } from './clouds.js';
 export { CLOUD_GLSL, cloudUniforms };
-import { islands as regionIslands, look as regionLook, isHome, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's islands and look
+import { islands as regionIslands, look as regionLook, isHome, onWorldChange } from './region.js';
+import { FAR_AIR } from './oneworld.js';   // Phase 11 (2.5): the current region's islands and look
 
 // The air between the camera and everything far off (one set of uniform objects, read by the sky dome, the water and every toon
 // material, so they all haze to the very same colour):
@@ -77,7 +78,7 @@ const ISLANDS = regionIslands();   // (the home atlas at load)
 // Another region (2.5): its first 8 islands, with the air of its look.haze (by island id, the ISLE_AIR shape; plain air where it
 // names none); the rest of the slots empty. At home the table is ISLE_AIR, as at load. The vectors are rewritten in place.
 const _ac = new THREE.Color();
-onRegionChange(() => {
+onWorldChange(() => {
   const L = regionIslands().slice(0, 8), table = isHome() ? ISLE_AIR : ((regionLook() && regionLook().haze) || {}), plain = ISLE_AIR.home;
   for (let i = 0; i < 8; i++) {
     const I = L[i], A = I ? table[I.id] || plain : null;
@@ -85,6 +86,17 @@ onRegionChange(() => {
     HAZE.isle.vec[i].set(I.x, I.z, I.r * ISLE_AIR_REACH, A.mist); _ac.set(A.tint); HAZE.isleTint.vec[i].set(_ac.r, _ac.g, _ac.b, A.height);
   }
 });
+// More than eight islands (the one connected sea has twelve): the eight whose shores are nearest (x, z). world.js asks twice a second.
+const AIR_OF = (I) => ISLE_AIR[I.id] || FAR_AIR[I.id] || ISLE_AIR.home;
+export function nearestAir(x, z) {
+  const IL = regionIslands(); if (IL.length <= 8) return;
+  const L = IL.map((I) => ({ I, d: Math.hypot(I.x - x, I.z - z) - I.r })).sort((a, b) => a.d - b.d);
+  for (let i = 0; i < 8; i++) {
+    const I = L[i].I, A = AIR_OF(I), k = 1 - ssAir(L[8].d - 600, L[8].d, L[i].d);   // (the last to be let in comes in softly)
+    HAZE.isle.vec[i].set(I.x, I.z, I.r * ISLE_AIR_REACH, A.mist * k); _ac.set(A.tint).lerp(_aw, 1 - k); HAZE.isleTint.vec[i].set(_ac.r, _ac.g, _ac.b, A.height);
+  }
+}
+const _aw = new THREE.Color(1, 1, 1);
 /** The same in JS (tests): { r, g, b, a } for a thing at (x, y, z), dist m from the eye. */
 export function isleAir(x, y, z, dist) {
   const o = { r: 1, g: 1, b: 1, a: 0 }, far = ssAir(ISLE_AIR_RANGE[0], ISLE_AIR_RANGE[1], dist);

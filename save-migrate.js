@@ -13,12 +13,17 @@
 //   3   Phase 11: regions (docs/PHASE11.md section 7). `world` gains `region` ('home' = region 0) and `origin` ({ ix, iz } in
 //       4096 m steps; positions stay local, so for the home sea they are unchanged), `voyage` (null: not at sea) and `chart`
 //       ({ regions, log }) are new, and the other saved world metres (waypoint, shipsBoat, trails.pos) are marked `region`.
+//   4   One connected sea: the coral chain and the north lie in the home sea (places.js), so every place saved in them, or on the open
+//       sea between, is moved to where it is now (one-save.js); their charts join the home map (`explored` is an e3 string), a voyage
+//       between them is over, and `port` says which part she last made landfall in.
 //
 // To change the save format: add a step at the end of STEPS (and bump SAVE_VERSION by the same one), add a fixture of the old
 // shape under tests/saves/fixtures/history/, and a check in tests/saves/migrate-node.mjs.
 import { migrateSpeciesIds } from './species/legacy.js';
+import { ONE } from './places.js';
+import { toOneWorld } from './one-save.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = ONE ? 4 : 3;
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const num = (v, fallback) => (Number.isFinite(v) ? v : fallback);
@@ -59,6 +64,8 @@ export const STEPS = [
     if (isObj(g.trails)) out.trails = { ...g.trails, region: typeof g.trails.region === 'string' ? g.trails.region : 'home' };   // (the region of every position in trails.pos)
     return out;
   },
+  // 3 -> 4: the far regions lie in the home sea (one-save.js): every place saved in them or on the open sea is put where it is now.
+  (g) => toOneWorld(g),
 ];
 
 /** The save's format number: 0 for a save with no version at all (or a zero or negative one). */
