@@ -507,11 +507,11 @@ function createPuffs(root, cap = 220) {
   // soft clouds, not balls: thin at the rim, thick in the middle, torn by a slow noise that is each puff's own (aA.y: its seed, aA.z: a bubble keeps its rim)
   const mat = critMat('puff', { transparent: true, vdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;', color: 'vPA = aA; vPO = position; vPN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * position); vPV = -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz;',
     fdecl: 'varying vec4 vPA; varying vec3 vPN, vPV, vPO;\nfloat pn(vec3 p) { vec3 q = p * 5.0 + vPA.y; return sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.4 * sin(q.z * 1.1)) + 0.5 * sin(q.z * 2.3 + q.x * 1.9 + 2.0 * sin(q.y)); }',
-    frag: 'float pf = abs(dot(normalize(vPN), normalize(vPV))); diffuseColor.a *= vPA.x * mix(smoothstep(0.12, 0.95, pf + 0.16 * pn(vPO)), 1.0, vPA.z);' });
+    frag: 'float pf = abs(dot(normalize(vPN), normalize(vPV))); diffuseColor.a *= vPA.x * mix(smoothstep(0.2, 1.25, pf + 0.45 * pn(vPO)), 1.0, vPA.z);' });
   const body = new Body(root, puffGeo(), mat, cap, 'puffs', { colors: true, fixed: true });
   body.mesh.renderOrder = 2;
   const P = new Float32Array(cap * 3), V = new Float32Array(cap * 3), life = new Float32Array(cap), max = new Float32Array(cap), s0 = new Float32Array(cap), s1 = new Float32Array(cap), kind = new Uint8Array(cap);
-  const cols = [C('#d8c49a'), C('#1a1414'), C('#e8f6ff')];
+  const cols = [C('#bfa678'), C('#1a1414'), C('#e8f6ff')];
   let next = 0, live = 0;
   function emit(x, y, z, vx, vy, vz, k, lt, a, b) {
     const i = next; next = (next + 1) % cap;
@@ -522,7 +522,7 @@ function createPuffs(root, cap = 220) {
     count: 0,
     /** a cloud of sand: n puffs spreading at about `speed` m/s */
     sand(x, y, z, n = 8, speed = 1, size = 0.5) {
-      for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = speed * (0.4 + Math.random() * 0.8); emit(x, y + 0.05, z, Math.cos(a) * s, 0.25 + Math.random() * 0.5 * speed, Math.sin(a) * s, 0, 2.2 + Math.random() * 1.6, size * 0.25, size * (0.9 + Math.random() * 0.7)); }
+      for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = speed * (0.4 + Math.random() * 0.8); emit(x + Math.cos(a * 3.1) * size * 0.35 * Math.random(), y + 0.05, z + Math.sin(a * 3.1) * size * 0.35 * Math.random(), Math.cos(a) * s, 0.25 + Math.random() * 0.5 * speed, Math.sin(a) * s, 0, 2.2 + Math.random() * 1.6, size * 0.25, size * (0.9 + Math.random() * 0.7)); }
       api.count += n;
     },
     ink(x, y, z, vx = 0, vz = 0, n = 10, size = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = (0.3 + Math.random() * 0.5) * size; emit(x, y, z, vx * 0.3 + Math.cos(a) * s, 0.15 + Math.random() * 0.3, vz * 0.3 + Math.sin(a) * s, 1, 3.5 + Math.random() * 2.5, 0.15, (0.9 + Math.random() * 0.6) * size); } api.count += n; },
@@ -539,8 +539,8 @@ function createPuffs(root, cap = 220) {
         if (kind[i] === 2 && P[k + 1] > -0.2) { life[i] = 0; continue; }
         const u = 1 - life[i] / max[i], s = s0[i] + (s1[i] - s0[i]) * Math.sqrt(u);
         if (!inView(F, P[k], P[k + 1], P[k + 2], s)) continue;
-        const j = body.put(P[k], P[k + 1], P[k + 2], i, i * 0.7, 0, s, s * 0.8, s);
-        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.55) * (1 - u) * Math.min(1, u * 8 + 0.2), i * 1.37, kind[i] === 2 ? 1 : 0, 0); body.col(j, cols[kind[i]]);
+        const j = body.put(P[k], P[k + 1], P[k + 2], i, i * 0.7, 0, s, s * (kind[i] === 0 ? 0.55 : 0.8), s);
+        body.a(j, (kind[i] === 1 ? 0.85 : kind[i] === 2 ? 0.7 : 0.55) * (1 - u) * Math.min(1, kind[i] === 0 ? u * 5 + 0.05 : u * 8 + 0.2), i * 1.37, kind[i] === 2 ? 1 : 0, 0); body.col(j, cols[kind[i]]);
       }
       body.end();
     },

@@ -22,13 +22,12 @@ function material() {
         gl_Position = projectionMatrix * mv; }`,
     fragmentShader: /* glsl */`
       varying vec2 vP; varying vec3 vM; varying vec3 vL;
-      float el(vec2 p, vec2 c, vec2 r) { return length((p - c) / r); }
-      // a bare sole: the ball, the waist, the heel and five toes, in metres from its middle (toes at +z); 1 on its outline
+      // the sole of a sandal, in metres from its middle (toes at +z): broad at the ball, waisted, round at the heel; 1 on its outline
       float sole(vec2 p) {
-        float f = min(min(el(p, vec2(-0.004, 0.045), vec2(0.042, 0.055)), el(p, vec2(0.010, -0.015), vec2(0.026, 0.065))), el(p, vec2(0.0, -0.088), vec2(0.031, 0.037)));
-        for (int i = 0; i < 5; i++) { float k = float(i); f = min(f, el(p, vec2(-0.034 + 0.0165 * k, 0.118 - 0.0042 * k * k * 0.75), vec2(0.0115 - 0.001 * k, 0.0135 - 0.0012 * k))); }
-        return f;
+        float k = clamp((p.y + 0.125) / 0.25, 0.0, 1.0), hw = 0.034 + 0.016 * smoothstep(0.35, 0.78, k) - 0.007 * exp(-pow((k - 0.38) / 0.16, 2.0)), cx = 0.006 * sin(3.1416 * k);
+        float over = max(abs(p.y) - 0.125 + hw * 0.9, 0.0); return length(vec2(p.x - cx, over)) / hw;
       }
+      float tread(vec2 p, float f) { return smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(p.y * 260.0 + 9.0 * p.x * p.x * 40.0)) * (1.0 - smoothstep(0.6, 0.85, f)); }   // the ribs under it
       void main() {
         vec2 p = vP; float f = sole(p), w = fwidth(f) + 0.12, u = vM.x, a; vec3 c;
         if (vM.y < 0.5) {
@@ -36,10 +35,10 @@ function material() {
           vec2 sl = vL.xz; float ll = length(sl); sl = ll > 0.05 ? sl / ll : vec2(0.0); float low = 1.0 - smoothstep(0.35, 0.95, abs(vL.y));
           float q = sole(p + sl * 0.013), in1 = 1.0 - smoothstep(1.0 - w, 1.0 + w, f), bank = (1.0 - in1) * (1.0 - smoothstep(1.15, 1.7, f));
           float wall = clamp((q - f) * 1.6, -1.0, 1.0), soft = 1.0 - 0.75 * u;                       // (+: the light comes over this edge)
-          float dark = (in1 * (0.26 + 0.42 * max(wall, 0.0) * (0.5 + 0.5 * low)) + bank * 0.2 * max(-wall, 0.0)) * soft, lit = (in1 * 0.34 * max(-wall, 0.0) + bank * 0.26 * max(wall, 0.0)) * soft;
+          float dark = (in1 * (0.3 + 0.05 * tread(p, f) * (1.0 - u) + 0.42 * max(wall, 0.0) * (0.5 + 0.5 * low)) + bank * 0.2 * max(-wall, 0.0)) * soft, lit = (in1 * 0.42 * max(-wall, 0.0) + bank * 0.36 * max(wall, 0.0)) * soft;
           a = max(dark, lit); c = mix(vec3(0.16, 0.11, 0.06), vec3(0.93, 0.83, 0.62) * clamp(0.25 + vL.y, 0.12, 0.9), lit / max(lit + dark, 1e-3)); a *= 1.0 - smoothstep(0.55, 1.0, u);
         }
-        else { float e = 1.05 - 0.9 * u * u; a = (1.0 - smoothstep(e - w - 0.25 * u, e + w, f)) * 0.36 * (1.0 - smoothstep(0.7, 1.0, u)); c = vec3(0.05, 0.06, 0.08); }
+        else { float e = 1.05 - 0.9 * u * u; a = (1.0 - smoothstep(e - w - 0.25 * u, e + w, f)) * (0.27 + 0.05 * tread(p, f) * (1.0 - u)) * (1.0 - smoothstep(0.7, 1.0, u)); c = vec3(0.05, 0.06, 0.08); }
         a *= vM.z; if (a < 0.01) discard; gl_FragColor = vec4(c, a);
       }`,
   });

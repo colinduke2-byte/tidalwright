@@ -1649,7 +1649,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     } else if (m === 'dive' && half !== st.strokeHalf) {
       st.strokeHalf = half;   // a fin beat close over the bottom lifts the sand behind it; the closer and harder, the more
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), x = position.x - fx * 1.1, z = position.z - fz * 1.1, gy = world.groundAt(x, z), k = 1 - (position.y - gy - 0.25) / 1.3;
-      if (hs > 0.5 && k > 0 && soft(x, z)) touch.silt(1 + Math.round(3 * Math.min(k, 1) * clamp(hs / 2.4, 0.4, 1.3)), x, gy, z, 0.25 + 0.35 * k, 0.35 + 0.4 * k);
+      if (hs > 0.5 && k > 0 && soft(x, z)) touch.silt(2 + Math.round(4 * Math.min(k, 1) * clamp(hs / 2.4, 0.4, 1.3)), x, gy, z, 0.25 + 0.35 * k, 0.35 + 0.4 * k);
     } else if (m === 'swim' && half !== st.strokeHalf) {
       st.strokeHalf = half;
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);

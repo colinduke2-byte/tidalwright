@@ -118,7 +118,7 @@ export const touch = {
     if (!first && m === 'swim' && o.m === 'dive') { touch.ring(x, z, 1.6, 1.5, 0.9); touch.drops(10, x, surf(x, z), z, 0.2, 1.3, 0.5, 0.012); touch.foam(2, x, z, 0.25, 0.2, 1.8, 0.55); }   // up again
     if (!first && m === 'dive' && o.m === 'swim') { touch.drops(10, x - Math.sin(yaw) * 0.5, surf(x, z), z - Math.cos(yaw) * 0.5, 0.15, 1.7, 0.5, 0.012); touch.foam(2, x, z, 0.15, 0.2, 1.8, 0.6); }   // the fins flick under
     if (m === 'dive') { o.air = (o.air ?? 2) - dt; if (o.air <= 0) { o.air = rr(2.6, 4); touch.bubbles(5, x + Math.sin(yaw) * 0.4, y + 0.15, z + Math.cos(yaw) * 0.4, 0.1); } }
-    if (m === 'dive' && speed > 0.5 && D.marks) { o.fin = (o.fin || 0) + dt * 1.6; if (o.fin > 1) { o.fin = 0; const gx = x - Math.sin(yaw) * 1.1, gz = z - Math.cos(yaw) * 1.1, g = D.marks.ground(gx, gz), k = 1 - (y - g - 0.25) / 1.3; if (k > 0) touch.silt(1 + Math.round(3 * Math.min(1, k)), gx, g, gz, 0.25 + 0.35 * k, 0.35 + 0.4 * k); } }
+    if (m === 'dive' && speed > 0.5 && D.marks) { o.fin = (o.fin || 0) + dt * 1.6; if (o.fin > 1) { o.fin = 0; const gx = x - Math.sin(yaw) * 1.1, gz = z - Math.cos(yaw) * 1.1, g = D.marks.ground(gx, gz), k = 1 - (y - g - 0.25) / 1.3; if (k > 0) touch.silt(2 + Math.round(4 * Math.min(1, k)), gx, g, gz, 0.25 + 0.35 * k, 0.35 + 0.4 * k); } }
     if (m === 'swim' && speed > 0.5) touch.cut(o.vee || (o.vee = {}), x + Math.sin(yaw) * 0.5, z + Math.cos(yaw) * 0.5, dt, 0.16);
     else if (m === 'walk' && wade > 0.15) touch.cut(o.vee || (o.vee = {}), x, z, dt, 0.12); else if (o.vee) o.vee.on = false;
     if (m === 'walk' && D.marks && wade < 0.03) { o.foot = (o.foot || 0) + speed * dt; if (o.foot > 0.72) { o.foot = 0; o.fs = -(o.fs || 1); D.marks.walk(x, y, z, yaw, o.fs, o.soak || 0); } }
