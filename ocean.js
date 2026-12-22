@@ -2199,16 +2199,17 @@ function createSeaway(ocean) {
       W.z0 = Z.z0; W.z1 = Z.z1; W.len = L;
     },
     /** Fit the surface under her: position (px, pz), forward (fx, fz), port (lx, lz). */
-    fit(px, pz, fx, fz, lx, lz, t, own = null) {
+    fit(px, pz, fx, fz, lx, lz, t, own = null, fair = false) {   // fair: a fair-weather sea, six points do (her middle line, and both sides amidships)
       let sm = 0, smz = 0, sd = 0, tw = 0; const h = ocean.feelAt ?? ocean.heightAt;   // (with the wakes of other boats)
       for (let i = 0; i < SEAWAY_N; i++) {
         const zb = zs[i], xb = xs[i], cx = px + fx * zb, cz = pz + fz * zb;
+        if (fair && i !== 2) { const m = h(cx, cz, t, own); sm += ws[i] * m; smz += ws[i] * m * (zb - zbar); continue; }
         const hp = h(cx + lx * xb, cz + lz * xb, t, own), hs = h(cx - lx * xb, cz - lz * xb, t, own), m = 0.5 * (hp + hs);
         sm += ws[i] * m; smz += ws[i] * m * (zb - zbar); sd += xb * (hp - hs);
         if (i !== 2) tw += (i > 2 ? 1 : -1) * (hp - hs) / (4 * Math.max(xb, 0.2 * wide0));
       }
       W.twist = tw;
-      const b = smz / szz, heave = sm - b * zbar, pitch = Math.atan(b), roll = Math.atan(sd / (2 * sxx));
+      const b = smz / szz, heave = sm - b * zbar, pitch = Math.atan(b), roll = Math.atan(sd / (2 * (fair ? xs[2] * xs[2] : sxx)));
       const el = t - lastT;
       if (el > 1e-4 && el < 0.2) { W.heaveV = (heave - W.heave) / el; W.pitchV = (pitch - W.pitch) / el; W.rollV = (roll - W.roll) / el; W.slopeV = (b - W.slope) / el; }
       else if (el !== 0) W.heaveV = W.pitchV = W.rollV = W.slopeV = 0;
@@ -2427,10 +2428,10 @@ export function createBoat(scene, ocean, world) {
   // A long hull (TU.fit, heel.js) rides the fitted surface in every sea; each boat answers it at her own pace (TU.heaveK, pitchK, rollK,
   // calmK, leadK). st.heave is the height of her middle (TU.cz ahead of her origin; the sloop's is her origin).
   const PR = { h: 0, p: 0, r: 0 };   // the five-point ride: height, pitch, roll
-  function rideSeaway(k, squat, lean, fx, fz, lx, lz, t, dt) {
+  function rideSeaway(k, swellK, squat, lean, fx, fz, lx, lz, t, dt) {
     const pos = group.position, cz = TU.cz;
     seaway.shape(model.geom ? model.geom.tier | 0 : 0);
-    seaway.fit(pos.x, pos.z, fx, fz, lx, lz, t, group);
+    seaway.fit(pos.x, pos.z, fx, fz, lx, lz, t, group, swellK <= 0);
     const lead = RIDE.lead * k * TU.leadK, ama = TU.ama > 0;
     const hT = lerp(PR.h, seaway.heave + cz * seaway.slope, k);
     const pT = lerp(PR.p, seaway.pitch, k) * TU.wavePitch + squat;
@@ -2837,7 +2838,7 @@ export function createBoat(scene, ocean, world) {
       st.heel = drawnHeel(st.press, TU);
       const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig;   // heel.js: drawn, never read back by the sailing
       const rollIn = lean - st.yawRate * v * 0.02 + st.kick;
-      if (ride > 0) rideSeaway(ride, squat, rollIn, fx, fz, lx, lz, t, dt);   // a seaway: she rides the real surface
+      if (ride > 0) rideSeaway(ride, swRide, squat, rollIn, fx, fz, lx, lz, t, dt);   // a seaway: she rides the real surface
       else {
         const z = TU.calmK;
         st.heaveV = spring(st.heave, st.heaveV, PR.h, 5.0 * TU.heaveK, 0.55 + z, dt);
