@@ -222,7 +222,7 @@ function ribbon(b, p, g, H, rng, lift) {
   const pts = []; for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i - 1], c = p.pts[i], L = Math.hypot(c.x - a.x, c.z - a.z), n = Math.max(1, Math.round(L / (p.id === 'lookout' ? 3.4 : 2.3))); for (let k = i > 1 ? 1 : 0; k <= n; k++) pts.push([a.x + (c.x - a.x) * k / n, a.z + (c.z - a.z) * k / n]); }
   let last = null, m0 = COL.path;
   for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, nx = -(c[1] - a[1]) / L, nz = (c[0] - a[0]) / L, w = p.w / 2;
+    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, nx = -(c[1] - a[1]) / L, nz = (c[0] - a[0]) / L, w = p.w / 2 * ((i === pts.length - 1 && p.id !== 'meeting') || (i === 0 && p.id === 'shore') ? 0.5 : 1);   // a way that ends narrows out
     const row = [-1, 0, 1].map((k) => { const o = k ? k * w * (0.86 + rng() * 0.3) : (rng() - 0.5) * 0.2, x = pts[i][0] + nx * o, z = pts[i][1] + nz * o; return [x, g(x, z) + (k ? lift - 0.015 : lift + 0.012), z]; });
     if (last && H(pts[i][0], pts[i][1]) > 0.35) for (const k of [0, 1]) { const e = k ? [last[2], row[2], row[1], last[1]] : [last[0], row[0], row[1], last[1]]; quad(b, e[0], e[1], e[2], e[3], COL.pathE, [0, 1, 0], m0); }
     m0 = COL.path.clone().multiplyScalar(0.9 + rng() * 0.12);   // trodden unevenly

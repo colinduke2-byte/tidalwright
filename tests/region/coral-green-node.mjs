@@ -82,6 +82,9 @@ ok('five shore houses, five yards, each its own kind', G.yards.length === 5 && n
   for (let s = -88; s <= 90; s += 2) { const p = plan.pathAt(s), d = Math.min(...all.map((l) => Math.hypot(l.x - p.x, l.z - p.z))); if (d > worst) { worst = d; at = s; } }
   ok(`along the shore path you are never more than 11 m from a light that burns all night (${f1(worst)} m at s ${at})`, worst <= 11);
   ok('a lantern on the far beach and at the slip', all.some((l) => Math.hypot(l.x - plan.places.lookout.x, l.z - plan.places.lookout.z) < 8) && all.some((l) => Math.hypot(l.x - plan.shed.slip.x, l.z - plan.shed.slip.z) < 9));
+  { const LG = LI.lightGeometry(plan), G3 = LG.pos; let n = 0, under = 0; for (const l of G.lamps) { const lx = l.x + Math.sin(l.ry) * VG.PLAMP.arm, lz = l.z + Math.cos(l.ry) * VG.PLAMP.arm; for (let i = 0; i < G3.length; i += 3) if (Math.hypot(G3[i] - lx, G3[i + 2] - lz) < LI.LIGHTS.path + 0.01 && G3[i + 1] < G.ground(G3[i], G3[i + 2]) + 0.4) { n++; if (G3[i + 1] < G.ground(G3[i], G3[i + 2]) + 0.058) under++; } }
+    ok(`the lanterns' pools lie over the paths, not under them (${n} points, ${under} under)`, n > 1000 && under < n * 0.01); }
+  ok('the meeting house\'s back panels are lit of an evening', plan.meeting.glow.length === 4);
   ok('every stilt house shows a window to the lagoon', plan.houses.filter((h) => h.kind === 'stilt').every((h) => h.glowSea && h.glowSea.length === 1 && Math.abs(Math.cos(h.glowSea[0].ry - h.ry) + 1) < 1e-9));
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(); camera.position.set(plan.centre.x + 100, 3, plan.centre.z + 900);
   const S = LI.installLights({ scene, camera, state: { hour: () => 21 } }), far = scene.getObjectByName('brightwater-far-lights'), n = far.geometry.attributes.position.count;

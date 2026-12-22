@@ -14,6 +14,7 @@
 //                                 island's own merged props mesh (K.builder, shore.js mats().solid: no new material, no new call),
 //                                 the walkways and the jetty into K.walk, the walls into K.boxes, the posts into K.obstacles, the jetty
 //                                 into K.docks (docking.js moors at it). A generator that yields through the island's pace.
+//                                 The grounds between the houses (the green, paths, yards, canoes, nets, path lanterns) are village-green.js.
 //   villageFar(I, H)              a cheap far model (a few hundred triangles, mats().solid) for ringatoll.js buildFar.
 //   villageClear(I, H)            (x, z) -> true where the motu's palms and scrub must leave room for the village.
 //   whereAt(person, hour, plan)   where a person is at a game hour: { x, z, moving, doing, inside, yaw, place }. Pure: a person's
@@ -339,6 +340,7 @@ function lightsOf(plan) {
   out.push({ x: M.x, y: M.floor + 2.35, z: M.z, kind: 'lamp', r: 10, owner: null, fy: M.floor });   // one hung in the middle of the meeting house: the hall glows across the lagoon
   out.push({ x: plan.fire.x, y: H(plan.fire.x, plan.fire.z), z: plan.fire.z, kind: 'fire', r: 11, owner: null, fy: H(plan.fire.x, plan.fire.z) });
   out.push({ x: plan.oven.x, y: H(plan.oven.x, plan.oven.z), z: plan.oven.z, kind: 'ember', r: 4, owner: null, fy: H(plan.oven.x, plan.oven.z) });
+  { const P = loc(M.x, M.z, M.ry); M.glow = [-0.81, -0.41, 0.41, 0.81].map((u) => { const [x, z] = P(u * (M.w / 2 - 0.3), -(M.dp / 2 - 0.3) + 0.05); return { x, y: M.floor + 0.55, z, ry: M.ry, w: M.w * 0.18, h: 1.8 }; }); }
   for (const h of plan.houses) {
     const P = loc(h.x, h.z, h.ry), y = h.floor;
     if (h.kind === 'shore') {
