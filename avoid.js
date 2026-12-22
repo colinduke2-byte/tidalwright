@@ -25,6 +25,7 @@
 // Cost: only animals within BIG_R / FISH_R of the camera are touched; spatial hashes, no allocation per frame.
 import { TIERS } from './shipyard.js';
 import { onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
+import { floorGrid } from './lifefloor.js';
 import { groundDirtySince } from './terrain.js';   // P2-02/06: a ground mod clears the kept floor cells
 import { REGION } from './region.js';
 
@@ -107,7 +108,10 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   // per cell and kept across frames (floorMemo above), so a pod or a school reading the same patch of sea floor shares the lookups.
   const gMemo = floorMemo(world, ground);
   const groundQ = gMemo.q;
-  const g0Of = (b) => { if (b.g0F !== frameN) { b.g0 = ground(b.rawx, b.rawz); b.g0F = frameN; } return b.g0; };
+  // The kept sea floor (lifefloor.js, shared with the fish that swim over it): good to a few centimetres on open bottom; `steep` says
+  // when it is not (beside a rock's edge), and then the exact floor is asked.
+  const KEPT = world.groundAt ? floorGrid(world) : null;
+  const g0Of = (b) => { if (b.g0F !== frameN) { let g = KEPT ? KEPT.q(b.rawx, b.rawz) : NaN; if (!KEPT || KEPT.steep) g = ground(b.rawx, b.rawz); b.g0 = g; b.g0F = frameN; } return b.g0; };
   const cp = camera.position;
 
   // ---- animal meshes
@@ -387,7 +391,13 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     return c.v;
   };
   const seaAt = (x, z) => ocean.heightAt(x, z, simT);
-  const bedPen = (q, r, ns) => { const G = samples(q, ns, gRaw, gOth, ground, 0); let p = -1e9; for (let s = 0; s <= ns; s++) p = Math.max(p, G[s] - (q.ay + (q.by - q.ay) * s / ns - r)); return p; };
+  const bedPen = (q, r, ns) => {
+    if (KEPT) {   // well clear of the kept floor: that is the answer (only a depth above 0 or near it matters); else the exact floor
+      let p = -1e9, st = false; for (let s = 0; s <= ns; s++) { const u = s / ns, g = KEPT.q(q.ax + (q.bx - q.ax) * u, q.az + (q.bz - q.az) * u); if (KEPT.steep) st = true; p = Math.max(p, g - (q.ay + (q.by - q.ay) * u - r)); }
+      if (p < (st ? -0.9 : -0.12)) return p;
+    }
+    const G = samples(q, ns, gRaw, gOth, ground, 0); let p = -1e9; for (let s = 0; s <= ns; s++) p = Math.max(p, G[s] - (q.ay + (q.by - q.ay) * s / ns - r)); return p;
+  };
   const surfPen = (q, r, ns) => {
     if (Math.max(q.ay, q.by) + r <= -crest) return -9;   // below the lowest a crest can reach: cannot touch the surface (only positive values matter)
     const H = samples(q, ns, hRaw, hOth, seaAt, simT);
@@ -395,7 +405,14 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     return up;
   };
   // near animals as they are drawn now (those already steered this frame with their new offset), and their script-to-script overlap
-  let nbN = 0, bigExt = 0; const nbB = [], nbC = new Float32Array(64 * 8), nbO = new Float32Array(64 * 3), nbBig = new Uint8Array(64);
+  let nbN = 0, bigExt = 0; const nbB = [], nbC = new Float32Array(64 * 8), nbO = new Float32Array(64 * 3), nbBig = new Uint8Array(64), nbH = new Float32Array(64);
+  // How deep the body drawn at Q (radius r) is in near animal j, less what their two scripts are (m). Most pairs are apart: those are
+  // told by their middles alone when they cannot be deeper than `least` (then `least` comes back); else C holds the closest points.
+  function nbPen(r, half, j, least) {
+    const k = j * 8, dx = Q.cx - (nbC[k] + nbC[k + 3]) * 0.5, dy = Q.cy - (nbC[k + 1] + nbC[k + 4]) * 0.5, dz = Q.cz - (nbC[k + 2] + nbC[k + 5]) * 0.5, e = r + nbC[k + 6] - nbC[k + 7], lim = e - least + half + nbH[j] + 1e-3;
+    if (lim <= 0 || dx * dx + dy * dy + dz * dz > lim * lim) return least;
+    return e - segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]);
+  }
   let gB = null, gReach = 0;
   function nbAdd(n) {
     // An animal already finished this frame is taken where it is drawn. One not finished yet is taken at its script's pose: it
@@ -407,7 +424,9 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     if (Math.abs(n.rawx + ox - b.rawx) > lim || Math.abs(n.rawz + oz - b.rawz) > lim || Math.abs(n.rawy + oy - b.rawy) > lim) return;
     caps(n, ox, oy, oz, fin ? ns[no + 6] : 0, NQ);
     const k = nbN * 8; nbC[k] = NQ.ax; nbC[k + 1] = NQ.ay; nbC[k + 2] = NQ.az; nbC[k + 3] = NQ.bx; nbC[k + 4] = NQ.by; nbC[k + 5] = NQ.bz; nbC[k + 6] = n.r;
-    nbC[k + 7] = Math.max(b.r + n.r - segs(RQ.ax, RQ.ay, RQ.az, RQ.bx, RQ.by, RQ.bz, n.rawx - n.ux * n.half, n.rawy - n.uy * n.half, n.rawz - n.uz * n.half, n.rawx + n.ux * n.half, n.rawy + n.uy * n.half, n.rawz + n.uz * n.half), 0);
+    const cx = b.rawx - n.rawx, cy = b.rawy - n.rawy, cz = b.rawz - n.rawz, rr = b.r + n.r, far = b.half + n.half + rr;   // (too far apart to touch: no overlap, no search for the closest points)
+    nbC[k + 7] = cx * cx + cy * cy + cz * cz > far * far ? 0 : Math.max(b.r + n.r - segs(RQ.ax, RQ.ay, RQ.az, RQ.bx, RQ.by, RQ.bz, n.rawx - n.ux * n.half, n.rawy - n.uy * n.half, n.rawz - n.uz * n.half, n.rawx + n.ux * n.half, n.rawy + n.uy * n.half, n.rawz + n.uz * n.half), 0);
+    nbH[nbN] = n.half;
     nbO[nbN * 3] = ox; nbO[nbN * 3 + 1] = oy; nbO[nbN * 3 + 2] = oz; nbBig[nbN] = fin && n.L > 2 * b.L && (ox !== 0 || oy !== 0 || oz !== 0) ? 1 : 0;
     nbB[nbN++] = n;
   }
@@ -431,17 +450,18 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     let v = Math.max(sBed ? bedPen(Q, b.r, sNs) - Math.max(rawB, 0) : -1, surfPen(Q, b.r, sNs) - Math.max(rawS, 0) - surfTol());
     if (sNear) v = Math.max(v, hullPen(Q, b.r) - Math.max(rawH, 0));
     if (sChain) v = Math.max(v, chainPen(Q, b.r) - Math.max(rawC, 0));
-    for (let j = 0; j < nbN; j++) { const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]); v = Math.max(v, b.r + nbC[k + 6] - d - nbC[k + 7]); }
+    for (let j = 0; j < nbN; j++) v = Math.max(v, nbPen(b.r, b.half, j, v));
     return v;
   }
   const nbOff = [0, 0, 0];
   function pushOffNeighbours(b, ox, oy, oz, psi, passes) {   // translate the pose (o, psi) off any near animal it is drawn deeper into than the two scripts are
-    for (let pass = 0; pass < passes; pass++) for (let j = 0; j < nbN; j++) for (let it = 0; it < 2; it++) {
-      caps(b, ox, oy, oz, psi, Q); const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]), e = b.r + nbC[k + 6] - d - nbC[k + 7];
-      if (e <= EPS) break;
+    let placed = false, hit = true;
+    for (let pass = 0; pass < passes && hit; pass++) { hit = false; for (let j = 0; j < nbN; j++) for (let it = 0; it < 2; it++) {   // (a pass that pushed nothing ends it: the next would find the same)
+      if (!placed) { caps(b, ox, oy, oz, psi, Q); placed = true; } const e = nbPen(b.r, b.half, j, EPS);
+      if (e <= EPS) break; placed = false; hit = true;
       let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const l = hyp(dx, dy, dz); if (l > 1e-3) { dx /= l; dy /= l; dz /= l; } else { dx = (b.uid & 1 ? 1 : -1); dy = 0; dz = 0; }
       ox += dx * (e + 0.02); oy += dy * (e + 0.02); oz += dz * (e + 0.02);
-    }
+    } }
     nbOff[0] = ox; nbOff[1] = oy; nbOff[2] = oz;
   }
   function violWorld(b, ox, oy, oz, psi) {   // viol() without the other animals: the floor, the surface, the hull and the chain
@@ -647,7 +667,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     const t0 = performance.now(); simT = t; dt = Math.min(dt, 0.1); lastDt = dt;
     { const c = typeof ocean.crestMax === 'function' ? ocean.crestMax() : 4; crest = Number.isFinite(c) ? Math.max(0, c) : 4; }   // no wave crest is higher than this (m)
     refresh(t); obstacles();
-    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0; bigExt = 0; gMemo.frame();
+    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0; bigExt = 0; gMemo.frame(); if (KEPT) KEPT.tick();
     shown = 0; pushed = 0; frameN++; safeN = safeFix = safeScale = safeSkip = 0;
     // pass 1: read every near animal's raw matrix (or keep the raw one when its system did not rewrite it)
     for (const m of list) {

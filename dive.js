@@ -142,12 +142,15 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           // Snell's window: the whole sky squeezed into a bright disc overhead, its edge at the critical angle (48.6 degrees,
           // cosine 0.661). The edge follows the swell and only a little of the ripple, so it reads as one clear wobbling
           // circle with the dark mirror of the deep all round it, not as ribbons; it stays a pixel or two soft.
-          vec3 Nw = normalize(vec3(-(sx + rip.x * 0.3), 1.0, -(sz + rip.y * 0.3)));
+          vec3 Nw = normalize(vec3(-(sx * 0.8 + rip.x * 0.85), 1.0, -(sz * 0.8 + rip.y * 0.85)));
           float cw = dot(I, Nw), ew = 0.003 + fwidth(cw) * 0.9;
           float win = smoothstep(0.661 - ew, 0.661 + ew, cw);
           vec3 T = refract(I, -N, 1.333); if (dot(T, T) < 0.01) T = reflect(I, -N);
           // through the window: the sky, deep blue overhead and paler toward the rim (where the horizon is squeezed in), and the sun
-          vec3 sky = mix(uSky, vec3(1.0), 0.04 + 0.34 * (1.0 - smoothstep(0.08, 0.75, T.y))) * (0.35 + 0.65 * uDay);
+          vec3 sky = mix(uSky * vec3(0.62, 0.86, 1.0), mix(uSky, vec3(1.0), 0.42), 1.0 - smoothstep(0.12, 0.85, T.y)) * (0.35 + 0.65 * uDay);
+          // the ripples act as small lenses: bright creases run over the window, and over the mirror round it
+          float lens1 = 1.0 - abs(rip.x * 6.0 + rip.y * 4.0 + (n1 - n2) * 0.9), lensK = smoothstep(0.62, 0.98, lens1) * (1.0 - smoothstep(14.0, 60.0, dist));
+          sky += (uGlare * 0.30 + 0.06) * lensK * uDay;
           sky *= 0.88 + 0.22 * ${dvz('p', 0.9, '+ rip * 9.0 + uT * 0.25')};      // the sky breaks up a little in the ripples
           float sd = max(dot(normalize(T), uSun), 0.0);
           sky += uGlare * (smoothstep(0.9955, 0.999, sd) * 1.2 + pow(sd, 160.0) * 0.5 + pow(sd, 12.0) * 0.12) * uDay;   // a small hot sun, not a blob
@@ -161,6 +164,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           // (just outside the window the mirror shows the deep below, so it is darkest right at the rim: the total-reflection ring)
           vec3 mir = uwFog(R.y * 0.55) * (0.62 + 0.38 * smoothstep(0.0, 0.3, 0.661 - cw))
             + uFog[0] * (smoothstep(0.02 - tw, 0.07 + tw, tilt) * 0.08 + smoothstep(0.12 - tw, 0.16 + tw, tilt) * 0.06) * smoothstep(0.03, 0.3, I.y);
+          mir += uFog[0] * 0.35 * lensK * uDay * smoothstep(0.05, 0.4, I.y);
           vec3 col = mix(mir, sky, win);
           col += mix(uSky, vec3(1.0), 0.6) * 0.22 * win * (1.0 - smoothstep(0.661, 0.70, cw)) * (0.35 + 0.65 * uDay);   // the bright rim, just inside the edge
           col += (uFog[0] * 0.55 + vec3(0.12)) * (rain.w * 0.9 + rain.z * 0.22) * (0.35 + 0.65 * uDay);   // the drops: a bright dimple where each one lands, light on its rings
@@ -673,7 +677,8 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
       //  (a little more green in it by day so the deep blue does not slide toward indigo as the red and green are lost)
       _c.copy(dp).multiplyScalar(2.3); _c.g += SEA_LOOK.deepLiftG * day; _c.b += SEA_LOOK.deepLiftB * day;
-      fogMid.copy(sh).lerp(_c, sstep(0, 1, d / (34 * clarity) + 0.15));
+      fogMid.copy(sh).lerp(_c, sstep(0, 1, d / (34 * clarity) + 0.06));
+      { const l = day * Math.exp(-d / 14); fogMid.r += 0.01 * l; fogMid.g += 0.07 * l * (1 - lowSun); fogMid.b += 0.10 * l; fogMid.g *= 1 - 0.2 * lowSun; fogMid.b *= 1 + 0.18 * lowSun; }   // sunlit water near the surface glows
       fogUp.copy(fogMid).lerp(sh, 0.6); fogUp.r += 0.03 * day; fogUp.g += 0.09 * day; fogUp.b += 0.13 * day;
       fogDn.copy(fogMid).lerp(_c, 0.6).multiplyScalar(0.45);
       // the open water loses light with depth as well (less than surfaces do: it is lit from all the way up)
@@ -703,7 +708,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       // fade with depth (the light spreads and is soaked up on the way down) and in murky water
       const sy = SHARED.sunDir.value.y, nt = clamp(SHARED.night.value, 0, 1);
       const sunK = (1 - nt) * sstep(0.03, 0.18, sy) * (0.3 + 0.7 * sstep(0.25, 0.8, sy)) * clamp(SHARED.caustic.value.g, 0.35, 1.2), moonK = 0.2 * nt * sstep(0.2, 0.7, sy);
-      rays.u.uInt.value = 0.34 * (sunK + moonK) * share * Math.exp(-d / 20) * sstep(0.3, 1.0, clarity);
+      rays.u.uInt.value = 0.52 * (sunK + moonK) * share * Math.exp(-d / 20) * sstep(0.3, 1.0, clarity);
       rays.mesh.visible = rays.u.uInt.value > 0.003;
       rays.u.uCenter.value.set(cp.x, cp.y, cp.z); rays.u.uTop.value = surf - 0.25;
       rays.u.uLen.value = clamp(d + 12, 16, 38);

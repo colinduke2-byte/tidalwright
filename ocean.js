@@ -504,6 +504,7 @@ const WATER_FRAG = /* glsl */`
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
   uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
   uniform float uNight;              // 0 day .. 1 night (the key light is the moon)
+  uniform float uSeaKey;             // how brightly sun, moon and sky light the bottom, 1 at noon (sky brightness; the dive view and the reefs' dark read by it)
   uniform float uWind, uKeyK;        // wind strength (1 = the fair 7 m/s breeze); key light strength 0..1 (0 where sun and moon swap)
   uniform vec3 uCaustic;             // caustic light colour times strength (shared with the seabed)
   uniform sampler2D uNoiseTex;       // tiling smooth noise: r, g two noises; b, a the slope of r (mipmapped, so it calms with distance)
@@ -771,7 +772,8 @@ const WATER_FRAG = /* glsl */`
       vec3 wcol = mix(cShallow, cMid, smoothstep(0.5, 15.0, dD));
       wcol = mix(wcol, mix(cMid, cDeep, 0.72), smoothstep(12.0, 52.0, dD));
       float lowSun_ = 1.0 - smoothstep(0.10, 0.50, uSun.y);
-      aDive = clamp(0.10 + lowSun_ * 0.23 + (0.84 - lowSun_ * 0.17) * (1.0 - exp(-dD / mix(15.0, 7.5, lowSun_))), 0.0, 0.95);
+      aDive = uGrabInfo.x > 0.5 ? 0.02 + 0.30 * smoothstep(28.0, 90.0, dD)   // (what lies under is drawn through the clear water below: the surface itself nearly vanishes)
+        : clamp(0.10 + lowSun_ * 0.23 + (0.84 - lowSun_ * 0.17) * (1.0 - exp(-dD / mix(15.0, 7.5, lowSun_))), 0.0, 0.95);
       col = mix(col, mix(wcol, col, 0.16 + 0.10 * shallow), uDive);
     }
     if (uWarm > 0.0) {   // ash and warm water: an ochre-green cast, and the seabed lost in the cloud
@@ -794,8 +796,7 @@ const WATER_FRAG = /* glsl */`
       float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, (cp - cO) * 1.31 + ${nzAt(CAU2, CAU2, 1, 1)} + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
       float r1 = 1.0 - abs(2.0 * ca - 1.0), r2 = 1.0 - abs(2.0 * cb - 1.0);
       float thr = (smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz;
-      col += uCaustic * (thr * (0.14 + 0.10 * uDive) * lit);
-      aDive += thr * 0.14;   // (in the dive view the threads show on the clear water over the sand)
+      col += uCaustic * (thr * 0.14 * lit);   // (none over the dive view: they hid the fish and the bottom under them)
     }
 
     // Stylised sun glint: hard-edged sparkles in a patch between the view reflection and the sun.
@@ -934,7 +935,7 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, mix(cShallow, uFoam, 0.30), clamp(milk, 0.0, 1.0) * 0.38 * lit);
 
     alpha = mix(alpha, 0.93, uMurk);
-    alpha = mix(alpha, max(alpha * 0.2, min(aDive, 0.95) * mix(1.0, 0.35, film)), uDive);
+    alpha = mix(alpha, max(alpha * mix(0.2, 0.05, step(0.5, uGrabInfo.x)), min(aDive, 0.95) * mix(1.0, 0.35, film)), uDive);
 
     // Sky reflection: fresnel by day (far water pales toward the horizon, glassy patches mirror the sky), and the
     // dawn, dusk and night sky colouring the whole sea.
@@ -1117,7 +1118,7 @@ const WATER_FRAG = /* glsl */`
       vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
       float th = mix(thick0, max(thick1, 0.0), ok);
       // (red goes first and fast, blue last: clear tropical water, so white sand a few metres down reads saturated turquoise)
-      vec3 sigma = vec3(0.26, 0.052, 0.03) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;
+      vec3 sigma = vec3(0.26, 0.052, 0.03) * (1.0 + 4.0 * uMurk * (1.0 - 0.7 * uDive) + 2.0 * uWarm) / uTwClarity * (1.0 - 0.74 * uDive);
       // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
       // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
@@ -1126,14 +1127,37 @@ const WATER_FRAG = /* glsl */`
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), ${glf(SEA_LOOK.washTop)} * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));
+      // Reefs to steer by: under a metre or more of water the dark of coral, rock and grass goes darker and pale sand paler, so
+      // a reef is a dark patch on the turquoise from far off and not a thing of thin outlines.
+      float seenL = dot(seen, vec3(0.2126, 0.7152, 0.0722));
+      seen *= mix(1.0, mix(${glf(SEA_LOOK.reefDark)}, ${glf(SEA_LOOK.sandLight)}, smoothstep(${glf(SEA_LOOK.reefLo)}, ${glf(SEA_LOOK.reefHi)}, seenL / max(uSeaKey, 0.03))), smoothstep(0.7, 2.6, th) * (1.0 - uDive));
+      if (uDive > 0.0) {
+        // The dive view: the bottom drawn as a chart of itself. Its slopes are lit from the upper left by their own shape (from the
+        // depth picture), high ground warm and pale, low ground cool and blue, its colours full, and as bright at dusk as by day.
+        vec3 Pw = vWorld - V * (max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * camDist / zW);   // (straight through: the ripples' bending would show as a hatching)
+        vec3 nw = cross(dFdy(Pw), dFdx(Pw)); nw *= (nw.y < 0.0 ? -1.0 : 1.0) / max(length(nw), 1e-6);
+        float rel = clamp(dot(nw, vec3(-0.46, 0.78, -0.42)) / 0.78, 0.0, 1.35), dn = max(-Pw.y, 0.0);
+        // (a low sun is orange: most of that is taken out, or the whole bottom turns yellow)
+        float lowS = 1.0 - smoothstep(0.15, 0.55, uSun.y);
+        vec3 ds = seen * mix(vec3(1.0), vec3(0.72, 1.0, 1.55), lowS * (1.0 - uNight));
+        float dl = dot(ds, vec3(0.2126, 0.7152, 0.0722)) / max(uSeaKey, 0.12);
+        // the water over it: sunlit turquoise over the shallows, a full blue in the deep, and light where it is light, so what lies there keeps its own colour
+        vec3 tint = mix(vec3(0.44, 0.96, 1.0), vec3(0.20, 0.60, 1.05), smoothstep(1.0, 22.0, dn));
+        float chroma = smoothstep(0.25, 0.8, (max(ds.r, max(ds.g, ds.b)) - min(ds.r, min(ds.g, ds.b))) / max(max(ds.r, max(ds.g, ds.b)), 0.02)) * (1.0 - 0.8 * smoothstep(0.28, 0.6, dl));   // coral, weed and fish, not pale sand
+        ds = mix(vec3(dl), ds / max(uSeaKey, 0.12), mix(0.3, 1.35, chroma));
+        if (dl > 0.38) ds *= (0.38 + 0.26 * (1.0 - exp((0.38 - dl) / 0.26))) / dl;   // white sand under a metre or two of water is held back, or it glares and hides its own shape
+        vec3 dv = ds * mix(tint, vec3(0.95, 1.0, 1.0), 0.65 * chroma) * (0.58 + 0.46 * rel);
+        dv *= 1.12 * mix(1.0, 0.62, uNight);
+        seen = mix(seen, max(dv, 0.0), uDive);
+      }
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), (1.0 - 0.75 * uDive) * ${glf(SEA_LOOK.washTop)} * (1.0 - exp(-th * ${glf(SEA_LOOK.washTopK)})));
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
       vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
       vec3 body = mix(uUwShallow * zs, uUwDeep * zd, smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
-      under = seen * T + body * (1.0 - T) * (1.0 - 0.42 * shade);
+      under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
       underK = 1.0;
     }
     gl_FragColor = vec4(col, alpha);
@@ -1566,7 +1590,7 @@ export function createOcean(scene, world = null) {
     uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector3(1 / 2048, 0, 0) },
     uTwFarTex: SHARED.farTex, uTwFarMat: SHARED.farMat, uTwFarInfo: SHARED.farInfo,
     uGrabTex: SHARED.grab.tex, uGrabDepth: SHARED.grab.depth, uGrabPx: SHARED.grab.px, uGrabInfo: SHARED.grab.info, uTwClarity: SHARED.clarity, uUwShallow: SHARED.waterShallow, uUwDeep: SHARED.waterDeep,
-    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() }, uFoamTex: { value: foamTexture() },
+    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uSeaKey: SHARED.seaKey, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() }, uFoamTex: { value: foamTexture() },
     ...seaDetailUniforms(makeSeaDetailTexture()),
   };
   const bakeZoneTint = createZoneTint(uniforms);
