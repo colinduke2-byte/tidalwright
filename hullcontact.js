@@ -11,7 +11,8 @@
 export const TOUCH = {
   stations: 13,        // points along each hull that are tried against the other
   ease: 0.9,           // m/s: how fast an overlap is eased apart on top of the closing speed
-  bounce: 0.12,        // of the closing speed given back
+  bounce: 0.12,        // of the closing speed given back by a hard touch (bounceAt[1] m/s and over); a soft one (under bounceAt[0]) just stops her
+  bounceAt: [0.7, 2],
   rub: 0.12,           // how hard the sides drag along each other, times the push
   along: 0.22,         // rad/s^2: nose on, she is turned along the other side
   turnMax: 0.5,        // rad/s: the most turn one touch may leave her with
@@ -82,10 +83,11 @@ export function answer(me, m, T, ov, give, dt) {
   const vf = m.v - m.yaw * b - of, vl = m.lee + m.yaw * a - ol, vn = vf * nf + vl * nl;          // my side's speed there against hers, out along n
   R.closing = Math.max(0, -vn); R.rub = Math.abs(vf * -nl + vl * nf); R.ox = R.oz = 0;
   if (vn < 0) {
-    const J = -vn * (1 + TOUCH.bounce) * (1 - give) / (1 + arm * arm / kk), v0 = m.v, y0 = m.yaw;
+    const J = -vn * (1 + TOUCH.bounce * clamp((-vn - TOUCH.bounceAt[0]) / (TOUCH.bounceAt[1] - TOUCH.bounceAt[0]), 0, 1)) * (1 - give) / (1 + arm * arm / kk), v0 = m.v, y0 = m.yaw;
     const vt = vf * -nl + vl * nf, F = -Math.sign(vt) * Math.min(TOUCH.rub * J, Math.abs(vt));
     m.v += J * nf - F * nl; m.lee += J * nl + F * nf; m.yaw += J * arm / kk;
     if (m.v < -TOUCH.back && v0 >= -TOUCH.back) m.v = -TOUCH.back;
+    if (R.closing < TOUCH.bounceAt[0] && m.v * v0 <= 0 && v0 >= 0 && of > -0.05) m.v = 0;     // a soft touch on a thing that lies still stops her, no more
     m.yaw = clamp(m.yaw, Math.min(y0, -TOUCH.turnMax), Math.max(y0, TOUCH.turnMax));
   }
   if (nf < -0.5 && a > 0) m.yaw += (nl >= 0 ? 1 : -1) * TOUCH.along * dt;                       // nose on: along her side, the shorter way

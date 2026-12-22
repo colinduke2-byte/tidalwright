@@ -190,7 +190,7 @@ const el = () => ({ style: {}, hidden: true, innerHTML: '', textContent: '', cla
 globalThis.document ??= { createElement: el, head: el(), body: el() };
 globalThis.window ??= { addEventListener() {} };
 const D = await import('../../damage.js');
-const { TIERS, tierOf } = await import('../../shipyard.js');
+const { TIERS, tierOf } = await import('../../shipyard.js'), { hullMaskProfile } = await import('../../ship.js');
 function rig(tier) {
   const said = [], wear = { hull: 0, sail: 0 }, knocks = [];
   const boat = { group: new THREE.Group(), position: new THREE.Vector3(), heading: 0, speed: 0, tune: {}, update() {}, knock(dx, dz, s) { knocks.push(s); } };
@@ -212,18 +212,19 @@ for (const [kn, wantHit] of [[6, true], [1, false]]) {
   const b = sys.bergs.filter((x) => !x.grounded).reduce((a, c) => (c.m > a.m ? c : a)), ob = sys.obstacles({ x: b.x, z: b.z }, 10).filter((x) => x.id === `berg-${b.k}`)[0];
   const T = TIERS[1], ang = 0.4;   // she comes at it from the side, bow first, her bow just touching
   r.boat.heading = ang + Math.PI; r.boat.speed = kn / 1.944;
-  const reach = ob.r + T.beam * 0.5 - 0.5;
-  r.boat.position.set(ob.x + Math.sin(ang) * reach - Math.sin(r.boat.heading) * T.bow * 0.85, 0, ob.z + Math.cos(ang) * reach - Math.cos(r.boat.heading) * T.bow * 0.85);
+  const stem = hullMaskProfile(1, new Float32Array(4 * 256)).z1, reach = ob.r - 0.5;   // (hullcontact.js: her real hull meets it, her stem half a metre in)
+  r.boat.position.set(ob.x + Math.sin(ang) * reach - Math.sin(r.boat.heading) * stem, 0, ob.z + Math.cos(ang) * reach - Math.cos(r.boat.heading) * stem);
   const v0 = r.boat.speed;
-  r.dmg.update(0.016, 1);
-  const bow = { x: r.boat.position.x + Math.sin(r.boat.heading) * T.bow * 0.85, z: r.boat.position.z + Math.cos(r.boat.heading) * T.bow * 0.85 }, gap = Math.hypot(bow.x - ob.x, bow.z - ob.z) - ob.r - T.beam * 0.5;
+  for (let k = 0; k < 40; k++) r.dmg.update(0.016, 1 + k * 0.016);   // (she is eased out, over half a second, not set back in one step)
+  const bow = { x: r.boat.position.x + Math.sin(r.boat.heading) * stem, z: r.boat.position.z + Math.cos(r.boat.heading) * stem }, gap = Math.hypot(bow.x - ob.x, bow.z - ob.z) - ob.r;
   const text = r.said.join(' ');
   if (wantHit) {
     ok(`at ${kn} knots into a berg she takes a hit: hull wear ${r.wear.hull.toFixed(1)} and a sentence ("${text}")`, r.wear.hull > 2 && /^You hit an iceberg at \d+ knots\. /.test(text) && r.dmg.lastHit && r.dmg.lastHit.place === 'reef');
     ok(`she is put back outside the ice (gap ${gap.toFixed(2)} m) and bounces off (speed ${v0.toFixed(2)} -> ${r.boat.speed.toFixed(2)} m/s)`, gap > -0.01 && r.boat.speed < 0);
-    r.dmg.update(0.016, 1.1); ok('one hit, not one a frame', r.said.length === 1);
+    r.dmg.update(0.016, 1.7); ok('one hit, not one a frame', r.said.length === 1);
   } else {
-    ok(`at ${kn} knot she stops against it with no hit (speed ${v0.toFixed(2)} -> ${r.boat.speed.toFixed(2)} m/s, gap ${gap.toFixed(2)} m)`, !text && r.wear.hull === 0 && r.boat.speed >= 0 && r.boat.speed < v0 && gap > -0.01);
+    const drift = Math.min(0, (ob.vx || 0) * Math.sin(r.boat.heading) + (ob.vz || 0) * Math.cos(r.boat.heading));   // (the berg drifts, and takes her along)
+    ok(`at ${kn} knot she stops against it with no hit (speed ${v0.toFixed(2)} -> ${r.boat.speed.toFixed(2)} m/s, the berg's own ${drift.toFixed(2)}, gap ${gap.toFixed(2)} m)`, !text && r.wear.hull === 0 && r.boat.speed >= drift - 0.005 && r.boat.speed < v0 && gap > -0.01);
   }
   sys.dispose();
 }

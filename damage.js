@@ -161,6 +161,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   // it herself, or lets you alongside). A guest's copy of the boat, and a boat made fast, are left alone.
   const solids = [], me = { x: 0, z: 0, h: 0, z0: 0, z1: 1, half: null, cz: 0, ama: 0 }, mv = { v: 0, lee: 0, yaw: 0 }, ov = { x: 0, z: 0 }, shape = { x: 0, z: 0, h: 0, z0: 0, z1: 0, half: null, r: 0 };
   const seen = new WeakMap();   // hull -> { x, z, vx, vz, half, P }: where she was, for how fast she goes
+  const noSt = { lee: 0, yawRate: 0 };   // (a boat without the inside of ocean.js's, as in the tests)
   let meTier = -1, thudCd = 0, lastTouch = null;
   function addSolidSource(fn) { if (typeof fn === 'function') solids.push(fn); }   // fn() -> [{ id, name, x, z, h, z0, z1, half(z) }]
   function readMe() {
@@ -171,7 +172,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   /** Meet one shape (it must be in `shape` or be a circle o): returns the closing speed, or -1 when they do not touch. */
   function meet(o, give, push, dt) {
     const T = touch(me, o); if (!T) return -1;
-    const st = boat.debug.st; mv.v = boat.speed; mv.lee = st.lee; mv.yaw = st.yawRate;
+    const st = boat.debug ? boat.debug.st : noSt; mv.v = boat.speed; mv.lee = st.lee; mv.yaw = st.yawRate;
     const A = answer(me, mv, T, ov, give, dt);
     boat.speed = mv.v; st.lee = mv.lee; st.yawRate = mv.yaw;
     const p = boat.position, fx = Math.sin(me.h), fz = Math.cos(me.h);   // never pushed onto the ground
@@ -191,7 +192,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   function hullTick(dt) {
     if (thudCd > 0) thudCd -= dt;
     const list = ocean && ocean.hulls ? ocean.hulls.list : null;
-    if (!(dt > 0) || state.paused || boat.puppet || mode() === 'guest' || !boat.debug || (boat.moor && boat.moor.on)) return;
+    if (!(dt > 0) || state.paused || boat.puppet || mode() === 'guest' || (boat.moor && boat.moor.on)) return;
     readMe();
     if (list) for (let i = 0; i < list.length; i++) {
       const h = list[i], ob = h.object;
@@ -222,7 +223,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   let lastObstacle = null;
   function obstacleTick(dt) {
     for (const [k, v] of obsCool) { if (v - dt <= 0) obsCool.delete(k); else obsCool.set(k, v - dt); }
-    if (!OBSTACLE_SOURCES.size || boat.puppet || !(dt > 0) || state.paused || !boat.debug) return;
+    if (!OBSTACLE_SOURCES.size || boat.puppet || !(dt > 0) || state.paused) return;
     readMe();
     for (const src of OBSTACLE_SOURCES) for (const o of src() || []) {
       ov.x = o.vx || 0; ov.z = o.vz || 0; circle.x = o.x; circle.z = o.z; circle.r = o.r || 5;
