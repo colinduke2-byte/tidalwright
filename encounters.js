@@ -276,7 +276,7 @@ class Particles {
   dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mat.dispose(); this.mesh.dispose?.(); }
 }
 const _c = new THREE.Color();
-const SAND = new THREE.Color('#d9bf8a'), BUBBLE = new THREE.Color('#cdeffa');
+const SAND = new THREE.Color('#d9bf8a');
 
 /** Expanding foam rings on the water. */
 class Rings {
@@ -957,6 +957,8 @@ function makeWhale(K, c, forced) {
       if (phase === 'surface') {
         const low = pi === 1 ? -6 : -4.8, up = whaleRise(p), d = (whaleRise(p + 0.01) - whaleRise(p - 0.01)) / 0.02 * (TOP - low) / dur;
         ty = lerp(low, TOP, up); tp = clamp(Math.atan2(d, v) * 0.9, -0.5, 0.4);
+        // a boat close by: it leans over a little to bring an eye to bear on her
+        { const bx = K.boat.position.x - W.x, bz = K.boat.position.z - W.z, bd = Math.hypot(bx, bz); if (bd < 45) tr = 0.32 * Math.sign(bx * fwdZ - bz * fwdX) * (1 - sstep(25, 45, bd)) * up; }
         if (rollOver && pi === 1) tr = rollSide * 1.35 * Math.sin(Math.PI * clamp((p - 0.25) / 0.6, 0, 1));   // rolls onto its side as it comes up, flipper in the air
         if (!blew && p > 0.36) { blew = true; blow(); K.witness(); }   // the moment its blowhole clears the water
       } else if (phase === 'spyhop') {
@@ -1100,7 +1102,7 @@ function makeDolphins(K, c, forced) {
           K.sound.blow(K.vol(d.x, d.z, 60) * 0.25);
         } else if (d.leap) d.breath = Math.max(d.breath, 3);
         if (d.leap && d.leap.spin && d.leap.out) d.roll = d.leap.spin * (d.leap.t - 0.1) * 8;   // a spinning leap: a full turn or two about its own axis
-        else d.roll = lerp(d.roll - Math.round(d.roll / TAU) * TAU * (d.leap ? 0 : 1), d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph), damp(3, dt));
+        else d.roll = lerp(d.roll - Math.round(d.roll / TAU) * TAU * (d.leap ? 0 : 1), d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph) + (still ? 0.7 : 1.1) * (d.lat > 0 ? -1 : 1) * sstep(0.8, 0.97, Math.sin(t * 0.31 + d.ph * 5)), damp(3, dt));   // now and then it rolls over on its side to look up at the boat
         herd.stroke(i, dt, d.leap && d.y > 0 ? 0.1 : d.leap || leaving || still || Math.hypot(tx - d.x, tz - d.z) > 3 ? 1 : 0.35 + 0.25 * Math.sin(t * 0.7 + d.ph * 3));   // on the bow wave it is carried: a lazy beat now and then
         herd.set(i, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, 1);
         if (Math.hypot(d.x - B.position.x, d.z - B.position.z) < 120 && (!leaving || d.y > -5.5)) anyNear = true;
@@ -1336,7 +1338,7 @@ function makeSeaLions(K, c, forced) {
       break;
     }
   }
-  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH), fx = K.getFx();
+  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH);
   const W = [];
   for (let i = 0; i < NW; i++) {
     const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);
@@ -1392,7 +1394,7 @@ function makeSeaLions(K, c, forced) {
         }
         w.roll = lerp(w.roll, near ? 0.9 * Math.sin(t * 0.9 + w.ph) : 0.2 * Math.sin(t + w.ph), damp(2, dt));   // twists as they turn
         const floor = K.ground(w.x, w.z) + 0.6; if (w.y < floor) w.y = floor; if (w.y > 0.1) w.y = 0.1;
-        if (near && (w.bub -= dt) <= 0) { w.bub = rnd(2, 6); fx.parts.burst(6, w.x, w.y + 0.3, w.z, -0.5, 0.2, 0.05, 2.4, BUBBLE, -2.5, 1.5, 0.15); }
+        if (near && (w.bub -= dt) <= 0) { w.bub = rnd(2, 6); K.water.bubbles(6, w.x, w.y + 0.2, w.z, 0.14, 0.04, 0.8); }
         herd.amp[i] = 1; herd.stroke(i, dt, 0.6 + Math.hypot(w.vx, w.vz) / 3);
         herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
       }
@@ -1531,7 +1533,9 @@ function makeBarnacle(K, c, forced) {
       const dy = ty - T.y; T.y += dy * damp(0.6, dt); T.y = Math.max(T.y, K.ground(T.x, T.z) + 0.8); T.y = Math.min(T.y, -0.3);
       T.pitch = lerp(T.pitch, clamp(dy * 0.25, -0.35, 0.35), damp(1.5, dt));
       T.roll = lerp(T.roll, clamp(wrapA(tyaw - T.yaw) * 0.6, -0.3, 0.3), damp(1.5, dt));
-      herd.stroke(0, dt, 0.5 + T.v * 0.5); herd.set(0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); herd.flush();
+      // a few long rows of the front flippers, then a glide on them (looks only: its way and pace are the script's)
+      const row = sstep(-0.35, 0.3, Math.sin(t * 0.5) + 0.35 * Math.sin(t * 0.19 + 1) + (T.v > 1.6 ? 0.8 : 0)); T.row = (T.row ?? row) + (row - (T.row ?? row)) * damp(2, dt); herd.amp[0] = 0.3 + 0.85 * T.row;
+      herd.stroke(0, dt, (0.5 + T.v * 0.5) * (0.3 + 0.9 * T.row)); herd.set(0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); herd.flush();
       // the barnacle crust rides the shell (same transform as the instance)
       writeTRS(crust.matrix.elements, 0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); crust.matrixWorldNeedsUpdate = true;
       return E.t < 900;

@@ -664,12 +664,15 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           let turn = Math.sin(t * 0.17 + a.ph) * 0.15;
           if (d > a.r) { const want = Math.atan2(-dx, -dz); let df = want - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df, -0.5, 0.5); }
           if (a.taxi && G(a.x + Math.sin(a.yaw) * 4, a.z + Math.cos(a.yaw) * 4) > -1.0) { let df = Math.atan2(-dx, -dz) - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df * 2, -0.8, 0.8); }   // a shallow turtle keeps off the beach
+          // a swimmer close by: it turns away and rows harder, then settles
+          const sx = a.x - camPos.x, sz = a.z - camPos.z, sd = mode === 'dive' || mode === 'swim' ? Math.hypot(sx, sz, a.y - camPos.y) : 99, shy = sd < 5 ? 1 - sstep(2, 5, sd) : 0; a.shy = Math.max(shy, (a.shy ?? 0) - dt * 0.25);
+          if (shy > 0) { let df = Math.atan2(sx, sz) - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df, -0.7, 0.7) * shy; }
           a.yaw += turn * dt;
           // speed, climb and pitch all ease (a.sp, a.vy, a.pitch), so the turtle noses up to breathe and tips back down
           // smoothly instead of flicking its pitch when it reaches the surface or leaves it
           // a few long rows of the front flippers, then a glide with them held out, slowing a little
-          const row = a.st === 2 ? 0.3 : 0.25 + 0.75 * sstep(-0.35, 0.25, Math.sin(t * 0.42 + a.ph * 2.3) + 0.3 * Math.sin(t * 0.17 + a.ph)); a.row = (a.row ?? row) + (row - (a.row ?? row)) * (1 - Math.exp(-dt * 2.5));
-          const spT = a.st === 2 ? 0.25 : 0.5 + 0.28 * a.row; a.sp = (a.sp ?? spT) + (spT - (a.sp ?? spT)) * (1 - Math.exp(-dt * 0.8)); const sp = a.sp;
+          const row = a.st === 2 ? 0.3 : 0.25 + 0.75 * sstep(-0.35, 0.25, Math.sin(t * 0.42 + a.ph * 2.3) + 0.3 * Math.sin(t * 0.17 + a.ph) + 1.2 * a.shy); a.row = (a.row ?? row) + (row - (a.row ?? row)) * (1 - Math.exp(-dt * 2.5));
+          const spT = a.st === 2 ? 0.25 : 0.5 + 0.28 * a.row + 0.7 * a.shy; a.sp = (a.sp ?? spT) + (spT - (a.sp ?? spT)) * (1 - Math.exp(-dt * 0.8)); const sp = a.sp;
           a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
           a.t -= dt;
           // breathing (Phase 9 G): the shell just awash and the head out of the water, nose up, a ring as it breaks the

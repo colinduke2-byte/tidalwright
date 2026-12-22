@@ -26,7 +26,7 @@ export const POSE = {
   dolphin:  { yaw: 2.4, pitch: 3.2, roll: 11, k: 7, bank: 0.55, bankMax: 0.7, arch: 0.5, beat: 0.55 },
   shark:    { yaw: 2.6, pitch: 1.6, roll: 2.5, k: 6, bank: 0.35, bankMax: 0.45, arch: 0.4, beat: 0.7 },
   bigshark: { yaw: 0.5, pitch: 0.4, roll: 1.0, k: 2.5, bank: 1.0, bankMax: 0.3, arch: 0.9, beat: 0.7 },
-  manta:    { yaw: 1.0, pitch: 1.4, roll: 1.6, k: 3.5, bank: 1.2, bankMax: 0.6, arch: 0.25, beat: 0.6 },
+  manta:    { yaw: 1.0, pitch: 1.4, roll: 1.6, k: 3.5, bank: 1.2, bankMax: 0.6, arch: 4, archMax: 2.6, beat: 0.6 },
   ray:      { yaw: 1.5, pitch: 1.2, roll: 2.0, k: 4, bank: 0.9, bankMax: 0.6, arch: 0.3, beat: 0.6 },
   seal:     { yaw: 3.0, pitch: 3.0, roll: 4.0, k: 6, bank: 0.3, bankMax: 0.5, arch: 0.4, beat: 0.5 },
   squid:    { yaw: 1.6, pitch: 1.2, roll: 1.5, k: 4, bank: 0.3, bankMax: 0.3, arch: 0, beat: 0.5 },
@@ -106,7 +106,7 @@ export class PoseFilter {
     this.roll[i] += this.rr[i] * dt;
     if (Math.abs(this.roll[i]) > 50) this.roll[i] = wrap(this.roll[i]);
     // arch: the drawn pitch rate, smoothed, as a body curve (cetaceans: the curve of the path itself)
-    this.arch[i] += ((this.archW ? archAlong(this.pr[i], this.sp3[i], this.L, this.archW, 3.2) : clamp(this.pr[i] * C.arch, -1, 1)) - this.arch[i]) * Math.min(1, dt * 4);
+    this.arch[i] += ((this.archW ? archAlong(this.pr[i], this.sp3[i], this.L, this.archW, 3.2) : clamp(this.pr[i] * C.arch, -(C.archMax ?? 1), C.archMax ?? 1)) - this.arch[i]) * Math.min(1, dt * 4);
     // speed over the ground (horizontal: a leap's fall is not swimming)
     const hs = Math.hypot(x - this.px[i], z - this.pz[i]) / dt;
     const vs = (y - this.py[i]) / dt, s3 = Math.sqrt(hs * hs + vs * vs);
