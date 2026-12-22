@@ -245,6 +245,7 @@ export const MODULES = {
   'rigging.js': ['global'],
   'ripples.js': ['global'],
   'rock-kit.js': ['global'],
+  'rock-look.js': ['global', 'the stone drawn on steep ground and cliff faces'],
   'rogue.js': ['global'],
   'roster.js': ['global'],
   'rowing.js': ['global'],

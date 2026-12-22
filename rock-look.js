@@ -1,0 +1,128 @@
+// Tidewright: rock on steep ground and weathered high ground, one stone for the streamed ground (terrain.js) and the cliff faces (cliff-kit.js).
+//
+// twStone() draws the stone, in tones only, so the colour stays the ground's own (chalk on Gullhaven, black on Emberpeak, granite in the
+// north): beds that wander, vary in depth and pinch out, each cut into blocks of its own, a worn light edge where a bed stands proud
+// of the one above and a shadow where it is overhung, facets in each block. Dark lava gets some beds of upright columns. The picture
+// comes from the shared ground texture (ground-tex.js), laid on the face from the side it is seen from most, so nothing stretches;
+// where that side changes, the change follows the mottling and reads as one more joint. The second read is small facets close by and
+// great blocks from afar, so a face has shape at 2 m and at 500 m, and nothing is finer than a pixel can hold.
+//
+// ROCK_FRAG2 decides, pixel by pixel, whether the ground is turf or bare rock: by slope and by the ground's colour, moved about by the
+// stone and by grass strokes, with a sharp ragged edge. Each side then has its own full colour (the vertex colours in between, a grey
+// green, are taken apart again), and the turf's edge shades the rock below it.
+import { groundTex } from './ground-tex.js';
+
+export const ROCK_LOOK = {
+  on: true,                 // false: tiles built from then on draw no rock detail (compile time; for before/after shots)
+  v: 2,                     // 1: the look before (evenly spaced beds and joints in lines), exactly the old text; also for the cliff faces
+  steep: [0.78, 0.62],      // the normal's up component: no rock at the first (slope 0.8), full at the second (slope 1.27)
+  bare: [0.62, 0.5],        // and turf gives way to bare rock between these (slope 1.27 to 1.73), up to `bareMax`
+  bareMax: 0.45,            // (v 1 only)
+  bed: 2.6,                 // m: the depth of one bed (v 2: of a middling one)
+  high: [18, 48],           // m above the sea: high grass weathers in between these
+  ragged: 0.55,             // v 2: how far the stone and the tufts move the edge between turf and rock
+};
+const gf = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+export const rockV2 = () => ROCK_LOOK.on && ROCK_LOOK.v !== 1;
+/** The uniforms both materials need (none for v 1). */
+export const rockUniforms = () => (rockV2() ? { uTwRockTex: groundTex() } : {});
+
+/** GLSL for the fragment head: twRockMottle(p, dx, dy) and twStone(...). dx, dy: dFdx and dFdy of the world position, taken outside any branch. */
+export const STONE_HEAD = () => `
+uniform sampler2D uTwRockTex;
+// large soft blotches, 0 to 1 (a repeat of about 40 m), slanted so that a wall does not draw them out into streaks
+float twRockMottle(vec3 p, vec3 dx, vec3 dy) {
+  return textureGrad(uTwRockTex, (p.xz + p.y * vec2(0.35, -0.6)) * 0.0244140625, (dx.xz + dx.y * vec2(0.35, -0.6)) * 0.0244140625, (dy.xz + dy.y * vec2(0.35, -0.6)) * 0.0244140625).a;
+}
+// p: world position; n: unit normal; fw: metres a pixel covers; m: twRockMottle; dark: 1 on dark lava.
+// Returns x: the tone (1 is the ground's own colour), y: 1 on the worn top edge of a bed, z: grass strokes (-0.5 to 0.5), w: the blocks (-0.5 to 0.5)
+vec4 twStone(vec3 p, vec3 n, vec3 dx, vec3 dy, float fw, float m, float dark) {
+  float y = p.y + (m - 0.5) * 2.4, q = y / ${gf(ROCK_LOOK.bed)}; q += 0.3 * sin(q * 2.1 + 1.0);      // beds of uneven depth that wander
+  float k = floor(q), f = fract(q), up = step(0.5, f);
+  vec2 h = fract(sin(vec2(k, k + up * 2.0 - 1.0) * 12.9898 + 4.1) * 43758.5453);                    // this bed's number and the next one's
+  vec3 a = abs(n); float j = (m - 0.5) * 0.7;
+  bool top = n.y + j * 0.3 > 0.82, side = a.x + j > a.z;
+  vec2 u = top ? p.xz : vec2(side ? p.z : p.x, y), ux = top ? dx.xz : vec2(side ? dx.z : dx.x, dx.y), uy = top ? dy.xz : vec2(side ? dy.z : dy.x, dy.y);
+  if (!top) u.x += h.x * 23.0;                                                                      // each bed has joints of its own
+  vec2 s = top ? vec2(0.09765625, 0.078125) : dark > 0.5 && h.x > 0.42 ? vec2(0.13, 0.036) : vec2(0.05859375, 0.185);   // slabs; columns in some lava flows
+  float b1 = textureGrad(uTwRockTex, u * s, ux * s, uy * s).b - 0.5; b1 = max(b1, -0.34);
+  bool near = fw < 0.13;
+  vec2 s2 = near ? vec2(0.3173828125, 0.44) : vec2(0.0146484375, 0.031);
+  vec4 t2 = textureGrad(uTwRockTex, u * s2 + u.yx * s2 * 0.2 + 0.37, ux * s2 + ux.yx * s2 * 0.2, uy * s2 + uy.yx * s2 * 0.2);
+  float b2 = t2.b - 0.5, k2 = near ? 0.6 * (1.0 - smoothstep(0.05, 0.125, fw)) : 0.5 * smoothstep(0.135, 0.4, fw);
+  float beds = (1.0 - smoothstep(0.5, 1.5, fw)) * (1.0 - smoothstep(0.78, 0.9, n.y)), fine = beds * (1.0 - smoothstep(0.12, 0.5, fw));
+  float e = max(0.0, (up > 0.5 ? 1.0 - f : f) + b1 * 0.07 + (near ? b2 * 0.06 : 0.0));                // to the edge between two beds, chipped
+  float proud = (h.x - h.y) * (up * 2.0 - 1.0);                                                       // does the lower one stand out, or the upper?
+  fine *= smoothstep(0.34, 0.52, m + (h.x + h.y - 1.0) * 0.12);                                       // the seams pinch out
+  float lip = up * smoothstep(0.02, 0.3, proud) * (1.0 - smoothstep(0.03, 0.12, e)) * fine;
+  float under = up * smoothstep(0.02, 0.3, -proud) * (1.0 - smoothstep(0.0, 0.3, e)) * fine;
+  float seam = (1.0 - smoothstep(0.012, 0.05 + fw * 0.15, e)) * fine;
+  float t = 1.0 + 0.3 * beds * (h.x - 0.5) + 0.72 * b1 + k2 * b2 + 0.45 * (m - 0.5);
+  t *= (1.0 + 0.2 * lip) * (1.0 - 0.34 * under) * (1.0 - 0.38 * seam);
+  return vec4(max(t, 0.3), lip, near ? (t2.r - 0.5) * (1.0 - smoothstep(0.03, 0.125, fw)) : 0.0, b1);
+}
+// a stone colour with its tone laid on: shadows a little cooler, lights a little warmer, as they are painted
+vec3 twStoneTint(vec3 c, float t) { return c * t * mix(vec3(0.93, 0.98, 1.07), vec3(1.05, 1.0, 0.93), smoothstep(0.6, 1.3, t)); }`;
+
+/** The ground's own part, after its colour is known (terrain.js, after color_fragment). Leaves twRockK: how much of the pixel is bare rock. */
+export const ROCK_FRAG2 = () => `
+        float twRockK = 0.0;
+        vec3 twRdx = dFdx(vTwWorld), twRdy = dFdy(vTwWorld);
+        if (vTwWorld.y > -0.5 && uTwUw.x < 0.5) {
+          vec3 twRn = normalize(vTwNormal), twRc = diffuseColor.rgb;
+          float twRl = dot(twRc, vec3(0.3, 0.55, 0.15));
+          float twRg = clamp((twRc.g - max(twRc.r, twRc.b)) / max(twRc.g, 0.001) * 2.2, 0.0, 1.0);        // how much of the colour is turf
+          float twRgrey = 1.0 - smoothstep(0.27, 0.38, (twRc.r - twRc.b) / max(max(twRc.r, twRc.b), 0.001));   // painted as stone (or stone and turf), not sand or earth
+          float twRsl = max(1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y),
+            twRgrey * (1.0 - smoothstep(0.93, 0.992, twRn.y)) * smoothstep(0.8, 2.0, vTwWorld.y));
+          float twRb = max((1.0 - smoothstep(0.25, 0.95, twRg)) * twRsl, 0.95 * (1.0 - smoothstep(${gf(ROCK_LOOK.bare[1])}, ${gf(ROCK_LOOK.bare[0])}, twRn.y)));
+          float twHiH = smoothstep(${gf(ROCK_LOOK.high[0])}, ${gf(ROCK_LOOK.high[1])}, vTwWorld.y) * (1.0 - twRb) * (1.0 - smoothstep(0.5, 0.62, twRl));   // high ground, not snow
+          if (twRb > 0.02 || twHiH > 0.02) {
+            float twRm = twRockMottle(vTwWorld, twRdx, twRdy);
+            float twFw = sqrt(length(twRdx) * length(twRdy)), twOut = 0.0;                                // metres one pixel covers
+            if (twHiH > 0.02) {                                                                           // the downs and the tops: wind-burnt grass, heath, outcrops
+              float twN1 = textureGrad(uTwRockTex, vTwWorld.zx * 0.005859375, twRdx.zx * 0.005859375, twRdy.zx * 0.005859375).a, twN2 = twRm - 0.5;
+              diffuseColor.rgb *= 1.0 + twHiH * (0.35 * (twN1 - 0.5) + 0.3 * twN2);
+              float twHi = twHiH * smoothstep(0.0, 0.06, twRc.g - twRc.r);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(twRl) * vec3(1.25, 1.12, 0.6), twHi * 0.5 * smoothstep(0.52, 0.64, twN1 + twN2 * 0.5));
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.7, 0.78), twHi * 0.6 * smoothstep(0.54, 0.66, 1.0 - twN1 + twN2 * 0.5));
+              twOut = twHi * smoothstep(0.7, 0.8, twN1 * 0.6 + twN2 * 0.7 + 0.2 + 0.5 * (1.0 - twRn.y));   // more where it slopes
+              twRb = max(twRb, twOut);
+            }
+            if (twRb > 0.02) {
+              vec4 twS = twStone(vTwWorld, twRn, twRdx, twRdy, twFw, twRm, 1.0 - smoothstep(0.075, 0.095, twRl));
+              float twEdge = clamp((twRg - 0.02) * 12.0, 0.0, 1.0);                                       // only where there is turf to break off
+              float twT = twRb + ${gf(ROCK_LOOK.ragged)} * (twS.w * 0.5 + (twRm - 0.5) * 0.9 - twS.z * 0.55 - twS.y * 0.25);   // turf keeps to the ledges
+              float twEw = 0.05 + min(0.3, twFw * 0.7);
+              twRockK = mix(twRsl, smoothstep(0.5 - twEw, 0.5 + twEw, twT), max(twEdge, step(0.001, twOut)));
+              // take the blend of the two apart: the rock without its green, the turf without its grey
+              vec3 twRock = vec3(twRc.r, mix(twRc.g, min(twRc.g, mix(twRc.r, twRc.b, 0.25)), step(twRc.r, twRc.g)), twRc.b) * (1.0 + 0.25 * twRg);
+              twRock = mix(twRock, vec3(1.12, 1.08, 0.96) * min(twRl * 1.25, 0.26) * (0.8 + 0.5 * twRm), twOut);
+              float twMoss = twEdge * twS.y * 0.5 + 0.35 * twS.y * smoothstep(0.5, 0.62, twRm);
+              twRock = mix(twStoneTint(twRock, twS.x), twRock * vec3(0.72, 0.92, 0.42), twMoss);
+              twRock *= 1.0 - 0.3 * twEdge * (1.0 - smoothstep(0.5, 0.72, twT));                          // under the edge of the turf
+              vec3 twTurf = mix(twRl * vec3(0.6, 1.3, 0.42), max(vec3(0.0), twRl + (diffuseColor.rgb - twRl) / max(twRg, 0.4)), smoothstep(0.3, 0.75, twRg));
+              diffuseColor.rgb = mix(mix(diffuseColor.rgb, twTurf, twEdge * min(1.0, twRb * 3.0)), twRock, twRockK);
+            }
+          }
+        }`;
+
+/** The cliff faces' part (cliff-kit.js strataMaterial), after their vertex colour is known: c = the four band colours and foot = the wet foot, as GLSL. */
+export const FACE_FRAG2 = (c, foot) => `
+      vec3 sDx = dFdx(vTwWorld), sDy = dFdy(vTwWorld);
+      {
+        vec3 sC = diffuseColor.rgb;
+        float sM = twRockMottle(vTwWorld, sDx, sDy), sFw = sqrt(length(sDx) * length(sDy));
+        float sQ = (vTwWorld.y + 2.5 + (sM - 0.5) * 4.0) / 4.5 + 0.8 * sin(vTwWorld.x * 0.031 + vTwWorld.z * 0.027);   // the colour bands, about 4.5 m deep
+        float sH = fract(sin(floor(sQ) * 12.9898 + 4.1) * 43758.5453), sL = dot(${c[0]}, vec3(0.3, 0.55, 0.15));
+        vec3 sB = sH < 0.25 ? ${c[0]} : sH < 0.5 ? ${c[1]} : sH < 0.75 ? ${c[2]} : ${c[3]};
+        vec4 sS = twStone(vTwWorld, normalize(vTwNormal), sDx, sDy, sFw, sM, sL < 0.085 ? 1.0 : 0.0);
+        float sG = clamp((sC.g - max(sC.r, sC.b)) / max(sC.g, 0.001) * 2.2, 0.0, 1.0);        // the green lip along the top: turf that hangs over the edge
+        float sT = 1.0 - sG + ${gf(ROCK_LOOK.ragged)} * (sS.w * 0.5 + (sM - 0.5) * 0.9 - sS.z * 0.6), sE = 0.06 + min(0.3, sFw * 0.7), sK = smoothstep(0.5 - sE, 0.5 + sE, sT);
+        vec3 sR = ${c[0]} * (0.96 + 0.08 * sM) * mix(vec3(1.0), sB / max(vec3(0.01), ${c[0]}), 0.8);
+        sR = mix(sR, min(sC, vec3(1.0)) * sB / max(vec3(0.01), ${c[0]}), step(sG, 0.001));      // (where there is no green, the face's own wash)
+        sR = mix(twStoneTint(sR, sS.x), sR * vec3(0.72, 0.92, 0.42), 0.35 * sS.y * smoothstep(0.5, 0.62, sM));
+        sR *= 1.0 - 0.3 * clamp(sG * 12.0, 0.0, 1.0) * (1.0 - smoothstep(0.5, 0.72, sT));     // the shade under the turf
+        sR = mix(${foot} * mix(1.0, sS.x, 0.7), sR, smoothstep(-0.4, 1.1, vTwWorld.y + (sM - 0.5)));    // the wet foot, at the tide
+        diffuseColor.rgb = mix(sC, sR, sK);
+      }`;

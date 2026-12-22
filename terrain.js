@@ -17,6 +17,7 @@ import { shadowOnly, frameBudget } from './lod.js';
 import { SHARED } from './shared.js';
 import { WET_LOOK } from './tide-wet.js';
 import { GROUND_DETAIL } from './ground-detail.js';   // grass, sand and stone per pixel, close to the camera
+import { ROCK_LOOK, rockV2, rockUniforms, STONE_HEAD, ROCK_FRAG2 } from './rock-look.js';   // rock on steep ground
 import { GROUND_WAYS } from './ground-ways.js';       // the footpaths, drawn by the ground itself
 import { TILE_MORPH, createTileMorph } from './tile-morph.js';         // a new tile eases from its parent's shape and colour
 
@@ -606,16 +607,11 @@ export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
 // the north, brown on Shearwater). Very steep turf gives way to bare rock. High grass (the downs, the tops) gets wind-burnt
 // and heathy patches and lichened rock outcrops, so a summit is not one flat colour. The shape of the ground does not change;
 // the fine marks fade out where a pixel covers more than they can hold.
-export const ROCK_LOOK = {
-  on: true,                 // false: tiles built from then on draw no rock detail (compile time; for before/after shots)
-  steep: [0.78, 0.62],      // the normal's up component: no rock at the first (slope 0.8), full at the second (slope 1.27)
-  bare: [0.62, 0.5],        // and turf gives way to bare rock between these (slope 1.27 to 1.73), up to `bareMax`
-  bareMax: 0.45,
-  bed: 2.6,                 // m: the depth of one bed
-  high: [18, 48],           // m above the sea: high grass weathers in between these
-};
+// Since then (v 2, rock-look.js) the beds and joints are uneven and come from the ground texture, and turf breaks off over bare rock with a
+// sharp ragged edge; ROCK_LOOK.v = 1 gives the text below, as it was.
+export { ROCK_LOOK };
 // the marks that run across the face (blocks, joints, streaks down the fall line) at u along the face, in bed k
-const ROCK_HEAD = () => !ROCK_LOOK.on ? '' : `
+const ROCK_HEAD = () => !ROCK_LOOK.on ? '' : rockV2() ? STONE_HEAD() : `
 float twRockU(float u, float y, float k, float f, float bh, float fine) {
   float bu = u / 3.4 + bh * 7.0, t = 1.0;
   t *= mix(1.0, 0.9 + 0.18 * fract(sin(floor(bu) * 78.233 + k * 12.9898) * 43758.5453), fine);   // blocks between the joints
@@ -625,7 +621,7 @@ float twRockU(float u, float y, float k, float f, float bh, float fine) {
   t *= 0.92 + 0.16 * twFsNoise(vec2(u, y * 1.6) * 0.09 + 13.0);                                     // a large blotch
   return t;
 }`;
-const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : `
+const ROCK_FRAG = () => !ROCK_LOOK.on ? '' : rockV2() ? ROCK_FRAG2() : `
         if (vTwWorld.y > -0.5) {
           vec3 twRn = normalize(vTwNormal);
           float twRk = 1.0 - smoothstep(${gf(ROCK_LOOK.steep[1])}, ${gf(ROCK_LOOK.steep[0])}, twRn.y);
@@ -676,7 +672,7 @@ function patchWetSand(material) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev.call(material, shader, renderer);
-    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI, GROUND_DETAIL.uniforms, GROUND_WAYS.uniforms, TILE_MORPH.uniforms);
+    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI, GROUND_DETAIL.uniforms, GROUND_WAYS.uniforms, TILE_MORPH.uniforms, rockUniforms());
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD + TILE_MORPH.vertHead())
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + TILE_MORPH.vertNormal())
