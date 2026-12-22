@@ -529,7 +529,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     const T = SURFACE.tunny, th = rnd() * TAU, r = 1.5 + rnd() * 4;
     a.sx = g.bx + Math.sin(th) * r; a.sz = g.bz + Math.cos(th) * r; a.yaw = th + (rnd() < 0.5 ? 1 : -1) * Math.PI / 2 + (rnd() - 0.5) * 0.8;
     a.t = span(T.leapT, rnd()); a.oy = span(T.leapH, rnd()); a.vx = span(T.leapV, rnd()); a.k = 0; a.f = 5;
-    ripples.add(a.sx, a.sz, 0.7, 'splash');
+    ripples.add(a.sx, a.sz, 0.7, 'splash'); if (SEA) SEA.plunge(a.sx, a.sz, 0.06, 5, Math.sin(a.yaw) * 3, Math.cos(a.yaw) * 3);
   }
 
   // ---- per frame
@@ -782,7 +782,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
         case TUNNY: {   // a little tunny out of the bait ball and back in
           a.k += dt; const u = a.k / a.t;
           const x = a.sx + Math.sin(a.yaw) * a.vx * a.k, z = a.sz + Math.cos(a.yaw) * a.vx * a.k;
-          if (u >= 1) { ripples.add(x, z, 0.8, 'splash'); freeAgent(a); break; }
+          if (u >= 1) { ripples.add(x, z, 0.8, 'splash'); if (SEA) SEA.plunge(x, z, 0.09, 6, Math.sin(a.yaw) * a.vx * 0.7, Math.cos(a.yaw) * a.vx * 0.7, 0.6); freeAgent(a); break; }
           place(a, x, H(x, z, t) + leapY(u, a.oy) - 0.25, z, a.yaw, leapPitch(u, a.oy, a.vx, a.t), 0, a.s); swim(a, dt, 2.5); break;
         }
         case MAT: {

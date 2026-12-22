@@ -2335,10 +2335,10 @@ function makeOrcas(K, c, forced) {
   for (let i = 0; i < N; i++) {
     const calf = i === N - 1, bull = i === 0;
     A.push({ s: bull ? 1.25 : calf ? 0.55 : rnd(0.9, 1.0), lat: calf ? 0 : rnd(-28, 28), back: bull ? rnd(0, 8) : calf ? -6 : rnd(-30, 6),
-      off: calf ? 0.02 : rnd(0, 1), period: rnd(34, 42), x: 0, y: -6, z: 0, yaw: 0, pitch: 0, blown: -1 });
+      off: calf ? 0.02 : rnd(0, 1), period: rnd(34, 42), x: 0, y: -6, z: 0, yaw: 0, pitch: 0, blown: -1, ox: 0, oz: 0, duck: 0, hop: 0 });
   }
   if (N > 2) A[N - 1].lat = A[1].lat + 3.5;   // the calf keeps to its mother's flank
-  let gone = 0;
+  let gone = 0; const M = { fear: 0, lure: 0, ax: 0, az: 0 };
   return {
     species: ['orca'], at: { x: c.x, z: c.z },
     update(dt, t) {
@@ -2356,11 +2356,15 @@ function makeOrcas(K, c, forced) {
           const sub = ph / 0.42 * 3, f = sub % 1, k = Math.floor(sub);
           const u = 0.5 - 0.5 * Math.cos(TAU * f);   // up on a slant, the tall fin first to show and last to go, and under again, on one curve
           const y = lerp(-3, backOut(G, a.s, 0.34 * a.s), u), vy = (y - a.y) / Math.max(dt, 1e-3); a.y = lerp(a.y, y, damp(6, dt)); a.pitch = lerp(a.pitch, clamp(Math.atan2(clamp(vy, -3, 3), 3), -0.5, 0.5), damp(5, dt));
-          const n3 = k + Math.floor(clk / a.period) * 3; if (f > 0.4 && f < 0.6 && a.blown !== n3) { a.blown = n3; herd.blow(i); K.sound.blow(K.vol(a.x, a.z, 350) * 0.5); }
+          const n3 = k + Math.floor(clk / a.period) * 3; if (f > 0.4 && f < 0.6 && a.blown !== n3 && !(a.duck > 0.35)) { a.blown = n3; herd.blow(i); K.sound.blow(K.vol(a.x, a.z, 350) * 0.5); }
           if (a.y > -1.3) up++;
         } else { a.y = lerp(a.y, -6, damp(1, dt)); a.pitch = lerp(a.pitch, 0, damp(2, dt)); }
+        // a boat lying quiet draws them: they pass closer, and now and then one stands up in the water for a look at her; one bearing down makes them bear away and stay lower
+        boatsAbout(K, a.x + a.ox, a.z + a.oz, 70, M); { const g = 14 * M.fear - 12 * M.lure; a.ox = lerp(a.ox, M.ax * g, damp(0.2, dt)); a.oz = lerp(a.oz, M.az * g, damp(0.2, dt)); a.duck = lerp(a.duck, M.fear, damp(0.6, dt)); }
+        const turn = Math.floor(clk / a.period + a.off), hw = i < N - 1 && a.s < 1.2 && hash01(turn, i, 77) < 0.5 && M.lure > 0.15 ? sstep(0.52, 0.62, ph) * (1 - sstep(0.74, 0.84, ph)) : 0; a.hop = lerp(a.hop, hw, damp(4, dt));
         const fl = K.ground(a.x, a.z) + 2; if (a.y < fl) a.y = fl;
-        herd.stroke(i, dt, 1); herd.set(i, a.x, a.y, a.z, a.yaw, a.pitch, 0, a.s);
+        const px = a.x + a.ox, pz = a.z + a.oz, hopY = -0.42 * G.z[0] * a.s; let hy = a.yaw; if (a.hop > 0.01) hy += wrapA(Math.atan2(K.boat.position.x - px, K.boat.position.z - pz) - a.yaw) * a.hop;
+        herd.stroke(i, dt, 1 - 0.6 * a.hop); herd.set(i, px, Math.max(lerp(a.y - 2.2 * a.duck, hopY, a.hop), Math.min(a.y, fl)), pz, hy, lerp(a.pitch, 1.35, a.hop), 0, a.s);
       }
       if (up && fd < 400) K.witness();
       if (K.camera.position.y < -1 && fd < 120 && rand() < dt / 6) K.sound.whistle(0.5);
