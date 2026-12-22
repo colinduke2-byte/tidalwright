@@ -1728,7 +1728,7 @@ export const RIG = [
   // The small boats (see "The small boats" below): their own lines, open hulls, unstayed masts. `parts`: the upgrades that fit.
   { tier: 4, small: 'dinghy', L: 3.5, beamK: 0.6, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.38, 0.93, -3.12], compass: [0.34, 0.33, -1.12, 0.03, 0.7],
     masts: [{ z: -0.4, y: 1.5, s: 0.62, sy: 0.42, top: 3.5, name: 'Lug sail' }], locks: SMALL.dinghy.locks, parts: ['keel', 'rudder', 'copper', 'winch', 'rods', 'lights'] },
-  { tier: 5, small: 'skiff', L: 6.0, beamK: 0.8, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.74, 1.02, -3.0], compass: [0.46, 0.43, 1.12, 0.04, 0.85],
+  { tier: 5, small: 'skiff', L: 6.0, beamK: 0.8, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.74, 1.02, -3.0], compass: [0.53, 0.43, 1.1, 0.04, 0.85],
     masts: [{ z: 0.8, y: 1.7, s: 0.64, sy: 0.62, name: 'Mainsail' }], locks: SMALL.skiff.locks, parts: ['keel', 'rudder', 'copper', 'winch', 'rods', 'lights', 'signal', 'sonar', 'livewell', 'icebox'] },
   // The fishing smack, 12.2 m (40 ft) on deck: a gaff cutter built to work. One tall raked mast with a topmast, a gaff mainsail with a
   // jackyard topsail over it (topsail: how far above the iron cap its tack sits, see topsailPts), a staysail and a jib on a long bowsprit, a deep
