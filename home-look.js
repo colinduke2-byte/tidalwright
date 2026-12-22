@@ -380,12 +380,12 @@ const TURF = lin('#6f8f3e'), TURF_D = lin('#4f6d2c'), EARTH = lin('#6b563e'), BA
 const icenetStep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const icenetTone = (c, seed, i, j = 0, a = 0.3) => mulc(c, 1 - a / 2 + a * hash(i, j, seed));
 /** A round pole between two points (driftwood, spars, rope at a small radius). */
-function icenetPole(P, a, b, r0, r1, col, n = 5) {
+function icenetPole(P, a, b, r0, r1, col, n = 5, cap = r1 > 0.035) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, w = d.map((v) => v / L), h = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
   let u = [h[1] * w[2] - h[2] * w[1], h[2] * w[0] - h[0] * w[2], h[0] * w[1] - h[1] * w[0]]; const ul = Math.hypot(...u); u = u.map((v) => v / ul);
   const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
   const at = (q, r, k) => { const t = k / n * Math.PI * 2, c = Math.cos(t) * r, s = Math.sin(t) * r; return [q[0] + u[0] * c + v[0] * s, q[1] + u[1] * c + v[1] * s, q[2] + u[2] * c + v[2] * s]; };
-  for (let k = 0; k < n; k++) { P.quad(at(a, r0, k), at(a, r0, k + 1), at(b, r1, k + 1), at(b, r1, k), col); if (r1 > 0.035) { P.tri(at(b, r1, k), at(b, r1, k + 1), b, mulc(col, 1.12)); P.tri(at(a, r0, k + 1), at(a, r0, k), a, mulc(col, 0.8)); } }
+  for (let k = 0; k < n; k++) { P.quad(at(a, r0, k), at(a, r0, k + 1), at(b, r1, k + 1), at(b, r1, k), col); if (cap) { P.tri(at(b, r1, k), at(b, r1, k + 1), b, mulc(col, 1.12)); P.tri(at(a, r0, k + 1), at(a, r0, k), a, mulc(col, 0.8)); } }
 }
 /**
  * A roof slope with real courses: thatch, shingles, slates or tiles by the size of the pieces. p0, p1 the eave (left, right seen from outside),
@@ -398,7 +398,7 @@ function icenetSlope(P, p0, p1, r1, r0, o) {
   for (let j = 0; j < n; j++) {
     const S = [0]; for (let i = 1; i < m + (j % 2); i++) S.push((i - (j % 2) * 0.5) / m); S.push(1);
     for (let i = 0; i + 1 < S.length; i++) {
-      const q = hash(i, j, sd), t0 = (j - jit * q) / n, t1 = (j + 1) / n, hl = th + lip * (0.75 + 0.5 * q), cc = o.col(i, j), a = at(S[i], t0), b = at(S[i + 1], t0), d = at(S[i + 1], t1), e = at(S[i], t1), lo = j ? th - 0.01 : 0;
+      const q = hash(i, j, sd), t0 = (j - jit * q) / n, t1 = (j + 1) / n, hl = th + lip * (1 - (o.hv ?? 0.5) / 2 + (o.hv ?? 0.5) * q), cc = o.col(i, j), a = at(S[i], t0), b = at(S[i + 1], t0), d = at(S[i + 1], t1), e = at(S[i], t1), lo = j ? th - 0.01 : 0;
       P.quad(up(a, hl), up(b, hl), up(d, th + 0.005), up(e, th + 0.005), cc); P.quad(up(a, lo), up(b, lo), up(b, hl), up(a, hl), mulc(cc, 0.62));
     }
   }
@@ -416,8 +416,8 @@ function icenetRoof(P, W, D, y, rh, o) {
   const cy = y1 + (th + 0.075) * Math.sqrt(1 + sl * sl) - 0.03; P.box(0, cy - 0.02, 0, 2 * L2, 0.09, 0.13, mulc(o.ridge ? o.ridge(3) : o.col(3, 1), 0.7), { skip: '-y' });   // closes the gap along the top
   return cy + 0.03;
 }
-const icenetThatch = (seed, o = {}) => ({ row: 0.42, cw: 0.42, thick: 0.15, lip: 0.08, jit: 0.28, seed, under: lin('#5a4a30'), verge: lin('#7d683c'), ridgeW: 0.34, ridgeCw: 0.34, ridgeJit: 0.35, ridge: (i) => icenetTone(lin('#8d7440'), seed, i, 9), col: (i, j) => mixc(icenetTone(THATCH, seed, i, j, 0.34), PAL.moss, hash(i, j, seed + 3) > 0.86 ? 0.35 : 0.0), ...o });
-const icenetShingle = (base, seed, o = {}) => ({ row: 0.4, cw: 0.42, thick: 0.05, lip: 0.035, jit: 0.12, seed, col: (i, j) => mixc(icenetTone(base, seed, i, j, 0.42), PAL.moss, hash(i, j, seed + 3) > 1 - (o.moss ?? 0.1) ? 0.45 : 0), ...o });
+const icenetThatch = (seed, o = {}) => ({ row: 0.5, cw: 0.25, thick: 0.15, lip: 0.085, hv: 0.12, jit: 0.24, seed, under: lin('#5a4a30'), verge: lin('#7d683c'), ridgeW: 0.36, ridgeCw: 0.3, ridgeJit: 0.18, hv: 0.12, ridge: (i) => icenetTone(lin('#8d7440'), seed, i, 9), col: (i, j) => mixc(icenetTone(mixc(THATCH, lin('#d0b06a'), 0.5 * hash(j, 3, seed)), seed, i, j, 0.2), PAL.moss, 0.45 * icenetStep(0.62, 0.85, Kit.vnoise(i * 0.35 + 9, j * 0.7, seed))), ...o });
+const icenetShingle = (base, seed, o = {}) => ({ row: 0.46, cw: 0.6, thick: 0.05, lip: 0.035, jit: 0.12, seed, col: (i, j) => mixc(icenetTone(base, seed, i, j, 0.42), PAL.moss, hash(i, j, seed + 3) > 1 - (o.moss ?? 0.1) ? 0.45 : 0), ...o });
 
 /** The colours of a coursed stone wall: three warm greys, damp and green at the foot. */
 const icenetStone = (seed, o = {}) => { const T = o.tints ?? [lin('#aaa392'), lin('#bdae90'), lin('#8f918c')]; return (u, y) => { const q = hash(Math.round(u * 5), Math.round(y * 7), seed), c = mulc(T[Math.floor(q * 3) % 3], 0.8 + 0.34 * hash(Math.round(u * 9), Math.round(y * 5), seed + 2)); return mixc(c, PAL.weed, 0.42 * (1 - icenetStep(0.0, 0.9, y)) * (0.5 + 0.5 * q)); }; };
@@ -454,8 +454,8 @@ function icenetBoards(P, W, y0, top, ops, base, seed, o = {}) {
 /** A timber frame round an opening: posts, head and (o.sill) a sill. */
 function icenetFrame(P, q, col, o = {}) {
   const t = o.t ?? 0.1, w = q.u1 - q.u0, cu = (q.u0 + q.u1) / 2, z = 0.02, dz = 0.12;
-  for (const s of [-1, 1]) P.box(cu + s * (w / 2 + t / 2 - 0.02), (q.v0 + q.v1) / 2, z, t, q.v1 - q.v0, dz, col);
-  P.box(cu, q.v1 + t / 2 - 0.01, z + 0.01, w + 2 * t + 0.08, t + 0.02, dz + 0.03, mulc(col, 1.1)); if (o.sill) P.box(cu, q.v0 - 0.03, z + 0.05, w + 2 * t + 0.1, 0.07, dz + 0.12, mulc(col, 1.1));
+  for (const s of [-1, 1]) P.box(cu + s * (w / 2 + t / 2 - 0.02), (q.v0 + q.v1) / 2, z, t, q.v1 - q.v0, dz, col, { skip: '-z-y+y' });
+  P.box(cu, q.v1 + t / 2 - 0.01, z + 0.01, w + 2 * t + 0.08, t + 0.02, dz + 0.03, mulc(col, 1.1), { skip: '-z' }); if (o.sill) P.box(cu, q.v0 - 0.03, z + 0.05, w + 2 * t + 0.1, 0.07, dz + 0.12, mulc(col, 1.1));
 }
 /** A small paned window in an opening: glass that lights up, glazing bars, a timber frame and a sill. */
 function icenetWindow(K, q, col, o = {}) {
@@ -466,14 +466,14 @@ function icenetWindow(K, q, col, o = {}) {
 /** A plank door leaf from u0 to u1, standing in the plane z = 0: boards, ledges, iron straps and a ring. frost: pale rime round its edge. */
 function icenetDoor(P, u0, u1, v0, v1, col, seed, o = {}) {
   const n = Math.max(3, Math.round((u1 - u0) / 0.2)), t = o.t ?? 0.08;
-  for (let i = 0; i < n; i++) { const a = u0 + (u1 - u0) * i / n, b = u0 + (u1 - u0) * (i + 1) / n, c = icenetTone(col, seed, i, 2, 0.35), fr = o.frost ? (x, y) => mixc(c, ICE, 0.6 * (1 - icenetStep(0.0, 0.55, y - o.frost - v0))) : c; P.box((a + b) / 2, (v0 + v1) / 2, t / 2, b - a - 0.012, v1 - v0, t + 0.012 * hash(i, seed), fr); }
-  for (const k of [0.16, 0.8]) { const y = v0 + (v1 - v0) * k; P.box((u0 + u1) / 2, y, t + 0.02, (u1 - u0) * 0.92, 0.08, 0.025, PAL.iron); if (o.back) P.box((u0 + u1) / 2, y, -0.02, (u1 - u0) * 0.9, 0.14, 0.04, mulc(col, 0.7)); }
+  for (let i = 0; i < n; i++) { const a = u0 + (u1 - u0) * i / n, b = u0 + (u1 - u0) * (i + 1) / n, c = icenetTone(col, seed, i, 2, 0.35), fr = o.frost ? (x, y) => mixc(c, ICE, 0.6 * (1 - icenetStep(0.0, 0.55, y - o.frost - v0))) : c; P.box((a + b) / 2, (v0 + v1) / 2, t / 2, b - a - 0.012, v1 - v0, t + 0.012 * hash(i, seed), fr, { skip: o.back ? '-y' : '-y-z' }); }
+  for (const k of [0.16, 0.8]) { const y = v0 + (v1 - v0) * k; P.box((u0 + u1) / 2, y, t + 0.02, (u1 - u0) * 0.92, 0.08, 0.025, PAL.iron, { skip: '-z' }); if (o.back) P.box((u0 + u1) / 2, y, -0.02, (u1 - u0) * 0.9, 0.14, 0.04, mulc(col, 0.7)); }
   const s = o.ring ?? 1, x = s > 0 ? u1 - 0.14 : u0 + 0.14; P.box(x, v0 + (v1 - v0) * 0.5, t + 0.03, 0.05, 0.2, 0.05, PAL.brass);
 }
 /** A small oil lantern hanging at (x, y, z) from its ring, with a soft halo; spill lights the ground round it. Call it in the building's own frame. */
 function icenetLamp(K, f, x, y, z, o = {}) {
-  const P = K.P; P.box(x, y + 0.31, z, 0.025, 0.14, 0.025, PAL.iron); P.lathe(x, y + 0.14, z, [[0.15, 0], [0.05, 0.1], [0, 0.12]], 6, PAL.brass); P.lathe(x, y - 0.17, z, [[0.0, 0], [0.12, 0], [0.12, 0.04], [0, 0.04]], 6, PAL.iron);
-  for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) P.box(x + a * 0.085, y, z + b * 0.085, 0.02, 0.3, 0.02, PAL.iron, { skip: '-y+y' });
+  const P = K.P; P.box(x, y + 0.31, z, 0.025, 0.14, 0.025, PAL.iron); P.lathe(x, y + 0.14, z, [[0.15, 0], [0.05, 0.1], [0, 0.12]], 5, PAL.brass); P.box(x, y - 0.16, z, 0.2, 0.035, 0.2, PAL.iron);
+  for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) P.box(x + a * 0.085, y, z + b * 0.085, 0.022, 0.3, 0.022, PAL.iron, { skip: '-y+y' + (a > 0 ? '-x' : '+x') + (b > 0 ? '-z' : '+z') });
   K.G.tag = 1; const off = [0.36, 0.38, 0.36], lit = [1, 0.8, 0.46], hot = [1, 0.95, 0.72];
   for (let k = 0; k < 4; k++) { K.G.push(x, y, z, k * Math.PI / 2); K.G.gquad([-0.075, -0.13, 0.078], [0.075, -0.13, 0.078], [0.075, 0.14, 0.078], [-0.075, 0.14, 0.078], off, off, mulc(off, 0.8), mulc(off, 0.8), hot, hot, lit, lit); K.G.pop(); }
   const w = P.W([x, y, z]); Kit.lampHalo(K, w[0], w[1], w[2], o.halo ?? 0.7, 0.55); if (o.r) Kit.lampSpill(K, w[0], w[2], o.r, o.s ?? 0.5, 1, o.floor ? f.y + 0.0 : null); K.Wl.at(f.x, f.y, f.z, f.ry);
@@ -498,8 +498,8 @@ function icenetNet(P, S, W, H, col, o = {}) {
   const rope = (v, r) => { const n = Math.max(2, Math.round(W / 0.9)); for (let i = 0; i < n; i++) icenetPole(P, S(W * i / n, v), S(W * (i + 1) / n, v), r, r, PAL.rope, 3); }; if (o.head !== false) rope(0, 0.022); if (o.foot) rope(H, 0.022);
 }
 /** Net bunched over a pole: a lumpy roll along x from x0 to x1. */
-function icenetRoll(P, x0, x1, y, z, r, col, seed) { const n = Math.max(2, Math.round((x1 - x0) / 0.5)); let p = [x0, y, z], q = r * 0.6; for (let i = 1; i <= n; i++) { const e = i === n ? r * 0.55 : r * (0.75 + 0.5 * hash(i, seed)), b = [x0 + (x1 - x0) * i / n, y - 0.03 * hash(i, seed, 2), z + 0.03 * (hash(i, seed, 4) - 0.5)]; icenetPole(P, p, b, q, e, icenetTone(col, seed, i, 0, 0.4), 6); p = b; q = e; } }
-const icenetFloat = (P, x, y, z, r, col) => P.lathe(x, y - r, z, [[0, 0], [r * 0.8, r * 0.4], [r, r], [r * 0.8, r * 1.6], [0, r * 2]], 7, col);
+function icenetRoll(P, x0, x1, y, z, r, col, seed) { const n = Math.max(2, Math.round((x1 - x0) / 0.5)); let p = [x0, y, z], q = r * 0.6; for (let i = 1; i <= n; i++) { const e = i === n ? r * 0.55 : r * (0.75 + 0.5 * hash(i, seed)), b = [x0 + (x1 - x0) * i / n, y - 0.03 * hash(i, seed, 2), z + 0.03 * (hash(i, seed, 4) - 0.5)]; icenetPole(P, p, b, q, e, icenetTone(col, seed, i, 0, 0.4), 6, i === n); p = b; q = e; } }
+const icenetFloat = (P, x, y, z, r, col) => P.lathe(x, y - r, z, [[0, 0], [r * 0.93, r * 0.52], [r * 0.93, r * 1.48], [0, r * 2]], 6, col);
 function icenetBasket(P, x, z, r, h, seed, y = 0) { const c = lin('#b08a52'); P.lathe(x, y - 0.06, z, [[r * 0.78, 0], [r * 0.95, h * 0.4], [r, h], [r * 0.86, h + 0.02], [0, h - 0.08]], 8, (px, py) => mulc(c, 0.75 + 0.4 * hash(Math.floor(py / 0.09), Math.floor(px * 6), seed))); P.lathe(x, y + h - 0.1, z, [[r + 0.02, 0], [r + 0.035, 0.05], [r, 0.07]], 8, mulc(c, 0.7)); }
 
 // ───────────── the ice house ─────────────
@@ -585,7 +585,7 @@ function icehouseBank(K, f) {
   P.push(0, 0, zf - 0.44); icenetDoor(P, -0.6, 0.6, 0.03, 2.08, DOOR_ICE, seed, { frost: f.y, t: 0.1 }); P.pop(); P.box(0, 0.0, zf - 0.1, 1.24, 0.14, 0.75, PAL.stoneL);
   // the cowl that lets the damp out of the top of the store
   P.push(0, h(0, -0.8) - 0.2, -0.85); icenetBlock(P, 0, 0, 0.72, 0.72, 0, 0.45, seed + 40, { cap: 0.08, bw: 0.36, ch: 0.23 }); for (const x of [-0.26, 0.26]) for (const z of [-0.26, 0.26]) P.box(x, 0.75, z, 0.07, 0.5, 0.07, DRIFT_D);
-  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { P.box(0, 0.62 + i * 0.13, s * 0.27, 0.5, 0.09, 0.03, DRIFT, { rx: s * 0.5 }); P.box(s * 0.27, 0.62 + i * 0.13, 0, 0.03, 0.09, 0.5, DRIFT, { rz: -s * 0.5 }); }
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { P.box(0, 0.62 + i * 0.13, s * 0.27, 0.5, 0.09, 0.03, DRIFT, { rx: s * 0.5, skip: '-x+x' }); P.box(s * 0.27, 0.62 + i * 0.13, 0, 0.03, 0.09, 0.5, DRIFT, { rz: -s * 0.5 }); }
   P.lathe(0, 0.97, 0, [[0.0, 0], [0.56, 0], [0.5, 0.06], [0, 0.42]], 4, (x, y) => mulc(ROOFC.shingle, 0.8 + 0.4 * hash(Math.floor(y * 9), Math.floor(x * 5), 2))); P.pop();
   // the meltwater drain: from under the wall, along a stone gutter to a sunk basin
   P.box(1.12, 0.12, zf + 0.02, 0.44, 0.4, 0.1, PAL.stoneL); P.box(1.12, 0.08, zf + 0.06, 0.24, 0.2, 0.08, lin('#1d2426'));
@@ -608,22 +608,22 @@ function icehouseStone(K, f) {
   icenetBlock(P, 0, (z0 + z1) / 2, 2 * x1 + 0.34, z1 - z0 + 0.34, -0.6, 0.5, seed, { ...T, bw: 1.0 }); P.box(0, 0.54, (z0 + z1) / 2, 2 * x1 + 0.4, 0.09, z1 - z0 + 0.4, PAL.stoneL);
   P.push(0, 0, z1); icenetStoneFace(P, 2 * x1, 0.58, hy, [{ u0: -0.55, u1: 0.55, v0: 0.58, v1: 2.1, dp: 0.3 }], seed, T); P.pop(); P.push(0, 0, z0, Math.PI); icenetStoneFace(P, 2 * x1, 0.58, hy, [], seed + 1, T); P.pop();
   for (const s of [-1, 1]) { P.push(s * x1, 0, (z0 + z1) / 2, s * Math.PI / 2); icenetStoneFace(P, z1 - z0, 0.58, hy, [], seed + 3 + s, T); P.pop(); }
-  for (const sx of [-1, 1]) for (const z of [z0, z1]) for (let i = 0; i < 6; i++) { const L = i % 2, y = 0.8 + i * 0.4; P.box(sx * (x1 - (L ? 0.16 : 0.06)), y, z - Math.sign(z) * (L ? 0.06 : 0.16), L ? 0.42 : 0.22, 0.36, L ? 0.22 : 0.42, icenetTone(PAL.stoneL, seed, i, sx + z, 0.2)); }
+  for (const sx of [-1, 1]) for (const z of [z0, z1]) for (let i = 0; i < 6; i++) { const L = i % 2, y = 0.8 + i * 0.4; P.box(sx * (x1 - (L ? 0.16 : 0.06)), y, z - Math.sign(z) * (L ? 0.06 : 0.16), L ? 0.42 : 0.22, 0.36, L ? 0.22 : 0.42, icenetTone(PAL.stoneL, seed, i, sx + z, 0.2), { skip: '-y' + (sx > 0 ? '-x' : '+x') + (z > 0 ? '-z' : '+z') }); }
   // crow-stepped gables, front and back
   for (const z of [z0 + 0.24, z1 - 0.24]) for (let i = 0; i < 5; i++) {
-    const w = 2 * (2.25 - i * 0.44), y = hy + i * 0.46; icenetBlock(P, 0, z, w, 0.48, y, y + 0.47, seed + i + (z > 0 ? 20 : 30), { ...T, bw: 0.6 });
-    for (const s of i < 4 ? [-1, 1] : [0]) P.box(s * (w / 2 - 0.2), y + 0.5, z, s ? 0.52 : w + 0.12, 0.1, 0.62, icenetTone(PAL.stoneL, seed, i, s + z, 0.15));
+    const w = 2 * (2.25 - i * 0.44), y = hy + i * 0.46; icenetBlock(P, 0, z, w, 0.48, y, y + 0.47, seed + i + (z > 0 ? 20 : 30), { ...T, bw: 0.75, ch: 0.47 });
+    for (const s of i < 4 ? [-1, 1] : [0]) P.box(s * (w / 2 - 0.2), y + 0.5, z, s ? 0.52 : w + 0.12, 0.1, 0.62, icenetTone(PAL.stoneL, seed, i, s + z, 0.15), { skip: '-y' });
   }
   for (const s of [-1, 1]) P.box(s * 2.18, hy + 0.0, z1 - 0.24, 0.36, 0.16, 0.62, PAL.stoneL);
   P.lathe(0, 5.32, z1 - 0.24, [[0.12, 0], [0.09, 0.1], [0.17, 0.24], [0.12, 0.4], [0, 0.46]], 7, PAL.stoneL);
-  const slate = (sd, o) => icenetShingle(lin('#55616c'), sd, { row: 0.36, cw: 0.46, jit: 0.05, under: WOOD_D, ridge: (i) => icenetTone(lin('#6d7378'), sd, i, 2), ...o });
+  const slate = (sd, o) => icenetShingle(lin('#55616c'), sd, { row: 0.42, cw: 0.6, jit: 0.05, under: WOOD_D, ridge: (i) => icenetTone(lin('#6d7378'), sd, i, 2), ...o });
   P.push(0, 0, (z0 + z1) / 2, Math.PI / 2); icenetRoof(P, z1 - z0 - 0.94, 2 * x1, hy + 0.03, 2.0, slate(seed, { oe: 0.36, ov: 0.02 })); P.pop();
   // the cowl on the ridge
   P.push(0, 4.85, -0.3); P.box(0, 0.2, 0, 0.84, 0.5, 0.84, icenetTone(DRIFT_D, 1, 1)); for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) P.box(x, 0.72, z, 0.09, 0.56, 0.09, DRIFT_D); P.box(0, 0.7, 0, 0.5, 0.5, 0.5, lin('#22201e'));
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { P.box(0, 0.52 + i * 0.13, s * 0.35, 0.62, 0.1, 0.025, DRIFT, { rx: s * 0.55 }); P.box(s * 0.35, 0.52 + i * 0.13, 0, 0.025, 0.1, 0.62, DRIFT, { rz: -s * 0.55 }); }
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { P.box(0, 0.52 + i * 0.13, s * 0.35, 0.62, 0.1, 0.025, DRIFT, { rx: s * 0.55, skip: '-x+x' + (s > 0 ? '-z' : '+z') }); P.box(s * 0.35, 0.52 + i * 0.13, 0, 0.025, 0.1, 0.62, DRIFT, { rz: -s * 0.55, skip: '-z+z' + (s > 0 ? '-x' : '+x') }); }
   P.push(0, 0, 0, Math.PI / 4); P.lathe(0, 0.98, 0, [[0, 0], [0.76, 0], [0.7, 0.07], [0, 0.62]], 4, (x, y) => icenetTone(lin('#55616c'), 4, Math.floor(y * 8), Math.floor(x * 4))); P.pop(); P.lathe(0, 1.56, 0, [[0.035, 0], [0.09, 0.12], [0.03, 0.24], [0, 0.42]], 6, PAL.brass); P.pop();
   // the porch: the outer doors stand open, the inner one is shut, so the cold stays in
-  const pz = 3.05, pw = 1.2; for (const s of [-1, 1]) { icenetBlock(P, s * 0.99, (z1 + pz) / 2, 0.42, pz - z1, -0.6, 2.35, seed + 50 + s, { ...T, bw: 0.55, skip: 'bf' }); icenetBlock(P, s * 0.93, pz - 0.14, 0.58, 0.36, -0.6, 2.2, seed + 54 + s, { ...T, bw: 0.5 }); }
+  const pz = 3.05, pw = 1.2; for (const s of [-1, 1]) { icenetBlock(P, s * 0.99, (z1 + pz) / 2, 0.42, pz - z1, -0.6, 2.35, seed + 50 + s, { ...T, bw: 0.85, skip: 'bf' }); icenetBlock(P, s * 0.93, pz - 0.14, 0.58, 0.36, -0.6, 2.2, seed + 54 + s, { ...T, bw: 0.6, skip: 'b' }); }
   P.box(0, 2.32, pz - 0.12, 2.5, 0.3, 0.46, PAL.stoneL); const gt = (i) => 2.47 + (pw - Math.abs(i)) * 0.88;
   for (let i = 0; i < 6; i++) { const a = -pw + i * 0.4, b = a + 0.4; P.quad([a, 2.45, pz - 0.02], [b, 2.45, pz - 0.02], [b, gt(b), pz - 0.02], [a, gt(a), pz - 0.02], icenetTone(T.tints[i % 3], seed, i, 4)); }
   P.push(0, 2.95, pz); for (let k = 0; k < 3; k++) P.box(0, 0, 0.02, 0.46, 0.06, 0.07, PAL.stoneL, { rz: k * Math.PI / 3 }); P.lathe(0, 0, 0, [[0, 0]], 3, PAL.stoneL); P.pop();   // a carved ice star
@@ -631,7 +631,8 @@ function icehouseStone(K, f) {
   icenetFlags(P, -0.8, 0.8, z1 + 0.18, pz + 0.05, 0.02, seed + 4); icenetFlags(P, -0.75, 0.75, pz + 0.1, pz + 1.5, -0.04, seed + 5);
   P.push(0, 0, z1 - 0.02); icenetDoor(P, -0.55, 0.55, 0.02, 2.08, DOOR_ICE, seed, { frost: f.y, t: 0.1 }); icenetFrame(P, { u0: -0.55, u1: 0.55, v0: 0, v1: 2.08 }, DRIFT_D, { t: 0.14 }); P.pop();
   for (const s of [-1, 1]) { P.push(s * 0.68, 0, pz + 0.04, s > 0 ? -Math.PI / 2 - 0.16 : Math.PI / 2 + 0.16); const u0 = s > 0 ? 0 : -0.64; icenetDoor(P, u0, u0 + 0.64, 0.02, 2.04, DOOR_ICE, seed + s, { t: 0.06, ring: s, back: true }); P.box(u0 + 0.32, 1.03, -0.05, 0.56, 1.9, 0.05, lin('#c9a860')); P.pop(); }   // cork on their inner side
-  icenetLamp(K, f, 0, 2.02, 2.35, { r: 1.5, s: 0.5, floor: true });
+  icenetLamp(K, f, 0, 2.02, 2.35, {});
+  { const c = [0, 0, 0], a = mulc(PAL.glow, 0.5), b = mulc(PAL.glow, 0.42); K.Wl.tag = 1; K.Wl.gquad([-0.78, 0.07, z1 + 0.05], [0.78, 0.07, z1 + 0.05], [0.62, 0.07, pz], [-0.62, 0.07, pz], c, c, c, c, a, a, b, b); K.Wl.gquad([-0.62, 0.05, pz], [0.62, 0.05, pz], [1.0, 0.04, pz + 1.9], [-1.0, 0.04, pz + 1.9], c, c, c, c, b, b, c, c); }   // it falls out through the open doors
   // the packing bay on the lee side: a hatch in the wall, a chute, the bench with its trough of crushed ice
   const bx = 4.15, bz0 = -1.75, bz1 = 1.3;
   for (const z of [bz0 + 0.1, -0.2, bz1 - 0.1]) { P.box(bx - 0.08, 1.0, z, 0.17, 2.7, 0.17, DRIFT_D); P.box(bx - 0.08, 0.1, z, 0.34, 0.5, 0.34, PAL.stone); P.beam([bx - 0.08, 1.85, z], [bx - 0.6, 2.42, z], 0.09, DRIFT_D); P.beam([x1, 2.86, z], [bx + 0.05, 2.27, z], 0.12, DRIFT_D); }
@@ -641,32 +642,39 @@ function icehouseStone(K, f) {
   P.push(x1, 0, -0.65, Math.PI / 2); P.box(0, 1.62, 0.03, 0.78, 0.74, 0.1, PAL.stoneL); icenetDoor(P, -0.29, 0.29, 1.32, 1.92, DOOR_ICE, seed + 9, { t: 0.1 }); P.pop(); P.box(x1 + 0.3, 1.22, -0.65, 0.62, 0.05, 0.5, DRIFT, { rz: -0.32 });
   const wx = x1 + 0.48, wz = -0.25, wl = 2.3; P.box(wx, 0.86, wz, 0.74, 0.08, wl, lin('#a8794c')); for (const z of [wz - wl / 2 + 0.15, wz + wl / 2 - 0.15]) for (const x of [-0.28, 0.28]) P.box(wx + x, 0.4, z, 0.09, 0.86, 0.09, DRIFT_D); P.box(wx, 0.28, wz, 0.6, 0.05, wl - 0.2, DRIFT_D);
   for (const s of [-1, 1]) { P.box(wx + s * 0.31, 0.97, wz - 0.36, 0.05, 0.16, 1.4, DRIFT_D); P.box(wx, 0.97, wz - 0.36 + s * 0.7, 0.66, 0.16, 0.05, DRIFT_D); }
-  P.box(wx, 0.95, wz - 0.36, 0.58, 0.12, 1.34, icehouseIce(2)); for (let i = 0; i < 12; i++) P.box(wx - 0.2 + 0.4 * hash(i, 1, seed), 1.03, wz - 0.95 + 1.2 * hash(i, 2, seed), 0.13, 0.09, 0.13, icehouseIce(i), { ry: i, rx: i * 0.7 });
+  P.box(wx, 0.95, wz - 0.36, 0.58, 0.12, 1.34, icehouseIce(2)); for (let i = 0; i < 8; i++) P.box(wx - 0.2 + 0.4 * hash(i, 1, seed), 1.03, wz - 0.95 + 1.2 * hash(i, 2, seed), 0.15, 0.09, 0.15, icehouseIce(i), { skip: '-y', ry: i, rx: i * 0.7 });
   for (let i = 0; i < 4; i++) { P.push(wx + 0.05 * (i % 2), 1.08, wz - 0.75 + i * 0.27, Math.PI / 2 + 0.2 * (hash(i, seed) - 0.5)); const c = [lin('#7f9fb0'), lin('#c98a6a'), lin('#8fa58a')][i % 3]; P.beam([0, 0, -0.2], [0, 0.01, 0.15], 0.1, c, 0.06); P.quad([-0.08, 0.01, 0.27], [0.08, 0.01, 0.27], [0.03, 0.02, 0.14], [-0.03, 0.02, 0.14], mulc(c, 0.8)); P.pop(); }
   const FB = (x, y, z, r, i) => { P.push(x, y, z, r); Kit.prop.fishBox(P, i); P.pop(); }; FB(wx, 0.9, 0.62, 0.1, 8); FB(3.55, 0.0, -1.35, 0, 1); FB(3.57, 0.22, -1.34, 0.08, 2); FB(3.53, 0.44, -1.36, -0.05, 9); FB(3.56, 0.66, -1.34, 0.1, 5); FB(wx, 0.3, -0.7, 0.06, 4); FB(wx, 0.3, 0.1, -0.05, 3);
   P.box(3.6, 2.42, 1.0, 0.03, 0.3, 0.03, PAL.iron); P.box(3.6, 2.2, 1.0, 0.12, 0.24, 0.05, PAL.brass); P.lathe(3.6, 1.72, 1.0, [[0, 0], [0.2, 0.05], [0.22, 0.1], [0.18, 0.08], [0, 0.03]], 8, PAL.brass); for (const s of [-1, 1]) icenetPole(P, [3.6 + s * 0.2, 1.8, 1.0], [3.6, 2.09, 1.0], 0.008, 0.008, PAL.iron, 3);   // the hanging scale
-  icenetLamp(K, f, 3.35, 2.0, -0.2, { r: 2.3, s: 0.55, floor: true });
+  icenetLamp(K, f, 3.35, 2.0, -0.2, { r: 2.0, s: 0.6, floor: true });
   // the weather side: two buttresses, a drain, a turfed bank left from the old store behind
   for (const z of [-1.55, 0.95]) { const a = -x1, b = -x1 - 0.75, S = icenetStone(seed + 60), y = [-0.6, 0.6, 2.1]; P.push(0, 0, z); P.box((a + b) / 2, 0.0, 0, 0.75, 1.2, 0.56, S(1, 0.6)); P.quad([b, y[1], 0.28], [a, y[1], 0.28], [a, y[2], 0.28], [a - 0.2, y[2], 0.28], S(2, 1)); P.quad([a, y[1], -0.28], [b, y[1], -0.28], [a - 0.2, y[2], -0.28], [a, y[2], -0.28], S(3, 1)); for (let i = 0; i < 4; i++) { const t = i / 4, u = t + 0.25, X = (k) => b + (a - 0.2 - b) * k, Y = (k) => y[1] + (y[2] - y[1]) * k; P.quad([X(t), Y(t), -0.3], [X(t), Y(t), 0.3], [X(u), Y(u), 0.3], [X(u), Y(u), -0.3], icenetTone(PAL.stoneL, seed, i, 7)); } P.box(a - 0.08, y[2] + 0.04, 0, 0.34, 0.1, 0.66, PAL.stoneL); P.pop(); }
   P.box(-x1 - 0.2, 0.3, -0.3, 0.3, 0.12, 0.26, PAL.stoneL); P.box(-x1 - 0.3, 0.36, -0.3, 0.22, 0.05, 0.14, lin('#1d2426')); P.lathe(-x1 - 0.62, -0.2, -0.3, [[0.34, 0], [0.36, 0.32], [0.27, 0.34], [0.25, 0.25], [0, 0.25]], 9, (x, y) => (y > f.y + 0.03 && y < f.y + 0.07 ? lin('#6fb0ba') : icenetTone(PAL.stone, seed, Math.round(x * 4), 2)));
   for (const y of [1.7]) for (const z of [-0.3]) { P.push(-x1, 0, z, -Math.PI / 2); P.box(0, y, 0.03, 0.72, 0.62, 0.1, PAL.stoneL); P.box(0, y, 0.07, 0.44, 0.36, 0.05, lin('#1d2022')); for (let i = -1; i < 2; i++) P.box(i * 0.13, y, 0.1, 0.035, 0.38, 0.03, PAL.iron); P.pop(); }
-  const hb = (x, z) => 1.35 * Math.cos(Math.min(1, Math.max(0, -(z - z0) / 1.45)) * Math.PI / 2) * Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(x + 0.2) / 2.75) * Math.PI / 2)), 0.5) - 0.12;
+  const hb = (x, z) => 1.35 * Math.cos(Math.min(1, Math.max(0, -(z - z0) / 1.45)) * Math.PI / 2) * Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(x + 0.2) / 2.9) * Math.PI / 2)), 0.85) - 0.12;
   icehouseTurf(K, f, hb, -3.0, 2.6, z0 - 1.6, z0 - 0.1, seed + 1, 10, 4, 14);
-  icehouseSledge(P, -2.2, 2.75, 0.5); P.push(-1.75, -0.08, 3.75); Kit.prop.barrel(P, 6); P.pop();
+  icehouseSledge(P, -2.2, 2.75, 0.5);
   return {
     boxes: [{ x: 0, z: (z0 + z1) / 2, hw: x1 + 0.17, hd: (z1 - z0) / 2 + 0.1 }, { x: -0.99, z: 2.28, hw: 0.24, hd: 0.78 }, { x: 0.99, z: 2.28, hw: 0.24, hd: 0.78 }, { x: -0.78, z: pz + 0.36, hw: 0.07, hd: 0.33 }, { x: 0.78, z: pz + 0.36, hw: 0.07, hd: 0.33 },
       { x: (x1 + bx) / 2, z: bz0, hw: (bx - x1) / 2, hd: 0.1 }, { x: wx, z: wz, hw: 0.37, hd: wl / 2 }, { x: 3.55, z: -1.38, hw: 0.3, hd: 0.22 }, { x: -2.48, z: -1.55, hw: 0.4, hd: 0.3 }, { x: -2.48, z: 0.95, hw: 0.4, hd: 0.3 }, { x: -0.2, z: z0 - 0.5, hw: 2.2, hd: 0.55 }, { x: -2.05, z: 2.85, hw: 0.7, hd: 0.7 }],
-    obstacles: [[bx - 0.08, bz0 + 0.1, 0.14], [bx - 0.08, -0.2, 0.14], [bx - 0.08, bz1 - 0.1, 0.14], [-x1 - 0.62, -0.3, 0.3], [-1.75, 3.75, 0.36]],
+    obstacles: [[bx - 0.08, bz0 + 0.1, 0.14], [bx - 0.08, -0.2, 0.14], [bx - 0.08, bz1 - 0.1, 0.14], [-x1 - 0.62, -0.3, 0.3]],
     walk: [{ x0: -0.8, x1: 0.8, z0: z1, z1: pz + 0.05, y: 0.02 }, { x0: x1, x1: bx, z0: bz0, z1: bz1 + 0.1, y: 0.0 }], spots: { door: [0, 0, 4.1], bench: [3.4, 0, 0.1] }, top: f.y + 7,
   };
 }
-/** The far version (and the shadow) of the ice house, by step. */
+/** A plain pitched roof for the far versions, ridge along x: two slopes and two gable ends (6 triangles). */
+function icenetShellRoof(P, W, D, y, rh, col, wall, oe = 0.35, ov = 0.3) {
+  const a = D / 2, sl = rh / a, L = W / 2 + ov, ye = y - oe * sl, y1 = y + rh, z = a + oe;
+  P.quad([-L, ye, z], [L, ye, z], [L, y1, 0], [-L, y1, 0], col); P.quad([L, ye, -z], [-L, ye, -z], [-L, y1, 0], [L, y1, 0], col); P.tri([W / 2, y, a], [W / 2, y, -a], [W / 2, y1 - 0.05, 0], wall); P.tri([-W / 2, y, -a], [-W / 2, y, a], [-W / 2, y1 - 0.05, 0], wall);
+}
+/** A hung net for the far versions: crossed strips, so neither it nor its shadow is a solid sheet. S(u, v) with u, v 0..1. */
+function icenetShellNet(P, S, n, col, t = 0.05) { for (let i = 0; i < n; i++) for (const d of [0, 1]) { const a = i / n + 0.02, b = Math.min(1, a + 0.7 / n), q = (u, v) => S(d ? 1 - u : u, v); P.quad(q(a, 0), q(a + t, 0), q(b + t, 1), q(b, 1), col); } P.quad(S(0, 0), S(1, 0), S(1, 0.09), S(0, 0.09), col); }
+/** The far version (and the shadow) of the ice house, by step; its walls stand just inside the real ones, so they don't shade them. */
 function icehouseShell(P, l) {
-  const st = lin('#a89f8c');
-  if (l === 1) { P.box(0, 0.9, 0, 3.5, 2.8, 2.8, DRIFT_D, { skip: '-y' }); Kit.roof(P, 3.5, 2.8, 2.35, { col: () => THATCH, wallCol: DRIFT_D, coarse: true, vent: false, rh: 1.15 }); return; }
-  if (l === 2) { P.lathe(0, -0.4, -0.6, [[3.2, 0], [2.7, 1.2], [1.7, 2.4], [0, 3.0]], 8, TURF, { sz: 0.85 }); P.box(0, 1.2, 1.5, 2.9, 3.9, 0.5, st, { skip: '-y' }); P.box(0, 0.5, 1.45, 5.2, 2.0, 0.45, st, { skip: '-y' }); return; }
-  P.box(0, 1.2, -0.3, 4.3, 3.8, 3.7, st, { skip: '-y' }); P.push(0, 0, -0.3, Math.PI / 2); Kit.roof(P, 3.6, 4.2, 3.05, { col: () => lin('#55616c'), wallCol: st, coarse: true, vent: false, rh: 2.1, ov: 0.02, trim: st }); P.pop();
-  P.box(0, 1.1, 2.3, 2.4, 3.4, 1.5, st, { skip: '-y-z' }); P.box(0, 5.4, -0.3, 0.8, 1.2, 0.8, DRIFT_D, { skip: '-y' }); P.quad([4.45, 2.24, 1.5], [4.45, 2.24, -2], [2.08, 2.95, -2], [2.08, 2.95, 1.5], lin('#55616c'));
+  const st = lin('#a89f8c'), sl = lin('#55616c');
+  if (l === 1) { P.box(0, 0.9, -0.05, 3.4, 2.7, 2.6, DRIFT_D, { skip: '-y' }); icenetShellRoof(P, 3.45, 2.8, 2.36, 1.12, THATCH, lin('#8f7a4c'), 0.42, 0.4); P.box(-2.65, 0.25, 0.75, 0.7, 0.55, 0.95, ICE, { skip: '-y' }); return; }
+  if (l === 2) { P.lathe(0, -0.4, -0.75, [[3.2, 0], [2.65, 1.2], [1.5, 2.4], [0, 2.95]], 8, TURF, { sz: 0.74 }); P.box(0, 1.2, 1.47, 2.8, 3.95, 0.45, st, { skip: '-y' }); P.box(0, 0.8, 1.46, 4.4, 2.6, 0.4, st, { skip: '-y' }); P.quad([-0.58, 0, 1.705], [0.58, 0, 1.705], [0.58, 2.05, 1.705], [-0.58, 2.05, 1.705], mulc(DOOR_ICE, 1.3)); return; }
+  P.box(0, 1.2, -0.3, 4.1, 3.6, 3.5, st, { skip: '-y+y' }); P.push(0, 0, -0.3, Math.PI / 2); icenetShellRoof(P, 3.5, 4.1, 3.03, 2.05, sl, st, 0.32, 0.02); P.pop(); for (const z of [-1.86, 1.26]) P.box(0, 4.3, z, 1.7, 1.7, 0.4, st, { skip: '-y' });
+  P.box(0, 0.9, 2.28, 2.3, 3.0, 1.4, st, { skip: '-y-z' }); P.quad([-0.6, 0, 2.99], [0.6, 0, 2.99], [0.6, 2.05, 2.99], [-0.6, 2.05, 2.99], DOOR_ICE); P.push(0, 0, 2.35, Math.PI / 2); icenetShellRoof(P, 1.55, 2.4, 2.42, 1.08, sl, st, 0.2, 0.12); P.pop(); P.box(0, 5.4, -0.3, 0.72, 1.2, 0.72, DRIFT_D, { skip: '-y' }); P.quad([4.45, 2.26, 1.5], [4.45, 2.26, -1.95], [2.08, 2.97, -1.95], [2.08, 2.97, 1.5], sl);
 }
 
 // ───────────── the net loft ─────────────
@@ -677,7 +685,7 @@ function netloftStair(P, x0, x1, z0, z1, z2, top, col, seed) {
   const n = Math.round(top / 0.27), run = (z0 - z1) / (n - 1), rise = top / n, cx = (x0 + x1) / 2, w = x1 - x0, walk = [], sl = (y) => y;
   for (let i = 0; i < n - 1; i++) { const z = z0 - run * (i + 0.5), y = rise * (i + 1); P.box(cx, y - 0.035, z, w, 0.07, run + 0.04, icenetTone(col, seed, i, 1), {}); walk.push({ x0, x1, z0: z - run / 2, z1: z + run / 2, y }); }
   for (const x of [x0 + 0.04, x1 - 0.02]) P.beam([x, -0.12, z0 + 0.12], [x, top - 0.12, z1], 0.07, WOOD_D, 0.24);
-  const m = Math.round((z1 - z2) / 0.26); for (let i = 0; i < m; i++) P.box(cx, top - 0.04, z1 - (z1 - z2) * (i + 0.5) / m, w + 0.06, 0.08, (z1 - z2) / m - 0.02, icenetTone(col, seed, i, 3)); walk.push({ x0, x1, z0: z2, z1, y: top });
+  const m = Math.round((z1 - z2) / 0.3); for (let i = 0; i < m; i++) P.box(cx, top - 0.04, z1 - (z1 - z2) * (i + 0.5) / m, w + 0.06, 0.08, (z1 - z2) / m - 0.02, icenetTone(col, seed, i, 3)); walk.push({ x0, x1, z0: z2, z1, y: top });
   for (const z of [z1 - 0.06, z2 + 0.06]) { P.box(x1 - 0.06, top / 2 - 0.2, z, 0.14, top + 0.3, 0.14, WOOD_D); P.box(cx, top - 0.14, z, w, 0.14, 0.1, WOOD_D); } P.beam([x1 - 0.06, 0.1, z1 - 0.1], [x1 - 0.06, top - 0.2, z2 + 0.1], 0.07, WOOD_D);
   const xr = x1 - 0.03, H = 0.98, pts = [[z0 - 0.05, 0.25], [(z0 + z1) / 2, top / 2 + 0.1], [z1, top]]; for (const [z, y] of pts) P.box(xr, sl(y) + H / 2 - 0.1, z, 0.09, H + 0.2, 0.09, WOOD_D); P.box(xr, top + H / 2, z2 + 0.04, 0.09, H, 0.09, WOOD_D); P.box(x0 + 0.08, top + H / 2, z2 + 0.04, 0.08, H, 0.08, WOOD_D);
   for (const k of [H, 0.5]) { P.beam([xr, pts[0][1] + k, pts[0][0]], [xr, top + k, z1], 0.07, col); P.box(xr, top + k, (z1 + z2) / 2, 0.07, 0.07, z1 - z2, col); P.box(cx, top + k, z2 + 0.04, w, 0.07, 0.07, col); }
@@ -691,7 +699,7 @@ function netloftRoom(K, u0, u1, v0, v1, dp, k = 1) {
 }
 /** A broad shutter hinged along its top edge and propped open: at the wall face z = 0, u0..u1, its hinge at y. */
 function netloftFlap(P, u0, u1, y, h, col, seed, a = 1.0) {
-  P.push((u0 + u1) / 2, y, 0.05, 0, -a, 0); const w = u1 - u0, n = Math.max(3, Math.round(w / 0.26)); for (let i = 0; i < n; i++) P.box(-w / 2 + w * (i + 0.5) / n, -h / 2, 0.02, w / n - 0.015, h, 0.045, icenetTone(col, seed, i, 4, 0.3)); for (const k of [0.18, 0.82]) P.box(0, -h * k, -0.025, w * 0.94, 0.1, 0.05, mulc(col, 0.7)); P.pop();
+  P.push((u0 + u1) / 2, y, 0.05, 0, -a, 0); const w = u1 - u0, n = Math.max(3, Math.round(w / 0.3)); for (let i = 0; i < n; i++) P.box(-w / 2 + w * (i + 0.5) / n, -h / 2, 0.02, w / n - 0.015, h, 0.045, icenetTone(col, seed, i, 4, 0.3), { skip: '-y' }); for (const k of [0.18, 0.82]) P.box(0, -h * k, -0.025, w * 0.94, 0.1, 0.05, mulc(col, 0.7)); P.pop();
   const zz = Math.sin(a) * h * 0.86, yy = y - Math.cos(a) * h * 0.86; for (const u of [u0 + 0.12, u1 - 0.12]) icenetPole(P, [u, y - h + 0.03, 0.06], [u, yy, zz], 0.022, 0.022, DRIFT, 4);
 }
 /** Floats, a coil and a pail: the small gear that lies round nets. */
@@ -706,7 +714,7 @@ function netloftRack(K, f) {
   icenetNet(P, hang(-2.15, 1, 2.05, 1.6, 0.2), 2.05, 1.6, BARK, { floats: 0.4, foot: true, mesh: 0.21, t: 0.028 }); icenetNet(P, hang(0.12, 1, 1.95, 1.25, 0.3), 1.95, 1.25, NETG, { floats: 0.45, foot: true, mesh: 0.18, t: 0.028 });
   icenetNet(P, hang(-2.1, -1, 4.2, 1.5, 0.25), 4.2, 1.5, NETD, { foot: true, mesh: 0.24, t: 0.028 }); icenetRoll(P, -2.2, 2.1, 2.12, -0.62, 0.12, NETD, seed); icenetRoll(P, -2.2, -0.1, 2.13, 0.62, 0.11, BARK, seed + 1); icenetRoll(P, 0.05, 2.15, 2.12, 0.62, 0.1, NETG, seed + 2);
   // shingle to drain into, and a duckboard along the front
-  for (let i = 0; i < 26; i++) { const x = -2.4 + 4.8 * hash(i, 1, seed), z = -1.1 + 2.1 * hash(i, 2, seed), r = 0.12 + 0.12 * hash(i, 3, seed); P.lathe(x, -0.14, z, [[r, 0], [r * 0.75, r * 0.55], [0, r * 0.7]], 5, icenetTone(PAL.stone, seed, i, 4, 0.5)); }
+  for (let i = 0; i < 18; i++) { const x = -2.4 + 4.8 * hash(i, 1, seed), z = -1.1 + 2.1 * hash(i, 2, seed), r = 0.13 + 0.14 * hash(i, 3, seed); P.lathe(x, -0.14, z, [[r, 0], [r * 0.75, r * 0.55], [0, r * 0.7]], 5, icenetTone(PAL.stone, seed, i, 4, 0.5)); }
   for (const z of [1.5, 1.95]) P.box(0, -0.06, z, 3.4, 0.1, 0.09, DRIFT_D); for (let i = 0; i < 11; i++) P.box(-1.6 + i * 0.32, 0.01, 1.72, 0.26, 0.05, 0.72, icenetTone(DRIFT, seed, i, 6), { skip: '-y' });
   icenetBasket(P, 2.85, 1.05, 0.36, 0.46, seed, -0.08); icenetFloat(P, 2.78, 0.44, 1.05, 0.13, CORK); icenetFloat(P, 2.98, 0.43, 0.95, 0.12, lin('#c9583f')); icenetFloat(P, 2.9, 0.44, 1.22, 0.12, lin('#5f9a94'));
   P.push(-2.95, -0.08, 0.95, 0.4); Kit.prop.netHeap(P, 3); P.pop();
@@ -738,14 +746,14 @@ function netloftMending(K, f) {
   pushAll(K, x1, 0, zc, Math.PI / 2); icenetBoards(P, 2 * a, yb, G, [ld], BD, seed + 5, { peak: true }); P.push(0, 0, -0.1); icenetDoor(P, ld.u0, ld.u1, ld.v0, ld.v1, SH, seed + 6); P.pop(); icenetFrame(P, ld, WOOD_D); const pk = { u0: -0.28, u1: 0.28, v0: 5.05, v1: 5.6 }; P.box(0, 5.32, 0.02, 0.66, 0.66, 0.08, WOOD_D); K.G.push(0, 0, 0.12); icenetWindow(K, pk, DRIFT_D); K.G.pop(); popAll(K);
   const bo = [{ u0: -1.7, u1: -0.5, v0: 3.4, v1: 4.4 }, { u0: 0.7, u1: 1.6, v0: 3.45, v1: 4.35 }]; pushAll(K, 0, 0, z0, Math.PI); icenetBoards(P, 2 * x1, yb, ye, bo, BD, seed + 7); netloftRoom(K, -1.8, -0.4, 3.1, 4.55, 0.7); icenetFrame(P, bo[0], WOOD_D, { sill: true }); netloftFlap(P, -1.73, -0.47, 4.47, 1.02, SH, seed + 8, 0.95); icenetWindow(K, bo[1], DRIFT_D); popAll(K);
   for (const sx of [-1, 1]) for (const z of [z0, zj]) P.box(sx * x1, (yb + ye) / 2, z, 0.17, ye - yb, 0.17, WOOD_D);
-  P.push(0, 0, zc); icenetRoof(P, 2 * x1, 2 * a, ye - 0.02, rh, icenetShingle(lin('#7d6a55'), seed, { row: 0.42, cw: 0.5, oe: 0.42, ov: 0.36, moss: 0.12 })); P.pop();
+  P.push(0, 0, zc); icenetRoof(P, 2 * x1, 2 * a, ye - 0.02, rh, icenetShingle(lin('#7d6a55'), seed, { row: 0.5, cw: 0.62, oe: 0.42, ov: 0.36, moss: 0.12 })); P.pop();
   const st = netloftStair(P, x1 + 0.06, x1 + 1.16, z1 + 0.35, -0.72, -1.95, yb + 0.04, lin('#a5865f'), seed);
   // drying poles: two tall masts and spars from the gable, long nets hung over them well above your head
   for (const z of [-1.35, 1.35]) { icenetPole(P, [-4.05, -0.5, z], [-4.05, 4.55, z], 0.1, 0.07, DRIFT, 6); icenetPole(P, [-4.45, 4.3, z], [-x1 + 0.1, 4.42, z], 0.06, 0.055, DRIFT, 5); P.beam([-4.05, 3.7, z], [-3.6, 4.32, z], 0.07, DRIFT_D); }
   for (const x of [-3.95, -3.3]) icenetPole(P, [x, 4.42, -1.85], [x, 4.42, 1.85], 0.05, 0.05, DRIFT, 5);
-  const side = (x, z, W, H) => (u, v) => [x + 0.07 * Math.sin(u * 3 + v), 4.4 - v + 0.18 * Math.abs(Math.sin(u / W * Math.PI * 1.5)) * v / H, z + u]; icenetNet(P, side(-3.98, -1.6, 3.2, 1.9), 3.2, 1.9, NETG, { floats: 0.45, foot: true, mesh: 0.25, t: 0.028 }); icenetNet(P, side(-3.28, -1.5, 2.2, 1.5), 2.2, 1.5, BARK, { foot: true, mesh: 0.25, t: 0.028 });
+  const side = (x, z, W, H) => (u, v) => [x + 0.07 * Math.sin(u * 3 + v), 4.4 - v + 0.18 * Math.abs(Math.sin(u / W * Math.PI * 1.5)) * v / H, z + u]; icenetNet(P, side(-3.98, -1.6, 3.2, 1.9), 3.2, 1.9, NETG, { floats: 0.45, foot: true, mesh: 0.27, seg: 1, t: 0.03 }); icenetNet(P, side(-3.28, -1.5, 2.2, 1.5), 2.2, 1.5, BARK, { foot: true, mesh: 0.25, t: 0.028 });
   P.push(-3.95, 4.46, 0, Math.PI / 2); icenetRoll(P, -1.6, 1.6, 0, 0, 0.11, NETG, seed); P.pop();
-  P.push(-1.95, -0.08, 2.75, 0.3); Kit.prop.netHeap(P, 4); P.pop(); icenetBasket(P, 1.75, 2.15, 0.34, 0.45, seed, -0.08); for (let i = 0; i < 4; i++) icenetFloat(P, 1.62 + (i % 2) * 0.24, 0.42, 2.05 + (i >> 1) * 0.2, 0.12, [CORK, lin('#5f9a94'), lin('#c9583f'), CORK][i]); P.push(3.35, -0.08, -1.35); Kit.prop.barrel(P, 4); P.pop(); P.push(3.3, -0.08, -0.6); Kit.prop.crate(P, 0.8, 3); P.pop();
+  P.push(-1.95, -0.08, 2.75, 0.3); Kit.prop.netHeap(P, 4); P.pop(); icenetBasket(P, 1.75, 2.15, 0.34, 0.45, seed, -0.08); for (let i = 0; i < 4; i++) icenetFloat(P, 1.62 + (i % 2) * 0.24, 0.42, 2.05 + (i >> 1) * 0.2, 0.12, [CORK, lin('#5f9a94'), lin('#c9583f'), CORK][i]); P.push(3.35, -0.08, -1.35); Kit.prop.barrel(P, 4); P.pop();
   icenetFlags(P, -0.65, 0.65, z1 + 0.55, z1 + 2.4, -0.04, seed + 1);
   icenetLamp(K, f, 0.95, 2.02, zj - 0.12, { r: 3.0, s: 0.5 }); icenetPole(P, [x1, yb + 2.15, -1.05], [x1 + 0.32, yb + 2.15, -1.05], 0.02, 0.02, PAL.iron, 4); icenetLamp(K, f, x1 + 0.3, yb + 1.75, -1.05, {});
   return { boxes: [{ x: 0, z: (z0 + z1) / 2, hw: x1 + 0.03, hd: (z1 - z0) / 2 + 0.05 }, ...st.boxes], obstacles: [[-4.05, -1.35, 0.12], [-4.05, 1.35, 0.12], [-1.95, 2.75, 0.5], [1.75, 2.15, 0.32]], walk: st.walk, spots: { door: [0, 0, 3.0], rack: [-3.4, 0, 0.6] }, top: f.y + 7.5 };
@@ -756,10 +764,10 @@ function netloftFull(K, f) {
   const big = { u0: -1.45, u1: 1.45, v0: 0, v1: 2.5 }, loft = { u0: -0.8, u1: 0.8, v0: 3.15, v1: 5.05 }, wl = { u0: -2.45, u1: -1.75, v0: 3.6, v1: 4.6 }, wr = { u0: 1.75, u1: 2.45, v0: 3.6, v1: 4.6 }, eye = { u0: -0.36, u1: 0.36, v0: 5.75, v1: 6.4 };
   // stone footing and floor
   for (const s of [-1, 1]) P.box(s * x1, -0.15, (z0 + z1) / 2, 0.36, 0.7, z1 - z0 + 0.36, icenetTone(PAL.stone, seed, s)); P.box(0, -0.15, z0, 2 * x1, 0.7, 0.36, PAL.stone); for (const s of [-1, 1]) P.box(s * 2.25, -0.15, z1, 1.5, 0.7, 0.36, icenetTone(PAL.stone, seed, s, 1));
-  for (let i = 0; i < 14; i++) P.box(-x1 + 2 * x1 * (i + 0.5) / 14, -0.02, (z0 + z1) / 2 + 0.06, 2 * x1 / 14 - 0.015, 0.1, z1 - z0 + 0.25, icenetTone(lin('#b39468'), seed, i, 9, 0.22), { skip: '-y' });
+  for (let i = 0; i < 11; i++) P.box(-x1 + 2 * x1 * (i + 0.5) / 11, -0.02, (z0 + z1) / 2 + 0.06, 2 * x1 / 11 - 0.015, 0.1, z1 - z0 + 0.25, icenetTone(lin('#b39468'), seed, i, 9, 0.22), { skip: '-y' });
   P.box(0, -0.12, z1 + 0.62, 3.1, 0.2, 0.85, PAL.stoneL);
   // the front gable
-  pushAll(K, 0, 0, z1); icenetBoards(P, 2 * x1, 0.18, G, [big, loft, wl, wr, eye], BD, seed, { peak: true, inside, vary: 0.5, foot: f.y }); icenetFrame(P, big, TR, { t: 0.14 }); icenetFrame(P, loft, TR, { t: 0.12, sill: true }); for (const q of [wl, wr, eye]) icenetWindow(K, q, TR); netloftRoom(K, loft.u0 - 0.15, loft.u1 + 0.15, 3.0, 5.1, 1.3); popAll(K);
+  pushAll(K, 0, 0, z1); icenetBoards(P, 2 * x1, 0.18, G, [big, loft, wl, wr, eye], BD, seed, { peak: true, inside, vary: 0.5, foot: f.y }); icenetFrame(P, big, TR, { t: 0.14 }); icenetFrame(P, loft, TR, { t: 0.12, sill: true }); for (const q of [wl, wr, eye]) icenetWindow(K, q, TR); netloftRoom(K, loft.u0 - 0.15, loft.u1 + 0.15, 3.0, 5.1, 1.3); icenetPole(P, [-1, 4.85, -0.7], [1, 4.8, -0.7], 0.05, 0.05, DRIFT_D, 5); icenetNet(P, (u, v) => [-0.85 + u, 4.8 - v, -0.7 + 0.1 * Math.sin(u * 4)], 0.95, 1.2, BARK, { mesh: 0.24, seg: 1.5, head: false }); for (let i = 0; i < 3; i++) icenetFloat(P, 0.38 + 0.13 * (i % 2), 4.55 - i * 0.25, -0.7, 0.12, [CORK, lin('#5f9a94'), lin('#c9583f')][i]); popAll(K);
   // ground doors folded back on the wall, loft doors beside their opening
   for (const s of [-1, 1]) { P.push(s * 2.2, 0, z1 + 0.07); icenetDoor(P, -0.68, 0.68, 0.06, 2.5, DR, seed + s, { ring: s, t: 0.07 }); P.beam([-0.6 * s, 0.5, 0.11], [0.6 * s, 2.0, 0.11], 0.12, mulc(DR, 0.75), 0.03); P.pop(); P.push(s * 0.88, 0, z1 + 0.08, -s * 0.95); const u0 = s > 0 ? 0 : -0.76; icenetDoor(P, u0, u0 + 0.76, 3.17, 5.03, DR, seed + 3 + s, { ring: s, t: 0.06, back: true }); P.pop(); }
   // sides, back
@@ -768,28 +776,28 @@ function netloftFull(K, f) {
   pushAll(K, x1, 0, zc, Math.PI / 2); icenetBoards(P, 2 * a, 0.18, ye, rw, BD, seed + 5, { inside, vary: 0.5, foot: f.y }); icenetWindow(K, rw[0], TR); P.push(0, 0, -0.1); icenetDoor(P, ld.u0, ld.u1, ld.v0, ld.v1, DR, seed + 6); P.pop(); icenetFrame(P, ld, TR); popAll(K);
   const bg = { u0: -1.0, u1: 1.0, v0: 3.5, v1: 4.7 }, bl = { u0: -0.45, u1: 0.45, v0: 1.1, v1: 1.95 }; pushAll(K, 0, 0, z0, Math.PI); icenetBoards(P, 2 * x1, 0.18, G, [bg, bl], BD, seed + 7, { peak: true, inside, vary: 0.5, foot: f.y }); netloftRoom(K, -1.1, 1.1, 3.2, 4.8, 0.9); icenetFrame(P, bg, TR, { sill: true }); netloftFlap(P, -1.03, 1.03, 4.78, 1.22, DR, seed + 8, 1.0); icenetWindow(K, bl, TR); popAll(K);
   for (const sx of [-1, 1]) for (const z of [z0, z1]) P.box(sx * x1, ye / 2, z, 0.18, ye, 0.18, WOOD_D); P.box(0, y1 + 0.02, z1 + 0.03, 2 * x1 + 0.1, 0.14, 0.12, TR);
-  P.push(0, 0, zc, Math.PI / 2); const top = icenetRoof(P, 2 * a, 2 * x1, ye - 0.02, rh, { ...icenetShingle(lin('#b0573a'), seed, { row: 0.46, cw: 0.5, thick: 0.07, lip: 0.06, jit: 0.03, moss: 0.07 }), oe: 0.42, ov: 0.45, verge: TR, ridge: (i) => icenetTone(lin('#9a4a32'), seed, i, 2) }); P.pop();
+  P.push(0, 0, zc, Math.PI / 2); const top = icenetRoof(P, 2 * a, 2 * x1, ye - 0.02, rh, { ...icenetShingle(lin('#b0573a'), seed, { row: 0.56, cw: 0.7, thick: 0.07, lip: 0.06, jit: 0.03, moss: 0.07 }), oe: 0.42, ov: 0.45, verge: TR, ridge: (i) => icenetTone(lin('#9a4a32'), seed, i, 2) }); P.pop();
   // the ground room: beams overhead, the net spread on the boards with its tear, a bench under the wall, nets and lines hung up
   for (const s of [0]) P.quad([-x1, y1 - 0.1, z0 + s], [-x1, y1 - 0.1, z1], [x1, y1 - 0.1, z1], [x1, y1 - 0.1, z0], inside); for (const z of [-1.5, -0.1, 1.3]) P.box(0, y1 - 0.2, z, 2 * x1, 0.2, 0.18, WOOD_D);
-  const tear = (u, v) => Math.hypot((u - 2.3) / 0.42, (v - 1.75) / 0.3) < 1; icenetNet(P, (u, v) => [-2.0 + u + 0.05 * Math.sin(v * 3), 0.045 + 0.012 * Math.sin(u * 4 + v * 3), -1.75 + v + 0.06 * Math.sin(u * 2.4)], 3.7, 3.0, lin('#3a5f5a'), { mesh: 0.27, floats: 0.4, foot: true, seg: 0.6, t: 0.03, gap: tear });
+  const tear = (u, v) => Math.hypot((u - 2.3) / 0.42, (v - 1.75) / 0.3) < 1; icenetNet(P, (u, v) => [-2.0 + u + 0.05 * Math.sin(v * 3), 0.045 + 0.012 * Math.sin(u * 4 + v * 3), -1.75 + v + 0.06 * Math.sin(u * 2.4)], 3.7, 3.0, lin('#3a5f5a'), { mesh: 0.3, floats: 0.6, foot: true, seg: 0.75, t: 0.03, gap: tear });
   for (let i = 0; i < 7; i++) { const t = i / 7 * 6.283; icenetPole(P, [0.3 + Math.cos(t) * 0.42, 0.05, 0.0 + Math.sin(t) * 0.3], [0.3 + Math.cos(t + 1) * 0.42, 0.05, Math.sin(t + 1) * 0.3], 0.018, 0.018, lin('#e07a3a'), 3); }   // the torn edge marked with bright twine
-  P.box(2.6, 0.72, -0.5, 0.52, 0.08, 2.9, lin('#a8794c')); for (const z of [-1.8, -0.5, 0.8]) P.box(2.6, 0.36, z, 0.4, 0.68, 0.09, WOOD_D); for (const [z, c, r] of [[-1.5, CORK, 0.13], [-1.2, lin('#c9583f'), 0.12], [0.55, lin('#5f9a94'), 0.12]]) icenetFloat(P, 2.62, 0.76 + r, z, r, c); P.push(2.6, 0.76, -0.3); Kit.prop.coil(P, 4); P.pop();
-  const wall = (z, W, H, k) => (u, v) => [-x1 + 0.2 + 0.1 * Math.abs(Math.sin(u * 2.2)) * (1 - v / H * 0.4), 2.45 - v + k * Math.abs(Math.sin(u * 1.6)) * v / H, z + u]; icenetNet(P, wall(-2.0, 1.9, 1.7, 0.2), 1.9, 1.7, BARK, { mesh: 0.22, foot: true }); icenetNet(P, wall(0.15, 1.6, 1.5, 0.3), 1.6, 1.5, NETG, { mesh: 0.22, floats: 0.4 }); P.push(-x1 + 0.2, 2.47, 0, Math.PI / 2); icenetPole(P, [-1.95, 0, 0], [2.1, 0, 0], 0.045, 0.045, DRIFT, 5); P.pop();
-  icenetBasket(P, -2.35, -1.95, 0.3, 0.5, seed); icenetLamp(K, f, 0, 2.2, 0.4, { r: 3.3, s: 0.75, floor: true });
+  P.box(2.6, 0.72, -0.5, 0.52, 0.08, 2.9, lin('#a8794c')); for (const z of [-1.8, -0.5, 0.8]) P.box(2.6, 0.36, z, 0.4, 0.68, 0.09, WOOD_D); for (const [z, c, r] of [[-1.5, CORK, 0.13], [-1.2, lin('#c9583f'), 0.12], [0.55, lin('#5f9a94'), 0.12]]) icenetFloat(P, 2.62, 0.76 + r, z, r, c); P.lathe(2.6, 0.76, -0.3, [[0.17, 0], [0.22, 0.06], [0.17, 0.12], [0.12, 0.06], [0.17, 0]], 7, PAL.rope);
+  const wall = (z, W, H, k) => (u, v) => [-x1 + 0.2 + 0.1 * Math.abs(Math.sin(u * 2.2)) * (1 - v / H * 0.4), 2.45 - v + k * Math.abs(Math.sin(u * 1.6)) * v / H, z + u]; icenetNet(P, wall(-2.0, 1.9, 1.7, 0.2), 1.9, 1.7, BARK, { mesh: 0.26, seg: 0.9, foot: true }); icenetNet(P, wall(0.15, 1.6, 1.5, 0.3), 1.6, 1.5, NETG, { mesh: 0.26, seg: 0.9, floats: 0.4 }); P.push(-x1 + 0.2, 2.47, 0, Math.PI / 2); icenetPole(P, [-1.95, 0, 0], [2.1, 0, 0], 0.045, 0.045, DRIFT, 5); P.pop();
+  icenetBasket(P, -2.35, -1.95, 0.3, 0.5, seed); icenetLamp(K, f, 0, 2.2, 0.4, { r: 2.85, s: 0.8, floor: true });
   // the hoist: a beam out of the gable under its hood, blocks and a three-part tackle, a heavy wet net on the hook
   const hz = 4.25, by = 6.72; P.box(0, by, (hz + 0.5) / 2 + 0.4, 0.26, 0.3, hz - 0.5 + 0.3, WOOD_D); P.beam([0, 5.6, z1 + 0.03], [0, by - 0.12, z1 + 1.05], 0.16, WOOD_D); P.box(0, by, hz + 0.29, 0.3, 0.34, 0.08, PAL.iron); for (const z of [2.75, 3.75]) P.box(0, by, z, 0.29, 0.33, 0.07, PAL.iron);
   const bk = (y) => { P.box(0, y, hz, 0.2, 0.3, 0.14, lin('#9a6b43')); P.box(0, y, hz, 0.23, 0.09, 0.17, PAL.iron); P.box(0, y + 0.2, hz, 0.05, 0.16, 0.05, PAL.iron); }; bk(6.32); bk(4.95); for (const x of [-0.07, 0, 0.07]) icenetPole(P, [x, 5.05, hz], [x, 6.25, hz], 0.014, 0.014, PAL.rope, 3);
-  icenetPole(P, [0.09, 6.3, hz], [1.62, 1.25, z1 + 0.24], 0.016, 0.016, PAL.rope, 3); P.box(1.62, 1.2, z1 + 0.2, 0.09, 0.36, 0.1, PAL.iron); P.push(1.62, 0.82, z1 + 0.22, 0, Math.PI / 2 - 0.1); Kit.prop.coil(P, 6); P.pop();
+  icenetPole(P, [0.09, 6.3, hz], [1.62, 1.25, z1 + 0.24], 0.016, 0.016, PAL.rope, 3); P.box(1.62, 1.2, z1 + 0.2, 0.09, 0.36, 0.1, PAL.iron); P.push(1.62, 0.92, z1 + 0.2, 0, Math.PI / 2 - 0.08); P.lathe(0, 0, 0, [[0.17, 0], [0.24, 0.05], [0.17, 0.1], [0.11, 0.05], [0.17, 0]], 8, PAL.rope, { sz: 1.35 }); P.pop();
   P.box(0, 4.68, hz, 0.05, 0.26, 0.05, PAL.iron); const wet = lin('#3f4d44'); P.lathe(0, 3.15, hz, [[0, 0], [0.3, 0.08], [0.56, 0.42], [0.5, 0.8], [0.26, 1.16], [0.06, 1.42]], 8, (x, y, z) => mulc(wet, 0.7 + 0.6 * hash(Math.round(x * 6), Math.round(y * 6), Math.round(z * 6))));
-  for (let k = 0; k < 4; k++) { const t = k * Math.PI / 2 + 0.4, c = Math.cos(t), s = Math.sin(t); icenetPole(P, [c * 0.59, 3.58, hz + s * 0.59], [0, 4.6, hz], 0.016, 0.016, PAL.rope, 3); icenetPole(P, [c * 0.59, 3.58, hz + s * 0.59], [0, 3.13, hz], 0.016, 0.016, PAL.rope, 3); } for (let k = 0; k < 7; k++) { const t = k * 0.9; icenetFloat(P, Math.cos(t) * 0.55, 3.45 + 0.09 * k, hz + Math.sin(t) * 0.55, 0.09, k % 2 ? CORK : lin('#e8dcc0')); }
+  for (let k = 0; k < 4; k++) { const t = k * Math.PI / 2 + 0.4, c = Math.cos(t), s = Math.sin(t); icenetPole(P, [c * 0.59, 3.58, hz + s * 0.59], [0, 4.6, hz], 0.016, 0.016, PAL.rope, 3); icenetPole(P, [c * 0.59, 3.58, hz + s * 0.59], [0, 3.13, hz], 0.016, 0.016, PAL.rope, 3); } for (let k = 0; k < 5; k++) { const t = k * 1.3; icenetFloat(P, Math.cos(t) * 0.55, 3.45 + 0.1 * k, hz + Math.sin(t) * 0.55, 0.09, k % 2 ? CORK : lin('#e8dcc0')); }
   icenetNet(P, (u, v) => [-0.42 + u * 0.8 + 0.1 * v, 3.3 - v * 0.8, hz + 0.22 * Math.sin(u * 5)], 1.0, 0.8, wet, { mesh: 0.17, seg: 1, head: false });
   // the store for spars and floats along the left, under its own slope of tiles
   const lx = -x1 - 1.15; pushAll(K, -x1 - 0.6, 0, 1.5); icenetBoards(P, 1.1, -0.2, (u) => 2.55 + u * 0.5, [], mulc(BD, 1.35), seed + 9, { foot: f.y }); popAll(K); P.push(-x1 - 0.6, 0, z0 + 0.1, Math.PI); icenetBoards(P, 1.1, -0.2, (u) => 2.55 - u * 0.5, [], mulc(BD, 1.35), seed + 10); P.pop();
   P.push(lx, 0, (1.5 + z0 + 0.1) / 2, -Math.PI / 2); icenetBoards(P, 1.5 - z0 - 0.1, -0.2, 1.0, [], mulc(BD, 1.35), seed + 11); P.pop(); for (const z of [1.45, -0.4, z0 + 0.15]) P.box(lx + 0.03, 1.1, z, 0.13, 2.45, 0.13, WOOD_D); P.box(lx + 0.03, 2.27, -0.4, 0.14, 0.14, 3.9, WOOD_D);
   icenetSlope(P, [lx - 0.28, 2.18, z0 - 0.15], [lx - 0.28, 2.18, 1.75], [-x1, 2.84, 1.75], [-x1, 2.84, z0 - 0.15], icenetShingle(lin('#b0573a'), seed + 2, { row: 0.46, cw: 0.55, thick: 0.06, lip: 0.05, jit: 0.03, verge: TR }));
-  for (let i = 0; i < 5; i++) icenetPole(P, [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), z0 - 0.35 + 0.1 * i], [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), 2.05 - 0.15 * i], 0.05, 0.035, icenetTone(DRIFT, seed, i, 7), 5); for (let i = 0; i < 4; i++) icenetFloat(P, lx - 0.12, 0.72, -1.7 + i * 0.75, 0.15, [CORK, lin('#5f9a94'), lin('#c9583f'), lin('#e8dcc0')][i]);
-  const st = netloftStair(P, x1 + 0.08, x1 + 1.14, 2.35, -0.55, -1.95, y1 + 0.12, lin('#a5865f'), seed); P.push(3.6, -0.08, -1.45); Kit.prop.barrel(P, 4); P.pop(); P.push(3.6, -0.08, -0.7, 0.2); Kit.prop.crate(P, 0.75, 5); P.pop();
-  P.push(-2.55, -0.08, 3.35, 0.4); Kit.prop.netHeap(P, 5); P.pop(); netloftGear(P, -3.55, 2.75, 1); icenetBasket(P, 2.35, 3.0, 0.34, 0.45, seed, -0.08); for (let i = 0; i < 4; i++) icenetFloat(P, 2.22 + (i % 2) * 0.24, 0.42, 2.9 + (i >> 1) * 0.2, 0.12, [lin('#5f9a94'), CORK, CORK, lin('#c9583f')][i]);
+  for (let i = 0; i < 5; i++) icenetPole(P, [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), z0 + 0.25 + 0.1 * i], [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), 2.05 - 0.15 * i], 0.05, 0.035, icenetTone(DRIFT, seed, i, 7), 5); for (let i = 0; i < 4; i++) icenetFloat(P, lx - 0.12, 0.72, -1.7 + i * 0.75, 0.15, [CORK, lin('#5f9a94'), lin('#c9583f'), lin('#e8dcc0')][i]);
+  const st = netloftStair(P, x1 + 0.08, x1 + 1.14, 2.35, -0.55, -1.95, y1 + 0.12, lin('#a5865f'), seed); P.push(3.6, -0.08, -1.45); Kit.prop.barrel(P, 4); P.pop();
+  P.push(-2.55, -0.08, 3.35, 0.4); Kit.prop.netHeap(P, 5); P.pop(); netloftGear(P, -3.6, 2.6, 1); icenetBasket(P, 2.35, 3.0, 0.34, 0.45, seed, -0.08); for (let i = 0; i < 4; i++) icenetFloat(P, 2.22 + (i % 2) * 0.24, 0.42, 2.9 + (i >> 1) * 0.2, 0.12, [lin('#5f9a94'), CORK, CORK, lin('#c9583f')][i]);
   // a brass fish on the ridge to show the wind
   P.push(0, top - 0.05, z1 - 0.3); P.box(0, 0.3, 0, 0.035, 0.7, 0.035, PAL.iron); P.box(0, 0.35, 0, 0.5, 0.03, 0.03, PAL.iron); P.box(0, 0.35, 0, 0.03, 0.03, 0.5, PAL.iron); P.push(0, 0.72, 0, 0.7); const br = PAL.brass; P.quad([-0.3, 0, 0], [0, -0.13, 0], [0.34, 0, 0], [0, 0.13, 0], br); P.tri([-0.27, 0, 0], [-0.48, 0.15, 0], [-0.48, -0.15, 0], br); P.pop(); P.pop();
   for (const s of [-1, 1]) { const x = s * 1.62; icenetPole(P, [x, 2.78, z1 + 0.06], [x, 2.78, z1 + 0.42], 0.02, 0.02, PAL.iron, 4); icenetLamp(K, f, x, 2.38, z1 + 0.4, { r: s > 0 ? 3.2 : 2.6, s: 0.5 }); } icenetPole(P, [x1, 5.0, -0.95], [x1 + 0.34, 5.0, -0.95], 0.02, 0.02, PAL.iron, 4); icenetLamp(K, f, x1 + 0.32, 4.6, -0.95, {});
@@ -801,14 +809,16 @@ function netloftFull(K, f) {
 }
 /** The far version (and the shadow) of the net loft, by step. */
 function netloftShell(P, l) {
-  if (l === 1) { P.box(0, 0.95, 0.75, 4.4, 2.2, 0.05, BARK, { rx: -0.25 }); P.box(0, 0.95, -0.75, 4.4, 2.2, 0.05, NETD, { rx: 0.25 }); Kit.roof(P, 4.9, 1.7, 2.35, { col: () => THATCH, wallCol: DRIFT_D, coarse: true, vent: false, rh: 0.95 }); return; }
+  const steps = (x, z0, z1, y) => { P.quad([x - 0.5, -0.1, z0], [x + 0.5, -0.1, z0], [x + 0.5, y, z1], [x - 0.5, y, z1], lin('#a5865f')); P.box(x, y - 0.05, z1 - 0.65, 1.05, 0.1, 1.25, WOOD, { skip: '-z' }); };
+  if (l === 1) { for (const [s, c] of [[1, BARK], [-1, NETD]]) icenetShellNet(P, (u, v) => [-2.1 + 4.2 * u, 2.1 - 1.6 * v, s * (0.62 + 0.4 * v)], 5, c, 0.04); icenetShellRoof(P, 4.9, 1.7, 2.45, 0.88, THATCH, DRIFT_D, 0.32, 0.12); return; }
   if (l === 2) {
-    P.box(0, 0.75, -0.1, 5.2, 3.7, 3.7, lin('#a39a86'), { skip: '-y+y' }); P.box(0, 3.65, 0.15, 5.3, 2.2, 4.3, lin('#8d7658')); P.push(0, 0, 0.15); Kit.roof(P, 5.2, 4.2, 4.75, { col: () => lin('#7d6a55'), wallCol: lin('#8d7658'), coarse: true, vent: false, rh: 1.82 }); P.pop();
-    P.box(0, 4.3, 2.7, 5.0, 0.06, 1.0, lin('#3f7f86'), { rx: 0.5 }); P.beam([3.2, -0.2, 2.1], [3.2, 2.7, -0.72], 1.0, WOOD, 0.2); P.box(3.2, 2.65, -1.3, 1.1, 0.12, 1.2, WOOD); P.box(-4.0, 3.45, 0, 0.05, 1.9, 3.2, NETG); return;
+    P.box(0, 0.7, -0.1, 5.05, 3.6, 3.55, lin('#a39a86'), { skip: '-y+y' }); P.quad([-0.55, 0, 1.685], [0.55, 0, 1.685], [0.55, 2.1, 1.685], [-0.55, 2.1, 1.685], lin('#3f7f86')); P.box(0, 3.7, 0.15, 5.05, 2.1, 4.05, lin('#8d7658'), { skip: '+y' }); P.push(0, 0, 0.15); icenetShellRoof(P, 5.1, 4.2, 4.77, 1.76, lin('#7d6a55'), lin('#8d7658'), 0.4, 0.42); P.pop();
+    P.quad([-2.3, 3.98, 3.2], [2.3, 3.98, 3.2], [2.3, 4.5, 2.3], [-2.3, 4.5, 2.3], lin('#3f7f86')); steps(3.21, 2.1, -0.72, 2.75); icenetShellNet(P, (u, v) => [-3.98, 4.4 - 1.9 * v, -1.6 + 3.2 * u], 4, NETG); for (const z of [-1.35, 1.35]) P.box(-4.05, 2.1, z, 0.13, 4.8, 0.13, DRIFT, { skip: '-y+y' }); return;
   }
-  P.box(0, 2.1, -0.07, 5.95, 6.4, 4.6, TARRED, { skip: '-y' }); P.push(0, 0, -0.07, Math.PI / 2); Kit.roof(P, 4.6, 5.9, 5.35, { col: () => lin('#b0573a'), wallCol: TARRED, coarse: true, vent: false, rh: 2.85, ov: 0.45, trim: lin('#b39a78') }); P.pop();
-  P.box(0, 6.72, 3.3, 0.26, 0.3, 2.4, WOOD_D); P.lathe(0, 3.15, 4.25, [[0, 0], [0.55, 0.5], [0, 1.4]], 5, NETD); P.beam([3.55, -0.2, 2.35], [3.55, 2.95, -0.55], 1.0, WOOD, 0.2); P.box(3.55, 2.9, -1.25, 1.1, 0.12, 1.4, WOOD);
-  P.box(-3.55, 0.9, -0.4, 1.15, 2.8, 3.8, mulc(TARRED, 1.35), { skip: '-y' }); P.quad([-4.4, 2.18, -2.5], [-4.4, 2.18, 1.75], [-2.95, 2.85, 1.75], [-2.95, 2.85, -2.5], lin('#b0573a'));
+  P.box(0, 2.5, -0.07, 5.75, 5.7, 4.35, TARRED, { skip: '-y+y' }); P.push(0, 0, -0.07, Math.PI / 2); icenetShellRoof(P, 4.4, 5.9, 5.36, 2.78, lin('#b0573a'), TARRED, 0.4, 0.5); P.pop();
+  for (const [a, b, y0, y, c] of [[-1.45, 1.45, 0, 2.5, lin('#8a6c4a')], [-2.8, -1.45, 0, 2.5, REDOX], [1.45, 2.8, 0, 2.5, REDOX], [-0.8, 0.8, 3.1, 5.0, lin('#6b4a33')]]) P.quad([a, y0, 2.115], [b, y0, 2.115], [b, y, 2.115], [a, y, 2.115], c);   // its doors, seen from the water
+  P.box(0, 6.72, 3.3, 0.24, 0.28, 2.3, WOOD_D, { skip: '-z' }); P.lathe(0, 3.2, 4.25, [[0, 0], [0.5, 0.5], [0, 1.4]], 5, NETD); steps(3.56, 2.35, -0.55, 2.95);
+  P.box(-3.5, 0.9, -0.4, 1.05, 2.5, 3.6, mulc(TARRED, 1.35), { skip: '-y+x' }); P.quad([-4.4, 2.2, -2.5], [-4.4, 2.2, 1.75], [-2.9, 2.88, 1.75], [-2.9, 2.88, -2.5], lin('#b0573a'));
 }
 
 /** Write one building at one level into the kit. Returns its colliders, standing surfaces and named spots in world space. */
