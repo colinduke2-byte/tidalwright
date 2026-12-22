@@ -1,0 +1,230 @@
+// Tidewright: how coral and reef rock are drawn close up, for both coral kits (corals.js and reef.js) and the reef's rock.
+//
+//   GB              the shape builder both kits use: triangles with colour, tint, sway and glow, ROUND normals (each part is
+//                   shaded as one smooth form; o.flat or o.crease keeps an edge), and a surface pattern per part
+//   PAT             the patterns: what the shader draws on a part (ridges, star polyps, pores, a fan's net ...)
+//   coralLook(sh)   adds the patterns to a toon material's shader; the geometry needs the attribute aK
+//   rockLook(sh)    the same for reef rock: ledges, cracks, crusts of colour, turf on top (no attribute needed)
+//   lookTex()       one 256 x 256 painted texture made at load: R meandering ridges, G star polyps, B pores and grain, A blotches
+//
+// A pattern is a height as well as a colour: it bends the normal the toon light uses, so ridges and polyps catch the light. All of
+// it lies in the coral's own space in real metres (it does not swim when the coral sways or the origin moves) and is gone past
+// about 30 m, where nothing of it could be seen. No extra draw calls and no extra triangles.
+import * as THREE from 'three';
+
+const TAU = Math.PI * 2, V3 = THREE.Vector3;
+function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+export const PAT = {
+  none: 0,
+  brain: 1,      // meandering ridges with dark, greenish valleys
+  star: 2,       // raised star polyps with dark mouths
+  branch: 3,     // fine nubs; u = 0 at the base .. 1 at the growing tip, which is pale
+  plate: 4,      // ridges out from the middle and growth rings; u, v = metres from the plate's middle
+  sheet: 5,      // ridges up a leaf; u = across, v = up, in metres
+  sponge: 6,     // pores and upright ribs; u = angle in turns, v = height
+  crust: 7,      // knobs and pores
+  net: 8,        // a sea fan's lace (holes; sway materials only); u, v = from the holdfast, 1 = the rim
+  plume: 9,      // a feather of polyps (holes; sway materials only); u = -1 .. 1 across, v = metres along
+  soft: 10,      // smooth flesh, u = 0 .. 1 to a pale tip
+  blade: 11,     // a leaf of grass or weed: u = -1 .. 1 across, v = 0 .. 1 to the tip
+};
+
+// ---------- the painted texture ----------
+let TEX = null;
+export function lookTex() {
+  if (TEX) return TEX;
+  const S = 256, R = mulberry(60119), D = new Uint8Array(S * S * 4), F = new Float32Array(S * S), cs = new Float32Array(S);
+  for (let i = 0; i < S; i++) cs[i] = Math.cos(i / S * TAU);
+  // R: a sum of waves of one length in every direction has ridges of one width that wander and fork, as a brain coral's do
+  const waves = []; for (let k = 0; k < 26; k++) { const a = (k + R() * 0.8) / 26 * Math.PI, r = 8.6 + R() * 1.6; waves.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r), (R() * S) | 0]); }
+  for (const [kx, ky, ph] of waves) for (let y = 0, o = 0; y < S; y++) { let i = (ky * y + ph) & 255; for (let x = 0; x < S; x++, o++) { F[o] += cs[i & 255]; i += kx; } }
+  for (let o = 0; o < F.length; o++) D[o * 4] = 255 * (0.5 + 0.5 * Math.tanh(F[o] * 0.42));
+  // G: polyps on a jittered grid: a raised ring, a dark mouth, flat between; every polyp its own size
+  const n = 11, px = [], cell = S / n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) px.push([(i + 0.5 + (R() - 0.5) * 0.62 + (j & 1) * 0.4) * cell, (j + 0.5 + (R() - 0.5) * 0.62) * cell, 0.38 + R() * 0.12]);
+  for (let y = 0, o = 0; y < S; y++) for (let x = 0; x < S; x++, o++) {
+    let best = 9; const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
+    for (let b = -1; b <= 1; b++) for (let a = -2; a <= 1; a++) {
+      const p = px[((cj + b + n) % n) * n + (ci + a + n) % n]; let dx = Math.abs(x - p[0]), dy = Math.abs(y - p[1]); dx = Math.min(dx, S - dx); dy = Math.min(dy, S - dy);
+      const d = Math.hypot(dx, dy) / cell / p[2]; if (d < best) best = d;
+    }
+    const ring = Math.exp(-Math.pow((best - 0.62) / 0.24, 2)); D[o * 4 + 1] = 255 * Math.min(1, Math.max(0, 0.34 + 0.62 * ring - 0.3 * Math.exp(-best * best * 9)));
+  }
+  // B: pores and grain; A: soft blotches (both value noise on wrapping grids)
+  const noise = (f, amp, out) => { const L = new Float32Array(f * f); for (let i = 0; i < L.length; i++) L[i] = R() * 2 - 1;
+    for (let y = 0, o = 0; y < S; y++) { const v = y * f / S, j = Math.floor(v); let t = v - j; t = t * t * (3 - 2 * t); const j1 = (j + 1) % f; for (let x = 0; x < S; x++, o++) { const u = x * f / S, i = Math.floor(u); let s = u - i; s = s * s * (3 - 2 * s); const i1 = (i + 1) % f, p = L[j * f + i] + (L[j * f + i1] - L[j * f + i]) * s, q = L[j1 * f + i] + (L[j1 * f + i1] - L[j1 * f + i]) * s; out[o] += amp * (p + (q - p) * t); } } };
+  const B = new Float32Array(S * S), A = new Float32Array(S * S); noise(48, 0.5, B); noise(90, 0.4, B); noise(20, 0.25, B); noise(4, 0.5, A); noise(9, 0.32, A); noise(19, 0.2, A); noise(41, 0.1, A);
+  for (let o = 0; o < B.length; o++) { D[o * 4 + 2] = 255 * Math.min(1, Math.max(0, 0.5 + B[o] * 0.62)); D[o * 4 + 3] = 255 * Math.min(1, Math.max(0, 0.5 + A[o] * 0.72)); }
+  TEX = new THREE.DataTexture(D, S, S, THREE.RGBAFormat); TEX.wrapS = TEX.wrapT = THREE.RepeatWrapping; TEX.magFilter = THREE.LinearFilter; TEX.minFilter = THREE.LinearMipmapLinearFilter; TEX.generateMipmaps = true; TEX.anisotropy = 4; TEX.needsUpdate = true;
+  return TEX;
+}
+const texUniform = { get value() { return lookTex(); } };
+
+// ---------- shader ----------
+// The texture laid on a form from its three sides, the seams blended; and a height turned into a bend of the view-space normal.
+const TRI_GLSL = `
+  uniform sampler2D uCoTex;
+  vec4 coTri(vec3 p, vec3 w, vec3 dx, vec3 dy, float s) {
+    p *= s; dx *= s; dy *= s; vec4 c = vec4(0.0);
+    if (w.y > 0.02) c += w.y * textureGrad(uCoTex, p.xz, dx.xz, dy.xz);
+    if (w.x > 0.02) c += w.x * textureGrad(uCoTex, p.zy + 0.37, dx.zy, dy.zy);
+    if (w.z > 0.02) c += w.z * textureGrad(uCoTex, p.xy + 0.71, dx.xy, dy.xy);
+    return c;
+  }
+  vec3 coW(vec3 n) { vec3 w = n * n; w *= w; w /= (w.x + w.y + w.z); w = max(w - 0.02, 0.0); return w / (w.x + w.y + w.z); }
+  vec3 coBend(vec3 n, vec3 vp, float h) {
+    vec3 sx = dFdx(vp), sy = dFdy(vp), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
+    vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - clamp(length(g) > 0.0 ? 1.0 / length(g) * min(length(g), abs(det) * 1.3) : 0.0, 0.0, 1.0) * g);
+  }`;
+const CORAL_FRAG = (holes) => `#include <normal_fragment_maps>
+  {
+    float coD = length(vTwWorld - cameraPosition), coN1 = 1.0 - smoothstep(15.0, 32.0, coD); int coId = int(vCoK.x + 0.5); vec2 coU = vCoK.yz;
+    vec3 coN = normalize(vCoN), coDx = dFdx(vCoO), coDy = dFdy(vCoO); vec3 coC = vec3(1.0); float coH = 0.0, coTip = 0.0;${holes ? `
+    if (coId == 8) {   // the fan: veins that fork on their way out, tied by cross threads, and a ragged rim
+      float r = length(coU), a = atan(coU.x, coU.y), fw = fwidth(r) * 30.0;
+      vec2 q = coU * 1.6 + vCoS; vec4 t = texture2D(uCoTex, q * 0.5);
+      a += (t.a - 0.5) * 0.35 * r; float rim = 1.0 - 0.32 * smoothstep(0.2, 0.9, abs(sin(a * 4.3 + vCoS * 9.0))) * 0.55 - (t.b - 0.5) * 0.10;
+      if (r > rim) discard;
+      float f = r < 0.36 ? 14.0 : r < 0.68 ? 28.0 : 56.0, v = abs(fract(a * f / 3.1416 + 0.5) - 0.5) * 3.1416 / f * r;
+      float cr = abs(fract(r * 15.0 + 2.0 * (t.a - 0.5) + 0.5 * step(0.5, fract(a * f / 6.2832))) - 0.5) / 15.0, w = 0.0085 + 0.012 * (1.0 - r);
+      float main = abs(sin(a * 3.5 + 0.6 * sin(r * 6.0))) * r / 3.5, net = min(min(v, cr * 1.25), main * 0.45 + 0.006);
+      if (net > w && fw < 1.0 && r > 0.1 && fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.2))) * 43758.5) > smoothstep(0.35, 1.0, fw)) discard;
+      coC = mix(vec3(1.12, 1.08, 1.12), vec3(0.62, 0.55, 0.62), smoothstep(0.0, w, main)) * (0.72 + 0.5 * r); coH = -net * 0.5; coTip = smoothstep(rim - 0.14, rim, r) * 0.45;
+    } else if (coId == 9) {   // the plume: a stem and slanting side branches
+      float x = abs(coU.x), y = coU.y * 24.0 - x * 2.6 + 0.5 * step(0.0, coU.x), fw = fwidth(y), p = abs(fract(y) - 0.5) * 2.0;
+      if (x > 0.09 && (p > 0.5 - 0.3 * x || x > 0.8 + 0.2 * sin(coU.y * 41.0 + vCoS * 9.0)) && fw < 0.8) discard;
+      coC = mix(vec3(0.55, 0.5, 0.5), vec3(1.1), smoothstep(0.02, 0.3, x)); coTip = smoothstep(0.55, 1.0, x) * 0.5;
+    } else` : ''}
+    if (coId == 11) { coC = vec3(0.86 + 0.24 * smoothstep(0.0, 0.25, abs(coU.x))) * (0.7 + 0.42 * coU.y); coC = mix(coC, vec3(1.15, 0.95, 0.62), 0.55 * smoothstep(0.72, 1.0, coU.y)); }
+    else if (coId > 0 && coId < 8 || coId == 10) {
+      vec3 w = coW(coN); float bl = 0.5;
+      if (coN1 > 0.0) {
+        float sc = coId == 1 ? 2.1 : coId == 2 ? 1.5 : coId == 3 ? 4.6 : coId == 7 ? 1.9 : 2.6;
+        vec4 t = coTri(vCoO + vCoS * 3.7, w, coDx, coDy, sc); bl = t.a;
+        if (coId == 1) { float g = smoothstep(0.3, 0.72, t.r); coC = mix(vec3(0.50, 0.66, 0.50), vec3(1.16, 1.12, 1.02), g); coH = g * 0.013; }
+        else if (coId == 2) { float g = smoothstep(0.3, 0.85, t.g), m = 1.0 - smoothstep(0.02, 0.26, t.g); coC = mix(vec3(0.72, 0.75, 0.66), vec3(1.28, 1.24, 1.08), g) * (1.0 - 0.55 * m); coH = t.g * 0.017; }
+        else if (coId == 3) { float g = t.g; coC = vec3(0.84 + 0.34 * g); coH = g * 0.009; coTip = smoothstep(0.66, 1.0, coU.x + (bl - 0.5) * 0.2); }
+        else if (coId == 4) { float r = length(coU), a = atan(coU.y, coU.x), k = r < 0.22 ? 22.0 : 44.0, rg = sin(a * k + 5.0 * (t.a - 0.5)), gr = sin(r * 44.0 + 7.0 * (t.a - 0.5)); coC = vec3(0.94 + 0.12 * rg + 0.1 * gr); coH = (rg * 0.35 + gr * 0.4) * 0.008; }
+        else if (coId == 5) { float rg = sin(coU.x * 95.0 + 5.0 * (t.a - 0.5)); coC = vec3(0.95 + 0.13 * rg); coH = rg * 0.004; }
+        else if (coId == 6) { float rb = sin(coU.x * 6.2832 * 15.0 + 4.0 * (t.a - 0.5)), po = smoothstep(0.38, 0.22, t.b); coC = vec3(1.0 + 0.13 * rb) * (1.0 - 0.5 * po); coH = rb * 0.014 - po * 0.012; }
+        else if (coId == 7) { float po = smoothstep(0.36, 0.22, t.b); coC = vec3(0.82 + 0.4 * t.a) * (1.0 - 0.45 * po); coH = t.a * 0.03 + t.r * 0.006 - po * 0.008; }
+        else { coC = vec3(0.92 + 0.16 * t.a); coTip = smoothstep(0.72, 1.0, coU.x); }
+        coC = mix(vec3(1.0), coC, coN1); coH *= coN1;
+        // no colony is one colour: warm and cool parts, and paler where it grows into the light
+        coC *= mix(vec3(1.0), mix(vec3(0.84, 1.03, 1.08), vec3(1.16, 0.98, 0.84), smoothstep(0.25, 0.75, bl + 0.35 * sin(vCoO.x * 2.3 + vCoO.z * 1.9 + vCoS * 20.0))), 0.75 * coN1);
+      } else if (coId == 3) coTip = smoothstep(0.66, 1.0, coU.x);
+      coC *= 0.80 + 0.26 * smoothstep(-0.6, 0.7, coN.y);
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb * coC, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * 0.7 + diffuseColor.rgb * 0.55 + vec3(0.17, 0.16, 0.14), coTip * 0.75);
+    if (coH != 0.0) normal = coBend(normal, -vViewPosition, coH);
+    // a soft pale edge: the fuzz of open polyps against the water behind
+    float coE = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0); diffuseColor.rgb *= 1.0 + 0.4 * coE * coE * coE * coN1;
+  }`;
+const CORAL_VERT = `#include <begin_vertex>
+  vCoK = aK; vCoN = objectNormal; vCoO = position; vCoS = 0.0;
+  #ifdef USE_INSTANCING
+    vCoO *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    vCoS = fract(instanceMatrix[0].x * 3.1 + instanceMatrix[0].z * 1.7 + vCoO.x * 0.0);
+  #endif`;
+const VARY = 'varying vec3 vCoK; varying vec3 vCoN; varying vec3 vCoO; varying float vCoS;';
+/** Adds the surface patterns to a toon material's shader (call it first in onShader). holes: the material draws fans and plumes. */
+export function coralLook(sh, holes = false) {
+  sh.uniforms.uCoTex = texUniform;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aK; ' + VARY).replace('#include <begin_vertex>', CORAL_VERT);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VARY + TRI_GLSL).replace('#include <normal_fragment_maps>', CORAL_FRAG(holes));
+}
+
+// Reef rock. The scales are whole numbers of 1 / 4096 a metre, so the marks would stay put even in world space.
+const ROCK_FRAG = `#include <normal_fragment_maps>
+  {
+    float coD = length(vTwWorld - cameraPosition), coN1 = 1.0 - smoothstep(26.0, 60.0, coD);
+    if (coN1 > 0.0) {
+      vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.17), s = coTri(vCoO, w, dx, dy, 0.93);
+      float side = 1.0 - smoothstep(0.55, 0.9, n.y);
+      // ledges: beds that wander, each with a worn lip and a shadow under it
+      float y = vCoO.y * 1.25 + (b.a - 0.5) * 2.6 + (b.b - 0.5) * 0.25, l = fract(y), led = smoothstep(0.0, 0.16, l) * (1.0 - smoothstep(0.80, 1.0, l));
+      float cr = 1.0 - smoothstep(0.0, 0.10, abs(b.r - 0.5)); cr *= smoothstep(0.5, 0.62, b.a) * smoothstep(0.42, 0.6, s.a);           // cracks, in places
+      float h = (led * 0.10 * side + b.a * 0.16 - cr * 0.05) + (s.a * 0.045 + s.b * 0.012 + s.g * 0.012);
+      vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.3, 0.55, 0.15));
+      c *= (1.0 - 0.42 * side * (1.0 - led)) * (1.0 - 0.45 * cr) * (0.78 + 0.44 * s.a) * (0.9 + 0.2 * s.b);
+      // what grows on it: pink and purple crusts on the sides, ochre and olive turf on top, each in patches with sharp ragged edges
+      float p1 = smoothstep(0.55, 0.61, b.a + (s.a - 0.5) * 0.35), p2 = smoothstep(0.52, 0.58, b.b * 0.35 + b.g * 0.2 + s.a * 0.5), p3 = smoothstep(0.50, 0.60, 1.0 - b.a + (s.b - 0.5) * 0.3);
+      c = mix(c, lum * vec3(1.42, 0.80, 0.98) + 0.02, p1 * 0.62 * (0.4 + 0.6 * side));
+      c = mix(c, lum * vec3(1.50, 1.02, 0.52), p2 * 0.42);
+      c = mix(c, lum * vec3(0.86, 0.98, 0.50) * (0.8 + 0.5 * s.b), p3 * 0.6 * (1.0 - 0.7 * side));
+      h += (p1 * 0.014 + p2 * 0.012 + p3 * s.b * 0.02);
+      diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coN1);
+      normal = coBend(normal, -vViewPosition, h * coN1);
+    }
+  }`;
+export function rockLook(sh) {
+  sh.uniforms.uCoTex = texUniform;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  vCoN = objectNormal; vCoO = position;
+  #ifdef USE_INSTANCING
+    vCoO = vCoO * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].zxy * 0.37;
+  #endif`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + TRI_GLSL).replace('#include <normal_fragment_maps>', ROCK_FRAG);
+}
+
+// ---------- the shape builder ----------
+const _v = new V3(), _w = new V3(), NUM = (f, v, d) => (typeof f === 'function' ? f(v) : f ?? d);
+export class GB {
+  constructor(seed = 1) { this.p = []; this.n = []; this.c = []; this.a = []; this.k = []; this.an = []; this.rng = mulberry(seed); }
+  /**
+   * geo placed by m, coloured by `color` (a Color or fn(position) -> Color). o: jitter (tone per triangle; keep it for loose bits),
+   * tint, sway, glow, writhe (numbers or fn(position)), double (both sides), anim, pat (PAT), uv (fn(position in the part's own
+   * space before m) -> [u, v]) or uvs (true: the geometry's own uv; or fn(u, v) -> [u, v]), crease (cosine: faces that meet at a sharper angle keep their edge; default round), flat.
+   */
+  add(geo, m, color, o = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, n = P.count, F = n / 3;
+    const X = new Float32Array(n * 3), FN = new Float32Array(n), own = o.uvs ? g.attributes.uv : null, UV = o.uv || own ? new Float32Array(n * 2) : null;
+    for (let i = 0; i < n; i++) { _v.fromBufferAttribute(P, i); if (own) { const x = own.getX(i), y = own.getY(i), q = o.uvs === true ? null : o.uvs(x, y); UV[i * 2] = q ? q[0] : x; UV[i * 2 + 1] = q ? q[1] : y; } else if (UV) { const q = o.uv(_v); UV[i * 2] = q[0]; UV[i * 2 + 1] = q[1]; } if (m) _v.applyMatrix4(m); X[i * 3] = _v.x; X[i * 3 + 1] = _v.y; X[i * 3 + 2] = _v.z; }
+    for (let i = 0; i < n * 3; i += 9) { const ux = X[i + 3] - X[i], uy = X[i + 4] - X[i + 1], uz = X[i + 5] - X[i + 2], vx = X[i + 6] - X[i], vy = X[i + 7] - X[i + 1], vz = X[i + 8] - X[i + 2]; const q = i / 3; FN[q] = uy * vz - uz * vy; FN[q + 1] = uz * vx - ux * vz; FN[q + 2] = ux * vy - uy * vx; }
+    const N = new Float32Array(n * 3), cr = o.flat ? 2 : o.crease ?? -2;
+    if (cr < 1) {   // corners at one place share their faces' normals, weighed by area
+      const at = new Map(); for (let i = 0; i < n; i++) { const key = Math.round(X[i * 3] * 8192) + ',' + Math.round(X[i * 3 + 1] * 8192) + ',' + Math.round(X[i * 3 + 2] * 8192); const l = at.get(key); if (l) l.push(i); else at.set(key, [i]); }
+      for (const l of at.values()) for (const i of l) {
+        const f = i - i % 3, fl = Math.hypot(FN[f], FN[f + 1], FN[f + 2]) || 1; let x = 0, y = 0, z = 0;
+        for (const j of l) { const e = j - j % 3; if (cr > -1 && e !== f) { const el = Math.hypot(FN[e], FN[e + 1], FN[e + 2]) || 1; if ((FN[f] * FN[e] + FN[f + 1] * FN[e + 1] + FN[f + 2] * FN[e + 2]) / fl / el < cr) continue; } x += FN[e]; y += FN[e + 1]; z += FN[e + 2]; }
+        let L = Math.hypot(x, y, z); if (L < 1e-9) { x = FN[f]; y = FN[f + 1]; z = FN[f + 2]; L = fl; } N[i * 3] = x / L; N[i * 3 + 1] = y / L; N[i * 3 + 2] = z / L;
+      }
+    } else for (let i = 0; i < n; i++) { const f = i - i % 3, L = Math.hypot(FN[f], FN[f + 1], FN[f + 2]) || 1; N[i * 3] = FN[f] / L; N[i * 3 + 1] = FN[f + 1] / L; N[i * 3 + 2] = FN[f + 2] / L; }
+    const pat = o.pat ?? 0, an = o.anim ?? 0, isF = typeof color === 'function';
+    for (let f = 0; f < F; f++) {
+      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1;
+      for (let s = 0; s < (o.double ? 2 : 1); s++) for (let k = 0; k < 3; k++) {
+        const i = f * 3 + (s && k ? 3 - k : k), sg = s ? -1 : 1; _w.set(X[i * 3], X[i * 3 + 1], X[i * 3 + 2]);
+        const c = isF ? color(_w) : color;
+        this.p.push(_w.x, _w.y, _w.z); this.n.push(N[i * 3] * sg, N[i * 3 + 1] * sg, N[i * 3 + 2] * sg); this.c.push(c.r * j, c.g * j, c.b * j);
+        this.a.push(NUM(o.tint, _w, 1), NUM(o.sway, _w, 0), NUM(o.glow, _w, 0), NUM(o.writhe, _w, 0)); this.k.push(pat, UV ? UV[i * 2] : 0, UV ? UV[i * 2 + 1] : 0); this.an.push(an);
+      }
+    }
+    if (g !== geo) g.dispose(); geo.dispose();
+    return this;
+  }
+  /** a triangle from a vertex grid gv (x, y, z, r, g, b, nx, ny, nz per vertex; see gridNormals) */
+  tri(gv, a, b, c, k = 1) { for (const o of [a, b, c]) { this.p.push(gv[o], gv[o + 1], gv[o + 2]); this.c.push(gv[o + 3] * k, gv[o + 4] * k, gv[o + 5] * k); this.n.push(gv[o + 6], gv[o + 7], gv[o + 8]); } }
+  /** Shrinks the shape, if it must, to stand no taller than h and spread no wider than w: the kinds' sizes, which every colony's scale is worked out from. */
+  within(h, w) {
+    const p = this.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i]; }
+    const a = Math.min(1, w / Math.max(hi[0] - lo[0], hi[2] - lo[2])), b = Math.min(1, h / hi[1]); if (a < 1 || b < 1) for (let i = 0; i < p.length; i += 3) { p[i] *= a; p[i + 1] *= b; p[i + 2] *= a; } return this;
+  }
+  get tris() { return this.p.length / 9; }
+  /** kind 'coral': attributes aC (tint, sway, glow, writhe) and aK; 'reef': aTint, aSway, aAnim and aK; 'plain': neither */
+  geometry(kind = 'coral') {
+    const g = new THREE.BufferGeometry(), set = (n, A, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(A), k));
+    set('position', this.p, 3); set('normal', this.n, 3); set('color', this.c, 3);
+    if (kind === 'coral') { set('aC', this.a, 4); set('aK', this.k, 3); }
+    if (kind === 'reef') { const n = this.p.length / 3, t = new Float32Array(n), s = new Float32Array(n); for (let i = 0; i < n; i++) { t[i] = this.a[i * 4]; s[i] = this.a[i * 4 + 1]; } set('aTint', t, 1); set('aSway', s, 1); set('aAnim', this.an, 1); set('aK', this.k, 3); }
+    g.computeBoundingSphere(); return g;
+  }
+}
+/** Round normals of a dome's vertex grid (rows x segs, closed round; stride 9: normals go to 6..8). Row 0 is the top point, repeated. */
+export function gridNormals(gv, rows, segs) {
+  const O = (i, j) => (i * segs + (j % segs)) * 9; for (let o = 0; o < rows * segs * 9; o += 9) gv[o + 6] = gv[o + 7] = gv[o + 8] = 0;
+  const face = (a, b, c) => { const ux = gv[b] - gv[a], uy = gv[b + 1] - gv[a + 1], uz = gv[b + 2] - gv[a + 2], vx = gv[c] - gv[a], vy = gv[c + 1] - gv[a + 1], vz = gv[c + 2] - gv[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, c]) { gv[o + 6] += x; gv[o + 7] += y; gv[o + 8] += z; } };
+  for (let i = 0; i < rows - 1; i++) for (let j = 0; j < segs; j++) { const a = O(i, j), b = O(i + 1, j), c = O(i + 1, j + 1), e = O(i, j + 1); face(a, b, c); if (i) face(a, c, e); }
+  let x = 0, y = 0, z = 0; for (let j = 0; j < segs; j++) { const o = O(0, j); x += gv[o + 6]; y += gv[o + 7]; z += gv[o + 8]; } for (let j = 0; j < segs; j++) { const o = O(0, j); gv[o + 6] = x; gv[o + 7] = y; gv[o + 8] = z; }
+  for (let o = 0; o < rows * segs * 9; o += 9) { const l = Math.hypot(gv[o + 6], gv[o + 7], gv[o + 8]) || 1; gv[o + 6] /= l; gv[o + 7] /= l; gv[o + 8] /= l; }
+}
