@@ -1,5 +1,5 @@
-// Pure tide-wetness maths (no three.js, so tests can import it): the JS mirror of the shader code in terrain.js and the pool
-// fill used by tide-pools.js.
+// Pure tide-wetness maths (no three.js, so tests can import it): the JS mirror of the shader code in terrain.js, the pool
+// fill used by tide-pools.js, and the text of the shore's look up close (WET_LOOK.v 2), which terrain.js puts in the ground's shader.
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Pool fill 0..1 for a tide level (-1 low .. 1 high, as a fraction of the range): full at low water, drained at high. */
@@ -21,7 +21,7 @@ export const WET_LOOK = {
   damp: [0.7, 0.66, 0.6],  // colour factor of fully wet sand: darker and a little warmer, not grey (shader only)
   // v 2, shader only. The marks of the shore, near the camera only and between `from` and `to`; distances along the ground are in m
   near: [34, 60],      // they dissolve between these (m from the camera) into the plain soft band
-  from: -0.95, to: 1.55,  // m above the sea: no marks, and no texture read, outside this
+  from: -0.75, to: 1.55,  // m above the sea: no marks, and no texture read, outside this
   tex: [2080, 610],    // the one read, as (cos, sin) of 1 / 4096 a metre: a repeat of 1.9 m, turned. Whole numbers: the marks stay put when the origin moves by 4096 m
   wander: 0.95,        // m along the sand by which the edges leave their level line (grain, lobes),
   wanderH: 0.07,       // and never more than this in height (m), so the band keeps the height wetAt gives it
@@ -51,22 +51,25 @@ export function wetAt(h, R, p) {
 }
 
 // ---------- the shore up close (v 2): text for the ground's shader, terrain.js patchWetSand puts it after the ground's own detail ----------
-// In: vTwWorld, twDx, twDy, twNu (unit normal), diffuseColor, twWayK, twWetAt(h), uWet. Out: twWetK (how wet, as before) and twFilm
+// In: vTwWorld, twDx, twDy, twNu (unit normal), diffuseColor, twWayK, twWetAt(h), uWet. twWetK (0 so far). Out: twWetK (how wet, as before) and twFilm
 // (how much of the pixel is under a film of water, for the sheen). One texture read, only near the camera and near the sea's level.
-// tex: the name of the shared ground texture's uniform (ground-tex.js); rock: rock-look.js v 2 is on and has left twRockK.
+// tex: the name of the shared ground texture's uniform (ground-tex.js); rock: rock-look.js v 2 is on and has left twRockK;
+// reach: GLSL for 1 / the reach of the close marks (ground-detail.js setQuality: shorter on Low and Medium).
 const gf = (v) => { const s = String(+(+v).toFixed(7)); return /[.e]/.test(s) ? s : s + '.0'; };
 const lin = (hex) => `vec3(${[1, 3, 5].map((i) => gf((parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2)).join(', ')})`;
 const v3 = (a) => `vec3(${a.map(gf).join(', ')})`;
-export function wetFrag2({ tex, rock }) {
+export function wetFrag2({ tex, rock, reach = '1.0' }) {
   const L = WET_LOOK, K = L.rock, M = `mat2(${gf(L.tex[0] / 4096)}, ${gf(L.tex[1] / 4096)}, ${gf(-L.tex[1] / 4096)}, ${gf(L.tex[0] / 4096)})`, w = (x, z) => `vec2(${gf(x * 6.2831853 / 4096)}, ${gf(z * 6.2831853 / 4096)})`;
   return `
-        float twWetK = 0.0, twFilm = 0.0;
+        float twFilm = 0.0;
         if (uWet.z > 0.0 && vTwWorld.y > ${gf(L.from)} && vTwWorld.y < ${gf(L.to)} && uTwRefl < 0.5) {
           vec3 twWc = diffuseColor.rgb;
-          float twWh = vTwWorld.y, twWl = dot(twWc, vec3(0.3, 0.55, 0.15)), twWn = 1.0 - smoothstep(${gf(L.near[0])}, ${gf(L.near[1])}, distance(cameraPosition, vTwWorld));
+          float twWh = vTwWorld.y, twWl = dot(twWc, vec3(0.3, 0.55, 0.15)), twWn = 1.0 - smoothstep(${gf(L.near[0])}, ${gf(L.near[1])}, distance(cameraPosition, vTwWorld) * ${reach});
           float twLand = 1.0 - smoothstep(0.0, 0.07, twWc.g - twWc.r);        // not on grass
           float twWr = ${rock ? 'twRockK' : '0.0'}, twWs = clamp(sqrt(max(1.0 - twNu.y * twNu.y, 0.0)) / max(twNu.y, 0.2), 0.02, 0.6);   // bare rock; the slope, rise over run
           vec4 twWt = vec4(0.0); vec2 twWo = vec2(0.0);
+          float twWv = max(uWet.x, 0.3) * ${gf(L.reach)};                                                                      // how high the band can climb
+          if (twWh > ${gf(L.runup + L.wrackUp)} + twWv + 1.7 * twWs || twLand < 0.01) twWn *= step(0.02, twWr);                     // dry sand above the high-water mark, and grass: nothing to draw
           if (twWn > 0.0) {
             vec2 twWp = vTwWorld.xz, twWa = twDx.xz, twWb = twDy.xz;
             if (twNu.y < 0.66) { if (abs(twNu.x) > abs(twNu.z)) { twWp = vTwWorld.zy; twWa = twDx.zy; twWb = twDy.zy; } else { twWp = vTwWorld.xy; twWa = twDx.xy; twWb = twDy.xy; } }
@@ -76,7 +79,7 @@ export function wetFrag2({ tex, rock }) {
           }
           float twWm = ${gf(L.wander)} * (twWt.a * 1.1 + (abs(twWo.x) - 0.6366 * twWn) * 0.6 + twWo.y * 0.3);                 // m along the sand the edges are off their level line
           float twWq = twWh + clamp(twWm * twWs, ${gf(-L.wanderH)}, ${gf(L.wanderH)}) * twWn;
-          float twWv = max(uWet.x, 0.3) * ${gf(L.reach)}, twWy = max(${gf(L.runup)} - twWv * cos(6.2831853 * uWet.y), 0.13);   // how high the band can climb, and where the waves stop now
+          float twWy = max(${gf(L.runup)} - twWv * cos(6.2831853 * uWet.y), 0.13);   // where the waves stop now
           float twWk = twWetAt(twWq);
           float twWe = 4.0 * twWk * (1.0 - twWk);                                                                              // half dry: in patches, the coarse grain first
           twWk = mix(twWk, smoothstep(0.34, 0.66, twWk + (twWt.a * 1.2 + twWt.g * 0.5) * twWe), 0.7 * twWn);
@@ -93,11 +96,11 @@ export function wetFrag2({ tex, rock }) {
             float twWd = (twWq - twWy) / twWs, twWw = ${gf(L.lineW)} + 0.7 * twWf;
             twWg -= ${gf(L.line)} * twSand * smoothstep(-0.1, 0.25, twWo.y + twWt.a + 0.35) * ${gf(L.lineW)} / twWw * (1.0 - smoothstep(0.0, twWw, abs(twWd + (twWd > 0.0 ? 0.0 : twWd * -0.6)))) * smoothstep(0.02, 0.1, twWh);
             // the sea floor's first half metre: a little lighter, rippled along the shore
-            float twWi = twSand * smoothstep(0.24, 0.06, twWh) * (1.0 - smoothstep(0.35, 0.9, -twWh));
+            float twWi = twSand * (1.0 - smoothstep(0.06, 0.24, twWh)) * (1.0 - smoothstep(0.33, 0.75, -twWh));
             if (twWi > 0.0) {
               float twWu = dot(vTwWorld.xz, ${w(9240, 6580)}) + (vTwWorld.y * 4.0 + twWt.a * 1.1 + 0.5 * twWo.y) * 6.2831853;
               float twWz = 1.0 - smoothstep(0.1, 0.4, twWf * 2.8);
-              twWg += twWi * (${gf(L.ripple)} * twWz * (sin(twWu) + 0.35 * sin(2.0 * twWu + 1.0)) * (0.55 + 0.45 * twWo.y) * smoothstep(0.93, 0.985, twNu.y) + twWt.g * 0.22 + ${gf(L.shallow)} * smoothstep(0.02, -0.14, twWh));
+              twWg += twWi * (${gf(L.ripple)} * twWz * (sin(twWu) + 0.35 * sin(2.0 * twWu + 1.0)) * (0.55 + 0.45 * twWo.y) * smoothstep(0.93, 0.985, twNu.y) + twWt.g * 0.22 + ${gf(L.shallow)} * (1.0 - smoothstep(-0.14, 0.02, twWh)));
             }
             diffuseColor.rgb *= max(twWg, 0.0);
             // the high-water mark: weed, bits of shell, dried foam. On real beaches: sand, gentle but not level, no mud, no path
@@ -117,7 +120,7 @@ export function wetFrag2({ tex, rock }) {
               float twRq = twWh + twWt.a * 0.5 + twWt.b * 0.22 + 0.05 * twWo.x;
               float twRd = 1.0 - smoothstep(${gf(K.top[0])}, ${gf(K.top[1])}, twRq);
               vec3 twRo = diffuseColor.rgb * mix(vec3(1.0), ${v3([K.damp, K.damp * 0.98, K.damp * 0.94])}, twRd);
-              float twRw = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, twRq - twWt.r * 0.35)) * smoothstep(-0.9, -0.3, twWh);
+              float twRw = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, twRq - twWt.r * 0.35)) * smoothstep(-0.75, -0.2, twWh);
               twRo = mix(twRo, ${v3(K.weedCol)} * (min(twWl, 0.3) * 0.6 + 0.03) * (1.0 + twWt.r * 1.6), 0.75 * twRw);
               float twRb2 = smoothstep(${gf(K.barn[0])}, ${gf(K.barn[0] + 0.15)}, twRq) * (1.0 - smoothstep(${gf(K.barn[1] - 0.3)}, ${gf(K.barn[1])}, twRq)) * smoothstep(-0.12, 0.1, twWt.a);
               twRo = mix(twRo, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(twWl, 0.6)), 0.6 * twRb2 * smoothstep(0.02, 0.16, twWt.g) * smoothstep(0.3, 0.6, abs(fract(twWt.b * 4.0 + twWt.r * 6.0) - 0.5) * 2.0));
@@ -134,7 +137,7 @@ export const wetSheen2 = () => `
           #ifdef USE_FOG
             twSky = mix(twSky, fogColor, 0.5);                                                  // the air near the horizon is what the sand mirrors: it goes with the weather and the hour
           #endif
-          float twFr = pow(1.0 - max(dot(twNu, twV), 0.0), 3.0), twSp = pow(max(dot(twR, twV), 0.0), 40.0);
+          float twFr = pow(clamp(1.0 - dot(twNu, twV), 0.0, 1.0), 3.0), twSp = pow(max(dot(twR, twV), 0.0), 40.0);
           twSky = mix(twSky, outgoingLight * 1.5, 0.25);
           outgoingLight = mix(outgoingLight, twSky, min(${gf(WET_LOOK.sheen[0])} * twFr * twFilm, 0.6)) + vec3(1.0, 0.94, 0.82) * ${gf(WET_LOOK.sheen[1])} * twSp * twFilm * (1.0 - 0.8 * uWetNight);
         }`;
