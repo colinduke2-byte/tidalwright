@@ -23,11 +23,11 @@ export const YACHT = {
   // half breadth, sheer and keel (the bottom of the canoe body) at each, and the section power (above 1 a hollow
   // wineglass section, below 1 a full round one: halfBreadth = beam * ((y - keel) / (sheer - keel)) ^ power).
   L: 12.0,
-  B: [0.78, 1.12, 1.36, 1.44, 1.24, 0.76, 0.33, 0.02],
-  S: [0.76, 0.72, 0.7, 0.74, 0.86, 1.02, 1.15, 1.24],
+  B: [0.90, 1.16, 1.36, 1.44, 1.24, 0.76, 0.33, 0.02],
+  S: [0.90, 0.87, 0.87, 0.91, 1.03, 1.18, 1.31, 1.40],   // (0.14 to 0.17 higher than she was built: she put her rail under whenever she was sailed hard)
   K: [0.44, 0.16, -0.46, -0.6, -0.46, -0.1, 0.42, 1.06],   // (the canoe body leaves the water about 1.7 m from either end: her overhangs)
   P: [0.62, 0.72, 0.78, 0.8, 0.84, 0.92, 1.0, 1.0],
-  bul: 0.07,                  // m: her low toe rail (a flush deck, no bulwark)
+  bul: 0.2,                   // m: her low bulwark round a flush deck (it was a 7 cm toe rail; the deck itself is 1 to 4 cm higher)
   // The keel: a long lead keel faired into the canoe body. Its leading edge sweeps down and aft from the forefoot (z0 at the
   // hull) to its forward foot (z1), its bottom runs aft to the sternpost (z2), deepest aft; t: half its thickness.
   keel: { z0: 5.0, z1: 1.9, z2: -1.5, y1: -1.92, y2: -1.98, t: 0.15, rows: 7, cols: 16 },
@@ -53,7 +53,7 @@ export const RIG_ENTRY = {
   masts: [{ z: 3.45, y: 2.3, s: 1.5, sy: 1.95, name: 'Mainsail' }], heads: ['Jib'], headGap: 0.15,
   houses: [{ z0: -0.45, z1: 0.62, w: 0.5, h: 0.4, door: true, doorH: 0.3, varnish: true, roofDark: true, flueZ: 2.2 },   // (flueZ: the cabin stove's pipe comes up through the deck over the galley, forward of the doghouse)
     { z0: 5.55, z1: 6.05, w: 0.3, h: 0.1, low: true }],
-  cabin: 0, plateY: 0.6, lampZ: 8.8, fenders: [-1.2, 2.6, 5.2],
+  cabin: 0, plateY: 0.7, plateK: 0.94, lampZ: 8.8, fenders: [-1.2, 2.6, 5.2],
   // lampZ: the bow lantern hangs just ahead of her stem (bow 8.7) from the arm of a bronze light post on the stem head (lampY), above any figurehead
   bundleK: Math.sqrt(1 / 1.5),   // her furled or reefed main: its cloth lies along a boom 1.5 times the sloop's, so the roll is that much thinner
   backX: 0.15,   // the backstay's legs come down close either side of the tiller's head, inboard of the rods
@@ -71,7 +71,7 @@ export const RIG_ENTRY = {
 // polar: her drive by apparent wind angle (shipyard.js createSailPlan): the best of all close-hauled, less with the wind free.
 export const TIER = { id: 'yacht', name: 'Racing yacht', price: 12000, crew: 3, holdK: 1.2, lengthM: 12,
   text: 'A 12 metre racing yacht: a long, low hull with long overhangs, a deep lead keel, a flush deck and a tall mainsail on a long boom and a big jib. She is the fastest boat to windward and in light air, and points higher than any other. She heels a long way, is quick and lively on the helm, and has a small hold and a little cabin.',
-  tune: { hull: 1.45, acc: 0.95, turn: 0.98, turnLag: 1.1, flow: 2.3, heel: 1.2, lee: 0.62, knock: 1.35, gale: 0, point: 0.1, ground: 1.0 },
+  tune: { hull: 1.54, acc: 1.25, turn: 1.12, turnLag: 1.25, flow: 2.0, heel: 1.05, lee: 0.5, knock: 1.15, gale: 0, point: 0.1, ground: 1.0 },
   K: 1.12, polar: { close: 1.25, free: 0.66, run: 0.08 },
   stats: { speed: 11.4, turn: 5.1, accel: 8.6, heel: 21 } };
 
@@ -95,7 +95,7 @@ export function buildHull(B, G, K) {
   zs.push(HL.Z[HL.Z.length - 1]);
   const WL = 0.05, BOOT = 0.13;
   const rowY = (z) => {
-    const k = K.keelAt(z), s = K.sheerAt(z), wl = clamp(WL, k, s), bt = clamp(BOOT, wl, s), c0 = Math.max(bt, s - 0.13), c1 = Math.max(c0, s - 0.1);
+    const k = K.keelAt(z), s = K.sheerAt(z), wl = clamp(WL, k, s), bt = clamp(BOOT, wl, s), c0 = Math.max(bt, s - 0.235), c1 = Math.max(c0, s - 0.2);   // (the cove line runs at the deck's edge)
     const r = [k, lerp(k, wl, 0.22), lerp(k, wl, 0.45), lerp(k, wl, 0.66), lerp(k, wl, 0.85), wl, bt, lerp(bt, c0, 0.34), lerp(bt, c0, 0.68), c0, c1, Math.max(c1, s - 0.04), s];
     for (let i = 1; i < r.length; i++) r[i] = Math.max(r[i], r[i - 1]);
     return r;
@@ -148,7 +148,7 @@ export function buildHull(B, G, K) {
     for (const sx of [1, -1]) {
       const iw = (z) => { const bm = K.beamAt(z), s = K.sheerAt(z); return [V(sx * K.deckEdge(z), s - HL.bul, z), V(sx * Math.max(0, bm - CAP_IN * dk), s - 0.025 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
-      B.quad(p[0], n[0], n[1], p[1], C.trim, inN, inN, inN, inN);
+      B.quad(p[0], n[0], n[1], p[1], C.hull, inN, inN, inN, inN);   // (painted as her topsides, under a varnished cap)
     }
   }
   buildKeel(B, G, K);
