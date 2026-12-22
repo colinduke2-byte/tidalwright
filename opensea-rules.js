@@ -114,13 +114,13 @@ export function ghostNight(G, out = {}) {
 
 // ---- encounters.js: the open-sea encounters in the one connected sea ----
 // They were made for the seas apart and asked for land more than 3 km off, which hardly a place in the one sea is. Here they are rolled
-// beside the home table in deep water out from the shores (land: metres to the nearest shore's rough edge).
-const sail = (c) => c.h > 6 && c.h < 19;
+// beside the home table in deep water beyond the home sea (out) and off the shores (land: metres to the nearest shore's rough edge).
+const sail = (c) => c.out && c.h > 6 && c.h < 19;
 export const OPEN_WATER_ODDS = [
   { id: 'pod', chance: 0.005, cooldown: 2400, ok: (c) => sail(c) && c.dep > 40 && c.land > 500 },
   { id: 'derelict', chance: 0.0025, cooldown: 6000, ok: (c) => sail(c) && c.dep > 25 && c.land > 900 },
   { id: 'castaway', chance: 0.0015, cooldown: 7200, ok: (c) => sail(c) && c.dep > 25 && c.land > 1100 },
-  { id: 'bottle', chance: 0.003, cooldown: 3600, ok: (c) => c.dep > 20 && c.land > 600 },
+  { id: 'bottle', chance: 0.003, cooldown: 3600, ok: (c) => c.out && c.dep > 20 && c.land > 600 },
 ];
 
 // ---- tests: what of all this shows from a boat at (x, z) ----

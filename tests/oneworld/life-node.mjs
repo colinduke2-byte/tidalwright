@@ -9,7 +9,7 @@
 //   weed mat 70; log or debris 100; turtle 40; jellies 25, 45 at night when they glow; opensea.js's own places at the distance each gives.
 //   Dolphins, whales and the open-sea encounters are rolled with their own odds. Not counted: distant land, the gulls that follow the
 //   boat, shearwaters (always about by day), flying fish, sky and weather. "strong" leaves out weed, logs, turtles and jellies.
-import { O, field, ALL } from './lib.mjs';
+import { O, L as LAND, field, ALL } from './lib.mjs';
 const arg = (k) => { const a = process.argv.find((q) => q === `--${k}` || q.startsWith(`--${k}=`)); return a ? (a.includes('=') ? a.split('=')[1] : true) : null; };
 const { writeFileSync } = await import('node:fs');
 const V = 4.9, DT = 10, HOURS = [6.5, 9, 11.5, 14, 16.5, 19, 22, 2.5];
@@ -73,7 +73,7 @@ for (const id of pairs) {
         const tryIt = (kind, p, cool, long, cond) => { if (!cond || t - last < 150 || t - (lastOf[kind] ?? -1e9) < cool || R() >= p) return; last = t; lastOf[kind] = t; until = t + long; what = kind; };
         const cold = O.climateAt(x, z).north > 0.5;
         tryIt('whale', 0.012, 1500, 90, (zk === 'open' || zk === 'deep') && dep > 25 && h > 6.5 && h < 18.5); tryIt('dolphins', 0.03, 900, 75, zk !== 'flats' && zk !== 'kelp' && dep > 6 && h > 6 && h < 19.5 && !cold);
-        if (SEA) for (const s of SEA) tryIt(s.id, s.chance, s.cooldown, 70, s.ok({ h, dep, land: cd, cold }));
+        if (SEA) for (const s of SEA) tryIt(s.id, s.chance, s.cooldown, 70, s.ok({ h, dep, land: cd, cold, out: LAND.homeOut(x, z) > 0 }));
       }
       if (i * DT < until) out.push(what);
       const strong = out.some((k) => !SMALL.has(k)), got = out.length > 0; for (const k of new Set(out)) kinds[k] = (kinds[k] || 0) + 1;

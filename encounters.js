@@ -50,6 +50,7 @@ import { guided, noteHeld } from './hour-flag.js';   // the guided first hour ho
 import { voyageStores, addStores } from './stores-rules.js';   // the voyage's stores (Phase 11 3.3)
 import { atHome, here, EVERYWHERE } from './regiongate.js';   // Phase 11 (3.4): the open-sea table only away from home
 import { ONE, partOf } from './oneworld.js';
+import { homeOut } from './oneworld-land.js';
 import { OPEN_WATER_ODDS } from './opensea-rules.js';   // the open-sea encounters, in the one sea's own open water
 import { onRegionChange, islands as regionIslands, worldHalf, current as regionPkg } from './region.js';   // (current: Phase 12 2.2, a region's own kinds)
 import { buildTrader, becalmTrader, dismastTrader } from './trader-boat.js';   // the voyage trader and the derelict
@@ -814,7 +815,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
         if (away) start(id, false, null, k.seedOf ? k.seedOf(c) : Math.floor(seaRoll() * 1e6)); else start(id);   // (seedOf: Phase 13 2.3, the timetable's seed)
       }
       if (ONE && atHome() && c.onBoat && c.storm < 0.5 && !(t - lastAny < GAP) && ![...active.keys()].some((a) => !kindOf(a).colony)) {   // (their own conditions asked for land 3 km off, which the one sea hardly has)
-        const o = { h: c.hour, dep: c.water, land: landNear(c.x, c.z).d };
+        const o = { h: c.hour, dep: c.water, out: homeOut(c.x, c.z) > 0, land: landNear(c.x, c.z).d };
         for (const k of OPEN_WATER_ODDS) if (!(last[k.id] != null && t - last[k.id] < k.cooldown) && !active.has(k.id) && k.ok(o) && seaRoll() < k.chance) { start(k.id, false, null, Math.floor(seaRoll() * 1e6)); break; }
       }
     },
