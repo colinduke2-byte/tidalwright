@@ -2085,6 +2085,9 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     const balls = readBalls(fx, fz);
     for (const b of balls) {
       let has = false; for (const G of groups) if (G.kind === 'work' && !G.leaving && hyp(G.orbit.x - b.x, G.orbit.z - b.z) < 60) { has = true; break; }
+      if (!has && !b.inshore && countWork(false) >= 4) {   // all four places taken: the furthest flock goes if this ball is much nearer (they are the four nearest, not the first four)
+        let w = null, wd = Math.max(700, 2.2 * hyp(b.x - fx, b.z - fz)); for (const G of groups) { const d = hyp(G.x - fx, G.z - fz); if (G.kind === 'work' && !G.inshore && d > wd) { wd = d; w = G; } } if (w) { w.leaving = true; w.lostT = 61; }   // (gone at once: past 700 m a gull is under two pixels)
+      }
       if (!has && (b.inshore ? countWork(true) < 2 : countWork(false) < 4)) spawnWork(b);   // inshore fry flocks have their own two places
     }
     // open water: shearwaters skimming, storm petrels pattering, rafts resting

@@ -25,7 +25,7 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
 
   // ---- the birds find the fish: birds.js works any place given here
   const source = (fx, fz, out) => {
-    for (const b of boils) if (out.length < 12) out.push(b);
+    for (let i = 0; i < boils.length && i < 3; i++) out.push(boils[i]);
     const h = R.hourOf(clock()); if (h > 6 && h < 18.8) for (const p of R.PLACES) { const o = WORKED[p.id]; if (o && hyp(p.x - fx, p.z - fz) < 1700) out.push({ x: p.x + o[0], z: p.z + o[1] }); }
   };
   BALL_SOURCES.add(source);
@@ -112,8 +112,8 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
     const c = new P.Batch(); for (let k = 0; k < 30; k++) { const s = 7.5 + k * 1.7, x = 5.5 * Math.sin(k * 0.1 + i) - 5.5 * Math.sin(i); c.add(P.sphG(), x, 0.05, s, { sx: 0.32, sy: 0.24, sz: 0.32, color: k % 6 ? '#d8a45a' : '#c8492f', jitter: 0.05 }); if (k === 29) { c.add(P.cylG(), x, 0.7, s + 1.4, { rz: 0.1, sx: 0.07, sy: 2.2, sz: 0.07, color: '#8a6238' }); c.add(P.boxG(), x - 0.05, 1.6, s + 1.75, { sx: 0.03, sy: 0.4, sz: 0.62, color: '#c8492f' }); c.add(P.sphG(), x, 0.06, s + 1.4, { sx: 0.6, sy: 0.4, sz: 0.6, color: '#d8a45a' }); } }
     return { hull: T.hull, deck, corks: c.mesh() };
   }
-  const LAMPS_A = [[2.9, 2.4, 2.9], [-2.9, 2.4, -1.4], [0, 9.9, 1.7], [3.6, 0.5, 2.9], [-3.6, 0.5, -1.4]], NL = LAMPS_A.length;   // two over the side, one at the masthead, and what the two throw on the water (her frame)
-  const GLOW = [[7.5, '#ffb454'], [7.5, '#ffb454'], [4.2, '#fff0c8'], [13, '#7a4414'], [13, '#7a4414']];
+  const LAMPS_A = [[2.9, 2.4, 2.9], [-2.9, 2.4, -1.4], [0, 9.9, 1.7]], NL = LAMPS_A.length;   // two over the side, one at the masthead (her frame)
+  const GLOW = [[7.5, '#ffb454'], [7.5, '#ffb454'], [4.2, '#fff0c8']];
   function lampBoats(G, t, dt) {
     let n = 0;
     for (let i = 0; i < R.GROUNDS.length; i++) { const g = R.GROUNDS[i], d = hyp(g.x - F.x, g.z - F.z); if (d > 2300 || !R.groundOn(i, G)) continue; for (let k = 0; k < g.n && n < 5; k++) { let B = fleet[n];
