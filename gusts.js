@@ -24,10 +24,10 @@ import * as THREE from 'three';
 import { ORIGIN, onShift, nzPeriod, nzWrap } from './origin.js';
 
 export const GUST = {
-  cell: 200,      // m: cell size
-  fill: 0.6,      // share of cycles that hold a cat's-paw
-  life: [24, 40], // s: cycle length (per cell)
-  radius: [0.2, 0.3],     // half width across the wind, in cells
+  cell: 150,      // m: cell size (200, with fewer paws in them, met a boat once in two or three minutes: now about once a minute)
+  fill: 0.75,     // share of cycles that hold a cat's-paw
+  life: [20, 34], // s: cycle length (per cell)
+  radius: [0.26, 0.38],   // half width across the wind, in cells
   stretch: 1.5,   // half length down the wind / half width
   jitter: 0.2,    // where in its cell a paw starts (cells)
   drift: 0.8,     // paws run downwind at this fraction of the wind speed...

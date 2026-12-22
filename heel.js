@@ -49,26 +49,28 @@ export const HEEL_TABLE = {
 //   broach   how hard a face that carries her too fast under too much sail swings her up toward the wind; the helm answers it
 //   dig      how hard her bows dig into the back of the next sea when she runs fast (they stop her, and she bobs up again)
 //   ama      m from her middle to a float to port (0: none): the float rides the water and steadies her
-//   way      how fast she loses her way with her sails down, times the sloop's: a ship carries hers
-const FEEL_COLS = ['fit', 'heaveK', 'pitchK', 'rollK', 'calmK', 'leadK', 'skid', 'gripe', 'quarter', 'surfK', 'broachK', 'dig', 'ama', 'wayK'];
+//   way      how fast she loses her way with her sails down, times the sloop's: a ship carries hers. With nobody aboard she runs on
+//            for about her own length; with sails up and her bow in the wind a heavy hull carries on by her own weight (tune.acc) and none of this
+//   plane    a light hull in a puff with the wind free lifts and goes: how far her hull speed rises in a strong paw, as a share (0: she does not)
+const FEEL_COLS = ['fit', 'heaveK', 'pitchK', 'rollK', 'calmK', 'leadK', 'skid', 'gripe', 'quarter', 'surfK', 'broachK', 'dig', 'ama', 'wayK', 'plane'];
 export const FEEL_TABLE = {
-  //          fit heave pitch  roll calm lead  skid gripe quarter surf broach dig ama way
-  sloop:     [0, 1,    1,    1,    0,    1,    0,    0,    0,    1,    0,   0,   0, 1],
-  cutter:    [0, 0.9,  0.88, 0.86, 0.1,  0.9,  0.03, 0.08, 0.27, 0.9,  0,   0,   0, 0.85],
-  schooner:  [1, 0.75, 0.72, 0.68, 0.2,  0.7,  0.05, 0.05, 0.22, 0.8,  0,   0,   0, 0.65],
-  classic:   [1, 0.7,  0.66, 0.62, 0.25, 0.65, 0.07, 0.04, 0.22, 1,    0,   0,   0, 0.6],
-  dinghy:    [0, 1.25, 1.25, 0.9,  0.35, 0.92, 0.02, 0.3,  0.45, 1.15, 0,   0,   0, 1.1],
-  skiff:     [0, 1.2,  1.2,  0.9,  0.35, 0.92, 0.09, 0.15, 0.36, 1.3,  0,   0,   0, 1],
-  smack:     [1, 0.74, 0.7,  0.68, 0.2,  0.7,  0.05, 0.03, 0.18, 0.5,  0,   0,   0, 0.6],
-  lugger:    [0, 0.9,  0.9,  0.95, 0.15, 0.9,  0.06, 0.06, 0.22, 0.8,  0,   0,   0, 0.8],
-  catamaran: [0, 1.15, 1.05, 1.3,  0.15, 1,    0.06, 0,    0.14, 1.6,  0,   1,   0, 0.9],
-  ketch:     [1, 0.68, 0.65, 0.62, 0.25, 0.6,  0.05, 0.03, 0.18, 0.7,  0,   0,   0, 0.6],
-  junk:      [1, 0.66, 0.62, 0.66, 0.25, 0.6,  0.08, 0.02, 0.14, 0.4,  0,   0,   0, 0.5],
-  brig:      [1, 0.5,  0.48, 0.45, 0.35, 0.4,  0.08, 0,    0.09, 0.5,  0,   0,   0, 0.4],
-  barque:    [1, 0.36, 0.34, 0.3,  0.5,  0.2,  0.1,  0,    0.04, 0.5,  0,   0,   0, 0.25],
-  yacht:     [0, 0.95, 0.88, 0.9,  0.05, 1,    0,    0.3,  0.54, 1.3,  1,   0,   0, 0.7],
-  outrigger: [0, 1.15, 1.1,  1.2,  0.1,  1,    0.06, 0.08, 0.45, 1.3,  0,   0.6, 2.45, 1.1],
-  fjordboat: [0, 0.96, 1,    1,    0.05, 1,    0.05, 0.08, 0.36, 1.1,  0,   0,   0, 0.95],
+  //          fit heave pitch  roll calm lead  skid gripe quarter surf broach dig ama way plane
+  sloop:     [0, 1,    1,    1,    0,    1,    0,    0,    0,    1,    0,   0,   0, 1, 0],
+  cutter:    [0, 0.9,  0.88, 0.86, 0.1,  0.9,  0.03, 0.08, 0.27, 0.9,  0,   0,   0, 0.7, 0],
+  schooner:  [1, 0.75, 0.72, 0.68, 0.2,  0.7,  0.05, 0.05, 0.22, 0.8,  0,   0,   0, 0.42, 0],
+  classic:   [1, 0.7,  0.66, 0.62, 0.25, 0.65, 0.07, 0.04, 0.22, 1,    0,   0,   0, 0.38, 0],
+  dinghy:    [0, 1.25, 1.25, 0.9,  0.35, 0.92, 0.02, 0.3,  0.45, 1.15, 0,   0,   0, 1.1, 0.3],
+  skiff:     [0, 1.2,  1.2,  0.9,  0.35, 0.92, 0.09, 0.15, 0.36, 1.3,  0,   0,   0, 1, 0.38],
+  smack:     [1, 0.74, 0.7,  0.68, 0.2,  0.7,  0.05, 0.03, 0.18, 0.5,  0,   0,   0, 0.42, 0],
+  lugger:    [0, 0.9,  0.9,  0.95, 0.15, 0.9,  0.06, 0.06, 0.22, 0.8,  0,   0,   0, 0.65, 0],
+  catamaran: [0, 1.15, 1.05, 1.3,  0.15, 1,    0.06, 0,    0.14, 1.6,  0,   1,   0, 0.9, 0],
+  ketch:     [1, 0.68, 0.65, 0.62, 0.25, 0.6,  0.05, 0.03, 0.18, 0.7,  0,   0,   0, 0.36, 0],
+  junk:      [1, 0.66, 0.62, 0.66, 0.25, 0.6,  0.08, 0.02, 0.14, 0.4,  0,   0,   0, 0.34, 0],
+  brig:      [1, 0.5,  0.48, 0.45, 0.35, 0.4,  0.08, 0,    0.09, 0.5,  0,   0,   0, 0.2, 0],
+  barque:    [1, 0.36, 0.34, 0.3,  0.5,  0.2,  0.1,  0,    0.04, 0.5,  0,   0,   0, 0.12, 0],
+  yacht:     [0, 0.95, 0.88, 0.9,  0.05, 1,    0,    0.3,  0.54, 1.3,  1,   0,   0, 0.42, 0.22],
+  outrigger: [0, 1.15, 1.1,  1.2,  0.1,  1,    0.06, 0.08, 0.45, 1.3,  0,   0.6, 2.45, 1.1, 0.26],
+  fjordboat: [0, 0.96, 1,    1,    0.05, 1,    0.05, 0.08, 0.36, 1.1,  0,   0,   0, 0.8, 0.1],
 };
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there
 const RAD = Math.PI / 180;
