@@ -201,7 +201,7 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
     DK.gear = (x, z, pad = 0) => gear.some(b =>
       Math.abs(x - b.cx) < b.hx + pad && z > b.z0 - pad && z < b.z1 + pad);
   }
-  const plan = { kind, tierId, freeboard: fb, points: [], prof: PR, deck: DK, helm, col, rollSides: BOARD.ROLL_SIDES[tierId] || [1, -1], rollZ: null, notes: [], swim: deck.swimOn ? deck.swim : null };
+  const plan = { kind, tierId, freeboard: fb, points: [], prof: PR, deck: DK, helm, col, rollSides: BOARD.ROLL_SIDES[tierId] || [1, -1], rollZ: null, notes: [], swim: deck.swimOn ? deck.swim : null, zPlat: up.platform && deck && deck.swim ? deck.swim.z0 - 0.15 : Infinity };
   if (kind === 'roll') {   // amidships, where her gunwale is low and a swimmer can come over it onto a clear floor near the helm
     let run = [], bestRun = [];
     for (let z = Math.max(PR.zAft + 0.6, DK.zmin); z <= Math.min(PR.zFwd - 0.6, DK.zmax) + 1e-6; z += DZ) {
@@ -432,7 +432,7 @@ function swimRoute(plan, fx, fz, P) {
     pts.push([lx, fz], [lx, az]);
   } else {   // round her stern (from forward of her middle on the far side: round her bow)
     const round = P.kind === 'transom' || fz < (PR.zAft + PR.zFwd) / 2 ? 'aft' : 'fwd';
-    const zr = round === 'aft' ? (plan.swim ? Math.min(PR.zAft, plan.swim.z0 - 0.15) : PR.zAft) - 0.3 - BOARD.STAND : PR.zFwd + 0.3 + BOARD.STAND;   // (clear of a boarding platform's ladder too)
+    const zr = round === 'aft' ? Math.min(PR.zAft, plan.zPlat) - 0.3 - BOARD.STAND : PR.zFwd + 0.3 + BOARD.STAND;   // (clear of a boarding platform's ladder too)
     const l1 = lane(sf, Math.min(fz, zr), Math.max(fz, zr));
     pts.push([l1, fz], [l1, zr]);
     if (P.kind !== 'transom') { const l2 = lane(P.side, Math.min(zr, az), Math.max(zr, az)); pts.push([l2, zr], [l2, az]); }
