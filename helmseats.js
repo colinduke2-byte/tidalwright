@@ -281,7 +281,7 @@ export function compassCard(makeToon) {
 // where the house is further forward, on a thwart or the foredeck of an open boat, ahead of the wheel on a ship. The bowl is near-only
 // detail; the card turns in the side lights' mesh (ship.js navMaterial), so she has no draw call more.
 // [x, z, height of the box (m), size]. An open boat's (and the barque's) is in her own numbers: RIG[].compass [x, y, z, height, size].
-const COMPASS = { sloop: [0.44, -0.3, 0.05, 0.85], yacht: [0.34, -0.06, 0.05, 0.75], ketch: [0.2, -0.32, 0.05, 1], lugger: [0, -0.3, 0.42, 1] };
+const COMPASS = { sloop: [0.44, -0.3, 0.05, 0.85], yacht: [0.22, -0.14, 0.05, 0.75], ketch: [0.2, -0.32, 0.05, 1], lugger: [0, -0.3, 0.42, 1] };
 /** Build it into the near-only batch D. top: the roof's crown at z -0.3 (ship.js roofTop). Returns the card's { x, y, z, r } or null. */
 export function buildCompass(D, G, K, top) {
   if (!G || G.cat) return null;

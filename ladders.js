@@ -189,7 +189,7 @@ function reachable(plan, side, x, z) {
  * The boat's boarding plan. root: her built model (ship.js), G: RIG[tier], tierId: her id, deck: crew.js's deck record
  * ({ Z, Y, W, zmin, zmax, boxes }), up: her fitted parts (a dive platform changes the transom ladder), helm: { x, z, y }.
  */
-export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [], sloopLadder = null }) {
+export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [] }) {
   const S = scanModel(root, skip, lod), PR = profile(S), DK = deckFns(deck), col = makeCollider(S);
   let kind = BOARD.KIND[tierId] || null;
   // freeboard: the rail's lowest top over her middle half
@@ -214,7 +214,7 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
     plan.rollCache = new Map();
     return plan;
   }
-  if (kind === 'transom') plan.points.push(...transomPoints(plan, S, G, tierId, up, sloopLadder));
+  if (kind === 'transom') plan.points.push(...transomPoints(plan, S, G, tierId, up));
   else plan.points.push(...sidePoints(plan, kind));
   if (G.landOnDeck) for (const point of plan.points) point.landOnDeck = true;
   return plan;
@@ -262,7 +262,7 @@ function point(id, kind, side, line, over, head, extra = {}) {
   return { id, kind, side, line, over, head, approach: [b[0] + out[0] * BOARD.STAND, b[1], b[2] + out[1] * BOARD.STAND], out, ...extra };
 }
 
-function transomPoints(plan, S, G, tierId, up, sloopLadder) {
+function transomPoints(plan, S, G, tierId, up) {
   const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (1 + 0.22 * t) : 0.28;
   const lx0 = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
   const plat = (up.platform | 0) > 0;
@@ -277,7 +277,6 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
       if (Math.abs(x - lx) < 0.3 && y > -0.75 && y < topT + 0.1 && z < zF && !(plat && (nm === 'platform' || nm === 'ladder'))) zF = z;
     }
     let zl = zF - 0.035, ytop = topT + 0.06;
-    if (sloopLadder) { zl = sloopLadder.z; ytop = sloopLadder.y; }   // the sloop's ladder where her old one hung (player.js 'tw-ladder')
     return { zH, zl, ytop };
   };
   // the hooks over her stern and the grab handles (buildLadders draws them) clear of what stands on her deck there (a bait box, a rail)
@@ -314,7 +313,7 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
       const R = P.ladder.rungs.filter((r) => r[1] > 0.4 && !plan.col.seg([lx - W2 - 0.02, r[1] - 0.02, zl + 0.02], [lx + W2 + 0.02, r[1] - 0.02, zl + 0.02])); P.ladder.rungs = R; P.ladder.foot = R.length ? R[0][1] : 0.21; P.ladder.none = !R.length;   // (only rungs above the platform's boards; none: her stern is a step up from it)
       P.platform = { z: zp, y: 0.2 };
       const xp = plateR + 0.22;   // (the platform's own ladder: ship.js, at plateR + 0.22)
-      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
+      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], ...(Math.abs(lx - xp) > 0.06 ? [[xp, 0.21, zl - BOARD.FOFF]] : []), [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
       P.approach = [xp, BOARD.FOOT, zp - BOARD.OFF - BOARD.STAND];
     }
   }
@@ -674,10 +673,9 @@ export function fitBoarding(boat, model, spec = {}) {
   deck = deck || (tierId === 'sloop' ? SLOOP_DECK : null); G = G || { tier: 0 };
   if (!deck) { boat.boardingWant = spec; return null; }   // (the sloop before crew.js has loaded: ensureBoarding fits her later)
   const own = boat.group.getObjectByName('tw-ladder');
-  const sloopLadder = tierId === 'sloop' && own ? { z: own.position.z, y: own.position.y } : null;
   if (own) own.visible = false;   // (the sloop's old wooden one: hers is drawn here now, a proper swim ladder where it hung)
   const skip = [model.captain, model.boomPivot, model.hidden, model.rig, model.jib, ...(model.extra?.booms || []).map((b) => b.pivot)];
-  const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail], sloopLadder });
+  const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail] });
   const g = buildLadders(plan, mats());
   for (const c of g.children) { c.castShadow = false; c.receiveShadow = false; }
   boat.group.add(g);

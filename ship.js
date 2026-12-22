@@ -331,7 +331,7 @@ function buildBigHull(B) {
   { const HZ = HL.Z; for (let i = 0; i < HZ.length - 1; i++) for (let k = 0, m = HL.subs ? HL.subs[i] : sub; k < m; k++) zs.push(lerp(HZ[i], HZ[i + 1], k / m));   // (HL.subs: a hull's own count for each run between stations, more where she bends)
     zs.push(HZ[HZ.length - 1]); }
   if (HL.raised) { for (const z of raisedBreaks(HL.raised)) if (!zs.some((q) => Math.abs(q - z) < 0.02)) zs.push(z); zs.sort((a, b) => a - b); }   // (a raised deck's breaks: a station at each end of the ramp, so the step is square)
-  if (HL.ctr) B.warp(rakePoint); else if (HL.stem) B.warp(HL.stem);   // (HL.stem: a drawn curve for the stem, p -> p in the hull's own frame)
+  if (HL.ctr) B.warp(HL.stem ? (p) => HL.stem(rakePoint(p)) : rakePoint); else if (HL.stem) B.warp(HL.stem);   // (HL.stem: a drawn curve for the stem, p -> p in the hull's own frame)
   // Rows from the keel up: the bottom (5), the waterline, the boot top, the topsides (3), the sheer stripe, a white band, the
   // varnished top strake up to the sheer.
   const HG = RIG.find((g) => g.lines === HL), sBand = HG && HULLS.hullOf(HG.tier)?.band;   // (band: a hull's own sheer stripe, m below the sheer [top, bottom]: the barque's white band)
@@ -446,7 +446,7 @@ function buildFittings(B, glass = null) {
   B.tag('bobstay'); B.rod(V(0, 1.08, 4.14), V(0, 0.22, 3.56), 0.012, 0.012, C.wire, 4);
   B.tag('roller'); B.box(0.08, 0.07, 0.3, C.metal, ROLLER.x, ROLLER.y - 0.06, ROLLER.z - 0.1);
   // Rails: stanchions and two lifelines each side, run to the stem head.
-  const SZ = [-3.05, -2.05, -1.0, 0.15, 1.3, 2.3, 3.05];
+  const SZ = [-3.05 + sternD(), -2.05, -1.0, 0.15, 1.3, 2.3, 3.05];
   B.tag('rails');
   for (const sx of [1, -1]) {
     let pt = null, pm = null;
@@ -462,22 +462,22 @@ function buildFittings(B, glass = null) {
   // Stern rail across the transom, the lantern pole, and a life ring on the cabin.
   { const z = SZ[0], y = sheerAt(z); B.rod(V(beamAt(z) * 0.985 - 0.03, y + 0.56, z), V(-(beamAt(z) * 0.985 - 0.03), y + 0.56, z), 0.012, 0.012, C.metal, 4); }
   B.tag('lanternpole'); B.rod(V(-0.62, 0.66, STERN_Z + 0.45), V(-0.62, 1.68, STERN_Z + 0.45), 0.035, 0.03, C.trim, 5);
-  B.geo(new THREE.CylinderGeometry(0.03, 0.15, 0.1, 6), C.dark, B.at(-0.62, 2.02, STERN_Z + 0.45));
-  B.geo(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), C.dark, B.at(-0.62, 1.65, STERN_Z + 0.45));
+  { const z = STERN_Z + 0.45; B.geo(new THREE.CylinderGeometry(0.022, 0.092, 0.075, 8), C.brass, B.at(-0.62, 1.95, z)); B.geo(new THREE.SphereGeometry(0.022, 6, 4), C.brass, B.at(-0.62, 1.995, z));   // a copper lantern, eight-sided
+    B.geo(new THREE.CylinderGeometry(0.082, 0.07, 0.035, 8), C.brass, B.at(-0.62, 1.695, z)); }
   B.tag('lifering'); for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(0.17, 0.05, 6, 5, Math.PI / 2), k % 2 ? '#ffffff' : C.stripe, B.at(0.33, 0.96, z0 - 0.06, 0, 0, k * Math.PI / 2));
 }
 
 
 // Small gear that only reads up close: its own mesh, hidden when the camera is far away (ocean.js, boat.viewFade).
-function buildDetails(B) {
+function buildDetails(B, up = {}) {
   const dy = deckHeight, WHITE = '#f4f1ea', BLUE = '#2f5d8a';
   // Fenders hung over the side on lanyards.
   B.tag('fenders');
   for (const sx of [1, -1]) for (const z of [-1.25, 0.95]) {
-    const y = sheerAt(z) - 0.42, x = sx * (halfBreadth(z, y) + 0.1);
+    const y = sheerAt(z) - 0.42, x = sx * (halfBreadth(z, y) + 0.115);
     B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.36, 8), WHITE, B.at(x, y, z));
     B.geo(new THREE.CylinderGeometry(0.05, 0.085, 0.07, 8), BLUE, B.at(x, y + 0.215, z)); B.geo(new THREE.CylinderGeometry(0.085, 0.05, 0.07, 8), BLUE, B.at(x, y - 0.215, z));
-    B.rod(V(x, y + 0.25, z), V(sx * (beamAt(z) - 0.03), sheerAt(z) + 0.3, z), 0.008, 0.008, C.rope, 3);
+    { const o = V(sx * (beamAt(z) + 0.055), sheerAt(z) + 0.03, z); B.rod(V(x, y + 0.25, z), o, 0.008, 0.008, C.rope, 3); B.rod(o, V(sx * (beamAt(z) - 0.03), sheerAt(z) + 0.3, z), 0.008, 0.008, C.rope, 3); }   // (over the cap rail to the lifeline)
   }
   // Blocks: the mainsheet tackle, the jib sheet leads on their tracks, turning blocks at the mast foot.
   B.tag('blocks'); B.box(0.07, 0.09, 0.06, C.dark, 0, SHEET_BLOCK.y - 0.01, SHEET_BLOCK.z); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.075, 8), C.brass, B.at(0, SHEET_BLOCK.y - 0.01, SHEET_BLOCK.z, 0, 0, Math.PI / 2));
@@ -508,13 +508,13 @@ function buildDetails(B) {
   B.tag('chain');
   { const a = V(ROLLER.x, dy(wz) + 0.14, wz + 0.05), b = V(ROLLER.x, ROLLER.y - 0.02, ROLLER.z - 0.16), n = Math.ceil(a.distanceTo(b) / 0.058), d = b.clone().sub(a), rx = -Math.atan2(d.y, Math.hypot(d.x, d.z));
     for (let k = 0; k <= n; k++) { const p = a.clone().lerp(b, k / n); B.box(k % 2 ? 0.02 : 0.045, k % 2 ? 0.045 : 0.02, 0.075, '#77828c', p.x, p.y, p.z, rx, 0, 0); } }
-  // Fishing gear at the stern: two rod holders on the rail (a spare rod in one), a bait box, and a cooler by the cabin door.
-  const ry = sheerAt(-3.05) + 0.5;
-  B.tag('sternrods');
-  for (const x of [0.02, -0.28]) B.rod(V(x, ry - 0.2, -3.01), V(x, ry + 0.08, -3.09), 0.03, 0.03, C.dark, 6);
-  B.rod(V(-0.28, ry - 0.12, -3.04), V(-0.28, ry + 1.5, -3.52), 0.014, 0.006, '#b98a4a', 4); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), C.dark, B.at(-0.31, ry + 0.24, -3.14, 0, 0, Math.PI / 2));
-  B.tag('baitbox'); B.box(0.26, 0.14, 0.17, '#3f7f6a', 0.32, dy(-3.11) + 0.07, -3.11); B.box(0.28, 0.035, 0.19, '#56a188', 0.32, dy(-3.11) + 0.155, -3.11); B.box(0.1, 0.02, 0.02, C.dark, 0.32, dy(-3.11) + 0.185, -3.11);
-  B.tag('cooler'); B.box(0.4, 0.26, 0.28, WHITE, -0.45, dy(-0.72) + 0.145, -0.72); B.box(0.42, 0.06, 0.3, BLUE, -0.45, dy(-0.72) + 0.305, -0.72); B.box(0.16, 0.02, 0.03, WHITE, -0.45, dy(-0.72) + 0.345, -0.72);   // (on the cockpit sole)
+  // Fishing gear at the stern: two rod holders on the rail (a spare rod in one), and a cooler by the cabin door. Each gives way
+  // to the part that does its work: the rod holders bought for the quarters, the ice chest.
+  const rz = -3.05 + sternD(), ry = sheerAt(rz) + 0.5;
+  if (!up.rods) { B.tag('sternrods');
+    for (const x of [-0.12, -0.36]) B.rod(V(x, ry - 0.2, rz + 0.04), V(x, ry + 0.08, rz - 0.04), 0.024, 0.024, C.dark, 7);
+    B.rod(V(-0.36, ry - 0.12, rz + 0.01), V(-0.36, ry + 1.5, rz - 0.47), 0.012, 0.005, '#b98a4a', 5); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 10), C.brass, B.at(-0.39, ry + 0.24, rz - 0.09, 0, 0, Math.PI / 2)); }
+  if (!up.icebox) { B.tag('cooler'); GEAR.roundBox(B, 0.38, 0.25, 0.27, WHITE, -0.45, dy(-0.72) + 0.14, -0.72, 0.05); GEAR.roundBox(B, 0.4, 0.055, 0.29, BLUE, -0.45, dy(-0.72) + 0.295, -0.72, 0.055, 0.02); B.box(0.15, 0.02, 0.03, WHITE, -0.45, dy(-0.72) + 0.33, -0.72); }   // (on the cockpit sole)
   // A bucket on the starboard side deck.
   B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(-0.9, dy(-1.9) + 0.09, -1.9)); B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', B.at(-0.9, dy(-1.9) + 0.02, -1.9));
   B.geo(new THREE.TorusGeometry(0.095, 0.008, 3, 8, Math.PI), C.metal, B.at(-0.9, dy(-1.9) + 0.18, -1.9));
@@ -1700,7 +1700,7 @@ function smallDeck(G) {
     W: [P.w, P.w, 0.8, 0.84, S.wellW, S.wellW, 0.7, 0.5, 0.24, 0.05], zmin: P.z0 + 0.12, zmax: 2.0, boxes: [{ x: 0.16, z0: G.masts[0].z - 0.16, z1: G.masts[0].z + 0.16 }], bench: false };
 }
 export const RIG = [
-  { tier: 0, L: 7.0, beamK: 1, masts: [{ z: MAST_Z, y: BOOM_Y, s: 1, sy: 1, name: 'Mainsail' }], heads: ['Jib'], sprit: 0.5, houses: [{ z0: -0.45, z1: 1.5, w: 0.63, h: 0.57 }] },
+  { tier: 0, L: 7.0, beamK: 1, partK: 0.8, masts: [{ z: MAST_Z, y: BOOM_Y, s: 1, sy: 1, name: 'Mainsail' }], heads: ['Jib'], sprit: 0.5, houses: [{ z0: -0.45, z1: 1.5, w: 0.63, h: 0.57 }] },
   { tier: 1, L: 9.4, beamK: 1.25, bul: 0.14, rise: 0.2, keelK: 1.25, sprit: 1.9,
     fenderAft: -0.85,   // (her raised sheer, hulls.js SHAPES, hangs the fenders higher: the one at -1.25 met the helm pair's looms, tests/row/clear.mjs)
     masts: [{ z: 2.6, y: 2.18, s: 1.28, sy: 1.28, name: 'Mainsail' }], craneDrop: 0.03, heads: ['Staysail', 'Jib'],   // (the boom was at 2.15: 3 cm higher clears the seated helmsman's head at reef 3; the crane stays where it was)
@@ -1814,9 +1814,12 @@ function shapeLines(G, L0) {
   const sh = HULLS.shapeOf(G.tier); if (!sh) return L0;
   const dS = sh.dS, d = sh.deck, L = { ...L0 };
   L.dS = (z) => fair(dS, z);   // (fair reads HL.Z: these lines' own stations)
+  if (!d) L.dD = () => 0;   // (the sloop: her deck stays as she was, crew.js knows it; her bulwark grows)
   const fwd = (z) => sstep(0.55, 0.95, (z - STERN_Z) / (L0.bow - STERN_Z));   // (in the bows the deck rises with the whole of it: the bowsprit, its gear and the knee keep their places to the rail)
-  L.dD = (z) => { const r = sstep(d.from, d.from + d.ramp, z); return r > 0 ? r * lerp(d.share, 1, fwd(z)) * fair(dS, z) : 0; };
+  if (d) L.dD = (z) => { const r = sstep(d.from, d.from + d.ramp, z); return r > 0 ? r * lerp(d.share, 1, fwd(z)) * fair(dS, z) : 0; };
   if (sh.raised) { const dD0 = L.dD; L.raised = sh.raised; L.dD = (z) => dD0(z) + raisedAt(sh.raised, z); }   // a ship's poop and fo'c'sle head (barque.js)
+  if (sh.spoon) L.stem = FLEET.stemCurve(sh.spoon, L0.bow);   // (a drawn stem over the same lines)
+  if (sh.subs) L.subs = sh.subs;
   if (sh.counter) { L.ctr = sh.counter; L.stern = STERN_Z - sh.counter.len; }   // (keelAt, beam0: the counter's lines; the mask keeps STERN_Z)
   return L;
 }
@@ -1862,7 +1865,7 @@ for (const G of RIG) {
   // the house's roof with its hatch and trim, the masthead; camera.js keeps the on-deck lens out of them (crew.js ignores it).
   // (W, the half breadth the crew walk in, is the sailing lines' and stays as it was: shipyard.js sizes her beam from it)
   HL = G.lines; const W = G.lines.Z.map((z) => +deckEdge(z).toFixed(3));
-  if (G.tier && !G.small && !G.cat && !G.yacht) { G.lines0 = G.lines; G.lines = shapeLines(G, G.lines0); }
+  if (!G.small && !G.cat && !G.yacht) { G.lines0 = G.lines; G.lines = shapeLines(G, G.lines0); }
   HL = G.lines;
   const DZs = G.lines.Z.slice(); if (G.lines.raised) { for (const z of raisedBreaks(G.lines.raised)) DZs.push(z); DZs.sort((a, b) => a - b); }   // (a raised deck: its breaks in the walkers' table too)
   if (DZs.length > W.length) { const L0 = HL; HL = G.lines0 || G.lines; W.length = 0; for (const z of DZs) W.push(+deckEdge(z).toFixed(3)); HL = L0; }
@@ -2405,7 +2408,8 @@ function buildUpgradeParts(B, D, G, up, glass) {
     B.rod(V(x, y0 - 0.3, z), V(x, y0 + 0.75, z), 0.03, 0.025, C.metal, 5, true);
     if (t >= 2) B.rod(V(x, Math.min(y0 - 0.65, vyb[vyb.length - 1] - 0.03), z), V(x, y0 - 0.3, z), 0.03, 0.03, C.metal, 5, true);   // down below the bulwark to its brackets
     for (const yb of vyb) { const xt = -Math.min(-x, halfBreadth(HL.stern, yb) - 0.04); B.rod(V(xt, yb, transomZ(yb) + 0.01), V(x, yb, z), 0.02, 0.02, C.metal, 4); }
-    B.box(0.02, 0.62, 0.3, '#f08a3c', x, y0 + 1.1, z - 0.05, 0.12, 0, 0); B.box(0.09, 0.07, 0.09, C.dark, x, y0 + 0.78, z);
+    const vk = t ? 1 : 0.76;   // (the blade cut to the sloop)
+    B.box(0.02, 0.62 * vk, 0.3 * vk, '#f08a3c', x, y0 + 0.79 + 0.31 * vk, z - 0.05, 0.12, 0, 0); B.box(0.09, 0.07, 0.09, C.dark, x, y0 + 0.78, z);
     B.box(0.035, 1.0, 0.16, C.bottom, x, y0 - 0.75, z + 0.02);
   }
   if (up.platform && !G.cat) { B.tag('platform'); D.tag('platform');   // (the catamaran's is fleet.js catPlatform)  dive platform across the transom on brackets, a swim ladder to port of the name
@@ -2433,10 +2437,10 @@ function buildUpgradeParts(B, D, G, up, glass) {
   for (let k = 0; k < (up.rods | 0) * 2; k++) {   // rod holders clamped to the taffrail, rods fanned out over the quarters, under the booms
     const sx = k % 2 ? -1 : 1, i = k >> 1, x = sx * (bq - ((G.rods ? G.rods[0] : [0.12, 0.56, 0.5, 0.5][t]) + (G.rods ? G.rods[1] : 0.3) * i) * (HL.ctr ? bq / beam0(-3.05) : 1)), z = -3.125 + sternD();   // (a counter's narrower rail: spaced in proportion)   // clear of the backstay's legs (G.rods: a narrow transom's own spacing)
     B.tag('rodholders'); D.tag('rodholders');
-    B.rod(V(x, ry - 0.2, z), V(x + sx * 0.04, ry + 0.1, z - 0.06), 0.03, 0.03, C.metal, 6);   // its clamp on the taffrail
+    B.rod(V(x, ry - 0.2, z), V(x + sx * 0.04, ry + 0.1, z - 0.06), t ? 0.03 : 0.022, t ? 0.03 : 0.022, C.metal, 7);   // its clamp on the taffrail
     B.box(0.045, 0.045, 0.085, C.metal, x, ry, -3.085 + sternD());
     B.tag('rods');
-    const a = V(x + sx * 0.02, ry - 0.08 + (G.rodLift || 0), z - 0.02), tip = V(x + sx * (0.9 + 0.5 * i), 0, z - (t ? 0.45 : 0.75));   // (rodLift: the barque's butts sit higher in their holders, over her heavy taffrail)
+    const a = V(x + sx * 0.02, ry - 0.08 + (G.rodLift || 0), z - 0.02), tip = V(x + sx * (0.9 + 0.5 * i), 0, z - 0.45);   // (rodLift: the barque's butts sit higher in their holders, over her heavy taffrail)
     tip.y = Math.min(ry + 1.5 - 0.35 * i, boomCeiling(G, tip.x, tip.z) - 0.05);
     GEAR.trollingRod(B, D, a, tip, (n) => { B.tag(n); D.tag(n); });
   }
@@ -3472,7 +3476,7 @@ function buildPartTiers(B, D, G, up, glass) {
     const x = TP.vx, y0 = (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - 0.1, z = transomZ(y0) - 0.16;   // (as the tower's)
     B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 10), C.brass, B.at(x, y0 + 0.52, z)); B.geo(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 10), C.dark, B.at(x, y0 + 0.585, z));
     B.rod(V(x, y0 + 0.77, z - 0.02), V(x, y0 + 0.6, z - 0.24), 0.012, 0.012, C.metal, 4); B.geo(new THREE.SphereGeometry(0.05, 7, 5), C.brass, B.at(x, y0 + 0.59, z - 0.25));
-    B.box(0.028, 0.17, 0.31, '#fbf3e4', x, y0 + 1.1 + 0.12 * Math.cos(0.12), z - 0.05 + 0.12 * Math.sin(0.12), 0.12, 0, 0);
+    { const vk = G.tier ? 1 : 0.76, h = 0.12 * vk; B.box(0.028, 0.17 * vk, 0.31 * vk, '#fbf3e4', x, y0 + 0.79 + 0.31 * vk + h * Math.cos(0.12), z - 0.05 + h * Math.sin(0.12), 0.12, 0, 0); }
   }
 
   if (lv('sonar') > 1) { B.tag('sonar'); D.tag('sonar');   // fish finder: a hooded screen; scanning sonar: two screens in a brass frame, and a scanning head under the forefoot
@@ -3491,13 +3495,13 @@ function buildPartTiers(B, D, G, up, glass) {
 
   if (lv('rods') > 2) for (const sx of [1, -1]) {   // outriggers: a long pole from each quarter that carries a line wide of the wake, in a bronze socket outside the rail
     B.tag('rodholders'); D.tag('rodholders');
-    const z = -2.5, x = sx * (beamAt(z) + (flush || G.yacht ? 0.022 : 0.03 * dk) + 0.03), y = sheerAt(z);   // (the yacht's thin cap: as the sloop's)
+    const z = -2.5, x = sx * (beamAt(z) + (G.yacht ? 0.022 : 0.03 * dk) + 0.03), y = sheerAt(z);   // (the yacht's thin cap: as the sloop's)
     B.rod(V(x, y - 0.2, z), V(x + sx * 0.035, y + 0.14, z - 0.02), 0.034, 0.034, BRONZE, 6, true);
     B.box(0.1, 0.05, 0.09, BRONZE, x - sx * 0.04, y - 0.1, z);
     B.tag('rods'); D.tag('rods');
     const a = V(x + sx * 0.03, y + 0.1, z - 0.017), L = 2.9 * Math.sqrt(dk), dir = V(sx * 0.8, 0.5, -0.33).normalize(), tip = a.clone().addScaledVector(dir, L);
     for (const u of [0.25, 0.5, 0.75, 1]) { const q = a.clone().lerp(tip, u), c = boomCeiling(G, q.x, q.z) - 0.1; if (q.y > c) tip.y = a.y + (c - a.y) / u; }   // under every boom
-    const foot = V(sx * (beamAt(z + 0.75) + (flush || G.yacht ? 0.022 : 0.03 * dk) + 0.004), sheerAt(z + 0.75) - 0.03, z + 0.75);
+    const foot = V(sx * (beamAt(z + 0.75) + (G.yacht ? 0.022 : 0.03 * dk) + 0.004), sheerAt(z + 0.75) - 0.03, z + 0.75);
     GEAR.outrigger(B, D, a, tip, foot, (n) => { B.tag(n); D.tag(n); }, !G.cat && !G.yacht);
   }
 
@@ -3531,7 +3535,7 @@ function buildPartTiers(B, D, G, up, glass) {
     const bq = beamAt(-3.05 + sternD()), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
     for (const [a, b] of cuts) for (let k = 0; k < 5; k++) D.box(b - a - 0.05, 0.014, 0.062, C.margin, (a + b) / 2, y + 0.03, z - 0.24 + k * 0.118);   // the grating
-    const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - 0.1), zt = transomZ(yh) + 0.012;
+    const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - (G.tier === 0 ? 0.2 : 0.1)), zt = transomZ(yh) + 0.012;
     if (halfBreadth(HL.stern, yh) > rx + 0.03) {   // a hand rail outboard of the ladder: up from the boards and in to the transom
       B.rod(V(rx, y + 0.02, z - 0.2), V(rx, yh, z - 0.2), 0.02, 0.02, C.metal, 5, true); B.rod(V(rx, yh, z - 0.2), V(rx, yh, zt), 0.02, 0.02, C.metal, 5, true);
       B.geo(new THREE.SphereGeometry(0.026, 6, 4), C.metal, B.at(rx, yh, z - 0.2));
@@ -3718,7 +3722,7 @@ function* refitSteps(model, LOOK, spec, fine) {
     else if (G.yacht) YACHT.buildHull(HB_, G, KIT);   // (her overhangs: her paint bands follow the water, not her keel)
     else buildHull(HB_);
     if (G.small) { /* an open boat: everything is built above */ }
-    else if (tier === 0) { buildFittings(HB_, glass); buildDetails(DB); buildRig(RB, DB); }
+    else if (tier === 0) { buildFittings(HB_, glass); buildDetails(DB, up); buildRig(RB, DB); }
     else {
       if (G.cat) FLEET.buildCatDeck(HB_, DB, G, KIT, glass); else { buildBigFittings(HB_, G, glass, DB); buildBigDetails(DB, G); } if (G.smack) buildSmackGear(HB_, DB, G); if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT); if (G.junk) JUNKS.buildJunkGear(HB_, DB, G, KIT); if (G.ketch) KETCH.buildKetchGear(HB_, DB, G, KIT, glass); if (G.brig) BRIGS.buildBrigGear(HB_, DB, RB, G, KIT); if (G.barque) BARQUES.buildBarqueGear(HB_, DB, RB, G, KIT);
       // Standing rig: each mast unit, then the stays between them, the headstays and the backstay.
@@ -3922,7 +3926,7 @@ function* refitSteps(model, LOOK, spec, fine) {
 
     // Lights: lantern glass, masthead lights, portholes, and the lit parts of upgrades, all on the lantern's material.
     const LB = makeBatch();
-    { const [lx, ly, lz] = lanternAt(G), k = G.small ? 0.66 : 1; model.lantern.position.set(lx, ly, lz); LB.geo(new THREE.CylinderGeometry(0.1 * k, 0.1 * k, 0.28 * k, 6), '#ffffff', LB.at(lx, ly, lz)); }
+    { const [lx, ly, lz] = lanternAt(G), k = G.small ? 0.66 : tier ? 1 : 0.7; model.lantern.position.set(lx, ly, lz); LB.geo(new THREE.CylinderGeometry(0.1 * k, 0.1 * k, 0.28 * k, 6), '#ffffff', LB.at(lx, ly, lz)); }
     if (!G.small) { let m = G.masts[0]; for (const q of G.masts) if (q.top > m.top) m = q;
       const q = G.gaff ? mastPt(m, m.h + 0.13, gaffPlan(G)[G.masts.indexOf(m)].zT) : V(0, m.top + 0.13, m.z); LB.geo(new THREE.SphereGeometry(0.055, 6, 5), '#ffffff', LB.at(0, q.y, q.z)); }
     if (tier === 0) for (const sx of [1, -1]) for (const z of [0.05, 0.9]) LB.geo(new THREE.CylinderGeometry(0.105, 0.105, 0.036, 10), '#ffffff', LB.at(sx * (lerp(0.63, 0.56, 0.62) + 0.008), 0.99, z, 0, 0, Math.PI / 2 + sx * 0.12));
@@ -4098,7 +4102,6 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
 function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
   const X = model.extra; if (!X) return;
   if (X.flagEm) model.ensign.material.emissive.copy(X.flagEm).multiplyScalar(flagGlow(glow));
-  if (!X.tier) return;
   if (X.lid) {   // the ice chest's lid: up while X.lidT (s, cabins.js sets it) runs, then down again
     X.lidT = Math.max(0, (X.lidT || 0) - dt); const to = X.lidT > 0 ? 1.45 : 0, a = X.lid.rotation.z;
     if (a !== to) X.lid.rotation.z = Math.abs(to - a) < 0.004 ? to : a + (to - a) * Math.min(1, dt * (to ? 7 : 5));
@@ -4119,6 +4122,7 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     if (X.wheel.fixed) b.rotation.z = a; else {
     b.position.copy(X.wheel.rest).applyAxisAngle(_YAX, -th); b.quaternion.setFromAxisAngle(_YAX, -th).multiply(_wq.setFromAxisAngle(_ZAX, a)); }
   }
+  if (!X.tier) return;   // (the sloop's sails are ocean.js's own)
   const hs = st.hoist, hoist = hs * hs * (3 - 2 * hs), awa = st.awa, aws = st.aws, A = Math.abs(awa), windward = awa >= 0 ? 1 : -1;
   const gust = clamp(aws / 7, 0.4, 1.3), kf = Math.min(1, dt * 5), wxl = -Math.sin(awa), wzl = -Math.cos(awa), far = st.far;
   const R = X.ropes; if (R.mesh.visible !== !far) R.mesh.visible = !far;

@@ -62,7 +62,12 @@ export const keelOf = (G) => HULLS[G.tier]?.keel || (G.ketch ? OWN_KEELS.ketch :
 //          knuckle (the height of its underside under the new transom), sweep (how quickly that underside lifts clear of the
 //          water), taper (how much narrower the transom is), rake (its transom leans aft at the head, m per m of height).
 //          The stern gear (taffrail, ensign staff, rod holders, grill, name, vane, platform) goes aft with it.
+//   spoon    a drawn curve for the stem (fleet.js stemCurve): forward of `from` the forefoot is drawn `back` aft at the height `foot`
+//          and carried `over` forward again above it, easing at `ease` per m. subs: stations drawn between each pair of the lines' own
 export const SHAPES = {
+  // The sloop: the deck is where it was (crew.js); a low bulwark that sweeps up to a spoon bow, a short raked counter aft.
+  0: { dS: [0.09, 0.05, 0.03, 0.03, 0.045, 0.075, 0.105, 0.13], deck: null, spoon: { from: 1.9, foot: 0.35, back: 0.24, over: 0.27, ease: 3.2 }, subs: [2, 3, 3, 3, 3, 3, 4],
+    counter: { len: 0.3, knuckle: 0.2, sweep: 1.35, taper: 0.07, rake: 0.42 } },
   1: { dS: [0.17, 0.15, 0.17, 0.18, 0.19, 0.23, 0.27, 0.29], deck: { from: -0.45, ramp: 2.5, share: 0.5 } },
   2: { dS: [0.22, 0.18, 0.19, 0.18, 0.19, 0.23, 0.29, 0.34], deck: { from: -0.45, ramp: 3, share: 0.6 },
     counter: { len: 0.8, knuckle: 0.48, sweep: 1.6, taper: 0.3, rake: 0.55 } },

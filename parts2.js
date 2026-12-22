@@ -162,7 +162,7 @@ export const PLACE = {
 // B2-06: the stores and the gear grow with the ship: the storm sails, the bait tank, the casks, the sea anchor and the hold are drawn this
 // many times their size on a ship (and the barque carries two cask racks). What a hand uses at his own size does not: the chair, the
 // hauler, the glass, the chronometer and the log.
-export const PART_SIZE = { brig: 1.4, barque: 1.8 };
+export const PART_SIZE = { sloop: 0.84, brig: 1.4, barque: 1.8 };
 
 // ───────────────────────────── Drawing ─────────────────────────────
 const ORANGE = '#e8742c', ORANGE2 = '#c95f22', TRYSAIL = '#d4b089', TEAK = '#9a6a43', TEAK2 = '#7a5233', BRASS = '#d6a94c', BRONZE = '#b17b3d', GILT = '#e8c25a',
@@ -387,7 +387,7 @@ function drawCasks(B, D, G, K, [x, z, ry, stand], L, k = 1) {
 // on: 'roof' stands it on the house roof over z (a boat with no room on deck), else on deck.
 const H = Math.PI / 2;
 export const VPLACE = {
-  sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.03, -2.05, 0, 'rail', 1.25], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
+  sloop:     { seaanchor: [0.51, 1.83, 0, '', 0.78], logline: [-1.0375, -2.05, 0, 'rail', 1.29], chrono: [-0.33, 0.12, 1.5, 'fwd'], hold: [0.5, 0.5, H, 'roof', 2, 'stand'] },   // (B2-05: the log on her starboard quarter stanchion, by the helm; B2-11: the casks standing, not lying, on her coachroof)
   cutter:    { seaanchor: [0.1, 0.4, 0, 'roof'], logline: [-0.4, -0.4, 0, 'roof'], chrono: [-0.48, 0.12, 2.15, 'fwd'], hold: [-0.6, 2.7, -H, '', 2] },
   schooner:  { seaanchor: [0.7, 6.4, 0], logline: [0, -3.6, 0], chrono: [0.59, 0.22, 1.55, 'fwd'], hold: [-0.6, 6.1, H, '', 3] },
   classic:   { seaanchor: [-0.6, 8.3, 0], logline: [0, -3.7, 0], chrono: [0.65, 0.32, 1, 'fwd'], hold: [-1, 5.3, H, '', 3] },

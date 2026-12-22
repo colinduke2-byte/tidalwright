@@ -87,7 +87,7 @@ export function deckPlan(tier, geo) {
   const deck = (z) => (geo.deck ? geo.deck(z) : geo.sheer(z) - geo.bul), edge = (z) => geo.half(z, deck(z));   // (geo.deck: a raised sheer leaves the deck below it)
   const P = { tier, rail: { z: zr, y: yr, bx }, grill: null, smoker: null, livewell: null, icebox: null };
   // the kettle grill hangs over the stern from the rail, aft of the cockpit, above the name plate
-  const r = 0.17, gx = geo.grillX ?? (geo.G && geo.G.cat ? geo.G.grillX : GRILL_X(tier, bx));   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
+  const r = own === 0 ? 0.14 : 0.17, gx = geo.grillX ?? (geo.G && geo.G.cat ? geo.G.grillX : GRILL_X(tier, bx));   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
   P.grill = { x: gx, z: -3.62 + dz, y: Math.max(yr - 0.05, geo.sheer(-3.3 + dz) + 0.3), r };   // (geo.dz: a counter carries the stern aft)
   if (tier >= 2) {
     const at = SMOKER_AT[own] || geo.smoker || (geo.G && geo.G.smoker), sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = deck(sz);
