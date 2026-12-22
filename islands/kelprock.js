@@ -5,6 +5,8 @@ import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline, mulberry }
 import * as S from '../shore.js';
 import { dropOverCuts, KEEP, keepWeight, LANDFORMS } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
+import { landPaint } from '../farmland.js';
+import { LAND as WORKED } from '../islands-extra/land-stillwater.js';
 import { rockPools } from '../streams.js';   // Phase 8 land rework (landforms): rock pools on the lee shelves
 
 // Phase 8 land rework: rock pools on the low lee shelves where the seals haul out (bearings in radians, 0 = +z); the weather
@@ -71,7 +73,7 @@ export function shape(I) {
     grass: '#8aa46a', grassDark: '#6b8a52', grassLight: '#b0c07a', rock: '#a99d95', rockDark: '#8b817a', soil: '#8a7e70', dry: '#a4a26e', wrack: '#4e4a40',
     beach: 6, beachMax: 3, highWater: 0.9, rockSlope: 0.95 });
   const JOINT = S.C('#3f3b38'), RISER = S.C('#6f6a66');
-  const lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c');
+  const lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c'), land = landPaint({ ...WORKED, paths: [] });   // its ways are only the trodden band (trails.js), not a painted strip twice as wide
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h > 0.9) {
@@ -85,7 +87,7 @@ export function shape(I) {
       const crack = Math.max(sm(0.035, 0.008, 0.5 - j1), sm(0.03, 0.006, 0.5 - j2)) * sm(-0.1, 0.3, N(x * 0.04 + 2, z * 0.04 - 5)) * sm(1.2, 2.5, h);
       out.lerp(JOINT, crack * 0.75).lerp(RISER, sm(0.82, 0.55, ny) * 0.45 * sm(1.5, 3, h));
     }
-    return out;
+    return land(x, z, h, ny, out);   // the turf in the windbreak
   }
   return { height, color, coast, zawnAt, zawnLen: zL };
 }

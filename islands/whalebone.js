@@ -7,6 +7,8 @@ import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend } from './commo
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
+import { landPaint } from '../farmland.js';
+import { LAND as WORKED } from '../islands-extra/land-whalebone.js';
 import { streamShape, streamsBuild, rockPools } from '../streams.js';                   // Spring cut and the rock pools
 
 // Phase 8 land rework: every landform number in one table. Bearings in radians (0 = +z, pi/2 = +x); the beach side (round
@@ -18,6 +20,15 @@ export const LAND = {
   // Face, so each cove reads as a cove between headlands (the west side, where the Lee berth is searched for, and the beach are as they were)
   lobes: [{ th: 1.95, w: 0.075, dr: -48 }, { th: -0.2, w: 0.07, dr: -30 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 },
     { th: 1.64, w: 0.05, dr: 30, sharp: 0.6 }, { th: 2.3, w: 0.06, dr: 34, sharp: 0.4 }, { th: 0.08, w: 0.04, dr: 18, sharp: 0.5 }],
+  // Head start on phase 5 (land and layout): the beach side was one long arc, so from above the island still read as a round blob and from
+  // home as one low swell. Two basalt points now hold the north beach between them, the Try point west of the jetty (th -2.2) and the
+  // Wake point at the east end (2.45), each with a knoll on it; between them (0.6 rad either side of thB) the coast is as it was.
+  // rock: 0..1 how much of the point is bluff instead of beach; knoll: [m in from the old shore, m high, m across]. Offshore they fade out
+  // between 60 and 200 m from the old shore, so the shelf, the wrecks and the Cleft lie at the depths they had.
+  points: [
+    { th: -2.205, w: 0.061, dr: 54, sharp: 0.2, rock: 1, knoll: [18, 11, 34] },
+    { th: 2.46, w: 0.057, dr: 50, sharp: 0.3, rock: 1, knoll: [16, 11, 36] },
+  ],
   // dry valleys (combes) from the moor down to the coves: [bearing, distance from the centre]
   valleys: [
     { pts: [[1.72, 95], [1.82, 150], [1.9, 210], [1.94, 262], [1.95, 300], [1.95, 330]], w: [1.2, 3.5], wall: [0.36, 0.5], inc: [0.8, 5], grade: 0.01, rough: 0.8 },
@@ -41,14 +52,18 @@ function plan(I) {
 
 export function shape(I) {
   const R = I.r * 1.6, P = plan(I), LOBE = lobes(LANDFORMS.on ? LAND.lobes : []), keep = KEEP.whalebone;
+  const PTS = LANDFORMS.on ? LAND.points : [], POINT = lobes(PTS), ROCKY = lobes(PTS.filter((p) => p.rock).map((p) => ({ th: p.th, w: p.w * 1.2, dr: p.rock })));   // the two points of the north beach
   // the coast: a headland on the bluff side (high cliffs to its tip) and a rock-sided bay beside it
   const thHd = P.thB + Math.PI + 0.75, thBay = P.thB + Math.PI - 0.95;
   const bump = (c, s, th, w) => { const a = Math.atan2(s * Math.cos(th) - c * Math.sin(th), c * Math.cos(th) + s * Math.sin(th)); return Math.exp(-(a * a) / (2 * w * w)); };
-  const coast = (c, s) => 300 + 38 * N(c * 1.3 + 4, s * 1.3 - 7) + 14 * N(c * 3.7 - 2, s * 3.7 + 5) + 30 * sm(0.4, 0.9, s * P.sB + c * P.cB)
+  const coast0 = (c, s) => 300 + 38 * N(c * 1.3 + 4, s * 1.3 - 7) + 14 * N(c * 3.7 - 2, s * 3.7 + 5) + 30 * sm(0.4, 0.9, s * P.sB + c * P.cB)
     + 95 * bump(c, s, thHd, 0.11) - 70 * bump(c, s, thBay, 0.16) + LOBE(c, s);
+  const coast = (c, s) => coast0(c, s) + POINT(c, s);
+  const KNOLLS = PTS.filter((p) => p.knoll).map((p) => { const s = Math.sin(p.th), c = Math.cos(p.th), d = coast0(c, s) - p.knoll[0]; return { x: I.x + s * d, z: I.z + c * d, h: p.knoll[1], k: 1 / (p.knoll[2] * p.knoll[2]), r2: (p.knoll[2] * 2.4) ** 2 }; });
   function geo(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, cosA = (dx * P.sB + dz * P.cB) / d;
-    return { d, c: dz / d, s: dx / d, beach: sm(0.3, 0.72, cosA), bluff: sm(0.05, -0.55, cosA) };
+    const c = dz / d, s = dx / d, c0 = coast0(c, s), out = sm(200, 60, d - c0), rk = Math.min(1, 1.3 * ROCKY(c, s)) * out;   // out: 1 on land and near it, 0 on the shelf
+    return { d, c, s, shore: c0 + POINT(c, s) * out, sand: sm(0.3, 0.72, cosA), beach: sm(0.3, 0.72, cosA) * (1 - rk), bluff: Math.max(sm(0.05, -0.55, cosA), rk) };
   }
   // the whale's back: a spine of low hills along the island behind the beach, in humps like vertebrae
   const ax = P.cB, az = -P.sB, off = -70;   // along the spine; it runs parallel to the beach, set back from the centre
@@ -61,18 +76,19 @@ export function shape(I) {
   };
   function height0(x, z) {
     const dx = x - I.x, dz = z - I.z, d2 = dx * dx + dz * dz; if (d2 > R * R) return null;
-    const G = geo(x, z), e = G.d - coast(G.c, G.s);
+    const G = geo(x, z), e = G.d - G.shore;
     let h;
     if (e < 0) {
-      const t = -e, m = moor(x, z);
+      const t = -e; let m = moor(x, z);
+      for (let i = 0; i < KNOLLS.length; i++) { const q = KNOLLS[i], ex = x - q.x, ez = z - q.z, e2 = ex * ex + ez * ez; if (e2 < q.r2) m += q.h * Math.exp(-e2 * q.k); }
       const hb = Math.min(t * 0.07, 1.6) + 3.6 * sm(22, 42, t) * (0.65 + 0.35 * N(x * 0.04, z * 0.04)) + 1.6 * Math.max(0, N(x * 0.07 + 2, z * 0.07)) * sm(28, 45, t);
       const beachH = mix(hb, m, sm(55, 150, t));
       const bluffH = m * Math.pow(sm(0, 9 + 4 * N(x * 0.03, z * 0.03), t), 0.5) + 2 * ridged(x * 0.08, z * 0.08) * sm(1, 4, t) * sm(14, 4, t);
       const sideH = m * sm(0, 40, t) + 1.5 * Math.max(0, N(x * 0.09, z * 0.09)) * sm(0, 4, t);
       h = mix(mix(sideH, bluffH, G.bluff), beachH, G.beach);
     } else {
-      h = mix(seaRock(e), seaBeach(e), G.beach);
-      h += (1 - G.beach) * 3.2 * sm(0.5, 0.85, N(x * 0.05 + 7, z * 0.05)) * sm(70, 12, e);   // rocks off the bluffs
+      h = mix(seaRock(e), seaBeach(e), G.sand);   // sand: the seabed off the two points stays the beach's gentle shelf (and the Lee berth's search finds no new deep landing there)
+      h += (1 - G.sand) * 3.2 * sm(0.5, 0.85, N(x * 0.05 + 7, z * 0.05)) * sm(70, 12, e);   // rocks off the bluffs
     }
     return edgeBlend(h, G.d, I.r);
   }
@@ -90,14 +106,15 @@ export function shape(I) {
   const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#55603a'), channels: valleys });
   const paint = makeGroundPainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
     grass: '#8f9a5a', grassDark: '#6d7a46', grassLight: '#b8ad70', rock: '#5f5a54', rockDark: '#47433f', beach: 12, beachMax: 3, rockSlope: 0.78, grassVar: 1.3 });
-  const heather = S.C('#8c6878'), bracken = S.C('#a87e4a');
+  const heather = S.C('#8c6878'), bracken = S.C('#a87e4a'), land = landPaint(WORKED);   // the old station's fields and paths
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h > 6 && ny > 0.8) {
       out.lerp(heather, sm(0.25, 0.65, N(x * 0.02 + 5, z * 0.02 - 3)) * 0.45);
       out.lerp(bracken, sm(0.35, 0.7, N(x * 0.035 - 6, z * 0.035 + 1)) * 0.35);
     }
-    return LANDFORMS.on ? STRATA(x, z, h, ny, out, geo(x, z).bluff * keepWeight(keep, x, z)) : out;
+    if (LANDFORMS.on) STRATA(x, z, h, ny, out, geo(x, z).bluff * keepWeight(keep, x, z));
+    return land(x, z, h, ny, out);
   }
   return streamShape(I, { height, color, coast, geo, plan: P, valleys });
 }
