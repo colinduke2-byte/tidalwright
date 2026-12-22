@@ -15,7 +15,7 @@ import * as Kit from './town-kit.js';
 const { PAL, lin, hash, ROOFC } = Kit;
 const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-export const THATCH = lin('#b59a5e'), SOIL = lin('#4a3a2a'), WATER = lin('#2f6f7a'), WATER_D = lin('#1f4f5c'), SAND = lin('#d9c79a');
+export const THATCH = lin('#bda363'), SOIL = lin('#4a3a2a'), WATER = lin('#2f6f7a'), WATER_D = lin('#1f4f5c'), SAND = lin('#d9c79a');
 const WOOD = PAL.wood, WOOD_D = PAL.woodD, WOOD_L = PAL.woodL, NETC = lin('#5d6b5a');
 
 /** Floor height for a plot: the highest ground under the footprint, a little proud (the downhill side gets a retaining wall). */
@@ -38,6 +38,8 @@ const boards = (base, y, seed, ry) => Kit.boardPaint(base, y, seed, ry);
 // ───────────── small parts (local frame of K.P) ─────────────
 function post(K, lx, lz, y0, y1, t = 0.16, col = WOOD_D) { K.P.box(lx, (y0 + y1) / 2, lz, t, y1 - y0, t, col); }
 /** A post from the floor (local y 0) down into the ground below it, so nothing floats on a slope. */
+/** A beam without its two end faces, for braces and rails whose ends are buried in what they join. */
+function spar(P, a, b, t, col, th = t) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], L = Math.hypot(x, y, z); if (L > 1e-4) P.box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, t, th, L, col, { ry: Math.atan2(x, z), rx: -Math.asin(y / L), skip: '-z+z' }); }
 function footPost(K, f, lx, lz, y1, t = 0.16, col = WOOD_D) {
   const [wx, wz] = toWorld(f, lx, lz), g = K.H(wx, wz) - f.y - 0.3; post(K, lx, lz, Math.min(g, -0.05), y1, t, col);
 }
@@ -157,7 +159,7 @@ function shopBricks(P, W, y0, y1, ops, o) {
   R.forEach(([ya, yb], r) => {
     for (const [a, b] of shopSpans(-W / 2, W / 2, ya, yb, ops)) for (let u = a - (r % 2) * bw / 2; u < b; u += bw) {
       const p = Math.max(a, u) + 0.015, q = Math.min(b, u + bw) - 0.015, k = hash(r, Math.round(u * 9), o.seed); if (q - p < 0.08 || k < (o.skip ?? 0.12)) continue;
-      let c = toneOf(mixc(o.col, lin('#b9775a'), hash(k * 50, r) * 0.45), k, 0.42); if (o.soot) c = mixc(c, PAL.soot, o.soot((p + q) / 2, ya) * 0.8);
+      let c = toneOf(mixc(o.col, lin('#ab7862'), hash(k * 50, r) * 0.45), k, 0.42); if (o.soot) c = mixc(c, PAL.soot, o.soot((p + q) / 2, ya) * 0.8);
       P.quad([p, ya + 0.013, 0.016], [q, ya + 0.013, 0.016], [q, yb - 0.013, 0.016], [p, yb - 0.013, 0.016], c);
     }
   });
@@ -434,7 +436,7 @@ function shopFitting(K, f, seed) {
   shopGable(P, hx - 0.46, hx + 0.46, hz - 1.25, hz + 1.25, H + rh + 0.43, 0.36, 'z', { col: ROOF, seed: seed + 9, th: 0.04, step: true, v: 0.3, trim: TRIM, rows: 2, cols: 4, oe: 0.2, ov: 0.15 });
   for (const z of [hz - 0.6, hz + 1.2]) { P.box(hx, H - 0.02, z, W - 0.1, 0.17, 0.15, WOOD_D); P.box(hx, H + rh / 2, z, 0.13, rh, 0.13, WOOD_D); for (const s of [-1, 1]) P.beam([hx + s * 1.3, H, z], [hx + s * 0.02, H + rh * 0.62, z], 0.09, WOOD_D); }
   // the wide doors folded back on the front wall, and the hoist over them
-  for (const s of [-1, 1]) { P.push(hx + s * 1.36 - (s < 0 ? 1.2 : 0), 2.52, z1 + 0.17); shopLeaf(P, 1.2, 2.42, RED, seed + s, { brace: true, straps: true, ring: true, right: s < 0, one: true }); P.pop(); }
+  for (const s of [-1, 1]) { P.push(hx + s * 1.36 - (s < 0 ? 1.2 : 0), 2.52, z1 + 0.17); shopLeaf(P, 1.2, 2.42, lin('#b58a3e'), seed + s, { brace: true, straps: true, ring: true, right: s < 0, one: true }); P.pop(); }
   P.box(hx, H + rh - 0.42, z1 + 0.55, 0.17, 0.2, 1.7, WOOD_D); P.beam([hx, H + rh - 1.0, z1 + 0.05], [hx, H + rh - 0.5, z1 + 0.85], 0.1, WOOD_D);
   { const hy = H + rh - 0.52, zz = z1 + 1.2; P.box(hx, hy - 0.08, zz, 0.04, 0.2, 0.04, PAL.iron); P.box(hx, hy - 0.28, zz, 0.12, 0.26, 0.2, lin('#8a5a34')); for (const s of [-1, 1]) P.box(hx, hy - 0.8, zz + s * 0.07, 0.025, 0.85, 0.025, PAL.rope); P.box(hx, hy - 1.28, zz, 0.12, 0.24, 0.18, lin('#8a5a34')); P.box(hx, hy - 1.47, zz, 0.035, 0.18, 0.035, PAL.iron); P.box(hx + 0.05, hy - 1.56, zz, 0.13, 0.035, 0.035, PAL.iron); P.beam([hx, hy - 0.3, zz], [hx + 1.5, 1.5, z1 + 0.24], 0.022, PAL.rope); P.box(hx + 1.5, 1.45, z1 + 0.25, 0.05, 0.24, 0.05, PAL.iron); }
   // the floor and the ramp up to it
@@ -515,7 +517,7 @@ function smokeShed(K, f, seed) {
 
 /** The brick smoke room at local x cx: a tall chamber with fish on rails inside, a louvred vent on its tiled roof, and the firebox at its left side. */
 function smokeTower(K, f, cx, seed, H, bx) {
-  const { P, G, Wl } = K, X = 1.38, Z = 1.32, br = lin('#a65d45'), TILE = lin('#b4603f'), DOOR = lin('#5d7f6a'), sy = 0.34, fl = 0.05, sooty = (u, y) => Math.max(0, (y - H + 0.9)) * 0.5, dr = { u0: -0.6, u1: 0.6, v0: fl, v1: 2.06 };
+  const { P, G, Wl } = K, X = 1.38, Z = 1.32, br = lin('#96604d'), TILE = lin('#9c5a44'), DOOR = lin('#5d7f6a'), sy = 0.34, fl = 0.05, sooty = (u, y) => Math.max(0, (y - H + 0.9)) * 0.5, dr = { u0: -0.6, u1: 0.6, v0: fl, v1: 2.06 };
   pushAll(K, cx, 0, 0);
   for (const [x, z, ry, W, ops, k] of [[0, Z, 0, 2 * X, [dr], 0], [0, -Z, Math.PI, 2 * X, [], 1], [X, 0, Math.PI / 2, 2 * Z, [], 2], [-X, 0, -Math.PI / 2, 2 * Z, [], 3]]) {
     P.push(x, 0, z, ry); shopBricks(P, W, sy, H, ops, { col: br, seed: seed + k, h: 0.21, bw: 0.47, skip: 0.45, soot: sooty });
@@ -530,7 +532,7 @@ function smokeTower(K, f, cx, seed, H, bx) {
   wq([-q, -r], [q, -r]); wq([q, -r], [q, r]); wq([-q, r], [-q, -r]); wq([q, r], [0.6, r]); wq([-0.6, r], [-q, r]); P.quad([0.6, dr.v1, r], [-0.6, dr.v1, r], [-0.6, H, r], [0.6, H, r], s2);
   for (const s of [-1, 1]) P.quad([s * 0.6, fl, Z], [s * 0.6, dr.v1, Z], [s * 0.6, dr.v1, r], [s * 0.6, fl, r], mulc(br, 0.6)); P.quad([-0.6, dr.v1, Z], [0.6, dr.v1, Z], [0.6, dr.v1, r], [-0.6, dr.v1, r], mulc(br, 0.45));
   shopFlags(P, -q, q, -r, Z + 0.06, fl, seed, lin('#7d7064'));
-  for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.2; P.box(Math.sin(a) * 0.98, dr.v1 - 0.72 + Math.cos(a) * 0.86, Z + 0.03, 0.17, 0.27, 0.07, toneOf(lin('#c07a5c'), hash(i, seed), 0.3), { rz: -a, skip: '-z' }); }   // a shallow arch of brick over the door
+  for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.2; P.box(Math.sin(a) * 0.98, dr.v1 - 0.72 + Math.cos(a) * 0.86, Z + 0.03, 0.17, 0.27, 0.07, toneOf(lin('#b07c64'), hash(i, seed), 0.3), { rz: -a, skip: '-z' }); }   // a shallow arch of brick over the door
   // the fish: three tiers of rails down each side, two across the back, clear down the middle
   for (const s of [-1, 1]) { for (const z of [-0.95, 0.9]) P.box(s * 0.72, 1.42, z, 0.07, 2.76, 0.07, WOOD_D, { skip: '-y+y' }); for (const [y, i] of [[2.72, 0], [2.14, 1], [1.56, 2]]) { smokeBar(P, s * 0.9, -1.1, s * 0.9, 1.1, y, 6, Math.PI / 2, seed + i + s * 5, 1.05, i === 2 ? 0.3 : 0); if (i) P.beam([s * 0.72, y - 0.05, -1.1], [s * 0.72, y - 0.05, 1.1], 0.05, WOOD_D); } }
   for (const [y, i] of [[2.5, 0], [1.9, 1]]) smokeBar(P, -0.7, -0.98, 0.7, -0.98, y, 5, 0, seed + 30 + i, 1.1);
@@ -547,7 +549,7 @@ function smokeTower(K, f, cx, seed, H, bx) {
   const fx = -X - 0.56, FZ = 0.86, hole = { u0: -0.29, u1: 0.29, v0: 0.3, v1: 0.84 };
   shopBrickBox(P, fx - 0.55, fx + 0.6, -0.4, FZ, -0.2, 1.16, { col: br, seed: seed + 8, skip: 0.3, no: 'r', ops: { f: [hole] }, soot: (a, y) => (Math.abs(a) < 0.45 && y > 0.6 ? 0.55 : 0) });
   P.push(fx, 0, FZ); P.box(0, 0.27, -0.28, 0.58, 0.05, 0.56, COAL); P.box(0, 0.57, -0.55, 0.6, 0.56, 0.03, COAL); for (const s of [-1, 1]) P.quad([s * 0.29, 0.3, 0], [s * 0.29, 0.84, 0], [s * 0.29, 0.84, -0.55], [s * 0.29, 0.3, -0.55], mixc(br, COAL, 0.6)); P.quad([-0.29, 0.84, 0], [0.29, 0.84, 0], [0.29, 0.84, -0.55], [-0.29, 0.84, -0.55], COAL);
-  for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32; P.box(Math.sin(a) * 0.42, 0.52 + Math.cos(a) * 0.4, 0.03, 0.15, 0.17, 0.06, toneOf(lin('#c07a5c'), hash(i, seed, 2), 0.3), { rz: -a, skip: '-z' }); } P.box(0, 0.25, 0.07, 0.78, 0.07, 0.2, PAL.stoneL);
+  for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32; P.box(Math.sin(a) * 0.42, 0.52 + Math.cos(a) * 0.4, 0.03, 0.15, 0.17, 0.06, toneOf(lin('#b07c64'), hash(i, seed, 2), 0.3), { rz: -a, skip: '-z' }); } P.box(0, 0.25, 0.07, 0.78, 0.07, 0.2, PAL.stoneL);
   P.push(-0.33, 0.57, 0.04, -Math.PI / 2 - 0.5); P.box(0.27, 0, 0, 0.54, 0.5, 0.04, PAL.iron); P.box(0.46, 0, 0.05, 0.04, 0.14, 0.05, PAL.brass); P.pop(); P.pop();
   G.push(fx, 0, FZ - 0.28); P.push(fx, 0, FZ - 0.28); shopEmbers({ P, G }, 0, 0.35, 0, 0.5, 0.46, seed, 7); shopLog(P, [-0.2, 0.42, -0.1], [0.16, 0.47, 0.12], 0.055, 0.05, mixc(WOOD_D, COAL, 0.5), 5); P.pop(); G.pop();
   P.quad([fx - 0.65, 1.13, FZ + 0.1], [-X + 0.02, 1.62, FZ + 0.1], [-X + 0.02, 1.62, -0.5], [fx - 0.65, 1.13, -0.5], PAL.stoneL); for (const z of [FZ + 0.1, -0.5]) P.quad([fx - 0.65, 1.02, z], [-X + 0.02, 1.02, z], [-X + 0.02, 1.62, z], [fx - 0.65, 1.13, z], mulc(PAL.stone, 0.9)); P.quad([fx - 0.65, 1.02, FZ + 0.1], [fx - 0.65, 1.02, -0.5], [fx - 0.65, 1.13, -0.5], [fx - 0.65, 1.13, FZ + 0.1], mulc(PAL.stone, 0.8));
@@ -570,7 +572,7 @@ function smokeHouse(K, f, seed) {
 }
 /** Smokehouse, step 3: the same smoke room with a long tiled wing beside it: the salting bench under cover, then the dry store. */
 function smokeCuring(K, f, seed) {
-  const { P, G } = K, cx = -1.8, bx = [], x0 = cx + 1.38, xm = 1.85, x1 = 4.05, zb = -1.45, zf = 1.4, H = 2.42, rh = 1.2, br = lin('#a65d45'), TILE = lin('#b4603f'), TRIM = lin('#ebe3d0'), GRN = lin('#5d7f6a'), hz = (zb + zf) / 2, D = zf - zb;
+  const { P, G } = K, cx = -1.8, bx = [], x0 = cx + 1.38, xm = 1.85, x1 = 4.05, zb = -1.45, zf = 1.4, H = 2.42, rh = 1.2, br = lin('#96604d'), TILE = lin('#9c5a44'), TRIM = lin('#ebe3d0'), GRN = lin('#5d7f6a'), hz = (zb + zf) / 2, D = zf - zb;
   shopYard(K, f, -0.15, 0.4, 4.0, 2.75, seed, mixc(TROD, lin('#6b6052'), 0.35), lin('#e9e4d6'), 26); const top = smokeTower(K, f, cx, seed, 3.7, bx); P.box(cx, -0.03, 1.72, 1.5, 0.12, 0.7, toneOf(PAL.stoneL, 0.3));
   // the wing's roof, running into the smoke room's wall
   shopGable(P, x0 + 0.28, x1, zb, zf, H, rh, 'x', { col: TILE, seed: seed + 4, th: 0.055, rag: 0.12, step: true, v: 0.34, moss: 0.08, trim: TRIM, rows: 5, cols: 8, oe: 0.45, ov: 0.3, under: lin('#5a4030') });
@@ -621,7 +623,7 @@ function farWorkshop(P, l) {
     farBox(P, -2.62, 2.62, -1.92, 1.92, -0.3, 2.6, lin('#8a6a4a')); farGable(P, -3.05, 3.05, -2.4, 2.4, 2.29, 4.15, 'x', lin('#6f5b48'), lin('#8a6a4a'));
     farPane(P, -0.7, 0.6, 0, 2.1, 1.96, lin('#33261c')); for (const s of [-1, 1]) farPane(P, s * 1.65 - 0.6, s * 1.65 + 0.6, 1.4, 2.0, 1.96, lin('#3f7476'));
   } else {
-    const w = lin('#4b4540'), g = lin('#66786c'), b = lin('#94503a'), R = lin('#a4432f');
+    const w = lin('#4b4540'), g = lin('#66786c'), b = lin('#94503a'), R = lin('#b58a3e');
     farBox(P, -1.6, 3.6, -2.3, 2.2, -0.3, 3.05, w, '-y+y'); farGable(P, -2.1, 4.1, -2.75, 2.65, 2.76, 5.0, 'z', g, w); farBox(P, 0.56, 1.44, -1.28, 1.18, 4.6, 5.42, w, '-y+y'); farGable(P, 0.34, 1.66, -1.45, 1.35, 5.28, 5.79, 'z', g, null);
     farPane(P, -0.3, 2.3, 0, 2.5, 2.24, lin('#2a211a')); farPane(P, -1.55, -0.3, 0.1, 2.5, 2.24, R); farPane(P, 2.3, 3.55, 0.1, 2.5, 2.24, R);
     P.quad([-4.95, 1.86, -2.75], [-4.95, 1.86, 1.35], [-1.7, 2.73, 1.35], [-1.7, 2.73, -2.75], mulc(g, 0.95)); farPane(P, -4.5, -1.7, -0.3, 2.0, -2.4, b); farBox(P, -4.52, -4.4, -2.3, 0.9, -0.3, 0.95, b); farBox(P, -3.12, -2.44, -2.02, -1.34, 0, 5.8, b);
@@ -632,7 +634,7 @@ function farSmokehouse(P, l) {
     for (const s of [-1, 1]) { P.quad([s * 2.62, 1.36, 2.2], [s * 2.62, 1.36, -2.2], [s * 0.3, 2.97, -2.2], [s * 0.3, 2.97, 2.2], mulc(THATCH, s > 0 ? 1 : 0.86)); P.quad([s * 0.62, 3.22, 1.95], [s * 0.62, 3.22, -1.95], [0, 3.62, -1.95], [0, 3.62, 1.95], mulc(THATCH, s > 0 ? 1 : 0.86)); farBox(P, s * 2.1 - 0.05, s * 2.1 + 0.05, -1.65, 1.65, -0.3, 1.5, DRIFT); farBox(P, s * 0.78 - 0.04, s * 0.78 + 0.04, -0.7, 0.5, 1.3, 2.3, lin('#8a4f28'), '-y+y'); }
     return;
   }
-  const cx = l === 2 ? 0.35 : -1.8, H = l === 2 ? 3.35 : 3.7, b = lin('#955240'), t = lin('#b4603f'), e = 1.78, yt = H + 1.12, ye = H - 0.27;
+  const cx = l === 2 ? 0.35 : -1.8, H = l === 2 ? 3.35 : 3.7, b = lin('#875443'), t = lin('#9c5a44'), e = 1.78, yt = H + 1.12, ye = H - 0.27;
   farBox(P, cx - 1.3, cx + 1.3, -1.24, 1.24, -0.3, H, b, '-y+y'); const C = [[-1, 1], [1, 1], [1, -1], [-1, -1]]; for (let k = 0; k < 4; k++) { const p = C[k], q = C[(k + 1) % 4]; P.quad([cx + p[0] * e, ye, p[1] * (e - 0.06)], [cx + q[0] * e, ye, q[1] * (e - 0.06)], [cx + q[0] * 0.44, yt, q[1] * 0.44], [cx + p[0] * 0.44, yt, p[1] * 0.44], mulc(t, k % 2 ? 0.88 : 1)); P.tri([cx + p[0] * 0.64, yt + 0.7, p[1] * 0.64], [cx + q[0] * 0.64, yt + 0.7, q[1] * 0.64], [cx, yt + 1.22, 0], mulc(t, k % 2 ? 0.88 : 1)); }
   farBox(P, cx - 0.42, cx + 0.42, -0.42, 0.42, yt - 0.05, yt + 0.7, lin('#6f8574'), '-y+y'); farPane(P, cx - 0.6, cx + 0.6, 0, 2.2, 1.28, lin('#2a1c18')); farBox(P, cx - 2.45, cx - 1.3, -0.35, 0.8, -0.3, 1.25, b);
   if (l === 3) { farGable(P, -0.4, 4.35, -1.9, 1.85, 2.02, 3.62, 'x', t, null); P.tri([3.95, 2.3, -1.4], [3.95, 2.3, 1.35], [3.95, 3.5, -0.03], LIME); farBox(P, 1.9, 3.98, -1.38, 1.33, -0.3, 2.35, mulc(LIME, 0.9), '-y+y'); farPane(P, -0.6, 1.9, -0.2, 2.35, -1.4, mulc(LIME, 0.8)); farPane(P, -0.38, -0.22, -0.1, 2.35, 1.35, WOOD_D); farPane(P, 2.5, 3.4, 0.1, 1.05, 1.37, lin('#5d7f6a')); }
@@ -744,7 +746,7 @@ function docksGlow(K, lx, lz, y, [x0, x1, z0, z1], r = 2.8, strength = 0.5) {
 function docksLamp(K, f, lx, lz, h = 2.1, y = 0, o = {}) {
   K.P.box(lx, y + h / 2, lz, 0.13, h, 0.13, WOOD_D); K.P.beam([lx, y + h - 0.35, lz], [lx, y + h + 0.02, lz], 0.17, WOOD);
   docksLantern(K, lx, y + h + 0.02, lz);
-  const [x, z] = toWorld(f, lx, lz); Kit.lampHalo(K, x, f.y + y + h + 0.26, z, 0.8, 0.6); K.Wl.at(f.x, f.y, f.z, f.ry); docksGlow(K, lx, lz, y + 0.02, o.in ?? [-1.08, 1.08, lz - 2.8, lz + 2.8]);
+  const [x, z] = toWorld(f, lx, lz); Kit.lampHalo(K, x, f.y + y + h + 0.26, z, 0.7, 0.45); K.Wl.at(f.x, f.y, f.z, f.ry); docksGlow(K, lx, lz, y + 0.02, o.in ?? [-1.08, 1.08, lz - 2.8, lz + 2.8]);
 }
 /** Boulders heaped at (lx, lz), half in the sand. */
 function docksRocks(K, f, list, seed) {
@@ -864,8 +866,10 @@ function boatshedBoards(K, ax, az, bx, bz, y0, y1, pitch, col, seed, t = 0.04) {
   for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k, lo = y0(k) + 0.05 * hash(i, seed), hi = y1(k) - 0.04 * hash(i, seed, 3); if (hi - lo > 0.05) K.P.box(x, (lo + hi) / 2, z, alongX ? w : t, hi - lo, alongX ? t : w, mixc(mulc(col, 0.74 + 0.42 * hash(i, seed, 5)), lin('#b5ab98'), 0.22 * hash(i, seed, 6)), { skip: '-y+y' }); }
 }
 /** Step 1: a pole shed over a slip. Boards on the weather side, a walk down either side, a windlass at the head and a punt on its cradle. */
+const SLIP_ROOF = lin('#81766a');
 function boatshedSlip(K, f, seed) {
   const g = (x, z) => boatshedG(K, f, x, z), slip = (z) => -0.33 - 0.101 * (z + 5.5), walk = [], boxes = [], obstacles = [], H = 2.95, w = 2.75, zA = -5.5, zB = 2.7;
+  const pole = (a, b, t, col = lin('#85745f'), th = t) => boatshedPole(K, a, b, t, col, th);   // the first shed is beach timber, like its neighbours
   // the slip: sleepers bedded in the beach, greased ways on them, down into the water
   for (let z = -4.7; z < 10.6; z += 0.95) K.P.box(0.06 * (hash(z, seed) - 0.5), slip(z) - 0.17, z, 2.3 + 0.3 * hash(z, seed, 2), 0.34, 0.24, docksWet(mulc(WOOD_D, 0.9 + 0.5 * hash(z, seed, 3)), seed), { skip: '-y' });
   for (const sx of [-0.62, 0.62]) for (let z = -4.9; z < 10; z += 5.1) K.P.beam([sx, slip(z) + 0.06, z], [sx, slip(z + 5.15) + 0.06, z + 5.15], 0.15, docksWet(WOOD, seed + z), 0.14);
@@ -881,21 +885,21 @@ function boatshedSlip(K, f, seed) {
   // the frame: four pairs of driftwood posts with plates, ties, knees and a ridge pole
   const zs = [zA, zA + (zB - zA) / 3, zA + (zB - zA) * 2 / 3, zB];
   for (const [i, z] of zs.entries()) {
-    for (const sd of [-1, 1]) { docksPile(K, f, sd * w, z, H, 0.14, seed + i * 3 + sd, 0.012, 6, lin('#7d6955')); obstacles.push([sd * w, z, 0.13]); boatshedPole(K, [sd * w, H - 0.8, z], [sd * (w - 0.75), H - 0.02, z], 0.1); if (i < 3) boatshedPole(K, [sd * w, H - 0.7, z], [sd * w, H, z + 0.7], 0.09); if (i > 0) boatshedPole(K, [sd * w, H - 0.7, z], [sd * w, H, z - 0.7], 0.09); }
-    boatshedPole(K, [-w - 0.25, H + 0.03, z], [w + 0.25, H + 0.03, z], 0.17); boatshedPole(K, [0, H, z], [0, H + 1.55, z], 0.13);
-    for (const sd of [-1, 1]) boatshedPole(K, [sd * (w + 0.3), H + 0.02, z], [0, H + 1.6, z], 0.11);
+    for (const sd of [-1, 1]) { docksPile(K, f, sd * w, z, H, 0.14, seed + i * 3 + sd, 0.012, 6, lin('#85776a')); obstacles.push([sd * w, z, 0.13]); pole( [sd * w, H - 0.8, z], [sd * (w - 0.75), H - 0.02, z], 0.1); if (i < 3) pole( [sd * w, H - 0.7, z], [sd * w, H, z + 0.7], 0.09); if (i > 0) pole( [sd * w, H - 0.7, z], [sd * w, H, z - 0.7], 0.09); }
+    pole( [-w - 0.25, H + 0.03, z], [w + 0.25, H + 0.03, z], 0.17); pole( [0, H, z], [0, H + 1.55, z], 0.13);
+    for (const sd of [-1, 1]) pole( [sd * (w + 0.3), H + 0.02, z], [0, H + 1.6, z], 0.11);
   }
-  for (const sd of [-1, 1]) boatshedPole(K, [sd * w, H + 0.02, zA - 0.4], [sd * w, H + 0.02, zB + 0.4], 0.16); boatshedPole(K, [0, H + 1.6, zA - 0.4], [0, H + 1.6, zB + 0.4], 0.13);
-  boatshedRoof(K, zA - 0.65, zB + 0.65, w + 0.1, H + 1.74, H + 0.2, roofFn(ROOFC.shingle, seed, 0.55), mulc(WOOD, 1.15));
+  for (const sd of [-1, 1]) pole( [sd * w, H + 0.02, zA - 0.4], [sd * w, H + 0.02, zB + 0.4], 0.16); pole( [0, H + 1.6, zA - 0.4], [0, H + 1.6, zB + 0.4], 0.13);
+  boatshedRoof(K, zA - 0.65, zB + 0.65, w + 0.1, H + 1.74, H + 0.2, roofFn(SLIP_ROOF, seed, 0.4), DRIFT_D);
   // boards: the gable over the head, and the weather side at the landward end
-  boatshedBoards(K, -w, zA - 0.08, w, zA - 0.08, () => H + 0.06, (t) => H + 0.1 + 1.5 * (1 - Math.abs(t * 2 - 1)), 0.34, lin('#a3805a'), seed + 2);
-  boatshedBoards(K, -w - 0.16, zs[0] + 0.1, -w - 0.16, zs[1] - 0.02, (t) => Math.min(-0.35, g(-w - 0.16, zs[0] + 2.6 * t) - 0.1), () => H - 0.02, 0.33, lin('#a3805a'), seed + 3);
-  boxes.push({ x: -w - 0.16, z: (zs[0] + zs[1]) / 2, hw: 0.06, hd: (zs[1] - zs[0]) / 2 }); for (const y of [0.5, 2.0]) boatshedPole(K, [-w - 0.08, y, zs[0]], [-w - 0.08, y, zs[1]], 0.09);
+  boatshedBoards(K, -w, zA - 0.08, w, zA - 0.08, () => H + 0.06, (t) => H + 0.1 + 1.5 * (1 - Math.abs(t * 2 - 1)), 0.34, mulc(DRIFT, 1.05), seed + 2);
+  boatshedBoards(K, -w - 0.16, zs[0] + 0.1, -w - 0.16, zs[1] - 0.02, (t) => Math.min(-0.35, g(-w - 0.16, zs[0] + 2.6 * t) - 0.1), () => H - 0.02, 0.33, mulc(DRIFT, 1.05), seed + 3);
+  boxes.push({ x: -w - 0.16, z: (zs[0] + zs[1]) / 2, hw: 0.06, hd: (zs[1] - zs[0]) / 2 }); for (const y of [0.5, 2.0]) pole( [-w - 0.08, y, zs[0]], [-w - 0.08, y, zs[1]], 0.09);
   K.P.box(-w + 0.08, 1.35, (zs[0] + zs[1]) / 2, 0.24, 0.05, 1.9, WOOD); for (let i = 0; i < 5; i++) K.P.lathe(-w + 0.08, 1.37, zs[0] + 0.6 + i * 0.36, [[0.075, 0], [0.08, 0.16], [0, 0.17]], 6, [lin('#c8603a'), lin('#4f8fa8'), lin('#e6d6b0'), PAL.tar, lin('#5f8a4a')][i]);   // paint tins on a shelf
   // the windlass: a log drum in two cheeks with a crank at each end, its rope to the punt's stem
-  { const z = -5.35, y = 0.72; for (const sx of [-0.62, 0.62]) { boatshedPole(K, [sx, 0, z - 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); boatshedPole(K, [sx, 0, z + 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); K.P.box(sx, 0.07, z, 0.16, 0.14, 0.95, WOOD_D); }
+  { const z = -5.35, y = 0.72; for (const sx of [-0.62, 0.62]) { pole( [sx, 0, z - 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); pole( [sx, 0, z + 0.34], [sx, y + 0.12, z], 0.13, WOOD_D); K.P.box(sx, 0.07, z, 0.16, 0.14, 0.95, WOOD_D); }
     K.P.push(0, y, z, 0, 0, Math.PI / 2); K.P.lathe(0, -0.8, 0, [[0, 0], [0.05, 0], [0.05, 0.2], [0.15, 0.2], [0.15, 1.4], [0.05, 1.4], [0.05, 1.6], [0, 1.6]], 7, WOOD_L); for (let i = 0; i < 4; i++) K.P.lathe(0, -0.2 + i * 0.1, 0, [[0.15, 0], [0.19, 0.05], [0.15, 0.1]], 7, PAL.rope); K.P.pop();
-    for (const sd of [-1, 1]) { boatshedPole(K, [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); boatshedPole(K, [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
+    for (const sd of [-1, 1]) { pole( [sd * 0.8, y, z], [sd * 0.8, y + sd * 0.36, z + 0.1], 0.05, PAL.iron); pole( [sd * 0.78, y + sd * 0.36, z + 0.1], [sd * 1.05, y + sd * 0.36, z + 0.1], 0.05, WOOD_L); }
     boxes.push({ x: 0, z, hw: 0.85, hd: 0.36 }); K.P.beam([0, y + 0.17, z], [0, slip(-3.7) + 0.72, -3.72], 0.035, PAL.rope); }
   // the punt, bow up, on a cradle with rollers
   { const z = -1.95, y = slip(z) + 0.13; K.P.push(0, y, z, 0, 0.1, 0); for (const cz of [-1.05, 0.95]) { K.P.box(0, 0.07, cz, 1.75, 0.13, 0.17, WOOD); for (const sd of [-1, 1]) K.P.box(sd * 0.62, 0.24, cz, 0.12, 0.34, 0.15, WOOD_D, { rz: sd * -0.35 }); } K.P.push(0, 0.5, 0, Math.PI); boatshedHull(K, 3.5, lin('#4f8fa8'), 5, { open: true }); K.P.pop(); K.P.pop(); boxes.push({ x: 0, z, hw: 0.7, hd: 1.8 }); }
@@ -980,7 +984,7 @@ function boatshedYard(K, f, seed, o) {
   P.push(sx, 0, sz);
   for (const [w, x, z, ry] of [[sw, 0, sd / 2, 0], [sw, 0, -sd / 2, Math.PI], [sd, sw / 2, 0, Math.PI / 2], [sd, -sw / 2, 0, -Math.PI / 2]]) { P.push(x, 0, z, ry); Kit.blocksFace(P, w, 0, h, (u, y) => { const p = P.W([u, y, 0]); return st(p[0], p[1], p[2]); }, 0.36, 0.7, seed + ry); P.pop(); }
   for (const a of [-1, 1]) for (const b of [-1, 1]) for (let k = 0; k < 4; k++) P.box(a * (sw / 2 - 0.1), 0.3 + k * 0.6, b * (sd / 2 - 0.1), k % 2 ? 0.34 : 0.24, 0.52, k % 2 ? 0.24 : 0.34, mulc(PAL.granite, 0.85 + 0.2 * hash(k, a, b)), { skip: '-y+y' });
-  Kit.roof(P, sw, sd, h, { col: roofFn(ROOFC.pantile, seed, 0.35), wallCol: mulc(PAL.stoneL, 0.8), rh: 1.0, oe: 0.3, ov: 0.22, vent: false, trim: mulc(WOOD, 1.1) });
+  Kit.roof(P, sw, sd, h, { col: roofFn(ROOFC.shingle, seed, 0.35), wallCol: mulc(PAL.stoneL, 0.8), rh: 1.0, oe: 0.3, ov: 0.22, vent: false, trim: mulc(WOOD, 1.1) });
   P.push(-sw / 2, 0, 0.25, -Math.PI / 2); P.box(0, 0.98, 0.03, 1.0, 1.96, 0.07, PAL.granite); for (let i = 0; i < 5; i++) P.box(-0.34 + i * 0.17, 0.92, 0.09, 0.16, 1.8, 0.05, mulc(lin('#3f6f7f'), 0.85 + 0.3 * hash(i, seed))); for (const y of [0.45, 1.45]) P.box(-0.05, y, 0.125, 0.66, 0.06, 0.02, PAL.iron); P.pop();
   P.pop();
   { const q = { u0: -0.35, u1: 0.35, v0: 1.05, v1: 1.75, dp: -0.04 }; pushAll(K, sx, 0, sz + sd / 2); Kit.dressOpening(P, K.G, q, { frame: PAL.trim, wall: PAL.stoneL, noLintel: false }); popAll(K); }
@@ -1054,7 +1058,7 @@ export function plotWalk(K, f, w, d, s = {}) {
 
 // ───────────── parts for the house, the trophy wall and the lookout (local frame) ─────────────
 // Real courses, boards and stones instead of one painted plane: near by you see laths, tiles and thatch, and they catch the light.
-const HC = { grey: lin('#9c8f7c'), greyD: lin('#75695a'), greyL: lin('#b8ab94'), white: PAL.trim, thatch: lin('#cdb473'), thatchD: lin('#9a8250'), blue: lin('#3f7f96'), oil: lin('#e2b23a'), red: lin('#b8442f'), leaf: lin('#5a8a3a'), leafD: lin('#3f6a30'), canvas: lin('#e6dcc4'), flag: lin('#2e5fa0') };
+const HC = { grey: lin('#9c8f7c'), greyD: lin('#75695a'), greyL: lin('#b8ab94'), white: PAL.trim, thatch: lin('#c4aa69'), thatchD: lin('#9a8250'), blue: lin('#3f7f96'), oil: lin('#e2b23a'), red: lin('#b8442f'), leaf: lin('#5a8a3a'), leafD: lin('#3f6a30'), canvas: lin('#e6dcc4'), flag: lin('#2e5fa0') };
 const houseLerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const HOUSE_LEAF = ['#5a8a3a', '#6d9c45', '#47752f'].map(lin), HOUSE_BLOOM = ['#e86f8f', '#f2c14e', '#f4f0e6', '#e8553d', '#a98be0'].map(lin);
 /** Tile colours: each its own tone, moss low down and in patches. t runs from the eave (0) to the ridge (1). */
@@ -1345,7 +1349,7 @@ function houseCottage(K, f) {
   for (const x of [-2.95, -0.88, 0.88]) P.box(x, gy(x, a + 0.4) + 0.02, a + 0.36, 0.1, 0.22, 0.5, PAL.stone); for (const [x0, x1] of [[-3, -0.84], [0.84, 2.45]]) for (let i = 0, n = Math.round((x1 - x0) / 0.3); i < n; i++) P.box(x0 + (x1 - x0) * (i + 0.5) / n, gy(x0, a + 0.62) + 0.04, a + 0.64, 0.27, 0.2 + 0.06 * hash(i, seed), 0.12, mulc(PAL.stoneL, 0.75 + 0.3 * hash(i, seed, 2)), { skip: '-y' });
   houseFlags(K, f, 0, a + 0.86, 4.0, seed + 1, 1.15);
   prop(K, 'bench', 1.55, -a - 0.45, Math.PI, f, 1.5, 3);
-  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 1); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
+  houseSpill(K, -0.5, 0.5, a + 0.85, 1.5, gy, 0.6); houseSpill(K, -2.45, -1.45, a + 0.75, 1.5, gy, 0.8); houseSpill(K, 1.45, 2.45, a + 0.75, 1.5, gy, 0.8);
   { const Wl = K.Wl; Wl.push(W / 2, 0, 0, Math.PI / 2); houseSpill(K, -0.45, 0.45, 0.6, 1.8, (x, z) => gy(W / 2 + z, -x), 0.7); Wl.pop(); }
   return { walk: [{ x0: -0.75, x1: 0.75, z0: a, z1: a + 0.79, y: 0.1 }], boxes: [{ x: 0, z: 0, hw: W / 2 + 0.1, hd: a + 0.1 }, { x: -W / 2 - 0.4, z: -0.1, hw: 0.42, hd: 0.98 }, { x: -W / 2 - 0.42, z: 1.55, hw: 0.36, hd: 0.55 }, { x: 1.55, z: -a - 0.45, hw: 0.75, hd: 0.22 }],
     obstacles: [[W / 2 - 0.1, a + 0.5, 0.36]], spots: { door: [0, 0.1, a + 1.3], bed: [1.4, 0.3, 0] }, top: f.y + y1 + 1.6 };
@@ -1389,7 +1393,7 @@ function houseVeranda(K, f) {
   const vp = [vx0 + 0.1, -2.05, 0.15, vx1 - 0.1], vh = 2.86, pr = vz - 0.12;
   for (const [i, x] of vp.entries()) {
     P.box(x, (fl + vh) / 2, pr, 0.13, vh - fl, 0.13, trim, { skip: '-y+y' }); P.box(x, fl + 0.12, pr, 0.2, 0.24, 0.2, trim, { skip: '-y+y' }); P.box(x, vh - 0.42, pr, 0.18, 0.06, 0.18, trim, { skip: '-y' });
-    for (const s of [-1, 1]) { if ((i === 0 && s < 0) || (i === 3 && s > 0)) continue; P.beam([x, vh - 0.46, pr], [x + s * 0.2, vh - 0.16, pr], 0.05, trim, 0.09); P.beam([x + s * 0.2, vh - 0.16, pr], [x + s * 0.46, vh - 0.02, pr], 0.05, trim, 0.09); }
+    for (const s of [-1, 1]) { if ((i === 0 && s < 0) || (i === 3 && s > 0)) continue; spar(P, [x, vh - 0.46, pr], [x + s * 0.2, vh - 0.16, pr], 0.05, trim, 0.09); spar(P, [x + s * 0.2, vh - 0.16, pr], [x + s * 0.46, vh - 0.02, pr], 0.05, trim, 0.09); }
   }
   P.box((vx0 + vx1) / 2, vh + 0.06, pr, vx1 - vx0, 0.16, 0.12, trim); P.box(vx0 + 0.1, vh + 0.06, (zf + pr) / 2, 0.12, 0.16, pr - zf, trim);
   { const eo = vz + 0.22, hy = y - 0.14, ly = vh + 0.1; houseCourses(P, [vx0 - 0.25, ly, eo], [vx1 + 0.02, ly, eo], [vx1 + 0.02, hy, zf], [vx0 - 0.25, hy, zf], { n: 4, cols: 9, col: houseTone(lin('#566470'), seed + 9, 0.2, 0.26), seed: 9, rag: 0.08 }); P.quad([vx0 - 0.2, ly - 0.03, eo - 0.02], [vx1, ly - 0.03, eo - 0.02], [vx1, hy - 0.05, zf], [vx0 - 0.2, hy - 0.05, zf], lin('#a9c4c2')); P.box((vx0 + vx1) / 2 - 0.12, ly - 0.04, eo, vx1 - vx0 + 0.28, 0.13, 0.05, trim); P.beam([vx0 - 0.25, ly, eo], [vx0 - 0.25, hy, zf], 0.06, trim, 0.18);
@@ -1446,8 +1450,8 @@ function houseDormer(K, x, o) {
 /** A rocking chair. */
 function houseRocker(P, x, y, z, ry) {
   const c = mulc(WOOD, 1.1), d = WOOD_D; P.push(x, y, z, ry);
-  for (const s of [-0.25, 0.25]) { for (const [p, q] of [[[-0.42, 0.13], [-0.15, 0.03]], [[-0.15, 0.03], [0.2, 0.03]], [[0.2, 0.03], [0.42, 0.12]]]) P.beam([s, p[1], p[0]], [s, q[1], q[0]], 0.05, d); P.beam([s, 0.04, 0.2], [s, 0.68, 0.24], 0.05, d); P.beam([s, 0.04, -0.18], [s, 1.15, -0.4], 0.05, d); P.beam([s, 0.68, 0.28], [s, 0.66, -0.3], 0.07, c, 0.04); }
-  P.box(0, 0.42, 0.03, 0.54, 0.06, 0.5, c); for (let i = 0; i < 4; i++) P.beam([-0.17 + i * 0.113, 0.45, -0.24], [-0.17 + i * 0.113, 1.08, -0.38], 0.05, c, 0.025); P.box(0, 1.1, -0.39, 0.56, 0.14, 0.05, c); P.box(0, 0.5, 0.03, 0.44, 0.1, 0.42, HC.blue, { skip: '-y' }); P.pop();
+  for (const s of [-0.25, 0.25]) { for (const [p, q] of [[[-0.42, 0.13], [-0.15, 0.03]], [[-0.15, 0.03], [0.2, 0.03]], [[0.2, 0.03], [0.42, 0.12]]]) spar(P, [s, p[1], p[0]], [s, q[1], q[0]], 0.05, d); spar(P, [s, 0.04, 0.2], [s, 0.68, 0.24], 0.05, d); spar(P, [s, 0.04, -0.18], [s, 1.15, -0.4], 0.05, d); spar(P, [s, 0.68, 0.28], [s, 0.66, -0.3], 0.07, c, 0.04); }
+  P.box(0, 0.42, 0.03, 0.54, 0.06, 0.5, c); for (let i = 0; i < 4; i++) spar(P, [-0.17 + i * 0.113, 0.45, -0.24], [-0.17 + i * 0.113, 1.08, -0.38], 0.05, c, 0.025); P.box(0, 1.1, -0.39, 0.56, 0.14, 0.05, c); P.box(0, 0.5, 0.03, 0.44, 0.1, 0.42, HC.blue, { skip: '-y' }); P.pop();
 }
 /** A life ring on a wall, red and white. */
 function houseRing(P, x, y, z, r) {
@@ -1461,6 +1465,11 @@ function houseVane(P, x, y, z) {
 }
 // ───────────── the trophy wall ─────────────
 const FISH_BACK = ['#3f6f86', '#4a7a5a', '#8a6a3a', '#5a5f8a', '#a8583a', '#4a5a66'].map(lin), FISH_BELLY = ['#e8e4d6', '#f0d9a8', '#dfe8ea', '#e8c9b0'].map(lin), FISH_FIN = ['#e0a33a', '#b8442f', '#38586a', '#7a8a4a'].map(lin);
+/** The near half of a fish's body, head to the left: the other half is against its board. */
+function trophySide(P, x, y, z, L, r, skin) {
+  const R = [[r * 0.22, 0], [r * 0.5, 0.12], [r * 0.9, 0.3], [r, 0.46], [r * 0.82, 0.63], [r * 0.42, 0.77], [0, 0.82]], at = (i, k) => { const a = k / 4 * Math.PI, [q, u] = R[i]; return [x + L * (u - 0.33) * -1, y + Math.cos(a) * q, z + Math.sin(a) * q * 0.42]; };
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 4; k++) if (i < 5) P.quad(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1), skin); else P.tri(at(i, k), at(6, 0), at(i, k + 1), skin);
+}
 /** A mounted fish on its board with a brass plaque, facing +z: t is a trophy ({ speciesId, len }) or null (an empty board with its hooks). Its look comes from the species. */
 function trophyFish(K, f, x, y, z, len, t, n = 0) {
   const P = K.P, L = Math.max(0.42, len), bh = Math.max(0.34, L * 0.36), bw = L * 1.14, wood = mulc(WOOD, 0.9 + 0.2 * hash(n, 5)); let h = 7; for (const ch of String(t ? t.speciesId : '')) h = (h * 31 + ch.charCodeAt(0)) % 9973;
@@ -1469,7 +1478,7 @@ function trophyFish(K, f, x, y, z, len, t, n = 0) {
   if (!t) { for (const s of [-1, 1]) P.box(x + s * L * 0.22, y - 0.03, z + 0.1, 0.03, 0.03, 0.1, PAL.iron); return; }
   const back = FISH_BACK[h % 6], belly = FISH_BELLY[(h >> 2) % 4], fin = FISH_FIN[(h >> 3) % 4], deep = 0.115 + 0.055 * hash(h, 1), zz = z + 0.1, wy = f.y + y, r = L * deep, side = mixc(back, belly, 0.5), bars = h % 3 === 0;
   const skin = (px, py, pz) => { const v = (py - wy) / r, k = bars && Math.sin((px + pz) * 26 / L) > 0.3 ? 0.72 : 1; return mulc(v > 0.35 ? back : v < -0.35 ? belly : side, k); };
-  P.push(x, y, zz, 0, 0, Math.PI / 2); P.lathe(0, -L * 0.33, 0, [[r * 0.22, 0], [r * 0.5, L * 0.12], [r * 0.9, L * 0.3], [r, L * 0.46], [r * 0.82, L * 0.63], [r * 0.42, L * 0.77], [0, L * 0.82]], 8, skin, { sz: 0.42 }); P.pop();   // head to the left
+  trophySide(P, x, y, zz, L, r, skin);   // head to the left
   const T = [x + L * 0.32, y], tail = (dy, k) => P.quad([T[0], T[1] - r * 0.2 * k, zz + 0.012], [T[0] + L * 0.09, T[1] + dy * 0.35, zz + 0.02], [T[0] + L * 0.18, T[1] + dy, zz + 0.035], [T[0], T[1] + r * 0.2 * k, zz + 0.012], mulc(fin, k > 0 ? 1 : 0.85)); tail(r * 1.35, 1); tail(-r * 1.25, -1);
   const fz = zz + 0.008; P.quad([x - L * 0.14, y + r * 0.9, fz], [x + L * 0.14, y + r * 0.72, fz], [x + L * 0.17, y + r * 1.15, fz], [x - L * 0.06, y + r * 1.65, fz], fin); P.tri([x + L * 0.05, y - r * 0.8, fz], [x + L * 0.2, y - r * 0.55, fz], [x + L * 0.17, y - r * 1.3, fz], mulc(fin, 0.85));
   P.tri([x - L * 0.16, y - r * 0.1, zz + r * 0.42], [x - L * 0.02, y - r * 0.5, zz + r * 0.5], [x - L * 0.03, y - r * 0.05, zz + r * 0.5], mulc(fin, 0.9)); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.032, L * 0.032, 0.015, PAL.soot, { skip: '-z' }); P.box(x - L * 0.36, y + r * 0.18, zz + r * 0.24, L * 0.05, L * 0.05, 0.008, PAL.brass, { skip: '-z' });
@@ -1602,21 +1611,21 @@ function lookoutTower(K, f, lv) {
   const tiers = T ? [2.7, 5.0, 7.3] : [2.15, 4.2], joint = (x, y, z) => (T ? P.box(x, y, z, 0.2, 0.2, 0.2, PAL.iron) : houseLash(P, x, y, z, 0.14, 0.2));
   const side = (i, y, t) => { const A = S[i], B = S[(i + 1) % 4], q = at(y) + 0.09, m = t; return [(A[0] + (B[0] - A[0]) * m) * q, y, (A[1] + (B[1] - A[1]) * m) * q]; };
   for (const [k, y] of tiers.entries()) for (let i = 0; i < 4; i++) {
-    houseLog(P, side(i, y, -0.06), side(i, y, 1.06), 0.075, 0.07, colD, 5); joint(S[i][0] * (at(y) + 0.02), y, S[i][1] * (at(y) + 0.02));
-    if (k + 1 < tiers.length) { const y1 = tiers[k + 1]; P.beam(side(i, y + 0.1, 0.03), side(i, y1 - 0.1, 0.97), 0.07, col, 0.11); const A = side(i, y + 0.1, 0.97), B = side(i, y1 - 0.1, 0.03), o = [[0, -0.06], [0.06, 0], [0, 0.06], [-0.06, 0]][i]; P.beam([A[0] + o[0], A[1], A[2] + o[1]], [B[0] + o[0], B[1], B[2] + o[1]], 0.07, mulc(col, 0.85), 0.11); }
-    if (!T && !k) for (const s of [0, 1]) P.beam(side(i, y - 0.85, s ? 0.99 : 0.01), side(i, y - 0.05, s ? 0.72 : 0.28), 0.08, col);   // knee braces, clear of your head
+    houseLog(P, side(i, y, -0.06), side(i, y, 1.06), 0.075, 0.07, colD, 5, false); joint(S[i][0] * (at(y) + 0.02), y, S[i][1] * (at(y) + 0.02));
+    if (k + 1 < tiers.length) { const y1 = tiers[k + 1]; spar(P, side(i, y + 0.1, 0.03), side(i, y1 - 0.1, 0.97), 0.07, col, 0.11); const A = side(i, y + 0.1, 0.97), B = side(i, y1 - 0.1, 0.03), o = [[0, -0.06], [0.06, 0], [0, 0.06], [-0.06, 0]][i]; spar(P, [A[0] + o[0], A[1], A[2] + o[1]], [B[0] + o[0], B[1], B[2] + o[1]], 0.07, mulc(col, 0.85), 0.11); }
+    if (!T && !k) for (const s of [0, 1]) spar(P, side(i, y - 0.85, s ? 0.99 : 0.01), side(i, y - 0.05, s ? 0.72 : 0.28), 0.08, col);   // knee braces, clear of your head
   }
   // the deck on its joists, struts out to its edge
   for (const z of [-b1, 0, b1]) P.box(0, H - 0.17, z, dk * 2, 0.16, 0.13, colD); for (const x of [-b1, b1]) P.box(x, H - 0.31, 0, 0.13, 0.14, dk * 2 - 0.1, colD);
   houseDeck(P, -dk, dk, -dk, dk, H, T ? WOOD_L : HC.greyL, seed); P.quad([dk, H - 0.1, -dk], [-dk, H - 0.1, -dk], [-dk, H, -dk], [dk, H, -dk], mulc(HC.greyL, 0.7));
-  for (let i = 0; i < 4; i++) for (const s of T ? [0, 0.5, 1] : [0, 1]) { const a = side(i, H - 1.0, s), n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i], k = dk - 0.1 - at(H - 1); if (T || s === 0) P.beam(a, [a[0] + n[0] * k, H - 0.12, a[2] + n[1] * k], 0.08, col); }
+  for (let i = 0; i < 4; i++) for (const s of T ? [0, 0.5, 1] : [0, 1]) { const a = side(i, H - 1.0, s), n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i], k = dk - 0.1 - at(H - 1); if (T || s === 0) spar(P, a, [a[0] + n[0] * k, H - 0.12, a[2] + n[1] * k], 0.08, col); }
   // rail all round, a gap at the ladder's head
   const lx = T ? -0.85 : 0, gap = 0.42, r = dk - 0.08, RH = 1.0, rails = [[[-r, -r], [r, -r]], [[r, -r], [r, r]], [[r, r], [lx + gap, r]], [[lx - gap, r], [-r, r]], [[-r, r], [-r, -r]]];
   for (const [i, [a, b]] of rails.entries()) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.15));
     for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (k === n && i !== 2 && i !== 3) continue; if (T) P.box(x, H + RH / 2, z, 0.09, RH, 0.09, col, { skip: '-y' }); else houseLog(P, [x, H - 0.2, z], [x, H + RH + 0.08, z], 0.055, 0.045, HC.greyL, 5); }
-    if (T) { P.beam([a[0], H + RH, a[1]], [b[0], H + RH, b[1]], 0.12, lin('#8a6a4c'), 0.07); P.beam([a[0], H + 0.12, a[1]], [b[0], H + 0.12, b[1]], 0.06, colD); for (let k = 0; k < n; k++) { const q = (t, y) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + y, a[1] + (b[1] - a[1]) * (k + t) / n]; P.beam(q(0.05, 0.16), q(0.95, RH - 0.06), 0.045, colD); P.beam(q(0.95, 0.16), q(0.05, RH - 0.06), 0.045, colD); } }
-    else { houseLog(P, [a[0], H + RH, a[1]], [b[0], H + RH + 0.02, b[1]], 0.055, 0.045, HC.grey, 5); if (lv === 1) for (let k = 0; k < n; k++) { const p = (t) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + 0.55 - 0.09 * Math.sin(Math.PI * t), a[1] + (b[1] - a[1]) * (k + t) / n]; P.beam(p(0), p(0.5), 0.03, PAL.rope); P.beam(p(0.5), p(1), 0.03, PAL.rope); } }
+    if (T) { spar(P, [a[0], H + RH, a[1]], [b[0], H + RH, b[1]], 0.12, lin('#8a6a4c'), 0.07); spar(P, [a[0], H + 0.12, a[1]], [b[0], H + 0.12, b[1]], 0.06, colD); for (let k = 0; k < n; k++) { const q = (t, y) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + y, a[1] + (b[1] - a[1]) * (k + t) / n]; spar(P, q(0.05, 0.16), q(0.95, RH - 0.06), 0.045, colD); spar(P, q(0.95, 0.16), q(0.05, RH - 0.06), 0.045, colD); } }
+    else { houseLog(P, [a[0], H + RH, a[1]], [b[0], H + RH + 0.02, b[1]], 0.055, 0.045, HC.grey, 5); if (lv === 1) for (let k = 0; k < n; k++) { const p = (t) => [a[0] + (b[0] - a[0]) * (k + t) / n, H + 0.55 - 0.09 * Math.sin(Math.PI * t), a[1] + (b[1] - a[1]) * (k + t) / n]; spar(P, p(0), p(0.5), 0.03, PAL.rope); spar(P, p(0.5), p(1), 0.03, PAL.rope); } }
   }
   // the ladder: it leans on the deck's edge and stands a metre proud of it
   const zf = T ? dk + 0.42 : dk + 1.05, zt = dk + 0.1, g = gy(lx, zf) - 0.05, LT = H + 0.95, lz = (y) => zf + (zt - zf) * (y - g) / (LT - g);
@@ -1936,7 +1945,7 @@ export const BUILDING_IDS = Object.keys(B);
 
 // ───────────── the ice house and the net loft: parts they share ─────────────
 const ICE = lin('#d3ecf0'), ICE_D = lin('#8fc0d0'), SAWDUST = lin('#c99f60'), IN_DRIFT = lin('#9d8c74'), IN_DRIFT_D = lin('#6f6150'), DOOR_ICE = lin('#3f6f7a');
-const TURF = lin('#6f8f3e'), TURF_D = lin('#4f6d2c'), EARTH = lin('#6b563e'), BARK = lin('#a8653a'), NETG = lin('#3f6d66'), NETD = lin('#4a4b3c'), CORK = lin('#d08a45'), TARRED = lin('#3b332e'), REDOX = lin('#a8452f');
+const TURF = lin('#6f8f3e'), TURF_D = lin('#4f6d2c'), EARTH = lin('#6b563e'), BARK = lin('#a8653a'), NETG = lin('#3f6d66'), NETD = lin('#4a4b3c'), CORK = lin('#d08a45'), TARRED = lin('#3b332e'), NET_TILE = lin('#985842'), NET_BLUE = lin('#3f7f86');
 const icenetStep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const icenetTone = (c, seed, i, j = 0, a = 0.3) => mulc(c, 1 - a / 2 + a * hash(i, j, seed));
 /** A round pole between two points (driftwood, spars, rope at a small radius). */
@@ -1980,7 +1989,7 @@ const icenetThatch = (seed, o = {}) => ({ row: 0.5, cw: 0.25, thick: 0.15, lip: 
 const icenetShingle = (base, seed, o = {}) => ({ row: 0.46, cw: 0.6, thick: 0.05, lip: 0.035, jit: 0.12, seed, col: (i, j) => mixc(icenetTone(base, seed, i, j, 0.42), PAL.moss, hash(i, j, seed + 3) > 1 - (o.moss ?? 0.1) ? 0.45 : 0), ...o });
 
 /** The colours of a coursed stone wall: three warm greys, damp and green at the foot. */
-const icenetStone = (seed, o = {}) => { const T = o.tints ?? [lin('#aaa392'), lin('#bdae90'), lin('#8f918c')]; return (u, y) => { const q = hash(Math.round(u * 5), Math.round(y * 7), seed), c = mulc(T[Math.floor(q * 3) % 3], 0.8 + 0.34 * hash(Math.round(u * 9), Math.round(y * 5), seed + 2)); return mixc(c, PAL.weed, 0.42 * (1 - icenetStep(0.0, 0.9, y)) * (0.5 + 0.5 * q)); }; };
+const icenetStone = (seed, o = {}) => { const T = o.tints ?? [lin('#aaa392'), lin('#b4aa94'), lin('#98968b')]; return (u, y) => { const q = hash(Math.round(u * 5), Math.round(y * 7), seed), c = mulc(T[Math.floor(q * 3) % 3], 0.84 + 0.28 * hash(Math.round(u * 9), Math.round(y * 5), seed + 2)); return mixc(c, PAL.weed, 0.42 * (1 - icenetStep(0.0, 0.9, y)) * (0.5 + 0.5 * q)); }; };
 /** One coursed face in the z = 0 plane with openings ({ u0, u1, v0, v1, dp }) left out, and their stone reveals. */
 function icenetStoneFace(P, W, y0, y1, ops, seed, o = {}) {
   const col = icenetStone(seed, o), ch = o.ch ?? 0.36, bw = o.bw ?? 0.72, part = (a, b, c, d) => { if (b - a < 0.05 || d - c < 0.05) return; P.push((a + b) / 2, 0, 0); Kit.blocksFace(P, b - a, c, d, (u, y) => col(u + (a + b) / 2, y), ch, bw, seed); P.pop(); };
@@ -2323,7 +2332,7 @@ function netloftMending(K, f) {
 }
 /** Step 3, the full net loft: tarred and tall with its gable to the landing, a hoist beam and tackle over the front, and a clear open floor you can walk in on with a whole net spread out. */
 function netloftFull(K, f) {
-  const P = K.P, seed = 127, x1 = 2.95, z0 = -2.35, z1 = 2.2, y1 = 2.85, ye = 5.35, rh = 2.75, BD = TARRED, DR = REDOX, TR = lin('#b39a78'), G = netloftGable(x1, ye, rh), inside = lin('#8a6c4a');
+  const P = K.P, seed = 127, x1 = 2.95, z0 = -2.35, z1 = 2.2, y1 = 2.85, ye = 5.35, rh = 2.75, BD = TARRED, DR = NET_BLUE, TR = lin('#c6b592'), G = netloftGable(x1, ye, rh), inside = lin('#8a6c4a');
   const big = { u0: -1.45, u1: 1.45, v0: 0, v1: 2.5 }, loft = { u0: -0.8, u1: 0.8, v0: 3.15, v1: 5.05 }, wl = { u0: -2.45, u1: -1.75, v0: 3.6, v1: 4.6 }, wr = { u0: 1.75, u1: 2.45, v0: 3.6, v1: 4.6 }, eye = { u0: -0.36, u1: 0.36, v0: 5.75, v1: 6.4 };
   // stone footing and floor
   for (const s of [-1, 1]) P.box(s * x1, -0.15, (z0 + z1) / 2, 0.36, 0.7, z1 - z0 + 0.36, icenetTone(PAL.stone, seed, s)); P.box(0, -0.15, z0, 2 * x1, 0.7, 0.36, PAL.stone); for (const s of [-1, 1]) P.box(s * 2.25, -0.15, z1, 1.5, 0.7, 0.36, icenetTone(PAL.stone, seed, s, 1));
@@ -2339,7 +2348,7 @@ function netloftFull(K, f) {
   pushAll(K, x1, 0, zc, Math.PI / 2); icenetBoards(P, 2 * a, 0.18, ye, rw, BD, seed + 5, { inside, vary: 0.5, foot: f.y }); icenetWindow(K, rw[0], TR); P.push(0, 0, -0.1); icenetDoor(P, ld.u0, ld.u1, ld.v0, ld.v1, DR, seed + 6); P.pop(); icenetFrame(P, ld, TR); popAll(K);
   const bg = { u0: -1.0, u1: 1.0, v0: 3.5, v1: 4.7 }, bl = { u0: -0.45, u1: 0.45, v0: 1.1, v1: 1.95 }; pushAll(K, 0, 0, z0, Math.PI); icenetBoards(P, 2 * x1, 0.18, G, [bg, bl], BD, seed + 7, { peak: true, inside, vary: 0.5, foot: f.y }); netloftRoom(K, -1.1, 1.1, 3.2, 4.8, 0.9); icenetFrame(P, bg, TR, { sill: true }); netloftFlap(P, -1.03, 1.03, 4.78, 1.22, DR, seed + 8, 1.0); icenetWindow(K, bl, TR); popAll(K);
   for (const sx of [-1, 1]) for (const z of [z0, z1]) P.box(sx * x1, ye / 2, z, 0.18, ye, 0.18, WOOD_D); P.box(0, y1 + 0.02, z1 + 0.03, 2 * x1 + 0.1, 0.14, 0.12, TR);
-  P.push(0, 0, zc, Math.PI / 2); const top = icenetRoof(P, 2 * a, 2 * x1, ye - 0.02, rh, { ...icenetShingle(lin('#b0573a'), seed, { row: 0.56, cw: 0.7, thick: 0.07, lip: 0.06, jit: 0.03, moss: 0.07 }), oe: 0.42, ov: 0.45, verge: TR, ridge: (i) => icenetTone(lin('#9a4a32'), seed, i, 2) }); P.pop();
+  P.push(0, 0, zc, Math.PI / 2); const top = icenetRoof(P, 2 * a, 2 * x1, ye - 0.02, rh, { ...icenetShingle(NET_TILE, seed, { row: 0.56, cw: 0.7, thick: 0.07, lip: 0.06, jit: 0.03, moss: 0.07 }), oe: 0.42, ov: 0.45, verge: TR, ridge: (i) => icenetTone(lin('#844a39'), seed, i, 2) }); P.pop();
   // the ground room: beams overhead, the net spread on the boards with its tear, a bench under the wall, nets and lines hung up
   P.quad([-x1, y1 - 0.1, z0], [-x1, y1 - 0.1, z1], [x1, y1 - 0.1, z1], [x1, y1 - 0.1, z0], inside); for (const z of [-1.5, -0.1, 1.3]) P.box(0, y1 - 0.2, z, 2 * x1, 0.2, 0.18, WOOD_D);
   const tear = (u, v) => Math.hypot((u - 2.3) / 0.42, (v - 1.75) / 0.3) < 1; icenetNet(P, (u, v) => [-2.0 + u + 0.05 * Math.sin(v * 3), 0.045 + 0.012 * Math.sin(u * 4 + v * 3), -1.75 + v + 0.06 * Math.sin(u * 2.4)], 3.7, 3.0, lin('#3a5f5a'), { mesh: 0.3, floats: 0.6, foot: true, seg: 0.75, t: 0.03, gap: tear });
@@ -2357,7 +2366,7 @@ function netloftFull(K, f) {
   // the store for spars and floats along the left, under its own slope of tiles
   const lx = -x1 - 1.15; pushAll(K, -x1 - 0.6, 0, 1.5); icenetBoards(P, 1.1, -0.2, (u) => 2.55 + u * 0.5, [], mulc(BD, 1.35), seed + 9, { foot: f.y }); popAll(K); P.push(-x1 - 0.6, 0, z0 + 0.1, Math.PI); icenetBoards(P, 1.1, -0.2, (u) => 2.55 - u * 0.5, [], mulc(BD, 1.35), seed + 10); P.pop();
   P.push(lx, 0, (1.5 + z0 + 0.1) / 2, -Math.PI / 2); icenetBoards(P, 1.5 - z0 - 0.1, -0.2, 1.0, [], mulc(BD, 1.35), seed + 11); P.pop(); for (const z of [1.45, -0.4, z0 + 0.15]) P.box(lx + 0.03, 1.1, z, 0.13, 2.45, 0.13, WOOD_D); P.box(lx + 0.03, 2.27, -0.4, 0.14, 0.14, 3.9, WOOD_D);
-  icenetSlope(P, [lx - 0.28, 2.18, z0 - 0.15], [lx - 0.28, 2.18, 1.75], [-x1, 2.84, 1.75], [-x1, 2.84, z0 - 0.15], icenetShingle(lin('#b0573a'), seed + 2, { row: 0.46, cw: 0.55, thick: 0.06, lip: 0.05, jit: 0.03, verge: TR }));
+  icenetSlope(P, [lx - 0.28, 2.18, z0 - 0.15], [lx - 0.28, 2.18, 1.75], [-x1, 2.84, 1.75], [-x1, 2.84, z0 - 0.15], icenetShingle(NET_TILE, seed + 2, { row: 0.46, cw: 0.55, thick: 0.06, lip: 0.05, jit: 0.03, verge: TR }));
   for (let i = 0; i < 5; i++) icenetPole(P, [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), z0 + 0.25 + 0.1 * i], [lx + 0.2 + (i % 3) * 0.2, 1.05 + 0.13 * (i >> 1), 1.42 - 0.12 * i], 0.05, 0.035, icenetTone(IN_DRIFT, seed, i, 7), 5); for (let i = 0; i < 4; i++) icenetFloat(P, lx - 0.12, 0.72, -1.7 + i * 0.75, 0.15, [CORK, lin('#5f9a94'), lin('#c9583f'), lin('#e8dcc0')][i]);
   const st = netloftStair(P, x1 + 0.08, x1 + 1.14, 2.35, -0.55, -1.95, y1 + 0.12, lin('#a5865f'), seed); P.push(3.6, -0.08, -1.45); Kit.prop.barrel(P, 4); P.pop();
   P.push(-2.55, -0.08, 3.35, 0.4); Kit.prop.netHeap(P, 5); P.pop(); netloftGear(P, -3.6, 2.6, 1); icenetBasket(P, 2.35, 3.0, 0.34, 0.45, seed, -0.08); for (let i = 0; i < 4; i++) icenetFloat(P, 2.22 + (i % 2) * 0.24, 0.42, 2.9 + (i >> 1) * 0.2, 0.12, [lin('#5f9a94'), CORK, CORK, lin('#c9583f')][i]);
@@ -2378,10 +2387,10 @@ function netloftShell(P, l) {
     P.box(0, 0.7, -0.1, 5.05, 3.6, 3.55, lin('#a39a86'), { skip: '-y+y' }); P.quad([-0.55, 0, 1.685], [0.55, 0, 1.685], [0.55, 2.1, 1.685], [-0.55, 2.1, 1.685], lin('#3f7f86')); P.box(0, 3.7, 0.15, 5.05, 2.1, 4.05, lin('#8d7658'), { skip: '+y' }); P.push(0, 0, 0.15); icenetShellRoof(P, 5.1, 4.2, 4.77, 1.76, lin('#7d6a55'), lin('#8d7658'), 0.4, 0.42); P.pop();
     P.quad([-2.3, 3.98, 3.2], [2.3, 3.98, 3.2], [2.3, 4.5, 2.3], [-2.3, 4.5, 2.3], lin('#3f7f86')); steps(3.21, 2.1, -0.72, 2.75); icenetShellNet(P, (u, v) => [-3.98, 4.4 - 1.9 * v, -1.6 + 3.2 * u], 4, NETG); for (const z of [-1.35, 1.35]) P.box(-4.05, 2.1, z, 0.13, 4.8, 0.13, IN_DRIFT, { skip: '-y+y' }); return;
   }
-  P.box(0, 2.5, -0.07, 5.75, 5.7, 4.35, TARRED, { skip: '-y+y' }); P.push(0, 0, -0.07, Math.PI / 2); icenetShellRoof(P, 4.4, 5.9, 5.36, 2.78, lin('#b0573a'), TARRED, 0.4, 0.5); P.pop();
-  for (const [a, b, y0, y, c] of [[-1.45, 1.45, 0, 2.5, lin('#8a6c4a')], [-2.8, -1.45, 0, 2.5, REDOX], [1.45, 2.8, 0, 2.5, REDOX], [-0.8, 0.8, 3.1, 5.0, lin('#6b4a33')]]) P.quad([a, y0, 2.115], [b, y0, 2.115], [b, y, 2.115], [a, y, 2.115], c);   // its doors, seen from the water
+  P.box(0, 2.5, -0.07, 5.75, 5.7, 4.35, TARRED, { skip: '-y+y' }); P.push(0, 0, -0.07, Math.PI / 2); icenetShellRoof(P, 4.4, 5.9, 5.36, 2.78, NET_TILE, TARRED, 0.4, 0.5); P.pop();
+  for (const [a, b, y0, y, c] of [[-1.45, 1.45, 0, 2.5, lin('#8a6c4a')], [-2.8, -1.45, 0, 2.5, NET_BLUE], [1.45, 2.8, 0, 2.5, NET_BLUE], [-0.8, 0.8, 3.1, 5.0, lin('#6b4a33')]]) P.quad([a, y0, 2.115], [b, y0, 2.115], [b, y, 2.115], [a, y, 2.115], c);   // its doors, seen from the water
   P.box(0, 6.72, 3.3, 0.24, 0.28, 2.3, WOOD_D, { skip: '-z' }); P.lathe(0, 3.2, 4.25, [[0, 0], [0.5, 0.5], [0, 1.4]], 5, NETD); steps(3.56, 2.35, -0.55, 2.95);
-  P.box(-3.5, 0.9, -0.4, 1.05, 2.5, 3.6, mulc(TARRED, 1.35), { skip: '-y+x' }); P.quad([-4.4, 2.2, -2.5], [-4.4, 2.2, 1.75], [-2.9, 2.88, 1.75], [-2.9, 2.88, -2.5], lin('#b0573a'));
+  P.box(-3.5, 0.9, -0.4, 1.05, 2.5, 3.6, mulc(TARRED, 1.35), { skip: '-y+x' }); P.quad([-4.4, 2.2, -2.5], [-4.4, 2.2, 1.75], [-2.9, 2.88, 1.75], [-2.9, 2.88, -2.5], NET_TILE);
 }
 
 /** Write one building at one level into the kit. Returns its colliders, standing surfaces and named spots in world space. */
@@ -2423,9 +2432,9 @@ const SHELL = {
 
   boatshed: (l) => ({ w: 0, d: 0, h: 0, draw: (P) => {   // the slip shed; the open dock with its sheerlegs, boat and store; the great roof on its shop end
     const gable = (x, z0, z1, w, y0, y1, col) => { for (const sd of [-1, 1]) P.quad([x + sd * w, y0, z0], [x + sd * w, y0, z1], [x, y1, z1], [x, y1, z0], col); for (const z of [z0, z1]) P.tri([x - w, y0, z], [x + w, y0, z], [x, y1, z], mulc(col, 0.8)); };
-    if (l === 1) { gable(0, -6.1, 3.3, 3.15, 2.95, 4.7, ROOFC.shingle); for (const sd of [-1, 1]) { P.box(sd * 1.95, -0.15, -0.9, 1.2, 0.3, 11.9, WOOD_L, { skip: '-y' }); for (const z of [-5.5, 2.7]) P.box(sd * 2.75, 1.2, z, 0.3, 3.6, 0.3, WOOD_D, { skip: '-y+y' }); } return; }
+    if (l === 1) { gable(0, -6.1, 3.3, 3.15, 2.95, 4.7, SLIP_ROOF); for (const sd of [-1, 1]) { P.box(sd * 1.95, -0.15, -0.9, 1.2, 0.3, 11.9, WOOD_L, { skip: '-y' }); for (const z of [-5.5, 2.7]) P.box(sd * 2.75, 1.2, z, 0.3, 3.6, 0.3, DRIFT_D, { skip: '-y+y' }); } return; }
     P.box(0, -0.7, -3.55, 7.2, 1.4, 4.1, PAL.stone, { skip: '-y' }); for (const sd of [-1, 1]) P.box(sd * 2.9, -1.1, 4.05, 1.4, 2.2, 11.1, PAL.stone, { skip: '-y-z' }); P.box(0, -0.9, 8.9, 4.4, 1.8, 0.3, WOOD_D, { skip: '-y' });
-    if (l === 2) { P.box(0, 0.5, 3.6, 2.2, 1.2, 6.0, lin('#d8b45a'), { skip: '-y' }); P.box(2.45, 1.15, -4.4, 2.0, 2.3, 2.1, PAL.stoneL, { skip: '-y+y' }); gable(2.45, -5.6, -3.2, 1.3, 2.3, 3.4, ROOFC.pantile); for (const sd of [-1, 1]) P.beam([sd * 3.05, 0, -0.85], [0, 7, 1.05], 0.24, WOOD); return; }
+    if (l === 2) { P.box(0, 0.5, 3.6, 2.2, 1.2, 6.0, lin('#d8b45a'), { skip: '-y' }); P.box(2.45, 1.15, -4.4, 2.0, 2.3, 2.1, PAL.stoneL, { skip: '-y+y' }); gable(2.45, -5.6, -3.2, 1.3, 2.3, 3.4, ROOFC.shingle); for (const sd of [-1, 1]) P.beam([sd * 3.05, 0, -0.85], [0, 7, 1.05], 0.24, WOOD); return; }
     P.box(0, 2.4, -4.05, 7.2, 4.9, 3.0, BOATSHED_RED, { skip: '-y+y' }); gable(0, -5.95, 9.6, 3.95, 4.9, 7.7, ROOFC.slate); for (const sd of [-1, 1]) for (const z of [3.1, 9.1]) P.box(sd * 3.4, 2.4, z, 0.3, 4.9, 0.3, WOOD_D, { skip: '-y+y' });
   } }),
 
@@ -2643,11 +2652,11 @@ function aqPool(K, f, pts, o) {
     for (let c = 0; c < nc; c++) for (let k = 0; k < m + (c % 2); k++) {
       const LL = L + 0.34, u0 = Math.max(-LL / 2, -LL / 2 + (k - (c % 2) * 0.5) * LL / m), u1 = Math.min(LL / 2, -LL / 2 + (k + 1 - (c % 2) * 0.5) * LL / m), y0 = g + hgt * c / nc, y1 = g + hgt * (c + 1) / nc; if (u1 - u0 < 0.1) continue;
       const wet = o.low ? 0 : Math.max(0, Math.min(1, (-0.55 - (y0 + y1) / 2) / 0.5)), col = mixc(mulc(PAL.stone, 0.72 + 0.36 * hash(k + i * 7, c, seed)), PAL.weed, wet * 0.55);
-      P.box((u0 + u1) / 2, (y0 + y1) / 2, 0.17 + (o.rough ? 0.05 * hash(k, c, seed + i) : 0), u1 - u0 - 0.025, y1 - y0 - 0.02, 0.3, col, { skip: '-y-z' + (c < nc - 1 ? '+y' : '') });
+      P.box((u0 + u1) / 2, (y0 + y1) / 2, 0.17 + (o.rough ? 0.05 * hash(k, c, seed + i) : 0), u1 - u0 - 0.025, y1 - y0 - 0.02, 0.3, col, { skip: '-y-z' + (c < nc - 1 ? '+y' : '') + (u0 > -LL / 2 + 0.01 ? '-x' : '') + (u1 < LL / 2 - 0.01 ? '+x' : '') });
     }
     P.quad([-L / 2 - 0.1, g, 0.09], [L / 2 + 0.1, g, 0.09], [L / 2 + 0.1, rim - 0.02, 0.09], [-L / 2 - 0.1, rim - 0.02, 0.09], mulc(PAL.stoneD, 0.4));   // the dark behind the joints
     if (o.rough) { const q = Math.max(2, Math.round(L / 0.52)); for (let k = 0; k < q; k++) gdBlob(P, -L / 2 + L * (k + 0.5) / q, 0.02, 0.2, 0.3 + 0.1 * hash(k, i, seed), 0.62, seed + i * 9 + k, [mulc(PAL.stoneD, 0.8), mixc(PAL.stoneL, PAL.stone, hash(k, i, seed + 2))], 3, 6); }
-    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, rim + 0.03, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' }); }
+    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, rim + 0.03, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' + (k ? '-x' : '') + (k < q - 1 ? '+x' : '') }); }
     // the inner face: wet stone, the water line, then the wall going down into the water
     const y0 = Math.min(floor(...a), floor(...b)) - 0.05, x0 = -L / 2, x1 = L / 2, wet = mulc(PAL.stoneD, 0.7), low = aqTint(wet, 0.55, w), face = (ya, yb, ca, cb) => P.gquad([x1, ya, 0], [x0, ya, 0], [x0, yb, 0], [x1, yb, 0], ca, ca, cb, cb);
     face(wy + 0.03, rim, mulc(wet, 0.8), PAL.stone); face(wy - 0.02, wy + 0.03, [0.62, 0.78, 0.74], [0.62, 0.78, 0.74]); face(y0, wy - 0.02, low, aqTint(wet, 0.1, w));
@@ -2673,7 +2682,7 @@ function aqThatch(P, W, D, y0, y1, seed) {   // a thick pent thatch with a ragge
   P.box(0, y0 + 0.02, 0.06, w, 0.14, 0.24, mulc(THATCH, 0.8));
 }
 function aqRail(K, pts, y, seed) {   // posts, a hand rail and a slack rope under it
-  const P = K.P; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; P.box(x, y + 0.45, z, 0.1, 1.0, 0.1, WOOD_D); if (i + 1 < pts.length) { const [bx, bz] = pts[i + 1], m = [(x + bx) / 2, y + 0.42, (z + bz) / 2]; P.beam([x, y + 0.93, z], [bx, y + 0.93, bz], 0.09, WOOD, 0.06); P.beam([x, y + 0.6, z], m, 0.035, PAL.rope); P.beam(m, [bx, y + 0.6, bz], 0.035, PAL.rope); } }
+  const P = K.P; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; P.box(x, y + 0.45, z, 0.1, 1.0, 0.1, WOOD_D); if (i + 1 < pts.length) { const [bx, bz] = pts[i + 1], m = [(x + bx) / 2, y + 0.42, (z + bz) / 2]; spar(P, [x, y + 0.93, z], [bx, y + 0.93, bz], 0.09, WOOD, 0.06); spar(P, [x, y + 0.6, z], m, 0.035, PAL.rope); spar(P, m, [bx, y + 0.6, bz], 0.035, PAL.rope); } }
 }
 /** The gated channel to the sea in the pool's outer wall: stone cheeks, a board gate in a frame; an iron wheel lifts it from step 2 on. */
 function aqSluice(K, f, x, z, lv, seed) {
