@@ -130,8 +130,8 @@ const meshOf = (own, name) => { const g = new THREE.BufferGeometry(); for (const
 
 /** The shapes of the stands: rings from the foot up, [share of the height, share of the radius], and a top; n sides; tree: counts as one. */
 export const STAND = {
-  wind: { rings: [[0.66, 0.95]], foot: 0.34, n: 5, tree: true }, gumbo: { rings: [[0.66, 0.85]], foot: 0.36, n: 5, tree: true }, bush: { rings: [[0.35, 1]], foot: 0, n: 5, tree: true },
-  canopy: { rings: [[0.74, 0.95]], foot: 0.42, n: 5, tree: true }, palm: { rings: [[0.84, 0.95]], foot: 0.76, n: 5, tree: true }, shrub: { rings: [[0, 0.85], [0.6, 0.85]], foot: null, n: 4 },   // (Emberpeak's)
+  wind: { rings: [[0.62, 0.95]], foot: 0.43, n: 5, tree: true }, gumbo: { rings: [[0.58, 0.88]], foot: 0.46, n: 5, tree: true }, bush: { rings: [[0.35, 1]], foot: 0, n: 5, tree: true },
+  canopy: { rings: [[0.66, 0.95]], foot: 0.54, n: 5, tree: true }, palm: { rings: [[0.84, 0.95]], foot: 0.76, n: 5, tree: true }, shrub: { rings: [[0, 0.85], [0.6, 0.85]], foot: null, n: 4 },   // (Emberpeak's)
   mangrove: { rings: [[0.14, 0.8], [0.62, 0.95]], foot: null, n: 5, k: 1.12, tree: true }, rock: { rings: [[-0.2, 1.05], [0.55, 0.78]], foot: null, n: 5 },
 };
 /** The island's far trees and rocks where the near ones stand (islands-extra/far-stands.js), in one mesh. */
