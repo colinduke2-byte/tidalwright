@@ -17,7 +17,7 @@ const open = async (tag) => { const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error') errs.push(tag + ': ' + m.text().slice(0, 300)); }); p.on('pageerror', (e) => errs.push(tag + ' pageerror: ' + String(e.stack).slice(0, 400)));
   await p.goto('http://127.0.0.1:8740/index.html?net=local&play=1&lag=80&jit=20&mute=1&hour=14'); await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.cabins && window.__tw.coophome && window.__tw.home, null, { timeout: (+process.argv[2] || 220) * 1000 });
   await p.evaluate(() => { __tw.noRender = true; __tw.freeze = true; }); return p; };
-const A = await open('host'), B = await open('guest'); console.log('pages open', secs());
+const [A, B] = await Promise.all([open('host'), open('guest')]); console.log('pages open', secs());
 const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { await A.evaluate((x) => __tw.advance(x), step); await B.evaluate((x) => __tw.advance(x), step); await A.waitForTimeout(12); } };
 try {
   // ---- 1

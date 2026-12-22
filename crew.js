@@ -628,10 +628,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     } else {
       const K = deckBox(), b = c && Array.isArray(c.b) ? c.b : null;   // b: they are below in the cabin
       const tx = num(b ? b[0] : c && c.x, -K.x, K.x, 0), tz = num(b ? b[2] : c && c.z, K.z0, K.z1, 0), tf = num(b ? b[3] : c && c.f, -7, 7, 0), ty = b ? num(b[1], -6, 6, 0) : 0;
-      if (!!b !== !!e.below) { e.below = !!b; e.x = tx; e.z = tz; e.f = tf; e.y = ty; e.rest = e.sit = 0; }
+      if (!!b !== !!e.below) { e.below = !!b; e.x = tx; e.z = tz; e.f = tf; e.y = ty; e.vx = e.vz = 0; e.rest = e.sit = 0; }
       if (fresh || root.parent !== deckGroup) { deckGroup.add(root); e.x = tx; e.z = tz; e.f = tf; e.y = ty; e.sp = 0; e.yr = 0; e.drv.release(); }
       const k = Math.min(1, dt * 12), ox = e.x, oz = e.z, of = e.f;
-      e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.f += wrapPi(tf - e.f) * k; e.y += (ty - e.y) * k;
+      // their places come some 18 times a second: the body follows them on a critically damped spring, so it walks and does not hop from one to the next
+      if (fresh || Math.hypot(tx - e.x, tz - e.z) > 2.5) { e.x = tx; e.z = tz; e.vx = e.vz = 0; }
+      else if (dt > 0) { const w = 15, q = 1 / (1 + w * dt + 0.48 * (w * dt) ** 2 + 0.235 * (w * dt) ** 3), dx = e.x - tx, dz = e.z - tz, ux = (e.vx + w * dx) * dt, uz = (e.vz + w * dz) * dt; e.vx = (e.vx - w * ux) * q; e.vz = (e.vz - w * uz) * q; e.x = tx + (dx + ux) * q; e.z = tz + (dz + uz) * q; }
+      e.f += wrapPi(tf - e.f) * k; e.y += (ty - e.y) * k;
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       e.sp += (sp - e.sp) * Math.min(1, dt * 10);
       e.yr += ((dt > 0 ? wrapPi(e.f - of) / dt : 0) - e.yr) * Math.min(1, dt * 8);
