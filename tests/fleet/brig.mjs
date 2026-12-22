@@ -54,7 +54,7 @@ function halfTurn(wind = W14) {
 
 // ── her numbers and her rows in the per-boat tables ──
 check(TIERS.slice(B + 1).every((t) => t.id === 'barque' || t.regionYard) && T.id === 'brig' && G.brig && G.tier === B && RIG.length === TIERS.length, `the brigantine is tier ${B}, the last in shipyard.js TIERS and ship.js RIG but for the barque and the regions' own boats (${TIERS.slice(B + 1).map((t) => t.id).join(', ')}; looked up by id)`);
-check(T.price === 60000 && T.crew === 2 && T.lengthM === 24 && G.L === 24 && String(SLOTS[B]) === '6,5,6,6,6', `24 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[B].join('/')}`);
+check(T.price === 52000 && T.crew === 2 && T.lengthM === 24 && G.L === 24 && String(SLOTS[B]) === '6,5,6,6,6', `24 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[B].join('/')}`);
 check(Math.abs(T.holdK * 1000 - 9000) < 1 && TIERS.every((t, i) => i === B || t.id === 'barque' || t.holdK < T.holdK), `the biggest hold but the barque's: ${T.holdK * 1000} kg with the best hold fitted (the next is ${Math.max(...TIERS.filter((t, i) => i !== B && t.id !== 'barque').map((t) => t.holdK)) * 1000} kg)`);
 check(/\.$/.test(T.text) && !/[A-Z]{3}/.test(T.text) && T.text.length > 80, 'her shipyard listing is plain sentences');
 check(SAIL_NO.brig && !Object.entries(SAIL_NO).some(([k, v]) => k !== 'brig' && v === SAIL_NO.brig), `sail number ${SAIL_NO.brig}, no other boat's`);
