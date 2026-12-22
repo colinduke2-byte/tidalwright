@@ -290,36 +290,52 @@ const B = {
     }
     return { boxes, obstacles, walk, beds: beds.map(([x, z]) => ({ x, z, w: 2.8, d: 1.7, y: 0.27 })), spots: { gate: [0, 0, 3.9], beds: [0, 0.3, 0], door: [0, 0, 3.9] } };
   },
-  aquarium(K, f, lv) {   // tide-fed pools at the shore; local +z faces the sea
-    const seed = 71; frames(K, f.x, f.y, f.z, f.ry);
-    const wy = -f.y + 0.02;   // the sea level in the local frame: the pools fill with the tide
-    deck(K, -4.6, 4.6, -3.6, -2.3, 0, PAL.stoneL, 'x');
-    if (lv === 1) { pool(K, -2.2, 2.2, -1.8, 1.6, 0.12, wy, wy - 1.2, WATER, seed); }
-    else {
-      pool(K, -4.0, -0.3, -1.8, 1.6, 0.12, wy, wy - 1.3, WATER, seed);
-      pool(K, 0.4, 4.0, -1.8, 1.6, 0.12, wy, wy - 1.0, lin('#4f8f8a'), seed + 1);
-      for (let i = 0; i < 4; i++) K.P.lathe(-3.2 + i * 0.7, wy - 1.3, -1.0 + (i % 2) * 1.4, [[0.4, 0], [0.32, 0.5], [0.15, 0.8], [0, 0.85]], 6, mulc(PAL.stoneD, 0.8 + 0.3 * hash(i, seed)));   // reef rock
+  aquarium(K, f, lv) {   // tide-fed pools at the shore; local +z faces the sea, the footpath comes to the landward side
+    const seed = 71, P = K.P, boxes = [], obstacles = [], walk = [], wy = -0.2; frames(K, f.x, f.y, f.z, f.ry);
+    const slope = (x, z) => -0.55 - (z + 0.9) * 0.1;   // the pool bed: always above the beach under it, deeper towards the sea
+    const bench = (x, z, len, k, ry = 0) => { prop(K, 'bench', x, z, ry, f, len, k); boxes.push({ x, z: z - (ry ? -0.03 : 0.03), hw: len / 2, hd: 0.2 }); };
+    if (lv === 1) {   // one pool walled with beach boulders, and a thatched shade on driftwood posts
+      const pts = [[-1.3, 3.1], [1.3, 3.1], [2.5, 2.1], [2.6, 0.2], [1.6, -0.9], [-1.6, -0.9], [-2.6, 0.2], [-2.5, 2.1]];
+      aqPool(K, f, pts, { floor: slope, wy, seed, rough: true, bed: lin('#d6c597') });
+      for (let i = 0; i < 5; i++) aqRock(P, [-1.7, 1.5, -0.4, 1.9, 0.7][i], slope(0, 0.4 + i * 0.5) - 0.08, [0.5, 0.3, 2.4, 1.9, 1.5][i], 0.26 + 0.2 * hash(i, seed), seed + i, wy);
+      for (let i = 0; i < 7; i++) { const x = -1.3 + i * 0.42, z = 0.3 + 1.9 * hash(i, seed, 3); aqFish(P, x, slope(x, z) + 0.13, z, 1.2 + i * 0.9, 0.36 + 0.1 * hash(i, 4), i % 3); }
+      aqWeed(P, -0.9, slope(0, 1.9), 1.9, 0.34, seed, 6); aqWeed(P, 1.3, slope(0, 2.4), 2.5, 0.38, seed + 1, 6);
+      boxes.push({ x: 0, z: 1.1, hw: 2.95, hd: 1.35 }, { x: 0, z: 1.1, hw: 1.95, hd: 2.4 });
+      aqDeck(K, f, -2.9, 2.9, -4.0, -1.25, 0, seed, true); walk.push({ x0: -2.9, x1: 2.9, z0: -4.0, z1: -1.25, y: 0 });
+      for (const sx of [-2.65, 0, 2.65]) for (const [z, y] of [[-3.75, 2.25], [-1.5, 2.6]]) { if (sx === 0 && z > -2) continue; const [wx, wz] = toWorld(f, sx, z), g = K.H(wx, wz) - f.y - 0.3; gdLimb(P, [sx + 0.05, g, z], [sx - 0.03, y, z], 0.1, 0.075, gdDrift(sx + z, seed), 6); obstacles.push([sx, z, 0.1]); }
+      P.beam([-2.95, 2.6, -1.5], [2.95, 2.62, -1.5], 0.13, gdDrift(3, seed)); P.beam([-2.95, 2.26, -3.75], [2.95, 2.23, -3.75], 0.13, gdDrift(4, seed)); for (const sx of [-2.65, 0, 2.65]) P.beam([sx, 2.62, -1.4], [sx, 2.24, -3.85], 0.09, gdDrift(5 + sx, seed));
+      P.push(0, 0, -1.05, Math.PI); aqThatch(P, 5.7, 2.85, 2.78, 2.3, seed); P.pop();
+      bench(1.35, -3.45, 1.7, 6); prop(K, 'coil', -2.2, -3.2, 0, f, 3);
+      aqSluice(K, f, 0, 3.35, 1, seed); for (const sd of [-1, 1]) boxes.push({ x: sd * 0.62, z: 4.45, hw: 0.16, hd: 0.75 });
+      return { boxes, obstacles, walk, spots: { pool: [0, wy, 1.1], view: [0, 0, -1.9], door: [0, 0, -3.1] } };
     }
-    // the shaded viewing edge: posts and a pent roof along the landward side
-    for (let i = 0; i <= 3; i++) post(K, -4.4 + i * 8.8 / 3, -2.4, 0, 2.3, 0.12);
-    K.P.push(0, 0, -3.6); Kit.leanTo(K.P, 9.2, 1.4, 2.55, 2.25, roofFn(THATCH, seed, 0.15), PAL.trim); K.P.pop();
-    prop(K, 'bench', -2.0, -3.1, 0, f, 1.8, 6); prop(K, 'bench', 2.0, -3.1, 0, f, 1.8, 7);
-    // the channel to the sea, with a gate
-    K.P.box(lv === 1 ? 0 : 2.2, wy - 0.3, 3.2, 0.9, 0.7, 2.8, WATER_D); for (const sd of [-1, 1]) K.P.box((lv === 1 ? 0 : 2.2) + sd * 0.6, wy - 0.2, 3.2, 0.3, 1.2, 2.8, PAL.stone);
-    if (lv === 3) {   // deep basins and the viewing house with its glass panes at eye level
-      pool(K, -4.0, 4.0, -7.6, -5.2, 0.12, wy, wy - 2.2, WATER_D, seed + 2);
-      K.P.box(-2.2, wy - 0.3, -4.3, 0.9, 0.7, 1.6, WATER_D);
-      frames(K, f.x, f.y, f.z, f.ry);
-      pushAll(K, 0, 0, -4.4, Math.PI);
-      const hw = 4.6, hh = 2.6, panes = [-3.2, -1.6, 0, 1.6, 3.2];
-      const op = panes.map((u) => ({ u0: u - 0.6, u1: u + 0.6, v0: 0.6, v1: 1.9, dp: 0.15 }));
-      Kit.wallFace(K.P, hw * 2, 0, hh, op, (x, y, z) => mulc(PAL.stone, 0.8 + 0.2 * Kit.vnoise(x * 2, y * 2 + z, seed)), { floorY: 0 });
-      for (const q of op) Kit.dressOpening(K.P, K.G, q, { tag: 1, noBars: false, wall: PAL.stone });
-      popAll(K);
-      K.P.push(0, 0, -6.4); Kit.leanTo(K.P, 9.4, 2.2, 2.8, 2.6, roofFn(ROOFC.slate, seed, 0.2), PAL.trim); K.P.pop();
-      for (const sx of [-4.6, 4.6]) K.P.box(sx, 1.3, -6.4, 0.3, 2.6, 4.0, mulc(PAL.stone, 0.85));
+    // two dressed pools with a boarded walk between them: rock and coral in one, open sand in the other
+    const deep = lv === 3, L = (s, a, b) => (s < 0 ? [[-b, 2.6], [-b + 0.5, 3.1], [-a, 3.1], [-a, -0.9], [-b + 0.5, -0.9], [-b, -0.4]] : [[a, 3.1], [b - 0.5, 3.1], [b, 2.6], [b, -0.4], [b - 0.5, -0.9], [a, -0.9]]);
+    aqPool(K, f, L(-1, 0.98, 4.2), { floor: slope, wy, seed, bed: lin('#bda981'), deep }); aqPool(K, f, L(1, 0.98, 4.2), { floor: slope, wy, seed: seed + 1, bed: lin('#ead9ac'), deep });
+    for (let i = 0; i < 7; i++) { const x = -3.7 + 2.3 * hash(i, seed, 1), z = -0.3 + i * 0.47; aqRock(P, x, slope(x, z) - 0.1, z, 0.3 + 0.24 * hash(i, seed, 2), seed + i, wy); }
+    for (let i = 0; i < 7; i++) { const x = -3.5 + (i * 0.83) % 2.3, z = -0.1 + i * 0.42; aqCoral(P, x, slope(x, z) + 0.12, z, 0.3 + 0.1 * hash(i, seed, 6), i, seed + i, wy); }
+    for (let i = 0; i < 9; i++) aqFish(P, -3.6 + (i * 0.71) % 2.3, wy - 0.13 - 0.05 * (i % 3), 0.0 + (i * 0.37) % 2.7, i * 1.3, 0.3 + 0.14 * hash(i, 7), i % 5);
+    for (let i = 0; i < 3; i++) aqRay(P, 1.7 + i * 0.85, slope(0, 0.4 + i * 0.95) + 0.05, 0.2 + i * 1.05, 0.6 + i * 1.5, 0.52 - i * 0.06, seed + i);
+    for (let i = 0; i < 5; i++) aqStar(P, 1.4 + (i * 0.97) % 2.4, slope(0, i * 0.6) + 0.03, 0.1 + i * 0.6, 0.13, i);
+    aqWeed(P, 3.7, slope(0, 2.5), 2.6, 0.4, seed + 5, 7); aqRock(P, 3.6, slope(0, -0.3) - 0.08, -0.3, 0.3, seed + 20, wy);
+    for (const s of [-1, 1]) boxes.push({ x: s * 2.63, z: 1.1, hw: 1.97, hd: 2.4 });
+    // the walk between the pools, out to a landing over the sea wall
+    aqDeck(K, f, -0.66, 0.66, -1.25, 3.5, 0.14, seed, false, 'z'); aqDeck(K, f, -1.5, 1.5, 3.5, 4.9, 0.14, seed + 3, false); walk.push({ x0: -0.66, x1: 0.66, z0: -1.3, z1: 3.5, y: 0.14 }, { x0: -1.5, x1: 1.5, z0: 3.5, z1: 4.9, y: 0.14 });
+    P.box(0, -0.5, 1.1, 0.8, 1.1, 4.4, PAL.stoneD);
+    aqRail(K, [[-1.45, 3.62], [-1.45, 4.85], [1.45, 4.85], [1.45, 3.62]], 0.14, seed); boxes.push({ x: 0, z: 4.87, hw: 1.5, hd: 0.06 }, { x: -1.47, z: 4.25, hw: 0.06, hd: 0.65 }, { x: 1.47, z: 4.25, hw: 0.06, hd: 0.65 });
+    aqSluice(K, f, -2.6, 3.35, lv, seed); aqSluice(K, f, 2.6, 3.35, lv, seed + 1); for (const x of [-2.6, 2.6]) for (const sd of [-1, 1]) boxes.push({ x: x + sd * 0.62, z: 4.65, hw: 0.16, hd: 0.95 });
+    if (lv === 2) {   // the shaded edge: a long thatched pavilion
+      aqDeck(K, f, -4.5, 4.5, -4.0, -1.25, 0, seed, false); walk.push({ x0: -4.5, x1: 4.5, z0: -4.0, z1: -1.25, y: 0 });
+      for (const sx of [-4.2, -1.45, 1.45, 4.2]) for (const z of [-3.8, -1.45]) { footPost(K, f, sx, z, 2.35, 0.15); obstacles.push([sx, z, 0.1]); P.beam([sx, 1.95, z], [sx + (sx > 0 ? -0.4 : 0.4), 2.32, z], 0.08, WOOD); }
+      for (const z of [-3.8, -1.45]) P.box(0, 2.36, z, 8.7, 0.15, 0.15, WOOD); for (const sx of [-4.2, -1.45, 1.45, 4.2]) P.box(sx, 2.36, -2.62, 0.13, 0.13, 2.4, WOOD);
+      P.push(0, 0, -2.62); Kit.roof(P, 8.7, 2.6, 2.44, { col: aqStraw(seed), wallCol: WOOD_L, rh: 1.15, oe: 0.45, ov: 0.35, hip: true, vent: false, trim: lin('#8f7440') }); P.pop();
+      bench(-2.8, -3.45, 1.8, 6); bench(2.8, -3.45, 1.8, 7); gdLampPost(K, 1.2, 4.6, 0.14, 1.5); gdSpill(K, f, 0, 4.1, 1.7, 0.45, 0.14);
+      return { boxes, obstacles, walk, spots: { pool: [-2.6, wy, 1.1], view: [0, 0, -2.0], door: [0, 0, -3.2] } };
     }
-    return { boxes: lv === 3 ? [{ x: 0, z: -6.4, hw: 4.8, hd: 2.0 }] : [], obstacles: [], spots: { pool: [0, wy, 0], view: [0, 0, -3.0], door: [0, 0, -3.0] } };
+    aqHall(K, f, seed, boxes, obstacles, walk);
+    for (const sx of [-2.9, 2.9]) bench(sx, -1.62, 1.8, 6, Math.PI);   // facing the glass
+    for (const sx of [-1.2, 1.2]) gdLampPost(K, sx, 4.6, 0.14, 1.5); gdSpill(K, f, 0, 4.1, 1.9, 0.55, 0.14);
+    return { boxes, obstacles, walk, spots: { pool: [-2.6, wy, 1.1], view: [0, 0, -2.7], door: [0, 0.28, -5.7] }, top: f.y + 5.6 };
   },
   carepen(K, f, lv) {   // a quiet pen near the shore; local +z faces the sea
     const seed = 81; frames(K, f.x, f.y, f.z, f.ry);
@@ -476,7 +492,7 @@ const SHELL = {
 
   // aquarium
 
-  aquarium: (l) => (l === 3 ? { w: 9.2, d: 2.2, h: 2.6, oz: -6.4, col: PAL.stone, roof: ROOFC.slate, rh: 0.4 } : { w: 9.2, d: 1.4, h: 2.3, oz: -3.0, col: WOOD, roof: THATCH, rh: 0.3 }),
+  aquarium: (l) => ({ h: 0, more: (P) => aqFar(P, l) }),
 
   // carepen
 
@@ -506,7 +522,7 @@ function gdDrift(k, seed) { return mulc(GD_DRIFT, 0.72 + 0.4 * hash(k, seed, 8))
 function gdLimb(P, a, b, ra, rb, col, n = 5) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, u = d.map((v) => v / L), s = Math.abs(u[1]) > 0.95 ? [1, 0, 0] : [u[2], 0, -u[0]], sl = Math.hypot(...s), e = s.map((v) => v / sl);
   const g = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]], at = (o, r, k) => { const t = k / n * Math.PI * 2, c = Math.cos(t) * r, q = Math.sin(t) * r; return [o[0] + e[0] * c + g[0] * q, o[1] + e[1] * c + g[1] * q, o[2] + e[2] * c + g[2] * q]; };
-  for (let k = 0; k < n; k++) P.quad(at(a, ra, k + 1), at(a, ra, k), at(b, rb, k), at(b, rb, k + 1), col);
+  for (let k = 0; k < n; k++) P.quad(at(a, ra, k), at(a, ra, k + 1), at(b, rb, k + 1), at(b, rb, k), col);
 }
 /** A lumpy round mass (leaves, straw, compost): rows of jittered rings, [low colour, high colour]. sy squashes it. */
 function gdBlob(P, x, y, z, r, sy, seed, cols, rows = 4, n = 7) {
@@ -631,4 +647,174 @@ function gdFar(P, lv) {
   if (lv === 2) { P.box(0, 0.25, -3.4, 9.5, 1.1, 0.36, PAL.stone, { skip: '-y' }); return; }
   P.box(0, 0.8, -4.75, 3.7, 2.2, 0.2, PAL.stoneL, { skip: '-y' }); P.box(0, 2.2, -4.1, 4.0, 0.1, 2.0, ROOFC.shingle, { rx: -0.3 });
   for (const [x, z] of [[-1.3, 2.8], [1.3, 2.8], [-3.7, -1.3], [3.7, -1.3]]) P.lathe(x, 1.5, z, [[0, 0], [1.4, 0.7], [0, 2.1]], 4, GD_LEAF[1], { sz: Math.abs(x) > 2 ? 1.8 : 1 });
+}
+
+// ───────────── the aquarium's parts ─────────────
+const AQ_WATER = lin('#2a8f98'), AQ_DEEP = lin('#0f6488');
+const aqStraw = (seed) => (x, y, z) => mulc(THATCH, 0.78 + 0.34 * hash(Math.floor(y * 7), Math.floor((x + z) * 2.2), seed) + 0.12 * Kit.vnoise(x * 0.9, z * 0.9, seed));
+/** A colour seen through `d` metres of pool water. */
+const aqTint = (c, d, w = AQ_WATER) => (d <= 0 ? c : mixc(c, w, 1 - Math.exp(-d * 1.05)));
+/** Paints tank scenery into the glass target: unlit by day, still lit at night (kept under the level at which town-kit reads a pane as a lamp). */
+function aqTankPen(G) { const T = Object.create(G); T.jit = 0.06; T._vtx = function (w, col, j, lit) { const c = typeof col === 'function' ? col(w[0], w[1], w[2]) : col, k = Math.min(1, 0.95 / (c[0] + c[1] + c[2] + 1e-3)); G._vtx(w, c, j, lit || [c[0] * k * 0.9, c[1] * k, c[2] * k]); }; return T; }
+function aqRock(P, x, y, z, r, seed, wy) { const c = mulc(PAL.stoneD, 0.8 + 0.35 * hash(seed, 3)), t = (k, d) => aqTint(k, d); gdBlob(P, x, y + r * 0.35, z, r, 0.8, seed, [t(mulc(c, 0.55), wy - y), t(mixc(c, PAL.weed, 0.2), Math.max(0, wy - y - r * 0.9))], 4, 6); }
+/** One coral or sponge: branches, a brain, a fan, tubes or a plate by k. */
+function aqCoral(P, x, y, z, s, k, seed, wy = null) {
+  const C = [lin('#e8735a'), lin('#e8b34a'), lin('#c46aa8'), lin('#7ac07a'), lin('#e89a6a'), lin('#8f7ad0')][k % 6], t = (c) => (wy == null ? c : aqTint(c, Math.max(0, wy - y - s * 0.5) * 0.8)), c = t(C), d = t(mulc(C, 0.6)), kind = k % 5;
+  if (kind === 0) for (let i = 0; i < 5; i++) { const a = i * 1.26 + seed, e = [x + Math.sin(a) * s * 0.55, y + s * (0.75 + 0.35 * hash(i, seed)), z + Math.cos(a) * s * 0.55], m = [x + Math.sin(a) * s * 0.28, y + s * 0.42, z + Math.cos(a) * s * 0.28]; gdLimb(P, [x, y - 0.05, z], m, s * 0.12, s * 0.09, d, 4); gdLimb(P, m, e, s * 0.09, s * 0.045, c, 4); }
+  else if (kind === 1) gdBlob(P, x, y + s * 0.25, z, s * 0.6, 0.75, seed, [d, c], 4, 7);
+  else if (kind === 2) for (const sd of [1, -1]) for (let i = 0; i < 6; i++) { const a0 = -1.15 + i * 0.38, a1 = a0 + 0.38, q = (a, r) => [x + Math.sin(a) * r, y + Math.cos(a) * r, z + 0.02 * sd + Math.abs(Math.sin(a)) * 0.05], r0 = s * (0.85 + 0.25 * hash(i, seed)), A = q(a0, r0), B = q(a1, r0 * 0.96), O = [x, y - 0.03, z + 0.02 * sd]; if (sd > 0) P.tri(O, B, A, i % 2 ? c : d); else P.tri(O, A, B, i % 2 ? c : d); }
+  else if (kind === 3) for (let i = 0; i < 4; i++) { const a = i * 1.7 + seed, h = s * (0.6 + 0.5 * hash(i, seed, 2)); P.lathe(x + Math.sin(a) * s * 0.24, y - 0.04, z + Math.cos(a) * s * 0.24, [[s * 0.1, 0], [s * 0.15, h], [s * 0.09, h], [s * 0.05, h * 0.6]], 6, (px, py) => (i % 2 ? c : t(mulc(C, 1.15)))); }
+  else { P.lathe(x, y - 0.05, z, [[s * 0.14, 0], [s * 0.12, s * 0.45], [s * 0.7, s * 0.62], [s * 0.62, s * 0.7], [0, s * 0.56]], 8, (px, py) => c); }
+}
+function aqWeed(P, x, y, z, h, seed, n) { for (let i = 0; i < n; i++) { const a = i * 2.4, bx = x + Math.sin(a) * 0.12, bz = z + Math.cos(a) * 0.12, k = h * (0.6 + 0.4 * hash(i, seed)), sx = (hash(i, seed, 2) - 0.5) * 0.24, c = mixc(lin('#3f7a34'), lin('#8fae4a'), hash(i, seed, 3)), w = 0.035 + h * 0.03, m = [bx + sx * 0.3, y + k * 0.5, bz + 0.03], t = [bx + sx, y + k, bz]; for (const s of [1, -1]) { const L = [bx - s * w * 0.6, y - 0.04, bz], R = [bx + s * w * 0.6, y - 0.04, bz], ml = [m[0] - s * w, m[1], m[2]], mr = [m[0] + s * w, m[1], m[2]]; P.tri(L, R, mr, mulc(c, 0.7)); P.tri(L, mr, ml, mulc(c, 0.7)); P.tri(ml, mr, t, c); P.tri(ml, t, mr, mulc(c, 0.9)); } } }
+const AQ_FISH = [['#f07a2a', '#f6d9b0', '#fff4e2'], ['#f2c62e', '#f8e48a', '#3a3426'], ['#2f7fd0', '#a8d4ea', '#f2c62e'], ['#c9d6dc', '#f4f6f2', '#5a7a90'], ['#d0486a', '#f3b8b0', '#f8efe2']].map((c) => c.map(lin));
+/** A little reef fish (nose along local +z): a diamond section body with a coloured band, a tail and a back fin. k picks its colours. */
+function aqFish(P, x, y, z, ry, L, k, deep = 0.72, small = false) {
+  const [back, belly, band] = AQ_FISH[k % 5], w = L * 0.15, h = L * 0.5 * deep; P.push(x, y, z, ry);
+  const R = [[0, 0.5, 0], [h * 0.5, 0.2, w], [h * 0.52, -0.04, w * 0.95], [h * 0.12, -0.32, w * 0.25]].map(([hh, u, ww]) => [[0, hh, u * L], [ww, 0, u * L], [0, -hh * 0.9, u * L], [-ww, 0, u * L]]);
+  if (small) R.splice(2, 1);
+  for (let i = 0; i + 1 < R.length; i++) for (let q = 0; q < 4; q++) { const a = R[i][q], b = R[i][(q + 1) % 4], c = R[i + 1][(q + 1) % 4], d = R[i + 1][q], col = i === 1 ? band : q === 0 || q === 3 ? back : belly; if (i === 0) P.tri(a, c, d, col); else P.quad(a, b, c, d, col); }
+  const t = -0.3 * L, e = -0.52 * L; for (const s of [1, -1]) { const V = [[0, 0, t], [0, h * 0.55, e], [0, -h * 0.5, e]], D = [[0, h * 0.48, 0.16 * L], [0, h * 0.8, -0.12 * L], [0, h * 0.3, -0.2 * L]]; for (const T of small ? [V] : [V, D]) P.tri(T[0], s > 0 ? T[1] : T[2], s > 0 ? T[2] : T[1], s > 0 ? back : mulc(back, 0.92)); }
+  P.pop();
+}
+function aqRay(P, x, y, z, ry, s, seed) { const c = aqTint(lin('#8a7452'), 0.25), e = mulc(c, 0.8), u = 0.05; P.push(x, y, z, ry); const N = [0, u, s * 0.5], R = [s * 0.55, 0.0, 0], B = [0, u * 0.6, -s * 0.42], L = [-s * 0.55, 0.0, 0], C = [0, u * 1.8, 0.04]; P.tri(N, R, C, c); P.tri(R, B, C, e); P.tri(B, L, C, c); P.tri(L, N, C, e); P.beam([0, 0.03, -s * 0.38], [0.04, 0.01, -s * 1.05], 0.022, e); for (const sx of [-1, 1]) P.box(sx * s * 0.08, u * 1.7, s * 0.2, 0.035, 0.035, 0.05, lin('#2c2620')); P.pop(); }
+function aqStar(P, x, y, z, r, k) { const c = aqTint([lin('#d8603a'), lin('#a04a78'), lin('#e0a040')][k % 3], 0.3), q = (i) => { const a = i / 10 * Math.PI * 2 + k, d = i % 2 ? r * 0.42 : r; return [x + Math.sin(a) * d, y, z + Math.cos(a) * d]; }; for (let i = 0; i < 10; i++) P.tri(q(i), q(i + 1), [x, y + 0.045, z], i % 2 ? c : mulc(c, 0.85)); }
+/**
+ * A tide pool over a polygon (counter-clockwise from above, +z first): coursed sea wall outside, coping stones, a wet inner face with a pale
+ * water line, a bed coloured through the water, and a faint sheen at the surface (additive, by day too). o.rough: boulders for coping.
+ */
+function aqPool(K, f, pts, o) {
+  const P = K.P, { floor, wy, seed } = o, n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[1], 0) / n, w = o.deep ? AQ_DEEP : AQ_WATER, E = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), [wx, wz] = toWorld(f, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), g = Math.min(K.H(wx, wz) - f.y - 0.3, -0.7);
+    P.push((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, yaw);   // local x along the edge, +z outwards
+    const hgt = 0.06 - g, nc = Math.max(1, Math.round(hgt / 0.44)), m = Math.max(1, Math.round((L + 0.3) / (o.rough ? 0.85 : 1.25)));
+    for (let c = 0; c < nc; c++) for (let k = 0; k < m + (c % 2); k++) {
+      const LL = L + 0.34, u0 = Math.max(-LL / 2, -LL / 2 + (k - (c % 2) * 0.5) * LL / m), u1 = Math.min(LL / 2, -LL / 2 + (k + 1 - (c % 2) * 0.5) * LL / m), y0 = g + hgt * c / nc, y1 = g + hgt * (c + 1) / nc; if (u1 - u0 < 0.1) continue;
+      const wet = Math.max(0, Math.min(1, (-0.55 - (y0 + y1) / 2) / 0.5)), col = mixc(mulc(PAL.stone, 0.72 + 0.36 * hash(k + i * 7, c, seed)), PAL.weed, wet * 0.55);
+      P.box((u0 + u1) / 2, (y0 + y1) / 2, 0.17 + (o.rough ? 0.05 * hash(k, c, seed + i) : 0), u1 - u0 - 0.025, y1 - y0 - 0.02, 0.3, col, { skip: '-y-z' + (c < nc - 1 ? '+y' : '') });
+    }
+    if (o.rough) { const q = Math.max(2, Math.round(L / 0.52)); for (let k = 0; k < q; k++) gdBlob(P, -L / 2 + L * (k + 0.5) / q, 0.02, 0.2, 0.3 + 0.1 * hash(k, i, seed), 0.62, seed + i * 9 + k, [mulc(PAL.stoneD, 0.8), mixc(PAL.stoneL, PAL.stone, hash(k, i, seed + 2))], 3, 6); }
+    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, 0.09, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' }); }
+    // the inner face: wet stone, the water line, then the wall going down into the water
+    const y0 = Math.min(floor(...a), floor(...b)) - 0.05, x0 = -L / 2, x1 = L / 2, wet = mulc(PAL.stoneD, 0.7), low = aqTint(wet, 0.55, w), face = (ya, yb, ca, cb) => P.gquad([x1, ya, 0], [x0, ya, 0], [x0, yb, 0], [x1, yb, 0], ca, ca, cb, cb);
+    face(wy + 0.03, 0.06, mulc(wet, 0.8), PAL.stone); face(wy - 0.02, wy + 0.03, [0.62, 0.78, 0.74], [0.62, 0.78, 0.74]); face(y0, wy - 0.02, low, aqTint(wet, 0.1, w));
+    P.pop(); const s = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < s; k++) E.push([a[0] + (b[0] - a[0]) * k / s, a[1] + (b[1] - a[1]) * k / s]);
+  }
+  const R = [0, 0.4, 0.75, 1], at = (r, k) => { const e = E[k % E.length], x = cx + (e[0] - cx) * R[r], z = cz + (e[1] - cz) * R[r]; return [x, floor(x, z) - (r < 2 ? 0.02 : 0), z]; }, bed = (x, y, z) => { const v = Kit.vnoise(x * 2.3, z * 2.3, seed), l = Kit.vnoise(x * 4.1 + 7, z * 4.1, seed + 3), d = f.y + wy - y; return mulc(aqTint(o.bed, d * (o.deep ? 2.6 : 1.25) * (0.7 + 0.6 * v), w), 0.88 + (l > 0.62 ? 0.34 : 0.1 * l)); };
+  for (let k = 0; k < E.length; k++) { P.tri(at(0, k), at(1, k), at(1, k + 1), bed); for (let r = 1; r < 3; r++) P.quad(at(r, k), at(r + 1, k), at(r + 1, k + 1), at(r, k + 1), bed); }
+  const W = K.Wl, S = o.deep ? [0.012, 0.07, 0.085] : [0.02, 0.085, 0.085], S2 = mulc(S, 1.9), N = [0.004, 0.02, 0.024], tp = (e, s) => [cx + (e[0] - cx) * s, wy, cz + (e[1] - cz) * s]; W.tag = 1;
+  for (let k = 0; k < E.length; k++) { const a = tp(E[k], 1), b = tp(E[(k + 1) % E.length], 1), c = [cx, wy, cz]; W.gquad(c, a, b, c, S, S2, S2, S, N, N, N, N); }
+  for (let k = 0; k < 9; k++) { const x = cx + (hash(k, seed, 11) - 0.5) * 2.2, z = cz + (hash(k, seed, 12) - 0.5) * 2.8, l = 0.22 + 0.3 * hash(k, seed, 13), g = [0.16, 0.2, 0.19], z0 = [0, 0, 0], c1 = [x - l, wy + 0.012, z + 0.03], c2 = [x, wy + 0.012, z + 0.06], c3 = [x + l, wy + 0.012, z], c4 = [x, wy + 0.012, z - 0.01]; W.gquad(c1, c2, c3, c4, z0, g, z0, g, z0, N, z0, N); }   // glints
+}
+/** Boards on bearers, with posts down to the beach under the edges. rough: driftwood, uneven ends. */
+function aqDeck(K, f, x0, x1, z0, z1, y, seed, rough, along = 'x') {
+  const P = K.P, len = along === 'x' ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(len / 0.42));
+  for (let i = 0; i < n; i++) { const a = (along === 'x' ? x0 : z0) + len * i / n, m = a + len / n / 2, w = len / n - 0.025, e = rough ? 0.16 * hash(i, seed, 2) : 0, c = rough ? gdDrift(i, seed) : mulc(WOOD_L, 0.8 + 0.3 * hash(i, seed, 3)); if (along === 'x') P.box(m, y - 0.04, (z0 + z1) / 2 - e / 2, w, 0.08, z1 - z0 + e, c, { skip: '-y' }); else P.box((x0 + x1) / 2, y - 0.04, m, x1 - x0 + e, 0.08, w, c, { skip: '-y' }); }
+  const C = rough ? gdDrift(9, seed) : WOOD_D, nx = Math.max(1, Math.round((x1 - x0) / 2.6)), nz = Math.max(1, Math.round((z1 - z0) / 2.6));
+  for (const z of [z0 + 0.12, z1 - 0.12]) P.box((x0 + x1) / 2, y - 0.16, z, x1 - x0 - 0.04, 0.16, 0.12, C, { skip: '-y' });
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const lx = x0 + 0.12 + (x1 - x0 - 0.24) * i / nx, lz = z0 + 0.12 + (z1 - z0 - 0.24) * j / nz, [wx, wz] = toWorld(f, lx, lz), g = K.H(wx, wz) - f.y; if (g < y - 0.14) P.box(lx, (y - 0.1 + g - 0.3) / 2, lz, 0.15, y - 0.1 - g + 0.3, 0.15, C, { skip: '-y+y' }); }
+}
+function aqThatch(P, W, D, y0, y1, seed) {   // a thick pent thatch with a ragged edge
+  const c = aqStraw(seed); Kit.leanTo(P, W, D, y0, y1, c, lin('#8f7440')); const n = Math.round(W / 0.24), w = W + 0.5;
+  for (let i = 0; i < n; i++) { const u0 = -w / 2 + w * i / n, u1 = u0 + w / n, d = 0.16 + 0.12 * hash(i, seed, 4); P.tri([u0, y1 - 0.03, D + 0.32], [(u0 + u1) / 2, y1 - d - 0.05, D + 0.33], [u1, y1 - 0.03, D + 0.32], mulc(THATCH, 0.7 + 0.35 * hash(i, seed, 5))); }
+  P.box(0, y0 + 0.02, 0.06, w, 0.14, 0.24, mulc(THATCH, 0.8));
+}
+function aqRail(K, pts, y, seed) {   // posts, a hand rail and a slack rope under it
+  const P = K.P; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; P.box(x, y + 0.45, z, 0.1, 1.0, 0.1, WOOD_D); if (i + 1 < pts.length) { const [bx, bz] = pts[i + 1], m = [(x + bx) / 2, y + 0.42, (z + bz) / 2]; P.beam([x, y + 0.93, z], [bx, y + 0.93, bz], 0.09, WOOD, 0.06); P.beam([x, y + 0.6, z], m, 0.035, PAL.rope); P.beam(m, [bx, y + 0.6, bz], 0.035, PAL.rope); } }
+}
+/** The gated channel to the sea in the pool's outer wall: stone cheeks, a board gate in a frame; an iron wheel lifts it from step 2 on. */
+function aqSluice(K, f, x, z, lv, seed) {
+  const P = K.P, h = lv === 1 ? 0.75 : lv === 2 ? 1.15 : 1.5, len = lv === 1 ? 1.5 : 1.9, [wx, wz] = toWorld(f, x, z + 1), g = K.H(wx, wz) - f.y - 0.35; P.push(x, 0, z);
+  for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const t = -0.55 - k * 0.1 + 0.05 * hash(k, sd, seed); P.box(sd * 0.62, (t + g) / 2, 0.35 + (k + 0.5) * len / 3, 0.32, t - g, len / 3 - 0.02, mixc(mulc(PAL.stone, 0.75 + 0.3 * hash(k, sd, seed)), PAL.weed, 0.25), { skip: '-y' }); }
+  P.quad([-0.46, -0.93, 0.35 + len], [0.46, -0.93, 0.35 + len], [0.46, -0.86, 0.2], [-0.46, -0.86, 0.2], (px, py, pz) => mixc(AQ_WATER, [0.75, 0.88, 0.85], hash(Math.floor(px * 5), Math.floor(pz * 5), seed) * 0.35));
+  const c = lv === 3 ? PAL.iron : WOOD_D; for (const sd of [-1, 1]) P.box(sd * 0.5, (h - 1.0) / 2, 0.36, 0.14, h + 1.0, 0.16, c); P.box(0, h, 0.36, 1.3, 0.14, 0.2, c);
+  for (let k = 0; k < 3; k++) P.box(-0.28 + k * 0.28, -0.42, 0.36, 0.265, 0.95, 0.07, mulc(lin('#4f7f7a'), 0.8 + 0.3 * hash(k, seed))); P.box(0, -0.12, 0.41, 0.8, 0.08, 0.04, PAL.iron); P.box(0, h / 2, 0.36, 0.06, h + (lv > 1 ? 0.42 : 0.1), 0.05, PAL.iron);
+  if (lv > 1) { P.push(0, h + 0.14, 0.36); P.lathe(0, 0, 0, [[0.27, 0.02], [0.34, 0], [0.34, 0.06], [0.27, 0.02]], 9, lv === 3 ? PAL.brass : PAL.iron); for (const a of [0, Math.PI / 2]) P.box(0, 0.03, 0, 0.56, 0.035, 0.05, PAL.iron, { ry: a }); P.pop(); }
+  P.pop();
+}
+function gdLampPost(K, x, z, y, h) { K.P.box(x, y + h / 2 - 0.05, z, 0.1, h + 0.1, 0.1, WOOD_D); gdLamp(K, x, y + h + 0.02, z, 1.15); }
+/** Step 3's viewing hall: two tanks as big as rooms, glass towards the pools and towards the passage between them, one slate roof over it all. */
+function aqHall(K, f, seed, boxes, obstacles, walk) {
+  const P = K.P, G = K.G, T = aqTankPen(G), W = K.Wl, stone = mulc(PAL.stoneD, 0.8), fr = lin('#2f6a72'), fy = 0.28;
+  aqDeck(K, f, -4.7, 4.7, -4.1, -1.25, 0, seed, false); walk.push({ x0: -4.7, x1: 4.7, z0: -4.2, z1: -1.25, y: 0 }, { x0: -1.35, x1: 1.35, z0: -7.9, z1: -4.1, y: fy });
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 3; i++) P.box(-0.86 + i * 0.86, fy - 0.31, -7.58 + j * 0.64, 0.84, 0.62, 0.62, mulc(PAL.granite, 0.78 + 0.28 * hash(i, j, seed)), { skip: j === 5 ? '-y-x+x-z' : '-y-x+x-z+z' });   // the passage floor
+  P.box(0, fy - 0.31, -4.1, 2.7, 0.6, 0.14, PAL.granite, { skip: '-y' });
+  for (const s of [-1, 1]) {
+    const X = (u) => s * u, x0 = 1.3, x1 = 4.55, z0 = -7.45, z1 = -4.15, y0 = 0.62, y1 = 2.0, top = 2.78, bx = (a, b, c, d, e, q, col, o) => P.box(X((a + b) / 2), (c + d) / 2, (e + q) / 2, b - a, d - c, q - e, col, o);
+    boxes.push({ x: X((x0 + x1) / 2), z: (z0 + z1) / 2, hw: (x1 - x0) / 2 + 0.05, hd: (z1 - z0) / 2 + 0.05 });
+    // masonry: plinth and head all round, blind walls landward and at the end, piers beside the glass
+    bx(x0, x1, -0.7, y0, z0, z1, stone, { skip: '-y' }); bx(x0, x1, y1, top, z0, z1, stone, { skip: '+y' }); bx(x0 - 0.06, x1 + 0.06, y0 - 0.09, y0, z0 - 0.06, z1 + 0.06, PAL.granite); bx(x0 - 0.05, x1 + 0.05, y1, y1 + 0.1, z0 - 0.05, z1 + 0.05, PAL.granite);
+    bx(x1 - 0.22, x1, y0, y1, z0, z1, stone, { skip: '-y+y' }); bx(x0, x1, y0, y1, z0, z0 + 0.22, stone, { skip: '-y+y' }); bx(x0, x0 + 0.3, y0, y1, z1 - 0.3, z1, mulc(PAL.stoneL, 0.86), { skip: '-y+y' }); bx(x0, x0 + 0.24, y0, y1, z0 + 0.22, z0 + 0.62, mulc(PAL.stoneL, 0.86), { skip: '-y+y' }); bx(x1 - 0.5, x1 + 0.006, y0, y1, z1 - 0.24, z1 + 0.006, mulc(PAL.stoneL, 0.86), { skip: '-y+y' });
+    // the water inside: painted walls (light at the top, dark below), the bed and the bright surface seen from under
+    const hi = s < 0 ? [0.16, 0.58, 0.6] : [0.1, 0.42, 0.6], lo = s < 0 ? [0.03, 0.2, 0.3] : [0.015, 0.1, 0.24], cap = (c) => { const k = Math.min(1, 0.95 / (c[0] + c[1] + c[2])); return mulc(c, k * 0.85); }, wall = (a, b) => { const q = (p, y) => [X(p[0]), y, p[1]], [l, r] = s > 0 ? [a, b] : [b, a]; G.gquad(q(l, y0), q(r, y0), q(r, y1), q(l, y1), lo, lo, hi, hi, cap(lo), cap(lo), cap(hi), cap(hi)); };
+    G.tag = 1; const ix0 = x0 + 0.08, ix1 = x1 - 0.245, iz0 = z0 + 0.245, iz1 = z1 - 0.08; wall([ix0, iz0], [ix1, iz0]); wall([ix1, iz0], [ix1, iz1]);  
+    const bed = (x, y, z) => mulc(mixc(lin('#d9c79a'), hi, 0.35), 0.75 + 0.35 * Kit.vnoise(x * 2.4, z * 2.4, seed)), nX = 4, nZ = 4;
+    for (let i = 0; i < nX; i++) for (let j = 0; j < nZ; j++) { const a = ix0 + (ix1 - ix0) * i / nX, b = ix0 + (ix1 - ix0) * (i + 1) / nX, c = iz0 + (iz1 - iz0) * j / nZ, d = iz0 + (iz1 - iz0) * (j + 1) / nZ, h = (x, z) => y0 + 0.02 + 0.16 * Math.max(0, (iz1 - z) / 3 + (x - ix0) / 3 - 0.55), q = (x, z) => [X(x), h(x, z), z]; if (s > 0) T.quad(q(a, d), q(b, d), q(b, c), q(a, c), bed); else T.quad(q(b, d), q(a, d), q(a, c), q(b, c), bed); }
+    { const A = [X(ix0), y1 - 0.02, iz0], B = [X(ix1), y1 - 0.02, iz0], C = [X(ix1), y1 - 0.02, iz1], D = [X(ix0), y1 - 0.02, iz1], c = [0.42, 0.78, 0.76]; if (s > 0) G.gquad(A, B, C, D, c, c, c, c, cap(c), cap(c), cap(c), cap(c)); else G.gquad(B, A, D, C, c, c, c, c, cap(c), cap(c), cap(c), cap(c)); }
+    aqTankScene(T, s, seed, x0, x1, z0, z1, y0);
+    // coursed stone over the plain blocks, a stone a quad
+    const face = (px, pz, ry, w, ya, yb, k) => { P.push(px, 0, pz, ry); aqAshlar(P, w, ya, yb, seed + k); P.pop(); };
+    face(X((x0 + x1) / 2), z0 - 0.015, Math.PI, x1 - x0, 0.0, y0 - 0.09, 1); face(X((x0 + x1) / 2), z0 - 0.015, Math.PI, x1 - x0, y0, y1, 2); face(X((x0 + x1) / 2), z0 - 0.015, Math.PI, x1 - x0, y1 + 0.1, top, 3);
+    face(X(x1 + 0.015), (z0 + z1) / 2, s * Math.PI / 2, z1 - z0, -0.45, y0 - 0.09, 4); face(X(x1 + 0.015), (z0 + z1) / 2, s * Math.PI / 2, z1 - z0, y0, y1, 5); face(X(x1 + 0.015), (z0 + z1) / 2, s * Math.PI / 2, z1 - z0, y1 + 0.1, top, 6);
+    face(X((x0 + x1) / 2), z1 + 0.015, 0, x1 - x0, 0.0, y0 - 0.09, 7); face(X((x0 + x1) / 2), z1 + 0.015, 0, x1 - x0, y1 + 0.1, top, 8); face(X(x0 - 0.015), (z0 + z1) / 2, -s * Math.PI / 2, z1 - z0, fy, y0 - 0.09, 9); face(X(x0 - 0.015), (z0 + z1) / 2, -s * Math.PI / 2, z1 - z0, y1 + 0.1, top, 10);
+    // glass: iron-blue frames with one bar, and a thin sheen on the panes
+    const pane = (px, pz, ry, w) => {
+      P.push(px, 0, pz, ry); W.push(px, 0, pz, ry); const ym = (y0 + y1) / 2, h = y1 - y0;
+      for (const y of [y0 + 0.03, y1 - 0.03]) P.box(0, y, 0, w, 0.07, 0.1, fr); for (const u of [-w / 2 + 0.035, w * 0.02, w / 2 - 0.035]) P.box(u, ym, 0, u === w * 0.02 ? 0.045 : 0.07, h, 0.1, fr, { skip: '-y+y' }); for (const sx of [-1, 1]) for (const y of [y0 + 0.03, y1 - 0.03]) P.box(sx * (w / 2 - 0.035), y, 0.055, 0.06, 0.06, 0.03, PAL.brass, { skip: '-z' });
+      const z = [0, 0, 0], a = [0.035, 0.05, 0.05], b = [0.1, 0.125, 0.12]; W.tag = 1; W.gquad([-w / 2, y0, 0.02], [w / 2, y0, 0.02], [w / 2, y1, 0.02], [-w / 2, y1, 0.02], z, a, a, z, z, z, z, z);
+      for (const [u, t] of [[-w * 0.3, 0.2], [w * 0.14, 0.32]]) W.gquad([u, y0, 0.03], [u + t, y0, 0.03], [u + t + 0.5, y1, 0.03], [u + 0.5, y1, 0.03], z, z, b, b, z, z, z, z);
+      const gl = [0.01, 0.16, 0.18]; for (const [r0, r1, k0, k1] of [[0.06, 0.8, 1, 0.45], [0.8, 1.9, 0.45, 0]]) for (const e of [-1, 1]) { const y = (ry ? fy : 0) + 0.03, a = [e * w * 0.55, y, r1], b = [0, y, r1], c = [0, y, r0], d = [e * w * 0.5, y, r0], h = mulc(gl, k1), g = mulc(gl, k0); if (e < 0) W.gquad(a, b, c, d, z, z, z, z, z, h, g, z); else W.gquad(b, a, d, c, z, z, z, z, h, z, z, g); }   // blue-green light on the floor at night
+      P.pop(); W.pop();
+    };
+    pane(X((x0 + 0.3 + x1 - 0.5) / 2), z1 - 0.03, 0, x1 - x0 - 0.8); pane(X(x0 + 0.03), (z0 + 0.62 + z1 - 0.3) / 2, -s * Math.PI / 2, z1 - z0 - 0.92);
+    // a round port in the landward wall, and the sea pipe down the end wall
+    P.push(X(2.9), 1.5, z0 - 0.02, Math.PI); G.push(X(2.9), 1.5, z0 - 0.05, Math.PI); P.push(0, 0, 0, 0, Math.PI / 2); P.lathe(0, 0, 0, [[0.52, -0.02], [0.52, 0.09], [0.4, 0.09], [0.4, -0.02]], 12, PAL.brass); P.pop();
+    for (let k = 0; k < 12; k += 2) { const q = (i) => [Math.sin(i / 12 * Math.PI * 2) * 0.42, Math.cos(i / 12 * Math.PI * 2) * 0.42, 0], c = (p) => mixc(lo, hi, (p[1] + 0.42) / 0.84), a = q(k + 2), b = q(k + 1), d = q(k), o = [0, 0, 0]; G.gquad(o, a, b, d, c(o), c(a), c(b), c(d), cap(c(o)), cap(c(a)), cap(c(b)), cap(c(d))); }
+    const T2 = aqTankPen(G); T2.push(0, 0, 0.05); aqFish(T2, -0.06, 0.06, 0, Math.PI / 2, 0.34, s < 0 ? 0 : 2); aqFish(T2, 0.12, -0.16, 0, Math.PI / 2, 0.2, 1); T2.pop(); P.pop(); G.pop();
+    gdLimb(P, [X(4.72), -1.1, -4.6], [X(4.72), 2.25, -4.6], 0.09, 0.09, lin('#5a6a5e'), 6); gdLimb(P, [X(4.72), 2.2, -4.6], [X(4.4), 2.2, -4.6], 0.09, 0.09, lin('#5a6a5e'), 6); for (const y of [0.5, 1.5]) P.lathe(X(4.72), y, -4.6, [[0.13, 0], [0.13, 0.08], [0.09, 0.08]], 6, PAL.brass); obstacles.push([X(4.72), -4.6, 0.12]);
+  }
+  // the front of the roof stands on white posts along the pools; a glazed lantern on the ridge lets the light in
+  for (const x of [-4.45, -1.35, 1.35, 4.45]) { footPost(K, f, x, -1.55, 2.78, 0.17, PAL.trim); obstacles.push([x, -1.55, 0.12]); for (const sd of [-1, 1]) if (Math.abs(x + sd) < 4.6) P.beam([x, 2.25, -1.55], [x + sd * 0.45, 2.68, -1.55], 0.08, PAL.trim); }
+  P.box(0, 2.74, -1.55, 9.2, 0.18, 0.18, PAL.trim); for (const x of [-4.45, -1.35, 1.35, 4.45]) P.box(x, 2.74, -2.85, 0.14, 0.16, 2.6, PAL.trim); P.box(0, 2.72, -7.35, 2.7, 0.2, 0.2, PAL.trim); P.box(0, 2.72, -4.25, 2.7, 0.2, 0.2, PAL.trim);
+  P.push(0, 0, -4.5); const R = Kit.roof(P, 9.2, 6.0, 2.82, { col: roofFn(ROOFC.slate, seed, 0.2), wallCol: PAL.trim, rh: 1.75, oe: 0.35, hip: true, vent: false }); P.pop();
+  const cy = 2.82 + 1.75 - 0.35, cw = 0.85, cd = 0.5; P.box(0, cy + 0.12, -4.5, 2 * cw + 0.1, 0.36, 2 * cd + 0.1, PAL.trim);
+  for (const [px, pz, ry, w] of [[0, cd, 0, cw], [0, -cd, Math.PI, cw], [cw, 0, Math.PI / 2, cd], [-cw, 0, -Math.PI / 2, cd]]) { G.push(px, cy, -4.5 + pz, ry); G.tag = 1; const a = [0.35, 0.45, 0.5], b = [0.55, 0.68, 0.72]; G.gquad([-w, 0.3, 0], [w, 0.3, 0], [w, 0.78, 0], [-w, 0.78, 0], a, a, b, b, PAL.glassOn, PAL.glassOn, PAL.glassOnD, PAL.glassOnD); G.pop(); P.push(px, cy, -4.5 + pz, ry); for (let i = 0; i <= (w > 0.6 ? 4 : 2); i++) P.box(-w + 2 * w * i / (w > 0.6 ? 4 : 2), 0.54, 0, 0.06, 0.5, 0.06, PAL.trim, { skip: '-y+y' }); P.pop(); }
+  P.push(0, cy + 0.8, -4.5); P.box(0, 0, 0, 2 * cw + 0.3, 0.08, 2 * cd + 0.3, PAL.trim); P.lathe(0, 0.03, 0, [[1.38, 0], [0, 0.62]], 4, roofFn(ROOFC.slate, seed, 0.1), { sx: 1.02, sz: 0.66 });
+  P.pop(); P.box(0, cy + 1.6, -4.5, 0.04, 0.6, 0.04, PAL.iron); aqFish(aqBrass(P), 0, cy + 1.9, -4.5, 1.1, 0.75, 0);   // a brass fish for a weather vane
+  void R;
+  for (const sx of [-1, 1]) { P.beam([sx * 1.32, 2.15, -7.5], [sx * 1.32, 2.2, -7.85], 0.05, PAL.iron); gdLamp(K, sx * 1.32, 1.82, -7.84, 1.1); P.beam([sx * 1.32, 2.12, -7.84], [sx * 1.32, 2.22, -7.84], 0.03, PAL.iron); }
+  gdSpill(K, f, 0, -8.8, 2.2, 0.5);
+}
+/** Coursed stones on a wall face (local +z), one flat quad a stone with the joint showing between them. */
+function aqAshlar(P, W, y0, y1, seed) {
+  const n = Math.max(1, Math.round((y1 - y0) / 0.42)), h = (y1 - y0) / n; for (let c = 0; c < n; c++) { let u = -W / 2 + 0.02, k = 0; while (u < W / 2 - 0.05) { let w = 0.8 + 0.55 * hash(k, c, seed); if (W / 2 - u - w < 0.5) w = W / 2 - 0.02 - u; const t = hash(k + 3, c, seed), col = mixc(mulc(PAL.stoneL, 0.74 + 0.3 * t), lin('#b9a98a'), 0.3 * hash(k, c + 9, seed)); P.quad([u, y0 + c * h + 0.012, 0], [u + w - 0.025, y0 + c * h + 0.012, 0], [u + w - 0.025, y0 + (c + 1) * h - 0.012, 0], [u, y0 + (c + 1) * h - 0.012, 0], col); u += w; k++; } }
+}
+function aqBrass(P) { const T = Object.create(P); T._vtx = function (w, col, j, lit) { P._vtx(w, PAL.brass, j, lit); }; return T; }
+/** What lives behind the glass: a coral garden with bright reef fish (s < 0), a kelp stand with a silver shoal and two big groupers (s > 0). */
+function aqTankScene(T, s, seed, x0, x1, z0, z1, y0) {
+  const X = (u) => s * u, stone = lin('#6a6f72'), rock = (x, y, z, r, k) => gdBlob(T, X(x), y, z, r, 0.8, seed + k, [mixc(mulc(stone, 0.5), [0.02, 0.2, 0.3], 0.4), mixc(stone, [0.1, 0.45, 0.5], 0.25)], 4, 6);
+  if (s < 0) {
+    rock(3.4, y0 + 0.15, -6.1, 0.55, 1); rock(2.5, y0 + 0.1, -5.9, 0.42, 2); rock(3.6, y0 + 0.1, -5.0, 0.36, 3); rock(1.95, y0 + 0.06, -6.5, 0.3, 4);
+    [[3.35, 0.5, -6.0, 0.42, 0], [2.5, 0.38, -5.85, 0.36, 2], [3.6, 0.32, -4.95, 0.34, 3], [2.9, 0.06, -4.85, 0.32, 1], [2.0, 0.24, -6.4, 0.34, 4], [2.15, 0.06, -5.0, 0.3, 5], [3.9, 0.1, -5.7, 0.4, 8], [2.95, 0.12, -6.6, 0.4, 7], [1.75, 0.05, -5.6, 0.24, 6]].forEach(([x, y, z, q, k], i) => aqCoral(T, X(x), y0 + y, z, q, k, seed + i));
+    [[2.4, 0.72, -5.0, 0.4, 0, 1.4], [2.95, 0.95, -5.3, 0.34, 1, 1.9], [3.4, 0.62, -4.6, 0.3, 0, -1.5], [2.0, 1.0, -5.7, 0.42, 2, 0.4], [3.1, 1.12, -5.9, 0.3, 4, 1.7], [2.2, 0.5, -4.7, 0.24, 4, -1.2], [1.85, 0.75, -6.2, 0.3, 1, 0.1], [3.7, 1.05, -5.0, 0.36, 2, -1.8], [2.7, 0.42, -4.6, 0.22, 1, 1.2]].forEach(([x, y, z, L, k, ry]) => aqFish(T, X(x), y0 + y, z, ry, L, k));
+  } else {
+    rock(3.5, y0 + 0.1, -6.2, 0.55, 5); rock(2.2, y0 + 0.05, -6.7, 0.4, 6); rock(3.7, y0 + 0.05, -4.8, 0.3, 7);
+    for (const [x, z, h] of [[3.8, -6.4, 1.3], [3.0, -6.6, 1.25], [2.0, -6.4, 1.1], [3.9, -5.4, 1.2], [1.85, -5.9, 0.7], [3.5, -4.8, 0.7]]) aqWeed(T, X(x), y0 + 0.05, z, h, seed + x * 3, 6);
+    aqCoral(T, X(2.6), y0 + 0.05, -4.8, 0.3, 3, seed); aqStar(T, X(3.0), y0 + 0.05, -4.6, 0.15, 0); aqStar(T, X(1.8), y0 + 0.05, -5.0, 0.13, 2);
+    for (let i = 0; i < 12; i++) aqFish(T, X(1.95 + (i * 0.37) % 1.7), y0 + 0.72 + 0.42 * hash(i, seed, 1), -5.9 + (i * 0.29) % 1.35, 1.35 + 0.3 * hash(i, seed, 2), 0.23, 3, 0.55, true);
+    aqFish(T, X(2.75), y0 + 0.4, -5.1, -1.3, 0.72, 2, 0.8); aqFish(T, X(2.1), y0 + 0.36, -6.1, 0.3, 0.6, 4, 0.8);
+  }
+}
+/** A closed low hipped roof for the far versions (eight triangles). */
+function aqFarHip(P, w, d, y, rh, col) { const a = w / 2, b = d / 2, r = Math.max(0.1, a - b), A = [-a, y, b], B = [a, y, b], C = [a, y, -b], D = [-a, y, -b], L = [-r, y + rh, 0], R = [r, y + rh, 0]; P.quad(A, B, R, L, col); P.quad(C, D, L, R, col); P.tri(B, C, R, col); P.tri(D, A, L, col); P.quad(D, C, B, A, mulc(col, 0.6)); }
+/** The far version: pool walls round open water, the shade roof, and at step 3 the two tanks under slate. */
+function aqFar(P, lv) {
+  const tank = (x, w) => { P.box(x, -0.7, 1.1, w, 1.6, 4.7, PAL.stone, { skip: '-y+y' }); P.quad([x - w / 2, 0.08, 3.45], [x + w / 2, 0.08, 3.45], [x + w / 2, 0.08, -1.25], [x - w / 2, 0.08, -1.25], PAL.granite); P.quad([x - w / 2 + 0.4, 0.11, 3.05], [x + w / 2 - 0.4, 0.11, 3.05], [x + w / 2 - 0.4, 0.11, -0.85], [x - w / 2 + 0.4, 0.11, -0.85], lv === 3 ? AQ_DEEP : AQ_WATER); };
+  const D = lv === 1 ? 2.9 : 4.6; P.quad([-D, -0.02, -1.25], [D, -0.02, -1.25], [D, -0.02, -4.0], [-D, -0.02, -4.0], lv === 1 ? GD_DRIFT : WOOD_L);
+  if (lv === 1) { tank(0, 5.4); P.box(0, 2.5, -2.7, 6.2, 0.14, 3.1, THATCH, { rx: -0.16 }); return; }
+  tank(-2.6, 3.9); tank(2.6, 3.9);
+  if (lv === 2) { P.push(0, 0, -2.62); aqFarHip(P, 9.6, 3.5, 2.2, 1.35, THATCH); P.pop(); return; }
+  for (const s of [-1, 1]) P.box(s * 2.93, 1.05, -5.8, 3.1, 3.3, 3.15, PAL.stoneL, { skip: '-y+y' });
+  P.push(0, 0, -4.5); aqFarHip(P, 9.9, 6.7, 2.62, 1.92, ROOFC.slate); P.box(0, 4.7, 0, 1.7, 0.7, 1.0, PAL.trim, { skip: '-y+y' }); aqFarHip(P, 2.0, 1.4, 5.0, 0.6, ROOFC.slate); P.pop();
 }
