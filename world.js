@@ -6,6 +6,8 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
+import { HAZE, seaGone } from './horizon.js';
+import { keyFar, stepFade, thinFar } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -645,7 +647,7 @@ export function createWorld(scene, opts = {}) {
 
   let lastT = 0, sunSet = false;
   // performance: everything of the home island except its terrain (props, reef, scenery, wreck, shore dressing) is hidden
-  // once the focus is further away than the haze reaches by day (about 3 km: it is fully faded there, so nothing changes)
+  // once the focus is about 3 km off; its palms still show faintly there, so their far version takes over (farmarks.js keyFar)
   const homeObjs = root.children.filter((c) => c !== tiles.group && c !== islands.group), HOME_HIDE = 3000;
   let homeHidden = false;
   const _focus = { x: spawn.x, y: 0, z: spawn.z };
@@ -663,7 +665,8 @@ export function createWorld(scene, opts = {}) {
       }
       if (focus) { _focus.x = focus.x; _focus.y = focus.y ?? 0; _focus.z = focus.z; }
       { const far = !home || _focus.x * _focus.x + _focus.z * _focus.z > (homeHidden ? HOME_HIDE - 60 : HOME_HIDE) ** 2;   // hidden: away from home, or far from the Key
-        if (far !== homeHidden) { homeHidden = far; for (let i = 0; i < homeObjs.length; i++) homeObjs[i].visible = !far; } }
+        if (far !== homeHidden) { homeHidden = far; for (let i = 0; i < homeObjs.length; i++) homeObjs[i].visible = !far; }
+        islands.showKeyFar(far && home, spots.palms); }
       if (home) for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
       if (home) for (let i = 0; i < rockShadows.length; i++) rockShadows[i].update(_focus, SHARED.sunDir.value);
       tiles.lowSea = SHARED.diveMix.value < 0.01 && SHARED.uw.value.x < 0.5 && _focus.y > -0.6;   // performance: seen from above the water (not the clear dive view) the sea floor is drawn at half resolution
@@ -787,6 +790,7 @@ function extendView(scene, camera, look, k) {
   if (camera.position.y < 0.2 || SHARED.diveMix.value > 0.5) return;
   fog.far = fog.near + (fog.far - fog.near) * k;
   if (look) { look.fogNear.value = fog.near; look.fogFar.value = fog.far; }
+  HAZE.p.value.w = seaGone(fog.near, fog.far, HAZE.p.value.x);   // Phase 14 (I-06): where the sea goes into the haze (horizon.js LOW_LAND; sky.js sets it back to 0 each frame)
   // A region with long sightlines (the north's fjord, 7 km) asks for a far plane of at least look.viewFar; none is asked at home,
   // in the open sea or on the coral chain, so their far plane is exactly as before.
   const minFar = REGION.pkg.look?.viewFar || 0;
@@ -826,9 +830,10 @@ class Islands {
         try { E.far = E.mod.buildFar(E.I, this.ctx(E.I, E.field)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
-      if (farObj) farObj.visible = !showNear && de < Infinity;
+      const k = farObj ? stepFade(E.fade || 0, showNear, E.state === 'loaded' ? de : 0, dt) : 0;   // 0 far .. 1 near (farmarks.js: the far trees go one by one)
+      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; }
       if (E.state === 'loaded') {
-        if (E.res.group) E.res.group.visible = showNear || !(farObj || E.res.far);
+        if (E.res.group) E.res.group.visible = showNear || k > 0 || !(farObj || E.res.far);
         if (E.res.far) E.res.far.visible = !showNear && !farObj;
         if (E.res.update) E.res.update(dt, t, f);
       }
@@ -836,6 +841,11 @@ class Islands {
     const L = this.list.find((E) => E.state === 'loading');
     this.stats.stepMs = 0;
     if (L) { const ms = frameBudget.take('islands', budget, true); if (ms > 0) this.step(L, ms); this.stats.stepMs = frameBudget.spend('islands'); }   // lod.js: the frame's one build ledger
+  }
+  /** Driftwood Key past the range its own props are drawn at (made the first time; farmarks.js). */
+  showKeyFar(on, palms) {
+    if (on && this.keyFar === undefined) { this.keyFar = keyFar({ ...this.ctx(ISLANDS.find((I) => I.kind === 'home')), palms }); if (this.keyFar) this.group.add(this.keyFar); }
+    if (this.keyFar) this.keyFar.visible = on;
   }
   start(E) {
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
@@ -897,7 +907,7 @@ class Islands {
         if (far.parent) far.parent.remove(far);
         this.queue.push(this.shore && this.shore.disposeTree ? () => this.shore.disposeTree(far) : treeSteps(far), `island ${E.I.id} (far)`);
       }
-      E.far = null;
+      E.far = null; E.fade = 0;
     }
     this.list = this.list.filter((q) => q.region !== id);
     for (let i = records.length - 1; i >= 0; i--) if (records[i].region === id) records.splice(i, 1);
