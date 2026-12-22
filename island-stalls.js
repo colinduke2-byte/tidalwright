@@ -14,7 +14,7 @@ import { makeKit, lin, hash, PAL, prop, lampHalo, lampSpill } from './town-kit.j
 import { makeToonMaterial, SHARED } from './shared.js';
 import { frameBudget } from './lod.js';
 
-export const STALLS_TUNE = { drawR: 260, keeperR: 90, poseR: 60, half: [2.0, 1.55], front: 1.95, search: 26 };
+export const STALLS_TUNE = { drawR: 260, barrowR: 115, shadowR: 70, keeperR: 90, poseR: 60, half: [2.0, 1.55], front: 1.95, search: 26 };
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const C = { thatch: lin('#b79a5c'), thatchD: lin('#8a7040'), palm: lin('#8d7a5e'), lime: lin('#efe9da'), blue: lin('#3f77a8'), lava: lin('#4a4442'), tar: lin('#37312e'), coco: lin('#6f4e33'), husk: lin('#8f9a4a'), red: lin('#c4503a'),
@@ -249,7 +249,7 @@ export function createIslandStalls({ scene, world, state = null, player = null, 
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
     const k = Math.round(clamp((SHARED.night.value - 0.15) / 0.5, 0, 1) * 20) / 20; if (lampMat.opacity !== k) lampMat.opacity = k;
     if ((tick -= dt) <= 0) { tick = 0.4;
-      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) q.mesh.visible = q.d < T.drawR; if (!q.rig && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
+      for (const q of stalls) { q.d = Math.hypot(p.x - q.S.x, p.z - q.S.z); if (q.d < T.drawR) recheck(q); if (!q.mesh && q.d < T.drawR + 60) frameBudget.run('stalls', 1, () => build(q), { d: Math.max(0, q.d - 80) }); if (q.mesh) { q.mesh.visible = q.d < (q.id === 'cliffs' ? T.barrowR : T.drawR); q.mesh.castShadow = q.d < T.shadowR; } if (!q.rig && q.d < T.keeperR + 40) frameBudget.run('stalls', 1, () => keeper(q), { d: q.d }); } }
     for (const q of stalls) {
       if (q.lamps) q.lamps.visible = k > 0 && q.d < T.drawR;
       if (!q.rig) continue; const on = q.d < T.keeperR; if (q.rig.root.visible !== on) q.rig.root.visible = on; if (!on) continue;
