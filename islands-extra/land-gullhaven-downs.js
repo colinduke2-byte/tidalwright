@@ -8,7 +8,7 @@ const A = [-1650, -3363], B = [-1704, -3354], C = [-1758, -3350], D = [-1794, -3
   T = [-1652, -3385], S = [-1665, -3406], M = [-1701, -3405], R = [-1723, -3401], V = [-1750, -3407], W = [-1756, -3385], Q = [-1717, -3371];   // the garth's corners
 const J = [-1606, -3450], K = [-1555, -3486], L = [-1524, -3526];                                                                               // the skyline wall
 const FARM = [
-  { id: 'garth-paddock', pts: [A, B, Q, [-1696, -3368], [-1667, -3374]], edge: ['wall', null, 'wall', 'wall', 'wall'], gates: [{ e: 3, t: 0.5, w: 3 }], crop: null, ground: 'pasture', tumble: 0.03 },
+  { id: 'garth-paddock', pts: [A, B, Q, [-1696, -3368], [-1667, -3374]], edge: ['wall', null, null, null, 'wall'], crop: null, ground: 'pasture', cover: 0.6, tumble: 0.03 },   // open to the yard: the home green
   { id: 'garth-meadow', pts: [B, C, D, W, Q], edge: ['wall', 'wall', null, 'wall', 'wall'], gates: [{ e: 3, t: 0.8, w: 3 }], crop: null, ground: 'hay', rows: 0.35, strips: 5, tumble: 0.03 },
   { id: 'garth-oats', pts: [W, D, E, V], edge: ['wall', 'wall', 'wall', 'wall'], gates: [{ e: 3, t: 0.75, w: 3 }, { e: 0, t: 0.3, w: 3 }], crop: 'hay', tumble: 0.05 },
   { id: 'garth-orchard', pts: [Q, W, V, R], edge: [null, null, 'wall', 'wall'], gates: [{ e: 3, t: 0.45, w: 2.6 }], crop: 'orchard', tumble: 0.03 },
@@ -21,7 +21,7 @@ const WALKS = [
   { id: 'walk-top', pts: [G, J, K, L, [-1592, -3536], [-1668, -3518], [-1690, -3468]], edge: ['wall', 'wall', 'wall', 'wall', 'wall', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 4 }], crop: null, ground: 'pasture', cover: 0.5, tumble: 0.38 },
   // the east walk: along the skyline over the town, then down to the fold; its north side lies open to the down
   { id: 'walk-east', pts: [K, [-1536, -3424], [-1470, -3402], [-1448, -3452], [-1454, -3512], [-1500, -3518]], edge: ['wall', 'wall', 'wall', null, null, null], crop: null, ground: 'pasture', cover: 0.36, tumble: 0.2 },
-  { id: 'walk-fold', pts: [[-1470, -3402], [-1404, -3424], [-1374, -3472], [-1412, -3500], [-1454, -3512], [-1448, -3452]], edge: ['wall', 'wall', 'wall', 'wall', null, null], gates: [{ e: 2, t: 0.45, w: 3.4 }], crop: null, ground: 'fallow', cover: 0.45, tumble: 0.34 },
+  { id: 'walk-fold', pts: [[-1470, -3402], [-1404, -3424], [-1374, -3472], [-1412, -3500], [-1454, -3512], [-1448, -3452]], edge: ['wall', 'wall', 'wall', null, null, null], gates: [{ e: 2, t: 0.45, w: 3.4 }], crop: null, ground: 'fallow', cover: 0.36, tumble: 0.26 },
   { id: 'fold', pts: [[-1371, -3473], [-1366, -3463], [-1354, -3460], [-1343, -3466], [-1341, -3478], [-1350, -3487], [-1363, -3485]], edge: 'wall', gates: [{ e: 6, t: 0.45, w: 2.6 }, { e: 2, t: 0.5, w: 2.4, kind: 'gap' }], crop: null, ground: 'fallow', tumble: 0.08 },
   // the west walk: the old outfield toward the western cliffs, its walls half fallen and none left toward the sea
   { id: 'walk-west', pts: [[-1800, -3374], [-1850, -3380], [-1912, -3356], [-1928, -3304], [-1884, -3262], [-1826, -3286], [-1802, -3334]], edge: ['wall', 'wall', 'wall', null, null, 'wall', 'wall'], gates: [{ e: 0, t: 0.3, w: 3.4 }, { e: 2, t: 0.5, w: 11, kind: 'gap' }], crop: null, ground: 'pasture', cover: 0.36, tumble: 0.5 },
