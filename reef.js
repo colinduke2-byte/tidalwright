@@ -273,13 +273,13 @@ function reefMaterial(kind, opts = {}) {
 // Caribbean colours (the same earth palette as corals.js): ochre, tan, golden and olive brown, muted purple, with bright
 // colour kept for accents (purple fans, yellow tube sponges, orange crusts). Never brightened on placement.
 const PAL = {
-  fire: ['#c89a3a', '#bc8c3c', '#d0a850'],
-  stag: ['#bf8a42', '#ad7c3e', '#c79c56', '#a87f6e'],
-  elk: ['#bb8238', '#ab7436', '#c79446', '#a06c38'],
+  fire: ['#be9744', '#b88b40', '#c6a45a'],
+  stag: ['#be8a43', '#ad7c3e', '#c59c58', '#a87f6e'],
+  elk: ['#b4813f', '#a7743a', '#c1934c', '#a06c38'],
   pillar: ['#c4a878', '#b89a6c', '#bfae80'],
   table: ['#8e7c52', '#7e7a52', '#a08458'],
-  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#8f9148', '#ad7f3e', '#7f9a4e'],
-  boulder: ['#9c8238', '#83913f', '#b08040', '#8a7aa6', '#a8604a', '#7e9a56'],
+  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#968c48', '#ad7f3e', '#82925a'],
+  boulder: ['#9c8238', '#8c8446', '#b08040', '#8a7aa6', '#a8604a', '#83935e'],
   mush: ['#c8bca2', '#bfb39a'],
   bubble: ['#b09662', '#a98a52'],
   soft: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
@@ -601,7 +601,7 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
   const blobs = [];
   function rockBlob(x, y, z, sx, sy, sz, ry = R() * TAU, col = '#857f78', collide = true, detail = 1) {
     const base = C(col);
-    sb.add(blobGeo(detail, 0.26, R() * 60), mat(x, y, z, (R() - 0.5) * 0.3, ry, (R() - 0.5) * 0.3, sx, sy, sz), (v) => { const c = rockCol(base)(v); return c.lerp(TURF, sm(y + sy * 0.5, y + sy, v.y) * 0.3); }, { jitter: 0.1 });
+    sb.add(blobGeo(Math.max(sx, sz) > 1.3 ? detail + 1 : detail, 0.26, R() * 60), mat(x, y, z, (R() - 0.5) * 0.3, ry, (R() - 0.5) * 0.3, sx, sy, sz), (v) => { const c = rockCol(base)(v); return c.lerp(TURF, sm(y + sy * 0.5, y + sy, v.y) * 0.3); }, { jitter: 0.1 });
     if (collide) colliders.push({ x, y, z, r: Math.min(sx, sy, sz) * 0.92 });
     blobs.push({ x, y, z, sx, sy, sz });
   }
@@ -1375,7 +1375,7 @@ function* buildSiteGen(site, P, ctx) {
   const flushRock = (b) => { if (!b.tris) return; const m = new THREE.Mesh(b.geometry('plain'), siteRockMat()); m.name = 'reefs-rock'; m.castShadow = m.receiveShadow = true; group.add(m); rockMeshes.push(m); rockTris += b.tris; };
   for (let i = 0; i < rocks.domes.length; i += 16) { const b = new GB(P.seed + i); rocks.mesh(b, P, i, i + 16); yield 1542; flushRock(b); yield 1542; }
   const sb = new GB(P.seed + 5);
-  for (const c of colliders) if (c.sx) sb.add(blobGeo(1, 0.22, c.x * 0.37), mat(c.x, c.y, c.z, (R() - 0.5) * 0.2, c.ry, 0, c.sx, c.sy, c.sz), (v) => tmpC.copy(P.rock[0]).multiplyScalar(0.9 + 0.2 * clamp01(v.y - c.y + 0.4)).lerp(P.turf, sm(c.y, c.y + 0.4, v.y) * 0.4), { jitter: 0.1 });
+  for (const c of colliders) if (c.sx) sb.add(blobGeo(Math.max(c.sx, c.sz) > 1.3 ? 2 : 1, 0.22, c.x * 0.37), mat(c.x, c.y, c.z, (R() - 0.5) * 0.2, c.ry, 0, c.sx, c.sy, c.sz), (v) => tmpC.copy(P.rock[0]).multiplyScalar(0.9 + 0.2 * clamp01(v.y - c.y + 0.4)).lerp(P.turf, sm(c.y, c.y + 0.4, v.y) * 0.4), { jitter: 0.1 });
   flushRock(sb);
   // lip slabs are elliptic: approximate each with three spheres for collisions
   const cols = [];

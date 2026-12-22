@@ -149,20 +149,20 @@ for (const key of KIND_KEYS) {
 // lilac; the accents are the soft corals and sponges (violet fans, yellow tubes, red ropes, an azure vase, orange cups). A reef with a
 // scheme of its own (coral-look.js REEF_SCHEMES) takes its colours from there. recipeColour only nudges them a little.
 const PAL = {
-  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#8f9148', '#ad7f3e', '#7f9a4e'],
-  stag: ['#bf8a42', '#ad7c3e', '#c79c56', '#a87f6e'],
-  elk: ['#bb8238', '#ab7436', '#c79446', '#a06c38'],
+  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#968c48', '#ad7f3e', '#82925a'],
+  stag: ['#be8a43', '#ad7c3e', '#c59c58', '#a87f6e'],
+  elk: ['#b4813f', '#a7743a', '#c1934c', '#a06c38'],
   plate: ['#9a7650', '#a88450', '#87706a', '#a86f4a'],
   pillar: ['#c4a878', '#b89a6c', '#bfae80'],
   finger: ['#bda25c', '#ab9a5c', '#a8869a', '#b58f58'],
-  lettuce: ['#ae8a48', '#8f9a4e', '#a4704c'],
-  star: ['#9c8238', '#83913f', '#b08040', '#8a7aa6', '#a8604a', '#7e9a56'],
-  fire: ['#c89a3a', '#bc8c3c', '#d0a850'],
+  lettuce: ['#ae8a48', '#918c54', '#a4704c'],
+  star: ['#9c8238', '#8c8446', '#b08040', '#8a7aa6', '#a8604a', '#83935e'],
+  fire: ['#be9744', '#b88b40', '#c6a45a'],
   fan: ['#8a4a98', '#9c5298', '#744894', '#c4982e', '#a8588e'],
   whip: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
   anem: ['#dcc49c', '#cfa69c', '#bc96b4'],
   carpet: ['#a89a4e', '#7fa06a'],
-  zoan: ['#b89a3e', '#8f9e48', '#c08a4a'],
+  zoan: ['#b89a3e', '#959350', '#c08a4a'],
   barrel: ['#a05840', '#8c4c44', '#ac6a4c', '#94583e'],
   tube: ['#d8b22e', '#8352a0', '#c0643c', '#cf962e'],
   vase: ['#4f8cc0', '#8a72b8'],
@@ -990,7 +990,7 @@ function* buildSiteGen(site, ctx) {
   for (let i = 0; i < rocks.domes.length; i += 8) { const b = new GB(site.seed + i); for (let q = i; q < Math.min(i + 8, rocks.domes.length); q += 2) { rocks.mesh(b, P0, q, q + 2); yield 8; } flush(b, 'coral-rock'); }
   if (blobs.length) {
     const b = new GB(site.seed + 99), tc = new THREE.Color();
-    let q = 0; for (const o of blobs) { b.add(blobGeo(1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
+    let q = 0; for (const o of blobs) { b.add(blobGeo(Math.max(o.sx, o.sz) > 1.3 ? 2 : 1, 0.26, o.x * 0.37 + o.z), mat(o.x, o.y, o.z, (r() - 0.5) * 0.3, o.ry, (r() - 0.5) * 0.3, o.sx, o.sy, o.sz), (v) => tc.copy(P0.rock[0]).multiplyScalar(0.85 + 0.25 * N(v.x * 0.8, v.z * 0.8 + v.y)).lerp(C('#c98ba6'), 0.25 * sm(0.2, 0.6, N(v.x * 0.5 + 3, v.y * 0.5))).lerp(P0.turf, sm(o.y, o.y + o.sy, v.y) * 0.35), { jitter: 0.1 }); if (++q % 3 === 0) yield 8; }
     flush(b, 'coral-rock-blobs');
   }
   yield 9;

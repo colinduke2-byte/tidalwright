@@ -74,7 +74,7 @@ export const SEA_LOOK = {
   haze: [0.30, 0.74, 0.92],   //   that colour, as shares of the water's strongest channel
   hazeDeep: 0.6,     //   and this much further at 30 m, where the light has crossed the most water
   deepFill: 1.0,     // how much more of the water's own blue lights a surface from 5 to 20 m down (more: a glowing blue floor)
-  vividUw: 0.34,     // coral and fish near the lens: this much more colour than the water leaves them
+  vividUw: 0.26,     // coral and fish near the lens: this much more colour than the water leaves them
   // A diver's eye gets used to the blue and sees the reef beside him in nearly its own colours; what is further off stays blue.
   // Within eyeNear metres of the lens a surface loses only eyeKeep of the red, green and blue the depth would take; the rest comes
   // back by eyeFar metres, and with the depth of the surface between eyeTop and eyeDeep, down to eyeLow of it. Sides and

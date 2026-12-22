@@ -39,7 +39,7 @@ export const PAT = {
 export const REEF_SCHEMES = {
   home: { at: [60, -84], crust: ['#a8708a', '#a08c44', '#7c8248', '#c07840', '#7a6090'], pal: {} },   // gold and violet, orange sponge
   atoll: { at: [1900, -1300], crust: ['#b87a96', '#94809e', '#88905e', '#c88a7c', '#5c8a90'], pal: {   // Palm Ring: rose, lilac and sea green
-    star: ['#9a84ac', '#8a9a5a', '#b08a78', '#7f8f6a', '#a8788e', '#8f86b4'], brain: ['#8f9a56', '#a89a5c', '#9a8ea6', '#7f9468'], stag: ['#b8a07e', '#a492b8', '#c0a884', '#9a8ab0'], finger: ['#c09aa6', '#b4a26c', '#a694b0'], lettuce: ['#b07c90', '#8f9a62', '#a8886a'],
+    star: ['#9a84ac', '#908e5e', '#b08a78', '#86886c', '#a8788e', '#8f86b4'], brain: ['#98915a', '#a8965e', '#9a8ea6', '#87906c'], stag: ['#b8a07e', '#a492b8', '#c0a884', '#9a8ab0'], finger: ['#c09aa6', '#b4a26c', '#a694b0'], lettuce: ['#b07c90', '#938f64', '#a8886a'],
     plate: ['#9a7f98', '#a88a76', '#84907a'], fan: ['#a4528c', '#8a58a0', '#c06a92', '#7a5aa8'], whip: ['#8a6a90', '#a07a86', '#7a7092'], tube: ['#8a62b0', '#c07a9a', '#5f8fa0'], encrust: ['#c47a8e', '#a87aa8', '#d08a7a', '#6f9aa0'], barrel: ['#94606a', '#84586c'], vase: ['#5a94b0', '#8a7ac0'] } },
   cays: { at: [4300, -300], crust: ['#b48478', '#b08a48', '#9a9050', '#bc683e', '#a85450'], pal: {   // Lantern Cays: amber, apricot and rust
     star: ['#b88a44', '#a8803e', '#b06a42', '#97863e', '#c09a56', '#a0603c'], brain: ['#bc9a40', '#b08a3c', '#a89440', '#c48c48'], stag: ['#c8963e', '#bc7f38', '#cfa24e'], elk: ['#c0853a', '#b57732', '#cc9444'], finger: ['#c8a850', '#c08a4a', '#b89a4a'], lettuce: ['#b48a3e', '#a87a3a', '#96863e'],
