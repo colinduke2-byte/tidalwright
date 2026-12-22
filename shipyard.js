@@ -41,7 +41,7 @@ import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFit
 import { fitDeck } from './partboxes.js';   // Phase 14: walk boxes for the parts on deck
 import { fitBoarding } from './ladders.js';   // boarding ladders, fitted to each boat as she is built
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
-import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
+import { buyButton, priceCell, createConfirm, ensureShopCss, tabStep, stepId, WALK_AWAY } from './shop-ui.js';   // the shared shop pieces (buy button with the shortfall, two-press big buys, tab keys)
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -881,7 +881,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       if (f.t <= 0) f.sp.visible = false;
     }
     updateHud(dt);
-    if (isOpen && (Math.hypot(player.position.x - openAt.x, player.position.z - openAt.z) > 6)) close();
+    if (isOpen && (Math.hypot(player.position.x - openAt.x, player.position.z - openAt.z) > WALK_AWAY)) close();
   }
 
   // ───────── buying ─────────

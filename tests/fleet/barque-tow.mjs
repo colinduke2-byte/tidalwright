@@ -18,7 +18,8 @@ const BQ = tierOf('barque');
 let fails = 0;
 const check = (ok, text, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${!ok && extra !== undefined ? ' ' + JSON.stringify(extra) : ''}`); if (!ok) fails++; };
 
-check(takesTow(BQ) && TIERS.every((T, t) => t === BQ || !takesTow(t)), 'only the barque takes the tow');
+const BG = tierOf('brig');
+check(takesTow(BQ) && takesTow(BG) && TIERS.every((T, t) => t === BQ || t === BG || !takesTow(t)), 'only the two ships too big to row, the barque and the brigantine, take the tow');
 check(TOW.fee === 400 && TOW.speed > 1 && TOW.speed < 3 && TOW.inOff < TOW.out && TOW.near >= 400, `a ${TOW.fee} coin tow at ${TOW.speed} m/s, in to ${TOW.inOff} m off a dock head, out to ${TOW.out} m, within ${TOW.near} m`);
 check(/anchor off/i.test(NO_MOOR) && /tow/.test(NO_MOOR) && /too big/i.test(ROW_TIERS[BQ].noRow), 'she lies alongside no quay and rows no sweeps, and says why');
 
@@ -125,6 +126,12 @@ use(tierOf('classic')); boat.position.set(30, boat.position.y, 420); step(2);
 check(!tow.toggle(t) && tow.hint(KK) === '', 'on any other boat O is the oars, as before');
 use(BQ); yard.tender = { tier: tierOf('dinghy') };
 check(!tow.toggle(t), 'nor in her ship\'s boat');
+
+// the brigantine calls it too: towed in to anchor off the same quay
+yard.tender = null; use(BG); boat.setAnchor && boat.setAnchor(false); boat.position.set(30, boat.position.y, 420); boat.heading = 2.5; state.g.money = 1000; step(2);
+check(/\[O\] harbour tow/.test(tow.hint(KK)) && tow.toggle(t) && tow.on && state.g.money === 600, `the brigantine: O calls the tow ("${said[said.length - 1]}")`);
+n = 0; while (tow.on && n < 30 * 900) { step(30); n += 30; }
+check(!tow.on && Math.hypot(boat.position.x, boat.position.z - (40 + TOW.inOff)) < 4, 'and she is brought in to the anchorage');
 
 console.log(fails ? `${fails} FAILED` : 'all harbour tow checks pass');
 process.exit(fails ? 1 : 0);

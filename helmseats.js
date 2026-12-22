@@ -47,6 +47,8 @@ export const HELM = {
   grip: 1.17,             // m along the tiller where the steering hand goes (ahead of the seat's front edge); 0.95 before
   gripCat: 0.95,          // the catamaran's tiller starts 0.3 m further forward, so her hand point is already ahead of the seat
   tillerLean: 0.42,      // rad: how far he leans over to the tiller from the seat (character.js seat(); 0.26 before) so the straight arm reaches it
+  // a tiller that stands out on her quarter (the fjord boat's side rudder), breast high at the gunwale: he sits this far toward it on the thwart, and hardly leans
+  sideAt: 0.24, sideLean: 0.12,
   lean: 1.4,              // his back leans against the heel by this times the roll (the animator halves it and stops at 0.2 rad)
   back: { h: 0.3, t: 0.04, z: 0.04 },   // the catamaran's seat back: height above the seat, thickness, gap behind the seat
 };
@@ -62,6 +64,8 @@ export const WHEEL = {
   grate: [0.3, 0.32],     // m: the grating he stands on, aft and forward of his feet
   rimW: 0.035, spokes: 8, handle: 0.16,   // the rim's half thickness, the spokes, how far a spoke's handle stands past the rim
 };
+/** How far the seated helmsman leans over to his tiller (rad). */
+export const tillerLean = (model) => (Math.abs(model?.tiller?.position.x || 0) > 0.3 ? HELM.sideLean : HELM.tillerLean);
 export const isWheelHelm = (G) => !!(G && G.wheel && !G.small);
 export const WHEEL_ROOT_Y = -HELM.footDown + 0.008;   // the standing helmsman's root in the captain group (his soles reach 7 mm under it)
 
@@ -238,6 +242,7 @@ export function fitHelm(model, G) {
     model.capMax = S.cap;
     if (model.capFoot && !model.capFoot.lifted) { model.capFoot[2] += S.lift; model.captain.position.y = model.capFoot[2]; model.capFoot.lifted = true; }
   }
+  model.helmAt = G && G.small === 'fjordboat' ? -HELM.sideAt : 0; if (sailor) sailor.position.x = model.helmAt;   // (crew.js seats a friend there too)
   model.helmGrip = G && G.cat ? HELM.gripCat : G && G.small ? 0.95 : HELM.grip;
   return model;
 }

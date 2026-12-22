@@ -26,6 +26,7 @@ ok('the whimbrel is the Hudsonian whimbrel, the warbler the mangrove yellow warb
 const noNest = Object.keys(BIRD_NOTES).filter((id) => !BIRD_NOTES[id].nest).sort();
 ok('fifteen birds do not nest here, and have no nest picture', noNest.length === 15 && noNest.every((id) => BD.posesFor(id).length === 3 && !BD.posesFor(id).some((p) => p[0] === 'nest')), noNest.join(' '));
 ok('a nesting bird has all four poses', BD.posesFor('booby').length === 4 && BD.posesFor('blacknoddy').length === 4);
+ok('the north\'s eider and eagle have a group, a place and facts for their pages, no nest picture, and stay off the list', BD.groupOf(BIRD_BY_ID.eider) === 'sea' && BD.groupOf(BIRD_BY_ID.seaeagle) === 'prey' && ['eider', 'seaeagle'].every((id) => BIRD_BY_ID[id].where && BIRD_BY_ID[id].facts.length && BD.posesFor(id).length === 3 && !ids.includes(id)));
 
 // ---------------------------------------------------------------- groups and rarity
 const count = (g) => BIRD_LIST.filter((B) => BD.groupOf(B) === g).length;

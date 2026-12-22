@@ -128,8 +128,8 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     const cz = (P.z0 + P.z1) / 2, hl = (P.z1 - P.z0) * 0.35, cx = r.x + fx * cz, czw = r.z + fz * cz, bw = P.beam(cz) * 0.7;
     let y = 0, pitch = 0, roll = 0;
     if (ocean.heightAt) {
-      const hb = ocean.heightAt(cx + fx * hl, czw + fz * hl, t), hs = ocean.heightAt(cx - fx * hl, czw - fz * hl, t);
-      const hp = ocean.heightAt(cx + lx * bw, czw + lz * bw, t), hq = ocean.heightAt(cx - lx * bw, czw - lz * bw, t);
+      const hb = (ocean.feelAt ?? ocean.heightAt)(cx + fx * hl, czw + fz * hl, t, ship.root), hs = (ocean.feelAt ?? ocean.heightAt)(cx - fx * hl, czw - fz * hl, t, ship.root);
+      const hp = (ocean.feelAt ?? ocean.heightAt)(cx + lx * bw, czw + lz * bw, t, ship.root), hq = (ocean.feelAt ?? ocean.heightAt)(cx - lx * bw, czw - lz * bw, t, ship.root);
       y = (hb + hs + hp + hq) / 4; pitch = -Math.atan2(hb - hs, 2 * hl) * 0.8; roll = Math.atan2(hp - hq, 2 * bw) * 0.6;
     }
     _e.set(pitch, r.h, roll, 'YXZ'); ship.root.quaternion.setFromEuler(_e);

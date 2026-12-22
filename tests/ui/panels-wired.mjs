@@ -14,8 +14,12 @@ const PANELS = {
   'trade-ui.js': 'trade', 'traders.js': 'traders', 'travel.js': 'travel',
 };
 // modules with an isOpen that is not a panel of its own: the pause menu itself, its settings gear, the story card (it sits on the
-// journal and ruins), the tackle picker (a hold-T wheel).
-const EXEMPT = new Set(['menu.js', 'settings.js', 'story.js', 'tackle-look.js']);
+// journal and ruins), the tackle picker (a hold-T wheel); and the three that lie over a panel already counted, checked below.
+const EXEMPT = new Set(['menu.js', 'settings.js', 'story.js', 'tackle-look.js', 'beta.js', 'whatsnew-ui.js', 'worldchart.js']);
+const src = (f) => readFileSync(ROOT + f, 'utf8');
+for (const f of ['beta.js', 'whatsnew-ui.js']) ok(`${f}: lies over the pause menu (held still, hidden) and takes every key while open`, /menu\.suspend = true/.test(src(f)) && /stopImmediatePropagation\(\)/.test(src(f)));
+ok("whatsnew-ui.js: opened on its own after the title, it holds the pause itself", /pauseHold\(state, 'whatsnew'/.test(src('whatsnew-ui.js')));
+ok('worldchart.js: only opens with the map open under it, which panelOpen and canOpen read', /!map\.isOpen && !map\.open\(\)/.test(src('worldchart.js')));
 
 const panelOpen = (html.match(/const panelOpen = [^\n]*/) || [''])[0];
 const menuLine = (html.match(/const menu = createMenu\([^\n]*/) || [''])[0];

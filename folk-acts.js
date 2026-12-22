@@ -402,7 +402,7 @@ function createSystem(scene) {
   scene.add(shadows);
   // Anybody not stepped since the last picture (their island unloaded, their module dropped them) loses props and shadow.
   // Nothing is hidden while nobody at all is stepped (the game frozen for a photo or a test).
-  // (its count stays 0, so no instance is drawn or sent (upTo); it stays in the draw list as the frame's hook below, so it is not hidden)
+  // (its count is the highest slot in use so far: it stood at 0 from the day it was written, so nobody had a shadow (8.06). The mesh is also the frame's hook below)
   shadows.visible = false;
   shadows.onBeforeRender = () => {
     if (stepped) { for (const p of people) if (p.drawn && p.mark !== frame) hide(p); frame++; stepped = false; }
@@ -521,7 +521,7 @@ function createSystem(scene) {
     for (const k in p.on) if (p.on[k] && !has(k)) { const K = meshes[k]; K.im.setMatrixAt(p.slots[k], ZERO); upTo(K.im.instanceMatrix, K.im.count); p.on[k] = false; if (--K.shown <= 0) { K.shown = 0; K.im.visible = false; } }
     if (p.sh >= 0 && !p.noShadow) {
       const r = TUNE.shadowR * s * (p.act && ACTS[p.act]?.mask === 'full' ? 1.25 : 1);
-      _m.compose(_p.set(e[12], gy + 0.03, e[14]), _q.identity(), _s.set(r, 1, r)); shadows.setMatrixAt(p.sh, _m); upTo(shadows.instanceMatrix, shadows.count); shadows.visible = true;
+      _m.compose(_p.set(e[12], gy + 0.03, e[14]), _q.identity(), _s.set(r, 1, r)); shadows.setMatrixAt(p.sh, _m); if (p.sh >= shadows.count) shadows.count = p.sh + 1; upTo(shadows.instanceMatrix, shadows.count); shadows.visible = true;
     }
     p.drawn = true;
   }
