@@ -1,6 +1,7 @@
 // Gullhaven at night (town-light.js): the windows by the hour, the same hours near and far, the lamplight on the town's own
 // surfaces, and the borrowed lamp slots.
 //   node --import ./tests/zone/on-index.mjs tests/town/night-node.mjs      Node only, about 30 s. Prints PASS / FAIL lines.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
 const C = await collect(), W = C.W;

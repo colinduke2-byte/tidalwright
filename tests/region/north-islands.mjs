@@ -16,6 +16,7 @@
 // 4. Both build headless through the frame ledger as world.js drives them (lod.js frameBudget, a 3 ms slice a frame), with no step
 //    of 30 ms or more, no NaN, triangles under the near budget, and only the kit's materials or those warm() lists; one buildFar
 //    each, under 20000 triangles and 30 ms (world.js builds it in one frame).
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { readdirSync } from 'node:fs';

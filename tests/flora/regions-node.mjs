@@ -18,6 +18,7 @@
 //     - nothing grows on islandsC's new landforms: the Gate's palm islet, Stillwater Rock's zawn, the Lantern Cays' low-water bar;
 //     - a far-region island's near group, plants and all, draws under its 250000-triangle cap (Longfjord printed only);
 //  4. the Tangle Isles' ground under the mangroves is mud and olive, not lawn green (I-17).
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');

@@ -7,6 +7,7 @@
 // degrees of heel each way and 4 degrees of pitch (the water then lies differently against her: the swim is re-levelled), and
 // with every part fitted (her dive platform among them). Also: the way down the ladder, the jump over the side from her deck, and the
 // climb from a dock 1.15 m above the water. Prints one line per boat and ALL PASS, or FAIL lines and exits 1.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 register('../ship/hooks.mjs', import.meta.url);

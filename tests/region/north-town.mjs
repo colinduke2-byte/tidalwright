@@ -20,6 +20,7 @@
 //    taking 30 ms or more (after the warm, town.js townWarm, has run as the warmer runs it at sea); each person has an "E talk to
 //    <name>" interactable; talking says their first line and a teacher calls cooking.teach; a bark is their own line; nobody is drawn
 //    at 2 in the morning; hide and dispose take everything away.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { MODULES } from '../../regions/modules.js';

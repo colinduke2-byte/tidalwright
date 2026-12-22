@@ -16,6 +16,7 @@
 //   6. the birds: Puffin Stack's colony from the package's bird list, the eagles over the walls, the eider and the eagle in
 //      birds.js, the north's sea mix (no booby or frigatebird).
 // Prints PASS / FAIL lines and ALL PASS; exit code 1 on a failure.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { createHash } from 'node:crypto';

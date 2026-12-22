@@ -4,6 +4,7 @@
 // circle the dressing brings is clear of the quay's walking line, the streets, the spots, the doors, the berth, the ladders and the stall;
 // every thing on the quay's root steps can be climbed; the kit's exports still give other modules the counts they had before; no
 // step of the build is over 30 ms; the smoke is one draw, stands on the chimneys and is cold at night.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
 const C = await collect(), W = C.W;

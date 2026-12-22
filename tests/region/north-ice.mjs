@@ -22,6 +22,7 @@
 //    same places. The drag: exactly none anywhere outside the field (the whole region, the fjord below the field's edge, the
 //    lead's mouth outside it) and none at home; a boat in the lead loses way slowly, one in the pack fast. A boat that meets a
 //    solid floe at speed takes a hit and the floe's sentence; at 1 knot she stops with none. A berg in the pack pushes floes aside.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { MODULES } from '../../regions/modules.js';

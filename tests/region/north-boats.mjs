@@ -13,6 +13,7 @@
 //    boats finished in frames next to each other; with the real kit (boatkit.js, the page's ocean) the fjord boat is built through the
 //    ledger and EACH STEP is timed (under 30 ms), the sail set on the tack her course gives. Task 3.6: the system takes the kit's fine
 //    steps (the hull model split as ship.js buildBoatModelSteps splits it), each timed under 30 ms.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { MODULES } from '../../regions/modules.js';
