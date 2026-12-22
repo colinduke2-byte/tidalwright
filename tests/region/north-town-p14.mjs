@@ -69,7 +69,8 @@ for (const st of Q.stairs) {
 // ---- 4. the lights ---------------------------------------------------------------------------------------------------------------
 const spec = T.lightSpec(plan, H);
 const nWin = plan.houses.reduce((n, h) => n + T.houseWindows(h).length, 0);
-ok(`a pane for every house window and four for the hall (${spec.windows.length} = ${nWin} + 4)`, spec.windows.length === nWin + 4);
+const nHigh = T.HALL.high.length;   // the row of small panes under the hall's upper roof
+ok(`a pane for every house window, four for the hall and ${nHigh} under its upper roof (${spec.windows.length} = ${nWin} + 4 + ${nHigh})`, nHigh >= 3 && spec.windows.length === nWin + 4 + nHigh);
 ok(`lanterns: the quay's two, the hall's door, the stall (${spec.lamps.length})`, plan.lanterns.filter((l) => l.on === 'quay').length === 2 && plan.lanterns.filter((l) => l.on === 'wall').length === 2 && spec.lamps.length >= plan.lanterns.length);
 ok(`smoke from every chimney, the hall and the smokehouse (${spec.smoke.length})`, spec.smoke.length === plan.houses.length + 2);
 ok('the quay\'s two lanterns keep their pools on the quay\'s top (clipped)', spec.lamps.filter((l) => l.clip).length === 2 && spec.lamps.filter((l) => l.clip).every((l) => l.clip.hw <= Q.w / 2 && l.clip.hd <= Q.len / 2));

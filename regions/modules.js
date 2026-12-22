@@ -356,6 +356,7 @@ export const MODULES = {
   'regions/north/ice.js': ['global', 'the cold north\'s ice record: the bergs\' calving and paths, the Ice Wall\'s front and the pack ice field (data; ice.js reads it)'],
   'regions/north/people.js': ['global', 'Ravenhithe\'s fourteen people: their days, barks and talk, the stall keeper, the boatwright and the teachers (data)'],
   'regions/north/town.js': ['global', 'Ravenhithe: its plan, buildings and far model (fjordland.js dressing hooks), the fires for coldwater.js, and the people system (systems.js); global kits only'],
+  'regions/north/town-parts.js': ['global', 'Ravenhithe\'s street walls, drain and lanterns, the green, the drying frame, the beach boats and house fronts (town.js plans and draws them through it); global kits only'],
   'regions/north/lights.js': ['global', 'Ravenhithe\'s lit windows, lanterns, hearth fire and chimney smoke (Phase 14 S-03): drawn by town.js installTown from the plan, the hour and the clock; lamp slots 1 and 2 held while near'],
   'regions/north/trade.js': ['global', 'Ravenhithe\'s fish quay stall, its pure price rules and the boat shed (task 2.5)'],
   'regions/north/recipes.js': ['global', 'the cold north\'s five dishes and their teachers (task 2.5)'],
