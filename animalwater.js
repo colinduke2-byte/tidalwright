@@ -59,7 +59,7 @@ export function waterMaterial(look = null) {
         } else {                                              // the rest face the camera
           c = viewMatrix * vec4(aA.xyz, 1.0);
           float far = smoothstep(25.0, 170.0, -c.z), r = aA.w * (1.0 + 1.5 * far);
-          if (kind > 2.5 && kind < 3.5) r = aA.w * (0.4 + 1.5 * sqrt(u)); else r = max(r, min(-c.z * 0.0011, aA.w * 3.0));   // (a drop is never drawn under about a pixel: 30 m off, half the splash was too fine to be drawn)
+          if (kind > 2.5 && kind < 3.5) r = aA.w * (0.4 + 1.5 * sqrt(u)); else r = max(r * (kind < 0.5 ? mix(0.5, 1.0, smoothstep(5.0, 22.0, -c.z)) : 1.0), min(-c.z * 0.0011, aA.w * 3.0));   // (a drop is never drawn under about a pixel: 30 m off, half the splash was too fine to be drawn)
           vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
           vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
           float st = kind < 0.5 ? min(sp * 0.014, r * 2.0) : (kind > 1.5 && kind < 2.5 ? r * 1.5 : 0.0);
@@ -80,11 +80,12 @@ export function waterMaterial(look = null) {
         float fade = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.6, 1.0, u));
         if (kind < 0.5) { a = (1.0 - smoothstep(0.15, 1.0, r2)) * 0.8 * fade; }
         else if (kind < 1.5) {
-          // white water that opens into lace as it ages: soft at its edge, the sea showing through more and more
-          vec2 p = vUv * 1.9 + vK.w * 37.0;
-          float n = vn(p) * 0.5 + vn(p * 2.7 + 11.0) * 0.32 + vn(p * 6.5 + 5.0) * 0.18, edge = 1.0 - smoothstep(0.1, 1.0, r2);
-          float body = smoothstep(0.3 + 0.12 * u, 0.62 + 0.2 * u, n * edge * 1.5), lace = smoothstep(0.03, 0.2, abs(vn(p * 3.3 + 3.0) - 0.5));
-          a = body * mix(1.0, lace, 0.3 + 0.7 * smoothstep(0.02, 0.3, u)) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.3, 1.0, u)) * 0.66;
+          // white water that opens into lace as it ages: a torn outline, then holes in it, then a net of threads that thins away
+          vec2 p = vUv * 1.9 + vK.w * 37.0; float n1 = vn(p), n2 = vn(p * 2.7 + 11.0), n3 = vn(p * 6.5 + 5.0), n = n1 * 0.5 + n2 * 0.32 + n3 * 0.18;
+          float edge = (1.0 - smoothstep(0.15, 0.95, r2 * (0.5 + 1.5 * vn(p * 1.3 + 3.0)))) * (1.0 - smoothstep(0.8, 1.0, r2));
+          vec2 q = p + 0.4 * (vec2(n2, vn(p * 2.0 - 7.0)) - 0.5); float w = max(0.3 - 0.2 * smoothstep(0.0, 0.6, u), min(0.3, 2.5 * fwidth(p.x)));
+          float net = 1.0 - smoothstep(w * 0.35, w, min(abs(vn(q * 3.1 + 3.0) - 0.5), 1.25 * abs(vn(q * 6.3 - 8.0) - 0.5)));
+          a = smoothstep(0.26 + 0.1 * u, 0.6 + 0.2 * u, n * edge * 1.5) * mix(1.0, net, smoothstep(0.0, 0.22, u)) * (0.8 + 0.2 * n3) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.4, 1.0, u)) * 0.8;
           col = mix(uCol, uSea, 0.12 + 0.3 * u);
         } else if (kind < 2.5) { a = (1.0 - smoothstep(0.55, 1.0, r2)) * (1.0 - smoothstep(0.85, 1.0, u)); col = uCol * mix(vec3(0.44, 0.52, 0.6), vec3(1.0), smoothstep(-0.5, 0.4, vUv.x)); }
         else if (kind < 3.5) {
@@ -356,11 +357,11 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
     // the first of it to part the water, and a back fin on its own, push a small V
     const h = Math.atan2(b.vx, b.vz);
     if (U > 0.6 && front >= 0 && b.out[front] === 1 && Math.abs(pitch) < 0.7) { A[0] += dt * (1.5 + U) * 0.9; if (A[0] > 1) { A[0] = 0; const zi = G.z[front] * s; vee(x + fxx * zi, z + fzz * zi, h, U, G.w[front] * s + 0.05, 0.3 + 0.75 * big, 0.55 * k); } }
-    else if (G.fin && U > 0.35 && front < 0) {
+    if (G.fin && U > 0.35 && (front < 0 || !G.cet)) {
       const F = G.fin, fy = y + sp * F.z * s + cp * Math.cos(roll) * F.top * s, qx = x + fxx * F.z * s, qz = z + fzz * F.z * s, sea = seaN + (seaT - seaN) * 0.4;
       const o = fy - sea; if (o > 0.02 && o < 3) {
-        A[1] += dt * (2 + 1.6 * U); if (A[1] > 1) { A[1] = 0; vee(qx, qz, h, U, 0.03 + 0.02 * L, 0.3 + 0.5 * big, 1.15 * k, 1.7); }
-        A[2] += dt * (1 + 1.5 * U) * k; if (A[2] > 1) { A[2] = 0; fx.spawn(WK.foam, qx - fxx * F.root * s, sea + 0.07, qz - fzz * F.root * s, 0, 0, 0, 0.13 + 0.2 * big, rr(1.8, 3.4), 0.75, 0, 0.5); if (U > 1.4) drop(qx, sea + 0.05, qz, b.vx * 0.5 + rr(-0.3, 0.3), rr(0.5, 1.1), b.vz * 0.5 + rr(-0.3, 0.3), 0.022, sea); }
+        A[1] += dt * (2 + 1.6 * U); if (A[1] > 1) { A[1] = 0; vee(qx, qz, h, U, 0.03 + 0.02 * L, 0.42 + 0.7 * big, 1.5 * k, 1.8); crest(qx + Math.sin(h) * 0.06 * L, qz + Math.cos(h) * 0.06 * L, h + Math.PI / 2, b.vx, b.vz, 0.12 + 0.12 * big, 0.5, 1.1 * k); }
+        A[2] += dt * (1 + 1.5 * U) * k; if (A[2] > 1) { A[2] = 0; fx.spawn(WK.foam, qx - fxx * F.root * s, sea + 0.07, qz - fzz * F.root * s, 0, 0, 0, (0.2 + 0.34 * big) * rr(0.7, 1.3), rr(2.6, 4.6), 0.9, 0, 0.5); if (U > 1.4) drop(qx, sea + 0.05, qz, b.vx * 0.5 + rr(-0.3, 0.3), rr(0.5, 1.1), b.vz * 0.5 + rr(-0.3, 0.3), 0.022, sea); }
       }
     }
     if (back >= 0 && U < 0.9) {   // lying there, awash: the swell laps at it and small broken wavelets go out from its sides
