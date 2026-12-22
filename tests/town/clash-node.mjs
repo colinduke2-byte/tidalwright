@@ -63,11 +63,12 @@ const local = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry), dx = 
 {
   const p = B.mesh.geometry.attributes.position, ix = B.mesh.geometry.index, n = ix ? ix.count : p.count, V = (i) => { const k = ix ? ix.getX(i) : i; return [p.getX(k), p.getY(k), p.getZ(k)]; }, bad = new Map(), sq = L.square;
   const ways = Object.values(L.streets).map((S) => ({ ...S, id: Object.keys(L.streets).find((k) => L.streets[k] === S) })), near = (x, z, d) => B.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + d);
-  const fronts = B.specs.map((q) => q.f), stoop = (x, z) => fronts.some((f) => { const [a, b] = local(f, x, z); return b > f.d / 2 && b < f.d / 2 + 3 && Math.abs(a) < (f.noDoor ? f.w / 2 : 1.1); });   // a house's own steps may end on the first 0.45 m of the paving
+  const fronts = B.specs.map((q) => q.f), stoop = (x, z) => fronts.some((f) => { const [a, b] = local(f, x, z); return b > f.d / 2 && b < f.d / 2 + 4.2 && Math.abs(a) < (f.noDoor ? f.w / 2 : 1.1); });   // a house's own steps may end on the first 0.45 m of the paving
   const look = (x, y, z) => {
     const h = y - H(x, z); if (h < 0.25 || h > 2.1) return; const [u, v] = L.toUV(x, z);
     if (Math.abs(u - sq.u) < sq.hu - 0.1 && Math.abs(v - sq.v) < sq.hv - 0.1) { if (Math.abs(v - sq.v) > 1.5 && near(x, z, 0.9)) return; bad.set('square ' + uv(x, z), f1(h)); return; }
-    for (const S of ways) { const q = TP.nearestOnLine(S.pts, x, z); if ((q.i === 0 && q.t === 0) || (q.i === S.pts.length - 2 && q.t === 1)) continue; if (q.d > S.hw - (stoop(x, z) ? 0.45 : 0.12)) continue; if (S.steps && h < 0.45) continue; bad.set(S.id + ' ' + uv(x, z), f1(h)); }
+    for (const S of ways) { const q = TP.nearestOnLine(S.pts, x, z); if ((q.i === 0 && q.t === 0) || (q.i === S.pts.length - 2 && q.t === 1)) continue; if (stoop(x, z) && Math.hypot(S.pts[S.pts.length - 1].x - x, S.pts[S.pts.length - 1].z - z) < 1.6) continue;   // (the school's steps come down onto the end of its street)
+      if (q.d > S.hw - (stoop(x, z) ? 0.45 : 0.12)) continue; if (S.steps && h < 0.45) continue; bad.set(S.id + ' ' + uv(x, z), f1(h)); }
   };
   const box = [Infinity, -Infinity, Infinity, -Infinity]; for (const S of ways) for (const q of S.pts) { box[0] = Math.min(box[0], q.x - 12); box[1] = Math.max(box[1], q.x + 12); box[2] = Math.min(box[2], q.z - 12); box[3] = Math.max(box[3], q.z + 12); }
   for (let i = 0; i < n; i += 3) {

@@ -703,7 +703,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
           const x = a.x + ux * s0 + nx * 2.35, z = a.z + uz * s0 + nz * 2.35; if (H(x, z) < 0.55 || Math.hypot(x - Q.root.x, z - Q.root.z) < 5 || (L.slip && TP.nearestOnLine([{ x: L.slip.x0, z: L.slip.z0 }, { x: L.slip.x1, z: L.slip.z1 }], x, z).d < 2.7)) continue;
           if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2) || L.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.5)) continue;
           const k = [0, 1, 0, 2, 0, 4][n++ % 6];
-          Kit.onGround(Kt, x, z, Math.atan2(ux, uz) + hashN(i, s0), 0.4, 0.3);
+          Kit.onGround(Kt, x, z, Math.atan2(ux, uz) + (k === 1 || k === 4 ? -Math.PI / 2 + (hashN(i, s0) - 0.5) * 0.3 : hashN(i, s0)), 0.4, 0.3);   // (pots in a row along the kerb, not over it)
           if (k === 0 || k === 3) { P.lathe(0, -0.1, 0, [[0.21, 0], [0.18, 0.1], [0.14, 0.32], [0.2, 0.38], [0.2, 0.48], [0, 0.52]], 6, Kit.PAL.tar); obstacles.push({ x, z, r: 0.3 }); }
           else if (k === 1) { Kit.prop.coil(P, i); P.push(0.7, 0, 0.2); Kit.prop.pot(P, i + 1); P.pop(); obstacles.push({ x, z, r: 0.6 }); }
           else if (k === 2) { Kit.prop.netHeap(P, i + 7); obstacles.push({ x, z, r: 0.7 }); }
@@ -760,7 +760,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // boats drawn up on the hard at the head of the inlet, bows up the shingle, and net racks with nets drying (town-plan.js HARD)
     for (const [i, [u, v, off, kind, col]] of L.hard.boats.entries()) {
       const w = L.W(u, v); if (H(w.x, w.z) < -0.4 || obstacles.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < 2.5)) continue;
-      Kit.onGround(Kt, w.x, w.z, Math.atan2(-L.ax, -L.az) + off, 1.6, 1); P.push(0, 0.12, 0, 0, 0, (i % 2 ? 1 : -1) * 0.12); Kit.drawBoat(P, kind, Kit.lin(col), 20 + i); P.pop();
+      Kit.onGround(Kt, w.x, w.z, Math.atan2(-L.ax, -L.az) + off, 1.6, 1); P.push(0, 0.12, 0, 0, 0, (i % 2 ? 1 : -1) * 0.12); Kit.drawBoat(P, kind, Kit.lin(col), 20 + i, { whole: true }); P.pop();
       obstacles.push({ x: w.x, z: w.z, r: 1.3 }, { x: w.x - L.ax * 1.6, z: w.z - L.az * 1.6, r: 1.0 }, { x: w.x + L.ax * 1.6, z: w.z + L.az * 1.6, r: 1.0 });
     }
     for (const [i, [u, v, off]] of L.hard.racks.entries()) {
@@ -835,7 +835,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const v = vEdge - side * (kind === 'crabber' ? 9 : 6.5), w = L.W(u, v);
         if (L.Huv(u, v) > -1.7 || Math.hypot(w.x - Q.moor.x, w.z - Q.moor.z) < 14 || taken.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 9)) continue;
         if (buoyAtSafe(L, w)) continue;
-        const mgeo = Kit.boatGeo(kind, Kit.lin(col), seed), m = new THREE.Mesh(mgeo, solid2Plain()); m.name = 'town-boat'; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
+        const mgeo = Kit.boatGeo(kind, Kit.lin(col), seed, { whole: true }), m = new THREE.Mesh(mgeo, solid2Plain()); m.name = 'town-boat'; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
         m.position.set(w.x, 0, w.z); grp.add(m); taken.push(w);
         boats.push({ m, x: w.x, z: w.z, yaw0: hdg + (hashN(k, 5) - 0.5) * 0.5, ph: k * 2.3, len: kind === 'crabber' ? 6.2 : kind === 'gig' ? 5.2 : 3.5 });
       }

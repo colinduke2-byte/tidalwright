@@ -330,7 +330,7 @@ const DRAW = {
   leaf(P, q) { const c = mulc(GATEC[Math.floor(hash(q.seed, 61) * GATEC.length)], 0.95), y = q.yh + 0.12; for (const s of [-0.5, -0.17, 0.17, 0.5]) P.box(s, y + 0.42, 0, 0.13, 0.8 + 0.08 * Math.cos(s * 3), 0.03, c, { skip: '-y-x+x' }); for (const h of [0.18, 0.66]) P.box(0, y + h, 0.03, 1.12, 0.07, 0.03, mulc(c, 0.8)); },
   rail(P, q) { const y = (t) => (q.ya + (q.yb - q.ya) * t); for (const t of [0.02, 0.98]) P.box((t - 0.5) * q.hw * 2, y(t) + 0.32, 0, 0.055, 1.25, 0.055, PAL.iron, { skip: '-y' }); for (const h of [0.92, 0.5]) P.beam([-q.hw, y(0) + h, 0], [q.hw, y(1) + h, 0], h > 0.9 ? 0.06 : 0.035, PAL.iron); },
   terrace(P, q) {
-    const y0 = q.y - 0.3, y1 = q.top, f = -q.up, hd = q.hd, c = stoneOf(q), hw = q.hw + 0.05;
+    const y0 = q.y - 0.3, y1 = q.top, f = -q.up, hd = q.hd, c = stoneOf(q), hw = q.hw + 0.09;
     stones(P, hw, y0, y1 - 0.05, hd + 0.04, hd - 0.03, f, c, q.seed); ends(P, hw, y0, y1 - 0.02, hd, hd - 0.03, mossy(mulc(c, 0.85), 1, y0), q.cap);
     const m = (hash(q.seed, 54) - 0.5) * 0.7; for (const [a, b, k] of q.seed % 3 ? [[-hw, hw, 0]] : [[-hw, m, 0], [m, hw, 1]]) P.box((a + b) / 2, y1 + 0.02, (hd - 0.14) * f, b - a - 0.01, 0.12 + 0.05 * hash(q.seed, k, 55), 0.34, mossy(mulc(PAL.stoneL, 0.8 + 0.22 * hash(q.seed, k, 57)), q.seed, y1 - 0.4), { skip: '-y' });
     const zA = (hd - 0.28) * f, zB = -hd * f, lo = Math.min(zA, zB), hi = Math.max(zA, zB), sy = y1 - 0.03; P.quad([-hw, sy, hi], [hw, sy, hi], [hw, sy, lo], [-hw, sy, lo], mulc(q.style % 2 ? EARTH : EARTH2, 0.9 + 0.2 * hash(q.seed, 59)));

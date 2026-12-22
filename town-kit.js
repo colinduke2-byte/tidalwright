@@ -1250,12 +1250,12 @@ export function lightsOwner(layer, ranges, map = (id) => id) {
  * Planked topsides in the hull colour over a boot stripe and dark antifouling, a planked interior, thwarts, oars, a painter coil;
  * the crabber has a wheelhouse, a pot stack, a mast with a derrick and a row of fenders.
  */
-export function boatGeo(kind, hullCol, seed = 1) {
+export function boatGeo(kind, hullCol, seed = 1, opt = {}) {
   const b = new S.Builder(seed + 70), P = new Poly(b); P.at(0, 0, 0, 0); P.jit = 0.03;
-  drawBoat(P, kind, hullCol, seed); return b.geometry(false);
+  drawBoat(P, kind, hullCol, seed, opt); return b.geometry(false);
 }
 /** The same boat written into any Poly in its current frame (a boat hauled up on the shingle is merged into the town mesh). */
-export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: the hull alone, without oars and gear (a boat turned over)
+export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: the hull alone, without oars and gear (a boat turned over). opt.whole: transom and stem planked to the gunwale, and a crabber's pots inside her sides
   const o = { punt: { len: 3.5, beam: 1.35, draft: 0.2, free: 0.5 }, gig: { len: 5.2, beam: 1.3, draft: 0.18, free: 0.42 }, crabber: { len: 6.2, beam: 2.3, draft: 0.5, free: 0.95 } }[kind];
   const N = 10, rings = [], inner = [], hullC = hullCol, anti = kind === 'crabber' ? lin('#7a2c24') : lin('#3d4a3a'), white = lin('#eee9dc');
   const bw = (t) => (o.beam / 2) * Math.pow(Math.sin(Math.PI * (0.07 + 0.88 * t)), 0.5) * (t > 0.97 ? 0.3 : 1);
@@ -1279,18 +1279,18 @@ export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: 
   }
   for (let i = 0; i + 1 < N; i++) for (const [a, c] of [[0, 0], [4, 4]]) { const A = rings[i], B = rings[i + 1], Ai = inner[i], Bi = inner[i + 1]; P.quad(A[a], B[a], Bi[a], Ai[a], mulc(PAL.woodD, 1.1)); void c; }
   // transom and stem
-  const fan = (r, col) => { const c = [0, (r[0][1] + r[2][1]) / 2, r[0][2]]; for (let k = 0; k < 4; k++) P.tri(c, r[k], r[k + 1], col); };
+  const fan = (r, col) => { const c = [0, (r[0][1] + r[2][1]) / 2, r[0][2]]; for (let k = 0; k < 4; k++) P.tri(c, r[k], r[k + 1], col); if (opt.whole) P.tri(c, r[4], r[0], col); };
   fan(rings[0], (x, y, z) => mulc(hullC, 0.9)); fan(rings[N - 1], paint);
   const sh = (t) => o.free * (1 + 0.45 * t * t * t + 0.12 * (1 - t) * (1 - t));
   // rubbing strake along the gunwale, thwarts, oars, rowlocks
   for (const sd of [-1, 1]) for (let i = 0; i + 1 < N; i++) P.beam([sd * bw(i / (N - 1)) , sh(i / (N - 1)) + 0.02, rings[i][0][2]], [sd * bw((i + 1) / (N - 1)), sh((i + 1) / (N - 1)) + 0.02, rings[i + 1][0][2]], 0.07, PAL.woodD, 0.05);
   const thw = kind === 'crabber' ? [0.18] : [0.3, 0.54, 0.76];
-  for (const t of thw) P.box(0, sh(t) * 0.58, -o.len / 2 + o.len * t, bw(t) * 1.8, 0.05, 0.28, wood);
+  for (const t of thw) P.box(0, sh(t) * 0.58, -o.len / 2 + o.len * t, bw(t) * (opt.whole ? 1.64 : 1.8), 0.05, 0.28, wood);
   if (opt.bare) return;
   if (kind !== 'crabber') {
     for (const sd of [-1, 1]) { const z0 = -o.len / 2 + o.len * 0.42; P.beam([sd * 0.12, sh(0.4) * 0.65, z0 - 0.5], [sd * (bw(0.5) + 0.7), sh(0.5) + 0.06, z0 + 0.4], 0.05, PAL.woodL); P.box(sd * (bw(0.5) + 0.75), sh(0.5) + 0.06, z0 + 0.45, 0.14, 0.03, 0.4, PAL.woodL); P.box(sd * bw(0.45), sh(0.45) + 0.1, z0, 0.05, 0.1, 0.05, PAL.iron); }
-    P.push(0, sh(0.9) * 0.55, o.len * 0.38); prop.coil(P, seed); P.pop();
-    P.box(0, sh(0.05) * 0.5, -o.len / 2 + 0.3, bw(0.1) * 1.7, 0.04, 0.5, wood);   // stern sheets
+    P.push(0, opt.whole ? 0 : sh(0.9) * 0.55, o.len * (opt.whole ? 0.15 : 0.38)); prop.coil(P, seed); P.pop();
+    P.box(0, sh(0.05) * 0.5, -o.len / 2 + 0.3, bw(0.1) * (opt.whole ? 1.4 : 1.7), 0.04, 0.5, wood);   // stern sheets
     if (kind === 'gig') { P.beam([0, 0.3, o.len * 0.2], [0, 2.9, o.len * 0.18], 0.07, PAL.woodL); P.quad([0.0, 0.9, o.len * 0.2], [0, 2.6, o.len * 0.185], [0, 0.9, -0.6], [0, 0.9, -0.6], lin('#ece4cf')); }
   } else {
     // wheelhouse, with dark windows; a flat roof; pot stack aft; mast and derrick forward; fenders
@@ -1298,8 +1298,8 @@ export function drawBoat(P, kind, hullCol, seed = 1, opt = {}) {   // opt.bare: 
     P.box(0, wy + wh / 2, wz, ww, wh, wd, (x, y, z) => mulc(white, 0.85 + 0.15 * hash(Math.floor(y * 5), seed)), {});
     P.box(0, wy + wh + 0.04, wz, ww + 0.2, 0.08, wd + 0.2, PAL.woodD);
     for (const [wx, wzz, sx, sz] of [[0, wd / 2 + 0.01, 0.9, 0.5], [ww / 2 + 0.01, 0, 0.02, 0.8], [-ww / 2 - 0.01, 0, 0.02, 0.8]]) P.box(wx, wy + wh * 0.62, wz + wzz, sx, 0.45, sz > 0.1 ? 0.02 : 0.8, lin('#2a3a44'), {});
-    for (let i = 0; i < 3; i++) { P.push(-0.55 + i * 0.55, sh(0.1) * 0.45 + (i === 1 ? 0.35 : 0), -o.len / 2 + 0.9); prop.pot(P, i + seed); P.pop(); }
-    P.push(0, sh(0.15) * 0.45 + 0.4, -o.len / 2 + 1.5); P.push(0, 0, 0); prop.pot(P, seed + 5); P.pop(); P.pop();
+    for (let i = 0; i < 3; i++) { const [px, py, pz] = opt.whole ? [(i - 1) * 0.36, sh(0.1) * 0.62 + (i === 1 ? 0.3 : 0), i === 1 ? 0.85 : 1.25] : [-0.55 + i * 0.55, sh(0.1) * 0.45 + (i === 1 ? 0.35 : 0), 0.9]; P.push(px, py, -o.len / 2 + pz); prop.pot(P, i + seed); P.pop(); }
+    P.push(0, sh(0.15) * (opt.whole ? 0.62 : 0.45) + 0.4, -o.len / 2 + 1.5); P.push(0, 0, 0); prop.pot(P, seed + 5); P.pop(); P.pop();
     P.beam([0, wy, o.len * 0.3], [0, wy + 3.4, o.len * 0.3], 0.1, PAL.woodL, 0.1);
     P.beam([0, wy + 2.9, o.len * 0.3], [0.9, wy + 1.4, o.len * 0.52], 0.05, PAL.woodD); P.beam([0.9, wy + 1.4, o.len * 0.52], [0.0, wy + 0.5, o.len * 0.3], 0.02, PAL.rope, 0.02);
     for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) P.lathe(sd * (o.beam / 2 + 0.12), sh(0.3 + i * 0.12) * 0.55, -o.len / 2 + o.len * (0.3 + i * 0.14), [[0.06, 0], [0.12, 0.12], [0.12, 0.25], [0.0, 0.3]], 6, lin('#e8553d'));
