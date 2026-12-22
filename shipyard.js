@@ -362,13 +362,14 @@ export function specOf(y, cloth = 0) {
 
 // ───────────────────────────── Handling ─────────────────────────────
 const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, wakeW: 1, wakeL: 1, anchorK: 1, twin: 0, punch: 1, twinProfile: null, reefArea: null, reefRate: 1,
-  b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, spar: 0 };
+  cz: 0, b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, spar: 0 };
 const PROBES0 = [3.5, 0, -3.1];
 /** Set boat.tune for a tier and its upgrades. The sloop with no upgrades gets exactly ocean.js's own numbers back. */
 export function applyTune(boat, tier, up = {}) {
   const T = boat.tune; if (!T) return;
   const G = RIG[tier], D = TIERS[tier].tune;
   Object.assign(T, TUNE0, D, heelTune(TIERS[tier].id)); T.tier = tier;
+  T.cz = tier ? G.cz || 0 : 0;   // (ocean.js: she pitches about her middle)
   const raw = up; up = effUp(up);   // rare parts count as a level for sale here, and rareTune adds their own difference at the end   // (rowing.js reads the tier: wear and upgrades scale T.hull, so the hull number alone cannot name her)
   if (G.small) {   // a short hull: her bow wave, and where she touches the bottom, from her own length
     const len = G.bow + 3.3;
@@ -609,10 +610,9 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (trim0 !== null) input.trim = trim0;
     if (rud0 !== null) input.rudder = rud0;
     const cz = S.tier ? RIG[S.tier].cz : 0;
-    if (cz) {   // a long hull turns and pitches about her middle, not about the helm
+    if (cz) {   // a long hull turns about her middle, not about the helm (ocean.js pitches her about it: tune.cz)
       const p = boat.position, h1 = boat.heading;
       if (!boat.puppet && h1 !== h0 && !(boat.moor && boat.moor.on)) { p.x -= cz * (Math.sin(h1) - Math.sin(h0)); p.z -= cz * (Math.cos(h1) - Math.cos(h0)); }   // (made fast: docking.js already turns her about her middle and places her itself)
-      p.y -= cz * Math.sin(st.pitch);
     }
     if (boat.puppet && plan && !synced) plan.followReef(boat.reef);   // a host that does not send its groups: follow the main reef
     if (refitted) drawExtraRig(model, st, boat.debug.mainClear || null, plan, clamp(dt || 0, 0, 0.05), t, LOOKU.sailGlow.value, createMainClearance);
