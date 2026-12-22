@@ -168,7 +168,7 @@ export const MODULES = {
   'dive.js': ['global'],
   'divelights.js': ['global'],
   'docking.js': ['global', 'moors at the Key jetty (:174) and at every loaded island dock (:409-414); reads no atlas'],
-  'farmarks.js': ['generic', 'the Key\'s far palms (world.js hands it the Key\'s own, at home only) and the change from any island\'s far version to its near one'],
+  'farmarks.js': ['global', 'the Key\'s far palms (world.js hands it the Key\'s own, at home only) and the change from any island\'s far version to its near one'],
   'farshadow.js': ['global'],
   'feel.js': ['global', 'feel (Phase 14): a jolt of the view on a hit, small sounds; reads damage, the purse and the toasts'],
   'fight.js': ['global'],
