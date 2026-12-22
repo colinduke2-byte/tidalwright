@@ -131,7 +131,7 @@ function strokeRow(out, src, o, N, S, M, a, b, tx, row, g1, g2, a1, a2, s1, s2, 
   }
 }
 const strokes = { value: null };
-/** The shared uniform of the strokes' texture, made at the first call (about 25 ms). Never dispose it. */
+/** The shared uniform of the strokes' texture, made at the first call (about 50 ms). Never dispose it. */
 export function strokeTex() {
   if (!strokes.value) {
     const N = GROUND_TEX.size * 4, t = new THREE.DataTexture(bakeStrokes(), N, N, THREE.RGBAFormat, THREE.UnsignedByteType); t.name = 'tw-ground-strokes';

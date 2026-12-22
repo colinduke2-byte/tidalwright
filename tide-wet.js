@@ -29,7 +29,7 @@ export const WET_LOOK = {
   line: 0.2, lineW: 0.07,   // the dark line where the last wave stopped: how dark, and half its width (m)
   pebble: 0.4,         // how much darker a wet pebble is
   sheen: [0.42, 0.3], // the sky (at a grazing look) and the sun on wet sand, where a film of water still stands
-  wrack: 0.72, wrackUp: 0.09, wrackW: 0.36,   // the high-water mark: how strong, how far above the wet line's top (m), half its width (m)
+  wrack: 0.52, wrackUp: 0.09, wrackW: 0.36,   // the high-water mark: how strong, how far above the wet line's top (m), half its width (m)
   weed: '#5a431c', shell: '#efe3cf',
   rock: { damp: 0.6, top: [0.75, 1.35], weed: [0.12, 0.5], weedCol: [0.5, 0.5, 0.24], barn: [0.3, 0.95] },   // bare rock: the damp band's tone and where it ends, the weed's top and colour, the barnacles' band (m)
   shallow: 0.1, ripple: 0.075,   // the first half metre of sea floor: how much lighter, and its ripples (they pass into seabed-detail.js's)
@@ -105,7 +105,7 @@ export function wetFrag2({ tex, rock, reach = '1.0' }) {
             diffuseColor.rgb *= max(twWg, 0.0);
             // the high-water mark: weed, bits of shell, dried foam. On real beaches: sand, gentle but not level, no mud, no path
             float twWx = (twWh - ${gf(L.runup)} - twWv - ${gf(L.wrackUp)}) / twWs + twWm * 0.9 + 0.35 * twWo.x;
-            float twWj = twSand * (1.0 - smoothstep(0.3, 0.45, twWs)) * smoothstep(0.022, 0.04, twWs) * (1.0 - twWayK) * (1.0 - smoothstep(0.1, 0.13, twWl) * (1.0 - smoothstep(0.24, 0.3, twWl)));
+            float twWj = twSand * (1.0 - smoothstep(0.3, 0.45, twWs)) * smoothstep(0.022, 0.04, twWs) * (1.0 - twWayK) * (1.0 - (1.0 - smoothstep(0.24, 0.3, twWl)) * max(smoothstep(0.1, 0.13, twWl), smoothstep(0.35, 0.5, (twWc.r - twWc.b) / max(twWc.r, 0.001))));   // (black sand is grey, mud is brown)
             if (abs(twWx) < 1.1 && twWj > 0.0) {
               float twWn2 = 1.0 - abs(twWx) / ${gf(L.wrackW)}, twWc2 = smoothstep(-0.55, 0.35, twWo.y + twWt.a * 1.4);
               float twWeed = smoothstep(-0.05, 0.3, twWn2 * 0.5 + twWt.r * 0.8 + twWt.a * 0.5 + twWt.g * 0.25 - 0.27) * step(-1.6, twWn2) * twWc2;
@@ -123,7 +123,7 @@ export function wetFrag2({ tex, rock, reach = '1.0' }) {
               float twRw = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, twRq - twWt.r * 0.35)) * smoothstep(-0.75, -0.2, twWh);
               twRo = mix(twRo, ${v3(K.weedCol)} * (min(twWl, 0.3) * 0.6 + 0.03) * (1.0 + twWt.r * 1.6), 0.75 * twRw);
               float twRb2 = smoothstep(${gf(K.barn[0])}, ${gf(K.barn[0] + 0.15)}, twRq) * (1.0 - smoothstep(${gf(K.barn[1] - 0.3)}, ${gf(K.barn[1])}, twRq)) * smoothstep(-0.12, 0.1, twWt.a);
-              twRo = mix(twRo, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(twWl, 0.6)), 0.6 * twRb2 * smoothstep(0.02, 0.16, twWt.g) * smoothstep(0.3, 0.6, abs(fract(twWt.b * 4.0 + twWt.r * 6.0) - 0.5) * 2.0));
+              twRo = mix(twRo, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(twWl, 0.6)), mix(0.32, 0.6, smoothstep(0.04, 0.14, twWl)) * twRb2 * smoothstep(0.02, 0.16, twWt.g) * smoothstep(0.3, 0.6, abs(fract(twWt.b * 4.0 + twWt.r * 6.0) - 0.5) * 2.0));
               diffuseColor.rgb = mix(diffuseColor.rgb, twRo, twWr * twWn);
             }` : ''}
           }

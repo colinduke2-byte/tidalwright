@@ -5,7 +5,7 @@
 //   G  sand    fine grain in soft lumps, a few pebbles (the wind ripples of a dry beach are drawn by ground-detail.js, only where they belong)
 //   B  stone   flat facets, each its own tone and tilt, with dark cracks between
 //   A  mottle  large soft blotches (made for a repeat of 10 to 40 m)
-// Use: shader.uniforms.uMyTex = groundTex();  then texture(uMyTex, uv).r - 0.5 is the mark. The one texture is shared by everything and
+// Use: shader.uniforms.uMyTex = groundTex();  then texture(uMyTex, uv).r - 0.5 is the mark. The one texture is shared by everything (ground-detail.js bakes a second one from it, strokeTex) and
 // lives as long as the page. It is made at the first call (about 20 ms warm, 50 ms cold), the same every time.
 // World mapping: with uv = world metres * k / 4096 (k whole) the marks stay put when the origin moves (origin.js moves by 4096 m).
 import * as THREE from 'three';

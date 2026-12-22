@@ -6,7 +6,7 @@
 // terrain's own shader paints the way on the ground: nothing to cut through, a soft and uneven edge, no draw call.
 //
 // How: the ways of an island are kept as a small map of the distance to the nearest path edge (one byte a cell, cells of half a metre:
-// Whalebone's 680 m trail is the largest, 0.7 MB), one island's at a time, the nearest. The shader reads it once a pixel and mixes in the way.
+// Whalebone's 680 m trail is the largest, 0.7 MB), one island's at a time, the nearest. The shader reads it once a pixel, only in the parts of the map that hold a way.
 //   registerWays(id, { ways: [{ pts: [[x, z]], hw }], colours: [middle, side] }) -> disposer   (trails.js, as an island is built)
 //   GROUND_WAYS.pick(x, z, free)   once a frame (terrain.js update): which island's map is up; builds it in short steps
 //   GROUND_WAYS.place()            after a move of the origin (terrain.js shift): the map keeps its place in the sea
@@ -25,7 +25,7 @@ export const WAYS_LOOK = {
   reach: 1200,                   // an island's map is up while the focus is this near its box
   soft: 0.11,                    // the edge fades over this far either side
   wander: [0.66, 0.55],          // the edge wanders by up to half of these: with the ground texture's blotches (1 m and less across) and with its tufts of grass (40 cm)
-  grid: 22,                      // the ground is asked for the map only in those of its grid x grid parts that hold a way (one bit each)
+  grid: 22,                      // the ground is asked for the map only in those of its grid x grid parts that hold a way (one bit each; at most 22: the shader's 16 whole numbers hold 512 bits)
   fringe: 0.7, worn: 0.3,        // how far out the grass is worn, and how much
   cover: 0.94,                   // how much of the ground's own colour the way hides
   far: [8, 30],                  // it fades out where one pixel covers this much ground lengthways
