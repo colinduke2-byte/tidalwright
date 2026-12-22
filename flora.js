@@ -21,9 +21,9 @@ import * as S from './shore.js';
 import { cluster, frond, core } from './foliage.js';
 import { UNDER, HOME_CLEAR, tint } from './veg-kit.js';
 import './flora-cold.js';   // the cold north's plants (Phase 14): registered in the same library, placed by LAYERS below
-import { TAU, mulberry, sm, clamp, fbm, mix } from './islands/common.js';
+import { TAU, mulberry, sm, clamp, fbm, mix, N } from './islands/common.js';
 import { planIslandTrails, trailClear, MANCHINEEL_TREES } from './trails.js';
-import { landDress } from './farmland.js';
+import { landDress, LANDS } from './farmland.js';
 import './islands-extra/lands.js';   // the islands' field and path plans
 
 const V3 = THREE.Vector3, C = S.C, lerpC = S.lerpC;
@@ -72,8 +72,9 @@ export const LAYERS = {
   // Gullhaven (Phase 14, I-02/I-03): the chalk down, Caribbean style: groves of wind-cut buttonwood on the down, dense clumps of dry
   // scrub, a few more wind-bent trees, and a dew pond with reeds in a fold of the down
   cliffs: [
-    { key: 'buttonwood', n: 70, band: [5, 60], slope: 0.45, size: [0.8, 1.25], tree: 0.3, where: 'inland', grove: 70, clump: 0.75, ry: 'lee' },
-    { key: 'dryscrub', n: 240, band: [6, 70], slope: 0.5, size: [0.7, 1.3], where: 'inland', clump: 0.7, grove: 30 },
+    { key: 'buttonwood', n: 105, band: [5, 60], slope: 0.45, size: [0.8, 1.25], tree: 0.3, where: 'inland', grove: 70, clump: 0.75, ry: 'lee' },
+    { key: 'dryscrub', n: 275, band: [6, 70], slope: 0.5, size: [0.7, 1.3], where: 'inland', clump: 0.7, grove: 30 },
+    { key: 'bracken', n: 420, band: [7, 62], slope: 0.6, size: [0.8, 1.35], where: 'inland', clump: 0.6, grove: 20 },   // the bracken banks round the scrub (woods() draws all of these together)
     { key: 'windtree', n: 24, band: [8, 55], slope: 0.4, size: [0.8, 1.2], tree: 0.45, where: 'inland', ry: 'lee' },
     { feature: 'pond', n: 1, band: [8, 50], r: 5 },
     // the dry valleys fill up (December 2026): scrub and bracken-like fern down in the folds out of the wind, tight copses in the deepest.
@@ -138,6 +139,22 @@ LAYERS.volcano.push(   // the crater rim: pioneer fern and tussock in the ash wh
   { key: 'fern', n: 40, band: [100, 200], slope: 0.7, size: [0.6, 1.0], where: 'rim', clump: 0.8 },
   { key: 'tussock', n: 50, band: [100, 200], slope: 0.7, size: [0.6, 1.0], where: 'rim', clump: 0.8 },
 );
+/**
+ * Woods, scrub and open ground (woods() below): on these islands the loose scatter, the island's own and the layers', is drawn together where
+ * plants would really stand, the same plants and as many of them: woods in the hollows and on the damp ground, a thicket round their edge,
+ * tall grass and bracken beyond it, then open turf; trees and bushes along the field walls, a copse up wind of each farm building, flowers on
+ * the cliff edge and the path sides. What stands well already stays; a few loners are left in the open.
+ *   score: how the ground is judged, from hollow (how far it lies under the ground round it, over about 25 m and 70 m), patch (woods of about
+ *   scale metres by chance), local (how far each spot is judged against its own neighbourhood) and high (more to the good on higher ground, less if negative); band: heights (m) for trees and bushes;
+ *   room [tree, bush, cover]: square metres each plant takes, so how dense the woods, the thicket and the grass stand; wall, copse: shares
+ *   of the trees; move: share of the plants out of place that move; grow: how much bigger a bush stands in the thick of it; open: slope limit.
+ */
+export const WOODS = {
+  cliffs: { hollow: 1, patch: 0.75, scale: 80, local: 0.75, high: -0.1, band: [5, 58], room: [34, 14, 13], wall: 0.2, copse: 0.22, turf: 0.24, verge: 0.18, move: 0.9, grow: 0.75, open: 0.6 },
+  whalebone: { hollow: 1, patch: 0.7, scale: 80, local: 0.7, high: -0.1, band: [3.2, 38], room: [36, 13, 12], wall: 0.12, copse: 0.1, turf: 0.1, verge: 0.12, move: 0.85, grow: 0.55, open: 0.6 },
+  volcano: { hollow: 0.5, patch: 0.9, scale: 85, local: 0.4, high: 0, band: [5.2, 58], room: [42, 20, 16], wall: 0.06, copse: 0.06, turf: 0, verge: 0.12, move: 0.8, grow: 0.3, open: 0.6 },
+  kelprock: { hollow: 1.2, patch: 0.6, scale: 40, local: 0.3, high: 0, band: [3, 28], room: [30, 9, 6], wall: 0, copse: 0, turf: 0, verge: 0.1, move: 0.7, grow: 0.3, open: 0.6 },
+};
 /** Swaps of the island files' own plant keys for Caribbean ones (per island, or '*'; a function of the ground height picks by place): cool-climate shrubs and pines do not grow at 20 N. */
 export const SWAP = {
   '*': { gorse: (h) => (h < 4.5 ? 'seagrape' : 'dryscrub'), heath: 'dryscrub' },   // sea grape on the low ground by the shore, dry scrub above
@@ -293,7 +310,7 @@ function gumboGeo(lod) {
     else if (k < 2) b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(x, y, z)], [0.26, 0.1], 3, false), null, barkC);
     M.push([x, y, z, r * 1.25, r * 0.72]);
   }
-  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate'], n: [12, 5], size: [[1.2, 1.8], [1.8, 2.5]], belly: 0.7, sway: swayUp(4.5, 0.03) });
+  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate', 'twig'], n: [12, 5], size: [[1.45, 2.1], [2.0, 2.7]], core: [0.48, 0.6], belly: 0.7, sway: swayUp(4.5, 0.03) });
   return b.geometry(true);
 }
 /** West Indian tree fern (Cyathea arborea): a slender rough trunk with old leaf scars, a spreading crown of finely divided fronds. */
@@ -363,6 +380,17 @@ function canopyGeo(lod) {
   crownOf(b, lod, M, { g: col('#2f6236'), hi: col('#86ba5e'), cells: ['twig', 'glossy'], n: [16, 4], size: [[1.5, 2.3], [2.4, 3.3]], sway: swayUp(10, 0.012), lo: true });
   return b.geometry(true);
 }
+/** Bracken (Pteridium caudatum, the lacy bracken of the Caribbean hills): a waist-high stand some four metres across, many stems out of one
+ *  creeping root, green below and going rusty at the tips. Few triangles for the ground it covers: it is what fills a bank or a fold of the down. */
+function brackenGeo() {
+  const b = new S.Builder(817), rng = b.rng, tc = new THREE.Color(), g0 = col('#4a7434'), g1 = col('#93a94e'), rust = col('#a39048');
+  for (let k = 0; k < 11; k++) {
+    const a = k * 2.4 + rng() * 0.5, d = 0.25 + Math.sqrt(k / 11) * 1.35, x = Math.sin(a) * d, z = Math.cos(a) * d, la = a + (rng() - 0.5) * 1.6, dx = Math.sin(la), dz = Math.cos(la), L = 1.15 + rng() * 0.45, old = rng() * 0.45, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 2; j++) { const s = j / 2; cen.push(new V3(x + dx * L * 0.8 * s, -0.2 + L * (1.35 * s - 0.62 * s * s), z + dz * L * 0.8 * s)); sd.push(new V3(dz, 0.12 * (k & 1 ? 1 : -1), -dx).normalize()); hw.push([0.3, 0.52, 0.16][j]); }
+    frond(b, { cen, side: sd, hw, cell: 'frond2', col: (v, s) => lerpC(g0, g1, s, tc).lerp(rust, old * s), sway: (v) => Math.max(0, v.y) * 0.06 });
+  }
+  return b.geometry(true);
+}
 /** Dry coastal scrub (the windward limestone and the downs): a dense small-leaved grey-green bush with a few small yellow flowers. */
 function dryscrubGeo(lod) {
   const b = new S.Builder(813), rng = b.rng, M = [[0, 0.72, 0, 0.85, 0.72]];
@@ -430,6 +458,7 @@ export const PLANTS = {
   bayrum: [() => bayrumGeo(false), 'leaf', true, () => bayrumGeo(true), 'tree'],
   canopy: [() => canopyGeo(false), 'leaf', true, () => canopyGeo(true), 'tree'],
   dryscrub: [() => dryscrubGeo(false), 'leaf', true, () => dryscrubGeo(true), 'bush', 450],
+  bracken: [brackenGeo, 'leaf', false, null, 'cover'],
   buttonwood: [() => buttonwoodGeo(false), 'leaf', true, () => buttonwoodGeo(true), 'tree'],
   turkscap: [() => turkscapGeo(false), 'solid', false, () => turkscapGeo(true), 'bush', 450],
   sprout: [() => sproutGeo(false), 'leaf', false, () => sproutGeo(true), 'cover', 300],
@@ -582,6 +611,7 @@ function* dress(K) {
   // the Lantern Cays' bar that dries at low water (cays.js shape barE, islandsC): the sea covers it at high water, so nothing grows on it
   const onBar = shp && shp.barE && shp.local ? (x, z, r) => { const L = shp.local(x, z); return shp.barE(L.u, L.v) < 4 + r && K.H(x, z) < 0.7; } : null;
   const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6) && !(own && own(x, z, r)) && !(lots && lots(x, z, r)) && !(onBar && onBar(x, z, r)) && !keepOut.some(([px, pz, pr]) => (px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2);
+  const bare = (x, z) => trailClear(trails, x, z, 0.4) && !(own && own(x, z, 0.3)) && !(lots && lots(x, z, 0.3));   // where a tree's own undergrowth may fall
   const lean = windRy(K.I);
   K.floraFrom = new Map([...K.sc.items].map(([k, l]) => [k, l.length]));   // what the island placed itself (tests/flora/regions-node.mjs reads past it)
   for (const L of layers) {
@@ -598,13 +628,120 @@ function* dress(K) {
       if (L.rock) return { key: L.key, ry: rng() * TAU, s, sy: 0.55 + rng() * 0.45, sink: L.rock.sink, c: S.C(L.rock.cols[(rng() * L.rock.cols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2) };
       return { key: L.key, ry: L.ry === 'lee' ? lean(rng) : rng() * TAU, s };
     };
-    const opts = { clump: L.clump, clumpR: L.grove ? L.grove * 0.5 : undefined, bias: L.sea ? (x, z) => 0.35 + L.sea * 0.65 * seaward(K, x, z) : undefined, under: !!L.tree };
+    const opts = { clump: L.clump, clumpR: L.grove ? L.grove * 0.5 : undefined, bias: L.sea ? (x, z) => 0.35 + L.sea * 0.65 * seaward(K, x, z) : undefined, under: !!L.tree, underOk: (x, z) => bare(x, z) };
     if (L.pick) yield* scatterPick(K, rng, PICK[L.pick], L, n, Math.max(3000, n * 40), test, opts, ctx);
     else yield* S.scatterLand(K.sc, rng, L.close && ctx.summit ? { x0: ctx.summit.x - L.r, x1: ctx.summit.x + L.r, z0: ctx.summit.z - L.r, z1: ctx.summit.z + L.r } : box, n, Math.max(4000, n * 60), H, test, K.pace, opts);
     if (L.key === 'blackmangrove') ctx.black = placed;
     if (L.key === 'manchineel') manchineelPosts(K, placed, keepClear);
     yield 'flora-' + L.key;
   }
+  if (WOODS[id]) { yield* woods(K, WOODS[id], layers, trails, ctx, keepClear, own); yield 'flora-woods'; }
+}
+/** The plants woods() may move, by what they are to a wood. */
+const ROLE = {
+  windtree: 'tree', buttonwood: 'tree', gumbo: 'tree', canopy: 'tree', bayrum: 'tree', treefern: 'tree', deadtree: 'tree',
+  dryscrub: 'bush', shrubA: 'bush', shrubB: 'bush', heliconia: 'bush', seagrape: 'bush',
+  fern: 'cover', bracken: 'cover', tussock: 'cover', grass: 'cover', flowers: 'cover', undergrowthA: 'under', undergrowthB: 'under', dunegrass: 'cover',
+};
+/** Draw the island's loose plants together into woods, thickets, hedgerows and rough grass (WOODS). In place: every plant keeps its slot, its size and its tint. */
+function* woods(K, W, layers, trails, ctx, keepClear, own) {
+  const I = K.I, H = K.H, sc = K.sc, items = sc.items, rng = mulberry((I.seed || 1) * 9173 + 41), plan = LANDS.get(I.id) || {}, foot = (trails || []).filter((T) => T.footpath);
+  const due = () => K.pace.due();
+  // 1. the ground, on a coarse grid: height, slope, how hollow; the score of each cell for a wood
+  const G = 11, ext = I.r * 1.05, n = Math.ceil(2 * ext / G), x0 = I.x - ext, z0 = I.z - ext, h = new Float32Array(n * n), score = new Float32Array(n * n).fill(-9), at = (i, j) => h[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
+  for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) h[j * n + i] = H(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G) ?? -40; if (due()) { yield 'flora'; K.pace.resume(); } }
+  const ring = (i, j, q) => { let a = 0; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) a += Math.max(-3, at(i + Math.round(u * q), j + Math.round(v * q))); return a / 8; };
+  for (let j = 1; j < n - 1; j++) { for (let i = 1; i < n - 1; i++) {
+    const y = at(i, j); if (y < W.band[0] || y > W.band[1]) continue;
+    const sl = Math.hypot(at(i + 1, j) - at(i - 1, j), at(i, j + 1) - at(i, j - 1)) / (2 * G); if (sl > W.open) continue;
+    const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G; if (!keepClear(x, z, 2)) continue;
+    const hol = clamp((ring(i, j, 2) - y) / 4, -1, 1) * 0.6 + clamp((ring(i, j, 6) - y) / 12, -1, 1) * 0.7;
+    score[j * n + i] = W.hollow * hol + W.patch * (N(x / W.scale + 3.7, z / W.scale - 8.1) + 0.45 * N(x / W.scale * 2.7, z / W.scale * 2.7 + 5)) + W.high * y / 30 - (ctx.nearWater(x, z, 26) ? 0.5 : 0);
+  } if (due()) { yield 'flora'; K.pace.resume(); } }
+  {   // judged against its own neighbourhood (about 100 m round), so every part of the island has its wood or its bank of scrub, not only the deepest valley
+    const raw = score.slice(), sc0 = (i, j) => { const v = i < 0 || j < 0 || i >= n || j >= n ? -9 : raw[j * n + i]; return v > -9 ? v : null; };
+    for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { if (raw[j * n + i] <= -9) continue; let a = 0, m = 0; for (let k = 0; k < 16; k++) { const d = k & 1 ? 9 : 5, v = sc0(i + Math.round(Math.sin(k * 0.3927) * d), j + Math.round(Math.cos(k * 0.3927) * d)); if (v !== null) { a += v; m++; } } if (m > 3) score[j * n + i] -= W.local * a / m; } if (due()) { yield 'flora'; K.pace.resume(); } }
+  }
+  const rank = []; for (let q = 0; q < n * n; q++) if (score[q] > -9) rank.push(q); if (rank.length < 20) return; rank.sort((a, b) => score[b] - score[a]);
+  const place = new Float32Array(n * n).fill(9e9); rank.forEach((q, k) => { place[q] = k * G * G; });   // a cell's place: the square metres of better ground than it
+  yield 'flora'; K.pace.resume();
+  // 2. who may move: the plants out in the open, not those by the shore (their own belt) nor on ground the island keeps, set or planned
+  const fixed = new Set((plan.props || []).map((q) => q.x.toFixed(2) + ',' + q.z.toFixed(2))), band = {}, near = (list, x, z, d) => list.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < d * d);
+  for (const L of layers) if (L.key) { const b = band[L.key] ||= [0, 1e9]; b[0] = Math.max(b[0], L.band[0]); b[1] = Math.min(b[1], L.band[1]); if (L.where === 'summit' || L.where === 'rim' || L.pick) b.keep = (b.keep || 0) + L.n * 13; }
+  const marks = K.landmarks.concat((K.anchors.ponds || []).map((q) => ({ x: q.x, z: q.z }))), all = { tree: [], bush: [], cover: [], under: [] };
+  for (const [key, l] of items) {
+    const role = ROLE[key]; if (!role) continue; const end = l.length - (band[key]?.keep || 0);
+    for (let i = 0; i < end; i += 13) {
+      if ((i & 255) === 0 && due()) { yield 'flora'; K.pace.resume(); }
+      const x = l[i], z = l[i + 2], y = l[i + 1]; if (y < 2.6 || (y < 7 && ctx.nearWater(x, z, 24)) || y > W.band[1] + 14 || fixed.has(x.toFixed(2) + ',' + z.toFixed(2)) || (own && own(x, z, 2)) || near(marks, x, z, 11)) continue;
+      all[role].push({ key, l, i, x, z, s: l[i + 4] });
+    }
+  }
+  const cell = (x, z) => { const i = Math.floor((x - x0) / G), j = Math.floor((z - z0) / G); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
+  const T2 = all.tree.length * W.room[0], B2 = T2 + all.bush.length * W.room[1], C2 = B2 + all.cover.length * W.room[2];   // the woods' area, with the thicket round them, with the rough grass round that
+  // 3. places that lie along things: wall sides and corners, the lee copse of each building, path sides, the turf of the cliff edge
+  const gates = [], wall = [], corner = [], copse = [], verge = [], turf = [], wa = -windRy(I)(() => 0.5), wx = Math.cos(wa), wz = Math.sin(wa);   // (wx, wz): down wind
+  for (const f of plan.fields || []) { const m = f.pts.length, cx = f.pts.reduce((a, q) => a + q[0], 0) / m, cz = f.pts.reduce((a, q) => a + q[1], 0) / m;
+    for (const g of f.gates || []) { const a = f.pts[g.e], b = f.pts[(g.e + 1) % m]; gates.push({ x: a[0] + (b[0] - a[0]) * g.t, z: a[1] + (b[1] - a[1]) * g.t }); }
+    for (let e = 0; e < m; e++) {
+      if (!(Array.isArray(f.edge) ? f.edge[e] : f.edge)) continue; const a = f.pts[e], b = f.pts[(e + 1) % m], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L; if (nx * (a[0] - cx) + nz * (a[1] - cz) < 0) { nx = -nx; nz = -nz; }
+      const q0 = N(a[0] * 0.03, a[1] * 0.03) > -0.1 ? 0 : L * 0.45;   // some walls are kept clean for part of their length
+      for (let s = q0 + 1; s < L - 1; s += 1.5) wall.push([a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, nx, nz]);
+      const d = Math.hypot(a[0] - cx, a[1] - cz) || 1; corner.push([a[0] + (a[0] - cx) / d * 2.6, a[1] + (a[1] - cz) / d * 2.6]);
+    } }
+  for (const b of plan.buildings || []) for (let k = 0; k < (b.kind === 'ruin' || b.kind === 'well' || b.kind === 'kiln' ? 4 : 9); k++) copse.push(b);
+  for (const T of foot) for (let i = 4; i < T.pts.length - 4; i++) { const a = T.pts[i - 1], b = T.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (N(T.pts[i][0] * 0.045 + 2, T.pts[i][1] * 0.045) > 0) verge.push([T.pts[i][0], T.pts[i][1], (b[1] - a[1]) / L, -(b[0] - a[0]) / L]); }
+  if (W.turf) for (let q = 0; q < n * n; q++) if (h[q] > 8) { const x = x0 + (q % n + 0.5) * G, z = z0 + (((q / n) | 0) + 0.5) * G; if (ctx.nearWater(x, z, 34) && !ctx.nearWater(x, z, 9) && N(x * 0.02 + 5, z * 0.02) > -0.15) turf.push([x, z]); if ((q & 255) === 0 && due()) { yield 'flora'; K.pace.resume(); } }
+  const pick = (l) => l[(rng() * l.length) | 0], off = (lo, hi) => (rng() < 0.5 ? -1 : 1) * (lo + rng() * (hi - lo)), g2 = () => (rng() + rng() + rng() - 1.5) / 1.5;
+  /** A spot in the best A square metres of ground, thinning over its last third. */
+  const inBest = (A, from = 0) => { const m = Math.min(rank.length, Math.max(4, A / (G * G))), f0 = Math.min(m * 0.8, from / (G * G)); let k = f0 + rng() * (m - f0); if (k > m * 0.66 && rng() < 0.5) k = f0 + rng() * (m * 0.66 - f0); const q = rank[Math.min(rank.length - 1, k | 0)]; return [x0 + (q % n + rng()) * G, z0 + (((q / n) | 0) + rng()) * G]; };
+  // 4. move them: trees first, then the bushes that close their edges, then the ground cover
+  const stand = [], grid = new Map(), gk = (x, z) => Math.floor(x / 6) * 65536 + Math.floor(z / 6), room = (x, z, d) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get(gk(x + i * 6, z + j * 6)) || []) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < (d + q[2]) ** 2) return false; return true; };
+  const note = (x, z, d) => { const k = gk(x, z); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push([x, z, d]); };
+  const solid = new Map(K.obstacles.map((o) => [o.x.toFixed(2) + ',' + o.z.toFixed(2), o]));
+  let copses = 0, hedge = 0;
+  const target = {
+    tree: (q, t) => {
+      if (t < 4 && copses < all.tree.length * W.copse && copse.length) { const b = copse[copses % copse.length], u = 8 + rng() * 11, v = g2() * 15; q.via = () => { copses++; }; return [b.x - wx * u - wz * v, b.z - wz * u + wx * v]; }
+      if (t < 6 && hedge < all.tree.length * W.wall && wall.length) { q.via = () => { hedge++; }; if (rng() < 0.6) { const c = pick(corner); return [c[0] + g2(), c[1] + g2()]; } const c = pick(wall), d = 2 + rng() * 1.6; return [c[0] + c[2] * d, c[1] + c[3] * d]; }
+      return inBest(T2);
+    },
+    bush: (q, t) => {
+      const r = rng(); if (r < 0.34 && stand.length) { const s = pick(stand), a = rng() * TAU, d = 2.2 + rng() * 4.5; return [s[0] + Math.sin(a) * d, s[1] + Math.cos(a) * d]; }
+      if (r < 0.34 + W.wall && wall.length) { const c = pick(wall), d = 1.5 + rng() * 1.8; return [c[0] + c[2] * d, c[1] + c[3] * d]; }
+      return inBest(B2, T2 * 0.45);
+    },
+    cover: (q, t) => {
+      const r = rng(); if (q.key === 'fern' && r < 0.4 && stand.length) { const s = pick(stand), a = rng() * TAU, d = 0.8 + rng() * 5; return [s[0] + Math.sin(a) * d, s[1] + Math.cos(a) * d]; }
+      if (q.key === 'fern') return inBest(B2 * 1.25);
+      if (q.key === 'bracken' && r < 0.62) return inBest(B2 * 1.9, T2 * 0.6);
+      if (q.key === 'flowers' && r < W.turf * 2.6 && turf.length) { const c = pick(turf); return [c[0] + (rng() - 0.5) * G, c[1] + (rng() - 0.5) * G]; }
+      if (r < W.verge * (q.key === 'flowers' ? 2.5 : 1) && verge.length) { const c = pick(verge), d = off(q.key === 'bracken' ? 3.2 : 1.7, 4.8); return [c[0] + c[2] * d, c[1] + c[3] * d]; }
+      if (r < W.verge + W.wall * 0.8 && wall.length) { const c = pick(wall), d = 1 + rng() * 2.4; return [c[0] + c[2] * d, c[1] + c[3] * d]; }
+      if (q.key === 'tussock' && r > 0.86 && turf.length) { const c = pick(turf); return [c[0] + (rng() - 0.5) * G, c[1] + (rng() - 0.5) * G]; }
+      return inBest(C2, B2 * 0.5);
+    },
+    under: () => { if (!stand.length) return null; const s = pick(stand), a = rng() * TAU, d = 1.2 + rng() * 3.4; return [s[0] + Math.sin(a) * d, s[1] + Math.cos(a) * d]; },
+  };
+  const good = { tree: T2, bush: B2, cover: C2, under: T2 * 1.3 }, count = { moved: 0, kept: 0 };
+  for (const role of ['tree', 'bush', 'cover', 'under']) for (const q of all[role]) {
+    if (due()) { yield 'flora'; K.pace.resume(); }
+    const c0 = cell(q.x, q.z), y0 = role === 'tree' ? 1.5 : role === 'bush' ? 0.7 : 0, b = band[q.key], f = S.footOf(q.key); let done = false;
+    if (!((c0 >= 0 && place[c0] < good[role]) || rng() > W.move)) for (let t = 0; t < 14 && !done; t++) {
+      q.via = null; const p = target[role](q, t); if (!p) break; const [x, z] = p, y = H(x, z);
+      if (y == null || y < Math.max(b ? b[0] : 0, role === 'cover' ? 2.6 : W.band[0]) || y > (b ? b[1] : W.band[1] + 12)) continue;
+      const c = cell(x, z), thick = c < 0 ? 0 : clamp(1 - place[c] / good[role], 0, 1), s = role === 'bush' ? q.s * (1 + W.grow * thick * (0.5 + rng() * 0.5)) : role === 'cover' && q.key !== 'flowers' ? Math.min(2, q.s * (1 + W.grow * 0.6 * rng())) : q.s, r = Math.max(0.3, f.r * s);
+      const sl = slope(H, x, z); if (sl > (role === 'tree' ? 0.5 : 0.62) || (role === 'tree' && near(gates, x, z, 4.2)) || (role !== 'cover' && near(gates, x, z, 2.6))) continue;
+      if (!room(x, z, y0) || !keepClear(x, z, role === 'tree' ? Math.max(r, 0.6) : r * 0.6)) continue;
+      if (role !== 'tree' && rough(H, x, z, y, Math.max(r, 0.4)) > 0.4 * (f.top - f.y0) * s) continue;
+      const l = q.l, i = q.i, len = l.length, o = { ry: l[i + 3], s, sx: l[i + 5], sy: l[i + 6], sz: l[i + 7], c: { r: l[i + 10], g: l[i + 11], b: l[i + 12] } }; if (role === 'tree') { o.tilt = l[i + 8]; o.tz = l[i + 9]; }
+      if (sc.addOn(H, q.key, x, z, o) === null || l.length === len) continue;
+      const k0 = q.x.toFixed(2) + ',' + q.z.toFixed(2), ob = solid.get(k0); if (ob && role === 'tree') { solid.delete(k0); ob.x = x; ob.z = z; }   // its trunk's collider goes with it
+      for (let k = 0; k < 13; k++) l[i + k] = l[len + k]; l.length = len; q.x = x; q.z = z; q.via?.(); done = true;
+    }
+    if (role === 'tree') stand.push([q.x, q.z]); if (y0) note(q.x, q.z, y0); if (done) count.moved++; else count.kept++;
+  }
+  K.anchors.woods = count;
 }
 /** How far the ground in a ring of radius r round (x, z) strays from the plane through its middle (m): steps, ledges, a gully's lip. */
 function rough(H, x, z, hc, r) {
@@ -654,7 +791,7 @@ function* scatterPick(K, rng, pick, L, count, tries, test, opts, ctx) {
       const k = u.n[0] + ((rng() * (u.n[1] - u.n[0] + 1)) | 0), s = it.s || 1;
       for (let q = 0; q < k; q++) {
         const a = rng() * TAU, d = (u.r[0] + rng() * (u.r[1] - u.r[0])) * Math.sqrt(s), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, ph = H(px, pz);
-        if (ph == null || ph < u.minH) continue;
+        if (ph == null || ph < u.minH || (opts.underOk && !opts.underOk(px, pz, ph))) continue;
         sc.addOn(H, u.key, px, pz, { ry: rng() * TAU, s: 0.7 + rng() * 0.7, c: tint(rng, 0.12, 0.12) });
       }
     }
@@ -663,8 +800,8 @@ function* scatterPick(K, rng, pick, L, count, tries, test, opts, ctx) {
 }
 /** Small places to find on an island's open ground (I-03): a pond with reeds and stones round it, a tumbled field wall across a down. */
 const FEATURE = {
-  *pond(K, rng, L, keepClear, ctx) {
-    const H = K.H, r = L.r || 6;
+  *pond(K, rng0, L, keepClear, ctx) {
+    const H = K.H, r = L.r || 6, rng = mulberry((K.I.seed || 1) * 5347 + 3);   // its own sequence: it stays put when the layers before it change
     for (let i = 0; i < 5000; i++) {
       if ((i & 31) === 31 && K.pace.due()) { yield 'flora'; K.pace.resume(); }
       const x = K.I.x + (rng() - 0.5) * K.I.r * 1.8, z = K.I.z + (rng() - 0.5) * K.I.r * 1.8, h = H(x, z);
