@@ -48,7 +48,7 @@ export const FJORDBOAT = {
   thwarts: [-2.15, 0.1, 1.05, 2.1],                     // the helm's, a rower's, the mast thwart, a rower's
   cuddy: { z0: 2.75, z1: 4.42, rise: 0.36 },            // the cuddy forward: from its aft face to the breasthook, the roof's rise over the sheer
   stem: { up: 0.42, curl: 0.12 }, stern: { up: 0.36, curl: 0.1 },   // the stem and sternpost rise this far over the sheer, curling over at the head
-  rudder: { z: -2.55, out: 0.07, head: 0.12, deep: 0.78, chord: [0.24, 0.36], grip: 0.6 },   // the side rudder on the starboard quarter: see buildSteering
+  rudder: { z: -2.55, out: 0.07, head: 0.12, deep: 0.78, chord: [0.24, 0.36], grip: 0.72, hand: [0.3, -0.34] },   // the side rudder on the starboard quarter: see buildSteering (hand: the grip stands this far inboard of the stock and over its head: down to the seated helmsman's chest, still over the gunwale when it is hard over)
   lantern: [0, 2.06, -3.17],                            // her stern light, hung from an iron on the sternpost
   staff: { top: 2.62 },                                 // the ensign staff, stepped in the sternpost's head
   // rowing.js: three pairs of oars from tholes on the gunwale (filled in from her lines by deck(): x and y of each pair), how
@@ -345,13 +345,14 @@ export function buildSteering(TB, G, up, K) {
   TB.box(0.05, 0.06, c1 * 0.7, C.bottom, 0, yFoot - 0.02, 0.02 - c1 * 0.4);   // its foot
   TB.rod(V(0, yFoot + 0.55, 0.02), V(0, 0.02, 0.02 - c0 * 0.45), 0.02, 0.016, C.trim, 5, true);   // the upper blade's batten, up to the head
   if (band) for (const y of [yFoot + 0.12, yFoot + 0.45]) TB.box(0.055, 0.03, c1 + 0.02, band, 0, y, 0.02 - c1 / 2);
-  // the tiller: forward from the head along the gunwale, rising a little, its end turned up as a grip
-  TB.rod(V(0, 0.07, 0.04), V(0, 0.12, Rd.grip + 0.06), 0.026, 0.02, O.timber, 6, true);
-  TB.rod(V(0, 0.12, Rd.grip + 0.06), V(0, 0.16, Rd.grip + 0.14), 0.02, 0.018, O.timber, 5, true);
+  // the tiller: forward from the head and down along the falling gunwale to his hand, its end levelled off as a grip
+  const [hx, hy] = Rd.hand, k = (Rd.grip - 0.12) / Rd.grip;
+  TB.rod(V(0, 0.05, 0.04), V(hx * k, hy + 0.02, Rd.grip - 0.12), 0.028, 0.021, O.timber, 6, true);
+  TB.rod(V(hx * k, hy + 0.02, Rd.grip - 0.12), V(hx * 1.15, hy, Rd.grip + 0.09), 0.021, 0.019, O.timber, 6, true);
   TB.geo(new THREE.TorusGeometry(0.05, 0.013, 4, 10), O.rope, TB.at(0, -0.12, 0.02, Math.PI / 2, 0, 0));   // the withy that holds the stock to the boss
 }
-/** ship.js: the helmsman's hand on her tiller (model.helmGrip, along the tiller frame's z). */
-export const HELM_GRIP = O.rudder.grip;
+/** ship.js: the helmsman's hand on her tiller (model.helmHand: a point in the tiller's frame). */
+export const HELM_GRIP = O.rudder.grip, HELM_HAND = [O.rudder.hand[0], O.rudder.hand[1] + 0.03, O.rudder.grip];
 
 /** The rudder's boss on the starboard quarter (in the hull batch; ship.js calls it after the skin). */
 export function buildBoss(B, K) {

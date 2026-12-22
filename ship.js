@@ -3894,10 +3894,10 @@ function* refitSteps(model, LOOK, spec, fine) {
 
     // Tiller and rudder: a longer blade under a deeper hull, a broader one with the rudder upgrade.
     const kk = G.rudderK || G.keelK || 1, rw = up.rudder ? 1.45 : 1;   // (rudderK: a blade that stops at the foot of her long keel)
-    model.tiller.position.set(0, 0.9 + (G.lift || 0), STERN_Z + 0.1);
+    model.tiller.position.set(0, 0.9 + (G.lift || 0), STERN_Z + 0.1); model.helmHand = null;
     const TB = makeBatch();
     if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : SMALL[G.small].tillerY ?? 0.52, STERN_Z); smallTiller(TB, G, up);
-      if (SMALL[G.small].tillerAt) { model.tiller.position.fromArray(SMALL[G.small].tillerAt); model.helmGrip = FJORD.HELM_GRIP; } }   // (the fjord boat's side rudder: the tiller's frame stands on its stock)
+      if (SMALL[G.small].tillerAt) { model.tiller.position.fromArray(SMALL[G.small].tillerAt); model.helmGrip = FJORD.HELM_GRIP; model.helmHand = FJORD.HELM_HAND; } }   // (the fjord boat's side rudder: the tiller's frame stands on its stock)
     else {
     if (G.cat && G.wheel) {   // the catamaran's: nothing stands on deck; her wheel's ropes run under the platform to the bar between her rudders (fleet.js buildCatRudders)
     } else if (G.wheel) {   // a ship steered from the wheel (helmseats.js): a quadrant on the rudder head where the tiller was, for the wheel ropes
