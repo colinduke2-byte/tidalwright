@@ -59,7 +59,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (back > hit * allow) fail(`${name}: ${back} of ${hit} rays meet a back face first`); return back / Math.max(1, hit);
   };
   let worst = ['', 0]; const note = (n, v) => { if (v > worst[1]) worst = [n, v]; };
-  for (const [k, d] of Object.entries(F.LAND_PROPS)) if (d[1] === 'solid') { note(k, rays(k, S.libGeo(k).geo.attributes.position.array, 0.03)); if (d[3]) note(k + ' (far)', rays(k + ' (far)', d[3]().attributes.position.array, 0.03)); }
+  for (const [k, d] of Object.entries(F.LAND_PROPS)) if (d[1] === 'solid') { note(k, rays(k, S.libGeo(k).geo.attributes.position.array, /wall/.test(k) ? 0.06 : 0.03));   // (a wall section's ends are open: a joint or a pier always covers them)
+    if (d[3]) note(k + ' (far)', rays(k + ' (far)', d[3]().attributes.position.array, 0.03)); }
   for (const [k, D] of Object.entries(F.BUILD)) for (const look of [0, 1]) { const b = new S.Builder(1); D.draw(F.frameAt(b, 0, 0, 0, 0), { look }, mulberry(5), ['#ddd', '#ccc', '#eee'].map((c) => new THREE.Color(c))); note(`${k} ${look}`, rays(`${k} look ${look}`, b.pos, 0.03)); }
   console.log(`faces: worst ${worst[0]} ${(worst[1] * 100).toFixed(1)}% of rays`);
   // 2. joints: every section end that has a neighbour's end near it meets it in height

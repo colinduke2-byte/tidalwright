@@ -70,28 +70,28 @@ const footGrass = (b, x, sd, L, n) => { const rng = b.rng; for (let i = 0; i < n
  */
 function wallGeo(seed, broken) {
   const b = new S.Builder(seed), rng = b.rng, L = WALL.seg / 2, rows = 3, H = WALL.h * 0.82, foot = -0.5;
-  const top = (z) => (broken ? H * clamp(0.3 + 0.8 * Math.pow(Math.abs(z) / L, 1.4), 0, 1) : H), batter = (y) => WALL.half - 0.06 - 0.1 * clamp(y / WALL.h, 0, 1), dark = tone(rng, 0.46, 0.5), tc = tone(rng, 0.6, 0.66), cuts = broken ? [-L - 0.1, -0.72, -0.4, 0.4, 0.75, L + 0.1] : [-L - 0.1, L + 0.1];
+  const top = (z) => (broken ? H * clamp(0.3 + 0.8 * Math.pow(Math.abs(z) / L, 1.4), 0, 1) : H), batter = (y) => WALL.half - 0.06 - 0.1 * clamp(y / WALL.h, 0, 1), dark = tone(rng, 0.46, 0.5), tc = tone(rng, 0.6, 0.66), cuts = broken ? [-L - 0.1, -0.6, 0.55, L + 0.1] : [-L - 0.1, L + 0.1];
   const hs = cuts.slice(1).map((e, i) => (broken ? Math.max(0.3, Math.round(top((cuts[i] + e) / 2) / H * rows) / rows * H) : H));
   for (let i = 0; i + 1 < cuts.length; i++) {
     const a = cuts[i], e = cuts[i + 1], h = hs[i], g = hs[i + 1], x0 = batter(foot) - 0.03, x1 = batter(h) - 0.03;
     quad(b, [x0, foot, e], [x0, foot, a], [x1, h, a], [x1, h, e], dark); quad(b, [-x0, foot, a], [-x0, foot, e], [-x1, h, e], [-x1, h, a], dark); const xt = x1 + 0.075; quad(b, [-xt, h, a], [-xt, h, e], [xt, h, e], [xt, h, a], tc);
-    if (g > h) quad(b, [-xt, h, e], [-xt, g, e], [xt, g, e], [xt, h, e], tc); else if (g < h) quad(b, [xt, g, e], [xt, h, e], [-xt, h, e], [-xt, g, e], tc);
-    if (i === 0) quad(b, [-x0, foot, a], [-x1, h, a], [x1, h, a], [x0, foot, a], dark); if (i + 2 === cuts.length) quad(b, [x0, foot, e], [x1, h, e], [-x1, h, e], [-x0, foot, e], dark);
+    if (g > h) quad(b, [-x1, h, e], [-x1, g, e], [x1, g, e], [x1, h, e], tc); else if (g < h) quad(b, [x1, g, e], [x1, h, e], [-x1, h, e], [-x1, g, e], tc);
+    // (no end faces: a joint hides them and every free end has a pier, landPier)
   }
   for (const sd of [-1, 1]) for (let j = 0; j < rows; j++) {
     const y0 = j ? H * j / rows + 0.008 : foot, y1 = H * (j + 1) / rows + (j === rows - 1 ? 0.012 : -0.008); let z = -L;
     while (z < L - 1e-3) {
-      const w = 0.42 + rng() * 0.44, z1 = L - z - w < 0.24 ? L : z + w, m = (z + z1) / 2, o = 0.01 + rng() * (j === rows - 1 ? 0.03 : 0.05), dy = j === rows - 1 ? 0 : (rng() - 0.5) * 0.03, c = tone(rng, 0.7, 1.02, 0.03); if (rng() < 0.12) c.lerp(LICHEN, 0.3); if (j === 0) c.multiplyScalar(0.9).lerp(MOSS, rng() * 0.22);
+      const w = 0.5 + rng() * 0.46, z1 = L - z - w < 0.32 ? L : z + w, m = (z + z1) / 2, o = 0.01 + rng() * (j === rows - 1 ? 0.03 : 0.05), dy = j === rows - 1 ? 0 : (rng() - 0.5) * 0.03, c = tone(rng, 0.7, 1.02, 0.03); if (rng() < 0.12) c.lerp(LICHEN, 0.3); if (j === 0) c.multiplyScalar(0.9).lerp(MOSS, rng() * 0.22);
       if (!broken || cuts.every((q, i) => i + 1 >= cuts.length || cuts[i + 1] <= z || q >= z1 || y1 < hs[i] + 0.05)) { const x0 = sd * (batter(y0) + o), x1 = sd * (batter(y1) + o * 0.7), g = 0.011, A = [x0, y0, z + g], B = [x0, y0, z1 - g], D = [x1, y1 + dy, z + g], E = [x1, y1 + dy, z1 - g]; if (sd > 0) quad(b, B, A, D, E, c); else quad(b, A, B, E, D, c); }
       z = z1;
     }
   }
-  if (broken) for (let i = 0; i < 6; i++) { const sd = i % 2 ? 1 : -1; stone(b, S.mat(sd * (0.42 + rng() * 0.3), 0.06, (rng() - 0.5) * 1.3, (rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4, 0.26 + rng() * 0.16, 0.2, 0.22 + rng() * 0.12), tone(rng, 0.74, 1.0, 0.03)); }
-  for (let z = -L + 0.17; z < L; z += 0.35 + rng() * 0.05) {
+  if (broken) for (let i = 0; i < 3; i++) { const sd = i % 2 ? 1 : -1; stone(b, S.mat(sd * (0.42 + rng() * 0.3), 0.06, (i - 1) * 0.4 + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4, 0.3 + rng() * 0.16, 0.22, 0.24 + rng() * 0.12), tone(rng, 0.74, 1.0, 0.03)); }
+  for (let z = -L + 0.17; z < L; z += 0.38 + rng() * 0.05) {
     if (broken ? Math.abs(z) < 0.66 : rng() < 0.05) continue;
-    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.1, z, 0.26 + rng() * 0.28, (rng() - 0.5) * 0.16, 0, 0.52 + rng() * 0.12, 0.32 + rng() * 0.1, 0.18 + rng() * 0.07), tone(rng, 0.8, 1.06, 0.03), 0.16);
+    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.1, z, 0.26 + rng() * 0.28, (rng() - 0.5) * 0.16, 0, 0.52 + rng() * 0.12, 0.32 + rng() * 0.1, 0.2 + rng() * 0.08), tone(rng, 0.8, 1.06, 0.03), 0.16);
   }
-  for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 6);
+  for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 4);
   return b.geometry();
 }
 const wallFar = (broken) => { const b = new S.Builder(3), L = WALL.seg / 2 + 0.06, h = broken ? 0.62 : 1.0, x = 0.29, lo = C('#b4b1a8'), hi = C('#dedbd3'); quad(b, [x, -0.4, L], [x, -0.4, -L], [x * 0.7, h, -L], [x * 0.7, h, L], lo); quad(b, [-x, -0.4, -L], [-x, -0.4, L], [-x * 0.7, h, L], [-x * 0.7, h, -L], lo); quad(b, [-x * 0.7, h, -L], [-x * 0.7, h, L], [x * 0.7, h, L], [x * 0.7, h, -L], hi); quad(b, [-x, -0.4, L], [x, -0.4, L], [x * 0.7, h, L], [-x * 0.7, h, L], lo); quad(b, [x, -0.4, -L], [-x, -0.4, -L], [-x * 0.7, h, -L], [x * 0.7, h, -L], lo); return b.geometry(); };
@@ -291,8 +291,8 @@ function scarecrowGeo() {
   return b.geometry();
 }
 const PROPS = {   // key: [make, material, casts, far look-alike, kind, farD]
-  'field-wall': [() => wallGeo(31, false), 'solid', true, () => wallFar(false), 'none'], 'field-wallb': [() => wallGeo(37, true), 'solid', true, () => wallFar(true), 'none'],
-  'field-wallc': [() => wallGeo(33, false), 'solid', true, () => wallFar(false), 'none'],   // a second look for the same wall: landDress uses it where the island's plan is small enough to pay for it
+  'field-wall': [() => wallGeo(47, false), 'solid', true, () => wallFar(false), 'none'], 'field-wallb': [() => wallGeo(35, true), 'solid', true, () => wallFar(true), 'none'],
+  'field-wallc': [() => wallGeo(63, false), 'solid', true, () => wallFar(false), 'none'],   // a second look for the same wall: landDress uses it where the island's plan is small enough to pay for it
   'field-rail': [() => railGeo(false), 'solid', true, () => railGeo(true), 'none', 700], 'field-hedge': [() => hedgeGeo(false), 'leaf', true, () => hedgeGeo(true), 'none'],
   'field-gate': [gateGeo, 'solid', true, null, 'none'], 'field-stile': [stileGeo, 'solid', true, null, 'none'],
   'crop-maize': [() => maizeGeo(false), 'sway', false, () => maizeGeo(true), 'cover', 450], 'crop-cane': [() => caneGeo(false), 'sway', false, () => caneGeo(true), 'cover', 600],
@@ -574,9 +574,9 @@ function clearPlots(K, plan, paths) {
 function landPost(K, x, z, ry, h = 1.15, w = 0.13) { const y = K.H(x, z) ?? 0, v = K.landRng(); S.box(K.builder, x, y + h / 2 - 0.25, z, w, h + 0.5, w, v < 0.5 ? WD : v < 0.8 ? WD2 : WM, ry); }
 /** A pier of big stones where a wall ends or turns a corner: it covers the ends of the sections, so walls meet without a gap at any angle. */
 function landPier(K, x, z, ry, pal, tall = 0) {
-  const b = K.builder, H = K.H, rng = K.landRng; let y = Math.min(H(x, z) ?? 0, H(x + 0.4, z) ?? 0, H(x - 0.4, z) ?? 0, H(x, z + 0.4) ?? 0, H(x, z - 0.4) ?? 0) - 0.25; const top = (H(x, z) ?? 0) + WALL.h * 0.86 + tall, n = 3, h = (top - y) / n;
+  const b = K.builder, H = K.H, rng = K.landRng; let y = Math.min(H(x, z) ?? 0, H(x + 0.4, z) ?? 0, H(x - 0.4, z) ?? 0, H(x, z + 0.4) ?? 0, H(x, z - 0.4) ?? 0) - 0.25; const top = (H(x, z) ?? 0) + WALL.h * 0.86 + tall, n = 2, h = (top - y) / n;
   for (let i = 0; i < n; i++) { const w = 0.76 - i * 0.03; pierStone(b, x, y + (i + 0.5) * h, z, w + (i & 1) * 0.06, h, w - (i & 1) * 0.04 + 0.03, ry + (rng() - 0.5) * 0.07, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.78 + rng() * 0.16)); }
-  pierStone(b, x, top + 0.07, z, 0.84, 0.17, 0.82, ry + (rng() - 0.5) * 0.14, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.94), 0.16);
+  pierStone(b, x, top + 0.07, z, 0.84, 0.17, 0.82, ry + (rng() - 0.5) * 0.14, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.94), 0.08);
 }
 function pierStone(b, x, y, z, sx, sy, sz, ry, c, k = 0.06) { stone(b, S.mat(x, y, z, 0, ry, 0, sx, sy + 0.01, sz), c, k); }
 /**
