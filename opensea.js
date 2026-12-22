@@ -112,7 +112,8 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
     const c = new P.Batch(); for (let k = 0; k < 30; k++) { const s = 7.5 + k * 1.7, x = 5.5 * Math.sin(k * 0.1 + i) - 5.5 * Math.sin(i); c.add(P.sphG(), x, 0.05, s, { sx: 0.32, sy: 0.24, sz: 0.32, color: k % 6 ? '#d8a45a' : '#c8492f', jitter: 0.05 }); if (k === 29) { c.add(P.cylG(), x, 0.7, s + 1.4, { rz: 0.1, sx: 0.07, sy: 2.2, sz: 0.07, color: '#8a6238' }); c.add(P.boxG(), x - 0.05, 1.6, s + 1.75, { sx: 0.03, sy: 0.4, sz: 0.62, color: '#c8492f' }); c.add(P.sphG(), x, 0.06, s + 1.4, { sx: 0.6, sy: 0.4, sz: 0.6, color: '#d8a45a' }); } }
     return { hull: T.hull, deck, corks: c.mesh() };
   }
-  const LAMPS_A = [[2.9, 2.4, 2.9], [-2.9, 2.4, -1.4], [0, 9.9, 1.7]];   // two over the side, one at the masthead (her frame)
+  const LAMPS_A = [[2.9, 2.4, 2.9], [-2.9, 2.4, -1.4], [0, 9.9, 1.7], [3.6, 0.5, 2.9], [-3.6, 0.5, -1.4]], NL = LAMPS_A.length;   // two over the side, one at the masthead, and what the two throw on the water (her frame)
+  const GLOW = [[7.5, '#ffb454'], [7.5, '#ffb454'], [4.2, '#fff0c8'], [13, '#7a4414'], [13, '#7a4414']];
   function lampBoats(G, t, dt) {
     let n = 0;
     for (let i = 0; i < R.GROUNDS.length; i++) { const g = R.GROUNDS[i], d = hyp(g.x - F.x, g.z - F.z); if (d > 2300 || !R.groundOn(i, G)) continue; for (let k = 0; k < g.n && n < 5; k++) { let B = fleet[n];
@@ -124,8 +125,8 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
       n++; } if (n >= 5 || making) break; }
     for (let k = n; k < fleet.length; k++) { fleet[k].on = false; fleet[k].r.visible = fleet[k].net.visible = false; }
     stats.boats = n;
-    if (n && SHARED.night.value > 0.03 && !lamps) { const L = []; for (let i = 0; i < 15; i++) L.push({ x: 0, y: -99, z: 0, size: i % 3 === 2 ? 3.4 : 5.2, color: i % 3 === 2 ? '#fff0c8' : '#ffb454' }); lamps = lampPoints(L); root.add(lamps); }
-    if (lamps) { lamps.userData.tick(t); if (!n) lamps.visible = false; if (lamps.visible) { const p = lamps.geometry.attributes.position; for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const B = fleet[i]; if (!B || !B.on) { p.setXYZ(i * 3 + j, 0, -99, 0); continue; } const [u, y, v] = LAMPS_A[j], s = Math.sin(B.h), c = Math.cos(B.h); p.setXYZ(i * 3 + j, B.x + u * c + v * s - B.l * y * c, B.y + y + B.l * u, B.z - u * s + v * c + B.l * y * s); } p.needsUpdate = true; } }
+    if (n && SHARED.night.value > 0.03 && !lamps) { const L = []; for (let i = 0; i < 5 * NL; i++) L.push({ x: 0, y: -99, z: 0, size: GLOW[i % NL][0], color: GLOW[i % NL][1] }); lamps = lampPoints(L); root.add(lamps); }
+    if (lamps) { lamps.userData.tick(t); if (!n) lamps.visible = false; if (lamps.visible) { const p = lamps.geometry.attributes.position; for (let i = 0; i < 5; i++) for (let j = 0; j < NL; j++) { const B = fleet[i]; if (!B || !B.on) { p.setXYZ(i * NL + j, 0, -99, 0); continue; } const [u, y, v] = LAMPS_A[j], s = Math.sin(B.h), c = Math.cos(B.h); p.setXYZ(i * NL + j, B.x + u * c + v * s - B.l * y * c, B.y + y + B.l * u, B.z - u * s + v * c + B.l * y * s); } p.needsUpdate = true; } }
   }
   // solid for the player's boat (index.html boatWorld)
   function boatGround(x, z) { for (const B of fleet) if (B.on && B.d < 200) { const dx = x - B.x, dz = z - B.z, s = Math.sin(B.h), c = Math.cos(B.h), u = dx * c - dz * s, v = dx * s + dz * c; if (Math.abs(v) < 6.6 && Math.abs(u) < 2.5 * Math.sqrt(Math.max(0, 1 - (v / 6.9) ** 2)) + 0.3) return 1.2; } return null; }
@@ -135,7 +136,7 @@ export function createOpenSea({ scene, world, ocean, boat = null, player = null,
   function lampStream(G, t) {
     const T = R.PLACE['os-temple'], on = R.lampNight(G) && hyp(T.x - F.x, T.z - F.z) < 2400; stats.lamps = on ? R.LAMPS.n : 0;
     if (!on) { if (bowls) bowls.visible = flames.visible = false; return; }
-    if (!bowls) { const b = new P.Batch(); b.add(P.sphG(), 0, 0.02, 0, { sx: 0.5, sy: 0.26, sz: 0.5, color: '#b0603a' }); b.add(P.cylG(), 0, 0.12, 0, { sx: 0.4, sy: 0.05, sz: 0.4, color: '#5a2c1c' }); b.add(P.coneG(), 0, 0.27, 0, { sx: 0.1, sy: 0.28, sz: 0.1, color: '#ffd27a', jitter: 0 }); const m = b.mesh(); bowls = new THREE.InstancedMesh(m.geometry, makeToonMaterial({ vertexColors: true, key: 'os-bowl' }), R.LAMPS.n); bowls.frustumCulled = false; bowls.name = 'opensea-bowls'; flames = lampPoints(Array.from({ length: R.LAMPS.n }, () => ({ x: 0, y: 0, z: 0, size: 1.7, color: '#ff9c40' }))); root.add(bowls, flames); }
+    if (!bowls) { const b = new P.Batch(); b.add(P.sphG(), 0, 0.02, 0, { sx: 0.5, sy: 0.26, sz: 0.5, color: '#b0603a' }); b.add(P.cylG(), 0, 0.12, 0, { sx: 0.4, sy: 0.05, sz: 0.4, color: '#5a2c1c' }); b.add(P.coneG(), 0, 0.27, 0, { sx: 0.1, sy: 0.28, sz: 0.1, color: '#ffd27a', jitter: 0 }); const m = b.mesh(); bowls = new THREE.InstancedMesh(m.geometry, makeToonMaterial({ vertexColors: true, key: 'os-bowl' }), R.LAMPS.n); bowls.frustumCulled = false; bowls.name = 'opensea-bowls'; flames = lampPoints(Array.from({ length: R.LAMPS.n }, () => ({ x: 0, y: 0, z: 0, size: 3.6, color: '#ff9c40' }))); root.add(bowls, flames); }
     flames.userData.tick(t); const p = flames.geometry.attributes.position; let near = false;
     for (let k = 0; k < R.LAMPS.n; k++) { R.lampAt(k, G, LQ); const d = hyp(LQ.x - F.x, LQ.z - F.z), y = d < 260 ? surf(LQ.x, LQ.z, t) : 0.1; p.setXYZ(k, LQ.x, LQ.k > 0.1 ? y + 0.34 : -99, LQ.z); if (d < 120) near = true; _m.makeRotationY(k); _m.setPosition(LQ.x, LQ.k > 0.1 ? y : -99, LQ.z); bowls.setMatrixAt(k, _m); }
     p.needsUpdate = true; bowls.visible = near; if (near) bowls.instanceMatrix.needsUpdate = true;
