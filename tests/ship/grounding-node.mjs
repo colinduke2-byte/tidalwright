@@ -1,5 +1,5 @@
 // Soft grounding (grounding.js, ocean.js): no boat is thrown back off the ground, soft ground takes her way off her over a distance and stone at
-// once, she can always get off, a small boat stays where she is run up a beach, the same at 30 and 160 steps a second; the catamaran as she was.
+// once, she can always get off, a small boat stays where she is run up a beach, the same at 30 and 160 steps a second; the catamaran too, each hull for itself.
 //   node --import ./tests/zone/on-index.mjs tests/ship/grounding-node.mjs
 import * as THREE from 'three';
 const R = new URL('../../', import.meta.url).href, imp = (f) => import(R + f);
@@ -15,7 +15,7 @@ function runIn(tier, shore, v, hz = 30, kind = '') {
   return { boat, ocean, z0, low, ran: most - z0, end: boat.position.z - z0, t };
 }
 for (let k = 0; k < TIERS.length; k++) {
-  const T = TIERS[k], { boat } = make(k, 'sand'); if (boat.tune.twin) continue;
+  const T = TIERS[k], { boat } = make(k, 'sand');
   const a = runIn(k, 'sand', 3), b = runIn(k, 'rock', 3), small = boat.tune.ground <= SMALL;
   ok(`${T.name}: sand takes her way off, no throw back`, a.z0 !== null && a.low > -0.12 && a.ran > 0.3 && a.ran < 7, `runs on ${a.ran.toFixed(2)} m, back at most ${(-a.low).toFixed(2)} m/s`);
   ok(`${T.name}: stone stops her short, a small rebound`, b.z0 !== null && b.ran < 0.3 && b.low > -0.15 * 3.1, `runs on ${b.ran.toFixed(2)} m, back ${(-b.low).toFixed(2)} m/s`);
@@ -25,5 +25,5 @@ for (let k = 0; k < TIERS.length; k++) {
   ok(`${T.name}: gets off with the helm over`, off > 0 && off < 25, `${off.toFixed(1)} s`);
 }
 { const a = runIn(0, 'sand', 3, 30), b = runIn(0, 'sand', 3, 160), m = runIn(0, 'sand', 3, 30, "mud"), s = runIn(0, "sand", 3, 30), f = runIn(0, "sand", 1.5, 30); ok('the same at 30 and 160 steps a second', Math.abs(a.ran - b.ran) < 0.25, `${a.ran.toFixed(2)} and ${b.ran.toFixed(2)} m`); ok('mud and sand differ', Math.abs(m.ran - s.ran) > 0.05, `${m.ran.toFixed(2)} and ${s.ran.toFixed(2)} m`); ok('faster runs further on', f.ran > 0 && s.ran > f.ran + 0.3, `${s.ran.toFixed(2)} and ${f.ran.toFixed(2)} m`); }
-{ const k = TIERS.findIndex((T, i) => make(i, 'sand').boat.tune.twin), c = runIn(k, 'sand', 3); ok('the catamaran touches as she always did', c.z0 === null, `aground flag never set`); }
+{ const k = TIERS.findIndex((T, i) => make(i, 'sand').boat.tune.twin), { sound } = await imp('grounding.js'), TU = make(k, 'sand').boat.tune, o = {}; sound(o, (x) => (x > 1 ? 0 : -9), 0.5, TU, 0, 0, 0, 1, 2); ok('the catamaran: each hull touches for itself', o.over > 0 && o.side === 1, JSON.stringify(o)); }
 console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

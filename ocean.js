@@ -2917,9 +2917,9 @@ export function createBoat(scene, ocean, world) {
       const low = (x, z, top) => { const g = groundAt(x, z); return g > top && !(g > WALL); };   // (what stands out of the water she has met already)
       if (TU.spar && !pup && !moored && boat.speed >= 0 && low(nx + fx * TU.spar, nz + fz * TU.spar, -0.25)) hit = 1;
       // (a probe at one end does not stop her going the other way: she backs off what her bow touched, or rows off what her stern did)
-      // Soft ground takes her way off her as her keel goes into it (grounding.js); only stone stops her at once. The catamaran keeps the touch she always had.
-      if (!TU.twin && !pup && !moored) {
-        soundBottom(GB, groundAt, WALL, TU, nx, nz, fx, fz, boat.speed);
+      // Soft ground takes her way off her as her keel goes into it (grounding.js); only stone stops her at once.
+      if (!pup && !moored) {
+        soundBottom(GB, groundAt, WALL, TU, nx, nz, fx, fz, boat.speed);   // (the catamaran: each hull for itself)
         if (GB.over > 0 || hit) {
           const small = TU.ground <= SMALL, first = !(st.aground > 0), v0 = boat.speed;
           if (first) { st.bed = hit ? bottomOf(groundAt, nx, nz, 'rock') : bottomOf(groundAt, GB.x, GB.z, world.bottomAt ? world.bottomAt(GB.x, GB.z) : ''); st.bump = 0.6; }
@@ -2933,22 +2933,13 @@ export function createBoat(scene, ocean, world) {
             const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e), gl = Math.hypot(gx, gz), en = hit || GB.end;
             nx += (gl > 1e-4 ? -gx / gl : -fx * en) * GC.slide * dt; nz += (gl > 1e-4 ? -gz / gl : -fz * en) * GC.slide * dt;   // downhill: away from the shore
           }
+          if (GB.side && Math.abs(GC.v) > 0.3) boat.heading += GB.side * Math.sign(boat.speed) * 0.05 * GC.q * Math.min(1.5, Math.abs(GC.v)) * dt;   // one of two hulls held: she swings round it
           if (Math.abs(rudder) > 0.2) boat.heading += rudder * 0.14 * Math.min(1, 1 / TU.hull) * dt;   // poled round on her heel, the way the helm says
           hit = 0;
         } else { st.aground = 0; st.lies = false; }
       }
-      else for (const o of TU.probes) if (!pup && !moored && !hit && o * boat.speed >= 0 && low(nx + fx * o, nz + fz * o, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
-      if (TU.twin && !pup && !moored && !hit) for (const o of TU.probes) for (let sd = -1; sd <= 1 && !hit; sd += 2)   // the catamaran: each hull touches for itself
-        if (o * boat.speed >= 0 && low(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
-      if (hit) {
-        const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
-        const gl = Math.hypot(gx, gz);
-        const ox = gl > 1e-4 ? -gx / gl : -fx * hit, oz = gl > 1e-4 ? -gz / gl : -fz * hit;   // downhill = away from shore
-        pos.x += ox * 1.2 * dt; pos.z += oz * 1.2 * dt;
-        if (st.bump <= 0 && boat.speed * hit > 0.3) { st.pitchV -= hit * Math.min(1.2, Math.abs(boat.speed) * 0.4); st.heaveV += 0.6; }
-        if (boat.speed * hit > 0) boat.speed *= st.bump <= 0 ? -0.35 : 0;
-        st.lee = 0; st.bump = 0.6;
-      } else { pos.x = nx; pos.z = nz; }
+      if (hit && boat.speed * hit > 0) boat.speed = 0;   // (made fast or towed, and against something)
+      pos.x = nx; pos.z = nz;
       if (pup) { pos.x = pup.x; pos.z = pup.z; }
       else if (moored) boat.moor.place(pos);   // docking.js: exactly where her lines and fenders hold her
 

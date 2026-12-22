@@ -20,13 +20,14 @@ export function bottomOf(groundAt, x, z, kind = '') {
   if (kind === 'rock' || s > 0.6) return BOTTOM.rock;
   return BOTTOM[kind] || (s > 0.42 ? BOTTOM.gravel : BOTTOM.sand);
 }
-/** out: { over (m, <= 0: afloat), end (1 her bow, -1 her stern), x, z }. Going one way she feels only the ground on that side: she backs off what her bow has met. */
+/** out: { over (m, <= 0: afloat), end (1 her bow, -1 her stern), side (a catamaran on one hull: +1 port, -1 starboard), x, z }. Going one way she feels only the ground on that side: she backs off what her bow has met. */
 export function sound(out, groundAt, wall, TU, x, z, fx, fz, v) {
-  out.over = -1e9; out.end = 0;
-  for (const o of TU.probes) {
-    if (o * v < 0) continue; const px = x + fx * o, pz = z + fz * o, g = groundAt(px, pz); if (g > wall) continue;   // (what stands out of the water she has met already: meetWall)
-    const over = g + TU.ground; if (over > out.over) { out.over = over; out.end = o === 0 ? (v >= 0 ? 1 : -1) : Math.sign(o); out.x = px; out.z = pz; }
+  out.over = -1e9; out.end = 0; out.side = 0; const tw = TU.twin || 0; let a = -1e9, b = -1e9;
+  for (const o of TU.probes) for (let sd = tw ? -1 : 0; sd <= 1; sd += 2) {
+    if (o * v < 0) continue; const px = x + fx * o + fz * sd * tw, pz = z + fz * o - fx * sd * tw, g = groundAt(px, pz); if (g > wall) continue;   // (what stands out of the water she has met already: meetWall)
+    const over = g + TU.ground; if (sd > 0) a = Math.max(a, over); else if (sd < 0) b = Math.max(b, over); if (over > out.over) { out.over = over; out.end = o === 0 ? (v >= 0 ? 1 : -1) : Math.sign(o); out.x = px; out.z = pz; }
   }
+  if (tw && out.over > 0 && Math.min(a, b) <= 0) out.side = a > b ? 1 : -1;   // one of her two hulls alone: +1 port
   return out;
 }
 export function press(c, M, over, v, lee, dt, small, asked) {
