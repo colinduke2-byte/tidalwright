@@ -362,9 +362,10 @@ class Builder {
   /** S: the site's style (outpostStyle), g: its ground. A COL colour given to any part comes out in the site's own (own()). */
   constructor(S = COL, g = null) { this.p = []; this.c = []; this.i = []; this.S = S; this.g = g; this.swap = new Map(); for (const k of Object.keys(COL)) if (S[k] && S[k] !== COL[k]) this.swap.set(COL[k], S[k]); }
   own(col) { const s = this.swap.get(col.of || col); return !s ? col : col.of ? _oc.copy(s).multiplyScalar(col.by) : s; }
-  /** A box centred at (x, y, z) in a frame turned by ry about y, size w (along x'), h, d (along z'), optional pitch about x'.
-   *  skip: faces nobody sees, left out (SKIP bits). */
-  box(x, y, z, w, h, d, ry, col, tilt = 0, skip = 0) {
+  /** A box centred at (x, y, z) in a frame turned by ry about y, size w (along x'), h, d (along z'), optional pitch about x'. */
+  box(x, y, z, w, h, d, ry, col, tilt = 0) { this.block(x, y, z, w, h, d, ry, col, tilt, 0); }
+  /** The same without the faces nobody sees (skip: SKIP bits). */
+  block(x, y, z, w, h, d, ry, col, tilt = 0, skip = 0) {
     const cr = Math.cos(ry), sr = Math.sin(ry), ct = Math.cos(tilt), st = Math.sin(tilt), base = this.p.length / 3, q = this.own(col);
     for (const [sx, sy, sz] of CORNERS) {
       let lx = sx * w / 2, ly = sy * h / 2, lz = sz * d / 2;
@@ -467,16 +468,16 @@ function boardWall(B, F, ry, ax, at, u0, u1, y0, h, openings, col, seed, t = 0.0
     for (const [a, b] of spans) {
       if (b - a < 0.04) continue;
       const lap = (k & 1 ? 0.012 : -0.012), [x, z] = ax === 'x' ? F(u, at + lap) : F(at + lap, u), ww = bw + 0.012;   // (every other board a little proud, so no light shows between them)
-      B.box(x, y0 + (a + b) / 2, z, ax === 'x' ? ww : t, b - a, ax === 'x' ? t : ww, ry, c, 0, ends);
+      B.block(x, y0 + (a + b) / 2, z, ax === 'x' ? ww : t, b - a, ax === 'x' ? t : ww, ry, c, 0, ends);
     }
   }
 }
 // a wall in level courses, the same way round as boardWall: 'lap' (long whitewashed clapboards), 'weave' (split palm woven round
 // uprights, over one and under the next) or 'stone' (dry stone, no two the same length, over a dark core so no light comes through)
 function courseWall(B, F, ry, ax, at, u0, u1, y0, h, openings, kind, seed) {
-  const T = { lap: [0.28, 9, 0.045], weave: [0.25, 0.6, 0.05], stone: [0.3, 0.6, 0.24] }[kind], rows = Math.max(1, Math.round(h / T[0])), rh = h / rows;
+  const T = { lap: [0.28, 9, 0.045], weave: [0.32, 0.72, 0.05], stone: [0.3, 0.66, 0.24] }[kind], rows = Math.max(1, Math.round(h / T[0])), rh = h / rows;
   const put = (a, b, y, hh2, t, off, col, skip) => { const [x, z] = ax === 'x' ? F((a + b) / 2, at + off) : F(at + off, (a + b) / 2);
-    if (kind === 'lap') B.box(x, y, z, b - a, hh2, t, ax === 'x' ? ry : ry + Math.PI / 2, col, -0.13 * Math.sign(at), skip & 12); else B.box(x, y, z, ax === 'x' ? b - a : t, hh2, ax === 'x' ? t : b - a, ry, col, 0, skip); };
+    if (kind === 'lap') B.block(x, y, z, b - a, hh2, t, ax === 'x' ? ry : ry + Math.PI / 2, col, -0.13 * Math.sign(at), skip & 12); else B.block(x, y, z, ax === 'x' ? b - a : t, hh2, ax === 'x' ? t : b - a, ry, col, 0, skip); };
   const clear = (y, a, b) => {   // the stretches of [a, b] with no opening at height y
     let S = [[a, b]]; for (const o of openings) if (y > o.y0 && y < o.y1) S = S.flatMap(([p, q]) => (o.u1 <= p || o.u0 >= q ? [[p, q]] : [[p, Math.max(p, o.u0)], [Math.min(q, o.u1), q]])); return S.filter(([p, q]) => q - p > 0.05);
   };
@@ -503,25 +504,25 @@ function courseWall(B, F, ry, ax, at, u0, u1, y0, h, openings, kind, seed) {
 // panes ('win') with two shutters folded back, or one propped open above it where the site has it so (B.S.shutter 'prop')
 function opening(B, F, ry, ax, at, out, u0, u1, y0, y1, kind, seed) {
   const P = (u, v) => (ax === 'x' ? F(u, at + out * v) : F(at + out * v, u)), W = (a, b) => (ax === 'x' ? [a, b] : [b, a]);
-  for (const u of [u0 - 0.05, u1 + 0.05]) { const [x, z] = P(u, 0.03); const [w, d] = W(0.1, 0.2); B.box(x, (y0 + y1) / 2, z, w, y1 - y0 + 0.02, d, ry, COL.dark); }
-  { const [x, z] = P((u0 + u1) / 2, 0.04); const [w, d] = W(u1 - u0 + 0.3, 0.22); B.box(x, y1 + 0.06, z, w, 0.12, d, ry, COL.dark); }
+  for (const u of [u0 - 0.05, u1 + 0.05]) { const [x, z] = P(u, 0.03); const [w, d] = W(0.1, 0.2); B.block(x, (y0 + y1) / 2, z, w, y1 - y0 + 0.02, d, ry, COL.dark); }
+  { const [x, z] = P((u0 + u1) / 2, 0.04); const [w, d] = W(u1 - u0 + 0.3, 0.22); B.block(x, y1 + 0.06, z, w, 0.12, d, ry, COL.dark); }
   if (kind === 'way') return;
   if (kind === 'door') {
     const n = 3, bw = (u1 - u0) / n;
-    for (let k = 0; k < n; k++) { const [x, z] = P(u0 + bw * (k + 0.5), -0.01); const [w, d] = W(bw - 0.015, 0.06); B.box(x, (y0 + y1) / 2, z, w, y1 - y0, d, ry, jit(COL.woodL, 0.1, seed, k)); }
-    for (const yy of [y0 + 0.35, y1 - 0.35]) { const [x, z] = P((u0 + u1) / 2, 0.03); const [w, d] = W(u1 - u0 - 0.06, 0.05); B.box(x, yy, z, w, 0.1, d, ry, COL.dark); }
-    { const [x, z] = P(u1 - 0.14, 0.06); B.box(x, (y0 + y1) / 2, z, 0.05, 0.05, 0.05, ry, COL.iron); }
+    for (let k = 0; k < n; k++) { const [x, z] = P(u0 + bw * (k + 0.5), -0.01); const [w, d] = W(bw - 0.015, 0.06); B.block(x, (y0 + y1) / 2, z, w, y1 - y0, d, ry, jit(COL.woodL, 0.1, seed, k)); }
+    for (const yy of [y0 + 0.35, y1 - 0.35]) { const [x, z] = P((u0 + u1) / 2, 0.03); const [w, d] = W(u1 - u0 - 0.06, 0.05); B.block(x, yy, z, w, 0.1, d, ry, COL.dark); }
+    { const [x, z] = P(u1 - 0.14, 0.06); B.block(x, (y0 + y1) / 2, z, 0.05, 0.05, 0.05, ry, COL.iron); }
   } else {
     const m = (u0 + u1) / 2, ym = (y0 + y1) / 2;
-    { const [x, z] = P(m, 0); const [w, d] = W(u1 - u0, 0.03); B.box(x, ym, z, w, y1 - y0, d, ry, COL.glass, 0, SKIP.top | SKIP.bottom); }
-    { const [x, z] = P(m, 0.02); const [w, d] = W(0.04, 0.06); B.box(x, ym, z, w, y1 - y0, d, ry, COL.woodL, 0, SKIP.top | SKIP.bottom); const [w2, d2] = W(u1 - u0, 0.05); B.box(x, ym, z, w2, 0.04, d2, ry, COL.woodL); }   // glazing bars
-    { const [x, z] = P(m, 0.08); const [w, d] = W(u1 - u0 + 0.24, 0.24); B.box(x, y0 - 0.05, z, w, 0.07, d, ry, COL.wood); }
+    { const [x, z] = P(m, 0); const [w, d] = W(u1 - u0, 0.03); B.box(x, ym, z, w, y1 - y0, d, ry, COL.glass); }
+    { const [x, z] = P(m, 0.02); const [w, d] = W(0.04, 0.06); B.block(x, ym, z, w, y1 - y0, d, ry, COL.woodL, 0, SKIP.top | SKIP.bottom); const [w2, d2] = W(u1 - u0, 0.05); B.block(x, ym, z, w2, 0.04, d2, ry, COL.woodL); }   // glazing bars
+    { const [x, z] = P(m, 0.08); const [w, d] = W(u1 - u0 + 0.24, 0.24); B.block(x, y0 - 0.05, z, w, 0.07, d, ry, COL.wood); }
     if (B.S.shutter === 'prop') {   // a top-hung shutter on a stick, the way they are hung where it rains hard and stays hot
       const a = P(m, 0.13), b = P(m, 0.52), y2 = y1 - 0.12; B.strut([a[0], y1 + 0.06, a[1]], [b[0], y2, b[1]], u1 - u0 + 0.16, jit(COL.stripe, 0.1, seed), 0.045);
       const s = P(u1 - 0.02, 0.5), t = P(u1 - 0.02, 0.14); B.strut([t[0], y0 + 0.02, t[1]], [s[0], y2 - 0.02, s[1]], 0.035, COL.dark, 0.035, true);
     } else {
       const sw = (u1 - u0) / 2;
-      for (const [u, s] of [[u0 - 0.1 - sw / 2, 0], [u1 + 0.1 + sw / 2, 1]]) { const [x, z] = P(u, 0.07); const [w, d] = W(sw, 0.05); B.box(x, ym, z, w, y1 - y0, d, ry, jit(COL.stripe, 0.1, seed, s)); const [x2, z2] = P(u, 0.1); const [w2, d2] = W(sw - 0.05, 0.04); B.box(x2, ym, z2, w2, 0.07, d2, ry, COL.dark); }
+      for (const [u, s] of [[u0 - 0.1 - sw / 2, 0], [u1 + 0.1 + sw / 2, 1]]) { const [x, z] = P(u, 0.07); const [w, d] = W(sw, 0.05); B.block(x, ym, z, w, y1 - y0, d, ry, jit(COL.stripe, 0.1, seed, s)); const [x2, z2] = P(u, 0.1); const [w2, d2] = W(sw - 0.05, 0.04); B.block(x2, ym, z2, w2, 0.07, d2, ry, COL.dark); }
     }
   }
 }
@@ -542,7 +543,7 @@ function thatchSlope(B, F, pts, x0, x1, pitch, width, col, seed, thick = 0.16) {
       let b = x0 + (x1 - x0) * (k + 1 - off * 0.9 + (hh(seed + k, r) - 0.5) * 0.35) / nC; if (b > x1 - 0.12 || k > nC + 1) b = x1; if (b - a < 0.08) continue;
       const c = jit(col, 0.1, seed + r * 3, k), low = c.clone().multiplyScalar(0.8); low.of = c.of; low.by = c.by * 0.8;
       const j1 = (hh(k * 3, seed + r) - 0.5) * shag, j2 = (hh(k * 5 + 1, seed + r) - 0.5) * shag, h = thick * (0.85 + 0.35 * hh(seed, k + r * 9));
-      block(a, b, tu, 0.03, 0.07, tl, r ? 0.03 : -0.04, h, c, low, SKIP.back | (r ? SKIP.bottom : 0), j1, j2);
+      block(a, b, tu, 0.03, 0.07, tl, r ? 0.03 : -0.04, h, c, low, SKIP.back | (r ? SKIP.bottom : 0) | (a > x0 + 0.01 ? (flip ? SKIP.right : SKIP.left) : 0) | (b < x1 - 0.01 ? (flip ? SKIP.left : SKIP.right) : 0), j1, j2);
       a = b;
     }
   }
@@ -556,41 +557,41 @@ function thatchSlope(B, F, pts, x0, x1, pitch, width, col, seed, thick = 0.16) {
 function gableRoof(B, F, ry, w, d, wallTop, rise, col, colD, seed, over = 0.45, o = {}) {
   const run = d / 2 + over, ridge = wallTop + rise, eaveY = ridge - run * rise / (d / 2), hx = w / 2 + over, S = B.S;
   const back = thatchSlope(B, F, [[0, ridge], [run, eaveY]], -hx, hx, 0.58, 0.4, col, seed), front = thatchSlope(B, F, o.front || [[0, ridge], [-run, eaveY]], -hx, hx, 0.58, 0.4, col, seed + 40);
-  { const [x, z] = F(0, 0); B.box(x, ridge + 0.13, z, w + 2 * over + 0.1, 0.2, 0.26, ry, colD); }
-  for (const E of [back, front]) for (let k = 0; k < 6; k++) {   // the ridge's saddle: bundles bent over it, or flat stones where it is roped down
-    const u0 = -hx + 2 * hx * k / 6, u1 = u0 + 2 * hx / 6, j = 0.4 + 0.08 * hh(seed + k, 3), c = jit(S.roof === 'weighted' ? COL.stone : colD, 0.1, seed + 8, k), f = E === front, a = f ? u1 : u0, b = f ? u0 : u1;
+  { const [x, z] = F(0, 0); B.block(x, ridge + 0.13, z, w + 2 * over + 0.1, 0.2, 0.26, ry, S.roof === 'weighted' ? COL.stoneD : colD); }
+  for (const E of [back, front]) for (let k = 0; k < 5; k++) {   // the ridge's saddle: bundles bent over it, or flat stones where it is roped down
+    const u0 = -hx + 2 * hx * k / 5, u1 = u0 + 2 * hx / 5, j = 0.4 + 0.08 * hh(seed + k, 3), c = jit(S.roof === 'weighted' ? COL.stone : colD, 0.1, seed + 8, k), f = E === front, a = f ? u1 : u0, b = f ? u0 : u1;
     B.hexa([E.at(a, 0, 0.1), E.at(b, 0, 0.1), E.at(b, 0, 0.22), E.at(a, 0, 0.22), E.at(a, j, 0.05), E.at(b, j, 0.05), E.at(b, j, 0.19), E.at(a, j, 0.19)], c, c, SKIP.bottom | SKIP.back);
   }
   if (S.roof !== 'weighted') for (let k = 0; k < 4; k++) { const u = hx * (-0.75 + 0.5 * k); for (const [E, G2, s] of [[back, front, 1], [front, back, -1]]) { const a = E.at(u + 0.12 * s, 0.34, 0.22), b = G2.at(u - 0.12 * s, 0.02, 0.34); B.strut(a, [b[0], b[1] + 0.1, b[2]], 0.045, COL.dark, 0.045, true); } }
   if (S.roof === 'weighted') for (const E of [back, front]) for (let k = 0; k < 4; k++) {   // ropes over the thatch with a stone on each end, against the gales
-    const u = hx * (-0.84 + 0.56 * k), n = E.T > 2.6 ? 3 : 2; for (let j = 0; j < n; j++) B.strut(E.at(u, E.T * j / n + 0.02, 0.2), E.at(u, E.T * (j + 1) / n, 0.2), 0.05, COL.rope, 0.05, true);
-    const a = E.at(u, E.T, 0.18); B.strut(a, [a[0], a[1] - 0.24, a[2]], 0.04, COL.rope, 0.04, true); B.box(a[0], a[1] - 0.32, a[2], 0.24, 0.2, 0.2, ry + k, jit(COL.stone, 0.16, seed, k + 60));
+    const u = hx * (-0.84 + 0.56 * k), n = E.bends.length + 1, tj = [0.02, ...E.bends, E.T]; for (let j = 0; j < n; j++) B.strut(E.at(u, tj[j], j ? 0.27 : 0.21), E.at(u, tj[j + 1] - 1e-3, j + 1 < n ? 0.27 : 0.19), 0.05, COL.rope, 0.05, true);
+    const a = E.at(u, E.T, 0.18); B.strut(a, [a[0], a[1] - 0.24, a[2]], 0.04, COL.rope, 0.04, true); B.block(a[0], a[1] - 0.32, a[2], 0.24, 0.2, 0.2, ry + k, jit(COL.stone, 0.16, seed, k + 60));
   }
   for (const s of [-1, 1]) {   // gable ends, boarded, with a verge board up each slope (crossed over the ridge where the site has it so)
     const p = (lz, y) => { const [x, z] = F(s * w / 2, lz); return [x, y, z]; };
     B.tri(p(-d / 2, wallTop - 0.02), p(d / 2, wallTop - 0.02), p(0, ridge - 0.04), jit(COL.wood, 0.06, seed, 9 + s));
-    for (const lz of [-d / 4, 0, d / 4]) { const [x, z] = F(s * (w / 2 + 0.03), lz), t = ridge - 0.12 - Math.abs(lz) * rise / (d / 2); B.box(x, (wallTop + t) / 2, z, 0.05, t - wallTop, 0.07, ry, COL.dark, 0, SKIP.top | SKIP.bottom); }
+    for (const lz of [-d / 4, 0, d / 4]) { const [x, z] = F(s * (w / 2 + 0.03), lz), t = ridge - 0.12 - Math.abs(lz) * rise / (d / 2); B.block(x, (wallTop + t) / 2, z, 0.05, t - wallTop, 0.07, ry, COL.dark, 0, SKIP.top | SKIP.bottom); }
     for (const E of [back, front]) { const u = s * (hx + 0.01), T = [S.finial ? -0.34 : -0.02, ...E.bends, E.T - 0.02]; for (let j = 0; j + 1 < T.length; j++) B.strut(E.at(u, T[j], 0.05), E.at(u, T[j + 1] - 1e-3, 0.05), 0.06, COL.dark, 0.16); }
   }
   return { ridge, eaveY, run };
 }
 // dry stone round a footprint from y lo up to y top: rough blocks in courses, no two the same length, over a dark core
 function stoneBase(B, F, ry, w, d, lo, top, seed) {
-  const rows = Math.max(1, Math.ceil((top - lo) / 0.3)), rh = (top - lo) / rows, g = B.g;
+  const rows = Math.max(1, Math.ceil((top - lo) / 0.34)), rh = (top - lo) / rows, g = B.g;
   for (const [ax, at, u0, u1] of [['x', -d / 2, -w / 2 - 0.16, w / 2 + 0.16], ['x', d / 2, -w / 2 - 0.16, w / 2 + 0.16], ['z', -w / 2, -d / 2 + 0.16, d / 2 - 0.16], ['z', w / 2, -d / 2 + 0.16, d / 2 - 0.16]]) {
-    { const [cx, cz] = ax === 'x' ? F((u0 + u1) / 2, at) : F(at, (u0 + u1) / 2), L = u1 - u0 - 0.08; B.box(cx, (lo + top) / 2 - 0.03, cz, ax === 'x' ? L : 0.24, top - lo - 0.04, ax === 'x' ? 0.24 : L, ry, COL.stoneD, 0, SKIP.bottom); }
+    { const [cx, cz] = ax === 'x' ? F((u0 + u1) / 2, at) : F(at, (u0 + u1) / 2), L = u1 - u0 - 0.08; B.block(cx, (lo + top) / 2 - 0.03, cz, ax === 'x' ? L : 0.24, top - lo - 0.04, ax === 'x' ? 0.24 : L, ry, COL.stoneD, 0, SKIP.bottom); }
     const joint = ax === 'x' ? SKIP.left | SKIP.right : SKIP.front | SKIP.back;
     for (let r = 0; r < rows; r++) {
       const y = lo + rh * (r + 0.5); let a = u0, k = 0;
       while (a < u1 - 0.02) {
-        let b = a + (0.36 + 0.34 * hh(seed + r * 7, k + at)) * (k || !(r & 1) ? 1 : 0.6); if (u1 - b < 0.2) b = u1;
+        let b = a + (0.44 + 0.4 * hh(seed + r * 7, k + at)) * (k || !(r & 1) ? 1 : 0.6); if (u1 - b < 0.2) b = u1;
         const [x, z] = ax === 'x' ? F((a + b) / 2, at) : F(at, (a + b) / 2), L = b - a - 0.03, t = 0.3 + 0.07 * hh(k + r, seed + at);
-        if (!g || y + rh / 2 > g(x, z) - 0.08) B.box(x, y, z, ax === 'x' ? L : t, rh - 0.03, ax === 'x' ? t : L, ry, jit(COL.stone, 0.15, seed + r * 7, k * 3 + at), 0, SKIP.bottom | (r < rows - 1 ? SKIP.top : 0) | (a > u0 && b < u1 ? joint : 0));
+        if (!g || y + rh / 2 > g(x, z) - 0.08) B.block(x, y, z, ax === 'x' ? L : t, rh - 0.03, ax === 'x' ? t : L, ry, jit(COL.stone, 0.15, seed + r * 7, k * 3 + at), 0, SKIP.bottom | (r < rows - 1 ? SKIP.top : 0) | (a > u0 && b < u1 ? joint : 0));
         a = b; k++;
       }
     }
   }
-  const [x, z] = F(0, 0); B.box(x, top - 0.04, z, w - 0.2, 0.08, d - 0.2, ry, COL.dark);
+  const [x, z] = F(0, 0); B.block(x, top - 0.04, z, w - 0.2, 0.08, d - 0.2, ry, COL.dark);
 }
 // log steps up a slope from a to b (world points): one where the ground climbs more than 0.3 m in a metre
 function logSteps(B, g, a, b, seed) {
@@ -598,19 +599,19 @@ function logSteps(B, g, a, b, seed) {
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, ry = Math.atan2(ux, uz), stone = B.S.base === 'stone' || B.S.base === 'coral';
   for (let t = 0.6; t < L - 0.6; t += 0.8) {
     const x = a.x + ux * t, z = a.z + uz * t, y = g(x, z), y2 = g(x + ux * 0.8, z + uz * 0.8);
-    if (Math.abs(y2 - y) < 0.24) { if (stone) { const o = (hh(seed, t) - 0.5) * 0.5; B.box(x + uz * o, y + 0.01, z - ux * o, 0.62, 0.12, 0.48, ry + (hh(t, seed) - 0.5) * 0.9, jit(COL.stone, 0.14, seed, t), 0, SKIP.bottom); } continue; }   // stepping stones where it is level
-    if (stone) { B.box(x, y + 0.02, z, 1.15 + 0.2 * hh(seed, t), 0.24, 0.46, ry + (hh(t, seed) - 0.5) * 0.2, jit(COL.stone, 0.14, seed, t), 0, SKIP.bottom); continue; }
-    B.box(x, y + 0.03, z, 1.1, 0.16, 0.22, ry, jit(COL.dark, 0.12, seed, t));
-    for (const s of [-1, 1]) B.box(x + Math.cos(ry) * s * 0.6, y + 0.08, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
+    if (Math.abs(y2 - y) < 0.24) { if (stone) { const o = (hh(seed, t) - 0.5) * 0.5; B.block(x + uz * o, y + 0.01, z - ux * o, 0.62, 0.12, 0.48, ry + (hh(t, seed) - 0.5) * 0.9, jit(COL.stone, 0.14, seed, t), 0, SKIP.bottom); } continue; }   // stepping stones where it is level
+    if (stone) { B.block(x, y + 0.02, z, 1.15 + 0.2 * hh(seed, t), 0.24, 0.46, ry + (hh(t, seed) - 0.5) * 0.2, jit(COL.stone, 0.14, seed, t), 0, SKIP.bottom); continue; }
+    B.block(x, y + 0.03, z, 1.1, 0.16, 0.22, ry, jit(COL.dark, 0.12, seed, t));
+    for (const s of [-1, 1]) B.block(x + Math.cos(ry) * s * 0.6, y + 0.08, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
   }
 }
 // The hut: one room and a porch under one roof, on what its site stands things on (B.S.base). You walk up the steps, across the porch
 // and in at the open door; outpostColliders has its walls and furniture, outpostWalk its floors.
 function buildHut(B, P, g) {
   const D = DIM.hut, S = B.S, Lv = hutLevels(P, g), { F, H, fy } = Lv, ry = Lv.hry, seed = P.hut.x * 0.37 + P.hut.z, hw = D.w / 2, hd = D.d / 2;
-  const box = (lx, y, lz, w, h, d, col, skip = 0, turn = 0) => { const [x, z] = F(lx, lz); B.box(x, y, z, w, h, d, ry + turn, col, 0, skip); };
+  const box = (lx, y, lz, w, h, d, col, skip = 0, turn = 0) => { const [x, z] = F(lx, lz); B.block(x, y, z, w, h, d, ry + turn, col, 0, skip); };
   const W = (lx, y, lz) => { const [x, z] = F(lx, lz); return [x, y, z]; };
-  const post = (lx, lz, y0, y1, r) => { const [x, z] = F(lx, lz); B.turned(x, z, [[y0, r * 1.08, S.moss], [Math.min(y1 - 0.1, H(lx, lz) + 0.35), r, COL.dark], [y1, r * 0.92, COL.dark]], 6, 0.3); };
+  const post = (lx, lz, y0, y1, r) => { const [x, z] = F(lx, lz); B.turned(x, z, [[y0, r * 1.08, S.moss], [Math.min(y1 - 0.1, H(lx, lz) + 0.35), r, COL.dark], [y1, r * 0.92, COL.dark]], 5, 0.3); };
   // what it stands on
   const legs = []; for (const lx of [-hw + 0.05, 0, hw - 0.05]) for (const lz of [Lv.front + 0.12, -hd, hd - 0.05]) legs.push([lx, lz]);
   if (S.base === 'stone' || S.base === 'coral') {   // a stone footing under the room; the porch on it too, or on short posts at the keeper's
@@ -625,7 +626,7 @@ function buildHut(B, P, g) {
   }
   // the floor: beams, boards across the room and the porch
   box(0, fy - 0.12, 0, D.w + 0.2, 0.14, D.d + 0.2, COL.dark); for (const lz of [Lv.front + 0.1, -hd - 0.5]) box(0, fy - 0.12, lz, D.w + 0.2, 0.14, 0.14, COL.dark);
-  for (let k = 0; k < 9; k++) { const u = -hw - 0.1 + (D.w + 0.2) * (k + 0.5) / 9; box(u, fy - 0.025, -D.porch / 2, (D.w + 0.2) / 9 - 0.015, 0.05, D.d + D.porch + 0.16, jit(COL.deck, 0.1, seed, k)); }
+  for (let k = 0; k < 9; k++) { const u = -hw - 0.1 + (D.w + 0.2) * (k + 0.5) / 9; box(u, fy - 0.025, -D.porch / 2, (D.w + 0.2) / 9 - 0.015, 0.05, D.d + D.porch + 0.16, jit(COL.deck, 0.1, seed, k), SKIP.bottom | SKIP.back); }
   // walls, in the site's own stuff: whitewashed clapboard, weathered boards, woven palm, or stone to the sill with boards above
   const y0 = fy, Wh = D.wall, lowH = 0.9, runs = [['x', -hd, -hw, hw], ['x', hd, -hw, hw], ['z', -hw, -hd, hd], ['z', hw, -hd, hd]];
   runs.forEach(([ax, at, u0, u1], i) => {
@@ -711,16 +712,16 @@ function jettyPiles(P, g) {
 }
 const jettyBollards = (P) => [[0.6, P.len - 1.3], [-0.58, Math.max(2.2, P.len - 5.2)]];   // [across, along]; the end itself is left clear, for the ladder and a lantern
 // a driven pile from the bed to y1, green below the water, a band of barnacles at the tide's edge, bare above
-const pile = (B, x, z, gy, y1, r, col = COL.dark) => B.turned(x, z, [[gy - 0.4, r, WEED], ...(gy < -0.35 ? [[-0.25, r * 1.04, WEED]] : []), ...(gy < 0.2 ? [[0.32, r * 1.05, BARNACLE]] : []), [Math.max(0.6, gy + 0.2), r, col], [y1, r * 0.94, col]], 6, 0.26);
+const pile = (B, x, z, gy, y1, r, col = COL.dark) => B.turned(x, z, [[gy - 0.4, r, WEED], ...(gy < -0.35 ? [[-0.25, r * 1.04, WEED]] : []), ...(gy < 0.2 ? [[0.32, r * 1.05, BARNACLE]] : []), [Math.max(0.6, gy + 0.2), r, col], [y1, r * 0.94, col]], 5, 0.26);
 function bollard(B, x, z, y) { B.turned(x, z, [[y - 0.04, 0.15, COL.dark], [y + 0.2, 0.1, COL.rope], [y + 0.32, 0.12, COL.woodL], [y + 0.36, 0.19, COL.woodL], [y + 0.46, 0.17, COL.woodL]], 8); }
 function ropeCoil(B, x, z, y) { B.turned(x, z, [[y, 0.34, COL.rope], [y + 0.07, 0.36, COL.rope], [y + 0.075, 0.28, COL.rope], [y + 0.14, 0.3, COL.rope], [y + 0.145, 0.16, COL.dark]], 10); }
 // a jetty of the outpost's own: boards on two stringers, a cap and a crossed brace at each pair of piles, and what a boat and a swimmer
 // want at the end of it: bollards, a mooring ring, a rope coil, fenders down both faces, a ladder with grab rails
 function buildJetty(B, P, g) {
   const Y = OUTPOST.deckY, ry = P.a, S = B.S, J = frameOf(P, ry), W = (c, y, s) => { const [x, z] = J(c, s); return [x, y, z]; }, seed = P.x * 0.13 + P.z;
-  const piles = jettyPiles(P, g), box = (c, y, s, w, h, d, col, skip = 0) => { const [x, z] = J(c, s); B.box(x, y, z, w, h, d, ry, col, 0, skip); };
+  const piles = jettyPiles(P, g), box = (c, y, s, w, h, d, col, skip = 0) => { const [x, z] = J(c, s); B.block(x, y, z, w, h, d, ry, col, 0, skip); };
   let s0 = -2; while (s0 < 0.5 && Math.min(g(...J(-0.95, s0 + 0.3)), g(...J(0.95, s0 + 0.3)), g(...J(0, s0 + 0.3))) > Y + 0.08) s0 += 0.3;   // no boards where the shore is over them
-  const n = Math.round((P.len - s0) / 0.3), bw = (P.len - s0) / n;
+  const n = Math.round((P.len - s0) / 0.34), bw = (P.len - s0) / n;
   for (let k = 0; k < n; k++) { const s = s0 + bw * (k + 0.5), e = (hh(k, seed) - 0.5) * 0.1; box(e * 0.4, Y - 0.01 + (hh(seed, k) - 0.5) * 0.014, s, 1.88 + e, 0.12, bw - 0.03, jit(COL.deck, 0.11, seed, k), SKIP.back | SKIP.front); }
   for (const c of [-0.55, 0.55]) box(c, Y - 0.16, (s0 + P.len) / 2, 0.14, 0.2, P.len - s0 - 0.05, COL.dark);
   if (S.base === 'stone') { const L = 2.2; let lo = Infinity; for (const c of [-1, 1]) for (const s of [s0, s0 + L]) lo = Math.min(lo, g(...J(c, s))); stoneBase(B, (lx, lz) => J(lx, s0 + L / 2 + lz), ry, 1.5, L, lo - 0.25, Y - 0.1, seed); }   // cut or lava stone where it leaves the shore
@@ -740,7 +741,7 @@ function buildJetty(B, P, g) {
   }
   for (const side of [-1, 1]) {   // a mooring ring on each face near the end, its staple in the stringer's end block
     const s = P.len - 1.1, c = side * 1.0; box(side * 0.92, Y - 0.14, s, 0.1, 0.16, 0.22, COL.dark);
-    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, b = (k + 1) / 6 * TAU, r = 0.12; B.strut(W(c, Y - 0.24 + Math.cos(a) * r, s + Math.sin(a) * r), W(c, Y - 0.24 + Math.cos(b) * r, s + Math.sin(b) * r), 0.03, COL.iron, 0.03, true); }
+    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU, b = (k + 1) / 5 * TAU, r = 0.12; B.strut(W(c, Y - 0.24 + Math.cos(a) * r, s + Math.sin(a) * r), W(c, Y - 0.24 + Math.cos(b) * r, s + Math.sin(b) * r), 0.03, COL.iron, 0.03, true); }
   }
   // the ladder for swimmers, off the end: rails you can haul on, rungs down to the lowest tide
   { const s = P.len + 0.08, c = -0.42, lo = Math.max(Math.min(g(...J(c, s)), 0.4) - 0.2, -1.6);
@@ -760,7 +761,7 @@ function keeperPiles(P, g) {
 const keeperBollards = (P) => [[1.75, P.len - 0.45], [1.75, P.len - 3.2], [-1.75, P.len - 2.28]];   // each on one of the new boards
 function buildKeeperRepair(B, P, g) {
   const Y = KEEPER.y, hs = P.len - 4.6, n = Math.ceil((hs - 1.4) / 2.7), side = KEEPER.side - 0.09, FRESH = new THREE.Color('#dcc59c');
-  const box = (c, y, s, w, h, d, col, skip = 0) => B.box(P.x + c, y, P.z + s, w, h, d, 0, col, 0, skip);
+  const box = (c, y, s, w, h, d, col, skip = 0) => B.block(P.x + c, y, P.z + s, w, h, d, 0, col, 0, skip);
   for (const q of keeperPiles(P, g)) pile(B, q.x, q.z, q.gy, q.top, q.r, FRESH);
   for (const e of [-1, 1]) { const L = hs - 1.0; box(e * side, Y - 0.05, 1.0 + L / 2, 0.08, 0.17, L, COL.deck); box(e * (KEEPER.head - 0.1), Y - 0.05, P.len - 2.3, 0.08, 0.17, 4.5, COL.deck); }
   for (let k = 0; k < n; k++) { const s = 1.6 + (hs - 2.2) * (k + 0.5 * hh(k, 5)) / n; for (let j = 0, m = 1 + (hh(k, 9) > 0.45 ? 1 : 0); j < m; j++) box(0, Y + 0.012, s + j * 0.235, 2 * side, 0.05, 0.205, jit(FRESH, 0.07, k, j)); }
