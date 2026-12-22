@@ -75,7 +75,9 @@ function bridgeOver(F, calls) {   // what preload.js + main.js do, minus the IPC
     writeNow: (k, t) => { calls.push('writeNow ' + k); return F.write(k, t); },
     delete: async (k) => { calls.push('delete ' + k); return F.remove(k); },
     deleteNow: (k) => { calls.push('deleteNow ' + k); return F.remove(k); },
-    stash: (k, t) => { calls.push('stash ' + k); return F.stash(k, t); },
+    stash: (k, t, label) => { calls.push('stash ' + k); return F.stash(k, t, label); },
+    backups: (k) => F.backupList(k),
+    restoreBackup: (k, slot) => F.restore(k, slot),
   };
 }
 const timers = []; const setTimer = (f) => { timers.push(f); return timers.length; }; const clearTimer = (t) => { timers[t - 1] = null; };
@@ -168,6 +170,19 @@ const runTimers = async () => { const fs = timers.splice(0); for (const f of fs)
   const S = createSaveStore({ desktop: bridgeOver(F, calls), local, setTimer, clearTimer });
   ok('and works on the next start', S.getItem('tidewright.save.v1') === '{"day":3}' && local.getItem(MOVED_FLAG) === '1');
   ok('without bringing back a save that already moved and was deleted since', S.getItem('tidewright.photos.v1') === null);
+}
+{
+  // New game keeps the game it replaces, as the browser store does
+  const dir = join(tmp, 'before-new'); const F = createSaveFiles(dir); const calls = [];
+  F.write('tidewright.save.v1', '{"day":30}');
+  const S = createSaveStore({ desktop: bridgeOver(F, calls), local: fakeLocal({ [MOVED_FLAG]: '1' }), setTimer, clearTimer });
+  const kept = () => S.backupList('tidewright.save.v1').find((b) => b.slot === 'before-new');
+  ok('New game keeps the game it replaces', S.keepBeforeNew('tidewright.save.v1') === true && kept() && kept().text === '{"day":30}');
+  S.setItem('tidewright.save.v1', '{"day":1}', { now: true });
+  ok('a game in its first days does not push out the one kept before', S.keepBeforeNew('tidewright.save.v1') === false && kept().text === '{"day":30}');
+  const r = S.restoreBackup('tidewright.save.v1', 'before-new');
+  ok('and it can be restored', r.ok && F.read('tidewright.save.v1') === '{"day":30}' && S.getItem('tidewright.save.v1') === '{"day":30}');
+  timers.length = 0;
 }
 {
   // the web link: localStorage as before, looked up on every call
