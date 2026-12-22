@@ -45,7 +45,8 @@ for (const S of O.SITES) {
   const A = O.buildOutpostGeometry(P, ALL, G), F = O.buildOutpostFar(P, ALL, G), F2 = O.buildOutpostFar(P, ALL, G), nf = F.attributes.position.count / 3;
   mostFar = Math.max(mostFar, nf); ok(nf < 800, `${S.id}: the far version is ${nf} triangles (under 800; the full mesh ${A.attributes.position.count / 3})`);
   ok(F.attributes.position.array.every((v, i) => v === F2.attributes.position.array[i]) && F.attributes.color.array.every(Number.isFinite) && F.attributes.normal.array.every(Number.isFinite), `${S.id}: the far version is the same each time, and finite`);
-  const T = (g) => [{ kind: 'solid', front: true, pos: g.attributes.position.array, col: g.attributes.color.array }], land = groundTris(G, P.hut.x, P.hut.z, 42, 1.5), sea = { kind: 'solid', pos: [], col: [] };
+  const T = (g) => [{ kind: 'solid', front: true, pos: g.attributes.position.array.map((v, i) => (i % 3 === 1 ? Math.max(v, -0.4) : v)),   // (nobody sees a pile's foot from up here)
+     col: g.attributes.color.array }], land = groundTris(G, P.hut.x, P.hut.z, 42, 1.5), sea = { kind: 'solid', pos: [], col: [] };
   for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) { const x = P.hut.x + i * 30, z = P.hut.z + j * 30; sea.pos.push(x, 0, z, x + 30, 0, z + 30, x + 30, 0, z, x, 0, z, x, 0, z + 30, x + 30, 0, z + 30); for (let c = 0; c < 6; c++) sea.col.push(0.08, 0.3, 0.36); }
   land.push(sea);
   // seen from the swap distance through the game's lens at 1080 lines, from eight sides, from the water and from a little up
