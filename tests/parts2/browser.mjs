@@ -71,7 +71,7 @@ const R = await h.ev(async () => {
     const r1 = atDock(() => Yd.movePart('hauler', 'store', Yd.record.tier, 3)); T.advance(0.1);
     E.moved = [r0.ok, r1.ok, Yd.record.up.hauler];
     P.prompt = ''; P.onNear(); E.promptBack = P.prompt;
-    const n = A.status().pots.length; P.onInteract(0); T.advance(0.2); E.hauled = n - A.status().pots.length;
+    const n = A.status().pots.length; P.onInteract(0); A.keys.add('KeyE'); const lie = T.boat.position.clone(); for (let i = 0; i < 200 && A.status().pots.length === n; i++) { T.boat.position.x = lie.x; T.boat.position.z = lie.z; T.boat.speed = 0; T.advance(0.1); } A.keys.delete('KeyE'); E.hauled = n - A.status().pots.length;
     P.setMode('helm'); T.advance(0.2);
   }
 
