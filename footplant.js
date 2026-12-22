@@ -45,7 +45,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function createFootPlant(rig) {
   const D = rig.dims, T = FOOT_TUNE; let l1 = D.thigh, l2 = D.shin, ank = T.ankle, ball = T.ball, k0 = 1;   // (times the figure's height, update)
   const legs = [rig.LL, rig.RL];
-  const state = { w: 0, drop: 0, dL: 0, dR: 0, nL: new THREE.Vector3(0, 1, 0), nR: new THREE.Vector3(0, 1, 0) };
+  const state = { w: 0, drop: 0, dv: 0, dL: 0, dR: 0, nL: new THREE.Vector3(0, 1, 0), nR: new THREE.Vector3(0, 1, 0) };
   const A = [new THREE.Vector3(), new THREE.Vector3()], lift = [0, 0], off = [0, 0], tl = [0, 0], N = [state.nL, state.nR];
   // the hold: on, the ball's place and the foot's heading there (world, or the deck's frame S.frame), the way it still has to go to
   // the clip's place after it is let go (off), and a step under way (st: seconds left of T, from where)
@@ -111,7 +111,7 @@ export function createFootPlant(rig) {
     if (auto) own.setFromMatrixColumn(par.matrixWorld, 1);
     const want = on && (up || auto) ? 1 : 0;
     state.w += (want - state.w) * damp(want ? T.easeIn : T.easeOut, dt);
-    if (state.w < 0.004 || !(up || auto)) { state.w = want ? state.w : 0; state.drop = 0; state.dL = state.dR = 0; last.ok = false; hold[0].on = hold[1].on = false; hold[0].st = hold[1].st = 0; return; }
+    if (state.w < 0.004 || !(up || auto)) { state.w = want ? state.w : 0; state.drop = state.dv = 0; state.dL = state.dR = 0; last.ok = false; hold[0].on = hold[1].on = false; hold[0].st = hold[1].st = 0; return; }
     const w = state.w, root = rig.root;
     if (root.scale.y !== k0) { k0 = root.scale.y || 1; l1 = D.thigh * k0; l2 = D.shin * k0; ank = T.ankle * k0; ball = T.ball * k0; }
     root.updateWorldMatrix(true, false); up1(rig.pelvis); legUp(legs[0]); legUp(legs[1]);
@@ -182,7 +182,9 @@ export function createFootPlant(rig) {
     }
     state.dL = off[0]; state.dR = off[1];
     const dropT = clamp(Math.min(Math.min(off[0], off[1]), -need), T.dropMin, T.dropMax);
-    state.drop += (dropT - state.drop) * (dt > 0 ? damp(dropT < state.drop ? 40 : 16, dt) : 1);
+    // (a critically damped spring: the hips sink and rise with weight, no jolt as a foot comes down lower)
+    if (dt > 0 && real) { const o = dropT < state.drop ? 30 : 17, e = Math.exp(-o * dt), d = state.drop - dropT, c = state.dv + o * d; state.drop = dropT + (d + c * dt) * e; state.dv = (state.dv - o * c * dt) * e; }
+    else { state.drop += (dropT - state.drop) * (dt > 0 ? damp(dropT < state.drop ? 40 : 16, dt) : 1); state.dv = 0; }
     rig.pelvis.position.y += state.drop * w / k0;
     up1(rig.pelvis); legUp(legs[0]); legUp(legs[1]);
     for (let i = 0; i < 2; i++) {

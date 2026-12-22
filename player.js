@@ -1597,8 +1597,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard
     AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' ? boat.group.matrixWorld : null;
     // which way over the ground against the way the body faces: aiming, he steps sideways and back (character.js legPath)
-    { const go = hs > 0.3 && !water, sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), f = go ? (velocity.x * sy + velocity.z * cy) / hs : 1, s = go ? (velocity.x * cy - velocity.z * sy) / hs : 0; AS.moveF += (f - AS.moveF) * damp(14, dt); AS.moveS += (s - AS.moveS) * damp(14, dt); }
-     AS.indoors = !!player.indoors;
+    { const go = hs > 0.3 && !water && st.charging, sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), f = go ? (velocity.x * sy + velocity.z * cy) / hs : 1, s = go ? (velocity.x * cy - velocity.z * sy) / hs : 0; AS.moveF += (f - AS.moveF) * damp(14, dt); AS.moveS += (s - AS.moveS) * damp(14, dt); }
+    AS.indoors = !!player.indoors;
     AS.tool = tool; AS.holding = spearSt.state === 'hand'; AS.charge = st.charging ? st.charge : 0; AS.throwT = st.throwT / 0.3;
     AS.reload = tool === 'spear' ? Math.min(1, st.reloadT / RELOAD) : 0; AS.knocked = st.knockT; AS.strokePh = water ? st.ph : null;
     // swimming (agent F): which stroke, gliding, the duck-dive pike, the breath after surfacing, the plunge after a jump in
@@ -1652,7 +1652,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     anim.update(dt, t, AS);
     ch.root.updateMatrixWorld(true);
     BED.settle((m === 'swim' || m === 'dive') && !st.transit, dt);
-    if (WC.pend) { WC.pend = false; const d = WC.y - ch.pelvis.getWorldPosition(_wc).y; if (Math.abs(d) < WADE_CARRY.most) WC.off += d; }
+    if (WC.pend) { WC.pend = false; BED.soft = 0.8; const d = WC.y - ch.pelvis.getWorldPosition(_wc).y; if (Math.abs(d) < WADE_CARRY.most) WC.off += d; }
     if (WC.off) { ch.root.position.y += WC.off; ch.root.updateMatrixWorld(true); WC.off *= 1 - damp(1 / WADE_CARRY.ease, dt); if (Math.abs(WC.off) < 1e-4) WC.off = 0; }
     st.moveBlend = anim.st.mb;
     if (T) return;

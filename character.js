@@ -1520,11 +1520,11 @@ export function poseAtWheel(rig, L, R) {
 // the clip changes so walk, wade, swim, dive, seat and the scripted moves flow into each other. One-shot moves (hop,
 // climb, cast, throw, landing) are keyframe tracks. Hands reach real targets (rod, tiller, dock edge) with two-bone IK.
 // ---------------------------------------------------------------------------------------------
-const KEYS = ['pelvisY', 'pelvisX', 'pitch', 'twist', 'roll', 'spin', 'chX', 'chY', 'chZ', 'nkX', 'nkY', 'nkZ',
+const KEYS = ['pelvisY', 'pelvisX', 'pelvisZ', 'pitch', 'twist', 'roll', 'spin', 'chX', 'chY', 'chZ', 'nkX', 'nkY', 'nkZ',
   'aLx', 'aLy', 'aLz', 'eL', 'aRx', 'aRy', 'aRz', 'eR', 'lLx', 'lLz', 'kL', 'fL', 'lRx', 'lRz', 'kR', 'fR', 'gL', 'gR'];
 const LEGK = { pelvisY: true, pelvisX: true, pitch: true, twist: true, roll: true, lLx: true, lLz: true, kL: true, fL: true, lRx: true, lRz: true, kR: true, fR: true };   // what carries the feet
 const WRAPS = { aLx: true, aRx: true, pitch: true };
-const REST = { pelvisY: 0.86, pelvisX: 0, pitch: 0.02, twist: 0, roll: 0, spin: 0, chX: 0.03, chY: 0, chZ: 0, nkX: -0.03, nkY: 0, nkZ: 0,
+const REST = { pelvisY: 0.86, pelvisX: 0, pelvisZ: 0, pitch: 0.02, twist: 0, roll: 0, spin: 0, chX: 0.03, chY: 0, chZ: 0, nkX: -0.03, nkY: 0, nkZ: 0,
   aLx: 0.02, aLy: 0, aLz: 0.15, eL: -0.2, aRx: 0.02, aRy: 0, aRz: -0.15, eR: -0.2, lLx: 0, lLz: 0.03, kL: 0.06, fL: -0.02, lRx: 0, lRz: -0.03, kR: 0.06, fR: -0.02, gL: 0, gR: 0 };
 const mk = (o) => Object.assign({}, REST, o);
 // feet stay under the hips while the knees bend by k
@@ -1557,10 +1557,21 @@ const K_CLIMB = {
 // feet on the rung (in the water: the swimmer's root).
 const LADDER_U = [0.2, 0.8], LADDER_STEPS = 3;
 const BLEND_RAMP = 0.12;   // s: the pose chase's rate eases up after a clip change's blend (animator, kk)
+const LF = { x: 0, y: 0 };
+function ladderFoot(ph, odd) {   // where a foot is: z to the rungs, height over the root. The left on the even rungs, the right on the odd ones, each two rungs at a step; both are standing as the body passes a rung
+  const k0 = 2 * Math.round((ph - 0.5 - odd) / 2) + 0.5 + odd, w = ph - k0, s = sstep((w + 0.38) / 0.76), up = 4 * s * (1 - s);
+  LF.y = (k0 - 0.5 + 2 * s - ph) * 0.3 + 0.08 + 0.05 * up; LF.x = 0.03 - 0.13 * up; return LF;   // (0.3 m: ladders.js BOARD.RUNG)
+}
 function ladderPose(P, u, ph) {
-  const s = ph != null ? Math.sin(ph * Math.PI) : Math.sin((u - LADDER_U[0]) / (LADDER_U[1] - LADDER_U[0]) * LADDER_STEPS * TAU), a = Math.max(0, s), b = Math.max(0, -s);
-  return Object.assign(P, REST, { pelvisY: 0.72, pitch: 0.1, chX: 0.04, nkX: -0.3, lLx: -0.35 - 0.75 * a, kL: 0.45 + 1.0 * a, fL: 0.3, lRx: -0.35 - 0.75 * b, kR: 0.45 + 1.0 * b, fR: 0.3,
-    aLx: -2.2 - 0.45 * a + 0.2 * b, aRx: -2.2 - 0.45 * b + 0.2 * a, aLz: 0.28, aRz: -0.28, eL: -0.75 + 0.45 * a, eR: -0.75 + 0.45 * b, gL: 1, gR: 1 });
+  if (ph == null) ph = (u - LADDER_U[0]) / (LADDER_U[1] - LADDER_U[0]) * LADDER_STEPS * 2;
+  const s = Math.cos(ph * Math.PI + 0.6), hy = 0.79, hz = -0.17, pt = 0.12;   // (the hips swing over the foot that stands; hanging back from the hands, the arms have room)
+  Object.assign(P, REST, { pelvisY: hy, pelvisZ: hz, pelvisX: 0.03 * s, roll: 0.05 * s, pitch: pt, chX: 0.06, chY: -0.12 * s, nkX: -0.34, nkY: 0.08 * s,
+    aLx: -2.3, aRx: -2.3, aLz: 0.24, aRz: -0.24, eL: -0.6, eR: -0.6, gL: 1, gR: 1 });
+  for (let i = 0; i < 2; i++) {
+    const q = ladderFoot(ph, i), X = q.x - hz, Y = q.y - hy, L = DIM.thigh + DIM.shin, d = clamp(Math.hypot(X, Y), 0.25, L - 0.004), k = 2 * Math.acos(d / L), lx = -Math.atan2(X, -Y) - k / 2 - pt, f = 0.12 - lx - k - pt;
+    if (i) { P.lRx = lx; P.kR = k; P.fR = f; P.lRz = -0.03 - 0.14 * k; } else { P.lLx = lx; P.kL = k; P.fL = f; P.lLz = 0.03 + 0.14 * k; }
+  }
+  return P;
 }
 const K_LADDER = mk({});   // (scratch for ladderPose)
 const TREAD_Y = -0.41;      // treading water: the hips this far below the swimmer's root (which rides 0.1 m under the surface), so the chin clears the water (2 cm higher for the bigger head)
@@ -1912,14 +1923,14 @@ export function createAnimator(rig) {
     // dive: streamlined, long fin kicks from the hip, the body pitched along the path; hovering = arms out, slow sculling;
     // gliding = the same shape held still
     // (a cruise is kick, kick, glide: finBeat is the share of the kick left at this point of the cycle)
-    const climb = Math.atan2(vy, Math.max(0.6, hs)), kk = st.kick * (1 - glide) * (stroke === 2 ? 1 - 0.85 * finRest(ph) : 1), kick = lerp(0.12, 0.62, kk), sK = Math.sin(ph), spr = st.spr;
+    const climb = Math.atan2(vy, Math.max(0.6, hs)), kk = st.kick * (1 - glide) * (stroke === 2 ? 1 - 0.85 * finRest(ph) : 1), kick = lerp(0.1, 0.5, kk), sK = Math.sin(ph), spr = st.spr;
     P.pitch = PI / 2 - clamp(climb, -1.2, 1.2) * lerp(0.4, 1, mb);
     P.pelvisY = -0.1; P.chX = -0.06 - sK * 0.08 * kk; P.twist = sK * 0.07 * kk;
     // the spine flexes with the kick: the hips rise and fall a little behind the legs, the chest and head stay on the line
     const flex = Math.sin(ph + 0.7) * kk;
     P.pitch += 0.07 * flex; P.chX -= 0.05 * flex;
     P.lLx = sK * kick; P.lRx = -P.lLx; P.lLz = 0.05; P.lRz = -0.05;
-    P.kL = 0.12 + 0.36 * kick * (1 + Math.sin(ph + 1.2)); P.kR = 0.12 + 0.36 * kick * (1 - Math.sin(ph + 1.2));
+    P.kL = 0.1 + 0.36 * kick * (1 + Math.sin(ph + 0.4)); P.kR = 0.1 + 0.36 * kick * (1 - Math.sin(ph + 0.4));
     P.fL = 0.9 + 0.3 * Math.sin(ph + 2.2) * kk; P.fR = 0.9 - 0.3 * Math.sin(ph + 2.2) * kk;
     P.aLx = lerp(-0.7 + Math.sin(ph) * 0.3, 0.06, mb); P.aRx = lerp(-0.7 - Math.sin(ph) * 0.3, 0.06, mb);
     P.aLz = lerp(0.95 + 0.15 * Math.sin(ph * 2), 0.14 - 0.06 * spr, mb); P.aRz = -lerp(0.95 - 0.15 * Math.sin(ph * 2), 0.14 - 0.06 * spr, mb);
@@ -2123,6 +2134,7 @@ export function createAnimator(rig) {
 
   // ---- actions: the spear and the rod take the arms (and some of the body) over ----
   // Hand targets are in chest space: x to the character's left, y up the spine, z out of the chest.
+  const holdK = (g) => { rig.chest.worldToLocal(v0.copy(g)); return sstep((v0.y + 0.6) / 0.2); };
   function actions(dt, t, S, base) {
     const tool = S.tool, water = S.mode === 'swim' || S.mode === 'dive', seated = S.mode === 'helm' || S.mode === 'sails';
     let wantL = 0, wantR = 0, act = '', brow = 0, lid = 1, world = 0;   // world: bit 1 = gL, bit 2 = gR are world points
@@ -2135,7 +2147,9 @@ export function createAnimator(rig) {
         }
       } else if (S.transit.kind === 'ladder' && S.transit.edge && S.transit.edgeR) {   // hands on the ladder's rungs (player.js: hand over hand, a reach above the feet)
         const u = S.transit.u, w = sstep((u - 0.1) / 0.1) * (1 - sstep((u - 0.84) / 0.08));
-        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); wantL = wantR = w; world = 7; }   // (7: each hand on its own hold; 3 is both on one edge)
+        if (w > 0) { gL.copy(S.transit.edge); gR.copy(S.transit.edgeR); const l = holdK(gL), r = holdK(gR); wantL = w * l; wantR = w * r; world = 7; if (u < 0.8) { P.aLx += (-0.75 - P.aLx) * (1 - l); P.aRx += (-0.75 - P.aRx) * (1 - r);
+            // the last holds are down at her rail: he bends to them, over it
+            const h = Math.min(S.transit.edge.y, S.transit.edgeR.y) - rig.root.position.y, b = 0.75 * (1 - sstep((h - 0.25) / 0.65)); P.pitch += b; P.pelvisZ -= 0.1 * b; P.lLx -= b; P.lRx -= b; P.nkX -= 0.5 * b; } }   // (a hold left behind below the waist lets go)  (7: each hand on its own hold; 3 is both on one edge)
       }
     } else if (S.mode === 'wheel') {           // both hands on the wheel's rim (world points)
       if (S.wheelL && S.wheelR) { gL.copy(S.wheelL); gR.copy(S.wheelR); wantL = wantR = 1; world = 7; }
@@ -2397,7 +2411,7 @@ export function createAnimator(rig) {
       else if (xs >= 0) cur[k] = XF[k] + (tv - XF[k]) * xs; else cur[k] += (tv - cur[k]) * kk;
     }
     const C = cur;
-    rig.pelvis.position.set(C.pelvisX, C.pelvisY, 0); rig.pelvis.rotation.set(C.pitch, C.twist, C.roll);
+    rig.pelvis.position.set(C.pelvisX, C.pelvisY, C.pelvisZ); rig.pelvis.rotation.set(C.pitch, C.twist, C.roll);
     if (C.spin !== 0) rig.pelvis.rotateY(C.spin);   // about the spine, whatever the pitch (a swimmer's roll)
     rig.chest.rotation.set(C.chX, C.chY, C.chZ);
     rig.neck.rotation.set(C.nkX * 0.4, C.nkY * 0.4, C.nkZ * 0.4); rig.head.rotation.set(C.nkX * 0.6, C.nkY * 0.6, C.nkZ * 0.6);
