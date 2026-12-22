@@ -73,6 +73,11 @@ export const ISLANDS = [
       rocks: [{ at: 1750, off: 120, r: 26, top: 6 }, { at: 1820, off: 175, r: 14, top: 3 }, { at: 2780, off: 140, r: 34, top: 9 }, { at: 4050, off: 110, r: 22, top: 4 },
         { at: 4120, off: 185, r: 16, top: 7 }, { at: 5300, off: 130, r: 30, top: 5 }, { side: 1, at: 2950, off: 130, r: 28, top: 7 }, { side: 1, at: 3060, off: 190, r: 17, top: 4 }],
       stack: { at: 260, off: 170, r: 34, top: 68 },
+      // the plateau's tors, knolls of bare split rock with blocks piled on them: s, u (the fjord's frame), r and top (m), blocks (how many the pile has, 7 if not said). The first three are where the
+      // great rock piles have stood since the plateau got its rocks.
+      tors: [{ s: 3479, u: 1880, r: 95, top: 17, blocks: 26 }, { s: 5308, u: 1526, r: 85, top: 14, blocks: 16 }, { s: 5399, u: -983, r: 80, top: 13, blocks: 16 }, { s: 1500, u: -1250, r: 70, top: 12 },
+        { s: 2350, u: 1290, r: 75, top: 13 }, { s: 2700, u: -1500, r: 90, top: 15 }, { s: 4250, u: -1330, r: 65, top: 11 }, { s: 4420, u: 1240, r: 70, top: 13 },
+        { s: 6330, u: 1300, r: 80, top: 12 }, { s: 6450, u: -1350, r: 75, top: 14 }],
       cliffs: { reach: 900, high: [160, 260], points: [30, 85], from: [500, 1900], to: [6200, 5600] },
     },
     town: { s: 900, side: 1, back: 150 }, ice: { height: 40 }, top: [400, 700], snow: 220,
