@@ -307,11 +307,24 @@ export function* planIslandTrails(K) {
 export const FOOTPATHS = new Map();
 /** Footpaths of the other islands' worked land, by island id (farmland.js registerLand): [{ id, name, pts, surface }]. */
 export const LAND_PATHS = new Map();
+/** Loose triangles (flat arrays) as a flat-shaded geometry. */
+export function soup(pos, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; }
+/** Draw only the triangles of m (loose ones) within far m of the focus: its index is packed again when the focus has moved 12 m, by squares of 40 m. */
+export function drawNear(K, m, far) {
+  const g = m.geometry, p = g.attributes.position.array, S2 = 40, by = new Map(); g.computeBoundingSphere();
+  for (let i = 0; i < p.length; i += 9) { const x = Math.floor(p[i] / S2), z = Math.floor(p[i + 2] / S2), k = x + ',' + z; let c = by.get(k); if (!c) by.set(k, c = { x: (x + 0.5) * S2, z: (z + 0.5) * S2, l: [] }); c.l.push(i / 3); }
+  const ix = new THREE.BufferAttribute(new Uint32Array(p.length / 3), 1), a = ix.array, cells = [...by.values()], R2 = (far + S2 * 0.75) ** 2; let lx = Infinity, lz = Infinity; g.setIndex(ix); for (let i = 0; i < a.length; i++) a[i] = i;
+  K.updaters.push((dt, t, f) => {
+    if (!f || (f.x - lx) ** 2 + (f.z - lz) ** 2 < 144) return; lx = f.x; lz = f.z; let n = 0;
+    for (const c of cells) if ((c.x - lx) ** 2 + (c.z - lz) ** 2 < R2) for (const v of c.l) { a[n++] = v; a[n++] = v + 1; a[n++] = v + 2; }
+    g.setDrawRange(0, n); m.visible = n > 0; if (m.isInstancedMesh) m.count = 1; ix.needsUpdate = true;
+  });
+}
 /** Driftwood Key's footpaths: each follows its plan points (smoothed), a trodden sand band with cut steps where it climbs. */
 function* buildFootpaths(K) {
   const list = K.I.kind === 'home' ? KEY_PATHS : LAND_PATHS.get(K.I.id);
   if (!list || !list.length) return [];
-  const H = K.H, rng = mulberry(4411), out = [];
+  const H = K.H, rng = mulberry(4411), out = [], b = K.builder, n0 = b.pos.length;
   for (const P of list) {
     const pts = smoothPath(P.pts, TRAIL.sample, 4), ys = pts.map(([x, z]) => H(x, z));
     const T = { id: 'path-' + P.id, name: P.name, footpath: true, island: K.I.id, pts, ys, steps: [] };
@@ -320,12 +333,12 @@ function* buildFootpaths(K) {
     out.push(T);
     if (K.pace.due()) { yield; K.pace.resume(); }
   }
-  { // one mesh for all of them (one draw call)
-    const pos = [], col = [];
-    for (const T of out) { const g = T.mesh.geometry; pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); K.group.remove(T.mesh); g.dispose(); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, trailMat()); m.name = 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
-    for (const T of out) T.mesh = m;
+  { // one mesh for all of them (one draw call). The worked land's cross a whole island: with their cut steps' timbers (each was drawn twice in every view while it
+    // lay in the island's merged mesh) they are drawn within 320 m of the focus only; beyond it the ground's own colour shows them (farmland.js landPaint).
+    const home = K.I.kind === 'home', pos = home ? [] : b.pos.splice(n0), col = home ? [] : b.col.splice(n0); b.sway.length = b.pos.length / 3;
+    for (const T of out) { const g = T.mesh.geometry; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.color.array) col.push(v); K.group.remove(T.mesh); g.dispose(); }
+    const m = new THREE.Mesh(soup(pos, col), trailMat()); m.name = 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
+    if (!home) drawNear(K, m, 320); for (const T of out) T.mesh = m;
   }
   FOOTPATHS.set(K.I.id, out);
   K.disposers.push(() => { if (FOOTPATHS.get(K.I.id) === out) FOOTPATHS.delete(K.I.id); });

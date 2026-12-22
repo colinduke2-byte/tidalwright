@@ -27,7 +27,8 @@ import * as THREE from 'three';
 import * as S from './shore.js';
 import { leafBlob } from './foliage.js';
 import { TAU, mulberry, clamp, sm, fbm, N, segDist } from './islands/common.js';
-import { LAND_PATHS, distToTrail, TRAIL, smoothPath } from './trails.js';
+import { shadowOnly } from './lod.js';
+import { LAND_PATHS, distToTrail, TRAIL, smoothPath, soup, drawNear } from './trails.js';
 
 const V3 = THREE.Vector3, C = S.C;
 /** island id -> its plan (the islands-extra/land-*.js files call registerLand). */
@@ -678,6 +679,7 @@ export function* landDress(K, trails) {
   K.landRng = mulberry((K.I.seed || 1) * 733 + 5); K.landPal = pal; K.landPosts = new Set(); K.landWallC = plan.wallVariety ?? planCalls(plan) <= 28;
   yield* clearPlots(K, plan, foot);
   if (K.pace.due()) { yield 'land'; K.pace.resume(); }
+  const b = K.builder, n0 = b.pos.length;
   for (const f of plan.fields || []) yield* buildField(K, plan, f, trails || [], rng);
   for (const s of plan.buildings || []) {
     const D = BUILD[s.kind]; if (!D) continue;
@@ -687,6 +689,12 @@ export function* landDress(K, trails) {
     const put = (lx, lz, hw, hd) => { const [x, z] = F.at(lx, lz); K.boxes.push({ x, z, hw, hd, rot: ry, land: true }); };
     if (D.boxes) for (const q of D.boxes) put(...q); else if (D.solid !== false) put(0, 0, w / 2 + 0.06, d / 2 + 0.06); else if (D.posts) for (const x of [-1, 1]) for (const z of [-1, 1]) K.obstacles.push({ x: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[0], z: F.at(x * (w / 2 - 0.1), z * (d / 2 - 0.1))[1], r: 0.12 });
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }
+  }
+  // the walls' piers, the posts and the buildings are a mesh of their own: in the island's merged mesh, which casts as a whole, every one was
+  // drawn again in the sun's shadow box wherever it stood. A stand-in casts for those near the focus (the box reaches 90 m; a low sun lays it longer).
+  if (b.pos.length > n0) {
+    const g = soup(b.pos.splice(n0), b.col.splice(n0)), m = new THREE.Mesh(g, S.mats().solid), h = shadowOnly(new THREE.BufferGeometry().copy(g), S.mats().solid); b.sway.length = n0 / 3; b.lf.length = Math.min(b.lf.length, n0); b.nrm.length = Math.min(b.nrm.length, n0);
+    m.name = 'isle-land'; h.name = 'shadow-isle-land'; m.receiveShadow = true; m.matrixAutoUpdate = false; h.count = 0; K.group.add(m, h); drawNear(K, h, 150);   // (count: set with its first packing)
   }
   for (const p of plan.props || []) {
     const o = { ry: p.ry || 0, s: p.s || 1, sy: p.sy || 1, c: p.c ? C(p.c) : undefined }, lie = LIE[p.key];
