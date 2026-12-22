@@ -533,11 +533,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     yield 'quay';
     Dress.dressQuay(Kt, Q, obstacles, walk); yield 'quay:dress';
-    // the quay street, then the rest, in two steps (no single step over about 30 ms: tests/region/town-steps.mjs); a step
-    // over the town's 3 ms grant ends its frame, so a step per street would cost the arrival a frame each
-    Kit.buildStreet(Kt, L.street);
+    // the streets give way where the step's time is up (tests/region/town-steps.mjs), wherever that falls in a street: a step
+    // over the town's 3 ms grant ends its frame, so a fixed step per street would cost the arrival a frame each
+    yield* Kit.buildStreetSteps(Kt, L.street, {}, over);
     yield 'street:quay';
-    for (const id in L.streets) if (id !== 'quay') { const St = L.streets[id]; Kit.buildStreet(Kt, St.pts, { hw: St.hw, steps: St.steps }); }
+    for (const id in L.streets) if (id !== 'quay') { const St = L.streets[id]; yield* Kit.buildStreetSteps(Kt, St.pts, { hw: St.hw, steps: St.steps }, over); }
+    if (over()) yield 'street';
     Kit.buildSquare(Kt, L.square);
     yield 'street';
     // ── the buildings, each with its plot, steps, windows, spill of light and roof

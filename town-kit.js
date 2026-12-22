@@ -17,9 +17,16 @@ export const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, 
 const fract = (x) => x - Math.floor(x);
 export const hash = (x, y = 0, z = 0) => fract(Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + 1.3) * 43758.5453);
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// (the four corners of a noise cell are kept: the vertices of one wall or roof fall in the same few cells, and a hash is a sine)
+const VN = 2048, vnK = new Float64Array(VN * 7).fill(NaN);
 export function vnoise(x, z, s = 0) {
   const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
-  const a = hash(xi, zi, s), b = hash(xi + 1, zi, s), c = hash(xi, zi + 1, s), d = hash(xi + 1, zi + 1, s);
+  const h = (Math.imul(xi, 73856093) ^ Math.imul(zi, 19349663) ^ Math.imul((s * 64) | 0, 83492791)), o = ((h ^ (h >>> 13)) & (VN - 1)) * 7;
+  if (vnK[o] !== xi || vnK[o + 1] !== zi || vnK[o + 2] !== s) {
+    vnK[o] = xi; vnK[o + 1] = zi; vnK[o + 2] = s;
+    vnK[o + 3] = hash(xi, zi, s); vnK[o + 4] = hash(xi + 1, zi, s); vnK[o + 5] = hash(xi, zi + 1, s); vnK[o + 6] = hash(xi + 1, zi + 1, s);
+  }
+  const a = vnK[o + 3], b = vnK[o + 4], c = vnK[o + 5], d = vnK[o + 6];
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -75,6 +82,7 @@ export function blockPaint(base, o = {}) {
 }
 
 // ───────────────────────── the emitter ─────────────────────────
+const _bv = new V3(), _T = new Float64Array(12);   // the corners of the face being written
 /** Writes triangles into a builder target ({ pos, col, sway, lit? }). A local frame (matrix) maps local points to the world. */
 export class Poly {
   constructor(L) { this.L = L; this.m = new THREE.Matrix4(); this.stack = []; this.jit = 0.04; this.n = 0; this.tag = 0; this._v = new V3(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); }
@@ -87,17 +95,32 @@ export class Poly {
   push(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) { this.stack.push(this.m.clone()); this.m.multiply(S.mat(x, y, z, rx, ry, rz)); return this; }
   pop() { this.m.copy(this.stack.pop()); return this; }
   W(p) { const v = this._v.set(p[0], p[1], p[2]).applyMatrix4(this.m); return [v.x, v.y, v.z]; }
-  _vtx(w, col, j, lit) {
-    const L = this.L, c = typeof col === 'function' ? col(w[0], w[1], w[2]) : col;
-    L.pos.push(w[0], w[1], w[2]); L.col.push(c[0] * j, c[1] * j, c[2] * j); L.sway.push(this.tag);
-    if (L.lit) { const l = typeof lit === 'function' ? lit(w[0], w[1], w[2]) : (lit || c); L.lit.push(l[0], l[1], l[2]); }
+  /** The world place of p into _T at o (what W does, without an array made for it). */
+  _put(p, o) {
+    const e = this.m.elements, x = p[0], y = p[1], z = p[2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+    _T[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; _T[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; _T[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+  }
+  _jit(a) { return this.jit ? 1 + (hash(++this.n, a[0] * 3.1, a[2] * 1.7) - 0.5) * this.jit : 1; }
+  /** One face of the corners in _T at i, j, k, with their colours and lit colours, all turned by the one shade q. */
+  _face(i, j, k, A, B, C, q, la, lb, lc) {
+    const L = this.L, t = this.tag;
+    L.pos.push(_T[i], _T[i + 1], _T[i + 2], _T[j], _T[j + 1], _T[j + 2], _T[k], _T[k + 1], _T[k + 2]);
+    L.col.push(A[0] * q, A[1] * q, A[2] * q, B[0] * q, B[1] * q, B[2] * q, C[0] * q, C[1] * q, C[2] * q); L.sway.push(t, t, t);
+    if (L.lit) L.lit.push(la[0], la[1], la[2], lb[0], lb[1], lb[2], lc[0], lc[1], lc[2]);
   }
   tri(a, b, c, col, lit) {
-    const j = this.jit ? 1 + (hash(++this.n, a[0] * 3.1, a[2] * 1.7) - 0.5) * this.jit : 1;
-    this._vtx(this.W(a), col, j, lit); this._vtx(this.W(b), col, j, lit); this._vtx(this.W(c), col, j, lit);
+    const j = this._jit(a), f = typeof col === 'function', g = this.L.lit ? (typeof lit === 'function' ? 2 : 1) : 0; this._put(a, 0); this._put(b, 3); this._put(c, 6);
+    const A = f ? col(_T[0], _T[1], _T[2]) : col, B = f ? col(_T[3], _T[4], _T[5]) : col, C = f ? col(_T[6], _T[7], _T[8]) : col;
+    if (!g) this._face(0, 3, 6, A, B, C, j); else if (g === 1) this._face(0, 3, 6, A, B, C, j, lit || A, lit || B, lit || C);
+    else this._face(0, 3, 6, A, B, C, j, lit(_T[0], _T[1], _T[2]), lit(_T[3], _T[4], _T[5]), lit(_T[6], _T[7], _T[8]));
   }
-  /** a, b, c, d counter-clockwise seen from the front. */
-  quad(a, b, c, d, col, lit) { this.tri(a, b, c, col, lit); this.tri(a, c, d, col, lit); }
+  /** a, b, c, d counter-clockwise seen from the front: the faces a b c and a c d, each with its own shade; each corner is placed and coloured once. */
+  quad(a, b, c, d, col, lit) {
+    if (this.L.lit) { this.tri(a, b, c, col, lit); this.tri(a, c, d, col, lit); return; }
+    const j0 = this._jit(a), j1 = this._jit(a), f = typeof col === 'function'; this._put(a, 0); this._put(b, 3); this._put(c, 6); this._put(d, 9);
+    const A = f ? col(_T[0], _T[1], _T[2]) : col, B = f ? col(_T[3], _T[4], _T[5]) : col, C = f ? col(_T[6], _T[7], _T[8]) : col, D = f ? col(_T[9], _T[10], _T[11]) : col;
+    this._face(0, 3, 6, A, B, C, j0); this._face(0, 6, 9, A, C, D, j1);
+  }
   /** Quad with a colour per corner (a smooth gradient: glass, glow). */
   gquad(a, b, c, d, ca, cb, cc, cd, la, lb, lc, ld) {
     const L = this.L, P = [a, b, c, d].map((p) => this.W(p)), C = [ca, cb, cc, cd], Lc = [la || ca, lb || cb, lc || cc, ld || cd];
@@ -109,14 +132,14 @@ export class Poly {
   /** Box centred at (cx, cy, cz). o: rx, ry, rz turn it about its centre; skip: faces to leave out ('-y', '+y', '-z' ...). */
   box(cx, cy, cz, sx, sy, sz, col, o = {}) {
     const hx = sx / 2, hy = sy / 2, hz = sz / 2, rot = (o.rx || o.ry || o.rz) ? new THREE.Matrix4().makeRotationFromEuler(this._e.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')) : null;
-    const q = (p) => { if (!rot) return [cx + p[0], cy + p[1], cz + p[2]]; const v = new V3(p[0], p[1], p[2]).applyMatrix4(rot); return [cx + v.x, cy + v.y, cz + v.z]; };
-    const sk = o.skip || '', F = (name, a, b, c, d) => { if (!sk.includes(name)) this.quad(q(a), q(b), q(c), q(d), col, o.lit); };
-    F('+x', [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz], [hx, -hy, hz]);
-    F('-x', [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz], [-hx, -hy, -hz]);
-    F('+y', [-hx, hy, -hz], [-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz]);
-    F('-y', [-hx, -hy, hz], [-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz]);
-    F('+z', [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz], [-hx, -hy, hz]);
-    F('-z', [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz], [hx, -hy, -hz]);
+    const q = (x, y, z) => { if (!rot) return [cx + x, cy + y, cz + z]; const v = _bv.set(x, y, z).applyMatrix4(rot); return [cx + v.x, cy + v.y, cz + v.z]; };
+    const sk = o.skip || '', l = o.lit, a = q(-hx, -hy, -hz), b = q(hx, -hy, -hz), c = q(hx, hy, -hz), d = q(-hx, hy, -hz), e = q(-hx, -hy, hz), f = q(hx, -hy, hz), g = q(hx, hy, hz), h = q(-hx, hy, hz);
+    if (!sk.includes('+x')) this.quad(b, c, g, f, col, l);
+    if (!sk.includes('-x')) this.quad(e, h, d, a, col, l);
+    if (!sk.includes('+y')) this.quad(d, h, g, c, col, l);
+    if (!sk.includes('-y')) this.quad(e, a, b, f, col, l);
+    if (!sk.includes('+z')) this.quad(f, g, h, e, col, l);
+    if (!sk.includes('-z')) this.quad(a, d, c, b, col, l);
   }
   /** Box between two points (a beam or rail) with a square section. */
   beam(a, b, t, col, th = t) {
@@ -613,9 +636,33 @@ export function buildHouse(K, f, s) {
 }
 
 // ───────────────────────── the kit context ─────────────────────────
+const flatOf = new WeakMap(), _av = new V3(), _at = new Float64Array(21);
+/**
+ * The kit's builder: shore.js Builder with an add() that writes the same numbers without an array for every corner, and that keeps the
+ * unindexed copy of the shared unit shapes (S.unitBox and the rest) instead of making one for each box.
+ */
+class KitBuilder extends S.Builder {
+  add(geo, m, color, o = {}) {
+    let g = geo; const keep = geo === S.unitBox || geo === S.unitCyl || geo === S.unitIco;
+    if (geo.index) { g = flatOf.get(geo); if (!g) { g = geo.toNonIndexed(); if (keep) flatOf.set(geo, g); } }
+    const p = g.attributes.position, n = p.count / 3, f = typeof color === 'function', T = _at, P = this.pos, C = this.col, S1 = this.sway;
+    for (let t = 0; t < n; t++) {
+      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1;
+      for (let k = 0, q = 0; k < 3; k++, q += 7) {
+        _av.fromBufferAttribute(p, t * 3 + k); if (m) _av.applyMatrix4(m);
+        const c = f ? color(_av, k) : color;
+        T[q] = _av.x; T[q + 1] = _av.y; T[q + 2] = _av.z; T[q + 3] = c.r * j; T[q + 4] = c.g * j; T[q + 5] = c.b * j; T[q + 6] = o.sway ? o.sway(_av) : 0;
+      }
+      P.push(T[0], T[1], T[2], T[7], T[8], T[9], T[14], T[15], T[16]); C.push(T[3], T[4], T[5], T[10], T[11], T[12], T[17], T[18], T[19]); S1.push(T[6], T[13], T[20]);
+      if (o.double) { P.push(T[0], T[1], T[2], T[14], T[15], T[16], T[7], T[8], T[9]); C.push(T[3], T[4], T[5], T[17], T[18], T[19], T[10], T[11], T[12]); S1.push(T[6], T[20], T[13]); }
+    }
+    if (g !== geo && !keep) g.dispose();
+    return this;
+  }
+}
 /** Three emitters over three targets: solid (S.Builder), glass and glow (S.Builder with an extra `lit` array). */
 export function makeKit(H) {
-  const solid = new S.Builder(91), glass = new S.Builder(92), glow = new S.Builder(93);
+  const solid = new KitBuilder(91), glass = new KitBuilder(92), glow = new KitBuilder(93);
   glass.lit = []; glow.lit = [];
   const spr = { pos: [], col: [], lit: [], sway: [], size: [], fade: [], kind: [] };
   return { H, solid, glass, glow, spr, P: new Poly(solid), G: new Poly(glass), Wl: new Poly(glow), signs: [], obstacles: [], owner: { glass: [], glow: [], spr: [] } };
@@ -707,7 +754,9 @@ export function buildQuay(K, Q, rng) {
 
 // ───────────────────────── ground dressing: cobbles, kerbs, verges ─────────────────────────
 /** Cobbles laid along the street polyline, a kerb of granite stones on each side and a grass verge beyond. */
-export function buildStreet(K, street, opt = {}) {
+/** The same in steps, for a build that shares its frames: it gives way when over() says the time is up. */
+export function buildStreet(K, street, opt = {}) { const it = buildStreetSteps(K, street, opt); while (!it.next().done); }
+export function* buildStreetSteps(K, street, opt = {}, over = () => false) {
   const { P } = K, H = K.H, hw = opt.hw ?? 1.45, GR = lin('#6d8a3a'), cob = [lin('#a9a090'), lin('#9a9283'), lin('#b6ad9b'), lin('#8e8779'), lin('#a39a86')];
   P.at(0, 0, 0, 0); P.jit = 0.06;
   let acc = 0;
@@ -750,6 +799,7 @@ export function buildStreet(K, street, opt = {}) {
         }
       }
       acc += step;
+      if (over()) yield 'street';
     }
   }
   P.jit = 0.04;
