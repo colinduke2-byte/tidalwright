@@ -600,8 +600,8 @@ function logSteps(B, g, a, b, seed) {
     const x = a.x + ux * t, z = a.z + uz * t, y = g(x, z), y2 = g(x + ux * 0.8, z + uz * 0.8);
     if (Math.abs(y2 - y) < 0.24) { if (stone) { const o = (hh(seed, t) - 0.5) * 0.5; B.box(x + uz * o, y + 0.01, z - ux * o, 0.62, 0.12, 0.48, ry + (hh(t, seed) - 0.5) * 0.9, jit(COL.stone, 0.14, seed, t)); } continue; }   // stepping stones where it is level
     if (stone) { B.box(x, y + 0.02, z, 1.15 + 0.2 * hh(seed, t), 0.24, 0.46, ry + (hh(t, seed) - 0.5) * 0.2, jit(COL.stone, 0.14, seed, t)); continue; }
-    B.box(x, y + 0.03, z, 1.1, 0.16, 0.22, ry, jit(COL.dark, 0.12, seed, t));
-    for (const s of [-1, 1]) B.box(x + Math.cos(ry) * s * 0.6, y + 0.08, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
+    B.box(x, y - 0.03, z, 1.1, 0.22, 0.22, ry, jit(COL.dark, 0.12, seed, t));   // (let into the slope: a hand proud of it, or it reads as a bench)
+    for (const s of [-1, 1]) B.box(x + Math.cos(ry) * s * 0.6, y - 0.01, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
   }
 }
 // The hut: one room and a porch under one roof, on what its site stands things on (B.S.base). You walk up the steps, across the porch
