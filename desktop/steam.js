@@ -29,7 +29,7 @@ const STEAM_APP_ID = null;
 const TEST_APP_ID = 480;
 
 const LOBBY_GAME = 'tidewright';
-const LOBBY_PROTO = '1';             // bump when the co-op messages change in a way old builds cannot read
+const LOBBY_PROTO = '2';             // bump when the co-op messages change in a way old builds cannot read (2: the far shores lie in the home sea)
 const MAX_PLAYERS = 4;               // net.js plays up to 4
 const ROOM_RE = /^tw-[a-z0-9]{4}$/;  // net.js room names: 'tw-' + the 4-letter code in lower case
 const PEER_RE = /^s\d{1,20}$/;       // peers are 's' + the 64-bit Steam ID

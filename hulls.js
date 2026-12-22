@@ -287,15 +287,26 @@ export function buildHullDress(B, G, K) {
     const zF = (y) => bow + reach * Math.pow(clamp((y - yw) / (yt - yw), 0, 1), 1.7), T = 0.045 * dk;
     const part = (y0, y1, color, tag) => {
       B.tag(tag);
-      const NI = 6, NJ = 5;
+      const NI = 6, NJ = 4;
       loft(B, NI, NJ, (i, j) => {
         const v = clamp((i - 1) / (NI - 3), 0, 1), y = lerp(y1, y0, v), u = j / (NJ - 1), z = lerp(zF(y), bow - 0.18 * dk, u);
         return [i === 0 || i === NI - 1 ? 0 : T * (j === 0 ? 0.35 : lerp(0.8, 1, u)), y, z];
       }, color);
     };
-    part(yw, ys, C.hull, 'hullsknee'); part(ys, yt, pick('gilt'), 'hullsknee');
-    const pts = []; for (let i = 0; i <= 8; i++) { const y = lerp(yw - 0.02, yt + 0.02, i / 8); pts.push(V(0, y, zF(y) + 0.008)); }
+    // the knee is her own colour from the water to the bowsprit; the trailboard is let into its head between two gilded mouldings,
+    // a vine carved along it, and the head ends in a scroll (the billet) under the bowsprit
+    const gilt = pick('gilt'), ym = lerp(ys, yt, 0.5);
+    part(yw, yt, C.hull, 'hullsknee');
+    const edge = (v, r, col, n = 2) => { for (const sx of [1, -1]) { let a = null; for (let i = 0; i <= n; i++) { const u = i / n, zz = lerp(bow - 0.16 * dk, zF(v) - 0.03 * dk, u), p = V(sx * (T * (u > 0.8 ? lerp(0.85, 0.4, (u - 0.8) / 0.2) : 1 - 0.2 * u) + 0.004), v - 0.05 * dk * (1 - u), zz); if (a) B.rod(a, p, r, r, col, 4); a = p; } } };
+    edge(ys, 0.013 * dk, gilt); edge(yt - 0.015 * dk, 0.013 * dk, gilt);
+    for (const sx of [1, -1]) for (let i = 0; i < 4; i++) {   // the leaves of the vine
+      const u = 0.24 + 0.17 * i, zz = lerp(bow - 0.16 * dk, zF(ym) - 0.03 * dk, u), x = sx * (T * (1.02 - 0.2 * u) + 0.006), s2 = 0.05 * dk * (1.15 - 0.4 * u), up = i % 2 ? 1 : -1, n = V(sx, 0, 0), yy = ym - 0.03 * dk * (1 - u);
+      B.quad(V(x, yy - up * s2 * 0.35, zz - s2 * 1.3), V(x, yy + up * s2 * 0.5, zz - s2 * 0.1), V(x, yy + up * s2 * 0.6, zz + s2 * 1.1), V(x, yy - up * s2 * 0.12, zz + s2 * 0.15), gilt, n, n, n, n);
+    }
+    const pts = []; for (let i = 0; i <= 5; i++) { const y = lerp(yw - 0.02, yt + 0.02, i / 5); pts.push(V(0, y, zF(y) + 0.008)); }
     for (let i = 0; i + 1 < pts.length; i++) B.rod(pts[i], pts[i + 1], 0.022 * dk, 0.022 * dk, C.trim, 5);
+    const zb = zF(yt) - 0.005 * dk, rb = 0.075 * dk;   // the billet: two turns of a scroll curling back on itself
+    for (let i = 0; i < 6; i++) { const f = (q) => { const a = 0.9 - q * 1.05, r = rb * (1 - q * 0.12); return V(0, yt - rb * 0.55 + r * Math.sin(a), zb - rb * 0.2 + r * Math.cos(a)); }; B.rod(f(i), f(i + 1), 0.03 * dk * (1 - i * 0.07), 0.03 * dk * (1 - (i + 1) * 0.07), gilt, 4); }
   }
   // The transom's crown: a shaped board across the head of the transom, higher in the middle (a counter's or a lute's).
   if (H.stern !== 'transom') {

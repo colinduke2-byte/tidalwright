@@ -5,8 +5,8 @@
 //   stepFade(k, near, de, dt) -> k   the change from the far version to the near one and back, 0 (far) .. 1 (near), one step a frame
 //   thinFar(far, k)                  the far version at k: its trees go one after another (geometry.drawRange, so no shader, no new
 //                                    program and nothing allocated), the rest of it shows only at 0, since the near one has its own
-// The far trees do not stand where the near ones do, so the change used to move a whole wood in one frame. Now the near island
-// appears at once among the far trees, and those go over MARK.fade seconds; sailing away they come back first and then the near island
+// The far trees do not stand where the near ones do, so the change used to move a whole wood in one frame. Now the near island's
+// trees and stones come in one after another (thinNear) while the far ones go, over MARK.fade seconds; sailing away they come back first and then the near island
 // goes. While it lasts both versions' trees are drawn (one or two draw calls, up to 15,000 triangles).
 export const MARK = {
   on: true,        // false: today's picture as it was (no far Key, the far and the near version change in one frame)
@@ -41,4 +41,13 @@ export function thinFar(far, k) {
     const g = P.trees[i].geometry, n = g.index ? g.index.count : g.attributes.position.count;
     P.trees[i].visible = k < 1; g.drawRange.count = k <= 0 ? Infinity : Math.ceil((n / 3) * (1 - k)) * 3;
   }
+}
+
+/** near: the group an island's build gave. While the change lasts its trees, bushes and stones come in one after another too (instance counts only). */
+export function thinNear(near, k) {
+  let P = near.userData.fadeSets; if (k >= 1 && !P) return;
+  if (!P) { P = near.userData.fadeSets = []; near.traverse((o) => { if (o.isInstancedMesh && o.name.startsWith('isle-')) P.push({ o, full: o.count, set: o.count }); }); }
+  for (const q of P) { if (q.o.count !== q.set) q.full = q.o.count;   // (lod.js lodSplit packed the set again meanwhile)
+    q.set = q.o.count = k >= 1 ? q.full : Math.ceil(q.full * Math.max(0, k)); }
+  if (k >= 1) near.userData.fadeSets = null;
 }

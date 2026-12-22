@@ -2,7 +2,7 @@
 // createInventoryUI({ state, player, boat, log }) -> { update(dt), open(), close(), isOpen }
 // The game keeps running while the panel is open. WASD and Shift still reach the game, so you can walk with it open.
 // Keys the panel uses (arrows, Enter, Space, Delete, 1, 2, E) are kept from the game while focus is inside it.
-import { UI, UI_VARS, UI_SCALE_CSS, scalePx } from './ui-style.js';
+import { UI, UI_VARS, UI_SCALE_CSS, scalePx, keysKnown } from './ui-style.js';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 import { PANTRY_BY, GOODS_BY, RECIPE_BY } from './cooking.js';   // Phase 14 (E-02): the Pantry tab names dishes, ingredients and goods
@@ -75,6 +75,8 @@ const CSS = `
 .inv-empty { padding: 18px 14px; color: var(--ui-quiet); text-align: center; }
 .inv-why { margin: 6px ${UI.padX + 2}px 14px; padding: ${UI.padY}px ${UI.padX}px; border-radius: var(--ui-radius-s); background: rgba(255, 210, 122, 0.12); color: var(--ui-accent); }
 .inv-foot { padding: 8px ${UI.padX + 2}px ${UI.padY}px; color: var(--ui-quiet); font-size: ${UI.fontSizeSmall}px; border-top: 1px solid var(--ui-line); }
+@media (pointer: coarse) { .inv-foot { display: none; } }   /* no keyboard: every row has its buttons */
+.inv-panel.knows:not(:has(.inv-row)) .inv-foot { display: none; }   /* the keys pick, move and release a fish: once they are known, a page with no fish on it does not repeat them */
 .inv-lrow { display: grid; grid-template-columns: minmax(0, 1fr) 80px 90px; gap: 8px; padding: 5px 10px; border-radius: var(--ui-radius-s); }
 .inv-lrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-lrow:nth-child(odd) { background: rgba(255,255,255,0.04); }
@@ -346,7 +348,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   // ---- open and close
   const api = {
     get isOpen() { return isOpen; },
-    open(which) { if (which) tab = which; isOpen = true; panel.classList.add('open'); confirmId = null; render(); const r = rowEls()[0]; (r ?? panel).focus({ preventScroll: true }); },
+    open(which) { if (which) tab = which; isOpen = true; panel.classList.toggle('knows', keysKnown('bag')); panel.classList.add('open'); confirmId = null; render(); const r = rowEls()[0]; (r ?? panel).focus({ preventScroll: true }); },
     close() { isOpen = false; panel.classList.remove('open'); confirmId = null; if (panel.contains(document.activeElement)) document.activeElement.blur(); },
     toggle() { isOpen ? api.close() : api.open(); },
     update(dt) {

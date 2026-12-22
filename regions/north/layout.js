@@ -15,9 +15,14 @@
 // Every test reads these from the package (regions/north/region.js), never as copied numbers.
 import { WRECK } from './wreck.js';
 import { fjordPlan, skerryPlan } from './islands/plan.js';
+import { ONE, shiftOf } from '../../places.js';
+
+// In the one connected sea (places.js) every place below is in the sea's metres: made in the package's own, then moved with its island.
+const A = shiftOf('north-longfjord'), B_ = shiftOf('north-skerries');
 
 /** The north's centre, in global metres (4 and -32 times 4096: about 132 km north of home). Colin's choice; one constant. */
-export const AT = { x: 16384, z: -131072 };
+export const MADE_AT = { x: 16384, z: -131072 };
+export const AT = ONE ? { x: 0, z: 0 } : MADE_AT;
 export const HALF = 8000;   // the 16 km fog grid of map.js still fits
 
 // atlas.js CLIMATE shape. prevailingDir is where the wind blows FROM (weather.js turns it by PI): about west-south-west, up the
@@ -31,7 +36,7 @@ export const HALF = 8000;   // the 16 km fog grid of map.js still fits
 // night (`falls`, below).
 export const CLIMATE = {
   prevailingDir: 4.98,
-  storminess: [{ x: -9000, z: 1500, r: 4200, k: 0.8 }, { x: -5900, z: 5900, r: 3400, k: 0.62 }, { x: -2500, z: 2500, r: 2500, k: 0.4 }],
+  storminess: [{ x: -9000 + A.x, z: 1500 + A.z, r: 4200, k: 0.8 }, { x: -5900 + B_.x, z: 5900 + B_.z, r: 3400, k: 0.62 }, { x: -2500 + A.x, z: 2500 + A.z, r: 2500, k: 0.4 }],
   baseStorminess: 0.55,
   air: { mean: 1.5, swing: 3, warmest: 14, rain: 3, snow: 0.5, cold: [] },
   smoke: { water: 4, from: 3.5, full: 8, fog: 0.4 },
@@ -55,7 +60,7 @@ export const dirOf = (a) => ({ x: Math.sin(a), z: Math.cos(a) });
 //   both:      wind (the climate's FROM bearing) and floor (the depth the island's slopes reach at their foot; the seabed
 //              decides the real depth, see islands/plan.js)
 export const ISLANDS = [
-  { id: 'north-longfjord', name: 'Longfjord', kind: 'fjordland', x: 500, z: -500, r: 4600, seed: 1301, wind: CLIMATE.prevailingDir, floor: -30,
+  { id: 'north-longfjord', name: 'Longfjord', kind: 'fjordland', x: 500 + A.x, z: -500 + A.z, r: 4600, seed: 1301, wind: CLIMATE.prevailingDir, floor: -30,
     note: 'A long snowy coast cut by a deep fjord, with a glacier at its head and the fishing town of Ravenhithe inside its mouth',
     axis: 2.356, half: 4300, wide: 3000,
     // hanging: valleys that come down to the walls' top and stop there, so the skyline over the water is broken: s and side (+1: the town's shore), w (half
@@ -87,7 +92,7 @@ export const ISLANDS = [
     },
     town: { s: 900, side: 1, back: 150 }, ice: { height: 40 }, top: [400, 700], snow: 220,
     proxyCell: 25 },   // task 3.6: the land proxy's cell (landproxy.js; m): 122,000 triangles in the mirror and the far shadow, not 386,000 at 14 m
-  { id: 'north-skerries', name: 'The Skerries', kind: 'skerries', x: -5900, z: 5900, r: 900, seed: 1302, wind: CLIMATE.prevailingDir, floor: -14,
+  { id: 'north-skerries', name: 'The Skerries', kind: 'skerries', x: -5900 + B_.x, z: 5900 + B_.z, r: 900, seed: 1302, wind: CLIMATE.prevailingDir, floor: -14,
     note: 'Low bare rocks round a kelp sound, with a puffin colony on the stack and seals on the ledges',
     stack: { at: CLIMATE.prevailingDir, dist: 560, rad: 85, top: 55 }, rocks: 8, ring: [380, 760] },
 ];
@@ -134,7 +139,7 @@ export const ZONES = [
 // land: true. island: the site's ground is that island's generator's (task 1.2); the others are the seabed's (seabed.js), even
 // inside an island's reach (the fjord's channel and Kelp Sound's bank are seabed.js's; islands/plan.js header).
 // tests/region/north-region.mjs checks every one.
-const HG = { x: (FJORD.M.x + SK.x) / 2, z: (FJORD.M.z + SK.z) / 2 };
+const HG = ONE ? { x: -800, z: -6700 } : { x: (FJORD.M.x + SK.x) / 2, z: (FJORD.M.z + SK.z) / 2 };   // (in the one sea: 60 to 70 m of water on the way up from Gullhaven)
 export const SITES = {
   sill: { name: 'The Sill', x: FJORD.sill.x, z: FJORD.sill.z, depth: [22, 28] },
   wreck: { name: 'The steam trawler', x: WRECKS[0].x, z: WRECKS[0].z, depth: [25, 35] },
@@ -164,3 +169,23 @@ export const APPROACHES = [
   { id: 'longfjord-mouth', name: 'Longfjord, off the Sill', ...at(-120, 0) },
   { id: 'ravenhithe', name: 'Ravenhithe, the anchorage', x: FJORD.harbour.x, z: FJORD.harbour.z },
 ];
+
+// ---- the look of the water and the air (regions/north/region.js look) ---------------------------------------------------------------
+export const LOOK = {
+  // Green-grey northern water: darker and greener than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2).
+  // (No module reads look.tint yet: the surface takes zones.js's tint by zone kind. Kept as the package's stated look.)
+  tint: { shallow: '#4f8a80', open: '#2a5c63', deep: '#163942' },
+  // Underwater: visibility in metres (dive.js; home keeps VIS, 105 m). colour and absorb (task 1.3: dive.js's water volume
+  // and shared.js uwAbs, absorption per metre in red, green and blue; home's are 0.14, 0.05, 0.016). temp (degrees C) is task
+  // 1.6's: coldwater.js chills a swimmer by it (home, the open sea and the coral chain set none).
+  // The visual pass (Phase 13): cold and green-grey but clear in daylight, a sunny dive in a northern kelp forest. colour is a
+  // multiplier on home's blue water (colour / PALETTE.mid), so it reads greener as a hex than the water looks: in the fjord basin
+  // at 15 m (zones.js 'deep') it gives a dark teal-grey, and Kelp Sound's own `water` (kelp.js) takes out the extra green that
+  // zones.js's kelp kind adds there. absorb keeps some red to 10 m (home 0.14), so the kelp reads brown and gold, not olive;
+  // blue goes a little faster than green (green-grey, not blue, with depth). vis 35: the forest 8 m down reads from 3 m.
+  water: { vis: 35, colour: '#6ab87e', absorb: [0.1, 0.05, 0.06], temp: 4 },
+  haze: {   // horizon.js ISLE_AIR shape, by island id
+    'north-longfjord': { tint: '#e4eaee', mist: 0.34, height: 140 },   // cold pale air along the walls
+    'north-skerries': { tint: '#dde5e9', mist: 0.3, height: 18 },      // spray and sea smoke over the low rocks
+  },
+};

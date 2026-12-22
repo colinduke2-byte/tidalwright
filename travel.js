@@ -44,7 +44,8 @@ import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): sleeping at a dock is a home place
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
-import { islands as regionIslands, isHome, home as homeRegion } from './region.js';   // Phase 11 (3.3): how far land is, for the sea anchor
+import { islands as regionIslands, isHome, home as homeRegion } from './region.js';
+import { ONE } from './places.js';   // Phase 11 (3.3): how far land is, for the sea anchor
 // Phase 11 (2.5): the fast-travel places are the home sea's islands (routes, jetties and outposts are saved by their ids), read
 // from the home package; away from home you are at none of them.
 const ISLANDS = homeRegion().atlas.islands;
@@ -391,12 +392,14 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   // the sea anchor (Phase 11 3.3): her own boat's level of it, and whether there is sea room for it
   const seaAnchor = () => (yard && yard.record && yard.shown === yard.record && yard.record.up ? yard.record.up.seaanchor | 0 : 0);
   const landKm = () => { let d = Infinity; const p = boat.position; for (const I of regionIslands()) d = Math.min(d, Math.hypot(p.x - I.x, p.z - I.z) - (I.r || 0)); return Math.max(0, d) / 1000; };
+  // In the one connected sea the distance counts only on a star voyage (starvoyage.js, a job) and out past the last islands.
+  const seaRoom = () => (ONE && atHome() && !((state.g.town && state.g.town.m && state.g.town.m.act) || []).some((j) => j && j.k === 'starvoyage')) || landKm() > TRAVEL.sleep.seaKm;
   function sleepRule({ ashore = false } = {}) {
     if (!night()) return { ok: false, text: `Too early to sleep. ${ashore ? 'The hut' : 'The bunk'} is for after dark (from ${TRAVEL.sleep.from}:00).` };
     if (ashore) return { ok: true };
     if (boat.anchorState === 'set' || docked()) return { ok: true };
     if (seaAnchor() && !boat.anchored) {
-      if (landKm() > TRAVEL.sleep.seaKm) return { ok: true, sea: true };
+      if (seaRoom()) return { ok: true, sea: true };
       return { ok: false, text: `The sea anchor needs open water, more than ${TRAVEL.sleep.seaKm} km from land. Here, drop the anchor (X) or tie up at a dock.` };
     }
     if (boat.anchored) return { ok: false, text: 'Let the anchor settle first.' };

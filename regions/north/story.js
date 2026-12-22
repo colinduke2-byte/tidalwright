@@ -70,9 +70,9 @@ export const STORY = {
   cairns: CAIRNS,
   pages: [
     { id: 'line', title: 'The line of cairns', needs: 'all',
-      text: 'Five cairns on the headlands of Longfjord, from the ice down to the mouth. Each sight stone lines up on the next, and the last points south over the open sea, a little west, toward home. The Tavari cut grey stone here for the Long Gate of Tavaren, long before the sea came over it. Their boats towed it all that way.' },
+      text: 'Five cairns on the headlands of Longfjord, from the ice down to the mouth. Each sight stone lines up on the next, and the last points south over the open sea, a little east, toward home. The Tavari cut grey stone here for the Long Gate of Tavaren, long before the sea came over it. Their boats towed it all that way.' },
     // the reef stones of Ringwater (regions/coral/story.js STORY.thread and its stones' ids; tests/region/north-story.mjs checks they match)
     { id: 'twolines', title: 'Two lines', needs: { all: true, also: { thread: 'coral-stones', ids: ['pass', 'count', 'storm', 'navigator', 'knot', 'home'] } },
-      text: 'The reef stones at Ringwater point north-east. The cairns of Longfjord point south, a little west. Ruled on the chart, the two lines cross south of Whalebone, on the lip of the trench. Fenwick ruled the same two lines seventy years ago and meant to go and look. The chart shows nothing there but deep water.' },
+      text: 'The reef stones at Ringwater point south-west. The cairns of Longfjord point south, a little east. Ruled on the chart, the two lines cross south of Whalebone, on the lip of the trench. Fenwick ruled the same two lines seventy years ago and meant to go and look. The chart shows nothing there but deep water.' },
   ],
 };

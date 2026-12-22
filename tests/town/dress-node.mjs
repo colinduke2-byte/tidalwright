@@ -4,6 +4,7 @@
 // circle the dressing brings is clear of the quay's walking line, the streets, the spots, the doors, the berth, the ladders and the stall;
 // every thing on the quay's root steps can be climbed; the kit's exports still give other modules the counts they had before; no
 // step of the build is over 30 ms; the smoke is one draw, stands on the chimneys and is cold at night.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
 const C = await collect(), W = C.W;
@@ -28,7 +29,8 @@ const r2 = (v) => +v.toFixed(2);
     boats: (K) => { for (const k of ['punt', 'gig', 'crabber']) Kit.drawBoat(K.P, k, wall, 3); },
     props: (K) => { for (const k of Object.keys(Kit.prop).sort()) { if (k === 'doorLantern') continue; if (k === 'lantern') Kit.prop.lantern(K.P, K.G); else Kit.prop[k](K.P); } },
   };
-  const PIN = { house: [2461, 1902663039], loft: [2334, -413388269], hipped: [1570, -401669102], plot: [1064, -1704887891], roof: [214, 495924480], leanTo: [44, -1007492420], wall: [148, -195279890], chimney: [180, 1205165824], stall: [648, 1421983124], washing: [136, -2066152505], boats: [2433, -1092124056], props: [2258, 214160442] };
+  // (house, loft, hipped: ten triangles more since the stone band at the foot of a wall stops at the door instead of crossing it knee-high)
+  const PIN = { house: [2471, 660844724], loft: [2344, -630611714], hipped: [1580, 915778972], plot: [1064, -1704887891], roof: [214, 495924480], leanTo: [44, -1007492420], wall: [148, -195279890], chimney: [180, 1205165824], stall: [648, 1421983124], washing: [136, -2066152505], boats: [2427, 884190064], props: [2258, 214160442] };
   const got = Object.fromEntries(Object.entries(calls).map(([k, fn]) => [k, count(fn)]));
   if (process.env.PINS) console.log(JSON.stringify(got));
   const bad = Object.keys(calls).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(PIN[k]));

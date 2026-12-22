@@ -24,9 +24,10 @@ import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
 import { SHARED } from './shared.js';
 import { ISLANDS, ZONES } from './atlas.js';
+import { setPortraits } from './shop-pics.js';   // the shops show a fish by her portrait
 import { ENCOUNTERS, EXTRA_SPECIES, SEA_ENCOUNTERS } from './encounters.js';
 import * as THREE from 'three';
-import { UI, UI_VARS } from './ui-style.js';
+import { UI, UI_VARS, keysKnown } from './ui-style.js';
 import { ruleOf, rodCatchable, netCatchable, isEndangered } from './fight.js';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 
@@ -228,6 +229,7 @@ function makePortrait(sp) {
     R.scene.add(mesh);
     if (uw) uw.x = 0;
     R.renderer.render(R.scene, cam);
+    R.scene.remove(mesh);   // (drawn: the next one, for the journal or for a shop, starts with an empty scene)
     if (uw) uw.x = uw0;
   } catch (e) {
     if (uw) uw.x = uw0;
@@ -239,6 +241,27 @@ function makePortrait(sp) {
     try { R.canvas.toBlob((b) => { done(); resolve(b ? URL.createObjectURL(b) : null); }, 'image/webp', 0.92); } catch (e) { done(); resolve(null); }
   });
 }
+
+// A fish's portrait for the shops' lists: the cached picture, or her outline now and the picture when it is drawn (one at a time, a
+// breath apart, so a long list never holds a frame up for more than one of them).
+const shopQ = []; let shopBusy = false, shopById = null;
+function pumpShop() {
+  if (shopBusy || !shopQ.length) return;
+  const id = shopQ.shift(); shopBusy = true;
+  const next = () => { shopBusy = false; if (shopQ.length) setTimeout(pumpShop, 60); };
+  if (!document.querySelector(`[data-fishpic="${id}"]`)) { next(); return; }   // the list has gone: nothing to draw for
+  (portraitUrls.has(id) ? Promise.resolve(portraitUrls.get(id)) : makePortrait(shopById.get(id))).then((url) => {
+    if (url) { portraitUrls.set(id, url); for (const n of document.querySelectorAll(`[data-fishpic="${id}"]`)) n.innerHTML = `<img src="${url}" alt="">`; } else portraitFailed.add(id);
+    next();
+  }, () => { portraitFailed.add(id); next(); });
+}
+setPortraits((id) => {
+  if (!shopById) shopById = new Map([...ALL_SPECIES(), ...(SL.FAR_SPECIES || [])].map((s) => [s.id, s]));
+  const sp = shopById.get(id); if (!sp) return '';
+  if (portraitUrls.has(id)) return `<img src="${portraitUrls.get(id)}" alt="">`;
+  if (!portraitFailed.has(id) && !shopQ.includes(id)) { shopQ.push(id); setTimeout(pumpShop, 80); }
+  return silhouetteSVG(sp, true, 's' + id);
+});
 
 // ---------------------------------------------------------------------------------------------
 // Hat colour: recolour the straw parts of a character's hat in place (vertex colours bound to the hat bone).
@@ -331,6 +354,7 @@ const CSS = `
 .twj-hat.on { box-shadow: inset 0 0 0 2px var(--ui-accent); }
 .twj-hat[disabled] { opacity: .45; cursor: default; }
 .twj-foot { margin: 0; text-align: center; color: var(--ui-ink); opacity: .8; font-size: .85em; }
+.twj-foot.knows:not(:hover) { opacity: 0; }
 .twj kbd { display: inline-block; background: rgba(255,255,255,0.13); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 .45em; font: inherit; font-size: .9em; }
 .twj-toast { position: fixed; left: max(16px, env(safe-area-inset-left)); top: calc(max(16px, env(safe-area-inset-top)) + 150px); z-index: 30; max-width: min(24em, calc(100vw - 32px));
   padding: .5em .9em; border-radius: ${UI.radius}px; background: ${UI.panel}; color: ${UI.ink}; pointer-events: none; opacity: 0; transform: translateX(-6px);
@@ -380,6 +404,34 @@ const CSS = `
 .twj-field { margin: .8em 0 0; color: #cfe0e6; font-size: .92em; line-height: 1.45; }
 .twj-hint { margin: .8em 0 0; color: var(--ui-quiet); }
 .twj-det .wide { grid-column: 1 / -1; }
+/* wide windows: the pages stand in one quiet list down the left side, in groups, with the counts lined up at its right edge; a page with
+   nothing found yet is fainter. Narrow or low windows: one row that slides sideways, so the page itself starts near the top. */
+.twj-tab.none { color: rgba(169,203,224,0.62); }
+.twj-tab.on.none { color: var(--ui-ink); }
+@media (min-width: 761px) and (min-height: 521px) {
+  .twj-scroll { padding-top: 0; padding-bottom: 0; }
+  .twj-col { display: grid; grid-template-columns: 13.6em minmax(0, 1fr); column-gap: .8em; row-gap: 0; align-items: start; width: min(68em, 100%); align-content: start; }
+  .twj-top { grid-column: 1 / -1; top: 0; margin: 0; padding: 14px 0 .62em; background: linear-gradient(rgba(4,16,26,0.96) calc(100% - .62em), rgba(4,16,26,0)); }
+  .twj-bar { padding-top: 6px; padding-bottom: 6px; }
+  .twj-bar h1 { font-size: 1.3em; }
+  .twj-bar p { display: none; }   /* the same three counts stand in the list */
+  .twj-tabs { position: sticky; top: calc(14px + 2.3em + 12px + .62em); flex-direction: column; flex-wrap: nowrap; gap: 1px; padding: 6px; max-height: calc(100vh - 14px - 2.3em - 12px - .62em - 14px); overflow-y: auto; scrollbar-width: none; background: var(--ui-panel-menu); }
+  .twj-tab { display: flex; align-items: baseline; justify-content: space-between; gap: .6em; flex: none; min-height: 1.86em; padding: .2em .7em; line-height: 1.35; text-align: left; font-size: .96em; }
+  .twj-tab small { margin: 0; font-size: .78em; opacity: .75; }
+  .twj-tab.grp { margin-top: 11px; }
+  .twj-tab.grp::before { content: ""; position: absolute; left: .7em; right: .7em; top: -6px; height: 1px; background: var(--ui-line); }
+  .twj-tab { position: relative; }
+  .twj-page { margin-bottom: .6em; }
+  .twj-foot { grid-column: 2; margin-bottom: 14px; }
+}
+@media (min-width: 761px) and (min-height: 521px) and (max-height: 780px) { .twj-tab { min-height: 1.7em; padding-block: .1em; } .twj-tab.grp { margin-top: 9px; } .twj-tab.grp::before { top: -5px; } }
+@media (max-width: 760px), (max-height: 520px) {
+  .twj-bar p { display: none; }
+  .twj-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .twj-tab { flex: none; }
+  .twj-bar h1 { font-size: 1.2em; } .twj-bar p { font-size: .8em; }
+}
+.twj-tabs::-webkit-scrollbar { display: none; }
 @media (max-width: 760px) { .twj-det { grid-template-columns: minmax(0, 1fr); } .twj-tools { grid-template-columns: 1fr 1fr; } .twj-tools input { grid-column: 1 / -1; }
   .twj-tabs { gap: 2px; padding: 3px; } .twj-tab { padding: .35em .6em; min-height: 2.6em; } .twj-tab small { display: block; margin: 0; }
   .twj-bar { padding: 8px 10px; } .twj-page { padding: 10px; } .twj-nav button, .twj-tools input, .twj-tools select, .twj-tools button { min-height: 2.7em; } }
@@ -576,9 +628,20 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const sumEl = head.querySelector('p');
   const xBtn = el('button', 'twj-x', bar); xBtn.type = 'button'; xBtn.textContent = 'Close';
   xBtn.addEventListener('click', () => api.close());
-  const tabs = el('div', 'twj-tabs', top); tabs.setAttribute('role', 'tablist');
-  const mkTab = ([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); }); return b; };
+  const tabs = el('div', 'twj-tabs', col); tabs.setAttribute('role', 'tablist');
+  /** The open page's tab stays in sight where the tabs are one sliding row (nothing to do while the journal is not on screen). */
+  function showTab(b) { if (tabs.scrollWidth > tabs.clientWidth + 1) tabs.scrollLeft += (b.getBoundingClientRect().left - tabs.getBoundingClientRect().left) - (tabs.clientWidth - b.offsetWidth) / 2; }
+  const mkTab = ([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); scroller.scrollTop = 0; }); return b; };
+  // the order of the pages: what lives in the sea, where you have been, whom you met, finding the way, and what you keep. A page nobody listed goes last.
+  const GROUPS = [['creatures', 'birds', 'landlife', 'encounters'], ['places', 'caves', 'glowbays', 'wrecks', 'lost'], ['quests', 'jobs', 'people', 'rescues'], ['voyages', 'stars', 'wayfind', 'lighthouse', 'year'], ['rewards', 'achievements', 'photos', 'discs']];
+  const rankOf = (id) => { const g = GROUPS.findIndex((G) => G.includes(id)); return g < 0 ? 99e2 : g * 100 + GROUPS[g].indexOf(id); };
   const tabBtns = PAGES.map(mkTab);
+  function sortTabs() {
+    PAGES.sort((a, b) => rankOf(a[0]) - rankOf(b[0]));   // (stable: unlisted pages keep the order they came in)
+    tabBtns.sort((a, b) => rankOf(a.dataset.page) - rankOf(b.dataset.page));
+    let g = 0; for (const b of tabBtns) { tabs.appendChild(b); const n = Math.floor(rankOf(b.dataset.page) / 100); b.classList.toggle('grp', n !== g); g = n; }
+  }
+  sortTabs();
   const extraPages = new Map();   // pages other modules add with api.addPage (ruins.js: Lost people)
   const pageEl = el('div', 'twj-page', col); pageEl.setAttribute('role', 'tabpanel');
   const foot = el('p', 'twj-foot', col); foot.innerHTML = '' + kbd('J') + ' or ' + kbd('Esc') + ' close · <kbd>←</kbd> <kbd>→</kbd> turn the page · <kbd>/</kbd> search creatures';
@@ -873,7 +936,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function render() {
     uid = 0;
     const c = counts();
-    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) && typeof extraPages.get(b.dataset.page).count === 'function' ? extraPages.get(b.dataset.page).count() : null); b.querySelector('small').textContent = n ? `${n[0]} of ${n[1]}` : ''; });
+    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) && typeof extraPages.get(b.dataset.page).count === 'function' ? extraPages.get(b.dataset.page).count() : null); b.classList.toggle('none', !!n && !n[0]); b.querySelector('small').textContent = n ? `${n[0]} of ${n[1]}` : ''; if (on) showTab(b); });
     sumEl.textContent = `${c.creatures[0]} of ${c.creatures[1]} creatures, ${c.encounters[0]} of ${c.encounters[1]} encounters, ${c.places[0]} of ${c.places[1]} places.`;
     if (page === 'creatures') renderCreatures();
     else { if (!cre) buildCreatures(); cre.hidden = true; oth.hidden = false; oth.innerHTML = extraPages.has(page) ? extraPages.get(page).html() : page === 'encounters' ? renderEncounters() : page === 'places' ? renderPlaces() : renderRewards(); }
@@ -931,14 +994,18 @@ export function createJournal({ state, player, camera, life = null, menu = null,
 
   const api = {
     get isOpen() { return isOpen; },
+    get page() { return page; },
+    /** Turn the open journal to a page (firsthour.js: the work on offer). */
+    show(p) { if (isOpen && p !== page && PAGES.some(([id]) => id === p)) { page = p; render(); scroller.scrollTop = 0; const b = tabBtns.find((x) => x.dataset.page === page); if (b) showTab(b); } },
     open(p) {
       if (isOpen) return true;
       if (state.paused || (menu && menu.isOpen) || (map && map.isOpen) || !canOpen()) return false;
       if (inv && inv.isOpen && inv.close) inv.close();
       if (p && PAGES.some(([id]) => id === p)) page = p;
       isOpen = true; pauseHold(state, 'journal', () => isOpen); if (menu) menu.suspend = true;
+      foot.classList.toggle('knows', keysKnown('journal'));
       checkRewards(); render(); root.classList.add('on'); scroller.scrollTop = 0;
-      const b = tabBtns.find((x) => x.dataset.page === page); if (b) b.focus({ preventScroll: true });
+      const b = tabBtns.find((x) => x.dataset.page === page); if (b) { showTab(b); b.focus({ preventScroll: true }); }
       return true;
     },
     close() {
@@ -969,7 +1036,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       wantPortrait, back: () => backToList(), step: stepSpecies },
     noteSpecies, setHat, applyHat, sets, counts, data: () => J(), get known() { return [...known]; },
     /** Another module's page: { id, label, count() -> [n, total], html() -> string }. Added as a tab after the built-in ones. */
-    addPage(pg) { if (!pg || !pg.id || extraPages.has(pg.id)) return; extraPages.set(pg.id, pg); if (!PAGES.some(([id]) => id === pg.id)) PAGES.push([pg.id, pg.label]); tabBtns.push(mkTab([pg.id, pg.label])); if (isOpen) render(); },
+    addPage(pg) { if (!pg || !pg.id || extraPages.has(pg.id)) return; extraPages.set(pg.id, pg); if (!PAGES.some(([id]) => id === pg.id)) PAGES.push([pg.id, pg.label]); tabBtns.push(mkTab([pg.id, pg.label])); sortTabs(); if (isOpen) render(); },
     /** Another module's sets (fn() -> [{ id, name, desc, have, need, money }]), shown on Rewards and paid like the built-in ones. */
     addSets(fn) { if (typeof fn === 'function') { extraSets.push(fn); rewardCheckT = 0.3; } },
     /** Check the sets soon (another module's progress changed). */

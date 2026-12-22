@@ -38,7 +38,7 @@ import { SHARED } from './shared.js';
 import { HULL } from './ocean.js';   // (the sea's cut for the hull: off while the boat hangs on her falls above it)
 import { hintKey } from './controls-settings.js';
 import { onShift, shiftXZ, ORIGIN, SHIFT_STEP } from './origin.js';
-import { REGION } from './region.js';
+import { worldId } from './region.js';
 import { stamp, isHere, adopt } from './shipsboat-rules.js';   // Phase 11: the moving origin (places here are local metres)   // the player's chosen keys (or the controller's buttons) in what the boat says
 
 /** What the player hears when the ship's boat reaches the ring of the ship's region (Phase 14). */
@@ -76,8 +76,8 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   // another region stays in the save, untouched, and is here again when the player returns.
   const rec = () => {
     const r = state.g && state.g.shipsBoat;
-    if (!isHere(r, REGION.id)) return null;
-    if (r.region !== REGION.id || !r.origin || r.origin.ix !== Math.round(ORIGIN.x / SHIFT_STEP) || r.origin.iz !== Math.round(ORIGIN.z / SHIFT_STEP)) { r.region = REGION.id; adopt(r, ORIGIN.x, ORIGIN.z); }
+    if (!isHere(r, worldId())) return null;
+    if (r.region !== worldId() || !r.origin || r.origin.ix !== Math.round(ORIGIN.x / SHIFT_STEP) || r.origin.iz !== Math.round(ORIGIN.z / SHIFT_STEP)) { r.region = worldId(); adopt(r, ORIGIN.x, ORIGIN.z); }
     return r;
   };
   // The origin moved (origin.js, Phase 11): the ship at her anchor (her record is where she lies, in local metres like the
@@ -238,7 +238,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   function lower(t = 0) {
     const c = canLower(); if (!c.ok) { say(c.text, t); return c; }
     const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier };
-    stamp(r, REGION.id, ORIGIN.x, ORIGIN.z);   // (the real region and origin, as writeWorld saves them)
+    stamp(r, worldId(), ORIGIN.x, ORIGIN.z);   // (the real region and origin, as writeWorld saves them)
     state.g.shipsBoat = r;
     buildShip(r);
     boat.restoreRig({ anchor: 0 });   // (the anchor stays down under the ship: her model carries the cable; the boat has its own)

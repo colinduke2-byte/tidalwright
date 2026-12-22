@@ -125,6 +125,7 @@ function sealGeo() {
 export function* build(I, ctx) {
   const shp = shape(I), H = shp.height;
   const K = yield* S.beginIsland(I, shp, ctx, { extent: 150, cell: 1.5 });
+  { const zs = []; for (let q = 0; q <= shp.zawnLen; q += 2) zs.push(shp.zawnAt(q)); K.floraClear = (x, z, r) => zs.some(([zx, zz]) => (x - zx) ** 2 + (z - zz) ** 2 < (7.5 + r) ** 2); }   // flora.js: nothing grows in the zawn
   const { sc, rng, obstacles } = K;
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 1.4, rockBias: 0.8, rockSize: 1.4, rockK: 0.6, wrack: 0.4, pools: 1,
     rockCols: ['#a99d95', '#968b84', '#b8ada5', '#8a807a'], shellCols: ['#efe9e0', '#d9cbbd'], seed: 7 });

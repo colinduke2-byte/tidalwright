@@ -16,6 +16,8 @@ globalThis.document = { createElement: el, head: el(), body: el() };
 const { W: world } = await import('../layout/world-node.mjs');
 const LM = await import('../../landmarks.js');
 const args = process.argv.slice(2), flags = new Set(args.filter((a) => a.startsWith('--'))), [id, outFile, ...views] = args.filter((a) => !a.startsWith('--'));
+// A tool, not a pass or fail test: with nothing to do (as when a sweep runs every file) it says how to run it; a wrong call still fails.
+if (!id) { console.log('usage: node --import ./tests/reef/register.mjs tests/land/landmarks-look-node.mjs <place id | stats | check> [<out.png> <view> ...]'); process.exit(0); }
 const H = (x, z) => world.groundAt(x, z), scene = new THREE.Scene();
 const api = LM.createLandmarks({ scene, world, state: { g: { found: {} } } });
 const count = (o) => { let t = 0, c = 0; if (o) o.traverse((m) => { if ((m.isMesh || m.isPoints) && m.visible) { c++; const g = m.geometry; t += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : g.isInstancedBufferGeometry ? g.instanceCount : 1)); } }); return [t, c]; };

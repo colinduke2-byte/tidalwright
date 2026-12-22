@@ -37,9 +37,17 @@ import * as THREE from 'three';
 import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
-import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
+import { climate as regionClimate, worldHalf, islandNear, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
+import { PLACE } from './places.js';
+import { ONE, climateAt, currentFog, turnAt, TURN, BASE_STORMY } from './oneworld.js';
+import { atHome } from './regiongate.js';
 import { createRogue } from './rogue.js';
+import { softFlash } from './comfort.js';
 import { createWaterspouts } from './waterspouts.js';
+import { createSqualls, squallFlash } from './squalls.js';
+import { WET, stepWet } from './wet.js';
+import { HULL } from './ocean.js';
+import { seamless } from './noise.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -60,7 +68,7 @@ let TRACK = 2 * (WORLD_HALF + 3000);          // a cell's run across the map, m
 // the waves run along it). atlas CLIMATE.prevailingDir is documented as FROM, so it is turned by PI here.
 let PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI;
 let DRIFT_X = Math.sin(PREVAILING_TOWARD), DRIFT_Z = Math.cos(PREVAILING_TOWARD);   // the fronts drift downwind
-onRegionChange(() => {
+onWorldChange(() => {
   CLIMATE = regionClimate(); WORLD_HALF = worldHalf() || HOME_HALF; TRACK = 2 * (WORLD_HALF + 3000);
   PREVAILING_TOWARD = CLIMATE.prevailingDir + Math.PI; DRIFT_X = Math.sin(PREVAILING_TOWARD); DRIFT_Z = Math.cos(PREVAILING_TOWARD);
 });
@@ -69,10 +77,35 @@ const hash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7)
 /** Storminess of a place, 0 calm .. 1 often stormy (atlas CLIMATE). */
 export function storminessAt(x, z) {
   let k = CLIMATE.baseStorminess;
+  if (ONE && atHome()) { climateAt(x, z, _cw); k = lerp(lerp(k, BASE_STORMY.coral, _cw.coral), BASE_STORMY.north, _cw.north); }
   for (const S of CLIMATE.storminess) k = lerp(k, S.k, 1 - sstep(0.45 * S.r, S.r, Math.hypot(x - S.x, z - S.z)));
   return k;
 }
 
+const _cw = { home: 1, coral: 0, north: 0 };
+// In the one connected sea the pattern of cells repeats beyond the square it was made for (every TRACK along the drift, every ACROSS
+// across it), so the far islands have weather of the same kind; at a place the nearest image of each cell counts. Over the home islands
+// that is always the cell itself, so their weather is what it was.
+const ACROSS = 2 * (HOME_HALF + 3000), _dc = { dx: 0, dz: 0 };
+function fromCell(c, x, z) {
+  let dx = x - c.x, dz = z - c.z;
+  if (ONE && atHome()) {
+    let a = dx * DRIFT_X + dz * DRIFT_Z, b = dx * DRIFT_Z - dz * DRIFT_X;
+    const i = Math.round(a / TRACK), j = Math.round(b / ACROSS);
+    if (i || j) { a -= i * TRACK; b -= j * ACROSS; dx = DRIFT_X * a + DRIFT_Z * b; dz = DRIFT_Z * a - DRIFT_X * b; }
+  }
+  _dc.dx = dx; _dc.dz = dz; return _dc;
+}
+// The run of the cells is made for the home square, and they grow in and die out at its ends. So each far shore has a square of its own laid
+// over it, as when it was a sea of its own: past mid-channel the place is read in that square, and the cells of either fade out toward
+// the change-over. dx, dz: what to take off a place to be in its square; k: how strong its cells are there. Over the home islands 0, 0, 1.
+const VIEWS = { coral: PLACE['coral-ringwater'], north: PLACE['north-longfjord'] }, _vw = { dx: 0, dz: 0, k: 1 }, _vc = { home: 1, coral: 0, north: 0 };
+function viewAt(x, z) {
+  _vw.dx = _vw.dz = 0; _vw.k = 1; if (!ONE || !atHome()) return _vw;
+  climateAt(x, z, _vc); const id = _vc.north > 0.5 ? 'north' : _vc.coral > 0.5 ? 'coral' : null, w = id ? _vc[id] : Math.max(_vc.north, _vc.coral);
+  if (id) { _vw.dx = VIEWS[id].x; _vw.dz = VIEWS[id].z; }
+  _vw.k = sstep(0, 0.5, Math.abs(2 * w - 1)); return _vw;
+}
 const _cell = { x: 0, z: 0, r: 0, e: 0, veer: 0, fog: false, env: 0 };
 export { WET_CELLS, cellAt, sample as weatherSample };   // waterspouts.js grows its spouts under these cells (and tests read them)
 function cellAt(i, T) {
@@ -93,15 +126,16 @@ const regionDX = () => ORIGIN.x - REGION_FRAME.x, regionDZ = () => ORIGIN.z - RE
 /** Weather of a (local) place: as sample() with the place moved into the region's frame. */
 function sampleLocal(x, z, T, out) { return sample(x + regionDX(), z + regionDZ(), T, out); }
 /** A cell (as cellAt) in local metres. */
-function cellLocal(i, T) { const c = cellAt(i, T), dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
+const FOCUS = { x: 0, z: 0 };   // where the boat or the swimmer is (weather.update): of a cell's images, the one nearest it
+function cellLocal(i, T) { const c = cellAt(i, T); if (ONE && atHome()) { const V = viewAt(FOCUS.x, FOCUS.z), d = fromCell(c, FOCUS.x - V.dx, FOCUS.z - V.dz); c.x = FOCUS.x - d.dx; c.z = FOCUS.z - d.dz; c.env *= V.k; } const dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
 /** Weather of a place at weather time T, before any easing: sigma (wet severity 0..1), fog 0..1, veer (rad). Region-local metres. */
 function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
   const k = storminessAt(x, z), bite = lerp(0.42, 1.5, k);
-  let sigma = 0, fog = 0, veer = 0;
+  let sigma = 0, fog = 0, veer = 0; const V = viewAt(x, z), vx = x - V.dx, vz = z - V.dz, vk = V.k;
   for (let i = 0; i < CELLS; i++) {
-    const c = cellAt(i, T), dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+    const c = cellAt(i, T), { dx, dz } = fromCell(c, vx, vz), d = Math.hypot(dx, dz);
     if (d >= c.r) continue;
-    const w = (1 - sstep(0.35 * c.r, c.r, d)) * c.env;
+    const w = (1 - sstep(0.35 * c.r, c.r, d)) * c.env * vk;
     if (c.fog) { fog = Math.max(fog, w * Math.min(1, c.e * 1.6)); continue; }
     sigma = Math.max(sigma, w * c.e * bite);
     // The wind backs or veers under a cell, and swings as its front passes over.
@@ -116,11 +150,13 @@ function sample(x, z, T, out, fronts = null, gx = x, gz = z) {
     veer += own * 0.45 * Math.sin(T * TAU / 620);
   }
   if (WEATHER_HOOKS.adjust) { _adj.sigma = sigma; _adj.fog = fog; _adj.veer = veer; WEATHER_HOOKS.adjust(x, z, T, _adj); sigma = _adj.sigma; fog = _adj.fog; veer = _adj.veer; }
+  if (ONE && atHome()) fog = Math.max(fog, 0.45 * currentFog(x, z) * (0.5 + 0.5 * Math.sin(T / 170)));   // the fog bank where the warm and the cold water meet, coming and going
   // A cold climate (task 3.2): the fall wind down a fjord at night, and sea smoke in still cold air. Neither row: nothing here runs.
   out.fall = 0; out.smoke = 0;
   if (CLIMATE.falls) { fallAt(x, z, T, Math.min(1, sigma), _fl); out.fall = _fl.k; out.fallDir = _fl.dir; }
-  if (CLIMATE.air && CLIMATE.smoke) {
-    const S = CLIMATE.smoke, diff = S.water - airAt(x, z, T);
+  const ta = CLIMATE.air && CLIMATE.smoke ? airAt(x, z, T) : null;
+  if (ta !== null) {
+    const S = CLIMATE.smoke, diff = S.water - ta;
     out.smoke = sstep(S.from, S.full, diff) * (1 - sstep(0.08, 0.3, sigma)) * (1 - 0.5 * Math.min(1, out.fall));
     if (out.smoke > 0) fog = Math.max(fog, out.smoke * S.fog);
   }
@@ -142,10 +178,12 @@ const hourOf = (T) => (((T % DAY_SECONDS) + DAY_SECONDS) % DAY_SECONDS) / DAY_SE
 export function airAt(x, z, T) {
   const A = CLIMATE.air;
   if (!A) return null;
+  const w = ONE && atHome() ? climateAt(x, z, _cw).north : 1; if (w < 0.02) return null;   // (the one connected sea: only the north has an air of its own)
   let t = A.mean + A.swing * Math.cos(TAU * (hourOf(T) - A.warmest) / 24);
   if (A.cold) for (const C of A.cold) t += C.k * (1 - sstep(0.4 * C.r, C.r, Math.hypot(x - C.x, z - C.z)));
-  return t;
+  return w < 1 ? lerp(WARM_AIR, t, w) : t;   // colder and colder on the way in
 }
+const WARM_AIR = 22;   // degrees C: the home sea's air, where the north's begins
 /** The share of rain falling as snow (0..1) at air temperature t (degrees C); 0 where the climate sets no air. */
 export function snowShare(t) { const A = CLIMATE.air; return A && t !== null ? sstep(A.rain, A.snow, t) : 0; }
 const _fl = { k: 0, dir: 0 };
@@ -592,8 +630,7 @@ function createAudio() {
       const len = ctx.sampleRate * 4, data = new Float32Array(len);
       let b = 0, s = 99991;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.04 * (s / 2147483648 - 1)) / 1.04; data[i] = b * 3.2; }
-      for (let i = 0; i < 2000; i++) { const u = i / 2000; data[i] = data[i] * u + data[len - 2000 + i] * (1 - u); }   // click-free loop
-      noise = ctx.createBuffer(1, len, ctx.sampleRate); noise.copyToChannel(data, 0);
+      { const d = seamless(data); noise = ctx.createBuffer(1, d.length, ctx.sampleRate); noise.copyToChannel(d, 0); }
       const bed = (type, freq, q) => {
         const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
         const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -629,20 +666,21 @@ function createAudio() {
     const now = ctx.currentTime, m = muffled ? 0.25 : 1;
     master.gain.setTargetAtTime(A.volume, now, 0.2);
     rainGain.gain.setTargetAtTime(rain * 0.3 * m, now, 0.4);
-    const w = sstep(9, 19, windSpeed);
-    seaGain.gain.setTargetAtTime(muffled ? 0 : (0.05 + 0.035 * Math.min(2, sea) + 0.05 * w) * (1 + 0.4 * Math.sin(t * 0.69)), now, 0.5);   // (under water dive.js has its own bed)
+    const w = sstep(9, 19, windSpeed), air = sstep(1.5, 9, windSpeed) * (1 - w), k = sharedAudio.seaK ?? 1;   // air: a fair breeze is heard too, softly; k: the sea fades as you walk inland (soundwire.js)
+    seaGain.gain.setTargetAtTime(muffled ? 0 : (0.05 + 0.035 * Math.min(2, sea) + 0.05 * w) * (1 + 0.4 * Math.sin(t * 0.69)) * k, now, 0.5);   // (under water dive.js has its own bed)
     seaFilter.frequency.setTargetAtTime(380 + 260 * Math.min(2, sea) + 300 * w, now, 0.8);
-    windGain.gain.setTargetAtTime(w * (0.5 + 0.2 * Math.sin(t * 0.9) + 0.12 * Math.sin(t * 2.3)) * 0.5 * m, now, 0.3);
-    windFilter.frequency.setTargetAtTime(220 + 260 * w + 60 * Math.sin(t * 0.6), now, 0.3);
+    windGain.gain.setTargetAtTime((w * (0.5 + 0.2 * Math.sin(t * 0.9) + 0.12 * Math.sin(t * 2.3)) * 0.5 + air * (0.040 + 0.018 * Math.sin(t * 0.37) + 0.012 * Math.sin(t * 0.91 + 2))) * m, now, 0.3);
+    windFilter.frequency.setTargetAtTime(220 + 260 * w + 90 * air + 60 * Math.sin(t * 0.6), now, 0.3);
   };
-  /** A thunderclap `delay` seconds from now; near 0..1 (1 = overhead: a sharper crack before the rumble). */
-  A.thunder = (delay, near) => {
+  /** A thunderclap `delay` seconds from now; near 0..1 (1 = overhead: a sharper crack before the rumble); far 0..1 scales one
+   *  from a squall miles off down to a mutter. */
+  A.thunder = (delay, near, far = 1) => {
     if (!A.ready || ctx.state !== 'running') return false;
     const t0 = ctx.currentTime + Math.max(0, delay), dur = 3.2 + 2.2 * Math.random();
     const src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = 0.55 + 0.25 * Math.random();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
     lp.frequency.setValueAtTime(260 + 900 * near, t0); lp.frequency.exponentialRampToValueAtTime(70, t0 + dur * 0.8);
-    const g = ctx.createGain(), peak = 0.3 + 0.35 * near;
+    const g = ctx.createGain(), peak = (0.3 + 0.35 * near) * far;
     g.gain.value = 0; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.06);
     for (let k = 1; k <= 3; k++) g.gain.linearRampToValueAtTime(peak * (0.25 + 0.5 * Math.random()) * (1 - k / 4.5), t0 + dur * k / 4.5);   // rolling
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -674,7 +712,24 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   let forced = null, forcedVeer = 0, T = 0, first = true, simT = 0, shelter = 1, hostForced = false;
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
   const snap = { t: 0, f: 0, r: 0, p: 0 };   // reused snapshot object
-  let seed = 20261203;
+  let seed = 20261203, wet = 0, wetT = 0;
+  // The squalls and storms about, seen from afar (squalls.js): the same cells and fronts, and how hard each blows at its middle.
+  const squalls = look?.cloud ? createSqualls(look.cloud) : null, _sq = { x: 0, z: 0 }, _sqs = {};
+  const wetAbout = (out) => {
+    if (forced) return 0;
+    let n = 0; const dx = regionDX(), dz = regionDZ(); sqTick = (sqTick + 1) % WET_CELLS;   // (one cell's middle is read again each frame: it changes over minutes)
+    for (let i = 0; i < WET_CELLS; i++) {
+      const c = cellAt(i, T), o = out[n]; if (c.e * c.env < 0.1) continue;
+      o.id = i; o.x = c.x - dx; o.z = c.z - dz; o.r = c.r; if (sqJump || i === sqTick) sqSig[i] = sampleHere(o.x, o.z, T, _sqs).sigma; o.sigma = sqSig[i]; n++;
+    }
+    if (voy) for (const f of voy.fronts) {   // a front is a long line: its nearest part to you, three depths across
+      if (T <= f.Ta || T >= f.Tb || n >= out.length) continue;
+      frontCentre(f, T, _sq); const gx = toGlobalX(sqX) - _sq.x, gz = toGlobalZ(sqZ) - _sq.z, c = clamp(gx * f.dz - gz * f.dx, -0.6 * f.len, 0.6 * f.len), o = out[n];
+      o.id = 100 + f.id; o.x = toLocalX(_sq.x + f.dz * c); o.z = toLocalZ(_sq.z - f.dx * c); o.r = f.r; o.sigma = sampleHere(o.x, o.z, T, _sqs).sigma; n++;
+    }
+    return n;
+  };
+  let sqX = 0, sqZ = 0, sqJump = true, sqTick = 0; const sqSig = new Float32Array(WET_CELLS);
   // The voyage (task 3.2): { v (normVoyage), fronts (routeFronts), remote (set by the host's snapshot) } or null for no voyage.
   let voy = null;
   // a local place: the cells read it region-local (task 1.1), the fronts globally
@@ -732,6 +787,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       if (u > 0.11) f = Math.max(f, 0.75 * Math.exp(-(u - 0.11) * 20));
       if (u > 0.27) f = Math.max(f, 0.5 * Math.exp(-(u - 0.27) * 9));
     }
+    if (f > 0 && softFlash()) f = 0.22 * Math.sin(Math.PI * Math.min(1, u / 1.2));   // comfort.js: one slow, faint brightening
     L.flash = f < 0.01 ? 0 : f;
     bolt.show(u < 0.45 ? L.flash : 0);
   }
@@ -780,6 +836,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     at(x, z, when = T) {
       const o = sampleHere(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ());
       // Task 3.2: the fall wind turns the veer toward its run and strengthens the wind; the air, the snow share and the sea smoke.
+      const turn = ONE && atHome() ? turnAt(x + regionDX(), z + regionDZ()) : 0; o.veer += turn;   // (the one connected sea: the north's own steady wind)
       o.gust = o.fall; if (o.fall > 0) o.veer += fallTurn(o.fall, o.fallDir, o.veer);
       o.wind = BASE_SPEED * WIND_K(o.sigma) * (1 - 0.5 * o.fog) * (1 + o.fall);
       o.air = airAt(x + regionDX(), z + regionDZ(), when); o.snow = snowShare(o.air);
@@ -795,6 +852,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     },
     rogue(opts = {}) { return rogue.spawn(simT, { force: true, ...opts }); },
     strike() { strike(simT); },
+    squalls,   // what is seen of the squalls about (squalls.js), or null
     /** The latest strike, here: { id, x, z, at (local sim time), T0 (weather time), seed } (tests). */
     get lastStrike() { return { id: L.id, x: L.x, z: L.z, at: L.at, T0: L.T0, seed: L.seed }; },
 
@@ -807,6 +865,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // Where the weather is read: the boat or the player, whichever the game is following.
       // (region-local: origin.js; at home exactly the focus)
       const fx = (focus ? focus.x : 0) + regionDX(), fz = (focus ? focus.z : 0) + regionDZ();
+      FOCUS.x = fx; FOCUS.z = fz;
       if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; tgt.fall = 0; tgt.smoke = 0; }
       else sample(fx, fz, T, tgt, voy ? voy.fronts : null, toGlobalX(focus ? focus.x : 0), toGlobalZ(focus ? focus.z : 0));
       if (tgt.fall > 0) fallDir = tgt.fallDir;
@@ -822,7 +881,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f), rainT = sstep(0.27, 0.6, s), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
       const snowT = snowShare(air);
       if (first) {
-        first = false;
+        first = false; sqJump = true;
         Object.assign(cur, { sigma: s, fog: f, veer: tgt.veer, speedK, wave, chop, cloud, rain: rainT, cap, fall: tgt.fall, snow: snowT, smoke: tgt.smoke });
       } else {
         if (tgt.fall > 0 || cur.fall > 0) ease('fall', tgt.fall, dt, tgt.fall > cur.fall ? 5 : 12);   // a surge comes down fast and dies more slowly
@@ -836,17 +895,21 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       // Squalls and storms are gusty on top of the ocean's own gusts; fair weather adds nothing.
       const gust = cur.sigma > 0 ? 1 + cur.sigma * (0.11 * Math.sin(t * TAU / 9.3 + 1) + 0.05 * Math.sin(t * TAU / 5.1) + 0.06 * Math.sin(t * TAU / 23)) : 1;
       let dir = cur.veer === 0 ? BASE_DIR : BASE_DIR + cur.veer;
+      const turn = ONE && atHome() ? turnAt(fx, fz) : 0; dir += turn;   // the steady wind of the place (oneworld.js)
       let speed = BASE_SPEED * cur.speedK * gust, chopNow = cur.chop, capNow = cur.cap;
       if (cur.fall > 0) {   // task 3.2: the fall wind off the walls (never at home: cur.fall stays exactly 0)
         const pulse = 1 + 0.12 * cur.fall * Math.sin(t * TAU / 4.3) + 0.08 * cur.fall * Math.sin(t * TAU / 1.7 + 2);
-        dir += fallTurn(cur.fall, fallDir, cur.veer); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
+        dir += fallTurn(cur.fall, fallDir, cur.veer + turn); speed *= (1 + cur.fall) * pulse; chopNow += 0.9 * cur.fall; capNow += 0.03 * cur.fall;
       }
-      ocean.setWeather?.({ windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain, cap: capNow,
+      ocean.setWeather?.({ turned: turn / TURN, windDir: dir, windSpeed: speed, wave: cur.wave, chop: chopNow, rain: cur.rain, cap: capNow,
         murk: 0.8 * cur.cloud * cur.cloud });
 
       lightning(dt, t);
       rogues(dt, t);
       spouts.update(dt, t, focus);
+      if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog)); sqJump = false;
+        // The lightning in a squall some way off: its thunder comes after it, low and faint, when it is near enough to hear at all.
+        for (const s of squalls.slots) { const f = s.k > 0.3 && s.id >= 0 ? squallFlash(s.id, T, s.sigma) : 0; if (f > 0.35 && !s.lit && s.d < 6500) audio.thunder(s.d / 340, 0, 0.45 * (1 - s.d / 7500) * s.k); s.lit = f > 0.05; } }
       sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: cur.fog, flash: L.flash });
 
       const wind = ocean.wind || W.wind;
@@ -858,6 +921,10 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed, cur.snow);
       smoke.update(dt, camera, under ? 0 : cur.smoke, wind.dir, wind.speed);
+      // Rain on things (wet.js). By the weather clock, so a night slept through dries the deck; not in the cabin; snow does not soak.
+      { const step = clamp(T - wetT, 0, DAY_SECONDS), wetRain = cur.rain * (1 - cur.snow); wetT = T; wet = stepWet(wet, step, wetRain, 1 - SHARED.night.value - 0.6 * cur.cloud, wind.speed);
+        WET.k.value.set(SHARED.indoors.value > 0.5 ? 0 : wet, wetRain, t % 3600, WET.k.value.w);
+WET.inv.value = HULL.uHullInv.value; const z = HULL.uHullZ.value, L = z.y - z.x; WET.hull.value.set(z.z > 0.5 ? Math.max(1.2, L * 0.24) : 0, z.x - 1.5, z.y + 2); }
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
       audio.update(cur.snow > 0 ? cur.rain * (1 - 0.85 * cur.snow) : cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);   // snow falls quietly
     },

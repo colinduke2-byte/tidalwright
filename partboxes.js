@@ -14,6 +14,7 @@
 //   fitDeck(deck, root)     { deck, boxes, dropped }: deck is the same record when there is nothing to add
 //   reach(deck)             the walk search: { zLo, zHi, cells, n } (tests and fitDeck)
 //   deckAt(deck, x, z)      the walked height at (x, z) (the catamaran's hull decks included: deck.hulls)
+import { stowRest } from './stow.js';
 import * as THREE from 'three';
 
 // The tags of what stands on deck and is walked round. p2*: parts2.js; livewell, icebox: ship.js; ketchcasks: ketch.js;
@@ -90,6 +91,7 @@ export function partPoints(root, tags = TAGS) {
 
 /** The walk boxes of the parts on the model under root, measured against deck record D: [{ cx, hx, z0, z1, top, part }]. */
 export function partBoxes(root, D, tags = TAGS) {
+  if (root.userData.stow) stowRest(root.userData.stow);
   const pts = partPoints(root, tags), out = [], C = BOX.cell;
   for (const tag of Object.keys(pts).sort()) {
     const a = pts[tag], cells = new Map();
@@ -127,7 +129,7 @@ export function partBoxes(root, D, tags = TAGS) {
       const past = lim + 0.3 + (g.z1 - g.z0 + 2 * BOX.pad) / 2;
       if (x1 > 0 && lim - x1 < BOX.railGap) x1 = Math.max(x1, past);
       if (x0 < 0 && lim + x0 < BOX.railGap) x0 = Math.min(x0, -past);
-      out.push({ cx: +((x0 + x1) / 2).toFixed(3), hx: +((x1 - x0) / 2).toFixed(3), z0: +(g.z0 - BOX.pad).toFixed(3), z1: +(g.z1 + BOX.pad).toFixed(3), top: +(g.top + 0.05).toFixed(3), part: tag });
+      out.push({ cx: +((x0 + x1) / 2).toFixed(3), hx: +((x1 - x0) / 2).toFixed(3), z0: +(g.z0 - BOX.pad).toFixed(3), z1: +(g.z1 + BOX.pad).toFixed(3), top: +(g.top + 0.05).toFixed(3), w: +(g.x1 - g.x0).toFixed(3), part: tag });
     }
   }
   return out;
@@ -176,14 +178,29 @@ export function fitDeck(D, root, tags = TAGS) {
   const boxes = partBoxes(root, D, D.gear ? new Set([...tags, ...D.gear]) : tags);   // (gear: what else this hull has the room to walk round)
   return fitBoxes(D, boxes);
 }
+// Box b as measured, then drawn in step by step: its ends and the side(s) you pass it on. A box run out past the rail keeps that side.
+const SQUEEZE = [[0, 0], [0.05, 0.05], [0.1, 0.1], [0.1, 0.2], [0.15, 0.3], [0.2, 0.4], [0.25, 0.5], [0.3, 0.6]];
+function squeezes(b) {
+  const xa = b.cx - b.hx, xb = b.cx + b.hx, out = [], w = b.w ?? 2 * b.hx - 2 * BOX.pad, rail = 2 * b.hx > w + 2 * BOX.pad + 0.01 ? Math.sign(b.cx) : 0, dz = b.z1 - b.z0 - 2 * BOX.pad;
+  for (const [ez, ex] of SQUEEZE) {
+    const mz = Math.min(ez, BOX.pad + dz * 0.33), mx = Math.min(ex, BOX.pad + w * (rail ? 0.45 : 0.33)), x0 = xa + (rail > 0 || !rail ? mx : 0), x1 = xb - (rail < 0 || !rail ? mx : 0);
+    if (x1 - x0 < 0.1 || b.z1 - b.z0 - 2 * mz < 0.1) break;
+    out.push(ex || ez ? { ...b, cx: +((x0 + x1) / 2).toFixed(3), hx: +((x1 - x0) / 2).toFixed(3), z0: +(b.z0 + mz).toFixed(3), z1: +(b.z1 - mz).toFixed(3) } : b);
+  }
+  return out;
+}
 /** The same from boxes already measured (tests: every legal fit-out from each part's own boxes). */
 export function fitBoxes(D, boxes) {
   if (!boxes.length) return { deck: D, boxes: [], dropped: [] };
   const R0 = reach(D);
   if (keepsWay(R0, withBoxes(D, boxes))) return { deck: withBoxes(D, boxes), boxes, dropped: [] };
-  const kept = [], dropped = [];   // (rare: add them one at a time, the largest first, and leave out any that shuts the way)
+  // (tight on the smaller boats with their decks full: the walker squeezes past instead of through. The largest first; a box that would
+  // shut the way is drawn in, first by the body's room round it, then from the side you pass on, never past its middle)
+  const kept = [], dropped = [];
   for (const b of boxes.slice().sort((p, q) => q.hx * (q.z1 - q.z0) - p.hx * (p.z1 - p.z0))) {
-    if (keepsWay(R0, withBoxes(D, kept.concat(b)))) kept.push(b); else dropped.push(b);
+    let fit = null;
+    for (const s of squeezes(b)) if (keepsWay(R0, withBoxes(D, kept.concat(s)))) { fit = s; break; }
+    if (fit) kept.push(fit); else dropped.push(b);
   }
   return { deck: withBoxes(D, kept), boxes: kept, dropped };
 }

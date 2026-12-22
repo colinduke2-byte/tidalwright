@@ -63,10 +63,10 @@ export function createConfirm(threshold = BIG_BUY) {
 }
 
 /** One sell row in the market's style. g = { key, name, n, where (words, e.g. 'in the bag'), sub (html), tag (text), value, best,
- *  data (data-* for both buttons, e.g. { where: 'bag', id: 'snapper' }), oneAct, allAct, oneLabel, allLabel }. */
+ *  pic (html of a small picture before the name: shop-pics.js, journal.js fishPicture), data (data-* for both buttons, e.g. { where: 'bag', id: 'snapper' }), oneAct, allAct, oneLabel, allLabel }. */
 export function sellRow(g, { prefix = 'twm' } = {}) {
   const k = g.key ?? g.name;
-  return `<div class="${prefix}-row${g.best ? ' best' : ''}"><div class="${prefix}-name"><b>${esc(g.name)}</b> <small>x${g.n}${g.where ? ' ' + esc(g.where) : ''}</small>`
+  return `<div class="${prefix}-row${g.best ? ' best' : ''}">${g.pic || ''}<div class="${prefix}-name"><b>${esc(g.name)}</b> <small>x${g.n}${g.where ? ' ' + esc(g.where) : ''}</small>`
     + `${g.badge ? `<em>${esc(g.badge)}</em>` : ''}${g.tag ? `<i class="sh-tag">${esc(g.tag)}</i>` : ''}<span>${g.sub || ''}</span></div>`
     + `<div class="${prefix}-val">${fmtCoins(g.value)}<small> coins</small></div>`
     + `<button${dataAttrs({ act: g.oneAct || 'sell-one', ...(g.data || {}) })} data-key="o-${esc(k)}" title="${esc(T.sellOneTitle)}">${esc(g.oneLabel || 'Sell one')}</button>`
@@ -141,6 +141,10 @@ export const SHOP_CSS = `
 .sh-need{display:block;color:#ffb3a3;font-weight:400;font-size:.85em;white-space:nowrap}
 .sh-tag{display:inline-block;font-style:normal;color:#9cf0b4;border:1px solid rgba(156,240,180,.45);border-radius:6px;font-size:.85em;padding:0 6px;margin-left:6px}
 button.sh-off,button.sh-off:hover{opacity:.5;cursor:default}
+.sh-pic{flex:none;display:grid;place-items:center;width:2.7em;height:2.7em;border-radius:.55em;background:rgba(190,230,255,.09)}
+.sh-pic svg,.sh-pic img{display:block;width:84%;height:84%;object-fit:contain}
+.sh-pic.fish{width:4.4em;color:#6f93a8}.sh-pic.fish svg,.sh-pic.fish img{width:94%;height:92%}
+.sh-boat{display:block;width:100%;aspect-ratio:12/5;object-fit:cover;border-radius:.45em;margin:0 0 .6em;background:#8cc3d8}
 button.sh-confirm{box-shadow:0 0 0 2px rgba(255,210,122,.55)}
 `;
 export function ensureShopCss(doc = globalThis.document) {

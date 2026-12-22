@@ -62,7 +62,7 @@ put('damaged-truncated.json', JSON.stringify(mid).slice(0, 700));
 put('damaged-garbage.json', '{"money": 12, "bag": [oops');
 put('damaged-null.json', 'null');
 put('damaged-bag-null.json', { ...clone(base), money: 99, bag: [null, { id: 4 }] });   // valid JSON, but a fish entry is null
-const newer = clone(mid); newer.version = 4;   // one past SAVE_VERSION (3 since Phase 11; it was 2, then 3, when the current version was lower)
+const newer = clone(mid); newer.version = 5;   // one past SAVE_VERSION (4 since the seas are one; it was 2, 3, then 4, when the current version was lower)
 newer.money = 4242; newer.brandNew = { x: 1 };
 put('newer-version.json', newer);
 console.log('fixtures written to ' + DIR);

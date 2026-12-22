@@ -13,6 +13,7 @@
 // Coins (the lead's decision): the tutorial asks for no purchases. Instead of the draft's purse, mullet and research
 // money paying for the rod holder and the sheet block (25 + 20 + 20 - 35 - 30 = 0), the guided route GIVES the
 // first rod holders (fitted) and the cheapest part that fits the boat (in storage), and pays or takes no coins.
+// The rod holders come with the first sale, the part at the shipwright's in Gullhaven.
 // Skipping, turning the guide off in Settings and finishing all grant the same two gifts exactly once, so every route ends
 // with the same parts and the same coins.
 //
@@ -35,7 +36,8 @@ export const TUNING = {
   downwind: 2.3,          // rad: past this the boat is running, and the tack watch starts again (a gybe is not a tack)
   tackKnots: 1,           // she must still be moving after the turn
   gullR: 950,             // m from Gullhaven's centre: a waypoint this close marks it
-  nudgeS: 150,            // s of play on one step before its one extra line
+  nudgeS: 150,            // s of play on one step before its one extra line (a long sail); a step with a nudgeS of its own says it sooner
+  tackS: 75,              // s of trying to tack before the guide lets it go (she has steered and made her 3 knots already)
   offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)...
   offerMaxS: 9,           // ...and after the opening messages at the top have gone (the sailor's line, "Click to look around"), at most this long
   hintBottomPx: 24,       // the hint sits this far above the bottom edge...
@@ -49,38 +51,44 @@ const GULL = ISLANDS.find((I) => I.id === 'cliffs');
 /** The steps of the guided route, in order. flag: the recorded action that completes it. who/say: the character's line when
  *  the step comes up (the "why"); prompt: the one-line hint (the "what", under 12 words, keys as {action}); nudge: one extra line. */
 export const STEPS = [
-  { id: 'steer', flag: 'reach', who: 'Demelza', say: 'Bring the wind round until it comes across your side.',
+  { id: 'steer', flag: 'reach', who: 'Demelza', say: 'Bring the wind round until it comes across your side.', nudgeS: 40,
     prompt: 'Steer with {steer} until the wind is on your side.', nudge: 'Turn the bow away from the wind a little more.' },
-  { id: 'trim', flag: 'speed', who: 'Demelza', say: 'Ease the sheet until the sail draws without flapping.',
+  { id: 'trim', flag: 'speed', who: 'Demelza', say: 'Ease the sheet until the sail draws without flapping.', nudgeS: 40,
     prompt: 'Trim with {trim} until she makes 3 knots.', nudge: 'Let the sail out until it stops shaking, then bring it in a touch.' },
-  { id: 'tack', flag: 'tack', who: 'Demelza', say: 'Carry your way through the wind, then let her settle.',
+  // (a turn that does not count must never hold a beginner up: after tackS of trying it is let go, 'tackLater')
+  { id: 'tack', flag: 'tack', or: ['tackLater'], who: 'Demelza', say: 'Build a little speed, then turn through the wind until the sail fills on the other side.', nudgeS: 45,
     prompt: 'Steer with {steer} through the wind onto the other side.', nudge: 'Get some speed first, then turn steadily through the wind.' },
-  { id: 'anchor', flag: 'anchored', who: 'Demelza', say: 'Drop it over the pale sand and give her time to settle.',
+  { id: 'anchor', flag: 'anchored', who: 'Demelza', say: 'Drop it over the pale sand and give her time to settle.', nudgeS: 60,
+    late: 'You can practise that later. Find some pale sand near the shore.',   // (said instead when the tack was let go)
     prompt: 'Press {anchor} to drop the anchor.', nudge: 'Put the anchor down over the pale sand near the beach.' },
-  { id: 'rod', flag: 'rod', who: 'Demelza', say: 'Take the rod now the boat has stopped.',
+  { id: 'rod', flag: 'rod', who: 'Demelza', say: 'Take the rod now the boat has stopped.', nudgeS: 12,
     prompt: 'Press {rod} to take the rod in hand.', nudge: 'The rod is your second tool.' },
-  { id: 'cast', flag: 'cast', who: 'Demelza', say: 'A short cast will reach the fish from here.',
+  { id: 'cast', flag: 'cast', who: 'Demelza', say: 'A short cast will reach the fish from here.', nudgeS: 15,
     prompt: 'Hold {cast}, then let go to cast.', nudge: 'Try the little ripple beside the boat.' },
-  { id: 'catch', flag: 'caught', who: 'Demelza', say: 'French grunts and yellowtail snappers feed over this sand. Wait for the float to go right under.',
+  { id: 'catch', flag: 'caught', who: 'Demelza', say: 'French grunts and yellowtail snappers feed over this sand. Wait for the float to go right under.', nudgeS: 60,
     prompt: 'Click {strike} as the float goes under. Hold to reel.', nudge: 'Let the float go right under before you strike.' },
-  { id: 'weigh', flag: 'weighed', who: 'Demelza', say: 'Anchor up before you fill the sail.',
+  // (the first look under the boat, where she lies at anchor over the fish: raising the anchor instead passes it by)
+  { id: 'dive', flag: 'dived', or: ['weighed'], who: 'Demelza', say: 'Swim beside your boat and see what is under her.', nudgeS: 25,
+    prompt: 'Go over the side, then press {dive} to dive.', nudge: 'Walk to the rail and press {use}. Or raise the anchor if you would rather sail.' },
+  { id: 'weigh', flag: 'weighed', who: 'Demelza', say: 'Anchor up before you fill the sail.', nudgeS: 25,
     prompt: 'Press {anchor} to raise the anchor.', nudge: 'The anchor has to come up before she will sail.' },
   // (the dock: under sail in the new game's wind, onshore at the jetty, she still runs at 4 to 7 knots with the sail let right
   // out and bumps; the oars take the sail off her and row at about 2 knots, and she stops soon after the rowing does)
-  { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Sail close, then take the sail off her and row in. She stops soon after you stop rowing.',
-    prompt: 'Row in with the oars ({oars}), then press {moor} to moor.', nudge: 'Slow down off the jetty, put the oars out and row in beside it.' },
-  { id: 'sell', flag: 'sold', who: 'Demelza', say: 'Step away from the tiller, then go ashore. The fish stall by the dock pays for anything fresh.',
-    prompt: 'Step ashore with {use}, then press {use} at the fish stall.', nudge: 'Walk forward from the tiller first. Beside it you take the helm again.' },
-  { id: 'mark', flag: 'marked', who: 'Demelza', say: 'Mark Gullhaven before you take the boat out.',
+  { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Sail close, then take the sail off her and row in. She stops soon after you stop rowing.', nudgeS: 90,
+    prompt: 'Row in with the oars ({oars}), then press {moor} to moor.', nudge: 'Slow down off the jetty, put the oars out and row in beside it.',
+    alt: { rowing: 'Row slowly alongside the jetty, then press {moor} to moor.' } },
+  { id: 'sell', flag: 'sold', who: 'Demelza', say: 'Step away from the tiller, then go ashore. The fish stall by the dock pays for anything fresh.', nudgeS: 30, gift: 'rods',
+    prompt: 'Step ashore with {use}, then press {use} at the fish stall.', nudge: 'Walk forward from the tiller first. Beside it you take the helm again.',
+    alt: { helm: 'Press {use} to stand up from the tiller.', deck: 'Walk away from the tiller, then press {use} to step ashore.', walk: 'Press {use} at the fish stall by the dock.' } },
+  // (the first improvement for the boat, and the work on offer at home: the journal opens at its Quests page. Sailing off passes it by)
+  { id: 'work', flag: 'quests', or: ['marked', 'mooredGull'], who: 'Demelza', say: '', nudgeS: 25,   // the line names the first gift (giftLine)
+    prompt: 'Press {journal} to see the work on offer here.', nudge: 'I have work nearby. Look in the journal before you leave.' },
+  { id: 'mark', flag: 'marked', who: 'Demelza', say: 'Mark Gullhaven before you take the boat out.', nudgeS: 40,
     prompt: 'Press {map}, then click Gullhaven to mark it.', nudge: 'Gullhaven is the big island to the north-west.' },
   { id: 'gull', flag: 'mooredGull', who: 'Morwenna', say: 'Ease the sail early on the way in. She will carry on a little.',
     prompt: 'Sail to Gullhaven and moor at the quay with {moor}.', nudge: 'Ease your sail before you reach the quay.' },
-  { id: 'yard', flag: 'yard', who: 'Piran', gift: true, say: '',   // the line names the gifts (giftLine)
+  { id: 'yard', flag: 'yard', who: 'Piran', gift: 'store', say: '', nudgeS: 60,   // the line names the second gift (giftLine)
     prompt: 'Press {use} at the shipwright\'s slip to see your gifts.', nudge: 'The slip is beside the quay, where the boats are hauled out.' },
-  { id: 'dive', flag: 'dived', who: 'Dr Quayle', say: 'Go down beside the quay and look at the bottom, then come back up.',
-    prompt: 'Go over the side, then press {dive} to dive.', nudge: 'Step off the quay into the water first.' },
-  { id: 'journal', flag: 'journal', who: 'Dr Quayle', say: 'Everything you have found today is in the journal now.',
-    prompt: 'Press {journal} to open the journal.', nudge: 'The journal keeps every creature and place you find.' },
 ];
 export const STEP_IDS = STEPS.map((s) => s.id);
 const STEP_BY = Object.fromEntries(STEPS.map((s) => [s.id, s]));
@@ -105,14 +113,22 @@ export function keyOf(action, controls = CONTROLS) {
   return null;
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-/** A step's prompt with its keys filled in: html (keys in <kbd>) or plain text. */
-export function promptOf(step, { html = false, controls = CONTROLS } = {}) {
-  return step.prompt.split(/(\{[a-z]+\})/).map((part) => {
+/** A step's prompt with its keys filled in: html (keys in <kbd>) or plain text. where: the player's place (whereOf), for a step that
+ *  says something else there. */
+export function promptOf(step, { html = false, controls = CONTROLS, where = '' } = {}) {
+  return (step.alt && step.alt[where] || step.prompt).split(/(\{[a-z]+\})/).map((part) => {
     const m = /^\{([a-z]+)\}$/.exec(part);
     if (!m) return html ? esc(part) : part;
     const keys = keyOf(m[1], controls) || ['?'];
     return html ? keys.map((k) => `<kbd>${esc(k)}</kbd>`).join(' ') : keys.join(' ');
   }).join('');
+}
+
+/** Where the player is, for the steps whose instruction depends on it: 'rowing', 'helm', 'deck', 'walk' or '' (in the water). */
+export function whereOf(player, rowing) {
+  const m = player && player.mode;
+  if (m === 'helm') return rowing && rowing.out ? 'rowing' : 'helm';
+  return m === 'crew' ? 'deck' : m === 'walk' ? 'walk' : '';
 }
 
 // ---------- the gifts ----------
@@ -126,40 +142,48 @@ export function giftsFor(tier = 0, ups = UPGRADES, fits = partFits) {
   }
   return { fit: 'rods', store: cheap };
 }
-/** Gives the gifts once: the rod holders fitted to the boat being sailed when she has a free slot of their kind (storage
- *  otherwise), the cheap part in storage. Returns true when it gave them now. Pays and takes no coins. */
-export function grantGifts(g, cat = {}) {
-  const fh = firstHourOf(g); if (fh.gifts) return false;
+/** Gives the gifts, each once: 'rods', the rod holders, fitted to the boat being sailed when she has a free slot of their kind
+ *  (storage otherwise); 'store', the cheap part, in storage; both without which. f.gifts is 1 when both are given, f.rods when the
+ *  rod holders are ('fitted' or 'stored'). Returns true when it gave something now. Pays and takes no coins. */
+export function grantGifts(g, cat = {}, which = 'all') {
+  const fh = firstHourOf(g); if (fh.gifts || (which === 'rods' && fh.rods)) return false;
   const ups = cat.UPGRADES || UPGRADES, fits = cat.partFits || partFits, kindOf = cat.KIND_OF || KIND_OF, cap = cat.slotCap || slotCap;
   const y = g.yard; if (!y || typeof y !== 'object' || !y.fleet) return false;   // shipyard.js makes it on load; wait until it has
   if (!Array.isArray(y.store)) y.store = [];
   const tier = y.tier | 0, boat = y.fleet[tier]; if (!boat) return false;
   if (!boat.up || typeof boat.up !== 'object') boat.up = {};
   const { fit, store } = giftsFor(tier, ups, fits);
-  const kind = kindOf[fit], used = Object.keys(boat.up).filter((k) => kindOf[k] === kind && (boat.up[k] | 0) > 0).length;
-  if (fits(tier, fit) && !(boat.up[fit] | 0) && used < cap(tier, kind)) boat.up[fit] = 1; else y.store.push({ k: fit, lv: 1 });
+  if (!fh.rods) {
+    const kind = kindOf[fit], used = Object.keys(boat.up).filter((k) => kindOf[k] === kind && (boat.up[k] | 0) > 0).length;
+    if (fits(tier, fit) && !(boat.up[fit] | 0) && used < cap(tier, kind)) { boat.up[fit] = 1; fh.rods = 'fitted'; } else { y.store.push({ k: fit, lv: 1 }); fh.rods = 'stored'; }
+  }
+  if (which === 'rods') return true;
   if (store) y.store.push({ k: store, lv: 1 });
   fh.gifts = 1;
   return true;
 }
-/** The shipwright's line for the gifts, in a plain sentence. */
-export function giftLine(tier = 0, ups = UPGRADES, fits = partFits) {
+/** The line for a gift, in a plain sentence that says where it really went: which 'rods', 'store', or both. stored: the rod holders
+ *  had no free slot and went into storage. */
+export function giftLine(tier = 0, which = 'all', stored = false, ups = UPGRADES, fits = partFits) {
   const { fit, store } = giftsFor(tier, ups, fits);
   const a = ups[fit].levels[0].name, b = store ? ups[store].levels[0].name.toLowerCase() : '';
-  return `${a} are fitted${b ? `, and a ${b} waits in storage` : ''}. Both are gifts, to start you off.`;
+  if (which === 'rods') return stored ? 'You have earned a pair of rod holders. They are waiting in storage, and you can fit them at the shipyard.' : 'You have earned a pair of rod holders. They will fish while you sail.';
+  if (which === 'store') return `A ${b} waits in storage. It is a gift, to start you off.`;
+  return `${a} are ${stored ? 'in storage' : 'fitted'}${b ? `, and a ${b} waits in storage${stored ? ' too' : ''}` : ''}. Both are gifts, to start you off.`;
 }
 
 // ---------- the save record ----------
-export const freshFirstHour = () => ({ v: 1, choice: null, at: STEP_IDS[0], seen: {}, said: {}, nudged: {}, gifts: 0, off: false, done: false });
+export const freshFirstHour = () => ({ v: 1, choice: null, at: STEP_IDS[0], seen: {}, said: {}, nudged: {}, rods: 0, gifts: 0, off: false, done: false });
 /** state.g.firstHour, created or repaired in place. A save without it is from before the guide: done, never offered. */
 export function firstHourOf(g) {
   if (!g || typeof g !== 'object') return freshFirstHour();
   let f = g.firstHour;
   if (!f || typeof f !== 'object' || Array.isArray(f)) f = g.firstHour = { ...freshFirstHour(), choice: 'old', done: true };
   if (![null, 'guided', 'skipped', 'old', 'none'].includes(f.choice)) f.choice = null;
+  if (f.at === 'journal') f.at = 'work';   // (its last step before v71)
   if (!STEP_BY[f.at]) f.at = STEP_IDS[0];
   for (const k of ['seen', 'said', 'nudged']) if (!f[k] || typeof f[k] !== 'object' || Array.isArray(f[k])) f[k] = {};
-  f.gifts = f.gifts ? 1 : 0; f.off = !!f.off; f.done = !!f.done; f.v = 1;
+  f.gifts = f.gifts ? 1 : 0; f.rods = f.rods === 'fitted' || f.rods === 'stored' ? f.rods : 0; f.off = !!f.off; f.done = !!f.done; f.v = 1;
   return f;
 }
 /** "I know my way around", or the guide turned off before the end: the gifts, and the guide is over. */
@@ -176,8 +200,9 @@ export function advance(g, cat) {
   let i = STEP_IDS.indexOf(f.at);
   while (i < STEPS.length) {
     const s = STEPS[i];
-    if (s.gift) grantGifts(g, cat);
-    if (!f.seen[s.flag]) break;
+    if (s.gift === 'store') grantGifts(g, cat);
+    if (!f.seen[s.flag] && !(s.or && s.or.some((k) => f.seen[k]))) break;
+    if (s.gift === 'rods') grantGifts(g, cat, 'rods');   // (earned by the first sale: they fish on the way to Gullhaven)
     out.push(s.id); i++;
   }
   if (i >= STEPS.length) { f.done = true; grantGifts(g, cat); f.at = STEP_IDS[STEPS.length - 1]; } else f.at = STEP_IDS[i];
@@ -213,7 +238,7 @@ export function sampleFlags(ctx, run, dt = 0) {
     const id = docking.mooring && docking.mooring.berth && String(docking.mooring.berth.id);
     if (id && id.split(':')[0] === 'gull') out.push('mooredGull');
   }
-  if (journal && journal.isOpen) out.push('journal');
+  if (journal && journal.isOpen) { out.push('journal'); if (!journal.page || journal.page === 'quests') out.push('quests'); }
   if (yard && yard.isOpen) out.push('yard');
   if (g) {
     if (g.stats && (g.stats.sold | 0) > 0) out.push('sold');
@@ -226,8 +251,9 @@ export function sampleFlags(ctx, run, dt = 0) {
 
 /** Records sampled flags into the save. "Weighed" means raised since the anchor last went down, so it is cleared while
  *  the anchor is down (an earlier raise does not finish the weigh step while she lies at anchor for the fish). */
-export function record(f, flags) {
+export function record(f, flags, sold = null) {
   if (flags.includes('anchored')) delete f.seen.weighed;
+  if (sold === 0) delete f.seen.sold;   // (a sale taken back at the stall was no sale)
   for (const flag of flags) f.seen[flag] = 1;
   return f;
 }
@@ -257,8 +283,9 @@ const CSS = `
 export function createFirstHour({ state, menu = null, boat = null, player = null, docking = null, journal = null, yard = null, get = () => null,
   busy = () => false, onTitle = () => false }) {
   const doc = typeof document !== 'undefined' ? document : null;
-  let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0;
+  let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0, placeT = 0;
   let line = '', lineT = 0;   // the character's line for the step, shown above the hint while it is read (the message toast is gone in under 3 s)
+  let workShut = true;
   const run = {};
   const fh = () => firstHourOf(state.g);
   const say = (who, line) => { if (line) state.emit('message', `${who}: "${line}"`); };
@@ -287,7 +314,8 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     const f = fh(), s = STEP_BY[id]; stepT = 0;
     if (!s || f.said[id]) return;
     f.said[id] = 1;
-    const text = s.gift ? giftLine(state.g.yard ? state.g.yard.tier | 0 : 0) : s.say;
+    const tier = state.g.yard ? state.g.yard.tier | 0 : 0;
+    const text = s.gift === 'store' ? giftLine(tier, f.said.work ? 'store' : 'all', f.rods === 'stored') : id === 'work' ? (f.rods ? giftLine(tier, 'rods', f.rods === 'stored') : '') : s.late && f.seen.tackLater && !f.seen.tack ? s.late : s.say;
     say(s.who, text);
     if (text) { line = `<span class="twfh-say"><b>${esc(s.who)}</b> ${esc(text)}</span> `; lineT = Math.min(TUNING.lineMaxS, TUNING.lineS + TUNING.lineWordS * text.split(/\s+/).length); }
   }
@@ -296,7 +324,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (how === 'guided') {
       f.choice = 'guided';
       const was = f.at; advance(state.g); if (f.done) finish(); else { enterStep(f.at); if (was !== f.at) stepT = 0; }
-    } else { skipFirstHour(state.g); say('Piran', `Fair winds, then. ${giftLine(state.g.yard ? state.g.yard.tier | 0 : 0)}`); }
+    } else { skipFirstHour(state.g); say('Piran', `Fair winds, then. ${giftLine(state.g.yard ? state.g.yard.tier | 0 : 0, 'all', fh().rods === 'stored')}`); }
     state.emit('change'); raiseFlag(); sync(true);
   }
   function finish() { const f = fh(); grantGifts(state.g); if (!f.said.__end) { f.said.__end = 1; say(FINISH_LINE.who, FINISH_LINE.say); } }
@@ -340,7 +368,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     const half = Math.max(hintEl.offsetWidth, offerEl.offsetWidth, 280) / 2;
     let lift = 0;
     for (const el of [doc.getElementById('hint'), doc.querySelector('.tw-tip-card.show')]) {
-      if (!el || !vh || !el.getClientRects().length) continue;
+      if (!el || !vh || !el.getClientRects().length || (typeof getComputedStyle === 'function' && getComputedStyle(el).opacity < 0.05)) continue;
       const r = el.getBoundingClientRect();
       if (r.height > 0 && r.right > mid - half && r.left < mid + half) lift = Math.max(lift, Math.round(vh - r.top + TUNING.keysGapPx));
     }
@@ -371,12 +399,16 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
     const f = fh();
     raiseFlag();
+    if ((placeT -= dt) <= 0) { placeT = 0.25; if (offerOn || shown) place(); }   // at once when the key list comes back
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
     if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
     if (f.done) { show(''); showOffer(false); return; }
     // record what the player has done, on every step and before the choice (an action done early still counts)
     const T = get() || {};
-    record(f, sampleFlags({ boat, player, fishing: T.fishing, docking, journal, yard, g: state.g }, run, state.paused ? 0 : dt));
+    record(f, sampleFlags({ boat, player, fishing: T.fishing, docking, journal, yard, g: state.g }, run, state.paused ? 0 : dt), state.g.stats ? state.g.stats.sold | 0 : null);
+    if (f.at === 'tack' && f.choice === 'guided' && stepT >= TUNING.tackS) f.seen.tackLater = 1;
+    if (f.at === 'work' && journal && journal.isOpen && workShut && journal.show) journal.show('quests');   // it opens at the work on offer
+    workShut = !(journal && journal.isOpen);
     const hold = busy();
     if (!hold) playT += dt;
     if (f.choice === null) { show(''); showOffer(!hold && !f.off && playT >= TUNING.offerS && (quiet() || playT >= TUNING.offerMaxS)); return; }
@@ -389,9 +421,10 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (f.off || hold) { show(''); return; }
     stepT += dt;
     const s = STEP_BY[f.at];
-    if (stepT >= TUNING.nudgeS && !f.nudged[s.id]) { f.nudged[s.id] = 1; say(s.who, s.nudge); }
+    if (stepT >= (s.nudgeS || TUNING.nudgeS) && !f.nudged[s.id]) { f.nudged[s.id] = 1; say(s.who, promptOf({ prompt: s.nudge })); }
     if (lineT > 0 && (lineT -= dt) <= 0) line = '';
-    show(`${line}<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true })}`);
+    if (T.fishing && T.fishing.state === 'fight') { show(''); return; }   // (the fight has its own words, and they change with the fish)
+    show(`${line}<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true, where: whereOf(player, T.rowing) })}`);
   }
 
   return {

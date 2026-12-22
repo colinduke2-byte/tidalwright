@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { SHARED, LAYER } from './shared.js';
 import { HAZE, MELT_GLSL } from './horizon.js';
-import { islands as regionIslands, REGION, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's islands
+import { islands as regionIslands, REGION, onWorldChange } from './region.js';   // Phase 11 (2.5): the current region's islands
+import { worldOf } from './oneworld.js';
 import { frameBudget } from './lod.js';
 import { groundDirtySince } from './terrain.js';
 
@@ -56,7 +57,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
   // One list per region (2.5): the home sea's is kept while the boat is away (its meshes hidden, built again for nothing), another
   // region's is freed when the boat leaves it.
   const listFor = (IL) => IL.map((I) => ({ I, mesh: null, gen: null, state: 'none' }));
-  let list = listFor(regionIslands()), listRegion = REGION.id;
+  let list = listFor(regionIslands()), listRegion = worldOf(REGION.id);
   const homeList = listRegion === 'home' ? list : null;
   const stats = { built: 0, tris: 0, buildMs: 0, pending: 0 };
   const col = new THREE.Color();
@@ -149,14 +150,14 @@ export function createLandProxies({ world, sun, hemi, look }) {
     stats.version++;
   }
   stats.version = 0;
-  const offRegion = onRegionChange((pkg) => {
+  const offRegion = onWorldChange((pkg) => {
     if (building) { building.gen = null; if (building.state !== 'built') building.state = 'none'; building = null; }
     for (const E of list) if (E.mesh) {
       if (listRegion === 'home') E.mesh.visible = false;
       else { group.remove(E.mesh); E.mesh.geometry.dispose(); stats.tris -= E.mesh.userData.tris; stats.built--; E.mesh = null; E.state = 'none'; }
     }
-    listRegion = pkg.id;
-    list = pkg.id === 'home' && homeList ? homeList : listFor(regionIslands());
+    listRegion = worldOf(pkg.id);
+    list = listRegion === 'home' && homeList ? homeList : listFor(regionIslands());
     for (const E of list) if (E.mesh) E.mesh.visible = true;
     stats.version++;
   });

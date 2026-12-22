@@ -23,12 +23,15 @@
 // Without economy.js: a good's price is GOODS[id].price times MARKETS (cheap / dear by island), and only the goods that
 // map onto a building material (GOODS[id].mat, home.js) can change hands, through home.addMaterial.
 // Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units }, kg: fresh fish bought that day } } }.
+import { stepStow } from './stow.js';
 import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts (Phase 14)
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
+import { ONE } from './places.js';
 import { GOOD as ECON_GOOD } from './economy.js';
 import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the fish a ship buys at sea, and at what share of the Key's price
+import { fishPic, goodPic } from './shop-pics.js';
 import { sellRow, ensureShopCss, buyButton } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
 import { SEA_TEXT } from './trade-words.js';   // Phase 14: the words of fresh fish sold at sea
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
@@ -89,7 +92,7 @@ export const TRADE = {
   stockMin: 4,
 };
 export const JOB = {
-  base: 80, perKm: 45,        // coins: base + perKm x kilometres carried (missions.js couriers pay 50 + 42 a kilometre and up)
+  base: 80, perKm: 60,        // coins: base + perKm x kilometres carried (missions.js couriers pay 50 + 42 a kilometre and up)
   days: 3,                    // game days to deliver
   arriveR: 220,               // m outside an island's radius that counts as there
   again: 2,                   // days before the same job is offered again
@@ -126,7 +129,7 @@ export const MARKETS = {
 // Jobs whose draft text named a time of day ("before dusk") have that clause left out: the game gives JOB.days days.
 export const SHIPS = [
   { id: 'skylark', name: 'Skylark', kind: 'schooner', boat: 'schooner', home: 'cliffs', route: ['cliffs', 'home', 'cays'], speed: 1.05,
-    captain: 'Tressa', who: { palette: 'storm', hat: 'cap' }, look: { hull: '#2f4a5e', stripe: '#f0e2b6', canvas: '#f1e7d2' },
+    captain: 'Tressa', who: { palette: 'storm', hat: 'cap', kit: false, vary: 'Tressa' }, look: { hull: '#2f4a5e', stripe: '#f0e2b6', canvas: '#f1e7d2' },
     carries: ['sailcloth', 'hooks', 'lampoil', 'irontools'], buys: ['smokedmullet', 'driedfish'],
     alongside: 'She has a cream stripe above the waterline and flat bales lashed under grey canvas.',
     night: 'A hooded oil lamp lights her stern rail while her crew draw a damp canvas cover over the bales.',
@@ -135,7 +138,7 @@ export const SHIPS = [
     jobs: [{ text: 'Deliver 30 metres of sailcloth to Driftwood Key before the sailmaker cuts the ferry\'s new sail.', cargo: '30 metres of sailcloth', from: null, to: 'home' },
       { text: 'Collect the lamp oil from Elowen in Gullhaven and deliver it to the Lantern Cays light.', cargo: 'the lamp oil', from: 'cliffs', to: 'cays' }] },
   { id: 'goodmeasure', name: 'Good Measure', kind: 'lugger', boat: 'lugger', home: 'home', route: ['home', 'whalebone', 'cliffs'], speed: 0.92,
-    captain: 'Samuel Mensah', who: { palette: 'amber', hat: false }, look: { hull: '#3b3b40', stripe: '#c9b98a', canvas: '#a8553a' },
+    captain: 'Samuel Mensah', who: { palette: { skin: '#6b4028', skinShade: '#52301e', hair: '#1a1514', shirt: '#c58a3a', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#3d4650', shortsTrim: '#3d4650', accent: '#b8463a' }, hat: false, hair: 'crop', top: 'vest', legs: 'trousers', feet: 'boot', build: 'broad', height: 1.03, face: { shape: 'square', nose: 'broad', beard: 'stubble' }, kit: false, vary: 'Samuel Mensah' }, look: { hull: '#3b3b40', stripe: '#c9b98a', canvas: '#a8553a' },
     carries: ['smokedmullet', 'driedfish'], buys: ['curingsalt', 'ice', 'nettwine'],
     alongside: 'She smells of smoke, and her fish boxes are stacked with the handles facing out.',
     night: 'She shows an amber light over her fish boxes while a deckhand scrapes salt off the hatch cover.',
@@ -144,7 +147,7 @@ export const SHIPS = [
     jobs: [{ text: 'Bring 40 kg of coarse salt from the Lantern Cays to the Driftwood Key smokehouse before the next catch comes in.', cargo: '40 kg of coarse salt', from: 'cays', to: 'home' },
       { text: 'Take 25 kg of smoked mullet from Driftwood Key to the Gull and Anchor in Gullhaven.', cargo: '25 kg of smoked mullet', from: 'home', to: 'cliffs' }] },
   { id: 'greyrain', name: 'Grey Rain', kind: 'sloop', boat: 'sloop', home: 'atoll', route: ['atoll', 'kelprock', 'cliffs'], speed: 0.95,
-    captain: 'Lucía Vidal', who: { palette: 'moss', hat: true }, look: { hull: '#8a9097', stripe: '#e6e9ea', canvas: '#ece4cf' },
+    captain: 'Lucía Vidal', who: { palette: { skin: '#c48a5e', skinShade: '#a46e46', hair: '#241a18', shirt: '#3f8f86', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#e3d6b4', shortsTrim: '#e3d6b4', accent: '#e0a13a' }, hat: true, hair: 'plait', top: 'camp', legs: 'slops', feet: 'sandal', height: 0.97, face: { shape: 'heart', nose: 'straight' }, kit: false, vary: 'Lucía Vidal' }, look: { hull: '#8a9097', stripe: '#e6e9ea', canvas: '#ece4cf' },
     carries: ['coconuts', 'palmmatting', 'coircord'], buys: ['glazedjars', 'irontools'],
     alongside: 'She has a shallow cargo hatch covered with a clean palm mat.',
     night: 'A low lantern shines through the palm matting while her crew ease a creaking jar rack away from the rail.',
@@ -153,7 +156,7 @@ export const SHIPS = [
     jobs: [{ text: 'Carry the palm matting from Palm Ring to Stillwater Rock under a dry cover for the potter\'s packing bench.', cargo: 'the palm matting', from: 'atoll', to: 'kelprock' },
       { text: 'Bring six glazed water jars from Stillwater Rock to Palm Ring to replace the ones broken at the landing.', cargo: 'six glazed water jars', from: 'kelprock', to: 'atoll' }] },
   { id: 'stanne', name: 'St Anne', kind: 'ketch', boat: 'ketch', home: 'volcano', route: ['volcano', 'cliffs', 'cays'], speed: 1.0,
-    captain: 'Bess Hart', who: { palette: 'amber', hat: true }, look: { hull: '#4d6b4a', stripe: '#e9dcb8', canvas: '#f3ecdb' },
+    captain: 'Bess Hart', who: { palette: { skin: '#e8b48c', skinShade: '#cc9068', hair: '#7a4a2c', shirt: '#7f9a52', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#5a4634', shortsTrim: '#5a4634', accent: '#d9822b' }, hat: true, hair: 'bun', top: 'waistcoat', legs: 'trousers', feet: 'shoe', build: 'sturdy', height: 0.98, age: 'adult', face: { shape: 'round', nose: 'button', freckles: true }, kit: false, vary: 'Bess Hart' }, look: { hull: '#4d6b4a', stripe: '#e9dcb8', canvas: '#f3ecdb' },
     carries: ['coffee', 'limes', 'ginger'], buys: ['curingsalt', 'sailcloth', 'irontools'],
     alongside: 'She has lime baskets wedged under her aft bench, with a folded cloth between each basket and the boards.',
     night: 'She has a warm square of light at her hatch while someone below spoons supper into tin bowls.',
@@ -162,7 +165,7 @@ export const SHIPS = [
     jobs: [{ text: 'Deliver 60 kg of dry coffee from Emberpeak to the Gullhaven market.', cargo: '60 kg of dry coffee', from: 'volcano', to: 'cliffs' },
       { text: 'Bring 40 kg of curing salt from the Lantern Cays to Emberpeak before the fish are split for drying.', cargo: '40 kg of curing salt', from: 'cays', to: 'volcano' }] },
   { id: 'ebbtern', name: 'Ebb Tern', kind: 'junk-rigged trader', boat: 'junk', home: 'mangrove', route: ['mangrove', 'atoll', 'home'], speed: 0.95,
-    captain: 'Rafael Soto', who: { palette: 'moss', hat: false }, look: { hull: '#6a4a36', stripe: '#d9b56a', canvas: '#c9955a' },
+    captain: 'Rafael Soto', who: { palette: { skin: '#b07a50', skinShade: '#8f5f3c', hair: '#2a1e1a', shirt: '#a8553a', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#4a4a3a', shortsTrim: '#4a4a3a', accent: '#e3cfa0' }, hat: false, hair: 'queue', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'sandal', height: 1.02, face: { shape: 'long', nose: 'hook', beard: 'stubble' }, kit: false, vary: 'Rafael Soto' }, look: { hull: '#6a4a36', stripe: '#d9b56a', canvas: '#c9955a' },
     carries: ['canebaskets', 'hardwoodpoles', 'honey'], buys: ['curingsalt', 'lampoil', 'ironfittings'],
     alongside: 'She has spare sail battens tied flat under her rail.',
     night: 'An oil lantern throws bars of light across her deck while her watch taps a loose batten back into place.',
@@ -171,7 +174,7 @@ export const SHIPS = [
     jobs: [{ text: 'Carry the cane baskets from the Tangle Isles to Palm Ring before the coconut boats unload.', cargo: 'the cane baskets', from: 'mangrove', to: 'atoll' },
       { text: 'Bring Gullhaven hinges and nails to the Tangle Isles for the store shutters before the next spring tide.', cargo: 'the hinges and nails', from: 'cliffs', to: 'mangrove' }] },
   { id: 'whitesquall', name: 'White Squall', kind: 'cutter', boat: 'cutter', home: 'cays', route: ['cays', 'kelprock', 'cliffs'], speed: 1.0,
-    captain: 'Awa Diop', who: { palette: 'storm', hat: false }, look: { hull: '#e8e4da', stripe: '#3d5a6c', canvas: '#f4f1e6' },
+    captain: 'Awa Diop', who: { palette: { skin: '#5c3826', skinShade: '#46291b', hair: '#15110f', shirt: '#e6dcc4', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#3d5a6c', shortsTrim: '#3d5a6c', accent: '#e07a3a' }, hat: false, hair: 'headscarf', top: 'smock', legs: 'slops', feet: 'sandal', height: 1.0, face: { shape: 'oval', nose: 'broad' }, kit: false, vary: 'Awa Diop' }, look: { hull: '#e8e4da', stripe: '#3d5a6c', canvas: '#f4f1e6' },
     carries: ['coarsesalt', 'driedsprats'], buys: ['lampoil', 'flatwick', 'lampglass'],
     alongside: 'She has salt whitening the seams of her hatch cover.',
     night: 'She shows a narrow light astern while her crew pass wick tins below, their lids rattling as she rolls.',
@@ -180,7 +183,7 @@ export const SHIPS = [
     jobs: [{ text: 'Take 50 kg of coarse salt to Stillwater Rock for the fish curer before the next landing of sprats.', cargo: '50 kg of coarse salt', from: null, to: 'kelprock' },
       { text: 'Deliver a fitted lamp pane and flat wick from Gullhaven to the Lantern Cays light.', cargo: 'the lamp pane and flat wick', from: 'cliffs', to: 'cays' }] },
   { id: 'exe', name: 'Exe', kind: 'schooner', boat: 'schooner', home: 'kelprock', route: ['kelprock', 'whalebone', 'volcano'], speed: 0.98,
-    captain: 'Nora Finch', who: { palette: 'storm', hat: true }, look: { hull: '#2b2b30', stripe: '#b9523a', canvas: '#e4dcc6' },
+    captain: 'Nora Finch', who: { palette: { skin: '#f0c4a2', skinShade: '#d49c78', hair: '#a8a49c', shirt: '#4a5a6c', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#33343c', shortsTrim: '#33343c', accent: '#b9523a' }, hat: true, hair: 'bob', top: 'jacket', legs: 'trousers', feet: 'boot', height: 0.99, age: 'old', face: { shape: 'long', nose: 'straight' }, kit: false, vary: 'Nora Finch' }, look: { hull: '#2b2b30', stripe: '#b9523a', canvas: '#e4dcc6' },
     carries: ['dressedstone', 'glazedjars', 'firedtiles'], buys: ['soundtimber', 'coffee', 'smokedmullet'],
     alongside: 'She sits low, with straw showing between the jars in her deck rack.', night: '',
     greet: 'Keep your fender level with my rail. The stone has brought her low.', tip: 'Glazed jars are cheap at Stillwater Rock. Take lidded ones to Palm Ring.',
@@ -188,7 +191,7 @@ export const SHIPS = [
     jobs: [{ text: 'Carry 180 kg of dressed stone from Stillwater Rock to Emberpeak for the damaged landing step.', cargo: '180 kg of dressed stone', from: 'kelprock', to: 'volcano' },
       { text: 'Bring sound planks from Whalebone to Stillwater Rock to replace the cracked shelves in the pottery store.', cargo: 'the sound planks', from: 'whalebone', to: 'kelprock' }] },
   { id: 'threesisters', name: 'Three Sisters', kind: 'lugger', boat: 'lugger', home: 'whalebone', route: ['whalebone', 'home', 'cliffs'], speed: 0.9,
-    captain: 'Femi Adebayo', who: { palette: 'amber', hat: 'cap' }, look: { hull: '#7a2f2a', stripe: '#e8d9a6', canvas: '#e8d9a6' },
+    captain: 'Femi Adebayo', who: { palette: { skin: '#7a4a30', skinShade: '#5e3622', hair: '#171312', shirt: '#7a2f2a', stripe: '#f0e7d2', trim: '#f0e7d2', shorts: '#4a4438', shortsTrim: '#4a4438', accent: '#e8d9a6' }, hat: 'cap', hair: 'curls', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', height: 1.04, face: { shape: 'oval', nose: 'broad', beard: 'full' }, kit: false, vary: 'Femi Adebayo' }, look: { hull: '#7a2f2a', stripe: '#e8d9a6', canvas: '#e8d9a6' },
     carries: ['sawntimber', 'oarblanks', 'driedkelp'], buys: ['sailcloth', 'ironfastenings', 'lampoil'],
     alongside: 'She has pale oar blanks over her stern, each end wrapped in sacking.', night: '',
     greet: 'Come to my bow. The oar blanks hang past the stern.', tip: 'Ash is cheap at Whalebone after a fresh cutting. Gullhaven pays well for straight blanks.',
@@ -329,12 +332,16 @@ export function liveSpouts(list, out = []) {
   return out;
 }
 const _sa = { turn: 0, near: false };
+/** In the one connected sea four of the ships stand out toward the far shores on one leg of their round, so the long crossings have a sail on
+ *  them: ship id: { leg (the port she is then bound for, as an index of her route), at: [x, z] }. Their ports and trade stay as they were. */
+export const VIA = ONE ? { whitesquall: { leg: 1, at: [6900, 1000] }, ebbtern: { leg: 0, at: [4900, 3500] }, skylark: { leg: 0, at: [-900, -6300] }, stanne: { leg: 2, at: [-1700, -5900] } } : {};
 export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null } = {}) {
   const fleet = ships.map((D, i) => {
     const R = D.route.map((id) => islandOf(id, islands)), n = R.length;
     const wp = R.map((I, k) => standOffPoint(I, R[(k + n - 1) % n], R[(k + 1) % n], depthAt));
-    let len = 0; const legs = wp.map((p, k) => { const q = wp[(k + 1) % n], l = Math.hypot(q.x - p.x, q.z - p.z); len += l; return l; });
-    return { i, D, wp, legs, len, cruise: SAIL.cruise * (D.speed || 1), x: wp[0].x, z: wp[0].z, h: 0, v: 0, leg: 1 % n, mode: 'sail', wait: 0, hold: 0,
+    const V = VIA[D.id], via = V && { leg: V.leg % n, x: V.at[0], z: V.at[1] };
+    let len = 0; const legs = wp.map((p, k) => { const q = wp[(k + 1) % n], l = via && via.leg === (k + 1) % n ? Math.hypot(via.x - p.x, via.z - p.z) + Math.hypot(q.x - via.x, q.z - via.z) : Math.hypot(q.x - p.x, q.z - p.z); len += l; return l; });
+    return { i, D, wp, legs, len, via, out: false, cruise: SAIL.cruise * (D.speed || 1), x: wp[0].x, z: wp[0].z, h: 0, v: 0, leg: 1 % n, mode: 'sail', wait: 0, hold: 0,
       pt: i * 0.07, shy: 0, shyT: 0, twa: 0, tx: wp[0].x, tz: wp[0].z, th: 0, tv: 0, got: false };
   });
   const pushOut = (S) => {
@@ -344,7 +351,9 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
     for (const S of fleet) {
       const n = S.wp.length; let s = (((clock * S.cruise * 0.8 / S.len + S.i * 0.37) % 1) + 1) % 1 * S.len, k = 0;
       while (k < n - 1 && s > S.legs[k]) { s -= S.legs[k]; k++; }
-      const a = S.wp[k], b = S.wp[(k + 1) % n], f = clamp(s / (S.legs[k] || 1), 0, 1);
+      let a = S.wp[k], b = S.wp[(k + 1) % n], l = S.legs[k];
+      S.out = false; if (S.via && S.via.leg === (k + 1) % n) { const o = Math.hypot(S.via.x - a.x, S.via.z - a.z); if (s < o) { b = S.via; l = o; S.out = true; } else { a = S.via; s -= o; l -= o; } }   // out: still standing out to it
+      const f = clamp(s / (l || 1), 0, 1);
       S.x = a.x + (b.x - a.x) * f; S.z = a.z + (b.z - a.z) * f; S.h = Math.atan2(b.x - a.x, b.z - a.z); S.leg = (k + 1) % n;
       S.v = S.cruise * 0.8; S.mode = 'sail'; S.wait = 0; S.hold = 0; S.shyT = 0; pushOut(S);
       S.tx = S.x; S.tz = S.z; S.th = S.h; S.tv = S.v;
@@ -353,13 +362,13 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
   function step(dt, env) {
     const wd = env.windDir || 0, ws = env.windSpeed ?? SAIL.windRef, hasP = Number.isFinite(env.px) && Number.isFinite(env.pz);
     for (let i = 0; i < fleet.length; i++) {
-      const S = fleet[i], W = S.wp[S.leg], dx = W.x - S.x, dz = W.z - S.z, d = Math.hypot(dx, dz);
+      const S = fleet[i], W = S.out ? S.via : S.wp[S.leg], dx = W.x - S.x, dz = W.z - S.z, d = Math.hypot(dx, dz);
       const pdx = hasP ? env.px - S.x : 1e9, pdz = hasP ? env.pz - S.z : 1e9, pd = Math.hypot(pdx, pdz);
       if (env.hail === i) S.hold = SAIL.holdSecs;
       if (S.hold > 0) { S.hold -= dt; if (pd > SAIL.holdR) S.hold = 0; }
       if (S.mode === 'port') {
         S.wait -= dt; S.v = Math.max(0, S.v - SAIL.acc * 2 * dt);
-        if (S.wait <= 0 && S.hold <= 0) { S.mode = 'sail'; S.leg = (S.leg + 1) % S.wp.length; }
+        if (S.wait <= 0 && S.hold <= 0) { S.mode = 'sail'; S.leg = (S.leg + 1) % S.wp.length; S.out = !!S.via && S.via.leg === S.leg; }
         S.x += Math.sin(S.h) * S.v * dt; S.z += Math.cos(S.h) * S.v * dt;
         continue;
       }
@@ -408,7 +417,7 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
       if (S.hold > 0) target = SAIL.hoveSpeed;
       S.v += clamp(target - S.v, -SAIL.acc * 2 * dt, SAIL.acc * dt);
       S.x += Math.sin(S.h) * S.v * dt; S.z += Math.cos(S.h) * S.v * dt;
-      if (d < SAIL.arrive && S.hold <= 0) { S.mode = 'port'; S.wait = SAIL.portSecs; }
+      if (S.out) { if (d < SAIL.arrive * 3) S.out = false; } else if (d < SAIL.arrive && S.hold <= 0) { S.mode = 'port'; S.wait = SAIL.portSecs; }
     }
   }
   // co-op: five whole numbers a ship (x, z, heading in hundredths of a radian, speed in tenths, leg * 4 + port + 2 * hove to),
@@ -554,6 +563,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       }
     }
     SHIP.drawExtraRig(model, st, null, null, dt, t, LOOKU.sailGlow.value, null);
+    if (model.extra && model.extra.stow) { const go = Math.abs(v.S.v || 0) > 0.5; stepStow(model.extra.stow, dt, !go, !go); }   // her fenders come in when she sails
     const yaw = Math.atan2(wxl, wzl), k = clamp(aws / 7, 0.12, 1);
     model.pennant.rotation.y = yaw; SHIP.shapeStreamer(model.pennant, t + v.S.i, k);
     model.ensign.rotation.y = yaw; SHIP.shapeStreamer(model.ensign, t + 1.3 + v.S.i, k);
@@ -743,7 +753,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       const lots = [...new Set([1, Math.min(TRADE.lot, sells ? left : Math.min(left, have))])].filter((n) => n >= 1);
       const btns = lots.map((n) => sells ? buyButton({ price: n * q.price, money: state.g.money, key: `tb-${g}-${n}`, data: { act: 'buy', good: g, n }, label: `Buy ${n} for ${n * q.price}` })
         : `<button data-act="sell" data-good="${g}" data-n="${n}"${have < n ? ' disabled' : ''}>Sell ${n} for ${n * q.price}</button>`).join('');
-      return `<div class="twm-row"><div class="twm-name"><b>${esc(cap(gName(g)))}</b><small>you have ${unitW(g, have)}</small><span>${sells ? 'She sells' : 'She buys'} at ${q.price} coins each${left <= 0 ? (sells ? '. None left to spare today.' : '. She has all she wants today.') : `, ${left} more today`}.</span></div>${left > 0 && (sells || have > 0) ? btns : `<button disabled>${sells ? 'Buy' : 'Sell'}</button>`}</div>`; }).join('');
+      return `<div class="twm-row">${goodPic(g)}<div class="twm-name"><b>${esc(cap(gName(g)))}</b><small>you have ${unitW(g, have)}</small><span>${sells ? 'She sells' : 'She buys'} at ${q.price} coins each${left <= 0 ? (sells ? '. None left to spare today.' : '. She has all she wants today.') : `, ${left} more today`}.</span></div>${left > 0 && (sells || have > 0) ? btns : `<button disabled>${sells ? 'Buy' : 'Sell'}</button>`}</div>`; }).join('');
     const fish = seaFishOf(i), kinds = new Map(); for (const f of fish) { let k = kinds.get(f.speciesId); if (!k) kinds.set(f.speciesId, (k = { name: f.name, items: [] })); k.items.push(f); }
     const room = Math.floor(kgLeft(D)), seaTot = (list) => seaTake(list, kgLeft(D)).reduce((a, f) => a + seaPrice(keyPrice(f)), 0);
     const seaRule = [SEA_TEXT.rule(COOK.atSea.kgDay, room), boatBy(i) ? '' : SEA_TEXT.hold].filter(Boolean).join(' ');
@@ -752,7 +762,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     else {
       fishHtml += '<div class="twm-rows">' + [...kinds.values()].map((k) => { const n = k.items.length, one = seaTake(k.items.slice(0, 1), kgLeft(D)).length ? seaPrice(keyPrice(k.items[0])) : 0;
         const kg = k.items.reduce((a, f) => a + (f.weight || 0), 0), kgW = kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10;
-        const row = sellRow({ key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
+        const row = sellRow({ pic: fishPic(k.items[0].speciesId), key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
           oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${kgW} kg.` });
         return one ? row : row.replace('<button', '<button disabled'); }).join('') + '</div>';
       fishHtml += fishAll ? `<div class="twm-confirm"><span>Sell her what fits of ${fish.length} fish for <b>${seaTot(fish)} coins</b>?</span><button class="go" data-act="fish-ok">Confirm</button><button data-act="fish-no">Cancel</button></div>`
@@ -782,7 +792,7 @@ ${rows ? `<div class="twm-rows">${rows}</div>` : '<p class="q">Nothing she carri
   let pubT = 0, buildT = 0;
   const byD = (a, b) => V[a].d - V[b].d;
   function update(dt, t) {
-    const wd = ocean && ocean.wind ? ocean.wind.dir : 0, ws = ocean && ocean.wind ? ocean.wind.speed : 8, m = mode(), C = coopHub && coopHub.inst;
+    const W = ocean ? (ocean.seaWind ? ocean.seaWind(t) : ocean.wind) : null, wd = W ? W.dir : 0, ws = W ? W.speed : 8, m = mode(), C = coopHub && coopHub.inst;
     const simDt = state.paused && m !== 'host' ? 0 : clamp(dt, 0, 0.1);   // (a paused solo game stops the ships; a host's ships sail on for the guests)
     if (m === 'guest') { const w = C ? C.hostW('tr') : null; if (w) fleet.apply(w); fleet.guest(simDt, wd); }
     else if (simDt > 0) {

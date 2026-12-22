@@ -9,6 +9,8 @@ import { flameMesh, beachFireGeometry } from './islands-extra/camp.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { RIG } from './ship.js';
 import { SHARED } from './shared.js';
+import { floatOn } from './boatride.js';
+const POT_FLOAT = { half: 0.25, beam: 0.25, sink: -0.05, share: 0.9, lag: 0.05, wind: 0.16 };
 // Upload only the used part of an instance buffer (three r160 update ranges); nothing when none is used.
 const upTo = (a, n) => { if (n > 0) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
 
@@ -244,8 +246,8 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     for (const e of pots.values()) {
       const p = e.p, d = Math.hypot(p.x - focus.x, p.z - focus.z), vis = d < DRAW.pot;
       e.pot.visible = e.buoy.visible = e.line.visible = vis; if (!vis) continue;
-      const sy = ocean && ocean.heightAt ? ocean.heightAt(p.x, p.z, t) : 0, by = sy + 0.05, ready = info && info.ready(p);
-      const bob = Math.sin(t * 1.3 + p.id) * 0.03; e.buoy.position.set(p.x, by + bob, p.z); e.buoy.rotation.z = Math.sin(t * 0.9 + p.id * 2) * 0.12; e.buoy.scale.setScalar(ready ? 1.12 : 1);
+      const ready = info && info.ready(p); e.buoy.position.set(p.x, 0, p.z); floatOn(e.buoy, ocean, t, p.x, p.z, p.id, POT_FLOAT); const by = e.buoy.position.y;   // a light buoy: flat on the water, leaning downwind
+      e.buoy.scale.setScalar(ready ? 1.12 : 1);
       const a = e.line.geometry.attributes.position; a.setXYZ(0, p.x, by, p.z); a.setXYZ(1, p.x, e.pot.position.y + 0.3, p.z); a.needsUpdate = true;
     }
     for (const f of updates) f(dt, t, focus, info);

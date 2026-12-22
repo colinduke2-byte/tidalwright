@@ -53,10 +53,11 @@ ck(/\(isHome\(\) && \(p\.z > 3600 \|\| Math\.hypot\(p\.x - 700, p\.z - 5700\) < 
 
 // Turtles
 R.setRegion(north);
-ck(!W.rescuesFor(0, 0).some((K) => K.id === 'turtle'), 'north: no turtle in a net');
-R.setRegion(coral);
+const O1 = await import('../../oneworld.js'), HERE = O1.ONE ? { x: -1245, z: -8900 } : { x: 0, z: 0 }; O1.setNow(HERE.x, HERE.z);   // in the one sea the water is judged where the player is: off Ravenhithe
+ck(!W.rescuesFor(HERE.x, HERE.z).some((K) => K.id === 'turtle'), 'north: no turtle in a net');
+R.setRegion(coral); if (O1.ONE) O1.setNow(8000, 700);
 ck(W.rescuesFor(0, 0).some((K) => K.id === 'turtle'), 'coral: turtles are still found in trouble');
-R.setRegion(R.home());
+R.setRegion(R.home()); O1.setNow(0, 0);
 ck(W.rescuesFor(0, 0).some((K) => K.id === 'turtle'), 'home: turtles are still found in trouble');
 const enc = readFileSync(new URL('../../encounters.js', import.meta.url), 'utf8');
 ck(/nesting: \{[^\n]*cond: \(c\) => warmWater\(\) &&/.test(enc) && /barnacle: \{[^\n]*cond: \(c\) => warmWater\(\) &&/.test(enc), 'the nesting turtle and Old Barnacle need warm water');

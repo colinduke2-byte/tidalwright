@@ -175,38 +175,38 @@ const glide = (s0, s1, f) => { const pts = []; for (let s = s0; s >= s1; s -= 4)
 }
 
 // ── Two signs agree
-const C = I.cays, offCays = (d) => ({ x: C.x + C.r + d, z: C.z });   // east of the cays, out at sea (to the west the Key's and Palm Ring's birds are nearer)
-const WEST = -Math.PI / 2;   // heading back toward them
+const C = I.cays, offCays = (d) => ({ x: C.x + 0.25 * (C.r + d), z: C.z - 0.968 * (C.r + d) });   // north of the cays, out at sea (to the west the Key's and Palm Ring's birds are nearer, and Ringwater lies to the east)
+const BACK = Math.atan2(-0.25, 0.968);   // heading back toward them
 {
-  const dusk = 17.6, far = W.readSigns({ ...offCays(3000), heading: WEST, hour: dusk, light: sun(dusk), known: () => true });
+  const dusk = 17.6, far = W.readSigns({ ...offCays(3000), heading: BACK, hour: dusk, light: sun(dusk), known: () => true });
   ok('agree: 3 km off the cays at dusk the birds fly home to them and the cays are not yet in sight',
     far.some((l) => l.kind === 'birds' && l.home && l.id === 'cays') && !far.some((l) => l.kind === 'land' && l.id === 'cays'), far.map((l) => l.text));
   const g = W.migrateWayfind(null), run = W.newRun();
   W.noteReading(g, run, far, { now: day });
   ok('agree: the birds are a sign', run.agree && run.agree.t === day);
-  const close = W.readSigns({ ...offCays(1500), heading: WEST, hour: dusk + 0.3, light: sun(dusk + 0.3), known: () => true });
+  const close = W.readSigns({ ...offCays(1500), heading: BACK, hour: dusk + 0.3, light: sun(dusk + 0.3), known: () => true });
   const r = W.noteReading(g, run, close, { now: day + 0.012 });
   ok('agree: then the cays show: Two signs agree is earned', close.some((l) => l.kind === 'land' && l.id === 'cays') && r.some((e) => e.kind === 'mile' && e.id === 'agree') && g.miles.agree === 5, close.map((l) => l.text));
 }
 {
   const g = W.migrateWayfind(null), run = W.newRun();
-  const inSight = W.readSigns({ ...offCays(1500), heading: WEST, hour: 17.6, light: sun(17.6), known: () => true });
+  const inSight = W.readSigns({ ...offCays(1500), heading: BACK, hour: 17.6, light: sun(17.6), known: () => true });
   W.noteReading(g, run, inSight, { now: day });
   ok('agree: birds seen with the cays already in sight are no second sign', run.agree === null);
-  const far = W.readSigns({ ...offCays(3000), heading: WEST, hour: 17.6, light: sun(17.6) });
+  const far = W.readSigns({ ...offCays(3000), heading: BACK, hour: 17.6, light: sun(17.6) });
   W.noteReading(g, run, far, { now: day });
   W.mileStep(g, run, { ...offCays(3000), now: day + T.agreeDays + 0.01 });
   ok('agree: the birds stop counting after half a day', run.agree === null);
   // the light: after dark, once relit, it names the cays
-  const night = 21, L = { x: C.x + C.r + 6000, z: C.z };
-  const dark = W.readSigns({ ...L, heading: WEST, hour: night, light: null, lit: true });
-  const unlit = W.readSigns({ ...L, heading: WEST, hour: night, light: null, lit: false });
+  const night = 21, L = offCays(6000);
+  const dark = W.readSigns({ ...L, heading: BACK, hour: night, light: null, lit: true });
+  const unlit = W.readSigns({ ...L, heading: BACK, hour: night, light: null, lit: false });
   ok('agree: the relit light shows from 6 km after dark, ahead, and names itself; an unlit one does not',
     dark.some((l) => l.kind === 'light' && l.id === 'cays' && /right ahead/.test(l.text) && /Lantern Cays light/.test(l.text)) && !unlit.some((l) => l.kind === 'light'), dark.map((l) => l.text));
   ok('agree: the light line names no compass point or number', dark.filter((l) => l.kind === 'light').every((l) => !/\b(north|south|east|west)\w*\b|°|\d/i.test(l.text) && /\.$/.test(l.text)));
   ok('agree: the light is drawn where lighthouse.js puts the tower', Math.hypot(T.light.x - TOWER.X, T.light.z - TOWER.Z) < 1, { table: T.light, tower: [TOWER.X, TOWER.Z] });
   const g2 = W.migrateWayfind(null), run2 = W.newRun();
-  W.noteReading(g2, run2, W.readSigns({ ...offCays(3000), heading: WEST, hour: 17.6, light: sun(17.6) }), { now: day });
+  W.noteReading(g2, run2, W.readSigns({ ...offCays(3000), heading: BACK, hour: 17.6, light: sun(17.6) }), { now: day });
   const r = W.noteReading(g2, run2, dark, { now: day + 0.15 });
   ok('agree: the birds at dusk and then the light earn it too', r.some((e) => e.kind === 'mile' && e.id === 'agree'));
   ok('the hour model: 21:00 is night', nightAt(night) > 0.5);
@@ -241,7 +241,7 @@ ok('each milestone has a name, a how-to and an old fisher line ending in a full 
   ok('game: in Wayfinder mode the approach earns Stack in the notch, saved as the day, with the hint and the fisher\'s toast',
     state.g.wayfind.miles.notch === 5 && toasts.some((h) => h.includes(W.STACK_HINT)) && toasts.some((h) => h.includes('Wayfinder: Stack in the notch') && h.includes('Old fisher, Gullhaven')), toasts);
   ok('game: the journal page counts it', page && /Milestones: 1 of 4/.test(page.html()) && page.html().includes('Stack in the notch</b>, day 5.'));
-  hour = 21; boat.position.x = C.x + C.r + 6000; boat.position.z = C.z; boat.heading = WEST;
+  hour = 21; boat.position.x = offCays(6000).x; boat.position.z = offCays(6000).z; boat.heading = BACK;
   const lines = wf.show();
   ok('game: U at night off the cays reads the light that lighthouse.js says is lit (the host\'s, for a guest)', Array.isArray(lines) && lines.some((l) => l.kind === 'light'));
   lighthouse.isLit = false;

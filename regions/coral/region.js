@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { mats } from '../../shore.js';
 import { makeToonMaterial } from '../../shared.js';
 import { kitWarm } from '../../boatkit.js';   // global: the boat kit's and the character rigs' programs (task 1.7)
-import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES } from './layout.js';
+import { AT, HALF, ISLANDS, ZONES, CLIMATE, WRECKS, SITES, SIGHTS, APPROACHES, LOOK } from './layout.js';
 import { seabed } from './seabed.js';
 import { LIFE } from './life.js';
 import { PEOPLE } from './people.js';
@@ -57,14 +57,7 @@ export default {
   kinds: KINDS,
   seabed,
   look: {
-    // The clearest water in the game: brighter and bluer than home's (zones.js open water mid #1670b4, reef shallows #2eb2e2).
-    tint: { shallow: '#6fe8e0', open: '#1f8fd0', deep: '#0b4a92' },
-    // Underwater visibility in metres for dive.js (task 1.3 reads it; home keeps dive.js VIS, 105 m).
-    water: { vis: 140 },
-    haze: {   // horizon.js ISLE_AIR shape, by island id
-      'coral-ringwater': { tint: '#fffaec', mist: 0.15, height: 6 },    // bright salt haze off the reef ring
-      'coral-shearwater': { tint: '#eef2ea', mist: 0.22, height: 32 },  // damp air on the green slopes
-    },
+    ...LOOK,   // the water's colour and how far you see in it, and each island's air (layout.js: the one connected sea blends them by place)
     sky: null,   // the home sky
     // Landfall cumulus: the cloud that stands over land and shows an island before it lifts above the horizon.
     landfall: ISLANDS.map((I) => (I.kind === 'ringatoll'

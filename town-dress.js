@@ -391,7 +391,7 @@ export function dressQuay(K, Q, obstacles, walk) {
   const water = (l) => (X(l) > 0 ? Math.PI / 2 : -Math.PI / 2);                // turn local +z to face off that side of the quay
   put(5.7, -1.5, 0.4, water(-1) + 0.45 * Math.sign(X(-1)), (p) => { crane(p); p.push(0, 0.92, 2.2, 0.2); stack(p, 2, 3); for (const s of [-1, 1]) p.beam([s * 0.26, 0.46, 0], [0, 0.64, 0], 0.02, PAL.rope); p.pop(); });
   put(11.7, -1.5, 0.5, water(1), (p) => tripodScale(p));
-  put(1.0, 1.55, 0.4, 0.5, (p) => stack(p, 4, 6));
+  put(14.4, -1.55, 0.4, 0.15, (p) => stack(p, 3, 6));   // (the head of the quay is kept clear: people come and go there)
   put(6.5, 1.5, 0.42, water(-1) + 0.3, (p) => sackBarrow(p, 2));
   put(10.0, 1.55, 0.42, 0.2, (p) => stack(p, 3, 11)); put(10.75, 1.6, 0, 0.9, (p) => stack(p, 1, 15));
   put(24.7, -1.5, 0.4, 0, (p) => prop.barrel(p, 31)); put(25.5, -1.5, 0.4, 0.3, (p) => prop.barrel(p, 34, 0.8)); put(26.4, -1.52, 0.42, 1.4, (p) => stack(p, 3, 19));

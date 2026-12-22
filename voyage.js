@@ -47,7 +47,8 @@
 //   createVoyage({ ..., w, fleet: { jump(id) -> Promise, aboard(), name(id) } })   w: the host's world block (index.html sharedW)
 import POLARS from './voyage-polars.json' with { type: 'json' };
 import { PASSAGE, polar, cruise, watchHeading, advance, landDistance, shoalAlong, interrupt, cleanWatch, wrapPi, isLandfall } from './voyage-rules.js';
-import { islands as regionIslands, REGION } from './region.js';
+import { islands as regionIslands, REGION, worldId } from './region.js';
+import { ONE, partOf } from './oneworld.js';
 import { ensureChart, openLeg, reopenLeg, gameSecond, voyageSeed } from './worldchart-rules.js';
 import { DAY_SECONDS } from './state.js';
 import { onShift, ORIGIN } from './origin.js';
@@ -131,7 +132,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     const wp = state.g.waypoint;
     if (!isXZ(wp)) return null;
     if (Number.isFinite(wp.gx) && Number.isFinite(wp.gz)) return { x: wp.gx, z: wp.gz };   // its global place (the planner's, or the origin mark of one set away from home, Phase 12 3.1)
-    if (wp.region && wp.region !== REGION.id) return Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;   // another region's harbour: its global place (the planner's gx, gz), else skipped
+    if (wp.region && wp.region !== worldId()) return Number.isFinite(wp.gx) && Number.isFinite(wp.gz) ? { x: wp.gx, z: wp.gz } : null;   // another region's harbour: its global place (the planner's gx, gz), else skipped
     const at = (REGION.pkg && REGION.pkg.at) || { x: 0, z: 0 };
     return { x: at.x + wp.x, z: at.z + wp.z };
   }
@@ -227,7 +228,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (W.leg && chart && chart.endLeg) { try { const w = run.st0 && S.view(), used = w ? { food: Math.max(0, Math.round((run.st0.food - w.food) * 10) / 10), water: Math.max(0, Math.round((run.st0.water - w.water) * 10) / 10) } : null;
       chart.endLeg({ hrs: Math.round((gameSecond(state.g) - W.t0) / (DAY_SECONDS / 24) * 10) / 10, stores: used }); } catch (e) { /* the log is a record only */ } }
     const v = V();
-    if (v) { v.legKm = Math.round(((v.legKm || 0) + W.km) * 100) / 100; if (W.made) state.g.voyage = null; else v.watch = null; }
+    if (v) { v.legKm = Math.round(((v.legKm || 0) + W.km) * 100) / 100; if (W.made) { if (ONE) state.g.legKm = v.legKm + (state.g.legKm || 0); state.g.voyage = null; } else v.watch = null; }
     syncWeather();   // a voyage made for this watch is over: no fronts, no swell
     syncMenu(); showBanner(false);
     if (text !== null) say(text || 'You take the helm. The watch is over.');
@@ -265,8 +266,23 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   // ---- landfall: the end of a voyage between regions ----
-  let landT = 0;
+  let landT = 0, portT = 0;
+  // In the one connected sea the far shores are reached without a voyage record: she has made landfall there once she lies anchored, moored
+  // or beached off an island of another part than the one she last lay at (g.port, 'home' when unset). No stores and no log leg; only the
+  // event (achievements.js), so the crossings still count: with the kilometres sailed on watches since the last one (g.legKm).
+  function portCheck(dt) {
+    if (!ONE || worldId() !== 'home' || state.paused || isGuest() || (V() && !(V().watch && V().watch.made)) || (portT -= dt) > 0) return;
+    portT = 0.5;
+    const x = boat.position.x, z = boat.position.z, moored = !!(boat.moor && boat.moor.on);
+    if (!boat.anchored && !moored && Math.abs(boat.speed) > 0.5) return;
+    let I = null, d = Infinity; for (const q of islands()) { const e = Math.hypot(x - q.x, z - q.z) - (q.r || 0); if (e < d) { d = e; I = q; } }
+    const to = I ? partOf(I.id) : null, from = state.g.port || 'home'; if (!to || to === from) return;
+    if (!isLandfall({ sea: 1, region: to, anchored: boat.anchored, moored, depth: -groundAt(x, z), draught: draught(), speed: boat.speed, land: d })) return;
+    state.g.port = to; const km = Math.round((state.g.legKm || 0) * 100) / 100; delete state.g.legKm;
+    if (state.emit) { state.emit('landfall', { from, to, tier: tierId(), stores: S.level(), km }); state.emit('change'); }
+  }
   function landfallCheck(dt) {
+    portCheck(dt);
     const v = V(); if (!v || typeof v !== 'object' || (v.watch && v.watch.made)) return;
     if (REGION.id === 'open') { if (!v.sea) v.sea = 1; return; }   // out on the open sea: from now on a harbour ends the voyage
     if (!v.sea || state.paused || (net && net.mode === 'guest') || (landT -= dt) > 0) return;
@@ -283,7 +299,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     if (openLeg(C) && chart && chart.endLeg) { try { chart.endLeg({}); } catch (e) { /* the log is a record only */ } }
     const L = C.log[C.log.length - 1]; if (L && vid && L.vid === vid && !L.open) L.to = name;
     const arrival = { from: v.from ?? null, to: REGION.id, tier: tierId(), stores: S.level(), km: Number.isFinite(v.legKm) ? v.legKm : 0 };   // achievements.js: read before the record is cleared
-    state.g.voyage = null; landT = 0;
+    state.g.voyage = null; landT = 0; if (ONE) state.g.port = REGION.id;
     if (state.emit) state.emit('landfall', arrival);
     syncWeather();   // no fronts, no swell
     S.update();      // the stores' line goes
@@ -353,7 +369,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
   // a guest: the host's question, E to agree, and Join the fleet
   const G = { asked: 0, agreed: 0, pending: 0, hostOn: false, joinTold: '', joining: false };
-  const myRg = () => wireRg(REGION.id);
+  const myRg = () => wireRg(worldId());
   const nearHost = () => aboard() || (!!player && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= FLEET.near);
   function guestStep() {
     if (!isGuest()) { G.pending = 0; G.hostOn = false; return; }

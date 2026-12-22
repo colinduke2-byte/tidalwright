@@ -68,7 +68,7 @@ export function photoPlaces(world = null) { return homePlaces(world); }
  * wall, a cleaning station, a pass). Ids are the region's id, a dot and the place's id, so they never meet home's in the album.
  */
 export function regionPlaces(pkg) {
-  const out = [], A = (pkg && pkg.atlas) || {}, pre = (pkg && pkg.id) + '.';
+  const out = [], A = (pkg && (pkg.own || pkg.atlas)) || {}, pre = (pkg && pkg.id) + '.';
   for (const I of A.islands || []) out.push({ id: pre + 'isle-' + I.id, name: I.name, x: I.x, y: 18, z: I.z, r: (I.r || 100) * 0.55, ground: (I.r || 100) * 0.7, under: false });
   for (const W of A.wrecks || []) out.push({ id: pre + 'wreck-' + W.id, name: String(W.name || 'A wreck').replace(/^The /, 'The wrecked '), x: W.x, y: null, z: W.z, r: (W.r || 10) * 0.5, under: true });
   for (const S of (pkg && pkg.sights) || []) {

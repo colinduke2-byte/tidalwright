@@ -40,5 +40,19 @@ export function duckFor(s) {
   return g;
 }
 
+/** The score comes and goes: after it has played a good while it rests, and there is only the sea and the wind for a minute or
+ *  two; then it comes back softly. A new mood (nightfall, a storm, under water, a town, a fish on) ends a rest at once: that is when
+ *  music means something. m: { on: s played, off: s of rest left, mood, n }, kept by music.js. Returns 0 (resting) or 1. Pure but for m. */
+export const REST = { play: [200, 300], rest: [55, 110], in: 5, out: 3.5 };   // s; in, out: glide time constants
+export const newRest = () => ({ on: 0, off: 0, mood: null, n: 0 });
+export const NO_REST = new Set(['storm', 'squall', 'bigfish', 'tavern', 'festival', 'home', 'ruins']);   // short or foreground pieces play on
+export function restGain(m, dt, mood) {
+  const r = (a) => { const v = Math.sin(m.n * 78.233 + 1.7) * 43758.5453; return a[0] + (a[1] - a[0]) * (v - Math.floor(v)); };
+  if (mood !== m.mood || NO_REST.has(mood)) { m.mood = mood; m.off = 0; m.on = 0; return 1; }
+  if (m.off > 0) { m.off -= dt; if (m.off <= 0) { m.off = 0; m.on = 0; m.n++; } return m.off > 0 ? 0 : 1; }
+  m.on += dt; if (m.on >= r(REST.play)) { m.n++; m.off = r(REST.rest); return 0; }
+  return 1;
+}
+
 /** The glide time constant toward a target: quick when the score must make room, slow when it comes back. */
 export const glideFor = (from, to) => (to < from ? MIX.down : MIX.up);

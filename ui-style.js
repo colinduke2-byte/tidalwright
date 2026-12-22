@@ -53,6 +53,13 @@ ${root} :is(.ui-btn, .ui-tab, .ui-field):focus-visible, ${root} :focus-visible {
 `;
 }
 
+/** A panel's own list of keys is news the first times it opens; after `times` openings it steps back (each panel shows it again
+ *  under the pointer or when its keys are used). Call once per opening. Kept in this browser only; without storage the list stays. */
+export function keysKnown(id, times = 4) {
+  try { const k = 'tidewright.keys-seen.' + id, n = Number(localStorage.getItem(k)) || 0; if (n >= times) return true; localStorage.setItem(k, String(n + 1)); } catch (e) { /* no storage: keep showing it */ }
+  return false;
+}
+
 // ── One size rule for every shop and menu panel ──
 // --ui-px is one design pixel. It stays 1 px up to about a 768 px tall window, then grows with the smaller side of the
 // window: 1.2 px at 1920x1080, 1.44 px at 2560x1440, 1.92 px at 3840x2160 (a 4K screen at 100 %), never more than 2 px.

@@ -8,6 +8,7 @@ import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { canBag } from './fight.js';   // what can be kept at all (release-only and aquarium fish never reach the bag)
 import { LIVE_BONUS } from './galley.js';
 import { visibleTabs, noteVisit, unlockAllTabs, grouped, groupOf } from './market-tabs-rules.js';   // which tabs a new player sees, and their groups
+import { fishPic } from './shop-pics.js';   // a small picture of each fish
 import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins, WALK_AWAY } from './shop-ui.js';   // Phase 14: the shared shop pieces
 import { MARKET_TEXT as MT } from './shop-text.js';
 import { POSTER_BY, supplyMult } from './cooking.js';   // Phase 14 (SH-05, SH-24): the posters' orders, and how much the market has of a fish
@@ -359,7 +360,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     const row = (g) => {
       const n = g.items.length, mult = todayMult(g.id), pct = Math.round((mult - 1) * 100), sm = g.find || !mk ? 1 : supplyMult(mk, g.id, now);
       const sub = g.find ? `${fmtKg(g.kg)}` : `${fmtKg(g.kg)} · freshness ${Math.round(g.fresh * 100)}% · today ${pct >= 0 ? '+' : ''}${pct}%${sm < 0.99 ? ` · ${esc(MT.plenty(Math.round((1 - sm) * 100)))}` : ''}${g.live ? ` · ${g.live === n ? 'all' : g.live} alive, +20%` : ''}`;
-      return sellRow({ key: g.where + g.id, name: g.name, n, where: `in the ${g.where === 'bag' ? 'bag' : 'boat hold'}`, sub, tag: g.wanted, value: g.value, best: g.id === best,
+      return sellRow({ pic: g.find ? '' : fishPic(g.id), key: g.where + g.id, name: g.name, n, where: `in the ${g.where === 'bag' ? 'bag' : 'boat hold'}`, sub, tag: g.wanted, value: g.value, best: g.id === best,
         badge: g.id === best ? 'Today\'s best price' : '', data: { where: g.where, id: g.id } });
     };
     let h = '';
@@ -405,7 +406,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     if (mine.length) h += `<div class="twm-foot top"><span>${esc(showAll ? MT.pricesAllHead(all.length) : MT.pricesCaught(mine.length))}</span><button data-act="prices-all" data-key="pa">${esc(showAll ? MT.pricesMine : MT.pricesAll(all.length))}</button></div>`;
     h += '<div class="twm-rows">';
     for (const r of rows) {
-      h += `<div class="twm-row${r.sp.id === best ? ' best' : ''}" title="${esc(MT.formula(r.p.base, r.p.perKg))}"><div class="twm-name"><b>${esc(r.sp.name)}</b> ${r.sp.id === best ? '<em>Today\'s best price</em>' : ''}
+      h += `<div class="twm-row${r.sp.id === best ? ' best' : ''}" title="${esc(MT.formula(r.p.base, r.p.perKg))}">${fishPic(r.sp.id)}<div class="twm-name"><b>${esc(r.sp.name)}</b> ${r.sp.id === best ? '<em>Today\'s best price</em>' : ''}
         <span>${esc(MT.today(r.pct))}</span></div>
         <div class="twm-val">${fmtCoins(r.typical)}<small> coins for a typical ${fmtKg(r.kg)} fish, fresh</small></div></div>`;
     }
@@ -461,7 +462,7 @@ function injectCss() {
 .twm-panel button[hidden]{display:none}
 .twm-x{padding:4px 9px!important;font-size:12px;color:#a9cbe0!important}
 .twm-groups{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 14px 0}.twm-groups button{border-radius:16px;padding:5px 14px;font-weight:600}.twm-groups button.on{background:#ffd27a;border-color:#ffd27a;color:#2a1c00}
-.twm-keys{margin-left:auto;color:#7f9fb4;font-size:11.5px}
+@media (pointer:coarse){.twm-panel .twm-keys{display:none}}.twm-keys{margin-left:auto;color:#7f9fb4;font-size:11.5px}
 .twm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
 .twm-body{padding:12px 14px;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain;border-top:1px solid rgba(190,230,255,.12)}
 .twm-rows{display:flex;flex-direction:column;gap:8px}

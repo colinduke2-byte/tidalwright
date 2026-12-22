@@ -64,9 +64,13 @@ function scaleHud(css, skip) {
 export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.tw-tip-toast', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast',
   '.tw-spear', '.tw-best', '.twd-hud', '.tw-health', '.twb-hud', '.twb-toast', '.twt-toast', '.gd-toast', '.kelp-toast', '.isx-toast', '.poi-toast', '.poi-note', '.geo-toast',
   '.wk-toast', '.wk-note', '.ru-toast', '.lm-toast', '.lm-note', '.lh-toast', '.lh-card', '.bw-toast', '.bw-gauge', '.twev', '.twl-toasts', '.rp-toasts', '.twsn-read',
-  '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote'];
+  '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote', '.twbd-heard'];
 // small floating prompts and name tags are placed by script in window pixels, so they cannot take a zoom: size them instead
 const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
+// What has no work to do while a panel is open. LIVE: the readouts and controls of sailing and walking; NEWS: passing notices, which a shop
+// may still answer with but the title and pause menus have no use for. The save notice (.twm-toast) belongs to the menu and always stays.
+const LIVE = ['.hint', '.keys', '.tool', '.touch', '.sailhint', '.tw-tide', '.twc', '.twc-hint', '.twc-cross', '.inv-bar', '.twmap-open', '.twe', '.twbk-root', '.twbd-heard', '.twfh-offer', '.twfh-hint', '.tw-tip-card', '.tw-touch2', '.fx-panel', '.fx-lure', '.bw-gauge', '.twsn-read', ...HUD_PROMPTS];
+const NEWS = ['.tw-col', '.twach-toast', '.msg', '.breath', '.rp-tags', ...HUD_ZOOM_SELECTORS.filter((q) => q !== '.tw-hudnote')];
 const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
 const CSS_RAW = `
 :root { --hud-z: 1; --hud-px: 1px; --hud-w: 100vw; }
@@ -144,6 +148,18 @@ body.tw-underway > .tw-tide { opacity: 0; }
   body > .twg-gear, body > .twg-fps { transition: opacity .6s; }
   body.tw-calm > .twg-gear:not(:hover):not(:focus-visible), body.tw-calm > .twg-fps { opacity: 0.55; }
 }
+/* a panel is open: the display steps back, so nothing shows through or beside it */
+body.tw-panel > :is(${LIVE.join(', ')}) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; transition: opacity .15s, visibility 0s .15s; }
+body.tw-panel :is(.twg-gear, .twg-fps) { opacity: 0 !important; visibility: hidden !important; }
+body.tw-panel > .tw-mid > :not(.twm-toast) { display: none !important; }
+/* the save notice goes to the bottom corner, clear of a panel's own buttons */
+body.tw-panel > .twm-toast { top: auto !important; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); right: calc(max(${S.edge}px, env(safe-area-inset-right))) !important; }
+body.tw-panel > .tw-mid { top: auto; bottom: calc(max(${S.edge}px, env(safe-area-inset-bottom))); z-index: 80; }
+/* a fish is on: only what the fight needs. What waits here is still there when it is over */
+body.tw-fight > :is(.twfh-offer, .twbd-heard, .twmap-open, .twe), body.tw-fight > .tw-col > .twy-hud { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .4s, visibility 0s .4s; }
+/* ashore, away from the boat, the first panel is down to its wind arrow, and the compass has that already */
+.tw-col > .stats.bare { display: none; }
+body.tw-stopped > .tw-col, body.tw-menu > :is(${NEWS.join(', ')}) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 body.tw-nohud > .tw-touch2 button:not(.tw-eye) { visibility: hidden; }
 body.tw-nohud > .tw-touch2 .tw-eye { opacity: 0.45; }
 /* ---- the bottom-right group in the column's style: tool bar, then gear and frame rate, then lure chip, then the fishing panel */
@@ -164,9 +180,23 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
   body .fx-lure { bottom: calc(268px + env(safe-area-inset-bottom, 0px)); }
   body .fx-panel { bottom: calc(310px + env(safe-area-inset-bottom, 0px)); }
 }
+/* a phone on its side: the column stands beside the pause button, the tools and the fishing panel go to the empty bottom left */
+@media (pointer: coarse) and (max-height: 520px) {
+  body .inv-bar { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(${S.edge}px + env(safe-area-inset-bottom, 0px)); width: 296px; box-sizing: border-box; }
+  body .inv-bar .inv-slot { flex: 1; min-width: 0; padding: 6px; } body .inv-bar .inv-slot :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body .fx-lure { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 240px; }
+  body .fx-panel { left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); right: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: 220px !important; }
+  body > :is(.msg, .inv-note, .poi-toast, .geo-toast, .wk-toast, .lm-toast, .ru-toast, .tw-tip-toast) { max-width: 46vw; }
+  body.tw-fight > .twj-toast { visibility: hidden; }
+}
+@media (pointer: coarse) and (max-height: 520px) and (min-width: 761px) {
+  body > .tw-col { top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); right: calc(68px + env(safe-area-inset-right, 0px)); width: 158px; }
+}
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */
 @media (max-width: 760px) { body .hint { display: none; } }
-@media (min-width: 981px) {
+/* a low window: passing notices keep to the sky, on one line where they can, well clear of the middle of the picture */
+@media not (pointer: coarse) { @media (max-height: 620px) and (min-width: 761px) { body > .msg { max-width: min(560px, calc(100vw - 536px)); } body > .twj-toast { max-width: 236px; box-sizing: border-box; } } }
+@media (min-width: 761px) {
   body .inv-bar, body .fx-panel, body .fx-lure { box-sizing: border-box; width: ${S.width}px; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; }
   /* three slots (spear, rod, camera) share the bar: one line each, so the bar stays 60 px tall and the gear row above it keeps its 8 px gap */
@@ -239,7 +269,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.tw-tip-toast', '.twc-hint', '.twb-toast', '.rp-toasts'];
   function stackCentre() {
     if (narrow || typeof getComputedStyle !== 'function') return;
-    let y = 132;
+    let y = innerHeight < 620 ? 96 : 132;   // under the compass and the tide line; a low window has no height to spare
     for (const sel of CENTRE) {
       const e = document.querySelector('body > ' + sel); if (!e) continue;
       if (parseFloat(getComputedStyle(e).opacity) < 0.05 || !e.offsetHeight) continue;
@@ -247,7 +277,16 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
       y += e.offsetHeight + 8;
     }
   }
+  function screens() {   // which kind of panel is open, if any: the display steps back under it (CSS above)
+    const B = document.body.classList, ui = uiOpen(), m = globalThis.__tw?.menu, full = m ? !!m.isOpen : !!state.paused;
+    B.toggle('tw-panel', ui || state.paused); B.toggle('tw-stopped', !!state.paused || !!(ui && document.querySelector('body > :is(.twm-root, .twt-root, .twb-root, .twy-root)')));   // (every shop shows the purse and the time itself)
+    B.toggle('tw-menu', full);
+    B.toggle('tw-fight', globalThis.__tw?.fishing?.state === 'fight');
+    const st = col.querySelector('.stats'), no = (e) => !e || e.parentElement.style.display === 'none', c = document.querySelector('.twc');
+    if (st) st.classList.toggle('bare', no(st.querySelector('#boatSpd')) && no(st.querySelector('#depth')) && !!c && c.offsetHeight > 0 && getComputedStyle(c).display !== 'none' && c.style.visibility !== 'hidden');
+  }
   function apply() {
+    screens();
     stackCentre(); settle();
     const want = hidden && !state.paused && !uiOpen();   // a menu needs its own display: show everything while one is open
     if (want !== applied) { applied = want; document.body.classList.toggle('tw-nohud', want); }
@@ -281,5 +320,5 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const timer = setInterval(apply, 200);
   apply();
   return { col, mid, touch2, toggle, apply, adopt, stack, wake, get calm() { return calm; }, get hidden() { return hidden; }, get applied() { return applied; },
-    dispose() { clearInterval(timer); clearTimeout(noteT); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onAny); window.removeEventListener('pointerup', onAny); note.remove(); touch2.remove(); if (narrowQ && narrowQ.removeEventListener) narrowQ.removeEventListener('change', stack); document.body.classList.remove('tw-nohud'); } };
+    dispose() { clearInterval(timer); clearTimeout(noteT); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onAny); window.removeEventListener('pointerup', onAny); note.remove(); touch2.remove(); if (narrowQ && narrowQ.removeEventListener) narrowQ.removeEventListener('change', stack); document.body.classList.remove('tw-nohud', 'tw-panel', 'tw-stopped', 'tw-menu', 'tw-fpsview'); } };
 }

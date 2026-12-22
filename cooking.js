@@ -27,7 +27,7 @@ import { DISHES as CORAL_DISHES, RECIPES as CORAL_TEACH } from './regions/coral/
 import { DISHES as NORTH_DISHES, RECIPES as NORTH_TEACH } from './regions/north/recipes.js';   // Phase 13 (2.5): the cold north's dishes, data only
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { smokeK } from './home-perks.js';   // a better smokehouse on the Key: smoked fish worth a little more
-import { isHome, REGION } from './region.js';   // Phase 14: where a good was made, and whether the home latitude rule applies
+import { isHome, REGION, WARM_AT } from './region.js';   // Phase 14: where a good was made, and whether the home latitude rule applies
 import { FIND, findName } from './activities.js';   // the beach finds some posters ask for (Phase 14, A-04)
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -719,7 +719,7 @@ export function createCooking({ state, player, world, market, town, danger, home
 
   // ---- buffs in the game ----
   const baseStat = state.stat;
-  const inCold = () => { const p = player && player.position; if (!p) return false; { const w = window.__tw && window.__tw.cold; if (w && w.temp !== null && w.temp !== undefined) return true; }   // Phase 13: a region with cold water (coldwater.js temp) is cold anywhere in it
+  const inCold = () => { const p = player && player.position; if (!p) return false; { const w = window.__tw && window.__tw.cold; if (w && w.temp !== null && w.temp !== undefined && w.temp < WARM_AT) return true; }   // Phase 13: a region with cold water (coldwater.js temp) is cold anywhere in it
      return (isHome() && (p.z > 3600 || Math.hypot(p.x - 700, p.z - 5700) < 2400)) || p.y < -COOK.buff.coldDepth; };   // Phase 14: the home sea's cold north, by its coordinates; any other region says its own climate (cold.temp)
   state.stat = (name) => {
     const v = baseStat(name);

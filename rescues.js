@@ -29,6 +29,8 @@ import { isPlainPrompt } from './prompts.js';   // the one list of plain prompts
 import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
 import { getRoster } from './roster.js';
+import { floatOn } from './boatride.js';
+const ADRIFT_FLOAT = { half: 2.8, beam: 1, share: 0.7, lag: 0.2 }, SUNK_FLOAT = { half: 2.8, beam: 1, share: 0.45, lag: 0.6 }, _xAxis = new THREE.Vector3(1, 0, 0);
 import { buildCharacter, buildCharacterSteps, createAnimator } from './character.js';
 import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
@@ -49,7 +51,7 @@ export const TUNE = {
   alongside: 12, alongsideSpeed: 2,     // metres between the hulls' centres plus your hull's half length; m/s at most
   swimReach: 6, swimHome: 7,            // swimming: how close to the wreck, and to your boat with them in tow
   towLength: 16, towArrive: 150, towBreak: 90, pumpSeconds: 8, diveReach: 7, diveDepth: 1.5,
-  reward: { crew: 120, tow: 200, pump: 220, cut: 200, dive: 160 },   // coins a ship's skipper pays (econ: 30 to 90 minutes of income at the hour; was 40 to 70)
+  reward: { crew: 180, tow: 350, pump: 400, cut: 350, dive: 300 },   // coins a ship's skipper pays: a quarter of an hour's detour must not cost the helper money
   scale: 0.62,                          // trader-boat.js hull (11.6 m) scaled to a small working boat (7.2 m)
 };
 
@@ -247,9 +249,9 @@ export const LOOKS = {
   peter:  { palette: { skin: '#f0b888', skinShade: '#d9946a', hair: '#b8b2aa', shirt: '#465c6e', stripe: '#c3d3dc', trim: '#c3d3dc', shorts: '#3a3028', accent: '#d8a83a' }, hair: 'crop', hat: true, top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', face: { eyes: 'round', brows: 'thick', nose: 'broad', beard: 'stubble' } },
   rosa:   { palette: { skin: '#c48a5c', skinShade: '#a56e44', hair: '#1c1613', shirt: '#27b3a6', stripe: '#ffe9d6', trim: '#ffe9d6', shorts: '#6b4a32', accent: '#f0705a' }, hair: 'pony', hat: false, top: 'vest', sleeve: 'none', legs: 'shorts', feet: 'boot', face: { eyes: 'almond', brows: 'arched', lashes: true } },
 };
-export function buildPerson(look) { return personOf(buildCharacter(look)); }
+export function buildPerson(look) { return personOf(buildCharacter({ kit: false, ...look })); }
 /** The same person in two steps (character.js buildCharacterSteps, the very rig): finish() returns what buildPerson returns. */
-export function buildPersonSteps(look) { const job = buildCharacterSteps(look); let pr = null; return { finish() { if (!pr) pr = personOf(job.finish()); return pr; } }; }
+export function buildPersonSteps(look) { const job = buildCharacterSteps({ kit: false, ...look }); let pr = null; return { finish() { if (!pr) pr = personOf(job.finish()); return pr; } }; }
 function personOf(rig) {
   rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return { rig, anim: createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } };
@@ -367,6 +369,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     else if (inc.type === 'sinking') { const k = 1 - Math.max(0, inc.sink) / TUNE.sinkSeconds; y = wy - 0.25 - 1.4 * k; pitch = -0.06 - 0.22 * k; }
     _e.set(pitch, B.h, roll, 'YXZ');
     B.root.position.set(B.x, y, B.z); B.root.quaternion.setFromEuler(_e);
+    if (inc.type !== 'wreck') { const full = inc.type === 'sinking'; floatOn(B.root, ocean, t, B.x, B.z, B.h, full ? SUNK_FLOAT : ADRIFT_FLOAT); if (full) { _q.setFromAxisAngle(_xAxis, pitch); B.root.quaternion.multiply(_q); } B.root.position.y += y - wy; }   // (on the water under her: the fuller she is the slower she answers it)
     B.cloth.rotation.y = Math.sin(t * 5.3) * 0.35 + 0.4;
     // people wave (the last one on the boat), and stand still otherwise
     for (let i = 0; i < B.people.length; i++) {

@@ -19,8 +19,11 @@
 // (one draw call per kind), matrices written straight into the instance arrays, nothing allocated per frame
 // once a cell is built; far cells are dropped and wrecks beyond 900 m are disposed.
 import * as THREE from 'three';
+import { wreckLook } from './coral-look.js';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { zones as regionZones, wrecks as regionWrecks, isHome, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones and wrecks
+import { zones as regionZones, wrecks as regionWrecks, onWorldChange, life as regionLife } from './region.js';
+import { ONE, climateAt, SEA_TINT } from './oneworld.js';
+import { atHome } from './regiongate.js';   // Phase 11 (2.5): the current region's zones and wrecks
 import { onShift } from './origin.js';
 import { WRECKS as HOME_WRECKS } from './regions/home/wrecks.js';
 import { SITES } from './sealife.js';
@@ -102,7 +105,17 @@ export function newTint() {
     uwDeep: new THREE.Color(1, 1, 1), clarity: 1, caustic: 1, w: newWeights() };
 }
 const TKEYS = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep'];
+// The one connected sea: the open, deep and reef water of the coral chain and the north take their own surface colours there (oneworld.js
+// SEA_TINT, the packages' look.tint), by how much of each climate rules at the place. Kelp, wrecks and flats keep their kind's colour.
+const PLACE_TINT = {};
+for (const [id, T] of Object.entries(SEA_TINT)) {
+  const q = (c, b) => { const a = C(c); return new THREE.Color(a.r / Math.max(b.r, 1e-3), a.g / Math.max(b.g, 1e-3), a.b / Math.max(b.b, 1e-3)); };
+  PLACE_TINT[id] = { open: { shallow: q(T.shallow, DAY.shallow), mid: q(T.open, DAY.mid), deep: q(T.deep, DAY.deep) } };
+  PLACE_TINT[id].reef = PLACE_TINT[id].open; PLACE_TINT[id].deep = { shallow: PLACE_TINT[id].open.shallow, mid: q(T.open, DAY.mid).lerp(q(T.deep, DAY.mid), 0.35), deep: PLACE_TINT[id].open.deep };
+}
+const _cl = { home: 1, coral: 0, north: 0 };
 export function tintAt(x, z, out = newTint(), edgeK = 1) {
+  const cl = ONE && atHome() ? climateAt(x, z, _cl) : null, far = cl && cl.home < 1 ? (cl.north > 0 ? 'north' : 'coral') : null, fw = far ? 1 - cl.home : 0;
   const w = weightsAt(x, z, out.w, edgeK);
   for (const key of TKEYS) out[key].setRGB(0, 0, 0);
   out.clarity = 0; out.caustic = 0;
@@ -110,6 +123,8 @@ export function tintAt(x, z, out = newTint(), edgeK = 1) {
     const a = w[k]; if (a <= 0) continue;
     const T = TINT[k];
     for (const key of TKEYS) { const c = out[key], m = T[key]; c.r += m.r * a; c.g += m.g * a; c.b += m.b * a; }
+    const F = far && PLACE_TINT[far][k];
+    if (F) for (const key of ['shallow', 'mid', 'deep']) { const c = out[key], m = T[key], f = F[key]; c.r += (f.r - m.r) * a * fw; c.g += (f.g - m.g) * a * fw; c.b += (f.b - m.b) * a * fw; }
     out.clarity += T.clarity * a; out.caustic += T.caustic * a;
   }
   return out;
@@ -123,7 +138,7 @@ export const WRECKS = HOME_WRECKS;   // the home sea's wrecks (moved to regions/
 // fish on: SITES.wreck is refilled on a region change (below).
 function fillWreckSites() { SITES.wreck.length = 0; for (const W of regionWrecks()) SITES.wreck.push({ x: W.x, z: W.z, r: W.r, id: W.id }); }
 fillWreckSites();
-onRegionChange(() => { ZG = zoneGeo(regionZones()); fillWreckSites(); });   // (before createZones' own listener: modules load first)
+onWorldChange(() => { ZG = zoneGeo(regionZones()); fillWreckSites(); });   // (before createZones' own listener: modules load first)
 
 // =====================================================================================================
 // 4. Geometry builder: flat-shaded triangles with vertex colours (+ optional reef attributes)
@@ -796,6 +811,7 @@ let WRECK_MAT = null;
 export function wreckMaterial() {
   if (WRECK_MAT) return WRECK_MAT;
   WRECK_MAT = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-wreck-lit', onShader(shader) {
+    wreckLook(shader);   // strakes, silt, weed and crusts
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLightF;\nattribute float aLightB;\nvarying float vWkF;\nvarying float vWkB;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWkF = aLightF;\nvWkB = aLightB;');
@@ -862,7 +878,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   }, 1);
   let kelpVer = -1, kelpFX = 1e9, kelpFZ = 1e9, kelpT = 0;
   let kelpOff = false;   // kelpforest.js draws the forest instead (it calls disableKelp)
-  const kelpHidden = () => kelpOff && (isHome() || !!regionLife()?.kelp);   // (2.5) kelpforest.js is the home sea's: away from home the zones draw their own kelp, unless the region's package has a forest of its own (life.kelp: kelpforest.js section 6, Phase 13 task 2.1)
+  const kelpHidden = () => kelpOff && (atHome() || !!regionLife()?.kelp);   // (2.5) kelpforest.js is the home sea's: away from home the zones draw their own kelp, unless the region's package has a forest of its own (life.kelp: kelpforest.js section 6, Phase 13 task 2.1)
   const KN2 = KELP_NEAR * KELP_NEAR;
   const pickPlants = (d) => d && d.plants, pickRocks = (d) => d && d.rocks;   // hoisted: no closures per refresh
   function kelpRefresh(fx, fz) {
@@ -1154,7 +1170,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // ---------- water tint application (after sky.js) ----------
   // The surface: ocean.js takes the tint per place (setZoneTint), so the three surface colours are not tinted globally here.
   const spatial = typeof ocean?.setZoneTint === 'function', bakeT = newTint();
-  if (spatial) ocean.setZoneTint((x, z) => tintAt(x, z, bakeT, 1.5));
+  if (spatial) ocean.setZoneTint((x, z) => tintAt(x, z, bakeT, 1.5), ONE ? { x: 3453.125, z: -2921.875, n: 224 } : null);   // (the one connected sea: a wider map of the same grain, its middle a whole number of cells off, so the home sea's cells are the same)
   const ou = spatial ? null : ocean?.uniforms;
   const tgt = [
     ou && ou.uShallow ? [ou.uShallow.value, 'shallow'] : null, ou && ou.uMid ? [ou.uMid.value, 'mid'] : null, ou && ou.uDeep ? [ou.uDeep.value, 'deep'] : null,
@@ -1178,7 +1194,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // the water tint is baked again from its zones (centred on local zero, where the region stands), and the next update snaps
   // the weights and tint as on the first frame. At home nothing here runs.
   const streams = [kelpStream, flatsStream, trenchStream, weedStream];
-  const offRegion = onRegionChange(() => {
+  const offRegion = onWorldChange(() => {
     for (const w of wrecks) dropWreck(w);
     wrecks.length = 0; for (const L of regionWrecks()) wrecks.push(wreckRec(L));
     wreckIdx = 0;

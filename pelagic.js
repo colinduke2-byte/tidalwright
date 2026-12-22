@@ -21,7 +21,7 @@
 // of inshore fry for the pelicans; little tunny leap out of the bait balls; rings spread where anything breaks the surface.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { warmWater, onRegionChange } from './region.js';   // Phase 14: warm-water life (mantas, weed mats, bait balls) only in warm water
+import { warmWater, onWorldChange } from './region.js';   // Phase 14: warm-water life (mantas, weed mats, bait balls) only in warm water
 import { speciesById, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
 import { libGeo, mats as shoreMats } from './shore.js';
 import { turnRef, bendAttr } from './swimbend.js';   // bodies curve into turns
@@ -789,7 +789,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   const _ff = [];
   const resetLife = () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); shallow.clear(); shallowTurtles = 0; boatG = null; };
   if (state && state.on) state.on('load', resetLife);
-  onRegionChange(resetLife);   // Phase 14: the cells are fixed by place, so a region of another climate must draw its own
+  onWorldChange(resetLife);   // Phase 14: the cells are fixed by place, so a region of another climate must draw its own
   // The origin moved (origin.js, Phase 11): every group (centre, ball, circle) and agent (place and start of a leap), the
   // drawn matrices of every pool (hidden slots stay hidden), the last focus the cells were checked at. Landmark groups follow
   // their spot, which is the region's (the loader rebuilds those). The ripples move themselves.

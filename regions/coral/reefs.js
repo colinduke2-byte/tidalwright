@@ -107,22 +107,22 @@ const zoneOf = (id) => ATLAS_ZONES.find((Z) => Z.id === id);
 
 // The Long Reef's frame at z: the crest point, the tangent (along, +z) and the seaward normal (+x side).
 function reefFrame(z) {
-  const k = -LONG_REEF.bow / 2600 * Math.sin(z / 2600), L = Math.hypot(k, 1);
+  const k = -LONG_REEF.bow / 2600 * Math.sin((z - LONG_REEF.z) / 2600), L = Math.hypot(k, 1);
   return { x: crestX(z), tx: k / L, tz: 1 / L };
 }
 /** Cells across the Long Reef at offsets u (m from the crest, + seaward), z from z0 to z1. */
 function reefCells(prefix, bands, zMax, Z) {
   const out = [];
-  for (let z = -zMax + CELL / 2; z < zMax; z += CELL) {
-    const F = reefFrame(z), nx = F.tz, nz = -F.tx;
+  for (let q = -zMax + CELL / 2; q < zMax; q += CELL) {   // q: along the reef from its middle
+    const z = q + LONG_REEF.z, F = reefFrame(z), nx = F.tz, nz = -F.tx;
     for (const [band, u, l] of bands) {
-      const c = cell(`${prefix}:${band}:${u}:${Math.round(z)}`, band, F.x + nx * u, z + nz * u, F.tx, F.tz, CELL, l, { u });
+      const c = cell(`${prefix}:${band}:${u}:${Math.round(q)}`, band, F.x + nx * u, z + nz * u, F.tx, F.tz, CELL, l, { u });
       if (clearOfWrecks(c) && zoneDist(Z, c.x, c.z) < 30) out.push(c);   // (the zone narrows toward the reef's ends)
     }
   }
   return out;
 }
-const LONG_Z = LONG_REEF.z1 - 250;   // the reef tapers out over its last few hundred metres (seabed.js)
+const LONG_Z = LONG_REEF.half - 250;   // the reef tapers out over its last few hundred metres (seabed.js)
 
 function ringCells(I) {
   const P = ringPlan(I), out = [], step = CELL / P.R0;
@@ -168,8 +168,8 @@ export const REEF_LIFE = true;
 // No site carries features.station: the mantas of Manta Rock are task 2.2's own station.
 function wallSites() {
   const out = [];
-  for (let z = -3600, i = 1; z <= 3600; z += 800, i++) {
-    const F = reefFrame(z), wz = WRECKS.some((W) => Math.abs(W.z - z) < 300);
+  for (let q = -3600, i = 1; q <= 3600; q += 800, i++) {
+    const z = q + LONG_REEF.z, F = reefFrame(z), wz = WRECKS.some((W) => Math.abs(W.z - z) < 300);
     if (wz) continue;
     out.push({ id: `blue-edge-${i}`, name: 'The Blue Edge', theme: 'indo-wall', x: F.x + F.tz * 262, z: z - F.tx * 262, r: 45 });
   }
@@ -177,8 +177,8 @@ function wallSites() {
 }
 function longSites() {
   const out = [];
-  for (let z = -3150, i = 1; z <= 3600; z += 900, i++) { const F = reefFrame(z); out.push({ id: `long-reef-${i}`, name: 'The Long Reef', theme: 'indo-spurs', x: F.x + F.tz * 60, z: z - F.tx * 60, r: 45 }); }
-  for (const z of [-1800, 1400]) { const F = reefFrame(z); out.push({ id: `back-reef-${z}`, name: 'The back reef', theme: 'indo-heart', x: F.x - F.tz * 230, z: z + F.tx * 230, r: 45 }); }
+  for (let q = -3150, i = 1; q <= 3600; q += 900, i++) { const z = q + LONG_REEF.z, F = reefFrame(z); out.push({ id: `long-reef-${i}`, name: 'The Long Reef', theme: 'indo-spurs', x: F.x + F.tz * 60, z: z - F.tx * 60, r: 45 }); }
+  for (const q of [-1800, 1400]) { const z = q + LONG_REEF.z, F = reefFrame(z); out.push({ id: `back-reef-${q}`, name: 'The back reef', theme: 'indo-heart', x: F.x - F.tz * 230, z: z + F.tx * 230, r: 45 }); }
   return out;
 }
 function ringSites() {

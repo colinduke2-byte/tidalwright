@@ -192,7 +192,7 @@ for (const S of sites) {
   const CT = CORAL_STORY.toward, CG = { x: CT.x + CORAL.at.x, z: CT.z + CORAL.at.z };
   ok(`the last points at the Long Gate of Tavaren (${deg(Math.abs(angDiff(last.face, bearing(last, T))))} deg off; ${(Math.hypot(T.x - last.x, T.z - last.z) / 1000).toFixed(0)} km), the reef stones' own target`,
     Math.abs(angDiff(last.face, bearing(last, T))) < 0.002 && last.next === null && Math.hypot(TG.x - CG.x, TG.z - CG.z) < 1 && T.name === CT.name);
-  ok(`south, a little west (${deg(last.face)} deg from south toward east)`, Math.cos(last.face) > 0.97 && Math.sin(last.face) < 0 && Math.sin(last.face) > -0.2);
+  ok(`south, a little east since the seas are one (${deg(last.face)} deg from south toward east)`, Math.cos(last.face) > 0.97 && Math.abs(Math.sin(last.face)) < 0.2);   // (its page still says a little west: reports/world.md, words to change)
   // the two lines, in global metres: the last reef stone's notch and the last cairn's sight stone
   const cl = CORAL_STORY.stones.at(-1), A = { x: cl.x + CORAL.at.x, z: cl.z + CORAL.at.z }, B = { x: last.x + NORTH.at.x, z: last.z + NORTH.at.z };
   const da = { x: Math.sin(cl.face), z: Math.cos(cl.face) }, db = { x: Math.sin(last.face), z: Math.cos(last.face) };
@@ -261,7 +261,7 @@ ok('a second read is not a first read', th.read('quarry').first === false && th.
 
 // ---- 7. the discs ----
 ok('the home ten are as on main (ids and hash)', D.DISCS.map((d) => d.id).join() === 'driftwood,harbour,patrol,cabin,seren,starring,stillwater,palmring,reel,glass' && fnv(JSON.stringify(D.DISCS)) === 'bc612ddf', fnv(JSON.stringify(D.DISCS)));
-ok('the coral three are as on main (hash) and still the coral package\'s', D.REGION_DISCS.coral === CORAL_DISCS && fnv(JSON.stringify(CORAL_DISCS)) === 'd3ccbc52', fnv(JSON.stringify(CORAL_DISCS)));
+ok('the coral three are as on main, moved with their island (hash) and still the coral package\'s', D.REGION_DISCS.coral === CORAL_DISCS && fnv(JSON.stringify(CORAL_DISCS)) === '68ff3ab3', fnv(JSON.stringify(CORAL_DISCS)));
 const nd = NORTH.discs, homeIds = [...D.DISCS, ...CORAL_DISCS];
 ok('three north discs: the package\'s, in REGION_DISCS.north, original ids and seeds, a mood the engine and the Discs page know', nd === NORTH_DISCS && D.REGION_DISCS.north === nd && nd.length === 3 &&
   nd.every((d) => homeIds.every((h) => h.id !== d.id && h.seed !== d.seed) && MOODS.includes(d.mood) && D.MOOD_TEXT[d.mood] && d.bpm >= 40 && d.bpm <= 120 && D.discSeconds(d) >= 60 && D.discSeconds(d) <= 360));

@@ -6,6 +6,7 @@
 // marks the islands and zones. The map also re-applies every owned chart when a save loads, so nothing else has to be saved.
 // The market shows them in a Charts tab that this module adds with market.addTab (market.js needs no edit): addChartsTab(market, state).
 import { ISLANDS, ZONES } from './atlas.js';
+import { ONE, PART_AREA } from './places.js';
 import { KNOWN } from './regions/loader.js';   // Phase 12 (3.1): where a far region lies
 
 // area: a circle (metres, world coordinates) that is cleared on the map. islands and zones: ids from atlas.js that the chart names.
@@ -21,9 +22,9 @@ export const CHARTS = [
   // Phase 12 (3.1): a far region's chart. `region` is its id (regions/loader.js KNOWN) and `area` is in that region's own metres.
   // Buying it puts the region on the world chart as charted (worldchart.js listens to 'chart'); the map clears its area and names its
   // islands when you first come into the region (map.js).
-  { id: 'farcoral', name: 'Chart of the far coral chain', price: 450, region: 'coral', area: { x: 0, z: 0, r: 8000 }, islands: [], zones: [] },
+  { id: 'farcoral', name: 'Chart of the far coral chain', price: 450, region: 'coral', area: ONE ? PART_AREA.coral : { x: 0, z: 0, r: 8000 }, islands: [], zones: [] },
   // Phase 13 (3.1): the cold north. `whole`: what the market's line says the chart puts on the world chart (the chain's is the default).
-  { id: 'farnorth', name: 'Chart of the cold north', price: 480, region: 'north', area: { x: 0, z: 0, r: 8000 }, islands: [], zones: [], whole: 'the whole coast' },
+  { id: 'farnorth', name: 'Chart of the cold north', price: 480, region: 'north', area: ONE ? PART_AREA.north : { x: 0, z: 0, r: 8000 }, islands: [], zones: [], whole: 'the whole coast' },
 ];
 
 const byId = new Map(CHARTS.map((c) => [c.id, c]));
@@ -44,7 +45,7 @@ export function chartWhere(c, from = { x: 0, z: 0 }) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** One line for the market: counts only, so the names stay a discovery. */
 export function chartBlurb(c) {
-  if (c.region) return `A far sea ${chartWhere(c)}, beyond the open water. It puts ${c.whole || 'the whole chain'} on your world chart.`;
+  if (c.region) return `Far islands ${chartWhere(c)}. It puts ${c.whole || 'the whole chain'} on your world chart.`;
   const parts = [];
   if (c.islands.length) parts.push(plural(c.islands.length, 'island', 'islands'));
   if (c.zones.length) parts.push(plural(c.zones.length, 'sea area', 'sea areas'));

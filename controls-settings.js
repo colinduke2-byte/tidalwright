@@ -31,6 +31,7 @@
 // This file imports nothing from the game on purpose: it must be evaluated before any module that adds a key listener
 // (the rebind capture and the hold-or-toggle latch must see a key first).
 
+import { COMFORT, COMFORT_TEXT } from './comfort.js';   // gentler lightning, a steadier camera
 export const TUNING = {
   captionSeconds: 6,          // how long a caption stays up
   captionMax: 3,              // captions shown at once (the oldest goes first)
@@ -374,6 +375,7 @@ export function readAccess(storage = store) {
       if (TUNING.textSizes.includes(s.text)) o.text = s.text;
       if (typeof s.captions === 'boolean') o.captions = s.captions;
       if (s.markers === 'standard' || s.markers === 'safe') o.markers = s.markers;
+      for (const k of ['flash', 'motion']) if (typeof s[k] === 'boolean') o[k] = s[k];   // comfort.js
     }
   } catch (e) { /* a damaged entry: the defaults */ }
   return o;
@@ -448,6 +450,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** cam: camera.js (sensitivity, invertY); map: map.js (setAltIcon); setHudTextScale: hud.js; uiPx: ui-style.js UI_PX. */
 export function createControlsSettings({ cam = null, map = null, setHudTextScale = null, uiPx = 'clamp(1px, calc(0.0667vmin + 0.4815px), 2px)', storage = store } = {}) {
   const opts = readAccess(storage);
+  COMFORT.flash = !!opts.flash; COMFORT.motion = !!opts.motion;
   const saveOpts = () => { try { storage && storage.setItem(ACCESS_STORAGE, JSON.stringify(opts)); } catch (e) { /* storage blocked */ } };
   const style = document.createElement('style'); style.textContent = CSS + textCss(uiPx); document.head.appendChild(style);
 
@@ -550,6 +553,8 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
       <div class="twg-row"><label for="twsetMarks">Map markers</label>
         <select id="twsetMarks"><option value="standard">Standard</option><option value="safe">Colour-blind safe</option></select>
         <div class="twg-note twg-full">Colour-blind safe gives each kind of place its own shape and colour.</div></div>
+      ${['flash', 'motion'].filter((k) => COMFORT_TEXT[k]).map((k) => `<div class="twg-row"><label for="twset-${k}">${COMFORT_TEXT[k]}</label><input id="twset-${k}" data-comfort="${k}" type="checkbox">
+        <div class="twg-note twg-full">${COMFORT_TEXT[k + 'Note']}</div></div>`).join('')}
       <h3>Keys</h3>
       <div id="twsetKeys">
         <p class="twg-note">To change a key, click it, then press the new one. Esc cancels. Mouse buttons cannot be changed. Hints on screen show the key you choose.</p>
@@ -575,6 +580,7 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     const blur = (e) => e.target.blur && e.target.blur();
     text.addEventListener('change', (e) => { const v = Number(text.value); if (TUNING.textSizes.includes(v)) opts.text = v; saveOpts(); applyText(); blur(e); });
     capsEl.addEventListener('change', (e) => { opts.captions = capsEl.checked; saveOpts(); blur(e); });
+    for (const c of sec.querySelectorAll('[data-comfort]')) { c.checked = COMFORT[c.dataset.comfort]; c.addEventListener('change', (e) => { COMFORT[c.dataset.comfort] = opts[c.dataset.comfort] = c.checked; saveOpts(); blur(e); }); }
     marks.addEventListener('change', (e) => { opts.markers = marks.value === 'safe' ? 'safe' : 'standard'; saveOpts(); applyMarkers(); blur(e); });
     for (const sel of sec.querySelectorAll('select[data-hold]')) sel.addEventListener('change', (e) => { holdToggle.set(sel.dataset.hold, sel.value === 'toggle'); blur(e); });
     syncAccess(); syncKeys(); syncHold(); adoptLook();

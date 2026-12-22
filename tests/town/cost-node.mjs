@@ -35,6 +35,9 @@ ok(frames < 300, 'a build from nothing, the layout included, takes under 300 upd
 
 // 2. a frame of the standing town, everyone about
 const o = first, T = o.T; near(o);
+{ // each in their own clothes: the day plan once wrote the turn of the head over the look, and all fourteen were built as the default player
+  const own = T.folk.filter((F) => F.rig && F.wear?.palette?.shirt === F.rig.palette.shirt && F.rig.palette.noKit), kinds = new Set(T.folk.map((F) => F.rig && [F.rig.palette.shirt, F.rig.palette.hair, F.rig.hatKind].join()));
+  ok(T.folk.length === 14 && own.length === 14 && kinds.size === 14, 'the fourteen townsfolk wear their own clothes, no two alike', { own: own.length, kinds: kinds.size }); }
 for (const [h, night] of [[12, 0], [20.4, 1]]) {
   hour = h; SHARED.night.value = night; for (let i = 0; i < 600; i++) T.update(1 / 60);
   const nodes = () => { let n = 0; o.scene.traverse(() => n++); return n; }, n0 = nodes(), k = slowness();

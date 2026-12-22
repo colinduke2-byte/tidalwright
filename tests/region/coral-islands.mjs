@@ -12,6 +12,7 @@
 // 4. Both build headless through the frame ledger as world.js drives them (lod.js frameBudget, a 3 ms slice a frame), with no
 //    step much past its slice, no NaN, triangles under the near budget and only materials the home islands already draw; one
 //    buildFar each, cheap, with the atoll's surf open at the Gate.
+import '../cputime.mjs';   // step times are this thread's processor time, not the wall clock of a shared machine
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 import { readdirSync } from 'node:fs';

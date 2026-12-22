@@ -15,11 +15,12 @@
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { makeKit, lin, PAL, drawBoat, hash } from './town-kit.js';
-import { drawBuilding, farShell, floorOf, toWorld, roomSolid } from './home-look.js';
+import { drawBuilding, farShell, floorOf, toWorld, roomSolid, ISLAND_STYLES } from './home-look.js';
 import { BUILDINGS, IDS, PLOTS, MATERIALS, costOf, levelOf, workOrder, countBelow } from './home.js';
 import { PANTRY_BY } from './cooking.js';
 import { frameBudget } from './lod.js';
 import { onFinishIsland } from './shore.js';
+import { CLEARINGS } from './mangroves.js';
 import { coopHub } from './coophome.js';
 import { craftHooks } from './crafting.js';
 import { HT } from './homestead-text.js';
@@ -32,7 +33,7 @@ export const HS = {
   wood: 3,                          // coins a piece of driftwood counts as (nobody sells it)
   arrive: 6,                        // o'clock the boat is in, the day after the order
   storeKg: [200, 400, 800], repairK: [0.85, 0.7, 0.5], crops: [2, 4, 7], cropCap: 3,   // house, workshop, garden by step; crops kept: days' worth
-  drawR: 900, nearR: 260, nearBack: 300, detailR: 220, search: 46,
+  drawR: 900, nearR: 260, nearBack: 300, detailR: 220, search: 46, far: 85,
 };
 /** What each island's garden grows, in the order the beds come on (cooking.js PANTRY ids). */
 export const ISLAND_CROPS = { atoll: ['coconut', 'lime', 'breadfruit'], volcano: ['pepper', 'ginger', 'tomato'], mangrove: ['mango', 'ginger', 'herbs'], cays: ['lime', 'herbs', 'tomato'], whalebone: ['onion', 'herbs', 'seaweed'], kelprock: ['seaweed', 'herbs', 'onion'] };
@@ -107,12 +108,12 @@ export function siteKeep(s) {
 }
 export const plotKeep = (p, w, d) => { const out = []; for (let u = -0.5; u <= 0.5; u += 0.25) for (const v of [-0.5, 0, 0.5]) { const [x, z] = toWorld(p, u * w, v * d); out.push({ x, z, r: 1.2 }); } const [x, z] = toWorld(p, 0, d / 2 + 1.5); out.push({ x, z, r: 1.2 }); return out; };
 /** Where b stands at site s: the saved offset, or the best place there is now. null: no room. */
-export function plotFor(g, s, h, b, keep = []) {
+export function plotFor(g, s, h, b, keep = [], o = {}) {
   const P = PLOTS[b], a = h && h.at[b]; let q;
   if (a) q = { x: s.x + a[0], z: s.z + a[1], ry: a[2] };
   else {
-    const K = [...siteKeep(s), ...keep]; for (const o of AWAY) if (o !== b && h && h.at[o]) { const [dx, dz, ry] = h.at[o]; K.push(...plotKeep({ x: s.x + dx, z: s.z + dz, ry }, PLOTS[o].w, PLOTS[o].d)); }
-    q = findPlot(g, { x: s.hut.x, z: s.hut.z, faceX: s.x, faceZ: s.z }, P.w, P.d, K); if (!q) return null;
+    const K = [...siteKeep(s), ...keep]; for (const n of AWAY) if (n !== b && h && h.at[n]) { const [dx, dz, ry] = h.at[n]; K.push(...plotKeep({ x: s.x + dx, z: s.z + dz, ry }, PLOTS[n].w, PLOTS[n].d)); }
+    q = findPlot(g, { x: s.hut.x, z: s.hut.z, faceX: s.x, faceZ: s.z }, P.w, P.d, K, o); if (!q) return null;
   }
   const p = { id: b, x: q.x, z: q.z, ry: q.ry, w: P.w, d: P.d }; p.y = floorOf(g, p); return p;
 }
@@ -157,13 +158,13 @@ const meshOf = (pos, col, mat, name) => { const geo = new THREE.BufferGeometry()
 export function clearPlots(K, plots, pad = 1.4) {
   const on = (x, z) => plots.some((p) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < p.w / 2 + pad && lz > -p.d / 2 - pad && lz < p.d / 2 + pad + 1.6; }); let n = 0;
   if (plots.length) for (const [key, l] of K.sc.items) { let w = 0; for (let i = 0; i < l.length; i += 13) { if (on(l[i], l[i + 2])) { n++; continue; } if (w !== i) for (let j = 0; j < 13; j++) l[w + j] = l[i + j]; w += 13; } if (w !== l.length) { if (w) l.length = w; else K.sc.items.delete(key); } }
-  if (n) K.obstacles = K.obstacles.filter((o) => !on(o.x, o.z)); return n;
+  if (plots.length) K.obstacles = K.obstacles.filter((o) => !on(o.x, o.z)); return n;
 }
 export function createHomestead({ scene, world, state, player = null, boat = null, camera = null, home, outposts, stalls = null, crafting = () => null, cooking = null, yardHooks = null, away = () => false } = {}) {
   const group = new THREE.Group(); group.name = 'homestead'; scene.add(group);
   const mat = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), glassMat = new THREE.MeshBasicMaterial({ vertexColors: true }), proxy = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const g = (x, z) => world.groundAt(x, z), now = () => clockOf(state.g, state.hour ? state.hour() : 12), say = (t) => { if (player && player.say) player.say(t, player._t); };
+  const g = (x, z) => world.groundAt(x, z), now = () => { const c = guest() && coopHub.inst.hostW('clock'); return clockOf(c && Number.isInteger(c.day) ? c : state.g, state.hour ? state.hour() : 12); }, say = (t) => { if (player && player.say) player.say(t, player._t); };
   let hostH = null; const guest = () => !!(coopHub.inst && coopHub.inst.mode === 'guest'), H = () => (guest() ? hostH || cleanHomestead(null) : homesteadOf(state.g));
   homesteadOf(state.g);
   const sites = outposts ? outposts.sites : [], live = new Map(), byId = (id) => sites.find((s) => s.id === id);
@@ -171,15 +172,25 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   const orderAt = (id) => H().orders.find((o) => o.site === id) || null, levelAt = (id, b) => (id === KEY ? home.level(b) : stepAt(H(), id, b));
 
   // ---- where it stands
-  function keepNow(s) {
-    const out = [], R = HS.search + 8; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: o.r + 0.3 });
+  function keepNow(s, roots = true, R = HS.search + 8) {
+    const out = []; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: Math.max(o.r + 0.3, (roots && o.root) || 0) });
     for (const b of world.boxesNear ? world.boxesNear(s.hut.x, s.hut.z, R) : []) if (!b.hs) out.push({ x: b.x, z: b.z, r: Math.min(b.hw, b.hd) + 0.3 });
     for (const q of stalls ? stalls.stalls : []) if (q.S) out.push({ x: q.S.x, z: q.S.z, r: 2.6 }, { x: q.S.front.x, z: q.S.front.z, r: 1.6 });
     return out;
   }
-  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = plotFor(g, s, q, b, q && q.at[b] ? [] : keepNow(s)); if (p && fix && !guest()) siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; return p; }
+  /** Among rocks, further off and then on steeper ground (its footing takes that up). */
+  const far = (s, q, b) => { const k = keepNow(s, false, HS.far + 8); for (const slope of [1.9, 2.8, 3.8]) { const p = plotFor(g, s, q, b, k, { search: HS.far, slope }); if (p) return p; } return null; };
+  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = q && q.at[b] ? plotFor(g, s, q, b) : plotFor(g, s, q, b, keepNow(s)) || plotFor(g, s, q, b, keepNow(s, false)) || far(s, q, b); if (p && fix && !guest()) { siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; forest(); } return p; }
+  /** The mangrove forest grows clear of the plots (mangroves.js CLEARINGS, read when the island is built). */
+  const mine = []; function forest() {
+    for (const c of mine) { const i = CLEARINGS.indexOf(c); if (i >= 0) CLEARINGS.splice(i, 1); } mine.length = 0;
+    for (const s of sites) if (s.island === 'mangrove' && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (!a) continue; const P = PLOTS[b], p = { x: s.x + a[0], z: s.z + a[1], ry: a[2] }, e = Math.max(0, (P.w - P.d) / 2), [ax, az] = toWorld(p, -e, 0.6), [bx, bz] = toWorld(p, e, 0.6); mine.push({ ax, az, bx, bz, r: P.d / 2 + 2 }); }
+    CLEARINGS.push(...mine);
+  }
 
-  onFinishIsland(function* (K) { const L = []; for (const s of sites) if (s.island === K.I.id && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (a) L.push({ x: s.x + a[0], z: s.z + a[1], ry: a[2], w: PLOTS[b].w, d: PLOTS[b].d }); } clearPlots(K, L); });   // (a plot chosen from afar, before the island's plants were there)
+  onFinishIsland(function* (K) { const L = []; for (const s of sites) if (s.island === K.I.id && H().sites[s.id]) for (const b of AWAY) { const a = H().sites[s.id].at[b]; if (a) L.push({ x: s.x + a[0], z: s.z + a[1], ry: a[2], w: PLOTS[b].w, d: PLOTS[b].d }); }
+    for (const s of sites) if (s.island === K.I.id) for (const [k, w] of [['hut', 6], ['store', 3], ['stall', 3], ['smoke', 3]]) if (s[k] && outposts.has(s.id, k)) L.push({ x: s[k].x, z: s[k].z, ry: s[k].ry || 0, w, d: w });   // and no palm through the roof of the landing's own hut
+    clearPlots(K, L); });   // (a plot chosen from afar, before the island's plants were there)
   // ---- buying
   function quote(id, b) {
     const key = id === KEY, lv = levelAt(id, b) + 1, q = lv <= 3 ? priceOf(b, lv, key, home.materials()) : null, no = (reason) => ({ ok: false, reason, ...(q || { lv: 4 }) });
@@ -206,29 +217,31 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
     const h = H(); let text = HT.done(nameOf(o.b, o.lv), placeName(o.site));
     if (o.site === KEY) {
       if (home.level(o.b) >= o.lv) { state.addMoney(o.coins); for (const m in o.mats) home.addMaterial(m, o.mats[m]); text = HT.refund(o.coins); }
-      else { const by = !away() && player && Math.hypot(player.position.x, player.position.z) < 150, r = home.build(o.b, { free: true, instant: !by }); if (!r.ok) return false; if (by) text = ''; }   // (at the Key it goes up before your eyes, and home.js says so)
+      else { if (home.setRising) home.setRising(null); const r = home.build(o.b, { free: true, instant: true }); if (!r.ok) return false; }   // (it went up day by day, build() above; home.js puts the finished one in its place)
     } else { const s = siteOf(h, o.site); if (o.b === 'garden' && !s.lv.garden) s.cropDay = state.g.day; s.lv[o.b] = Math.max(s.lv[o.b] | 0, o.lv); }
     h.orders.splice(h.orders.indexOf(o), 1); dirty(o.site); if (text) say(text); state.emit('homestead-built', o.site, o.b, o.lv); state.emit('change'); state.save && state.save(); return true;
   }
 
   // ---- meshes: one site at a time, near or far
   const dirty = (id) => { const L = live.get(id); if (L) L.sig = ''; };
-  function drop(L) { for (const k of ['near', 'room3', 'far', 'shade', 'glass', 'glow', 'work', 'old', 'scaf', 'ship']) if (L[k]) { group.remove(L[k]); if (k !== 'shade') L[k].geometry.dispose(); L[k] = null; } L.fresh = L.was = null; L.boxes = []; L.obs = []; L.walk = []; L.spots = {}; L.room = null; }
+  function drop(L) { for (const k of ['near', 'room3', 'far', 'shade', 'glass', 'glow', 'work', 'old', 'scaf', 'ship']) if (L[k]) { group.remove(L[k]); if (k !== 'shade') L[k].geometry.dispose(); L[k] = null; } L.fresh = L.was = L.rise = null; L.boxes = []; L.obs = []; L.walk = []; L.spots = {}; L.room = null; }
   const sigOf = (id) => { const q = H().sites[id], o = orderAt(id), p = o ? progress(o, now()) : null; return JSON.stringify([q && q.lv, q && q.at, q && q.paint, o && [o.b, o.lv, p.at, Math.floor(p.k * 8)]]); };
   function build(L) {
-    drop(L); const id = L.id, q = H().sites[id], o = orderAt(id), pr = o ? progress(o, now()) : null, K = makeKit(g), F = makeKit(g), paint = q && paintOf(q.paint), add = (I, p) => { L.boxes.push(...I.boxes); L.obs.push(...I.obstacles); for (const w of I.walk) L.walk.push({ ...w, p }); };
+    drop(L); const id = L.id, q = H().sites[id], o = orderAt(id), pr = o ? progress(o, now()) : null, K = makeKit(g), F = makeKit(g), paint = q && paintOf(q.paint), style = (id !== KEY && ISLAND_STYLES[byId(id).island]) || null, add = (I, p) => { L.boxes.push(...I.boxes); L.obs.push(...I.obstacles); for (const w of I.walk) L.walk.push({ ...w, p }); };
+    const rise = (p, b, lv, paint) => {   // the new step part by part, the old one going the same way
+      const one = (l) => { const k = makeKit(g), I = drawBuilding(k, p, l, { paint, style, trophies: id === KEY && home.trophies ? home.trophies() : [] }), pos = Float32Array.from(k.solid.pos.concat(k.glass.pos)), col = Float32Array.from(k.solid.col.concat(k.glass.col)); let top = 1; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i] - p.y); return { pos, col, I, top }; };
+      const A = one(o.lv), B = lv ? one(lv) : null, top = Math.max(A.top, B ? B.top : 0), cut = (X, from, to) => { const { order, key } = workOrder(X.pos, p, top), i0 = countBelow(key, from), i1 = to >= 1 ? key.length : countBelow(key, to), pos = [], col = []; for (let i = i0; i < i1; i++) for (let j = 0; j < 9; j++) { pos.push(X.pos[order[i] * 9 + j]); col.push(X.col[order[i] * 9 + j]); } return { pos, col }; };
+      const k = Math.max(0.04, Math.floor(pr.k * 8) / 8), a = cut(A, 0, k), c = B ? cut(B, Math.max(0, k - 0.05), 1) : { pos: [], col: [] }; K.solid.pos.push(...a.pos, ...c.pos); K.solid.col.push(...a.col, ...c.col);
+      drawSite(K, p, g, top, costOf(b, o.lv), pr.k); if (id !== KEY || !lv) add(k > 0.5 || !B ? (k > 0.3 ? A.I : { boxes: [], obstacles: [], walk: [] }) : B.I, p); if (lv) farShell(F, p, lv, paint, style);
+    };
     if (id !== KEY) for (const b of AWAY) {
       const lv = (q && q.lv[b]) | 0, rising = o && o.b === b && pr.at === 'work'; if (!lv && !rising) continue; const p = plot(id, b, true); if (!p) continue;
-      if (rising) {   // the new step part by part, the old one going the same way
-        const one = (l) => { const k = makeKit(g), I = drawBuilding(k, p, l, { paint }), pos = Float32Array.from(k.solid.pos.concat(k.glass.pos)), col = Float32Array.from(k.solid.col.concat(k.glass.col)); let top = 1; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i] - p.y); return { pos, col, I, top }; };
-        const A = one(o.lv), B = lv ? one(lv) : null, top = Math.max(A.top, B ? B.top : 0), cut = (X, from, to) => { const { order, key } = workOrder(X.pos, p, top), i0 = countBelow(key, from), i1 = to >= 1 ? key.length : countBelow(key, to), pos = [], col = []; for (let i = i0; i < i1; i++) for (let j = 0; j < 9; j++) { pos.push(X.pos[order[i] * 9 + j]); col.push(X.col[order[i] * 9 + j]); } return { pos, col }; };
-        const k = Math.max(0.04, Math.floor(pr.k * 8) / 8), a = cut(A, 0, k), c = B ? cut(B, Math.max(0, k - 0.05), 1) : { pos: [], col: [] }; K.solid.pos.push(...a.pos, ...c.pos); K.solid.col.push(...a.col, ...c.col);
-        drawSite(K, p, g, top, costOf(b, o.lv), pr.k); add(k > 0.5 || !B ? (k > 0.3 ? A.I : { boxes: [], obstacles: [], walk: [] }) : B.I, p); if (lv) farShell(F, p, lv, paint); L.plots[b] = p; continue;
-      }
-      const I = drawBuilding(K, p, lv, { paint }); add(I, p); farShell(F, p, lv, paint); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.room3 = meshOf(I.inside.pos, I.inside.col, mat, 'homestead-room'); L.room3.receiveShadow = true; L.room3.visible = false; group.add(L.room3); } L.plots[b] = p;
+      if (rising) { rise(p, b, lv, paint); L.plots[b] = p; continue; }
+      const I = drawBuilding(K, p, lv, { paint, style }); add(I, p); farShell(F, p, lv, paint, style); L.spots[b] = I.spots || {}; if (I.room) { L.room = I.room; L.room3 = meshOf(I.inside.pos, I.inside.col, mat, 'homestead-room'); L.inn = I.inside; L.kr = 0; L.room3.receiveShadow = true; L.room3.visible = false; group.add(L.room3); } L.plots[b] = p;
     }
+    if (id === KEY) { L.rise = o && pr.at === 'work' && home.level(o.b) ? o.b : null; if (L.riseOn && home.setRising) home.setRising(L.rise); }   // (home.js leaves it out while this draws it; from far off home.js draws the old one: update())
     if (o && pr.at === 'work') {
-      if (id === KEY) { const p = { id: o.b, ...PLOTS[o.b] }; p.y = p.shore ? p.y : floorOf(g, p); drawSite(K, p, g, 3.6, costOf(o.b, o.lv), pr.k); }
+      if (id === KEY) { const p = { id: o.b, ...PLOTS[o.b] }; p.y = p.shore ? p.y : floorOf(g, p); rise(p, o.b, home.level(o.b), o.b === 'house' ? paintOf(H().key.paint) : null); }
       const s = id === KEY ? { x: PLOTS.docks.x, z: PLOTS.docks.z, a: PLOTS.docks.ry, len: 14, berth: null } : byId(id), w = supplyBerth(g, s);
       if (w) { const k = makeKit(g); drawSupply(k, pr.k); L.ship = meshOf(k.solid.pos, k.solid.col, mat, 'homestead-supply'); L.ship.position.set(w.x, 0, w.z); L.ship.rotation.y = w.ry; L.ship.userData.at = w; group.add(L.ship); }
     }
@@ -274,18 +287,19 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   craftHooks.moreLevel = () => { const p = player && player.position; if (!p || away()) return 0; let lv = 0; for (const s of sites) { const q = spotOf(s.id, 'workshop', ['bench', 'door']); if (q && Math.hypot(q.x - p.x, q.z - p.z) < 6) lv = Math.max(lv, stepAt(H(), s.id, 'workshop')); } return lv; };
 
   // ---- each frame
-  if (state.on) state.on('load', () => { state.g.homestead = cleanHomestead(state.g.homestead); for (const L of live.values()) L.sig = ''; keyPaint(); });
-  keyPaint(); let tick = 0;
-  const encode = () => { const h = H(); return [sites.map((s) => { const q = h.sites[s.id]; return q && Object.keys(q.lv).length ? [AWAY.map((b) => q.lv[b] | 0).join(''), q.paint, AWAY.map((b) => (q.at[b] ? q.at[b].map((v) => Math.round(v * 100) / 100) : 0))] : 0; }), h.key.paint]; };
+  if (state.on) state.on('load', () => { state.g.homestead = cleanHomestead(state.g.homestead); for (const L of live.values()) L.sig = ''; keyPaint(); forest(); });
+  keyPaint(); forest(); let tick = 0;
+  const encode = () => { const h = H(); return [sites.map((s) => { const q = h.sites[s.id]; return q && (Object.keys(q.lv).length || Object.keys(q.at).length) ? [AWAY.map((b) => q.lv[b] | 0).join(''), q.paint, AWAY.map((b) => (q.at[b] ? q.at[b].map((v) => Math.round(v * 100) / 100) : 0))] : 0; }), h.key.paint, h.orders.map((o) => [o.site === KEY ? -1 : sites.findIndex((s) => s.id === o.site), o.b, o.lv, o.day])]; };
   function decode(w) {
     const h = cleanHomestead(null); if (!Array.isArray(w)) return h; h.key.paint = cleanPaint(w[1]);
     (Array.isArray(w[0]) ? w[0] : []).forEach((q, i) => { if (!sites[i] || !Array.isArray(q)) return; const s = { lv: {}, at: {}, paint: q[1] }; AWAY.forEach((b, j) => { s.lv[b] = +String(q[0])[j] || 0; const a = Array.isArray(q[2]) ? q[2][j] : 0; if (Array.isArray(a) && a.every((v) => Math.abs(v) < 200)) s.at[b] = a; }); h.sites[sites[i].id] = cleanHomestead({ sites: { q: s } }).sites.q; });
+    h.orders = cleanHomestead({ orders: (Array.isArray(w[2]) ? w[2] : []).filter(Array.isArray).map(([i, b, lv, day]) => ({ site: i === -1 ? KEY : sites[i]?.id, b, lv, day })) }).orders;   // (a friend sees the work going up too)
     return h;
   }
   let sent = '';
   function coop() {
     const C = coopHub.inst, m = C ? C.mode : 'solo'; if (m === 'host') C.publish('hs', encode());
-    const w = m === 'guest' ? C.hostW('hs') : null, sig = m + JSON.stringify(w); if (sig !== sent) { sent = sig; hostH = m === 'guest' ? decode(w) : null; for (const L of live.values()) L.sig = ''; keyPaint(); }
+    const w = m === 'guest' ? C.hostW('hs') : null, sig = m + JSON.stringify(w); if (sig !== sent) { sent = sig; hostH = m === 'guest' ? decode(w) : null; forest(); for (const L of live.values()) L.sig = ''; keyPaint(); }
   }
   function update(dt = 0, t = 0, focus = null) {
     const p = focus || (camera && camera.position) || (player && player.position); if (!p) return;
@@ -293,14 +307,15 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
       const h = H(), n = now(); if (!guest()) { for (const o of h.orders.slice()) if (progress(o, n).at === 'done') finish(o); for (const id in h.sites) { const s = byId(id); if (s && h.sites[id].cropDay !== state.g.day) growSite(h.sites[id], s.island, state.g.day); } }
       for (const s of [...sites.map((q) => ({ id: q.id, x: q.hut.x, z: q.hut.z })), { id: KEY, x: 20, z: 5 }]) {
         let L = live.get(s.id); if (!L) live.set(s.id, L = { ...s, sig: '', boxes: [], obs: [], walk: [], floors: [], spots: {}, plots: {}, R: 0 }); L.d = Math.hypot(p.x - L.x, p.z - L.z);
+        if (s.id === KEY && home.setRising) { L.riseOn = L.d < HS.drawR - (L.riseOn ? 0 : 40); home.setRising((L.near && L.riseOn && L.rise) || null); }
         if (L.d > HS.drawR + 100) { if (L.near || L.ship) { drop(L); L.sig = ''; } continue; }
         const sig = sigOf(s.id); if (sig !== L.sig) frameBudget.run('homestead', 1, () => { L.sig = sig; build(L); }, { d: Math.max(0, L.d - 60) });
       }
     }
     const k = Math.round(Math.max(0, Math.min(1, (SHARED.night.value - 0.15) / 0.5)) * 20) / 20; if (glowMat.opacity !== k) glowMat.opacity = k;
     for (const L of live.values()) {
-      if (!L.near && !L.ship) continue; const on = L.d < HS.drawR, near = on && (L.d < (L.isNear ? HS.nearBack : HS.nearR) || !L.far); L.isNear = near;
-      if (L.room3) L.room3.visible = near && Math.hypot(p.x - L.plots.house.x, p.z - L.plots.house.z) < 40; if (L.near) L.near.visible = near; if (L.far) { L.far.visible = on && !near; L.shade.visible = near; } if (L.glass) { L.glass.visible = near; if (near && L.k !== k) { L.k = k; const a = L.glass.geometry.attributes.color; for (let v = 0; v < L.tag.length; v++) for (let c = 0; c < 3; c++) a.array[v * 3 + c] = L.base[v * 3 + c] + (L.lit[v * 3 + c] - L.base[v * 3 + c]) * k * L.tag[v]; a.needsUpdate = true; } } if (L.glow) L.glow.visible = near && k > 0;
+      if (!L.near && !L.ship) continue; const on = L.d < HS.drawR && !(L.rise && !L.riseOn), near = on && (L.d < (L.isNear ? HS.nearBack : HS.nearR) || !L.far); L.isNear = near;
+      if (L.room3) L.room3.visible = near && Math.hypot(p.x - L.plots.house.x, p.z - L.plots.house.z) < 40; if (L.room3 && L.room3.visible && L.kr !== k) { L.kr = k; const a = L.room3.geometry.attributes.color, { col, lit } = L.inn; for (let i = 0; i < col.length; i++) a.array[i] = col[i] + (lit[i] - col[i]) * k; a.needsUpdate = true; } if (L.near) L.near.visible = near; if (L.far) { L.far.visible = on && !near; L.shade.visible = near; } if (L.glass) { L.glass.visible = near; if (near && L.k !== k) { L.k = k; const a = L.glass.geometry.attributes.color; for (let v = 0; v < L.tag.length; v++) for (let c = 0; c < 3; c++) a.array[v * 3 + c] = L.base[v * 3 + c] + (L.lit[v * 3 + c] - L.base[v * 3 + c]) * k * L.tag[v]; a.needsUpdate = true; } } if (L.glow) L.glow.visible = near && k > 0;
       if (L.ship) { const w = L.ship.userData.at, clear = !boat || Math.hypot(boat.position.x - w.x, boat.position.z - w.z) > 9; L.ship.visible = on && clear; L.ship.position.y = 0.05 * Math.sin(t * 1.1); L.ship.rotation.z = 0.03 * Math.sin(t * 0.9 + 1); }
     }
   }

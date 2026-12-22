@@ -1,0 +1,28 @@
+// The screens' small parts, in node: every trade good, part and boat has a picture; the controller's focus goes where it is pointed;
+// the comfort choices start off and change nothing until they are chosen.   node --import ./tests/zone/on-index.mjs tests/ui/screens-node.mjs
+import { goodPic, slotPic, GOOD_PICS, SLOT_PICS } from '../../shop-pics.js';
+import { BOAT_PICTURES } from '../../boat-pictures.js';
+import { GOODS } from '../../economy.js';
+import { GOODS as SEA_GOODS } from '../../traders.js';
+import { TIERS } from '../../shipyard.js';
+import { towards } from '../../gamepad.js';
+import { COMFORT, softFlash, steadyCamera } from '../../comfort.js';
+import { readAccess } from '../../controls-settings.js';
+let bad = 0; const ok = (n, c, x = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : '  ' + x}`); if (!c) bad++; };
+const goods = Array.isArray(GOODS) ? GOODS.map((g) => g.id) : Object.keys(GOODS), none = goods.filter((id) => !goodPic(id));
+ok(`every trade good has a picture (${goods.length})`, !none.length, none.join(' '));
+const sea = Object.keys(SEA_GOODS), noSea = sea.filter((id) => !goodPic(id)); ok(`and every good the passing ships carry (${sea.length})`, !noSea.length && GOOD_PICS.length >= goods.length, noSea.join(' '));
+ok('every kind of boat part has a picture', ['hull', 'rig', 'deck', 'cabin', 'work'].every((k) => slotPic(k)) && SLOT_PICS.length === 5);
+ok('an unknown thing has none', goodPic('nothing') === '' && slotPic('nothing') === '');
+const noBoat = TIERS.filter((t) => !/^data:image\/webp;base64,/.test(BOAT_PICTURES[t.id] || '')).map((t) => t.id);
+ok(`every boat has a picture (${TIERS.length})`, !noBoat.length, noBoat.join(' ') + ': run tools/boat-pictures.mjs');
+const size = Object.values(BOAT_PICTURES).reduce((a, s) => a + s.length, 0); ok(`the boats' pictures stay small (${Math.round(size / 1024)} KB of 300)`, size < 300 * 1024);
+const b = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h }), G = [b(0, 0, 200, 40), b(0, 50, 95, 40), b(105, 50, 95, 40), b(0, 100, 95, 40), b(105, 100, 95, 40)];
+const go = (d) => G.map((_, i) => towards(G, i, d)).join(' ');
+ok('down', go('ArrowDown') === '1 3 4 -1 -1', go('ArrowDown')); ok('up', go('ArrowUp') === '-1 0 0 1 2', go('ArrowUp'));
+ok('left', go('ArrowLeft') === '-1 -1 1 -1 3', go('ArrowLeft')); ok('right', go('ArrowRight') === '-1 2 -1 4 -1', go('ArrowRight'));
+ok('comfort starts off', !COMFORT.flash && !COMFORT.motion && !softFlash() && !steadyCamera());
+COMFORT.flash = COMFORT.motion = true; ok('and holds at once', softFlash() && steadyCamera()); COMFORT.flash = COMFORT.motion = false;
+const store = (v) => ({ getItem: () => v }); const o = readAccess(store(JSON.stringify({ flash: true, motion: 'x', text: 1.25 })));
+ok('kept with the other choices, a wrong value is dropped', o.flash === true && o.motion !== 'x' && o.text === 1.25); ok('an older choice list still loads', readAccess(store('{"text":1.5}')).text === 1.5);
+console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);

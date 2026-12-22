@@ -7,7 +7,8 @@
 //   on leaving home         every top-level scene object added by a module registered with homeBound() that is still drawn
 //                           is hidden; back home exactly those are shown again (one the gate hid itself is the gate's)
 //   hiddenAway()            what is hidden now: [{ file, name }] (tests/region/loader.mjs)
-import { onRegionChange } from '../region.js';
+import { onWorldChange } from '../region.js';
+import { worldOf } from '../oneworld.js';
 import { homeBoundList } from '../regiongate.js';
 
 const ROOT_URL = new URL('../', import.meta.url).href;   // the game's folder: stack frames name files below it
@@ -48,7 +49,7 @@ function hideHome() {
 function showHome() { for (const [o] of hidden) o.visible = true; hidden.length = 0; }
 export const hiddenAway = () => hidden.map(([o, file]) => ({ file, name: o.name || o.type }));
 
-onRegionChange((pkg, prev) => {
-  const home = pkg.id === 'home', was = prev && prev.id === 'home';
+onWorldChange((pkg, prev) => {
+  const home = worldOf(pkg.id) === 'home', was = prev && worldOf(prev.id) === 'home';
   if (was && !home) hideHome(); else if (home && !was) showHome();
 });

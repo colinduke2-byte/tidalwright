@@ -20,6 +20,7 @@
 // SHARED.uw.x says whether the camera itself is under water this frame; dive.js builds the underwater look on that.
 // The old top-down dive view is gone on foot; the Space "dive view" at the helm looks steeply down into the water ahead of the bow, the boat low in the picture (HELM_DIVE_*).
 // update(dt) allocates nothing.
+import { steadyCamera } from './comfort.js';   // less movement, when the system or the player asks for it
 import * as THREE from 'three';
 import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { SHARED } from './shared.js';
@@ -67,7 +68,6 @@ const GROUND_CLEAR = 0.55, WATER_CLEAR = 0.6, MIN_BOOM = 2.2;
 // at most JOLT_RAD of pitch (a third of it in roll), JOLT_HZ, fading over about JOLT_T s. The lens does not move, so it never
 // goes into the ground or the water. Off for players who ask the system for reduced motion.
 const JOLT_RAD = 0.022, JOLT_HZ = 9, JOLT_T = 0.13;
-const MQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null, reducedMotion = () => !!(MQ && MQ.matches);
 // Looking up: the boom's scale at UP_MIN (helm, on foot, swimming; at the helm never nearer than UP_HULL m past her ends), how
 // far the look point rises at UP_MIN (m; the helm's times the boat's scale), the camera's height over the deck or the dock
 // under the player's feet, and the hard floors under the eased one (m over the sea and the ground).
@@ -106,8 +106,6 @@ const CSS = `
 `;
 
 export function createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing = () => null, uiOpen = () => false }) {
-  let calm = reducedMotion();   // the system asks for less motion: no float under water, no heave with the swell, no jolts
-  if (MQ && MQ.addEventListener) MQ.addEventListener('change', () => { calm = reducedMotion(); });
   const el = renderer.domElement;
   const opts = loadOpts();
   const saveOpts = () => { try { localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) { /* storage blocked */ } };
@@ -446,7 +444,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     dPull = dFirst ? clear : dPull + (clear - dPull) * Math.min(1, dt * (clear < dPull ? 16 : 2.2));
     dCam.sub(dOrigin).multiplyScalar(dPull).add(dOrigin);
     // a slow float, as if the camera were another swimmer
-    if (!calm) dCam.addScaledVector(dUp, Math.sin(t * 0.83) * 0.045 + Math.sin(t * 0.31 + 1.7) * 0.03).addScaledVector(dRight, Math.sin(t * 0.57 + 0.6) * 0.04);
+    if (!steadyCamera()) dCam.addScaledVector(dUp, Math.sin(t * 0.83) * 0.045 + Math.sin(t * 0.31 + 1.7) * 0.03).addScaledVector(dRight, Math.sin(t * 0.57 + 0.6) * 0.04);
     // last resort: out of the rock, above the seabed, below the waves
     if (world.reefCollide) world.reefCollide(dCam, DIVE_CLEAR - 0.06);
     // In a tight corner (the bilge of a wreck's hold) the push out of one wall can leave the lens against another, and the
@@ -610,7 +608,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const tr = trK && trK !== 'helm' && wetNow !== (trK === 'swim' || trK === 'dive') ? smooth01(AT.u) : -1;
     const seaHere = mode === 'walk' || tr >= 0 ? ocean.heightAt(player.position.x, player.position.z, SHARED.time.value) : 0;
     const wadeK = mode === 'walk' && tr < 0 ? smooth01((seaHere - player.position.y - WADE_LOOK[0]) / (WADE_LOOK[1] - WADE_LOOK[0])) : 0;
-    const swimT = mode === 'swim' && tr < 0 ? (player.position.y + 0.1) * (calm ? 0.25 : 0.7) : wadeK > 0 ? wadeK * seaHere * 0.7 : tr >= 0 ? seaHere * 0.7 : 0;
+    const swimT = mode === 'swim' && tr < 0 ? (player.position.y + 0.1) * (steadyCamera() ? 0.25 : 0.7) : wadeK > 0 ? wadeK * seaHere * 0.7 : tr >= 0 ? seaHere * 0.7 : 0;
     swimSea += (swimT - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' || wadeK > 0 || tr >= 0 ? 0.8 : 3));
     const walkY = player.position.y + 1.5, swimY = 0.9 + swimSea;
     let footY = tr >= 0 ? (wetNow ? lerp(swimY, walkY, tr) : lerp(walkY, swimY, tr))
@@ -772,7 +770,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     addYaw(d) { if (player.mode !== 'helm') camYaw = followYaw = wrap(camYaw + d); },
     /** A short jolt of the view (k 0..1: a light knock .. a hard grounding), for the hull striking something. The bigger of a
      *  running jolt and the new one wins. Nothing with reduced motion asked for. */
-    nudge(k = 0.5) { const a = JOLT_RAD * clamp(Number(k) || 0, 0, 1); if (a <= 0 || reducedMotion()) return; const now = jolt * Math.exp(-joltT / JOLT_T); if (a > now) { jolt = a; joltT = 0; } },
+    nudge(k = 0.5) { const a = JOLT_RAD * clamp(Number(k) || 0, 0, 1); if (a <= 0 || steadyCamera()) return; const now = jolt * Math.exp(-joltT / JOLT_T); if (a > now) { jolt = a; joltT = 0; } },
     get jolt() { return jolt > 0 ? jolt * Math.exp(-joltT / JOLT_T) : 0; },   // the shake's size now (rad; tests)
     get sensitivity() { return opts.sens; }, set sensitivity(v) { opts.sens = clamp(Number(v) || 1, 0.2, 3); saveOpts(); syncRows(); },
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },

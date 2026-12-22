@@ -57,6 +57,7 @@ const CSS = `
 .twg-panel input[type=range]:disabled { opacity: 0.45; }
 .twg-note { color: #a9cbe0; font-size: 11.5px; margin: 3px 0 0; }
 .twg-panel select { background: rgba(255,255,255,0.1); color: #eaf7ff; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.twg-panel #twgFull { font: inherit; background: rgba(255,255,255,0.1); color: #eaf7ff; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 4px 10px; cursor: pointer; } .twg-panel #twgFull:hover { background: rgba(255,255,255,0.18); }
 .twg-panel select option { color: #07202f; }
 .twg-panel input[type=range] { width: 100%; accent-color: #ffd27a; margin: 0; }
 .twg-panel input[type=checkbox] { accent-color: #ffd27a; width: 16px; height: 16px; margin: 0; }
@@ -71,6 +72,9 @@ const CSS = `
 @media (pointer: coarse) { .twg-gear { bottom: 150px; } .twg-panel { bottom: 198PX; } }
 /* A shop, the bag, the journal, the map or a menu page would sit under the graphics panel (it is on top, z-index 60) and lose
    its corner, close button included: the panel steps aside while one of them is open and comes back when it closes. */
+/* opened from the menu's settings page: the whole height of the right-hand side, so far less of the list is out of sight */
+body:has(.twm.on[data-view="settings"]) .twg-panel.open { top: 16PX; bottom: 16PX; max-height: none; width: min(380px, calc(100vw - 32PX)); background: rgba(8,28,42,0.86); padding: 14px 18px 18px; }
+@media (max-width: 760px) { body:has(.twm.on[data-view="settings"]) .twg-panel.open { top: calc(84px + env(safe-area-inset-top, 0px)); } }
 body:has(.twm-root, .twt-root, .twb-root, .twy-root, .inv-panel.open, .twj.on, .twmap.on, .twl.on, .twm.on:not([data-view="settings"])) .twg-panel.open { display: none; }
 `;
 
@@ -107,13 +111,13 @@ export function createSettings({ renderer, scene, sun, camera }) {
   const root = document.createElement('div'); root.className = 'twg';
   root.innerHTML = `
     <div class="twg-fps" id="twgFps"></div>
-    <button class="twg-gear" id="twgGear" type="button" aria-label="Graphics settings" aria-expanded="false" aria-controls="twgPanel">
+    <button class="twg-gear" id="twgGear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="twgPanel">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3.2"/>
         <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/>
       </svg>
     </button>
-    <div class="twg-panel" id="twgPanel" role="group" aria-label="Graphics settings">
+    <div class="twg-panel" id="twgPanel" role="group" aria-label="Settings">
       <h2>Graphics <small>F3 shows or hides the fps readout</small></h2>
       <div class="twg-stats">
         <div><b id="twgFpsNow">0</b><span>frames per second</span></div>

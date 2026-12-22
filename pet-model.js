@@ -7,7 +7,7 @@
 //   rig.anim.update(dt, want)     poses the bones. want = { post, walk, lookY, lookX, wag, purr, eat, flap, ruffle, squawk, hop, ... }
 //   COATS, COAT_NAMES             the looks on offer
 //
-// Cost: the cat is about 1,700 triangles and the parrot about 900, each one skinned draw call (plus the shadow pass).
+// Cost: the cat is about 3,400 triangles and the parrot about 2,300, each one skinned draw call (plus the shadow pass).
 // Nothing allocates per frame.
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
@@ -23,13 +23,13 @@ export const COAT_NAMES = {
 };
 
 const CAT_COATS = [
-  { fur: '#dc8a3c', stripe: '#a95d21', light: '#f6e8d0', nose: '#e8908e', ear: '#e9a29a', iris: '#9fd860' },
-  { fur: '#8f969f', stripe: '#5c636d', light: '#ebe7df', nose: '#d99aa0', ear: '#d9a4a8', iris: '#e0c24a' },
-  { fur: '#24262c', stripe: '#24262c', light: '#f6f3ec', nose: '#d99aa0', ear: '#c98e94', iris: '#a6d86a' },
+  { fur: '#dc8a3c', stripe: '#a95d21', light: '#f6e8d0', nose: '#e8908e', ear: '#e9a29a', iris: '#9fd860', line: '#5a3018', collar: '#2f7f9a' },
+  { fur: '#8f969f', stripe: '#5c636d', light: '#ebe7df', nose: '#d99aa0', ear: '#d9a4a8', iris: '#e0c24a', line: '#33363c', collar: '#b8463a' },
+  { fur: '#24262c', stripe: '#24262c', light: '#f6f3ec', nose: '#d99aa0', ear: '#c98e94', iris: '#a6d86a', line: '#101114', collar: '#c0392f' },
 ];
 const PARROT_COATS = [
-  { body: '#4aa84a', belly: '#8fd06a', wing: '#2f8a3f', tip: '#2b63b8', crown: '#e8503a', cheek: '#f2d24a', beak: '#f0e6d0', beakDark: '#6b6b70', tail: '#3b7fd0', feet: '#9a9aa0', eye: '#1c1c20' },
-  { body: '#e0432f', belly: '#f26a3a', wing: '#2b63b8', tip: '#f2c230', crown: '#e0432f', cheek: '#f4efe6', beak: '#f2ece0', beakDark: '#3a3a40', tail: '#2b63b8', feet: '#55555c', eye: '#1c1c20' },
+  { body: '#4aa84a', belly: '#8fd06a', wing: '#2f8a3f', tip: '#2b63b8', crown: '#e8503a', cheek: '#f2d24a', beak: '#f0e6d0', beakDark: '#6b6b70', tail: '#3b7fd0', feet: '#8a8a92', eye: '#1c1c20', breast: '#86ca62', mid: '#46a04e', tip2: '#3f7fd6', ring: '#fdfaf0' },
+  { body: '#e0432f', belly: '#f26a3a', wing: '#2b63b8', tip: '#f2c230', crown: '#e0432f', cheek: '#f4efe6', beak: '#f2ece0', beakDark: '#3a3a40', tail: '#c23222', feet: '#55555c', eye: '#1c1c20', breast: '#ef6236', mid: '#f2c230', tip2: '#3f86dc', ring: '#f2c230' },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -39,14 +39,14 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
 
 class Parts {
-  constructor(boneIndex) { this.bi = boneIndex; this.P = []; this.N = []; this.C = []; this.S = []; this.I = []; this.nv = 0; this.tris = 0; }
+  constructor(boneIndex) { this.bi = boneIndex; this.P = []; this.N = []; this.C = []; this.S = []; this.W = []; this.I = []; this.nv = 0; this.tris = 0; }
   _add(geo, hex, bone) {
     const pos = geo.attributes.position, nor = geo.attributes.normal, idx = geo.index, b = this.bi[bone];
     if (b === undefined) throw new Error('pet-model: no bone ' + bone);
     _c.set(hex);
     for (let i = 0; i < pos.count; i++) {
       this.P.push(pos.getX(i), pos.getY(i), pos.getZ(i)); this.N.push(nor.getX(i), nor.getY(i), nor.getZ(i));
-      this.C.push(_c.r, _c.g, _c.b); this.S.push(b);
+      this.C.push(_c.r, _c.g, _c.b); this.S.push(b, b); this.W.push(0);
     }
     for (let i = 0; i < idx.count; i++) this.I.push(idx.getX(i) + this.nv);
     this.nv += pos.count; this.tris += idx.count / 3; geo.dispose();
@@ -79,9 +79,35 @@ class Parts {
     _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(ax, ay, az, 'YXZ')), _s.set(w, h, d)); g.applyMatrix4(_m);
     this._add(g, hex, bone);
   }
+  /** One smooth skin over rings: rings [{ c: [x, y, z], u: [x, y, z] (half-axis toward angle 90), s: half-width in x, a, b (bones), w (share of b) }],
+   *  n round, col(i, k) the colour of the patch between ring i and i + 1 at step k. dent(i, angle) scales a point's distance from its ring's centre. */
+  skin(rings, n, col, dent = null) {
+    const G = rings.map((r, i) => Array.from({ length: n }, (_, k) => { const t = k / n * TAU, q = dent ? dent(i, t) : 1, cs = Math.cos(t) * q, sn = Math.sin(t) * q; return [r.c[0] + r.s * cs, r.c[1] + r.u[1] * sn, r.c[2] + r.u[2] * sn]; }));
+    const N = G.map((g) => g.map(() => [0, 0, 0])), last = rings.length - 1, A = new THREE.Vector3(), B = new THREE.Vector3();
+    for (let i = 0; i <= last; i++) for (let k = 0; k < n; k++) {
+      const p = G[Math.min(last, i + 1)][k], q = G[Math.max(0, i - 1)][k], r = G[i][(k + 1) % n], o = G[i][(k + n - 1) % n], c = rings[i].c;
+      A.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); B.set(r[0] - o[0], r[1] - o[1], r[2] - o[2]); A.cross(B).normalize();
+      if (i === 0 || i === last) { const m = rings[i === 0 ? 1 : last - 1].c; B.set(c[0] - m[0], c[1] - m[1], c[2] - m[2]).normalize(); A.lerp(B, 0.8).normalize(); }
+      else if (A.x * (G[i][k][0] - c[0]) + A.y * (G[i][k][1] - c[1]) + A.z * (G[i][k][2] - c[2]) < 0) A.negate();
+      N[i][k] = [A.x, A.y, A.z];
+    }
+    const put = (i, k) => { const p = G[i][k], m = N[i][k], r = rings[i]; this.P.push(...p); this.N.push(...m); this.C.push(_c.r, _c.g, _c.b); this.S.push(this.bi[r.a], this.bi[r.b ?? r.a]); this.W.push(r.b ? r.w : 0); return this.nv++; };
+    for (let i = 0; i < last; i++) for (let k = 0; k < n; k++) {
+      _c.set(col(i, k, (k + 0.5) / n * TAU)); const k2 = (k + 1) % n, a = put(i, k), b = put(i + 1, k), c = put(i, k2), d = put(i + 1, k2), g = G[i][k], h = G[i + 1][k], j = G[i][k2], q = G[i + 1][k2], m = N[i][k];
+      A.set(q[0] - g[0], q[1] - g[1], q[2] - g[2]); B.set(j[0] - h[0], j[1] - h[1], j[2] - h[2]); A.cross(B);
+      if (A.x * m[0] + A.y * m[1] + A.z * m[2] >= 0) this.I.push(a, b, d, a, d, c); else this.I.push(a, d, b, a, c, d); this.tris += 2;
+      // (which way round is outward is measured, so a mirrored or a turned run needs no care)
+    }
+  }
+  /** A flat piece seen from both sides (a whisker, a feather): corners in order. */
+  leaf(bone, pts, hex, nx = 0, ny = 0, nz = 1) {
+    _c.set(hex); const o = this.nv, b = this.bi[bone];
+    for (const sd of [1, -1]) for (const p of pts) { this.P.push(...p); this.N.push(nx * sd, ny * sd, nz * sd); this.C.push(_c.r, _c.g, _c.b); this.S.push(b, b); this.W.push(0); this.nv++; }
+    const n = pts.length; for (let i = 1; i < n - 1; i++) { this.I.push(o, o + i, o + i + 1, o + n, o + n + i + 1, o + n + i); this.tris += 2; }
+  }
   geometry() {
     const g = new THREE.BufferGeometry(), n = this.nv, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { si[i * 4] = this.S[i]; sw[i * 4] = 1; }
+    for (let i = 0; i < n; i++) { si[i * 4] = this.S[i * 2]; si[i * 4 + 1] = this.S[i * 2 + 1]; sw[i * 4] = 1 - this.W[i]; sw[i * 4 + 1] = this.W[i]; }
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3));
@@ -159,48 +185,61 @@ const CAT_BONES = [
 export function buildCat(coat = 0) {
   const C = CAT_COATS[coat % CAT_COATS.length], sk = makeSkeleton(CAT_BONES), P = new Parts(sk.index);
   const tux = coat === 2;
-  // body: rump and haunches on the hips, chest and shoulders on the chest, a belly between them
-  P.blob('hips', 0, 0.2, -0.14, 0.092, 0.095, 0.125, C.fur, 0, 0, 0, 9, 7);
-  P.blob('hips', 0, 0.165, -0.1, 0.082, 0.07, 0.1, C.light, 0, 0, 0, 8, 5);
-  P.blob('chest', 0, 0.215, 0.08, 0.088, 0.095, 0.115, tux ? C.light : C.fur, 0, 0, 0, 9, 7);
-  P.blob('chest', 0, 0.175, 0.1, 0.07, 0.07, 0.1, C.light, 0, 0, 0, 8, 5);
-  P.blob('chest', 0, 0.205, -0.02, 0.083, 0.088, 0.1, C.fur, 0, 0, 0, 8, 6);
-  if (coat !== 2) for (const z of [-0.2, -0.12, -0.04, 0.04]) P.blob(z < -0.05 ? 'hips' : 'chest', 0, 0.272 - Math.abs(z + 0.05) * 0.05, z, 0.05, 0.016, 0.014, C.stripe, 0, 0, 0, 7, 4);
-  // head: skull, muzzle, chin, cheeks, nose, ears, eyes
-  P.blob('head', 0, 0.3, 0.2, 0.078, 0.068, 0.07, C.fur, 0, 0, 0, 9, 7);
-  P.blob('head', 0, 0.28, 0.255, 0.04, 0.032, 0.036, C.light, 0, 0, 0, 7, 5);
-  P.blob('head', 0, 0.262, 0.245, 0.03, 0.02, 0.03, C.light, 0, 0, 0, 6, 4);
-  for (const s of [1, -1]) P.blob('head', 0.058 * s, 0.283, 0.215, 0.03, 0.036, 0.04, tux ? C.light : C.fur, 0, 0, 0, 6, 5);
-  P.blob('head', 0, 0.293, 0.288, 0.012, 0.009, 0.008, C.nose, 0, 0, 0, 6, 4);
-  if (tux) P.blob('head', 0, 0.322, 0.236, 0.016, 0.03, 0.02, C.light, 0.5, 0, 0, 6, 4);   // the white blaze
-  else for (const s of [-1, 0, 1]) P.blob('head', 0.016 * s, 0.357, 0.213, 0.006, 0.012, 0.006, C.stripe, 0.4, 0, 0, 4, 3);
+  // one coat of fur from the rump to the neck, bending between the hips, the chest and the head; a pale belly and bib, stripes over the back
+  const R = (z, y, sx, sy, a, b, w, tilt = 0) => ({ c: [0, y, z], u: [0, sy * Math.cos(tilt), -sy * Math.sin(tilt)], s: sx, a, b, w });
+  P.skin([R(-0.268, 0.222, 0.012, 0.012, 'hips'), R(-0.252, 0.215, 0.055, 0.056, 'hips'), R(-0.215, 0.203, 0.081, 0.083, 'hips'), R(-0.17, 0.197, 0.09, 0.093, 'hips'), R(-0.13, 0.196, 0.09, 0.094, 'hips'), R(-0.09, 0.196, 0.085, 0.089, 'hips', 'chest', 0.2),
+    R(-0.05, 0.197, 0.081, 0.085, 'hips', 'chest', 0.45), R(-0.01, 0.2, 0.08, 0.085, 'hips', 'chest', 0.75), R(0.03, 0.205, 0.083, 0.089, 'chest'), R(0.07, 0.21, 0.084, 0.092, 'chest', 'head', 0.03), R(0.108, 0.218, 0.077, 0.088, 'chest', 'head', 0.12, 0.25),
+    R(0.137, 0.237, 0.065, 0.074, 'chest', 'head', 0.4, 0.5), R(0.16, 0.262, 0.058, 0.062, 'chest', 'head', 0.75, 0.7), R(0.172, 0.286, 0.05, 0.05, 'head', null, 0, 0.8)], 14,
+    (i, k, t) => { const up = Math.sin(t); if (up < -0.55 || (tux && i >= 8 && up < 0.35 && i < 12)) return C.light; return !tux && up > (i % 4 === 1 ? 0.75 : 0.2) && (i % 2 === 1) && i > 0 && i < 11 ? C.stripe : C.fur; });
+  // a collar with a small brass bell
+  P.skin([R(0.125, 0.246, 0.078, 0.084, 'chest', 'head', 0.42, 0.55), R(0.141, 0.256, 0.0745, 0.079, 'chest', 'head', 0.6, 0.6)], 14, () => C.collar);
+  P.blob('head', 0, 0.193, 0.18, 0.013, 0.013, 0.013, '#e0b84a', 0, 0, 0, 7, 5);
+  // head: skull, cheeks, a short muzzle in two pads, chin, nose, mouth, whiskers, ears, eyes
+  P.blob('head', 0, 0.304, 0.2, 0.08, 0.066, 0.072, C.fur, 0, 0, 0, 14, 10);
+  for (const s of [1, -1]) P.blob('head', 0.042 * s, 0.285, 0.212, 0.046, 0.041, 0.05, C.fur, 0, 0.3 * s, 0, 10, 7);
+  for (const s of [1, -1]) P.blob('head', 0.017 * s, 0.28, 0.263, 0.025, 0.021, 0.026, C.light, 0, 0, 0, 9, 6);
+  P.blob('head', 0, 0.264, 0.254, 0.022, 0.014, 0.022, C.light, 0, 0, 0, 8, 5);
+  P.blob('head', 0, 0.303, 0.262, 0.015, 0.016, 0.026, tux ? C.light : C.fur, 0.35, 0, 0, 8, 5);      // the bridge of the nose
+  P.leaf('head', [[-0.011, 0.299, 0.2885], [0.011, 0.299, 0.2885], [0.003, 0.289, 0.292], [-0.003, 0.289, 0.292]], C.nose, 0, 0.35, 0.94);
+  P.leaf('head', [[-0.0009, 0.289, 0.2915], [0.0009, 0.289, 0.2915], [0.0009, 0.275, 0.2912], [-0.0009, 0.275, 0.2912]], C.line, 0, 0, 1);
+  for (const s of [1, -1]) P.leaf('head', [[0, 0.2768, 0.2912], [0, 0.2748, 0.2912], [0.0135 * s, 0.2692, 0.2872], [0.0143 * s, 0.2706, 0.2872]], C.line, 0, 0, 1);
+  for (const s of [1, -1]) for (const [dy, l] of [[0.012, 0.075], [0, 0.082], [-0.011, 0.07]]) P.leaf('head', [[0.03 * s, 0.28 + dy * 0.4, 0.274], [0.03 * s, 0.2822 + dy * 0.4, 0.274], [(0.03 + l) * s, 0.281 + dy * 1.6, 0.25]], '#f4efe6', 0, 0.3, 0.95);
+  if (tux) P.blob('head', 0, 0.335, 0.243, 0.013, 0.034, 0.022, C.light, -0.6, 0, 0, 8, 5);   // the white blaze
+  else for (const s of [-1, 0, 1]) P.leaf('head', [[0.019 * s - 0.006, 0.3725 - Math.abs(s) * 0.004, 0.216], [0.019 * s + 0.006, 0.3725 - Math.abs(s) * 0.004, 0.216], [0.015 * s + 0.0045, 0.349, 0.2555], [0.015 * s - 0.0045, 0.349, 0.2555]], C.stripe, 0, 0.75, 0.66);
+  if (!tux) for (const s of [1, -1]) for (const dy of [0, -0.017]) P.leaf('head', [[0.0835 * s, 0.299 + dy, 0.228], [0.0835 * s, 0.291 + dy, 0.228], [0.0875 * s, 0.293 + dy, 0.198], [0.0875 * s, 0.301 + dy, 0.198]], C.stripe, s * 0.96, 0, 0.28);
   for (const s of [1, -1]) {
-    const eb = s > 0 ? 'earL' : 'earR';
-    P.cone(eb, [0.052 * s, 0.345, 0.195], [0.07 * s, 0.415, 0.18], 0.032, C.fur, 4, 1);
-    P.cone(eb, [0.052 * s, 0.348, 0.2], [0.066 * s, 0.403, 0.19], 0.02, C.ear, 4, 1);
+    const eb = s > 0 ? 'earL' : 'earR', ft = [0.078 * s, 0.425, 0.186], ib = [0.022 * s, 0.357, 0.205], ob = [0.081 * s, 0.327, 0.19], bk = [0.055 * s, 0.35, 0.165], md = [0.06 * s, 0.362, 0.196];
+    // each ear a hollow, turned a little outward: the back in fur, the inside pink with a pale tuft
+    P.leaf(eb, [ib, bk, ft], C.fur, -0.5 * s, 0.3, -0.8); P.leaf(eb, [bk, ob, ft], C.fur, 0.75 * s, 0.1, -0.65);
+    P.leaf(eb, [ib, md, ft], C.fur, 0.25 * s, 0.1, 0.96); P.leaf(eb, [md, ob, ft], C.fur, 0.25 * s, 0.1, 0.96);
+    const L = (p, q, t) => p.map((x, i) => x + (q[i] - x) * t), front = (p) => [p[0], p[1], p[2] + 0.003], gc = [0.0605 * s, 0.37, 0.194];
+    P.leaf(eb, [ib, ft, ob].map((p) => front(L(p, gc, 0.3))), C.ear, 0.25 * s, 0.1, 0.96);
+    P.leaf(eb, [[0.034 * s, 0.356, 0.21], [0.05 * s, 0.348, 0.212], [0.055 * s, 0.383, 0.2]], C.light, 0, 0.3, 0.95);
     const ey = s > 0 ? 'eyeL' : 'eyeR';
-    P.blob(ey, 0.037 * s, 0.305, 0.262, 0.018, 0.02, 0.008, C.iris, 0, 0, 0, 7, 5);
-    P.blob(ey, 0.037 * s, 0.305, 0.269, 0.007, 0.016, 0.004, '#17181c', 0, 0, 0, 5, 4);
+    P.blob(ey, 0.037 * s, 0.305, 0.2565, 0.0225, 0.0205, 0.0115, C.line, 0, 0.42 * s, 0.22 * s, 10, 6);          // the dark rim
+    P.blob(ey, 0.0372 * s, 0.305, 0.2595, 0.0193, 0.0172, 0.0115, C.iris, 0, 0.42 * s, 0.22 * s, 10, 6);
+    P.blob(ey, 0.0375 * s, 0.305, 0.2665, 0.0062, 0.0148, 0.0055, '#17181c', 0, 0.42 * s, 0, 8, 5);
+    P.blob(ey, 0.0425 * s - 0.001, 0.3115, 0.2705, 0.0034, 0.0036, 0.0026, '#ffffff', 0, 0, 0, 5, 4);              // the light in it
   }
-  // tail: three tapering pieces, a darker tip
-  P.limb('tail1', [0, 0.232, -0.225], [0, 0.285, -0.31], 0.03, 0.026, C.fur, 6);
-  P.limb('tail2', [0, 0.285, -0.31], [0, 0.375, -0.335], 0.026, 0.024, tux ? C.fur : C.stripe, 6);
-  P.limb('tail3', [0, 0.375, -0.335], [0, 0.46, -0.32], 0.024, 0.02, C.fur, 6);
-  P.blob('tail3', 0, 0.465, -0.318, 0.021, 0.024, 0.021, coat === 0 ? C.light : C.stripe, 0, 0, 0, 6, 4);
-  P.blob('tail1', 0, 0.285, -0.31, 0.027, 0.027, 0.027, C.fur, 0, 0, 0, 6, 4);   // round the joints so the tail bends smoothly
-  P.blob('tail2', 0, 0.375, -0.335, 0.025, 0.025, 0.025, C.fur, 0, 0, 0, 6, 4);
+  // tail: one tapering brush over its three bones, ringed on the striped cats, with a tip of its own colour
+  const tl = (y, z, r, a, b, w, dy, dz) => ({ c: [0, y, z], u: [0, r * -dz, r * dy], s: r, a, b, w });
+  P.skin([tl(0.222, -0.215, 0.032, 'tail1', null, 0, 0.55, -0.83), tl(0.252, -0.262, 0.03, 'tail1', null, 0, 0.6, -0.8), tl(0.278, -0.297, 0.03, 'tail1', 'tail2', 0.35, 0.7, -0.7), tl(0.305, -0.317, 0.03, 'tail1', 'tail2', 0.75, 0.88, -0.45), tl(0.335, -0.327, 0.031, 'tail2', null, 0, 0.96, -0.26),
+    tl(0.366, -0.334, 0.031, 'tail2', 'tail3', 0.4, 1, -0.05), tl(0.396, -0.334, 0.031, 'tail2', 'tail3', 0.8, 1, 0.1), tl(0.428, -0.329, 0.03, 'tail3', null, 0, 0.98, 0.18), tl(0.46, -0.322, 0.026, 'tail3', null, 0, 0.96, 0.26), tl(0.482, -0.316, 0.016, 'tail3', null, 0, 0.95, 0.3), tl(0.492, -0.312, 0.003, 'tail3', null, 0, 0.95, 0.3)], 9,
+    (i) => (i >= 7 ? (coat === 1 ? C.stripe : C.light) : !tux && i % 2 === 1 ? C.stripe : C.fur));
   // legs: upper (shoulder or thigh) and lower (shin and paw); paws and the front of the chest are light on the tuxedo and ginger
   for (const s of [1, -1]) {
     const f1 = s > 0 ? 'fl1' : 'fr1', f2 = s > 0 ? 'fl2' : 'fr2', b1 = s > 0 ? 'bl1' : 'br1', b2 = s > 0 ? 'bl2' : 'br2';
     const x = 0.058 * s, xb = 0.066 * s;
-    P.limb(f1, [x, 0.2, 0.1], [x, 0.12, 0.115], 0.036, 0.03, C.fur, 6);
-    P.limb(f2, [x, 0.12, 0.115], [x, 0.022, 0.13], 0.028, 0.022, tux || coat === 0 ? C.light : C.fur, 6);
-    P.blob(f2, x, 0.018, 0.14, 0.03, 0.02, 0.04, C.light, 0, 0, 0, 6, 4);
-    P.blob(b1, xb, 0.165, -0.145, 0.05, 0.07, 0.075, C.fur, 0, 0, 0, 7, 5);
-    P.limb(b1, [xb, 0.17, -0.15], [xb, 0.105, -0.115], 0.04, 0.03, C.fur, 6);
-    P.limb(b2, [xb, 0.105, -0.115], [xb, 0.05, -0.17], 0.03, 0.022, C.fur, 6);
-    P.limb(b2, [xb, 0.05, -0.17], [xb, 0.018, -0.14], 0.022, 0.021, tux || coat === 0 ? C.light : C.fur, 6);
-    P.blob(b2, xb, 0.016, -0.125, 0.03, 0.02, 0.042, C.light, 0, 0, 0, 6, 4);
+    const sock = tux || coat === 0 ? C.light : C.fur, pale = tux || coat === 0 ? C.light : C.fur;
+    const lg = (px, y, z, r, a, b, w, k = 1) => ({ c: [px, y, z], u: [0, 0, r * k], s: r, a, b, w });
+    P.skin([lg(x * 0.9, 0.225, 0.092, 0.03, f1, null, 0, 1.3), lg(x, 0.19, 0.1, 0.037, f1, null, 0, 1.25), lg(x, 0.15, 0.109, 0.033, f1, null, 0, 1.1), lg(x, 0.118, 0.115, 0.0285, f1, f2, 0.5), lg(x, 0.085, 0.12, 0.026, f2), lg(x, 0.045, 0.127, 0.0235, f2), lg(x, 0.015, 0.131, 0.025, f2)], 9,
+      (i) => (i >= 4 ? sock : !tux && i === 2 ? C.stripe : C.fur));
+    P.blob(f2, x, 0.0185, 0.143, 0.029, 0.0195, 0.036, pale, 0, 0, 0, 9, 6);
+    P.blob(b1, xb * 1.02, 0.16, -0.146, 0.05, 0.074, 0.08, C.fur, 0.25, 0, 0, 11, 8);                // the thigh
+    if (!tux) for (const dz of [-0.03, 0.012]) P.blob(b1, xb * 1.02 + 0.0085 * s, 0.168 - dz * 0.3, -0.146 + dz, 0.0445, 0.05, 0.0095, C.stripe, 0.25, 0, 0, 7, 5);
+    P.skin([lg(xb, 0.135, -0.125, 0.036, b1, null, 0, 1.2), lg(xb, 0.105, -0.115, 0.031, b1, b2, 0.5, 1.1), lg(xb, 0.078, -0.142, 0.0255, b2), lg(xb, 0.05, -0.164, 0.021, b2), lg(xb, 0.03, -0.158, 0.0215, b2), lg(xb, 0.012, -0.145, 0.023, b2)], 9, (i) => (i >= 3 ? sock : C.fur));
+    P.blob(b2, xb, 0.017, -0.124, 0.029, 0.019, 0.042, pale, 0, 0, 0, 9, 6);
+    for (const [bb, px, pz] of [[f2, x, 0.176], [b2, xb, -0.0845]]) for (const q of [-0.0095, 0.0095]) P.leaf(bb, [[px + q - 0.0012, 0.026, pz - 0.003], [px + q + 0.0012, 0.026, pz - 0.003], [px + q + 0.0012, 0.008, pz + 0.0015], [px + q - 0.0012, 0.008, pz + 0.0015]], C.line, 0, 0.3, 0.95);      // the toes
   }
   const rig = finish(new THREE.Group(), sk, P, 'cat', coat);
   rig.root.name = 'ships-cat';
@@ -226,35 +265,44 @@ const PARROT_BONES = [
 export function buildParrot(coat = 0) {
   const C = PARROT_COATS[coat % PARROT_COATS.length], sk = makeSkeleton(PARROT_BONES), P = new Parts(sk.index);
   const green = coat === 0;
-  // body: an upright egg, a lighter belly and breast
-  P.blob('body', 0, 0.14, -0.005, 0.07, 0.1, 0.07, C.body, 0.15, 0, 0, 9, 7);
-  P.blob('body', 0, 0.125, 0.03, 0.055, 0.082, 0.05, C.belly, 0.15, 0, 0, 8, 6);
-  // head: round, a bright crown, pale cheek patches, a big hooked beak, a lower beak that opens
-  P.blob('head', 0, 0.255, 0.04, 0.056, 0.056, 0.056, C.body, 0, 0, 0, 9, 7);
-  P.blob('head', 0, 0.295, 0.035, 0.04, 0.02, 0.04, C.crown, 0, 0, 0, 7, 4);
-  for (const s of [1, -1]) P.blob('head', 0.04 * s, 0.245, 0.065, 0.016, 0.026, 0.028, C.cheek, 0, 0, 0, 6, 4);
-  P.blob('head', 0, 0.255, 0.092, 0.03, 0.036, 0.04, C.beak, 0.2, 0, 0, 7, 5);
-  P.cone('head', [0, 0.268, 0.098], [0, 0.222, 0.135], 0.026, C.beak, 6, 1);
-  P.blob('head', 0, 0.226, 0.128, 0.012, 0.012, 0.014, C.beakDark, 0, 0, 0, 5, 3);
-  P.blob('jaw', 0, 0.232, 0.1, 0.02, 0.014, 0.03, C.beakDark, 0, 0, 0, 6, 4);
+  // one plumage from the vent to the crown, bending at the neck: a paler breast, a bright crown and nape
+  const R = (y, z, sx, sz, w = 0) => ({ c: [0, y, z], u: [0, 0, sz], s: sx, a: 'body', b: 'head', w });
+  P.skin([R(0.038, -0.038, 0.012, 0.014), R(0.055, -0.03, 0.041, 0.042), R(0.085, -0.018, 0.06, 0.057), R(0.115, -0.008, 0.069, 0.066), R(0.145, 0, 0.0695, 0.068), R(0.175, 0.008, 0.063, 0.063), R(0.2, 0.016, 0.054, 0.055, 0.25), R(0.222, 0.026, 0.051, 0.052, 0.65),
+    R(0.246, 0.035, 0.0545, 0.0555, 1), R(0.27, 0.039, 0.0555, 0.0565, 1), R(0.291, 0.038, 0.047, 0.049, 1), R(0.306, 0.034, 0.032, 0.035, 1), R(0.3135, 0.031, 0.012, 0.014, 1), R(0.315, 0.03, 0.0004, 0.0004, 1)], 14,
+    (i, k, t) => { const fr = Math.sin(t); if (i >= 9 && (i >= 10 || fr > 0.55)) return C.crown; if (i < 6 && fr > 0.45) return (i + k) % 2 ? C.belly : C.breast; return C.body; });
+  // a bare cheek with fine lines, a big hooked beak with its nostrils, a lower beak that opens
+  for (const s of [1, -1]) {
+    P.blob('head', 0.036 * s, 0.249, 0.068, 0.0185, 0.025, 0.026, C.cheek, 0, 0.5 * s, 0, 10, 7);
+    for (const dy of [-0.004, -0.0115]) P.leaf('head', [[0.0535 * s, 0.251 + dy, 0.078], [0.0535 * s, 0.253 + dy, 0.078], [0.0578 * s, 0.2525 + dy, 0.059], [0.0578 * s, 0.2505 + dy, 0.059]], C.feet, s * 0.95, 0, 0.3);
+    P.blob('head', 0.011 * s, 0.273, 0.115, 0.0035, 0.003, 0.003, C.beakDark, 0, 0, 0, 5, 4);
+  }
+  const bk = (y, z, sx, r, dy, dz) => ({ c: [0, y, z], u: [0, r * dz, -r * dy], s: sx, a: 'head' });
+  P.skin([bk(0.262, 0.08, 0.029, 0.031, 0.1, 1), bk(0.261, 0.1, 0.0275, 0.0285, -0.15, 1), bk(0.254, 0.12, 0.0225, 0.0235, -0.5, 0.86), bk(0.241, 0.134, 0.016, 0.017, -0.85, 0.52), bk(0.226, 0.14, 0.009, 0.0095, -1, 0.1), bk(0.212, 0.138, 0.0015, 0.002, -1, -0.2)], 10, (i) => (i >= 3 ? C.beakDark : C.beak));
+  P.blob('jaw', 0, 0.231, 0.103, 0.0185, 0.0125, 0.027, C.beakDark, 0.1, 0, 0, 9, 6);
   for (const s of [1, -1]) {
     const ey = s > 0 ? 'eyeL' : 'eyeR';
-    P.blob(ey, 0.04 * s, 0.264, 0.07, 0.011, 0.012, 0.011, '#f4efe6', 0, 0, 0, 6, 4);
-    P.blob(ey, 0.045 * s, 0.264, 0.074, 0.007, 0.008, 0.006, C.eye, 0, 0, 0, 5, 4);
+    P.blob(ey, 0.0445 * s, 0.265, 0.074, 0.0125, 0.013, 0.0125, C.ring, 0, 0, 0, 9, 6);
+    P.blob(ey, 0.0495 * s, 0.265, 0.0775, 0.0088, 0.0095, 0.009, C.eye, 0, 0, 0, 8, 6);
+    P.blob(ey, 0.0568 * s, 0.269, 0.0815, 0.0024, 0.0026, 0.0024, '#ffffff', 0, 0, 0, 5, 4);
   }
-  // wings, folded against the sides and pointing aft
+  // wings, folded against the sides: a rounded shoulder, two rows of coverts and four long flight feathers
   for (const s of [1, -1]) {
-    const wb = s > 0 ? 'wingL' : 'wingR';
-    P.blob(wb, 0.083 * s, 0.17, -0.035, 0.016, 0.07, 0.085, C.wing, 0.3, 0, 0, 7, 5);
-    P.blob(wb, 0.09 * s, 0.1, -0.075, 0.012, 0.04, 0.07, C.tip, 0.5, 0, 0, 6, 4);
-    P.cone(wb, [0.088 * s, 0.12, -0.075], [0.092 * s, 0.03, -0.17], 0.02, C.tip, 4, 1);
+    const wb = s > 0 ? 'wingL' : 'wingR', fe = (y, z, l, w, ang, x, hex) => { const dy = -Math.cos(ang), dz = -Math.sin(ang), at = (u, v) => [x * s + (u > 0.6 ? 0.002 * s : 0), y + dy * l * u + -dz * w * v, z + dz * l * u + dy * w * v]; P.leaf(wb, [at(0, -0.8), at(0.35, -1), at(0.8, -0.75), at(1, 0), at(0.8, 0.75), at(0.35, 1), at(0, 0.8)], hex, s, 0.12, 0); };
+    P.blob(wb, 0.062 * s, 0.176, -0.014, 0.02, 0.05, 0.05, C.wing, 0.35, 0, 0.1 * s, 10, 7);
+    P.blob(wb, 0.066 * s, 0.135, -0.035, 0.016, 0.052, 0.046, C.wing, 0.5, 0, 0, 10, 7);
+    for (let i = 0; i < 4; i++) fe(0.125 - i * 0.004, -0.02 - i * 0.014, 0.125 + i * 0.012, 0.0125, 0.62 + i * 0.09, 0.0785 - i * 0.002, i % 2 ? C.tip : C.tip2);
+    for (let i = 0; i < 4; i++) fe(0.152 - i * 0.003, -0.002 - i * 0.017, 0.062, 0.0125, 0.42 + i * 0.12, 0.0835, i % 2 ? C.mid : C.wing);
+    for (let i = 0; i < 3; i++) fe(0.187 - i * 0.004, 0.004 - i * 0.018, 0.05, 0.0125, 0.32 + i * 0.14, 0.0855, i % 2 ? C.wing : C.mid);
   }
-  // tail: three long feathers
-  for (const [x, c] of [[0, C.tail], [0.012, C.wing], [-0.012, C.wing]]) P.cone('tail', [x, 0.115, -0.065], [x * 1.6, 0.0, -0.17], 0.026, c, 4, 1);
+  // tail: five long feathers, the middle ones longest, and a few short coverts over their roots
+  for (const [i, x] of [[2, -0.026], [2, 0.026], [1, -0.014], [1, 0.014], [0, 0]]) { const l = 1 - i * 0.16, w = 0.0125, z1 = -0.05 - 0.115 * l, y1 = 0.105 - 0.125 * l, c = i % 2 ? C.wing : C.tail, up = (2 - i) * 0.003;
+    P.leaf('tail', [[x * 0.5 - w * 0.7, 0.11 + up, -0.055], [x * 0.5 + w * 0.7, 0.11 + up, -0.055], [x + w, (0.11 + y1) / 2 + up, (-0.055 + z1) / 2], [x * 1.3 + w * 0.6, y1 + 0.012 + up, z1 + 0.01], [x * 1.35, y1 + up, z1], [x * 1.3 - w * 0.6, y1 + 0.012 + up, z1 + 0.01], [x - w, (0.11 + y1) / 2 + up, (-0.055 + z1) / 2]], c, 0, 0.68, -0.73); }
+  P.blob('tail', 0, 0.098, -0.06, 0.028, 0.018, 0.034, C.body, -0.75, 0, 0, 9, 6);
   // feet: two short legs and toes
   for (const s of [1, -1]) {
     P.limb('feet', [0.03 * s, 0.1, 0], [0.03 * s, 0.02, 0.005], 0.014, 0.012, C.feet, 5);
-    P.blob('feet', 0.03 * s, 0.014, 0.02, 0.016, 0.01, 0.028, C.feet, 0, 0, 0, 5, 3);
+    for (const [q, l, dz] of [[-0.35, 0.034, 1], [0.35, 0.034, 1], [0.2, 0.024, -1]]) P.limb('feet', [0.03 * s, 0.012, 0.004], [0.03 * s + Math.sin(q) * l, 0.007, 0.004 + dz * Math.cos(q) * l], 0.0085, 0.005, C.feet, 5);      // two toes ahead, one behind
+    P.limb('feet', [0.03 * s, 0.115, -0.004], [0.03 * s, 0.06, 0], 0.026, 0.014, C.body, 7);      // the feathered thigh
   }
   const rig = finish(new THREE.Group(), sk, P, 'parrot', coat);
   rig.root.name = 'ships-parrot';

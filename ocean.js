@@ -14,8 +14,10 @@ import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } 
 import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
 import { REGION, islands as regionIslands } from './region.js';
+import { TURN, turnAt } from './oneworld.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
 import { answer as hullAnswer, TOUCH } from './hullcontact.js';   // what a touch does to her
+import { createWindField } from './windfield.js';   // lee, funnels and bends of the wind round the land
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
 import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
 import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
@@ -57,10 +59,12 @@ const WX = { windDir: WIND_DIR, windSpeed: WIND_SPEED, wave: 1, chop: 1, gust: n
 // strength in a fair breeze, all of it in a blow.
 const gustAuto = (ws) => 0.8 * sstep(2.5, 7, ws) + 0.2 * sstep(9, 15, ws);
 // Pure function of time: slow direction drift (about ±8°) and gusts (within ±25%).
-function windAt(t, out) {
+// land (windfield.js): what the land round the player makes of it, { k, turn }; the same wind for the sails, the flags, the smoke and the compass.
+function windAt(t, out, land = null) {
   out.dir = WX.windDir + 0.09 * Math.sin(t * TAU / 71) + 0.05 * Math.sin(t * TAU / 37 + 1.3);
   out.speed = WX.windSpeed * (1 + 0.14 * Math.sin(t * TAU / 53 + 0.6) + 0.07 * Math.sin(t * TAU / 17 + 2.1)
     + 0.04 * Math.sin(t * TAU / 6.1 + 4.0));
+  if (land) { out.dir += land.turn; out.speed *= land.k; }
   return out;
 }
 
@@ -85,6 +89,26 @@ const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L
   return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, storm: true, ph: 0 };
 });
 const ALL_WAVES = [...WAVES, ...STORM_WAVES];
+// The north's seas run with its own steady wind (oneworld.js TURN, about 60 degrees round from home's). On the way in the waves change
+// over one after the other, the short wind sea first and the long swell last: each dies away, takes its new direction and rises again
+// (TURN_AT: at what share of the way), so half way there are cross seas, as where two winds meet. The share of the way is a function of
+// the place alone, so two boats side by side ride the same sea. At share 0 (home, the coral chain) every number is what it was.
+const TURN_AT = [0.66, 0.54, 0.42, 0.3, 0.2, 0.8, 0.74, 0.6], TURN_W = 0.07;
+let TURNED = 0;
+ALL_WAVES.forEach((w) => { const a = Math.atan2(w.dx, w.dz) + TURN; w.home = [w.dx, w.dz]; w.north = [Math.sin(a), Math.cos(a)]; });
+/** The eight waves as they run at a place's own shores (the wave field solves each island with its own sea). */
+const NORTH_WAVES = ALL_WAVES.map((w) => ({ ...w, dx: w.north[0], dz: w.north[1] }));
+const HOME_WAVES = ALL_WAVES.map((w) => ({ ...w }));
+const wavesAt = (I) => (turnAt(I.x, I.z) > TURN / 2 ? NORTH_WAVES : HOME_WAVES);
+function turnSeas() {
+  let a = 0, b = 0;
+  ALL_WAVES.forEach((w, i) => {
+    const d = TURNED < TURN_AT[i] ? w.home : w.north, m = TURNED > 0 ? sstep(0, TURN_W, Math.abs(TURNED - TURN_AT[i])) : 1;
+    w.dx = d[0]; w.dz = d[1]; a += w.A * w.A; w.A *= m; w.Ah *= m; b += w.A * w.A;
+  });
+  if (b < a) { const g = Math.min(1.25, Math.sqrt(a / b)); for (const w of ALL_WAVES) { w.A *= g; w.Ah *= g; } }   // (the others stand up a little for the one that is down)
+  setWavePhases();
+}
 // The moving origin (origin.js): a wave's phase is k (d . global) - w t. Positions here are local (global - ORIGIN), so each
 // wave carries the phase it has gained at local zero, w.ph = (k (d . ORIGIN)) mod 2 pi in float64, added as a separate last
 // term on the CPU and as uWavePh in every shader that rides the swell (here, dive.js, surf.js). At the home origin it is
@@ -102,6 +126,7 @@ function applySea() {
     w.A = w.storm ? w.A0 * u : w.A0 * (s < 1 ? s : 1 + (s - 1) * w.gain) * (w.small ? small : 1);
     w.Ah = w.A * (w.storm ? 1.1 : sharp);
   }
+  if (TURNED > 0 || WAVES[4].dx !== WAVES[4].home[0]) turnSeas();
   SEA = u > 0 ? ALL_WAVES : WAVES;
   let a2 = 0; for (const w of SEA) a2 += w.A * w.A;
   SWELL = SWELL_U.value = 1.4 * Math.sqrt(a2);   // (half the swell's height: 2.8 times the rms amplitude, as surf.js has it)
@@ -868,11 +893,11 @@ const WATER_FRAG = /* glsl */`
     float capPatch = smoothstep(0.35, 0.65, ft.z);
     // Whitecaps: a wave breaks as its crest goes by, and what it leaves lives and dies in the seconds after: white in a moment,
     // spreading and thinning to lace, gone before the next crest. No state is kept: the time since the last crest passed this
-    // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, scattered
-    // horses in the fair breeze, many in a blow, and none in a lee, where the waves are small.
-    float capK = smoothstep(0.35, 1.8, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
-    float capT = mix(1.16, 0.58, capK) - 0.14 * smoothstep(1.2, 1.9, uWind) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
-    float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;
+    // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, a few
+    // horses in fair weather, plainly more once it breezes up (so you can tell the two from the helm), many in a blow, and none in a lee, where the waves are small.
+    float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
+    float capT = mix(1.16, 0.60, capK) + 0.07 * (1.0 - smoothstep(0.95, 1.12, uWind)) - 0.07 * smoothstep(1.12, 1.3, uWind) * (1.0 - smoothstep(1.7, 2.1, uWind)) - 0.14 * smoothstep(1.4, 1.95, uWind) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
+    float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;   // (the breaking edge bows and frays: not ruled along the crest)
     vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp, bow);
     #ifdef TW_ZONE_TINT
     vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp, bow * 0.7) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp, bow * 0.7);
@@ -1057,8 +1082,8 @@ const WATER_FRAG = /* glsl */`
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
     if (uStars > 0.0 && R.y > 0.05) {
       vec2 sq = R.xz / R.y * 34.0, cell = floor(sq);
-      float hs = twHash(cell), star = step(0.975, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
-      col += vec3(0.85, 0.9, 1.0) * star * uStars * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
+      float hs = twHash(cell), star = step(0.988, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
+      col += vec3(0.85, 0.9, 1.0) * star * uStars * 0.6 * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
     }
 
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
@@ -1109,7 +1134,7 @@ const WATER_FRAG = /* glsl */`
       float face = max(dot(Nd, d / dist), 0.0);
       pool *= 0.45 + 0.75 * smoothstep(0.80, 0.99, face) + 0.25 * (n2 - 0.5);
       float spec = pow(max(dot(R, d / dist), 0.0), 110.0) * (1.0 - smoothstep(Lp.w, Lp.w * 3.0, dist));   // a glitter path, not a wash
-      lampAdd += uTwLampCol[i] * (pool * 0.30 + spec * (0.35 + 0.8 * tw));
+      lampAdd += uTwLampCol[i] * (vec3(0.42, 0.95, 1.05) * pool * 0.2 + spec * (0.35 + 0.8 * tw));   // (the sea takes the red out of the pool: lamplit water is dim green gold, not brown; the glitter keeps the lamp's own colour)
     }
     lampAdd *= 0.55 / (0.55 + max(lampAdd.r, max(lampAdd.g, lampAdd.b)));   // soft ceiling: a warm pool, never a white blowout
     col += lampAdd;
@@ -1360,7 +1385,7 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
   // cells inside it, and a new world, an origin shift or a region change clears them all.
   const pub = tex.image.data, prevOk = new Uint8Array(DEPTH_N * DEPTH_N), backOk = new Uint8Array(DEPTH_N * DEPTH_N);
   const colSrc = new Int32Array(DEPTH_N), rowSrc = new Int32Array(DEPTH_N);
-  let groundSeen = groundDirtySince(Infinity).seq, regionSeen = REGION.pkg;
+  let groundSeen = groundDirtySince(Infinity).seq, regionSeen = REGION.pkg.atlas;
   const stats = { groundAt: 0, reused: 0 };
   const xAt = (c, i) => c + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL;   // (the exact expressions the bake samples at)
   const forget = () => { prevOk.fill(0); backOk.fill(0); };
@@ -1372,7 +1397,7 @@ export function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_
     }
   };
   const checkChanges = () => {
-    if (REGION.pkg !== regionSeen) { regionSeen = REGION.pkg; forget(); }
+    if (REGION.pkg.atlas !== regionSeen) { regionSeen = REGION.pkg.atlas; forget(); }
     const g = groundDirtySince(groundSeen);
     if (g.seq === groundSeen) return;
     if (g.boxes.length < g.seq - groundSeen) forget();   // some boxes already fell off terrain.js's list: trust nothing
@@ -1470,16 +1495,18 @@ function createZoneTint(uniforms) {
   uniforms.uZoneRect = { value: new THREE.Vector3(0, 0, 1 / ZONE_SIZE) };
   uniforms.uOrgZone = { value: new THREE.Vector2() };   // (the moving origin: createOcean keeps it)
   return (fn, centre = null) => {   // centre {x, z}: bake round this local place (a region change, Phase 11 2.5); else where R is
-    const keys = ['shallow', 'mid', 'deep'], data = keys.map(() => new Uint16Array(ZONE_N * ZONE_N * 4)), R = uniforms.uZoneRect.value;
+    const N = centre && centre.n || ZONE_N, SIZE = ZONE_SIZE * N / ZONE_N;   // centre.n: a wider map (the one connected sea), its cells the same size
+    const keys = ['shallow', 'mid', 'deep'], data = keys.map(() => new Uint16Array(N * N * 4)), R = uniforms.uZoneRect.value;
+    R.z = 1 / SIZE;
     if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.z)) { R.x = centre.x; R.y = centre.z; }
-    for (let j = 0, o = 0; j < ZONE_N; j++) for (let i = 0; i < ZONE_N; i++, o += 4) {
-      const t = fn(R.x + ((i + 0.5) / ZONE_N - 0.5) * ZONE_SIZE, R.y + ((j + 0.5) / ZONE_N - 0.5) * ZONE_SIZE);   // (R: home, or where a shift left it)
+    for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
+      const t = fn(R.x + ((i + 0.5) / N - 0.5) * SIZE, R.y + ((j + 0.5) / N - 0.5) * SIZE);   // (R: home, or where a shift left it)
       for (let k = 0; k < 3; k++) {
         const c = t[keys[k]], d = data[k];
         d[o] = THREE.DataUtils.toHalfFloat(c.r); d[o + 1] = THREE.DataUtils.toHalfFloat(c.g); d[o + 2] = THREE.DataUtils.toHalfFloat(c.b); d[o + 3] = one;
       }
     }
-    texs.forEach((tex, k) => { tex.image = { data: data[k], width: ZONE_N, height: ZONE_N }; tex.needsUpdate = true; });
+    texs.forEach((tex, k) => { tex.image = { data: data[k], width: N, height: N }; if (tex.image.width !== tex.userData.n) { tex.dispose(); tex.userData.n = N; } tex.needsUpdate = true; });
   };
 }
 
@@ -1611,7 +1638,9 @@ function createHulls(scene, sprayFx = null) {
 
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
+  const landWind = createWindField({ origin: ORIGIN, region: () => REGION.pkg.atlas }), seaW = { dir: WIND_DIR, speed: WIND_SPEED }; let windT = null;
   const gusts = createGusts();   // seaway: cat's-paws (gusts.js)
+  gusts.land = (x, z, dir) => landWind.near(x, z, dir);   // (few in a lee, strong ones where the wind is squeezed)
   let gustShift = 0;             // s added to the clock for the paws (a co-op guest takes the host's, index.html)
   const uniforms = {
     uWaveA: { value: ALL_WAVES.map((w) => new THREE.Vector4(w.dx, w.dz, w.k, w.A)) },
@@ -1641,7 +1670,7 @@ export function createOcean(scene, world = null) {
     ...seaDetailUniforms(makeSeaDetailTexture()),
   };
   const bakeZoneTint = createZoneTint(uniforms);
-  const field = createWaveField({ waves: ALL_WAVES, islands: regionIslands });   // the waves near land (wavefield.js)
+  const field = createWaveField({ waves: HOME_WAVES, wavesAt, islands: regionIslands });   // the waves near land (wavefield.js)
   Object.assign(uniforms, field.uniforms, { uFldS: SWELL_U }); FLD = field;
   const depthMap = createDepthMap(uniforms), farDepth = createDepthMap(uniforms, FAR_N, FAR_CELL, FAR_REBAKE, FAR_ROWS, '2', 'uDepthSoft');
   if (world) { depthMap.attach(world); farDepth.attach(world); field.attach(world); }
@@ -1702,8 +1731,10 @@ export function createOcean(scene, world = null) {
     // The sea surface pass (seadetail.js): settings.js turns it off with the reflections on Low quality (the plain look).
     seaDetail: { get enabled() { return uniforms.uDetailK.value > 0; }, set enabled(v) { uniforms.uDetailK.value = v ? 1 : 0; } },
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
-    windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
-    attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); field.attach(w); rocks.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
+    windAt: (t) => windAt(t, wind, landWind),  // also refreshes ocean.wind: the wind where the player is (the focus of the last update)
+    seaWind: (t, out = seaW) => windAt(t, out),   // the wind clear of any land (ships far from the player)
+    landWind,                                  // windfield.js: .k and .turn where the player is, .at(x, z, dir) anywhere
+    attachWorld: (w) => { landWind.attach(w); depthMap.attach(w); farDepth.attach(w); field.attach(w); rocks.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
     depthStats: () => ({ near: depthMap.stats, far: farDepth.stats }),   // (perf probes: groundAt calls and cells copied by the two depth maps)
     // setZoneTint(fn): zones.js hands over its tint function, fn(x, z) -> { shallow, mid, deep } colour multipliers; the
     // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea. setZoneTint(fn, { x, z })
@@ -1728,10 +1759,14 @@ export function createOcean(scene, world = null) {
       uniforms.uWind.value = WX.windSpeed / WIND_SPEED;   // look only: whitecaps, wind streaks, glassy patches
       LOOK.windK.value = uniforms.uWind.value;
       const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
-      if (wave === WX.wave && chop === WX.chop) return;
-      WX.wave = wave; WX.chop = chop; uniforms.uChop.value = chop;
+      const turned = Number.isFinite(o.turned) ? clamp(o.turned, 0, 1) : TURNED;   // how far the seas have turned with the wind (weather.js): 0 home's way, 1 the north's
+      if (wave === WX.wave && chop === WX.chop && turned === TURNED) return;
+      if (turned !== TURNED) {   // the ripples and streaks change over at half way, in a slick of smooth water where the two seas meet
+        const a = WIND_DIR + (turned > 0.5 ? TURN : 0); uniforms.uWindDir.value.set(Math.sin(a), Math.cos(a)); TURNED = turned;
+      }
+      WX.wave = wave; WX.chop = chop; uniforms.uChop.value = turned > 0 && turned < 1 ? chop * (0.2 + 0.8 * sstep(0.01, 0.07, Math.abs(turned - 0.5))) : chop;
       applySea();
-      for (let i = 0; i < ALL_WAVES.length; i++) { uniforms.uWaveA.value[i].w = ALL_WAVES[i].A; uniforms.uWaveB.value[i].y = ALL_WAVES[i].Ah; }
+      for (let i = 0; i < ALL_WAVES.length; i++) { const A = uniforms.uWaveA.value[i]; A.x = ALL_WAVES[i].dx; A.y = ALL_WAVES[i].dz; A.w = ALL_WAVES[i].A; uniforms.uWaveB.value[i].y = ALL_WAVES[i].Ah; }
       uniforms.uWaveN.value = SEA.length;
     },
     // setRogue({ x, z, dx, dz, t0, speed, amp, life }): one big wave starting at (x, z) at time t0, running along (dx, dz).
@@ -1758,7 +1793,8 @@ export function createOcean(scene, world = null) {
     // force: shelterAt, depthAt, surfAt, currentAt, wakeAt; feelAt(x, z, t, except): heightAt with the wakes of other boats (seaforce.js)
     force, feelAt,
     update(t, focus) {
-      windAt(t, wind);
+      landWind.update(windT === null ? NaN : t - windT, focus.x, focus.z, WX.windDir); windT = t;
+      windAt(t, wind, landWind);
       gusts.update(t + gustShift, WX.windDir, WX.windSpeed, WX.gust ?? gustAuto(WX.windSpeed), focus.x, focus.z);   // seaway: cat's-paws
       uniforms.uT.value = t;
       uniforms.uFocus.value.copy(focus);
@@ -2437,7 +2473,7 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, press: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, dig: 0, yo: 0, swing: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0, gustT: 0, plane: 0, dig: 0, yo: 0, swing: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   let duck = 0;   // the helmsman ducking under the boom as it comes across (0 to 1; drawing only)
@@ -2581,9 +2617,10 @@ export function createBoat(scene, ocean, world) {
   // (GUST_LAG s per metre). Exactly 0 while no paw is over her, so a day without gusts sails exactly as before.
   function feelGust(x, z, t, dt) {
     const g = ocean.gustAt ? ocean.gustAt(x, z, t) : 0;
-    if (g === 0 && st.gust < 1e-5) return (st.gust = 0);
+    if (g === 0 && st.gust < 1e-5) return (st.gust = st.gustT = 0);
     seaway.shape(model.geom ? model.geom.tier | 0 : 0);
-    st.gust += (g - st.gust) * Math.min(1, dt / (GUST_LAG * seaway.len));
+    const e = Math.min(1, dt / (GUST_LAG * seaway.len)); st.gust += (g - st.gust) * e;
+    st.gustT += ((g > 0 && ocean.gusts ? ocean.gusts.turn : 0) - st.gustT) * e;   // (gusts.js: a paw fans out, so it lifts her or heads her as she sails through)
     return st.gust;
   }
   const bowX = () => group.position.x + Math.sin(boat.heading) * ROLLER.z, bowZ = () => group.position.z + Math.cos(boat.heading) * ROLLER.z;
@@ -2612,6 +2649,7 @@ export function createBoat(scene, ocean, world) {
   const boat = {
     syncHull,   // (for whoever moves her after update() in the same frame: shipyard.js)
     group, position: group.position, heading: 0, speed: 0,
+    towLoad: 0,                                    // what she has in tow (wrecks.js): drag it adds, 1/s; 0 = nothing
     driveMult: 1,                                  // multiplies the sails' driving force (sails upgrade); 1 = stock
     tune: TU,                                      // handling numbers of the hull she is now (shipyard.js sets them per tier)
     sailPlan: null,                                // shipyard.js: (F, aws, awa, boomAngle, power, sailForces, st) adds the other sails of a larger rig to F
@@ -2694,6 +2732,7 @@ export function createBoat(scene, ocean, world) {
     get wetness() { return st.wet; },             // 0..1: how much water is coming over the deck (fades in a few seconds)
     get gale() { return st.gale; },               // 0..1: how far into heavy weather the wind is
     get surfing() { return st.surf; },            // 0..1: carried down the face of a following sea
+    get planing() { return st.plane; },           // 0..1: a light hull up and going in a puff
     get gust() { return st.gust; },               // the cat's-paw she is in: relative extra wind on her sails (0 = none)
     // ── Camera ── fade the rig when it hides the player from the camera. cam, target: world points; on: false at the helm.
     viewFade(cam, target, on, dt) {
@@ -2781,12 +2820,12 @@ export function createBoat(scene, ocean, world) {
 
       // Apparent wind = true wind minus boat velocity; (px, pz) is where it comes from, in the boat frame.
       const wsp = feelGust(pos.x, pos.z, t, dt) > 0 ? wind.speed * (1 + st.gust) : wind.speed;   // seaway: a cat's-paw over her
-      const wx = Math.sin(wind.dir) * wsp, wz = Math.cos(wind.dir) * wsp;
+      const wdir = wind.dir + st.gustT, wx = Math.sin(wdir) * wsp, wz = Math.cos(wdir) * wsp;
       const ax = wx - (fx * boat.speed + lx * st.lee), az = wz - (fz * boat.speed + lz * st.lee);
       let aws = Math.hypot(ax, az), awa = Math.atan2(-(ax * lx + az * lz), -(ax * fx + az * fz));   // + = from port
       const pupWind = !!pup && Number.isFinite(pup.awa) && Number.isFinite(pup.aws);   // co-op guest: the host's apparent wind, so every sail sets as the host's
       if (pupWind) { awa = pup.awa; aws = pup.aws; }
-      const twa = wrapPi(wind.dir + Math.PI - boat.heading);                                        // true wind angle
+      const twa = wrapPi(wdir + Math.PI - boat.heading);                                        // true wind angle
       const windward = awa >= 0 ? 1 : -1;
 
       // Sheet: W hauls in, S eases. The boom goes as far to leeward as the sheet and the wind allow.
@@ -2845,7 +2884,7 @@ export function createBoat(scene, ocean, world) {
           au += T * (rx * fx + rz * fz); al += tl; yawAcc = tl * 0.9;
         }
         if (ocean.force) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); au += 0.5 * (seaCur.x * fx + seaCur.z * fz); al += 0.7 * (seaCur.x * lx + seaCur.z * lz); }   // the stream and the wash of the surf pull at her; her cable holds (0 in open water)
-        boat.speed = (boat.speed + au * dt) * Math.exp(-(riding && anc.state === 'dropping' ? 0.6 * TU.wayK : 1.0) * dt);
+        boat.speed = (boat.speed + au * dt) * Math.exp(-(riding && anc.state === 'dropping' ? 0.6 * TU.wayK : Math.min(1, 0.35 + 0.73 * TU.wayK)) * dt);
         st.lee = (st.lee + al * dt) * Math.exp(-1.6 * dt);
         st.yawRate = (st.yawRate + yawAcc * dt) * Math.exp(-1.4 * dt);
         boat.heading += st.yawRate * dt;
@@ -2853,8 +2892,14 @@ export function createBoat(scene, ocean, world) {
         boat.oars.step(dt, crewed ? input : null, st, boat, TU);   // rowing.js: W/S row, A/D turn
       } else {
         // Forward motion: drive against hull drag (plus the cost of turning hard).
-        const over = Math.max(0, Math.abs(v) - HULL_SPEED * TU.hull * (boat.driveMult ?? 1));   // better sails also raise the speed where drag bites
-        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate)) * (v < 0 ? 6 : 1);   // hulls hate going astern
+        // A puff with the wind free lifts a light hull onto her own bow wave and she goes (TU.plane, heel.js): only in a cat's-paw, so it comes to
+        // whoever sails for the dark water, and it leaves her a little after the paw has.
+        if (TU.plane > 0) {
+          const want = st.gust > 0 && v > 0 ? sstep(0.03, 0.14, st.gust) * sstep(5.5, 8, wsp) * sstep(1, 1.4, Math.abs(twa)) * sstep(0.65, 0.9, v / (HULL_SPEED * TU.hull)) * hoist * st.reefA : 0;
+          st.plane += (want - st.plane) * Math.min(1, dt * (want > st.plane ? 1.8 : 0.4)); if (want === 0 && st.plane < 1e-4) st.plane = 0;
+        }
+        const over = Math.max(0, Math.abs(v) - HULL_SPEED * TU.hull * (boat.driveMult ?? 1) * (1 + TU.plane * st.plane));   // better sails also raise the speed where drag bites
+        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate) + boat.towLoad) * (v < 0 ? 6 : 1);   // hulls hate going astern
         boat.speed += (drive - drag) * TU.acc * dt;
         if (sw > 0) boat.speed += seaPush(sw, v, over, dt) * dt;   // a seaway: surfing down following seas, checked by head seas
         else if (st.surf !== 0 || st.seaA !== 0) st.surf = st.punch = st.seaA = st.dig = 0;
@@ -2953,7 +2998,7 @@ export function createBoat(scene, ocean, world) {
       const heelTarget = windward * (Math.min(st.gust > 0 ? HEEL_FAIR * (1 + GUST_HEEL * st.gust) : HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45)) * TU.heel;
       st.press += (heelTarget - st.press) * Math.min(1, dt * 2.2);
       st.heel = drawnHeel(st.press, TU);
-      const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig;   // heel.js: drawn, never read back by the sailing
+      const lean = st.heel, squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU) - 0.03 * TU.dig * st.dig + 0.1 * TU.plane * st.plane;   // heel.js: drawn, never read back by the sailing
       const rollIn = lean - st.yawRate * v * 0.02 + st.kick;
       if (ride > 0) rideSeaway(ride, swRide, squat, rollIn, fx, fz, lx, lz, t, dt);   // a seaway: she rides the real surface
       else {
@@ -3106,7 +3151,7 @@ export function createBoat(scene, ocean, world) {
       }
       slamK = Math.max(slamK * Math.exp(-dt * 2.5), clamp((slam - 0.25) * 1.2, 0, 1));
       HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, st.yawRate);
-      let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) : 0;
+      let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) * (1 + 3 * TU.plane * st.plane) : 0;   // (and more as a light hull lifts and goes)
       if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
       if (st.broach > 0) rate += 40 * st.broach;
       spray.setWind(wx, wz);

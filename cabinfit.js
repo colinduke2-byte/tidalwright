@@ -101,6 +101,20 @@ function homely(c, t, id, out) {
     for (let i = 0; i < 6; i++) { const u = (i + 0.5) / 6, k = Math.sin(Math.PI * u); B.geo(new THREE.SphereGeometry(0.052, 8, 6), cols[i % cols.length], B.at(x + (i % 2 ? 0.03 : -0.03), y - 0.17 * k - 0.03, z + (u - 0.5) * l * 0.8), K.CLOTH); }
     for (const o of [-0.075, 0, 0.075]) { let a = V(x, y, z - l / 2); for (let i = 1; i <= 6; i++) { const u = i / 6, k = Math.sin(Math.PI * u), b = V(x + o * k, y - 0.25 * k + Math.abs(o) * 1.2 * k, z + (u - 0.5) * l); B.rod(a, b, 0.004, 0.004, FIT.rope, 3); a = b; } }
   };
+  // Pictures, so no wall is bare: a frame, a painted sea and what sails on it. On her side (sx 1 port, -1 starboard) at height y, lying to
+  // the slope of the wall there; or on a bulkhead (face 1 looking forward, -1 aft) at x.
+  const HUES = [['#a9cbd0', '#3f7f8c', '#efe6cf'], ['#e6b98a', '#5c6f86', '#b8533a'], ['#c9d7c0', '#4c7a6a', '#d9b25a'], ['#d8c9a6', '#7c6a4a', '#8c3a2c']];
+  const picture = (at, w, h, k, frame = COL.woodDark) => {
+    B.tag('cabin-homely');
+    const [sky, sea, sail] = HUES[k % 4], m = new THREE.Matrix4(), X = new THREE.Vector3(), Yv = new THREE.Vector3(), N = new THREE.Vector3(), o = new THREE.Vector3();
+    if (at.sx) { const { sx, y, z } = at, f = at.wall ? xWall : (yy, zz) => xh(zz, yy), P = (yy, zz) => V(sx * (f(yy, zz) - 0.012), yy, zz), c0 = P(y, z); Yv.copy(P(y + h / 2, z)).sub(P(y - h / 2, z)).normalize(); X.copy(P(y, z + sx * w / 2)).sub(P(y, z - sx * w / 2)).normalize(); N.crossVectors(X, Yv).normalize(); Yv.crossVectors(N, X); o.copy(c0); }
+    else { X.set(at.face, 0, 0); Yv.set(0, 1, 0); N.set(0, 0, at.face); o.set(at.x, at.y, at.z + at.face * 0.008); }
+    m.makeBasis(X, Yv, N).setPosition(o);
+    const q = (x0, x1, y0, y1, d, col) => B.quad(V(x0, y0, d).applyMatrix4(m), V(x1, y0, d).applyMatrix4(m), V(x1, y1, d).applyMatrix4(m), V(x0, y1, d).applyMatrix4(m), col, N, N, N, N, K.CLOTH), t2 = (a, b2, c2, d, col) => B.tri(V(a[0], a[1], d).applyMatrix4(m), V(b2[0], b2[1], d).applyMatrix4(m), V(c2[0], c2[1], d).applyMatrix4(m), col, N, N, N, K.CLOTH);
+    B.geo(new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.016), frame, m, K.PANEL);
+    q(-w / 2, w / 2, -h * 0.12, h / 2, 0.0095, sky); q(-w / 2, w / 2, -h / 2, -h * 0.12, 0.0095, sea);
+    const u = h * 0.36; t2([-u * 0.62, -h * 0.13], [u * 0.08, -h * 0.13], [u * 0.08, u], 0.0105, sail); t2([u * 0.14, -h * 0.13], [u * 0.6, -h * 0.13], [u * 0.14, u * 0.85], 0.0105, sail); q(-u * 0.6, u * 0.55, -h * 0.22, -h * 0.15, 0.0105, '#3a2c24');
+  };
   const slung = Math.min(yc, yd(zf)) , zm = (za + 0.5 + zf) / 2;
   if (id === 'smack') {
     B.tag('cabin-homely');
@@ -126,18 +140,23 @@ function homely(c, t, id, out) {
     B.tag('cabin-homely');
     for (const [x, z] of [[xs + 0.12, za + 0.85], [-(xs + 0.1), zf - 0.45]]) {
       const y = yc - 0.27; B.rod(V(x, yc - 0.01, z), V(x, y + 0.1, z), 0.004, 0.004, COL.woodDark, 3);
-      B.geo(new THREE.SphereGeometry(0.1, 12, 9), '#c8372d', B.at(x, y, z, 0, 0, 0, 1, 0.82, 1), K.CLOTH);
+      B.geo(new THREE.SphereGeometry(0.1, 12, 9), '#c8372d', B.at(x, y, z, 0, 0, 0, 1, 0.82, 1), K.PAPER);
       for (const k of [-1, 1]) B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.022, 10), '#d8a93e', B.at(x, y + k * 0.083, z), K.METAL);
       B.rod(V(x, y - 0.09, z), V(x, y - 0.2, z), 0.006, 0.014, '#d8a93e', 5, true);
     }
-    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs - 0.08, yc - 0.42, za + 0.95), col: new THREE.Color('#ff7a4a'), power: 0.09, flicker: 0.4 });
+    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs - 0.08, yc - 0.42, za + 0.95), col: new THREE.Color('#ff7a4a'), power: 0.16, flicker: 0.4 });
+    for (const sx of [1, -1]) for (let i = 0; i < 2; i++) { const z = lerp(za + 0.75, zf - 0.6, i) , y0 = (yd(z) + py - PR) / 2 + 0.03; picture({ sx, wall: true, y: y0, z }, 0.42, Math.min(0.3, (py - PR - yd(z)) * 0.62), i + (sx > 0 ? 0 : 2), '#6a2f1e'); }   // four painted boards along the house sides
     const y = sole + 1.32, z = za + 0.012, x = -(xs + 0.12);   // the scroll on the after bulkhead: a mountain and a sail in ink
     box(0.24, 0.44, 0.004, '#ece2c8', x, y, z, K.CLOTH); for (const k of [-1, 1]) B.rod(V(x - 0.14, y + k * 0.225, z + 0.008), V(x + 0.14, y + k * 0.225, z + 0.008), 0.011, 0.011, COL.woodDark, 6, true);
     for (const [px, py2, w, h, rz] of [[-0.03, 0.06, 0.012, 0.15, 0.6], [0.045, 0.05, 0.012, 0.17, -0.65], [0.0, -0.1, 0.13, 0.008, 0.05], [-0.02, -0.06, 0.05, 0.05, 0.78], [0.07, -0.16, 0.022, 0.022, 0]]) box(w, h, 0.003, px === 0.07 ? '#b5382c' : '#33322f', x + px, y + py2, z + 0.004, K.CLOTH, 0, 0, rz);
   }
   if (id === 'ketch') { curtains(['#31566b', '#dfe4da']); net(-(xs + 0.12), yc - 0.05, zm - 0.55, 0.5, ['#9db35a', '#d9b64a', '#c65b2e']); }
-  if (id === 'brig') { net(-(xs + 0.14), slung - 0.05, zm - 0.1, 0.6, ['#d98f33', '#c9a15a', '#b9672f']); net(-(xs + 0.36), slung - 0.05, zm + 0.1, 0.55, ['#b6c07a', '#d9c98e']); }
-  if (id === 'barque') {   // the saloon table on turned legs before the starboard settee, a bench inboard of it, laid with a chart, mugs and a brass lamp; nets of stores over the galley
+  if (id === 'brig') { for (const [z, k] of [[zm - 0.45, 1], [zm + 0.45, 0]]) picture({ sx: 1, y: ysh + 0.52, z }, 0.44, 0.3, k, '#8a5a2a'); picture({ sx: -1, y: ysh + 0.66, z: za + 0.8 }, 0.4, 0.3, 2, '#8a5a2a'); picture({ face: 1, x: -(xs + 0.3), y: sole + 1.62, z: za }, 0.36, 0.28, 3, '#8a5a2a');
+    net(-(xs + 0.14), slung - 0.05, zm - 0.1, 0.6, ['#d98f33', '#c9a15a', '#b9672f']); net(-(xs + 0.36), slung - 0.05, zm + 0.1, 0.55, ['#b6c07a', '#d9c98e']); }
+  if (id === 'barque') {
+    for (const [z, k] of [[za + 1.2, 0], [za + 2.7, 1], [za + 4.2, 2]]) picture({ sx: 1, y: ysh + 0.68, z }, 0.66, 0.44, k, '#b48a3e'); picture({ sx: -1, y: ysh + 1.02, z: zf - 0.9 }, 0.6, 0.42, 3, '#b48a3e');
+    for (const [x, k] of [[-1.25, 1], [1.45, 3]]) picture({ face: 1, x, y: sole + 1.66, z: za }, 0.7, 0.5, k, '#b48a3e'); picture({ face: -1, x: 1.7, y: sole + 1.66, z: zf }, 0.7, 0.5, 2, '#b48a3e');
+    // the saloon table on turned legs before the starboard settee, a bench inboard of it, laid with a chart, mugs and a brass lamp; nets of stores over the galley
     B.tag('cabin-homely');
     const x = -1.12, z0 = 3.0, z1 = 4.3, zc = (z0 + z1) / 2, y = sole + 0.76, hw = 0.33;
     box(2 * hw, 0.04, z1 - z0, COL.wood, x, y - 0.02, zc); for (const k of [-1, 1]) { box(0.018, 0.05, z1 - z0, COL.woodDark, x + k * hw, y - 0.005, zc); box(2 * hw, 0.05, 0.018, COL.woodDark, x, y - 0.005, zc + k * (z1 - z0) / 2); }
@@ -227,7 +246,7 @@ function mk(c, blocks = []) {
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.12 * Math.cos(p.getY(i) / h * Math.PI); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
     g.computeVertexNormals();
     B.geo(g, FIT.cask, B.at(x, y, z, lying ? Math.PI / 2 : 0, 0, 0), K.PANEL);
-    for (const f of [-0.32, 0.32]) B.geo(new THREE.TorusGeometry(r * (1 + 0.12 * Math.cos(f * Math.PI)), 0.008, 3, 12), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? 0 : Math.PI / 2, 0, 0), K.METAL);
+    for (const f of [-0.32, 0.32]) { const R = (q) => r * (1 + 0.12 * Math.cos((f + q) * Math.PI)) + 0.006; B.geo(new THREE.CylinderGeometry(R(0.03), R(-0.03), 0.024, 12, 1, true), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? Math.PI / 2 : 0, 0, 0), K.METAL); }
   };
   return { box, berth, oilskin, lantern, chest, sailbag, cask, block };
 }
@@ -275,6 +294,16 @@ function crewBunks(c, t, out = null) {
     const xc = xin0 - 0.24, cz = [z0 + 0.8, z1 - 0.9];
     t.chest(xc, cz[0], sole2, FIT.chest, Math.PI / 2); t.chest(-xc, cz[1], sole2, FIT.chestB, Math.PI / 2);
     out.blocks.push({ x0: xc - 0.2, x1: xin0 + 0.1, z0: cz[0] - 0.33, z1: cz[0] + 0.33 }, { x0: -xin0 - 0.1, x1: -xc + 0.2, z0: cz[1] - 0.33, z1: cz[1] + 0.33 });
+    if (xin0 > 1.35) {   // the barque's wide half deck: the apprentices' mess table down the middle, a bench each side, a game of draughts left on it
+      const { B, COL, codes: K } = c, zc = (z0 + z1) / 2 + 0.35, y = sole2 + 0.74, L = 1.5;
+      t.box(0.62, 0.04, L, COL.wood, 0, y, zc, K.PANEL); for (const k of [-1, 1]) t.box(0.02, 0.05, L, COL.woodDark, k * 0.31, y + 0.015, zc, K.PANEL);
+      for (const k of [-1, 1]) { t.box(0.5, 0.05, 0.09, COL.woodDark, 0, sole2 + 0.03, zc + k * 0.52, K.PANEL); t.box(0.09, 0.66, 0.07, COL.woodDark, 0, sole2 + 0.38, zc + k * 0.52, K.PANEL);
+        t.box(0.24, 0.035, L - 0.1, COL.wood, k * 0.56, sole2 + 0.44, zc, K.PANEL); for (const q of [-1, 1]) t.box(0.2, 0.42, 0.04, COL.woodDark, k * 0.56, sole2 + 0.21, zc + q * 0.55, K.PANEL); }
+      t.box(0.03, 0.05, 1.04, COL.woodDark, 0, sole2 + 0.2, zc, K.PANEL);
+      t.box(0.32, 0.012, 0.32, '#e2d2a8', 0.02, y + 0.027, zc - 0.1, K.PAINT, 0, 0.12, 0); for (let i = 0; i < 4; i++) for (let j = i % 2; j < 4; j += 2) t.box(0.07, 0.003, 0.07, '#5a3a26', -0.09 + i * 0.074, y + 0.034, zc - 0.21 + j * 0.074, K.PAINT, 0, 0, 0);
+      for (const [mx, mz, col] of [[0.2, 0.32, '#3f6f93'], [-0.19, 0.42, '#e4ddca'], [-0.2, -0.5, '#8c2f2a']]) B.geo(new THREE.CylinderGeometry(0.036, 0.032, 0.08, 8), col, B.at(mx, y + 0.06, zc + mz), K.PAINT);
+      out.blocks.push({ x0: -0.7, x1: 0.7, z0: zc - L / 2 - 0.05, z1: zc + L / 2 + 0.05 });
+    }
   } else t.chest(0, z1 - 0.3, sole2, FIT.chest, 0.05);   // (one at the forward end, the way between the bunks kept clear)
   for (const [k, col] of [[0, FIT.oilskin], [1, '#2f3a42']]) t.oilskin(besideDoor(c, k), c.yd(zf) - 0.12, zf + 0.014, 1, col);
   t.lantern(0, (z0 + z1) / 2, 0.11);
@@ -431,7 +460,8 @@ function catDinette(c, t) {
 
 /** An upholstered shape w x h x d about its middle: rounded all over, boxy with a high p (a seat pad about 7), plump with a low one
  *  (a loose cushion about 3). Its normals are its own, so it shades softly with few triangles. */
-export function softPad(w, h, d, p = 7, seg = 18) {
+// hide: [axis 0 x, 1 y; sign; from]: the side that lies against the seat or the hull, never seen, is left out beyond `from` of its half thickness
+export function softPad(w, h, d, p = 7, seg = 18, hide = null) {
   const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.6)), P = g.attributes.position, N = g.attributes.normal, half = [w / 2, h / 2, d / 2], q = [0, 0, 0], m = [0, 0, 0];
   for (let i = 0; i < P.count; i++) {
     q[0] = P.getX(i); q[1] = P.getY(i); q[2] = P.getZ(i);
@@ -440,6 +470,7 @@ export function softPad(w, h, d, p = 7, seg = 18) {
     for (let k = 0; k < 3; k++) { q[k] *= r; m[k] = Math.sign(q[k]) * Math.abs(q[k]) ** (p - 1) / half[k]; l += m[k] * m[k]; }
     l = Math.sqrt(l) || 1; P.setXYZ(i, q[0] * half[0], q[1] * half[1], q[2] * half[2]); N.setXYZ(i, m[0] / l, m[1] / l, m[2] / l);
   }
+  if (hide) { const [k, sg, f] = hide, I = g.index, get = k ? (i) => P.getY(i) : (i) => P.getX(i), keep = []; for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.some((v) => get(v) * sg < f * half[k])) keep.push(...t); } g.setIndex(keep); }
   return g;
 }
 

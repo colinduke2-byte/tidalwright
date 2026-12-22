@@ -60,14 +60,15 @@ const DAY_S = 20 * 60;   // state.js DAY_SECONDS (kept here so this file needs n
 // ═════════════════════════════ THE TABLE (every number of the trade economy) ═════════════════════════════
 export const ECON = {
   kg: { light: 3, medium: 8, heavy: 20 },          // one parcel with its container, kg
-  want: { light: 8, medium: 6, heavy: 6 },          // parcels a market takes at its best price, by weight class
+  want: { light: 16, medium: 12, heavy: 12 },       // (twice what it was: a bigger hold must be worth filling) parcels a market takes at its best price, by weight class
   stockK: 4,                                        // a maker holds want x stockK parcels at its price
   role: {
     made: { sell: 0.7, buy: 1 },                    // the maker: buys back for 0.7, sells at the table price
     wanted: { sell: 1.6 },                          // an island that needs it (the draft's salt: 10 at the cays, 16 at the Key)
     other: { sell: 1.15 },                          // anywhere else
   },
-  sellSteps: [1, 0.7, 0.4],                         // each further lot of `want` parcels (the draft's flooded market: 16, 11, 6)
+  sellSteps: [1, 0.85, 0.5],                         // each further lot of `want` parcels (the draft's flooded market: 16, 11, 6)
+  trusted: [1.5, 2],                                // times `want` for a captain with 35 and with 80 reputation in Gullhaven
   buySteps: [1, 1.2, 1.5],                          // each further lot of `stock` parcels bought from the maker
   use: 0.5,                                         // a market works through want x use parcels a day of what you sold it
   make: 0.25,                                       // a maker makes stock x make parcels a day of what you bought
@@ -215,13 +216,13 @@ export function basePrice(market, good, side, day, { swing = true, markets = MAR
  * floor((p + k) / want); side 'buy': at step floor((-p + k) / stock). Rounded to whole coins, never under 1.
  * fresh: optional array of freshness per parcel (sell side).
  */
-export function unitPrices(base, good, side, p, qty, fresh = null) {
+export function unitPrices(base, good, side, p, qty, fresh = null, more = 1) {
   const out = [];
   if (base == null || !(qty > 0)) return out;
   for (let k = 0; k < qty; k++) {
     let m;
     if (side === 'buy') m = stepAt(ECON.buySteps, Math.floor((Math.max(0, -p) + k) / stockOf(good)));
-    else m = stepAt(ECON.sellSteps, Math.floor((Math.max(0, p) + k) / wantOf(good)));
+    else m = stepAt(ECON.sellSteps, Math.floor((Math.max(0, p) + k) / (wantOf(good) * more)));
     const f = fresh ? (fresh[k] ?? 1) : 1;
     out.push(Math.max(1, Math.round(base * m * f)));
   }
@@ -348,6 +349,8 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
 
   // ---- cargo ----
   const lots = () => { const id = boatId() || 'sloop'; return E.cargo[id] || (E.cargo[id] = []); };
+  /** Weight of the trade goods left aboard one of my boats (by her id), sailed or not: shipyard.js asks before it sells her. */
+  const cargoKgOf = (id) => (E.cargo[id] || []).reduce((a, l) => a + l.n * kgOf(l.g), 0);
   const cargoKg = () => lots().reduce((a, l) => a + l.n * kgOf(l.g), 0);
   const cargoCount = (good) => lots().reduce((a, l) => a + (l.g === good ? l.n : 0), 0);
   function freeKg() { const cap = state.stat ? state.stat('holdKg') : 0; return Math.max(0, cap - state.holdKgUsed()); }
@@ -389,16 +392,18 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
     if (!GOOD[good]) return { ok: false, reason: 'There is no such trade good.', units: [], total: 0, steps: [] };
     const base = basePrice(market, good, side, today(), { markets });
     if (base == null) return { ok: false, reason: `${GOOD[good].name} is not sold at ${markets[market].name}. It comes from ${MARKET_NAMES[GOOD[good].made]}.`, units: [], total: 0, steps: [] };
-    const units = unitPrices(base, good, side, pAt(market, good), Math.max(0, Math.floor(qty)));
+    const units = unitPrices(base, good, side, pAt(market, good), Math.max(0, Math.floor(qty)), null, more());
     return { ok: true, units, total: units.reduce((a, b) => a + b, 0), steps: stepsOf(units) };
   }
+  /** A captain Gullhaven trusts sells larger consignments at the best price: half as much again from 35 reputation, twice from 80 (missions.js REP_TIERS). */
+  function more() { const r = state.g.town?.m?.rep | 0; return r >= 80 ? ECON.trusted[1] : r >= 35 ? ECON.trusted[0] : 1; }
   function quoteCargo(market, good, qty) {
     const have = cargoCount(good), n = Math.min(have, Math.max(0, Math.floor(qty ?? have)));
     const base = basePrice(market, good, 'sell', today(), { markets });
     if (!markets[market] || base == null) return { ok: false, reason: 'Nobody trades that there.', units: [], total: 0, steps: [] };
     const fresh = [], t = now(); let left = n;
     for (const l of lots()) { if (l.g !== good) continue; for (let i = 0; i < l.n && left > 0; i++, left--) fresh.push(freshAt(l.g, l.t, t)); if (!left) break; }
-    const units = unitPrices(base, good, 'sell', pAt(market, good), n, fresh);
+    const units = unitPrices(base, good, 'sell', pAt(market, good), n, fresh, more());
     return { ok: n > 0, reason: n > 0 ? undefined : `You carry no ${GOOD[good].name.toLowerCase()}.`, units, total: units.reduce((a, b) => a + b, 0), steps: stepsOf(units) };
   }
   function priceTable(market) {
@@ -547,7 +552,7 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
   }
 
   return {
-    quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoCount, addCargo, takeCargo, addMarket, traded,
+    quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoKgOf, cargoCount, addCargo, takeCargo, addMarket, traded,
     priceTable, seen, noteSeen, update, freeKg, priceOf,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     marketName: (id) => (markets[id] ? markets[id].name : ''),

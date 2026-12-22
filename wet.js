@@ -1,0 +1,93 @@
+// Tidewright: rain on things. While it rains every deck, dock, street, roof, sail and rock goes dark and takes a sheen of the sky,
+// drops ring on what lies flat, water runs down what stands steep, puddles gather on level ground, and lamps shine in it; when
+// the rain has passed it all dries off in patches over some minutes. One set of uniforms and one piece of shader that shared.js
+// puts into every toon surface. Dry, it costs one comparison a pixel; no texture, no draw call, no pass.
+//   WET                      the uniforms: k (wetness 0..1, rain falling 0..1, time, how much of it is on land), inv (world to the boat
+//                            you sail: ocean.js HULL.uHullInv) and hull (half her width, stern z, bow z; width 0: none): marks on her keep their place on her
+//   WET_GLSL, WET_APPLY      the GLSL: the functions, and the lines that go in just before the haze (colour already encoded)
+//   stepWet(w, dt, rain, sun, wind) -> the new wetness (pure): soaked in about 12 s of rain, dry in 3 to 6 minutes
+import * as THREE from 'three';
+
+export const WET = {
+  k: { value: new THREE.Vector4(0, 0, 0, 0) },
+  inv: { value: new THREE.Matrix4() }, hull: { value: new THREE.Vector3(0, 0, 0) },
+};
+export const WET_LOOK = { soak: 12, dry: [360, 170], dark: 0.72, sheen: 0.8, ringFar: 26, streakFar: 60 };
+
+export function stepWet(w, dt, rain, sun = 0.5, wind = 7) {
+  if (!(dt > 0)) return w;
+  if (rain > 0.02) return w + (Math.max(w, Math.min(1, 0.35 + rain * 1.3)) - w) * (1 - Math.exp(-dt * (0.3 + rain) / WET_LOOK.soak));
+  const T = WET_LOOK.dry[0] + (WET_LOOK.dry[1] - WET_LOOK.dry[0]) * Math.min(1, 0.7 * sun + 0.03 * wind);
+  return Math.max(0, w - dt / T);
+}
+
+// The shade of the clouds on the land (not on the sea: dark patches there read as faults): soft, a few hundred metres across, drifting
+// with the wind. It dims the key light alone. SHADE.value: drift x, z (m), strength 0..1 (sky.js: none by night or under a closed sky), near (1 ashore; 0 afloat: then it shows only on land well off,
+// or your boat would darken on a sea that does not).
+export const SHADE = { value: new THREE.Vector4(0, 0, 0, 0) };
+export const SHADE_GLSL = /* glsl */`
+  uniform vec4 uTwShade;
+  float twCloudShade(vec2 p) {
+    if (uTwShade.z < 0.01) return 1.0;
+    float k = max(uTwShade.w, smoothstep(60.0, 200.0, distance(p, cameraPosition.xz))); if (k <= 0.0) return 1.0;
+    vec2 q = (p + uTwShade.xy) * 0.00476;
+    float v = sin(q.x + 1.6 * sin(q.y * 0.73 + 0.4)) + sin(q.y * 1.21 + 1.4 * sin(q.x * 0.61 + 2.0)) + 0.35 * sin(q.x * 3.1 + 2.0 * sin(q.y * 2.3));
+    return 1.0 - 0.40 * k * uTwShade.z * smoothstep(0.35, 1.15, v);
+  }
+`;
+export const WET_GLSL = /* glsl */`
+  uniform vec4 uTwWet; uniform mat4 uTwWetB; uniform vec3 uTwWetH;
+  float twWetH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float twWetN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(twWetH2(i), twWetH2(i + vec2(1.0, 0.0)), f.x), mix(twWetH2(i + vec2(0.0, 1.0)), twWetH2(i + 1.0), f.x), f.y); }
+  // Rings where drops land: one drop a cell a cycle, its ring growing and fading. fp: a pixel's size (m)
+  float twWetRings(vec2 p, float t, float fp) {
+    float a = 0.0;
+    for (int k = 0; k < 2; k++) {
+      vec2 q = p * (k == 0 ? 4.2 : 6.7) + float(k) * 7.3, c = floor(q); float h = twWetH2(c), u = t * (1.5 + h) + h * 9.0, n = floor(u), f = u - n;
+      vec2 o = 0.28 + 0.44 * vec2(twWetH2(c + n * 1.7), twWetH2(c - n * 2.3 + 5.0)); float r = length(q - c - o), w = 0.05 + fp * 5.0;
+      a += (1.0 - smoothstep(0.0, w, abs(r - f * 0.27))) * (1.0 - f) * (1.0 - f) * step(0.3, twWetH2(c + n));
+    }
+    return a;
+  }
+`;
+export const WET_APPLY = /* glsl */`
+        if (uTwWet.w > 0.01 && uTwUw.x < 0.5) {   // dusk and night: tarred walls and dark roofs keep a breath of the sky, or they are black holes (sky.js sets how much)
+          float twDk = 1.0 - smoothstep(0.02, 0.22, dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1)));
+          gl_FragColor.rgb += vec3(0.075, 0.088, 0.125) * (uTwWet.w * twDk * (0.75 + 0.35 * normalize(vTwNormal).y));
+        }
+        if (uTwWet.x > 0.004 && uTwUw.x < 0.5 && uTwRefl < 0.5 && vTwWorld.y > -0.05) {
+          vec3 twWn = normalize(vTwNormal), twWv = cameraPosition - vTwWorld; float twWd = length(twWv); twWv /= max(twWd, 0.001);
+          vec3 twWp = vTwWorld, twWm = twWn, twWq = (uTwWetB * vec4(vTwWorld, 1.0)).xyz; bool twWo = abs(twWq.x) < uTwWetH.x && twWq.z > uTwWetH.y && twWq.z < uTwWetH.z;
+          if (twWo) { twWp = twWq; twWm = mat3(uTwWetB) * twWn; }                                                 // aboard: in her own frame, so the marks sail with her
+          float twWu = twWn.y, twWf = twWd * 0.0011;                                                             // (a pixel at that distance, m, about)
+          float twWa = twWetN(twWp.xz * 0.9 + twWp.y * 0.7) * 0.6 + twWetN(twWp.xz * 2.7 - twWp.y * 1.9) * 0.4;   // where it dries first
+          float twWk = smoothstep(twWa * 0.72, twWa * 0.72 + 0.28, uTwWet.x) * smoothstep(-0.45, 0.15, twWu);     // (what faces down stays dry)
+          if (twWk > 0.003) {
+            float twWl = smoothstep(0.86, 0.985, twWu), twWpud = twWo ? 0.0 : twWl * smoothstep(0.985, 0.999, twWu) * smoothstep(0.60, 0.70, twWetN(twWp.xz * 0.37 + 9.0)) * smoothstep(0.25, 0.7, uTwWet.x) * (1.0 - smoothstep(45.0, 90.0, twWd));
+            float twWr = 0.0, twWs = 0.0;
+            if (uTwWet.y > 0.02) {
+              if (twWu > 0.55 && twWd < ${WET_LOOK.ringFar.toFixed(1)}) twWr = twWetRings(twWp.xz, uTwWet.z, twWf) * smoothstep(0.55, 0.9, twWu) * (1.0 - smoothstep(${(WET_LOOK.ringFar * 0.5).toFixed(1)}, ${WET_LOOK.ringFar.toFixed(1)}, twWd)) * min(1.0, uTwWet.y * 1.6);
+              if (twWu < 0.9 && twWd < ${WET_LOOK.streakFar.toFixed(1)}) {   // runs down a sail, a wall, a roof
+                float twWh = dot(twWp.xz, normalize(vec2(-twWm.z, twWm.x) + 1e-4)) * 5.0, twWc = floor(twWh), twWe = twWetH2(vec2(twWc, 3.0));
+                float twWy = twWp.y * (0.55 + 0.5 * twWe) + uTwWet.z * (0.9 + 0.8 * twWe) + twWe * 20.0, twWz = fract(twWy);
+                float twWx = abs(fract(twWh) - 0.5 - 0.22 * sin(twWp.y * 2.3 + twWe * 6.0)), twWw = 0.05 + twWf * 5.0;
+                twWs = (1.0 - smoothstep(twWw * 0.4, twWw, twWx)) * smoothstep(0.0, 0.08, twWz) * pow(1.0 - twWz, 1.5) * step(0.45, twWetH2(vec2(twWc, floor(twWy)))) * (1.0 - smoothstep(0.75, 0.9, twWu)) * smoothstep(-0.2, 0.1, twWu) * (1.0 - smoothstep(${(WET_LOOK.streakFar * 0.4).toFixed(1)}, ${WET_LOOK.streakFar.toFixed(1)}, twWd)) * min(1.0, uTwWet.y * 1.5);
+              }
+            }
+            gl_FragColor.rgb *= 1.0 - ${(1 - WET_LOOK.dark).toFixed(2)} * twWk * (0.70 + 0.30 * twWl) * (1.0 - 0.55 * smoothstep(0.35, 0.85, dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1))));   // (wood and earth go dark, white paint and sailcloth hardly)
+            float twWfr = 1.0 - clamp(dot(twWn, twWv), 0.0, 1.0); twWfr *= twWfr; twWfr = 0.035 + 0.965 * twWfr * twWfr * (1.0 - 0.3 * twWfr);
+            vec3 twWrf = reflect(-twWv, twWn); twWrf.y = abs(twWrf.y) + 0.02;
+            vec3 twWsk = twSky(normalize(twWrf));
+            for (int i = 0; i < 6; i++) {                                                                          // lamps shine in it
+              vec4 L = uTwLampPos[i]; if (L.w <= 0.0) continue;
+              vec3 d = L.xyz - vTwWorld; float q = length(d), fl = 1.0 - clamp(q / (L.w * 1.8), 0.0, 1.0);
+              if (fl > 0.0) { d /= max(q, 0.01); float s = max(dot(normalize(vec3(twWrf.x, twWrf.y * 0.45, twWrf.z)), normalize(vec3(d.x, d.y * 0.45, d.z))), 0.0); twWsk += uTwLampCol[i] * fl * pow(s, 30.0) * 3.0; }
+            }
+            float twWg = twWk * twWfr * mix(0.45, 1.0, twWl) * ${WET_LOOK.sheen.toFixed(2)};
+            twWg = mix(twWg, clamp(twWfr * 1.5 + 0.16, 0.0, 0.85), twWpud);
+            twWg = clamp(twWg + (twWr * 0.75 + twWs * 0.42) * twWk, 0.0, 0.9);
+            vec3 twWc3 = linearToOutputTexel(vec4(twWsk, 1.0)).rgb;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, max(twWc3, gl_FragColor.rgb * (0.9 + 0.5 * (twWr + twWs))), twWg);
+          }
+        }
+`;

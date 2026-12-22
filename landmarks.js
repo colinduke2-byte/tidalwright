@@ -25,6 +25,7 @@ import * as TERRAIN from './terrain.js';
 import { CHARTS } from './charts.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
+import { seaPlaces, seaShapes } from './opensea-places.js';   // what stands in the open water between the islands: streamed here, but quiet
 import { traceLines, swashMesh, runToEnd } from './shore.js';
 import { resample } from './islands/common.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
@@ -140,6 +141,7 @@ const SHAPES = [];
   SHAPES.push(blob({ ...B.vents, rx: 110, top: -40, inner: 0.3, rough: 2 }));
   SHAPES.push(blob({ ...B.clams, rx: 220, top: -9, inner: 0.2, rough: 0.8 }));
 }
+SHAPES.push(...seaShapes(blob));
 function groundMod(x, z, h) {
   for (let i = 0; i < SHAPES.length; i++) { const S = SHAPES[i]; if (Math.abs(x - S.x) < S.reach && Math.abs(z - S.z) < S.reach) h = S.f(x, z, h); }
   return h;
@@ -1322,6 +1324,8 @@ const BUILDERS = { needle, lighthouse, buoy: bellBuoy, raft, breaker, steam, whi
 const PAPERS = { lighthouse: 'lm-log', raft: 'lm-bottle' };
 const NEAR_PAD = 260, UNLOAD_PAD = 460, FAR_R = 3600, REACH = 2.4;
 
+const SEA_KIT = { mulberry, rod, perchedBird, BLOCKS, ICO, OCT, CONE5, CONE3, particles, foamRibbon, shapesSolid, setMix, setGlow, skin, tube, rubble, boulderCoral, branchCoral, plateCoral, tubeSponge, tuft };
+
 export function createLandmarks({ scene, world, state, player = null, ocean = null, camera = null, boat = null } = {}) {
   const root = new THREE.Group(); root.name = 'landmarks'; scene.add(root);
   const G = (x, z) => world.groundAt(x, z);
@@ -1338,11 +1342,13 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   if (!installed) console.info('Landmarks: withLandmarks() was not called before createWorld; the places sit on the plain sea floor.');
 
   const recs = LANDMARKS.map((L) => { const d = BUILDERS[L.id](L, env); return { L, d, state: 'far', gen: null, res: null, far: null, pickMeshes: new Map(), glints: null, x: L.x, z: L.z, dist: 1e9 }; });
+  const named = recs.length;   // the ones after this have no name, no line and no mark on the map: they are only there to be come upon
+  for (const q of seaPlaces(env, SEA_KIT)) recs.push({ ...q, state: 'far', gen: null, res: null, far: null, pickMeshes: new Map(), glints: null, x: q.L.x, z: q.L.z, dist: 1e9 });
   const byId = Object.fromEntries(recs.map((r) => [r.L.id, r]));
   const findFns = [];
   const clock = { t0: 0, ms: 4, over() { return performance.now() - this.t0 > this.ms; } };
   const stats = { live: 0, far: 0, building: null, maxStepMs: 0, buildMs: {}, tris: {} };
-  let building = null;
+  let building = null, farJob = null;
   const rumoured = (L) => { const R = L.rumour; if (!R) return false; if (R.note) return found(R.note); const ch = state.g.charts; return Array.isArray(ch) && ch.includes(R.chart); };
 
   // ---- build and dispose
@@ -1366,7 +1372,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   function disposeObj(o) {
     o.traverse((c) => {
       if (c.geometry) c.geometry.dispose();
-      const m = c.material; if (m && m !== rockMaterial() && m !== FAN_MAT && !(Array.isArray(m))) m.dispose();
+      const m = c.material; if (m && m !== rockMaterial() && m !== FAN_MAT && !m.userData.shared && !(Array.isArray(m))) m.dispose();
     });
   }
   function dispose(r) {
@@ -1388,12 +1394,12 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
     return false;
   }
   function boatGround(x, z) {
-    for (const r of recs) if (r.d.boatGround && Math.abs(x - r.x) < 40 && Math.abs(z - r.z) < 40) { const g = r.d.boatGround(x, z); if (g != null) return g; }
+    for (const r of recs) if (r.d.boatGround && Math.abs(x - r.x) < 60 && Math.abs(z - r.z) < 60) { const g = r.d.boatGround(x, z); if (g != null) return g; }
     return null;
   }
 
   // ---- places: journal and map
-  const places = recs.map((r) => ({ id: r.L.id, name: r.L.name, kind: r.L.kind, surface: r.L.surface, note: r.L.note,
+  const places = recs.slice(0, named).map((r) => ({ id: r.L.id, name: r.L.name, kind: r.L.kind, surface: r.L.surface, note: r.L.note,
     get x() { return r.x; }, get z() { return r.z; },
     get found() { return found('lm:' + r.L.id); }, get rumoured() { return rumoured(r.L); }, get hint() { return r.L.rumour ? r.L.rumour.text : ''; },
     /** a note found there (the keeper's log, the bottle), for the journal */
@@ -1401,8 +1407,8 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   const mapList = [];
   function mapPlaces() {
     mapList.length = 0;
-    for (const r of recs) {
-      const L = r.L;
+    for (let i = 0; i < named; i++) {
+      const r = recs[i], L = r.L;
       if (found('lm:' + L.id)) mapList.push({ id: 'lm-' + L.id, kind: 'landmark', name: L.name, x: Math.round(L.x), z: Math.round(L.z), always: true });   // the Drifter: the middle of its loop
       else if (rumoured(L)) { const h = (L.x * 7 + L.z * 13) % 360; mapList.push({ id: 'lm-' + L.id, kind: 'landmark-rumour', name: L.name + '?', x: Math.round(L.x + 140 * Math.sin(h)), z: Math.round(L.z + 140 * Math.cos(h)), always: true }); }
     }
@@ -1482,6 +1488,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   let findT = 0, nearT = 0, warnedWhirl = false, warnedCold = false;
   const _pp = new THREE.Vector3();
   function markFound(r) {
+    if (r.L.quiet) { foundMap()['lm:' + r.L.id] = state.g.day || 1; return; }
     foundMap()['lm:' + r.L.id] = state.g.day || 1; state.save && state.save();
     const first = r.L.note.split(/(?<=\.)\s/)[0];
     ui.toast(`You found ${r.L.name.replace(/^The /, 'the ')}`, first);
@@ -1490,7 +1497,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   }
   const api = {
     LANDMARKS, places, stats, recs, NOTES, LOOT, darkness: 0,
-    collide, solidAt, boatGround, mapPlaces, lifeSpots,
+    collide, solidAt, boatGround, mapPlaces, lifeSpots, say: ui.toast,
     onFind(fn) { findFns.push(fn); return () => { const i = findFns.indexOf(fn); if (i >= 0) findFns.splice(i, 1); }; },
     isFound(id) { return found('lm:' + id) || found(id); },
     isRumoured(id) { return byId[id] ? rumoured(byId[id].L) : false; },
@@ -1515,7 +1522,8 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
         else if (r.state !== 'far' && d > loadR + UNLOAD_PAD) dispose(r);
         if (r.d.far) {
           const farR = r.far ? (r.far.userData.farR ?? FAR_R) : FAR_R;
-          if (!r.far && r.far !== false && d < FAR_R + 200) { try { r.far = r.d.far({ clock }) || false; if (r.far) { root.add(r.far); stats.far++; } } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; } }
+          if (r.d.farGen) { if (!r.far && r.far !== false && d < FAR_R + 200 && !farJob) farJob = { r, g: r.d.farGen({ clock }) }; }   // (made a little a frame, below)
+          else if (!r.far && r.far !== false && d < FAR_R + 200) { try { r.far = r.d.far({ clock }) || false; if (r.far) { root.add(r.far); stats.far++; } } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; } }
           if (r.far) {
             const show = d < farR && (r.far.userData.always || r.state !== 'live');
             r.far.visible = show;
@@ -1531,6 +1539,12 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
         catch (e) { console.error(`Landmarks: building ${building.L.id} failed:`, e); building.state = 'failed'; building = null; s = null; }
         const ms = performance.now() - clock.t0; stats.maxStepMs = Math.max(stats.maxStepMs, ms);
         if (building) { building.ms += ms; if (s && s.done) { stats.buildMs[building.L.id] = Math.round(building.ms); finishBuild(building, s.value); } }
+      }
+      if (farJob && !building) {
+        const { r, g } = farJob; clock.t0 = performance.now(); let s = null;
+        try { s = g.next(); } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; farJob = null; }
+        const ms = performance.now() - clock.t0; stats.maxFarStepMs = Math.max(stats.maxFarStepMs || 0, ms);
+        if (s && s.done) { farJob = null; r.far = s.value; root.add(r.far); stats.far++; }
       }
       stats.building = building ? building.L.id : null;
       for (const r of recs) if (r.state === 'live') {

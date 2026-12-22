@@ -133,7 +133,7 @@ R.setRegion(P);
 const away = kelp.region;
 ok('in the north kelpforest.js has Kelp Sound\'s forest (nothing built until the focus comes near)', !!away && away.spec.zones[0].id === 'north-kelp' && !away.stats.ready);
 const ids = SL.SITES.kelp.map((s) => s.id);
-ok('sealife.js lists Kelp Sound\'s clearings as the kelp sites, and no home site', ids.length === SPEC.clearings.length && ids.every((id) => id.startsWith('kelp-north-')), ids.join());
+ok('sealife.js lists Kelp Sound\'s clearings as the kelp sites, and no home site (in the one sea: after the home ones)', ids.filter((id) => id.startsWith('kelp-north-')).length === SPEC.clearings.length && (R.worldId() === 'home' ? ids.length === homeSites.split(',').length + (homeSites.includes('kelp-north-') ? 0 : SPEC.clearings.length) : ids.length === SPEC.clearings.length), ids.join());
 let regionGeo = null;
 if (away) {
   away.buildNow(at.x, at.z);

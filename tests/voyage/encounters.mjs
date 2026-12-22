@@ -55,17 +55,25 @@ setRegion(HOME);
   const R = rig();
   const K = R.enc.kinds, desc = Object.keys(K).map((id) => [id, K[id].chance, K[id].cooldown, !!K[id].colony, K[id].region ?? null, String(K[id].cond)]);
   const hash = createHash('sha256').update(JSON.stringify(desc)).digest('hex').slice(0, 16);
-  ok('the home table is the same kinds, odds, cooldowns and conditions as before', hash === 'ee49b966685cce39', hash);   // ee49b966: 2.5 added isHome() && to the sea lions' condition (always true at home); was 0627ad3c
+  // e8f61da5 (was ee49b966): cfc19ce 'Warm-water life stays out of the cold north' put warmWater() && on mantas, nesting, whaleshark and barnacle
+  // (always true at home). With those four guards taken out of the conditions' text the table hashes to ee49b966 again: nothing else changed.
+  ok('the home table is the same kinds, odds, cooldowns and conditions as before', hash === 'e8f61da5a20f8999', hash);   // ee49b966: 2.5 added isHome() && to the sea lions' condition (always true at home); was 0627ad3c
   ok('no home kind is tagged with a region (each answers only at home)', Object.values(K).every((k) => k.region === undefined));
   ok('every open-sea kind answers anywhere it is rolled, and has a journal entry', SEA_IDS.every((id) => SEA_KINDS[id].region === '*' && SEA_ENCOUNTERS.some((d) => d.id === id)));
   ok('at home the open-sea table is not the one rolled', R.enc.isAway() === false);
   // every open-sea condition true, a voyage under way, inside the home square: still only home kinds
   R.state.g.voyage = { seed: 7, stores: { water: 10, food: 10 } }; R.boat.speed = 3;   // fast enough for dolphins
   const real = Math.random; let s = 99; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  R.put(1000, 3200, 3);   // the home sea's own waters (5000, 5000, where the rig starts, is open water beyond them since the seas were joined: the next check)
   const started = new Set(); R.enc.onSea(() => started.add('sea'));
   for (let i = 0; i < 4000; i++) { R.step(4); for (const id of R.enc.active) started.add(id); }
   Math.random = real;
   ok('at home over 4000 checks no open-sea kind starts', ![...started].some((id) => id === 'sea' || SEA_IDS.includes(id)), [...started].join(','));
+  {   // in the open water of the one sea the few that belong there are met, now and then, and no others
+    const Q = rig({ x: 2500, z: -4900 }), met = new Set(); Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; Q.boat.speed = 3; let n = 0; Q.enc.onSea((e) => { if (e.phase === 'start') { met.add(e.id); n++; } });
+    for (let i = 0; i < 9000; i++) Q.step(4); Math.random = real;
+    ok('in the open water of the one sea a pod, a derelict, a castaway or a bottle is met now and then', met.has('pod') && met.has('derelict') && [...met].every((id) => ['pod', 'derelict', 'castaway', 'bottle'].includes(id)) && n < 60, `${n} in ten hours: ${[...met].join(',')}`);
+  }
   ok('and the home kinds still do (dolphins on the bow in the open home sea)', [...started].some((id) => R.enc.kinds[id]), [...started].join(','));
   R.enc.stop();
   // a voyage outside the home square (before a loader switches the region): the open-sea table

@@ -33,12 +33,12 @@ const maxOver = (H, x0, z0, R, step) => { let best = { y: -1e9 }; for (let x = x
 
 // --- coral: Ringwater (I-08) and Shearwater (I-10)
 {
-  const L = await import('../../regions/coral/layout.js'), { ringPlan, highPlan, GATE } = await import('../../regions/coral/islands/plan.js');
+  const L = await import('../../regions/coral/layout.js'), { ringPlan, highPlan, GATE } = await import('../../regions/coral/islands/plan.js');  const { shiftOf } = await import('../../places.js'), sh = shiftOf('coral-ringwater');   // (in the package's own metres)
   const RW = L.ISLANDS.find((i) => i.id === 'coral-ringwater'), P = ringPlan(RW);
   let lo = 1e9, hi = 0; for (let k = 0; k < 72; k++) { const th = (k / 72) * Math.PI * 2, R = P.ringR(Math.cos(th), Math.sin(th)); lo = Math.min(lo, R); hi = Math.max(hi, R); }
   ok(`Ringwater: the ring is no circle (radius ${lo.toFixed(0)} to ${hi.toFixed(0)} m, at least 300 m between them)`, hi - lo >= 300);
-  ok('Ringwater: the Gate, Manta Rock and the three motu are where they were', Math.abs(P.gate.x + 3237.3) < 1 && Math.abs(P.gate.z - 350.7) < 1 && Math.abs(P.mantaRock.x + 3240.2) < 1 && Math.abs(P.mantaRock.z - 300.8) < 1
-    && [[-430.7, -1106.6], [-1222.7, 2036.1], [239.5, 585.0]].every(([x, z], i) => Math.abs(P.motu[i].x - x) < 1 && Math.abs(P.motu[i].z - z) < 1));
+  ok('Ringwater: the Gate, Manta Rock and the three motu are where they were', Math.abs(P.gate.x - sh.x + 3237.3) < 1 && Math.abs(P.gate.z - sh.z - 350.7) < 1 && Math.abs(P.mantaRock.x - sh.x + 3240.2) < 1 && Math.abs(P.mantaRock.z - sh.z - 300.8) < 1
+    && [[-430.7, -1106.6], [-1222.7, 2036.1], [239.5, 585.0]].every(([x, z], i) => Math.abs(P.motu[i].x - sh.x - x) < 1 && Math.abs(P.motu[i].z - sh.z - z) < 1));
   ok(`Ringwater: an islet marks the Gate (${P.gateIslet ? 'r ' + P.gateIslet.r : 'none'}), beyond its flat edge (${GATE.edge} m)`, !!P.gateIslet && Math.hypot(P.gateIslet.x - P.gate.x, P.gateIslet.z - P.gate.z) > GATE.edge);
   const SW = L.ISLANDS.find((i) => i.id === 'coral-shearwater'), HP = highPlan(SW), hm = await import('../../regions/coral/islands/highisle.js'), H = hm.shape(SW).height;
   const top = maxOver(H, SW.x, SW.z, SW.r * 0.6, 4), fine = maxOver(H, top.x, top.z, 6, 0.5);

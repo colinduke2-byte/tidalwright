@@ -16,16 +16,19 @@
 //                                  walking queries skip the chain the home modules wrapped round them
 //   homeLayer(mine, under)         a home module's E or prompt layer (player.onInteract / onNear): away from home it steps aside
 //                                  and the layer under it answers; homeHooks({ interact, near }) the same for hookInteract users
-//   atHome()                       the same as region.js isHome(), kept as a flag so the hot paths (groundAt) pay a read
+//   atHome()                       true in the world the home islands stand in, kept as a flag so the hot paths (groundAt) pay a read
 //
 // gateStats() counts what the gate did (for tests/region/gate.mjs): calls each module made and had skipped, anchor reads away.
 import { REGION, onRegionChange } from './region.js';
+import { worldOf } from './oneworld.js';
 
 export const EVERYWHERE = '*';
-let home = REGION.id === 'home';
+let home = worldOf(REGION.id) === 'home';
+/** True in the world the home islands stand in (the one connected sea, far islands and all). isHome() of region.js is narrower: true
+ *  where the home sea's own look and life rule. */
 export const atHome = () => home;
 /** Does this entry answer in the current region? Untagged entries are the home sea's. */
-export const here = (e) => { const r = e && e.region; return r === EVERYWHERE || (r || 'home') === REGION.id; };
+export const here = (e) => { const r = e && e.region; return r === EVERYWHERE || worldOf(r || 'home') === worldOf(REGION.id); };
 
 const stats = { modules: {}, anchorReadsAway: 0, layersSteppedAside: 0 };
 export const gateStats = () => stats;
@@ -113,13 +116,13 @@ export function gateWorld(world, away) {
   const setAway = (pkg) => { const sb = pkg && typeof pkg.seabed === 'function' ? pkg.seabed : null; awayGround = sb ? (x, z) => sb(x, z) : () => OPEN_FLOOR; };
   if (typeof away.groundAt === 'function') awayGround = away.groundAt;   // world.js (2.1): the current region's own field
   world.groundAt = (x, z) => (home ? homeGround(x, z) : awayGround(x, z));
-  if (typeof away.groundAt !== 'function') onRegionChange((pkg) => { if (pkg.id !== 'home') setAway(pkg); });
+  if (typeof away.groundAt !== 'function') onRegionChange((pkg) => { if (worldOf(pkg.id) !== 'home') setAway(pkg); });
   return world;
 }
 
 // ---- the switch ------------------------------------------------------------------------------------------------------------
 onRegionChange((pkg) => {
-  const was = home; home = pkg.id === 'home';
+  const was = home; home = worldOf(pkg.id) === 'home';
   if (was === home) return;
   for (const B of bound) { if (home) showOne(B); else hideOne(B); }
 });

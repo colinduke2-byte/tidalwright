@@ -16,6 +16,7 @@
 //    above -0.75 m), water deep enough for the boat at the other three (a save made in the water resumes at the helm, as at home).
 // 4. The coral wreck's own loot has its price in the market's table from the start (catch.js), so after a reload it does not sell at
 //    the fallback price until the region is loaded again (the gap task 1.7 left).
+import './as-made.mjs';
 import { register } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 register('../ship/hooks.mjs', import.meta.url);

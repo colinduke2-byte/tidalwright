@@ -34,11 +34,11 @@ const CORAL = REGIONS ? await (async () => {
   const { default: P } = await import('../../regions/coral/region.js'), L = await import('../../regions/coral/layout.js');
   const RA = await import('../../regions/coral/islands/ringatoll.js'), V = await import('../../regions/coral/village.js');
   const RW = P.atlas.islands.find((I) => I.kind === 'ringatoll'), plan = V.villagePlan(RW, RA.shape(RW).height), MR = RA.plan(RW).mantaRock;
-  const g = plan.centre, M = plan.meeting, J = plan.jetty.end, wx = L.crestX(800), G = L.SITES.gate;
+  const g = plan.centre, M = plan.meeting, J = plan.jetty.end, wz = 800 + (await import('../../places.js')).shiftOf(RW.id).z, wx = L.crestX(wz), G = L.SITES.gate;
   return {
     green: { x: g.x, z: g.z, yaw: Math.atan2(M.x - g.x, M.z - g.z) },
     jetty: { x: J.x + 12, z: J.z, lookX: g.x, lookZ: g.z },
-    wall: { x: wx + 300, z: 800, y: -50, yaw: Math.atan2(-50, 12) },
+    wall: { x: wx + 300, z: wz, y: -50, yaw: Math.atan2(-50, 12) },
     manta: { x: MR.x + 16, z: MR.z + 6, y: MR.top - 2, yaw: Math.atan2(-16, -6) },
     gate: { x: G.x, z: G.z, y: -9, yaw: -Math.PI / 2 },
   };
@@ -194,7 +194,14 @@ for (const [name, kind, a0] of VIEWS) {
   await pageFor(a0.q);
   const r = await h.ev(async ([kind, a]) => {
     const tw = window.__tw, W = tw.world, B = tw.boat, P = tw.player;
-    if (a.region) {   // cross to the region as tests/region/crossing.mjs does: carried over the rings, one 1/30 s step a frame
+    const { ONE } = await import('/places.js');
+    if (ONE && a.region && a.region !== 'open' && a.region !== 'test') {   // the one connected sea: the boat is put there and the shore's package comes as she nears it
+      const PK = (await import(`/regions/${a.region}/region.js`)).default, p = a.x != null ? a : PK.approaches[0], I = PK.atlas.islands[0], L = tw.regionLoader;
+      tw.weather.force('calm', { instant: true }); P.setMode('helm'); await L.prefetch('home', p.x, p.z); B.position.set(p.x, 0, p.z); B.speed = 0; B.heading = Math.atan2(I.x - p.x, I.z - p.z);
+      for (let i = 0; i < 40 || (i < 1500 && !L.ready('home', p.x, p.z)); i++) { tw.advance(1 / 30); await new Promise((res) => setTimeout(res, 0)); }
+      if (a.signs) { const O = await import('/origin.js'); window.__perfStage = [p.x + O.ORIGIN.x, p.z + O.ORIGIN.z]; }
+      if (a.arrival) { tw.cam.reset(B.heading); tw.cam.settle(); }
+    } else if (a.region) {   // cross to the region as tests/region/crossing.mjs does: carried over the rings, one 1/30 s step a frame
       const O = await import('/origin.js'), Rg = await import('/region.js'), { ringOf } = await import('/regions/loader.js');
       const TEST = (await import('/regions/test/region.js')).default, HOME = (await import('/regions/home/region.js')).default, hring = ringOf(HOME);
       const tick = () => new Promise((res) => setTimeout(res, 0));

@@ -142,13 +142,24 @@ const KELP_VERT = /* glsl */`
 // =====================================================================================================
 // 2. Geometry: flat-shaded triangles with colours and a flex weight (0 at the stipe, 1 at a blade tip)
 // =====================================================================================================
+// A kelp blade: a long leaf, widest near its foot, with a rippled edge, wrinkles that slant out from the middle and light in its rim.
+const LEAF_FRAG = `
+  if (vLeaf.y > -0.5) {
+    float lfX = abs(vLeaf.x), lfV = vLeaf.y, lfN = 1.0 - smoothstep(0.25, 0.9, fwidth(lfV * 13.0));
+    float lfW = pow(max(sin(3.1416 * pow(clamp(lfV * 0.96 + 0.015, 0.0, 1.0), 0.72)), 0.0), 0.62) * (0.90 + lfN * (0.07 * sin(lfV * 31.0 + vLeaf.z + sign(vLeaf.x)) + 0.03 * sin(lfV * 73.0 + vLeaf.z)));
+    if (lfX > lfW) discard;
+    float lfR = sin((lfV * 13.0 - lfX * 1.3) * 6.2832 + vLeaf.z), lfE = smoothstep(0.55, 1.0, lfX / max(lfW, 0.01));
+    diffuseColor.rgb *= (0.92 + 0.13 * lfR * lfN * (1.0 - lfE)) * mix(0.78, 1.0, smoothstep(0.0, 0.16, lfX)) * (1.0 + 0.28 * lfE) * (0.84 + 0.26 * lfV);
+  }`;
 class KB {
-  constructor(seed) { this.p = []; this.c = []; this.f = []; this.rng = mulberry(seed); }
+  constructor(seed) { this.p = []; this.c = []; this.f = []; this.u = []; this.rng = mulberry(seed); }
   tri(a, b, c, col, fa = 0, fb = 0, fc = 0) {
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b);
-    this.f.push(fa, fb, fc);
+    this.f.push(fa, fb, fc); this.u.push(0, -9, 0, -9, 0, -9);
   }
+  /** A leaf in the two triangles of the strip a, b (foot), c, d (tip): the shader cuts its outline and draws its ribs. */
+  leaf(a, b, c, d, col, fa, fb) { const n = this.u.length; this.tri(a, b, c, col, fa, fa, fb); this.tri(a, c, d, col, fa, fb, fb); [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1].forEach((v, i) => { this.u[n + i] = v; }); }
   quad(a, b, c, d, col, fa = 0, fb = 0, fc = 0, fd = 0) { this.tri(a, b, c, col, fa, fb, fc); this.tri(a, c, d, col, fa, fc, fd); }
   /** Adds a three.js geometry (indexed or not) through matrix m with colour col (or fn(v) -> Color). */
   add(geo, m, col, flex = 0) {
@@ -173,6 +184,7 @@ class KB {
     g.setAttribute('position', new THREE.BufferAttribute(P, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    if (withFlex) g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(this.u), 2));
     if (withFlex) g.setAttribute('aFlex', new THREE.BufferAttribute(new Float32Array(this.f), 1));
     g.computeBoundingSphere();
     return g;
@@ -269,12 +281,11 @@ function kelpGeo(seed, lod) {
       const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, rise = (L * (0.35 + r() * 0.4)) / H0;
       const bl = lod === 0 ? 0.1 : 0;   // the bladder at the base
       const B = [px + ex * bl, py + 0.03 / H0, pz + ez * bl];
-      const ML = [B[0] + ex * L * 0.45 + wx, B[1] + rise * 0.5 + (r() - 0.5) * 0.08 / H0, B[2] + ez * L * 0.45 + wz];
-      const MR = [B[0] + ex * L * 0.45 - wx, B[1] + rise * 0.5 + (r() - 0.5) * 0.08 / H0, B[2] + ez * L * 0.45 - wz];
+      const ta = (r() - 0.5) * 0.08 / H0, tb = (r() - 0.5) * 0.08 / H0, K1 = 0.62;   // (a little twist)
       const T = [B[0] + ex * L, B[1] + rise, B[2] + ez * L];
       tc.copy(KCOL.bladeLo).lerp(KCOL.bladeHi, clamp(Math.pow(py, 0.8) + (r() - 0.5) * 0.2, 0, 1)).multiplyScalar(under(py));
       tc2.copy(tc).multiplyScalar(0.86);
-      b.tri(B, ML, T, tc, 0.1, 0.6, 1); b.tri(B, T, MR, tc2, 0.1, 1, 0.6);
+      b.leaf([B[0] - wx * K1, B[1] + ta, B[2] - wz * K1], [B[0] + wx * K1, B[1] - ta, B[2] + wz * K1], [T[0] + wx * K1, T[1] + tb, T[2] + wz * K1], [T[0] - wx * K1, T[1] - tb, T[2] - wz * K1], tc, 0.1, 1);
       if (lod === 0) {   // gas bladder: a small golden float between stipe and blade
         const s = 0.045, A = [px, py, pz], Bm = [px + ex * bl * 0.5, py + 0.06 / H0, pz + ez * bl * 0.5];
         tc2.copy(KCOL.bladder).multiplyScalar(under(py));
@@ -290,8 +301,7 @@ function kelpGeo(seed, lod) {
       const ba = dir + (i & 1 ? 1 : -1) * (0.5 + r() * 0.9), L = 0.7 + r() * 0.5, W = 0.14 + r() * 0.06;
       const ex = Math.sin(ba), ez = Math.cos(ba), wx = Math.cos(ba) * W, wz = -Math.sin(ba) * W, y = py - 0.004;
       tc.copy(KCOL.canopy2).lerp(KCOL.canopy, r());
-      b.tri([px, y, pz], [px + ex * L * 0.5 + wx, y, pz + ez * L * 0.5 + wz], [px + ex * L, y, pz + ez * L], tc, 0.2, 0.7, 1);
-      b.tri([px, y, pz], [px + ex * L, y, pz + ez * L], [px + ex * L * 0.5 - wx, y, pz + ez * L * 0.5 - wz], tc, 0.2, 1, 0.7);
+      { const k = 0.62; b.leaf([px - wx * k, y, pz - wz * k], [px + wx * k, y, pz + wz * k], [px + ex * L + wx * k, y, pz + ez * L + wz * k], [px + ex * L - wx * k, y, pz + ez * L - wz * k], tc, 0.2, 1); }
     }
   }
   return { geo: b.geometry(), lines };
@@ -555,8 +565,9 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   const pushes = U.push.value;
   const mKelp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-kelp', onShader: (sh) => {
     sh.uniforms.uKPush = U.push; sh.uniforms.uKSurge = U.surge;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uKPush[4];\nuniform vec4 uKSurge;\nattribute float aFlex;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + KELP_VERT);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uKPush[4];\nuniform vec4 uKSurge;\nattribute float aFlex;\nattribute vec2 aLeaf; varying vec3 vLeaf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec3(aLeaf, color.r * 57.0 + color.g * 91.0);\n' + KELP_VERT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n' + LEAF_FRAG);
   } });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'kelpforest-solid' });
   const mProp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-prop' });
@@ -1144,7 +1155,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     const ctx = audio.ctx; if (!ctx || rustle.ctx || audio.muted) return;
     try {
       const n = Math.floor(ctx.sampleRate * 2), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / ctx.sampleRate * 37));
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / ctx.sampleRate * 12 * Math.PI));
       const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 0.8;
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
