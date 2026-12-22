@@ -32,8 +32,9 @@ export const HOUSE = {
 export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   const { C, V } = K, dy = K.deckHeight;
   B.tag('house' + i);
-  const { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = h.top ?? dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.025;
+  const { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = h.top ?? dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.012;
   const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.roof || C.stripe;
+  const bd = wall === C.cabin ? SURF.boards : 0;   // painted walls are boarded
   const y0 = (z) => dy(z) - 0.02, plinth = h.low ? 0 : Math.min(HOUSE.plinth, h.h * 0.3);
   const xAt = (y, yb) => lerp(wb, wt, (y - yb) / (tw - yb));                       // a side wall's half width at height y
   // Walls: the sides lean in, the front is raked; a varnished coaming band at the foot of each, then the wall's own colour.
@@ -41,15 +42,15 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
     const n = V(sx, 0.12, 0), pa = y0(z0) + plinth, pb = y0(z1) + plinth;
     const xa = xAt(pa, y0(z0)), xb = xAt(pb, y0(z1)), rk = rake * plinth / (tw - y0(z1));
     if (plinth) B.quad(V(sx * wb, y0(z0), z0), V(sx * wb, y0(z1), z1), V(sx * xb, pb, z1 - rk), V(sx * xa, pa, z0), C.trim, n, n, n, n);
-    B.quad(V(sx * xa, pa, z0), V(sx * xb, pb, z1 - rk), V(sx * wt, tw, z1 - rake), V(sx * wt, tw, z0), wall, n, n, n, n);
+    B.quad(V(sx * xa, pa, z0), V(sx * xb, pb, z1 - rk), V(sx * wt, tw, z1 - rake), V(sx * wt, tw, z0), wall, n, n, n, n, bd);
   }
   const fN = V(0, 0.25, 1).normalize(), aN = V(0, 0, -1);
   { const yb = y0(z1), p = yb + plinth, xp = xAt(p, yb), rk = rake * plinth / (tw - yb);
     if (plinth) B.quad(V(wb, yb, z1), V(-wb, yb, z1), V(-xp, p, z1 - rk), V(xp, p, z1 - rk), C.trim, fN, fN, fN, fN);
-    B.quad(V(xp, p, z1 - rk), V(-xp, p, z1 - rk), V(-wt, tw, z1 - rake), V(wt, tw, z1 - rake), wall, fN, fN, fN, fN); }
+    B.quad(V(xp, p, z1 - rk), V(-xp, p, z1 - rk), V(-wt, tw, z1 - rake), V(wt, tw, z1 - rake), wall, fN, fN, fN, fN, bd); }
   { const yb = y0(z0), p = yb + plinth, xp = xAt(p, yb);
     if (plinth) B.quad(V(wb, yb, z0), V(-wb, yb, z0), V(-xp, p, z0), V(xp, p, z0), C.trim, aN, aN, aN, aN);
-    B.quad(V(xp, p, z0), V(-xp, p, z0), V(-wt, tw, z0), V(wt, tw, z0), wall, aN, aN, aN, aN); }
+    B.quad(V(xp, p, z0), V(-xp, p, z0), V(-wt, tw, z0), V(wt, tw, z0), wall, aN, aN, aN, aN, bd); }
   if (plinth) {   // the moulding over the coaming, round the house
     for (const sx of [1, -1]) {
       const a = V(sx * (xAt(y0(z0) + plinth, y0(z0)) + 0.008), y0(z0) + plinth, z0 - 0.008), b = V(sx * (xAt(y0(z1) + plinth, y0(z1)) + 0.008), y0(z1) + plinth, z1 - rake * plinth / (tw - y0(z1)) + 0.008);
@@ -73,6 +74,9 @@ export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
     const xa = rw - (2 * rw * k) / nA, xb = rw - (2 * rw * (k + 1)) / nA, ya = ry(xa), yb = ry(xb);
     const na = V(2 * crown * xa / (rw * rw), 1, 0).normalize(), nb = V(2 * crown * xb / (rw * rw), 1, 0).normalize();
     B.quad(V(xa, ya, rz0), V(xa, ya, rz1), V(xb, yb, rz1), V(xb, yb, rz0), roof, na, na, nb, nb, planks);
+    // Its ends, closed from the edging up to the camber (from the helm you looked in under the roof at the back of the wall).
+    for (const [z, nz] of [[rz0, -1], [rz1, 1]]) { const n = V(0, 0, nz), a = V(xa, top, z), b = V(xb, top, z), c = V(xb, yb, z), d = V(xa, ya, z);
+      if (nz < 0) B.quad(a, b, c, d, C.trim, n, n, n, n); else B.quad(b, a, d, c, C.trim, n, n, n, n); }
   }
   for (const sx of [1, -1]) B.box(0.035, 0.05, rz1 - rz0, C.trim, sx * rw, top, (rz0 + rz1) / 2);
   B.box(rw * 2, 0.05, 0.035, C.trim, 0, top, rz0); B.box(rw * 2, 0.05, 0.035, C.trim, 0, top, rz1);

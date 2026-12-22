@@ -265,7 +265,7 @@ export function buildJunkGear(B, D, G, K) {
     for (const sx of [1, -1]) B.box(0.07, 0.07, 0.3, C.trim, sx * (bw - 0.06), by - 0.11 * dk, bow - 0.22);  // its knees
     // inside: the bulwark across the bow, in the cabin's white, from the deck up under the beam
     { const e = K.deckEdge(bow - 0.09), aN = V(0, 0, -1), yd = dy(bow - 0.09);
-      B.quad(V(e, yd, bow - 0.09), V(-e, yd, bow - 0.09), V(-(bw - 0.1), by - 0.05, bow - 0.09), V(bw - 0.1, by - 0.05, bow - 0.09), C.bul || C.cabin, aN, aN, aN, aN); }
+      B.quad(V(e, yd, bow - 0.09), V(-e, yd, bow - 0.09), V(-(bw - 0.1), by - 0.05, bow - 0.09), V(bw - 0.1, by - 0.05, bow - 0.09), C.bul || C.cabin, aN, aN, aN, aN, 0.08); }
   }
   // An eye on each bow, as trading junks carry: a white disc with a dark pupil, set on the topsides looking forward and down.
   tag('eyes');
@@ -286,7 +286,7 @@ export function buildJunkGear(B, D, G, K) {
       for (let i = 0; i + 1 < zs.length; i++) {
         const p = sec(zs[i], sx), q = sec(zs[i + 1], sx), oN = V(sx, 0, 0), iN = V(-sx, 0, 0);
         B.quad(p[0], q[0], q[1], p[1], C.hull, oN, oN, oN, oN, K.hullFlag('top'));
-        B.quad(p[3], q[3], q[2], p[2], C.bul || C.cabin, iN, iN, iN, iN);
+        B.quad(p[3], q[3], q[2], p[2], C.bul || C.cabin, iN, iN, iN, iN, 0.08);   // (0.08: painted boards, surface.js)
         // its cap: a varnished rail that follows the sweep
         const c = (s, w) => [V(s[1].x + sx * 0.02, s[1].y + w, s[1].z), V(s[2].x - sx * 0.02, s[2].y + w, s[2].z)];
         const a0 = c(p, 0), a1 = c(q, 0), b0 = c(p, 0.045 * dk), b1 = c(q, 0.045 * dk);
@@ -303,7 +303,7 @@ export function buildJunkGear(B, D, G, K) {
     // across the transom between the posts: a carved board above the name, in the stripe's colour, with its mouldings
     const z = -3.3, bm = K.beamAt(z) - 0.1, y = K.sheerAt(z), aN = V(0, 0, -1);
     B.quad(V(bm, y - 0.02, z - 0.012), V(-bm, y - 0.02, z - 0.012), V(-bm, y + Q.h * 0.42, z - 0.012), V(bm, y + Q.h * 0.42, z - 0.012), C.wale || C.stripe, aN, aN, aN, aN);
-    { const fN = V(0, 0, 1); B.quad(V(bm, y - 0.02, z + 0.02), V(-bm, y - 0.02, z + 0.02), V(-bm, y + Q.h * 0.42, z + 0.02), V(bm, y + Q.h * 0.42, z + 0.02), C.bul || C.cabin, fN, fN, fN, fN); }
+    { const fN = V(0, 0, 1); B.quad(V(bm, y - 0.02, z + 0.02), V(-bm, y - 0.02, z + 0.02), V(-bm, y + Q.h * 0.42, z + 0.02), V(bm, y + Q.h * 0.42, z + 0.02), C.bul || C.cabin, fN, fN, fN, fN, 0.08); }
     B.box(2 * bm + 0.04, 0.045, 0.07, C.trim, 0, y + Q.h * 0.42, z + 0.004);
     for (let k = -2; k <= 2; k++) D.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.012, 8), C.brass, D.at(k * bm * 0.4, y + Q.h * 0.2, z - 0.02, Math.PI / 2, 0, 0));
     // her transom's planks run across it: the seams under her name, a gilt bead over them

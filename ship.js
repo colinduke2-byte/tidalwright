@@ -13,7 +13,7 @@ import * as YACHT from './yacht.js';               // the racing yacht's hull, k
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import * as BRIGS from './brig.js';   // (and buildSquareRigs: the barque's three square masts)
-import { SURF, SURF_GLSL, surfCode, surfShader } from './surface.js';   // what her wood, canvas and rope look like up close
+import { SURF, SURF_GLSL, surfCode, surfShader, surfWarm } from './surface.js';   // what her wood, canvas and rope look like up close
 import { buildKeepsakes } from './keepsakes.js';
 import * as OUTRIG from './outrigger.js';   // the reef outrigger: her hull, float, booms, sprit sail and steering paddle (Phase 12 task 1.6)
 import * as FJORD from './fjordboat.js';   // the fjord boat: her lapstrake hull, cuddy, square sail on a yard and side rudder (Phase 13 task 1.5)
@@ -35,7 +35,7 @@ export const C = { hull: '#fbf3e4', stripe: '#e8553d', bottom: '#1f5568', boot: 
   wire: '#5d5348', rope: '#f1e6c8', brass: '#d0a548', dark: '#3b3631', glassOff: '#5a4a32', glassOn: '#ffd98a' };
 export const MAST_Z = 1.75, BOOM_Y = 2.0, BOOM_LEN = 3.5, MAST_TOP = 9.0, BOW_Z = 3.7, STERN_Z = -3.3;
 // Where things are, for ocean.js: the bow roller the chain runs over, the mainsheet block on the cabin top.
-export const ROLLER = { x: 0.13, y: 0.93, z: 3.88 }, SHEET_BLOCK = { x: 0, y: 1.3, z: -0.3 }, SHEET_BOOM = 1.75;
+export const ROLLER = { x: 0.13, y: 0.93, z: 3.88 }, SHEET_BLOCK = { x: 0, y: 1.475, z: -0.06 }, SHEET_BOOM = 1.75;
 export const REEF_LUFF = [0, 0.16, 0.3, 0.44];   // how far up the luff each reef band sits (fraction of the luff)
 
 // ───────────────────────────── Hull lines ─────────────────────────────
@@ -457,7 +457,7 @@ function* buildBigHullSteps(B) {
     for (const sx of [1, -1]) {
       const iw = (z) => { const bm = beamAt(z), s = sheerAt(z); return [V(sx * Math.max(0, deckEdge(z) - 0.02 * dk), deckHeight(z), z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.03 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
-      B.quad(p[0], n[0], n[1], p[1], C.bul || C.cabin, inN, inN, inN, inN);
+      B.quad(p[0], n[0], n[1], p[1], C.bul || C.cabin, inN, inN, inN, inN, SURF.boards);
     }
   }
   // Bulwark stanchions inside the rail, about a metre apart.
@@ -478,7 +478,7 @@ function* buildFittingsSteps(B, glass = null) {
   // Cabin trunk (deckhouse.js): sides lean in, the front is raked, the roof is cambered and overhangs, a companionway with
   // washboards and a sliding hatch, front windows. Her portholes' glass is the lights mesh's own (refitBoatModel, tier 0).
   const z0 = -0.45, z1 = 1.5, top = 1.2;
-  buildHouse(B, { ...RIG[0].houses[0], top, door: true, ports: [0.05, 0.9], portY: 0.99, noPortGlass: true }, glass || [], 0, false, [MAST_Z, SHEET_BLOCK.z, 1.05, 1.12, -0.28]);
+  buildHouse(B, { ...RIG[0].houses[0], top, door: true, ports: [0.05, 0.9], portY: 0.99, noPortGlass: true }, glass || [], 0, false, [MAST_Z, -0.3, 1.05, 1.12, -0.28]);
   // Grab rails along the roof.
   if (DUE()) yield;
   for (const sx of [1, -1]) {
@@ -489,7 +489,7 @@ function* buildFittingsSteps(B, glass = null) {
   // Cockpit: the well and its coamings, winches (cockpits.js), and a mainsheet horse on the cabin top.
   buildCockpit(B, RIG[0], KIT);
   if (DUE()) yield;
-  B.tag('horse'); B.box(0.5, 0.04, 0.06, C.metal, 0, SHEET_BLOCK.y - 0.06, SHEET_BLOCK.z);   // mainsheet horse
+  B.tag('horse'); horseBridge(B, SHEET_BLOCK.y - 0.06, SHEET_BLOCK.z, top + 0.05);   // mainsheet horse: a bridge over the sliding hatch
   // Foredeck: samson post, cleats, a coil of rope, the bowsprit and its bobstay, the anchor roller.
   if (DUE()) yield;
   B.tag('samson'); B.box(0.09, 0.3, 0.09, C.trim, 0, dy(3.0) + 0.15, 3.0); B.box(0.2, 0.04, 0.04, C.trim, 0, dy(3.0) + 0.22, 3.0);
@@ -1611,6 +1611,7 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
         } else if ((vDeck.w > 0.005 && vDeck.w < 0.065) || (vDeck.w > 0.305 && vDeck.w < 0.335)) surfPaint(diffuseColor.rgb, vDeck.xyz, floor(vDeck.w * 100.0 + 0.5) - (vDeck.w > 0.2 ? 30.0 : 0.0));
         else if (vDeck.w > 0.065 && vDeck.w < 0.075) surfMetal(diffuseColor.rgb, normalize(vNormal), normalize(vViewPosition), viewMatrix[1].xyz);
         else if (vDeck.w > 0.295 && vDeck.w < 0.305) surfInside(diffuseColor.rgb, vDeck.xyz);
+        else if (vDeck.w > 0.075 && vDeck.w < 0.085) surfBoards(diffuseColor.rgb, vDeck.xyz);
         else if (vDeck.w < -150.0) ${FINISH_GLSL.metal} else {
           // Up close the paint shows its age: plank lines along the topsides, and flat patches of scuffed, sun-faded colour.
           // The larger hulls carry their strake number in w (-(1 + planks above the boot top)), so the planks follow the sheer.
@@ -1639,6 +1640,8 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
           float wet = max(damp * 0.85, mark * 0.6);
           diffuseColor.rgb *= 1.0 - 0.4 * wet;
           diffuseColor.rgb += vec3(0.05) * (1.0 - smoothstep(0.0, 0.025, abs(above - 0.015)));   // the glossy edge
+        }
+        if (vDeck.w > 0.5 || (vDeck.w > 0.005 && vDeck.w < 0.035) || (vDeck.w > 0.065 && vDeck.w < 0.075) || (vDeck.w > 0.305 && vDeck.w < 0.335) || (vDeck.w < -99.5 && vDeck.w > -150.0)) {${surfWarm('1.0')}
         }
         ${PATINA_GLSL}`);
   } });
@@ -2084,6 +2087,11 @@ const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16, outrigger: 0.03, fjordboat: 0
 // (the mainsheet comes down to the horse from forward, clear of it).
 // sonarAt(G) returns { aft, box(B, w, h, d, col, lx, ly, ln), glass(ly, ln) }: a box in the sounder's own frame, lx across
 // the screen, ly up from the coaming top, ln out of its face (w, h, d the same way), and a lit screen there.
+// A sheet horse over a sliding hatch: the bar stands on two legs, clear of the hatch as it slides (it was sunk in the hatch, and the sheet ran down into it).
+function horseBridge(B, y, z, foot, w = 0.4) {
+  B.box(2 * w + 0.04, 0.04, 0.06, C.metal, 0, y, z);
+  for (const sx of [1, -1]) { B.box(0.04, y - foot, 0.05, C.metal, sx * w, (y + foot) / 2, z); B.box(0.08, 0.014, 0.1, C.metal, sx * w, foot + 0.004, z); }
+}
 function horseZ(m) { if (m.horseZ != null) return m.horseZ;   // (a junk sail's sheet comes down from its leech: junk.js)
   const z = m.z - 2.05 * m.s; return z < -0.45 && Math.abs(z + 0.95) < 0.25 ? -1.25 : z; }   // the mainsheet horse under each boom (buildDeck)
 function sonarAt(G) {
@@ -2251,6 +2259,8 @@ function* buildBigFittingsSteps(B, G, glass, D) {
     const z = horseZ(m);   // (clear of the winches)
     const ck = z < -0.45, onHouse = !ck && houseTop(G, z) > dy(z) + 0.05, w = ck ? 0.72 : 0.3;
     const y = ck ? 0.86 + (G.lift || 0) : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;
+    const hh = onHouse && G.houses.find((q) => z > q.z0 && z < q.z1), hatch = hh && hh.door && hh.slide !== false && z < hh.z0 + 0.9;   // (over the hatch or its hood)
+    if (hatch) { const yb = roofTop(G, z) + 0.165; horseBridge(B, yb, z, roofTop(G, z) - 0.035); m.sheet = { y: yb + 0.065, z }; continue; }
     B.box(w * 2 + (ck ? 0.07 : 0.04), 0.04, 0.06, C.metal, 0, y, z);
     if (!ck && !onHouse) for (const sx of [1, -1]) B.box(0.04, 0.16, 0.05, C.metal, sx * w, y - 0.08, z);
     m.sheet = { y: y + 0.065, z };
