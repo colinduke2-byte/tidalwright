@@ -58,7 +58,11 @@ export const ISLANDS = [
   { id: 'north-longfjord', name: 'Longfjord', kind: 'fjordland', x: 500, z: -500, r: 4600, seed: 1301, wind: CLIMATE.prevailingDir, floor: -30,
     note: 'A long snowy coast cut by a deep fjord, with a glacier at its head and the fishing town of Ravenhithe inside its mouth',
     axis: 2.356, half: 4300, wide: 3000,
-    fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220 },
+    // hanging: valleys that come down to the walls' top and stop there, so the skyline over the water is broken: s and side (+1: the town's shore), w (half
+    // width), drop (m under the wall's top at its lip), lean (m along the fjord per m inland)
+    fjord: { len: 7000, width: [1200, 600], bend: 300, sill: 220,
+      hanging: [{ s: 2050, side: -1, w: 330, drop: 170, lean: 0.35 }, { s: 3650, side: -1, w: 230, drop: 120, lean: -0.2 }, { s: 5650, side: -1, w: 280, drop: 180, lean: 0.3 },
+        { s: 2650, side: 1, w: 260, drop: 150, lean: 0.25 }, { s: 4350, side: 1, w: 350, drop: 190, lean: -0.3 }, { s: 5900, side: 1, w: 220, drop: 130, lean: 0.15 }] },
     // Phase 14 (I-13): the outer coast, all of it placed along the coast from the mouth's two headlands (`at`, m; side -1: the south-east
     // coast a ship comes in from, the default; +1: the north-west one), so it moves with the plan. coves { at, r (m), beach (0..1), flat
     // (narrower across the coast than along it under 1, a slot over 1: a geo), way (where in the bay the way up from the beach lies, -0.5 to

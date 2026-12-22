@@ -83,6 +83,14 @@ export function longfjord(I) {
   /** How far a gully has wandered along the wall (m of s) by c metres in from the water: none at the foot, so the shore, its scree and falls stay
    *  where they are; none by the town. A gully leans and crooks as it climbs instead of standing as a ruled line. */
   const crook = (s, side, c) => (c <= 10 || (side === tSide && s < 1900) ? 0 : (34 * N(c * 0.0058 + side * 3.7, s * 0.0021 + 1.3) + 9 * N(c * 0.021, s * 0.004 - side)) * sm(10, 130, c) * (side === tSide ? sm(1900, 2200, s) : 1));
+  const HANG = I.fjord?.hanging || [];
+  /** How much lower (m) the wall's top stands at s on this side, c m in from the water, where a hanging valley comes down to the fjord: a trough whose
+   *  floor climbs back to the plateau over a kilometre, running in at a slant. */
+  const hang = (s, side, c) => {
+    if (c > 1100) return 0; let d = 0;
+    for (const V of HANG) { const q = Math.abs(s - V.s - V.lean * c) / V.w; if (V.side === side && q < 1) d = Math.max(d, V.drop * sm(1, 0.2, q) * sm(1100, 250, c)); }
+    return d;
+  };
   const wob = (ca, sa) => 70 * N(ca * 2.1 + sd, sa * 2.1 - 1.3) + 28 * N(ca * 6.3 - 2, sa * 6.3 + sd);   // coves and points, by bearing
   const shelfK = (s, side) => (side !== tSide ? 0 : sm(tS - SHELF.len / 2 - 130, tS - SHELF.len / 2, s) * sm(tS + SHELF.len / 2 + 130, tS + SHELF.len / 2, s));
   const shelfRise = (c) => (c < 14 ? 1.8 * sm(0, 14, c) : 1.8 + (SHELF.top - 1.8) * Math.min(1, (c - 14) / (SHELF.depth - 14)));
@@ -107,7 +115,7 @@ export function longfjord(I) {
     return { x: I.x + dx * lo, z: I.z + dz * lo };
   };
   let OC = COASTS.get(I); if (!OC) COASTS.set(I, OC = outerCoast(I, { P, wob, coastAt, tSide, sd }));   // (once a record: the shape is made for the field, the build and the far model)
-  return { P, I, sd, len, front, snow, tS, tSide, hwH, GL, hwG, tops, kWall, gully, crook, shelfK, shelfRise, iceAt: ICE, wob, geo, shore, coastAt,
+  return { P, I, sd, len, front, snow, tS, tSide, hwH, GL, hwG, tops, kWall, gully, crook, hang, shelfK, shelfRise, iceAt: ICE, wob, geo, shore, coastAt,
     outer: OC, coves: OC.coves, rocks: OC.rocks, stack: OC.stack };
 }
 
@@ -363,16 +371,17 @@ export function shape(I) {
     let hE = NaN, hV = Infinity, flat = 0;
     // (first the slope from the nearer water; known: the outer coast's distance is worked out already, else only the least it can be)
     const known = gg.cE === gg.cE, first = known && !(plain && gg.cE > cV); if (first) hE = outerRise(gg.cE, T, 0.78 + 0.1 * N(s * 0.0007, side + G.sd), gg);
-    if (!first || gg.ice || k > 0 || hE >= wallRise(cV - 40, T, KW) - 12) {
+    const Tw = gg.ice || k > 0 ? T : T - G.hang(s, side, cV);   // (the wall's own top: lower where a hanging valley comes in)
+    if (!first || gg.ice || k > 0 || hE >= wallRise(cV - 40, Tw, KW) - 12) {
       const kW = G.kWall(s, side); let base = 0;
       if (gg.ice) { const a = gg.g; base = G.iceAt(a) * mix(sm(0, 6, a), sm(0, 90, a), sm(0, 60, cV)); }
       // gullies cut back into the wall; buttresses and ribs stand out from it between them, slanting a little as they climb
-      const Tl = Math.max(T - base, 60), cut = sm(10, 120, cV), o1 = sm(6, 60, cV), o2 = 1 - sm(Tl * 0.55, Tl * 0.9, cV * kW);
+      const Tl = Math.max(Tw - base, 60), cut = sm(10, 120, cV), o1 = sm(6, 60, cV), o2 = 1 - sm(Tl * 0.55, Tl * 0.9, cV * kW);
       let c2 = cV; if (cut > 0) c2 -= 26 * G.gully(s + G.crook(s, side, cV), side) * cut;
       if (o1 > 0 && o2 > 0) c2 += 16 * (ridged(s * 0.0105 + cV * 0.0016 + side * 7.1, G.sd + 2.3) - 0.45) * o1 * o2;
       hV = base + wallRise(c2, Tl, kW);
       // benches: soft steps up the wall in places (steeper risers, gentler treads)
-      const b1 = sm(15, 40, hV), b2 = 1 - sm(T * 0.75, T * 0.95, hV), tk = b1 > 0 && b2 > 0 ? 0.22 * sm(-0.15, 0.35, N(s * 0.0013 + side * 2.7, G.sd + 4)) * b1 * b2 : 0;
+      const b1 = sm(15, 40, hV), b2 = 1 - sm(Tw * 0.75, Tw * 0.95, hV), tk = b1 > 0 && b2 > 0 ? 0.22 * sm(-0.15, 0.35, N(s * 0.0013 + side * 2.7, G.sd + 4)) * b1 * b2 : 0;
       if (tk > 0) { const q = hV / 70, f = q - Math.floor(q); hV = mix(hV, 70 * (Math.floor(q) + sm(0.3, 0.7, f)), tk); }
       if (k > 0) {   // Ravenhithe's shelf: the wall stands back behind a flat shore
         const sh = cV < SHELF.depth ? G.shelfRise(cV) : SHELF.top + wallRise(cV - SHELF.depth, T - SHELF.top, kW);
