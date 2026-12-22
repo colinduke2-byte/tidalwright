@@ -473,7 +473,7 @@ const LIT_WIN = { litBot: [1.12, 0.74, 0.32], litTop: mulc(PAL.glassOnD, 0.72) }
 /** The light of a window or a doorway on the ground before it: brightest a step out from the wall, and gone to nothing at its sides and its end (three strips by three rows, no edge). */
 function softSpill(Wl, pt, cu, z0, len, hw, spread, k) {
   const c0 = [0, 0, 0], C = [0.62, 0.34, 0.125], rows = [[0, 0.5, 0.0, 0.5], [0.3, 0.8, 0.25, 0.42], [0.62, 0.9, 0.7, 0.17], [1, 1, 1, 0]];   // [how far out, half width of the bright strip, share of the spread, strength]
-  const at = rows.map(([f, a, b, s]) => { const i = hw * a + spread * b * 0.4, o = hw + 0.18 + spread * b, z = z0 + len * f, c = mulc(C, s * k); return { p: [pt(cu - o, z), pt(cu - i, z), pt(cu + i, z), pt(cu + o, z)], c: [c0, c, c, c0] }; });
+  const at = rows.map(([f, a, b, s]) => { const i = hw * a + spread * b * 0.4, o = hw + 0.18 + spread * b, z = z0 + len * f, c = mulc(C, s * k); const p0 = pt(cu - o, z), p3 = pt(cu + o, z), t = (o - i) / (2 * o), m = (q) => [p0[0] + (p3[0] - p0[0]) * q, p0[1] + (p3[1] - p0[1]) * q, z]; return { p: [p0, m(t), m(1 - t), p3], c: [c0, c, c, c0] }; });   // (the ground is asked at the sides only)
   for (let r = 0; r < 3; r++) for (let j = 0; j < 3; j++) { if (r === 2 && j !== 1 && !at[r].c[j]) continue; const A = at[r], B = at[r + 1]; Wl.gquad(A.p[j], A.p[j + 1], B.p[j + 1], B.p[j], c0, c0, c0, c0, A.c[j], A.c[j + 1], B.c[j + 1], B.c[j]); }
 }
 export function buildHouse(K, f, s) {

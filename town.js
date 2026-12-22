@@ -789,7 +789,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const mesh = new THREE.Mesh(yield* solidGeo(b), S.mats().solid2); mesh.name = 'town-buildings'; mesh.castShadow = false; mesh.receiveShadow = true;   // (not the twin: the doors lie flush on its walls, and their draw order decides the few pixels where the two meet exactly)
     yield 'mesh:town';
     // which lamps stand by the water, and how far from it (m): they may take the slot that lights it (town-light.js)
-    for (const p of Kt.posts) { for (const d of p.y < 2.2 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
+    for (const p of Kt.posts) { for (const d of p.y < 1.75 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
     // the lamplight on all of it (whatever stands in the solid target by now), and the door lanterns' into the glow
     Kt.doorFaces = doorsAcc.map(({ f, col }) => ({ key: f.door.key, x: f.door.x, y: f.door.y, z: f.door.z, nx: f.door.nx, nz: f.door.nz, col: [col.r, col.g, col.b] }));
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
