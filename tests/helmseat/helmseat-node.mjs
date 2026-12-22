@@ -199,7 +199,7 @@ for (const run of runs) {
     for (const r of [-0.45, 0.45]) { model.tiller.rotation.y = r;
       drawExtraRig(model, st, null, null, 0, t);   // (as shipyard.js does every frame after the boat's own update)
       model.root.updateMatrixWorld(true);   // the wheel's bone, in the boat's frame: turned about z only, by the ratio times the rudder
-      const bq = model.helmWheel.obj.skeleton.bones[1].getWorldQuaternion(new THREE.Quaternion()).premultiply(model.root.getWorldQuaternion(new THREE.Quaternion()).invert());
+      const bq = model.helmWheel.bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(model.root.getWorldQuaternion(new THREE.Quaternion()).invert());
       const ax = new THREE.Vector3(0, 0, 1).applyQuaternion(bq), wz = 2 * Math.atan2(bq.z, bq.w), want2 = model.tiller.rotation.y * WHEEL.ratio;
       if (ax.z < 0.9999) fails.push(`the wheel's axle leans off fore and aft (${ax.toArray().map((q) => q.toFixed(3))})`);
       if (Math.abs(wz - want2) > 1e-6) fails.push(`the wheel stands at ${wz.toFixed(3)} rad with the tiller at ${model.tiller.rotation.y.toFixed(3)} (want ${want2.toFixed(3)})`);
