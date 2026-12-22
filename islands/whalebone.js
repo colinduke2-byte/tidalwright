@@ -555,7 +555,7 @@ export function* build(I, ctx) {
   K.updaters.push(S.birds(K.group, 9, { x: skel.centre.x, z: skel.centre.z, y: 22, r: 45, spread: 8 }, rng));
   K.anchors.skeleton = { x: skel.centre.x, y: skel.centre.y, z: skel.centre.z, heading: site.heading, skull: skel.skull };
   K.anchors.jetty = dk.end;
-  settleRocks(K);                                                               // islands/landform.js: no rock left buried in the reworked ground
+  yield* settleRocks(K);                                                               // islands/landform.js: no rock left buried in the reworked ground
   K.landmarks.push({ name: 'Whale skeleton', x: skel.centre.x, y: skel.centre.y + 5, z: skel.centre.z }, { name: 'Old jetty', x: dk.end.x, y: 1.2, z: dk.end.z });
   yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   S.onFinishIsland(moorStones);   // after flora.js's own (it is put on the list when the first island is built, by then flora.js is on it)

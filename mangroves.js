@@ -20,7 +20,7 @@
 import { frameBudget } from './lod.js';
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './shore.js';
+import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPointsG } from './shore.js';
 import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
 import { clumpField } from './veg-kit.js';
 import { foliageMaterial, cluster, core } from './foliage.js';
@@ -368,7 +368,7 @@ export function* dressForest(K, shp) {
     }
   }
   // 3. the fringe along every islet edge (the open channels keep their width), one or two rows deep
-  const pts = coastPoints(K.lines, H, 3.4, 4);
+  const pts = yield* coastPointsG(K.lines, H, 3.4, 4, pace);
   for (let i = 0; i < pts.length; i += 4) {
     if (pace.due()) { yield; pace.resume(); }
     const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3];

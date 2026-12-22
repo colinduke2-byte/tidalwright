@@ -320,14 +320,14 @@ export function strata(opts) {
 // goes when the ground at its footprint (ring: fractions of its radius) stands more than over times its height above its base
 // (at least least m)
 export const SETTLE = { keys: ['rockA', 'rockB', 'rockC', 'slab'], tall: { rockA: 1, rockB: 0.8, rockC: 1.25, slab: 0.42 }, ring: [0, 0.5, 1.0], over: 2, least: 0.4 };
-export function settleRocks(K, keys = SETTLE.keys) {
+export function* settleRocks(K, keys = SETTLE.keys) {
   const sc = K.sc, H = K.H, gone = [];
   for (const key of keys) {
     const l = sc.items.get(key); if (!l) continue;
     let w = 0;
     for (let o = 0; o < l.length; o += 13) {
       const x = l[o], y = l[o + 1], z = l[o + 2], s = l[o + 4], r = s * Math.max(l[o + 5], l[o + 7]), hgt = s * l[o + 6] * (SETTLE.tall[key] ?? 1) * 1.3, top = y - 0.3 * hgt / 1.3 + Math.max(SETTLE.least, SETTLE.over * hgt);
-      let buried = false;
+      let buried = false; if (K.pace.due()) { yield; K.pace.resume(); }
       for (const k of SETTLE.ring) for (let a = 0; a < 8 && !buried; a++) if (H(x + Math.sin(a * 0.785) * r * k, z + Math.cos(a * 0.785) * r * k) > top) buried = true;
       if (buried) { gone.push(x, z); continue; }
       if (w !== o) for (let k = 0; k < 13; k++) l[w + k] = l[o + k];
