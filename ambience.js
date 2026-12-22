@@ -23,7 +23,7 @@ export const AMB = {
   surf: { gain: 0.06, crashRate: 0.25, crash: 0.55, reefW: 0.15, swellMin: 0.25 },   // reefW: zones.js reef weight at the camera for "near a reef"
   reef: { snapRate: 9, snap: 0.22, gruntRate: 0.25, grunt: 0.35, reefW: 0.3, sandK: 0.25 }, // rates at full reef weight; over sand x sandK
   palms: { gain: 0.04, windFrom: 3, windFull: 11, tapRate: 0.6, tap: 0.3, ground: 0.4 },  // ground: m above sea level that counts as ashore
-  shore: { gain: 0.075, hiss: 0.030, period: 7.6, fall: 14 },   // the waves on the nearest beach or rock: a wash and the hiss that follows it, one every `period` s; half as loud `fall` m off
+  shore: { gain: 0.115, hiss: 0.045, period: 7.6, fall: 14 },   // the waves on the nearest beach or rock: a wash and the hiss that follows it, one every `period` s; half as loud `fall` m off
   deckrain: { gain: 0.085, dripRate: 5, drip: 0.32 },           // rain on planks underfoot: hollow, with single fat drops
   leafrain: { gain: 0.060, dripRate: 2, drip: 0.20 },           // rain in the trees, ashore
   roofrain: { gain: 0.055, dripRate: 3, drip: 0.28 },           // rain on roofs and stones, in a town, and the gutters

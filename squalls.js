@@ -41,7 +41,7 @@ export function createSqualls(cu) {
     slots,
     update(dt, x, z, T, list, veil = 0) {
       const n = Math.min(cand.length, list(cand)), clear = 1 - 0.92 * sstep(0.4, 0.95, veil);
-      for (const s of slots) s.to = 0;
+      for (const s of slots) { s.to = 0; if (dt >= 1e8) { s.k = 0; s.id = -1; } }   // (a jump in time or place: start afresh, every slot free)
       for (let i = 0; i < n; i++) { const c = cand[i]; squallLook(Math.hypot(c.x - x, c.z - z), c.r, c.sigma, L); c.size = L.k * L.half; }
       for (let q = 0; q < N; q++) {   // the most striking first; one that is showing keeps its slot
         let b = -1; for (let i = 0; i < n; i++) if (cand[i].size > 0.004 && (b < 0 || cand[i].size > cand[b].size)) b = i;

@@ -683,10 +683,10 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   const squalls = look?.cloud ? createSqualls(look.cloud) : null, _sq = { x: 0, z: 0 }, _sqs = {};
   const wetAbout = (out) => {
     if (forced) return 0;
-    let n = 0; const dx = regionDX(), dz = regionDZ();
+    let n = 0; const dx = regionDX(), dz = regionDZ(); sqTick = (sqTick + 1) % WET_CELLS;   // (one cell's middle is read again each frame: it changes over minutes)
     for (let i = 0; i < WET_CELLS; i++) {
       const c = cellAt(i, T), o = out[n]; if (c.e * c.env < 0.1) continue;
-      o.id = i; o.x = c.x - dx; o.z = c.z - dz; o.r = c.r; o.sigma = sampleHere(o.x, o.z, T, _sqs).sigma; n++;
+      o.id = i; o.x = c.x - dx; o.z = c.z - dz; o.r = c.r; if (sqJump || i === sqTick) sqSig[i] = sampleHere(o.x, o.z, T, _sqs).sigma; o.sigma = sqSig[i]; n++;
     }
     if (voy) for (const f of voy.fronts) {   // a front is a long line: its nearest part to you, three depths across
       if (T <= f.Ta || T >= f.Tb || n >= out.length) continue;
@@ -695,7 +695,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     }
     return n;
   };
-  let sqX = 0, sqZ = 0, sqJump = true;
+  let sqX = 0, sqZ = 0, sqJump = true, sqTick = 0; const sqSig = new Float32Array(WET_CELLS);
   // The voyage (task 3.2): { v (normVoyage), fronts (routeFronts), remote (set by the host's snapshot) } or null for no voyage.
   let voy = null;
   // a local place: the cells read it region-local (task 1.1), the fronts globally
