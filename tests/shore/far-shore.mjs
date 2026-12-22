@@ -7,7 +7,8 @@
 //      a cliff, the beach's own colour (black on Emberpeak, pale on the cays), surf on open shores and none in the mangroves;
 //   1c. low land from afar (horizon.js LOW_LAND, Phase 14 I-06): with the real air sky.js and world.js set, a low island reads at
 //      2.5 km from the helm in clear weather and is faint by 4 km; nothing changes within 1.1 km, in rain or in fog, or with the
-//      switch off; and from high up over a hazed sea its foot is as soft as it was;
+//      switch off; and from high up over a hazed sea its foot is as soft as it was; through a long lens (photo mode) an island
+//      stands off the last water by no more rows of the screen than through the game's own lens before its foot melts;
 //   1b. each island's own tint and low mist from afar (horizon.js ISLE_AIR), and none of it close by;
 //   3. that the streamed tiles carry it (the aShore attribute) at every size the far shore is drawn on.
 import { loadField } from '../geo/field.mjs';
@@ -65,7 +66,8 @@ ok(seaBand(100, 0.001) === 0, 'no melt close by');
   const AIR = { noon: air(90, 700, 1), 'a hazy noon': air(90, 700, 1, 1.2), morning: air(80, 650, 1.12), dusk: air(50, 520, 1.15), rain: air(90, 700, 1, 1, 1), fog: air(90, 700, 1, 1, 0, 1) };
   const thru = (h0, h1, P) => { const a = Math.max(h0, 0) / P[1], b = Math.max(h1, 0) / P[1], d = b - a; return (Math.abs(d) < 0.002 ? Math.exp(-0.5 * (a + b)) : (Math.exp(-a) - Math.exp(-b)) / d) * P[0]; };
   // how much of its own colour land y m high keeps (shared.js's toon haze block), on: LOW_LAND in force
-  const shows = (A, d, y, eye, on = true) => { HAZE.p.value.set(A.p[0], A.p[1], A.p[2], on ? seaGone(A.near, A.far, A.p[0]) : 0);
+  const zoomOf = (fov) => new THREE.PerspectiveCamera(fov, 16 / 9, 0.5, 9000).projectionMatrix.elements[5];
+  const shows = (A, d, y, eye, on = true, fov = 38) => { HAZE.p.value.set(A.p[0], A.p[1], A.p[2], on ? seaGone(A.near, A.far, A.p[0], zoomOf(fov)) : 0);
     const k = (h) => ss(A.near, A.far, d * thru(eye, h, A.p)); return 1 - Math.max(k(y) * A.p[2], farHaze(d, y, eye, k(0))); };
   // the melt as it was before LOW_LAND, written out
   const was = (d, y, eye, fog) => { const sea = seaBand(d, Math.max(eye, 0.3) / d) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - fog) * (1 - sea)) * ss(900, 2200, d); return (sea + (1 - sea) * gone) * Math.exp(-y / (1.5 + d * (0.006 + 0.12 * gone))); };
@@ -92,10 +94,28 @@ ok(seaBand(100, 0.001) === 0, 'no melt close by');
   LOW_LAND.on = false; ok(seaGone(170, 3110, 1) === 0, 'LOW_LAND.on = false gives no sea line'); LOW_LAND.on = true;
   // a cut-out over pale sea is what the tall melt is for: from 40 m up at dusk the last water and a foot 3 km off are 19 rows apart, and the melt there is the old one
   { const A = AIR.dusk; ok(Math.abs(shows(A, 3000, 12, 40) - shows(A, 3000, 12, 40, false)) < 1e-9, 'from 40 m up at dusk a low island 3 km off keeps the tall soft foot'); }
+  { // the lens: gap is an angle made for the game's own 38 degrees; a longer lens shrinks it, a wider one leaves it
+    const line = (A) => (A.near + 0.713 * (A.far - A.near)) / A.p[0], share = (fov) => 2 * (seaGone(170, 3110, 1, zoomOf(fov)) % 1);
+    ok(share(38) > 0.9999 && share(55) === 1 && share(100) === 1 && 2 * (seaGone(170, 3110, 1) % 1) === 1, 'the game\'s own lens and every wider one keep the whole gap');
+    // as it was before the lens came in, written out (gap whole, the sea line not rounded to a metre)
+    const plain = (A, d, y, eye) => { const w = line(A), k = (h) => ss(A.near, A.far, d * thru(eye, h, A.p)), fog = k(0), sea = seaBand(d, Math.max(eye, 0.3) / d) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - fog) * (1 - sea)) * ss(900, 2200, d), L = LOW_LAND;
+      const tall = gone * (1 - ss(...L.from, d) * (1 - ss(...L.ramp, d)) * (1 - ss(...L.gap, Math.max(eye, 0.3) * (1 / w - 1 / d))) * (1 - ss(...L.thick, A.p[2])));
+      return 1 - Math.max(k(y) * A.p[2], (sea + (1 - sea) * gone) * Math.exp(-y / (1.5 + d * (0.006 + 0.12 * tall)))); };
+    let moved = 0; for (const A of Object.values(AIR)) for (const fov of [38, 45, 55, 75]) for (const eye of [3, 8, 15, 22]) for (const y of [0, 1, 4, 12, 60]) for (let d = 100; d <= 7000; d += 50) moved = Math.max(moved, Math.abs(shows(A, d, y, eye, true, fov) - plain(A, d, y, eye)));
+    ok(moved < 1e-3, `at 38 to 75 degrees, eye 3 to 22 m, nothing moves (at most ${(moved * 100).toFixed(3)}%)`);
+    // how much of the low melt is left (1: the foot stands on the sea, 0: the tall soft foot), by how many screen rows (720) of pale band lie under the foot
+    const lowPart = (A, d, eye, fov) => { const s = shows(A, d, 4, eye, true, fov), a = shows(A, d, 4, eye, false), P = HAZE.p.value; P.w = 0; const dist = ss(...LOW_LAND.from, d) * (1 - ss(...LOW_LAND.ramp, d)); return dist ? { s, a } : null; };
+    const rows = (A, d, eye, fov) => eye * (1 / line(A) - 1 / d) / (2 * Math.tan(fov * Math.PI / 360) / 720);
+    for (const n of ['noon', 'dusk']) console.log(`${n}, land 4 m high 2.5 and 3 km off, rows of pale band under it: colour left:` + [38, 24, 15, 12].map((f) => ` ${f} deg ` + [15, 22].map((e) => [2500, 3000].map((d) => `${rows(AIR[n], d, e, f).toFixed(1)}: ${pc(shows(AIR[n], d, 4, e, true, 38))}>${pc(shows(AIR[n], d, 4, e, true, f))}`).join(' ')).join(' ')).join(';'));
+    let cut = 0, far = 0; for (const A of Object.values(AIR)) for (const fov of [38, 30, 24, 15, 12]) for (const eye of [3, 8, 15, 22, 40, 80]) for (let d = 1650; d <= 5000; d += 50) if (rows(A, d, eye, fov) > 10) { far++; const q = lowPart(A, d, eye, fov); if (q) cut = Math.max(cut, q.s - q.a); }
+    ok(far > 100 && cut < 1e-9, `through any lens a foot more than 10 rows over the last water is the tall soft one (${far} places)`);
+    const A = AIR.dusk; ok(shows(A, 3000, 4, 15, true, 15) < 0.4 * shows(A, 3000, 4, 15, true, 38), `at 15 degrees a low shore 3 km off at dusk melts away instead of hovering (${pc(shows(A, 3000, 4, 15, true, 38))} > ${pc(shows(A, 3000, 4, 15, true, 15))}%)`);
+    ok(Math.abs(shows(AIR.noon, 2300, 4, 3, true, 15) - shows(AIR.noon, 2300, 4, 3)) < 1e-3, 'where the sea still reaches the shore (2.3 km at noon, from the helm) a long lens changes nothing');
+  }
 { // the shader's own text, run as JS, against farHaze (and what landproxy.js and the toon haze both draw with)
     const js = MELT_GLSL.replace(/uniform vec4 uHazeP;/, '').replace(/float (tw\w+)\(([^)]*)\) \{/g, (m, n, a) => `function ${n}(${a.replace(/float /g, '')}) {`).replace(/\bfloat /g, 'let ');
-    const melt = new Function('uHazeP', 'smoothstep', 'mix', 'max', 'abs', 'exp', `${js}\nreturn twFootMelt;`)(HAZE.p.value, ss, lerp, Math.max, Math.abs, Math.exp); let diff = 0, n = 0;
-    for (const A of Object.values(AIR)) { HAZE.p.value.set(...A.p, seaGone(A.near, A.far, A.p[0])); for (const eye of [0.2, 3, 15, 40]) for (const f of [0, 0.6, 0.95, 1]) for (let d = 150; d < 8000; d += 130) for (const y of [0, 3, 12, 90]) { diff = Math.max(diff, Math.abs(melt(d, y, eye, f) - farHaze(d, y, eye, f))); n++; } }
+    const melt = new Function('uHazeP', 'smoothstep', 'mix', 'max', 'abs', 'exp', 'floor', 'fract', `${js}\nreturn twFootMelt;`)(HAZE.p.value, ss, lerp, Math.max, Math.abs, Math.exp, Math.floor, (v) => v - Math.floor(v)); let diff = 0, n = 0;
+    for (const A of Object.values(AIR)) for (const fov of [38, 15]) { HAZE.p.value.set(...A.p, seaGone(A.near, A.far, A.p[0], zoomOf(fov))); for (const eye of [0.2, 3, 15, 40]) for (const f of [0, 0.6, 0.95, 1]) for (let d = 150; d < 8000; d += 130) for (const y of [0, 3, 12, 90]) { diff = Math.max(diff, Math.abs(melt(d, y, eye, f) - farHaze(d, y, eye, f))); n++; } }
     ok(diff < 1e-9 && HAZE_GLSL.includes(MELT_GLSL), `the shader's melt is the one tested here (${n} points)`);
     const land = await (await import('fs')).promises.readFile(new URL('../../landproxy.js', import.meta.url), 'utf8');
     ok(land.includes('${MELT_GLSL}') && land.includes('twFootMelt(d, vW.y, eye'), 'the mirrored land (landproxy.js) fades by the same melt');

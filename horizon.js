@@ -14,7 +14,7 @@ import { islands as regionIslands, look as regionLook, isHome, onRegionChange } 
 //   hz     horizon colour (also scene.fog's colour)      zen    colour overhead              glow, glowK   the glow round the sun or moon
 //   bandK  the lighter band just above the horizon       near, far   where the haze starts and where it is full (m from the camera)
 //   p      (thickness, scale height m, most an object is hazed, where the sea is gone m or 0): sky.js sets the first three from the time,
-//          weather and the washed air after rain (and the last to 0), world.js extendView the last (seaGone, LOW_LAND below)
+//          weather and the washed air after rain (and the last to 0), world.js extendView the last (seaGone, LOW_LAND below; its fraction carries the lens)
 // Flat array uniforms. three sends an array uniform whose value is already a Float32Array as it is; for an array of vectors it
 // copies every element into a flat array again each time a material that uses it is bound (hundreds of times a frame for the
 // shared lamp, island air and underwater fog arrays). So those uniforms hold the Float32Array as `value`, and `vec[i]` is a
@@ -134,10 +134,18 @@ export const SKY_GLSL = /* glsl */`
 //   from   m: nothing changes nearer than from[0]; all of it from from[1]
 //   ramp   m: the tall melt comes back in between these with distance (faint by 4 km, as before at the end)
 //   gap    rad: ... and as the pale band under the foot grows between these (0.00096 is a row of a 720-row screen at the helm)
+//   lens   1 / tan(half the field of view) of the game's own 38 degree lens, which gap is made for. A longer one (photo mode) shows
+//          the same band over more rows, so gap shrinks with it and stays the same number of rows; a wider one changes nothing.
+//          The share of gap (0..1) travels in the fraction of uHazeP.w: whole metres + share / 2 (seaGone packs it, twFootMelt and farHaze unpack it)
 //   thick  ... and as the air thickens (uHazeP.z, the most a thing is hazed: 0.88 on a dry day, 0.95 in rain, 0.985 in fog)
-export const LOW_LAND = { on: true, from: [1100, 1600], ramp: [2600, 5000], gap: [0.0055, 0.0095], thick: [0.885, 0.94] };
-/** Where the sea is all but gone in the haze (m; about an eighth of its colour left), for HAZE.p.w: 0 with LOW_LAND off. */
-export function seaGone(near, far, density) { return LOW_LAND.on ? (near + 0.713 * (far - near)) / Math.max(density, 0.1) : 0; }
+export const LOW_LAND = { on: true, from: [1100, 1600], ramp: [2600, 5000], gap: [0.0055, 0.0095], lens: 2.9042, thick: [0.885, 0.94] };
+/** Where the sea is all but gone in the haze (m; about an eighth of its colour left), for HAZE.p.w: 0 with LOW_LAND off.
+ *  zoom: the camera's 1 / tan(half its field of view), projectionMatrix.elements[5] (0: not known, the game's own lens). */
+export function seaGone(near, far, density, zoom = 0) {
+  if (!LOW_LAND.on) return 0;
+  const share = zoom > LOW_LAND.lens ? LOW_LAND.lens / zoom : 1;
+  return Math.max(1, Math.floor((near + 0.713 * (far - near)) / Math.max(density, 0.1))) + share / 2;
+}
 const gl2 = ([a, b]) => `${a.toFixed(4)}, ${b.toFixed(4)}`;
 
 // MELT_GLSL: the part that needs no sky and no camera (landproxy.js draws the mirrored land with it too).
@@ -173,7 +181,7 @@ export const MELT_GLSL = /* glsl */`
     float sea = twSeaBand(dist, max(eye, 0.3) / max(dist, 1.0)) * 0.97;
     float gone = smoothstep(0.85, 0.98, 1.0 - (1.0 - seaFog) * (1.0 - sea)) * smoothstep(900.0, 2200.0, dist), tall = gone;
     if (gone > 0.0 && uHazeP.w > 0.0) tall *= 1.0 - smoothstep(${gl2(LOW_LAND.from)}, dist) * (1.0 - smoothstep(${gl2(LOW_LAND.ramp)}, dist))
-      * (1.0 - smoothstep(${gl2(LOW_LAND.gap)}, max(eye, 0.3) * (1.0 / uHazeP.w - 1.0 / dist))) * (1.0 - smoothstep(${gl2(LOW_LAND.thick)}, uHazeP.z));
+      * (1.0 - smoothstep(${gl2(LOW_LAND.gap)}, max(eye, 0.3) * (1.0 / floor(uHazeP.w) - 1.0 / dist) / max(2.0 * fract(uHazeP.w), 0.01))) * (1.0 - smoothstep(${gl2(LOW_LAND.thick)}, uHazeP.z));
     return mix(sea, 1.0, gone) * exp(-max(y, 0.0) / (1.5 + dist * (0.006 + 0.12 * tall)));
   }
 `;
@@ -207,7 +215,7 @@ export function seaBand(dist, s) { return ss(150, 900, dist) * (1 - ss(0.003, 0.
  *  (0..1). Reads the air (thickest haze z, seaGone w) from HAZE.p, as the shader does. */
 export function farHaze(dist, y, camY, seaFog = 0) {
   const sea = seaBand(dist, Math.max(camY, 0.3) / Math.max(dist, 1)) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - seaFog) * (1 - sea)) * ss(900, 2200, dist), L = LOW_LAND, P = HAZE.p.value;
-  const tall = P.w > 0 ? gone * (1 - ss(...L.from, dist) * (1 - ss(...L.ramp, dist)) * (1 - ss(...L.gap, Math.max(camY, 0.3) * (1 / P.w - 1 / dist))) * (1 - ss(...L.thick, P.z))) : gone;
+  const tall = P.w > 0 ? gone * (1 - ss(...L.from, dist) * (1 - ss(...L.ramp, dist)) * (1 - ss(...L.gap, Math.max(camY, 0.3) * (1 / Math.floor(P.w) - 1 / dist) / Math.max(2 * (P.w % 1), 0.01))) * (1 - ss(...L.thick, P.z))) : gone;
   return (sea + (1 - sea) * gone) * Math.exp(-Math.max(y, 0) / (1.5 + dist * (0.006 + 0.12 * tall)));
 }
 
