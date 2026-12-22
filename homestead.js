@@ -11,7 +11,7 @@
 // Save: state.g.homestead = { v: 1, sites: { [site]: { lv: { house, garden, workshop }, at: { [b]: [dx, dz, ry] }, paint: [w, r, t], crops, cropDay } },
 //   key: { paint }, orders: [{ site, b, lv, day, coins, mats }] }. Read with cleanHomestead; nothing paid for is dropped.
 // Co-op: the host's is shown (sharedW.hs: steps, colours and offsets from each jetty root, no sea positions); only the host orders.
-// Nothing here is made while homestead-text.js HOMESTEAD_TEXT_OK is false.
+// Nothing here is made while homestead-text.js HOMESTEAD_TEXT_OK is false (it is on since its words were approved).
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { makeKit, lin, PAL, drawBoat, hash } from './town-kit.js';

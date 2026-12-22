@@ -11,7 +11,7 @@ const G = (x, z) => W.groundAt(x, z), sites = [];
 for (const S of O.SITES) { const P = O.placeSite(G, ISLANDS.find((i) => i.id === S.island), S); if (P) sites.push({ ...S, ...P }); }
 
 // ---- words: none ships before the user's yes
-ok('the feature is off until its words are approved', T.HOMESTEAD_TEXT_OK === false && T.homesteadOn('') === false && T.homesteadOn('?homestead=1') === true);
+ok('the feature is on: its words are approved', T.HOMESTEAD_TEXT_OK === true && T.homesteadOn('') === true);
 
 // ---- the save: rubbish is dropped, what was paid for is kept, twice through changes nothing
 { const x = { sites: { 'lee-berth': { lv: { house: 2, garden: 9, castle: 3 }, at: { house: [4, -3, 1.2], garden: [1, NaN, 0] }, paint: [99, 1, -4], crops: { onion: 5, gold: 9 }, cropDay: 4 } }, orders: [{ site: 'lee-berth', b: 'workshop', lv: 1, day: 5, coins: 900, mats: { timber: 3 } }, { site: 'key', b: 'aquarium', lv: 2, day: 5, coins: 10 }, { site: 'x', b: 'tower', lv: 1 }, null] };

@@ -1,9 +1,8 @@
-// Tidewright: every word of the Homestead feature that is new to the player. NONE of it is approved yet, so HOMESTEAD_TEXT_OK is false
-// and the feature (homestead.js, homestead-ui.js) is not made at all: no page, no orders, no delivery boat, no new building on any island.
-// The list as the user reads it is reports/homestead-text.md, by the same ids. After a yes, set the switch to true.
-// A save made with the feature on keeps its homesteads when it is off (state.g.homestead is left alone).
-export const HOMESTEAD_TEXT_OK = false;
-/** On when the words are approved; a test may ask for it with ?homestead=1. */
+// Tidewright: every word of the Homestead feature that is new to the player, approved as written by the user on 22 December 2026.
+// HOMESTEAD_TEXT_OK is the feature's switch: false, and the feature (homestead.js, homestead-ui.js) is not made at all: no page, no
+// orders, no delivery boat, no new building on any island. A save keeps its homesteads while it is off (state.g.homestead is left alone).
+export const HOMESTEAD_TEXT_OK = true;
+/** On with the switch; a test may ask for it with ?homestead=1. */
 export const homesteadOn = (search = typeof location !== 'undefined' ? location.search : '') => HOMESTEAD_TEXT_OK || /[?&]homestead=1\b/.test(search || '');
 
 export const HT = {
