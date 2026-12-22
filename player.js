@@ -848,7 +848,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function isProtected(sp) { return sp.protect ?? (sp.id === 'whaleshark' ? PROTECTED.whaleshark : PROTECTED[sp.family] ?? null); }
   function fishMeshFor(sp) {
     let m = fishMeshes.get(sp.id);
-    if (!m) { m = buildSpeciesMesh(sp, 1); m.castShadow = false; m.visible = false; m.frustumCulled = false; scene.add(m); fishMeshes.set(sp.id, m); }
+    if (!m) { m = buildSpeciesMesh(sp, 1); m.castShadow = false; m.visible = false; m.frustumCulled = false; m.userData.noAvoid = true; scene.add(m); fishMeshes.set(sp.id, m); }   // (it is on the shaft or in the hand: avoid.js must not push it off the diver or the hull)
     if (rel.mesh === m) rel.mesh = null;
     return m;
   }

@@ -43,7 +43,7 @@ import { layFish, liftAt, liftSecs } from './landing.js';   // a big fish comes 
 import { deckY, SLOOP_DECK } from './crew.js';
 import { RIG } from './ship.js';
 import { rumble } from './rumble.js';
-import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
+import { onShift, shiftInstances } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
 const ROD_L = 2.25, BUTT = 0.42, BLANK0 = 0.24, RAD = 7, FREE_N = 40, WATER_N = 8, GUIDE_N = 6, ARC_N = 16;
@@ -461,7 +461,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     _m.compose(_p.set(x, y, z), _q, _s.setScalar((len / sp.length) * (sp.show ?? 1) * show));
     f.mesh.setMatrixAt(0, _m); f.mesh.instanceMatrix.needsUpdate = true;
     f.swim.array[0] = fishPhase; f.swim.array[1] = amp; f.swim.needsUpdate = true;
-    f.mesh.visible = true;
+    f.mesh.visible = true; f.mesh.userData.held = (state === 'gaff' && gf.phase !== 'wait' && gf.phase !== 'leader') || state === 'landed';   // in hand or on deck: avoid.js leaves it there
     seen.id = sp.id; seen.cm = len * (sp.show ?? 1) * 100; seen.x = x; seen.y = y; seen.z = z; seen.yaw = yaw; seen.pitch = pitch; seen.roll = roll;   // (what a friend is shown: remote-players.js)
   }
   function hideFish() { if (fishMesh) { fishMesh.mesh.visible = false; fishMesh = null; } }
@@ -2014,7 +2014,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (gaff.visible) {
         _v.set(handPos.x, handPos.y + 0.2, handPos.z);
         const u = gf.phase === 'swing' ? Math.min(1, gf.t / 0.35) : 1;
-        _v2.set(F.x, fish.y + 0.2 * fish.len, F.z);
+        _v2.set(F.x, fish.y + 0.08 * fish.len, F.z);
         if (B && gf.L.ry) {   // a hand well inboard: the pole leans over the rail, not through her side
           const inv = _q.copy(B.group.quaternion).invert(), h = _v3.copy(_v).sub(B.group.position).applyQuaternion(inv), hx = h.x * gf.side, hy = h.y, hz = h.z, f = _v3.copy(_v2).sub(B.group.position).applyQuaternion(inv), fx = f.x * gf.side, fy = f.y, fz = f.z, rx = Math.abs(gf.L.rx);
           if (fx > rx && hx < rx) { const k = (fx - rx) / (fx - hx), at = fy + (hy - fy) * k, need = gf.L.ry + 0.05; if (at < need) { const s = 0.85 / Math.max(0.3, Math.hypot(fx - rx, need - fy)), rz = fz + (hz - fz) * k; aboardAt(B, gf.side * (rx - (fx - rx) * s), need + (need - fy) * s, rz + (rz - fz) * s, _v); } }
@@ -2302,7 +2302,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     for (const o of [rod, bobber, gaff, landNet, marker, cross, ...rings.map((r) => r.m), ...Object.values(lureMeshes)]) {
       if (o && o.parent === scene) { o.position.x -= dx; o.position.z -= dz; }
     }
-    for (const f of fishMeshes.values()) if (f.mesh.parent === scene) { f.mesh.position.x -= dx; f.mesh.position.z -= dz; }
+    for (const f of fishMeshes.values()) shiftInstances(f.mesh, dx, dz, 1);   // (placeFish writes the place into the instance; the mesh itself stays at zero)
+    seen.x -= dx; seen.z -= dz;
     chum.shift(dx, dz); teaser.shift(dx, dz); nets.shift(dx, dz);
   };
   api.offShift = onShift(api.shift, 'fishing');
