@@ -57,7 +57,8 @@ function watch(S, secs, each = null, out = null) {
       const place = f.inside ? 'in' : f.path.length ? 'walk' : near(L, f.x, f.z), act = f.fa.want ?? '-', lg = (out.log[id] ||= []);
       const key = place === 'walk' || place === 'in' ? place : place + ':' + (act === 'listen' ? 'talk' : act);
       if (!lg.length || lg[lg.length - 1][1] !== key) lg.push([h, key]);
-      if (f.inside) { last[k].t = 0; continue; }
+      if (f.inside) { last[k].t = 0; last[k].v = false; continue; }
+      { const q = last[k], hop = Math.hypot(f.x - (q.px ?? f.x), f.z - (q.pz ?? f.z)); if (q.v && DT === 0.5 && (hop + (q.hop ?? 0)) > (out.fast ?? 0)) { out.fast = hop + (q.hop ?? 0); out.fastWho = id + ' ' + clock(h) + ' ' + act; } q.hop = q.v ? hop : 0; q.v = true; q.px = f.x; q.pz = f.z; }   // m in the last second
       out.outdoors++;
       if ((act === 'sit' || act === 'eat') && !f.path.length) add(out.sat, h < 16 ? 'day' : 'evening');
       const seated = act === 'sit' || act === 'eat', door = f.st === 'toDoor' || f.st === 'leaving' || (f.path[0] && f.path[0].tight);
@@ -114,6 +115,13 @@ ok(mk / mkN > 0.9, 'somebody is at the market nearly all of the working day', (m
 ok(talks * DT > 200, 'people talk (seconds of talking)', talks * DT);
 ok(A.T.folk.every((f) => f.inside), 'everybody is indoors before dawn');
 ok(Object.values(day.log).every((l) => new Set(l.map((e) => e[1])).size >= 5), 'everybody does several things in a day');
+{ // what the browser tests ask for (tests/town/night.mjs, tests/barks/play.mjs): all fourteen out by 8:30 and in the forenoon, each in and out near their own hours, two or three about at ten in the evening, at a walk
+  const isOut = (id, h) => { let k = 'in'; for (const [t, q] of day.log[id]) { if (day.log[id].indexOf(day.log[id].find((e) => e[0] === t)) > 0 && t < 4.8) break; if (t > h) break; k = q; } return k !== 'in'; }, count = (h) => FOLK.filter((F) => isOut(F.id, h)).length;
+  ok(count(8.5) === 14 && count(11) === 14 && [2, 3].includes(count(22)), 'all fourteen are out at 8:30 and at 11, two or three at 22', [count(8.5), count(11), count(22)]);
+  const off = FOLK.filter((F) => { const l = day.log[F.id], a = l.find((e) => e[1] !== 'in'), b = l.filter((e) => e[1] === 'in' && e[0] > 15)[0]; return !a || !b || Math.abs(a[0] - F.rise) > 0.5 || Math.abs(b[0] - F.bed) > 0.5; }).map((F) => F.id);
+  ok(!off.length, 'each comes out at their rise and goes in at their bed, within half an hour', off);
+  ok(day.fast < 1.6, 'nobody goes faster than a walk on a fair day (m/s)', day.fast.toFixed(2) + ' ' + day.fastWho);
+}
 const two = watch(A, DAY_SECONDS * 2); clean(two, 'two more days');
 { // the same day again in a town of its own: the same to the millimetre
   const S = makeTown(); build(S, 3, 4.8); const o = watch(S, DAY_SECONDS);

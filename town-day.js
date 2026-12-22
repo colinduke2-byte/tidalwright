@@ -41,7 +41,7 @@ export const PLAN = {
   pasco: [[0, 'icehouse', W], [8.8, 'slip', W], [10.2, 'icehouse', W], [12.0, 'icehouse', I], [13.2, 'slip', W], [15.0, 'icehouse', W], [16.5, 'slip', C], [17.6, ['tavern', V], ['slip', W]]],
   cador: [[0, 'quayEnd', W], [9.2, 'quayRoot', W], [10.6, 'quayEnd', W], [12.1, 'tavern', E], [13.5, 'quayRoot', W], [14.9, 'quayRoot', C], [15.9, 'quayEnd', W], [17.7, 'tavern', V]],
   treve: [[0, 'slip', W], [9.7, 'head', C], [11.6, 'tavern', E], [13.0, ['quayEnd', W], ['slip', W]], [15.6, 'slip', W], [16.5, 'slip', C], [17.7, ['slip', W], ['tavern', V]]],
-  nance: [[0, 'school', I], [12.3, 'school', W], [13.3, 'school', I], [14.6, 'square', W], [15.8, 'quayEnd', W], [18.3, 'quayRoot', W]],
+  nance: [[0, 'school', W], [12.1, 'school', I], [13.2, ['square', W], ['school', W]], [15.2, 'quayEnd', W], [18.2, 'quayRoot', W]],
   quayle: [[0, 'aquarium', W], [8.0, 'museum', W], [9.7, 'square', C], [12.0, 'square', E], [13.3, 'aquarium', W], [14.7, ['quayEnd', W], ['head', W]], [17.3, 'tavern', V]],
 };
 
