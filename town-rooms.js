@@ -5,7 +5,8 @@
 // and the furniture of its trade. It works as the homestead's rooms do (home-look.js roomSolid): walk rectangles, wall boxes with a
 // gap at the door, and the camera kept under the ceiling.
 //   ROOMS                            which house has which room
-//   buildRoom(kind, f, box)          generator-free: the room of one house, { mesh, walk, boxes, obstacles, room, at, tris }
+//   roomSteps(kind, f, box, over)    buildRoom in steps
+//   buildRoom(kind, f, box)          all at once: the room of one house, { mesh, walk, boxes, obstacles, room, at, tris }
 //   createRooms(list)                -> { group, walkAt, solidAt, inRoom, update(p, dark), boxes(all), dispose }
 // A room is drawn only while you stand near its door (SHOW), so from the street or the sea it costs nothing.
 import * as THREE from 'three';
@@ -147,7 +148,9 @@ function house(G, R, k) {
 }
 
 /** The room of one house: kind (a FURNISH key), f (the house on its plot), box (what buildHouse returned: the faces with their openings, the plot). */
-export function buildRoom(kind, f, box) {
+export function buildRoom(kind, f, box) { const g = roomSteps(kind, f, box); for (;;) { const s = g.next(); if (s.done) return s.value; } }
+/** The same in steps the frame ledger can share: over() says when this frame has had enough. */
+export function* roomSteps(kind, f, box, over = () => false) {
   const w = f.w, d = f.d, X1 = w / 2 - T, Z1 = d / 2 - T, X0 = -X1, Z0 = -Z1, fl = FLOOR, h = Math.min(2.56, box.wallH - 0.12), faces = box.faces;
   const door = faces.f[4].find((q) => q.door && !q.planks), u0 = door.u0, u1 = door.u1, dt = door.v1;
   const at = { f: (u, v, o = 0) => [u, v, Z1 - o], b: (u, v, o = 0) => [-u, v, Z0 + o], r: (u, v, o = 0) => [X1 - o, v, -u], l: (u, v, o = 0) => [X0 + o, v, u] };
@@ -176,10 +179,12 @@ export function buildRoom(kind, f, box) {
   };
   const low = (k) => faces[k][4].filter((q) => q.v0 < 2.2 && !q.planks);
   wall('f', X1, low('f')); wall('b', X1, low('b')); wall('r', Z1, low('r')); wall('l', Z1, low('l'));
-  FURNISH[kind](G, R);
+  if (over()) yield 'room:walls';
+  FURNISH[kind](G, R); if (over()) yield 'room:furniture';
   // ── the light, baked: by day from the windows and the open door, after dark from the lamps and the fire; one colour array each, mixed by the hour
   const S = G.K.solid, n = S.pos.length / 3, pos = new Float32Array(S.pos), day = new Float32Array(n * 3), night = new Float32Array(n * 3);
   for (let t = 0; t < n; t += 3) {
+    if (t % 1536 === 0 && over()) yield 'room:light';
     const i = t * 3, ax = pos[i], ay = pos[i + 1], az = pos[i + 2], bx = pos[i + 3] - ax, by = pos[i + 4] - ay, bz = pos[i + 5] - az, cx = pos[i + 6] - ax, cy = pos[i + 7] - ay, cz = pos[i + 8] - az;
     let nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
     for (let v = t; v < t + 3; v++) {
@@ -209,7 +214,7 @@ export function* roomsSteps(list, over = () => false) {
   const group = new THREE.Group(), rooms = []; group.name = 'town-rooms';
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   for (const { key, f, box, kind } of list) {
-    const r = buildRoom(kind, f, box), c = Math.cos(f.ry), s = Math.sin(f.ry), W = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
+    const r = yield* roomSteps(kind, f, box, over), c = Math.cos(f.ry), s = Math.sin(f.ry), W = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
     const mesh = new THREE.Mesh(r.geo, mat); mesh.name = 'town-room-' + r.kind; mesh.position.set(f.x, f.y, f.z); mesh.rotation.y = f.ry; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = false; group.add(mesh);
     r.key = key; r.f = f; r.c = c; r.s = s; r.mesh = mesh; r.room.p = { x: f.x, y: f.y, z: f.z, ry: f.ry }; r.reach = Math.hypot(f.w, f.d) / 2 + 6;
     r.solid = r.boxes.map((b) => ({ ...W(b.x, b.z), hw: b.hw, hd: b.hd, rot: f.ry, top: f.y + b.top, room: key })); r.round = r.rounds.map(([x, z, q]) => ({ ...W(x, z), r: q, room: key })); r.at = r.counter ? W(...r.counter) : null; r.doorAt = W(r.door, f.d / 2);
