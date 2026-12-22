@@ -33,7 +33,7 @@ import { mulberry } from '../../islands/common.js';
 import { ringPlan } from './islands/plan.js';
 import { ISLANDS } from './layout.js';
 import { PEOPLE } from './people.js';
-import { planGrounds, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
+import { planGrounds, planSteps, dressGrounds, ribbonClear, canoe as hullOf, meetingRoof, almond, groundTop, lampHead, lump, stone, PLAMP } from './village-green.js';
 import { buildCharacterSteps, createAnimator } from '../../character.js';
 import { folkActs } from '../../folk-acts.js';
 import { createBarker, TUNE as BARK } from '../../bark-rules.js';
@@ -136,7 +136,10 @@ export function* prepareVillage(I, H, pace) {
   if (!I || !Array.isArray(I.motu) || I.motu[0]?.id !== 'brightwater') return null;
   const m = ringPlan(I).motu[0], shoreC = shoreOf(I, H, m, frameOf(m));
   for (let s = -140; s <= 140; s += 2) { shoreC(s); if (pace && pace.due()) { yield 'village plan'; pace.resume(); } }
-  return villagePlan(I, H);
+  const plan = villagePlan(I, H);
+  if (pace) { yield 'village plan'; pace.resume(); }
+  if (!plan.hasGrounds()) { const it = planSteps(plan, H); for (;;) { const s = it.next(); if (s.done) { plan.grounds = s.value; break; } if (pace && pace.due()) { yield 'village grounds'; pace.resume(); } } }
+  return plan;
 }
 const PLANS = new WeakMap();   // island record -> { H, plan }: the build, its clear test and the far model share one plan
 export function villagePlan(I, H) {
@@ -294,8 +297,12 @@ function makePlan(I, H) {
   { const c = pt(10.6, 19.0); place('drums', c, Math.atan2(plan.fire.x - c.x, plan.fire.z - c.z), { ps: 11.4, spur: [c], grounds: true }); }
   plan.centre = g; plan.H = H;
   Object.assign(plan, planting(plan, I, H));
-  planGrounds(plan, H);   // -> plan.grounds: the green, the paths, the yards, the canoes, the nets, the path lanterns, and their colliders
-  plan.lights = lightsOf(plan);
+  // plan.grounds (the green, the paths, the yards, the canoes, the nets, the path lanterns, and their colliders) and plan.lights are
+  // worked out when first asked for: the ground's colour needs only the rest, and the island build does the grounds in slices first
+  let grounds = null, lights = null;
+  Object.defineProperty(plan, 'grounds', { enumerable: true, get: () => grounds || (grounds = planGrounds(plan, H)), set: (v) => { grounds = v; } });
+  Object.defineProperty(plan, 'lights', { enumerable: true, get: () => lights || (lights = lightsOf(plan)) });
+  plan.hasGrounds = () => !!grounds;
   for (const p of Object.values(plan.places)) p.route = routeBetween(plan, 'green', p.id);   // from the green (the tests walk these)
   return plan;
 }
@@ -644,8 +651,9 @@ function canoeShed(b, D, H) {
   { const [x, z] = P(0, -D.dp / 2); box(b, x, y + 1.2, z, D.w, 2.4, 0.18, COL.wallD, D.ry, 0, 0, { jitter: 0.06 }); }
   roof(b, GABLE, D.x, y + 2.9, D.z, D.ry, D.w + 1.4, 1.9, D.dp + 1.6);
   // two canoes inside on chocks, bows to the lagoon; a paddle against the wall
-  for (const u of [-2.2, 2.4]) { const [x, z] = P(u, 0.1); const len = Math.min(D.dp + 1.2, 6.5); hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: y + 0.35, y1: y + 0.35, k: u < 0 ? 0 : 2 });
-    for (const v of [-0.32, 0.32]) { const [cx, cz] = P(u, 0.1 + v * len), g = H(cx, cz); box(b, cx, (y + 0.42 + g) / 2 - 0.05, cz, 0.5, y + 0.42 - g + 0.1, 0.25, COL.post, D.ry); } }   // chocks
+  for (const u of [-2.2, 2.4]) { const [x, z] = P(u, 0.1); const len = Math.min(D.dp + 1.2, 6.5), g0 = H(...P(u, 0.1 - len / 2)) + 0.45, g1 = H(...P(u, 0.1 + len / 2)) + 0.45;   // lying to the slope of the beach
+    hullOf(b, { x, z, ry: D.ry, len, side: -1, y0: g0, y1: g1, k: u < 0 ? 0 : 2 });
+    for (const v of [-0.3, 0.3]) { const [cx, cz] = P(u, 0.1 + v * len), g = H(cx, cz) - 0.1, top = g0 + (g1 - g0) * (v + 0.5) + 0.12; box(b, cx, (top + g) / 2, cz, 0.7, top - g, 0.25, COL.post, D.ry); } }   // chocks
   { const [x, z] = P(4.6, -D.dp / 2 + 0.3); box(b, x, y + 0.9, z, 0.12, 1.8, 0.05, COL.postL, D.ry, 0.15); }
 }
 function oven(b, O, H) {
@@ -709,7 +717,7 @@ export function* dressVillage(K, I) {
   for (const l of plan.jettyLamps) lampPost(b, l.x, l.y, l.z, l.ry);
   yield* tick();
   // a canoe drawn up on the beach by the shed, another at the slip
-  { const s = plan.shed.slip, P = loc(s.x, s.z, s.ry); const [x, z] = P(3.5, 0.5), ry = s.ry + 0.15, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: 1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
+  { const s = plan.shed.slip, P = loc(s.x, s.z, s.ry); const [x, z] = P(3.5, 0.5), ry = s.ry + 0.15, g = groundTop(H), Q = loc(x, z, ry); hullOf(b, { x, z, ry, len: 6.2, side: -1, y0: g(...Q(0, -3)) + 0.1, y1: Math.max(0, g(...Q(0, 3))) + 0.1, k: 1 }); }
   const dk = S.addDock(b, mulberry((I.seed || 1) * 131 + 7), H, plan.jetty.x0, plan.jetty.z0, plan.jetty.dir, plan.jetty.len, { head: plan.jetty.head, crates: false });   // (no crate: it stood in the middle of the 2.2 m neck)
   { const A = AX[plan.jetty.dir], a = plan.jetty.len - 1.7; dk.dock.x = dk.end.x = plan.jetty.x0 + A[0] * a; dk.dock.z = dk.end.z = plan.jetty.z0 + A[1] * a; }   // the dock's point stays at the head's far end (its berth is the whole head)
   K.walk.push(...dk.walk, ...plan.walk); K.docks.push(dk.dock); K.obstacles.push(...dk.obstacles, ...plan.obstacles, ...plan.stallBuild.obstacles); K.boxes.push(...plan.boxes, ...plan.stallBuild.boxes);
@@ -750,6 +758,7 @@ export function villageFar(I, H) {
     }
   }
   const M = plan.meeting; meetingRoof(b, M, true); almond(b, plan.grounds.tree, true);
+  { const P = loc(M.x, M.z, M.ry), [x, z] = P(0, -(M.dp / 2 - 0.3)); box(b, x, M.floor + 1.4, z, M.w - 0.6, 2.6, 0.1, COL.tapaD, M.ry); box(b, M.x, M.floor - 0.3, M.z, M.w + 1.2, 0.6, M.dp + 1.2, COL.gravel, M.ry); }   // its back panels and its floor, so the roof does not hang in the air
   const D = plan.shed; b.add(GABLE, M4(D.x, D.floor + 2.9, D.z, 0, D.ry, 0, D.w + 1.4, 1.9, D.dp + 1.6), COL.thatch);
   for (const r of [plan.causeway, ...plan.jettyWalk]) box(b, (r.x0 + r.x1) / 2, r.y - 0.4, (r.z0 + r.z1) / 2, r.x1 - r.x0, 0.8, r.z1 - r.z0, COL.gravel);
   const mesh = new THREE.Mesh(b.geometry(), S.mats().solid); mesh.name = 'far-brightwater'; mesh.castShadow = false; mesh.receiveShadow = false;

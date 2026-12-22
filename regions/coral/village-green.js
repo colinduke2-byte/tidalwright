@@ -122,21 +122,26 @@ function pathsOf(plan) {
   return out;
 }
 
-export function planGrounds(plan, H) {
+/** The same in slices: a generator that yields at every few milliseconds' work (the island build's paced steps, village.js prepareVillage). */
+export function planGrounds(plan, H) { const it = planSteps(plan, H); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+export function* planSteps(plan, H) {
   const g = groundTop(H), G = { obstacles: [], boxes: [], lamps: [], canoes: [], beds: [], mats: [], drums: [], turf: [], tufts: [], stones: [], clams: [], litter: [], fronds: [], yards: [], ground: g };
-  const pt = plan.pt, faceL = plan.faceL, segs = []; G.paths = pathsOf(plan); plan.grounds = G;
+  const pt = plan.pt, faceL = plan.faceL, segs = []; G.paths = pathsOf(plan);
   for (const p of G.paths) for (let i = 1; i < p.pts.length; i++) segs.push([p.pts[i - 1], p.pts[i], p.w / 2]);
+  for (const q of segs) q.push(Math.min(q[0].x, q[1].x) - q[2], Math.max(q[0].x, q[1].x) + q[2], Math.min(q[0].z, q[1].z) - q[2], Math.max(q[0].z, q[1].z) + q[2]);   // each one's box, for a quick no
+  const solids = plan.causeSteps.concat(plan.causeway, plan.walk);
   const taken = [];   // { x, z, r } of what is laid so far
   const hard = [...plan.obstacles, ...plan.stallBuild.obstacles, ...plan.palmTrees], boxes = [...plan.boxes, ...plan.stallBuild.boxes];
   for (const h of plan.houses) if (h.kind === 'shore') { const [x, z] = fr(h.x, h.z, h.ry)(0, h.ver / 2 + 0.2); boxes.push({ x, z, hw: h.w / 2 + 0.2, hd: (h.dp + h.ver) / 2 + 0.3, rot: h.ry }); }
   const M = plan.meeting, D = plan.shed; boxes.push({ x: M.x, z: M.z, hw: M.w / 2 + 0.75, hd: M.dp / 2 + 0.95, rot: M.ry }, { x: D.x, z: D.z, hw: D.w / 2, hd: D.dp / 2, rot: D.ry });
   /** clear ground: off every path by r, off every collider, building and thing laid (soft: things may be walked over, so they only keep off buildings) */
-  const open = (x, z, r, path = r) => segs.every(([a, c, w]) => segD(x, z, a, c) > w + path) && hard.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r) && boxes.every((q) => !inBox(q, x, z, r)) &&
-    Math.hypot(plan.stall.x - x, plan.stall.z - z) > 3.0 + r && plan.causeSteps.concat(plan.causeway, plan.walk).every((w) => x < w.x0 - r || x > w.x1 + r || z < w.z0 - r || z > w.z1 + r);
-  const free = (x, z, r, path = r) => open(x, z, r, path) && taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r);
+  const open = (x, z, r, path = r) => segs.every(([a, c, w, x0, x1, z0, z1]) => x < x0 - path || x > x1 + path || z < z0 - path || z > z1 + path || segD(x, z, a, c) > w + path) && hard.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r) && boxes.every((q) => !inBox(q, x, z, r)) &&
+    Math.hypot(plan.stall.x - x, plan.stall.z - z) > 3.0 + r && solids.every((w) => x < w.x0 - r || x > w.x1 + r || z < w.z0 - r || z > w.z1 + r);
+  const free = (x, z, r, path = r) => { for (let i = 0; i < taken.length; i++) { const t = taken[i], dx = t.x - x, dz = t.z - z, q = t.r + r; if (dx * dx + dz * dz <= q * q) return false; } return open(x, z, r, path); };
   const take = (x, z, r) => taken.push({ x, z, r }), solid = (x, z, r) => { G.obstacles.push({ x, z, r }); hard.push({ x, z, r }); };
   const flat = (x, z) => ({ x, z, y: g(x, z) });
 
+  yield;
   // the sea almond west of the meeting spur, a round seat about its trunk
   { const q = pt(-8.6, 20.2); G.tree = { ...flat(q.x, q.z), ry: faceL, seat: 1.35 }; solid(q.x, q.z, 1.6); take(q.x, q.z, 1.7); }
   // the drum corner by the fire: three drums and a stool, a mat before them
@@ -163,36 +168,39 @@ export function planGrounds(plan, H) {
   for (const h of plan.houses) { if (h.kind !== 'shore') continue;
     const P = fr(h.x, h.z, h.ry), hw = h.w / 2 + 1.75, v1 = h.dp / 2 + h.ver + 0.8, v0 = -h.dp / 2 - 0.9, gap = 1.25, Y = { id: h.id, kind: KIND[h.id] || 'shells', runs: [], seed: h.seed };
     const lines = [[-hw, v0, -hw, v1], [-hw, v1, h.du - gap, v1], [h.du + gap, v1, hw, v1], [hw, v1, hw, v0]];
-    for (const [ua, va, uc, vc] of lines) {   // in 0.9 m steps; a step that would stand on a path or against something is left open
-      const L = Math.hypot(uc - ua, vc - va), n = Math.max(1, Math.round(L / 0.9)); let run = null;
+    for (const [ua, va, uc, vc] of lines) {   // in 1.1 m steps; a step that would stand on a path or against something is left open
+      const L = Math.hypot(uc - ua, vc - va), n = Math.max(1, Math.round(L / 1.1)); let run = null;
       for (let i = 0; i <= n; i++) { const t = i / n, [x, z] = P(ua + (uc - ua) * t, va + (vc - va) * t); if (open(x, z, 0.12, 0.2)) { (run || (run = [])).push(flat(x, z)); } else { if (run && run.length > 1) Y.runs.push(run); run = null; } }
       if (run && run.length > 1) Y.runs.push(run);
     }
     if (Y.kind === 'fence') for (const r of Y.runs) for (let i = 1; i < r.length; i++) { const a = r[i - 1], c = r[i], q = { x: (a.x + c.x) / 2, z: (a.z + c.z) / 2, hw: Math.hypot(c.x - a.x, c.z - a.z) / 2, hd: 0.06, rot: Math.atan2(-(c.z - a.z), c.x - a.x) }; G.boxes.push(q); }
     for (const r of Y.runs) for (const p of r) take(p.x, p.z, 0.3);
-    G.yards.push(Y); }
+    G.yards.push(Y); yield; }
 
   // the green's ring: coral stones, a clam shell every so often, open wherever a path goes through
   const rng = mulberry(40961), inGreen = (s, d) => ((s - GREEN.s) / GREEN.a) ** 2 + ((d - GREEN.d) / GREEN.b) ** 2;
   for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, q = pt(GREEN.s + Math.sin(a) * GREEN.a, GREEN.d + Math.cos(a) * GREEN.b), r = 0.17 + rng() * 0.1; if (!free(q.x, q.z, 0.12, 0.25)) continue;
     if (i % 9 === 4) G.clams.push({ ...flat(q.x, q.z), ry: Math.atan2(plan.centre.x - q.x, plan.centre.z - q.z), s: 0.62 + rng() * 0.15 }); else G.stones.push({ ...flat(q.x, q.z), r, h: r * (0.75 + rng() * 0.4), c: rng() < 0.12 ? 2 : i % 2 }); take(q.x, q.z, r); }
+  yield;
   // the paths' edges: a stone every three metres or so, side about
   for (const p of G.paths) { const step = p.id === 'lookout' ? 6.5 : p.id === 'taro' || p.id === 'palms' ? 3.6 : p.id === 'shore' ? 2.2 : 2.3; let k = 0, left = step * 0.6;
     for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i - 1], c = p.pts[i], L = Math.hypot(c.x - a.x, c.z - a.z), nx = -(c.z - a.z) / (L || 1), nz = (c.x - a.x) / (L || 1);
       while (left < L) { const t = left / L, sd = k++ % 2 ? 1 : -1, o = sd * (p.w / 2 + 0.16 + rng() * 0.12), x = a.x + (c.x - a.x) * t + nx * o, z = a.z + (c.z - a.z) * t + nz * o; left += step * (0.8 + rng() * 0.4);
         if (H(x, z) < 0.55 || !free(x, z, 0.1, 0.05)) continue; const r = 0.12 + rng() * 0.09; G.stones.push({ ...flat(x, z), r, h: r * 0.85, c: rng() < 0.1 ? 2 : k % 3 ? 0 : 1 }); take(x, z, r); }
-      left -= L; } }
+      left -= L; } yield; }
   for (let i = 0; i < 20; i++) { const a = (i + rng() * 0.4) / 20 * TAU, x = plan.taro.x + Math.sin(a) * 7.6, z = plan.taro.z + Math.cos(a) * 7.6, r = 0.16 + rng() * 0.08; if (free(x, z, 0.12, 0.3)) { G.stones.push({ ...flat(x, z), r, h: r * 0.8, c: i % 2 }); take(x, z, r); } }   // the taro patch's rim
   { const q = pt(-3.4, 109.5); G.bench = { x: q.x, z: q.z, ry: faceL + Math.PI + 0.2 }; }   // a log to sit on at the end of the path, facing the ocean
   // turf: low cushions of clover and grass between the trodden ways of the green, small ones where people gather
-  for (let i = 0; i < 900 && G.turf.length < 60; i++) { const a = rng() * TAU, q = Math.sqrt(rng()) * 0.96, s = GREEN.s + Math.sin(a) * GREEN.a * q, d = GREEN.d + Math.cos(a) * GREEN.b * q, p = pt(s, d), near = Math.hypot(p.x - plan.centre.x, p.z - plan.centre.z) < 3.6 || Math.hypot(p.x - plan.fire.x, p.z - plan.fire.z) < 3.3, r = near ? 0.24 + rng() * 0.16 : 0.42 + rng() * 0.6;
-    if (near && i % 3) continue; if (!free(p.x, p.z, r * 0.8, r * 0.7)) continue; G.turf.push({ ...flat(p.x, p.z), r, k: rng() < 0.55 ? 0 : 1, a: rng() * TAU }); take(p.x, p.z, r * 0.85); }
+  for (let i = 0; i < 1500 && G.turf.length < 82; i++) { const a = rng() * TAU, q = Math.sqrt(rng()) * 0.96, s = GREEN.s + Math.sin(a) * GREEN.a * q, d = GREEN.d + Math.cos(a) * GREEN.b * q, p = pt(s, d), near = Math.hypot(p.x - plan.centre.x, p.z - plan.centre.z) < 3.6 || Math.hypot(p.x - plan.fire.x, p.z - plan.fire.z) < 3.3, r = near ? 0.24 + rng() * 0.16 : 0.42 + rng() * 0.6;
+    if (!free(p.x, p.z, r * 0.8, r * 0.7)) continue; if (!(G.turf.length % 12)) yield; G.turf.push({ ...flat(p.x, p.z), r, k: rng() < 0.55 ? 0 : 1, a: rng() * TAU }); take(p.x, p.z, r * 0.85); }
+  yield;
   // tufts: thick at the edges of the turf, the ring and the paths, by every post foot; then thinly over the rest of the village
   const put = (x, z, h, n, dry = 0) => { if (H(x, z) > 1.35 && open(x, z, 0.06, 0.04)) G.tufts.push({ ...flat(x, z), h, n, dry }); };
   for (const t of G.turf) if (t.r > 0.4) for (let k = 0; k < 2; k++) { const a = rng() * TAU; put(t.x + Math.sin(a) * t.r * 0.9, t.z + Math.cos(a) * t.r * 0.9, 0.14 + rng() * 0.11, 4); }
   for (let i = 0; i < G.stones.length; i += 3) { const q = G.stones[i], a = rng() * TAU; put(q.x + Math.sin(a) * (q.r + 0.05), q.z + Math.cos(a) * (q.r + 0.05), 0.17 + rng() * 0.1, 4, rng() < 0.3 ? 1 : 0); }
   for (const h of plan.houses) if (h.kind === 'shore') { const P = fr(h.x, h.z, h.ry); for (let k = 0; k < 7; k++) { const u = (rng() < 0.5 ? -1 : 1) * (h.w / 2 + 0.35 + rng() * 1.2), v = -h.dp / 2 + rng() * h.dp, [x, z] = P(u, v); put(x, z, 0.21 + rng() * 0.12, 4); } }
   for (let i = 0; i < 40; i++) { const p = pt(-88 + rng() * 178, 13.5 + rng() * 17); put(p.x, p.z, 0.21 + rng() * 0.16, 4, rng() < 0.25 ? 1 : 0); }
+  yield;
   // leaf litter under the almond (it drops red and yellow leaves all year), fallen fronds under the palms
   for (let i = 0; i < 46; i++) { const a = rng() * TAU, q = 1.7 + rng() * 3.4, x = G.tree.x + Math.sin(a) * q, z = G.tree.z + Math.cos(a) * q; if (open(x, z, 0.1, 0)) G.litter.push({ ...flat(x, z), a: rng() * TAU, k: (rng() * 3) | 0 }); }
   for (const p of plan.palmTrees) { const a = rng() * TAU, x = p.x + Math.sin(a) * 1.9, z = p.z + Math.cos(a) * 1.9; if (H(x, z) > 0.9 && free(x, z, 0.9, 0.7)) { G.fronds.push({ ...flat(x, z), a: rng() * TAU, L: 2.0 + rng() * 0.7 }); take(x, z, 0.9); } }
