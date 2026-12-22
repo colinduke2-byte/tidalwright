@@ -11,7 +11,7 @@ A head start on "Fuller land" and "Land and layout", built from the version 47 s
 | `flora.js` | Calls the kit after the trails and before the plant layers; rebuilt tree and shrub models; `WOODS` gathers loose plants into woods with an edge |
 | `trails.js` | Footpaths for any island (`LAND_PATHS`), drawn within 320 m; their colliders cleared; step timbers follow the slope |
 | `landlife.js`, `island-life.js` | The animals already there use the farms (goats graze in their fold, birds perch on walls and roofs) |
-| `landmarks.js`, `lighthouse.js`, `islands-extra/keeper.js` | Look only: the seven surface sea landmarks, the Lantern Cays tower and the keeper's place |
+| `landmarks.js`, `lighthouse.js`, `islands-extra/keeper.js` | Look only: the thirteen sea landmarks, the six a diver visits included, the Lantern Cays tower and the keeper's place |
 | `islands/volcano.js`, `whalebone.js`, `atoll.js`, `mangrove.js` | Shape: lava flows, slips and the bridge's ravine; two basalt points on the north beach; ragged lee motus; worn banks and forking creeks |
 | `save-place.js` | `floatFree`: a boat saved where there is now dry land (Whalebone's points, a Palm Ring motu) is set afloat nearby on load |
 
