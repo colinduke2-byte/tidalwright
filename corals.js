@@ -238,10 +238,13 @@ function coralMaterial(kind) {
     },
   });
 }
+// The flat patches are there to read as colour from the boat: a diver's own neighbourhood has the corals themselves, so there they dissolve.
+const patchLook = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (uTwUw.x > 0.5 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(16.0, 30.0, length(vTwWorld - cameraPosition))) discard;`); };
 let LIB = null;
 function lib() {
   if (LIB) return LIB;
-  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch' }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
+  LIB = { MAT: { static: coralMaterial('static'), sway: coralMaterial('sway'), anem: coralMaterial('anem') }, geo: {}, patchMat: makeToonMaterial({ vertexColors: true, key: 'coral-patch', onShader: patchLook }), rockMat: makeToonMaterial({ vertexColors: true, key: 'coral-rock', onShader: rockLook }) };
   return LIB;
 }
 /** What a region's warm list needs from the kit (task 3.4b): the three coral materials as the pools draw them (instanced, with an
@@ -994,7 +997,8 @@ function* buildSiteGen(site, ctx) {
   {
     const n = patches.length / 6, pos = new Float32Array(n * 7 * 9), col = new Float32Array(n * 7 * 9);
     // a patch ends where the rock falls away or rises (its corner stood out in the water as a dark flap)
-    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 5 && Math.abs(y - top(x + dx * k, z + dz * k)) > 0.2 + 0.7 * k * Math.hypot(dx, dz); q++) k *= 0.55; return k; };
+    const lies = (x, y, z, dx, dz) => { const len = Math.hypot(dx, dz), e = Math.max(y, top(x + dx, z + dz)); return Math.abs(y - top(x + dx, z + dz)) < 0.12 + 0.3 * len && Math.abs((y + e) / 2 - top(x + dx / 2, z + dz / 2)) < 0.1 + 0.15 * len; };
+    const onRock = (x, y, z, dx, dz) => { let k = 1; for (let q = 0; q < 6 && !lies(x, y, z, dx * k, dz * k); q++) k *= 0.55; return k; };
     let o = 0;
     for (let i = 0; i < n; i++) {
       if (i % 150 === 149) yield 9;
