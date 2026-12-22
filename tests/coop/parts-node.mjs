@@ -68,8 +68,8 @@ if (!isMainThread) {
   await B.c('set', { cr: null, zz: null });
   ok('and that they left it', await until(async () => { const p = (await A.c('peers'))[0].p; return !('cr' in p) && !('zz' in p); }));
   const w = clone(world(1).w); for (const k of ['ack', 'ros', 'no', 'tp']) delete w[k];
-  await A.c('set', { w });
   w.hs = [[['321', [2, 1, 3], [0, [1.25, -2.5, 0.75], 0]], 0], [1, 0, 2]];   // (homestead.js encode: the places are the deepest thing sent)
+  await A.c('set', { w });
   const all = (p) => p && p.w && Object.keys(SLOW).every((k) => JSON.stringify(p.w[k]) === JSON.stringify(w[k]));
   ok('a world too big for one presence reaches the guest whole', await until(async () => all(await B.c('hostP'))));
   ok('third and fourth player join late', (await C.c('join', h.code)).ok && (await D.c('join', h.code)).ok);
