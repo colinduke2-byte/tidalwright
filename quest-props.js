@@ -36,7 +36,7 @@ const MAKE = {
   awning: (b) => { for (const s of [-1, 1]) box(b, s * 0.9, 0.95, 0.5, 0.07, 1.9, 0.07, WOOD_D); box(b, 0, 2.0, 0, 2.1, 0.04, 1.3, CLOTH, { rx: 0.25 }); for (let i = 0; i < 4; i++) pole(b, -0.6 + i * 0.4, 0.22, -0.15, 0.15, 0.42, IRON); },
   lamp: (b) => { post(b, 1.8, IRON); box(b, 0, 1.98, 0, 0.26, 0.32, 0.26, '#d8c06a'); },
   lamphood: (b) => { post(b, 1.8, IRON); box(b, 0, 1.98, 0, 0.26, 0.32, 0.26, '#d8c06a'); b.add(coneG(), 0, 2.34, 0, { sx: 0.4, sy: 0.4, sz: 0.4, color: CLOTH }); },
-  notch: (b) => { for (const s of [-1, 1]) box(b, s * 0.55, 1.2, 0, 0.6, 2.8, 0.55, STONE); box(b, 0, 0.7, 0, 0.7, 1.8, 0.5, STONE); rocks(b, 1.2, 0.1, 0.5, 0.5, Math.random, STONE); },
+  notch: (b) => { for (const s of [-1, 1]) box(b, s * 0.55, 0.7, 0, 0.6, 3.8, 0.55, STONE); box(b, 0, 0.2, 0, 0.7, 2.8, 0.5, STONE); rocks(b, 1.2, 0.1, 0.5, 0.5, Math.random, STONE); },
   float: (b) => floats(b, CORK), cork: (b) => floats(b, CORK, true), corknew: (b) => floats(b, '#d9b77e'),
   snag: (b) => { pole(b, 0, 0.1, 0, 0.32, 8.5, WOOD_D, { rz: 1.5, ry: 0.1 }); for (let i = 0; i < 9; i++) pole(b, -3.4 + i * 0.85, 0.45, (i % 2 ? 0.5 : -0.4), 0.09, 1.9 + (i % 3) * 0.4, WOOD_D, { rz: 0.5 - (i % 4) * 0.35, rx: (i % 2 ? 0.7 : -0.6) }); },
   stake: (b) => { box(b, 0, 0.3, 0, 0.14, 5.0, 0.14, WOOD); box(b, 0, 2.5, 0, 0.42, 0.42, 0.05, RED, { rz: Math.PI / 4 }); },
