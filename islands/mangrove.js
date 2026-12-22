@@ -28,7 +28,7 @@ const CREEKS = [
   [[[128, 28], [140, 62], [122, 92], [140, 122], [128, 148]], 4.5],
   [[[96, -50], [140, -60], [166, -40], [196, -58], [214, -44]], 4.5],
   [[[-22, 140], [-64, 158], [-80, 186], [-118, 194]], 4],
-  [[[-176, -30], [-198, -50], [-184, -66], [-210, -78]], 4],   // stays north of Heron Run (its roots would pinch the canal)
+  [[[-176, -30], [-198, -50], [-185, -65], [-206, -75]], 4],   // stays north of Heron Run (its roots would pinch the canal)
   // the land head start (December 2026): the big middle islets were still solid blocks between the channels, so each has a creek of its own
   // that forks and narrows (the second line of each pair is the fork). They keep 75 m and more from the Still Pool, and off the canals
   [[[-46, -8], [-53, -23], [-43, -35], [-47, -49], [-37, -60]], 3.2],                                        // the north-west islet
@@ -91,7 +91,7 @@ function smoothLine(pts, ds) { // Catmull-Rom through the control points, resamp
 
 export function shape(I) {
   const R = I.r * 1.6, chans = CHANNELS.map((c) => smoothLine(c.map(([x, z]) => [I.x + x, I.z + z]), 6));
-  const creeks = CREEKS.map(([c, w]) => { const pts = smoothLine(c.map(([x, z]) => [I.x + x, I.z + z]), 4); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { pts, w, x0: x0 - 14, x1: x1 + 14, z0: z0 - 14, z1: z1 + 14 }; });
+  const creeks = CREEKS.map(([c, w]) => { const pts = smoothLine(c.map(([x, z]) => [I.x + x, I.z + z]), 4); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { pts, w, x0: x0 - 17, x1: x1 + 17, z0: z0 - 17, z1: z1 + 17 }; });
   const _cs = [0, 0];
   /** Height a creek cuts the ground to at (x, z), or Infinity off every creek: shallower and narrower toward its head. */
   function creekCut(x, z) {
@@ -100,8 +100,8 @@ export function shape(I) {
       if (x < C.x0 || x > C.x1 || z < C.z0 || z > C.z1) continue;
       const P = C.pts; let d = Infinity, at = 0;
       for (let i = 0; i < P.length - 1; i++) { const q = segDist(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], _cs); if (q < d) { d = q; at = (i + _cs[1]) / (P.length - 1); } }
-      const w = C.w * mix(1, 0.4, at) * (1 + 0.15 * N(x * 0.05, z * 0.05)); if (d > w * 2.4) continue;
-      const bed = mix(-1.9, -1.05, at), c = bed + 1.6 * sm(w * 0.7, w * 2.4, d);
+      const w = C.w * mix(1, 0.4, at) * (1 + 0.15 * N(x * 0.05, z * 0.05)); if (d > w * 3.1) continue;
+      const bed = mix(-1.9, -1.05, at), c = bed + 1.6 * sm(w * 0.7, w * 2.2, d) + 1.7 * sm(w * 1.5, w * 3.1, d);   // up to the top of the mud, so the bank slopes and is not a step
       if (c < best) best = c;
     }
     return best;
@@ -207,7 +207,7 @@ function openMud(shp) {
   return (x, z) => {
     if (shp.canalGap(x, z) < 6) return false;   // (these are planted first: the canals' clear water was measured against them)
     if (inLand(LAND, x, z, 3)) return true;
-    for (const P of paths) if (x > P.x0 && x < P.x1 && z > P.z0 && z < P.z1) for (let i = 0; i + 1 < P.pts.length; i++) if (segDist(x, z, P.pts[i][0], P.pts[i][1], P.pts[i + 1][0], P.pts[i + 1][1], _o) < 2.6) return true;
+    for (const P of paths) if (x > P.x0 && x < P.x1 && z > P.z0 && z < P.z1) for (let i = 0; i + 1 < P.pts.length; i++) if (segDist(x, z, P.pts[i][0], P.pts[i][1], P.pts[i + 1][0], P.pts[i + 1][1], _o) < 3) return true;
     if (N(x * 0.037 + 21, z * 0.037 - 8) + 0.4 * N(x * 0.1, z * 0.1 + 4) < 0.46) return false;
     return shp.canalGap(x, z) > 9 && shp.poolDist(x, z) > 18;
   };

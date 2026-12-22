@@ -32,7 +32,7 @@ export const LAND = {
     ...[[2133, 2643, 1.2], [2132.4, 2646, 1.5]].map(([x, z, ry]) => ({ key: 'skep', x, z, ry, r: 0.45 })),
   ],
   paths: [
-    { id: 'tangle-honey', name: 'the honey-gatherer\'s way', surface: 'soil', pts: [[2077, 2421.5], [2081, 2425], [2084, 2430.5], [2089.5, 2437.5]] },
+    { id: 'tangle-honey', name: 'the honey-gatherer\'s way', surface: 'soil', pts: [[2080.5, 2426], [2083, 2429.5], [2086, 2433.5], [2089.5, 2437.5]] },
     { id: 'tangle-landing', name: 'the way from the Root landing to the crabbers\' camp', surface: 'soil', pts: [[2291, 2382], [2288, 2392], [2290, 2402], [2294, 2410], [2297, 2416], [2300, 2422], [2303, 2428], [2307, 2436], [2311, 2446], [2313.5, 2455]] },
     { id: 'tangle-crossing', name: 'the crabbers\' way down to the channel', surface: 'soil', pts: [[2313, 2457], [2307, 2456], [2299.5, 2457.5]] },
     { id: 'tangle-creek', name: 'the way down to the creek', surface: 'soil', pts: [[2226, 2582], [2232, 2584], [2238, 2584]] },
