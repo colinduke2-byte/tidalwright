@@ -600,8 +600,8 @@ function debris(b, r, rad, n, cols) {   // planks, ballast stones and bits on th
 function growthPost(seed) {
   return (nx, ny, nz, x, y, z, col) => {
     const n1 = N(x * 0.35 + seed, z * 0.35 - y * 0.3), n2 = N(x * 1.1 - seed, z * 1.1 + y);
-    if (ny > 0.55) col.lerp(ALGAE, 0.35 + 0.25 * sm(-0.2, 0.6, n1));
-    if (n2 > 0.55) col.lerp(GROWTH[(Math.floor((x + z) * 0.7 + seed) & 0x7fffffff) % GROWTH.length], 0.55 * sm(0.55, 0.8, n2));
+    if (ny > 0.55) col.lerp(ALGAE, 0.42 + 0.3 * sm(-0.2, 0.6, n1)); else if (ny > -0.3) col.lerp(ALGAE, 0.3 * sm(0.0, 0.6, n1));
+    if (n2 > 0.42) col.lerp(GROWTH[(Math.floor((x + z) * 0.7 + seed) & 0x7fffffff) % GROWTH.length], 0.62 * sm(0.42, 0.7, n2));
     if (ny < -0.5) col.multiplyScalar(0.7);
   };
 }
@@ -621,11 +621,14 @@ function* buildGalleon(b, W, cols) {
   const breach = (zn, yn) => zn > -0.35 && zn < 0.3 && yn > 0.18 + 0.25 * N(zn * 6, 3) + 0.1;
   const port = (zn, yn) => { const i = Math.floor((zn + 1) / 2 * 34); return Math.floor(yn * 9) === GALLEON.portJ && GALLEON.ports.includes(i); };
   const stern = (zn, yn) => zn < GALLEON.sternCut && yn > 0.3;
+  // three hundred years on the reef: the top strakes are gone in a ragged line, planks have dropped out in patches and the ribs show
+  // (wrecks.js reads the same holes, so a gap you see is a gap you can swim through and the light falls in by it)
+  const worn = (zn, yn) => yn > 0.80 + 0.16 * N(zn * 5.3 + 9, 1.7) || (yn > 0.4 && N(zn * 6.1 + 2, yn * 5) > 0.42);
   keel(b, H, WOOD_D); yield;
-  hullShell(b, H, 1, -1, 1, 34, 9, plankCol, (zn, yn) => breach(zn, yn) || stern(zn, yn) || port(zn, yn) || (yn > 0.4 && N(zn * 9 + 4, yn * 7) > 0.62), cols); yield;
-  hullShell(b, H, -1, -1, 1, 34, 9, plankCol, (zn, yn) => stern(zn, yn) || port(zn, yn) || (yn > 0.55 && N(zn * 9 - 4, yn * 7 + 2) > 0.5), cols); yield;
+  hullShell(b, H, 1, -1, 1, 34, 9, plankCol, (zn, yn) => worn(zn, yn) || breach(zn, yn) || stern(zn, yn) || port(zn, yn) || (yn > 0.4 && N(zn * 9 + 4, yn * 7) > 0.62), cols); yield;
+  hullShell(b, H, -1, -1, 1, 34, 9, plankCol, (zn, yn) => worn(zn + 3.1, yn) || stern(zn, yn) || port(zn, yn) || (yn > 0.55 && N(zn * 9 - 4, yn * 7 + 2) > 0.5), cols); yield;
   ribs(b, H, -0.9, 0.85, 1.1, WOOD_D); yield;
-  deck(b, H, -0.75, 0.75, 0.72, WOOD, (zn, xn) => (zn > -0.3 && zn < 0.35 && xn > -0.2) || N(zn * 7, xn * 3) > 0.45); yield;
+  deck(b, H, -0.75, 0.75, 0.72, WOOD, (zn, xn) => (zn > -0.3 && zn < 0.35 && xn > -0.2) || N(zn * 7, xn * 3) > 0.3); yield;
   // stern castle: two decks of cabins over the broken stern
   const zs = -H.L * 0.5;
   for (let lv = 0; lv < 2; lv++) {
@@ -657,7 +660,7 @@ function* buildGalleon(b, W, cols) {
   for (let k = 0; k < 5; k++) b.add(unitBox, mat(1.5 + r() * 2.5, 0.4 + r() * 0.5, -3 + r() * 6, 0, r() * TAU, 0, 0.9, 0.6, 0.7), WOOD_D);
   { const x = 4.5, z = 1.5; b.add(unitBox, mat(x, 0.3, z, 0, 0.4, 0, 1.0, 0.6, 0.7), C('#8a5a3a').multiplyScalar(1.3));
     for (let k = 0; k < 9; k++) b.add(new THREE.IcosahedronGeometry(0.1, 0), mat(x + (r() - 0.5) * 0.7, 0.65 + r() * 0.1, z + (r() - 0.5) * 0.5), BRASS); }
-  debris(b, r, 16, 40, [WOOD, WOOD_D, WOOD_L]);
+  debris(b, r, 17, 85, [WOOD, WOOD_D, WOOD_L]);
   return H;
 }
 function* buildSchooner(b, W, cols, depth) {
@@ -1090,18 +1093,27 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     w.parts = parts.map((p) => ({ mesh: p.mesh, H: p.H, half: p.half }));
     yield;
     // growth: fans, sponges and encrusting coral on up-facing parts of the hull
-    const r = mulberry(w.seed * 7 + 1), lists = { fan: [], sponge: [], encrust: [] }, tc = new THREE.Color();
+    const r = mulberry(w.seed * 7 + 1), lists = { fan: [], sponge: [], encrust: [] }, tc = new THREE.Color(), L0 = () => (lists.fan.length + lists.sponge.length + lists.encrust.length) / REC;
     for (const { mesh } of parts) {
       const P = mesh.geometry.attributes.position.array, Nn = mesh.geometry.attributes.normal.array, nTri = P.length / 9;
-      const want = Math.min(140, Math.round(nTri / 60));
-      for (let k = 0; k < want; k++) {
+      // (tries by area, so broad planking and plate get their share and not only the small fittings; more where a slow noise says so, so
+      // the growth stands in gardens with bare hull between; sponge and crust also on the sides, fans and thick clumps on top)
+      const old = w.type === 'galleon' ? 1 : 0.62, want = Math.round(1500 * old), cap = L0() + Math.round(330 * old);
+      for (let k = 0; k < want && L0() < cap; k++) {
         const t = (r() * nTri) | 0, o = t * 9;
         _w.set(Nn[o], Nn[o + 1], Nn[o + 2]).transformDirection(mesh.matrixWorld);
-        if (_w.y < 0.55) continue;
-        _v.set((P[o] + P[o + 3] + P[o + 6]) / 3, (P[o + 1] + P[o + 4] + P[o + 7]) / 3, (P[o + 2] + P[o + 5] + P[o + 8]) / 3).applyMatrix4(mesh.matrixWorld);
-        const kind = r() < 0.35 ? 'fan' : r() < 0.55 ? 'sponge' : 'encrust', pal = kind === 'fan' ? PAL.fan : kind === 'sponge' ? PAL.tube : PAL.encrust;
+        if (_w.y < -0.35) continue;
+        const ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
+        const area = 0.5 * Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+        if (area < 0.02 || r() > area * 2.2) continue;
+        let u1 = r(), u2 = r(); if (u1 + u2 > 1) { u1 = 1 - u1; u2 = 1 - u2; }
+        _v.set(P[o] + ax * u1 + bx * u2, P[o + 1] + ay * u1 + by * u2, P[o + 2] + az * u1 + bz * u2);
+        if (N(_v.x * 0.42 + w.seed, _v.z * 0.42 + _v.y * 0.3) < -0.12) continue;
+        _v.applyMatrix4(mesh.matrixWorld); const top = _w.y > 0.55;
+        const kind = top && r() < 0.35 ? 'fan' : top && r() < 0.5 ? 'sponge' : 'encrust', pal = kind === 'fan' ? PAL.fan : kind === 'sponge' ? PAL.tube : PAL.encrust;
         tc.copy(pal[(r() * pal.length) | 0]).multiplyScalar(1.25);
-        const s = kind === 'fan' ? 0.5 + r() * 0.7 : 0.5 + r() * 0.6;
+        const s = kind === 'fan' ? 0.5 + r() * 0.8 : kind === 'sponge' ? 0.6 + r() * 0.8 : 0.6 + r() * r() * 1.6;
+        if (!top) { _v.x -= _w.x * 0.06; _v.z -= _w.z * 0.06; }
         pushRec(lists[kind], _v.x, _v.y - 0.03, _v.z, r() * TAU, s, s, s, (r() - 0.5) * 0.3, (r() - 0.5) * 0.3, tc);
       }
     }

@@ -4,7 +4,7 @@
 // Local model space: nose toward +z, y up, x to the animal's left. Spine coordinate s: 0 nose -> 1 tail tip.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
-import { zones as regionZones, inShape, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
+import { isHome, zones as regionZones, inShape, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's zones (the atlas itself at home)
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)

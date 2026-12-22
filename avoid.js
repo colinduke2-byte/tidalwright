@@ -395,7 +395,14 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     return up;
   };
   // near animals as they are drawn now (those already steered this frame with their new offset), and their script-to-script overlap
-  let nbN = 0, bigExt = 0; const nbB = [], nbC = new Float32Array(64 * 8), nbO = new Float32Array(64 * 3), nbBig = new Uint8Array(64);
+  let nbN = 0, bigExt = 0; const nbB = [], nbC = new Float32Array(64 * 8), nbO = new Float32Array(64 * 3), nbBig = new Uint8Array(64), nbH = new Float32Array(64);
+  // How deep the body drawn at Q (radius r) is in near animal j, less what their two scripts are (m). Most pairs are apart: those are
+  // told by their middles alone when they cannot be deeper than `least` (then `least` comes back); else C holds the closest points.
+  function nbPen(r, half, j, least) {
+    const k = j * 8, dx = Q.cx - (nbC[k] + nbC[k + 3]) * 0.5, dy = Q.cy - (nbC[k + 1] + nbC[k + 4]) * 0.5, dz = Q.cz - (nbC[k + 2] + nbC[k + 5]) * 0.5, e = r + nbC[k + 6] - nbC[k + 7], lim = e - least + half + nbH[j] + 1e-3;
+    if (lim <= 0 || dx * dx + dy * dy + dz * dz > lim * lim) return least;
+    return e - segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]);
+  }
   let gB = null, gReach = 0;
   function nbAdd(n) {
     // An animal already finished this frame is taken where it is drawn. One not finished yet is taken at its script's pose: it
@@ -407,7 +414,9 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     if (Math.abs(n.rawx + ox - b.rawx) > lim || Math.abs(n.rawz + oz - b.rawz) > lim || Math.abs(n.rawy + oy - b.rawy) > lim) return;
     caps(n, ox, oy, oz, fin ? ns[no + 6] : 0, NQ);
     const k = nbN * 8; nbC[k] = NQ.ax; nbC[k + 1] = NQ.ay; nbC[k + 2] = NQ.az; nbC[k + 3] = NQ.bx; nbC[k + 4] = NQ.by; nbC[k + 5] = NQ.bz; nbC[k + 6] = n.r;
-    nbC[k + 7] = Math.max(b.r + n.r - segs(RQ.ax, RQ.ay, RQ.az, RQ.bx, RQ.by, RQ.bz, n.rawx - n.ux * n.half, n.rawy - n.uy * n.half, n.rawz - n.uz * n.half, n.rawx + n.ux * n.half, n.rawy + n.uy * n.half, n.rawz + n.uz * n.half), 0);
+    const cx = b.rawx - n.rawx, cy = b.rawy - n.rawy, cz = b.rawz - n.rawz, rr = b.r + n.r, far = b.half + n.half + rr;   // (too far apart to touch: no overlap, no search for the closest points)
+    nbC[k + 7] = cx * cx + cy * cy + cz * cz > far * far ? 0 : Math.max(b.r + n.r - segs(RQ.ax, RQ.ay, RQ.az, RQ.bx, RQ.by, RQ.bz, n.rawx - n.ux * n.half, n.rawy - n.uy * n.half, n.rawz - n.uz * n.half, n.rawx + n.ux * n.half, n.rawy + n.uy * n.half, n.rawz + n.uz * n.half), 0);
+    nbH[nbN] = n.half;
     nbO[nbN * 3] = ox; nbO[nbN * 3 + 1] = oy; nbO[nbN * 3 + 2] = oz; nbBig[nbN] = fin && n.L > 2 * b.L && (ox !== 0 || oy !== 0 || oz !== 0) ? 1 : 0;
     nbB[nbN++] = n;
   }
@@ -431,17 +440,18 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     let v = Math.max(sBed ? bedPen(Q, b.r, sNs) - Math.max(rawB, 0) : -1, surfPen(Q, b.r, sNs) - Math.max(rawS, 0) - surfTol());
     if (sNear) v = Math.max(v, hullPen(Q, b.r) - Math.max(rawH, 0));
     if (sChain) v = Math.max(v, chainPen(Q, b.r) - Math.max(rawC, 0));
-    for (let j = 0; j < nbN; j++) { const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]); v = Math.max(v, b.r + nbC[k + 6] - d - nbC[k + 7]); }
+    for (let j = 0; j < nbN; j++) v = Math.max(v, nbPen(b.r, b.half, j, v));
     return v;
   }
   const nbOff = [0, 0, 0];
   function pushOffNeighbours(b, ox, oy, oz, psi, passes) {   // translate the pose (o, psi) off any near animal it is drawn deeper into than the two scripts are
-    for (let pass = 0; pass < passes; pass++) for (let j = 0; j < nbN; j++) for (let it = 0; it < 2; it++) {
-      caps(b, ox, oy, oz, psi, Q); const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]), e = b.r + nbC[k + 6] - d - nbC[k + 7];
-      if (e <= EPS) break;
+    let placed = false, hit = true;
+    for (let pass = 0; pass < passes && hit; pass++) { hit = false; for (let j = 0; j < nbN; j++) for (let it = 0; it < 2; it++) {   // (a pass that pushed nothing ends it: the next would find the same)
+      if (!placed) { caps(b, ox, oy, oz, psi, Q); placed = true; } const e = nbPen(b.r, b.half, j, EPS);
+      if (e <= EPS) break; placed = false; hit = true;
       let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const l = hyp(dx, dy, dz); if (l > 1e-3) { dx /= l; dy /= l; dz /= l; } else { dx = (b.uid & 1 ? 1 : -1); dy = 0; dz = 0; }
       ox += dx * (e + 0.02); oy += dy * (e + 0.02); oz += dz * (e + 0.02);
-    }
+    } }
     nbOff[0] = ox; nbOff[1] = oy; nbOff[2] = oz;
   }
   function violWorld(b, ox, oy, oz, psi) {   // viol() without the other animals: the floor, the surface, the hull and the chain
