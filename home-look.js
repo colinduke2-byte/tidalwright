@@ -1916,6 +1916,8 @@ const B = {
     }
     return { boxes, obstacles, walk, spots: { pen: [0, 0, 0], gate: [0, 0, 3.5], tidal: [-0.9, -f.y, 8.6], door: [0, 0, 3.5] }, top: f.y + (lv === 3 ? 4.2 : 2.6) };
   },
+  trophy(K, f, lv, extra) { return [trophyBoard, trophyWall, trophyGallery][lv - 1](K, f, (extra && extra.trophies) || []); },
+  lookout(K, f, lv) { return lookoutTower(K, f, lv); },
   icehouse(K, f, lv) { frames(K, f.x, f.y, f.z, f.ry); return [icehouseShed, icehouseBank, icehouseStone][lv - 1](K, f); },
   netloft(K, f, lv) { frames(K, f.x, f.y, f.z, f.ry); return [netloftRack, netloftMending, netloftFull][lv - 1](K, f); },
 };
