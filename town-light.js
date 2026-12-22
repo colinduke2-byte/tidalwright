@@ -43,6 +43,10 @@ function cutBy(B, lx, ly, lz, px, py, pz) {
   return Math.min(ly + (py - ly) * t0, ly + (py - ly) * t1) < B.top;
 }
 /** The lamps as light sources, each with the houses that can stand in its way. posts: [{ x, y, z, reach, k }] with y the light's own height. */
+/** When in the dusk a lamp is lit, 0 (first) .. 1 (last): from the quay root round to the school, as the lamplighter walks up the town. u: m out along the inlet. */
+export const duskPhase = (u) => clamp((82 - u) / 180, 0, 1);
+/** How far a lamp of that phase is up when the dusk is at d (0..1): the first at once, the last near the end of it, each taking a fifth of it. */
+export const lampUp = (d, ph) => sstep(0, 1, (d - ph * 0.78) / 0.22);
 function sources(posts, boxes) {
   const solid = boxes.filter((b) => !b.open && b.hw > 0.6 && b.hd > 0.6).map((b) => ({ x: b.x, z: b.z, hw: b.hw - 0.34, hd: b.hd - 0.34, c: Math.cos(b.rot || 0), s: Math.sin(b.rot || 0), top: b.top ?? 1e9, r: Math.hypot(b.hw, b.hd) }));
   return posts.map((p) => {
@@ -56,12 +60,12 @@ function lightAt(near, x, y, z, nx, ny, nz) {
   for (const l of near) {
     const dx = l.x - x, dy = l.y - y, dz = l.z - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= l.reach) continue;
     const nl = ((nx * dx + ny * dy + nz * dz) / Math.max(d, 0.05) + w) / (1 + w); if (nl <= 0) continue;
-    const f = 1 - d / l.reach, v = l.k * f * f * (nl < 0.25 ? nl * 2.2 : 0.4 + 0.6 * nl); if (v < 0.004) continue;
+    const f = 1 - d / l.reach, v = l.k * f * f * (1.5 - 0.5 * f) * (nl < 0.25 ? nl * 2.2 : 0.4 + 0.6 * nl); if (v < 0.004) continue;
     let cut = l.last !== null && cutBy(l.last, l.x, l.y, l.z, px, py, pz);   // (the house that was in the way last is most often in the way again)
     if (!cut) for (let i = 0; i < l.near.length; i++) if (l.near[i] !== l.last && cutBy(l.near[i], l.x, l.y, l.z, px, py, pz)) { cut = true; l.last = l.near[i]; break; }
     if (!cut) sum += v;
   }
-  return sum > 0.7 ? 0.7 + (sum - 0.7) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
+  return sum > 0.55 ? 0.55 + (sum - 0.55) * 0.4 : sum;   // a wall right beside a lamp, or between two, does not burn out
 }
 /** Lay the light of `src` on triangles [t0, t1) of the solid target b; put(tri positions, light x albedo per corner, peak) takes each lit piece. */
 function* litTriangles(b, tris, src, put, over, seen, H, grid = gridOf(src), list = null) {
@@ -148,7 +152,8 @@ function litDoor(d, src, put) {
  */
 export function* bakeLamplight(K, posts, boxes, over = () => false) {
   const b = K.solid, tris = b.pos.length / 9, H = K.H, F = LAMPLIGHT.floor;
-  const src = sources(posts.map((p) => ({ x: p.x, y: p.y + LAMPLIGHT.up, z: p.z })), boxes);
+  const src = sources(posts.map((p) => ({ x: p.x, y: p.y + LAMPLIGHT.up, z: p.z })), boxes), posted = src.length;
+  src.push(...sources(K.hung ?? [], boxes));   // the small lanterns out in the town light what is by them, but lay no ground of their own
   // what the town has paved, in half metre cells: height of the ground-like surface there
   const cell = 0.5, paved = new Map(), at = (x, z) => Math.floor(x / cell) * 65536 + Math.floor(z / cell);
   const seen = (x0, y0, z0, x1, y1, z1, x2, y2, z2) => {
@@ -168,7 +173,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
   yield 'lamplight:town';
   // the open ground round each lamp
   const EARTH = [0.24, 0.235, 0.13], R = [0, 0.9, 1.8, 2.8, 4, 5.4, 7, 8.6], N = 16;
-  for (const l of src) {
+  for (const l of src.slice(0, posted)) {
     const gy = (x, z) => H(x, z); if (Math.abs(gy(l.x, l.z) + LAMPLIGHT.up - l.y) > 0.8) continue;   // on the quay: paved all round
     const pts = R.map((r, ri) => Array.from({ length: N }, (_, k) => {
       const a = (k + (ri % 2) * 0.5) / N * Math.PI * 2, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; return [x, gy(x, z) + 0.045, z, ...EARTH, 0]; }));
@@ -229,8 +234,22 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
 /** The lamplight's material: additive on the surface itself; `color` is the dusk (one uniform, no vertex is rewritten). */
 export function lamplightMaterial() {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -2 });
+  // the lamps are lit one after another: the dusk goes over the mesh as a front (duskPhase of the place itself, a lamp's reach being
+  // little against the length of the town), over what the storm's dark has lit already; `color` carries the brighter of the two
+  const W = m.userData.wave = { ax: { value: new THREE.Vector3(0, 0, 0) }, x: { value: 1 }, y: { value: 0 } };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWaveAx = W.ax; sh.uniforms.uWaveDusk = W.x; sh.uniforms.uWaveBase = W.y;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uWaveAx; uniform float uWaveDusk, uWaveBase;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+      { float ph = clamp((82.0 - (position.x * uWaveAx.x + position.z * uWaveAx.y + uWaveAx.z)) / 180.0, 0.0, 1.0), up = smoothstep(0.0, 1.0, (uWaveDusk - ph * 0.78) / 0.22);
+        vColor.rgb *= max(up, uWaveBase) / max(max(uWaveDusk, uWaveBase), 0.001); }`);
+  };
+  m.customProgramCacheKey = () => 'tw-lamplight-wave';
   m.name = 'tw-lamplight'; return m;
 }
+
+/** Give the lamplight's material the town's own axis (u = x ax + z az + c, L from town.js). */
+export function lampWave(m, L) { const o = L.W(0, 0), a = L.W(1, 0), dx = a.x - o.x, dz = a.z - o.z; m.userData.wave.ax.value.set(dx, dz, -(o.x * dx + o.z * dz)); }
 
 // ───────────────────────── who is up at what hour ─────────────────────────
 // Hours run past midnight (25.5 is half past one). The evening of a house, and its morning; each window keeps its own hours inside
@@ -242,8 +261,8 @@ const inSpan = (h, a, b) => (h >= a && h < b) || (h + 24 >= a && h + 24 < b);
 
 export function createTownLights({ folk = [] } = {}) {
   const MAX = 2048, val = new Float32Array(MAX), k = new Float32Array(MAX), dirty = new Uint8Array(MAX), chan = new Map();
-  const wins = [], houses = new Map(), layers = new Set();
-  let n = 1, acc = 0, lastQ = -1, lastH = -1, first = true;   // channel 0: the street lamps, lit by the dusk alone
+  const wins = [], houses = new Map(), layers = new Set(), posts = new Map();   // posts: the street lamps' channels by phase ('~n' -> { ch, ph })
+  let n = 1, acc = 0, lastQ = -1, lastD = 0, lastH = -1, first = true;   // channel 0: the street lamps, lit by the dusk alone
   const beds = {}; for (const d of folk) (beds[d.home] ||= []).push(d);
 
   function house(key) {
@@ -286,11 +305,12 @@ export function createTownLights({ folk = [] } = {}) {
   // the one late window of a house in LATE: the first of the top row on the street front (there in the near and the far town)
   function markLate(H) { if (!LATE[H.key]) return; const f = H.wins.filter((w) => w.front); let b = null; for (const w of f) { w.late = false; if (!b || w.ri > b.ri || (w.ri === b.ri && w.id < b.id)) b = w; } if (b) b.late = true; }
 
+  const lampCh = (key) => { let p = posts.get(key); if (!p) { posts.set(key, p = { ch: n++, ph: +key.slice(1) / 32 }); first = true; } return p.ch; };
   /** Channels for the n elements of one target of a kit: owner ranges [v0, v1, house] (keyOf gives the house's key), then the windows' own ranges. */
   function chans(count, ranges, list, field, keyOf) {
     const a = new Int16Array(count);
     for (const [v0, v1, id] of ranges) { const key = id >= 0 ? keyOf(id) : null; a.fill(key ? house(key).ch : 0, v0, v1); }
-    for (const w of list || []) { const c = window_(w.key, w.id, w.ri), r = w[field]; if (r[1] > r[0]) a.fill(c, r[0], r[1]); }
+    for (const w of list || []) { const c = w.key[0] === '~' ? lampCh(w.key) : window_(w.key, w.id, w.ri), r = w[field]; if (r[1] > r[0]) a.fill(c, r[0], r[1]); }
     for (const H of houses.values()) markLate(H);
     return a;
   }
@@ -302,13 +322,13 @@ export function createTownLights({ folk = [] } = {}) {
 
   /** base -> lit per vertex by its channel's value times its tag, for the channels that changed; one upload range over what was written. */
   function apply(Ly) {
-    const a = Ly.attr.array, base = Ly.base, lit = Ly.lit, tag = Ly.tag; let lo = 1e9, hi = -1;
+    const a = Ly.attr.array, base = Ly.base, lit = Ly.lit, tag = Ly.tag, dk = 1 - (Ly.dim || 0) * lastD; let lo = 1e9, hi = -1;
     for (const { c, r } of Ly.runs) {
       if (!Ly.fresh && !dirty[c]) continue;
       const q = val[c];
       for (let j = 0; j < r.length; j += 2) {
         if (r[j] < lo) lo = r[j]; if (r[j + 1] > hi) hi = r[j + 1];
-        for (let v = r[j], i = v * 3; v < r[j + 1]; v++, i += 3) { const s = q * tag[v]; a[i] = base[i] + (lit[i] - base[i]) * s; a[i + 1] = base[i + 1] + (lit[i + 1] - base[i + 1]) * s; a[i + 2] = base[i + 2] + (lit[i + 2] - base[i + 2]) * s; }
+        for (let v = r[j], i = v * 3; v < r[j + 1]; v++, i += 3) { const s = q * tag[v], b = dk * (1 - s); a[i] = base[i] * b + lit[i] * s; a[i + 1] = base[i + 1] * b + lit[i + 1] * s; a[i + 2] = base[i + 2] * b + lit[i + 2] * s; }
       }
     }
     Ly.fresh = false; if (hi < 0) return;
@@ -326,10 +346,11 @@ export function createTownLights({ folk = [] } = {}) {
     const jumped = Math.abs(o.h - lastH) > 0.15 && Math.abs(o.h - lastH) < 23.85 || (o.dt === 0 && o.h !== lastH);
     if (acc < 0.1 && !fresh && !jumped) return;
     lastH = o.h;
-    const step = first || jumped ? 1 : acc * 1.3, q = Math.round(o.glow * 40) / 40, all = q !== lastQ; acc = 0; lastQ = q; first = false;
+    const step = first || jumped ? 1 : acc * 1.3, q = Math.round(o.glow * 40) / 40, qd = Math.round((o.dusk ?? o.glow) * 40) / 40, all = q !== lastQ || qd !== lastD; acc = 0; lastQ = q; lastD = qd;   // (lastD: the dusk itself, without the storm: unlit glass (Ly.dim) goes dark with it)
+    first = false;
     dirty.fill(all ? 1 : 0); let any = all || fresh;
     const set = (c, v) => { if (Math.abs(v - val[c]) > 1e-5) { val[c] = v; dirty[c] = 1; any = true; } };
-    set(0, q); stats.lit = 0;
+    set(0, q); stats.lit = 0; for (const p of posts.values()) set(p.ch, Math.max(lampUp(qd, p.ph), o.base || 0));
     for (const H of houses.values()) H.lit = 0;
     for (const w of wins) {
       const D = o.doors ? o.doors[w.H.key] : null, t = winLit(w, o.h, !!(D && D.lit), o.storm) ? 1 : 0;
@@ -383,7 +404,7 @@ export function createTownLights({ folk = [] } = {}) {
       if (!s.l) { P.w = 0; Cc.set(0, 0, 0); continue; }
       const t = wanted(s.l) ? want(s.l) : 0, wt = s.l === waterL ? 1 : 0;
       s.k += clamp(t - s.k, -rate, rate); s.w += clamp(wt - s.w, -rate, rate);
-      const L = LAMPLIGHT, back = clamp((s.l.wet - 1.5) / 6, 0, 1), a = s.k * (L.slot + (L.water + (L.waterFar - L.water) * back - L.slot) * s.w) * o.glow;
+      const L = LAMPLIGHT, back = clamp((s.l.wet - 1.5) / 6, 0, 1), a = s.k * (L.slot + (L.water + (L.waterFar - L.water) * back - L.slot) * s.w) * (s.l.weak ?? 1) * (o.dusk == null ? o.glow : Math.max(lampUp(o.dusk, s.l.ph ?? 0), o.base || 0));
       if (a <= 0.0005) { P.w = 0; Cc.set(0, 0, 0); continue; }
       P.set(s.l.x, s.l.y + 2.8, s.l.z, L.slotReach + (Math.max(L.waterReach, 8 + s.l.wet * 0.6) - L.slotReach) * s.w); Cc.set(LAMP[0] * a, LAMP[1] * a, LAMP[2] * a);
     }
