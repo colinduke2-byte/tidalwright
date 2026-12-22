@@ -42,7 +42,7 @@ const RIDGES = [['peak', 'col'], ['col', 'horn'], ['horn', 'hornSpur'], ['hornSp
 const COAST = [
   { a: 2.3, w: 0.2, dr: 0.2, cliff: 11 }, { a: -1.91, w: 0.17, dr: 0.17, cliff: 14 }, { a: 0.84, w: 0.18, dr: 0.12, cliff: 9 }, { a: -0.91, w: 0.15, dr: 0.13, cliff: 8 },
   { a: 'mouth', w: 0.25, dr: -0.2, sand: 1 }, { a: 1.55, w: 0.25, dr: -0.2, cliff: -16, sand: 0.75 }, { a: -1.42, w: 0.2, dr: -0.21, cliff: -18, cobble: 1 },
-  { a: 0.42, w: 0.09, dr: -0.07, notch: 1, cobble: 1 }, { a: 1.12, w: 0.13, dr: 0, bench: 13 }, { a: -0.55, w: 0.12, dr: 0, bench: 10 },
+  { a: 0.42, w: 0.09, dr: -0.07, notch: 1, cobble: 1 }, { a: 1.12, w: 0.13, dr: 0, bench: 18 }, { a: -0.55, w: 0.12, dr: 0, bench: 14 },
 ];
 const NT = 720, TAUN = NT / TAU;
 const SEA = { sand: '#e8d6ac', basalt: '#4c4844', basalt2: '#625c55', cobble: '#3c3a39', moss: '#5c7a3c', wetRock: '#3a3d38', path: '#9a7f58', path2: '#b89c70', lush: '#3f8a44' };
@@ -208,6 +208,9 @@ function* basaltCliffs(K, shp) {
     if (!m) continue;
     const p = m.geometry.attributes.position.array, q = m.geometry.attributes.normal.array;
     for (let i = 0; i < p.length; i += 3) {
+      if (p[i + 1] < 6) {   // on a bench the wall stands at its back: the foot does not lean out over the platform
+        const bn = shp.shore(p[i], p[i + 2]).bench; if (bn > 1) { const ex = I.x - p[i], ez = I.z - p[i + 2], k = Math.min(1, bn / 8) * 2.4 * (1 - sm(1, 6, p[i + 1])) / Math.hypot(ex, ez); p[i] += ex * k; p[i + 2] += ez * k; }
+      }
       const x = p[i], z = p[i + 2], dx = I.x - x, dz = I.z - z, l = Math.hypot(dx, dz), back = H(x + dx / l * 4, z + dz / l * 4) ?? 99;
       if (p[i + 1] > 5 && p[i + 1] > back + 0.3) p[i + 1] = Math.max(4, back + 0.15);   // no tooth of the lip stands up over the turf behind it
       const y = p[i + 1], bed = (y + 1.6 * N(x * 0.02, z * 0.02) + 40) / 3.6, k = Math.floor(bed), f = bed - k;
@@ -256,7 +259,7 @@ export function* build(I, ctx) {
     let made = 0;
     for (const L of K.lines) for (let i = 0; i + 1 < L.pts.length && made < 6; i += 2) {
       const x = L.pts[i], z = L.pts[i + 1], q = shp.shore(x, z); if (q.bench < 8) continue;
-      const d = Math.hypot(x - I.x, z - I.z), px = x - (x - I.x) / d * q.bench * 0.62, pz = z - (z - I.z) / d * q.bench * 0.62;
+      const d = Math.hypot(x - I.x, z - I.z), px = x - (x - I.x) / d * q.bench * 0.45, pz = z - (z - I.z) / d * q.bench * 0.45;
       if (K.anchors.tidePools.some((p) => Math.hypot(p.x - px, p.z - pz) < 13)) continue;
       const r = 0.9 + rng() * 0.8, st = S.flattestSite(H, px, pz, r); if (st.range > 0.4) continue;
       S.tidePool(sc, rng, st.x, st.y, st.z, r, rockCols, H); K.anchors.tidePools.push({ x: st.x, y: st.y, z: st.z, r: 1.2 }); made++;
