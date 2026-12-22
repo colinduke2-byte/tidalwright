@@ -25,6 +25,7 @@ import * as TERRAIN from './terrain.js';
 import { CHARTS } from './charts.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
+import { seaPlaces, seaShapes } from './opensea-places.js';   // what stands in the open water between the islands: streamed here, but quiet
 import { traceLines, swashMesh, runToEnd } from './shore.js';
 import { resample } from './islands/common.js';
 import { kbd } from './controls-settings.js';   // hints show the player's chosen key
@@ -140,6 +141,7 @@ const SHAPES = [];
   SHAPES.push(blob({ ...B.vents, rx: 110, top: -40, inner: 0.3, rough: 2 }));
   SHAPES.push(blob({ ...B.clams, rx: 220, top: -9, inner: 0.2, rough: 0.8 }));
 }
+SHAPES.push(...seaShapes(blob));
 function groundMod(x, z, h) {
   for (let i = 0; i < SHAPES.length; i++) { const S = SHAPES[i]; if (Math.abs(x - S.x) < S.reach && Math.abs(z - S.z) < S.reach) h = S.f(x, z, h); }
   return h;
@@ -1322,6 +1324,8 @@ const BUILDERS = { needle, lighthouse, buoy: bellBuoy, raft, breaker, steam, whi
 const PAPERS = { lighthouse: 'lm-log', raft: 'lm-bottle' };
 const NEAR_PAD = 260, UNLOAD_PAD = 460, FAR_R = 3600, REACH = 2.4;
 
+const SEA_KIT = { mulberry, rod, perchedBird, BLOCKS, ICO, OCT, CONE5, CONE3, particles, foamRibbon, shapesSolid, setMix, setGlow, skin, tube, rubble, boulderCoral, branchCoral, plateCoral, tubeSponge, tuft };
+
 export function createLandmarks({ scene, world, state, player = null, ocean = null, camera = null, boat = null } = {}) {
   const root = new THREE.Group(); root.name = 'landmarks'; scene.add(root);
   const G = (x, z) => world.groundAt(x, z);
@@ -1338,6 +1342,8 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   if (!installed) console.info('Landmarks: withLandmarks() was not called before createWorld; the places sit on the plain sea floor.');
 
   const recs = LANDMARKS.map((L) => { const d = BUILDERS[L.id](L, env); return { L, d, state: 'far', gen: null, res: null, far: null, pickMeshes: new Map(), glints: null, x: L.x, z: L.z, dist: 1e9 }; });
+  const named = recs.length;   // the ones after this have no name, no line and no mark on the map: they are only there to be come upon
+  for (const q of seaPlaces(env, SEA_KIT)) recs.push({ ...q, state: 'far', gen: null, res: null, far: null, pickMeshes: new Map(), glints: null, x: q.L.x, z: q.L.z, dist: 1e9 });
   const byId = Object.fromEntries(recs.map((r) => [r.L.id, r]));
   const findFns = [];
   const clock = { t0: 0, ms: 4, over() { return performance.now() - this.t0 > this.ms; } };
@@ -1366,7 +1372,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   function disposeObj(o) {
     o.traverse((c) => {
       if (c.geometry) c.geometry.dispose();
-      const m = c.material; if (m && m !== rockMaterial() && m !== FAN_MAT && !(Array.isArray(m))) m.dispose();
+      const m = c.material; if (m && m !== rockMaterial() && m !== FAN_MAT && !m.userData.shared && !(Array.isArray(m))) m.dispose();
     });
   }
   function dispose(r) {
@@ -1388,12 +1394,12 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
     return false;
   }
   function boatGround(x, z) {
-    for (const r of recs) if (r.d.boatGround && Math.abs(x - r.x) < 40 && Math.abs(z - r.z) < 40) { const g = r.d.boatGround(x, z); if (g != null) return g; }
+    for (const r of recs) if (r.d.boatGround && Math.abs(x - r.x) < 60 && Math.abs(z - r.z) < 60) { const g = r.d.boatGround(x, z); if (g != null) return g; }
     return null;
   }
 
   // ---- places: journal and map
-  const places = recs.map((r) => ({ id: r.L.id, name: r.L.name, kind: r.L.kind, surface: r.L.surface, note: r.L.note,
+  const places = recs.slice(0, named).map((r) => ({ id: r.L.id, name: r.L.name, kind: r.L.kind, surface: r.L.surface, note: r.L.note,
     get x() { return r.x; }, get z() { return r.z; },
     get found() { return found('lm:' + r.L.id); }, get rumoured() { return rumoured(r.L); }, get hint() { return r.L.rumour ? r.L.rumour.text : ''; },
     /** a note found there (the keeper's log, the bottle), for the journal */
@@ -1401,8 +1407,8 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   const mapList = [];
   function mapPlaces() {
     mapList.length = 0;
-    for (const r of recs) {
-      const L = r.L;
+    for (let i = 0; i < named; i++) {
+      const r = recs[i], L = r.L;
       if (found('lm:' + L.id)) mapList.push({ id: 'lm-' + L.id, kind: 'landmark', name: L.name, x: Math.round(L.x), z: Math.round(L.z), always: true });   // the Drifter: the middle of its loop
       else if (rumoured(L)) { const h = (L.x * 7 + L.z * 13) % 360; mapList.push({ id: 'lm-' + L.id, kind: 'landmark-rumour', name: L.name + '?', x: Math.round(L.x + 140 * Math.sin(h)), z: Math.round(L.z + 140 * Math.cos(h)), always: true }); }
     }
@@ -1482,6 +1488,7 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
   let findT = 0, nearT = 0, warnedWhirl = false, warnedCold = false;
   const _pp = new THREE.Vector3();
   function markFound(r) {
+    if (r.L.quiet) { foundMap()['lm:' + r.L.id] = state.g.day || 1; return; }
     foundMap()['lm:' + r.L.id] = state.g.day || 1; state.save && state.save();
     const first = r.L.note.split(/(?<=\.)\s/)[0];
     ui.toast(`You found ${r.L.name.replace(/^The /, 'the ')}`, first);
