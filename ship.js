@@ -1445,11 +1445,18 @@ function cutToon(sh) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
 }
+// Where the sun only grazes a side (a hull's topsides under her rail, a trunk's side) the shadow map's texels are longer than the overhang that throws
+// the shadow, and it drew her side in faint slanting stripes. The place a side looks its shadow up is moved out along its normal, the more the lower the
+// sun stands to it; a deck in full sun keeps the light's own bias, so what stands on it keeps its contact shadow. Every boat's hull has it.
+const GRAZE = 4;   // times the light's normal bias, at right angles to the sun
+const SHADOW_VERT = () => THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', `directionalLightShadows[ i ].shadowNormalBias * grazeBias(shadowWorldNormal, directionalShadowMatrix[ i ])`);
+const GRAZE_GLSL = `
+        float grazeBias(vec3 n, mat4 m) { float k = 1.0 - abs(dot(n, normalize(vec3(m[0][2], m[1][2], m[2][2])))); return 1.0 + ${GRAZE.toFixed(1)} * k * k; }`;
 function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
   const patina = patinaUniform();   // this hull's own wear and age (patina.js)
   const mat = makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
     sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; sh.uniforms.uPatina = patina; cutUniforms(sh);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;' + GRAZE_GLSL).replace('#include <shadowmap_vertex>', SHADOW_VERT())
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vDeck;
@@ -1867,7 +1874,7 @@ function catDeck(G, D) {
   D.seats = [{ zone: [-0.8, 0.8, -2.65, -1.93], at: [null, -2.51], in: 0.4, f: 0, top: 0.94, foot: 0.07, wait: 2.5 }];   // the cushioned locker behind the wheel (fleet.js)
   for (const sx of [1, -1]) {
     D.seats.push({ zone: sx > 0 ? [1.18, 1.62, 3.95, 5.5] : [-1.62, -1.18, 3.95, 5.5], at: ['hull', null], in: 0.1, f: -sx * Math.PI / 2, wait: 4 });   // on a hull's inner rail with your feet on the net, over the water going by
-    D.seats.push({ zone: sx > 0 ? [2.68, 3.1, 1.2, 3.75] : [-3.1, -2.68, 1.2, 3.75], at: [sx * (T.off + 0.1), null], in: 0.2, f: sx * Math.PI / 2, wait: 4 });   // on a trunk's cushions, looking out over the side
+    D.seats.push({ zone: sx > 0 ? [2.68, 3.1, 1.2, 3.75] : [-3.1, -2.68, 1.2, 3.75], at: [sx * (T.off - 0.06), null], in: 0.2, f: sx * Math.PI / 2, wait: 4 });   // on a trunk's cushions, looking out over the side
   }
   D.trampoline = { start: T.z1 + 0.05, end: b.z - b.r - 0.03, edge: T.spine / 2, sag: T.netSag };
   D.holdHatches = [-1, 1].map(side => ({ x: side * T.off, z: T.holdZ, reach: 0.72 }));
