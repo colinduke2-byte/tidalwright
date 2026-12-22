@@ -20,7 +20,8 @@
 // runs only near the player, nothing allocates per frame.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { islands as regionIslands, climate as regionClimate, islandNear, isHome, onRegionChange, life as regionLife } from './region.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
+import { islands as regionIslands, climate as regionClimate, islandNear, isHome, worldId, onRegionChange, life as regionLife } from './region.js';
+import { ONE } from './places.js';   // Phase 11 (2.5): the current region's layout (the atlas itself at home)
 import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, PAL_SLOTS } from './island-life.js';
 import { BIRD_NOTES } from './bird-notes.js';
 import { SURFACE } from './surfacelife-rules.js';   // Phase 9 G: water rings round wading birds
@@ -1853,6 +1854,8 @@ export const ISLAND_HOOKS = [];
  *  (encounters.js adds one for a humpbacks' bubble net while it runs, so gulls and kittiwakes come to dive on the herring). Empty
  *  unless an encounter runs; read with the other sources every half second. */
 export const BALL_SOURCES = new Set();
+// In the one connected sea: sea birds work the outer edge of Ringwater's reef by day, where a boat from Lantern Cays raises it.
+const REEF_EDGE = ONE ? [{ x: 7254, z: -86 }, { x: 7309, z: 1411 }] : [];
 export function createBirds({ scene, world, ocean = null, camera, state = null, weather = null, boat = null, player = null, islandLife = null, getFishing = null, schools = null, pelagic = null } = {}) {
   const root = new THREE.Group(); root.name = 'birds'; scene.add(root);
   const kits = {};
@@ -2045,6 +2048,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   function readBalls(fx, fz) {
     _balls.length = 0;
     for (const b of testBalls) _balls.push(b);
+    if (worldId() === 'home' && E.hour > 6.5 && E.hour < 18.5) for (const b of REEF_EDGE) if (hyp(b.x - fx, b.z - fz) < 1700) _balls.push(b);
     for (const f of BALL_SOURCES) { try { f(fx, fz, _balls); } catch (e) { console.error(e); } }   // Phase 13 task 2.3
     if (schools && schools.baitBalls) { const L = schools.baitBalls(fx, fz, 1700, _sb); for (let i = 0; i < L.length && _balls.length < 8; i++) { const b = L[i]; if ((b.boil ?? (b.formed ? 1 : 0)) > 0.3) _balls.push(b); } }   // schools.js: birds work a ball while it boils (> 0.3)
     if (pelagic && pelagic.baitBalls) { const L = pelagic.baitBalls(_pb); for (let i = 0; i < L.length && _balls.length < 12; i++) { const b = L[i]; if (hyp(b.x - fx, b.z - fz) < 1700) _balls.push(b); } }
