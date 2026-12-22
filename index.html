@@ -544,7 +544,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   player.airAt = (p) => discoveries.airAt(p) || isle.airAt(p) || seafloor.airAt(p);
   { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
     Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
-  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
+  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi, home, homestead].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
   cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)

@@ -47,7 +47,7 @@ import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import * as S from './shore.js';
 import { SHARED } from './shared.js';
-import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
+import { drawBuilding, farShell, floorOf, toWorld, roomSolid, BUILDING_IDS } from './home-look.js';
 import { coopHub } from './coophome.js';
 import { REQ_FULL } from './net.js';   // the line when the host has not answered a guest's last requests
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
@@ -82,6 +82,8 @@ export const GATHER = {
 export const CLAIM = { coins: 0, x: -5, z: -21 };
 /** Seconds a building takes to go up once paid for. */
 export const BUILD_SECONDS = 7;
+/** The house's room is drawn within this of the camera (m). */
+const ROOM_D = 40;
 // The twelve buildings. Coins from docs/PROGRESSION.md section 3.3 (first step; later steps cost more, about 2.5 and 5 times);
 // care pen, ice house and net loft are not in that table: priced alongside. needs: what must stand first (building: level).
 // Names and texts: docs/drafts/phase6-boat-home-skills.md section C.
@@ -511,7 +513,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
     if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
-    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
+    dropMesh(near.room); near.room = null; dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
       if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
@@ -536,6 +538,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
         shadowMesh = new THREE.Mesh(farMesh.geometry, proxyMat); shadowMesh.name = 'home-shadow'; shadowMesh.castShadow = true; shadowMesh.receiveShadow = false; group.add(shadowMesh);
       }
     }
+    { const c = parts[ids.indexOf('house')], I = c && c.info.inside; if (I) { const m = new THREE.Mesh(geoOf({ pos: Float32Array.from(I.pos), col: Float32Array.from(I.col), nrm: flatNormals(Float32Array.from(I.pos)) }), solidMat); m.name = 'home-room'; m.castShadow = false; m.receiveShadow = true; m.visible = false; near.room = m; group.add(m); } }   // the house's room, seen only from near by (details)
     lastGlow = -1; lodState = null;
     placeColliders();
   }
@@ -726,6 +729,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
 
   // ---- interactables: the marker post, and one at each plot's front
   state.addInteractable({ id: 'home-claim', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E claim Driftwood Key', enabled: () => !view.claimed && !guest(), use: () => open(null) });
+  { const bed = { id: 'home-bed', r: 1.6, label: 'E sleep until morning', enabled: () => { const hr = state.hour(); return !!placed.of.house && !!placed.of.house.room && (hr >= 18 || hr < 5) && !(market && market.sleeping); }, use: () => { if (market && market.sleep) market.sleep(); else state.sleep(); } };   // by the bed in the house (its room: home-look.js houseInside)
+    for (const k of ['x', 'z']) Object.defineProperty(bed, k, { get: () => (placed.of.house && placed.of.house.room ? placed.of.house.spots.bed[k] : 1e9) }); state.addInteractable(bed); }
   state.addInteractable({ id: 'home-plan', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E open the building plan for the Key', enabled: () => view.claimed, use: () => open(null) });
   // where E answers at a plot: the building's door, or before it stands the ground before the plot; somewhere dry you can stand and walk to
   const doors = new Map();
@@ -874,6 +879,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // outposts.js). The index is only written when a building changes, a few times on a walk across the Key.
   const sizes = {};   // building -> how many of DETAIL.sizes show (kept over a rebuild)
   function details(focus, on) {
+    if (near.room) { const e = camera ? camera.position : focus; near.room.visible = on && Math.hypot(e.x - plots.house.x, e.z - plots.house.z) < ROOM_D; }
     const D = near.detail; if (!D) return; if (!on) { D.mesh.visible = false; return; }
     const e = camera ? camera.position : focus, k = camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1; let key = '';
     for (const q of D.of) key += sizes[q.id] = q.box[0] > q.box[1] ? 0 : detailFrom(plots[q.id], q.box, e.x, e.z, k, sizes[q.id], camera ? e.y : 0);
@@ -1155,6 +1161,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     level: (id) => lvOf(id),
     /** The next step of a building for the homestead page: { claimed, needs: what must stand first, in words, or '' }. */
     check(id) { const h = G(), c = checkBuild(h, id, Infinity); return { claimed: !!h.claimed, needs: c.needs && c.needs.length ? c.reason : '' }; },
+    /** For the camera boom: the walls, ceiling and roof of the house's room while the player stands in it. */
+    solidAt(x, y, z) { const I = placed.of.house, P = player && player.position; return !!(I && I.room && P && roomSolid(I.room, P.x, P.y, P.z, x, y, z)); },
     setPaint(p) { if (JSON.stringify(p) === JSON.stringify(paint)) return; paint = p; if (lvOf('house')) redraw(); },
     capacity,
     spot(id, name) { const I = placed.info[id]; return (I && lvOf(id) && I.spots[name]) ? { ...I.spots[name] } : null; },

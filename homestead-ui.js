@@ -20,7 +20,7 @@ export function picture(b, lv, paint = null, w = 300, h = 190) {
   const key = `${b}:${lv}:${JSON.stringify(paint)}`; if (pics.has(key)) return pics.get(key); let url = '';
   try {
     const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const x = c.getContext('2d'); if (!x || !x.fill) return '';
-    const P = PLOTS[b], shore = !!P.shore, K = makeKit((px, pz) => (shore ? -1.2 : 0)), p = { id: b, x: 0, z: 0, ry: 0, y: shore ? P.y : 0.15, w: P.w, d: P.d, shore }; drawBuilding(K, p, lv, { trophies: [], paint });
+    const P = PLOTS[b], shore = !!P.shore, K = makeKit((px, pz) => (shore ? -1.2 : 0)), p = { id: b, x: 0, z: 0, ry: 0, y: shore ? P.y : 0.15, w: P.w, d: P.d, shore }; drawBuilding(K, p, lv, { trophies: [], paint });   // (its open door shows the dark back of the room)
     const back = b === 'aquarium' || b === 'boatshed' ? Math.PI : 0, A = K.solid.pos.concat(K.glass.pos), C = K.solid.col.concat(K.glass.col), yaw = 0.55 + back, el = 0.36, ca = Math.cos(yaw), sa = Math.sin(yaw), ce = Math.cos(el), se = Math.sin(el), n = A.length / 9, S = new Float32Array(n * 9), T = [];
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < A.length; i += 3) { const X = A[i] * ca - A[i + 2] * sa, Z = A[i] * sa + A[i + 2] * ca, u = X, v = A[i + 1] * ce - Z * se, d = A[i + 1] * se + Z * ce; S[i] = u; S[i + 1] = v; S[i + 2] = d; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
