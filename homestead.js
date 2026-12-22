@@ -163,7 +163,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   const group = new THREE.Group(); group.name = 'homestead'; scene.add(group);
   const mat = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), glassMat = new THREE.MeshBasicMaterial({ vertexColors: true }), proxy = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const g = (x, z) => world.groundAt(x, z), now = () => clockOf(state.g, state.hour ? state.hour() : 12), say = (t) => { if (player && player.say) player.say(t, player._t); };
+  const g = (x, z) => world.groundAt(x, z), now = () => { const c = guest() && coopHub.inst.hostW('clock'); return clockOf(c && Number.isInteger(c.day) ? c : state.g, state.hour ? state.hour() : 12); }, say = (t) => { if (player && player.say) player.say(t, player._t); };
   let hostH = null; const guest = () => !!(coopHub.inst && coopHub.inst.mode === 'guest'), H = () => (guest() ? hostH || cleanHomestead(null) : homesteadOf(state.g));
   homesteadOf(state.g);
   const sites = outposts ? outposts.sites : [], live = new Map(), byId = (id) => sites.find((s) => s.id === id);

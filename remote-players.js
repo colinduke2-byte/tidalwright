@@ -154,9 +154,9 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
     if (as.transit === 'ladder' && typeof as.rungPh === 'number' && as.rungPh === as.rungPh) a.rp = r2(as.rungPh);
     if (!as.grounded && pl.m === 'walk' && !as.transit) a.ar = 1;
     if (as.knocked > 0.02) a.kn = r2(as.knocked);
-    if (as.chill > 0.02) a.ch = r2(as.chill);
-    if (as.lie != null && !as.transit) a.li = [r2(as.lie), r2(as.lieProp || 0)];
   }
+  if (player.chill && player.chill.meter > 0.02) a.ch = r2(player.chill.meter);
+  if (player.lie && !(as && as.transit)) a.li = [r2(player.lie.h), r2(player.lie.prop || 0)];
   return pl;
 }
 

@@ -38,5 +38,6 @@ for (let T = 0; T < RIG.length; T++) {
   e = show({ s: 'deck', x: 0, z: 0, f: 0 }); ok('back on deck: seen again', e.rig.root.visible); }
 for (const [n, cr, a] of [['junk place', { s: 'deck', x: 'a', z: null, f: {}, b: ['x', null, {}] }, { li: ['x'], ch: 'cold' }], ['junk station', { s: 'deck', st: '__proto__', x: [], b: 7 }, { li: 3, ch: {} }], ['no pl', { s: 'look' }, null]])
   { let threw = ''; try { const e = show(cr, a, 5); const q = e && e.rig.root.position; if (q && !(Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z))) threw = 'NaN place'; } catch (e) { threw = e.stack; } ok(`${n}: nothing throws`, !threw, threw); }
-{ player.setMode('walk', { x: 200, z: -330 }); const a = RP.localAvatarState(player, null).a; ok('standing warm: no cold or lying fields are sent', !('ch' in a) && !('li' in a)); }
+{ player.setMode('walk', { x: 200, z: -330 }); const a = RP.localAvatarState(player, null).a; ok('standing warm: no cold or lying fields are sent', !('ch' in a) && !('li' in a));
+  player.chill = { meter: 0.5 }; player.lie = { h: 0.42, prop: 0.1 }; const b = RP.localAvatarState(player, null).a; ok('the real player cold and lying: both are sent', b.ch === 0.5 && JSON.stringify(b.li) === '[0.42,0.1]', b); player.chill = player.lie = null; }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
