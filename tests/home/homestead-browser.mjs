@@ -13,11 +13,14 @@ async function shot(name, eye, at) {
   await h.page.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 82, timeout: 90000 }); console.log('      ' + name, i);
 }
 if (part === 'stalls') {
-  await settle(0, -80, 2); const Q = await h.ev(() => window.__tw.stalls.stalls.map((q) => ({ id: q.id, x: q.S.x, y: q.S.y, z: q.S.z, ry: q.S.ry, fx: q.S.front.x, fz: q.S.front.z }))); ok(Q.length === 6, 'six counters have their stall', Q.map((q) => q.id));
+  const { ISLANDS } = await import('../../atlas.js'), C = ISLANDS.find((i) => i.id === 'cliffs'), all = () => h.ev(() => window.__tw.stalls.stalls.map((q) => ({ id: q.id, x: q.S.x, y: q.S.y, z: q.S.z, ry: q.S.ry, fx: q.S.front.x, fz: q.S.front.z })));
+  await settle(0, -80, 2); ok((await all()).length === 5, 'the five islands have their stall'); await settle(C.x, C.z, 12);   // (Gullhaven's counter comes with its town)
+  const Q = await all(); ok(Q.length === 6, 'and Gullhaven its barrow once you are near', Q.map((q) => q.id));
   for (const id of arg('only', 'cays,volcano,cliffs').split(',')) {
     const q = Q.find((p) => p.id === id); await settle(q.fx, q.fz, 16);
     const S = await h.ev((id) => { const T = window.__tw, q = T.stalls.stalls.find((p) => p.id === id), P = T.player; return { S: { x: q.S.x, y: q.S.y, z: q.S.z, ry: q.S.ry }, mesh: !!q.mesh, prompt: P.prompt, moves: q.moves | 0, trees: T.world.obstaclesNear(q.S.x, q.S.z, 2).length }; }, id);
     ok(S.mesh && (id === 'cliffs' || /^E/.test(S.prompt)), `${id}: stands there and answers E`, S); const s = S.S, b = s.ry + 0.5; await shot('stall-' + id, [s.x + Math.sin(b) * 7, s.y + 2.6, s.z + Math.cos(b) * 7], [s.x, s.y + 1.2, s.z]);
+    if (id === 'cliffs') { await h.ev(() => { window.__tw.stalls.group.visible = false; }); await shot('stall-cliffs-without', [s.x + Math.sin(b) * 7, s.y + 2.6, s.z + Math.cos(b) * 7], [s.x, s.y + 1.2, s.z]); await h.ev(() => { window.__tw.stalls.group.visible = true; }); }
   }
   const Y = await h.ev(() => { const T = window.__tw; T.yard.open('volcano'); const t = (document.querySelector('.tws-panel, .twy-panel, [role="dialog"]') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 260); return t; }); ok(/shipyard/i.test(Y), 'the island shipyard opens', Y);
   await h.ev(() => { window.__tw.noRender = false; }); await h.page.waitForTimeout(300); await h.page.screenshot({ path: `${OUT}/yard-volcano.jpg`, type: 'jpeg', quality: 82 });

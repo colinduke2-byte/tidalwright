@@ -513,7 +513,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
     if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
-    dropMesh(near.room); near.room = null; dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
+    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
       if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
@@ -523,10 +523,12 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (parts.length) {
       const sA = concat(parts, 'solid', 'big'), dA = concat(parts, 'solid', 'small'), fish = ids.indexOf('aquarium'), gA = concat(fish < 0 ? parts : [...parts.filter((c, i) => i !== fish), parts[fish]], 'glass'), wA = concat(parts, 'glow');
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
+      const inn = (parts[ids.indexOf('house')] || { info: {} }).info.inside, roomAt = dA.n / 3;   // the house's room: last in the small parts' mesh, shown only from near by (details), so it asks for no draw of its own
+      if (inn) { const P = Float32Array.from(inn.pos), add = { pos: P, col: Float32Array.from(inn.col), nrm: flatNormals(P) }; for (const f in add) { const a = new Float32Array(dA[f].length + add[f].length); a.set(dA[f]); a.set(add[f], dA[f].length); dA[f] = a; } dA.n += P.length / 3; }
       if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
         const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
         const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
-        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '' };
+        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), fish: fish < 0 ? null : parts[fish].glass.box, glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '', room: inn ? { at: roomAt, n: inn.pos.length / 9 } : null };
       }
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
@@ -538,7 +540,6 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
         shadowMesh = new THREE.Mesh(farMesh.geometry, proxyMat); shadowMesh.name = 'home-shadow'; shadowMesh.castShadow = true; shadowMesh.receiveShadow = false; group.add(shadowMesh);
       }
     }
-    { const c = parts[ids.indexOf('house')], I = c && c.info.inside; if (I) { const m = new THREE.Mesh(geoOf({ pos: Float32Array.from(I.pos), col: Float32Array.from(I.col), nrm: flatNormals(Float32Array.from(I.pos)) }), solidMat); m.name = 'home-room'; m.castShadow = false; m.receiveShadow = true; m.visible = false; near.room = m; group.add(m); } }   // the house's room, seen only from near by (details)
     lastGlow = -1; lodState = null;
     placeColliders();
   }
@@ -879,14 +880,15 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   // outposts.js). The index is only written when a building changes, a few times on a walk across the Key.
   const sizes = {};   // building -> how many of DETAIL.sizes show (kept over a rebuild)
   function details(focus, on) {
-    if (near.room) { const e = camera ? camera.position : focus; near.room.visible = on && Math.hypot(e.x - plots.house.x, e.z - plots.house.z) < ROOM_D; }
     const D = near.detail; if (!D) return; if (!on) { D.mesh.visible = false; return; }
     const e = camera ? camera.position : focus, k = camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1; let key = '';
     for (const q of D.of) key += sizes[q.id] = q.box[0] > q.box[1] ? 0 : detailFrom(plots[q.id], q.box, e.x, e.z, k, sizes[q.id], camera ? e.y : 0);
     if (D.fish) key += sizes.fish = detailFrom(plots.aquarium, D.fish, e.x, e.z, k, sizes.fish, camera ? e.y : 0);
+    const inRoom = D.room && Math.hypot(e.x - plots.house.x, e.z - plots.house.z) < ROOM_D; if (inRoom) key += 'r';
     if (key !== D.key) {
       D.key = key; const g = D.mesh.geometry, I = g.index.array; let n = 0;
       for (const q of D.of) for (let v = q.at * 3, end = (q.at + q.ends[sizes[q.id]] - q.ends[0]) * 3; v < end; v++) I[n++] = v;
+      if (inRoom) for (let v = D.room.at * 3, end = v + D.room.n * 3; v < end; v++) I[n++] = v;
       g.index.needsUpdate = true; g.setDrawRange(0, n); if (D.glass && near.glass) near.glass.geometry.setDrawRange(0, D.glass[sizes.fish]);   // (the fish are last in the panes' mesh)
     }
     D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
