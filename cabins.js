@@ -157,8 +157,8 @@ const SPECS = {
     fwd: { z1: 3.7, step: 0, name: 'fish hold', door: 'hatch', hatch: [1.8, 3.5] } },
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
-  7: { sole: -0.33, za: 0.84, zf: 3.14, xs: 0.3, seat: -0.03, shelf: 0.29, berth: -0.03, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.0, chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
+  7: { sole: -0.68, deep: [0.1, 0.55], za: 0.84, zf: 3.14, xs: 0.3, seat: -0.26, shelf: 0.18, berth: -0.26, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.46, chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
@@ -167,8 +167,8 @@ const SPECS = {
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
-SPECS[tierOf('yacht')] = { sole: -0.3, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.05, shelf: 0.4, berth: 0.05, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
-  counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer', roam: 1.0,   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
+SPECS[tierOf('yacht')] = { sole: -0.95, deep: [0.25, 0.42], za: -0.41, zf: 2.6, xs: 0.25, seat: -0.5, shelf: 0.0, berth: -0.5, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
+  counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer', roam: 1.46,   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
   fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
@@ -590,7 +590,7 @@ export function buildInterior(tier, up = {}) {
   const xWall = (y, z) => lerp(wb, wt, clamp((y - (deckAt(z) - 0.02)) / (tw - (deckAt(z) - 0.02)), -0.3, 1)) - 0.028;   // inside the house wall (a plane: the wall's big triangles lie on it, so it meets the side deck without a crack)
   const yc = Math.min(top - 0.006, S.head ? sole + S.head : Infinity);   // the ceiling under the roof (or the deckhead under it, S.head)
   const well = yc < top - 0.05;                                      // the deckhead is below the roof: the companionway and the skylight come down in wells
-  const xh = (z, y) => H.half(z, y) - 0.04;                          // inside the hull planking
+  const xh = S.deep ? (z, y) => (y < S.deep[0] ? Math.max(S.xs + 0.1, H.half(z, S.deep[0] + (y - S.deep[0]) * S.deep[1])) : H.half(z, y)) - 0.04 : (z, y) => H.half(z, y) - 0.04;   // inside the hull planking (deep: a deep V, drawn fuller low down, where only the cabin sees it)
   // stations along the cabin, with one exactly where the roof's ceiling ends
   const ZS = []; { const n1 = Math.max(4, Math.ceil((zr - za) / 0.16)); for (let i = 0; i <= n1; i++) ZS.push(za + (zr - za) * i / n1);
     if (zf > zr + 1e-3) { const n2 = Math.max(2, Math.ceil((zf - zr) / 0.16)); for (let i = 1; i <= n2; i++) ZS.push(zr + (zf - zr) * i / n2); }

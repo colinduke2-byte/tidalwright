@@ -21,6 +21,9 @@ export const PATINA = {
   // mostly by the warm sun's lowest band and the sea-coloured sky below, which turns a dark blue or green murky olive. Dark
   // topsides get a little of their own colour as self-light and a little more saturation, fading out as the paint gets lighter.
   darkLift: 0.3,     // self-light, as a share of the paint's own colour, on the darkest paint
+  darkCurve: 0.5,    // how much each plank rounds the gloss on dark paint
+  darkGloss: 0.055,  // the sky's gloss on dark paint (linear, before the light)
+  darkEdge: 0.03,    // the lit edge of each plank above its seam
   darkSat: 0.45,     // extra saturation on the darkest paint
   darkLum: [0.02, 0.16],   // the paint's linear luminance over which the help fades out (a mid blue gets none)
 };
@@ -78,6 +81,17 @@ export const PATINA_GLSL = `
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.6, 0.55), vec3(0.42, 0.39, 0.34), smoothstep(0.25, 0.6, plum)) * (0.9 + 0.2 * psn), ${N(PATINA.scuff)} * pscuff);
     // dark paint keeps its colour in shade (the painted topsides of a larger hull only: not varnish, the bottom or the gear)
     float pdl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), pdk = ptop * step(-99.5, vDeck.w) * (1.0 - smoothstep(${N(PATINA.darkLum[0])}, ${N(PATINA.darkLum[1])}, pdl));
+    if (pdk > 0.0) {   // dark paint is not flat: every plank its own tone, a lit edge above each seam, and the sky's gloss lying along them
+      float qs = -vDeck.w - 1.0, qa = fwidth(qs), qn = clamp(1.15 - qa * 2.0, 0.0, 1.0), qf = fract(qs), qi = floor(qs);
+      float qt = shipHash(vec2(qi, floor(pz / 2.6 + 5.0 * shipHash(vec2(qi, 2.0))) + 20.0));
+      vec3 qnv = normalize(vNormal), qv = normalize(vViewPosition), qup = viewMatrix[1].xyz; if (dot(qnv, qv) < 0.0) qnv = -qnv;
+      qnv = normalize(qnv + qup * (qf - 0.45) * ${N(PATINA.darkCurve)} * qn);
+      vec3 qr = reflect(-qv, qnv); float qy = dot(qr, qup), qg = smoothstep(-0.35, 0.45, qy), qe = 1.0 - max(dot(qnv, qv), 0.0);
+      float qlit = smoothstep(0.02 + qa, 0.05 + qa, qf) * (1.0 - smoothstep(0.1 + qa, 0.2 + qa, qf));
+      diffuseColor.rgb *= 1.0 + qn * (0.5 * (qt - 0.5));
+      diffuseColor.rgb += pdk * vec3(0.86, 1.0, 1.12) * (${N(PATINA.darkGloss)} * qg * (0.45 + 1.1 * qe * qe) + qn * ${N(PATINA.darkEdge)} * qlit * (0.5 + qt));
+      diffuseColor.rgb *= 1.0 - 0.45 * pdk * qn * (1.0 - smoothstep(0.0, 0.035 + qa, min(qf, 1.0 - qf)));
+    }
     float pdmx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), pdch = (pdmx - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(pdmx, 1e-4);
     diffuseColor.rgb = max(vec3(0.0), vec3(pdl) + (diffuseColor.rgb - vec3(pdl)) * (1.0 + ${N(PATINA.darkSat)} * pdk * smoothstep(0.2, 0.5, pdch)));   // (a black stays black)
     totalEmissiveRadiance += diffuseColor.rgb * ${N(PATINA.darkLift)} * pdk;
