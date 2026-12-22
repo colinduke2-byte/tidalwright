@@ -569,7 +569,7 @@ export function jumpRoute(plan, from, side) {
   if (onSwimDeck(plan, from.z)) { const S = plan.swim, x = from.x, near = Math.abs(x - S.ladder) < 0.4 ? S.ladder - Math.sign(S.ladder - x || 1) * 0.55 : x;   // straight off its after edge, beside the ladder
     return [{ x, y: from.y, z: from.z, w: false, u: 0 }, { x: near, y: S.y, z: S.z0 + 0.12, w: false, u: 0.3 }, { x: near, y: -0.95, z: S.z0 - 1.5, w: true, u: 1, arc: 0.5 }]; }
   const PR = plan.prof, C = plan.col, z = from.z, low = PR.at(PR.low, z, 0.6);
-  if (arcClear(C, plainJump(from, side)) && Math.abs(from.x + side * 2.2) > low + 0.4) return null;
+  if (arcClear(C, plainJump(from, side)) && arcClear(C, plainJump(from, side, 16)) && Math.abs(from.x + side * 2.2) > low + 0.4) return null;
   const hb = PR.at(PR.hb, z, 0.3);
   let H = from.y;
   for (let x = Math.abs(from.x); x <= hb + 0.1; x += 0.08) H = Math.max(H, C.topNear(side * x, z, 0.12, from.y + 3, from.y - 0.3));
