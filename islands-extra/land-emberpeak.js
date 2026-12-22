@@ -8,7 +8,7 @@
 // One way goes right round the island by the shore (over both stream mouths), with spurs to the footbridge, the south bananas and up the scar.
 // The hot springs stay on the summit trail alone: the banks tried between it and the Ravine steps are steeper than a walker climbs.
 export const LAND = {
-  stone: ['#5c5850', '#6b655c', '#4a4642'], worn: '#6f5e48',
+  stone: ['#736d64', '#857d72', '#605a53'], worn: '#6f5e48',
   fields: [
     // the east shelves
     { id: 'shelf-yams', pts: [[-2474, 1506], [-2466, 1512], [-2455, 1525], [-2461, 1531], [-2468, 1520]], edge: ['wall', 'wall', null, null, 'wall'], gates: [{ e: 0, t: 0.45, w: 2.4, kind: 'gap' }], crop: 'yams', ground: 'darksoil', rows: 0.65, row: 2, step: 2 },

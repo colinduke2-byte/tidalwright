@@ -435,6 +435,7 @@ export function* emberBuild(K) {
   { const p = plan.trail.pts, a = p[0], n2 = p[3], dx = n2[0] - a[0], dz = n2[1] - a[1], L = Math.hypot(dx, dz) || 1, sx = dz / L, sz = -dx / L, y = H(a[0], a[1]);
     for (const s of [-1, 1]) { S.cyl(b, a[0] + sx * s * 1.6, y - 0.2, a[1] + sz * s * 1.6, 0.12, 2.6, S.C('#6b4a32')); K.obstacles.push({ x: a[0] + sx * s * 1.6, z: a[1] + sz * s * 1.6, r: 0.2 }); }
     S.box(b, a[0], y + 2.45, a[1], 3.7, 0.22, 0.3, S.C('#7d5638'), Math.atan2(sx, sz) + Math.PI / 2);
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const w = k * 1.26 + rng(), x = a[0] + sx * s * 1.6 + Math.sin(w) * 0.26, z = a[1] + sz * s * 1.6 + Math.cos(w) * 0.26, r = 0.17 + rng() * 0.1; b.add(S.unitIco, S.mat(x, H(x, z) + 0.05, z, rng(), rng() * TAU, 0, r, r * 0.8, r), STONE[k % 4], { jitter: 0.1 }); }   // stones packed round the posts
     S.box(b, a[0], y + 2.05, a[1], 0.5, 0.5, 0.08, S.C('#d0602e'), Math.atan2(sx, sz) + Math.PI / 2, 0, Math.PI / 4);
     K.landmarks.push({ name: 'Emberpeak trail', x: a[0], y: y + 2, z: a[1] }); }
   yield 'cairns';
@@ -452,7 +453,13 @@ export function* emberBuild(K) {
       const px = B.x + B.fx * e * (B.half + 0.35) + sx * s * 0.85, pz = B.z + B.fz * e * (B.half + 0.35) + sz * s * 0.85;
       S.cyl(b, px, H(px, pz) - 0.4, pz, 0.1, 1.6 + (B.y - H(px, pz)) + 0.4, S.C('#5e4230'));
       K.obstacles.push({ x: px, z: pz, r: 0.16 });
+      // a collar of stones wedged round the post, the rope's lashing, and the stay that takes the pull back to a peg
+      for (let k = 0; k < 4; k++) { const a = k * 1.57 + rng(), x = px + Math.sin(a) * 0.2, z = pz + Math.cos(a) * 0.2, r = 0.13 + rng() * 0.07; b.add(S.unitIco, S.mat(x, H(x, z) + 0.03, z, rng(), rng() * TAU, 0, r, r * 0.75, r), STONE[k], { jitter: 0.1 }); }
+      S.cyl(b, px, B.y + 0.86, pz, 0.125, 0.16, ROPE);
+      const gx = px + B.fx * e * 1.5 + sx * s * 0.35, gz = pz + B.fz * e * 1.5 + sz * s * 0.35, gy = H(gx, gz);
+      b.add(S.tubeGeo([new THREE.Vector3(px, B.y + 1.3, pz), new THREE.Vector3(gx, gy + 0.1, gz)], [0.02, 0.02], 4, false), null, ROPE); S.cyl(b, gx, gy - 0.1, gz, 0.045, 0.3, S.C('#5e4230'));
     }
+    for (const s of [-1, 1]) b.add(S.tubeGeo([-1, -0.5, 0, 0.5, 1].map((f) => new THREE.Vector3(B.x + B.fx * f * (B.half + 0.35) + sx * s * 0.55, B.y - 0.16 - 0.1 * (1 - f * f), B.z + B.fz * f * (B.half + 0.35) + sz * s * 0.55)), [0.045, 0.045, 0.045, 0.045, 0.045], 4, false), null, ROPE);   // the cables under the planks
     for (const s of [-1, 1]) for (const hgt of [0.95, 0.5]) {
       const pts = []; for (let k = 0; k <= 16; k++) { const f = k / 16, u = (f - 0.5) * (L + 0.7); pts.push(new THREE.Vector3(B.x + B.fx * u + sx * s * 0.82, B.y + hgt - 0.22 * Math.sin(f * Math.PI), B.z + B.fz * u + sz * s * 0.82)); }
       b.add(S.tubeGeo(pts, pts.map(() => 0.025), 4, false), null, ROPE);
@@ -471,6 +478,21 @@ export function* emberBuild(K) {
   for (const p of plan.pools) {
     const c0 = S.C(p.col), c1 = S.C('#2a8f9a');
     pb.add(new THREE.CircleGeometry(POOL_R + 0.25, 20).rotateX(-Math.PI / 2), S.mat(p.x, p.y - 0.12, p.z), (v) => tc.copy(c1).lerp(c0, sm(0, POOL_R, Math.hypot(v.x - p.x, v.z - p.z))));
+  }
+  // the pools' rims: scalloped lips of sinter with the way in left open on the trail's side, and a few dark blocks and ferns that like the steam
+  const LIP = ['#efe6cf', '#ddcfb0', '#d6b98c'].map((c) => S.C(c));
+  for (const p of plan.pools) {
+    const t = plan.trail.pts[p.i], way = Math.atan2(t[0] - p.x, t[1] - p.z);
+    for (let k = 0; k < 13; k++) {
+      const a = k / 13 * TAU + rng() * 0.25, off = Math.abs(Math.atan2(Math.sin(a - way), Math.cos(a - way))); if (off < 0.6) continue;
+      const R = POOL_R + 0.42 + rng() * 0.16, x = p.x + Math.sin(a) * R, z = p.z + Math.cos(a) * R, w = 0.42 + rng() * 0.24;
+      b.add(S.unitIco, S.mat(x, H(x, z) + 0.01, z, 0, a, 0, w, 0.09 + rng() * 0.08, 0.26 + rng() * 0.12), LIP[(rng() * 3) | 0], { jitter: 0.06 });
+    }
+    for (let k = 0; k < 9; k++) {
+      const a = way + 1 + k / 9 * (TAU - 2) + rng() * 0.3, R = POOL_TERRACE + 0.3 + rng() * 0.9, x = p.x + Math.sin(a) * R, z = p.z + Math.cos(a) * R;
+      if (nearestTrail(plan, x, z, _nt).d < TRAIL_W + 1.4 || S.slopeAt(H, x, z) > 1.1) continue;
+      if (k % 3) K.sc.addOn(H, 'fern', x, z, { ry: rng() * TAU, s: 0.7 + rng() * 0.5 }); else K.sc.addOn(H, 'rockB', x, z, { ry: rng() * TAU, s: 0.3 + rng() * 0.25, c: STONE[k % 4] });
+    }
   }
   if (pb.tris) { const pm = new THREE.Mesh(pb.geometry(), M.pool); pm.name = 'isx-pools'; pm.renderOrder = 2; K.group.add(pm); }
   const plumes = [];

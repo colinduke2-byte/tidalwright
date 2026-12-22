@@ -2,7 +2,7 @@
 // lower slopes, black-sand beaches in two coves, a lava-rock coast elsewhere with sea arches, a steaming vent by the
 // shore, and a steep drop to deep water all round.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline, segDist } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline, segDist, mulberry } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild, nearestTrail, TRAIL_W, LAKE } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
@@ -23,7 +23,8 @@ export const LAND = {
   // bays bitten into the cone (-), on bearings clear of the coves, arches, caves, the vent and every kept place
   // (and off the two bearings discoveries.js marches out along to site the lava tube, 1.95, and the temple terrace, 2.75)
   lobes: [{ th: -2.92, w: 0.12, dr: 48 }, { th: 1.06, w: 0.1, dr: 46 }, { th: 1.3, w: 0.035, dr: -26 }, { th: -2.2, w: 0.04, dr: -26 },
-    { th: 2.38, w: 0.035, dr: -20 }, { th: -2.62, w: 0.03, dr: -16 }],
+    { th: 2.38, w: 0.035, dr: -20 }, { th: -2.62, w: 0.03, dr: -16 },
+    { th: 0.18, w: 0.045, dr: 17 }, { th: -0.38, w: 0.05, dr: 13 }],   // two low lava benches break the even arc of the old slide's delta (they only add rock, seaward of the shore path)
   // gullies of different lengths cut down the flanks (dry ravines; [bearing, distance from the centre] from the top down), so the
   // flanks are not ribbed evenly like spokes
   gullies: [
@@ -165,6 +166,10 @@ export function shape(I) {
     if (scar > 0) out.lerp(scree, scar * (0.55 + 0.3 * N(x * 0.05, z * 0.05)));
     // the walls stand on the scar's rim, so the basalt reaches a little wider than the scree, on steep ground only
     const wall = ca < P.collapse.w * 1.45 && g0.d > 60 && h > 2 && ny < 0.82 ? sm(P.collapse.w * 1.45, P.collapse.w * 1.05, ca) * sm(60, 90, g0.d) * sm(2, 10, h) * sm(0.82, 0.6, ny) : 0;
+    if (g0.beach > 0.25 && h > 0.15 && h < 2.6) {   // black sand: the tide leaves pale ash and pumice in broken lines along it
+      const u = N(x * 0.05 + 2, z * 0.05), k = N(x * 0.16, z * 0.16 + 5), a = h - 0.55 - 0.22 * u, b = h - 1.25 - 0.4 * u;
+      out.lerp(pumice, g0.beach * Math.max(sm(0.16, 0.04, Math.abs(a)) * sm(-0.3, 0.3, k) * 0.5, sm(0.26, 0.06, Math.abs(b)) * sm(0.1, -0.4, k) * 0.38));
+    }
     if (h > 14) {
       // above the jungle: ash, and the lava that ran over it. The treeline wanders: higher up the gullies and on gentle ground, lower on
       // ridges and steep ground, with large patches (no contour), high on the wet east side and low in the lee
@@ -279,7 +284,7 @@ export function* build(I, ctx) {
   }
   yield 'arches';
   const cl = (yield* S.traceLines(H, I, 330, 2.5, K.pace, 0.8)).lines;
-  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 3.5, maxTop: 11, maxRun: 12, ds: 2.8, rows: 6, jag: 1.4, seed: 3, bands: ['#3f3a3a', '#4a4442', '#353131', '#565050'], lip: '#3d6a38', foot: '#2a2727',
+  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 3.5, maxTop: 11, maxRun: 12, ds: 2.8, rows: 6, jag: 1.4, seed: 3, bands: ['#454040', '#5e5651', '#363232', '#6b4c3f', '#4a4442', '#7a6d62', '#3d3838'], lip: '#4a7440', foot: '#262324',
     skip: (x, z) => shp.geo(x, z).beach > 0.3 });
   if (cliffs) K.group.add(cliffs);
   yield 'cliffs';
@@ -287,6 +292,25 @@ export function* build(I, ctx) {
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 1.2, rockBias: 0.4, rockSize: 1.2, wrack: 0.5, pools: 0.8, coconuts: true,
     rockCols: ['#3d3838', '#4a4444', '#332f2f', '#585150'], shellCols: ['#f0e6da', '#e8c9b0'], grass: 'fern', grassH: 2.2, grassK: 0.5, seed: 9 });
   yield 'shore';
+  // the foot of the sea cliffs: blocks fallen from them, heaped where the old lava ends and standing in the wash; logs thrown up on the black sand
+  { const r = mulberry(I.seed * 577 + 3), keep = KEEP.volcano, ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), offWay = (x, z, m) => ways.every((w) => segDist(x, z, w[0], w[1], w[2], w[3], [0, 0]) > m);
+    const cols = ['#4d4745', '#5b534f', '#3b3635', '#6a5146', '#6e665f'].map((c) => S.C(c)), at = (th, h0) => { for (let d = 400; d > 180; d -= 0.5) { const x = I.x + Math.sin(th) * d, z = I.z + Math.cos(th) * d; if (H(x, z) > h0) return { x, z }; } return null; };
+    for (let k = 0; k < 26; k++) {
+      const th = k / 26 * TAU + (r() - 0.5) * 0.2, c = at(th, -0.5); if (!c || shp.geo(c.x, c.z).beach > 0.15 || keepWeight(keep, c.x, c.z) < 0.6) continue;
+      for (let i = 0, n = 2 + ((r() * 3) | 0); i < n; i++) {
+        const s = i ? 0.5 + r() * 0.9 : 1.3 + r() * 1.1, a = r() * TAU, d = i ? 1.5 + r() * 3 : 0, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, h = H(x, z); if (h < -1.6 || h > 1.8 || !offWay(x, z, s + 2)) continue;
+        sc.addOn(H, ['rockA', 'rockB', 'rockC'][(r() * 3) | 0], x, z, { ry: r() * TAU, s, sx: 1 + r() * 0.4, sy: 0.75 + r() * 0.4, c: cols[(r() * 5) | 0], sink: 0.3 }); if (s > 0.6) obstacles.push({ x, z, r: s });
+      }
+    }
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), pale = S.C('#b9ab96'), bark = S.C('#8d7d69'), tc = new THREE.Color();
+    P.coves.forEach((cv, q) => { for (let k = 0; k < 6; k++) {
+      const th = cv.th + (k / 5 - 0.5) * cv.w * 1.5 + (r() - 0.5) * 0.05, c = at(th, 0.75 + r() * 0.7); if (!c || !offWay(c.x, c.z, 2.6) || (q === 0 && Math.hypot(c.x - shp.ember?.start.x, c.z - shp.ember?.start.z) < 7)) continue;
+      const L = 1.2 + r() * 1.3, a = th + Math.PI / 2 + (r() - 0.5) * 0.9, R = 0.11 + r() * 0.09, sx = Math.sin(a), sz = Math.cos(a), on = (f, up) => { const x = c.x + sx * L * f, z = c.z + sz * L * f; return V(x, H(x, z) + up, z); };
+      const wood = (v) => tc.copy(bark).lerp(pale, 0.5 + 0.5 * Math.sin(v.x * 3 + v.z * 2.3));
+      K.builder.add(S.tubeGeo([on(-1, R * 0.7), on(-0.3, R * 0.8), on(0.4, R * 0.8), on(1, R * 0.5)], [R * 1.25, R, R * 0.8, R * 0.4], 6, true), null, wood);
+      const f = on(0.35, R); K.builder.add(S.tubeGeo([f, V(f.x + sz * 0.5 + sx * 0.3, f.y + 0.3, f.z - sx * 0.5 + sz * 0.3)], [R * 0.45, R * 0.15], 4, true), null, wood);
+    } }); }
+  yield 'sea foot';
   // jungle on the lower slopes: palms near the coves, dense shrubs and ferns, then thinning scrub and dead trees
   const box = { x0: I.x - 300, x1: I.x + 300, z0: I.z - 300, z1: I.z + 300 }, palms = [], trees = [];
   // Phase 9: the forest in stands with open scrub between (a patchy field, thickest down the gullies), not an even scatter
