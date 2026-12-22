@@ -18,7 +18,7 @@
 // bush you push through), and nothing is placed on the wet beach a walker crosses from the water.
 import * as THREE from 'three';
 import * as S from './shore.js';
-import { cluster, leafBlob, frond } from './foliage.js';
+import { cluster, frond, core } from './foliage.js';
 import { UNDER, HOME_CLEAR, tint } from './veg-kit.js';
 import './flora-cold.js';   // the cold north's plants (Phase 14): registered in the same library, placed by LAYERS below
 import { TAU, mulberry, sm, clamp, fbm, mix } from './islands/common.js';
@@ -152,26 +152,54 @@ export const MANCHINEEL = { crownR: 3.2, touchR: 1.1, postOff: 4.2 };
 
 // ───────────────────────── the plants ─────────────────────────
 const col = (h) => C(h);
-/** A dark core and leaf cards (foliage.js leafBlob) with a mix of a third colour on some cards (old leaves, sun-yellow ones). */
-function crown(b, c, rx, ry, rz, n, g, hi, o = {}) { leafBlob(b, c, rx, ry, rz, n, g, hi, o); }
+/** A 12-face rounded block for the heart of a far crown (an octahedron's points show through the leaves as diamonds). */
+function lowCore() {
+  const p = [], ix = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7]; for (let k = 0; k < 8; k++) { const a = (k & 3) / 4 * TAU + (k > 3 ? TAU / 8 : 0), r = k > 3 ? 0.86 : 0.9; p.push(Math.sin(a) * r, k > 3 ? 0.62 : -0.6, Math.cos(a) * r); }
+  for (let k = 0; k < 4; k++) { const n = (k + 1) & 3; ix.push(k, n, 4 + k, n, 4 + n, 4 + k); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g;
+}
+/** Random numbers for foliage.js cluster (12 a card with hole 0) with the first two, the card's place on the mass, evenly spread: no bald side. */
+const evenly = (rng, n) => { let q = 0; const o = rng(); return () => { const k = q % 12, i = (q++ / 12) | 0; return k === 0 ? (i + 0.2 + rng() * 0.6) / n : k === 1 ? (o + i * 0.618034 + rng() * 0.06) % 1 : rng(); }; };
+const CORE = new THREE.IcosahedronGeometry(1, 0), CORE_LO = lowCore(), _cv = new V3(), _cm = new V3();
+/**
+ * A whole crown (a tree's or a bush's) out of overlapping leaf masses, the same masses near and far, so the outline does not change where
+ * lod.js swaps the models: masses [[x, y, z, rx, ry, rz?], ...]. The colour runs from g at the foot of the crown to hi at its top, and the
+ * light falls on it as on one rounded body (every normal is part the mass's own, part the crown's), so it does not read as a heap of balls.
+ * o: { g, hi, cells, n: [cards a mass near, far], size: [[min, max] near, [min, max] far], core: [near, far] (radius share), sway, belly,
+ * lo: true (8 faces, not 20, for a far core) }.
+ */
+function crownOf(b, lod, masses, o) {
+  const q = lod ? 1 : 0, k = o.core?.[q] ?? (lod ? 0.62 : 0.52), i0 = b.pos.length / 3, tc = new THREE.Color(), c = [0, 0, 0]; let y0 = Infinity, y1 = -Infinity, w = 0;
+  for (const [x, y, z, rx, ry] of masses) { y0 = Math.min(y0, y - ry); y1 = Math.max(y1, y + ry); c[0] += x * rx; c[1] += y * rx; c[2] += z * rx; w += rx; }
+  for (let j = 0; j < 3; j++) c[j] /= w;
+  c[1] -= (y1 - y0) * 0.25; const up = (y) => clamp((y - y0) / (y1 - y0), 0, 1);
+  for (const [x, y, z, rx, ry, rz = rx] of masses) {
+    const j0 = b.pos.length / 3;
+    core(b, lod && o.lo ? CORE_LO : CORE, S.mat(x, y - ry * 0.05, z, 0, x * 3 + z, 0, rx * k, ry * k * 1.05, rz * k), (v) => lerpC(o.g, o.hi, up(v.y) * 0.5 - 0.02 + (lod ? 0.08 : 0), tc).multiplyScalar(lod ? 0.9 : 0.8), { jitter: 0.08, sway: o.sway });
+    for (let i = j0; i < b.pos.length / 3; i++) { _cv.set((b.pos[i * 3] - x) / rx ** 2, (b.pos[i * 3 + 1] - y) / ry ** 2, (b.pos[i * 3 + 2] - z) / rz ** 2).normalize(); b.nrm[i * 3] = _cv.x; b.nrm[i * 3 + 1] = _cv.y; b.nrm[i * 3 + 2] = _cv.z; }
+    cluster(b, { c: new V3(x, y, z), rx, ry, rz, n: o.n[q], size: o.size[q], cells: o.cells, belly: o.belly ?? 0.7, hole: 0, rng: evenly(b.rng, o.n[q]), sway: o.sway, col: (p, t) => lerpC(o.g, o.hi, clamp(up(p.y) * 0.7 + t * 0.35 - 0.08, 0, 1), tc) });
+  }
+  for (let i = i0; i < b.pos.length / 3; i++) {   // one body of light
+    _cm.set(b.pos[i * 3] - c[0], (b.pos[i * 3 + 1] - c[1]) * 1.3, b.pos[i * 3 + 2] - c[2]).normalize(); _cv.set(b.nrm[i * 3], b.nrm[i * 3 + 1], b.nrm[i * 3 + 2]).lerp(_cm, 0.5).normalize();
+    b.nrm[i * 3] = _cv.x; b.nrm[i * 3 + 1] = _cv.y; b.nrm[i * 3 + 2] = _cv.z;
+  }
+}
 const swayUp = (h0, k) => (v) => Math.max(0, v.y - h0) * k;
 
 /** Sea grape (Coccoloba uvifera): a sprawling clump of twisted grey stems, big round leathery leaves, bunches of grapes hanging. */
 function seagrapeGeo(lod) {
-  const b = new S.Builder(801), rng = b.rng, bark = col('#8d8173'), barkL = col('#b2a796'), tc = new THREE.Color();
-  const g = col('#4a7a3a'), hi = col('#a8c86c'), red = col('#a5583c');
-  const stems = lod ? 3 : 5;
-  for (let k = 0; k < stems; k++) {
-    const a = k / stems * TAU + rng() * 0.6, L = 1.3 + rng() * 1.1, up = 1.4 + rng() * 1.3, dx = Math.sin(a), dz = Math.cos(a);
-    const pts = [new V3(dx * 0.1, -0.1, dz * 0.1), new V3(dx * L * 0.35, up * 0.45, dz * L * 0.35 + 0.1), new V3(dx * L * 0.8, up * 0.85, dz * L * 0.8), new V3(dx * L, up, dz * L)];
-    if (!lod) b.add(S.tubeGeo(pts, [0.09, 0.07, 0.05, 0.03], 4, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc), { sway: swayUp(1, 0.02) });
-    const r = 0.75 + rng() * 0.35;
-    crown(b, new V3(dx * L, up + 0.1, dz * L), r * 1.2, r * 0.8, r * 1.2, lod ? 7 : 15, g, hi, { size: lod ? [0.9, 1.3] : [0.6, 0.95], cells: ['round'], belly: 0.6, sway: swayUp(0.8, 0.03), coreK: lod ? 0.6 : 0.45 });
+  const b = new S.Builder(801), rng = b.rng, bark = col('#8d8173'), barkL = col('#b2a796'), tc = new THREE.Color(), M = [];
+  for (let k = 0; k < 5; k++) {   // the stems lean out and carry leaves almost down to the sand on the outside of the clump
+    const a = k / 5 * TAU + rng() * 0.6, low = k & 1, L = low ? 1.7 + rng() * 0.4 : 0.8 + rng() * 0.5, up = low ? 0.95 + rng() * 0.25 : 1.9 + rng() * 0.6, dx = Math.sin(a), dz = Math.cos(a), r = 1.0 + rng() * 0.3;
+    if (!lod) b.add(S.tubeGeo([new V3(dx * 0.1, -0.1, dz * 0.1), new V3(dx * L * 0.45, up * 0.55, dz * L * 0.45 + 0.1), new V3(dx * L, up, dz * L)], [0.1, 0.07, 0.04], 4, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc), { sway: swayUp(1, 0.02) });
+    M.push([dx * L, up + 0.15, dz * L, r * 1.15, r * (low ? 0.78 : 0.85)]);
   }
+  crownOf(b, lod, M, { g: col('#4a7a3a'), hi: col('#a8c86c'), cells: ['round'], n: [14, 6], size: [[0.65, 1.0], [1.0, 1.5]], belly: 0.45, sway: swayUp(0.8, 0.03) });
   if (!lod) {   // a few old leaves gone red, and grapes in hanging bunches (green, some ripening purple)
-    cluster(b, { c: new V3(0, 1.6, 0), rx: 1.6, ry: 0.9, rz: 1.6, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.6 });
+    const red = col('#a5583c');
+    cluster(b, { c: new V3(0, 1.6, 0), rx: 1.9, ry: 0.9, rz: 1.9, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.2 });
     for (let k = 0; k < 4; k++) {
-      const a = rng() * TAU, d = 0.6 + rng() * 0.9, x = Math.sin(a) * d, z = Math.cos(a) * d, y = 1.2 + rng() * 0.8, ripe = rng() < 0.4;
+      const m = M[k], x = m[0] * 1.35, z = m[2] * 1.35, y = Math.max(0.75, m[1] - 0.25), ripe = rng() < 0.4;
       b.add(S.tubeGeo([new V3(x, y, z), new V3(x, y - 0.35, z)], [0.03, 0.025], 3, true), null, ripe ? col('#5a2f4a') : col('#8fae4a'), { sway: () => 0.04 });
     }
   }
@@ -179,28 +207,28 @@ function seagrapeGeo(lod) {
 }
 /** Manchineel (Hippomane mancinella): a short trunk painted with the red warning band, a round crown of glossy leaves, small green apples. */
 function manchineelGeo(lod) {
-  const b = new S.Builder(802), rng = b.rng, bark = col('#7a6656'), paint = col('#c0302a'), tc = new THREE.Color();
-  const trunk = [new V3(0, -0.2, 0), new V3(0.15, 1.3, 0.05), new V3(0.05, 2.4, 0.1), new V3(0.2, 3.3, 0)];
-  b.add(S.tubeGeo(trunk, [0.3, 0.24, 0.19, 0.12], lod ? 5 : 7, false), null, (v) => (v.y > 1.0 && v.y < 1.45 ? paint : lerpC(bark, col('#a08c78'), v.y / 4, tc)));   // the red band: a real warning mark on the islands
-  if (!lod) for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4, L = 1.6 + rng() * 0.8; b.add(S.tubeGeo([new V3(0.1, 2.3, 0.05), new V3(Math.sin(a) * L * 0.6, 3.1, Math.cos(a) * L * 0.6), new V3(Math.sin(a) * L, 3.7, Math.cos(a) * L)], [0.12, 0.08, 0.04], 4, false), null, bark, { sway: swayUp(2.5, 0.02) }); }
-  const g = col('#2f6a34'), hi = col('#8cc65e');
-  for (let i = 0; i < (lod ? 4 : 6); i++) {
-    const a = i / 6 * TAU + rng() * 0.5, d = i ? 1.5 + rng() * 0.8 : 0, r = 1.4 + rng() * 0.5;
-    crown(b, new V3(Math.sin(a) * d, 4.3 + rng() * 0.8 - d * 0.25, Math.cos(a) * d), r * 1.25, r * 0.85, r * 1.25, lod ? 9 : 20, g, hi, { size: lod ? [1.1, 1.6] : [0.8, 1.25], cells: ['glossy'], sway: swayUp(3, 0.025), coreK: lod ? 0.6 : 0.45 });
+  const b = new S.Builder(802), rng = b.rng, bark = col('#7a6656'), paint = col('#c0302a'), tc = new THREE.Color(), M = [[0.1, 5.1, 0, 2.0, 1.25]];
+  const trunk = [new V3(0, -0.2, 0), new V3(0.15, 1.3, 0.05), new V3(0.05, 2.4, 0.1), new V3(0.2, 3.6, 0)];
+  b.add(S.tubeGeo(trunk, [0.32, 0.25, 0.2, 0.13], lod ? 4 : 7, false), null, (v) => (v.y > 1.0 && v.y < 1.45 ? paint : lerpC(bark, col('#a08c78'), v.y / 4, tc)));   // the red band: a real warning mark on the islands
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * TAU + rng() * 0.5, d = 1.8 + rng() * 0.5, r = 1.55 + rng() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, y = 4.0 + rng() * 0.6;
+    if (!lod && i < 4) b.add(S.tubeGeo([new V3(0.1, 2.3, 0.05), new V3(x * 0.6, 3.1, z * 0.6), new V3(x, y - 0.2, z)], [0.13, 0.09, 0.04], 4, false), null, bark, { sway: swayUp(2.5, 0.02) });
+    M.push([x, y, z, r * 1.2, r * 0.72]);
   }
-  if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = 0.8 + rng() * 2.2; b.add(OCT, S.mat(Math.sin(a) * d, 3.6 + rng() * 0.6, Math.cos(a) * d, 0, 0, 0, 0.07), col('#b6c45a'), { sway: () => 0.06 }); }
+  crownOf(b, lod, M, { g: col('#2f6a34'), hi: col('#8cc65e'), cells: ['glossy'], n: [17, 5], size: [[0.9, 1.4], [1.5, 2.1]], sway: swayUp(3, 0.025) });
+  if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = 1.2 + rng() * 2.0; b.add(OCT, S.mat(Math.sin(a) * d, 3.2 + rng() * 0.4, Math.cos(a) * d, 0, 0, 0, 0.08), col('#b6c45a'), { sway: () => 0.06 }); }
   return b.geometry(true);
 }
 /** Black mangrove (Avicennia germinans): a dark fissured trunk, an open crown of narrow leaves, grey-green beneath. */
 function blackMangroveGeo(lod) {
-  const b = new S.Builder(803), rng = b.rng, bark = col('#4c4038'), tc = new THREE.Color();
-  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(-0.1, 1.6, 0.1), new V3(0.15, 3.2, 0), new V3(0, 4.6, -0.1)], [0.22, 0.17, 0.12, 0.07], lod ? 4 : 6, false), null, (v) => lerpC(bark, col('#6e6052'), v.y / 5, tc));
-  if (!lod) for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + rng(); b.add(S.tubeGeo([new V3(0, 2.6, 0), new V3(Math.sin(a) * 1.4, 3.8, Math.cos(a) * 1.4), new V3(Math.sin(a) * 2.1, 4.4, Math.cos(a) * 2.1)], [0.09, 0.06, 0.03], 4, false), null, bark); }
-  const g = col('#3e5e40'), hi = col('#93ae86');
-  for (let i = 0; i < (lod ? 3 : 5); i++) {
-    const a = rng() * TAU, d = rng() * 1.6, r = 1.1 + rng() * 0.6;
-    crown(b, new V3(Math.sin(a) * d, 4.4 + rng() * 1.1, Math.cos(a) * d), r * 1.3, r * 0.75, r * 1.3, lod ? 8 : 16, g, hi, { size: lod ? [1.0, 1.5] : [0.75, 1.2], cells: ['glossy', 'twig'], sway: swayUp(3, 0.03), coreK: lod ? 0.6 : 0.4 });
+  const b = new S.Builder(803), rng = b.rng, bark = col('#4c4038'), tc = new THREE.Color(), M = [[0.1, 5.3, 0, 1.6, 1.15]];
+  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(-0.1, 1.6, 0.1), new V3(0.15, 3.2, 0), new V3(0, 4.6, -0.1)], [0.24, 0.18, 0.13, 0.07], lod ? 3 : 6, false), null, (v) => lerpC(bark, col('#6e6052'), v.y / 5, tc));
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * TAU + rng() * 0.8, d = 1.3 + rng() * 0.5, r = 1.15 + rng() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, y = 3.7 + rng() * 0.9;
+    if (!lod && i < 3) b.add(S.tubeGeo([new V3(0, 2.2, 0), new V3(x * 0.6, y - 0.7, z * 0.6), new V3(x, y, z)], [0.1, 0.07, 0.03], 4, false), null, bark);
+    M.push([x, y, z, r * 1.25, r * 0.8]);
   }
+  crownOf(b, lod, M, { g: col('#3e5e40'), hi: col('#93ae86'), cells: ['glossy', 'twig'], n: [14, 4], size: [[0.8, 1.25], [1.3, 1.8]], sway: swayUp(3, 0.03), lo: true });
   return b.geometry(true);
 }
 /** Black mangrove breathing roots: a patch of pencil-thin root tips standing up out of the mud. */
@@ -243,45 +271,44 @@ function purslaneGeo() {
 }
 /** Beach naupaka (Scaevola plumieri): a low mound of thick, fleshy leaves, white half-flowers, dark fruit. */
 function naupakaGeo(lod) {
-  const b = new S.Builder(807), rng = b.rng, g = col('#4f8a44'), hi = col('#b6d88a');
-  for (let i = 0; i < (lod ? 2 : 3); i++) {
-    const a = rng() * TAU, d = i ? 0.55 : 0, r = 0.62 + rng() * 0.2;
-    crown(b, new V3(Math.sin(a) * d, r * 0.6, Math.cos(a) * d), r * 1.35, r * 0.75, r * 1.35, lod ? 7 : 16, g, hi, { size: lod ? [0.65, 0.9] : [0.45, 0.7], cells: ['spoon'], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, coreK: 0.55 });
-  }
+  const b = new S.Builder(807), rng = b.rng, M = [[0, 0.5, 0, 0.95, 0.55]];
+  for (let i = 0; i < 2; i++) { const a = i * 2.6 + rng() * 0.8, r = 0.62 + rng() * 0.16; M.push([Math.sin(a) * 0.72, r * 0.5, Math.cos(a) * 0.72, r * 1.2, r * 0.72]); }
+  crownOf(b, lod, M, { g: col('#4f8a44'), hi: col('#b6d88a'), cells: ['spoon'], n: [21, 6], size: [[0.5, 0.75], [0.75, 1.05]], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
   if (!lod) {
-    const half = new THREE.CircleGeometry(0.045, 5, 0, Math.PI);   // the half-flower: petals on one side only
-    for (let k = 0; k < 10; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.8; b.add(half, S.mat(Math.sin(a) * d, 0.7 + rng() * 0.35, Math.cos(a) * d, -0.6, rng() * 6, 0), col('#fbf8ee'), { double: true, sway: () => 0.02 }); }
-    for (let k = 0; k < 5; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.8; b.add(OCT, S.mat(Math.sin(a) * d, 0.62 + rng() * 0.3, Math.cos(a) * d, 0, 0, 0, 0.04), col('#26202a')); }
+    const half = new THREE.CircleGeometry(0.05, 4, 0, Math.PI);   // the half-flower: petals on one side only
+    for (let k = 0; k < 8; k++) { const a = rng() * TAU, d = 0.15 + rng() * 0.6; b.add(half, S.mat(Math.sin(a) * d, 1.0 - d * d * 0.5 + rng() * 0.08, Math.cos(a) * d, -0.6, rng() * 6, 0), col('#fbf8ee'), { double: true, sway: () => 0.02 }); }
+    for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.5; b.add(OCT, S.mat(Math.sin(a) * d, 0.95 - d * d * 0.5, Math.cos(a) * d, 0, 0, 0, 0.035), col('#26202a')); }
   }
   return b.geometry(true);
 }
 /** Gumbo-limbo (Bursera simaruba): a thick red-copper trunk peeling in thin sheets, wide limbs, a light crown of compound leaves. */
 function gumboGeo(lod) {
-  const b = new S.Builder(808), rng = b.rng, red = col('#b5654a'), peel = col('#d49a7c'), green = col('#8a8a58');
-  const barkC = (v) => { const n = fbm(v.x * 2.2 + v.y * 0.7, v.z * 2.2 - v.y * 1.3, 2); return n > 0.25 ? peel : n < -0.35 ? green : red; };
-  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(0.1, 1.4, 0), new V3(-0.05, 2.6, 0.1)], [0.42, 0.34, 0.3], lod ? 5 : 8, false), null, barkC);
-  const limbs = lod ? 3 : 4, tips = [];
-  for (let k = 0; k < limbs; k++) {
-    const a = k / limbs * TAU + rng() * 0.5, L = 2.6 + rng() * 1.2, dx = Math.sin(a), dz = Math.cos(a);
-    const tip = new V3(dx * L, 5.6 + rng() * 1.4, dz * L); tips.push(tip);
-    b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(dx * L * 0.45, 3.9, dz * L * 0.45), tip], [0.26, 0.16, 0.07], lod ? 4 : 6, false), null, barkC, { sway: swayUp(4, 0.01) });
+  const b = new S.Builder(808), rng = b.rng, red = col('#a4604a'), peel = col('#c8937a'), green = col('#84885c'), limbG = col('#8d8262'), M = [[0.2, 7.3, 0.1, 2.3, 1.45]], tc = new THREE.Color();
+  // red-copper on the trunk, greener and greyer up the limbs (the young bark), so the limbs sink into the shade of the crown
+  const barkC = (v) => { const n = fbm(v.x * 2.2 + v.y * 0.7, v.z * 2.2 - v.y * 1.3, 2); return lerpC(n > 0.25 ? peel : n < -0.35 ? green : red, limbG, sm(1.8, 5, v.y) * 0.75, tc); };
+  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(0.1, 1.3, 0), new V3(0, 2.7, 0.1)], [0.48, 0.36, 0.3], lod ? 4 : 7, false), null, barkC);
+  for (let k = 0; k < 4; k++) {   // wide limbs low down, each into its own shelf of a broad, rounded crown
+    const a = k / 4 * TAU + rng() * 0.5, L = 2.1 + rng() * 0.6, x = Math.sin(a) * L, z = Math.cos(a) * L, y = 5.0 + rng() * 1.1, r = 1.75 + rng() * 0.35;
+    if (!lod) b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(x * 0.55, 3.5, z * 0.55), new V3(x, y, z)], [0.26, 0.17, 0.08], 4, false), null, barkC, { sway: swayUp(4, 0.01) });
+    else if (k < 2) b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(x, y, z)], [0.26, 0.1], 3, false), null, barkC);
+    M.push([x, y, z, r * 1.25, r * 0.72]);
   }
-  const g = col('#4a8040'), hi = col('#a6cf72');
-  for (const t of tips) { const r = 1.3 + rng() * 0.5; crown(b, new V3(t.x, t.y + 0.4, t.z), r * 1.3, r * 0.7, r * 1.3, lod ? 7 : 13, g, hi, { size: lod ? [1.1, 1.6] : [0.8, 1.3], cells: ['pinnate'], belly: 0.7, sway: swayUp(4.5, 0.03), coreK: 0.3 }); }
+  crownOf(b, lod, M, { g: col('#477c3c'), hi: col('#a6cf72'), cells: ['pinnate'], n: [12, 5], size: [[1.2, 1.8], [1.8, 2.5]], belly: 0.7, sway: swayUp(4.5, 0.03) });
   return b.geometry(true);
 }
 /** West Indian tree fern (Cyathea arborea): a slender rough trunk with old leaf scars, a spreading crown of finely divided fronds. */
 function treefernGeo(lod) {
   const b = new S.Builder(809), rng = b.rng, tc = new THREE.Color(), trunkC = col('#4d3d30'), scar = col('#6e5a44');
-  const H = 4.6, pts = []; for (let i = 0; i <= 5; i++) pts.push(new V3(Math.sin(i * 0.9) * 0.08, -0.2 + (H + 0.2) * i / 5, Math.cos(i * 0.7) * 0.05));
-  b.add(S.tubeGeo(pts, [0.2, 0.15, 0.13, 0.13, 0.12, 0.14], lod ? 4 : 6, false), null, (v) => ((Math.floor(v.y * 4) & 1) ? scar : trunkC), { sway: swayUp(1, 0.015) });
-  const top = pts[5], g0 = col('#3f7a3c'), g1 = col('#93c86a'), nf = lod ? 7 : 12;
+  const H = 4.6, q = lod ? 2 : 4, pts = []; for (let i = 0; i <= q; i++) pts.push(new V3(Math.sin(i / q * 4.5) * 0.08, -0.2 + (H + 0.2) * i / q, Math.cos(i / q * 3.5) * 0.05));
+  b.add(S.tubeGeo(pts, lod ? [0.2, 0.13, 0.15] : [0.21, 0.15, 0.13, 0.13, 0.16], lod ? 4 : 6, false), null, (v) => ((Math.floor(v.y * 4) & 1) ? scar : trunkC), { sway: swayUp(1, 0.015) });
+  // the crown is an umbrella: fronds rise, arch over and hang, the older ones (every other one) lower and drooping below the crown's foot
+  const top = pts[q], g0 = col('#3f7a3c'), g1 = col('#93c86a'), nf = lod ? 8 : 13, J = lod ? 3 : 5;
   for (let k = 0; k < nf; k++) {
-    const a = k / nf * TAU + rng() * 0.3, L = 2.4 + rng() * 0.7, dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [], arch = 0.55 + rng() * 0.3;
-    for (let j = 0; j <= (lod ? 4 : 6); j++) { const s = j / (lod ? 4 : 6); cen.push(new V3(top.x + dx * L * s, top.y + 0.1 + L * (arch * s - 0.75 * s * s), top.z + dz * L * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.55 * Math.sin(Math.PI * (0.15 + 0.85 * s)) + 0.08); }
-    frond(b, { cen, side: sd, hw, cell: 'fern3', col: (v, s) => lerpC(g0, g1, 0.2 + s * 0.7, tc), sway: (v) => 0.08 + v.distanceTo(top) * 0.09 });
+    const old = k & 1, a = k / nf * TAU + rng() * 0.3, L = 2.35 + rng() * 0.5, dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [], rise = old ? 0.62 : 1.05, fall = old ? 1.18 : 1.2;
+    for (let j = 0; j <= J; j++) { const s = j / J; cen.push(new V3(top.x + dx * L * s, top.y + 0.1 + L * (rise * s - fall * s * s), top.z + dz * L * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.66 * Math.sin(Math.PI * (0.15 + 0.85 * s)) + 0.08); }
+    frond(b, { cen, side: sd, hw, cell: 'fern3', col: (v, s) => lerpC(g0, g1, (old ? 0.05 : 0.25) + s * 0.6, tc), sway: (v) => 0.08 + v.distanceTo(top) * 0.09 });
   }
-  if (!lod) for (let k = 0; k < 3; k++) {   // young fronds still uncurling at the top (croziers)
+  if (!lod) for (let k = 0; k < 2; k++) {   // young fronds still uncurling at the top (croziers)
     const a = rng() * TAU, cen = [], sd = [], hw = [];
     for (let j = 0; j <= 3; j++) { const s = j / 3; cen.push(new V3(top.x + Math.sin(a) * 0.4 * s, top.y + 0.2 + 1.0 * s, top.z + Math.cos(a) * 0.4 * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(0.18 * (1 - s * 0.6)); }
     frond(b, { cen, side: sd, hw, cell: 'fern3', col: () => g1, sway: () => 0.1 });
@@ -291,21 +318,23 @@ function treefernGeo(lod) {
 /** Caribbean heliconia (Heliconia caribaea): a clump of upright stalks with long paddle leaves, and upright heads of red bracts edged yellow. */
 function heliconiaGeo(lod) {
   const b = new S.Builder(810), rng = b.rng, tc = new THREE.Color(), stalk = col('#4f7a3a'), g0 = col('#3d7a3a'), g1 = col('#8cc46a');
-  const n = lod ? 4 : 7;
-  for (let k = 0; k < n; k++) {
-    const a = k / n * TAU + rng() * 0.5, d = 0.15 + rng() * 0.4, x = Math.sin(a) * d, z = Math.cos(a) * d, h = 1.0 + rng() * 0.8;
-    if (!lod) b.add(S.tubeGeo([new V3(x, -0.05, z), new V3(x * 1.3, h, z * 1.3)], [0.05, 0.035], 4, false), null, stalk, { sway: (v) => Math.max(0, v.y) * 0.02 });
-    const la = a + (rng() - 0.5) * 0.8, dx = Math.sin(la), dz = Math.cos(la), L = 1.3 + rng() * 0.5, cen = [], sd = [], hw = [], bx = x * 1.3, bz = z * 1.3;
-    for (let j = 0; j <= 4; j++) { const s = j / 4; cen.push(new V3(bx + dx * L * 0.55 * s, h + L * (0.85 * s - 0.35 * s * s), bz + dz * L * 0.55 * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.2 * Math.sin(Math.PI * (0.08 + 0.9 * s)) + 0.02); }
-    frond(b, { cen, side: sd, hw, cell: 'paddle', col: (v, s) => lerpC(g0, g1, 0.2 + s * 0.6, tc), sway: (v) => Math.max(0, v.y - 0.8) * 0.06 });
+  for (let k = 0; k < 7; k++) {
+    const a = k / 7 * TAU + rng() * 0.5, d = 0.15 + rng() * 0.45, x = Math.sin(a) * d, z = Math.cos(a) * d, h = 0.8 + rng() * 0.7;
+    if (!lod) b.add(S.tubeGeo([new V3(x, -0.05, z), new V3(x * 1.3, h, z * 1.3)], [0.045, 0.03], 3, false), null, stalk, { sway: (v) => Math.max(0, v.y) * 0.02 });
+    // the long leaf at the top of the stalk, and a lower one half way down it (far: one leaf from near the ground up)
+    for (const low of lod ? [0] : [0, 1]) {
+      const la = a + (rng() - 0.5) * 0.8 + low * 2.4, dx = Math.sin(la), dz = Math.cos(la), L = (low ? 1.05 : 1.35) + rng() * 0.45, y0 = lod ? 0.15 : low ? h * 0.35 : h * 0.9, H = lod ? h + L * 0.5 : L * (low ? 0.75 : 0.85), J = 3, cen = [], sd = [], hw = [];
+      for (let j = 0; j <= J; j++) { const s = j / J; cen.push(new V3(x * 1.3 + dx * L * 0.6 * s * (lod ? s : 1), y0 + (lod ? H * (1.25 * s - 0.25 * s * s) : H * s - L * 0.4 * s * s), z * 1.3 + dz * L * 0.6 * s * (lod ? s : 1))); sd.push(new V3(dz, 0, -dx)); hw.push(0.27 * Math.sin(Math.PI * (0.1 + 0.86 * s)) + 0.03); }
+      frond(b, { cen, side: sd, hw, cell: 'paddle', col: (v, s) => lerpC(g0, g1, (low ? 0 : 0.2) + s * 0.6, tc), sway: (v) => Math.max(0, v.y - 0.8) * 0.06 });
+    }
   }
-  if (!lod) for (let k = 0; k < 2; k++) {   // the flower heads: boat-shaped bracts alternating up an upright, zigzag stalk
-    const a = rng() * TAU, d = 0.2 + rng() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, y0 = 1.1 + rng() * 0.5;
+  for (let k = 0; k < 2; k++) {   // the flower heads: boat-shaped bracts alternating up an upright, zigzag stalk
+    const a = k * 3 + 1, d = 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, y0 = 1.25 + k * 0.3;
+    if (lod) { b.add(OCT, S.mat(x, y0 + 0.2, z, 0, a, 0, 0.1, 0.28, 0.06), col('#d4302a'), { sway: () => 0.03 }); continue; }
     b.add(S.tubeGeo([new V3(x, 0, z), new V3(x, y0 + 0.5, z)], [0.03, 0.02], 3, false), null, stalk, { sway: (v) => Math.max(0, v.y) * 0.02 });
-    for (let j = 0; j < 5; j++) {   // a red bract with a yellow lip
+    for (let j = 0; j < 5; j++) {   // a red bract, the lower ones with a yellow lip
       const y = y0 + j * 0.1, sd = j & 1 ? 1 : -1;
-      b.add(OCT, S.mat(x + sd * 0.06, y, z, 0, a, sd * 0.9, 0.035, 0.11, 0.06), col('#d4302a'), { sway: () => y * 0.02 });
-      if (j & 1) b.add(OCT, S.mat(x + sd * 0.13, y + 0.06, z, 0, a, sd * 0.9, 0.02, 0.035, 0.04), col('#f0c030'), { sway: () => y * 0.02 });
+      b.add(OCT, S.mat(x + sd * 0.07, y, z, 0, a, sd * 0.9, 0.04, 0.13, 0.07), (v) => (v.y > y + 0.045 ? col('#f0c030') : col('#d4302a')), { sway: () => y * 0.02 });
     }
   }
   return b.geometry(true);
@@ -313,54 +342,45 @@ function heliconiaGeo(lod) {
 /** Bay rum tree (Pimenta racemosa): a smooth pale trunk, a dense upright crown of dark glossy leaves, small pale flower clusters. */
 function bayrumGeo(lod) {
   const b = new S.Builder(811), rng = b.rng, bark = col('#a48a6e'), barkL = col('#c8b49a'), tc = new THREE.Color();
-  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(0.08, 2.0, 0), new V3(-0.05, 4.0, 0.06), new V3(0, 6.5, 0)], [0.2, 0.16, 0.12, 0.06], lod ? 4 : 6, false), null, (v) => lerpC(bark, barkL, 0.5 + 0.5 * Math.sin(v.y * 3.1), tc));
-  const g = col('#2b5530'), hi = col('#6e9e54');
-  for (let i = 0; i < (lod ? 3 : 5); i++) {
-    const y = 3.6 + i * 0.95, r = 1.5 - Math.abs(i - 1.6) * 0.28;
-    crown(b, new V3((rng() - 0.5) * 0.4, y, (rng() - 0.5) * 0.4), r * 1.15, r * 0.85, r * 1.15, lod ? 8 : 16, g, hi, { size: lod ? [1.0, 1.4] : [0.7, 1.1], cells: ['glossy'], sway: swayUp(3, 0.025), coreK: 0.55 });
-  }
-  if (!lod) for (let k = 0; k < 8; k++) { const a = rng() * TAU, y = 4 + rng() * 3.5, d = 1.0 + rng() * 0.4; b.add(OCT, S.mat(Math.sin(a) * d, y, Math.cos(a) * d, 0, 0, 0, 0.1), col('#f3efd8'), { sway: () => 0.06 }); }
+  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(0.08, 2.0, 0), new V3(-0.05, 4.4, 0.06)], [0.22, 0.16, 0.1], lod ? 3 : 6, false), null, (v) => lerpC(bark, barkL, 0.5 + 0.5 * Math.sin(v.y * 3.1), tc));
+  // one dense egg of leaves, a little ragged: three masses round its foot, one in the middle, one to top it
+  const M = [[0.1, 5.3, 0, 1.75, 1.5], [-0.1, 6.7, 0.1, 1.45, 1.5]];
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + rng() * 0.7, r = 1.25 + rng() * 0.2; M.push([Math.sin(a) * 0.85, 3.7 + rng() * 0.7, Math.cos(a) * 0.85, r, r * 0.85]); }
+  crownOf(b, lod, M, { g: col('#2b5530'), hi: col('#78a85a'), cells: ['glossy'], n: [15, 4], size: [[0.8, 1.2], [1.2, 1.7]], sway: swayUp(3, 0.025), lo: true });
+  if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, y = 4.6 + rng() * 3; const d = 1.75 - Math.max(0, y - 5.2) * 0.42; b.add(OCT, S.mat(Math.sin(a) * d, y, Math.cos(a) * d, 0, 0, 0, 0.1), col('#f3efd8'), { sway: () => 0.06 }); }
   return b.geometry(true);
 }
 /** A rain forest canopy tree (Emberpeak's wet slopes): a tall pale trunk on buttress roots and a broad crown of leaf masses. */
 function canopyGeo(lod) {
-  const b = new S.Builder(812), rng = b.rng, bark = col('#8c8578'), barkL = col('#b8b0a0'), tc = new THREE.Color();
-  b.add(S.tubeGeo([new V3(0, -0.4, 0), new V3(0.1, 4, 0.05), new V3(-0.1, 8, 0.1), new V3(0.05, 11.5, 0)], [0.55, 0.42, 0.36, 0.26], lod ? 5 : 7, false), null, (v) => lerpC(bark, barkL, v.y / 14, tc));
+  const b = new S.Builder(812), rng = b.rng, bark = col('#8c8578'), barkL = col('#b8b0a0'), tc = new THREE.Color(), M = [[0, 15.3, 0, 3.3, 1.9]];
+  b.add(S.tubeGeo([new V3(0, -0.4, 0), new V3(0.1, 4, 0.05), new V3(0.05, 11.5, 0)], [0.6, 0.42, 0.28], lod ? 4 : 7, false), null, (v) => lerpC(bark, barkL, v.y / 14, tc));
   if (!lod) for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.3, dx = Math.sin(a), dz = Math.cos(a); b.add(S.tubeGeo([new V3(dx * 1.6, -0.3, dz * 1.6), new V3(dx * 0.6, 0.8, dz * 0.6), new V3(dx * 0.2, 2.4, dz * 0.2)], [0.16, 0.2, 0.12], 3, false), null, bark); }   // buttresses
-  const limbs = lod ? 3 : 5, g = col('#2f6236'), hi = col('#7fb45a'), g2 = col('#3c7040');
-  for (let k = 0; k < limbs; k++) {
-    const a = k / limbs * TAU + rng() * 0.6, L = 2.8 + rng() * 1.6, dx = Math.sin(a), dz = Math.cos(a), tip = new V3(dx * L, 12.5 + rng() * 2.5, dz * L);
-    if (!lod) b.add(S.tubeGeo([new V3(0, 10.5, 0), new V3(dx * L * 0.5, 12, dz * L * 0.5), tip], [0.22, 0.14, 0.07], 4, false), null, bark);
-    const r = 2.0 + rng() * 0.7;
-    crown(b, new V3(tip.x, tip.y + 0.6, tip.z), r * 1.3, r * 0.75, r * 1.3, lod ? 8 : 18, k & 1 ? g2 : g, hi, { size: lod ? [1.6, 2.3] : [1.1, 1.7], cells: ['twig', 'glossy'], belly: 0.7, sway: swayUp(10, 0.012), coreK: lod ? 0.65 : 0.5 });
+  for (let k = 0; k < 5; k++) {   // a broad umbrella: five shelves of leaves on spreading limbs round a domed top, at uneven heights
+    const a = k / 5 * TAU + rng() * 0.5, L = 3.0 + rng() * 0.9, x = Math.sin(a) * L, z = Math.cos(a) * L, y = 12.3 + rng() * 1.6, r = 2.35 + rng() * 0.5;
+    if (!lod) b.add(S.tubeGeo([new V3(0, 9.8, 0), new V3(x * 0.55, 11.4, z * 0.55), new V3(x, y, z)], [0.24, 0.15, 0.07], 4, false), null, bark);
+    M.push([x, y, z, r * 1.2, r * 0.66]);
   }
-  if (!lod) crown(b, new V3(0, 15, 0), 2.6, 1.4, 2.6, 16, g, hi, { size: [1.1, 1.7], cells: ['twig', 'glossy'], sway: swayUp(10, 0.012) });
+  crownOf(b, lod, M, { g: col('#2f6236'), hi: col('#86ba5e'), cells: ['twig', 'glossy'], n: [16, 4], size: [[1.5, 2.3], [2.4, 3.3]], sway: swayUp(10, 0.012), lo: true });
   return b.geometry(true);
 }
 /** Dry coastal scrub (the windward limestone and the downs): a dense small-leaved grey-green bush with a few small yellow flowers. */
 function dryscrubGeo(lod) {
-  const b = new S.Builder(813), rng = b.rng, gs = [col('#5f7048'), col('#6f7f56'), col('#556a4a')], hi = col('#b4c08e');
-  for (let i = 0; i < (lod ? 3 : 4); i++) {
-    const r = 0.5 + rng() * 0.35, c = new V3((rng() - 0.5) * 1.0, r * 0.95, (rng() - 0.5) * 1.0);
-    leafBlob(b, c, r * 1.2, r * 0.85, r * 1.2, lod ? 9 : 18, gs[i % 3], hi, { size: lod ? [r * 1.3, r * 1.8] : [r * 0.8, r * 1.3], cells: ['bushy'], sway: (v) => Math.max(0, v.y) * 0.02, coreK: lod ? 0.6 : 0.4 });
-  }
-  if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 0.8 + rng() * 0.4, Math.cos(a) * d, 0, 0, 0, 0.05), col('#f2d23a'), { sway: () => 0.02 }); }
+  const b = new S.Builder(813), rng = b.rng, M = [[0, 0.72, 0, 0.85, 0.72]];
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + rng() * 0.9, r = 0.52 + rng() * 0.24; M.push([Math.sin(a) * 0.62, r * 0.72, Math.cos(a) * 0.62, r * 1.2, r * 0.9]); }   // a mound, branched from the ground
+  crownOf(b, lod, M, { g: col('#516d3d'), hi: col('#aec580'), cells: ['bushy'], n: [17, 5], size: [[0.5, 0.85], [0.9, 1.3]], belly: 0.85, sway: (v) => Math.max(0, v.y) * 0.02, lo: true });
+  if (!lod) for (let k = 0; k < 6; k++) { const a = rng() * TAU, d = 0.2 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 1.42 - d * d * 0.7, Math.cos(a) * d, 0, 0, 0, 0.055), col('#f2d23a'), { sway: () => 0.02 }); }
   return b.geometry(true);
 }
 /** Buttonwood (Conocarpus erectus): the salt-wind tree of the cays and the downs, a twisted grey trunk leaning down wind, flat-topped
  *  crowns of grey-green leaves (the silver form, sericeus, on the most exposed ground), button seed heads. Leans toward +x like windtree. */
 function buttonwoodGeo(lod) {
   const b = new S.Builder(814), rng = b.rng, bark = col('#6f6658'), barkL = col('#9a907e'), tc = new THREE.Color();
-  const trunk = [new V3(0, -0.25, 0), new V3(0.35, 0.9, 0.05), new V3(1.0, 1.8, -0.05), new V3(1.8, 2.5, 0.05)];
-  b.add(S.tubeGeo(trunk, [0.2, 0.16, 0.12, 0.07], lod ? 4 : 6, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc));
-  if (!lod) b.add(S.tubeGeo([new V3(0.4, 1.0, 0), new V3(0.1, 1.9, 0.6), new V3(0.6, 2.4, 1.1)], [0.08, 0.06, 0.03], 4, false), null, bark, { sway: swayUp(1.5, 0.01) });
-  const g = col('#56704a'), hi = col('#b2c49a');
-  const masses = [[1.9, 2.75, 0.05, 1.2], [0.9, 2.45, -0.5, 0.9], [0.7, 2.3, 1.0, 0.85], [2.5, 2.5, 0.5, 0.75]];
-  for (let i = 0; i < (lod ? 3 : 4); i++) {
-    const [x, y, z, r] = masses[i];
-    crown(b, new V3(x, y, z), r * 1.35, r * 0.55, r * 1.2, lod ? 6 : 13, g, hi, { size: lod ? [0.9, 1.3] : [0.55, 0.85], cells: ['bushy', 'glossy'], belly: 0.85, sway: swayUp(1.6, 0.03), coreK: lod ? 0.6 : 0.45 });
-  }
-  if (!lod) for (let k = 0; k < 6; k++) { const a = rng() * TAU, d = 0.5 + rng() * 0.9; b.add(OCT, S.mat(1.3 + Math.sin(a) * d, 2.6 + rng() * 0.4, Math.cos(a) * d, 0, 0, 0, 0.06), col('#6a4a34'), { sway: () => 0.04 }); }
+  b.add(S.tubeGeo([new V3(0, -0.25, 0), new V3(0.35, 0.9, 0.05), new V3(1.0, 1.8, -0.05), new V3(1.8, 2.5, 0.05)], [0.22, 0.17, 0.12, 0.07], lod ? 3 : 6, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc));
+  if (!lod) b.add(S.tubeGeo([new V3(0.4, 1.0, 0), new V3(0.1, 1.9, 0.6), new V3(0.6, 2.4, 1.0)], [0.09, 0.06, 0.03], 4, false), null, bark, { sway: swayUp(1.5, 0.01) });
+  // one wind-combed roof rising down wind, close over the trunk on the weather side, its shelves run together
+  crownOf(b, lod, [[1.9, 2.95, 0.05, 1.7, 0.75, 1.45], [0.7, 2.45, -0.65, 1.2, 0.55, 1.05], [0.6, 2.3, 0.95, 1.15, 0.52, 1.0], [2.9, 2.65, 0.5, 1.1, 0.5, 1.0]],
+    { g: col('#56704a'), hi: col('#b6c89a'), cells: ['bushy', 'glossy'], n: [15, 5], size: [[0.65, 1.0], [1.1, 1.6]], belly: 0.85, sway: swayUp(1.6, 0.03), lo: true });
+  if (!lod) for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = 0.5 + rng() * 0.8; b.add(OCT, S.mat(1.5 + Math.sin(a) * d, 3.2 + rng() * 0.3, Math.cos(a) * d, 0, 0, 0, 0.06), col('#6a4a34'), { sway: () => 0.04 }); }
   return b.geometry(true);
 }
 /** Turk's cap cactus (Melocactus intortus): a squat ribbed green barrel on bare rock, crowned with a woolly red cap. */
