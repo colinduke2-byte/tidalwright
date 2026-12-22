@@ -1,7 +1,7 @@
 // node --import ./tests/zone/on-index.mjs tests/firsthour/rules.mjs
 // The first hour's step logic (firsthour.js), node only: keys from the live Controls table, actions done early,
 // skip and finish ending in the same state, the gifts given once, and saves with and without state.g.firstHour.
-import { STEPS, STEP_IDS, KEY_ROWS, keyOf, promptOf, firstHourOf, freshFirstHour, advance, record, sampleFlags, grantGifts, skipFirstHour, giftsFor } from '../../firsthour.js';
+import { giftLine, STEPS, STEP_IDS, KEY_ROWS, keyOf, promptOf, firstHourOf, freshFirstHour, advance, record, sampleFlags, grantGifts, skipFirstHour, giftsFor } from '../../firsthour.js';
 import { CONTROLS } from '../../menu.js';
 import { emptyYard, cleanYard, UPGRADES, partFits } from '../../shipyard.js';
 import { createGameState } from '../../state.js';
@@ -44,6 +44,8 @@ ok('the gifts are the rod holders and the cheapest part that fits', gifts.fit ==
   ok('steps already done (anchor down, rod out) complete as they come up', f.at === 'cast' && moved.includes('anchor') && moved.includes('rod'), `${f.at} ${moved}`);
   // weigh: an earlier raise does not count while she lies at anchor for the fish
   record(f, ['weighed']); record(f, ['cast', 'caught', 'anchored']); advance(g);
+  ok('then the first look under the boat, while she lies at anchor', f.at === 'dive');
+  record(f, ['dived']); advance(g);
   ok('the weigh step waits while the anchor is down, even after an earlier raise', f.at === 'weigh');
   record(f, ['weighed']); advance(g); ok('raising the anchor completes it', f.at === 'dock');
 }
@@ -85,6 +87,20 @@ const ending = (g) => ({ money: g.money, yard: plain(g.yard), done: g.firstHour.
   ok('the gifts are given only once', grantGifts(a) === false && grantGifts(b) === false && a.yard.store.length === 1);
   skipFirstHour(b); ok('skipping after finishing changes nothing', JSON.stringify(ending(b)) === JSON.stringify(ending(a)));
   const d = newGame(); d.yard.fleet[0].up.signal = 1; d.yard.fleet[0].up.lights = 1; skipFirstHour(d);
+  { // the guided route: the rod holders come with the first sale, the part at the shipwright's
+    const w = newGame(), k = w.firstHour; k.choice = 'guided'; k.at = 'sell';
+    advance(w); ok('no rod holders before the first sale', !w.yard.fleet[0].up.rods && !k.rods);
+    record(k, ['sold'], 1); advance(w); ok('the first sale brings the rod holders, fitted, and nothing else yet', w.yard.fleet[0].up.rods === 1 && k.rods === 'fitted' && !k.gifts && !w.yard.store.length && k.at === 'work', k.at);
+    record(k, ['marked']); advance(w); ok('marking Gullhaven passes the work on offer by', k.at === 'gull', k.at);
+    record(k, ['mooredGull']); advance(w); ok('the part waits at the shipwright\'s, the rod holders not given twice', k.gifts === 1 && w.yard.store.length === 1 && w.yard.store[0].k !== 'rods');
+    const u = newGame(), q = u.firstHour; q.choice = 'guided'; record(q, ['sold'], 1); record(q, [], 0); ok('a sale taken back at the stall no longer counts', !q.seen.sold);
+    const t = newGame(), z = t.firstHour; z.choice = 'guided'; z.at = 'tack'; z.seen.tackLater = 1; advance(t); ok('a tack that never counts is let go', z.at === 'anchor', z.at);
+    const o = newGame(); o.firstHour.choice = 'guided'; o.firstHour.at = 'journal'; ok('a save on the old last step waits on the work on offer', firstHourOf(o).at === 'work');
+    const dive = newGame(), y = dive.firstHour; y.choice = 'guided'; y.at = 'dive'; record(y, ['weighed']); advance(dive); ok('raising the anchor instead passes the dive by', y.at === 'dock', y.at);
+    ok('the words for stored rod holders do not say fitted', /storage/.test(giftLine(0, 'rods', true)) && !/fitted/.test(giftLine(0, 'all', true)));
+    const S0 = STEPS.find((s) => s.id === 'sell'); ok('the way ashore is told by where you are', new Set(['helm', 'deck', 'walk', ''].map((where) => promptOf(S0, { where }))).size === 4);
+    for (const s of STEPS) for (const where of Object.keys(s.alt || {})) { const t2 = promptOf(s, { where }); ok(`step ${s.id}, ${where}: every key filled in`, !/[{?]/.test(t2), t2); }
+  }
   ok('with the deck slots full, the rod holders go to storage instead', !d.yard.fleet[0].up.rods && d.yard.store.some((p) => p.k === 'rods'));
   const e = newGame(); delete e.yard; ok('no yard yet: the gifts wait (nothing thrown)', grantGifts(e) === false && e.firstHour.gifts === 0);
 }

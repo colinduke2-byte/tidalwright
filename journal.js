@@ -994,6 +994,9 @@ export function createJournal({ state, player, camera, life = null, menu = null,
 
   const api = {
     get isOpen() { return isOpen; },
+    get page() { return page; },
+    /** Turn the open journal to a page (firsthour.js: the work on offer). */
+    show(p) { if (isOpen && p !== page && PAGES.some(([id]) => id === p)) { page = p; render(); scroller.scrollTop = 0; const b = tabBtns.find((x) => x.dataset.page === page); if (b) showTab(b); } },
     open(p) {
       if (isOpen) return true;
       if (state.paused || (menu && menu.isOpen) || (map && map.isOpen) || !canOpen()) return false;

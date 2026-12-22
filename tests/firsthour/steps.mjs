@@ -95,13 +95,22 @@ try {
     caught = (await step()) !== 'catch';
   }
   await page.mouse.up();
-  ok('catch: striking and reeling in a fish moves it on', caught && await step() === 'weigh', await hint());
+  ok('catch: striking and reeling in a fish moves it on', caught && await step() === 'dive', await hint());
 
-  // 8 weigh
+  // 8 dive: in the water beside the boat where she lies at anchor, the real dive key
+  await page.waitForTimeout(500);
+  await ev(() => { const T = window.__tw, B = T.boat.position; T.player.setMode('swim'); let best = null;
+    for (let d = 4; d <= 30; d += 2) for (let a = 0; a < 6.28; a += 0.4) { const x = B.x + d * Math.cos(a), z = B.z + d * Math.sin(a), y = -T.world.groundAt(x, z); if (y > 2.5 && !best) best = [x, z]; }
+    if (best) T.player.position.set(best[0], 0, best[1]); });
+  await page.keyboard.down('KeyC'); const dived = await leaves('dive', 20000); await page.keyboard.up('KeyC');
+  ok('dive: C dives under the boat and moves it on', dived && await step() === 'weigh', await hint());
+  await ev(() => window.__tw.player.setMode('helm')); await page.waitForTimeout(500);
+
+  // 9 weigh
   await page.keyboard.press('KeyX');
   ok('weigh: X raises the anchor and moves it on', await leaves('weigh', 40000) && await step() === 'dock');
 
-  // 9 dock at Driftwood Key, 10 sell at the stall
+  // 10 dock at Driftwood Key, 11 sell at the stall
   ok('dock: alongside the home jetty with the moor prompt', (await moorAt('home:l')) === 'ready');
   await page.keyboard.press('KeyE');
   ok('dock: E moors her and moves it on', await leaves('dock', 20000) && await step() === 'sell');
@@ -109,10 +118,17 @@ try {
   await page.keyboard.press('KeyE');
   ok('sell: E opens the market', await waitFor(() => !!window.__tw.market?.isOpen, 10000));
   ok('sell: "Sell everything" and its Confirm take real clicks', (await realClick('[data-act="sell-all"]') && await realClick('[data-act="confirm-all"]')) || await realClick('[data-act="sell-one"]'));   // (Sell everything asks first)
-  ok('sell: the sale moves it on', await leaves('sell', 20000) && await step() === 'mark');
+  ok('sell: the sale moves it on', await leaves('sell', 20000) && await step() === 'work');
+  ok('sell: the rod holders come with the first sale', await ev(() => !!window.__tw.firstHour.record.rods && !window.__tw.firstHour.record.gifts), await hint());
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.market?.isOpen, 5000);
 
-  // 11 mark Gullhaven: M, then two clicks tell where the map is looking, then a click on Gullhaven
+  // 12 the work on offer: J opens the journal at the Quests page
+  await page.keyboard.press('KeyJ');
+  ok('work: J opens the journal at the work on offer and moves it on', await leaves('work', 20000) && await step() === 'mark' && await ev(() => window.__tw.journal.page === 'quests'));
+  ok('work: Demelza\'s fish from the sand is on offer', await ev(() => /Fish from the sand/.test(document.body.innerText)));
+  await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.journal?.isOpen, 5000);
+
+  // 13 mark Gullhaven: M, then two clicks tell where the map is looking, then a click on Gullhaven
   await page.keyboard.press('KeyM');
   ok('mark: M opens the map', await waitFor(() => !!window.__tw.map?.isOpen, 10000));
   // 0 shows the whole world and stops the map gliding to centre on you (it did between the two clicks below, so they misread it)
@@ -132,33 +148,20 @@ try {
   ok('mark: a click on Gullhaven marks it and moves it on', marked && await step() === 'gull', JSON.stringify(await ev(() => window.__tw.state.g.waypoint)));
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.map?.isOpen, 5000);
 
-  // 12 gull: cast off (hold E), then alongside the Gullhaven quay and E
+  // 14 gull: cast off (hold E), then alongside the Gullhaven quay and E
   await ev(() => { const T = window.__tw; T.player.setMode('helm'); });
   await page.keyboard.down('KeyE'); await page.waitForTimeout(1000); await page.keyboard.up('KeyE'); await page.waitForTimeout(1500);   // at a moored helm a tap stands you up; holding E casts off
   ok('gull: alongside the Gullhaven quay with the moor prompt', (await moorAt('gull:r')) === 'ready');
   await page.keyboard.press('KeyE');
   ok('gull: E moors her at the quay and moves it on', await leaves('gull', 20000) && await step() === 'yard');
 
-  // 13 yard: the gifts are given as the step comes up; E at the slip opens the shipyard
+  // 15 yard: the gifts are given as the step comes up; E at the slip opens the shipyard
   ok('yard: the gifts are given (rod holders fitted or stored, one part in storage)', await ev(() => window.__tw.firstHour.record.gifts === 1));
   ok('yard: standing at the shipwright\'s slip', await goTo('shipyard', { x: -1600, z: -3300 }));
   await page.keyboard.press('KeyE');
-  ok('yard: E opens the shipyard and moves it on', await leaves('yard', 20000) && await step() === 'dive');
+  ok('yard: E opens the shipyard and ends the first hour', await waitFor(() => window.__tw.firstHour.record.done === true, 20000));
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.yard?.isOpen, 5000);
 
-  // 14 dive: in the water beside the quay, the real dive key
-  // (the first spot with 3 m of water off the middle of the quay's face: 4 m off its root is dry land)
-  await ev(() => { const T = window.__tw, W = T.world, b = T.docking.berths().find((x) => x.id === 'gull:r'); T.player.setMode('swim'); if (!b) return;
-    const am = (b.a0 + b.a1) / 2;
-    for (let d = 4; d <= 40; d += 2) for (const sg of [1, -1]) { const x = b.ox + b.ax * am + b.nx * d * sg, z = b.oz + b.az * am + b.nz * d * sg;
-      if (-W.groundAt(x, z) > 3) { T.player.position.set(x, 0, z); return; } } });
-  await page.keyboard.down('KeyC'); const dived = await leaves('dive', 20000); await page.keyboard.up('KeyC');
-  ok('dive: C dives and moves it on', dived && await step() === 'journal', JSON.stringify(await ev(() => { const T = window.__tw, p = T.player.position; return { mode: T.player.mode, x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1), depth: +(-T.world.groundAt(p.x, p.z)).toFixed(1), paused: T.state.paused, open: !!T.yard?.isOpen }; })));
-
-  // 15 journal
-  await page.keyboard.press('KeyJ');
-  ok('journal: J opens the journal and the first hour ends', await waitFor(() => window.__tw.firstHour.record.done === true, 20000));
-  await page.keyboard.press('Escape');
   const end = await ev(() => ({ hint: window.__tw.firstHour.hint, step: window.__tw.firstHour.step, gifts: window.__tw.firstHour.record.gifts, paused: window.__tw.state.paused }));
   ok('after the last step: no hint, no step, gifts given once', !end.hint && end.step === null && end.gifts === 1, JSON.stringify(end));
   ok('the screen centre is the canvas', await ev(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.tagName === 'CANVAS'));
