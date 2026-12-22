@@ -195,7 +195,7 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
 /* narrow windows have no room for the key hints beside the tool bar (touch devices never show them): the Controls list in the menu has them */
 @media (max-width: 760px) { body .hint { display: none; } }
 /* a low window: passing notices keep to the sky, on one line where they can, well clear of the middle of the picture */
-@media not (pointer: coarse) { @media (max-height: 620px) and (min-width: 761px) { body > .msg { max-width: min(560px, calc(100vw - 440px)); } } }
+@media not (pointer: coarse) { @media (max-height: 620px) and (min-width: 761px) { body > .msg { max-width: min(560px, calc(100vw - 536px)); } body > .twj-toast { max-width: 236px; box-sizing: border-box; } } }
 @media (min-width: 761px) {
   body .inv-bar, body .fx-panel, body .fx-lure { box-sizing: border-box; width: ${S.width}px; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; }
