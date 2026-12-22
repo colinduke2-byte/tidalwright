@@ -1147,7 +1147,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
       const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
         : buyBtn({ act: 'tier', i }, T.price, `tier:${i}`);
-      h += `<div class="twy-card${here ? ' here' : ''}">${boatPic(T.id)}<div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div><p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
+      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div>${boatPic(T.id)}<p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
     });
     return h + '</div>';
   }
@@ -1350,6 +1350,9 @@ function injectCss() {
 @media (max-width:760px){.twy-cards{grid-template-columns:1fr}}
 .twy-card{padding:.7em .8em;border-radius:.6em;background:rgba(190,230,255,.07)}
 .twy-card.here{box-shadow:inset 0 0 0 1px rgba(156,240,180,.45);background:rgba(156,240,180,.07)}
+.twy-card>.sh-boat{margin:.6em 0 0}
+/* a low window: the picture beside the words, so a whole card still fits */
+@media (max-height:860px){.twy-card>.sh-boat{float:right;width:50%;margin:.5em 0 .4em .8em}.twy-card>:not(.sh-boat,p,.twy-cardhead){clear:both}}
 .twy-card p{margin:.45em 0 0;color:#c9e0ee;font-size:.94em}.twy-card p span{color:#a9cbe0}
 .twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child,.twy-cardhead>.sh-pic+div{flex:1;min-width:0}
 .twy-cardhead b{display:block;font-size:1.05em}.twy-cardhead small{color:#a9cbe0;font-size:.86em}
