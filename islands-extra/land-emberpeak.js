@@ -6,7 +6,7 @@
 //   the high garden    the one flat in the scar under the headwall, with a hut to sit out the rain in
 //   the north shelf    an old house and its fruit trees gone wild, over the lava arch
 // One way goes right round the island by the shore (over both stream mouths), with spurs to the footbridge, the south bananas and up the scar.
-// The hot springs stay on the summit trail alone: every bank between it and the Ravine steps is steeper than a walker climbs.
+// The hot springs stay on the summit trail alone: the banks tried between it and the Ravine steps are steeper than a walker climbs.
 export const LAND = {
   stone: ['#5c5850', '#6b655c', '#4a4642'], worn: '#6f5e48',
   fields: [
@@ -45,7 +45,7 @@ export const LAND = {
   paths: [
     { id: 'ember-beach', name: 'along Ember beach to the east landing', surface: 'soil', pts: [[-2517, 1431], [-2521, 1433], [-2517, 1438], [-2513, 1462], [-2503, 1472]] },
     { id: 'east-shelves', name: 'the shelf gardens, the bay and the cove orchard to the star stone', surface: 'soil', pts: [[-2494, 1490], [-2479, 1499], [-2465, 1518], [-2461, 1553], [-2468, 1563], [-2468, 1575], [-2487, 1610], [-2491, 1624], [-2498, 1624], [-2508, 1628], [-2510, 1631], [-2508, 1639], [-2510, 1644], [-2530, 1663], [-2549, 1688]] },
-    { id: 'south-shore', name: 'the star stone to Black Step', surface: 'soil', pts: [[-2549, 1688], [-2567, 1725], [-2605, 1753], [-2621, 1770], [-2668, 1789], [-2679, 1788], [-2696, 1795], [-2700, 1789], [-2696, 1795], [-2719, 1804], [-2741, 1797]] },
+    { id: 'south-shore', name: 'the star stone to Black Step', surface: 'soil', pts: [[-2549, 1688], [-2567, 1725], [-2605, 1753], [-2621, 1770], [-2668, 1789], [-2683, 1789], [-2702, 1800], [-2718, 1804], [-2741, 1797]] },
     { id: 'south-spur', name: 'up to the south bananas', surface: 'soil', pts: [[-2623, 1768], [-2636, 1761], [-2633, 1751], [-2638, 1746]] },
     { id: 'step-way', name: 'Black Step to the boiling house', surface: 'soil', pts: [[-2741, 1797], [-2753, 1769], [-2754, 1757], [-2764, 1743], [-2794, 1742]] },
     { id: 'cane-way', name: 'the boiling house along the canes to the Cinder shelter', surface: 'soil', pts: [[-2794, 1742], [-2808, 1733], [-2834, 1727], [-2876, 1701], [-2888, 1700], [-2916, 1682]] },
