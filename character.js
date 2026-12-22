@@ -2416,7 +2416,7 @@ export function createAnimator(rig) {
         P.chX += -0.12 - 0.14 * T + 0.22 * drag; P.pitch += -0.08 * T + 0.08 * drag; P.chY += -0.15; P.nkX += 0.08;
         act = 'reel'; brow = -0.5 - 0.4 * T; lid = 0.85;
       } else if (rs === 7) {     // the catch held up at arm's length beside the head in the left hand, the rod low in the right; a look at it, a grin
-        gR.set(-0.24, -0.02, 0.24); two = 0; gL.set(0.4, 0.5 + 0.012 * Math.sin(t * 9), 0.3); wantL = 1; P.gL = 1;
+        gR.set(-0.24, -0.035, 0.24); two = 0; gL.set(0.4, 0.5 + 0.012 * Math.sin(t * 9), 0.3); wantL = 1; P.gL = 1;
         P.chX -= 0.08; P.chY += 0.12; P.nkY += 0.55; P.nkX -= 0.12; P.nkZ += 0.08; act = 'landed'; brow = 1; rig.face.tip = 1; st.mood = 'grin';
       }
       else if (rs === 8) { gR.set(-0.15, 0.08, 0.29); reel = 1; two = 1; act = 'reel'; }
