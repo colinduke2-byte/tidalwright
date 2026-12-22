@@ -814,6 +814,8 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     dispose() { api.stop(); offRegion(); },
   };
 
+  state.on?.('load', () => api.stop());   // New game or a loaded save: nothing that was running carries over
+
   // ---- Phase 11 (3.4): the open sea ------------------------------------------------------------------------------------------
   const seaFns = new Set();
   let seaRng = null, seaFrom = '', landAt = null, seaN = 0, seaAct = null;

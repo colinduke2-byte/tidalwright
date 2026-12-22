@@ -63,7 +63,7 @@ export const SMALL_ENTRY = { lines: O.lines, floor: O.floor, sole: O.sole, seat:
 // sy: the sail's height over hers). namePlate: her name on the little flat end aft, [x, y, z, size].
 export const RIG_ENTRY = { small: 'outrigger', L: 7.5, beamK: 0.31, sprit: 0, heads: [], houses: [], clear: 'free', lantern: O.lantern,
   masts: [{ z: O.mastZ, y: O.boomY, s: 0.84, sy: 0.46, top: O.mastTop, name: 'Sprit sail' }], locks: O.locks,
-  namePlate: [0, 0.5, -3.3 - 0.006, 0.2], parts: ['rudder', 'copper', 'lights'] };
+  namePlate: [0, 0.5, -3.3 - 0.006, 0.2], compass: [0.2, O.seat + 0.04, -0.75, 0.03, 0.62], parts: ['rudder', 'copper', 'lights'] };
 
 // Her paint as built (hulls.js HULLS, registered under her tier by ship.js): a timber hull, a dark tarred bottom.
 export const HULL = { name: 'outrigger', paint: { hull: '#7a5434', stripe: '#d8c27e', bottom: '#2b2522', boot: '#c9a36a' } };
@@ -81,7 +81,7 @@ OUTRIGGER.yard = YARD;
 // the mangrove canals (mangroves.js BOATS): her float rides 2.61 m out to port, so she needs 5.2 m of clear water about the line she is rowed on,
 // and a little more for her length in the bends. That keeps her out of the sea caves' dinghy-only arches (seacaves.js needOf).
 OUTRIGGER.canal = { name: 'reef outrigger', beam: 3.0, room: 5.8 };
-OUTRIGGER.slots = [2, 0, 1, 0, 1];   // hull / rig / deck / cabin / work (shipyard.js SLOTS): rudder and copper, lanterns, water casks
+OUTRIGGER.slots = [2, 0, 1, 0, 1];   // hull / rig / deck / cabin / work (shipyard.js SLOTS): rudder and copper, lanterns, water casks, a bait tub
 // rowing.js ROW_TIERS: one pair of paddles worked over the gunwales abreast of the helm, a quick short stroke; scaled from the
 // sloop's oars by her tune as the dinghy's and the skiff's are (thrust x acc, yaw x acc x turn).
 OUTRIGGER.row = { name: 'paddles', pairs: 1, Lo: O.locks.len, inb: 0.32, blade: 0.9, z: [-1.43], period: 1.9, reach: 0.36, eff: 6, thrust: 3.6, c1: 0.35, c2: 0.25, inertia: 1.6,
@@ -166,7 +166,7 @@ export function buildOutrigger(B, D, R, up, glass, G, K) {
   // Her stern light on a post on the fore boom; the ensign staff in the float's after end.
   { const [lx, ly, lz] = O.lantern;
     B.tag('lanternpole'); B.rod(V(lx, boomY(K, lz) + O.boomR - 0.01, lz), V(lx, ly - 0.085, lz), 0.02, 0.017, O.timber, 5);
-    B.geo(new THREE.CylinderGeometry(0.02, 0.085 * 0.66, 0.06, 6), C.dark, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 6), C.dark, B.at(lx, ly - 0.095, lz)); }
+    B.geo(new THREE.CylinderGeometry(0.02, 0.085, 0.06, 8), C.brass, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.062, 0.03, 8), C.brass, B.at(lx, ly - 0.095, lz)); }
   { const S = O.staff; B.tag('staff'); B.rod(V(S.x, fyAt(S.z) + frAt(S.z) - 0.04, S.z), V(S.x, S.top, S.z - 0.04), 0.016, 0.011, C.spar, 5, true); B.geo(new THREE.SphereGeometry(0.02, 6, 4), C.brass, B.at(S.x, S.top + 0.01, S.z - 0.04)); }
   // Small gear: a baler on the floor, the sheet's block on the helm's thwart, a coil of fibre line in the bows.
   D.tag('bucket'); D.geo(new THREE.CylinderGeometry(0.08, 0.06, 0.13, 8, 1, true), O.slats, D.at(0.0, f + 0.066, -1.1));

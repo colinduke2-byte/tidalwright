@@ -86,7 +86,7 @@ export const PEOPLE = [
     ] },
   { id: 'halisen', name: 'Old Halisen', role: 'Keeper of the meeting house', sex: 'f', age: 'old', home: 'h6', teach: 'triggerpandanus',
     look: { palette: pal('e', '#e9e4dc', '#7a55b0', '#3b3f52', '#f2d9ff'), hair: 'bun', hat: false, top: 'smock', legs: 'slops', feet: 'bare', build: 'slight', height: 0.94, pieces: ['shawl', 'cane'] },
-    day: day([6, 'meeting', 'mend'], [9, 'green', 'watch'], [11, 'meeting', 'mend'], [16, 'green', 'watch'], [18, 'meeting', 'listen'], [20.5, 'home', 'inside']),
+    day: day([6, 'meeting', 'mend'], [9, 'tree', 'watch'], [11, 'meeting', 'mend'], [16, 'tree', 'watch'], [18, 'meeting', 'listen'], [20.5, 'home', 'inside']),
     barks: {
       dawn: ['The mats are swept before anyone sits. That is the whole rule.'],
       dusk: ['They will all be here soon, talking at once.'],
@@ -180,7 +180,7 @@ export const PEOPLE = [
     ] },
   { id: 'tuvan', name: 'Tuvan', role: 'Canoe builder\'s apprentice', sex: 'm', age: 'young', home: 'h5',
     look: { palette: pal('c', '#1a1412', '#ffc233', '#2c4f73', '#e8553d'), hair: 'tousle', hat: false, top: 'jersey', sleeve: 'short', legs: 'shorts', feet: 'bare', build: 'slight', height: 0.98, pieces: [] },
-    day: day([5.5, 'home'], [6.5, 'shed', 'hammer'], [10, 'slip', 'haul'], [11.5, 'oven'], [13, 'shed', 'hammer'], [16, 'jetty'], [18.5, 'green', 'listen'], [22, 'home', 'inside']),
+    day: day([5.5, 'home'], [6.5, 'shed', 'hammer'], [10, 'slip', 'haul'], [11.5, 'oven'], [13, 'shed', 'hammer'], [16, 'jetty'], [18.5, 'drums', 'listen'], [22, 'home', 'inside']),
     barks: {
       dawn: ['Old Boruan is already at it. He never sleeps, I think.'],
       dusk: ['I made this lashing myself. Do not tell him it slipped.'],

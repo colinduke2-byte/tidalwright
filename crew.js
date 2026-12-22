@@ -64,7 +64,7 @@ import { isLookCode, rigOptsFor } from './looks-char.js';
 import { held } from './controls-settings.js';   // the player's chosen keys
 import { ownBoatRecord, boatAfterSession } from './coopboat-rules.js';   // Phase 14: a guest's own boat when the session ends
 import { REGION } from './region.js';
-import { helmLean, HELM as HELMSEAT, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
+import { helmLean, tillerLean, wheelGrips, WHEEL_ROOT_Y } from './helmseats.js';
 import { deckAt, tab } from './partboxes.js';   // the walked height across a catamaran's hulls
 import { setSloopDeck } from './ladders.js';   // boarding ladders: the sloop's deck to plan on
 import { onShift, shiftXZ, shiftArray, ORIGIN } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // a friend at the helm sits on the same seat and leans as the local helmsman does
@@ -88,6 +88,7 @@ const SAILS_SPOT = { x: 0.55, z: -1.05 };   // where E offers the sails seat: th
 const BESIDE = { x: 0.45, z: -1.95 };    // where E at the helm stands you up: in the cockpit beside the tiller (still within reach of it)
 const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.PI / 2 }, deck3: { x: -0.8, z: 0.9, f: -Math.PI / 2 } };
 const SEAT_REACH = 0.75;                 // how close to a seat E takes it, m
+const NET_REST = 6;   // s of standing still on the catamaran's netting before you lie down on it
 const DECK_WALK = 1.7, DECK_ACC = 14;    // walking on deck: m/s, m/s^2
 const INTERP_DELAY = 0.12, EXTRAP_MAX = 0.25, T_WRAP = 600000, NBUF = 32, NOFF = 40;
 const INPUT_STALE = 1.5, SEAT_STALE = 6, REQ_TIMEOUT = 2.5;
@@ -489,6 +490,10 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       my.nv = ((my.nv || 0) + (to - (my.ny || 0)) * 160 * h) / (1 + 9 * h); my.ny = clamp((my.ny || 0) + my.nv * h, -0.09, 0.03);
       if (!on && Math.abs(my.ny) < 0.001 && Math.abs(my.nv) < 0.01) my.ny = my.nv = 0;
       up += my.ny;
+      // Stand still on the netting for a while with room for a body and nothing doing: he lies down on it, feet to the bow (player.js player.lie). A step and he is up
+      const room = on && !has && my.lz > N.start + 0.9 && my.lz < N.end - 0.95 && Math.abs(my.lx) > N.edge + 0.3 && deckY(my.lz, my.lx + 0.32 * Math.sign(my.lx)) < deckY(my.lz, 0) + 0.005;
+      my.netT = room && player.tool !== 'rod' && !player.aiming && !player.using?.act && !my.pend ? (my.netT || 0) + dt : 0;
+      if (my.netT > NET_REST) { if (!player.lie) player.lie = my.lie = { h: 0.02, prop: 0, yaw: boat.heading }; my.lie.yaw = boat.heading; } else if (my.lie) { if (player.lie === my.lie) player.lie = null; my.lie = null; }
     }
     if (my.ex || my.ez) { const k = Math.exp(-dt * 9); my.ex *= k; my.ez *= k; if (Math.abs(my.ex) + Math.abs(my.ez) < 0.004) my.ex = my.ez = 0; }
     // A seat (seatAt): stand still at it with nothing in hand and you sit down on it; a step and you are up again
@@ -599,13 +604,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (seat === 'helm') {   // the steering hand on the tiller (as player.js does for the helmsman), the rudder as the boat's own
         const model = boat.debug && boat.debug.model, tobj = model && model.tiller ? model.tiller : null, wh = model && model.helmWheel && model.helmWheel.obj;
         e.rud += ((mode === 'guest' ? cur.rud : applied.rudder) - e.rud) * Math.min(1, dt * 6); o.rudder = e.rud;
-        root.position.y = wh ? WHEEL_ROOT_Y : -0.42;   // a ship: standing at her wheel (helmseats.js), both hands on it
+        root.position.x = wh ? 0 : model?.helmAt || 0; root.position.y = wh ? WHEEL_ROOT_Y : -0.42;   // a ship: standing at her wheel (helmseats.js), both hands on it
         if (wh) { o.kind = 'wheel'; o.wheelL = o.wheelL || new THREE.Vector3(); o.wheelR = o.wheelR || new THREE.Vector3(); wheelGrips(model, o.wheelL, o.wheelR); o.tiller = null; }
         else if (tobj) {
-          e.side = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : e.side;
-          tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
+          { const dx = boat.debug.model.tiller.position.x - cap.position.x; e.side = dx > 0.06 ? 1 : dx < -0.06 ? -1 : e.side; }   // (as player.js animateHelm)
+          tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(model.helmHand ? _till.fromArray(model.helmHand) : _till.set(0, 0.12, model.helmGrip ?? 0.95));
         } else o.tiller = null;
-        o.tillerSide = e.side; o.tillerLean = HELMSEAT.tillerLean;
+        o.tillerSide = e.side; o.tillerLean = tillerLean(model);
       }
     } else {
       const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);   // (the bigger decks reach 12 m forward)

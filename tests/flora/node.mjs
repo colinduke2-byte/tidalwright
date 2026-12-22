@@ -20,6 +20,7 @@ import { PLOTS, CLAIM } from '../../home.js';
 import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial } from '../../shared.js';
 import { mulberry } from '../../islands/common.js';
+import { GROUND_WAYS as WAYS, WAYS_LOOK } from '../../ground-ways.js';
 
 let bad = 0; const fail = (m) => { console.log('  FAIL ' + m); bad++; };
 const only = (process.argv[2] || '').split(',').filter(Boolean);
@@ -35,6 +36,16 @@ for (const key of Object.keys(F.PLANTS)) {
   if (tris > (MAXT[key] ?? 400)) fail(`${key}: ${tris} triangles (allowance ${MAXT[key]})`);
   if (lod && lt >= tris * 0.75) fail(`${key}: far look-alike ${lt} triangles is not lighter than ${tris}`);
   const f = S.footOf(key); if (!(f.r > 0) || !(f.top > f.y0)) fail(`${key}: footprint ${JSON.stringify(f)}`);
+  // the far look-alike is the same plant: about as big, standing in the same place, about the same colour; and every trunk goes into the ground
+  const bounds = (q) => { const p = q.attributes.position, c = q.attributes.color, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], m = [0, 0, 0]; let w = 0;
+    for (let i = 0; i < p.count; i += 3) { const v = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k)), a = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).length(); w += a; for (const e of v) e.toArray().forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); for (let k = 0; k < 3; k++) m[k] += a * (c.array[i * 3 + k] + c.array[i * 3 + 3 + k] + c.array[i * 3 + 6 + k]) / 3; }
+    return { lo, hi, m: m.map((x) => x / w) }; };
+  if (lod) {
+    const a = bounds(g), b = bounds(lod), big = Math.max(...a.hi.map((v, k) => v - a.lo[k]));
+    for (let k = 0; k < 3; k++) if (Math.abs(a.lo[k] - b.lo[k]) > big * 0.2 || Math.abs(a.hi[k] - b.hi[k]) > big * 0.2) { fail(`${key}: the far look-alike has another outline (axis ${'xyz'[k]}: ${b.lo[k].toFixed(1)} to ${b.hi[k].toFixed(1)}, near ${a.lo[k].toFixed(1)} to ${a.hi[k].toFixed(1)})`); break; }
+    const la = a.m[0] + a.m[1] + a.m[2], lb = b.m[0] + b.m[1] + b.m[2]; if (Math.abs(la - lb) > la * 0.3) fail(`${key}: the far look-alike is ${lb > la ? 'lighter' : 'darker'} (${(lb / la).toFixed(2)})`);
+  }
+  if (F.PLANTS[key][4] === 'tree' && !(f.y0 < -0.1)) fail(`${key}: its trunk starts at ${f.y0.toFixed(2)} m, not in the ground`);
   console.log(`  ${key.padEnd(14)} ${String(tris).padStart(4)} tris${lod ? `, far ${lt}` : ''}, ${f.kind}, ${(f.top - f.y0).toFixed(1)} m tall`);
 }
 for (const [k, [x, y, w, h]] of Object.entries(CELLS)) if (x < 0 || y < 0 || x + w > 512 || y + h > 1024) fail(`atlas cell ${k} out of bounds`);
@@ -76,6 +87,18 @@ if (T.minutesOnFoot(30, 2) !== 1) fail('a short path should be a minute');
 // 4. the islands
 const EXPECT = { atoll: ['lagoon-rim'], mangrove: ['root-walk'], volcano: ['ravine-steps'], whalebone: ['windward-rise'], cliffs: ['quay-cliff'], cays: [], kelprock: [] };
 const NEW = new Set(Object.keys(F.PLANTS));
+/** The old band mesh (GROUND_WAYS.on false) still faces up: a band wound the other way is culled and never shows; a few slivers folded
+ *  inside the tightest hairpins, under 1 % of the band, are allowed. */
+function bandFacesUp(id, group) {
+  let bands = 0;
+  group.traverse((o) => {
+    if (o.name !== 'isle-trail' || !o.geometry) return; bands++;
+    const p = o.geometry.attributes.position.array; let down = 0;
+    for (let i = 0; i < p.length; i += 9) { const ax = p[i + 3] - p[i], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], bz = p[i + 8] - p[i + 2]; if (az * bx - ax * bz < -1e-9) down++; }
+    if (down > p.length / 9 * 0.01) fail(`${id}: ${down} of ${p.length / 9} trail band triangles face down`);
+  });
+  if (!bands) fail(`${id}: no band with the ground's ways switched off`);
+}
 for (const id of Object.keys(EXPECT)) {
   if (only.length && !only.includes(id)) continue;
   const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`);
@@ -85,14 +108,24 @@ for (const id of Object.keys(EXPECT)) {
   const H = K.H, trails = T.LIVE.get(id) || [], counts = {};
   res.group.traverse((o) => { if (o.isInstancedMesh && NEW.has(o.name.slice(5).replace('-far', ''))) counts[o.name.slice(5).replace('-far', '')] = (counts[o.name.slice(5).replace('-far', '')] || 0) + o.count; });
   console.log(`${id}: ${ms.toFixed(0)} ms, ${JSON.stringify(counts)}`);
-  // the trodden bands face up (a band wound the other way is culled and never shows); a few slivers folded inside the
-  // tightest hairpins, under 1 % of the band, are allowed
-  res.group.traverse((o) => {
-    if (o.name !== 'isle-trail' || !o.geometry) return;
-    const p = o.geometry.attributes.position.array; let down = 0;
-    for (let i = 0; i < p.length; i += 9) { const ax = p[i + 3] - p[i], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], bz = p[i + 8] - p[i + 2]; if (az * bx - ax * bz < -1e-9) down++; }
-    if (down > p.length / 9 * 0.01) fail(`${id}: ${down} of ${p.length / 9} trail band triangles face down`);
-  });
+  // the trodden ways are the ground's own (ground-ways.js): no band mesh is laid over it, and the map the shader reads has the whole
+  // length of the trail inside the path's edge and the ground 2 m to its side outside it. A boardwalk and Gullhaven's lane have none.
+  res.group.traverse((o) => { if (o.name === 'isle-trail' || o.name === 'isle-footpaths') fail(`${id}: a ${o.name} mesh is laid over the ground`); });
+  const trod = trails.filter((t) => t.def.surface !== 'boards' && t.def.ends !== 'gull');
+  WAYS.release(); if (trod.length) WAYS.pick(trod[0].pts[0][0], trod[0].pts[0][1], true);
+  const M = WAYS.live && WAYS.live.id === id ? WAYS.live.M : null;
+  if (!!M !== !!trod.length) fail(`${id}: ${trod.length} trodden trails, ${M ? 'a' : 'no'} map of them on the ground`);
+  if (M) for (const t of trod) {
+    const beside = [...trails, ...(T.FOOTPATHS.get(id) || [])].filter((o) => o !== t);   // the worked land's footpaths meet the trails and run beside them
+    const at = (x, z) => M.data[Math.floor((z - M.z0) / M.cell) * M.nx + Math.floor((x - M.x0) / M.cell)] / 255 * (WAYS_LOOK.hi - WAYS_LOOK.lo) + WAYS_LOOK.lo; let gaps = 0, wide = 0;
+    t.pts.forEach(([x, z], i) => {
+      if (at(x, z) > 0) gaps++;
+      const q = t.pts[Math.min(t.pts.length - 1, i + 1)], p = t.pts[Math.max(0, i - 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+      for (const s of [-3, 3]) { const u = x - dz / l * s, v = z + dx / l * s; if (T.distToTrail(t, u, v) > 2.4 && !beside.some((o) => T.distToTrail(o, u, v) < 2.4) && at(u, v) < 0.5) wide++; }
+    });
+    if (gaps || wide) fail(`${t.id}: ${gaps} gaps in the way on the ground, ${wide} places where it spreads past its edge`);
+    console.log(`  the ground draws ${t.id}: ${M.nx} x ${M.nz} cells of ${M.cell.toFixed(2)} m`);
+  }
   for (const want of EXPECT[id]) if (!trails.find((t) => t.id === want)) fail(`${id}: trail ${want} not built (${T.FAILS.get(want)})`);
   for (const tr of trails) {
     const boards = tr.def.surface === 'boards'; let steep = 0, low = 0;
@@ -123,10 +156,24 @@ for (const id of Object.keys(EXPECT)) {
     }
     if (out > Math.max(2, n * 0.03)) fail(`${id} ${L.key}: ${out} of ${n} out of place`);
   }
+  // woods(): it finds plants to draw together, every tree it may move has its collider at its foot (none left behind where it stood), and no tree stands in another
+  if (F.WOODS[id]) {
+    const w = K.anchors.woods, feet = []; if (!w || w.moved < 40) fail(`${id}: the woods moved ${w?.moved} plants`);
+    let loose = 0; for (const key of ['windtree', 'buttonwood', 'gumbo', 'canopy', 'bayrum']) { const l = SNAP.get(key) || []; for (let i = 0; i < l.length; i += 13) { feet.push([l[i], l[i + 2]]); if (!K.obstacles.some((o) => Math.abs(o.x - l[i]) < 0.02 && Math.abs(o.z - l[i + 2]) < 0.02)) loose++; } }
+    let tight = 0; for (let i = 0; i < feet.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(feet[i][0] - feet[j][0], feet[i][1] - feet[j][1]) < 0.8) tight++;
+    if (loose) fail(`${id}: ${loose} of ${feet.length} trees with no collider at the trunk`); if (tight > feet.length * 0.03) fail(`${id}: ${tight} pairs of trees in one place`);
+    console.log(`  woods: ${w?.moved} plants moved, ${w?.kept} stood well, ${feet.length} trees`);
+  }
   for (const k of ['gorse', 'heath', 'pine']) if (res.group.getObjectByName('isle-' + k)) fail(`${id}: ${k} still placed (no swap)`);
   if (id === 'atoll') { const M = T.MANCHINEEL_TREES.get('atoll') || []; if (M.length < 3) fail(`atoll: ${M.length} manchineel trees`); if (M.some((t) => Math.hypot(t.post.x - t.x, t.post.z - t.z) > 6)) fail('atoll: a warning post far from its tree'); }
   res.dispose();
   if (T.LIVE.has(id)) fail(`${id}: trails stay on record after the island is disposed`);
+}
+if (!only.length || only.includes('atoll')) {   // the old band, behind its switch
+  const I = ISLANDS.find((i) => i.id === 'atoll'), mod = await import('../../islands/atoll.js');
+  WAYS.on = false;
+  bandFacesUp('atoll', S.runToEnd(mod.build(I, { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } })).group);
+  WAYS.on = true;
 }
 console.log(bad ? `FAIL (${bad})` : 'PASS');
 process.exit(bad ? 1 : 0);

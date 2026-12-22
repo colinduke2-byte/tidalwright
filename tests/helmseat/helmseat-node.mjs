@@ -21,7 +21,7 @@ const { createOcean, createBoat } = await import('../../ocean.js');
 const Y = await import('../../shipyard.js');
 const { refitBoatModel, RIG, drawExtraRig } = await import('../../ship.js');
 const { buildCharacter, poseSeated, createAnimator } = await import('../../character.js');
-const { helmLean, poseRemoteHelm, seatBox, HELM, WHEEL, wheelGrips, WHEEL_ROOT_Y } = await import('../../helmseats.js');
+const { helmLean, tillerLean, poseRemoteHelm, seatBox, HELM, WHEEL, wheelGrips, WHEEL_ROOT_Y } = await import('../../helmseats.js');
 const { createStationDriver } = await import('../../crew-stations.js');
 
 const LIM = { gap: 0.03, clip: 0.003, hand: 0.08 };
@@ -44,10 +44,10 @@ const atWheel = () => !!(model.helmWheel && model.helmWheel.obj);
 function poseLocal(dt) {   // player.js animateHelm, without the keys
   if (atWheel()) { HS.mode = 'wheel'; HS.tiller = null; wheelGrips(model, HS.wheelL, HS.wheelR); HS.heel = helmLean(boat); anim.update(dt, t, HS); return; }
   HS.mode = 'helm';
-  HS.tillerSide = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : HS.tillerSide;
+  { const dx = model.tiller.position.x - cap.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }   // (player.js animateHelm)
   model.tiller.updateWorldMatrix(true, false);
-  HS.tiller = model.tiller.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
-  HS.heel = helmLean(boat); HS.tillerLean = HELM.tillerLean;
+  HS.tiller = model.tiller.localToWorld(model.helmHand ? _till.fromArray(model.helmHand) : _till.set(0, 0.12, model.helmGrip ?? 0.95));
+  HS.heel = helmLean(boat); HS.tillerLean = tillerLean(model);
   anim.update(dt, t, HS);
 }
 
@@ -157,7 +157,7 @@ for (const run of runs) {
       if (small && !across) { cap.remove(friend.root); continue; }
       for (const [who, rig, R] of surfaceSet) {
         if (who === 'friend' && wheel) { friend.root.position.set(0, WHEEL_ROOT_Y, 0); wheelGrips(model, FO.wheelL, FO.wheelR); FO.seatHeel = helmLean(boat); friendDrv.update(0.5, t, FO); friendStood = true; }
-        else if (who === 'friend') { if (friendStood) { poseSeated(friend); friendStood = false; } friend.root.position.set(0, -0.42, 0); poseRemoteHelm(friend, boat); }
+        else if (who === 'friend') { if (friendStood) { poseSeated(friend); friendStood = false; } friend.root.position.set(model.helmAt || 0, -0.42, 0); poseRemoteHelm(friend, boat); }
         const M = measure(rig, R, tris), heel = Math.abs(st.roll) * 57.3;
         worst.heel = Math.max(worst.heel, heel);
         const f = Math.max(M.footL.gap, M.footR.gap), c = Math.max(M.hips.clip, M.footL.clip, M.footR.clip);

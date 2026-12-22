@@ -5,7 +5,7 @@
 // home result's update.
 import { TAU, sm } from './common.js';
 import * as S from '../shore.js';
-import { seaBias, HOME_CLEAR } from '../veg-kit.js';
+import { seaBias, HOME_CLEAR, offShorePlots } from '../veg-kit.js';
 import * as KEY from '../keyplan.js';
 
 export function* build(I, ctx) {
@@ -28,8 +28,12 @@ export function* build(I, ctx) {
   const { sc, rng, obstacles } = K;
   const sw = yield* S.swashMesh(K.lines, H, { skip: nearDock, pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
-  yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: keep, rocks: 0.7, rockBias: 0.1, wrack: 1, pools: 2, coconuts: 0.5,
+  // (no rock where the jetty, the boat shed or the aquarium comes to stand: they showed through its floor, and before it was built walkers met them)
+  const put = (f) => function (...a) { const [x, z] = typeof a[0] === 'function' ? [a[2], a[3]] : [a[1], a[3]]; if (!offShorePlots(x, z, 0.3)) f.apply(sc, a); }, o0 = obstacles.length;
+  const dry = Object.create(sc, { add: { value: put(sc.add) }, addOn: { value: put(sc.addOn) } });
+  yield* S.dressShore(dry, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: keep, rocks: 0.7, rockBias: 0.1, wrack: 1, pools: 2, coconuts: 0.5,
     rockKit: ['coralA', 'coralB', 'coralA'], rockSize: 0.75, rockCols: ['#fffaf0', '#f2ebdd', '#e8dfcf', '#f7efe4'], shellCols: ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff'], grass: 'dunegrass', grassH: 1.3, grassK: 0.8, seed: 1 });
+  for (let i = obstacles.length - 1; i >= o0; i--) if (offShorePlots(obstacles[i].x, obstacles[i].z, 0.3)) obstacles.splice(i, 1);
   yield 'shore';
   // the upper beach and the grass: driftwood, more dune grass, ferns and flowers in the shade of the palms
   const box = { x0: -75, x1: 75, z0: -75, z1: 75 };

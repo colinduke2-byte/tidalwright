@@ -16,7 +16,8 @@
 // sea while no wave is running.
 import * as THREE from 'three';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
-import { onShift, shiftXZ, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
+import { onShift, shiftXZ, shiftArray } from './origin.js';
+import { audio as sharedAudio } from './audio.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -50,6 +51,8 @@ export const ROGUE = {
     max: 1.5,            // the hardest blow (boat.knock's limit)
   },
   risk: { say: 0.5, quiet: 0.15, glass: 0.4 },   // when the rough-water sign is said, when it may be said again, when the glass notes it
+  // A wall of water is heard: a low roar, loudest inside `near` m of its crest, silent beyond `far` m (seen from about 300 m).
+  roar: { gain: 0.65, near: 25, far: 330 },
   spume: { n: 140, rate: 90, reach: 130, life: 1.3 },   // spray torn off a wall's crest: points, per second, how far along the crest from the viewer (m), seconds
 };
 export const ROGUE_KINDS = ['sea', 'wall'];
@@ -177,6 +180,44 @@ function createSpume(scene, ocean) {
   };
 }
 
+/** How loud a wall's roar is (0..1) for an ear `ahead` m in front of its crest (negative: the crest has passed) and `aside` m
+ *  from the middle of it, `age` s into a wave that lasts `life` s. Only walls of water roar. */
+export function roarLevel(kind, ahead, aside, age, life) {
+  if (kind !== 1) return 0;
+  const R = ROGUE.roar, W = ROGUE.wall.width;
+  const near = 1 - sstep(R.near, R.far, ahead < 0 ? -2.5 * ahead : ahead);   // once past, it drops away faster than it came
+  return near * near * (1 - sstep(W, W * 2, Math.abs(aside))) * sstep(0, 6, age) * (1 - sstep(life - 6, life - 1, age));
+}
+
+// ───────────────────────── What is heard (the shared audio bus, as the waterspouts' roar) ─────────────────────────
+function createRoar() {
+  let ctx = null, gain = null, filter = null, failed = false, was = 0;
+  sharedAudio.onReady(() => {
+    if (ctx || failed) return;
+    try {
+      ctx = sharedAudio.ctx; if (!ctx) { failed = true; return; }
+      const len = ctx.sampleRate * 3, data = new Float32Array(len), join = Math.min(2000, len >> 1);
+      let b = 0, s = 90121;
+      for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.035 * (s / 2147483648 - 1)) / 1.035; data[i] = b * 3.4; }
+      for (let i = 0; i < join; i++) { const u = i / join; data[i] = data[i] * u + data[len - join + i] * (1 - u); }   // click-free loop
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate); buf.copyToChannel(data, 0);
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 90; filter.Q.value = 0.8;
+      gain = ctx.createGain(); gain.gain.value = 0;
+      src.connect(filter); filter.connect(gain); gain.connect(sharedAudio.outside || sharedAudio.out); src.start(0);
+    } catch (e) { failed = true; ctx = null; gain = null; }
+  });
+  return {
+    update(level, t) {
+      if (!gain || (level <= 0 && was <= 0)) return;
+      was = level;
+      const now = ctx.currentTime;
+      gain.gain.setTargetAtTime(ROGUE.roar.gain * level * (0.88 + 0.12 * Math.sin(t * 1.7)), now, 0.35);
+      filter.frequency.setTargetAtTime(90 + 330 * level, now, 0.5);   // it opens up as it nears
+    },
+  };
+}
+
 // ───────────────────────── The waves ─────────────────────────
 export function createRogue({ scene = null, ocean, boat = null, player = null, net = null, rnd = Math.random, sea }) {
   const R = { on: false, id: 0, kind: 0, x: 0, z: 0, dx: 0, dz: 1, amp: 0, t0: 0, T0: 0, lead: 0, speed: 10, width: 45,
@@ -184,6 +225,9 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
   const next = { sea: 30, wall: rogueGap('wall', 0.75) * (0.3 + 1.4 * rnd()) };
   const fns = [], snap = [0, 0, 0, 0, 0, 0, 0, 0], _lie = {};
   const spume = scene && typeof document !== 'undefined' ? createSpume(scene, ocean) : null;
+  const roar = createRoar();
+  let heard = 0;
+  const hear = (level, t) => { heard = level; roar.update(level, t); };
   const way = { x: 0, z: 0, px: 0, pz: 0, ok: false };   // the boat's velocity over the ground, measured (leeway and drift included)
   const hold = { text: '', until: 0 };                    // a warning stays up for a few seconds, whatever else is said meanwhile
   let auto = true, simT = 0, risk = 0, roughSaid = false, last = null;
@@ -247,15 +291,18 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
         else if (next.sea <= 0) { next.sea = rogueGap('sea', s) * (0.7 + 0.6 * rnd()); spawn(t); }
       } else if (s <= W.sigma) next.sea = Math.min(next.sea, 25);
     }
-    if (!R.on) { if (spume) spume.update(dt, t, null, 0, 0, 0); return; }
+    if (!R.on) { hear(0, t); if (spume) spume.update(dt, t, null, 0, 0, 0); return; }
     const K = kindOf(), age = t - R.t0;
-    if (age >= K.life || age < -1) { R.on = false; ocean.setRogue?.(null); if (spume) spume.update(dt, t, null, 0, 0, 0); return; }
+    if (age >= K.life || age < -1) { R.on = false; hear(0, t); ocean.setRogue?.(null); if (spume) spume.update(dt, t, null, 0, 0, 0); return; }
     // Where is the crest relative to whoever is at risk here: the boat when aboard (or hosting), else a swimmer.
     const me = aboard() && boat ? boat.position : player && player.mode === 'swim' ? player.position : boat && !isGuest() ? boat.position : null;
     if (spume) {
       const v = me || (boat && boat.position);
       spume.update(dt, t, R.kind === 1 && v ? R : null, v ? v.x : 0, v ? v.z : 0, sstep(0, 6, age) * (1 - sstep(K.life - 6, K.life - 2, age)));
     }
+    // The roar is for whoever listens: aboard, at the boat; else where the player stands or swims.
+    const ear = aboard() && boat ? boat.position : (player && player.position) || me;
+    if (ear) { const ex = ear.x - R.x, ez = ear.z - R.z; hear(roarLevel(R.kind, ex * R.dx + ez * R.dz - K.speed * age, ex * R.dz - ez * R.dx, age, K.life), t); }
     if (!me) return;
     const rx = me.x - R.x, rz = me.z - R.z, sAhead = rx * R.dx + rz * R.dz - K.speed * age, l = rx * R.dz - rz * R.dx;
     // Time until the crest arrives, from how fast the gap is closing (a boat running before it is caught slowly).
@@ -295,6 +342,7 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
     get active() { return R.on; },
     get kind() { return R.on ? ROGUE_KINDS[R.kind] : ''; },
     get risk() { return risk; },
+    get roar() { return heard; },   // the wall's roar as it is heard now, 0..1 (tests)
     get auto() { return auto; }, set auto(v) { auto = !!v; },
     /** What the last wave did to whoever was here: { id, kind, height, strength, how, overboard, share } (tests). */
     get lastHit() { return last; },

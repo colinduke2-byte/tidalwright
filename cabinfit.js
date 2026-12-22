@@ -48,10 +48,10 @@ export const LOOK = {
 export function buildFit(c) {
   const { B, S, F, codes: K, xh, yd, sole, za, zf, zx, sole2, tier } = c;
   const out = { spots: [], blocks: [] };
-  const id = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'brig', 'barque'].find((k) => tierOf(k) === tier);
+  const id = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'junk', 'brig', 'barque'].find((k) => tierOf(k) === tier);
   if (!id) return out;
   B.tag('cabin-fit');
-  const t = mk(c);
+  const t = mk(c, out.blocks);
   if (id === 'sloop') sloopCuddy(c, t);
   if (id === 'lugger') luggerGear(c, t);
   if (id === 'catamaran') catDinette(c, t);
@@ -62,12 +62,14 @@ export function buildFit(c) {
     else if (id === 'smack') fishHold(c, t);
     else if (id === 'ketch') storeRoom(c, t);
     else if (id === 'yacht') yachtPeak(c, t);
+    else if (id === 'junk') junkHold(c, t);
     else if (id === 'brig' || id === 'barque') { shipHold(c, t, out); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t, out); }
   }
+  homely(c, t, id, out);
   // E at the forward end of the walk, on the doorway's side: what the second compartment is
   if (F && !S.sit) {
-    const text = LOOK[F.name] || '';
-    if (text) out.spots.push({ id: 'fit-look', x: c.walkX * (c.door && c.door.dx < 0 ? -1 : 1), z: Math.min(zf - 0.3, S.walkZ1 ?? zf - 0.25), r: 0.35, label: `E look into the ${F.name}`, say: () => text });
+    const text = id === 'junk' ? LOOK.hold.slice(0, LOOK.hold.indexOf('.') + 1) : LOOK[F.name] || '';   // (the junk has no fo'c'sle beyond)
+    if (text) out.spots.push({ id: 'fit-look', x: c.walkX * (c.door && c.door.dx < 0 ? -1 : 1), z: Math.min(zf - 0.3, S.walkZ1 ?? zf - 0.25), r: 0.35, label: `E look into the ${F.name}`, say: () => text, at: c.door ? [c.door.kind === 'hatch' ? c.door.x1 + 0.3 : c.door.dx, zf] : undefined, y: c.door ? (c.door.y0 + c.door.y1) / 2 : undefined });
   }
   void K; void xh; void yd; void sole; void za; void zx; void sole2;
   return out;
@@ -82,15 +84,94 @@ export function planFit(plan) {
 }
 export function useFit() { return false; }
 
+// ───────── what makes each cabin somebody's ─────────
+// Small things hung or set where nobody walks, by the ship: the fishermen's net floats and drying socks, the captain's curtains, globe
+// and spy-glass, the trader's paper lanterns and tea things, the racing yacht's prize cups and signal flags, stores slung in nets.
+function homely(c, t, id, out) {
+  const { B, S, codes: K, COL, xh, xWall, yd, yc, za, zf, zr, sole, ports, py, PR } = c, ysh = S.shelf + 0.02, xs = S.xs, { box } = t;
+  const curtains = (cols, len = 0.17) => {   // a pair drawn back beside every port, on a brass rod
+    B.tag('cabin-curtains');
+    for (const sx of [1, -1]) for (const z of ports) {
+      const yt = py + PR + 0.045, xt = xWall(yt, z) - 0.035, yb = yt - 2 * PR - len + 0.06, xb = xWall(Math.max(yb, yd(z) + 0.01), z) - 0.03;
+      B.rod(V(sx * xt, yt, z - PR - 0.07), V(sx * xt, yt, z + PR + 0.07), 0.006, 0.006, COL.brass, 5, true);
+      for (const d of [-1, 1]) for (let i = 0; i < 3; i++) B.rod(V(sx * (xt - 0.004 * (i % 2)), yt, z + d * (PR + 0.052 - i * 0.022)), V(sx * xb, yb, z + d * (PR + 0.05 - i * 0.013)), 0.013, 0.016, cols[i % cols.length], 5, true);
+    }
+  };
+  const net = (x, y, z, l, cols) => {   // a string net slung fore and aft from the deckhead, with something round in it
+    for (let i = 0; i < 6; i++) { const u = (i + 0.5) / 6, k = Math.sin(Math.PI * u); B.geo(new THREE.SphereGeometry(0.052, 8, 6), cols[i % cols.length], B.at(x + (i % 2 ? 0.03 : -0.03), y - 0.17 * k - 0.03, z + (u - 0.5) * l * 0.8), K.CLOTH); }
+    for (const o of [-0.075, 0, 0.075]) { let a = V(x, y, z - l / 2); for (let i = 1; i <= 6; i++) { const u = i / 6, k = Math.sin(Math.PI * u), b = V(x + o * k, y - 0.25 * k + Math.abs(o) * 1.2 * k, z + (u - 0.5) * l); B.rod(a, b, 0.004, 0.004, FIT.rope, 3); a = b; } }
+  };
+  const slung = Math.min(yc, yd(zf)) , zm = (za + 0.5 + zf) / 2;
+  if (id === 'smack') {
+    B.tag('cabin-homely');
+    const y = yc - 0.13, x = -(xs + 0.12), z0 = za + 0.75, z1 = Math.min(zr, zf) - 0.12;   // a line over the galley: socks and a gansey drying
+    B.rod(V(x, y, z0), V(x, y - 0.015, z1), 0.004, 0.004, FIT.rope, 3);
+    ['#c9493a', '#c9493a', '#e8e0cc', '#e8e0cc'].forEach((col, i) => { const z = z0 + 0.1 + i * 0.125; box(0.02, 0.15, 0.055, col, x, y - 0.08, z, K.CLOTH); box(0.02, 0.05, 0.1, col, x, y - 0.17, z + 0.02, K.CLOTH); });
+    const xf = xs + 0.16, zf0 = za + 0.62;   // glass net floats in their string, hung over the foot of the bunk
+    [['#6fae9c', 0.075, 0.2], ['#5b93a8', 0.06, 0.3], ['#8bb58a', 0.055, 0.15]].forEach(([col, r, d], i) => { const z = zf0 + i * 0.13; B.rod(V(xf, yc - 0.02, z), V(xf, yc - d + r, z), 0.004, 0.004, FIT.rope, 3); B.geo(new THREE.SphereGeometry(r, 10, 8), col, B.at(xf, yc - d, z), K.PAINT); for (const a of [0, Math.PI / 2]) B.geo(new THREE.TorusGeometry(r + 0.003, 0.004, 3, 12), FIT.rope, B.at(xf, yc - d, z, 0, a, 0), K.CLOTH); });
+  }
+  if (id === 'schooner') { curtains(['#efe6cf', '#5d86a0']); net(-(xs + 0.12), yc - 0.05, zm - 0.2, 0.5, ['#d98f33', '#c65b2e', '#d9b64a']); }
+  if (id === 'classic') {   // the captain's cabin
+    curtains(['#8e2f2a', '#a83a31']);
+    B.tag('cabin-homely');
+    const x = xs + 0.2, y = yc - 0.075, z0 = zm - 0.34;   // his spy-glass in brackets under the deckhead, over the bunk
+    B.rod(V(x, y, z0), V(x, y, z0 + 0.34), 0.028, 0.028, COL.brass, 9, true); B.rod(V(x, y, z0 + 0.34), V(x, y, z0 + 0.6), 0.022, 0.022, COL.woodDark, 9, true); B.rod(V(x, y, z0 + 0.6), V(x, y, z0 + 0.66), 0.026, 0.026, COL.brass, 9, true);
+    for (const z of [z0 + 0.08, z0 + 0.52]) box(0.075, 0.07, 0.02, COL.wood, x, y + 0.02, z);
+    const gz = za + 0.75, gx = xh(gz, ysh) - 0.13, gy = ysh + 0.15;   // the globe on the shelf at the foot of it
+    B.geo(new THREE.SphereGeometry(0.075, 14, 10), '#7fb0b4', B.at(gx, gy, gz), K.PAINT); B.geo(new THREE.TorusGeometry(0.086, 0.006, 5, 20), COL.brass, B.at(gx, gy, gz, 0, 0.5, 0.4), K.METAL);
+    for (const [a, b2, r] of [[0.3, 2.2, 0.035], [-0.4, 3.4, 0.04], [0.1, 4.4, 0.03]]) B.geo(new THREE.SphereGeometry(r, 7, 5), '#c9b878', B.at(gx + Math.sin(b2) * 0.05, gy + a * 0.08, gz + Math.cos(b2) * 0.05), K.PAINT);
+    B.geo(new THREE.CylinderGeometry(0.012, 0.05, 0.08, 10), COL.woodDark, B.at(gx, ysh + 0.035, gz), K.PANEL);
+  }
+  if (id === 'junk') {   // the trader's: red paper lanterns, a tea set, a scroll
+    B.tag('cabin-homely');
+    for (const [x, z] of [[xs + 0.12, za + 0.85], [-(xs + 0.1), zf - 0.45]]) {
+      const y = yc - 0.27; B.rod(V(x, yc - 0.01, z), V(x, y + 0.1, z), 0.004, 0.004, COL.woodDark, 3);
+      B.geo(new THREE.SphereGeometry(0.1, 12, 9), '#c8372d', B.at(x, y, z, 0, 0, 0, 1, 0.82, 1), K.CLOTH);
+      for (const k of [-1, 1]) B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.022, 10), '#d8a93e', B.at(x, y + k * 0.083, z), K.METAL);
+      B.rod(V(x, y - 0.09, z), V(x, y - 0.2, z), 0.006, 0.014, '#d8a93e', 5, true);
+    }
+    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(xs + 0.12, yc - 0.27, za + 0.85), col: new THREE.Color('#ff7a4a'), power: 0.09, flicker: 0.4 });
+    const y = sole + 1.32, z = za + 0.012, x = -(xs + 0.12);   // the scroll on the after bulkhead: a mountain and a sail in ink
+    box(0.24, 0.44, 0.004, '#ece2c8', x, y, z, K.CLOTH); for (const k of [-1, 1]) B.rod(V(x - 0.14, y + k * 0.225, z + 0.008), V(x + 0.14, y + k * 0.225, z + 0.008), 0.011, 0.011, COL.woodDark, 6, true);
+    for (const [px, py2, w, h, rz] of [[-0.03, 0.06, 0.012, 0.15, 0.6], [0.045, 0.05, 0.012, 0.17, -0.65], [0.0, -0.1, 0.13, 0.008, 0.05], [-0.02, -0.06, 0.05, 0.05, 0.78], [0.07, -0.16, 0.022, 0.022, 0]]) box(w, h, 0.003, px === 0.07 ? '#b5382c' : '#33322f', x + px, y + py2, z + 0.004, K.CLOTH, 0, 0, rz);
+  }
+  if (id === 'ketch') { curtains(['#31566b', '#dfe4da']); net(-(xs + 0.12), yc - 0.05, zm - 0.55, 0.5, ['#9db35a', '#d9b64a', '#c65b2e']); }
+  if (id === 'brig') { net(-(xs + 0.14), slung - 0.05, zm - 0.1, 0.6, ['#d98f33', '#c9a15a', '#b9672f']); net(-(xs + 0.36), slung - 0.05, zm + 0.1, 0.55, ['#b6c07a', '#d9c98e']); }
+  if (id === 'barque') {   // the saloon table on turned legs before the starboard settee, a bench inboard of it, laid with a chart, mugs and a brass lamp; nets of stores over the galley
+    B.tag('cabin-homely');
+    const x = -1.12, z0 = 3.0, z1 = 4.3, zc = (z0 + z1) / 2, y = sole + 0.76, hw = 0.33;
+    box(2 * hw, 0.04, z1 - z0, COL.wood, x, y - 0.02, zc); for (const k of [-1, 1]) { box(0.018, 0.05, z1 - z0, COL.woodDark, x + k * hw, y - 0.005, zc); box(2 * hw, 0.05, 0.018, COL.woodDark, x, y - 0.005, zc + k * (z1 - z0) / 2); }
+    for (const k of [-1, 1]) { const z = zc + k * 0.42; B.rod(V(x, sole + 0.05, z), V(x, sole + 0.36, z), 0.055, 0.04, COL.woodDark, 9); B.rod(V(x, sole + 0.36, z), V(x, y - 0.04, z), 0.04, 0.06, COL.woodDark, 9); box(0.46, 0.05, 0.1, COL.woodDark, x, sole + 0.025, z); }
+    box(0.03, 0.05, 0.84, COL.woodDark, x, sole + 0.2, zc);
+    const xb = x + hw + 0.24; box(0.26, 0.035, z1 - z0 - 0.1, COL.wood, xb, sole + 0.44, zc); for (const k of [-1, 1]) box(0.2, 0.42, 0.04, COL.woodDark, xb, sole + 0.21, zc + k * 0.45);
+    box(0.42, 0.004, 0.54, COL.sheet, x - 0.05, y + 0.003, zc - 0.12, K.CLOTH, 0, 0.06, 0); box(0.05, 0.05, 0.05, COL.iron, x - 0.2, y + 0.025, zc - 0.33, K.METAL); B.rod(V(x + 0.02, y + 0.012, zc - 0.2), V(x + 0.1, y + 0.012, zc), 0.004, 0.004, COL.brass, 4, true);
+    for (const [mx, mz, col] of [[0.18, 0.3, '#3f6f93'], [-0.14, 0.38, '#e4ddca']]) B.geo(new THREE.CylinderGeometry(0.036, 0.032, 0.08, 9), col, B.at(x + mx, y + 0.04, zc + mz), K.PAINT);
+    B.geo(new THREE.CylinderGeometry(0.05, 0.065, 0.06, 10), COL.brass, B.at(x, y + 0.03, zc + 0.24), K.METAL); B.geo(new THREE.CylinderGeometry(0.03, 0.036, 0.13, 10, 1, true), COL.glowLamp, B.at(x, y + 0.125, zc + 0.24), K.GLOW); B.geo(new THREE.CylinderGeometry(0.02, 0.04, 0.03, 10), COL.brass, B.at(x, y + 0.205, zc + 0.24), K.METAL);
+    c.lamps.length < c.LAMPS && c.lamps.push({ local: V(x, y + 0.2, zc + 0.24), col: new THREE.Color('#ffc274'), power: 0.22, flicker: 0.4 });
+    out.blocks.push({ x0: x - hw - 0.12, x1: xb + 0.25, z0: z0 - 0.14, z1: z1 + 0.14 });
+    net(-(xs + 0.3), slung - 0.05, 0.6, 0.7, ['#d98f33', '#c9a15a', '#b9672f']); net(-(xs + 0.3), slung - 0.05, 1.45, 0.6, ['#b6c07a', '#d9c98e']);
+  }
+  if (id === 'yacht') {   // her season's pennants and a silver cup
+    B.tag('cabin-homely');
+    const y = Math.min(yd(zf - 0.2), yc) - 0.12, z0 = za + 1.25, z1 = zf - 0.12, sx = 1, x = (z) => sx * (xh(z, y - 0.05) - 0.05);
+    let a = V(x(z0), yd(z0) - 0.09, z0); for (let i = 1; i <= 8; i++) { const z = z0 + (z1 - z0) * i / 8, b = V(x(z), yd(z) - 0.09 - 0.02 * Math.sin(Math.PI * i / 8), z); B.rod(a, b, 0.004, 0.004, FIT.rope, 3); const m = a.clone().lerp(b, 0.5), h = 0.1, w = 0.075, n = V(-sx, 0, 0); B.tri ? B.tri(V(m.x, m.y, m.z - w / 2), V(m.x, m.y, m.z + w / 2), V(m.x + 0.01, m.y - h, m.z), ['#c8372d', '#e9dfc2', '#2f5f86', '#e0ae3a'][i % 4], n, n, n) : box(0.004, h, w, ['#c8372d', '#e9dfc2', '#2f5f86', '#e0ae3a'][i % 4], m.x, m.y - h / 2, m.z, K.CLOTH); a = b; }
+    const cz = za + 0.95, cx = xh(cz, ysh) - 0.11, m2 = '#d5d9dc';
+    B.geo(new THREE.CylinderGeometry(0.035, 0.045, 0.03, 10), COL.woodDark, B.at(cx, ysh + 0.015, cz), K.PANEL); B.geo(new THREE.CylinderGeometry(0.008, 0.026, 0.05, 8), m2, B.at(cx, ysh + 0.055, cz), K.METAL);
+    B.geo(new THREE.CylinderGeometry(0.048, 0.022, 0.08, 12, 1, true), m2, B.at(cx, ysh + 0.12, cz), K.METAL); for (const k of [-1, 1]) B.geo(new THREE.TorusGeometry(0.026, 0.005, 4, 10), m2, B.at(cx, ysh + 0.125, cz + k * 0.055, 0, Math.PI / 2, 0), K.METAL);
+  }
+}
+
 // ───────── shared pieces ─────────
-function mk(c) {
+// blocks: what stands on the sole of the second compartment (you walk round it: cabins.js walkForward)
+function mk(c, blocks = []) {
   const { B, codes: K, xh, COL } = c;
   const box = (w, h, d, col, x, y, z, code = K.PANEL, rx = 0, ry = 0, rz = 0) => B.box(w, h, d, col, x, y, z, rx, ry, rz, code);
   // a berth on the sx side from its front (x = xin) to the hull, z0..z1, its mattress top at y: front board, mattress, blanket,
   // pillow, and (lee) a lee cloth laced up to the deckhead
+  const block = (x0, x1, z0, z1, y) => { if (z1 > c.zf && (y == null || y < c.sole2 + 0.75)) blocks.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0, z1 }); };
   const berth = (sx, xin, z0, z1, y, { lee = true, blanket = FIT.blanket, under = true, yb = null, xMax = FIT.berthW } = {}) => {
     const xo = (z, yy) => Math.min(xh(z, yy) - 0.01, xin + xMax);
-    const zc = (z0 + z1) / 2, len = z1 - z0;
+    const zc = (z0 + z1) / 2, len = z1 - z0; block(sx * (xin - 0.02), sx * 9, z0, z1, y);
     box(0.025, 0.16, len, c.PAL.beam, sx * (xin - 0.012), y - 0.04, zc);   // the berth's front board
     if (under) box(0.02, Math.max(0.02, y - 0.12 - (yb ?? c.soleAt(zc))), len, c.PAL.wall[0], sx * (xin - 0.01), (y - 0.12 + (yb ?? c.soleAt(zc))) / 2, zc, c.PAL.wall[1]);
     c.run(z0, z1, (a, b) => {
@@ -127,11 +208,13 @@ function mk(c) {
     if (c.lamps.length < c.LAMPS) c.lamps.push({ local: V(x, y - 0.09, z), col: new THREE.Color('#ffb868'), power, flicker: 0.9 });
   };
   const chest = (x, z, y, col = FIT.chest, ry = 0) => {   // a sea chest with rope beckets
+    { const l = Math.abs(Math.sin(ry)) > 0.7; block(x - (l ? 0.2 : 0.33), x + (l ? 0.2 : 0.33), z - (l ? 0.33 : 0.2), z + (l ? 0.33 : 0.2)); }
     box(0.62, 0.36, 0.36, col, x, y + 0.18, z, K.PBOARD, 0, ry, 0);
     box(0.65, 0.04, 0.39, c.PAL.beam, x, y + 0.37, z, K.PANEL, 0, ry, 0);
     for (const s of [1, -1]) B.geo(new THREE.TorusGeometry(0.05, 0.012, 4, 8, Math.PI), FIT.rope, B.at(x + Math.cos(ry) * s * 0.33, y + 0.28, z - Math.sin(ry) * s * 0.33, 0, ry + Math.PI / 2, 0));
   };
   const sailbag = (x, y, z, s = 1, col = FIT.bag, rz = 0) => {
+    block(x - 0.2 * s, x + 0.2 * s, z - 0.32 * s, z + 0.34 * s, y);
     const g = new THREE.SphereGeometry(0.2 * s, 10, 7), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setY(i, yy * (yy > 0 ? 0.75 : 0.55)); p.setX(i, p.getX(i) * (1 + 0.08 * Math.sin(i * 1.7))); }
     g.computeVertexNormals();
@@ -139,13 +222,14 @@ function mk(c) {
     B.rod(V(x, y + 0.24 * s, z + 0.28 * s), V(x, y + 0.27 * s, z + 0.36 * s), 0.02 * s, 0.01, FIT.rope, 5, true);   // the neck, tied
   };
   const cask = (x, y, z, r = 0.16, h = 0.42, lying = false) => {
+    block(x - r * 1.12, x + r * 1.12, z - (lying ? h / 2 : r * 1.12), z + (lying ? h / 2 : r * 1.12), y - r);
     const g = new THREE.CylinderGeometry(r, r, h, 12, 4), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.12 * Math.cos(p.getY(i) / h * Math.PI); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
     g.computeVertexNormals();
     B.geo(g, FIT.cask, B.at(x, y, z, lying ? Math.PI / 2 : 0, 0, 0), K.PANEL);
     for (const f of [-0.32, 0.32]) B.geo(new THREE.TorusGeometry(r * (1 + 0.12 * Math.cos(f * Math.PI)), 0.008, 4, 14), FIT.hoop, B.at(x, y + (lying ? 0 : f * h), z + (lying ? f * h : 0), lying ? 0 : Math.PI / 2, 0, 0), K.METAL);
   };
-  return { box, berth, oilskin, lantern, chest, sailbag, cask };
+  return { box, berth, oilskin, lantern, chest, sailbag, cask, block };
 }
 
 // Where on the forward face of the saloon's bulkhead an oilskin hangs clear of the doorway (k: the next hook along).
@@ -174,7 +258,7 @@ function pilotBerths(c, t) {
     const xl = xin, n = Math.max(2, Math.round((z1 - z0) / 0.5));   // the lockers under: doors in the berth's face
     for (let i = 0; i < n; i++) { const zc = lerp(z0, z1, (i + 0.5) / n); t.box(0.012, 0.3, (z1 - z0) / n - 0.08, c.PAL.trim, sx * (xl - 0.02), sole2 + 0.3, zc); }
   }
-  t.chest(0, zx - 0.45, sole2, FIT.chest, 0);
+  t.chest(0, zx - 0.3, sole2, FIT.chest, 0);
   t.oilskin(besideDoor(c), c.yd(zf) - 0.12, zf + 0.014, 1);
   t.lantern(0, (z0 + z1) / 2);
 }
@@ -191,7 +275,7 @@ function crewBunks(c, t, out = null) {
     const xc = xin0 - 0.24, cz = [z0 + 0.8, z1 - 0.9];
     t.chest(xc, cz[0], sole2, FIT.chest, Math.PI / 2); t.chest(-xc, cz[1], sole2, FIT.chestB, Math.PI / 2);
     out.blocks.push({ x0: xc - 0.2, x1: xin0 + 0.1, z0: cz[0] - 0.33, z1: cz[0] + 0.33 }, { x0: -xin0 - 0.1, x1: -xc + 0.2, z0: cz[1] - 0.33, z1: cz[1] + 0.33 });
-  } else { t.chest(0.05, z0 + 0.5, sole2, FIT.chest, 0.1); t.chest(-0.05, z1 - 0.5, sole2, FIT.chestB, -0.15); }
+  } else t.chest(0, z1 - 0.3, sole2, FIT.chest, 0.05);   // (one at the forward end, the way between the bunks kept clear)
   for (const [k, col] of [[0, FIT.oilskin], [1, '#2f3a42']]) t.oilskin(besideDoor(c, k), c.yd(zf) - 0.12, zf + 0.014, 1, col);
   t.lantern(0, (z0 + z1) / 2, 0.11);
 }
@@ -217,9 +301,9 @@ function fishHold(c, t) {
 // The ketch's store room: casks, sacks and crates; the lab's specimen jars on racks with fiddles.
 function storeRoom(c, t) {
   const { zf, zx, sole2, xh, codes: K, masts } = c, y = sole2, mz = (masts[0] || { z: zf + 0.8 }).z;
-  t.cask(0.5, y + 0.21, zf + 0.4); t.cask(0.5, y + 0.63, zf + 0.4, 0.14, 0.38); t.cask(-0.55, y + 0.17, zf + 0.45, 0.17, 0.42, true);
-  for (const [x, z, s] of [[-0.5, mz + 0.5, 1], [-0.25, mz + 0.65, 0.8], [0.45, mz + 0.55, 0.9]]) t.sailbag(x, y, z, s, FIT.sack, 0.2);
-  for (const [x, z, h] of [[0.4, zx - 0.55, 0.32], [0.38, zx - 0.55, 0.3]]) t.box(0.42, h, 0.36, FIT.crate, x, y + h / 2 + (z === zx - 0.55 && h < 0.31 ? 0.32 : 0), z, K.PANEL);
+  t.cask(-0.62, y + 0.21, zf + 0.35); t.cask(-0.62, y + 0.63, zf + 0.35, 0.14, 0.38); t.cask(-0.64, y + 0.17, zf + 0.85, 0.17, 0.42, true);   // (to starboard: the way forward is to port of the mast)
+  for (const [x, z, s] of [[-0.55, mz + 0.5, 1], [-0.3, mz + 0.62, 0.8], [-0.5, mz + 0.55, 0.7]]) t.sailbag(x, y, z, s, FIT.sack, 0.2);
+  for (const [x, z, h] of [[0.4, zx - 0.55, 0.32], [0.38, zx - 0.55, 0.3]]) { t.box(0.42, h, 0.36, FIT.crate, x, y + h / 2 + (z === zx - 0.55 && h < 0.31 ? 0.32 : 0), z, K.PANEL); t.block(x - 0.21, x + 0.21, z - 0.18, z + 0.18); }
   // the jar racks: two shelves each side on the hull, a fiddle rail, rows of glass jars with brass lids
   for (const sx of [1, -1]) for (const ys of [y + 0.95, y + 1.22]) {
     const z0 = zf + 0.15, z1 = Math.min(zx - 0.2, mz - 0.25); if (z1 - z0 < 0.3 || ys > c.yd(z1) - 0.12) continue;
@@ -252,10 +336,34 @@ function shipHold(c, t, out = null) {
     t.box(0.5, h, 0.42, FIT.crate, x, y + h / 2 + (h === 0.34 ? 0.4 : 0), z, K.PANEL, 0, h === 0.34 ? 0.2 : 0, 0);
   }
   for (const [x0, z, s] of [[0.3, mz + 0.8, 1.1], [0.05, mz + 1.05, 0.9], [-0.3, zf + 0.7, 1]]) { const x = x0 + Math.sign(x0) * wx; blk(x, z, 0.24 * s, 0.24 * s); t.sailbag(x, y, z, s, FIT.sack, 0.2); }
+  if (walk && zp - zf > 6) for (const sx of [1, -1]) for (let z = mz + 1.9; z < zp - 1.2; z += 1.5) {   // (a big hold: crates and bales in tiers each side of the way)
+    const x = sx * 1.45, w = 0.62; blk(x, z, 0.36, 0.48);
+    t.box(w, 0.46, 0.84, FIT.crate, x, y + 0.23, z, K.PANEL, 0, 0.03 * sx, 0); t.box(w * 0.92, 0.4, 0.56, sx > 0 ? '#b08a5a' : FIT.crate, x, y + 0.66, z - 0.1, K.PANEL, 0, -0.08 * sx, 0);
+    for (const k of [-0.28, 0.28]) t.box(w + 0.02, 0.05, 0.05, '#86663f', x, y + 0.4, z + k, K.PANEL, 0, 0.03 * sx, 0);
+  }
   const hx = 0.45 + wx; blk(hx, mz - 0.55, 0.38, 0.38);
   c.B.geo(new THREE.TorusGeometry(0.32, 0.06, 6, 16), FIT.rope, c.B.at(hx, y + 0.06, mz - 0.55, Math.PI / 2, 0, 0), K.CLOTH);   // the hawser, coiled down
   c.B.geo(new THREE.TorusGeometry(0.24, 0.055, 6, 14), FIT.rope, c.B.at(hx, y + 0.17, mz - 0.55, Math.PI / 2, 0, 0), K.CLOTH);
   t.lantern(-0.25, (zf + mz) / 2);
+}
+// The junk's hold: two bins of loose cargo behind boards each side of the way forward, sacks and jars of oil in them, casks by
+// the mainmast, a coil of hawser and a lantern under the hatch.
+function junkHold(c, t) {
+  const { B, zf, zx, sole2: y, xh, codes: K, masts } = c, mz = (masts[masts.length - 1] || { z: zx - 1 }).z, x0 = 0.52;
+  for (const sx of [1, -1]) for (const [a, b] of [[zf + 0.75, zf + 2.3], [zf + 2.45, mz - 0.7]]) {
+    for (let k = 0; k < 3; k++) t.box(0.03, 0.15, b - a, FIT.crate, sx * x0, y + 0.09 + k * 0.17, (a + b) / 2);   // the bin boards, on their stanchions
+    for (const z of [a, (a + b) / 2, b]) t.box(0.07, 0.62, 0.07, c.PAL.beam, sx * (x0 + 0.045), y + 0.31, z);
+    for (const z of [a, b]) for (let k = 0; k < 3; k++) { const x1 = xh(z, y + 0.09 + k * 0.17) - 0.03; if (x1 > x0 + 0.1) t.box(x1 - x0, 0.15, 0.03, FIT.crate, sx * (x0 + x1) / 2, y + 0.09 + k * 0.17, z); }
+    t.block(sx * x0, sx * 9, a, b);
+    for (let i = 0, z = a + 0.32; z < b - 0.25; z += 0.42, i++) {
+      if ((i + (sx > 0 ? 0 : 1)) % 3 === 2) { for (const dx of [0.22, 0.48]) { const g = new THREE.LatheGeometry([[0.01, 0], [0.09, 0], [0.16, 0.14], [0.17, 0.28], [0.1, 0.42], [0.07, 0.45], [0.09, 0.48]].map((q) => new THREE.Vector2(q[0], q[1])), 12); B.geo(g, i % 2 ? '#6d4a34' : '#4f5b45', B.at(sx * (x0 + dx), y, z), K.PAINT); B.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), FIT.canvas, B.at(sx * (x0 + dx), y + 0.485, z), K.CLOTH); } }   // glazed oil jars, tied down with cloth
+      else for (const [dx, dy, s] of [[0.24, 0, 0.95], [0.56, 0.02, 0.95], [0.38, 0.24, 0.85]]) t.sailbag(sx * (x0 + dx), y + dy, z, s, i % 2 ? FIT.sack : '#b9a273', 0.15);
+    }
+  }
+  for (const [x, z] of [[0.62, mz - 0.28], [0.62, mz + 0.24], [-0.62, mz - 0.28]]) t.cask(x, y + 0.24, z, 0.18, 0.48);
+  B.geo(new THREE.TorusGeometry(0.26, 0.055, 6, 14), FIT.rope, B.at(-0.66, y + 0.06, mz + 0.3, Math.PI / 2, 0, 0), K.CLOTH); B.geo(new THREE.TorusGeometry(0.2, 0.05, 6, 12), FIT.rope, B.at(-0.66, y + 0.16, mz + 0.3, Math.PI / 2, 0, 0), K.CLOTH);
+  t.block(-0.98, -0.34, mz - 0.02, mz + 0.62);
+  t.lantern(0.3, zf + 0.6); t.lantern(-0.3, mz - 0.4);
 }
 // The racing yacht: pipe cots folded up against the hull, sail bags forward of the mast.
 function yachtPeak(c, t) {
@@ -276,13 +384,13 @@ function sloopCuddy(c, t) {
   t.box(2 * xl, 0.36, 0.2, c.PAL.wall[0], 0, yl + 0.18, zf - 0.1, K.PBOARD);   // the locker on the forward bulkhead, its door and catch
   t.box(2 * xl - 0.08, 0.28, 0.012, c.PAL.trim, 0, yl + 0.18, zf - 0.205, K.PANEL);
   c.B.geo(new THREE.SphereGeometry(0.014, 6, 4), c.COL.brass, c.B.at(0.08, yl + 0.18, zf - 0.215), K.METAL);
-  // a galvanised bucket with a lanyard, and a primus stove beside it, on the sole forward
-  c.B.geo(new THREE.CylinderGeometry(0.12, 0.09, 0.2, 12, 1, true), '#9aa2a6', c.B.at(0.02, sole + 0.1, zf - 0.42), K.METAL);
-  c.B.geo(new THREE.CircleGeometry(0.09, 12), '#7f888c', c.B.at(0.02, sole + 0.003, zf - 0.42, -Math.PI / 2, 0, 0), K.METAL);
-  c.B.geo(new THREE.TorusGeometry(0.12, 0.006, 4, 12, Math.PI), '#6f777b', c.B.at(0.02, sole + 0.2, zf - 0.42, 0, 0, 0), K.METAL);
-  c.B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 12), '#b8893c', c.B.at(-0.06, sole + 0.035, zf - 0.72), K.METAL);   // the primus: a brass tank,
-  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; c.B.rod(V(-0.06, sole + 0.07, zf - 0.72), V(-0.06 + Math.cos(a) * 0.07, sole + 0.14, zf - 0.72 + Math.sin(a) * 0.07), 0.005, 0.005, c.COL.iron, 4); }   // its pot legs
-  c.B.geo(new THREE.TorusGeometry(0.03, 0.006, 4, 10), c.COL.iron, c.B.at(-0.06, sole + 0.1, zf - 0.72, Math.PI / 2, 0, 0), K.METAL);
+  // a galvanised bucket with a lanyard, and a primus stove beside it, under it, out of the way
+  c.B.geo(new THREE.CylinderGeometry(0.12, 0.09, 0.2, 12, 1, true), '#9aa2a6', c.B.at(0.1, sole + 0.1, zf - 0.14), K.METAL);
+  c.B.geo(new THREE.CircleGeometry(0.09, 12), '#7f888c', c.B.at(0.1, sole + 0.003, zf - 0.14, -Math.PI / 2, 0, 0), K.METAL);
+  c.B.geo(new THREE.TorusGeometry(0.12, 0.006, 4, 12, Math.PI), '#6f777b', c.B.at(0.1, sole + 0.2, zf - 0.14, 0, 0, 0), K.METAL);
+  c.B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 12), '#b8893c', c.B.at(-0.12, sole + 0.035, zf - 0.13), K.METAL);   // the primus: a brass tank,
+  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; c.B.rod(V(-0.12, sole + 0.07, zf - 0.13), V(-0.12 + Math.cos(a) * 0.07, sole + 0.14, zf - 0.13 + Math.sin(a) * 0.07), 0.005, 0.005, c.COL.iron, 4); }   // its pot legs
+  c.B.geo(new THREE.TorusGeometry(0.03, 0.006, 4, 10), c.COL.iron, c.B.at(-0.12, sole + 0.1, zf - 0.13, Math.PI / 2, 0, 0), K.METAL);
   t.oilskin(-0.42, sole + 0.85, za + 0.012, 1);
 }
 // The pearl lugger: the divers' gear on the forward bulkhead and a shell box under the table end.
@@ -293,8 +401,8 @@ function luggerGear(c, t) {
   c.B.geo(new THREE.CircleGeometry(0.06, 14), '#bfe0e6', c.B.at(gx, y + 0.05, za + 0.047), K.PAINT);
   c.B.rod(V(gx - 0.07, y + 0.05, za + 0.02), V(gx + 0.07, y + 0.05, za + 0.02), 0.006, 0.006, '#2a2a2a', 4);
   c.B.geo(new THREE.SphereGeometry(0.11, 8, 6), '#c9b98a', c.B.at(gx - 0.2, y - 0.05, za + 0.08, 0, 0, 0, 1, 1.4, 0.6), K.CLOTH);   // a net bag on its hook
-  t.box(0.36, 0.16, 0.24, '#7a4a2e', -0.05, sole + 0.09, zf - 0.6, K.PANEL);   // the shell box, its lid open on mother-of-pearl
-  for (let i = 0; i < 5; i++) c.B.geo(new THREE.SphereGeometry(0.05, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), '#f0ebe2', c.B.at(-0.17 + i * 0.06, sole + 0.16, zf - 0.6 + (i % 2) * 0.04, 0, i, 0, 1, 0.35, 1), K.PAINT);
+  t.box(0.36, 0.16, 0.24, '#7a4a2e', -0.05, sole + 0.09, zf - 0.16, K.PANEL);   // the shell box, its lid open on mother-of-pearl
+  for (let i = 0; i < 5; i++) c.B.geo(new THREE.SphereGeometry(0.05, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), '#f0ebe2', c.B.at(-0.17 + i * 0.06, sole + 0.16, zf - 0.18 + (i % 2) * 0.04, 0, i, 0, 1, 0.35, 1), K.PAINT);
 }
 // The catamaran's saloon: a dinette forward to port, the long port settee, a cross seat along the forward wall and a stool,
 // round a fixed table with fiddles (the fleet's own table, when fitted, stands aft of it by the seat).

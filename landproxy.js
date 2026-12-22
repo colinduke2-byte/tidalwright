@@ -9,7 +9,7 @@
 // by more than a few metres (an eruption's lava: terrain.js groundDirtySince; a dug hole is too small to show).
 import * as THREE from 'three';
 import { SHARED, LAYER } from './shared.js';
-import { HAZE } from './horizon.js';
+import { HAZE, MELT_GLSL } from './horizon.js';
 import { islands as regionIslands, REGION, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's islands
 import { frameBudget } from './lod.js';
 import { groundDirtySince } from './terrain.js';
@@ -24,7 +24,8 @@ const VERT = /* glsl */`
   attribute vec3 color; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
   void main() { vCol = color; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 const FRAG = /* glsl */`
-  uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar; uniform vec4 uHazeP;
+  uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar;
+  ${MELT_GLSL}
   varying vec3 vCol; varying vec3 vN; varying vec3 vW;
   void main() {
     if (vW.y < -0.12) discard;
@@ -32,10 +33,11 @@ const FRAG = /* glsl */`
     float g = dot(n, uSunDir) * 0.5 + 0.5;
     float band = g < 0.25 ? 0.353 : g < 0.5 ? 0.667 : g < 0.75 ? 0.922 : 1.0;
     vec3 irr = mix(uHemiGnd, uHemiSky, n.y * 0.5 + 0.5) + uSunCol * band;
-    // the same height-aware haze as the toon land and the water (horizon.js twHazeScale)
-    float hH = uHazeP.y, ha = max(cameraPosition.y, 0.0) / hH, hb = max(vW.y, 0.0) / hH, hd = hb - ha;
-    float hm = (abs(hd) < 0.002 ? exp(-0.5 * (ha + hb)) : (exp(-ha) - exp(-hb)) / hd) * uHazeP.x;
-    float a = 1.0 - smoothstep(uFogNear, uFogFar, distance(cameraPosition, vW) * hm);
+    // the haze of the toon land itself (shared.js), so a far island and its reflection fade together: the same height-aware
+    // distance haze with the same most, and the same melt at the foot (horizon.js). The camera is the mirror image, under the sea.
+    float eye = abs(cameraPosition.y), d = distance(cameraPosition, vW);
+    float a = 1.0 - max(smoothstep(uFogNear, uFogFar, d * twHazeScale(eye, vW.y)) * uHazeP.z,
+      twFootMelt(d, vW.y, eye, smoothstep(uFogNear, uFogFar, d * twHazeScale(eye, 0.0))));
     gl_FragColor = vec4(vCol * irr * 0.31831, a);
     #include <colorspace_fragment>
   }`;

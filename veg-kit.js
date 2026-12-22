@@ -97,3 +97,13 @@ export const HOME_CLEAR = [
   // the two carving stones on the Key (carvings.js), at their present sites and where the layout pass moves them
   [-34, -16, 2.5], [38, -22, 2.5], [-32.5, -21.5, 2.5], [41.5, -20.5, 2.5],
 ];
+/** The jetty, the boat shed and the aquarium stand on the beach itself: [x, z, ry, half width, back, front (m)] of the ground each covers at its biggest (home.js
+ *  PLOTS and its drawings). Shore rocks and palms keep off it; offShorePlots(x, z) -> null, or the nearest free place to its side [x, z]. */
+export const SHORE_PLOTS = [[39, 28, 0.57, 2.6, -4, 40], [53, 23, 0.57, 4.6, -8, 12], [19, 41, 0.57, 6.2, -9, 8]];
+export function offShorePlots(x, z, pad = 0) {
+  for (const [px, pz, ry, hw, z0, z1] of SHORE_PLOTS) {
+    const c = Math.cos(ry), s = Math.sin(ry), dx = x - px, dz = z - pz, u = dx * c - dz * s, v = dx * s + dz * c;
+    if (Math.abs(u) < hw + pad && v > z0 - pad && v < z1 + pad) { const q = (hw + pad + 0.01) * (u < 0 ? -1 : 1) - u; return [x + q * c, z - q * s]; }
+  }
+  return null;
+}

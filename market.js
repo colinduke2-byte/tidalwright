@@ -8,7 +8,7 @@ import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { canBag } from './fight.js';   // what can be kept at all (release-only and aquarium fish never reach the bag)
 import { LIVE_BONUS } from './galley.js';
 import { visibleTabs, noteVisit, unlockAllTabs, grouped, groupOf } from './market-tabs-rules.js';   // which tabs a new player sees, and their groups
-import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins } from './shop-ui.js';   // Phase 14: the shared shop pieces
+import { priceCell, buyButton, createConfirm, sellRow, leastFreshFirst, keepScroll, tabStep, stepId, walkButtons, focusFirst, decorateBuys, ensureShopCss, fmtCoins, WALK_AWAY } from './shop-ui.js';   // Phase 14: the shared shop pieces
 import { MARKET_TEXT as MT } from './shop-text.js';
 import { POSTER_BY, supplyMult } from './cooking.js';   // Phase 14 (SH-05, SH-24): the posters' orders, and how much the market has of a fish
 import { DAY_SECONDS } from './state.js';
@@ -38,7 +38,6 @@ export const PRICES = {
 const FALLBACK_PRICE = { base: 5, perKg: 1 };   // any species not listed above
 const SWING = 0.15;                              // daily price swing: +/- 15% per species
 const SELL_FROM_HOLD_RADIUS = 30;                // m from the dock
-const WALK_AWAY = 5;                             // m: the panel closes beyond this
 
 /** Phase 14 (B-01): the species on the Price list are the ones this market buys: any that can be kept in the bag (fight.js canBag:
  *  not protected, release-only or aquarium) and that the stall does not refuse (cooking.js state.unsellable). Crabs, lobsters and
@@ -227,14 +226,14 @@ export function createMarket({ scene, world, state, camera, boat }) {
 
   function open() {
     if (isOpen || sleeping) return;
-    isOpen = true; tab = 'sell'; note = ''; noteBad = false; confirmAll = false; undo = null; confirm.clear();
+    isOpen = true; pauseHold(state, 'market', () => isOpen); tab = 'sell'; note = ''; noteBad = false; confirmAll = false; undo = null; confirm.clear();
     noteVisit(state.g);   // market-tabs-rules.js: visits help unlock the later tabs
     document.body.appendChild(root); render(); state.save();
     focusFirst(panel, '.twm-tabs button.on');   // SH-12: the keyboard starts on the current tab
     unsub = state.on('change', () => { if (isOpen) render(); });
   }
   function close() {
-    if (!isOpen) return; isOpen = false; root.remove(); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
+    if (!isOpen) return; isOpen = false; root.remove(); pauseRelease(state, 'market'); if (unsub) { unsub(); unsub = null; } undo = null; confirm.clear();
   }
 
   const boatAtDock = () => {

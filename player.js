@@ -16,11 +16,11 @@ import { handNetOnly } from './fight.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
-import { buildCharacter, createAnimator, finRest } from './character.js';
+import { buildCharacter, createAnimator, finRest, AIR } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { onMarkedWay } from './trails.js';   // p14 I-05: a marked path's cut steps climb like a stair (SLOPE_MAX_BUILT)
 import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
-import { helmLean, HELM as HELMSEAT, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
+import { helmLean, tillerLean, wheelGrips } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
@@ -203,7 +203,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   };
   const cur = anim.cur;   // the blended pose (channel -> value)
   // what animate() tells the animator (see character.js createAnimator), and the same for the seated sailor
-  const AS = { mode: 'walk', speed: 0, vy: 0, yawRate: 0, wade: 0, slope: 0, grounded: true, tool: 'spear', holding: true, charge: 0, throwT: 0, reload: 0,
+  const AS = { mode: 'walk', speed: 0, moveF: 1, moveS: 0, frame: null, vy: 0, yawRate: 0, wade: 0, slope: 0, grounded: true, tool: 'spear', holding: true, charge: 0, throwT: 0, reload: 0,
     rod: 0, rodPower: 0, rodT: 0, rodRun: 0, reel: 0, toolDir: null, transit: null, knocked: 0, strokePh: null,
     stroke: null, glide: 0, duck: 0, gasp: 0, plunge: 0, header: false, airDive: false, gun: null, bed: 0, bedSlope: 0 };
   // a speargun in the hand (AS.gun, see character.js actions): raised to the eye, loading a band, the kick of a shot
@@ -1059,7 +1059,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
 
   // where the spear in the hand points: along the aim while drawing, else carried (see below)
-  const satDown = () => player.mode === 'crew' && player.benchSeat > 0 && !st.charging && !st.transit && spearSt.state === 'hand';   // on the catamaran's bench: the spear is laid by
+  const satDown = () => (player.lie || (player.mode === 'crew' && player.benchSeat > 0)) && !st.charging && !st.transit && spearSt.state === 'hand';   // on the catamaran's bench, or lying down: the spear is laid by
   function spearDir(out) {
     if (isGun()) return out.copy(GD);
     if (st.charging) return out.copy(A.dir);
@@ -1598,7 +1598,11 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.knockT > 0) st.knockT = Math.max(0, st.knockT - dt / 1.8);
     AS.mode = m; AS.speed = hs; AS.vy = st.vy; AS.yawRate = st.yawRate; AS.wade = st.wade; AS.slope = st.slope; AS.grounded = st.grounded;
     // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard
-    AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.indoors = !!player.indoors;
+    AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.frame = m === 'crew' ? boat.group.matrixWorld : null;
+    // which way over the ground against the way the body faces: aiming, he steps sideways and back (character.js legPath)
+    { const go = hs > 0.3 && !water && st.charging, sy = Math.sin(st.yaw), cy = Math.cos(st.yaw), f = go ? (velocity.x * sy + velocity.z * cy) / hs : 1, s = go ? (velocity.x * cy - velocity.z * sy) / hs : 0; AS.moveF += (f - AS.moveF) * damp(14, dt); AS.moveS += (s - AS.moveS) * damp(14, dt); }
+    AS.indoors = !!player.indoors; AS.tight = m === 'crew' ? player.tight || 0 : 0;   // (tight: the spear is held upright)
+    { const w = ocean.wind, v = boat.speed || 0; if (w) { AIR.x = Math.sin(w.dir) * w.speed; AIR.z = Math.cos(w.dir) * w.speed; AIR.ax = AIR.x - Math.sin(boat.heading) * v; AIR.az = AIR.z - Math.cos(boat.heading) * v; } }   // what hair and ribbons hang in
     AS.tool = tool; AS.holding = spearSt.state === 'hand'; AS.charge = st.charging ? st.charge : 0; AS.throwT = st.throwT / 0.3;
     AS.reload = tool === 'spear' ? Math.min(1, st.reloadT / RELOAD) : 0; AS.knocked = st.knockT; AS.strokePh = water ? st.ph : null;
     // swimming (agent F): which stroke, gliding, the duck-dive pike, the breath after surfacing, the plunge after a jump in
@@ -1610,7 +1614,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // running or jumping off an edge over deep water: a header, not a pencil drop
     AS.airDive = m === 'walk' && !st.grounded && !T && (AS.airDive || (hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5));   // (once it is a header it stays one down to the water)
     AS.rod = 0; AS.toolDir = null; AS.gun = null;
-    AS.seat = satDown() ? player.benchSeat : 0;   // sat on the catamaran's stern bench (crew.js)
+    AS.chill = player.chill ? player.chill.meter : 0;   // the cold (coldwater.js): he hunches, hugs himself and shivers
+    // lying down (a net, a bunk): whoever puts him there sets player.lie = { h: height of it above his feet (m), prop: 0..1, yaw? }; he gets up when he moves off, aims or is put somewhere else
+    { const L = player.lie; if (L) L.at ??= player.placed | 0; if (L && (L.at !== (player.placed | 0) || (m !== 'crew' && m !== 'walk') || T || hs > 0.35 || st.charging || !st.grounded)) player.lie = null; AS.lie = player.lie ? player.lie.h : null; AS.lieProp = player.lie ? player.lie.prop ?? 0 : 0; if (player.lie && player.lie.yaw != null) st.yaw += wrap(player.lie.yaw - st.yaw) * damp(5, dt); }
+    AS.seat = satDown() ? player.benchSeat || 0 : 0;   // sat on the catamaran's stern bench (crew.js)
     // using a fitting aboard (cabins.js sets player.using = { x, z in the boat's frame, act, t s }): turn to it and lean in, until the time is up or you walk off
     { const U = player.using; AS.act = null;
       if (U) {
@@ -1652,18 +1659,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     anim.update(dt, t, AS);
     ch.root.updateMatrixWorld(true);
     BED.settle((m === 'swim' || m === 'dive') && !st.transit, dt);
-    if (WC.pend) { WC.pend = false; const d = WC.y - ch.pelvis.getWorldPosition(_wc).y; if (Math.abs(d) < WADE_CARRY.most) WC.off += d; }
+    if (WC.pend) { WC.pend = false; BED.soft = 0.8; const d = WC.y - ch.pelvis.getWorldPosition(_wc).y; if (Math.abs(d) < WADE_CARRY.most) WC.off += d; }
     if (WC.off) { ch.root.position.y += WC.off; ch.root.updateMatrixWorld(true); WC.off *= 1 - damp(1 / WADE_CARRY.ease, dt); if (Math.abs(WC.off) < 1e-4) WC.off = 0; }
     st.moveBlend = anim.st.mb;
     if (T) return;
     // splashes: a ring per wading step, one where each crawl stroke enters, slow ones while treading water
-    const half = Math.floor(anim.st.ph / Math.PI);
+    const off = water ? 0 : 0.5, half = Math.floor(anim.st.ph / Math.PI - off);   // (on foot: as each foot comes down)
     if (!water) {
-      if (half !== Math.floor(ph0 / Math.PI) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
+      if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
         const gy = world.groundAt(position.x, position.z);
         sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
       }
-      if (half !== Math.floor(ph0 / Math.PI) && st.wade > 0.12 && hs > 0.5) ring(position.x + Math.sin(st.yaw) * 0.3, position.z + Math.cos(st.yaw) * 0.3, t, 0.15, 0.5 + 0.7 * st.wade, 0.7, 0.5);
+      if (half !== Math.floor(ph0 / Math.PI - off) && st.wade > 0.12 && hs > 0.5) ring(position.x + Math.sin(st.yaw) * 0.3, position.z + Math.cos(st.yaw) * 0.3, t, 0.15, 0.5 + 0.7 * st.wade, 0.7, 0.5);
     } else if (m === 'swim' && half !== st.strokeHalf) {
       st.strokeHalf = half;
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
@@ -1688,12 +1695,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     HS.mode = wheel && wheel.obj ? 'wheel' : 'helm';   // a ship: standing at her wheel, both hands on it (helmseats.js)
     if (HS.mode === 'wheel') { wheelGrips(boat.debug.model, HS.wheelL, HS.wheelR); HS.tiller = null; }
     else if (tillerObj) {
-      HS.tillerSide = captain.position.x < -0.06 ? 1 : captain.position.x > 0.06 ? -1 : HS.tillerSide;    // sitting to starboard: the left hand steers
+      { const dx = boat.debug.model.tiller.position.x - captain.position.x; HS.tillerSide = dx > 0.06 ? 1 : dx < -0.06 ? -1 : HS.tillerSide; }    // the tiller to port of him: the left hand steers (the fjord boat's is on her starboard quarter: always the right)
       tillerObj.updateWorldMatrix(true, false);
-      HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
+      HS.tiller = tillerObj.localToWorld(boat.debug?.model?.helmHand ? _till.fromArray(boat.debug.model.helmHand) : _till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
     HS.duck = boat.duck ?? 0;   // ocean.js: he ducks while the boom comes across in a tack or a gybe
-    HS.heel = helmLean(boat); HS.tillerLean = HELMSEAT.tillerLean;   // he sits on the seat as she heels, leans his back against it and over to the tiller
+    HS.heel = helmLean(boat); HS.tillerLean = tillerLean(boat.debug?.model);   // he sits on the seat as she heels, leans his back against it and over to the tiller
     helmAnim.update(dt, t, HS);
   }
 

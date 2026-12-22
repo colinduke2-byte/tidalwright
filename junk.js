@@ -306,6 +306,10 @@ export function buildJunkGear(B, D, G, K) {
     { const fN = V(0, 0, 1); B.quad(V(bm, y - 0.02, z + 0.02), V(-bm, y - 0.02, z + 0.02), V(-bm, y + Q.h * 0.42, z + 0.02), V(bm, y + Q.h * 0.42, z + 0.02), C.cabin, fN, fN, fN, fN); }
     B.box(2 * bm + 0.04, 0.045, 0.07, C.trim, 0, y + Q.h * 0.42, z + 0.004);
     for (let k = -2; k <= 2; k++) D.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.012, 8), C.brass, D.at(k * bm * 0.4, y + Q.h * 0.2, z - 0.02, Math.PI / 2, 0, 0));
+    // her transom's planks run across it: the seams under her name, a gilt bead over them
+    const hb = (q) => K.halfBreadth(z + 0.001, q) - 0.03, yb = y - 0.62;
+    B.box(2 * hb(yb), 0.035, 0.03, C.brass, 0, yb, z - 0.012);
+    for (let q = yb - 0.2; q > 0.34; q -= 0.2) D.box(2 * hb(q), 0.014, 0.012, '#3f2a1c', 0, q, z - 0.003);
   }
 
   // ── The derrick on the mainmast: a spar hinged on an iron band on the mast's after side, lying aft in a scissor crutch
@@ -364,9 +368,9 @@ export function buildJunkGear(B, D, G, K) {
 // stern, y 0.9): a big barn-door blade of planks hung on a long stock abaft the transom, deeper than her keel, with its
 // cheek pieces and straps. lv: the rudder part's level: a broader blade, then a shod foot (iron, then bronze).
 export function buildJunkRudder(TB, G, K, lv) {
-  const { C } = K, w = [1.0, 1.14, 1.26, 1.36][lv] * 1.05, deep = 1.9, top = -0.6, z0 = -0.2, shoe = lv > 2 ? '#a8763a' : C.metal;
+  const { C } = K, w = [1.0, 1.14, 1.26, 1.36][lv] * 1.05, deep = 1.9, top = -0.6, z0 = -0.2, shoe = lv > 2 ? '#a8763a' : C.metal, dark = '#' + new THREE.Color(C.bottom).lerp(new THREE.Color('#1b1512'), 0.2).getHexString();
   TB.box(0.1, 0.8, 0.12, C.trim, 0, -0.98, -0.13);                                                            // the stock: its head goes into a trunk in the transom under her name, and up inside to the tiller
-  for (let k = 0; k < 4; k++) { const zz = z0 - w * (k + 0.5) / 4 + 0.06, h = deep - 0.12 * k; TB.box(0.075, h, w / 4 - 0.012, k % 2 ? C.bottom : C.boot || C.bottom, 0, top - h / 2, zz); }   // the blade's planks, shorter toward its after edge
+  for (let k = 0; k < 4; k++) { const zz = z0 - w * (k + 0.5) / 4 + 0.06, h = deep - 0.12 * k; TB.box(0.075, h, w / 4 - 0.012, k % 2 ? C.bottom : dark, 0, top - h / 2, zz); }   // the blade's planks, shorter toward its after edge
   for (const y of [top - 0.35, top - 1.05, top - 1.7]) TB.box(0.1, 0.07, w * 0.86, C.trim, 0, y, z0 - w * 0.43 + 0.06);   // cheek pieces across the planks
   for (const y of [-0.64, -1.02]) TB.box(0.13, 0.05, 0.2, C.metal, 0, y, -0.08);                                // straps on the transom
   if (lv) TB.box(0.11, 0.06, w * 0.9, shoe, 0, top - deep + 0.03, z0 - w * 0.43 + 0.08);

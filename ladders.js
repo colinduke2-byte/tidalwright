@@ -105,24 +105,31 @@ function hitParam(px, py, pz, dx, dy, dz, T, o) {   // Möller–Trumbore: where
   return s >= 0 && s <= 1 ? s : -1;
 }
 export function makeCollider(S) {
-  const T = S.tris, n = T.length / 9, cells = new Map(), key = (i, k) => (i + 4096) * 8192 + (k + 4096);
-  for (let t = 0; t < n; t++) {
-    const o = t * 9, x0 = Math.min(T[o], T[o + 3], T[o + 6]), x1 = Math.max(T[o], T[o + 3], T[o + 6]), z0 = Math.min(T[o + 2], T[o + 5], T[o + 8]), z1 = Math.max(T[o + 2], T[o + 5], T[o + 8]);
-    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let k = Math.floor(z0 / CELL); k <= Math.floor(z1 / CELL); k++) {
-      const c = key(i, k); let a = cells.get(c); if (!a) cells.set(c, a = []); a.push(t);
-    }
+  // the grid as two flat arrays (from[c] .. from[c + 1] in list are cell c's triangles): built once per refit, asked thousands of times
+  const T = S.tris, n = T.length / 9, R = new Int32Array(n * 4); let i0 = Infinity, i1 = -Infinity, k0 = Infinity, k1 = -Infinity;
+  for (let t = 0, o = 0, q = 0; t < n; t++, o += 9, q += 4) {
+    const a = R[q] = Math.floor(Math.min(T[o], T[o + 3], T[o + 6]) / CELL), b = R[q + 1] = Math.floor(Math.max(T[o], T[o + 3], T[o + 6]) / CELL);
+    const c = R[q + 2] = Math.floor(Math.min(T[o + 2], T[o + 5], T[o + 8]) / CELL), d = R[q + 3] = Math.floor(Math.max(T[o + 2], T[o + 5], T[o + 8]) / CELL);
+    if (a < i0) i0 = a; if (b > i1) i1 = b; if (c < k0) k0 = c; if (d > k1) k1 = d;
   }
+  const ni = n ? i1 - i0 + 1 : 0, nk = n ? k1 - k0 + 1 : 0, from = new Uint32Array(ni * nk + 1);
+  for (let q = 0; q < R.length; q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) from[(i - i0) * nk + k - k0 + 1]++;
+  for (let c = 0; c < ni * nk; c++) from[c + 1] += from[c];
+  const list = new Uint32Array(from[ni * nk]), at = from.slice();
+  for (let t = 0, q = 0; t < n; t++, q += 4) for (let i = R[q]; i <= R[q + 1]; i++) for (let k = R[q + 2]; k <= R[q + 3]; k++) list[at[(i - i0) * nk + k - k0]++] = t;
+  const Y = new Float32Array(n * 2); for (let t = 0, o = 0; t < n; t++, o += 9) { Y[t * 2] = Math.min(T[o + 1], T[o + 4], T[o + 7]) - 1e-5; Y[t * 2 + 1] = Math.max(T[o + 1], T[o + 4], T[o + 7]) + 1e-5; }   // (each one's lowest and highest)
   const seen = new Uint32Array(n); let stamp = 0;
   /** The first triangle the segment a -> b passes through: { s (0..1 along it), part } or null. */
   function seg(a, b) {
-    stamp++; let best = 2, bt = -1;
-    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5)));
+    stamp++; let best = 2, bt = -1; const ya = Math.min(a[1], b[1]), yb = Math.max(a[1], b[1]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], plumb = dx === 0 && dz === 0, w = plumb ? 0 : 1, m = plumb ? 0 : Math.max(1, Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5)));   // (a plumb line meets only what stands in its own cell)
     for (let j = 0; j <= m; j++) {
-      const ci = Math.floor((a[0] + dx * j / m) / CELL), ck = Math.floor((a[2] + dz * j / m) / CELL);
-      for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
-        const list = cells.get(key(ci + di, ck + dk)); if (!list) continue;
-        for (let q = 0; q < list.length; q++) {
-          const t = list[q]; if (seen[t] === stamp) continue; seen[t] = stamp;
+      const ci = Math.floor((a[0] + (m && dx * j / m)) / CELL), ck = Math.floor((a[2] + (m && dz * j / m)) / CELL);
+      for (let di = -w; di <= w; di++) for (let dk = -w; dk <= w; dk++) {
+        const gi = ci + di - i0, gk = ck + dk - k0; if (gi < 0 || gk < 0 || gi >= ni || gk >= nk) continue;
+        const c = gi * nk + gk;
+        for (let q = from[c]; q < from[c + 1]; q++) {
+          const t = list[q]; if (seen[t] === stamp) continue; seen[t] = stamp; if (Y[t * 2] > yb || Y[t * 2 + 1] < ya) continue;
           const s = hitParam(a[0], a[1], a[2], dx, dy, dz, T, t * 9); if (s >= 0 && s < best) { best = s; bt = t; }
         }
       }
@@ -189,7 +196,7 @@ function reachable(plan, side, x, z) {
  * The boat's boarding plan. root: her built model (ship.js), G: RIG[tier], tierId: her id, deck: crew.js's deck record
  * ({ Z, Y, W, zmin, zmax, boxes }), up: her fitted parts (a dive platform changes the transom ladder), helm: { x, z, y }.
  */
-export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [], sloopLadder = null }) {
+export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z: -2.15, y: 0.8 }, skip = [], lod = [] }) {
   const S = scanModel(root, skip, lod), PR = profile(S), DK = deckFns(deck), col = makeCollider(S);
   let kind = BOARD.KIND[tierId] || null;
   // freeboard: the rail's lowest top over her middle half
@@ -214,7 +221,7 @@ export function planBoarding({ root, G, tierId, deck, up = {}, helm = { x: 0, z:
     plan.rollCache = new Map();
     return plan;
   }
-  if (kind === 'transom') plan.points.push(...transomPoints(plan, S, G, tierId, up, sloopLadder));
+  if (kind === 'transom') plan.points.push(...transomPoints(plan, S, G, tierId, up));
   else plan.points.push(...sidePoints(plan, kind));
   if (G.landOnDeck) for (const point of plan.points) point.landOnDeck = true;
   return plan;
@@ -262,7 +269,7 @@ function point(id, kind, side, line, over, head, extra = {}) {
   return { id, kind, side, line, over, head, approach: [b[0] + out[0] * BOARD.STAND, b[1], b[2] + out[1] * BOARD.STAND], out, ...extra };
 }
 
-function transomPoints(plan, S, G, tierId, up, sloopLadder) {
+function transomPoints(plan, S, G, tierId, up) {
   const DK = plan.deck, helm = plan.helm, t = G.like ?? G.tier, plateR = t ? 0.44 * (1 + 0.22 * t) : 0.28;
   const lx0 = G.cat ? FLEET.cat.off + 0.34 : tierId === 'sloop' ? 0.5 : plateR + 0.22;   // to port of the name (the catamaran: her port hull's stern, outboard of its rudder)
   const plat = (up.platform | 0) > 0;
@@ -277,7 +284,6 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
       if (Math.abs(x - lx) < 0.3 && y > -0.75 && y < topT + 0.1 && z < zF && !(plat && (nm === 'platform' || nm === 'ladder'))) zF = z;
     }
     let zl = zF - 0.035, ytop = topT + 0.06;
-    if (sloopLadder) { zl = sloopLadder.z; ytop = sloopLadder.y; }   // the sloop's ladder where her old one hung (player.js 'tw-ladder')
     return { zH, zl, ytop };
   };
   // the hooks over her stern and the grab handles (buildLadders draws them) clear of what stands on her deck there (a bait box, a rail)
@@ -314,7 +320,9 @@ function transomPoints(plan, S, G, tierId, up, sloopLadder) {
       const R = P.ladder.rungs.filter((r) => r[1] > 0.4 && !plan.col.seg([lx - W2 - 0.02, r[1] - 0.02, zl + 0.02], [lx + W2 + 0.02, r[1] - 0.02, zl + 0.02])); P.ladder.rungs = R; P.ladder.foot = R.length ? R[0][1] : 0.21; P.ladder.none = !R.length;   // (only rungs above the platform's boards; none: her stern is a step up from it)
       P.platform = { z: zp, y: 0.2 };
       const xp = plateR + 0.22;   // (the platform's own ladder: ship.js, at plateR + 0.22)
-      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
+      // straight to the ladder's foot, or in along the platform first and then across, where her own ladder's hand-holds are in the way
+      const p0 = [xp, 0.23, zp - BOARD.OFF + 0.02], pe = [xp, 0.23, zl - BOARD.FOFF], p1 = [lx, 0.23, zl - BOARD.FOFF], elbow = !!plan.col.seg(p0, p1) && !plan.col.seg(p0, pe) && !plan.col.seg(pe, p1);
+      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], ...(elbow ? [[xp, 0.21, zl - BOARD.FOFF]] : []), [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
       P.approach = [xp, BOARD.FOOT, zp - BOARD.OFF - BOARD.STAND];
     }
   }
@@ -570,7 +578,7 @@ export function jumpRoute(plan, from, side) {
   if (onSwimDeck(plan, from.z)) { const S = plan.swim, x = from.x, near = Math.abs(x - S.ladder) < 0.4 ? S.ladder - Math.sign(S.ladder - x || 1) * 0.55 : x;   // straight off its after edge, beside the ladder
     return [{ x, y: from.y, z: from.z, w: false, u: 0 }, { x: near, y: S.y, z: S.z0 + 0.12, w: false, u: 0.3 }, { x: near, y: -0.95, z: S.z0 - 1.5, w: true, u: 1, arc: 0.5 }]; }
   const PR = plan.prof, C = plan.col, z = from.z, low = PR.at(PR.low, z, 0.6);
-  if (arcClear(C, plainJump(from, side)) && Math.abs(from.x + side * 2.2) > low + 0.4) return null;
+  if (arcClear(C, plainJump(from, side)) && arcClear(C, plainJump(from, side, 16)) && Math.abs(from.x + side * 2.2) > low + 0.4) return null;
   const hb = PR.at(PR.hb, z, 0.3);
   let H = from.y;
   for (let x = Math.abs(from.x); x <= hb + 0.1; x += 0.08) H = Math.max(H, C.topNear(side * x, z, 0.12, from.y + 3, from.y - 0.3));
@@ -674,10 +682,9 @@ export function fitBoarding(boat, model, spec = {}) {
   deck = deck || (tierId === 'sloop' ? SLOOP_DECK : null); G = G || { tier: 0 };
   if (!deck) { boat.boardingWant = spec; return null; }   // (the sloop before crew.js has loaded: ensureBoarding fits her later)
   const own = boat.group.getObjectByName('tw-ladder');
-  const sloopLadder = tierId === 'sloop' && own ? { z: own.position.z, y: own.position.y } : null;
   if (own) own.visible = false;   // (the sloop's old wooden one: hers is drawn here now, a proper swim ladder where it hung)
   const skip = [model.captain, model.boomPivot, model.hidden, model.rig, model.jib, ...(model.extra?.booms || []).map((b) => b.pivot)];
-  const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail], sloopLadder });
+  const plan = planBoarding({ root: model.root, G, tierId, deck, up, helm: { x: 0, z: -2.15, y: helmY }, skip, lod: [model.detail] });
   const g = buildLadders(plan, mats());
   for (const c of g.children) { c.castShadow = false; c.receiveShadow = false; }
   boat.group.add(g);

@@ -13,8 +13,8 @@
 // with it (ship.js, helmseats.js, cockpits.js read G.lift); every other boat has none, so nothing of theirs moves.
 //
 // Milestone 2: her ship's boat (rig.shipsBoat: the dinghy on chocks; shipsboat.js lowers and hoists it at anchor) and her
-// cabins below (cabin: the great cabin, the galley, the hold and the crew's fo'c'sle; cabins.js and cabinfit.js). Still to
-// come: the harbour tow. She steers with a wheel, her helmsman standing at it (helmseats.js, rig.wheel).
+// cabins below (cabin: the great cabin, the galley, the hold and the crew's fo'c'sle; cabins.js and cabinfit.js). She takes
+// the harbour tow (tow.js; harbourTow above). She steers with a wheel, her helmsman standing at it (helmseats.js, rig.wheel).
 // She has no sweeps: she is too big to row.
 import * as THREE from 'three';
 
@@ -39,7 +39,7 @@ export const BRIG = {
   id: 'brig',
   // ── her shipyard entry (shipyard.js appends it to TIERS; stats measured by tests/yard/polars.mjs --tier=<tierOf('brig')>) ──
   yard: {
-    id: 'brig', name: 'Brigantine', price: 60000, crew: 2, holdK: 9, lengthM: 24, mastH: 21.9, draught: 3.15,
+    id: 'brig', harbourTow: true, name: 'Brigantine', price: 60000, crew: 2, holdK: 9, lengthM: 24, mastH: 21.9, draught: 3.15,
     text: 'A 24 metre brigantine, the first ship in the yard: square sails on her foremast (a course, a topsail and a topgallant on yards that brace round), a gaff mainsail, and three headsails on a long bowsprit and jib-boom. She carries about 9,000 kilograms of cargo and has the most slots of any boat. Her square sails drive hardest with the wind on the quarter, so she is fast off the wind and slow close to it, and her big hull is steady in a blow. She is too big to row, and she lies alongside only the longest quays.',
     tune: { hull: 1.92, acc: 0.3, turn: 0.42, turnLag: 0.42, flow: 3.6, heel: 0.42, lee: 1.0, knock: 0.32, gale: 4, point: -0.12 }, K: 1.0, polar: { close: 0.3, free: 1.15, run: 1.15 },
     // the square sails' drive against the gaff and headsails' on each point of sail (shipyard.js createSailPlan, squareDrive)
@@ -58,8 +58,8 @@ export const BRIG = {
   // the bulkhead at 2.3, the galley along its starboard side; the hold forward of it under the main hatch (2.4 to 3.8), the
   // mainmast through it; a bulkhead at 8.7 with an open doorway to port of the centre line, and the crew's fo'c'sle beyond it
   // under the deckhouse, to 12.6 (aft of the foremast at 13.7)
-  cabin: { sole: -0.5, za: -0.41, zf: 2.3, xs: 0.6, seat: -0.09, shelf: 0.36, berth: -0.05, ladder: 0.12, hatch: 0.58, walkZ1: 1.0,
-    fwd: { z1: 12.6, step: 0.1, name: 'hold', door: 'door', hatch: [2.4, 3.8], part: { z: 8.7, name: "crew's fo'c'sle", dx: 0.5 } } },
+  cabin: { sole: -0.5, za: -0.41, zf: 2.3, xs: 0.6, seat: -0.09, shelf: 0.36, berth: -0.05, ladder: 0.12, hatch: 0.58, walkZ1: 1.0, chartAt: { x: -0.24, y: 1.46, w: 0.44, dials: 0.68 },
+    fwd: { z1: 12.6, step: 0.1, name: 'hold', door: 'door', doorX: 0.3, hatch: [2.4, 3.8], part: { z: 8.7, name: "crew's fo'c'sle", dx: 0.5 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
     L: 24.0, beamK: 2.62, bul: 0.82, rise: 0.95, keelK: 2.85, lift: LIFT, sprit: 7.6, spritUp: 0.14, rollerX: 0.34, ensignOff: 0.5, gaff: true, brig: true, like: 3, partK: 1.4, wheel: { r: 0.5 }, headFoot: [0, 0.42, 1], bowLamp: 0.2, noBurgee: true, taff: 0.3,
@@ -86,9 +86,9 @@ export const BRIG = {
   },
   // her hull's character (hulls.js HULLS and SHAPES, registered by ship.js under her tier)
   hull: { name: 'brigantine', bow: 'clipper', knee: 0.55, stern: 'counter', keel: { fwd: 0.55, toe: 0.2, root: 0.13, foot: 0.095 },
-    wale: [[2.4, 0.035, 'hull', 0.11], [1.0, 0.008, 'gilt', 0.03], [4.6, 0.03, 'trim', 0.08]], gilt: '#d7b157',
+    wale: [[2.8, 0.035, 'hull', 0.11], [1.0, 0.008, 'gilt', 0.03], [4.6, 0.03, 'trim', 0.08]], gilt: '#d7b157',
     paint: { hull: '#1b2630', stripe: '#e3d6b2', bottom: '#8f3f27', boot: '#ece3cc' } },
-  shape: { dS: [0.26, 0.2, 0.17, 0.16, 0.17, 0.23, 0.33, 0.42], deck: { from: -0.45, ramp: 4, share: 0.55 },
+  shape: { stem: { back: 0.18, over: 0.45, ease: 1.5, run: 1.1 }, dS: [0.26, 0.2, 0.17, 0.16, 0.17, 0.23, 0.33, 0.42], deck: { from: -0.45, ramp: 4, share: 0.55 },
     counter: { len: 1.2, knuckle: 1.0, sweep: 1.6, taper: 0.32, rake: 0.6 } },
   square: SQUARE,
 };
@@ -144,7 +144,7 @@ export function buildSprit(B, D, G, K) {
   for (const z of [bow - 0.2, jb0 + 0.3]) B.geo(new THREE.CylinderGeometry(rS(z) + 0.02, rS(z) + 0.02, 0.1, 10), C.metal, B.at(0, K.spritAt(G, z), z, Math.PI / 2 - steeve, 0, 0));   // gammon iron, a band
   B.box(0.12, 0.42, 0.14, OAK, 0, K.spritAt(G, jb0 - 0.2) + 0.25, jb0 - 0.2);                     // the heel chock of the jib-boom
   B.tag('bobstay');
-  const stemAt = (y) => { let a = bow - 3, b = bow + 0.5; for (let k = 0; k < 30; k++) { const c = (a + b) / 2; if (K.keelAt(c) < y) a = c; else b = c; } return (a + b) / 2; };
+  const stemAt = (y) => { let a = bow - 3, b = bow + 0.5; for (let k = 0; k < 30; k++) { const c = (a + b) / 2; if (K.keelAt(c) < y) a = c; else b = c; } if (K.stem) return K.stem(V(0, y, (a + b) / 2)).z; return (a + b) / 2; };
   const foot = V(0, 0.55, stemAt(0.55) + 0.02), striker = sp(capZ - 0.1, -1.55);
   B.rod(sp(capZ - 0.15, -rS(capZ)), foot, 0.024 * dk, 0.024 * dk, C.wire, 5);                                    // the bobstay
   B.rod(sp(bow + 0.25 * G.sprit, -rS(bow) + 0.02), V(0, 1.1, stemAt(1.1) + 0.02), 0.02 * dk, 0.02 * dk, C.wire, 5);   // the inner bobstay
