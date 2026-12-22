@@ -337,25 +337,43 @@ const B = {
     for (const sx of [-1.2, 1.2]) gdLampPost(K, sx, 4.6, 0.14, 1.5); gdSpill(K, f, 0, 4.1, 1.9, 0.55, 0.14);
     return { boxes, obstacles, walk, spots: { pool: [-2.6, wy, 1.1], view: [0, 0, -2.7], door: [0, 0.28, -5.7] }, top: f.y + 5.6 };
   },
-  carepen(K, f, lv) {   // a quiet pen near the shore; local +z faces the sea
-    const seed = 81; frames(K, f.x, f.y, f.z, f.ry);
-    Kit.plot(K, { ...f, w: 5.0, d: 4.0 }, { seed, stoop: 0.3 }); frames(K, f.x, f.y, f.z, f.ry);
-    fence(K, f, [[-3.2, 2.6], [-3.2, -2.4], [3.2, -2.4], [3.2, 2.6], [0.8, 2.6]], 1.0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 0.2]) post(K, sx * 1.5 - 1.2, sz * 1.2 - 0.9, 0, 1.9, 0.1);
-    K.P.push(-1.2, 0, -2.1); Kit.leanTo(K.P, 3.4, 2.0, 2.05, 1.75, roofFn(THATCH, seed, 0.1), PAL.trim); K.P.pop();
-    K.P.beam([1.2, 0.7, -1.4], [2.4, 0.7, -1.4], 0.08, WOOD); for (const x of [1.3, 2.3]) post(K, x, -1.4, 0, 0.7, 0.08);   // dry perch
-    K.P.box(-1.2, 0.15, -1.2, 2.2, 0.3, 1.0, lin('#c9b48a'));   // straw
-    if (lv >= 2) {   // the shallow wash pool and a separate shelter
-      pool(K, 0.6, 2.4, 0.4, 1.9, 0.18, 0.04, -0.4, WATER, seed);
-      K.P.push(-4.6, 0, 0.4); K.P.box(0, 0.9, 0, 1.8, 1.8, 1.8, boards(WOOD_L, f.y, seed, f.ry)); K.P.pop();
-      K.P.push(-4.6, 1.8, 1.3); Kit.leanTo(K.P, 2.2, 0.0, 0.5, 0.3, roofFn(ROOFC.shingle, seed), PAL.trim); K.P.pop();
-      K.P.box(-4.6, 1.85, 0.4, 2.2, 0.1, 2.2, roofFn(ROOFC.shingle, seed));
+  carepen(K, f, lv) {   // a quiet pen on the level ground above the beach; local +z faces the sea, the footpath runs through both gates
+    const seed = 81, P = K.P, boxes = [], obstacles = [], walk = []; frames(K, f.x, f.y, f.z, f.ry);
+    const run = (style, ...pts) => { for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; cpFence(K, f, ax, az, bx, bz, style, seed + i * 7 + ax * 3 + az); boxes.push({ x: (ax + bx) / 2, z: (az + bz) / 2, hw: Math.abs(bx - ax) / 2 + 0.07, hd: Math.abs(bz - az) / 2 + 0.07 }); } };
+    const gate = (x, z, sd, style) => { cpGate(K, f, x, z, sd, style, seed); for (const s of [-1, 1]) obstacles.push([x + s * 0.8, z, 0.1]); boxes.push({ x: x - 0.8, z: z + sd * 0.78, hw: 0.05, hd: 0.68 }); };
+    const xl = lv === 1 ? -3.3 : -4.9, xr = 3.3, zb = -2.6, zf = 2.6, wall = lv === 1 ? 'drift' : 'reed', front = lv === 1 ? 'drift' : 'rail';
+    // the enclosure: woven driftwood at first, then a reed screen on the landward sides with rope mesh towards the sea
+    run(wall, [-0.8, zb], [xl, zb], [xl, zf]); run(front, [xl, zf], [-0.8, zf]); run(front, [0.8, zf], [xr, zf]);
+    if (lv < 3) run(wall, [xr, zf], [xr, zb], [0.8, zb]); else { run(wall, [xr, zb], [0.8, zb]); run(front, [xr, zf], [xr, 0.55]); }
+    gate(0, zf, 1, front); gate(0, zb, -1, wall);
+    for (let k = 0; k < 16; k++) { const x = -0.6 + 1.2 * hash(k, seed), z = -2.4 + k * 0.33, a = hash(k, seed, 2) * 3, w = 0.16 + 0.12 * hash(k, seed, 3); P.quad([x - w, -0.045, z + w * 0.6], [x + w, -0.045, z + w * 0.8], [x + w * 0.8, -0.045, z - w * 0.6], [x - w * 0.9, -0.045, z - w * 0.7], mulc(lin('#d8c9a2'), 0.8 + 0.12 * a)); }   // shell grit trodden along the walk
+    // the shade: thatch on driftwood posts over a deep straw bed
+    const sx0 = -3.05, sx1 = -1.05; for (const x of [sx0, sx1]) for (const [z, y] of [[-2.3, 2.2], [-0.45, 1.85]]) { gdLimb(P, [x + 0.04, -0.4, z], [x - 0.02, y, z], 0.095, 0.07, lv === 1 ? gdDrift(x + z, seed) : WOOD_D, 6); obstacles.push([x, z, 0.09]); }
+    for (const [z, y] of [[-2.3, 2.2], [-0.45, 1.85]]) P.beam([sx0 - 0.25, y, z], [sx1 + 0.25, y + 0.02, z], 0.11, gdDrift(z, seed)); for (const x of [sx0, sx1]) P.beam([x, 2.24, -2.45], [x, 1.84, -0.3], 0.08, gdDrift(x, seed));
+    P.push((sx0 + sx1) / 2, 0, -2.62); aqThatch(P, 2.5, 2.35, 2.42, 1.93, seed); P.pop();
+    cpNest(P, -2.05, -1.45, 0.82, seed);
+    // the dry perch: a rope-bound cross pole, a lower branch beside it, and a stone water bowl
+    cpPerch(P, 2.2, -1.65, seed); obstacles.push([2.2, -1.65, 0.12]);
+    if (lv === 1) { P.lathe(1.9, -0.12, 0.5, [[0.42, 0], [0.46, 0.16], [0.36, 0.19], [0.3, 0.12], [0, 0.11]], 8, mulc(PAL.stone, 0.95)); P.lathe(1.9, 0.045, 0.5, [[0.34, 0], [0, 0.005]], 8, AQ_WATER); P.push(2.6, -0.06, 1.7, 0.4); cpPail(P, seed); P.pop(); cpBird(P, 0.8, cpG(K, f, 0.8, zf) + 1.13, zf, 0.5, gdDrift(1, seed), gdDrift(4, seed)); }
+    if (lv >= 2) {   // the wash pool with its pump and a ramp to walk up, and the small shelter on its own at the quiet end
+      const c = [], R = 0.86, px = 1.88, pz = 1.12; for (let i = 0; i < 8; i++) { const a = -Math.PI / 8 + i / 8 * Math.PI * 2; c.push([px - Math.sin(-a) * R, pz + Math.cos(a) * R]); }
+      aqPool(K, f, c, { floor: () => -0.01, wy: 0.24, rim: 0.3, seed: seed + 3, bed: lin('#cfc09a'), low: true }); boxes.push({ x: px, z: pz, hw: 1.2, hd: 0.5 }, { x: px, z: pz, hw: 0.5, hd: 1.2 });
+      P.beam([px, 0.38, pz - 0.9], [px, -0.08, pz - 1.75], 0.42, WOOD_L, 0.05); for (let i = 0; i < 4; i++) P.box(px, 0.36 - i * 0.1, pz - 1.0 - i * 0.185, 0.42, 0.035, 0.04, WOOD_D, { skip: '-y' });
+      P.push(2.9, -0.06, -0.25, -Math.PI / 2 - 0.35); Kit.prop.pump(P); P.pop(); obstacles.push([2.9, -0.25, 0.2]);
+      cpHut(K, -4.02, 0.55, seed); boxes.push({ x: -4.12, z: 0.55, hw: 0.62, hd: 0.85 });
+      cpBird(P, 0.8, cpG(K, f, 0.8, zf) + 1.24, zf, 0.5, lin('#eef0ea'), lin('#8f9ba3')); P.push(-2.3, -0.06, 2.1, 0.3); cpPail(P, seed); P.pop();
+      P.box(-0.8, 1.3, zf + 0.16, 0.05, 0.05, 0.3, PAL.iron); gdLamp(K, -0.8, 0.98, zf + 0.26); gdSpill(K, f, 0, zf + 0.6, 2.2, 0.45);
     }
-    if (lv === 3) {   // a fenced tidal pen down the beach and a covered handling bay
-      fence(K, f, [[-3.2, 2.6], [-3.2, 11.0], [3.2, 11.0], [3.2, 2.6]], 1.3, 1.6);
-      K.P.push(4.6, 0, -0.6); openShed({ ...K, P: K.P }, { ...f, ...(() => { const [x, z] = toWorld(f, 4.6, -0.6); return { x, z }; })() }, 2.4, 2.6, 2.3, ROOFC.shingle, seed, { rh: 0.9 }); prop(K, 'table', 0, 0, 0, f, 13); K.P.pop();
+    if (lv === 3) {
+      cpBay(K, f, seed, boxes, obstacles, walk);
+      // the tidal pen down the beach: tall netted posts out into the water, with a boarded walk along it for the carer
+      const x0 = -3.4, x1 = 1.7, z0 = 5.3, z1 = 12.0; run('net', [-1.75, z0], [x0, z0], [x0, z1], [-1.6, z1]); run('net', [-0.1, z1], [x1, z1], [x1, z0], [-0.15, z0]);
+      gate(-0.95, z0, -1, 'net'); cpWaterGate(K, f, -0.85, z1, seed); boxes.push({ x: -0.85, z: z1, hw: 0.8, hd: 0.07 });
+      aqDeck(K, f, 1.88, 3.1, 4.3, 12.1, -0.38, seed, false, 'z'); walk.push({ x0: 1.8, x1: 3.15, z0: 4.2, z1: 12.15, y: -0.38 });
+      for (const z of [4.4, 6.9, 9.4, 12.0]) { const g = cpG(K, f, 3.06, z); P.box(3.06, (g - 0.3 + 0.62) / 2, z, 0.13, 0.92 - g, 0.13, WOOD_D); obstacles.push([3.06, z, 0.09]); if (z < 12) { const m = [3.06, 0.3, z + 1.25]; P.beam([3.06, 0.52, z], m, 0.045, PAL.rope); P.beam(m, [3.06, 0.52, z + 2.5], 0.045, PAL.rope); } }
+      P.push(2.62, -0.36, 11.3); Kit.prop.coil(P, seed); P.pop(); gdLampPost(K, 3.06, 12.0, -0.1, 1.45); gdSpill(K, f, 2.5, 11.4, 1.9, 0.5, -0.36); cpRing(P, 1.7, 0.42, 7.4, Math.PI / 2);
     }
-    return { boxes: lv >= 2 ? [{ x: -4.6, z: 0.4, hw: 0.95, hd: 0.95 }] : [], obstacles: [], spots: { pen: [0, 0, 0], gate: [2.0, 0, 3.2], tidal: [0, -f.y, 7.0], door: [2.0, 0, 3.2] } };
+    return { boxes, obstacles, walk, spots: { pen: [0, 0, 0], gate: [0, 0, 3.5], tidal: [-0.9, -f.y, 8.6], door: [0, 0, 3.5] }, top: f.y + (lv === 3 ? 4.2 : 2.6) };
   },
   trophy(K, f, lv, extra) {   // mounted fish on a wall facing local +z
     const seed = 91; frames(K, f.x, f.y, f.z, f.ry);
@@ -496,7 +514,7 @@ const SHELL = {
 
   // carepen
 
-  carepen: () => ({ w: 3.4, d: 2.0, h: 1.9, ox: -1.2, oz: -1.1, col: WOOD, roof: THATCH, rh: 0.4 }),
+  carepen: (l) => ({ h: 0, more: (P) => cpFar(P, l) }),
 
   // trophy
 
@@ -684,21 +702,22 @@ function aqStar(P, x, y, z, r, k) { const c = aqTint([lin('#d8603a'), lin('#a04a
  * water line, a bed coloured through the water, and a faint sheen at the surface (additive, by day too). o.rough: boulders for coping.
  */
 function aqPool(K, f, pts, o) {
-  const P = K.P, { floor, wy, seed } = o, n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[1], 0) / n, w = o.deep ? AQ_DEEP : AQ_WATER, E = [];
+  const P = K.P, { floor, wy, seed, rim = 0.06 } = o, n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[1], 0) / n, w = o.deep ? AQ_DEEP : AQ_WATER, E = [];
   for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), [wx, wz] = toWorld(f, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), g = Math.min(K.H(wx, wz) - f.y - 0.3, -0.7);
+    const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), [wx, wz] = toWorld(f, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), g = Math.min(K.H(wx, wz) - f.y - 0.3, o.low ? -0.25 : -0.7);
     P.push((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, yaw);   // local x along the edge, +z outwards
-    const hgt = 0.06 - g, nc = Math.max(1, Math.round(hgt / 0.44)), m = Math.max(1, Math.round((L + 0.3) / (o.rough ? 0.85 : 1.25)));
+    const hgt = rim - g, nc = Math.max(1, Math.round(hgt / 0.44)), m = Math.max(1, Math.round((L + 0.3) / (o.rough ? 0.85 : 1.25)));
     for (let c = 0; c < nc; c++) for (let k = 0; k < m + (c % 2); k++) {
       const LL = L + 0.34, u0 = Math.max(-LL / 2, -LL / 2 + (k - (c % 2) * 0.5) * LL / m), u1 = Math.min(LL / 2, -LL / 2 + (k + 1 - (c % 2) * 0.5) * LL / m), y0 = g + hgt * c / nc, y1 = g + hgt * (c + 1) / nc; if (u1 - u0 < 0.1) continue;
-      const wet = Math.max(0, Math.min(1, (-0.55 - (y0 + y1) / 2) / 0.5)), col = mixc(mulc(PAL.stone, 0.72 + 0.36 * hash(k + i * 7, c, seed)), PAL.weed, wet * 0.55);
+      const wet = o.low ? 0 : Math.max(0, Math.min(1, (-0.55 - (y0 + y1) / 2) / 0.5)), col = mixc(mulc(PAL.stone, 0.72 + 0.36 * hash(k + i * 7, c, seed)), PAL.weed, wet * 0.55);
       P.box((u0 + u1) / 2, (y0 + y1) / 2, 0.17 + (o.rough ? 0.05 * hash(k, c, seed + i) : 0), u1 - u0 - 0.025, y1 - y0 - 0.02, 0.3, col, { skip: '-y-z' + (c < nc - 1 ? '+y' : '') });
     }
+    P.quad([-L / 2 - 0.1, g, 0.09], [L / 2 + 0.1, g, 0.09], [L / 2 + 0.1, rim - 0.02, 0.09], [-L / 2 - 0.1, rim - 0.02, 0.09], mulc(PAL.stoneD, 0.4));   // the dark behind the joints
     if (o.rough) { const q = Math.max(2, Math.round(L / 0.52)); for (let k = 0; k < q; k++) gdBlob(P, -L / 2 + L * (k + 0.5) / q, 0.02, 0.2, 0.3 + 0.1 * hash(k, i, seed), 0.62, seed + i * 9 + k, [mulc(PAL.stoneD, 0.8), mixc(PAL.stoneL, PAL.stone, hash(k, i, seed + 2))], 3, 6); }
-    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, 0.09, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' }); }
+    else { const q = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < q; k++) P.box(-L / 2 - 0.1 + (L + 0.2) * (k + 0.5) / q, rim + 0.03, 0.2, (L + 0.2) / q - 0.02, 0.12, 0.48, mulc(PAL.granite, 0.85 + 0.24 * hash(k, i, seed)), { skip: '-y' }); }
     // the inner face: wet stone, the water line, then the wall going down into the water
     const y0 = Math.min(floor(...a), floor(...b)) - 0.05, x0 = -L / 2, x1 = L / 2, wet = mulc(PAL.stoneD, 0.7), low = aqTint(wet, 0.55, w), face = (ya, yb, ca, cb) => P.gquad([x1, ya, 0], [x0, ya, 0], [x0, yb, 0], [x1, yb, 0], ca, ca, cb, cb);
-    face(wy + 0.03, 0.06, mulc(wet, 0.8), PAL.stone); face(wy - 0.02, wy + 0.03, [0.62, 0.78, 0.74], [0.62, 0.78, 0.74]); face(y0, wy - 0.02, low, aqTint(wet, 0.1, w));
+    face(wy + 0.03, rim, mulc(wet, 0.8), PAL.stone); face(wy - 0.02, wy + 0.03, [0.62, 0.78, 0.74], [0.62, 0.78, 0.74]); face(y0, wy - 0.02, low, aqTint(wet, 0.1, w));
     P.pop(); const s = Math.max(1, Math.round(L / 0.8)); for (let k = 0; k < s; k++) E.push([a[0] + (b[0] - a[0]) * k / s, a[1] + (b[1] - a[1]) * k / s]);
   }
   const R = [0, 0.4, 0.75, 1], at = (r, k) => { const e = E[k % E.length], x = cx + (e[0] - cx) * R[r], z = cz + (e[1] - cz) * R[r]; return [x, floor(x, z) - (r < 2 ? 0.02 : 0), z]; }, bed = (x, y, z) => { const v = Kit.vnoise(x * 2.3, z * 2.3, seed), l = Kit.vnoise(x * 4.1 + 7, z * 4.1, seed + 3), d = f.y + wy - y; return mulc(aqTint(o.bed, d * (o.deep ? 2.6 : 1.25) * (0.7 + 0.6 * v), w), 0.88 + (l > 0.62 ? 0.34 : 0.1 * l)); };
@@ -817,4 +836,91 @@ function aqFar(P, lv) {
   if (lv === 2) { P.push(0, 0, -2.62); aqFarHip(P, 9.6, 3.5, 2.2, 1.35, THATCH); P.pop(); return; }
   for (const s of [-1, 1]) P.box(s * 2.93, 1.05, -5.8, 3.1, 3.3, 3.15, PAL.stoneL, { skip: '-y+y' });
   P.push(0, 0, -4.5); aqFarHip(P, 9.9, 6.7, 2.62, 1.92, ROOFC.slate); P.box(0, 4.7, 0, 1.7, 0.7, 1.0, PAL.trim, { skip: '-y+y' }); aqFarHip(P, 2.0, 1.4, 5.0, 0.6, ROOFC.slate); P.pop();
+}
+
+// ───────────── the care pen's parts ─────────────
+const CP_REED = lin('#cdb277'), CP_BLUE = lin('#7fa9ae');
+function cpG(K, f, lx, lz) { const [x, z] = toWorld(f, lx, lz); return K.H(x, z) - f.y; }
+/** One straight run of fence, its posts sunk in the ground: 'drift' woven driftwood, 'reed' a tall screen, 'rail' rails and rope mesh, 'net' a netted sea fence with floats. */
+function cpFence(K, f, ax, az, bx, bz, style, seed) {
+  const P = K.P, L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / (style === 'net' ? 1.75 : 1.35))), h = { drift: 1.05, reed: 1.6, rail: 1.05, net: 1.5 }[style], u = [(bx - ax) / L, (bz - az) / L], at = (t, o = 0) => [ax + (bx - ax) * t - u[1] * o, az + (bz - az) * t + u[0] * o], H = (k) => hash(k, seed, 6);
+  const topAt = (t) => { const [x, z] = at(t), g = cpG(K, f, x, z); return style === 'net' ? Math.max(g + h, -f.y + 1.15) : g + h; };
+  for (let k = 0; k <= n; k++) { const [x, z] = at(k / n), g = cpG(K, f, x, z), y = topAt(k / n); if (style === 'drift') gdLimb(P, [x + 0.05 * (H(k) - 0.5), g - 0.35, z], [x, y + 0.02 + 0.2 * H(k + 9), z], 0.085, 0.055, gdDrift(k, seed), 5); else { P.box(x, (g - 0.35 + y + 0.08) / 2, z, 0.12, y + 0.08 - g + 0.35, 0.12, style === 'net' ? PAL.tar : WOOD_D, { skip: '-y+y' }); P.lathe(x, y + 0.08, z, [[0.11, 0], [0, 0.09]], 4, style === 'net' ? PAL.rope : WOOD); } }
+  for (let k = 0; k < n; k++) {
+    const t0 = k / n, t1 = (k + 1) / n, y0 = topAt(t0) - h, y1 = topAt(t1) - h, line = (yy, o0, o1, r, col) => { const a = at(t0, o0), b = at(t1, o1); gdLimb(P, [a[0], y0 + yy, a[1]], [b[0], y1 + yy, b[1]], r * 0.7, r * 0.7, col, 4); };
+    if (style === 'drift') for (let q = 0; q < 5; q++) { const s = (q + k) % 2 ? 1 : -1, a = at(t0 - 0.12 / L, s * 0.075), b = at(t1 + 0.12 / L, -s * 0.075), y = 0.16 + q * 0.19; gdLimb(P, [a[0], y0 + y + 0.06 * (H(q + k * 5) - 0.5), a[1]], [b[0], y1 + y + 0.06 * (H(q + k * 7) - 0.5), b[1]], 0.05 + 0.02 * H(q), 0.035, gdDrift(q + k * 5, seed), 4); }
+    else if (style === 'reed') {
+      const m = 7; for (let q = 0; q < m; q++) { const a = at(t0 + (t1 - t0) * q / m), b = at(t0 + (t1 - t0) * (q + 1) / m), o = q % 2 ? 0.02 : -0.02, yb0 = y0 + (y1 - y0) * q / m + 0.02, tp = h - 0.12 + 0.12 * H(q + k * 11), c = mulc(CP_REED, 0.74 + 0.36 * H(q * 3 + k)); P.quad([a[0] - u[1] * o, yb0, a[1] + u[0] * o], [b[0] - u[1] * o, yb0, b[1] + u[0] * o], [b[0] - u[1] * o, yb0 + tp, b[1] + u[0] * o], [a[0] - u[1] * o, yb0 + tp - 0.03, a[1] + u[0] * o], c); }
+      for (const yy of [0.3, 0.85, 1.36]) line(yy, 0.045, 0.045, 0.055, WOOD);
+    } else {
+      line(h - 0.06, 0, 0, 0.075, style === 'net' ? PAL.rope : WOOD); line(style === 'net' ? 0.35 : 0.2, 0, 0, 0.055, style === 'net' ? PAL.rope : WOOD);
+      const m = style === 'net' ? 3 : 4, lo = style === 'net' ? 0.35 : 0.2, hi = h - 0.08, w = 0.016, p = (t, y) => { const q = at(t0 + (t1 - t0) * t); return [q[0], y0 + (y1 - y0) * t + y, q[1]]; }, c = style === 'net' ? lin('#6f8f86') : PAL.rope, dt = (hi - lo) / (L / n);   // cords crossing at about 45 degrees
+      for (let q = -Math.ceil(dt * m); q < m; q++) for (const s of [0, 1]) { let a = q / m, b = a + dt, ya = lo, yb = hi; if (b <= 0.01) continue; if (a < 0) { ya = lo + (hi - lo) * (-a / dt); a = 0; } if (b > 1) { yb = lo + (hi - lo) * ((1 - (q / m)) / dt); b = 1; } const A = s ? 1 - a : a, B = s ? 1 - b : b; P.quad([p(A, ya)[0], p(A, ya)[1] - w, p(A, ya)[2]], [p(B, yb)[0], p(B, yb)[1] - w, p(B, yb)[2]], [p(B, yb)[0], p(B, yb)[1] + w, p(B, yb)[2]], [p(A, ya)[0], p(A, ya)[1] + w, p(A, ya)[2]], mulc(c, 0.85 + 0.25 * H(q + s * 5))); }
+      if (style === 'net' && Math.max(y0, y1) < -f.y + 0.02) { const q = at((t0 + t1) / 2, 0.02); gdBlob(P, q[0], -f.y + 0.07, q[1], 0.13, 0.85, seed + k, [lin('#a8452e'), lin('#e8703a')], 3, 5); P.beam([q[0], -f.y + 0.1, q[1]], [q[0], (y0 + y1) / 2 + h - 0.06, q[1]], 0.025, PAL.rope); }
+    }
+  }
+}
+/** Two gate posts (0.8 m either side) and a leaf standing open to side sd (+1 seawards). */
+function cpGate(K, f, x, z, sd, style, seed) {
+  const P = K.P, g = cpG(K, f, x, z), h = style === 'reed' ? 1.7 : style === 'net' ? 1.6 : 1.2, c = style === 'drift' ? null : style === 'net' ? PAL.tar : WOOD_D;
+  for (const s of [-1, 1]) if (c) { P.box(x + s * 0.8, g + (h - 0.35) / 2, z, 0.17, h + 0.35, 0.17, c); P.lathe(x + s * 0.8, g + h, z, [[0.15, 0], [0.15, 0.04], [0, 0.13]], 4, WOOD); } else gdLimb(P, [x + s * 0.82, g - 0.4, z], [x + s * 0.8, g + h, z], 0.12, 0.09, gdDrift(s, seed), 6);
+  P.push(x - 0.8, 0, z + sd * 0.12, sd > 0 ? 0 : Math.PI); const ge = cpG(K, f, x - 0.8, z + sd * 0.8), y = Math.max(g, ge) + 0.1, w = 1.3, col = (k) => (c ? mulc(style === 'net' ? CP_BLUE : lin('#6f9a96'), 0.8 + 0.3 * hash(k, seed, 9)) : gdDrift(k + 20, seed)), hh = h - 0.32;
+  for (const u of [0.04, w]) P.box(0, y + hh / 2, u, 0.07, hh, 0.09, col(1)); for (const q of [0.08, hh / 2, hh - 0.06]) P.box(0, y + q, w / 2, 0.05, 0.09, w, col(q * 9), { skip: '-z+z' }); P.beam([0.02, y + 0.1, 0.06], [0.02, y + hh - 0.1, w - 0.04], 0.04, col(5), 0.08); for (let k = 1; k < 4; k++) P.box(-0.03, y + hh / 2, w * k / 4, 0.025, hh - 0.1, 0.13, col(k + 6), { skip: '-y+y' }); P.pop();
+}
+function cpNest(P, x, z, r, seed) {   // straw heaped in a ring, soft in the middle
+  const c = lin('#dcc27a'), n = 11, at = (rr, k, y) => { const a = (k % n) / n * Math.PI * 2, j = 0.88 + 0.24 * hash(k % n, seed, y * 10 | 0); return [x + Math.sin(a) * rr * r * j, y, z + Math.cos(a) * rr * r * j]; }, R = [[1.12, -0.1], [0.95, 0.16], [0.7, 0.24], [0.45, 0.08], [0.001, 0.06]];
+  for (let i = 0; i < 4; i++) for (let k = 0; k < n; k++) P.quad(at(R[i][0], k, R[i][1]), at(R[i][0], k + 1, R[i][1]), at(R[i + 1][0], k + 1, R[i + 1][1]), at(R[i + 1][0], k, R[i + 1][1]), mulc(c, 0.72 + 0.4 * hash(i, k, seed)));
+  for (let k = 0; k < 9; k++) { const a = k * 2.4, d = r * (0.75 + 0.4 * hash(k, seed, 4)), p = [x + Math.sin(a) * d, 0.12 + 0.08 * hash(k, seed, 5), z + Math.cos(a) * d]; P.beam(p, [p[0] + Math.cos(a) * 0.24, p[1] + 0.1 * (hash(k, seed) - 0.3), p[2] - Math.sin(a) * 0.24], 0.018, mulc(c, 1.1)); }
+}
+function cpPerch(P, x, z, seed) {
+  gdLimb(P, [x, -0.4, z], [x + 0.03, 1.25, z], 0.075, 0.055, gdDrift(1, seed), 6); gdLimb(P, [x - 0.62, 1.2, z + 0.05], [x + 0.66, 1.27, z - 0.05], 0.05, 0.04, gdDrift(2, seed), 6); gdLimb(P, [x, 0.5, z], [x - 0.5, 0.86, z + 0.32], 0.045, 0.028, gdDrift(3, seed)); gdLimb(P, [x + 0.01, 0.68, z], [x + 0.36, 0.95, z + 0.26], 0.04, 0.025, gdDrift(4, seed));
+  P.lathe(x + 0.03, 1.14, z, [[0.085, 0], [0.09, 0.09], [0.08, 0.18]], 6, PAL.rope); for (const s of [-0.4, 0.42]) P.box(x + s, 1.235 + s * 0.05, z - s * 0.08, 0.26, 0.12, 0.12, mulc(PAL.rope, 0.85)); P.box(x, 0.02, z + 0.35, 0.55, 0.012, 0.42, lin('#d9bd74'));
+  gdLimb(P, [x + 0.55, -0.2, z + 0.75], [x + 0.55, 0.36, z + 0.72], 0.19, 0.17, gdDrift(6, seed), 7); P.lathe(x + 0.55, 0.355, z + 0.72, [[0.17, 0], [0, 0.01]], 7, gdDrift(9, seed));
+}
+function cpPail(P, seed) { P.lathe(0, 0, 0, [[0.13, 0], [0.18, 0.3], [0.155, 0.3], [0.13, 0.2], [0, 0.19]], 8, lin('#8fa3a0')); for (let i = 0; i < 3; i++) aqFish(P, -0.05 + i * 0.05, 0.24, (i - 1) * 0.05, i * 1.9, 0.24, 3, 0.55, true); P.beam([-0.17, 0.29, 0], [0, 0.42, 0.08], 0.018, PAL.iron); P.beam([0, 0.42, 0.08], [0.17, 0.29, 0], 0.018, PAL.iron); }
+/** A carved seabird on a gate post: the pen's mark, driftwood first and painted later. */
+function cpBird(P, x, y, z, s, c, wing) { P.push(x, y, z, 0.7); gdBlob(P, 0, 0.16 * s, 0, 0.2 * s, 0.8, 5, [mulc(c, 0.8), c], 4, 6); gdLimb(P, [0, 0.2 * s, 0.1 * s], [0, 0.42 * s, 0.2 * s], 0.08 * s, 0.065 * s, c); gdBlob(P, 0, 0.46 * s, 0.22 * s, 0.095 * s, 1, 6, [c, c], 3, 5); gdLimb(P, [0, 0.46 * s, 0.28 * s], [0, 0.43 * s, 0.46 * s], 0.035 * s, 0.01, lin('#e0a040'), 4); for (const sd of [-1, 1]) P.tri([sd * 0.13 * s, 0.27 * s, 0.12 * s], [sd * 0.2 * s, 0.14 * s, -0.05 * s], [sd * 0.05 * s, 0.2 * s, -0.46 * s], wing); P.tri([-0.09 * s, 0.2 * s, -0.15 * s], [0.09 * s, 0.2 * s, -0.15 * s], [0, 0.2 * s, -0.42 * s], c); P.pop(); }
+/** The separate shelter: a small boarded hut on corner stones, a dark round-topped doorway full of straw towards the yard. */
+function cpHut(K, x, z, seed) {
+  const P = K.P, b = (k) => mulc(CP_BLUE, 0.8 + 0.28 * hash(k, seed, 2)), w = 0.6, d = 0.82, h = 1.12; P.push(x - 0.1, 0, z);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(sx * (w - 0.1), -0.02, sz * (d - 0.1), 0.26, 0.26, 0.26, PAL.stoneD);
+  P.box(0, 0.13, 0, 2 * w, 0.08, 2 * d, WOOD); for (let k = 0; k < 6; k++) { const u = -d + (k + 0.5) * d / 3; P.box(-w, 0.125 + h / 2, u, 0.05, h - 0.05, d / 3 - 0.012, b(k), { skip: '-y+y-z+z' }); } for (const sz of [-1, 1]) for (let k = 0; k < 4; k++) { const u = -w + (k + 0.5) * w / 2; P.box(u, 0.125 + h / 2, sz * d, w / 2 - 0.012, h - 0.05, 0.05, b(k + 10 * sz), { skip: '-y-x+x' }); }
+  for (const sz of [-1, 1]) P.box(w, 0.125 + h / 2, sz * (d - 0.2), 0.05, h - 0.05, 0.4, b(20 + sz), { skip: '-y' }); P.box(w, 0.15 + h - 0.18, 0, 0.05, 0.26, 0.86, b(22)); for (const sz of [-1, 1]) P.beam([w + 0.01, 0.82, sz * 0.43], [w + 0.01, 1.03, sz * 0.2], 0.05, b(23), 0.12); P.box(w - 0.03, 0.6, 0, 0.02, 0.94, 0.86, lin('#2a231d')); gdBlob(P, w - 0.08, 0.2, 0, 0.36, 0.5, seed, [lin('#a88c4c'), lin('#e0c678')], 3, 7);
+  P.push(0, 0, 0, Math.PI / 2); Kit.roof(P, 2 * d, 2 * w, 0.15 + h, { col: roofFn(ROOFC.shingle, seed, 0.45), wallCol: b(30), rh: 0.5, oe: 0.16, ov: 0.14, vent: false, trim: PAL.trim }); P.pop();
+  P.pop();
+}
+/** The covered handling bay beside the yard: a boarded lean-to with a work table, shelves, a sling balance and a lamp. */
+function cpBay(K, f, seed, boxes, obstacles, walk) {
+  const P = K.P, x0 = 3.45, x1 = 5.85, z0 = -2.45, z1 = 0.65, fy = 0.12, cx = (x0 + x1) / 2, b = (k) => mulc(CP_BLUE, 0.78 + 0.3 * hash(k, seed, 12)); aqDeck(K, f, x0 - 0.2, x1 + 0.1, z0 - 0.05, z1 + 0.15, fy, seed, false); walk.push({ x0: x0 - 0.25, x1: x1 + 0.1, z0: z0 - 0.05, z1: z1 + 0.15, y: fy });
+  for (const x of [x0, x1]) for (const [z, h] of [[z0, 2.33], [z1, 2.33]]) { footPost(K, f, x, z, h, 0.15); if (z === z1) { obstacles.push([x, z, 0.1]); P.beam([x, 1.95, z], [x + (x === x0 ? 0.42 : -0.42), 2.26, z], 0.08, WOOD); } }
+  const nb = 7; for (let k = 0; k < nb; k++) { const w = (x1 - x0) / nb; P.box(x0 + w * (k + 0.5), fy + 1.12, z0, w - 0.005, 2.2, 0.05, b(k), { skip: '-y+y-x+x' }); } for (let k = 0; k < 8; k++) { const w = (z1 - z0) / 8, h = k < 5 ? 2.2 : 1.1; P.box(x1, fy + h / 2, z0 + w * (k + 0.5), 0.05, h, w - 0.005, b(k + 20), { skip: '-y+y-z' }); } P.box(x1, fy + 1.13, z1 - 0.6, 0.12, 0.05, 1.2, WOOD_L);
+  boxes.push({ x: cx, z: z0, hw: (x1 - x0) / 2 + 0.08, hd: 0.08 }, { x: x1, z: (z0 + z1) / 2, hw: 0.08, hd: (z1 - z0) / 2 + 0.08 });
+  for (const z of [z0, -0.95, 0.1, z1]) P.box(cx, 2.32, z, x1 - x0 + 0.06, 0.13, 0.12, WOOD); for (const x of [x0, x1]) P.box(x, 2.3, (z0 + z1) / 2, 0.1, 0.14, z1 - z0, WOOD);
+  P.push(cx, 0, (z0 + z1) / 2, Math.PI / 2); Kit.roof(P, z1 - z0, x1 - x0, 2.45, { col: roofFn(ROOFC.green, seed, 0.25), wallCol: b(40), rh: 0.95, oe: 0.4, ov: 0.35, vent: false, trim: PAL.trim }); P.pop();
+  // the table with a towel and a carrying box on it, shelves of jars, a sink under the shelf
+  const tx = 4.75, tz = -0.75; P.box(tx, fy + 0.84, tz, 0.95, 0.07, 1.5, WOOD_L); for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(tx + sx * 0.4, fy + 0.4, tz + sz * 0.66, 0.08, 0.82, 0.08, WOOD_D, { skip: '-y+y' }); P.box(tx, fy + 0.25, tz, 0.8, 0.04, 1.36, WOOD); boxes.push({ x: tx, z: tz, hw: 0.48, hd: 0.76 });
+  P.box(tx - 0.06, fy + 0.9, tz + 0.3, 0.7, 0.05, 0.62, lin('#f0ece0')); P.box(tx, fy + 0.95, tz + 0.12, 0.5, 0.06, 0.14, lin('#d98a72')); P.push(tx + 0.05, fy + 0.875, tz - 0.42, 0.2); P.box(0, 0.17, 0, 0.52, 0.34, 0.42, WOOD); P.box(0, 0.35, 0, 0.44, 0.03, 0.34, lin('#e0c678')); P.beam([-0.24, 0.34, 0], [0, 0.56, 0], 0.03, PAL.rope); P.beam([0, 0.56, 0], [0.24, 0.34, 0], 0.03, PAL.rope); P.pop();
+  P.push(tx - 0.1, fy + 0.27, tz + 0.2, 0.5); Kit.prop.fishBox(P, 3); P.pop();
+  for (const [y, n] of [[1.25, 6], [1.68, 5]]) { P.box(cx, fy + y, z0 + 0.17, 1.9, 0.045, 0.28, WOOD_L); for (const s of [-1, 1]) P.box(cx + s * 0.8, fy + y - 0.1, z0 + 0.12, 0.05, 0.18, 0.18, WOOD_D); for (let i = 0; i < n; i++) { const c = [lin('#c9762e'), lin('#5a9aa0'), lin('#e9e2cc'), lin('#7f9a4a')][Math.floor(hash(i, seed, y * 7) * 4)], hh = 0.13 + 0.12 * hash(i, seed, 9); P.lathe(cx - 0.75 + i * (1.5 / (n - 1)), fy + y + 0.02, z0 + 0.17, [[0.065, 0], [0.065, hh], [0.035, hh + 0.05], [0, hh + 0.05]], 5, c); } }
+  P.box(4.0, fy + 0.42, z0 + 0.36, 0.8, 0.84, 0.55, b(50), { skip: '-y' }); P.box(4.0, fy + 0.86, z0 + 0.36, 0.86, 0.05, 0.6, PAL.stoneL); P.box(4.0, fy + 0.89, z0 + 0.38, 0.52, 0.012, 0.36, AQ_WATER); boxes.push({ x: 4.0, z: z0 + 0.36, hw: 0.43, hd: 0.3 });
+  P.beam([5.36, 2.28, 0.1], [5.36, 2.02, 0.1], 0.022, PAL.iron); P.lathe(5.36, 1.88, 0.1, [[0.02, 0], [0.09, 0.03], [0.09, 0.12], [0.02, 0.15]], 7, PAL.brass); for (const s of [-1, 1]) { P.beam([5.36, 1.88, 0.1], [5.36 + s * 0.26, 1.42, 0.1], 0.018, PAL.rope); } P.box(5.36, 1.4, 0.1, 0.56, 0.03, 0.36, lin('#e9e2cc'), { rz: 0.03 });   // the sling balance
+  P.beam([cx, 2.28, -0.95], [cx, 2.2, -0.95], 0.03, PAL.iron); gdLamp(K, cx, 1.86, -0.95, 1.2); gdSpill(K, f, cx, -0.1, 2.6, 0.55, fy);
+}
+/** The gate to the open sea: a netted hatch raised between two tall posts by a rope over a pulley. */
+function cpWaterGate(K, f, x, z, seed) {
+  const P = K.P, sea = -f.y, top = sea + 2.35, g = cpG(K, f, x, z); for (const s of [-1, 1]) { P.box(x + s * 0.75, (g - 0.4 + top) / 2, z, 0.17, top - g + 0.4, 0.17, PAL.tar); P.lathe(x + s * 0.75, top, z, [[0.14, 0], [0, 0.12]], 4, PAL.rope); }
+  P.box(x, top - 0.1, z, 1.85, 0.15, 0.2, WOOD); P.lathe(x, top - 0.32, z, [[0.03, 0], [0.09, 0.04], [0.03, 0.14]], 6, PAL.brass);
+  const y0 = g - 0.05, y1 = sea + 0.62; for (const y of [y0 + 0.1, y1]) P.box(x, y, z, 1.32, 0.09, 0.07, CP_BLUE); for (let k = 0; k < 6; k++) P.box(x - 0.6 + k * 0.24, (y0 + y1) / 2, z, 0.045, y1 - y0, 0.045, mulc(CP_BLUE, 0.85 + 0.25 * hash(k, seed)), { skip: '-y+y' });
+  P.beam([x, y1, z], [x, top - 0.3, z], 0.035, PAL.rope); P.beam([x + 0.05, top - 0.3, z], [x + 0.72, sea + 1.0, z + 0.1], 0.03, PAL.rope);
+}
+function cpRing(P, x, y, z, ry) { P.push(x, y, z, ry, Math.PI / 2); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2, b = (k + 1) / 10 * Math.PI * 2; gdLimb(P, [Math.sin(a) * 0.27, 0.11, Math.cos(a) * 0.27], [Math.sin(b) * 0.27, 0.11, Math.cos(b) * 0.27], 0.075, 0.075, k % 5 < 1 ? lin('#f1ede2') : lin('#d8492e'), 4); } P.pop(); }   // a life ring
+/** The far version: fence lines, the two or three roofs, and at step 3 the tidal pen's posts and walk. */
+function cpFar(P, lv) {
+  const c = lv === 1 ? GD_DRIFT : CP_REED, h = lv === 1 ? 0.95 : 1.55, xl = lv === 1 ? -3.3 : -4.9, wall = (x, z, w, d, hh, col) => P.box(x, hh / 2 - 0.2, z, w, hh + 0.3, d, col, { skip: '-y+y' + (w > d ? '-x+x' : '-z+z') });
+  wall((xl - 0.8) / 2, -2.6, -0.8 - xl, 0.07, h, c); wall(2.05, -2.6, 2.5, 0.07, h, c); wall(xl, 0, 0.07, 5.2, h, c); if (lv < 3) wall(3.3, 0, 0.07, 5.2, h, c);
+  P.box(-2.05, 2.16, -1.35, 3.0, 0.14, 2.8, THATCH, { rx: 0.18 }); if (lv === 1) return;
+  P.box(-4.1, 0.6, 0.55, 1.2, 1.3, 1.6, CP_BLUE, { skip: '-y+y' }); P.push(-4.12, 0, 0.55, Math.PI / 2); aqFarHip(P, 1.9, 1.5, 1.2, 0.55, ROOFC.shingle); P.pop(); P.quad([1.0, 0.3, 2.0], [2.75, 0.3, 2.0], [2.75, 0.3, 0.25], [1.0, 0.3, 0.25], AQ_WATER);
+  if (lv === 2) return;
+  P.box(4.65, 1.1, -2.45, 2.4, 2.5, 0.1, CP_BLUE, { skip: '-y+y' }); P.box(5.85, 1.1, -1.1, 0.1, 2.5, 2.6, CP_BLUE, { skip: '-y+y' }); P.push(4.65, 0, -0.9, Math.PI / 2); aqFarHip(P, 3.8, 3.2, 2.15, 1.25, ROOFC.green); P.pop();
+  P.box(2.5, -0.45, 8.2, 1.25, 0.12, 7.8, WOOD_L, { skip: '-y' }); for (const x of [-3.4, 1.7]) for (const z of [8.6, 12]) P.box(x, -0.9, z, 0.14, 2.4, 0.14, PAL.tar, { skip: '-y+y' });
 }
