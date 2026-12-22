@@ -570,7 +570,7 @@ const WATER_FRAG = /* glsl */`
     bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
     bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * smoothstep(-0.9, 0.25, along));
     float aftD = Z.x - b.z;                                                           // behind the transom
-    float churnK = smoothstep(0.8, 3.5, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
+    float churnK = smoothstep(0.8, 3.5, V) * smoothstep(-1.5 * K, 0.35 * K, aftD) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
       * (1.0 - smoothstep(st0 * 0.7 + aftD * 0.18, st0 * 1.35 + aftD * 0.32 + 0.35, abs(b.x)));
     float solid = twFoam(fc, clamp(max(bowK * 0.9, sideK * 0.62), 0.0, 0.86) * in0, 0.14, fp), churn = twFoam(fc, clamp(churnK * 0.72, 0.0, 0.8), 0.20, fp);
     // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
