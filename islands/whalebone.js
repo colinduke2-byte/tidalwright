@@ -265,7 +265,7 @@ function* moorStones(K) {
           if (!open(x, z, R + 0.3) || keepWeight(keep, x, z) < 0.5) continue;
           const back = H(x + g[0] * R, z + g[1] * R), front = H(x - g[0] * R, z - g[1] * R), top = back + 0.1 + (rng() - 0.35) * 0.55 + 0.35 * N(run * 0.25, r * 3);
           if (top - front < 0.4) continue;
-          column(pos, col, x, front - 0.4, z, top, R, rng() * TAU, rng, { sides: 5, skip: [g[0], g[1]], tx: -g[0] * 0.03 * rng(), tz: -g[1] * 0.03 * rng() });
+          column(pos, col, x, front - 0.4, z, top, R, rng() * TAU, rng, { sides: 5, skip: top - back < 0.12 ? [g[0], g[1]] : null, tx: -g[0] * 0.03 * rng(), tz: -g[1] * 0.03 * rng() });
           if (r === 0 && top - front > 0.7 && rng() < 0.4) solid(x, z, R * 0.9);
         }
       }
@@ -305,10 +305,10 @@ function* moorStones(K) {
       let tp = 0, far = 0; for (let s = s0 + 2; s <= s0 + 16; s += 2) { const h = H(x0 + g[0] * s, z0 + g[1] * s); if (h - tp < 0.9 && s > s0 + 4) break; tp = h; far = s; }
       if (tp < 5) continue;
       for (const [lift, seed] of [[0.28, 0], [0.55, 4], [0.8, 9]]) {
-        if (N(x0 * 0.05 + seed, z0 * 0.05 + seed * 2) + m < 0.3 || rng() < 0.06) continue;
+        if (N(x0 * 0.05 + seed, z0 * 0.05 + seed * 2) + m < 0.31 || rng() < 0.06) continue;
         const y1 = Math.min(tp - 1.2, tp * (lift + 0.12 * N(x0 * 0.1 + seed, z0 * 0.1)) + rng() * 1.1); let s = s0; while (s < far && H(x0 + g[0] * s, z0 + g[1] * s) < y1 - 0.4) s += 0.8;
-        const out = 1.75 + rng() * 0.5 + 1.2 * (1 - sm(-1, 7, y1)), x = x0 + g[0] * (s - out), z = z0 + g[1] * (s - out), y0 = Math.max(-1.4, y1 - 5.5);
-        if (y1 - y0 < 1 || !dry(x, z, 1.3)) continue; column(pos, col, x, y0, z, y1, 1.08 + rng() * 0.32, rng() * TAU, rng, { sides: 5, skip: [g[0], g[1]], wet: y0 < 0.6, slant: 0.22, moss: 0.6 });
+        const out = 1.75 + rng() * 0.5 + 1.2 * (1 - sm(-1, 7, y1)), x = x0 + g[0] * (s - out), z = z0 + g[1] * (s - out), y0 = Math.max(-1.4, y1 - 7.5);
+        if (y1 - y0 < 1 || !dry(x, z, 1.3)) continue; column(pos, col, x, y0, z, y1, 1.08 + rng() * 0.32, rng() * TAU, rng, { sides: 5, skip: [g[0] * 0.4, g[1] * 0.4], wet: y0 < 0.6, slant: 0.22, moss: 0.6 });
       }
       if (rng() < 0.12) { const o = 1.5 + rng() * 3, x = x0 - g[0] * o, z = z0 - g[1] * o, h = H(x, z), r = 0.5 + rng() * 0.7; if (h > -1.6 && dry(x, z, r + 0.8)) drum(pos, col, x, Math.max(h, -0.6) + r * 0.45, z, r, r * (1.8 + rng() * 2), rng() * TAU, (rng() - 0.5) * 0.7, rng, true); }
     }
@@ -322,8 +322,8 @@ function* moorStones(K) {
   // wet flushes: rushes in the middle, tussock round them, a small pool in one
   const P = ROCK.pool, plant = (key, x, z, s, o = {}) => { const h = H(x, z); if (h < 1.6 || !open(x, z, 0.35)) return; sc.addOn(H, key, x, z, { ry: rng() * TAU, s, ...o }); };
   if (open(P.x, P.z, P.r)) {
-    let hi = -9; for (const q of [0, 0.5, 1]) for (let k = 0; k < 8; k++) hi = Math.max(hi, H(P.x + Math.sin(k * 0.785) * P.r * q, P.z + Math.cos(k * 0.785) * P.r * q));
-    sc.add('pool', P.x, hi + 0.03, P.z, { s: P.r, ry: 1 }); solid(P.x, P.z, P.r * 0.85);
+    let hi = -9, lo = 99; for (const q of [0, 0.5, 1]) for (let k = 0; k < 8; k++) { const h = H(P.x + Math.sin(k * 0.785) * P.r * q, P.z + Math.cos(k * 0.785) * P.r * q); hi = Math.max(hi, h); lo = Math.min(lo, h); }
+    sc.add('pool', P.x, (hi + lo) / 2 + 0.05, P.z, { s: P.r, ry: 1 }); solid(P.x, P.z, P.r * 0.85);
     for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + rng() * 0.5, d = P.r + 0.5 + rng() * 0.5; sc.addOn(H, 'slab', P.x + Math.sin(a) * d, P.z + Math.cos(a) * d, { ry: rng() * TAU, s: 0.3 + rng() * 0.3, sy: 0.6, c: S.C('#7d7a6a') }); }
   }
   for (const [fx, fz, fr] of ROCK.flushes) {
