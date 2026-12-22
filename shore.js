@@ -297,7 +297,11 @@ libAdd('seaweed', () => { // a tangle of stranded weed lying on the sand
   for (let i = 0; i < 5; i++) b.add(unitIco, mat((r() - 0.5) * 1.2, 0.04, (r() - 0.5) * 0.4, 0, 0, 0, 0.05), C('#8a7a3a'));
   return b.geometry();
 }, 'solid2', false);
-libAdd('coconut', () => new Builder(4).add(blobGeo(0, 0.12, 2), mat(0, 0.14, 0, 0, 0, 0, 0.16), C('#6a4a2c')).geometry(), 'solid', false);
+libAdd('coconut', () => { // a husk: longer than it is wide, a little three-cornered, pale and frayed at the stalk end, dark where it lies
+  const g = blobGeo(1, 0.05, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (1 + 0.07 * Math.cos(3 * Math.atan2(y, x))) * (1 - 0.12 * z); p.setXYZ(i, x * k, y * k, z * 1.25); }
+  const top = C('#8a6440'), low = C('#4a3220'), end = C('#b8945f'), c = new THREE.Color();
+  return new Builder(4).add(g, mat(0, 0.14, 0, 0, 0, 0, 0.15), (q) => c.copy(low).lerp(top, sm(0.02, 0.24, q.y)).lerp(end, 0.75 * sm(0.1, 0.18, q.z)).multiplyScalar(1 + 0.12 * Math.sin(Math.atan2(q.y - 0.14, q.x) * 9))).geometry();
+}, 'solid', false);
 
 function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curved trunk with a flared base, ringed bark, a crown of fronds, a few dead ones hanging, nuts
   const b = new Builder(seed), rng = b.rng, WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), tc = new THREE.Color();
