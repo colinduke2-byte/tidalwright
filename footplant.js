@@ -28,8 +28,15 @@ export const FOOT_TUNE = {
   liftFree: 0.03,
   soft: 0.04,         // m: a lift under 2 x soft is eased toward the surface (the planted foot sits on it)     // m: a foot higher than this above the surface is in its swing (tilt fades out by liftFree + 0.08)
   easeIn: 9, easeOut: 12,
+  // the hold: a foot that is down stays where it came down, in place and heading, until its stride lifts it
+  ball: 0.115,        // m: held at the ball of the foot, this far ahead of the ankle (the heel comes up over it)
+  slack: 0.3,         // m: a held foot this far from where the walk wants it lets itself be drawn along (a leg is only so long)
+  stepAt: 0.11, stepYaw: 0.45,   // m, rad: standing, a foot this far from under the body takes a step to it
+  stepT: [0.26, 0.15], stepUp: 0.055,   // s: a slow and a hurried step; m: how high it is lifted
+  jump: 1.2,          // m: further off than this and the body was put somewhere else: hold afresh
 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const sstep = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const UP = new THREE.Vector3(0, 1, 0);
@@ -39,7 +46,13 @@ export function createFootPlant(rig) {
   const legs = [rig.LL, rig.RL];
   const state = { w: 0, drop: 0, dL: 0, dR: 0, nL: new THREE.Vector3(0, 1, 0), nR: new THREE.Vector3(0, 1, 0) };
   const A = [new THREE.Vector3(), new THREE.Vector3()], lift = [0, 0], off = [0, 0], tl = [0, 0], N = [state.nL, state.nR];
+  // the hold: on, the ball's place and the foot's heading there (world, or the deck's frame S.frame), the way it still has to go to
+  // the clip's place after it is let go (off), and a step under way (st: seconds left of T, from where)
+  const hold = [0, 1].map(() => ({ on: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oy: 0, st: 0, T: 0, sx: 0, sz: 0, sy: 0, gy: 0 }));
+  const last = { x: 0, z: 0, ok: false }, bx = [0, 0], bz = [0, 0], fy = [0, 0], mI = new THREE.Matrix4(), fwd = new THREE.Vector3(), qY = new THREE.Quaternion();
+  let framed = false; const UPV = new THREE.Vector3(0, 1, 0), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const stance = [0, 0], heel = [0, 0], keep = [0, 0];     // the animator's hints per foot: 0 swing .. 1 stance, the heel's lift (m) in the stance, and how much of the clip's sole pitch a planted foot keeps (the walk's share)
+  const fp = { update, state, stance, heel, keep, hold, gait: false, speed: 0 };     // gait: walking (the clip's phase says when a foot is down), else standing
   const qFoot = [new THREE.Quaternion(), new THREE.Quaternion()];
   const rp = new THREE.Vector3(), H = new THREE.Vector3(), tgt = new THREE.Vector3(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
   const qH = new THREE.Quaternion(), qPar = new THREE.Quaternion(), qD = new THREE.Quaternion(), qT = new THREE.Quaternion(), qI = new THREE.Quaternion();
@@ -80,29 +93,76 @@ export function createFootPlant(rig) {
     leg.hip.updateWorldMatrix(false, true);
   }
 
+  // hold the foot where it is drawn now (the ball's place and the heading, in the deck's frame aboard)
+  function store(h, i, F, fa) {
+    h.x = bx[i] + h.ox; h.z = bz[i] + h.oz; h.yaw = fy[i] + h.oy;
+    if (F) { v1.set(h.x, A[i].y - T.ankle, h.z).applyMatrix4(mI); h.x = v1.x; h.gy = v1.y; h.z = v1.z; h.yaw -= fa; }
+  }
+
   function update(dt, S, on) {
     const want = on && (S.ground || S.groundN) ? 1 : 0;
     state.w += (want - state.w) * damp(want ? T.easeIn : T.easeOut, dt);
-    if (state.w < 0.004 || !(S.ground || S.groundN)) { state.w = want ? state.w : 0; state.drop = 0; state.dL = state.dR = 0; return; }
+    if (state.w < 0.004 || !(S.ground || S.groundN)) { state.w = want ? state.w : 0; state.drop = 0; state.dL = state.dR = 0; last.ok = false; hold[0].on = hold[1].on = false; hold[0].st = hold[1].st = 0; return; }
     const w = state.w, root = rig.root;
     root.updateWorldMatrix(true, true);
     root.getWorldPosition(rp);
+    // does the root really go at the speed the clip was told (a treadmill in a test or a portrait does not)? In the deck's frame aboard
+    const F = S.frame ?? null; let px = rp.x, pz = rp.z, fa = 0;
+    if (F) { mI.copy(F).invert(); v0.copy(rp).applyMatrix4(mI); px = v0.x; pz = v0.z; fa = Math.atan2(F.elements[8], F.elements[10]); }
+    const mv = last.ok && dt > 0 ? Math.hypot(px - last.x, pz - last.z) : 0, sp = fp.speed * dt;
+    const real = last.ok && framed === !!F && mv < T.jump && (sp < 0.004 ? mv < 0.02 : mv > 0.4 * sp);
+    last.x = px; last.z = pz; last.ok = true; framed = !!F;
+    for (let i = 0; i < 2; i++) {      // where the clip has each foot: the ball, and its heading
+      const leg = legs[i], h = hold[i], other = hold[1 - i];
+      leg.foot.getWorldPosition(A[i]); leg.foot.getWorldQuaternion(qFoot[i]);
+      v0.set(0, -T.ankle, T.ball).applyQuaternion(qFoot[i]); fwd.set(0, 0, 1).applyQuaternion(qFoot[i]);
+      if (fwd.y < -0.9 || fwd.y > 0.9) fwd.set(0, fwd.y < 0 ? 1 : -1, 0).applyQuaternion(qFoot[i]);   // (a foot stood on end: the heading is its top's)
+      bx[i] = A[i].x + v0.x; bz[i] = A[i].z + v0.z; fy[i] = Math.atan2(fwd.x, fwd.z);
+      if (!real) { h.on = false; h.st = 0; h.ox = h.oz = h.oy = 0; continue; }
+      if (h.on) {                      // held: the ball where it came down
+        v1.set(h.x, 0, h.z); let yw = h.yaw; if (F) { v1.set(h.x, h.gy, h.z).applyMatrix4(F); yw += fa; }
+        h.ox = v1.x - bx[i]; h.oz = v1.z - bz[i]; h.oy = wrap(yw - fy[i]);
+        const e = Math.hypot(h.ox, h.oz);
+        if (e > T.jump) { h.on = false; h.ox = h.oz = h.oy = 0; }
+        else if (fp.gait) {
+          if (stance[i] < 0.5) h.on = false;
+          else if (e > T.slack || Math.abs(h.oy) > 0.8) { const k = e > T.slack ? T.slack / e : 1; h.ox *= k; h.oz *= k; h.oy = clamp(h.oy, -0.8, 0.8); store(h, i, F, fa); }
+        } else if ((e > T.stepAt || Math.abs(h.oy) > T.stepYaw) && !other.st) {   // standing: a step to where it wants to be, one foot at a time, quicker the further off
+          const far = clamp(Math.max((e - T.stepAt) / 0.3, (Math.abs(h.oy) - T.stepYaw) / 0.9), 0, 1);
+          h.on = false; h.T = h.st = T.stepT[0] + (T.stepT[1] - T.stepT[0]) * far; h.sx = h.ox; h.sz = h.oz; h.sy = h.oy;
+        } else if (e > 0.55) { const k = 0.55 / e; h.ox *= k; h.oz *= k; store(h, i, F, fa); }
+      }
+      if (!h.on) {
+        if (h.st > 0 && !fp.gait) {
+          h.st = Math.max(0, h.st - dt); const k = 1 - sstep(1 - h.st / h.T); h.ox = h.sx * k; h.oz = h.sz * k; h.oy = h.sy * k;
+          if (h.st === 0) { h.ox = h.oz = h.oy = 0; h.on = true; store(h, i, F, fa); }
+        } else {
+          h.st = 0;
+          if (stance[i] > 0.5 && w > 0.9 && (fp.gait || A[i].y - rp.y - T.ankle < 0.03)) { h.on = true; store(h, i, F, fa); }        // down: hold it here
+          else { const k = damp(16, dt); h.ox -= h.ox * k; h.oz -= h.oz * k; h.oy -= h.oy * k; }
+        }
+      }
+    }
     let need = 0;
     for (let i = 0; i < 2; i++) {
-      const leg = legs[i];
-      leg.foot.getWorldPosition(A[i]); leg.foot.getWorldQuaternion(qFoot[i]);
+      const leg = legs[i], h = hold[i];
+      if (h.oy) {      // turned to the held heading about the ball
+        qY.setFromAxisAngle(UPV, h.oy); v0.set(bx[i] - A[i].x, 0, bz[i] - A[i].z); v1.copy(v0).applyQuaternion(qY); A[i].x += v0.x - v1.x; A[i].z += v0.z - v1.z; qFoot[i].premultiply(qY);
+      }
+      A[i].x += h.ox; A[i].z += h.oz;
       lift[i] = A[i].y - rp.y - T.ankle;                                  // the clip's own lift of this foot above the root's plane
-      const gy = surface(S, A[i].x, A[i].z);
-      off[i] = clamp(gy - rp.y, -0.6, 0.6);
+      if (h.st > 0) lift[i] = Math.max(0, lift[i]) + T.stepUp * Math.sin(Math.PI * h.st / h.T);
+      const gy = surface(S, A[i].x, A[i].z), o = clamp(gy - rp.y, -0.6, 0.6);
+      off[i] = o;
       normalAt(S, A[i].x, A[i].z, gy, N[i]);
-      // the lift to keep: a foot in its swing keeps the clip's (eased near the surface, so the contact is soft); a foot the
-      // clip says is in its stance (fp.stance, from the walk's phase) goes onto the surface, the heel up by fp.heel
-      const l = lift[i], fl = l <= 0 ? 0 : l < 2 * T.soft ? l * l / (4 * T.soft) : l - T.soft;
-      tl[i] = fl + (heel[i] - fl) * clamp(stance[i], 0, 1);
+      // the lift to keep: a foot in its swing keeps the clip's (standing about, eased near the surface so the contact is soft); a
+      // foot the clip says is in its stance (fp.stance, from the walk's phase) goes onto the surface, the heel up by fp.heel
+      const l = lift[i], fl = l <= 0 ? 0 : h.st > 0 ? l : lerp(l < 2 * T.soft ? l * l / (4 * T.soft) : l - T.soft, l, clamp(keep[i], 0, 1)), down = h.st > 0 ? 0 : fp.gait || h.on ? clamp(stance[i], 0, 1) : 1 - sstep((lift[i] - 0.02) / 0.06);   // (stopping, a foot still in the air comes down, it is not put down)
+      tl[i] = fl + (heel[i] - fl) * down;
       // a planted foot the straight leg cannot reach from where the hips are brings the hips down
       leg.hip.getWorldPosition(H);
       const dh = Math.hypot(A[i].x - H.x, A[i].z - H.z), reach = Math.sqrt(Math.max(0, (l1 + l2 - 0.012) ** 2 - dh * dh));
-      need = Math.max(need, (H.y - (rp.y + off[i] + T.ankle + tl[i]) - reach) * clamp(stance[i], 0, 1));
+      need = Math.max(need, (H.y - (rp.y + off[i] + T.ankle + tl[i]) - reach) * down);
     }
     state.dL = off[0]; state.dR = off[1];
     const dropT = clamp(Math.min(Math.min(off[0], off[1]), -need), T.dropMin, T.dropMax);
@@ -111,7 +171,7 @@ export function createFootPlant(rig) {
     rig.pelvis.updateWorldMatrix(false, true);
     for (let i = 0; i < 2; i++) {
       const leg = legs[i];
-      leg.foot.getWorldPosition(tgt);
+      leg.foot.getWorldPosition(tgt); tgt.x += (A[i].x - tgt.x) * w; tgt.z += (A[i].z - tgt.z) * w;
       tgt.y += (rp.y + off[i] + T.ankle + tl[i] - tgt.y) * w;
       solve(leg, tgt);
       // the planted foot lies on the surface. In a walk (fp.keep) the clip's own sole pitch is kept and only
@@ -127,5 +187,5 @@ export function createFootPlant(rig) {
     }
     stance[0] = stance[1] = 0; heel[0] = heel[1] = 0; keep[0] = keep[1] = 0;      // the animator sets them again each frame
   }
-  return { update, state, stance, heel, keep };
+  return fp;
 }

@@ -336,7 +336,7 @@ function spring(s, target, k, c, dt) {
 
 // Skeleton sizes (metres). The animator's reach maths reads them from rig.dims.
 const DIM = { pelvisY: 0.86, chestY: 0.2, neckY: 0.36, headY: 0.07, shX: 0.2, shY: 0.27, upper: 0.27, fore: 0.25, hipX: 0.095, thigh: 0.4, shin: 0.4,
-  gripX: 0.04, gripY: -0.09 };      // the grip point in the palm of the bigger hand (it was 0.03, -0.078)
+  ankle: 0.06, gripX: 0.04, gripY: -0.09 };      // the grip point in the palm of the bigger hand (it was 0.03, -0.078)
 // The head (model space, bind pose): centre and radii of the skull, the scale that maps gear fitted to the older, bigger
 // head onto it, and the lines of the face: eyes (EY, +-EX), brows (BY), mouth (MY).
 const HEAD = { C: 1.636, RX: 0.127, RY: 0.147, RZ: 0.14, SX: 0.83, SY: 0.875, SZ: 0.875, EY: 1.632, EX: 0.05, BY: 1.672, MY: 1.549, Y0: 1.49 };
@@ -1522,6 +1522,7 @@ export function poseAtWheel(rig, L, R) {
 // ---------------------------------------------------------------------------------------------
 const KEYS = ['pelvisY', 'pelvisX', 'pitch', 'twist', 'roll', 'spin', 'chX', 'chY', 'chZ', 'nkX', 'nkY', 'nkZ',
   'aLx', 'aLy', 'aLz', 'eL', 'aRx', 'aRy', 'aRz', 'eR', 'lLx', 'lLz', 'kL', 'fL', 'lRx', 'lRz', 'kR', 'fR', 'gL', 'gR'];
+const LEGK = { pelvisY: true, pelvisX: true, pitch: true, twist: true, roll: true, lLx: true, lLz: true, kL: true, fL: true, lRx: true, lRz: true, kR: true, fR: true };   // what carries the feet
 const WRAPS = { aLx: true, aRx: true, pitch: true };
 const REST = { pelvisY: 0.86, pelvisX: 0, pitch: 0.02, twist: 0, roll: 0, spin: 0, chX: 0.03, chY: 0, chZ: 0, nkX: -0.03, nkY: 0, nkZ: 0,
   aLx: 0.02, aLy: 0, aLz: 0.15, eL: -0.2, aRx: 0.02, aRy: 0, aRz: -0.15, eR: -0.2, lLx: 0, lLz: 0.03, kL: 0.06, fL: -0.02, lRx: 0, lRz: -0.03, kR: 0.06, fR: -0.02, gL: 0, gR: 0 };
@@ -1577,8 +1578,30 @@ export const MOODS = {
 // The weather the characters feel (rain wets them and hunches them, a storm has them hold their hats). index.html hands the
 // weather over once; a caller can also give S.rain / S.storm / S.wind per character (and S.sheltered under a roof).
 const ENV = { weather: null };
-// the sole's pitch through a walking step (+ = toe down) at s = sin, c = cos of the leg's phase (c > 0: the swing)
-const sole = (s, c) => (c > 0 ? -0.05 - 0.2 * Math.max(0, s) + 0.95 * Math.max(0, -s) ** 3 : -0.25 * sstep((s - 0.6) / 0.4) + 0.9 * Math.max(0, (-s - 0.2) / 0.8) ** 1.5);
+// How a person's stride and the share of it each foot is on the ground go with the speed (m/s; metres, 0..1)
+export const gaitStride = (v) => { v = clamp(v, 0.3, 7); return 0.62 + 0.56 * v - 0.03 * v * v; };
+export const gaitDuty = (v) => 0.27 + 0.64 * Math.exp(-clamp(v, 0.3, 7) / 2.1);
+// One foot through a stride: u 0 = it touches down, u < duty = on the ground (travelling back L in all), then through the air.
+// Out: x forward of the hip and y over the ground (the ankle's), th the sole's pitch (+ = toe down), down. Shared, not kept.
+const LP = { x: 0, y: 0, th: 0, down: false }, BALL = 0.115;    // BALL: the ball of the foot ahead of the ankle (m), what the heel comes up over
+function legPath(u, duty, L, run, jog, wade) {
+  const front = L * lerp(0.46, 0.41, jog), strike = -0.26 * (1 - jog * 0.75), off = lerp(0.8, 1.05, run);
+  let x, y = 0, th;
+  if (u < duty) {
+    const s = u / duty, h = clamp(1 - s / 0.2, 0, 1), r = clamp((s - 0.62) / 0.38, 0, 1);
+    x = front - L * s; th = strike * h * h + off * r * Math.sqrt(r);
+  } else {      // through the air: off with the ground's speed and down with it, so neither end scuffs
+    const q = (u - duty) / (1 - duty), q2 = q * q, q3 = q2 * q, T = -L * (1 - duty) / duty * 0.6;
+    x = (2 * q3 - 3 * q2 + 1) * (front - L) + (q3 - 2 * q2 + q) * T + (3 * q2 - 2 * q3) * front + (q3 - q2) * T;
+    const e = Math.sin(PI * Math.pow(q, 0.8)), up = 0.075 + 0.05 * jog + 0.3 * run + 0.2 * wade;
+    y = up * e * (1 - 0.25 * q);
+    th = lerp(off, strike, sstep(q / lerp(0.3, 0.85, run))) + 0.7 * run * Math.sin(PI * Math.min(1, q / 0.55));
+  }
+  // the ankle over the ball as the heel comes up (or behind the heel as the toe comes down)
+  const sn = Math.sin(th), cs = Math.cos(th);
+  LP.x = x + (th > 0 ? BALL * (1 - cs) : 0) + DIM.ankle * sn; LP.y = y + DIM.ankle * cs + (th > 0 ? BALL * sn : 0.05 * -sn); LP.th = th; LP.down = u < duty;
+  return LP;
+}
 // the idle bank and the one-shot reactions: seconds each
 const FID_DUR = { stretch: 2.8, sky: 2.6, shade: 2.8, look: 2.0, hat: 1.7, knife: 2.0, neck: 2.2, rub: 2.6, wipe: 1.5, cheer: 1.7, shake: 1.3, dust: 1.6 };
 const FID_LIST = [];
@@ -1591,7 +1614,7 @@ export function createAnimator(rig) {
     wL: 0, wR: 0, eLik: 0, eRik: 0, aimR: 0, aimL: 0, rodPitch: 0.95, knock: 0, wet: 0,
     stroke: 0, cw: 0, spr: 0, kick: 0, airD: 0, xf: 0, xfDur: 0,     // swimming (agent F)
     wvP: 0, wvR: 0, duckK: 0, duckU: 0, duckAuto: 0, wasSwim: false, asc: 0, shal: 0,   // the swimming overhaul (Phase 5)
-    turnPh: 0, stopT: 9, stopAmp: 0, peakHs: 0, runT: 0, tired: 0, rain: 0, storm: 0, wind: 0, night: 0, deck: 0, deckRoll: 0, deckTilt: 0,   // Phase 9 (charanim)
+    turnPh: 0, gv: 0, airSide: 0, stopT: 9, stopAmp: 0, peakHs: 0, runT: 0, tired: 0, rain: 0, storm: 0, wind: 0, night: 0, deck: 0, deckRoll: 0, deckTilt: 0,   // Phase 9 (charanim)
     fid: '', fidU: 0, fidDur: 1, fidW: 0, fidReact: false, fidSide: 1, fidL: new THREE.Vector3(), fidLW: 0, fidNext: 6, stillT: 0, mood: '', brim: 0,
     sitting: false, sitW: 0, sitSlump: 0, actRaw: null, actName: '', actKind: '', actT: 0, actOff: 0, gestT: 0, gestL: 0, gestR: 0, gL2: 0, gR2: 0, wasClimb: false, breathe: 0 };
   const AH = { wL: 0, wR: 0 }, fp = createFootPlant(rig);
@@ -1620,33 +1643,22 @@ export function createAnimator(rig) {
   // ---- clips: each writes the target pose P and returns its name ----
   function ground(dt, t, S, hs) {
     const A = clamp(hs / 6, 0, 1), run = sstep((hs - 3.7) / 1.6), wd = st.wade;
-    st.mb += ((hs > 0.2 ? 1 : 0) - st.mb) * damp(10, dt);
-    // the stride follows the distance covered, so feet never skate; a long, soft walking stride (a walk that reads as about
-    // 2 m/s at the game's 3.3), a run's stride at a run
-    const stride = lerp(1.6, 2.8, A) * (1 - 0.3 * wd);
-    st.ph += hs * dt * TAU / stride;
+    // off from rest: the foot without the weight goes first, already coming through, so the body never waits for a leg
+    if (hs > 0.2 && st.mb < 0.06) { st.gv = 2.4; st.ph = PI / 2 + PI * gaitDuty(2.4) + (st.shift > 0 ? 0 : PI); st.mb = 0.15; }
+    st.mb += ((hs > 0.2 ? 1 : 0) - st.mb) * damp(hs > 0.2 ? 24 : 10, dt);
+    // The feet's path (legPath): a foot on the ground goes back exactly as fast as the body goes forward, then comes through
+    // the air to the next step. The stride and the share of it a foot is down follow the speed as a person's do: a stroll is
+    // short steps with a foot always down, the game's 3.3 m/s a brisk, springy stride, 6 m/s a run with both feet off between.
+    const hl = hs / (rig.root.scale.y || 1);
+    st.gv += (hl - st.gv) * damp(hl > st.gv ? 14 : 5, dt);      // (the shape of the stride follows the speed a little behind, so a foot in the air is not thrown about by a sudden stop)
+    const duty = gaitDuty(st.gv), stride = gaitStride(st.gv) * (1 - 0.28 * wd);
+    st.ph += hl * dt * TAU / stride;
     const mb = st.mb, idle = 1 - mb, sw = Math.sin(st.ph), cw = Math.cos(st.ph), br = Math.sin(st.breath), br2 = Math.sin(st.breath - 0.9);
-    const tired = st.tired, walk = 1 - run;
+    const tired = st.tired, jog = sstep((st.gv - 1.5) / 1.8);
     setP(REST);
-    const amp = (0.41 + 0.5 * A) * mb, fwd = (0.22 * wd + 0.08 * run) * mb;
-    P.lLx = -sw * amp - fwd; P.lRx = sw * amp - fwd;
-    const lift = 0.5 + 0.55 * A + 0.75 * wd + 0.3 * run, kl0 = Math.max(0, cw), kr0 = Math.max(0, -cw), kl = kl0 * lerp(kl0, 1, run), kr = kr0 * lerp(kr0, 1, run), load = 0.16 * walk;   // (a walk bends the knee late in the swing, not with the thigh still back)
-    // swing: the knee lifts; stance: it gives a little as the weight comes on; a run: the heel kicks up behind
-    P.kL = 0.07 + mb * (kl * lift + (0.1 + load * Math.max(0, sw)) * (1 - kl) + run * 0.55 * Math.max(0, -sw));
-    P.kR = 0.07 + mb * (kr * lift + (0.1 + load * Math.max(0, -sw)) * (1 - kr) + run * 0.55 * Math.max(0, sw));
-    // the sole's pitch through a walking step (+ = toe down): toe up at the heel strike, flat in the stance, rolling off the
-    // toe, and about level coming through (never toes-down while passing); a run keeps its push off the toes
-    const fWL = sole(sw, cw) - P.lLx - P.kL, fWR = sole(-sw, -cw) - P.lRx - P.kR;
-    const fRL = -P.kL * 0.42 + mb * (0.4 * Math.max(0, -sw) - 0.22 * Math.max(0, sw) * (1 - kl));
-    const fRR = -P.kR * 0.42 + mb * (0.4 * Math.max(0, sw) - 0.22 * Math.max(0, -sw) * (1 - kr));
-    P.fL = idle * -P.kL * 0.42 + mb * lerp(fWL, fRL, run); P.fR = idle * -P.kR * 0.42 + mb * lerp(fWR, fRR, run);
-    // for the foot planting: which foot is on the ground by the walk's phase, and how far its heel is up (a run is left alone)
-    const plantW = mb * (1 - run);
-    fp.stance[0] = idle + plantW * clamp(0.5 - cw * 3, 0, 1); fp.stance[1] = idle + plantW * clamp(0.5 + cw * 3, 0, 1);
-    fp.keep[0] = fp.keep[1] = mb;
-    fp.heel[0] = plantW * 0.15 * Math.sin(Math.max(0, sole(sw, cw))); fp.heel[1] = plantW * 0.15 * Math.sin(Math.max(0, sole(-sw, -cw)));
+    const amp = (0.36 + 0.42 * A) * mb;
     // hips: up over the standing leg in a walk (and a touch lower overall), a bounce in a run; weight over the standing foot
-    P.pelvisY = 0.86 - mb * lerp(0.05 * sw * sw + 0.012, 0.05 * cw * cw * (1 + A), run) - 0.015 * A * mb - 0.006 * idle * (0.5 + 0.5 * br) * (1 + 2 * tired);
+    P.pelvisY = 0.86 - mb * lerp(0.05 * sw * sw + 0.02, 0.066 + (0.012 + 0.028 * run) * Math.cos(2 * st.ph - PI * (2 * duty - 1)), jog) - 0.006 * idle * (0.5 + 0.5 * br) * (1 + 2 * tired);
     P.pelvisX = -cw * 0.024 * mb * (1 - 0.6 * run);
     P.roll = -cw * 0.04 * mb * (1 - 0.4 * run);
     P.chZ = cw * 0.035 * mb;
@@ -1656,14 +1668,26 @@ export function createAnimator(rig) {
     P.eL = -(0.2 + mb * (0.3 * Math.max(0, -sw) + run * 1.25) + 0.65 * wd); P.eR = -(0.2 + mb * (0.3 * Math.max(0, sw) + run * 1.25) + 0.65 * wd);
     P.aLz = 0.15 + 0.5 * wd + 0.012 * br * idle + 0.05 * run * mb; P.aRz = -P.aLz;      // arms out for balance in the water
     // a run leans well into it; starting off leans forward, pulling up leans back
-    P.pitch = 0.02 + (0.05 + 0.17 * A + 0.12 * run) * mb + clamp(st.accF * 0.012, -0.16, 0.14) + (S.slope ?? 0) * 0.12 * mb + 0.08 * wd * mb;
+    P.pitch = 0.02 + (0.05 + 0.17 * A + 0.12 * run) * mb + clamp(st.accF * 0.01, -0.14, 0.1) + (S.slope ?? 0) * 0.12 * mb + 0.08 * wd * mb;
     P.chX = 0.03 + 0.07 * A * mb + (0.02 + 0.05 * tired) * br * (idle + 0.6 * run);
     const yr = S.yawRate ?? 0, lean = clamp(-yr * 0.042 * (0.25 + A), -0.26, 0.26);            // bank into turns, the head stays level and looks in
     P.roll += lean; P.chZ += lean * 0.5; P.nkZ = -lean * 0.9; P.nkY = clamp(yr * 0.06, -0.4, 0.4) * mb;
     P.twist += clamp(yr * 0.05, -0.3, 0.3) * mb * (1 - 0.5 * run);                        // the hips lead into a turn
     P.nkX = -P.pitch * 0.6 - 0.03;
+    // the legs, from the feet's paths: hip and knee by two-bone reach under the pelvis as it leans now
+    { const mf = S.moveF ?? 1, ms = S.moveS ?? 0;
+      for (let i = 0; i < 2; i++) {
+        const u = st.ph / TAU - 0.25 + (i ? 0.5 : 0), q = legPath(u - Math.floor(u), duty, stride * duty, run, jog, wd);
+        const X = q.x * mf, Y = q.y - P.pelvisY, d = clamp(Math.hypot(X, Y), 0.2, D.thigh + D.shin - 0.004), k = 2 * Math.acos(d / (D.thigh + D.shin));
+        const lx = -Math.atan2(X, -Y) - k / 2 - P.pitch, th = q.th * (mf < 0 ? 0.35 : 1), f = th - lx - k - P.pitch, sd = Math.atan2(q.x * ms, -Y) - (i ? -1 : 1) * 0.035 * (1 + run);
+        if (i) { P.lRx = lx * mb; P.kR = lerp(0.07, k, mb); P.fR = lerp(-0.03, f, mb); P.lRz += (sd - P.lRz - P.roll) * mb; }
+        else { P.lLx = lx * mb; P.kL = lerp(0.07, k, mb); P.fL = lerp(-0.03, f, mb); P.lLz += (sd - P.lLz - P.roll) * mb; }
+        // for the foot planting: is this foot down, and how high its ankle is over the surface as the heel comes up
+        fp.stance[i] = q.down || !(hs > 0.2 || mb > 0.5) ? 1 : 0; fp.heel[i] = q.down ? (q.y - D.ankle) * mb : 0; fp.keep[i] = mb;
+      } }
+    fp.gait = hs > 0.2 || mb > 0.5; fp.speed = hs;
     // turning on the spot: small steps round instead of spinning on the soles
-    const spot = idle * sstep((Math.abs(yr) - 1.2) / 1.5);
+    const spot = S.ground || S.groundN ? 0 : idle * sstep((Math.abs(yr) - 1.2) / 1.5);   // (with a surface to stand on the feet are planted and step round by themselves: footplant.js)
     st.turnPh += Math.abs(yr) * dt * 2.2 * (spot > 0.01 ? 1 : 0);
     if (spot > 0.01) {
       const a = Math.max(0, Math.sin(st.turnPh)), b = Math.max(0, -Math.sin(st.turnPh));
@@ -1685,13 +1709,22 @@ export function createAnimator(rig) {
       P.pitch += 0.2 * e; P.chX += 0.08 * e; P.kL += 0.32 * e; P.kR += 0.22 * e; P.lLx -= 0.3 * e; P.lRx -= 0.05 * e; P.fL -= 0.0 * e; P.fR -= 0.17 * e;
       P.pelvisY -= 0.05 * e; P.aLx -= 0.55 * e; P.aRx -= 0.45 * e; P.eL -= 0.3 * e; P.eR -= 0.3 * e; P.nkX -= 0.1 * e;
     }
-    // in the air: reach up on the way up, arms out and legs feeling for the ground on the way down
+    // in the air. A standing hop: the arms swing up with it, the knees come up under, then the legs reach for the ground with the
+    // arms coming down out to the sides. On the move it is a stride: the leading knee through, the other leg trailing off its
+    // push, the arms against the legs, opening out as the lead leg reaches down.
     if (st.air > 0.01) {
-      const a = st.air, up = clamp((S.vy ?? 0) / 3, -1, 1) * 0.5 + 0.5, L = (k, v) => towardK(k, v, a);
-      L('aLx', lerp(-0.25, -2.5, up)); L('aRx', lerp(-0.35, -2.3, up)); L('aLz', lerp(1.25, 0.55, up)); L('aRz', -lerp(1.2, 0.5, up)); L('eL', lerp(-0.35, -0.6, up)); L('eR', lerp(-0.35, -0.6, up));
-      L('lLx', lerp(-0.3, -0.85, up)); L('kL', lerp(0.4, 1.2, up)); L('lRx', lerp(0.08, -0.1, up)); L('kR', lerp(0.25, 0.75, up)); L('fL', 0.3); L('fR', 0.45);
-      L('pitch', lerp(0.02, 0.1, up)); L('pelvisY', 0.86); L('nkX', lerp(0.15, -0.15, up));
-    }
+      const a = st.air, up = clamp((S.vy ?? 0) / 3, -1, 1) * 0.5 + 0.5, go = sstep((hs - 0.8) / 2.2), mid = 1 - Math.abs(2 * up - 1), L = (k, v) => towardK(k, v, a);
+      if (!st.airSide) st.airSide = Math.cos(st.ph) > 0 ? 1 : -1;      // the leg that was coming through leads
+      const ld = st.airSide > 0, hi = sstep((up - 0.62) / 0.38), ax = lerp(-0.25, -2.3, hi), az = lerp(1.2, 0.45, hi), kn = 0.25 + 1.1 * mid + 0.2 * up;
+      const lead = lerp(-0.45, -1.05, up), trail = lerp(0.12, 0.5, up);
+      const lLx = lerp(-0.12 - 0.68 * mid - 0.1 * up, ld ? lead : trail, go), lRx = lerp(0.02 - 0.6 * mid, ld ? trail : lead, go);
+      L('lLx', lLx); L('lRx', lRx);
+      L('kL', lerp(kn, ld ? lerp(0.3, 1.25, up) : lerp(0.85, 0.35, up), go)); L('kR', lerp(kn * 0.92, ld ? lerp(0.85, 0.35, up) : lerp(0.3, 1.25, up), go));
+      L('fL', lerp(0.3, ld ? 0.05 : 0.6, go * 0.8)); L('fR', lerp(0.4, ld ? 0.6 : 0.05, go * 0.8));
+      L('aLx', lerp(ax, ld ? 0.75 : -1.25, go)); L('aRx', lerp(ax * 0.94, ld ? -1.25 : 0.75, go)); L('aLz', lerp(az, lerp(0.75, 0.25, up), go)); L('aRz', -lerp(az, lerp(0.75, 0.25, up), go));
+      L('eL', lerp(-0.5, ld ? -0.6 : -0.95, go)); L('eR', lerp(-0.5, ld ? -0.95 : -0.6, go));
+      L('pitch', lerp(lerp(0.06, 0.02, up), lerp(0.16, 0.05, up), go)); L('pelvisY', 0.86); L('nkX', lerp(0.15, -0.15, up)); L('chY', go * (ld ? 0.3 : -0.3)); L('twist', go * (ld ? -0.1 : 0.1));
+    } else st.airSide = 0;
     // a header off an edge into deep water (S.airDive, agent F): reach out on the way up, then hands first, legs together
     st.airD += ((S.airDive ? 1 : 0) - st.airD) * damp(S.airDive ? 12 : 20, dt);
     if (st.airD > 0.01) { towardP((S.vy ?? 0) > 0.8 ? K_HOP.leap : K_HOP.dive, st.airD); if ((S.vy ?? 0) <= 0.8) P.pitch += clamp(-(S.vy ?? 0) * 0.09, 0, 0.5) * st.airD; }
@@ -2354,8 +2387,11 @@ export function createAnimator(rig) {
     const rate = water ? 14 : S.transit ? 26 : 22, kk = st.snap ? 1 : damp(st.blendT > 0 ? 8 : st.blendEnd < BLEND_RAMP ? 8 + (rate - 8) * sstep(st.blendEnd / BLEND_RAMP) : rate, dt);
     const xs = st.xfDur > 0 && !st.snap ? sstep((st.xf += dt) / st.xfDur) : -1;
     if (xs >= 1 || st.snap) st.xfDur = 0;
+    // (a walking leg keeps up with its path: at the body's rate the foot lagged a quarter of a step and dragged)
+    const kl = st.snap || group !== 'ground' || st.air > 0.3 ? kk : Math.max(kk, damp((st.blendT > 0 ? 8 : 22) + 80 * st.mb * (st.blendT > 0 ? 0.3 : 1), dt));
     for (let i = 0; i < KEYS.length; i++) {
       const k = KEYS[i], tv = P[k];
+      if (xs < 0 && LEGK[k]) { cur[k] += (k === 'pitch' ? wrapPi(tv - cur[k]) : tv - cur[k]) * kl; continue; }
       if (xs >= 0 && k === 'pitch') { const d = wrapPi(XF[k] + wrapPi(tv - XF[k]) * xs - cur[k]), lim = water ? 6.5 * dt : 9; cur[k] += d > lim ? lim : d < -lim ? -lim : d; }
       else if (WRAPS[k]) { const d = wrapPi(tv - cur[k]) * kk, lim = st.snap ? 9 : water && !act ? (k === 'pitch' ? 6.5 : 13) * dt : k === 'pitch' && st.airD > 0.01 ? 8 * dt : 9; cur[k] += d > lim ? lim : d < -lim ? -lim : d; }   // (in the water nothing whips round: arms and body turn at a human rate)
       else if (xs >= 0) cur[k] = XF[k] + (tv - XF[k]) * xs; else cur[k] += (tv - cur[k]) * kk;
