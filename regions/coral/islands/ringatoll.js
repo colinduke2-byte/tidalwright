@@ -36,7 +36,7 @@ const inner = profile([[0, -0.9], [10, -3.5], [35, -9], [90, -15.5], [180, -19]]
 /** How each motu looks (by its place in the plan: 0 the village motu, 1 the little motu, 2 the windward motu): outline taper toward
  *  one end (dir), raggedness, height, the pond, and the mix of what grows on it (palms, scrub, grass, relative to the old even mix). */
 const MOTU_LOOK = [
-  { taper: 0, dir: 1, rag: 0.12, ragF: 0.035, hk: 1, pond: null, palms: 1.2, scrub: 0.7, grass: 1, birds: 0, wob: 0.34, hook: [46, 30], spit: [11, 15], ridge: 1.15, low: 1.0, ledge: 0.1, sump: { u: -0.66, r: 17, h: 0.5 } },
+  { taper: 0, dir: 1, rag: 0.12, ragF: 0.035, hk: 1, pond: null, palms: 1.5, scrub: 0.7, grass: 1, birds: 0, wob: 0.34, hook: [46, 30], spit: [11, 15], ridge: 1.15, low: 1.0, ledge: 0.1, sump: { u: -0.66, r: 17, h: 0.5 } },
   { taper: 0.25, dir: -1, rag: 0.24, ragF: 0.05, hk: 0.85, pond: null, palms: 0.55, scrub: 2.2, grass: 0.6, birds: 16, wob: 0.3, hook: [16, 34], spit: [8, 13], ridge: 0.8, low: 0.7, ledge: -0.1, sump: null },
   { taper: 0.55, dir: 1, rag: 0.08, ragF: 0.03, hk: 0.8, pond: { u: -0.3, r: 0.3 }, palms: 0.5, scrub: 0.6, grass: 1.6, birds: 0, wob: 0.22, hook: [30, 52], spit: [9, 12], ridge: 1.5, low: 0.45, ledge: 0.35, sump: null },
 ];
@@ -77,7 +77,7 @@ function rimOf(I, P) {
 
 // Ringwater's own lighter shells and stranded weed (22 Dec 2026, the near budget): the kit's shell is a 24-triangle dome 7 to 15 cm
 // across, and five of the weed tangle's floats are 20-triangle balls 5 cm across. Here a shell is a ribbed 9-triangle fan and a
-// float 4 triangles; the weed's blades are the kit's. They take the kit's places (swapKey), so nothing moves and no draw call is added.
+// float 4 triangles (two of the five floats kept; the weed's blades are the kit's), and a coconut has 10 triangles for the kit's 20. They take the kit's places (swapKey), so nothing moves and no draw call is added.
 S.addProp('shellRing', () => {
   const b = new S.Builder(2), P = [], n = 9, v = (x, y, z) => new THREE.Vector3(x, y, z), top = v(0, 0.42, -0.12);
   for (let i = 0; i <= n; i++) { const a = (i / n) * TAU, k = i & 1 ? 1.08 : 0.94; P.push(v(Math.cos(a) * k, 0, Math.sin(a) * k * 0.85)); }
@@ -92,9 +92,14 @@ S.addProp('weedRing', () => {
     b.add(S.bladeGeo(c, sd, hw), null, cs[i & 3], { jitter: 0.15 });
   }
   const ball = new THREE.TetrahedronGeometry(1);
-  for (let i = 0; i < 5; i++) b.add(ball, S.mat((r() - 0.5) * 1.2, 0.045, (r() - 0.5) * 0.4, 0, i * 1.3, 0, 0.06), S.C('#8a7a3a'));
+  for (let i = 0; i < 2; i++) b.add(ball, S.mat((r() - 0.5) * 1.2, 0.045, (r() - 0.5) * 0.4, 0, i * 1.3, 0, 0.06), S.C('#8a7a3a'));
   return b.geometry();
 }, 'solid2', false, null, 'flat');
+S.addProp('nutRing', () => {   // a fallen coconut: a squat 10-triangle nut (the kit's has 20) 30 cm long
+  const g = new THREE.BufferGeometry(), P = [], n = 5, R = 0.16;
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, c = (i + 1) / n * TAU, p = [Math.sin(a) * R, 0.13, Math.cos(a) * R], q = [Math.sin(c) * R, 0.13, Math.cos(c) * R]; P.push(...p, ...q, 0.02, 0.29, 0, ...q, ...p, 0, -0.03, 0.02); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return new S.Builder(4).add(g, null, S.C('#6a4a2c'), { jitter: 0.25 }).geometry();
+}, 'solid', false, null, 'flat');
 /** Give everything placed so far under one prop key to another (same places, turns, sizes and tints). */
 function swapKey(sc, from, to) { const l = sc.items.get(from); if (!l) return; sc.items.delete(from); const t = sc.items.get(to); if (t) for (const v of l) t.push(v); else sc.items.set(to, l); }
 
@@ -195,7 +200,8 @@ export function shape(I) {
     }
     const GI = P.gateIslet, gx = x - GI.x, gz = z - GI.z;   // the Gate's palm islet (a small sand cay on the flat)
     if (gx * gx + gz * gz < (GI.r * 1.6) ** 2) {
-      const k = 1 - (gx * gx + gz * gz) / (GI.r * GI.r) + 0.15 * N(x * 0.08 + 3, z * 0.08);
+      const nx = P.gate.nx, nz = P.gate.nz, du = gx * nz - gz * nx, dv = gx * nx + gz * nz;   // longer along the rim than across it, ragged, a little tail of sand to the lagoon
+      const k = 1 - (du * du * 0.72 + dv * dv * (dv < 0 ? 1.0 : 1.5)) / (GI.r * GI.r) + 0.32 * N(x * 0.058 + 3, z * 0.058);
       if (k > -0.25) h = Math.max(h, -0.85 + (GI.h + 0.85) * Math.pow(sm(-0.05, 0.75, k), 0.85));
     }
     return edgeBlend(h, g.d, I.r, floor);
@@ -218,15 +224,25 @@ export function shape(I) {
     }
     for (let j = 0; j < n; j++) { let v = 0, w = 0; for (let k = -4; k <= 4; k++) if (raw[j + k] !== undefined) { v += raw[j + k]; w++; } F[j] = v / w; }
     const at = (da) => { const t = Math.max(0, Math.min(n - 1.001, da / st + half)), i = t | 0; return F[i] + (F[i + 1] - F[i]) * (t - i); };
-    const cross = [{ da: -6, from: -12, to: 62 }, { da: 322, from: at(322), to: 54 }, { da: -258, from: at(-258), to: 58 }];
+    const vpl = villagePlan(I, height), g = {}, ends = [-1, 1].map((sd) => {   // it leaves the village exactly where the village's own path stops
+      const p = vpl ? vpl.pathAt(90 * sd) : null; if (!p) return 90 * sd;
+      geo(p.x, p.z, g); const e = angDiff(g.th, m.th) * P.R0, off = g.q - m.off - at(e);
+      for (let j = 0; j < n; j++) { const da = (j - half) * st; if (da * sd > 0) F[j] += off * sm(70, 0, Math.abs(da) - Math.abs(e)); }
+      return e;
+    });
+    const cross = [{ da: -6, from: -25, to: 62 }, { da: 322, from: at(322), to: 54 }, { da: -258, from: at(-258), to: 58 }];
     const crossDa = (c, ac) => c.da + 5 * Math.sin(ac * 0.07 + c.da) * sm(c.from, c.from + 15, ac);
+    for (const c of cross) { let ac = 30; for (; ac < c.to; ac += 1) { const p = toXZ(m, crossDa(c, ac), ac); if (height(p.x, p.z) < 0.8) break; } c.to = ac; }   // to the top of the ocean beach
     const k = (da, ac) => {
       let v = 0; const a = Math.abs(da);
-      if (a > 84 && a < m.len * 1.03) { const d = Math.abs(ac - at(da)); if (d < 1.5) v = sm(1.5, 0.7, d); }
+      if ((da > ends[1] - 1 || da < ends[0] + 1) && a < m.len * 1.03) { const d = Math.abs(ac - at(da)); if (d < 1.5) v = sm(1.5, 0.7, d); }
       for (const c of cross) if (ac > c.from - 1 && ac < c.to && Math.abs(da - c.da) < 8) { const d = Math.abs(da - crossDa(c, ac)); if (d < 1.4) v = Math.max(v, sm(1.4, 0.65, d)); }
       return v;
     };
-    return _trail = { m, at, cross, crossDa, k, xz: (da, ac) => toXZ(m, da, ac), half: m.len * 1.02 };
+    // within r metres of a line of it (for what must be kept clear)
+    const near = (x, z, r) => { geo(x, z, g); if (Math.abs(g.q) > g.hw) return false; const da = angDiff(g.th, m.th) * P.R0, ac = g.q - m.off; if (Math.abs(da) > m.len * 1.06) return false;
+      return ((da > ends[1] || da < ends[0]) && Math.abs(ac - at(da)) < r) || cross.some((c) => ac > c.from - r && ac < c.to && Math.abs(da - crossDa(c, ac)) < r); };
+    return _trail = { m, at, cross, crossDa, ends, near, k, xz: (da, ac) => toXZ(m, da, ac), half: m.len * 1.02 };
   }
   // ---- the ground's colours (one colour a vertex, 1 m apart on the finest tiles, so nothing here is drawn finer than about 2 m) --------
   const col = Object.fromEntries(Object.entries({ rubble: '#b3967a', rubbleHi: '#d8ccb6', rubbleLo: '#9c8b7c', coral: '#d8917f', algae: '#8a9a58', sandy: '#f4e7c2', weed: '#7c9458', ledge: '#8f8271', ledgeHi: '#b8a78c',
@@ -287,7 +303,7 @@ export function shape(I) {
     out.lerp(col.sandy, 0.5 * (1 - rub) * sm(20, 0, g.e));
     if (rub > 0) out.lerp(_t.copy(col.rubble).lerp(col.rubbleLo, sm(-0.1, 0.5, n)), rub * 0.72);
     if (wd > 0) out.lerp(col.weed, wd * 0.7);
-    if (lip > 0) out.lerp(n > 0 ? col.coral : col.algae, lip * 0.62);
+    if (lip > 0) out.lerp(_t.copy(col.coral).lerp(col.algae, sm(0.15, -0.3, n)), lip * 0.6);
     if (lag > 0) out.lerp(n > 0.1 ? col.coral : col.rubble, lag * 0.55);
     { const c = T.hoa[g.i]; if (c > 0.2 && h < -0.95) out.lerp(col.sandy, 0.8 * sm(0.2, 0.9, c) * sm(-0.95, -1.2, h) * sm(40, 5, g.e)); }   // clean sand on the floor of a channel
     return out;
@@ -306,9 +322,9 @@ export function* build(I, ctx) {
   for (const m of P.motu) { const r = yield* S.traceLines(H, m, motuExt(m), 2.5, K.pace); lines.push(...r.lines); yield 'trace'; }
   { const r = yield* S.traceLines(H, P.gateIslet, P.gateIslet.r * 1.7, 2, K.pace); lines.push(...r.lines); yield 'trace'; }
   K.lines = lines;
-  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 2.5 }); if (sw) K.group.add(sw);   // ds: the waterline is traced in 2.5 m cells, so a finer ribbon only cut the same straight runs smaller
+  const sw = yield* S.swashMesh(lines, H, { pace: K.pace, ds: 3 }); if (sw) K.group.add(sw);   // ds: the waterline is traced in 2.5 m cells, so a finer ribbon only cut the same straight runs smaller
   yield 'swash';
-  yield* S.dressShore(sc, lines, { pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.13,
+  yield* S.dressShore(sc, lines, { pace: K.pace, rng, H, obstacles, anchors: K.anchors, rocks: 0.3, rockBias: -0.3, coconuts: true, wrack: 0.28, grass: 'dunegrass', grassH: 1.2, grassK: 0.11,
     rockCols: ['#dccfb4', '#cdbfa3', '#c2b8a2', '#e2d8c2'], seed: 23 });
   swapKey(sc, 'shell', 'shellRing'); swapKey(sc, 'seaweed', 'weedRing');
   yield 'shore';
@@ -317,7 +333,13 @@ export function* build(I, ctx) {
   const palms = [], grove = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
   const thin = Math.min(1, 28000 / P.motu.reduce((a, m) => a + m.len * m.w, 0));
   yield* prepareVillage(I, H, K.pace);   // Brightwater's plan, measured in slices
-  const vClear = villageClear(I, H);   // Brightwater's footprint: no palms or scrub where the village stands (task 2.3)
+  yield 'trail'; const TR = shp.trail(), offTrail = (x, z, r) => !(TR && TR.near(x, z, r));
+  if (TR) {   // no shore rock or log lies across the footpath
+    for (const key of ['rockA', 'rockB', 'rockC', 'slab', 'driftwood', 'pebbles']) { const l = sc.items.get(key); if (!l) continue; let w = 0; for (let i = 0; i < l.length; i += 13) if (offTrail(l[i], l[i + 2], 0.8 + 1.5 * l[i + 4])) { for (let k = 0; k < 13; k++) l[w + k] = l[i + k]; w += 13; } l.length = w; }
+    for (const key of ['rockA', 'slab']) { const l = sc.items.get(key), to = sc.items.get('rockB'); if (l && to && l.length > 11 * 13) to.push(...l.splice(11 * 13)); }   // (a dozen of a kind would cast from a shadow set of its own: one more draw call)
+    let w = 0; for (const o of obstacles) if (offTrail(o.x, o.z, 0.8 + 1.4 * o.r)) obstacles[w++] = o; obstacles.length = w;
+  }
+  const vClear0 = villageClear(I, H), vClear = Object.assign((x, z) => vClear0(x, z) || !offTrail(x, z, 1.7), { on: vClear0.on });   // Brightwater's footprint: no palms or scrub where the village stands (task 2.3)
   for (const m of P.motu) {
     const ext = m.len + 10, box = { x0: m.x - ext, x1: m.x + ext, z0: m.z - ext, z1: m.z + ext }, area = m.len * m.w * thin * (m.i === 0 && vClear.on ? 0.78 : 1);   // less to scatter where the village stands
     const sea = (x, z) => ((x - m.x) * m.nx + (z - m.z) * m.nz) / m.w;   // across the motu: > 0 toward the ocean
@@ -326,11 +348,11 @@ export function* build(I, ctx) {
     const clearBias = (x, z) => 0.25 + 0.75 * sm(0.1, -0.35, grove(x, z));
     const MS = MOTU_LOOK[m.i] || MOTU_LOOK[0];
     yield* S.scatterLand(sc, rng, box, Math.round(area / 200 * MS.palms), 6000, H, (x, z, h) => {
-      if (h < 0.8 || vClear(x, z) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
+      if (h < 0.8 || vClear(x, z) || !offTrail(x, z, 2.4) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
       const gx = H(x + 1.5, z) - H(x - 1.5, z), gz = H(x, z + 1.5) - H(x, z - 1.5);
       const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
-    }, undefined, { bias: palmBias, under: false });   // bare sand under the palms (and the triangles for the village to come)
+    }, undefined, { bias: palmBias, under: false, ...(m.i === 0 ? { clump: 0.36, clumpR: 20 } : null) });   // bare sand under the palms (and the triangles for the village to come)
     yield* S.scatterLand(sc, rng, box, Math.round(area / 280 * MS.scrub), 4000, H, (x, z, h) => (h < (MS.scrub > 1 ? 1.0 : 1.4) || vClear(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: (0.7 + rng() * 0.7) * (MS.scrub > 1 ? 1.3 : 1) }), undefined, { bias: MS.scrub > 1 ? undefined : scrubBias });
     yield* S.scatterLand(sc, rng, box, Math.round(area / 240), 3000, H, (x, z, h) => (h < 1.6 || vClear(x, z) ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
     yield* S.scatterLand(sc, rng, box, Math.round(area / 110 * MS.grass), 5000, H, (x, z, h) => (h < 1.1 || vClear(x, z) ? null : { key: MS.pond ? (rng() < 0.6 ? 'dunegrass' : 'grass') : rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: MS.pond ? undefined : clearBias });
@@ -346,6 +368,7 @@ export function* build(I, ctx) {
     }
     for (let i = 0; i < 9; i++) { const a = gr() * TAU, d = gr() * GI.r * 0.7, x = GI.x + Math.sin(a) * d, z = GI.z + Math.cos(a) * d, h = H(x, z); if (h > 1.1) sc.add(gr() < 0.5 ? 'shrubA' : 'dunegrass', x, h, z, { ry: gr() * TAU, s: 0.7 + gr() * 0.5 }); }
   }
+  yield* dressMotu(K, shp, palms);   // rubble on the storm ridges, blocks on the reef, palms over the water, and what stands along the footpath
   // fallen coconuts under the palms (their own random sequence, so nothing else moves)
   const lit = mulberry((I.seed || 1) * 613 + 11);
   for (let i = 0; i < palms.length; i++) {
@@ -367,8 +390,156 @@ export function* build(I, ctx) {
   K.anchors.village = { x: vin.x, z: vin.z, motu: 0 };
   K.landmarks.push({ name: `${I.name || 'The atoll'} lagoon`, x: I.x, y: 0, z: I.z }, { name: 'The Gate', x: P.gate.x, y: 0, z: P.gate.z });
   yield 'anchors';
-  K.floraClear = (x, z, r) => vClear(x, z) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r) || Math.hypot(x - P.gateIslet.x, z - P.gateIslet.z) < P.gateIslet.r * 1.3 + r;   // flora.js: Brightwater's ground, the stones and the Gate's palm islet (a pilot's mark) stay clear
-  return yield* S.finishIsland(K, null);   // the far version comes from buildFar
+  const v0 = P.motu[0], kept = v0.id === 'brightwater' ? (x, z) => Math.hypot(x - v0.x, z - v0.z) < 185 && N(x * 0.045 + 3, z * 0.045 + 8) > 0 : () => false;   // round the village the thickets are cut back to stands (and their near models with them)
+  K.floraClear = (x, z, r) => vClear(x, z) || kept(x, z) || !offTrail(x, z, 1.5 + r) || K.anchors.sights.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r) || STORY.stones.some((s) => Math.hypot(s.x - x, s.z - z) < 4 + r) || Math.hypot(x - P.gateIslet.x, z - P.gateIslet.z) < P.gateIslet.r * 1.3 + r;   // flora.js: Brightwater's ground, the stones and the Gate's palm islet (a pilot's mark) stay clear
+  const res = yield* S.finishIsland(K, null);   // the far version comes from buildFar
+  // the coconuts take their lighter nut here, not by key: flora.js sets its seedlings beside the fallen 'coconut's as the island is finished
+  for (const o of res.group.children) if (o.name === 'isle-coconut') { o.geometry = S.libGeo('nutRing').geo; res.stats.near = S.stats(res.group); }
+  return res;
+}
+
+// ---- what lies and stands on the motu -----------------------------------------------------------------------------------------------
+const ROCKS = { pale: '#ddd2bd', grey: '#a89f93', dark: '#7f776c', pink: '#d2b0a0', lime: '#eadfc6' };
+const TIMBER = { grey: '#a3988a', dark: '#6b5a48', pale: '#c9bda8', hull: '#7d6a56', hullIn: '#5d4c3c', cloth: '#c2593c', water: '#33524c' };
+/** A rough block of coral rock, 10 triangles and no underside: x, y, z the middle of its foot, turned by ry, tipped by tx and tz. */
+function chunk(b, r, x, y, z, sx, sy, sz, ry, c, tx = 0, tz = 0) {
+  const M = S.mat(x, y, z, tx, ry, tz), v = new THREE.Vector3(), P = [], k = 0.55 + r() * 0.3;
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) {
+    const a = i * TAU / 4 + 0.78 + (r() - 0.5) * 0.5, w = (j ? k : 1) * (0.62 + r() * 0.16);
+    v.set(Math.cos(a) * sx * w, j ? sy * (0.85 + r() * 0.3) : -0.12, Math.sin(a) * sz * w).applyMatrix4(M); P.push([v.x, v.y, v.z]);
+  }
+  const f = [];
+  for (let i = 0; i < 4; i++) { const n = (i + 1) & 3; f.push(i, i + 4, n, n, i + 4, n + 4); }
+  f.push(4, 6, 5, 4, 7, 6);
+  for (let t = 0; t < f.length; t += 3) { const s = 0.88 + r() * 0.2 + (t >= 24 ? 0.06 : 0); for (let q = 0; q < 3; q++) { const p = P[f[t + q]]; b.pos.push(p[0], p[1], p[2]); b.col.push(c.r * s, c.g * s, c.b * s); b.sway.push(0); } }
+}
+/** Round timber from a to b ([x, y, z] each), 5-sided. */
+const spar = (b, a, c, r0, r1, col) => b.add(S.tubeGeo([new THREE.Vector3(...a), new THREE.Vector3(...c)], [r0, r1], 5, true), null, col, { jitter: 0.12 });
+
+/**
+ * The land's own dressing, all of it in the island's merged props mesh or as more of props it already draws (no new draw call): coral
+ * rubble on each storm ridge and slabs prised off the ledge; storm blocks out on the reef flat; palms leaning over the lagoon; and
+ * along the village motu's footpath a well in the hollow, a log seat and an old outrigger at one tip, a fish weir of coral stone below
+ * the other, and a line of stakes from each tip toward the story stone beyond it, to wade by. Its own random sequences.
+ */
+function* dressMotu(K, shp, palms) {
+  const { I, H, sc, builder: b, obstacles, boxes } = K, P = shp.plan, r = mulberry((I.seed || 1) * 431 + 17), C = Object.fromEntries(Object.entries({ ...ROCKS, ...TIMBER }).map(([k, v]) => [k, S.C(v)]));
+  const TR = shp.trail(), q = {}, clearOf = (x, z, d) => !(TR && TR.near(x, z, d)), pick = () => { const v = r(); return v < 0.42 ? C.pale : v < 0.7 ? C.grey : v < 0.88 ? C.pink : C.dark; };
+  const sights = K.anchors.sights = [];   // { x, z, r }: kept clear of plants (floraClear)
+  for (const m of P.motu) {
+    // coral rubble along the storm ridge, thickest on its crest and spilling down the ocean face, a few blocks big enough to walk round
+    const n = Math.round(m.len * 1.45); let cd = 0, cc = 0, put = 0;
+    for (let i = 0; i < n * 4 && put < n; i++) {
+      if ((i & 15) === 15 && K.pace.due()) { yield; K.pace.resume(); }
+      if (i % 11 === 0) { cd = (r() * 2 - 1) * m.len * 0.93; cc = m.w * (0.52 + 0.45 * r() * r()); }   // in drifts, as the sea drops them
+      const da = cd + (r() + r() - 1) * 7, ac0 = cc + (r() + r() - 1) * 4.5, p = shp.toXZ(m, da, ac0), a = shp.motuAt(m, p.x, p.z, da, ac0, q), t = a.ax / a.wd, h = H(p.x, p.z);
+      if (t < 0.44 || t > 1.02 || h < 0.25 || !clearOf(p.x, p.z, 1.5)) continue;
+      put++; const big = r() < 0.07, s = big ? 0.6 + r() * 0.5 : 0.17 + r() * r() * 0.5;
+      chunk(b, r, p.x, h - s * 0.12, p.z, s * (1 + r() * 0.5), s * (0.45 + r() * 0.35), s, r() * TAU, pick(), (r() - 0.5) * 0.5, (r() - 0.5) * 0.5);
+      if (big) obstacles.push({ x: p.x, z: p.z, r: s * 0.85 });
+    }
+    yield 'rubble';
+    // slabs of the ledge, broken off and stacked against the beach by the swell, leaning up from the sea
+    for (let i = 0, k = 0; i < 160 && k < m.len * 0.075; i++) {
+      const da = (r() * 2 - 1) * m.len * 0.85, ac0 = m.w * (0.8 + 0.5 * r()), p = shp.toXZ(m, da, ac0), h = H(p.x, p.z); if (h < 0.18 || h > 0.75 || !clearOf(p.x, p.z, 2)) continue;
+      const w = 0.7 + r() * 0.8; chunk(b, r, p.x, h - 0.1, p.z, w * 1.2, 0.2 + r() * 0.1, w * 0.8, Math.atan2(m.nx, m.nz) + (r() - 0.5) * 0.9, r() < 0.5 ? C.grey : C.dark, -0.1 - r() * 0.16, (r() - 0.5) * 0.15); k++;
+    }
+    // palms at the lagoon's edge that have grown out over the water after the light
+    const want = [9, 3, 2][m.i] ?? 2; let got = 0;
+    for (let i = 0; i < 90 && got < want; i++) {
+      const da = (r() * 2 - 1) * m.len * 0.82; if (m.i === 0 && Math.abs(da) < 128) continue;
+      let ac = 0; while (ac > -m.w * 1.7) { const p = shp.toXZ(m, da, ac - 1); if (H(p.x, p.z) < 1.25) break; ac -= 1; }
+      const p = shp.toXZ(m, da, ac), h = H(p.x, p.z), gx = p.x - (shp.toXZ(m, da, ac - 3)).x, gz = p.z - (shp.toXZ(m, da, ac - 3)).z;
+      if (h < 1 || !clearOf(p.x, p.z, 2.2) || palms.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 5)) continue;
+      const lie = 0.34 + r() * 0.3;   // the kit's palms lean along their own +x: turn that to the water, then lay the trunk further over
+      sc.add(r() < 0.5 ? 'palm1' : 'palm3', p.x, h - 0.15, p.z, { ry: Math.atan2(gz, -gx) + (r() - 0.5) * 0.7, s: 0.72 + r() * 0.24, tz: -lie, c: S.C('#f4f7ea') });
+      palms.push({ x: p.x, z: p.z, y: h, s: 0.9 }); obstacles.push({ x: p.x, z: p.z, r: 0.45 }); got++;
+    }
+    yield 'ledge';
+  }
+  // sedge and beach grass round the low place that floods, thickest at its rim
+  for (const m of P.motu) { const Q = MOTU_LOOK[m.i]?.sump; if (Q) for (let i = 0, k = 0; i < 160 && k < 34; i++) {
+    const a = r() * TAU, d = Q.r * (0.75 + 0.6 * r()), da = Q.u * m.len + Math.sin(a) * d / 0.6, p = shp.toXZ(m, da, Math.cos(a) * d - 4), h = H(p.x, p.z); if (h < 0.75 || h > 2.4 || !clearOf(p.x, p.z, 1.6)) continue;
+    sc.addOn(H, 'dunegrass', p.x, p.z, { ry: r() * TAU, s: 0.7 + r() * 0.6, c: S.C(r() < 0.5 ? '#c4d89a' : '#e0e6b4') }); k++;
+  } }
+  // storm blocks: heads of old coral the size of a cart, torn off the reef's outer face and left at the foot of the ocean beaches
+  {
+    const near = (x, z, d) => P.hoa.some((h) => Math.hypot(x - I.x - Math.sin(P.thG + h.a) * P.R0, z - I.z - Math.cos(P.thG + h.a) * P.R0) < 160) || STORY.stones.some((s) => Math.hypot(x - s.x, z - s.z) < d);
+    for (const m of P.motu) for (let i = 0, k = 0; i < 60 && k < [7, 4, 7][m.i]; i++) {
+      const da = (r() * 2 - 1) * m.len * 0.98, p0 = 2 + r() * 4; const dry = (v) => { const o = shp.toXZ(m, da, v); return H(o.x, o.z) > 0.02; };
+      let ac = m.w * 0.4; if (!dry(ac)) continue; while (ac < m.w * 2 && dry(ac)) ac += 0.5;   // the waterline on the ocean side
+      const p = shp.toXZ(m, da, ac + p0), h = H(p.x, p.z); if (h > -0.4 || h < -1.05 || near(p.x, p.z, 60)) continue;
+      const s = 0.8 + r() * r() * 1.5; sc.add(r() < 0.5 ? 'rockB' : 'rockC', p.x, h + s * 0.2, p.z, { ry: r() * TAU, s, sx: 1 + r() * 0.3, sy: 0.8 + r() * 0.35, tilt: (r() - 0.5) * 0.5, c: S.C(['#c9bca6', '#a99f90', '#b8a79a'][k % 3]) });
+      obstacles.push({ x: p.x, z: p.z, r: s * 1.05 }); k++; yield 'block';
+    }
+  }
+  if (!TR) return;
+  const m = P.motu[0], at = (da, ac) => { const p = shp.toXZ(m, da, ac); p.y = H(p.x, p.z); return p; };
+  // pale stones set along the footpath where it leaves the village at each end, thinning out
+  for (const sd of [0, 1]) for (let i = 0; i < 26; i++) {
+    const d = 3 + 2.1 * i + r(), e = TR.ends[sd], da = e + Math.sign(e) * d; if (r() < i / 34) continue;
+    const p = at(da, TR.at(da) + (i & 1 ? 1.5 : -1.5)), s = 0.17 + r() * 0.1; chunk(b, r, p.x, p.y - 0.03, p.z, s, s * 0.8, s, r() * TAU, C.lime);
+  }
+  // the well in the hollow, by the track to the far ocean beach: a kerb of coral blocks round dark water, a pole and a coconut-shell dipper
+  {
+    const c = TR.cross[2], ac = 6, p = at(TR.crossDa(c, ac) + 3.6, ac); sights.push({ x: p.x, z: p.z, r: 3.4 });
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 9; i++) { const a = (i + j * 0.5) / 9 * TAU; chunk(b, r, p.x + Math.sin(a) * 0.95, p.y - 0.05 + j * 0.23, p.z + Math.cos(a) * 0.95, 0.62, 0.27, 0.42, a, j ? C.lime : C.pale); }
+    b.add(new THREE.CircleGeometry(0.8, 9).rotateX(-Math.PI / 2), S.mat(p.x, p.y + 0.1, p.z), C.water);
+    spar(b, [p.x + 1.5, p.y - 0.4, p.z + 0.2], [p.x + 1.3, p.y + 1.9, p.z + 0.1], 0.06, 0.045, C.grey); spar(b, [p.x + 1.34, p.y + 1.7, p.z + 0.12], [p.x + 0.15, p.y + 1.95, p.z], 0.035, 0.03, C.grey);
+    spar(b, [p.x + 0.2, p.y + 1.93, p.z], [p.x + 0.2, p.y + 0.95, p.z], 0.012, 0.012, C.pale); b.add(S.unitIco, S.mat(p.x + 0.2, p.y + 0.88, p.z, 0, 0, 0, 0.1), C.dark);
+    obstacles.push({ x: p.x, z: p.z, r: 1.3 }, { x: p.x + 1.45, z: p.z + 0.2, r: 0.12 });
+  }
+  yield 'well';
+  // the tip toward the knot stone: a log seat facing down the reef, and an old outrigger pulled up on the sand and never put back
+  {
+    const da = m.len * 0.985, s = at(da, TR.at(da) + 2.6), f = at(da + 30, TR.at(da)), yaw = Math.atan2(f.x - s.x, f.z - s.z), cx = Math.cos(yaw), cz = -Math.sin(yaw); sights.push({ x: s.x, z: s.z, r: 4 });
+    for (const u of [-0.85, 0.85]) chunk(b, r, s.x + cx * u, s.y - 0.05, s.z + cz * u, 0.42, 0.24, 0.4, yaw, C.pale);
+    b.add(S.tubeGeo([new THREE.Vector3(-1.35, 0, 0), new THREE.Vector3(0, 0.03, 0.02), new THREE.Vector3(1.4, -0.01, 0)], [0.2, 0.185, 0.165], 7, true), S.mat(s.x, s.y + 0.32, s.z, 0, yaw, 0), C.grey, { jitter: 0.12 });
+    boxes.push({ x: s.x, z: s.z, hw: 1.35, hd: 0.22, rot: yaw });
+    const dh = m.len * 0.9, h = at(dh, TR.at(dh) - 5.2), ry = Math.atan2(m.tx, m.tz) + 0.5; sights.push({ x: h.x, z: h.z, r: 4.6 });
+    oldHull(b, h, ry, H, C); boxes.push({ x: h.x, z: h.z, hw: 0.42, hd: 2.7, rot: ry });
+  }
+  yield 'tip';
+  // the fish weir under the far shore: two arms of piled coral stone leading to a round pen, just under the water at half tide. The stones
+  // stand less than a step off the flat, so nobody is stopped by them.
+  {
+    const da0 = -m.len * 0.5, sh0 = TR.at(da0) - 12, pen = [da0, sh0 - 46]; let k = 0;
+    const lay = function* (pts) { for (let i = 0; i + 1 < pts.length; i++) { const [a, c] = [pts[i], pts[i + 1]], L = Math.hypot(c[0] - a[0], c[1] - a[1]), nn = Math.ceil(L / 0.62);
+      for (let j = 0; j < nn; j++) { if (r() < 0.05) continue; const t = (j + r() * 0.4) / nn, p = at(mix(a[0], c[0], t) + (r() - 0.5) * 0.3, mix(a[1], c[1], t) + (r() - 0.5) * 0.3); if (p.y > 0.2 || p.y < -1.3) continue;
+        chunk(b, r, p.x, p.y, p.z, 0.46 + r() * 0.16, 0.26 + r() * 0.12, 0.4, r() * TAU, k++ % 4 ? C.grey : C.dark); if ((k & 31) === 0 && K.pace.due()) { yield; K.pace.resume(); } } } };
+    const ring = []; for (let i = 0; i <= 9; i++) { const a = 0.32 + i / 9 * (TAU - 0.64); ring.push([pen[0] + Math.sin(a) * 6.5, pen[1] + Math.cos(a) * 6.5]); }
+    yield* lay(ring);
+    yield* lay([[pen[0] + 2, pen[1] + 6.2], [da0 + 13, sh0 - 24], [da0 + 27, sh0 - 7]]);
+    yield* lay([[pen[0] - 2, pen[1] + 6.2], [da0 - 9, sh0 - 26], [da0 - 34, sh0 - 12]]);
+    for (const [u, v] of [[2.2, 6.3], [-2.2, 6.3], [0, -6.6]]) { const p = at(pen[0] + u, pen[1] + v); spar(b, [p.x, p.y - 0.4, p.z], [p.x + (r() - 0.5) * 0.2, 1.35 + r() * 0.5, p.z + (r() - 0.5) * 0.2], 0.06, 0.04, C.dark); obstacles.push({ x: p.x, z: p.z, r: 0.12 }); }
+  }
+  // stakes to wade by, from each tip across the awash flat to the story stone beyond, a strip of red cloth on each
+  for (const [sd, id] of [[1, 'knot'], [-1, 'home']]) {
+    const st = STORY.stones.find((s) => s.id === id), a = at(sd * m.len * 1.02, TR.at(sd * m.len * 1.02)); if (!st) continue;
+    const L = Math.hypot(st.x - a.x, st.z - a.z); if (L > 500) continue;   // (a record whose stones lie elsewhere)
+    const n = Math.max(2, Math.round((L - 14) / 44)), dx = (st.x - a.x) / L, dz = (st.z - a.z) / L;
+    for (let i = 0; i < n; i++) {
+      const d = 8 + (L - 22) * i / (n - 1) , o = (i & 1 ? 1 : -1) * (2.1 + r()), x = a.x + dx * d - dz * o, z = a.z + dz * d + dx * o, g = H(x, z), lx = (r() - 0.5) * 0.28, lz = (r() - 0.5) * 0.28, y = 1.75 + r() * 0.45;
+      spar(b, [x, g - 0.4, z], [x + lx, y, z + lz], 0.065, 0.045, i & 1 ? C.grey : C.dark);
+      b.add(new THREE.PlaneGeometry(0.5, 0.22), S.mat(x + lx * 0.92 + 0.25 * dx, y - 0.2, z + lz * 0.92 + 0.25 * dz, 0, Math.atan2(-dz, dx), -0.35), C.cloth, { double: true });
+      for (let j = 0; j < 3; j++) chunk(b, r, x + (r() - 0.5) * 0.7, g - 0.04, z + (r() - 0.5) * 0.7, 0.3, 0.24, 0.28, r() * TAU, C.grey);
+      obstacles.push({ x, z, r: 0.16 });
+    }
+  }
+}
+
+/** An old outrigger canoe on the sand, 5.2 m, grey with weather: an open hull settled over on one side, two booms, one still lashed to its float. */
+function oldHull(b, p, ry, H, C) {
+  const L = 2.6, n = 8, st = [], M = S.mat(p.x, p.y + 0.3, p.z, 0, ry, 0.2), V = THREE.Vector3;
+  for (let i = 0; i <= n; i++) { const t = i / n * 2 - 1, w = 0.36 * Math.pow(Math.max(0.02, 1 - t * t * t * t), 0.7), y = 0.32 * t * t; st.push([[-w, 0.32 + y * 0.8], [-w * 0.8, -0.05 + y], [0, -0.26 + y * 0.9], [w * 0.8, -0.05 + y], [w, 0.32 + y * 0.8]].map(([x, yy]) => new V(x, yy, t * L))); }
+  const quad = (a, c, d, e, col) => b.add(new THREE.BufferGeometry().setFromPoints([a, c, d, a, d, e]), M, col, { jitter: 0.14 });
+  for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
+    if (i === 5 && j === 3) continue;   // a strake gone
+    const a = st[i][j], c = st[i][j + 1], d = st[i + 1][j + 1], e = st[i + 1][j]; quad(a, c, d, e, C.hull); quad(e, d, c, a, C.hullIn);
+  }
+  const w = (x, y, z) => { const v = new V(x, y, z).applyMatrix4(M); return [v.x, v.y, v.z]; }, on = (x, z, up) => { const v = w(x, 0, z), g = H(v[0], v[2]); return [v[0], (g ?? p.y) + up, v[2]]; };
+  for (const z of [-0.95, 1.05]) spar(b, w(-0.45, 0.4, z), on(1.95, z, z < 0 ? 0.2 : 0.06), 0.045, 0.035, C.grey);
+  const f0 = on(1.95, -1.9, 0.08), f1 = on(1.9, 0.2, 0.1); spar(b, f0, f1, 0.1, 0.085, C.grey);
 }
 
 /** Far version: the surf on the reef crest all round (open at the Gate), the motu's own surf and palm groves. The streamed
