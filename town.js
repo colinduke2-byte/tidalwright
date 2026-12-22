@@ -278,13 +278,15 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // its ends by the half width of the steps that come up to it, and is kerbed across there, so each corner is paved whole
     const paving = Object.values(streets).map((S1) => ({ id: S1.id, pts: S1.pts, hw: S1.hw, steps: S1.steps, rank: { quay: 0, lane: 1 }[S1.id] ?? 2 }));
     { const w = paving.find((q) => q.id === 'lane'), P1 = w.pts.slice(), past = (a, c, d) => { const l = Math.hypot(a.x - c.x, a.z - c.z), x = a.x + (a.x - c.x) / l * d, z = a.z + (a.z - c.z) / l * d; return { x, z, y: H(x, z) }; }, n = P1.length; w.pts = [past(P1[0], P1[1], 0.85), ...P1.slice(1, n - 1), past(P1[n - 1], P1[n - 2], 0.85)]; w.ends = [true, true]; }
-    // 6. lamps: along the streets (on the verge, clear of every street's paving, of the doors and of the ways to them), round the square and on the quay
+    // and a short apron from the quay street onto the quay's deck, where the kerb opens
+    { const q = TP.nearestOnLine(street, qx0, qz0), out = Math.min(4, Math.max(q.d, 1.5) + 0.3), g = { x: qx0 - dv[0] * out, z: qz0 - dv[1] * out }, e = { x: qx0 + dv[0], z: qz0 + dv[1] }; paving.push({ id: 'apron', pts: [g, e], hw: QW / 2 - 0.3, rank: 1, cell: 0.4 }); }
+    // 6. lamps: along the streets (on the verge, clear of every street's paving, of the doors and the ways to them, of the way onto the quay), round the square and on the quay
     const lamps = [], VERGE = 0.55;   // how far a post stands from the paving's edge (m)
     const edgeD = (x, z) => { let d = Infinity; for (const w of paving) d = Math.min(d, TP.nearestOnLine(w.pts, x, z).d - w.hw); return d; };
     const ways = placed.filter((b) => !b.noDoor).map((b) => [{ x: b.x, z: b.z }, { x: b.front.x + b.nx * -2.2, z: b.front.z + b.nz * -2.2 }]);   // from each door out onto the street
     const inSq = (x, z, pad) => { const [u, v] = toUV(x, z); return Math.abs(u - square.u) < square.hu + pad && Math.abs(v - square.v) < square.hv + pad; };
     const lampOK = (x, z) => edgeD(x, z) > VERGE - 0.1 && !inSq(x, z, 0.5) && !placed.some((b) => inQuad(TP.corners(b, 0.9), x, z)) && !lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6) && H(x, z) > 0.4
-      && !ways.some((w) => TP.nearestOnLine(w, x, z).d < 1.1) && !TP.STANDING.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1) && !trailPts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2) && !inQuad(TP.corners(slipBox, 1), x, z) && Math.hypot(slip.stand.x - x, slip.stand.z - z) > 3;
+      && Math.hypot(qx0 + dv[0] * 1.5 - x, qz0 + dv[1] * 1.5 - z) > 3.6 && !ways.some((w) => TP.nearestOnLine(w, x, z).d < 1.1) && !TP.STANDING.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1) && !trailPts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2) && !inQuad(TP.corners(slipBox, 1), x, z) && Math.hypot(slip.stand.x - x, slip.stand.z - z) > 3;
     const streetLamps = (S1, every, first = 1) => {
       for (let i = first; i < S1.pts.length; i += every) {
         const a = S1.pts[Math.max(0, i - 1)], c = S1.pts[Math.min(S1.pts.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1, tx = (c.x - a.x) / l, tz = (c.z - a.z) / l, q = S1.pts[i];

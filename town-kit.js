@@ -731,8 +731,12 @@ function inPaving(list, q, pad) {
 /** The part of the line at(f), f0..f1, that lies clear of the other paving: [from, to], or null when all of it is covered. */
 function clearPart(list, at, f0, f1, pad) {
   if (!list.length) return [f0, f1];
-  const A = inPaving(list, at(f0), pad), B = inPaving(list, at(f1), pad); if (!A && !B) return [f0, f1]; if (A && B) return null;
-  let ok = A ? f1 : f0, no = A ? f0 : f1; for (let i = 0; i < 7; i++) { const m = (ok + no) / 2; if (inPaving(list, at(m), pad)) no = m; else ok = m; }
+  let A = inPaving(list, at(f0), pad), B = inPaving(list, at(f1), pad), f = null; if (A && B) return null;
+  if (!A && !B) {   // clear at both ends: it may still run across the corner of the other paving (then the longer part stays)
+    for (const t of [0.2, 0.4, 0.6, 0.8]) if (inPaving(list, at(f0 + (f1 - f0) * t), pad)) { f = f0 + (f1 - f0) * t; A = t < 0.5; break; }
+    if (f === null) return [f0, f1];
+  }
+  let ok = A ? f1 : f0, no = f ?? (A ? f0 : f1); for (let i = 0; i < 7; i++) { const m = (ok + no) / 2; if (inPaving(list, at(m), pad)) no = m; else ok = m; }
   return A ? [ok, f1] : [f0, ok];
 }
 /** Both sides of a strip cut to their clear parts; a side that is wholly covered closes to a point where the other is clear. */
@@ -746,7 +750,8 @@ const OVER = (w) => (w.over ? 0 : -1), KERB = (w) => (w.k === 'square' ? 0.15 : 
  * Setts laid along the street polyline, a kerb of granite stones on each side and a grass verge beyond. opt: hw (half the paved
  * width), steps (a flight of steps where it climbs), and in a town: id, rank, ways, square, quay (the other paving: setts, kerb and
  * verge stop where it begins, otherPaving above), doors ([{ fx, fz, nx, nz }]: a worn slab and a dropped kerb before each), ends
- * ([start, end]: a kerb across an end that leads nowhere), seg ([from, to]: only these segments, so a long street can be built in parts).
+ * ([start, end]: a kerb across an end that leads nowhere), seg ([from, to]: only these
+ * segments, so a long street can be built in parts), cell (the length of a row, 1 m).
  */
 export function buildStreet(K, street, opt = {}) {
   const { P } = K, h = heights(K.H), hw = opt.hw ?? 1.45, GR = lin('#6d8a3a'), cob = [lin('#a9a090'), lin('#9a9283'), lin('#b6ad9b'), lin('#8e8779'), lin('#a39a86')], BED = lin('#4a4439'), DRY = [0.55, 0.5, 0.35];
@@ -758,7 +763,7 @@ export function buildStreet(K, street, opt = {}) {
   const V = (q, y) => [q[0], y, q[1]];
   let run = 6;   // metres since the last drain cover
   for (let i = opt.seg?.[0] ?? 0; i < Math.min(N, opt.seg?.[1] ?? N); i++) {
-    const a = street[i], [ux, uz, len] = dir[i], nx = -uz, nz = ux, n = Math.max(1, Math.ceil(len / 1.0)), step = len / n;
+    const a = street[i], [ux, uz, len] = dir[i], nx = -uz, nz = ux, n = Math.max(1, Math.ceil(len / (opt.cell ?? 1))), step = len / n;
     // the ends of a segment are cut along the bisector of the bend, so setts, kerbs and verges meet there without a gap or an overlap
     const bend = (j) => { if (j < 0 || j >= N) return 0; const wx = ux + dir[j][0], wz = uz + dir[j][1], d = wx * ux + wz * uz; return d > 0.2 ? -(wx * nx + wz * nz) / d : 0; }, b0 = bend(i - 1), b1 = bend(i + 1);
     const pt = (f, v) => { const s = v * b0 + (len + v * (b1 - b0)) * f; return [a.x + ux * s + nx * v, a.z + uz * s + nz * v]; };
@@ -775,15 +780,15 @@ export function buildStreet(K, street, opt = {}) {
         // repair in small dark cobbles. The middle is worn pale, the edges are darker and a little green.
         const mend = opt.ways && hash(i, k, 41) < 0.05, cols = mend ? 5 : 3, parts = mend ? 2 : 1, vs = [];
         for (let q = 0; q <= cols; q++) vs.push(-hw + 2 * hw * q / cols + (opt.ways && !mend && q && q < cols ? (hash(i, k, q + 50) - 0.5) * 0.24 : 0));
-        const lines = vs.map((v) => cut(v, f0, f1, OVER)), bed = clearPair(lines[0], lines[cols], f0, f1);
-        const mids = (h(pt(f0, -hw)) + h(pt(f1, -hw)) + h(pt(f1, hw)) + h(pt(f0, hw))) / 4, dip = Math.max(0, mids - h(pt(fm, 0)));   // (dip: in a hollow the flat bed stood above the setts)
-        if (bed) { const B = [pt(bed[0][0], -hw), pt(bed[1][0], hw), pt(bed[1][1], hw), pt(bed[0][1], -hw)]; P.quad(...B.map((q) => V(q, h(q) + 0.03 - dip)), BED); }   // (wound to face up, as the setts and verges below: lamplight goes by the face's own normal)
+        const lines = vs.map((v) => cut(v, f0, f1, OVER));
         for (let q = 0; q < cols; q++) {
-          const L2 = clearPair(lines[q], lines[q + 1], f0, f1); if (!L2) continue; const [r0, r1] = L2, whole = r0[0] === f0 && r1[0] === f0 && r0[1] === f1 && r1[1] === f1;
+          const L2 = clearPair(lines[q], lines[q + 1], f0, f1); if (!L2 || Math.max(L2[0][1] - L2[0][0], L2[1][1] - L2[1][0]) * len < 0.06) continue; const [r0, r1] = L2, whole = r0[0] === f0 && r1[0] === f0 && r0[1] === f1 && r1[1] === f1;
           const v0 = vs[q], v1 = vs[q + 1], m = mend ? parts : opt.ways && whole && hash(i, k, q + 60) < 0.3 ? 2 : 1, e = 0.025, ef = e / len;
+          // the bed under this column, on the sett's own corners, so it can never stand through it where the ground is hollow or humped
+          { const B = [pt(r0[0], v0), pt(r1[0], v1), pt(r1[1], v1), pt(r0[1], v0)]; P.quad(...B.map((q) => V(q, h(q) + 0.025)), BED); }   // (wound to face up, as the setts and verges: lamplight goes by the face's own normal)
           for (let t = 0; t < m; t++) {
             const g = (r, u) => r[0] + (r[1] - r[0]) * u, u0 = m === 1 ? 0 : t ? 0.4 + 0.2 * hash(i, k, q + 70) : 0, u1 = m === 1 ? 1 : t ? 1 : 0.4 + 0.2 * hash(i, k, q + 70);
-            const c = [pt(g(r0, u0) + ef, v0 + e), pt(g(r1, u0) + ef, v1 - e), pt(g(r1, u1) - ef, v1 - e), pt(g(r0, u1) - ef, v0 + e)], y = [pt(g(r0, u0), v0), pt(g(r1, u0), v1), pt(g(r1, u1), v1), pt(g(r0, u1), v0)].map(h), cm = pt((g(r0, u0) + g(r1, u1)) / 2, (v0 + v1) / 2);   // (heights at the lines the setts share, so a street asks the ground once per corner)
+            const e0 = Math.min(ef, (r0[1] - r0[0]) * 0.4), e1 = Math.min(ef, (r1[1] - r1[0]) * 0.4), c = [pt(g(r0, u0) + e0, v0 + e), pt(g(r1, u0) + e1, v1 - e), pt(g(r1, u1) - e1, v1 - e), pt(g(r0, u1) - e0, v0 + e)], y = [pt(g(r0, u0), v0), pt(g(r1, u0), v1), pt(g(r1, u1), v1), pt(g(r0, u1), v0)].map(h), cm = pt((g(r0, u0) + g(r1, u1)) / 2, (v0 + v1) / 2);   // (heights at the lines the setts share, so a street asks the ground once per corner)
             // each sett follows the ground at its corners (lifted over a hump under its middle), so a sloping street is a smooth
             // run of setts, not a staircase of flat cells at different heights
             const lift = Math.max(0, h(cm) - (y[0] + y[1] + y[2] + y[3]) / 4) + 0.05 + 0.015 * hash(i, k, q + 9 + t * 7);
@@ -833,8 +838,8 @@ export function buildStreet(K, street, opt = {}) {
 function flight(P, h, pt, cut, f0, f1, hw, seed) {
   const hi = (f) => Math.max(h(pt(f, -hw)), h(pt(f, 0)), h(pt(f, hw))), y0 = hi(f0), y1 = hi(f1), nT = Math.max(1, Math.ceil(Math.abs(y1 - y0) / 0.18)), up = y1 > y0, w = hw + 0.06, V = (q, y) => [q[0], y, q[1]];
   for (let t = 0; t < nT; t++) {
-    const t0 = f0 + (f1 - f0) * t / nT, t1 = f0 + (f1 - f0) * (t + 1) / nT, m = cut(0, t0, t1, OVER); if (!m) continue;
-    const a = cut(-w, t0, t1, OVER) ?? m, b = cut(w, t0, t1, OVER) ?? m, top = Math.max(hi(t0), hi(t1), hi((t0 + t1) / 2)) + 0.06, col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
+    const t0 = f0 + (f1 - f0) * t / nT, t1 = f0 + (f1 - f0) * (t + 1) / nT, m = cut(0, t0, t1, OVER), ab = clearPair(cut(-w, t0, t1, OVER), cut(w, t0, t1, OVER), t0, t1) ?? (m && [m, m]); if (!ab) continue;
+    const [a, b] = ab, top = Math.max(hi(t0), hi(t1), hi((t0 + t1) / 2)) + 0.06, col = mulc(PAL.granite, 0.84 + 0.16 * hash(seed, t, 3));
     const A0 = pt(a[0], -w), A1 = pt(a[1], -w), B0 = pt(b[0], w), B1 = pt(b[1], w), dn = (q) => V(q, h(q) - 0.2), nose = 0.1 / Math.max(0.12, Math.hypot(A1[0] - A0[0], A1[1] - A0[1])), z = (p, q, s) => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
     // the tread, a darker worn line along its nosing (the edge you step on), the riser under it and the two sides
     const s = Math.min(0.45, nose), e = up ? s : 1 - s, Am = z(A0, A1, e), Bm = z(B0, B1, e), dark = mulc(col, 0.78);
