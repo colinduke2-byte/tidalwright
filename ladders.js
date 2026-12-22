@@ -313,7 +313,9 @@ function transomPoints(plan, S, G, tierId, up) {
       const R = P.ladder.rungs.filter((r) => r[1] > 0.4 && !plan.col.seg([lx - W2 - 0.02, r[1] - 0.02, zl + 0.02], [lx + W2 + 0.02, r[1] - 0.02, zl + 0.02])); P.ladder.rungs = R; P.ladder.foot = R.length ? R[0][1] : 0.21; P.ladder.none = !R.length;   // (only rungs above the platform's boards; none: her stern is a step up from it)
       P.platform = { z: zp, y: 0.2 };
       const xp = plateR + 0.22;   // (the platform's own ladder: ship.js, at plateR + 0.22)
-      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], ...(Math.abs(lx - xp) > 0.06 ? [[xp, 0.21, zl - BOARD.FOFF]] : []), [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
+      // straight to the ladder's foot, or in along the platform first and then across, where her own ladder's hand-holds are in the way
+      const p0 = [xp, 0.23, zp - BOARD.OFF + 0.02], pe = [xp, 0.23, zl - BOARD.FOFF], p1 = [lx, 0.23, zl - BOARD.FOFF], elbow = !!plan.col.seg(p0, p1) && !plan.col.seg(p0, pe) && !plan.col.seg(pe, p1);
+      P.line = [[xp, BOARD.FOOT, zp - BOARD.OFF + 0.02], [xp, 0.21, zp - BOARD.OFF + 0.02], ...(elbow ? [[xp, 0.21, zl - BOARD.FOFF]] : []), [lx, 0.21, zl - BOARD.FOFF], ...R.map((r) => [lx, r[1] + 0.02, zl - BOARD.FOFF])];
       P.approach = [xp, BOARD.FOOT, zp - BOARD.OFF - BOARD.STAND];
     }
   }
