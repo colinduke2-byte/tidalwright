@@ -40,21 +40,21 @@ export const TREES = [
   ['sycamore', -9.5, -34, 0.95], ['tamarisk', -10.6, -25, 1], ['tamarisk', -4.6, 38, 1], ['sycamore', -8, 52, 1], ['thorn', 6, 60, 1.05], ['tamarisk', 14, 52, 1], ['pine', -7, 63, 0.95], ['sycamore', -9, 40, 0.9], ['sycamore', 2, 64, 1.05], ['elm', -5, 58, 0.95],
 ];
 // Then the ground between is filled: a jittered grid over the built-up ground, the kind by where it is, up to `most` more.
-export const FILL = { step: 4.6, apart: 5.6, most: 24 };
+export const FILL = { step: 4.6, apart: 5.6, most: 19 };
 const kindAt = (u, v, h) => (u < -84 ? (h < 0.5 ? 'pine' : h < 0.8 ? 'sycamore' : 'thorn') : u < -10 ? (h < 0.42 ? 'sycamore' : h < 0.75 ? 'elm' : 'thorn') : v < -40 ? (h < 0.4 ? 'elm' : h < 0.7 ? 'sycamore' : h < 0.85 ? 'pine' : 'thorn') : v < 0 ? (h < 0.5 ? 'thorn' : 'tamarisk') : h < 0.25 ? 'sycamore' : h < 0.65 ? 'thorn' : 'tamarisk');
 // Hedgebanks: [u, v] from and to. What does not fit is left out, as a gap in the hedge.
 export const HEDGES = [
-  [[-13, -23], [-38, -23.4]], [[-21.6, -16.8], [-21.6, -23]], [[-50, -23.2], [-74, -23.2]], [[-70.6, -11], [-70.8, -23]], [[-58, -13], [-58, -23]], [[-86.5, -16], [-86.5, -23.4]], [[-86.5, -23.4], [-111, -23.4]], [[-112.6, -21], [-112.6, 24]],
-  [[-12, 26.8], [-20, 27]], [[-19.4, 17.5], [-19.6, 27]], [[-36, 27.2], [-50, 27.3]], [[-70.4, 13], [-70.4, 27]], [[-60, 27.4], [-92, 27.2]], [[-84.6, 11], [-85, 27]], [[-94, 25], [-111, 26]], [[-60, 17], [-60, 27]],
-  [[1, -57], [1, -80]], [[36.4, -73], [36.4, -81.6]], [[45.4, -75], [45.4, -81.6]], [[55, -72], [55, -81.6]], [[24, -81.6], [56, -81.6]], [[24, -66], [24, -80]], [[1, -28.8], [-10, -39]],
-  [[-9, 67], [14, 67.2]], [[14, 58], [14, 66]], [[-9.2, 46], [-9.2, 66]], [[35.6, 58], [35.6, 67]], [[45, 61.5], [45, 67.5]], [[36, 67.4], [54, 67.4]],
+  [[-13, -22.9], [-38, -22.9]], [[-21.6, -16.8], [-21.6, -22.9]], [[-50, -22.9], [-74, -22.9]], [[-70.6, -11], [-70.8, -22.9]], [[-58, -13], [-58, -22.9]], [[-86.5, -16], [-86.5, -22.9]], [[-86.5, -22.9], [-111, -22.9]], [[-112.6, -21], [-112.6, 24]],
+  [[-12, 26.8], [-20, 26.9]], [[-19.4, 17.5], [-19.6, 26.9]], [[-36, 26.9], [-50, 26.9]], [[-70.4, 13], [-70.4, 26.9]], [[-60, 26.9], [-92, 26.9]], [[-84.6, 11], [-85, 26.9]], [[-94, 25], [-111, 26]], [[-60, 17], [-60, 26.9]],
+  [[1, -57], [1, -80]], [[36.4, -73], [36.4, -81.1]], [[45.4, -75], [45.4, -81.1]], [[55, -72], [55, -81.1]], [[24, -81.1], [56, -81.1]], [[24, -66], [24, -80]], [[1, -28.8], [-10, -39]],
+  [[-9, 67], [14, 67]], [[14, 58], [14, 66]], [[-9.2, 46], [-9.2, 66]], [[35.6, 58], [35.6, 67]], [[45, 61.5], [45, 67]], [[36, 67], [54, 67]],
 ];
 // The two bare stretches: [what, u, v, turn from the inlet's own line (radians), slack: how far it may move to find room (m)].
 export const SHORE = [
   // west, between the net loft and the head of the inlet: the boat park
-  ['crabber', -6.6, -31.5, 0.25, 2.5], ['gig', -6.4, -16.6, 1.35, 2.5], ['upturned', -9.6, -20.6, 1.2, 2.5, 1], ['upturned', -9.8, -13, 1.62, 2, 3], ['winch', -10.4, -8.6, 0, 1.5], ['spars', -10.6, -29, 0.12, 2.5], ['anchors', -4.6, -25.8, 0.5, 2],
+  ['crabber', -6.6, -31.5, 0.25, 2.5], ['gig', -6.4, -16.6, 1.35, 2.5], ['upturned', -9.6, -20.6, 1.2, 2.5, 1], ['winch', -10.4, -8.6, 0, 1.5], ['spars', -10.6, -29, 0.12, 2.5], ['anchors', -4.6, -25.8, 0.5, 2],
   // east, between the head and the slip
-  ['coal', -9.6, 14, 0.1, 3], ['netbox', -9.8, 30.6, 1.62, 2.5], ['netbox', -8, 34, 1.5, 2.5], ['drying', -3.4, 43.6, 0.2, 3], ['drying', -3, 47.6, 0.25, 3], ['upturned', 3.4, 38.6, 0.9, 2.5, 2], ['upturned', 5.4, 41.4, 1.0, 2.5, 4], ['spars', 6.6, 47.6, 0.55, 3], ['anchors', 1.6, 34.4, 1, 2],
+  ['netbox', -9.8, 30.6, 1.62, 2.5], ['netbox', -8, 34, 1.5, 2.5], ['drying', -3.4, 43.6, 0.2, 3], ['drying', -3, 47.6, 0.25, 3], ['upturned', 3.4, 38.6, 0.9, 2.5, 2], ['upturned', 5.4, 41.4, 1.0, 2.5, 4], ['spars', 6.6, 47.6, 0.55, 3], ['coal', 1.4, 34, 0.95, 3],
 ];
 const SIZE = { crabber: [1.5, 3.3, 2.6], gig: [0.95, 2.75, 1.3], upturned: [0.75, 1.8, 0.7], winch: [0.95, 0.75, 1.1], spars: [0.7, 2.4, 0.8], coal: [1.5, 1.1, 1], netbox: [1.75, 0.75, 1.9], drying: [2.7, 0.12, 2], anchors: [0.8, 0.8, 0.7] };
 
@@ -163,7 +163,7 @@ export function* planGreenSteps(L, H, yards, over = () => false) {
   }
   if (over()) yield 'green:plan';
   // 5. ivy over some of the old walls
-  for (const q of yards.items) if (q.k === 'wall' && (q.style === 'dry' || q.style === 'white') && vnoise(q.x * 0.22, q.z * 0.22, 41) > 0.6 && hash(q.seed, 270) < 0.45) ivy.push(q);
+  for (const q of yards.items) if (q.k === 'wall' && (q.style === 'dry' || q.style === 'white') && vnoise(q.x * 0.22, q.z * 0.22, 41) > 0.6 && hash(q.seed, 270) < 0.42) ivy.push(q);
   return { trees, hedges, shore, tufts, ivy, boxes, circles, missed };
 }
 /** The one plan of a layout, for the near and the far town. */
@@ -197,7 +197,7 @@ function drawHedge(P, q) {
   const A = ring(-1), B = ring(1), leaf = (k) => { const g = GREENS.hedge[Math.floor(hash(q.seed, k >> 1, 253) * 4)]; return (x, y) => mulc(g, 0.62 + 0.42 * clamp((y - q.yh - 0.5) / (h - 0.4), 0, 1)); }, bank = (x, y, z) => mixc(mulc(PAL.stoneD, 0.95), GREENS.hedge[1], 0.35 + 0.5 * vnoise(x * 1.2, z * 1.2, 5));
   for (let k = 0; k + 1 < BANK.length; k++) P.quad(A[k], B[k], B[k + 1], A[k + 1], k === 0 || k === 6 ? bank : leaf(k));
   for (const [R, e] of [[A, 0], [B, 1]]) if (q.cap[e]) for (let k = 1; k + 1 < R.length; k++) { if (e) P.tri(R[0], R[k + 1], R[k], bank); else P.tri(R[0], R[k], R[k + 1], bank); }
-  if (hash(q.seed, 254) < 0.22) { const x = q.x + (hash(q.seed, 255) - 0.5) * q.hw, z = q.z + (hash(q.seed, 256) - 0.5) * q.hw, y = q.top - 0.15, g = GREENS.hedge[Math.floor(hash(q.seed, 257) * 4)]; clump(P, x, y, z, 0.62, 0.55, q.seed, leafC(g, y - 1, y + 0.5, y, 0.5)); }   // a stem let grow
+  if (hash(q.seed, 254) < 0.17) { const x = q.x + (hash(q.seed, 255) - 0.5) * q.hw, z = q.z + (hash(q.seed, 256) - 0.5) * q.hw, y = q.top - 0.15, g = GREENS.hedge[Math.floor(hash(q.seed, 257) * 4)]; clump(P, x, y, z, 0.62, 0.55, q.seed, leafC(g, y - 1, y + 0.5, y, 0.5)); }   // a stem let grow
 }
 const dots = (P, x, y, z, r, n, seed, size, col) => { for (let i = 0; i < n; i++) { const a = i * 2.4 + seed, k = 0.45 + 0.5 * hash(seed, i, 261); P.lathe(x + Math.cos(a) * r * k, y - r * 0.5 * k * k, z + Math.sin(a) * r * k, [[size, 0], [0, size * 1.1]], 3, col); } };
 const TUFT = {
@@ -205,7 +205,7 @@ const TUFT = {
   bramble(P, q, sd) { clump(P, q.x, q.y + 0.18, q.z, 0.75 * q.s, 0.5 * q.s, sd, leafC(BRAMBLE, q.y - 0.2, q.y + 0.6, q.y + 0.2, 0.5)); },
   thrift(P, q, sd) { P.lathe(q.x, q.y - 0.03, q.z, [[0.27 * q.s, 0], [0, 0.17]], 5, THRIFTG); dots(P, q.x, q.y + 0.19, q.z, 0.2 * q.s, 3, sd, 0.05, THRIFT); },
   beet(P, q, sd) { for (let i = 0; i < 5; i++) { const a = i * 1.26 + sd, c = Math.cos(a), s = Math.sin(a), l = q.s * (0.3 + 0.16 * hash(sd, i, 262)), t = [q.x + c * l, q.y + 0.1 + 0.1 * hash(sd, i, 263), q.z + s * l], e = [q.x + c * l * 0.55 + s * 0.13, q.y + 0.17, q.z + s * l * 0.55 - c * 0.13], f = [q.x + c * l * 0.55 - s * 0.13, q.y + 0.17, q.z + s * l * 0.55 + c * 0.13]; P.tri([q.x, q.y, q.z], f, e, i % 2 ? BEET : BEET2); P.tri(f, t, e, i % 2 ? BEET : BEET2); } },
-  reed(P, q, sd) { for (let i = 0; i < 9; i++) { const a = i * 2.4 + sd, r = 0.32 * q.s * Math.sqrt(i / 9), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, h = q.s * (0.75 + 0.5 * hash(sd, i, 264)), lx = WIND[0] * 0.16 * h, lz = WIND[1] * 0.16 * h; P.lathe(x, q.y - 0.05, z, [[0.028, 0], [0.018, h * 0.7]], 3, i % 2 ? REED : REED2); P.tri([x - 0.035, q.y + h * 0.62, z], [x + 0.035, q.y + h * 0.62, z + 0.02], [x + lx, q.y + h, z + lz], REED2); P.tri([x + 0.035, q.y + h * 0.62, z + 0.02], [x - 0.035, q.y + h * 0.62, z], [x + lx, q.y + h, z + lz], REED2); } },
+  reed(P, q, sd) { for (let i = 0; i < 6; i++) { const a = i * 2.4 + sd, r = 0.32 * q.s * Math.sqrt(i / 6), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, h = q.s * (0.75 + 0.5 * hash(sd, i, 264)), lx = WIND[0] * 0.16 * h, lz = WIND[1] * 0.16 * h; P.lathe(x, q.y - 0.05, z, [[0.028, 0], [0.018, h * 0.7]], 3, i % 2 ? REED : REED2); P.tri([x - 0.035, q.y + h * 0.62, z], [x + 0.035, q.y + h * 0.62, z + 0.02], [x + lx, q.y + h, z + lz], REED2); P.tri([x + 0.035, q.y + h * 0.62, z + 0.02], [x - 0.035, q.y + h * 0.62, z], [x + lx, q.y + h, z + lz], REED2); } },
 };
 /** Ivy grown over the top of a wall piece: a low lump astride the coping, spilling down both faces. */
 function drawIvy(P, q) { const u = (hash(q.seed, 271) - 0.5) * q.hw, c = Math.cos(q.rot), s = Math.sin(q.rot), y = q.top - 0.14; clump(P, q.x + u * c, y, q.z - u * s, 0.46 + 0.16 * hash(q.seed, 272), 0.36 + 0.2 * hash(q.seed, 273), q.seed + 400, leafC(IVY[Math.floor(hash(q.seed, 274) * 3)], y - 0.5, y + 0.4, y, 0.4)); }
@@ -256,7 +256,7 @@ export function buildGreenFar(K, plan) {
       const B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (const q of S) { B[0] = Math.min(B[0], q[0] - q[3]); B[1] = Math.max(B[1], q[0] + q[3]); B[2] = Math.min(B[2], q[1] - q[4] * 0.7); B[3] = Math.max(B[3], q[1] + q[4]); B[4] = Math.min(B[4], q[2] - q[3]); B[5] = Math.max(B[5], q[2] + q[3]); }
       const x = (B[0] + B[1]) / 2, z = (B[4] + B[5]) / 2, rx = (B[1] - B[0]) / 2, rz = (B[5] - B[4]) / 2, big = !T.small && sets.length === 1, col = leafC(g, lo, hi, (B[2] + B[3]) / 2, (B[3] - B[2]) / 2 + 0.01);
       // two rings of four, turned an eighth: nearly round from every side for sixteen triangles (the small ones: one ring, eight)
-      const r0 = OCT.map((o, i) => { const a = (i + (T.seed % 7) / 7) * Math.PI / 2; return [x + Math.cos(a) * rx * 0.98, B[2] + (B[3] - B[2]) * (big ? 0.36 : 0.45), z + Math.sin(a) * rz * 0.98]; }), top = [x, B[3], z], bot = [x, B[2], z];
+      const r0 = OCT.map((o, i) => { const a = (i + (T.seed % 7) / 7) * Math.PI / 2; return [x + Math.cos(a) * rx * 1.06, B[2] + (B[3] - B[2]) * (big ? 0.36 : 0.45), z + Math.sin(a) * rz * 1.06]; }), top = [x, B[3], z], bot = [x, B[2], z];
       const r1 = big ? r0.map((_, i) => { const a = (i + 0.5 + (T.seed % 7) / 7) * Math.PI / 2; return [x + Math.cos(a) * rx * 0.72, B[2] + (B[3] - B[2]) * 0.8, z + Math.sin(a) * rz * 0.72]; }) : null;
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; P.tri(r0[i], r0[j], bot, col); if (!r1) P.tri(r0[j], r0[i], top, col); else { P.tri(r0[j], r0[i], r1[i], col); P.tri(r0[j], r1[i], r1[j], col); P.tri(r1[j], r1[i], top, col); } }
     }
