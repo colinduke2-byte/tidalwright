@@ -2397,7 +2397,8 @@ function wellLid(B, D, G, x, y, zc, ww, dz, len) {
   return [L, x + ww / 2, y, z];
 }
 // How her boarding platform goes up under way (stow.js): all of it (all), its struts from their feet on her (foot), and aft along a raked transom.
-const liftBy = (y, z) => { const a = Math.max(y, keelAt(HL.stern)), dz = Math.min(0, transomZ(Math.max(a, y + STOW.lift + 0.05)) - transomZ(a)); return { dz, all: Object.assign(() => 1, { dz }), foot: Object.assign((x, yy, zz) => clamp((z + 0.45 - zz) / 0.55, 0, 1), { dz }) }; };
+// up: how high; a boat with a counter hoists hers right up under it, clear of the sea heaped at her stern.
+const liftBy = (y, z) => { const a = Math.max(y, keelAt(HL.stern)), up = HL.ctr ? clamp(a - y - 0.06, STOW.lift, 0.6) : STOW.lift, dz = Math.min(0, transomZ(Math.max(a, y + up + 0.05)) - transomZ(a)); return { dz, up, all: Object.assign(() => 1, { dz, up }), foot: Object.assign((x, yy, zz) => clamp((z + 0.45 - zz) / 0.55, 0, 1), { dz, up }) }; };
 function buildUpgradeParts(B, D, G, up, glass) {
   const dy = deckHeight, bq = beamAt(-3.05 + sternD()), ry = sheerAt(-3.05 + sternD()) + TAFF[G.tier], M0 = unitMatrix(G.masts[0]), t = G.like ?? G.tier, dk = HL.dk;
   const pk = G.partK || 1, gk = G.gearK || pk;   // (gearK: the crane's and the signal gun's, where they differ) the deck gear's size on this boat (a ship's livewell, ice chest, crane and signal gun are cut to her: brig.js, barque.js)
@@ -2431,7 +2432,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
   if (up.platform && !G.cat) { B.tag('platform'); D.tag('platform');   // (the catamaran's is fleet.js catPlatform)  dive platform across the transom on brackets, a swim ladder to port of the name
     const lx = plateR + 0.22, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
-    const { all, foot, dz: liftDz } = liftBy(y, z);
+    const { all, foot, dz: liftDz, up: liftUp } = liftBy(y, z);
     hang(B, 'lift', all, () => { for (const [a, b] of cuts) { B.box(b - a, 0.05, 0.62, C.deck, (a + b) / 2, y, z); B.box(b - a + (a <= -w / 2 + 1e-6 ? 0.02 : 0) + (b >= w / 2 - 1e-6 ? 0.02 : 0), 0.035, 0.05, C.trim, (a + b) / 2, y + 0.01, z - 0.31); } });
     // Brackets under each piece: a bearer fore and aft, and a strut to the transom where it is wide enough to take it.
     for (const [a, b] of cuts) for (const xb of (b - a < 0.6 ? [(a + b) / 2] : [a + 0.18, b - 0.18])) {
@@ -2447,7 +2448,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
       hang(B, 'lift', foot, () => B.rod(V(xb, y - 0.05, z - 0.18), V(xb, yh, transomZ(yh) + 0.015), 0.022, 0.022, C.metal, 4));
     }
     B.tag('ladder'); D.tag('ladder');
-    hang(B, 'ladder', [0, y + 0.14, z - 0.29, STOW.lift, liftDz], () => {
+    hang(B, 'ladder', [0, y + 0.14, z - 0.29, liftUp, liftDz], () => {
     for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, y + 0.14, z - 0.29), V(lx + sx * 0.15, -0.95, z - 0.33), 0.02, 0.02, C.metal, 5, true);
     for (let k = 0; k < 4; k++) B.box(0.3, 0.03, 0.06, C.trim, lx, -0.85 + k * 0.26, z - 0.32 + 0.0045 * (k - 3)); });
     hang(B, 'lift', all, () => { for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, y + 0.14, z - 0.29), V(lx + sx * 0.15, y + 0.03, z - 0.2), 0.02, 0.02, C.metal, 5, true); });   // the hand-holds bend down onto the platform
@@ -3582,16 +3583,16 @@ function buildPartTiers(B, D, G, up, glass) {
   if (lv('platform') > 1 && !G.cat) { B.tag('platform'); D.tag('platform');   // teak platform: a grating and a hand rail by the ladder; diver's platform: a longer ladder and a lamp under the boards
     const bq = beamAt(-3.05 + sternD()), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > (up.vane ? 0.2 : 0.08));   // (a stub beyond the vane narrower than this is left out: its strut to the hull would run through the vane's oar)
-    const { all, dz: liftDz } = liftBy(y, z);
+    const { all, dz: liftDz, up: liftUp } = liftBy(y, z);
     hang(D, 'lift', all, () => { for (const [a, b] of cuts) for (let k = 0; k < 5; k++) D.box(b - a - 0.05, 0.014, 0.062, C.margin, (a + b) / 2, y + 0.03, z - 0.24 + k * 0.118); });   // the grating
     const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - (G.tier === 0 ? 0.2 : 0.1)), zt = transomZ(yh) + 0.012;
     if (halfBreadth(HL.stern, yh) > rx + 0.03) {   // a hand rail outboard of the ladder: up from the boards and in to the transom
-      hang(B, 'lift', Object.assign((x, yy) => (yy < y + 0.1 ? 1 : 0), { dz: liftDz }), () => B.rod(V(rx, y + 0.02, z - 0.2), V(rx, yh, z - 0.2), 0.02, 0.02, C.metal, 5, true)); B.rod(V(rx, yh, z - 0.2), V(rx, yh, zt), 0.02, 0.02, C.metal, 5, true);
+      hang(B, 'lift', Object.assign((x, yy) => (yy < y + 0.1 ? 1 : 0), { dz: liftDz, up: liftUp }), () => B.rod(V(rx, y + 0.02, z - 0.2), V(rx, yh, z - 0.2), 0.02, 0.02, C.metal, 5, true)); B.rod(V(rx, yh, z - 0.2), V(rx, yh, zt), 0.02, 0.02, C.metal, 5, true);
       B.geo(new THREE.SphereGeometry(0.026, 6, 4), C.metal, B.at(rx, yh, z - 0.2));
     }
     if (lv('platform') > 2) {
       B.tag('ladder'); D.tag('ladder');
-      hang(B, 'ladder', [0, y + 0.14, z - 0.29, STOW.lift, liftDz], () => {
+      hang(B, 'ladder', [0, y + 0.14, z - 0.29, liftUp, liftDz], () => {
       for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, -0.93, z - 0.33), V(lx + sx * 0.15, -1.5, z - 0.34), 0.02, 0.02, C.metal, 5, true);
       for (let k = 0; k < 2; k++) B.box(0.3, 0.03, 0.06, C.trim, lx, -1.11 - k * 0.26, z - 0.3335 - 0.0045 * k); });
       B.tag('platform'); D.tag('platform');

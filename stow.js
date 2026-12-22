@@ -11,7 +11,7 @@ export const STOW = { in: 1.3, out: 0.7, lift: 0.17, short: 0.42 };   // under w
 
 /** What build() adds to batch B is one piece. fender: at = its place on the rail. ladder: at = the hinge at its head (y, z).
  *  lift: at = a function of a vertex, 0..1, how much of the hoist it takes
- *  (a strut's foot stays on the hull); at.dz: how far aft it goes as it rises (a raked transom). */
+ *  (a strut's foot stays on the hull); at.up: how high, m (else STOW.lift); at.dz: how far aft it goes as it rises (a raked transom). */
 export function hang(B, kind, at, build) { const n0 = B.triangles * 3; build(); if (B.triangles * 3 > n0) (B.hung || (B.hung = [])).push({ kind, at, n0, n1: B.triangles * 3 }); }
 
 /** The boat's stowable pieces, from the batches they were built in: [[batch, mesh], …]. null when she has none. */
@@ -39,7 +39,7 @@ function place(h, u) {
       N[o + i] = q0[i]; N[o + i + 1] = q0[i + 1] * c - q0[i + 2] * s; N[o + i + 2] = q0[i + 1] * s + q0[i + 2] * c;
     }
     h.n.addUpdateRange(o, p0.length); h.n.needsUpdate = true;
-  } else for (let i = 0; i < p0.length; i += 3) { const w = e * at(p0[i], p0[i + 1], p0[i + 2]); A[o + i + 1] = p0[i + 1] + STOW.lift * w; A[o + i + 2] = p0[i + 2] + (at.dz || 0) * w; }
+  } else for (let i = 0; i < p0.length; i += 3) { const w = e * at(p0[i], p0[i + 1], p0[i + 2]); A[o + i + 1] = p0[i + 1] + (at.up || STOW.lift) * w; A[o + i + 2] = p0[i + 2] + (at.dz || 0) * w; }
   h.p.addUpdateRange(o, p0.length); h.p.needsUpdate = true;
 }
 

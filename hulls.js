@@ -301,7 +301,7 @@ export function buildHullDress(B, G, K) {
     edge(ys, 0.013 * dk, gilt); edge(yt - 0.015 * dk, 0.013 * dk, gilt);
     for (const sx of [1, -1]) for (let i = 0; i < 4; i++) {   // the leaves of the vine
       const u = 0.24 + 0.17 * i, zz = lerp(bow - 0.16 * dk, zF(ym) - 0.03 * dk, u), x = sx * (T * (1.02 - 0.2 * u) + 0.006), s2 = 0.05 * dk * (1.15 - 0.4 * u), up = i % 2 ? 1 : -1, n = V(sx, 0, 0), yy = ym - 0.03 * dk * (1 - u);
-      B.quad(V(x, yy, zz - s2), V(x, yy + up * s2 * 0.9, zz), V(x, yy + up * s2 * 0.25, zz + s2), V(x, yy - up * s2 * 0.35, zz), gilt, n, n, n, n);
+      B.quad(V(x, yy - up * s2 * 0.35, zz - s2 * 1.3), V(x, yy + up * s2 * 0.5, zz - s2 * 0.1), V(x, yy + up * s2 * 0.6, zz + s2 * 1.1), V(x, yy - up * s2 * 0.12, zz + s2 * 0.15), gilt, n, n, n, n);
     }
     const pts = []; for (let i = 0; i <= 5; i++) { const y = lerp(yw - 0.02, yt + 0.02, i / 5); pts.push(V(0, y, zF(y) + 0.008)); }
     for (let i = 0; i + 1 < pts.length; i++) B.rod(pts[i], pts[i + 1], 0.022 * dk, 0.022 * dk, C.trim, 5);

@@ -21,9 +21,9 @@ export const PATINA = {
   // mostly by the warm sun's lowest band and the sea-coloured sky below, which turns a dark blue or green murky olive. Dark
   // topsides get a little of their own colour as self-light and a little more saturation, fading out as the paint gets lighter.
   darkLift: 0.3,     // self-light, as a share of the paint's own colour, on the darkest paint
-  darkCurve: 0.5,    // how much each plank rounds the gloss on dark paint
+  darkCurve: 0.4,    // how much each plank rounds the gloss on dark paint
   darkGloss: 0.055,  // the sky's gloss on dark paint (linear, before the light)
-  darkEdge: 0.03,    // the lit edge of each plank above its seam
+  darkEdge: 0.013,   // the lit edge of each plank above its seam
   darkSat: 0.45,     // extra saturation on the darkest paint
   darkLum: [0.02, 0.16],   // the paint's linear luminance over which the help fades out (a mid blue gets none)
 };
