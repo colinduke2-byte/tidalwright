@@ -660,9 +660,9 @@ function buildHut(B, P, g) {
   // inside: a bunk with a blanket and a pillow, an iron stove with its pipe, a shelf table with a lamp, a mat; the door folded back in
   box(-0.78, fy + 0.22, 1.08, 1.9, 0.1, 0.76, COL.woodL); for (const u of [-1.68, 0.12]) box(u, fy + 0.22, 1.08, 0.08, 0.5, 0.76, COL.dark);
   box(-0.78, fy + 0.34, 1.08, 1.78, 0.14, 0.7, COL.cloth); box(-0.4, fy + 0.37, 1.07, 1.05, 0.13, 0.74, COL.stripe); box(-0.4, fy + 0.375, 1.07, 0.16, 0.135, 0.75, COL.cloth); box(-1.4, fy + 0.45, 1.08, 0.34, 0.12, 0.5, COL.cloth);
-  { const [x, z] = F(1.3, 1.02); B.cyl(x, fy + 0.02, z, 0.24, 0.62, COL.iron, 8); B.cyl(x, fy + 0.6, z, 0.07, R.ridge + 0.32 - fy - 0.6, COL.iron, 6); B.cyl(x, R.ridge + 0.3, z, 0.13, 0.07, COL.soot, 6); box(1.3, fy + 0.3, 0.77, 0.2, 0.18, 0.05, EMBER); }
+  { const [x, z] = F(1.3, 1.02); B.cyl(x, fy + 0.02, z, 0.24, 0.62, COL.iron, 8); B.cyl(x, fy + 0.6, z, 0.07, R.ridge + 0.32 - fy - 0.6, COL.iron, 6); B.cyl(x, R.ridge + 0.3, z, 0.13, 0.07, COL.soot, 6); box(1.3, fy + 0.3, 0.77, 0.2, 0.18, 0.05, HUT_FIRE); }
   box(1.52, fy + 0.74, -0.35, 0.44, 0.06, 0.95, COL.woodL); for (const v of [-0.75, 0.05]) box(1.36, fy + 0.36, v, 0.06, 0.72, 0.06, COL.dark, SKIP.top | SKIP.bottom);
-  { const [x, z] = F(1.5, -0.62); B.cyl(x, fy + 0.77, z, 0.08, 0.05, COL.iron, 6); B.cyl(x, fy + 0.82, z, 0.055, 0.14, LAMP, 6); B.cyl(x, fy + 0.96, z, 0.08, 0.04, COL.iron, 6); }
+  { const [x, z] = F(1.5, -0.62); B.cyl(x, fy + 0.77, z, 0.08, 0.05, COL.iron, 6); B.cyl(x, fy + 0.82, z, 0.055, 0.14, HUT_LAMP, 6); B.cyl(x, fy + 0.96, z, 0.08, 0.04, COL.iron, 6); }
   box(-0.1, fy + 0.012, -0.2, 1.5, 0.025, 0.85, COL.rope, SKIP.bottom); for (const u of [-0.6, 0.4]) box(u, fy + 0.016, -0.2, 0.14, 0.026, 0.86, COL.stripe, SKIP.bottom);
   for (let k = 0; k < 3; k++) box(-0.82 - 0.36 * k, y0 + 0.97, -hd + 0.11, 0.345, 1.9, 0.05, jit(COL.woodL, 0.1, seed + 3, k)); for (const y of [0.4, 1.5]) box(-1.18, y0 + y, -hd + 0.15, 1.02, 0.1, 0.04, COL.dark);   // (the door leaf)
   // on the porch: a bench, a coil and a net's floats on the end wall, a water butt by the back corner, an oar against the wall
@@ -670,7 +670,7 @@ function buildHut(B, P, g) {
   { const [x, z] = F(-hw - 0.5, hd - 0.35), gy = Math.min(H(-hw - 0.7, hd - 0.35), H(-hw - 0.3, hd - 0.35), H(-hw - 0.5, hd)) - 0.05, t = H(-hw - 0.5, hd - 0.35); B.turned(x, z, [[gy, 0.27, COL.wood], [t + 0.4, 0.33, COL.wood], [t + 0.85, 0.28, COL.wood]], 8); B.cyl(x, t + 0.14, z, 0.325, 0.05, COL.iron); B.cyl(x, t + 0.6, z, 0.325, 0.05, COL.iron); }
   hutDressing(B, P, Lv, box, W, seed);
 }
-const EMBER = new THREE.Color('#e8722c'), LAMP = new THREE.Color('#ffd98a');
+const HUT_FIRE = new THREE.Color('#e8722c'), HUT_LAMP = new THREE.Color('#ffd98a');
 const hutBench = (Lv) => (Lv.dir < 0 ? 1.2 : -1.2);
 /** The porch's rails as [ax, az, bx, bz, floor at a, floor at b], local: round the porch but for the way up, and down long steps. */
 function hutRails(Lv) {
@@ -688,10 +688,10 @@ function hutDressing(B, P, Lv, box, W, seed) {
   if (S.id === 'cay-landing') { ring(hw + 0.11, fy + 0.62, -1.0, 0.26, 0.09, [COL.stripe, COL.cloth]); oar(-hw, -0.95, -1); }
   if (S.id === 'lee-berth') {   // two whale ribs for a gate at the foot of the steps
     const [ax, az] = Lv.at(Lv.n * 0.3 + 0.35); for (const s of [-1, 1]) { const X = (u) => (Lv.dir ? [ax, az + s * u] : [ax + s * u, az]), pts = [[0.98, -0.3, 0.17], [1.12, 0.8, 0.15], [0.98, 1.7, 0.12], [0.6, 2.35, 0.09], [0.1, 2.62, 0.05]], g0 = Math.min(H(...X(0.98)), H(...X(0.8)));
-      for (let k = 0; k + 1 < pts.length; k++) { const p = X(pts[k][0]), q = X(pts[k + 1][0]); B.strut(W(p[0], g0 + pts[k][1], p[1]), W(q[0], g0 + pts[k + 1][1], q[1]), pts[k][2], BONE, pts[k][2] * 0.8); } }
+      for (let k = 0; k + 1 < pts.length; k++) { const p = X(pts[k][0]), q = X(pts[k + 1][0]); B.strut(W(p[0], g0 + pts[k][1], p[1]), W(q[0], g0 + pts[k + 1][1], q[1]), pts[k][2], HUT_BONE, pts[k][2] * 0.8); } }
     oar(-hw, -0.9, -1);
   }
-  if (S.id === 'kelp-steps') { const y = fy + 0.62; B.strut(W(hw + 0.16, y, -1.35), W(hw + 0.16, y, 1.35), 0.05, COL.dark, 0.05); for (const v of [-1.2, 1.2]) B.strut(W(hw, y, v), W(hw + 0.18, y, v), 0.05, COL.dark, 0.05); for (let k = 0; k < 9; k++) { const v = -1.12 + k * 0.28; box(hw + 0.17, y - 0.22 - 0.1 * hh(k, seed), v, 0.035, 0.44 + 0.2 * hh(k, seed), 0.17, jit(KELP, 0.18, seed, k)); } }
+  if (S.id === 'kelp-steps') { const y = fy + 0.62; B.strut(W(hw + 0.16, y, -1.35), W(hw + 0.16, y, 1.35), 0.05, COL.dark, 0.05); for (const v of [-1.2, 1.2]) B.strut(W(hw, y, v), W(hw + 0.18, y, v), 0.05, COL.dark, 0.05); for (let k = 0; k < 9; k++) { const v = -1.12 + k * 0.28; box(hw + 0.17, y - 0.22 - 0.1 * hh(k, seed), v, 0.035, 0.44 + 0.2 * hh(k, seed), 0.17, jit(HUT_KELP, 0.18, seed, k)); } }
   if (S.id === 'cinder-shelter') for (let k = 0; k < 6; k++) { const a = 0.6 + k * 0.42, lx = -hw - 0.75 - 0.35 * hh(k, 2), lz = -1.2 + k * 0.36, s = 0.3 + 0.3 * hh(seed, k); if (lz < 0.6) box(lx, H(lx, lz) + s * 0.18, lz, s, s * 0.8, s * 0.9, jit(COL.stone, 0.2, seed, k + 70), 0, a); }
   if (S.id === 'root-landing' || S.id === 'reef-edge-hut') {   // a net spread to dry on the end wall, with its floats
     const y = fy + 0.55; for (let k = 0; k < 6; k++) { const v = -1.2 + k * 0.48; B.strut(W(hw + 0.1, y + 0.3, v), W(hw + 0.13, y - 0.55, v + 0.05), 0.025, COL.rope, 0.02, true); }
@@ -700,7 +700,7 @@ function hutDressing(B, P, Lv, box, W, seed) {
     oar(-hw, -0.9, -1);
   }
 }
-const BONE = new THREE.Color('#e8dfc8'), KELP = new THREE.Color('#8a7a2e');
+const HUT_BONE = new THREE.Color('#e8dfc8'), HUT_KELP = new THREE.Color('#8a7a2e');
 const WEED = new THREE.Color('#4c5b34'), BARNACLE = new THREE.Color('#b4ad97');
 /** The jetty's driven piles, two and two every 3 m (the posts docking.js leads the lines to: integrate.js outpostJettySpec), as
  *  { x, z, s (along), side, gy (the bed) }; those buried in the shore are left out. outpostColliders reads the same list. */
@@ -750,22 +750,22 @@ function buildJetty(B, P, g) {
 // the keeper's jetty repaired (islands/cays.js draws hers: deck 2.2 m wide at 1.1, a head 5 m wide and 4.6 long): fresh piles driven
 // close outside her old ones, a long pale timber bolted along them each side, new boards let in under the kerbs from one to the other,
 // fender posts and bollards on the head. All of it stands on its own piles.
-const KEEP = { side: 1.25, head: 2.62, y: 1.14 };
+const KEEPER = { side: 1.25, head: 2.62, y: 1.14 };
 function keeperPiles(P, g) {
   const out = [], hs = P.len - 4.6;
-  for (let s = 2.6; s < hs - 0.6; s += 6.4) for (const e of [-1, 1]) out.push({ c: e * KEEP.side, s, r: 0.12, top: KEEP.y + 0.42 });
-  for (const s of [hs + 0.35, P.len - 0.4]) for (const e of [-1, 1]) out.push({ c: e * KEEP.head, s, r: 0.13, top: KEEP.y + 0.7 });
+  for (let s = 2.6; s < hs - 0.6; s += 6.4) for (const e of [-1, 1]) out.push({ c: e * KEEPER.side, s, r: 0.12, top: KEEPER.y + 0.42 });
+  for (const s of [hs + 0.35, P.len - 0.4]) for (const e of [-1, 1]) out.push({ c: e * KEEPER.head, s, r: 0.13, top: KEEPER.y + 0.7 });
   for (const q of out) { q.x = P.x + q.c; q.z = P.z + q.s; q.gy = g(q.x, q.z); } return out;
 }
 const keeperBollards = (P) => [[1.75, P.len - 0.45], [1.75, P.len - 3.2], [-1.75, P.len - 2.28]];   // each on one of the new boards
 function buildKeeperRepair(B, P, g) {
-  const Y = KEEP.y, hs = P.len - 4.6, n = Math.ceil((hs - 1.4) / 2.7), side = KEEP.side - 0.09, FRESH = new THREE.Color('#dcc59c');
+  const Y = KEEPER.y, hs = P.len - 4.6, n = Math.ceil((hs - 1.4) / 2.7), side = KEEPER.side - 0.09, FRESH = new THREE.Color('#dcc59c');
   const box = (c, y, s, w, h, d, col, skip = 0) => B.box(P.x + c, y, P.z + s, w, h, d, 0, col, 0, skip);
   for (const q of keeperPiles(P, g)) pile(B, q.x, q.z, q.gy, q.top, q.r, FRESH);
-  for (const e of [-1, 1]) { const L = hs - 1.0; box(e * side, Y - 0.05, 1.0 + L / 2, 0.08, 0.17, L, COL.deck); box(e * (KEEP.head - 0.1), Y - 0.05, P.len - 2.3, 0.08, 0.17, 4.5, COL.deck); }
+  for (const e of [-1, 1]) { const L = hs - 1.0; box(e * side, Y - 0.05, 1.0 + L / 2, 0.08, 0.17, L, COL.deck); box(e * (KEEPER.head - 0.1), Y - 0.05, P.len - 2.3, 0.08, 0.17, 4.5, COL.deck); }
   for (let k = 0; k < n; k++) { const s = 1.6 + (hs - 2.2) * (k + 0.5 * hh(k, 5)) / n; for (let j = 0, m = 1 + (hh(k, 9) > 0.45 ? 1 : 0); j < m; j++) box(0, Y + 0.012, s + j * 0.235, 2 * side, 0.05, 0.205, jit(FRESH, 0.07, k, j)); }
-  for (let k = 0; k < 5; k++) box(0, Y + 0.012, hs + 0.45 + k * 0.94, 2 * (KEEP.head - 0.1), 0.05, 0.205, jit(FRESH, 0.07, k, 3));
-  for (const e of [-1, 1]) for (const s of [hs + 1.7, hs + 3.1]) { B.turned(P.x + e * KEEP.head, P.z + s, [[0.15, 0.05, COL.basket], [0.25, 0.08, COL.basket], [0.85, 0.08, COL.basket], [0.92, 0.04, COL.rope]], 6); B.strut([P.x + e * KEEP.head, 0.88, P.z + s], [P.x + e * (KEEP.head - 0.12), Y, P.z + s], 0.04, COL.rope, 0.04, true); }
+  for (let k = 0; k < 5; k++) box(0, Y + 0.012, hs + 0.45 + k * 0.94, 2 * (KEEPER.head - 0.1), 0.05, 0.205, jit(FRESH, 0.07, k, 3));
+  for (const e of [-1, 1]) for (const s of [hs + 1.7, hs + 3.1]) { B.turned(P.x + e * KEEPER.head, P.z + s, [[0.15, 0.05, COL.basket], [0.25, 0.08, COL.basket], [0.85, 0.08, COL.basket], [0.92, 0.04, COL.rope]], 6); B.strut([P.x + e * KEEPER.head, 0.88, P.z + s], [P.x + e * (KEEPER.head - 0.12), Y, P.z + s], 0.04, COL.rope, 0.04, true); }
   for (const [c, s] of keeperBollards(P)) bollard(B, P.x + c, P.z + s, Y + 0.02);
 
 }
