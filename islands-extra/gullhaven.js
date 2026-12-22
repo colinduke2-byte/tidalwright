@@ -503,7 +503,7 @@ function* buttressSkin(K, C, low, pace) {
   }
   // the turf's ragged lip, down over the top bed and back to the dome's own grass
   const drop = (i) => 0.25 + 0.9 * Math.max(0, N(i * 0.9 + 3, 1.7)) + 0.25 * fr01(Math.sin(i * 91.7) * 437.5), at = (p, d, y) => { const c = Math.cos(p.f), s = Math.sin(p.f), r = p.a + d; return Object.assign([B.x + (C.rx * c + C.tx * s) * r, y, B.z + (C.rz * c + C.tz * s) * r], { i: p.i, f: p.f }); };
-  const under = prev.map((p, i) => at(p, 0.3, TOP - drop(i))), edge = prev.map((p, i) => at(p, 0.18 - 0.25 * fr01(i * 0.37), TOP + 0.4)), back = prev.map((p) => at(p, Math.min(-0.9, R(p.f, TOP + 1.25) - 0.35 - p.a), TOP + 1.25)), soil = prev.map(() => shade(CK.soil, 0.8)), turf = (P, k) => P.map((p) => shade(_t.copy(CK.turf).lerp(CK.turf2, clamp(0.5 + N(p[0] * 0.2, p[2] * 0.2), 0, 1)), k));
+  const under = prev.map((p, i) => at(p, 0.3, TOP - drop(i))), edge = prev.map((p, i) => at(p, 0.2 - 0.1 * fr01(i * 0.37), TOP + 0.4)), back = prev.map((p) => at(p, Math.min(-0.9, R(p.f, TOP + 1.25) - 0.35 - p.a), TOP + 1.25)), soil = prev.map(() => shade(CK.soil, 0.8)), turf = (P, k) => P.map((p) => shade(_t.copy(CK.turf).lerp(CK.turf2, clamp(0.5 + N(p[0] * 0.2, p[2] * 0.2), 0, 1)), k));
   W(prev, under, g++, soil, soil); W(under, edge, g++, turf(under, 0.72), turf(edge, 0.86)); W(edge, back, g++, turf(edge, 0.95), turf(back, 1));
 }
 
@@ -538,7 +538,7 @@ export function* gullBuild(K) {
   const S = K.ctx.shore, rng = mulberry(K.I.seed * 71);
   for (const A of plan.arches) {
     const b = new Skin(); yield* archSkin(b, A, false, K.pace);
-    const m = new THREE.Mesh(yield* b.geometry(K.pace), S.mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isx-arch-' + A.id; K.group.add(m);
+    const m = new THREE.Mesh(yield* b.geometry(K.pace), S.mats().solid2);   // both sides: a sliver between two ledges can fold back on itself m.castShadow = m.receiveShadow = true; m.name = 'isx-arch-' + A.id; K.group.add(m);
     K.landmarks.push({ name: A.name, x: A.x, y: A.spring + A.rise, z: A.z });
     const g = S.birds(K.group, 7, { x: A.x, z: A.z, y: A.spring + A.rise + 10, r: 26, spread: 8 }, rng); K.updaters.push(g);
     yield 'arch';
