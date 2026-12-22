@@ -8,7 +8,7 @@
 // 3. MARK.on = false: no far Key, and the two versions change in one frame.
 import * as THREE from 'three';
 const { W, ISLANDS } = await import('../layout/world-node.mjs');
-const { MARK, stepFade, keyFar } = await import('../../farmarks.js');
+const { MARK, stepFade, keyFar, thinNear } = await import('../../farmarks.js');
 let fails = 0; const ok = (n, c, i = '') => { console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${i ? '  (' + i + ')' : ''}`); if (!c) fails++; };
 const IS = W._islands, root = IS.group.parent; let t = 0;
 const go = (x, z, dt = 0.05) => { t += dt; W.update(t, { x, y: 0, z }); };
@@ -49,4 +49,6 @@ const surf = () => { const s = E.far.children.find((o) => o.name === 'far-surf')
 // ---- 3. the switch
 MARK.on = false;
 ok('MARK.on = false: the change is made in one frame and the Key has no far palms', stepFade(0, true, 1150, 0.05) === 1 && stepFade(1, false, 1350, 0.05) === 0 && keyFar({ palms: W.palms, groundAt: W.groundAt, shore: IS.shore }) === null);
+{ const g = { userData: {}, traverse(f) { L.forEach(f); } }, L = [['isle-gumbo', 100], ['isle-rockA', 7], ['town-doors', 5]].map(([name, count]) => ({ name, count, isInstancedMesh: true })), at = () => L.map((o) => o.count).join();
+  thinNear(g, 0.25); const a = at(); L[0].count = 80; thinNear(g, 0.5); const b = at(); thinNear(g, 1); ok('the near trees come in one after another, a set packed again meanwhile keeps its new number, and at the end all of them stand', a === '25,2,5' && b === '40,4,5' && at() === '80,7,5' && !g.userData.fadeSets, [a, b, at()].join(' | ')); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

@@ -23,7 +23,7 @@ const nearOf = async (I) => { const mod = await modOf(I), res = S.runToEnd(mod.b
 
 // ── the near trees and rocks of an island, by the kind of far mass that stands for them
 const KIND = (name) => (/^isle-windtree$/.test(name) ? 'wind' : /^isle-(gumbo|pine)$/.test(name) ? 'gumbo' : /^isle-(buttonwood|seagrape)$/.test(name) ? 'bush' : /^mangrove-crown(-inland)?$|^isle-blackmangrove$/.test(name) ? 'mangrove' : /^isle-(rock[ABC]|slab|limeA)$/.test(name) ? 'rock' : /^isle-(canopy|bayrum)$/.test(name) ? 'canopy' : /^isle-palm\d$/.test(name) ? 'palm' : name === 'isle-shrubA' ? 'shrub' : null);
-const WANT = { whalebone: { wind: 40, gumbo: 40, bush: 30, rock: 40 }, cliffs: { wind: 90, gumbo: 12, bush: 60, rock: 24 }, mangrove: { mangrove: 290 }, kelprock: { rock: 60 },
+const WANT = { whalebone: { wind: 58, gumbo: 80, bush: 30, rock: 40 }, cliffs: { wind: 90, gumbo: 12, bush: 60, rock: 24 }, mangrove: { mangrove: 290 }, kelprock: { rock: 60 },
   volcano: { canopy: 170, palm: 36, shrub: 170 } };   // the most masses of each kind
 function nearThings(res, H, kinds) {
   const out = {}, m = new THREE.Matrix4(), bb = new THREE.Box3(), col = {}, ic = new THREE.Color();

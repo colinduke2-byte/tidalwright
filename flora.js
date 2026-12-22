@@ -71,8 +71,8 @@ export const LAYERS = {
     { key: 'heliconia', n: 190, band: [5, 70], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
   ],
   whalebone: [   // Whalebone: gumbo-limbo in the dry hollows, sea grape behind the beaches
-    { key: 'gumbo', n: 135, band: [3, 40], slope: 0.45, size: [0.75, 1.3], tree: 0.35, where: 'hollow', grove: 60 },
-    { key: 'seagrape', n: 170, band: [1.1, 4.0], slope: 0.5, size: [0.6, 1.2], sea: 0.9, where: 'beachBack', clump: 0.45, grove: 34 },
+    { key: 'gumbo', n: 100, band: [3, 40], slope: 0.45, size: [0.75, 1.3], tree: 0.35, where: 'hollow', grove: 60 },
+    { key: 'seagrape', n: 110, band: [1.1, 4.0], slope: 0.5, size: [0.6, 1.2], sea: 0.9, where: 'beachBack', clump: 0.45, grove: 34 },
     { key: 'rockB', n: 95, band: [4, 40], slope: 0.6, size: [0.25, 1.15], where: 'inland', clump: 0.75, grove: 16, rock: { cols: ['#5a5650', '#6b655d', '#7a7468'], sink: 0.35, solid: true } },   // basalt boulders lying about the moor in families
   ],
   // Gullhaven (Phase 14, I-02/I-03): the chalk down, Caribbean style: groves of wind-cut buttonwood on the down, dense clumps of dry
@@ -97,13 +97,11 @@ export const LAYERS = {
   ],
   // ───── the far coral chain (Phase 14, I-02): Ringwater's motu, each its own (motu weights), and Shearwater's forest up to the top ─────
   'coral-ringwater': [
-    { key: 'seagrape', n: 210, band: [1.1, 3.6], slope: 0.5, size: [0.6, 1.2], sea: 0.6, where: 'beachBack', pick: 'motu', motu: { brightwater: 1, 'little-motu': 0.7, 'windward-motu': 0.35 } },
+    { key: 'seagrape', n: 138, band: [1.1, 3.6], slope: 0.5, size: [0.6, 1.2], sea: 0.6, where: 'beachBack', pick: 'motu', motu: { brightwater: 1, 'little-motu': 0.7, 'windward-motu': 0.35 } },
     { key: 'naupaka', n: 160, band: [0.9, 2.6], slope: 0.4, size: [0.6, 1.1], where: 'seaward', pick: 'motu', motu: { brightwater: 0.6, 'little-motu': 0.7, 'windward-motu': 1 } },
     { key: 'glory', n: 240, band: [0.8, 1.9], slope: 0.3, size: [0.7, 1.3], where: 'sand', pick: 'motu' },
-    { key: 'buttonwood', n: 80, band: [1.4, 4.5], slope: 0.45, size: [0.75, 1.2], tree: 0.3, where: 'any', pick: 'motu', clump: 0.8, grove: 30, ry: 'lee', motu: { brightwater: 0.15, 'little-motu': 1, 'windward-motu': 0.4 } },
-    { key: 'sprout', n: 190, band: [0.9, 4], slope: 0.4, size: [0.7, 1.4], pick: 'coconut' },
-    { key: 'fern', n: 260, band: [1.3, 5], slope: 0.4, size: [0.8, 1.5], pick: 'motu', where: 'any', clump: 0.6, grove: 16 },
-    { key: 'undergrowthA', n: 150, band: [1.3, 5], slope: 0.4, size: [0.8, 1.5], pick: 'motu', where: 'any', clump: 0.7, grove: 18 },
+    { key: 'buttonwood', n: 48, band: [1.4, 4.5], slope: 0.45, size: [0.75, 1.2], tree: 0.3, where: 'any', pick: 'motu', clump: 0.8, grove: 30, ry: 'lee', motu: { brightwater: 0.15, 'little-motu': 1, 'windward-motu': 0.4 } },
+    { key: 'sprout', n: 160, band: [0.9, 4], slope: 0.4, size: [0.7, 1.4], pick: 'coconut' },
   ],
   'coral-shearwater': [
     { key: 'treefern', n: 50, band: [22, 170], slope: 0.75, size: [0.75, 1.2], tree: 0.18, where: 'damp' },
@@ -139,7 +137,7 @@ export const LAYERS = {
 /** Extra layers for islands whose own files place the main plants: a marker of plants at the summit and a pond (I-03, I-19). */
 LAYERS.whalebone.push(
   { key: 'windtree', n: 46, band: [5, 38], slope: 0.45, size: [0.7, 1.2], tree: 0.4, where: 'inland', clump: 0.7, grove: 34, ry: 'lee' },   // storm-bent trees in stands on the moor
-  { key: 'dryscrub', n: 170, band: [4, 38], slope: 0.55, size: [0.7, 1.3], where: 'inland', clump: 0.6, grove: 24 },
+  { key: 'dryscrub', n: 170, band: [10, 38], slope: 0.55, size: [0.7, 1.3], where: 'inland', clump: 0.6, grove: 24 },
   { key: 'fern', n: 170, band: [4, 34], slope: 0.6, size: [0.9, 1.6], where: 'hollow', clump: 0.7, grove: 20 },
   { key: 'tussock', n: 520, band: [3, 38], slope: 0.55, size: [0.9, 1.6], where: 'inland', clump: 0.6, grove: 22 },   // rough grass, for the edges of the scrub and the wall sides (woods())
   { key: 'dunegrass', n: 220, band: [2.5, 30], slope: 0.4, size: [0.8, 1.4], where: 'inland', clump: 0.85, grove: 26 },   // marram clumps on the old dunes

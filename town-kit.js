@@ -465,7 +465,7 @@ export function plot(K, f, s) {
     P.box(doorX, (topY + g - 0.3) / 2, lz, 1.6, topY - g + 0.3, run - 0.02, mulc(PAL.stoneL, 0.85 + 0.2 * hash(lz, seed, 4)), {});
     for (const sd of [-1, 1]) P.box(doorX + sd * 0.89, (topY + 0.42 + g - 0.3) / 2, lz, 0.2, topY + 0.42 - g + 0.3, run, mulc(PAL.stone, 0.9));
   }
-  f.nSteps = n;
+  f.nSteps = n; f.treads = treads;   // (town-rooms.js walks on them)
   return { n, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
 }
 
@@ -515,7 +515,8 @@ export function buildHouse(K, f, s) {
     pushAll(K, px, 0, pz, pr);
     wallFace(P, W, 0, wallH, ops, wallFn, { floorY: f.y });
     // stone plinth band, proud of the wall
-    P.box(0, 0.22, 0.03, W + 0.1, 0.5, 0.06, (x, y, z) => mulc(PAL.stone, 0.7 + 0.2 * vnoise(x * 2, z * 2, seed)), { skip: '-y' });
+    { const band = (x, y, z) => mulc(PAL.stone, 0.7 + 0.2 * vnoise(x * 2, z * 2, seed)), L = W / 2 + 0.05; let a = -L;   // (it stops at a door: it used to run across the foot of it, knee-high)
+      for (const q of [...ops.filter((o) => o.door && o.v0 < 0.4).sort((p, r) => p.u0 - r.u0), { u0: L, u1: L }]) { if (q.u0 - a > 0.03) P.box((a + q.u0) / 2, 0.22, 0.03, q.u0 - a, 0.5, 0.06, band, { skip: '-y' }); a = q.u1; } }
     if (nSt === 2) P.box(0, 2.62, 0.03, W + 0.08, 0.1, 0.06, s.string ?? PAL.trim);     // string course between storeys
     for (const q of ops) {
       if (q.door) {
@@ -528,7 +529,7 @@ export function buildHouse(K, f, s) {
           P.beam([q.u0, q.v1, -dp + 0.07], [q.u1, q.v0, -dp + 0.07], 0.09, PAL.woodD, 0.03);
         } else {
           // doorway behind the swinging door: dark, warm when the house is lit
-          const m0 = markOf(K); G.tag = 1; G.gquad([q.u0, 0, -dp + 0.02], [q.u1, 0, -dp + 0.02], [q.u1, q.v1, -dp + 0.02], [q.u0, q.v1, -dp + 0.02], lin('#241c16'), lin('#241c16'), lin('#241c16'), lin('#241c16'), PAL.glassOnD, PAL.glassOnD, PAL.glassOnD, PAL.glassOnD); winRange(K, m0, 'door', -1);
+          const m0 = markOf(K); G.tag = 1; if (!s.room) G.gquad([q.u0, 0, -dp + 0.02], [q.u1, 0, -dp + 0.02], [q.u1, q.v1, -dp + 0.02], [q.u0, q.v1, -dp + 0.02], lin('#241c16'), lin('#241c16'), lin('#241c16'), lin('#241c16'), PAL.glassOnD, PAL.glassOnD, PAL.glassOnD, PAL.glassOnD); winRange(K, m0, 'door', -1);
         }
         // frame: posts and lintel, a stone threshold and a lamp
         for (const sd of [-1, 1]) P.box(cu + sd * (ww / 2 + 0.06), hh / 2, 0.03, 0.12, hh + 0.02, 0.12, s.trimDoor ?? PAL.trim);

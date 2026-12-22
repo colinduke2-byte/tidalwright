@@ -9,7 +9,7 @@ import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { offShorePlots } from './veg-kit.js';   // Driftwood Key's buildings that stand on the beach: no palm inside them
 import { HAZE, seaGone } from './horizon.js';
-import { keyFar, stepFade, thinFar } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
+import { keyFar, stepFade, thinFar, thinNear } from './farmarks.js';   // Phase 14 (I-06, I-11): the Key's palms from afar; the change from a far island to the near one
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -842,7 +842,7 @@ class Islands {
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
       const k = farObj ? stepFade(E.fade || 0, showNear, E.state === 'loaded' ? de : 0, dt) : 0;   // 0 far .. 1 near (farmarks.js: the far trees go one by one)
-      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; }
+      if (farObj) { farObj.visible = k < 1 && de < Infinity; if (k !== (E.fade || 0)) thinFar(farObj, k); E.fade = k; if (E.state === 'loaded' && E.res.group) thinNear(E.res.group, k); }
       if (E.state === 'loaded') {
         if (E.res.group) E.res.group.visible = showNear || k > 0 || !(farObj || E.res.far);
         if (E.res.far) E.res.far.visible = !showNear && !farObj;
