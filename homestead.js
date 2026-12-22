@@ -33,7 +33,7 @@ export const HS = {
   wood: 3,                          // coins a piece of driftwood counts as (nobody sells it)
   arrive: 6,                        // o'clock the boat is in, the day after the order
   storeKg: [200, 400, 800], repairK: [0.85, 0.7, 0.5], crops: [2, 4, 7], cropCap: 3,   // house, workshop, garden by step; crops kept: days' worth
-  drawR: 900, nearR: 260, nearBack: 300, detailR: 220, search: 46,
+  drawR: 900, nearR: 260, nearBack: 300, detailR: 220, search: 46, far: 85,
 };
 /** What each island's garden grows, in the order the beds come on (cooking.js PANTRY ids). */
 export const ISLAND_CROPS = { atoll: ['coconut', 'lime', 'breadfruit'], volcano: ['pepper', 'ginger', 'tomato'], mangrove: ['mango', 'ginger', 'herbs'], cays: ['lime', 'herbs', 'tomato'], whalebone: ['onion', 'herbs', 'seaweed'], kelprock: ['seaweed', 'herbs', 'onion'] };
@@ -108,12 +108,12 @@ export function siteKeep(s) {
 }
 export const plotKeep = (p, w, d) => { const out = []; for (let u = -0.5; u <= 0.5; u += 0.25) for (const v of [-0.5, 0, 0.5]) { const [x, z] = toWorld(p, u * w, v * d); out.push({ x, z, r: 1.2 }); } const [x, z] = toWorld(p, 0, d / 2 + 1.5); out.push({ x, z, r: 1.2 }); return out; };
 /** Where b stands at site s: the saved offset, or the best place there is now. null: no room. */
-export function plotFor(g, s, h, b, keep = []) {
+export function plotFor(g, s, h, b, keep = [], o = {}) {
   const P = PLOTS[b], a = h && h.at[b]; let q;
   if (a) q = { x: s.x + a[0], z: s.z + a[1], ry: a[2] };
   else {
-    const K = [...siteKeep(s), ...keep]; for (const o of AWAY) if (o !== b && h && h.at[o]) { const [dx, dz, ry] = h.at[o]; K.push(...plotKeep({ x: s.x + dx, z: s.z + dz, ry }, PLOTS[o].w, PLOTS[o].d)); }
-    q = findPlot(g, { x: s.hut.x, z: s.hut.z, faceX: s.x, faceZ: s.z }, P.w, P.d, K); if (!q) return null;
+    const K = [...siteKeep(s), ...keep]; for (const n of AWAY) if (n !== b && h && h.at[n]) { const [dx, dz, ry] = h.at[n]; K.push(...plotKeep({ x: s.x + dx, z: s.z + dz, ry }, PLOTS[n].w, PLOTS[n].d)); }
+    q = findPlot(g, { x: s.hut.x, z: s.hut.z, faceX: s.x, faceZ: s.z }, P.w, P.d, K, o); if (!q) return null;
   }
   const p = { id: b, x: q.x, z: q.z, ry: q.ry, w: P.w, d: P.d }; p.y = floorOf(g, p); return p;
 }
@@ -172,13 +172,15 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   const orderAt = (id) => H().orders.find((o) => o.site === id) || null, levelAt = (id, b) => (id === KEY ? home.level(b) : stepAt(H(), id, b));
 
   // ---- where it stands
-  function keepNow(s, roots = true) {
-    const out = [], R = HS.search + 8; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: Math.max(o.r + 0.3, (roots && o.root) || 0) });
+  function keepNow(s, roots = true, R = HS.search + 8) {
+    const out = []; for (const o of world.obstaclesNear ? world.obstaclesNear(s.hut.x, s.hut.z, R) : []) if (!o.hs) out.push({ x: o.x, z: o.z, r: Math.max(o.r + 0.3, (roots && o.root) || 0) });
     for (const b of world.boxesNear ? world.boxesNear(s.hut.x, s.hut.z, R) : []) if (!b.hs) out.push({ x: b.x, z: b.z, r: Math.min(b.hw, b.hd) + 0.3 });
     for (const q of stalls ? stalls.stalls : []) if (q.S) out.push({ x: q.S.x, z: q.S.z, r: 2.6 }, { x: q.S.front.x, z: q.S.front.z, r: 1.6 });
     return out;
   }
-  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = q && q.at[b] ? plotFor(g, s, q, b) : plotFor(g, s, q, b, keepNow(s)) || plotFor(g, s, q, b, keepNow(s, false)); if (p && fix && !guest()) { siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; forest(); } return p; }
+  /** Among rocks, further off and then on steeper ground (its footing takes that up). */
+  const far = (s, q, b) => { const k = keepNow(s, false, HS.far + 8); for (const slope of [1.9, 2.8, 3.8]) { const p = plotFor(g, s, q, b, k, { search: HS.far, slope }); if (p) return p; } return null; };
+  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = q && q.at[b] ? plotFor(g, s, q, b) : plotFor(g, s, q, b, keepNow(s)) || plotFor(g, s, q, b, keepNow(s, false)) || far(s, q, b); if (p && fix && !guest()) { siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; forest(); } return p; }
   /** The mangrove forest grows clear of the plots (mangroves.js CLEARINGS, read when the island is built). */
   const mine = []; function forest() {
     for (const c of mine) { const i = CLEARINGS.indexOf(c); if (i >= 0) CLEARINGS.splice(i, 1); } mine.length = 0;
