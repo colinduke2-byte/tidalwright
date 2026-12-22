@@ -31,6 +31,7 @@ import { sharedDay } from './net.js';   // Phase 12 (3.3): a guest prices the st
 import { TRADE as CORAL_TRADE, LINES as CORAL_LINES, lineOf as coralLine, stallQuote, stockLeft, applyStall, cleanStall, encodeStall, decodeStall,
   isStallFish, isOtherFish, fishBase, STALL_RULES } from './regions/coral/trade.js';   // Phase 12 (2.4): data and pure rules only
 import { fishQuote as cookFishQuote, sellFishAt, buysFish, leastFreshFirst, isFood, cleanCook, nowOf, supplyMult, PRES_WORD } from './cooking.js';   // Phase 14 (SH-01): the fish buyers' one price rule
+import { goodPic, fishPic } from './shop-pics.js';   // small pictures of the goods and the fish
 import { sellRow, createConfirm, buyButton, ensureShopCss, WALK_AWAY } from './shop-ui.js';   // Phase 14 (SH-02, SH-04): the shared shop pieces
 import { SHOP_TEXT } from './shop-text.js';
 import { FISH_TEXT, STALL_TEXT, SEEN_TEXT } from './trade-words.js';   // Phase 14: the fish buyers' words
@@ -128,7 +129,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     if (!reqs.length) h += '<p class="twm-hint">No requests are posted here today. Islands post a new one every few days.</p>';
     for (const r of reqs) {
       const G = GOOD[r.good];
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(r.by)}</b> ${r.booked ? '<em>Booked</em>' : ''}<span>${esc(r.text)} Needs ${r.qty} ${esc(G.name.toLowerCase())}; you have ${r.have} aboard. Pays ${coins(r.pay)} and ${esc(lc(r.extra))}. Due by the end of day ${r.due}.</span></div>
+      h += `<div class="twm-row">${goodPic(G.id)}<div class="twm-name"><b>${esc(r.by)}</b> ${r.booked ? '<em>Booked</em>' : ''}<span>${esc(r.text)} Needs ${r.qty} ${esc(G.name.toLowerCase())}; you have ${r.have} aboard. Pays ${coins(r.pay)} and ${esc(lc(r.extra))}. Due by the end of day ${r.due}.</span></div>
         ${r.booked ? '' : `<button data-act="tr-book" data-req="${esc(r.key)}">Book it</button>`}<button class="go" data-act="tr-deliver" data-req="${esc(r.key)}"${near && r.have >= r.qty ? '' : ' disabled'}>Deliver</button></div>`;
     }
     h += '</div>';
@@ -146,7 +147,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
         const fit = Math.floor(free / kg + 1e-9);
         const lot = Math.min(fit, ECON.want[G.w]), afford = maxAfford(m, G.id, fit);
         const ql = economy.quote(m, G.id, lot, 'buy'), qa = economy.quote(m, G.id, afford, 'buy');
-        h += `<div class="twm-row"><div class="twm-name"><b>${esc(G.name)}</b><small>${esc(G.parcel)}, ${kg} kg</small><span>${one.units[0]} coins each, ${spoilWord(G)}.${G.note ? ' ' + esc(G.note) : ''} Wanted at ${esc(G.wanted.map((w) => MARKET_NAMES[w]).join(', '))}.</span></div>
+        h += `<div class="twm-row">${goodPic(G.id)}<div class="twm-name"><b>${esc(G.name)}</b><small>${esc(G.parcel)}, ${kg} kg</small><span>${one.units[0]} coins each, ${spoilWord(G)}.${G.note ? ' ' + esc(G.note) : ''} Wanted at ${esc(G.wanted.map((w) => MARKET_NAMES[w]).join(', '))}.</span></div>
           ${buyBtn(one.units[0], `tb-${G.id}-1`, { act: 'tr-buy', good: G.id, n: 1 }, `Buy 1 for ${one.units[0]}`, !(near && fit >= 1))}
           ${lot > 1 ? buyBtn(ql.total, `tb-${G.id}-${lot}`, { act: 'tr-buy', good: G.id, n: lot }, `Buy ${lot} for ${ql.total}`, !near) : ''}
           ${afford > lot ? buyBtn(qa.total, `tb-${G.id}-${afford}`, { act: 'tr-buy', good: G.id, n: afford }, `Buy ${afford} for ${qa.total}`, !near) : ''}</div>`;
@@ -160,7 +161,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     for (const c of cargo) {
       const role = roleOf(m, c.good), all = economy.quoteCargo(m, c.good, c.n), one = economy.quoteCargo(m, c.good, 1);
       const why = role === 'wanted' ? 'Wanted here.' : role === 'made' ? 'Made here, so they pay little for it.' : 'Not much call for it here.';
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(c.name)}</b><small>${c.n} aboard, ${Math.round(c.kg)} kg, ${keepsText(c)}</small><span>${why}${c.n > 1 ? ` All ${c.n}: ${esc(stepsText(all.steps))}.` : ''}</span></div>
+      h += `<div class="twm-row">${goodPic(c.good)}<div class="twm-name"><b>${esc(c.name)}</b><small>${c.n} aboard, ${Math.round(c.kg)} kg, ${keepsText(c)}</small><span>${why}${c.n > 1 ? ` All ${c.n}: ${esc(stepsText(all.steps))}.` : ''}</span></div>
         <button data-act="tr-sell" data-good="${c.good}" data-n="1"${near ? '' : ' disabled'}>Sell 1 for ${one.total}</button>
         ${c.n > 1 ? `<button class="go" data-act="tr-sell" data-good="${c.good}" data-n="${c.n}"${near ? '' : ' disabled'}>Sell ${c.n} for ${all.total}</button>` : ''}</div>`;
     }
@@ -204,7 +205,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     if (!by.size) h += FISH_TEXT.none(near) ? `<p class="twm-hint">${esc(FISH_TEXT.none(near))}</p>` : '';
     for (const g of by.values()) {
       const f = g.items[0], n = g.items.length, sm = supplyMult(cookRec().mk[m], f.speciesId, nowOf(state.g)), all = counterQuote(m, g.items).total;
-      h += sellRow({ key: g.k, name: g.name, n, value: all, data: { line: g.k }, oneAct: 'tr-fish', allAct: 'tr-fish-kind',
+      h += sellRow({ pic: fishPic(f.speciesId), key: g.k, name: g.name, n, value: all, data: { line: g.k }, oneAct: 'tr-fish', allAct: 'tr-fish-kind',
         oneLabel: `Sell one for ${counterQuote(m, [f]).total}`, allLabel: `Sell all ${n} for ${all}`,
         sub: `${f.pres ? esc(cap(PRES_WORD[f.pres])) + '.' : `Freshness ${Math.round(freshOf(f) * 100)}% for the oldest.`}${sm < 0.99 && FISH_TEXT.plenty(1) ? ' ' + esc(FISH_TEXT.plenty(Math.round((1 - sm) * 100))) : ''}` });
     }
@@ -408,7 +409,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     h += `</div><h3 class="twt-h">${esc(who)} wants</h3><div class="twm-rows">`;
     for (const l of S.lines.filter((x) => x.side === 'buy' && x.kind === 'cargo')) {
       const have = economy.cargoCount ? economy.cargoCount(l.good) : 0, G = GOOD[l.good], one = stallQuote(rec, l.id, 1, day, now), all = stallQuote(rec, l.id, have, day, now);
-      h += `<div class="twm-row"><div class="twm-name"><b>${esc(l.name)}</b><small>${G ? esc(G.name.toLowerCase()) : ''}, ${have} aboard</small><span>${esc(l.text)} Pays ${one.units[0]} coins a ${esc(G ? G.parcel : l.unit)} today.</span></div>
+      h += `<div class="twm-row">${goodPic(l.good)}<div class="twm-name"><b>${esc(l.name)}</b><small>${G ? esc(G.name.toLowerCase()) : ''}, ${have} aboard</small><span>${esc(l.text)} Pays ${one.units[0]} coins a ${esc(G ? G.parcel : l.unit)} today.</span></div>
         <button data-act="st-sell" data-line="${l.id}" data-n="1"${near && have ? '' : ' disabled'}>Sell 1 for ${one.units[0]}</button>
         ${have > 1 ? `<button class="go" data-act="st-sell" data-line="${l.id}" data-n="${have}"${near ? '' : ' disabled'}>Sell ${have} for ${all.total}</button>` : ''}</div>`;
     }
@@ -422,7 +423,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
     const refused = [], fish = stallFish(r, refused), local = fish.filter((g) => !g.other), other = fish.filter((g) => g.other), T = STALL_TEXT[r] || STALL_TEXT.coral;
     const fishRow = (g) => {
       const n = g.items.length, one = fishQuote(r, g, 1), all = fishQuote(r, g, n);
-      return sellRow({ key: g.id, name: g.name, n, value: all.total, data: { sp: g.id }, oneAct: 'st-fish', allAct: 'st-fish-kind',
+      return sellRow({ pic: fishPic(g.id), key: g.id, name: g.name, n, value: all.total, data: { sp: g.id }, oneAct: 'st-fish', allAct: 'st-fish-kind',
         oneLabel: `Sell one for ${one.units[0]}`, allLabel: `Sell all ${n} for ${all.total}`,
         sub: `Freshness ${Math.round(fresh(g.items[0]) * 100)}% for the oldest.${g.other && T.other(who) ? ' ' + esc(T.other(who)) : ''}` });
     };

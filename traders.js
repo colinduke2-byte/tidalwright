@@ -29,6 +29,7 @@ import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { GOOD as ECON_GOOD } from './economy.js';
 import { COOK, isFood } from './cooking.js';   // Phase 14 (SH-01 step 3): the fish a ship buys at sea, and at what share of the Key's price
+import { fishPic } from './shop-pics.js';
 import { sellRow, ensureShopCss, buyButton } from './shop-ui.js';   // Phase 14 (SH-20): the shared shop rows
 import { SEA_TEXT } from './trade-words.js';   // Phase 14: the words of fresh fish sold at sea
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
@@ -751,7 +752,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     else {
       fishHtml += '<div class="twm-rows">' + [...kinds.values()].map((k) => { const n = k.items.length, one = seaTake(k.items.slice(0, 1), kgLeft(D)).length ? seaPrice(keyPrice(k.items[0])) : 0;
         const kg = k.items.reduce((a, f) => a + (f.weight || 0), 0), kgW = kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10;
-        const row = sellRow({ key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
+        const row = sellRow({ pic: fishPic(k.items[0].speciesId), key: k.items[0].speciesId, name: k.name, n, value: seaTot(k.items), data: { sp: k.items[0].speciesId }, oneAct: 'fish', allAct: 'fish-kind',
           oneLabel: one ? `Sell one for ${one}` : 'No room', allLabel: `Sell all ${n} for ${seaTot(k.items)}`, sub: `Freshness ${Math.round(freshOf(k.items[0]) * 100)}% for the oldest, ${kgW} kg.` });
         return one ? row : row.replace('<button', '<button disabled'); }).join('') + '</div>';
       fishHtml += fishAll ? `<div class="twm-confirm"><span>Sell her what fits of ${fish.length} fish for <b>${seaTot(fish)} coins</b>?</span><button class="go" data-act="fish-ok">Confirm</button><button data-act="fish-no">Cancel</button></div>`

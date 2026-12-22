@@ -26,7 +26,7 @@ import { CHARTS, chartById } from './charts.js';
 import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the hint on the flats)
 import * as THREE from 'three';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
-import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
+import { UI_SCALE_CSS, scalePx, keysKnown } from './ui-style.js';   // the panels' shared size rule
 import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): the home pins and places show only in the home sea
 import { frameBudget } from './lod.js';   // the frame's one build ledger
 import { ORIGIN } from './origin.js';   // Phase 12 (3.1): the waypoint's origin mark
@@ -40,7 +40,8 @@ const REVEAL_SEA = 300, REVEAL_FOOT = 130;                       // metres revea
 const SIGHT = 2500;                                              // an island this close to its shore is found
 const HEAD = `e2:${CELL}:${HALF}:`;
 const ACCENT = '#ffd27a', INK = '#eaf7ff', QUIET = '#a9cbe0', DARK = 'rgba(8,30,46,0.88)', WAYPOINT = '#ff8e72';
-const FOG = [5, 19, 31];
+const FOG = [17, 56, 82];              // sea nobody has charted yet: deep blue chart paper, not black
+const PAPER = '#0c2c42';               // the table round the chart
 const SEA_FLAT = '#15466f';
 const CARD8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
@@ -165,7 +166,7 @@ function landColor(h, out) {
 }
 
 const CSS = `
-.twmap { position: fixed; inset: 0; z-index: 45; display: none; background: #071a28; color: #eaf7ff; user-select: none; -webkit-user-select: none;
+.twmap { position: fixed; inset: 0; z-index: 45; display: none; background: #0c2c42; color: #eaf7ff; user-select: none; -webkit-user-select: none;
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; }
 .twmap.on { display: block; }
 .twmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
@@ -174,6 +175,9 @@ const CSS = `
 .twmap .twmap-title { left: max(16px, env(safe-area-inset-left)); top: max(16px, env(safe-area-inset-top)); padding: 10px 14px; max-width: min(380px, calc(100vw - 96px)); }
 .twmap .twmap-title h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
 .twmap .twmap-title p { margin: 0; font-size: 12.5px; color: #a9cbe0; }
+.twmap .twmap-title p:not(.twmap-stat) { max-height: 6em; overflow: hidden; transition: max-height .35s, opacity .35s; }
+.twmap.knows .twmap-title:not(:hover) p:not(.twmap-stat) { max-height: 0; opacity: 0; }   /* the key list shows the first times the map is open, then only under the pointer */
+.twmap .twmap-title { pointer-events: auto; }
 .twmap .twmap-title .twmap-stat { margin-top: 4px; color: #ffd27a; }
 .twmap kbd { background: rgba(255,255,255,0.12); color: #eaf7ff; border-radius: 4px; padding: 1px 5px; font: inherit; }
 .twmap .twmap-btns { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; }
@@ -357,7 +361,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     }
     if (!fogImg) fogImg = fog.canvas.getContext('2d').createImageData(NC, NC);
     const d = fogImg.data;
-    for (let k = 0; k < a.length; k++) { const p = k * 4; d[p] = FOG[0]; d[p + 1] = FOG[1]; d[p + 2] = FOG[2]; d[p + 3] = (1 - sm(0.16, 0.7, a[k])) * 0.93 * 255; }
+    for (let k = 0; k < a.length; k++) { const p = k * 4; d[p] = FOG[0]; d[p + 1] = FOG[1]; d[p + 2] = FOG[2]; d[p + 3] = (1 - sm(0.16, 0.7, a[k])) * 0.94 * 255; }
     fog.canvas.getContext('2d').putImageData(fogImg, 0, 0);
   }
 
@@ -637,11 +641,56 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     }
     g.putImageData(img, 0, 0); const rec = { cv, n, at: time, r }; wade.set(Z.id, rec); return n > 0 ? rec : null;
   }
+  // ---- the uncharted sea, drawn as a chart nobody has filled in yet: rhumb lines from a rose at its middle, small hand-drawn waves,
+  // a double border, and the shore of the nearest islands you have not found as a dashed guess, a little out of place
+  let guessKey = '', guesses = [];
+  function nearestUnfound() {
+    const key = REGION.id + ':' + found.size; if (key === guessKey) return guesses;
+    guessKey = key; const L = ISLANDS_(), F = L.filter((I) => found.has(I.id));
+    guesses = F.length ? L.filter((I) => !found.has(I.id)).map((I) => [I, Math.min(...F.map((f) => Math.hypot(f.x - I.x, f.z - I.z) - f.r - I.r))]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(([I]) => {
+      const q = (I.seed || 1) * 2.4, R = I.r * 1.15, x = I.x + Math.cos(q) * I.r * 0.35, z = I.z + Math.sin(q) * I.r * 0.35, p = [];
+      for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, w = 1 + 0.1 * Math.sin(3 * a + q) + 0.06 * Math.sin(5 * a + q * 2); p.push(x + Math.cos(a) * R * w, z + Math.sin(a) * R * w); }
+      return { x, z, R, p };
+    }) : [];
+    return guesses;
+  }
+  function drawPaper(wx0, wy0, ws, gs) {
+    ctx.save(); ctx.beginPath(); ctx.rect(wx0, wy0, ws, ws); ctx.clip();
+    // rhumb lines
+    const cx = toX(0), cy = toY(0), far = Math.max(ws, W + H);
+    ctx.lineWidth = 1; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(190,226,240,0.075)'; ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, c = Math.cos(a), s = Math.sin(a), r0 = i % 2 ? 0.35 : 0.0; ctx.moveTo(cx + c * ws * r0 * 0.1, cy + s * ws * r0 * 0.1); ctx.lineTo(cx + c * far, cy + s * far); }
+    ctx.stroke();
+    // little waves, one in about every other square of a 104 px weave tied to the sea, only where nothing is charted
+    const st = gs * Math.max(1, Math.round(104 * k / (gs * view.s))), px = st * view.s, u = 6.5 * k;
+    const i0 = Math.floor(fromX(0) / st), i1 = Math.ceil(fromX(W) / st), j0 = Math.floor(fromZ(0) / st), j1 = Math.ceil(fromZ(H) / st);
+    ctx.strokeStyle = 'rgba(190,226,240,0.2)'; ctx.lineWidth = 1.3 * k; ctx.beginPath();
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; if (h > 0.55) continue;
+      const h2 = (h * 61.7) % 1, x = toX(i * st) + (0.2 + h2 * 0.6) * px, y = toY(j * st) + (0.2 + ((h * 173.3) % 1) * 0.6) * px;
+      if (grid.has(fromX(x), fromZ(y)) || grid.has(fromX(x + 4 * u), fromZ(y))) continue;
+      for (let q = 0; q < (h2 > 0.5 ? 2 : 1); q++) { const yy = y + q * u * 0.95, xx = x + q * u * 0.9; ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + u * 0.5, yy - u * 0.62, xx + u, yy); ctx.quadraticCurveTo(xx + u * 1.5, yy - u * 0.62, xx + u * 2, yy); }
+    }
+    ctx.stroke();
+    // the next shores, as a guess
+    if (!blind) for (const g of nearestUnfound()) {
+      const x = toX(g.x), y = toY(g.z), R = g.R * view.s; if (x + R < 0 || x - R > W || y + R < 0 || y - R > H) continue;
+      ctx.beginPath(); pathWorld(g.p); ctx.fillStyle = 'rgba(246,231,200,0.085)'; ctx.fill();
+      ctx.setLineDash([5 * k, 6 * k]); ctx.lineWidth = 1.7 * k; ctx.strokeStyle = 'rgba(246,231,200,0.5)'; ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.restore();
+    // the border of the chart
+    ctx.lineWidth = 1.5 * k; ctx.strokeStyle = 'rgba(234,247,255,0.34)'; ctx.strokeRect(wx0, wy0, ws, ws);
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(234,247,255,0.2)'; ctx.strokeRect(wx0 + 6 * k, wy0 + 6 * k, ws - 12 * k, ws - 12 * k);
+    if (!shade || shade.w !== W || shade.h !== H) { const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.hypot(W, H) * 0.56); g.addColorStop(0, 'rgba(4,20,32,0)'); g.addColorStop(1, 'rgba(4,20,32,0.42)'); shade = { w: W, h: H, g }; }
+    ctx.fillStyle = shade.g; ctx.fillRect(0, 0, W, H);
+  }
+  let shade = null;
   const worldIsland = (id) => (world.islands || []).find((w) => w.id === id);
 
   function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#071a28'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
     const wx0 = toX(-HALF), wy0 = toY(-HALF), ws = HALF * 2 * view.s;
     ctx.fillStyle = SEA_FLAT; ctx.fillRect(wx0, wy0, ws, ws);
 
@@ -665,7 +714,6 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     for (const I of ISLANDS_()) if (found.has(I.id)) { const r = recs.get(I.id); if (r) drawIsland(r); }
     // the shallows you can wade on a seagrass flat you have seen: over the islands' own shelf, under the fog
     for (const Z of ZONES_()) if (Z.kind === 'flats' && seen.has(Z.id)) { const L = wadeLayer(Z); if (L) { ctx.imageSmoothingEnabled = true; ctx.drawImage(L.cv, toX(Z.x - L.r), toY(Z.z - L.r), L.r * 2 * view.s, L.r * 2 * view.s); } }
-    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(234,247,255,0.28)'; ctx.strokeRect(wx0, wy0, ws, ws);
     for (const p of places()) if (p.kind === 'dock' && p.x2 != null && view.s > 0.5) {
       ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(toX(p.x), toY(p.z)); ctx.lineTo(toX(p.x2), toY(p.z2));
       ctx.lineWidth = Math.max(3, 3 * view.s * 1.6) + 2; ctx.strokeStyle = DARK; ctx.stroke(); ctx.lineWidth = Math.max(3, 3 * view.s * 1.6); ctx.strokeStyle = '#c9a06a'; ctx.stroke();
@@ -674,6 +722,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     // fog of war
     if (grid.dirty && time - fog.at > 0.2) { buildFog(); grid.dirty = false; fog.at = time; }
     ctx.drawImage(fog.canvas, wx0, wy0, ws, ws);
+    drawPaper(wx0, wy0, ws, gs);
 
     // zone names, island names and pins (a name shows once found)
     for (const Z of ZONES_()) {
@@ -822,6 +871,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       resize(); isOpen = true; root.classList.add('on'); openBtn.style.display = 'none'; hidden = true;
       if (view.s === 1) view.s = clamp(H / 4200, minScale(), maxScale());      // first time: about 4 km tall, centred on you
       lastScale = 0; if (blind) fitWorld(); else { centreOnMe(); revealNow(); } mark(); updateStat(); grid.dirty = true; fog.at = -1;
+      root.classList.toggle('knows', keysKnown('map'));
       if (onOpen) onOpen(); draw(); return true;
     },
     close() {

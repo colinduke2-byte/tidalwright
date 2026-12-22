@@ -30,6 +30,19 @@ const CSS = `
 .twm-col { margin: auto; width: min(24em, 100%); display: flex; flex-direction: column; gap: 1em; }
 .twm[data-view="controls"] .twm-col { width: min(52em, 100%); }
 .twm[data-view="settings"] .twm-col { width: min(34em, 100%); margin: 0 auto auto; }
+/* title and pause: the one thing to do next at full width, the rest as short buttons in columns; what a button does shows on one line under
+   them while it is pointed at or has the focus (a touch screen has neither, so there it stays inside the button) */
+.twm:is([data-view="title"], [data-view="pause"]) .twm-col { width: min(33em, 100%); }
+.twm:is([data-view="title"], [data-view="pause"]) .twm-brand p { text-wrap: balance; }
+.twm-rest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4em; }
+.twm-rest .twm-btn { min-height: max(38px, 2.45em); font-size: 1em; background: rgba(255,255,255,0.055); }
+.twm-rest .twm-btn:hover { background: rgba(255,255,255,0.15); }
+.twm-rest > .twm-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.twm-desc { margin: 0; min-height: 1.45em; padding: .1em .5em .2em; color: #a9cbe0; font-size: .88em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .twm-rest .twm-btn small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .twm-rest .twm-btn { position: relative; } }   /* (still part of the button's name for a screen reader) */
+@media (hover: none) { .twm-desc { display: none; } }
+@media (max-width: 460px) { .twm-rest .twm-btn { padding: .35em .5em; } .twm-desc { white-space: normal; } }
+@media (max-height: 560px) and (min-width: 700px) { .twm:is([data-view="title"], [data-view="pause"]) .twm-col { width: min(46em, 100%); } .twm-rest { grid-template-columns: repeat(3, minmax(0, 1fr)); } .twm-rest > .twm-btn:last-child:nth-child(odd) { grid-column: auto; } }
 .twm-brand { text-align: center; }
 .twm h1 { margin: 0; font-weight: 300; font-size: 3.3em; line-height: 1.1; letter-spacing: 0.07em; text-shadow: 0 2px 28px rgba(0,0,0,0.5); }
 .twm[data-view="pause"] h1, .twm[data-view^="confirm"] h1 { font-size: 2em; letter-spacing: 0.03em; }
@@ -270,11 +283,14 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
           ${pk ? btn('continue', 'Continue', { primary: true, sub }) : ''}
           ${btn('new', 'New game', { primary: !pk })}
           ${btn('mode', `Mode for a new game: ${MODES[pickedMode].name}`, { sub: MODES[pickedMode].sub })}
-          ${extraBtns()}
-          ${listBackups(store()).length ? btn('restore', 'Restore a backup') : ''}
+          <div class="twm-rest">
           ${btn('settings', 'Settings')}
           ${btn('controls', 'Controls')}
+          ${extraBtns()}
+          ${listBackups(store()).length ? btn('restore', 'Restore a backup') : ''}
           ${DESKTOP ? btn('exit', 'Quit to desktop') : ''}
+          </div>
+          <p class="twm-desc" aria-hidden="true"></p>
           <p class="twm-msg" role="alert">${esc(status)}</p>
           ${prob ? `<p class="twm-menu-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
         </div>
@@ -285,11 +301,14 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       return `<header class="twm-brand">${WAVE}<h1 id="twmH">Paused</h1><p>${esc(state.clockText())}, ${esc(coins(state.g.money))}</p></header>
         <div class="twm-menu-panel">
           ${btn('resume', 'Resume', { primary: true })}
+          <div class="twm-rest">
           ${btn('save', 'Save game')}
-          ${extraBtns()}
-          ${btn('controls', 'Controls')}
           ${btn('settings', 'Settings')}
+          ${btn('controls', 'Controls')}
+          ${extraBtns()}
           ${btn('quit', 'Quit to title')}
+          </div>
+          <p class="twm-desc" aria-hidden="true"></p>
           <p class="twm-msg" role="alert">${esc(status)}</p>
           ${prob && !status ? `<p class="twm-menu-note">Saving will fail because ${esc(prob)}.</p>` : ''}
         </div>`;
@@ -437,6 +456,9 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   for (const t of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'touchstart']) root.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'contextmenu') e.preventDefault(); });
   root.addEventListener('wheel', (e) => { e.stopPropagation(); if (view !== 'controls' && scroller.scrollHeight <= scroller.clientHeight + 1) e.preventDefault(); }, { passive: false });   // a menu taller than the window still scrolls
   root.addEventListener('mousemove', () => root.classList.remove('kb'));
+  // what the pointed-at (or focused) short button does, on the one line under them
+  const describe = (e) => { const line = col.querySelector('.twm-desc'); if (!line) return; const b = e.target.closest && e.target.closest('.twm-rest .twm-btn'), sm = b && b.querySelector('small'); line.textContent = sm ? sm.textContent : ''; };
+  root.addEventListener('mouseover', describe); root.addEventListener('focusin', describe);
 
   const typing = (t) => t && t.closest && (t.closest('.twg') || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);
   function focusables() { return Array.from(col.querySelectorAll('.twm-btn')); }
@@ -444,6 +466,21 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     const f = focusables(); if (!f.length) return;
     const i = f.indexOf(document.activeElement);
     f[i < 0 ? (d > 0 ? 0 : f.length - 1) : (i + d + f.length) % f.length].focus({ preventScroll: false });
+  }
+  /** Up and down go by place on screen (the short buttons stand in columns); past the last row they wrap round. */
+  function moveRow(d) {
+    const f = focusables(), a = document.activeElement, i = f.indexOf(a); if (i < 0) { move(d); return; }
+    const r = a.getBoundingClientRect(), cx = r.left + r.width / 2; let best = null, bv = Infinity;
+    for (const wrap of [false, true]) {
+      for (const n of f) {
+        if (n === a) continue;
+        const q = n.getBoundingClientRect(), dy = (q.top - r.top) * d; if (wrap ? dy >= 0 : dy < r.height * 0.5) continue;
+        const v = dy * 1000 + Math.max(0, Math.abs(q.left + q.width / 2 - cx) - q.width / 2);
+        if (v < bv) { bv = v; best = n; }
+      }
+      if (best) break;
+    }
+    if (best) best.focus({ preventScroll: false });
   }
   // Keys: keydown is swallowed for the game while a menu is open; keyup goes through so nothing sticks.
   window.addEventListener('keydown', (e) => {
@@ -466,8 +503,9 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     if (view === 'controls' && (c === 'ArrowUp' || c === 'ArrowDown' || c === 'PageUp' || c === 'PageDown')) {
       e.preventDefault(); scroller.scrollBy({ top: (c.endsWith('Up') ? -1 : 1) * (c.startsWith('Page') ? scroller.clientHeight * 0.8 : 60) }); return;
     }
-    if (c === 'ArrowUp' || c === 'ArrowLeft' || (c === 'Tab' && e.shiftKey)) { e.preventDefault(); move(-1); return; }
-    if (c === 'ArrowDown' || c === 'ArrowRight' || c === 'Tab') { e.preventDefault(); move(1); return; }
+    if (c === 'ArrowUp' || c === 'ArrowDown') { e.preventDefault(); moveRow(c === 'ArrowUp' ? -1 : 1); return; }
+    if (c === 'ArrowLeft' || (c === 'Tab' && e.shiftKey)) { e.preventDefault(); move(-1); return; }
+    if (c === 'ArrowRight' || c === 'Tab') { e.preventDefault(); move(1); return; }
     if (c === 'Home' || c === 'End') { e.preventDefault(); const f = focusables(); if (f.length) f[c === 'Home' ? 0 : f.length - 1].focus(); return; }
     if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') {   // key-ok: the menu's own keys
       e.preventDefault(); if (e.repeat) return;
