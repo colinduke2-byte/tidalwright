@@ -313,7 +313,12 @@ function transomPoints(plan, S, G, tierId, up) {
   // The catamaran's hangs aft of her port rudder's swing: stand-off brackets carry it from her transom (mount: the transom's z and how far out it reaches)
   let mount = null; if (G.cat && zH - zl > 0.12) { const near = []; for (let i = 0; i < S.hull.length; i += 3) if (S.hull[i] > FLEET.cat.off - 0.1 && S.hull[i + 1] > ytop - 0.7 && S.hull[i + 1] < ytop + 0.02 && S.hull[i + 2] < zH + 0.6) near.push([S.hull[i], S.hull[i + 2]]);
     if (near.length) { const zt = Math.min(...near.map((q) => q[1])), xo = Math.max(...near.filter((q) => q[1] < zt + 0.15).map((q) => q[0])); mount = { z: zt + 0.03, x: xo - 0.06 }; } }
-  const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { mount, x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
+  // Any other boat's, where her stern falls away behind it (a counter's round quarter): two stand-offs a side from the rails in to her hull, so it never hangs in the air
+  const stays = []; if (!G.cat) for (const y of [ytop - 0.1, ytop - 0.36]) for (const sx of [-W2, W2]) {
+    const p = [lx + sx, y, zl]; let to = null; for (const [dx, dz] of [[0, 0.5], [-0.15, 0.6], [-0.35, 0.65], [-0.6, 0.7], [-0.9, 0.7]]) { const q = [p[0] + dx, y, zl + dz], h = plan.col.seg([p[0], y, zl + 0.03], q); if (h) { to = [p[0] + dx * h.s, y, zl + 0.03 + (dz - 0.03) * h.s]; break; } }
+    if (to && Math.hypot(to[0] - p[0], to[2] - p[2]) > 0.09) stays.push([p, to]);
+  }
+  const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { mount, stays, x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],
     grips: [[lx - W2, ytop + 0.4, zl + 0.08], [lx + W2, ytop + 0.4, zl + 0.08]] } });
   if (plat) {   // the dive platform's ladder takes a swimmer up to its boards (ship.js: at lx, 0.33 aft of the platform's middle)
     let zp = Infinity; for (let i = 0, j = 0; i < S.rest.length; i += 3, j++) if (S.names[S.restName[j]] === 'platform' && Math.abs(S.rest[i] - (G.cat ? lx : plateR + 0.22)) < 0.3) zp = Math.min(zp, S.rest[i + 2]);
@@ -626,13 +631,14 @@ export function buildLadders(plan, mats) {
       const x = L.x, z = L.z, y0 = P.platform ? Math.max(L.foot - 0.12, 0.47) : L.foot - 0.12, y1 = L.top;
       for (const sx of [-W2, W2]) {
         const xr = x + sx;
-        poly(steel, [[xr, y0, z], [xr, y1, z], [xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.06, z + 0.2], [xr, y1 - 0.02, z + 0.2]], 0.017, 6);   // the rail and its hook over her stern
-        poly(steel, [[xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.42, z + 0.06], [xr, y1 + 0.46, z + 0.1], [xr, y1 + 0.46, z + 0.16], [xr, y1 + 0.06, z + 0.2]], 0.014, 6);   // the grab handle
+        poly(steel, [[xr, y0, z], [xr, y1, z], [xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.06, z + 0.2], [xr, y1 - 0.02, z + 0.2]], 0.017, 5);   // the rail and its hook over her stern
+        poly(steel, [[xr, y1 + 0.06, z + 0.06], [xr, y1 + 0.42, z + 0.06], [xr, y1 + 0.46, z + 0.1], [xr, y1 + 0.46, z + 0.16], [xr, y1 + 0.06, z + 0.2]], 0.014, 5);   // the grab handle
       }
       if (L.mount) for (const sx of [-W2, W2]) { const xr = x + sx, xm = Math.min(xr, L.mount.x + (sx > 0 ? 0 : -0.1)), zm = L.mount.z;   // its stand-offs: two a side, level tubes to plates on the transom, a stay between them
         for (const y of [y1 - 0.12, y1 - 0.44]) { cyl(steel, [xr, y, z], [xm, y, zm + 0.02], 0.017, 7); boxGeo(steel, 0.075, 0.075, 0.016, xm, y, zm - 0.006); }
         cyl(steel, [xr, y1 - 0.44, z], [xm, y1 - 0.12, zm], 0.011, 6); }
-      for (const r of L.rungs) cyl(steel, [x - W2, r[1], z], [x + W2, r[1], z], 0.016, 6);   // round rungs
+      for (const [p, q] of L.stays || []) { cyl(steel, p, q, 0.015, 4); boxGeo(steel, 0.06, 0.06, 0.02, q[0], q[1], q[2] - 0.006); }
+      for (const r of L.rungs) cyl(steel, [x - W2, r[1], z], [x + W2, r[1], z], 0.016, 5);   // round rungs
       if (L.foot > 0.3) cyl(steel, [x - W2, y0 + 0.02, z], [x + W2, y0 + 0.02, z], 0.014, 6);   // (standing on a platform: a bar across its feet)
     } else {
       // a rope ladder (a pilot ladder on a ship): two ropes from hooks over her rail down her side, wooden rungs RUNG apart
