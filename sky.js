@@ -159,7 +159,7 @@ function glowTexture() {
 // Lamp slots in SHARED.lampPos / lampCol.
 const SLOT = { boat: 0, hut: 1, dock: 2, fire: 3, diver: 4, ship: 5 };   // slot 5 is shared: the anchored ship's light (below) takes it
 // only when it is free, as boatlooks.js and shipyard.js do
-const WARM = new THREE.Color('#ffb45e'), FIRE = new THREE.Color('#ff8a3a'), COOL = new THREE.Color('#d6ecff');
+const LANTERN = new THREE.Color('#ffcf98'), WARM = new THREE.Color('#ffb45e'), FIRE = new THREE.Color('#ff8a3a'), COOL = new THREE.Color('#d6ecff');
 const GLASS_OFF = new THREE.Color('#5a4a32'), GLASS_ON = new THREE.Color('#ffd98a');
 
 // Weather (weather.js, through sky.setWeather): overcast greys and darkens the palette, fog and rain pull the haze in,
@@ -410,7 +410,7 @@ const o = cu.uCloudOff.value;
       if (boat?.lantern) {
         boat.lantern.anchor.getWorldPosition(boatPos);
         boat.lantern.glass.color.copy(GLASS_OFF).lerp(GLASS_ON, L);
-        setLamp(SLOT.boat, boatPos, 6.5, WARM, 1.6 * L * flick);
+        setLamp(SLOT.boat, boatPos, 6.5, LANTERN, 1.35 * L * flick);   // (paler than the lamps ashore: a deep orange light turned every wooden deck red)
         boatGlow.position.copy(boatPos);
       }
       {
@@ -418,7 +418,7 @@ const o = cu.uCloudOff.value;
         shipGlow.material.opacity = k * 0.85;
         if (k) shipGlow.position.copy(A.pos);
         const free = !(SHARED.lampHold && SHARED.lampHold[SLOT.ship]) && (shipMine || P5.w === 0);
-        if (k && free) { setLamp(SLOT.ship, A.pos, 8, WARM, 1.6 * k * flick); shipMine = true; }
+        if (k && free) { setLamp(SLOT.ship, A.pos, 8, LANTERN, 1.35 * k * flick); shipMine = true; }
         else if (shipMine && !free) shipMine = false;   // (someone else took it)
         else if (shipMine) { setLamp(SLOT.ship, boatPos, 0, WARM, 0); shipMine = false; }
       }

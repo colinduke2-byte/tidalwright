@@ -1062,7 +1062,7 @@ const WATER_FRAG = /* glsl */`
       float face = max(dot(Nd, d / dist), 0.0);
       pool *= 0.45 + 0.75 * smoothstep(0.80, 0.99, face) + 0.25 * (n2 - 0.5);
       float spec = pow(max(dot(R, d / dist), 0.0), 110.0) * (1.0 - smoothstep(Lp.w, Lp.w * 3.0, dist));   // a glitter path, not a wash
-      lampAdd += uTwLampCol[i] * (pool * 0.30 + spec * (0.35 + 0.8 * tw));
+      lampAdd += uTwLampCol[i] * (vec3(0.42, 0.95, 1.05) * pool * 0.2 + spec * (0.35 + 0.8 * tw));   // (the sea takes the red out of the pool: lamplit water is dim green gold, not brown; the glitter keeps the lamp's own colour)
     }
     lampAdd *= 0.55 / (0.55 + max(lampAdd.r, max(lampAdd.g, lampAdd.b)));   // soft ceiling: a warm pool, never a white blowout
     col += lampAdd;
