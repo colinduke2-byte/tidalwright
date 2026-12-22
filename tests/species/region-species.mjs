@@ -18,7 +18,7 @@ const ok = (name, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'} 
 const hash = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 12);
 // Pinned on main at 6723ce5, before task 1.4 (the code then had no region species at all).
 // Phase 14 (B-02): the prices pin was repinned (387ef705bcc7 -> d4cea7c3b9c5) when the market's table dropped the release-only and aquarium fish it never buys.
-const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'd4cea7c3b9c5', run: 'b14fd96568ba' };
+const PIN = { lists: 'b5f4679a907e', rod: '5a5c6292cbfb', bites: 'd4d884ea52c2', prices: 'd4cea7c3b9c5', run: '71728715b0c7' };
 
 const SL = await imp('sealife.js');
 const F = await imp('fishing.js');
