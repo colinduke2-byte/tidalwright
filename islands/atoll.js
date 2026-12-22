@@ -200,12 +200,13 @@ export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
 function* farOnly(I) {
   const shp = shape(I), H = shp.height, P = shp.plan;
   const { lines } = yield* S.traceLines(H, I, 340, 10);
-  // far palms where the near groves stand (they were five to a motu, evenly spaced), thinned toward the lee as the near ones are
+  // far palms where the near groves stand and as many (they were five to a motu, evenly spaced, with 200 more of the default far fur along the rims), thinned toward the lee as the near ones are
   const palms = [], r = mulberry(4177);
-  for (const s of P.islets) for (let k = 0, n = 0, want = Math.round(s.len * s.w / 260 * mix(0.6, 1.15, s.wind)); k < 400 && n < want; k++) {
+  for (const s of P.islets) for (let k = 0, n = 0, want = Math.round(s.len * s.w / 98 * mix(0.6, 1.15, s.wind)); k < 900 && n < want; k++) {
     const th = s.th + (r() - 0.5) * 1.8 * s.len / s.R, R = s.R + (r() - 0.6) * 1.2 * s.w, x = I.x + Math.sin(th) * R, z = I.z + Math.cos(th) * R, y = H(x, z), g = groveAt(x, z);
-    if (!(y > 1.1) || g < 0.05 || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 5)) continue;
+    if (!(y > 1.1) || g < 0.05 || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6)) continue;
     palms.push({ x, z, y, s: 1.15 + 0.35 * r() + 0.45 * sm(0.1, 0.6, g) }); n++;
   }
-  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm')] });
+  const fp = S.farProps(palms, 'palm'); fp.userData.trees = palms.length;
+  return yield* S.farIsland(I, shp, { lines, fur: false, extra: [fp] });
 }
