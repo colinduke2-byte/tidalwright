@@ -40,6 +40,7 @@ import { SHARED } from './shared.js';
 import { climate as regionClimate, worldHalf, islandNear, onRegionChange } from './region.js';   // Phase 11 (2.5): the current region's climate (the atlas itself at home)
 import { createRogue } from './rogue.js';
 import { createWaterspouts } from './waterspouts.js';
+import { createSqualls } from './squalls.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -675,6 +676,23 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
   const snap = { t: 0, f: 0, r: 0, p: 0 };   // reused snapshot object
   let seed = 20261203;
+  // The squalls and storms about, seen from afar (squalls.js): the same cells and fronts, and how hard each blows at its middle.
+  const squalls = look?.cloud ? createSqualls(look.cloud) : null, _sq = { x: 0, z: 0 }, _sqs = {};
+  const wetAbout = (out) => {
+    if (forced) return 0;
+    let n = 0; const dx = regionDX(), dz = regionDZ();
+    for (let i = 0; i < WET_CELLS; i++) {
+      const c = cellAt(i, T), o = out[n]; if (c.e * c.env < 0.1) continue;
+      o.id = i; o.x = c.x - dx; o.z = c.z - dz; o.r = c.r; o.sigma = sampleHere(o.x, o.z, T, _sqs).sigma; n++;
+    }
+    if (voy) for (const f of voy.fronts) {   // a front is a long line: its nearest part to you, three depths across
+      if (T <= f.Ta || T >= f.Tb || n >= out.length) continue;
+      frontCentre(f, T, _sq); const gx = toGlobalX(sqX) - _sq.x, gz = toGlobalZ(sqZ) - _sq.z, c = clamp(gx * f.dz - gz * f.dx, -0.6 * f.len, 0.6 * f.len), o = out[n];
+      o.id = 100 + f.id; o.x = toLocalX(_sq.x + f.dz * c); o.z = toLocalZ(_sq.z - f.dx * c); o.r = f.r; o.sigma = sampleHere(o.x, o.z, T, _sqs).sigma; n++;
+    }
+    return n;
+  };
+  let sqX = 0, sqZ = 0, sqJump = true;
   // The voyage (task 3.2): { v (normVoyage), fronts (routeFronts), remote (set by the host's snapshot) } or null for no voyage.
   let voy = null;
   // a local place: the cells read it region-local (task 1.1), the fronts globally
@@ -795,6 +813,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     },
     rogue(opts = {}) { return rogue.spawn(simT, { force: true, ...opts }); },
     strike() { strike(simT); },
+    squalls,   // what is seen of the squalls about (squalls.js), or null
     /** The latest strike, here: { id, x, z, at (local sim time), T0 (weather time), seed } (tests). */
     get lastStrike() { return { id: L.id, x: L.x, z: L.z, at: L.at, T0: L.T0, seed: L.seed }; },
 
@@ -822,7 +841,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const cloud = Math.max(sstep(0.04, 0.7, s), 0.55 * f), rainT = sstep(0.27, 0.6, s), cap = 0.03 * sstep(0.1, 0.4, s) - 0.05 * sstep(0.5, 0.9, s);   // early whitecaps in a breeze; storm seas foam plenty on their own
       const snowT = snowShare(air);
       if (first) {
-        first = false;
+        first = false; sqJump = true;
         Object.assign(cur, { sigma: s, fog: f, veer: tgt.veer, speedK, wave, chop, cloud, rain: rainT, cap, fall: tgt.fall, snow: snowT, smoke: tgt.smoke });
       } else {
         if (tgt.fall > 0 || cur.fall > 0) ease('fall', tgt.fall, dt, tgt.fall > cur.fall ? 5 : 12);   // a surge comes down fast and dies more slowly
@@ -847,6 +866,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       lightning(dt, t);
       rogues(dt, t);
       spouts.update(dt, t, focus);
+      if (squalls) { sqX = focus ? focus.x : 0; sqZ = focus ? focus.z : 0; squalls.update(sqJump ? 1e9 : dt, sqX, sqZ, T, wetAbout, Math.max(cur.cloud, cur.fog)); sqJump = false; }
       sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: cur.fog, flash: L.flash });
 
       const wind = ocean.wind || W.wind;
