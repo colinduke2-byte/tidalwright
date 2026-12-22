@@ -40,4 +40,7 @@ for (const [n, cr, a] of [['junk place', { s: 'deck', x: 'a', z: null, f: {}, b:
   { let threw = ''; try { const e = show(cr, a, 5); const q = e && e.rig.root.position; if (q && !(Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z))) threw = 'NaN place'; } catch (e) { threw = e.stack; } ok(`${n}: nothing throws`, !threw, threw); }
 { player.setMode('walk', { x: 200, z: -330 }); const a = RP.localAvatarState(player, null).a; ok('standing warm: no cold or lying fields are sent', !('ch' in a) && !('li' in a));
   player.chill = { meter: 0.5 }; player.lie = { h: 0.42, prop: 0.1 }; const b = RP.localAvatarState(player, null).a; ok('the real player cold and lying: both are sent', b.ch === 0.5 && JSON.stringify(b.li) === '[0.42,0.1]', b); player.chill = player.lie = null; }
+{ f.p = {}; R.hold = null; const b0 = { x: boat.position.x, z: boat.position.z, h: boat.heading }; boat.puppet = { ...b0, spd: 1, sheet: 0.5, hoist: 0, yawRate: 0, anchor: 0 };   // as tow.js holds her
+  for (let i = 0; i < 60; i++) { if (boat.puppet) boat.puppet.x += 1 / 30; step(); }
+  const s = own.w && own.w.boat; ok('the host under tow: the friends are told where she goes', !!boat.puppet && s && Math.abs(s.x - (b0.x + 2)) < 0.1, s && [s.x, b0.x]); boat.puppet = null; }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

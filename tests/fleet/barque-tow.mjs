@@ -2,7 +2,7 @@
 //   node --import ./tests/zone/on-index.mjs tests/fleet/barque-tow.mjs
 // At her helm within reach of a dock, O calls the tug for its fee: lying off, it tows her in to anchor off the dock head in
 // water deep enough for her; at the anchorage, it tows her out to open water and casts off. It will not go over shallow
-// water, far from any harbour, without the fee, in co-op, or on a boat that rows; O again casts it off; a loaded game has
+// water, far from any harbour, without the fee, for a co-op guest, or on a boat that rows; O again casts it off; a loaded game has
 // no tow. The world, the dock and the save are stubbed.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -49,8 +49,10 @@ check(/\[O\] harbour tow \(400 coins\)/.test(tow.hint(KK)), `at her helm near a 
 let r = tow.call();
 check(!r.ok && /400 coins and you have 100/.test(r.text) && !tow.on, `without the fee it does not come ("${r.text}")`);
 state.g.money = 1000;
-net.mode = 'host'; r = tow.call(); net.mode = 'solo';
-check(!r.ok && /solo/.test(r.text), `in co-op it says so ("${r.text}")`);
+net.mode = 'guest'; r = tow.call(); net.mode = 'solo';
+check(!r.ok && /solo/.test(r.text), `a co-op guest cannot call it, and is told ("${r.text}")`);
+net.mode = 'host'; r = tow.plan(); net.mode = 'solo';
+check(r.ok && r.kind === 'in', `a co-op host can: she is the host's ship`);
 shallow = [-200, 200, 200, 260]; r = tow.call();
 check(!r.ok && /too shallow/.test(r.text) && state.g.money === 1000, `over a bank it will not go ("${r.text}")`);
 // a spit of land 3 m wide across her way, between soundings 8 m apart: the old check sounded every 8 m and could miss it
