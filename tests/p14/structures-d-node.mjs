@@ -29,7 +29,8 @@ const ALL = ['jetty', 'hut', 'stall', 'store', 'smoke', 'beacon'];
 for (const S of O.SITES) {
   const P0 = O.findSite(G, ISL[S.island], S); if (!P0) { ok(`${S.id}: placed`, false); continue; }
   const P = { ...S, ...P0 }, C = O.outpostColliders(P, ALL, G);
-  ok(`${S.id}: a solid box for the hut, the stall, the store and the smokehouse`, C.boxes.length === 4, C.boxes.length);
+  const near = (Q, r) => C.boxes.filter((b) => Math.hypot(b.x - Q.x, b.z - Q.z) < r).length;   // (thin walls since the buildings can be walked round and into)
+  ok(`${S.id}: solid walls at the hut, the stall, the store and the smokehouse`, C.hut && near(P.hut, 3) >= 5 && ['stall', 'store', 'smoke'].every((k) => near(P[k], 2.2) >= 1), C.boxes.length);
   ok(`${S.id}: the beacon and the jetty's pile heads are posts`, C.obs.length >= 3, C.obs.length);
   const dys = ['stall', 'store', 'smoke'].map((k) => Math.abs(P[k].y - P.hut.y));
   ok(`${S.id}: the stall, store and smokehouse stand within ${f1(O.OUTPOST.stepDy * 1.7)} m of the hut's ground`, dys.every((d) => d <= O.OUTPOST.stepDy * 1.7 + 1e-6), dys.map(f1).join(' '));
@@ -113,13 +114,14 @@ const standUp = (tx, tz) => {
 };
 for (const s of outposts.sites) {
   const rec = W.islands.find((r) => r.id === s.island); for (let k = 0; k < 8000 && rec && !rec.loaded; k++) W.update(k * 0.016, { x: s.x, y: 0, z: s.z });
-  // walk straight at the hut and on through it for 8 s, from whichever side (front, back, either end) has gentle ground and no other
-  // building on the way; then it must have come up to the hut's wall and stopped there
-  const C = outposts.debug.colliders(s), hutBox = C.boxes[0], others = C.boxes.slice(1);
+  // walk straight at the hut and on through it for 8 s, from whichever side (back or either end: the porch and the open door are in
+  // front) has gentle ground and no other building on the way; then it must have come up to the hut's wall and stopped there
+  const C = outposts.debug.colliders(s), hutBox = C.hut, others = C.boxes.filter((b) => Math.hypot(b.x - hutBox.x, b.z - hutBox.z) > 4.6), fx = -Math.sin(hutBox.rot), fz = -Math.cos(hutBox.rot);
   const inBox = (q, x, z, pad = 0) => { const c = Math.cos(q.rot), sn = Math.sin(q.rot), dx0 = x - q.x, dz0 = z - q.z; return Math.abs(dx0 * c - dz0 * sn) < q.hw + pad && Math.abs(dx0 * sn + dz0 * c) < q.hd + pad; };
   let pick = null;
   for (const ang of [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
-    const ux = Math.sin(s.a + ang), uz = Math.cos(s.a + ang), from = { x: hutBox.x + ux * 7, z: hutBox.z + uz * 7 };
+    const ux = Math.sin(s.a + ang), uz = Math.cos(s.a + ang); if (ux * fx + uz * fz > 0.3) continue;
+    const from = { x: hutBox.x + ux * 7, z: hutBox.z + uz * 7 };
     let worst = 0, blocked = false;
     for (let t = 0; t < 7; t += 0.5) {
       const x = from.x - ux * t, z = from.z - uz * t; worst = Math.max(worst, Math.abs(G(x - ux * 0.5, z - uz * 0.5) - G(x, z)) * 2);
@@ -134,6 +136,12 @@ for (const s of outposts.sites) {
   for (let i = 0; i < 480; i++) { const p = P.position; R.cam.reset?.(Math.atan2(to.x - p.x, to.z - p.z), 0.3); R.step(); if (inBox(hutBox, p.x, p.z, -0.05)) inside++; if (inBox(hutBox, p.x, p.z, 0.8)) touched = true; }
   R.keysTo();
   ok(`${s.id}: walking at the hut comes up to its wall and never inside it`, touched && inside === 0, `${inside} frames inside, came up to it: ${touched}`);
+  // and by the way in: from the foot of the steps up on the porch, in at the door, and on at the far wall, which stops you
+  outposts.update(1, 0, { x: s.x, z: s.z });   // (its floors are walked on once it is drawn near you)
+  const at = (lx, lz) => ({ x: s.hut.x + lx * Math.cos(hutBox.rot) + lz * Math.sin(hutBox.rot), z: s.hut.z - lx * Math.sin(hutBox.rot) + lz * Math.cos(hutBox.rot) }), fy = O.outpostWalk(s, ALL, G)[0].y;
+  const go = (q, n, r = 0.3) => { R.keysTo(['KeyW']); for (let i = 0; i < n; i++) { const p = P.position; if (Math.hypot(q.x - p.x, q.z - p.z) < r) break; R.cam.reset?.(Math.atan2(q.x - p.x, q.z - p.z), 0.3); R.step(); } R.keysTo(); };
+  R.place('walk', s.door.x, s.door.z, 0); settle(5); go(at(0, -2.2), 400); const y1 = P.position.y; go(at(0.3, -0.3), 300); const p1 = { ...P.position }, in1 = inBox(hutBox, p1.x, p1.z, -0.2); go(at(0.7, 6), 200); const in2 = inBox(hutBox, P.position.x, P.position.z);
+  ok(`${s.id}: up the steps on to the porch, in at the door, and the far wall holds`, Math.abs(y1 - fy) < 0.12 && Math.abs(p1.y - fy) < 0.12 && in1 && in2, `floor ${fy.toFixed(2)}, porch ${y1.toFixed(2)}, inside ${p1.y.toFixed(2)} ${in1} ${in2}`);
 }
 
 // N3: a quay that only world.walkHeight knows (as Gullhaven's and Ravenhithe's are), at two heights; and an outpost jetty

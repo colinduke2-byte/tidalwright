@@ -336,7 +336,7 @@ const STYLES = {
   'root-landing': { base: 'piles', roof: 'thatch', wall: 'weave', shutter: 'prop', finial: true, lift: 0.8,   // a platform among the mangroves: red-brown poles, green stain, wet thatch
     col: { wood: '#7d6a4a', woodL: '#94805a', dark: '#4c4230', deck: '#8b8259', thatch: '#a39a5c', thatchD: '#75733f', stone: '#7c806c', stoneD: '#5b6150', stripe: '#6f8f4a', cloth: '#d6d2ac', tar: '#38382c', moss: '#5f7a3c' } },
   'kelp-steps': { base: 'stone', roof: 'weighted', wall: 'stone', shutter: 'pair', lift: 0.3,       // cut rock and slate, blue-grey, with a kelp-gold trim
-    col: { wood: '#77706a', woodL: '#978b7c', dark: '#454448', deck: '#8b8477', thatch: '#59646f', thatchD: '#414b56', stone: '#8d949a', stoneD: '#636b73', stripe: '#c08a3a', cloth: '#dcd6c4', tar: '#33383e' } },
+    col: { wood: '#77706a', woodL: '#978b7c', dark: '#454448', deck: '#8b8477', thatch: '#94907a', thatchD: '#6a6a5c', stone: '#8d949a', stoneD: '#636b73', stripe: '#a98549', cloth: '#dcd6c4', tar: '#33383e' } },
   'reef-edge-hut': { base: 'stilts', roof: 'palm', wall: 'weave', shutter: 'prop', finial: true, lift: 0.42,   // driftwood and palm on the sand, lagoon-blue cloth
     col: { wood: '#b79b74', woodL: '#cdb48c', dark: '#87694a', deck: '#c4a87c', thatch: '#cdb069', thatchD: '#a78847', stone: '#d9cbaa', stoneD: '#b8a888', stripe: '#2f94a0', cloth: '#f1e6c8', basket: '#d0aa62' } },
 };
@@ -460,7 +460,7 @@ function boardWall(B, F, ry, ax, at, u0, u1, y0, h, openings, col, seed, t = 0.0
     const spans = cuts.length ? [[0, cuts[0].y0], [cuts[0].y1, H]] : [[0, H]];
     for (const [a, b] of spans) {
       if (b - a < 0.04) continue;
-      const [x, z] = ax === 'x' ? F(u, at) : F(at, u), ww = bw - 0.02;
+      const lap = (k & 1 ? 0.012 : -0.012), [x, z] = ax === 'x' ? F(u, at + lap) : F(at + lap, u), ww = bw + 0.012;   // (every other board a little proud, so no light shows between them)
       B.box(x, y0 + (a + b) / 2, z, ax === 'x' ? ww : t, b - a, ax === 'x' ? t : ww, ry, c, 0, ends);
     }
   }
@@ -468,8 +468,9 @@ function boardWall(B, F, ry, ax, at, u0, u1, y0, h, openings, col, seed, t = 0.0
 // a wall in level courses, the same way round as boardWall: 'lap' (long whitewashed clapboards), 'weave' (split palm woven round
 // uprights, over one and under the next) or 'stone' (dry stone, no two the same length, over a dark core so no light comes through)
 function courseWall(B, F, ry, ax, at, u0, u1, y0, h, openings, kind, seed) {
-  const T = { lap: [0.26, 9, 0.07], weave: [0.225, 0.6, 0.05], stone: [0.24, 0.52, 0.24] }[kind], rows = Math.max(1, Math.round(h / T[0])), rh = h / rows;
-  const put = (a, b, y, hh2, t, off, col, skip) => { const [x, z] = ax === 'x' ? F((a + b) / 2, at + off) : F(at + off, (a + b) / 2); B.box(x, y, z, ax === 'x' ? b - a : t, hh2, ax === 'x' ? t : b - a, ry, col, 0, skip); };
+  const T = { lap: [0.28, 9, 0.045], weave: [0.25, 0.6, 0.05], stone: [0.3, 0.6, 0.24] }[kind], rows = Math.max(1, Math.round(h / T[0])), rh = h / rows;
+  const put = (a, b, y, hh2, t, off, col, skip) => { const [x, z] = ax === 'x' ? F((a + b) / 2, at + off) : F(at + off, (a + b) / 2);
+    if (kind === 'lap') B.box(x, y, z, b - a, hh2, t, ax === 'x' ? ry : ry + Math.PI / 2, col, -0.13 * Math.sign(at), skip & 12); else B.box(x, y, z, ax === 'x' ? b - a : t, hh2, ax === 'x' ? t : b - a, ry, col, 0, skip); };
   const clear = (y, a, b) => {   // the stretches of [a, b] with no opening at height y
     let S = [[a, b]]; for (const o of openings) if (y > o.y0 && y < o.y1) S = S.flatMap(([p, q]) => (o.u1 <= p || o.u0 >= q ? [[p, q]] : [[p, Math.max(p, o.u0)], [Math.min(q, o.u1), q]])); return S.filter(([p, q]) => q - p > 0.05);
   };
@@ -478,14 +479,14 @@ function courseWall(B, F, ry, ax, at, u0, u1, y0, h, openings, kind, seed) {
     const y = y0 + rh * (r + 0.5);
     for (const [p, q] of clear(y - y0, u0, u1)) {
       if (kind === 'stone') put(p, q, y, rh, T[2] - 0.08, 0, COL.stoneD, flat);
-      let a = p, k = 0; const shift = kind === 'stone' ? hh(seed, r * 3) * 0.3 : kind === 'weave' ? 0 : 0;
+      let a = p, k = 0; const shift = hh(seed, r * 3) * 0.35;
       while (a < q - 0.04) {
         let b = kind === 'stone' ? a + T[1] * (0.65 + 0.7 * hh(seed + r, a * 5)) - (k ? 0 : shift) : kind === 'weave' ? u0 + (Math.floor((a - u0 + 0.01) / T[1]) + 1) * T[1] : q;
         if (q - b < 0.16) b = q;
         const j = Math.floor((a - u0 + 0.01) / T[1]), over = kind === 'weave' ? ((j + r) & 1 ? 0.018 : -0.018) : 0;
         const c = jit(kind === 'stone' ? COL.stone : kind === 'weave' ? (j + r) & 1 ? COL.basket : COL.woodL : COL.wood, kind === 'stone' ? 0.16 : 0.07, seed + r * 7, a * 3);
         const gap = kind === 'stone' ? 0.03 : 0.012, t = T[2] + (kind === 'stone' ? 0.05 * hh(r, a * 7 + seed) : 0);
-        put(a + gap / 2, b - gap / 2, y, rh - (kind === 'lap' ? 0.02 : gap), t, over, c, (r === rows - 1 && kind === 'stone' ? SKIP.bottom : flat) | (kind === 'lap' ? 0 : kind === 'weave' ? sides : 0));
+        put(a + gap / 2, b - gap / 2, y, kind === 'stone' ? rh - gap : rh + (kind === 'lap' ? 0.035 : 0.02), t, over, c, (r === rows - 1 && kind === 'stone' ? SKIP.bottom : kind === 'lap' ? SKIP.top : flat) | (kind === 'lap' ? 0 : sides));
         a = b; k++;
       }
     }
@@ -521,11 +522,11 @@ function opening(B, F, ry, ax, at, out, u0, u1, y0, y1, kind, seed) {
 // one side of a thatched roof, laid as it is laid: from the eaves up, in overlapping courses of bundles, each its own length and shade.
 // pts: [[lz, y], ...] the roof's line from the ridge down to the eaves; x0, x1 its ends; returns at(lx, t, h): the point t metres down
 // the slope and h above it, for what is fixed on top
-function thatchSlope(B, F, pts, x0, x1, pitch, width, col, seed, thick = 0.15) {
+function thatchSlope(B, F, pts, x0, x1, pitch, width, col, seed, thick = 0.16) {
   const seg = []; let T = 0;
   for (let j = 0; j + 1 < pts.length; j++) { const [z0, y0] = pts[j], [z1, y1] = pts[j + 1], L = Math.hypot(z1 - z0, y1 - y0), s = Math.sign(z1 - z0) || 1; seg.push({ t0: T, L, z0, y0, dz: (z1 - z0) / L, dy: (y1 - y0) / L, nz: -s * (y1 - y0) / L, ny: s * (z1 - z0) / L }); T += L; }
   const at = (lx, t, h) => { let j = 0; while (j < seg.length - 1 && t > seg[j].t0 + seg[j].L) j++; const s = seg[j], d = t - s.t0, [x, z] = F(lx, s.z0 + s.dz * d + s.nz * h); return [x, s.y0 + s.dy * d + s.ny * h, z]; };
-  const flip = pts[pts.length - 1][0] < pts[0][0], shag = B.S.roof === 'palm' ? 0.13 : 0.05;
+  const flip = pts[pts.length - 1][0] < pts[0][0], palm = B.S.roof === 'palm', shag = palm ? 0.2 : 0.15;
   const block = (xa, xb, tu, u0, u1, tl, l0, l1, cu, cl, skip, ja = 0, jb = 0) => { if (flip) { const q = xa; xa = xb; xb = q; } B.hexa([at(xa, tu, u0), at(xb, tu, u0), at(xb, tu, u1), at(xa, tu, u1), at(xa, tl + ja, l0), at(xb, tl + jb, l0), at(xb, tl + jb, l1), at(xa, tl + ja, l1)], cu, cl, skip); };
   for (const s of seg) block(x0 + 0.06, x1 - 0.06, s.t0 + 1e-4, -0.06, 0.05, s.t0 + s.L - 1e-4 - (s === seg[seg.length - 1] ? 0.1 : 0), -0.06, 0.05, COL.dark, COL.dark, 0);   // the battens and the first layer, seen from under
   const nR = Math.max(2, Math.round(T / pitch)), rp = T / nR, nC = Math.max(2, Math.round((x1 - x0) / width));
@@ -539,31 +540,31 @@ function thatchSlope(B, F, pts, x0, x1, pitch, width, col, seed, thick = 0.15) {
       a = b;
     }
   }
-  if (B.S.roof === 'palm') for (let k = 0, n = Math.round((x1 - x0) / 0.26); k < n; k++) {   // frond tips hanging over the eaves
-    const u = x0 + (x1 - x0) * (k + 0.5) / n, d = 0.14 + 0.16 * hh(seed + k, 77); B.tri(at(u - 0.12, T - 0.03, 0.08), at(u + 0.12, T - 0.03, 0.08), at(u + 0.05 * (hh(k, seed) - 0.5), T + d, -0.02 - d * 0.5), jit(col, 0.16, seed + 5, k));
+  for (let k = 0, n = Math.round((x1 - x0) / 0.26); k < n; k++) {   // loose ends hanging over the eaves, long where it is palm
+    const u = x0 + (x1 - x0) * (k + 0.5) / n, d = (palm ? 0.14 : 0.07) + (palm ? 0.16 : 0.09) * hh(seed + k, 77); B.tri(at(u - 0.12, T - 0.03, 0.08), at(u + 0.12, T - 0.03, 0.08), at(u + 0.05 * (hh(k, seed) - 0.5), T + d, -0.02 - d * 0.5), jit(col, 0.16, seed + 5, k));
   }
-  return { at, T };
+  return { at, T, bends: seg.slice(1).map((s) => s.t0) };
 }
 // a pitched, thatched roof along local x over a w by d building: a slope each side, a ridge roll pegged with crossed sticks, boarded
 // gables and verge boards. o.front: [[lz, y], ...] a line of its own for the front slope (a porch under the same roof)
 function gableRoof(B, F, ry, w, d, wallTop, rise, col, colD, seed, over = 0.45, o = {}) {
   const run = d / 2 + over, ridge = wallTop + rise, eaveY = ridge - run * rise / (d / 2), hx = w / 2 + over, S = B.S;
-  const back = thatchSlope(B, F, [[0, ridge], [run, eaveY]], -hx, hx, 0.42, 0.5, col, seed), front = thatchSlope(B, F, o.front || [[0, ridge], [-run, eaveY]], -hx, hx, 0.42, 0.5, col, seed + 40);
+  const back = thatchSlope(B, F, [[0, ridge], [run, eaveY]], -hx, hx, 0.58, 0.4, col, seed), front = thatchSlope(B, F, o.front || [[0, ridge], [-run, eaveY]], -hx, hx, 0.58, 0.4, col, seed + 40);
   { const [x, z] = F(0, 0); B.box(x, ridge + 0.13, z, w + 2 * over + 0.1, 0.2, 0.26, ry, colD); }
-  for (const E of [back, front]) for (let k = 0; k < 6; k++) {   // the ridge's saddle, bundles bent over it
-    const u0 = -hx + 2 * hx * k / 6, u1 = u0 + 2 * hx / 6, j = 0.4 + 0.08 * hh(seed + k, 3), c = jit(colD, 0.1, seed + 8, k), f = E === front, a = f ? u1 : u0, b = f ? u0 : u1;
+  for (const E of [back, front]) for (let k = 0; k < 6; k++) {   // the ridge's saddle: bundles bent over it, or flat stones where it is roped down
+    const u0 = -hx + 2 * hx * k / 6, u1 = u0 + 2 * hx / 6, j = 0.4 + 0.08 * hh(seed + k, 3), c = jit(S.roof === 'weighted' ? COL.stone : colD, 0.1, seed + 8, k), f = E === front, a = f ? u1 : u0, b = f ? u0 : u1;
     B.hexa([E.at(a, 0, 0.1), E.at(b, 0, 0.1), E.at(b, 0, 0.22), E.at(a, 0, 0.22), E.at(a, j, 0.05), E.at(b, j, 0.05), E.at(b, j, 0.19), E.at(a, j, 0.19)], c, c, SKIP.bottom | SKIP.back);
   }
-  for (let k = 0; k < 4; k++) { const u = hx * (-0.75 + 0.5 * k); for (const [E, G2, s] of [[back, front, 1], [front, back, -1]]) { const a = E.at(u + 0.12 * s, 0.34, 0.22), b = G2.at(u - 0.12 * s, 0.02, 0.34); B.strut(a, [b[0], b[1] + 0.1, b[2]], 0.045, COL.dark, 0.045, true); } }
-  if (S.roof === 'weighted') for (const E of [back, front]) for (let k = 0; k < 5; k++) {   // ropes over the thatch with a stone on each end, against the gales
-    const u = hx * (-0.86 + 0.43 * k), n = E.T > 2.6 ? 3 : 2; for (let j = 0; j < n; j++) B.strut(E.at(u, E.T * j / n + 0.02, 0.2), E.at(u, E.T * (j + 1) / n, 0.2), 0.05, COL.rope, 0.05, true);
+  if (S.roof !== 'weighted') for (let k = 0; k < 4; k++) { const u = hx * (-0.75 + 0.5 * k); for (const [E, G2, s] of [[back, front, 1], [front, back, -1]]) { const a = E.at(u + 0.12 * s, 0.34, 0.22), b = G2.at(u - 0.12 * s, 0.02, 0.34); B.strut(a, [b[0], b[1] + 0.1, b[2]], 0.045, COL.dark, 0.045, true); } }
+  if (S.roof === 'weighted') for (const E of [back, front]) for (let k = 0; k < 4; k++) {   // ropes over the thatch with a stone on each end, against the gales
+    const u = hx * (-0.84 + 0.56 * k), n = E.T > 2.6 ? 3 : 2; for (let j = 0; j < n; j++) B.strut(E.at(u, E.T * j / n + 0.02, 0.2), E.at(u, E.T * (j + 1) / n, 0.2), 0.05, COL.rope, 0.05, true);
     const a = E.at(u, E.T, 0.18); B.strut(a, [a[0], a[1] - 0.24, a[2]], 0.04, COL.rope, 0.04, true); B.box(a[0], a[1] - 0.32, a[2], 0.24, 0.2, 0.2, ry + k, jit(COL.stone, 0.16, seed, k + 60));
   }
   for (const s of [-1, 1]) {   // gable ends, boarded, with a verge board up each slope (crossed over the ridge where the site has it so)
     const p = (lz, y) => { const [x, z] = F(s * w / 2, lz); return [x, y, z]; };
     B.tri(p(-d / 2, wallTop - 0.02), p(d / 2, wallTop - 0.02), p(0, ridge - 0.04), jit(COL.wood, 0.06, seed, 9 + s));
     for (const lz of [-d / 4, 0, d / 4]) { const [x, z] = F(s * (w / 2 + 0.03), lz), t = ridge - 0.12 - Math.abs(lz) * rise / (d / 2); B.box(x, (wallTop + t) / 2, z, 0.05, t - wallTop, 0.07, ry, COL.dark, 0, SKIP.top | SKIP.bottom); }
-    for (const E of [back, front]) { const top = S.finial ? -0.34 : -0.02; B.strut(E.at(s * (hx + 0.01), top, 0.05), E.at(s * (hx + 0.01), Math.min(E.T, run / (d / 2) * Math.hypot(rise, d / 2)) + 0.02, 0.04), 0.06, COL.dark, 0.17); }
+    for (const E of [back, front]) { const u = s * (hx + 0.01), T = [S.finial ? -0.34 : -0.02, ...E.bends, E.T - 0.02]; for (let j = 0; j + 1 < T.length; j++) B.strut(E.at(u, T[j], 0.05), E.at(u, T[j + 1] - 1e-3, 0.05), 0.06, COL.dark, 0.16); }
   }
   return { ridge, eaveY, run };
 }
@@ -656,7 +657,7 @@ function buildHut(B, P, g) {
   { const [x, z] = F(1.3, 1.02); B.cyl(x, fy + 0.02, z, 0.24, 0.62, COL.iron, 8); B.cyl(x, fy + 0.6, z, 0.07, R.ridge + 0.32 - fy - 0.6, COL.iron, 6); B.cyl(x, R.ridge + 0.3, z, 0.13, 0.07, COL.soot, 6); box(1.3, fy + 0.3, 0.77, 0.2, 0.18, 0.05, EMBER); }
   box(1.52, fy + 0.74, -0.35, 0.44, 0.06, 0.95, COL.woodL); for (const v of [-0.75, 0.05]) box(1.36, fy + 0.36, v, 0.06, 0.72, 0.06, COL.dark, SKIP.top | SKIP.bottom);
   { const [x, z] = F(1.5, -0.62); B.cyl(x, fy + 0.77, z, 0.08, 0.05, COL.iron, 6); B.cyl(x, fy + 0.82, z, 0.055, 0.14, LAMP, 6); B.cyl(x, fy + 0.96, z, 0.08, 0.04, COL.iron, 6); }
-  box(-0.1, fy + 0.012, -0.2, 1.5, 0.025, 0.85, COL.basket, SKIP.bottom); for (const u of [-0.6, 0.4]) box(u, fy + 0.016, -0.2, 0.14, 0.026, 0.86, COL.stripe, SKIP.bottom);
+  box(-0.1, fy + 0.012, -0.2, 1.5, 0.025, 0.85, COL.rope, SKIP.bottom); for (const u of [-0.6, 0.4]) box(u, fy + 0.016, -0.2, 0.14, 0.026, 0.86, COL.stripe, SKIP.bottom);
   for (let k = 0; k < 3; k++) box(-0.82 - 0.36 * k, y0 + 0.97, -hd + 0.11, 0.345, 1.9, 0.05, jit(COL.woodL, 0.1, seed + 3, k)); for (const y of [0.4, 1.5]) box(-1.18, y0 + y, -hd + 0.15, 1.02, 0.1, 0.04, COL.dark);   // (the door leaf)
   // on the porch: a bench, a coil and a net's floats on the end wall, a water butt by the back corner, an oar against the wall
   const bs = hutBench(Lv); box(bs, fy + 0.44, -hd - 0.3, 0.95, 0.06, 0.34, COL.woodL); for (const u of [-0.38, 0.38]) box(bs + u, fy + 0.21, -hd - 0.3, 0.07, 0.42, 0.3, COL.dark, SKIP.top);
@@ -684,7 +685,7 @@ function hutDressing(B, P, Lv, box, W, seed) {
       for (let k = 0; k + 1 < pts.length; k++) { const p = X(pts[k][0]), q = X(pts[k + 1][0]); B.strut(W(p[0], g0 + pts[k][1], p[1]), W(q[0], g0 + pts[k + 1][1], q[1]), pts[k][2], BONE, pts[k][2] * 0.8); } }
     oar(-hw, -0.9, -1);
   }
-  if (S.id === 'kelp-steps') { const z0 = -0.55, y = fy + 0.62; B.strut(W(hw + 0.16, y, -1.35), W(hw + 0.16, y, 1.35), 0.05, COL.dark, 0.05); for (const v of [-1.2, 1.2]) B.strut(W(hw, y, v), W(hw + 0.18, y, v), 0.05, COL.dark, 0.05); for (let k = 0; k < 9; k++) { const v = -1.12 + k * 0.28; box(hw + 0.17, y - 0.22 - 0.1 * hh(k, seed), v, 0.035, 0.44 + 0.2 * hh(k, seed), 0.17, jit(KELP, 0.18, seed, k)); } void z0; }
+  if (S.id === 'kelp-steps') { const y = fy + 0.62; B.strut(W(hw + 0.16, y, -1.35), W(hw + 0.16, y, 1.35), 0.05, COL.dark, 0.05); for (const v of [-1.2, 1.2]) B.strut(W(hw, y, v), W(hw + 0.18, y, v), 0.05, COL.dark, 0.05); for (let k = 0; k < 9; k++) { const v = -1.12 + k * 0.28; box(hw + 0.17, y - 0.22 - 0.1 * hh(k, seed), v, 0.035, 0.44 + 0.2 * hh(k, seed), 0.17, jit(KELP, 0.18, seed, k)); } }
   if (S.id === 'cinder-shelter') for (let k = 0; k < 6; k++) { const a = 0.6 + k * 0.42, lx = -hw - 0.75 - 0.35 * hh(k, 2), lz = -1.2 + k * 0.36, s = 0.3 + 0.3 * hh(seed, k); if (lz < 0.6) box(lx, H(lx, lz) + s * 0.18, lz, s, s * 0.8, s * 0.9, jit(COL.stone, 0.2, seed, k + 70), 0, a); }
   if (S.id === 'root-landing' || S.id === 'reef-edge-hut') {   // a net spread to dry on the end wall, with its floats
     const y = fy + 0.55; for (let k = 0; k < 6; k++) { const v = -1.2 + k * 0.48; B.strut(W(hw + 0.1, y + 0.3, v), W(hw + 0.13, y - 0.55, v + 0.05), 0.025, COL.rope, 0.02, true); }
@@ -704,7 +705,7 @@ function jettyPiles(P, g) {
 }
 const jettyBollards = (P) => [[0.58, P.len - 0.32], [-0.58, Math.max(2.2, P.len - 5.2)]];   // [across, along]; the ladder comes up beside the end one
 // a driven pile from the bed to y1, green below the water, a band of barnacles at the tide's edge, bare above
-const pile = (B, x, z, gy, y1, r) => B.turned(x, z, [[gy - 0.4, r, WEED], ...(gy < -0.35 ? [[-0.25, r * 1.04, WEED]] : []), ...(gy < 0.2 ? [[0.32, r * 1.05, BARNACLE]] : []), [Math.max(0.6, gy + 0.2), r, COL.dark], [y1, r * 0.94, COL.dark]], 6, 0.26);
+const pile = (B, x, z, gy, y1, r, col = COL.dark) => B.turned(x, z, [[gy - 0.4, r, WEED], ...(gy < -0.35 ? [[-0.25, r * 1.04, WEED]] : []), ...(gy < 0.2 ? [[0.32, r * 1.05, BARNACLE]] : []), [Math.max(0.6, gy + 0.2), r, col], [y1, r * 0.94, col]], 6, 0.26);
 function bollard(B, x, z, y) { B.turned(x, z, [[y - 0.04, 0.15, COL.dark], [y + 0.2, 0.1, COL.rope], [y + 0.32, 0.12, COL.woodL], [y + 0.36, 0.19, COL.woodL], [y + 0.46, 0.17, COL.woodL]], 8); }
 function ropeCoil(B, x, z, y) { B.turned(x, z, [[y, 0.34, COL.rope], [y + 0.07, 0.36, COL.rope], [y + 0.075, 0.28, COL.rope], [y + 0.14, 0.3, COL.rope], [y + 0.145, 0.16, COL.dark]], 10); }
 // a jetty of the outpost's own: boards on two stringers, a cap and a crossed brace at each pair of piles, and what a boat and a swimmer
@@ -714,7 +715,7 @@ function buildJetty(B, P, g) {
   const piles = jettyPiles(P, g), box = (c, y, s, w, h, d, col, skip = 0) => { const [x, z] = J(c, s); B.box(x, y, z, w, h, d, ry, col, 0, skip); };
   let s0 = -2; while (s0 < 0.5 && Math.min(g(...J(-0.95, s0 + 0.3)), g(...J(0.95, s0 + 0.3)), g(...J(0, s0 + 0.3))) > Y + 0.08) s0 += 0.3;   // no boards where the shore is over them
   const n = Math.round((P.len - s0) / 0.3), bw = (P.len - s0) / n;
-  for (let k = 0; k < n; k++) { const s = s0 + bw * (k + 0.5), e = (hh(k, seed) - 0.5) * 0.1; box(e * 0.4, Y - 0.01 + (hh(seed, k) - 0.5) * 0.014, s, 1.88 + e, 0.12, bw - 0.03, jit(COL.deck, 0.11, seed, k)); }
+  for (let k = 0; k < n; k++) { const s = s0 + bw * (k + 0.5), e = (hh(k, seed) - 0.5) * 0.1; box(e * 0.4, Y - 0.01 + (hh(seed, k) - 0.5) * 0.014, s, 1.88 + e, 0.12, bw - 0.03, jit(COL.deck, 0.11, seed, k), SKIP.back | SKIP.front); }
   for (const c of [-0.55, 0.55]) box(c, Y - 0.16, (s0 + P.len) / 2, 0.14, 0.2, P.len - s0 - 0.05, COL.dark);
   if (S.base === 'stone') { const L = 2.2; let lo = Infinity; for (const c of [-1, 1]) for (const s of [s0, s0 + L]) lo = Math.min(lo, g(...J(c, s))); stoneBase(B, (lx, lz) => J(lx, s0 + L / 2 + lz), ry, 1.5, L, lo - 0.25, Y - 0.1, seed); }   // cut or lava stone where it leaves the shore
   for (const q of piles) pile(B, q.x, q.z, q.gy, Y + 0.3 + 0.05 * (hh(q.s, q.side) - 0.3), 0.115);
@@ -742,7 +743,7 @@ function buildJetty(B, P, g) {
 }
 // the keeper's jetty repaired (islands/cays.js draws hers: deck 2.2 m wide at 1.1, a head 5 m wide and 4.6 long): fresh piles driven
 // close outside her old ones, a long pale timber bolted along them each side, new boards let in under the kerbs from one to the other,
-// fender posts, bollards and a coil on the head. All of it stands on its own piles.
+// fender posts and bollards on the head. All of it stands on its own piles.
 const KEEP = { side: 1.25, head: 2.62, y: 1.14 };
 function keeperPiles(P, g) {
   const out = [], hs = P.len - 4.6;
@@ -750,18 +751,17 @@ function keeperPiles(P, g) {
   for (const s of [hs + 0.35, P.len - 0.4]) for (const e of [-1, 1]) out.push({ c: e * KEEP.head, s, r: 0.13, top: KEEP.y + 0.7 });
   for (const q of out) { q.x = P.x + q.c; q.z = P.z + q.s; q.gy = g(q.x, q.z); } return out;
 }
-const keeperBollards = (P) => [[1.75, P.len - 0.7], [1.75, P.len - 3.7], [-1.75, P.len - 2.4]];
+const keeperBollards = (P) => [[1.75, P.len - 0.45], [1.75, P.len - 3.2], [-1.75, P.len - 2.28]];   // each on one of the new boards
 function buildKeeperRepair(B, P, g) {
-  const Y = KEEP.y, S = B.S, hs = P.len - 4.6, n = Math.ceil((hs - 1.4) / 2.7), side = KEEP.side - 0.09, FRESH = new THREE.Color('#dcc59c');
+  const Y = KEEP.y, hs = P.len - 4.6, n = Math.ceil((hs - 1.4) / 2.7), side = KEEP.side - 0.09, FRESH = new THREE.Color('#dcc59c');
   const box = (c, y, s, w, h, d, col, skip = 0) => B.box(P.x + c, y, P.z + s, w, h, d, 0, col, 0, skip);
-  for (const q of keeperPiles(P, g)) pile(B, q.x, q.z, q.gy, q.top, q.r);
+  for (const q of keeperPiles(P, g)) pile(B, q.x, q.z, q.gy, q.top, q.r, FRESH);
   for (const e of [-1, 1]) { const L = hs - 1.0; box(e * side, Y - 0.05, 1.0 + L / 2, 0.08, 0.17, L, COL.deck); box(e * (KEEP.head - 0.1), Y - 0.05, P.len - 2.3, 0.08, 0.17, 4.5, COL.deck); }
   for (let k = 0; k < n; k++) { const s = 1.6 + (hs - 2.2) * (k + 0.5 * hh(k, 5)) / n; for (let j = 0, m = 1 + (hh(k, 9) > 0.45 ? 1 : 0); j < m; j++) box(0, Y + 0.012, s + j * 0.235, 2 * side, 0.05, 0.205, jit(FRESH, 0.07, k, j)); }
   for (let k = 0; k < 5; k++) box(0, Y + 0.012, hs + 0.45 + k * 0.94, 2 * (KEEP.head - 0.1), 0.05, 0.205, jit(FRESH, 0.07, k, 3));
   for (const e of [-1, 1]) for (const s of [hs + 1.7, hs + 3.1]) { B.turned(P.x + e * KEEP.head, P.z + s, [[0.15, 0.05, COL.basket], [0.25, 0.08, COL.basket], [0.85, 0.08, COL.basket], [0.92, 0.04, COL.rope]], 6); B.strut([P.x + e * KEEP.head, 0.88, P.z + s], [P.x + e * (KEEP.head - 0.12), Y, P.z + s], 0.04, COL.rope, 0.04, true); }
   for (const [c, s] of keeperBollards(P)) bollard(B, P.x + c, P.z + s, Y + 0.02);
-  for (let k = 0; k < 5; k++) box(0, Y + 0.012, hs + 0.45 + k * 0.94, 0, 0, 0, FRESH, 63);
-  ropeCoil(B, P.x + 1.1, P.z + P.len - 1.36 - 0.94, Y + 0.02); void S;
+
 }
 function buildStall(B, Q, ry, g) {
   const F = frameOf(Q, ry), seed = Q.x * 0.71 + Q.z, gy = Q.y, cH = 1.0;
@@ -947,7 +947,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
   function rebuildAll() { for (const s of sites) if (s.mesh) { dropMesh(s); } }
 
-  // ---- walking on the jetty: its deck chains into world.walkHeight ----
+  // ---- walking on the jetty and in the hut: their decks chain into world.walkHeight ----
   if (world.walkHeight) {
     const wh = world.walkHeight.bind(world);
     world.walkHeight = (x, z) => {
@@ -955,25 +955,30 @@ export function createOutposts({ scene, world, state, player, boat, market, came
         const s = sites[i]; if (!s.key || s.key === '-') continue;
         const ox = x - s.x, oz = z - s.z, u = ox * Math.sin(s.a) + oz * Math.cos(s.a), v = ox * Math.cos(s.a) - oz * Math.sin(s.a);
         if (u > -3.2 && u < s.len + 0.2 && Math.abs(v) < 0.95) { const gy = wh(x, z); return Math.max(gy, OUTPOST.deckY + 0.08); }
+        if (Math.abs(x - s.hut.x) < 7.5 && Math.abs(z - s.hut.z) < 7.5) {   // the hut's steps, porch and floor
+          const L = colOf(s).walk; let top = -Infinity;
+          for (let k = 0; k < L.length; k++) { const q = L[k], c = Math.cos(q.rot), n = Math.sin(q.rot), dx = x - q.x, dz = z - q.z; if (q.y > top && Math.abs(dx * c - dz * n) <= q.hw && Math.abs(dx * n + dz * c) <= q.hd) top = q.y; }
+          if (top > -Infinity) return Math.max(wh(x, z), top);
+        }
       }
       return wh(x, z);
     };
   }
 
   // ---- what is solid on foot (S-06, Phase 14): the buildings' walls and the posts, chained into the world's lists ----
-  const colOf = (s) => { const b = builtOf(s.id), k = b.join(','); if (s.colKey !== k) { s.colKey = k; s.col = outpostColliders(s, b, g); } return s.col; };
+  const colOf = (s) => { const b = builtOf(s.id), k = b.join(','); if (s.colKey !== k) { s.colKey = k; s.col = outpostColliders(s, b, g); s.col.walk = outpostWalk(s, b, g); } return s.col; };
   const nearOp = (s, x, z, r) => Math.abs(x - s.hut.x) < 60 + r && Math.abs(z - s.hut.z) < 60 + r;
   if (world.boxesNear) { const o = world.boxesNear.bind(world); world.boxesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).boxes; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.hw + q.hd + r && Math.abs(z - q.z) < q.hw + q.hd + r) out.push(q); } } return out; }; }
   if (world.obstaclesNear) { const o = world.obstaclesNear.bind(world); world.obstaclesNear = (x, z, r) => { const out = o(x, z, r); for (const s of sites) if (nearOp(s, x, z, r)) { const L = colOf(s).obs; for (let i = 0; i < L.length; i++) { const q = L[i]; if (Math.abs(x - q.x) < q.r + r && Math.abs(z - q.z) < q.r + r) out.push(q); } } return out; }; }
 
-  // ---- E at an outpost: at the foot of the hut's steps (the hut itself is solid) ----
-  for (const s of sites) { const L = hutLevels(s, g), [x, z] = L.F(0, L.front - 0.3 * L.n - 0.9); s.door = { x, z }; }
+  // ---- E at an outpost: at the foot of the hut's steps; the bed answers from there, the porch and inside ----
+  for (const s of sites) { const L = hutLevels(s, g), [x, z] = L.F(...L.door), [bx, bz] = L.F(0, -1.0); s.door = { x, z }; s.bed = { x: bx, z: bz }; }
   for (const s of sites) {
     state.addInteractable({ id: 'outpost-' + s.id, x: s.door.x, z: s.door.z, r: OUTPOST.useR, label: `E ${s.name}: build, trade and rest`,
       enabled: () => !(has(s.id, 'hut') && night()), use: () => api.onOpen && api.onOpen(s.id) });
     state.addInteractable({ id: 'outpost-root-' + s.id, x: s.x, z: s.z, r: 3.5, label: `E ${s.name}: build, trade and rest`,
       enabled: () => true, use: () => api.onOpen && api.onOpen(s.id) });
-    state.addInteractable({ id: 'outpost-bed-' + s.id, x: s.door.x, z: s.door.z, r: OUTPOST.useR, label: 'E sleep in the hut until morning',
+    state.addInteractable({ id: 'outpost-bed-' + s.id, x: s.bed.x, z: s.bed.z, r: OUTPOST.useR, label: 'E sleep in the hut until morning',
       enabled: () => has(s.id, 'hut') && night(), use: () => api.onSleep && api.onSleep({ ashore: true, site: s.id }) });
   }
   const night = () => { const h = state.hour(); return h >= 18 || h < 5; };
