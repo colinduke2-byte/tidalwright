@@ -13,7 +13,7 @@
 // somewhere (an underwater place from window.__tw.discoveries if there is one, else a wreck, kelp site or an island).
 //
 // Cost: every encounter is one InstancedMesh per kind of animal (sealife.js geometry and swim shader, shared programs),
-// one particle mesh for spray, sand and bubbles, two splash rings. Built when it starts, disposed when it ends.
+// one particle mesh for sand; all water is animalwater.js. Built when it starts, disposed when it ends.
 // Nothing is allocated per frame. Co-op: the host's encounters are shared (share() into the presence world block, follow()
 // on guests): same kind, seed, start conditions and age, so everyone sees the same whale breach at the same place.
 // Conventions: y up, sea level 0, metres, forward = (sin a, 0, cos a). Model nose toward +z.
@@ -148,7 +148,7 @@ function writeHidden(a, o) { for (let k = 0; k < 16; k++) a[o + k] = 0; a[o + 13
 let WATER = null;   // the sea round the animals (animalwater.js), set by createEncounters
 class Herd {
   constructor(scene, sp, n, opts = {}) {
-    this.shape = shapeOf(sp); this.touch = Array.from({ length: n }, () => ({})); this.up = new Float32Array(n); this.archAdd = new Float32Array(n); this.sc = new Float32Array(n).fill(1);
+    this.shape = shapeOf(sp); this.touch = Array.from({ length: n }, () => ({})); this.up = new Float32Array(n); this.archAdd = new Float32Array(n); this.tilt = new Float32Array(n); this.sc = new Float32Array(n).fill(1);
     this.sp = sp; this.n = n; this.scene = scene;
     this.mesh = buildSpeciesMesh(sp, n); this.mesh.name = 'encounter-' + sp.id;
     this.mesh.castShadow = sp.length >= 1.5;
@@ -176,6 +176,8 @@ class Herd {
     if (WATER) {   // the script knows a flat sea: near the surface the animal rides the real one, in the air it keeps the height it left at
       const dt = this.dt[i], L = this.sp.length * s;
       if (y < 0.3 || !(dt > 0)) { const w = WATER.lift(x, z, y, L); this.up[i] = dt > 0 && this.pose?.seen[i] ? this.up[i] + (w - this.up[i]) * Math.min(1, dt * (L > 6 ? 1.6 : 5)) : w; }
+      if (L < 7 && y < 0.1 && y > -1.6 && dt > 0) { const e = L * 0.35, fx = Math.sin(yaw) * e, fz = Math.cos(yaw) * e, w = Math.atan2(WATER.surf(x + fx, z + fz) - WATER.surf(x - fx, z - fz), 2 * e) * (1 + Math.min(0, y) / 1.6); this.tilt[i] += (w - this.tilt[i]) * Math.min(1, dt * 6); } else this.tilt[i] *= Math.exp(-dt * 3);
+      pitch += this.tilt[i];   // it lies along the wave's slope
       y += this.up[i]; WATER.touch(this.touch[i], this.shape, x, y, z, yaw, pitch, roll, s, dt);
     }
     this.sc[i] = s;
@@ -277,33 +279,6 @@ class Particles {
 }
 const _c = new THREE.Color();
 const SAND = new THREE.Color('#d9bf8a');
-
-/** Expanding foam rings on the water. */
-class Rings {
-  constructor(scene, n = 3) {
-    this.scene = scene; this.geo = new THREE.RingGeometry(0.9, 1, 48, 1).rotateX(-Math.PI / 2);
-    this.items = [];
-    for (let i = 0; i < n; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false });
-      const m = new THREE.Mesh(this.geo, mat); m.visible = false; m.renderOrder = 2; m.name = 'encounter-ring';
-      scene.add(m); this.items.push({ m, mat, t: 0, T: 1, r0: 1, r1: 6 });
-    }
-    this.next = 0;
-  }
-  spawn(x, y, z, r0, r1, T) { const it = this.items[this.next]; this.next = (this.next + 1) % this.items.length; it.m.position.set(x, y + 0.06, z); it.t = 0; it.T = T; it.r0 = r0; it.r1 = r1; it.m.visible = true; }
-  update(dt, ocean, t) {
-    for (const it of this.items) {
-      if (!it.m.visible) continue;
-      it.t += dt; const u = it.t / it.T;
-      if (u >= 1) { it.m.visible = false; continue; }
-      const r = lerp(it.r0, it.r1, 1 - (1 - u) * (1 - u)); it.m.scale.set(r, 1, r);
-      it.m.position.y = ocean.heightAt(it.m.position.x, it.m.position.z, t) + 0.06;
-      it.mat.opacity = 0.6 * (1 - u) * Math.min(1, u * 8);
-    }
-  }
-  shift(dx, dz) { for (const it of this.items) shiftXZ(dx, dz, it.m.position); }
-  dispose() { for (const it of this.items) { this.scene.remove(it.m); it.mat.dispose(); } this.geo.dispose(); }
-}
 
 /** Procedural sounds (WebAudio, started on the first key or click like weather.js). All quiet, all optional. */
 function createSound() {
@@ -1068,15 +1043,15 @@ function makeDolphins(K, c, forced) {
           // not yet abreast of her stem: swim up her side, never through her (the hull is in the way of a straight line to the bow)
           const rz = (d.x - B.position.x) * bfx + (d.z - B.position.z) * bfz, rx = (d.x - B.position.x) * bfz - (d.z - B.position.z) * bfx, hb = (B.hullBow ?? 3.5) + 0.5, wide = 3 + Math.max(0, hb - 4) * 0.12;
           if (rz < ah - 1 && Math.abs(rx) < wide + 3 && rz > -hb - 10) { const sd = rx >= 0 ? 1 : -1; tx = B.position.x + bfx * (rz + 7) + bfz * sd * (wide + 2.5); tz = B.position.z + bfz * (rz + 7) - bfx * sd * (wide + 2.5); } ty = -d.depth + 0.25 * Math.sin(t * 1.3 + d.ph); }
-        if (!d.leap && !leaving && d.breath < 0.9) ty = -0.05;   // comes up to breathe: the back breaks the surface
+        if (!d.leap && !leaving && d.breath < 0.9) ty = -0.3;   // comes up to breathe (most of her stays in the water: only the back and the fin roll through, below)
         if (d.leap) {
           const L = d.leap; L.t += dt;
           d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
           if (!L.out && d.y > 0) L.out = true;   // (the water it throws up and the hole it goes in by: animalwater.js, from its body)
-          if (L.out && !L.in && d.y < 0 && d.vy < 0) { L.in = true; K.sound.splash(K.vol(d.x, d.z, 90) * 0.35); }
+          if (L.out && !L.in && d.y < 0 && d.vy < 0) { L.in = true; K.sound.splash(K.vol(d.x, d.z, 90) * clamp((0.05 - 0.04 * d.vy) * (L.spin ? 1.9 : 1), 0.12, 0.6)); }   // the harder and the flatter, the louder
           if (L.out && d.y < -0.8) d.leap = null;
           const sp2 = Math.hypot(d.vx, d.vz);
-          d.pitch = Math.atan2(d.vy, sp2); d.yaw = Math.atan2(d.vx, d.vz);
+          d.pitch = Math.atan2(d.vy, sp2) * (L.spin && d.vy < 0 ? 0.3 : 1); d.yaw = Math.atan2(d.vx, d.vz);
         } else {
           const ex = tx - d.x, ez = tz - d.z, ey = ty - d.y, dist = Math.hypot(ex, ez);
           const want = (still ? 2.6 : bs) + clamp(dist * 0.9, 0, 6) + (leaving ? 3 : 0);
@@ -1097,14 +1072,19 @@ function makeDolphins(K, c, forced) {
           }
         }
         const floor = K.ground(d.x, d.z) + 1; if (!d.leap && d.y < floor) d.y = floor;
-        if (!d.leap && d.breath <= 0 && d.y > -0.35) {   // the blow, then a few more seconds under water
+        if (!d.leap && d.breath <= 0 && d.y > -0.6) {   // the blow, then a few more seconds under water
           d.breath = rnd(5, 12); herd.blow(i);
           K.sound.blow(K.vol(d.x, d.z, 60) * 0.25);
         } else if (d.leap) d.breath = Math.max(d.breath, 3);
         if (d.leap && d.leap.spin && d.leap.out) d.roll = d.leap.spin * (d.leap.t - 0.1) * 8;   // a spinning leap: a full turn or two about its own axis
         else d.roll = lerp(d.roll - Math.round(d.roll / TAU) * TAU * (d.leap ? 0 : 1), d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph) + (still ? 0.7 : 1.1) * (d.lat > 0 ? -1 : 1) * sstep(0.8, 0.97, Math.sin(t * 0.31 + d.ph * 5)), damp(3, dt));   // now and then it rolls over on its side to look up at the boat
         herd.stroke(i, dt, d.leap && d.y > 0 ? 0.1 : d.leap || leaving || still || Math.hypot(tx - d.x, tz - d.z) > 3 ? 1 : 0.35 + 0.25 * Math.sin(t * 0.7 + d.ph * 3));   // on the bow wave it is carried: a lazy beat now and then
-        herd.set(i, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, 1);
+        // the roll of a breath, drawn over the script's level swim: head up, the back humped and rolling through behind it, head down
+        if (d.leap) d.rl = 0; else if (!(d.rl > 0) && d.breath < 0.55 && d.breath > 0 && d.y > -0.75) d.rl = 1e-6;
+        if (d.rl > 0) d.rl = (d.rl += dt / 1.45) >= 1 ? 0 : d.rl;
+        const rq = d.rl > 0 ? d.rl : 0, rs = Math.sin(Math.PI * rq);
+        herd.archAdd[i] = (d.leap ? 0 : -0.9 * rs * rs);
+        herd.set(i, d.x, d.y + 0.2 * rs, d.z, d.yaw, d.pitch + (rq ? 0.3 * Math.cos(Math.PI * rq) * Math.min(1, 6 * rs) : 0), rq ? d.roll * (1 - rs) : d.roll, 1);
         if (Math.hypot(d.x - B.position.x, d.z - B.position.z) < 120 && (!leaving || d.y > -5.5)) anyNear = true;
       }
       if (!E.witnessed && E.t > 6) K.witness();
@@ -2102,9 +2082,7 @@ export function encounterNorthWarm() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9).fill(1), 3));
   const body = lungeMesh(g, 1, 'encounter-lunge-warm'), W = new WaterFx({ add() {}, remove() {} }, 1); W.mesh.name = 'encounter-water-warm';
-  // (and the splash ring's, as Rings makes it, so the first lunge's ring links nothing either)
-  const ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false })); ring.renderOrder = 2; ring.name = 'encounter-ring-warm';
-  return (NORTH_WARM = [body, W.mesh, ring]);
+  return (NORTH_WARM = [body, W.mesh]);
 }
 const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _mD = new THREE.Matrix4(), _mE = new THREE.Matrix4(), _arr16 = new Float32Array(16), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
 
@@ -2122,7 +2100,7 @@ function makeBubbleNet(K, c, forced) {
   }
   const C = { x: bout.x, z: bout.z }, RR = rnd(9, 12), n = bout.n, L = sp.length;
   const herd = new Herd(K.scene, sp, n, { pose: false });
-  const fx = new WaterFx(K.scene, 2600), rings = new Rings(K.scene, 3);
+  const fx = new WaterFx(K.scene, 2600);
   // the lunging whale is its own model (lungeGeometry) from the rise to the fall; the species model swims the spiral, rests and dives
   const geo = lungeGeometry(L);
   const M = { body: lungeMesh(geo.body, n, 'encounter-lunge-body'), jaw: lungeMesh(geo.jaw, n, 'encounter-lunge-jaw'), flip: lungeMesh(geo.flipper, n * 2, 'encounter-lunge-flippers') };
@@ -2227,7 +2205,7 @@ function makeBubbleNet(K, c, forced) {
           const u = (Ti - BN.lunge) / (BN.fall - BN.lunge), v = (Ti - BN.lunge) * 1.6 * Math.cos(w.pa);
           w.y = w.peak - 6 * (1 - sstep(0, 0.22, u)) - 3.5 * sstep(0.62, 1, u); w.x = w.lx + Math.sin(w.yaw) * v; w.z = w.lz + Math.cos(w.yaw) * v;
           w.pitch = w.pa * (1 - 0.35 * sstep(0.62, 1, u)); w.roll = w.side ? w.rs * w.lean : 0;
-          if (!w.splashed) { w.splashed = true; if (first) rings.spawn(w.x, K.surf(w.x, w.z), w.z, 2, 11, 2.4); if (first) K.sound.splash(K.vol(w.x, w.z, 500)); K.witness(E); }
+          if (!w.splashed) { w.splashed = true; if (first) for (let q = 0; q < 14; q++) foamAt(w.x, w.z, 5.5, 1.3, 7, 0.8, 1.2); if (first) K.sound.splash(K.vol(w.x, w.z, 500)); K.witness(E); }
         } else if (Ti >= BN.fall && Ti < BN.rest) {   // falling back, often onto a flank, under the foam
           const u = (Ti - BN.fall) / (BN.rest - BN.fall);
           w.y = lerp(w.y, -4.5, damp(2.5, dt)); w.pitch = lerp(w.pitch, 0.05, damp(2.2, dt)); w.roll = lerp(w.roll, w.rs * 0.9 * Math.sin(Math.PI * u), damp(3, dt));
@@ -2275,12 +2253,12 @@ function makeBubbleNet(K, c, forced) {
       }
       if (T >= BN.lunge && !lungeHeard) { lungeHeard = true; K.sound.whaleCall(K.vol(C.x, C.z, 500) * 0.6); }
       for (const k in M) M[k].instanceMatrix.needsUpdate = true;
-      herd.flush(); fx.update(dt, K.surf); rings.update(dt, K.ocean, t);
+      herd.flush(); fx.update(dt, K.surf);
       if (first) lastT = T;
       return true;
     },
     dispose() {
-      BALL_SOURCES.delete(ballSrc); herd.dispose(); fx.dispose(); rings.dispose();
+      BALL_SOURCES.delete(ballSrc); herd.dispose(); fx.dispose();
       for (const k in M) { K.scene.remove(M[k]); M[k].dispose?.(); } geo.body.dispose(); geo.jaw.dispose(); geo.flipper.dispose();
     },
     /** Tests and the north gate: where the show is, how far on, and each whale's height, jaw and flippers (sh: each flipper's root,

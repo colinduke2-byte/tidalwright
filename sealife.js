@@ -903,6 +903,13 @@ class Population {
     return y;
   }
 
+  /** Render side: flying fish glide over the sea as it is drawn, clear of its crests, with a trace of the tail where they leave and a small entry. */
+  overSea(i, x, y, z) {
+    const up = SEA.lift(x, z, y, this.sp.length), air = y > 0.05 ? 1 : 0, W = this.wasUp || (this.wasUp = new Uint8Array(this.n));
+    if (air !== W[i]) { W[i] = air; const fx = Math.sin(this.yaw[i]), fz = Math.cos(this.yaw[i]); if (air) for (let q = 0; q < 5; q++) SEA.foamAt(x - fx * q * 0.35, z - fz * q * 0.35, 0.05, 0.11, 1.4, 0.7, 0.05); else SEA.plunge(x, z, 0.05, 4, fx * 5, fz * 5); }
+    return y + up + (air ? Math.min(0.3, y * 0.8) : 0);
+  }
+
   write() {
     if (!this.mesh) return;
     const sw = this.swimAttr.array, bd = this.bendAttr.array, arr = this.mesh.instanceMatrix.array;
@@ -911,7 +918,7 @@ class Population {
     for (let i = 0; i < this.n; i++) {
       const k = i * 3, here = !(this.gone[i] > 0);
       const x = this.p[k], z = this.p[k + 2]; let y = this.p[k + 1];
-      if (this.wet) y = this.onSea(i, here, x, y, z);
+      if (this.wet) y = this.onSea(i, here, x, y, z); else if (this.B.leap && here && SEA && y > -5) y = this.overSea(i, x, y, z);
       writePose(arr, i * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], here ? this.scale[i] : 0);
       sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i]; if (this.archAttr) this.archAttr.array[i] = this.arch[i];
       if (here) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
@@ -931,13 +938,14 @@ class Population {
   }
   // Small fish: present animals packed into the near mesh (within LOD_D of the focus) or the far mesh.
   writeLod() {
+    const leap = this.B.leap && SEA;
     const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, na = near.instanceMatrix.array, fa = far.instanceMatrix.array, D2 = LOD_D * LOD_D;
     let a = 0, b = 0;
     if (!this.slot || this.slot.length < this.n) this.slot = new Int32Array(this.n);
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
       if (this.gone[i] > 0) continue;
-      const k = i * 3, x = this.p[k], y = this.p[k + 1], z = this.p[k + 2];
+      const k = i * 3, x = this.p[k], z = this.p[k + 2]; let y = this.p[k + 1]; if (leap && y > -5) y = this.overSea(i, x, y, z);
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
       const dx = x - this.fx, dy = y - this.fy, dz = z - this.fz, isNear = dx * dx + dy * dy + dz * dz < D2;
       writePose(isNear ? na : fa, (isNear ? a : b) * 16, x, y, z, this.yaw[i], this.pitch[i], this.roll[i], this.scale[i]);

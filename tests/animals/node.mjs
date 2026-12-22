@@ -110,4 +110,16 @@ for (const [id, sid, secs, speed] of [['whale', 'humpback', 75, 0], ['orcas', 'o
   }
 }
 { const R = script('whale', 75, { depth: -16 }); let low = 9; const G = shapeOf(speciesById('humpback')); for (const fr of R.rows) for (const a of fr) low = Math.min(low, a.y + Math.min(a.f[1] * G.z[0], a.f[1] * G.z[6]) * a.s + 16); ok('over a bed 16 m down nose and tail stay out of the sand', low > 0, `closest ${low.toFixed(1)} m`); }
+// ---- flying fish: never through the player's hull, small or great, and clear of the waves
+for (const hullShape of [null, { a: 3.55, b: 1.25, c: 0.1 }, { a: 14, b: 3.4, c: 0.5 }]) {
+  const { createPelagic } = await import('../../pelagic.js'), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 3000), boat = { position: new THREE.Vector3(), heading: 0.6, speed: 7, hullShape };
+  const p = createPelagic({ scene, world: { groundAt: () => -40 }, ocean: sea, camera, boat, landmarks: null, birds: false }); p.seed(5);
+  const A = hullShape?.a ?? 3.55, B = hullShape?.b ?? 1.25, c = hullShape?.c ?? 0.1; let seen = 0, inside = 0, low = 9;
+  for (let i = 0; i < 30 * 180; i++) {
+    const t = i / 30, fx = Math.sin(boat.heading), fz = Math.cos(boat.heading); boat.heading += 0.12 * Math.sin(t * 0.4) / 30; boat.position.x += fx * boat.speed / 30; boat.position.z += fz * boat.speed / 30;
+    camera.position.set(boat.position.x, 4, boat.position.z); p.update(1 / 30, t, boat.position, 'helm');
+    for (const f of p.flyingFish([])) { const X = f.x - boat.position.x, Z = f.z - boat.position.z, lz = X * Math.sin(boat.heading) + Z * Math.cos(boat.heading) - c, lx = X * Math.cos(boat.heading) - Z * Math.sin(boat.heading); seen++; if ((lz / A) ** 2 + (lx / B) ** 2 < 1) inside++; low = Math.min(low, f.y - sea.heightAt(f.x, f.z, t)); }
+  }
+  ok(`flying fish keep out of a hull of ${(A * 2).toFixed(0)} m`, seen > 500 && inside === 0, `${seen} seen, ${inside} inside`); ok('and in the air they are over the waves', low > -0.05, `lowest ${low.toFixed(2)} m`);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

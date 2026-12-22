@@ -20,23 +20,23 @@ function ringMaterial() {
     name: 'tw-ripples',
     transparent: true, depthWrite: false, fog: true,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uCol: { value: new THREE.Color(0.93, 0.97, 1.0) } }]),
     vertexShader: /* glsl */`
       attribute vec4 aRing;   // born, life, size, mode
       uniform float uTime;
-      varying vec2 vUv; varying float vU; varying float vMode;
+      varying vec2 vUv; varying float vU; varying float vMode; varying float vSeed;
       #include <fog_pars_vertex>
       void main() {
         float u = clamp((uTime - aRing.x) / aRing.y, 0.0, 1.0);
         float grow = aRing.w > 0.5 && aRing.w < 1.5 ? 0.35 + 1.1 * sqrt(u) : 0.25 + 1.6 * sqrt(u);
         vec3 p = vec3(position.x, 0.0, position.y) * aRing.z * grow;
-        vUv = position.xy; vU = u; vMode = aRing.w;
+        vUv = position.xy; vU = u; vMode = aRing.w; vSeed = fract(aRing.x * 7.31) * 6.283;
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */`
-      varying vec2 vUv; varying float vU; varying float vMode;
+      varying vec2 vUv; varying float vU; varying float vMode; varying float vSeed; uniform vec3 uCol;
       #include <fog_pars_fragment>
       void main() {
         float d = length(vUv);
@@ -45,9 +45,12 @@ function ringMaterial() {
         float band = smoothstep(0.80, 0.93, d) * (1.0 - smoothstep(0.93, 1.0, d));
         float inner = smoothstep(0.48, 0.56, d) * (1.0 - smoothstep(0.56, 0.64, d)) * 0.45;
         float foam = vMode > 0.5 && vMode < 1.5 ? (1.0 - smoothstep(0.0, 0.7, d)) * (1.0 - smoothstep(0.0, 0.45, vU)) * 0.8 : 0.0;
+        // never a closed hoop: the crest catches the light in pieces, and the pieces part as it widens
+        float an = atan(vUv.y, vUv.x), br = 0.5 + 0.5 * sin(an * 3.0 + vSeed) * sin(an * 5.0 - vSeed * 2.3 + 1.0); br = smoothstep(0.12 + 0.35 * vU, 0.6 + 0.3 * vU, br);
+        band *= br; inner *= br;
         float a = (band + inner + foam) * pow(1.0 - vU, 1.6) * (vMode > 1.5 ? 0.55 : 0.7);
         if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.93, 0.97, 1.0), a);
+        gl_FragColor = vec4(uCol, a);
         #include <fog_fragment>
       }`,
   });
@@ -59,6 +62,7 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
   const ring = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); ring.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aRing', ring);
   const mat = ringMaterial();
+  const lit = ocean && ocean.sprayFx && ocean.sprayFx.drops && ocean.sprayFx.drops.material.uniforms.uCol; if (lit) mat.uniforms.uCol.value = lit.value;   // white water takes the light of the hour (sky.js tints it)
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.name = 'surface-ripples'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
   mesh.renderOrder = 2; mesh.count = 0; mesh.visible = false;

@@ -1125,7 +1125,8 @@ const WATER_FRAG = /* glsl */`
       // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
       // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
-      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive));
+      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.32 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive);
+      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.

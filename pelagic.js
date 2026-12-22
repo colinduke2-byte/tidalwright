@@ -501,7 +501,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   // turns further from the bow the later it leaves. Some touch down, beat the tail on the water and glide again.
   function spawnFlying(t) {
     const F = SURFACE.flying, hd = boat.heading, fx = Math.sin(hd), fz = Math.cos(hd), k = Math.round(span(F.burst, rnd()));
-    const side = rnd() < 0.5 ? -1 : 1, d = span(F.ahead, rnd()), lat = side * span(F.side, rnd());
+    const hs = boat.hullShape, side = rnd() < 0.5 ? -1 : 1, d = span(F.ahead, rnd()) + Math.max(0, (hs ? hs.c + hs.a : 3.5) - 3.5), lat = side * (span(F.side, rnd()) + Math.max(0, (hs ? hs.b : 1.2) - 1.2));   // (off a longer, wider hull: beyond her stem, not inside her)
     const bx = boat.position.x + fx * d + fz * lat, bz = boat.position.z + fz * d - fx * lat;
     for (let j = 0; j < k; j++) {
       const a = agent('fly', FLY, null); if (!a) break;
@@ -510,6 +510,18 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
       a.vx = span(F.speed, rnd()); a.k = -j * 0.16 - rnd() * 0.2; a.t = span(F.glide, rnd()); a.oy = span(F.height, rnd()); a.f = 4;
       a.st = 0; a.lt = 0; a.taxi = rnd() < F.taxi; a.w2 = 0;
     }
+  }
+
+  /** A flying fish near the player's hull: its line is bent out round her side (she may be sailing at it), so it never passes through her. */
+  function clearHull(a, v, dt) {
+    const s0 = a.k * v; let x = a.sx + Math.sin(a.yaw) * s0, z = a.sz + Math.cos(a.yaw) * s0;
+    const hs = boat && boat.hullShape, A = (hs ? hs.a : 3.6) + 0.8, B = (hs ? hs.b : 1.3) + 0.8, c = hs ? hs.c : 0.1, fx = Math.sin(boat.heading), fz = Math.cos(boat.heading), sp = boat.speed || 0;
+    const X = x - boat.position.x, Z = z - boat.position.z; if (X * X + Z * Z > (A + 14) * (A + 14)) return;
+    const lz = X * fx + Z * fz - c, lx = X * fz - Z * fx, sd = lx < 0 ? -1 : 1, vz = Math.sin(a.yaw) * a.vx * fx + Math.cos(a.yaw) * a.vx * fz - sp, vx = Math.sin(a.yaw) * a.vx * fz - Math.cos(a.yaw) * a.vx * fx;
+    let bad = false; for (let q = 0; q < 4 && !bad; q++) { const e = (lz + vz * q * 0.2) / A, w = (lx + vx * q * 0.2) / B; bad = e * e + w * w < 1; }
+    if (bad) { let d = boat.heading + sd * 1.45 - a.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); a.yaw += clamp(d, -5 * dt, 5 * dt); }   // turn outward
+    const e = lz / A, k = 1 - e * e; if (k > 0) { const w = B * Math.sqrt(k) - Math.abs(lx); if (w > 0) { x += fz * sd * w; z -= fx * sd * w; } }   // and if she is upon it, slid past her side
+    a.sx = x - Math.sin(a.yaw) * s0; a.sz = z - Math.cos(a.yaw) * s0;   // (its flight is a line from sx, sz: the same place on the new line)
   }
 
   function spawnStrike(g) {
@@ -705,16 +717,17 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           const F = SURFACE.flying;
           a.k += dt;
           if (a.k < 0) { if (a.vis) { writeHidden(a.pool.arr, a.i * 16); a.vis = false; } break; }
+          if (boat && a.k > 0) clearHull(a, a.st === 1 ? a.vx * 0.5 : a.vx, dt);
           if (a.st === 1) {   // touched down: the tail beats on the water, leaving a line of rings, then a second glide
             const s = a.k * a.vx * 0.5, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s;
-            a.w2 -= dt; if (a.w2 <= 0) { a.w2 = F.ringEvery; ripples.add(x, z, 0.3, 'splash'); }
+            a.w2 -= dt; if (a.w2 <= 0) { a.w2 = F.ringEvery; ripples.add(x, z, 0.3, 'splash'); if (SEA) SEA.foamAt(x, z, 0.04, 0.1, 1.5, 0.75, 0.05); }
             if (a.k >= a.sy) { a.st = 2; a.sx = x; a.sz = z; a.k = 0; a.t *= span(F.second, rnd()); a.oy *= 0.75; a.lt = 1; }
             place(a, x, H(x, z, t) - 0.03, z, a.yaw, -0.06, Math.sin(a.k * 21 + a.ph) * 0.2, a.s * 1.2); swim(a, dt, 3); break;
           }
-          if (!a.lt) { a.lt = 1; ripples.add(a.sx, a.sz, 0.45, 'splash'); }
+          if (!a.lt) { a.lt = 1; ripples.add(a.sx, a.sz, 0.45, 'splash'); if (SEA) for (let q = 0; q < 6; q++) SEA.foamAt(a.sx + Math.sin(a.yaw) * q * 0.4, a.sz + Math.cos(a.yaw) * q * 0.4, 0.05, 0.12, 1.6, 0.75, 0.05); }   // the tail's trace where it leaves
           const s = a.k * a.vx, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s, u = a.k / a.t;
           if (a.k > a.t || G(x, z) > -0.6) {   // back in the water (or the glide reached the shallows)
-            ripples.add(x, z, 0.55, 'splash');
+            ripples.add(x, z, 0.4, 'splash'); if (SEA) SEA.plunge(x, z, 0.05, 5, Math.sin(a.yaw) * 6, Math.cos(a.yaw) * 6);
             if (a.st === 0 && a.taxi && G(x, z) < -1.5) { stats.flyTaxi++; a.st = 1; a.sx = x; a.sz = z; a.k = 0; a.sy = span(F.taxiT, rnd()); a.w2 = 0; }
             else freeAgent(a);
             break;
