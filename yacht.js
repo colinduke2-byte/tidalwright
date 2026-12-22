@@ -25,7 +25,7 @@ export const YACHT = {
   L: 12.0,
   B: [0.90, 1.16, 1.36, 1.44, 1.24, 0.76, 0.33, 0.02],
   S: [0.90, 0.87, 0.87, 0.91, 1.03, 1.18, 1.31, 1.40],   // (0.14 to 0.17 higher than she was built: she put her rail under whenever she was sailed hard)
-  K: [0.44, 0.16, -0.46, -0.6, -0.46, -0.1, 0.42, 1.06],   // (the canoe body leaves the water about 1.7 m from either end: her overhangs)
+  K: [0.3, -0.05, -0.5, -0.6, -0.46, -0.1, 0.42, 1.06],   // (her bow overhangs the water by about 1.7 m, her counter by about 1.1 m: its run is full enough to stay in the sea in a swell)
   P: [0.62, 0.72, 0.78, 0.8, 0.84, 0.92, 1.0, 1.0],
   bul: 0.2,                   // m: her low bulwark round a flush deck (it was a 7 cm toe rail; the deck itself is 1 to 4 cm higher)
   // The keel: a long lead keel faired into the canoe body. Its leading edge sweeps down and aft from the forefoot (z0 at the

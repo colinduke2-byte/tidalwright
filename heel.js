@@ -31,7 +31,7 @@ export const HEEL_TABLE = {
   junk: [0.62, 90, 0.8, 0.92, 0.88, 0, 0, 1],
   brig: [0.63, 90, 0.8, 0.92, 0.88, 0, 0, 1],
   barque: [0.66, 90, 0.7, 0.85, 0.7, 0, 0, 1],   // (a 55 m hull: less of the waves' roll and pitch)
-  yacht: [0.55, 90, 0.8, 0.92, 0.88, 0, 0, 1],
+  yacht: [0.55, 90, 0.8, 0.92, 0.88, 0.8, 1, 5],   // (she settles on her long run as she gathers way: her counter and rudder stay in the water)
   outrigger: [0.4, 14, 0.58, 0.8, 0.7, 0, 0, 1],   // (the float to port holds her up: less lean, a little less roll)
   fjordboat: [0.58, 90, 0.8, 0.92, 0.88, 0, 0, 1],   // (an open boat: as the monohulls)
 };
