@@ -2489,6 +2489,7 @@ export function createBoat(scene, ocean, world) {
   const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, anchorK: 1, reefArea: null, reefRate: 1, twin: 0, punch: 1,
     b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1], ...heelTune('sloop') };
   const boat = {
+    syncHull,   // (for whoever moves her after update() in the same frame: shipyard.js)
     group, position: group.position, heading: 0, speed: 0,
     driveMult: 1,                                  // multiplies the sails' driving force (sails upgrade); 1 = stock
     tune: TU,                                      // handling numbers of the hull she is now (shipyard.js sets them per tier)
@@ -2815,7 +2816,7 @@ export function createBoat(scene, ocean, world) {
         if (Math.abs(st.roll) > 0.6) st.wet = Math.min(1, st.wet + dt * 0.8);
       }
       if (st.wet > 0) st.wet = Math.max(0, st.wet - dt * 0.3);
-      pos.y = st.heave - 0.03 * Math.abs(st.press);
+      pos.y = st.heave - 0.03 * Math.abs(st.press) - (boat.pitchZ || 0) * Math.sin(st.pitch);   // (pitchZ: shipyard.js, a long hull pitches about her middle; in here, so the hole in the sea, the foam and the wet line go with her)
       group.rotation.set(-st.pitch, boat.heading, st.roll);
 
       // Rig: boom swings to leeward and slams about when luffing; sails fill to leeward or flap.

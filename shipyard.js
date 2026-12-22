@@ -604,15 +604,15 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       else if (input.rudder) { pilot.on = false; say('You have the helm.'); }
       else { rud0 = input.rudder; input.rudder = pilot.steer ? pilot.steer(boat, pilot) : clamp(2.6 * (pilot.compass ? wrapPi(pilot.hdg - boat.heading) : wrapPi(boat.twa - pilot.twa)) - 1.4 * boat.yawRate, -1, 1); }   // pilot.steer: travel.js (the same rule, and the vane hangs slack in no wind)
     }
-    const h0 = boat.heading;
+    const h0 = boat.heading, cz = S.tier ? RIG[S.tier].cz : 0;
+    boat.pitchZ = cz || 0;   // a long hull pitches about her middle, not about the helm (ocean.js)
     baseUpdate(dt, t, input);
     if (trim0 !== null) input.trim = trim0;
     if (rud0 !== null) input.rudder = rud0;
-    const cz = S.tier ? RIG[S.tier].cz : 0;
-    if (cz) {   // a long hull turns and pitches about her middle, not about the helm
+    if (cz) {   // and turns about it
       const p = boat.position, h1 = boat.heading;
       if (!boat.puppet && h1 !== h0 && !(boat.moor && boat.moor.on)) { p.x -= cz * (Math.sin(h1) - Math.sin(h0)); p.z -= cz * (Math.cos(h1) - Math.cos(h0)); }   // (made fast: docking.js already turns her about her middle and places her itself)
-      p.y -= cz * Math.sin(st.pitch);
+      if (boat.syncHull) boat.syncHull();   // the hole in the sea goes with her
     }
     if (boat.puppet && plan && !synced) plan.followReef(boat.reef);   // a host that does not send its groups: follow the main reef
     if (refitted) drawExtraRig(model, st, boat.debug.mainClear || null, plan, clamp(dt || 0, 0, 0.05), t, LOOKU.sailGlow.value, createMainClearance);
