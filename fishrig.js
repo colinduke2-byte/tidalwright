@@ -49,7 +49,7 @@ class Mesher {
 }
 
 // Body frame helpers shared by the loft, fins, tail and eyes.
-function bodyFrame(sp) {
+export function bodyFrame(sp) {
   const L = sp.length, B = sp.body, T = sp.tail ?? { kind: 'none' };
   const bodyEnd = 1 - (T.kind === 'none' ? 0 : T.len);
   const sec = (b) => {

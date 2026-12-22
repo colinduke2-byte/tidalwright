@@ -2731,7 +2731,7 @@ export function createBoat(scene, ocean, world) {
       group.updateMatrix(); hullInv.copy(group.matrix).invert();   // (the water's hull mask, before the next update redoes it)
     },
     offShift: null,
-    debug: { st, anc, model, gear, sound, wake, spray, mainClear, seaway },
+    debug: { st, anc, roller: () => roller, model, gear, sound, wake, spray, mainClear, seaway },
     update(dtIn, t, input) {
       const dt = clamp(dtIn || 0, 0, 0.05), pos = group.position;
       const crewed = boat.crewed && input?.crewed !== false;

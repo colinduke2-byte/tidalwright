@@ -238,7 +238,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.uniforms.uTwRefl = SHARED.reflPass;
-    shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE;   // rain on things (wet.js)
+    shader.uniforms.uTwWet = WET.k; shader.uniforms.uTwWash = WET.wash; shader.uniforms.uTwFoam = WET.foam; shader.uniforms.uTwWetB = WET.inv; shader.uniforms.uTwWetH = WET.hull; shader.uniforms.uTwShade = SHADE;   // rain on things (wet.js)
     shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;

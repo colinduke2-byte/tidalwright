@@ -24,7 +24,9 @@ import { helmLean, tillerLean, wheelGrips } from './helmseats.js';   // the helm
 import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 import { createSpearKit, SHAFT_TAIL } from './spear.js';
 import { ensureBoarding, boardRoute, descendRoute, jumpRoute, onSwimDeck, nearestPoint, nearestHead, BOARD } from './ladders.js';   // boarding ladders: the way aboard each boat without passing through her
-import { onShift, shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
+import { touch } from './watertouch.js';   // splashes, rings, foam, drips: what everything small does to the water
+import { createFootmarks } from './footmarks.js';
+import { onShift, shiftXZ, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -250,66 +252,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const _land = { x: 0, z: 0, y: 0 }, _b = { x: 0, z: 0 }, _d = { x: 0, z: 0 }, _wantV = new THREE.Vector3();
   const NO_KEYS = new Set();
 
-  // ---------------- small effects: surface rings and bubbles ----------------
-  const RINGS = 10, rings = [];
-  {
-    const geo = new THREE.RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2);
-    for (let i = 0; i < RINGS; i++) {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0, depthWrite: false, fog: false }));
-      m.visible = false; m.renderOrder = 6; m.frustumCulled = false; scene.add(m);
-      rings.push({ m, t: 0, life: 1, r0: 0.2, r1: 1, a: 0.6 });
-    }
-  }
-  let ringI = 0;
-  function ring(x, z, t, r0, r1, life, a = 0.6) {
-    const R = rings[ringI]; ringI = (ringI + 1) % RINGS;
-    R.t = 0; R.life = life; R.r0 = r0; R.r1 = r1; R.a = a;
-    R.m.position.set(x, ocean.heightAt(x, z, t) + 0.05, z); R.m.visible = true; R.m.scale.setScalar(r0); R.m.material.opacity = a;
-  }
-  const BUB = 36, bub = { p: new Float32Array(BUB * 3), v: new Float32Array(BUB * 3), life: new Float32Array(BUB), size: new Float32Array(BUB), n: 0, i: 0 };
-  const bubMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
-    new THREE.MeshBasicMaterial({ color: '#eaffff', transparent: true, opacity: 0.8, depthWrite: false, fog: false }), BUB);
-  bubMesh.frustumCulled = false; bubMesh.visible = false; bubMesh.renderOrder = 5; scene.add(bubMesh);
-  for (let i = 0; i < BUB; i++) { _m.makeScale(0, 0, 0); bubMesh.setMatrixAt(i, _m); }
-  function bubbles(n, x, y, z, spread, up = 1) {
-    for (let j = 0; j < n; j++) {
-      const i = bub.i; bub.i = (bub.i + 1) % BUB; const k = i * 3;
-      bub.p[k] = x + (Math.random() - 0.5) * spread; bub.p[k + 1] = y + (Math.random() - 0.5) * spread; bub.p[k + 2] = z + (Math.random() - 0.5) * spread;
-      bub.v[k] = (Math.random() - 0.5) * spread * 3; bub.v[k + 1] = (0.5 + Math.random() * 0.9) * up; bub.v[k + 2] = (Math.random() - 0.5) * spread * 3;
-      bub.life[i] = 0.7 + Math.random() * 0.8; bub.size[i] = 0.045 + Math.random() * 0.065;
-    }
-    bub.n = BUB; bubMesh.visible = true;
-  }
-  // drops thrown up by a splash (agent F): they fly up and out, and fall back into the sea
-  const DROPS = 40, drop = { p: new Float32Array(DROPS * 3), v: new Float32Array(DROPS * 3), life: new Float32Array(DROPS), size: new Float32Array(DROPS), n: 0, i: 0 };
-  const dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 5, 3),
-    new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.9, depthWrite: false, fog: false }), DROPS);
-  dropMesh.frustumCulled = false; dropMesh.visible = false; dropMesh.renderOrder = 6; scene.add(dropMesh);
-  for (let i = 0; i < DROPS; i++) { _m.makeScale(0, 0, 0); dropMesh.setMatrixAt(i, _m); }
-  function spray(n, x, y, z, spread, up, out) {
-    for (let j = 0; j < n; j++) {
-      const i = drop.i; drop.i = (drop.i + 1) % DROPS; const k = i * 3, a = Math.random() * TAU, r = Math.random();
-      drop.p[k] = x + Math.cos(a) * spread * r; drop.p[k + 1] = y; drop.p[k + 2] = z + Math.sin(a) * spread * r;
-      drop.v[k] = Math.cos(a) * out * (0.4 + r); drop.v[k + 1] = up * (0.55 + 0.45 * Math.random()); drop.v[k + 2] = Math.sin(a) * out * (0.4 + r);
-      drop.life[i] = 1.4; drop.size[i] = 0.025 + Math.random() * 0.04;
-    }
-    drop.n = DROPS; dropMesh.visible = true;
-  }
-  function updateDrops(dt, t) {
-    if (drop.n <= 0) return;
-    let alive = 0;
-    for (let i = 0; i < DROPS; i++) {
-      if (drop.life[i] <= 0) continue;
-      const k = i * 3; drop.life[i] -= dt; drop.v[k + 1] -= 9.8 * dt;
-      drop.p[k] += drop.v[k] * dt; drop.p[k + 1] += drop.v[k + 1] * dt; drop.p[k + 2] += drop.v[k + 2] * dt;
-      const dead = drop.life[i] <= 0 || (drop.v[k + 1] < 0 && drop.p[k + 1] < ocean.heightAt(drop.p[k], drop.p[k + 2], t));   // back in the sea
-      if (dead) drop.life[i] = 0; else alive++;
-      const sc = dead ? 0 : drop.size[i];
-      _m.makeScale(sc, sc * 1.3, sc); _m.setPosition(drop.p[k], drop.p[k + 1], drop.p[k + 2]); dropMesh.setMatrixAt(i, _m);
-    }
-    dropMesh.instanceMatrix.needsUpdate = true;
-    if (!alive) { drop.n = 0; dropMesh.visible = false; }
-  }
+  // ---------------- small effects: the water round the swimmer (watertouch.js draws them), wet feet and prints ----------------
+  const ring = (x, z, t, r0, r1, life, a = 0.6) => touch.ring(x, z, r1, life * 1.4, a * 1.5);
+  const bubbles = (n, x, y, z, spread) => touch.bubbles(n, x, y, z, spread * 0.5);
+  const spray = (n, x, y, z, spread, up, out) => touch.drops(n, x, y, z, spread, up, out);
+  const wetO = { soak: 0 }, legCut = {}, marks = createFootmarks({ scene, boat, ground: (x, z) => world.groundAt(x, z) }), seaAt = ocean.feelAt || ocean.heightAt, surfS = { k: 0, x: 0, z: 0, u: 0, r: 0 };
+  /** The front of a breaking wave going by at (x, z): how big it is (0..1) in the frame it arrives, else 0. S: { u } the caller's. */
+  function breakerAt(x, z, t, S) { if (!ocean.force) return 0; surfS.u = surfS.r = 0; ocean.force.surfAt(x, z, t, surfS); const was = S.surfU ?? 0; S.surfU = surfS.u; return surfS.r > 0.12 && was > 0.6 && surfS.u < 0.3 ? surfS.r : 0; }
   // A key cap that floats where E would take you out of the water (the boat's rail, the dock's edge): the prompt, in the world.
   const keyHint = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -337,30 +286,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     keyHint.position.y += Math.sin(t * 3) * 0.04;
   }
   function updateEffects(dt, t) {
-    updateDrops(dt, t); updateKeyHint(t);
-    for (let i = 0; i < RINGS; i++) {
-      const R = rings[i]; if (!R.m.visible) continue;
-      R.t += dt; const u = R.t / R.life;
-      if (u >= 1) { R.m.visible = false; continue; }
-      R.m.scale.setScalar(lerp(R.r0, R.r1, 1 - (1 - u) * (1 - u)));
-      R.m.material.opacity = R.a * (1 - u) * (1 - u);
-      R.m.position.y = ocean.heightAt(R.m.position.x, R.m.position.z, t) + 0.05;
-    }
-    if (bub.n > 0) {
-      let alive = 0;
-      for (let i = 0; i < BUB; i++) {
-        if (bub.life[i] <= 0) continue;
-        const k = i * 3; bub.life[i] -= dt;
-        bub.v[k] *= 1 - Math.min(1, dt * 3); bub.v[k + 2] *= 1 - Math.min(1, dt * 3); bub.v[k + 1] += (1.3 - bub.v[k + 1]) * Math.min(1, dt * 2);
-        bub.p[k] += bub.v[k] * dt; bub.p[k + 1] += bub.v[k + 1] * dt; bub.p[k + 2] += bub.v[k + 2] * dt;
-        const dead = bub.life[i] <= 0 || bub.p[k + 1] > -0.05;
-        if (dead) bub.life[i] = 0; else alive++;
-        const s = dead ? 0 : bub.size[i] * Math.min(1, bub.life[i] * 4);
-        _m.makeScale(s, s, s); _m.setPosition(bub.p[k], bub.p[k + 1], bub.p[k + 2]); bubMesh.setMatrixAt(i, _m);
-      }
-      bubMesh.instanceMatrix.needsUpdate = true;
-      if (!alive) { bub.n = 0; bubMesh.visible = false; }
-    }
+    updateKeyHint(t); marks.update(t);
+    // water runs off whoever has been in it: a stream at first, then a drop now and then; over the side it rings on the sea
+    const m = player.mode; if (m === 'swim' || m === 'dive') wetO.soak = st.transit ? wetO.soak : 1;
+    else { if (st.wade > 0.25) wetO.soak = Math.max(wetO.soak, Math.min(0.7, st.wade)); if (m === 'helm') wetO.soak = Math.max(0, wetO.soak - dt / 26); }
+    if (wetO.soak > 0 && m !== 'helm' && ((m !== 'swim' && m !== 'dive') || (st.transit && !st.transit.down))) touch.runoff(wetO, position.x, position.y, position.z, dt, st.wade > 0.05 || !!st.transit);
+    if (st.wade > 0.15 && m === 'walk') touch.cut(legCut, position.x, position.z, dt, 0.12); else legCut.on = false;   // legs through the water: a small V as they push it
     if (rel.mesh) {   // a released fish darts away
       rel.t += dt;
       const sp = 1 + rel.t * 5;
@@ -807,9 +738,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   player.shift = (dx, dz) => {
     shiftXZ(dx, dz, position, spearSt.pos, spearSt.start, spearSt.prev, rel.pos, A.target, A.raw, A.lockPos, aimPt, _jab, GS.left);
     const T = st.transit; if (T) { T.fx -= dx; T.fz -= dz; T.x -= dx; T.z -= dz; if (T.px != null) { T.px -= dx; T.pz -= dz; } }
-    shiftArray(bub.p, dx, dz); shiftArray(drop.p, dx, dz); shiftInstances(bubMesh, dx, dz); shiftInstances(dropMesh, dx, dz);
     for (const m of fishMeshes.values()) shiftInstances(m, dx, dz, 1);
-    shiftObjects(dx, dz, ch.root, spear, tether, keyHint, hitFlash, aimG.children, rings.map((r) => r.m));
+    shiftObjects(dx, dz, ch.root, spear, tether, keyHint, hitFlash, aimG.children);
     ch.root.updateMatrixWorld(true);
     kit.shift?.(dx, dz);
   };
@@ -1346,6 +1276,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
   const isFast = (input) => { const k = input.keys ?? NO_KEYS; return held(k, 'sprint'); };
 
+  const sea0 = (t) => ocean.heightAt(position.x, position.z, t);
   function updateWalk(dt, t, input, want) {
     const run = isFast(input);
     const g0 = world.groundAt(position.x, position.z);
@@ -1374,6 +1305,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     else if (canStep(nx, position.z)) { position.x = nx; velocity.z = 0; }
     else if (canStep(position.x, nz)) { position.z = nz; velocity.x = 0; }
     else { velocity.x = velocity.z = 0; }
+    // the waves reach a wader's legs: the rush of a breaker shoves (the feet hold against a slack stream), and it breaks white on them
+    if (st.wade > 0.12 && st.grounded && ocean.force) {
+      const c = ocean.force.currentAt(position.x, position.z, t, seaCur), v = Math.hypot(c.x, c.z), q = v > 0.45 ? (v - 0.45) / v * 0.8 * smooth(st.wade) * dt : 0;
+      if (q > 0 && canStep(position.x + c.x * q, position.z + c.z * q)) { position.x += c.x * q; position.z += c.z * q; }
+      const b = breakerAt(position.x, position.z, t, SW); if (b > 0) { touch.drops(6 + 20 * b * st.wade, position.x - surfS.x * 0.15, sea0(t), position.z - surfS.z * 0.15, 0.16, 1.2 + 1.8 * b, 0.6, 0.014, surfS.x, surfS.z); touch.foam(2 + Math.round(3 * b), position.x, position.z, 0.4, 0.3, 2.2, 0.7); sfx.splash(0.12 + 0.3 * b); }
+    }
     groundContactNote(dt, t, has, Math.hypot(position.x - ox, position.z - oz) > 0.5 * Math.hypot(tx, tz) * dt);
     if (!deck && st.grounded && st.wade < 0.3) slideBack(dt); else st.slideV = 0;
     collideProps(position, dt);
@@ -1437,19 +1374,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     st.yaw += SW.turnV * dt;
   }
   // a splash: rings, drops thrown up, bubbles under. s = 0 (a hand slap) .. 1 (a jump from the dock)
-  function splash(x, z, t, s) {
-    const y = ocean.heightAt(x, z, t);
-    ring(x, z, t, 0.4, 1.4 + 1.6 * s, 1.0, 0.8); ring(x, z, t, 0.2, 0.9 + 0.9 * s, 0.7);
-    spray(Math.round(6 + 16 * s), x, y + 0.1, z, 0.3 + 0.2 * s, 2 + 2.6 * s, 0.8 + s);
-    bubbles(Math.round(5 + 7 * s), x, -0.5, z, 0.5);
-    sfx.splash(s);
+  // V: how fast (m/s) they go in; clean: 1 a header in one line .. 0 flat on the water
+  function splash(x, z, t, s, V = 3 + 4 * s, clean = 0.5) {
+    touch.entry(x, z, V, clean, velocity.x, velocity.z);
+    bubbles(Math.round(5 + 9 * s), x, -0.5, z, 0.6);
+    sfx.splash(s * (1 - 0.35 * clean));
   }
   // Duck-dive (C at the surface): the head goes down, the legs come up out of the water and their weight drives you under.
   // A tap takes you about 2.5 m down and leaves you hanging there; holding C keeps going.
   function startDuck(t) {
     setMode('dive', { y: position.y, keepVy: true });
     SW.duckT = DUCK_TIME; SW.duckSplash = false; SW.sinkT = 2.6; SW.plungeT = 0; SW.plunge = 0; st.vy = Math.min(st.vy, -0.3);
-    ring(position.x, position.z, t, 0.3, 1.6, 0.9);
+    ring(position.x, position.z, t, 0.3, 1.6, 0.9); touch.foam(2, position.x, position.z, 0.3, 0.2, 1.8, 0.55);
   }
   // Up through the surface: a ring, and coming up fast you breach a little, blow spray and take a big breath.
   function surfaced(t, vy) {
@@ -1457,7 +1393,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (vy > 1) {
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
       ring(position.x, position.z, t, 0.15, 1.0, 0.6); sfx.splash(0.35);
-      spray(7, position.x + fx * 0.5, position.y + 0.15, position.z + fz * 0.5, 0.25, 2.2, 0.9);
+      spray(16, position.x + fx * 0.3, position.y + 0.15, position.z + fz * 0.3, 0.22, 2.1, 0.8); touch.foam(3, position.x, position.z, 0.35, 0.25, 2.4, 0.65);
       SW.gaspT = 1; player.breath = Math.min(1, player.breath + 0.12); st.vy = Math.min(vy * 1.5, 3.4);   // head and shoulders clear the water
     }
     if (player.breath < 0.6) player.say('Air. Breath refilling.', t);
@@ -1472,13 +1408,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const hard = clamp((-vy - 3) / 5, 0, 1), hs = Math.hypot(velocity.x, velocity.z);
     st.vy = Math.max(vy, -7); SW.entryT = ENTRY_T; SW.plungeT = 0.9;   // (the water takes the fall out over ENTRY_T s, see updateSwim)
     if (hs > 3.4) { velocity.x *= 3.4 / hs; velocity.z *= 3.4 / hs; }       // the water takes the run out of you
-    splash(position.x, position.z, t, 0.45 + 0.55 * hard);
+    splash(position.x, position.z, t, 0.45 + 0.55 * hard, -vy, SW.header ? 0.95 : 0.35);
   }
 
   function updateSwim(dt, t, input, want) {
     const k = input.keys ?? NO_KEYS, mult = stat('swimSpeed', 1) * (player.chill ? player.chill.swim : 1), has = want.lengthSq() > 0.01;   // (chill: cold water, coldwater.js; null where the water does not chill)
     let dive = player.mode === 'dive';
-    const sea = ocean.heightAt(position.x, position.z, t);
+    const sea = seaAt(position.x, position.z, t);   // (with the wakes of passing boats: they lift a swimmer too)
     // how fast the surface under us is rising or falling (reset after a teleport)
     const dSea = sea - SW.seaPrev; SW.seaPrev = sea;
     SW.seaV = dt > 0 && Math.abs(dSea) < 0.4 ? SW.seaV + (dSea / dt - SW.seaV) * damp(12, dt) : 0;
@@ -1519,10 +1455,14 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       else {
         if (down && player.message !== CATCH_BREATH) player.say(CATCH_BREATH, t);
         // waves: you slide a little down the face of each one, so a swell carries you to and fro
-        const sx = ocean.heightAt(position.x + 0.7, position.z, t) - ocean.heightAt(position.x - 0.7, position.z, t);
-        const sz = ocean.heightAt(position.x, position.z + 0.7, t) - ocean.heightAt(position.x, position.z - 0.7, t);
+        const sx = seaAt(position.x + 0.7, position.z, t) - seaAt(position.x - 0.7, position.z, t);
+        const sz = seaAt(position.x, position.z + 0.7, t) - seaAt(position.x, position.z - 0.7, t);
         velocity.x -= sx / 1.4 * WAVE_PUSH * dt; velocity.z -= sz / 1.4 * WAVE_PUSH * dt;
         { const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); SW.slF = (sx * fx + sz * fz) / 1.4; SW.slS = (sx * fz - sz * fx) / 1.4; }   // the wave face along and across the body (the pose rides it)
+        // a breaking wave goes over a swimmer: a shove the way it runs, a moment under, and white water all round. Diving under it is dry peace.
+        { const b = breakerAt(position.x, position.z, t, SW); if (b > 0) {
+          velocity.x += surfS.x * 1.3 * b; velocity.z += surfS.z * 1.3 * b; SW.plungeT = Math.max(SW.plungeT, 0.25 + 0.4 * b); st.vy -= 0.8 * b;
+          touch.drops(10 + 26 * b, position.x - surfS.x * 0.4, sea, position.z - surfS.z * 0.4, 0.5, 1.6 + 2 * b, 0.6, 0.016 + 0.008 * b, surfS.x * 1.6, surfS.z * 1.6); touch.foam(3 + Math.round(4 * b), position.x, position.z, 0.7, 0.35 + 0.3 * b, 3, 0.75); sfx.splash(0.25 + 0.5 * b); } }
         // ride the surface on a spring that knows how fast the water is rising: up the face, over the crest, down the back.
         // After a jump in, the spring is slack for a moment: you go under and come back up.
         if (SW.plungeT > 0) SW.plungeT = Math.max(0, SW.plungeT - dt);
@@ -1539,7 +1479,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         SW.sprayT -= dt;
         if (stroke === 3 && SW.sprayT <= 0 && pl < 0.1) {
           SW.sprayT = 0.1; const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
-          spray(1, position.x - fx * 1.25, sea + 0.05, position.z - fz * 1.25, 0.3, 1.5, 0.5);
+          spray(3, position.x - fx * 1.25, sea + 0.05, position.z - fz * 1.25, 0.16, 1.5, 0.45); if (Math.random() < 0.45) touch.foam(1, position.x - fx * 1.35, position.z - fz * 1.35, 0.16, 0.2, 1.7, 0.6);   // the feet beat a little white
         }
       }
     }
@@ -1558,7 +1498,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         if (!SW.duckSplash && u > 0.62) {   // the fins flick under
           SW.duckSplash = true;
           const bx = position.x - Math.sin(st.yaw) * 0.5, bz = position.z - Math.cos(st.yaw) * 0.5;
-          ring(bx, bz, t, 0.2, 1.1, 0.7); spray(6, bx, sea + 0.1, bz, 0.25, 1.9, 0.6);
+          ring(bx, bz, t, 0.2, 1.1, 0.7); spray(10, bx, sea, bz, 0.15, 1.9, 0.5); touch.foam(2, bx, bz, 0.15, 0.2, 1.8, 0.6);
         }
       }
       else if (st.forceUp) st.vy += (VERT * 1.3 - st.vy) * damp(3.5, dt);
@@ -1690,15 +1630,24 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const gy = world.groundAt(position.x, position.z);
         sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
       }
-      if (half !== Math.floor(ph0 / Math.PI - off) && st.wade > 0.12 && hs > 0.5) ring(position.x + Math.sin(st.yaw) * 0.3, position.z + Math.cos(st.yaw) * 0.3, t, 0.15, 0.5 + 0.7 * st.wade, 0.7, 0.5);
+      if (half !== Math.floor(ph0 / Math.PI - off) && hs > 0.4 && st.grounded) {
+        const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), side = half % 2 ? 1 : -1, x = position.x + fx * 0.22, z = position.z + fz * 0.22, gy = world.groundAt(x, z), run = clamp((hs - 1.6) / 2.5, 0, 1);
+        if (st.wade > 0.03 && position.y - gy < 0.3) {   // through the water: the foot throws it forward and to its own side, higher at a run and less the deeper it is
+          touch.ring(x + fz * 0.1 * side, z - fx * 0.1 * side, 0.55 + 0.7 * st.wade, 1.1, 0.8);
+          touch.drops((2 + 12 * run) * (1 - 0.6 * st.wade), x + fz * 0.1 * side, sea0(t), z - fx * 0.1 * side, 0.08, 0.9 + 1.7 * run, 0.35 + 0.5 * run, 0.012, fx * hs * 0.5 + fz * side * 0.4, fz * hs * 0.5 - fx * side * 0.4);
+          if (run > 0.2) touch.foam(1, x, z, 0.12, 0.2 + 0.12 * run, 1.5, 0.6);
+        } else if (m === 'crew') marks.step(x, position.y, z, st.yaw, side, 'deck', wetO.soak);
+        else if (position.y - gy < 0.12 && gy < 1.6 && !onDeck(x, z)) marks.step(x, gy, z, st.yaw, side, 'sand');
+        else marks.step(x, position.y, z, st.yaw, side, 'floor', wetO.soak);
+      }
     } else if (m === 'swim' && half !== st.strokeHalf) {
       st.strokeHalf = half;
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
       if (SW.plunge > 0.2) { /* under for a moment after a jump in */ }
       else if (SW.stroke >= 2) {   // crawl: a ring (and in a sprint a few drops) where each hand goes in
         const side = half % 2 ? 0.3 : -0.3, hx = position.x + fx * 0.9 + fz * side, hz = position.z + fz * 0.9 - fx * side;
-        ring(hx, hz, t, 0.12, 0.6, 0.6, 0.55); sfx.stroke('crawl');
-        if (SW.stroke === 3) spray(2, hx, position.y + 0.12, hz, 0.1, 1.3, 0.5);
+        sfx.stroke('crawl');
+        touch.stroke(hx, hz, fx, fz, SW.stroke === 3);
       }
       else if (SW.stroke === 1) { if (half % 2 === 0) { ring(position.x + fx * 0.7, position.z + fz * 0.7, t, 0.3, 1.0, 0.9, 0.4); sfx.stroke('breast'); } }   // breaststroke: one as the arms sweep
       else if (half % 2 === 0) { ring(position.x, position.z, t, 0.35, 1.0, 1.3, 0.3); sfx.stroke('tread'); }
@@ -1794,7 +1743,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
           // under, and back up (updateSwim). Over the side from a high deck the arc ends falling fast: the body carries that
           // speed in and the water takes it out over ENTRY_T s (it went from 11 to 3.2 m/s in one frame off the sloop's rail)
           const fallV = dt > 0 && Number.isFinite(T.y0) ? (T.y - T.y0) / dt : 0;
-          splash(T.x, T.z, t, 0.7); st.vy = clamp(Math.min(-3.2, fallV), -7, -3.2); if (st.vy < -3.2) SW.entryT = ENTRY_T; SW.plungeT = 0.9; SW.header = T.kind === 'dive';
+          splash(T.x, T.z, t, 0.7, clamp(-fallV, 3, 11), T.kind === 'dive' ? 0.95 : T.kind === 'tumble' ? 0.1 : 0.4); st.vy = clamp(Math.min(-3.2, fallV), -7, -3.2); if (st.vy < -3.2) SW.entryT = ENTRY_T; SW.plungeT = 0.9; SW.header = T.kind === 'dive';
           if (T.kind === 'tumble') { st.knockT = 1; ring(T.x, T.z, t, 0.2, 1.5, 0.7); bubbles(10, T.x, -0.4, T.z, 0.6); }
         }
         st.grounded = true;

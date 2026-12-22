@@ -16,6 +16,7 @@
 // The sheet, reef and anchor are left as they were, so stowing the oars gives back the same sail trim.
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
+import { touch } from './watertouch.js';   // the blade's splash, foam and drips
 import { makeToonMaterial } from './shared.js';
 import { JUNK_ROW, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine: no sweeps (pairs 0), her own word for it
@@ -140,7 +141,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
   if (scene) scene.add(pudI);
   const mk = () => Array.from({ length: MAXO }, () => new THREE.Vector3());
   const locks = mk(), handles = mk(), tips = mk();
-  const fit = new Float32Array(MAXO), tuck = new Float32Array(MAXO);   // per oar: swept fore-and-aft / lying along the rail, to clear the roots
+  const fit = new Float32Array(MAXO), tuck = new Float32Array(MAXO), dripT = new Float32Array(MAXO), dripN = new Float32Array(MAXO);   // per oar: swept fore-and-aft / lying along the rail, to clear the roots
   const dir = new THREE.Vector3(), tmp = new THREE.Vector3(), wp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
 
   // ── physics: called by ocean.js in place of the sail force model while the oars are out ──
@@ -390,9 +391,10 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       if (wet !== wasIn && ki > 0.9) {
         wp.copy(tips[i]).addScaledVector(dir, -0.4 * o.userData.bladeLen); boat.group.localToWorld(wp);   // the middle of the blade
         const sp = boat.debug?.spray, fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
-        if (sp) {
-          if (wet) sp.burst(7, wp.x, Math.max(wp.y, boat.position.y - 0.05), wp.z, fz * 0.2, -fx * 0.2, -fx * 0.6 * (back ? -1 : 1), -fz * 0.6 * (back ? -1 : 1), 1.0, 0.55);
-          else sp.burst(3, wp.x, wp.y, wp.z, 0.05, 0.05, 0, 0, 0.5, 0.35);
+        if (sp && ocean) {
+          const b2 = back ? -1 : 1; 
+          if (wet) { touch.drops(7, wp.x, ocean.heightAt(wp.x, wp.z, t), wp.z, 0.12 * o.userData.bw, 1.0, 0.4, 0.012, -fx * 0.6 * b2, -fz * 0.6 * b2); touch.ring(wp.x, wp.z, 0.5 * Math.sqrt(o.userData.bw), 1, 0.7); if (S.effort > 0.6) touch.foam(1, wp.x, wp.z, 0.08, 0.16 * o.userData.bw, 1.5, 0.5); }
+          else touch.drops(4, wp.x, ocean.heightAt(wp.x, wp.z, t), wp.z, 0.06, 0.7, 0.2, 0.01);
         }
         if (!wet) for (const side of [-1, 1]) {   // the two eddies off the blade's edges, turning opposite ways
           const P2 = pud[pudNext]; pudNext = (pudNext + 1) % PUD;
@@ -400,6 +402,11 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
           P2.t = t; P2.x = wp.x + fx * off; P2.z = wp.z + fz * off; P2.s = side * s; P2.r = 0.32 * Math.sqrt(o.userData.bw);
         }
         if (atHelm && i < 2) sfx.oar(wet, back);   // (was the anchor chain's splash on ship.js's own context; now on the master bus)
+      }
+      if (wet) dripT[i] = 1.6;
+      else if (dripT[i] > 0 && ki > 0.5) {   // coming forward, the blade strings its drops along the water: the line of small rings beside every rowed boat
+        dripT[i] -= dt; dripN[i] += dt * 13 * dripT[i];
+        for (; dripN[i] > 1; dripN[i]--) { wp.copy(tips[i]).addScaledVector(dir, -Math.random() * o.userData.bladeLen); boat.group.localToWorld(wp); touch.drip(wp.x, wp.y, wp.z, null, 0, 0, 0.12); }
       }
       S.lastIn[i] = wet;
     }

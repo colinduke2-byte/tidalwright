@@ -47,6 +47,7 @@
 //   (fl and sf are additions too: an old client ignores them; a missing field means no float and an empty stringer.)
 //   Typical size: 120 bytes standing, about 260 bytes with a rod out and a fish on; fl adds about 45 bytes, sf up to about 110.
 // ---------------------------------------------------------------------------------------------------------------
+import { touch } from './watertouch.js';
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
@@ -833,6 +834,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     const rig = e.rig;
     if (e.alpha <= 0) { rig.root.visible = false; updateTools(e, dt, t, m, tool, 0, 0, 0, 0, cur); updateGear(e, dt, t, m); updateTag(e); return; }
     setOpacity(e, e.alpha);
+    if (m <= 2) touch.body(e.touch || (e.touch = {}), m === 2 ? 'dive' : m === 1 ? 'swim' : 'walk', e.dx, e.dy, e.dz, e.fAng, e.speed, dt, e.wade);   // the water round a friend who swims, wades or jumps in
 
     // discrete and slow channels
     const sn = cur[SN], c = cur[C], rs = cur[RS] | 0, rf = cur[RF] | 0, rt = cur[RT];

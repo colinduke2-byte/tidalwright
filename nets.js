@@ -198,7 +198,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       castNet.position.set(lerp(from.x, tgt.x, u), lerp(from.y, sy + 0.05, u) + 2.6 * u * (1 - u), lerp(from.z, tgt.z, u));
       castNet.rotation.y = st * 5; shapeNet(lerp(0.2, throwS.R, u * u), 0.5 * (1 - u));
       if (u >= 1) {
-        host.ring(tgt.x, tgt.z, throwS.R * 1.1, 1.1); host.splash(tgt.x, sy, tgt.z, 26, 1.6, throwS.R * 0.9);
+        host.ring(tgt.x, tgt.z, throwS.R * 1.1, 1.1); if (host.hoop) host.hoop(tgt.x, tgt.z, throwS.R); host.splash(tgt.x, sy, tgt.z, host.hoop ? 4 : 26, 1.6, throwS.R * 0.9);
         host.sfx('plop', 0.8); castTake(net); set('wait');
       }
       return;

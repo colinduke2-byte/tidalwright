@@ -30,6 +30,7 @@ import { oncePerStep } from './hour-flag.js';   // the guided first hour holds r
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
 import { hullMaskProfile, HULL_MASK_N } from './ship.js';
+import { touch as WATER } from './watertouch.js';   // the water squeezed out between them
 import { touch, answer, halfOf, TOUCH } from './hullcontact.js';   // hulls against hulls
 import { chandRow } from './chandlery-ui.js';   // the chandlery's one table row (Buy button, price, what is missing)
 import { isAction } from './controls-settings.js';   // the player's chosen keys
@@ -178,6 +179,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const st = boat.debug ? boat.debug.st : noSt; mv.v = boat.speed; mv.lee = st.lee; mv.yaw = st.yawRate;
     if (boat.debug) st.fend = TOUCH.fend;
     const A = answer(me, mv, T, ov, give, dt, st.helm || 0);
+    if (A.closing > 0.3) WATER.squeeze(o, T.px, T.pz, T.nx, T.nz, A.closing);
     boat.speed = mv.v; st.lee = mv.lee; st.yawRate = mv.yaw;
     const p = boat.position, fx = Math.sin(me.h), fz = Math.cos(me.h);   // never pushed onto the ground
     let clear = true;
