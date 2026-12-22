@@ -135,7 +135,7 @@ export function seaCut(P) { for (let i = 0; i < P.length; i += 4) { P[i + 2] -= 
 //             deck stands high: the barque's chart house roof is 3 m over her saloon's sole). The companionway and the
 //             skylight then come down through it in wells boarded up to the roof
 //   galley    (sitting cabins) a galley this long at the forward end of the starboard side, its counter `counter` above the sole
-//   seatZ     (sitting cabins) where you sit, else the middle      treads  the ladder's treads (0: no ladder, a step in)
+//   seatZ     (sitting cabins) where you sit, else the middle      treads  the ladder's treads (0: no ladder, a step in)      wayOut  'door': what the words below call the way out ('ladder' else)
 //   deckX, hatchX   where you come out on deck (x), and how far off the centre line E at the hatch reaches (a mast in the way)
 //   house     the cabin is the house itself, its sole in the deck (the catamaran's bridge deck): walls, not a hull, round it
 //   room      what the cabin is called when you get there
@@ -147,7 +147,7 @@ export function seaCut(P) { for (let i = 0; i < P.length; i += 4) { P[i + 2] -= 
 //             it at z with an open doorway (dx: the doorway's middle, + to port), the room forward of it named name (a ship's
 //             hold and her crew's fo'c'sle beyond it, the brigantine) }; cabinfit.js furnishes it
 const SPECS = {
-  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
+  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, wayOut: 'door', chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
   // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht',
     fwd: { z1: 3.95, step: 0.2, name: 'forepeak', doorX: 0.17, hatch: [3.55, 3.93] } },
@@ -162,11 +162,11 @@ const SPECS = {
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.68, deep: [0.1, 0.55], za: 0.84, zf: 3.14, xs: 0.3, seat: -0.26, shelf: 0.18, berth: -0.26, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.46, chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.46, wayOut: 'door', chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
-    seatZ: 0.42, treads: 0, house: true, room: 'saloon', pal: 'yacht', roam: 0.76 },   // (cabinfit.js: a dinette forward to port)
+    seatZ: 0.42, treads: 0, house: true, room: 'saloon', pal: 'yacht', roam: 0.76, wayOut: 'door' },   // (cabinfit.js: a dinette forward to port)
 };
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
@@ -543,11 +543,19 @@ function aimSpots(plan, ctx) {
     }
   }
 }
+/** A seat at a table (spot.seat, boat space): sat on at x, z, its top at y, facing f (from ahead, + to port); eye: how high your eyes are
+ *  (sat up, or bent under what is over you). c: the build context. None where there is no room to sit up at the table (its top at `top`). */
+export function tableSeat(c, x, z, y, f, top) {
+  const xo = Math.abs(x + Math.sin(f) * 0.1) + 0.1, over = xo < c.xWall(c.yc, z)   // (you lean to the table as you sit)
+    && z < c.zr ? c.yc : c.yd(z) - 0.07, eye = Math.min(y + 0.74, over - 0.14);
+  return eye - y > 0.45 && eye - top > 0.18 ? { x, z, y, f, eye } : null;
+}
+export const SIT_LABEL = 'E sit at the table', REST_LABEL = 'E rest until evening';
 /** What E uses: the thing you look at within reach (yaw from ahead, + to port; pitch down +). From the foot of the ladder, looking at nothing, the way up. Pure (tests). */
-export function pickSpot(plan, me, yaw, pitch, { night = false, hold = true } = {}) {
+export function pickSpot(plan, me, yaw, pitch, { night = false, day = false, hold = true } = {}) {
   const ey = plan.eyeY(me.z); let best = null, bd = 1e9, up = null;
   for (const sp of plan.spots) {
-    if ((sp.id === 'bunk' && !night) || (sp.id === 'hold' && !hold)) continue;
+    if ((sp.id === 'bunk' && !night && !day) || (sp.id === 'hold' && !hold)) continue;
     const dx = sp.at[0] - me.x; let z = sp.at[1];
     if (sp.aimZr) { const c = Math.cos(yaw), s = Math.sin(yaw), t = Math.abs(s) > 0.05 && dx / s > 0 ? me.z + dx / s * c : me.z + Math.sign(c) * 9; z = clamp(t, z - sp.aimZr, z + sp.aimZr); }   // (a long thing: the part of it you face)
     const dz = z - me.z, d = Math.hypot(dx, dz);
@@ -1367,7 +1375,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     U.uSole.value.set(built.plan.sole, built.plan.yc);
     const r = rig(); if (r) { r.hatOff = true; if (r.hat) r.hat.visible = false; }   // hats off below (character.js keeps it off)
   }
-  function getUp() { if (my.rest) { if (my.rest.lie && player.lie === my.rest.lie) player.lie = null; my.rest = null; } }
+  function getUp() { if (my.sit) { my.sitOut = my.sit; my.sit = null; player.benchSeat = 0; } if (my.rest) { if (my.rest.lie && player.lie === my.rest.lie) player.lie = null; my.rest = null; } }
   function leaveInside() {
     getUp(); my.below = false; player.indoors = false; SHARED.indoors.value = 0; audio.setIndoors(false);
     if (built) built.group.visible = false; setCuts(false); hideNav(false);
@@ -1391,8 +1399,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   }
   function useSpot(sp, t) {
     if (sp.id === 'up') goUp();
+    else if (sp.seat) { getUp(); my.sit = { seat: sp.seat, t: 0, k: 0, at: player.placed | 0 }; }   // sit at the table, until you step off it or press E again
     else if (sp.id === 'bunk') {   // lie down on it, then sleep (a cabin you sit in: at once)
-      const P = built.plan; if (my.rest) my.rest.asked = false; else if (P.bed && (!P.sit || P.roam)) my.rest = { t: 0, k: 0, asked: false, lie: null }; else if (yard && yard.sleepAboard) yard.sleepAboard();
+      const P = built.plan; if (my.rest) my.rest.asked = false; else if (P.bed && (!P.sit || P.roam)) my.rest = { t: 0, k: 0, asked: false, lie: null }; else if (yard && yard.sleepAboard) yard.sleepAboard({ rest: true });
     }
     else if (sp.id === 'chart') { if (map && map.open) map.open(); }
     else if (sp.id === 'hold') { if (inv && inv.open && ownBoat()) inv.open('hold'); }
@@ -1459,7 +1468,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   function spotNear() {
     if (!built || my.seq) return null;
     const P = built.plan;
-    if (P.roam) return pickSpot(P, { x: my.lx, z: my.lz }, cam.yaw - boat.heading, roomCam.pitch || 0, { night: afterDark(), hold: !!(inv && ownBoat()) });
+    if (P.roam) return pickSpot(P, { x: my.lx, z: my.lz }, cam.yaw - boat.heading, roomCam.pitch || 0, { night: afterDark(), day: true, hold: !!(inv && ownBoat()) });
     // a cuddy you sit still in: what you look at is what E uses (aft: the hatch; forward: the galley if she has one, else the berth)
     const aft = Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < 1.1;
     const bunkSp = P.spots.find((x) => x.id === 'bunk'), stoveSp = P.spots.find((x) => x.id === 'stove');
@@ -1477,6 +1486,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const NOTHING_NEAR = 'Nothing within reach here. The ladder up to the deck is the way out.';
   const mineI = (t) => {
     if (my.seq) return true;
+    if (my.sit) { if (my.sit.t > 0.25) getUp(); return true; }
     if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); else if (player.say) player.say(NOTHING_NEAR, t); return true; }   // (never a dead key: say so)
     if (atHatch()) { goBelow(); return true; }
     if (player.prompt === holdLabel && atHold()) { inv.open('hold'); return true; }
@@ -1486,7 +1496,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const mineN = () => {
     if (otherN) otherN();
     if (my.seq) { player.prompt = ''; return; }
-    if (my.below) { const sp = spotNear(), C = coopHub.inst; player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(sp.label) : sp.label) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
+    if (my.below) { const sp = my.sit ? null : spotNear(), C = coopHub.inst, l = sp && (sp.id === 'bunk' && !afterDark() ? REST_LABEL : sp.label); player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(l) : l) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
     else if (atHatch()) player.prompt = 'E go below';
     else if (isPlainPrompt(player.prompt) && atWindlass()) player.prompt = 'X work the anchor';
     else if (atHold() && isPlainPrompt(player.prompt)) player.prompt = holdLabel;
@@ -1540,6 +1550,15 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       my.lx = _p.x; my.lz = _p.z;
       if (dt > 0) { my.vx = (my.lx - ox) / dt; my.vz = (my.lz - oz) / dt; }
     }
+    if (my.sit) {   // at a cabin table, until he moves off (my.lx, my.lz: where he stood, and stands again)
+      const Q = my.sit, B = Q.seat; Q.t += dt; Q.k = Math.min(1, Q.k + dt * 1.8);
+      if (my.seq || (want.lengthSq() > 0.01 && !input.locked && Q.t > 0.3) || Q.at !== (player.placed | 0)) getUp();
+      else {
+        const e = smoothT(Q.k); my.vx = my.vz = 0; toWorld(lerp(my.lx, B.x, e), P.sole, lerp(my.lz, B.z, e), position); velocity.set(0, 0, 0);
+        player.benchSeat = Q.k > 0.35 ? B.y - P.sole : 0;
+        return dH + wrap(h + B.f - player.facing - dH) * damp(9, dt);
+      }
+    }
     if (my.rest) {   // on the bunk, his head on the pillow, until he moves off
       const B = P.bed, L = my.rest.lie;
       if (!B || my.seq || (want.lengthSq() > 0.01 && !input.locked && my.rest.t > 0.3) || (L && player.lie !== L && my.rest.t > 0.3)) getUp();
@@ -1581,6 +1600,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     const sp = Math.hypot(my.vx, my.vz); roomCam.bob += dt * sp * 7.5;
     _eye.set(my.lx + Math.sin(ly) * 0.07, P.eyeY(my.lz) + Math.sin(roomCam.bob) * 0.012 * clamp(sp / WALK, 0, 1), my.lz + Math.cos(ly) * 0.07);
     if (my.rest && P.bed) _eye.lerp(_v.set(P.bed.px, P.bed.py, P.bed.pz - 0.06), smoothT(my.rest.k));   // lying down: your eyes go down to the pillow
+    { const Q = my.sit || my.sitOut; if (Q) _eye.lerp(_v.set(Q.seat.x + Math.sin(Q.seat.f) * 0.1, Q.seat.eye, Q.seat.z + Math.cos(Q.seat.f) * 0.1), smoothT(Q.k)); }   // sitting: down to the seat, and up again
     _want.lerp(_eye, fp);
     if (roomCam.first) { roomCam.pos.copy(_want); roomCam.look.copy(_target); roomCam.first = false; }
     else { const k = damp(lerp(9, 30, fp), dt); roomCam.pos.lerp(_want, k); roomCam.look.lerp(_target, damp(14, dt)); }
@@ -1636,7 +1656,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
           if (q.t >= q.dur) {
             my.seq = null; setFade(0); const P = built.plan;
             if (P.sit && !P.roam) { my.lx = P.seat.x; my.lz = P.seat.z; }
-            player.say(P.sit && !P.roam ? (P.bunk || P.spots.some((x) => x.id === 'stove') ? `Below in the ${P.room}. Look aft to the hatch and press E to go back on deck.${P.spots.some((x) => x.id === 'stove') ? ' Look forward to the galley and press E to cook.' : ''}` : `Below in the ${P.room}. E to go back on deck.`) : 'Below deck. WASD to move about, E at the ladder to go up.', t);
+            player.say(P.sit && !P.roam ? (P.bunk || P.spots.some((x) => x.id === 'stove') ? `Below in the ${P.room}. Look aft to the hatch and press E to go back on deck.${P.spots.some((x) => x.id === 'stove') ? ' Look forward to the galley and press E to cook.' : ''}` : `Below in the ${P.room}. E to go back on deck.`) : (SPECS[P.tier] || {}).wayOut === 'door' ? 'Below deck. WASD to move about, E at the door to go up.' : 'Below deck. WASD to move about, E at the ladder to go up.', t);
             my.turnT = 0.9;
           }
         }
@@ -1666,7 +1686,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       my.turnT -= dt; const k = damp(4, dt);
       if (cam.addYaw) cam.addYaw(wrap(boat.heading + (built.plan.sit && !built.plan.roam ? Math.PI / 2 : 0) - cam.yaw) * k);
     }
-    if (my.rest) { const R = my.rest; R.t += dt; R.k = Math.min(1, R.k + dt / 1.1); if (R.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + Math.PI + 0.4 - cam.yaw) * damp(4, dt)); if (!R.asked && R.k >= 1) { R.asked = true; if (yard && yard.sleepAboard) yard.sleepAboard(); } }
+    if (my.rest) { const R = my.rest; R.t += dt; R.k = Math.min(1, R.k + dt / 1.1); if (R.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + Math.PI + 0.4 - cam.yaw) * damp(4, dt)); if (!R.asked && R.k >= 1) { R.asked = true; if (yard && yard.sleepAboard) yard.sleepAboard({ rest: true }); } }   // (rest: by day he sleeps until the evening)
+    if (my.sit && my.sit.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + my.sit.seat.f - cam.yaw) * damp(4, dt));   // (you turn to the table as you sit)
+    if (my.sitOut) { my.sitOut.k -= dt * 2.6; if (my.sitOut.k <= 0) my.sitOut = null; }
     lightUp(dt);
     if (built.fish) {   // the live fish swim in the tank (the first ones in the hold, up to what the tank holds)
       const live = ownBoat() ? liveItems(state.g.hold, built.plan.tier, liveKg()) : [], sig = live.map((f) => f.id).join(',');

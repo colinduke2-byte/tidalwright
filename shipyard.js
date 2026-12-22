@@ -652,13 +652,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       : `Wind vane set: holding ${Math.round(Math.abs(boat.twa) * 180 / Math.PI)} degrees off the wind. Steer to take over.`);
     hud.dirty = true;
   }
-  function sleepAboard() {
+  function sleepAboard({ rest = false } = {}) {   // rest: lying on the bunk (cabins.js), so by day too: until the evening
     const gst = mode() === 'guest';   // a guest sleeps in the bunk of the boat they crew (the host's), and joins the sleep vote
     if (!S.up.bunk || (S !== Y && !gst)) { if (!S.up.bunk) say('No bunk aboard. The shipyard fits one.'); else say('This is not your boat. Sleep on your own.'); return; }
     const h = state.hour();
-    if (!(h >= 18 || h < 5)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
+    if (!(h >= 18 || h < 5) && !(rest && api.sleepHook)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
     if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set' && !(S.up.seaanchor | 0)) { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }   // (a sea anchor: travel.js decides, at sea only)
-    if (api.sleepHook) { api.sleepHook(); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night; a guest too (coophome.js holds the night until everyone has turned in)
+    if (api.sleepHook) { api.sleepHook({ rest }); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night; a guest too (coophome.js holds the night until everyone has turned in)
     if (gst) { say('Sleeping aboard is not available here.'); return; }
     if (market && market.sleep) market.sleep(); else { state.sleep(); say('You slept aboard until morning. Game saved.'); }
   }
