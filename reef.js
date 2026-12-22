@@ -157,6 +157,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
       const groove = (1 - sp) * sm(-16, -13, s) * (1 - sm(-1.5, 0.5, F.sw));
       out.lerp(SAND, groove * 0.85 * w);
       out.lerp(CORALLINE, sp * sm(-16, -12, s) * (1 - sm(-1, 1, F.sw)) * 0.25 * w * (0.5 + 0.5 * N(x * 0.3, z * 0.3)));
+      out.lerp(REEFROCK, sp * sm(-22, -14, s) * (1 - sm(2.5, 5.5, F.sw)) * w * clamp01(0.85 + 0.8 * N(x * 0.17 + 5, z * 0.17)) * 0.95);   // bare crusted rock between the corals of the spurs, sand in its hollows
       out.lerp(CREST, sm(-25, -20, s) * (1 - sm(-17, -14, s)) * 0.35 * w);
       out.lerp(SAND_DEEP, sm(5.5, 8, F.sw) * 0.55 * w);
     },
@@ -182,7 +183,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
   plan.setHalos = (fn) => { halos = fn; };
   return plan;
 }
-const FOOT = C('#cfc09a');
+const FOOT = C('#cfc09a'), REEFROCK = C('#857d76');
 const SAND = C('#f3e2b8'), SAND_DEEP = C('#d8cfb4'), CORALLINE = C('#d99aa6'), CREST = C('#c9b48a');
 
 // =====================================================================================================
@@ -592,8 +593,8 @@ export function buildReef(plan, { terrainAt: terrainNow, groundAt: groundNow, ne
     gridNormals(gv, NR, SEG);
     const V = (i, j) => (i * SEG + (j % SEG)) * 9, js = d.r < 2.2 ? 2 : 1;   // small heads: every other segment
     for (let i = 0; i < NR - 1; i++) for (let j = 0; j < SEG; j += js) {
-      const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js), k = 0.92 + sb.rng() * 0.16;
-      if (i === 0) sb.tri(gv, A, B, Cc, k); else { sb.tri(gv, A, B, Cc, k); sb.tri(gv, A, Cc, E, 0.92 + sb.rng() * 0.16); }
+      const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js), k = 0.97 + sb.rng() * 0.06;
+      if (i === 0) sb.tri(gv, A, B, Cc, k); else { sb.tri(gv, A, B, Cc, k); sb.tri(gv, A, Cc, E, 0.97 + sb.rng() * 0.06); }
     }
   }
   mark('domeMesh');
@@ -1108,7 +1109,7 @@ function siteRocks(groundAt, rng) {
       const V = (i, j) => (i * SSEG + (j % SSEG)) * 9, js = d.r * Math.max(d.ax, d.az) < 3.2 ? 2 : 1;
       for (let i = 0; i < NR - 1; i++) for (let j = 0; j < SSEG; j += js) {
         const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js);
-        sb.tri(gv, A, B, Cc, 0.92 + sb.rng() * 0.16); if (i) sb.tri(gv, A, Cc, E, 0.92 + sb.rng() * 0.16);
+        sb.tri(gv, A, B, Cc, 0.97 + sb.rng() * 0.06); if (i) sb.tri(gv, A, Cc, E, 0.97 + sb.rng() * 0.06);
       }
     }
   }

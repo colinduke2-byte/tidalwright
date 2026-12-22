@@ -321,6 +321,12 @@ export function rockShape(seed, slab) {
   else for (let i = 0; i < 2; i++) b.add(blobGeo(1, 0.2, seed + i * 5, -0.3), mat((r() - 0.5) * 0.4, i * 0.35, (r() - 0.5) * 0.4, 0, r() * 6, 0, 1 - i * 0.35, 0.4, 0.8 - i * 0.2), (v) => gray(0.68 + 0.35 * clamp01(v.y)), { pat: PAT.crust });
   return b;
 }
+/** A loose boulder with a worn ledge or two (80 triangles, base sunk by the caller). */
+export function ledgeRock(seed) {
+  const b = new GB(seed), g = blobGeo(1, 0.3, seed, -0.4), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = y > 0.35 ? 0.82 : y > -0.1 ? 1.1 : 0.94; p.setXYZ(i, x * k, y > 0.35 ? 0.35 + (y - 0.35) * 0.72 : y, z * k); }
+  return b.add(g, null, (v) => gray(0.78 + 0.32 * clamp01(v.y * 0.7 + 0.3)));
+}
 export function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls into the tube
   const b = new GB(seed), r = b.rng, top = new V3(0, 0.45, 0);
   b.add(new THREE.CylinderGeometry(0.035, 0.045, 0.47, 5, 1).translate(0, 0.21, 0), null, C('#b89a72'), { tint: 0 });

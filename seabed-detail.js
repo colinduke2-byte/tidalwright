@@ -37,10 +37,10 @@ export const SEABED_LOOK = {
   rippleBend: [4.6, 2.4], rippleWave: [71, 97, -133, 58],   // how the crests swing: two slow waves (whole waves in 4096 m along x, z), in crests of shift
   rippleHug: 4,                   // crests of shift per metre of height: on a slope they turn to run along it
   rippleFlat: [0.94, 0.985], rippleDepth: [14, 24],         // only where it lies this flat, and down to these depths
-  knob: [1.4, 1.3], knobAt: 0.13, knobTop: 0.3, knobMean: 0.162,   // rock: rounded knobs with dark creases round them, a metre or two across and a hand across: how strong; the blotches' level the creases follow (near it the mean of the marks and the mark of the mean agree, so nothing darkens as it blurs), where the rounding stops, and the mean, taken off
+  knob: [1.7, 1.6], knobAt: 0.13, knobTop: 0.3, knobMean: 0.162,   // rock: rounded knobs with dark creases round them, a metre or two across and a hand across: how strong; the blotches' level the creases follow (near it the mean of the marks and the mark of the mean agree, so nothing darkens as it blurs), where the rounding stops, and the mean, taken off
   stone: [0.22, 0.2], stoneSteep: 1.9,        // its flat facets, the large and the small, that much stronger on a wall
   pit: 0.2, stoneBlotch: 0.3, stoneLift: 0.009,  // pits, blotches, and what evens out the mean
-  crust: [[1.16, 0.93, 1.03], [0.93, 1.04, 0.86]], crustK: 0.8,   // the crust on it: pink (coralline) and olive
+  crust: [[1.28, 0.86, 1.02], [0.90, 1.08, 0.74]], crustK: 0.8,   // the crust on it: pink (coralline) and olive
   foot: 0.16,                     // the shade where sand meets rock
   fibre: [[0.8, 0.84, 0.87], [1.2, 1.16, 1.13]],              // the green floor: the tone between the fibres, and theirs; they average 1
 };

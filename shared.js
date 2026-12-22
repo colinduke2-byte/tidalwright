@@ -71,6 +71,7 @@ export const SEA_LOOK = {
   deepLiftB: 0.15,   //   not indigo, as the water takes the red and green away
   hazeK: 0.4,        // dive.js: how far the water's colour is drawn from pure blue toward the pale blue-green of light scattered in it (by day),
   haze: [0.30, 0.74, 0.92],   //   that colour, as shares of the water's strongest channel
+  hazeDeep: 0.6,     //   and this much further at 30 m, where the light has crossed the most water
   deepFill: 1.0,     // how much more of the water's own blue lights a surface from 5 to 20 m down (more: a glowing blue floor)
   vividUw: 0.22,     // coral and fish near the lens: this much more colour than the water leaves them
   fogFallMid: 0.22,  // dive.js: how fast the level (straight ahead) fog darkens with depth
@@ -213,7 +214,7 @@ export function applyWaterTint(mat, onShader, key = '') {
               vec2 twQ = vTwWorld.xz; float twW = sin(twQ.x * 0.61 + 1.7 * sin(twQ.y * 0.37)) + sin(twQ.y * 0.83 + 1.3 * sin(twQ.x * 0.43));
               float twPh = dot(twQ, vec2(0.86, 0.51)) * 15.0 + twW * 1.9, twFw = 1.0 - smoothstep(0.6, 2.4, fwidth(twPh));
               float twG = fract(sin(dot(floor(twQ * 26.0), vec2(12.99, 78.23))) * 43758.5);
-              gl_FragColor.rgb *= 1.0 + twSk * (twFw * (0.13 * sin(twPh) + 0.05 * sin(twPh * 2.0 + 1.0)) * (0.55 + 0.45 * sin(twW * 1.4)) + (twG - 0.5) * 0.10 * (1.0 - smoothstep(3.0, 9.0, twSd)));
+              gl_FragColor.rgb *= 1.0 + twSk * (twFw * (0.13 * sin(twPh) + 0.05 * sin(twPh * 2.0 + 1.0)) * (0.55 + 0.45 * sin(twW * 1.4)) + (twG - 0.5) * 0.02 * (1.0 - smoothstep(3.0, 9.0, twSd)));
             } }`;
   mat.onBeforeCompile = (shader) => {
     if (onShader) onShader(shader);

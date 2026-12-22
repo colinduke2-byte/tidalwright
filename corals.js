@@ -444,7 +444,7 @@ function makeRocks(ground, rng) {
       for (let i = 0; i < NR - 1; i++) {
         for (let j = 0; j < SSEG; j += js) {
           const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js);
-          sb.tri(gv, A, B, Cc, 0.92 + sb.rng() * 0.16); if (i) sb.tri(gv, A, Cc, E, 0.92 + sb.rng() * 0.16);
+          sb.tri(gv, A, B, Cc, 0.97 + sb.rng() * 0.06); if (i) sb.tri(gv, A, Cc, E, 0.97 + sb.rng() * 0.06);
         }
       }
     }

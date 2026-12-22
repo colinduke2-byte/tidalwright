@@ -5,6 +5,7 @@
 //   PAT             the patterns: what the shader draws on a part (ridges, star polyps, pores, a fan's net ...)
 //   coralLook(sh)   adds the patterns to a toon material's shader; the geometry needs the attribute aK
 //   rockLook(sh)    the same for reef rock: ledges, cracks, crusts of colour, turf on top (no attribute needed)
+//   wreckLook(sh)  the same for sunken timber and plate: strakes, silt and weed on what lies flat, crusts of growth
 //   lookTex()       one 256 x 256 painted texture made at load: R meandering ridges, G star polyps, B pores and grain, A blotches
 //
 // A pattern is a height as well as a colour: it bends the normal the toon light uses, so ridges and polyps catch the light. All of
@@ -34,28 +35,28 @@ export const PAT = {
 let TEX = null;
 export function lookTex() {
   if (TEX) return TEX;
-  const S = 256, R = mulberry(60119), D = new Uint8Array(S * S * 4), F = new Float32Array(S * S), cs = new Float32Array(S);
+  const S = 256, R = mulberry(60119), D = new Float32Array(S * S * 4), F = new Float32Array(S * S), cs = new Float32Array(S);
   for (let i = 0; i < S; i++) cs[i] = Math.cos(i / S * TAU);
   // R: a sum of waves of one length in every direction has ridges of one width that wander and fork, as a brain coral's do
-  const waves = []; for (let k = 0; k < 26; k++) { const a = (k + R() * 0.8) / 26 * Math.PI, r = 8.6 + R() * 1.6; waves.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r), (R() * S) | 0]); }
+  const waves = []; for (let k = 0; k < 18; k++) { const a = (k + R() * 0.8) / 18 * Math.PI, r = 8.6 + R() * 1.6; waves.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r), (R() * S) | 0]); }
   for (const [kx, ky, ph] of waves) for (let y = 0, o = 0; y < S; y++) { let i = (ky * y + ph) & 255; for (let x = 0; x < S; x++, o++) { F[o] += cs[i & 255]; i += kx; } }
-  for (let o = 0; o < F.length; o++) D[o * 4] = 255 * (0.5 + 0.5 * Math.tanh(F[o] * 0.42));
+  for (let o = 0; o < F.length; o++) D[o * 4] = 255 * (0.5 + 0.5 * Math.tanh(F[o] * 0.5));
   // G: polyps on a jittered grid: a raised ring, a dark mouth, flat between; every polyp its own size
   const n = 11, px = [], cell = S / n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) px.push([(i + 0.5 + (R() - 0.5) * 0.62 + (j & 1) * 0.4) * cell, (j + 0.5 + (R() - 0.5) * 0.62) * cell, 0.38 + R() * 0.12]);
-  for (let y = 0, o = 0; y < S; y++) for (let x = 0; x < S; x++, o++) {
-    let best = 9; const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
-    for (let b = -1; b <= 1; b++) for (let a = -2; a <= 1; a++) {
-      const p = px[((cj + b + n) % n) * n + (ci + a + n) % n]; let dx = Math.abs(x - p[0]), dy = Math.abs(y - p[1]); dx = Math.min(dx, S - dx); dy = Math.min(dy, S - dy);
-      const d = Math.hypot(dx, dy) / cell / p[2]; if (d < best) best = d;
-    }
-    const ring = Math.exp(-Math.pow((best - 0.62) / 0.24, 2)); D[o * 4 + 1] = 255 * Math.min(1, Math.max(0, 0.34 + 0.62 * ring - 0.3 * Math.exp(-best * best * 9)));
-  }
+  const near = new Float32Array(S * S).fill(9), rr = Math.ceil(cell * 1.3);
+  for (const [cx, cy, q] of px) for (let y = Math.ceil(cy - rr); y <= cy + rr; y++) for (let x = Math.ceil(cx - rr); x <= cx + rr; x++) { const o = (y & 255) * S + (x & 255), d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / cell / q; if (d < near[o]) near[o] = d; }
+  for (let o = 0; o < near.length; o++) { const d = near[o], e = (d - 0.62) / 0.24; D[o * 4 + 1] = 255 * Math.min(1, Math.max(0, 0.34 + 0.62 * Math.exp(-e * e) - 0.3 * Math.exp(-d * d * 9))); }
   // B: pores and grain; A: soft blotches (both value noise on wrapping grids)
   const noise = (f, amp, out) => { const L = new Float32Array(f * f); for (let i = 0; i < L.length; i++) L[i] = R() * 2 - 1;
     for (let y = 0, o = 0; y < S; y++) { const v = y * f / S, j = Math.floor(v); let t = v - j; t = t * t * (3 - 2 * t); const j1 = (j + 1) % f; for (let x = 0; x < S; x++, o++) { const u = x * f / S, i = Math.floor(u); let s = u - i; s = s * s * (3 - 2 * s); const i1 = (i + 1) % f, p = L[j * f + i] + (L[j * f + i1] - L[j * f + i]) * s, q = L[j1 * f + i] + (L[j1 * f + i1] - L[j1 * f + i]) * s; out[o] += amp * (p + (q - p) * t); } } };
   const B = new Float32Array(S * S), A = new Float32Array(S * S); noise(48, 0.5, B); noise(90, 0.4, B); noise(20, 0.25, B); noise(4, 0.5, A); noise(9, 0.32, A); noise(19, 0.2, A); noise(41, 0.1, A);
   for (let o = 0; o < B.length; o++) { D[o * 4 + 2] = 255 * Math.min(1, Math.max(0, 0.5 + B[o] * 0.62)); D[o * 4 + 3] = 255 * Math.min(1, Math.max(0, 0.5 + A[o] * 0.72)); }
-  TEX = new THREE.DataTexture(D, S, S, THREE.RGBAFormat); TEX.wrapS = TEX.wrapT = THREE.RepeatWrapping; TEX.magFilter = THREE.LinearFilter; TEX.minFilter = THREE.LinearMipmapLinearFilter; TEX.generateMipmaps = true; TEX.anisotropy = 4; TEX.needsUpdate = true;
+  // half floats, not bytes: a height in 255 steps bends the light in tiny stairs when the lens is a hand's breadth away. The smaller sizes are made here (not every driver makes them for half floats).
+  const mips = []; for (let L = D, w = S; ; w >>= 1) {
+    const H = new Uint16Array(L.length); for (let i = 0; i < H.length; i++) H[i] = THREE.DataUtils.toHalfFloat(L[i] / 255); mips.push({ data: H, width: w, height: w }); if (w === 1) break;
+    const h = w >> 1, M = new Float32Array(h * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) for (let c = 0; c < 4; c++) { const o = (y * 2 * w + x * 2) * 4 + c; M[(y * h + x) * 4 + c] = (L[o] + L[o + 4] + L[o + w * 4] + L[o + w * 4 + 4]) / 4; } L = M;
+  }
+  TEX = new THREE.DataTexture(mips[0].data, S, S, THREE.RGBAFormat, THREE.HalfFloatType); TEX.mipmaps = mips; TEX.generateMipmaps = false; TEX.wrapS = TEX.wrapT = THREE.RepeatWrapping; TEX.magFilter = THREE.LinearFilter; TEX.minFilter = THREE.LinearMipmapLinearFilter; TEX.anisotropy = 4; TEX.needsUpdate = true;
   return TEX;
 }
 const texUniform = { get value() { return lookTex(); } };
@@ -135,9 +136,9 @@ export function coralLook(sh, holes = false) {
 }
 
 // Reef rock. The scales are whole numbers of 1 / 4096 a metre, so the marks would stay put even in world space.
-const ROCK_FRAG = `#include <normal_fragment_maps>
+const ROCK_FRAG = (wet) => `#include <normal_fragment_maps>
   {
-    float coD = length(vTwWorld - cameraPosition), coN1 = 1.0 - smoothstep(26.0, 60.0, coD);
+    float coD = length(vTwWorld - cameraPosition), coN1 = (1.0 - smoothstep(26.0, 60.0, coD))${wet ? ' * smoothstep(0.3, -0.7, vTwWorld.y)' : ''};
     if (coN1 > 0.0) {
       vec3 n = normalize(vCoN), w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO, w, dx, dy, 0.17), s = coTri(vCoO, w, dx, dy, 0.93);
       float side = 1.0 - smoothstep(0.55, 0.9, n.y);
@@ -153,19 +154,44 @@ const ROCK_FRAG = `#include <normal_fragment_maps>
       c = mix(c, lum * vec3(1.50, 1.02, 0.52), p2 * 0.42);
       c = mix(c, lum * vec3(0.86, 0.98, 0.50) * (0.8 + 0.5 * s.b), p3 * 0.6 * (1.0 - 0.7 * side));
       h += (p1 * 0.014 + p2 * 0.012 + p3 * s.b * 0.02);
+      if (coD < 9.0) {   // a hand's breadth away: pits, nubs and tufts
+        vec4 e = coTri(vCoO + 5.1, w, dx, dy, 4.6); float k = 1.0 - smoothstep(4.0, 9.0, coD), pit = smoothstep(0.36, 0.22, e.b);
+        c *= mix(1.0, (0.80 + 0.4 * e.a) * (1.0 - 0.4 * pit), k); h += k * (e.a * 0.010 + e.g * 0.004 * (p1 + p2) - pit * 0.004);
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coN1);
       normal = coBend(normal, -vViewPosition, h * coN1);
     }
   }`;
-export function rockLook(sh) {
-  sh.uniforms.uCoTex = texUniform;
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;').replace('#include <begin_vertex>', `#include <begin_vertex>
+const PLACE_V = `#include <begin_vertex>
   vCoN = objectNormal; vCoO = position;
   #ifdef USE_INSTANCING
     vCoO = vCoO * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].zxy * 0.37;
-  #endif`);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + TRI_GLSL).replace('#include <normal_fragment_maps>', ROCK_FRAG);
+  #endif`;
+/** wet: the rock also stands above the water, where it keeps the look it has. */
+export function rockLook(sh, wet = false) { surface(sh, ROCK_FRAG(wet === true)); }
+function surface(sh, frag) {
+  sh.uniforms.uCoTex = texUniform;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;').replace('#include <begin_vertex>', PLACE_V);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCoN; varying vec3 vCoO;' + TRI_GLSL).replace('#include <normal_fragment_maps>', frag);
 }
+// A wreck: planks run its length (z), one strake 0.34 m; silt and weed lie on what is flat; crusts and sponge spread from the edges.
+const WRECK_FRAG = `#include <normal_fragment_maps>
+  {
+    float coD = length(vTwWorld - cameraPosition), coN1 = (1.0 - smoothstep(24.0, 55.0, coD)) * smoothstep(0.3, -0.7, vTwWorld.y);
+    if (coN1 > 0.0) {
+      vec3 n = normalize(vCoN); if (!gl_FrontFacing) n = -n; vec3 w = coW(n), dx = dFdx(vCoO), dy = dFdy(vCoO); vec4 b = coTri(vCoO + 2.3, w, dx, dy, 0.23), s = coTri(vCoO, w, dx, dy, 1.1);
+      float up = smoothstep(0.45, 0.8, (vTwNormal * (gl_FrontFacing ? 1.0 : -1.0)).y), q = (abs(n.y) > 0.6 ? vCoO.x : vCoO.y) / 0.34, l = abs(fract(q) - 0.5) * 2.0, fw = fwidth(q);
+      float seam = (0.4 + 0.6 * s.b) * smoothstep(0.86, 0.98, l) * (1.0 - smoothstep(0.25, 0.8, fw)), tone = fract(sin(floor(q) * 12.9898) * 43758.5453) - 0.5;
+      vec3 c = diffuseColor.rgb; c *= 0.82 * (1.0 + 0.22 * tone * (1.0 - smoothstep(0.25, 0.8, fw))) * (1.0 - 0.42 * seam) * (0.78 + 0.44 * s.a);
+      float lum = dot(c, vec3(0.3, 0.55, 0.15)) + 0.02;
+      float g1 = smoothstep(0.54, 0.62, b.a + (s.a - 0.5) * 0.45), g2 = smoothstep(0.56, 0.62, 1.0 - b.a + (s.b - 0.5) * 0.4), g3 = smoothstep(0.60, 0.65, b.r * 0.35 + b.g * 0.25 + s.a * 0.45);
+      c = mix(c, lum * vec3(1.30, 0.78, 0.84), g1 * 0.6 * (1.0 - up)); c = mix(c, lum * vec3(0.72, 0.90, 0.50), g2 * 0.7); c = mix(c, lum * vec3(1.45, 0.98, 0.45), g3 * 0.5);
+      c = mix(c, vec3(0.24, 0.23, 0.18) * (0.75 + 0.5 * s.a), up * (0.35 + 0.45 * smoothstep(0.35, 0.65, b.a)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, max(c, 0.0), coN1);
+      normal = coBend(normal, -vViewPosition, coN1 * (-seam * 0.02 + g1 * 0.018 + g2 * 0.012 * (0.5 + s.b) + g3 * (0.02 + 0.02 * s.g) + s.a * 0.02 * (1.0 + up)));
+    }
+  }`;
+export function wreckLook(sh) { surface(sh, WRECK_FRAG); }
 
 // ---------- the shape builder ----------
 const _v = new V3(), _w = new V3(), NUM = (f, v, d) => (typeof f === 'function' ? f(v) : f ?? d);

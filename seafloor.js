@@ -28,6 +28,7 @@
 // Everything saved goes into state.g.found under 'geo:...' keys (places, pickups, dug mounds, lava lobes).
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
+import { rockLook } from './coral-look.js';
 import { addGroundMod, groundModsChanged, N, fbm, sm, mix, mulberry } from './terrain.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
@@ -1402,6 +1403,7 @@ let _wallMat = null;
 function wallMaterial() {
   if (_wallMat) return _wallMat;
   return (_wallMat = makeToonMaterial({ vertexColors: true, key: 'geo-wall', onShader(sh) {
+    rockLook(sh, true);
     sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
       if (uTwUw.x > 0.5) { float gd = length(vTwWorld - cameraPosition);
         gl_FragColor.rgb += diffuseColor.rgb * vec3(0.03, 0.125, 0.19) * uTwClarity * exp(-gd * 0.014) * (0.55 + 0.45 * clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0)); }`);

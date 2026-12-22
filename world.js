@@ -2,6 +2,8 @@
 // Layout (world metres): island at the origin, cove + dock on its south side, reef to the south-east
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import * as THREE from 'three';
+import { rockLook } from './coral-look.js';
+import { ledgeRock } from './coral-shapes.js';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { rockV2, rockUniforms, PROP_HEAD, PROP_FRAG, wearRock } from './rock-look.js';
@@ -606,7 +608,7 @@ export function createWorld(scene, opts = {}) {
     .concat(scatter(100, rng, wr, (x, z) => ({ ry: rng() * 6, s: 0.3 + rng() * 0.8, sy: 0.7, c: pick(rng, rockCols), sink: 0.3 })));
   // performance: the rocks are in two big cells (they were 16 cells, 31 draw calls with their shadows) and cast through
   // lod.js shadowNear, which draws only the rocks inside the sun's shadow box
-  const rockSet = chunked(new Builder(31).add(blobGeo(1, 0.3, 3.3, -0.4), null, (v) => lerpC(gray(0.78), gray(1.1), v.y * 0.7 + 0.3, _o)).geometry(), solid, rocks,
+  const rockSet = chunked(ledgeRock(3).geometry('plain'), makeToonMaterial({ vertexColors: true, key: 'reef-rock', onShader: (sh) => rockLook(sh, true) }), rocks,
     { name: 'scn-rocks', cast: true, cell: 320, fullD: 420, farD: 420, yRange: [-1, 3] });
   const rockShadows = rockSet.chunks.map((c) => { const sn = shadowNear(c.im); rockSet.group.add(sn.mesh); return sn; });
   scenery.push(rockSet);
