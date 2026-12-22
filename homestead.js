@@ -153,12 +153,23 @@ export function supplyBerth(g, s, deep = 0.8) {
 }
 const meshOf = (pos, col, mat, name) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, mat); m.name = name; return m; };
 
+const onPlots = (plots, pad) => (x, z) => plots.some((p) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < p.w / 2 + pad && lz > -p.d / 2 - pad && lz < p.d / 2 + pad + 1.6; });
 /** Take an island's plants, stones and their colliders off the homestead's plots, as the island is built (shore.js onFinishIsland: K.sc.items
  *  and K.obstacles, before they become meshes). plots: [{ x, z, ry, w, d }]. Returns how many went. */
 export function clearPlots(K, plots, pad = 1.4) {
-  const on = (x, z) => plots.some((p) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < p.w / 2 + pad && lz > -p.d / 2 - pad && lz < p.d / 2 + pad + 1.6; }); let n = 0;
+  const on = onPlots(plots, pad); let n = 0;
   if (plots.length) for (const [key, l] of K.sc.items) { let w = 0; for (let i = 0; i < l.length; i += 13) { if (on(l[i], l[i + 2])) { n++; continue; } if (w !== i) for (let j = 0; j < 13; j++) l[w + j] = l[i + j]; w += 13; } if (w !== l.length) { if (w) l.length = w; else K.sc.items.delete(key); } }
   if (plots.length) K.obstacles = K.obstacles.filter((o) => !on(o.x, o.z)); return n;
+}
+/** The same on an island that already stands: its plants and stones on the plots shrink to nothing where they are drawn (shore.js's 'isle-' sets
+ *  under root, and lod.js's own copies of their places). Returns how many went. */
+export function clearLive(root, plots, pad = 1.4) {
+  const on = onPlots(plots, pad); let n = 0;
+  if (plots.length) root.traverse((o) => {
+    if (!o.isInstancedMesh || !/^(shadow-)?isle-/.test(o.name)) return;
+    for (const A of [o.instanceMatrix.array, ...(o.userData.srcs || [])]) { let hit = 0; for (let i = 0; i < A.length; i += 16) if (Math.abs(A[i + 5]) > 2e-3 && on(A[i + 12], A[i + 14])) { for (let j = 0; j < 12; j++) A[i + j] *= 1e-4; hit++; } if (hit && A === o.instanceMatrix.array) o.instanceMatrix.needsUpdate = true; n += hit; }
+  });
+  return n;
 }
 export function createHomestead({ scene, world, state, player = null, boat = null, camera = null, home, outposts, stalls = null, crafting = () => null, cooking = null, yardHooks = null, away = () => false } = {}) {
   const group = new THREE.Group(); group.name = 'homestead'; scene.add(group);
@@ -180,7 +191,7 @@ export function createHomestead({ scene, world, state, player = null, boat = nul
   }
   /** Among rocks, further off and then on steeper ground (its footing takes that up). */
   const far = (s, q, b) => { const k = keepNow(s, false, HS.far + 8); for (const slope of [1.9, 2.8, 3.8]) { const p = plotFor(g, s, q, b, k, { search: HS.far, slope }); if (p) return p; } return null; };
-  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = q && q.at[b] ? plotFor(g, s, q, b) : plotFor(g, s, q, b, keepNow(s)) || plotFor(g, s, q, b, keepNow(s, false)) || far(s, q, b); if (p && fix && !guest()) { siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; forest(); } return p; }
+  function plot(id, b, fix = false) { const s = byId(id); if (!s) return null; const q = H().sites[id], p = q && q.at[b] ? plotFor(g, s, q, b) : plotFor(g, s, q, b, keepNow(s)) || plotFor(g, s, q, b, keepNow(s, false)) || far(s, q, b); if (p && fix && !guest()) { siteOf(H(), id).at[b] = [p.x - s.x, p.z - s.z, p.ry]; forest(); clearLive(scene, [p]); } return p; }
   /** The mangrove forest grows clear of the plots (mangroves.js CLEARINGS, read when the island is built). */
   const mine = []; function forest() {
     for (const c of mine) { const i = CLEARINGS.indexOf(c); if (i >= 0) CLEARINGS.splice(i, 1); } mine.length = 0;

@@ -88,6 +88,9 @@ function hit(a, b) { return corners(a).some(([x, z]) => inside(b, x, z)) || corn
 { const P = [{ x: 10, z: 10, ry: 0.4, w: 7, d: 5 }], it = (x, z) => [x, 1, z, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1], K = { sc: { items: new Map([['bush', [...it(10, 11), ...it(40, 40), ...it(8, 9)]], ['rock', it(10, 10)]]) }, obstacles: [{ x: 10, z: 11, r: 1 }, { x: 40, z: 40, r: 1 }] };
   ok('plants and stones leave the plot, the rest stay', HS.clearPlots(K, P) === 3 && K.sc.items.get('bush').length === 13 && K.sc.items.get('bush')[0] === 40 && !K.sc.items.has('rock') && K.obstacles.length === 1); }
 
+{ const LOD = await import('../../lod.js'), g = new THREE.BoxGeometry(1, 1, 1), im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 3), m = new THREE.Matrix4(), root = new THREE.Group(); [[10, 11], [40, 40], [300, 0]].forEach(([x, z], i) => im.setMatrixAt(i, m.makeTranslation(x, 1, z))); im.name = 'isle-bush'; const sp = LOD.lodSplit(im, g), other = im.clone(); other.name = 'crabs'; root.add(im, sp.mesh, other); sp.update({ x: 0, z: 0 });
+  HS.clearLive(root, [{ x: 10, z: 10, ry: 0.4, w: 7, d: 5 }]); sp.update({ x: 50, z: 0 }); const h = (o) => Array.from({ length: o.count }, (_, i) => +o.instanceMatrix.array[i * 16 + 5].toFixed(3)); ok('ordered on an island that stands: the bush on the plot is gone, and stays gone as you move', JSON.stringify(h(im)) === '[0,1]' && sp.mesh.count === 1 && h(other).every((v) => v === 1), JSON.stringify([h(im), h(other)])); }
+
 // ---- pictures
 if (arg('out')) {
   const cells = [], only = arg('only'), lv = +arg('lv', '3'), paint = arg('paint') ? HS.paintOf(arg('paint').split(',').map(Number)) : null;

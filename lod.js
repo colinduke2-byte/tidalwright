@@ -273,6 +273,7 @@ export function shadowOnly(geometry, material) {
 export function shadowNear(im, o = {}) {
   // a copy of the matrices: lodSplit (below) re-packs im's own array into near and far instances
   const n = im.count, src = Float32Array.from(im.instanceMatrix.array.subarray(0, n * 16)), pad = o.pad ?? 10, move = o.move ?? 6;
+  (im.userData.srcs ||= []).push(src);   // homestead.js clears a building's ground through these
   im.castShadow = false;
   if (!im.geometry.boundingSphere) im.geometry.computeBoundingSphere();
   const bs = im.geometry.boundingSphere, gr = bs.radius + bs.center.length();
@@ -329,6 +330,7 @@ export function shadowNear(im, o = {}) {
 export function lodSplit(im, lodGeo, o = {}) {
   const n = im.count, nearD = o.nearD ?? 170, move = o.move ?? 12, D2 = nearD * nearD, F2 = (o.farD ?? Infinity) ** 2;
   const srcM = Float32Array.from(im.instanceMatrix.array.subarray(0, n * 16));
+  (im.userData.srcs ||= []).push(srcM);
   const srcC = im.instanceColor ? Float32Array.from(im.instanceColor.array.subarray(0, n * 3)) : null;
   const mesh = new THREE.InstancedMesh(lodGeo, im.material, n);
   if (srcC) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
