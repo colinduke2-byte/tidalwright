@@ -1394,12 +1394,23 @@ function houseVeranda(K, f) {
   P.box((vx0 + vx1) / 2, vh + 0.06, pr, vx1 - vx0, 0.16, 0.12, trim); P.box(vx0 + 0.1, vh + 0.06, (zf + pr) / 2, 0.12, 0.16, pr - zf, trim);
   { const eo = vz + 0.22, hy = y - 0.14, ly = vh + 0.1; houseCourses(P, [vx0 - 0.25, ly, eo], [vx1 + 0.02, ly, eo], [vx1 + 0.02, hy, zf], [vx0 - 0.25, hy, zf], { n: 4, cols: 9, col: houseTone(lin('#566470'), seed + 9, 0.2, 0.26), seed: 9, rag: 0.08 }); P.quad([vx0 - 0.2, ly - 0.03, eo - 0.02], [vx1, ly - 0.03, eo - 0.02], [vx1, hy - 0.05, zf], [vx0 - 0.2, hy - 0.05, zf], lin('#a9c4c2')); P.box((vx0 + vx1) / 2 - 0.12, ly - 0.04, eo, vx1 - vx0 + 0.28, 0.13, 0.05, trim); P.beam([vx0 - 0.25, ly, eo], [vx0 - 0.25, hy, zf], 0.06, trim, 0.18);
     P.quad([vx0 + 0.1, vh, zf], [vx0 + 0.1, vh, pr], [vx0 + 0.1, ly + 0.03, pr], [vx0 + 0.1, hy, zf], clap); }
-  const bal = (ax, az, bx, bz) => { const D = Math.hypot(bx - ax, bz - az), n = Math.round(D / 0.27); P.beam([ax, fl + 0.92, az], [bx, fl + 0.92, bz], 0.1, trim, 0.07); P.beam([ax, fl + 0.14, az], [bx, fl + 0.14, bz], 0.06, trim, 0.06); for (let i = 1; i < n; i++) P.box(ax + (bx - ax) * i / n, fl + 0.53, az + (bz - az) * i / n, 0.045, 0.74, 0.045, trim, { skip: '-y+y' }); };
+  const bal = (ax, az, bx, bz) => { const D = Math.hypot(bx - ax, bz - az), n = Math.round(D / 0.3); P.beam([ax, fl + 0.92, az], [bx, fl + 0.92, bz], 0.1, trim, 0.07); P.beam([ax, fl + 0.14, az], [bx, fl + 0.14, bz], 0.06, trim, 0.06); for (let i = 1; i < n; i++) P.box(ax + (bx - ax) * i / n, fl + 0.53, az + (bz - az) * i / n, 0.045, 0.74, 0.045, trim, { skip: '-y+y' }); };
   bal(vp[0], pr, vp[1], pr); bal(vp[2], pr, vp[3], pr); bal(vp[0], zf + 0.05, vp[0], pr);
-  // the steps, flags and beds in front
-  { const g = gy(dx, vz + 0.4); P.box(dx, (0.12 + g - 0.2) / 2, vz + 0.2, 2.0, 0.12 - g + 0.2, 0.42, mulc(PAL.stoneL, 0.98), { skip: '-y' }); }
-  for (const s of [-1, 1]) { const x = dx + s * 1.18; P.lathe(x, gy(x, vz + 0.25) - 0.03, vz + 0.25, [[0.17, 0], [0.24, 0.34], [0.26, 0.4], [0.2, 0.4]], 6, PAL.brick); P.lathe(x, 0.27, vz + 0.25, [[0.24, 0], [0.28, 0.2], [0, 0.48]], 6, HOUSE_LEAF[1]); for (let k = 0; k < 6; k++) houseBloom(P, x + Math.cos(k * 1.05) * 0.2, 0.46 + 0.05 * (k % 2), vz + 0.25 + Math.sin(k * 1.05) * 0.2, 0.07, HOUSE_BLOOM[k % 2 ? 0 : 2]); }
-  houseBed(K, f, vx0 + 0.1, vz + 0.2, -2.4, vz + 0.2, seed, 0.25); houseBed(K, f, 0.5, vz + 0.2, 2.0, vz + 0.2, seed + 1, 0.25); houseBed(K, f, 2.3, wz1 + 0.35, 4.7, wz1 + 0.35, seed + 2, 0.28);
+  // the step up to the boards, then a stone stair down the bank in front (it falls away a pace from the veranda), between low walls with a
+  // potted plant at the head of each; along the front of the veranda the way stays open on both sides
+  P.box(dx, -0.03, vz + 0.2, 2.0, 0.3, 0.42, mulc(PAL.stoneL, 0.98), { skip: '-y-z' });
+  const st = [{ x0: dx - 1, x1: dx + 1, z0: vz + 0.41, z1: vz + 0.95, y: -0.06 }], run = 0.36;
+  for (let i = 1; i < 12; i++) { const z0 = vz + 0.95 + (i - 1) * run, y = -0.06 - i * 0.25; if (gy(dx, z0 + run) > y - 0.03) break; st.push({ x0: dx - 0.95, x1: dx + 0.95, z0, z1: z0 + run, y }); }
+  const foot = st[st.length - 1], low = gy(dx, foot.z1) - 0.12, wz = vz + 1.15;
+  for (const [i, q] of st.entries()) { const lo = i ? low : -0.4; P.box(dx + 0.05 * (hash(i, seed, 8) - 0.5), (q.y + lo) / 2, (q.z0 + q.z1) / 2 + 0.02, q.x1 - q.x0 - 0.06 * hash(i, seed, 9), q.y - lo, q.z1 - q.z0 + 0.04, mulc(PAL.stoneL, 0.84 + 0.16 * hash(i, seed, 7)), { skip: '-y-z' }); }
+  for (const s of [-1, 1]) {
+    const x = dx + s * 1.1, X = (o) => x + s * o, z1 = foot.z1 + 0.05, ya = 0.12, yb = foot.y + 0.2, c = mulc(PAL.stone, 0.86);
+    for (const o of [-0.15, 0.15]) P.quad([X(o), low, wz], [X(o), low, z1], [X(o), yb, z1], [X(o), ya, wz], c); P.quad([X(-0.15), low, z1], [X(0.15), low, z1], [X(0.15), yb, z1], [X(-0.15), yb, z1], c); P.beam([x, ya + 0.02, wz + 0.1], [x, yb + 0.02, z1 + 0.04], 0.36, PAL.stoneL, 0.08);
+    P.box(x, (0.16 + low) / 2, wz, 0.44, 0.16 - low, 0.44, mulc(PAL.stone, 0.95), { skip: '-y' }); P.push(x, 0.15, wz);
+    P.lathe(0, 0, 0, [[0.15, 0], [0.22, 0.3], [0.17, 0.32]], 6, PAL.brick); P.lathe(0, 0.27, 0, [[0.22, 0], [0.27, 0.18], [0, 0.44]], 6, HOUSE_LEAF[1]); for (let k = 0; k < 4; k++) houseBloom(P, Math.cos(k * 1.57) * 0.19, 0.44 + 0.05 * (k % 2), Math.sin(k * 1.57) * 0.19, 0.07, HOUSE_BLOOM[k % 2 ? 0 : 2]); P.pop();
+  }
+  houseFlags(K, f, dx, foot.z1 + 0.1, foot.z1 + 1.0, seed, 1.2);
+  houseBed(K, f, vx0 + 0.1, vz + 0.2, -2.4, vz + 0.2, seed, 0.28); houseBed(K, f, 0.5, vz + 0.2, 2.0, vz + 0.2, seed + 1, 0.28); houseBed(K, f, 2.3, wz1 + 0.35, 4.7, wz1 + 0.35, seed + 2, 0.34);
   // on the veranda: a bench by the window, a rocking chair and a little table, a lamp each side of the door, a life ring on the rail
   P.push(-3.0, fl, zf + 0.32); Kit.prop.bench(P, 1.5, 3); P.pop(); P.box(-3.35, fl + 0.55, zf + 0.33, 0.36, 0.14, 0.3, HC.red, { ry: 0.2, skip: '-y' }); P.box(-2.68, fl + 0.55, zf + 0.33, 0.34, 0.14, 0.3, HC.oil, { ry: -0.15, skip: '-y' });
   houseRocker(P, 1.3, fl, zf + 0.95, -0.5); P.lathe(0.55, fl, zf + 0.5, [[0.2, 0], [0.05, 0.06], [0.05, 0.5], [0.27, 0.52], [0.27, 0.57], [0, 0.57]], 8, WOOD); P.lathe(0.5, fl + 0.57, zf + 0.5, [[0.05, 0], [0.06, 0.1], [0, 0.1]], 6, HC.blue);
@@ -1414,9 +1425,9 @@ function houseVeranda(K, f) {
   houseSpill(K, dx - 0.9, dx + 0.9, vz + 0.45, 1.3, gy, 0.7); houseSpill(K, wx - 0.67, wx + 0.67, wz1 + 0.15, 1.7, gy, 0.9);
   { const Wl = K.Wl, X = wx + wa; Wl.push(X, 0, 0.0, Math.PI / 2); for (const q of sw) houseSpill(K, q.u0 + 0.05, q.u1 + 0.05, 0.15, 1.6, (x, z) => gy(X + z, -x), 0.7); Wl.pop(); }
   const rb = (ax, bx) => ({ x: (ax + bx) / 2, z: pr, hw: (bx - ax) / 2 + 0.07, hd: 0.08 });
-  return { walk: [{ x0: vx0, x1: vx1, z0: zf, z1: vz, y: fl }, { x0: dx - 1, x1: dx + 1, z0: vz, z1: vz + 0.41, y: 0.12 }],
-    boxes: [{ x: mx, z: cz, hw: mw + 0.06, hd: a + 0.06 }, { x: x0 - 0.35, z: cz, hw: 0.4, hd: 0.94 }, { x: wx, z: (wz0 + wz1) / 2, hw: wa + 0.08, hd: (wz1 - wz0) / 2 + 0.08 }, rb(vp[0], vp[1]), rb(vp[2], vp[3]), { x: vp[0], z: (zf + pr) / 2, hw: 0.08, hd: (pr - zf) / 2 }, { x: -3.0, z: zf + 0.3, hw: 0.76, hd: 0.22 }],
-    obstacles: [[1.3, zf + 0.95, 0.34], [0.55, zf + 0.5, 0.27], [dx - 1.18, vz + 0.25, 0.26], [dx + 1.18, vz + 0.25, 0.26]], spots: { door: [dx, fl, zf + 0.85], bed: [wx, fl, 0], }, top: f.y + y1 + 1.6 };
+  return { walk: [{ x0: vx0, x1: vx1, z0: zf, z1: vz, y: fl }, { x0: dx - 1, x1: dx + 1, z0: vz, z1: vz + 0.41, y: 0.12 }, ...st],
+    boxes: [...[-1, 1].flatMap((s) => [{ x: dx + s * 1.1, z: (wz + foot.z1) / 2 + 0.1, hw: 0.16, hd: (foot.z1 - wz) / 2 }, { x: dx + s * 1.1, z: wz, hw: 0.22, hd: 0.22 }]), { x: mx, z: cz, hw: mw + 0.06, hd: a + 0.06 }, { x: x0 - 0.35, z: cz, hw: 0.4, hd: 0.94 }, { x: wx, z: (wz0 + wz1) / 2, hw: wa + 0.08, hd: (wz1 - wz0) / 2 + 0.08 }, rb(vp[0], vp[1]), rb(vp[2], vp[3]), { x: vp[0], z: (zf + pr) / 2, hw: 0.08, hd: (pr - zf) / 2 }, { x: -3.0, z: zf + 0.3, hw: 0.76, hd: 0.22 }],
+    obstacles: [[1.3, zf + 0.95, 0.34], [0.55, zf + 0.5, 0.27]], spots: { door: [dx, fl, zf + 0.85], bed: [wx, fl, 0], }, top: f.y + y1 + 1.6 };
 }
 /** A roof between xl and xr like houseRoof, with bargeboards only where asked ('l', 'r') and no fascia where another roof meets it. */
 function houseRoofPart(P, xl, xr, a, y, rh, o) { P.push((xl + xr) / 2, 0, 0); houseRoof(P, xr - xl, a, y, rh, { ...o, ov: 0, bargeL: o.barge.includes('l') ? 1 : 0, bargeR: o.barge.includes('r') ? 1 : 0 }); P.pop(); }
