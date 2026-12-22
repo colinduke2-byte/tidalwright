@@ -30,8 +30,8 @@ const build = (tier, up) => { refitBoatModel(model, ocean.look, Y.specOf(Y.clean
 const deckOf = (tier) => (tier ? RIG[tier].deck : CR.SLOOP_DECK);
 const BOXK = ['chair', 'storm', 'bait', 'casks', 'seaanchor', 'logline', 'chrono', 'hold', 'livewell', 'icebox'];
 const levels = (k) => Y.UPGRADES[k].levels.filter((L) => !L.rare).length;
-const WAIT = new Set(['sloop', 'cutter', 'schooner', 'classic', 'skiff', 'smack', 'lugger', 'ketch', 'brig']);   // (B2-10: parts2.js placement, group A)
-const WAIT_SOLO = new Set(['brig:seaanchor']);   // (alone, across her narrow bow at z 18.3: parts2.js PLACE, group A)
+const WAIT = new Set(['sloop', 'skiff', 'lugger']);   // (B2-10: parts2.js placement, group A)
+const WAIT_SOLO = new Set();
 const mid = (b) => ({ x: b.cx, z: (b.z0 + b.z1) / 2 });
 const inside = (p, b) => Math.abs(p.x - b.cx) < b.hx && p.z > b.z0 && p.z < b.z1;
 

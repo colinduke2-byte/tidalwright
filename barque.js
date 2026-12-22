@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { buildSprit, buildDoubling, buildCatheads } from './brig.js';
 
+const BDK = 2.7;   // her scale among the hulls (ship.js HL.dk)
 const LIFT = 1.9;   // m her deck stands above a small boat's
 // Her raised decks (hulls.js SHAPES raised, ship.js raisedAt): a low poop from her taffrail to just forward of the chart house, and a
 // fo'c'sle head from abaft the catheads to her stem, each with a square break (a 0.2 m ramp the walkers take as the ladder's steps).
@@ -116,6 +117,7 @@ export const BARQUE = {
       { x: 0.62, z0: 47.2, z1: 48.4 }, { x: 0.62, z0: 26.0, z1: 27.2 }, { x: 1.62, z0: 43.8, z1: 44.75 },
       { x: 1.2, z0: 29.0, z1: 30.25 }, { x: 1.2, z0: 40.4, z1: 41.6 }, { x: 1.2, z0: 17.6, z1: 18.8 }, { x: 0.9, z0: 6.4, z1: 7.4 },
       { cx: BINNACLE[0], hx: 0.45, z0: BINNACLE[1] - 0.32, z1: BINNACLE[1] + 0.32 }],   // the binnacle, off the middle line: its pedestal, hood and corrector spheres (Phase 14)
+    compass: [BINNACLE[0], 1.02, BINNACLE[1] - 0.06, 0.02, 1.35],   // on the binnacle's head, under the hood
     ownFife: true, mastPaint: '#e2d2a6', mastSides: 14,
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
     fenders: [5.0, 20.0, 38.0],   // (the after pair forward of the poop: her quarter boat hangs abreast the chart house)
@@ -136,9 +138,9 @@ export const BARQUE = {
   // her skin) and painted black ports along it (ports: hulls.js), a clipper bow with a short knee under the bowsprit, an
   // elliptical counter
   hull: { name: 'four-masted barque', bow: 'clipper', knee: 0.5, stern: 'counter', keel: { fwd: 0.6, toe: 0.24, root: 0.12, foot: 0.09 },
-    transom: 'hull', wale: [], band: [0.8, 1.5], ports: { z0: 7.4, z1: 42.0, step: 2.6, w: 0.5, h: 0.4, color: '#16181b' }, gilt: '#d7b157',
+    transom: 'hull', wale: [[0.72 / (0.15 * BDK), 0.012 / BDK, 'gilt', 0.05 / BDK]], band: [0.8, 1.5], ports: { z0: 7.4, z1: 42.0, step: 2.6, w: 0.5, h: 0.4, color: '#16181b' }, gilt: '#d7b157',
     paint: { hull: '#1d2024', stripe: '#ebe6da', bottom: '#8a3a2a', boot: '#e9e3d4' } },
-  shape: { dS: [0.4, 0.3, 0.26, 0.24, 0.26, 0.34, 0.5, 0.66], deck: { from: -0.45, ramp: 6, share: 0.55 }, raised: [POOP, FOC],
+  shape: { stem: { back: 0.3, over: 0.7, ease: 1.5, run: 1 }, dS: [0.4, 0.3, 0.26, 0.24, 0.26, 0.34, 0.5, 0.66], deck: { from: -0.45, ramp: 6, share: 0.55 }, raised: [POOP, FOC],
     counter: { len: 2.2, knuckle: 1.5, sweep: 1.6, taper: 0.5, rake: 0.6 } },
   // the harbour tow (tow.js): its fee, how fast the tug tows her, where it leaves her
   tow: { fee: 400, speed: 2.2, out: 260, inOff: 90, near: 600 },
@@ -285,7 +287,7 @@ function buildDeckGear(B, D, G, K) {
   { // the binnacle, to starboard ahead of the wheel (her wheel and its standard are helmseats.js's, at the helm: rig.wheel)
     const [bx, bz] = GEAR.binnacle, by = dy(bz);
     D.geo(new THREE.CylinderGeometry(0.16, 0.22, 1.0, 8), C.trim, D.at(bx, by + 0.5, bz));                       // the binnacle's pedestal
-    D.geo(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.brass, D.at(bx, by + 0.97, bz));  // its brass hood
+    D.geo(new THREE.SphereGeometry(0.2, 8, 6, 0, Math.PI, 0, Math.PI / 2), C.brass, D.at(bx, by + 0.97, bz));  // its brass hood, open aft over the compass (rig.compass: helmseats.js)
     D.box(0.62, 0.04, 0.06, C.brass, bx, by + 0.92, bz);
     D.geo(new THREE.CylinderGeometry(0.205, 0.17, 0.08, 10), C.brass, D.at(bx, by + 0.98, bz));                   // the hood's collar on the pedestal                                                          // the arms of the corrector spheres
     for (const sx of [1, -1]) D.geo(new THREE.SphereGeometry(0.075, 8, 6), '#3a5a3a', D.at(bx + sx * 0.3, by + 0.92, bz));   // the corrector spheres
@@ -300,7 +302,7 @@ function buildDeckGear(B, D, G, K) {
     B.box(0.12, h, 0.12, OAK, 0, y + h / 2, fz);
     D.tag('fiferail');
     for (let k = 0; k < 10; k++) { const x = lerp(-w + 0.12, w - 0.12, k / 9); D.rod(V(x, y + h - 0.07, fz), V(x, y + h + 0.16, fz), 0.018, 0.024, C.margin, 4, true); }
-    for (const sx of [1, -1]) for (const u of [0.35, 0.75]) D.geo(new THREE.TorusGeometry(0.13, 0.032, 4, 9), C.rope, D.at(sx * (w - 0.12) * u, y + h - 0.12, fz + 0.06, 0, 0, 0, 1, 1.6, 1));   // coils hung on the pins
+    for (const sx of [1, -1]) for (const u of [0.35, 0.75]) D.geo(new THREE.TorusGeometry(0.13, 0.032, 4, 7), C.rope, D.at(sx * (w - 0.12) * u, y + h - 0.12, fz + 0.06, 0, 0, 0, 1, 1.6, 1));   // coils hung on the pins
   }
   // ── pin rails inside her bulwarks abreast of every mast: a heavy rail on knees, a row of pins, coils hung on them ──
   for (const m of G.masts) for (const sx of [1, -1]) {
@@ -310,7 +312,7 @@ function buildDeckGear(B, D, G, K) {
     for (const z of [z0 + 0.3, z1 - 0.3]) B.box(0.1, 0.78, 0.1, OAK, x(z), dy(z) + 0.39, z);
     D.tag('barquepinrails');
     for (let k = 0; k < 8; k++) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.rod(V(x(z), y(z) - 0.06, z), V(x(z), y(z) + 0.17, z), 0.018, 0.024, C.margin, 4, true); }
-    for (const k of [1, 4, 6]) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.geo(new THREE.TorusGeometry(0.13, 0.03, 4, 9), C.rope, D.at(x(z), y(z) - 0.17, z, 0, Math.PI / 2, 0, 1, 1.6, 1)); }
+    for (const k of [1, 4, 6]) { const z = lerp(z0 + 0.15, z1 - 0.15, k / 7); D.geo(new THREE.TorusGeometry(0.13, 0.03, 4, 7), C.rope, D.at(x(z), y(z) - 0.17, z, 0, Math.PI / 2, 0, 1, 1.6, 1)); }
   }
   // ── the midship house: a door in each side wall forward and aft (deckhouse.js draws its after door), boats on skids over it ──
   { const h = G.houses.find((q) => q.slide === false), zm = (h.z0 + h.z1) / 2, top = dy(zm) + h.h, tw = top + 0.025, wb = h.w, wt = wb * 0.89;

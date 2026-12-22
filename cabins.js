@@ -61,6 +61,7 @@ import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckS
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -69,6 +70,9 @@ const WALK = 1.25, ACC = 10;                // walking in the cabin: m/s, m/s^2
 const BODY = 0.19;                          // how close the body's centre comes to furniture, m
 const FOV = 64, NEAR = 0.04;                // the inside camera
 const EYE = 1.46;                           // eye height above the cabin sole when standing
+const BODY_LOW = 0.13;                      // in a low cabin you go bent, between the berths' fronts
+const BODY_FWD = 0.15;                      // and past the bunks and the mast forward, turned a little sideways
+const HEAD = 0.15;                          // your eyes stay this far under the deckhead or its beams: you stoop where it is lower
 const DOWN_T = 1.15, UP_T = 0.95, FADE = 0.24;   // the ladder, down and up (s); the fade on deck (s)
 
 // Material codes (the batch's aDeck attribute): patterns drawn in the cabin shader.
@@ -89,6 +93,8 @@ const PALS = {
   yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f' },
   varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e6dcc6', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f' },
   mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#e2d6bf', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },
+  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
+  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the barque: white and gold, mahogany overhead)
   work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c' },
   white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f' },
   expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f' },
@@ -137,10 +143,10 @@ function houseHull(tier) {
 //             it at z with an open doorway (dx: the doorway's middle, + to port), the room forward of it named name (a ship's
 //             hold and her crew's fo'c'sle beyond it, the brigantine) }; cabinfit.js furnishes it
 const SPECS = {
-  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy' },
+  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
   // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht',
-    fwd: { z1: 3.95, step: 0.2, name: 'forepeak', hatch: [3.55, 3.93] } },
+    fwd: { z1: 3.95, step: 0.2, name: 'forepeak', doorX: 0.17, hatch: [3.55, 3.93] } },
   2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22, room: 'saloon', pal: 'varnish',
     fwd: { z1: 4.4, step: 0.15, name: "fo'c'sle", hatch: [3.1, 4.3] } },
   3: { sole: -0.6, za: 2.34, zf: 4.86, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.26, room: 'saloon', pal: 'mahogany',   // under the deckhouse (z 2.3 to 4.6)
@@ -152,7 +158,7 @@ const SPECS = {
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.33, za: 0.84, zf: 3.14, xs: 0.3, seat: -0.03, shelf: 0.29, berth: -0.03, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white' },
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.0, chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
@@ -161,13 +167,14 @@ const SPECS = {
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
-SPECS[tierOf('yacht')] = { sole: -0.18, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.12, shelf: 0.42, berth: 0.12, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
-  counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer',   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
+SPECS[tierOf('yacht')] = { sole: -0.3, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.05, shelf: 0.4, berth: 0.05, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8, board: 0.34, chart: [0, 0.46, 0.7],
+  counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer', roam: 1.0,   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
   fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
 // bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
-SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, room: 'poop cabin' };
+SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, room: 'poop cabin',
+  fwd: { z1: 7.9, step: 0, name: 'hold', door: 'door', hatch: [3.7, 5.7], hw: 0.8 } };   // (her hold, under the hatch: you walk forward into it)
 
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
 // that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
@@ -181,10 +188,10 @@ CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.us
 // forward under her high deck to the bulkhead at 2.3 with the galley along its starboard side (galley.js lays it out as the
 // three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
 // bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
-onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahogany' }; });
+onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'greatcabin' }; });
 // The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
-onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'mahogany' }; });
+onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'saloon' }; });
 // The journal within reach (Phase 9, Colin's call of 14 December 2026). The barque's bookshelves are far forward of where you
 // could walk below (walkZ1 1.0, as the brigantine's; she now walks forward to the hold, but the book stays where you land),
 // so her ship's journal lies to port by the ladder instead, where you stand:
@@ -208,8 +215,8 @@ const journalSpot = (plan, { tier }) => {
   else if (j.z > plan.walk.z1 + JOURNAL_NEAR.ahead * j.r) j.z = plan.walk.z1;   // (at the end of the walk on the shelf's side, so the stove and the chart do not take E)
 };
 CABIN_HOOKS.plan.push(journalSpot);
-SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', prisms: [6.3, 6.9] } };
-CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
+SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', doorX: 0.3, prisms: [6.3, 6.9] } };
+CABIN_HOOKS.build.push(Object.assign((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null), { pre: true }));   // (in the cabin's own batch)
 export const hasCabinFor = (tier) => !!SPECS[tier];
 export const cabinSpec = (tier) => SPECS[tier] || null;
 
@@ -433,6 +440,19 @@ function drawChart(g, w, h) {   // an old sea chart: soundings, a coast, a compa
   g.strokeStyle = '#5a4330'; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
   g.fillStyle = '#5a4330'; g.font = 'italic bold 17px serif'; g.textAlign = 'left'; g.fillText('The Driftwood Keys', 26, h - 24);
 }
+// Flat pictures on a bulkhead you face looking forward, cut from one sheet: [geometry, x, y, z, u, v, w, h] (the last four on a 512 square).
+function faceSheet(list) {
+  const pos = [], nor = [], uv = [], idx = []; let n = 0;
+  for (const [g, x, y, z, u, v, w, h] of list) {
+    const P = g.attributes.position, T = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { pos.push(x - P.getX(i), y + P.getY(i), z); nor.push(0, 0, -1); uv.push((u + T.getX(i) * w) / 512, 1 - (v + (1 - T.getY(i)) * h) / 512); }
+    for (const k of g.index.array) idx.push(k + n);
+    n += P.count; g.dispose();
+  }
+  const g = new THREE.BufferGeometry(); g.setIndex(idx);
+  for (const [k, a, c] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aDeck', new Array(n).fill(0), 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), c));
+  return g;
+}
 function drawDial(kind) {
   return (g, w, h) => {
     const c = w / 2; g.fillStyle = '#f3ead6'; g.beginPath(); g.arc(c, c, c, 0, Math.PI * 2); g.fill();
@@ -469,23 +489,69 @@ function shapePiece(B, shape, map, normal, color, code, segs = 12) {
 }
 const circle = (path, cx, cy, r, n = 20) => { path.moveTo(cx + r, cy); for (let i = 1; i <= n; i++) { const a = -i / n * Math.PI * 2; path.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return path; };
 
-// A walk on forward (S.walkFwd, the barque's): through the saloon's door into the hold, through the next doorway into the
-// half deck. plan.walk stays the saloon's rectangle (the tests and the E spots use it); plan.walk.zones are the rectangles
-// you may stand in, each doorway a narrow one overlapping the rooms either side, and plan.blocks the furniture standing
-// in them (from the fit hook, its own extents), each grown by the body's reach.
+// The walk on forward: through the main room's door into the next compartment, and through its doorway into the one beyond.
+// Every cabin with a second compartment has it, but for a mere hatch in the bulkhead (the smack's fish hold). plan.walk stays
+// the main room's rectangle (the tests and the E spots use it); plan.walk.zones are the rectangles you may stand in, each
+// doorway a narrow one overlapping the rooms either side, and plan.blocks the furniture standing in them (from the fit hook,
+// its own extents), each grown by the body's reach. S.walkFwd { hold, half }: how far a ship's cargo and bunks stand in from
+// her sides, where the hook gives no blocks for them.
 function walkForward(plan, { S, F, zf, zx, sole2, door, partDoor, xh, masts, blocks }) {
-  const W = plan.walk, zp = partDoor ? partDoor.z : zx, y = sole2 + 0.25;
+  const W = plan.walk, R = S.walkFwd ? plan.body : Math.min(plan.body, BODY_FWD), zp = partDoor ? partDoor.z : zx, y = sole2 + 0.25, ship = S.walkFwd || {};
   const minX = (z0, z1) => { let m = 9; for (let z = z0; z <= z1 + 1e-6; z += 0.2) m = Math.min(m, xh(Math.min(z, z1), y)); return m; };
-  const room = (z0, z1, inset) => { const x = Math.max(0.3, minX(z0, z1) - inset - BODY); return { x0: -x, x1: x, z0, z1 }; };
-  const gap = (d, z) => ({ x0: d.x0 + BODY - 0.04, x1: d.x1 - BODY + 0.04, z0: z - 0.3, z1: z + 0.32 });
-  const zones = [{ x0: -W.x, x1: W.x, z0: W.z0, z1: W.z1 }, { ...gap(door, zf), z0: W.z1 - 0.05 }, room(zf + 0.24, zp - 0.24, S.walkFwd.hold ?? 0.5)];
-  if (partDoor) zones.push(gap(partDoor, zp), room(zp + 0.24, zx - 0.4, S.walkFwd.half ?? 0.7));
+  const room = (z0, z1, inset) => { const x = Math.max(0.12, minX(z0, z1) - inset - R); return { x0: -x, x1: x, z0, z1 }; };
+  const gap = (d, z) => ({ x0: d.x0 + R - 0.04, x1: d.x1 - R + 0.04, z0: z - 0.3, z1: z + 0.32 });
+  const main = { x0: -W.x, x1: W.x, z0: W.z0, z1: W.z1 }, ahead = { x0: -W.x, x1: W.x, z0: W.z1 - 0.05, z1: zf - plan.body - 0.02 };   // (ahead: right up to the bulkhead, bent where the deck comes down)
+  if (!F || door.kind === 'hatch') { W.zones = [main, ahead]; plan.blocks.push(...blocks.map((b) => ({ x0: b.x0 - R, x1: b.x1 + R, z0: b.z0 - R, z1: b.z1 + R }))); return; }
+  const zones = [main, { ...gap(door, zf), z0: W.z1 - 0.05 }, room(zf + 0.24, zp - (partDoor ? 0.24 : 0.3), ship.hold ?? (S.walkFwd ? 0.5 : 0.06))];
+  if (partDoor) zones.push(gap(partDoor, zp), room(zp + 0.24, zx - 0.4, ship.half ?? (S.walkFwd ? 0.7 : 0.06)));
+  if (!S.walkFwd) zones.push(ahead);
   W.zones = zones;
   if (door.kind === 'door') { const w = 2 * door.dw; blocks.push({ x0: door.x1 - 0.02, x1: door.x1 + 0.3 * w, z0: zf, z1: zf + 0.97 * w }); }   // the door, hooked back open
   for (const m of masts) if (m.z > zf) blocks.push({ x0: -m.r - 0.03, x1: m.r + 0.03, z0: m.z - m.r - 0.03, z1: m.z + m.r + 0.03 });
-  plan.blocks.push(...blocks.map((b) => ({ x0: b.x0 - BODY, x1: b.x1 + BODY, z0: b.z0 - BODY, z1: b.z1 + BODY })));
+  plan.blocks.push(...blocks.map((b) => ({ x0: b.x0 - R, x1: b.x1 + R, z0: b.z0 - R, z1: b.z1 + R })));
   plan.sole2 = sole2;
+  plan.doors = [[door, zf], ...(partDoor ? [[partDoor, zp]] : [])].map(([d, z]) => ({ x: (d.x0 + d.x1) / 2, x0: d.x0 + R - 0.03, x1: d.x1 - R + 0.03, z }));
   plan.camBox.z1 = zx - 0.12;
+}
+// How high your eyes are at z: standing where there is room for it, else bent under the deckhead (its beams), easing down as you come to it.
+function eyeLine(plan, roam, ceil, floor, z0, z1) {
+  const n = 48, A = new Float32Array(n + 1), at = (z) => { let m = 9; for (let d = -0.24; d <= 0.241; d += 0.08) m = Math.min(m, ceil(clamp(z + d, z0, z1))); return m; };
+  for (let i = 0; i <= n; i++) { const z = lerp(z0, z1, i / n); let sum = 0; for (let d = -2; d <= 2; d++) sum += at(z + d * 0.05); A[i] = sum / 5 - HEAD; }
+  plan.eyeY = (z) => { const u = clamp((z - z0) / (z1 - z0), 0, 1) * n, i = Math.min(n - 1, Math.floor(u)); return Math.min(floor(z) + roam, lerp(A[i], A[i + 1], u - i)); };
+}
+// What each spot acts on, for looking at it: at [x, z], y its height, zr half its length along the boat, r how far off you reach it.
+// A spot that comes without (a build hook's) is taken to stand outboard of its place on the walk, at table height.
+function aimSpots(plan, ctx) {
+  const W = plan.walk, { S, xh, sole, galley, tank, ice, chartY, chartZ, book } = ctx, chartX = S.chartAt ? S.chartAt.x : 0, side = (y, k = 0.2) => (z) => Math.max(S.xs + 0.08, Math.min(S.xs + 0.3, xh(z, y) - k));
+  const AT = {
+    up: () => ({ x: 0, z: plan.za, y: sole + 0.9 }), chart: () => ({ x: chartX, z: chartZ, y: chartY(0.36) }),
+    bunk: (sp) => ({ x: S.xs + 0.3, z: (plan.za + 0.5 + plan.zf) / 2, y: S.berth + 0.1, zr: (plan.zf - plan.za - 0.5) / 2 - 0.1, long: true }),
+    journal: () => book, stove: () => ({ x: -(S.xs + 0.22), z: (galley.stove.z0 + galley.stove.z1) / 2, y: sole + 0.92 }), sink: () => ({ x: -(S.xs + 0.22), z: galley.sink.z, y: sole + 0.88 }),
+    tank: () => ({ x: -(S.xs + 0.1), z: tank.z, y: sole + 0.9 }), ice: () => ({ x: -(S.xs + 0.1), z: ice.z, y: sole + 0.9 }),
+  };
+  for (const sp of plan.spots) {
+    if (!sp.at) { const a = AT[sp.id] ? AT[sp.id](sp) : null, x = a ? a.x : Math.abs(sp.x) > 0.1 && Math.abs(sp.x) >= W.x - 0.06 ? sp.x + Math.sign(sp.x) * 0.35 : sp.x; sp.at = [x, a ? a.z : sp.z]; sp.y = a ? a.y : sole + 0.85; sp.aimZr = a ? a.zr || 0 : sp.zr || 0; sp.long = !!(a && a.long); }
+    else if (sp.y == null) sp.y = sole + 0.7;
+    if (sp.reach == null) {   // from the nearest place you can stand, and a step more
+      const zs = (W.zones || [W]).concat(W), d = Math.min(...zs.map((q) => Math.hypot(clamp(sp.at[0], q.x0 ?? -W.x, q.x1 ?? W.x) - sp.at[0], Math.max(0, Math.abs(clamp(sp.at[1], q.z0, q.z1) - sp.at[1]) - (sp.aimZr || 0)))));
+      sp.reach = clamp(d + 0.6, 0.9, 1.6);
+    }
+  }
+}
+/** What E uses: the thing you look at within reach (yaw from ahead, + to port; pitch down +). From the foot of the ladder, looking at nothing, the way up. Pure (tests). */
+export function pickSpot(plan, me, yaw, pitch, { night = false, hold = true } = {}) {
+  const ey = plan.eyeY(me.z); let best = null, bd = 1e9, up = null;
+  for (const sp of plan.spots) {
+    if ((sp.id === 'bunk' && !night) || (sp.id === 'hold' && !hold)) continue;
+    const dx = sp.at[0] - me.x; let z = sp.at[1];
+    if (sp.aimZr) { const c = Math.cos(yaw), s = Math.sin(yaw), t = Math.abs(s) > 0.05 && dx / s > 0 ? me.z + dx / s * c : me.z + Math.sign(c) * 9; z = clamp(t, z - sp.aimZr, z + sp.aimZr); }   // (a long thing: the part of it you face)
+    const dz = z - me.z, d = Math.hypot(dx, dz);
+    if (sp.id === 'up' && Math.hypot(me.x - sp.x, me.z - sp.z) < Math.min(sp.r, 0.55)) up = sp;
+    if (d > (sp.reach ?? sp.r)) continue;
+    const a = Math.hypot(wrap(Math.atan2(dx, dz) - yaw), 0.45 * (Math.atan2(ey - sp.y, Math.max(d, 0.25)) - pitch)) + (sp.long ? 0.12 : 0);
+    if (a < 0.72 && a < bd) { bd = a; best = sp; }
+  }
+  return best || up;
 }
 // Keep p (boat space) in the zones the body stood in (ox, oz): slid along their edges, never across a bulkhead into another;
 // then out of any block, by the shortest way.
@@ -498,7 +564,7 @@ export function constrainZones(p, ox, oz, zones, blocks) {
     p.x = best[0]; p.z = best[1];
   }
   for (const b of blocks) if (p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) {
-    const out = [[b.x0, p.z, p.x - b.x0], [b.x1, p.z, b.x1 - p.x], [p.x, b.z0, p.z - b.z0], [p.x, b.z1, b.z1 - p.z]].filter(([x, z]) => zones.some((q) => inZ(q, x, z)));
+    const out = [[b.x0, p.z, p.x - b.x0], [b.x1, p.z, b.x1 - p.x], [p.x, b.z0, p.z - b.z0], [p.x, b.z1, b.z1 - p.z]].filter(([x, z]) => zones.some((q) => inZ(q, x, z)) && !blocks.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1));   // (never out of one thing into the next)
     if (!out.length) { p.x = ox; p.z = oz; continue; }
     out.sort((a, c) => a[2] - c[2]); p.x = out[0][0]; p.z = out[0][1];
   }
@@ -595,11 +661,12 @@ export function buildInterior(tier, up = {}) {
     for (const sx of [1, -1]) { const x = xWall(yc, (za + zr) / 2) - 0.03; B.box(0.05, 0.06, zr - za, PAL.beam, sx * x, yc - 0.03, (za + zr) / 2, 0, 0, 0, PANEL); }
   }
   // forward of the roof: the deck right across, and the step from the ceiling down to it
-  const chartZ = zf > zr + 1e-3 ? zr : zf;
-  const chartY = (hh) => chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
+  const CA = S.chartAt || null, chartX = CA ? CA.x : 0;   // (S.chartAt { x, y, w, dials }: a cabin whose chart hangs beside the door in the forward bulkhead, not on the step over your head)
+  const zst = zr - 0.04, chartZ = CA ? zf : zf > zr + 1e-3 ? zst : zf;   // (zst: the step down from the roof stands a hand aft of the raked front, which leaned through it)
+  const chartY = (hh) => CA ? sole + CA.y : S.board ? clamp(sole + 1.02, yd(zr) + hh / 2 + 0.05, yc - hh / 2 - 0.05)   : chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
-    B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
+    B.quad(V(-xb, y0, zst), V(xb, y0, zst), V(xt, yc, zst), V(-xt, yc, zst), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
   }
   // (the catamaran's saloon looks forward too: fleet.js 'cathouse', the pair of panes in her front; z = where the outer face is there)
   const fore = S.house && zf <= zr + 1e-3 ? { x: wt * 0.43, w: (wt * 0.76 - 0.07) / 2, y: top - 0.27, h: 0.125, z: h.z1 - rake * (top - 0.27 - deckAt((h.z0 + h.z1) / 2) + 0.02) / (tw - deckAt((h.z0 + h.z1) / 2) + 0.02) } : null;
@@ -744,6 +811,9 @@ export function buildInterior(tier, up = {}) {
   const run = (z0, z1, fn) => { const n = Math.max(2, Math.ceil((z1 - z0) / 0.16)); for (let i = 0; i < n; i++) fn(lerp(z0, z1, i / n), lerp(z0, z1, (i + 1) / n)); };
   const zLadder = za + 0.55 + S.ladder;                  // furniture starts forward of the ladder's foot... the lockers fill the corners beside it
   const zStove0 = zf - 0.42;
+  // A shelf's fiddle: a rail along its inner edge (`in` m in from the hull at the shelf's height ys), following the hull's curve.
+  const fiddle = (sx, z0, z1, ys, inn) => run(z0 + 0.02, z1 - 0.02, (a, b) => { const xa = xh(a, ys) - inn, xb = xh(b, ys) - inn, l = Math.hypot(b - a, xb - xa);
+    B.box(0.02, 0.05, l + 0.004, COL.wood, sx * (xa + xb) / 2, ys + 0.022, (a + b) / 2, 0, sx * Math.atan2(xb - xa, b - a), 0, PANEL); });
   // Settee: a panelled front, a cushion, a back cushion leaning on the hull, a shelf with a fiddle behind it.
   let bookZ = null, bookZ1 = null;   // the open bookshelf to starboard (the journal lives there), or the port one when the starboard side has none
   const settee = (sx, z0, z1) => {
@@ -771,8 +841,7 @@ export function buildInterior(tier, up = {}) {
       for (const o of [-0.22, 0.22]) B.geo(new THREE.SphereGeometry(0.011, 6, 4), COL.brass, B.at(sx * (xm - 0.043) + sx * o * lp * Math.sin(yaw), ym + 0.02, zm + o * lp), METAL);
     }
     // the fiddle along the shelf's edge
-    const xf = xh((z0 + z1) / 2, ysh) - 0.17;
-    B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * xf, ysh + 0.022, (z0 + z1) / 2, 0, 0, 0, PANEL);
+    fiddle(sx, z0, z1, ysh, 0.17);
   };
   // Bunk: the made-up berth with a lee board, mattress, patchwork quilt turned down at the head, a pillow forward.
   const bunkAt = (sx, z0, z1) => {
@@ -806,7 +875,7 @@ export function buildInterior(tier, up = {}) {
     }
     // a shelf along the hull above the bunk, and its fiddle
     run(z0, z1, (a, b) => { const n = V(0, 1, 0), ys = ysh + 0.06, x0a = xh(a, ys) - 0.15, x0b = xh(b, ys) - 0.15; B.quad(V(sx * x0a, ys, a), V(sx * x0b, ys, b), V(sx * xh(b, ys), ys, b), V(sx * xh(a, ys), ys, a), COL.wood, n, n, n, n, PANEL); });
-    B.box(0.02, 0.05, z1 - z0 - 0.04, COL.wood, sx * (xh((z0 + z1) / 2, ysh + 0.06) - 0.15), ysh + 0.082, (z0 + z1) / 2, 0, 0, 0, PANEL);
+    fiddle(sx, z0, z1, ysh + 0.06, 0.15);
   };
   // Books, jars and a shell on a shelf (x0 = the shelf's inner edge at the middle).
   const shelfThings = (sx, z0, z1, ys, seed) => {
@@ -814,12 +883,12 @@ export function buildInterior(tier, up = {}) {
     let z = z0, k = seed;
     const rnd = () => { k = (k * 9301 + 49297) % 233280; return k / 233280; };
     while (z < z1 - 0.05) {
-      const xin = xh(z, ys + 0.1) - 0.15;
+      const inAt = (q) => Math.min(xh(q, ys + 0.1), xh(q, ys + 0.002)) - 0.15, xin = Math.min(inAt(z), inAt(z + 0.08));   // (they stand on the shelf: where the hull flares, set out by its width higher up, their feet were behind the lining)
       if (rnd() < 0.78) {   // a run of books
         const n = 3 + Math.floor(rnd() * 6);
         for (let i = 0; i < n && z < z1 - 0.04; i++) {
           const t = 0.022 + rnd() * 0.02, hgt = 0.13 + rnd() * 0.07, d = 0.1 + rnd() * 0.03, lean = i === n - 1 ? 0.18 : 0;
-          B.box(d, hgt, t, COL.books[Math.floor(rnd() * COL.books.length)], sx * (xin + 0.02 + d / 2), ys + hgt / 2 + 0.002, z + t / 2, lean, 0, 0);
+          B.box(d, hgt, t, COL.books[Math.floor(rnd() * COL.books.length)], sx * (inAt(z + t / 2) + 0.02 + d / 2), ys + hgt / 2 + 0.002, z + t / 2, lean, 0, 0);
           z += t + 0.002;
         }
         z += 0.03 + rnd() * 0.05;
@@ -859,12 +928,12 @@ export function buildInterior(tier, up = {}) {
       const pm = new THREE.Mesh(pg, picture('plate-' + key, 256, Math.round(256 * hh / w), plaque(text, sub))); pm.position.set(x, y, z); pm.name = 'cabin-plate'; group.add(pm);
     },
   });
-  let clock = null;   // { hour, min, glass }: the hands of the clock and the barometer (lightUp turns them)
+  let clock = null;   // { hour, min, glass }: the hands of the clock and the barometer (lightUp turns them; dir -1: on a bulkhead you face looking forward)
+  const hand = (len, w, col, x, z, y) => { const g = new THREE.BoxGeometry(w, len, 0.003); g.translate(0, len * 0.38, 0); g.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(24), 1)); const m = new THREE.Mesh(g, picture('hand-' + col, 4, 4, (c, a, b) => { c.fillStyle = col; c.fillRect(0, 0, a, b); })); m.position.set(x, y, z); m.name = 'cabin-hand'; group.add(m); return m; };
   // What makes a cabin you move about in a home: a clock and a glass that work, curtains, a rug, grab rails, a reading lamp, boots by the door.
   const roamFit = () => {
     B.tag('cabin-dials');   // on the after bulkhead to starboard, over the settee (under the place of the wall chart)
     const zb = za + 0.014, dy = yseat + 0.32;
-    const hand = (len, w, col, x, z) => { const g = new THREE.BoxGeometry(w, len, 0.003); g.translate(0, len * 0.38, 0); g.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(24), 1)); const m = new THREE.Mesh(g, picture('hand-' + col, 4, 4, (c, a, b) => { c.fillStyle = col; c.fillRect(0, 0, a, b); })); m.position.set(x, dy, z); m.name = 'cabin-hand'; group.add(m); return m; };
     for (const [x, key] of [[-0.62, 'clock'], [-0.84, 'glass']]) {
       const dg = new THREE.CircleGeometry(0.075, 28); dg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(dg.attributes.position.count), 1));
       const dm = new THREE.Mesh(dg, picture('dial-' + key, 256, 256, drawDial(key))); dm.position.set(x, dy, zb + 0.022); dm.name = 'cabin-dial'; group.add(dm);
@@ -872,7 +941,7 @@ export function buildInterior(tier, up = {}) {
       B.geo(new THREE.CylinderGeometry(0.084, 0.09, 0.03, 24, 1, true), COL.brass, B.at(x, dy, zb + 0.016, Math.PI / 2, 0, 0), METAL);
       B.geo(new THREE.TorusGeometry(0.08, 0.009, 6, 26), COL.brass, B.at(x, dy, zb + 0.03), METAL);
     }
-    clock = { hour: hand(0.045, 0.008, '#2a2420', -0.62, zb + 0.026), min: hand(0.066, 0.005, '#2a2420', -0.62, zb + 0.03), glass: hand(0.066, 0.005, '#7a1f17', -0.84, zb + 0.028) };
+    clock = { hour: hand(0.045, 0.008, '#2a2420', -0.62, zb + 0.026, dy), min: hand(0.066, 0.005, '#2a2420', -0.62, zb + 0.03, dy), glass: hand(0.066, 0.005, '#7a1f17', -0.84, zb + 0.028, dy) };
     if (wins) {   // curtains drawn back at the ends of the side windows, on a brass rod
       B.tag('cabin-curtains');
       const yt = WY + WH + 0.035, yb = WY - WH - 0.05, k = xWall(yb, 0) - xWall(yt, 0), a = wins[0][0] - 0.045, b = wins[wins.length - 1][1] + 0.045;
@@ -908,20 +977,46 @@ export function buildInterior(tier, up = {}) {
       lamps.push({ local: V(x, y - 0.05, z - 0.14), col: new THREE.Color('#ffc274'), power: 0.09, flicker: 0.4 });
     }
   };
+  // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
+  // roof, at eye height), the clock and the barometer either side
+  const chartBoard = () => { B.tag('cabin-chart');
+    const cw = CA ? CA.w : S.board || 0.5, chh = cw * 0.72, cy = chartY(chh), cz = chartZ - 0.006;   // (S.board: a low cabin with a doghouse over its after end has it on the doghouse's forward end)
+    const faces = [[new THREE.PlaneGeometry(cw, chh), 0, 0, 0, 0, 0, 512, 368]];   // the chart and the two dials: one picture, one draw
+    for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(chartX + x, y, chartZ - 0.008), METAL);
+    const one = CA ? CA.dials : S.board ? null : bunk ? 0.43 : null;   // (with the stove in, its flue comes up on the starboard side: the two dials hang one over the other to port)
+    for (const [xs0, key, up2] of [[-0.43, 'clock', 0.1], [0.43, 'baro', -0.1]]) {
+      const x = one ?? (S.board ? Math.sign(xs0) * (cw / 2 + 0.11) : xs0), dy = S.board ? 0 : one == null ? 0.12 : up2, gl = key === 'clock' ? 0 : 136;
+      if (Math.abs(x) + 0.08 > (CA ? xh(chartZ, cy) : xWall(cy + dy, chartZ))) continue;
+      faces.push([new THREE.CircleGeometry(0.065, 24), x - chartX, dy, -0.006, gl, 376, 128, 128]);
+      const zh = chartZ - 0.015; clock ||= { dir: -1 };
+      if (key === 'clock') { clock.hour = hand(0.04, 0.008, '#2a2420', x, zh, cy + dy); clock.min = hand(0.056, 0.005, '#2a2420', x, zh - 0.002, cy + dy); } else clock.glass = hand(0.056, 0.005, '#7a1f17', x, zh, cy + dy);
+      B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + dy, chartZ - 0.012), METAL);
+      B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + dy, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
+      Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + dy, chartZ - 0.02, 0, Math.PI, 0));
+    }
+    if (clock && !(clock.hour && clock.glass)) clock = null;
+    const pm = new THREE.Mesh(faceSheet(faces), picture('chart-dials', 1024, 1024, (g) => {
+      g.scale(2, 2); drawChart(g, 512, 368); g.translate(0, 376); drawDial('clock')(g, 128, 128); g.translate(136, 0); drawDial('glass')(g, 128, 128);
+    })); pm.name = 'cabin-chart'; pm.position.set(chartX, cy, cz); group.add(pm);
+  };
   if (S.sit) {
     // ── a sitting cabin (the sloop's cuddy): a berth each side running forward into the bow. With a galley (S.galley) the
     //    starboard berth stops short of it and the galley, at sitting height, takes the forward end of that side. ──
     const zg = S.galley ? zf - S.galley : zf;
     for (const sx of [1, -1]) { const z1 = sx < 0 ? zg - 0.03 : zf; if (bunk && sx > 0) bunkAt(sx, za + 0.42, z1); else settee(sx, za + 0.42, z1); }
     shelfThings(-1, za + 0.5, zg - 0.12, ysh, 11);
-    if (S.roam) {   // (the catamaran's saloon is lived in: the hold's locker under the starboard settee, the chart spread on the table)
-      locker(-1, xs - 0.022, sole + 0.06, yseat - 0.1, za + 0.56, zg - 0.12, 2);
+    if (S.roam) locker(-1, xs - 0.022, sole + 0.06, yseat - 0.1, za + 0.56, zg - 0.12, 2);   // (a cabin you move about in: the hold's locker under the starboard settee)
+    if (S.roam && S.house) {   // (the catamaran's saloon is lived in: the chart spread on the table)
       const pg = new THREE.PlaneGeometry(0.4, 0.29); pg.rotateX(-Math.PI / 2); pg.rotateY(Math.PI); pg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(4), 1));
       const pm = new THREE.Mesh(pg, picture('chart', 512, 368, drawChart)); pm.position.set(0.2, sole + 0.637, zf - 0.76); pm.name = 'cabin-chart'; group.add(pm);
       B.tag('cabin-chart'); for (const [x, z] of [[0.03, -0.12], [0.37, -0.12], [0.37, 0.12]]) B.geo(new THREE.CylinderGeometry(0.018, 0.022, 0.018, 10), COL.brass, B.at(0.2 + (x - 0.2) * 0.98, sole + 0.647, zf - 0.76 + z), METAL);   // brass weights on its corners
       roamFit();
     }
-    if (!bunk) shelfThings(1, za + 0.5, zf - 0.1, ysh, 29);
+    shelfThings(1, za + 0.5, zf - 0.1, bunk ? ysh + 0.06 : ysh, 29);
+    if (CA || S.board) chartBoard();   // (the chart and the dials on her forward bulkhead)
+    if (S.roam && !S.house) {   // a rug between the berths; a grab rail each side under the deckhead
+      B.tag('cabin-rug'); B.box(2 * xs - 0.08, 0.006, zf - za - 0.75, COL.rug, 0, sole + 0.003, (za + zf) / 2 + 0.14, 0, 0, 0, RUG);
+    }
     if (S.galley) {
       galley = galleyUnit({ ...galleyCtx(), counter: S.counter }, zg, zf);
       // the galley's after end: a panel from the counter's front out to the hull, down to the sole
@@ -1035,30 +1130,13 @@ export function buildInterior(tier, up = {}) {
       B.geo(new THREE.SphereGeometry(0.022, 6, 4), COL.glowLamp, B.at(lx - 0.03, ly - 0.09, lz - 0.05), GLOW);
       lamps.push({ local: V(lx - 0.03, ly - 0.14, lz - 0.08), col: new THREE.Color('#ffc274'), power: 0.08, flicker: 0.4 });
     }
-    // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
-    // roof, at eye height), the clock and the barometer either side
-    B.tag('cabin-chart');
-    {
-      const cw = 0.5, chh = 0.36, cy = chartY(chh), cz = chartZ - 0.006;
-      const pg = new THREE.PlaneGeometry(cw, chh); pg.rotateY(Math.PI);
-      const pm = new THREE.Mesh(pg, picture('chart', 512, 368, drawChart)); pm.position.set(0, cy, cz); pm.name = 'cabin-chart';
-      const ad = new Float32Array(4); pg.setAttribute('aDeck', new THREE.BufferAttribute(ad, 1)); group.add(pm);
-      for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(x, y, chartZ - 0.008), METAL);
-      for (const [x, key] of [[-0.43, 'clock'], [0.43, 'baro']]) {
-        if (Math.abs(x) + 0.08 > xWall(cy + 0.12, chartZ)) continue;
-        const dg = new THREE.CircleGeometry(0.065, 24); dg.rotateY(Math.PI); dg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(dg.attributes.position.count), 1));
-        const dm = new THREE.Mesh(dg, picture(key, 128, 128, drawDial(key === 'clock' ? 'clock' : 'baro'))); dm.position.set(x, cy + 0.12, chartZ - 0.012); group.add(dm);
-        B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + 0.12, chartZ - 0.012), METAL);
-        B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + 0.12, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
-        Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + 0.12, chartZ - 0.02, 0, Math.PI, 0));
-      }
-    }
+    chartBoard();
   }
   // The hanging lamp: gimballed from the deckhead (it hangs plumb while the boat rolls about it). Its own group.
   // Standing cabins: over the starboard settee, out of the way of your head as you walk the sole.
-  const lampZ = S.roam ? zf - 0.76 : S.sit ? zf - 0.3 : (za + 0.5 + (bunk ? zStove0 : zf)) / 2, lampX = S.roam ? 0.2 : S.sit ? 0 : -(xs + 0.08);   // (the cuddy's: forward, clear of your eyes on the berth)
+  const lampZ = S.roam && S.house ? zf - 0.76 : S.sit ? zf - 0.3 : (za + 0.5 + (bunk ? zStove0 : zf)) / 2, lampX = S.roam && S.house ? 0.2 : S.sit ? 0 : -(xs + 0.08);   // (the cuddy's: forward, clear of your eyes on the berth)
   const lampG = new THREE.Group(); lampG.name = 'cabin-lamp';
-  lampG.position.set(lampX, yc - 0.01, lampZ); if (S.roam) lampG.scale.setScalar(0.75); group.add(lampG);
+  lampG.position.set(lampX, yc - 0.01, lampZ); if (S.roam && S.house) lampG.scale.setScalar(0.75); group.add(lampG);
   {
     const L = makeBatch(), drop = S.sit ? 0.18 : 0.3;
     L.tag('cabin-lamp');
@@ -1071,7 +1149,7 @@ export function buildInterior(tier, up = {}) {
     const lm = L.mesh(M.body); lm.castShadow = lm.receiveShadow = false; lampG.add(lm);
     const LG = makeBatch(); LG.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 12, 1, true), '#ffffff', LG.at(0, -drop + 0.02, 0));
     const lgm = LG.mesh(M.glass); lgm.castShadow = lgm.receiveShadow = false; lgm.renderOrder = 2; lampG.add(lgm);
-    lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.roam ? 0.36 : S.sit ? 0.12 : 0.2, flicker: 0.6, hanging: true });
+    lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.roam && S.house ? 0.36 : S.sit ? (S.roam ? 0.2 : 0.12) : 0.2, flicker: 0.6, hanging: true });
   }
   // ── the second compartment's daylight: its deck hatch (a frosted light in the deckhead with its coaming) or deck prisms ──
   const opens = [];   // { cx, hx (negative: no sun patch), z0, z1, y, rz0, rz1, w, drop }
@@ -1103,7 +1181,7 @@ export function buildInterior(tier, up = {}) {
   }
   // ── the furniture of cabinfit.js and the like, built into this cabin's own batch (a build hook marked pre: true) ──
   const ctxOf = () => ({ tier, S, group, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, zx, sole, sole2, soleAt, door, partDoor, masts: mastsBelow, opens, F, PAL, bunk,
-    walkX: Math.max(0.02, S.xs - BODY - 0.02), makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, PBOARD, QUILT, RUG, METAL, GLOW, SKY }, COL,
+    walkX: Math.max(0.02, S.xs - (S.sit && !S.house ? BODY_LOW : BODY) - 0.02), makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, PBOARD, QUILT, RUG, METAL, GLOW, SKY }, COL,
     ports: portsIn, py, PR, chartZ, chartY, up, galley, run, locker, shapePiece, lampZ, lampX });
   const hookSpots = [], hookBlocks = [];   // (blocks: furniture standing in a walk forward, S.walkFwd)
   for (const f of CABIN_HOOKS.build) if (f.pre) { const r = f({ ...ctxOf(), B, Bg }); if (r && r.spots) hookSpots.push(...r.spots); if (r && r.blocks) hookBlocks.push(...r.blocks); }
@@ -1111,7 +1189,7 @@ export function buildInterior(tier, up = {}) {
   const glass = Bg.mesh(M.glass); glass.name = 'cabin-glass'; glass.castShadow = glass.receiveShadow = false; glass.renderOrder = 2; group.add(glass);
   group.traverse((o) => { o.frustumCulled = false; });
   const aftX = (y) => (y > yd(za) ? xWall(y, za) : xh(za, y));   // the inside half width of the after bulkhead at height y
-  for (const f of CABIN_HOOKS.build) if (!f.pre) { const r = f({ ...ctxOf(), body, aftX }); if (r && r.spots) hookSpots.push(...r.spots); }
+  for (const f of CABIN_HOOKS.build) if (!f.pre) { const r = f({ ...ctxOf(), body, aftX }); if (r && r.spots) hookSpots.push(...r.spots); if (r && r.blocks) hookBlocks.push(...r.blocks); }
   // the shafts of daylight down through the openings (one draw call)
   const sg = shaftGeometry(opens);
   if (sg) { const sm = new THREE.Mesh(sg, shaftMaterial()); sm.name = 'cabin-shafts'; sm.renderOrder = 3; sm.frustumCulled = false; sm.castShadow = sm.receiveShadow = false; group.add(sm); }
@@ -1123,9 +1201,9 @@ export function buildInterior(tier, up = {}) {
   let dLo = 9, dHi = -9; for (let z = za; z <= zr; z += 0.1) { dLo = Math.min(dLo, deckAt(z)); dHi = Math.max(dHi, deckAt(z)); }
   const deckCut = [wb - 0.035, dLo - 0.15, dHi + 0.012, za - 0.02, zr + 0.01];
   const plan = {
-    tier, sit: !!S.sit, roam: S.roam || 0, sole,   // (roam: eye height, m. A low saloon you move about in, bent, using what you look at)
+    tier, sit: !!S.sit, roam: S.roam || (S.sit ? 0 : EYE), sole, body: S.sit && !S.house ? BODY_LOW : BODY,   // (roam: eye height, m: a cabin you move about in, using what you look at; 0: you sit still)
     za, zf, zr, yc, top, well, bunk, sky, yStep: yd(zr),   // (well: a deckhead under the roof; yStep: the deck's underside at the step forward of it)
-    walk: { x: Math.max(0.02, xs - BODY - 0.02), z0: zFoot, z1: S.sit ? zFoot : (S.walkZ1 ?? zf - 0.25) },
+    walk: { x: Math.max(0.02, xs - (S.sit && !S.house ? BODY_LOW : BODY) - 0.02), z0: S.sit && S.roam && !S.house ? zFoot - 0.1 : zFoot, z1: S.sit ? (S.roam && !S.house ? zf - 0.46 : zFoot) : (S.walkZ1 ?? zf - 0.25) },
     blocks: [],
     camBox: { x: S.sit ? 0.35 : Math.max(0.3, xWall(yc - 0.1, (za + zr) / 2) - 0.1), y0: sole + (S.sit ? 0.6 : 0.95), y1: yc - 0.07, z0: za + 0.08, z1: (S.sit ? zf : zr) - 0.08 },
     ladder: { top: V(0, deckAt(za - 0.05) + 0.02, za - 0.12), foot: V(0, sole, zFoot) },
@@ -1145,31 +1223,43 @@ export function buildInterior(tier, up = {}) {
   };
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });
   if (bunk) plan.spots.push({ id: 'bunk', x: S.sit ? 0.1 : xs - BODY, z: S.sit ? (za + zf) / 2 : midBunk, zr: S.sit ? 9 : (zf - (za + 0.5)) / 2, r: S.sit ? 9 : 0.4, label: 'E sleep until morning' });
-  if (!S.sit) plan.spots.push({ id: 'chart', x: 0, z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
+  if (!S.sit) plan.spots.push({ id: 'chart', x: clamp(-chartX, -plan.walk.x, plan.walk.x), z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
   if (!S.sit) {   // the journal: the starboard bookshelf, else the port one (no bunk), else the shelf over the bunk, by the ladder
     if (bookZ != null) plan.spots.push({ id: 'journal', x: -plan.walk.x, z: bookZ, r: 0.42, label: 'E read the journal' });
     else plan.spots.push({ id: 'journal', x: plan.walk.x, z: bookZ1 != null ? bookZ1 : za + 0.8, r: 0.42, label: 'E read the journal' });
   }
-  if (S.roam) {   // at: what E there acts on, looked at from anywhere within r of it
+  if (S.roam && S.house) {   // at: what E there acts on, looked at from anywhere within r of it
     Object.assign(plan.walk, { x: xs - BODY, z0: zFoot - 0.1, z1: zf - 0.32, table: { x: -0.22, z: zf - 1.19 } });
     plan.spots.length = 0;
     plan.spots.push({ id: 'up', at: [0, za], r: 1.6, label: 'E go up on deck' }, { id: 'chart', at: [0.2, zf - 0.76], r: 1.3, label: 'E look at the chart' },
-      { id: 'journal', at: [-0.95, za + 1.2], r: 1.25, label: 'E read the journal' }, { id: 'hold', at: [-0.5, za + 0.75], r: 1.0, low: true, label: 'E open the hold' });
+      { id: 'journal', at: [-0.95, za + 1.2], r: 1.25, label: 'E read the journal' }, { id: 'hold', at: [-0.5, za + 0.75], r: 1.0, y: sole + 0.1, label: 'E open the hold' });
     if (bunk) plan.spots.push({ id: 'bunk', at: [0.8, (za + zf) / 2 - 0.4], r: 1.3, label: 'E sleep until morning' });
     if (galley) plan.spots.push({ id: 'stove', at: [-(xs + 0.25), (galley.stove.z0 + galley.stove.z1) / 2], r: 1.15, label: LABEL.stove }, { id: 'sink', at: [-(xs + 0.25), galley.sink.z], r: 0.75, label: LABEL.sink });
-    for (const sp of plan.spots) { sp.x = sp.at[0]; sp.z = sp.at[1]; }
+    const Y = { up: sole + 0.6, chart: sole + 0.64, journal: ysh + 0.1, bunk: yberth + 0.12, stove: sole + S.counter + 0.08, sink: sole + S.counter + 0.05 };
+    for (const sp of plan.spots) { sp.x = sp.at[0]; sp.z = sp.at[1]; sp.y ??= Y[sp.id]; sp.reach = sp.r; }
+  } else if (S.roam) {   // a low cabin with a berth each side
+    plan.spots.push({ id: 'journal', x: -plan.walk.x, z: za + 1.0, r: 0.5, label: 'E read the journal' });
+    if (CA) plan.spots.push({ id: 'chart', x: chartX, z: plan.walk.z1, at: [chartX, zf], y: chartY(CA.w * 0.72), r: 0.8, label: 'E look at the chart' });
+    if (S.chart) plan.spots.push({ id: 'chart', x: S.chart[0], z: S.chart[1], at: S.chart.slice(0, 2), y: S.chart[2], r: 0.8, label: 'E look at the chart' });
   }
+  if ((S.roam && !S.house) || !S.sit) plan.spots.push({ id: 'hold', x: plan.walk.x, z: (za + 0.5 + zf) / 2, at: [(S.sit ? -1 : 1) * xs, S.sit ? (za + 0.56 + zf - (S.galley || 0) - 0.12) / 2 : za + 1.05], y: sole + 0.15, r: 0, label: 'E open the hold' });   // (r 0: only by looking down at the locker's front)
   const wx = -plan.walk.x;   // the galley fittings, on the starboard side
-  if (galley && !S.roam) {
+  if (galley && !(S.roam && S.house)) {
     plan.spots.push({ id: 'stove', x: wx, z: (galley.stove.z0 + galley.stove.z1) / 2, zr: (galley.stove.z1 - galley.stove.z0) / 2 + 0.05, r: 0.4, label: LABEL.stove });
     plan.spots.push({ id: 'sink', x: wx, z: galley.sink.z, zr: 0.17, r: 0.4, label: LABEL.sink });
   }
   if (tank) plan.spots.push({ id: 'tank', x: wx, z: tank.z, zr: tank.zr, r: 0.4, label: LABEL.tank });
   if (ice) plan.spots.push({ id: 'ice', x: wx, z: ice.z, zr: ice.zr, r: 0.4, label: LABEL.ice });
   plan.spots.push(...hookSpots);   // (a build hook's own: the ketch's lab bench)
-  if (S.walkFwd && F && door) walkForward(plan, { S, F, zf, zx, sole2, door, partDoor, xh, masts: mastsBelow, blocks: hookBlocks });
+  if (!S.house && (!S.sit || S.roam)) walkForward(plan, { S, F, zf, zx, sole2, door, partDoor, xh, masts: mastsBelow, blocks: hookBlocks });
   plan.tank = tank ? { box: tank.box, slots: LIVE_SLOTS[tier] } : null; plan.hasIce = !!ice;
   for (const f of CABIN_HOOKS.plan) f(plan, { tier, S, up });
+  if (plan.roam) {
+    eyeLine(plan, plan.roam, (z) => (S.house ? yc + 0.02 : z < zr ? yc - 0.055 : yd(z) - 0.07), (z) => (plan.sole2 != null ? sole + (sole2 - sole) * smooth((z - zf + 0.15) / 0.3) : sole), za, zx);
+    const jb = S.sit ? { x: -(xh(za + 1, ysh) - 0.12), z: za + 1.0, y: ysh + 0.1 } : bookZ != null ? { x: -(xs + 0.3), z: bookZ, y: ysh + 0.1 } : bookZ1 != null && !journalNear.has(tier) ? { x: xs + 0.3, z: bookZ1, y: ysh + 0.1 } : { x: xs + JOURNAL_NEAR.dx, z: za + 0.5 + JOURNAL_NEAR.dz, y: (bunk ? yberth + 0.16 : yseat) + 0.03 };   // (the bunk's: the book on the quilt)
+    if (journalNear.has(tier)) Object.assign(jb, { x: xs + JOURNAL_NEAR.dx, z: za + 0.5 + JOURNAL_NEAR.dz, y: (bunk ? yberth + 0.16 : yseat) + 0.03 });
+    aimSpots(plan, { S, xh, sole, galley, tank, ice, chartY, chartZ, book: jb });
+  }
   return { group, plan };
 }
 
@@ -1318,37 +1408,16 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     }
     return best;
   }
-  const _dirY = () => -Math.sin(roomCam.pitch || 0);   // how far up or down you look
+  const afterDark = () => state.hour() >= 18 || state.hour() < 5;   // the bunk is for after dark (yard.sleepAboard says so too)
   function spotNear() {
     if (!built || my.seq) return null;
-    const P = built.plan; let best = null, bd = 1e9;
-    if (P.roam) {   // what you look at, within reach (a low thing and a high one on the same side: by how far down you look)
-      const ly = cam.yaw - boat.heading, night = state.hour() >= 18 || state.hour() < 5, down = _dirY();
-      for (const sp of P.spots) {
-        if ((sp.id === 'bunk' && !night) || (sp.id === 'hold' && !(inv && ownBoat()))) continue;
-        const dx = sp.at[0] - my.lx, dz = sp.at[1] - my.lz, d = Math.hypot(dx, dz), a = Math.abs(wrap(Math.atan2(dx, dz) - ly)) + (sp.low ? (down < -0.3 ? -0.25 : 0.5) : 0);
-        if (d < sp.r && a < 0.75 && a < bd) { bd = a; best = sp; }
-      }
-      return best;
-    }
-    if (P.sit) {   // the cuddy: you sit still, so what you look at is what E uses (aft: the hatch; forward: the galley if she has one, else the berth)
-      const aft = Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < 1.1, night = state.hour() >= 18 || state.hour() < 5;
-      const bunkSp = P.spots.find((x) => x.id === 'bunk'), stoveSp = P.spots.find((x) => x.id === 'stove');
-      if (stoveSp && Math.abs(wrap(cam.yaw - boat.heading)) < 0.7) return stoveSp;   // (the galley is ahead of the seat, on the same side)
-      return (!aft && night && bunkSp) ? bunkSp : P.spots.find((x) => x.id === 'up');
-    }
-    for (const sp of P.spots) {
-      if (sp.id === 'bunk' && !(state.hour() >= 18 || state.hour() < 5)) continue;   // the bunk is for after dark (yard.sleepAboard says so too)
-      const dz = sp.zr ? Math.max(0, Math.abs(my.lz - sp.z) - sp.zr) : my.lz - sp.z, d = Math.hypot(my.lx - sp.x, dz);
-      if (d < sp.r && d < bd) { bd = d; best = sp; }
-    }
-    // The sink is in the corner behind the stove's end, beside the ladder, so at the aft end of the sole both are in reach:
-    // look aft (toward the sink) and E is the sink, look forward and it is the stove.
-    if (best && best.id === 'stove') {
-      const sink = P.spots.find((x) => x.id === 'sink');
-      if (sink && Math.hypot(my.lx - sink.x, Math.max(0, Math.abs(my.lz - sink.z) - sink.zr)) < sink.r && Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < Math.PI / 2) best = sink;
-    }
-    return best;
+    const P = built.plan;
+    if (P.roam) return pickSpot(P, { x: my.lx, z: my.lz }, cam.yaw - boat.heading, roomCam.pitch || 0, { night: afterDark(), hold: !!(inv && ownBoat()) });
+    // a cuddy you sit still in: what you look at is what E uses (aft: the hatch; forward: the galley if she has one, else the berth)
+    const aft = Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < 1.1;
+    const bunkSp = P.spots.find((x) => x.id === 'bunk'), stoveSp = P.spots.find((x) => x.id === 'stove');
+    if (stoveSp && Math.abs(wrap(cam.yaw - boat.heading)) < 0.7) return stoveSp;   // (the galley is ahead of the seat, on the same side)
+    return (!aft && afterDark() && bunkSp) ? bunkSp : P.spots.find((x) => x.id === 'up');
   }
   function atHatch() {
     if (my.below || my.seq || player.mode !== 'crew' || !hasCabin()) return false;
@@ -1400,7 +1469,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     }
     const h = boat.heading, c = Math.cos(h), s = Math.sin(h), P = built.plan;
     const dH = Number.isNaN(my.hPrev) ? 0 : wrap(h - my.hPrev); my.hPrev = h;
-    let y = P.sole2 != null ? P.sole + (P.sole2 - P.sole) * smoothT((my.lz - P.zf + 0.15) / 0.3) : P.sole, turn = dH;   // (a walk forward: up the step at the doorway)
+    let y = P.sole2 != null ? P.sole + (P.sole2 - P.sole) * smooth((my.lz - P.zf + 0.15) / 0.3) : P.sole, turn = dH;   // (a walk forward: up the step at the doorway)
     if (my.seq && my.seq.inside) {   // on the ladder: scripted
       const q = my.seq, L = P.ladder, u = clamp(q.t / q.dur, 0, 1), e = u * u * (3 - 2 * u);
       const a = q.kind === 'down' ? L.top : L.foot, b = q.kind === 'down' ? L.foot : L.top;
@@ -1417,6 +1486,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       const dvx = tx - my.vx, dvz = tz - my.vz, dv = Math.hypot(dvx, dvz), acc = ACC * dt;
       if (dv <= acc) { my.vx = tx; my.vz = tz; } else { my.vx += dvx / dv * acc; my.vz += dvz / dv * acc; }
       const ox = my.lx, oz = my.lz;
+      if (P.doors && Math.abs(tz) > 0.5) for (const D of P.doors) {   // making for a doorway you are not quite in line with: the way in is found for you
+        const d = D.z - my.lz; if (d * tz > 0 && Math.abs(d) < 0.75 && Math.abs(my.lx - D.x) < 0.75 && (my.lx < D.x0 || my.lx > D.x1)) my.vx = clamp(my.vx + Math.sign(D.x - my.lx) * 0.5, -WALK, WALK);
+      }
       _p.x = ox + my.vx * dt; _p.z = oz + my.vz * dt; constrain(_p, ox, oz);
       my.lx = _p.x; my.lz = _p.z;
       if (dt > 0) { my.vx = (my.lx - ox) / dt; my.vz = (my.lz - oz) / dt; }
@@ -1444,14 +1516,14 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     const pitch = lerp(clamp(pitchFoot - 0.3, -0.35, 0.85), clamp(pitchFoot - 0.3, -1.1, 0.9), fp), cp = Math.cos(pitch);   // your own eyes: up to about 63 degrees up (camera.js FOOT_PITCH)
     // the look point: the head (sitting: the head on the berth), boat space
     roomCam.pitch = pitch;
-    const headY = P.roam ? P.sole + P.roam + 0.04 : P.sit ? P.seat.y + 0.95 : (ladder ? lerpHead() : P.sole + 1.5);
+    const headY = P.roam && (P.sit || !ladder) ? P.eyeY(my.lz) + 0.04 : P.sit ? P.seat.y + 0.95 : (ladder ? lerpHead() : P.sole + 1.5);
     _target.set(my.lx, headY, my.lz);
     const d = P.sit ? 1.05 : 1.55;
     _want.set(_target.x - Math.sin(ly) * cp * d, _target.y + Math.sin(pitch) * d + 0.12, _target.z - Math.cos(ly) * cp * d);
     _want.x = clamp(_want.x, -Bx.x, Bx.x); _want.y = clamp(_want.y, Bx.y0, Bx.y1); _want.z = clamp(_want.z, Bx.z0, Bx.z1);
     // your eyes: a little ahead of the head's centre, with a soft step as you walk
     const sp = Math.hypot(my.vx, my.vz); roomCam.bob += dt * sp * 7.5;
-    _eye.set(my.lx + Math.sin(ly) * 0.07, P.sole + (P.roam || EYE) + Math.sin(roomCam.bob) * 0.012 * clamp(sp / WALK, 0, 1), my.lz + Math.cos(ly) * 0.07);
+    _eye.set(my.lx + Math.sin(ly) * 0.07, P.eyeY(my.lz) + Math.sin(roomCam.bob) * 0.012 * clamp(sp / WALK, 0, 1), my.lz + Math.cos(ly) * 0.07);
     _want.lerp(_eye, fp);
     if (roomCam.first) { roomCam.pos.copy(_want); roomCam.look.copy(_target); roomCam.first = false; }
     else { const k = damp(lerp(9, 30, fp), dt); roomCam.pos.lerp(_want, k); roomCam.look.lerp(_target, damp(14, dt)); }
@@ -1573,8 +1645,8 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     U.uSunCol.value.setRGB(lerp(0.55, lerp(1.0, 1.0, warm), day), lerp(0.62, lerp(0.95, 0.8, warm), day), lerp(0.85, lerp(0.84, 0.55, warm), day));
     U.uTime.value = clockT;
     if (P.clock) {   // the clock tells the game's hour; the glass falls as the sky closes in
-      const h = state.hour(), C = P.clock; C.hour.rotation.z = -h / 12 * Math.PI * 2; C.min.rotation.z = -(h % 1) * Math.PI * 2;
-      const g = lerp(0.75, -1.0, clamp(SHARED.overcast ? SHARED.overcast.value : 0, 0, 1)); C.glassA = C.glassA == null ? g : C.glassA + (g - C.glassA) * damp(0.5, dt); C.glass.rotation.z = -C.glassA;
+      const h = state.hour(), C = P.clock, d = C.dir || 1; C.hour.rotation.z = -d * h / 12 * Math.PI * 2; C.min.rotation.z = -d * (h % 1) * Math.PI * 2;
+      const g = lerp(0.75, -1.0, clamp(SHARED.overcast ? SHARED.overcast.value : 0, 0, 1)); C.glassA = C.glassA == null ? g : C.glassA + (g - C.glassA) * damp(0.5, dt); C.glass.rotation.z = -d * C.glassA;
     }
     // the hanging lamp: a damped pendulum toward plumb (world down), in the boat's frame
     _q.copy(boat.group.quaternion).invert();
@@ -1606,6 +1678,8 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     goBelow, goUp, atHatch,
     /** Tests: stand at (lx, lz) on the cabin sole (boat space). */
     standAt(lx, lz) { if (!built) return; my.lx = lx; my.lz = lz; const p = constrain({ x: lx, z: lz }); my.lx = p.x; my.lz = p.z; my.vx = my.vz = 0; },
+    /** Tests: turn to look at a spot from where you stand. */
+    lookAtSpot(id) { const sp = built && built.plan.spots.find((x) => x.id === id); if (!sp || !sp.at) return false; const dx = sp.at[0] - my.lx, dz = sp.at[1] - my.lz; cam.reset(boat.heading + Math.atan2(dx, dz), Math.atan2(built.plan.eyeY(my.lz) - sp.y, Math.max(0.25, Math.hypot(dx, dz))) + 0.3); return true; },
     /** A save made below (save-place.js): back in her cabin, hold or half deck at (lx, lz) on the sole, facing `facing`, with no
      *  ladder and no fade. False when she has no cabin now (the caller stands you on deck). */
     restoreBelow(lx, lz, facing) {
