@@ -275,15 +275,15 @@ const checks = [
   // 51 to 61: the far regions, voyages and big boats. voyage.js sends 'landfall' { from, to, tier, stores, km }; the rest are samples.
   [51, () => {
     not('a-far-shore', () => { state.emit('landfall', { from: 'north', to: 'coral', tier: 'sloop', stores: 2, km: 0 }); state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 0 }); });
-    state.emit('landfall', { from: 'home', to: 'coral', tier: 'sloop', stores: 2, km: 10 });
+    state.emit('landfall', { from: 'home', to: 'coral', tier: 'sloop', stores: 2, km: 8 });
   }],
-  [52, () => { state.emit('landfall', { from: 'home', to: 'north', tier: 'sloop', stores: 2, km: 10 }); }],
+  [52, () => { state.emit('landfall', { from: 'home', to: 'north', tier: 'sloop', stores: 2, km: 8 }); }],
   [53, () => {
-    not('a-day-by-the-vane', () => state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 99.9 }));
-    state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 100 });
+    not('a-day-by-the-vane', () => state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 9.9 }));
+    state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 2, km: 10 });
   }],
   [54, () => {
-    not('stores-to-spare', () => { state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 0, km: 99 }); state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 1, km: 200 }); });
+    not('stores-to-spare', () => { state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 0, km: 9.9 }); state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 1, km: 200 }); });
     state.emit('landfall', { from: 'home', to: 'cay', tier: 'sloop', stores: 0, km: 150 });
   }],
   [55, () => {
