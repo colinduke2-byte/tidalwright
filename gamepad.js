@@ -395,6 +395,13 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
       const { events, touched } = mapper.step(dt, p, (state && state.paused) || uiOpen() || !!picker);
       if (touched && getDevice() !== 'pad') setDevice('pad');
       for (const ev of events) run(ev);
+      // the harbour's telescope (town.js) stops the game, so the mapper is in its menu mode: the right stick turns it all the same, with LB it zooms
+      const sc = globalThis.__tw?.town?.scope;
+      if (p && sc && sc.on) {
+        const x = curve(p.axes[2] || 0), y = curve(p.axes[3] || 0), k = sc.fov / 38 * dt * (cam && Number.isFinite(cam.sensitivity) ? cam.sensitivity : 1);
+        if (p.buttons[BUTTONS.indexOf(LAYER_BUTTON)]?.pressed) sc.fov = Math.min(24, Math.max(2.5, sc.fov * Math.exp(y * dt * 1.4)));
+        else { sc.yaw -= x * PAD.lookYaw * k; sc.pitch = Math.min(0.25, Math.max(-0.35, sc.pitch - y * PAD.lookPitch * k * (cam && cam.invertY ? -1 : 1))); }
+      }
     },
     setPhotoMode(pm) { photoMode = pm || null; },
     get connected() { return index >= 0; },
