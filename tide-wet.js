@@ -120,7 +120,7 @@ export function wetFrag2({ tex, rock }) {
               float twRw = (1.0 - smoothstep(${gf(K.weed[0])}, ${gf(K.weed[1])}, twRq - twWt.r * 0.35)) * smoothstep(-0.9, -0.3, twWh);
               twRo = mix(twRo, ${v3(K.weedCol)} * (min(twWl, 0.3) * 0.6 + 0.03) * (1.0 + twWt.r * 1.6), 0.75 * twRw);
               float twRb2 = smoothstep(${gf(K.barn[0])}, ${gf(K.barn[0] + 0.15)}, twRq) * (1.0 - smoothstep(${gf(K.barn[1] - 0.3)}, ${gf(K.barn[1])}, twRq)) * smoothstep(-0.12, 0.1, twWt.a);
-              twRo = mix(twRo, vec3(0.62, 0.6, 0.54) * (0.5 + min(twWl, 0.5)), 0.6 * twRb2 * smoothstep(0.06, 0.2, twWt.g));
+              twRo = mix(twRo, vec3(0.62, 0.59, 0.52) * (0.4 + 0.9 * min(twWl, 0.6)), 0.6 * twRb2 * smoothstep(0.02, 0.16, twWt.g) * smoothstep(0.3, 0.6, abs(fract(twWt.b * 4.0 + twWt.r * 6.0) - 0.5) * 2.0));
               diffuseColor.rgb = mix(diffuseColor.rgb, twRo, twWr * twWn);
             }` : ''}
           }
