@@ -50,9 +50,10 @@ for (const [ty, max] of [['cat', 3600], ['parrot', 2500]]) for (let c = 0; c < P
   for (const [H, h] of [[r.L, r.handL], [r.R, r.hand]]) { const c = h.getWorldPosition(V()), near = Math.min(...['f1', 'f2', 'i1', 'i2'].flatMap((k) => of(H[k])).map((p) => Math.hypot(p.x - c.x, p.y - c.y))); ok(near > 0.004, 'and the shaft lies in the hollow of it, not through a finger', near); } }
 
 // a rescued hand at the sails holds a sheet: through both fists, on the planks at both ends, put away when they leave the station
-{ const CS = await import('../../crew-stations.js'), rig = CH.buildCharacter({}), pr = { rig, anim: CH.createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } }; let d, off = 0;
+{ const CS = await import('../../crew-stations.js'), rig = CH.buildCharacter({}), pr = { rig, anim: CH.createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } }; let d, off = 0, gone = 0;
   const m = new THREE.Matrix4(), end = (i, y) => { d.line.getMatrixAt(i, m); return V().set(0, y, 0).applyMatrix4(m).applyMatrix4(rig.root.matrixWorld); };
-  for (let i = 0; i < 240; i++) { d = CS.driveCrewman(pr, 1 / 60, i / 60, 'sails', {}); if (i < 90) continue; rig.root.updateMatrixWorld(true); off = Math.max(off, end(0, 1).distanceTo(rig.handL.getWorldPosition(V())), end(1, 1).distanceTo(rig.hand.getWorldPosition(V())), end(2, 0).distanceTo(rig.hand.getWorldPosition(V()))); }
+  for (let i = 0; i < 3600; i++) { d = CS.driveCrewman(pr, 1 / 60, i / 60, 'sails', {}); if (i > 90 && i % 7) continue; if (i < 90) continue; rig.root.updateMatrixWorld(true); gone = Math.max(gone, rig.handL.getWorldPosition(V()).distanceTo(d.tL), rig.hand.getWorldPosition(V()).distanceTo(d.tR)); off = Math.max(off, end(0, 1).distanceTo(rig.handL.getWorldPosition(V())), end(1, 1).distanceTo(rig.hand.getWorldPosition(V())), end(2, 0).distanceTo(rig.hand.getWorldPosition(V()))); }
+  ok(gone < 0.15, 'both fists stay at the sheet for a minute, whatever else they do', gone);
   ok(d.line?.visible && off < 0.003 && end(0, 0).y < 0.06 && end(2, 1).y < 0.06, 'the sheet runs through both fists and to the deck', off);
-  for (let i = 0; i < 60; i++) CS.driveCrewman(pr, 1 / 60, 4 + i / 60, 'look', {}); ok(!d.line.visible, 'and is put away at another station'); }
+  for (let i = 0; i < 60; i++) CS.driveCrewman(pr, 1 / 60, 60 + i / 60, 'look', {}); ok(!d.line.visible, 'and is put away at another station'); }
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS'); process.exit(bad ? 1 : 0);

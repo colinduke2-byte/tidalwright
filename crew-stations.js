@@ -145,7 +145,7 @@ export function createStationDriver(rig, anim = null) {
     }
     // heeled and standing still: they crouch and take the rail on that side with the nearer hand (the lifelines are knee-high to
     // a sailor's shoulder, so the reach needs the knees and the back)
-    let slack = REACH_SLACK;
+    let slack = kind === 'haul' || kind === 'head' ? 0.4 : REACH_SLACK;     // the sheet is at arm's length: they stretch for it and never let go (an idle gesture took the hand to the brow, the sheet with it)
     const heeled = d.lean > 0.09 && !moving;
     if (o.rail && kind === 'stand' && heeled) {
       root.updateMatrix(); _m2.copy(root.matrix).invert();
