@@ -538,7 +538,7 @@ export function* gullBuild(K) {
   const S = K.ctx.shore, rng = mulberry(K.I.seed * 71);
   for (const A of plan.arches) {
     const b = new Skin(); yield* archSkin(b, A, false, K.pace);
-    const m = new THREE.Mesh(yield* b.geometry(K.pace), S.mats().solid2);   // both sides: a sliver between two ledges can fold back on itself m.castShadow = m.receiveShadow = true; m.name = 'isx-arch-' + A.id; K.group.add(m);
+    const m = new THREE.Mesh(yield* b.geometry(K.pace), S.mats().solid2);   /* both sides: a sliver between two ledges can fold back on itself */ m.castShadow = m.receiveShadow = true; m.name = 'isx-arch-' + A.id; K.group.add(m);
     K.landmarks.push({ name: A.name, x: A.x, y: A.spring + A.rise, z: A.z });
     const g = S.birds(K.group, 7, { x: A.x, z: A.z, y: A.spring + A.rise + 10, r: 26, spread: 8 }, rng); K.updaters.push(g);
     yield 'arch';
