@@ -33,11 +33,11 @@ function makeTown() {
 const setHour = (S, day, h) => { S.g.day = day; S.g.time = h / 24 * DAY_SECONDS; };
 function build(S, day, h) {
   setHour(S, day, h);
-  const L = S.T.computeLayout(), q = L.spots.quayRoot;
+  const L = S.T.computeLayout();
   S.player.position.set(L.centre.x + 200, 0, L.centre.z + 200); S.camera.position.set(L.centre.x + 200, 30, L.centre.z + 200);
   for (let n = 0; !S.T.built && n < 4000; n++) { frameBudget.begin(20); S.T.update(1 / 60); }
   for (let i = 0; i < 16; i++) S.T.update(1 / 60);   // the people are placed one a frame
-  void q; return L;
+  return L;
 }
 const step = (S, dt = DT) => { S.t += dt; S.g.time += dt; if (S.g.time >= DAY_SECONDS) { S.g.time -= DAY_SECONDS; S.g.day++; } S.T.update(dt, S.t); };
 const near = (L, x, z) => { let b = '?', bd = 7; for (const k in L.spots) { const d = Math.hypot(L.spots[k].x - x, L.spots[k].z - z); if (d < bd) { bd = d; b = k; } } return b; };
@@ -77,7 +77,9 @@ const clock = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.fl
 const tell = (o) => { for (const id in o.log) console.log('  ' + id.padEnd(9) + o.log[id].filter((e) => e[1] !== 'walk').map(([h, k]) => clock(h) + ' ' + k).join(', ')); };
 const clean = (o, name) => {
   ok(!sum(o.atSpot), `${name}: nobody stops on a spot used with E`, o.atSpot);
-  ok((sum(o.inObs) + sum(o.pair)) * DT <= 5, `${name}: nobody stands in a prop or in another person (5 s in all at most)`, { obs: o.inObs, pair: o.pair });
+  const still = Object.entries(o.pair).filter(([k]) => k.includes('+')).reduce((a, [, n]) => a + n, 0), days = Math.max(1, o.steps * DT / DAY_SECONDS);
+  ok((sum(o.inObs) + still) * DT <= 1.5, `${name}: nobody stands in a prop or in another person`, { obs: o.inObs, pair: o.pair });
+  ok(sum(o.pair) * DT <= 10 * days, `${name}: people passing brush by each other for a moment at most (${(sum(o.pair) * DT).toFixed(1)} s in all; the day before this plan: 17 s)`);
   ok(sum(o.inBox) * DT < 0.5, `${name}: nobody is in a wall`, o.inBox);
   ok(!sum(o.float), `${name}: nobody floats`, o.float);
   ok(sum(o.stuck) * DT < 2, `${name}: nobody is stuck on a walk`, o.stuck);

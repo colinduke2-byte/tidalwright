@@ -6,7 +6,7 @@
 //                       on a bench (place 'tavern': the tables; 'square': the square's benches), 'eve' the evening at the tavern,
 //                       'in' indoors at that door ('home' or a layout.doors key). A slot may give several [place, kind]: one a day.
 //   slotAt(id, day, h)  the index of the slot that holds at hour h of that day; slotPlace / slotKind(id, i, day)
-//   createDay(o)      the live part, one per town: day.frame(dt) once a frame, day.person(F, dt, h) for each person
+//   createDay(o)      the live part, one per town: day.frame(dt) once a frame, day.person(F, dt) for each person
 //
 // Everything a person plans comes from the clock and the day (nothing random), so two players see the same day. Two days differ: each
 // slot moves by up to TUNE.shift hours and the choices change. A walk across town takes one to two hours of the day's twenty minutes.
