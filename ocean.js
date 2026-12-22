@@ -621,7 +621,7 @@ const WATER_FRAG = /* glsl */`
     // Seaway: the cat's-paws the boat feels (gusts.js). Inside one the water is ruffled (no glassy sheen, stronger ripples)
     // and darker (further down); the edge is broken up into blotches carried downwind, so a paw never reads as a stain.
     float paw = 0.0;
-    if (uGustDir.z > 0.0 && camDist < 620.0) {   // (told from the deck only near by: far off a paw was a flat dark patch)
+    if (uGustDir.z > 0.0 && camDist < 400.0) {   // (told from the deck only near by: far off a paw was a flat dark patch)
       // (the outline is warped by up to 25 m with slow noise, so a paw is lobed and ragged, never a clean ellipse, and inside
       //  it the ripples lie in darker streaks down the wind)
       vec2 gq = vWorld.xz - uGustDir.xy * uGustT * 0.6;   // (the paws' own clock: a co-op guest draws the host's outlines)
@@ -632,7 +632,7 @@ const WATER_FRAG = /* glsl */`
         vec2 ga = vec2(dot(gq, vec2(uGustDir.y, -uGustDir.x)), dot(gq, uGustDir.xy));   // across, along the wind
         float streak = twNoiseW(ga * vec2(${g1(GUST_STREAK[0])}, ${g1(GUST_STREAK[1])}) + uGustQ, vec2(${g1(nzPeriod(GUST_STREAK[0]))}, ${g1(nzPeriod(GUST_STREAK[1]))}));   // (+ uGustQ: the origin's offset in this frame, gusts.js)
         paw = smoothstep(0.03, 0.32, pg + (pe - 0.5) * 0.36 * (1.0 - 0.5 * pg)) * (0.7 + 0.3 * smoothstep(0.2, 0.8, streak));
-        paw *= min(uGustDir.z, 1.0) * (1.0 - uDive) * (1.0 - smoothstep(140.0, 600.0, camDist));
+        paw *= min(uGustDir.z, 1.0) * (1.0 - uDive) * (1.0 - smoothstep(100.0, 380.0, camDist));
       }
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
@@ -2765,7 +2765,7 @@ export function createBoat(scene, ocean, world) {
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
-      if (ocean.force && !pup && !moored && !riding) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water)
+      if (ocean.force && !pup && !moored && !riding && st.bump <= 0) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water; none while she is hard on the ground)
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
