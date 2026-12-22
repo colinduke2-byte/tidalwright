@@ -173,6 +173,8 @@ const out = await h.ev(async () => {
   // no protected, release-only or aquarium species anywhere in the bag or hold
   const bad = [...g().bag, ...g().hold].filter((it) => nd.rule(it.speciesId) !== 'keep').map((it) => it.speciesId);
   ok('nothing release-only reached the bag or the hold', bad.length === 0, bad.join(' ') || `${bagN()} fish checked`);
+  const lean = +g().tips?.seen?.rodLean || 0;
+  ok('leaning the rod is told in the first three fights and no more', lean >= 1 && lean <= 3, String(lean));
   return { L, pass, fail };
 });
 console.log(out.L.join('\n'));

@@ -36,7 +36,7 @@ import { createRodHand } from './rodhand.js';   // the rod's angle in a fight, f
 import { biteTap, biteTake } from './bitefeel.js';   // what each kind of bite does to the float, the tip and the line
 import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
-import { isAction, held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys
+import { isAction, held as heldKey, kbd, hintKey, getDevice } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 import { atHome } from './regiongate.js';
 import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
@@ -898,7 +898,20 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     return n ? Math.min(1, 0.4 + n * 0.2) : 0;
   }
   let lastEv = '', evT = 0, wasAir = false, shakeT = 0;
+  // The rod's lean is told once in each of the first three fights, when the line is quiet of other words. Not at the helm (A and D steer
+  // there), with a controller or on a touch screen, where the words would name the wrong thing. Counted in state.g.tips.seen.rodLean.
+  let leanTold = false;
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  function tellLean(ctx) {
+    if (st < 1) leanTold = false;
+    if (leanTold || st < 2.2 || msgT > 0 || !ctx.keys || coarse || getDevice() !== 'keys' || !game?.g) return;
+    leanTold = true;
+    const tips = game.g.tips && typeof game.g.tips === 'object' ? game.g.tips : (game.g.tips = {}), seen = tips.seen && typeof tips.seen === 'object' ? tips.seen : (tips.seen = {});
+    const n = +seen.rodLean || 0; if (n >= 3) return;
+    seen.rodLean = n + 1; say(`Lean the rod against the run: move the mouse, or press ${hintKey('A')} and ${hintKey('D')}.`, 5); note('lean-hint');
+  }
   function updateFight(dt, t, ctx, held) {
+    tellLean(ctx);
     env.ox = ctx.origin.x; env.oz = ctx.origin.z;
     env.lineStrength = stat('lineStrength', 1); env.reelSpeed = stat('reelSpeed', 1);
     if (numb.t > 0) env.reelSpeed *= numb.slow;

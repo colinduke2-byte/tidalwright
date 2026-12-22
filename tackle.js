@@ -230,7 +230,7 @@ export const NETS = [
   { id: 'cast-net', name: 'Cast net', short: 'Cast net', group: 'nets', mode: 'castnet', best: 'net', price: 90, sold: ['home'],
     range: [4, 11], open: 2.3, sink: 1.3, haul: 1.6, max: 9,   // throw distance (m), open radius (m), seconds to sink and to haul, most fish in one throw
     desc: 'A round weighted net thrown from the shoulder. It opens flat, sinks over a school and draws shut: mullet, sardines and other bait fish.',
-    how: 'Hold to wind up and let go to throw. A throw let go near full power opens the net wide. Stand close to a school in the shallows.' },
+    how: 'Hold to wind up and let go to throw. A throw let go near full power opens the net wide. Stand close to a school in the shallows. Look for nervous water and throw over it.' },
   { id: 'dip-net', name: 'Dip net and lamp', short: 'Dip net', group: 'nets', mode: 'dipnet', best: 'net', price: 140, sold: ['home'],
     reach: 2.6, gather: [7, 16], pass: [1.1, 2.2], night: [19.5, 5],   // reach of the net (m), seconds before the first animal comes to the light, seconds each one stays in reach, hours it works
     desc: 'A long-handled net and an oil lamp to hang over the side after dark. Flying fish and squid gather in the pool of light.',
@@ -238,7 +238,7 @@ export const NETS = [
   { id: 'hand-net', name: 'Aquarium hand net', short: 'Hand net', group: 'nets', mode: 'handnet', best: 'net', price: 60, sold: ['home'],
     reach: 4.2, water: 3.2, settle: 1.6,   // reach (m), deepest water it works in (m), seconds the fish struggles in the mesh
     desc: 'A soft, fine net on a short handle for taking small reef fish alive and unharmed. They are measured, photographed and let go, or kept for an aquarium.',
-    how: 'Wade or stand over shallow reef, aim at a small fish and click to sweep the net under it.' },
+    how: 'Wade or stand over shallow reef, aim at a small fish and click to sweep the net under it. Come up slowly and sweep in behind it.' },
 ];
 export const NET_BY = Object.fromEntries(NETS.map((x) => [x.id, x]));
 /** Landing gear. The hand net and the gaff come with the rod; the boat net is bought once. Sizes are fight.js TUNE.netKg and netLen. */
