@@ -13,6 +13,7 @@
 //     tests/row/canals-node.mjs Grandmother spur).
 //   - before and after: tiers 0 to 5 on every bottom, and the smack at the roots, ground at exactly the frame and position
 //     recorded from the code before the smack fix (tests/ship/ground-old.json, written with --record), bit for bit.
+import { FORCE } from '../../seaforce.js';
 import { register } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 register('./hooks.mjs', import.meta.url);
@@ -29,6 +30,9 @@ const SHORES = {
   shelf: (x, z) => Math.min(3, -6 + (z - 30) / 2.5),
   roots: (x, z) => (z > 40 && z < 46 ? -0.2 : -6),
 };
+// The record was made in still water: no coastal stream or surf (seaforce.js, tests/water/wavefield-node.mjs checks those), which
+// would carry her a hand's breadth sideways on the way in. Everything about how and where she grounds is checked as before.
+FORCE.stream = FORCE.rush = FORCE.back = 0;
 function run(tier, shore) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
   const ground = SHORES[shore];

@@ -13,7 +13,11 @@ import { createGusts, GUST_GLSL, GUST_STREAK } from './gusts.js';   // seaway: t
 import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } from './seadetail.js';   // the sea surface pass: chop, lace, streaks (look only)
 import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
 import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxes the depth maps' reused cells must rebake
-import { REGION } from './region.js';
+import { REGION, islands as regionIslands } from './region.js';
+import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
+import { createSeaForce } from './seaforce.js';   // shelter, surf, currents and wakes at a place
+import { foamTexture, FOAM_GLSL } from './foamtex.js';   // what everything white on the water is made of
+import { createWaveField, broke, breaking, WAVEFIELD_GLSL } from './wavefield.js';   // what depth and shelter do to the waves near land (read by the water and by heightAt alike)
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -89,6 +93,8 @@ function setWavePhases() { ALL_WAVES.forEach((w, i) => { w.ph = wrapPhase(w.k, w
 setWavePhases();
 onShift(setWavePhases, 'ocean waves');
 let SEA = WAVES;
+const SWELL_U = { value: 0 };   // the shader's uFldS
+let SWELL = 0;                   // the swell's amplitude (m) out at sea: the same number
 function applySea() {
   const s = WX.wave, u = clamp((s - 1.3) / 2.5, 0, 1), sharp = SHARPNESS * (1 - 0.4 * u), small = 1 + 0.25 * (WX.chop - 1);
   for (const w of ALL_WAVES) {
@@ -96,7 +102,10 @@ function applySea() {
     w.Ah = w.A * (w.storm ? 1.1 : sharp);
   }
   SEA = u > 0 ? ALL_WAVES : WAVES;
+  let a2 = 0; for (const w of SEA) a2 += w.A * w.A;
+  SWELL = SWELL_U.value = 1.4 * Math.sqrt(a2);   // (half the swell's height: 2.8 times the rms amplitude, as surf.js has it)
 }
+applySea();   // (the same fair-weather numbers; it works out SWELL)
 // One travelling rogue wave (weather.js, through ocean.setRogue): a steep-faced ridge that builds, runs and fades.
 // Its shape (rogue.js chooses it): front and back are the half lengths of the face and the back, width the half length of
 // the crest, trough the depth of the hollow that runs ahead of a wall of water, as a share of its height (0 = none).
@@ -113,27 +122,51 @@ function rogueAt(x, z, t) {
   return R.amp * sstep(0, ROGUE_RISE, tau) * (1 - sstep(R.life - ROGUE_FALL, R.life, tau)) * along * Math.exp(-(l * l) / (R.width * R.width));
 }
 
-// Find the undisplaced grid point that ends up above world (x, z). Returns it in _p.
+// The waves near land (wavefield.js): each wave's lead (rad) and strength at a place. FLD is null until an ocean with a world is
+// made; where the field says the sea is open sea, none of it runs and the numbers are what they always were, bit for bit.
+let FLD = null;
+const LEAD = new Float64Array(8), GAIN = new Float64Array(8);
+function fieldAt(x, z) {            // fills LEAD and GAIN for local (x, z)
+  const f = FLD.at(x, z), b = broke(f[9], SWELL * f[3]), L = f[3] * b, S = f[8] * b;
+  LEAD[0] = f[0]; LEAD[1] = f[1]; LEAD[2] = f[2]; LEAD[5] = f[4]; LEAD[6] = f[5]; LEAD[7] = f[6];
+  GAIN[0] = GAIN[1] = GAIN[5] = GAIN[6] = GAIN[7] = L; GAIN[2] = f[7] * b; GAIN[3] = GAIN[4] = S;
+  return f;
+}
+// Find the undisplaced grid point that ends up above world (x, z). Returns it in _p (and true where the waves are changed by land:
+// LEAD and GAIN then hold their numbers at that point).
 const _p = { x: 0, z: 0 };
 function solveSource(x, z, t) {
-  let px = x, pz = z;
+  let px = x, pz = z; const near = FLD !== null && FLD.near(x, z), n = SEA.length;
   for (let it = 0; it < 3; it++) {
     let ox = 0, oz = 0;
-    for (const w of SEA) {
+    if (near) {
+      fieldAt(px, pz);
+      for (let i = 0; i < n; i++) {
+        const w = SEA[i], c = Math.cos(w.k * (w.dx * px + w.dz * pz) - w.w * t + w.ph + LEAD[i]) * w.Ah * GAIN[i];
+        ox += w.dx * c; oz += w.dz * c;
+      }
+    } else for (const w of SEA) {
       const c = Math.cos(w.k * (w.dx * px + w.dz * pz) - w.w * t + w.ph) * w.Ah;
       ox += w.dx * c; oz += w.dz * c;
     }
     px = x - ox; pz = z - oz;
   }
   _p.x = px; _p.z = pz;
+  if (near) fieldAt(px, pz);
+  return near;
 }
 function heightAt(x, z, t) {
-  solveSource(x, z, t);
+  const near = solveSource(x, z, t);
   let y = 0;
-  for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph);
+  if (near) for (let i = 0; i < SEA.length; i++) { const w = SEA[i]; y += w.A * GAIN[i] * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph + LEAD[i]); }
+  else for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t + w.ph);
   return ROGUE.amp > 0 ? y + rogueAt(x, z, t) : y;
 }
 function normalAt(x, z, t, out = new THREE.Vector3()) {
+  if (FLD !== null && FLD.near(x, z)) {   // near land: the slope of the water that is there (its waves turn, so no one formula has it)
+    const e = 0.4, dx = (heightAt(x + e, z, t) - heightAt(x - e, z, t)) / (2 * e), dz = (heightAt(x, z + e, t) - heightAt(x, z - e, t)) / (2 * e);
+    return out.set(-dx, 1, -dz).normalize();
+  }
   solveSource(x, z, t);
   let jxx = 1, jzz = 1, jxz = 0, sx = 0, sz = 0;
   for (const w of SEA) {
@@ -145,7 +178,9 @@ function normalAt(x, z, t, out = new THREE.Vector3()) {
   return out.set(sz * jxz - jzz * sx, jzz * jxx - jxz * jxz, jxz * sx - sz * jxx).normalize();
 }
 
+// the field (wavefield.js) and the swell's amplitude join every program that has WAVE_GLSL
 const WAVE_GLSL = /* glsl */`
+  ${WAVEFIELD_GLSL}
   #define NW ${ALL_WAVES.length}
   uniform vec4 uWaveA[NW];   // dir.x, dir.z, k, amplitude
   uniform vec2 uWaveB[NW];   // omega, horizontal amplitude
@@ -259,6 +294,7 @@ const WATER_VERT = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;       // rogue wave: height 0..1, slope x, slope z
+  varying vec4 vFA, vFB, vFC, vFG;   // the waves near land (wavefield.js), and the turn of the two longest
   #ifdef TW_ZONE_TINT
   uniform sampler2D uZoneS, uZoneM, uZoneD;   // colour multipliers by sea zone over the whole world (setZoneTint)
   uniform vec3 uZoneRect;                     // centre x, centre z, 1 / size
@@ -273,12 +309,18 @@ const WATER_VERT = /* glsl */`
     vTintS = texture2D(uZoneS, zuv).rgb; vTintM = texture2D(uZoneM, zuv).rgb; vTintD = texture2D(uZoneD, zuv).rgb;
     #endif
     float dist = length(p0 - uFocus.xz);
+    twField(p0); vFA = fldA; vFB = fldB; vFC = fldC; vFG = vec4(0.0);
+    if (abs(fldA.x) + abs(fldA.y) > 0.01) {   // how the leads of the two longest fair-weather waves change along x and z: their crests' turn
+      vec4 k = fldA, kb = fldB, kc = fldC; vec2 e = vec2(6.0, 0.0);
+      twField(p0 + e.xy); vec2 x1 = fldA.xy; twField(p0 - e.xy); vec2 x0 = fldA.xy; twField(p0 + e.yx); vec2 z1 = fldA.xy; twField(p0 - e.yx); vec2 z0 = fldA.xy;
+      vFG = vec4(x1.x - x0.x, z1.x - z0.x, x1.y - x0.y, z1.y - z0.y) / 12.0; fldA = k; fldB = kb; fldC = kc;
+    }
     for (int i = 0; i < NW; i++) {
       TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
       // Short waves fade out of the geometry where the grid gets coarse (shading keeps them).
       float fade = (1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832)) * (1.0 - smoothstep(2600.0, 4200.0, dist));   // and everything flattens towards the horizon, where the haze has taken over
-      float f = a.z * dot(a.xy, p0) - b.x * uT + uWavePh[i];
+      float f = a.z * dot(a.xy, p0) - b.x * uT + uWavePh[i] + twPh(i); fade *= twAm(i);
       wp.xz += a.xy * (b.y * cos(f) * fade);
       wp.y += a.w * sin(f) * fade;
     }
@@ -421,10 +463,12 @@ export const RAIN_GLSL = /* glsl */`${NZ_DECL}
 `;
 
 const WATER_FRAG = /* glsl */`
+  #define TW_FIELD_VARYING
   ${WAVE_GLSL}
   ${surfWaterGlsl()}
   ${NOISE_GLSL}
   ${SEA_DETAIL_GLSL}
+  ${FOAM_GLSL}
   ${HULL_GLSL}
   ${RAIN_GLSL}
   ${SKY_GLSL}
@@ -482,29 +526,45 @@ const WATER_FRAG = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;
+  varying vec4 vFA, vFB, vFC, vFG;
   uniform vec4 uSpout, uSpoutB;   // waterspout marks: x, z, spot radius, darkness; spin, streaks, spray ring
   #ifdef TW_ZONE_TINT
   varying vec3 vTintS, vTintM, vTintD;
   #endif
+  // One wave's whitecaps: wave c with the two it runs with, o1 and o2. x: how much of the water here is white now; y: how old the
+  // foam is, 0 (just broken) .. 1 (gone). thr: how high (against the swell) a crest must stand to break; life: seconds it lasts;
+  // surf: how readily this wave breaks on the bottom (the field knows where the depth is breaking the swell).
+  float twWaveAt(int i, vec2 p, float t) { vec4 a = uWaveA[i]; return a.w * twAm(i) * sin(a.z * dot(a.xy, p) - uWaveB[i].x * t + uWavePh[i] + twPh(i)); }
+  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf, float fp) {
+    vec4 a = uWaveA[c]; float w = uWaveB[c].x, T = 6.2831853 / w;
+    float ag = mod(1.85 - (a.z * dot(a.xy, p) - w * uT + uWavePh[c] + twPh(c)), 6.2831853) / w, tc = uT - ag;   // (1.85: it spills a little ahead of the very top)
+    float u = ag / T; surf *= step(0.05, fldC.w);
+    if (u > 0.97 || ag > life * 5.0) return vec2(0.0, u);                                     // its foam is gone
+    float hi = (a.w * twAm(c) + twWaveAt(o1, p, tc) + twWaveAt(o2, p, tc)) / max(uFldS, 0.12);
+    if (hi * 0.5 + 0.8 < thr && surf == 0.0) return vec2(0.0, u);                            // too low to break: most of the sea
+    float pt = textureLod(uFoamTex, (p + uWindDir * (3.7 * tc)) * 0.00390625, log2(max(fp, 1.0))).r;              // which stretch of the crest breaks
+    float on = smoothstep(thr, thr + 0.28, hi * 0.5 + pt * 0.8);
+    on = max(on, surf * smoothstep(0.25, 0.8, fldC.w + (pt - 0.5) * 0.3));
+    return vec2(on * smoothstep(0.0, 0.07, u) * exp(-ag / life) * (1.0 - smoothstep(0.6, 0.97, u)), u);
+  }
   // The foam a hull makes (her own boat frame b, gap g from her side; Z, M as uHullZ, uHullM; st0: the half breadth of her
-  // transom; fs: the noise that breaks foam up). Returns x: solid foam, y: lace, z: all of it (for the night glow),
+  // transom; fc: the foam pattern here, fp the pixel's size). Returns x: solid foam, y: lace, z: all of it (for the night glow),
   // w: how much the water right against her side is darkened.
-  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float fs) {
-    float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z;
-    float ringW = (0.035 + 0.06 * K) * (1.0 + 0.6 * smoothstep(0.5, 4.0, V) + 0.8 * M.y);   // thin: a small boat's ring is thinner than a big one's
-    float ring = (1.0 - smoothstep(ringW * (0.35 + 0.5 * fs), ringW * (0.7 + 0.8 * fs), g)) * step(-0.05, g);
-    float sideW = (0.12 + 0.11 * V) * sqrt(K) * smoothstep(1.0, 4.5, V) * (1.0 - smoothstep(0.55 * L, L, along));
-    float sideL = (1.0 - smoothstep(0.0, sideW + 1e-3, g)) * smoothstep(0.42, 0.62, fs + 0.25 * (1.0 - g / (sideW + 1e-3)));
-    float ridge = max(g, 0.0) - along * 0.42;
-    float bowF = exp(-ridge * ridge / (0.05 * K + 0.03 * V)) * exp(-along / (0.18 * L + 0.3)) * smoothstep(0.8, 3.5, V) * step(-0.3, along);
-    float bowFoam = smoothstep(0.45, 0.6, bowF * (0.6 + 0.8 * fs) + M.y * 0.5 * exp(-along / (0.1 * L + 0.2)) * step(g, 1.2 * K));
+  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float fc, float fp) {
+    float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z, in0 = step(-0.05, g), go = max(g, 0.0);
+    // along her side: a soft skirt of broken water, none when she lies still, thinning toward the stern
+    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02)) * step(-0.4, along);
+    // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft
+    float ridge = go - along * 0.42;
+    float bowK = exp(-ridge * ridge / (0.05 * K + 0.035 * V)) * exp(-max(along, 0.0) / (0.20 * L + 0.4)) * smoothstep(1.0, 4.0, V) * step(-0.3, along);
+    bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * step(-0.8, along));
     float aftD = Z.x - b.z;                                                           // behind the transom
-    float churnK = smoothstep(0.6, 3.0, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.0 * K + 0.4 * V))
-      * (1.0 - smoothstep(st0 * 0.9 + aftD * 0.22, st0 * 1.3 + aftD * 0.3 + 0.3, abs(b.x)));
-    float churn = smoothstep(0.55, 0.72, churnK * (0.15 + 1.3 * fs)) * 0.9 + smoothstep(0.25, 0.4, churnK * (0.3 + 1.1 * fs)) * 0.4;   // patches and lace, not a sheet
+    float churnK = smoothstep(0.8, 3.5, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
+      * (1.0 - smoothstep(st0 * 0.7 + aftD * 0.18, st0 * 1.35 + aftD * 0.32 + 0.35, abs(b.x)));
+    float solid = twFoam(fc, clamp(max(bowK * 0.95, sideK * 0.7), 0.0, 1.0) * in0, 0.10, fp), churn = twFoam(fc, clamp(churnK * 0.85, 0.0, 1.0), 0.16, fp);
     // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
-    float shade = 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, g)) * step(-0.05, g);
-    return vec4(max(ring * 0.95, bowFoam), max(sideL * 0.55, churn * 0.8), max(max(ring, bowFoam), max(sideL * 0.6, churn * 0.7)), shade);
+    float shade = 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, g)) * in0;
+    return vec4(solid * 0.95, churn * 0.85, max(solid, churn), shade);
   }
   void main() {
     vec2 p = vP0;
@@ -539,15 +599,18 @@ const WATER_FRAG = /* glsl */`
     float nearK = 1.0 - smoothstep(70.0, 260.0, camDist);
 
     float jxx = 1.0, jzz = 1.0, jxz = 0.0, sx = 0.0, sz = 0.0, h = 0.0;
+    fldA = vFA; fldB = vFB; fldC = vFC;
     vec2 sS = vec2(0.0);   // the slope of the short waves only (21 m and shorter): what the toon bands read
     for (int i = 0; i < NW; i++) {
       TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
-      float f = a.z * dot(a.xy, p) - b.x * uT + uWavePh[i], s = sin(f), c = cos(f), q = a.z * b.y * s;
+      float g = twAm(i), f = a.z * dot(a.xy, p) - b.x * uT + uWavePh[i] + twPh(i), s = sin(f), c = cos(f), q = a.z * b.y * g * s;
       jxx -= a.x * a.x * q; jzz -= a.y * a.y * q; jxz -= a.x * a.y * q;
-      float sl = a.z * a.w * c;
-      sx += a.x * sl; sz += a.y * sl; h += a.w * s;
-      sS += a.xy * (sl * smoothstep(0.15, 0.45, a.z));
+      // the way the crest really runs here: the open sea's wave vector plus the turn of its lead (the longer waves near land)
+      vec2 kv = a.z * a.xy + (i == 1 ? vFG.zw : i == 0 ? vFG.xy : i > 4 ? vFG.xy * (a.z / uWaveA[0].z) : vec2(0.0));
+      float sl = a.w * g * c;
+      sx += kv.x * sl; sz += kv.y * sl; h += a.w * g * s;
+      sS += a.xy * (a.z * sl * smoothstep(0.15, 0.45, a.z));
     }
     float pinch = 1.0 - (jxx * jzz - jxz * jxz);          // > 0 where the surface bunches up into crests
 
@@ -558,7 +621,7 @@ const WATER_FRAG = /* glsl */`
     // Seaway: the cat's-paws the boat feels (gusts.js). Inside one the water is ruffled (no glassy sheen, stronger ripples)
     // and darker (further down); the edge is broken up into blotches carried downwind, so a paw never reads as a stain.
     float paw = 0.0;
-    if (uGustDir.z > 0.0) {
+    if (uGustDir.z > 0.0 && camDist < 400.0) {   // (told from the deck only near by: far off a paw was a flat dark patch)
       // (the outline is warped by up to 25 m with slow noise, so a paw is lobed and ragged, never a clean ellipse, and inside
       //  it the ripples lie in darker streaks down the wind)
       vec2 gq = vWorld.xz - uGustDir.xy * uGustT * 0.6;   // (the paws' own clock: a co-op guest draws the host's outlines)
@@ -569,7 +632,7 @@ const WATER_FRAG = /* glsl */`
         vec2 ga = vec2(dot(gq, vec2(uGustDir.y, -uGustDir.x)), dot(gq, uGustDir.xy));   // across, along the wind
         float streak = twNoiseW(ga * vec2(${g1(GUST_STREAK[0])}, ${g1(GUST_STREAK[1])}) + uGustQ, vec2(${g1(nzPeriod(GUST_STREAK[0]))}, ${g1(nzPeriod(GUST_STREAK[1]))}));   // (+ uGustQ: the origin's offset in this frame, gusts.js)
         paw = smoothstep(0.03, 0.32, pg + (pe - 0.5) * 0.36 * (1.0 - 0.5 * pg)) * (0.7 + 0.3 * smoothstep(0.2, 0.8, streak));
-        paw *= min(uGustDir.z, 1.0) * (1.0 - uDive);
+        paw *= min(uGustDir.z, 1.0) * (1.0 - uDive) * (1.0 - smoothstep(100.0, 380.0, camDist));
       }
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
@@ -767,84 +830,37 @@ const WATER_FRAG = /* glsl */`
     }
     glint *= lit;
 
-    // Crest foam, in two bands, broken up by noise. Whitecaps follow the wind: none in light airs, the fair breeze's
-    // scattered horses, many in a blow.
-    // Whitecaps: foam sits on the crests, soft where it fades and lacy at its edges (streaks drawn out along the wind, then
-    // loose bubbles), and it comes and goes over a few seconds as a slow noise (the patch's life) rises and falls. Patches
-    // get finer with distance (two noise layers cross-fade, so nothing swims) and the lace and bubbles fade out before they
-    // could shimmer. How much foam there is follows the wind: none at 5 kn, plenty at 25 kn.
-    float capK = smoothstep(0.35, 2.0, uWind);                                           // 0 at 5 kn, 1 at about 25 kn
-    float capFar = smoothstep(50.0, 260.0, camDist), fineK = 1.0 - smoothstep(70.0, 230.0, camDist);
-    float fnN = n2 * 0.6 + ${nz('p', 2.6, '+ uT * 0.15')} * 0.4;
-    float fnF = ${nz('p', 4.1, '+ uT * 0.2 + 5.7')} * 0.5 + ${nz('p', 1.7, '- uT * 0.1')} * 0.5;
-    float fn = mix(fnN, fnF, capFar * 0.8);
-    float life = ${nz('p', 0.075, '- uWindDir * (uT * 0.9) + 3.1')} * 0.6 + ${nz('p', 0.2, '+ vec2(uT * 0.13, -uT * 0.09)')} * 0.4;
-    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.2);                       // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
-    // Whitecaps break in scattered groups, not all along every crest of the wave set: whole crest lines read as regular rows
-    // across the sea to the horizon. A slow noise about 40 m across, drifting down the wind, lifts some stretches of crest and
-    // drops others, so in a blow the foam sits on some crests with open water between.
-    float capG = ${nz('p', 0.026, '- uWindDir * (uT * 0.05) + 7.3')} * 0.6 + ${nz('p', 0.071, '+ vec2(uT * 0.02, -uT * 0.03) + 2.1')} * 0.4;
-    float capB = ${nz('p', 0.42, '+ uWindDir * (uT * 0.3) + 11.3')};                    // breaks a cap into a few smaller ones, 2 to 3 m across
-    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.1 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK) + ((capG - 0.5) * 0.8 + (capB - 0.5) * 0.22) * smoothstep(0.1, 0.5, capK);
-    // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
-    vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
-    float streakN = ${nz('wq', [3.4, 0.9], '- vec2(0.0, uT * 0.35)', 'wind')} * 0.6 + ${nz('wq', [7.3, 2.1], '+ vec2(4.0, -uT * 0.5)', 'wind')} * 0.4;
-    float bubN = ${nz('p', 9.0, '+ vec2(uT * 0.4, -uT * 0.3)')} * 0.55 + ${nz('p', 17.0, '- uT * 0.5')} * 0.45;
-    float crestL = crest + (streakN - 0.5) * 0.16 * fineK;                              // ragged edge: the solid foam breaks into streaks
-    float foam = smoothstep(0.335 + 0.02 * capK, 0.395 + 0.02 * capK, crestL);            // soft ramp, not a hard step (higher in a blow: on the crest tops)
-    float fr = smoothstep(0.22, 0.31, crest) * (1.0 - smoothstep(0.31, 0.37, crest));    // the fringe band (narrow: a wide one smeared the caps into sheets)
-    float lace = fr * smoothstep(0.54, 0.64, streakN) * 0.6;
-    lace = max(lace, fr * smoothstep(0.60, 0.68, bubN) * 0.95 * fineK);
-    lace = max(lace, smoothstep(0.30, 0.325, crestL) * (1.0 - foam) * 0.55);             // thin soft skirt, kept faint so it never reads as a rim
-    // a little tone inside the foam so thick patches are not one flat white
-    foam *= 0.86 + 0.14 * smoothstep(0.35, 0.65, bubN * 0.5 + streakN * 0.5);
-    // Wind streaks: in a strong wind the foam is blown into long thin lines down the wind, more of them as it rises to a gale.
-    float sk = smoothstep(1.05, 2.1, uWind);   // (from about 15 kn: thin streaks between the caps)
+    // Foam (foamtex.js). Everything white on the water is cut from one pattern, read once here: how much of the water is
+    // white (0..1) is worked out below for each cause, and the pattern turns that into a sheet with holes, ragged patches or loose flecks.
+    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55);
+    vec2 fdx = dFdx(p), fdy = dFdy(p); float fp = sqrt(length(fdx) * length(fdy));          // the pixel's size on the water (m)
+    vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
+    float capPatch = smoothstep(0.35, 0.65, ft.z);
+    // Whitecaps: a wave breaks as its crest goes by, and what it leaves lives and dies in the seconds after: white in a moment,
+    // spreading and thinning to lace, gone before the next crest. No state is kept: the time since the last crest passed this
+    // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, scattered
+    // horses in the fair breeze, many in a blow, and none in a lee, where the waves are small.
+    float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
+    float capT = mix(1.16, 0.60, capK) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
+    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp);
+    #ifdef TW_ZONE_TINT
+    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
+    #else
+    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
+    #endif
+    if (cap2.x > cap.x) cap = cap2;
+    float capFade = 1.0 - 0.5 * smoothstep(150.0, 900.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
+    cap.x *= capFade;
+    float foam = twFoam(ft.x, cap.x, 0.09 + 0.18 * cap.y, fp) * mix(1.0, 0.5, cap.y);
+    float milk = cap.x * (1.0 - 0.4 * cap.y);                       // the water under and round it is full of air: paler and greener
+    float lace = 0.0;
+    // In a strong wind old foam is drawn out in long soft streaks down the wind.
+    float sk = smoothstep(1.05, 2.1, uWind) * (1.0 - smoothstep(90.0, 320.0, camDist)) * min(fldA.w, 1.0);
     if (sk > 0.0) {
-      vec2 q = wq;
-      // (+ uNzO: the origin's offsets for the wander, the lanes and their runs, origin.js; the lane number wraps far out)
-      float qx = (q.x + 0.5 * sin(q.y * 0.07 + n1 * 6.0 + ${nzAt(0, 0.07, 2, TAU, 'wind')}.y) + (d1.r - 0.5) * 0.6) * 0.26 + ${nzAt(0.26, 0, nzPeriod(0.26), 2, 'wind')}.x;  // lanes 4 m wide; the lines wander
-      float lq = floor(qx); lq -= ${g1(nzPeriod(0.26))} * floor((lq + ${g1(nzPeriod(0.26) / 2)}) / ${g1(nzPeriod(0.26))});
-      float lh = twHash(vec2(lq, 7.3));
-      float run = texture2D(uNoiseTex, vec2(lh * 13.7, q.y * 0.0022 - uT * 0.006 + lh + ${nzAt(0, 0.0022, 2, 1, 'wind')}.y)).g;   // some lanes carry foam, in stretches about 14 m long
-      float lw = max(0.022, fwidth(qx));
-      float line = (1.0 - smoothstep(lw, lw * 2.0, abs(fract(qx) - 0.2 - 0.6 * lh))) * min(1.0, 0.045 / lw);
-      lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.15 + 0.3 * sk) * (1.0 - uDetailK));   // (the plain look's lanes)
+      vec2 st = vec2(wq.x + (d1.r - 0.5) * 1.2, wq.y * 0.08) * 0.125 + ${nzAt(0.125, 0.125 * 0.08, 1, 1, 'wind')};
+      float sv = texture2D(uFoamTex, st).r * 0.75 + ft.y * 0.25;
+      lace = smoothstep(0.86 - 0.22 * sk, 1.04 - 0.18 * sk, sv) * (0.10 + 0.20 * sk);
     }
-    // The sea surface pass: foam that lives on. A cap leaves a net of lace behind it on the back of the wave (threads round
-    // open water, from seadetail.js), broken into stretches that come and go; in a blow the streaks are the lace drawn out
-    // long down the wind (wandering, branching lines) instead of ruled lanes.
-    float oldLace = 0.0;
-    if (uDetailK > 0.0) {
-      vec2 sl = twSeaLace(wq + uSdLace.xy, uT);
-      // a milky veil where a cap has just broken, with the brighter threads of the lace on it (never threads on clear water)
-      float thread = 1.0 - smoothstep(0.03, 0.15 + fwidth(sl.x) * 1.5, sl.x);
-      float backW = smoothstep(-0.02, 0.18, dot(vec2(sx, sz), uWindDir));               // the back of the wave (behind its crest)
-      float resid = smoothstep(0.12, 0.30, crest + (sl.y - 0.5) * 0.3 + (life - 0.5) * 0.15) * (1.0 - foam) * (0.3 + 0.7 * backW);
-      oldLace = resid * mix(0.15, 0.7, thread) * capK * 0.65 * fineK * uDetailK;
-      if (sk > 0.0) {
-        // (the lines wander a few metres across the wind, so they are never ruled; they fade out before perspective packs them)
-        vec2 ss = twSeaStreak(wq + uSdLace.zw + vec2((${nz('wq', [0.035, 0.009], '', 'wind')} - 0.5) * 5.0, 0.0), uT);
-        float sline = (1.0 - smoothstep(0.0, 0.10 + fwidth(ss.x) * 2.0, ss.x)) * smoothstep(0.32, 0.62, streakN);   // (soft, and torn into pieces)
-        float sfar = 1.0 - smoothstep(60.0, 220.0, camDist);
-        oldLace = max(oldLace, sline * smoothstep(0.58 - 0.18 * sk, 0.82 - 0.18 * sk, ss.y + (fn - 0.5) * 0.25 + (life - 0.5) * 0.3) * (0.12 + 0.4 * sk) * uDetailK * sfar);
-      }
-    }
-    // At night the whitecaps are scattered patches, not whole crest lines (which read as regular stripes across the sea).
-    float capPatch = smoothstep(0.45, 0.75, ${nz('p', 0.21, '+ vec2(uT * 0.05, -uT * 0.04)')} * 0.6 + ${nz('p', 0.63, '- uT * 0.07')} * 0.4);
-    // By day in a stiff breeze the same break-up applies, less strongly: whitecaps are scattered patches on the crests, not rows
-    // of foam that run right across the sea in the screen's direction.
-    float dayBreak = smoothstep(0.7, 1.5, uWind) * 0.5 * (1.0 - uNight);
-    float nightBreak = mix(1.0, 0.15 + 0.85 * capPatch, max(uNight * smoothstep(0.35, 1.0, uWind), dayBreak));
-    // (by day, dimming a cap by the patch noise left wide translucent grey sheets: instead the noise eats into it, so what is
-    //  left is crisp white in blobs a metre or two across, fewer where the cap is thin; far off it simply fades)
-    float blobN = ${nz('p', 1.3, '- uWindDir * (uT * 0.5) + 2.7')} * 0.6 + ${nz('p', 3.1, '+ uT * 0.3')} * 0.4;
-    float fb = foam * nightBreak;
-    foam = mix(fb, smoothstep(0.56, 0.68, fb + (blobN - 0.5) * 0.9), fineK * (1.0 - uNight) * smoothstep(0.6, 1.2, uWind));
-    lace = max(lace, oldLace);
-    lace *= nightBreak;
-    float capFade = 1.0 - 0.45 * smoothstep(150.0, 700.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
-    foam *= capFade; lace *= capFade;
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
@@ -873,18 +889,19 @@ const WATER_FRAG = /* glsl */`
     // contours (the swell turns to meet the shore) and slow as the water shoals. Only where the seabed slopes up to the
     // beach: a flat (a reef flat, a sandbank) has no contours to run along. Then the foam lip that washes up and back
     // with the swell, lace left on the thin water behind it, and that thin sheet lying clear and dark on the wet sand.
-    float sfA2 = 0.0;
-    for (int i = 0; i < NW; i++) { TW_WAVE_END sfA2 += uWaveA[i].w * uWaveA[i].w; }
-    float sfHs = 2.8 * sqrt(sfA2);                                    // swell height (m), as surf.js reads it
+    float sfHs = 2.0 * uFldS;                                         // swell height (m), as surf.js reads it
     float sfDb = clamp(sfHs * SF_BREAK, SF_DB_MIN, SF_DB_MAX);        // the depth it breaks at
     float sfBase = wet * mix(SF_SHELTER, 1.0, smoothstep(1.5, 8.0, soft)) * smoothstep(0.05, 0.45, sfHs);
     float sfK = (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.2, depth)) * sfBase;
     float sfW = uWaveB[0].x;
-    float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE + (n1 - 0.5) * 0.3;
+    // (near land the bores are the drawn swell's own crests: the time since the last one went by, from the wave field, whose
+    //  12 m cells the near depth map sharpens)
+    float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE;
+    if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
+    sfPh += (n1 - 0.5) * 0.12;
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
-    float shore = 0.0;
+    float shore = 0.0, sfSlope = SF_FAR_SLOPE;                         // the seabed's slope (near map; the far one is too coarse)
     if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002) {   // (wide enough for the face band too)
-      float sfSlope = SF_FAR_SLOPE;                                   // the seabed's slope (near map; the far one is too coarse)
       if (uDepthRect.z > 0.0 && fine > 0.5) {
         vec2 uvS = (vWorld.xz - uDepthRect.xy) / uDepthRect.z + 0.5, hS = vec2(SF_PROBE / uDepthRect.z, 0.0);
         float gx = depthDecode(texture2D(uDepthTex, uvS + hS.xy).r) - depthDecode(texture2D(uDepthTex, uvS - hS.xy).r);
@@ -895,22 +912,26 @@ const WATER_FRAG = /* glsl */`
       sfK *= sfSlopeK;
       float sfX = fract(sfPh);
       float sfSet = mix(SF_SET_LOW, 1.0, smoothstep(-0.35, 0.55, sin(uT * sfW / SF_SET + n2 * 1.2)));
-      float sfLace = smoothstep(0.42, 0.7, ${nz('vWorld.xz', 0.7, '+ vec2(uT * 0.11, -uT * 0.07)')} * 0.65 + fn * 0.35);
-      float sfFront = smoothstep(0.0, 0.012 + sfLw, sfX) * (1.0 - smoothstep(0.05, 0.16 + sfLw, sfX));
-      float sfTrail = (1.0 - smoothstep(0.08, 0.6, sfX)) * sfLace * 0.7;
       float sfOn = sfK * sfSet;
-      shore = max(sfFront * mix(1.0, 0.55 + 0.45 * sfLace, smoothstep(0.3, 0.9, sfDb - depth)), sfTrail) * sfOn;
+      // how much is white: all of the front as it passes, then less and less, opening into lace, until the next one
+      float sfC = smoothstep(0.0, 0.03 + sfLw, sfX) * mix(1.0, 0.55, smoothstep(0.03, 0.16, sfX)) * exp(-sfX * 2.6) * (1.0 - smoothstep(0.7, 0.98, sfX));
+      shore = twFoam(ft.x, min(sfC * 1.7 * sfOn, 0.97), 0.06 + 0.16 * sfX, fp) * (1.0 - 0.45 * sfX);
+      milk = max(milk, sfC * sfOn);
       shore = mix(shore, sfOn * 0.4, smoothstep(0.08, 0.3, sfLw));    // far off: a plain band, not shimmering lines
       // the face standing up just before it breaks: a darker band seaward of the break line
       float sfPre = exp(-pow((depth - sfDb * 1.05) / (0.22 * sfDb), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
       col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
     }
-    shore = max(shore, (1.0 - smoothstep(0.10, 0.20, thick + (fn - 0.5) * 0.25)) * wet);
-    lace = max(lace, (1.0 - smoothstep(0.38, 0.62, thick + (fn - 0.5) * 0.45)) * wet * 0.45);
+    // the lip that washes up and back, and lace on the thin water behind it. Only where the water moves over a slope: a bank
+    // just awash takes its white from the waves that break on it, never a slab
+    float lipS = smoothstep(0.012, 0.05, sfSlope);
+    shore = max(shore, twFoam(ft.x, (1.0 - smoothstep(0.05, 0.34, thick)) * wet * lipS, 0.12, fp) * 0.95);
+    lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.62, thick)) * wet * 0.55 * mix(0.35, 1.0, lipS), 0.2, fp) * 0.55);
     float film = (1.0 - smoothstep(0.05, 0.55, thick)) * wet;
     col = mix(col, mix(cDeep, cMid, 0.3), film * 0.45);
     alpha = mix(alpha, 0.2, film);
     foam = max(foam, shore);
+    col = mix(col, mix(cShallow, uFoam, 0.30), clamp(milk, 0.0, 1.0) * 0.38 * lit);
 
     alpha = mix(alpha, 0.93, uMurk);
     alpha = mix(alpha, max(alpha * 0.2, min(aDive, 0.95) * mix(1.0, 0.35, film)), uDive);
@@ -934,7 +955,7 @@ const WATER_FRAG = /* glsl */`
     vec3 Rq = reflect(-V, normalize(vec3((N.x - chop.x * 0.5) * calm, N.y, (N.z - chop.y * 0.5) * calm)));   // (the chop breaks the clouds' shapes near the camera)
     vec4 cloudRef = twCloudRefl(normalize(vec3(Rq.x, max(Rq.y, 0.02), Rq.z)));
     cloudRef.a *= 0.85 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
-    cloudRef.a *= 1.0 - 0.6 * smoothstep(1.0, 1.6, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
+    cloudRef.a *= 1.0 - 0.8 * smoothstep(0.55, 1.3, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
     float graze = pow(1.0 - ndv, 4.0);
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres) + graze * 0.8, 0.0, 0.92);
@@ -962,7 +983,8 @@ const WATER_FRAG = /* glsl */`
         // The ripples tear the picture: a thin tall shape (a red jib) would otherwise stretch into one long clean streak.
         // A fine jitter, longer up and down, breaks it into the wobbling dashes real ripples make, and weaker with distance.
         float chopK = max(smoothstep(0.55, 1.6, uWind), smoothstep(1.0, 1.9, uChop));   // 0 in a calm, 1 in a 20 kn chop
-        vec2 rj = vec2(${nz('p', [2.4, 1.6], '+ uT * 0.35')} - 0.5, ${nz('p', [1.7, 2.6], '+ 9.1 - uT * 0.3')} - 0.5);
+        vec4 rn = texture2D(uNoiseTex, p * 0.25 + vec2(uT * 0.035, -uT * 0.03) + ${nzAt(0.25, 0.25, 1, 1)});
+        vec2 rj = rn.rg - 0.5;
         ruv += rj * vec2(0.07, 0.10) * (1.0 + 2.2 * chopK) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - uDive);
         vec2 ed = min(ruv, 1.0 - ruv);
         vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
@@ -971,7 +993,7 @@ const WATER_FRAG = /* glsl */`
         float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
         // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
-        float rbreak = smoothstep(0.30, 0.62, ${nz('p', [1.9, 1.2], '+ vec2(uT * 0.25, 4.0)')} * 0.65 + ${nz('p', [5.1, 3.3], '- uT * 0.4')} * 0.35);
+        float rbreak = smoothstep(0.30, 0.62, d1.g * 0.5 + rn.r * 0.3 + rn.b * 0.2);
         occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
         // In a chop a boat's reflection is short: it gives out within about a hull length of her.
         float dBoat = length(vWorld.xz - uBioPts[0].xy);
@@ -996,14 +1018,12 @@ const WATER_FRAG = /* glsl */`
     // churned water under her stern, and spray-white water round the bow when she slams.
     float hullFoam = 0.0, hullFoamX = 0.0;
     if (hullG < 8.0 * uHullM.z + 2.0) {
-      float fs = ${nz('p', 3.1, '+ vec2(uT * 0.7, -uT * 0.5)')} * 0.55 + n2 * 0.45;       // breaks the foam up
-      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, fs);
+      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, ft.x, fp);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoam = hf.z;
       col *= 1.0 - hf.w;
     }
     if (hullXK >= 0 && hullXG < 8.0 * uHullXM[hullXK].z + 2.0) {   // another boat's
-      float fs = ${nz('p', 3.1, '+ vec2(uT * 0.7, -uT * 0.5)')} * 0.55 + n2 * 0.45;
-      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, fs);
+      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, ft.x, fp);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoamX = hf.z * uHullXC[hullXK].w;
       col *= 1.0 - hf.w;
     }
@@ -1047,9 +1067,9 @@ const WATER_FRAG = /* glsl */`
     // Bioluminescence: sparkles stirred up around the moving boat and swimmers, a glow in the shore break, and
     // sparks where the whitecaps break.
     if (uBio > 0.0) {
-      float spk = smoothstep(0.30, 0.42, ${nz('p', 2.4, '+ vec2(uT * 0.9, -uT * 0.6)')} * ${nz('p', 5.3, '- uT * 1.1')});
+      float spN = ${nz('p', 2.4, '+ vec2(uT * 0.9, -uT * 0.6)')} * ${nz('p', 5.3, '- uT * 1.1')}, spk = smoothstep(0.30, 0.42, spN) * smoothstep(0.35, 0.75, ft.y);   // (sparks among the bubbles, never one bright blob)
       // (the whitecaps glow only in scattered patches and faintly: whole crest lines lit at once read as regular stripes)
-      float spkS = smoothstep(0.22, 0.5, ${nz('p', 2.4, '+ vec2(uT * 0.9, -uT * 0.6)')} * ${nz('p', 5.3, '- uT * 1.1')});   // softer-edged patches for the glow round a swimmer or hull
+      float spkS = smoothstep(0.22, 0.5, spN);   // softer-edged patches for the glow round a swimmer or hull
       float bio = shore * 0.06 * (0.4 + spk) + breaking * capPatch * (0.02 + 0.85 * spk * spk) * 0.3 * (1.0 - 0.6 * uDetailK);   // (a faint base and a few bright sparks)
       bio += (hullFoam * uBioPts[0].w + hullFoamX) * (0.25 + 1.2 * spk);   // the boat (and any other boat): light where she breaks the water, nowhere else
       for (int i = 0; i < 2; i++) {
@@ -1546,12 +1566,14 @@ export function createOcean(scene, world = null) {
     uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector3(1 / 2048, 0, 0) },
     uTwFarTex: SHARED.farTex, uTwFarMat: SHARED.farMat, uTwFarInfo: SHARED.farInfo,
     uGrabTex: SHARED.grab.tex, uGrabDepth: SHARED.grab.depth, uGrabPx: SHARED.grab.px, uGrabInfo: SHARED.grab.info, uTwClarity: SHARED.clarity, uUwShallow: SHARED.waterShallow, uUwDeep: SHARED.waterDeep,
-    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() },
+    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() }, uFoamTex: { value: foamTexture() },
     ...seaDetailUniforms(makeSeaDetailTexture()),
   };
   const bakeZoneTint = createZoneTint(uniforms);
+  const field = createWaveField({ waves: ALL_WAVES, islands: regionIslands });   // the waves near land (wavefield.js)
+  Object.assign(uniforms, field.uniforms, { uFldS: SWELL_U }); FLD = field;
   const depthMap = createDepthMap(uniforms), farDepth = createDepthMap(uniforms, FAR_N, FAR_CELL, FAR_REBAKE, FAR_ROWS, '2', 'uDepthSoft');
-  if (world) { depthMap.attach(world); farDepth.attach(world); }
+  if (world) { depthMap.attach(world); farDepth.attach(world); field.attach(world); }
   const mesh = new THREE.Mesh(buildWaterGeometry(), new THREE.ShaderMaterial({
     uniforms, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false,
     defines: { TW_ZONE_TINT: 1 }, extensions: { derivatives: true },
@@ -1563,7 +1585,7 @@ export function createOcean(scene, world = null) {
   mesh.layers.set(31);
   { const skirt = new THREE.Mesh(buildWaterSkirt(), mesh.material); skirt.frustumCulled = false; skirt.renderOrder = 1; skirt.name = 'tw-water-far'; mesh.add(skirt); }
   // (post.js copies the scene under the water just before the first piece of the sea is drawn: SHARED.grab)
-  const grabFirst = () => { if (SHARED.grab.fn && SHARED.uw.value.x < 0.5) SHARED.grab.fn(); };
+  const grabFirst = (r) => { if (r) field.checkCard(r); if (SHARED.grab.fn && SHARED.uw.value.x < 0.5) SHARED.grab.fn(); };
   for (const c of mesh.children) c.onBeforeRender = grabFirst;
   scene.add(mesh);
   const sprayFx = createSprayFx(scene, { heightAt, profHalf: (P, zb) => profHalf(P, zb, 0.1), wave: () => WX.wave }, LOOK);
@@ -1587,12 +1609,14 @@ export function createOcean(scene, world = null) {
     originUniforms();
     mesh.position.x -= dx; mesh.position.z -= dz;   // (4096 is a whole number of GRID_SNAP steps: the grid lands where update puts it)
     uniforms.uFocus.value.x -= dx; uniforms.uFocus.value.z -= dz;
-    depthMap.shift(dx, dz); farDepth.shift(dx, dz);
+    depthMap.shift(dx, dz); farDepth.shift(dx, dz); field.shift();
     uniforms.uZoneRect.value.x -= dx; uniforms.uZoneRect.value.y -= dz;   // the zones' tint stays where it is in the world
     if (ROGUE.amp > 0) { ROGUE.x -= dx; ROGUE.z -= dz; uniforms.uRogueA.value.x = ROGUE.x; uniforms.uRogueA.value.y = ROGUE.z; }
     if (uniforms.uSpout.value.w > 0) { uniforms.uSpout.value.x -= dx; uniforms.uSpout.value.y -= dz; }
-    hulls.shift(dx, dz); sprayFx.shift?.(dx, dz);
+    hulls.shift(dx, dz); sprayFx.shift?.(dx, dz); rocks.shift(dx, dz);
   }, 'ocean');
+  const { force, feelAt } = createSeaForce({ field, swell: () => SWELL, main: () => WAVES[0], hulls, broke, breaking, heightAt });
+  const rocks = createRockBursts({ sea: { heightAt, shelterAt: force.shelterAt, swell: () => SWELL }, spray: sprayFx }); let rockT = null; if (world) rocks.attach(world);
   const offShift = () => { offOcean(); gusts.offShift(); };
   mesh.userData.twOrigin = true;   // re-centred by its own subscriber (tests/region: what is not marked, a test moves by hand)
   return {
@@ -1608,7 +1632,7 @@ export function createOcean(scene, world = null) {
     seaDetail: { get enabled() { return uniforms.uDetailK.value > 0; }, set enabled(v) { uniforms.uDetailK.value = v ? 1 : 0; } },
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
     windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
-    attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
+    attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); field.attach(w); rocks.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
     depthStats: () => ({ near: depthMap.stats, far: farDepth.stats }),   // (perf probes: groundAt calls and cells copied by the two depth maps)
     // setZoneTint(fn): zones.js hands over its tint function, fn(x, z) -> { shallow, mid, deep } colour multipliers; the
     // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea. setZoneTint(fn, { x, z })
@@ -1659,15 +1683,18 @@ export function createOcean(scene, world = null) {
       uniforms.uSpout.value.set(o.x, o.z, Math.max(1, o.r || 20), clamp(+o.dark || 0, 0, 1));
       uniforms.uSpoutB.value.set(+o.spin || 0, clamp(+o.streaks || 0, 0, 1), clamp(+o.ring || 0, 0, 1), 0);
     },
-    rogueAt,
+    rogueAt, field,
+    // force: shelterAt, depthAt, surfAt, currentAt, wakeAt; feelAt(x, z, t, except): heightAt with the wakes of other boats (seaforce.js)
+    force, feelAt,
     update(t, focus) {
       windAt(t, wind);
       gusts.update(t + gustShift, WX.windDir, WX.windSpeed, WX.gust ?? gustAuto(WX.windSpeed), focus.x, focus.z);   // seaway: cat's-paws
       uniforms.uT.value = t;
       uniforms.uFocus.value.copy(focus);
       mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, 0, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);
-      depthMap.update(focus); farDepth.update(focus);
+      depthMap.update(focus); farDepth.update(focus); field.update(focus);
       hulls.sync(t, focus);
+      rocks.update(rockT === null ? 0 : Math.min(0.1, t - rockT), t, focus); rockT = t;
       sprayFx.update(t, focus, uniforms.uRain.value);   // spray.js: steps its drops and rain rings
     },
   };
@@ -1688,7 +1715,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, ...HULL, ...HULLX },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;
@@ -1696,46 +1723,34 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
-      uniform vec3 uFoam, uBioCol; uniform float uDive, uT, uBio, uWindK; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      ${FOAM_GLSL}
+      uniform vec3 uFoam, uBioCol, uShallow; uniform float uDive, uT, uBio, uWindK; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
         float u = abs(vData.x), life = vData.y, d = vData.w;
         float age = min(1.0, life * ${(WAKE_LIFE / WAKE_ARMS).toFixed(3)});              // the arms and the churn keep their old timing
-        float n = ${nz('vW', 1.6)} * 0.6 + ${nz('vW', 4.3, '+ uT * 0.2')} * 0.4;
-        float ue = u + (n - 0.5) * 0.22;                                                  // ragged, not ruled, edges
-        float edge = smoothstep(0.3, 0.75, ue) * (1.0 - smoothstep(0.8, 1.0, ue));        // the two arms of the V
-        float cu = 1.0 - u * u * (0.6 + 0.4 * u);   // fuller toward the edges than a plain parabola
-        float churn = smoothstep(5.2, 7.6, d) * cu * (1.0 - age) * sqrt(1.0 - age) * (0.45 + 0.8 * n);   // bubbly water astern, in patches, thinning to its edges
-        churn *= 1.0 - smoothstep(0.4, 0.85, ue);                                           // narrower than her track, with a ragged edge (not a painted slab)
-        float stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);                            // churned hardest right behind the stern
-        float rw = smoothstep(1.0, 1.6, uWindK);                                             // a rough sea tears the wake up sooner
-        float m = max(edge * (1.0 - age * 0.7), churn * 0.85) * vData.z * (1.0 - smoothstep(0.75, 1.0, age)) * stern;
-        // Soft-edged foam that breaks into lace and loose bubbles at its rim and, as it ages, into fewer, smaller flecks.
-        float bn = ${nz('vW', 6.5, '+ vec2(uT * 0.35, -uT * 0.25)')} * 0.55 + ${nz('vW', 14.0, '- uT * 0.4')} * 0.45;
-        float sn = ${nz('vW', 3.0, '+ uT * 0.2')};
-        float solid = smoothstep(n * 0.62 + 0.07, n * 0.62 + 0.24, m + (bn - 0.5) * 0.08);
-        float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (smoothstep(0.5, 0.72, bn * 0.4 + sn * 0.6) * 0.75);   // soft broken patches, no small bright rings
-        // lumpy, not a solid sheet: holes and thin places in the foam, more of them as it ages and further out
-        float lump = ${nz('vW', 1.7, '+ vec2(uT * 0.1, 3.0)')} * 0.6 + ${nz('vW', 3.9, '- uT * 0.15')} * 0.4;
-        float lumpK = smoothstep(0.30 + 0.25 * age + 0.14 * rw, 0.58 + 0.2 * age + 0.06 * rw, lump);
-        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * lumpK;
-        // The lace was cut round the foam before the holes were punched in it, so every hole kept a bright rim: the white
-        // "0" rings and upright bars beside the wake. The lace now loses the holes with the foam, and needs real foam nearby.
-        lace *= lumpK * smoothstep(0.03, 0.12, m) * (1.0 - 0.45 * age);   // and thins as the wake ages, so the trail breaks up softly
-        // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
-        float n2 = ${nz('vW', 0.85, '+ 7.0')} * 0.6 + ${nz('vW', 2.9, '- uT * 0.12')} * 0.4;
-        float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
-        float trail = smoothstep(n2 * 0.8 + 0.04, n2 * 0.8 + 0.2, tr) * (0.28 + 0.4 * smoothstep(0.45, 0.72, bn));
-        float foamA = max(max(solid, lace * (1.0 - 0.3 * uBio)), trail);   // (at night the thin lace is barely seen)
-        float a = foamA * mix(0.92 - 0.2 * rw, 0.4, uDive);
-        vec3 col = mix(uFoam, uFoam * vec3(0.86, 0.93, 0.98), smoothstep(0.2, 0.9, age) * (1.0 - solid));   // older, thinner foam lets the sea show through
+        // How much of the water is white (0..1), the same foam the whitecaps are cut from (foamtex.js): the two arms of the V
+        // and the churn astern start as one sheet, open into holes and patches as they age, and end as loose flecks.
+        vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
+        ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.78 + (ft.x - 0.5) * 0.42, 0.0, 1.0);   // smaller holes than the open sea's: no gap as wide as the wake
+        float ue = u + (ft.z - 0.5) * 0.24;                                               // ragged, not ruled, edges
+        float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
+        float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
+        float left = 1.0 - age, stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
+        float arms = edge * pow(left, 1.3 + 0.5 * rw);
+        float churn = smoothstep(5.0, 7.4, d) * (1.0 - smoothstep(0.30, 0.80, ue)) * left * sqrt(left) * stern;
+        float tr = (1.0 - smoothstep(0.10, 0.36 + 0.3 * vData.z, ue)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life);   // the track down the middle outlives them
+        float m = clamp(max(max(arms * 0.92, churn * 0.86), tr * 0.5) * vData.z, 0.0, 0.80);
+        float soft = 0.10 + 0.14 * age, foamA = twFoam(ft.x, m, soft, fp) * mix(1.0, 0.6, age);
+        float milk = m * (1.0 - 0.5 * age) * 0.42 * (1.0 - uBio);                         // the air in the water between the patches: one soft wake, not scraps
+        float a = max(foamA * 0.92, milk); a = mix(a, a * 0.4, uDive);
+        vec3 col = mix(mix(uShallow, uFoam, 0.45), uFoam, smoothstep(0.0, 0.5, foamA));
         if (uBio > 0.0) {
           // At night the churned water glows where the foam is (the arms, the churn and the trail, not the whole V), with
           // brighter sparks in it, and the light dies away softly as the foam ages.
-          float spk = smoothstep(0.30, 0.42, ${nz('vW', 3.1, '+ uT * 0.8')} * ${nz('vW', 6.7, '- uT * 1.4')});
-          float soft = max(smoothstep(n * 0.62 + 0.03, n * 0.62 + 0.2, m), smoothstep(n2 * 0.8 + 0.02, n2 * 0.8 + 0.16, tr) * 0.8);   // just round the foam, softer at its edge
-          float glow = soft * (1.0 - life) * (1.0 - life) * (0.2 + 0.8 * spk) * 0.8;
+          float spk = smoothstep(0.35, 0.75, ft.y) * smoothstep(0.30, 0.42, ${nz('vW', 3.1, '+ uT * 0.8')} * ${nz('vW', 6.7, '- uT * 1.4')});
+          float glow = twFoam(ft.x, m, soft + 0.2, fp) * (1.0 - life) * (1.0 - life) * (0.2 + 0.8 * spk) * 0.5;
           col = mix(uFoam, uBioCol * (0.75 + 0.9 * spk), uBio * (0.1 + 0.8 * spk) * smoothstep(0.3, 0.9, foamA));   // the foam keeps its own colour, the sparks in it glow
           a = max(a * (1.0 - 0.45 * uBio), uBio * glow * 0.85);
         }
@@ -1851,7 +1866,7 @@ export function createLongWake(scene, ocean) {
         // The diverging waves: short crests in echelon along each edge of the wedge, standing still to her as she sails.
         float ph = (d * ${ca.toFixed(4)} + w * ${sa.toFixed(4)}) / max(uWaveL, 0.3) * 6.2832 + (n - 0.5) * 1.2;
         float edge = smoothstep(0.50, 0.86, u + (n - 0.5) * 0.08) * (1.0 - smoothstep(0.93, 1.0, u));
-        float cw = cos(ph), crest = pow(max(cw, 0.0), 9.0) * edge * (0.45 + 0.9 * smoothstep(0.3, 0.7, n)), trough = smoothstep(0.45, 0.85, -cw) * edge;
+        float cw = cos(ph), crest = pow(max(cw, 0.0), 5.0) * edge * (0.45 + 0.9 * smoothstep(0.3, 0.7, n)), trough = smoothstep(0.45, 0.85, -cw) * edge;
         float waveK = s * smoothstep(4.0, 12.0, d) * pow(8.0 / max(d, 8.0), 0.33) * fadeAge * (1.0 - 0.6 * rough);
         // The slick down the middle: darker, glassy water where she smoothed the chop, with threads of old foam on it.
         float slick = (1.0 - smoothstep(0.18, 0.45, u + (n - 0.5) * 0.15)) * smoothstep(6.0, 14.0, d) * s * (1.0 - smoothstep(0.5, 1.0, age));
@@ -1865,7 +1880,7 @@ export function createLongWake(scene, ocean) {
         vec3 pale = mix(uMid * 1.25, uFoam, 0.3), dark = mix(uDeep, uMid, 0.2);
         vec3 col = dark; float a = 0.0;
         a = trough * waveK * 0.30; col = dark;
-        float ac = crest * waveK * 0.32; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
+        float ac = crest * waveK * 0.24; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
         float asl = slick * 0.18; col = mix(col, mix(uDeep, uMid, 0.5), asl / max(a + asl, 1e-4)); a = max(a, asl);
         float al = lace * 0.34; col = mix(col, uFoam * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
         a *= fadeFar * (1.0 - uDive);
@@ -1953,9 +1968,9 @@ function createSpray(scene) {
         vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
         vSw = 1.0 + mix(3.2, 2.2, kind) * age * sqrt(age);                         // the drops fly apart; mist swells
         float r = aA.w * vSw;
-        // far off a drop is a sub-pixel speck that perspective shrinks to nothing: grow it with distance (x1 at 30 m, x2.2 at 130 m and beyond; mist hardly at all, or it reads as a cloud)
+        // far off a drop is a sub-pixel speck that perspective shrinks to nothing: grow it with distance (x1 at 30 m, x1.5 at 130 m and beyond; mist hardly at all, or it reads as a cloud)
         vFar = smoothstep(30.0, 130.0, -c.z);
-        r *= 1.0 + mix(1.2, 0.3, kind) * vFar;
+        r *= 1.0 + mix(0.5, 0.2, kind) * vFar;
         r = min(r, 0.012 - 0.045 * c.z);                                           // never more than a small part of the view, however near the camera
         // a fast drop is drawn out along its path (about 1 / 45 s of it), less as it slows into mist and far off
         vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
@@ -1981,8 +1996,8 @@ function createSpray(scene) {
         float drop = (1.0 - smoothstep(re * 0.55, re, length(fract(g) - 0.5 - (h - 0.5) * 0.5))) * (rad * rad) / (re * re) * step(0.3, fract(h.x * 7.3 + h.y)) * edge;
         float young = 1.0 - smoothstep(0.25, 0.85, age);
         float near = mix(drop * (0.35 + 0.6 * young) + haze * (0.05 + 0.05 * age), haze * 0.13, kind);
-        // far off the puff is the plain one: a bright fleck, then a faint haze, a little denser so the bigger puff is not just fainter
-        float puff = drop * 0.7 * (0.35 + 0.65 * young) + (exp(-r2 * mix(9.0, 4.0, age)) - 0.05) * mix(0.42, 0.03, sqrt(age));
+        // far off the puff is its brighter drops in a thin haze
+        float puff = drop * (0.4 + 0.6 * young) + haze * mix(0.16, 0.04, sqrt(age));   // (never a solid round body: from a high camera those read as white balls)
         puff = mix(puff, haze * 0.13, kind);
         float a = mix(near, puff, vFar);
         a *= (1.0 - smoothstep(0.6, 1.0, age)) * smoothstep(0.0, 0.06 + 0.2 * kind, age + 0.03) * vK.w;   // mist fades in; everything fades out
@@ -2320,6 +2335,7 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
 }
 
 export function createBoat(scene, ocean, world) {
+  const seaCur = { x: 0, z: 0 }, SEA_CARRY = 0.6;   // (seaforce.js: how much of the water's own movement a keel boat takes)
   if (ocean.attachWorld) ocean.attachWorld(world);
   const model = buildBoatModel(LOOK);
   // The mainsail and boom are drawn clear of the mast, shrouds and backstay (ship.js buildRig: the backstay runs from the
@@ -2749,6 +2765,7 @@ export function createBoat(scene, ocean, world) {
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
+      if (ocean.force && !pup && !moored && !riding && st.bump <= 0) { ocean.force.currentAt(pos.x, pos.z, t, seaCur); nx += seaCur.x * SEA_CARRY * dt; nz += seaCur.z * SEA_CARRY * dt; }   // seaforce.js: a coastal stream, a breaking wave (0 in open water; none while she is hard on the ground)
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
@@ -2770,9 +2787,11 @@ export function createBoat(scene, ocean, world) {
       else if (moored) boat.moor.place(pos);   // docking.js: exactly where her lines and fenders hold her
 
       // Buoyancy: sample the swell under the hull and spring toward it.
-      const hB = ocean.heightAt(pos.x + fx * TU.b0, pos.z + fz * TU.b0, t), hS = ocean.heightAt(pos.x - fx * TU.b1, pos.z - fz * TU.b1, t);
-      const hP = ocean.heightAt(pos.x + lx * TU.bw, pos.z + lz * TU.bw, t), hR = ocean.heightAt(pos.x - lx * TU.bw, pos.z - lz * TU.bw, t);
-      const hC = ocean.heightAt(pos.x, pos.z, t);
+      const feel = ocean.feelAt ?? ocean.heightAt;   // (with the wakes of other boats: seaforce.js)
+      const hB = feel(pos.x + fx * TU.b0, pos.z + fz * TU.b0, t, group), hS = feel(pos.x - fx * TU.b1, pos.z - fz * TU.b1, t, group);
+      const hP = feel(pos.x + lx * TU.bw, pos.z + lz * TU.bw, t, group), hR = feel(pos.x - lx * TU.bw, pos.z - lz * TU.bw, t, group);
+      const hC = feel(pos.x, pos.z, t, group);
+      ocean.force?.own(group, pos.x + fx * TU.bow, pos.z + fz * TU.bow, fx, fz, Math.abs(boat.speed), maskZ ? maskZ.z1 - maskZ.z0 : 7);
       // Wind lays the boat over to leeward. In fair weather the heel stops at HEEL_FAIR; a gale pushes her past it.
       const press = sideF * 0.2;
       const heelTarget = windward * (Math.min(st.gust > 0 ? HEEL_FAIR * (1 + GUST_HEEL * st.gust) : HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45)) * TU.heel;
