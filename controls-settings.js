@@ -301,6 +301,8 @@ let padLabels = {};                  // action id -> controller button name, fro
 export function setPadLabels(map) { padLabels = map && typeof map === 'object' ? { ...map } : {}; }
 export function setDevice(d) { if (d !== 'keys' && d !== 'pad') return; if (d === device) return; device = d; for (const f of devSubs) { try { f(d); } catch (e) { console.error(e); } } }
 export const getDevice = () => device;
+let vibration = true;   // Settings, Controller: Vibration (rumble.js asks)
+export const vibrationOn = () => vibration;
 /** The controller button for an action (or 'tool', 'use', 'aim'), or '' when there is none. */
 export const padLabel = (id) => padLabels[id] || '';
 export const onDeviceChange = (f) => { devSubs.add(f); return () => devSubs.delete(f); };
@@ -366,7 +368,7 @@ if (hasWindow) {
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Accessibility options (pure part).
-const ACCESS_DEFAULTS = { text: 1, captions: false, markers: 'standard' };
+const ACCESS_DEFAULTS = { text: 1, captions: false, markers: 'standard', vibration: true };
 export function readAccess(storage = store) {
   const o = { ...ACCESS_DEFAULTS };
   try {
@@ -374,6 +376,7 @@ export function readAccess(storage = store) {
     if (s && typeof s === 'object') {
       if (TUNING.textSizes.includes(s.text)) o.text = s.text;
       if (typeof s.captions === 'boolean') o.captions = s.captions;
+      if (typeof s.vibration === 'boolean') o.vibration = s.vibration;
       if (s.markers === 'standard' || s.markers === 'safe') o.markers = s.markers;
       for (const k of ['flash', 'motion']) if (typeof s[k] === 'boolean') o[k] = s[k];   // comfort.js
     }
@@ -450,7 +453,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** cam: camera.js (sensitivity, invertY); map: map.js (setAltIcon); setHudTextScale: hud.js; uiPx: ui-style.js UI_PX. */
 export function createControlsSettings({ cam = null, map = null, setHudTextScale = null, uiPx = 'clamp(1px, calc(0.0667vmin + 0.4815px), 2px)', storage = store } = {}) {
   const opts = readAccess(storage);
-  COMFORT.flash = !!opts.flash; COMFORT.motion = !!opts.motion;
+  COMFORT.flash = !!opts.flash; COMFORT.motion = !!opts.motion; vibration = opts.vibration;
   const saveOpts = () => { try { storage && storage.setItem(ACCESS_STORAGE, JSON.stringify(opts)); } catch (e) { /* storage blocked */ } };
   const style = document.createElement('style'); style.textContent = CSS + textCss(uiPx); document.head.appendChild(style);
 
@@ -567,6 +570,7 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
         <select id="twsetHold-${h.id}" data-hold="${h.id}"><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>`).join('')}
       <div class="twg-note twg-full">Toggle: press once to start, press again to stop.</div>
       <h3>Controller</h3>
+      <div class="twg-row"><label for="twsetVibe">Vibration</label><input id="twsetVibe" type="checkbox"></div>
       <div id="twsetPad"><p class="twg-note">Plug in or switch on a controller and press any button. Its look speed uses Mouse sensitivity and Invert Y above.</p></div>`;
     panel.appendChild(sec);
     msgEl = sec.querySelector('.twset-msg');
@@ -579,6 +583,7 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     const text = sec.querySelector('#twsetText'), capsEl = sec.querySelector('#twsetCaps'), marks = sec.querySelector('#twsetMarks');
     const blur = (e) => e.target.blur && e.target.blur();
     text.addEventListener('change', (e) => { const v = Number(text.value); if (TUNING.textSizes.includes(v)) opts.text = v; saveOpts(); applyText(); blur(e); });
+    sec.querySelector('#twsetVibe').addEventListener('change', (e) => { opts.vibration = vibration = e.target.checked; saveOpts(); blur(e); });
     capsEl.addEventListener('change', (e) => { opts.captions = capsEl.checked; saveOpts(); blur(e); });
     for (const c of sec.querySelectorAll('[data-comfort]')) { c.checked = COMFORT[c.dataset.comfort]; c.addEventListener('change', (e) => { COMFORT[c.dataset.comfort] = opts[c.dataset.comfort] = c.checked; saveOpts(); blur(e); }); }
     marks.addEventListener('change', (e) => { opts.markers = marks.value === 'safe' ? 'safe' : 'standard'; saveOpts(); applyMarkers(); blur(e); });
@@ -597,7 +602,7 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
   holdToggle.subscribe(syncHold);
   function syncAccess() {
     if (!sec) return;
-    sec.querySelector('#twsetText').value = String(opts.text); sec.querySelector('#twsetCaps').checked = opts.captions; sec.querySelector('#twsetMarks').value = opts.markers;
+    sec.querySelector('#twsetText').value = String(opts.text); sec.querySelector('#twsetCaps').checked = opts.captions; sec.querySelector('#twsetVibe').checked = opts.vibration; sec.querySelector('#twsetMarks').value = opts.markers;
   }
   // leaving the panel (it closes, or a click lands elsewhere) cancels a key wait
   if (hasWindow) window.addEventListener('pointerdown', (e) => { if (waiting && !(sec && sec.contains(e.target))) stopWaiting('Kept ' + bindings.label(waiting) + '.'); }, true);
@@ -612,6 +617,7 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     set(o = {}) {
       if (TUNING.textSizes.includes(o.text)) { opts.text = o.text; applyText(); }
       if (typeof o.captions === 'boolean') opts.captions = o.captions;
+      if (typeof o.vibration === 'boolean') opts.vibration = vibration = o.vibration;
       if (o.markers === 'safe' || o.markers === 'standard') { opts.markers = o.markers; applyMarkers(); }
       if (cam && Number.isFinite(o.sensitivity)) cam.sensitivity = o.sensitivity;
       if (cam && typeof o.invertY === 'boolean') cam.invertY = o.invertY;
