@@ -14,6 +14,6 @@ export function mkState(g = {}) {
 }
 export async function mkHome(W, o = {}) {
   const scene = new THREE.Scene(), state = o.state || mkState(o.g), player = o.player === undefined ? mkPlayer() : o.player;
-  const home = createHome({ scene, world: W, state, player, camera: null, net: o.net || null, sharedW: o.sharedW || null, clock: { t: 0 }, get: () => null });
-  return { home, state, player, scene, frame(s = 0.1, step = 0.05, f = { x: 0, z: 0 }) { for (let t = 0; t < s - 1e-9; t += step) home.update(Math.min(step, s - t), t, f); } };
+  const home = createHome({ scene, world: W, state, player, camera: o.camera || null, net: o.net || null, sharedW: o.sharedW || null, clock: { t: 0 }, get: () => null });
+  return { home, state, player, scene, camera: o.camera || null, frame(s = 0.1, step = 0.05, f = { x: 0, z: 0 }) { for (let t = 0; t < s - 1e-9; t += step) home.update(Math.min(step, s - t), t, f); } };
 }

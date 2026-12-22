@@ -341,8 +341,53 @@ export function workOrder(pos, p, top, along = false) {
 /** How many of the ascending keys are below v. */
 export function countBelow(key, v) { let a = 0, b = key.length; while (a < b) { const m = (a + b) >> 1; if (key[m] < v) a = m + 1; else b = m; } return a; }
 
+// ═════════════════════════════ the small parts (pure) ═════════════════════════════
+/** What is only drawn near by: bottles, lamps, flowers, glazing bars, tools... tris: more triangles than this for each square metre it covers
+ *  (so tiles, boards and wall stones, which make a surface, never count); span: at most this long, m; high: nothing over this share of the
+ *  building's height (it stands against the sky). sizes: [up to so many m2, shown nearer than this, hidden farther than this]: m from the
+ *  building, so that each size comes when it is about as big to the eye, too small to be missed. */
+export const DETAIL = { tris: 50, span: 1.6, high: 0.65, sizes: [[0.45, 61, 68], [0.2, 36, 40], [0.1, 23.5, 26], [0.05, 16, 18], [0.02, 10.5, 12]] };
+/** Which triangles are small parts. pos: world corners, nine numbers a triangle; p: the plot. A part is what shares corners (to 2 mm).
+ *  Returns { order: triangle numbers, the big parts' first, then each of DETAIL.sizes; ends: how many up to the end of each; box: how far
+ *  the small parts reach in the plot's frame, [x0, x1, z0, z1] }. */
+export function smallParts(pos, p, o = DETAIL) {
+  const n = pos.length / 9, par = new Int32Array(n), c = Math.cos(p.ry), s = Math.sin(p.ry), root = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  let size = 64; while (size < n * 6) size *= 2; const slot = new Int32Array(size).fill(-1), at = new Int32Array(n * 9); for (let i = 0; i < at.length; i++) at[i] = Math.round(pos[i] * 500);
+  for (let t = 0; t < n; t++) {
+    par[t] = t;
+    for (let v = t * 9; v < t * 9 + 9; v += 3) {
+      const a = at[v], b = at[v + 1], d = at[v + 2]; let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(d, 83492791)); h = (h ^ (h >>> 15)) & (size - 1);
+      for (;; h = (h + 1) & (size - 1)) { const q = slot[h]; if (q < 0) { slot[h] = v; break; } if (at[q] === a && at[q + 1] === b && at[q + 2] === d) { const i = root(Math.floor(q / 9)), j = root(t); if (i !== j) par[j] = i; break; } }
+    }
+  }
+  const B = new Float32Array(n * 7); let top = -Infinity; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { B[i * 7 + k] = 1e9; B[i * 7 + 3 + k] = -1e9; }
+  for (let t = 0; t < n; t++) {
+    const b = root(t) * 7; B[b + 6]++;
+    for (let v = t * 9; v < t * 9 + 9; v += 3) { const dx = pos[v] - p.x, dz = pos[v + 2] - p.z, x = dx * c - dz * s, y = pos[v + 1] - p.y, z = dx * s + dz * c; if (x < B[b]) B[b] = x; if (y < B[b + 1]) B[b + 1] = y; if (z < B[b + 2]) B[b + 2] = z; if (x > B[b + 3]) B[b + 3] = x; if (y > B[b + 4]) B[b + 4] = y; if (z > B[b + 5]) B[b + 5] = z; if (y > top) top = y; }
+  }
+  const kind = new Uint8Array(n), order = new Uint32Array(n), ends = new Array(o.sizes.length + 1).fill(0), box = [1e9, -1e9, 1e9, -1e9];
+  for (let t = 0; t < n; t++) {
+    const b = root(t) * 7, x = B[b + 3] - B[b], y = B[b + 4] - B[b + 1], z = B[b + 5] - B[b + 2], long = Math.max(x, y, z), thin = Math.min(x, y, z), area = Math.max(1e-4, long * (x + y + z - long - thin));
+    if (area < o.sizes[0][0] && Math.hypot(x, y, z) < o.span && B[b + 6] > o.tris * area && !(long > 0.3 && B[b + 1] > top * o.high)) {
+      while (kind[t] < o.sizes.length && area < o.sizes[kind[t]][0]) kind[t]++;
+      box[0] = Math.min(box[0], B[b]); box[1] = Math.max(box[1], B[b + 3]); box[2] = Math.min(box[2], B[b + 2]); box[3] = Math.max(box[3], B[b + 5]);
+    }
+    ends[kind[t]]++;
+  }
+  for (let k = 1; k < ends.length; k++) ends[k] += ends[k - 1];
+  const next = [0, ...ends]; for (let t = 0; t < n; t++) order[next[kind[t]]++] = t;
+  return { order, ends, box };
+}
+/** Metres from (x, z) to the small parts' box of a plot, and how many of the sizes show from there; was: how many did. */
+export function detailFrom(p, box, x, z, k = 1, was = 0, y = p.y) {
+  const c = Math.cos(p.ry), s = Math.sin(p.ry), lx = (x - p.x) * c - (z - p.z) * s, lz = (x - p.x) * s + (z - p.z) * c;
+  const d = k * Math.hypot(Math.max(0, box[0] - lx, lx - box[1]), Math.max(0, box[2] - lz, lz - box[3]), Math.max(0, y - p.y - 6)); let n = 0;
+  while (n < DETAIL.sizes.length && d < DETAIL.sizes[n][n < was ? 2 : 1]) n++; return n;
+}
+
 // ═════════════════════════════ the game side ═════════════════════════════
 const NEAR_D = 520, FAR_D = 3200;
+const FOV0 = Math.tan(38 * Math.PI / 360);   // index.html's camera
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nameOf = (id) => BUILDINGS[id].name.toLowerCase();
 
@@ -386,7 +431,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const solidMat = S.mats().solid2;
-  const near = { solid: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
+  const near = { solid: null, detail: null, glass: null, glow: null, lights: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
   let farMesh = null, shadowMesh = null;
   const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info, floors }
   const mountsAt = (lv) => view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1] || 0);
@@ -400,8 +445,14 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
     c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
     boxTops(info.boxes, c.solid.pos);
+    bigFirst(c.solid, plots[id]); if (id === 'aquarium') bigFirst(c.glass, plots[id]);   // (the fish behind the panes)
     if (tro !== null) for (const k of [...cache.keys()]) if (k.startsWith(`trophy:${lv}:`)) cache.delete(k);
     cache.set(key, c); return c;
+  }
+  /** The triangles of L again with its big parts first and its small ones after them, size by size (smallParts). */
+  function bigFirst(L, p) {
+    const { order, ends, box } = smallParts(L.pos, p); L.ends = ends; L.box = box;
+    for (const k of ['pos', 'col', 'nrm', 'lit', 'tag']) { const A = L[k]; if (!A) continue; const w = k === 'tag' ? 3 : 9, B = new Float32Array(A.length); for (let i = 0; i < order.length; i++) for (let j = 0, a = i * w, b = order[i] * w; j < w; j++) B[a + j] = A[b + j]; L[k] = B; }
   }
   function flatNormals(P) {
     const N = new Float32Array(P.length);
@@ -426,11 +477,13 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       b.top = top;
     }
   }
-  function concat(parts, key) {
-    let n = 0; for (const p of parts) n += p[key].pos.length;
+  /** One layer of several pieces in one. part: 'big' or 'small' only those parts of each, else all of it. */
+  function concat(parts, key, part = '') {
+    const Ls = parts.map((c) => { const L = c[key], n = L.pos.length / 9, a = part === 'small' ? L.ends[0] : 0, b = part === 'big' ? L.ends[0] : n, cut = (A, w) => A && A.subarray(a * w, b * w); return { pos: cut(L.pos, 9), col: cut(L.col, 9), nrm: cut(L.nrm, 9), lit: cut(L.lit, 9), tag: cut(L.tag, 3) }; });
+    let n = 0; for (const L of Ls) n += L.pos.length;
     const pos = new Float32Array(n), col = new Float32Array(n), solid = key === 'solid', nrm = solid ? new Float32Array(n) : null, lit = solid ? null : new Float32Array(n), tag = solid ? null : new Float32Array(n / 3);
     let o = 0, ot = 0;
-    for (const p of parts) { const L = p[key]; pos.set(L.pos, o); col.set(L.col, o); if (solid) nrm.set(L.nrm, o); else { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
+    for (const L of Ls) { pos.set(L.pos, o); col.set(L.col, o); if (solid) nrm.set(L.nrm, o); else { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
     return { pos, col, nrm, lit, tag, n: n / 3 };
   }
   function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); if (A.nrm) g.setAttribute('normal', new THREE.BufferAttribute(A.nrm, 3)); return g; }
@@ -453,16 +506,22 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const parts = [], farK = Kit.makeKit(H), used = new Set();
     for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
     if (near.lights) { dropMesh(near.lights.mesh); near.lights = null; }
-    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null;
+    if (near.detail) { dropMesh(near.detail.mesh); near.detail = null; }
+    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null; const ids = [];
     for (const id of IDS) {
       const lv = lvOf(id); if (!lv) continue;
       if (building && building.id === id) { used.add(piece(id, building.level)); if (building.level > 1) used.add(piece(id, building.level - 1)); continue; }   // drawn by the build moment, with its own shadow
-      const c = piece(id, lv); used.add(c); parts.push(c); farShell(farK, plots[id], lv);
+      const c = piece(id, lv); used.add(c); parts.push(c); ids.push(id); farShell(farK, plots[id], lv);
     }
     for (const [k, c] of cache) if (!used.has(c)) cache.delete(k);   // steps that are gone
     if (parts.length) {
-      const sA = concat(parts, 'solid'), gA = concat(parts, 'glass'), wA = concat(parts, 'glow');
+      const sA = concat(parts, 'solid', 'big'), dA = concat(parts, 'solid', 'small'), fish = ids.indexOf('aquarium'), gA = concat(fish < 0 ? parts : [...parts.filter((c, i) => i !== fish), parts[fish]], 'glass'), wA = concat(parts, 'glow');
       const s = new THREE.Mesh(geoOf(sA), solidMat); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
+      if (dA.n) {   // every small part in one mesh too; its index holds only those near enough to be seen (details below)
+        const g = geoOf(dA), index = new THREE.BufferAttribute(new Uint32Array(dA.n), 1); index.setUsage(THREE.DynamicDrawUsage); g.setIndex(index); g.setDrawRange(0, 0);
+        const m = new THREE.Mesh(g, solidMat); m.name = 'home-detail'; m.castShadow = false; m.receiveShadow = true; m.visible = false; group.add(m); let at = 0;
+        near.detail = { mesh: m, of: parts.map((c, i) => { const L = c.solid, q = { id: ids[i], at, ends: L.ends, box: L.box }; at += L.ends[L.ends.length - 1] - L.ends[0]; return q; }), glass: fish < 0 ? null : parts[fish].glass.ends.map((v) => gA.n - (parts[fish].glass.pos.length / 9 - v) * 3), key: '' };
+      }
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
       // their lamps (Phase 14, S-15: the glass alone is a few pixels from there); close by the glass itself shows
@@ -804,7 +863,24 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   let lodState = null;
   function lod(focus) {
     const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
-    if (st === lodState) return; lodState = st;
+    if (st !== lodState) { lodState = st; layers(st); }
+    details(focus, st === 'near');
+  }
+  // the small parts: each building's own when the lens is near enough, by how big they look (a raised lens narrows camera.fov, as in
+  // outposts.js). The index is only written when a building changes, a few times on a walk across the Key.
+  const sizes = {};   // building -> how many of DETAIL.sizes show (kept over a rebuild)
+  function details(focus, on) {
+    const D = near.detail; if (!D) return; if (!on) { D.mesh.visible = false; return; }
+    const e = camera ? camera.position : focus, k = camera && camera.fov ? Math.min(1, Math.tan(camera.fov * Math.PI / 360) / FOV0) : 1; let key = '';
+    for (const q of D.of) key += sizes[q.id] = q.box[0] > q.box[1] ? 0 : detailFrom(plots[q.id], q.box, e.x, e.z, k, sizes[q.id], camera ? e.y : 0);
+    if (key !== D.key) {
+      D.key = key; const g = D.mesh.geometry, I = g.index.array; let n = 0;
+      for (const q of D.of) for (let v = q.at * 3, end = (q.at + q.ends[sizes[q.id]] - q.ends[0]) * 3; v < end; v++) I[n++] = v;
+      g.index.needsUpdate = true; g.setDrawRange(0, n); if (D.glass && near.glass) near.glass.geometry.setDrawRange(0, D.glass[sizes.aquarium]);   // (the fish are last in the panes' mesh)
+    }
+    D.mesh.visible = D.mesh.geometry.drawRange.count > 0;
+  }
+  function layers(st) {
     for (const m of [near.solid, near.glass, near.glow, stakes, plants, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh, ...work.meshes]) if (m) m.visible = st === 'near';
     if (farMesh) farMesh.visible = st === 'far';
     if (near.lights) near.lights.mesh.visible = st !== 'off';   // the window lights show over the far shells too
@@ -1094,7 +1170,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
     get building() { return building ? { ...building } : null; },
     refresh: () => refresh(true),
-    _plots: plots, _placed: placed, _group: group, _spots: spots, _sharedW: sharedW,
+    _plots: plots, _placed: placed, _group: group, _near: near, _spots: spots, _sharedW: sharedW,
   };
   refresh(true);
   return api;
