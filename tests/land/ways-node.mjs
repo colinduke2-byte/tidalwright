@@ -42,6 +42,10 @@ for (const [name, ways, tol] of [['Driftwood Key', keyWays, 0.12], ['a 700 m tra
   ok(wide === 0, `${name}: at ${joined} points by a fork the two ways only run together (${wide} out)`);
   let rim = 255; for (let i = 0; i < M.nx; i++) rim = Math.min(rim, M.data[i], M.data[(M.nz - 1) * M.nx + i]); for (let j = 0; j < M.nz; j++) rim = Math.min(rim, M.data[j * M.nx], M.data[j * M.nx + M.nx - 1]);
   ok(rim === 255 && M.nx <= L.maxN && M.nz <= L.maxN, `${name}: the rim reads as no way, at most ${L.maxN} cells a side`);
+  { let miss = 0, on = 0; const n = L.grid, q = (L.fringe + 1.4 - L.lo) * 255 / (L.hi - L.lo), bit = (i, j) => (M.grid[(j * n + i) >> 5] >> ((j * n + i) & 31)) & 1;      // the shader's lookup, at every cell of the map and between the cells
+    for (let z = 0; z < M.nz; z++) for (let x = 0; x < M.nx; x++) if (M.data[z * M.nx + x] < q) for (const d of [0.01, 0.5, 0.99]) for (const e of [0.01, 0.5, 0.99]) if (!bit(Math.floor((x + d) / M.nx * n), Math.floor((z + e) / M.nz * n))) miss++;
+    for (let i = 0; i < n * n; i++) on += bit(i % n, i / n | 0);
+    ok(miss === 0 && on < n * n * 0.7 && n * n <= 512, `${name}: every place by a way is in one of the ${n} x ${n} parts that read the map; they are ${(100 * on / n / n).toFixed(0)}% of it`); }
   ok(ms / n < 1, `${name}: ${ms.toFixed(1)} ms in ${n} steps, ${(ms / n).toFixed(2)} ms each (under 1), the longest ${worst.toFixed(2)} ms`);
 }
 
@@ -80,11 +84,11 @@ for (const [name, ways, tol] of [['Driftwood Key', keyWays, 0.12], ['a 700 m tra
   const field = { meshHeight: () => -50, paint: (x, z, h, ny, o) => o.set(1, 1, 1), shapes: [], islandAt: () => null, mods: false };
   const text = () => { const m = makeToonMaterial({ vertexColors: true, key: 'tw-terrain' }), t = createTerrainTiles({ field, material: m, parent: new THREE.Group() }), s = { uniforms: {}, vertexShader: THREE.ShaderLib.toon.vertexShader, fragmentShader: THREE.ShaderLib.toon.fragmentShader }; m.onBeforeCompile(s); t.dispose(); return s; };
   const s = text(), F = s.fragmentShader, i = F.indexOf('if (uTwWayRect.z > 0.0)'), body = G.frag();
-  ok(i > 0 && i > F.indexOf('#include <color_fragment>') && F.indexOf('uniform sampler2D uTwWayTex') < F.indexOf('void main') && F.indexOf('float twFsNoise') < i, 'the ways are in the ground\'s fragment shader, after its colour, with the noise they use before them');
-  ok(['uTwWayTex', 'uTwWayRect', 'uTwWayMid', 'uTwWaySide'].every((k) => s.uniforms[k] === G.uniforms[k] && F.includes(k)), 'its uniforms are the live ones');
-  ok((body.match(/texture2D/g) || []).length === 1, 'one read of the map a pixel');
+  ok(i > 0 && i > F.indexOf('#include <color_fragment>') && F.indexOf('uniform sampler2D uTwWayTex') < F.indexOf('void main') && F.indexOf('uTwGsTex') < F.indexOf('void main') && F.indexOf('vec4(-1.0), twBr') < i, 'the ways are in the ground\'s fragment shader, after its colour, with the texture they use and the shared read before them');
+  ok(['uTwWayTex', 'uTwWayRect', 'uTwWayMid', 'uTwWaySide', 'uTwWayGrid'].every((k) => s.uniforms[k] === G.uniforms[k] && F.includes(k)), 'its uniforms are the live ones');
+  ok((body.match(/texture\w*\(/g) || []).length === 2 && (body.match(/textureLod\(uTwWayTex/g) || []).length === 1 && (body.match(/twBr = textureGrad\(uTwGsTex/g) || []).length === 1 && !/twFsNoise/.test(body), 'one read of the map a pixel, and by a way the strokes, left for ground-detail.js; no noise');
   const inner = body.slice(body.indexOf('if (twYe')); ok(!/dFd|fwidth/.test(inner) && /dFdx/.test(body) && body.split('{').length === body.split('}').length, 'the derivatives are all taken under the uniform\'s test only');
-  ok(!/undefined|NaN|\[object/.test(body) && !/[^\w.]\d+(?![\w.])(?!\.)/.test(body.replace(/\/\/.*$/gm, '')), 'its numbers are all floats');
+  ok(!/undefined|NaN|\[object/.test(body) && !/[^\w.]\d+(?![\w.])(?!\.)/.test(body.replace(/\/\/.*$/gm, '').replace(/^.*(ivec2 twYi|uTwWayGrid\[).*$/gm, '')), 'its numbers are all floats (but for the grid\'s bits)');
   ok(/vTwWorld\.y > -0\.05/.test(body), 'never on ground below the water');
   ok([...body.matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)].every((m) => +m[1] < +m[2]), 'every smoothstep runs upward (the other way round is undefined in GLSL)');
   G.on = false; const o = text().fragmentShader; G.on = true; ok(!o.includes('uTwWay'), 'switched off there is none of it');

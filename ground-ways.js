@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { ORIGIN } from './origin.js';
 import { frameBudget } from './lod.js';
+import { GROUND_LOOK, GROUND_DETAIL, strokeTex, m2 } from './ground-detail.js';
 
 /** Every number of the look and the map in one table. Distances in m; e is the distance outside the path's edge (inside: below 0). */
 export const WAYS_LOOK = {
@@ -22,9 +23,9 @@ export const WAYS_LOOK = {
   lo: -1, hi: 2.4,                // the distances one byte holds (e)
   join: 0.6,                     // two ways that meet run into each other over this far (a trodden fork has no sharp inner corner)
   reach: 1200,                   // an island's map is up while the focus is this near its box
-  soft: 0.14,                    // the edge fades over this far either side
-  wander: [0.55, 0.3, 0.2], freq: [0.75, 2.9, 9.5],   // the edge wanders by up to half of these, in bumps of these many a metre
-  fine: [0.04, 0.12],            // the finest of them only where a pixel covers less ground than this
+  soft: 0.11,                    // the edge fades over this far either side
+  wander: [0.66, 0.55],          // the edge wanders by up to half of these: with the ground texture's blotches (1 m and less across) and with its tufts of grass (40 cm)
+  grid: 22,                      // the ground is asked for the map only in those of its grid x grid parts that hold a way (one bit each)
   fringe: 0.7, worn: 0.3,        // how far out the grass is worn, and how much
   cover: 0.94,                   // how much of the ground's own colour the way hides
   far: [8, 30],                  // it fades out where one pixel covers this much ground lengthways
@@ -33,33 +34,40 @@ const f = (v) => { const s = String(+v); return /[.e]/.test(s) ? s : s + '.0'; }
 const NONE = (() => { const t = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat); t.needsUpdate = true; return t; })();
 
 const uniforms = {
+  get uTwGsTex() { return strokeTex(); },                  // (the ground's strokes, ground-detail.js)
+  uTwWayGrid: { value: new Int32Array(16) },               // which parts of the map hold a way: grid x grid bits
   uTwWayTex: { value: NONE },
   uTwWayRect: { value: new THREE.Vector4(0, 0, 0, 0) },   // the map's corner (x, z) and 1 / its size; z = 0: no map
   uTwWayMid: { value: new THREE.Color() }, uTwWaySide: { value: new THREE.Color() },
 };
 
-const HEAD = `
-uniform sampler2D uTwWayTex; uniform vec4 uTwWayRect; uniform vec3 uTwWayMid, uTwWaySide;`;
-// The derivatives are taken under the test of a uniform only (the same for every pixel), so they are defined; everything that costs
-// comes after the second test (twDx, twDy: the world position's, terrain.js). Noise is read from the map's own corner: small numbers, and the same marks after a move of the origin.
-const FRAG = () => { const L = WAYS_LOOK; return `
+const HEAD = () => `${GROUND_DETAIL.on ? '' : '\nuniform sampler2D uTwGsTex;'}
+uniform ivec4 uTwWayGrid[4]; uniform sampler2D uTwWayTex; uniform vec4 uTwWayRect; uniform vec3 uTwWayMid, uTwWaySide;`;
+// The derivatives of the map's value are taken under the test of a uniform only (the same for every pixel), so they are defined, after the
+// one read (which has no mipmaps to choose from): where there is no way near, the value is the largest there is, as at the map's rim.
+// The edge's marks are the strokes ground-detail.js wants here too (twBr, terrain.js): one read for both.
+const FRAG = () => { const L = WAYS_LOOK, B = m2(GROUND_LOOK.strokes), N = f(L.grid); return `
         if (uTwWayRect.z > 0.0) {
-          vec2 twYp = vTwWorld.xz - uTwWayRect.xy;
-          float twYe = texture2D(uTwWayTex, twYp * uTwWayRect.zw).r * ${f(L.hi - L.lo)} + ${f(L.lo)};              // m outside the path's edge
+          vec2 twYu = (vTwWorld.xz - uTwWayRect.xy) * uTwWayRect.zw;
+          float twYe = ${f(L.hi)}, twYl = max(dot(twDx.xz, twDx.xz), dot(twDy.xz, twDy.xz));             // m outside the path's edge; m of ground a pixel covers, lengthways, squared
+          if (vTwWorld.y > -0.05 && twYl < ${f(L.far[1] ** 2)} && min(twYu.x, twYu.y) > 0.0 && max(twYu.x, twYu.y) < 1.0) {
+            ivec2 twYi = ivec2(twYu * ${N}); int twYj = twYi.y * ${L.grid} + twYi.x;
+            if (((uTwWayGrid[twYj >> 7][(twYj >> 5) & 3] >> (twYj & 31)) & 1) == 1) twYe = textureLod(uTwWayTex, twYu, 0.0).r * ${f(L.hi - L.lo)} + ${f(L.lo)};
+          }
           float twYw = abs(dFdx(twYe)) + abs(dFdy(twYe));
-          if (twYe < ${f(L.fringe + 1.4)} && vTwWorld.y > -0.05) {
-            float twYl = sqrt(max(dot(twDx.xz, twDx.xz), dot(twDy.xz, twDy.xz))); twYw = max(twYw, 0.12 * twYl);   // m of ground a pixel covers: lengthways, across the edge
-            float twYa = twFsNoise(twYp * ${f(L.freq[0])}), twYb = twFsNoise(twYp * ${f(L.freq[1])} + 5.0), twYn = 1.0 - smoothstep(0.35, 1.2, twYw);
-            float twYf = 1.0 - smoothstep(${f(L.fine[0])}, ${f(L.fine[1])}, twYl), twYc = twYf > 0.0 ? (twFsNoise(twYp * ${f(L.freq[2])}) - 0.5) * twYf : 0.0;
-            float twYd = twYe + twYn * ((twYa - 0.5) * ${f(L.wander[0])} + (twYb - 0.5) * ${f(L.wander[1])}) + twYc * ${f(L.wander[2])}, twYs = ${f(L.soft)} + 0.5 * twYw;
+          if (twYe < ${f(L.fringe + 0.8)} + min(0.6, 0.5 * twYw)) {
+            twYl = sqrt(twYl); twYw = max(twYw, 0.12 * twYl);   // across the edge
+            float twYn = 1.0 - smoothstep(0.35, 1.2, twYw), twYs = ${f(L.soft)} + 0.5 * twYw; vec2 twYb = vec2(0.0);
+            if (twYn > 0.0) { twBr = textureGrad(uTwGsTex, ${B} * vTwWorld.xz, ${B} * twDx.xz, ${B} * twDy.xz); twYb = (twBr.ar - 0.5) * twYn; }
+            float twYd = twYe + dot(twYb, vec2(${L.wander.map(f).join(', ')}));
             float twYk = (1.0 - smoothstep(-twYs, twYs, twYd)) * min(1.0, 1.7 / max(twYw, 0.01)) * (1.0 - smoothstep(${f(L.far[0])}, ${f(L.far[1])}, twYl));
             twYk *= smoothstep(-0.05, 0.15, vTwWorld.y); twWayK = twYk;
             // beside it the turf is worn thin and dry
-            float twYg = smoothstep(0.0, 0.06, diffuseColor.g - diffuseColor.r) * (1.0 - smoothstep(0.0, ${f(L.fringe)}, twYd + twYn * (twYb - 0.5) * 0.4 + twYc * 0.9));
+            float twYg = smoothstep(0.0, 0.06, diffuseColor.g - diffuseColor.r) * (1.0 - smoothstep(0.0, ${f(L.fringe)}, twYd + twYb.y * 0.5));
             vec3 twYt = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.3, 1.1, 0.58) * 0.75 + uTwWaySide * 0.25;
             diffuseColor.rgb = mix(diffuseColor.rgb, twYt, twYg * twYn * ${f(L.worn)});
             // the way: palest where most feet go, a little darker to the sides, never one flat colour
-            float twYm = clamp((1.0 - smoothstep(-0.6, 0.1, twYd)) * 0.8 + (twYa - 0.5) * 0.7 + (twYb - 0.5) * 0.35 + twYc * 0.35, 0.0, 1.0);
+            float twYm = clamp((1.0 - smoothstep(-0.6, 0.1, twYd)) * 0.8 + twYb.x * 0.8 + twYb.y * 0.3, 0.0, 1.0);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(uTwWaySide, uTwWayMid, twYm), twYk * ${f(L.cover)});
           }
         }`; };
@@ -86,7 +94,7 @@ function joinInto(E, D, nx, hw, i0, i1, j0, j1, hi, join) {
   }
 }
 function toBytes(E, data, k0, k1, lo, q) { for (let k = k0; k < k1; k++) { const v = (E[k] - lo) * q; data[k] = v <= 0 ? 0 : v >= 255 ? 255 : v + 0.5; } }
-/** The map of a set of ways, as a generator that yields between short steps. Returns { data, nx, nz, x0, z0, cell } (cell centres at
+/** The map of a set of ways, as a generator that yields between short steps. Returns { data, nx, nz, x0, z0, cell, grid } (cell centres at
  *  x0 + (i + 0.5) cell); a byte v stands for lo + v / 255 (hi - lo) m outside the nearest edge. */
 export function* bakeWays(ways, L = WAYS_LOOK) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, hw = 0;
@@ -111,8 +119,17 @@ export function* bakeWays(ways, L = WAYS_LOOK) {
     for (let j = b0; j <= b1; j += 32) { joinInto(E, D, nx, w.hw, a0, a1, j, Math.min(b1, j + 31), L.hi, L.join); if (j + 32 <= b1) yield; }
   }
   for (let j = 0; j < nz; j += 64) { yield; toBytes(E, data, j * nx, Math.min(nz, j + 64) * nx, L.lo, 255 / (L.hi - L.lo)); }
-  return { data, nx, nz, x0, z0, cell };
+  const M = { data, nx, nz, x0, z0, cell, grid: new Int32Array(16) };
+  for (let j = 0; j < L.grid; j++) { if (j % 4 === 0) yield; gridRow(M, j, M.grid, L); }
+  return M;
 }
+
+/** Row j of the map's grid x grid parts: which hold ground within reach of a way, one bit each, into `out` (for the shader). */
+function gridRow(M, j, out, L) {
+  const n = L.grid, q = (L.fringe + 1.4 - L.lo) * 255 / (L.hi - L.lo), z0 = Math.max(0, Math.floor(j * M.nz / n) - 1), z1 = Math.min(M.nz - 1, Math.ceil((j + 1) * M.nz / n));   // (with the cells beside it: the map is read between cells)
+  for (let i = 0, b = j * n; i < n; i++, b++) if (holds(M.data, M.nx, Math.max(0, Math.floor(i * M.nx / n) - 1), Math.min(M.nx - 1, Math.ceil((i + 1) * M.nx / n)), z0, z1, q)) out[b >> 5] |= 1 << (b & 31);
+}
+function holds(D, nx, x0, x1, z0, z1, q) { for (let z = z0; z <= z1; z++) for (let k = z * nx + x0, e = z * nx + x1; k <= e; k++) if (D[k] < q) return true; return false; }
 
 // ---------- which island's map is up ----------
 const REG = new Map();                 // island id -> { id, ways, mid, side, ox, oz, x0, x1, z0, z1 }
@@ -148,7 +165,7 @@ function show(E, M) {
   const tex = new THREE.DataTexture(M.data, M.nx, M.nz, THREE.RedFormat);
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;   // (no mipmaps: a wider pixel is dealt with in the shader)
   release(); live = { E, tex, M }; stats.textures++; stats.bakes++;
-  uniforms.uTwWayTex.value = tex; uniforms.uTwWayMid.value.copy(E.mid); uniforms.uTwWaySide.value.copy(E.side);
+  uniforms.uTwWayGrid.value.set(M.grid); uniforms.uTwWayTex.value = tex; uniforms.uTwWayMid.value.copy(E.mid); uniforms.uTwWaySide.value.copy(E.side);
   place();
 }
 function step(ms) {
@@ -171,7 +188,7 @@ function pick(x, z, free = false) {
 
 export const GROUND_WAYS = {
   on: true, uniforms, stats, pick, place, release,
-  fragHead: () => (GROUND_WAYS.on ? HEAD : ''), frag: () => (GROUND_WAYS.on ? FRAG() : ''),
+  fragHead: () => (GROUND_WAYS.on ? HEAD() : ''), frag: () => (GROUND_WAYS.on ? FRAG() : ''),
   /** What is up now, for tests: { id, tex, M } or null. */
   get live() { return live && { id: live.E.id, tex: live.tex, M: live.M }; }, get registered() { return REG.size; },
 };
