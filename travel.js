@@ -64,7 +64,7 @@ export const TRAVEL = {
   skipper: { perKm: 20, minFee: 40, slow: 1.15, speed: 2.6, storm: 0.55, squall: 0.27, squallDelay: 0.25, stormDelay: 0.6 },
   fast: { base: 30, perKm: 25, speed: 3.3, beacon: 0.75, storm: 0.55, reach: 150 },
   hands: { hire: 150, share: 0.1 },
-  sleep: { from: 18, until: 5, wake: 6, storm: 0.55, dockR: 12, dockSpeed: 0.5, seaKm: 3, seaStorm: [0, 0.55, 0.62, 0.7] },   // Phase 11 (3.3): the sea anchor needs seaKm of sea room (voyage-rules.js PASSAGE.landKm); seaStorm: the weather that wakes you lying to it, by its level
+  sleep: { from: 18, until: 5, wake: 6, rest: 18, storm: 0.55, dockR: 12, dockSpeed: 0.5, seaKm: 3, seaStorm: [0, 0.55, 0.62, 0.7] },   // Phase 11 (3.3): the sea anchor needs seaKm of sea room (voyage-rules.js PASSAGE.landKm); seaStorm: the weather that wakes you lying to it, by its level
   supplies: { lot: 5 },
 };
 export const JOBS = ['helm', 'sails', 'look'];
@@ -394,8 +394,8 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   const landKm = () => { let d = Infinity; const p = boat.position; for (const I of regionIslands()) d = Math.min(d, Math.hypot(p.x - I.x, p.z - I.z) - (I.r || 0)); return Math.max(0, d) / 1000; };
   // In the one connected sea the distance counts only on a star voyage (starvoyage.js, a job) and out past the last islands.
   const seaRoom = () => (ONE && atHome() && !((state.g.town && state.g.town.m && state.g.town.m.act) || []).some((j) => j && j.k === 'starvoyage')) || landKm() > TRAVEL.sleep.seaKm;
-  function sleepRule({ ashore = false } = {}) {
-    if (!night()) return { ok: false, text: `Too early to sleep. ${ashore ? 'The hut' : 'The bunk'} is for after dark (from ${TRAVEL.sleep.from}:00).` };
+  function sleepRule({ ashore = false, rest = false } = {}) {   // rest: in the bunk by day, until the evening (TRAVEL.sleep.rest)
+    if (!night() && !rest) return { ok: false, text: `Too early to sleep. ${ashore ? 'The hut' : 'The bunk'} is for after dark (from ${TRAVEL.sleep.from}:00).` };
     if (ashore) return { ok: true };
     if (boat.anchorState === 'set' || docked()) return { ok: true };
     if (seaAnchor() && !boat.anchored) {
@@ -422,7 +422,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     const safe = opts.ashore || docked(), sea = !!r.sea;
     const stormAt = Math.max(shownStores() ? shownStores().sleepStorm : TRAVEL.sleep.storm, sea ? TRAVEL.sleep.seaStorm[seaAnchor()] || 0 : 0);   // (lying to a sea anchor: its own limit)
     if (sea) boat.speed = 0;   // the sails handed and the sea anchor streamed: she lies head to sea where she is
-    const cur = state.g.time, wake = TRAVEL.sleep.wake * HOUR_S, target = cur < wake ? wake - cur : DAY_SECONDS - cur + wake;
+    const cur = state.g.time, dayRest = !night(), wake = (dayRest ? TRAVEL.sleep.rest : TRAVEL.sleep.wake) * HOUR_S, target = cur < wake ? wake - cur : DAY_SECONDS - cur + wake;
     let woke = false;
     card.show(() => {
       const modes = typeof window !== 'undefined' && window.__tw && window.__tw.modes;   // Survival: the meters rest while you sleep
@@ -434,12 +434,12 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       });
       if (modes && modes.sleeping) modes.sleeping(null);
       settleWeather(); state.emit('change'); state.save();
-      const pool = woke ? LINES.sleepStorm : LINES.sleep, line = pool[(state.g.day * 7 + Math.floor(state.hour())) % pool.length];
+      const pool = woke ? LINES.sleepStorm : dayRest ? LINES.sleep.filter((l) => !/Dawn|oil lamp/.test(l)) : LINES.sleep, line = pool[(state.g.day * 7 + Math.floor(state.hour())) % pool.length];
       return { title: `Day ${state.g.day}`, lines: [line, ...(sea ? ['She lay head to sea on the sea anchor.'] : []), woke ? `You woke at ${state.clockText().split(', ')[1]}. Game saved.` : `You slept until ${state.clockText().split(', ')[1]}. Game saved.`] };
     });
     return { ok: true, woke, sea };
   }
-  if (yard) yard.sleepHook = () => sleep({});
+  if (yard) yard.sleepHook = ({ rest = false } = {}) => sleep({ rest });
   if (outposts) outposts.onSleep = (o) => sleep(o);
 
   // ── the voyage card (sleep, skipper, fast travel, building): the game pauses behind it ──

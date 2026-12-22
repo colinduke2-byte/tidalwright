@@ -433,7 +433,7 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   #else
   // pectoral fins and flippers steer: in a turn the inner fin drops and the outer lifts (the body banks over them), and
   // they flare down a little in a pull-up (aArch)
-  float steer = front ? -0.3 * aBend - 0.25 * aArch * side : 0.0;
+  float steer = front ? -0.3 * aBend - 0.25 * clamp(aArch, -0.6, 1.0) * side : 0.0;
   #endif
   transformed.xy = aRig.zw + slRot(transformed.xy - aRig.zw, a * side * slA + steer);
   { // the flipper is not a plank: its outer part lags the stroke, so it curves through each beat (more for a turtle's long flipper)
@@ -499,7 +499,7 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
 `;
 
 const FRAG_DECL = /* glsl */`
-varying vec3 vSurf; varying vec2 vRig;
+varying vec3 vSurf; varying vec2 vRig; uniform float uWetK;
 uniform vec3 uDorsal; uniform vec3 uFlank; uniform vec3 uBelly; uniform vec3 uLine;
 uniform vec4 uSkin; uniform vec2 uSkinR;
 uniform vec4 uBands; uniform vec4 uBandW; uniform vec3 uBandC; uniform vec3 uBandE;
@@ -569,6 +569,11 @@ const FRAG_BODY = /* glsl */`
 #include <color_fragment>
 if (vRig.y < 0.5) diffuseColor.rgb = slBody(vSurf, vRig.x);
 else if (vRig.y < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, slAA(uTip.w, vSurf.x));
+if (uWetK > 0.0 && vTwWorld.y > -0.25) {   // out of the water: wet skin, darker, with the sky on it at a glancing angle
+  float wk = uWetK * smoothstep(-0.25, 0.1, vTwWorld.y), fr = 1.0 - abs(dot(normalize(vTwNormal), normalize(cameraPosition - vTwWorld)));
+  float up = 0.5 + 0.5 * normalize(vTwNormal).y;
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.28 * wk), vec3(0.86, 0.93, 1.0), wk * (0.13 * fr * fr * fr + 0.05 * smoothstep(0.93, 1.0, up)) );
+}
 `;
 
 // Breathing: which animals pump their mouths and gills (render only). Big sharks ram-ventilate with the mouth a little
@@ -586,6 +591,7 @@ function buildMaterial(sp) {
   const v4 = (a = -9, b = -9, c = -9, d = -9) => new THREE.Vector4(a, b, c, d);
   const u = {
     uSwim: { value: v4(W.amp, W.waves, W.start, envPow(W)) }, uHeadAmp: { value: W.head }, uBend: { value: bendUniform(sp) },
+    uWetK: { value: sp.family === 'cetacean' || sp.family === 'ray' || (sp.family === 'shark' && sp.length > 1.2) ? 1 : sp.family === 'seal' || sp.family === 'turtle' ? 0.5 : 0 },
     uFlap: { value: v4(...W.flap) }, uLenG: { value: sp.length },
     uMouth: { value: mouthOf(sp) }, uGill: { value: new THREE.Vector2(...(sp.family === 'shark' ? (sp.length > 6 ? [0.15, 0.3] : [0.14, 0.26]) : [0.14, 0.24])) },
     uTailS: { value: new THREE.Vector2(be, W.mode === 'vertical' && sp.family === 'cetacean' ? (W.flick ?? 0.7) : 0) },   // fluke flick past the peduncle

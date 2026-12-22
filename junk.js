@@ -254,7 +254,7 @@ export function buildJunkGear(B, D, G, K) {
   { const k0 = K.keelAt(bow), s = K.sheerAt(bow), nr = 7, fN = V(0, 0.18, 1).normalize(), zp = bow + JUNK.bowPlate;
     const row = (i) => { const y = lerp(k0, s, i / nr); return V(K.halfBreadth(bow, y), y, zp); };
     for (let i = 0; i < nr; i++) {
-      const a = row(i), b = row(i + 1), col = i === nr - 1 ? C.trim : i === nr - 2 ? C.stripe : i % 2 ? C.hull : C.cabin;
+      const a = row(i), b = row(i + 1), col = i === nr - 1 ? C.trim : i === nr - 2 ? C.wale || C.stripe : i % 2 ? C.hull : C.margin;
       B.quad(V(a.x, a.y, a.z), V(-a.x, a.y, a.z), V(-b.x, b.y, b.z), V(b.x, b.y, b.z), col, fN, fN, fN, fN);
       for (const sx of [1, -1]) { const o = V(sx, 0, 0); B.quad(V(sx * a.x, a.y, bow - 0.02), V(sx * a.x, a.y, zp), V(sx * b.x, b.y, zp), V(sx * b.x, b.y, bow - 0.02), C.trim, o, o, o, o); }
       if (i) B.box(2 * a.x, 0.012, 0.012, C.margin, 0, a.y, zp + 0.004);                                   // the seam between two planks
@@ -265,7 +265,7 @@ export function buildJunkGear(B, D, G, K) {
     for (const sx of [1, -1]) B.box(0.07, 0.07, 0.3, C.trim, sx * (bw - 0.06), by - 0.11 * dk, bow - 0.22);  // its knees
     // inside: the bulwark across the bow, in the cabin's white, from the deck up under the beam
     { const e = K.deckEdge(bow - 0.09), aN = V(0, 0, -1), yd = dy(bow - 0.09);
-      B.quad(V(e, yd, bow - 0.09), V(-e, yd, bow - 0.09), V(-(bw - 0.1), by - 0.05, bow - 0.09), V(bw - 0.1, by - 0.05, bow - 0.09), C.cabin, aN, aN, aN, aN); }
+      B.quad(V(e, yd, bow - 0.09), V(-e, yd, bow - 0.09), V(-(bw - 0.1), by - 0.05, bow - 0.09), V(bw - 0.1, by - 0.05, bow - 0.09), C.bul || C.cabin, aN, aN, aN, aN); }
   }
   // An eye on each bow, as trading junks carry: a white disc with a dark pupil, set on the topsides looking forward and down.
   tag('eyes');
@@ -286,7 +286,7 @@ export function buildJunkGear(B, D, G, K) {
       for (let i = 0; i + 1 < zs.length; i++) {
         const p = sec(zs[i], sx), q = sec(zs[i + 1], sx), oN = V(sx, 0, 0), iN = V(-sx, 0, 0);
         B.quad(p[0], q[0], q[1], p[1], C.hull, oN, oN, oN, oN, K.hullFlag('top'));
-        B.quad(p[3], q[3], q[2], p[2], C.cabin, iN, iN, iN, iN);
+        B.quad(p[3], q[3], q[2], p[2], C.bul || C.cabin, iN, iN, iN, iN);
         // its cap: a varnished rail that follows the sweep
         const c = (s, w) => [V(s[1].x + sx * 0.02, s[1].y + w, s[1].z), V(s[2].x - sx * 0.02, s[2].y + w, s[2].z)];
         const a0 = c(p, 0), a1 = c(q, 0), b0 = c(p, 0.045 * dk), b1 = c(q, 0.045 * dk);
@@ -302,14 +302,23 @@ export function buildJunkGear(B, D, G, K) {
     }
     // across the transom between the posts: a carved board above the name, in the stripe's colour, with its mouldings
     const z = -3.3, bm = K.beamAt(z) - 0.1, y = K.sheerAt(z), aN = V(0, 0, -1);
-    B.quad(V(bm, y - 0.02, z - 0.012), V(-bm, y - 0.02, z - 0.012), V(-bm, y + Q.h * 0.42, z - 0.012), V(bm, y + Q.h * 0.42, z - 0.012), C.stripe, aN, aN, aN, aN);
-    { const fN = V(0, 0, 1); B.quad(V(bm, y - 0.02, z + 0.02), V(-bm, y - 0.02, z + 0.02), V(-bm, y + Q.h * 0.42, z + 0.02), V(bm, y + Q.h * 0.42, z + 0.02), C.cabin, fN, fN, fN, fN); }
+    B.quad(V(bm, y - 0.02, z - 0.012), V(-bm, y - 0.02, z - 0.012), V(-bm, y + Q.h * 0.42, z - 0.012), V(bm, y + Q.h * 0.42, z - 0.012), C.wale || C.stripe, aN, aN, aN, aN);
+    { const fN = V(0, 0, 1); B.quad(V(bm, y - 0.02, z + 0.02), V(-bm, y - 0.02, z + 0.02), V(-bm, y + Q.h * 0.42, z + 0.02), V(bm, y + Q.h * 0.42, z + 0.02), C.bul || C.cabin, fN, fN, fN, fN); }
     B.box(2 * bm + 0.04, 0.045, 0.07, C.trim, 0, y + Q.h * 0.42, z + 0.004);
     for (let k = -2; k <= 2; k++) D.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.012, 8), C.brass, D.at(k * bm * 0.4, y + Q.h * 0.2, z - 0.02, Math.PI / 2, 0, 0));
     // her transom's planks run across it: the seams under her name, a gilt bead over them
     const hb = (q) => K.halfBreadth(z + 0.001, q) - 0.03, yb = y - 0.9;
     B.box(2 * hb(yb), 0.035, 0.03, C.brass, 0, yb, z - 0.012);
     for (let q = yb - 0.2; q > 0.34; q -= 0.2) D.box(2 * hb(q), 0.014, 0.012, '#3f2a1c', 0, q, z - 0.003);
+    // carved either side of her name: a cloud scroll, two curls and a trailing wave, gilt, on a red ground (near only)
+    { const yc = (y - 0.06 + yb) / 2, xc = hb(yc) - 0.36;
+      for (const sx of [1, -1]) {
+        D.geo(new THREE.CircleGeometry(0.235, 12), C.wale || C.stripe, D.at(sx * xc, yc, z - 0.006, 0, Math.PI, 0));
+        D.geo(new THREE.TorusGeometry(0.235, 0.016, 3, 14), C.brass, D.at(sx * xc, yc, z - 0.012));
+        const curl = (cx, cy, r, a0, turns) => { const n = 7; let p = null; for (let i = 0; i <= n; i++) { const t = i / n, a = a0 + turns * 6.2832 * t, rr = r * (1 - 0.8 * t), q = V(sx * (xc + cx + rr * Math.cos(a)), yc + cy + rr * Math.sin(a), z - 0.016); if (p) D.rod(p, q, 0.017 * (1 - 0.35 * t), 0.017 * (1 - 0.35 * (t + 0.1)), C.brass, 3); p = q; } };
+        curl(-0.07, 0.03, 0.115, -2.2, 1.25); curl(0.095, 0.045, 0.085, 3.6, -1.2); curl(0.0, -0.105, 0.075, 2.7, 1.15);
+      }
+    }
   }
 
   // ── The derrick on the mainmast: a spar hinged on an iron band on the mast's after side, lying aft in a scissor crutch

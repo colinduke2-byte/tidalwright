@@ -98,8 +98,8 @@ export function waterMaterial(look = null) {
         } else if (kind < 4.5) { a = (0.25 + 0.6 * smoothstep(0.45, 0.95, r2)) * (1.0 - smoothstep(0.9, 1.0, r2)) * fade * vFar.x; col = uCol * vec3(0.76, 0.92, 0.97); }
         else if (kind < 5.5) {
           // glass smooth inside a soft uneven edge; the edge carries a thread of foam while it is young
-          float r = sqrt(r2) + (vn(vUv * 2.6 + vK.w * 31.0) - 0.5) * 0.24, in1 = 1.0 - smoothstep(0.62, 0.86, r), rim = exp(-pow((r - 0.8) * 13.0, 2.0));
-          float br = rim * smoothstep(0.35, 0.7, vn(vUv * 6.0 + vK.w * 11.0)) * (1.0 - smoothstep(0.1, 0.55, u)) * 0.5;
+          float r = sqrt(r2) + (vn(vUv * 2.6 + vK.w * 31.0) - 0.5) * 0.24, in1 = 1.0 - smoothstep(0.62, 0.86, r), rim = exp(-pow((r - 0.74) * 6.0, 2.0));
+          float br = rim * smoothstep(0.45, 0.85, vn(vUv * 6.0 + vK.w * 11.0)) * (1.0 - smoothstep(0.1, 0.4, u)) * 0.26;
           a = max(in1 * 0.2, br) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u)) * (1.0 - smoothstep(0.88, 1.0, sqrt(r2)));
           col = mix(uSea, uCol, br / max(in1 * 0.2 + br, 1e-3));
         } else if (kind > 6.5) {
@@ -229,7 +229,7 @@ export function createAnimalWater({ scene, ocean, camera, ground = null, n = 220
   /** A body of half breadth w (m), length L, meeting the sea at V m/s going (vx, vz) over it. clean 1: nose first down its own line (a small
    *  neat crown, then a thin jet as the hole closes behind it); 0: flat or on its side (a wide low sheet out and forward, then a heavier burst). */
   function impact(x, z, w, L, V, vx, vz, clean, k, long = 0) {
-    V = Math.min(V, 14); const sea = surf(x, z), q = Math.sqrt(w / 0.25), flat = 1 - clean, h = (0.16 + 0.075 * V) * q * (1 - 0.35 * flat), sp = Math.hypot(vx, vz) || 1, ux = vx / sp, uz = vz / sp, ds = 0.008 + 0.0095 * Math.min(q, 2.5);
+    V = Math.min(V, 14); const sea = surf(x, z), q = Math.sqrt(w / 0.25), flat = 1 - clean, h = (0.2 + 0.095 * V) * q * (1 - 0.35 * flat), sp = Math.hypot(vx, vz) || 1, ux = vx / sp, uz = vz / sp, ds = 0.008 + 0.0095 * Math.min(q, 2.5);
     const ns = clean > 0.5 ? 3 : 5;
     for (let i = 0; i < ns; i++) {   // the first thin sheet
       const a = (i + rr(0.1, 0.6)) / ns * TAU, e = flat * rr(-0.45, 0.45) * L, o = 0.25 + V * (0.05 + 0.13 * flat);

@@ -278,13 +278,15 @@ function potStack(P, u, z, n, seed) {
  * Finish a house that town-kit.js buildHouse has just built. f: its site; sp: { key, s } (town.js houseSpecs); box: what buildHouse
  * returned (box.faces: each wall's place, width and openings; box.rf: the roof). obstacles: circles that block walkers.
  */
-export function dressHouse(K, f, sp, box, obstacles) {
+export function dressHouse(...a) { const g = dressHouseSteps(...a); while (!g.next().done); }
+/** The same a wall at a time, giving way where over() says so (town.js). */
+export function* dressHouseSteps(K, f, sp, box, obstacles, over = () => false) {
   const o = D[sp.key]; if (!o) return;
   const { P } = K, s = sp.s, seed = (s.seed ?? 1) + 100, { rf, wallH, faces } = box, w = f.w, d = f.d, z = s.ridge === 'z', two = (s.storeys ?? 1) === 2;
   const gables = s.hip ? [] : z ? ['f', 'b'] : ['l', 'r'];
   P.at(f.x, f.y, f.z, f.ry);
   const on = (k, fn) => { const [px, pz, pr, W, ops] = faces[k]; P.push(px, 0, pz, pr); fn(W, ops); P.pop(); };
-  for (const k of 'fbrl') on(k, (W, ops) => {
+  for (const k of 'fbrl') { on(k, (W, ops) => {
     if (o.band) for (const [a, b] of free(ops, -W / 2 - 0.02, W / 2 + 0.02, 0.47, 0.8, k === 'f' ? 0.13 : 0)) P.box((a + b) / 2, 0.63, 0.012, b - a, 0.34, 0.024, (x, y, zz) => mul(o.band, 0.85 + 0.35 * vnoise(x * 1.7, zz * 1.7, seed)), { skip: '-z-y' });
     const cl = o.clad && o.clad.faces.includes(k) ? o.clad : null;
     if (cl) clad(P, W, two ? 2.72 : 1.0, wallH - 0.05, ops, cl, seed + k.charCodeAt(0));
@@ -298,7 +300,7 @@ export function dressHouse(K, f, sp, box, obstacles) {
     if (o.floats?.includes(k)) floats(P, k === 'b' ? 0 : -W * 0.36, k === 'b' ? W * 0.43 : W * 0.36, two ? 2.95 : 2.5, seed + 3);
     if (o.stair && k === 'r') loftStair(P, W, seed);
     if (o.stage && k === 'f') loftStage(P, seed);
-  });
+  }); if (over()) yield 'house'; }
   if (o.clad) for (const [k, sx, sz] of [['fr', 1, 1], ['fl', -1, 1], ['br', 1, -1], ['bl', -1, -1]]) {   // a corner board where a hung wall ends (corner stones do it on the others)
     if (o.quoins === true || !(o.clad.faces.includes(k[0]) || o.clad.faces.includes(k[1]))) continue;
     P.box(sx * (w / 2 + 0.005), (2.7 + wallH) / 2 - 0.03, sz * (d / 2 + 0.005), 0.13, wallH - 2.76, 0.13, o.clad.kind === 'slate' ? mul(LEAD, 0.75) : mul(o.clad.col, 1.12), { skip: '-y+y' });

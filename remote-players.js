@@ -158,6 +158,7 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
   }
   if (player.chill && player.chill.meter > 0.02) a.ch = r2(player.chill.meter);
   if (player.lie && !(as && as.transit)) a.li = [r2(player.lie.h), r2(player.lie.prop || 0)];
+  else if (player.indoors && player.benchSeat > 0) a.se = r2(player.benchSeat);   // sat at a cabin table (cabins.js)
   return pl;
 }
 

@@ -52,7 +52,7 @@ ok('the ratio is capped at 8 per channel', !!hot && hot.r <= 8 && hot.r === 8);
 // ---- 3. dive.js and the packages ------------------------------------------------------------------------------------------------
 const dive = readFileSync(join(ROOT, 'dive.js'), 'utf8');
 ok('dive.js takes the absorption from the region each frame', /const a0 = waterAbsorb\(wl, _abs0\);/.test(dive) && /wl = S\.water \? regionLook\(\) : null/.test(dive));
-ok('dive.js scales the three water colours by the tint', /const tint = waterTint\(wl, _tint\);\n\s*if \(tint\) \{ fogUp\.multiply\(tint\); fogMid\.multiply\(tint\); fogDn\.multiply\(tint\); \}/.test(dive));
+ok('dive.js scales the three water colours by the tint', /const tint = waterTint\(wl, _tint\);\n(?:.*\n)?\s*if \(tint\) \{ fogUp\.multiply\(tint\); fogMid\.multiply\(tint\); fogDn\.multiply\(tint\); \}/.test(dive));
 ok('the coral chain sets vis only (its water as before)', CORAL.look.water && Object.keys(CORAL.look.water).join() === 'vis');
 ok('home, the open sea and the proving ground set no look.water', !HOME.look?.water && !OPEN.look?.water && !TEST.look?.water);
 

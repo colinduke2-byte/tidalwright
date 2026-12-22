@@ -481,7 +481,10 @@ function softSpill(Wl, pt, cu, z0, len, hw, spread, k) {
   const at = rows.map(([f, a, b, s]) => { const i = hw * a + spread * b * 0.4, o = hw + 0.18 + spread * b, z = z0 + len * f, c = mulc(C, s * k); const p0 = pt(cu - o, z), p3 = pt(cu + o, z), t = (o - i) / (2 * o), m = (q) => [p0[0] + (p3[0] - p0[0]) * q, p0[1] + (p3[1] - p0[1]) * q, z]; return { p: [p0, m(t), m(1 - t), p3], c: [c0, c, c, c0] }; });   // (the ground is asked at the sides only)
   for (let r = 0; r < 3; r++) for (let j = 0; j < 3; j++) { if (r === 2 && j !== 1 && !at[r].c[j]) continue; const A = at[r], B = at[r + 1]; Wl.gquad(A.p[j], A.p[j + 1], B.p[j + 1], B.p[j], c0, c0, c0, c0, A.c[j], A.c[j + 1], B.c[j + 1], B.c[j]); }
 }
-export function buildHouse(K, f, s) {
+const drainG = (g) => { let r; do r = g.next(); while (!r.done); return r.value; }, NEVER = () => false;
+export function buildHouse(K, f, s) { return drainG(buildHouseSteps(K, f, s)); }
+/** The same a part at a time: it gives way where over() says the step's time is up (town.js). Nothing else may use the kit K meanwhile. */
+export function* buildHouseSteps(K, f, s, over = NEVER) {
   const { P, G, Wl } = K, w = f.w, d = f.d, seed = s.seed ?? 1, nSt = s.storeys ?? 1, wallH = nSt === 2 ? 5.0 : 2.75, doorX = s.doorX ?? 0;
   frames(K, f.x, f.y, f.z, f.ry);
   const wallFn = s.boards ? boardPaint(s.wall, f.y, seed, f.ry) : wallPaint(s.wall, f.y, seed, { grime: s.grime ?? 0.55, fade: s.fade ?? 0.12 });
@@ -513,7 +516,7 @@ export function buildHouse(K, f, s) {
   for (const k of ['f', 'b', 'r', 'l']) {
     const [px, pz, pr, W, ops] = cfg[k];
     pushAll(K, px, 0, pz, pr);
-    wallFace(P, W, 0, wallH, ops, wallFn, { floorY: f.y });
+    wallFace(P, W, 0, wallH, ops, wallFn, { floorY: f.y }); if (over()) yield 'house';
     // stone plinth band, proud of the wall
     { const band = (x, y, z) => mulc(PAL.stone, 0.7 + 0.2 * vnoise(x * 2, z * 2, seed)), L = W / 2 + 0.05; let a = -L;   // (it stops at a door: it used to run across the foot of it, knee-high)
       for (const q of [...ops.filter((o) => o.door && o.v0 < 0.4).sort((p, r) => p.u0 - r.u0), { u0: L, u1: L }]) { if (q.u0 - a > 0.03) P.box((a + q.u0) / 2, 0.22, 0.03, q.u0 - a, 0.5, 0.06, band, { skip: '-y' }); a = q.u1; } }
@@ -544,7 +547,7 @@ export function buildHouse(K, f, s) {
       dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && !s.tanks && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
       winRange(K, m0, q.id ?? `${k}${q.stor}.${wi}`, q.stor);
     }
-    popAll(K);
+    popAll(K); if (over()) yield 'house';
   }
   // 3. warm light spilled on the ground from the ground-floor windows and the door (additive, lit at night with the house)
   for (const q of front) {
@@ -561,11 +564,13 @@ export function buildHouse(K, f, s) {
     }
     winRange(K, m0, door ? 'door' : q.id, door ? -1 : q.stor);
   }
+  if (over()) yield 'house';
   // 4. roof and what stands on it
   const wallRoofCol = wallFn;
   let rf = null;
   if (s.ridge === 'z') { pushAll(K, 0, 0, 0, Math.PI / 2); rf = roof(P, d, w, wallH, { col: roofFn, wallCol: (x, y, z) => wallFn(x, y, z), hip: s.hip, rh: s.rh, trim: s.roofTrim }); popAll(K); }
   else rf = roof(P, w, d, wallH, { col: roofFn, wallCol: wallRoofCol, hip: s.hip, rh: s.rh, trim: s.roofTrim });
+  if (over()) yield 'house';
   // chimneys at the gable ends (local frame of the house)
   const cols = s.chimneys ?? (s.chimney === false ? [] : [-1]);
   for (const sgn of cols) {
@@ -573,6 +578,7 @@ export function buildHouse(K, f, s) {
     chimney(P, cx, cz, rf.y1 - 0.9, rf.y1 + 1.15, { col: s.brick ?? PAL.brick, seed: seed + sgn, pots: s.pots ?? 2 });
   }
   if (s.dormers && s.ridge !== 'z') for (const [i, lx] of s.dormers.entries()) { const m0 = markOf(K); dormer(K, rf, lx, wallFn, roofFn, { shutters: shut }); winRange(K, m0, 'dormer' + i, 1); }
+  if (over()) yield 'house';
   // 5. porch or door canopy
   const dcx = doorX, z1 = d / 2;
   if (s.porch) {

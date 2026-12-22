@@ -300,6 +300,7 @@ export function* build(I, ctx) {
   { const r = mulberry(I.seed * 577 + 3), keep = KEEP.volcano, ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), offWay = (x, z, m) => ways.every((w) => segDist(x, z, w[0], w[1], w[2], w[3], [0, 0]) > m);
     const cols = ['#4d4745', '#5b534f', '#3b3635', '#6a5146', '#6e665f'].map((c) => S.C(c)), at = (th, h0) => { for (let d = 400; d > 180; d -= 0.5) { const x = I.x + Math.sin(th) * d, z = I.z + Math.cos(th) * d; if (H(x, z) > h0) return { x, z }; } return null; };
     for (let k = 0; k < 26; k++) {
+      if (K.pace.due()) { yield; K.pace.resume(); }
       const th = k / 26 * TAU + (r() - 0.5) * 0.2, c = at(th, -0.5); if (!c || shp.geo(c.x, c.z).beach > 0.15 || keepWeight(keep, c.x, c.z) < 0.6) continue;
       for (let i = 0, n = 2 + ((r() * 3) | 0); i < n; i++) {
         const s = i ? 0.5 + r() * 0.9 : 1.3 + r() * 1.1, a = r() * TAU, d = i ? 1.5 + r() * 3 : 0, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, h = H(x, z); if (h < -1.6 || h > 1.8 || !offWay(x, z, s + 2)) continue;
@@ -339,8 +340,8 @@ export function* build(I, ctx) {
   // the ways and the gardens of the worked land (farmland.js clears the plants off them; the colliders of the shrubs and stones go here)
   { const ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), gates = (WORKED.fields || []).flatMap((f) => (f.gates || []).map((g) => { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; return [mix(a[0], b[0], g.t), mix(a[1], b[1], g.t)]; })),
       near = (o) => ways.some((w) => segDist(o.x, o.z, w[0], w[1], w[2], w[3], [0, 0]) < o.r + 1.4) || gates.some((g) => Math.hypot(o.x - g[0], o.z - g[1]) < o.r + 4), gone = new Set();
-    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].r > 0.5 && near(obstacles[i])) { gone.add(obstacles[i].x + ',' + obstacles[i].z); obstacles.splice(i, 1); }
-    for (const [, l] of sc.items) { let n = 0; for (let i = 0; i < l.length; i += 13) { if (gone.has(l[i] + ',' + l[i + 2])) continue; if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; } l.length = n; } }
+    for (let i = obstacles.length - 1; i >= 0; i--) { if (K.pace.due()) { yield; K.pace.resume(); } if (obstacles[i].r > 0.5 && near(obstacles[i])) { gone.add(obstacles[i].x + ',' + obstacles[i].z); obstacles.splice(i, 1); } }
+    for (const [, l] of sc.items) { if (K.pace.due()) { yield; K.pace.resume(); } let n = 0; for (let i = 0; i < l.length; i += 13) { if (gone.has(l[i] + ',' + l[i + 2])) continue; if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; } l.length = n; } }
   yield 'scrub';
   // steam: the crater and a vent beside the second cove
   const crater = S.plume(I.x + 8, PEAK - 22, I.z - 6, { count: 46, rise: 60, spread: 26, size: 28, life: 14, opacity: 0.5, windX: 0.5, windZ: 0.25 });
@@ -363,8 +364,8 @@ export function* build(I, ctx) {
   if (K.shape.ember) K.floraClear = (x, z, r) => { const d = Math.hypot(x - I.x, z - I.z); return nearestTrail(K.shape.ember, x, z).d < TRAIL_W + 1.3 + r || d < LAKE.r + 4 + r || (d < 118 && !rimPlants(x, z)) || (r > 0 && d < 172 && !rimPlants(x, z) && N(x * 0.035 + 2, z * 0.035) < 0.1 + 0.5 * sm(150, 118, d)) || bare(x, z); };
   yield* streamsBuild(K);  // streams.js
   yield* rockPools(K, LAND.pools);
-  settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

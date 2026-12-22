@@ -118,7 +118,7 @@ function deckOf(z, arr) {
   for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return lerp(arr[i - 1], arr[i], (z - Z[i - 1]) / (Z[i] - Z[i - 1]));
   return arr[arr.length - 1];
 }
-export const deckY = (z, x) => (DECK && DECK.hulls && x !== undefined ? deckAt(DECK, x, z) : deckOf(z, DY));   // x: on the catamaran, her hull decks stand higher than her bridge deck (ship.js catDeck)
+export const deckY = (z, x) => (DECK && (DECK.hulls || DECK.rise) && x !== undefined ? deckAt(DECK, x, z) : deckOf(z, DY));   // x: on the catamaran, her hull decks stand higher than her bridge deck (ship.js catDeck)
 const CABIN = { x: 0.725, z0: -0.5, z1: 1.75 };   // cabin and mast, with a foot of margin
 export const SLOOP_DECK = { Z: DZ, Y: DY, W: DW, zmin: -2.6, zmax: 3.0, boxes: [CABIN] };   // the sloop's deck as a record like shipyard.js's
 setSloopDeck(SLOOP_DECK);   // ladders.js plans her boarding on it
@@ -641,7 +641,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       root.position.set(e.x, b ? e.y : deckY(e.z, e.x), e.z); root.rotation.set(0, e.f, 0);
       o.kind = 'stand'; o.speed = e.sp < 0.05 ? 0 : e.sp; o.yawRate = e.yr;
       const li = pl && pl.a && Array.isArray(pl.a.li) ? pl.a.li : null; if (li) { o.lie = num(li[0], -1, 3, 0); o.lieProp = num(li[1], 0, 1, 0); o.level = 0; }   // on the netting, or in a bunk
-      const B = b || li ? null : seatAt(DECK, e.x, e.z); o.seat = 0;   // a friend standing still at a seat sits on it, as crewMove does for you
+      const B = b || li ? null : seatAt(DECK, e.x, e.z); o.seat = b && !li && pl && pl.a ? num(pl.a.se, 0, 1, 0) : 0;   // (se: sat at a cabin table)
+        // a friend standing still at a seat sits on it, as crewMove does for you
       if (B) {
         e.rest = Math.hypot(tx - e.x, tz - e.z) < 0.02 && !(pl && pl.a && pl.a.rs > 0) ? (e.rest || 0) + dt : 0;
         e.sit = clamp((e.sit || 0) + (e.rest > B.wait + 0.1 ? dt * 1.7 : -dt * 3.2), 0, 1);

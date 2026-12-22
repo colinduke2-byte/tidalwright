@@ -180,7 +180,7 @@ export function* build(I, ctx) {
     skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   if (cliffs) K.group.add(cliffs);
   { // p14 (I-15): fallen chalk at the foot of the windward cliffs, big bedded blocks on the wave-cut platform (their own random sequence)
-    const fr = mulberry(5309), cp = S.coastPoints(cl, H, 4);
+    const fr = mulberry(5309), cp = yield* S.coastPointsG(cl, H, 4, 6, K.pace);
     for (let i = 0; i < cp.length; i += 4) {
       const x0 = cp[i], z0 = cp[i + 1], nx = cp[i + 2], nz = cp[i + 3], g = shp.geo(x0, z0); if (g.lift < 0.3 || fr() > 0.55) continue;
       if (H(x0 + nx * 6, z0 + nz * 6) - H(x0, z0) < 4) continue;   // only under a real face (coastPoints' normal points inland)
@@ -198,8 +198,9 @@ export function* build(I, ctx) {
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: nearDock, rocks: 1, rockBias: 0.3, rockSize: 1.3, wrack: 0.8, pools: 0.7,
     rockKit: ['limeA', 'limeB', 'limeA'], rockSink: 0.35, rockCols: ['#fbf9f2', '#efece2', '#e2ded2', '#f6f3ea'], shellCols: ['#f2efe6', '#e6d9c8', '#c9c2d8'], grass: 'tussock', grassH: 1.6, grassK: 0.4, seed: 5 });
   // flints washed out of the chalk: dark nodules in patches on the shingle, a few with a white crust, and small chalk lumps among them
-  const flintR = mulberry(5123), fl = S.coastPoints(K.lines, H, 3), FLINT = ['#3b3a3e', '#4a4744', '#2f3034', '#5a5650'].map((c) => S.C(c));
+  const flintR = mulberry(5123), fl = yield* S.coastPointsG(K.lines, H, 3, 6, K.pace), FLINT = ['#3b3a3e', '#4a4744', '#2f3034', '#5a5650'].map((c) => S.C(c));
   for (let i = 0; i < fl.length; i += 4) {
+    if (K.pace.due()) { yield; K.pace.resume(); }
     if (flintR() > 0.3) continue;
     const d = 1 + flintR() * 6, x = fl[i] + fl[i + 2] * d, z = fl[i + 1] + fl[i + 3] * d, h = H(x, z);
     if (h < 0.15 || h > 1.0 || nearDock(x, z) || nearQuay(x, z) || S.slopeAt(H, x, z) > 0.35) continue;

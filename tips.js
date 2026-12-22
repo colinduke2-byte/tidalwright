@@ -67,8 +67,35 @@ export const MOMENTS = {
   reef: (w) => /overpowered/i.test(String(w.sailHint ? w.sailHint() || '' : '')),
   chart: (w) => !!(w.chartOpen && w.chartOpen()),
   shipsBoat: (w) => !!(w.shipsBoatHint && w.shipsBoatHint()),
+  tack: (w, run) => !!(run && run.sail.stuck()),
+  dock: (w, run) => !!(run && run.sail.docksAhead()),
   cold: (w) => !!(w.coldMeter && w.coldMeter() > 0.05),
 };
+/** What shows that a player can do it already: the tip is then never said, not even one that is waiting for its turn. */
+export const PROVEN = {
+  reef: (w) => !!(w.reefed && w.reefed()),
+  tack: (w, run) => run.sail.tacked(),
+  dock: (w, run) => run.sail.berthed(),
+  oars: (w, run) => { const out = !!(w.oarsOut && w.oarsOut()), was = run.oars; run.oars = out; return !!was && !out; },   // out and in again by themselves
+};
+/** Watches her sailing for the two of them that take time. s (watch.sail()): { twa (rad off the bow, + port), speed (m/s), sailing, big (not the
+ *  first boat, and one that is rowed in, not towed), moored, near (a dock is close) }.
+ *    stuck()       STUCK_S head to wind with sail up, and never been through it      tacked()   gone through the wind with way on
+ *    docksAhead()  a bigger boat comes up to a dock for the first time               berthed()  a bigger boat has been sailed and then moored */
+export const STUCK_S = 15;
+export function createSailWatch() {
+  let side = 0, t = 0, done = false, way = false, home = false, ahead = false;
+  return {
+    step({ twa = 0, speed = 0, sailing = false, big = false, moored = false, near = false } = {}, dt = 0) {
+      if (!big) way = false; else if (!moored && Math.abs(speed) > 1.5) way = true;
+      if (moored && way) home = true; ahead = big && way && near && !moored;
+      const a = Math.abs(twa); if (!sailing) { t = 0; side = 0; return; }
+      if (a > 2.3) side = 0; else if (a >= 0.62 && a <= 1.9) { const s = Math.sign(twa); if (side && s !== side && Math.abs(speed) > 0.5) done = true; side = s; }
+      t = a < 0.62 && Math.abs(speed) < 0.6 ? t + dt : Math.max(0, t - dt);
+    },
+    stuck: () => !done && t >= STUCK_S, tacked: () => done, docksAhead: () => ahead && !home, berthed: () => home, reset() { side = 0; t = 0; done = way = home = ahead = false; },
+  };
+}
 
 export function createTips({ state, player, boat, travel = null, outposts = null, busy = () => false, watch = {} }) {
   const doc = typeof document !== 'undefined' ? document : null;
@@ -102,9 +129,11 @@ export function createTips({ state, player, boat, travel = null, outposts = null
   }
   function moments() {
     if (!state.g) return;
-    for (const k of Object.keys(MOMENTS)) if (!tipsOf(state).seen[k] && MOMENTS[k](watch)) once(k, MOMENT_TOASTS[k]);
+    if (watch.sail && !busy()) run.sail.step(watch.sail() || {}, 0.5);
+    for (const k of Object.keys(PROVEN)) if (PROVEN[k](watch, run) && !tipsOf(state).seen[k] && !showing(k)) { seeIt(k); const i = queue.findIndex((q) => q.flag === k); if (i >= 0) queue.splice(i, 1); }
+    for (const k of Object.keys(MOMENTS)) if (!tipsOf(state).seen[k] && MOMENTS[k](watch, run)) once(k, MOMENT_TOASTS[k]);
   }
-  let mTick = 0;
+  let mTick = 0; const run = { oars: false, sail: createSailWatch() }, showing = (k) => toastT > 0 && nowUp === k; let nowUp = '';
   const seeIt = (flag) => { tipsOf(state).seen[flag] = 1; };
 
   // one thing at a time: a tip waits while a fish is on or the guided first hour is being offered
@@ -114,7 +143,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     if (cardT > 0) { cardT -= dt; if (cardT <= 0 && cardEl) cardEl.classList.remove('show'); }
     if (gapT > 0) gapT -= dt;
     if (toastT <= 0 && gapT <= 0 && queue.length && !wait() && !guiding(state)) {
-      const q = queue.shift(); seeIt(q.flag);
+      const q = queue.shift(); seeIt(q.flag); nowUp = q.flag;
       if (toastEl) { toastEl.innerHTML = `<b>${esc(q.title)}</b>${esc(keyText(q.line))}`; toastEl.classList.add('show'); }
       toastT = TIPS.toastS;
     }
@@ -156,6 +185,10 @@ export function createTips({ state, player, boat, travel = null, outposts = null
       tick -= dt; if (tick <= 0) { tick = 1; look(); }
     },
     once, seen: (flag) => !!tipsOf(state).seen[flag],
-    reset() { play = 0; queue.length = 0; },
+    reset() {
+      play = 0; queue.length = 0; run.oars = false; run.sail.reset(); const g = state.g, T = tipsOf(state); if (!g) return;
+      if ((g.yard && g.yard.tier | 0) > 0) T.seen.dock = 1;            // a save with a bigger boat in it: she has been brought in before
+      if (!g.firstHour || (g.day | 0) > 2 || (g.firstHour.seen && g.firstHour.seen.tack)) T.seen.tack = 1;
+    },
   };
 }

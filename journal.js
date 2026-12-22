@@ -18,6 +18,7 @@
 // as cards scroll into view; the silhouette stands in until then, and for species you have not found).
 // Places are read live: islands and sea areas from the map's save string (state.g.explored), underwater places from
 // window.__tw.discoveries.places when that module is there.
+import { turns } from './reward-turns.js';
 import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: take a hold, give it back
 import * as SL from './sealife.js';
 import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
@@ -652,7 +653,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   });
   const toastEl = el('div', 'twj-toast', document.body); toastEl.setAttribute('role', 'status');
   const toasts = []; let toastT = 0;
-  function toast(html, secs = 3.6) { toasts.push([html, secs]); if (toasts.length > 4) toasts.shift(); }
+  function toast(html, secs = 3.6) { toasts.push([html, secs]); if (toasts.length > 4) toasts.splice(Math.max(0, toasts.findIndex(([h]) => h.startsWith('New in your journal'))), 1); }   // (too many: a new species goes before a finished set)
 
   let page = 'creatures', isOpen = false, uid = 0;
 
@@ -994,7 +995,6 @@ export function createJournal({ state, player, camera, life = null, menu = null,
 
   const api = {
     get isOpen() { return isOpen; },
-    get page() { return page; },
     /** Turn the open journal to a page (firsthour.js: the work on offer). */
     show(p) { if (isOpen && p !== page && PAGES.some(([id]) => id === p)) { page = p; render(); scroller.scrollTop = 0; const b = tabBtns.find((x) => x.dataset.page === page); if (b) showTab(b); } },
     open(p) {
@@ -1025,7 +1025,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       if (isOpen) pumpPortraits();
       // toasts (hidden while any menu is up)
       if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('on'); }
-      else if (toasts.length && !state.paused) { const [h, s] = toasts.shift(); toastEl.innerHTML = h; toastEl.classList.add('on'); toastT = s; }
+      else if (toasts.length && !state.paused && !turns.busy()) { const [h, s] = toasts.shift(); turns.hold(s * 1000); toastEl.innerHTML = h; toastEl.classList.add('on'); toastT = s; }
       if (state.paused && !isOpen && toastEl.classList.contains('on') && menu && menu.isOpen) { toastEl.classList.remove('on'); toastT = 0; }
     },
     // for other modules and tests

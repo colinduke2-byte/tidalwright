@@ -205,6 +205,9 @@ export function createBuildLedger({ frameMs = 6, floorMs = 1, starve = 30, refee
     },
     /** true when the taker now running has used up its grant (for generators that pace themselves). */
     over() { const e = stack[stack.length - 1]; return !!e && !e.free && now() - e.t0 - e.inner > e.g; },   // a free taker keeps its own pace
+    /** This frame's grant as a share of a 60 Hz one (1 at 60 Hz and slower, down to a third): the free takers with a budget of their own
+     *  (world.js: the terrain, the island being built) scale it by this, so they too build about as many ms a second on a fast screen. */
+    get share() { return Math.min(1, budget / frameMs); },
     /** ms left in this frame for everyone. */
     left() { return Math.max(0, budget - spent); },
     get frame() { return frame; },

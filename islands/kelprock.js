@@ -148,7 +148,7 @@ export function* build(I, ctx) {
   obstacles.push({ x: top.x, z: top.z, r: 1.2 });
   // seals on the low ledges near the water
   const G = sealGeo(), spots = [], n = 9;
-  const pts = S.coastPoints(K.lines, H, 3, 10);
+  const pts = yield* S.coastPointsG(K.lines, H, 3, 10, K.pace);
   for (let tries = 0; tries < 400 && spots.length < n; tries++) {
     const i = ((rng() * pts.length / 4) | 0) * 4, d = 1.5 + rng() * 3, x = pts[i] + pts[i + 2] * d, z = pts[i + 1] + pts[i + 3] * d, y = H(x, z);
     if (y < 0.3 || y > 2.6 || S.slopeAt(H, x, z, 0.8) > 0.45 || spots.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
@@ -176,7 +176,7 @@ export function* build(I, ctx) {
   K.landmarks.push({ name: 'Stillwater cairn', x: top.x, y: top.y + 2.5, z: top.z }, { name: 'Seal ledges', x: spots[0]?.x ?? I.x, y: 1, z: spots[0]?.z ?? I.z });
   yield* granite(K, shp, I, top, spots);
   yield* crown(K, shp, I);
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 
@@ -377,7 +377,7 @@ function* granite(K, shp, I, top, seals) {
     put(x, h + sum / 6 - 0.3, z, [w, 0.5, d], yaw, Math.atan(g) * 0.93, 0, { e: 4.5, wear: 0.12, lime: h > 13 ? 0.3 : 0 }); sheets++;
   }
   // 5. the water's edge: worn slabs sloping into the sea, most on the weather side
-  const pts = S.coastPoints(K.lines, H, 2.6, 10); let shore = 0;
+  const pts = yield* S.coastPointsG(K.lines, H, 2.6, 10, K.pace); let shore = 0;
   for (let i = 0; i < pts.length; i += 4) {
     if (i % 64 === 0) yield 'shore slabs';
     const px = pts[i], pz = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3], west = sm(30, -40, px - I.x); if (rng() > 0.42 + 0.4 * west) continue;

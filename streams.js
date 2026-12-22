@@ -257,6 +257,7 @@ export function* streamsBuild(K) {
     for (let k = 0; k < L.stones; k++) {
       const i = 1 + ((rng() * (C.n - 2)) | 0), y0 = C.bed[i] + C.water; if (y0 < 0.1) continue;
       const a = Math.max(0, i - 1), bb = Math.min(C.n - 1, i + 1), dx = C.P[bb][0] - C.P[a][0], dz = C.P[bb][1] - C.P[a][1], l = Math.hypot(dx, dz) || 1;
+      if (K.pace.due()) { yield; K.pace.resume(); }
       const off = (rng() * 2 - 1) * C.W[i] * 1.1, x = C.P[i][0] - dz / l * off, z = C.P[i][1] + dx / l * off, s = 0.25 + rng() * (dark ? 0.9 : 0.45);
       K.sc.addOn(H, ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], x, z, { s, sy: 0.5 + rng() * 0.3, ry: rng() * TAU, c: (dark ? ROCK : PALE)[(rng() * 3) | 0] });
     }
@@ -265,6 +266,7 @@ export function* streamsBuild(K) {
       K.sc.addOn(H, 'rockB', x, z, { s, sy: 0.7, ry: rng() * TAU, c: ROCK[(rng() * 4) | 0] }); K.obstacles.push({ x, z, r: s * 0.8 });
     }
     for (let k = 0, tries = 0; k < L.ferns && tries < L.ferns * 6; tries++) {
+      if (K.pace.due()) { yield; K.pace.resume(); }
       const i = (rng() * C.n) | 0, side = rng() < 0.5 ? -1 : 1, a = Math.max(0, i - 1), bb = Math.min(C.n - 1, i + 1), dx = C.P[bb][0] - C.P[a][0], dz = C.P[bb][1] - C.P[a][1], l = Math.hypot(dx, dz) || 1;
       const off = side * (C.W[i] + 1.5 + rng() * 6), x = C.P[i][0] - dz / l * off, z = C.P[i][1] + dx / l * off, y = H(x, z);
       if (y < 1 || wet(x, z, 0.6) || S.slopeAt(H, x, z) > STREAM_TUNING.fernSlope) continue;
@@ -313,7 +315,7 @@ export function* streamsBuild(K) {
  */
 export function* rockPools(K, defs, skip = null) {
   const S = SH, I = K.I, H = K.H, rng = mulberry(I.seed * 5309 + 11), pools = (K.anchors.tidePools ??= []);
-  const pts = S.coastPoints(K.lines, H, 2.4), cols = ['#4e4a46', '#5d5852', '#3f3c3a', '#6a645c'].map((c) => S.C(c));
+  const pts = yield* S.coastPointsG(K.lines, H, 2.4, 6, K.pace), cols = ['#4e4a46', '#5d5852', '#3f3c3a', '#6a645c'].map((c) => S.C(c));
   for (const D of defs) {
     const cand = [];
     for (let p = 0; p < pts.length; p += 4) {

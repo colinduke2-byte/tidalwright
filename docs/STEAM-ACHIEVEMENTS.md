@@ -82,7 +82,7 @@ Steam hides a hidden achievement's text until it is unlocked.
 | 50 | `TW_A_COAST_REMEMBERED` | A coast remembered | Read every stone at two Tavari sites on different islands. | Visible | none |
 | 51 | `TW_A_FAR_SHORE` | A far shore | Sail yourself from the home sea to the coral chain and make landfall. | Visible | none |
 | 52 | `TW_THE_COLD_COAST` | The cold coast | Make landfall in the north after a voyage. | Visible | none |
-| 53 | `TW_A_DAY_BY_THE_VANE` | A day by the vane | Sail a voyage leg of 100 km with the vane or course keeper steering. | Visible | none |
+| 53 | `TW_A_DAY_BY_THE_VANE` | A day by the vane | Sail a voyage leg of 10 km with the vane or course keeper steering. | Visible | none |
 | 54 | `TW_STORES_TO_SPARE` | Stores to spare | Make landfall after a long voyage with the water and food not yet low. | Visible | none |
 | 55 | `TW_EVERY_SEA_CHARTED` | Every sea charted | Chart the coral chain and the north. | Visible | none |
 | 56 | `TW_THE_LONG_PADDLE` | The long paddle | Sail the reef outrigger three kilometres in the coral chain. | Visible | none |

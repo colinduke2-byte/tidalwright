@@ -143,7 +143,7 @@ ok('an empty pot', /comes up empty/.test(R.haulNotes('Bo', 'Ann', { ok: true, go
 const src = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 ok('home.js: a guest\'s garden pick is granted with a way back', /C\.grant\(peer, 'crop', got, c\.id, lost\(c\.id, got\)\)/.test(src('home.js')));
 ok('activities.js: on deck, a friend\'s pot in reach prompts and hauls', (src('activities.js').match(/api\.peerPot && api\.peerPot\(boat\.position\.x, boat\.position\.z, potReach\(\) \+ 1\.5\)/g) || []).length === 2);
-ok('cabins.js: the bunk asks coophome for its prompt', /sp\.id === 'bunk' && C && C\.sleepPrompt \? C\.sleepPrompt\(sp\.label\)/.test(src('cabins.js')));
+ok('cabins.js: the bunk asks coophome for its prompt', /sp\.id === 'bunk' && C && C\.sleepPrompt \? C\.sleepPrompt\(l\)/.test(src('cabins.js')));
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

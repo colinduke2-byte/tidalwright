@@ -23,7 +23,8 @@ import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: ta
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import * as P from './poi-props.js';
-import { buildPerson } from './rescues.js';
+import { buildPersonSteps } from './rescues.js';
+import { frameBudget } from './lod.js';
 import { dayPlan, freeSpot } from './villagers.js';
 import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work at the trade, rain gear, lanterns, who they are
 import { PLOTS as HOME_PLOTS, WIND_TOWARD, MATERIALS } from './home.js';
@@ -447,6 +448,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
     const q = freeSpot({ x: p.x, z: p.z }, world.obstacles || []);
     return q;
   }
+  let making = null;   // the settler being made { id, job }: one at a time, in slices of the frame's build ledger (four at once took a quarter of a second)
   function updateWalkers(dt, t) {
     const v = view(), h = state.hour(), plan = dayPlan(h, storm()), cp = camera ? camera.position : player.position;
     const pp = player.position, near = Math.hypot(cp.x, cp.z) < TUNE.drawR || Math.hypot(pp.x, pp.z) < TUNE.drawR;
@@ -454,12 +456,18 @@ export function createSettlers({ scene, world, state, player, camera = null, net
     for (const S of SETTLERS) {
       const rec = v.s[S.id], on = near && rec && (rec.st === 'home' || rec.st === 'waiting');
       let W = walkers.get(S.id);
-      if (!on) { if (W) dropWalker(S.id, W); continue; }
+      if (!on) { if (W) dropWalker(S.id, W); if (making && making.id === S.id) making = null; continue; }
       const idx = i++;
+      if (!W) {
+        if (!making) making = { id: S.id, job: buildPersonSteps(personaOf(S.id, S.look)), done: false };
+        if (making.id !== S.id) continue;
+        if (!making.done) frameBudget.run('settlers', 1, (ms) => { making.done = making.job.step(ms); }, { d: Math.min(Math.hypot(cp.x, cp.z), Math.hypot(pp.x, pp.z)) });
+        if (!making.done) continue;
+      }
       if (!W || W.plan !== plan || W.st !== rec.st || W.plot !== rec.plot) {
         const tg = target(S, rec, plan === 'inside' ? 'home' : plan, idx);
         if (!W) {
-          const look = personaOf(S.id, S.look), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'settler', id: S.id, seed: idx, kit: false, S: pr.S });
+          const look = personaOf(S.id, S.look), pr = making.job.finish(); making = null; scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'settler', id: S.id, seed: idx, kit: false, S: pr.S });
           W = { pr, x: tg.x, z: tg.z, yaw: 0, tx: 0, tz: 0, plan: '', st: '', plot: null, talkT: 0, stuck: 0, best: 1e9 };
           const it = { id: 'settler-' + S.id, x: W.x, z: W.z, r: 2.2, label: `E talk to ${S.name}`, enabled: () => W.pr.rig.root.visible, use: () => talk(S.id) };
           W.it = it; W.rm = state.addInteractable(it); walkers.set(S.id, W);

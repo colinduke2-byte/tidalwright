@@ -26,6 +26,7 @@ import * as SHIP from './ship.js';
 import { tierOf as yardTier } from './shipyard.js';
 import { SHARED } from './shared.js';
 import { buildCharacterSteps } from './character.js';
+import { WARM_AGAIN } from './prewarm.js';
 
 export const ROPES_M = 70;   // m: sheets and halyards are drawn inside this (traders.js LOD.ropes)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -47,20 +48,21 @@ export function createBoatKit({ ocean = null } = {}) {
     const save = () => ({ x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z });
     let model = null, wet = null, after = null, boat = null, hullJob = null, fitJob = null;
     return {
-      step() {
+      /** One step; with ms, about that long (ship.js: her parts in slices), so a caller on the frame ledger passes its grant. */
+      step(ms) {
         if (boat) return boat;
         const roller = save();
         if (after) Object.assign(SHIP.ROLLER, after);
         if (!model) {
-          if (!hullJob) { wet = SHIP.makeHullWet(); hullJob = fine ? SHIP.buildBoatModelSteps(LOOK, { wet }) : { step: () => SHIP.buildBoatModel(LOOK, { wet }) }; }
-          try { model = hullJob.step(); after = save(); }
+          if (!hullJob) { wet = SHIP.makeHullWet(); hullJob = fine || ms != null ? SHIP.buildBoatModelSteps(LOOK, { wet }) : { step: () => SHIP.buildBoatModel(LOOK, { wet }) }; }
+          try { model = hullJob.step(ms); after = save(); }
           finally { Object.assign(SHIP.ROLLER, roller); }
           return null;
         }
         if (!fitJob) { const spec = { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } };
-          fitJob = fine ? SHIP.refitBoatModelSteps(model, LOOK, spec) : { step: () => SHIP.refitBoatModel(model, LOOK, spec) }; }
+          fitJob = fine || ms != null ? SHIP.refitBoatModelSteps(model, LOOK, spec) : { step: () => SHIP.refitBoatModel(model, LOOK, spec) }; }
         let fitted = null;
-        try { fitted = fitJob.step(); }
+        try { fitted = fitJob.step(ms); }
         finally { Object.assign(SHIP.ROLLER, roller); }
         return fitted ? (boat = finish(id, tier, model, wet)) : null;
       },
@@ -137,24 +139,37 @@ export function createBoatKit({ ocean = null } = {}) {
  * The built models are dropped after they are drawn once; their programs stay linked. If the page has no ocean (a test page), the boats
  * are skipped and only the rigs are warmed.
  */
+const WARM_MS = 1;
 export function kitWarm({ boats = [], rigs = [], look = {}, fine = false } = {}) {
   // ship.js shares the sea's look uniforms (sailGlow ...) with every boat it builds, so the kit is made when the first item runs (the page
   // is up by then) from the page's ocean look alone: no `hulls`, so a warm boat joins no wake and leaves nothing behind.
+  // (each item builds for WARM_MS and asks the warmer to come back to it next frame, prewarm.js WARM_AGAIN, until its boat or rig is whole;
+  // whoever runs the items once each, as the tests do, gets the same things from the last one)
   const items = []; let kit = null;
+  const add = (whole, slow) => { whole.slow = () => slow(true); items.push(whole); };   // (slow: what the warmer calls)
   const kitOf = () => kit || (kit = (globalThis.__tw && globalThis.__tw.ocean && globalThis.__tw.ocean.look) ? createBoatKit({ ocean: { look: globalThis.__tw.ocean.look } }) : false);
   for (const id of boats) {
-    let job = null;
-    items.push(() => { const k = kitOf(); job = k ? k.start(id, look, { fine }) : null; if (job) job.step(); return null; });   // the hull model (its first step, fine)
-    if (fine) {
-      for (let i = 1; i < SHIP.BOAT_MODEL_STEPS; i++) items.push(() => { if (job) job.step(); return null; });   // the rest of it, a step an item
-      for (let i = 1; i < SHIP.REFIT_STEPS_MAX; i++) items.push(() => { const b = job ? job.step() : null; if (b) job = null; return b ? b.root : null; });   // the fit-out, a part an item, drawn once
-    }
-    items.push(() => { let b = null; for (let i = 0; job && !b && i < 16 + SHIP.REFIT_STEPS_MAX; i++) b = job.step(); job = null; return b ? b.root : null; });   // the fit-out (fine: what is left of it), drawn once
+    let job = null, done = false;
+    const go = (slow) => {
+      if (done) return null;
+      if (!job) { const k = kitOf(); job = k ? k.start(id, look, { fine }) : null; if (!job) { done = true; return null; } }
+      const b = job.step(slow ? WARM_MS : undefined); if (!b) return slow ? WARM_AGAIN : null;
+      done = true; job = null; return b.root;
+    };
+    const n = fine ? SHIP.BOAT_MODEL_STEPS + SHIP.REFIT_STEPS_MAX : 2;
+    for (let i = 1; i < n; i++) add(() => go(false), go);   // the hull model (its first step, fine), the rest of it and the fit-out, a part an item, drawn once
+    add(() => { let b = null; for (let i = 0; !done && !b && i < 16 + SHIP.REFIT_STEPS_MAX; i++) b = go(false); return b; }, go);   // what is left of the fit-out
   }
   for (const opts of rigs) {
-    let job = null;
-    items.push(() => { job = buildCharacterSteps(opts); return null; });   // the full model
-    items.push(() => { const rig = job && job.finish(); job = null; if (!rig) return null; rig.root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return rig.root; });
+    let job = null, done = false;
+    const go = (slow) => {
+      if (done) return null;
+      if (!job) job = buildCharacterSteps(opts);
+      if (slow && !job.step(WARM_MS)) return WARM_AGAIN;
+      const rig = job.finish(); job = null; done = true; rig.root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return rig.root;
+    };
+    add(() => { job = buildCharacterSteps(opts); return null; }, go);   // the full model
+    add(() => go(false), go);
   }
   return items;
 }

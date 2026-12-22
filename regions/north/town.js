@@ -50,7 +50,7 @@ export const TUNE = {
   drawR: 220,       // m from the camera: people are drawn within this
   poseR: 90,        // m: posed (animated) within this
   buildR: 900,      // m from the town: people are built (a step at a time) once the camera is this close
-  buildGap: 0.3,    // s between two people
+  buildGap: 0.1,    // s between two people
   talkS: 4,         // s a person stops and faces you after you talk to them
   street: 30,       // m inland of the waterline: the street along the shore
   quayY: 1.9,       // the quay's top (m above mean water)
@@ -1112,8 +1112,8 @@ export function installTown(ctx = {}) {
     return line;
   }
 
-  // ---- building one person, in two ledger steps (performance package E): start() makes the full model, build() finishes the rig
-  // (far, crowd and suit models) and sets up its animator, folk-acts record and E interactable
+  // ---- building one person, in slices of the ledger's grant (character.js buildCharacterSteps): start() begins the rig, build() puts it
+  // together once its models are made and sets up its animator, folk-acts record and E interactable
   const lookFor = (V) => ({ ...V.P.look, age: V.P.age, kit: false });
   function start(V) { const t0 = performance.now(); V.job = buildCharacterSteps(lookFor(V)); steps.push({ id: V.P.id, step: 'start', ms: performance.now() - t0 }); }
   function build(V) {
@@ -1162,7 +1162,7 @@ export function installTown(ctx = {}) {
     if (!hidden && scene && FA && dTown < TUNE.buildR && buildWait <= 0) {
       const V = people.find((q) => !q.built);
       if (V) { const w = whereAt(V.P, h, plan, V.i, {}), d = cam ? Math.hypot(cam.x - w.x, cam.z - w.z) : 0;
-        frameBudget.run('ravenhithe', 1, () => { if (!V.job) start(V); else { build(V); buildWait = TUNE.buildGap; } }, { d }); }
+        frameBudget.run('ravenhithe', 2, (ms) => { if (!V.job) start(V); if (V.job.step(ms)) { build(V); buildWait = TUNE.buildGap; } }, { d }); }
     }
     const t = clockT(), T = sev && Number.isFinite(weather.time) ? weather.time : null;
     if (T !== null) days.sense(T, sev);

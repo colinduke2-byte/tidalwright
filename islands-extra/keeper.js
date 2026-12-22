@@ -103,7 +103,7 @@ function hearth(P, top, rise) {
  * vertex-coloured, the island's own mesh). H: ground height. path: [[x, z], ...] from the jetty to the yard between the
  * tower and the cottage door. Returns the walker's collision boxes and obstacles for the new pieces.
  */
-export function buildKeeper(builder, H, site, path, rng) {
+export function* buildKeeper(builder, H, site, path, rng) {
   const P = new Poly(builder), c = site.cottage, y = site.y, boxes = [], obstacles = [];
   const t = 0.5, top = 2.35, rise = 1.75, y0 = y - 0.35, seed = 17;
   const colO = wallPaint(LIME, y, seed, { grime: 0.9, fade: 0.3 }), colI = wallPaint(mulc(LIME, 0.8), y, seed + 1, { grime: 0.6, fade: 0.2 });
@@ -115,6 +115,7 @@ export function buildKeeper(builder, H, site, path, rng) {
   wall(P, c.x, y0, c.z, 1, 0, 3.25, 5.5, 4.5, T, [wE], colO, colI, t);           // east: a small window
   wall(P, c.x, y0, c.z, -1, 0, 3.25, 5.5, 4.5, T, [{ u0: -0.95, u1: 0.95, v0: 0, v1: 2.5, door: true }], colO, colI, t);   // west: the doorway
   P.at(c.x, y0, c.z + 2.75, 0); dressHole(P, wS, { shut: [1, 2] }); P.at(c.x, y0, c.z - 2.75, Math.PI); dressHole(P, wN, { shut: [1, 0] }); P.at(c.x + 3.25, y0, c.z, Math.PI / 2); dressHole(P, wE, { bar: false, shut: [1, 1] });
+  yield;
   // the corners: long and short quoins, turn about, bared where the lime has weathered off
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 5; k++) { const l = k % 2, w = l ? 0.52 : 0.3, d = l ? 0.3 : 0.52, h = (top - 0.31) / 5; P.at(c.x + sx * (3.28 - w / 2), y + 0.31 + (k + 0.5) * h, c.z + sz * (2.78 - d / 2)); P.box(0, 0, 0, w, h - 0.02, d, mulc(mix3(PAL.stoneL, LIME, 0.4), 0.82 + 0.16 * hash(k, sx, sz)), { skip: (sx > 0 ? '-x' : '+x') + (sz > 0 ? '-z' : '+z') + '-y' }); }
   // the doorway: a stone step and lintel, a grey timber frame, a slate hood on two brackets, and the door itself off its hinges against the wall
@@ -125,6 +126,7 @@ export function buildKeeper(builder, H, site, path, rng) {
   for (const s of [-1, 1]) { P.box(s * 1.0, -0.12, 0.05, 0.09, 0.6, 0.1, PAL.woodD, { skip: '-z' }); P.beam([s * 1.0, -0.36, 0.08], [s * 1.0, 0.02, 0.56], 0.07, PAL.woodD); P.beam([s * 1.0, 0.14, 0.02], [s * 1.0, 0.0, 0.66], 0.08, PAL.wood); }
   for (let k = 0; k < 5; k++) for (let j = 0; j < 2; j++) P.box(-0.96 + k * 0.48 , 0.17 - j * 0.085, 0.2 + j * 0.34, 0.465, 0.035, 0.4, mulc(SLATE, 0.85 + 0.35 * hash(k, j, 51)), { rx: 0.23, skip: '-y' });
   P.at(c.x - 3.34, y, c.z - 1.66, -Math.PI / 2, -0.13); { const g = H(c.x - 3.6, c.z - 1.66) - y; for (let k = 0; k < 4; k++) P.box(-0.33 + k * 0.22, g + 0.97 - 0.03 * (k % 2), 0.05, 0.21, 1.9, 0.05, mulc(GREEN, 0.75 + 0.3 * hash(k, 52)), { skip: '-y' }); for (const v of [0.3, 1.6]) { P.box(0, g + v, 0.095, 0.84, 0.13, 0.04, mulc(PAL.woodD, 1.2), { skip: '-z' }); P.box(-0.1, g + v, 0.125, 0.6, 0.05, 0.02, RUST, { skip: '-z' }); } }
+  yield;
   // gables and the roof: the ridge runs east-west; the north slope is on, the south one is down to its rafters
   gable(P, c.x, y + top, c.z, 1, 3.25, 2.75, rise, t, colO); gable(P, c.x, y + top, c.z, -1, 3.25, 2.75, rise, t, colO);
   const yR = y + top + rise, sl = rise / 2.75, oe = 0.35, yE = y + top - oe * sl;
@@ -141,9 +143,11 @@ export function buildKeeper(builder, H, site, path, rng) {
   for (const x of [-1.2, 1.2]) P.box(x, y + top + 0.0, 0, 0.15, 0.18, 4.9, mulc(PAL.woodD, 1.1), { skip: '-z+z' });   // the tie beams from wall to wall
   slope(P, -3.55, 3.55, yR + 0.12, 0.9, yR + 0.12 - 0.9 * sl, roofPaint(SLATE, seed + 2, { moss: 0.55 }), mulc(PAL.woodD, 0.8), 0.16);   // a strip of slates still on below the ridge
   P.box(3.02, y + top + rise * 0.7, 0, 0.69, rise * 0.58, 0.89, mulc(PAL.stone, 0.9), { skip: '-y+y' }); chimney(P, 3.02, 0, yR + 0.02, yR + 0.95, { w: 0.7, d: 0.9, col: PAL.stone, pots: 1, seed });
+  yield;
   // the chimney breast outside, two shallow stages up the east gable
   P.at(c.x + 3.25, y, c.z, Math.PI / 2);
   for (let k = 0; k < 7; k++) { const lo = k < 3, h0 = lo ? -0.3 + k * 0.58 : 1.44 + (k - 3) * 0.47, h = lo ? 0.58 : 0.47, d = lo ? 0.17 : 0.11; P.box(0, h0 + h / 2, d / 2, lo ? 1.36 : 0.98, h - 0.015, d, mulc(mix3(LIME, PAL.stone, 0.3 + 0.4 * hash(k, 57)), 0.8 + 0.14 * hash(k, 58)), { skip: k === 2 || k === 6 ? '-y-z' : '-y+y-z' }); }
+  yield;
   // inside: her floor of flagstones laid on the sand (grass in the gaps where they have gone), the hearth, the chest, the dresser, pegs by the door
   for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
     const k = hash(i, j, 61); if (k < 0.13 && !(j === 3 && i < 3)) continue; const x0 = -2.74 + i * 5.48 / 7 + 0.02, z0 = -2.24 + j * 4.48 / 7 + (i % 2 ? 0.03 : -0.02), x1 = x0 + 0.745, z1 = z0 + 0.61, F = (x, z) => [x, H(c.x + x, c.z + z) + 0.022 - y, z], e = 0.03 * k;
@@ -158,6 +162,7 @@ export function buildKeeper(builder, H, site, path, rng) {
     for (const [x, v, r, cc] of [[-0.3, 0.86, 0.13, '#cfd6d2'], [0.02, 0.86, 0.12, '#8fa9b8'], [0.28, 1.2, 0.11, '#cfd6d2']]) { P.push(x, v + r, 0.1, 0, Math.PI / 2 - 0.22, 0); P.lathe(0, 0, 0, [[r, 0.02], [0, 0.03]], 8, lin(cc)); P.pop(); }
     for (const [x, v, cc] of [[-0.28, 1.2, '#7a4a34'], [-0.08, 1.2, '#a8a08c'], [0.2, 1.54, '#5f7a6a'], [0.3, 0.14, '#8a5a3a']]) P.lathe(x, v, 0.14, [[0.07, 0], [0.075, 0.12], [0.03, 0.2]], 5, lin(cc)); }
   P.at(c.x - 2.75, y, c.z + 1.6, Math.PI / 2); P.box(0, 1.62, 0.02, 0.9, 0.09, 0.04, PAL.woodD, { skip: '-z' }); for (const u of [-0.3, 0, 0.3]) P.box(u, 1.6, 0.08, 0.03, 0.03, 0.1, PAL.iron); P.box(-0.3, 1.2, 0.07, 0.34, 0.8, 0.08, lin('#5d6b6a'), { skip: '-z', rz: 0.03 }); P.lathe(0.3, 1.24, 0.12, [[0.07, 0], [0.08, 0.03], [0.05, 0.06], [0.05, 0.2], [0.08, 0.22], [0, 0.3]], 6, mulc(PAL.brass, 0.6));   // a coat gone grey and her hand lamp
+  yield;
   // the floor: fallen slates and stones in the south half (clear of her log at +1.6, +0.9 and the doorway)
   for (let i = 0; i < 14; i++) {
     const lx = -2.2 + rng() * 4.4, lz = 0.2 + rng() * 1.8; if (Math.hypot(lx - 1.6, lz - 0.9) < 0.9 || lx < -1.8) continue;
@@ -166,6 +171,7 @@ export function buildKeeper(builder, H, site, path, rng) {
   P.at(c.x + 2.45, y, c.z + 2.02, 0); P.beam([0, 0.04, -0.25], [0.12, 2.0, 0.14], 0.1, mulc(PAL.woodD, 1.05), 0.13); P.beam([-0.5, 0.04, 0.0], [-0.2, 1.5, 0.16], 0.1, mulc(PAL.woodD, 0.9), 0.12);   // the ends of the two broken rafters, stood in the corner
   P.at(c.x - 1.8, y, c.z - 1.6, 0.2); prop.table(P, 3);                         // her table, still standing
   P.lathe(-0.25, 0.8, 0.05, [[0.13, 0], [0.15, 0.03], [0, 0.03]], 6, lin('#cfd6d2')); P.lathe(0.15, 0.8, -0.2, [[0.05, 0], [0.05, 0.02], [0.018, 0.03], [0.018, 0.1], [0, 0.11]], 5, lin('#e8e0c8')); P.lathe(0.42, 0.8, 0.0, [[0.045, 0], [0.05, 0.1], [0, 0.09]], 5, lin('#7a4a34'));
+  yield;
   // the store shed: tarred boards on a stone sill, a tarred roof held down by battens, a plank door facing west
   const sx = c.x + 0.6, sz = c.z - 4.75, sw = 2.6, sd = 2.0, sh = 2.0, sy = Math.min(H(sx - 1.2, sz), H(sx + 1.2, sz), H(sx, sz - 0.9), H(sx, sz + 0.9));
   const bc = boardPaint(TAR, sy, seed + 5, 0), bc2 = boardPaint(TAR, sy, seed + 6, Math.PI / 2);
@@ -183,6 +189,7 @@ export function buildKeeper(builder, H, site, path, rng) {
   for (const s of [-1, 1]) for (const u of [-0.95, 0, 0.95]) P.beam([u, sh + 0.8 + 0.05, s * 0.1], [u, sh - 0.15, s * 1.2], 0.07, mulc(OLD, 0.8), 0.04);   // battens nailed over the felt
   boxes.push({ x: sx, z: sz, hw: sw / 2, hd: sd / 2, rot: 0 });
   for (const [dx, dz, k] of [[-1.7, 0.6, 0], [-1.7, -0.3, 1]]) { P.at(sx + dx, H(sx + dx, sz + dz), sz + dz, rng() * 3); k ? prop.barrel(P, 5) : prop.crate(P, 0.9, 4); if (!k) { P.lathe(0.04, 0.655, 0, [[0.3, 0], [0.33, 0.06], [0.26, 0.13], [0.17, 0.12], [0.15, 0]], 8, (x, yy) => mulc(PAL.rope, 0.8 + 0.3 * hash(Math.floor(yy * 30), 5))); } obstacles.push({ x: sx + dx, z: sz + dz, r: 0.45 }); }
+  yield;
   // on the shed's walls: oars and a boathook on the south side, a cork line and a hanging net on the yard side
   P.at(sx, sy, sz + sd / 2 + 0.05, 0); for (const [k, v] of [[0, 1.5], [1, 1.32]]) { P.beam([-1.1, v, 0.05], [0.85, v + 0.03, 0.05], 0.045, PAL.woodL); P.box(1.05, v + 0.03, 0.05, 0.46, 0.14, 0.025, mulc(k ? LIME : PAL.woodL, 0.9)); } for (const u of [-0.7, 0.5]) P.box(u, 1.38, 0.06, 0.05, 0.4, 0.12, PAL.iron, { skip: '-z' });
   P.at(sx + sw / 2 + 0.05, sy, sz, Math.PI / 2); { const net = lin('#6d7259'), n = 6; for (let i = 0; i < n; i++) { const u0 = -0.7 + i * 1.4 / n, u1 = u0 + 1.4 / n, sg = (u) => 1.72 - 0.16 * (1 - (u / 0.7) ** 2), b0 = 0.75 + 0.2 * hash(i, 74), b1 = 0.75 + 0.2 * hash(i + 1, 74); P.quad([u0, b0, 0.09], [u1, b1, 0.05 + 0.05 * (i % 2)], [u1, sg(u1), 0.03], [u0, sg(u0), 0.03], mulc(net, 0.75 + 0.3 * hash(i, 75))); if (i) P.box(u0, sg(u0), 0.06, 0.13, 0.09, 0.09, i % 2 ? lin('#c9743d') : LIME); } }
@@ -192,6 +199,7 @@ export function buildKeeper(builder, H, site, path, rng) {
     P.at(c.x - 0.1, eave, c.z - 3.16, 0); P.box(0, 0, 0, 7.3, 0.05, 0.16, PAL.woodD, { rz: 0.012 }); P.box(0, 0.07, -0.09, 7.3, 0.12, 0.03, PAL.wood, { rz: 0.012 });   // the gutter, falling to the corner
     for (const u of [-2.6, -0.9, 0.8, 2.5]) P.box(u, -0.06, 0.12, 0.04, 0.05, 0.42, PAL.iron, { skip: '-z' });
     P.at(bx, (eave + g + 1.2) / 2, c.z - 3.16, 0); P.box(0, 0, 0, 0.09, Math.max(0.2, eave - g - 1.2), 0.09, PAL.woodD); }
+  yield;
   // a low drystone yard wall from the shed round the east side of the cottage (the try-pot stands inside it): big footing stones, a course that
   // breaks joint over them, and cope stones set on edge; a squared pier ends it
   const yard = [[sx + sw / 2 + 0.3, sz], [c.x + 5.6, c.z - 4.2], [c.x + 5.8, c.z + 1.0], [c.x + 4.6, c.z + 3.6]];

@@ -234,7 +234,7 @@ export const HULL = {
   uHullInv: { value: new THREE.Matrix4() },
   uHull: { value: Array.from({ length: HULL_MASK_N }, () => new THREE.Vector4()) },
   uHullZ: { value: new THREE.Vector4(0, 1, 0, 0) },      // stern z, bow z, on (0 / 1), speed m/s (signed)
-  uHullM: { value: new THREE.Vector4(0, 0, 1, 0) },      // heel (rad, + = port down), bow slam 0..1, size (1 = the sloop), sea state 0..
+  uHullM: { value: new THREE.Vector4(0, 0, 1, 0) },      // heel (rad, + = port down), bow slam 0..1, size (1 = the sloop), how fast she turns (rad/s, + = to port)
 };
 // Other boats in the water (ocean.hulls, createHulls below): up to HULLX_N hulls near the focus get the same mask, the
 // same foam where hull and water meet, and their own bow, side and stern waves. Their stations live in one small texture
@@ -294,7 +294,7 @@ export const HULL_GLSL = /* glsl */`
     float off = max(g, 0.0), fall = exp(-off / (0.35 * K + 0.12 * lam));
     float ahead = smoothstep(-1.2 * K, 0.0, along);                       // nothing ahead of the stem
     float aft = 1.0 - smoothstep(L + 0.4 * lam, L + 1.4 * lam, along);    // and it runs out astern
-    float side = 1.0 + clamp(M.x * sign(b.x), -0.6, 0.6) * 1.4;          // the low side heaps up more water
+    float side = 1.0 + clamp(M.x * clamp(b.x / (0.7 * K), -1.0, 1.0), -0.6, 0.6) * 1.4;   // the low side heaps up more water (eased across her middle line: a jump there drew a straight crease ahead of her stem and far astern)
     float tw = cos(6.2832 * along / lam) * fall * ahead * aft;
     // the bow wave proper: a ridge peeling off the stem at a little under the Kelvin angle
     float ridge = off - along * 0.42, bw = exp(-ridge * ridge / (0.08 * K + 0.02 * V)) * exp(-along / (0.25 * L + 0.4)) * ahead;
@@ -519,12 +519,19 @@ const WATER_FRAG = /* glsl */`
     float t = uShInfo.x; vec2 q = uv / t - 0.5, f = fract(q), c = (floor(q) + 0.5) * t;
     return mix(mix(twShTap(c, z), twShTap(c + vec2(t, 0.0), z), f.x), mix(twShTap(c + vec2(0.0, t), z), twShTap(c + vec2(t, t), z), f.x), f.y);
   }
-  float twNearShadow(vec3 wp) {   // 1 lit .. 0 shaded; four soft taps
+  // 1 lit .. 0 shaded; four soft taps. wide (in texels) > 0: a shadow cast from far off, soft-edged; eight plain taps on a turned
+  // spiral (half the reads), turned from place to place by a (rad), so its edge breaks up into flecks and never shows as a second edge
+  float twNearShadow(vec3 wp, float wide, float a) {
     if (uShInfo.y < 0.5) return 1.0;
     vec4 q4 = uShMat * vec4(wp, 1.0); vec3 q = q4.xyz / q4.w;
     vec2 e = abs(q.xy - 0.5);
     if (max(e.x, e.y) > 0.495 || q.z >= 1.0 || q.z <= 0.0) return 1.0;
     float z = q.z - 0.0009, t = uShInfo.x * 1.25;
+    if (wide > 1.5) {
+      float s = 0.0; vec2 d = vec2(cos(a), sin(a)) * uShInfo.x * wide;
+      for (int i = 0; i < 8; i++) { s += twShTap(q.xy + d * sqrt((float(i) + 0.5) * 0.125), z); d = mat2(-0.7374, 0.6755, -0.6755, -0.7374) * d; }   // (the golden angle)
+      return s * 0.125;
+    }
     return 0.25 * (twShLerp(q.xy + vec2(-t, -t), z) + twShLerp(q.xy + vec2(t, -t), z) + twShLerp(q.xy + vec2(-t, t), z) + twShLerp(q.xy + vec2(t, t), z));
   }
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
@@ -561,11 +568,12 @@ const WATER_FRAG = /* glsl */`
   #endif
   // One wave's whitecaps: wave c with the two it runs with, o1 and o2. x: how much of the water here is white now; y: how old the
   // foam is, 0 (just broken) .. 1 (gone). thr: how high (against the swell) a crest must stand to break; life: seconds it lasts;
-  // surf: how readily this wave breaks on the bottom (the field knows where the depth is breaking the swell).
+  // surf: how readily this wave breaks on the bottom (the field knows where the depth is breaking the swell). bow: how far (rad) the
+  // breaking edge runs ahead of the crest or lags it here, so it is never the ruled line the crest itself is.
   float twWaveAt(int i, vec2 p, float t) { vec4 a = uWaveA[i]; return a.w * twAm(i) * sin(a.z * dot(a.xy, p) - uWaveB[i].x * t + uWavePh[i] + twPh(i)); }
-  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf, float fp) {
+  vec2 twCap(int c, int o1, int o2, vec2 p, float thr, float life, float surf, float fp, float bow) {
     vec4 a = uWaveA[c]; float w = uWaveB[c].x, T = 6.2831853 / w;
-    float ag = mod(1.85 - (a.z * dot(a.xy, p) - w * uT + uWavePh[c] + twPh(c)), 6.2831853) / w, tc = uT - ag;   // (1.85: it spills a little ahead of the very top)
+    float ag = mod(1.85 + bow - (a.z * dot(a.xy, p) - w * uT + uWavePh[c] + twPh(c)), 6.2831853) / w, tc = uT - ag;   // (1.85: it spills a little ahead of the very top)
     float u = ag / T; surf *= step(0.05, fldC.w);
     if (u > 0.97 || ag > life * 5.0) return vec2(0.0, u);                                     // its foam is gone
     float hi = (a.w * twAm(c) + twWaveAt(o1, p, tc) + twWaveAt(o2, p, tc)) / max(uFldS, 0.12);
@@ -576,20 +584,29 @@ const WATER_FRAG = /* glsl */`
     return vec2(on * smoothstep(0.0, 0.07, u) * exp(-ag / life) * (1.0 - smoothstep(0.6, 0.97, u)), u);
   }
   // The foam a hull makes (her own boat frame b, gap g from her side; Z, M as uHullZ, uHullM; st0: the half breadth of her
-  // transom; fc: the foam pattern here, fp the pixel's size). Returns x: solid foam, y: lace, z: all of it (for the night glow),
-  // w: how much the water right against her side is darkened.
-  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float fc, float fp) {
+  // transom; st1: her half breadth 12 % aft of the stem; fc: the foam pattern here, fp the pixel's size). Returns x: solid foam, y: lace, z: all of it (for the night glow),
+  // w: how much the water right against her side is darkened. rag: large patches of the foam pattern, about -1 .. 1.
+  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float st1, float fc, float rag, float fp) {
     float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z, in0 = step(-0.05, g), go = max(g, 0.0);
     // along her side: a soft skirt of broken water, none when she lies still, thinning toward the stern
-    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02)) * step(-0.4, along);
-    // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft
-    float ridge = go - along * 0.42;
-    float bowK = exp(-ridge * ridge / (0.05 * K + 0.035 * V)) * exp(-max(along, 0.0) / (0.20 * L + 0.4)) * smoothstep(1.0, 4.0, V) * step(-0.3, along);
-    bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * step(-0.8, along));
+    float sideW = (0.10 + 0.10 * V) * sqrt(K), sideK = (smoothstep(1.2, 5.0, V) * (1.0 - 0.6 * smoothstep(0.3 * L, L, along)) + 0.5 * M.y) * exp(-go / (sideW + 0.02))
+      * smoothstep(-0.6, 0.3, along);
+    // turning hard: her quarter is swept sideways through the water, and shoves it up white on that side; it closes in swirls on the other
+    float sweep = M.w * b.z * clamp(b.x / (0.3 * K), -1.0, 1.0), sw = smoothstep(0.35, 1.5, abs(sweep));
+    sideK = max(sideK, sw * (sweep > 0.0 ? 0.95 * exp(-go / (0.12 + 0.35 * sw)) : 0.62 * exp(-go / (0.3 + 0.7 * sw))) * smoothstep(-0.6, 0.3, along) * smoothstep(-0.8, 0.2, b.z - Z.x));
+    // the bow wave's breaking edge: a plume that starts at the stem and leaves her side as it goes aft, with the water it has
+    // torn up lying between it and her. How much is by her speed for her length (a brig ghosting along makes none) and by how
+    // full her bow is (st1: her half breadth an eighth of the way aft): a sharp bow slices, a bluff one shoves.
+    float full = clamp(st1 / (0.055 * L), 0.6, 1.7), run = smoothstep(0.10, 0.42, V / sqrt(9.81 * L)) * full * smoothstep(-0.2, 0.3, Z.w), aftK = max(along, 0.0);
+    // (its line bends aft as it leaves her and wanders with the water's own patches, never a ruled V)
+    float ridge = go - along * 0.42 / (1.0 + 0.6 * aftK / L) + rag * (0.5 * K + 0.22 * aftK) * smoothstep(0.0, 1.5, aftK), rw = 0.05 * K + 0.035 * V + 0.012 * aftK * aftK;
+    float bowK = exp(-ridge * ridge / rw) * exp(-aftK / (0.22 * L * (0.5 + 0.5 * run) + 0.4)) * min(run * 1.25, 1.1) * smoothstep(-0.45, 0.1, along);
+    bowK = max(bowK, 0.52 * run * smoothstep(0.3, -0.3 - 0.12 * aftK, ridge) * exp(-aftK / (0.30 * L)) * exp(-go / (0.35 * K + 0.25 * V)) * smoothstep(-0.2, 0.3, along));
+    bowK = max(bowK, M.y * exp(-max(along, 0.0) / (0.16 * L + 0.3)) * exp(-go / (0.8 * K + 0.1)) * smoothstep(-0.9, 0.25, along));
     float aftD = Z.x - b.z;                                                           // behind the transom
     float churnK = smoothstep(0.8, 3.5, V) * smoothstep(-1.5 * K, 0.35 * K, aftD) * exp(-max(aftD, 0.0) / (1.2 * K + 0.6 * V))
       * (1.0 - smoothstep(st0 * 0.7 + aftD * 0.18, st0 * 1.35 + aftD * 0.32 + 0.35, abs(b.x)));
-    float solid = twFoam(fc, clamp(max(bowK * 0.95, sideK * 0.7), 0.0, 1.0) * in0, 0.10, fp), churn = twFoam(fc, clamp(churnK * 0.85, 0.0, 1.0), 0.16, fp);
+    float solid = twFoam(fc, clamp(max(bowK * 0.9, sideK * 0.62), 0.0, 0.86) * in0, 0.14, fp), churn = twFoam(fc, clamp(churnK * 0.72, 0.0, 0.8), 0.20, fp);
     // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
     float shade = 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, g)) * in0;
     return vec4(solid * 0.95, churn * 0.85, max(solid, churn), shade);
@@ -643,7 +660,7 @@ const WATER_FRAG = /* glsl */`
     float pinch = 1.0 - (jxx * jzz - jxz * jxz);          // > 0 where the surface bunches up into crests
 
     // Fragment-only ripples: cat's-paw detail that gives the toon bands and glints something to bite on.
-    float n1 = ${nz('p', 0.11, '+ uWindDir * uT * 0.35')}, n2 = ${nz('p', 0.9, '- uWindDir * uT * 0.5')};
+    float n1 = ${nz('p', 0.11, '+ uWindDir * uT * 0.35')};
     float gustN = ${nz('p', 0.018, '- uWindDir * uT * 0.12')};
     float gust = smoothstep(0.25, 0.75, gustN);
     // Seaway: the cat's-paws the boat feels (gusts.js). Inside one the water is ruffled (no glassy sheen, stronger ripples)
@@ -664,7 +681,7 @@ const WATER_FRAG = /* glsl */`
       }
     }
     // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
-    float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.34, 0.58, gustN + (n1 - 0.5) * 0.45)) * (1.0 - paw);
+    float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.24, 0.68, gustN + (n1 - 0.5) * 0.3)) * (1.0 - paw);
     float ruffle = (0.5 + 0.8 * gust + 0.9 * paw) * uChop * (1.0 - 0.88 * glassy);
     float ruffleK = 0.3 + 0.7 * smoothstep(0.35, 0.85, uWind) - 0.3 * glassy;   // sparkles need ripples (1 from a fair breeze up)
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
@@ -717,16 +734,6 @@ const WATER_FRAG = /* glsl */`
       Nd = normalize(Nd + vec3(-chop.x, 0.0, -chop.y));
     }
 
-    // Shadows on the water: the boat's, the dock's and the shore's from the key light's own map, the islands' long ones
-    // from the far layer. The water is looked up a little way along its own slope, so the edge of a shadow wobbles with
-    // the waves. In shadow the lit faces, the sparkle and the light in the water go; the mirrored sky stays.
-    float shade = 0.0;
-    if (uShInfo.z > 0.0 && (uShInfo.y > 0.5 || uTwFarInfo.y > 0.0)) {
-      vec3 sp = vWorld + vec3(sx + rip.x * 4.0, 0.0, sz + rip.y * 4.0) * 1.6;
-      shade = (1.0 - min(twNearShadow(sp), twFarShadow(sp, vec3(0.0, 1.0, 0.0)))) * uShInfo.z;
-    }
-    float lit = 1.0 - shade;
-
     // Depth of the seabed from the baked maps (near map inside the far one; open sea beyond both).
     float depth = 60.0, fine = 0.0, soft = 60.0, steep = 0.0;
     if (uDepthRect2.z > 0.0) {
@@ -751,41 +758,56 @@ const WATER_FRAG = /* glsl */`
     float shallow = 1.0 - smoothstep(0.0, 16.0, dC);
     shallow *= shallow * (2.0 - shallow);
     float deepK = smoothstep(14.0, 70.0, dC);
+    // Shadows on the water: the boat's, the dock's and the shore's from the key light's own map, the islands' long ones
+    // from the far layer. The water is looked up a little way along its own slope, so the edge of a shadow wobbles with
+    // the waves. In shadow the lit faces, the sparkle and the light in the water go; the mirrored sky stays.
+    // Over the sand of the shallows a shadow lies whole. On open water there is little for it to lie on but the light in the
+    // water itself: it is fainter, and the farther from her side the softer, the more torn by the waves and the thinner.
+    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55), n2 = ft.x;   // (the foam's pattern, below)
+    float shade = 0.0;
+    if (uShInfo.z > 0.0 && (uShInfo.y > 0.5 || uTwFarInfo.y > 0.0)) {
+      float open = smoothstep(2.0, 12.0, dC), off = open * clamp(min(hullG, hullXG), 0.0, 40.0);
+      vec3 sp = vWorld + vec3(sx + rip.x * 4.0 + chop.x * 3.0 * open, 0.0, sz + rip.y * 4.0 + chop.y * 3.0 * open) * (1.6 + 0.12 * off);
+      float near = 1.0 - twNearShadow(sp, off * 0.9, (ft.x + ft.y) * 12.566);
+      near *= mix(1.0, mix(0.72, 0.22, smoothstep(1.0, 30.0, off)), open);
+      shade = max(near, 1.0 - twFarShadow(sp, vec3(0.0, 1.0, 0.0))) * uShInfo.z;
+    }
+    float lit = 1.0 - shade;
+
     // The water really standing over the seabed here: the waterline rides the swell up and down the beach (inside the
     // near map; the far one is too coarse for that).
     float thick = depth + vWorld.y * fine;
     float wet = step(-1.5, depth);            // not under the land
 
-    // Toon bands from the slope facing the sun. Their edges widen with the pixel footprint, so far water settles to its
-    // mean colour instead of shimmering stripes.
-    // The bands read the short waves and the ripples, with only a share of the long swell: where the long waves of the
-    // set line up (their beat runs in long straight lines across the sea) a hard threshold on the full slope drew a
-    // pale band right across open water. The swell's own slope shades the sea softly instead (swellT below).
+    // Light and shade on the water, from the same slopes the waves have. Three soft tones, never cut out: the faces turned to the
+    // light, the few that catch it full, the faces turned away. The bands read the short waves and the wind's chop (a natural
+    // sea of many small waves, seadetail.js); the plain sines of the ripples, which draw a weave from above, count for little
+    // once the chop is there. The long swell is told by its own height and slope: clear and green up in the crests, deep in the
+    // hollows. Edges widen with the pixel's footprint, so far water settles to its mean colour.
     vec2 sunH0 = normalize(uSun.xz);
     float tiltL = dot(-vec2(sx, sz) + sS, sunH0);                    // the long waves' slope toward the light
-    // The capillary noise slope joins in, so the facets are not the regular lattice of the few wave components.
-    float tilt = dot(-(sS + rip + det * 0.4 + chop * ${SEA_DETAIL.bandShare.toFixed(3)}), sunH0) + 0.1 * tiltL;   // (and a share of the chop: no lattice)
+    vec2 fineS = det * 0.4 + rip * mix(1.0, 0.25, uDetailK) + chop * 0.9;
+    float tilt = (dot(-(sS + fineS), sunH0) + 0.35 * tiltL) * 1.25 / (0.55 + 0.7 * clamp(uWind, 0.5, 2.6));   // (a steeper sea has a longer scale of tones, or every facet would be one flat colour or the other)
     float tw_ = fwidth(tilt) * 0.7;
-    // (the bright band's threshold wanders with a slow noise, so its peaks do not line up in the wave set's lattice)
-    float b2t = 0.085 + (n1 - 0.5) * 0.07 + (0.5 - d1.g) * 0.05;
-    // (eased over a good part of the slope, not switched on at it: near by, hard edges cut the sea into pale flat scraps)
-    float b1 = smoothstep(0.010 - tw_, 0.072 + tw_, tilt), b2 = smoothstep(b2t - 0.020 - tw_, b2t + 0.050 + tw_, tilt), bd = smoothstep(0.018 - tw_, 0.072 + tw_, -tilt);
+    float b2t = 0.13 + (d1.r - 0.5) * 0.05;
+    float b1 = smoothstep(-0.03 - tw_, 0.18 + tw_, tilt), b2 = smoothstep(b2t - 0.03 - tw_, b2t + 0.22 + tw_, tilt), bd = smoothstep(0.0 - tw_, 0.16 + tw_, -tilt);
     // Under the moon in a stiff breeze the lit faces of the chop lie in a regular lattice of pale stripes across the whole sea:
     // fainter there, and broken into patches by a slow noise.
     float bandN = uNight * smoothstep(0.8, 1.5, uWind);
     if (bandN > 0.0) { float bg = smoothstep(0.35, 0.7, ${nz('p', 0.035, '+ vec2(5.1, -uT * 0.03)')}); b1 *= 1.0 - bandN * (0.85 - 0.5 * bg); b2 *= 1.0 - bandN * (0.9 - 0.5 * bg); }
     // with a low sun the lit faces take the warm light, not the shallow-water teal
     float lowLight = (1.0 - smoothstep(0.25, 0.65, uSun.y)) * uKeyK;
-    vec3 cShB = mix(cShallow, cMid * 1.12, deepK * 0.7);   // in deep water the pale bands are not the shallows' teal
-    vec3 hi1 = mix(mix(cShB, uFoam, 0.18), mix(cMid, uGlint, 0.30), lowLight * 0.8);
-    vec3 hi2 = mix(mix(cShB, uFoam, 0.50), mix(cMid, uGlint, 0.50), lowLight * 0.8);
-    vec3 col = mix(cMid, cShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
-    col = mix(col, mix(cMid, cDeep, 0.35), deepK * 0.45);
-    float swellT = clamp(tiltL * 9.0, -1.0, 1.0);                     // soft light and shade of the long swell
-    col *= 1.0 + 0.10 * swellT * uKeyK;
-    col = mix(col, hi1, b1 * 0.55 * lit);   // highlight bands take the time-of-day foam colour (white by day)
-    col = mix(col, hi2, b2 * 0.65 * lit);
-    col = mix(col, mix(cDeep, cMid, 0.45), bd * 0.5);
+    vec3 cShB = mix(cShallow, cMid * 1.35, deepK * 0.55);   // in deep water the lit faces are a brighter blue-green, not the shallows' teal
+    vec3 hi1 = mix(mix(cShB, uFoam, 0.05), mix(cMid, uGlint, 0.26), lowLight * 0.8);
+    vec3 hi2 = mix(mix(cShB * 1.08, uFoam, 0.26), mix(cMid, uGlint, 0.50), lowLight * 0.8);
+    float hN = clamp(h / max(uFldS, 0.25), -1.3, 1.3), crestK = smoothstep(0.1, 1.2, hN + pinch * 0.6), hollow = smoothstep(0.1, -1.1, hN);
+    vec3 col = mix(cMid, cShallow, clamp(0.16 + 0.6 * shallow + 0.22 * crestK * uKeyK, 0.0, 1.0));
+    col = mix(col, mix(cMid, cDeep, 0.35), deepK * (0.42 - 0.25 * crestK));
+    col = mix(col, cDeep, hollow * 0.22);
+    col *= 1.0 + 0.16 * clamp(tiltL * 7.0, -1.0, 1.0) * uKeyK;        // soft light and shade of the long swell
+    col = mix(col, hi1, b1 * 0.50 * lit);   // highlight bands take the time-of-day foam colour (white by day)
+    col = mix(col, hi2, b2 * 0.55 * lit);
+    col = mix(col, mix(cDeep, cMid, 0.40), bd * 0.50);
     col = mix(col, mix(cDeep, cMid, 0.4), paw * 0.7);   // seaway: a cat's-paw has no light swell bands, only ripples
     col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
@@ -814,7 +836,8 @@ const WATER_FRAG = /* glsl */`
     float back = max(dot(-V.xz, sunH), 0.0) * (1.2 - uSun.y);
     float sss = back * smoothstep(0.0, 0.09, -tilt) * smoothstep(0.0, 0.22, pinch + h * 0.15) * clear * lit;
     // (in deep water the light through a crest is blue-green, not the shallows' teal: a lone cyan patch over 40 m of water)
-    col = mix(col, mix(mix(cShallow, cMid * 1.2, deepK * 0.6), uGlint, 0.30) * 1.15, smoothstep(0.10, 0.16, sss) * 0.26 + smoothstep(0.32, 0.40, sss) * 0.30);
+    // (one soft ramp: two hard steps drew flat grey scraps with an outline on the backs of the waves)
+    col = mix(col, mix(mix(cShallow, cMid * vec3(1.0, 1.7, 1.45), deepK * 0.5), uGlint, 0.12) * 1.1, smoothstep(0.03, 0.55, sss) * 0.62);
 
     // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
     float cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
@@ -830,7 +853,8 @@ const WATER_FRAG = /* glsl */`
     // Stylised sun glint: hard-edged sparkles in a patch between the view reflection and the sun.
     vec3 L = normalize(mix(reflect(-V, vec3(0.0, 1.0, 0.0)), uSun, 0.3));
     float lobe = pow(max(dot(N, normalize(V + L)), 0.0), 500.0);
-    float tw = ${nz('p', 2.3, '+ uWindDir * uT * 0.8')} * ${nz('p', 3.9, '- uT * 0.6')};
+    float tw = 0.36;   // (the sparkles' own twinkle: only where the chop's facets do not make the glitter, and round lamps after dark)
+    if (chopK < 0.999 || uNight > 0.02) tw = ${nz('p', 2.3, '+ uWindDir * uT * 0.8')} * ${nz('p', 3.9, '- uT * 0.6')};
     float glintC = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe * ruffleK)) * (1.0 - 0.85 * uNight);   // (the moon lights no scatter of sparkles over the whole sea: only its path)
     // The glitter path: the true mirror of the sun or moon in the ripples, a road of sparkles that grows long when the
     // light is low, with a soft sheen under it.
@@ -844,24 +868,28 @@ const WATER_FRAG = /* glsl */`
     float roadT = 0.75 - 0.45 * road;
     float roadG = smoothstep(roadT, roadT + 0.03, tw);
     float glint = max(glintC, roadG);   // the plain look (Low quality): scattered sparkles and the road
+    float hot = 0.0;
     if (uDetailK > 0.0) {
       // The sea surface pass: the glitter is the sun (or moon) mirrored in the facets of the chop, so it falls only where the
       // water can mirror it: a broad patch under a high sun, a long road under a low one, the moon's road at night, and next to
       // nothing in a flat calm. The facets see the chop a little steeper (the finest ripples the texture cannot hold). Far off,
-      // where the chop has faded, the old road's sparkles carry on.
+      // where the chop has faded, the old road's sparkles carry on. Each is a point of light with a soft fall-off, broken small by
+      // the finest bubbles' pattern, and hottest where the flat sea itself would mirror the sun: there they run together into a path.
       vec3 Ng = normalize(Nd + vec3(-chop.x, 0.0, -chop.y) * ${(SEA_DETAIL.glintGain - 1).toFixed(2)});
       float hv = dot(Ng, normalize(V + uSun));
       float cut = mix(${SEA_DETAIL.glintCut.toFixed(5)}, ${SEA_DETAIL.glintCutNight.toFixed(5)}, uNight);
-      float aw = max(fwidth(hv) * 1.2, 0.0003);
-      float facet = smoothstep(cut - aw, cut + aw, hv) * clear * smoothstep(-0.02, 0.06, uSun.y) * mix(1.0, 0.8, uNight);
+      float e = (1.0 - hv) / (1.0 - cut), path = normalize(V + uSun).y; path = mix(smoothstep(0.80, 0.985, path), 0.35, uNight);
+      e += (0.5 - ft.y) * 0.9 * (1.0 - uNight) + min(fwidth(e), 1.0) * 0.15;
+      hot = exp(-max(e, 0.0) * max(e, 0.0) * 5.0) * (0.35 + 0.65 * path);
+      float facet = (exp(-max(e, 0.0) * 1.7) * mix(0.22, 0.62, path) + hot * 0.5) * clear * smoothstep(-0.02, 0.06, uSun.y);
       facet *= smoothstep(0.0, 0.5, chopK);   // (no chop, no facets: never a lone ring round the mirror point)
-      glint = mix(glint, max(facet, roadG * (1.0 - chopK)), uDetailK);
+      hot *= smoothstep(0.0, 0.5, chopK) * clear * uKeyK * lit; glint = mix(glint, clamp(max(facet, roadG * (1.0 - chopK)), 0.0, 1.0), uDetailK);
     }
     glint *= lit;
 
     // Foam (foamtex.js). Everything white on the water is cut from one pattern, read once here: how much of the water is
     // white (0..1) is worked out below for each cause, and the pattern turns that into a sheet with holes, ragged patches or loose flecks.
-    vec4 ft = twFoamTex(p); float fn = mix(0.5, ft.x, 0.55);
+    float fcH = clamp(0.5 + (ft.x - 0.5) * 0.42 + (ft.y - 0.5) * 0.68, 0.0, 1.0);   // (small bubbles: the foam at a hull, a rock and a beach is made a hand's breadth at a time, not in the sea's big patches)
     vec2 fdx = dFdx(p), fdy = dFdy(p); float fp = sqrt(length(fdx) * length(fdy));          // the pixel's size on the water (m)
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));                // across, along the wind
     float capPatch = smoothstep(0.35, 0.65, ft.z);
@@ -870,12 +898,13 @@ const WATER_FRAG = /* glsl */`
     // water, and how high the sea stood there then, both follow from the waves themselves (twCap). None in light airs, a few
     // horses in fair weather, plainly more once it breezes up (so you can tell the two from the helm), many in a blow, and none in a lee, where the waves are small.
     float capK = smoothstep(0.35, 2.0, uWind);                                               // 0 at 5 kn, 1 at about 25 kn
-    float capT = mix(1.16, 0.60, capK) + 0.07 * (1.0 - smoothstep(0.95, 1.12, uWind)) - 0.07 * smoothstep(1.12, 1.3, uWind) * (1.0 - smoothstep(1.7, 2.1, uWind)) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
-    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp);
+    float capT = mix(1.16, 0.60, capK) + 0.07 * (1.0 - smoothstep(0.95, 1.12, uWind)) - 0.13 * smoothstep(1.12, 1.3, uWind) * (1.0 - smoothstep(1.7, 2.1, uWind)) - 0.10 * smoothstep(1.4, 1.95, uWind) + smoothstep(0.75, 0.35, uWind) * 0.5 - uCap;
+    float bow = (ft.z - 0.5) * 1.5 + (ft.w - 0.5) * 0.9;   // (the breaking edge bows and frays: not ruled along the crest)
+    vec2 cap = twCap(1, 0, 2, p, capT, mix(1.3, 2.0, capK), 0.0, fp, bow);
     #ifdef TW_ZONE_TINT
-    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
+    vec2 cap2 = uWaveN > 5 ? twCap(7, 5, 6, p, capT + 0.02, 2.1, 0.6, fp, bow * 0.7) : twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp, bow * 0.7);
     #else
-    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp);
+    vec2 cap2 = twCap(0, 1, 2, p, capT + 0.04, 1.6, 0.6, fp, bow * 0.7);
     #endif
     if (cap2.x > cap.x) cap = cap2;
     float capFade = 1.0 - 0.5 * smoothstep(150.0, 900.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
@@ -927,7 +956,7 @@ const WATER_FRAG = /* glsl */`
     //  12 m cells the near depth map sharpens)
     float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE;
     if (uFldR.w > 0.5) sfPh = (1.75 - (uWaveA[0].z * dot(uWaveA[0].xy, p) - sfW * uT + uWavePh[0] + fldA.x)) / 6.2831853 + (sqrt(max(depth, 0.0)) - sqrt(max(fldC.y, 0.0))) * SF_SPACE * 0.6 * step(fldC.y, 20.0);
-    sfPh += (n1 - 0.5) * 0.12;
+    sfPh += (ft.z - 0.5) * 0.2 + (ft.w - 0.5) * 0.12;                  // (the front bows and frays: it is not ruled along a depth contour)
     float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
     float shore = 0.0, sfSlope = SF_FAR_SLOPE;                         // the seabed's slope (near map; the far one is too coarse)
     if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002) {   // (wide enough for the face band too)
@@ -952,10 +981,26 @@ const WATER_FRAG = /* glsl */`
       col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
     }
     // the lip that washes up and back, and lace on the thin water behind it. Only where the water moves over a slope: a bank
-    // just awash takes its white from the waves that break on it, never a slab
-    float lipS = smoothstep(0.012, 0.05, sfSlope);
-    shore = max(shore, twFoam(ft.x, (1.0 - smoothstep(0.05, 0.34, thick)) * wet * lipS, 0.12, fp) * 0.95);
-    lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.62, thick)) * wet * 0.55 * mix(0.35, 1.0, lipS), 0.2, fp) * 0.55);
+    // just awash takes its white from the waves that break on it, never a slab. It runs up as one line of fresh foam behind the
+    // wave that threw it, and slides back torn into holes and threads, until the next.
+    float lipS = smoothstep(0.012, 0.05, sfSlope), sfB = fract(sfPh), drain = smoothstep(0.06, 0.4, sfB) * (1.0 - smoothstep(0.72, 0.95, sfB)) * (1.0 - smoothstep(0.1, 0.3, sfLw));
+    float edge = smoothstep(0.0, 0.05, thick) * (1.0 - smoothstep(0.05, 0.36 - 0.1 * drain, thick));
+    shore = max(shore, twFoam(fcH, edge * wet * lipS * (0.96 - 0.38 * drain), 0.2, fp) * 0.95);
+    lace = max(lace, twFoam(ft.x, (1.0 - smoothstep(0.10, 0.80, thick)) * wet * (0.50 + 0.12 * drain) * mix(0.35, 1.0, lipS), 0.2, fp) * 0.6);
+    // Whatever else stands in the water: a sea stack's foot, a cliff, a rock, the legs of a jetty. The picture of the
+    // scene under the water says how much of it lies in front of them (one read, used again below); where that is next to nothing
+    // while the seabed is well down, the sea laps white, wider the bigger the waves and as each crest comes by.
+    float zW = twViewZ(gl_FragCoord.z), cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW, thick0 = 1e3;
+    vec2 suv = gl_FragCoord.xy * uGrabPx;
+    if (uGrabInfo.x > 0.5) thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
+    // (only where it stands up out of the water: a swimmer's back or a flat ledge just awash is not painted white all over)
+    vec3 sP = vWorld - V * (min(thick0, 50.0) / max(toPath, 0.02) * camDist / zW), sN = cross(dFdx(sP), dFdy(sP)); float upK = 1.0 - smoothstep(0.35, 0.7, abs(sN.y) / max(length(sN), 1e-9));
+    if (thick0 < 3.0 && min(hullG, hullXG) > 1.0) {
+      float lap = uFldS * fldA.w * fldC.z * (0.65 + 0.35 * clamp(h / max(uFldS, 0.2), -1.0, 1.0)), cw = 0.06 + 0.5 * min(lap, 1.4);
+      float stands = upK * smoothstep(0.3, 0.9, thick - thick0 * cosT) * smoothstep(5.5, 9.0, camDist) * (1.0 - smoothstep(160.0, 420.0, camDist)) * (1.0 - uDive);   // (none right before the eye: there it lay as white paint on the swimmer you are)
+      foam = max(foam, twFoam(fcH, (1.0 - smoothstep(cw * 0.1, cw, thick0)) * (0.55 + 0.32 * min(lap, 1.0)) * stands, 0.22, fp) * 0.95);
+      milk = max(milk, (1.0 - smoothstep(0.0, cw * 2.6, thick0)) * stands * min(0.35 + lap, 0.9));
+    }
     float film = (1.0 - smoothstep(0.05, 0.55, thick)) * wet;
     col = mix(col, mix(cDeep, cMid, 0.3), film * 0.45);
     alpha = mix(alpha, 0.2, film);
@@ -968,7 +1013,8 @@ const WATER_FRAG = /* glsl */`
     // Sky reflection: fresnel by day (far water pales toward the horizon, glassy patches mirror the sky), and the
     // dawn, dusk and night sky colouring the whole sea.
     vec3 R = reflect(-V, Nd);
-    float ndv = max(dot(Nd, V), 0.0);
+    // (near by, a face of the chop that leans away from the eye still shows some water: taken as a mirror it was a flat pale scrap of sky)
+    float ndv = dot(Nd, V); ndv = mix(max(ndv, 0.0), 0.5 + 0.5 * ndv, 0.36 * nearK * smoothstep(0.4, 1.4, uWind));
     float fres = pow(1.0 - ndv, 3.0);
     // The sky itself, as the sea mirrors it (the same gradient and glow as the sky dome): at grazing angles the far sea
     // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
@@ -983,11 +1029,11 @@ const WATER_FRAG = /* glsl */`
     float calm = 0.34 - 0.2 * farK;
     vec3 Rq = reflect(-V, normalize(vec3((N.x - chop.x * 0.5) * calm, N.y, (N.z - chop.y * 0.5) * calm)));   // (the chop breaks the clouds' shapes near the camera)
     vec4 cloudRef = twCloudRefl(normalize(vec3(Rq.x, max(Rq.y, 0.02), Rq.z)));
-    cloudRef.a *= 0.85 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
+    cloudRef.a *= 0.56 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
     cloudRef.a *= 1.0 - 0.8 * smoothstep(0.55, 1.3, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
     float graze = pow(1.0 - ndv, 4.0);
-    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres) + graze * 0.8, 0.0, 0.92);
+    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.08 + 0.38 * fres) + graze * 0.8, 0.0, 0.92);
     skyAmt *= 1.0 - 0.75 * uDive;   // looking down into the water, not at the sky on it
     skyAmt *= 1.0 - 0.5 * paw;      // the ruffled water of a cat's-paw mirrors less of the bright low sky
     col = mix(col, skyRef * (1.0 + 0.12 * graze), skyAmt);
@@ -1047,12 +1093,13 @@ const WATER_FRAG = /* glsl */`
     // churned water under her stern, and spray-white water round the bow when she slams.
     float hullFoam = 0.0, hullFoamX = 0.0;
     if (hullG < 8.0 * uHullM.z + 2.0) {
-      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, ft.x, fp);
+      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, twHullSt(mix(uHullZ.y, uHullZ.x, 0.12)).x, fcH, bow, fp);
+      col = mix(col, mix(cShallow, uFoam, 0.30), clamp(hf.z, 0.0, 1.0) * 0.4 * lit);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoam = hf.z;
       col *= 1.0 - hf.w;
     }
     if (hullXK >= 0 && hullXG < 8.0 * uHullXM[hullXK].z + 2.0) {   // another boat's
-      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, ft.x, fp);
+      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, twHullXSt(hullXK, mix(uHullXZ[hullXK].y, uHullXZ[hullXK].x, 0.12)).x, fcH, bow, fp);
       foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoamX = hf.z * uHullXC[hullXK].w;
       col *= 1.0 - hf.w;
     }
@@ -1071,8 +1118,9 @@ const WATER_FRAG = /* glsl */`
       foamC = mix(foamC, lf, uDetailK);
     }
     // (thin foam lets the lit water through: it is pale sea green, not the lilac that white over deep blue makes)
-    col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC, smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
+    col = mix(col, mix(mix(cMid, cShallow, 0.65), foamC * mix(vec3(0.84, 1.0, 0.95), vec3(1.0), smoothstep(0.35, 0.9, white)), smoothstep(0.0, 0.55, white)), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
+    col += (uGlint * 0.55 + 0.25) * (hot * (1.0 - 0.75 * uNight));   // (the heart of a sparkle is brighter than white paper)
     white = max(white, glint * 0.9);
     col *= 1.0 - spoutDark * (1.0 - white);   // the dark spot and dark streaks under a waterspout
     alpha = max(alpha, white * mix(0.95, 0.32, uDive));
@@ -1133,12 +1181,9 @@ const WATER_FRAG = /* glsl */`
     // one is, so nothing standing in the water gets a halo. The surface's own colour then goes over it as before.
     vec3 under = vec3(0.0); float underK = 0.0;
     if (uGrabInfo.x > 0.5 && alpha < 0.999) {
-      vec2 suv = gl_FragCoord.xy * uGrabPx;
-      float zW = twViewZ(gl_FragCoord.z);
-      // (the depth buffer gives the straight line of sight; light bends down into the water, so the path it really takes
-      //  is the depth of the point seen over the cosine of the bent ray: never more than about 1.5 times the depth)
-      float cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW;
-      float thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
+      // (suv, zW, thick0: the shoreline block above. The depth buffer gives the straight line of sight; light bends down into the
+      //  water, so the path it really takes is the depth of the point seen over the cosine of the bent ray: never more than about
+      //  1.5 times the depth)
       vec3 vN = (viewMatrix * vec4(Nd.x, 0.0, Nd.z, 0.0)).xyz;                            // the slope, turned to the screen
       float bend = 0.55 * min(thick0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5);     // metres the picture shifts
       vec2 ruv = suv + vN.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (bend * uGrabInfo.w / (2.0 * zW));
@@ -1151,7 +1196,8 @@ const WATER_FRAG = /* glsl */`
       // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
       // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
-      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive));
+      float swim = smoothstep(18.0, 26.0, dC) * (1.0 - smoothstep(5.0, 9.0, th * cosT)); seen *= 1.0 - 0.42 * swim * smoothstep(0.1, 0.8, th) * (1.0 - uDive);
+      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive) * (1.0 - swim));   // (over deep water a thing near the surface is a swimmer or a hull, not the seabed: it is seen through its own water)
       // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
@@ -1184,7 +1230,7 @@ const WATER_FRAG = /* glsl */`
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
       vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
-      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)));
+      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, max(smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)), 0.85 * swim * (1.0 - uDive)));
       body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * mix(1.0, 0.8 / max(uSeaKey, 0.3), 0.6 * uDive) * (1.0 - T) * (1.0 - 0.42 * shade);
       underK = 1.0;
@@ -1771,6 +1817,16 @@ const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
 const WAKE_LIFE = 13, WAKE_ARMS = 7, WAKE_STEP = 0.5;   // the V arms fade in 7 s, the foam trail lingers for 13
+// A wake lies on the sea as a coarse strip, straight between its corners, and the sea there is finer and is lifted by her own waves:
+// wherever a wave stood higher than the strip it was hidden, cut off along a dead straight line. So its depth is drawn a little nearer
+// to the eye (its place on the screen stays the same): the water under it never hides it, a hull or a rock in front still does.
+// (Never more than 0.4 m of height: seen from above it would show through a low deck, the catamaran's between her hulls.)
+const WAKE_LAY = /* glsl */`
+      vec4 twLay(vec3 w) { vec3 e = (viewMatrix * vec4(w, 1.0)).xyz; float l = length(e); return projectionMatrix * vec4(e * (1.0 - min(min((0.5 + 0.02 * l) / l, 0.4), 0.4 / max(abs(cameraPosition.y - w.y), 0.01))), 1.0); }`;
+/** What lies ahead of her bow is no wake: she has backed off, or been put back, over it. (The strip doubled back on itself there: a pale slab across her stem.) */
+function backOver(trail, pool, x, z, lx, lz) { while (trail.length && (trail[0].x - x) * -lz + (trail[0].z - z) * lx > 0.05) pool.push(trail.shift()); }
+/** The way along a trail from (x, z), m. */
+function trailLength(trail, x, z) { let D = 0; for (let i = 0; i < trail.length; i++) { const s = trail[i]; D += Math.hypot(s.x - x, s.z - z); x = s.x; z = s.z; } return D; }
 function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -1782,8 +1838,8 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
     uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, uFoamTex: { value: foamTexture() }, uShallow: ocean.uniforms?.uShallow ?? { value: new THREE.Color('#4fc3cf') }, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;
-      void main() { vData = aData; vW = position.xz; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;${WAKE_LAY}
+      void main() { vData = aData; vW = position.xz; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
@@ -1798,7 +1854,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         // and the churn astern start as one sheet, open into holes and patches as they age, and end as loose flecks.
         vec4 ft = twFoamTex(vW); vec2 fdx = dFdx(vW), fdy = dFdy(vW); float fp = sqrt(length(fdx) * length(fdy));
         ft.x = clamp(0.5 + (texture2D(uFoamTex, vW * 0.25).r - 0.5) * 0.50 + (texture2D(uFoamTex, vec2(vW.y, -vW.x) * 0.61).r - 0.5) * 0.46 + (ft.x - 0.5) * 0.16, 0.0, 1.0);   // much smaller holes than the open sea's: fine broken foam, never scraps as wide as the wake
-        float ue = u + (ft.z - 0.5) * 0.24;                                               // ragged, not ruled, edges
+        float ue = u + (ft.z - 0.5) * (0.24 + 0.42 * smoothstep(1.0, 4.0, d) * exp(-0.1 * d)) + 0.16 * exp(-0.14 * d);   // ragged, not ruled, edges (most of all beside her, where the strip is narrow and its rim runs dead straight from the bow)
         float edge = smoothstep(0.28, 0.72, ue) * (1.0 - smoothstep(0.76, 1.0, ue));      // the two arms of the V
         float rw = smoothstep(1.0, 1.6, uWindK);                                          // a rough sea tears the wake up sooner
         float left = 1.0 - age, stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);        // churned hardest right behind the stern
@@ -1829,14 +1885,15 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
     const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
+    const tail = sstep(0, 12 * wl, D - d);   // it thins out to nothing at its end, wherever that is: a young wake (she has just appeared under way) was cut straight across the sea
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
+      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
@@ -1854,6 +1911,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
       wk = widthK; wl = lengthK;
       const last = trail[0];
       if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
+      backOver(trail, pool, bx, bz, lx, lz);
       const big = Math.max(1, lengthK), step = WAKE_STEP * big, life = WAKE_LIFE * Math.sqrt(big);   // (a ship longer than the sloop: samples further apart, kept longer, so her wake reaches well astern of her)
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > step) {
         const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
@@ -1861,6 +1919,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         trail.unshift(s);
       }
       while (trail.length && (t - trail[trail.length - 1].t > life || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
+      D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
       for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / life, 0, 1), s.s); }
@@ -1904,8 +1963,8 @@ export function createLongWake(scene, ocean) {
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 aData; varying vec4 vData; varying vec3 vP;
-      void main() { vData = aData; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      attribute vec4 aData; varying vec4 vData; varying vec3 vP;${WAKE_LAY}
+      void main() { vData = aData; vP = position; gl_Position = twLay(position); }`,
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
@@ -1953,14 +2012,14 @@ export function createLongWake(scene, ocean) {
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
-  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, D = 0;
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = kelvinWidth(d / wl, wk);
+    const w = kelvinWidth(d / wl, wk), tail = sstep(0, 30 * wl, D - d);
     for (let j = 0; j < 3; j++) {
       const side = j - 1, o = n * 3 + j, vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.03; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = d / wl;
+      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s * tail; dat[o * 4 + 3] = d / wl;
     }
     n++;
   }
@@ -1982,12 +2041,14 @@ export function createLongWake(scene, ocean) {
       const s = sstep(W.speedMin, W.speedFull, speed);
       const head = trail[0];
       if (head && (t < head.t || Math.hypot(bx - head.x, bz - head.z) > 40)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
+      backOver(trail, pool, bx, bz, lx, lz);
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > W.step) {
         const e = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
         e.x = bx; e.z = bz; e.lx = lx; e.lz = lz; e.t = t; e.s = s;
         trail.unshift(e);
       }
       while (trail.length && (t - trail[trail.length - 1].t > W.life || trail.length > M - 1)) pool.push(trail.pop());
+      D = trailLength(trail, bx, bz);
       n = 0; d = 0; px = bx; pz = bz;
       put(t, bx, bz, lx, lz, 0, s);
       for (let i = 0; i < trail.length; i++) { const e = trail[i]; put(t, e.x, e.z, e.lx, e.lz, clamp((t - e.t) / W.life, 0, 1), e.s); }
@@ -3113,7 +3174,7 @@ export function createBoat(scene, ocean, world) {
         HULL_WET.uWetZ.value.set(maskZ.z0, maskZ.z1, 1, 0.28 * HULL.uHullM.value.z);
       }
       slamK = Math.max(slamK * Math.exp(-dt * 2.5), clamp((slam - 0.25) * 1.2, 0, 1));
-      HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, rough);
+      HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, st.yawRate);
       let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) * (1 + 3 * TU.plane * st.plane) : 0;   // (and more as a light hull lifts and goes)
       if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
       if (st.broach > 0) rate += 40 * st.broach;

@@ -344,7 +344,7 @@ export function* build(I, ctx) {
     { name: 'Palm Ring dock', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
 
   yield 'veg';
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   S.onFinishIsland(shoreWork);   // (added here, not when the module loads, so it runs after the trails, the worked land and the plants)
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }
@@ -360,7 +360,7 @@ const SPOTS = [[1957, -1033, 8], [1756, -1093, 24], [1978.5, -1574, 18], [1975, 
 function* shoreWork(K) {
   if (K.I.id !== 'atoll') return;
   const { H, sc, builder: b, pace } = K, P = K.shape.plan, r = mulberry(90121), room = shoreRoom(K, SPOTS), due = () => pace.due(); yield 'shore'; pace.resume();
-  const pts = S.coastPoints(K.lines, H, 1.9, 20); yield 'shore'; pace.resume();
+  const pts = yield* S.coastPointsG(K.lines, H, 1.9, 20, K.pace); yield 'shore'; pace.resume();
   const edge = ({ m, f, side }) => { const s = P.islets[m], da = f * s.len; let x, z; for (let d = 0; d < 70; d += 0.5) { const o = side * d - da * da / (2 * s.R); x = s.cx + s.tx * da + s.nx * o; z = s.cz + s.tz * da + s.nz * o; if (H(x, z) < 0) break; } return [x, z]; };
   for (const rock of [false, true]) for (const q of rock ? SHORE.rock : SHORE.beds) {
     const pools = yield* beachrock(b, H, r, stretch(pts, ...edge(q), q.half), room, rock, pace);

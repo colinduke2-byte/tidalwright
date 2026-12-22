@@ -612,13 +612,14 @@ export function makePainter(P = {}) {
 const NOPACE = { due: () => false, resume() {} };
 /** A time budget for build generators: if (pace.due()) { yield; pace.resume(); } keeps each chunk under ms, and ends it
  *  sooner when the taker running it (world.js islands) has used its slice of the frame's build ledger (lod.js). */
-export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms || frameBudget.over(), resume() { t = performance.now(); } }; }
+export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms * frameBudget.share || frameBudget.over(), resume() { t = performance.now(); } }; }
 /** Coast points at spacing ds with inland normals: flat array [x, z, nx, nz, ...]. */
-export function coastPoints(lines, H, ds, minLen = 6) {
+export function* coastPointsG(lines, H, ds, minLen = 6, pace = NOPACE) {   // (the same, giving way when the build's slice is used up)
   const out = [], n = [0, 0];
-  for (const L of lines) { const pts = resample(L.pts, ds, L.closed); if (pts.length * ds < minLen) continue; for (const [x, z] of pts) { inland(H, x, z, n); out.push(x, z, n[0], n[1]); } }
+  for (const L of lines) { const pts = resample(L.pts, ds, L.closed); if (pts.length * ds < minLen) continue; for (const [x, z] of pts) { inland(H, x, z, n); out.push(x, z, n[0], n[1]); if ((out.length & 63) === 0 && pace.due()) { yield; pace.resume(); } } }
   return out;
 }
+export function coastPoints(lines, H, ds, minLen = 6) { return coastPointsG(lines, H, ds, minLen).next().value; }
 /** Inland unit normal (direction of increasing height) at (x, z), written to out [nx, nz]; returns the slope. */
 export function inland(H, x, z, out, e = 0.8) {
   const gx = H(x + e, z) - H(x - e, z), gz = H(x, z + e) - H(x, z - e), l = Math.hypot(gx, gz) || 1;
@@ -655,7 +656,7 @@ export function* swashMesh(lines, H, opts = {}) {
       const [x, z] = pts[i]; inland(H, x, z, n, 1.0);
       let reach = 0; for (let s = 0.4; s <= maxReach; s += 0.4) { if (H(x + n[0] * s, z + n[1] * s) > 0.42) break; reach = s; }
       const ok = reach >= 1.2 && !(opts.skip && opts.skip(x, z));
-      if (!ok) { prev = -1; along += ds; continue; }
+      if (!ok) { prev = -1; along += ds; if (pace.due()) { yield; pace.resume(); } continue; }
       const base = pos.length / 3;
       for (const a of A) {
         const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
@@ -737,7 +738,7 @@ function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
  * Rocks, driftwood and grass are placed with Scatter.addOn: sunk by their footprint, rocks tilted to the slope.
  */
 export function* dressShore(sc, lines, o) {
-  const pace = o.pace ?? sc.pace ?? NOPACE, pts = coastPoints(lines, o.H, 2.2);
+  const pace = o.pace ?? sc.pace ?? NOPACE, pts = yield* coastPointsG(lines, o.H, 2.2, 6, pace);
   const { rng, H } = o, n = [0, 0], obs = o.obstacles, rockCols = (o.rockCols ?? ['#9a958e', '#8a8680', '#a8a196', '#7d7a76']).map(C);
   const shellCols = (o.shellCols ?? ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff']).map(C);
   const wood = C('#ffffff'), tmp = new THREE.Color(), kinds = o.rockKit ?? ['rockA', 'rockB', 'rockC'];
@@ -1229,7 +1230,7 @@ export function* finishIsland(K, far) {
   bakeFew(K);
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
-  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); }
+  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), solidPlain()); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(freezeMatrix(m)); if (K.pace.due()) { yield; K.pace.resume(); } }
   if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(freezeMatrix(m)); }
   for (const b of [K.builder, K.swayBuilder]) if (b) { b.pos = []; b.col = []; b.sway = []; b.lf = []; b.nrm = []; }   // in the meshes now: the island's hooks keep K for as long as it stands (about 7 MB at Gullhaven's)
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;

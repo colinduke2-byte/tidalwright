@@ -58,22 +58,23 @@ const BANK_KEEP = [
 // them. Local metres like CHANNELS.
 //   half     the stands' distance from the centre line (m). It sets how wide the canal is: the clear water between the root zones at the
 //            tightest place (the canal's pinch, measured when the forest is built, mangroves.js canalPinch) is less than 2 * half (the bends and the
-//            root fringe eat into it, by different amounts per canal), so it is measured, not computed. Measured: Heron Run 12.1 m, Firefly Reach 9.3, Eel Cut 7.8, the Grandmother spur 8.0, the Still Pool spur 6.5
+//            root fringe eat into it, by different amounts per canal), so it is measured, not computed. Measured: Heron Run 12.4 m, Firefly Reach 9.0, Eel Cut 7.8, the Grandmother spur 6.7, the Still Pool spur 8.4.
+//            The odd decimals are searched for, not chosen: the forest comes from one run of random numbers, so each half moves the other pinches too
 //            A boat needs a pinch of at least BOATS[i].room (mangroves.js: 6.0 m sloop, 7.2 cutter, 8.4 schooner, 10.4 three-masted schooner)
 //            or she is stopped at the mouth with a message that says so (tests/row/canals-node.mjs, tests/row/fit.mjs)
 //   parent, mouth   a spur starts on the middle of another canal (parent); the narrow-canal rule shuts it only from mouth metres in
 //            (3.5 on the others), beyond the water of the canal it leaves, so a big boat passing the junction is not stopped
 //   depth    water depth on the centre line (m): the deeper hulls need more (trader draught 2.05)
 export const CANALS = [
-  { id: 'heron', name: 'Heron Run', half: 9.2, depth: 2.7, tun: [[0.18, 0.46], [0.6, 0.84]],
+  { id: 'heron', name: 'Heron Run', half: 8.657, depth: 2.7, tun: [[0.18, 0.46], [0.6, 0.84]],
     pts: [[-282, -104], [-250, -96], [-222, -118], [-192, -112], [-164, -90], [-132, -100], [-104, -124], [-76, -110], [-50, -97], [-34, -96]] },
-  { id: 'eel', name: 'Eel Cut', half: 5.4, depth: 1.95, tun: [[0.22, 0.7]],
+  { id: 'eel', name: 'Eel Cut', half: 5.654, depth: 1.95, tun: [[0.22, 0.7]],
     pts: [[-152, 42], [-122, 44], [-96, 30], [-68, 48], [-42, 38], [-20, 54], [-4, 57]] },
-  { id: 'lantern', name: 'Firefly Reach', half: 6.3, depth: 2.4, tun: [[0.12, 0.4], [0.55, 0.78]],
+  { id: 'lantern', name: 'Firefly Reach', half: 6.266, depth: 2.4, tun: [[0.12, 0.4], [0.55, 0.78]],
     pts: [[10, 60], [36, 70], [62, 60], [88, 76], [114, 64], [140, 82], [166, 72], [194, 84]] },
   // short spurs to the hidden pools
-  { id: 'still', name: 'Still Pool spur', parent: 'Heron Run', mouth: 13, half: 4.9, depth: 1.95, tun: [[0, 1]], pts: [[-132, -100], [-126, -88], [-121, -78]] },
-  { id: 'grand', name: 'Grandmother spur', parent: 'Firefly Reach', mouth: 10, half: 4.86, depth: 1.95, tun: [[0, 1]], pts: [[62, 60], [70, 49], [76, 41]] },
+  { id: 'still', name: 'Still Pool spur', parent: 'Heron Run', mouth: 13, half: 4.923, depth: 1.95, tun: [[0, 1]], pts: [[-132, -100], [-126, -88], [-121, -78]] },
+  { id: 'grand', name: 'Grandmother spur', parent: 'Firefly Reach', mouth: 10, half: 4.749, depth: 1.95, tun: [[0, 1]], pts: [[62, 60], [70, 49], [76, 41]] },
 ];
 // Hidden pools: round still water in the forest, reached only through a spur canal.
 export const POOLS = [
@@ -217,7 +218,7 @@ const inClearing = (x, z, r = 0) => CLEARINGS.some((c) => segDist(x, z, c.ax, c.
 /** Where no mangrove stands though the mud would carry one: the people's clearings and their paths (land-tangle.js), and here and there a
     stretch of bare bank or an open glade (never near the Still Pool), so the canopy breaks and the edge of an islet is not one even hedge. The canals keep their walls.
     The forest draws every stand from one run of random numbers, so any change here, to a creek or to the clearings re-deals the fringe round the
-    canal mouths: run tests/row/canals-node.mjs after it (the pinches must stay Heron 12.8, Eel 7.8, Firefly 9.5, Still Pool 8.2, Grandmother 6.4). */
+    canal mouths: run tests/row/canals-node.mjs after it and tests/row/fit.mjs after it (the pinches: Heron 12.4, Eel 7.8, Firefly 9.0, Still Pool 8.4, Grandmother 6.7). */
 function openMud(shp) {
   const still = shp.pools.find((p) => p.id === 'still-pool');
   const paths = LAND.paths.filter((p) => !p.threads).map((p) => { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); return { pts: p.pts, x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, z0: Math.min(...zs) - 4, z1: Math.max(...zs) + 4 }; }), _o = [0, 0];
@@ -263,7 +264,7 @@ export function* build(I, ctx) {
   K.updaters.push(up);
   K.anchors.channels = shp.chans.map((c) => c.map(([x, z]) => ({ x, z })));
   K.landmarks.push({ name: 'Tangle Isles channels', x: I.x + 10, y: 0, z: I.z + 15 });
-  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
+  yield* dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

@@ -124,9 +124,11 @@ function trapNow() {
 export const trapSpecies = () => trapNow().map((e) => e.id);
 const RARITY_W = { common: 1, uncommon: 0.45, rare: 0.12, legendary: 0.03 };
 
+const KEY_REEF = { x: 60, z: -84, rx: 58, rz: 44 };   // world.js REEF
 /** What kind of bottom a pot at (x, z) sits on: the atlas zone, or, on an island's shelf, flats (shallow) or reef (deeper). null: nothing lives there. */
 export function potZone(x, z, depth) {
   const k = zoneAt(x, z).kind;
+  if (k === 'reef' && depth < 6 && hyp(x, z) < 420 && hyp((x - KEY_REEF.x) / KEY_REEF.rx, (z - KEY_REEF.z) / KEY_REEF.rz) > 1.3) return 'flats';   // the Key's shallows off its own reef are weed and mud (world.js seagrassMask), where the blue crabs are
   if (k && k !== 'open') return k === 'deep' ? null : k;
   const n = islandNear(x, z, 0);
   if (n.island && n.dist < 220) return depth < 6 ? 'flats' : 'reef';
@@ -571,7 +573,9 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   function survey(I) {
     let sh = shores.get(I.id); if (!sh) { sh = { points: [], k: 0, done: false }; shores.set(I.id, sh); }
     if (sh.done) return;
-    sh.points.push(...shorePoints(gnd, I, sh.k, sh.k + 12)); sh.k += 12; if (sh.k >= 240) { sh.done = true; sh.list = null; }
+    // up to 12 rays a frame, fewer once they have taken a millisecond (a ray across Ringwater is a thousand steps)
+    for (let n = 0, t0 = performance.now(); n < 12 && (n === 0 || performance.now() - t0 < 1); n++, sh.k++) sh.points.push(...shorePoints(gnd, I, sh.k, sh.k + 1));
+    if (sh.k >= 240) { sh.done = true; sh.list = null; }
   }
   const pocketTotal = () => Object.values(G().pocket).reduce((p, q) => p + q, 0);
   const lc = (n) => (/^(Tavari)/.test(n) ? n : n[0].toLowerCase() + n.slice(1));

@@ -97,7 +97,10 @@ export function* cliffFaces(lines, H, opts = {}) {
     }
   }
   if (!b.tris) return null;
-  const m = new THREE.Mesh(softenNormals(b.geometry(), opts.soft ?? 0.55), strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
+  if (pace.due()) { yield; pace.resume(); }
+  const flat = b.geometry(); if (pace.due()) { yield; pace.resume(); }
+  const geo = yield* softenSteps(flat, opts.soft ?? 0.55, pace); if (pace.due()) { yield; pace.resume(); }
+  const m = new THREE.Mesh(geo, strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
   return m;
 }
 
@@ -106,14 +109,27 @@ export function* cliffFaces(lines, H, opts = {}) {
  * faces' normals, and each vertex gets mix(flat, smooth, k). The facets still catch the light a little, but a face of many quads
  * shades as one surface, not a chequer of light and dark tiles. Returns geo.
  */
-export function softenNormals(geo, k = 0.7) {
-  const p = geo.attributes.position, nm = geo.attributes.normal, acc = new Map(), key = (i) => `${Math.round(p.getX(i) * 100)},${Math.round(p.getY(i) * 100)},${Math.round(p.getZ(i) * 100)}`;
-  for (let i = 0; i < p.count; i++) { const kk = key(i); let e = acc.get(kk); if (!e) acc.set(kk, (e = [0, 0, 0])); e[0] += nm.getX(i); e[1] += nm.getY(i); e[2] += nm.getZ(i); }
+export function softenNormals(geo, k = 0.7) { const g = softenSteps(geo, k, NOPACE); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+// (in slices, with a pace: Gullhaven's faces were some 30 ms in one go. Spots are found by their whole centimetres in a table of numbers,
+// where the first version made a string for every vertex; the sums run in the same order, so the normals are the same to the bit)
+function* softenSteps(geo, k, pace) {
+  const p = geo.attributes.position, nm = geo.attributes.normal, n = p.count, of = new Int32Array(n);
+  let bits = 4; while ((1 << bits) < n * 2) bits++;
+  const mask = (1 << bits) - 1, tab = new Int32Array(mask + 1).fill(-1), at = new Float64Array(n * 3), acc = new Float64Array(n * 3); let m = 0;
+  for (let i = 0; i < n; i++) {
+    const x = Math.round(p.getX(i) * 100), y = Math.round(p.getY(i) * 100), z = Math.round(p.getZ(i) * 100);
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)); h = (h ^ (h >>> 15)) & mask;
+    let e = tab[h]; while (e >= 0 && !(at[e * 3] === x && at[e * 3 + 1] === y && at[e * 3 + 2] === z)) { h = (h + 1) & mask; e = tab[h]; }
+    if (e < 0) { e = tab[h] = m++; at[e * 3] = x; at[e * 3 + 1] = y; at[e * 3 + 2] = z; }
+    of[i] = e; e *= 3; acc[e] += nm.getX(i); acc[e + 1] += nm.getY(i); acc[e + 2] += nm.getZ(i);
+    if ((i & 1023) === 1023 && pace.due()) { yield; pace.resume(); }
+  }
   const v = new V3();
-  for (let i = 0; i < p.count; i++) {
-    const e = acc.get(key(i)), l = Math.hypot(e[0], e[1], e[2]) || 1;
-    v.set(nm.getX(i) * (1 - k) + e[0] / l * k, nm.getY(i) * (1 - k) + e[1] / l * k, nm.getZ(i) * (1 - k) + e[2] / l * k).normalize();
+  for (let i = 0; i < n; i++) {
+    const e = of[i] * 3, l = Math.hypot(acc[e], acc[e + 1], acc[e + 2]) || 1;
+    v.set(nm.getX(i) * (1 - k) + acc[e] / l * k, nm.getY(i) * (1 - k) + acc[e + 1] / l * k, nm.getZ(i) * (1 - k) + acc[e + 2] / l * k).normalize();
     nm.setXYZ(i, v.x, v.y, v.z);
+    if ((i & 1023) === 1023 && pace.due()) { yield; pace.resume(); }
   }
   nm.needsUpdate = true;
   return geo;

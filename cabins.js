@@ -84,22 +84,24 @@ const COL = {
   oilskin: '#f2c230', rug: '#ffffff', glowLamp: '#ffd486', glowStove: '#ff7a2e', books: ['#8c2f2a', '#2c4e6e', '#3f6b45', '#c79a3b', '#6b3f63', '#d9cfb6', '#24394f', '#a3532c'],
 };
 
+const CUSH = [COL.cushion, COL.cushionB];   // (as built; a palette may bring its own: PALS cush)
 // Each cabin's palette (SPECS pal): three materials and the frame. wall: the house walls ([colour, code]); bulk: the bulkheads;
 // lining: the hull's ceiling (painted battens); head: the deckhead and the underside of the deck; beam: the deck beams, knees
 // and clamps; trim: door frames; fwd: the second compartment's paint (fo'c'sles were painted white or whitewashed); sole: the
 // sole's teak (teak and holly; a workboat's is plain deal).
-const PALS = {
+const PALS = {   // cush: the seat and back cushions' cloth; quilt: a tint over the patchwork; books: how much of a shelf is books (else 0.78; the racer stows rolled charts and flags)
   base: { wall: ['#a5633a', 2], bulk: ['#a5633a', 2], lining: '#dcc49a', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' },
+  trader: { wall: ['#a5633a', 2], bulk: ['#a5633a', 2], lining: '#dcc49a', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' , cush: ['#8a2f28', '#9a3b31'], quilt: '#f3e2c4' },
   cuddy: { wall: ['#efe7d6', 5], bulk: ['#efe7d6', 5], lining: '#e7ddc6', head: '#f6f1e6', beam: '#a86a3c', trim: '#8e5530', fwd: '#ece4d2', sole: '#a8703f' },
   yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f' },
-  varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e2d2b0', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f' },
-  mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#d8c5a0', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },
-  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
-  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },   // (the barque: white and gold, mahogany overhead)
-  work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c' },
-  white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f' },
-  expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f' },
-  racer: { wall: ['#c79e68', 2], bulk: ['#c79e68', 2], lining: '#e6d9bd', head: '#f4f1ea', beam: '#a9834f', trim: '#8a643a', fwd: '#e6e0d0', sole: '#b38a5c' },
+  varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e2d2b0', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f', cush: ['#33597a', '#3d678a'], quilt: '#e3ebef' },
+  mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#d8c5a0', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#742a2a', '#833535'], quilt: '#f3dcd2' },
+  greatcabin: { wall: ['#e6d5a8', 5], bulk: ['#e6d5a8', 5], lining: '#efe6cf', head: '#f6f1e4', beam: '#6a3420', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#8f5a2a', '#9f6833'], quilt: '#f4e6cc' },   // (the brigantine: panels in buttermilk under mahogany beams; no port lets light in, so her paint must)
+  saloon: { wall: ['#eee7d8', 5], bulk: ['#eee7d8', 5], lining: '#ebe3d0', head: '#f8f4ea', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f', cush: ['#33513f', '#3e604b'], quilt: '#e4ecdf' },   // (the barque: white and gold, mahogany overhead)
+  work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c', cush: ['#6d5f45', '#7b6c50'], quilt: '#e2d2b0' },
+  white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f', cush: ['#2b7178', '#35828a'], quilt: '#d6ebe8' },
+  expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f', cush: ['#a8562c', '#b86637'], quilt: '#f0e2cc' },
+  racer: { wall: ['#c79e68', 2], bulk: ['#c79e68', 2], lining: '#e6d9bd', head: '#f4f1ea', beam: '#a9834f', trim: '#8a643a', fwd: '#e6e0d0', sole: '#b38a5c', cush: ['#6a2029', '#7a2a34'], quilt: '#f3ddd2', books: 0.3 },
 };
 
 // ───────────────────────────── The hull from inside ─────────────────────────────
@@ -135,7 +137,7 @@ export function seaCut(P) { for (let i = 0; i < P.length; i += 4) { P[i + 2] -= 
 //             deck stands high: the barque's chart house roof is 3 m over her saloon's sole). The companionway and the
 //             skylight then come down through it in wells boarded up to the roof
 //   galley    (sitting cabins) a galley this long at the forward end of the starboard side, its counter `counter` above the sole
-//   seatZ     (sitting cabins) where you sit, else the middle      treads  the ladder's treads (0: no ladder, a step in)
+//   seatZ     (sitting cabins) where you sit, else the middle      treads  the ladder's treads (0: no ladder, a step in)      wayOut  'door': what the words below call the way out ('ladder' else)
 //   deckX, hatchX   where you come out on deck (x), and how far off the centre line E at the hatch reaches (a mast in the way)
 //   house     the cabin is the house itself, its sole in the deck (the catamaran's bridge deck): walls, not a hull, round it
 //   room      what the cabin is called when you get there
@@ -147,7 +149,7 @@ export function seaCut(P) { for (let i = 0; i < P.length; i += 4) { P[i + 2] -= 
 //             it at z with an open doorway (dx: the doorway's middle, + to port), the room forward of it named name (a ship's
 //             hold and her crew's fo'c'sle beyond it, the brigantine) }; cabinfit.js furnishes it
 const SPECS = {
-  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
+  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy', roam: 1.0, wayOut: 'door', chartAt: { x: -0.06, y: 1.06, w: 0.38, dials: 0.31 } },
   // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht',
     fwd: { z1: 3.95, step: 0.2, name: 'forepeak', doorX: 0.17, hatch: [3.55, 3.93] } },
@@ -162,11 +164,11 @@ const SPECS = {
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.68, deep: [0.1, 0.55], za: 0.84, zf: 3.14, xs: 0.3, seat: -0.26, shelf: 0.18, berth: -0.26, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.46, chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white', roam: 1.46, wayOut: 'door', chartAt: { x: 0.08, y: 0.98, w: 0.42, dials: 0.5 } },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
-    seatZ: 0.42, treads: 0, house: true, room: 'saloon', pal: 'yacht', roam: 0.76 },   // (cabinfit.js: a dinette forward to port)
+    seatZ: 0.42, treads: 0, house: true, room: 'saloon', pal: 'yacht', roam: 0.76, wayOut: 'door' },   // (cabinfit.js: a dinette forward to port)
 };
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
@@ -177,7 +179,7 @@ SPECS[tierOf('yacht')] = { sole: -0.95, lamp: 0.56, deep: [0.25, 0.42], za: -0.4
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
 // bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
-SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, lamp: 0.52, deep: [-0.1, 0.5], za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, room: 'poop cabin',
+SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, lamp: 0.52, deep: [-0.1, 0.5], za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, pal: 'trader', room: 'poop cabin',
   fwd: { z1: 7.9, step: 0, name: 'hold', door: 'door', hatch: [3.7, 5.7], hw: 0.8 } };   // (her hold, under the hatch: you walk forward into it)
 
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
@@ -543,11 +545,19 @@ function aimSpots(plan, ctx) {
     }
   }
 }
+/** A seat at a table (spot.seat, boat space): sat on at x, z, its top at y, facing f (from ahead, + to port); eye: how high your eyes are
+ *  (sat up, or bent under what is over you). c: the build context. None where there is no room to sit up at the table (its top at `top`). */
+export function tableSeat(c, x, z, y, f, top) {
+  const xo = Math.abs(x + Math.sin(f) * 0.1) + 0.1, over = xo < c.xWall(c.yc, z)   // (you lean to the table as you sit)
+    && z < c.zr ? c.yc : c.yd(z) - 0.07, eye = Math.min(y + 0.74, over - 0.14);
+  return eye - y > 0.45 && eye - top > 0.18 ? { x, z, y, f, eye } : null;
+}
+export const SIT_LABEL = 'E sit at the table', REST_LABEL = 'E rest until evening';
 /** What E uses: the thing you look at within reach (yaw from ahead, + to port; pitch down +). From the foot of the ladder, looking at nothing, the way up. Pure (tests). */
-export function pickSpot(plan, me, yaw, pitch, { night = false, hold = true } = {}) {
+export function pickSpot(plan, me, yaw, pitch, { night = false, day = false, hold = true } = {}) {
   const ey = plan.eyeY(me.z); let best = null, bd = 1e9, up = null;
   for (const sp of plan.spots) {
-    if ((sp.id === 'bunk' && !night) || (sp.id === 'hold' && !hold)) continue;
+    if ((sp.id === 'bunk' && !night && !day) || (sp.id === 'hold' && !hold)) continue;
     const dx = sp.at[0] - me.x; let z = sp.at[1];
     if (sp.aimZr) { const c = Math.cos(yaw), s = Math.sin(yaw), t = Math.abs(s) > 0.05 && dx / s > 0 ? me.z + dx / s * c : me.z + Math.sign(c) * 9; z = clamp(t, z - sp.aimZr, z + sp.aimZr); }   // (a long thing: the part of it you face)
     const dz = z - me.z, d = Math.hypot(dx, dz);
@@ -583,6 +593,7 @@ export function buildInterior(tier, up = {}) {
   const B = makeBatch(), Bg = makeBatch(), M = mats(), group = new THREE.Group(); group.name = 'tw-cabin'; group.visible = false;
   const { sole, za, zf, xs } = S;
   const PAL = PALS[S.pal] || PALS.base, cWall = PAL.wall[0], kWall = PAL.wall[1], cBulk = PAL.bulk[0], kBulk = PAL.bulk[1];
+  [COL.cushion, COL.cushionB] = PAL.cush || CUSH; COL.quilt = PAL.quilt || '#ffffff';
   // the second compartment (S.fwd): its sole a step up (the hull rises forward), out to zx
   const F = S.fwd || null, zx = F ? F.z1 : zf, sole2 = F ? sole + F.step : sole;
   const soleAt = (z) => (F && z > zf + 1e-4 ? sole2 : sole);
@@ -903,7 +914,7 @@ export function buildInterior(tier, up = {}) {
     const rnd = () => { k = (k * 9301 + 49297) % 233280; return k / 233280; };
     while (z < z1 - 0.05) {
       const inAt = (q) => Math.min(xh(q, ys + 0.1), xh(q, ys + 0.002)) - 0.15, xin = Math.min(inAt(z), inAt(z + 0.08));   // (they stand on the shelf: where the hull flares, set out by its width higher up, their feet were behind the lining)
-      if (rnd() < 0.78) {   // a run of books
+      if (rnd() < (PAL.books ?? 0.78)) {   // a run of books
         const n = 3 + Math.floor(rnd() * 6);
         for (let i = 0; i < n && z < z1 - 0.04; i++) {
           const t = 0.022 + rnd() * 0.02, hgt = 0.13 + rnd() * 0.07, d = 0.1 + rnd() * 0.03, lean = i === n - 1 ? 0.18 : 0;
@@ -911,6 +922,10 @@ export function buildInterior(tier, up = {}) {
           z += t + 0.002;
         }
         z += 0.03 + rnd() * 0.05;
+      } else if (PAL.books && rnd() < 0.7) {   // the racer's: charts rolled and tied, signal flags folded in their pigeon holes
+        if (rnd() < 0.5) { const l = Math.min(0.42, z1 - z - 0.03); for (const [dx, dy] of [[0.05, 0.024], [0.1, 0.024], [0.075, 0.066]]) if (l > 0.12) { B.geo(new THREE.CylinderGeometry(0.023, 0.023, l, 8), '#efe4c8', B.at(sx * (inAt(z + l / 2) + dx), ys + dy, z + l / 2, Math.PI / 2, 0, 0)); B.geo(new THREE.CylinderGeometry(0.0245, 0.0245, 0.02, 8, 1, true), '#a83a32', B.at(sx * (inAt(z + l / 2) + dx), ys + dy, z + l / 2, Math.PI / 2, 0, 0)); } z += l + 0.05; }
+        else for (let i = 0; i < 4 && z < z1 - 0.1; i++) { B.box(0.11, 0.055 + 0.015 * (i % 2), 0.075, ['#c8372d', '#2f5f86', '#e0ae3a', '#e9dfc2'][(i + seed) % 4], sx * (inAt(z + 0.04) + 0.075), ys + 0.034, z + 0.04, 0, 0, 0, CLOTH); z += 0.083; }
+        z += 0.04;
       } else if (rnd() < 0.5) {   // a jar
         B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 10), '#c9d9d2', B.at(sx * (xin + 0.06), ys + 0.05, z + 0.04));
         B.geo(new THREE.CylinderGeometry(0.037, 0.037, 0.02, 10), COL.brass, B.at(sx * (xin + 0.06), ys + 0.11, z + 0.04), METAL);
@@ -1367,7 +1382,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     U.uSole.value.set(built.plan.sole, built.plan.yc);
     const r = rig(); if (r) { r.hatOff = true; if (r.hat) r.hat.visible = false; }   // hats off below (character.js keeps it off)
   }
-  function getUp() { if (my.rest) { if (my.rest.lie && player.lie === my.rest.lie) player.lie = null; my.rest = null; } }
+  function getUp() { if (my.sit) { my.sitOut = my.sit; my.sit = null; player.benchSeat = 0; } if (my.rest) { if (my.rest.lie && player.lie === my.rest.lie) player.lie = null; my.rest = null; } }
   function leaveInside() {
     getUp(); my.below = false; player.indoors = false; SHARED.indoors.value = 0; audio.setIndoors(false);
     if (built) built.group.visible = false; setCuts(false); hideNav(false);
@@ -1379,7 +1394,6 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   // ── going below and coming up ──
   function goBelow() {
     if (my.below || my.seq || player.mode !== 'crew' || !hasCabin()) return false;
-    if (!ensure()) return false;
     my.seq = { kind: 'down', t: 0, phase: 'fade' };
     return true;
   }
@@ -1391,8 +1405,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   }
   function useSpot(sp, t) {
     if (sp.id === 'up') goUp();
+    else if (sp.seat) { getUp(); my.sit = { seat: sp.seat, t: 0, k: 0, at: player.placed | 0 }; }   // sit at the table, until you step off it or press E again
     else if (sp.id === 'bunk') {   // lie down on it, then sleep (a cabin you sit in: at once)
-      const P = built.plan; if (my.rest) my.rest.asked = false; else if (P.bed && (!P.sit || P.roam)) my.rest = { t: 0, k: 0, asked: false, lie: null }; else if (yard && yard.sleepAboard) yard.sleepAboard();
+      const P = built.plan; if (my.rest) my.rest.asked = false; else if (P.bed && (!P.sit || P.roam)) my.rest = { t: 0, k: 0, asked: false, lie: null }; else if (yard && yard.sleepAboard) yard.sleepAboard({ rest: true });
     }
     else if (sp.id === 'chart') { if (map && map.open) map.open(); }
     else if (sp.id === 'hold') { if (inv && inv.open && ownBoat()) inv.open('hold'); }
@@ -1459,7 +1474,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   function spotNear() {
     if (!built || my.seq) return null;
     const P = built.plan;
-    if (P.roam) return pickSpot(P, { x: my.lx, z: my.lz }, cam.yaw - boat.heading, roomCam.pitch || 0, { night: afterDark(), hold: !!(inv && ownBoat()) });
+    if (P.roam) return pickSpot(P, { x: my.lx, z: my.lz }, cam.yaw - boat.heading, roomCam.pitch || 0, { night: afterDark(), day: true, hold: !!(inv && ownBoat()) });
     // a cuddy you sit still in: what you look at is what E uses (aft: the hatch; forward: the galley if she has one, else the berth)
     const aft = Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < 1.1;
     const bunkSp = P.spots.find((x) => x.id === 'bunk'), stoveSp = P.spots.find((x) => x.id === 'stove');
@@ -1477,6 +1492,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const NOTHING_NEAR = 'Nothing within reach here. The ladder up to the deck is the way out.';
   const mineI = (t) => {
     if (my.seq) return true;
+    if (my.sit) { if (my.sit.t > 0.25) getUp(); return true; }
     if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); else if (player.say) player.say(NOTHING_NEAR, t); return true; }   // (never a dead key: say so)
     if (atHatch()) { goBelow(); return true; }
     if (player.prompt === holdLabel && atHold()) { inv.open('hold'); return true; }
@@ -1486,7 +1502,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const mineN = () => {
     if (otherN) otherN();
     if (my.seq) { player.prompt = ''; return; }
-    if (my.below) { const sp = spotNear(), C = coopHub.inst; player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(sp.label) : sp.label) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
+    if (my.below) { const sp = my.sit ? null : spotNear(), C = coopHub.inst, l = sp && (sp.id === 'bunk' && !afterDark() ? REST_LABEL : sp.label); player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(l) : l) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
     else if (atHatch()) player.prompt = 'E go below';
     else if (isPlainPrompt(player.prompt) && atWindlass()) player.prompt = 'X work the anchor';
     else if (atHold() && isPlainPrompt(player.prompt)) player.prompt = holdLabel;
@@ -1540,6 +1556,15 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       my.lx = _p.x; my.lz = _p.z;
       if (dt > 0) { my.vx = (my.lx - ox) / dt; my.vz = (my.lz - oz) / dt; }
     }
+    if (my.sit) {   // at a cabin table, until he moves off (my.lx, my.lz: where he stood, and stands again)
+      const Q = my.sit, B = Q.seat; Q.t += dt; Q.k = Math.min(1, Q.k + dt * 1.8);
+      if (my.seq || (want.lengthSq() > 0.01 && !input.locked && Q.t > 0.3) || Q.at !== (player.placed | 0)) getUp();
+      else {
+        const e = smoothT(Q.k); my.vx = my.vz = 0; toWorld(lerp(my.lx, B.x, e), P.sole, lerp(my.lz, B.z, e), position); velocity.set(0, 0, 0);
+        player.benchSeat = Q.k > 0.35 ? B.y - P.sole : 0;
+        return dH + wrap(h + B.f - player.facing - dH) * damp(9, dt);
+      }
+    }
     if (my.rest) {   // on the bunk, his head on the pillow, until he moves off
       const B = P.bed, L = my.rest.lie;
       if (!B || my.seq || (want.lengthSq() > 0.01 && !input.locked && my.rest.t > 0.3) || (L && player.lie !== L && my.rest.t > 0.3)) getUp();
@@ -1581,6 +1606,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     const sp = Math.hypot(my.vx, my.vz); roomCam.bob += dt * sp * 7.5;
     _eye.set(my.lx + Math.sin(ly) * 0.07, P.eyeY(my.lz) + Math.sin(roomCam.bob) * 0.012 * clamp(sp / WALK, 0, 1), my.lz + Math.cos(ly) * 0.07);
     if (my.rest && P.bed) _eye.lerp(_v.set(P.bed.px, P.bed.py, P.bed.pz - 0.06), smoothT(my.rest.k));   // lying down: your eyes go down to the pillow
+    { const Q = my.sit || my.sitOut; if (Q) _eye.lerp(_v.set(Q.seat.x + Math.sin(Q.seat.f) * 0.1, Q.seat.eye, Q.seat.z + Math.cos(Q.seat.f) * 0.1), smoothT(Q.k)); }   // sitting: down to the seat, and up again
     _want.lerp(_eye, fp);
     if (roomCam.first) { roomCam.pos.copy(_want); roomCam.look.copy(_target); roomCam.first = false; }
     else { const k = damp(lerp(9, 30, fp), dt); roomCam.pos.lerp(_want, k); roomCam.look.lerp(_target, damp(14, dt)); }
@@ -1624,7 +1650,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       if (q.kind === 'down') {
         if (q.phase === 'fade') {
           setFade(q.t / FADE);
-          if (q.t >= FADE) {   // in the dark: inside, at the top of the ladder
+          if (q.t >= FADE && !q.dark) q.dark = true;   // (one frame quite black first: her cabin is built, and its programs linked, where nobody sees the wait)
+          else if (q.t >= FADE && !ensure()) { my.seq = null; setFade(0); }
+          else if (q.t >= FADE) {   // in the dark: inside, at the top of the ladder
             enterInside(); const P = built.plan;
             my.lx = P.ladder.top.x; my.lz = P.ladder.top.z; my.vx = my.vz = 0; my.hPrev = NaN;
             q.phase = 'ladder'; q.inside = true; q.t = 0; q.dur = P.sit ? 0.8 : DOWN_T;
@@ -1636,7 +1664,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
           if (q.t >= q.dur) {
             my.seq = null; setFade(0); const P = built.plan;
             if (P.sit && !P.roam) { my.lx = P.seat.x; my.lz = P.seat.z; }
-            player.say(P.sit && !P.roam ? (P.bunk || P.spots.some((x) => x.id === 'stove') ? `Below in the ${P.room}. Look aft to the hatch and press E to go back on deck.${P.spots.some((x) => x.id === 'stove') ? ' Look forward to the galley and press E to cook.' : ''}` : `Below in the ${P.room}. E to go back on deck.`) : 'Below deck. WASD to move about, E at the ladder to go up.', t);
+            player.say(P.sit && !P.roam ? (P.bunk || P.spots.some((x) => x.id === 'stove') ? `Below in the ${P.room}. Look aft to the hatch and press E to go back on deck.${P.spots.some((x) => x.id === 'stove') ? ' Look forward to the galley and press E to cook.' : ''}` : `Below in the ${P.room}. E to go back on deck.`) : (SPECS[P.tier] || {}).wayOut === 'door' ? 'Below deck. WASD to move about, E at the door to go up.' : 'Below deck. WASD to move about, E at the ladder to go up.', t);
             my.turnT = 0.9;
           }
         }
@@ -1666,7 +1694,9 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       my.turnT -= dt; const k = damp(4, dt);
       if (cam.addYaw) cam.addYaw(wrap(boat.heading + (built.plan.sit && !built.plan.roam ? Math.PI / 2 : 0) - cam.yaw) * k);
     }
-    if (my.rest) { const R = my.rest; R.t += dt; R.k = Math.min(1, R.k + dt / 1.1); if (R.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + Math.PI + 0.4 - cam.yaw) * damp(4, dt)); if (!R.asked && R.k >= 1) { R.asked = true; if (yard && yard.sleepAboard) yard.sleepAboard(); } }
+    if (my.rest) { const R = my.rest; R.t += dt; R.k = Math.min(1, R.k + dt / 1.1); if (R.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + Math.PI + 0.4 - cam.yaw) * damp(4, dt)); if (!R.asked && R.k >= 1) { R.asked = true; if (yard && yard.sleepAboard) yard.sleepAboard({ rest: true }); } }   // (rest: by day he sleeps until the evening)
+    if (my.sit && my.sit.k < 1 && cam.addYaw) cam.addYaw(wrap(boat.heading + my.sit.seat.f - cam.yaw) * damp(4, dt));   // (you turn to the table as you sit)
+    if (my.sitOut) { my.sitOut.k -= dt * 2.6; if (my.sitOut.k <= 0) my.sitOut = null; }
     lightUp(dt);
     if (built.fish) {   // the live fish swim in the tank (the first ones in the hold, up to what the tank holds)
       const live = ownBoat() ? liveItems(state.g.hold, built.plan.tier, liveKg()) : [], sig = live.map((f) => f.id).join(',');

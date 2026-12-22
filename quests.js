@@ -29,6 +29,8 @@ export const QUEST_TUNE = {
   photoStars: 2,         // stars a quest photo needs
   spotGap: 6,            // s between two sightings that count apart (a count)
   apart: 30,             // m between two pot hauls that count as two patches
+  awayMin: 30,           // real minutes since the save that make it a break: then the quest you were last on is said once...
+  backS: 5,              // ...this many seconds into play
 };
 
 // Step kinds: at { island, on: 'land' | 'water' | 'row' | 'any', night? }, choose, catch { sp, method?, n?, night? },
@@ -328,9 +330,23 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     state.on('catch', (item) => { if (item) tick({ type: 'catch', sp: item.speciesId, method: item.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });
     const rel = (item) => { if (item) tick({ type: 'release', sp: item.speciesId, t: clock }); };
     state.on('released', rel);
+    state.on('bag-release', rel);   // let go again from the bag (inventory-ui.js)
+    state.on('welled', (c) => { if (c) tick({ type: 'catch', sp: c.speciesId, method: c.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });   // small fish from the net that went live into the bait well (fishing.js)
+    /** fishing.js asks: is this fish to go straight back? Only while a quest stands at the step where you chose to let it go. A small fish
+     *  comes straight to hand (the Y key is for one lying beside the boat), so without this it went into the bag and the step never ended. */
+    const freed = { sp: '', t: -1 };   // (the first of a netful ends the step: the rest of the same haul go back with it)
+    state.letGo = (sp) => { if (freed.sp === sp && freed.t === clock) return true; const d = D(); for (const id of Object.keys(d.a)) { const S = stepOf(BY_ID[id], d.a[id]); if (S && S.k === 'release' && S.sp === sp && (!S.night || (state.isNight && state.isNight()))) { freed.sp = sp; freed.t = clock; return true; } } return false; };
     state.on('photo', (p) => { if (p && p.key) tick({ type: 'photo', key: p.key, stars: p.stars, t: clock }); });
   }
-  if (state.on) state.on('load', () => { marked = false; });
+  // back after a break: the one thing you were last on, once, in the words it was given (the place, the day and the jobs are on the screen already)
+  let back = -1;
+  if (state.on) state.on('load', () => { marked = false; const at = +state.g.savedAt; back = at > 0 && Date.now() - at > QUEST_TUNE.awayMin * 60000 ? QUEST_TUNE.backS : -1; });
+  function remind() {
+    const d = D(), ids = Object.keys(d.a); if (!ids.length) return; readCtx();
+    // the one with a step you can do where you are, else the last you took on
+    const here = ids.filter((id) => atIsland(BY_ID[id].island, 'any', ctx)), id = (here.length ? here : ids).pop(), Q = BY_ID[id], S = stepOf(Q, d.a[id]) || Q.steps[d.a[id].s];
+    say(Q.title, S && S.text ? S.text : `Go back to ${Q.giver} at ${ISL[Q.island].name}.`, 7);
+  }
   // the journal page and its buttons
   function pageHTML() {
     const d = D(); readCtx();
@@ -384,7 +400,8 @@ export function createQuests({ state, player = null, journal = null, get = () =>
     update(dt) {
       clock += dt;
       if ((pollT -= dt) > 0) return;
-      pollT = 0.25; if (!marked && (get() || {}).world) { marked = true; marks(); }
+      pollT = 0.25; if (back >= 0 && player && !state.paused && (back -= 0.25) < 0) { back = -1; remind(); }
+      if (!marked && (get() || {}).world) { marked = true; marks(); }
       const tw = get() || {}, B = tw.birding;
       if (B && B.active && B.target && B.target.identified) tick({ type: 'spot', bird: B.target.id, t: clock });
       tick(null);
