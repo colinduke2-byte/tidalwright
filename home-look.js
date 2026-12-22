@@ -83,6 +83,393 @@ function rackFish(K, lx, ly, lz, w, n, seed) {   // split fish hanging from a ba
   K.P.box(lx, ly, lz, w, 0.05, 0.05, WOOD_D);
   for (let i = 0; i < n; i++) { const x = lx - w / 2 + 0.2 + (w - 0.4) * i / Math.max(1, n - 1), l = 0.4 + 0.2 * hash(i, seed); K.P.box(x, ly - l / 2 - 0.03, lz, 0.14, l, 0.03, mixc(lin('#b0773f'), lin('#7a4a28'), hash(i, seed, 2))); }
 }
+// ───────────── parts of the workshop and the smokehouse ─────────────
+// Boards, laps, bricks and roof courses are single faces, each with its own tone (the material shows both sides), so the open sheds and
+// the rooms you walk into read from inside too without a second skin.
+const DRIFT = lin('#a3927c'), DRIFT_D = lin('#75654f'), CHIP = lin('#dcc090'), TROD = lin('#8d7752'), IRON_L = lin('#7f878c'), COAL = lin('#1d1a1a'), LIME = lin('#e6dfcd'), SALT = lin('#f4f3ee');
+const toneOf = (c, h, v = 0.3) => mulc(c, 1 - v / 2 + v * h);
+/** A round pole or log from a to b. */
+function shopLog(P, a, b, r0, r1, col, sides = 6) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
+  P.push(a[0], a[1], a[2], Math.atan2(dx, dz), Math.acos(Math.max(-1, Math.min(1, dy / L)))); P.lathe(0, 0, 0, [[0, 0], [r0, 0], [r1, L], [0, L]], sides, col); P.pop();
+}
+/** A pole standing in the ground, up to y1, leaning by (ax, az) at the top, with a rope lashing under its head. */
+function shopPole(K, f, x, z, y1, r = 0.09, seed = 0, ax = 0, az = 0) {
+  const [wx, wz] = toWorld(f, x, z), g = Math.min(-0.1, K.H(wx, wz) - f.y) - 0.25, c = toneOf(mixc(DRIFT, DRIFT_D, 0.35), hash(seed, x, z), 0.35);
+  shopLog(K.P, [x - ax, g, z - az], [x, y1, z], r * 1.15, r * 0.9, c);
+}
+function shopLash(P, x, y, z, r = 0.12, h = 0.16) { P.lathe(x, y - h / 2, z, [[r, 0], [r * 1.08, h * 0.5], [r, h]], 6, toneOf(PAL.rope, hash(x, y, z), 0.3)); }
+/**
+ * A roof plane laid in overlapping courses: a, b the eave corners (left to right seen from outside), c, d the ridge corners over b and a.
+ * o: { col, seed, th (how proud a course's foot stands), rag (how uneven its edge is, in courses), v (spread of tone), moss, under }.
+ */
+function shopCourses(P, a, b, c, d, rows, cols, o) {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [(c[0] + d[0] - a[0] - b[0]) / 2, (c[1] + d[1] - a[1] - b[1]) / 2, (c[2] + d[2] - a[2] - b[2]) / 2];
+  let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const nl = Math.hypot(...n); n = n.map((q) => q / nl);
+  const at = (s, t, h) => [0, 1, 2].map((k) => (a[k] + (b[k] - a[k]) * s) * (1 - t) + (d[k] + (c[k] - d[k]) * s) * t + n[k] * h), th = o.th ?? 0.05, sd = o.seed ?? 1, v = o.v ?? 0.3, rag = o.rag ?? 0;
+  const under = o.under ?? mulc(o.col, 0.55); P.quad(at(1, 0, -0.03), at(0, 0, -0.03), at(0, 1, -0.03), at(1, 1, -0.03), under);
+  for (let j = 0; j < rows; j++) {
+    const t0 = j / rows, t1 = Math.min(1, (j + 1.12) / rows), e = (i) => t0 - (j ? rag * hash(i, j, sd) : rag * 0.45 * hash(i, 9, sd)) / rows;
+    for (let i = 0; i < cols; i++) {
+      const s0 = i / cols, s1 = (i + 1) / cols, h = hash(i * 1.7, j * 2.3, sd), e0 = e(i), e1 = o.step ? e0 : e(i + 1), tk = th * (0.75 + 0.5 * hash(i, j, sd + 4));
+      let col = toneOf(o.col, h, v); const m = (o.moss ?? 0) * (1 - t0 * 0.7); if (hash(i, j, sd + 8) < m) col = mixc(col, PAL.moss, 0.3 + 0.35 * hash(j, i, sd));
+      const A = at(s0, e0, tk), B = at(s1, e1, tk), lo = mulc(col, 1.1), hi = mulc(col, 0.74);
+      P.gquad(A, B, at(s1, t1, 0.012), at(s0, t1, 0.012), lo, lo, hi, hi);
+      P.gquad(at(s0, e0, -0.03), at(s1, e1, -0.03), B, A, mulc(col, 0.5), mulc(col, 0.5), mulc(col, 0.8), mulc(col, 0.8));
+    }
+  }
+}
+/** The spans of [-half, half] that openings leave free over the height y0..y1. */
+function shopSpans(x0, x1, y0, y1, ops) {
+  let S = [[x0, x1]]; const m = (y0 + y1) / 2;
+  for (const q of ops) if (m > q.v0 && m < q.v1) S = S.flatMap(([a, b]) => (q.u1 <= a || q.u0 >= b ? [[a, b]] : [[a, q.u0], [q.u1, b]].filter(([c, d]) => d - c > 0.02)));
+  return S;
+}
+/** Rows of heights from y0 to y1 about h tall that also break at the openings' heads and sills. */
+function shopRows(y0, y1, ops, h) {
+  const V = [...new Set([y0, y1, ...ops.flatMap((q) => [q.v0, q.v1])])].filter((v) => v >= y0 && v <= y1).sort((a, b) => a - b), R = [];
+  for (let i = 0; i + 1 < V.length; i++) { const n = Math.max(1, Math.round((V[i + 1] - V[i]) / h)); for (let k = 0; k < n; k++) R.push([V[i] + (V[i + 1] - V[i]) * k / n, V[i] + (V[i + 1] - V[i]) * (k + 1) / n]); }
+  return R;
+}
+/** Lapped weatherboards on the face z = 0 facing +z; half(y) gives the half width at a height (a gable narrows). */
+function shopLaps(P, W, y0, y1, ops, o) {
+  const half = o.half ?? (() => W / 2);
+  shopRows(y0, y1, ops, o.h ?? 0.23).forEach(([ya, yb], r) => {
+    const ha = half(ya), hb = half(yb), cut = (hash(r, o.seed, 6) - 0.5) * W * 0.6;
+    for (const [a, b] of shopSpans(-ha, ha, ya, yb, ops)) for (const [s, e] of (cut > a + 0.4 && cut < b - 0.4 ? [[a, cut], [cut, b]] : [[a, b]])) {
+      let c = toneOf(o.col, hash(r, Math.round(s * 5), o.seed), o.v ?? 0.3); if (ya < 0.5 && !o.clean) c = mulc(mixc(c, PAL.weed, 0.15), 0.8);
+      const s1 = s === -ha ? -hb : s, e1 = e === ha ? hb : e, lo = mulc(c, 1.06), hi = mulc(c, 0.84);
+      P.gquad([s, ya, 0.04], [e, ya, 0.04], [e1, yb, 0.008], [s1, yb, 0.008], lo, lo, hi, hi); P.quad([s, ya, 0], [e, ya, 0], [e, ya, 0.04], [s, ya, 0.04], mulc(c, 0.45));
+    }
+  });
+}
+/** Upright boards on the face z = 0 facing +z, tops at top(u), with battens over every other joint when o.batten. */
+function shopBoards(P, W, y0, top, ops, o) {
+  const T = typeof top === 'number' ? () => top : top, U = [...new Set([-W / 2, W / 2, ...(o.peak ? [0] : []), ...ops.flatMap((q) => [q.u0, q.u1])])].sort((a, b) => a - b), bw = o.bw ?? 0.27; let id = 0;
+  for (let i = 0; i + 1 < U.length; i++) {
+    const n = Math.max(1, Math.round((U[i + 1] - U[i]) / bw));
+    for (let k = 0; k < n; k++, id++) {
+      const a = U[i] + (U[i + 1] - U[i]) * k / n, b = U[i] + (U[i + 1] - U[i]) * (k + 1) / n, um = (a + b) / 2, z = o.flat ? 0 : (id % 2) * 0.022, c = toneOf(o.col, hash(id, o.seed, 5), o.v ?? 0.34);
+      let S = [[y0, 1e9]]; for (const q of ops) if (um > q.u0 && um < q.u1) S = S.flatMap(([p, r]) => (q.v1 <= p || q.v0 >= r ? [[p, r]] : [[p, q.v0], [q.v1, r]].filter(([s, e]) => e - s > 0.03)));
+      for (const [p, r] of S) {
+        const ta = Math.min(r, T(a)), tb = Math.min(r, T(b)), rg = o.rag ? -o.rag * hash(id, 3, o.seed) : 0; if (Math.max(ta, tb) - p < 0.03) continue;
+        const lo = mulc(p < 0.4 ? mixc(c, PAL.weed, 0.12) : c, 0.72);
+        P.gquad([a - 0.02, p, z], [b + 0.02, p, z], [b + 0.02, tb + rg, z], [a - 0.02, ta + rg, z], lo, lo, c, c);
+        if (o.batten && k) P.box(a, (p + ta) / 2, 0.035, 0.05, ta - p, 0.05, mulc(c, 0.8), { skip: '-z-y+y' });
+      }
+    }
+  }
+}
+/** Brickwork on the face z = 0 facing +z: a mortar-dark ground and most of the bricks proud of it, each its own tone. */
+function shopBricks(P, W, y0, y1, ops, o) {
+  const h = o.h ?? 0.2, bw = o.bw ?? 0.46, R = shopRows(y0, y1, ops, h);
+  for (const [ya, yb] of shopRows(y0, y1, ops, 9)) for (const [a, b] of shopSpans(-W / 2, W / 2, ya, yb, ops)) P.quad([a, ya, 0], [b, ya, 0], [b, yb, 0], [a, yb, 0], mulc(o.col, 0.72));
+  R.forEach(([ya, yb], r) => {
+    for (const [a, b] of shopSpans(-W / 2, W / 2, ya, yb, ops)) for (let u = a - (r % 2) * bw / 2; u < b; u += bw) {
+      const p = Math.max(a, u) + 0.015, q = Math.min(b, u + bw) - 0.015, k = hash(r, Math.round(u * 9), o.seed); if (q - p < 0.08 || k < (o.skip ?? 0.12)) continue;
+      let c = toneOf(mixc(o.col, lin('#b9775a'), hash(k * 50, r) * 0.45), k, 0.42); if (o.soot) c = mixc(c, PAL.soot, o.soot((p + q) / 2, ya) * 0.8);
+      P.quad([p, ya + 0.013, 0.016], [q, ya + 0.013, 0.016], [q, yb - 0.013, 0.016], [p, yb - 0.013, 0.016], c);
+    }
+  });
+}
+/** A brick box: four faces of brickwork standing on y0, a flat top. */
+function shopBrickBox(P, x0, x1, z0, z1, y0, y1, o) {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  for (const [x, z, ry, W, k] of [[cx, z1, 0, x1 - x0, 'f'], [cx, z0, Math.PI, x1 - x0, 'b'], [x1, cz, Math.PI / 2, z1 - z0, 'r'], [x0, cz, -Math.PI / 2, z1 - z0, 'l']]) {
+    if ((o.no || '').includes(k)) continue; P.push(x, 0, z, ry); shopBricks(P, W, y0, y1, (o.ops && o.ops[k]) || [], { ...o, seed: o.seed + k.charCodeAt(0) }); P.pop();
+  }
+  P.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], mulc(o.col, 0.6));
+}
+/** A stone sill under a wall: coursed blocks outside, a flat top, W long and t thick, on the face frame. */
+function shopSill(P, W, y0, y1, t, seed) { P.box(0, (y0 + y1) / 2, -t / 2, W, y1 - y0, t, mulc(PAL.stone, 0.62), { skip: '-y' }); P.push(0, 0, 0.035); Kit.blocksFace(P, W, y0, y1 + 0.01, (u, y) => toneOf(PAL.stone, hash(Math.round(u * 5), Math.round(y * 9), seed), 0.4), 0.26, 0.6, seed); P.pop(); P.box(0, y1 + 0.02, -t / 2 + 0.03, W + 0.04, 0.05, t + 0.06, mulc(PAL.stoneL, 0.92)); }
+/** Posts, head and sill round an opening. */
+function shopFrame(P, q, col, t = 0.1, d = 0.16) {
+  const h = q.v1 - q.v0, u = (q.u0 + q.u1) / 2, w = q.u1 - q.u0;
+  for (const s of [-1, 1]) P.box(u + s * (w / 2 + t / 2), (q.v0 + q.v1) / 2, 0, t, h, d, col, { skip: '-y+y' });
+  P.box(u, q.v1 + t / 2, 0.01, w + 2 * t + 0.08, t, d + 0.03, mulc(col, 1.05)); if (q.v0 > 0.3) P.box(u, q.v0 - t / 2, 0.02, w + 2 * t + 0.1, t, d + 0.08, mulc(col, 0.95));
+}
+/** A plank leaf (door or shutter) hanging down from y 0 to -h, u 0..w, with ledges and iron straps. */
+function shopLeaf(P, w, h, col, seed, o = {}) {
+  const n = Math.max(2, Math.round(w / 0.24));
+  for (let i = 0; i < n; i++) P.box((i + 0.5) * w / n, -h / 2, (i % 2) * 0.008, w / n - 0.012, h - 0.02 * hash(i, seed), 0.045, toneOf(col, hash(i, seed, 2), 0.3), { skip: (i ? '-x' : '') + (i < n - 1 ? '+x' : '') + (o.one ? '-z' : '') });
+  const y = o.ledges ?? [-0.16 * h, -0.84 * h];
+  for (const sz of o.one ? [1] : [1, -1]) { const sk = { skip: sz > 0 ? '-z' : '+z' }; for (const v of y) P.box(w / 2, v, sz * 0.04, w - 0.08, 0.11, 0.035, mulc(col, 0.7), sk); if (o.brace) P.beam([0.1, y[1] + 0.05, sz * 0.038], [w - 0.1, y[0] - 0.05, sz * 0.038], 0.03, mulc(col, 0.74), 0.1); }
+  if (o.straps) for (const v of y) P.box(o.right ? w - w * 0.33 : w * 0.33, v, 0.062, w * 0.62, 0.05, 0.02, PAL.iron, { skip: '-z-y' });
+  if (o.ring) P.box(o.right ? 0.14 : w - 0.14, -h * 0.52, 0.05, 0.05, 0.18, 0.05, PAL.iron);
+}
+/** A tool hanging on a wall (face z = 0, facing +z), its top at (x, y). */
+function shopTool(P, k, x, y) {
+  const H = lin('#a8713f'), M = IRON_L, B = { skip: '-z' }; P.push(x, y, 0.045);
+  P.box(0, 0.02, -0.01, 0.03, 0.03, 0.09, WOOD_D, { skip: '-z-y' });
+  if (k === 'saw') { P.box(0, -0.09, 0, 0.15, 0.17, 0.035, H, B); P.quad([-0.07, -0.17, 0], [0.07, -0.17, 0], [0.03, -0.68, 0], [-0.03, -0.68, 0], M); }
+  else if (k === 'hammer') { P.box(0, -0.06, 0, 0.2, 0.07, 0.06, M, B); P.box(0, -0.24, 0, 0.035, 0.34, 0.035, H, B); }
+  else if (k === 'mallet') { P.box(0, -0.08, 0, 0.22, 0.13, 0.1, mulc(H, 1.2), B); P.box(0, -0.28, 0, 0.035, 0.3, 0.035, H, B); }
+  else if (k === 'axe') { P.box(0, -0.3, 0, 0.035, 0.56, 0.035, H, B); P.quad([-0.02, -0.2, 0.01], [-0.02, -0.06, 0.01], [0.17, -0.02, 0.01], [0.17, -0.25, 0.01], M); }
+  else if (k === 'square') { P.box(0, -0.2, 0, 0.05, 0.36, 0.025, H, B); P.box(0.13, -0.05, 0, 0.26, 0.05, 0.012, M, B); }
+  else if (k === 'chisel') { P.box(0, -0.08, 0, 0.045, 0.15, 0.045, H, B); P.box(0, -0.24, 0, 0.032, 0.18, 0.015, M, B); }
+  else if (k === 'tongs') for (const s of [-1, 1]) { P.beam([s * 0.05, -0.62, 0], [-s * 0.03, -0.16, 0], 0.022, PAL.iron); P.beam([-s * 0.03, -0.16, 0], [s * 0.04, 0, 0], 0.026, PAL.iron); }
+  else if (k === 'coil') { P.push(0, -0.2, 0, 0, Math.PI / 2); P.lathe(0, -0.03, 0, [[0.12, 0], [0.2, 0], [0.2, 0.07], [0.12, 0.07]], 8, PAL.rope); P.pop(); }
+  else if (k === 'brace') { P.box(0, -0.05, 0, 0.09, 0.04, 0.04, H, B); P.beam([0, -0.05, 0], [0, -0.14, 0], 0.025, M); P.beam([0, -0.14, 0], [0.11, -0.16, 0], 0.025, M); P.beam([0.11, -0.16, 0], [0.11, -0.3, 0], 0.03, H); P.beam([0.11, -0.3, 0], [0, -0.32, 0], 0.025, M); P.beam([0, -0.32, 0], [0, -0.55, 0], 0.022, M); }
+  P.pop();
+}
+/** A work bench standing on y0: a thick plank top at h, legs, a shelf, along local x. */
+function shopBench(P, len, dep, h, y0, col, seed, o = {}) {
+  const n = 3; for (let i = 0; i < n; i++) P.box(0, h - 0.05, -dep / 2 + dep * (i + 0.5) / n, len + 0.06 * hash(i, seed), 0.1, dep / n - 0.012, toneOf(col, hash(i, seed, 3), 0.25));
+  const m = Math.max(1, Math.round(len / 1.6)); for (let i = 0; i <= m; i++) for (const s of [-1, 1]) P.box(-len / 2 + 0.12 + (len - 0.24) * i / m, (y0 + h - 0.1) / 2, s * (dep / 2 - 0.1), 0.11, h - 0.1 - y0, 0.11, mulc(col, 0.62), { skip: '-y+y' });
+  P.box(0, h - 0.17, dep / 2 - 0.1, len - 0.16, 0.13, 0.06, mulc(col, 0.72)); if (o.shelf !== false) P.box(0, y0 + 0.24, 0, len - 0.12, 0.05, dep - 0.16, mulc(col, 0.66));
+}
+function shopVice(P, x, y, z) {   // jaws to the front, the screw and its bar
+  const c = lin('#3f5560'); P.box(x, y + 0.09, z - 0.06, 0.2, 0.18, 0.12, c); P.box(x, y + 0.02, z + 0.1, 0.1, 0.1, 0.26, mulc(c, 0.8)); P.box(x, y + 0.09, z + 0.14, 0.2, 0.18, 0.08, c);
+  P.beam([x, y + 0.02, z + 0.2], [x, y + 0.02, z + 0.36], 0.045, IRON_L); P.beam([x - 0.15, y - 0.02, z + 0.34], [x + 0.15, y + 0.06, z + 0.34], 0.025, IRON_L);
+}
+/** Trodden ground round a working building: flush with the yard, its edge sunk into the grass, with chips or ash scattered on it. */
+function shopYard(K, f, cx, cz, rx, rz, seed, col, fleck = null, n = 20) {
+  const P = K.P, y = -0.045, R = [], O = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = (0.92 + 0.16 * hash(i, seed, 1)) / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), 0.25), x = cx + c * rx * k, z = cz + s * rz * k, ox = cx + c * (rx * k + 0.35), oz = cz + s * (rz * k + 0.35), [wx, wz] = toWorld(f, ox, oz);
+    R.push([x, y, z]); O.push([ox, Math.min(K.H(wx, wz) - f.y - 0.04, y), oz]);
+  }
+  const mid = mulc(col, 1.08), rim = mulc(col, 0.95), gr = mixc(col, lin('#5d7a34'), 0.6);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; P.gquad([cx, y, cz], R[j], R[i], [cx, y, cz], mid, rim, rim, mid); P.gquad(R[i], R[j], O[j], O[i], rim, rim, gr, gr); }
+  if (fleck) for (let i = 0; i < 22; i++) { const a = hash(i, seed, 3) * 6.28, r = Math.sqrt(hash(i, seed, 4)) * 0.85, x = cx + Math.cos(a) * rx * r, z = cz + Math.sin(a) * rz * r, s = 0.04 + 0.06 * hash(i, 5, seed), t = hash(i, 6, seed) * 3; P.quad([x - s * Math.cos(t), y + 0.012, z + s * Math.sin(t)], [x + s, y + 0.012, z + s * 0.4], [x + s * Math.cos(t), y + 0.012, z - s * Math.sin(t)], [x - s * 0.6, y + 0.012, z - s * 0.7], toneOf(fleck, hash(i, seed), 0.4)); }
+}
+/** A lantern hanging at (x, y, z) from `up` m above it: iron cage, four panes that light at night. */
+function shopLamp(K, x, y, z, up = 0.4, tag = 1) {
+  const { P, G } = K, lit = [1.0, 0.8, 0.46], hot = [1, 0.94, 0.72], off = [0.4, 0.38, 0.3];
+  P.box(x, y - 0.15, z, 0.24, 0.05, 0.24, PAL.iron); P.lathe(x, y + 0.13, z, [[0.18, 0], [0.06, 0.11], [0.0, 0.14]], 4, PAL.iron); P.box(x, y + 0.24 + up / 2, z, 0.025, up + 0.04, 0.025, PAL.iron);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(x + sx * 0.1, y, z + sz * 0.1, 0.025, 0.28, 0.025, PAL.iron, { skip: '-y+y' });
+  G.tag = tag; for (const [sx, sz, ry] of [[0, 1, 0], [0, -1, Math.PI], [1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2]]) { G.push(x + sx * 0.085, y, z + sz * 0.085, ry); G.gquad([-0.085, -0.13, 0], [0.085, -0.13, 0], [0.085, 0.13, 0], [-0.085, 0.13, 0], off, off, mulc(off, 0.8), mulc(off, 0.8), lit, lit, hot, hot); G.pop(); }
+}
+/** Warm light on the floor (seen from above) round (x, z), fading out over r (rx, rz when not round); additive, lit at night. */
+function shopPool(K, x, z, y, rx, rz, s, tag = 1, n = 12) {
+  const Wl = K.Wl, c0 = [0, 0, 0], C = [s, s * 0.55, 0].map((k) => mulc(PAL.glow, k)), p = (r, k) => { const a = k / n * Math.PI * 2; return [x + Math.sin(a) * rx * r, y, z + Math.cos(a) * rz * r]; }; Wl.tag = tag;
+  for (let k = 0; k < n; k++) { Wl.gquad([x, y, z], p(0.5, k), p(0.5, k + 1), [x, y, z], c0, c0, c0, c0, C[0], C[1], C[1], C[0]); Wl.gquad(p(0.5, k), p(1, k), p(1, k + 1), p(0.5, k + 1), c0, c0, c0, c0, C[1], C[2], C[2], C[1]); }
+}
+/** A soft glow in the air in front of a fire, facing the frame's +z at z. */
+function shopHalo(K, x, y, z, rx, ry, s, tag = 1, n = 12) {
+  const Wl = K.Wl, c0 = [0, 0, 0], C = [s, s * 0.4, 0].map((k) => mulc(PAL.glow, k)), p = (r, k) => { const a = k / n * Math.PI * 2; return [x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r, z]; }; Wl.tag = tag;
+  for (let k = 0; k < n; k++) { Wl.gquad([x, y, z], p(0.45, k), p(0.45, k + 1), [x, y, z], c0, c0, c0, c0, C[0], C[1], C[1], C[0]); Wl.gquad(p(0.45, k), p(1, k), p(1, k + 1), p(0.45, k + 1), c0, c0, c0, c0, C[1], C[2], C[2], C[1]); }
+}
+/** A bed of coals w x d at (x, y, z): glowing lumps, dull red by day and bright at night, on a dark bed. */
+function shopEmbers(K, x, y, z, w, d, seed, n = 9) {
+  K.P.box(x, y - 0.03, z, w, 0.06, d, COAL); K.G.tag = 1;
+  for (let i = 0; i < n; i++) {
+    const h = hash(i, seed, 1), px = x + (hash(i, seed, 2) - 0.5) * w * 0.78, pz = z + (hash(i, seed, 3) - 0.5) * d * 0.78, r = (0.09 + 0.07 * h) * Math.min(1.2, w * 1.4), t = 0.05 + 0.06 * h, dk = lin('#5a1c0c'), md = lin('#e0641c'), lo = lin('#a8300c'), hi = lin('#ffb04a');
+    for (let k = 0; k < 4; k++) { const a = k * 1.571 + h * 3, b = a + 1.571; K.G.gquad([px + Math.sin(a) * r, y - 0.005, pz + Math.cos(a) * r], [px + Math.sin(b) * r, y - 0.005, pz + Math.cos(b) * r], [px, y + t, pz], [px, y + t, pz], dk, dk, md, md, lo, lo, hi, hi); }
+  }
+}
+/** Cord wood stacked along local x: len long, h high, log ends to +z. */
+function shopStack(P, len, h, dep, seed) {
+  const r = 0.09, rows = Math.round(h / (r * 1.75)), n = Math.round(len / (r * 2.05));
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n - (j % 2); i++) {
+    const x = -len / 2 + r + (i + (j % 2) * 0.5) * r * 2.05, y = r * 0.9 + j * r * 1.75, k = hash(i, j, seed); if (j === rows - 1 && k < 0.35) continue;
+    P.push(x, y, dep / 2 + 0.06 * (k - 0.5), 0, -Math.PI / 2, k); const c = toneOf(k < 0.5 ? WOOD : DRIFT_D, k, 0.4); P.lathe(0, 0, 0, [[r * (0.8 + 0.25 * k), 0], [r * (0.8 + 0.25 * k), dep]], 5, c); P.lathe(0, 0, 0, [[0, 0], [r * (0.8 + 0.25 * k), 0]], 5, toneOf(CHIP, k, 0.35)); P.pop();
+  }
+}
+/** Split fish hanging by the tail from (x, y, z): two sides opened flat, copper from the smoke (or pale: salted, not yet smoked). */
+function smokeFish(P, x, y, z, ry, seed, s = 1, pale = 0) {
+  const h = hash(seed, 3, 7), c = mixc(mixc(lin('#c98a45'), lin('#8a4f28'), h), lin('#d9cdb4'), pale), d = mulc(c, 0.62), e = mulc(c, 1.25), L = (0.4 + 0.12 * h) * s, w = 0.1 * s;
+  P.push(x, y, z, ry + (h - 0.5) * 0.5); const Q = (a, b, q, r, ca, cb, cq, cr) => P.gquad(a, b, q, r, ca, cb, cq, cr);
+  P.tri([-0.05 * s, 0.02, 0], [0.05 * s, 0.02, 0], [0, -0.1 * s, 0], d);
+  for (const k of [-1, 1]) Q([0, -0.08 * s, 0], [k * w, -L * 0.45, 0.035], [k * w * 0.6, -L, 0.02], [0, -L * 0.93, -0.01], d, c, d, e);
+  P.pop();
+}
+/** A bar of hanging fish from (x0, y, z0) to (x1, y, z1), n fish turned by ry. */
+function smokeBar(P, x0, z0, x1, z1, y, n, ry, seed, s = 1, pale = 0) {
+  P.beam([x0, y, z0], [x1, y, z1], 0.045, mulc(DRIFT_D, 0.8));
+  for (let i = 0; i < n; i++) { const t = (i + 0.5 + 0.3 * (hash(i, seed) - 0.5)) / n; smokeFish(P, x0 + (x1 - x0) * t, y - 0.02, z0 + (z1 - z0) * t, ry, seed * 7 + i, s, pale); }
+}
+/** Local boxes from edges: x0, x1, z0, z1. */
+const wallBox = (x0, x1, z0, z1) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2 });
+
+/** Workshop, step 1: a saltbox roof of thatch on driftwood poles, a split-log bench with the tools hung over it, a plank on sawhorses. */
+function shopShelter(K, f, seed) {
+  const P = K.P, X = 2.5, zb = -1.6, zf = 1.6, hb = 2.02, hf = 2.42, zr = 0.45, hr = 3.2, bx = [];
+  shopYard(K, f, 0, 0.2, 3.2, 2.5, seed, TROD, CHIP);
+  // poles: three along the front, three at the back, two up to the ridge; plates, braces and lashings
+  [-X, 0, X].forEach((x, i) => { shopPole(K, f, x, zf, hf, 0.095, i + 1, (hash(i, 3) - 0.5) * 0.24, 0.05); shopPole(K, f, x, zb, hb, 0.09, i + 5, (hash(i, 8) - 0.5) * 0.2, -0.05); bx.push(wallBox(x - 0.12, x + 0.12, zf - 0.12, zf + 0.12)); });
+  const dk = toneOf(DRIFT_D, 0.6);
+  shopLog(P, [-X - 0.45, hf, zf], [X + 0.4, hf + 0.03, zf], 0.075, 0.085, dk); shopLog(P, [-X - 0.4, hb, zb], [X + 0.45, hb - 0.02, zb], 0.08, 0.07, dk); shopLog(P, [-X - 0.5, hr, zr], [X + 0.5, hr, zr], 0.085, 0.08, dk);
+  for (const x of [-X, X]) { shopLog(P, [x, hb - 0.1, zb - 0.4], [x, hr, zr], 0.055, 0.055, DRIFT); shopLog(P, [x, hf - 0.25, zf + 0.35], [x, hr, zr], 0.055, 0.055, DRIFT); shopLog(P, [x, hf - 0.02, zf], [x, hb - 0.02, zb], 0.06, 0.06, dk); shopLog(P, [x, 2.2, zr], [x, hr, zr], 0.06, 0.06, DRIFT); }
+  for (const x of [-X, 0, X]) { shopLash(P, x, hf - 0.02, zf); shopLash(P, x, hb - 0.03, zb); }
+  for (const s of [-1, 1]) shopLog(P, [s * X, 1.75, zf], [s * (X - 0.6), hf - 0.02, zf], 0.045, 0.045, DRIFT);
+  // the thatch: a long slope to the back, a short one to the front, a bound ridge
+  const e = X + 0.5, T = { col: THATCH, seed, th: 0.12, rag: 0.55, v: 0.3, under: mulc(THATCH, 0.42) };
+  shopCourses(P, [-e, 2.0, zf + 0.72], [e, 2.0, zf + 0.72], [e, hr + 0.1, zr], [-e, hr + 0.1, zr], 4, 9, T);
+  shopCourses(P, [e, 1.73, zb - 0.62], [-e, 1.73, zb - 0.62], [-e, hr + 0.1, zr], [e, hr + 0.1, zr], 5, 9, { ...T, seed: seed + 3, moss: 0.12 });
+  shopLog(P, [-e - 0.06, hr + 0.14, zr], [e + 0.06, hr + 0.14, zr], 0.15, 0.15, mulc(THATCH, 0.8), 7);
+  for (let i = 0; i < 5; i++) { const x = -2.4 + i * 1.2; P.beam([x - 0.16, hr - 0.08, zr + 0.42], [x + 0.1, hr + 0.36, zr - 0.06], 0.045, DRIFT_D); P.beam([x + 0.16, hr - 0.08, zr - 0.42], [x - 0.1, hr + 0.36, zr + 0.06], 0.045, DRIFT_D); }
+  // a windbreak of odd boards on the weather end and along the back
+  P.push(X + 0.02, 0, -0.55, Math.PI / 2); shopBoards(P, 2.1, -0.14, (u) => 1.45 - 0.12 * u, [], { col: DRIFT, seed, rag: 0.22, bw: 0.24, v: 0.45 }); P.box(0, 0.35, -0.05, 2.1, 0.09, 0.05, DRIFT_D); P.box(0, 1.08, -0.05, 2.1, 0.09, 0.05, DRIFT_D); P.pop();
+  P.push(0, 0, zb - 0.06, Math.PI); shopLaps(P, 2 * X, 0.25, 1.3, [], { col: DRIFT, seed: seed + 2, v: 0.5, h: 0.26 }); P.pop();
+  bx.push(wallBox(X - 0.1, X + 0.12, zb, 0.55), wallBox(-X - 0.1, X, zb - 0.12, zb + 0.08));
+  // the bench: half a driftwood log, flat side up, on two stumps
+  P.push(-0.35, 0, -1.0); P.box(0, 0.79, 0, 2.9, 0.1, 0.62, toneOf(DRIFT, 0.75)); P.box(0, 0.7, 0, 2.7, 0.09, 0.42, DRIFT_D);
+  for (const x of [-1.05, 1.0]) P.lathe(x, -0.12, 0, [[0.27, 0], [0.23, 0.2], [0.22, 0.79]], 7, toneOf(WOOD, hash(x, 2), 0.3)); P.pop();
+  P.push(-1.2, 0.84, -1.0, 0.5); P.box(0, 0.05, 0, 0.3, 0.1, 0.1, lin('#a8713f')); P.box(0.02, 0.12, 0, 0.05, 0.07, 0.04, WOOD_D); P.pop();   // a plane, a mallet, a boat's block under repair
+  P.push(0.1, 0.84, -0.9, -0.4); P.box(0, 0.06, 0, 0.2, 0.12, 0.12, CHIP); P.box(0.22, 0.05, 0, 0.3, 0.035, 0.035, WOOD); P.pop(); P.lathe(-0.5, 0.84, -1.05, [[0.09, 0], [0.12, 0.06], [0.09, 0.12], [0, 0.13]], 7, WOOD_D);
+  bx.push(wallBox(-1.8, 1.1, -1.35, -0.68));
+  // the tool pole over it
+  shopLog(P, [-2.2, 1.72, zb + 0.12], [2.2, 1.7, zb + 0.12], 0.04, 0.04, DRIFT_D); for (const x of [-2.2, 2.2]) shopLog(P, [x, 1.71, zb + 0.14], [Math.sign(x) * X, 1.71, zb], 0.035, 0.035, DRIFT_D);
+  P.push(0, 0, zb + 0.14); [['saw', -1.7], ['hammer', -1.25], ['axe', -0.85], ['brace', -0.35], ['mallet', 0.1], ['chisel', 0.45], ['coil', 0.95]].forEach(([k, x]) => shopTool(P, k, x, 1.68)); P.pop();
+  // sawhorses with a plank half sawn through, the saw still in it
+  P.push(0.85, 0, 0.75, 0.12); for (const sx of [-0.62, 0.62]) { P.box(sx, 0.6, 0, 0.09, 0.09, 0.62, WOOD); for (const a of [-1, 1]) for (const b of [-1, 1]) P.beam([sx + a * 0.16, -0.08, b * 0.26], [sx, 0.6, b * 0.2], 0.055, WOOD_D); }
+  P.box(-0.12, 0.67, 0.08, 1.75, 0.05, 0.26, toneOf(CHIP, 0.6)); P.box(0.02, 0.66, -0.17, 1.95, 0.05, 0.16, toneOf(WOOD_L, 0.8)); P.push(0.38, 0.92, 0.08, 0, 0.5); P.quad([0, -0.26, 0.3], [0, 0.02, 0.24], [0, -0.06, -0.38], [0, -0.16, -0.38], IRON_L); P.box(0, -0.12, 0.36, 0.035, 0.17, 0.14, lin('#a8713f')); P.pop(); P.pop();
+  P.lathe(1.2, -0.045, 0.85, [[0.42, 0], [0.2, 0.05], [0, 0.08]], 7, CHIP);
+  bx.push(wallBox(-0.1, 1.85, 0.42, 1.08));
+  // driftwood waiting its turn, a chopping block with the hatchet in it, a bucket
+  P.push(-2.1, 0, -0.1, 1.45); for (let i = 0; i < 6; i++) { const z = ((i % 3) - 1) * 0.17 + (i > 2 ? 0.08 : 0), y = i > 2 ? 0.2 : 0.03; shopLog(P, [-0.7 - 0.1 * hash(i, 2), y, z], [0.65 + 0.2 * hash(i, 4), y + 0.02, z + 0.06], 0.085, 0.06, toneOf(DRIFT, hash(i, 6), 0.45), 5); } P.pop();
+  P.lathe(2.0, -0.1, 0.05, [[0.25, 0], [0.23, 0.5], [0, 0.5]], 8, (x, y) => (y > f.y + 0.38 ? CHIP : WOOD)); P.beam([2.0, 0.42, 0.05], [2.22, 0.78, 0.22], 0.04, lin('#a8713f')); P.box(2.0, 0.44, 0.05, 0.05, 0.16, 0.2, IRON_L, { ry: 0.9 });
+  bx.push(wallBox(1.8, 2.25, -0.17, 0.28));
+  shopLamp(K, -1.1, 1.82, 0.45, 1.1); shopPool(K, -0.6, 0.3, -0.02, 2.6, 2.0, 0.5);
+  return { boxes: bx, walk: [{ x0: -3.0, x1: 3.0, z0: -2.0, z1: 2.4, y: -0.045 }], spots: { bench: [-0.6, 0, -0.1], door: [-1.25, 0, 2.7] }, top: f.y + hr + 0.4 };
+}
+
+/** Shingled gable roof over x0..x1, z0..z1 with the ridge along x ('x') or z ('z'), eaves at y, rise rh; verge boards and a ridge board. */
+function shopGable(P, x0, x1, z0, z1, y, rh, ax, o) {
+  const oe = o.oe ?? 0.4, ov = o.ov ?? 0.35, L = ax === 'x' ? x1 - x0 : z1 - z0, D = ax === 'x' ? z1 - z0 : x1 - x0, sl = rh / (D / 2), h = L / 2 + ov, e = D / 2 + oe, ye = y - oe * sl, yr = y + rh, tr = o.trim ?? PAL.trim;
+  P.push((x0 + x1) / 2, 0, (z0 + z1) / 2, ax === 'x' ? 0 : Math.PI / 2);
+  shopCourses(P, [-h, ye, e], [h, ye, e], [h, yr, 0], [-h, yr, 0], o.rows ?? 7, o.cols ?? 12, o); shopCourses(P, [h, ye, -e], [-h, ye, -e], [-h, yr, 0], [h, yr, 0], o.rows ?? 7, o.cols ?? 12, { ...o, seed: o.seed + 5 });
+  for (const s of [-1, 1]) for (const d of [-1, 1]) P.beam([s * h, ye - 0.05, d * e], [s * h, yr - 0.03, 0], 0.07, tr, 0.2);
+  for (const d of [-1, 1]) { P.box(0, ye - 0.07, d * (e - 0.03), 2 * h, 0.11, 0.05, mulc(tr, 0.85)); }
+  P.box(0, yr + 0.05, 0, 2 * h + 0.06, 0.1, 0.2, mulc(o.col, 0.7)); P.pop();
+}
+/** A shutter over the opening q hung from its head and propped open by a stick. */
+function shopHatch(P, q, col, seed, open = 1.0) {
+  const w = q.u1 - q.u0 + 0.12, h = q.v1 - q.v0 + 0.06; P.push(q.u0 - 0.06, q.v1 + 0.02, 0.07, 0, -open); shopLeaf(P, w, h, col, seed); P.pop();
+  const y = q.v1 + 0.02 - h * 0.9 * Math.cos(open), z = 0.07 + h * 0.9 * Math.sin(open); P.beam([q.u1 - 0.12, q.v0 - 0.02, 0.08], [q.u1 - 0.12, y, z - 0.03], 0.035, DRIFT);
+}
+/** Workshop, step 2: lapped boards on a stone sill, shutters propped open on every side, the bench with its vice under a board of tools. */
+function shopToolShop(K, f, seed) {
+  const P = K.P, X = 2.7, Z = 2.0, H = 2.6, rh = 1.55, sy = 0.32, wall = lin('#94724f'), TEAL = lin('#3f7476'), TRIM = lin('#e4dac2'), bx = [], fl = 0.06;
+  shopYard(K, f, 0, 0.5, 3.7, 3.1, seed, TROD, CHIP);
+  const door = { u0: -0.6, u1: 0.6, v0: fl, v1: 2.12 }, wl = { u0: -2.25, u1: -1.05, v0: 1.0, v1: 1.95 }, wr = { u0: 1.05, u1: 2.25, v0: 1.0, v1: 1.95 }, side = { u0: -0.65, u1: 0.65, v0: 1.0, v1: 1.95 };
+  const gab = (y) => (y <= H ? Z : Z * Math.max(0.02, 1 - (y - H) / rh)), LP = { col: wall, seed, v: 0.34 };
+  // front, back, right, left: a stone sill, boards, frames
+  for (const [x, z, ry, W, ops, k] of [[0, Z, 0, 2 * X, [door, wl, wr], 0], [0, -Z, Math.PI, 2 * X, [], 1], [X, 0, Math.PI / 2, 2 * Z, [side], 2], [-X, 0, -Math.PI / 2, 2 * Z, [side], 3]]) {
+    P.push(x, 0, z, ry);
+    if (k === 0) for (const s of [-1, 1]) { P.push(s * (X + 0.6) / 2, 0, 0.02); shopSill(P, X - 0.6 + 0.04, -0.2, sy, 0.2, seed + s); P.pop(); } else { P.push(0, 0, 0.02); shopSill(P, W + 0.08, -0.2, sy, 0.2, seed + k); P.pop(); }
+    shopLaps(P, W, sy, k < 2 ? H : H + rh, ops, { ...LP, seed: seed + k, half: k < 2 ? undefined : gab, clean: true });
+    for (const q of ops) shopFrame(P, q, TRIM, 0.09, 0.15); if (k !== 1) for (const q of ops) if (q !== door) shopHatch(P, q, TEAL, seed + k + q.u0, k === 3 ? 0.62 : 1.02);
+    for (const s of [-1, 1]) P.box(s * (W / 2 - 0.02), (sy + H - 0.12) / 2, 0.02, 0.13, H - sy - 0.12, 0.13, TRIM, { skip: '-y+y' });
+    if (k > 1) { P.box(0, 3.35, 0.05, 0.46, 0.5, 0.05, TRIM); for (let i = 0; i < 4; i++) P.box(0, 3.18 + i * 0.11, 0.09, 0.36, 0.08, 0.02, TEAL, { rx: 0.6 }); }
+    P.pop();
+  }
+  bx.push(wallBox(-X - 0.08, -0.6, Z - 0.12, Z + 0.1), wallBox(0.6, X + 0.08, Z - 0.12, Z + 0.1), wallBox(-X - 0.08, X + 0.08, -Z - 0.1, -Z + 0.12), wallBox(X - 0.12, X + 0.1, -Z, Z), wallBox(-X - 0.1, -X + 0.12, -Z, Z));
+  shopGable(P, -X, X, -Z, Z, H, rh, 'x', { col: lin('#75614c'), seed, th: 0.045, rag: 0.3, step: true, v: 0.4, moss: 0.16, trim: TRIM, rows: 6, cols: 11 });
+  for (const x of [-X + 0.1, 0, X - 0.1]) { P.box(x, H - 0.06, 0, 0.13, 0.15, 2 * Z - 0.1, WOOD_D); for (const s of [-1, 1]) P.beam([x, H, s * (Z - 0.05)], [x, H + rh - 0.1, 0], 0.09, WOOD_D); }
+  // floor, doorstep, the door standing open into the room
+  K.P.push(0, 0, 0); deck(K, -X + 0.02, X - 0.02, -Z + 0.02, Z - 0.02, fl, toneOf(WOOD_L, 0.4), 'x'); K.P.pop(); P.box(0, fl - 0.04, Z, 1.2, 0.08, 0.3, PAL.stoneL); P.box(0, -0.06, Z + 0.42, 1.5, 0.1, 0.5, toneOf(PAL.stone, 0.8));
+  P.push(-0.57, 2.1, Z - 0.05, Math.PI / 2 - 0.12); shopLeaf(P, 1.1, 2.0, TEAL, seed + 9, { brace: true, straps: true, ring: true }); P.pop(); bx.push(wallBox(-0.68, -0.46, 0.86, Z));
+  // the bench along the back wall, its vice, and the tool board over it
+  P.push(-0.35, 0, -1.48); shopBench(P, 3.7, 0.78, 0.92, fl, toneOf(WOOD_L, 0.5), seed); shopVice(P, 1.2, 0.92, 0.36); P.pop(); bx.push(wallBox(-2.25, 1.55, -1.9, -1.07));
+  P.push(-0.35, 0, -Z + 0.05); shopBoards(P, 3.5, 1.2, 2.32, [], { col: lin('#d8c79e'), seed: seed + 4, flat: true, v: 0.16, bw: 0.35 }); P.box(0, 2.34, 0.03, 3.6, 0.06, 0.08, TEAL); P.box(0, 1.2, 0.03, 3.6, 0.06, 0.08, TEAL);
+  [['saw', -1.5, 2.26], ['saw', -1.22, 2.26], ['axe', -0.9, 2.24], ['hammer', -0.5, 2.24], ['mallet', -0.14, 2.24], ['brace', 0.2, 2.24], ['square', 0.45, 2.24], ['chisel', 0.92, 2.22], ['chisel', 1.04, 2.22], ['chisel', 1.16, 2.22], ['tongs', 1.4, 2.24], ['chisel', -0.5, 1.72], ['chisel', -0.38, 1.72], ['square', 0.72, 1.6]].forEach(([k, x, y]) => shopTool(P, k, x, y)); P.pop();
+  P.push(-1.5, 0.92, -1.4, 0.3); P.box(0, 0.05, 0, 0.34, 0.1, 0.1, lin('#a8713f')); P.box(0.05, 0.13, 0, 0.05, 0.08, 0.04, WOOD_D); P.pop(); P.push(-0.5, 0.92, -1.4, -0.15); P.box(0, 0.04, 0, 1.3, 0.05, 0.14, CHIP); P.pop();
+  P.push(0.85, 1.05, -1.02, 0, 0, 0.1); P.box(0, 0.02, 0, 0.05, 0.32, 0.05, WOOD_L); P.pop();   // an oar's loom held in the vice
+  // a shelf of tins and a nail chest under the right-hand shutter, a stool
+  P.box(2.38, 0.42, 0.5, 0.42, 0.74, 1.7, toneOf(WOOD, 0.4)); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { P.box(2.155, 0.24 + j * 0.33, -0.06 + i * 0.55, 0.03, 0.27, 0.48, toneOf(WOOD_L, hash(i, j)), { skip: '+x' }); P.box(2.13, 0.24 + j * 0.33, -0.06 + i * 0.55, 0.03, 0.04, 0.12, PAL.brass, { skip: '+x-z+z' }); }
+  [['#b0402f', 0.0], ['#e0b04a', 0.28], ['#3f6f8a', 0.52], ['#efe6d2', 1.05]].forEach(([c, z], i) => P.lathe(2.4, 0.79, z, [[0.09, 0], [0.09, 0.17], [0, 0.17]], 7, lin(c))); bx.push(wallBox(2.13, 2.6, -0.4, 1.38));
+  P.lathe(-1.2, fl, -0.55, [[0.05, 0], [0.05, 0.5], [0.19, 0.5], [0.19, 0.56], [0, 0.57]], 8, WOOD); for (const a of [0, 2.1, 4.2]) P.beam([-1.2 + Math.cos(a) * 0.2, fl, -0.55 + Math.sin(a) * 0.2], [-1.2 + Math.cos(a) * 0.08, 0.55, -0.55 + Math.sin(a) * 0.08], 0.04, WOOD_D); bx.push(wallBox(-1.36, -1.04, -0.71, -0.39));
+  // outside: a rack of planks and oars along the back, a grindstone by the left wall, a crate and a butt by the door
+  for (const x of [-1.7, 0, 1.7]) footPost(K, f, x, -Z - 0.62, 1.55, 0.09, WOOD_D);
+  P.push(0, 0, -Z - 0.32, Math.PI); for (const x of [-1.7, 0, 1.7]) { for (const y of [0.45, 1.0]) P.box(x, y, 0.02, 0.07, 0.07, 0.6, WOOD_D); }
+  for (let i = 0; i < 7; i++) { const r = i < 4 ? 0 : 1; P.box((hash(i, 3) - 0.5) * 0.7, 0.51 + r * 0.55 + (i % 2) * 0.06, (((i * 5) % 4) - 1.5) * 0.12, 4.1 - hash(i, 5) * 0.8, 0.05, 0.13, toneOf(i % 3 ? WOOD_L : DRIFT, hash(i, 7), 0.4)); } P.pop();
+  bx.push(wallBox(-2.2, 2.2, -Z - 0.66, -Z - 0.06));
+  P.push(-X - 0.62, 0, 0.95, 0.0); P.push(0, 0.62, 0, 0, 0, Math.PI / 2); P.lathe(0, -0.06, 0, [[0, 0], [0.33, 0], [0.33, 0.12], [0, 0.12]], 12, toneOf(PAL.stoneL, 0.4)); P.pop(); for (const s of [-1, 1]) for (const t of [-1, 1]) P.beam([s * 0.13, -0.1, t * 0.36], [s * 0.13, 0.62, t * 0.05], 0.06, WOOD); P.box(0, 0.2, 0, 0.2, 0.16, 0.62, WOOD_D); P.beam([0.0, 0.62, 0], [-0.3, 0.62, 0], 0.035, PAL.iron); P.beam([-0.3, 0.62, 0], [-0.3, 0.42, 0.06], 0.03, PAL.iron); P.pop(); bx.push(wallBox(-X - 0.95, -X - 0.42, 0.55, 1.35));
+  prop(K, 'barrel', 2.95, Z + 0.35, 0, f, 11); prop(K, 'crate', 2.2, Z + 0.5, 0.25, f, 0.75, 3); bx.push(wallBox(1.9, 3.3, Z + 0.1, Z + 0.8));
+  // the sign: a mallet and a chisel crossed on a round board
+  P.beam([0.86, 2.5, Z], [0.86, 2.5, Z + 0.85], 0.045, PAL.iron); P.beam([0.86, 2.2, Z + 0.03], [0.86, 2.48, Z + 0.5], 0.03, PAL.iron); for (const z of [0.4, 0.74]) P.box(0.86, 2.43, Z + z, 0.02, 0.12, 0.02, PAL.iron);
+  P.push(0.86, 2.13, Z + 0.57, Math.PI / 2); P.push(0, 0, 0, 0, Math.PI / 2); P.lathe(0, -0.025, 0, [[0, 0], [0.27, 0], [0.27, 0.05], [0, 0.05]], 10, TRIM); P.pop(); for (const s of [-1, 1]) { P.box(-0.02, 0, s * 0.035, 0.035, 0.34, 0.02, WOOD_D, { rz: 0.7 }); P.box(0.1, 0.12, s * 0.036, 0.17, 0.1, 0.025, WOOD, { rz: 0.7 }); P.box(0.02, 0, s * 0.04, 0.035, 0.36, 0.02, TEAL, { rz: -0.7 }); } P.pop();
+  // light: one lantern over the bench, one by the door
+  shopLamp(K, -0.35, 2.12, -0.95, 0.3); P.beam([-0.82, 2.42, Z], [-0.82, 2.42, Z + 0.42], 0.04, PAL.iron); shopLamp(K, -0.82, 2.1, Z + 0.4, 0.04);
+  K.Wl.push(-0.35, 0, -Z + 0.14); shopHalo(K, 0, 1.6, 0, 2.1, 1.0, 0.42); K.Wl.pop(); shopPool(K, -0.3, -0.4, fl + 0.02, 1.9, 1.4, 0.55); shopPool(K, -0.3, Z + 1.3, -0.02, 1.7, 1.25, 0.6);
+  return { boxes: bx, walk: [{ x0: -X, x1: X, z0: -Z, z1: Z + 0.15, y: fl }, { x0: -3.4, x1: 3.4, z0: -2.7, z1: 3.3, y: -0.045 }], spots: { bench: [0.4, 0, -0.35], door: [0, 0, Z + 1.3] }, top: f.y + H + rh + 0.3 };
+}
+/** An anvil on its stump at (x, z), the horn along local +x turned by ry. */
+function shopAnvil(P, x, z, y0, ry) {
+  P.push(x, y0, z, ry); P.lathe(0, 0, 0, [[0.27, 0], [0.24, 0.48], [0, 0.48]], 8, toneOf(WOOD, 0.4)); P.lathe(0, 0.36, 0, [[0.262, 0], [0.262, 0.06]], 8, PAL.iron);
+  const c = lin('#4a4f55'); P.box(0, 0.52, 0, 0.34, 0.08, 0.22, c); P.box(0, 0.6, 0, 0.18, 0.1, 0.13, mulc(c, 0.8)); P.box(-0.02, 0.71, 0, 0.44, 0.13, 0.17, c); P.box(-0.02, 0.78, 0, 0.42, 0.012, 0.15, IRON_L);
+  P.push(0.2, 0.72, 0, 0, 0, -Math.PI / 2); P.lathe(0, 0, 0, [[0.075, 0], [0.05, 0.14], [0, 0.26]], 6, c); P.pop(); P.box(0.02, 0.81, 0.02, 0.05, 0.05, 0.34, lin('#a8713f'), { ry: 0.5 }); P.box(-0.06, 0.82, -0.12, 0.17, 0.07, 0.07, IRON_L, { ry: 0.5 }); P.pop();
+}
+/** A ship's wheel in the plane z = 0, r to the rim. */
+function shopWheel(P, x, y, z, r) {
+  const c = lin('#8a4f2a'); P.push(x, y, z, 0, Math.PI / 2); P.lathe(0, -0.03, 0, [[r, 0], [r, 0.06], [r * 0.82, 0.06], [r * 0.82, 0]], 12, c); P.lathe(0, -0.05, 0, [[r * 0.2, 0], [r * 0.2, 0.1], [0, 0.12]], 7, PAL.brass); P.pop();
+  P.push(x, y, z); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; P.beam([Math.cos(a) * r * 0.18, Math.sin(a) * r * 0.18, 0], [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, 0], 0.045, mulc(c, 1.15)); } P.pop();
+}
+/** A smith's hearth: a brick table with the fire on it, a brick hood on iron straps narrowing into the chimney; it faces +z. */
+function shopHearth(K, x, z, w, d, top, seed) {
+  const P = K.P, br = lin('#94503a'), y0 = -0.1, h = 0.84, hy = 1.72, h2 = 2.55, cw = 0.36, soot = (u, y) => (y > 0.5 ? 0.35 : 0);
+  P.push(x, 0, z); K.G.push(x, 0, z); K.Wl.push(x, 0, z);
+  shopBrickBox(P, -w / 2, w / 2, -d / 2, d / 2, y0, h, { col: br, seed, soot, ops: { f: [{ u0: -0.28, u1: 0.28, v0: 0.05, v1: 0.45 }] } }); P.box(0, h + 0.03, 0, w + 0.1, 0.07, d + 0.1, PAL.iron);
+  P.box(0, 0.2, d / 2 - 0.2, 0.56, 0.5, 0.02, COAL); P.box(0, 0.06, d / 2 - 0.08, 0.5, 0.06, 0.24, mulc(PAL.stoneD, 0.8));
+  for (const s of [-1, 1]) { P.box(s * (w / 2 - 0.1), h + 0.14, -0.05, 0.16, 0.18, d - 0.25, br); P.box(s * (w / 2 - 0.04), (h + hy) / 2, d / 2 - 0.05, 0.05, hy - h, 0.05, PAL.iron); }
+  P.box(0, (h + hy) / 2, -d / 2 + 0.07, w, hy - h + 0.1, 0.14, mixc(br, PAL.soot, 0.75)); shopEmbers(K, 0, h + 0.11, 0.02, w - 0.44, d - 0.34, seed, 11); for (const [a, b] of [[-0.25, 0.4], [0.22, -0.5]]) P.beam([a - 0.18, h + 0.14, b * 0.2], [a + 0.2, h + 0.2, -b * 0.2], 0.07, COAL);
+  P.beam([0.05, h + 0.17, 0.02], [0.25, h + 0.17, d / 2 + 0.35], 0.03, IRON_L);   // a bar heating in the fire
+  P.box(0, hy, 0, w + 0.08, 0.1, d + 0.08, PAL.iron, { skip: '-y' });
+  const c = (yy, a, b) => [[-a, yy, b], [a, yy, b], [a, yy, -b], [-a, yy, -b]], lo = c(hy + 0.05, w / 2, d / 2), hi = c(h2, cw, cw), H1 = 3; for (let i = 0; i < 4; i++) for (let j = 0; j < H1; j++) { const g = (k, t) => [0, 1, 2].map((q) => lo[k % 4][q] + (hi[k % 4][q] - lo[k % 4][q]) * t); P.quad(g(i, j / H1), g(i + 1, j / H1), g(i + 1, (j + 1) / H1), g(i, (j + 1) / H1), toneOf(mixc(br, PAL.soot, j ? 0.05 : 0.3), hash(i, j, seed), 0.35)); }
+  shopBrickBox(P, -cw, cw, -cw, cw, h2, top - 0.35, { col: br, seed: seed + 3, h: 0.26, bw: 0.4, skip: 0.42 });
+  P.box(0, top - 0.3, 0, 2 * cw + 0.16, 0.12, 2 * cw + 0.16, PAL.stoneD); shopBrickBox(P, -cw, cw, -cw, cw, top - 0.24, top - 0.04, { col: mixc(br, PAL.soot, 0.5), seed, h: 0.2, skip: 1 }); P.box(0, top, 0, 2 * cw + 0.2, 0.1, 2 * cw + 0.2, PAL.stoneL);
+  for (const s of [-1, 1]) P.lathe(s * 0.17, top + 0.04, 0, [[0.13, 0], [0.11, 0.26], [0.14, 0.32], [0.09, 0.34]], 7, lin('#b0603f'));
+  shopHalo(K, 0, h + 0.38, d / 2 - 0.1, w * 0.62, 0.62, 0.75); P.pop(); K.G.pop(); K.Wl.pop();
+}
+/** Workshop, step 3: a tall fitting hall with its gable to the front and wide doors on the long assembly bench; beside it an open forge. */
+function shopFitting(K, f, seed) {
+  const P = K.P, x0 = -1.7, x1 = 3.7, z0 = -2.4, z1 = 2.3, hx = 1.0, hz = -0.05, W = x1 - x0, D = z1 - z0, H = 3.05, rh = 1.95, sy = 0.42, fl = 0.05, bx = [], wall = lin('#4b4540'), RED = lin('#a4432f'), TRIM = lin('#ebe3d0'), ROOF = lin('#66786c');
+  shopYard(K, f, 0.1, 0.55, 4.9, 3.5, seed, mixc(TROD, lin('#7d7568'), 0.3), lin('#5a5650'), 26);
+  const dr = { u0: -1.3, u1: 1.3, v0: fl, v1: 2.55 }, gw = { u0: -0.42, u1: 0.42, v0: 3.2, v1: 4.05, dp: 0.1 }, bw = [-1, 1].map((s) => ({ u0: s * 1.65 - 0.6, u1: s * 1.65 + 0.6, v0: 1.4, v1: 2.35, dp: 0.1 })), sw = [-1.1, 1.0].map((u) => ({ u0: u - 0.5, u1: u + 0.5, v0: 1.25, v1: 2.3, dp: 0.1 }));
+  const peak = (u) => H + rh * (1 - Math.abs(u) / (W / 2)), BO = { col: wall, seed, batten: true, v: 0.42, bw: 0.3 };
+  for (const [x, z, ry, w, ops, k] of [[hx, z1, 0, W, [dr, gw], 0], [hx, z0, Math.PI, W, bw, 1], [x1, hz, Math.PI / 2, D, sw, 2], [x0, hz, -Math.PI / 2, D, [], 3]]) {
+    pushAll(K, x, 0, z, ry);
+    if (k === 0) for (const s of [-1, 1]) { P.push(s * (W / 2 + 1.3) / 2, 0, 0.03); shopSill(P, W / 2 - 1.3 + 0.06, -0.2, sy, 0.22, seed + s); P.pop(); } else { P.push(0, 0, 0.03); shopSill(P, w + 0.1, -0.2, sy, 0.22, seed + k); P.pop(); }
+    shopBoards(P, w, sy, k < 2 ? peak : H, ops, { ...BO, seed: seed + k, peak: k < 2 }); for (const s of [-1, 1]) P.box(s * (w / 2 - 0.02), (sy + H - 0.12) / 2, 0.03, 0.15, H - sy - 0.12, 0.14, TRIM, { skip: '-y+y' });
+    for (const q of ops) if (q === dr) shopFrame(P, q, TRIM, 0.13, 0.22); else { shopFrame(P, q, TRIM, 0.08, 0.13); Kit.dressOpening(P, K.G, q, { frame: TRIM, noLintel: true, wall, tag: 1 }); }
+    if (k < 2) P.box(0, H + 0.02, 0.05, W - 0.12, 0.13, 0.07, TRIM, { skip: '-z' }); popAll(K);
+  }
+  bx.push(wallBox(x0 - 0.1, hx - 1.3, z1 - 0.12, z1 + 0.16), wallBox(hx + 1.3, x1 + 0.1, z1 - 0.12, z1 + 0.16), wallBox(x0 - 0.1, x1 + 0.1, z0 - 0.12, z0 + 0.12), wallBox(x1 - 0.12, x1 + 0.12, z0, z1), wallBox(x0 - 0.12, x0 + 0.12, z0, z1));
+  // the roof, with a louvred lantern along the ridge that lets the heat and the glue pot's smell out
+  shopGable(P, x0, x1, z0, z1, H, rh, 'z', { col: ROOF, seed, th: 0.045, rag: 0.25, step: true, v: 0.32, moss: 0.1, trim: TRIM, rows: 6, cols: 9 });
+  P.push(hx, H + rh, hz); P.box(0, 0.12, 0, 0.92, 0.62, 2.5, mulc(wall, 0.8)); for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) P.box(s * 0.48, 0.05 + i * 0.105, 0, 0.09, 0.025, 2.3, toneOf(TRIM, hash(i, s), 0.15), { rz: s * -0.6 }); for (const z of [-1.24, 0, 1.24]) P.box(s * 0.47, 0.18, z, 0.08, 0.5, 0.09, TRIM); } P.pop();
+  shopGable(P, hx - 0.46, hx + 0.46, hz - 1.25, hz + 1.25, H + rh + 0.43, 0.36, 'z', { col: ROOF, seed: seed + 9, th: 0.04, step: true, v: 0.3, trim: TRIM, rows: 2, cols: 4, oe: 0.2, ov: 0.15 });
+  for (const z of [z0 + 0.12, hz, z1 - 0.12]) { P.box(hx, H - 0.02, z, W - 0.1, 0.17, 0.15, WOOD_D); P.box(hx, H + rh / 2, z, 0.13, rh, 0.13, WOOD_D); for (const s of [-1, 1]) P.beam([hx + s * 1.3, H, z], [hx + s * 0.02, H + rh * 0.62, z], 0.09, WOOD_D); }
+  // the wide doors folded back on the front wall, and the hoist over them
+  for (const s of [-1, 1]) { P.push(hx + s * 1.36 - (s < 0 ? 1.2 : 0), 2.52, z1 + 0.17); shopLeaf(P, 1.2, 2.42, RED, seed + s, { brace: true, straps: true, ring: true, right: s < 0, one: true }); P.pop(); }
+  P.box(hx, H + rh - 0.42, z1 + 0.55, 0.17, 0.2, 1.7, WOOD_D); P.beam([hx, H + rh - 1.0, z1 + 0.05], [hx, H + rh - 0.5, z1 + 0.85], 0.1, WOOD_D);
+  { const hy = H + rh - 0.52, zz = z1 + 1.2; P.box(hx, hy - 0.08, zz, 0.04, 0.2, 0.04, PAL.iron); P.box(hx, hy - 0.28, zz, 0.12, 0.26, 0.2, lin('#8a5a34')); for (const s of [-1, 1]) P.box(hx, hy - 0.8, zz + s * 0.07, 0.025, 0.85, 0.025, PAL.rope); P.box(hx, hy - 1.28, zz, 0.12, 0.24, 0.18, lin('#8a5a34')); P.box(hx, hy - 1.47, zz, 0.035, 0.18, 0.035, PAL.iron); P.box(hx + 0.05, hy - 1.56, zz, 0.13, 0.035, 0.035, PAL.iron); P.beam([hx, hy - 0.3, zz], [hx + 1.5, 1.5, z1 + 0.24], 0.022, PAL.rope); P.box(hx + 1.5, 1.45, z1 + 0.25, 0.05, 0.24, 0.05, PAL.iron); }
+  // the floor and the ramp up to it
+  deck(K, x0 + 0.02, x1 - 0.02, z0 + 0.02, z1 - 0.1, fl, toneOf(WOOD_L, 0.25), 'x'); P.quad([hx - 1.3, -0.06, z1 + 0.6], [hx + 1.3, -0.06, z1 + 0.6], [hx + 1.3, fl, z1 - 0.12], [hx - 1.3, fl, z1 - 0.12], toneOf(PAL.stoneL, 0.3));
+  // the long assembly bench across the back: a ship's wheel in hand, a run of brass fittings, two vices
+  P.push(hx, 0, z0 + 0.62); shopBench(P, W - 0.35, 0.92, 0.94, fl, lin('#b48a5c'), seed); shopVice(P, -1.75, 0.94, 0.44); shopVice(P, 1.9, 0.94, 0.44); shopWheel(P, 0, 1.6, -0.36, 0.44); P.box(0, 0.98, -0.3, 0.7, 0.08, 0.2, WOOD_D);
+  for (let i = 0; i < 6; i++) { const x = 0.55 + i * 0.19, y = 0.94; if (i % 2) { P.box(x, y + 0.03, 0.12, 0.05, 0.06, 0.05, PAL.brass); P.box(x, y + 0.07, 0.12, 0.05, 0.035, 0.24, PAL.brass); } else { P.box(x, y + 0.05, 0.12, 0.03, 0.1, 0.03, PAL.brass); P.lathe(x, y + 0.1, 0.12, [[0.03, 0], [0.075, 0.05], [0.07, 0.09]], 6, PAL.brass); } }
+  P.push(-0.9, 0.94, 0.1, 0.25); P.box(0, 0.05, 0, 0.36, 0.1, 0.11, lin('#a8713f')); P.box(0.05, 0.13, 0, 0.05, 0.08, 0.04, WOOD_D); P.pop(); P.push(-2.2, 0.94, -0.1); P.box(0, 0.12, 0, 0.36, 0.24, 0.34, toneOf(WOOD, 0.6)); P.pop(); P.push(1.3, 0.94, -0.2); P.lathe(0, 0, 0, [[0.13, 0], [0.13, 0.17], [0, 0.17]], 7, lin('#3f6f8a')); P.pop(); P.pop();
+  bx.push(wallBox(x0 + 0.15, x1 - 0.15, z0 + 0.1, z0 + 1.12));
+  // tools between the windows and along the left wall over a chest of drawers; a pillar drill and planks on the right
+  P.push(x0 + 0.05, 0, 0.35, Math.PI / 2); shopBoards(P, 2.5, 1.25, 2.4, [], { col: lin('#d8c79e'), seed: seed + 4, flat: true, v: 0.16, bw: 0.35 }); [['saw', -1.05], ['saw', -0.78], ['axe', -0.45], ['hammer', -0.1], ['mallet', 0.2], ['brace', 0.5], ['chisel', 0.78], ['chisel', 0.9], ['square', 1.03]].forEach(([k, x]) => shopTool(P, k, x, 2.3));
+  P.box(0, 0.5, 0.24, 2.3, 0.9, 0.44, toneOf(WOOD, 0.4)); for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { P.box(-0.84 + i * 0.56, 0.3 + j * 0.4, 0.475, 0.5, 0.34, 0.03, toneOf(WOOD_L, hash(i, j, 4)), { skip: '-z' }); P.box(-0.84 + i * 0.56, 0.3 + j * 0.4, 0.5, 0.13, 0.04, 0.03, PAL.brass, { skip: '-z-x+x' }); } shopLog(P, [-0.6, 1.02, 0.22], [0.5, 1.02, 0.28], 0.07, 0.05, CHIP); P.pop(); bx.push(wallBox(x0, x0 + 0.56, -0.85, 1.55));
+  { const c = lin('#3f5a4a'), X = x1 - 0.55, Zp = 0.2; P.box(X, fl + 0.05, Zp, 0.5, 0.1, 0.6, c); P.lathe(X, fl + 0.1, Zp, [[0.07, 0], [0.07, 1.75]], 7, IRON_L); P.box(X - 0.12, 0.95, Zp, 0.42, 0.06, 0.4, c); P.box(X - 0.12, 1.66, Zp, 0.42, 0.3, 0.24, c); P.lathe(X - 0.26, 1.2, Zp, [[0.02, 0], [0.045, 0.1], [0.045, 0.34]], 6, IRON_L); P.push(X - 0.12, 1.7, Zp + 0.16, 0, Math.PI / 2); P.lathe(0, -0.02, 0, [[0.19, 0], [0.25, 0], [0.25, 0.04], [0.19, 0.04]], 10, RED); P.pop(); P.box(X - 0.12, 1.7, Zp + 0.17, 0.44, 0.03, 0.03, RED); P.box(X - 0.12, 1.7, Zp + 0.17, 0.03, 0.44, 0.03, RED); bx.push(wallBox(X - 0.36, x1, Zp - 0.32, Zp + 0.32)); }
+  for (let i = 0; i < 6; i++) P.beam([x1 - 0.62 + (i % 2) * 0.09, fl, 1.15 + i * 0.13], [x1 - 0.16, 2.55 + 0.35 * hash(i, 4), 1.2 + i * 0.12], 0.045, toneOf(i % 2 ? WOOD_L : DRIFT, hash(i, 2), 0.35), 0.13); bx.push(wallBox(x1 - 0.72, x1, 1.05, 1.9));
+  // the forge: brick at the back, a low wall on the weather side, open to the front, the hearth and its bellows, anvil, quench tub
+  const fx = -4.5, fz = 0.95, br = lin('#94503a'), yr = (x) => 1.98 + (x - fx) * 0.27;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const a = fx + i * 0.7, c = z0 + j * 0.67; P.quad([a + 0.015, 0.0, c + 0.655], [a + 0.685, 0.0, c + 0.655], [a + 0.685, 0.0, c + 0.015], [a + 0.015, 0.0, c + 0.015], toneOf(lin('#8d877b'), hash(i, j, 5), 0.3)); } P.box((fx + x0) / 2, -0.07, (z0 + fz) / 2, x0 - fx, 0.12, fz - z0, mulc(PAL.stoneD, 0.6), { skip: '-y' });
+  shopBrickBox(P, fx - 0.1, x0, z0 - 0.08, z0 + 0.14, -0.2, 1.84, { col: br, seed: seed + 6, skip: 0.45, no: 'r' }); P.push((fx + x0) / 2, 0, z0 + 0.02, Math.PI); shopBoards(P, x0 - fx, 1.84, (u) => yr((fx + x0) / 2 - u) - 0.04, [], { col: wall, seed, v: 0.3 }); P.pop();
+  shopBrickBox(P, fx - 0.1, fx + 0.12, z0 + 0.14, fz - 0.08, -0.2, 0.92, { col: br, seed: seed + 7, skip: 0.45, no: 'b' }); P.box(fx + 0.01, 0.95, (z0 + fz) / 2, 0.3, 0.07, fz - z0 + 0.1, PAL.stoneL);
+  for (const [x, z] of [[fx, fz], [x0 - 0.14, fz]]) post(K, x, z, -0.2, yr(x) - 0.05, 0.16, WOOD_D); post(K, fx, -0.75, 0.95, yr(fx) - 0.05, 0.13, WOOD_D); P.beam([fx - 0.2, yr(fx - 0.2) - 0.1, fz], [x0, yr(x0) - 0.1, fz], 0.14, WOOD_D); P.box(fx, yr(fx) - 0.1, (z0 + fz) / 2, 0.14, 0.14, fz - z0, WOOD_D); P.beam([fx + 0.05, 1.45, fz], [fx + 0.6, yr(fx + 0.6) - 0.12, fz], 0.08, WOOD_D);
+  shopCourses(P, [fx - 0.45, yr(fx - 0.45), z0 - 0.35], [fx - 0.45, yr(fx - 0.45), fz + 0.4], [x0, yr(x0), fz + 0.4], [x0, yr(x0), z0 - 0.35], 6, 7, { col: ROOF, seed: seed + 2, th: 0.045, rag: 0.25, step: true, v: 0.32, moss: 0.1 });
+  for (const z of [z0 - 0.35, fz + 0.4]) P.beam([fx - 0.47, yr(fx - 0.47) - 0.05, z], [x0, yr(x0) - 0.05, z], 0.06, TRIM, 0.17); P.box(fx - 0.46, yr(fx - 0.46) - 0.06, (z0 + fz) / 2, 0.05, 0.12, fz - z0 + 0.75, mulc(TRIM, 0.85));
+  shopHearth(K, -2.78, -1.68, 1.4, 1.0, 5.75, seed + 1);
+  P.push(-4.02, 0.98, -1.68, Math.PI / 2); for (const s of [-1, 1]) P.box(0, s * 0.13 + 0.05, -0.1, 0.5, 0.04, 0.6, WOOD, { rx: s * -0.12 }); P.box(0, 0.05, -0.12, 0.44, 0.2, 0.5, lin('#5a2f22')); P.beam([0, 0.05, 0.18], [0, -0.03, 0.62], 0.08, PAL.iron); P.box(0, -0.5, -0.1, 0.4, 0.88, 0.36, WOOD_D); P.beam([0.2, 0.22, -0.3], [0.32, 0.42, 0.75], 0.045, WOOD_L); P.pop();
+  shopAnvil(P, -3.35, -0.2, 0, 0.35); P.lathe(-4.05, 0, 0.35, [[0.26, 0], [0.31, 0.55], [0.27, 0.55], [0.26, 0.45]], 9, toneOf(WOOD, 0.7)); P.lathe(-4.05, 0.47, 0.35, [[0.27, 0], [0, 0.001]], 9, WATER_D); for (const y of [0.12, 0.42]) P.lathe(-4.05, y, 0.35, [[0.285 + y * 0.09, 0], [0.285 + y * 0.09, 0.05]], 9, PAL.iron);
+  P.push(x0 - 0.12, 0, -0.35, -Math.PI / 2); P.box(0, 1.8, 0.03, 1.2, 0.07, 0.05, WOOD); for (const [k, x] of [['tongs', -0.45], ['tongs', -0.2], ['hammer', 0.08], ['tongs', 0.32], ['hammer', 0.52]]) shopTool(P, k, x, 1.78); P.pop();
+  bx.push(wallBox(fx - 0.12, x0, z0 - 0.1, z0 + 0.16), wallBox(fx - 0.14, fx + 0.14, z0, fz + 0.08), wallBox(-3.52, -2.04, z0, -1.1), wallBox(-4.38, -3.52, z0, -1.35), wallBox(-3.62, -3.05, -0.45, 0.05), wallBox(-4.36, -3.74, 0.05, 0.66), wallBox(x0 - 0.24, x0, fz - 0.1, fz + 0.1));
+  // outside: an anchor against the right-hand wall, a butt, iron bar stock by the forge
+  P.push(x1 + 0.32, 0, -0.1, Math.PI / 2, -0.2); P.box(0, 0.72, 0, 0.1, 1.55, 0.1, PAL.iron); P.box(0, 1.28, 0, 0.09, 0.09, 1.0, WOOD_D); for (const s of [-1, 1]) { P.beam([0, 0.0, 0], [s * 0.38, 0.16, 0], 0.1, PAL.iron); P.beam([s * 0.38, 0.16, 0], [s * 0.5, 0.42, 0], 0.09, PAL.iron); P.box(s * 0.47, 0.36, 0.0, 0.05, 0.22, 0.2, PAL.iron, { rz: s * -0.4 }); } P.pop(); P.push(x1 + 0.3, 1.5, -0.1, 0, 0, Math.PI / 2); P.lathe(0, -0.02, 0, [[0.07, 0], [0.12, 0], [0.12, 0.04], [0.07, 0.04]], 8, PAL.iron); P.pop();
+  bx.push(wallBox(x1, x1 + 0.72, -0.65, 0.45)); prop(K, 'barrel', x1 + 0.5, 1.6, 0, f, 6); bx.push(wallBox(x1 + 0.12, x1 + 0.88, 1.22, 1.98));
+  // light: a lantern over the bench, one on the hoist beam's side of the doors, the fire in the forge
+  shopLamp(K, hx - 0.9, 2.35, -0.6, 0.5); shopLamp(K, hx + 1.1, 2.35, -0.6, 0.5); P.beam([x0 + 0.02, 2.6, z1], [x0 + 0.02, 2.6, z1 + 0.42], 0.04, PAL.iron); shopLamp(K, x0 + 0.02, 2.28, z1 + 0.4, 0.04);
+  K.Wl.push(hx, 0, z0 + 0.16); shopHalo(K, 0, 1.6, 0, 2.6, 1.25, 0.45); K.Wl.pop(); shopPool(K, hx, 0, fl + 0.02, 2.5, 1.9, 0.6); shopPool(K, hx, z1 + 1.5, -0.02, 2.0, 1.4, 0.75); shopPool(K, -2.9, -0.4, 0.02, 1.5, 1.2, 0.9); shopPool(K, -3.0, 1.7, -0.02, 1.7, 1.0, 0.5);
+  return { boxes: bx, walk: [{ x0, x1, z0, z1: z1 + 0.12, y: fl }, { x0: fx, x1: x0, z0, z1: fz, y: 0 }, { x0: -4.6, x1: 4.8, z0: -2.8, z1: 3.9, y: -0.045 }], spots: { bench: [hx, 0, -0.75], door: [hx - 0.4, 0, z1 + 1.4] }, top: f.y + 6.1 };
+}
+// (end of the workshop and the smokehouse)
 function waterQuad(K, x0, x1, z0, z1, y, col = WATER) { K.P.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], col); }
 /** Stone pool: rim walls 0.35 thick round x0..x1, z0..z1 from deep below up to the rim height, a water surface at wy. */
 function pool(K, x0, x1, z0, z1, rim, wy, bottom, col = WATER, seed = 1) {
@@ -170,22 +557,8 @@ const B = {
   },
   workshop(K, f, lv) {
     const seed = 31; frames(K, f.x, f.y, f.z, f.ry);
-    if (lv === 1) {
-      Kit.plot(K, { ...f, w: 4.4, d: 3.2 }, { seed, stoop: 0.5 }); frames(K, f.x, f.y, f.z, f.ry);
-      openShed(K, f, 4.4, 3.2, 2.3, THATCH, seed, { rh: 1.0 });
-      prop(K, 'table', 0, -0.8, 0, f, 8); prop(K, 'crate', 1.5, -0.9, 0.2, f, 0.8, 3); prop(K, 'oars', -1.9, -1.2, 0.4, f);
-      for (const sx of [-0.6, 0.6]) { K.P.beam([sx, 0, 0.6], [sx + 0.2, 0.6, 0.8], 0.06, WOOD); K.P.beam([sx, 0, 1.0], [sx + 0.2, 0.6, 0.8], 0.06, WOOD); }   // sawhorses
-      K.P.box(0, 0.62, 0.8, 1.7, 0.05, 0.25, WOOD_L);
-      return { boxes: [{ x: 0, z: 0, hw: 2.4, hd: 1.8 }], spots: { bench: [0, 0.8, -0.8], door: [0, 0, 2.6] } };
-    }
-    const w = lv === 2 ? 5.4 : 7.0, s = { boards: true, wall: lin('#7d6a52'), roof: ROOFC.tarred, seed, big: { u: 0.6 }, chimney: lv === 3, chimneys: lv === 3 ? [-1] : [], moss: 0.4, canopy: false, door: lin('#4e3a2c') };
-    const b = Kit.buildHouse(K, { ...f, w, d: 4.2 }, s);
-    frames(K, f.x, f.y, f.z, f.ry);
-    if (lv === 3) {   // the metalworking hearth under its own hood at the back corner, and the long assembly bench outside
-      K.P.box(-w / 2 + 0.9, 0.5, -2.6, 1.4, 1.0, 1.0, PAL.brick); Kit.chimney(K.P, -w / 2 + 0.9, -2.6, 1.0, 4.6, { col: PAL.brick, seed, pots: 1, w: 0.6, d: 0.6 });
-      prop(K, 'table', 2.0, 3.0, 0, f, 9); prop(K, 'table', 3.4, 3.0, 0, f, 10); prop(K, 'barrel', -2.4, 2.6, 0, f, 11);
-    }
-    return { boxes: [{ x: 0, z: lv === 3 ? -0.4 : 0, hw: w / 2 + 0.2, hd: lv === 3 ? 2.7 : 2.3 }], spots: { bench: [2.6, 0.8, 3.0], door: [0, 0, 3.2] }, top: b.top };
+    if (lv === 1) return shopShelter(K, f, seed);
+    return lv === 2 ? shopToolShop(K, f, seed) : shopFitting(K, f, seed);
   },
   boatshed(K, f, lv) {   // on the shore: the slip runs down the local +z axis into the sea
     const seed = 41; frames(K, f.x, f.y, f.z, f.ry);
