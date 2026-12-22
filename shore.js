@@ -17,6 +17,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
+import { rockUniforms, PROP_HEAD, PROP_FRAG, wearGeo } from './rock-look.js';   // stone detail on the boulders
 import { strataMaterial, softenNormals } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
@@ -146,7 +147,8 @@ export function mats() {
   twinMaterial(solid2, 'plain'); twinMaterial(solid2, 'icol');
   // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
   const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    Object.assign(sh.uniforms, rockUniforms());
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PROP_HEAD()).replace('#include <color_fragment>', `#include <color_fragment>${PROP_FRAG()}
       {
         float wy = vTwWorld.y;
         float wet = 1.0 - smoothstep(0.05, 0.85, wy);
@@ -257,10 +259,10 @@ function libLod(key) { const e = libGeo(key); if (e.makeLod && !e.lodGeo) e.lodG
 
 function rockGeo(seed, rough, flat, squash = 1) {
   const g = blobGeo(1, rough, seed, flat), tc = new THREE.Color();
-  return new Builder(seed | 0).add(g, mat(0, 0, 0, 0, 0, 0, 1, squash, 1), (v) => {
+  return wearGeo(new Builder(seed | 0).add(g, mat(0, 0, 0, 0, 0, 0, 1, squash, 1), (v) => {
     const t = (v.y + 0.6) / 1.6, cr = 0.5 + 0.5 * N(v.x * 3.1 + seed, v.z * 3.1 + v.y * 2);
     return tc.copy(gray(0.7 + 0.38 * t)).multiplyScalar(0.86 + 0.22 * cr);
-  }, { jitter: 0.1 }).geometry();
+  }, { jitter: 0.1 }).geometry(), 0.55);
 }
 libAdd('rockA', () => rockGeo(3.3, 0.3, -0.45), 'rock');
 libAdd('rockB', () => rockGeo(11.7, 0.36, -0.35, 0.8), 'rock');
@@ -455,7 +457,7 @@ for (const k of ['grass', 'dunegrass', 'tussock', 'reeds', 'fern', 'flowers', 'u
 for (const k of ['rockA', 'rockB', 'rockC', 'slab']) KIND_OF[k] = 'rock';
 for (const k of ['driftwood']) KIND_OF[k] = 'log';
 const ROCK_DEFS = rockDefs();
-for (const [k, make] of Object.entries(ROCK_DEFS)) { if (k.endsWith('Lo')) continue; libAdd(k, make, 'rock', true, ROCK_DEFS[k + 'Lo'] || null); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
+for (const [k, make] of Object.entries(ROCK_DEFS)) { if (k.endsWith('Lo')) continue; libAdd(k, k.startsWith('granite') ? () => wearGeo(make(), 0.55) : make, 'rock', true, ROCK_DEFS[k + 'Lo'] || null); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
