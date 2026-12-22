@@ -5,7 +5,8 @@
 //   fetched    within FETCH_AT: import() of the package and its systems (no frame cost), then its warm() list goes to the warmer
 //   installed  within INSTALL_AT: systems install(ctx), one shore a frame, booked on the frame-build ledger
 //   hidden     past HIDE_AT: hide(true), and nothing of theirs is updated; shown again inside INSTALL_AT
-//   freed      past FREE_AT: dispose() through the dispose queue; the package stays loaded
+//   freed      past FREE_AT: dispose() through the dispose queue; the package stays loaded (5200: a shore left behind lets its people go
+//              before she is home, which is 6.6 km from the north, 7.2 from the coral; 2 km more than INSTALL_AT, so nothing flickers)
 //
 // It also says whose look and life tables rule where the boat (or the swimmer) is: region.js's current package changes over in
 // mid-channel, where the climate's weight passes a half (ENTER, LEAVE). That is not a change of world: the islands, the floor, the
@@ -23,7 +24,7 @@ import { NOW, setNow, partDistance } from '../oneworld.js';
 import { frameBudget } from '../lod.js';
 import HOME from './home/region.js';
 
-export const FETCH_AT = 7000, INSTALL_AT = 3200, HIDE_AT = 4200, FREE_AT = 7600, RETRY_AFTER = 30, ENTER = 0.5, LEAVE = 0.4;
+export const FETCH_AT = 7000, INSTALL_AT = 3200, HIDE_AT = 4200, FREE_AT = 5200, RETRY_AFTER = 30, ENTER = 0.5, LEAVE = 0.4;
 export const FAR = [
   { id: 'coral', load: () => import('./coral/region.js').then((m) => m.default) },
   { id: 'north', load: () => import('./north/region.js').then((m) => m.default) },
@@ -91,7 +92,8 @@ export function createNear({ world, warmer = null, ctx = {}, shared = () => [], 
         R.dist = d[R.id];
         if (R.status === 'failed') { R.failT += dt; if (R.failT >= RETRY_AFTER) R.status = 'far'; }
         if (R.status === 'far' && R.dist < FETCH_AT) fetch(R);
-        if (R.status === 'ready' && !R.shown && R.dist < INSTALL_AT && !built) { built = !R.sys; if (!R.sys && R.sysMod && R.sysMod.installSteps) begin(R); else show(R); }
+        if (R.making && !built) { built = true; begin(R); }   // (begun: finished, wherever she has gone meanwhile)
+        else if (R.status === 'ready' && !R.shown && R.dist < INSTALL_AT && !built) { built = !R.sys; if (!R.sys && R.sysMod && R.sysMod.installSteps) begin(R); else show(R); }
         else if (R.shown && R.dist > HIDE_AT) hide(R);
         if (R.sys && R.dist > FREE_AT) free(R);
         if (R.sys && R.shown) R.sys.update(dt);

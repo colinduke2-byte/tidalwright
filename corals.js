@@ -702,20 +702,20 @@ function* buildSiteGen(site, ctx) {
     }
   }
   /** coral on a dome: a crown on top (by the depth there) and a band on the flanks */
-  function dressDome(d, exposure, k = 1) {
+  function* dressDome(d, exposure, k = 1) {
     const area = Math.PI * d.r * d.r * d.ax * d.az, nTop = Math.round(area * 0.42 * k * dens), nSide = Math.round(d.r * Math.max(d.ax, d.az) * 3.2 * k * dens);
-    for (let i = 0; i < nTop; i++) { const a = r() * TAU, t = Math.sqrt(r()) * 0.8, lx = Math.sin(a) * d.r * t * d.ax, lz = Math.cos(a) * d.r * t * d.az; grow(d.x + lx * d.c + lz * d.s, d.z - lx * d.s + lz * d.c, exposure, { n: ri(1, 3), spread: 0.9 }); }
+    for (let i = 0; i < nTop; i++) { const a = r() * TAU, t = Math.sqrt(r()) * 0.8, lx = Math.sin(a) * d.r * t * d.ax, lz = Math.cos(a) * d.r * t * d.az; grow(d.x + lx * d.c + lz * d.s, d.z - lx * d.s + lz * d.c, exposure, { n: ri(1, 3), spread: 0.9 }); if ((i & 7) === 7) yield 2; }
     for (let i = 0; i < nSide; i++) {
       const a = r() * TAU, t = 0.82 + r() * 0.14, lx = Math.sin(a) * d.r * t * d.ax, lz = Math.cos(a) * d.r * t * d.az, x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c, y = top(x, z);
       const W = zoneWeights(-y, exposure * 0.6, R), side = { fan: (W.fan || 0.5) * 2, encrust: 2.5, tube: W.tube || 0.6, whip: W.whip || 0.3, coralline: 1, zoanthid: 0.8, vase: W.vase || 0.3, black: W.black || 0, plate: (W.plate || 0) * 1.2, leather: 0.5 };
-      grow(x, z, exposure, { weights: side, n: ri(1, 2), spread: 0.6 });
+      grow(x, z, exposure, { weights: side, n: ri(1, 2), spread: 0.6 }); if ((i & 7) === 7) yield 2;
     }
   }
-  function sandBits(x, z, rad, n) {   // the floor between: rubble, sea pens, coralline lumps, garden-eel sand
-    for (let i = 0; i < n; i++) { const a = r() * TAU, o = Math.sqrt(r()) * rad, xx = x + Math.sin(a) * o, zz = z + Math.cos(a) * o; cluster(pick(['rubble', 'rubble', 'rubble', 'pen', 'coralline']), xx, zz); }
+  function* sandBits(x, z, rad, n) {   // the floor between: rubble, sea pens, coralline lumps, garden-eel sand
+    for (let i = 0; i < n; i++) { const a = r() * TAU, o = Math.sqrt(r()) * rad, xx = x + Math.sin(a) * o, zz = z + Math.cos(a) * o; cluster(pick(['rubble', 'rubble', 'rubble', 'pen', 'coralline']), xx, zz); if ((i & 7) === 7) yield 2; }
   }
-  function grassEdge(rad, dMin, dMax, n) {
-    for (let i = 0, m = 0; i < n * 12 && m < n; i++) { const a = r() * TAU, d = Math.sqrt(r()) * rad, x = sx + Math.sin(a) * d, z = sz + Math.cos(a) * d, g = ground(x, z); if (-g < dMin || -g > dMax || top(x, z) > g + 0.1) continue; m++; cluster('grass', x, z, { n: ri(4, 10), spread: 2.2 }); }
+  function* grassEdge(rad, dMin, dMax, n) {
+    for (let i = 0, m = 0; i < n * 12 && m < n; i++) { const a = r() * TAU, d = Math.sqrt(r()) * rad, x = sx + Math.sin(a) * d, z = sz + Math.cos(a) * d, g = ground(x, z); if (-g < dMin || -g > dMax || top(x, z) > g + 0.1) continue; m++; cluster('grass', x, z, { n: ri(4, 10), spread: 2.2 }); if ((m & 7) === 7) yield 2; }
   }
   function blob(x, y, z, sx_, sy_, sz_, ry = r() * TAU, collide = true) { blobs.push({ x, y, z, sx: sx_, sy: sy_, sz: sz_, ry, collide }); }
   yield 1;
@@ -770,7 +770,7 @@ function* buildSiteGen(site, ctx) {
     for (let i = 0, m = 0; i < 260 && m < 46; i++) {
       const sG = -16 + r() * 18, uG = (r() - 0.5) * 2 * L, p = at(sG, uG), y = top(p.x, p.z);
       if (y > -1.5 || !patchy(p.x, p.z, 0.05, 0.05) || halo(p.x, p.z) || !reach(uG * FRINGE.grassK, sG)) continue;
-      m++; cluster('grass', p.x, p.z, { n: ri(4, 9), spread: 2.2 });
+      m++; cluster('grass', p.x, p.z, { n: ri(4, 9), spread: 2.2 }); if ((m & 7) === 7) yield 2;
     }
     for (const d of patchHeads) {   // one massive colony, a few sea rods and a ring of rubble
       const y = rocks.domeY(d, d.x, d.z); put(r() < 0.6 ? 'star' : 'brain', d.x, d.z, { y: Number.isFinite(y) ? y : undefined, s: 0.9 + r() * 0.5 });
@@ -779,17 +779,17 @@ function* buildSiteGen(site, ctx) {
       yield 3;
     }
     // reef flat: rubble, coralline and low corals in clumps
-    for (let i = 0; i < 150 * dens; i++) { const sF = 3 + r() * 9, uF = (r() - 0.5) * 2 * L, p = at(sF, uF); if (!patchy(p.x, p.z, 0.08, -0.1) || !reach(uF, sF)) continue; grow(p.x, p.z, 0.8, { n: ri(1, 2), weights: { rubble: 2.5, coralline: 1.6, zoanthid: 1, fire: 1.2, brain: 0.8, star: 0.6, finger: 0.8, carpet: 0.08 } }); if (i % 30 === 29) yield 3; }
+    for (let i = 0; i < 150 * dens; i++) { const sF = 3 + r() * 9, uF = (r() - 0.5) * 2 * L, p = at(sF, uF); if (!patchy(p.x, p.z, 0.08, -0.1) || !reach(uF, sF)) continue; grow(p.x, p.z, 0.8, { n: ri(1, 2), weights: { rubble: 2.5, coralline: 1.6, zoanthid: 1, fire: 1.2, brain: 0.8, star: 0.6, finger: 0.8, carpet: 0.08 } }); if (i % 8 === 7) yield 3; }
     // the crest: elkhorn stands and fire coral, thickest on the rock
-    for (let i = 0; i < 190 * dens; i++) { const s = 12 + r() * 8, u = (r() - 0.5) * 2 * L, p = at(s, u); if (!patchy(p.x, p.z, 0.07, -0.25) || !reach(u, s)) continue; grow(p.x, p.z, 1.0, { n: ri(1, 3) }); if (i % 30 === 29) yield 4; }
+    for (let i = 0; i < 190 * dens; i++) { const s = 12 + r() * 8, u = (r() - 0.5) * 2 * L, p = at(s, u); if (!patchy(p.x, p.z, 0.07, -0.25) || !reach(u, s)) continue; grow(p.x, p.z, 1.0, { n: ri(1, 3) }); if (i % 8 === 7) yield 4; }
     // fore reef: on the spurs, with the grooves left as white sand and rubble
     for (let i = 0; i < 300 * dens; i++) {
       const s = 20 + r() * 42, k = Math.round(((r() - 0.5) * 2 * L) / SPUR), u0 = spurAt(k * SPUR), u = u0 + (r() - 0.5) * 6.5, p = at(s, u);
       if (!patchy(p.x, p.z, 0.06, -0.3) || !reach(u, s)) continue;
-      grow(p.x, p.z, mix(0.7, 0.35, (s - 20) / 42)); if (i % 30 === 29) yield 5;
+      grow(p.x, p.z, mix(0.7, 0.35, (s - 20) / 42)); if (i % 8 === 7) yield 5;
     }
     for (const u0 of spurs) for (let i = 0; i < 3; i++) { const sR = 24 + r() * 34, uR = u0 + SPUR / 2 + (r() - 0.5) * 3, p = at(sR, uR); if (!reach(uR, sR)) continue; cluster(r() < 0.8 ? 'rubble' : 'pen', p.x, p.z, { n: 1 }); }
-    for (const d of rocks.domes) if (!d.crest && !patchHeads.includes(d)) { dressDome(d, d.spur ? 0.6 : 0.5, d.spur ? 0.55 : 0.8); yield 5; }
+    for (const d of rocks.domes) if (!d.crest && !patchHeads.includes(d)) { yield* dressDome(d, d.spur ? 0.6 : 0.5, d.spur ? 0.55 : 0.8); yield 5; }
     for (let i = 0; i < Math.min(3, R.anemones); i++) { const p = at(6 + r() * 30, (r() - 0.5) * L); put(r() < 0.6 ? 'anemone' : 'carpet', p.x, p.z, { occ: false }); }
     for (let i = 0; i < 4; i++) { const p = at(18, (r() - 0.5) * 80); anchors.ledges.push({ x: p.x, y: top(p.x, p.z), z: p.z, r: 1.5 }); }
   } else if (type === 'barrier') {
@@ -805,9 +805,9 @@ function* buildSiteGen(site, ctx) {
       if (k % 3 === 0) yield 2;
     }
     rocks.bounds(); yield 3;
-    for (let i = 0; i < rocks.domes.length; i++) { const d = rocks.domes[i]; dressDome(d, d.crest ? 1 : 0.55, d.crest ? 1.15 : 0.9); if (r() < 0.25) headAnchor(d); if (d.buttress && r() < 0.5) holesOn(d, 1); if (i % 4 === 3) yield 4; }
-    for (let i = 0; i < 160 * dens; i++) { const p = at(-14 + r() * 13, (r() - 0.5) * 2 * L); grow(p.x, p.z, 0.3); if (i % 40 === 39) yield 5; }   // the back reef
-    for (let i = 0; i < 40; i++) { const g = anchors.sand[(r() * anchors.sand.length) | 0]; if (g) sandBits(g.x, g.z, 3, 1); }
+    for (let i = 0; i < rocks.domes.length; i++) { const d = rocks.domes[i]; yield* dressDome(d, d.crest ? 1 : 0.55, d.crest ? 1.15 : 0.9); if (r() < 0.25) headAnchor(d); if (d.buttress && r() < 0.5) holesOn(d, 1); if (i % 4 === 3) yield 4; }
+    for (let i = 0; i < 160 * dens; i++) { const p = at(-14 + r() * 13, (r() - 0.5) * 2 * L); grow(p.x, p.z, 0.3); if (i % 8 === 7) yield 5; }   // the back reef
+    for (let i = 0; i < 40; i++) { const g = anchors.sand[(r() * anchors.sand.length) | 0]; if (g) yield* sandBits(g.x, g.z, 3, 1); }
     features.crest = { x: sx, z: sz, nx, nz, len: 2 * L };
     for (let i = 0; i < 5; i++) { const p = at(3, (r() - 0.5) * 90); anchors.ledges.push({ x: p.x, y: top(p.x, p.z), z: p.z, r: 1.6 }); }
   } else if (type === 'patch') {
@@ -825,15 +825,15 @@ function* buildSiteGen(site, ctx) {
     for (const d of heads) {   // every bommie its own little garden: one or two species dominate it
       const own = pick(GARDENS), own2 = pick(GARDENS), w0 = R.w[own], w1 = R.w[own2];
       R.w[own] = (w0 ?? 1) * 5; R.w[own2] = (w1 ?? 1) * 2.5;
-      dressDome(d, 0.45, 1.4); holesOn(d, 2);
+      { const g = dressDome(d, 0.45, 1.4); while (!g.next().done); } holesOn(d, 2);   // (in one go: the recipe's weights are bent while it is dressed)
       R.w[own] = w0; R.w[own2] = w1;
       for (let i = 0; i < 3; i++) { const a = r() * TAU, o = d.r * d.ax + 1.2 + r() * 1.6; cluster(r() < 0.75 ? 'rubble' : 'coralline', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
       anchors.sand.push({ x: d.x + (d.r + 4) * Math.sin(d.sd), z: d.z + (d.r + 4) * Math.cos(d.sd), r: 2.4 });
       yield 3;
     }
-    for (const d of rocks.domes) if (!heads.includes(d)) dressDome(d, 0.45, 0.8);
-    sandBits(sx, sz, site.r, 40);
-    grassEdge(site.r + 12, 3, 12, 30);
+    for (const d of rocks.domes) if (!heads.includes(d)) yield* dressDome(d, 0.45, 0.8);
+    yield* sandBits(sx, sz, site.r, 40);
+    yield* grassEdge(site.r + 12, 3, 12, 30);
     for (let i = 0; i < R.anemones + 2; i++) { const d = pick(heads); if (!d) continue; const a = r() * TAU, o = d.r * d.ax + 0.8 + r() * 1.5; put(r() < 0.6 ? 'anemone' : 'carpet', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o, { occ: false }); }
     features.bommies = heads.map((d) => ({ x: d.x, z: d.z, r: d.r, y: Math.min(d.y0 + d.H, d.ceil), top: d.y0 + d.H }));
   } else if (type === 'pinnacle') {
@@ -848,8 +848,8 @@ function* buildSiteGen(site, ctx) {
     }
     rocks.bounds(); yield 2;
     for (const d of rocks.domes) {
-      if (!d.spire) { dressDome(d, 0.3, 0.8); continue; }
-      dressDome(d, 0.6, 1.6);   // the crown
+      if (!d.spire) { yield* dressDome(d, 0.3, 0.8); continue; }
+      yield* dressDome(d, 0.6, 1.6);   // the crown
       // the flanks, all the way down: kinds by the depth of each spot, facing out of the rock
       for (let i = 0, n = Math.round(d.H * d.r * 1.6 * dens); i < n; i++) {
         const a = r() * TAU, t = 0.55 + r() * 0.42, lx = Math.sin(a) * d.r * t, lz = Math.cos(a) * d.r * t, x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c;
@@ -857,7 +857,7 @@ function* buildSiteGen(site, ctx) {
         const W = zoneWeights(depth, 0.5, R);
         const wall = { encrust: 2.4, fan: (W.fan || 0.4) * 1.6, whip: W.whip || 0.4, tube: W.tube || 0.5, vase: W.vase || 0.3, black: (W.black || 0) * 1.6, plate: (W.plate || 0) * 1.3, coralline: 0.8, cup: depth > 12 ? 1.2 : 0.3, zoanthid: 0.5, barrel: (W.barrel || 0) * 0.4 };
         grow(x, z, 0.5, { weights: wall, n: ri(1, 2), spread: 0.5 });
-        if (i % 80 === 79) yield 3;
+        if (i % 16 === 15) yield 3;
       }
       for (let i = 0; i < 10; i++) { const a = r() * TAU, o = d.rMax + 1 + r() * 4; cluster(pick(['barrel', 'barrel', 'whip', 'fan', 'rubble', 'black']), d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
       yield 4;
@@ -878,7 +878,7 @@ function* buildSiteGen(site, ctx) {
     // nearest bommie edge (m); the sand channels are where this is large
     const edge = (x, z) => { let m = 1e9; for (const d of bom) m = Math.min(m, Math.hypot(x - d.x, z - d.z) - d.r * Math.max(d.ax, d.az)); return m; };
     if (R.bleach) { const d = bom[(r() * bom.length) | 0]; if (d) { bleach.push({ x: d.x, z: d.z, r: d.r * 1.3 }); features.bleached = [{ x: d.x, z: d.z, r: d.r * 1.3 }]; } }
-    for (let i = 0; i < bom.length; i++) { dressDome(bom[i], 0.15, 1.7); if (i % 2 === 1) yield 2; }
+    for (let i = 0; i < bom.length; i++) { yield* dressDome(bom[i], 0.15, 1.7); if (i % 2 === 1) yield 2; }
     // a skirt of thickets around each head: one branching species per side, the calm water lets them grow tall
     const THICK = ['staghorn', 'staghorn', 'finger', 'lettuce', 'star', 'pillar', 'whip', 'fan', 'star', 'brain'];
     for (let i = 0; i < bom.length; i++) {
@@ -893,11 +893,11 @@ function* buildSiteGen(site, ctx) {
       if (i % 2 === 1) yield 3;
     }
     // the rest of the floor: coral only close to the heads, the channels get scattered sand life and nothing tall
-    for (let i = 0, m = 0; i < 900 && m < 220 * dens; i++) { const a = r() * TAU, o = Math.sqrt(r()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; if (edge(x, z) > 3.2) continue; m++; grow(x, z, 0.1); if (m % 30 === 29) yield 4; }
+    for (let i = 0, m = 0; i < 900 && m < 220 * dens; i++) { const a = r() * TAU, o = Math.sqrt(r()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; if (edge(x, z) > 3.2) continue; m++; grow(x, z, 0.1); if (m % 8 === 7) yield 4; }
     const chan = [];
     for (let i = 0; i < 400 && chan.length < 40; i++) { const a = r() * TAU, o = Math.sqrt(r()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; if (edge(x, z) > 4.5) chan.push({ x, z }); }
     for (let i = 0; i < chan.length; i++) { const c = chan[i]; if (i % 3 === 0) cluster(pick(['rubble', 'rubble', 'pen', 'pen', 'coralline']), c.x, c.z, { n: ri(1, 2) }); if (i < 10) anchors.sand.push({ x: c.x, z: c.z, r: 2.4 }); }
-    grassEdge(site.r + 18, 1.5, 9, 45);
+    yield* grassEdge(site.r + 18, 1.5, 9, 45);
     features.garden = { x: sx, z: sz, r: site.r };
     features.bommies = bom.map((d) => ({ x: d.x, z: d.z, y: Math.min(d.y0 + d.H, d.ceil), r: d.r * Math.max(d.ax, d.az) }));
     features.channels = chan.slice(0, 12);
@@ -910,11 +910,11 @@ function* buildSiteGen(site, ctx) {
       yield 2;
     }
     rocks.bounds(); yield 3;
-    for (let i = 0; i < rocks.domes.length; i++) { const d = rocks.domes[i]; dressDome(d, 0.2, 1.1); if (r() < 0.3) holesOn(d, 1); if (i % 4 === 3) yield 4; }
+    for (let i = 0; i < rocks.domes.length; i++) { const d = rocks.domes[i]; yield* dressDome(d, 0.2, 1.1); if (r() < 0.3) holesOn(d, 1); if (i % 4 === 3) yield 4; }
     // the great plates: shelves of plate coral as wide as a table, tiered down the slope
     for (let i = 0; i < 26; i++) { const p = at((r() - 0.5) * 50, (r() - 0.5) * 80); put('plate', p.x, p.z, { s: 1.6 + r() * 1.4, align: 0.75 }); }
     for (let i = 0; i < 18; i++) { const p = at((r() - 0.5) * 50, (r() - 0.5) * 80); cluster('black', p.x, p.z, { n: ri(1, 3), scale: 1.2 }); }
-    for (let i = 0; i < 120 * dens; i++) { const p = at((r() - 0.5) * 56, (r() - 0.5) * 90); grow(p.x, p.z, 0.15); if (i % 30 === 29) yield 5; }
+    for (let i = 0; i < 120 * dens; i++) { const p = at((r() - 0.5) * 56, (r() - 0.5) * 90); grow(p.x, p.z, 0.15); if (i % 8 === 7) yield 5; }
     features.twilight = { x: sx, z: sz, r: site.r };
   } else if (type === 'spurgroove') {
     features.grooves = [];
@@ -929,8 +929,8 @@ function* buildSiteGen(site, ctx) {
       if (k % 3 === 0) yield 2;
     }
     rocks.bounds(); yield 3;
-    for (let i = 0; i < rocks.domes.length; i++) { const d = rocks.domes[i], dd = -(d.y0 + d.H); dressDome(d, dd < 4 ? 0.9 : 0.6, 1.0); if (r() < 0.2) headAnchor(d); if (i % 4 === 3) yield 4; }
-    for (const g of features.grooves) { for (let t = 0; t < 1; t += 0.07) sandBits(mix(g.x0, g.x1, t), mix(g.z0, g.z1, t), 1.6, 1); yield 5; }
+    for (let i = 0; i < rocks.domes.length; i++) { const d = rocks.domes[i], dd = -(d.y0 + d.H); yield* dressDome(d, dd < 4 ? 0.9 : 0.6, 1.0); if (r() < 0.2) headAnchor(d); if (i % 4 === 3) yield 4; }
+    for (const g of features.grooves) { for (let t = 0; t < 1; t += 0.07) yield* sandBits(mix(g.x0, g.x1, t), mix(g.z0, g.z1, t), 1.6, 1); yield 5; }
   } else if (type === 'cave') {
     // a ridge along the slope, undercut on its seaward side into a cave you can swim into
     for (let u = -24; u <= 24; u += 4) { const p = at(-4 + Math.sin(u * 0.1) * 1.5, u), g = ground(p.x, p.z); rocks.add(p.x, p.z, 3.2 + r(), 3.5 + r() * 1.5, { ax: 1.4, az: 1, rot: along, pw: 2.4, seat: 'mid', ceil: g + 6 > -2.5 ? -2.5 : g + 6 }); }
@@ -958,8 +958,8 @@ function* buildSiteGen(site, ctx) {
       put(key, b.x + (r() - 0.5) * b.sx * 0.5, b.z + (r() - 0.5) * b.sz * 0.5, { y: b.y + b.sy * 0.8, align: 0, occ: false, s: 0.6 + r() * 0.4 });
     }
     for (let i = 0; i < 18; i++) { const a = r() * TAU, o = r() * 2.2, x = c.x + Math.sin(a) * o, z = c.z + Math.cos(a) * o; put(pick(['cup', 'encrust', 'rubble', 'zoanthid', 'coralline']), x, z, { occ: false }); }
-    for (const d of rocks.domes) { dressDome(d, 0.45, 1); yield 4; }
-    for (let i = 0; i < 200 * dens; i++) { const p = at(4 + r() * 26, (r() - 0.5) * 60); grow(p.x, p.z, 0.4); if (i % 30 === 29) yield 5; }
+    for (const d of rocks.domes) { yield* dressDome(d, 0.45, 1); yield 4; }
+    for (let i = 0; i < 200 * dens; i++) { const p = at(4 + r() * 26, (r() - 0.5) * 60); grow(p.x, p.z, 0.4); if (i % 8 === 7) yield 5; }
     for (let i = 0; i < R.anemones; i++) { const p = at(6 + r() * 12, (r() - 0.5) * 30); put(r() < 0.7 ? 'anemone' : 'carpet', p.x, p.z, { occ: false }); }
   }
   yield 6;
@@ -977,7 +977,7 @@ function* buildSiteGen(site, ctx) {
     else if (sig === 'staghornMaze') { for (let i = 0; i < 40; i++) { const a = r() * TAU, o = 2.5 + r() * 3; put('staghorn', p.x + Math.sin(a) * o, p.z + Math.cos(a) * o, { s: 1.2 + r() * 0.4 }); } features.signature = { kind: sig, x: p.x, z: p.z }; }
   }
   // halos of rubble at the foot of every head
-  for (let j = 0; j < rocks.domes.length; j++) { const d = rocks.domes[j]; if (j % 30 === 29) yield 6; if (d.spire || d.crest) continue; const a = r() * TAU, o = d.r * Math.max(d.ax, d.az) + 1 + r() * 1.5; cluster(r() < 0.75 ? 'rubble' : 'coralline', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
+  for (let j = 0; j < rocks.domes.length; j++) { const d = rocks.domes[j]; if (j % 8 === 7) yield 6; if (d.spire || d.crest) continue; const a = r() * TAU, o = d.r * Math.max(d.ax, d.az) + 1 + r() * 1.5; cluster(r() < 0.75 ? 'rubble' : 'coralline', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
   rocks.bounds();
   yield 7;
 

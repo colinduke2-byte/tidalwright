@@ -566,11 +566,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // ── the buildings, each with its plot, steps, windows, spill of light and roof
     const mkFlat = (x, y, z, yaw) => P.at(x, y, z, yaw);
     const roomed = [];   // the houses with a room to walk into (town-rooms.js)
-    const house = (key) => {
+    const house = function* (key) {
       const sp = specs.find((q) => q.key === key); if (!sp) return null;
       const f = sp.f, mark = Kit.markOf(Kt), cs = Math.cos(f.ry), sn = Math.sin(f.ry); Kt.key = key;
       if (sp.s.market) { boxes.push(Kit.marketHall(Kt, f, sp.s.seed)); return { f, sp, mark, cs, sn, hid: -1 }; }
-      const box = Kit.buildHouse(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key] }); Dress.dressHouse(Kt, f, sp, box, obstacles);
+      const box = yield* Kit.buildHouseSteps(Kt, f, { ...sp.s, ...Dress.kitOptions(key), room: ROOMS[key] }, over); if (over()) yield 'house'; yield* Dress.dressHouseSteps(Kt, f, sp, box, obstacles, over);
       const ri = boxes.length; boxes.push(box); const pl = box.plot; if (ROOMS[key]) roomed.push({ key, f, box, kind: ROOMS[key], from: ri });
       boxes.push({ x: f.x + pl.cx * cs + pl.cz * sn, z: f.z - pl.cx * sn + pl.cz * cs, hw: pl.hw, hd: pl.hd, rot: f.ry, top: f.y });
       if (doorsAcc && f.door) { doorsAcc.push({ f, col: sp.s.door ? new THREE.Color().setRGB(...sp.s.door) : C('#2f5f7a') }); f.door.stair = (f.nSteps ?? 0) * 0.36 + 0.9; }
@@ -582,14 +582,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     };
     const own = (h) => { if (h) Kit.assign(Kt, h.mark, h.hid); };
     let h;
-    if ((h = house('office'))) {
+    if ((h = yield* house('office'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
       const bx = f.front.x + 2.4 * cs, bz = f.front.z - 2.4 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); hangLantern(bx + 0.1 * sn, H(bx, bz) + 2.32, bz + 0.1 * cs, f.ry, 4.2, 0.95); for (const e of [-0.3, 0.3]) obstacles.push({ x: bx + e * cs, z: bz - e * sn, r: 0.3 });
       L.boardAt = { x: bx + 0.9 * sn, z: bz + 0.9 * cs };
       own(h);
     }
     yield 'office';
-    if ((h = house('tavern'))) {
+    if ((h = yield* house('tavern'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
       // tables with benches that stand on legs, one past the corner of the house and two over the street by the water (the street and the way
       // to the door stay open), a barrel by the bay and the pump at the corner
@@ -605,14 +605,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       own(h);
     }
     yield 'tavern';
-    if ((h = house('chandlery'))) {
+    if ((h = yield* house('chandlery'))) {
       const f = h.f, cs = h.cs, sn = h.sn;
       for (let i = 0; i < 3; i++) { const lx = f.w / 2 - 0.6 - i * 0.8, x = f.front.x + lx * cs - 1.0 * sn, z = f.front.z - lx * sn - 1.0 * cs; Kit.onGround(Kt, x, z, i, 0.4, 0.6); Kit.prop.barrel(P, i + 9, 0.8); obstacles.push({ x, z, r: 0.38 }); }
       for (let i = 0; i < 3; i++) { const x = f.front.x - (f.w / 2 + 0.5) * cs - 0.2 * sn + i * 0.1, z = f.front.z + (f.w / 2 + 0.5) * sn - 0.2 * cs; Kit.onGround(Kt, x, z, i, 0.4, 0.6); P.push(0, i === 2 ? 0.4 : 0, i === 2 ? 0 : 0); if (i < 2) P.push(i * 0.9, 0, 0); Kit.prop.pot(P, i + 4); if (i < 2) P.pop(); P.pop(); }
       own(h);
     }
     yield 'chandlery';
-    for (const k of ['loft1', 'loft2']) if ((h = house(k))) {
+    for (const k of ['loft1', 'loft2']) if ((h = yield* house(k))) {
       const f = h.f, cs = h.cs, sn = h.sn;
       // nets hung to dry on a rack beside the loft, floats on them
       for (let i = 0; i < 3; i++) {
@@ -629,7 +629,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'core';
     for (const [i, c] of L.cottages.entries()) {
       if (!c) continue;
-      h = house('cottage' + i); if (!h) continue;
+      h = yield* house('cottage' + i); if (!h) continue;
       const f = h.f, cs = h.cs, sn = h.sn, py = f.y - 0.03;
       for (const sd of i % 3 === 2 ? [-1, 1] : [i % 2 ? 1 : -1]) { const lx = sd * 1.35, lz = f.d / 2 + 0.22, x = f.x + lx * cs + lz * sn, z = f.z - lx * sn + lz * cs; mkFlat(x, py, z, i); Kit.prop.tub(P, i + sd); }   // a tub of flowers by the door (two at some)
       if (i % 2 === 0) { const lx = -f.w / 2 + 0.2, lz = f.d / 2 + 0.52, x = f.x + lx * cs + lz * sn, z = f.z - lx * sn + lz * cs; mkFlat(x, py, z, f.ry + Math.PI);   // (feet out, blades against the wall)
@@ -644,7 +644,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // ── the civic buildings (town-plan.js), each with what stands at its door
     const loc = (f, lx, lz) => [f.x + lx * Math.cos(f.ry) + lz * Math.sin(f.ry), f.z - lx * Math.sin(f.ry) + lz * Math.cos(f.ry)];
     const putAt = (f, lx, lz, yaw, r, fn, tilt = 0.6) => { const [x, z] = loc(f, lx, lz); Kit.onGround(Kt, x, z, f.ry + yaw, Math.max(0.3, r), tilt); fn(P); if (r) obstacles.push({ x, z, r }); };
-    if ((h = house('cannery'))) {   // the boiler stack at the back corner, crates and barrels stacked at the loading door
+    if ((h = yield* house('cannery'))) {   // the boiler stack at the back corner, crates and barrels stacked at the loading door
       const f = h.f; P.at(f.x, f.y, f.z, f.ry); Kit.chimney(P, f.w / 2 - 1.1, -f.d / 2 + 0.95, 4.2, 10.6, { w: 1.05, d: 1.05, pots: 0, seed: 7 });
       putAt(f, -3.4 - 1.9, f.d / 2 + 1.0, 0.2, 0.55, (p) => { Kit.prop.crate(p, 1, 3); p.push(0.05, 0.72, 0, 0.4); Kit.prop.crate(p, 0.85, 4); p.pop(); });
       putAt(f, -3.4 + 1.8, f.d / 2 + 1.0, 0, 0.4, (p) => Kit.prop.barrel(p, 21));
@@ -652,24 +652,24 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       own(h);
     }
     yield 'cannery';
-    if ((h = house('market'))) {
+    if ((h = yield* house('market'))) {
       const f = h.f; putAt(f, -f.w / 2 - 0.9, f.d / 2 - 0.6, 0.3, 0.4, (p) => Kit.prop.barrel(p, 22));
       putAt(f, f.w / 2 + 0.9, f.d / 2 - 0.4, 0.8, 0.5, (p) => { for (let i = 0; i < 3; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 2); p.pop(); } });
       own(h);
     }
     yield 'civic';
-    if ((h = house('icehouse'))) {   // fish boxes waiting for ice (the other side is the way to the cottage's gate)
+    if ((h = yield* house('icehouse'))) {   // fish boxes waiting for ice (the other side is the way to the cottage's gate)
       const f = h.f;
       putAt(f, -f.w / 2 - 1.6, f.d / 2 + 0.4, 0.2, 0.45, (p) => { for (let i = 0; i < 2; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 9); p.pop(); } });
       own(h);
     }
     yield 'icehouse';
-    if ((h = house('school'))) {   // a bench under the windows
+    if ((h = yield* house('school'))) {   // a bench under the windows
       const f = h.f; const [bx, bz] = loc(f, -3.0, f.d / 2 + 1.4), gb = Kit.onGround(Kt, bx, bz, f.ry, 0.8, 0.7); Kit.prop.bench(P, 1.6, 5); benches.push({ x: bx, z: bz, y: gb.y, face: f.ry }); obstacles.push({ x: bx, z: bz, r: 0.7 });
       own(h);
     }
     yield 'school';
-    if ((h = house('museum'))) {   // an old anchor laid out on the forecourt
+    if ((h = yield* house('museum'))) {   // an old anchor laid out on the forecourt
       const f = h.f, [ax0, az0] = loc(f, 3.0, f.d / 2 + 1.6); Kit.onGround(Kt, ax0, az0, f.ry + 1.45, 1.2, 0.5);
       P.box(0, 0.12, 0, 0.16, 0.16, 2.6, Kit.PAL.iron); P.box(0, 0.2, -1.2, 1.9, 0.14, 0.14, Kit.PAL.woodD);
       for (const sd of [-1, 1]) P.beam([0, 0.12, 1.25], [sd * 0.75, 0.12, 0.65], 0.14, Kit.PAL.iron, 0.14);
@@ -678,7 +678,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       own(h);
     }
     yield 'museum';
-    if ((h = house('aquarium'))) {   // tubs of sea plants either side of the door
+    if ((h = yield* house('aquarium'))) {   // tubs of sea plants either side of the door
       const f = h.f; for (const sd of [-1, 1]) { const [x, z] = loc(f, sd * 1.4, f.d / 2 + 0.3); P.at(x, f.y - 0.03, z, f.ry); Kit.prop.tub(P, sd + 8); }
       own(h);
     }
@@ -723,7 +723,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       let a0 = 0; while (a0 < len && TP.nearestOnLine(L.streets.quay.pts, at(a0)[0], at(a0)[2]).d < L.streets.quay.hw + 0.95 || a0 < 2) a0 += 0.1;
       for (let a = a0; a < len; a += 1.2) { const [x, y, z] = at(a), t = Math.atan2(at(a - 0.6)[1] - at(a + 0.6)[1], 1.2); S.box(b, x, y - 0.05, z, 3.6, 0.2, 1.1, WOOD, ry, t); }
       for (const sd of [-1, 1]) for (let a = a0 - 0.5; a < len - 0.5; a += 3.6) { const p = at(a), q = at(Math.min(a + 3.62, len + 0.5)), o = sd * 1.9; P.at(0, 0, 0, 0); P.beam([p[0] + o * cx, p[1], p[2] - o * sx], [q[0] + o * cx, q[1], q[2] - o * sx], 0.25, Kit.PAL.woodD, 0.25); }
-      if ((h = house('slipShed'))) own(h);
+      if ((h = yield* house('slipShed'))) own(h);
       // a hull in frame on the hard standing beside the shed: keel, ribs, a few planks
       const hu = L.hull, hy = hu.y - 0.1, hx0 = hu.x, hz0 = hu.z, hr = hu.ry, hs = Math.sin(hr), hc = Math.cos(hr);
       S.box(b, hx0, hy + 0.3, hz0, 0.25, 0.3, 7, WOOD_D, hr);

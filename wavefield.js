@@ -33,6 +33,7 @@ export const FIELD = {
   edge: 0.12,
   shoalMax: 1.35,
   budget: 1.1,               // ms a frame
+  forget: 600,               // m past reach: a patch this far behind is let go
 };
 const G = 9.81, clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** Wave number (rad/m) in water h m deep of the wave whose deep-water number is k0 (Eckart's explicit form, within 5 %, eased exact). */
@@ -159,6 +160,13 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     P.data = data; P.gen = null; stale = true;
   }
   const keyOf = (I) => `${I.id}|${I.x + ORIGIN.x}|${I.z + ORIGIN.z}|${I.r}`;
+  // An island left far behind: its patch goes (they are 1 to 50 MB each, 90 MB in all after a round of the sea) once the window no longer
+  // lies on it. It is worked out again on the way back, from as far off as the first time.
+  function forget(k) {
+    const P = patches.get(k); if (!P || row >= 0) return;
+    const h = (N / 2 + 2) * C; if (P.x0 < wx * C + h && P.x0 + P.nxC * P.c > wx * C - h && P.z0 < wz * C + h && P.z0 + P.nzC * P.c > wz * C - h) return;
+    patches.delete(k);
+  }
   function plan() {   // which islands want a patch, nearest first
     const L = islands ? islands() : []; let s = ''; for (const I of L) s += keyOf(I) + ';';
     const fresh = s !== sig || L !== lastIsles; lastIsles = L;
@@ -166,7 +174,7 @@ export function createWaveField({ waves, wavesAt = () => waves, islands, onChang
     queue.length = 0;
     for (const I of L) {
       if (!(I.r > 0)) continue;
-      const d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; if (d > FIELD.reach) continue;
+      const d = Math.hypot(I.x - lastF.x, I.z - lastF.z) - I.r; if (d > FIELD.reach + FIELD.forget) { forget(keyOf(I)); continue; } if (d > FIELD.reach) continue;
       const k = keyOf(I); let P = patches.get(k);
       if (!P) {
         const r = I.r, gx = I.x + ORIGIN.x, gz = I.z + ORIGIN.z, ws = wavesAt(I), ax = ws[0].dx, az = ws[0].dz, m = r >= FIELD.coarse[0] ? FIELD.coarse[1] : 1, C = FIELD.cell * m;
