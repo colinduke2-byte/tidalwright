@@ -608,7 +608,7 @@ function placeWorld(w, at) {
     if (w.player && resumePlace(w.player, { player, boat, crew, cabins, world, dx, dz }) !== 'helm' && Number.isFinite(w.player.facing)) cam.reset(player.facing);
   } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
 }
-menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); };   // (a new game after a game away from home starts at home)
+menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); cam.diveView = false; };   // (a new game after a game away from home starts at home)
 // A co-op guest who quits to the title and continues stays where it is in the host's game: its save holds the place from before
 // it joined (audit C9), and putting the world there would set it at the helm of the host's boat, wherever she is (Phase 14).
 menu.onContinue = () => { if (net.mode === 'guest') { state.worldApplied(); return; } applyWorld(); };
