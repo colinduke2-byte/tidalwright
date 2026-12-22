@@ -2,7 +2,7 @@
 // lower slopes, black-sand beaches in two coves, a lava-rock coast elsewhere with sea arches, a steaming vent by the
 // shore, and a steep drop to deep water all round.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline, segDist } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline, segDist, mulberry } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild, nearestTrail, TRAIL_W, LAKE } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
@@ -23,7 +23,8 @@ export const LAND = {
   // bays bitten into the cone (-), on bearings clear of the coves, arches, caves, the vent and every kept place
   // (and off the two bearings discoveries.js marches out along to site the lava tube, 1.95, and the temple terrace, 2.75)
   lobes: [{ th: -2.92, w: 0.12, dr: 48 }, { th: 1.06, w: 0.1, dr: 46 }, { th: 1.3, w: 0.035, dr: -26 }, { th: -2.2, w: 0.04, dr: -26 },
-    { th: 2.38, w: 0.035, dr: -20 }, { th: -2.62, w: 0.03, dr: -16 }],
+    { th: 2.38, w: 0.035, dr: -20 }, { th: -2.62, w: 0.03, dr: -16 },
+    { th: 0.18, w: 0.045, dr: 17 }, { th: -0.38, w: 0.05, dr: 13 }],   // two low lava benches break the even arc of the old slide's delta (they only add rock, seaward of the shore path)
   // gullies of different lengths cut down the flanks (dry ravines; [bearing, distance from the centre] from the top down), so the
   // flanks are not ribbed evenly like spokes
   gullies: [
@@ -31,6 +32,57 @@ export const LAND = {
     { pts: [[1.02, 120], [1.08, 165], [1.0, 215], [0.96, 265], [0.95, 310]], w: [1.2, 4], wall: [0.5, 0.7], inc: [1.2, 7], grade: 0.02, rough: 1.4, maxReach: 36 },
   ],
 };
+
+// The story written on the flanks (colour, and a gentle relief where nothing else stands). [bearing, distance] from the top down;
+// w: half-width at the top and the toe (m); age 0 (black, bare) .. 1 (weathered and lichened); up: m the tongue stands over the ash.
+// No two sides match: young lava down the north and the south-east, ash blown over the west, the wet green creeping up the east.
+export const FLANKS = {
+  flows: [
+    { pts: [[3.02, 47], [2.96, 86], [3.04, 128], [2.95, 166], [2.99, 212]], w: [6, 17], age: 0, up: 2.4 },                      // north: the last one, stopped in the trees
+    { pts: [[-2.62, 48], [-2.86, 84], [-2.8, 130], [-2.88, 190], [-2.84, 250], [-2.92, 330]], w: [9, 25], age: 0.62, up: 1.6 },    // north: the one that built the delta
+    { pts: [[1.14, 47], [1.06, 84], [1.13, 126], [1.03, 170], [1.12, 215], [1.06, 325]], w: [7, 23], age: 0.12, up: 2.2 },        // east-south-east: to the other delta
+    { pts: [[0.92, 48], [0.8, 92], [0.84, 140], [0.74, 176]], w: [8, 15], age: 0.75, up: 1.5 },                                  // beside it, older and shorter
+    { pts: [[2.2, 48], [2.05, 82], [2.2, 118], [2.12, 150]], w: [6, 13], age: 0.45, up: 1.6 },                                   // north-east, above the beach
+    { pts: [[-1.5, 46], [-1.62, 86], [-1.5, 128], [-1.63, 172], [-1.58, 206]], w: [7, 20], age: 0.05, up: 2.4 },                  // west: dark on the pale ash
+    { pts: [[-1.5, 128], [-1.34, 158], [-1.36, 184]], w: [9, 12], age: 0.05, up: 2 },                                            // and its short branch
+    { pts: [[-1.95, 48], [-2.02, 92], [-1.93, 136]], w: [10, 17], age: 0.9, up: 1.2 },
+    { pts: [[2.5, 60], [2.56, 112], [2.48, 168]], w: [10, 22], age: 1, up: 1 },
+  ],
+  // landslips: the head, the way it went, half-widths: a raw bite in the slope and a fan of earth below it
+  slips: [
+    { th: [2.7, 2.62], d0: 122, d1: 176, w: [6, 14] }, { th: [-1.76, -1.84], d0: 148, d1: 200, w: [6, 15] }, { th: [0.9, 0.97], d0: 150, d1: 200, w: [5, 13] },
+  ],
+  // how far the old ribs stand out on each side (the rest is filled with ash)
+  ribs: { low: 0.12, high: 1.25, fill: 0.8 },
+  // the Ravine steps (trails.js) look for the deepest gully on the east side and climb to it: ground left as it was along their way, and
+  // on that whole side the relief only fills, never deepens
+  still: [[-2482, 1529], [-2485, 1547], [-2502, 1546], [-2521, 1551], [-2528, 1562], [-2541, 1561], [-2552, 1558], [-2560, 1562], [-2535, 1585], [-2555, 1592], [-2570, 1598]],
+};
+const polarPts = (I, l) => l.map(([th, d]) => [I.x + Math.sin(th) * d, I.z + Math.cos(th) * d]);
+const _fl = { flow: 0, age: 0, edge: 0, slip: 0, head: 0, up: 0, fill: 0 }, _q = [0, 0];
+/** What lies on the flank at (x, z): the topmost lava tongue (cover 0..1, its age, its levee), a landslip, the relief of both. */
+function makeFlanks(I) {
+  const box = (P, m) => [Math.min(...P.map((p) => p[0])) - m, Math.min(...P.map((p) => p[1])) - m, Math.max(...P.map((p) => p[0])) + m, Math.max(...P.map((p) => p[1])) + m];
+  const F = FLANKS.flows.map((f) => { const P = polarPts(I, f.pts); return { ...f, P, box: box(P, Math.max(...f.w) * 1.7 + 4), n: P.length - 1 }; }).sort((a, b) => b.age - a.age);   // the young ones lie on the old
+  const L = FLANKS.slips.map((s) => { const P = polarPts(I, [[s.th[0], s.d0], [s.th[1], s.d1]]); return { ...s, P, box: box(P, s.w[1] * 1.6 + 6) }; });
+  return (x, z) => {
+    const o = _fl; o.flow = o.edge = o.slip = o.head = o.up = o.fill = 0; o.age = 1; let wob = 9;
+    for (const f of F) {
+      const b = f.box; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+      if (wob === 9) wob = 0.3 * N(x * 0.055 + 9, z * 0.055 - 4) + 0.16 * N(x * 0.15, z * 0.15 + 7);
+      let d = 1e9, t = 0; for (let i = 0; i < f.n; i++) { const e = segDist(x, z, f.P[i][0], f.P[i][1], f.P[i + 1][0], f.P[i + 1][1], _q); if (e < d) { d = e; t = (i + _q[1]) / f.n; } }
+      const w = mix(f.w[0], f.w[1], Math.pow(t, 0.8)) * (1 + 1.5 * wob), q = d / w, k = sm(1.04, 0.86, q); if (k <= 0) continue;
+      o.flow = Math.max(o.flow, k); o.age = mix(o.age, f.age, k); o.edge = mix(o.edge, sm(0.55, 0.82, q) * sm(1.05, 0.95, q), k);
+      const rise = sm(1.12, 0.72, q); o.up = Math.max(o.up, f.up * rise * (0.8 + 0.35 * sm(0.4, 0.8, q))); o.fill = Math.max(o.fill, rise);
+    }
+    for (const s of L) {
+      const b = s.box; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+      const d = segDist(x, z, s.P[0][0], s.P[0][1], s.P[1][0], s.P[1][1], _q), t = _q[1], w = mix(s.w[0], s.w[1], t) * (1 + 0.8 * N(x * 0.07, z * 0.07 + 3) + 0.3 * N(x * 0.21 + 5, z * 0.21)), k = sm(1.15, 0.6, d / Math.max(1, w)) * (1 - 0.75 * sm(0.5, 1, t));   // the toe thins out among the trees
+      if (k > 0) { o.slip = Math.max(o.slip, k); o.head = Math.max(o.head, k * sm(0.34, 0.1, t)); o.up += k * (t < 0.45 ? -2.6 * sm(0.45, 0.12, t) : 2.2 * sm(0.45, 0.75, t)); }
+    }
+    return o;
+  };
+}
 
 const sea = profile([[0, -0.8], [5, -4], [22, -16], [70, -42], [180, -85], [330, -130]]);
 const PEAK = 152, CRATER = 46;
@@ -54,7 +106,7 @@ function plan(I) {
 }
 
 export function shape(I) {
-  const P = plan(I), R = I.r * 1.6, _g = {};
+  const P = plan(I), R = I.r * 1.6, _g = {}, flank = makeFlanks(I);
   function geo(x, z) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u, v) + 1e-6, th = Math.atan2(u, v);
     let beach = 0; for (const c of P.coves) { const a = angDiff(th, c.th); beach = Math.max(beach, Math.exp(-(a * a) / (2 * (c.w * 0.8) ** 2))); }
@@ -103,6 +155,9 @@ export function shape(I) {
     grass: '#4f8f45', grassDark: '#2f6a3a', grassLight: '#7ab05a', rock: '#4c4645', rockDark: '#3a3434', soil: '#4a4038', dry: '#3f7a3a', wrack: '#2a2624',
     beach: 14, beachMax: 2.6, rockSlope: 0.72 });
   const scree = S.C('#5e544e'), basalt = S.C('#34302f'), ash = S.C('#857a72'), scoria = S.C('#8c5a48'), crater = S.C('#4a3d38'), sulphur = S.C('#d8c25a'), tc = new THREE.Color();
+  // the ages of lava, black to lichened; the ash as it fell (pale pumice, tan, cinder); oxidised cinder, raw earth, the first green
+  const lavas = ['#2b2829', '#3b3433', '#55493f', '#6c6857'].map((c) => S.C(c)), levee = S.C('#6f6259'), pumice = S.C('#a99d8c'), tan = S.C('#ab957a'), cinder = S.C('#625a58'),
+    rust = S.C('#9c4f35'), earth = S.C('#8d7258'), earthDark = S.C('#5a463a'), pioneer = S.C('#7f9450'), moss = S.C('#55753c'), fc = new THREE.Color();
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     const g0 = geo(x, z), ca = Math.abs(angDiff(g0.th, P.collapse.th));
@@ -111,19 +166,41 @@ export function shape(I) {
     if (scar > 0) out.lerp(scree, scar * (0.55 + 0.3 * N(x * 0.05, z * 0.05)));
     // the walls stand on the scar's rim, so the basalt reaches a little wider than the scree, on steep ground only
     const wall = ca < P.collapse.w * 1.45 && g0.d > 60 && h > 2 && ny < 0.82 ? sm(P.collapse.w * 1.45, P.collapse.w * 1.05, ca) * sm(60, 90, g0.d) * sm(2, 10, h) * sm(0.82, 0.6, ny) : 0;
-    if (h > 25) { // above the jungle: ash, red scoria near the top, dark crater. The treeline wanders: higher up the gullies and on
-      // gentle ground, lower on ridges and steep ground, with large patches (no contour)
-      const rib = ridged(g0.c * 3.2 + g0.d * 0.004, g0.s * 3.2 - g0.d * 0.004);
-      const n = N(x * 0.012 + 3, z * 0.012) + 0.5 * N(x * 0.05 - 2, z * 0.05 + 5), line = 52 + 18 * n - 16 * (rib - 0.4) - 30 * (0.8 - ny);
-      const up = sm(line - 8, line + 14, h) * (1 - Math.max(scar, wall));
-      tc.copy(ash).lerp(scoria, sm(95, 140, h + 15 * n)); out.lerp(tc, up);
+    if (g0.beach > 0.25 && h > 0.15 && h < 2.6) {   // black sand: the tide leaves pale ash and pumice in broken lines along it
+      const u = N(x * 0.05 + 2, z * 0.05), k = N(x * 0.16, z * 0.16 + 5), a = h - 0.55 - 0.22 * u, b = h - 1.25 - 0.4 * u;
+      out.lerp(pumice, g0.beach * Math.max(sm(0.16, 0.04, Math.abs(a)) * sm(-0.3, 0.3, k) * 0.5, sm(0.26, 0.06, Math.abs(b)) * sm(0.1, -0.4, k) * 0.38));
+    }
+    if (h > 14) {
+      // above the jungle: ash, and the lava that ran over it. The treeline wanders: higher up the gullies and on gentle ground, lower on
+      // ridges and steep ground, with large patches (no contour), high on the wet east side and low in the lee
+      const rib = ridged(g0.c * 3.2 + g0.d * 0.004, g0.s * 3.2 - g0.d * 0.004), rib2 = ridged(g0.c * 7.5 + 11 + g0.d * 0.006, g0.s * 7.5 - 4), east = g0.s;
+      const n = N(x * 0.012 + 3, z * 0.012) + 0.5 * N(x * 0.05 - 2, z * 0.05 + 5), n2 = N(x * 0.021 - 7, z * 0.021 + 2), n3 = N(x * 0.11 + 4, z * 0.11);
+      const line = 54 + 18 * n + 9 * east - 22 * (rib - 0.4) - 10 * (rib2 - 0.45) - 30 * (0.8 - ny), clear = 1 - Math.max(scar, wall);
+      const up = sm(line - 8, line + 12, h) * clear, f = flank(x, z);
+      if (up > 0) {
+        // the ash: pale pumice drifted on the lee side and in the hollows, tan where it has weathered, dark cinder on the ribs
+        tc.copy(ash).lerp(tan, sm(-0.15, 0.6, n2 + 0.3 * east) * 0.75).lerp(pumice, sm(0, 0.65, 0.08 - east * 0.62 - n2 * 0.6 + 0.35 * (0.5 - rib2)) * 0.85).lerp(cinder, sm(0.6, 0.92, rib2 + 0.12 * n3) * sm(-0.15, 0.4, n2 - 0.5 * n) * 0.6);
+        // cinders burnt red round the top, in tongues that hang down one side and hardly show on another
+        const top = h + 24 * n + 16 * N(g0.c * 2.6 + 5, g0.s * 2.6) + 7 * n3; tc.lerp(scoria, sm(98, 128, top)).lerp(rust, sm(112, 142, top + 14 * n2) * 0.8);
+        out.lerp(tc, up);
+        // the first plants: moss and fern up the damp gullies, thinning with height, none on the driest side
+        const wet = sm(0.5, 0.12, Math.min(rib, rib2 + 0.12)) * sm(118 + 14 * east, 64, h + 10 * n) * sm(0.45, 0.7, ny) * (0.55 + 0.35 * east);
+        if (wet > 0.02) out.lerp(tc.copy(pioneer).lerp(moss, sm(-0.3, 0.4, n3)), up * Math.min(0.8, wet * (0.8 + 0.5 * n3)));
+      }
+      if (f.flow > 0) {   // lava: bare above the trees; in the forest the young flows still show as gaps, the old ones are grown over
+        const a = f.age * 3, i = Math.min(2, a | 0); fc.copy(lavas[i]).lerp(lavas[i + 1], a - i).multiplyScalar(1 + 0.16 * n3).lerp(levee, f.edge * (0.45 - 0.25 * f.age)).lerp(scoria, 0.45 * sm(104, 138, h + 14 * n));
+        const show = mix(sm(26, 40, h + 8 * n3) * mix(0.8, 0, sm(0.1, 0.5, f.age)), mix(0.95, 0.62, f.age), up);
+        out.lerp(fc, f.flow * show * clear);
+      }
+      if (f.slip > 0) out.lerp(fc.copy(earth).lerp(earthDark, Math.max(f.head * 0.8, sm(-0.2, 0.6, n3) * 0.5)), f.slip * (0.75 + 0.3 * n3) * clear);
       if (g0.d < CRATER) out.lerp(crater, sm(CRATER, CRATER - 10, g0.d)).lerp(sulphur, sm(0.55, 0.8, N(x * 0.12, z * 0.12)) * 0.5 * sm(CRATER - 6, CRATER - 20, g0.d));
+      else if (g0.d < 88) out.lerp(sulphur, sm(0.3, 0.75, N(x * 0.06 + 20, z * 0.06) + 0.35 * n3) * 0.6 * sm(88, 58, g0.d));   // sulphur stains where the rim breathes
     }
     if (wall > 0) { tc.copy(basalt).multiplyScalar(0.85 + 0.3 * Math.abs(N(x * 0.9 + z * 0.3, h * 0.08))); out.lerp(tc, wall); }
     return out;
   }
   const shp = streamShape(I, emberShape(I, { height, color, plan: P, geo })), worked = landPaint(WORKED);
-  if (!LANDFORMS.on) return shp;
+  shp.flank = flank; if (!LANDFORMS.on) return shp;
   // Phase 8: the wave-cut platforms and the rock layers, faded out round the places other modules fixed on the ground
   const keep = KEEP.volcano, BENCH = bench(LAND.benches), STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#3b4a34') });
   const h1 = shp.height, c1 = shp.color;
@@ -148,17 +225,40 @@ export function shape(I) {
     if (s0 > 0 && s0 < -dr + 40) return mix(h, Math.min(h, mix(-0.6, sea(s0 * 0.7), sm(0, 18, s0))), sm(0.05, 3, -dr));   // a bay: the sea comes in, cliffs stand round it
     return h;
   }
+  // the relief of the flanks: the lava stands over the ash, the slips bite into it, and the ribs are filled in unevenly, so they differ in
+  // length, depth and spacing. High ground only (the shore, the plots and the paths keep the ground they were laid out on), worked out
+  // once per 4 m cell and read between the corners
+  const keep3 = [...keep2, ...(E ? E.obsidian : []).map((o) => ({ x: o.x, z: o.z, r: 10 })), ...FLANKS.still.map(([x, z]) => ({ x, z, r: 16 }))].map((q) => ({ ...q, r: q.r + 6 })), RB = FLANKS.ribs;   // (6 m more: a cell of the relief may straddle the edge)
+  for (const C of shp.streams || []) for (const p of C.P || []) keep3.push({ x: p[0], z: p[1], r: 18 });
+  const G4 = 4, GN = 132, gx0 = I.x - GN * G4 / 2, gz0 = I.z - GN * G4 / 2, relief = new Float32Array((GN + 1) * (GN + 1)).fill(NaN);
+  const reliefAt = (i, j) => {
+    const x = gx0 + i * G4, z = gz0 + j * G4, h = h1(x, z), d = Math.hypot(x - I.x, z - I.z); if (h == null || h < 28 || d < 67) return 0;
+    const k = sm(28, 50, h); let kw = k * keepWeight(keep3, x, z); if (kw <= 0) return 0;
+    const g = geo(x, z), c = g.c, s = g.s, th = g.th, cr = g.cr;
+    kw *= sm(P.collapse.w * 1.15, P.collapse.w * 1.5, Math.abs(angDiff(th, P.collapse.th))); if (kw <= 0) return 0;
+    const rib = (ridged(c * 3.2 + d * 0.004, s * 3.2 - d * 0.004) * 18 - 7) * sm(CRATER, 110, d) + (ridged(c * 7.5 + 11 + d * 0.006, s * 7.5 - 4) * 9 - 4) * sm(80, 170, d);
+    const f = flank(x, z), amp = mix(mix(RB.low, RB.high, sm(-0.45, 0.5, N(c * 1.9 + 21, s * 1.9 + d * 0.006))), 1 - RB.fill, f.fill), wet = Math.abs(angDiff(th, Math.PI / 2)) < 0.98 && h < 104;
+    return kw * (rib * ((wet ? Math.min(1, amp) : amp) - 1) * sm(cr, cr * 0.55, d) + (wet ? Math.max(0, f.up) : f.up));
+  };
+  const corner = (i, j) => { const k = i + j * (GN + 1), v = relief[k]; return v === v ? v : (relief[k] = reliefAt(i, j)); };
+  const relieved = (x, z) => {
+    const u = (x - gx0) / G4, v = (z - gz0) / G4; if (!(u >= 0 && v >= 0 && u < GN && v < GN)) return 0;
+    const i = u | 0, j = v | 0, k = i + j * (GN + 1), a = u - i, b = v - j; let p = relief[k], q = relief[k + 1], r = relief[k + GN + 1], t = relief[k + GN + 2];
+    if (p !== p) p = corner(i, j); if (q !== q) q = corner(i + 1, j); if (r !== r) r = corner(i, j + 1); if (t !== t) t = corner(i + 1, j + 1);   // (not worked out yet)
+    const e = p + (q - p) * a; return e + (r + (t - r) * a - e) * b;
+  };
   return Object.assign(Object.create(shp), shp, {
     height(x, z) {
       const h = h1(x, z); if (h == null || !Number.isFinite(h)) return h;
       let v = shoreForms(x, z, h);
       for (let i = 0; i < gullies.length; i++) if (inBox(GB[i], x, z)) v = gullies[i].carve(x, z, v);
       if (v !== h) { const k = keepWeight(keep2, x, z); v = k >= 1 ? v : mix(h, v, k); }   // (the kept places only cost a lookup where something changed)
+      if (h > 27) v += relieved(x, z);   // (already nothing in the kept places)
       if (v > -3.2 && v < 3.6) { const k = keepWeight(keep, x, z); if (k > 0) v = mix(v, BENCH(x, z, v, Math.atan2(x - I.x, z - I.z)), k); }
       return v;
     },
     color(x, z, h, ny, out) { worked(x, z, h, ny, c1(x, z, h, ny, out)); return h > 1.2 && ny < 0.74 ? STRATA(x, z, h, ny, out, (1 - geo(x, z).beach) * keepWeight(keep, x, z)) : out; },
-    gullies,
+    gullies, flank,
   });
 }
 
@@ -186,28 +286,48 @@ export function* build(I, ctx) {
   }
   yield 'arches';
   const cl = (yield* S.traceLines(H, I, 330, 2.5, K.pace, 0.8)).lines;
-  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 3.5, maxTop: 11, maxRun: 12, ds: 2.8, rows: 6, jag: 1.4, seed: 3, bands: ['#3f3a3a', '#4a4442', '#353131', '#565050'], lip: '#3d6a38', foot: '#2a2727',
+  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 3.5, maxTop: 11, maxRun: 12, ds: 2.8, rows: 6, jag: 1.4, seed: 3, bands: ['#454040', '#5e5651', '#363232', '#6b4c3f', '#4a4442', '#7a6d62', '#3d3838'], lip: '#4a7440', foot: '#262324',
     skip: (x, z) => shp.geo(x, z).beach > 0.3 });
   if (cliffs) K.group.add(cliffs);
   yield 'cliffs';
   const sw = yield* S.swashMesh(K.lines, H, { pace: K.pace }); if (sw) K.group.add(sw);
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 1.2, rockBias: 0.4, rockSize: 1.2, wrack: 0.5, pools: 0.8, coconuts: true,
     rockCols: ['#3d3838', '#4a4444', '#332f2f', '#585150'], shellCols: ['#f0e6da', '#e8c9b0'], grass: 'fern', grassH: 2.2, grassK: 0.5, seed: 9 });
+  for (const k of ['seaweed', 'coconut']) sc.items.delete(k);   // one or two tangles and nuts cost a set each: the drift lines and the logs mark the tide here
   yield 'shore';
+  // the foot of the sea cliffs: blocks fallen from them, heaped where the old lava ends and standing in the wash; logs thrown up on the black sand
+  { const r = mulberry(I.seed * 577 + 3), keep = KEEP.volcano, ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), offWay = (x, z, m) => ways.every((w) => segDist(x, z, w[0], w[1], w[2], w[3], [0, 0]) > m);
+    const cols = ['#4d4745', '#5b534f', '#3b3635', '#6a5146', '#6e665f'].map((c) => S.C(c)), at = (th, h0) => { for (let d = 400; d > 180; d -= 0.5) { const x = I.x + Math.sin(th) * d, z = I.z + Math.cos(th) * d; if (H(x, z) > h0) return { x, z }; } return null; };
+    for (let k = 0; k < 26; k++) {
+      const th = k / 26 * TAU + (r() - 0.5) * 0.2, c = at(th, -0.5); if (!c || shp.geo(c.x, c.z).beach > 0.15 || keepWeight(keep, c.x, c.z) < 0.6) continue;
+      for (let i = 0, n = 2 + ((r() * 3) | 0); i < n; i++) {
+        const s = i ? 0.5 + r() * 0.9 : 1.3 + r() * 1.1, a = r() * TAU, d = i ? 1.5 + r() * 3 : 0, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, h = H(x, z); if (h < -1.6 || h > 1.8 || !offWay(x, z, s + 2)) continue;
+        sc.addOn(H, ['rockA', 'rockB', 'rockC'][(r() * 3) | 0], x, z, { ry: r() * TAU, s, sx: 1 + r() * 0.4, sy: 0.75 + r() * 0.4, c: cols[(r() * 5) | 0], sink: 0.3 }); if (s > 0.6) obstacles.push({ x, z, r: s });
+      }
+    }
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), pale = S.C('#b9ab96'), bark = S.C('#8d7d69'), tc = new THREE.Color();
+    P.coves.forEach((cv, q) => { for (let k = 0; k < 6; k++) {
+      const th = cv.th + (k / 5 - 0.5) * cv.w * 1.5 + (r() - 0.5) * 0.05, c = at(th, 0.75 + r() * 0.7); if (!c || !offWay(c.x, c.z, 2.6) || (q === 0 && Math.hypot(c.x - shp.ember?.start.x, c.z - shp.ember?.start.z) < 7)) continue;
+      const L = 1.2 + r() * 1.3, a = th + Math.PI / 2 + (r() - 0.5) * 0.9, R = 0.11 + r() * 0.09, sx = Math.sin(a), sz = Math.cos(a), on = (f, up) => { const x = c.x + sx * L * f, z = c.z + sz * L * f; return V(x, H(x, z) + up, z); };
+      const wood = (v) => tc.copy(bark).lerp(pale, 0.5 + 0.5 * Math.sin(v.x * 3 + v.z * 2.3));
+      K.builder.add(S.tubeGeo([on(-1, R * 0.7), on(-0.3, R * 0.8), on(0.4, R * 0.8), on(1, R * 0.5)], [R * 1.25, R, R * 0.8, R * 0.4], 6, true), null, wood);
+      const f = on(0.35, R); K.builder.add(S.tubeGeo([f, V(f.x + sz * 0.5 + sx * 0.3, f.y + 0.3, f.z - sx * 0.5 + sz * 0.3)], [R * 0.45, R * 0.15], 4, true), null, wood);
+    } }); }
+  yield 'sea foot';
   // jungle on the lower slopes: palms near the coves, dense shrubs and ferns, then thinning scrub and dead trees
   const box = { x0: I.x - 300, x1: I.x + 300, z0: I.z - 300, z1: I.z + 300 }, palms = [], trees = [];
   // Phase 9: the forest in stands with open scrub between (a patchy field, thickest down the gullies), not an even scatter
   const jungle = (x, z) => 0.3 + 0.7 * sm(-0.25, 0.35, N(x * 0.016 + 3, z * 0.016 - 8) + 0.3 * N(x * 0.05, z * 0.05));
   yield* S.scatterLand(sc, rng, box, 520, 14000, H, (x, z, h) => {
     if (h < 1.6 || h > 55) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.75) return null;
-    const g = shp.geo(x, z), r = rng();
-    if (h < 14 && (g.beach > 0.2 || r < 0.3)) { if (palms.some((p) => Math.abs(p.x - x) < 4 && Math.abs(p.z - z) < 4)) return null; palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 }); return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4, dy: -0.1 }; }
+    const g = shp.geo(x, z), r = rng(), f = shp.flank(x, z); if (h > 26 && (f.slip > 0.4 || (f.flow > 0.4 && f.age < 0.3))) return null;   // nothing has rooted on the young lava or the raw slips
+    if (h < 14 && (g.beach > 0.2 || r < 0.3)) { if (palms.some((p) => Math.abs(p.x - x) < 4 && Math.abs(p.z - z) < 4)) return null; palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 }); return { key: 'palm' + ((rng() * 3) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4, dy: -0.1 }; }
     trees.push({ x, z, y: h, s: 1.2 }); obstacles.push({ x, z, r: 0.9 });
     return { key: 'shrubA', ry: rng() * TAU, s: 1.6 + rng() * 1.4 };
   }, undefined, { bias: jungle });
   yield 'trees';
   yield* S.scatterLand(sc, rng, box, 1300, 16000, H, (x, z, h) => {
-    if (h < 2 || h > 60 || S.slopeAt(H, x, z) > 0.8) return null;
+    if (h < 2 || h > 60 || S.slopeAt(H, x, z) > 0.8) return null; { const f = shp.flank(x, z); if (h > 26 && f.flow > 0.5 && f.age < 0.3) return null; }
     const r = rng(); return { key: r < 0.45 ? 'fern' : r < 0.75 ? 'shrubB' : r < 0.9 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.8 };
   }, undefined, { bias: jungle });
   yield* S.scatterLand(sc, rng, box, 90, 6000, H, (x, z, h) => (h < 55 || h > 110 || S.slopeAt(H, x, z) > 0.9 ? null : { key: rng() < 0.6 ? 'deadtree' : 'tussock', ry: rng() * TAU, s: 0.8 + rng() * 0.5 }));
@@ -216,7 +336,8 @@ export function* build(I, ctx) {
     return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.5, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#4a4444' : '#6a5048') };
   }, undefined, { clump: 0.85, clumpR: 8 });   // Phase 9: blocks fallen in heaps, not sprinkled
   // the ways and the gardens of the worked land (farmland.js clears the plants off them; the colliders of the shrubs and stones go here)
-  { const ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), near = (o) => ways.some((w) => segDist(o.x, o.z, w[0], w[1], w[2], w[3], [0, 0]) < o.r + 1.4), gone = new Set();
+  { const ways = (WORKED.paths || []).flatMap((p) => p.pts.slice(1).map((b, i) => [...p.pts[i], ...b])), gates = (WORKED.fields || []).flatMap((f) => (f.gates || []).map((g) => { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; return [mix(a[0], b[0], g.t), mix(a[1], b[1], g.t)]; })),
+      near = (o) => ways.some((w) => segDist(o.x, o.z, w[0], w[1], w[2], w[3], [0, 0]) < o.r + 1.4) || gates.some((g) => Math.hypot(o.x - g[0], o.z - g[1]) < o.r + 4), gone = new Set();
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].r > 0.5 && near(obstacles[i])) { gone.add(obstacles[i].x + ',' + obstacles[i].z); obstacles.splice(i, 1); }
     for (const [, l] of sc.items) { let n = 0; for (let i = 0; i < l.length; i += 13) { if (gone.has(l[i] + ',' + l[i + 2])) continue; if (n !== i) for (let k = 0; k < 13; k++) l[n + k] = l[i + k]; n += 13; } l.length = n; } }
   yield 'scrub';
@@ -234,7 +355,11 @@ export function* build(I, ctx) {
     ...P.coves.map((c, i) => { const R = P.coast(Math.cos(c.th), Math.sin(c.th), c.th); return { name: i ? 'Black sand cove' : 'Ember beach', x: I.x + Math.sin(c.th) * R, y: 0.5, z: I.z + Math.cos(c.th) * R }; }));
   K.anchors.vent = { x: vx, y: vy, z: vz };
   yield* emberBuild(K);   // islands-extra/emberpeak.js
-  if (K.shape.ember) K.floraClear = (x, z, r) => nearestTrail(K.shape.ember, x, z).d < TRAIL_W + 1.3 + r || Math.hypot(x - I.x, z - I.z) < LAKE.r + 4 + r;   // flora.js: off the trail and the lake shore
+  // flora.js: off the trail and the lake shore, off the young lava and the raw earth of the slips, and no forest on the scree under the headwall; below it the
+  // forest closes in patches (this also bounds the big leaf trees drawn in full from the rim)
+  const flank = shp.flank, bare = (x, z) => { if (H(x, z) < 26) return false; const f = flank(x, z); return (f.flow > 0.5 && f.age < 0.3) || f.slip > 0.45; };
+  const rimPlants = (x, z) => H(x, z) > 100;
+  if (K.shape.ember) K.floraClear = (x, z, r) => { const d = Math.hypot(x - I.x, z - I.z); return nearestTrail(K.shape.ember, x, z).d < TRAIL_W + 1.3 + r || d < LAKE.r + 4 + r || (d < 118 && !rimPlants(x, z)) || (r > 0 && d < 172 && !rimPlants(x, z) && N(x * 0.035 + 2, z * 0.035) < 0.1 + 0.5 * sm(150, 118, d)) || bare(x, z); };
   yield* streamsBuild(K);  // streams.js
   yield* rockPools(K, LAND.pools);
   settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
