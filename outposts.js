@@ -452,11 +452,6 @@ export function outpostWalk(P, built, g) {
 }
 /** The hut's room, wall to wall, as one box { x, z, hw, hd, rot } (its walls in outpostColliders are thin, and its door is open). */
 export function hutRoom(P, g) { const D = DIM.hut, L = hutLevels(P, g); return { x: L.Q.x, z: L.Q.z, hw: D.w / 2 + B_WALL, hd: D.d / 2 + B_WALL, rot: L.hry }; }
-/** The hut's window panes, for lamplight behind them: { x, y, z (the pane's middle), w, h, ry (the way it looks out) }. */
-export function hutPanes(P, g) {
-  const L = hutLevels(P, g);
-  return HUT_WINS.map((o) => { const m = (o.u0 + o.u1) / 2, [x, z] = o.ax === 'x' ? L.F(m, o.at + o.out * 0.02) : L.F(o.at + o.out * 0.02, m); return { x, y: L.fy + (o.y0 + o.y1) / 2, z, w: o.u1 - o.u0, h: o.y1 - o.y0, ry: L.hry + (o.ax === 'x' ? (o.out < 0 ? Math.PI : 0) : o.out * Math.PI / 2) }; });
-}
 // boards standing side by side along a wall from u0 to u1 (local x when ax = 'x', else local z), at the other coordinate `at`,
 // from y0 to y0 + h(u) high, with openings [{ u0, u1, y0, y1 }] (y above y0) left out
 function boardWall(B, F, ry, ax, at, u0, u1, y0, h, openings, col, seed, t = 0.08) {
@@ -475,7 +470,7 @@ function boardWall(B, F, ry, ax, at, u0, u1, y0, h, openings, col, seed, t = 0.0
 // a wall in level courses, the same way round as boardWall: 'lap' (long whitewashed clapboards), 'weave' (split palm woven round
 // uprights, over one and under the next) or 'stone' (dry stone, no two the same length, over a dark core so no light comes through)
 function courseWall(B, F, ry, ax, at, u0, u1, y0, h, openings, kind, seed) {
-  const T = { lap: [0.28, 9, 0.045], weave: [0.32, 0.72, 0.05], stone: [0.3, 0.66, 0.24] }[kind], rows = Math.max(1, Math.round(h / T[0])), rh = h / rows;
+  const T = { lap: [0.28, 9, 0.045], weave: [0.32, 0.72, 0.05], stone: [0.3, 0.8, 0.24] }[kind], rows = Math.max(1, Math.round(h / T[0])), rh = h / rows;
   const put = (a, b, y, hh2, t, off, col, skip) => { const [x, z] = ax === 'x' ? F((a + b) / 2, at + off) : F(at + off, (a + b) / 2);
     if (kind === 'lap') B.block(x, y, z, b - a, hh2, t, ax === 'x' ? ry : ry + Math.PI / 2, col, -0.13 * Math.sign(at), skip & 12); else B.block(x, y, z, ax === 'x' ? b - a : t, hh2, ax === 'x' ? t : b - a, ry, col, 0, skip); };
   const clear = (y, a, b) => {   // the stretches of [a, b] with no opening at height y
@@ -599,10 +594,10 @@ function logSteps(B, g, a, b, seed) {
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, ry = Math.atan2(ux, uz), stone = B.S.base === 'stone' || B.S.base === 'coral';
   for (let t = 0.6; t < L - 0.6; t += 0.8) {
     const x = a.x + ux * t, z = a.z + uz * t, y = g(x, z), y2 = g(x + ux * 0.8, z + uz * 0.8);
-    if (Math.abs(y2 - y) < 0.24) { if (stone) { const o = (hh(seed, t) - 0.5) * 0.5; B.block(x + uz * o, y + 0.01, z - ux * o, 0.62, 0.12, 0.48, ry + (hh(t, seed) - 0.5) * 0.9, jit(COL.stone, 0.14, seed, t), 0, SKIP.bottom); } continue; }   // stepping stones where it is level
-    if (stone) { B.block(x, y + 0.02, z, 1.15 + 0.2 * hh(seed, t), 0.24, 0.46, ry + (hh(t, seed) - 0.5) * 0.2, jit(COL.stone, 0.14, seed, t), 0, SKIP.bottom); continue; }
-    B.block(x, y + 0.03, z, 1.1, 0.16, 0.22, ry, jit(COL.dark, 0.12, seed, t));
-    for (const s of [-1, 1]) B.block(x + Math.cos(ry) * s * 0.6, y + 0.08, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
+    if (Math.abs(y2 - y) < 0.24) { if (stone) { const o = (hh(seed, t) - 0.5) * 0.5; B.box(x + uz * o, y + 0.01, z - ux * o, 0.62, 0.12, 0.48, ry + (hh(t, seed) - 0.5) * 0.9, jit(COL.stone, 0.14, seed, t)); } continue; }   // stepping stones where it is level
+    if (stone) { B.box(x, y + 0.02, z, 1.15 + 0.2 * hh(seed, t), 0.24, 0.46, ry + (hh(t, seed) - 0.5) * 0.2, jit(COL.stone, 0.14, seed, t)); continue; }
+    B.box(x, y + 0.03, z, 1.1, 0.16, 0.22, ry, jit(COL.dark, 0.12, seed, t));
+    for (const s of [-1, 1]) B.box(x + Math.cos(ry) * s * 0.6, y + 0.08, z - Math.sin(ry) * s * 0.6, 0.07, 0.3, 0.07, ry, COL.dark);
   }
 }
 // The hut: one room and a porch under one roof, on what its site stands things on (B.S.base). You walk up the steps, across the porch
@@ -692,7 +687,7 @@ function hutDressing(B, P, Lv, box, W, seed) {
       for (let k = 0; k + 1 < pts.length; k++) { const p = X(pts[k][0]), q = X(pts[k + 1][0]); B.strut(W(p[0], g0 + pts[k][1], p[1]), W(q[0], g0 + pts[k + 1][1], q[1]), pts[k][2], HUT_BONE, pts[k][2] * 0.8); } }
     oar(-hw, -0.9, -1);
   }
-  if (S.id === 'kelp-steps') { const y = fy + 0.62; B.strut(W(hw + 0.16, y, -1.35), W(hw + 0.16, y, 1.35), 0.05, COL.dark, 0.05); for (const v of [-1.2, 1.2]) B.strut(W(hw, y, v), W(hw + 0.18, y, v), 0.05, COL.dark, 0.05); for (let k = 0; k < 9; k++) { const v = -1.12 + k * 0.28; box(hw + 0.17, y - 0.22 - 0.1 * hh(k, seed), v, 0.035, 0.44 + 0.2 * hh(k, seed), 0.17, jit(HUT_KELP, 0.18, seed, k)); } }
+  if (S.id === 'kelp-steps') { const y = fy + 0.62; B.strut(W(hw + 0.16, y, -1.35), W(hw + 0.16, y, 1.35), 0.05, COL.dark, 0.05); for (const v of [-1.2, 1.2]) B.strut(W(hw, y, v), W(hw + 0.18, y, v), 0.05, COL.dark, 0.05); for (let k = 0; k < 7; k++) { const v = -1.1 + k * 0.365; box(hw + 0.17, y - 0.22 - 0.1 * hh(k, seed), v, 0.035, 0.44 + 0.2 * hh(k, seed), 0.17, jit(HUT_KELP, 0.18, seed, k)); } }
   if (S.id === 'cinder-shelter') for (let k = 0; k < 6; k++) { const a = 0.6 + k * 0.42, lx = -hw - 0.75 - 0.35 * hh(k, 2), lz = -1.2 + k * 0.36, s = 0.3 + 0.3 * hh(seed, k); if (lz < 0.6) box(lx, H(lx, lz) + s * 0.18, lz, s, s * 0.8, s * 0.9, jit(COL.stone, 0.2, seed, k + 70), 0, a); }
   if (S.id === 'root-landing' || S.id === 'reef-edge-hut') {   // a net spread to dry on the end wall, with its floats
     const y = fy + 0.55; for (let k = 0; k < 6; k++) { const v = -1.2 + k * 0.48; B.strut(W(hw + 0.1, y + 0.3, v), W(hw + 0.13, y - 0.55, v + 0.05), 0.025, COL.rope, 0.02, true); }
