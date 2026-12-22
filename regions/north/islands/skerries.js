@@ -245,6 +245,13 @@ export function* build(I, ctx) {
       if (s < 1.05) { S.box(K.builder, x, h + s * 0.22, z, s * (1.3 + rng() * 0.5), s * (0.7 + rng() * 0.4), s * (0.9 + rng() * 0.4), grey(), Math.atan2(q.gs, q.gc) + (rng() - 0.5) * 0.8, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.4, { jitter: 0.14 }); if (s > 0.65 && h > -1) obstacles.push({ x, z, r: s }); continue; }
       if (sc.addOn(H, rng() < 0.5 ? 'rockC' : 'slab', x, z, { ry: Math.atan2(q.gs, q.gc) + (rng() - 0.5) * 0.8, s, sx: 1.2, sy: 0.9, sink: 0.25, c: grey() }) != null && s > 0.65 && h > -1) obstacles.push({ x, z, r: s }); }
   }
+  // Puffin Stack's foot: blocks fallen from the wall, thick under both ends of the notch, a few elsewhere
+  const nz = Math.atan2(st.tilt.x, st.tilt.z);
+  for (let i = 0; i < 54; i++) {
+    const a = i < 34 ? nz + (i % 2 ? Math.PI : 0) + (rng() - 0.5) * (rng() - 0.5) * 1.8 : rng() * TAU, s = 0.7 + Math.pow(rng(), 1.8) * 2.3; let d = st.rad; while (d > 30 && H(st.x + Math.sin(a) * d, st.z + Math.cos(a) * d) < 1.4) d -= 0.5;
+    const o = d + 0.5 + rng() * 5, x = st.x + Math.sin(a) * o, z = st.z + Math.cos(a) * o, h = H(x, z); if (h < -1.6 || h > 2.6) continue;
+    S.box(K.builder, x, h + s * 0.25, z, s * (1.2 + rng() * 0.5), s * (0.8 + rng() * 0.4), s * (0.9 + rng() * 0.4), grey(), a + (rng() - 0.5), (rng() - 0.5) * 0.7, (rng() - 0.5) * 0.6, { jitter: 0.14 }); if (h > -1) obstacles.push({ x, z, r: s * 0.7 });
+  }
   yield 'rocks';
   // turf and thrift on the larger backs, the stack's cap of tussock (the burrows), white-stained stones on its ledges
   for (const q of P.islets) {

@@ -5,7 +5,8 @@
 //    cliff on ground a walker may climb (player.js SLOPE_MAX, no trail mark needed) with nothing solid in its way; the stream falls all the way
 //    from its cleft to the sea; the cliffs have rock faces.
 // 2. The Skerries: every rock its own outline, the smooth end gentler than the plucked lee, the two landings walk from the water to the
-//    rock's back with nothing solid in the way (wherever the record stands), the pools lie clear of the seals' ledges, the stack's crowd still finds its ledges.
+//    rock's back with nothing solid in the way (wherever the record stands), the pools lie clear of the seals' ledges, the stack's crowd still finds its ledges, the stack has two
+//    tops, a notch between them and rock faces all round, and the near group keeps to 85,000 triangles.
 // 3. Built twice from the same record, both islands are the same (co-op).
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -78,6 +79,11 @@ const sig = (res) => { let h = 0; res.group.traverse((o) => { if (o.isInstancedM
   const near = res.obstacles.filter((o) => P.ledges.some((l) => Math.hypot(l.x - o.x, l.z - o.z) < l.r - 1)); ok('nothing solid on the seals\' ledges', !near.length, `${near.length}`);
   const bi = await import('../../birds.js'), C = PK.life.colonies.find((c) => c.id === 'puffin-stack'), W = bi.colonyCrowd(C, G); let off = 0, n = 0; for (const l of W.ledges) for (const [a, r] of l.pts) { n++; const s = Math.sin(a), c = Math.cos(a); if (!(G(C.x + s * (r - 1.2), C.z + c * (r - 1.2)) >= l.y - 0.3 && G(C.x + s * (r + 1.2), C.z + c * (r + 1.2)) <= l.y + 0.3)) off++; }
   ok(`the stack's crowd finds the wall on every tier (${n - off} of ${n} places on the face)`, off === 0);
+  { const st = P.stack, tops = []; for (const side of [-1, 0, 1]) { let t = -9; for (let l = -0.12; l <= 0.12; l += 0.02) { let m = -9; for (let v = -0.9; v <= 0.9; v += 0.02) { const L = (l + side * 0.38 + 0.1 - 0.15 * v) * st.rad * 0.775, A = v * st.rad * 0.775; m = Math.max(m, G(st.x + st.tilt.x * A + st.tilt.z * L, st.z + st.tilt.z * A - st.tilt.x * L)); } t = side ? Math.max(t, m) : t < 0 ? m : Math.min(t, m); } tops.push(t); }
+    ok(`Puffin Stack shows two tops and a notch between them from the sea (${tops.map((v) => v.toFixed(0)).join(', ')} m), its notch above the shelves`, Math.min(tops[0], tops[2]) > tops[1] + 6 && tops[1] > 46);
+    const bin = new Uint8Array(72), ang = (p, k) => Math.atan2(p[k] - st.x, p[k + 2] - st.z); res.group.traverse((o) => { if (o.name !== 'north-stack-faces') return; const p = o.geometry.attributes.position.array, ix = o.geometry.index, n = ix ? ix.count : p.length / 3;
+      for (let i = 0; i < n; i += 3) { const v = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k) * 3), y = v.map((k) => p[k + 1]); if (Math.max(...y) < 20 || Math.min(...y) > 20 || Math.hypot(p[v[0]] - st.x, p[v[0] + 2] - st.z) > st.rad) continue; const a0 = ang(p, v[0]); for (const k of v) for (let f = 0; f <= 1; f += 0.25) { let d = ang(p, k) - a0; d -= Math.round(d / 2 / Math.PI) * 2 * Math.PI; bin[(Math.floor((a0 + d * f) / 2 / Math.PI * 72) + 144) % 72] = 1; } } });
+    const share = bin.reduce((u, v) => u + v, 0) / 72; ok(`rock faces all round the stack at 20 m (${(100 * share).toFixed(0)}% of the way round, over 90)`, share > 0.9); }
   void I; ok('built twice, the rocks are the same', sig(res) === sig((await make('north', 'north-skerries')).res));
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
