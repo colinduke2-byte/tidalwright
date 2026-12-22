@@ -13,7 +13,8 @@ import { islands as regionIslands, look as regionLook, isHome, onRegionChange } 
 // material, so they all haze to the very same colour):
 //   hz     horizon colour (also scene.fog's colour)      zen    colour overhead              glow, glowK   the glow round the sun or moon
 //   bandK  the lighter band just above the horizon       near, far   where the haze starts and where it is full (m from the camera)
-//   p      (thickness, scale height m, most an object is hazed, 0): sky.js sets these from the time, weather and the washed air after rain
+//   p      (thickness, scale height m, most an object is hazed, where the sea is gone m or 0): sky.js sets the first three from the time,
+//          weather and the washed air after rain (and the last to 0), world.js extendView the last (seaGone, LOW_LAND below)
 // Flat array uniforms. three sends an array uniform whose value is already a Float32Array as it is; for an array of vectors it
 // copies every element into a flat array again each time a material that uses it is bound (hundreds of times a frame for the
 // shared lamp, island air and underwater fog arrays). So those uniforms hold the Float32Array as `value`, and `vec[i]` is a
@@ -121,6 +122,24 @@ export const SKY_GLSL = /* glsl */`
 // (the air thins away exponentially with height, so it is thick low over the water and thin on a hill); twHazeCol: the colour
 // of the air in the direction d, which is the sky at the horizon that way (warmer and brighter towards the sun, cooler away,
 // moonlit at night): far land that melts into it meets the sky behind it with no edge.
+// How low land comes out of the sea mist from afar (Phase 14, I-06). Where the sea at a far island's foot has itself gone into the
+// haze, that foot melts too (twFootMelt below). The melt used to climb 12% of the range as soon as the sea was gone, so an island
+// a few metres high went from 40% of its colour at 2 km to 8% at 2.5 km and 2% at 3 km, while the plain distance haze still
+// leaves it 20% and 12%: the melt, not the air, wiped out Palm Ring and its like. That tall soft foot is there for an island that
+// would stand a long way above the last water you can see, a cut-out over a pale band. How far that is on the screen is known: the sea
+// goes at uHazeP.w m (seaGone below; world.js extendView sets it each frame), and between that line and the island's foot lie
+// eye * (1 / w - 1 / dist) radians. Within a few rows of the screen the foot stands on the sea as well as it does nearer in, and
+// the melt stays low; past that, far out and in thick weather it is the tall melt as before.
+//   on     false: uHazeP.w is left 0 and the melt is exactly as before
+//   from   m: nothing changes nearer than from[0]; all of it from from[1]
+//   ramp   m: the tall melt comes back in between these with distance (faint by 4 km, as before at the end)
+//   gap    rad: ... and as the pale band under the foot grows between these (0.00096 is a row of a 720-row screen at the helm)
+//   thick  ... and as the air thickens (uHazeP.z, the most a thing is hazed: 0.88 on a dry day, 0.95 in rain, 0.985 in fog)
+export const LOW_LAND = { on: true, from: [1100, 1600], ramp: [2600, 5000], gap: [0.0055, 0.0095], thick: [0.885, 0.94] };
+/** Where the sea is all but gone in the haze (m; about an eighth of its colour left), for HAZE.p.w: 0 with LOW_LAND off. */
+export function seaGone(near, far, density) { return LOW_LAND.on ? (near + 0.713 * (far - near)) / Math.max(density, 0.1) : 0; }
+const gl2 = ([a, b]) => `${a.toFixed(4)}, ${b.toFixed(4)}`;
+
 export const HAZE_GLSL = /* glsl */`
   uniform vec4 uHazeP;
   float twHazeScale(float h0, float h1) {
@@ -148,12 +167,15 @@ export const HAZE_GLSL = /* glsl */`
   // the caller knows; with the band, 85% gone and more) there is no water left for the island to stand in: there the foot
   // melts right away and the land comes out of the mist slowly, over many rows (e-folding 12% of the range), so a faint
   // far silhouette has no bottom edge at all.
-  float twFarHaze(float dist, float s, float seaFog) {
-    float y = cameraPosition.y - s * dist;                              // height above the sea
-    float sea = twSeaBand(dist, max(cameraPosition.y, 0.3) / max(dist, 1.0)) * 0.97;
-    float gone = smoothstep(0.85, 0.98, 1.0 - (1.0 - seaFog) * (1.0 - sea)) * smoothstep(900.0, 2200.0, dist);
-    return mix(sea, 1.0, gone) * exp(-max(y, 0.0) / (1.5 + dist * (0.006 + 0.12 * gone)));
+  // (LOW_LAND above: in clear air the far foot's melt stays low out to about 3 km)
+  float twFootMelt(float dist, float y, float eye, float seaFog) {      // y, eye: heights above the sea
+    float sea = twSeaBand(dist, max(eye, 0.3) / max(dist, 1.0)) * 0.97;
+    float gone = smoothstep(0.85, 0.98, 1.0 - (1.0 - seaFog) * (1.0 - sea)) * smoothstep(900.0, 2200.0, dist), tall = gone;
+    if (gone > 0.0 && uHazeP.w > 0.0) tall *= 1.0 - smoothstep(${gl2(LOW_LAND.from)}, dist) * (1.0 - smoothstep(${gl2(LOW_LAND.ramp)}, dist))
+      * (1.0 - smoothstep(${gl2(LOW_LAND.gap)}, max(eye, 0.3) * (1.0 / uHazeP.w - 1.0 / dist))) * (1.0 - smoothstep(${gl2(LOW_LAND.thick)}, uHazeP.z));
+    return mix(sea, 1.0, gone) * exp(-max(y, 0.0) / (1.5 + dist * (0.006 + 0.12 * tall)));
   }
+  float twFarHaze(float dist, float s, float seaFog) { return twFootMelt(dist, cameraPosition.y - s * dist, cameraPosition.y, seaFog); }
   float twFarHaze(float dist, float s) { return twFarHaze(dist, s, 0.0); }
   // The air of the island a far thing stands on (ISLE_AIR above): rgb multiplies the haze colour there, a is its low mist.
   uniform vec4 uIsleAir[8];    // x, z, reach (m), mist
@@ -178,10 +200,12 @@ export const HAZE_GLSL = /* glsl */`
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** The sea's horizon melt 0..1 at distance dist (m) along a sight line s (sin of the angle below the horizon). */
 export function seaBand(dist, s) { return ss(150, 900, dist) * (1 - ss(0.003, 0.018, s)) * (0.35 + 0.65 * ss(1500, 4500, dist)); }
-/** The melt a thing y m above the sea takes, dist m off, seen from camY m above the sea; seaFog: the distance haze of the sea at its foot (0..1). */
+/** The melt a thing y m above the sea takes, dist m off, seen from camY m above the sea; seaFog: the distance haze of the sea at its foot
+ *  (0..1). Reads the air (thickest haze z, seaGone w) from HAZE.p, as the shader does. */
 export function farHaze(dist, y, camY, seaFog = 0) {
-  const sea = seaBand(dist, Math.max(camY, 0.3) / Math.max(dist, 1)) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - seaFog) * (1 - sea)) * ss(900, 2200, dist);
-  return (sea + (1 - sea) * gone) * Math.exp(-Math.max(y, 0) / (1.5 + dist * (0.006 + 0.12 * gone)));
+  const sea = seaBand(dist, Math.max(camY, 0.3) / Math.max(dist, 1)) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - seaFog) * (1 - sea)) * ss(900, 2200, dist), L = LOW_LAND, P = HAZE.p.value;
+  const tall = P.w > 0 ? gone * (1 - ss(...L.from, dist) * (1 - ss(...L.ramp, dist)) * (1 - ss(...L.gap, Math.max(camY, 0.3) * (1 / P.w - 1 / dist))) * (1 - ss(...L.thick, P.z))) : gone;
+  return (sea + (1 - sea) * gone) * Math.exp(-Math.max(y, 0) / (1.5 + dist * (0.006 + 0.12 * tall)));
 }
 
 // The cloud deck as GLSL, shared by the cloud pass below and by the water (ocean.js), which mirrors the same clouds along

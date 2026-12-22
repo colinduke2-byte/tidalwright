@@ -5,6 +5,9 @@
 //      every far island off along a straight line), and the sea 2 km off keeps some water colour for a shore to stand in;
 //   2. what every tile vertex near the water carries (terrain.js shoreAt): a beach where the real shore is gentle and none under
 //      a cliff, the beach's own colour (black on Emberpeak, pale on the cays), surf on open shores and none in the mangroves;
+//   1c. low land from afar (horizon.js LOW_LAND, Phase 14 I-06): with the real air sky.js and world.js set, a low island reads at
+//      2.5 km from the helm in clear weather and is faint by 4 km; nothing changes within 1.1 km, in rain or in fog, or with the
+//      switch off; and from high up over a hazed sea its foot is as soft as it was;
 //   1b. each island's own tint and low mist from afar (horizon.js ISLE_AIR), and none of it close by;
 //   3. that the streamed tiles carry it (the aShore attribute) at every size the far shore is drawn on.
 import { loadField } from '../geo/field.mjs';
@@ -50,6 +53,47 @@ ok(seaBand(100, 0.001) === 0, 'no melt close by');
     seen.add([far.r, far.g, far.b].map((v) => v.toFixed(2)).join());
   }
   ok(seen.size >= 6, `the far silhouettes differ in hue (${seen.size} tints)`);
+}
+
+// ---- 1c. low land from afar (horizon.js LOW_LAND) ----
+{
+  const { HAZE, LOW_LAND, seaGone, HAZE_GLSL } = await import('../../horizon.js'), { VIEW_STRETCH } = await import('../../world.js');
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
+  // the air as sky.js sets it (fogNear, fogRange and hazeK of its DAY, MORNING and dusk palettes; rain and fog as applyWeather), stretched by world.js, the camera 80 m off its focus
+  const air = (n, r, k, day = 1, rain = 0, fog = 0) => { const w = Math.max(fog, 0.8 * rain), near = 80 + lerp(n, 4, w), far = near + lerp(r, lerp(230, 75, fog), w) * VIEW_STRETCH;
+    return { near, far, p: [Math.min(3.2, k * day * (1 + 0.7 * rain) * (1 + 1.2 * fog) * (1 + 0.12 * rain)), lerp(150, 70, fog) * (1 + 0.4 * rain), lerp(0.88, 0.985, Math.max(fog, 0.7 * rain))] }; };
+  const AIR = { noon: air(90, 700, 1), 'a hazy noon': air(90, 700, 1, 1.2), morning: air(80, 650, 1.12), dusk: air(50, 520, 1.15), rain: air(90, 700, 1, 1, 1), fog: air(90, 700, 1, 1, 0, 1) };
+  const thru = (h0, h1, P) => { const a = Math.max(h0, 0) / P[1], b = Math.max(h1, 0) / P[1], d = b - a; return (Math.abs(d) < 0.002 ? Math.exp(-0.5 * (a + b)) : (Math.exp(-a) - Math.exp(-b)) / d) * P[0]; };
+  // how much of its own colour land y m high keeps (shared.js's toon haze block), on: LOW_LAND in force
+  const shows = (A, d, y, eye, on = true) => { HAZE.p.value.set(A.p[0], A.p[1], A.p[2], on ? seaGone(A.near, A.far, A.p[0]) : 0);
+    const k = (h) => ss(A.near, A.far, d * thru(eye, h, A.p)); return 1 - Math.max(k(y) * A.p[2], farHaze(d, y, eye, k(0))); };
+  // the melt as it was before LOW_LAND, written out
+  const was = (d, y, eye, fog) => { const sea = seaBand(d, Math.max(eye, 0.3) / d) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - fog) * (1 - sea)) * ss(900, 2200, d); return (sea + (1 - sea) * gone) * Math.exp(-y / (1.5 + d * (0.006 + 0.12 * gone))); };
+  const pc = (v) => (v * 100).toFixed(1);
+  for (const [n, A] of Object.entries(AIR)) for (const eye of [3, 15]) console.log(`${n.padEnd(11)} eye ${String(eye).padStart(2)} m, shows (crown 12 m, land 4 m, beach 1 m) before > now:` +
+    [1500, 2000, 2500, 3000, 4000, 5000].map((d) => ` ${d / 1000} km ` + [12, 4, 1].map((y) => `${pc(shows(A, d, y, eye, false))}>${pc(shows(A, d, y, eye))}`).join(' ')).join(';'));
+  for (const n of ['noon', 'a hazy noon', 'morning', 'dusk']) for (const eye of [3, 15]) {
+    const A = AIR[n];
+    ok(shows(A, 2500, 12, eye) >= 0.115 && shows(A, 2500, 4, eye) >= 0.115 && shows(A, 2500, 1, eye) >= 0.03, `${n}, eye ${eye} m: at 2.5 km crowns and low land take no more than the air's own haze, and a hint of beach shows (${pc(shows(A, 2500, 12, eye))}, ${pc(shows(A, 2500, 4, eye))}, ${pc(shows(A, 2500, 1, eye))}%)`);
+    ok(shows(A, 4000, 12, eye) < 0.05 && shows(A, 5000, 12, eye) < 0.025, `${n}, eye ${eye} m: faint by 4 km (${pc(shows(A, 4000, 12, eye))}%) and 5 km (${pc(shows(A, 5000, 12, eye))}%)`);
+  }
+  let same = 0, worse = 0, wet = 0, step = 0;
+  for (const A of Object.values(AIR)) for (const eye of [0.5, 3, 15, 40]) for (const y of [0, 1, 4, 12, 60]) {
+    for (let d = 100; d <= 1100; d += 50) same = Math.max(same, Math.abs(shows(A, d, y, eye) - shows(A, d, y, eye, false)));
+    for (let d = 100, last = null; d <= 9000; d += 25) { const v = shows(A, d, y, eye); worse = Math.max(worse, shows(A, d, y, eye, false) - v); if (last !== null) step = Math.max(step, v - last); last = v;
+      if (A === AIR.rain || A === AIR.fog) wet = Math.max(wet, Math.abs(v - shows(A, d, y, eye, false))); }
+  }
+  ok(same === 0, 'nothing changes within 1.1 km');
+  ok(wet === 0, 'nothing changes in rain or fog: they hide a low island as before');
+  ok(worse < 1e-9, 'nowhere is land hazier than it was');
+  ok(step < 1e-3, `land only fades with distance (it never comes back by more than ${pc(step)}%)`);
+  let off = 0; HAZE.p.value.set(1, 150, 0.88, 0); for (const eye of [3, 15, 30]) for (const f of [0, 0.5, 0.9, 1]) for (let d = 200; d < 7000; d += 90) for (const y of [0, 2, 9, 70]) off = Math.max(off, Math.abs(farHaze(d, y, eye, f) - was(d, y, eye, f)));
+  ok(off < 1e-12, 'with no sea line given (uHazeP.w 0: LOW_LAND.on false) the melt is the one of before');
+  LOW_LAND.on = false; ok(seaGone(170, 3110, 1) === 0, 'LOW_LAND.on = false gives no sea line'); LOW_LAND.on = true;
+  // a cut-out over pale sea is what the tall melt is for: from 40 m up at dusk the last water and a foot 3 km off are 19 rows apart, and the melt there is the old one
+  { const A = AIR.dusk; ok(Math.abs(shows(A, 3000, 12, 40) - shows(A, 3000, 12, 40, false)) < 1e-9, 'from 40 m up at dusk a low island 3 km off keeps the tall soft foot'); }
+  ok(/uHazeP\.w > 0\.0/.test(HAZE_GLSL) && LOW_LAND.gap.every((v) => HAZE_GLSL.includes(v.toFixed(4))) && LOW_LAND.ramp.every((v) => HAZE_GLSL.includes(v.toFixed(4))), 'the shader has the same terms');
+  HAZE.p.value.set(1, 150, 0.9, 0);
 }
 
 // ---- 2. what the shore looks like, per island ----

@@ -6,6 +6,7 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef, REEFZONE } from './reef.js';
 import { createField, createTerrainTiles } from './terrain.js';
+import { HAZE, seaGone } from './horizon.js';
 import { createChunkedInstances, sunShadowHalf, shadowNear, frameBudget } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
@@ -787,6 +788,7 @@ function extendView(scene, camera, look, k) {
   if (camera.position.y < 0.2 || SHARED.diveMix.value > 0.5) return;
   fog.far = fog.near + (fog.far - fog.near) * k;
   if (look) { look.fogNear.value = fog.near; look.fogFar.value = fog.far; }
+  HAZE.p.value.w = seaGone(fog.near, fog.far, HAZE.p.value.x);   // Phase 14 (I-06): where the sea goes into the haze (horizon.js LOW_LAND; sky.js sets it back to 0 each frame)
   // A region with long sightlines (the north's fjord, 7 km) asks for a far plane of at least look.viewFar; none is asked at home,
   // in the open sea or on the coral chain, so their far plane is exactly as before.
   const minFar = REGION.pkg.look?.viewFar || 0;
