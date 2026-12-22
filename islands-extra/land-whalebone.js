@@ -3,7 +3,8 @@
 // the top of the beach; their crofts, garden and in-by fields lie behind, on the low shoulder between the dunes and the moor, out of the
 // worst of the wind. The walls have half fallen and the fields have gone back to grass. The well ran dry, so the water path went on round
 // the west side to the head of Spring cut, and a goat keeper from the Lee berth still uses the last roof on the island, with a pen beside
-// it. On the lee of the moor a summer hut stands by the pond. The paths join them all, with a way round by the east cove and Long Face.
+// it. On the lee of the moor a summer hut stands by the pond. The paths join them all, with a way round by the east cove and Long Face and a spur out
+// on each point of the north beach: the west one looks down on the Cleft and back to the jetty, the east one along the bones' beach.
 const G = 'fallow', w = 'wall';
 export const LAND = {
   stone: ['#8f8a80', '#7d786f', '#a19b8e', '#6f6a63'], worn: '#9a8a68',   // the island's own basalt, weathered and lichened
@@ -36,14 +37,16 @@ export const LAND = {
   paths: [
     { id: 'station', name: 'the station way', pts: [[592, 5419], [578, 5432], [566, 5444], [562, 5456], [572, 5468], [590, 5468], [610, 5464], [628, 5455]], surface: 'grit' },
     { id: 'bones', name: 'the beach way to the bones', pts: [[606, 5431], [628, 5428], [645, 5427], [668, 5428], [690, 5424], [704, 5421]], surface: 'sand' },
-    { id: 'water', name: 'the water path', pts: [[562, 5456], [548, 5464], [538, 5476], [532, 5492], [524, 5510], [519, 5530], [517, 5550], [519, 5572], [521, 5595], [526, 5620], [533, 5645], [538, 5668], [539, 5688], [532, 5708], [522, 5726], [508, 5741], [494, 5749], [485, 5757], [479, 5766], [475, 5776], [465, 5783]], surface: 'soil' },
+    { id: 'water', name: 'the water path', pts: [[562, 5456], [548, 5464], [538, 5476], [532, 5492], [524, 5510], [519, 5530], [517, 5550], [519, 5572], [520, 5584], [524, 5592.1], [526, 5600.8], [527.8, 5609.5], [530.4, 5618.1], [533.1, 5626.7], [536.7, 5634.9], [538.9, 5643.6], [538.7, 5652.6], [539.4, 5661.5], [538.4, 5670.4], [538, 5671.9], [539, 5688], [532, 5708], [522, 5726], [508, 5741], [494, 5749], [485, 5757], [479, 5766], [475, 5776], [465, 5783]], surface: 'soil' },
     { id: 'moor', name: 'the moor crossing', pts: [[690, 5654], [672, 5660], [650, 5663], [626, 5672], [604, 5682], [580, 5685], [558, 5684], [539, 5688]], surface: 'grit' },
     { id: 'watch', name: 'the way to the watch', pts: [[666, 5548], [652, 5551], [640, 5549], [627, 5544], [612, 5550], [596, 5554], [578, 5560], [560, 5568], [540, 5574], [519, 5572]], surface: 'grit' },
     { id: 'pond', name: 'the west way', pts: [[475, 5776], [483, 5781], [491, 5787], [500, 5795], [512, 5804], [526, 5818], [542, 5829], [562, 5838], [584, 5846], [604, 5853], [622, 5855], [642, 5855], [660, 5854], [678, 5856], [700, 5854], [728, 5850], [756, 5848], [786, 5848], [815, 5842]], surface: 'grit' },
     { id: 'south-cove', name: 'the way down to the south cove', pts: [[660, 5854], [663, 5872], [660, 5890], [654, 5908], [652, 5924], [651, 5938]], surface: 'soil' },
     { id: 'long-face', name: 'the way to Long Face', pts: [[887, 5884], [902, 5874], [916, 5860], [930, 5849], [944, 5838], [958, 5826], [970, 5818], [981, 5813]], surface: 'grit' },
-    { id: 'east-cove', name: 'the east cove way', pts: [[745, 5711], [760, 5704], [778, 5696], [800, 5686], [820, 5672], [840, 5660], [856, 5646], [868, 5630], [875, 5610], [876, 5585], [870, 5560], [860, 5536], [846, 5514], [828, 5494], [808, 5478], [786, 5462], [764, 5446], [746, 5433], [729, 5421]], surface: 'grit' },
+    { id: 'east-cove', name: 'the east cove way', pts: [[745, 5711], [760, 5704], [778, 5696], [800, 5686], [820, 5672], [838, 5657], [851, 5641], [862, 5625], [875, 5610], [876, 5585], [870, 5560], [860, 5536], [846, 5514], [828, 5494], [808, 5478], [786, 5462], [764, 5446], [746, 5433], [729, 5421]], surface: 'grit' },
+    { id: 'try-point', name: 'the way out on the west point', pts: [[518, 5540], [510.7, 5541.4], [503.5, 5539.5], [496.7, 5536.3], [489.8, 5533.4], [483.2, 5529.9], [478.6, 5524.1], [474.6, 5517.8], [469, 5512.7], [462.4, 5509.2], [455.3, 5507.1], [447.8, 5507], [440.3, 5506.9], [434, 5505]], surface: 'grit' },
+    { id: 'wake-point', name: 'the way out on the east point', pts: [[846, 5514], [849.4, 5507.3], [854, 5501.4], [858.7, 5495.6], [863.9, 5490.2], [869.8, 5485.5], [875.2, 5480.3], [879.9, 5474.5], [883.3, 5467.8], [887.1, 5461.4], [892.9, 5456.8], [899.6, 5453.4], [906.3, 5449.9], [911.8, 5446.1]], surface: 'grit' },
   ],
   yards: [{ x: 586, z: 5458, r: 9 }, { x: 482, z: 5776, r: 7 }, { x: 556, z: 5447, r: 6 }, { x: 631, z: 5859, r: 5 }],
-  joins: [[704, 5421, 8], [729, 5421, 12], [465, 5783, 14], [651, 5938, 8], [981, 5813, 20]],   // the skeleton, the Lee berth, the south cove, Long Face
+  joins: [[704, 5421, 8], [729, 5421, 12], [465, 5783, 14], [651, 5938, 8], [981, 5813, 20], [434, 5505, 8], [911.8, 5446.1, 8]],   // the skeleton, the Lee berth, the south cove, Long Face, the two points
 };
