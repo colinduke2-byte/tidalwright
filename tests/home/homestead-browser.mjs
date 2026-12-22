@@ -17,7 +17,7 @@ for (const part of parts) if (part === 'stalls') {
   await settle(0, -80, 2); ok((await all()).length === 5, 'the five islands have their stall'); await settle(C.x, C.z, 12);   // (Gullhaven's counter comes with its town)
   const Q = await all(); ok(Q.length === 6, 'and Gullhaven its barrow once you are near', Q.map((q) => q.id));
   for (const id of arg('only', 'cays,volcano,cliffs').split(',')) {
-    const q = Q.find((p) => p.id === id); await settle(q.fx, q.fz, 16);
+    let q = Q.find((p) => p.id === id); await settle(q.fx, q.fz, 16); q = (await all()).find((p) => p.id === id); await settle(q.fx, q.fz, 4);   // (it may have stepped aside for a tree that streamed in)
     if (id !== 'cliffs') { for (let i = 0; i < 20 && !(await h.ev((id) => !!window.__tw.stalls.stalls.find((p) => p.id === id).rig, id)); i++) await settle(q.fx, q.fz, 1); ok(await h.ev((id) => { const r = window.__tw.stalls.stalls.find((p) => p.id === id).rig; return !!r && r.root.visible; }, id), `${id}: the keeper is there`); }
     const S = await h.ev((id) => { const T = window.__tw, q = T.stalls.stalls.find((p) => p.id === id), P = T.player; return { S: { x: q.S.x, y: q.S.y, z: q.S.z, ry: q.S.ry }, mesh: !!q.mesh, prompt: P.prompt, moves: q.moves | 0, trees: T.world.obstaclesNear(q.S.x, q.S.z, 2).length }; }, id);
     ok(S.mesh && (id === 'cliffs' || /^E/.test(S.prompt)), `${id}: stands there and answers E`, S); const s = S.S, b = s.ry + 0.5; await shot('stall-' + id, [s.x + Math.sin(b) * 7, s.y + 2.6, s.z + Math.cos(b) * 7], [s.x, s.y + 1.2, s.z]);
