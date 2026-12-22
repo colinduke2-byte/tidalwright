@@ -467,10 +467,10 @@ export const BUILD = {
   /** An old lime kiln: a squat battered tower of stone, a stoked arch in front and a charging mouth black with soot on top. */
   kiln: { size: [4.2, 4.2], draw(F, s, rng, pal) {
     const n = 13, R = (y) => 2.12 - 0.11 * (y + 0.4), ys = [-1.4, -0.7, -0.15, 0.3, 0.74, 1.17, 1.6, 2.02, 2.42, 2.78], dark = C('#3f3a33');
-    for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = R(y) - 0.075; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; F.quad(p(i, -1.4), p(i + 1, -1.4), p(i + 1, 2.8), p(i, 2.8), JOINT); }   // the dark core behind the joints
+    for (let i = 0; i < n * 2; i++) { const p = (k, y) => { const a = k / n * Math.PI, r = R(y) - 0.02; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; F.quad(p(i, -1.4), p(i + 1, -1.4), p(i + 1, 2.8), p(i, 2.8), JOINT); }   // the dark core behind the joints
     for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i < n; i++) {
       const w = TAU / n, a0 = (i + (j % 2) * 0.5) * w, a1 = a0 + w, y0 = ys[j], y1 = ys[j + 1], p = (a, y, o) => [Math.sin(a) * (R(y) + o), y, Math.cos(a) * (R(y) + o)], soot = sm(1.7, 2.7, y1) * 0.4, o = 0.005 + rng() * 0.035, e = 0.006; let c = pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.82 + rng() * 0.22); if (y0 < 0.4) c.lerp(MOSS, 0.1 + rng() * 0.2); c.lerp(dark, soot);
-      F.quad(p(a0 + e, y0 + 0.015, o), p(a1 - e, y0 + 0.015, o), p(a1 - e, y1 - 0.015, o), p(a0 + e, y1 - 0.015, o), c);
+      for (const [u, v] of [[a0 + e, a0 + w / 2], [a0 + w / 2, a1 - e]]) F.quad(p(u, y0 + 0.015, o), p(v, y0 + 0.015, o), p(v, y1 - 0.015, o), p(u, y1 - 0.015, o), c);
     }
     for (let i = 0; i < 12; i++) { const a = (i + 0.5) / 12 * TAU; F.stone(Math.sin(a) * 1.55, 2.82, Math.cos(a) * 1.55, 0.86, 0.24, 0.6, pal[i % pal.length].clone().multiplyScalar(0.86).lerp(dark, 0.3 + rng() * 0.3), 0.12, a); }
     F.add(S.unitCyl, S.mat(0, 2.68, 0, 0, 0, 0, 1.45, 0.06, 1.45), C('#2b2622'));
@@ -511,26 +511,49 @@ export function inLand(plan, x, z, r = 0) {
   for (const p of plan.props || []) if (p.r && (x - p.x) ** 2 + (z - p.z) ** 2 < (p.r + r + 0.5) ** 2) return true;
   return false;
 }
-/** The plan's ground colours over the island's own: (x, z, h, ny, out) -> out. Cheap away from the plots (a box test). */
+/** Squared distance from (x, z) to the nearest of a flat list of segments [ax, az, dx, dz, 1 / length squared, ...]. */
+function nearSeg2(E, x, z) { let best = 1e9; for (let k = 0; k < E.length; k += 5) { const px = x - E[k], pz = z - E[k + 1], dx = E[k + 2], dz = E[k + 3]; let t = (px * dx + pz * dz) * E[k + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, d = ex * ex + ez * ez; if (d < best) best = d; } return best; }
+/**
+ * The plan's ground colours over the island's own: (x, z, h, ny, out) -> out. It runs for every terrain vertex, so the plan is sorted into
+ * GRID m squares (each made the first time a point falls in it) that hold only what can touch them; away from the plots it is a box test.
+ * A cropped plot keeps a grassy headland inside its boundary, and the ground is worn bare in gateways.
+ */
 export function landPaint(plan) {
   if (!plan) return (x, z, h, ny, out) => out;
-  const F = (plan.fields || []).map((f) => { const g = GROUND[f.ground || CROPS[f.crop]?.ground || 'pasture'], a = f.rows ?? 0; return { f, box: boxOfPts(f.pts, 1), A: C(g[0]), B: C(g[1]), k: f.cover ?? g[2], ca: Math.cos(a), sa: Math.sin(a), strips: f.strips || 0 }; });
-  const P = (plan.paths || []).map((p) => ({ p, box: boxOfPts(p.pts, 3), c: C({ sand: '#d9c89a', grit: '#ccc5b2', soil: '#5a4a3c', coral: '#e8dabb' }[p.surface || 'grit'] || '#ccc5b2') }));
-  const all = [...F, ...P].map((q) => q.box); for (const y of plan.yards || []) all.push([y.x - y.r, y.x + y.r, y.z - y.r, y.z + y.r]); for (const b of plan.buildings || []) all.push([b.x - 6, b.x + 6, b.z - 6, b.z + 6]);
+  const GRID = 6, HD = GRID * Math.SQRT1_2, GRASS = C(GROUND.pasture[1]);
+  const F = (plan.fields || []).map((f) => {
+    const gk = f.ground || CROPS[f.crop]?.ground || 'pasture', g = GROUND[gk], a = f.rows ?? 0; let area = 0, per = 0; f.pts.forEach((p, i) => { const q = f.pts[(i + 1) % f.pts.length]; area += p[0] * q[1] - q[0] * p[1]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); });
+    const soil = /soil|cane/.test(gk) && f.crop; return { f, box: boxOfPts(f.pts, 1), A: C(g[0]), B: C(g[1]), k: f.cover ?? g[2], ca: Math.cos(a), sa: Math.sin(a), strips: f.strips || 0, head: soil ? Math.min(f.head ?? 1.3, Math.abs(area) / per * 0.3) : 0 };   // head: the headland's width (m), less in a small garden
+  });
+  const paths = (plan.paths || []).map((p) => ({ p, c: C({ sand: '#d9c89a', grit: '#ccc5b2', soil: '#5a4a3c', coral: '#e8dabb' }[p.surface || 'grit'] || '#ccc5b2') }));
+  const gates = []; for (const f of plan.fields || []) for (const g of f.gates || []) { const a = f.pts[g.e], b = f.pts[(g.e + 1) % f.pts.length]; if (!a || !b) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = g.kind === 'stile' ? 0.5 : 1; gates.push({ x: a[0] + (b[0] - a[0]) * g.t, z: a[1] + (b[1] - a[1]) * g.t, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, a: 1 / ((g.w || 3) * 0.62 * s), c: 1 / (3.6 * s) }); }
+  const all = [...F.map((q) => q.box), ...paths.map((q) => boxOfPts(q.p.pts, 3)), ...gates.map((g) => [g.x - 4, g.x + 4, g.z - 4, g.z + 4])]; for (const y of plan.yards || []) all.push([y.x - y.r, y.x + y.r, y.z - y.r, y.z + y.r]); for (const b of plan.buildings || []) all.push([b.x - 6, b.x + 6, b.z - 6, b.z + 6]);
   if (!all.length) return (x, z, h, ny, out) => out;
-  const B = [Math.min(...all.map((q) => q[0])), Math.max(...all.map((q) => q[1])), Math.min(...all.map((q) => q[2])), Math.max(...all.map((q) => q[3]))], tc = new THREE.Color(), WORN = C(plan.worn || '#a08a62');
+  const X0 = Math.min(...all.map((q) => q[0])), X1 = Math.max(...all.map((q) => q[1])), Z0 = Math.min(...all.map((q) => q[2])), Z1 = Math.max(...all.map((q) => q[3])), nx = Math.ceil((X1 - X0) / GRID) + 1, cells = new Array(nx * (Math.ceil((Z1 - Z0) / GRID) + 1)), WORN = C(plan.worn || '#a08a62');
+  const segOf = (a, b) => [a[0], a[1], b[0] - a[0], b[1] - a[1], 1 / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1)];
+  const make = (i, j) => {   // what a square can see: plots (with the boundary segments near it), worn ground and stretches of path
+    const cx = X0 + (i + 0.5) * GRID, cz = Z0 + (j + 0.5) * GRID, near = (a, b, r) => segDist(cx, cz, a[0], a[1], b[0], b[1], _s) < HD + r, c = { f: [], y: [], b: [], g: [], p: [] };
+    for (const q of F) { if (!inBox([q.box[0] - HD, q.box[1] + HD, q.box[2] - HD, q.box[3] + HD], cx, cz)) continue; const E = []; q.f.pts.forEach((a, k) => { const b = q.f.pts[(k + 1) % q.f.pts.length]; if (near(a, b, 3)) E.push(...segOf(a, b)); }); if (E.length || inPoly(q.f.pts, cx, cz)) c.f.push(q, E.length ? Float64Array.from(E) : null); }
+    for (const y of plan.yards || []) if (Math.hypot(cx - y.x, cz - y.z) < y.r + HD) c.y.push(y); for (const b of plan.buildings || []) if (Math.hypot(cx - b.x, cz - b.z) < 6 + HD) c.b.push(b); for (const g of gates) if (Math.hypot(cx - g.x, cz - g.z) < 4 + HD) c.g.push(g);
+    for (const q of paths) { const S2 = []; for (let k = 0; k + 1 < q.p.pts.length; k++) if (near(q.p.pts[k], q.p.pts[k + 1], 1.8)) S2.push(...segOf(q.p.pts[k], q.p.pts[k + 1])); if (S2.length) c.p.push(q.c, Float64Array.from(S2)); }
+    return c.f.length || c.y.length || c.b.length || c.g.length || c.p.length ? c : null;
+  };
   return (x, z, h, ny, out) => {
-    if (!inBox(B, x, z) || h < 0.4) return out;
-    for (const q of F) {
-      if (!inBox(q.box, x, z) || !inPoly(q.f.pts, x, z)) continue;
-      const e = edgeDist(q.f.pts, x, z), n = 0.5 + 0.5 * N(x * 0.06 + 3, z * 0.06 - 5); let t = n * 0.7;
+    if (x < X0 || x > X1 || z < Z0 || z > Z1 || h < 0.4) return out;
+    const ci = ((x - X0) / GRID) | 0, cj = ((z - Z0) / GRID) | 0, id = cj * nx + ci; let c = cells[id]; if (c === undefined) c = cells[id] = make(ci, cj); if (c === null) return out;
+    for (let i = 0; i < c.f.length; i += 2) {
+      const q = c.f[i], E = c.f[i + 1]; if (E && !inPoly(q.f.pts, x, z)) continue;
+      const e2 = E ? nearSeg2(E, x, z) : 81, e = e2 < 9 ? Math.sqrt(e2) : 9;
+      const n = 0.5 + 0.5 * N(x * 0.06 + 3, z * 0.06 - 5), lie = ny > 0.8 ? 1 : sm(0.6, 0.8, ny); let t = n * 0.7, w = q.k * lie;
       if (q.strips) { const u = x * q.ca - z * q.sa; t = ((Math.floor(u / q.strips) & 1) ? 0.85 : 0.1) + 0.15 * n; }
-      tc.copy(q.A).lerp(q.B, clamp(t, 0, 1)); out.lerp(tc, q.k * sm(0.2, 1.6, e) * sm(0.6, 0.8, ny)); break;
+      if (e < 3) { if (q.head) { const s = sm(q.head - 0.45, q.head + 0.45, e + 0.45 * N(x * 0.45, z * 0.45 + 7)); out.lerp(GRASS, 0.6 * lie * sm(0.1, 0.9, e) * (1 - s)); w *= s; } else w *= sm(0.2, 1.6, e); }
+      if (t < 0) t = 0; else if (t > 1) t = 1; const A = q.A, B = q.B; out.r += (A.r + (B.r - A.r) * t - out.r) * w; out.g += (A.g + (B.g - A.g) * t - out.g) * w; out.b += (A.b + (B.b - A.b) * t - out.b) * w; break;
     }
-    let w = 0; for (const y of plan.yards || []) { const d = Math.hypot(x - y.x, z - y.z); if (d < y.r) w = Math.max(w, sm(y.r, y.r * 0.45, d + 1.2 * N(x * 0.4, z * 0.4)) * 0.75); }
-    for (const b of plan.buildings || []) { const d = Math.hypot(x - b.x, z - b.z); if (d < 6) w = Math.max(w, sm(6, 3, d) * 0.6); }
+    let w = 0; for (const y of c.y) { const d = Math.hypot(x - y.x, z - y.z); if (d < y.r) w = Math.max(w, sm(y.r, y.r * 0.45, d + 1.2 * N(x * 0.4, z * 0.4)) * 0.75); }
+    for (const b of c.b) { const d = Math.hypot(x - b.x, z - b.z); if (d < 6) w = Math.max(w, sm(6, 3, d) * 0.6); }
+    for (const g of c.g) { const dx = x - g.x, dz = z - g.z, u = (dx * g.ux + dz * g.uz) * g.a, v = (dz * g.ux - dx * g.uz) * g.c, d = Math.sqrt(u * u + v * v); if (d < 1) w = Math.max(w, sm(1, 0.35, d) * 0.72); }
     if (w > 0) out.lerp(WORN, w);
-    for (const q of P) { if (!inBox(q.box, x, z)) continue; let d = 9; for (let i = 0; i + 1 < q.p.pts.length; i++) { const a = q.p.pts[i], b = q.p.pts[i + 1]; d = Math.min(d, segDist(x, z, a[0], a[1], b[0], b[1], _s)); } if (d < 1.8) out.lerp(q.c, 0.7 * sm(1.8, 0.5, d)); }
+    for (let i = 0; i < c.p.length; i += 2) { const d2 = nearSeg2(c.p[i + 1], x, z); if (d2 < 3.24) out.lerp(c.p[i], 0.7 * sm(1.8, 0.5, Math.sqrt(d2))); }
     return out;
   };
 }
