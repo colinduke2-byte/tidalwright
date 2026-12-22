@@ -16,6 +16,7 @@ import { groundDirtySince } from './terrain.js';   // P2-02: the ground-mod boxe
 import { REGION, islands as regionIslands } from './region.js';
 import { TURN, turnAt } from './oneworld.js';
 import { createRockBursts } from './rockburst.js';   // the swell bursting on rock
+import { bottomOf, sound as soundBottom, press as pressBottom, SMALL } from './grounding.js';   // sand, mud, gravel and rock under her keel
 import { answer as hullAnswer, TOUCH } from './hullcontact.js';   // what a touch does to her
 import { createWindField } from './windfield.js';   // lee, funnels and bends of the wind round the land
 import { createSeaForce, FORCE } from './seaforce.js';   // shelter, surf, currents and wakes at a place
@@ -2408,7 +2409,13 @@ export function createBoat(scene, ocean, world) {
   const seaway = createSeaway(ocean);   // the water moves the boat (nothing of it runs in a fair-weather sea)
   const gear = makeAnchorGear(scene), sound = makeChainSound();
   const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) : -30);
-  const windOf = (t) => (ocean.windAt ? ocean.windAt(t) : ocean.wind);
+  // The wind where SHE is: ocean.windAt is the player's, and he may be ashore behind a hill while she lies out in it (or the other way round).
+  const windOf = (t) => {
+    const w = ocean.windAt ? ocean.windAt(t) : ocean.wind, f = ocean.uniforms && ocean.uniforms.uFocus.value, p = group.position;
+    if (!f || !ocean.landWind || !ocean.seaWind || (f.x - p.x) ** 2 + (f.z - p.z) ** 2 < 1600) return w;
+    ocean.seaWind(t, herWind); ocean.landWind.fill(p.x, p.z); ocean.landWind.at(p.x, p.z, ocean.weather.windDir, herLand); herWind.dir += herLand.turn; herWind.speed *= herLand.k; return herWind;
+  };
+  const herWind = { dir: 0, speed: 0 }, herLand = { k: 1, turn: 0 };
   const seaOf = () => (ocean.weather && Number.isFinite(ocean.weather.wave) ? ocean.weather.wave : 1);   // 1 = fair-weather swell
 
   // Dynamic state besides the public fields.
@@ -2436,6 +2443,7 @@ export function createBoat(scene, ocean, world) {
   // Things that stand out of the water (a quay, a jetty, a sea stack: the ground there reads over WALL) meet her hull and not only her middle line:
   // she is pushed off, her bow falls off along the face and she slides clear (hullcontact.js, as with other boats). A shelving shore is not
   // this: there she grounds, below. Her sides are felt a point at a time until something is near.
+  const GB = { over: 0, end: 0, x: 0, z: 0 }, GC = { v: 0, lee: 0, slide: 0, hard: false, lies: false, q: 0 };
   const WALL = 0.5, WALL_U = [0.72, 0.4, 0.05, -0.35, -0.75], wallMe = { h: 0, x: 0, z: 0, z0: 0, z1: 1, cz: 0 }, wallM = { v: 0, lee: 0, yaw: 0 }, wallT = { pen: 0, nx: 0, nz: 0, px: 0, pz: 0 }, still = { x: 0, z: 0 };
   let wallTurn = 0, wallCd = 0; const wallOut = { x: 0, z: 0 };
   function wallPoint(x, z, dt, helm) {   // her point (x, z) is in it: the way out from the ground round about, and what it does to her
@@ -2909,7 +2917,27 @@ export function createBoat(scene, ocean, world) {
       const low = (x, z, top) => { const g = groundAt(x, z); return g > top && !(g > WALL); };   // (what stands out of the water she has met already)
       if (TU.spar && !pup && !moored && boat.speed >= 0 && low(nx + fx * TU.spar, nz + fz * TU.spar, -0.25)) hit = 1;
       // (a probe at one end does not stop her going the other way: she backs off what her bow touched, or rows off what her stern did)
-      for (const o of TU.probes) if (!pup && !moored && !hit && o * boat.speed >= 0 && low(nx + fx * o, nz + fz * o, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      // Soft ground takes her way off her as her keel goes into it (grounding.js); only stone stops her at once. The catamaran keeps the touch she always had.
+      if (!TU.twin && !pup && !moored) {
+        soundBottom(GB, groundAt, WALL, TU, nx, nz, fx, fz, boat.speed);
+        if (GB.over > 0 || hit) {
+          const small = TU.ground <= SMALL, first = !(st.aground > 0), v0 = boat.speed;
+          if (first) { st.bed = hit ? bottomOf(groundAt, nx, nz, 'rock') : bottomOf(groundAt, GB.x, GB.z, world.bottomAt ? world.bottomAt(GB.x, GB.z) : ''); st.bump = 0.6; }
+          const lift = Math.max(0, (ocean.feelAt ?? ocean.heightAt)(pos.x, pos.z, t, group)) * 0.7;   // (a wave under her takes her weight off it)
+          pressBottom(GC, st.bed, hit ? 9 : Math.max(0.01, GB.over - lift), boat.speed, st.lee, dt, small, Math.abs(rudder) > 0.2 || Math.abs(trim) > 0.2 || rowOut);
+          if (GC.hard && st.aground !== 2 && Math.abs(v0) > 0.3) { const e = hit || GB.end, k = st.bed.rest > 0 ? 1 : 0.5; st.pitchV -= e * k * Math.min(1.2, Math.abs(v0) * 0.4); st.heaveV += 0.5 * k; st.bump = 0.6; }
+          if ((GC.hard || first) && Math.abs(v0) > 0.3 && !(small && st.bed.beach)) st.groundHit = Math.max(st.groundHit || 0, Math.abs(v0));   // (damage.js: what it does to her planks)
+          boat.speed = GC.v; st.lee = GC.lee; st.aground = GC.hard ? 2 : 1; st.lies = GC.lies; st.bump = Math.max(st.bump, 0.3);   // (she is held: no stream carries her)
+          if (GC.hard) { nx = pos.x; nz = pos.z; } else if (GC.lies && GC.v === 0) { nx = pos.x; nz = pos.z; }
+          if (GC.slide > 0) {
+            const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e), gl = Math.hypot(gx, gz), en = hit || GB.end;
+            nx += (gl > 1e-4 ? -gx / gl : -fx * en) * GC.slide * dt; nz += (gl > 1e-4 ? -gz / gl : -fz * en) * GC.slide * dt;   // downhill: away from the shore
+          }
+          if (Math.abs(rudder) > 0.2) boat.heading += rudder * 0.14 * Math.min(1, 1 / TU.hull) * dt;   // poled round on her heel, the way the helm says
+          hit = 0;
+        } else { st.aground = 0; st.lies = false; }
+      }
+      else for (const o of TU.probes) if (!pup && !moored && !hit && o * boat.speed >= 0 && low(nx + fx * o, nz + fz * o, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (TU.twin && !pup && !moored && !hit) for (const o of TU.probes) for (let sd = -1; sd <= 1 && !hit; sd += 2)   // the catamaran: each hull touches for itself
         if (o * boat.speed >= 0 && low(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin, -TU.ground)) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {

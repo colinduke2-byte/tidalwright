@@ -380,7 +380,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   const lineC = new THREE.Color();
 
   // ------------------------------------------------------------------ rings, droplets, landing marker, arc preview, run arrow
-  const spawnRing = (x, z, size, life = 1.1) => touch.ring(x, z, size, life * 1.3, 0.85), lineCut = {}, fishCut = {};   // (watertouch.js: the shared rings, drops and foam)
+  const spawnRing = (x, z, size, life = 1.1) => touch.ring(x, z, size, life * 1.3, 0.85), lineCut = {}, fishCut = {}, floatS = { on: false, y: 0, v: 0, w: 0, sy: null }, floatC = { x: 0, z: 0 };   // (watertouch.js: the shared rings, drops and foam)
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.62, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthWrite: false }));
   marker.visible = false; marker.renderOrder = 3; marker.frustumCulled = false; scene.add(marker);
   const cross = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7b6b, transparent: true, opacity: 0.9, depthWrite: false }));
@@ -640,6 +640,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   const fl = { sx: 0, sy: 0, sz: 0, tx: 0, tz: 0, dur: 1, apex: 3, started: false, cast: false };
   const zeroRnd = () => 0, pre = { dx: 0, dz: 0, wx: 0, wz: 0, clean: 1, dur: 1, apex: 3, drift: 0, scatter: 0 };
   const aimRes = { ok: false, x: 0, z: 0, d: 0, snapped: false };
+  const leap = { on: false, done: false, y: 0, v: 0, v0: 1 };
   let bobDip = 0, twitch = 0, zone = 'open', zoneLabel = 'Open ocean', zoneWhat = '', surf = false, lureId = 'bait', water = 10;
   const shore = { x: 0, z: 0 };   // unit vector toward the shore at the float (surf wash)
   const BP_TAKE = biteProfile(null);   // the plain take, until a fish is picked
@@ -829,7 +830,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     newFight(F, fish.wt, bob.x, bob.z, ctx.origin.x, ctx.origin.z, Math.random, profileOf(fish.sp), { hook: q, dep: clamp(lure.depth || 0.6, 0.4, 40) });
     { const B = boatRef(); if (aboard && B && B.fightTire) F.tire *= B.fightTire(fish.wt); }   // parts2.js: a fighting chair tires a big fish sooner
     if (F.d < 2) { F.x = ctx.origin.x + Math.sin(castYaw) * 4; F.z = ctx.origin.z + Math.cos(castYaw) * 4; F.d = 4; }
-    fish.y = Math.min(-0.6, bob.y); fish.thrash = 1; fish.roll = 0; fish.best = game?.g?.stats?.best?.[fish.sp.id] ?? 0;
+    fish.y = Math.min(-0.6, bob.y); fish.thrash = 1; fish.roll = 0; leap.on = leap.done = false; floatS.on = false; fish.best = game?.g?.stats?.best?.[fish.sp.id] ?? 0;
     env.jumper = isJumper(fish.sp); coverHere(bob.x, bob.z); fightLine = false;
     instantT = B0.instant ? rand(TUNE.instantSecs[0], TUNE.instantSecs[1]) : 0;
     setState('fight'); reeling = false; troll.on = false; lure.moving = false;
@@ -925,7 +926,11 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     const yT = deep ? -F.dep : F.phase === 'run' ? -0.25 - 0.1 * Math.sin(t * 9) : tired ? -0.12 : lerp(-0.3, -0.65 - 0.6 * F.k, F.stam);
     fish.y = lerp(fish.y, Math.max(sy + yT, g + 0.12), Math.min(1, dt * 4));
     fish.thrash = lerp(fish.thrash, F.phase === 'run' ? 1 : F.phase === 'tell' ? 0.8 : tired ? 0.08 : 0.3, Math.min(1, dt * 5));
-    const inAir = F.jump >= 0;
+    // A leap is thrown once, from the water it leaves, and falls as anything falls: the sea under it may have risen or dropped by the time it lands.
+    if (F.jump >= 0 && !leap.on && !leap.done) { leap.on = leap.done = true; leap.y = sy - 0.2; leap.v = leap.v0 = Math.sqrt(2 * 9.8 * (F.jumpH + 0.2)); }
+    if (F.jump < 0) leap.done = false;
+    if (leap.on) { leap.y += leap.v * dt - 4.9 * dt * dt; leap.v -= 9.8 * dt; if (leap.v < 0 && leap.y < sy - 0.1) leap.on = false; }
+    const inAir = leap.on;
     if (inAir && !wasAir) { spawnRing(F.x, F.z, 2.4 + 1.5 * F.k, 1.0); splash(F.x, sy, F.z, 26 + Math.round(30 * F.k), 2.4 + 1.4 * F.k, 1.1, 0.3 + fish.len * 0.3); say('It jumps! Let go', 1.4, 'warn', 'Holding hard while it is in the air can pull the hook.'); }
     if (!inAir && wasAir) { spawnRing(F.x, F.z, 3 + 2 * F.k, 1.2); spawnRing(F.x, F.z, 1.6 + F.k, 0.8); splash(F.x, sy, F.z, 34 + Math.round(36 * F.k), 2.8 + 1.8 * F.k, 1.2, 0.4 + fish.len * 0.4); }
     wasAir = inAir;
@@ -946,8 +951,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     const ox = ctx.origin.x, oz = ctx.origin.z, inv = 0.6 / Math.max(F.d, 0.6);
     // the line meets the water just in front of the fish; in a leap it runs to the fish's mouth in the air
     if (inAir) {
-      const u = clamp(F.jump / F.jumpDur, 0, 1);
-      fish.y = sy + F.jumpH * 4 * u * (1 - u) - 0.2 + 0.2 * Math.abs(1 - 2 * u);
+      fish.y = leap.y;
       const hd = fish.len * 0.45, hx = F.phase === 'rest' ? F.x - ox : F.rdx, hz = F.phase === 'rest' ? F.z - oz : F.rdz, hl = Math.hypot(hx, hz) || 1;
       bob.set(F.x + hx / hl * hd, fish.y, F.z + hz / hl * hd);
     } else if (deep) bob.set(lerp(F.x, ox, inv), fish.y + 0.1, lerp(F.z, oz, inv));   // the line runs down through the water to a deep fish
@@ -1735,8 +1739,12 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       }
       if (bottom) { lure.depth = Math.min(lure.depthT, lure.depth + dt * 3); bob.y = sy - lure.depth; }
       else {
-        bob.y = sy + 0.08;
-        if (!reeling && !bite.nibbling) {   // a float drifts slowly downwind
+        { // it has a little weight: it comes up through a steep wave and settles (0.4 s to a bob), it does not slide on the surface
+          const want = sy + 0.08, y0 = floatS.on && Math.abs(floatS.y - want) < 0.5 ? floatS.y : want; if (!floatS.on || y0 !== floatS.y) floatS.v = 0; floatS.on = true; floatS.y = y0;
+          for (let l = Math.min(dt, 0.1); l > 1e-6; l -= 0.008) { const h = Math.min(l, 0.008); floatS.v += ((want - floatS.y) * 246 - 25 * (floatS.v - floatS.w)) * h; floatS.y += floatS.v * h; }
+          floatS.w += ((dt > 0 ? clamp((sy - (floatS.sy ?? sy)) / dt, -2, 2) : 0) - floatS.w) * Math.min(1, dt * 12); floatS.sy = sy; floatS.y = clamp(floatS.y, want - 0.16, want + 0.14); bob.y = floatS.y; }
+        if (!reeling && !bite.nibbling) {
+          if (ocean.force) { const c = ocean.force.currentAt(bob.x, bob.z, t, floatC), v = Math.hypot(c.x, c.z), q = v > 0 ? Math.min(0.25, v * 0.5) / v * dt : 0, cx = bob.x + c.x * q, cz = bob.z + c.z * q; if (q > 0 && isWater(cx, cz) && Math.hypot(cx - o.x, cz - o.z) > 2.2) { bob.x = cx; bob.z = cz; } }   // and with the stream   // a float drifts slowly downwind
           const w = ocean.wind, k = TUNE.floatDrift * (w?.speed ?? 0) * dt, nx = bob.x + Math.sin(w?.dir ?? 0) * k, nz = bob.z + Math.cos(w?.dir ?? 0) * k;
           if (isWater(nx, nz) && Math.hypot(nx - o.x, nz - o.z) > 2.2) { bob.x = nx; bob.z = nz; }
         }
@@ -1875,7 +1883,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       const bobY = bob.y - (state === 'wait' && troll.on ? 0 : dip) + (state === 'wait' ? Math.sin(t * 2.1) * 0.03 + Math.sin(t * 31) * 0.025 * fright : 0);
       bobber.position.set(bx, bobY, bz);
       const rock = state === 'flight' ? 0 : surf ? 0.22 : 0.12;
-      bobber.rotation.set(Math.sin(t * 1.7) * rock, 0, Math.cos(t * 1.3) * rock);
+      let tx = 0, tz = 0; if (state === 'wait') { const e = 0.5; tx = clamp(Math.atan(surfaceY(bx, bz + e, t) - surfaceY(bx, bz - e, t)), -0.2, 0.2); tz = clamp(-Math.atan(surfaceY(bx + e, bz, t) - surfaceY(bx - e, bz, t)), -0.2, 0.2); }   // it leans with the face of the wave it is on
+      bobber.rotation.set(tx + Math.sin(t * 1.7) * rock * 0.5, 0, tz + Math.cos(t * 1.3) * rock * 0.5);
       if (feel && BF.lay > 0) { bobber.rotation.x += Math.cos(fish.yaw) * 1.35 * BF.lay; bobber.rotation.z -= Math.sin(fish.yaw) * 1.35 * BF.lay; }   // tipped over, pointing the way it is pulled
       if (state === 'flight' || state === 'retract') bobber.rotation.x = st * 8;
       halo.visible = state === 'wait' && !troll.on;
@@ -1932,10 +1941,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       const dx = F.x - ctx.origin.x, dz = F.z - ctx.origin.z;
       const heading = F.phase === 'rest' ? Math.atan2(dx, dz) - (F.face || 0) * (1.15 - 0.5 * Math.max(0, F.opp)) * clamp(F.stam * 1.6, 0, 1) : Math.atan2(F.rdx, F.rdz);   // between runs it swims across, its head pulled round by the rod
       const th = fish.thrash;
-      if (F.jump >= 0) {
+      if (leap.on) {
         // a leap: out of the water in an arc along the run, twisting, head up then down
-        const u = clamp(F.jump / F.jumpDur, 0, 1), y = fish.y;
-        const pitchJ = Math.atan2(F.jumpH * 4 * (1 - 2 * u), Math.max(0.6, F.jumpDur * 3));
+        const u = clamp(0.5 - 0.5 * leap.v / leap.v0, 0, 1), y = fish.y;
+        const pitchJ = Math.atan2(leap.v, 3);
         placeFish(fishMesh, fish.sp, fish.len, F.x, y, F.z, heading + Math.sin(t * 11) * 0.35, pitchJ, Math.sin(u * Math.PI * 2.2) * 0.9, 1.6, dt, 2.6);
         if (Math.random() < dt * 20) splash(F.x, y - fish.len * 0.2, F.z, 1, 0.5, 0.8, fish.len * 0.4);   // water streaming off it
       } else {

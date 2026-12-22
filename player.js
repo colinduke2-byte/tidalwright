@@ -256,7 +256,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const ring = (x, z, t, r0, r1, life, a = 0.6) => touch.ring(x, z, r1, life * 1.4, a * 1.5);
   const bubbles = (n, x, y, z, spread) => touch.bubbles(n, x, y, z, spread * 0.5);
   const spray = (n, x, y, z, spread, up, out) => touch.drops(n, x, y, z, spread, up, out);
-  const wetO = { soak: 0 }, legCut = {}, marks = createFootmarks({ scene, boat, ground: (x, z) => world.groundAt(x, z) }), seaAt = ocean.feelAt || ocean.heightAt, surfS = { k: 0, x: 0, z: 0, u: 0, r: 0 };
+  const wetO = { soak: 0 }, legCut = {}, marks = createFootmarks({ scene, boat, ground: (x, z) => world.groundAt(x, z) }), seaAt = (x, z, t) => ocean.heightAt(x, z, t) + (ocean.feelAt && ocean.force ? clamp(0.75 * (ocean.feelAt(x, z, t) - ocean.heightAt(x, z, t)), -0.18, 0.18) : 0), surfS = { k: 0, x: 0, z: 0, u: 0, r: 0 };
   /** The front of a breaking wave going by at (x, z): how big it is (0..1) in the frame it arrives, else 0. S: { u } the caller's. */
   function breakerAt(x, z, t, S) { if (!ocean.force) return 0; surfS.u = surfS.r = 0; ocean.force.surfAt(x, z, t, surfS); const was = S.surfU ?? 0; S.surfU = surfS.u; return surfS.r > 0.12 && was > 0.6 && surfS.u < 0.3 ? surfS.r : 0; }
   // A key cap that floats where E would take you out of the water (the boat's rail, the dock's edge): the prompt, in the world.
@@ -1281,7 +1281,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const run = isFast(input);
     const g0 = world.groundAt(position.x, position.z);
     const deck = onDeck(position.x, position.z) && position.y > deckY - 0.3;
-    st.wade = deck ? 0 : clamp(-g0 / 1.1, 0, 1);
+    // the water that is there, not the chart's: a slow swell in the shallows deepens it and drains it (a hand's breadth, eased, so no flicker)
+    const lap = g0 < 0.1 && ocean.force ? clamp(sea0(t), -0.15, 0.15) : 0; st.lap = (st.lap || 0) + (lap - (st.lap || 0)) * damp(1.5, dt);
+    st.wade = deck ? 0 : clamp((st.lap - g0) / 1.1, 0, 1);
     const has = want.lengthSq() > 0.01 && !input.locked;
     // slope: slower uphill, a touch quicker downhill (never on the deck)
     let slopeK = 1;
@@ -1331,7 +1333,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (position.y >= s - 0.01) st.vy = 0;
     }
     // deep water: start swimming
-    if (s < WADE_TO_SWIM && position.y < sea - 0.2) enterWater(t);   // (agent F: splash, plunge and the first stroke are in enterWater)
+    if (s - st.lap < WADE_TO_SWIM && position.y < sea - 0.2) enterWater(t);   // (agent F: splash, plunge and the first stroke are in enterWater)
   }
 
   // ---------------- swimming and diving (agent F, Phase 4) ----------------
@@ -1518,13 +1520,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       velocity.y = st.vy;
     }
     position.x += velocity.x * dt; position.z += velocity.z * dt;
-    if (ocean.force) { const c = ocean.force.currentAt(position.x, position.z, t, seaCur), k = dive ? Math.exp(Math.min(0, position.y - sea) * 0.9) : 1; position.x += c.x * k * dt; position.z += c.z * k * dt; }   // seaforce.js: surf and the coastal stream carry a swimmer
+    if (ocean.force) { const c = ocean.force.currentAt(position.x, position.z, t, seaCur), d = dive ? Math.min(0, position.y - sea) : 0, ks = Math.exp(d * 0.18), kw = Math.exp(d * 0.9), sx = c.sx || 0, sz = c.sz || 0; position.x += (sx * ks + (c.x - sx) * kw) * dt; position.z += (sz * ks + (c.z - sz) * kw) * dt; }   // (the stream reaches deep, the waves' to and fro does not)
+    const half = Math.pow(0.5, dt * 60);   // (rubbing along rock: the same at any frame rate)
+      // seaforce.js: surf and the coastal stream carry a swimmer
     collideBoat(position);
     if (player.collideIce) player.collideIce(position, 0.4);   // bergs and floes (ice.js; only in the cold north)
     // reef rock the height field cannot hold (arch, cave, ledges, overhangs): push the diver out and let them slide
-    if (dive && world.reefCollide && world.reefCollide(position, 0.45)) st.vy *= 0.5;
+    if (dive && world.reefCollide && world.reefCollide(position, 0.45)) st.vy *= half;
     // caves, tunnels and sea stacks (discoveries.js sets player.collide); also at the surface inside a sea cave
-    if (player.collide && player.collide(position, 0.45) && dive) st.vy *= 0.5;
+    if (player.collide && player.collide(position, 0.45) && dive) st.vy *= half;
     if (dive) {
       const floor = g + 0.45;
       if (position.y < floor) { position.y = floor; st.vy = Math.max(0, st.vy); }
@@ -1536,7 +1540,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       } else if (position.y > top && SW.duckT <= 0) { position.y = top; st.vy = Math.min(st.vy, 0); }
     }
     // shallow enough to stand: wade out
-    if (g > SWIM_TO_WADE && player.mode === 'swim') { setMode('walk'); st.standT = 0.6; }   // (finding your feet: the first steps build up gently, see updateWalk)
+    if (g - (st.lap || 0) > SWIM_TO_WADE && player.mode === 'swim') { setMode('walk'); st.standT = 0.6; }   // (finding your feet: the first steps build up gently, see updateWalk)
     // gliding: moving with no stroke (the animation streamlines)
     SW.glide += ((!stroke && !st.charging && Math.hypot(velocity.x, velocity.z, dive ? st.vy : 0) > 0.6 ? 1 : 0) - SW.glide) * damp(6, dt);
     // stalking: fast swimmers spook nearby fish

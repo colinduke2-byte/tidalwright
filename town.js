@@ -932,12 +932,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     b.add(new THREE.TorusGeometry(0.46, 0.04, 4, 10).rotateX(Math.PI / 2), S.mat(0, 0.0, 0, 0, 0, 0), steel);
     return (buoyGeos[red] = b.geometry(false));
   }
+  let H = null;   // the sea with the wakes of passing boats
   function updateBuoys(t) {
     const oc = get('ocean'); if (!built || !built.buoys) return;
     for (const q of built.buoys) {
       let y = Math.sin(t * 0.8 + q.ph) * 0.03, rx = 0, rz = 0;
-      if (oc && oc.heightAt) {
-        const e = 0.6, h0 = oc.heightAt(q.x, q.z, t), hx = oc.heightAt(q.x + e, q.z, t) - oc.heightAt(q.x - e, q.z, t), hz = oc.heightAt(q.x, q.z + e, t) - oc.heightAt(q.x, q.z - e, t);
+      if (oc && (H = oc.feelAt || oc.heightAt)) {
+        const e = 0.6, h0 = H(q.x, q.z, t), hx = H(q.x + e, q.z, t) - H(q.x - e, q.z, t), hz = H(q.x, q.z + e, t) - H(q.x, q.z - e, t);
         y = h0 - 0.12 + y; rz = -Math.atan2(hx, 2 * e) * 0.9; rx = Math.atan2(hz, 2 * e) * 0.9;
       }
       q.m.position.y = y; q.m.rotation.set(rx + Math.sin(t * 0.7 + q.ph) * 0.03, 0, rz + Math.cos(t * 0.6 + q.ph) * 0.03);
@@ -951,8 +952,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     for (const q of built.boats) {
       const yaw = (wd == null ? q.yaw0 : q.yaw0 + (wd - q.yaw0) * 0.0) + Math.sin(t * 0.09 + q.ph) * 0.22, fx = Math.sin(yaw), fz = Math.cos(yaw), h2 = q.len / 2 * 0.8;
       let y = Math.sin(t * 0.8 + q.ph) * 0.03, pitch = 0, roll = 0;
-      if (oc && oc.heightAt) {
-        const hb = oc.heightAt(q.x + fx * h2, q.z + fz * h2, t), hs = oc.heightAt(q.x - fx * h2, q.z - fz * h2, t), hp = oc.heightAt(q.x + fz * 0.8, q.z - fx * 0.8, t), hq = oc.heightAt(q.x - fz * 0.8, q.z + fx * 0.8, t);
+      if (oc && (H = oc.feelAt || oc.heightAt)) {
+        const hb = H(q.x + fx * h2, q.z + fz * h2, t), hs = H(q.x - fx * h2, q.z - fz * h2, t), hp = H(q.x + fz * 0.8, q.z - fx * 0.8, t), hq = H(q.x - fz * 0.8, q.z + fx * 0.8, t);
         y = (hb + hs + hp + hq) / 4 - 0.02; pitch = -Math.atan2(hb - hs, 2 * h2) * 0.9; roll = Math.atan2(hp - hq, 1.6) * 0.8;
       }
       _be.set(pitch + Math.sin(t * 0.7 + q.ph) * 0.02, yaw, roll + Math.cos(t * 0.55 + q.ph) * 0.025, 'YXZ'); q.m.quaternion.setFromEuler(_be); q.m.position.y = y; q.h = yaw;
@@ -1358,8 +1359,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       R.bound = out ? R.s.to : R.s.from;
       const fx = Math.sin(R.h), fz = Math.cos(R.h), lx = Math.cos(R.h), lz = -Math.sin(R.h);
       let y = Math.sin(t * 0.9 + i) * 0.1, pitch = Math.sin(t * 0.6 + i) * 0.02, roll = 0;
-      if (oc && oc.heightAt) {
-        const hb = oc.heightAt(R.x + fx * 4, R.z + fz * 4, t), hs = oc.heightAt(R.x - fx * 4, R.z - fz * 4, t), hp = oc.heightAt(R.x + lx * 1.4, R.z + lz * 1.4, t), hq = oc.heightAt(R.x - lx * 1.4, R.z - lz * 1.4, t);
+      if (oc && (H = oc.feelAt || oc.heightAt)) {
+        const hb = H(R.x + fx * 4, R.z + fz * 4, t), hs = H(R.x - fx * 4, R.z - fz * 4, t), hp = H(R.x + lx * 1.4, R.z + lz * 1.4, t), hq = H(R.x - lx * 1.4, R.z - lz * 1.4, t);
         y = (hb + hs + hp + hq) / 4 - 0.12; pitch = -Math.atan2(hb - hs, 8); roll = Math.atan2(hp - hq, 2.8);
       }
       let twa = wd + Math.PI - R.h; twa = Math.atan2(Math.sin(twa), Math.cos(twa));

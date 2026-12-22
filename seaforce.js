@@ -13,7 +13,7 @@ export const FORCE = {
   rush: 1.9, back: 0.55,      // m/s: the most a breaking wave carries a swimmer in, and draws back out
   stream: 0.28,               // m/s: the coastal stream at its strongest
   streamDepth: [1.5, 4, 14, 26],   // m of water where it starts, is full, starts to fade, is gone
-  period: 745,                // s of play from flood to ebb and back (12.4 game hours at 60 s an hour, as tides.js)
+  period: 621,                // s of play from low water to low water (tides.js 12.42 game hours of 50 s): only used where no tide is handed over (F.tide)
   shoal: 0.8, shoalDepth: [2.2, 7],   // how far a fair-weather swell over a shoal counts as a seaway for a boat (0..1), and the m of water where it is full, and gone (ocean.js)
   wake: 0.017, wakeMax: 0.3, wakeReach: 95,   // m of wake wave per m/s (for a 7 m hull), the most, and how far astern it is felt
 };
@@ -31,6 +31,7 @@ export function createSeaForce({ field, swell, main, hulls, broke, breaking, hei
   const own = { on: false, x: 0, z: 0, fx: 0, fz: 1, v: 0, len: 7, obj: null }, _s = { k: 0, x: 0, z: 0 };
   const depth = (x, z) => (field.near(x, z) ? field.at(x, z)[9] : 60);
   const F = {
+    tide: null,   // () => tides.js phase 0 low water .. 0.5 high .. 1 (index.html): the stream turns with the tide that wets the sand, also after a night's sleep
     own(obj, x, z, fx, fz, v, len) { own.on = true; own.obj = obj; own.x = x; own.z = z; own.fx = fx; own.fz = fz; own.v = v; own.len = len; },
     depthAt: depth,
     shelterAt(x, z) { if (!field.near(x, z)) return 1; const f = field.at(x, z), b = broke(f[9], swell() * f[3]); return clamp(Math.max(f[3], 0.6 * f[7]) * b, 0, 1); },
@@ -43,11 +44,11 @@ export function createSeaForce({ field, swell, main, hulls, broke, breaking, hei
       return out;
     },
     currentAt(x, z, t, out = { x: 0, z: 0 }) {
-      out.x = out.z = 0; if (!field.near(x, z)) return out;
+      out.x = out.z = out.sx = out.sz = 0; if (!field.near(x, z)) return out;   // sx, sz: the stream's own part, which goes deep
       const d = field.at(x, z)[9], D = FORCE.streamDepth;
       if (d < D[3] && d > D[0]) {
         const e = 24, gx = depth(x + e, z) - depth(x - e, z), gz = depth(x, z + e) - depth(x, z - e), l = Math.hypot(gx, gz);
-        if (l > 0.3) { const k = FORCE.stream * Math.sin(t / FORCE.period * TAU) * sm(D[0], D[1], d) * (1 - sm(D[2], D[3], d)) * sm(0.3, 2, l) / l; out.x = -gz * k; out.z = gx * k; }
+        if (l > 0.3) { const k = FORCE.stream * Math.sin((F.tide ? F.tide() : t / FORCE.period) * TAU) * sm(D[0], D[1], d) * (1 - sm(D[2], D[3], d)) * sm(0.3, 2, l) / l; out.x = out.sx = -gz * k; out.z = out.sz = gx * k; }
       }
       const s = F.surfAt(x, z, t, _s);
       if (s.r > 0) { const k = FORCE.rush * s.k - FORCE.back * s.r * sm(0.35, 0.6, s.u) * (1 - sm(0.85, 1, s.u)); out.x += s.x * k; out.z += s.z * k; }

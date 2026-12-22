@@ -120,7 +120,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     let n = 0;
     for (const d of deb) {
       if (n >= DEB_MAX) break; const m = debris[n], dist = Math.hypot(d.x - focus.x, d.z - focus.z); if (dist > 320) continue;
-      const hy = ocean ? ocean.heightAt : null, y0 = hy ? hy(d.x, d.z, t) : 0, ca = Math.cos(d.ry), sa = Math.sin(d.ry);
+      const hy = ocean ? ocean.feelAt || ocean.heightAt : null, y0 = hy ? hy(d.x, d.z, t) : 0, ca = Math.cos(d.ry), sa = Math.sin(d.ry);
       m.visible = m.children[0].visible = true; m.position.set(d.x, 0, d.z); floatOn(m, ocean, t, d.x, d.z, d.ry + Math.PI / 2, LOG_FLOAT); m.quaternion.multiply(LOG_TURN); m.scale.setScalar(0.4 + 0.6 * d.fade);
       const H = herdOf(d.kind);
       if (H) {

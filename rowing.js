@@ -130,10 +130,12 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       void main() {
         float r = length(vUv); if (r > 1.0) discard;
         float a = atan(vUv.y, vUv.x), age = vPud.x;
-        float arms = 0.5 + 0.5 * sin(2.0 * a + vPud.y * (9.0 * r - 5.0 * age) * 3.0);   // two arms winding in
-        float ring = smoothstep(1.0, 0.75, r) * smoothstep(0.1, 0.45, r);
-        float alpha = ring * mix(0.35, 1.0, arms) * (1.0 - age) * (1.0 - age) * 0.55;
-        gl_FragColor = vec4(uCol, alpha);
+        // a dimple turning on the spot: its hollow is shaded, one lip of it catches the light, and a torn arm of foam winds into it
+        float tu = a - vPud.y * (5.0 * age + 2.2 * r), wob = 0.05 * sin(3.0 * a + vPud.y * 4.0), q = r + wob;
+        float hollow = exp(-q * q * 9.0) * 0.30, lip = exp(-pow((q - 0.52) / 0.14, 2.0)) * (0.5 + 0.5 * sin(a + 0.8)) * 0.28;
+        float foam = exp(-pow((fract(tu / 6.2832 + 0.5) - 0.5) * 7.0, 2.0)) * smoothstep(0.12, 0.3, r) * smoothstep(0.95, 0.6, r) * smoothstep(-0.3, 0.5, sin(r * 21.0 + tu * 5.0)) * 0.6 * (1.0 - age);
+        float lit = max(lip, foam), alpha = max(lit, hollow) * (1.0 - age) * smoothstep(1.0, 0.7, r);
+        gl_FragColor = vec4(uCol * mix(vec3(0.08, 0.20, 0.28), vec3(1.0), lit / max(lit + hollow, 1e-3)), alpha);
       }`,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
   });
