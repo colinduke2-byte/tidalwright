@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { partOf } from './oneworld.js';
-import { GB, coralLook, rockLook, gridNormals } from './coral-look.js';
+import { GB, coralLook, rockLook, gridNormals, reefScheme } from './coral-look.js';
 import { coarse, blobGeo, staghorn, elkhorn, pillar, brain, starBoulder, seaWhips, seaFan, barrelSponge, tubeSponge, encrusting, grassTuft, rubble, anemone, carpetAnemone, finger, fireCoral, lettuce, plateCoral, coralline, cupCoral, zoanthids, seaPen, blackCoral, vaseSponge, ropeSponge, deadStag } from './coral-shapes.js';
 import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 // Performance (package F): a thing that is built once and never moves keeps the matrix composed here, and three stops composing it
@@ -145,34 +145,34 @@ for (const key of KIND_KEYS) {
   const d = CORAL_KINDS[key], [H, W] = KIT_SIZE[key], [bH, bW] = KIT_BIG[key] ?? [H, W];
   d.sCap = Math.min(H / d.h, W / d.w); d.bigCap = Math.min(bH / d.h, bW / d.w);
 }
-// Caribbean colours: about 80 percent earth tones (ochre, tan, golden and olive brown, mustard, muted purple) and the
-// rest accents (purple fans, yellow tube sponges, red rope sponges, an azure vase, orange cup corals). Water and the
-// dive light do the rest; recipeColour only nudges these a little and never brightens them.
+// Caribbean colours: about 80 percent of the stony corals in warm, full earth tones (gold, ochre, rust, olive), the rest green and
+// lilac; the accents are the soft corals and sponges (violet fans, yellow tubes, red ropes, an azure vase, orange cups). A reef with a
+// scheme of its own (coral-look.js REEF_SCHEMES) takes its colours from there. recipeColour only nudges them a little.
 const PAL = {
-  brain: ['#a98a52', '#9c8a58', '#b09662', '#8e8a5c', '#a07e50', '#867f5a'],
-  stag: ['#b08850', '#a47c48', '#bc965c', '#9a7a4c'],
-  elk: ['#b48648', '#a67a42', '#c09252', '#9c7444'],
-  plate: ['#8a7458', '#9a8462', '#7e6e5a', '#a08a6a'],
-  pillar: ['#c2ae84', '#b6a47c', '#bcae88'],
-  finger: ['#b4a26c', '#a69e72', '#9a8e86', '#ae9a64'],
-  lettuce: ['#a68c5c', '#9a8a62', '#8c8a5e'],
-  star: ['#8e7c52', '#7e7a52', '#a08458', '#727452', '#98806a', '#8a7a5e'],
-  fire: ['#c4a24c', '#b89c52', '#ccac5a'],
-  fan: ['#7c5480', '#8a5c88', '#6e4c74', '#b0944c', '#946a8c'],
-  whip: ['#7a6450', '#8a6a5a', '#6e5a62', '#967858', '#64566a'],
-  anem: ['#d2c2a4', '#c4b09e', '#b8a0aa'],
-  carpet: ['#a49a6a', '#8f9670'],
-  zoan: ['#a8985a', '#9a9062', '#b0a070'],
-  barrel: ['#8a5a48', '#7c5046', '#946452', '#86604c'],
-  tube: ['#c8a83c', '#7c5c8c', '#a06a58', '#b08a48'],
-  vase: ['#5f86b0', '#8a7aa2'],
-  rope: ['#a84a3c', '#b0643e', '#7a5a8a'],
-  encrust: ['#a46a5a', '#ae7a52', '#8a6a6a', '#c08c50', '#9a7a8a'],
-  coralline: ['#b48a92', '#a6808e', '#bc9098'],
+  brain: ['#b5953f', '#a08a3e', '#bd9a4c', '#8f9148', '#ad7f3e', '#7f9a4e'],
+  stag: ['#bf8a42', '#ad7c3e', '#c79c56', '#a87f6e'],
+  elk: ['#bb8238', '#ab7436', '#c79446', '#a06c38'],
+  plate: ['#9a7650', '#a88450', '#87706a', '#a86f4a'],
+  pillar: ['#c4a878', '#b89a6c', '#bfae80'],
+  finger: ['#bda25c', '#ab9a5c', '#a8869a', '#b58f58'],
+  lettuce: ['#ae8a48', '#8f9a4e', '#a4704c'],
+  star: ['#9c8238', '#83913f', '#b08040', '#8a7aa6', '#a8604a', '#7e9a56'],
+  fire: ['#c89a3a', '#bc8c3c', '#d0a850'],
+  fan: ['#8a4a98', '#9c5298', '#744894', '#c4982e', '#a8588e'],
+  whip: ['#8f5f4a', '#9a5a62', '#7c5678', '#ae8440', '#6c5a8a'],
+  anem: ['#dcc49c', '#cfa69c', '#bc96b4'],
+  carpet: ['#a89a4e', '#7fa06a'],
+  zoan: ['#b89a3e', '#8f9e48', '#c08a4a'],
+  barrel: ['#a05840', '#8c4c44', '#ac6a4c', '#94583e'],
+  tube: ['#d8b22e', '#8352a0', '#c0643c', '#cf962e'],
+  vase: ['#4f8cc0', '#8a72b8'],
+  rope: ['#bc3c30', '#c8622e', '#8c4c9a'],
+  encrust: ['#c05a48', '#cc7a34', '#a85a84', '#d6982e', '#9a62a4'],
+  coralline: ['#c47c92', '#b86c8c', '#cc8c9c'],
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
   pen: ['#c4a678', '#b89a70', '#a88a74'],
   black: ['#e6dec6', '#d8cfa8', '#e0d4b4'],
-  cup: ['#d0782c', '#c86a32', '#d88a3a'],
+  cup: ['#de7a22', '#d4642a', '#e4902e'],
   bleach: ['#ece6d6', '#e2dccc', '#eee8de'],
   dead: ['#7e8070', '#8a8a7a', '#727866', '#908a7c'],
   rubble: ['#d6cab0', '#c8bca2', '#bfb39a', '#cec2a8'],
@@ -551,7 +551,7 @@ export function reefRecipe(type, seed) {
 }
 const _hsl = {}, WHITE = C('#ffffff');
 function recipeColour(key, R, rng, depth) {
-  const pal = PAL[CORAL_KINDS[key].pal], c = pal[(rng() * pal.length) | 0].clone();
+  const pk = CORAL_KINDS[key].pal, pal = R.pal?.[pk] ?? PAL[pk], c = pal[(rng() * pal.length) | 0].clone();
   if (key === 'grass' || key === 'bleached' || key === 'dead' || key === 'rubble') return c.multiplyScalar(key === 'grass' ? 1 : 1.05);
   c.getHSL(_hsl);
   c.setHSL((_hsl.h + R.hue + (rng() - 0.5) * 0.03 + 1) % 1, clamp01(_hsl.s + R.sat), clamp01(_hsl.l + R.light + (rng() - 0.5) * 0.06));
@@ -603,7 +603,7 @@ function placeSpot(spec, groundAt, islands) {
   return finishSpot(spec, best);
 }
 function finishSpot(spec, p) {
-  return Object.assign({ id: spec.id, name: spec.name, type: spec.type, life: REEF_TYPES[spec.type]?.life, r: spec.r, seed: spec.seed, recipe: reefRecipe(spec.type, spec.seed), state: 'out', reef: null }, p);
+  return Object.assign({ id: spec.id, name: spec.name, type: spec.type, life: REEF_TYPES[spec.type]?.life, r: spec.r, seed: spec.seed, recipe: Object.assign(reefRecipe(spec.type, spec.seed), { pal: reefScheme(p.x, p.z).pal }), state: 'out', reef: null }, p);
 }
 
 // =====================================================================================================
@@ -612,9 +612,9 @@ function finishSpot(spec, p) {
 const ROCKS = {
   fringing: { rock: ['#b0a07c', '#a8987a', '#b8a682'], turf: '#a8a070' },
   barrier: { rock: ['#8a8f99', '#7f8790', '#9a8f7c'], turf: '#8fa890' },
-  patch: { rock: ['#b0a490', '#a89c8a', '#bcb09a'], turf: '#b0b078' },
+  patch: { rock: ['#9c9080', '#958878', '#a69a86'], turf: '#9c9c64' },
   pinnacle: { rock: ['#6e7a80', '#767f8c', '#7a7480'], turf: '#7f9a92' },
-  lagoon: { rock: ['#c0b49e', '#b8ad98', '#c8bca4'], turf: '#c0c090' },
+  lagoon: { rock: ['#a0958a', '#988e84', '#a89d8c'], turf: '#a0a070' },
   mesophotic: { rock: ['#5e6a74', '#66707a', '#5a6470'], turf: '#6a8088' },
   spurgroove: { rock: ['#9a9488', '#a89c8a', '#8f8a80'], turf: '#9ab070' },
   cave: { rock: ['#7f8790', '#878079', '#8a8f99'], turf: '#8a9a80' },

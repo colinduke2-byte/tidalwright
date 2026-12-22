@@ -74,7 +74,12 @@ export const SEA_LOOK = {
   haze: [0.30, 0.74, 0.92],   //   that colour, as shares of the water's strongest channel
   hazeDeep: 0.6,     //   and this much further at 30 m, where the light has crossed the most water
   deepFill: 1.0,     // how much more of the water's own blue lights a surface from 5 to 20 m down (more: a glowing blue floor)
-  vividUw: 0.22,     // coral and fish near the lens: this much more colour than the water leaves them
+  vividUw: 0.34,     // coral and fish near the lens: this much more colour than the water leaves them
+  // A diver's eye gets used to the blue and sees the reef beside him in nearly its own colours; what is further off stays blue.
+  // Within eyeNear metres of the lens a surface loses only eyeKeep of the red, green and blue the depth would take; the rest comes
+  // back by eyeFar metres, and with the depth of the surface between eyeTop and eyeDeep, down to eyeLow of it. Sides and
+  // undersides keep more of the blue (tops warm, hollows cool), bare sand most of it.
+  eyeNear: 6, eyeFar: 28, eyeTop: 10, eyeDeep: 32, eyeLow: 0.3, eyeKeep: [0.26, 0.52, 0.9], eyeSand: 0.42,
   fogFallMid: 0.22,  // dive.js: how fast the level (straight ahead) fog darkens with depth
 };
 export const glf = (x) => x.toFixed(3);   // a number written as a GLSL float
@@ -112,6 +117,7 @@ export const SHARED = {
   // sway a little as if seen through water, and take the dive light's cone.
   uw: { value: new THREE.Vector4(0, 0.03, 0, 1) },          // x: camera under water (0 or 1), y: fog density per metre, z: sway amount, w: caustic gain
   uwFog: flatUniform([new FlatColor(PALETTE.shallow), new FlatColor(PALETTE.mid), new FlatColor(PALETTE.deep)]),   // water colour looking up, level, down (.vec[i]; flat, as lampPos)
+  uwEye: { value: 1 },                                      // how far the eye makes up for the water near the lens (SEA_LOOK.eye...): 1 by day, less at night (dive.js)
   uwAbs: { value: new THREE.Vector3(0.14, 0.05, 0.016) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green (= UW_ABS_HOME; tests/water read these numbers as text)
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
   spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge
@@ -208,7 +214,7 @@ export function applyWaterTint(mat, onShader, key = '') {
   // Sand close to a diver: the small ripples and grain the floor's mesh is too coarse for.
   // Living things and coral close to a diver keep their colour: the few metres between take little of it.
   const vivid = !(REEF_AFAR.test(key) || FISHY.test(key)) ? '' : `
-          { float twL = dot(twBase, vec3(0.2126, 0.7152, 0.0722)); twBase = max(mix(vec3(twL), twBase, 1.0 + ${glf(SEA_LOOK.vividUw)} * exp(-length(vTwWorld - cameraPosition) * 0.06)), 0.0); }`;
+          { float twL = dot(twBase, vec3(0.2126, 0.7152, 0.0722)); twBase = max(mix(vec3(twL), twBase, 1.0 + ${glf(SEA_LOOK.vividUw)} * exp(-twDist * 0.06)), 0.0); }`;
   const sandy = !SANDY.test(key) ? '' : `
           { float twSd = length(vTwWorld - cameraPosition), twSk = (1.0 - smoothstep(9.0, 26.0, twSd)) * smoothstep(0.72, 0.93, vTwNormal.y);
             if (twSk > 0.0) {
@@ -230,7 +236,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwUw = SHARED.uw;
     shader.uniforms.uTwT = SHARED.time;
     shader.uniforms.uTwUwFog = SHARED.uwFog;
-    shader.uniforms.uTwUwAbs = SHARED.uwAbs;
+    shader.uniforms.uTwUwAbs = SHARED.uwAbs; shader.uniforms.uTwUwEye = SHARED.uwEye;
     shader.uniforms.uTwSpotPos = SHARED.spotPos;
     shader.uniforms.uTwSpotDir = SHARED.spotDir;
     shader.uniforms.uTwSpotCol = SHARED.spotCol;
@@ -277,7 +283,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform vec3 uTwLampCol[${LAMP_COUNT}];
         uniform vec4 uTwUw;
         uniform vec3 uTwUwFog[3];
-        uniform vec3 uTwUwAbs;
+        uniform vec3 uTwUwAbs; uniform float uTwUwEye;
         uniform vec4 uTwSpotPos;
         uniform vec4 uTwSpotDir;
         uniform vec3 uTwSpotCol;
@@ -370,8 +376,11 @@ export function applyWaterTint(mat, onShader, key = '') {
           // The camera is under water: sunlight fades with depth (reds first), caustics play near the surface, lamps and
           // the dive light give the true colours back, and everything fades into the water with distance.
           float depth = max(-vTwWorld.y, 0.0);${sandy}
-          vec3 att = max(exp(-depth * uTwUwAbs), vec3(0.012, 0.03, 0.05));
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
+          vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo);
+          // near the lens the eye makes up for part of what the water takes (SEA_LOOK.eyeNear)
+          float twEye = uTwUwEye * (1.0 - smoothstep(${glf(SEA_LOOK.eyeNear)}, ${glf(SEA_LOOK.eyeFar)}, twDist)) * mix(1.0, ${glf(SEA_LOOK.eyeLow)}, smoothstep(${glf(SEA_LOOK.eyeTop)}, ${glf(SEA_LOOK.eyeDeep)}, depth)) * (0.72 + 0.28 * up)${SANDY.test(key) ? ' * ' + glf(SEA_LOOK.eyeSand) : ''};
+          vec3 att = max(exp(-depth * uTwUwAbs * mix(vec3(1.0), vec3(${SEA_LOOK.eyeKeep.map(glf).join(', ')}), twEye)), vec3(0.012, 0.03, 0.05));
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           // (the water between washes the surface's own colour toward its brightness before the water tints it: SEA_LOOK)
           // (never from a negative colour: with antialiasing on, a sample just off the edge of a thin triangle gets its
@@ -381,20 +390,20 @@ export function applyWaterTint(mat, onShader, key = '') {
           float twBMx = max(twPre.r, max(twPre.g, twPre.b));
           float twBSat = clamp((twBMx - min(twPre.r, min(twPre.g, twPre.b))) / max(twBMx, 0.001), 0.0, 1.0);
           vec3 twBase = mix(twPre, vec3(dot(twPre, vec3(0.2126, 0.7152, 0.0722))),
-            ${glf(SEA_LOOK.washUw)} * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
-            * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
+            ${glf(SEA_LOOK.washUw)} * (1.0 - 0.85 * twEye) * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
+            * (1.0 - exp(-(depth + twDist * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));${vivid}
           // the blue of the water all round fills the sides the sun does not reach, so shapes turn from sunlit to blue, not to grey
-          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * uTwUwFog[1] * (0.75 - 0.6 * up + ${glf(SEA_LOOK.deepFill)} * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
+          vec3 lit = twBase * att * (1.0 + ${SANDY.test(key) ? '0.02' : '0.22'} * up) + twBase * mix(uTwUwFog[1], vec3(dot(uTwUwFog[1], vec3(0.2126, 0.7152, 0.0722))) * vec3(0.85, 1.0, 1.15), 0.7 * twEye) * (0.75 - 0.6 * up + ${glf(SEA_LOOK.deepFill)} * smoothstep(5.0, 20.0, depth)) * (1.0 - exp(-depth * 0.35)) + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
             float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
             vec3 twHue = (diffuseColor.rgb - twMn) / max(twSat, 0.001);
             lit += twHue * vec3(1.0, 1.0, 0.35) * smoothstep(0.06, 0.3, twSat) * dot(twSpot(vTwWorld, twNn), vec3(0.6)) * uTwSpotFl;
           }
-          vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo); float twUp = twTo.y / max(twDist, 0.001);
+          float twUp = twTo.y / max(twDist, 0.001);
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
           // with distance the water takes red first, then green: far things go blue-green before they are lost in it
-          gl_FragColor.rgb = mix(lit, twFogC, 1.0 - exp(-twDist * (1.0 + twDist * 0.012) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
+          gl_FragColor.rgb = mix(lit, twFogC, 1.0 - exp(-twDist * (1.0 + twDist * 0.012) * mix(0.55, 1.0, smoothstep(4.0, 30.0, twDist)) * uTwUw.y * vec3(1.5, 1.0, 0.84)));   // (more than in step with the distance: clear near by, and no edge where the far floor ends)
         } else {
         if (vTwWorld.y < 0.0) {
           float depth = -vTwWorld.y;
