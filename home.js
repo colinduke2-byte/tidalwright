@@ -398,6 +398,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const K = Kit.makeKit(H), info = drawBuilding(K, plots[id], lv, { trophies: tro || [] });
     c = { solid: toArrays(K.solid), glass: toArrays(K.glass), glow: toArrays(K.glow), info, floors: floorsOf(id, info.walk) };
     c.solid.nrm = flatNormals(c.solid.pos);   // kept with the piece: a rebuild only copies
+    c.lights = Kit.glassLights(c.glass, { fade: 0.3 });
     boxTops(info.boxes, c.solid.pos);
     if (tro !== null) for (const k of [...cache.keys()]) if (k.startsWith(`trophy:${lv}:`)) cache.delete(k);
     cache.set(key, c); return c;
@@ -465,7 +466,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
       // the lit windows as soft points of light (town-kit lightsLayer), so from the air or the sea at night the buildings show
       // their lamps (Phase 14, S-15: the glass alone is a few pixels from there); close by the glass itself shows
-      if (gA.n) { const Lp = Kit.glassLights(gA, { fade: 0.3 }); if (Lp.size.length) { near.lights = Kit.lightsLayer(Lp, 'home-lights'); group.add(near.lights.mesh); } }
+      { const Lp = {}; for (const k in parts[0].lights) Lp[k] = parts.flatMap((c) => c.lights[k]); if (Lp.size.length) { near.lights = Kit.lightsLayer(Lp, 'home-lights'); group.add(near.lights.mesh); } }
       if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
       if (farK.solid.tris) {
         farMesh = new THREE.Mesh(farK.solid.geometry(), S.mats().solid2); farMesh.name = 'home-far'; farMesh.castShadow = false; group.add(farMesh);

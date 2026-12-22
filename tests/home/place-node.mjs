@@ -128,6 +128,14 @@ const fine = (p, H) => { if (!clear(p.x, p.z)) return 'in a wall'; const h = W.w
   const time = () => { const t0 = performance.now(); for (let k = 0; k < 40; k++) for (const [x, z] of xs) sum += W.walkHeight(x, z); return (performance.now() - t0) / (40 * xs.length) * 1000; }; const full = Math.min(time(), time(), time()); loadLv(state, {}); A.frame(0.05); const none = Math.min(time(), time(), time());
   ok(full - none < 2 && Number.isFinite(sum), `the whole Key adds ${(full - none).toFixed(2)} microseconds to a ground query (${none.toFixed(2)} without)`); }
 
+// ---- 5b. night: windows, spill and light points come up with the dusk, and a higher step is brighter
+{ const { SHARED } = await import('../../shared.js'), G = home._group, cols = (n) => { const m = G.getObjectByName(n); return m ? Array.from(m.geometry.attributes.color.array) : []; }, sum = (n) => cols(n).reduce((v, q) => v + q, 0);
+  loadLv(state, ALL(3)); const at = (n) => { SHARED.night.value = n; A.frame(0.05); return ['home-glass', 'home-glow', 'home-lights'].map(sum); }, day = at(0), dusk = at(0.35), dark = at(1), day2 = at(0);
+  ok(dark.every((v, i) => v > day[i] + 1 && dusk[i] > day[i] && dusk[i] < dark[i] && Math.abs(day2[i] - day[i]) < 1e-3 * (1 + day[i])), 'panes, spill and light points: off by day, half up at dusk, full by night, off again', { day, dusk, dark });
+  ok(day[2] === 0 && !G.getObjectByName('home-glow').material.visible, 'by day no light points and the spill is not drawn'); at(1); ok(G.getObjectByName('home-glow').material.visible, 'by night it is');
+  const dim = [], light = {}; for (const id of IDS) { light[id] = []; for (const n of [1, 2, 3]) { loadLv(state, { [id]: n }); const g = (N) => { SHARED.night.value = N; A.frame(0.05); return [cols('home-glass'), cols('home-glow')]; }, d = g(0), v = g(1), up = (k) => v[k].reduce((t, q, i) => t + Math.max(0, q - d[k][i]), 0); light[id].push(Math.round(up(0) + 3 * up(1))); } if (!(light[id][1] >= light[id][0] && light[id][2] > light[id][1])) dim.push(id); }
+  ok(!dim.length, 'by night every building is brighter a step up', Object.fromEntries(dim.map((id) => [id, light[id]]))); SHARED.night.value = 0; }
+
 // ---- 6. co-op: a guest on the host's Key
 { const gW = () => JSON.parse(JSON.stringify(sharedW.home)), sharedW = {}, fns = [], hNet = { mode: 'host', peers: () => [], on() {}, onRequest() {}, hostPresence: () => null };
   loadLv(state, {}); A.frame(0.05); A.home._group.visible = false;
