@@ -19,6 +19,7 @@ import { SHOP_TEXT as T } from './shop-text.js';
 
 /** Purchases at or above this many coins ask for a second press. */
 export const BIG_BUY = 500;
+export const WALK_AWAY = 6;   // m: every shop's panel closes beyond this from where you use it (market.js, trade-ui.js, shipyard.js)
 
 export const fmtCoins = (n) => Math.round(+n || 0).toLocaleString('en-US');
 /** How many more coins the player needs for `price` (0 when they can pay). */

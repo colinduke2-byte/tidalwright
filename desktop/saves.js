@@ -11,7 +11,7 @@
 //   files.read(key)          -> text | null
 //   files.write(key, text)   -> { ok: true } | { ok: false, error }     temp file, then rename, so a crash never leaves half a save
 //   files.remove(key)        -> { ok: true } | { ok: false, error }     the old file goes to the backups first
-//   files.stash(key, text, label) -> { ok, file }                       a copy kept only in the backups folder (first-run move: 'from-browser-storage'; an older save before its migration: 'before-update')
+//   files.stash(key, text, label) -> { ok, file }                       a copy kept only in the backups folder (first-run move: 'from-browser-storage'; an older save before its migration: 'before-update'; the game a New game replaces: 'before-new')
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -21,7 +21,7 @@ const path = require('path');
 const GAME_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1', 'tidewright.photos.v1', 'tidewright.birdposes.v1'];
 const KEY_RE = /^tidewright(?:\.[a-z0-9-]+){1,6}$/;
 const validKey = (k) => typeof k === 'string' && k.length <= 80 && KEY_RE.test(k) && GAME_KEYS.includes(k);
-const STASH_LABELS = ['from-browser-storage', 'before-update'];   // the only names a kept copy can take in saves/backups
+const STASH_LABELS = ['from-browser-storage', 'before-update', 'before-new'];   // the only names a kept copy can take in saves/backups
 const MAX_BYTES = 64 * 1024 * 1024;      // a save is a few hundred kB; this only stops a runaway write from filling the disk
 const KEEP = 3;                          // backups kept per key
 const BACKUP_EVERY_MS = 10 * 60 * 1000;  // the autosave runs every minute: one backup per key per 10 minutes is plenty
@@ -126,11 +126,13 @@ function createSaveFiles(dir, { keep = KEEP, backupEveryMs = BACKUP_EVERY_MS, no
         const f = path.join(backups, `${key}.${i}.json`);
         try { const st = fs.statSync(f); out.push({ slot: i, text: fs.readFileSync(f, 'utf8'), at: st.mtimeMs }); } catch (e) { /* no such backup */ }
       }
+      // the game a New game replaced (save-store.js keepBeforeNew), listed after the rolling copies
+      try { const f = path.join(backups, `${key}.before-new.json`), st = fs.statSync(f); out.push({ slot: 'before-new', text: fs.readFileSync(f, 'utf8'), at: st.mtimeMs }); } catch (e) { /* none kept */ }
       return out;
     },
     /** Make backup `slot` the save. The save as it is now first becomes backup 1 (the older ones move down). */
     restore(key, slot) {
-      if (!validKey(key) || !Number.isInteger(slot) || slot < 1 || slot > keep) return { ok: false, error: 'not a backup' };
+      if (!validKey(key) || (slot !== 'before-new' && (!Number.isInteger(slot) || slot < 1 || slot > keep))) return { ok: false, error: 'not a backup' };
       let text;
       try { text = fs.readFileSync(path.join(backups, `${key}.${slot}.json`), 'utf8'); } catch (e) { return { ok: false, error: 'that backup is no longer there' }; }
       try { ensure(); backup(key); writeAtomic(fileOf(key), text); return { ok: true, text }; } catch (e) { return { ok: false, error: reason(e) }; }

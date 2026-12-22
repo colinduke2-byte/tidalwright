@@ -83,6 +83,7 @@ export function nameFor(id, known) {
 /** The life-list group of a species, the journal set of the field notes: 'sea', 'shore', 'land', 'prey' or 'rare' (rare visitors). */
 export function groupOf(B) {
   const N = BIRD_NOTES[B.id]; if (N) return N.grp;
+  if (B.grp) return B.grp;
   return B.vagrant ? 'rare' : B.kit === 'wader' ? 'shore' : B.kit === 'land' ? 'land' : 'sea';
 }
 export const GROUPS = ['sea', 'shore', 'land', 'prey', 'rare'];
@@ -96,7 +97,7 @@ export function poseOf(st, atNest = false) {
 }
 export const POSES = [['perch', 'Perched'], ['flight', 'In flight'], ['feed', 'Diving or feeding'], ['nest', 'At the nest']];
 /** The poses a species can be pictured in here: no nest pose for a bird that does not nest in these islands (the field notes). */
-export function posesFor(id) { const N = BIRD_NOTES[id]; return N && !N.nest ? POSES.slice(0, 3) : POSES; }
+export function posesFor(id) { const N = BIRD_NOTES[id]; return (N ? !N.nest : BIRD_BY_ID[id]?.region) ? POSES.slice(0, 3) : POSES; }
 /** Eight-point compass word for a direction (north is -z, as on the map). */
 export function compassWord(dx, dz) {
   const a = (Math.atan2(dx, -dz) / TAU * 8 + 8.5) % 8 | 0;
@@ -645,12 +646,14 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     }
     for (const g of GROUPS) {
       const list = BIRD_LIST.filter((B) => groupOf(B) === g);
+      // a region's own birds (the north's) get their page once seen; they stay out of the counts and the sets
+      const extra = BIRDS.filter((B) => B.region && groupOf(B) === g && Array.isArray(L[B.id]));
       if (!list.length) continue;
       const n = list.filter((B) => Array.isArray(L[B.id])).length;
       h += `<h3>${GROUP_NAMES[g]} <small>${n} of ${list.length}</small></h3>`;
       if (g === 'rare') h += '<p class="q">Birds blown here by storms from colder or farther seas, and one escaped parrot. A rumour says when one is about.</p>';
       h += '<div class="grid">';
-      for (const B of list) {
+      for (const B of list.concat(extra)) {
         const rec = L[B.id], k = Array.isArray(rec), ph = d.ph[B.id] || [0, 0, 0, 0];
         h += `<div class="card${k ? '' : ' unk'}" data-bird="${B.id}">${silhouette(B, k)}<div class="tx"><b>${esc(B.name)}</b>${k ? ` <i>${esc(B.latin)}</i>` : ''}`;
         h += `<div class="seen">${k ? esc(firstSeenText(rec)) : 'Not seen yet'}</div>`;

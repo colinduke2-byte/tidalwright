@@ -10,6 +10,7 @@ const { createGameState, SAVE_KEY, UPGRADES } = await import('../../state.js');
 const { TIERS, UPGRADES: PARTS, UP_KEYS, cleanYard } = await import('../../shipyard.js');
 const { keyDirAt } = await import('../../sky.js');
 const { ISLANDS } = await import('../../atlas.js');
+const { CHARTS: SEA_CHARTS } = await import('../../charts.js');
 let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `  [${typeof info === 'string' ? info : JSON.stringify(info)}]` : ''}`); };
 const v = () => ({ x: 0, y: 0, z: 0, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }, normalize() { const l = Math.hypot(this.x, this.y, this.z); this.x /= l; this.y /= l; this.z /= l; return this; } });
@@ -87,12 +88,12 @@ ok('every island has a sight range', ISLANDS.every((I) => W.WAYFINDER.sight[I.ki
   ok('every personal upgrade at its best', Object.entries(UPGRADES).every(([k, u]) => g.upgrades[k] === u.levels.length - 1));
   ok(`all ${TIERS.length} boats owned`, g.yard.owned.length === TIERS.length);
   ok('the best of every part in storage (or fitted)', UP_KEYS.every((k) => g.yard.store.some((p) => p.k === k && p.lv === PARTS[k].levels.length)));
-  ok('every sea chart and star chart', g.charts.length === 7 && Object.keys(g.starnav.c).length === 4);
+  ok('every sea chart and star chart', g.charts.length === SEA_CHARTS.length && SEA_CHARTS.every((c) => g.charts.includes(c.id)) && Object.keys(g.starnav.c).length === 4);
   ok('money is no object', g.money === M.CREATIVE.money && g.mode.unlocked === 1);
   const clean = cleanYard(g.yard, true);
   ok('the shipyard accepts the record (its own cleaner keeps it all)', clean.owned.length === TIERS.length && clean.store.length >= UP_KEYS.length && clean.fleet[0].up.keel === 1, { owned: clean.owned.length, store: clean.store.length });
   const n = g.yard.store.length; C.applyUnlocks(g);
-  ok('unlocking again adds nothing twice', g.yard.store.length === n && g.charts.length === 7);
+  ok('unlocking again adds nothing twice', g.yard.store.length === n && g.charts.length === SEA_CHARTS.length);
   g.money = 700000; C.applyUnlocks(g);
   ok('a purse above the floor is left as it is', g.money === 700000);
 }

@@ -57,5 +57,15 @@ for (const tier of [0, 1, 2, 3]) {   // the copper bottom, a rudder upgrade: sti
   const { boat } = sim(tier, { copper: 1, rudder: 1 });
   check(rowTier(boat) === tier, `tier ${tier} with a copper bottom and a balanced rudder is still tier ${rowTier(boat)}`);
 }
+// made fast alongside, the oars come in and cannot be shipped out until she is cast off (docking.js sets boat.moor)
+{
+  const { boat, row, run } = sim(0);
+  row.toggle(0); run(3, { rudder: 0, trim: 0 });
+  const out = row.out; boat.moor = { on: true, step() {}, place() {} }; run(3, { rudder: 0, trim: 0 });
+  check(out && !row.out, 'mooring with the oars out brings them in');
+  const r = row.toggle(0); check(!r.ok && /made fast/.test(r.text) && !row.out, `they stay in while she is fast ("${r.text}")`);
+  boat.moor.on = false; check(row.toggle(0).ok && row.out, 'cast off, they go out again');
+}
+
 console.log(fails ? `${fails} check(s) failed` : 'all rowing physics checks pass');
 process.exitCode = fails ? 1 : 0;

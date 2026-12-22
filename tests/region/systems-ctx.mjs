@@ -34,7 +34,7 @@ ok('it has every key the plan names', WANT.every((k) => pageKeys.includes(k)), W
 ok('the loader header lists the same keys', docKeys.length === pageKeys.length && pageKeys.every((k) => docKeys.includes(k)), `header: ${docKeys.join(' ')}`);
 ok('regionCtx and the loader header carry boatKit (task 2.7 near: the full boat models), made by createBoatKit({ ocean })', pageKeys.includes('boatKit') && docKeys.includes('boatKit') && /const boatKit = createBoatKit\(\{ ocean \}\)/.test(html));
 ok('regionCtx and the loader header carry cold (Phase 13 task 1.6: coldwater.js), made by createCold once', pageKeys.includes('cold') && docKeys.includes('cold') && (html.match(/const cold = createCold\(\{ state, player, modes, /g) || []).length === 1 && /cold\.update\(dt, t\);/.test(html));
-ok('index.html hands regionCtx to the loader', /createRegionLoader\(\{[\s\S]{0,700}ctx: regionCtx \}\)/.test(html));
+ok('index.html hands regionCtx to the loader', /createRegionLoader\(\{(?:(?!\n\S)[\s\S])*?ctx: regionCtx \}\)/.test(html));
 ok('every regionCtx value is a name the page defines (or the clock getter)', pageKeys.every((k) => k === 'clock' || new RegExp(`(?:const|let) ${k}\\b|import \\{[^}]*\\b${k}\\b[^}]*\\}`).test(html)));
 
 const THREE = await import('three');
