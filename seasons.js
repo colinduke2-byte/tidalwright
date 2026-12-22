@@ -382,6 +382,8 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
     const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
     return {
       mesh,
+      /** Metres from (x, z) to the nearest line they cross on; Infinity while none are out. */
+      near(x, z) { if (!mesh.visible) return Infinity; let d = Infinity; for (const P of paths) { const vx = P.x1 - P.x0, vz = P.z1 - P.z0, u = clamp(((x - P.x0) * vx + (z - P.z0) * vz) / (vx * vx + vz * vz || 1), 0, 1); d = Math.min(d, Math.hypot(x - P.x0 - vx * u, z - P.z0 - vz * u)); } return d; },
       update(dt, on) {
         const nearIt = Math.hypot(cur.fx - I.x, cur.fz - I.z) < I.r + LOOK.crabs.showR;
         k += ((on && nearIt ? 1 : 0) - k) * (1 - Math.exp(-dt / 2));
@@ -545,14 +547,14 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
       lampTick();
       const o = off(), opts = _opts; opts.wet = cur.wet; opts.storm = cur.storm;
       coral.update(dt, R.runOn('coralspawn', cur.day, o, cur.hour, opts));
-      crabs.update(dt, R.runOn('landcrabs', cur.day, o, cur.hour, opts));
+      crabs.update(dt, R.runOn('landcrabs', cur.day, o, cur.hour, opts) || (!!state.questCrabs && cur.hour >= 17.5 && cur.hour < 22.5));   // (questCrabs: quests.js, while "The path after rain" is under way)
       weed.update(dt, R.runOn('sargassum', cur.day, o, cur.hour, opts));
       stepToast(dt);
     },
     snapshot() { snap.o = off(); return snap; },
     apply(s) { const o = s && Number.isInteger(s.o) && s.o >= 0 && s.o < R.YEAR_DAYS ? s.o : null; if (o !== hostOff) { hostOff = o; refreshNow(); } },
     leaveCoop() { if (hostOff != null) { hostOff = null; refreshNow(); } },
-    townLine, pageHtml,
+    townLine, pageHtml, crabsNear: (x, z) => crabs.near(x, z),
     now() {
       refreshNow();
       const c = R.calendar(cur.day, off(), cur.hour, {});

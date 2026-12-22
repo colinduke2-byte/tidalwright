@@ -36,6 +36,7 @@ import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
+import { QUEST_SITES, QUEST_BOATS } from './quests-more.js';   // the boats that belong to a side quest (quest-parts.js asks for them)
 import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
@@ -84,6 +85,7 @@ export const SITES = {
   willowcup:     { at: P('cays', 112.5, 400), type: 'sinking', wx: null, help: ['crew'], people: 3 },
   shinglewren:   { at: { x: -1480, z: -2900 }, type: 'adrift', wx: null, help: ['tow'], to: { quay: true, name: 'the Gullhaven quay' }, people: 1 },
 };
+for (const id in QUEST_SITES) SITES[id] = { wx: null, quest: true, ...QUEST_SITES[id] };   // never put out by chance (pickIncident reads people-data.js)
 const CANAL_PTS = {   // islands/mangrove.js CANALS, island-local metres (copied so this file needs no island module)
   heron: [[-282, -104], [-250, -96], [-222, -118], [-192, -112], [-164, -90], [-132, -100], [-104, -124], [-76, -110], [-50, -97], [-34, -96]],
   eel: [[-152, 42], [-122, 44], [-96, 30], [-68, 48], [-42, 38], [-20, 54], [-4, 57]],
@@ -166,7 +168,7 @@ export function incidentInfo(kind, ref) {
     const c = CREW.find((o) => o.id === ref), s = SITES[ref];
     return { name: c.name, boat: 'the ' + s.boat, trouble: c.rescue, call: c.onRescue, people: 1, help: ['crew'] };
   }
-  const sh = SHIPS.find((o) => o.id === ref), s = SITES[ref];
+  const s = SITES[ref], sh = s.quest ? QUEST_BOATS[ref.slice(0, 3)] : SHIPS.find((o) => o.id === ref);
   return { name: sh.name, boat: sh.name.replace(/^The /, 'the '), trouble: sh.trouble, arrival: sh.arrival, helpText: sh.help, thanks: sh.thanks, people: s.people || 1, help: s.help };
 }
 
@@ -291,7 +293,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     r.lastCheck = hk;
     const inc = r.inc;
     if (inc) {   // a boat nobody reached is gone after a while (a sinking one has its own clock once seen)
-      if (!inc.near && hourAbs() - inc.born > TUNE.expireHours) {
+      if (!inc.near && !SITES[inc.ref].quest && hourAbs() - inc.born > TUNE.expireHours) {
         if (inc.seen) say(`<b>${esc(incidentInfo(inc.kind, inc.ref).boat.replace(/^the /, 'The '))}</b><span>Another boat reached her first. Her people are safe.</span>`);
         endIncident(false, true);
       }
@@ -466,10 +468,10 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const r = save(), inc = r.inc, info = incidentInfo(inc.kind, inc.ref);
     inc.step++; inc.pump = 0;
     if (inc.step >= info.help.length) {
-      const pay = TUNE.reward[info.help[info.help.length - 1]] || 0;
-      if (pay) state.addMoney(pay);
+      const pay = TUNE.reward[info.help[info.help.length - 1]] || 0, quest = SITES[inc.ref].quest;   // (a quest pays by itself: quests.js finish)
+      if (pay && !quest) state.addMoney(pay);
       for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
-      say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
+      if (!quest) say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
       state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow') });
       endIncident(true);
     }
@@ -490,7 +492,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const to = SITES[inc.ref].to || {};
     if (to.quay) { const T = getTown(), q = T && T.layout && T.layout.spots && T.layout.spots.quayEnd; return q ? { x: q.x, z: q.z, r: 40, name: to.name } : { ...HARBOUR, r: TUNE.towArrive, name: to.name }; }
     if (to.harbour) return { ...HARBOUR, r: TUNE.towArrive, name: to.name };
-    const p = siteXZ(to); return { x: p.x, z: p.z, r: TUNE.towArrive, name: to.name };
+    const p = siteXZ(to); return { x: p.x, z: p.z, r: to.r || TUNE.towArrive, name: to.name };
   }
 
   if (player) {   // E and the prompt: in front of whatever is there (only while an action applies)
@@ -670,6 +672,15 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     },
     force(ref) { const s = SITES[ref]; if (!s) return false; const kind = CREW.some((c) => c.id === ref) ? 'crew' : 'ship'; const r = save(); r.inc = null; drop(); start(kind, ref, siteXZ(s, reef())); return true; },
     clear() { const r = save(); r.inc = null; drop(); unmark(); },
+    /** The boat a side quest wants out now (a QUEST_SITES id), or null: called a few times a second. She waits while another boat you have seen is
+     *  in trouble; choosing how to help swaps her for the same boat with that help. */
+    questBoat(ref) {
+      if (isGuest()) return; const r = save(), inc = r.inc, mine = inc && SITES[inc.ref].quest;
+      if (!ref || (inc && inc.ref === ref)) { if (!ref && mine) api.clear(); return; }
+      if (inc && !mine && inc.seen) return;
+      const keep = mine && inc.ref.slice(0, 3) === ref.slice(0, 3) ? { x: inc.x, z: inc.z, h: inc.h, near: inc.near } : null;
+      r.inc = null; drop(); unmark(); start('ship', ref, keep || siteXZ(SITES[ref])); r.inc.seen = true; if (keep) r.inc.near = keep.near;   // (seen: quests.js marks her on the chart)
+    },
     onSaved(fn) { savedFns.push(fn); },
     get built() { return built; },
     get action() { return action; },
