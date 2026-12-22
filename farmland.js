@@ -20,6 +20,7 @@
 // colour (its shape's color) ends with landPaint(LAND), so the near tiles, the far tiles and the chart show the same fields.
 // Walls and buildings add colliders (K.boxes); a wall is left open wherever a trail or a path crosses it.
 // Everything repeated is a shore.js prop (one instanced set per island, a light look-alike from 170 m); buildings go in the island's merged mesh.
+// Wall ends, corners and posts go in the merged mesh too: piers and plumb posts, no draw call of their own.
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { leafBlob } from './foliage.js';
@@ -52,168 +53,246 @@ export const CROPS = {
 
 // ───────────────────────── models ─────────────────────────
 const quad = (b, p, q, r, s, col, sw) => { for (const v of [p, q, r, p, r, s]) { b.pos.push(v[0], v[1], v[2]); b.col.push(col.r, col.g, col.b); b.sway.push(sw ? sw(v) : 0); } };
+const tri3 = (b, p, q, r, col, sw) => { for (const v of [p, q, r]) { b.pos.push(v[0], v[1], v[2]); b.col.push(col.r, col.g, col.b); b.sway.push(sw ? sw(v) : 0); } };
 const tone = (rng, lo, hi, warm = 0) => { const v = lo + rng() * (hi - lo); return new THREE.Color().setRGB(v * (1 + warm), v, v * (1 - warm)); };
-/** A dry-stone wall section WALL.seg m long along z: uneven courses of stones with set-back joints and a row of leaning cope stones. */
+const LICHEN = C('#b9b06a'), MOSS = C('#6f8a4a'), TUFT = [C('#a9d472'), C('#bfe287'), C('#95c468')];
+/** A box without its bottom, corners pushed about a little: a stone. m: matrix; k: how far (0..0.3). */
+function stone(b, m, c, k = 0.12) {
+  const rng = b.rng, P = []; for (let i = 0; i < 8; i++) { const v = new V3((i & 1 ? 0.5 : -0.5), (i & 2 ? 0.5 : -0.5), (i & 4 ? 0.5 : -0.5)); if (k) v.set(v.x * (1 - rng() * k), v.y * (1 - (i & 2 ? rng() * k : 0)), v.z * (1 - rng() * k)); v.applyMatrix4(m); P.push([v.x, v.y, v.z]); }
+  const t = c.clone(); quad(b, P[2], P[6], P[7], P[3], t.multiplyScalar(1.04)); quad(b, P[4], P[5], P[7], P[6], c); quad(b, P[1], P[0], P[2], P[3], c); quad(b, P[5], P[1], P[3], P[7], c); quad(b, P[0], P[4], P[6], P[2], c);
+}
+/** Grass at a wall's foot: single leaning triangles seen from outside (the wall is behind them). x: the face, sd: which way it looks. */
+const footGrass = (b, x, sd, L, n) => { const rng = b.rng; for (let i = 0; i < n; i++) { const z = (rng() * 2 - 1) * L, w = 0.05 + rng() * 0.05, h = 0.12 + rng() * 0.18, o = sd * (0.06 + rng() * 0.1), p = [x + o, -0.12, z - w * sd], q = [x + o, -0.12, z + w * sd], r = [x + o * 0.3, h, z + (rng() - 0.5) * 0.16]; tri3(b, q, p, r, TUFT[i % 3]); } };
+/**
+ * A dry-stone wall section WALL.seg m long along z: uneven courses of stones with dark set-back joints over a core, and a row of leaning
+ * cope stones. The core runs 0.1 m past both ends, so where two sections meet at an angle or a change of slope there is stone, not a gap.
+ * broken: the middle has fallen; the ends keep their height, and the stones lie at the foot.
+ */
 function wallGeo(seed, broken) {
-  const b = new S.Builder(seed), rng = b.rng, L = WALL.seg / 2 + 0.04, rows = 3, H = WALL.h * (broken ? 0.55 : 0.82);
+  const b = new S.Builder(seed), rng = b.rng, L = WALL.seg / 2, rows = 3, H = WALL.h * 0.82, foot = -0.5;
+  const top = (z) => (broken ? H * clamp(0.3 + 0.8 * Math.pow(Math.abs(z) / L, 1.4), 0, 1) : H), batter = (y) => WALL.half - 0.06 - 0.1 * clamp(y / WALL.h, 0, 1), dark = tone(rng, 0.46, 0.5), tc = tone(rng, 0.6, 0.66), cuts = broken ? [-L - 0.1, -0.72, -0.4, 0.4, 0.75, L + 0.1] : [-L - 0.1, L + 0.1];
+  const hs = cuts.slice(1).map((e, i) => (broken ? Math.max(0.3, Math.round(top((cuts[i] + e) / 2) / H * rows) / rows * H) : H));
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], e = cuts[i + 1], h = hs[i], g = hs[i + 1], x0 = batter(foot) - 0.03, x1 = batter(h) - 0.03;
+    quad(b, [x0, foot, e], [x0, foot, a], [x1, h, a], [x1, h, e], dark); quad(b, [-x0, foot, a], [-x0, foot, e], [-x1, h, e], [-x1, h, a], dark); const xt = x1 + 0.075; quad(b, [-xt, h, a], [-xt, h, e], [xt, h, e], [xt, h, a], tc);
+    if (g > h) quad(b, [-xt, h, e], [-xt, g, e], [xt, g, e], [xt, h, e], tc); else if (g < h) quad(b, [xt, g, e], [xt, h, e], [-xt, h, e], [-xt, g, e], tc);
+    if (i === 0) quad(b, [-x0, foot, a], [-x1, h, a], [x1, h, a], [x0, foot, a], dark); if (i + 2 === cuts.length) quad(b, [x0, foot, e], [x1, h, e], [-x1, h, e], [-x0, foot, e], dark);
+  }
   for (const sd of [-1, 1]) for (let j = 0; j < rows; j++) {
-    const y0 = -0.35 * (j === 0) + H * j / rows, y1 = H * (j + 1) / rows; let z = -L;
-    const batter = (y) => sd * (WALL.half - 0.1 * clamp(y / WALL.h, 0, 1));
+    const y0 = j ? H * j / rows + 0.008 : foot, y1 = H * (j + 1) / rows + (j === rows - 1 ? 0.012 : -0.008); let z = -L;
     while (z < L - 1e-3) {
-      const w = Math.min(L - z, 0.32 + rng() * 0.36), z1 = L - z - w < 0.16 ? L : z + w, o = sd * rng() * 0.07, c = tone(rng, 0.7, 1.0, 0.03), x0 = batter(y0) + o, x1 = batter(y1) + o;
-      const P = [[x0, y0, z], [x1, y1, z], [x1, y1, z1], [x0, y0, z1]]; if (sd > 0) quad(b, P[0], P[1], P[2], P[3], c); else quad(b, P[3], P[2], P[1], P[0], c);
+      const w = 0.42 + rng() * 0.44, z1 = L - z - w < 0.24 ? L : z + w, m = (z + z1) / 2, o = 0.01 + rng() * (j === rows - 1 ? 0.03 : 0.05), dy = j === rows - 1 ? 0 : (rng() - 0.5) * 0.03, c = tone(rng, 0.7, 1.02, 0.03); if (rng() < 0.12) c.lerp(LICHEN, 0.3); if (j === 0) c.multiplyScalar(0.9).lerp(MOSS, rng() * 0.22);
+      if (!broken || y1 < top(m) + 0.12) { const x0 = sd * (batter(y0) + o), x1 = sd * (batter(y1) + o * 0.7), g = 0.011, A = [x0, y0, z + g], B = [x0, y0, z1 - g], D = [x1, y1 + dy, z + g], E = [x1, y1 + dy, z1 - g]; if (sd > 0) quad(b, B, A, D, E, c); else quad(b, A, B, E, D, c); }
       z = z1;
     }
   }
-  const tx = WALL.half - 0.03, tc = tone(rng, 0.62, 0.7);
-  quad(b, [-tx, H, -L], [-tx, H, L], [tx, H, L], [tx, H, -L], tc);
-  for (const e of [-1, 1]) { const P = [[-tx, -0.35, e * L], [-tx, H, e * L], [tx, H, e * L], [tx, -0.35, e * L]]; if (e < 0) quad(b, P[0], P[1], P[2], P[3], tc); else quad(b, P[3], P[2], P[1], P[0], tc); }
-  for (let z = -L + 0.14; z < L; z += 0.29 + rng() * 0.1) {
-    if (rng() < (broken ? 0.75 : 0.08)) continue;
-    b.add(S.unitBox, S.mat((rng() - 0.5) * 0.06, H + 0.09, z, 0.25 + rng() * 0.3, (rng() - 0.5) * 0.2, 0, 0.5 + rng() * 0.14, 0.3 + rng() * 0.1, 0.15 + rng() * 0.07), tone(rng, 0.78, 1.06, 0.03));
+  if (broken) for (let i = 0; i < 6; i++) { const sd = i % 2 ? 1 : -1; stone(b, S.mat(sd * (0.42 + rng() * 0.3), 0.06, (rng() - 0.5) * 1.3, (rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4, 0.26 + rng() * 0.16, 0.2, 0.22 + rng() * 0.12), tone(rng, 0.74, 1.0, 0.03)); }
+  for (let z = -L + 0.17; z < L; z += 0.35 + rng() * 0.05) {
+    if (broken ? Math.abs(z) < 0.66 : rng() < 0.05) continue;
+    stone(b, S.mat((rng() - 0.5) * 0.05, H + 0.1, z, 0.26 + rng() * 0.28, (rng() - 0.5) * 0.16, 0, 0.52 + rng() * 0.12, 0.32 + rng() * 0.1, 0.18 + rng() * 0.07), tone(rng, 0.8, 1.06, 0.03), 0.16);
   }
+  for (const sd of [-1, 1]) footGrass(b, sd * (WALL.half - 0.02), sd, L, 6);
   return b.geometry();
 }
-const wallFar = () => new S.Builder(3).add(S.unitBox, S.mat(0, 0.3, 0, 0, 0, 0, 0.58, 1.3, WALL.seg + 0.08), (v) => (v.y > 0.8 ? C('#d8d6d0') : C('#c2c0ba'))).geometry();
+const wallFar = (broken) => { const b = new S.Builder(3), L = WALL.seg / 2 + 0.06, h = broken ? 0.62 : 1.0, x = 0.29, lo = C('#b4b1a8'), hi = C('#dedbd3'); quad(b, [x, -0.4, L], [x, -0.4, -L], [x * 0.7, h, -L], [x * 0.7, h, L], lo); quad(b, [-x, -0.4, -L], [-x, -0.4, L], [-x * 0.7, h, L], [-x * 0.7, h, -L], lo); quad(b, [-x * 0.7, h, -L], [-x * 0.7, h, L], [x * 0.7, h, L], [x * 0.7, h, -L], hi); quad(b, [-x, -0.4, L], [x, -0.4, L], [x * 0.7, h, L], [-x * 0.7, h, L], lo); quad(b, [x, -0.4, -L], [-x, -0.4, -L], [-x * 0.7, h, -L], [x * 0.7, h, -L], lo); return b.geometry(); };
 const WD = C('#6d5640'), WM = C('#8d7356'), WL = C('#a98f6e');
+/** Three rails, RAIL.seg m along z. The posts are not in it: they stand plumb whatever the slope (landPost, in the island's merged mesh). */
 function railGeo(lod) {
   const b = new S.Builder(41), rng = b.rng, L = RAIL.seg;
-  if (lod) { S.box(b, 0, 0.8, 0, 0.07, 0.3, L, WM); S.box(b, 0, 0.4, -L / 2, 0.14, 1.4, 0.14, WD); return b.geometry(); }
-  S.box(b, 0, 0.42, -L / 2, 0.13, 1.45, 0.13, WD, 0.1);
-  for (const y of [0.38, 0.68, 0.98]) S.box(b, (rng() - 0.5) * 0.05, y, 0, 0.055, 0.1, L * 1.03, rng() < 0.5 ? WM : WL, 0, (rng() - 0.5) * 0.04);
+  if (lod) { S.box(b, 0, 0.69, 0, 0.06, 0.42, L, WM); return b.geometry(); }
+  for (const [i, y] of [0.38, 0.68, 0.98].entries()) S.box(b, (i % 2 ? 0.05 : -0.05), y + (rng() - 0.5) * 0.05, 0, 0.055, 0.11, L * 1.05, i === 1 ? WL : WM, 0, (rng() - 0.5) * 0.045);
   return b.geometry();
 }
 function hedgeGeo(lod) {
   const b = new S.Builder(43), rng = b.rng, hi = C('#a9c878'), gs = [C('#4c7a42'), C('#5b8a4a'), C('#436e3e')];
-  for (let i = 0; i < 2; i++) leafBlob(b, new V3((rng() - 0.5) * 0.15, 0.62 + rng() * 0.12, i - 0.5), 0.5, 0.72, 0.78, lod ? 5 : 15, gs[i], hi, { size: lod ? [0.9, 1.25] : [0.45, 0.75], cells: ['bushy', 'twig'], sway: (v) => Math.max(0, v.y) * 0.012, coreK: 0.72, belly: 0.2 });
+  for (let i = 0; i < 2; i++) leafBlob(b, new V3((rng() - 0.5) * 0.15, 0.6 + rng() * 0.12, i - 0.5), 0.5, 0.74, 0.8, lod ? 4 : 14, gs[i], hi, { size: lod ? [0.9, 1.25] : [0.45, 0.75], cells: ['bushy', 'twig'], sway: (v) => Math.max(0, v.y) * 0.012, coreK: 0.76, belly: 0.2 });
   return b.geometry(true);
 }
-/** A five-bar gate 2.7 m wide along +z from its hinge post at the origin, on two posts' worth of timber (the posts are the wall ends). */
+/** A five-bar gate leaf 2.7 m long along +z from its hinge at the origin (its posts, plumb, are landPost's). */
 function gateGeo() {
   const b = new S.Builder(44), W = 2.6;
-  S.box(b, 0, 0.55, 0, 0.16, 1.75, 0.16, WD);
-  for (const y of [0.24, 0.45, 0.67, 0.9, 1.13]) S.box(b, 0, y, W / 2 + 0.08, 0.045, 0.085, W, y > 1 ? WL : WM);
-  for (const z of [0.14, W]) S.box(b, 0, 0.68, z, 0.06, 1.05, 0.09, WM);
-  S.box(b, 0.03, 0.68, W / 2 + 0.05, 0.035, 0.08, W * 1.02, WL, 0, -0.36);
+  for (const y of [0.26, 0.45, 0.66, 0.89, 1.13]) S.box(b, 0, y, W / 2 + 0.08, 0.045, 0.085, W, y > 1 ? WL : WM);
+  for (const z of [0.14, W]) S.box(b, 0, 0.69, z, 0.07, 1.08, 0.1, WM);
+  S.box(b, 0.035, 0.7, W / 2 + 0.05, 0.035, 0.08, W * 1.02, WL, 0, -0.33);
+  for (const y of [0.45, 1.13]) S.box(b, -0.02, y, 0.16, 0.08, 0.06, 0.34, C('#4a4c50'));   // the strap hinges
   return b.geometry();
 }
 /** Stone steps over a wall: a through-stone each side and a hand post. Stands across the wall's line (z along the wall). */
 function stileGeo() {
-  const b = new S.Builder(45), g = tone(b.rng, 0.85, 0.95);
-  for (const s of [-1, 1]) { S.box(b, s * 0.62, 0.12, 0, 0.42, 0.5, 0.8, g); S.box(b, s * 0.32, 0.32, 0, 0.36, 0.72, 0.8, g); }
-  S.box(b, 0, 0.75, 0.5, 0.11, 1.5, 0.11, WD);
-  return b.geometry();
+  const b = new S.Builder(45), rng = b.rng;
+  for (const s of [-1, 1]) { stone(b, S.mat(s * 0.66, 0.1, 0, 0, 0, 0, 0.46, 0.54, 0.86), tone(rng, 0.84, 0.95, 0.03), 0.08); stone(b, S.mat(s * 0.3, 0.32, 0, 0, 0, 0, 0.4, 0.74, 0.84), tone(rng, 0.88, 1, 0.03), 0.06); footGrass(b, s * 0.88, s, 0.4, 3); }
+  S.box(b, 0.05, 0.75, 0.5, 0.11, 1.6, 0.11, WD); return b.geometry();
 }
 const V = (x, y, z) => new V3(x, y, z);
+/** A stalk: a three-sided open tube of 6 triangles from (x, y0, z), h m tall, leaning (lx, lz) m at the top. */
+function stalk(b, x, y0, z, h, r, c, sw = 0.03, lx = 0, lz = 0, r1 = r * 0.7) {
+  const a0 = b.rng() * TAU, p = (i, y, q) => { const a = a0 + i / 3 * TAU; return [x + Math.sin(a) * q + (y > y0 ? lx : 0), y, z + Math.cos(a) * q + (y > y0 ? lz : 0)]; }, f = (v) => Math.max(0, v[1]) * sw, t = c.clone();
+  for (let i = 0; i < 3; i++) quad(b, p(i, y0, r), p(i + 1, y0, r), p(i + 1, y0 + h, r1), p(i, y0 + h, r1), t.copy(c).multiplyScalar(0.86 + 0.14 * i), f);
+}
 /** Long arching leaves from a point: n blades of length L rising to h then falling; two faces come from the sway material (double sided). */
 function blades(b, x, y, z, n, L, w, rise, c0, c1, o = {}) {
   const rng = b.rng, tc = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const a = i / n * TAU + rng() * 0.9 + (o.a0 || 0), l = L * (0.75 + rng() * 0.4), sx = Math.sin(a), cz = Math.cos(a), c = [], sd = [], hw = [], k = o.seg || 3;
-    for (let j = 0; j <= k; j++) { const s = j / k; c.push(V(x + sx * l * s * 0.85, y + rise * l * (1.7 * s - 1.55 * s * s), z + cz * l * s * 0.85)); sd.push(V(cz, 0, -sx)); hw.push(w * Math.sin(0.35 + s * 2.6)); }
-    b.add(S.bladeGeo(c, sd, hw), null, (v) => S.lerpC(c0, c1, clamp((v.y - y) / (L * 0.6) + 0.3, 0, 1), tc), { jitter: 0.14, sway: (v) => Math.max(0, v.y) * (o.sw ?? 0.03) });
+    const a = i / n * TAU + rng() * (o.wob ?? 0.9) + (o.a0 || 0), l = L * (0.75 + rng() * 0.4), sx = Math.sin(a), cz = Math.cos(a), c = [], sd = [], hw = [], k = o.seg || 3, tl = o.roll ? (rng() - 0.5) * o.roll : 0;
+    for (let j = 0; j <= k; j++) { const s = j / k; c.push(V(x + sx * l * s * 0.85, y + rise * l * (1.7 * s - 1.55 * s * s), z + cz * l * s * 0.85)); sd.push(V(cz, tl, -sx)); hw.push(w * Math.sin(0.35 + s * 2.6)); }
+    b.add(o.rib ? S.ribbonGeo(c, sd, hw, -0.35) : S.bladeGeo(c, sd, hw), null, (v) => S.lerpC(c0, c1, clamp((v.y - y) / (L * 0.6) + 0.3, 0, 1), tc), { jitter: 0.14, sway: (v) => Math.max(0, v.y) * (o.sw ?? 0.03) });
   }
 }
+/** Small flat leaves on a round body: n leaves (two triangles each) at at(i) -> [centre, outward normal], size s. */
+function leaves(b, n, at, s, c0, c1, sw = 0.012) {
+  const rng = b.rng, U = new V3(), W = new V3(), tc = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const [p, nm] = at(i); U.crossVectors(Math.abs(nm.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0), nm).normalize(); W.crossVectors(nm, U); const a = rng() * TAU, l = s * (0.75 + rng() * 0.5), ca = Math.cos(a), sa = Math.sin(a), at2 = (u, v, h) => [p.x + (U.x * (u * ca - v * sa) + W.x * (u * sa + v * ca)) * l + nm.x * h, p.y + (U.y * (u * ca - v * sa) + W.y * (u * sa + v * ca)) * l + nm.y * h, p.z + (U.z * (u * ca - v * sa) + W.z * (u * sa + v * ca)) * l + nm.z * h];
+    quad(b, at2(0, -0.55, 0.01), at2(0.42, -0.05, 0.07 * s), at2(0, 0.6, 0.02), at2(-0.42, -0.05, 0.07 * s), S.lerpC(c0, c1, rng(), tc), (v) => Math.max(0, v[1]) * sw);
+  }
+}
+/** A plant seen from far off: two crossed kites, wide at share k of the height. */
+const kite = (b, x, z, h, w, c0, c1, k = 0.62, y0 = -0.1, a = 0) => { for (const q of [a, a + Math.PI / 2]) { const sx = Math.sin(q) * w, sz = Math.cos(q) * w, f = (v) => Math.max(0, v[1]) * 0.03; tri3(b, [x, y0, z], [x + sx, h * k, z + sz], [x - sx, h * k, z - sz], c0, f); tri3(b, [x - sx, h * k, z - sz], [x + sx, h * k, z + sz], [x, h, z], c1, f); } };
 function maizeGeo(lod) {
-  const b = new S.Builder(51), rng = b.rng, st = C('#7d9a48'), c0 = C('#4f8a38'), c1 = C('#9cc25a');
-  for (const [x, z] of lod ? [[0, -0.35], [0.05, 0.4]] : [[0.1, -0.5], [-0.12, 0], [0.08, 0.5]]) {
-    const h = 1.5 + rng() * 0.4;
-    b.add(S.unitCyl5, S.mat(x, -0.1, z, 0, rng(), 0, lod ? 0.05 : 0.03, h, lod ? 0.05 : 0.03), st, { sway: (v) => v.y * 0.03 });
-    if (lod) blades(b, x, h * 0.5, z, 3, 0.8, 0.12, 0.8, c0, c1, { seg: 2 }); else for (let k = 0; k < 3; k++) blades(b, x, h * (0.25 + k * 0.24), z, 2, 0.72, 0.05, 0.75, c0, c1, { a0: k * 1.3, seg: 2 });
-    if (!lod) b.add(S.unitIco, S.mat(x, h + 0.06, z, 0, 0, 0, 0.05, 0.16, 0.05), C('#d8c070'), { sway: () => 0.05 });
+  const b = new S.Builder(51), rng = b.rng, st = C('#7d9a48'), c0 = C('#4f8a38'), c1 = C('#9cc25a'), silk = C('#dcc878'), cob = C('#c9cf7a');
+  for (const [i, [x, z]] of [[0.1, -0.5], [-0.12, 0], [0.08, 0.5]].entries()) {
+    const h = 1.55 + rng() * 0.4;
+    if (lod) { kite(b, x, z, h, 0.34, C('#5f9440'), C('#93b656'), 0.6, -0.1, i); tri3(b, [x - 0.07, h - 0.1, z], [x + 0.07, h - 0.1, z], [x, h + 0.22, z], silk); continue; }
+    stalk(b, x, -0.35, z, h + 0.35, 0.033, st, 0.03, 0, 0, 0.012);
+    const a = rng() * TAU; for (let k = 0; k < 7; k++) blades(b, x, h * (0.16 + k * 0.115), z, 1, 0.82 - Math.abs(k - 3) * 0.07, 0.06, 0.62 + k * 0.05, c0, c1, { a0: a + k * Math.PI, wob: 0.8, seg: k % 2 ? 3 : 2, roll: 0.5 });   // two ranks of leaves, turn about, as maize carries them
+    for (let k = 0; k < 4; k++) { const q = a + k * 1.6, d = k ? 0.13 : 0.02, sx = Math.sin(q), cz = Math.cos(q); tri3(b, [x + cz * 0.03, h - 0.05, z - sx * 0.03], [x - cz * 0.03, h - 0.05, z + sx * 0.03], [x + sx * d, h + 0.32 - (k ? 0.08 : 0), z + cz * d], silk, () => 0.07); }
+    b.add(new THREE.ConeGeometry(0.05, 0.3, 3, 1, true), S.mat(x + 0.07 * Math.sin(a + 1), h * 0.52, z + 0.07 * Math.cos(a + 1), Math.cos(a + 1) * 0.35, 0, -Math.sin(a + 1) * 0.35), cob, { sway: (v) => v.y * 0.03 });
   }
   return b.geometry(true);
 }
 function caneGeo(lod) {
-  const b = new S.Builder(52), rng = b.rng, c0 = C('#6d8f3c'), c1 = C('#c2d47a'), n = lod ? 3 : 7;
-  for (let i = 0; i < n; i++) {
-    const x = (rng() - 0.5) * 0.7, z = (rng() - 0.5) * 1.3, h = 1.5 + rng() * 0.7;
-    b.add(S.unitCyl5, S.mat(x, -0.1, z, (rng() - 0.5) * 0.14, 0, (rng() - 0.5) * 0.14, lod ? 0.07 : 0.03, h, lod ? 0.07 : 0.03), i % 2 ? C('#a39a55') : C('#8fa04e'), { sway: (v) => v.y * 0.03 });
-    blades(b, x, h * 0.92, z, lod ? 3 : 3, 1.0, lod ? 0.13 : 0.05, 1.0, c0, c1, { a0: i, seg: lod ? 1 : 2, sw: 0.035 });
+  const b = new S.Builder(52), rng = b.rng, c0 = C('#6d8f3c'), c1 = C('#c2d47a'), st = [C('#a39a55'), C('#8fa04e'), C('#b3a562')];
+  if (lod) { for (let i = 0; i < 3; i++) kite(b, (rng() - 0.5) * 0.3, i * 0.46 - 0.46, 2.35 + rng() * 0.3, 0.55, C('#869a4a'), C('#b3c86c'), 0.7, -0.1, i * 0.7); return b.geometry(true); }
+  for (let i = 0; i < 8; i++) {
+    const x = (rng() - 0.5) * 0.62, z = (i / 7 - 0.5) * 1.35, h = 1.5 + rng() * 0.75, lx = (rng() - 0.5) * 0.3, lz = (rng() - 0.5) * 0.3;
+    stalk(b, x, -0.35, z, h + 0.35, 0.034, st[i % 3], 0.03, lx, lz, 0.028);
+    blades(b, x + lx, h * 0.96, z + lz, 3, 1.05, 0.05, 1.05, c0, c1, { a0: i, seg: 2, sw: 0.035, roll: 0.6 }); blades(b, x + lx * 0.55, h * 0.55, z + lz * 0.55, 2, 0.95, 0.045, 0.75, C('#8a9a4c'), c0, { a0: i * 2.1, seg: 2, sw: 0.03, roll: 0.6 });
   }
   return b.geometry(true);
 }
 function greensGeo(lod) {
-  const b = new S.Builder(53);
-  for (const [i, z] of (lod ? [-0.45, 0.45] : [-0.6, -0.02, 0.58]).entries()) blades(b, (b.rng() - 0.5) * 0.12, 0.0, z, lod ? 3 : 7, lod ? 0.5 : 0.38, lod ? 0.2 : 0.12, 0.8, C(i % 2 ? '#3f8a44' : '#4d9450'), C('#b4dc8c'), { seg: lod ? 1 : 2, sw: 0.01 });
+  const b = new S.Builder(53), rng = b.rng, g = [C('#3f8a44'), C('#5a9c58'), C('#4d9450')], hi = C('#b4dc8c');
+  for (const [i, z] of [-0.58, -0.02, 0.57].entries()) {
+    const x = (rng() - 0.5) * 0.12;
+    if (lod) { blades(b, x, 0, z, 4, 0.42, 0.24, 0.75, g[i], hi, { seg: 1, sw: 0.01 }); continue; }
+    blades(b, x, -0.02, z, 6, 0.4, 0.14, 0.72, g[i], hi, { seg: 2, sw: 0.01, wob: 0.35 });
+    const a0 = rng() * 3, p = (k) => [x + Math.sin(a0 + k * TAU / 4) * 0.14, 0.03, z + Math.cos(a0 + k * TAU / 4) * 0.14]; for (let k = 0; k < 4; k++) tri3(b, p(k), p(k + 1), [x, 0.2, z], S.lerpC(hi, g[i], 0.15 + 0.2 * (k % 2)), () => 0.003);   // the heart
+  }
   return b.geometry(true);
 }
 function yamsGeo(lod) {   // hilled earth with vines over it
-  const b = new S.Builder(54), g = S.blobGeo(lod ? 0 : 1, 0.12, 2.2, -0.2);
-  b.add(g, S.mat(0, 0, 0, 0, 0, 0, 0.5, 0.3, 0.8), C('#8a6848'), { jitter: 0.12 }); g.dispose();
-  blades(b, 0, 0.18, 0, lod ? 4 : 10, 0.6, lod ? 0.2 : 0.11, 0.35, C('#3f7a3c'), C('#8fbe60'), { seg: lod ? 1 : 2, sw: 0.01 });
+  const b = new S.Builder(54), rng = b.rng, n = lod ? 5 : 8, e = [C('#6f5238'), C('#7d5e42')], R = [0.5, 0.34, 0], Y = [-0.22, 0.2, 0.3], p = (k, q) => { const a = k / n * TAU; return [Math.sin(a) * R[q] * (1 + 0.08 * Math.sin(k * 2.3)), Y[q], Math.cos(a) * R[q] * 1.6]; };
+  for (let k = 0; k < n; k++) { quad(b, p(k, 0), p(k + 1, 0), p(k + 1, 1), p(k, 1), e[k & 1]); tri3(b, p(k, 1), p(k + 1, 1), p(0, 2), e[1]); }
+  const dome = () => { const a = rng() * TAU, r = Math.sqrt(rng()) * 1.12, x = Math.sin(a) * r * 0.5, z = Math.cos(a) * r * 0.8, y = Math.max(0.02, 0.32 * (1 - r * r * 0.85)); return [V(x, y, z), V(x * 1.4, 0.8, z * 0.6).normalize()]; };
+  leaves(b, lod ? 5 : 30, dome, lod ? 0.62 : 0.3, C('#3f7a3c'), C('#8fbe60'), 0.01);
+  if (!lod) blades(b, 0, 0.24, 0, 5, 0.5, 0.05, 0.5, C('#4b8842'), C('#8fbe60'), { seg: 1, sw: 0.01 });
   return b.geometry(true);
 }
 function beansGeo(lod) {   // three poles tied at the top, vines climbing them
-  const b = new S.Builder(55), rng = b.rng;
-  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; b.add(S.unitCyl5, S.mat(Math.sin(a) * 0.4, -0.1, Math.cos(a) * 0.4, -Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2, 0.025, 2.15, 0.025), WM); }
-  for (let k = 0; k < (lod ? 1 : 5); k++) blades(b, (rng() - 0.5) * 0.3, 0.3 + k * 0.34, (rng() - 0.5) * 0.3, lod ? 5 : 5, lod ? 0.9 : 0.36, lod ? 0.3 : 0.1, lod ? 1.1 : 0.5, C('#478a40'), C('#a6cf70'), { seg: 1, sw: 0.012, a0: k });
+  const b = new S.Builder(55), rng = b.rng, c0 = C('#3f8a3c'), c1 = C('#a6cf70');
+  const cone = (y) => 0.4 * (1 - y / 2.15) + 0.05;
+  if (lod) { const n = 4; for (let i = 0; i < n; i++) { const p = (k, y) => { const a = k / n * TAU, r = cone(y) + 0.1; return [Math.sin(a) * r, y, Math.cos(a) * r]; }; tri3(b, p(i, 0.05), p(i + 1, 0.05), [0, 1.95, 0], i & 1 ? C('#5b9648') : C('#6fa552'), (v) => v[1] * 0.012); } leaves(b, 5, (i) => { const y = 0.25 + i * 0.3, a = i * 2.4, r = cone(y) + 0.1; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.3, Math.cos(a)).normalize()]; }, 0.5, c0, c1); stalk(b, 0, 1.7, 0, 0.45, 0.04, WM, 0); return b.geometry(true); }
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, sx = Math.sin(a), cz = Math.cos(a); stalk(b, sx * 0.46, -0.3, cz * 0.46, 2.55, 0.024, i ? WM : WL, 0, -sx * 0.5, -cz * 0.5, 0.02); }
+  leaves(b, 42, (i) => { const y = 0.1 + Math.pow(i / 42, 0.9) * 1.75, a = i * 2.05 + rng() * 0.5, r = cone(y) * (0.85 + rng() * 0.35) + 0.04; return [V(Math.sin(a) * r, y, Math.cos(a) * r), V(Math.sin(a), 0.25 + rng() * 0.4, Math.cos(a)).normalize()]; }, 0.27, c0, c1);
+  for (let k = 0; k < 7; k++) { const y = 0.5 + rng() * 1.1, a = rng() * TAU, r = cone(y) + 0.13, x = Math.sin(a) * r, z = Math.cos(a) * r; tri3(b, [x - 0.03, y, z], [x + 0.03, y, z], [x, y - (k & 1 ? 0.2 : 0.1), z], k & 1 ? C('#8fb84e') : C('#e0604c'), () => 0.01); }   // pods and scarlet flowers
   return b.geometry(true);
 }
 function bananaGeo(lod) {
-  const b = new S.Builder(56), rng = b.rng, tr = C('#9aa05a'), t2 = C('#7c7440');
-  for (const [x, z, h] of lod ? [[0, 0, 2.3]] : [[0, 0, 2.4], [0.55, 0.35, 1.4]]) {
-    b.add(S.tubeGeo([V(x, -0.2, z), V(x + 0.05, h * 0.55, z), V(x + 0.02, h, z)], [0.17, 0.13, 0.08], lod ? 4 : 6, false), null, (v) => (v.y < h * 0.4 ? t2 : tr), { jitter: 0.1 });
-    blades(b, x, h - 0.1, z, lod ? 5 : 7, h * 0.85, lod ? 0.3 : 0.27, 1.05, C('#4c9440'), C('#a8d468'), { seg: lod ? 2 : 4, sw: 0.02 });
+  const b = new S.Builder(56), tr = C('#9aa05a'), t2 = C('#7c7440'), tc = new THREE.Color();
+  for (const [i, [x, z, h]] of (lod ? [[0, 0, 2.3]] : [[0, 0, 2.4], [0.6, 0.4, 1.35]]).entries()) {
+    b.add(S.tubeGeo([V(x, -0.35, z), V(x + 0.05, h * 0.55, z), V(x + 0.02, h, z)], [0.18, 0.13, 0.08], lod ? 4 : i ? 5 : 6, false), null, (v) => S.lerpC(t2, tr, v.y / h * 1.3, tc), { jitter: 0.12 });
+    blades(b, x, h - 0.1, z, lod ? 5 : i ? 5 : 7, h * 0.86, lod ? 0.3 : 0.27, 1.05, C('#4c9440'), C('#a8d468'), { seg: lod ? 2 : 3, sw: 0.02, rib: !lod, roll: 0.5 });
   }
-  if (!lod) for (let k = 0; k < 4; k++) b.add(S.unitIco, S.mat(0.3, 1.85 - k * 0.12, 0.05, 0, k, 0, 0.13 - k * 0.012, 0.1, 0.13 - k * 0.012), k < 3 ? C('#b9c04a') : C('#7a3a52'));
-  void rng; return b.geometry(true);
-}
-function fruitGeo(lod) {   // a small round orchard tree (lime, soursop): a short trunk and a clipped crown with fruit
-  const b = new S.Builder(57), rng = b.rng, hi = C('#b9d982'), g = [C('#3f7f42'), C('#4d8f4a')];
-  b.add(S.tubeGeo([V(0, -0.2, 0), V(0.08, 0.8, 0.03), V(0, 1.5, 0)], [0.14, 0.11, 0.07], lod ? 4 : 5, false), null, C('#7a6a54'));
-  for (const [i, [x, y, z, r]] of [[0, 2.15, 0, 1.15], [0.55, 1.85, 0.4, 0.75], [-0.5, 1.8, -0.35, 0.8]].entries()) {
-    if (lod && i > 1) break;
-    leafBlob(b, V(x, y, z), r, r * 0.85, r, lod ? 8 : 15, g[i % 2], hi, { size: lod ? [r * 0.95, r * 1.35] : [r * 0.5, r * 0.85], cells: ['bushy', 'glossy'], sway: (v) => Math.max(0, v.y - 1) * 0.015, coreK: 0.7 });
+  if (!lod) {   // the bunch hangs clear of the leaves on its bent stem, the bud under it
+    stalk(b, 0.12, 1.45, 0.06, 0.85, 0.03, C('#8a9a50'), 0, 0.02, 0, 0.03);
+    for (let k = 0; k < 3; k++) b.add(new THREE.ConeGeometry(0.17 - k * 0.025, 0.2, 5, 1, true), S.mat(0.24, 1.98 - k * 0.15, 0.08, Math.PI, k, 0), k & 1 ? C('#c9cc58') : C('#a9ba46'));
+    b.add(new THREE.ConeGeometry(0.08, 0.24, 4, 1, true), S.mat(0.24, 1.42, 0.08, Math.PI, 0, 0), C('#7a3a52'));
   }
-  if (!lod) for (let k = 0; k < 9; k++) { const a = rng() * TAU, e = rng() * 1.2 - 0.4; b.add(S.unitIco, S.mat(Math.sin(a) * Math.cos(e) * 1.12, 2.05 + Math.sin(e) * 0.9, Math.cos(a) * Math.cos(e) * 1.12, 0, 0, 0, 0.075), C('#e6c23c'), { sway: () => 0.02 }); }
   return b.geometry(true);
 }
-function stookGeo(lod) {   // a hay cock: a rounded cone of hay on a pole
+const OCTA = new THREE.OctahedronGeometry(1, 0);
+function fruitGeo(lod) {   // a small round orchard tree (lime, soursop): a short trunk and a clipped crown with fruit
+  const b = new S.Builder(57), rng = b.rng, hi = C('#b9d982'), g = [C('#3f7f42'), C('#4d8f4a')];
+  b.add(S.tubeGeo([V(0, -0.3, 0), V(0.08, 0.8, 0.03), V(0, 1.5, 0)], [0.16, 0.11, 0.07], lod ? 4 : 5, false), null, C('#7a6a54'), { jitter: 0.12 });
+  for (const [i, [x, y, z, r]] of [[0, 2.15, 0, 1.15], [0.55, 1.85, 0.4, 0.75], [-0.5, 1.8, -0.35, 0.8]].entries()) {
+    if (lod && i > 1) break;
+    leafBlob(b, V(x, y, z), r, r * 0.85, r, lod ? 8 : 19, g[i % 2], hi, { size: lod ? [r * 0.95, r * 1.35] : [r * 0.45, r * 0.75], cells: ['bushy', 'glossy'], sway: (v) => Math.max(0, v.y - 1) * 0.015, coreK: 0.72 });
+  }
+  if (!lod) for (let k = 0; k < 11; k++) { const a = rng() * TAU, e = rng() * 1.2 - 0.4; b.add(OCTA, S.mat(Math.sin(a) * Math.cos(e) * 1.05, 2.05 + Math.sin(e) * 0.86, Math.cos(a) * Math.cos(e) * 1.05, 0, 0, 0, 0.085), k % 3 ? C('#e6c23c') : C('#c9cf52'), { sway: () => 0.02 }); }
+  return b.geometry(true);
+}
+function stookGeo(lod) {   // a hay cock: a rounded cone of hay on a pole, its skirt uneven
   const b = new S.Builder(58), tc = new THREE.Color(), n = lod ? 6 : 9, rows = [[0, 0.95], [0.55, 0.98], [1.15, 0.7], [1.65, 0.3], [1.85, 0.02]];
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) {
-    const p = (k, q) => { const a = (k / n) * TAU, w = 1 + 0.07 * Math.sin(k * 2.7 + q); return [Math.sin(a) * rows[q][1] * w, rows[q][0] - (q === 0 ? 0.15 : 0), Math.cos(a) * rows[q][1] * w]; };
-    quad(b, p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), tc.copy(C('#d9c070')).multiplyScalar(0.78 + 0.1 * j + b.rng() * 0.16));
+    const p = (k, q) => { const a = ((k + q * 0.35) / n) * TAU, w = 1 + 0.09 * Math.sin((k % n) * 2.7 + q); return [Math.sin(a) * rows[q][1] * w, rows[q][0] - (q === 0 ? 0.3 : 0) + (q === 1 ? 0.07 * Math.sin((k % n) * 4.1) : 0), Math.cos(a) * rows[q][1] * w]; }, c = tc.copy(C('#d9c070')).multiplyScalar(0.78 + 0.09 * j + b.rng() * 0.18);
+    if (j === rows.length - 2) tri3(b, p(i, j), p(i + 1, j), [0, 1.88, 0], c); else quad(b, p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), c);
   }
-  if (!lod) S.box(b, 0, 1.95, 0, 0.05, 0.5, 0.05, WD);
+  if (!lod) S.box(b, 0, 1.98, 0, 0.05, 0.5, 0.05, WD);
   return b.geometry();
+}
+/** A log along z, n-sided, bark round it and pale cut ends. */
+function log(b, x, y, z0, z1, r, bark, cut, n = 5) {
+  const a0 = b.rng() * TAU, p = (k, z) => { const a = a0 + k / n * TAU; return [x + Math.sin(a) * r, y + Math.cos(a) * r, z]; }, t = bark.clone();
+  for (let k = 0; k < n; k++) quad(b, p(k + 1, z0), p(k, z0), p(k, z1), p(k + 1, z1), t.copy(bark).multiplyScalar(0.88 + b.rng() * 0.24)); for (let k = 1; k + 1 < n; k++) { tri3(b, p(0, z1), p(k + 1, z1), p(k, z1), cut); tri3(b, p(0, z0), p(k, z0), p(k + 1, z0), cut); }
 }
 function woodpileGeo() {
-  const b = new S.Builder(59), rng = b.rng;
-  for (const s of [-1, 1]) S.box(b, s * 0.95, 0.5, 0, 0.09, 1.2, 0.09, WD);
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - (j === 3 ? 2 : 0); i++) b.add(S.unitCyl5, S.mat(-0.76 + i * 0.3 + (j % 2) * 0.08, 0.13 + j * 0.24, -0.45, Math.PI / 2, 0, 0, 0.14, 0.9, 0.14), (v) => (Math.abs(v.z) > 0.43 ? C('#d8b888') : rng() < 0.5 ? WM : WD));
+  const b = new S.Builder(59), rng = b.rng, barks = [WD, WM, C('#7f6a50')], cuts = [C('#dcbf90'), C('#cfae7c'), C('#e4cba0')];
+  for (const s of [-1, 1]) { S.box(b, s * 1.0, 0.4, 0.28, 0.08, 1.5, 0.08, WD); S.box(b, s * 1.0, 0.4, -0.28, 0.08, 1.4, 0.08, WD); }
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - (j === 3 ? 3 : j % 2); i++) { const r = 0.12 + rng() * 0.045, q = (rng() - 0.5) * 0.12; log(b, -0.78 + i * 0.31 + (j % 2) * 0.155 + (j === 3 ? 0.3 : 0), 0.12 + j * 0.25, -0.45 + q, 0.45 + q, r, barks[(rng() * 3) | 0], cuts[(rng() * 3) | 0]); }
   return b.geometry();
 }
-function troughGeo() {
-  const b = new S.Builder(60), g = C('#a8a49a'), g2 = C('#8f8b82');
-  S.box(b, 0, 0.12, 0, 0.7, 0.5, 1.7, g2); for (const s of [-1, 1]) { S.box(b, s * 0.31, 0.42, 0, 0.09, 0.16, 1.7, g); S.box(b, 0, 0.42, s * 0.8, 0.6, 0.16, 0.1, g); }
-  S.box(b, 0, 0.39, 0, 0.56, 0.02, 1.52, C('#4f8f96'));
+function troughGeo() {   // hewn from one stone, on two bearers
+  const b = new S.Builder(60), rng = b.rng, g = () => tone(rng, 0.42, 0.5, 0.04), w = 0.36, l = 0.86, h = 0.55;
+  for (const z of [-0.5, 0.5]) S.box(b, 0, -0.02, z, 0.6, 0.36, 0.26, tone(rng, 0.34, 0.4, 0.04));
+  for (const s of [-1, 1]) { const c = g(); S.box(b, s * (w - 0.05), 0.34, 0, 0.1, h - 0.16, l * 2, c); S.box(b, 0, 0.34, s * (l - 0.06), w * 2 - 0.2, h - 0.16, 0.12, g()); }
+  S.box(b, 0, 0.2, 0, w * 2 - 0.12, 0.08, l * 2 - 0.1, g()); S.box(b, 0, 0.44, 0, w * 2 - 0.2, 0.015, l * 2 - 0.24, C('#4f8f96'));
+  for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const z = (rng() * 2 - 1) * 0.75, d = 0.08 + rng() * 0.16, x = s * (w + 0.004), q = 0.05 + rng() * 0.05; tri3(b, [x, 0.53, z - s * q], [x, 0.53, z + s * q], [x, 0.53 - d, z], MOSS); }   // green where it slops over
+  for (const s of [-1, 1]) footGrass(b, s * 0.33, s, 0.7, 3);
   return b.geometry();
 }
-function skepGeo() {   // a straw bee skep on a stone stand
-  const b = new S.Builder(61); S.box(b, 0, 0.2, 0, 0.62, 0.7, 0.55, C('#a8a498')); S.box(b, 0, 0.57, 0, 0.75, 0.06, 0.68, WM);
-  for (let i = 0; i < 4; i++) S.cyl(b, 0, 0.6 + i * 0.11, 0, [0.27, 0.27, 0.21, 0.11][i], 0.115, i % 2 ? C('#d8b868') : C('#c8a658'));
-  S.box(b, 0, 0.64, 0.265, 0.09, 0.06, 0.03, C('#3a2c20'));
-  return b.geometry();
+/** Bands of revolution: prof [[r, y, colour], ...], each band in its lower colour. */
+function lathe(b, x, z, prof, n) { for (let j = 0; j + 1 < prof.length; j++) for (let i = 0; i < n; i++) { const p = (k, q) => { const a = k / n * TAU; return [x + Math.sin(a) * prof[q][0], prof[q][1], z + Math.cos(a) * prof[q][0]]; }; if (prof[j + 1][0] < 0.004) tri3(b, p(i, j), p(i + 1, j), [x, prof[j + 1][1], z], prof[j][2]); else quad(b, p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), prof[j][2]); } }
+function skepGeo() {   // a straw bee skep, coil on coil, on a stone stand
+  const b = new S.Builder(61), a = C('#dcbf74'), d = C('#a98a4a'), prof = [], R = [0.29, 0.3, 0.285, 0.25, 0.19, 0.1]; stone(b, S.mat(0, 0.18, 0, 0, 0, 0, 0.6, 0.72, 0.54), tone(b.rng, 0.42, 0.5, 0.04), 0.1); S.box(b, 0, 0.57, 0, 0.76, 0.06, 0.7, WM);
+  R.forEach((r, i) => { const y = 0.6 + i * 0.095; prof.push([r, y, d], [r + 0.022, y + 0.035, a]); }); prof.push([0.03, 1.2, d], [0.0, 1.23, d]); lathe(b, 0, 0, prof, 8);
+  S.box(b, 0, 0.63, 0.29, 0.1, 0.06, 0.04, C('#3a2c20')); footGrass(b, 0, 1, 0.2, 0); return b.geometry();
 }
-function barrowGeo() {
-  const b = new S.Builder(62);
-  S.box(b, 0, 0.5, 0, 0.62, 0.08, 0.9, WM); for (const s of [-1, 1]) { S.box(b, s * 0.33, 0.66, 0, 0.05, 0.28, 0.95, WL, 0, 0, s * -0.2); S.box(b, s * 0.26, 0.42, -0.35, 0.06, 0.06, 2.0, WD, 0, -0.12); S.box(b, s * 0.26, 0.2, -0.45, 0.06, 0.5, 0.06, WD); }
-  b.add(S.unitCyl, S.mat(-0.05, 0.24, 0.78, 0, 0, -Math.PI / 2, 0.25, 0.1, 0.25), WD); return b.geometry();
+function barrowGeo() {   // a wooden wheelbarrow, its wheel in front (+z), with a load of cut grass
+  const b = new S.Builder(62), rng = b.rng;
+  for (const s of [-1, 1]) { S.box(b, s * 0.24, 0.4, 0.02, 0.055, 0.06, 1.95, WD, s * -0.06, 0.09); S.box(b, s * 0.27, 0.2, -0.42, 0.06, 0.5, 0.06, WD, 0, 0.12); S.box(b, s * 0.35, 0.62, 0, 0.04, 0.34, 0.86, WL, 0, 0, s * -0.28); }
+  S.box(b, 0, 0.47, 0, 0.56, 0.05, 0.84, WM); S.box(b, 0, 0.63, 0.45, 0.68, 0.36, 0.04, WM, 0, 0.3); S.box(b, 0, 0.58, -0.43, 0.62, 0.24, 0.04, WM, 0, -0.15);
+  b.add(S.unitCyl, S.mat(0.045, 0.22, 0.78, 0, 0, Math.PI / 2, 0.24, 0.09, 0.24), WM, { jitter: 0.25 }); S.box(b, 0, 0.22, 0.78, 0.5, 0.05, 0.05, WD);
+  const g = S.blobGeo(0, 0.2, 5, -0.2); b.add(g, S.mat(0, 0.66, 0, 0, 0.5, 0, 0.34, 0.26, 0.42), C('#a8b25c'), { jitter: 0.3 }); g.dispose(); void rng; return b.geometry();
 }
-function creelsGeo() {   // a stack of wicker pots
-  const b = new S.Builder(63), w = [C('#a88a5c'), C('#8f7450'), C('#b89a6a')];
-  for (const [i, [x, y, z, r]] of [[0, 0, -0.45, 0.1], [0.05, 0, 0.42, -0.2], [0.02, 0.46, 0, 0.4]].entries()) { S.box(b, x, y + 0.04, z, 0.62, 0.08, 0.78, WD, r); b.add(new THREE.CylinderGeometry(0.3, 0.33, 0.74, 7, 1, false, 0, TAU), S.mat(x, y + 0.24, z, Math.PI / 2, r, 0, 1, 1, 0.72), w[i], { jitter: 0.25 }); }
+/** A creel: a half-round wicker pot on a slatted base, hoops standing proud, a net door with a dark mouth at each end. */
+function creel(b, m, w) {
+  const n = 5, nz = 6, R = 0.3, L = 0.76, v = new V3(), T = (p) => { v.set(p[0], p[1], p[2]).applyMatrix4(m); return [v.x, v.y, v.z]; }, P = (i, z, r = R) => { const a = -Math.PI / 2 + i / n * Math.PI; return T([Math.sin(a) * r, 0.07 + Math.cos(a) * r * 1.02, z]); }, dk = w.clone().multiplyScalar(0.62), tc = w.clone();
+  for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { const z0 = -L / 2 + L * j / nz, z1 = z0 + L / nz; quad(b, P(i, z1), P(i + 1, z1), P(i + 1, z0), P(i, z0), (i + j) & 1 ? dk : tc.copy(w).multiplyScalar(0.9 + b.rng() * 0.2)); }   // the weave
+  for (const z of [-L / 2, 0, L / 2]) for (let i = 0; i < n; i++) { const z0 = z - 0.022, z1 = z + 0.022, r = R + 0.008; quad(b, P(i, z1, r), P(i + 1, z1, r), P(i + 1, z0, r), P(i, z0, r), WD); }   // hoops
+  for (const s of [-1, 1]) {
+    const z = s * (L / 2 + 0.005); for (let i = 0; i < n; i++) { const p = P(i, z), q = P(i + 1, z), c = T([0, 0.07, z]); if (s > 0) tri3(b, c, q, p, dk); else tri3(b, c, p, q, dk); }
+    const e = (k) => { const a = k / 5 * TAU; return T([Math.sin(a) * 0.105, 0.2 + Math.cos(a) * 0.1, z + s * 0.012]); }; for (let k = 1; k < 4; k++) if (s > 0) tri3(b, e(0), e(k + 1), e(k), MOUTH); else tri3(b, e(0), e(k), e(k + 1), MOUTH);
+  }
+  for (const x of [-0.22, 0.22]) b.add(S.unitBox, m.clone().multiply(S.mat(x, 0.04, 0, 0, 0, 0, 0.09, 0.07, L + 0.06)), WM);
+}
+const MOUTH = C('#2b221a');
+function creelsGeo() {   // a stack of wicker pots with a coil of line and a cork float
+  const b = new S.Builder(63), w = [C('#b8965f'), C('#a5844f'), C('#c6a56e')];
+  creel(b, S.mat(-0.36, 0, 0.04, 0, 0.1, 0), w[0]); creel(b, S.mat(0.34, 0, -0.02, 0, -0.12, 0), w[1]); creel(b, S.mat(-0.02, 0.36, 0.02, 0, 0.24, 0.04), w[2]);
   return b.geometry();
 }
 function scarecrowGeo() {
-  const b = new S.Builder(64); S.box(b, 0, 0.85, 0, 0.07, 2.0, 0.07, WD); S.box(b, 0, 1.35, 0, 1.4, 0.06, 0.06, WM);
-  S.box(b, 0, 1.12, 0, 0.42, 0.62, 0.2, C('#8a5a48')); for (const s of [-1, 1]) S.box(b, s * 0.42, 1.3, 0, 0.5, 0.16, 0.15, C('#8a5a48'), 0, 0, s * -0.12);
-  b.add(S.unitIco, S.mat(0, 1.68, 0, 0, 0, 0, 0.16), C('#d8c08a')); S.cyl(b, 0, 1.76, 0, 0.32, 0.03, C('#c8a658')); S.cyl(b, 0, 1.78, 0, 0.16, 0.16, C('#c8a658'));
+  const b = new S.Builder(64), rng = b.rng, coat = C('#7c5a4c'), c2 = C('#8d6a56'), straw = C('#d8bc70');
+  S.box(b, 0, 0.85, 0, 0.07, 2.2, 0.07, WD); S.box(b, 0, 1.36, 0, 1.5, 0.05, 0.05, WM, 0, 0, 0.05);
+  const p = (k, y, r, q) => { const a = k / 6 * TAU; return [Math.sin(a) * r, y + (q ? 0.05 * Math.sin(k * 3.1) : 0), Math.cos(a) * r * 0.6]; }; for (let k = 0; k < 6; k++) { quad(b, p(k, 0.7, 0.36, 1), p(k + 1, 0.7, 0.36, 1), p(k + 1, 1.42, 0.2), p(k, 1.42, 0.2), k & 1 ? coat : c2); tri3(b, p(k, 1.42, 0.2), p(k + 1, 1.42, 0.2), [0, 1.5, 0], c2); }
+  for (const s of [-1, 1]) { S.box(b, s * 0.4, 1.33 + s * 0.02, 0, 0.5, 0.17, 0.16, s > 0 ? coat : c2, 0, 0, 0.05 + s * -0.1); for (let i = 0; i < 4; i++) { const y = 1.28 + i * 0.03 + s * 0.03, z = (i - 1.5) * 0.04, a = [s * 0.62, y - 0.02, z], c = [s * 0.62, y + 0.02, z], e = [s * (0.8 + rng() * 0.08), y - 0.08 + i * 0.05, z * 2]; tri3(b, a, c, e, straw); tri3(b, c, a, e, straw); } }
+  S.box(b, 0.1, 0.98, 0.17, 0.14, 0.13, 0.02, C('#a98f5e'), 0, -0.2); b.add(S.unitIco, S.mat(0, 1.68, 0, 0, 0, 0, 0.16, 0.18, 0.16), C('#d8c08a'));
+  lathe(b, 0, 0, [[0.36, 1.77, C('#c8a658')], [0.17, 1.8, C('#7a4a3a')], [0.165, 1.86, C('#c8a658')], [0.12, 1.98, C('#d2b064')], [0, 2.0, straw]], 7); lathe(b, 0, 0, [[0.1, 1.74, C('#8a7038')], [0.36, 1.77, straw]], 7);
   return b.geometry();
 }
 const PROPS = {   // key: [make, material, casts, far look-alike, kind, farD]
-  'field-wall': [() => wallGeo(31, false), 'solid', true, wallFar, 'none'], 'field-wallb': [() => wallGeo(37, true), 'solid', true, () => new S.Builder(3).add(S.unitBox, S.mat(0, 0.12, 0, 0, 0, 0, 0.58, 0.85, WALL.seg + 0.08), C('#c2c0ba')).geometry(), 'none'],
+  'field-wall': [() => wallGeo(31, false), 'solid', true, () => wallFar(false), 'none'], 'field-wallb': [() => wallGeo(37, true), 'solid', true, () => wallFar(true), 'none'],
+  'field-wallc': [() => wallGeo(33, false), 'solid', true, () => wallFar(false), 'none'],   // a second look for the same wall: landDress uses it where the island's plan is small enough to pay for it
   'field-rail': [() => railGeo(false), 'solid', true, () => railGeo(true), 'none', 700], 'field-hedge': [() => hedgeGeo(false), 'leaf', true, () => hedgeGeo(true), 'none'],
   'field-gate': [gateGeo, 'solid', true, null, 'none'], 'field-stile': [stileGeo, 'solid', true, null, 'none'],
   'crop-maize': [() => maizeGeo(false), 'sway', false, () => maizeGeo(true), 'cover', 450], 'crop-cane': [() => caneGeo(false), 'sway', false, () => caneGeo(true), 'cover', 600],
@@ -374,55 +453,102 @@ function clearPlots(K, plan, paths) {
   const keys = new Set(); for (let i = 0; i < gone.length; i += 2) keys.add(gone[i].toFixed(2) + ',' + gone[i + 1].toFixed(2));
   K.obstacles = K.obstacles.filter((o) => !keys.has(o.x.toFixed(2) + ',' + o.z.toFixed(2)));
 }
-/** One boundary line from a to b with openings; writes the sections and their colliders. */
+/** A plumb timber post at (x, z), its top h m over the ground, in the island's merged mesh (rails, gates: a post never leans with the slope). */
+function landPost(K, x, z, ry, h = 1.15, w = 0.13) { const y = K.H(x, z) ?? 0, v = K.landRng(); S.box(K.builder, x, y + h / 2 - 0.25, z, w, h + 0.5, w, v < 0.5 ? WD : v < 0.8 ? WD2 : WM, ry); }
+const WD2 = C('#5f4b38');
+/** A pier of big stones where a wall ends or turns a corner: it covers the ends of the sections, so walls meet without a gap at any angle. */
+function landPier(K, x, z, ry, pal, tall = 0) {
+  const b = K.builder, H = K.H, rng = K.landRng; let y = Math.min(H(x, z) ?? 0, H(x + 0.4, z) ?? 0, H(x - 0.4, z) ?? 0, H(x, z + 0.4) ?? 0, H(x, z - 0.4) ?? 0) - 0.25; const top = (H(x, z) ?? 0) + WALL.h * 0.86 + tall, n = 3, h = (top - y) / n;
+  for (let i = 0; i < n; i++) { const w = 0.76 - i * 0.03; pierStone(b, x, y + (i + 0.5) * h, z, w + (i & 1) * 0.06, h, w - (i & 1) * 0.04 + 0.03, ry + (rng() - 0.5) * 0.07, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.78 + rng() * 0.16)); }
+  pierStone(b, x, top + 0.07, z, 0.84, 0.17, 0.82, ry + (rng() - 0.5) * 0.14, pal[(rng() * pal.length) | 0].clone().multiplyScalar(0.94), 0.16);
+}
+function pierStone(b, x, y, z, sx, sy, sz, ry, c, k = 0.06) { stone(b, S.mat(x, y, z, 0, ry, 0, sx, sy + 0.01, sz), c, k); }
+/**
+ * One boundary line from a to b with openings; writes the sections and their colliders. Sections share the ground's height at each joint and
+ * are stretched to the slope's length, so tops and ends meet from one to the next on any hillside.
+ */
 function boundary(K, plan, kind, a, b, holes, rng, trails, tumble) {
   const H = K.H, L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1) return;
-  const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ry = Math.atan2(ux, uz), seg = kind === 'rail' ? RAIL.seg : WALL.seg, stone = plan.stone || ['#d8d4c8'];
-  const open = (s) => holes.some((h) => s > h[0] && s < h[1]) || trails.some((T) => distToTrail(T, a[0] + ux * s, a[1] + uz * s) < TRAIL.hw + 0.55);
+  const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ry = Math.atan2(ux, uz), seg = kind === 'rail' ? RAIL.seg : WALL.seg, stone = plan.stone || ['#d8d4c8'], near = trails.filter((T) => Math.max(a[0], b[0]) > T.x0 - 2 && Math.min(a[0], b[0]) < T.x1 + 2 && Math.max(a[1], b[1]) > T.z0 - 2 && Math.min(a[1], b[1]) < T.z1 + 2), at = (s) => [a[0] + ux * s, a[1] + uz * s], hAt = (s) => H(a[0] + ux * s, a[1] + uz * s) ?? 0;
+  const open = (s) => holes.some((h) => s > h[0] && s < h[1]) || near.some((T) => distToTrail(T, a[0] + ux * s, a[1] + uz * s) < TRAIL.hw + 0.55);
   // the stretches between openings, each filled with whole sections squeezed or stretched to fit
   const runs = []; let s0 = null; for (let s = 0; s <= L + 1e-6; s += 0.25) { const o = open(s); if (!o && s0 === null) s0 = s; if ((o || s + 0.25 > L) && s0 !== null) { const e = o ? s - 0.25 : L; if (e - s0 > 0.7) runs.push([s0, e]); s0 = null; } }
+  const dip = kind === 'rail' ? 0.02 : 0.06;
   for (const [r0, r1] of runs) {
-    const n = Math.max(1, Math.round((r1 - r0) / seg)), len = (r1 - r0) / n; let from = r0;
+    const n = Math.max(1, Math.round((r1 - r0) / seg)), len = (r1 - r0) / n, bed = patch(K, at((r0 + r1) / 2), 3);
     for (let i = 0; i < n; i++) {
-      const s = r0 + (i + 0.5) * len, x = a[0] + ux * s, z = a[1] + uz * s, h0 = H(x - ux * len / 2, z - uz * len / 2) ?? 0, h1 = H(x + ux * len / 2, z + uz * len / 2) ?? 0, hm = H(x, z) ?? 0;
-      const fell = kind === 'wall' && rng() < tumble, k = len / seg, y = Math.min((h0 + h1) / 2, hm) - (kind === 'rail' ? 0.02 : 0.06);
-      const c = kind === 'wall' ? C(stone[(rng() * stone.length) | 0]).multiplyScalar(0.94 + rng() * 0.12) : new THREE.Color().setScalar(0.88 + rng() * 0.22);
-      K.sc.add(kind === 'wall' ? (fell ? 'field-wallb' : 'field-wall') : kind === 'hedge' ? 'field-hedge' : 'field-rail', x, y, z, { ry: ry + (kind === 'hedge' && rng() < 0.5 ? Math.PI : 0), sz: k, sx: kind === 'hedge' ? 0.9 + rng() * 0.25 : 1, sy: kind === 'hedge' ? 0.85 + rng() * 0.3 : 0.95 + rng() * 0.12, tilt: (kind === 'hedge' ? 0 : -Math.atan2(h1 - h0, len)), c });
+      const s = r0 + (i + 0.5) * len, [x, z] = at(s), h0 = hAt(s - len / 2), h1 = hAt(s + len / 2), hm = hAt(s);
+      const fell = kind === 'wall' && rng() < tumble && i > 0 && i < n - 1, k = Math.hypot(len, h1 - h0) / seg, y = (h0 + h1) / 2 - dip - Math.max(0, (h0 + h1) / 2 - hm - 0.25), flip = rng() < 0.5;
+      const c = kind === 'wall' ? C(stone[((bed + i * 0.13 + rng() * 0.5) * stone.length | 0) % stone.length]).multiplyScalar(0.92 + rng() * 0.13) : new THREE.Color().setScalar(0.88 + rng() * 0.22);
+      if (kind === 'wall') c.lerp(STAIN, 0.16 * patch(K, [x, z], 7));   // weathered and lichened in stretches, not stone by stone
+      const key = kind === 'wall' ? (fell ? 'field-wallb' : K.landWallC && rng() < 0.4 ? 'field-wallc' : 'field-wall') : kind === 'hedge' ? 'field-hedge' : 'field-rail', tilt = -Math.atan2(h1 - h0, len);
+      K.sc.add(key, x, y, z, { ry: ry + (flip ? Math.PI : 0), sz: k, sx: kind === 'hedge' ? 0.9 + rng() * 0.25 : 1, sy: kind === 'hedge' ? 0.85 + rng() * 0.3 : kind === 'wall' ? 0.98 + rng() * 0.04 : 1, tilt: flip ? -tilt : tilt, c });
+      if (kind === 'rail') { const q = at(s - len / 2); if (postAt(K, q)) landPost(K, q[0], q[1], ry); }
     }
-    for (let s = from; s < r1 - 0.01; s += 12) { const e = Math.min(r1, s + 12), m = (s + e) / 2; K.boxes.push({ x: a[0] + ux * m, z: a[1] + uz * m, hw: kind === 'rail' ? 0.12 : WALL.half, hd: (e - s) / 2, rot: ry, land: true }); }
-    if (kind === 'rail') K.sc.add('field-rail', a[0] + ux * r1, (H(a[0] + ux * r1, a[1] + uz * r1) ?? 0) - 0.02, a[1] + uz * r1, { ry, sz: 0.04 });   // the last post
+    for (let s = r0; s < r1 - 0.01; s += 12) { const e = Math.min(r1, s + 12), [x, z] = at((s + e) / 2); K.boxes.push({ x, z, hw: kind === 'rail' ? 0.12 : WALL.half, hd: (e - s) / 2, rot: ry, land: true }); }
+    if (kind === 'rail') { const q = at(r1); if (postAt(K, q)) landPost(K, q[0], q[1], ry); }
+    if (kind === 'wall') for (const [s, end] of [[r0 + 0.2, r0 > 0.3], [r1 - 0.2, r1 < L - 0.3]]) if (end) { const q = at(s); if (postAt(K, q)) landPier(K, q[0], q[1], ry, K.landPal); }
   }
 }
+const STAIN = C('#a9a06c');
+/** A smooth 0..1 value of the place, f waves per 100 m: patches of growth, weather and stone that hold together over a few metres. */
+const patch = (K, p, f) => clamp(0.5 + 0.8 * fbm(p[0] * f * 0.01 + 11.3, p[1] * f * 0.01 - 4.1, 2), 0, 1);
+/** True the first time a post, pier or corner is asked for within about 0.4 m of a spot (neighbouring plots share their corners). */
+function postAt(K, q, tag = '') { const X = Math.round(q[0] * 2.5), Z = Math.round(q[1] * 2.5); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (K.landPosts.has(tag + (X + i) + ',' + (Z + j))) return false; K.landPosts.add(tag + X + ',' + Z); return true; }
 function* buildField(K, plan, f, trails, rng) {
-  const H = K.H, n = f.pts.length, gates = f.gates || [];
+  const H = K.H, n = f.pts.length, gates = f.gates || [], leafs = [], kindOf = (e) => (Array.isArray(f.edge) ? f.edge[e] : f.edge);
   for (let e = 0; e < n; e++) {
-    const a = f.pts[e], b = f.pts[(e + 1) % n], kind = Array.isArray(f.edge) ? f.edge[e] : f.edge, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ry = Math.atan2(ux, uz);
-    if (!kind) continue;
+    const a = f.pts[e], b = f.pts[(e + 1) % n], kind = kindOf(e), L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ry = Math.atan2(ux, uz);
     const mine = gates.filter((g) => g.e === e), holes = mine.map((g) => { const w = (g.kind === 'stile' ? 1.1 : g.w || 3) / 2; return [g.t * L - w, g.t * L + w]; });
+    if (!kind) continue;
+    const ends = [a, b].map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).sort().join('|'); if (K.landPosts.has(ends)) continue; K.landPosts.add(ends);   // two plots that both list the side they share: one wall
     boundary(K, plan, kind, a, b, holes, rng, trails, f.tumble ?? 0.04);
     for (const [i, g] of mine.entries()) {
-      const s0 = holes[i][0], x = a[0] + ux * s0, z = a[1] + uz * s0;
+      const s0 = holes[i][0] + (g.kind === 'stile' ? 0 : 0.2), x = a[0] + ux * s0, z = a[1] + uz * s0;
       if (g.kind === 'stile') { const mx = a[0] + ux * g.t * L, mz = a[1] + uz * g.t * L; K.sc.add('field-stile', mx, H(mx, mz) ?? 0, mz, { ry, c: C((plan.stone || ['#d8d4c8'])[0]) }); }
-      else if (g.kind !== 'gap') { const inward = inPoly(f.pts, x + uz * 1.5, z - ux * 1.5) ? 1 : -1, gr = ry + inward * (1.75 + rng() * 0.5); K.sc.add('field-gate', x, (H(x, z) ?? 0) - 0.02, z, { ry: gr }); K.boxes.push({ x: x + Math.sin(gr) * 1.35, z: z + Math.cos(gr) * 1.35, hw: 0.08, hd: 1.35, rot: gr, land: true }); }
+      else if (g.kind !== 'gap') {   // the leaf stands open into the plot, at the angle (95 to 130 degrees from shut) where the ground lets it swing, and follows the ground's fall
+        const inward = inPoly(f.pts, x + uz * 1.5, z - ux * 1.5) ? 1 : -1, h0 = H(x, z) ?? 0; let gr = 0, best = Infinity, rise = 0;
+        for (let q = 1.66; q < 2.3; q += 0.15) { const r = ry + inward * q, d = (H(x + Math.sin(r) * 2.6, z + Math.cos(r) * 2.6) ?? 0) - h0, m = (H(x + Math.sin(r) * 1.4, z + Math.cos(r) * 1.4) ?? 0) - h0, w = Math.abs(d) + 2 * Math.max(0, m - d / 2) + rng() * 0.12; if (w < best) { best = w; gr = r; rise = d; } }
+        K.sc.add('field-gate', x, h0 - 0.02, z, { ry: gr, tilt: -clamp(Math.atan2(rise, 2.6), -0.32, 0.32) }); const tip = [x + Math.sin(gr) * 2.7, z + Math.cos(gr) * 2.7]; leafs.push([x, z, ...tip]);
+        landPost(K, x - ux * 0.06, z - uz * 0.06, ry, 1.42, 0.17); landPost(K, a[0] + ux * (holes[i][1] - 0.17), a[1] + uz * (holes[i][1] - 0.17), ry, 1.3, 0.15);
+        K.boxes.push({ x: x + Math.sin(gr) * 1.35, z: z + Math.cos(gr) * 1.35, hw: 0.08, hd: 1.35, rot: gr, land: true });
+      }
     }
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   }
+  for (let e = 0; e < n; e++) {   // the corners: a pier, a bush or a post
+    const p = f.pts[e], ks = [kindOf(e), kindOf((e + n - 1) % n)].filter(Boolean); if (!ks.length || trails.some((T) => distToTrail(T, p[0], p[1]) < TRAIL.hw + 0.8)) continue;
+    const q = f.pts[(e + 1) % n], ry = Math.atan2(q[0] - p[0], q[1] - p[1]); if (gates.some((g) => { const u = f.pts[g.e], v = f.pts[(g.e + 1) % n]; return Math.hypot(u[0] + (v[0] - u[0]) * g.t - p[0], u[1] + (v[1] - u[1]) * g.t - p[1]) < 1.4; })) continue;
+    if (ks.includes('wall')) { if (postAt(K, p)) landPier(K, p[0], p[1], ry, K.landPal); } else if (ks.includes('hedge')) { if (postAt(K, p, 'h')) K.sc.add('field-hedge', p[0], (H(p[0], p[1]) ?? 0) - 0.1, p[1], { ry: ry + 0.8, sz: 0.55, sx: 1.05, sy: 1.02, c: new THREE.Color().setScalar(0.95 + rng() * 0.1) }); } else if (postAt(K, p)) landPost(K, p[0], p[1], ry, 1.22, 0.15);
+  }
   const cr = CROPS[f.crop]; if (!cr) return;
-  const B = boxOfPts(f.pts, 0), a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), cx = (B[0] + B[1]) / 2, cz = (B[2] + B[3]) / 2, R = Math.hypot(B[1] - B[0], B[3] - B[2]) / 2, row = f.row || cr.row, step = f.step || cr.step, jit = cr.jit ?? 0.12, margin = f.margin ?? (cr.r ? 2.2 : 1.6);
+  const B = boxOfPts(f.pts, 0), a = f.rows ?? 0, dx = Math.sin(a), dz = Math.cos(a), cx = (B[0] + B[1]) / 2, cz = (B[2] + B[3]) / 2, R = Math.hypot(B[1] - B[0], B[3] - B[2]) / 2, row = f.row || cr.row, step = f.step || cr.step, jit = cr.jit ?? 0.12, margin = f.margin ?? (cr.r ? 2.2 : 1.6), even = f.even ?? 0, low = f.crop === 'greens' || f.crop === 'yams', half = cr.r ? 0.3 : 0.7;
+  const mids = gates.map((g) => { const p = f.pts[g.e], q = f.pts[(g.e + 1) % n]; return [p[0] + (q[0] - p[0]) * g.t, p[1] + (q[1] - p[1]) * g.t]; }), near = trails.filter((T) => T.x1 > B[0] - 2 && T.x0 < B[1] + 2 && T.z1 > B[2] - 2 && T.z0 < B[3] + 2), blds = (plan.buildings || []).filter((b) => b.x > B[0] - 6 && b.x < B[1] + 6 && b.z > B[2] - 6 && b.z < B[3] + 6), prs = (plan.props || []).filter((b) => b.x > B[0] - 2 && b.x < B[1] + 2 && b.z > B[2] - 2 && b.z < B[3] + 2);
   for (let u = -R; u <= R; u += row) for (let v = -R; v <= R; v += step) {
     const uu = u + (rng() - 0.5) * jit, vv = v + (rng() - 0.5) * jit * 1.6, x = cx + dz * uu + dx * vv, z = cz - dx * uu + dz * vv;
     if (!inBox(B, x, z) || !inPoly(f.pts, x, z) || edgeDist(f.pts, x, z) < margin || rng() < (f.thin ?? 0.05)) continue;
-    if (trails.some((T) => distToTrail(T, x, z) < TRAIL.hw + 0.7) || gates.some((g) => { const p = f.pts[g.e], q = f.pts[(g.e + 1) % n]; return Math.hypot(p[0] + (q[0] - p[0]) * g.t - x, p[1] + (q[1] - p[1]) * g.t - z) < 3.4; })) continue;
-    if ((plan.buildings || []).some((b) => Math.hypot(b.x - x, b.z - z) < 4.5) || (plan.props || []).some((p) => Math.hypot(p.x - x, p.z - z) < 1.3)) continue;
-    const s = cr.size[0] + rng() * (cr.size[1] - cr.size[0]), v0 = 0.88 + rng() * 0.24;
-    if (K.sc.addOn(H, cr.key, x, z, { ry: cr.r ? rng() * TAU : a + (rng() < 0.5 ? Math.PI : 0) + (rng() - 0.5) * 0.2, s, c: new THREE.Color().setRGB(v0 * (0.95 + rng() * 0.12), v0, v0 * 0.95) }) !== null && cr.r) K.obstacles.push({ x, z, r: cr.r * s });
+    const g = (1 - even) * fbm(x * 0.075 + 5.1, z * 0.075 + 2.7, 2);   // the soil's own patches: taller here, thin and yellow there, bare in the worst of it (field.even: 0..1 evens it out)
+    if (!cr.r && g < -0.3 && rng() < (-0.3 - g) * 4) continue;
+    if (near.some((T) => distToTrail(T, x, z) < TRAIL.hw + 0.7) || mids.some((m) => Math.hypot(m[0] - x, m[1] - z) < 3.4) || leafs.some((l) => segDist(x, z, l[0], l[1], l[2], l[3], _s) < half + 0.75)) continue;
+    if (blds.some((b) => Math.hypot(b.x - x, b.z - z) < 4.5) || prs.some((p) => Math.hypot(p.x - x, p.z - z) < 1.3)) continue;
+    const s = (cr.size[0] + rng() * (cr.size[1] - cr.size[0])) * (1 + 0.28 * clamp(g, -0.8, 0.6)), v0 = 0.88 + rng() * 0.24, dry = clamp(-g * 0.5, 0, 0.25);
+    const o = { ry: cr.r ? rng() * TAU : a + (rng() < 0.5 ? Math.PI : 0) + (rng() - 0.5) * 0.2, s, c: new THREE.Color().setRGB(v0 * (0.95 + rng() * 0.12) * (1 + dry), v0, v0 * 0.95 * (1 - dry)) }
+    if (low) {   // low rows lie in the plane of the slope; tall crops stand plumb, on roots that reach down to it
+      const c = Math.cos(o.ry), sn = Math.sin(o.ry), e = 0.6, h = H(x, z) ?? 0; K.sc.add(cr.key, x, h + 0.015, z, { ...o, tilt: -Math.atan(((H(x + sn * e, z + c * e) ?? h) - (H(x - sn * e, z - c * e) ?? h)) / (2 * e)), tz: Math.atan(((H(x + c * e, z - sn * e) ?? h) - (H(x - c * e, z + sn * e) ?? h)) / (2 * e)) });
+    } else if (K.sc.addOn(H, cr.key, x, z, o) !== null && cr.r) K.obstacles.push({ x, z, r: cr.r * s });
     if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   }
+}
+/** Draw calls the plan's own props may need (near set, shadow set and look-alike of each key), to tell whether a second wall model fits. */
+function planCalls(plan) {
+  const keys = new Set((plan.props || []).map((p) => p.key)); for (const f of plan.fields || []) { for (const k of Array.isArray(f.edge) ? f.edge : [f.edge]) if (k) keys.add('field-' + k); if (CROPS[f.crop]) keys.add(CROPS[f.crop].key); for (const g of f.gates || []) if (g.kind !== 'gap') keys.add(g.kind === 'stile' ? 'field-stile' : 'field-gate'); }
+  if (keys.has('field-wall')) keys.add('field-wallb'); let n = 2; for (const k of keys) { const d = PROPS[k]; n += d ? 1 + (d[2] ? 1 : 0) + (d[3] ? 1 : 0) : 2; } return n;
 }
 /** Build the island's plan. Returns (x, z, r) -> true on its plots (flora.js keeps its layers off them), or null when the island has no plan. */
 export function* landDress(K, trails) {
   const plan = LANDS.get(K.I.id); if (!plan) return null;
   const H = K.H, rng = mulberry((K.I.seed || 1) * 6151 + 19), foot = (trails || []).filter((T) => T.footpath), pal = (plan.stone || ['#d8d4c8', '#c8c2b4', '#e2ded2']).map((c) => C(c)); while (pal.length < 2) pal.push(pal[0]);
+  K.landRng = mulberry((K.I.seed || 1) * 733 + 5); K.landPal = pal; K.landPosts = new Set(); K.landWallC = plan.wallVariety ?? planCalls(plan) <= 28;
   clearPlots(K, plan, foot);
   if (K.pace.due()) { yield 'land'; K.pace.resume(); }
   for (const f of plan.fields || []) yield* buildField(K, plan, f, trails || [], rng);

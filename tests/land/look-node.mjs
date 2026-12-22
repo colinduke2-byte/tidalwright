@@ -4,6 +4,9 @@
 //   node --import ./tests/reef/register.mjs tests/land/look-node.mjs <island id> <out.png> <view> [<view> ...]
 //   view: top:x,z,half                     straight down, half metres to each side (north up)
 //         eye:x,y,z,tx,ty,tz[,fov]         from a point at a point; y may be +h for h metres over the ground (or the sea), so eye:10,+1.7,20,...
+//         on:name,...                      the kit's own show ground: island id 'kit' (kit-sheet-node.mjs says how)
+//   --far draws every far look-alike in place of its near model (else from 170 m, as in the game)
+//   --back draws the back faces of solid models in magenta: any seen is a hole or a face wound the wrong way
 //   --land draws farmland colliders in red; --plain leaves the plants out (paths, walls and buildings only)
 import * as THREE from 'three';
 import { deflateSync } from 'node:zlib';
@@ -14,13 +17,19 @@ import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial } from '../../shared.js';
 import { mulberry } from '../../islands/common.js';
 const args = process.argv.slice(2), flags = new Set(args.filter((a) => a.startsWith('--'))), [id, outFile, ...views] = args.filter((a) => !a.startsWith('--'));
-const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`), base = mod.shape(I);
-const ctx = { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } }, res = S.runToEnd(mod.build(I, ctx));
+const isle = async () => {
+  const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`), base = mod.shape(I);
+  return { I, base, res: S.runToEnd(mod.build(I, { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } })), at: {} };
+};
+const { I, base, res, at: places } = id === 'kit' ? (await import('./kit-sheet-node.mjs')).kitScene() : await isle();
 const H = (x, z) => base.height(x, z) ?? -40;
 // the town's houses as plain blocks (town-plan.js by way of the layout review's collector is slow: only for Gullhaven, with --town)
 const extra = []; if (flags.has('--town')) { const { collect } = await import('../layout/collect-node.mjs'), W = await collect(); for (const b of W.buildings) if (b.town === 'gull') extra.push({ ...b, y: b.y ?? H(b.x, b.z) }); }
 const W = 960, HH = 600;
 function render(v) {
+  if (v.startsWith('on:')) {   // the kit sheet's places: from d m off, on a bearing (degrees, 0 looks north)
+    const [n, d = 8, b = 20, up = 1.7] = v.slice(3).split(','), [x, z] = places[n], a = +b * Math.PI / 180; v = `eye:${x + Math.sin(a) * d},+${up},${z + Math.cos(a) * d},${x},+0.9,${z}`;
+  }
   const top = v.startsWith('top:'), n = v.slice(4).split(','), num = (s, x, z) => (s[0] === '+' ? Math.max(0, H(x, z)) + +s : +s);
   let eye, at, fov = 50, half = 0;
   if (top) { half = +n[2]; eye = [+n[0], 900, +n[1]]; at = [+n[0], 0, +n[1]]; } else { eye = [+n[0], num(n[1], +n[0], +n[2]), +n[2]]; at = [+n[3], num(n[4], +n[3], +n[5]), +n[5]]; if (n[6]) fov = +n[6]; }
@@ -30,7 +39,7 @@ function render(v) {
   const q = new Float64Array(9); let seed = 1;
   const tri = (a, b, c, col, thin) => {   // world points, one colour per triangle
     let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); const l = Math.hypot(nx, ny, nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l;
-    if (nx * (eye[0] - a[0]) + ny * (eye[1] - a[1]) + nz * (eye[2] - a[2]) < 0) { if (thin === 0) return; nx = -nx; ny = -ny; nz = -nz; }   // solid: back faces are not drawn, as in the game
+    if (nx * (eye[0] - a[0]) + ny * (eye[1] - a[1]) + nz * (eye[2] - a[2]) < 0) { if (thin === 0) { if (!flags.has('--back')) return; col = [1, 0, 1]; } nx = -nx; ny = -ny; nz = -nz; }   // solid: back faces are not drawn, as in the game
     const lit = thin > 0.5 ? 0.85 : 0.5 + 0.12 * ny + 0.6 * Math.max(0, nx * sun.x + ny * sun.y + nz * sun.z);
     let o = 0; for (const p of [a, b, c]) { const dx = p[0] - eye[0], dy = p[1] - eye[1], dz = p[2] - eye[2], d = dx * F.x + dy * F.y + dz * F.z; if (d < 0.3) return; const w = top ? 1 : d; q[o++] = W / 2 + (dx * R.x + dy * R.y + dz * R.z) / w * k; q[o++] = HH / 2 - (dx * U.x + dy * U.y + dz * U.z) / w * k; q[o++] = d; }
     const x0 = Math.max(0, Math.floor(Math.min(q[0], q[3], q[6]))), x1 = Math.min(W - 1, Math.ceil(Math.max(q[0], q[3], q[6]))), y0 = Math.max(0, Math.floor(Math.min(q[1], q[4], q[7]))), y1 = Math.min(HH - 1, Math.ceil(Math.max(q[1], q[4], q[7])));
@@ -54,10 +63,11 @@ function render(v) {
   res.group.traverse((o) => {
     if (!o.isMesh || /far|shadow|swash|sn-/.test(o.name) || o.material.colorWrite === false || (o.userData.shadowOnly)) return;
     const plant = o.isInstancedMesh && !/field-|crop-|woodpile|trough|skep|barrow|creels|scarecrow/.test(o.name); if (flags.has('--plain') && plant) return;
-    const g = o.geometry, p = g.attributes.position, c = g.attributes.color, ix = g.index, lf = g.attributes.aLf, N = ix ? ix.count : p.count, dbl = o.material.side === THREE.DoubleSide ? 0.4 : 0, count = o.isInstancedMesh ? o.count : 1;
+    const sets = [o.geometry, o.userData.lodSplit?.mesh.geometry || o.geometry].map((g) => ({ p: g.attributes.position, c: g.attributes.color, ix: g.index, lf: g.attributes.aLf })), dbl = o.material.side === THREE.DoubleSide ? 0.4 : 0, count = o.isInstancedMesh ? o.count : 1;
     for (let q2 = 0; q2 < count; q2++) {
-      if (o.isInstancedMesh) { o.getMatrixAt(q2, m); const e = m.elements, d = Math.hypot(e[12] - eye[0], e[14] - eye[2]); if (top ? Math.abs(e[12] - cx) > half + 8 || Math.abs(e[14] - cz) > half * 0.7 + 8 : d > 700 || (d > 260 && plant && p.count > 600 && (q2 & 1))) continue; if (o.instanceColor) o.getColorAt(q2, ic); else ic.set(1, 1, 1); } else { m.copy(o.matrixWorld); ic.set(1, 1, 1); }
-      for (let t = 0; t < N; t += 3) { const P = [0, 1, 2].map((j) => { const i = ix ? ix.getX(t + j) : t + j; v3[j].fromBufferAttribute(p, i).applyMatrix4(m); return [v3[j].x, v3[j].y, v3[j].z]; }), i0 = ix ? ix.getX(t) : t, cl = c ? [c.getX(i0) * ic.r, c.getY(i0) * ic.g, c.getZ(i0) * ic.b] : [0.6, 0.6, 0.6]; tri(P[0], P[1], P[2], cl, lf && lf.getZ(i0) > 0 ? 1 : dbl); }
+      let { p, c, ix, lf } = sets[flags.has('--far') ? 1 : 0];
+      if (o.isInstancedMesh) { o.getMatrixAt(q2, m); const e = m.elements, d = Math.hypot(e[12] - eye[0], e[14] - eye[2]); if (top ? Math.abs(e[12] - cx) > half + 8 || Math.abs(e[14] - cz) > half * 0.7 + 8 : d > 900) continue; if (d > 170 && !top) ({ p, c, ix, lf } = sets[1]); if (o.instanceColor) o.getColorAt(q2, ic); else ic.set(1, 1, 1); } else { m.copy(o.matrixWorld); ic.set(1, 1, 1); }
+      const N = ix ? ix.count : p.count; for (let t = 0; t < N; t += 3) { const P = [0, 1, 2].map((j) => { const i = ix ? ix.getX(t + j) : t + j; v3[j].fromBufferAttribute(p, i).applyMatrix4(m); return [v3[j].x, v3[j].y, v3[j].z]; }), i0 = ix ? ix.getX(t) : t, i1 = ix ? ix.getX(t + 1) : t + 1, i2 = ix ? ix.getX(t + 2) : t + 2, cl = c ? [(c.getX(i0) + c.getX(i1) + c.getX(i2)) / 3 * ic.r, (c.getY(i0) + c.getY(i1) + c.getY(i2)) / 3 * ic.g, (c.getZ(i0) + c.getZ(i1) + c.getZ(i2)) / 3 * ic.b] : [0.6, 0.6, 0.6]; tri(P[0], P[1], P[2], cl, lf && lf.getZ(i0) > 0 ? 1 : dbl); }
     }
   });
   const boxTri = (x, y, z, hw, hh, hd, rot, cl, dbl) => { const M = S.mat(x, y, z, 0, rot, 0, hw * 2, hh * 2, hd * 2), g = S.unitBox.toNonIndexed().attributes.position; for (let t = 0; t < g.count; t += 3) { const P = [0, 1, 2].map((j) => { v3[j].fromBufferAttribute(g, t + j).applyMatrix4(M); return [v3[j].x, v3[j].y, v3[j].z]; }); tri(P[0], P[1], P[2], cl, dbl); } };
