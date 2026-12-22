@@ -19,7 +19,7 @@ import * as BARQUES from './barque.js';   // the four-masted barque: her numbers
 import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import * as RIGS from './rigging.js';            // running rigging: halyards, lifts, hoops, coils, blocks, the ensign's halyard (Phase 8)
-import { buildHelmSeat, compassCard, fitHelm, buildWheel, WHEEL, wheelGrips } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
+import { buildHelmSeat, buildCompass, compassCard, compassCardInto, fitHelm, buildWheel, WHEEL, wheelGrips } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
 import * as HULLS from './hulls.js';               // each keelboat's hull character: bow, stern, wales, keel, rudder, paint (Phase 8 boat wave)
 import { PATINA_GLSL, patinaUniform, setHullAge } from './patina.js';   // wear on the hull by shader: seams, grime, weed, rust, scuffs
 
@@ -487,7 +487,7 @@ function buildDetails(B) {
     B.box(0.05, 0.07, 0.07, C.dark, sx * 0.84, 0.82, 0.35); B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), C.brass, B.at(sx * 0.84, 0.82, 0.35, 0, 0, Math.PI / 2));
     B.box(0.05, 0.05, 0.06, C.dark, sx * 0.14, dy(MAST_Z) + 0.04, MAST_Z + 0.14);
     B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 6), C.metal, B.at(sx * 0.72, 1.02, -0.95));           // winch handles' sockets
-    B.tag('vents'); B.box(0.035, 0.11, 0.035, C.trim, sx * 0.4, 1.31, -0.28); B.geo(new THREE.SphereGeometry(0.055, 6, 4), C.stripe, B.at(sx * 0.4, 1.39, -0.28)); B.tag('blocks');   // cowl vents
+    if (sx < 0) { B.tag('vents'); B.box(0.035, 0.11, 0.035, C.trim, sx * 0.4, 1.31, -0.28); B.geo(new THREE.SphereGeometry(0.055, 6, 4), C.stripe, B.at(sx * 0.4, 1.39, -0.28)); B.tag('blocks'); }   // a cowl vent (the compass stands to port)
   }
   B.tag('mastcleats'); B.box(0.03, 0.035, 0.14, C.dark, 0.09, 1.35, MAST_Z); B.box(0.03, 0.035, 0.14, C.dark, -0.09, 1.2, MAST_Z);   // halyard cleats on the mast
   B.geo(new THREE.TorusGeometry(0.07, 0.022, 4, 8), C.rope, B.at(0.115, 1.27, MAST_Z, 0, Math.PI / 2, 0));       // halyard coil hung on its cleat
@@ -1430,11 +1430,25 @@ function cutUniforms(sh) { sh.uniforms.uCutOn = SHIP_CUT.uCutOn; sh.uniforms.uCu
 function cutBasic(mat) {
   mat.onBeforeCompile = (sh) => {
     cutUniforms(sh);
-    // A window pane is marked by a magenta vertex colour (buildShip): dark sea-blue by day, and lit as the lanterns are.
+    // Unlit glass (panes, portholes, lanterns, screens) is dark sea-blue by day, on every boat; lit, it takes the lanterns' colour.
     sh.uniforms.uPane = { value: new THREE.Color('#27475a') }; sh.uniforms.uLampR = { value: new THREE.Vector2(new THREE.Color(C.glassOff).r, new THREE.Color(C.glassOn).r) };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP; varying float vPane;\n#ifndef USE_COLOR\nattribute vec3 color;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position; vPane = step(0.5, color.r - color.g);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (vPane > 0.5) diffuseColor.rgb = mix(uPane, diffuse, clamp((diffuse.r - uLampR.x) / (uLampR.y - uLampR.x), 0.0, 1.0));');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP; varying float vPane; uniform vec3 uPane; uniform vec2 uLampR;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(uPane, diffuse, clamp((diffuse.r - uLampR.x) / (uLampR.y - uLampR.x), 0.0, 1.0));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP; uniform vec3 uPane; uniform vec2 uLampR;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
+  };
+  return mat;
+}
+// The side lights (MeshBasicMaterial, vertex colours) and, in the same mesh so it costs no draw call, the card of the steering compass
+// (helmseats.js compassCardInto: its colours are 2 higher). The card turns about uCard.xyz by uCard.w; it is cream by day and lit warm by the lamp level.
+function navMaterial() {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true }), card = { value: new THREE.Vector4(0, 0, 0, 0) };
+  mat.userData.card = card.value;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCard = card;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uCard; varying float vCard;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCard = step(1.5, color.r);\nif (vCard > 0.5) { vec3 q = position - uCard.xyz; float c = cos(uCard.w), s = sin(uCard.w); transformed = uCard.xyz + vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); }');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vCard > 0.5) diffuseColor.rgb = (vColor - 2.0) * mix(vec3(0.8), vec3(0.62, 0.36, 0.17), clamp((diffuse.r - 0.22) / 0.78, 0.0, 1.0));');
   };
   return mat;
 }
@@ -1606,7 +1620,7 @@ export function buildBoatModelSteps(LOOK, { wet = HULL_WET } = {}, fine = true) 
   for (const sx of [1, -1]) for (const z of [0.05, 0.9]) LB.geo(new THREE.CylinderGeometry(0.105, 0.105, 0.036, 10), '#ffffff', LB.at(sx * (lerp(0.63, 0.56, 0.62) + 0.008), 0.99, z, 0, 0, Math.PI / 2 + sx * 0.12));
   const glass = LB.mesh(lanternMat); glass.castShadow = glass.receiveShadow = false; root.add(glass);
   // Side lights on the cabin: red to port, green to starboard. Dull lenses by day, lit with the lantern.
-  const navMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const navMat = navMaterial();
   const NB = makeBatch();
   NB.geo(new THREE.SphereGeometry(0.05, 6, 5), '#ff3b30', NB.at(0.62, 1.12, 1.25)); NB.geo(new THREE.SphereGeometry(0.05, 6, 5), '#30e070', NB.at(-0.62, 1.12, 1.25));
   const nav = NB.mesh(navMat); nav.castShadow = nav.receiveShadow = false; root.add(nav);
@@ -1712,9 +1726,9 @@ export const RIG = [
     cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 1.0, h: 0.9, dog: true }, { z0: 2.3, z1: 4.6, w: 0.95, h: 0.6, ports: [2.75, 3.45, 4.15], roofDark: true, sky: 3.95, door: true, flueZ: 4.36 },
       { z0: 7.15, z1: 7.85, w: 0.5, h: 0.12, low: true }] },
   // The small boats (see "The small boats" below): their own lines, open hulls, unstayed masts. `parts`: the upgrades that fit.
-  { tier: 4, small: 'dinghy', L: 3.5, beamK: 0.6, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.38, 0.93, -3.12],
+  { tier: 4, small: 'dinghy', L: 3.5, beamK: 0.6, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.38, 0.93, -3.12], compass: [0.34, 0.33, -1.12, 0.03, 0.7],
     masts: [{ z: -0.4, y: 1.5, s: 0.62, sy: 0.42, top: 3.5, name: 'Lug sail' }], locks: SMALL.dinghy.locks, parts: ['keel', 'rudder', 'copper', 'winch', 'rods', 'lights'] },
-  { tier: 5, small: 'skiff', L: 6.0, beamK: 0.8, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.74, 1.02, -3.0],
+  { tier: 5, small: 'skiff', L: 6.0, beamK: 0.8, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.74, 1.02, -3.0], compass: [0.46, 0.43, 1.12, 0.04, 0.85],
     masts: [{ z: 0.8, y: 1.7, s: 0.64, sy: 0.62, name: 'Mainsail' }], locks: SMALL.skiff.locks, parts: ['keel', 'rudder', 'copper', 'winch', 'rods', 'lights', 'signal', 'sonar', 'livewell', 'icebox'] },
   // The fishing smack, 12.2 m (40 ft) on deck: a gaff cutter built to work. One tall raked mast with a topmast, a gaff mainsail with a
   // jackyard topsail over it (topsail: how far above the iron cap its tack sits, see topsailPts), a staysail and a jib on a long bowsprit, a deep
@@ -3727,6 +3741,7 @@ function* refitSteps(model, LOOK, spec, fine) {
     }
     if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
     buildHelmSeat(HB_, G, KIT); fitHelm(model, G);
+    const cardAt = buildCompass(DB, G, KIT, G.small ? 0 : tier ? roofTop(G, -0.3) : 1.285);   // the steering compass by the helm (helmseats.js; the catamaran's is in her pedestal)
     if (fine) yield;
     setHullAge(M.hull, tier);   // her age as built, for the wear the shader draws (patina.js)
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
@@ -3911,7 +3926,6 @@ function* refitSteps(model, LOOK, spec, fine) {
     if (!G.small) { let m = G.masts[0]; for (const q of G.masts) if (q.top > m.top) m = q;
       const q = G.gaff ? mastPt(m, m.h + 0.13, gaffPlan(G)[G.masts.indexOf(m)].zT) : V(0, m.top + 0.13, m.z); LB.geo(new THREE.SphereGeometry(0.055, 6, 5), '#ffffff', LB.at(0, q.y, q.z)); }
     if (tier === 0) for (const sx of [1, -1]) for (const z of [0.05, 0.9]) LB.geo(new THREE.CylinderGeometry(0.105, 0.105, 0.036, 10), '#ffffff', LB.at(sx * (lerp(0.63, 0.56, 0.62) + 0.008), 0.99, z, 0, 0, Math.PI / 2 + sx * 0.12));
-    const PANE = G.cat ? '#ff00ff' : '#ffffff';   // (the catamaran's long windows: marked for cutBasic's dark sea-blue glass)
     for (const g of glass) {
       const [x, y, z, kind] = g;
       if (kind === 1 || kind === -1) LB.geo(new THREE.CylinderGeometry(0.105, 0.105, 0.036, 10), '#ffffff', LB.at(x, y, z, 0, 0, Math.PI / 2 + kind * 0.12));
@@ -3920,11 +3934,11 @@ function* refitSteps(model, LOOK, spec, fine) {
       else if (kind === 3) LB.geo(new THREE.SphereGeometry(0.09, 7, 5), '#ffffff', LB.at(x, y, z));
       else if (kind === 4) LB.box(0.4, 0.03, 0.4, '#ffffff', x, y, z);
       else if (kind === 5) LB.box(0.31, 0.03, 0.31, '#ffffff', x, y, z);
-      else if (kind === 14) LB.box(g[5], 0.012, g[6], PANE, x, y, z, 0, 0, g[4]);         // a pane of a pitched skylight: tilt, width, length
+      else if (kind === 14) LB.box(g[5], 0.012, g[6], '#ffffff', x, y, z, 0, 0, g[4]);         // a pane of a pitched skylight: tilt, width, length
       else if (kind === 9) LB.box(0.22, 0.14, 0.012, '#ffffff', x, y, z, -0.35, 0, 0);
-      else if (kind === 6) LB.box(0.012, g[6], g[5], PANE, x, y, z, 0, g[7] || 0, g[4]);        // a pane in a house side: lean, length, height
-      else if (kind === 7) LB.box(g[5], g[6], 0.012, PANE, x, y, z, g[4], 0, 0);        // a pane in a house front: lean, width, height
-      else if (kind === 8) LB.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.008, 10), PANE, LB.at(x, y, z, 0, g[4], g[5]));   // a hull porthole
+      else if (kind === 6) LB.box(0.012, g[6], g[5], '#ffffff', x, y, z, 0, g[7] || 0, g[4]);        // a pane in a house side: lean, length, height
+      else if (kind === 7) LB.box(g[5], g[6], 0.012, '#ffffff', x, y, z, g[4], 0, 0);        // a pane in a house front: lean, width, height
+      else if (kind === 8) LB.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.008, 10), '#ffffff', LB.at(x, y, z, 0, g[4], g[5]));   // a hull porthole
       else if (kind === 10) LB.geo(new THREE.CylinderGeometry(0.048, 0.048, 0.15, 6), '#ffffff', LB.at(x, y, z));
       else if (kind === 12) LB.box(0.012, 0.14, 0.22, '#ffffff', x, y, z);                  // a screen facing inboard (+x)
       else if (kind === 13) LB.box(0.22, 0.14, 0.012, '#ffffff', x, y, z);                  // a screen facing aft (-z)
@@ -3934,7 +3948,8 @@ function* refitSteps(model, LOOK, spec, fine) {
     const NB = makeBatch(), h0 = G.houses[0] || { z0: 0, z1: 0, h: 0, w: 0 }, nz = G.small ? G.bow - (G.small === 'dinghy' ? 0.3 : 0.42) : tier ? h0.z1 - 0.25 : 1.25;
     const ny = G.small ? sheerAt(nz) + 0.035 + (SMALL[G.small].navUp || 0) : tier ? deckHeight((h0.z0 + h0.z1) / 2) + h0.h - 0.08 : 1.12, nx = G.small ? 0.055 : tier ? h0.w * 0.93 : 0.62, nr = G.small ? 0.03 : 0.05;
     NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#ff3b30', NB.at(nx, ny, nz)); NB.geo(new THREE.SphereGeometry(nr, 6, 5), '#30e070', NB.at(-nx, ny, nz));
-    const nav = NB.mesh(model.navMat); nav.castShadow = nav.receiveShadow = false; add(nav); far += NB.triangles;
+    if (cardAt) { compassCardInto(NB, cardAt, KIT); model.navMat.userData.card.set(cardAt.x, cardAt.y, cardAt.z, 0); X.navCard = model.navMat.userData.card; X.cardA = null; X.cardV = 0; }
+    const nav = NB.mesh(model.navMat); nav.name = 'ship-nav'; nav.castShadow = nav.receiveShadow = false; add(nav); far += NB.triangles;
 
     // Her name across the transom.
     const tex = nameTexture(look.name || SHIP_NAME, look.port || SHIP_PORT);
@@ -4094,10 +4109,10 @@ function shapeExtraRig(model, st, clear, plan, dt, t, glow, mkClear) {
     if (a) { X.fish.scale.setScalar(X.wellFish ? 1 : 1e-3); X.fish.rotation.y -= dt * (0.9 + 0.5 * Math.sin(t * 1.3)); }
   }
   if (X.rudders) for (const r of X.rudders) r.rotation.y = model.tiller.rotation.y;   // the catamaran's two rudders and the yacht's turn with the tiller
-  if (X.card) {   // the card keeps to the north as she turns, with a little swing in it; lit after dark
-    const m = X.card.parent.matrixWorld.elements, want = -Math.atan2(m[8], m[10]); if (X.cardA == null) X.cardA = want;
-    const e = Math.atan2(Math.sin(want - X.cardA), Math.cos(want - X.cardA)), h = Math.min(dt, 0.05); X.cardV += (e * 40 - X.cardV * 7) * h; X.cardA += Math.abs(e) > 1.2 ? e : X.cardV * h; X.card.rotation.y = X.cardA;
-    const n = clamp((0.45 - glow) / 0.2, 0, 1); if (X.card.material.emissive) X.card.material.emissive.setRGB(0.3 * n, 0.15 * n, 0.06 * n);
+  if (X.card || X.navCard) {   // the card keeps to the north as she turns, with a little swing in it; lit after dark
+    const m = model.root.matrixWorld.elements, want = -Math.atan2(m[8], m[10]); if (X.cardA == null) X.cardA = want;
+    const e = Math.atan2(Math.sin(want - X.cardA), Math.cos(want - X.cardA)), h = Math.min(dt, 0.05); X.cardV += (e * 40 - X.cardV * 7) * h; X.cardA += Math.abs(e) > 1.2 ? e : X.cardV * h; if (X.navCard) X.navCard.w = X.cardA; else X.card.rotation.y = X.cardA;
+    const n = clamp((0.45 - glow) / 0.2, 0, 1); if (X.card && X.card.material.emissive) X.card.material.emissive.setRGB(0.3 * n, 0.15 * n, 0.06 * n);
   }
   if (X.wheel) {   // a ship's wheel turns with her rudder (helmseats.js): its bone takes the tiller frame's turn back off, then turns about z
     const th = model.tiller.rotation.y, a = th * WHEEL.ratio, b = X.wheel.bone; model.helmWheel.turn = a;

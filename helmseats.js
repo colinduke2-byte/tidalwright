@@ -275,3 +275,45 @@ export function compassCard(makeToon) {
   mesh.position.set(0, 0.78 - HELM.footDown + WHEEL.hub + 0.1535, HELM.capZ + WHEEL.ahead + WHEEL.standard + 0.03);
   return mesh;
 }
+
+// ───────────────────────────── The steering compass of every other boat ─────────────────────────────
+// A brass bowl in a varnished box where the helmsman sees it: on the after end of the house's roof beside the hatch, on a stand
+// where the house is further forward, on a thwart or the foredeck of an open boat, ahead of the wheel on a ship. The bowl is near-only
+// detail; the card turns in the side lights' mesh (ship.js navMaterial), so she has no draw call more.
+// [x, z, height of the box (m), size]. An open boat's (and the barque's) is in her own numbers: RIG[].compass [x, y, z, height, size].
+const COMPASS = { sloop: [0.44, -0.3, 0.05, 0.85], yacht: [0.33, -0.2, 0.05, 0.9], ketch: [0.2, -0.32, 0.05, 1], lugger: [0, -0.3, 0.42, 1] };
+/** Build it into the near-only batch D. top: the roof's crown at z -0.3 (ship.js roofTop). Returns the card's { x, y, z, r } or null. */
+export function buildCompass(D, G, K, top) {
+  if (!G || G.cat) return null;
+  const { C } = K, L = G.lift || 0;
+  let x, y, z, h, s;
+  if (G.small) { const c = G.compass; if (!c) return null; [x, y, z, h, s] = c; }
+  else if (G.compass) { [x, y, z, h, s] = G.compass; y += K.deckHeight(z); }   // (the barque's own binnacle)
+  else if (isWheelHelm(G)) { const W = WHEEL; s = 1.2; x = 0; z = HELM.capZ + W.ahead + W.standard + 0.2; y = 0.78 + L - HELM.footDown + 0.37; h = W.hub - 0.32; }
+  else {
+    const P = G.lugger ? COMPASS.lugger : G.yacht ? COMPASS.yacht : G.ketch ? COMPASS.ketch : G.tier === 0 ? COMPASS.sloop : null, H = G.houses[0];
+    if (P) [x, z, h, s] = P; else { x = H.door ? 0.47 : 0; z = -0.3; h = 0.06; s = 1.1; }   // (no door: no hatch, so it stands in the middle)
+    if (G.lugger) y = K.deckHeight(z); else { const rw = H.w * 0.89 + 0.07; y = top - 0.065 * (x / rw) ** 2; }
+  }
+  const r = 0.066 * s, w = 0.2 * s, wood = C.trim, brass = C.brass;
+  D.tag('compass');
+  D.box(w, h, w, wood, x, y + h / 2, z); D.box(w + 0.03, 0.018, w + 0.03, C.margin, x, y + h + 0.009, z);
+  const yb = y + h + 0.018;
+  D.geo(new THREE.CylinderGeometry(r * 1.2, r * 1.28, 0.045 * s, 14, 1, true), brass, D.at(x, yb + 0.0225 * s, z));
+  D.geo(new THREE.RingGeometry(r, r * 1.2, 14, 1).rotateX(-Math.PI / 2), brass, D.at(x, yb + 0.045 * s, z));
+  D.box(0.008, 0.012, 0.022 * s, C.dark, x, yb + 0.048 * s, z + r * 1.02);   // the lubber's line: her heading is read against it
+  return { x, y: yb + 0.04 * s, z, r };
+}
+/** The card itself into the side lights' batch: an eight-pointed rose, red to the north, on cream. 48 triangles. */
+export function compassCardInto(B, at, K) {
+  const { V } = K, c = (h) => { const q = new THREE.Color(h); q.r += 2; q.g += 2; q.b += 2; return q; };
+  const cream = c('#f3ead2'), red = c('#c0301f'), redD = c('#8a2016'), navy = c('#27455f'), sea = c('#5b86a3'), edge = c('#d8caa4'), up = V(0, 1, 0);
+  const P = (i, k) => { const a = i * Math.PI / 8; return V(at.x + Math.sin(a) * at.r * k, at.y, at.z + Math.cos(a) * at.r * k); }, R = (i) => (i % 2 ? 0.24 : i % 4 ? 0.52 : 0.84), O = V(at.x, at.y, at.z);
+  B.tag('compass');
+  for (let i = 0; i < 16; i++) {
+    const j = i + 1, north = i === 0 || i === 15, dark = i % 2 === 0;
+    B.tri(O, P(i, R(i)), P(j, R(j)), north ? (dark ? red : redD) : dark ? navy : sea, up, up, up);
+    B.quad(P(i, R(i)), P(i, 1), P(j, 1), P(j, R(j)), i % 4 < 2 ? cream : edge, up, up, up, up);
+  }
+  return B;
+}

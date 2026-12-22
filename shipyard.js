@@ -542,8 +542,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   };
   function apply(rec, cl, key) {
     shownKey = key; S = rec;
-    const plain = rec.tier === 0 && !Object.keys(rec.up).length && !Object.keys(rec.look).length && !rec.name && !cl;
-    if (!plain || refitted) {
+    {   // (a new game's bare sloop too: her compass and her halyards' falls are the refit's, and her two sails one draw call)
       refitBoatModel(model, LOOKU, specOf(rec, cl)); refitted = true;
       boat.triangles.far = model.triangles.far + boat.debug.gear.triangles; boat.triangles.near = model.triangles.near + boat.debug.gear.triangles;
     }

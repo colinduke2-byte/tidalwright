@@ -116,6 +116,7 @@ export const BARQUE = {
       { x: 0.62, z0: 47.2, z1: 48.4 }, { x: 0.62, z0: 26.0, z1: 27.2 }, { x: 1.62, z0: 43.8, z1: 44.75 },
       { x: 1.2, z0: 29.0, z1: 30.25 }, { x: 1.2, z0: 40.4, z1: 41.6 }, { x: 1.2, z0: 17.6, z1: 18.8 }, { x: 0.9, z0: 6.4, z1: 7.4 },
       { cx: BINNACLE[0], hx: 0.45, z0: BINNACLE[1] - 0.32, z1: BINNACLE[1] + 0.32 }],   // the binnacle, off the middle line: its pedestal, hood and corrector spheres (Phase 14)
+    compass: [BINNACLE[0], 1.02, BINNACLE[1] - 0.06, 0.02, 1.35],   // on the binnacle's head, under the hood
     ownFife: true, mastPaint: '#e2d2a6', mastSides: 14,
     smoker: { x: 2.9, z: 0.2 },   // her smoker (its middle) on the port side deck by the chart house, clear of her bulwark (galley.js)
     fenders: [5.0, 20.0, 38.0],   // (the after pair forward of the poop: her quarter boat hangs abreast the chart house)
@@ -285,7 +286,7 @@ function buildDeckGear(B, D, G, K) {
   { // the binnacle, to starboard ahead of the wheel (her wheel and its standard are helmseats.js's, at the helm: rig.wheel)
     const [bx, bz] = GEAR.binnacle, by = dy(bz);
     D.geo(new THREE.CylinderGeometry(0.16, 0.22, 1.0, 8), C.trim, D.at(bx, by + 0.5, bz));                       // the binnacle's pedestal
-    D.geo(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.brass, D.at(bx, by + 0.97, bz));  // its brass hood
+    D.geo(new THREE.SphereGeometry(0.2, 8, 6, 0, Math.PI, 0, Math.PI / 2), C.brass, D.at(bx, by + 0.97, bz));  // its brass hood, open aft over the compass (rig.compass: helmseats.js)
     D.box(0.62, 0.04, 0.06, C.brass, bx, by + 0.92, bz);
     D.geo(new THREE.CylinderGeometry(0.205, 0.17, 0.08, 10), C.brass, D.at(bx, by + 0.98, bz));                   // the hood's collar on the pedestal                                                          // the arms of the corrector spheres
     for (const sx of [1, -1]) D.geo(new THREE.SphereGeometry(0.075, 8, 6), '#3a5a3a', D.at(bx + sx * 0.3, by + 0.92, bz));   // the corrector spheres
