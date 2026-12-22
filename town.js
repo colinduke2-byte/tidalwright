@@ -18,6 +18,7 @@ import { pauseHold, pauseRelease } from './pause.js';   // the counted pause: ta
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { SHARED, LAYER, twinMaterial } from './shared.js';
+import { HAZE } from './horizon.js';   // the air: what it takes from the lamplight (airOf)
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { atHome } from './regiongate.js';   // Phase 14: a save on the quay lays the town out at once, only in the home sea
@@ -776,8 +777,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // which lamps stand by the water, and how far from it (m): they may take the slot that lights it (town-light.js)
     for (const p of Kt.posts) { for (const d of p.y < 2.2 ? [1.5, 4.5, 7.5, 10.5, 13.5] : []) { for (let k = 0; k < 12 && !p.wet; k++) if (H(p.x + Math.cos(k * 0.5236) * d, p.z + Math.sin(k * 0.5236) * d) < -0.15) p.wet = d; } if (over()) yield 'lamplight:shore'; }
     // the lamplight on all of it (whatever stands in the solid target by now), and the door lanterns' into the glow
+    Kt.doorFaces = doorsAcc.map(({ f, col }) => ({ key: f.door.key, x: f.door.x, y: f.door.y, z: f.door.z, nx: f.door.nx, nz: f.door.nz, col: [col.r, col.g, col.b] }));
     const lampGeo = yield* bakeLamplight(Kt, Kt.posts, boxes, over); yield 'lamplight:done';
-    const lampMesh = new THREE.Mesh(new THREE.BufferGeometry(), lampMat); lampMesh.name = 'town-lamplight'; lampMesh.castShadow = lampMesh.receiveShadow = false; lampMesh.renderOrder = 1; lampMesh.visible = false;
+    const lampMesh = new THREE.Mesh(new THREE.BufferGeometry(), lampMat); lampMesh.name = 'town-lamplight'; lampMesh.castShadow = lampMesh.receiveShadow = false; lampMesh.renderOrder = 0.5;   // (before the people's contact shadows and the water)
+    lampMesh.visible = false;
     lampMesh.geometry.setAttribute('position', new THREE.BufferAttribute(lampGeo.pos, 3)); lampMesh.geometry.setAttribute('color', new THREE.BufferAttribute(lampGeo.col, 3)); lampMesh.geometry.computeBoundingSphere();
     yield 'mesh:solid';
     const Ks = Kit.makeKit(H); yield* Kit.buildFarSteps(Ks, L, specs, over); buildYardsFar(Ks, yards); buildGreenFar(Ks, green);
@@ -987,7 +990,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       return n;
     };
     if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) for (const o of built.obstacles) { const rr = r + o.r; if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
-    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) for (const o of built.boxes) { const rr = r + Math.hypot(o.hw, o.hd); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
+    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) for (const o of built.boxes) { const rr = r + (o.reach ??= Math.hypot(o.hw, o.hd)); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
   }
 
   // ───────────────────────── townsfolk ─────────────────────────
@@ -1261,6 +1264,12 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // windows come on too, dimmer (the weather's dark: stormDark).
   const LO = { dt: 0, h: 0, glow: 0, storm: 0, doors: null }, SO = { dt: 0, glow: 0, camera, lamps: null };
   let stormK = 0;
+  /** The share of light that the haze lets through from the town at d metres (shared.js: the toon materials' haze, for one height), to nothing at NEAR_VIS. */
+  function airOf(d, y) {
+    const Hh = HAZE.p.value.y, a = Math.max(y, 0) / Hh, b = 6 / Hh, e = b - a, m = (Math.abs(e) < 0.002 ? Math.exp(-0.5 * (a + b)) : (Math.exp(-a) - Math.exp(-b)) / e) * HAZE.p.value.x;
+    const u = clamp((d * m - HAZE.near.value) / Math.max(1e-3, HAZE.far.value - HAZE.near.value), 0, 1), hk = clamp(u * u * (3 - 2 * u) * HAZE.p.value.z, 0, 1), v = clamp((NEAR_VIS - 10 - d) / 240, 0, 1);
+    return (1 - hk) * v * v * (3 - 2 * v);
+  }
   function updateLights(dt = 0) {
     if (!built && !far) return;
     const W = get('weather'), sd = stormDark(W && W.state); stormK += clamp(sd - stormK, -dt * 0.25, dt * 0.25); if (dt === 0 && LO.h === 0) stormK = sd;
@@ -1272,7 +1281,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // by day none of it is drawn (four draws fewer): the light on the walls, the spill, the points and their streaks
     const cx = camera.position.x, cz = camera.position.z, d = Math.hypot(cx - L.centre.x, cz - L.centre.z);
     built.lampMesh.visible = glow > 0; built.glowL.mesh.visible = built.sprL.mesh.visible = built.sprL.refl.mesh.visible = glow > 0;
-    lampMat.color.setScalar(glow * Math.exp(-Math.max(0, d - 120) / 700));   // the air takes it from afar as it takes the walls it lies on (they are toon materials with the haze, this is not)
+    // the air takes the light from afar as it takes the walls it lies on (they have the haze in their shader, these two layers do not:
+    // rain and fog hid the walls and left their lamplight hanging in the grey), and it is gone where the far town takes over
+    const air = airOf(d, camera.position.y);
+    lampMat.color.setScalar(glow * air); glowMat.color.setScalar(air);
     // pools of lamplight on what moves and on the water: borrow the home island's lamp slots (1 to 3) while we are far from home
     if (glow <= 0 || Math.hypot(cx, cz) <= 1200) return;   // (sky.js puts them out again itself)
     SO.dt = dt; SO.glow = glow; SO.lamps = built.posts; TL.slots(SO);

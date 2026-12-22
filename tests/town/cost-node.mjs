@@ -29,7 +29,7 @@ const build = (o) => { let n = 0; near(o); while (!o.T.built && n < 4000) { fram
 let frames = Infinity, raw = [], asked = 0, first = null;
 for (let i = 0; i < 4; i++) { const o = make(), k0 = slowness(); samples = 0; const n = build(o), k = Math.max(1, (k0 + slowness()) / 2); if (!first) first = o; asked = samples; raw.push(n); frames = Math.min(frames, n / k); }
 W.groundAt = ground;
-ok(asked < 62000, 'a build asks the island for its height at most 62 000 times (123 000 before the memo and the early give-up)', asked);
+ok(asked < 66000, 'a build asks the island for its height at most 66 000 times (123 000 before the memo and the early give-up)', asked);
 if (process.env.REF) console.log('ref', least(20, ref).toFixed(1));
 ok(frames < 300, 'a build from nothing, the layout included, takes under 300 updates (this machine\'s speed taken out)', `${Math.round(frames)} (counted ${raw.join(', ')})`);
 

@@ -91,6 +91,8 @@ const shIdx = (q) => q.p.sh, scaleOf = (i) => { const m = new THREE.Matrix4(); s
 ok('contact shadows: one instanced mesh, one slot each', sys.shadows.isInstancedMesh && shIdx(a) >= 0 && shIdx(b) >= 0 && shIdx(a) !== shIdx(b) && scaleOf(shIdx(a)) > 0.3);
 ok('contact shadows: the count covers every slot in use (it stood at 0, and none drew)', sys.shadows.count > Math.max(shIdx(a), shIdx(b)) && sys.shadows.visible && sys.shadows.instanceMatrix.updateRanges.length === 1 && sys.shadows.instanceMatrix.updateRanges[0].count === sys.shadows.count * 16, `${sys.shadows.count}`);
 { const m = new THREE.Matrix4(), q = new THREE.Vector3(); sys.shadows.getMatrixAt(shIdx(b), m); q.setFromMatrixPosition(m); ok('contact shadows: under the feet', Math.hypot(q.x - b.rig.root.position.x, q.z - b.rig.root.position.z) < 1e-6 && q.y > 0 && q.y < 0.06 && Math.abs(m.elements[0] - FA.TUNE.shadowR * b.p.s) < 0.12, q.toArray().join()); }
+{ const P = sys.shadows.geometry.attributes.position, v = (i) => new THREE.Vector3().fromBufferAttribute(P, i); let down = 0; for (let i = 0; i < P.count; i += 3) if (v(i + 1).sub(v(i)).cross(v(i + 2).sub(v(i))).y <= 0) down++;
+  ok('contact shadows: the disc faces up (wound the other way it was culled, and none was ever seen)', P.count > 0 && !down, `${down} of ${P.count / 3} face down`); }
 run(a, 'coil', 3);   // b is not stepped any more (its island unloaded)
 ok('a person nobody steps loses props and shadow', !b.p.drawn && scaleOf(shIdx(b)) === 0 && b.p.on.pipe === false, `${b.p.drawn} ${scaleOf(shIdx(b))}`);
 sys.remove(b.p); scene.remove(b.rig.root);

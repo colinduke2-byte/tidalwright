@@ -418,7 +418,7 @@ function createSystem(scene) {
     const n = 14, pos = [], cl = [];
     for (let i = 0; i < n; i++) {
       const a0 = i / n * TAU, a1 = (i + 1) / n * TAU;
-      pos.push(0, 0, 0, Math.sin(a1), 0, Math.cos(a1), Math.sin(a0), 0, Math.cos(a0));
+      pos.push(0, 0, 0, Math.sin(a0), 0, Math.cos(a0), Math.sin(a1), 0, Math.cos(a1));   // (wound to face up: the other way round nobody ever saw one)
       cl.push(0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 4));

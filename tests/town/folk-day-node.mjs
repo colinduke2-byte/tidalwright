@@ -47,7 +47,7 @@ function watch(S, secs, each = null, out = null) {
   out ??= { steps: 0, inObs: {}, inBox: {}, pair: {}, atSpot: {}, float: {}, stuck: {}, log: {}, sat: {}, hash: 0, outdoors: 0 };
   const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
   const last = F.map((f) => ({ x: f.x, z: f.z, t: 0 }));
-  const prot = [['board', L.boardAt], ['chandlery', L.spots.chandlery], ['telescope', L.look && L.look.tel]].filter((q) => q[1]);
+  const prot = [['board', L.boardAt], ['chandlery', L.spots.chandlery], ['telescope', L.look && L.look.tel], ['slip', L.spots.slip, 1.3], ['slipShed', L.spots.slipShed, 1.3], ['office', L.spots.office, 1.3]].filter((q) => q[1]);
   for (let i = 0; i < secs / DT; i++) {
     if (each) each(S, i);
     const t0 = performance.now(); step(S); const ms = performance.now() - t0; out.steps++; out.ms = (out.ms ?? 0) + ms; if (ms > (out.top ?? 0)) out.top = ms; if (ms > 4) out.slow = (out.slow ?? 0) + 1;
@@ -62,7 +62,8 @@ function watch(S, secs, each = null, out = null) {
       out.outdoors++;
       if ((act === 'sit' || act === 'eat') && !f.path.length) add(out.sat, h < 16 ? 'day' : 'evening');
       const seated = act === 'sit' || act === 'eat', door = f.st === 'toDoor' || f.st === 'leaving' || (f.path[0] && f.path[0].tight);
-      if (!f.path.length && f.S.speed < 0.3) for (const [n, u] of prot) if (Math.hypot(f.x - u.x, f.z - u.z) < 2.15) add(out.atSpot, id + '@' + n);
+      if (!f.path.length && f.S.speed < 0.3) for (const [n, u, r = 2.15] of prot) if (Math.hypot(f.x - u.x, f.z - u.z) < r && !(n === 'office' && id === 'lamp'))   // (the lamp by the office is on Kitto's round; the office has no E of its own)
+        add(out.atSpot, id + '@' + n);
       if (!door) for (const b of boxes) { const cs = Math.cos(b.rot), sn = Math.sin(b.rot), dx = f.x - b.x, dz = f.z - b.z; if (Math.abs(dx * cs - dz * sn) < b.hw - 0.05 && Math.abs(dx * sn + dz * cs) < b.hd - 0.05) { add(out.inBox, id + '@' + near(L, f.x, f.z)); if (VERB) console.log('  wall', id, clock(h), f.st, 'legs', f.path.length, 'in by', Math.min(b.hw - Math.abs(dx * cs - dz * sn), b.hd - Math.abs(dx * sn + dz * cs)).toFixed(2), 'box', (b.hw * 2).toFixed(1), (b.hd * 2).toFixed(1)); break; } }
       if (!seated && !(f.path[0] && f.path[0].tight)) for (const o of obs) if (Math.hypot(f.x - o.x, f.z - o.z) < o.r - 0.05) { add(out.inObs, id + (f.path.length ? '>' : '@') + near(L, f.x, f.z)); break; }
       const dy = f.y - S.world.walkHeight(f.x, f.z); if (Math.abs(dy) > 0.3 && !door && !Object.values(L.doors).some((D) => { const ex = f.x - D.x, ez = f.z - D.z; return Math.abs(ex * D.nz - ez * D.nx) < 1.3 && ex * D.nx + ez * D.nz < D.stair; })) add(out.float, id);   // (a doorstep is climbed)

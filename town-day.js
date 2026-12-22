@@ -187,6 +187,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     T.obstacles = P.obstacles; T.boxes = P.boxes; T.nodes = L.net.nodes; T.adj = L.net.adj;
     T.keep.length = 0; for (const u of [L.boardAt, L.spots.chandlery, L.look && L.look.tel]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.95 });
     if (L.spots.tavern) T.keep.push({ x: L.spots.tavern.x, z: L.spots.tavern.z, r: 1.5 });   // the tavern's step, where the door is used
+    for (const u of [L.spots.slip, L.spots.slipShed, L.spots.office]) if (u) T.keep.push({ x: u.x, z: u.z, r: 2.0 });   // the shipwright's and the office's: used with E, or waited at for a favour (a walker halts up to 0.6 m short of a place)
     for (const k in L.doors) T.keep.push({ x: L.doors[k].fx, z: L.doors[k].fz, r: 0.9 });     // and every other doorstep
     const Q = L.quay, M = Q.moor, bx = clamp(M.x, Q.x0, Q.x1), bz = clamp(M.z, Q.z0, Q.z1);   // the quay's edge at the berth: where you step ashore
     T.keep.push({ x: bx, z: bz, r: 1.7 });
@@ -244,6 +245,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     let q = null;
     if (F.kind === C) { const G = folk.find((g) => g !== F && g.kind === C && g.place === F.place && !g.inside && (g.goal.x || g.goal.z)); if (G) q = beside(F, G); }
     q ??= clearSpot(T, s.x, s.z, { seed: F.seed, gap: F.kind === C ? 1.6 : 1.3 });
+    if (q.ok === false) { const far = clearSpot(T, s.x, s.z, { r: 9, seed: F.seed, gap: 1.05 }); if (far.ok) q = far; }   // (round the office and the slip the props and the spots kept free fill the first ring)
     F.goal.x = q.x; F.goal.z = q.z;
     return { x: q.x, z: q.z };
   }
@@ -313,7 +315,7 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
     if (d > TUNE.boatFar) { B.off = true; return; }
     if (!B.off || d > TUNE.boatNear || v > TUNE.boatSlow || D.storm) return;
     B.off = false; B.live = 26; stir.t0 = (stir.t0 ?? 0) + 1;
-    const tier = (get('yard')?.spec?.() ?? state.g.yard)?.tier | 0, len = BOAT_LEN[tier] ?? 14, fresh = B.tier >= 0 && tier !== B.tier; B.tier = tier;
+    const tier = (get('yard')?.spec?.() ?? state.g.yard)?.tier | 0, len = YARD_TIERS?.[tier]?.lengthM ?? BOAT_LEN[tier] ?? 14, fresh = B.tier >= 0 && tier !== B.tier; B.tier = tier;
     const cador = folk.find((F) => F.d.id === 'cador');
     if (bollard?.ok && near(cador) && Math.hypot(cador.x - bollard.x, cador.z - bollard.z) < 45) {
       const c = Math.hypot(cador.x - bollard.x, cador.z - bollard.z);
@@ -376,5 +378,6 @@ export function createDay({ state, player, boat, get, FA, folk, ground, town, ro
   for (const F of folk) init(F);
   return { frame, person, drop, round: (path, x, z) => { if (T.nodes.length) roundProps(T, path, x, z); }, plan, target, slotDoor, stormIn, stormDoor, turnsTo, T, D, B, stir, get wet() { return D.rain > TUNE.rainSit; }, get storm() { return D.storm; } };
 }
-// the boats' lengths by tier (shipyard.js TIERS); the later ones, ketch and up, are long
+// the boats' lengths by tier: from shipyard.js once it is there (loaded late, as town.js does), until then the first nine; the later ones are long
+let YARD_TIERS = null; import('./shipyard.js').then((m) => { YARD_TIERS = m.TIERS; }).catch(() => {});
 const BOAT_LEN = [7, 9.4, 13, 14.6, 3.5, 6, 12.2, 10, 12];

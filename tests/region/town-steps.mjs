@@ -3,7 +3,7 @@
 // The town is built from nothing three times on the game's own ground (as on arrival), one town.update per frame with the
 // ledger's begin() between; town.stats.steps keeps the longest time of each named step. A step's cost is the least of its
 // three longest times (another process can stall any one run); each must be at most 30 ms. The split must not change what is
-// built: the triangle and vertex counts are pinned (154119 triangles, 443754 vertices in the near mesh since the yards, the dressing
+// built: the triangle and vertex counts are pinned (176163 triangles, 509475 vertices in the near mesh since the yards, the dressing, the trees
 // and the lamplight; the pin before that, 93788 and 267738, was already stale: the ground had changed under it).
 import * as THREE from 'three';
 const { collect } = await import('../layout/collect-node.mjs');
@@ -31,7 +31,7 @@ for (let run = 0; run < 3; run++) {
 const top = Object.entries(least).sort((a, b) => b[1] - a[1]);
 ok(['street:quay', 'mesh:solid', 'folk:finish', 'done'].every((k) => k in least), 'the build has its split steps (street:quay, mesh:solid, folk:finish) and finishes', top.length);
 ok(top[0][1] <= 30, 'no build step over 30 ms (least of three runs)', top.slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
-ok(parts.tris === 154119 && parts.mesh.geometry.attributes.position.count === 443754, 'the same town as pinned',
+ok(parts.tris === 176163 && parts.mesh.geometry.attributes.position.count === 509475, 'the same town as pinned',
   { tris: parts.tris, verts: parts.mesh.geometry.attributes.position.count });
 console.log(`${fails ? 'FAIL' : 'ALL PASS'} (${frames} updates in the last run)`);
 process.exit(fails ? 1 : 0);

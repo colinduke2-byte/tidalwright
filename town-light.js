@@ -128,6 +128,19 @@ function writeLit(pos, col, A, B, D, floor) {
   }
 }
 /**
+ * The light of `src` on a house door's face (the doors swing, so they are a mesh of their own and not in the solid target: their
+ * walls were lit and they stayed dark). A door stands shut but for a moment, so its light lies where it shuts.
+ * d: { x, y, z (the sill, the middle of the slab), nx, nz (outward), col [r, g, b] }.
+ */
+function litDoor(d, src, put) {
+  const near = src.filter((l) => (l.x - d.x) ** 2 + (l.z - d.z) ** 2 < (l.reach + 1) ** 2); if (!near.length) return;
+  const nU = 2, nV = 3, W = 0.95, Hh = 2.0, F = 0.045, at = (i, j) => {
+    const u = (i / nU - 0.5) * W, x = d.x + d.nz * u + d.nx * F, y = d.y + Hh * j / nV, z = d.z - d.nx * u + d.nz * F;
+    return [x, y, z, d.col[0], d.col[1], d.col[2], lightAt(near, x, y, z, d.nx, 0, d.nz)];
+  };
+  for (let i = 0; i < nU; i++) for (let j = 0; j < nV; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), e = at(i, j + 1); put(a, b, c); put(a, c, e); }
+}
+/**
  * The lamplight mesh's arrays { pos, col (Float32Array), tris }: the light of the street lamps (posts: the foot of each) on every triangle in the
  * solid target of the kit K, and on the open ground between the streets (which is terrain, not part of the town's mesh) as a
  * draped disc that leaves out what the town's own paving covers. Lanterns owned by a house (K.doorLamps) go to the glow target
@@ -180,6 +193,7 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
     }
     if (over()) yield 'lamplight:ground';
   }
+  for (const d of K.doorFaces ?? []) litDoor(d, src, put);
   // under the cap: the faintest go
   let floor = F;
   if (pk.length > LAMPLIGHT.cap) { const bins = new Uint32Array(256); for (const m of pk) bins[Math.min(255, Math.floor(m * 512))]++; let left = pk.length, i = 0; while (i < 255 && left > LAMPLIGHT.cap) left -= bins[i++]; floor = i / 512; }
@@ -203,6 +217,8 @@ export function* bakeLamplight(K, posts, boxes, over = () => false) {
         if (Math.max(topOf(A), topOf(B), topOf(D)) <= F * 1.6) return;
         const n0 = G.lit.length; writeLit(G.pos, G.lit, A, B, D, F * 1.6); for (let i = n0; i < G.lit.length; i++) G.col.push(0); G.sway.push(1, 1, 1);
       }, over, null, H, grids[di], lists[di]);
+      const face = K.doorFaces?.find((q) => q.key === d.key);
+      if (face) litDoor(face, [s], (A, B, D) => { const n0 = G.lit.length; writeLit(G.pos, G.lit, A, B, D, F); for (let i = n0; i < G.lit.length; i++) G.col.push(0); G.sway.push(1, 1, 1); });
       Kit.winRange(K, m0, 'lantern', -1, d.key);
       if (over()) yield 'lamplight:door';
     }

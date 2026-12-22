@@ -489,7 +489,7 @@ export const PUFFS = 14, SMOKE_FAR = 2600;
 const MAXH = 32;
 /** The tops of a house's chimneys (or the cannery's stack), as buildHouse and buildFarSteps place them: [x, y, z] in the world. */
 export function chimneyTops(f, s) {
-  if (s.market) return [];
+  if (s.market || (s.hip && s.turret)) return [];   // (the harbour office: its hipped roof's short ridge puts both flues inside the clock turret)
   const w = f.w, d = f.d, z = s.ridge === 'z', L = (z ? d : w) / 2, a = (z ? w : d) / 2, rh = s.rh ?? Math.min(a * 0.78, 2.6), y1 = ((s.storeys ?? 1) === 2 ? 5.0 : 2.75) + rh, Lr = s.hip ? Math.max(0.25, L - a * 0.95) : L + 0.34;
   const out = (s.chimneys ?? (s.chimney === false ? [] : [-1])).map((k) => { const e = k * ((z ? d : w) / 2 - (s.hip ? (z ? 1 : Math.max(0.9, w / 2 - Lr)) : 0.55)); return z ? [0, y1 + 1.55, e] : [e, y1 + 1.55, 0]; });
   if (s.stack) out.push([w / 2 - 1.1, 10.75, -d / 2 + 0.95]);
