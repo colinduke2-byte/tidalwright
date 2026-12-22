@@ -118,7 +118,7 @@ function deckOf(z, arr) {
   for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return lerp(arr[i - 1], arr[i], (z - Z[i - 1]) / (Z[i] - Z[i - 1]));
   return arr[arr.length - 1];
 }
-export const deckY = (z, x) => (DECK && DECK.hulls && x !== undefined ? deckAt(DECK, x, z) : deckOf(z, DY));   // x: on the catamaran, her hull decks stand higher than her bridge deck (ship.js catDeck)
+export const deckY = (z, x) => (DECK && (DECK.hulls || DECK.rise) && x !== undefined ? deckAt(DECK, x, z) : deckOf(z, DY));   // x: on the catamaran, her hull decks stand higher than her bridge deck (ship.js catDeck)
 const CABIN = { x: 0.725, z0: -0.5, z1: 1.75 };   // cabin and mast, with a foot of margin
 export const SLOOP_DECK = { Z: DZ, Y: DY, W: DW, zmin: -2.6, zmax: 3.0, boxes: [CABIN] };   // the sloop's deck as a record like shipyard.js's
 setSloopDeck(SLOOP_DECK);   // ladders.js plans her boarding on it

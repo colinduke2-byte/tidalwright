@@ -296,7 +296,8 @@ function transomPoints(plan, S, G, tierId, up) {
     && (!body || [-0.35, 0, 0.35].every((dx) => !plan.col.seg([lx + dx, ytop + 0.15, zl - 0.12], [lx + dx, ytop + 1.4, zl - 0.12])));
   let lx = lx0, F = face(lx0), found = false;
   const DX = [0]; for (let k = 1; k <= 12; k++) DX.push(k * 0.04, -k * 0.04);   // (out from her name to either side, 4 cm at a time)
-  for (const body of [true, false]) for (const dx of DX) { if (found) break; const f = face(lx0 + dx); if (fits(lx0 + dx, f.zl, f.ytop, body)) { lx = lx0 + dx; F = f; found = true; } }
+  const FINE = []; for (let k = 1; k <= 48; k++) if (k % 4) FINE.push(k * 0.01, -k * 0.01);   // (then 1 cm at a time: a gap between two rod holders is narrow)
+  for (const [body, xs] of [[true, DX], [true, FINE], [false, DX]]) for (const dx of xs) { if (found) break; const f = face(lx0 + dx); if (fits(lx0 + dx, f.zl, f.ytop, body)) { lx = lx0 + dx; F = f; found = true; } }
   if (!found) plan.notes.push('her swim ladder touches something on her stern');
   const { zH, ytop } = F; let { zl } = F;
   // its rails and rungs clear of her stern below the hooks (a raked transom, a platform's brackets): moved aft until they are
@@ -315,7 +316,7 @@ function transomPoints(plan, S, G, tierId, up) {
     if (near.length) { const zt = Math.min(...near.map((q) => q[1])), xo = Math.max(...near.filter((q) => q[1] < zt + 0.15).map((q) => q[0])); mount = { z: zt + 0.03, x: xo - 0.06 }; } }
   // Any other boat's, where her stern falls away behind it (a counter's round quarter): two stand-offs a side from the rails in to her hull, so it never hangs in the air
   const stays = []; if (!G.cat) for (const y of [ytop - 0.1, ytop - 0.36]) for (const sx of [-W2, W2]) {
-    const p = [lx + sx, y, zl]; let to = null; for (const [dx, dz] of [[0, 0.5], [-0.15, 0.6], [-0.35, 0.65], [-0.6, 0.7], [-0.9, 0.7]]) { const q = [p[0] + dx, y, zl + dz], h = plan.col.seg([p[0], y, zl + 0.03], q); if (h && [0, 0.05, -0.05].every((e) => [0, 0.05, -0.05].every((f) => { const g = plan.col.seg([p[0] + f, y + e, zl + 0.03], [q[0] + f, y + e, q[2]]); return !g || !/rod|vane|grill|platform|ladder|rail/.test(g.part || ''); }))) { to = [p[0] + dx * h.s, y, zl + 0.03 + (dz - 0.03) * h.s]; break; } }
+    const p = [lx + sx, y, zl]; let to = null; for (const [dx, dz] of [[0, 0.5], [-0.15, 0.6], [-0.35, 0.65], [-0.6, 0.7], [-0.9, 0.7]]) { const q = [p[0] + dx, y, zl + dz], h = plan.col.seg([p[0], y, zl + 0.03], q); if (h && [0, 0.05, -0.05].every((e) => [0, 0.05, -0.05].every((f) => { const g = plan.col.seg([p[0] + f, y + e, zl + 0.03], [q[0] + f, y + e, q[2]]); return !g || !/rod|vane|grill|platform|ladder|rail|cockpit/.test(g.part || ''); }))) { to = [p[0] + dx * h.s, y, zl + 0.03 + (dz - 0.03) * h.s]; break; } }
     if (to && Math.hypot(to[0] - p[0], to[2] - p[2]) > 0.09) stays.push([p, to]);
   }
   const P = point('transom', 'transom', 1, line, o.over, o.head, { out: [0, -1], ladder: { mount, stays, x: lx, z: zl, top: ytop, foot: yFoot, rungs, across: [1, 0],

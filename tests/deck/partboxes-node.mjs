@@ -169,6 +169,7 @@ for (const id of ['brig', 'barque']) {
 
 // The deck is the same record when nothing stands on it (no churn for crew.js, the pets and the camera)
 { const t = Y.tierOf('cutter'), D = deckOf(t), f = PB.fitDeck(D, build(t, {}));
-  ok(f.deck === D && !f.boxes.length, 'a bare boat walks her own deck record'); }
+  const n = f.deck.rise ? { ...f.deck } : f.deck; delete n.rise;
+  ok((f.deck === D || JSON.stringify(n) === JSON.stringify(D)) && f.deck.boxes === D.boxes && !f.boxes.length, 'a bare boat walks her own deck record (and the drawn floor over it: deck.rise)'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

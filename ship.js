@@ -1900,7 +1900,7 @@ function catDeck(G, D) {
   D.windlass = { x: G.roller[0], z: b.z - T.windlassInset };
   // Where you sit down when you stand still with nothing in hand (crew.js seatAt). zone: [x0, x1, z0, z1] stood in; at: [x, z] of the seat (null: where
   // you stand, kept `in` from the zone's ends); f: the way you face; top: the seat's height, foot: how far what is under the feet stands over the deck; wait: s
-  D.seats = [{ zone: [-0.8, 0.8, -2.65, -1.93], at: [null, -2.51], in: 0.4, f: 0, top: 0.94, foot: 0.07, wait: 2.5 }];   // the cushioned locker behind the wheel (fleet.js)
+  D.seats = [{ zone: [-0.8, 0.8, -2.65, -1.93], at: [null, -2.51], in: 0.4, f: 0, top: 0.94, foot: 0.037, wait: 2.5 }];   // the cushioned locker behind the wheel (fleet.js)
   for (const sx of [1, -1]) {
     D.seats.push({ zone: sx > 0 ? [1.18, 1.62, 3.95, 5.5] : [-1.62, -1.18, 3.95, 5.5], at: ['hull', null], in: 0.1, f: -sx * Math.PI / 2, wait: 4 });   // on a hull's inner rail with your feet on the net, over the water going by
     D.seats.push({ zone: sx > 0 ? [2.68, 3.1, 1.2, 3.75] : [-3.1, -2.68, 1.2, 3.75], at: [sx * (T.off - 0.06), null], in: 0.2, f: sx * Math.PI / 2, wait: 4 });   // on a trunk's cushions, looking out over the side
