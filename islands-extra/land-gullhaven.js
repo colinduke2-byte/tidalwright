@@ -5,19 +5,19 @@ const NEAR = {
   fields: [
     // ── the allotments above the back lane: three narrow terraces on the shelf over the cottages, sheltered by the flank behind them
     { id: 'lane-greens', pts: [[-1600.5, -3104], [-1593.5, -3089], [-1605.5, -3083], [-1613, -3099.5]], edge: ['hedge', 'rail', 'wall', 'rail'], gates: [{ e: 0, t: 0.7, w: 1.6, kind: 'gap' }], crop: 'greens', rows: 0.44, row: 1.7, step: 1.9 },
-    { id: 'lane-beans', pts: [[-1593.5, -3089], [-1586, -3073.5], [-1598.5, -3067], [-1605.5, -3083]], edge: ['hedge', 'rail', 'wall', null], gates: [{ e: 0, t: 0.35, w: 1.6, kind: 'gap' }], crop: 'beans', rows: 0.44, row: 2.6, step: 2 },
+    { id: 'lane-dug', pts: [[-1593.5, -3089], [-1586, -3073.5], [-1598.5, -3067], [-1605.5, -3083]], edge: ['hedge', 'rail', 'wall', null], gates: [{ e: 0, t: 0.35, w: 1.6, kind: 'gap' }], crop: null, ground: 'soil', strips: 1.7, rows: 0.44 },
     { id: 'lane-top', pts: [[-1586, -3073.5], [-1580, -3061], [-1589.5, -3055.5], [-1598.5, -3067]], edge: ['hedge', 'hedge', 'wall', null], gates: [{ e: 0, t: 0.6, w: 1.6, kind: 'gap' }], crop: 'greens', rows: 0.5, row: 1.8, step: 2 },
     // ── the good flat soil by the wood, behind the tavern
     { id: 'wood-garden', pts: [[-1601, -3152], [-1599.5, -3134], [-1592, -3134.5], [-1577, -3142], [-1579, -3152]], edge: ['wall', 'hedge', 'hedge', 'rail', null], gates: [], crop: 'maize', rows: 1.6, row: 2, step: 1.9 },
     // ── the ring of terraces round the head of the combe, below the terrace lane
     { id: 'ring-west', pts: [[-1583, -3199], [-1591, -3216], [-1611, -3208.5], [-1604, -3191]], edge: [null, 'hedge', 'wall', 'rail'], gates: [], crop: 'orchard', rows: 0.44, row: 5, step: 4.8 },
     { id: 'ring-corner', pts: [[-1591, -3216], [-1597.5, -3231], [-1597, -3238], [-1612, -3240], [-1611, -3208.5]], edge: ['rail', 'rail', 'wall', 'wall', null], gates: [{ e: 0, t: 0.5, w: 2.4, kind: 'bars' }], crop: null, ground: 'green', strips: 3.4, rows: 0.2 },
-    { id: 'ring-school', pts: [[-1597, -3238], [-1581, -3246], [-1586, -3258.5], [-1605, -3249.5], [-1612, -3240]], edge: ['hedge', 'rail', 'hedge', 'hedge', null], gates: [{ e: 0, t: 0.8, w: 2, kind: 'gap' }], crop: 'greens', rows: 1.13, row: 1.8, step: 2 },
-    { id: 'ring-end', pts: [[-1581, -3246], [-1552, -3259], [-1554.5, -3267], [-1586, -3258.5]], edge: ['hedge', 'hedge', 'hedge', null], gates: [{ e: 1, t: 0.5, w: 2, kind: 'gap' }], crop: 'beans', rows: 1.13, row: 3, step: 2.1 },
+    { id: 'ring-school', pts: [[-1597, -3238], [-1581, -3246], [-1586, -3258.5], [-1605, -3249.5], [-1612, -3240]], edge: ['hedge', 'rail', 'hedge', 'hedge', null], gates: [{ e: 0, t: 0.8, w: 2, kind: 'gap' }], crop: 'greens', rows: 2.03, row: 1.8, step: 2 },
+    { id: 'ring-end', pts: [[-1581, -3246], [-1552, -3259], [-1554.5, -3267], [-1586, -3258.5]], edge: ['hedge', 'hedge', 'hedge', null], gates: [{ e: 1, t: 0.5, w: 2, kind: 'gap' }], crop: 'maize', rows: 1.99, row: 2.2, step: 2.1 },
     // ── the east foot of the combe: an orchard and two narrow closes that follow the hill round to the east bank
     { id: 'east-orchard', pts: [[-1507, -3238], [-1483, -3216], [-1473, -3228], [-1498, -3247]], edge: ['hedge', 'wall', null, 'wall'], gates: [{ e: 0, t: 0.55, w: 2.4, kind: 'bars' }], crop: 'orchard', rows: 0.83, row: 5, step: 4.8 },
-    { id: 'east-close', pts: [[-1483, -3216], [-1464, -3198.5], [-1453, -3208], [-1473, -3228]], edge: ['hedge', 'rail', null, null], gates: [], crop: null, ground: 'soil', strips: 2.2, rows: 2.32 },
-    { id: 'east-plot', pts: [[-1464, -3198.5], [-1447, -3177], [-1435, -3183], [-1453, -3208]], edge: ['hedge', 'wall', null, null], gates: [{ e: 0, t: 0.5, w: 2, kind: 'gap' }], crop: 'maize', rows: 2.45, row: 2.1, step: 2 },
+    { id: 'east-close', pts: [[-1483, -3216], [-1464, -3198.5], [-1453, -3208], [-1473, -3228]], edge: ['hedge', 'rail', null, null], gates: [], crop: null, ground: 'soil', strips: 2.2, rows: 0.83 },
+    { id: 'east-plot', pts: [[-1464, -3198.5], [-1447, -3177], [-1435, -3183], [-1453, -3208]], edge: ['hedge', 'wall', null, null], gates: [{ e: 0, t: 0.5, w: 2, kind: 'gap' }], crop: 'maize', rows: 0.67, row: 2.1, step: 2 },
     // ── the brow west of the town: hill pasture and strips of hay, their lower wall the line a boat sees
     { id: 'brow-north', pts: [[-1651, -3188], [-1675, -3193], [-1698, -3185], [-1708, -3152], [-1676, -3141], [-1643, -3147], [-1642, -3166]], edge: ['rail', 'rail', 'rail', 'rail', 'rail', 'wall', 'wall'], gates: [{ e: 1, t: 0.5, w: 3, kind: 'bars' }], crop: null, ground: 'pasture' },
     { id: 'brow-hay', pts: [[-1643, -3147], [-1676, -3141], [-1708, -3152], [-1702, -3118], [-1709, -3098], [-1672, -3104], [-1642, -3096], [-1647, -3126]], edge: [null, null, null, null, null, null, 'wall', 'wall'], gates: [], crop: 'hay', rows: 1.6, strips: 9, row: 11, step: 10 },
@@ -25,9 +25,10 @@ const NEAR = {
     { id: 'head-strips', pts: [[-1632, -3058], [-1682, -3052], [-1710, -3070], [-1700, -3030], [-1704, -3010], [-1664, -3006], [-1630, -3014], [-1626, -3036]], edge: [null, null, null, null, null, 'wall', 'wall', 'wall'], gates: [], crop: null, ground: 'stubble', strips: 8, rows: 1.75 },
     { id: 'head-down', pts: [[-1630, -3014], [-1664, -3006], [-1704, -3010], [-1690, -2968], [-1660, -2958], [-1638, -2966]], edge: null, gates: [], crop: null, ground: 'pasture' },
     // ── the low shelf inside the harbour mouth: the first worked ground a boat passes, tilled in strips behind a hedge against the salt wind
-    { id: 'cove-greens', pts: [[-1577, -2967], [-1598, -2962], [-1605, -2941], [-1580, -2942]], edge: ['wall', 'wall', null, 'hedge'], gates: [{ e: 3, t: 0.45, w: 2.4, kind: 'bars' }], crop: 'greens', rows: 1.7, row: 2.1, step: 2.1 },
+    { id: 'cove-greens', pts: [[-1577, -2967], [-1598, -2962], [-1605, -2941], [-1580, -2942]], edge: ['wall', 'wall', null, 'hedge'], gates: [{ e: 3, t: 0.45, w: 2.4, kind: 'bars' }], crop: 'greens', rows: 3.02, row: 2.1, step: 2.1 },
     { id: 'cove-strips', pts: [[-1580, -2942], [-1605, -2941], [-1614, -2917], [-1588, -2915]], edge: [null, 'wall', null, 'hedge'], gates: [], crop: null, ground: 'soil', strips: 2.6, rows: 1.7 },
     { id: 'cove-close', pts: [[-1588, -2915], [-1614, -2917], [-1624, -2896], [-1612, -2888], [-1595, -2890]], edge: ['wall', 'rail', 'rail', 'rail', 'hedge'], gates: [{ e: 4, t: 0.5, w: 2.6, kind: 'bars' }], crop: null, ground: 'pasture' },
+    { id: 'farm-fold', pts: [[-1694, -3220], [-1678, -3218], [-1679, -3228], [-1695, -3230.5]], edge: 'wall', gates: [{ e: 0, t: 0.35, w: 3, kind: 'bars' }], crop: null, ground: 'fallow', tumble: 0.12 },
     // ── the high hay ground over the combe
     { id: 'high-hay', pts: [[-1653, -3243], [-1665, -3266], [-1665, -3286], [-1688, -3292], [-1706, -3276], [-1695, -3252], [-1698, -3236], [-1676, -3232]], edge: ['wall', 'wall', null, null, null, null, null, 'wall'], gates: [], crop: 'hay', rows: 0.2, strips: 8, row: 12, step: 11 },
     // ── the east shelf, along the lookout trail
@@ -38,15 +39,15 @@ const NEAR = {
   ],
   buildings: [
     { kind: 'byre', x: -1701, z: -3213, ry: 1.1 }, { kind: 'shed', x: -1711, z: -3199, ry: 1.9 },
-    { kind: 'shed', x: -1537, z: -3252, ry: 0.2, wall: '#a88f6e', door: '#7a4a3a' }, { kind: 'well', x: -1540, z: -3261.5, ry: 0.4 },
+    { kind: 'shed', x: -1538.5, z: -3249, ry: -1.35, size: [3.4, 2.8], wall: '#a88f6e', door: '#7a4a3a' }, { kind: 'well', x: -1540, z: -3261.5, ry: 0.4 },
     { kind: 'thatch', x: -1597, z: -3146, ry: 1.4 },
-    { kind: 'kiln', x: -1606.5, z: -3006, ry: 0.9 }, { kind: 'shelter', x: -1343, z: -3153, ry: -0.3 },
+    { kind: 'kiln', x: -1606.5, z: -3006, ry: 1.5 }, { kind: 'shelter', x: -1343, z: -3153, ry: -0.3 },
     { kind: 'shed', x: -1567, z: -2950, ry: 1.9, wall: '#8f8a80' }, { kind: 'ruin', x: -1685, z: -2896, ry: 0.6 },
   ],
   props: [
     { key: 'trough', x: -1690.5, z: -3214, ry: 0.3, r: 0.8 }, { key: 'trough', x: -1660, z: -3184, ry: 1.5, r: 0.8 },
     { key: 'skep', x: -1600, z: -3195.5, ry: 2 }, { key: 'skep', x: -1602, z: -3199, ry: 2.2 },
-    { key: 'woodpile', x: -1532.5, z: -3254, ry: 0.2, r: 0.8 }, { key: 'woodpile', x: -1598, z: -3012, ry: 0.9, r: 0.8 },
+    { key: 'woodpile', x: -1534.5, z: -3249, ry: 1.7, r: 0.8 }, { key: 'woodpile', x: -1598, z: -3012, ry: 0.9, r: 0.8 },
   ],
   paths: [
     { id: 'hill-path', name: 'from the back lane to the hill farm', surface: 'grit', pts: [[-1567, -3096], [-1576, -3099], [-1589, -3107], [-1599, -3116], [-1609, -3135], [-1625, -3165], [-1643, -3194], [-1662, -3212], [-1677, -3212], [-1692, -3205]] },
