@@ -4,6 +4,7 @@
 //    in between; at 0 the shader adds nothing and the vertex buffers are the plain ones;
 // 2. when it runs: not on the first load, after prime or a teleport; on a split and on a merge while sailing; never two levels at
 //    once; a rebuild and a move of the origin in the middle do no harm; the pool gets every set back;
+//    the shadow stand-in (every second vertex) does not move while its tile eases: it is the parent's drawn surface already;
 // 3. cost: memory, the time to fill a set, the time to build a tile, the frame's work; the skirts cover the cracks.
 // 4. three's real renderer on a GL that records: the pooled buffers survive a tile's disposal and no buffer leaks.
 import { register } from 'node:module';
@@ -67,6 +68,19 @@ const step = (t, f, dt = 1 / 60) => { skew += dt * 1000; t.update(f, 40, true); 
 let frames = 0, splits = 0, twoLevels = 0, maxEase = 0, jumpY = 0, firstParent = 0, firstWorst = worst(), midWorst = worst(), endWorst = worst(), crack = 0, crackShare = 0;
 const before = new Map();   // node -> open, last frame
 let checked = 0, lodN = 0;
+const cast = { sets: 0, shown: 0, eased: 0, sink: 0, off: 0, over: -1e9, lost: 0 }, castSeen = new Set();
+function watchCast(t) {   // the shape that casts while a tile eases (terrain.js refine)
+  visit(t, (n) => {
+    if (!n.set || !n.sh || !n.sh.visible) return;
+    const g = n.sh.geometry, A = g.attributes, y = n.sh.matrix.elements[13], rest = -0.15 - n.size / TN * 0.12; cast.shown++; if (n.set.e < 0.99 && n.set.e > 0.01) cast.eased++;
+    cast.sink = Math.max(cast.sink, Math.abs(y - rest));
+    if (castSeen.has(n.set.slot + ',' + n.x + ',' + n.z + ',' + n.size)) return; castSeen.add(n.set.slot + ',' + n.x + ',' + n.z + ',' + n.size); cast.sets++;
+    for (const v of g.index.array) cast.off = Math.max(cast.off, Math.abs(A.aTmH.array[v]));
+    let down = 0; for (let v = 0; v < NT; v++) down = Math.max(down, -A.aTmH.array[v]); cast.lost = Math.max(cast.lost, down);   // (what the whole stand-in used to be lowered by)
+    if (n.set.e > 0.999) { const S = surface(n.full), I = g.index.array, P = A.position.array;   // the first frame: middle of every stand-in triangle against what is drawn there
+      for (let q = 0; q < TN * TN / 4 * 6; q += 3) { const m = [0, 1, 2].map((k) => (P[I[q] * 3 + k] + P[I[q + 1] * 3 + k] + P[I[q + 2] * 3 + k]) / 3); cast.over = Math.max(cast.over, m[1] + y - S(m[0], m[2]).y); } }
+  });
+}
 function watch(t, deep = true) {
   visit(t, (n) => {
     const was = before.get(n) ?? 0; before.set(n, n.open);
@@ -91,6 +105,10 @@ function watch(t, deep = true) {
 }
 const shoreX = V.x + 250;
 for (let x = focus.x; x > shoreX; x -= 1.5) { focus.x = x; step(tiles, focus); frames++; watch(tiles); }
+for (let x = shoreX; x > V.x; x -= 0.8) { focus.x = x; step(tiles, focus); watchCast(tiles); }   // (over the land: the tiles near the sun's shadow box split)
+ok('the shape that casts stays put while its tile eases', cast.eased > 20 && cast.sink === 0, `${cast.sets} easing casters over ${cast.shown} frames, moved by ${cast.sink} m; it used to sink by up to ${cast.lost.toFixed(1)} m`);
+ok('it is the parent\'s surface: every vertex it uses is one of the parent\'s', cast.sets > 3 && cast.off === 0);
+ok('and at the first frame it lies just under what is drawn, everywhere (no ground shading itself)', cast.over < -0.2, `${cast.over.toFixed(2)} m at the closest`);
 ok('sailing towards Emberpeak tiles split and ease', splits >= 4 && checked >= 3 && lodN > 0, `${splits} splits in ${frames} frames, at most ${maxEase} easing at once, ${checked} looked at closely`);
 ok('first frame of a split: the children draw the parent\'s surface at every vertex', firstWorst.y < 2e-3 && firstWorst.n < 1e-3 && firstWorst.c < 6e-3 && firstWorst.s < 6e-3 && firstWorst.k < 0.01 && !firstParent && !jumpY, show(firstWorst));
 ok('and in between the vertices (the triangles agree; the normal to a degree at creases, where interpolated normals differ in length)', midWorst.y < 2e-3 && midWorst.n < 0.02 && midWorst.c < 6e-3 && midWorst.k < 0.01, show(midWorst));
@@ -166,6 +184,8 @@ ok('standing still everything settles and every set is back in the pool', easing
   time(false).t.dispose(); time(true).t.dispose(); let a = [], b = []; for (let k = 0; k < 6; k++) { let q = time(false); a.push(q.ms / q.built); q.t.dispose(); q = time(true); b.push(q.ms / q.built); if (k < 5) q.t.dispose(); else {
     const n = q.t.roots.find((r) => r.children && r.children[0].mesh), sets = M.take4(), ts = [];
     for (let i = 0; i < 200; i++) { const t0 = realNow(); M.bake(sets[i & 3], n.full.attributes, n.children[i & 3].full.attributes, i & 1, (i >> 1) & 1); ts.push(realNow() - t0); }
+    { const P = n.full, up = P.clone(), a = up.attributes.position.array; for (let v = 0; v < NV; v++) a[v * 3 + 1] -= 0.7; M.bake(sets[0], P.attributes, n.children[0].full.attributes, 0, 0); const l0 = sets[0].lift; M.bake(sets[0], up.attributes, n.children[0].full.attributes, 0, 0);
+      ok('ground that changed between the two builds: the stand-in goes under what is drawn by just that much', l0 === 0 && Math.abs(sets[0].lift - 0.7) < 1e-4, `${l0} and ${sets[0].lift.toFixed(3)} m`); }
     sets.forEach(M.give); ts.sort((x, y) => x - y);
     console.log(`filling one child's set: ${ts[100].toFixed(2)} ms (median), ${ts[190].toFixed(2)} ms (95th)`);
     ok('filling a set stays under 1 ms', ts[100] < 1);

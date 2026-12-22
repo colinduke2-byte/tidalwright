@@ -92,7 +92,7 @@ export function createTileMorph({ TN, SKIRT_N, edge }) {
       let a = J * TV + I, b = a + oi + oj * TV;
       if (oi & oj & (I + J)) { a = J * TV + I + 1; b = J * TV + TV + I; }
       const v = j * TV + i, v4 = v * 4, a3 = a * 3, b3 = b * 3;
-      const h = (pp[a3 + 1] + pp[b3 + 1]) * 0.5 - cp[v * 3 + 1]; H[v] = h; if (-h > lift) lift = -h;
+      const h = (pp[a3 + 1] + pp[b3 + 1]) * 0.5 - cp[v * 3 + 1]; H[v] = h; if (-h > lift && !(oi | oj)) lift = -h;
       N[v4] = Math.round((pn[a3] + pn[b3]) * 16383.5); N[v4 + 1] = Math.round((pn[a3 + 1] + pn[b3 + 1]) * 16383.5); N[v4 + 2] = Math.round((pn[a3 + 2] + pn[b3 + 2]) * 16383.5);
       for (let q = 0; q < 3; q++) { const c = (pc[a3 + q] + pc[b3 + q]) * 0.5; K[v4 + q] = c >= 1 ? 255 : c > 0 ? Math.sqrt(c) * 255 + 0.5 : 0; }
       const a4 = a * 4, b4 = b * 4, sa = ps[a4 + 3], sb = ps[b4 + 3];
@@ -107,7 +107,7 @@ export function createTileMorph({ TN, SKIRT_N, edge }) {
       for (let q = 0; q < 4; q++) { N[s * 4 + q] = N[v * 4 + q]; S[s * 4 + q] = S[v * 4 + q]; }
       for (let q = 0; q < 3; q++) K[s * 4 + q] = K[v * 4 + q] * 0.948683;
     }
-    it.lift = lift;   // m: how far the tile's own ground rises above what is drawn at the start (terrain.js lowers its shadow stand-in)
+    it.lift = lift;   // m: how far the tile's shadow stand-in (every second vertex: exactly the parent's surface) rises above it: 0, or the ground changed in between
     for (const n of NAMES) it.attrs[n].needsUpdate = true;
   }
   return { take4, give, attach, detach, bake, setEase };

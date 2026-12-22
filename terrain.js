@@ -825,7 +825,10 @@ export function createTerrainTiles({ field, material, parent }) {
     }
     if (n.sh) {
       n.sh.visible = on;
-      if (morph) {   // while a tile eases, the shape that casts stays under the one drawn, so the ground does not shade itself
+      // While a tile eases the stand-in stays as it is: its vertices (every second one, same diagonals) are the parent's own, so it is
+      // the parent's drawn surface, exactly what the tile shows at the start and never above it. lift is 0 unless the ground
+      // changed between the two builds (tile-morph.js bake); then the stand-in goes under what is drawn, so the ground does not shade itself.
+      if (morph) {
         const y = -0.15 - n.size / TN * 0.12 - (n.set ? n.set.lift * n.set.e : 0), e = n.sh.matrix.elements;
         if (e[13] !== y) { e[13] = y; n.sh.matrixWorldNeedsUpdate = true; }
       }
