@@ -10,7 +10,7 @@ const out = await h.ev(async () => {
   const adv = (s) => tw.advance(s), H = 1 / 30, until = (fn, max) => { let t = 0; while (!fn() && t < max) { adv(0.1); t += 0.1; } return fn(); };
   const at = (id, c) => { g.quests = { a: { [id]: { s: 2, c, n: 0, day: 1 } }, d: {}, keep: [] }; }, step = (id) => g.quests.a[id]?.s ?? 'done';
   const N = d.nets.debug; f.tackle.buyGear('cast-net'); d.changeTo('cast-net'); adv(0.2);
-  const throwNet = (sp) => { N.force = sp; adv(3.2); const n = d.events.length; d.events.length = 0; down(); adv(1); up(); until(() => d.events.some((e) => /^net:castnet/.test(e)), 9); return d.events.find((e) => /^net:castnet/.test(e)); };
+  const throwNet = (sp) => { N.force = sp; until(() => d.rawState === 'idle' && d.nets.debug.state === 'idle', 15); adv(0.6); d.events.length = 0; down(); adv(1); up(); until(() => d.events.some((e) => /^net:castnet/.test(e)), 9); return d.events.find((e) => /^net:castnet/.test(e)); };
   let bag = g.bag.length;
   at('q23', 'b'); let e = throwNet('sardine'); ok('let the school go: every sardine back, none in the well', e === 'net:castnet:0:0:3' && step('q23') === 3, `${e} step ${step('q23')}`);
   at('q23', 'a'); e = throwNet('sardine'); ok('keep a few: into the well, and it counts', e === 'net:castnet:0:3:0' && step('q23') === 3, `${e} step ${step('q23')}`);
