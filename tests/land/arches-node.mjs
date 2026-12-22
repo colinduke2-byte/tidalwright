@@ -13,7 +13,7 @@ import * as M from '../../islands/cliffs.js';
 const I = ISLANDS.find((i) => i.id === 'cliffs'), sh = M.shape(I), ctx = { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } };
 const near = S.runToEnd(M.build(I, ctx)), f = M.buildFar(I, ctx), far = f.group || f, H = (x, z) => sh.height(x, z) ?? -40;
 let bad = 0; const say = (ok, t) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${t}`); if (!ok) bad++; };
-const find = (root, name) => { let m = null; root.traverse((o) => { if (o.name === name) m = o; }); return m; };
+const mixN = (a, b, t) => a + (b - a) * t, find = (root, name) => { let m = null; root.traverse((o) => { if (o.name === name) m = o; }); return m; };
 const farM = find(far, 'far-arches'), farLand = farM.userData.land?.from ?? farM.geometry.attributes.position.count;
 const outline = (A, g, n0, n1) => {   // the highest drawn point over each metre of the span, and the widest at each height
   const p = g.attributes.position, top = new Float32Array(80).fill(-99), wide = new Float32Array(40).fill(0); let into = 0, reach = 0, low = 0;
@@ -44,5 +44,17 @@ for (const A of sh.gull.arches) {
   }
   console.log(`     ${A.id}: ${g.attributes.position.count / 3} triangles near`);
 }
-console.log(`     far arches ${farLand / 3} triangles for both`);
+// the tide-gate buttress: what is drawn stands within a hand's breadth or two of what is hit, and the mouth stays open
+{
+  const G = await import('../../islands-extra/gullhaven.js'), root = new THREE.Group(), st = { g: { found: {} }, addInteractable() {}, save() {}, on() {} };
+  const T = G.createGullhaven({ world: { field: { shapes: [{ I, shape: sh }] }, groundAt: H }, state: st, player: null, ui: { toast() {} }, root }); T.buildNow();
+  const g = root.children[0].children[0].geometry, p = g.attributes.position, used = new Set(g.index.array), C = T.C, q = {}; let out = 0, high = 0, block = 0;
+  for (const i of used) {   // out: how far a drawn point stands off the solid (found by pushing a small ball)
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < -1 || y > 13.5 || H(x, z) > y - 0.3) continue; let d = 0; for (; d < 2 && !T.solidAt(x, y, z) && d < 2; d += 0.1) { const f = Math.atan2(x - C.body.x, z - C.body.z); if (T.solidAt(x - Math.sin(f) * d, y, z - Math.cos(f) * d)) break; } if (y < 4) out = Math.max(out, d); else high = Math.max(high, d);
+  }
+  for (let s = 0; s <= 1.0001; s += 0.05) for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7]]) { q.x = mixN(C.mouthIn.x, C.mouthOut.x, s) + C.tx * a; q.z = mixN(C.mouthIn.z, C.mouthOut.z, s) + C.tz * a; q.y = C.mouthIn.y + b; if (T.solidAt(q.x, q.y, q.z)) block++; }
+  const ray = new THREE.Raycaster(new THREE.Vector3(C.mouthOut.x, C.mouthOut.y, C.mouthOut.z), new THREE.Vector3(C.mouthIn.x - C.mouthOut.x, 0, C.mouthIn.z - C.mouthOut.z).normalize(), 0, 15.4); const hit = ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+  say(out < 0.9 && high < 1.6, `buttress: drawn rock stands at most ${out.toFixed(1)} m off the rock a swimmer meets, ${high.toFixed(1)} m on the ledges high up`); say(!block && !hit.length, `buttress: the mouth is open, drawn and solid`); console.log(`     buttress ${g.index.count / 3} triangles`);
+}
+console.log(`     far arches ${farLand / 3} triangles with the buttress's stand-in`);
 console.log(bad ? `FAIL (${bad})` : 'PASS'); process.exit(bad ? 1 : 0);
