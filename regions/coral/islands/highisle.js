@@ -1,5 +1,5 @@
 // Shearwater Isle (the far coral chain, regions/coral/; Phase 12 task 1.2, its land reshaped 22 Dec 2026): a small high island, an old
-// volcano worn to its bones, about 0.5 km across and 117 m high at r = 450. A horseshoe of ridges stands round one deep valley that opens
+// volcano worn to its bones, about 0.5 km across, its summit at the record's `top`. A horseshoe of ridges stands round one deep valley that opens
 // to the lee: the main peak to windward, a horn on one arm, a shoulder on the other, and spurs that run down to cliffed headlands with bays
 // between them. Basalt sea cliffs on the windward side, where the seabird colony nests on the cliff top (anchors.colony); a sand bay
 // with a fringing reef flat in the lee, black boulder coves, wave-cut benches with tide pools. The freshwater spring is a still pool
@@ -83,9 +83,10 @@ export function shape(I) {
   // and along the north arm to the summit, and from under the summit down the windward spur to the bird cliff ----
   const [spu, spv] = [Math.cos(angDiff(SP.th, W)), Math.sin(angDiff(SP.th, W))], spr = Math.hypot(SP.x - I.x, SP.z - I.z) / Rc0, su = spu * spr, sv = spv * spr;
   const mR = coastR(mouth) / Rc0, mu = Math.cos(mouth - W), mv = Math.sin(mouth - W);
-  const stream = spline([[-0.05, 0.03], [-0.16, -0.02], [-0.27, -0.08], [su + 0.1, sv + 0.05], [su, sv], [mix(su, mu * mR, 0.22) + 0.01, mix(sv, mv * mR, 0.22) - 0.05], [mix(su, mu * mR, 0.45), mix(sv, mv * mR, 0.45) + 0.045], [mix(su, mu * mR, 0.7), mix(sv, mv * mR, 0.7) - 0.03], [mu * (mR - 0.02), mv * (mR - 0.02)]].map(([u, v]) => uv(u, v)), 4);
   const nx = -mv, nz = mu, cr = Math.cos(PL.colony.th - W), cs = Math.sin(PL.colony.th - W);   // across the valley, toward the shoulder's side
   const side = nx * (NODES.shoulder[0] - su) + nz * (NODES.shoulder[1] - sv) > 0 ? 1 : -1, off = (u, v, d) => [u + nx * side * d, v + nz * side * d];
+  const bend = (t, d) => off(mix(su, mu * mR, t), mix(sv, mv * mR, t), d);   // a point down the valley, d to the path's side of its middle
+  const stream = spline([[-0.05, 0.03], [-0.16, -0.02], [-0.27, -0.08], [su + 0.1, sv + 0.05], [su, sv], bend(0.2, -0.035), bend(0.42, -0.075), bend(0.68, -0.025), bend(0.98, -0.045)].map(([u, v]) => uv(u, v)), 4);
   const way = [off(mu * (mR - 0.035), mv * (mR - 0.035), 0.075), off(mix(su, mu * mR, 0.7), mix(sv, mv * mR, 0.7), 0.1), off(mix(su, mu * mR, 0.35), mix(sv, mv * mR, 0.35), 0.06), off(su - 0.015, sv, 0.036),
     [-0.35, -0.38], [-0.27, -0.5], [-0.19, -0.5], [-0.1, -0.46], [-0.05, -0.33], [0.01, -0.19], [0.05, -0.09], [0.11, -0.03], [0.2, 0.0], [0.15, 0.1]];
   const wayC = [[0.05, -0.09], [0.13, -0.14], [0.22, -0.13], [0.3, -0.07], [0.35, 0.03], [0.42, 0.1], [0.5, 0.09], [0.6, 0.03], [0.72, 0.01], [cr * 0.84, cs * 0.84]];
@@ -96,7 +97,7 @@ export function shape(I) {
   const nearAt = (x, z) => { const i = Math.floor((x - g0x) / GC), j = Math.floor((z - g0z) / GC); return i < 0 || j < 0 || i >= gn || j >= gn ? 0 : near[j * gn + i]; };
   const hit = [0, 0];   // distance to a line and how far along it (in points)
   const lineAt = (L, x, z) => { let bd = 1e9, bk = 0; for (let i = 0; i + 1 < L.length; i++) { const ax = L[i][0], az = L[i][1], dx = L[i + 1][0] - ax, dz = L[i + 1][1] - az, px = x - ax, pz = z - az; if (px * px + pz * pz > 400) continue; let t = (px * dx + pz * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, d = ex * ex + ez * ez; if (d < bd) { bd = d; bk = i + t; } } hit[0] = Math.sqrt(bd); hit[1] = bk; return hit; };
-  flag(stream, 1);
+  const bed = [];   // the stream's bed, point by point, falling all the way (filled once the ridges are scaled)
   function raw(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.sqrt(dx * dx + dz * dz) + 1e-6; let th = Math.atan2(dx, dz); if (th < 0) th += TAU;
     let q = th * TAUN, i = q | 0; if (i >= NT) i = NT - 1; q -= i; const o = i * 7, Rc = TB[o] + (TB[o + 7] - TB[o]) * q, s = Rc - d;
@@ -111,7 +112,7 @@ export function shape(I) {
       h += (10 * (ridged(x * 0.021 + sd, z * 0.021 - 2) - 0.45) * R * 1.6 + 2.2 * N(x * 0.055, z * 0.055)) * e2;   // gullies down the flanks, broken ground
       if (nearAt(x, z) & 1) {   // the stream's bed: a deep cleft in the head wall, a shallow bed below the spring
         const L = lineAt(stream, x, z), up = 1 - sm(0.3, 0.52, L[1] / stream.length), w = 3 + 4 * up;
-        if (L[0] < w * 2.4) h -= (1.1 + 7 * up) * sm(w * 2.4, w * 0.3, L[0]) * sm(4, 20, si);
+        if (L[0] < w * 2.4) { const k = Math.min(bed.length - 2, L[1] | 0), y = mix(bed[k], bed[k + 1], L[1] - k); if (h > y) h = mix(h, y, sm(w * 2.4, w * 0.3, L[0])); }
       }
       return h > bench ? h : bench;
     }
@@ -128,6 +129,10 @@ export function shape(I) {
     for (let r = st / 2; r > 0.8; r /= 2) for (let a = 0; a < 8; a++) { const x = top.x + Math.sin(a * TAU / 8) * r, z = top.z + Math.cos(a * TAU / 8) * r, h = raw(x, z); if (h > top.y) { top.y = h; top.x = x; top.z = z; } }
     if (!pass) VS.k *= (P - 0.5) / (top.y + 0.5);
   }
+  { let lo = 1e9; const y0 = stream.map(([x, z], i) => { const up = 1 - sm(0.3, 0.52, i / stream.length); return raw(x, z) - 1.1 - 7 * up; });
+    for (const y of y0) { lo = Math.min(lo, Math.max(y, -0.6)); bed.push(lo); }
+    for (let it = 0; it < 6; it++) for (let i = 1; i + 1 < bed.length; i++) bed[i] = (bed[i - 1] + 2 * bed[i] + bed[i + 1]) / 4;
+    flag(stream, 1); }
   // the spring: a level terrace in the valley with a shallow dip for the pool
   const hs = raw(SP.x, SP.z);
   // the path: a bench trodden and cut into the ground, its own height an even grade over the bumps
