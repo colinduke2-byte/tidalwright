@@ -653,8 +653,8 @@ function* woods(K, W, layers, trails, ctx, keepClear, own) {
   const I = K.I, H = K.H, sc = K.sc, items = sc.items, rng = mulberry((I.seed || 1) * 9173 + 41), plan = LANDS.get(I.id) || {}, foot = (trails || []).filter((T) => T.footpath);
   const [low, shoreY, shoreD] = W.shore || [2.6, 7, 24], due = () => K.pace.due(), bald = (x, z, y) => W.treeline && y > ctx.treeline(x, z) - 3;   // above the forest (Emberpeak's ash)
   // 1. the ground, on a coarse grid: height, slope, how hollow; the score of each cell for a wood
-  const G = 11, ext = I.r * 1.05, n = Math.ceil(2 * ext / G), x0 = I.x - ext, z0 = I.z - ext, h = new Float32Array(n * n), score = new Float32Array(n * n).fill(-9), at = (i, j) => h[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
-  for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { h[j * n + i] = H(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G) ?? -40; if ((i & 15) === 0 && due()) { yield 'flora'; K.pace.resume(); } } if (due()) { yield 'flora'; K.pace.resume(); } }
+  const G = 13, ext = I.r * 1.05, n = Math.ceil(2 * ext / G), x0 = I.x - ext, z0 = I.z - ext, h = new Float32Array(n * n), score = new Float32Array(n * n).fill(-9), at = (i, j) => h[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
+  for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const u = (i + 0.5) * G - ext, v = (j + 0.5) * G - ext; h[j * n + i] = u * u + v * v > ext * ext ? -40 : H(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G) ?? -40; if ((i & 15) === 0 && due()) { yield 'flora'; K.pace.resume(); } } if (due()) { yield 'flora'; K.pace.resume(); } }
   const ring = (i, j, q) => { let a = 0; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) a += Math.max(-3, at(i + Math.round(u * q), j + Math.round(v * q))); return a / 8; };
   for (let j = 1; j < n - 1; j++) { for (let i = 1; i < n - 1; i++) {
     const y = at(i, j); if (y < W.band[0] || y > W.band[1]) continue;
@@ -667,7 +667,7 @@ function* woods(K, W, layers, trails, ctx, keepClear, own) {
     const raw = score.slice(), sc0 = (i, j) => { const v = i < 0 || j < 0 || i >= n || j >= n ? -9 : raw[j * n + i]; return v > -9 ? v : null; };
     for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { if (raw[j * n + i] <= -9) continue; let a = 0, m = 0; for (let k = 0; k < 16; k++) { const d = k & 1 ? 9 : 5, v = sc0(i + Math.round(Math.sin(k * 0.3927) * d), j + Math.round(Math.cos(k * 0.3927) * d)); if (v !== null) { a += v; m++; } } if (m > 3) score[j * n + i] -= W.local * a / m; } if (due()) { yield 'flora'; K.pace.resume(); } }
   }
-  const rank = []; for (let q = 0; q < n * n; q++) if (score[q] > -9) rank.push(q); if (rank.length < 20) return; rank.sort((a, b) => score[b] - score[a]);
+  const rank = []; for (let q = 0; q < n * n; q++) if (score[q] > -9) rank.push(q); if (rank.length < 20) return; yield 'flora'; K.pace.resume(); rank.sort((a, b) => score[b] - score[a]);
   const place = new Float32Array(n * n).fill(9e9); rank.forEach((q, k) => { place[q] = k * G * G; });   // a cell's place: the square metres of better ground than it
   yield 'flora'; K.pace.resume();
   // 2. who may move: the plants out in the open, not those by the shore (their own belt) nor on ground the island keeps, set or planned
@@ -677,7 +677,7 @@ function* woods(K, W, layers, trails, ctx, keepClear, own) {
   for (const [key, l] of items) {
     const role = ROLE[key]; if (!role) continue; const end = l.length - (band[key]?.keep || 0);
     for (let i = 0; i < end; i += 13) {
-      if ((i & 255) === 0 && due()) { yield 'flora'; K.pace.resume(); }
+      if ((i & 31) === 0 && due()) { yield 'flora'; K.pace.resume(); }
       const x = l[i], z = l[i + 2], y = l[i + 1]; if (y < low || (y < shoreY && ctx.nearWater(x, z, shoreD)) || y > W.band[1] + 14 || fixed.has(x.toFixed(2) + ',' + z.toFixed(2)) || (own && own(x, z, 2)) || near(marks, x, z, 11)) continue;
       all[role].push({ key, l, i, x, z, s: l[i + 4] });
     }
@@ -696,7 +696,8 @@ function* woods(K, W, layers, trails, ctx, keepClear, own) {
     } }
   for (const b of plan.buildings || []) for (let k = 0; k < (b.kind === 'ruin' || b.kind === 'well' || b.kind === 'kiln' ? 4 : 9); k++) copse.push(b);
   for (const T of foot) for (let i = 4; i < T.pts.length - 4; i++) { const a = T.pts[i - 1], b = T.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (N(T.pts[i][0] * 0.045 + 2, T.pts[i][1] * 0.045) > 0) verge.push([T.pts[i][0], T.pts[i][1], (b[1] - a[1]) / L, -(b[0] - a[0]) / L]); }
-  if (W.turf) for (let q = 0; q < n * n; q++) if (h[q] > 8) { const x = x0 + (q % n + 0.5) * G, z = z0 + (((q / n) | 0) + 0.5) * G; if (ctx.nearWater(x, z, 34) && !ctx.nearWater(x, z, 9) && N(x * 0.02 + 5, z * 0.02) > -0.15) turf.push([x, z]); if ((q & 255) === 0 && due()) { yield 'flora'; K.pace.resume(); } }
+  if (W.turf) for (let q = 0; q < n * n; q++) if (h[q] > 8) { const x = x0 + (q % n + 0.5) * G, z = z0 + (((q / n) | 0) + 0.5) * G; if (ctx.nearWater(x, z, 34) && !ctx.nearWater(x, z, 9) && N(x * 0.02 + 5, z * 0.02) > -0.15) turf.push([x, z]); if ((q & 31) === 0 && due()) { yield 'flora'; K.pace.resume(); } }
+  yield 'flora'; K.pace.resume();
   const pick = (l) => l[(rng() * l.length) | 0], off = (lo, hi) => (rng() < 0.5 ? -1 : 1) * (lo + rng() * (hi - lo)), g2 = () => (rng() + rng() + rng() - 1.5) / 1.5;
   /** A spot in the best A square metres of ground, thinning over its last third. */
   const inBest = (A, from = 0) => { const m = Math.min(rank.length, Math.max(4, A / (G * G))), f0 = Math.min(m * 0.8, from / (G * G)); let k = f0 + rng() * (m - f0); if (k > m * 0.66 && rng() < 0.5) k = f0 + rng() * (m * 0.66 - f0); const q = rank[Math.min(rank.length - 1, k | 0)]; return [x0 + (q % n + rng()) * G, z0 + (((q / n) | 0) + rng()) * G]; };
@@ -734,12 +735,13 @@ function* woods(K, W, layers, trails, ctx, keepClear, own) {
     if (due()) { yield 'flora'; K.pace.resume(); }
     const c0 = cell(q.x, q.z), y0 = role === 'tree' ? 1.5 : role === 'bush' ? 0.7 : 0, b = band[q.key], f = S.footOf(q.key); let done = false;
     if (!((c0 >= 0 && place[c0] < good[role]) || rng() > W.move)) for (let t = 0; t < 14 && !done; t++) {
-      q.via = null; const p = target[role](q, t); if (!p) break; const [x, z] = p, y = H(x, z);
+      q.via = null; const p = target[role](q, t); if (!p) break; const [x, z] = p, c = cell(x, z); if (c < 0 || h[c] < -5 || !room(x, z, y0)) continue;
+      const y = H(x, z);
       if (y == null || y < Math.max(b ? b[0] : 0, role === 'cover' ? low : W.band[0]) || y > (b ? b[1] : W.band[1] + 12) || (role !== 'cover' && bald(x, z, y))) continue;
-      const c = cell(x, z), thick = c < 0 ? 0 : clamp(1 - place[c] / good[role], 0, 1), s = role === 'bush' ? q.s * (1 + W.grow * thick * (0.5 + rng() * 0.5)) : role === 'cover' && q.key !== 'flowers' ? Math.min(2, q.s * (1 + W.grow * 0.6 * rng())) : q.s, r = Math.max(0.3, f.r * s);
-      const sl = slope(H, x, z); if (sl > (role === 'tree' ? 0.5 : 0.62) || (role === 'tree' && near(gates, x, z, 4.2)) || (role !== 'cover' && near(gates, x, z, 2.6))) continue;
-      if (!room(x, z, y0) || !keepClear(x, z, role === 'tree' ? Math.max(r, 0.6) : r * 0.6)) continue;
-      if (role !== 'tree' && rough(H, x, z, y, Math.max(r, 0.4)) > 0.4 * (f.top - f.y0) * s) continue;
+      const thick = clamp(1 - place[c] / good[role], 0, 1), s = role === 'bush' ? q.s * (1 + W.grow * thick * (0.5 + rng() * 0.5)) : role === 'cover' && q.key !== 'flowers' ? Math.min(2, q.s * (1 + W.grow * 0.6 * rng())) : q.s, r = Math.max(0.3, f.r * s);
+      if ((role === 'tree' && near(gates, x, z, 4.2)) || (role !== 'cover' && near(gates, x, z, 2.6)) || !keepClear(x, z, role === 'tree' ? Math.max(r, 0.6) : r * 0.6)) continue;
+      const sl = slope(H, x, z); if (sl > (role === 'tree' ? 0.5 : 0.62)) continue;   // (the ground is asked last: it is the dear part)
+      if (role !== 'tree' && sl > 0.12 && rough(H, x, z, y, Math.max(r, 0.4)) > 0.4 * (f.top - f.y0) * s) continue;
       const l = q.l, i = q.i, len = l.length, o = { ry: l[i + 3], s, sx: l[i + 5], sy: l[i + 6], sz: l[i + 7], c: { r: l[i + 10], g: l[i + 11], b: l[i + 12] } }; if (role === 'tree') { o.tilt = l[i + 8]; o.tz = l[i + 9]; }
       if (sc.addOn(H, q.key, x, z, o) === null || l.length === len) continue;
       const k0 = q.x.toFixed(2) + ',' + q.z.toFixed(2), ob = solid.get(k0); if (ob && role === 'tree') { solid.delete(k0); ob.x = x; ob.z = z; }   // its trunk's collider goes with it
