@@ -1,9 +1,9 @@
 // The stalls, the island shipyards and the homestead in the real game (the homestead asked for with ?homestead=1).
-//   node --import ./tests/zone/on-index.mjs tests/home/homestead-browser.mjs --part=stalls|home|isles|save|key --only=<islands or sites> [--room] [--count] [--workshop] --out=<dir>      pictures as JPEG
+//   node --import ./tests/zone/on-index.mjs tests/home/homestead-browser.mjs --part=stalls|home|isles|save|key (one or more, by commas) --only=<islands or sites> [--room] [--count] [--workshop] [--noyard] --out=<dir>      pictures as JPEG
 import { open } from '../zone/harness.mjs';
-const arg = (k, d) => { const a = process.argv.find((s) => s.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; }, part = arg('part', 'home'), OUT = arg('out', '/tmp');
+const arg = (k, d) => { const a = process.argv.find((s) => s.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; }, parts = arg('part', 'home').split(','), OUT = arg('out', '/tmp');
 let fails = 0; const ok = (c, m, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
-const h = await open('index.html', 'play=1&hour=11' + (part !== 'stalls' ? '&homestead=1' : ''), { width: 960, height: 560 }); console.log('loaded');
+const h = await open('index.html', 'play=1&hour=11' + '&homestead=1', { width: 960, height: 560 }); console.log('loaded');
 await h.ev(() => { const T = window.__tw; T.freeze = true; T.noRender = true; T.state.newGame(); T.state.g.money = 60000; window.__fov = T.camera.fov; });
 const settle = (x, z, n = 14) => h.ev(([x, z, n]) => { const T = window.__tw; __twTeleport(x, z, 'walk'); for (let i = 0; i < n; i++) T.advance(0.3); }, [x, z, n]);
 async function shot(name, eye, at, pic = true) {   // pic false: only counted
@@ -12,7 +12,7 @@ async function shot(name, eye, at, pic = true) {   // pic false: only counted
   const i = await h.ev(() => new Promise((done) => requestAnimationFrame(() => { const I = window.__tw.renderer.info; I.autoReset = false; I.reset(); requestAnimationFrame(() => { const r = I.render; done(`${r.calls} calls, ${r.triangles} triangles a frame`); I.autoReset = true; window.__tw.noRender = true; }); })));   // one frame of the game, all its passes
   if (pic) await h.page.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 82, timeout: 90000 }); console.log('      ' + name, i);
 }
-if (part === 'stalls') {
+for (const part of parts) if (part === 'stalls') {
   const { ISLANDS } = await import('../../atlas.js'), C = ISLANDS.find((i) => i.id === 'cliffs'), all = () => h.ev(() => window.__tw.stalls.stalls.map((q) => ({ id: q.id, x: q.S.x, y: q.S.y, z: q.S.z, ry: q.S.ry, fx: q.S.front.x, fz: q.S.front.z })));
   await settle(0, -80, 2); ok((await all()).length === 5, 'the five islands have their stall'); await settle(C.x, C.z, 12);   // (Gullhaven's counter comes with its town)
   const Q = await all(); ok(Q.length === 6, 'and Gullhaven its barrow once you are near', Q.map((q) => q.id));
@@ -23,6 +23,7 @@ if (part === 'stalls') {
     ok(S.mesh && (id === 'cliffs' || /^E/.test(S.prompt)), `${id}: stands there and answers E`, S); const s = S.S, b = s.ry + 0.5; await shot('stall-' + id, [s.x + Math.sin(b) * 7, s.y + 2.6, s.z + Math.cos(b) * 7], [s.x, s.y + 1.2, s.z]);
     if (id === 'cliffs') { await h.ev(() => { window.__tw.stalls.group.visible = false; }); await shot('stall-cliffs-without', [s.x + Math.sin(b) * 7, s.y + 2.6, s.z + Math.cos(b) * 7], [s.x, s.y + 1.2, s.z]); await h.ev(() => { window.__tw.stalls.group.visible = true; }); }
   }
+  if (process.argv.includes('--noyard')) continue;
   const v = Q.find((p) => p.id === 'volcano'); await settle(v.fx, v.fz, 8);
   const Y = await h.ev(() => { window.__tw.trade.open('volcano'); const b = document.querySelector('[data-act="tr-yard"]'); if (!b) return 'no button'; b.click(); const p = [...document.querySelectorAll('div')].filter((d) => /^twy-/.test(d.className) && d.offsetHeight > 200)[0]; return p ? p.innerText.replace(/\s+/g, ' ').slice(0, 400) : 'no panel'; }); ok(/^Emberpeak/.test(Y) && /Upgrades/.test(Y) && !/Buy any boat/.test(Y), 'the trade counter opens the island\'s own shipyard', Y);
   await h.ev(() => { window.__tw.noRender = false; }); await h.page.waitForTimeout(300); await h.page.screenshot({ path: `${OUT}/yard-volcano.jpg`, type: 'jpeg', quality: 82 });
