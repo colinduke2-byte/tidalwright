@@ -264,9 +264,9 @@ export function createSkyDome(scene, shared = {}) {
   return { mesh, uniforms: u, clouds };
 }
 
-// The clouds (clouds.js), on a second pass of the same sphere: drawn just after the dome and before the stars and the moon
-// (renderOrder -100.5, no depth), so the night sky (stars.js) is drawn over them unchanged, which is why the night cover is kept
-// light. One draw call.
+// The clouds (clouds.js), on a second pass of the same sphere: drawn after the dome, the Milky Way, the stars and the planets
+// (renderOrder -98.5, no depth), so a cloud hides the stars behind it; the constellation lines and the moon (stars.js) come after.
+// One draw call.
 function createClouds(scene, geo, sky, shared = null) {
   const u = {
     ...(shared || cloudUniforms()),
@@ -299,6 +299,6 @@ function createClouds(scene, geo, sky, shared = null) {
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false; mesh.renderOrder = -100.5; mesh.name = 'tw-clouds'; scene.add(mesh);
+  mesh.frustumCulled = false; mesh.renderOrder = -98.5; mesh.name = 'tw-clouds'; scene.add(mesh);
   return { mesh, uniforms: u };
 }

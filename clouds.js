@@ -148,6 +148,7 @@ export const CLOUD_GLSL = /* glsl */`
       float fl = i == 0 ? uCloudCellF.x : i == 1 ? uCloudCellF.y : uCloudCellF.z;
       if (fl > 0.003) { float g = fl * exp(-3.0 * (x * x + (y - 0.5) * (y - 0.5) * 2.0)); dark += vec3(0.50, 0.55, 0.72) * g * (0.35 + 1.0 * q.r); veil += vec3(0.30, 0.34, 0.46) * g; }
       dark = mix(dark, uHzCol, 0.30 * exp(-d.y * 7.0));
+      veil = mix(veil, uHzCol, 0.92 * exp(-d.y * 38.0));                                                      // at its foot the rain goes into the haze over the sea's far edge
       float a = body * min(1.0, C.w * 1.6) * 0.97, r = clamp(rain, 0.0, 0.88) * C.w;
       o.rgb = mix(o.rgb, dark, a / max(a + o.a * (1.0 - a), 1e-4)); o.a = a + o.a * (1.0 - a);
       o.rgb = mix(o.rgb, veil, r / max(r + o.a * (1.0 - r), 1e-4)); o.a = r + o.a * (1.0 - r);
