@@ -44,6 +44,12 @@ const sig = (res) => { let h = 0; res.group.traverse((o) => { if (o.isInstancedM
   let sandy = 0, n = 0; for (let k = 0; k < 360; k += 3) { const a = k / 180 * Math.PI, q = shp.shore(I.x + Math.sin(a), I.z + Math.cos(a)); n++; if (q.sand > 0.5) sandy++; }
   ok(`sand on a part of the shore only (${(100 * sandy / n).toFixed(0)}%, 5 to 35)`, sandy / n > 0.05 && sandy / n < 0.35);
   for (const [i, name] of ['the landing to the summit, past the spring', 'the summit path to the bird cliff'].entries()) { const w = along(G, shp.paths[i], res.obstacles); ok(`${name}: ${w.len.toFixed(0)} m, the steepest ground ${w.worst.toFixed(2)} (under ${SLOPE_MAX}), ${w.hit} things in the way`, w.worst < SLOPE_MAX && !w.hit); }
+  { // the places the path goes to: basalt columns round each, room to stand at each, a way to the pool's edge
+    const S0 = shp.summit, sp = shp.spring, cnt = (x, z, r) => res.obstacles.filter((o) => Math.hypot(o.x - x, o.z - z) < r).length, free = (x, z) => !res.obstacles.some((o) => !o.bush && Math.hypot(o.x - x, o.z - z) < (o.r || 0) + 0.35);
+    const e = shp.paths[1][shp.paths[1].length - 1], far = Math.max(...res.obstacles.filter((o) => Math.hypot(o.x - S0.x, o.z - S0.z) < 13).map((o) => o.r));
+    let edge = 0; for (let k = 0; k < 24; k++) if (free(sp.x + Math.sin(k / 24 * 6.283) * 3.6, sp.z + Math.cos(k / 24 * 6.283) * 3.6)) edge++;
+    ok(`the summit has its crown of columns (${cnt(S0.x, S0.z, 13)}, none wider than ${far.toFixed(1)} m), the spring its wall (${cnt(sp.x, sp.z, 5)}), the bird cliff its seats (${cnt(e[0], e[1], 8)}); each leaves room to stand (${edge} of 24 places round the pool)`,
+      cnt(S0.x, S0.z, 13) >= 25 && cnt(sp.x, sp.z, 5) >= 12 && cnt(e[0], e[1], 8) >= 10 && free(S0.x, S0.z) && free(e[0], e[1]) && edge >= 12); }
   const p0 = shp.paths[0], end = p0[p0.length - 1], near = Math.min(...p0.map(([x, z]) => Math.hypot(x - shp.spring.x, z - shp.spring.z)));
   ok(`the path starts at the water (${H(...p0[0]).toFixed(1)} m), passes ${near.toFixed(1)} m from the spring and ends on the summit`, H(...p0[0]) < 1 && H(...p0[0]) > -0.8 && near < 13 && Math.hypot(end[0] - top.x, end[1] - top.z) < 3);
   let up = 0; const hs = shp.stream.map(([x, z]) => H(x, z)); for (let i = 1; i < hs.length; i++) up = Math.max(up, hs[i] - Math.min(...hs.slice(0, i)));
