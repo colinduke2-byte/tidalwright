@@ -11,10 +11,11 @@ const kit = SP.createSpearKit({ scene: new THREE.Scene(), state: null, life: nul
 kit.craft = false; kit.rng = () => { throw new Error('dice'); };
 const fish = (sp, L, yaw) => { const show = sp.show ?? 1, scale = L / sp.length * show, B = sp.body; return { species: sp, pop: { sp, yaw: [yaw], scale: [scale], gone: [0], p: [0, -5, 0], v: [0, 0, 0], fl: [0, 0, 0] }, index: 0, x: 0, y: -5, z: 0, vx: 0, vy: 0, vz: 0, length: L, weight: SL.weightOf(sp, L), radius: Math.max(...(B?.depth ?? [0.25])) * sp.length * 0.65 * scale }; };
 /** One shot from ang degrees off the nose, at s along the body and y (of half its depth) up, from D metres. swim: goes with it in a fight. */
-export function shot(sp, { L = sp.length, ang = 90, s = 0.2, y = 0, D = 3.2, power = 1, gear = 0, tip = 'flopper', float = false, swim = 0, grace = 0.1, dy = 0 }) {
+export function shot(sp, { L = sp.length, ang = 90, s = 0.2, y = 0, D = 3.2, power = 1, gear = 0, tip = 'flopper', float = false, swim = 0, grace = 0.1, dy = 0, fps = 60 }) {
   const yaw = 0.7, h = fish(sp, L, yaw), hx = Math.sin(yaw), hz = Math.cos(yaw), half = 0.5 * L * (sp.show ?? 1), hh = Math.max(...(sp.body?.depth ?? [0.25])) * half, a = yaw + ang * Math.PI / 180;
   const st = new THREE.Vector3(Math.sin(a) * D, -5 + dy, Math.cos(a) * D), dir = new THREE.Vector3(hx * s * half, -5 + y * hh, hz * s * half).sub(st).normalize(), end = st.clone().addScaledVector(dir, D + 2);
-  if (!kit.touches(h, st, end, grace)) return { out: 'miss' };
+  // the shaft flies as player.js flies it: a frame at a time, each frame's path being the last half metre of the shaft and the way it went
+  { const v0 = 14; let at = 0, hit = false; const a = new THREE.Vector3(), b = new THREE.Vector3(); while (!hit && at < D + 2) { const d = v0 / fps; a.copy(st).addScaledVector(dir, at - 0.5); at += d; b.copy(st).addScaledVector(dir, at); hit = kit.touches(h, a, b, grace); } if (!hit) return { out: 'miss' }; }
   const way = 1 - 0.8 * Math.min(1, D / 6.5) ** 2, place = kit.placement(h, dir, st.x, st.y, st.z), x = kit.rollShot(h, place, power, { off: kit.offCentre, way, gear: SP.GEAR[gear], tip, float });
   if (!x.hold) return { out: 'tore off', ...x }; if (x.stoned) return { out: 'stone dead', ...x }; if (!x.fight) return { out: 'landed', ...x };
   kit.K.shot = x; kit.K.gear = SP.GEAR[gear]; const F = kit.K.fight; Object.assign(F, { on: true, t: 0, stam: 1, T: Math.min(20, Math.max(5, 4 + 1.6 * Math.sqrt(h.weight))), taut: 0, tautT: 0, kg: h.weight, name: 'x', float, pay: 0, said: 0, wear: 0, wob: 1, fx: 0, fz: 1 });
@@ -34,6 +35,9 @@ ok('the same shot twice does the same thing', JSON.stringify(shot(snap, { s: -0.
   ok('swimming with a big fish saves a middling shot that hanging on would tear', shot(snap, { L: 0.86, s: -0.3, y: 0.4, swim: 0 }).out === 'tore in the fight' && shot(snap, { L: 0.86, s: -0.3, y: 0.4, swim: 3 }).out === 'landed', `${fish(snap, 0.86, 0).weight.toFixed(1)} kg: ${shot(snap, { L: 0.86, s: -0.3, y: 0.4 }).out} / ${shot(snap, { L: 0.86, s: -0.3, y: 0.4, swim: 3 }).out}`); }
 { const kg = SP.GEAR[0].big * 1.12, L = snap.length * Math.cbrt(kg / SL.weightOf(snap, snap.length)), o = (x) => shot(snap, { L, D: 3.2, ...x }).out;
   ok('a snapper a little over the pole spear, hit soundly in the body, outlasts the fight without being chased', [90, 60].every((ang) => [-0.25, 0.1].every((s) => o({ s, ang, y: 0.3 }) === 'landed')), `${fish(snap, L, 0).weight.toFixed(1)} kg: ${[90, 60].map((ang) => o({ s: -0.25, ang, y: 0.3 })).join(', ')}`); }
+{ const same = []; for (const fps of [30, 60, 144]) same.push([[-0.25, 0], [0.2, 0.3], [0.75, 0.2], [-0.7, 0.4]].map(([s, y]) => { const x = shot(snap, { L: 0.72, s, y, fps }); return x.out + ' ' + (x.off ?? 9).toFixed(2); }).join(', '));
+  ok('the same shot does the same thing at 30, 60 and 144 frames a second', same.every((x) => x === same[0]), same[0]);
+  ok('aimed at the middle it goes in at the middle', shot(snap, { L: 0.72, s: -0.2 }).off < 0.1); }
 // every species a spear may take, by skill
 const list = SL.ALL_SPECIES.filter((s) => s.body && s.body.width && !s.lake && FM.ruleOf(s) === 'keep' && SL.weightOf(s, s.length) < 60 && !FM.handNetOnly(s)), rows = [];
 for (const sp of list) { const R = { id: sp.id, kg: SL.weightOf(sp, sp.length) };

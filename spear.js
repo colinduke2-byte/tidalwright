@@ -337,7 +337,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
    *  extra: metres of grace round it. off: 0 through the middle of the body .. 1 at its skin. */
   function touches(h, v, w, extra = 0) {
     const sp = h.pop.sp ?? h.species, B = sp.body, abx = w.x - v.x, aby = w.y - v.y, abz = w.z - v.z, l2 = abx * abx + aby * aby + abz * abz || 1e-9;
-    if (!B || !B.width || !B.depth) { const u = clamp(((h.x - v.x) * abx + (h.y - v.y) * aby + (h.z - v.z) * abz) / l2, 0, 1); const d = Math.hypot(h.x - v.x - abx * u, h.y - v.y - aby * u, h.z - v.z - abz * u); _t.off = Math.min(1, d / Math.max(0.05, h.radius)); return d <= h.radius + extra; }
+    if (!B || !B.width || !B.depth) { const u = clamp(((h.x - v.x) * abx + (h.y - v.y) * aby + (h.z - v.z) * abz) / l2, 0, 1); const d = Math.hypot(h.x - v.x - abx * u, h.y - v.y - aby * u, h.z - v.z - abz * u); const U = Math.max(0, ((h.x - v.x) * abx + (h.y - v.y) * aby + (h.z - v.z) * abz) / l2); _t.off = Math.min(1, Math.hypot(h.x - v.x - abx * U, h.y - v.y - aby * U, h.z - v.z - abz * U) / Math.max(0.05, h.radius)); return d <= h.radius + extra; }
     const yaw = h.pop.yaw ? h.pop.yaw[h.index] : Math.atan2(h.vx, h.vz), hx = Math.sin(yaw), hz = Math.cos(yaw), drawn = Math.max(0.1, h.length * (sp.show ?? 1)), half = drawn * 0.5;
     const hw = Math.max(0.02, Math.max(...B.width) * 0.5 * drawn), hh = Math.max(0.03, Math.max(...B.depth) * 0.5 * drawn);
     // where the two lines come nearest, and ten more places along the body for a path that stops short or runs along it
@@ -345,10 +345,14 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     const near = den > 1e-4 ? clamp((wx * hx + wz * hz - b * (wx * ax + wy * ay + wz * az)) / den / half, -1, 1) : 0;
     let best = 1e9, off = 9;
     for (let i = 0; i <= 11; i++) {
-      const s = i === 11 ? near : i / 5 - 1, qx = h.x + hx * s * half, qz = h.z + hz * s * half, u = clamp(((qx - v.x) * abx + (h.y - v.y) * aby + (qz - v.z) * abz) / l2, 0, 1);
+      const s = i === 11 ? near : i / 5 - 1, qx = h.x + hx * s * half, qz = h.z + hz * s * half, raw = ((qx - v.x) * abx + (h.y - v.y) * aby + (qz - v.z) * abz) / l2, u = clamp(raw, 0, 1);
       const dx = v.x + abx * u - qx, dy = v.y + aby * u - h.y, dz = v.z + abz * u - qz, d = Math.hypot(dx, dy, dz), al = dx * hx + dz * hz, lat = Math.hypot(dx * hz - dz * hx, al), k = outline(sp, s);
       const r = d > 1e-6 ? k / Math.hypot(lat / d / hw, dy / d / hh) : k * hw;
-      if (d - r < best) best = d - r; if (d / r < off) off = d / r;
+      if (d - r < best) best = d - r;
+      // how near the middle it goes: along the shaft's whole line, not just this frame's piece of it, which often ends at the skin
+      let o = d / r;
+      if (raw > 1) { const ex = v.x + abx * raw - qx, ey = v.y + aby * raw - h.y, ez = v.z + abz * raw - qz, e = Math.hypot(ex, ey, ez); o = e > 1e-6 ? e / (k / Math.hypot(Math.hypot(ex * hz - ez * hx, ex * hx + ez * hz) / e / hw, ey / e / hh)) : 0; }
+      if (o < off) off = o;
     }
     _t.off = Math.min(1, off); return best <= extra;
   }
