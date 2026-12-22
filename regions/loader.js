@@ -168,7 +168,7 @@ export function createRegionLoader({ world, warmer = null, canCross = () => true
   }
 
   return {
-    update, stats, regions: regs, near,
+    update, stats, regions: near ? new Map([...regs, ...near.list.map((R) => [R.id, R])]) : regs, near,
     get state() { return state; },
     get current() { return cur; },
     /** The record of a region or of a far shore (its pkg, sys, status). */

@@ -1,0 +1,92 @@
+[
+ {
+  "name": "cays-300m",
+  "textures": 41,
+  "geometries": 293,
+  "calls": 197,
+  "tris": 739278,
+  "mainCalls": 177,
+  "mainTris": 687721,
+  "shadowCalls": 16,
+  "shadowTris": 44183,
+  "reflCalls": 4,
+  "reflTris": 7374,
+  "farCalls": 0,
+  "farTris": 0,
+  "mode": "helm",
+  "pos": [
+   3764,
+   0.5,
+   -262
+  ],
+  "top": [
+   "main world/terrain/tile: 35c 157k",
+   "main tw-water/tw-water-part: 24c 130k",
+   "main pelagic/pelagic-bait: 1c 34k (91 inst)",
+   "main sealife-littletunny: 1c 34k (33 inst)",
+   "main islands/isle-cays/isle-props: 1c 27k",
+   "main islands/isle-cays/isle-seaweed: 1c 22k (160 inst)",
+   "main sealife-schoolmaster: 1c 21k (27 inst)",
+   "main sealife-snapper: 1c 13k (18 inst)",
+   "main sealife-yellowtail: 1c 13k (18 inst)",
+   "shadow sealife-tuna: 1c 12k (12 inst)",
+   "main sealife-tuna: 1c 12k (12 inst)",
+   "main sealife-stoplightparrot: 1c 11k (15 inst)",
+   "main sealife-muttonsnapper: 1c 9k (12 inst)",
+   "main islands/isle-cays/isle-undergrowthA: 1c 9k (83 inst)"
+  ],
+  "stepMs": 30.619999999925493,
+  "programs": 206,
+  "heapMB": 306.6,
+  "region": "home",
+  "budget": {
+   "tris": 1700000,
+   "calls": 400
+  }
+ },
+ {
+  "name": "gullhaven-harbour-helm",
+  "textures": 50,
+  "geometries": 397,
+  "calls": 248,
+  "tris": 1292123,
+  "mainCalls": 200,
+  "mainTris": 1138170,
+  "shadowCalls": 40,
+  "shadowTris": 119835,
+  "reflCalls": 7,
+  "reflTris": 23990,
+  "farCalls": 1,
+  "farTris": 10128,
+  "mode": "helm",
+  "pos": [
+   -1440,
+   0.8,
+   -3057
+  ],
+  "top": [
+   "main world/terrain/tile: 24c 177k",
+   "main town/town-near/town-buildings: 6c 142k",
+   "main tw-water/tw-water-part: 25c 134k",
+   "main islands/isle-cliffs/isle-dryscrub-far: 1c 36k (408 inst)",
+   "main sealife-littletunny: 1c 34k (33 inst)",
+   "main islands/isle-cliffs/isle-windtree: 1c 31k (106 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "shadow world/terrain/tile-shadow: 13c 30k (13 inst)",
+   "main seacaves/cave-white-arch/cave-rock-white-arch: 1c 29k",
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 26k (276 inst)",
+   "main islands/isle-cliffs/isle-land: 1c 26k",
+   "main sealife-bluefish: 1c 25k (33 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)"
+  ],
+  "stepMs": 28.834999999962747,
+  "programs": 216,
+  "heapMB": 408.9,
+  "region": "home",
+  "budget": {
+   "tris": 1700000,
+   "calls": 400
+  }
+ }
+]
